@@ -137,14 +137,34 @@ export class Pvs {
       this.cell = cell;
       return;
     }
+    // Apply only changed bits between cells. An unbaked cell (-1) is all visible.
+    // The first update after enable() must restore every target.
+    const full = this.cell === -2;
+    this.cell = -2; // An interrupted write must force a full refresh next time.
+    const before = this._row * this.rowBytes, after = row * this.rowBytes;
+    let hc = full ? 0 : this.stats.hiddenChunks, hp = full ? 0 : this.stats.hiddenProps;
+    for (let b = 0; b < this.rowBytes; b++) {
+      const prev = before < 0 ? 255 : this.rows[before + b];
+      const next = after < 0 ? 255 : this.rows[after + b];
+      const changed = full ? 255 : prev ^ next;
+      if (!changed) continue;
+      for (let bit = 0; bit < 8; bit++) {
+        if (!(changed & (1 << bit))) continue;
+        const i = b * 8 + bit;
+        if (i >= this.targets.length) break; // padding in the final byte
+        const t = this.targets[i], vis = !!(next & (1 << bit));
+        const delta = vis ? (full ? 0 : -1) : 1;
+        if (t.kind === 'chunk') {
+          t.mesh.visible = vis;
+          hc += delta;
+        } else {
+          for (const p of t.parts) p.setVisibleAt(t.index, vis);
+          hp += delta;
+        }
+      }
+    }
     this.cell = cell;
     this._row = row;
-    let hc = 0, hp = 0;
-    for (let i = 0; i < this.targets.length; i++) {
-      const t = this.targets[i], vis = !!this.visibleTarget(i);
-      if (t.kind === 'chunk') { t.mesh.visible = vis; if (!vis) hc++; }
-      else { for (const p of t.parts) p.setVisibleAt(t.index, vis); if (!vis) hp++; }
-    }
     this.stats = { hiddenChunks: hc, hiddenProps: hp, cell, row: this._row };
   }
 
