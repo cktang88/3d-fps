@@ -17,10 +17,10 @@ assert.equal(doors.length, 2);
 const rest = { moveX: 0, moveY: 0 }, walk = { moveX: 0, moveY: 1 };
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) - 2 * MOVE.radius;
 
-function check(d, sign, hz, mode, brief = false, startSeed = 1, cancel = null) {
+function check(d, sign, hz, mode, brief = false, startSeed = 1, cancel = null, shift = 0) {
   const dt = 1 / hz, dx = d.nx * sign, dz = d.nz * sign;
   const at = n => new Vector3(d.x + n * dx, d.y0 + 0.05, d.z + n * dz);
-  const yaw = Math.atan2(-dx, -dz), label = [mode, d.x, d.z, sign, hz, brief ? 'brief' : 'held'].join(' ');
+  const yaw = Math.atan2(-dx, -dz), label = [mode, d.x, d.z, sign, hz, brief ? 'brief' : shift ? 'shift ' + shift : 'held'].join(' ');
   let seed = startSeed;
   setRandomSeed(seed);
   Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -41,7 +41,7 @@ function check(d, sign, hz, mode, brief = false, startSeed = 1, cancel = null) {
   });
   game.actors = [player, ...bots];
   const [leader, , rear] = bots, arrived = bots.map(() => false);
-  const release = Math.ceil((brief ? 0.5 : 2.5) * hz);
+  const release = Math.ceil((brief ? 0.5 : 2.5) * hz) + shift;
   const walking = mode === 'walk' || mode === 'back';
   const stride = mode === 'back' ? { moveX: 0, moveY: -1 } : walk;
   for (let frame = 0; frame < release + 7 * hz; frame++) {
@@ -157,6 +157,9 @@ try {
   // After a backward exit, the last follower can stall at the jamb
   // even though the player has left and the other three have arrived.
   check(crossing, -1, 45, 'back', false, 12018);
+  // A follower can enter while the opposite lead is still stepping in
+  // from the jamb. Cover the blocked handoff and its adjacent ticks.
+  for (const shift of [-1, 0, 1]) check(crossing, -1, 46, 'back', false, 12018, null, shift);
   // Opposing rear bots retain their goals after the leaders leave the door.
   for (const [sign, hz, mode, seed] of [
     [1, 60, 'walk', 777], [1, 120, 'walk', 777], [1, 30, 'gone', 777],
@@ -165,4 +168,4 @@ try {
   for (const cancel of ['peer', 'turn', 'retreat']) check(crossing, 1, 60, 'gone', false, 777, cancel);
   for (const mode of ['removed', 'turn', 'retreat', 'respawn', 'stopped']) check(doors[0], 1, 60, mode);
 } finally { Math.random = random; }
-console.log('46 four-bot doorway replays and 8 queue transitions passed.');
+console.log('49 four-bot doorway replays and 8 queue transitions passed.');

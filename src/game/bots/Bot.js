@@ -784,9 +784,28 @@ export class Bot {
         const a = leader.position, goal = leader.moveTarget;
         if (!leader.alive || !leader.agent || !goal || !this.game.bots.includes(leader)
           || this.game.nav.crowd.getAgent(leader.agent.agentIndex) !== leader.agent
-          || Math.abs(a.y - p.y) > 0.4 || ((a.x - x) * nx + (a.z - z) * nz) * sign > 0.8
+          || Math.abs(a.y - p.y) > 0.4
           || ((goal.x - x) * nx + (goal.z - z) * nz) * sign < 0.6
           || ((t.x - x) * nx + (t.z - z) * nz) * sign < 0.6) return null;
+        const cleared = ((a.x - x) * nx + (a.z - z) * nz) * sign;
+        if (cleared > 0.8) {
+          // Let the opposite lead finish stepping in from the jamb. Two
+          // crowd agents cannot pass abreast in a narrow opening.
+          if (cleared > 1.35 || d.w >= 4 * this.agent.radius || !player?.alive || this._passDoor !== d
+            || ((p.x - player.position.x) * nx + (p.z - player.position.z) * nz) * sign <= 0) return null;
+          for (const peer of this.game.bots) {
+            const b = peer.position, goal = peer.moveTarget;
+            if (!peer.alive || peer._passDoor !== d || !goal || peer._doorExit !== goal
+              || peer._moveMode !== 'path' || Math.abs(b.y - p.y) > 0.4) continue;
+            const dist = ((b.x - x) * nx + (b.z - z) * nz) * sign;
+            const lane = ((b.z - z) * nx - (b.x - x) * nz) * sign;
+            if (dist > 0 && dist < 1.35 && lane > d.w / 2 && lane <= d.w / 2 + 0.35
+              && ((goal.x - x) * nx + (goal.z - z) * nz) * sign < -0.6
+              && (peer.velocity.x * nz - peer.velocity.z * nx) * sign > 0.35
+              && peer.agent && this.game.nav.crowd.getAgent(peer.agent.agentIndex) === peer.agent) return STOP;
+          }
+          return null;
+        }
       }
       const toward = backUp ? -2.3 : sign * clamp(3 * (Math.abs(depth) - waitDepth), -1.5, 1.5);
       return _v.set(nx * toward + nz * speed, 0, nz * toward - nx * speed);
