@@ -60,9 +60,35 @@ with `0df0d29` on the right. They show idle, the first inspection hold and
 the second hold with the laser variant. The support palm rolls around the outer
 edge of the hand while the fingertips stay in contact. Across the static views
 at 40°, 52° and 70°, the visible pixel counts on severely deformed wrist
-triangles went from 4,777, 4,426 and 2,631 to zero. The moving inspection
-still has a crease. At 52° the total across 61 frames fell from 19,698 to
-11,541 but the worst frame rose from 787 to 810 pixels.
+triangles went from 4,777, 4,426 and 2,631 to zero. At 52°, a CPU
+projection of 61 inspection poses at 1088×612 showed zero severe pixels.
+At the milder 1.4× threshold a thin seam reached 47 pixels.
+
+The crease was most visible in the empty reload. The sleeve now follows
+the moving palm through three twist joints. Sampling every third tick
+in two reload clips gave 61 views with visible wrist pixels at 816×459.
+Their total severe pixels fell from 11,541 to 452. The highest count in
+that sample fell from 810 to 95. Between samples, tactical tick 79
+still showed 118 severe pixels near the base of the thumb.
+
+| Empty reload at 1088×612 | Tick 85 | Tick 86 | Tick 87 |
+| --- | ---: | ---: | ---: |
+| Severe pixels before | 1,375 | 1,441 | 1,096 |
+| Severe pixels after | 20 | 48 | 67 |
+
+These are CPU projections of the shipped rig. At 60 Hz use 85 idle ticks,
+a tactical reload and 90 recovery ticks. Count the empty reload request
+as tick 0. The automated check in `tools/qa/vss_cuff_motion.mjs` samples
+33 faces crossing the seam. Across both clips with and without the laser,
+the largest change in a triangle corner fell from 44.6° to 27.1°.
+Hand and carried prop transforms matched across 3,468 paired updates.
+
+In a separate capture these in-game frames show the same animation at 57.3% progress,
+1088×612 and 52°. The two Chromium runs have different weather and HUD timing.
+
+| Before | After |
+| --- | --- |
+| [![Original sleeve](screenshots/mp5-sleeve-before.webp)](screenshots/mp5-sleeve-before.webp) | [![Revised sleeve](screenshots/mp5-sleeve-after.webp)](screenshots/mp5-sleeve-after.webp) |
 
 The M24 right cuff now tilts over the heel of the hand while the hand and elbow
 stay in place. Across 193 frames at 52°, the first seam correction reduced visible
