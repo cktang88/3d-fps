@@ -23,6 +23,13 @@ import { Impulse } from './Impulse.js';
 import { PlayerBody } from '../PlayerBody.js';
 
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+// Keep the brief reflection on the actual lens, below the central marker.
+// Both lens geometries have +Y up and a unit disc in centred UV space.
+const lowerGlass = /* glsl */`
+  float lowerGlass(vec2 p) {
+    vec2 d = p + vec2(0.0, 0.84);
+    return smoothstep(0.20, 0.68, -p.y) * (1.0 - smoothstep(0.0, 0.72, dot(d, d)));
+  }`;
 const HOLSTER_TIME = 0.17;
 const PROBE_LAYER = 4; // render layer for the viewmodel light probe
 const PROBE_STILL_INTERVAL = 2; // seconds between sweeps at one eye position
@@ -309,7 +316,7 @@ export class ViewModel {
     this._scopeOrigin = new THREE.Vector3();
     this._scopeOrientation = new THREE.Quaternion();
     this.scopeLensMat = new THREE.ShaderMaterial({
-      uniforms: { historyFromCurrent: { value: new THREE.Matrix3() }, map: { value: this.scopeRT.texture }, reticle: { value: reticleTex('chevron', '#ff3a20') }, fade: { value: 1 }, exposure: { value: 1 } },
+      uniforms: { historyFromCurrent: { value: new THREE.Matrix3() }, map: { value: this.scopeRT.texture }, reticle: { value: reticleTex('chevron', '#ff3a20') }, fade: { value: 1 }, exposure: { value: 1 }, spill: { value: 0 } },
       vertexShader: `varying vec2 vUv, vGlint;
         void main() {
           vec4 view = modelViewMatrix * vec4(position, 1.0);
@@ -319,7 +326,8 @@ export class ViewModel {
         }`,
       fragmentShader: `uniform sampler2D map, reticle;
         uniform mat3 historyFromCurrent;
-        uniform float fade, exposure;
+        uniform float fade, exposure, spill;
+        ${lowerGlass}
         ${reflection}
         void main() {
           vec2 c = 2.0 * vUv - 1.0;
@@ -337,6 +345,7 @@ export class ViewModel {
               uv += 0.5 * clamp(delta, -vUv, 1.0 - vUv);
             }
             vec3 scene = texture2D(map, uv).rgb * exposure;
+            scene += vec3(1.0, 0.34, 0.08) * spill * lowerGlass(c);
             vec4 mark = texture2D(reticle, c * 0.8 + 0.5);
             float line = min(abs(c.x) + step(-0.16, c.y), abs(c.y) + step(abs(c.x), 0.24));
             float ink = 1.0 - smoothstep(0.003, 0.009, line);
@@ -747,6 +756,11 @@ export class ViewModel {
       const lens = new THREE.Mesh(new THREE.CircleGeometry(radius, 24), new THREE.MeshPhysicalMaterial({
         color: 0x6688aa, metalness: 0, roughness: 0.02, transparent: true, opacity: 0.12, envMapIntensity: 2, depthWrite: false,
       }));
+      lens.material.defines.USE_UV = '';
+      lens.material.onBeforeCompile = shader => {
+        shader.fragmentShader = lowerGlass + shader.fragmentShader.replace('#include <emissivemap_fragment>',
+          'totalEmissiveRadiance *= lowerGlass(vUv * 2.0 - 1.0);');
+      };
       lens.position.copy(frontAp.position);
       frontAp.parent.add(lens);
       info.glass = lens;
@@ -2027,6 +2041,10 @@ export class ViewModel {
   _updateOptic(rig, ctx, dt) {
     const a = rig.aim;
     const w = ctx.weapon;
+    const spill = this.flash.visible && !this.game.settings.reduceMotion
+      ? this.flash.front.material.uniforms.tint.value.w * this.flash.size * w.adsT * 2.8 : 0;
+    this.scopeLensMat.uniforms.spill.value = spill;
+    if (a.glass) a.glass.material.emissive.setRGB(1, 0.34, 0.08).multiplyScalar(spill / a.glass.material.opacity);
     const reveal = rig.sidearm ? 0.78 : 0.65;
     if (a.restGlass) {
       // Draw both panes only during the short fade. Finish before the marker appears.

@@ -34,7 +34,8 @@ function fixture(quality = 2) {
   const vm = Object.assign(Object.create(ViewModel.prototype), {
     game, viewScene: new Scene(), viewCam: new PerspectiveCamera(), holder: new Group(),
     scopeCam: new PerspectiveCamera(), scopeRT: new WebGLRenderTarget(pip, pip),
-    scopeLensMat: { uniforms: { fade: {}, historyFromCurrent: { value: new Matrix3() } } },
+    flash: { visible: false },
+    scopeLensMat: { uniforms: { fade: {}, spill: { value: 0 }, historyFromCurrent: { value: new Matrix3() } } },
     _scopeOrientation: new Quaternion(), _scopeOrigin: new Vector3(),
     rig: { aim: { lens, lensRadius: 0.01 }, root: new Group(), sightQ: new Quaternion(), scale: 1, stats: { zoomLevel: 2 } },
   });

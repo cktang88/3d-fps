@@ -92,11 +92,13 @@ export class FlashBurst extends THREE.Group {
     // Limit screen coverage on close-ups while keeping the outer wisps visible.
     const height = -2 * fill.position.z / camera.projectionMatrix.elements[5];
     if (height <= 0) return this.reset();
-    const width = Math.min(this.size * 0.36, height * (0.40 - 0.10 * aim));
+    // Preserve a fringe around the housing when the model hides the core.
+    // Keep the centre mask, duration and integrated exposure unchanged.
+    const width = Math.min(this.size * (0.43 + 0.10 * aim), height * (0.43 - 0.04 * aim));
     const brightness = energy * (1 - 0.48 * aim);
-    fill.position.y += 0.045;
-    fill.position.z -= 0.16;
-    fill.intensity = 0.18 * brightness;
+    fill.position.y += 0.085;
+    fill.position.z -= 0.10;
+    fill.intensity = 0.23 * brightness;
 
     inverse.copy(parent.matrixWorld).invert();
     this.position.applyMatrix4(inverse);

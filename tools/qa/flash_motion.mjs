@@ -31,7 +31,7 @@ for (const map of [atlas, strip]) {
   }
 }
 
-const { g, equip } = await inputFixture(['m4', 'vss']);
+const { g, equip, mouse } = await inputFixture(['m4', 'vss', 'scar']);
 const view = g.viewmodel, burst = view.flash;
 equip();
 for (let i = 0; i < 90; i++) g.update(1 / 60);
@@ -80,6 +80,23 @@ assert(!burst.visible && !burst.fill.intensity, 'burst followed the incoming rig
 view.onFire();
 g.update(1 / 60);
 assert(!burst.visible && !burst.fill.intensity, 'unexpected flash on a suppressed effect');
+
+// Reuse the existing glass for the reflection. It must fade with the pulse,
+// including when switching between clear, magnified and suppressed models.
+for (const [slot, reduced] of [[0, false], [2, false], [1, false], [0, true]]) {
+  equip(slot);
+  g.settings.reduceMotion = reduced;
+  mouse(2, true);
+  for (let i = 0; i < 90; i++) g.update(1 / 60);
+  const glass = view.rig.aim.glass;
+  const glow = () => glass ? glass.material.emissive.r : view.scopeLensMat.uniforms.spill.value;
+  assert.equal(glow(), 0);
+  view.onFire();
+  g.update(1 / 60);
+  assert.equal(glow() > 0, slot !== 1 && !reduced);
+  for (let i = 0; i < 4; i++) g.update(1 / 60);
+  assert.equal(glow(), 0);
+}
 
 // Reuse the very same pooled light between mirror scans. A world-only flash
 // must not double the fill or stop subsequent nonlocal effects being mirrored.
