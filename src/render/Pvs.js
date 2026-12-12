@@ -88,9 +88,7 @@ export class Pvs {
    */
   visiblePoint(p) {
     if (!this.enabled || this._row < 0) return true;
-    const vols = this.game.level.indoorVolumes || [];
-    const vi = vols.findIndex((v) => v.containsPoint(p));
-    const key = vi >= 0 ? 'I' + vi : 'E';
+    const key = this.game.level.chunkAt(p);
     const list = this._byKey.get(key);
     if (!list) return true;
     for (const i of list) if (this.visibleTarget(i)) return true;

@@ -29,7 +29,7 @@ const groundWindows = windows.filter((w) => w.y0 === 0);
 const narrowDoors = level.doors.filter((d) => d.w <= 1.7);
 const stairs = level.stairsAudit;
 const ramps = stairs.filter((s) => s.ramp);
-assert(level.doors.length >= 27 && windows.length >= 22 && stairs.length >= 6 && ramps.length === 2,
+assert(level.doors.length >= 33 && windows.length >= 22 && stairs.length >= 6 && ramps.length === 2,
   'Depot opening/flight registry is incomplete');
 const failures = [];
 let checks = 0;
@@ -230,6 +230,7 @@ const buildings = {
   'western ruins': [[-44, 0, -16], [-42, 0, 18], [-38, 0, 34]],
   'pump house': [[15, 0, -16]],
   'guard tower': [[-48, 4.2, -40]],
+  'transfer hall': [[3.3, 0, -6], [-3.3, 0, 15]],
   'loading dock': [[13, 1.2, -24.5]],
   'yard bridge': ramps.map((s) => s.landing),
 };

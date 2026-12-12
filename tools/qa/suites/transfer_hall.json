@@ -1,0 +1,12 @@
+{
+  "tag": "transfer", "w": 800, "h": 450, "match": "control", "fresh": true,
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "views": [
+    { "name": "ready", "shot": false, "frames": 1, "read": "__qa.ready().then(() => { __qa.god(); __qa.freezeBots(true); __qa.sim(4); return {nav: __game.nav.baked, pvs: __game.pvs.enabled}; })" },
+    { "name": "east", "frames": 2, "eval": "__qa.place([31.5,0.06,3.5],1.57,.25); __qa.sim(.4)" },
+    { "name": "north", "frames": 2, "eval": "__qa.place([7,0.08,-23.5],2.84,.23); __qa.sim(.35)" },
+    { "name": "gallery", "frames": 2, "eval": "__qa.place([3.7,0.06,-8.3],2.7,.14); __qa.sim(.35)" },
+    { "name": "south", "frames": 2, "eval": "__qa.place([-5,0.08,31.5],-.22,.25); __qa.sim(.4)" },
+    { "name": "west", "frames": 2, "eval": "__qa.place([-27.5,0.07,-4.4],-1.93,.25); __qa.sim(.35)" }
+  ]
+}

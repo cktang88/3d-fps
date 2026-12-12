@@ -6,6 +6,7 @@ import { GroundedSkybox } from 'three/addons/objects/GroundedSkybox.js';
 import { worldBox, worldUV } from './Geo.js';
 import { buildSpawnBays } from './SpawnBays.js';
 import { buildYardWalkway } from './YardWalkway.js';
+import { buildTransferHall } from './TransferHall.js';
 import { prepareStaticBatch } from './StaticBatch.js';
 import { DEG } from '../core/MathUtil.js';
 import { Materials, DECAL_ATLAS } from './Materials.js';
@@ -67,7 +68,7 @@ const PROPS = {
  * "Ironline Depot" — an abandoned industrial compound (~116 x 116 m playable) at the edge of a war zone,
  * just after a storm, golden hour.
  * North: corrugated warehouse w/ catwalk + racks. South: two-storey brick office.
- * East: container yard. West: ruined houses + guard tower. Centre: courtyard w/ barriers & sandbags.
+ * East: container yard. West: ruined houses + guard tower. Centre: transfer hall and open crane courtyard.
  * All static boxes are batched per material into merged meshes; props are instanced; each solid gets a box
  * collider tagged with its surface type (footsteps, impacts, penetration).
  */
@@ -84,6 +85,7 @@ export class Level {
     this.patrolPoints = [];
     this.dynamicProps = [];
     this.interiorLights = [];
+    this.indoorVolumes = INDOOR_VOLUMES();
     this.propInst = {};
     this.shaftOpenings = [];
     this.windows = [];
@@ -677,6 +679,7 @@ export class Level {
     this.dressDecals();
     buildSpawnBays(this);
     buildYardWalkway(this);
+    buildTransferHall(this);
     this.defineSpawns();
     this.finalize();
   }
@@ -1421,7 +1424,7 @@ export class Level {
     this.container(-4.2, -12.1, 0.1, 'containerTan', 2.6, false);
     this.container(6, 16, -0.25, 'containerGreen', 0, true);
     this.sandbags(-12, 14, 0.3, 4.5);
-    this.sandbags(12, -10, -0.2, 4.2);
+    this.sandbags(10.9, -6.6, -0.2, 4.2);
     this.sandbags(-14, -20, 1.2, 3.6);
     this.sandbags(16, 22, 0.9, 3.6);
     this.sandbags(-20, 8, Math.PI / 2, 3);
@@ -1464,7 +1467,7 @@ export class Level {
     // Chain-link fence separating the courtyard from the container yard (gaps at the road + north).
     this.fence(V(22.5, 0, 11.5), V(22.5, 0, 30));
     this.fence(V(22.5, 0, -30), V(22.5, 0, -12));
-    this.patrolPoints.push(V(0, 0, 0), V(-10, 0, -6), V(10, 0, 8), V(-8, 0, 20), V(14, 0, -6), V(0, 0, 14), V(-16, 0, -12), V(15, 0, -16), V(13, 1.2, -24.5));
+    this.patrolPoints.push(V(0, 0, 0), V(-10, 0, -6), V(10, 0, 8), V(-5, 0, 21.5), V(14, 0, -6), V(0, 0, 14), V(-16, 0, -12), V(15, 0, -16), V(13, 1.2, -24.5));
   }
 
   /** Distant skyline beyond the perimeter: industrial silhouettes that the haze swallows. */
@@ -1658,13 +1661,13 @@ export class Level {
     const barr = [[-6, -1, 0.1], [-1, -1.5, 0], [8, 9.5, 0.05], [14, 9, -0.1], [-16, 10, 0.4], [22, -4, 1.57], [22, 4, 1.57], [-25.4, 7.0, 1.6]];
     for (const [x, z, r] of barr) P(rnd() < 0.5 ? 'barrier' : 'barrier2', x, z, r);
     // Crate clusters.
-    const crates = [[-2, -20.6], [3, 20], [-17, -30], [-15, -26], [12, -44], [12, -42.7], [-6, 30], [29, 4], [37, 22], [45, -26], [-36, -8], [-44, 26], [20, 30], [-24, -40], [5, -28]];
+    const crates = [[-2, -20.6], [3, 20.72], [-17, -30], [-15, -26], [12, -44], [12, -42.7], [-6, 30], [29, 4], [37, 22], [45, -26], [-36, -8], [-44, 26], [20, 30], [-24, -40], [5, -28]];
     for (const [x, z] of crates) {
       P('crate', x, z, rand(0, 0.4));
       if (rnd() < 0.4) P('crate', x + rand(-0.1, 0.1), z, rand(0, 0.3), { y: 0.3 });
     }
     // Wooden crates (cover-sized clusters).
-    for (const [x, z, r] of [[-26.5, 13.5, 0.2], [27.5, -23.5, 1.1], [-6.5, 19.5, 0.6], [44.6, 3.6, 0.1]]) {
+    for (const [x, z, r] of [[-26.5, 13.5, 0.2], [27.5, -23.5, 1.1], [-8.4, 20.98, 0.6], [44.6, 3.6, 0.1]]) {
       P('woodCrate', x, z, r); P('woodCrate', x + 0.62 * Math.cos(r), z - 0.62 * Math.sin(r), r + 0.05);
       P('woodCrate', x + 0.3 * Math.cos(r), z - 0.3 * Math.sin(r), r - 0.1, { y: 0.46 });
     }
@@ -1731,20 +1734,14 @@ export class Level {
           if (g.index === null) g.setIndex([...Array(g.attributes.position.count).keys()]);
         }
         // Perf (docs/PERF.md): split each material batch into zones so frustum + PVS culling (render/Pvs.js)
-        // can drop them: each interior volume (warehouse, office, shed) is its own zone, the exterior is one
-        // zone (finer exterior splits cost more draw calls than they save), pieces > 30 m go to a global zone.
+        // can drop them. The transfer hall wings share a zone so each material needs only one batch.
+        // The exterior is one zone and pieces > 30 m go to a global zone.
         // Names stay 'lvl_<mat>@<zone>'.
         const chunks = new Map();
         const bb = new THREE.Box3(), c = new THREE.Vector3(), sz = new THREE.Vector3();
-        const vols = INDOOR_VOLUMES();
         for (const g of list) {
           g.computeBoundingBox(); bb.copy(g.boundingBox); bb.getCenter(c); bb.getSize(sz);
-          let key;
-          if (Math.max(sz.x, sz.z) > 30) key = 'G';
-          else {
-            const vi = vols.findIndex((v) => v.containsPoint(c));
-            key = vi >= 0 ? 'I' + vi : 'E';
-          }
+          const key = Math.max(sz.x, sz.z) > 30 ? 'G' : this.chunkAt(c);
           (chunks.get(key) || chunks.set(key, []).get(key)).push(g);
         }
         for (const [key, part] of chunks) {
@@ -1863,7 +1860,7 @@ export class Level {
     const fogCol = info.horizon.clone().multiplyScalar(0.42).lerp(new THREE.Color(0.2, 0.24, 0.3), 0.45);
     const scatterCol = info.sunHorizon.clone().sub(info.horizon).multiplyScalar(0.32);
     scatterCol.r = Math.max(scatterCol.r, 0.25); scatterCol.g = Math.max(scatterCol.g, 0.14); scatterCol.b = Math.max(scatterCol.b, 0.05);
-    installAtmosphere({ sunDir: info.dir, sunColor: scatterCol, heightFalloff: 0.06, heightShare: 0.7, scatter: 1.0, indoor: INDOOR_VOLUMES() });
+    installAtmosphere({ sunDir: info.dir, sunColor: scatterCol, heightFalloff: 0.06, heightShare: 0.7, scatter: 1.0, indoor: this.indoorVolumes });
     scene.fog = new THREE.FogExp2(fogCol, 0.0031);
     g.renderer.setSun?.(info.dir, new THREE.Color(1.0, 0.7, 0.42));
     // Fake volumetric shafts through the warehouse's south windows + the main door, with dust motes.
@@ -1890,9 +1887,7 @@ export class Level {
   }
 
   applyInteriorOcclusion() {
-    const vols = INDOOR_VOLUMES();
-    this.indoorVolumes = vols;
-    this.mats.setIndoorVolumes(vols);
+    this.mats.setIndoorVolumes(this.indoorVolumes);
     this.game.renderer.scene.traverse((o) => {
       if (o.isMesh || o.isInstancedMesh) {
         for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
@@ -1903,17 +1898,26 @@ export class Level {
     });
   }
 
-  isIndoors(p) { return this.indoorVolumes?.some((b) => b.containsPoint(p)) ?? false; }
+  chunkAt(p) {
+    for (const box of this.indoorVolumes) if (box.containsPoint(p)) return box.userData.chunk;
+    return 'E';
+  }
+
+  isIndoors(p) { return this.chunkAt(p) !== 'E'; }
 }
 
 function INDOOR_VOLUMES() {
   // userData.fill: linear RGB bounce fill (≈ irradiance/π) added inside the volume by the unify pass — the
   // warm sodium + sun bounce in the warehouse, a neutral-warm bounce from the sunlit floors in the office.
-  const box = (a, b, fill) => { const bx = new THREE.Box3(a, b); bx.userData = { fill }; return bx; };
+  const box = (chunk, a, b, fill) => { const bx = new THREE.Box3(a, b); bx.userData = { chunk, fill }; return bx; };
+  const concrete = [0.064, 0.053, 0.041];
   return [
-    box(V(-18, -1, -49), V(18, 9.1, -27), [0.035, 0.026, 0.017]),
-    box(V(-14, -1, 32), V(10, 6.95, 44), [0.085, 0.074, 0.06]),
-    box(V(12, -1, -18.5), V(18, 3.1, -13.5), [0.02, 0.018, 0.016]),
+    box('I0', V(-18, -1, -49), V(18, 9.1, -27), [0.035, 0.026, 0.017]),
+    box('I1', V(-14, -1, 32), V(10, 6.95, 44), [0.085, 0.074, 0.06]),
+    box('I2', V(12, -1, -18.5), V(18, 3.1, -13.5), [0.02, 0.018, 0.016]),
+    // Separate weather and light bounds leave the open yard between the two wings exposed.
+    box('I3', V(-15, -1, -9.8), V(15, 9, -0.9), concrete),
+    box('I3', V(-15, -1, 10.7), V(15, 9, 19.8), concrete),
   ];
 }
 

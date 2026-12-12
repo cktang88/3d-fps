@@ -177,6 +177,15 @@ function openings(upper) {
       const angle = Math.abs(o.nx) > 0.5 ? 90 : 0;
       const half = format(Math.max(5, (o.w * view.scale - 1) * 0.5));
       add(`<g transform="translate(${x} ${y}) rotate(${angle})">`);
+      if (o.w > 8) {
+        // Bracket the road portals without painting a wall across the route.
+        for (const sign of [-1, 1]) {
+          const edge = sign * half;
+          line(`M${edge} -5V5M${edge} 0h${-sign * 10}`, paper, 3);
+        }
+        add('</g>');
+        continue;
+      }
       rect(-half - 1, -4, 2 * half + 2, 8, ink);
       if (symbol === 'door') {
         line(`M-${half} -4V4M${half} -4V4M-${half} 0H${half}`, paper, 3);
@@ -190,7 +199,7 @@ function openings(upper) {
 
 add(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="1160" viewBox="0 0 1600 1160" role="img" aria-labelledby="title desc">
 <title id="title">Ironline Depot walking routes</title>
-<desc id="desc">North is up. Three paths connect the west and east spawns via the warehouse, courtyard and office. Dotted crossovers join the lanes. Two ramps lead up to the bridge in the east yard. The office upper floor is drawn separately.</desc>
+<desc id="desc">North is up. Three paths connect the west and east spawns via the warehouse, crane courtyard and office. Dotted crossovers join the lanes. Two ramps lead up to the bridge in the east yard. The office upper floor is drawn separately.</desc>
 <style>
 text {font-family: 'DejaVu Sans',Arial,sans-serif}
 .place {paint-order:stroke;stroke:#162831;stroke-width:5;stroke-linejoin:round;letter-spacing:1px}
@@ -275,7 +284,7 @@ for (const s of level.stairsAudit) {
   use(s.ramp ? 'ramp' : 'stairs', ...xy(p), heading);
 }
 for (const lane of lanes) dot(...xy(lane.target), 6, lane.color, ink, 2);
-for (const [i, z] of [-52.5, -8, 48.5].entries()) {
+for (const [i, z] of [-52.5, -4.75, 48.5].entries()) {
   const lane = lanes[i];
   const [x, y] = xy(point(0, z));
   const width = 58 + 14 * lane.name.length;
@@ -289,6 +298,7 @@ label(0, -42.4, 'CATWALK  +4.0 m', 14);
 label(33.5, -25.3, 'DOCK  +1.2 m');
 label(11.4, -19.8, 'PUMP HOUSE', 14);
 label(-39, 9.5, 'RUINS');
+label(-1.5, 13, 'CRANE HALL', 14);
 label(ramps[0].start[0], ramps[0].start[2] - 3, `BRIDGE  +${ramps[0].top} m`, 14);
 label(36.5, 18.7, 'CONTAINERS');
 add('</g>');

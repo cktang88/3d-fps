@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+// Keep the uniform arrays for surface shading and weather particles in sync.
+export const MAX_INDOOR_VOLUMES = 5;
+
 /**
  * Environment helpers for the level: HDRI analysis/re-orientation, IBL sun clamping, height fog with sun
  * in-scattering (global ShaderChunk override), fake volumetric light shafts and dust motes.

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MAX_INDOOR_VOLUMES } from './LevelEnv.js';
 
 /**
  * Material library + the scene-wide COHESION PIPELINE ("unify" shader patch).
@@ -147,15 +148,18 @@ varying vec3 vUWP; varying vec3 vUWN;
 uniform sampler2D uNoise; uniform float uWet; uniform float uRain; uniform float uTime;
 uniform float uUnifyMode; // render owner: 0 full, 1 lite (no streaks / puddles / ripples: Low preset), 2 off (benchmark)
 uniform vec4 uUni; uniform vec4 uUni2;
-uniform vec3 indoorMin[4]; uniform vec3 indoorMax[4]; uniform int indoorCount; uniform float indoorAmount;
-uniform vec3 indoorFill[4];
+uniform vec3 indoorMin[${MAX_INDOOR_VOLUMES}]; uniform vec3 indoorMax[${MAX_INDOOR_VOLUMES}];
+uniform vec3 indoorFill[${MAX_INDOOR_VOLUMES}]; uniform int indoorCount; uniform float indoorAmount;
 vec3 uFillAcc;
 float indoorFactor(vec3 p) {
   float k = 0.0;
   uFillAcc = vec3(0.0);
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < ${MAX_INDOOR_VOLUMES}; i++) {
     if (i >= indoorCount) break;
-    vec3 a = smoothstep(indoorMin[i] - 0.05, indoorMin[i] + 0.6, p) * (1.0 - smoothstep(indoorMax[i] - 0.6, indoorMax[i] + 0.05, p));
+    // The opposite fades never overlap. Only the nearer face contributes on each axis.
+    vec3 d = min(p - indoorMin[i], indoorMax[i] - p);
+    if (min(min(d.x, d.y), d.z) <= -0.05) continue;
+    vec3 a = smoothstep(-0.05, 0.6, d);
     float ki = a.x * a.y * a.z;
     k = max(k, ki);
     uFillAcc += indoorFill[i] * ki;
@@ -275,11 +279,11 @@ export class Materials {
     uWet: { value: 1 },
     uRain: { value: 0 },
     uTime: { value: 0 },
-    indoorMin: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(1e5, 1e5, 1e5)) },
-    indoorMax: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(-1e5, -1e5, -1e5)) },
+    indoorMin: { value: Array.from({ length: MAX_INDOOR_VOLUMES }, () => new THREE.Vector3()) },
+    indoorMax: { value: Array.from({ length: MAX_INDOOR_VOLUMES }, () => new THREE.Vector3()) },
     indoorCount: { value: 0 },
     indoorAmount: { value: 0.62 },
-    indoorFill: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, 0)) },
+    indoorFill: { value: Array.from({ length: MAX_INDOOR_VOLUMES }, () => new THREE.Vector3()) },
   };
   static get indoor() { return Materials.unify; }
 
@@ -393,11 +397,12 @@ export class Materials {
 
   setIndoorVolumes(boxes) {
     const u = Materials.unify;
-    boxes.slice(0, 4).forEach((b, i) => {
+    u.indoorCount.value = Math.min(MAX_INDOOR_VOLUMES, boxes.length);
+    for (let i = 0; i < u.indoorCount.value; i++) {
+      const b = boxes[i];
       u.indoorMin.value[i].copy(b.min); u.indoorMax.value[i].copy(b.max);
       const f = b.userData?.fill; u.indoorFill.value[i].set(f?.[0] ?? 0, f?.[1] ?? 0, f?.[2] ?? 0);
-    });
-    u.indoorCount.value = Math.min(4, boxes.length);
+    }
   }
 
   /** Back-compat alias (Game.js applies this to bot materials): unify with character preset. */

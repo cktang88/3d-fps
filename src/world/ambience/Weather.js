@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { FOG, syncFog } from './glsl.js';
 import { rand } from '../../core/MathUtil.js';
-
-const MAXBOX = 4;
+import { MAX_INDOOR_VOLUMES as MAXBOX } from '../LevelEnv.js';
 
 /** Shared GLSL for camera-wrapped particle volumes (rain / motes), with indoor-volume rejection. */
 const WRAP = /* glsl */`
