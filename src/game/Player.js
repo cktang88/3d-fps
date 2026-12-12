@@ -494,10 +494,11 @@ export class Player {
     // horizontal velocity to clip or step to retry we need no contact details.
     const count = vx === 0 && vz === 0 && dx === 0 && dz === 0 ? 0 : this.kcc.numComputedCollisions();
     let floorOnly = count > 0, floorCollider = null;
-    let retryBase = null, stoppedAtWall = false;
+    const highStep = count > 1 && this.wasGrounded && this.grounded && dy <= 0 && m.y > 0.5 * MOVE.stepHeight;
+    let retryBase = null, stoppedAtWall = false, stepFace = null;
     for (let i = 0; i < count; i++) {
       let contact = this.kcc.computedCollision(i, this.kccContact);
-      if (!contact) continue;
+      if (!contact) { stepFace = null; continue; }
       // A tilted contact on the continuous base can lift the capsule even
       // while still grounded. Finish reading the original sweep before retrying.
       if (this.wasGrounded && dy < 0 && (this.grounded
@@ -529,19 +530,22 @@ export class Player {
           if (wall) { contact = wall; stoppedAtWall = true; }
         }
       }
-      // Native autostep can pivot the capsule onto the corner of a box
-      // taller than the step limit. Keep the preceding face stop only for a head-on hit.
-      if (i > 0 && i === count - 1 && !retryBase && this.wasGrounded && this.grounded && dy <= 0
-        && m.y > 0.5 * MOVE.stepHeight && vx * vx + vz * vz < 1e-4
-        && contact.normal1.y > 0 && contact.normal1.y < WALKABLE_NORMAL_Y
-        && contact.witness1.y > this.position.y + MOVE.stepHeight - SKIN_WIDTH + 0.005
-        && contact.collider?.shapeType() === this.R.ShapeType.Cuboid) {
-        const face = this.kcc.computedCollision(i - 1, this.kccWall);
-        if (face?.collider === contact.collider && Math.abs(face.normal1.y) < 0.001
-          && Math.abs(face.translationDeltaApplied.y) < 0.005) {
-          m.copy(face.translationDeltaApplied);
-          stoppedAtWall = true;
-          break;
+      // A native step can report several steep lip contacts after the
+      // vertical face. Keep its stop only while each hit is on the same
+      // over-height lip and no horizontal slide remains.
+      if (highStep && !retryBase) {
+        if (stepFace && stepFace === contact.collider && vx * vx + vz * vz < 1e-4
+          && contact.normal1.y > 0 && contact.normal1.y < WALKABLE_NORMAL_Y
+          && contact.witness1.y > this.position.y + MOVE.stepHeight - SKIN_WIDTH + 0.005) {
+          if (i === count - 1 && stepFace.shapeType() === this.R.ShapeType.Cuboid) {
+            m.copy(this.kccProbe);
+            stoppedAtWall = true;
+            break;
+          }
+        } else {
+          stepFace = i < count - 1 && Math.abs(contact.normal1.y) < 0.001
+            && Math.abs(contact.translationDeltaApplied.y) < 0.005 ? contact.collider : null;
+          if (stepFace) this.kccProbe.copy(contact.translationDeltaApplied);
         }
       }
       if (contact.normal1.y < 0.999) floorOnly = false;
