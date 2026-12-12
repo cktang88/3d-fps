@@ -72,6 +72,7 @@ export class FrameStalls {
           frame: this.frame, atMs: ms(this.start), frameMs: ms(duration),
           updateMs: ms(this.renderStart - this.start), renderMs: ms(this.end - this.renderStart),
           gapMs: ms(now - this.end), renderScale: this.scale, resized: this.resized,
+          probeReadPending: this.probeReadPending,
           programs: this.programs, programDelta: this.programs - this.beforePrograms,
           size: [this.w, this.h], draws: this.draws, triangles: this.triangles,
           updateStagesMs: { ...this.stages },
@@ -131,6 +132,8 @@ export class FrameStalls {
     if (this.renderStart == null || g.paused || !g.started) return this.reset();
     this.end = performance.now();
     this.frame = g.frame;
+    // The read can finish during the gap before the next callback.
+    this.probeReadPending = !!g.viewmodel?._probeBusy;
     const size = g.renderer.internalSize;
     this.w = size.w;
     this.h = size.h;

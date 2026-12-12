@@ -33,6 +33,7 @@ test('live frame timings follow the preceding render and exclude interrupted int
   g.renderer.render = () => {
     now += renderMs;
     if (renderMs === 40) {
+      g.viewmodel._probeBusy = true;
       info.programs.push(3);
       g.renderer.internalSize = { w: 320, h: 180, scale: 0.5 };
     }
@@ -49,17 +50,20 @@ test('live frame timings follow the preceding render and exclude interrupted int
   tick();
   assert.deepEqual(perf.stalls, []);
   updateMs = 4; renderMs = 6;
+  game.viewmodel._probeBusy = false; // The pending read resolves between callbacks.
   tick(8);
   assert.deepEqual(perf.stalls, [{
     frame: 2, atMs: 16, frameMs: 60, updateMs: 12, renderMs: 40, gapMs: 8,
-    renderScale: 0.5, resized: true, programs: 3, programDelta: 1,
+    renderScale: 0.5, resized: true, probeReadPending: true, programs: 3, programDelta: 1,
     size: [320, 180], draws: 170, triangles: 290000,
     updateStagesMs: { playerAndMatch: 0, bots: 0, navigation: 0, worldPhysics: 0,
       cameraAndHands: 0, effectsAndVisibility: 0, hudAndSettings: 12 },
   }]);
+  assert.equal(perf.timing.report().worst.probeReadPending, true);
   tick(260);
   assert.equal(perf.stalls[1].frameMs, 270, 'keep wall time beyond the 100 ms simulation cap');
   assert.equal(perf.stalls[1].gapMs, 260);
+  assert.equal(perf.timing.report().recent[1].probeReadPending, false);
   assert.equal(perf.stalls[1].resized, false);
   assert.equal(perf.stalls[1].programDelta, 0);
   assert.equal(perf.timing.report().frames, 3);
