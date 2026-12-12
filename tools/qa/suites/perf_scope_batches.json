@@ -1,0 +1,14 @@
+{
+  "tag": "scopeBatches",
+  "match": false,
+  "w": 478, "h": 269,
+  "bootSettings": {
+    "quality": 0, "qualityAuto": false, "adaptiveQuality": false, "dynamicRes": false,
+    "upscaling": "performance", "upscalingAuto": false, "renderScale": 1,
+    "loadout": { "primary": "vss", "secondary": "p226", "attachments": {} },
+    "botCount": 8
+  },
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "setup": "window.__qa.expectScopeSkip = true",
+  "scriptFile": "tools/qa/suites/perf_scope_batches.script.js"
+}

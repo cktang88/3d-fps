@@ -61,6 +61,17 @@ Its `bootSettings` are applied in a new context before the first page load. A pr
 skips automatic rendering until the suite requests a draw, cannot combine with `lofi`
 and discards its page on completion.
 
+To compare empty-batch handling in the Low scope view, submit
+`node tools/qa/submit.mjs perf tools/qa/suites/perf_scope_batches.json`.
+The job compares nine pairs of 160×160 images, alternates which pass runs first
+and checks recovery after an interrupted draw. Look for `data.script.checked` and
+compare `bindings.off` with `bindings.on`. Readbacks synchronize the GPU, so use
+these results for image parity and GL calls only.
+The default expects the production skip and bypasses it for the off pass.
+To check a build without the skip, copy the job JSON and set
+`window.__qa.expectScopeSkip = false` in its setup string. The on pass then
+simulates the skip. An unexpected production setting fails the job.
+
 For a physical GPU check, stop the software runner before starting
 `QA_BACKEND=native node tools/qa/runner.mjs` on a desktop with a display. This launches
 one headed worker with normal pacing. It leaves graphics selection to Chromium.
