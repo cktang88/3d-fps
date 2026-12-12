@@ -12,8 +12,8 @@ import { CharacterTemplate } from '../../src/game/bots/Character.js';
 import { lodReady } from '../../src/render/Lod.js';
 import { inputFixture } from '../qa/input_fixture.mjs';
 
-async function characterGame(tactical = true) {
-  const { g } = await inputFixture(['m4']);
+async function characterGame(tactical = true, ids = ['m4']) {
+  const { g } = await inputFixture(ids);
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   async function body(name) {
     const data = await readFile(new URL('../../public/assets/models/characters/' + name + '.glb', import.meta.url));
@@ -130,4 +130,62 @@ test('rematches release both bot rigs and loose props while keeping shared asset
     assert.equal(scene.children.length, sceneSize);
     assert.ok(g.bots[0] !== bot, 'rematch retained a bot from the old roster');
   }
+});
+
+test('detached props age once per actor tick and retire with their owner or model', async () => {
+  const g = await characterGame(true, ['scar', 'm4']);
+  const bot = g.addBot(1), dt = 1 / 60;
+  bot.pickLoadout = () => {};
+  bot.weapon = g.inventory[0];
+  bot.spawn(bot.position.set(0, 0, -4), 0);
+  const body = bot.model;
+  body.attachWeapon(bot);
+  body.update(dt, bot);
+  body._dropMag(bot);
+  const [drop] = body.magsDropped;
+  const mesh = obj => obj.getObjectByProperty('isMesh', true);
+  let disposed = 0;
+  for (const resource of [mesh(drop.obj).geometry, ...[mesh(drop.obj).material].flat()]) {
+    resource.addEventListener('dispose', () => disposed++);
+  }
+  body.update(dt, bot);
+  assert.equal(drop.t, dt);
+  body._occHidden = true;
+  body.update(dt, bot);
+  assert.equal(drop.t, 2 * dt, 'a skipped pose froze the detached prop');
+  body._occHidden = false;
+  body.updatePose(bot);
+  assert.equal(drop.t, 2 * dt, 'reveal advanced the detached prop twice');
+  bot.alive = false;
+  for (let i = 0; i < 240; i++) bot.update(dt);
+  assert(Math.abs(drop.t - 242 * dt) < 1e-6);
+  assert(drop.rest && drop.alive && drop.obj.visible && drop.obj.parent === g.renderer.scene);
+
+  bot.spawn(bot.position, 0);
+  assert(bot.corpse === body);
+  const active = bot.model;
+  active.attachWeapon(bot);
+  active._dropMag(bot);
+  const [old] = active.magsDropped;
+  bot.weapon = g.inventory[1];
+  active.attachWeapon(bot);
+  assert(!old.alive && !old.obj.visible && !old.obj.parent);
+  active._dropMag(bot);
+  const [next] = active.magsDropped;
+  assert(next !== old && mesh(next.obj).geometry === mesh(active.mag).geometry);
+
+  // A second death keeps both actors ticking until the first leaves the scene.
+  bot.alive = false;
+  for (let i = 0; i < 360; i++) bot.update(dt);
+  assert(!bot.corpse && !body.root.parent);
+  assert(!drop.alive && !drop.obj.visible && !drop.obj.parent);
+  assert(next.alive && next.obj.visible && next.obj.parent === g.renderer.scene);
+
+  bot.weapon = g.inventory[0];
+  bot.spawn(bot.position, 0);
+  assert(bot.model === body);
+  body.attachWeapon(bot);
+  body._dropMag(bot);
+  assert(body.magsDropped[0] === drop && drop.alive && drop.obj.parent === g.renderer.scene);
+  assert.equal(disposed, 0, 'clones borrow cached geometry and materials');
 });

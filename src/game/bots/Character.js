@@ -853,6 +853,10 @@ export class Character {
     this.weaponObj = null; this.muzzleObj = null;
     this.weaponId = id;
     this.handOff = null; this._settle = 0;
+    if (this._propSource !== src && this.magsDropped.length) {
+      this._retireDroppedMags();
+      this.magsDropped.length = 0; // clones belong to the previous visual
+    }
     this._propSource = src;
     if (!src || !this.bones.rHand) return;
     const { gun, srcMag, mag } = makeBotProp(src);
@@ -982,6 +986,8 @@ export class Character {
   // ---------------- per frame ----------------
   update(dt, bot) {
     dt = dt > 0 ? Math.min(dt, 0.1) : 0; // never step backwards (first-frame dt can be negative)
+    // Detached props still move when the pose is skipped or the body has fallen.
+    if (this.magsDropped.length) this._updateDroppedMags(dt);
     const root = this.root;
     this._frame++;
     root.position.copy(bot.position);
@@ -1615,7 +1621,6 @@ export class Character {
       this.handRelPos.subVectors(_v1, _v2).applyQuaternion(_q3);
     }
     this._updateMag(bot, rw);
-    this._updateDroppedMags(dt);
   }
 
   /** Set a hand's world rotation to gun·offset (blended), keeping the fingers' authored grip. */
@@ -2091,12 +2096,21 @@ export class Character {
     let d = this.magsDropped.find((m) => !m.alive);
     if (!d) {
       if (this.magsDropped.length >= 3) d = this.magsDropped[0];
-      else { d = { obj: mag.clone(true), alive: false, v: new THREE.Vector3(), spin: new THREE.Vector3() }; scene.add(d.obj); this.magsDropped.push(d); }
+      else { d = { obj: mag.clone(true), alive: false, v: new THREE.Vector3(), spin: new THREE.Vector3() }; this.magsDropped.push(d); }
     }
+    if (d.obj.parent !== scene) scene.add(d.obj);
     mag.matrixWorld.decompose(d.obj.position, d.obj.quaternion, d.obj.scale);
     d.obj.visible = true; d.alive = true; d.t = 0; d.ground = bot.position.y + 0.02; d.rest = false;
     d.v.set((Math.random() - 0.5) * 0.6, -0.5, (Math.random() - 0.5) * 0.6);
     d.spin.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6);
+  }
+
+  _retireDroppedMags() {
+    for (const d of this.magsDropped) {
+      d.alive = false;
+      d.obj.visible = false;
+      d.obj.removeFromParent(); // geometry and materials are shared
+    }
   }
 
   _updateDroppedMags(dt) {
@@ -2345,6 +2359,7 @@ export class Character {
       this.pivot.position.y = d.lift - (this.deadTime - sinkStart) * 0.16;
     }
     this.root.visible = this.deadTime < sinkStart + 2.5;
+    if (!this.root.visible && this.magsDropped.length) this._retireDroppedMags();
     this._updateDrop(dt);
   }
 
