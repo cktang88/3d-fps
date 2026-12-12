@@ -19,7 +19,7 @@ function check(d, sign, hz, mode) {
   const dx = d.nx * sign, dz = d.nz * sign, yaw = Math.atan2(-dx, -dz);
   const at = z => new Vector3(d.x + dx * z, d.y0, d.z + dz * z);
   const label = [mode, hz + ' Hz', at(0).toArray(), sign].join(' ');
-  const dt = 1 / hz, blocked = ['through', 'target', 'queue', 'patrol'].includes(mode);
+  const dt = 1 / hz, blocked = ['through', 'target', 'queue', 'patrol', 'corner'].includes(mode);
   const queue = mode === 'queue';
   game.time = 0;
   nav.resetCrowd();
@@ -31,6 +31,9 @@ function check(d, sign, hz, mode) {
   const start = player.position.clone();
   const goals = (queue ? [1.5, 0.45] : [mode === 'target' ? 0 : mode === 'retreat' ? -2.4 : 1.2])
     .map(z => nav.closest(at(z)));
+  // The agent needs one update to discover the corner through this door.
+  // Its final destination is a second opening on the same wall.
+  if (mode === 'corner') goals[0] = nav.closest(new Vector3(-2.4, d.y0, 32));
   const bots = game.bots = goals.map((target, i) => {
     const p = nav.closest(at(-1.2 * (1 + i)));
     const b = new Bot(game, 0);
@@ -43,7 +46,7 @@ function check(d, sign, hz, mode) {
   });
   game.actors = [player, ...bots];
   const arrival = bots.map(() => false), release = 2.5;
-  for (let i = 0; i < hz * (blocked ? 6 : 1.5); i++) {
+  for (let i = 0; i < hz * (mode === 'corner' ? 9 : blocked ? 6 : 1.5); i++) {
     const t = game.time = i * dt;
     if (blocked) player.update(dt, t >= release && player.position.distanceTo(start) < 2.1 ? walk : rest);
     for (const [j, b] of bots.entries()) {
@@ -52,7 +55,7 @@ function check(d, sign, hz, mode) {
         assert(b.position.distanceTo(player.position) >= 2 * MOVE.radius - 0.005, label + ' player overlap');
         if (t < release) {
           assert.equal(b.moveTarget, goals[j], label + ' abandoned route while waiting');
-          assert.equal(b._moveMode, 'idle', label + ' did not wait');
+          if (mode !== 'corner' || i > 0) assert.equal(b._moveMode, 'idle', label + ' did not wait');
         }
       } else assert.equal(b._moveMode, 'path', label + ' blocked a clear route');
       // Patrol picks its next destination within 2 m. Check the original route
@@ -116,6 +119,11 @@ try {
   }
   for (const hz of [30, 120]) for (const mode of ['through', 'target', 'queue', 'patrol']) {
     check(doors[0], 1, hz, mode);
+    count++;
+  }
+  const corner = doors.find(d => d.y0 === 0 && d.z === 32 && Math.abs(d.x - 5.7) < 0.01);
+  for (const hz of [30, 60, 120]) {
+    check(corner, 1, hz, 'corner');
     count++;
   }
   for (const goal of ['patrol', 'control']) {

@@ -1007,8 +1007,8 @@ export class Bot {
       // Measure progress from a fixed point. At 120 Hz even a bot running at 3 m/s
       // advances only 2.5 cm per frame, and avoidance can jitter in place.
       const routing = this.goal === 'patrol' || this.goal === 'control';
-      this._doorTime = doorWait && routing ? this._doorTime + dt : 0;
-      if (this._doorTime >= 4) {
+      this._doorTime = doorWait ? this._doorTime + dt : 0;
+      if (routing && this._doorTime >= 4) {
         const alternate = this._alternateDoor(doorWait);
         if (alternate) this._startRoute(alternate);
         this._doorTime = 0;
