@@ -1270,13 +1270,26 @@ export class Character {
     }
     // Crouched locomotion: the 100STYLE "Crouched" cycles barely bend the knees on our rigs (hips at
     // walking height), so drop the pelvis and solve both legs back onto their animated feet.
-    let cw = 0;
-    for (const m of this.mocapActions) if (m.kind === 'crouch') cw += m.w;
+    let cw = 0, run = 0;
+    for (const m of this.mocapActions) {
+      if (m.kind === 'crouch') cw += m.w;
+      else if (m.kind === 'run') run += m.w;
+    }
     this.crouchMove = cw;
     if (cw > 0.01) this._crouchLegs(cw);
     // Foot locking: planted feet stay put in the world (no skating), follow stairs/slopes, and re-step
     // when the body turns in place. Only while near the camera and in contact with the ground.
     this._footLock(bot, slideWeight);
+    if (run > 0.001 && this._footLockOn && b.hips?.parent) {
+      // The fast run's planted soles sit 26 and 13 mm high at the two support
+      // phases. Settle vertically after IK so the lock timing and stride stay intact.
+      const left = Math.max(0, Math.cos((this.gaitPhase - 0.14) * Math.PI * 2));
+      const right = Math.max(0, Math.cos((this.gaitPhase - 0.68) * Math.PI * 2));
+      const drop = run * (0.026 * left * this._fl[0].w + 0.013 * right * this._fl[1].w);
+      _cl.n.setFromMatrix4(_cl.m.copy(b.hips.parent.matrixWorld).invert());
+      b.hips.position.add(_cl.d.set(0, -drop, 0).applyMatrix3(_cl.n));
+      this._refreshW(b.hips);
+    }
     const pitch = clamp(bot.pitch, -70 * DEG, 70 * DEG);
     const aimYaw = bot.yaw;
     this.leanIn = damp(this.leanIn || 0, Character.LEAN_IN * (1 - clamp(this.speedS / 2, 0, 1)) * (1 - bot.crouch), 6, this._animDt || 0.016);

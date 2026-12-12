@@ -35,6 +35,11 @@ function plantedFeet(hz) {
       if (/Foot|Toe/.test(name)) boots[/Left/.test(name) ? 0 : 1].push([o, i]);
     }
   });
+  function sole(vertices) {
+    let low = Infinity;
+    for (const [o, i] of vertices) low = Math.min(low, o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).y);
+    return low;
+  }
   let worst = 0;
   for (const crouch of [0, 1]) {
     actor.crouch = crouch;
@@ -51,14 +56,32 @@ function plantedFeet(hz) {
       previous = feet;
       if (frame % Math.ceil(hz / 4)) continue;
       for (const vertices of boots) {
-        let low = Infinity;
-        for (const [o, i] of vertices) low = Math.min(low, o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).y);
+        const low = sole(vertices);
         worst = Math.max(worst, Math.abs(low));
         assert(Math.abs(low) < 0.016, 'boot floated or clipped the floor by ' + low + ' m');
       }
     }
   }
-  return worst;
+  // A run has a flight phase, but both boots must touch down on every stride.
+  actor.crouch = 0;
+  actor.velocity.z = -3.1;
+  ch.gaitPhase = 0.2;
+  ch.onSpawn(actor);
+  const last = [hz, hz];
+  let contacts = 0;
+  for (let frame = 0; frame < 3 * hz; frame++) {
+    actor.position.addScaledVector(actor.velocity, 1 / hz);
+    ch.update(1 / hz, actor);
+    if (frame < hz) continue;
+    const low = boots.map(sole);
+    for (let i = 0; i < 2; i++) {
+      if (low[i] < 0.01) last[i] = frame;
+      assert(low[i] > -0.02 && frame - last[i] < 0.7 * hz, 'missed or clipped running footfall');
+    }
+    if (Math.min(...low) < 0.01) contacts++;
+  }
+  assert(contacts > 0.4 * 2 * hz, 'too much time suspended while running');
+  return { worst, contactPct: Math.round(100 * contacts / (2 * hz)) };
 }
 
 function reveal(hz) {
@@ -184,6 +207,6 @@ function crawl(hz) {
 }
 
 for (const hz of [30, 60, 120, 144]) {
-  const boot = plantedFeet(hz), gap = reveal(hz), { highest, lowest } = crawl(hz);
-  console.log(hz, 'Hz passed, boot error', boot.toFixed(3), 'm, max reveal delta', gap.toFixed(3), 'm, prone top', highest.toFixed(3), 'm, lowest sampled vertex', lowest.toFixed(3), 'm');
+  const { worst, contactPct } = plantedFeet(hz), gap = reveal(hz), { highest, lowest } = crawl(hz);
+  console.log(hz, 'Hz passed, boot error', worst.toFixed(3), 'm, run contact', contactPct + '%, max reveal delta', gap.toFixed(3), 'm, prone top', highest.toFixed(3), 'm, lowest sampled vertex', lowest.toFixed(3), 'm');
 }
