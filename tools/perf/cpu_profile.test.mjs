@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Perf } from '../../src/render/Perf.js';
+
+test('CPU samples follow model swaps and include reveals outside the bot update', async t => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  globalThis.window = { __qaSkipRender: false };
+  class Model {
+    update() { this.updatePose(); }
+    updatePose() { now += 3; }
+  }
+  const first = new Model(), second = new Model();
+  const bot = { model: first, spareModel: second, update() { this.model.update(); } };
+  const item = { update() { now++; } }, spare = { update() { now++; } };
+  const game = {
+    bots: [bot], inventory: [item, spare], currentWeapon: item,
+    pvs: { update() { now++; } },
+    update() {
+      assert(window.__qaSkipRender);
+      bot.update();
+      this.pvs.update();
+      this.currentWeapon.update();
+      if (bot.model === second) bot.model.updatePose();
+      [bot.model, bot.spareModel] = [bot.spareModel, bot.model];
+      this.currentWeapon = spare;
+    },
+  };
+  globalThis.requestAnimationFrame = cb => { game.update(); cb(); };
+  const original = game.update, profile = await new Perf(game).cpuProfile(2);
+  assert.equal(profile['TOTAL game.update'].msPerFrame, 6.5);
+  assert.equal(profile['bots: Character.update'].msPerFrame, 3);
+  assert.deepEqual(profile['bots: Character.updatePose'], { msPerFrame: 4.5, callsPerFrame: 1.5, p95call: 3 });
+  assert.equal(profile.pvs.callsPerFrame, 1);
+  assert.equal(profile.weapon.callsPerFrame, 1);
+  assert.equal(game.update, original);
+  assert.equal(window.__qaSkipRender, false);
+  for (const model of [first, second]) {
+    assert(!Object.hasOwn(model, 'update'));
+    assert(!Object.hasOwn(model, 'updatePose'));
+  }
+});
+
+test('detailed draw counts release the profiled roster at frame end', async () => {
+  const scene = {}, camera = {}, render = { calls: 0, triangles: 0 };
+  const bot = { model: { root: {} }, spareModel: { root: {} } };
+  const renderer = {
+    info: { render }, shadowMap: { render() {} }, getRenderTarget() {},
+    renderBufferDirect() { render.calls++; render.triangles += 5; },
+    render() {
+      this.renderBufferDirect(camera, scene, {}, {}, { parent: bot.spareModel.root, name: 'body' });
+    },
+  };
+  const g = { bots: [bot], renderer: { renderer, scene, camera }, update: () => renderer.render(scene, camera) };
+  const perf = new Perf(g), frame = perf.capture({ detail: true });
+  g.update();
+  assert.deepEqual((await frame).objects, { 'world | bots | body': { calls: 1, tris: 5 } });
+  assert(!perf._botRoots);
+});

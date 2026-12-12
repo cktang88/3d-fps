@@ -100,6 +100,7 @@ export class Perf {
       const tm = performance.now();
       try { return origFrame(...a); } finally {
         const f = self._frame; self._frame = null;
+        self._botRoots = null; // Do not retain a profiled roster after leaving the match.
         f.cpuMs = Math.round(performance.now() - tm);
         f.total = Object.values(f.passes).reduce((t, p) => ({ calls: t.calls + p.calls, tris: t.tris + p.tris }), { calls: f.shadow.calls, tris: f.shadow.tris });
         for (const p of Object.values(f.passes)) p.ms = Math.round(p.ms);
@@ -156,13 +157,17 @@ export class Perf {
     const g = this.game, timers = {};
     const wrap = (obj, fn, label) => {
       if (!obj?.[fn]) return null;
-      const orig = obj[fn];
+      const orig = obj[fn], own = Object.hasOwn(obj, fn);
       obj[fn] = function (...a) {
         const t = performance.now();
         try { return orig.apply(this, a); } finally { (timers[label] ||= []).push(performance.now() - t); }
       };
-      return () => { obj[fn] = orig; };
+      return () => { if (own) obj[fn] = orig; else delete obj[fn]; };
     };
+    // Live and spare rigs trade places at respawn. Pose work also runs
+    // from the visibility pass on a reveal, outside Character.update.
+    const rigs = new Set((g.bots || []).flatMap(b => [b.model, b.spareModel]));
+    const inventory = new Set([...(g.inventory || []), g.currentWeapon]);
     const undo = [
       wrap(g, 'update', 'TOTAL game.update'),
       wrap(g.match, 'update', 'match'),
@@ -175,12 +180,14 @@ export class Perf {
       wrap(g.effects, 'update', 'effects'),
       wrap(g.ambience, 'update', 'ambience'),
       wrap(g.hud, 'update', 'hud'),
+      wrap(g.pvs, 'update', 'pvs'),
       wrap(g.botOcclusion, 'update', 'botOcclusion'),
       wrap(g.audio, 'updateListener', 'audio'),
       wrap(g.renderer, 'render', 'renderer.render (JS+GL submit)'),
       ...(g.bots || []).map((b) => wrap(b, 'update', 'bots (AI+anim)')),
-      ...(g.bots || []).map((b) => wrap(b.model, 'update', 'bots: Character.update')),
-      ...(g.currentWeapon ? [wrap(g.currentWeapon, 'update', 'weapon')] : []),
+      ...Array.from(rigs, m => wrap(m, 'update', 'bots: Character.update')),
+      ...Array.from(rigs, m => wrap(m, 'updatePose', 'bots: Character.updatePose')),
+      ...Array.from(inventory, w => wrap(w, 'update', 'weapon')),
     ].filter(Boolean);
     const wasSkip = window.__qaSkipRender, wasDt = window.__qaFixedDt;
     window.__qaFixedDt = 1 / 60;
