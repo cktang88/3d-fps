@@ -1,0 +1,9 @@
+{
+  "tag": "firstUse",
+  "match": false,
+  "fresh": true,
+  "w": 478,
+  "h": 269,
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "scriptFile": "tools/qa/suites/perf_first_use.script.js"
+}

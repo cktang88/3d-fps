@@ -45,9 +45,11 @@ if (process.env.QA_BACKEND !== 'swiftshader' && fs.existsSync('/usr/bin/Xvfb')) 
 // neither an explicit location nor a system installation is available.
 const executablePath = process.env.QA_CHROMIUM ||
   ['/opt/pw-browsers/chromium', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(file => fs.existsSync(file));
+// Throughput jobs skip pacing. Keep Chromium's own pacing for live latency traces.
+const paced = process.env.QA_PACED === '1';
 const launchOpts = {
   executablePath, headless,
-  args: [...glArgs, '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-domain-blocking-for-3d-apis'],
+  args: [...glArgs, '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', ...(paced ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit']), '--disable-domain-blocking-for-3d-apis'],
 };
 let browser = null, launching = null;
 // Self-healing browser: relaunch if Chromium dies (e.g. renderer OOM-killed by the container memory cap).
@@ -436,6 +438,7 @@ async function worker(n) {
     // menu means the browser/GPU process is wedged: recycle it in both cases.
     if (!r.contextLost && !r.loadMs && /waitForFunction: Timeout/.test(r.error || '')) r.contextLost = 'boot timeout (browser wedged?)';
     if (r.contextLost) { log(`[w${n}] WebGL context lost in`, job.id, '- recycling browser'); warm.clear(); await browser?.close().catch(() => {}); browser = null; }
+    r.browser = { backend: headless ? 'swiftshader' : 'llvmpipe', paced };
     fs.writeFileSync(path.join(RES, job.id, 'result.json'), JSON.stringify(r, null, 2));
     fs.unlinkSync(fp);
     log(`[w${n}] done`, job.id, r.error ? 'ERROR ' + r.error.split('\n')[0] : 'ok', `${Math.round((Date.parse(r.finishedAt) - Date.parse(r.startedAt)) / 1000)}s`);

@@ -34,6 +34,12 @@ menu), `setup` / `setupFiles` (e.g. `tools/qa/suites/lib.js`, which installs the
 `scriptFile` (an async expression; logic only unless `renderScript: true`), `w` / `h` (default 960x540), `lofi`,
 `fresh`, `timeoutS`, `noExtend`, `verbose`, `tag`.
 
+For first-use timing, start one runner with `QA_PACED=1 QA_WORKERS=1 node tools/qa/runner.mjs`
+and submit `node tools/qa/submit.mjs perf tools/qa/suites/perf_first_use.json` from another shell.
+This leaves Chromium's standard frame pacing enabled. Check `browser.paced` and `browser.backend`
+in the result. The usual runner disables both vsync and the frame rate limit for throughput.
+Comparisons must use the same pacing, settings and backend. See [the replay notes](../docs/PERF.md#cold-start-and-live-stalls).
+
 **How the runner works** (`runner.mjs`):
 
 - **Snapshots**: a new `vite build` only when `src/`, `index.html` or `public/assets/` changed (reused for up to 5 min
@@ -43,7 +49,7 @@ menu), `setup` / `setupFiles` (e.g. `tools/qa/suites/lib.js`, which installs the
   error, or when the job sets `fresh: true`.
 - **Timing model**: frames advance on a fixed 50 ms step (`window.__qaFixedDt`), and GPU rendering is skipped
   (`window.__qaSkipRender`) except on the final frame before each screenshot. `shot: false` views and `script`s never
-  render unless the job sets `renderScript: true`. A view's `sim: <seconds>` fast-forwards game time without rendering.
+  render unless the job sets `renderScript: true` or the script explicitly enables rendering. A view's `sim: <seconds>` fast-forwards game time without rendering.
 - **`lofi: true`**: quality Low and 0.5 render scale for cheap functional screenshots.
 - **Backend**: headful Chromium on a private Xvfb display with Mesa llvmpipe (about 1.4x faster than SwiftShader);
   `QA_BACKEND=swiftshader` forces headless SwiftShader. `QA_PORT` (default 5300) sets the static server port.
