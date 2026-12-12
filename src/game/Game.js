@@ -235,6 +235,10 @@ export class Game {
     this.currentWeapon = this.inventory[0];
     this.viewmodel.setWeapon(this.currentWeapon);
     this.currentWeapon.equip();
+    // Clone the selected secondary's skeleton here so the first live switch
+    // only attaches the cached rig. Both models are requested during loading.
+    const secondary = this.inventory[1];
+    if (this.gunModels.has([secondary.stats.model])) this.viewmodel.getRig(secondary);
   }
 
   applyLoadoutChange() {
