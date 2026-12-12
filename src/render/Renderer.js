@@ -545,7 +545,10 @@ export class Renderer {
     const dpr = devicePixelRatio || 1;
     // Output (canvas) ratio: native (≤ 2) with FSR; the quality cap × render scale otherwise (as before).
     const ratio = fsrOn ? Math.min(dpr, 2) : Math.min(dpr, PR_CAP[q]) * (s.renderScale ?? 1);
-    const outPR = Math.max(ratio, 1 / w, 1 / h); // Keep at least one physical pixel per axis.
+    // The output also backs textures. On high-DPI ultrawides a legal
+    // canvas size can exceed the GPU's maximum texture dimension.
+    const cap = (r.capabilities?.maxTextureSize || Infinity) / Math.max(w, h);
+    const outPR = Math.max(Math.min(ratio, cap), 1 / w, 1 / h);
     // setPixelRatio calls setSize itself. Use a single canvas write for a real
     // viewport or DPR change and leave it untouched on internal scale steps.
     if (size.x !== w || size.y !== h || r.getPixelRatio() !== outPR) r.setDrawingBufferSize(w, h, outPR);

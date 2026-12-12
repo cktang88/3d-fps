@@ -225,3 +225,17 @@ test('reload uses the chosen quality for automatic scaling and respects an expli
     assert.deepEqual(auto({ quality: 9, qualityAuto: false }), [tier, modes[tier]]);
   }
 });
+
+test('high-DPI output stays within the texture limit in either orientation', () => {
+  const { engine: r } = fixture({ upscaling: 'quality' });
+  devicePixelRatio = 2;
+  for (const [w, h] of [[5120, 1440], [1440, 5120]]) {
+    innerWidth = w;
+    innerHeight = h;
+    r.resize();
+    assert.equal(Math.max(r.outputSize.w, r.outputSize.h), 8192);
+    assert.equal(Math.min(r.outputSize.w, r.outputSize.h), 2304);
+    assert.equal(r.camera.aspect, w / h);
+    assert.ok(Math.max(r.internalSize.w, r.internalSize.h) <= 8192);
+  }
+});
