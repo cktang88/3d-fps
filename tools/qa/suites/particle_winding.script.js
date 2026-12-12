@@ -93,7 +93,52 @@
       streak.geometry.index.array.reverse();
       streak.geometry.index.needsUpdate = true;
       check(draw().lit === 0, 'back of rain streak was visible');
-      return { checked: true, horizontal, parallel, distant, reversed, falling, drifted };
+      streak.geometry.index.array.reverse();
+      streak.geometry.index.needsUpdate = true;
+      // Place the same streak in world space, holding projection constant.
+      function rainAt(x, y, z) {
+        eye.position.set(x, y + 0.5, z + 4);
+        u.camPos.value.copy(eye.position);
+        const seed = streak.geometry.attributes.iSeed;
+        const wrap = a => a - Math.floor(a);
+        seed.setXYZW(0, wrap(x / 40), wrap(y / 26), wrap(z / 40), 0.25);
+        seed.needsUpdate = true;
+        return draw().lit;
+      }
+      const covered = [
+        rainAt(34.5, 4.5, 0), rainAt(34.5, 1, 4), rainAt(-48, 5.85, -40),
+        rainAt(26, 1, -10), rainAt(0, 2, 5), rainAt(-38.5, 1.65, -42), rainAt(-2.4, 1.65, 31.3),
+      ];
+      const open = [rainAt(34.5, 4.5, 4), rainAt(0, 2, 1), rainAt(5, 2, 5), rainAt(-48, 8, -40), rainAt(-2.4, 1.65, 29.5)];
+      check(covered.every(n => n === 0), 'rain under cover ' + covered);
+      check(open.every(n => n >= 8), 'rain missing in the open ' + open);
+      // Low normally hides splashes. Exercise its shader on this same
+      // single quad. At time and seed zero it lies at the volume corner.
+      const splash = g.ambience.weather.splashMat.clone();
+      const rainMaterial = streak.material;
+      try {
+        streak.material = splash;
+        const v = splash.uniforms;
+        v.time.value = 0;
+        v.amount.value = 1;
+        v.lightCol.value.setRGB(2, 2, 2);
+        const seed = streak.geometry.attributes.iSeed;
+        seed.setXYZW(0, 0, 0, 0, 0);
+        seed.needsUpdate = true;
+        function splashAt(x, z, distance) {
+          v.camPos.value.set(x + 9, 0, z + 9);
+          eye.position.set(x, 0.06, z + distance);
+          eye.zoom = distance * 9;
+          eye.updateProjectionMatrix();
+          return draw().lit;
+        }
+        const splashes = [splashAt(0, 5, 1), splashAt(0, 1, 1), splashAt(0, 1, 9.5)];
+        check(!splashes[0] && splashes[1] >= 8 && !splashes[2], 'splash coverage ' + splashes);
+        return { checked: true, horizontal, parallel, distant, reversed, falling, drifted, covered, open, splashes };
+      } finally {
+        streak.material = rainMaterial;
+        splash.dispose();
+      }
     } finally {
       streak.geometry.dispose();
       streak.material.dispose();
