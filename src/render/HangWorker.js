@@ -29,7 +29,11 @@ function storage(write) {
               // Compare and amend in this transaction without refreshing retention.
               if (event.at === write.at && event.frame === write.frame && event.phase === write.phase &&
                   event.observedGapMs === write.observedGapMs) store.put(write, 'last');
-            } else if (!previous) self.postMessage(event);
+            } else if (!previous) {
+              // Only the message to the page carries this flag. A saved
+              // diagnostic can have the same frame number as a live wait.
+              self.postMessage({ ...event, historical: true });
+            }
           };
         }
       } catch { /* A closing or restricted database must not stop monitoring. */ }

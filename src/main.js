@@ -143,9 +143,9 @@ async function boot() {
 
   // A machine can sleep with a visible tab. Allow one fresh input to
   // requeue a missing frame, preserving the gap in the stall report.
-  const retry = () => {
+  const retry = (stamp = Infinity) => {
     game.perf?.interrupt?.(); // A lost profile callback can leave rendering disabled.
-    lastCallback = Infinity; // Never starve the replacement with more input.
+    lastCallback = stamp; // Never starve an input-requested replacement with more input.
     last = null;
     schedule();
   };
@@ -153,18 +153,25 @@ async function boot() {
     if (event.isTrusted && !event.repeat && !document.hidden && !recovery.blocked &&
         game.started && !game.paused && !game.audio?.running) game.audio?.resume?.();
   };
-  const retryFrame = event => {
-    if (event.repeat || document.hidden || recovery.blocked || performance.now() - lastCallback < 5000) return;
-    if (!game._benchRunning) return retry();
-    // Do not reorder an ordinary slow benchmark sample. A request made
-    // behind the game can only get ahead of it if its callback was lost.
-    if (recovery.retrying || probe?.pending === pending) return;
+  // A request made behind the game can only get ahead of it if its
+  // callback was lost. Never replace a genuinely slow frame on a timer.
+  const probeFrame = current => {
+    if (recovery.blocked || recovery.retrying || probe?.pending === pending) return;
     const check = probe = { pending };
     check.id = requestAnimationFrame(() => {
       if (probe !== check) return;
       probe = null;
-      if (pending === check.pending && !document.hidden && !recovery.blocked && !recovery.retrying) retry();
+      if (pending !== check.pending || document.hidden || recovery.blocked || recovery.retrying) return;
+      // If an automatic replacement is lost too, input can still recover it.
+      if (!current) retry();
+      else if (current()) retry(performance.now());
     });
+  };
+  if (timing) timing.onFrameWait = probeFrame;
+  const retryFrame = event => {
+    if (event.repeat || document.hidden || recovery.blocked || performance.now() - lastCallback < 5000) return;
+    if (game._benchRunning) probeFrame();
+    else retry();
   };
   // A second button pressed while holding the first only fires mousedown.
   addEventListener('mousedown', retryAudio);

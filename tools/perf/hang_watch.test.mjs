@@ -145,6 +145,8 @@ test('only the original worker can mark its stalled frame responsive, preserving
   assert.equal(first.phase, 'render');
   const b = page();
   assert.equal(b.messages[0].at, first.at);
+  assert.equal(b.messages[0].historical, true);
+  assert.ok(!('historical' in a.messages[0]) && !('historical' in record));
   b.send(200);
   assert.equal(writes, 1, 'reopening must not count as a response');
   a.advance(1600); a.send({ calls: 2 });

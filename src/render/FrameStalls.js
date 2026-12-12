@@ -36,9 +36,23 @@ export class FrameStalls {
     if (typeof Worker !== 'undefined') {
       try {
         const worker = new Worker(new URL('./HangWorker.js', import.meta.url), { type: 'module' });
-        worker.onmessage = ({ data }) => {
+        worker.onmessage = ({ data: { historical, ...data } }) => {
           this.lastHang = data;
           this.game.menu?.refreshTiming?.();
+          // The worker can also deliver a previous session's saved report
+          // or a later response. Only probe a wait we can still observe.
+          if (historical || data.phase !== 'waitingForFrame' || data.response || data.frame === this.probedFrame ||
+              !(data.at >= this.matchAt && data.observedGapMs >= 5000)) return;
+          const end = this.end;
+          const current = () => this.watch === worker && end != null && this.end === end && performance.now() - end >= 5000
+            && data.frame === this.frame && data.frame === game.frame
+            && this.lastHang.at === data.at && !this.lastHang.response
+            && game.started && !game.paused && !game._benchRunning && !document.hidden
+            && window.__qaFixedDt == null && !window.__qaSkipRender;
+          if (current()) {
+            this.probedFrame = data.frame;
+            this.onFrameWait?.(current);
+          }
         };
         worker.onerror = () => { worker.terminate(); this.watch = null; };
         this.watch = worker;
@@ -49,6 +63,8 @@ export class FrameStalls {
   }
 
   newMatch() {
+    this.matchAt = Date.now();
+    this.probedFrame = null;
     // Setup can change the pending mode before a launch is confirmed.
     this.mode = this.game.mode?.key;
     // Keep the boot-time classification without including a device identifier.

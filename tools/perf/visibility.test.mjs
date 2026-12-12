@@ -194,6 +194,89 @@ test('a lost wake callback can be replaced without running a second animation lo
   assert.deepEqual(report.recent.slice(0, -1), before.recent);
 });
 
+test('only a current worker alert can recover a lost callback without input', async t => {
+  let now = 0, id = 0;
+  const pending = new Map(), calls = [];
+  globalThis.window = new EventTarget();
+  globalThis.addEventListener = window.addEventListener.bind(window);
+  globalThis.document = Object.assign(new EventTarget(), {
+    hidden: false, getElementById: () => ({ querySelector: () => ({}), remove() {} }),
+  });
+  globalThis.performance = { now: () => now };
+  globalThis.requestAnimationFrame = cb => { pending.set(++id, cb); return id; };
+  globalThis.cancelAnimationFrame = key => pending.delete(key);
+  globalThis.Worker = class { postMessage() {} };
+  t.after(() => { delete globalThis.Worker; });
+  t.mock.method(Game.prototype, 'init', function () {
+    this.input = {};
+    this.renderer = { resetFrameTiming() {}, internalSize: { w: 640, h: 360, scale: 1 },
+      renderer: { info: { programs: [], memory: {}, render: { calls: 1, triangles: 1 } } } };
+    this.perf = new Perf(this);
+    this.started = true; this.paused = false;
+  });
+  t.mock.method(Game.prototype, 'update', function (dt) { this.frame++; this.perf.timing.render(); calls.push(dt); });
+  await import('../../src/main.js?watch');
+  const g = window.__game, timing = g.perf.timing;
+  const tick = () => {
+    now += 16;
+    for (const [key, cb] of [...pending]) if (pending.delete(key)) cb(now);
+  };
+  const alert = (extra = {}) => timing.watch.onmessage({ data: {
+    phase: 'waitingForFrame', at: timing.matchAt + now, frame: g.frame, observedGapMs: 5000, ...extra,
+  } });
+  tick();
+  alert(); // a stale report received just after a healthy callback
+  now += 10000;
+  alert({ historical: true }); // another tab can save a matching frame number
+  assert.equal(timing.report().lastUnresponsiveFrame.frame, g.frame);
+  assert.ok(!('historical' in timing.report().lastUnresponsiveFrame));
+  alert({ phase: 'render' });
+  alert({ response: 'progress' });
+  alert({ at: timing.matchAt - 1 });
+  alert({ frame: g.frame - 1 });
+  g.paused = true; alert(); g.paused = false;
+  assert.equal(pending.size, 1);
+  alert(); alert();
+  assert.equal(pending.size, 2, 'one probe behind a slow frame');
+  tick();
+  assert.equal(calls.at(-1), 0.1, 'slow frame still uses the clamped elapsed time');
+  assert.equal(pending.size, 1);
+
+  const lost = pending.values().next().value;
+  pending.clear();
+  now += 5000;
+  alert(); alert();
+  tick(); // only the probe arrives
+  lost(now); // a late game callback cannot restart its old loop
+  alert();
+  assert.equal(pending.size, 1);
+  tick(); tick();
+  assert.deepEqual(calls.slice(1), [0.1, 0, 0.016]);
+  assert.equal(timing.report().recent.at(-1).gapMs, 5032);
+
+  // Losing the automatic replacement must not disable the input fallback.
+  pending.clear();
+  now += 5000;
+  alert(); tick();
+  assert.equal(pending.size, 1);
+  pending.clear();
+  now += 5000;
+  window.dispatchEvent(new Event('pointerdown'));
+  assert.equal(pending.size, 1);
+  tick();
+
+  // A match change invalidates the alert even if the old callback was lost.
+  pending.clear();
+  now += 5000;
+  alert();
+  timing.newMatch();
+  tick();
+  assert.equal(pending.size, 0);
+  window.dispatchEvent(new Event('pointerdown'));
+  tick();
+  assert.equal(pending.size, 1, 'fresh input still recovers the loop');
+});
+
 test('an input probe preserves slow benchmark frames and recovers two missing callbacks', async t => {
   const { runBenchmark } = await import('../../src/render/Benchmark.js');
   const { GpuTimer } = await import('../../src/render/GpuTimer.js');
