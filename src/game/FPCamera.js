@@ -21,7 +21,7 @@ export class FPCamera {
     this.bobPhase = 0;
     this.bobAmount = this.sprintBob = 0;
     this.roll = 0;
-    this.fovCurrent = this.vfov(settings.fov, camera.aspect);
+    this.hipFov = this.fovCurrent = this.vfov(settings.fov, camera.aspect);
     this.zoom = 1;
     this.euler = new THREE.Euler(0, 0, 0, 'YXZ');
     this.shakeOffset = new THREE.Vector3();
@@ -43,7 +43,7 @@ export class FPCamera {
     this.trauma = this.bobAmount = this.sprintBob = this.roll = 0;
     this.slideT = this.slideExitT = -1;
     this.landCurve = null;
-    this.fovCurrent = this.vfov(this.settings.fov, this.camera.aspect);
+    this.hipFov = this.fovCurrent = this.vfov(this.settings.fov, this.camera.aspect);
     // The next mouse turn reads the displayed projection before update() runs.
     this.zoom = 1;
     if (this.camera.fov !== this.fovCurrent) {
@@ -173,7 +173,15 @@ export class FPCamera {
     if (player.sprinting) hfov += player.tacSprint ? 8 : 5;
     if (player.sliding) hfov += 4;
     const z = weapon ? 1 + (weapon.zoom() - 1) * (weapon.adsT ?? 0) : 1;
-    const vf = this.vfov(hfov, this.camera.aspect);
+    // A slider edit or resize changes the base projection, not the amount
+    // of zoom in progress. Preserve that ratio through the next update.
+    const hip = this.vfov(s.fov, this.camera.aspect);
+    if (hip !== this.hipFov) {
+      const ratio = Math.tan(this.fovCurrent * DEG / 2) / Math.tan(this.hipFov * DEG / 2);
+      this.fovCurrent = 2 * Math.atan(Math.tan(hip * DEG / 2) * ratio) / DEG;
+      this.hipFov = hip;
+    }
+    const vf = hfov === s.fov ? hip : this.vfov(hfov, this.camera.aspect);
     const targetFov = 2 * Math.atan(Math.tan((vf * DEG) / 2) / z) / DEG;
     this.fovCurrent = damp(this.fovCurrent, targetFov, 18, dt);
     const fov = Math.abs(this.camera.fov - this.fovCurrent) > 0.01 ? this.fovCurrent : this.camera.fov;

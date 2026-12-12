@@ -76,6 +76,26 @@ for (const hz of [30, 60, 120, 240]) {
   console.log(`${hz} Hz passed mouse accumulation, sway, resume and zoom. Peak screen response error ${maxError.toFixed(6)}.`);
 }
 
+// Changing camera settings during a pause must not turn the old projection
+// into a temporary zoom, or reinstate an old toggle after switching to hold.
+const zoomedSlot = equip(1);
+settings.toggleAds = true;
+settings.fov = 70;
+settings.adsSensMult = 0.3;
+camera.aspect = 16 / 9;
+const settle = () => { for (let i = 0; i < 60; i++) g.update(1 / 60); };
+settle();
+mouse(2, true); mouse(2, false); settle();
+assert.equal(zoomedSlot.adsT, 1);
+for (const [toggle, fov, response] of [[true, 120, 0.3 / zoomedSlot.zoom()], [false, 70, 0.3 / zoomedSlot.zoom()], [true, 120, 1]]) {
+  lock(false); settings.toggleAds = toggle; settings.fov = fov; g.update(1 / 60);
+  lock(true); move(100); g.update(0.1);
+  close(yaw / (100 * 0.022), response, 0.001, 'first turn after changing FOV');
+  settle();
+}
+assert.equal(zoomedSlot.adsT, 0, 'switching back to toggle resumed a stale zoom');
+settings.toggleAds = false;
+
 // Uneven frames over one second. Check 8 kHz input and browser-coalesced events.
 for (const coalesced of [false, true]) {
   equip();

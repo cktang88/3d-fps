@@ -4,9 +4,23 @@ import * as THREE from 'three';
 // Everything faces +Z and sits within 7 cm of its collision surface.
 const X = 37.5, BOARD = -42.232, FACE = -42.214;
 const WIDTH = 10.56, HEIGHT = 3.30, TOP = 3.45;
-const SIDE = 1.24, SIDE_Y = 2.23, RAIL = 3.41, RAIL_Y = 2.89, TRAVEL = 1.16;
+const SIDE = 1.24, SIDE_Y = 2.23, RAIL = 3.41, RAIL_Y = 2.89, TRAVEL = 1.16, MOVER_RADIUS = 0.46;
 const SEGMENTS = 64, CORE = 0.29, FEEDBACK = 0.4;
 export const PRACTICE_SPAWN = { pos: new THREE.Vector3(X, 0.05, -32), yaw: 0 };
+
+const BACK_SPAWN = { pos: new THREE.Vector3(X, 0.05, -29), yaw: 0 };
+
+// Only step back on tall screens where the unzoomed view would crop a
+// carriage at the end of its track. Both positions use the same open bay.
+export function practiceSpawn({ renderer, fpcam, settings }) {
+  const aspect = renderer.camera.aspect;
+  if (aspect < 0.6) {
+    const vfov = fpcam.vfov(settings.fov, aspect);
+    const halfWidth = (PRACTICE_SPAWN.pos.z - FACE) * aspect * Math.tan(vfov * Math.PI / 360);
+    if (halfWidth < RAIL + TRAVEL + MOVER_RADIUS) return BACK_SPAWN;
+  }
+  return PRACTICE_SPAWN;
+}
 
 // A single atlas. The panel takes the upper part, with interchangeable
 // static, moving and confirmed-hit faces in the lower three cells.
@@ -119,7 +133,7 @@ export class PracticeGallery {
     this.time = 0;
     this.targets = [
       [-SIDE, SIDE_Y, 0.49], [0, 1.67, 0.61], [SIDE, SIDE_Y, 0.49],
-      [-RAIL, RAIL_Y, 0.46], [RAIL, RAIL_Y, 0.46],
+      [-RAIL, RAIL_Y, MOVER_RADIUS], [RAIL, RAIL_Y, MOVER_RADIUS],
     ].map(([x, y, radius], id) => ({
       id, radius, center: new THREE.Vector3(X + x, y, FACE), home: X + x,
       moving: id >= 3, cooldown: 0,

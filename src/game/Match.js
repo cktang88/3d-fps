@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WEAPONS } from './weapons/WeaponDefs.js';
-import { PracticeGallery, PRACTICE_SPAWN } from './PracticeGallery.js';
+import { PracticeGallery, practiceSpawn } from './PracticeGallery.js';
 import { PracticeSession } from './PracticeSession.js';
 
 export const MODES = {
@@ -195,7 +195,7 @@ export class Match {
   pickSpawn(actor) {
     if (this.game.mode.range) {
       actor.spawnTime = this.game.time;
-      return PRACTICE_SPAWN;
+      return practiceSpawn(this.game);
     }
     const g = this.game, { spawns } = g.level, { teams, control } = g.mode;
     const home = teams ? spawns[actor.team] : null;

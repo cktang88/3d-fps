@@ -123,6 +123,35 @@ press('KeyG');
 const { mesh } = g.grenadeObjs[0];
 reset();
 assert(!mesh.parent);
+// Use the unzoomed projection at spawn, even after zooming or resizing.
+// A resize alone must never move the player.
+for (const [aspect, fov, z] of [[360 / 800, 100, -29], [9 / 16, 100, -32], [9 / 16, 70, -29],
+  [360 / 800, 120, -32], [16 / 9, 100, -32]]) {
+  const oldZ = p.position.z;
+  camera.aspect = g.renderer.viewCamera.aspect = aspect;
+  camera.updateProjectionMatrix();
+  g.renderer.viewCamera.updateProjectionMatrix();
+  g.settings.fov = fov;
+  frame();
+  assert(Math.abs(p.position.z - oldZ) < 0.01);
+  if (aspect === 9 / 16 && fov === 100) {
+    mouse(2, true); frame(60); mouse(2, false);
+    assert.equal(w.adsT, 1);
+  }
+  reset();
+  assert(Math.abs(p.position.z - z) < 0.01);
+  assert.equal(g.settings.fov, fov);
+  if (fov === 100) {
+    for (let i = 0; i < 60; i++) {
+      gallery.update(0.1);
+      for (const t of gallery.targets) for (const side of [-1, 1]) {
+        const edge = t.center.clone();
+        edge.x += side * t.radius;
+        assert(Math.abs(edge.project(camera).x) < 1, 'practice disc cropped at spawn');
+      }
+    }
+  }
+}
 // The turn on a reset frame must use the new session's unzoomed sensitivity.
 for (const hz of [10, 20, 30, 60, 120, 240]) {
   mouse(2, true); frame(60);
@@ -167,6 +196,8 @@ press('KeyF');
 assert(!gallery.active);
 g._rigsReady = true;
 await menu.action('tdm');
+// Keep the regular match deterministic while the player draws.
+g.bots[0].update = noop;
 ready();
 click();
 assert.equal(g.matchStats.shots, 1, 'previous cooldown swallowed first click in regular match');

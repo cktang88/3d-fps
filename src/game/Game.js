@@ -865,7 +865,7 @@ export class Game {
         // The displayed FOV already includes the zoom transition. Blend only the user's
         // ADS multiplier, and keep normal turn speed when sprint widens the view.
         const camera = this.renderer.camera;
-        const hipFov = this.fpcam.vfov(s.fov, camera.aspect);
+        const hipFov = this.fpcam.hipFov; // Match the base projection of the displayed frame.
         // FPCamera stops updating the projection within 0.01° of its target.
         const zoomK = camera.fov < hipFov - 0.01 ? Math.tan(camera.fov * DEG / 2) / Math.tan(hipFov * DEG / 2) : 1;
         const sens = s.sensitivity * zoomK * (1 + (s.adsSensMult - 1) * w.adsT);
@@ -885,7 +885,8 @@ export class Game {
         }
 
         if (inp.justPressed('inspect')) this.requestInspect();
-        if (s.toggleAds && inp.justPressed('aim')) this._adsToggle = !this._adsToggle;
+        if (!s.toggleAds) this._adsToggle = false;
+        else if (inp.justPressed('aim')) this._adsToggle = !this._adsToggle;
         // A reversal finishes in the view update. Consume its last tap on the
         // first free frame, unless a new action has superseded it.
         const clicked = inp.justPressed('fire'), reload = inp.justPressed('reload');
