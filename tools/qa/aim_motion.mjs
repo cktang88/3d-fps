@@ -1,0 +1,91 @@
+// node tools/qa/aim_motion.mjs
+// Replay the same mouse travel at different frame rates and across the full zoom curve.
+import assert from 'node:assert/strict';
+import { inputFixture } from './input_fixture.mjs';
+
+const { g, p, camera, equip, move, mouse, key, lock } = await inputFixture(['m4', 'awm']);
+const { settings, viewmodel } = g;
+const deg = Math.PI / 180;
+const close = (actual, expected, eps, label) =>
+  assert(Math.abs(actual - expected) <= eps, `${label}: got ${actual}, expected ${expected} ±${eps}`);
+
+// Measure just the turn applied by look, excluding any idle animation added later.
+let yaw;
+const look = p.look.bind(p);
+p.look = (...args) => {
+  const before = p.yaw;
+  look(...args);
+  yaw = (before - p.yaw) / deg;
+};
+
+for (const hz of [30, 60, 120, 240]) {
+  const dt = 1 / hz, tick = (n = 1) => { for (let i = 0; i < n; i++) g.update(dt); };
+  function ready(slot) {
+    const w = equip(slot);
+    g.fpcam.resetForSpawn();
+    tick(hz);
+    return w;
+  }
+
+  settings.fov = 100;
+  camera.aspect = 16 / 9;
+  ready(0);
+  // 960 small events over one second. At 60 Hz this is 16 counts per frame.
+  for (let frame = 0; frame < hz; frame++) {
+    for (let i = 0; i < 960 / hz; i++) move(1, i % 2);
+    tick();
+  }
+  close(p.yaw / deg, -960 * 0.022, 1e-6, `${hz} Hz yaw`);
+  close(p.pitch / deg, -480 * 0.022, 1e-6, `${hz} Hz pitch`);
+  close(viewmodel.swayRot.x.y, -16 * 0.0016, 0.0001, `${hz} Hz yaw sway`);
+  close(viewmodel.swayPos.x.y, 8 * 0.0003, 0.00001, `${hz} Hz vertical sway`);
+
+  key('KeyW', true); key('ShiftLeft', true); tick(hz / 2);
+  assert(p.sprinting);
+  move(12); tick();
+  close(yaw, 12 * 0.022, 1e-6, `${hz} Hz sprint sensitivity`);
+  move(12); lock(false); tick(); lock(true); tick();
+  close(yaw, 0, 1e-9, 'mouse motion replayed on resume');
+  g.update(0);
+  assert(Number.isFinite(viewmodel.swayRot.x.y) && Number.isFinite(viewmodel.swayPos.x.y));
+
+  let maxError = 0;
+  for (const [slot, fov, aspect, mult] of [[0, 100, 16 / 9, 1], [1, 70, 4 / 3, 1], [1, 120, 21 / 9, 0.65]]) {
+    settings.fov = fov;
+    settings.adsSensMult = mult;
+    camera.aspect = aspect;
+    const w = ready(slot);
+    for (const aim of [true, false]) {
+      mouse(2, aim);
+      for (let frame = 0; frame < hz; frame++) {
+        // A fixed pixel displacement at screen centre scales with the displayed projection.
+        const projection = camera.projectionMatrix.elements[0];
+        const expected = (1 - w.adsT) + w.adsT * mult;
+        move(8); tick();
+        const response = yaw / (8 * 0.022) * projection * Math.tan(fov * deg / 2);
+        maxError = Math.max(maxError, Math.abs(response - expected));
+        close(response, expected, 0.001, `${hz} Hz ${w.id} ${aim ? 'enter' : 'exit'} frame ${frame}`);
+      }
+      assert.equal(w.adsT, +aim);
+      close(yaw / (8 * 0.022), aim ? mult / w.zoom() : 1, 0.001, `${hz} Hz settled sensitivity`);
+    }
+  }
+  console.log(`${hz} Hz passed mouse accumulation, sway, resume and zoom. Peak screen response error ${maxError.toFixed(6)}.`);
+}
+
+// Uneven frames over one second. Check 8 kHz input and browser-coalesced events.
+for (const coalesced of [false, true]) {
+  equip();
+  g.fpcam.resetForSpawn();
+  for (let step = 0; step < 60; step++) g.update(1 / 60);
+  for (let cycle = 0; cycle < 10; cycle++) {
+    for (const ms of [4, 12, 33, 10, 16, 25]) {
+      if (coalesced) move(8 * ms);
+      else for (let i = 0; i < 8 * ms; i++) move(1);
+      g.update(ms / 1000);
+      close(viewmodel.swayRot.target.y, -40 * 0.0016, 1e-8, 'sway limit');
+    }
+  }
+  close(p.yaw / deg, -8000 * 0.022, 1e-6, 'high-rate turn');
+}
+console.log('8 kHz and coalesced input produced the same turn under uneven frame times.');

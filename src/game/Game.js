@@ -611,9 +611,13 @@ export class Game {
       this.match.update(dt);
       const w = this.currentWeapon;
       if (p.alive) {
-        // Look with ADS-relative sensitivity (zoom-normalised).
-        const zoomK = w.adsT > 0 ? Math.tan((this.renderer.camera.fov * DEG) / 2) / Math.tan((this.fpcam.vfov(s.fov, this.renderer.camera.aspect) * DEG) / 2) : 1;
-        const sens = s.sensitivity * (1 + (zoomK * s.adsSensMult - 1) * w.adsT);
+        // The displayed FOV already includes the zoom transition. Blend only the user's
+        // ADS multiplier, and keep normal turn speed when sprint widens the view.
+        const camera = this.renderer.camera;
+        const hipFov = this.fpcam.vfov(s.fov, camera.aspect);
+        // FPCamera stops updating the projection within 0.01° of its target.
+        const zoomK = camera.fov < hipFov - 0.01 ? Math.tan(camera.fov * DEG / 2) / Math.tan(hipFov * DEG / 2) : 1;
+        const sens = s.sensitivity * zoomK * (1 + (s.adsSensMult - 1) * w.adsT);
         const pitchBefore = p.pitch, yawBefore = p.yaw;
         p.look(m.x, s.invertY ? -m.y : m.y, sens);
         // Player pulling against recoil reduces the part that would settle back by itself.
