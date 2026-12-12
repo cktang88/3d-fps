@@ -872,10 +872,6 @@ export class ViewModel {
     this.flash.reset();
     rig.root.add(this.flash);
     rig.root.add(this.beam);
-    if (this.reloadArms) {
-      rig.root.add(this.reloadArms);
-      this.reloadArms.visible = false;
-    }
     this.equipT = 0;
     this.endReload(rig);
   }
@@ -925,7 +921,14 @@ export class ViewModel {
   endReload(rig = this.rig) {
     this.reloading = null;
     if (!rig) return;
-    if (this.reloadArms) this.reloadArms.visible = false;
+    if (this.reloadArms) {
+      this.reloadArms.visible = false;
+      // Three updates every bone under an invisible root. Keep the donor
+      // attached for static fallback warmup, otherwise only while in use.
+      if (this.models.armsRifle || this.models.armsPistol) {
+        if (this.reloadArms.parent !== rig.root) rig.root.add(this.reloadArms);
+      } else this.reloadArms.removeFromParent();
+    }
     if (rig?.fp) { rig.fp.setLeft(rig.root, null); rig.fpA0 = null; }
     if (rig.leftArm) rig.leftArm.visible = true;
     if (rig.magazine && rig.magHome) { rig.magazine.position.copy(rig.magHome.p); rig.magazine.quaternion.copy(rig.magHome.q); rig.magazine.visible = true; }
@@ -1139,7 +1142,7 @@ export class ViewModel {
       // ADS: pistols re-seat the authored template hand (thumb up beside the slide) into a cupped grip under the firing hand.
       const sg = window.__vmSupGrip || rig.tune.supportGrip;
       const base = sg && !leftTarget ? _pv.fromArray(sg.off) : null;
-      const tgt = leftTarget || (base ? base.clone().add(ads || _v.set(0, 0, 0)) : ads);
+      const tgt = leftTarget || (base ? base.add(ads || _v.set(0, 0, 0)) : ads);
       rig.fpLeft.lerp(tgt || _v.set(0, 0, 0), tgt ? 1 : 1 - Math.exp(-20 * dt));
       if (!pose) {
         const rq = sg && !leftTarget ? _q2.setFromEuler(_e.set(sg.rot[0] * DEG, sg.rot[1] * DEG, sg.rot[2] * DEG)) : null;
@@ -1695,6 +1698,7 @@ export class ViewModel {
     const clipName = rig.clipStem ? `reload_${rig.clipStem}_${empty ? 'empty' : 'tactical'}` : null;
     const clip = clipName && this.reloadClips?.get(clipName);
     if (!clip) { this._proceduralReload(rig, progress); return; }
+    if (this.reloadArms.parent !== rig.root) rig.root.add(this.reloadArms);
     // Show animated support arm, hide static left arm.
     this.reloadArms.visible = !rig.fp; // FP rigs: the clip only drives the IK target of our own hand
     if (rig.leftArm) rig.leftArm.visible = false;
@@ -1886,7 +1890,6 @@ export class ViewModel {
       roll += (this._throwRollFrom - roll) * blend;
     }
     this._throwRoll = roll;
-    rig.root.updateMatrixWorld(true);
     const target = rig.root.worldToLocal(this.viewCam.localToWorld(_pv.copy(vp)));
     const off = target.sub(_v.fromArray(rig.pose.support)).multiplyScalar(weight);
     if (rig.fp) {
@@ -2141,22 +2144,21 @@ export class ViewModel {
     this.beam.visible = !!on;
     this.laserDot.visible = false;
     if (!on) return;
-    rig.root.updateMatrixWorld(true);
-    const lp = rig.laser.getWorldPosition(new THREE.Vector3());
-    const toRoot = _m.copy(rig.root.matrixWorld).invert();
-    this.beam.position.copy(lp.clone().applyMatrix4(toRoot));
+    // getWorldPosition refreshes the anchor and its ancestors, including
+    // the model root, without touching the arms or the other attachments.
+    rig.laser.getWorldPosition(this.beam.position);
+    this.beam.position.applyMatrix4(_m.copy(rig.root.matrixWorld).invert());
     this.beam.scale.set(1, 1, 2.5 / rig.scale);
     // Show only one red marker while the camera overlay is visible.
     if (rig.aim.reticle?.visible) return;
     const g = this.game;
     const cam = g.renderer.camera;
-    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion.clone().multiply(rig.root.quaternion)).normalize();
-    const origin = cam.position.clone();
-    const hit = g.physics.raycast(origin, dir, 120, 1);
+    const dir = _v.set(0, 0, -1).applyQuaternion(_q.copy(cam.quaternion).multiply(rig.root.quaternion)).normalize();
+    const hit = g.physics.raycast(cam.position, dir, 120, 1);
     if (hit) {
       this.laserDot.visible = true;
       this.laserDot.position.copy(hit.point).addScaledVector(hit.normal, 0.01);
-      this.laserDot.lookAt(hit.point.clone().add(hit.normal));
+      this.laserDot.lookAt(_v.copy(hit.point).add(hit.normal));
       const d = hit.distance;
       this.laserDot.scale.setScalar(0.4 + d * 0.02);
     }
@@ -2434,7 +2436,6 @@ export class ViewModel {
   worldPoint(obj) {
     const rig = this.rig;
     if (!rig) return null;
-    rig.root.updateMatrixWorld(true);
     const p = obj.getWorldPosition(new THREE.Vector3()); // in view-camera space (camera at origin)
     const cam = this.game.renderer.camera;
     const camSpace = p.applyMatrix4(_m2.copy(this.viewCam.matrixWorld).invert());

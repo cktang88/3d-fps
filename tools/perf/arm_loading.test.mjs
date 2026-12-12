@@ -42,12 +42,40 @@ async function fixture(t, body = manifest, failures = []) {
       equip();
       g.update(1 / 60);
       const rig = view.rig;
+      if (models.armsRifle || models.armsPistol) assert.ok(view.reloadArms.parent === rig.root, 'fallback lost its warmup maps');
+      else assert.ok(!view.reloadArms.parent);
       if (models.fp[w.stats.model]) assert(rig.fp?.mesh?.isSkinnedMesh);
       else assert(rig.leftArm && rig.rightArm && rig.arms.parent === rig.root, 'missing static arms for ' + id);
     }
   }
-  return { g, models, arms, calls, checkRigs };
+  return { g, models, arms, calls, checkRigs, equip };
 }
+
+test('the hidden animation donor only follows a full rig during its clip', async t => {
+  const { g, models, equip } = await fixture(t);
+  await models.load(['m24']);
+  const view = g.viewmodel = new ViewModel(g, models);
+  const w = new Weapon('m24', { ...WEAPONS.m24.defaults, laser: 'laser' }, g.player);
+  g.inventory = [w];
+  equip();
+  const tick = n => { for (let i = 0; i < n; i++) g.update(1 / 60); };
+  tick(60);
+  const { rig, reloadArms } = view;
+  assert.ok(!reloadArms.parent);
+  // Moving a marker or reading an anchor shouldn't pose the entire avatar.
+  const update = t.mock.method(rig.fp.mesh, 'updateMatrixWorld');
+  w.laserOn = true;
+  tick(1);
+  assert.ok(view.beam.visible && view.worldPoint(rig.muzzle));
+  assert.equal(update.mock.callCount(), 0);
+  update.mock.restore();
+  w.ammo = 0;
+  assert.ok(w.reload());
+  tick(3);
+  assert.ok(reloadArms.parent === rig.root && !reloadArms.visible && rig.fpA0);
+  tick(Math.ceil(w.stateDur * 60) + 30);
+  assert.ok(!reloadArms.parent && !rig.fpA0);
+});
 
 const priority = ['m4a1', 'p226'];
 test('complete manifest skips both static arm downloads at startup and during streaming', async t => {

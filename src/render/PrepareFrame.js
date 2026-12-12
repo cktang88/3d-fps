@@ -33,14 +33,8 @@ export async function prepareFrame(game, keys) {
   actor.traverse(o => {
     if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(skin) : skin(o.material);
   });
-  // Authored rigs take poses from the reload skeleton but never draw its
-  // meshes. Keep the maps warm if any static fallback can use those meshes.
-  const donor = game.gunModels.armsRifle || game.gunModels.armsPistol ? null : viewmodel.reloadArms;
-  for (const rig of viewmodel.rigs.values()) {
-    if (donor?.parent === rig.root) {
-      for (const child of rig.root.children) if (child !== donor) collectTextures(child, textures);
-    } else collectTextures(rig.root, textures);
-  }
+  // Dormant animation-only skeletons are detached. Static fallback arms remain attached.
+  for (const rig of viewmodel.rigs.values()) collectTextures(rig.root, textures);
   collectTextures(view.scene, textures);
   for (const mat of Object.values(charTemplate.materials.friendly)) collectMaps(mat, textures);
 

@@ -38,7 +38,7 @@ test('compile with world lighting, upload both player slots and defer unused bot
   const prop = mesh('prop', optional);
   const donor = new Texture({});
   const reloadArms = new Group().add(mesh('donor', donor));
-  const primary = new Group().add(mesh('primary', map), reloadArms);
+  const primary = new Group().add(mesh('primary', map));
   const secondary = mesh('secondary', map);
   secondary.material.specularColorMap = specular;
   const uploads = [], log = [], scene = new Scene().add(mesh('floor', map));
@@ -79,8 +79,9 @@ test('compile with world lighting, upload both player slots and defer unused bot
   prepareRoster(g);
   assert.deepEqual(uploads, [map, specular, optional]);
 
-  assert.ok(reloadArms.parent === primary && !uploads.includes(donor));
+  assert.ok(!uploads.includes(donor));
   g.gunModels.armsPistol = {}; // A static fallback still needs the reload maps.
+  primary.add(reloadArms);
   renderer.shadowMap.enabled = true;
   const sun = new DirectionalLight(), hidden = new DirectionalLight(), otherLayer = new DirectionalLight();
   sun.castShadow = true;
