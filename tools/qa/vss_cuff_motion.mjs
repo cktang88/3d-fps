@@ -111,8 +111,9 @@ function inspect(slot, label, limit) {
       checkSeam(rig, label + ' ' + mode + ' ' + phase, 35);
     }
     if (mode === 'tac') {
-      // Ticks 78–80 at 60 Hz, counting the request as tick zero.
-      for (const tick of [78, 79, 80]) {
+      // Sample the same part of the return even if the animation is retimed.
+      for (const phase of [0.684, 0.693, 0.702]) {
+        const tick = Math.round(phase * w.stateDur * 60);
         advance(tick - Math.round(w.stateTime * 60));
         assert(w.state === 'reload' && Math.abs(w.stateTime * 60 - tick) < 0.01, label);
         checkCompression(rig, label + ' tac ' + tick);
@@ -141,23 +142,26 @@ for (const [slot, w] of g.inventory.entries()) {
     advance(85);
     const name = laser ? 'mp5/agrip/laser' : 'mp5/agrip';
     checkSeam(view.rig, name + ' idle', 70);
-    for (const [mode, tick] of [['tac', 72], ['empty', 86]]) {
+    for (const [mode, phase] of [['tac', 0.632], ['empty', 0.573]]) {
       w.ammo = mode === 'empty' ? 0 : w.stats.mag - 2;
       tap('KeyR');
-      advance(tick + 1);
+      advance(1);
+      const tick = Math.round(phase * w.stateDur * 60);
+      advance(tick);
       const label = name + '/' + mode + '/' + tick;
       assert(w.state === 'reload' && w.reloadType === mode && Math.round(w.stateTime * 60) === tick, label);
       checkSeam(view.rig, label, 35);
       if (mode === 'tac') {
-        advance(15);
-        assert.equal(Math.round(w.stateTime * 60), 87, name);
-        checkSeam(view.rig, name + ' tac return 87', 65);
+        const returning = Math.round(0.763 * w.stateDur * 60);
+        advance(returning - tick);
+        assert.equal(Math.round(w.stateTime * 60), returning, name);
+        checkSeam(view.rig, name + ' tac return ' + returning, 65);
       }
       advance(120);
       assert.equal(w.state, 'idle', label);
     }
     if (laser) {
-      // The thumb web folded at tick 77, just before the returning palm
+      // The thumb web folded just before the returning palm
       // fills the lower edge at 40°. Include the skin on both sides of the seam.
       const fov = g.settings.viewmodelFov;
       for (const angle of [40, 52, 70]) {
@@ -165,8 +169,11 @@ for (const [slot, w] of g.inventory.entries()) {
         advance(85);
         w.ammo = w.stats.mag - 2;
         tap('KeyR');
-        advance(77);
-        for (let tick = 77; tick <= 85; tick++) {
+        advance(1);
+        const first = Math.round(0.675 * w.stateDur * 60);
+        const last = Math.round(0.746 * w.stateDur * 60);
+        advance(first - 1);
+        for (let tick = first; tick <= last; tick++) {
           advance(1);
           assert(w.state === 'reload' && w.reloadType === 'tac' && Math.round(w.stateTime * 60) === tick, name);
           checkCompression(view.rig, name + ' ' + angle + '° tac ' + tick, true);

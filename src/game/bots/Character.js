@@ -2197,11 +2197,10 @@ export class Character {
     const t = w.state === 'reload' ? clamp(w.stateTime / Math.max(0.1, w.stateDur), 0, 1) : 1;
     const wrapM = this.weaponObj.matrixWorld;
     if (s.tube) {
-      // Shell by shell: pouch → loading port, repeated.
-      const per = s.shellReload || 0.5, ph = (w.stateTime % per) / per;
+      // Each step has its own clock. The first includes the longer opening pose.
       this._pouch(_v7);
       _v3.set(0.0, -0.05, -0.12).applyMatrix4(wrapM); // loading port under the receiver
-      const k = ph < 0.5 ? smooth(ph / 0.5) : 1 - smooth((ph - 0.5) / 0.5);
+      const k = t < 0.5 ? smooth(t / 0.5) : 1 - smooth((t - 0.5) / 0.5);
       out.applyMatrix4(wrapM).lerp(_v7.lerp(_v3, k), rw);
       return false;
     }

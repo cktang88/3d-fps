@@ -1218,12 +1218,13 @@ export class ViewModel {
     // camera-space sweep would pull the already tilted rig through the camera.
     if (this.holsterK > 0 && (!tpl || this._holster?.fromReload)) {
       const t = this.holsterK;
-      // Start the drop before the close-up glove reaches the lower edge.
-      // Taper the extra motion back to zero as the regular arc catches up.
-      const lead = tpl ? 0.2 * phase(t, [0.15, 0.4]) * (1 - t) ** 2 : 0;
+      // A high reach needs to lower earlier so the sleeve can follow on
+      // reversal. Ease into the drop for the slower close-up handoff.
+      const leadStart = 0.18 - 0.04 * (pose?.highExit || 0);
+      const lead = tpl ? 0.2 * phase(t, [leadStart, 0.4]) * (1 - t) ** 2 : 0;
       // These gloves are already low during the close-up. Start gently so
       // a cancelled animation can finish leaving the frame over several ticks.
-      const k = tpl && rig.smgGrip ? t ** 3 * (0.5 + 0.5 * t) : t * t + lead;
+      const k = tpl && rig.smgGrip ? t ** 3 * (0.35 + 0.65 * t) : t * t + lead;
       pos.y -= 0.3 * k; pos.x += 0.05 * k; pos.z += 0.04 * k;
       rot.x -= 0.75 * k; rot.z += 0.4 * k; rot.y += 0.15 * k;
     }

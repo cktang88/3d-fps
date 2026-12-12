@@ -110,7 +110,8 @@ for (const width of [21, 32]) for (const underbarrel of [undefined, 'vgrip']) {
       camera.updateMatrixWorld(true);
       const elbow = pos(arm.fo), e = elbow.clone().project(camera);
       const showing = Math.max(Math.abs(e.x), Math.abs(e.y), Math.abs(e.z)) < 1;
-      const window = cancel ? i >= interrupt && i <= interrupt + 4 : i >= 225 && i <= 235;
+      const window = cancel ? i >= interrupt && i <= interrupt + 4
+        : w.stateTime >= 0.78 * w.stateDur && w.stateTime <= 0.82 * w.stateDur;
       if (window && showing) {
         visible++;
         const q = rotation(cuff).multiply(rotation(arm.up).invert());

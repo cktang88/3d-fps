@@ -132,7 +132,7 @@ export class Weapon {
     this.burstLeft = 0;
     if (this.stats.tube) {
       this.reloadType = 'shell';
-      this._setState('reload', this.stats.shellReload + 0.25); // first includes raise
+      this._setState('reload', this.stats.shellReload + this.stats.reloadRaise);
       this.reloadStage = 'start';
       this.emit('reloadStart', 'shell');
       return true;

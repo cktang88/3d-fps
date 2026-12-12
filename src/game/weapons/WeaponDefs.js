@@ -44,7 +44,7 @@ export const WEAPONS = {
   m4: {
     name: 'M4A1', cls: 'Assault Rifle', slot: 'primary', model: 'm4a1', pose: 'm4a1',
     modes: ['auto', 'semi'], rpm: 780, damage: [28, 20], range: [30, 60], headMult: 1.5, pellets: 1,
-    mag: 30, reserve: 210, tacReload: 2.1, emptyReload: 2.7, ads: 0.26, sprintToFire: 0.2, equip: 0.5,
+    mag: 30, reserve: 210, tacReload: 2.36, emptyReload: 3.04, ads: 0.26, sprintToFire: 0.2, equip: 0.5,
     hipSpread: 2.5, adsSpread: 0.05, spreadPerShot: 0.35, spreadMax: 4, spreadRecovery: 6,
     rc: { up: 0.34, first: 1.3, tail: 0.85, h: 0.05, wa: 0.06, wp: 12, ph: 0, jit: 0.09, vj: 0.12, recS: 0.85, recL: 0.35 }, kick: 0.55, mobility: 0.95,
     velocity: 880, penetration: 2.5, closedBolt: true, sample: 'm4a1',
@@ -55,7 +55,7 @@ export const WEAPONS = {
   ak: {
     name: 'AK-47', cls: 'Assault Rifle', slot: 'primary', model: 'ak47', pose: 'ak74',
     modes: ['auto', 'semi'], rpm: 600, damage: [34, 24], range: [25, 55], headMult: 1.5, pellets: 1,
-    mag: 30, reserve: 180, tacReload: 2.3, emptyReload: 2.9, ads: 0.28, sprintToFire: 0.22, equip: 0.55,
+    mag: 30, reserve: 180, tacReload: 2.59, emptyReload: 3.26, ads: 0.28, sprintToFire: 0.22, equip: 0.55,
     hipSpread: 2.7, adsSpread: 0.06, spreadPerShot: 0.4, spreadMax: 4.5, spreadRecovery: 5.5,
     rc: { up: 0.5, first: 1.4, tail: 0.95, h: 0.09, wa: 0.16, wp: 9, ph: 0.6, jit: 0.2, vj: 0.22, recS: 0.78, recL: 0.25 }, kick: 0.75, mobility: 0.93,
     velocity: 715, penetration: 2.8, closedBolt: true, sample: 'ak74',
@@ -66,7 +66,7 @@ export const WEAPONS = {
   scar: {
     name: 'SCAR-L', cls: 'Battle Rifle', slot: 'primary', model: 'scarl', pose: 'scarl',
     modes: ['burst', 'auto', 'semi'], burst: 3, burstRpm: 900, burstDelay: 0.24, rpm: 625, damage: [33, 25], range: [35, 70], headMult: 1.5,
-    mag: 30, reserve: 180, tacReload: 2.2, emptyReload: 2.75, ads: 0.27, sprintToFire: 0.21, equip: 0.5,
+    mag: 30, reserve: 180, tacReload: 2.48, emptyReload: 3.09, ads: 0.27, sprintToFire: 0.21, equip: 0.5,
     hipSpread: 2.4, adsSpread: 0.04, spreadPerShot: 0.3, spreadMax: 3.5, spreadRecovery: 6,
     rc: { up: 0.36, first: 1.2, tail: 0.85, h: 0.04, wa: 0.05, wp: 14, ph: 0, jit: 0.07, vj: 0.1, recS: 0.88, recL: 0.38 }, kick: 0.5, mobility: 0.94,
     velocity: 870, penetration: 2.6, closedBolt: true, sample: 'scarl',
@@ -77,7 +77,7 @@ export const WEAPONS = {
   mp5: {
     name: 'MP5A5', cls: 'SMG', slot: 'primary', model: 'mp5a5', pose: 'mp5a5',
     modes: ['auto', 'burst', 'semi'], burst: 3, burstRpm: 900, burstDelay: 0.2, rpm: 850, damage: [25, 16], range: [12, 30], headMult: 1.5,
-    mag: 30, reserve: 240, tacReload: 1.9, emptyReload: 2.5, ads: 0.2, sprintToFire: 0.12, equip: 0.4,
+    mag: 30, reserve: 240, tacReload: 2.14, emptyReload: 2.81, ads: 0.2, sprintToFire: 0.12, equip: 0.4,
     hipSpread: 2.0, adsSpread: 0.08, spreadPerShot: 0.25, spreadMax: 3.5, spreadRecovery: 8,
     rc: { up: 0.2, first: 1.1, tail: 0.8, h: 0.03, wa: 0.05, wp: 10, ph: 1, jit: 0.07, vj: 0.1, recS: 0.92, recL: 0.45 }, kick: 0.4, mobility: 1.0, adsMove: 0.65,
     velocity: 400, penetration: 1.5, closedBolt: true, sample: 'mp5a5',
@@ -88,7 +88,7 @@ export const WEAPONS = {
   vss: {
     name: 'VSS Vintorez', cls: 'Marksman SMG', slot: 'primary', model: 'vss', pose: 'vss',
     modes: ['semi', 'auto'], rpm: 750, damage: [38, 28], range: [25, 55], headMult: 1.8,
-    mag: 20, reserve: 140, tacReload: 2.1, emptyReload: 2.6, ads: 0.25, sprintToFire: 0.16, equip: 0.45,
+    mag: 20, reserve: 140, tacReload: 2.36, emptyReload: 2.93, ads: 0.25, sprintToFire: 0.16, equip: 0.45,
     hipSpread: 2.2, adsSpread: 0.03, spreadPerShot: 0.45, spreadMax: 4, spreadRecovery: 7,
     rc: { up: 0.48, first: 1.25, tail: 1.0, h: 0.07, wa: 0.12, wp: 7, ph: 0.3, jit: 0.16, vj: 0.2, recS: 0.85, recL: 0.3 }, kick: 0.6, mobility: 0.98, adsMove: 0.6,
     velocity: 290, penetration: 2.2, closedBolt: true, integralSuppressor: true, sample: 'vss',
@@ -100,7 +100,7 @@ export const WEAPONS = {
   m24: {
     name: 'M24 SWS', cls: 'Marksman Rifle', slot: 'primary', model: 'm24', pose: 'm24',
     modes: ['bolt'], rpm: 60, damage: [95, 80], range: [50, 120], headMult: 2.5, legMult: 0.75,
-    mag: 5, reserve: 35, tacReload: 2.6, emptyReload: 3.2, boltTime: 0.85, ads: 0.36, sprintToFire: 0.3, equip: 0.6,
+    mag: 5, reserve: 35, tacReload: 2.93, emptyReload: 3.6, boltTime: 0.85, ads: 0.36, sprintToFire: 0.3, equip: 0.6,
     hipSpread: 5, adsSpread: 0.0, spreadPerShot: 0, spreadMax: 0, spreadRecovery: 10,
     rc: { up: 3.0, first: 1, tail: 1, h: 0.2, wa: 0, wp: 1, ph: 0, jit: 0.25, vj: 0.1, recS: 0.93, recL: 0.93 }, kick: 3.0, mobility: 0.92, adsMove: 0.5,
     velocity: 850, penetration: 3.5, closedBolt: false, sample: 'm24',
@@ -111,7 +111,7 @@ export const WEAPONS = {
   awm: {
     name: 'AWM .338', cls: 'Sniper Rifle', slot: 'primary', model: 'awm', pose: 'awm',
     modes: ['bolt'], rpm: 45, damage: [130, 105], range: [70, 160], headMult: 3, legMult: 0.7,
-    mag: 5, reserve: 30, tacReload: 2.8, emptyReload: 3.6, boltTime: 1.15, ads: 0.45, sprintToFire: 0.35, equip: 0.7,
+    mag: 5, reserve: 30, tacReload: 3.15, emptyReload: 4.05, boltTime: 1.15, ads: 0.45, sprintToFire: 0.35, equip: 0.7,
     hipSpread: 6, adsSpread: 0.0, spreadPerShot: 0, spreadMax: 0, spreadRecovery: 10,
     rc: { up: 4.0, first: 1, tail: 1, h: 0.25, wa: 0, wp: 1, ph: 0, jit: 0.3, vj: 0.1, recS: 0.93, recL: 0.93 }, kick: 4.0, mobility: 0.88, adsMove: 0.4,
     velocity: 940, penetration: 4, closedBolt: false, sample: 'awm',
@@ -123,7 +123,7 @@ export const WEAPONS = {
   rpk: {
     name: 'RPK-74', cls: 'LMG', slot: 'primary', model: 'ak47', pose: 'ak74', drum: true,
     modes: ['auto'], rpm: 650, damage: [32, 24], range: [35, 70], headMult: 1.5,
-    mag: 75, reserve: 225, tacReload: 4.2, emptyReload: 4.8, ads: 0.4, sprintToFire: 0.3, equip: 0.75,
+    mag: 75, reserve: 225, tacReload: 4.73, emptyReload: 5.4, ads: 0.4, sprintToFire: 0.3, equip: 0.75,
     hipSpread: 3.5, adsSpread: 0.1, spreadPerShot: 0.3, spreadMax: 5, spreadRecovery: 4,
     rc: { up: 0.3, first: 1.1, tail: 1.05, h: 0.06, wa: 0.05, wp: 18, ph: 0, jit: 0.08, vj: 0.08, recS: 0.8, recL: 0.3 }, kick: 0.6, mobility: 0.85, adsMove: 0.45,
     velocity: 960, penetration: 3, closedBolt: true, sample: 'ak74', samplePitch: 0.93,
@@ -135,7 +135,7 @@ export const WEAPONS = {
   m870: {
     name: 'M870 MCS', cls: 'Shotgun', slot: 'primary', model: 'shotgun', pose: 'shotgun',
     modes: ['pump'], rpm: 70, damage: [18, 6], range: [6, 20], headMult: 1.4, pellets: 8, pelletSpread: 5,
-    mag: 6, reserve: 36, shellReload: 0.55, rackTime: 0.5, ads: 0.24, sprintToFire: 0.14, equip: 0.55,
+    mag: 6, reserve: 36, shellReload: 0.62, reloadRaise: 0.28, rackTime: 0.57, ads: 0.24, sprintToFire: 0.14, equip: 0.55,
     hipSpread: 1.0, adsSpread: 0.6, spreadPerShot: 0, spreadMax: 0, spreadRecovery: 10,
     rc: { up: 4.6, first: 1, tail: 1, h: 0.45, wa: 0, wp: 1, ph: 0, jit: 0.7, vj: 0.15, recS: 0.9, recL: 0.9 }, kick: 3.5, mobility: 0.96,
     velocity: 400, penetration: 1, closedBolt: false, tube: true, sample: 'shotgun',
@@ -146,7 +146,7 @@ export const WEAPONS = {
   p226: {
     name: 'P226', cls: 'Pistol', slot: 'secondary', model: 'p226', pose: 'p226',
     modes: ['semi'], rpm: 420, damage: [34, 22], range: [15, 35], headMult: 1.6,
-    mag: 15, reserve: 90, tacReload: 1.35, emptyReload: 1.75, ads: 0.16, sprintToFire: 0.1, equip: 0.35,
+    mag: 15, reserve: 90, tacReload: 1.52, emptyReload: 1.97, ads: 0.16, sprintToFire: 0.1, equip: 0.35,
     hipSpread: 1.5, adsSpread: 0.1, spreadPerShot: 0.6, spreadMax: 3, spreadRecovery: 8,
     rc: { up: 1.0, first: 1, tail: 1.1, h: 0.1, wa: 0.08, wp: 5, ph: 0, jit: 0.22, vj: 0.15, recS: 0.9, recL: 0.5 }, kick: 1.0, mobility: 1.05,
     velocity: 380, penetration: 1, closedBolt: true, pistol: true, sample: 'p226',
@@ -157,7 +157,7 @@ export const WEAPONS = {
   m1911: {
     name: 'M1911A1', cls: 'Pistol', slot: 'secondary', model: 'm1911', pose: 'm1911',
     modes: ['semi'], rpm: 360, damage: [42, 30], range: [14, 32], headMult: 1.7,
-    mag: 8, reserve: 56, tacReload: 1.45, emptyReload: 1.85, ads: 0.17, sprintToFire: 0.11, equip: 0.38,
+    mag: 8, reserve: 56, tacReload: 1.63, emptyReload: 2.08, ads: 0.17, sprintToFire: 0.11, equip: 0.38,
     hipSpread: 1.7, adsSpread: 0.12, spreadPerShot: 0.9, spreadMax: 3.5, spreadRecovery: 7,
     rc: { up: 1.5, first: 1, tail: 1.1, h: 0.14, wa: 0.1, wp: 4, ph: 0.8, jit: 0.3, vj: 0.18, recS: 0.88, recL: 0.45 }, kick: 1.5, mobility: 1.04,
     velocity: 250, penetration: 1.2, closedBolt: true, pistol: true, sample: 'm1911',
