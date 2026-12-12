@@ -27,6 +27,9 @@ export class Match {
     g.actors.push(g.player);
     g.player.team = 0;
     g.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
+    // A rematch starts with clean spawn history, even if the last round ended within seconds.
+    this.combat.length = 0;
+    for (const strip of Object.values(g.level.spawns)) for (const slot of strip) slot.lastUsed = -Infinity;
     const count = g.settings.botCount;
     if (def.teams) {
       const per = Math.max(1, Math.min(8, count));
@@ -77,15 +80,22 @@ export class Match {
     if (mode.teams) list = list.concat(lvl.spawns.ffa);
     this.combat = this.combat.filter((c) => g.time - c.t < 10);
     const eye = new THREE.Vector3();
-    let best = null, bestS = -Infinity;
+    const jitter = 0.75;
+    let best = null, bestS = -Infinity, bestOccupied = true;
     const enemyBase = mode.teams ? lvl.spawns[actor.team === 0 ? 1 : 0] : null;
     for (const sp of list) {
       // TDM: a mid-map point inside/next to the enemy's base strip is never ours.
       if (enemyBase && !own.includes(sp) && enemyBase.some((e) => e.pos.distanceTo(sp.pos) < 14)) continue;
-      let s = Math.random() * 4;
+      let s = Math.random() * 4, occupied = false;
       eye.copy(sp.pos).setY(sp.pos.y + 1.6);
       for (const a of g.actors) {
         if (!a.alive || a === actor) continue;
+        // Distance to the nearest possible point in the jitter square, allowing two 0.4 m agent radii.
+        if (!occupied && Math.abs(a.position.y - sp.pos.y) < 1.8) {
+          const dx = Math.max(0, Math.abs(a.position.x - sp.pos.x) - jitter);
+          const dz = Math.max(0, Math.abs(a.position.z - sp.pos.z) - jitter);
+          occupied = dx * dx + dz * dz < 0.8 ** 2;
+        }
         const d = a.position.distanceTo(sp.pos);
         const enemy = !mode.teams || a.team !== actor.team;
         if (enemy) {
@@ -100,13 +110,15 @@ export class Match {
         if (d < 22) s -= 45 * (1 - (g.time - c.t) / 10) * (1 - d / 22);
       }
       if (own && own.includes(sp)) s += 25;
-      if (sp.lastUsed && g.time - sp.lastUsed < 5) s -= 30;
-      if (s > bestS) { bestS = s; best = sp; }
+      if (g.time - sp.lastUsed < 5) s -= 30;
+      // A free pad takes priority. Retain the safest fallback if every eligible pad is occupied.
+      if ((bestOccupied && !occupied) || (bestOccupied === occupied && s > bestS)) {
+        bestS = s; best = sp; bestOccupied = occupied;
+      }
     }
     best.lastUsed = g.time;
     actor.spawnTime = g.time;
-    // Small jitter so stacked spawns don't overlap.
-    const pos = best.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.5, 0.05, (Math.random() - 0.5) * 1.5));
+    const pos = best.pos.clone().add(new THREE.Vector3((Math.random() * 2 - 1) * jitter, 0.05, (Math.random() * 2 - 1) * jitter));
     return { pos, yaw: best.yaw };
   }
 
