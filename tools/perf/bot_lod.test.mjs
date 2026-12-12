@@ -157,6 +157,7 @@ test('bot detail follows each camera before collection, sharing poses and the me
     game.bots = [bot];
     t.mock.method(occlusion, '_blocked', () => false);
     const calls = t.mock.method(spare, 'updatePose').mock;
+    const refreshes = t.mock.method(main, 'updateWorldMatrix').mock;
     for (const [side, hfov] of [[-1, 120], [1, 128]]) {
       main.aspect = 16 / 9;
       main.fov = FPCamera.prototype.vfov(hfov, main.aspect);
@@ -180,6 +181,7 @@ test('bot detail follows each camera before collection, sharing poses and the me
         assert(!spare._hidden && spare._footLockOn);
       }
       assert.equal(calls.callCount() - before, 7, 'expected one reveal and six regular updates');
+      assert.equal(refreshes.callCount(), 0, 'actor recomputed the current shared eye');
     }
     main.position.set(0, 0, 60);
     main.aspect = 1;

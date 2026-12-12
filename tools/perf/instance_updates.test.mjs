@@ -79,4 +79,15 @@ test('dynamic effect buffers upload only the latest live instances', t => {
   update(); draw(64, true);
   fx.reset(); ambient.update(20, null, camera); draw(0, false);
   spawn(77, 1); update(); draw(1, true);
+  // A prefix may be queued before a long skip reaches zero. The empty pool
+  // must never trigger a full write or expose the stale prefix on revival.
+  spawn(88, 1); spawn(99, 1); update();
+  update(20); writes = bytes = 0;
+  for (const [a, count] of sources) {
+    assert.equal(count(), 0);
+    gpu.update(a, gl.ARRAY_BUFFER);
+  }
+  assert.ok(bytes <= 3 * (7 * 52 + 64 + 2 * 64));
+  update(); draw(0, false);
+  spawn(123, 1); update(); draw(1, true);
 });
