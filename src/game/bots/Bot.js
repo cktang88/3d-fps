@@ -964,16 +964,19 @@ export class Bot {
     const across = player.velocity?.x ?? 0;
     const gap = p.x - q.x;
     const closing = across * gap > 0.12;
+    const lateralStep = Math.abs(player.velocity?.z ?? 0) < 0.12;
     // An ordinary slot may already be active when a player steps from
-    // the far rail. Start braking before the two crowd radii meet, only
-    // if the full forecast in Navigation._updatePortal fits and the bot
-    // can still react before reaching the player's side.
+    // the far rail. Start braking before the two crowd radii meet.
     const clearance = Math.abs(gap) - 0.95;
     let anticipate = clearance < 0 && (nav.portalAgent ? nav.bridgeStep : Math.abs(across) < MOVE.slowWalk);
     if (closing && nav.portalAgent && ahead > 0 && ahead < 0.55 && clearance >= 0) {
-      const lead = Math.abs(across) * 0.08;
-      const reaction = 2 * dt * this.agent.maxSpeed;
-      anticipate = clearance < lead && (nav.bridgeStep || (lead + reaction <= 0.25 && ahead > 0.15 + reaction));
+      const horizon = 0.08, speed = this.agent.maxSpeed;
+      const lead = Math.abs(across) * horizon, reaction = 2 * dt * speed;
+      // Navigation._updatePortal caps the offset at 25 cm. A sideways
+      // step can still use that much room if the bot won't draw level
+      // within the forecast. Keep the full forecast for diagonal steps.
+      const room = lead + reaction <= 0.25 || (lateralStep && ahead > speed * horizon);
+      anticipate = clearance < lead && (nav.bridgeStep || (room && ahead > 0.15 + reaction));
     }
     // Once past, reserve only the player's physical radius behind the
     // bot. Keep a gap around the instant they draw level.
@@ -990,7 +993,7 @@ export class Bot {
     // deck and the bot still has to cross to the free side.
     const offset = q.x - deck.x, centerTolerance = 0.003;
     const crossing = nav.portalAgent && gap * offset > 0 && Math.abs(offset) >= centerTolerance
-      && Math.abs(offset) < MOVE.radius && Math.abs(player.velocity?.z ?? 0) < 0.12;
+      && Math.abs(offset) < MOVE.radius && lateralStep;
     if ((closing || crossing) && ahead < 1.1 && ahead > (nav.portalAgent ? 0.05 : MOVE.radius)) nav.portalPlayer = player;
     // Anticipate a sidestep with room to brake. Once decelerating, keep
     // following that step instead of swinging back as the gap closes.

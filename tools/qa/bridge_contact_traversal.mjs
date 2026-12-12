@@ -73,10 +73,12 @@ for (const [stepAt, x, forward] of [[1.6, 34.42, -1], [1.54, 33.95, 0]]) {
 for (const [hz, stepAt, x, stride] of [
   [120, 177 / 120, 33.95, 0.31], [240, 356 / 240, 33.95, 0.31],
   [60, 1.53, 34.18, 0.14], [240, 1.47, 33.915, 0.22],
+  // A longer step hits the forecast cap before the bot can change lanes.
+  [120, 1.47, 33.875, 0.62], [240, 1.47, 33.875, 0.62],
 ]) {
   const challenge = { seed: 2029, direction: 1, x, delay: 1.1, stride };
   const run = bridgeContact({ hz, stepAt, challenge });
-  const label = hz + ' Hz far rail at ' + stepAt;
+  const label = hz + ' Hz far rail at ' + stepAt + ' from x=' + x;
   assert(run.maxBotStep * hz < 8, label + ' crowd displaced bot too far');
   assert(run.closestBody.gap >= -0.005 && run.peerGap >= -0.005, label + ' overlap');
   assert(run.grounded && run.closestEye.gap >= 0.05, label + ' camera blocked');
