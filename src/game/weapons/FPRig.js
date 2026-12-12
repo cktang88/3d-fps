@@ -71,7 +71,7 @@ const gloveRest = {
   },
   p226: {
     R: { thumb: [-5.4, -0.6, 1, -7.9, -0.6, -12.7, -4.4, -0.1, -45.3],
-      index: [11.3, -0.1, -1.5, 60.6, 0.2, 15, -3.7, 0, 13.2] },
+      index: [8.72, -0.39, -5.24, 60.6, 0.2, 15, -3.7, 0, 13.2] },
     L: { thumb: [3.5, 3.3, 4.1, 10.4, -0.3, -2.9, 13.2, -1.1, -7],
       // Leave room for the middle knuckle as the palm turns towards the camera.
       index: [0, 2, -7], others: [4, -2, 0, -6, 0, 8] },
@@ -262,6 +262,12 @@ export class FPArms {
       };
       const chain = (a) => [g(a), g(a + 1), g(a + 2)].filter(Boolean).map((b) => ({ b, q: b.quaternion.clone() }));
       this.fingers[side] = { index: chain(5), others: [...chain(9), ...chain(13), ...chain(17)], thumb: chain(20) };
+      // Ease the raised index knuckle clear of the model. The first joint
+      // bends back in gloveRest to keep the fingertip in its original pose.
+      if (fp.id === 'p226' && side === 'R') {
+        const bend = THREE.MathUtils.degToRad(1.5);
+        g(4).rotateX(bend).rotateZ(bend);
+      }
       // Correct the cloned rest rotations once. All finger motion, including
       // releasing the carry pose, then returns to the same fitted silhouette.
       const rest = gloveRest[fp.id]?.[side];
