@@ -464,3 +464,43 @@ async function bodyReuse() {
 }
 
 await bodyReuse();
+
+// Strafe across the run/backpedal boundary in both directions, including
+// across the yaw seam. The hips must turn through the front of the stance.
+function botStrafeTurns() {
+  const up = V();
+  for (const hz of [30, 60, 120]) for (const side of [-1, 1]) {
+    const ch = tpl.instance(1), yaw = side < 0 ? 0 : Math.PI;
+    const velocity = V().set(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(side * 3.3);
+    const bot = { alive: true, position: V(), velocity, yaw, pitch: 0, crouch: 0 };
+    ch.stanceYaw = -0.5;
+    ch.gaitPhase = 0.23;
+    ch.onSpawn(bot);
+    let ran = false, backed = false;
+    for (let i = 0; i < 3 * hz; i++) {
+      const angle = yaw + 0.7 * Math.sin(4 * i / hz);
+      bot.yaw = Math.atan2(Math.sin(angle), Math.cos(angle));
+      bot.position.addScaledVector(velocity, 1 / hz);
+      ch.update(1 / hz, bot);
+      if (i < hz / 2) continue;
+      ran ||= ch.runMode;
+      backed ||= !ch.runMode;
+      const label = `${hz} Hz strafe ${side} frame ${i}`;
+      assert(Math.cos(ch.bodyYaw - bot.yaw) > -0.8, label + ' turned hips backwards');
+      up.setFromMatrixColumn(ch.bones.head.matrixWorld, 1).normalize();
+      assert(up.y > 0.5, label + ' rolled head sideways');
+    }
+    assert(ran && backed, 'missed a strafe direction change');
+    // A Veteran can look around faster than the hips and chest follow.
+    // Even when the target crosses directly behind, keep the head upright.
+    for (let i = 0; i < 3 * hz; i++) {
+      const angle = yaw + side * 9 * i / hz;
+      bot.yaw = Math.atan2(Math.sin(angle), Math.cos(angle));
+      bot.position.addScaledVector(velocity, 1 / hz);
+      ch.update(1 / hz, bot);
+      up.setFromMatrixColumn(ch.bones.head.matrixWorld, 1).normalize();
+      assert(up.y > 0.5, `${hz} Hz quick turn ${side} frame ${i} flipped the head`);
+    }
+  }
+}
+botStrafeTurns();

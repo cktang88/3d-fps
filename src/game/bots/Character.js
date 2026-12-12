@@ -1241,7 +1241,10 @@ export class Character {
     if (bot.motion?.yaw != null) targetBody = bot.motion.yaw;
     if (prone) targetBody += wrapPi(aimYaw - targetBody) * prone;
     const prevBody = this.bodyYaw;
-    const dy = wrapPi(targetBody - this.bodyYaw);
+    // At a run/backpedal switch the two hip headings can be half a turn
+    // apart. Turn bots through their aim line so the neck stays upright.
+    const dy = this.player ? wrapPi(targetBody - prevBody)
+      : wrapPi(targetBody - aimYaw) - wrapPi(prevBody - aimYaw);
     const maxTurn = sp < 0.3 && this._footLockOn ? 5 : 8.4; // hips pivot ≤ ~480°/s (≤ ~290°/s stepping in place)
     const turn = clamp(dy * Math.min(1, dt * (sp > 0.25 ? 9 : 6)), -maxTurn * dt, maxTurn * dt);
     this.bodyYaw = wrapPi(this.bodyYaw + turn);
@@ -1630,10 +1633,18 @@ export class Character {
     // Head looks along the aim (the aim clip buries the chin in the stock; keep a slight cheek weld).
     if (b.head && b.neck && b.head.parent === b.neck && b.neck.parent === b.spine2 && this.oneShotW < 0.5) {
       const tp = pitch - 0.15;
-      _v2.set(-Math.sin(aimYaw) * Math.cos(tp), Math.sin(tp), -Math.cos(aimYaw) * Math.cos(tp));
+      let gaze = aimYaw;
+      if (!this.player && this._chestFrame === this._frame) {
+        // Chest forward is +Z in the rig. Limit neck twist relative to that
+        // pose, easing back to centre as a fast turn passes directly behind.
+        const error = wrapPi(aimYaw - this._chestYawW + Math.PI);
+        const limit = Math.min(65 * DEG, Math.PI - Math.abs(error));
+        gaze += clamp(error, -limit, limit) - error;
+      }
+      _v2.set(-Math.sin(gaze) * Math.cos(tp), Math.sin(tp), -Math.cos(gaze) * Math.cos(tp));
       const k = (1 - this.oneShotW * 2) * (1 - prone);
       // Cheek weld: roll the head toward the stock so the eye sits over the sights.
-      _v3.set(-Math.sin(aimYaw), 0, -Math.cos(aimYaw));
+      _v3.set(-Math.sin(gaze), 0, -Math.cos(gaze));
       _q4.setFromAxisAngle(_v3, -0.14 * k);
       this._rotateW(b.neck, _q4);
       for (const [bone, share] of [[b.neck, 0.4], [b.head, 0.75]]) {
