@@ -96,3 +96,31 @@ test('distant effects return on a camera cut with the latest live prefix', t => 
     assert(!mesh.intersectsFrustum(forward) && !mesh.intersectsFrustum(turn));
   }
 });
+
+test('a rotated smoke card can miss a view corner touched by its sphere and bounding box', t => {
+  canvasFixture(t);
+  const scene = new THREE.Scene(), { smoke } = new Fires({ game: {}, scene, quality: 0 });
+  const view = new THREE.Frustum();
+  const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 30);
+  const zoom = new THREE.PerspectiveCamera(2 * Math.atan(0.2) * 180 / Math.PI, 1, 0.1, 50);
+  zoom.rotation.set(0.13, -1.2, 0.25);
+  zoom.position.set(31.5, 1.6, 3.5);
+  for (const cam of [ortho, zoom]) {
+    cam.updateMatrixWorld();
+    view.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const inside = (offset, rot) => {
+      const { x, y, z } = new THREE.Vector3(offset, offset, -5).applyMatrix4(cam.matrixWorld);
+      smoke.count = 0;
+      smoke.spawn({ x, y, z, size0: 1, rot });
+      smoke.update(0, null, cam, scene, null);
+      smoke.mesh.onAfterRender();
+      return smoke.mesh.intersectsFrustum(view);
+    };
+    assert.equal(inside(1.45, Math.PI / 4), false);
+    assert.equal(inside(1.35, Math.PI / 4), true);
+    assert.equal(inside(1.45, 0), true, 'new rotation reaches the corner');
+    cam.projectionMatrix.elements[0] *= -1;
+    view.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    assert.equal(inside(1.35, Math.PI / 4), true, 'mirrored camera keeps a visible corner');
+  }
+});
