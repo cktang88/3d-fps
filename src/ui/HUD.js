@@ -96,6 +96,7 @@ export class HUD {
       <div id="deathfx"></div>
       <div id="flashbang"></div>
       <div id="scope">
+        <i class="glare"></i>
         <svg class="lens" viewBox="-400 -400 800 800" aria-hidden="true">
           <defs>
             <linearGradient id="scopeEdge" x2="80%" y2="100%">
@@ -179,7 +180,7 @@ export class HUD {
       stamina: $('#health .stamina i', r), streak: $('#health .streak', r), streakPips: $('#health .streak .pips', r),
       feed: $('#killfeed', r), prompt: $('#prompt', r), banner: $('#banner', r),
       damage: $('#damage', r), blood: $('#bloodVignette', r), flash: $('#flashbang', r), deathfx: $('#deathfx', r), spawnfade: $('#spawnfade', r),
-      scope: $('#scope', r), scopeZoom: $('#scope .zoomlbl', r), breath: $('#scope .breath i', r),
+      scope: $('#scope', r), scopeGlare: $('#scope .glare', r), scopeZoom: $('#scope .zoomlbl', r), breath: $('#scope .breath i', r),
       scoreA: $('#score .a .num', r), scoreB: $('#score .b .num', r), lblA: $('#score .a .lbl', r), lblB: $('#score .b .lbl', r),
       progA: $('#score .a .prog i', r), progB: $('#score .b .prog i', r), timer: $('#score .timer', r), goal: $('#score .goal', r),
       resetKey: $('#score .reset kbd', r),
@@ -418,7 +419,7 @@ export class HUD {
   }
 
   _updateScope() {
-    const { player, currentWeapon: w, breath } = this.game;
+    const { player, currentWeapon: w, breath, viewmodel } = this.game;
     const visible = !!(player.alive && w?.stats.overlay && w.adsT > 0.8);
     if (this._scopeOn !== visible) {
       this._scopeOn = visible;
@@ -429,6 +430,10 @@ export class HUD {
     // Complete the fade when the first-person model leaves the screen.
     const t = Math.min(1, (w.adsT - 0.8) / 0.12);
     this._set(this.el.scope, 'so', 'opacity', (t * t * (3 - 2 * t)).toFixed(3));
+    // Only the outer glass moves. The marker and readout keep their positions.
+    const lift = viewmodel?.zoomPulse ?? 0;
+    this._set(this.el.scope, 'so', '--rim-scale', (1 + 0.045 * lift).toFixed(4));
+    this._set(this.el.scopeGlare, 'sg', 'opacity', Math.min(1, viewmodel?.flash.spill ?? 0).toFixed(3));
     this._set(this.el.scopeZoom, 'zl', 'text', `${w.zoom()}×`);
     this._set(this.el.breath, 'br', 'transform', `scaleX(${(breath ?? 1).toFixed(3)})`);
   }

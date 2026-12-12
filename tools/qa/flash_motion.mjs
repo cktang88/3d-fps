@@ -31,7 +31,7 @@ for (const map of [atlas, strip]) {
   }
 }
 
-const { g, equip, mouse } = await inputFixture(['m4', 'vss', 'scar']);
+const { g, equip, mouse } = await inputFixture(['m4', 'vss', 'scar', 'awm', 'ak']);
 const view = g.viewmodel, burst = view.flash;
 equip();
 for (let i = 0; i < 90; i++) g.update(1 / 60);
@@ -67,11 +67,20 @@ for (const hz of [30, 60, 90, 120, 144, 240]) {
   results.push(hz + ' Hz ' + (total * 1000).toFixed(2) + ' ms');
 }
 
-burst.start(1);
-burst.update(1 / 60, anchor, 1, false);
-assert(burst.visible && burst.front.material.uniforms.tint.value.w < 0.4);
-burst.update(0, anchor, 1, true);
-assert(!burst.visible && !burst.fill.intensity);
+// At 30 Hz even the second frame should retain a little reflection. A
+// full-screen overlay consumes the same energy without drawing extra cards.
+for (const hz of [30, 60, 90, 120, 144, 240]) {
+  burst.start(1, 1);
+  let total = 0;
+  for (let i = 0; i < Math.ceil(hz * 0.10); i++) {
+    burst.update(1 / hz, anchor, 1, true);
+    assert(!burst.visible && !burst.fill.intensity);
+    if (i < 2) assert(burst.spill > 0.08);
+    total += burst.spill / hz;
+  }
+  assert.equal(burst.spill, 0);
+  assert(Math.abs(total / (0.7 + 0.3 * burst.size) - 0.068 / 3) < 0.00002);
+}
 view.onFire();
 g.update(1 / 60);
 assert(burst.visible);
@@ -90,8 +99,10 @@ for (const [slot, reduced] of [[0, false], [2, false], [1, false], [0, true]]) {
   for (let i = 0; i < 90; i++) g.update(1 / 60);
   const glass = view.rig.aim.glass;
   if (glass) {
-    const shader = { fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+    const shader = { fragmentShader: THREE.ShaderLib.physical.fragmentShader, uniforms: {} };
     glass.material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.flashMap.value, atlas);
+    assert.equal(shader.uniforms.flashTile.value, burst.tileCenter);
     assert.match(shader.fragmentShader, /totalEmissiveRadiance \*= lowerGlass\(/);
     assert.match(shader.fragmentShader, /^\s*#define STANDARD/m, 'GLSL directives must start a new line');
     assert.ok('USE_UV' in glass.material.defines);
@@ -101,8 +112,32 @@ for (const [slot, reduced] of [[0, false], [2, false], [1, false], [0, true]]) {
   view.onFire();
   g.update(1 / 60);
   assert.equal(glow() > 0, slot !== 1 && !reduced);
+  if (burst.visible) {
+    const pad = burst.front.material.uniforms.aperture.value;
+    assert.equal(pad > 0, !!glass && !reduced);
+    assert.equal(burst.side.material.uniforms.aperture.value, pad);
+    assert.equal(view.scopeLensMat.uniforms.flashTile.value, burst.tileCenter);
+  }
   for (let i = 0; i < 4; i++) g.update(1 / 60);
   assert.equal(glow(), 0);
+}
+
+for (const [slot, reduced] of [[3, false], [3, true], [4, false], [4, true]]) {
+  equip(slot);
+  g.settings.reduceMotion = reduced;
+  mouse(2, true);
+  for (let i = 0; i < 90; i++) g.update(1 / 60);
+  mouse(0, true);
+  g.update(1 / 60);
+  mouse(0, false);
+  assert.equal(view.hidden, slot === 3);
+  assert.equal(burst.visible, !view.hidden);
+  assert.equal(burst.spill > 0, !reduced);
+  assert.equal(view.zoomPulse > 0, !reduced);
+  if (!view.hidden && !reduced) assert(burst.front.material.uniforms.tint.value.w > 0.95);
+  for (let i = 0; i < 6; i++) g.update(1 / 60);
+  assert.equal(burst.spill, 0);
+  assert(!burst.visible && !burst.fill.intensity);
 }
 
 // Reuse the very same pooled light between mirror scans. A world-only flash
