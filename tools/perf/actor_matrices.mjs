@@ -1,12 +1,16 @@
-// node tools/perf/actor_matrices.mjs [--low] [--smoke] [--verify]
-// Optional CPU diagnostic. Only actor matrix propagation is timed. No WebGL or frame-rate estimates.
+// node tools/perf/actor_matrices.mjs [--low|--medium] [--smoke] [--verify|--pacing]
+// By default only actor matrix propagation is timed. --pacing skips the
+// reference traversal and times the game update. No WebGL or FPS estimates.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 
-const { values: { smoke, low, verify } } = parseArgs({ options: {
+const { values: { smoke, low, medium, verify, pacing } } = parseArgs({ options: {
   smoke: { type: 'boolean' }, low: { type: 'boolean' }, verify: { type: 'boolean' },
+  medium: { type: 'boolean' }, pacing: { type: 'boolean' },
 } });
+assert(!(low && medium), 'Select only one preset');
+assert(!(verify && pacing), 'Time a separate run without the forced reference traversal');
 const hz = 60, warm = smoke ? 180 : 900, frames = smoke ? 180 : 1200;
 const seeds = { imports: 7577, depot: 4449, match: 11245 };
 function seedJS(seed) {
@@ -69,7 +73,8 @@ g.time = g.frame = 0;
 g.player.spawn(new THREE.Vector3(3.7, 0.06, -8.3), 2.7);
 
 const r = g.renderer.renderer, scene = g.renderer.scene;
-const features = low ? { pip: 256, pipEvery: 2, probe: 0 } : { pip: 512, pipEvery: 1, probe: 2 };
+const features = low ? { pip: 256, pipEvery: 2, probe: 0 } :
+  medium ? { pip: 384, pipEvery: 2, probe: 4 } : { pip: 512, pipEvery: 1, probe: 2 };
 g.renderer.features = features;
 g.viewmodel.applyFeatures(features);
 window.__qaSkipRender = false;
@@ -152,6 +157,7 @@ function draw(camera) {
     }
     each(m => m._occHidden ? hidden.add(m) : hidden.delete(m));
   }
+  if (pacing) return each(normal);
   const stats = repeat ? extra : first;
   compositions = 0;
   const t0 = cpu(), w0 = performance.now();
@@ -191,6 +197,15 @@ Object.assign(r, {
   render(s, camera) { if (s === scene) draw(camera); },
 });
 g.renderer.render = () => { r.info.render.frame++; draw(null); };
+const samples = [];
+let botStart, botMs;
+if (pacing) g.perf = { timing: {
+  stage(name) {
+    if (name === 'playerAndMatch') botStart = performance.now();
+    if (name === 'bots') botMs = performance.now() - botStart;
+  },
+  render: noop,
+} };
 for (let i = 0; i < warm + frames; i++) {
   const step = i % (hz * 3);
   if (!step || step === hz * 1.5) {
@@ -199,7 +214,9 @@ for (let i = 0; i < warm + frames; i++) {
   }
   if (step === hz || step === hz * 2) mouse(2, step === hz);
   move(Math.cos(step / hz * 2.094) * 9, Math.sin(step / hz * 2.094) * 0.5);
+  const start = pacing && performance.now();
   g.update(1 / hz);
+  if (pacing && i >= warm) samples.push({ ms: performance.now() - start, botMs });
   // Complete a simulated asynchronous readback before the next tick.
   if (g.viewmodel._probeBusy) await new Promise(resolve => setImmediate(resolve));
 }
@@ -209,25 +226,37 @@ if (verify) {
   assert(extra.checked >= counts.extra);
   assert(counts.botTrackEvaluations > 0);
 }
-assert.equal(first.normal.length, frames);
-assert.equal(extra.normal.length, counts.extra);
 assert.equal(counts.main, frames);
 assert.equal(counts.extra, counts.scope + counts.probe);
 assert(counts.reused > 0 && counts.scope > 0, 'No repeated actor draws exercised');
 assert.equal(counts.probe === 0, !!low);
 const round = x => Number(x.toFixed(5));
-const median = a => round(a.sort((x, y) => x - y)[a.length >> 1]);
-const perFrame = ({ actualMs, forcedMs }) => ({
-  normal: round(actualMs / frames), forced: round(forcedMs / frames), saved: round((forcedMs - actualMs) / frames),
-});
-const medians = ({ normal, forced }) => ({ normal: median(normal), forced: median(forced) });
-console.log(JSON.stringify({
-  node: process.version, nav: nav.inputHash(), seeds, hz, warm, frames, features, counts, score: g.mode.score,
-  firstVisit: {
-    cpuMsPerFrame: perFrame(first), medianElapsedMs: medians(first),
-    ...(verify && { checkedIncludingWarmup: first.checked, compositions: firstCompositions }),
-  },
-  cpuMsPerFrame: perFrame(extra),
-  medianElapsedMsPerExtraDraw: medians(extra),
-  ...(verify && { checkedIncludingWarmup: extra.checked, poseDigest: hash.digest('hex') }),
-}));
+const details = { node: process.version, nav: nav.inputHash(), seeds, hz, warm, frames, features, counts, score: g.mode.score };
+if (pacing) {
+  samples.sort((a, b) => b.ms - a.ms);
+  const tail = samples.slice(0, Math.ceil(frames / 10));
+  const mean = key => round(tail.reduce((sum, s) => sum + s[key], 0) / tail.length);
+  const median = (samples[Math.floor((frames - 1) / 2)].ms + samples[Math.floor(frames / 2)].ms) / 2;
+  console.log(JSON.stringify({ ...details, updateMs: {
+    median: round(median), p90: round(tail.at(-1).ms),
+    slowest10Mean: mean('ms'), botsOnSlowest10: mean('botMs'),
+  } }));
+} else {
+  assert.equal(first.normal.length, frames);
+  assert.equal(extra.normal.length, counts.extra);
+  const median = a => round(a.sort((x, y) => x - y)[a.length >> 1]);
+  const perFrame = ({ actualMs, forcedMs }) => ({
+    normal: round(actualMs / frames), forced: round(forcedMs / frames), saved: round((forcedMs - actualMs) / frames),
+  });
+  const medians = ({ normal, forced }) => ({ normal: median(normal), forced: median(forced) });
+  console.log(JSON.stringify({
+    ...details,
+    firstVisit: {
+      cpuMsPerFrame: perFrame(first), medianElapsedMs: medians(first),
+      ...(verify && { checkedIncludingWarmup: first.checked, compositions: firstCompositions }),
+    },
+    cpuMsPerFrame: perFrame(extra),
+    medianElapsedMsPerExtraDraw: medians(extra),
+    ...(verify && { checkedIncludingWarmup: extra.checked, poseDigest: hash.digest('hex') }),
+  }));
+}
