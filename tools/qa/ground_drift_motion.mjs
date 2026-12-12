@@ -123,7 +123,7 @@ for (const [x, z, side] of [[12.6, -22, -1], [29.5, 6, 1]]) {
 
 // A delayed approach to the stacked crates must stop at the same lip
 // as a steady walk. At the step-height limit the player must still climb.
-function approachLip(body, world, start, yaw, steps, box) {
+function approachLip(body, world, start, yaw, steps, box, stop = 0.755) {
   body.spawn(start.clone(), yaw);
   for (let i = 0; i < 30; i++) {
     body.update(1 / 60, rest);
@@ -136,16 +136,19 @@ function approachLip(body, world, start, yaw, steps, box) {
       const gap = body.collider.contactCollider(box, 0.1)?.distance;
       assert(gap == null || gap >= -0.001, 'clipped a step at the height limit');
     } else {
-      assert(body.position.distanceTo(start) < 0.79, 'capsule clipped the crate lip');
+      assert(body.position.distanceTo(start) < stop + 0.035, 'capsule clipped the crate lip');
       assert(body.position.y < 0.10, 'player climbed through stacked crates');
     }
   }
   if (box) assert(body.position.z < -0.5, 'failed to walk up the maximum step');
-  else assert(body.position.distanceTo(start) > 0.72, 'stopped short of the crates');
+  else assert(body.position.distanceTo(start) > stop - 0.035, 'stopped short of the crates');
 }
 const delayed = [...stutter, ...Array(28).fill(1 / 60)];
 for (const steps of [Array(40).fill(1 / 60), delayed]) {
   approachLip(player, physics, new Vector3(26.159830546, 0.05, -24.604269956), -1.991592601, steps);
+  // An auto-step during the across sweep must not embed the capsule in the upper crate.
+  approachLip(player, physics, new Vector3(26.233, 0.05, -24.572), -1.992, steps, null, 0.675);
+  approachLip(player, physics, new Vector3(-7.282007, 0.05, 22.33305), 0.6, steps, null, 0.795);
 }
 const flat = await Physics.create();
 flat.addStaticBox(new Vector3(0, -0.5, 0), new Vector3(8, 0.5, 8));

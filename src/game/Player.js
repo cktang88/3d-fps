@@ -658,7 +658,7 @@ export class Player {
     c.setTranslation({ x: p0.x, y: cy + up, z: p0.z });
     k.computeColliderMovement(c, { x: desired.x * sc, y: 0, z: desired.z * sc }, flags, filter);
     const a = k.computedMovement(this.kccProbe);
-    const ax = a.x / sc, az = a.z / sc;
+    const ax = a.x / sc, az = a.z / sc, acrossY = a.y;
     if (!Number.isFinite(ax) || !Number.isFinite(az)) { this._syncBody(); return null; }
     if (Math.hypot(ax, az) <= Math.hypot(base.x, base.z) + 1e-3) { this._syncBody(); return null; }
     // Down.
@@ -683,7 +683,9 @@ export class Player {
     // Must land on a walkable tread.
     _w.set(p0.x + ax, p0.y + rise + 0.1, p0.z + az);
     const gh = this.phys.raycast(_w, DOWN, 0.4, G.WORLD);
-    if (gh && gh.normal.y < 0.7) return null;
+    // The across sweep can auto-step a second crate. If the original
+    // endpoint has no tread below it, dropping that lift may enter the crate.
+    if (gh ? gh.normal.y < 0.7 : acrossY > SKIN_WIDTH) return null;
     this.velocity.y = Math.min(this.velocity.y, 0);
     return { x: ax, y: rise, z: az };
   }
