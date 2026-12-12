@@ -145,6 +145,8 @@ export class ViewModel {
     this.flipP = new Spring3(520, 0.6);
     this.adsBlend = 0;
     this.sprintBlend = 0;
+    this.sprintCarry = new Spring(18 * 18);
+    this.sprintLift = new Spring(20 * 20);
     this.reloadBlend = 0;
     this.equipT = 1;
     this.inspectT = 0;
@@ -862,7 +864,15 @@ export class ViewModel {
     // Blends.
     this.adsBlend = w.adsT;
     const adsE = easeInOutSine(this.adsBlend);
-    this.sprintBlend = damp(this.sprintBlend, p.sprinting && w.state !== 'reload' ? 1 : 0, 10, dt);
+    // Keep velocity through short presses and reversals. Settle back sooner on quicker draws.
+    const sprint = p.sprinting && w.state !== 'reload';
+    this.sprintCarry.target = sprint ? 1 : 0;
+    const settleTime = w.adsT > 0 ? s.ads : s.sprintToFire;
+    this.sprintCarry.k = sprint ? 18 * 18 : clamp(3.2 / settleTime, 18, 32) ** 2;
+    this.sprintBlend = this.sprintCarry.update(dt);
+    this.sprintLift.target = sprint && p.tacSprint ? 1 : 0;
+    const tactical = this.sprintLift.update(dt);
+    const sb = smoothstep(this.sprintBlend);
     this.slideBlend = damp(this.slideBlend, p.sliding ? 1 : 0, 10, dt);
     this.mantleBlend = damp(this.mantleBlend, p.mantle ? 1 : 0, 12, dt);
     this.equipT = Math.min(1, this.equipT + dt / Math.max(0.2, s.equip));
@@ -908,12 +918,11 @@ export class ViewModel {
     this.flipR.update(dt); this.flipP.update(dt);
     this.landY.update(dt);
 
-    // Bob (figure-8), synced with camera bob phase.
-    const ph = ctx.fpcam.bobPhase, ba = ctx.fpcam.bobAmount * (1 - adsE * 0.9) * (tpl ? 0 : 1 - brace);
-    const sprintA = 1 + this.sprintBlend * 1.4;
-    const bobX = Math.sin(ph) * 0.012 * ba * sprintA;
-    const bobY = -Math.abs(Math.cos(ph)) * 0.01 * ba * sprintA;
-    const bobRot = Math.sin(ph) * 0.02 * ba * sprintA;
+    // Fade the procedural walk just like the authored one. Both share the sprint cycle below.
+    const ph = ctx.fpcam.bobPhase, ba = ctx.fpcam.bobAmount * (1 - adsE * 0.9) * (tpl ? 0 : 1 - brace) * (1 - sb);
+    const bobX = Math.sin(ph) * 0.012 * ba;
+    const bobY = -Math.abs(Math.cos(ph)) * 0.01 * ba;
+    const bobRot = Math.sin(ph) * 0.02 * ba;
     // Idle breathing.
     const breath = tpl ? 0 : Math.sin(this.time * 1.6) * 0.0015 * (1 - adsE * 0.7);
     const breathR = tpl ? 0 : Math.sin(this.time * 0.8) * 0.004 * (1 - adsE * 0.8);
@@ -932,13 +941,6 @@ export class ViewModel {
       rig.hipRot.x + (rig.adsRot.x - rig.hipRot.x) * adsE,
       rig.hipRot.y + (rig.adsRot.y - rig.hipRot.y) * adsE,
       rig.hipRot.z + (rig.adsRot.z - rig.hipRot.z) * adsE);
-    // Sprint pose: lower, tilt, canted (CoD/Apex style).
-    const sb = smoothstep(this.sprintBlend);
-    if (tpl) { /* Run clip carries the sprint pose */ } else if (rig.sidearm && (window.__vmPistolSprint || rig.tune.sprintPose)) { /* pistol carry: _pivotDelta below */ }
-    else if (rig.sidearm) { pos.add(new THREE.Vector3(-0.04, -0.12, 0.05).multiplyScalar(sb)); rot.x += -0.55 * sb; rot.z += 0.15 * sb; }
-    else { pos.add(new THREE.Vector3(-0.05, -0.08, 0.08).multiplyScalar(sb)); rot.x += -0.12 * sb; rot.y += 0.55 * sb; rot.z += 0.35 * sb; }
-    // Tactical sprint: weapon lifted higher.
-    if (p.tacSprint) { rot.x += -0.25 * sb * (tpl ? 0.4 : 1); pos.y += 0.04 * sb; }
     // Slide / mantle: lower and roll.
     pos.y -= 0.05 * this.slideBlend + 0.18 * this.mantleBlend;
     rot.z += 0.22 * this.slideBlend + 0.25 * this.mantleBlend;
@@ -1056,15 +1058,27 @@ export class ViewModel {
     rig.root.position.copy(pos);
     rig.root.rotation.copy(rot);
     if (tpl) this._applyTemplate(rig, tpl, w, ctx, dt, adsE, sb, tplReload, brace);
-    // Sprint carry (rifle family): canted low-ready in the lower right, muzzle down-left, rotating about the receiver
-    // (sight) so the stock never swings up into the face (FP_TUNE sprintPose: cm / deg, as ReloadChoreo keys).
-    if (rig.sidearm && rig.fp && sb > 0.001) {
-      const sp = window.__vmPistolSprint || rig.tune.sprintPose;
-      if (sp) { const k = smoothstep(sb) * (1 - adsE); for (let i = 0; i < 6; i++) _k[i] = sp[i] * k; this._pivotDelta(rig, _k); }
-    }
-    if (tpl && sb > 0.001) {
-      const sp = window.__vmRunAdj || rig.tune.sprintPose;
-      if (sp) { const k = smoothstep(sb) * (1 - adsE); for (let i = 0; i < 6; i++) _k[i] = sp[i] * k; this._pivotDelta(rig, _k, rig.aim.point); }
+    // One weight transfer per stride and a small compression just after each footfall.
+    // The template Run clip has a seam. Use the continuous footstep phase for all rigs,
+    // keeping the arms together and letting reduced motion and airborne damping scale the gait.
+    const carry = sb * (1 - adsE);
+    if (carry > 0.0001) {
+      const sp = (rig.sidearm ? window.__vmPistolSprint : window.__vmRunAdj) || rig.tune.sprintPose || FP_TUNE.default.sprintPose;
+      // Limit projected travel on close scopes. Use the resting depth so this cannot
+      // feed back into the motion or amplify the arc during a transition.
+      const depth = -rig.hip.z * push - rig.aim.point.z * rig.scale;
+      const scale = clamp(depth / 0.27, 0.5, 1);
+      const gait = carry * ctx.fpcam.bobAmount / 1.6;
+      const shift = Math.sin(ph - 0.35) * gait, step = 2 * ph - 0.6;
+      const high = tactical * carry;
+      for (let i = 0; i < 6; i++) _k[i] = sp[i] * 0.72 * carry;
+      _k[0] += scale * 0.48 * shift;
+      _k[1] += scale * (high - (rig.sidearm ? 0 : 1.6 * carry) - 0.55 * Math.cos(step) * gait);
+      _k[2] += scale * 0.28 * Math.sin(step) * gait;
+      _k[3] -= 1.5 * high + 0.45 * Math.cos(step - 0.45) * gait;
+      _k[4] -= 0.3 * shift;
+      _k[5] += 2.5 * high + 0.7 * Math.cos(ph) * gait;
+      this._pivotDelta(rig, _k, rig.sidearm ? null : rig.aim.point);
     }
     if (brace > 0) {
       // Brace low on the elbows. Alternate weight with the crawl cycle, using the camera's
@@ -1192,7 +1206,7 @@ export class ViewModel {
 
   /**
    * Authored clip layer (camera-space deltas from the template base pose, composed onto the procedural pose):
-   * idle / walk / run loops (+ aimed variants by ADS), fire, reload, equip, holster.
+   * idle and walk loops (+ aimed variants by ADS), fire, reload, equip, holster.
    */
   _applyTemplate(rig, A, w, ctx, dt, adsE, sb, tplReload, brace = 0) {
     const T = (this._tplT ||= { a: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, b: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, acc: { p: new THREE.Vector3(), q: new THREE.Quaternion() } });
@@ -1207,14 +1221,6 @@ export class ViewModel {
     const move = clamp(ctx.fpcam.bobAmount ?? 0, 0, 1) * (1 - brace);
     blend('Idle', 'IdleAimed', this.time, 1);
     if (move > 0.01) blend('Walk', 'WalkAimed', A.at('Walk', stride), move * (1 - sb));
-    // Run loop: only its bounce (pose relative to its first frame); the carry pose itself is ours (_sprintCarry).
-    if (sb > 0.001) {
-      const k = sb * (1 - adsE);
-      A.gun('Run', A.at('Run', stride), T.a, 1); A.gun('Run', 0, T.b, 1);
-      T.b.q.invert(); T.a.q.multiply(T.b.q); T.a.p.sub(T.b.p.applyQuaternion(T.a.q)); // a * inv(b)
-      T.a.p.multiplyScalar(k); T.a.q.slerp(_q2.identity(), 1 - k);
-      composeDelta(T.a, acc, acc);
-    }
     this.fireClipT = (this.fireClipT ?? 99) + dt;
     if (this.fireClipT < A.dur('Fire')) blend('Fire', 'FireAimed', this.fireClipT, 1);
     if (this.equipT < 1) blend('Equip', null, A.at('Equip', this.equipT), 1);
