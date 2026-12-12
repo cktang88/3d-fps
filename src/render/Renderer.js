@@ -318,6 +318,12 @@ export class WorldAOPass extends N8AOPostPass {
     // Its depthBuffer flags on the textures leave the target's depth buffer enabled.
     const target = this.depthDownsampleTarget, m = this.depthDownsampleQuad?.material;
     if (target && !target.depthTexture && m?.depthTest === false && m.depthWrite === false) target.depthBuffer = false;
+
+    // The full-size composite samples only red. Half-size upsampling reads
+    // normals from GBA. N8AO resizes the same target after this mode change.
+    if (this.canRenderR16F) {
+      this.accumulationRenderTarget.texture.format = this.configuration.halfRes ? THREE.RGBAFormat : THREE.RedFormat;
+    }
   }
 
   _mask = o => {
@@ -478,6 +484,7 @@ export class Renderer {
     this.composer.addPass(this.worldPass);
 
     this.aoPass = new WorldAOPass(this.scene, this.camera, 1, 1);
+    this.aoPass.canRenderR16F = r.extensions.has('EXT_color_buffer_float');
     Object.assign(this.aoPass.configuration, {
       aoRadius: 1.1, distanceFalloff: 0.35, intensity: 2.6, halfRes: true, depthAwareUpsampling: true,
       gammaCorrection: false, color: new THREE.Color(0x0d0a08),

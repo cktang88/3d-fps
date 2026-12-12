@@ -161,6 +161,33 @@ test('half-resolution AO uses both color attachments without a separate depth bu
   check(ao.depthDownsampleTarget);
 });
 
+test('full-size AO needs only red when renderable and keeps the same target between draws', () => {
+  for (const supported of [false, true]) {
+    const { ao, draw } = fixture();
+    ao.canRenderR16F = supported;
+    const rt = ao.accumulationRenderTarget, disposed = [];
+    rt.addEventListener('dispose', () => disposed.push(rt.texture.format));
+    for (const half of [true, false, true, false]) {
+      const format = half || !supported ? T.RGBAFormat : T.RedFormat;
+      ao.configuration.halfRes = half;
+      assert.deepEqual(disposed.splice(0), [format]);
+      const m = ao.effectCompositerQuad.material;
+      assert.equal(m.fragmentShader.includes('#define HALFRES'), half);
+      assert.match(m.fragmentShader, /normalSample = sampleInfo\.gba/);
+      assert.match(m.fragmentShader, /finalAo = pow\(texel\.r,/);
+      assert.equal(rt.texture.type, T.HalfFloatType);
+      assert.equal(rt.texture.format, format);
+      draw();
+      draw();
+      assert.equal(ao.accumulationRenderTarget, rt);
+      assert.equal(m.uniforms.tDiffuse.value, rt.texture);
+      assert.equal(disposed.length, 0);
+      assert.equal(ao.readTargetInternal.texture.format, T.RGBAFormat);
+      assert.equal(ao.writeTargetInternal.texture.format, T.RGBAFormat);
+    }
+  }
+});
+
 test('a failed AO depth copy restores the incoming render target, cube face and mip', () => {
   const { ao, renderer, objects } = fixture();
   const input = new T.WebGLRenderTarget(8, 8);
