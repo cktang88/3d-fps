@@ -5,12 +5,15 @@ import { readFile } from 'node:fs/promises';
 import { LoadingManager, Quaternion, Texture, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { GunModels } from '../../src/game/weapons/GunModels.js';
 import { FPAnims } from '../../src/game/weapons/FPAnims.js';
 import { measureGlove, surface } from './glove_surface.mjs';
 import { inputFixture } from './input_fixture.mjs';
 
 const { g, equip, tap, move } = await inputFixture(['m24', 'p226']);
 const view = g.viewmodel, camera = view.viewCam;
+// Use the in-game inspection pivot. The raw asset leaves the right cuff offscreen.
+new GunModels({})._prepGun('m24', view.models.src.m24);
 const asset = name => readFile(new URL('../../public/assets/' + name, import.meta.url));
 const manager = new LoadingManager().addHandler(/\.webp$/i, { load: (_, done) => done(new Texture()) });
 const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
@@ -21,6 +24,31 @@ view._buildAnimatedArms();
 
 const at = node => node.getWorldPosition(new Vector3());
 const dt = 1 / 60;
+// The right wrist can be attached while its cuff folds through the palm.
+{
+  const w = equip();
+  for (let i = 0; i < 85; i++) g.update(dt);
+  w.inspect();
+  for (let i = 0; i < Math.round(0.32 * w.stateDur / dt); i++) g.update(dt);
+  camera.updateMatrixWorld(true);
+  const { mesh, ik } = view.rig.fp;
+  const wrist = at(ik.R.end).project(camera);
+  assert(w.state === 'inspect' && Math.max(Math.abs(wrist.x), Math.abs(wrist.y)) < 1, 'right cuff missing');
+  const { index, attributes: { position, skinIndex } } = mesh.geometry;
+  const name = i => mesh.skeleton.bones[skinIndex.getX(i)].name;
+  const a = new Vector3(), b = new Vector3();
+  let edges = 0, shortest = 1;
+  for (let i = 0; i < index.count; i += 3) for (let j = 0; j < 3; j++) {
+    const u = index.getX(i + j), v = index.getX(i + (j + 1) % 3);
+    if (name(u) !== 'BoneTwist_01R' || name(v) !== 'Bone_R016') continue;
+    const rest = a.fromBufferAttribute(position, u).distanceTo(b.fromBufferAttribute(position, v));
+    const posed = mesh.getVertexPosition(u, a).distanceTo(mesh.getVertexPosition(v, b));
+    shortest = Math.min(shortest, posed / rest);
+    edges++;
+  }
+  assert(edges > 0 && shortest > 0.11, 'compressed right cuff edge ' + shortest);
+}
+
 function check(mode) {
   const w = equip(), rig = view.rig;
   const { hand, end, fo } = rig.fp.ik.L, fingers = rig.fp.fingers.L;
