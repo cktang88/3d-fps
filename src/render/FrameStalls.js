@@ -48,6 +48,8 @@ export class FrameStalls {
   }
 
   newMatch() {
+    // Setup can change the pending mode before a launch is confirmed.
+    this.mode = this.game.mode?.key;
     this.history = [];
     this.next = 0;
     this.worst = null;
@@ -69,7 +71,7 @@ export class FrameStalls {
   // only timing and rendering counters. Never serialize settings or inputs.
   report() {
     return {
-      mode: this.game.mode?.key, frames: this.frames, elapsedMs: ms(this.elapsed),
+      mode: this.mode, frames: this.frames, elapsedMs: ms(this.elapsed),
       meanMs: this.frames ? ms(this.elapsed / this.frames) : null,
       peakMs: this.frames ? ms(this.peak) : null,
       atLeast50ms: this.slow, atLeast250ms: this.severe,

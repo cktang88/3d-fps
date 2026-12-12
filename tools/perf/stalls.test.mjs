@@ -102,7 +102,12 @@ test('live frame timings follow the preceding render and exclude interrupted int
   assert.equal(worst.updateMs, 5004);
   assert.equal(worst.gapMs, 6);
   assert.equal(snapshot[1].updateStagesMs.navigation, 0);
+  const recordedMode = perf.timing.report().mode;
+  game.mode.key = 'ffa'; // Preparing a different mode may still be cancelled.
+  assert.equal(perf.timing.report().mode, recordedMode);
+  assert.equal(perf.timing.report().worst.updateMs, 5004);
   perf.timing.newMatch();
+  assert.equal(perf.timing.report().mode, 'ffa');
   tick();
   assert.equal(perf.timing.report().worst, null);
   assert.equal(perf.timing.report().frames, 0);
