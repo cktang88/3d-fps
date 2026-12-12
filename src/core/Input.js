@@ -39,6 +39,7 @@ export class Input {
     this.mouseDY = 0;
     this.wheel = 0;
     this.sprintTap = false;
+    this.returnAction = null;
     this.locked = false;
     this.enabled = true;
     this.onLockChange = null;
@@ -125,6 +126,7 @@ export class Input {
 
   clear() {
     this.sprintTap = false;
+    this.returnAction = null;
     for (const c of this.down) this.released.add(c);
     this.down.clear();
     this.pressed.clear();

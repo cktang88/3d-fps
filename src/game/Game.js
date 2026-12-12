@@ -309,6 +309,7 @@ export class Game {
     this.cook = null;
     this._adsToggle = false;
     this.input.sprintTap = false;
+    this.input.returnAction = null;
     this.hud.prompt('');
     this.aimRecoil.reset();
     this.fpcam.resetForSpawn();
@@ -576,6 +577,7 @@ export class Game {
 
   switchSlot(i) {
     if (!this.inventory[i] || !this.player.alive) return;
+    if (i !== this.slot) this.input.returnAction = null;
     if (this.viewmodel.holstering) {
       this.viewmodel.reverseHolster(i === this.slot);
       return;
@@ -605,7 +607,10 @@ export class Game {
     this.frame++;
     const live = !this.paused && this.started;
     const m = inp.consumeMouse();
-    if (!live || !p.alive) inp.sprintTap = false;
+    if (!live || !p.alive) {
+      inp.sprintTap = false;
+      inp.returnAction = null;
+    }
     if (inp.justReleased('scoreboard')) this.hud.scoreboard(false);
 
     if (live) {
@@ -635,9 +640,15 @@ export class Game {
         }
 
         if (s.toggleAds && inp.justPressed('aim')) this._adsToggle = !this._adsToggle;
+        // A reversal finishes in the view update. Consume its last tap on the
+        // first free frame, unless a new action has superseded it.
+        const clicked = inp.justPressed('fire'), reload = inp.justPressed('reload');
+        const pending = !this.viewmodel.holstering && w.state === 'idle' && !p.mantle
+          && !clicked && !reload ? inp.returnAction : null;
+        if (!this.viewmodel.returningToSlot || p.mantle) inp.returnAction = null;
         // An intentional tap must survive the sprint-out transition even when Shift
         // stays down. Drop it on focus loss, a slot change or any unrelated action.
-        const pressed = inp.justPressed('fire'), firing = inp.is('fire');
+        const pressed = clicked || pending === 'fire', firing = inp.is('fire');
         if (w.state !== 'idle' || p.mantle || w.ammo <= 0 || !w.sprintLock) inp.sprintTap = false;
         else if (pressed) inp.sprintTap = true;
         // Movement command.
@@ -667,6 +678,9 @@ export class Game {
         // Resolve the final request before a transient switch can cancel another action.
         const slot = m.wheel ? 1 - this.slot : inp.lastPressedIndex(SLOT_ACTIONS);
         if (slot !== -1) this.switchSlot(slot);
+        if (this.viewmodel.returningToSlot && !p.mantle && (clicked || reload)) {
+          inp.returnAction = clicked ? 'fire' : 'reload';
+        }
         if (inp.justPressed('fireMode')) w.cycleMode();
         if (inp.justPressed('inspect')) w.inspect();
         if (inp.justPressed('laser') && w.stats.beam) { w.laserOn = !w.laserOn; this.audio.play('switch', { volume: 0.4 }); }
@@ -697,7 +711,7 @@ export class Game {
         if (releaseTap || p.mantle || w.state !== 'idle') inp.sprintTap = false;
         const winput = {
           fire: firing, firePressed: pressed || (releaseTap && !p.mantle && w.state === 'idle'), aim: cmd.aim && !p.mantle,
-          sprinting: p.sprinting || !!p.mantle, reloadPressed: inp.justPressed('reload'), mantling: !!p.mantle,
+          sprinting: p.sprinting || !!p.mantle, reloadPressed: reload || pending === 'reload', mantling: !!p.mantle,
           canFire: !p.mantle && p.spawnProtect <= 1.3,
           crouched: p.crouching && !p.sliding, moveF: Math.hypot(p.velocity.x, p.velocity.z) / 4.6, airborne: !p.grounded,
         };
