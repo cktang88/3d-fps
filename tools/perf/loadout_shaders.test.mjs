@@ -110,15 +110,16 @@ test('menu edits precompile both live HDR lighting variants without waiting for 
   assert.equal(vm.vmSun.castShadow, true);
 });
 
-test('idle work stops on resume, timeout, loss and stale selection', async t => {
+test('idle work stops on resume, hidden tab, timeout, loss and stale selection', async t => {
   globalThis.document ??= {};
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let now = 0, reads = 0, compiles = 0, deleted = 0, parallel = true, ready = false, lost = false;
   t.mock.method(performance, 'now', () => now);
   const tick = async ms => { now += ms; t.mock.timers.tick(ms); await new Promise(setImmediate); };
   const gl = { isContextLost: () => lost, TIMEOUT_EXPIRED: 1, fenceSync: () => ({}), flush() {},
-    clientWaitSync: () => 1, deleteSync() { deleted++; } };
-  const r = { info: { programs: [] }, extensions: { has: () => parallel }, getContext: () => gl,
+    CONDITION_SATISFIED: 2, clientWaitSync: () => ready ? 2 : 1, deleteSync() { deleted++; } };
+  const render = () => assert.fail('shader preparation submitted a draw');
+  const r = { render, info: { programs: [] }, extensions: { has: () => parallel }, getContext: () => gl,
     properties: { get: () => ({ currentProgram: r.info.programs.at(-1) }) },
     getRenderTarget() {}, getActiveCubeFace() {}, getActiveMipmapLevel() {}, setRenderTarget() {},
     compile() {
@@ -126,7 +127,7 @@ test('idle work stops on resume, timeout, loss and stale selection', async t => 
       this.info.programs.push({ program: {}, isReady: () => ready, getUniforms() { reads++; } });
       return [{}];
     } };
-  const g = { renderer: { renderer: r, composer: {} }, viewmodel: { vmSun: { castShadow: true },
+  const g = { renderer: { renderer: r, render, composer: { render } }, viewmodel: { vmSun: { castShadow: true },
     vmShadowOn: false, rigs: new Map() }, paused: true, menu: { el: {}, isOpen: true } };
   for (const field of ['_loadoutRequest', '_benchRunning']) {
     g[field] = true; await prepareLoadout(g); g[field] = false;
@@ -145,20 +146,23 @@ test('idle work stops on resume, timeout, loss and stale selection', async t => 
   assert.equal(reads, 1);
   for (const gpu of [true, false]) {
     parallel = gpu;
-    for (const stop of ['obsolete', 'resume', 'loss', 'restored', 'timeout']) {
+    for (const stop of ['obsolete', 'resume', 'hidden', 'loss', 'restored', 'timeout']) {
       ready = false;
       const job = prepareLoadout(g);
       await tick(50);
       if (stop === 'obsolete') g.inventory = [];
       if (stop === 'resume') g.paused = false;
+      // The next poll would succeed, but backgrounding must skip the driver read.
+      if (stop === 'hidden') { document.hidden = true; ready = true; }
       if (stop === 'loss') lost = true;
       if (stop === 'restored') r.info = { programs: [] };
       await tick(stop === 'timeout' ? 2000 : 20);
       await job;
+      document.hidden = false;
       g.paused = true;
       lost = false;
       assert.equal(reads, 1);
     }
   }
-  assert.equal(deleted, 5);
+  assert.equal(deleted, 6);
 });
