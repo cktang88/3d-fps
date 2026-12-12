@@ -173,6 +173,9 @@ async function runJob(job, buildInfo, worker = 0, attempt) {
       window.__qaFixedDt = 0.05;
       window.__qaSkipRender = true;
       if (v) {
+        // Some suites capture the menu before Play. Finish roster preparation
+        // before positioning the player, simulating or scheduling a screenshot.
+        if (v.startMatch) { g.menu.close(); await g.startMatch(v.startMatch); g.paused = false; }
         if (v.pos) { p.position.set(v.pos[0], v.pos[1], v.pos[2]); p.velocity.set(0, 0, 0); p._syncBody(); }
         if (v.yaw !== undefined) p.yaw = v.yaw;
         if (v.pitch !== undefined) p.pitch = v.pitch;

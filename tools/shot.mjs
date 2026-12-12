@@ -35,7 +35,7 @@ try {
   if (scenario === 'menu') {
     await frames(5); await shot('menu');
   } else {
-    await ev(() => { const g = window.__game; g.menu.close(); g.startMatch('tdm'); g.paused = false; });
+    await ev(async () => { const g = window.__game; g.menu.close(); await g.startMatch('tdm'); g.paused = false; });
     await frames(10);
     const views = JSON.parse(process.env.VIEWS || 'null') || [
       { name: 'spawn', pos: null },

@@ -37,7 +37,8 @@
   {
    "name": "g06_hud_live",
    "frames": 2,
-   "eval": "const g=__game; g.menu.close(); g.startMatch('tdm'); g.paused=false; __qa.god(); __qa.place([0,0.1,12],0.2,0.02); __qa.sim(4);",
+   "startMatch": "tdm",
+   "eval": "__qa.god(); __qa.place([0,0.1,12],0.2,0.02); __qa.sim(4);",
    "read": "({overlaps: __qa.hudOverlaps(), perf: __qa.perf()})"
   },
   {

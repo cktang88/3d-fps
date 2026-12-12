@@ -56,3 +56,45 @@ test('screenshots hold the requested frame and restore updates even after a time
   assert.equal(failed.error, 'simulated timeout');
   assert.equal(game.update, original);
 });
+
+test('menu views wait for Play before posing, simulating or capturing the first live frame', async () => {
+  for (const name of ['ab_boot_tdm', 'core', 'g_hud_ui', 'failed']) {
+    const suite = name === 'failed' ? 'core' : name;
+    const job = JSON.parse(await readFile(new URL('./suites/' + suite + '.json', import.meta.url)));
+    const view = job.views.find(v => v.name === (suite === 'g_hud_ui' ? 'g06_hud_live' : 'b1_spawn'));
+    const calls = [];
+    const game = {
+      paused: true, frame: 0, menu: { close() {} }, input: { down: new Set() },
+      renderer: { renderer: { info: { render: {}, memory: {} } } },
+      async startMatch(mode) {
+        calls.push(mode);
+        await new Promise(setImmediate);
+        if (name === 'failed') throw Error('launch failed');
+        calls.push(this.paused ? 'ready' : 'unpaused');
+      },
+      update() { this.frame++; if (!ctx.__qaSkipRender) calls.push('draw'); },
+    };
+    const page = {
+      evaluate: async (fn, arg) => fn(arg),
+      async screenshot() { calls.push('shot'); },
+      async close() {},
+    };
+    const ctx = createContext({
+      __game: game, document: { hidden: false }, getPage: () => page, path, RES: '.', fs: { mkdirSync() {} },
+      warm: new Map(), current: new Map(), needsFreshPage: () => false, console, performance,
+      __qa: { god() {}, place() { calls.push('place'); }, sim() { calls.push('sim'); } },
+      requestAnimationFrame: done => queueMicrotask(() => { game.update(); done(); }),
+    });
+    ctx.window = ctx;
+    const run = runInContext('(' + jobSource + ')', ctx);
+    const result = await run({ id: 'mock', match: job.match, views: [{ ...view, read: '__game.paused' }] }, { ok: true });
+    if (name === 'failed') {
+      assert.equal(result.error, 'launch failed');
+      assert.deepEqual(calls, ['tdm']);
+    } else {
+      assert.equal(result.error, undefined);
+      assert.equal(result.data[view.name], false);
+      assert.deepEqual(calls, ['tdm', 'ready', ...(suite === 'g_hud_ui' ? ['place', 'sim'] : []), 'draw', 'shot']);
+    }
+  }
+});
