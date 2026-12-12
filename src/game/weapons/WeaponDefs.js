@@ -17,10 +17,10 @@ export const SLOTS = ['optic', 'muzzle', 'barrel', 'underbarrel', 'magazine', 'l
 // magnify just the glass and keep the world camera at its normal FOV.
 const COMPACT_SCOPES = ['scope15', 'scope2', 'scope25'];
 const COMBAT_SCOPES = [...COMPACT_SCOPES, 'acog'];
-function combatScope(zoom, collimated = false) {
+function combatScope(zoom, lensOnly = false) {
   return {
     slot: 'optic', name: `${zoom}x Combat Scope`, zoom, ads: 0.06, move: -0.02,
-    reticle: 'dot', scope: true, housing: 'acog', collimated,
+    reticle: 'dot', scope: true, housing: 'acog', lensOnly,
   };
 }
 
@@ -240,7 +240,7 @@ export function computeStats(id, loadout) {
     if (a.sprintToFire) s2fMul += a.sprintToFire;
     if (a.zoom) {
       s.zoomLevel = a.zoom; s.reticle = a.reticle || null; s.scope = !!a.scope; s.overlay = !!a.overlay;
-      s.variable = a.variable; s.glint = !!a.glint; s.collimated = !!a.collimated;
+      s.variable = a.variable; s.glint = !!a.glint; s.lensOnly = !!a.lensOnly;
     }
     if (a.suppressed) s.suppressed = true;
     if (a.flash !== undefined) s.flash = a.flash;

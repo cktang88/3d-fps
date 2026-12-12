@@ -2186,11 +2186,12 @@ export class ViewModel {
       if (!(active && !this.hidden)) this._scopeFresh = false;
       if (active && !this.hidden) {
         const cam = g.renderer.camera;
-        // True magnification is relative to the naked-eye (un-zoomed) view: undo the main
-        // camera's own ADS zoom to recover the base FOV.
+        // The world camera eases toward its target. Using that target
+        // to undo zoom causes a second small change in lens power.
         const zoom = w.lensZoom ? w.lensZoom() : rig.stats.zoomLevel;
-        const mainZoom = 1 + (w.zoom() - 1) * w.adsT;
-        const tanBase = Math.tan((cam.fov * DEG) / 2) * mainZoom;
+        const tanBase = g.fpcam?.hipFov
+          ? Math.tan(g.fpcam.hipFov * DEG / 2)
+          : Math.tan(cam.fov * DEG / 2) * (1 + (w.zoom() - 1) * w.adsT);
         // Lens angular radius on screen (view camera), as a fraction of the half screen height.
         const camInv = _m.copy(this.viewCam.matrixWorld).invert();
         const lp = a.lens.getWorldPosition(_v).applyMatrix4(camInv);

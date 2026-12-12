@@ -91,7 +91,7 @@ export class Weapon {
    */
   zoom() {
     const s = this.stats;
-    if (s.collimated) return 1;
+    if (s.lensOnly) return 1;
     if (s.scope && !s.overlay) return Math.min(1.3, s.zoomLevel);
     if (s.variable) return s.variable[this.zoomIndex] ?? s.zoomLevel;
     return s.zoomLevel;

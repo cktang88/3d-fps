@@ -49,6 +49,7 @@ g.settings.viewmodelFov = 52;
 const w = equip(ids.indexOf('vss')), rig = g.viewmodel.rig;
 tick(30);
 const restingZoom = view.zoom;
+const hipProjection = camera.projectionMatrix.elements[5];
 let samples = 0;
 mouse(2, true);
 for (let frame = 0; frame < 30; frame++) {
@@ -60,7 +61,7 @@ for (let frame = 0; frame < 30; frame++) {
   const y = center.clone().applyMatrix4(view.projectionMatrix).y;
   center.y += rig.aim.lensRadius * rig.scale;
   const radius = center.applyMatrix4(view.projectionMatrix).y - y;
-  const magnification = radius * g.fpcam.zoom * g.viewmodel.scopeCam.projectionMatrix.elements[5] / camera.projectionMatrix.elements[5];
+  const magnification = radius * g.viewmodel.scopeCam.projectionMatrix.elements[5] / hipProjection;
   assert(Math.abs(magnification - w.lensZoom()) < 0.001, 'portrait image scale drifted');
   samples++;
 }
