@@ -592,6 +592,12 @@ export class ViewModel {
       rig.hip = new THREE.Vector3(h.pos[0], h.pos[2], -h.pos[1]).sub(b).add(V(tune.hipOffset || [0, 0, 0]));
       rig.hipRot = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromEuler(rig.hipRot));
     }
+    // At rest, let the top of the housing rise at most 7 mm above the
+    // eye in the range. Measure once, before idle motion moves the root.
+    if (fp && rig.aim.optic) {
+      const bounds = new THREE.Box3().setFromObject(rig.aim.optic);
+      rig.rangeCarryY = 0.007 - bounds.applyMatrix4(_m.makeRotationFromEuler(rig.hipRot)).max.y;
+    }
     // ADS: rotate so the sight axis (rear → front) runs exactly along the view axis, then put the
     // rear sight reference on the axis at the platform's eye relief.
     const a = rig.aim;
@@ -1303,7 +1309,13 @@ export class ViewModel {
       const narrow = Math.max(0, 0.9 - this.viewCam.aspect);
       const inset = rig.poseKey === 'vss' ? -0.025 - 0.0026 * Math.max(0, fov - 52) * narrow * (1 - 0.88 * this._inspectWeight) : 0;
       rig.root.position.x += carry * THREE.MathUtils.lerp(inset, offset[0], room);
-      rig.root.position.y += carry * offset[1] * (0.7 + 0.3 * room);
+      let vertical = offset[1] * (0.7 + 0.3 * room);
+      // Leave the gallery visible without moving the world camera. Use
+      // the same fade as the normal carry so zoom keeps its exact pose.
+      if (this.game.mode?.range && rig.rangeCarryY != null && push > 0) {
+        vertical = Math.min(vertical, rig.rangeCarryY / push - rig.hip.y);
+      }
+      rig.root.position.y += carry * vertical;
       if (offset[2]) rig.root.position.z += carry * room * offset[2];
     }
     if (this.rise.x || this.push.x || this.drift.x) {
