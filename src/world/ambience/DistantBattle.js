@@ -50,6 +50,7 @@ export class DistantBattle {
     this.frontSlot = this._slot(true);
 
     this.flares = [];
+    this._buildFlares(glow);
     this.flareLight = null;
     if (amb.quality >= 1) {
       this.flareLight = new THREE.PointLight(0xffeedd, 0, 0, 2);
@@ -199,19 +200,43 @@ export class DistantBattle {
     if (Math.random() < 0.6) this.amb.audio.crackle(origin, Math.min(30, count), rate);
   }
 
+  _buildFlares(map) {
+    // Keep the three available groups in the scene for shader warmup. The
+    // canopies share a mesh resource, while each sprite fades independently.
+    const geometry = new THREE.SphereGeometry(1.4, 10, 5, 0, TAU, 0, Math.PI / 2);
+    const material = new THREE.MeshBasicMaterial({ color: 0x2a2724, fog: true });
+    const sprite = { map, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true };
+    this._freeFlares = Array.from({ length: 3 }, () => {
+      const core = new THREE.Sprite(new THREE.SpriteMaterial(sprite));
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ ...sprite, color: new THREE.Color(1, 0.85, 0.65) }));
+      core.renderOrder = halo.renderOrder = 6;
+      const chute = new THREE.Mesh(geometry, material);
+      chute.scale.y = 0.6;
+      chute.position.y = 6;
+      const g = new THREE.Group();
+      g.add(halo, core, chute);
+      g.visible = false;
+      this.scene.add(g);
+      return { g, core, halo, chute };
+    });
+  }
+
   launchFlare(az = this._frontAz(0.9), d = rand(110, 230)) {
-    const ground = this._at(az, d, 0);
-    const top = rand(140, 210);
-    const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashes.mat.uniforms.map.value, color: new THREE.Color(9, 8, 6.5), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashes.mat.uniforms.map.value, color: new THREE.Color(1, 0.85, 0.65), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true, opacity: 0 }));
-    core.renderOrder = halo.renderOrder = 6;
-    const chute = new THREE.Mesh(new THREE.SphereGeometry(1.4, 10, 5, 0, TAU, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2a2724, fog: true }));
-    chute.scale.y = 0.6;
-    const g = new THREE.Group(); g.add(halo, core, chute);
-    chute.position.y = 6;
-    g.position.copy(ground).setY(5);
-    this.scene.add(g);
-    this.flares.push({ g, core, halo, chute, ground, top, state: 'rise', t: 0, burn: rand(28, 40), sway: rand(0, 6), trailAcc: 0 });
+    const f = this._freeFlares.pop();
+    if (!f) return;
+    const { g, core, halo, chute } = f;
+    g.position.set(Math.cos(az) * d, 5, Math.sin(az) * d);
+    g.visible = true;
+    core.position.setScalar(0);
+    core.scale.setScalar(1.2);
+    core.material.color.setRGB(4, 2.4, 1.2);
+    core.material.opacity = 1;
+    halo.position.setScalar(0);
+    halo.material.opacity = 0;
+    chute.rotation.z = 0;
+    chute.visible = false;
+    Object.assign(f, { top: rand(140, 210), state: 'rise', t: 0, burn: rand(28, 40), sway: rand(0, 6), trailAcc: 0 });
+    this.flares.push(f);
   }
 
   // ------------------------------------------------------------------ update
@@ -246,7 +271,7 @@ export class DistantBattle {
     // Event scheduler.
     if ((this.next.art -= dt) <= 0) { this.artillery(Math.random() < 0.3 ? (3 + Math.random() * 4) | 0 : 1); this.next.art = rand(2.5, 8); }
     if ((this.next.tracer -= dt) <= 0) { this.tracerBurst(); this.next.tracer = rand(1.2, 4.5); }
-    if ((this.next.flare -= dt) <= 0) { if (this.flares.length < 3) this.launchFlare(); this.next.flare = rand(14, 32); }
+    if ((this.next.flare -= dt) <= 0) { if (this._freeFlares.length) this.launchFlare(); this.next.flare = rand(14, 32); }
     if ((this.next.big -= dt) <= 0) { this.bigExplosion(); this.next.big = rand(45, 95); }
     if ((this.next.crackle -= dt) <= 0) { this.amb.audio.crackle(this._at(this._frontAz(), rand(250, 450), 0), (rand(3, 14)) | 0, rand(6, 12)); this.next.crackle = rand(0.8, 3.5); }
 
@@ -279,8 +304,6 @@ export class DistantBattle {
       if (f.state === 'rise') {
         const k = Math.min(1, f.t / 1.6);
         p.y = 5 + (f.top - 5) * (1 - (1 - k) * (1 - k));
-        f.core.scale.setScalar(1.2); f.core.material.color.setRGB(4, 2.4, 1.2);
-        f.chute.visible = false;
         if (k >= 1) { f.state = 'burn'; f.t = 0; f.chute.visible = true; this.amb.audio.boom(p, 0.25); }
         if (Math.random() < 0.6) this.tracers.spawn({ x: p.x, y: p.y, z: p.z, vx: 0, vy: 1, vz: 0, life: 0.5, size0: 0.8, color: [3, 1.5, 0.6] });
       } else {
@@ -308,7 +331,12 @@ export class DistantBattle {
             emissive: [2.2, 2, 1.7], emissiveSpan: 0.06, drag: 0.4, wind: 1, rotV: rand(-0.2, 0.2), turb: 0.15,
           });
         }
-        if (life >= 1) { this.scene.remove(f.g); f.core.material.dispose(); f.halo.material.dispose(); f.chute.geometry.dispose(); this.flares.splice(i, 1); continue; }
+        if (life >= 1) {
+          f.g.visible = false;
+          this.flares.splice(i, 1);
+          this._freeFlares.push(f);
+          continue;
+        }
       }
       // Fog-out the sprites with distance (sprites ignore fog here so we control it).
       const fog = this.scene.fog, dist = p.distanceTo(ctx.camera.position);
