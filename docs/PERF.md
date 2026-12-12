@@ -334,6 +334,27 @@ It limits attempts and cannot free native handles left by a rejected Three.js ca
 Querying every linked program's uniforms before the first menu draw also gave inconsistent timings
 in reverse order and added 27 program log requests, 749 uniform lookups and 70 attribute lookups. That experiment is excluded from the game.
 
+When the eye stays within 10 cm of the last sample in the same sun and indoor conditions, the game
+now refreshes ambient light every two seconds. The six views face fixed world axes, so turning in
+place can reuse the sample. Movement and a change of light zone restore the normal cadence. A brief
+light captured on any face also keeps the next refresh on the shorter schedule.
+
+This check ran the lighting update alone in a frozen Depot match at 60 simulation steps per second.
+We forced the High sampling rate on SwiftShader at 320×180, waited for each transfer, and counted
+WebGL submissions. Software presets normally disable this feature.
+
+| Motion | Steps | Faces before → after | Reads before → after | Lighting draws before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Turning in place | 600 | 139 → 30 | 23 → 5 | 5,576 → 1,205 |
+| 2.5 cm idle bob | 600 | 139 → 30 | 23 → 5 | 5,571 → 1,204 |
+| Moving 5 cm per step | 180 | 42 → 42 | 7 → 7 | 1,693 → 1,693 |
+
+The first four spherical harmonic coefficients matched during turning and travel. During bobbing,
+their summed absolute difference was 0.80% of the original summed magnitudes. These counts describe
+only the lighting pass. The browser still took 4.05 s in a program log query on startup in this run.
+Leaving the tab now also interrupts a menu benchmark waiting on asynchronous shader compilation.
+This releases the benchmark and restores game settings while the browser may still be compiling.
+
 ### Memory and rematches
 
 The initial texture budget caps the longest side, preserving the aspect ratio and source image orientation.
@@ -364,6 +385,29 @@ The first-person models also share two external texture sources. A separate Chro
 models. External image requests for the two maps fell from 20 to 2. Unique skinned-mesh images fell from
 30 to 12, saving 72 MiB at four bytes per base pixel. The 40 texture wrappers retain independent sampler
 settings. This later change was outside the 18-match comparison above.
+
+With the complete first-person manifest, startup skips two static arm models totalling 1,175,816
+bytes. The shared animation model still loads. A missing manifest or failed initial download uses
+the static pose for the relevant family. The successful fallback stays for the session. Later
+selection failures leave the current pair available for retry. See `tools/perf/arm_loading.test.mjs`.
+
+Changing one slot keeps the other rig and its state. In a CPU replay of 216 changes with repeated
+selections, rig builds fell from 432 to 217, geometry allocations from 1,451 to 780 and material
+allocations from 658 to 360. Both runs settled at two live rigs. Editing the spare during a reload
+keeps the active animation. Respawning still refills the inventory. See `tools/perf/rig_resources.test.mjs`.
+
+Character meshes with the same inverse binds and ordered bones now share one skeleton per actor.
+For 15 bots and a player body, the fully visible tactical fixture needs 16 bone textures instead
+of 96, or 102,400 instead of 614,400 bytes of pose data. Animation buffers matched the original
+per-mesh clones. Separate actors can still animate independently.
+
+Two navigation leaks were reproducible without graphics. Recast's bulk parameter setter allocated
+a native block per change. Updating the two live fields directly left zero such blocks behind
+instead of 300 over six 20-second simulations covering all three modes. Bot positions, radius,
+speed, life state and kill counts matched. A separate 500-rematch stress test with 15 agents
+reduced retained parameter wrappers from 7,575 to 30, and query and filter wrappers from 502 to 2
+each. These are object counts in the Recast bindings, not estimates of browser RAM. Recheck native
+ownership on a dependency upgrade. See `tools/perf/bot_navigation.test.mjs`.
 
 ### Live CPU checks
 
