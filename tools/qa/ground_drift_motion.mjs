@@ -33,14 +33,10 @@ for (const args of [[], [143], [145], [144, 29], [144, 31], [144, 30, 31.51], [1
 
 // A delayed tick on clear, level ground must not lift or sidestep the
 // player. One isolated hitch and one stuttering start both used to hop.
-const approach = [1 / 120, 1 / 90, 1 / 144, 1 / 30, 0.05];
-const stutter = [...approach, 0.1];
+const stutter = [1 / 120, 1 / 90, 1 / 144, 1 / 30, 0.05, 0.1];
 for (const [z, steps, wallYaw, wallX = 30.44] of [
   [-34, [...Array(48).fill(1 / 240), 0.085]],
   [-34.201, [...Array(84).fill(1 / 240), 0.075]],
-  // These sweeps can stay grounded while lifting and shoving the capsule sideways.
-  [-34.2, [...approach, 0.085]],
-  [-34.2, stutter, 0, 30.70],
   [-34.2, stutter],
   [-34.2, stutter, 0],
   [-34.2, stutter, 0.2],

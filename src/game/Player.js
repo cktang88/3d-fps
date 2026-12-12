@@ -495,11 +495,9 @@ export class Player {
     for (let i = 0; i < count; i++) {
       let contact = this.kcc.computedCollision(i, this.kccContact);
       if (!contact) continue;
-      // A tilted contact on the continuous base can lift the capsule even
-      // while still grounded. Finish reading the original sweep before retrying.
-      if (this.wasGrounded && dy < 0 && (this.grounded
-        ? dt > 3 * GROUND_TICK && m.y > SKIN_WIDTH
-        : dt > GROUND_TICK && m.y > 0.01)
+      // On long ticks a tilted normal on the continuous base plane can
+      // launch the capsule. Finish reading the original sweep before retrying.
+      if (!this.grounded && this.wasGrounded && dy < 0 && dt > GROUND_TICK && m.y > 0.01
         && i === 0 && count <= 2 && contact.normal1.y >= WALKABLE_NORMAL_Y
         && contact.collider === this.game.level?.baseGround
         && Math.abs(this.position.y - SKIN_WIDTH) < 0.005) retryBase = contact.collider;
