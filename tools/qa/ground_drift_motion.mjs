@@ -55,6 +55,7 @@ for (const [z, steps, blocked] of [
     if (blocked && dt === 0.1) {
       const margin = player.position.x - (30.44 + 0.025 + MOVE.radius + 0.02);
       assert(margin > -0.001 && margin < 0.05, 'hitch did not respect wall clearance');
+      if (margin < 0.001) assert(player.velocity.x > -0.01, 'kept speed into wall during a hitch');
       break;
     }
     if (dt >= 0.075) assert(x - player.position.x > dt * 4, 'hitch lost forward travel');
