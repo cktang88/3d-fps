@@ -1,0 +1,5 @@
+{
+  "tag": "stretchFacing", "match": false, "w": 478, "h": 269,
+  "bootSettings": { "quality": 0, "qualityAuto": false, "adaptiveQuality": false },
+  "scriptFile": "tools/qa/suites/particle_winding.script.js"
+}

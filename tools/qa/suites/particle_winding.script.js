@@ -1,0 +1,102 @@
+// A real front-sided ember, isolated from live particles and scene occlusion.
+(() => {
+  const g = window.__game, view = g.renderer, r = view.renderer, gl = r.getContext();
+  const source = g.ambience.fires.embers.mesh, size = 64;
+  const check = (ok, msg) => { if (!ok) throw Error('Particle winding: ' + msg); };
+  check(source.material.side === 0 && source.material.uniforms.stretch.value > 0, 'expected stretched FrontSide');
+  check(!gl.isContextLost() && !gl.getError(), 'prior WebGL error');
+  const scene = new view.scene.constructor(), eye = new view.camera.constructor(60, 1, 0.1, 10);
+  const target = new g.viewmodel.scopeRT.constructor(size, size, { depthBuffer: false });
+  const geo = source.geometry.clone(), mesh = new source.constructor(geo, source.material);
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  geo.instanceCount = 1;
+  const a = geo.attributes;
+  a.iPos.setXYZ(0, 0, 0, -4);
+  a.iMisc.setXYZ(0, 0.9, 0, 0);
+  a.iCol.setXYZW(0, 1, 0, 0, 1);
+  a.iEmi.setXYZ(0, 0, 0, 0);
+  const pixels = new Uint8Array(size * size * 4);
+  function draw(x, z) {
+    if (x !== undefined) {
+      a.iVel.setXYZ(0, x, 0, z);
+      a.iVel.needsUpdate = true;
+    }
+    const { calls, triangles } = r.info.render;
+    r.clear(true, false, false);
+    r.render(scene, eye);
+    check(r.info.render.calls === calls + 1 && r.info.render.triangles === triangles + 2, 'expected one quad');
+    gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    check(!gl.getError() && !gl.isContextLost(), 'readback failed');
+    let lit = 0, width = 0, height = 0;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      if (pixels[(y * size + x) * 4] < 32) continue;
+      lit++;
+      if (y === size / 2) width++;
+      if (x === size / 2) height++;
+    }
+    return { lit, width, height };
+  }
+  const prev = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+  const sm = r.shadowMap, { autoUpdate, needsUpdate } = sm;
+  const color = r.getClearColor(source.material.uniforms.fogColor.value.clone()), alpha = r.getClearAlpha();
+  try {
+    sm.autoUpdate = sm.needsUpdate = false;
+    r.setClearColor(0, 0);
+    r.setRenderTarget(target);
+    const horizontal = draw(15, 0), parallel = draw(0, 15);
+    // Distant streaks share the stretched shader with near fading disabled.
+    // Hold the same projected size inside the local fade distance.
+    mesh.position.z = 3.75;
+    eye.zoom = 1 / 16;
+    eye.updateProjectionMatrix();
+    check(draw(15, 0).lit === 0, 'local particles must fade near the eye');
+    mesh.material = g.ambience.battle.tracers.mat;
+    check(mesh.material.side === 0 && mesh.material.uniforms.nearFade.value === 0, 'expected no near fade');
+    const distant = draw(15, 0);
+    check(distant.height >= 4 && distant.width > 2 * distant.height, 'distant streak');
+    mesh.material = source.material;
+    mesh.position.z = 0;
+    eye.zoom = 1;
+    eye.updateProjectionMatrix();
+    // Reverse only the cloned triangles. A double-sided workaround would fail here.
+    geo.index.array.reverse();
+    geo.index.needsUpdate = true;
+    const reversed = draw(15, 0);
+    check(horizontal.height >= 4 && horizontal.width > 2 * horizontal.height, 'horizontal streak');
+    check(parallel.width >= 4 && parallel.height > 1.5 * parallel.width, 'view-axis fallback');
+    check(reversed.lit === 0, 'back face was visible');
+    // One falling streak above the map, with fixed lighting and time.
+    const rain = g.ambience.weather.rain;
+    const streak = new rain.constructor(rain.geometry.clone(), rain.material.clone());
+    scene.remove(mesh);
+    scene.add(streak);
+    try {
+      const u = streak.material.uniforms;
+      eye.position.y = 26;
+      u.camPos.value.copy(eye.position);
+      u.windDrift.value.set(0, 0, 0);
+      u.time.value = 0;
+      u.amount.value = u.flash.value = 1;
+      u.width.value = 0.3;
+      u.vel.value.set(0, -9, 0);
+      streak.frustumCulled = false;
+      streak.geometry.instanceCount = 1;
+      streak.geometry.attributes.iSeed.setXYZW(0, 0, 25.5 / 26, 0.9, 0.25);
+      const falling = draw();
+      check(falling.width >= 3 && falling.height > 1.5 * falling.width, 'rain streak');
+      streak.geometry.index.array.reverse();
+      streak.geometry.index.needsUpdate = true;
+      check(draw().lit === 0, 'back of rain streak was visible');
+      return { checked: true, horizontal, parallel, distant, reversed, falling };
+    } finally {
+      streak.geometry.dispose();
+      streak.material.dispose();
+    }
+  } finally {
+    sm.autoUpdate = autoUpdate; sm.needsUpdate = needsUpdate;
+    r.setRenderTarget(prev, face, mip);
+    r.setClearColor(color, alpha);
+    geo.dispose(); target.dispose();
+  }
+})()

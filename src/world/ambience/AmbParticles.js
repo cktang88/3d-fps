@@ -78,7 +78,9 @@ export class AmbParticles {
         varying vec2 vUv; varying vec4 vCol; varying vec3 vEmi; varying float vDepth; varying vec3 vDir;
         void main() {
           vec4 t = texture2D(map, vUv);
-          float a = t.a * vCol.a * smoothstep(nearFade * 0.25, nearFade, vDepth);
+          // Distant systems disable fading. Equal smoothstep edges are undefined.
+          float fade = nearFade > 0.0 ? smoothstep(nearFade * 0.25, nearFade, vDepth) : 1.0;
+          float a = t.a * vCol.a * fade;
           float f = a_fog(vDepth);
           #ifdef LIT
             // Thick core self-shadows; thin edges catch light and forward-scatter the low sun.

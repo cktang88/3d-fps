@@ -54,6 +54,7 @@ export class Weather {
     this.game = amb.game;
     this.scene = amb.scene;
     this.time = 0;
+    this.windDrift = new THREE.Vector3();
     this.rainAmount = 0.6;
     this._rainTarget = 0.6;
     this._rainT = rand(20, 40);
@@ -90,6 +91,7 @@ export class Weather {
       uniforms: {
         camPos: { value: new THREE.Vector3() }, boxSize: { value: new THREE.Vector3(40, 26, 40) }, time: { value: 0 },
         ...this.rainMask,
+        windDrift: { value: this.windDrift },
         vel: { value: new THREE.Vector3(1.5, -9, 0.6) }, amount: { value: 0.6 }, len: { value: 1.0 }, width: { value: 0.028 },
         lightCol: { value: new THREE.Color(0.6, 0.6, 0.6) }, sunCol: { value: new THREE.Color(1, 0.8, 0.5) }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
         flash: { value: 0 },
@@ -97,21 +99,24 @@ export class Weather {
       },
       vertexShader: /* glsl */`
         attribute vec4 iSeed;
-        uniform vec3 vel; uniform float amount; uniform float len; uniform float width;
+        uniform vec3 vel; uniform vec3 windDrift; uniform float amount; uniform float len; uniform float width;
         ${wrap(this.rainMask.inMin.value.length)}
         varying vec2 vUv; varying float vA; varying float vDepth; varying vec3 vDir;
         void main() {
           float sp = 0.8 + 0.4 * iSeed.w;
-          vec3 v = vel * sp;
-          vec3 p = wrapPos(iSeed.xyz, v * time);
+          vec3 drift = vec3(windDrift.x * 0.8, vel.y * time, windDrift.z * 0.8);
+          vec3 p = wrapPos(iSeed.xyz, drift * sp);
           if (iSeed.w > amount || p.y < 0.0 || indoor(p) > 0.5) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             return;
           }
-          vec3 axis = normalize(v);
-          vec3 toCam = normalize(cameraPosition - p);
-          vec3 side = normalize(cross(axis, toCam));
+          vec3 axis = normalize(vel);
           float d = distance(p, cameraPosition);
+          vec3 toCam = (cameraPosition - p) / max(d, 1e-5);
+          // Local Y points opposite the fall direction. Keep the front
+          // face toward the eye, with a finite edge-on projection.
+          vec3 side = cross(toCam, axis);
+          side /= max(length(side), 1e-5);
           float w = width * (1.0 + d * 0.06);
           vec3 wp = p - axis * position.y * len * sp + side * position.x * w;
           vec4 mv = viewMatrix * vec4(wp, 1.0);
@@ -133,6 +138,8 @@ export class Weather {
           vec3 col = lightCol * 0.8 + sunCol * glint * 2.4 + vec3(0.8, 0.85, 1.0) * flash * 2.0;
           a *= 0.55 + glint * 1.6 + flash;
           a *= 1.0 - a_fog(vDepth) * 0.6;
+          // Glints and lightning can combine to push alpha above one.
+          a = min(a, 0.55);
           if (a < 0.003) discard;
           gl_FragColor = vec4(col, a);
         }`,
@@ -154,20 +161,20 @@ export class Weather {
         uniforms: {
           camPos: { value: new THREE.Vector3() }, boxSize: { value: new THREE.Vector3(26, 14, 26) }, time: { value: 0 },
           ...boxUniforms(this.game.level),
-          wind: { value: new THREE.Vector3() }, lightCol: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() },
+          windDrift: { value: this.windDrift }, lightCol: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() },
           sunDir: { value: new THREE.Vector3(0, 1, 0) },
           fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogScale: { value: 1 },
         },
         vertexShader: /* glsl */`
           attribute vec4 iSeed;
-          uniform vec3 wind;
+          uniform vec3 windDrift;
           ${wrap()}
           varying vec2 vUv; varying float vA; varying float vDepth; varying vec3 vDir; varying float vSeed;
           void main() {
             float s = iSeed.w;
             ${additive
-              ? 'vec3 drift = wind * time * (0.6 + 0.5 * s) + vec3(0.0, time * (0.15 + 0.3 * s), 0.0);'
-              : 'vec3 drift = wind * time * (0.7 + 0.6 * s) + vec3(0.0, -time * (0.1 + 0.25 * s), 0.0);'}
+              ? 'vec3 drift = windDrift * (0.6 + 0.5 * s) + vec3(0.0, time * (0.15 + 0.3 * s), 0.0);'
+              : 'vec3 drift = windDrift * (0.7 + 0.6 * s) + vec3(0.0, -time * (0.1 + 0.25 * s), 0.0);'}
             float ph = s * 60.0;
             drift += vec3(sin(time * 0.9 + ph), sin(time * 1.3 + ph * 1.7) * 0.6, cos(time * 0.7 + ph)) * (0.3 + 0.4 * s);
             vec3 p = wrapPos(iSeed.xyz, drift);
@@ -339,6 +346,9 @@ export class Weather {
 
   update(dt, ctx) {
     this._syncQuality();
+    // Accumulate gusts once. Multiplying the latest velocity by the full
+    // match time would move older particles metres in a single frame.
+    this.windDrift.addScaledVector(ctx.wind, dt);
     this.time += dt;
     const t = this.time, cam = ctx.camera.position, L = ctx.light;
     // Drizzle comes and goes.
@@ -351,7 +361,7 @@ export class Weather {
     syncFog(this.rainMat, this.scene);
     for (const m of [this.moteMat, this.emberMat]) {
       const u = m.uniforms;
-      u.time.value = t; u.camPos.value.copy(cam); u.wind.value.copy(ctx.wind);
+      u.time.value = t; u.camPos.value.copy(cam);
       u.lightCol.value.copy(L.ambient); u.sunCol.value.copy(L.sun); u.sunDir.value.copy(L.sunDir);
       syncFog(m, this.scene);
     }

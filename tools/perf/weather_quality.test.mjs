@@ -39,7 +39,7 @@ function fixture(quality) {
     weather.update(1 / 60, ctx);
     check(q);
   }
-  return { check, change };
+  return { check, change, weather, ctx };
 }
 
 test('weather uses the saved preset before the first frame', () => {
@@ -51,4 +51,21 @@ test('weather lowers and restores draw counts in one frame without reseeding or 
     const f = fixture(start);
     for (const q of [1, 0, 0, 3, 2, 1, 3, 0, start]) f.change(q);
   }
+});
+
+test('a wind change after five minutes affects only the next weather step', () => {
+  const { weather, ctx, change } = fixture(0);
+  weather.nextStrike = Infinity;
+  ctx.wind.set(2, 0, -0.5);
+  weather.update(300, ctx);
+  const offset = weather.rainMat.uniforms.windDrift.value;
+  assert.deepEqual(offset.toArray(), [600, 0, -150]);
+  ctx.wind.set(-3, 0, 1.5);
+  weather.update(0, ctx);
+  assert.deepEqual(offset.toArray(), [600, 0, -150]);
+  change(3);
+  assert.deepEqual(offset.toArray(), [600 - 3 / 60, 0, -150 + 1.5 / 60]);
+  assert.equal(weather.moteMat.uniforms.windDrift.value, offset);
+  assert.equal(weather.emberMat.uniforms.windDrift.value, offset);
+  assert.equal(weather.rainMat.uniforms.vel.value.x, -3 * 0.8);
 });
