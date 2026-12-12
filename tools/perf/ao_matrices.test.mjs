@@ -20,11 +20,12 @@ function fixture(Pass = WorldAOPass) {
   const input = new T.WebGLRenderTarget(8, 8), output = input.clone();
   ao.setDepthTexture(new T.DepthTexture(8, 8));
   const passes = [world, ao], draws = [];
-  let updates = 0;
+  let updates = 0, binding = [null, 0, 0], alpha = 0.42;
   const renderer = {
-    xr: { enabled: false }, info: { render: {} }, capabilities: {}, shadowMap: {},
-    autoClearColor: true, autoClearDepth: true, clear() {}, setRenderTarget() {},
-    getClearColor(c) { return c.copy(color); }, getClearAlpha: () => 0.42, setClearColor(c) { color.copy(c); },
+    xr: { enabled: true }, info: { render: {} }, capabilities: {}, shadowMap: {},
+    autoClearColor: true, autoClearDepth: true, clear() {}, setRenderTarget(target, face = 0, mip = 0) { binding = [target, face, mip]; },
+    getRenderTarget: () => binding[0], getActiveCubeFace: () => binding[1], getActiveMipmapLevel: () => binding[2],
+    getClearColor(c) { return c.copy(color); }, getClearAlpha: () => alpha, setClearColor(c, a) { color.set(c); alpha = a; },
     render(root, eye) {
       if (root.matrixWorldAutoUpdate) root.updateMatrixWorld();
       if (!eye.parent && eye.matrixWorldAutoUpdate) eye.updateMatrixWorld();
@@ -85,8 +86,54 @@ test('standalone, reordered, disabled and failed AO draws never leave updates of
   for (const fail of [1, 2, 3]) {
     const broken = fixture();
     broken.renderer.fail = fail;
+    const before = broken.objects.map(o => o.visible);
     assert.throws(broken.draw, /failed draw/);
     assert.ok(broken.scene.matrixWorldAutoUpdate);
     assert.equal(broken.ao.reuseWorld, false);
+    assert.deepEqual(broken.objects.map(o => o.visible), before);
+    assert.equal(broken.scene.background, broken.background);
+    assert.ok(broken.renderer.autoClearDepth && broken.renderer.xr.enabled);
+    assert.equal(broken.color.getHex(), 0x123456);
+    assert.equal(broken.renderer.getClearAlpha(), 0.42);
+    if (fail > 1) assert.ok(broken.ao._nodes.every(o => !o));
+    broken.renderer.fail = 0;
+    broken.draw();
+    assert.deepEqual(broken.draws.slice(-3).map(d => d.map(o => o[0])), [
+      [true, true, true, false], [false, true, false, false], [false, false, true, false],
+    ]);
   }
+});
+
+test('AO masks match the dependency for material arrays, overrides and reversed depth', () => {
+  const original = fixture(N8AOPostPass), candidate = fixture();
+  for (const f of [original, candidate]) {
+    for (let flags = 0; flags < 64; flags++) {
+      const m = new T.MeshBasicMaterial({ transparent: !!(flags & 1), depthWrite: !!(flags & 2) });
+      const mesh = new T.Mesh(undefined, flags & 4 ? [m] : m);
+      mesh.userData.treatAsOpaque = !!(flags & 8);
+      mesh.userData.cannotReceiveAO = !!(flags & 16);
+      mesh.visible = !(flags & 32);
+      f.objects.push(mesh);
+      f.group.add(mesh);
+    }
+    f.renderer.capabilities.reversedDepthBuffer = true;
+    f.draw();
+    const u = f.ao.depthCopyPass.material.uniforms;
+    assert.equal(u.reverseDepthBuffer.value, true);
+    assert.equal(u.depthTexture.value, f.ao.depthTexture);
+  }
+  assert.deepEqual(candidate.draws, original.draws);
+});
+
+test('a failed AO depth copy restores the incoming render target, cube face and mip', () => {
+  const { ao, renderer, objects } = fixture();
+  const input = new T.WebGLRenderTarget(8, 8);
+  renderer.setRenderTarget(input, 2, 3);
+  ao.configuration.transparencyAware = true;
+  ao.depthCopyPass.render = () => { throw Error('depth copy'); };
+  assert.throws(() => ao.render(renderer, input, input.clone()), /depth copy/);
+  assert.equal(renderer.getRenderTarget(), input);
+  assert.equal(renderer.getActiveCubeFace(), 2);
+  assert.equal(renderer.getActiveMipmapLevel(), 3);
+  assert.deepEqual(objects.map(o => o.visible), [true, true, true, false]);
 });

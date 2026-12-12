@@ -4,7 +4,7 @@ import {
   ToneMappingMode, VignetteEffect, ChromaticAberrationEffect, NoiseEffect, BlendFunction, GodRaysEffect,
   Effect, EffectAttribute, KernelSize,
 } from 'postprocessing';
-import { N8AOPostPass } from 'n8ao';
+import { DepthType, N8AOPostPass } from 'n8ao';
 import { FsrPass, PRESET_UPSCALING } from './Fsr.js';
 import { GpuTimer } from './GpuTimer.js';
 import { uploadRing } from './UploadRing.js';
@@ -298,18 +298,78 @@ class ViewModelPass extends RenderPass {
   }
 }
 
-// N8AO 2.0.1 draws the same scene twice with different visibility masks.
-// The adjacent world pass has updated every transform, including hidden
-// nodes. Keep N8AO's camera update, masks, depth copies and both draws.
+// Check the depth-copy uniforms and mask parity in ao_matrices.test.mjs before upgrading N8AO.
+// N8AO 2.0.1 keeps its visibility map private and restores it only on
+// success. Keep its masks and depth copies, but restore state even if a
+// draw throws. Reuse scratch space and release object references each pass.
 export class WorldAOPass extends N8AOPostPass {
   reuseWorld = false;
+  _nodes = [];
+  _visible = [];
+  _count = 0;
+  _clearColor = new THREE.Color();
+
+  _mask = o => {
+    const i = this._count++;
+    this._nodes[i] = o;
+    this._visible[i] = o.visible;
+    const m = o.material;
+    if (m) o.visible = o.visible && ((m.transparent && !m.depthWrite && !o.userData.treatAsOpaque) || !!o.userData.cannotReceiveAO);
+  };
+
+  render(renderer, input, output) {
+    const xr = renderer.xr.enabled, auto = renderer.autoClear;
+    const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
+    try { return super.render(renderer, input, output); }
+    catch (error) {
+      renderer.xr.enabled = xr;
+      renderer.autoClear = auto;
+      renderer.setRenderTarget(target, face, mip);
+      throw error;
+    }
+  }
 
   renderTransparency(renderer) {
-    const scene = this.scene;
-    if (!this.reuseWorld || scene.matrixWorldAutoUpdate !== true) return super.renderTransparency(renderer);
-    scene.matrixWorldAutoUpdate = false;
-    try { return super.renderTransparency(renderer); }
-    finally { scene.matrixWorldAutoUpdate = true; }
+    const scene = this.scene, background = scene.background, update = scene.matrixWorldAutoUpdate;
+    const depth = renderer.autoClearDepth, alpha = renderer.getClearAlpha();
+    renderer.getClearColor(this._clearColor);
+    try {
+      // The adjacent world pass already updated every transform.
+      if (this.reuseWorld) scene.matrixWorldAutoUpdate = false;
+      scene.background = null;
+      renderer.autoClearDepth = false;
+      renderer.setClearColor(0, 0);
+      const u = this.depthCopyPass.material.uniforms;
+      u.depthTexture.value = this.depthTexture;
+      u.reverseDepthBuffer.value = this.configuration.depthBufferType === DepthType.Reverse;
+      renderer.setRenderTarget(this.transparencyRenderTargetDWFalse);
+      scene.traverse(this._mask);
+      this._drawMasked(renderer);
+      renderer.setRenderTarget(this.transparencyRenderTargetDWTrue);
+      for (let i = 0; i < this._count; i++) {
+        const o = this._nodes[i], m = o.material;
+        if (m) o.visible = this._visible[i] && m.transparent && m.depthWrite && !o.userData.treatAsOpaque;
+      }
+      this._drawMasked(renderer);
+    } finally {
+      for (let i = 0; i < this._count; i++) {
+        this._nodes[i].visible = this._visible[i];
+        this._nodes[i] = null;
+      }
+      this._count = 0;
+      scene.matrixWorldAutoUpdate = update;
+      try { renderer.setClearColor(this._clearColor, alpha); }
+      finally {
+        scene.background = background;
+        renderer.autoClearDepth = depth;
+      }
+    }
+  }
+
+  _drawMasked(renderer) {
+    renderer.clear(true, true, true);
+    this.depthCopyPass.render(renderer);
+    renderer.render(this.scene, this.camera);
   }
 }
 
