@@ -5,7 +5,7 @@ import {
   Effect, EffectAttribute, KernelSize,
 } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
-import { FsrPass } from './Fsr.js';
+import { FsrPass, PRESET_UPSCALING } from './Fsr.js';
 import { GpuTimer } from './GpuTimer.js';
 import { uploadRing } from './UploadRing.js';
 
@@ -443,8 +443,8 @@ export class Renderer {
     const tier = software || mobile ? 0 : integrated ? 1 : 2;
     this.gpuInfo = { name, tier, software, mobile, integrated, apple };
     if (window.__qaFixedDt || navigator.webdriver) return;
-    if (s.qualityAuto !== false) s.quality = tier;
-    if (s.upscalingAuto !== false) s.upscaling = ['performance', 'balanced', 'quality'][tier];
+    if (s.qualityAuto !== false || !Number.isInteger(s.quality) || !PRESET_UPSCALING[s.quality]) s.quality = tier;
+    if (s.upscalingAuto !== false) s.upscaling = PRESET_UPSCALING[s.quality];
   }
 
   /** Called by the level once the sun is known. dir = unit vector toward the sun. */

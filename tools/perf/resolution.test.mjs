@@ -183,3 +183,20 @@ test('an isolated long frame neither lowers quality nor triggers a scale recover
   assert(r.dynScale > reduced);
   assert.equal(writes.length, 1);
 });
+
+test('reload uses the chosen quality for automatic scaling and respects an explicit scaling choice', () => {
+  const modes = ['performance', 'balanced', 'quality', 'off'];
+  for (const [name, tier] of [['SwiftShader', 0], ['Intel Iris', 1], ['Discrete GPU', 2]]) {
+    const gl = { getExtension: () => null, getParameter: () => name };
+    const auto = settings => {
+      Renderer.prototype.autoQuality.call({ settings, renderer: { getContext: () => gl } });
+      return [settings.quality, settings.upscaling];
+    };
+    for (let quality = 0; quality < modes.length; quality++) {
+      assert.deepEqual(auto({ quality, qualityAuto: false }), [quality, modes[quality]]);
+      assert.deepEqual(auto({ quality, qualityAuto: true }), [tier, modes[tier]]);
+      assert.deepEqual(auto({ quality, qualityAuto: false, upscalingAuto: false, upscaling: 'dynamic' }), [quality, 'dynamic']);
+    }
+    assert.deepEqual(auto({ quality: 9, qualityAuto: false }), [tier, modes[tier]]);
+  }
+});

@@ -2,6 +2,7 @@ import { WEAPONS, ATTACHMENTS, SLOTS, PRIMARY_LIST, SECONDARY_LIST, computeStats
 import { DIFFICULTY } from '../game/bots/Bot.js';
 import { MEDALS, medalSvg } from './HUD.js';
 import { runBenchmark } from '../render/Benchmark.js';
+import { PRESET_UPSCALING } from '../render/Fsr.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -417,7 +418,7 @@ export class Menu {
         // the player picks an upscaling mode themselves.
         s.qualityAuto = false; s.adaptiveLevel = 0;
         refreshTextures();
-        if (s.upscalingAuto !== false) s.upscaling = ['performance', 'balanced', 'quality', 'off'][s.quality];
+        if (s.upscalingAuto !== false) s.upscaling = PRESET_UPSCALING[s.quality];
       }
       if (key === 'upscaling') s.upscalingAuto = false;
       el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el));

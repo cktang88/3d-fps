@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { Pass } from 'postprocessing';
 
+// Auto scaling follows the selected preset on both live changes and reload.
+export const PRESET_UPSCALING = ['performance', 'balanced', 'quality', 'off'];
+
 /**
  * AMD FidelityFX Super Resolution 1.0 for WebGL2: EASU (edge-adaptive spatial upsampling) + RCAS (robust
  * contrast-adaptive sharpening). GLSL port of `ffx_fsr1.h` (FidelityFX-FSR, Copyright (c) 2021 Advanced Micro
