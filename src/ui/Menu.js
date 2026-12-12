@@ -68,6 +68,7 @@ export function levelInfo(xp) {
 }
 const RANKS = ['RECRUIT', 'PRIVATE', 'SPECIALIST', 'CORPORAL', 'SERGEANT', 'STAFF SGT', 'LIEUTENANT', 'CAPTAIN', 'MAJOR', 'COLONEL', 'COMMANDER'];
 const rankName = (lvl) => RANKS[Math.min(RANKS.length - 1, Math.floor((lvl - 1) / 3))];
+const QUALITY_NAMES = ['Low', 'Medium', 'High', 'Ultra'];
 
 const NAV = [
   { act: 'tdm', label: 'Team Deathmatch', sub: 'Two squads · first to 50', play: true },
@@ -303,21 +304,21 @@ export class Menu {
   settingsHtml() {
     const s = this.s;
     const range = (key, label, min, max, step, fmt = (v) => v) => `<label>${label}</label><div class="rng"><input type="range" data-set="${key}" min="${min}" max="${max}" step="${step}" value="${s[key]}" style="--p:${((s[key] - min) / (max - min)) * 100}%"></div><span class="val" data-val="${key}">${fmt(s[key])}</span>`;
-    const check = (key, label) => `<label>${label}</label><label class="tog"><input type="checkbox" data-set="${key}" ${s[key] ? 'checked' : ''}><i></i></label><span></span>`;
-    const sel = (key, label, opts) => `<label>${label}</label><div class="seg">${opts.map(([v, t]) => `<button class="${String(s[key]) === String(v) ? 'on' : ''}" data-seg="${key}" data-v="${v}">${t}</button>`).join('')}</div><span></span>`;
+    const check = (key, label, hint = '') => `<label>${label}</label><label class="tog"><input type="checkbox" data-set="${key}" aria-label="${label}" ${s[key] ? 'checked' : ''}><i></i>${hint && `<span>${hint}</span>`}</label><span></span>`;
+    const sel = (key, label, opts, value = s[key]) => `<label>${label}</label><div class="seg">${opts.map(([v, t]) => `<button class="${String(value) === String(v) ? 'on' : ''}" data-seg="${key}" data-v="${v}">${t}</button>`).join('')}</div><span></span>`;
     return `<div class="card"><h3>Mouse</h3><div class="opts">
       ${range('sensitivity', 'Sensitivity', 0.2, 24, 0.05)}${range('adsSensMult', 'ADS sens multiplier', 0.3, 4, 0.05)}
       ${check('invertY', 'Invert Y')}${check('toggleAds', 'Toggle ADS')}${check('holdCrouch', 'Hold to crouch')}
     </div></div>
     <div class="card"><h3>Video</h3><div class="opts">
       ${range('fov', 'Field of view', 70, 120, 1)}${range('viewmodelFov', 'Viewmodel FOV', 40, 70, 1)}
-      ${sel('quality', 'Quality', [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']])}
+      ${sel('quality', 'Quality', [['auto', 'Auto'], ...QUALITY_NAMES.map((name, i) => [i, name])], s.qualityAuto === false ? s.quality : 'auto')}
       <span data-texture-notice hidden style="grid-column:1/-1;color:var(--dim);font-size:14px">Reload after the match to apply the new texture resolution.</span>
       ${sel('upscaling', 'Upscaling (FSR 1)', [['off', 'Off'], ['quality', 'Quality'], ['balanced', 'Balanced'], ['performance', 'Performance'], ['dynamic', 'Dynamic']])}
       ${range('sharpness', 'Sharpness', 0, 1, 0.05, (v) => Math.round(v * 100) + '%')}
       <label>Render resolution</label><span class="val resinfo" data-resinfo>${this.resInfo()}</span><span></span>
       ${range('renderScale', 'Render scale (upscaling off)', 0.5, 1, 0.05, (v) => Math.round(v * 100) + '%')}
-      ${check('fpsCounter', 'Show FPS')}${check('dynamicRes', 'Dynamic resolution')}${check('adaptiveQuality', 'Adaptive quality')}${check('reduceMotion', 'Reduce camera motion')}
+      ${check('fpsCounter', 'Show FPS')}${check('dynamicRes', 'Dynamic resolution')}${check('adaptiveQuality', 'Adaptive quality', 'Requires Auto')}${check('reduceMotion', 'Reduce camera motion')}
       <label>Graphics benchmark</label><div class="seg">${this.game.started
         ? '<button data-bench disabled style="pointer-events:none">Available between matches</button>'
         : '<button data-bench>Run graphics benchmark</button>'}</div><span></span>
@@ -390,7 +391,7 @@ export class Menu {
     if (!i || !o) return '';
     const up = i.w !== o.w || i.h !== o.h;
     const mode = { off: 'native', quality: 'FSR Quality', balanced: 'FSR Balanced', performance: 'FSR Performance', dynamic: 'FSR Dynamic' }[R.upscaling] || '';
-    return up ? `${i.w}×${i.h} → ${o.w}×${o.h} · ${mode}` : `${o.w}×${o.h} · ${R.upscaling === 'off' ? 'native' : mode + ' (100%)'}`;
+    return up ? `${i.w}×${i.h} → ${o.w}×${o.h} · ${mode}` : `${o.w}×${o.h} · ${R.upscaling === 'off' ? 'FSR off' : mode + ' (100%)'}`;
   }
 
   // The worker may finish reading a previous hang after Settings has opened.
@@ -411,14 +412,24 @@ export class Menu {
 
   bindPage() {
     const m = this.main, s = this.s, g = this.game;
-    const refreshTextures = () => {
+    const autoTier = g.renderer?.gpuInfo?.tier ?? DEFAULT_SETTINGS.quality;
+    const refreshQuality = () => {
+      const auto = s.qualityAuto !== false;
+      const adaptive = m.querySelector('[data-set="adaptiveQuality"]');
+      if (!adaptive) return;
+      // Preserve the player's preference while a fixed preset disables adaptation.
+      adaptive.disabled = !auto;
+      adaptive.checked = auto && s.adaptiveQuality !== false;
+      m.querySelectorAll('[data-seg="quality"]').forEach((button) => {
+        if (button.dataset.v === 'auto') button.textContent = `Auto (${QUALITY_NAMES[auto ? s.quality : autoTier]})`;
+        button.setAttribute('aria-pressed', button.classList.contains('on'));
+      });
       const note = m.querySelector('[data-texture-notice]');
       if (!note || !g.assets) return;
-      const low = s.quality === 0;
-      const autoMedium = s.quality === 1 && s.qualityAuto === true;
-      note.hidden = low ? g.assets.textureBudget?.scenery === 512 : autoMedium || !g.assets.reducedTextures;
+      const scenery = s.quality === 0 ? 512 : auto && s.quality === 1 ? 1024 : undefined;
+      note.hidden = g.assets.textureBudget?.scenery === scenery;
     };
-    refreshTextures();
+    refreshQuality();
     const refreshRes = () => { const el = m.querySelector('[data-resinfo]'); if (el) el.textContent = this.resInfo(); };
     m.querySelectorAll('input[data-set]').forEach((el) => {
       const key = el.dataset.set;
@@ -437,16 +448,19 @@ export class Menu {
     });
     m.querySelectorAll('[data-seg]').forEach((el) => el.addEventListener('click', () => {
       const key = el.dataset.seg;
-      s[key] = key === 'quality' ? parseInt(el.dataset.v, 10) : el.dataset.v;
       if (key === 'quality') {
-        // A manual pick ends automatic quality (GPU tier + adaptive step-downs). Upscaling follows the preset until
-        // the player picks an upscaling mode themselves.
-        s.qualityAuto = false; s.adaptiveLevel = 0;
-        refreshTextures();
+        if (el.classList.contains('on')) return;
+        s.qualityAuto = el.dataset.v === 'auto';
+        s.quality = s.qualityAuto ? autoTier : Number(el.dataset.v);
+        s.adaptiveLevel = 0;
+        g.adaptive?.reset();
         if (s.upscalingAuto !== false) s.upscaling = PRESET_UPSCALING[s.quality];
+      } else {
+        s[key] = el.dataset.v;
+        if (key === 'upscaling') s.upscalingAuto = false;
       }
-      if (key === 'upscaling') s.upscalingAuto = false;
       el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el));
+      if (key === 'quality') refreshQuality();
       if (key === 'quality' || key === 'upscaling') {
         g.renderer.applySettings();
         m.querySelectorAll('[data-seg="upscaling"]').forEach((b) => b.classList.toggle('on', b.dataset.v === s.upscaling));

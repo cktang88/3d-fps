@@ -36,7 +36,8 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   Apple Silicon and integrated GPUs (Intel Iris/UHD, Radeon APUs) get **Medium + FSR Balanced**, software renderers and
   phones get **Low + FSR Performance**. On Apple GPUs the automatic setting also turns off the viewmodel light probe
   (a GPU→CPU readback) and the viewmodel shadow pass, which stall Metal's tile-based GPUs. Choosing a quality preset
-  disables automatic selection and resets adaptation. Choosing an upscaler only fixes the scaling mode.
+  resets adaptation. Choose **Auto** under **Settings → Video → Quality** to return to the detected preset.
+  Your explicit choice of upscaling mode is preserved.
 - Low and automatically selected Medium limit texture sizes during loading. When Settings shows the texture
   resolution notice, reload after the match to apply the new texture sizes. Reloading ends the current match.
 - If the game stops responding, open **Settings → Video → Save report** after recovery or reload.
