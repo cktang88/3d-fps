@@ -1122,6 +1122,8 @@ export class Level {
     for (const h of [0.56, 1.02]) this.box('steel', 6.78, F + h, 36.2, 0.065, 0.055, 8, detail);
     for (let i = 0; i <= 6; i++) this.box('steel', 6.78, F + 0.58, 32.25 + i * 1.32, 0.06, 0.88, 0.06, detail);
     this.game.physics.addStaticBox(V(6.78, F + 0.525, 36.2), V(0.06, 0.525, 4), null, { surface: 'metal' });
+    // Match the solid railing so Detour steers around its end when turning off the stairs.
+    this.navGeos.push(new THREE.BoxGeometry(0.12, 1.05, 8).translate(6.78, F + 0.525, 36.2));
     this.decalA('tape', V(8, F, 40.37), UP, 2.14, 0.15);
     this.decalA('tape', V(8, tile, 32.93), UP, 2.14, 0.15);
     // Dispatch desks and the paired check-in counter. The open chair bay faces north.
