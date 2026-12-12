@@ -15,10 +15,10 @@ const doors = level.doors.filter(d => d.w <= 1.7 && d.x >= -14 && d.x <= 10 && d
 assert(doors.length >= 14 && doors.some(d => d.y0 > 0));
 const rest = { moveX: 0, moveY: 0 }, walk = { moveX: 0, moveY: 1 };
 
-function check(d, sign, hz, mode) {
+function check(d, sign, hz, mode, assignInOrder = false) {
   const dx = d.nx * sign, dz = d.nz * sign, yaw = Math.atan2(-dx, -dz);
   const at = z => new Vector3(d.x + dx * z, d.y0, d.z + dz * z);
-  const label = [mode, hz + ' Hz', at(0).toArray(), sign].join(' ');
+  const label = [mode, hz + ' Hz', at(0).toArray(), sign].join(' ') + (assignInOrder ? ' ordered' : '');
   const third = mode === 'two against one';
   const opposite = third || mode === 'opposite' || mode === 'walk out';
   const dt = 1 / hz, blocked = opposite || ['through', 'target', 'queue', 'patrol', 'corner'].includes(mode);
@@ -45,7 +45,7 @@ function check(d, sign, hz, mode) {
     b.spawn(p, oncoming ? yaw + Math.PI : yaw);
     b.thinkTimer = b.perceiveTimer = Infinity;
     b.goal = mode === 'patrol' ? 'patrol' : 'investigate';
-    b.moveTarget = target;
+    if (!assignInOrder) b.moveTarget = target;
     return b;
   });
   game.actors = [player, ...bots];
@@ -56,6 +56,7 @@ function check(d, sign, hz, mode) {
     if ((third || mode === 'opposite') && t >= release) player.alive = false;
     else if (blocked) player.update(dt, t >= release && player.position.distanceTo(start) < 2.1 ? walk : rest);
     for (const [j, b] of bots.entries()) {
+      if (assignInOrder && i === 0) b.moveTarget = goals[j];
       b.update(dt);
       if (blocked) {
         if (player.alive) assert(b.position.distanceTo(player.position) >= 2 * MOVE.radius - 0.005, label + ' player overlap');
@@ -157,6 +158,13 @@ try {
       seed = 1;
       check(d, sign, hz, mode);
       count++;
+      // In a live update the first bot can learn about the oncoming
+      // route one tick later, changing when the pair reaches the sill.
+      if (d.x === 10 && d.y0 === 0 && d.z === 42) {
+        seed = 1;
+        check(d, sign, hz, mode, true);
+        count++;
+      }
     }
   }
 } finally { Math.random = random; }

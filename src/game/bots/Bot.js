@@ -602,15 +602,20 @@ export class Bot {
     // Pick the longer queue once on release. Otherwise a follower can
     // overtake its yielding leader and block the other side of the sill.
     if (release && this._doorTime > 0) {
-      let balance = 0;
+      let balance = 0, crossing = 0;
       for (const peer of this.game.bots) {
         const a = peer.position, goal = peer.moveTarget;
         if (!peer.alive || !goal || Math.abs(a.y - p.y) > 0.4) continue;
         const approach = (a.x - x) * nx + (a.z - z) * nz;
         if (Math.abs(approach) > 3.5 || Math.abs((a.x - x) * nz - (a.z - z) * nx) > d.w / 2 + 0.3) continue;
-        if (approach * ((goal.x - x) * nx + (goal.z - z) * nz) < 0) balance += Math.sign(approach);
+        if (approach * ((goal.x - x) * nx + (goal.z - z) * nz) >= 0) continue;
+        balance += Math.sign(approach);
+        crossing++;
       }
       if (balance < 0 ? depth < 0 : depth > 0) return null;
+      // A slow pair can still be entering at the usual timeout. Keep
+      // yielding until the other bot clears the sill, with a short limit.
+      if (crossing === 2) this._yieldUntil += 0.6;
     }
     const sign = -Math.sign(depth);
     if (Math.abs(depth) < 0.65 || Math.abs(depth) > 1.9) return null;
