@@ -52,7 +52,8 @@ menu), `setup` / `setupFiles` (e.g. `tools/qa/suites/lib.js`, which installs the
 `scriptFile` (an async expression; logic only unless `renderScript: true`), `w` / `h` (default 960x540), `lofi`,
 `fresh`, `timeoutS`, `noExtend`, `verbose`, `tag`.
 
-For first-use timing, start one runner with `QA_PACED=1 QA_WORKERS=1 node tools/qa/runner.mjs`
+To repeat the software first-use checks, start one runner with
+`QA_BACKEND=swiftshader QA_PACED=1 QA_WORKERS=1 node tools/qa/runner.mjs`
 and submit `node tools/qa/submit.mjs perf tools/qa/suites/perf_first_use.json` from another shell.
 This leaves Chromium's standard frame pacing enabled. Check `browser.paced` and `browser.backend`
 in the result. The usual runner disables both vsync and the frame rate limit for throughput.
@@ -117,7 +118,7 @@ In `data.script.frames`, compare the waits before frames 4 and 28, just after th
 zoom transitions. `heartbeatTicks` counts opportunities for a 25 ms page timer to run
 between callbacks. Discard samples with `hidden` set. Zero ticks can mean a short wait
 or timer throttling. The timer cannot measure GPU duration. Keep `gapMs`, `setupMs`
-and `updateMs` separate. These are controlled replays with randomized bot choices.
+and `updateMs` separate. Unseeded jobs randomize bot choices. Initial ambient particles can vary even with a seeded roster.
 See [the replay notes](../docs/PERF.md#cold-start-and-live-stalls).
 
 **How the runner works** (`runner.mjs`):
@@ -131,7 +132,7 @@ See [the replay notes](../docs/PERF.md#cold-start-and-live-stalls).
   (`window.__qaSkipRender`) except on the final frame before each screenshot. `shot: false` views and `script`s never
   render unless the job sets `renderScript: true` or the script explicitly enables rendering. A view's `sim: <seconds>` fast-forwards game time without rendering.
 - **`lofi: true`**: quality Low and 0.5 render scale for cheap functional screenshots.
-- **Backend**: headful Chromium on a private Xvfb display with Mesa llvmpipe (about 1.4x faster than SwiftShader);
+- The default **rendering backend** uses Mesa llvmpipe on a private Xvfb display when available and falls back to headless SwiftShader.
   `QA_BACKEND=swiftshader` forces headless SwiftShader. `QA_PORT` (default 5300) sets the static server port.
 - **Watchdog**: each job gets `timeoutS` (default 900 s). At the deadline the runner checks liveness: a view completed
   in the last 3 min, or game frames / physics steps advanced over 5 s (sampled under CDP `Debugger.pause`). A live

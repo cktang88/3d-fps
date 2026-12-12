@@ -14,10 +14,10 @@ Low/Medium must be meaningfully cheaper (see *Quality presets*).
 ## Tools
 
 * **`src/render/Perf.js`** (exposed as `window.__perf`, created in `Game.init`):
-  * `await __perf.capture({ detail })` resolves with the next rendered frame's per-pass cost:
+  * `const frame = await __perf.capture({ detail: true })` captures costs by pass on the next rendered frame. The passes include
     `world`, `shadow`, `ao_transparency` (N8AO's transparent re-render), `viewmodel`, `pip_scope`, `vm_light_probe`,
     `post_*`. With `detail: true`, every draw is attributed to `pass | owner | object`
-    (`Perf.summarize(frame.objects)`).
+    (`__perf.constructor.summarize(frame.objects)`).
   * `__perf.census()` returns scene counts by owner (`level`, `ambience`, `effects+viewmodel`, `bots`): meshes, instances,
     draw items, triangles, in-view, shadow casters, lights, materials. Owners are tagged in `Game.init` after each phase.
     `inView` and `inViewTris` use the main camera layers and each object's frustum test. Earlier estimates could
@@ -199,7 +199,7 @@ Camera fields and display limits are documented in [First-person framing](FP_FRA
 | what | how | tool / file | effect |
 |---|---|---|---|
 | Navmesh | Recast navmesh serialised (`exportNavMesh`) and imported at boot when the FNV hash of `level.navGeos` matches; otherwise built as before | `node tools/perf/bake_nav.mjs` → `public/assets/nav/level.{bin,json}`; `Navigation.loadBaked` | 280 ms build → ~90 ms import |
-| PVS | 4 m cells x 3 storeys; 15 eye points per cell ray-test samples on every level zone + prop instance; only thick static boxes occlude; each cell is dilated with its 8 neighbours (conservative) | `node tools/perf/bake_pvs.mjs [--jobs 6 --prio]` (runs in-game through the QA runner, ~20 s per job) → `public/assets/pvs/level.json` (70 KB, 342 targets, 1079 unique rows); runtime `src/render/Pvs.js` | culls hidden zones and prop instances; disables itself on a level-hash mismatch |
+| PVS | 4 m cells x 3 storeys; 15 eye points per cell ray-test samples on every level zone + prop instance; only thick static boxes occlude; each cell is dilated with its 8 neighbours (conservative) | `node tools/perf/bake_pvs.mjs [--jobs 6 --prio]` (runs in-game through the QA runner, ~20 s per job) → `public/assets/pvs/level.json` (90,238 bytes, 372 targets, 1,275 unique rows); runtime `src/render/Pvs.js` | culls hidden zones and prop instances; disables itself on a level-hash mismatch |
 | Static sun shadow | Static casters (consolidated level + props) are drawn into the 4096 map **once**, and the depth is cached in a private RT. Each frame: three clears → a zero-draw "blitter" (first in traversal) `blitFramebuffer`s the cached depth back → dynamic casters draw on top. Re-bakes on resize or quality change. Same single map, so no shader changes | `src/render/ShadowCache.js` | shadow pass 35 calls / ~345k tris → ~33 calls / ~100k tris (only dynamic casters); pixel-identical (`perf_shadowcache.json` A/B) |
 | Runtime LODs | meshopt results are persisted to IndexedDB, keyed by a content hash (positions + index + budget) and reused on later boots | `Lod.lodCacheLoad/lodCacheSave` | ~310–430 ms of simplification skipped from the 2nd boot on (verified: 86 entries stored) |
 | Shaders | `compileAsync` (KHR_parallel_shader_compile) for both scenes during loading | `Game.init` | prepares programs before the menu, but some first-use queries still occur in play |
@@ -576,7 +576,8 @@ the 68 waits of at least 250 ms, the page timer ran at least ten times. The prog
 count stayed constant. The longest gaps were 1,976 and 1,930 ms after the first zoom
 update and 308 and 336 ms at the same point on the second trip. During launch,
 `texSubImage2D` calls of at least 4 ms accounted for 1.13 and 0.80 s before the first
-measured update. This phase includes the unrendered lead-in.
+measured update. This older measurement includes the unrendered lead-in.
+Combine the current `launch` and `leadIn` intervals to compare.
 
 Two separate controls used the same 15 bot model choices within each pair. The first
 omitted only the initial picture-in-picture capture, moving its first draw from update
@@ -886,6 +887,68 @@ added 850 WebGL `bufferData` calls and 3,045,912 bytes. The wait into
 counts matched. Particle draws numbered 70 versus 66. The game keeps
 shared buffers.
 
+#### Isolating a particle draw
+
+Run `node tools/qa/submit.mjs perf tools/qa/suites/perf_first_use_particles.json`
+on the shared runner. Compare `particlePools` for each camera across
+updates 0–13 and 24–37. In one unmodified Low replay, both trips
+submitted 213 scope draws across nine refreshes each. During 3–6 the only
+moving effect in the scope was nearby smoke. Ambient layouts vary between
+launches even with the same replay seed.
+
+Separate Chromium experiments on SwiftShader forced one distant
+smoke batch per fresh scope image and suppressed the seven other moving
+effect groups in that pass. They kept normal world rendering. The aim
+was to exercise the same draw on every opening refresh. These overrides
+are confined to the experiments.
+
+* Switching the destination of the four one-pixel draws from the scope
+  to the main framebuffer still produced a large wait entering update 6
+  (1,208 vs 1,581 ms). Both runs drew 76 smoke instances per refresh at
+  3–6. The destination switch itself can change render-pass costs.
+* With the scope target fixed, we repeated the setup but withheld only
+  the four native WebGL draws on the second run. Program, uniforms,
+  texture and vertex array setup still ran. The first actual scope smoke
+  draw moved from update 3 to 7. The wait entering 6 fell from 1,239 to
+  381 ms, while the wait entering 10 grew from 580 to 1,586 ms. From
+  callback 3 to callback 14, excluding replay setup, elapsed time was
+  5.88 and 5.93 s. This interval excludes the incoming wait before the
+  first intervention. The usual inclusive 3–13 totals were 5.88 and
+  6.90 s. The two runs attempted 78 and 85 instances per opening draw.
+  Three still counts withheld calls, so the comparison used native
+  dispatch counts.
+
+We also prepared a live smoke draw during the loading screen. Both runs
+drew to the main target and waited for the existing graphics fence.
+Only one submitted the extra draw to the scope. Both reused the same
+program, vertex array, framebuffer and atlas in play as in preparation.
+The wait entering update 6 was 1,210 vs 1,197 ms. Opening smoke counts
+differed (76 vs 73). We left the extra work out of loading.
+
+#### Where the browser waited
+
+A separate pair of Chrome traces captured all 96 callback and update-end
+markers per run. The earlier shift from update 6 to 10 did not repeat.
+For the six gaps entering 6–11, graphics readback inside the browser's
+buffer swap overlapped 3.012 of 3.086 s with the four draws and 2.069
+of 2.489 s without them. Most of that time was spent waiting inside
+`ContextVk::finishImpl`. The page kept servicing timers. Neither trace
+showed main-thread garbage collection in those six gaps.
+
+These readbacks belong to Chromium's headless presentation path.
+The captures show queued graphics work, but cannot attribute the wait
+to a particular draw or shader. The runs differed in main-view geometry
+on updates 9 and 33. Timing on physical GPUs and the reported permanent
+freeze remain unverified.
+
+For a separate diagnostic capture enable `gpu.angle`, `gpu.angle.gpu`,
+`gpu`, `disabled-by-default-gpu.service`, `viz`, `blink.user_timing`,
+`devtools.timeline`, `v8` and `disabled-by-default-v8.gc`. Mark the start
+of each animation callback and the end of each update. Keep short
+events and check for trace loss. Intersect the union of completed
+readback spans with each end-to-next-callback interval. Adding nested
+durations would count the same wait multiple times.
+
 #### Skipping empty draws
 
 Three r186 fills batch counts during camera culling. Skip the setup of an
@@ -1158,6 +1221,16 @@ measures matched in the repeated 720 fixed routes and
 70 patrols. The 45 Hz miss at seed 12018 and a 10.27 s pause in the
 seed 777 patrol at 120 Hz both persist.
 
+Two additional 30 Hz turns at the same door exposed seven-second
+timeouts. A follower that has crossed to the opposite lane can now steer
+around the jamb after the reservation expires. A stopped player also
+moves the waiting spot back by enough room for a bot. With W on frames
+0–21, D on 9–12 and D on 13–16 in separate runs, all four actors
+arrived by 5.50 and 5.73 s. The latter left 13 mm of clearance. The
+56 and 100 input suites retained their existing contact counts. The
+largest additional delay in the 100 cases was 253 ms. The later 15–18
+turn still has 234 mm of overlap.
+
 #### Streaming live effects
 
 With the shared QA runner active, run
@@ -1184,6 +1257,22 @@ triangles. Over the two intervals entering 6 and 7 the waits totaled
 1,385 and 1,464 ms respectively. The latter replay overlapped a CPU test.
 There is no evidence here of a shorter pause. The GL census now accounts
 for partial views and element counts in the WebGL2 upload overloads.
+
+Static impact marks occupy a ring. Each change now queues only the
+consecutive slots written since the last upload, split into two ranges
+on wrap. After initial allocation one new concrete mark transfers 68
+bytes instead of 14,960. A mark without an atlas transfers 64 bytes.
+The test above uses real Three upload code with a simulated GL buffer
+and checks two cameras, missed draws, multiple laps and rematches.
+
+A bounce calculation had overwritten the surface normal before testing
+for rest. In a ten-second Depot stress case at 60 Hz, 32 pieces on a
+flat road issued 19,200 collision rays before the fix and 2,042 after.
+On the south ramp the result was 19,200 and 2,431. Dirty matrix updates
+fell from 600 to 65 and 81 respectively. The pieces remain in the scene
+until normal expiry. The regression drops both sizes on level and
+sloped Rapier colliders at 10–240 Hz, checks surface alignment, expires
+an earlier entry and reuses a slot.
 
 #### Fire visibility and particle orientation
 
@@ -1223,8 +1312,26 @@ In two separate live replays the number of distant draws across 20
 scope refreshes fell from 54 to 4. The first zoom still included local
 smoke. Updates 3–13 took 6.81 s in both runs. Ambient populations varied.
 In a separate Node benchmark with 76–223 active sprites across Low
-and Medium snapshots, the five frustum tests together took a median
+and Medium snapshots, the five sphere tests together took a median
 of 0.26–1.73 µs per camera depending on the view.
+
+For unstretched cards touching a side plane, the renderer now checks
+the rotated rectangle against the view at that depth. Stretched sprites
+keep the conservative sphere. The first use of each atlas still draws.
+The ten views in `perf_distant_visibility.json` retained identical
+output, world HDR and scope HDR images with the new check.
+
+A second SwiftShader comparison against the previous sphere test
+covered all eight moving particle pools. Across 11 pairs all 2,050,917
+pixels matched. Seven normal views and a restored state used 35 draws
+instead of 40. The other three pairs placed sprites at the camera
+corners and brought them back into view, saving another six draws.
+Suppressing visible flames or either smoke pool changed the image in
+both cameras. The opening and first turn saved zero draws in this run.
+The CPU geometry checks are in `fire_visibility.test.mjs`. The browser
+job `perf_distant_visibility.json` now includes a separate 25,600-pixel
+corner check. In two runs the restored plume changed all 25,600 scope
+pixels when suppressed, with 100 and 109 instances respectively.
 
 Rain had the same winding error. The corrected shader caps alpha at
 0.55 when sunlight and lightning combine. Integrating gust velocity
@@ -1312,6 +1419,34 @@ estimates do not measure GPU time or account for branch divergence.
   all 2,556 choices identical. Ray queries fell from 231,492 to 204,385 and median wave time
   from 5.37 to 3.32 ms.
 
+* The next character pass refreshed just the two arm chains during the
+  solve, then propagated fingers, legs and props together. In 600 mixed
+  updates on the shipped tactical body, local matrix compositions in
+  `_afterPose` fell from 171,182 to 126,838. Median Node thread CPU time
+  for 600 actor updates fell from 40 to 32 ms across 64 warmed batches
+  per version. This excludes behavior and drawing. Transforms matched
+  on both bodies and on a separate hidden and stair sequence.
+  `tools/qa/character_motion.mjs` checks the pose before scene traversal.
+* Compare controller API counts and movement hashes using the commands
+  below. Across 168,483 samples from two Depot fixtures and a separate
+  wall-clearance scene, detailed contact reads fell from 116,981 to 68,895.
+  All 152,982 movement sweeps remained.
+  The hashes of position, velocity, height, eye motion, camera position
+  and controller traces matched for each fixture. These probes add
+  overhead, so use them for counts.
+* Visibility writes now apply only changed bits between cells. A walk
+  across the 1,351 baked cells in alternating row order made 30,742
+  prop visibility writes instead of 392,587. Across all 2,883 cells,
+  including gaps, writes fell from 429,663 to 66,810. All 372 target
+  states and hidden counts matched in both directions. Enabling the
+  table or recovering from an interrupted write forces a full update.
+
+```sh
+node --import ./tools/perf/player_counts.mjs tools/qa/building_traversal.mjs 30 60 120 240
+node --import ./tools/perf/player_counts.mjs tools/qa/stance_clearance.mjs
+node --import ./tools/perf/player_counts.mjs tools/qa/eye_clearance.mjs
+```
+
 ### Live diagnostics
 
 **Settings → Video → Save report** downloads `ironline-match-timings.json`. The current match report keeps
@@ -1320,6 +1455,14 @@ the player and match, bots, navigation, world physics, camera and visibility, ha
 settings. The `probeReadPending` flag records a lighting read still in flight at the end of that
 frame, even if it finishes before the next callback. These are elapsed main-thread times. The renderer can also wait for GPU work. A stall between
 callbacks cannot by itself identify a GPU problem.
+
+Save this report before starting the graphics benchmark, which resets
+the match history. `softwareRendererDetected` records whether the renderer
+matched a known software signature at startup. A false value cannot verify
+hardware acceleration. Null means the classification was unavailable.
+The worker records the flag separately in `lastUnresponsiveFrame.counters`
+because a previous session can have used a different renderer. Older
+records may omit it. The stall report omits the device name.
 
 A worker watches for five seconds without progress during visible play and during
 synchronous menu preparation (`loadoutCompile`, `shaderUniforms` and `rosterSetup`).
