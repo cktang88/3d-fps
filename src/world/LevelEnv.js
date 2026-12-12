@@ -160,6 +160,8 @@ function shaftTexture() {
   }
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);
+  // Row zero belongs at the window (v = 0), with the falloff extending into the room.
+  t.flipY = false;
   t.colorSpace = THREE.NoColorSpace;
   return t;
 }
@@ -215,7 +217,8 @@ export function buildLightShafts(openings, sunDir, color, { length = 26, intensi
         vec3 V = normalize(vW - cameraPosition);
         float edge = abs(dot(normalize(vN), V));
         float face = smoothstep(0.05, 0.5, edge);
-        float fwd = 0.35 + 1.4 * pow(max(dot(V, uLightDir), 0.0), 4.0);
+        // Incoming sunlight travels along uLightDir. Scattered light travels toward the eye.
+        float fwd = 0.35 + 1.4 * pow(max(dot(-V, uLightDir), 0.0), 4.0);
         float s = texture2D(tShaft, vUv).r;
         float flick = 0.9 + 0.1 * sin(uTime * 0.7 + vW.x * 0.3);
         float near = smoothstep(0.4, 2.5, length(vW - cameraPosition));
@@ -244,21 +247,26 @@ export function buildDust(boxes, count, color, sunDir) {
   const mat = new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 }, uColor: { value: color.clone() }, uLightDir: { value: sunDir.clone().negate() } },
     vertexShader: /* glsl */`
-      attribute float seed; uniform float uTime; varying float vA;
+      attribute float seed; uniform float uTime; uniform vec3 uLightDir; varying float vA;
       void main() {
         vec3 p = position;
         float t = uTime * (0.05 + seed * 0.08);
         p += vec3(sin(t * 2.1 + seed * 40.0) * 0.6, sin(t * 1.3 + seed * 17.0) * 0.4 - fract(t * 0.1 + seed) * 0.6, cos(t * 1.7 + seed * 23.0) * 0.6);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp(26.0 / -mv.z, 1.0, 5.0);
-        vA = (0.5 + 0.5 * sin(uTime * (0.6 + seed) + seed * 50.0)) * smoothstep(14.0, 2.0, -mv.z);
+        // Fine particles catch the sunlight briefly, fading out before they reach the lens.
+        float depth = max(-mv.z, 0.01);
+        gl_PointSize = clamp((6.0 + 3.0 * seed) / depth, 1.0, 1.8);
+        float fade = smoothstep(1.2, 2.8, depth) * (1.0 - smoothstep(5.0, 12.0, depth));
+        float glint = smoothstep(0.1, 0.95, sin(uTime * (0.4 + seed * 0.5) + seed * 50.0));
+        float sun = max(dot(normalize(cameraPosition - p), uLightDir), 0.0);
+        vA = fade * glint * (0.08 + 0.16 * sun * sun);
       }`,
     fragmentShader: /* glsl */`
       uniform vec3 uColor; varying float vA;
       void main() {
         vec2 d = gl_PointCoord - 0.5; float r = dot(d, d);
-        float a = smoothstep(0.25, 0.0, r) * vA;
+        float a = (1.0 - smoothstep(0.0, 0.25, r)) * vA;
         gl_FragColor = vec4(uColor * a, 1.0);
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
