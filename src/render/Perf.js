@@ -180,14 +180,19 @@ export class Perf {
    */
   async cpuProfile(frames = 120, render = false) {
     const g = this.game, timers = {};
+    let updates = 0;
     // These profilers all replace game.update. Installing one inside another
     // would leave detached capture hooks or restore a stale render-skip flag.
     if (this._profiling || this._waiters.length || g._benchRunning) throw Error('Frame profiler already active');
     if (this._suspended) throw Error('Frame profiling interrupted');
+    // The browser can lose the profiler's request while still ticking the
+    // game. Two updates in one sample mean this capture cannot be complete.
+    const onUpdate = () => { if (++updates > 1) this.interrupt(); };
     const wrap = (obj, fn, label) => {
       if (!obj?.[fn]) return null;
       const orig = obj[fn], own = Object.hasOwn(obj, fn);
       obj[fn] = function (...a) {
+        if (obj === g) onUpdate();
         const t = performance.now();
         try { return orig.apply(this, a); } finally { (timers[label] ||= []).push(performance.now() - t); }
       };
@@ -224,6 +229,7 @@ export class Perf {
     window.__qaSkipRender = !render;
     try {
       for (let i = 0; i < frames; i++) {
+        updates = 0;
         await new Promise((resolve, reject) => {
           const id = requestAnimationFrame(resolve);
           this._abortProfile = error => { cancelAnimationFrame(id); reject(error); };

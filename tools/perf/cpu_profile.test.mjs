@@ -122,3 +122,23 @@ test('a failed or skipped update cannot publish an empty or partial frame', asyn
   g.update();
   assert.equal((await retry).total.calls, 1);
 });
+
+test('a lost profiler callback cannot suppress drawing while the game keeps ticking', async () => {
+  globalThis.window = { __qaSkipRender: false, __qaFixedDt: 0.025 };
+  const pending = new Set();
+  globalThis.requestAnimationFrame = fn => { pending.add(fn); return fn; };
+  globalThis.cancelAnimationFrame = fn => pending.delete(fn);
+  const game = { update() {} }, original = game.update;
+  const perf = new Perf(game);
+  const profile = perf.cpuProfile(120);
+  const [late] = pending;
+  game.update();
+  assert(window.__qaSkipRender);
+  game.update();
+  assert.equal(pending.size, 0);
+  await assert.rejects(profile, /interrupted/);
+  late();
+  assert.equal(game.update, original);
+  assert.deepEqual(window, { __qaSkipRender: false, __qaFixedDt: 0.025 });
+  assert.equal(perf._profiling, false);
+});
