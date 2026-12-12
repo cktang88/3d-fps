@@ -186,6 +186,21 @@ export const ADAPTIVE_STEPS = [
   { label: 'lower render resolution', apply: (f, s) => (s.upscalingAuto === false ? {} : { scaleMul: 0.75 }) },
 ];
 
+// Return the next *effective* reduction. Low already disables the first four features.
+// Waiting through their sampling windows would waste nearly a minute and show false toasts.
+export function nextAdaptiveLevel(features, settings) {
+  const start = Math.max(0, settings.adaptiveLevel | 0);
+  for (let i = start; i < ADAPTIVE_STEPS.length; i++) {
+    const changes = ADAPTIVE_STEPS[i].apply(features, settings);
+    for (const key in changes) {
+      if (key === 'godRays' && settings.fxGodRays === false) continue;
+      if (key === 'bloomLevels' && settings.fxBloom === false) continue;
+      if (changes[key] !== features[key]) return i + 1;
+    }
+  }
+  return null;
+}
+
 /** Upscaling modes → internal scale of the output (FSR 1 presets; 'dynamic' = dynamic resolution, 0.5–1). */
 export const UPSCALING = { off: 1, quality: 0.77, balanced: 0.67, performance: 0.5, dynamic: 1 };
 

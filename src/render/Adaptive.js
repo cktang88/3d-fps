@@ -1,4 +1,4 @@
-import { ADAPTIVE_STEPS } from './Renderer.js';
+import { ADAPTIVE_STEPS, nextAdaptiveLevel } from './Renderer.js';
 import { saveSettings } from '../ui/Menu.js';
 
 /**
@@ -44,8 +44,11 @@ export class AdaptiveQuality {
   }
 
   stepDown(fps) {
-    const g = this.g, s = g.settings, step = ADAPTIVE_STEPS[this.level];
-    s.adaptiveLevel = this.level + 1;
+    const g = this.g, s = g.settings;
+    const next = nextAdaptiveLevel(g.renderer.features, s);
+    if (next === null) return;
+    const step = ADAPTIVE_STEPS[next - 1];
+    s.adaptiveLevel = next;
     g.renderer.applySettings();
     saveSettings(s);
     this.liveMs = 0; // settle (resize / recompiles) before the next window
