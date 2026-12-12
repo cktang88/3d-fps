@@ -66,6 +66,19 @@ test('saved render scale, sharpness and difficulty stay within menu choices', ()
   }
 });
 
+test('unknown upscaling modes fall back to Off without changing Auto or saved slider values', () => {
+  const valid = ['off', 'quality', 'balanced', 'performance', 'dynamic'];
+  const invalid = ['legacy-mode', '', 'constructor', '__proto__', ['quality'], {}, 1, null];
+  for (const upscalingAuto of [false, true]) {
+    for (const upscaling of [...valid, ...invalid]) {
+      saveSettings({ upscaling, upscalingAuto, renderScale: 0.77, sharpness: 0.83 });
+      const s = loadSettings();
+      assert.equal(s.upscaling, valid.includes(upscaling) ? upscaling : 'off');
+      assert.deepEqual([s.upscalingAuto, s.renderScale, s.sharpness], [upscalingAuto, 0.77, 0.83]);
+    }
+  }
+});
+
 test('invalid attachment maps recover without losing the selected loadout or explicit removals', () => {
   for (const attachments of [null, [], false, 'legacy', undefined]) {
     saveSettings({ loadout: { primary: 'ak', attachments }, career: { xp: 1425 } });

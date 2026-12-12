@@ -39,6 +39,9 @@ export function loadSettings() {
         merged[key] = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : DEFAULT_SETTINGS[key];
       }
       merged.botCount = Math.round(merged.botCount);
+      if (merged.upscaling !== 'dynamic' && !PRESET_UPSCALING.includes(merged.upscaling)) {
+        merged.upscaling = DEFAULT_SETTINGS.upscaling;
+      }
       if (typeof merged.botDifficulty !== 'string' || !Object.hasOwn(DIFFICULTY, merged.botDifficulty)) {
         merged.botDifficulty = DEFAULT_SETTINGS.botDifficulty;
       }
