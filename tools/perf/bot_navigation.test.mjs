@@ -73,3 +73,24 @@ test('rematches release temporary agent parameters, crowd query wrappers and fil
   }
   assert.deepEqual(counts(), before);
 });
+
+test('bridge steering restores avoidance only on agents still in the crowd', async t => {
+  const nav = await loadNavigation(t);
+  const point = nav.closest({ x: 34.5, y: 2.9, z: 2 });
+  const outgoing = nav.addAgent(point);
+  const flags = outgoing.updateFlags;
+  nav.steerOnBridge(outgoing);
+  assert.equal(outgoing.updateFlags, flags & ~2);
+  nav.removeAgent(outgoing);
+  const replacement = nav.addAgent(point);
+  assert.equal(outgoing.agentIndex, replacement.agentIndex);
+  replacement.updateFlags = flags & ~2;
+  nav.update(1 / 60);
+  assert.equal(replacement.updateFlags, flags & ~2);
+  replacement.updateFlags = flags;
+  nav.steerOnBridge(replacement);
+  nav.steerOnBridge(replacement);
+  nav.update(1 / 60);
+  assert.equal(replacement.updateFlags, flags);
+  assert.equal(nav.bridgeAgents.length, 0);
+});

@@ -552,6 +552,69 @@ export class Bot {
     this.game.throwGrenade(this, from, to);
   }
 
+  // Only steer through the flat deck when the route continues past the player.
+  // Look ahead far enough to shift lanes before either hull reaches the crossing.
+  _bridgeAvoidance(player) {
+    const deck = this.game.level?.bridgeDeck;
+    if (!deck || !player?.alive) return null;
+    const p = this.position, q = player.position;
+    if (Math.abs(q.y - deck.top) > 0.35 || Math.abs(p.y - deck.top) > 0.35
+      || Math.abs(q.x - deck.x) > deck.halfWidth || Math.abs(p.x - deck.x) > deck.halfWidth
+      || Math.abs(q.z) > deck.landing || Math.abs(p.z) > deck.landing) return null;
+
+    // Brake before an occupied destination. A route ending here cannot
+    // use the passing lane and must not reserve it against through traffic.
+    if (Math.abs(this.moveTarget.z - q.z) < 0.9 && Math.abs(this.moveTarget.x - q.x) < 0.8
+      && Math.abs(this.moveTarget.y - deck.top) < 0.35) {
+      return Math.abs(p.z - q.z) < 1.55 ? STOP : null;
+    }
+    const dz = this.moveTarget.z - p.z;
+    const sign = Math.sign(dz);
+    const ahead = sign * (q.z - p.z);
+    if (Math.abs(dz) < 0.55 || ahead < -0.85 || ahead > 3.65 || (this.moveTarget.z - q.z) * sign < 0.55) return null;
+
+    this.game.nav.steerOnBridge(this.agent);
+    const side = q.x - deck.x;
+    // Ignore tiny grounding corrections at the centre. Keep the chosen side
+    // once past the player, even if they start moving across the deck.
+    const middle = Math.abs(side) < 0.003;
+    const away = ahead < 0 && Math.abs(p.x - deck.x) > 0.45 ? Math.sign(p.x - deck.x)
+      : middle ? -1 : -Math.sign(side);
+    // A nearer oncoming bot gets the clear side first. Break near ties by
+    // direction so both don't step into the same strip or wait on each other.
+    if (ahead > 0.8) {
+      for (const other of this.game.bots) {
+        const b = other.position;
+        if (other === this || !other.alive || !other.moveTarget || Math.abs(b.y - deck.top) > 0.35
+          || Math.abs(b.x - deck.x) > deck.halfWidth) continue;
+
+        // A queued bot can keep its target while stopped. Only yield to a
+        // route that actually continues through the crossing.
+        const travel = other.moveTarget.z - b.z;
+        if (Math.abs(travel) < 0.55 || (other.moveTarget.z - q.z) * Math.sign(travel) < 0.9) continue;
+        const peer = sign * (b.z - q.z);
+        if ((other.moveTarget.z - q.z) * sign >= 0) {
+          // Give the first bot room to finish before a follower enters.
+          if (peer > -ahead + 0.5 && peer < 1 && peer + ahead < 3) {
+            return _v.set(0, 0, sign * clamp(2 * (ahead - 1.8), -0.8, 1.5));
+          }
+          continue;
+        }
+        if (peer < -ahead + 0.1 || peer > ahead + (sign < 0 ? 0.12 : -0.12)) continue;
+        // A passing bot may still occupy the old side after the player cuts
+        // across. Leave that bot room to finish before changing sides.
+        const waitSide = peer < 0 && Math.abs(b.x - deck.x) > 0.2 ? -Math.sign(b.x - deck.x) : -away;
+        return _v.set(clamp(5 * (deck.x + waitSide * 0.46 - p.x), -2, 2), 0,
+          sign * clamp(4 * (ahead - 1.45), -1.8, 1.8));
+      }
+    }
+    // The navmesh permits 0.70 m from centre to the edge. Ease off forward
+    // motion when moving out of the waiting position into the passing lane.
+    const shift = deck.x + away * 0.79 - p.x;
+    const speed = ahead > 2 ? 1 : clamp(1.45 - Math.abs(shift) * 2.5, 0.1, 1);
+    return _v.set(clamp(6 * shift, -2.5, 2.5), 0, sign * this.agent.maxSpeed * speed);
+  }
+
   // The player isn't in Detour's crowd. On a narrow stair, one occupied
   // landing can leave less than two radii between the player and either rail.
   _stairAvoidance(player) {
@@ -824,7 +887,7 @@ export class Bot {
         this.agent.maxSpeed = maxSpeed;
         this.agent.radius = radius;
       }
-      const avoidance = !desiredVel && this.moveTarget && this._stairAvoidance(g.player);
+      const avoidance = !desiredVel && this.moveTarget && (this._bridgeAvoidance(g.player) || this._stairAvoidance(g.player));
       const waiting = avoidance === STOP;
       if (avoidance && !waiting) desiredVel = avoidance;
       if (desiredVel) {

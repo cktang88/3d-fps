@@ -3,6 +3,8 @@ import * as THREE from 'three';
 /** Raised loading bridge over the open centre container in the eastern yard. */
 export function buildYardWalkway(level) {
   const x = 34.5, top = 2.85, foot = 12, landing = 5.8, width = 2.7;
+  // Flat top only. Keep the ramps and service lane underneath separate.
+  level.bridgeDeck = { x, top, landing, halfWidth: width / 2 };
   const edge = width / 2 - 0.06;
   const up = new THREE.Vector3(0, 1, 0);
   const trim = { map: false, collide: false, nav: false };

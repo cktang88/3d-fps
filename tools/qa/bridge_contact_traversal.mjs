@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { bridgeContact } from './bridge_contact.mjs';
+
+// Arrival alone misses a pass through the player. Check the standing bodies,
+// animated eye clearance, free player movement and the return to normal steering.
+for (const hz of [30, 60, 120]) {
+  for (const stopZ of [-1, 0]) {
+    const label = `${hz} Hz, leader stopping at z=${stopZ}`;
+    const run = bridgeContact({ hz, stopZ });
+    const [leader, follower] = run.arrived;
+    assert.ok(follower != null && follower < 5, label + ' parked peer blocked the crossing');
+    assert.ok(leader != null && leader < 8, label + ' leader never arrived');
+    if (stopZ === 0) assert.ok(run.press != null && leader > run.press, label + ' did not wait for the player to leave');
+    assert.ok(run.closestBody.gap >= -0.005 && run.peerGap >= -0.005, label + ' body overlap');
+    assert.ok(run.closestEye.gap >= 0.05 && run.flagsRestored, label + ' camera or steering failed');
+  }
+  // Deliberately walk into a passing bot. Body contact is still possible,
+  // but neither actor may get stuck and the step must remain under player control.
+  const early = bridgeContact({ hz, stepAt: 1.4 });
+  assert(early.release != null && early.finalPlayer[0] - early.initial[0][0] >= 0.3, hz + ' Hz step blocked');
+  assert(early.arrived.every(t => t != null && t < 8) && early.flagsRestored, hz + ' Hz sidestep stalled');
+  for (const standing of [true, false]) {
+    for (const third of [false, true]) {
+      const label = `${hz} Hz, ${standing ? 'standing' : 'moving'}, ${third ? 3 : 2} bots`;
+      const run = bridgeContact({ hz, standing, third });
+      assert.ok(run.arrived.every(t => t != null && t < 8), `${label} late arrival ${JSON.stringify(run.arrived)}`);
+      assert.ok(run.closestBody.gap >= -0.005, `${label} player overlap at ${run.closestBody.t}s`);
+      assert.ok(run.peerGap >= -0.005, `${label} bots overlapped`);
+      assert.ok(run.closestEye.gap >= 0.05, `${label} animated body at camera at ${run.closestEye.t}s`);
+      assert.ok(run.flagsRestored, `${label} crowd steering leaked`);
+      assert.ok(run.grounded && run.idleDrift < 0.005, `${label} player pushed off position`);
+      if (!standing) {
+        assert.ok(run.release != null && run.finalPlayer[0] - run.initial[0][0] >= 0.3, `${label} sidestep blocked`);
+      }
+    }
+  }
+}

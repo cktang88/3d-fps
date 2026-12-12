@@ -55,6 +55,7 @@ export class Navigation {
   // leaves pending path requests and local avoidance state in Detour.
   resetCrowd() {
     this._destroyCrowd();
+    this.bridgeAgents = [];
     this.crowd = new Crowd(this.navMesh, { maxAgents: 24, maxAgentRadius: 0.6 });
   }
 
@@ -140,7 +141,28 @@ export class Navigation {
 
   removeAgent(agent) { this.crowd.removeAgent(agent); }
 
-  update(dt) { this.crowd.update(Math.min(dt, 0.05)); }
+  // The bridge's free lanes touch the navmesh boundary. Let the explicit
+  // passing velocity take priority over wall avoidance for just this step.
+  steerOnBridge(agent) {
+    if (!(agent.updateFlags & 0x2)) return;
+    agent.updateFlags &= ~0x2;
+    this.bridgeAgents.push(agent);
+  }
+
+  update(dt) {
+    const step = Math.min(dt, 0.05);
+    if (!this.bridgeAgents.length) return this.crowd.update(step);
+    try {
+      this.crowd.update(step);
+    } finally {
+      // A bot can leave between selecting a velocity and the crowd step.
+      // An agent in the same numerical slot now belongs to another actor.
+      for (const agent of this.bridgeAgents) {
+        if (this.crowd.getAgent(agent.agentIndex) === agent) agent.updateFlags |= 0x2;
+      }
+      this.bridgeAgents.length = 0;
+    }
+  }
 
   closest(p) {
     const r = this.query.findClosestPoint({ x: p.x, y: p.y, z: p.z }, { halfExtents: this.halfExtents });
