@@ -68,6 +68,8 @@ test('sky trims one indexed draw without losing visible triangles across cameras
 
   const first = check(scope, 1.57, 0.25, true);
   assert.ok(first > 0 && first < indices.length / 6, 'first narrow view saves over half the sky triangles');
+  const entry = check(main, 1.57, 0.25, true);
+  assert.ok(entry > first && entry < indices.length / 3, 'a wider view restores scope bands and trims invisible faces');
   check(main, -1.2, -0.6);
   check(probe, Math.PI, 0.03);
   scope.fov = 6;

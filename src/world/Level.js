@@ -1928,9 +1928,9 @@ export class Level {
     const t0 = performance.now();
     const trimSky = prepareSkyRanges(sky);
     sky.onBeforeRender = (renderer, scene, camera) => {
-      // The scope covers a narrow portion of the dome. Explicitly reset
-      // other cameras even if the previous draw failed before onAfterRender.
-      if (camera && camera === this.game.viewmodel?.scopeCam) trimSky(camera);
+      // Compute each gameplay view independently. Reset every other camera
+      // even if the previous draw was interrupted before onAfterRender.
+      if (camera && (camera === g.renderer.camera || camera === g.viewmodel?.scopeCam)) trimSky(camera);
       else sky.geometry.setDrawRange(0, Infinity);
       const t = (performance.now() - t0) / 1000;
       Materials.unify.uTime.value = t;
