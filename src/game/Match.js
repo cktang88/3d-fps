@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { WEAPONS } from './weapons/WeaponDefs.js';
+import { PracticeGallery, PRACTICE_SPAWN } from './PracticeGallery.js';
+import { PracticeSession } from './PracticeSession.js';
 
 export const MODES = {
+  range: { key: 'range', name: 'SHOOTING RANGE', teams: false, scoreLimit: 0, time: 0 },
   tdm: { key: 'tdm', name: 'TEAM DEATHMATCH', teams: true, scoreLimit: 50, time: 600, teamSize: 6 },
   ffa: { key: 'ffa', name: 'FREE FOR ALL', teams: false, scoreLimit: 25, time: 600, players: 8 },
   control: { key: 'control', name: 'DEPOT CONTROL', teams: true, scoreLimit: 45, time: 300 },
@@ -46,6 +49,13 @@ export class Match {
     const g = this.game, def = MODES[key];
     const mode = g.mode;
     Object.assign(mode, { key, name: def.name, teams: def.teams, scoreLimit: def.scoreLimit, timeLeft: def.time, score: [0, 0], friendlyFire: false });
+    if (key === 'range') {
+      this.gallery ??= new PracticeGallery(g.renderer.scene);
+      mode.range = new PracticeSession(this.gallery, g.input);
+    } else {
+      this.gallery?.setActive(false);
+      mode.range = null;
+    }
     mode.control = key === 'control' ? this.beginControl() : null;
     if (!mode.control && this.controlRing) this.controlRing.visible = false;
     for (const b of g.bots) {
@@ -64,7 +74,7 @@ export class Match {
     if (def.teams) {
       for (let i = 0; i < count - 1; i++) g.addBot(0);
       for (let i = 0; i < count; i++) g.addBot(1);
-    } else {
+    } else if (!mode.range) {
       for (let i = 0; i < count + 1; i++) g.addBot(10 + i); // unique teams
     }
     // A rematch starts with clean spawn history, even if the last round ended within seconds.
@@ -85,6 +95,10 @@ export class Match {
     g.matchStats = g.constructor.freshStats();
     g.uavTime = 0;
     g.hud.reset?.();
+    if (mode.range) {
+      g.hud.banner(def.name, `MOVING TARGETS 2×  ·  TAB STATS  ·  ${mode.range.resetKey} RESET`, 3.5);
+      return;
+    }
     const perTeam = g.bots.filter((b) => b.team === 1).length;
     let rules = `FIRST TO ${def.scoreLimit} KILLS · EVERY OPERATOR FOR THEMSELVES`;
     if (mode.control) rules = `HOLD THE COURTYARD · FIRST TO ${def.scoreLimit} SECONDS`;
@@ -95,6 +109,12 @@ export class Match {
   update(dt) {
     if (this.state !== 'live') return;
     const g = this.game, mode = g.mode;
+    if (mode.range) {
+      mode.range.gallery.update(dt);
+      const weapon = g.currentWeapon;
+      weapon.reserve = weapon.stats.reserve;
+      return;
+    }
     mode.timeLeft -= dt;
     if (mode.control) this.updateControl(dt);
     // Bot respawns.
@@ -163,6 +183,8 @@ export class Match {
   }
 
   abandon() {
+    this.gallery?.setActive(false);
+    this.game.mode.range = null;
     this.state = 'idle';
     if (this.controlRing) this.controlRing.visible = false;
   }
@@ -170,6 +192,10 @@ export class Match {
   // First search the team's protected bays. Only consider alternate pads if
   // the home strip has no unoccupied spot out of sight of all live enemies.
   pickSpawn(actor) {
+    if (this.game.mode.range) {
+      actor.spawnTime = this.game.time;
+      return PRACTICE_SPAWN;
+    }
     const g = this.game, { spawns } = g.level, { teams, control } = g.mode;
     const home = teams ? spawns[actor.team] : null;
     const enemyBase = teams ? spawns[1 - actor.team] : null;
@@ -235,6 +261,7 @@ export class Match {
 
   onKill(victim, killer, info) {
     const g = this.game, mode = g.mode, hud = g.hud;
+    if (mode.range) return;
     victim.stats.deaths++;
     const weaponName = info.weapon ? (WEAPONS[info.weapon]?.name ?? info.weapon) : info.type === 'grenade' ? 'FRAG' : info.type === 'melee' ? 'MELEE' : info.type === 'fall' ? 'FALL' : '';
     const victimStreak = victim._streak || 0;

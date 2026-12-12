@@ -39,7 +39,7 @@ export class Ballistics {
     const b = {
       owner, stats, pos: origin.clone(), vel, travelled: 0, pen: stats.penetration, dmgMul: 1,
       pellet: opts.pellet ?? false, tracer: opts.tracer ?? false, whizzed: false, life: 0,
-      tracerFrom: opts.tracerFrom || origin.clone(),
+      tracerFrom: opts.tracerFrom || origin.clone(), practice: opts.practice,
     };
     this.bullets.push(b);
     // Step once immediately so close-range hits are same-frame (feels hitscan up close).
@@ -50,7 +50,10 @@ export class Ballistics {
   update(dt) {
     for (let i = this.bullets.length - 1; i >= 0; i--) {
       const b = this.bullets[i];
-      if (b.dead || !this._step(b, dt)) this.bullets.splice(i, 1);
+      if (b.dead || !this._step(b, dt)) {
+        if (b.practice) this.game.mode.range?.finish(b.practice);
+        this.bullets.splice(i, 1);
+      }
     }
   }
 
@@ -69,6 +72,16 @@ export class Ballistics {
     while (remaining > 0 && guard++ < 4) {
       const worldHit = this.game.physics.raycast(origin, dir, remaining, G.WORLD);
       const maxD = worldHit ? worldHit.distance : remaining;
+      if (b.practice) {
+        const session = this.game.mode.range;
+        const target = session?.gallery.intersect(origin, dir, maxD);
+        if (target) {
+          session.contact(this.game, b.practice, target);
+          b.dead = true;
+          this._finishTracer(b, target.point);
+          return false;
+        }
+      }
       const actorHit = this._hitActors(b, origin, dir, maxD);
       this._whiz(b, origin, dir, actorHit?.distance ?? maxD, actorHit?.actor);
       if (actorHit) {

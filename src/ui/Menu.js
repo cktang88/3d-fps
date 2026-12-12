@@ -77,6 +77,7 @@ const NAV = [
   { act: 'tdm', label: 'Team Deathmatch', sub: 'Two squads · first to 50', play: true },
   { act: 'control', label: 'Depot Control', sub: 'Hold the courtyard · 45s to win', play: true },
   { act: 'ffa', label: 'Free For All', sub: 'Every operator for themselves', play: true },
+  { act: 'range', label: 'Shooting Range', sub: 'Moving targets · ∞ ammo', play: true },
   { act: 'gunsmith', label: 'Gunsmith', sub: 'Loadout & attachments' },
   { act: 'settings', label: 'Settings', sub: 'Mouse · video · audio · bots' },
   { act: 'controls', label: 'Controls', sub: 'Keys & field notes' },
@@ -273,6 +274,7 @@ export class Menu {
 
   // ---------------------------------------------------------------- pages
   homeHtml() {
+    const range = this.paused && this.game.mode?.range;
     const lo = this.s.loadout;
     const wcard = (id, slotLabel) => {
       const def = WEAPONS[id];
@@ -282,10 +284,12 @@ export class Menu {
     };
     const d = DIFFICULTY[this.s.botDifficulty]?.label ?? '';
     return `<div class="card hero"><h3>Loadout</h3><div class="loadout">${wcard(lo.primary, 'PRIMARY')}${wcard(lo.secondary, 'SECONDARY')}
-        <div class="wcard eq"><div class="slotlbl">LETHAL</div><div class="wn">Frag ×2</div><div class="wc">Hold G to cook · 3.2s fuse</div><div class="atts"><span>Killstreak · UAV at 4</span></div></div></div></div>
+        <div class="wcard eq"><div class="slotlbl">LETHAL</div><div class="wn">Frag ×2</div><div class="wc">Hold G to cook · 3.2s fuse</div>${range ? '' : '<div class="atts"><span>Killstreak · UAV at 4</span></div>'}</div></div></div>
       <div class="card"><h3>Briefing</h3><div class="brief">
         <div><b>Ironline Depot</b><span>Hold <kbd>M</kbd> for the route map. In the east yard, cross the bridge or take the paths underneath.</span></div>
-        <div><b>Bots · ${esc(d)}</b><span>Team modes are ${this.s.botCount}v${this.s.botCount}. Bots react to gunfire and footsteps, flank and take cover.</span></div>
+        ${range
+          ? `<div><b>Shooting Range</b><span>Hits score 50 points or 100 for a bullseye. Moving targets double the score. Hold <kbd>Tab</kbd> for stats or press <kbd>${esc(range.resetKey)}</kbd> to restart.</span></div>`
+          : `<div><b>Bots · ${esc(d)}</b><span>Team modes are ${this.s.botCount}v${this.s.botCount}. Bots react to gunfire and footsteps, flank and take cover.</span></div>`}
         <div><b>Movement</b><span>Double-tap <kbd>Shift</kbd> to sprint faster. Press <kbd>C</kbd> to crouch or slide mid-sprint, <kbd>Z</kbd> to go prone and <kbd>Space</kbd> to vault a ledge.</span></div>
       </div></div>`;
   }
@@ -298,7 +302,8 @@ export class Menu {
       ${k('C / Ctrl', 'Crouch · Slide while sprinting')}${k('Z', 'Go prone / get up')}${k('L-Alt', 'Walk quietly')}${k('Q E', 'Lean left / right')}</div>
       <div>${k('R', 'Reload (tactical keeps one chambered)')}${k('B', 'Fire mode')}${k('1 2', 'Primary / secondary (or wheel)')}
       ${k('V', 'Melee · backstab kills')}${k('G', 'Frag grenade · hold to cook')}${k('I', 'Inspect weapon · tap again to lower')}${k('L', 'Toggle laser')}
-      ${k('M', 'Hold for the route map')}${k('Tab', 'Scoreboard')}${k('T', 'Gunsmith while dead')}${k('Esc', 'Pause')}</div>
+      ${k('M', 'Hold for the route map')}${k('Tab', 'Scoreboard or range stats')}
+      ${k('F', 'Restart shooting range')}${k('T', 'Gunsmith while dead')}${k('Esc', 'Pause')}</div>
     </div></div>
     <div class="card"><h3>Field notes</h3><div class="notes">
       <p>Bullets are simulated projectiles with travel time and drop. Wood, plaster and thin metal can be shot through; concrete and brick stop rounds.</p>

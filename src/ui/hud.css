@@ -196,6 +196,25 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #score .timer { font: 600 22px/1 var(--font2); letter-spacing: 0.04em; }
 #score .goal { font: 700 9px var(--font); color: var(--faint); letter-spacing: 0.2em; margin-top: 3px; white-space: nowrap; }
 
+/* Range sessions have no clock or score limit. Keep the strip clear of team colours. */
+#score .reset, #hud.range #score .goal, #hud.range #score .prog i,
+#hud.range #health .streak, #hud.range #killfeed, #hud.range #medals { display: none; }
+#hud.range #ammo .reserve { font-family: system-ui, sans-serif; color: var(--gold2); }
+#hud.range #score .lbl { color: var(--dim); }
+#hud.range #score .a .num { color: var(--fg); }
+#hud.range #score .b .num { color: var(--gold); }
+#hud.range #score .b .prog { background: rgba(255, 200, 61, .38); }
+#hud.range #score .mid { width: 84px; }
+#hud.range #score .timer::before { content: 'ACC'; margin-right: 4px; font: 700 10px var(--font); color: var(--dim); }
+#hud.range #score .reset { display: flex; align-items: center; margin-top: 3px; font: 700 10px var(--font); letter-spacing: .13em; }
+#hud.range #score kbd { min-width: 15px; padding: 0 2px; margin-right: 4px; font: 700 11px/12px var(--font); color: var(--gold2); }
+@media (max-width: 640px) {
+  #hud.range #score .num { font-size: 21px; }
+}
+@media (max-width: 380px) {
+  #hud.range #score .num { font-size: 17px; }
+}
+
 /* Keep the objective on the score strip, clear of the reticle. The bearing rotates in place. */
 #hud.control #score .goal { font-size: 11px; letter-spacing: 0.09em; }
 #hud.control #score .lbl { color: var(--dim); }
@@ -371,6 +390,26 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 }
 @media (max-height: 200px) {
   #scoreboard .mname, #scoreboard .mtime { font-size: 13px; letter-spacing: 0; }
+}
+
+#scoreboard.range { width: min(640px, 94vw); }
+#scoreboard.range .mtime { color: var(--gold); white-space: nowrap; }
+#scoreboard.range .cols { display: block; }
+#scoreboard.range dl { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 8px; }
+#scoreboard.range dl div { border-top: 1px solid var(--line); padding-top: 9px; }
+#scoreboard.range dt { font: 700 12px var(--font); color: var(--dim); text-transform: uppercase; letter-spacing: .11em; }
+#scoreboard.range dd { margin: 2px 0 0; font: 600 32px/1 var(--font2); }
+#scoreboard.range .sbfoot { color: var(--dim); }
+#scoreboard.range kbd { color: var(--gold2); }
+@media (max-width: 540px), (max-height: 380px) {
+  #scoreboard.range .mname span { display: none; }
+  #scoreboard.range dl { gap: 7px 5px; }
+  #scoreboard.range dl div { padding-top: 4px; }
+  #scoreboard.range dt { font-size: 10px; letter-spacing: .03em; }
+  #scoreboard.range dd { font-size: 22px; }
+}
+@media (max-width: 480px) and (min-height: 320px) {
+  #scoreboard.range dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 #fps { position: absolute; right: 10px; bottom: 6px; font: 11px monospace; color: rgba(255, 255, 255, 0.6); text-shadow: 0 1px 2px #000; }
@@ -594,6 +633,13 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 
 /* Scoreboard open: hide the feed so it never sits on the panel. */
 #hud.sbon #killfeed, #hud.sbon #tally, #hud.sbon #medals { opacity: 0; }
+
+/* Leave room for all four Play rows above the profile on short laptop screens. */
+@media (min-width: 1001px) and (min-height: 641px) and (max-height: 780px) {
+  .menu:not(.paused) .side { padding-block: 3vh 2vh; }
+  .menu:not(.paused) .sub { margin-block: 2vh 1.4vh; }
+  .menu:not(.paused) .btn { padding-block: clamp(3px, 5vh - 30px, 8px); }
+}
 
 /* Compact layout for short / small viewports (e.g. 960x540). */
 @media (max-height: 640px), (max-width: 1000px) {

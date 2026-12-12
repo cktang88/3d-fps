@@ -4,6 +4,9 @@ import { DepotMap } from './DepotMap.js';
 const $ = (sel, root = document) => root.querySelector(sel);
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const accuracy = ({ hits, shots }) => (shots ? Math.round(hits / shots * 100) : 0) + '%';
+// The range is untimed. Keep long sessions inside the strip and show exact totals on Tab.
+const rangeTotal = (n) => n >= 1e6 ? Math.floor(n / 1e6) + 'M' : n >= 1e5 ? Math.floor(n / 1e3) + 'K' : String(n);
 
 // ---------------------------------------------------------------- medal art
 // Every medal shares one badge silhouette (a clipped shield) so they read as a set; tier sets the
@@ -109,7 +112,7 @@ export class HUD {
         <div id="compass"><div class="strip"></div><div class="pings"></div><div class="caret"></div><div class="hdg">000</div></div>
         <div id="score">
           <div class="side a"><div class="lbl">FRIENDLY</div><div class="num">0</div><div class="prog"><i></i></div></div>
-          <div class="mid"><div class="timer">10:00</div><div class="goal" role="status"></div></div>
+          <div class="mid"><div class="timer">10:00</div><div class="goal" role="status"></div><div class="reset"><kbd>F</kbd>RESET</div></div>
           <div class="side b"><div class="lbl">ENEMY</div><div class="num">0</div><div class="prog"><i></i></div></div>
         </div>
         <div id="objective" hidden>
@@ -164,6 +167,7 @@ export class HUD {
       scope: $('#scope', r), scopeZoom: $('#scope .zoomlbl', r), breath: $('#scope .breath i', r),
       scoreA: $('#score .a .num', r), scoreB: $('#score .b .num', r), lblA: $('#score .a .lbl', r), lblB: $('#score .b .lbl', r),
       progA: $('#score .a .prog i', r), progB: $('#score .b .prog i', r), timer: $('#score .timer', r), goal: $('#score .goal', r),
+      resetKey: $('#score .reset kbd', r),
       objective: $('#objective', r), bearing: $('#objective .bearing', r), range: $('#objective b', r),
       sb: $('#scoreboard', r), death: $('#death', r), fps: $('#fps', r),
       compass: $('#compass .strip', r), pings: $('#compass .pings', r), hdg: $('#compass .hdg', r),
@@ -301,7 +305,7 @@ export class HUD {
     if (this.tallyT <= 0) { this.tallySum = 0; this.el.tallyLines.innerHTML = ''; this.el.tallyName.textContent = ''; }
     this.tallySum += pts;
     this.tallyT = 2.6;
-    this.game.matchStats.xp += pts;
+    if (!this.game.mode?.range) this.game.matchStats.xp += pts;
     const line = h(`<div class="ln"><b>+${pts}</b><span>${esc(text)}</span></div>`);
     this.el.tallyLines.prepend(line);
     while (this.el.tallyLines.children.length > 4) this.el.tallyLines.lastChild.remove();
@@ -408,6 +412,7 @@ export class HUD {
   // ---------------------------------------------------------------- per frame
   update(dt) {
     const g = this.game, p = g.player, w = g.currentWeapon;
+    const mode = g.mode, range = mode.range;
     this.depotMap.update(g);
     this._updateInspectHint(dt);
     const nowMs = performance.now();
@@ -432,13 +437,14 @@ export class HUD {
 
     // Ammo.
     if (w) {
-      const key = `${w.id}|${w.ammo}|${w.reserve}|${w.modeIndex}|${g.grenades}`;
+      const reserve = range ? '∞' : w.reserve;
+      const key = `${w.id}|${w.ammo}|${reserve}|${w.modeIndex}|${g.grenades}`;
       if (key !== this.lastAmmoKey) {
         const prevAmmo = this._prevAmmo;
         this.lastAmmoKey = key;
         this.el.wname.textContent = w.stats.name;
         this.el.mag.textContent = w.ammo;
-        this.el.reserve.textContent = w.reserve;
+        this.el.reserve.textContent = reserve;
         const ratio = w.ammo / w.stats.mag;
         this.el.mag.className = 'mag' + (w.ammo === 0 ? ' empty' : ratio <= 0.25 ? ' low' : '');
         if (prevAmmo !== undefined && this._prevWid === w.id && w.ammo > prevAmmo + 1) { void this.el.mag.offsetWidth; this.el.mag.classList.add('refill'); }
@@ -456,8 +462,9 @@ export class HUD {
       // Low ammo / reload hint under the crosshair.
       let warn = '';
       if (p.alive && w.state !== 'inspect' && w.state !== 'reload' && w.state !== 'equip') {
-        if (w.ammo === 0) warn = w.reserve > 0 ? 'RELOAD' : 'NO AMMO';
-        else if (w.ammo / w.stats.mag <= 0.25 && w.stats.mag > 4) warn = w.reserve > 0 ? 'LOW AMMO' : 'LAST MAG';
+        const canReload = range || w.reserve > 0;
+        if (w.ammo === 0) warn = canReload ? 'RELOAD' : 'NO AMMO';
+        else if (w.ammo / w.stats.mag <= 0.25 && w.stats.mag > 4) warn = canReload ? 'LOW AMMO' : 'LAST MAG';
       }
       if (this._cache.warn !== warn) {
         this._cache.warn = warn;
@@ -530,9 +537,13 @@ export class HUD {
     this._set(this.el.hdg, 'hd', 'text', String(Math.round(yawDeg) % 360).padStart(3, '0'));
 
     // Score + timer.
-    const mode = g.mode;
     let a, b;
-    if (mode.teams) {
+    this.root.classList.toggle('range', !!range);
+    if (range) {
+      a = rangeTotal(g.matchStats.hits); b = rangeTotal(range.points);
+      this._set(this.el.lblA, 'la', 'text', 'HITS'); this._set(this.el.lblB, 'lb', 'text', 'PTS');
+      this._set(this.el.resetKey, 'rk', 'text', range.resetKey);
+    } else if (mode.teams) {
       a = mode.score[p.team]; b = mode.score[1 - p.team];
       this._set(this.el.lblA, 'la', 'text', 'FRIENDLY'); this._set(this.el.lblB, 'lb', 'text', 'ENEMY');
     } else {
@@ -543,15 +554,17 @@ export class HUD {
     }
     this._set(this.el.scoreA, 'sa', 'text', String(a));
     this._set(this.el.scoreB, 'sb', 'text', String(b));
-    this._set(this.el.progA, 'pa', 'transform', `scaleX(${Math.min(1, a / mode.scoreLimit).toFixed(3)})`);
-    this._set(this.el.progB, 'pb', 'transform', `scaleX(${Math.min(1, b / mode.scoreLimit).toFixed(3)})`);
+    if (!range) {
+      this._set(this.el.progA, 'pa', 'transform', `scaleX(${Math.min(1, a / mode.scoreLimit).toFixed(3)})`);
+      this._set(this.el.progB, 'pb', 'transform', `scaleX(${Math.min(1, b / mode.scoreLimit).toFixed(3)})`);
+    }
     const tl = Math.max(0, mode.timeLeft);
-    this._set(this.el.timer, 'tm', 'text', `${Math.floor(tl / 60)}:${String(Math.floor(tl % 60)).padStart(2, '0')}`);
-    this._set(this.el.timer, 'tc', 'color', tl < 60 ? 'var(--enemy)' : '');
+    this._set(this.el.timer, 'tm', 'text', range ? accuracy(g.matchStats) : `${Math.floor(tl / 60)}:${String(Math.floor(tl % 60)).padStart(2, '0')}`);
+    this._set(this.el.timer, 'tc', 'color', !range && tl < 60 ? 'var(--enemy)' : '');
     const control = mode.control;
     const goal = control ? `${control.status.toUpperCase()} · ${mode.scoreLimit}S` : `${mode.teams ? 'TDM' : 'FFA'} · ${mode.scoreLimit}`;
     this.root.classList.toggle('control', !!control);
-    this._set(this.el.goal, 'gl', 'text', goal);
+    this._set(this.el.goal, 'gl', 'text', range ? '' : goal);
     this._set(this.el.goal, 'gc', 'color', control?.color ?? '');
     const hideObjective = !control || !p.alive || g.match.state !== 'live';
     if (this.el.objective.hidden !== hideObjective) this.el.objective.hidden = hideObjective;
@@ -740,8 +753,23 @@ export class HUD {
     this.root.classList.toggle('sbon', on);
     if (!on) return;
     const g = this.game, mode = g.mode, ms = g.matchStats;
-    sb.classList.toggle('ffa', !mode.teams);
+    const range = mode.range;
+    sb.classList.toggle('ffa', !mode.teams && !range);
+    sb.classList.toggle('range', !!range);
     sb.querySelector('.mname').innerHTML = `${esc(mode.name)}<span>${esc(g.level.name || '')}</span>`;
+    if (range) {
+      sb.querySelector('.mtime').textContent = range.points.toLocaleString('en-US') + ' PTS';
+      // A shot in flight can still score. Only check for these when Tab is open.
+      const inFlight = range.pending?.filter(shot => shot.pending && !shot.hit).length ?? 0;
+      const stats = [
+        ['Shots', ms.shots], ['Hits', ms.hits], ['Misses', Math.max(0, ms.shots - ms.hits - inFlight)], ['Accuracy', accuracy(ms)],
+        ['Hit streak', range.combo], ['Best streak', range.best], ['Center hits', range.bullseyes], ['Moving hits', range.moving],
+      ];
+      sb.querySelector('.cols').innerHTML = '<dl>' + stats.map(([label, value]) =>
+        `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('') + '</dl>';
+      sb.querySelector('.sbfoot').innerHTML = `<span><kbd>${esc(range.resetKey)}</kbd>RESET STATS</span>`;
+      return;
+    }
     sb.querySelector('.mtime').textContent = this.el.timer.textContent;
     const row = (a, i) => `<tr class="${a === g.player ? 'me' : ''} ${a.alive ? '' : 'dead'}"><td class="rk">${i + 1}</td><td class="nm">${esc(a.name)}${a.alive ? '' : '<i class="sk"></i>'}</td><td class="n">${a.stats.score}</td><td class="n">${a.stats.kills}</td><td class="n">${a.stats.deaths}</td><td class="n">${a.stats.assists}</td><td class="n">${(a.stats.kills / Math.max(1, a.stats.deaths)).toFixed(2)}</td><td class="n dim">${a.isPlayer ? '—' : a.ping}</td></tr>`;
     const head = '<tr><th></th><th>OPERATOR</th><th class="n">SCORE</th><th class="n">K</th><th class="n">D</th><th class="n">A</th><th class="n">K/D</th><th class="n">PING</th></tr>';
@@ -752,7 +780,6 @@ export class HUD {
       html = t(g.player.team, 'ta', 'FRIENDLY') + t(1 - g.player.team, 'tb', 'ENEMY');
     } else html = `<div class="tf"><table>${head}${sorted.map(row).join('')}</table></div>`;
     sb.querySelector('.cols').innerHTML = html;
-    const acc = ms.shots ? Math.round((ms.hits / ms.shots) * 100) : 0;
-    sb.querySelector('.sbfoot').innerHTML = `<span>ACCURACY <b>${acc}%</b></span><span>HEADSHOTS <b>${ms.headshots}</b></span><span>BEST STREAK <b>${ms.bestStreak}</b></span><span>DAMAGE <b>${Math.round(ms.damage)}</b></span>`;
+    sb.querySelector('.sbfoot').innerHTML = `<span>ACCURACY <b>${accuracy(ms)}</b></span><span>HEADSHOTS <b>${ms.headshots}</b></span><span>BEST STREAK <b>${ms.bestStreak}</b></span><span>DAMAGE <b>${Math.round(ms.damage)}</b></span>`;
   }
 }

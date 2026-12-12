@@ -82,3 +82,33 @@ for (const hz of [30, 60, 120, 144, 240]) {
   assert(peak < 27, 'prominent marker appeared far from screen centre');
   console.log(hz, 'Hz, no overlapping overlays. Peak offset at ≥50% opacity', peak.toFixed(1), 'px at 1080p.');
 }
+
+// The same HUD persists across mode changes, even when slot and ammo match.
+const hud = g.hud, teamMode = g.mode;
+const board = {};
+el.sb.querySelector = key => board[key] ??= element();
+g.currentWeapon.ammo = g.currentWeapon.reserve = 0;
+hud.update(0);
+assert.equal(el.ammoWarn.innerHTML, 'NO AMMO');
+const range = { resetKey: 'J', points: 350, combo: 2, best: 3, bullseyes: 1, moving: 2, pending: [{ pending: 1 }] };
+g.mode = { range, name: 'SHOOTING RANGE', scoreLimit: 0, timeLeft: 0 };
+Object.assign(g.matchStats, { shots: 5, hits: 3 });
+hud.update(0);
+assert.deepEqual([el.lblA.textContent, el.scoreA.textContent, el.timer.textContent, el.scoreB.textContent, el.lblB.textContent],
+  ['HITS', '3', '60%', '350', 'PTS']);
+assert.deepEqual([el.resetKey.textContent, el.reserve.textContent, el.ammoWarn.innerHTML], ['J', '∞', '<kbd>R</kbd>RELOAD']);
+hud.scoreboard(true);
+assert.equal(board['.mtime'].textContent, '350 PTS');
+for (const [label, n] of [['Misses', 1], ['Hit streak', 2], ['Best streak', 3], ['Center hits', 1], ['Moving hits', 2]]) {
+  assert.ok(board['.cols'].innerHTML.includes(`<dt>${label}</dt><dd>${n}</dd>`), label);
+}
+g.matchStats.shots = g.matchStats.hits = range.points = 0;
+hud.update(0.6);
+assert.equal(el.timer.textContent, '0%');
+assert.equal(board['.mtime'].textContent, '0 PTS');
+g.mode = teamMode;
+hud.update(0.6);
+assert.deepEqual([el.lblA.textContent, el.timer.textContent, el.reserve.textContent, el.ammoWarn.innerHTML],
+  ['FRIENDLY', '10:00', 0, 'NO AMMO']);
+assert.match(board['.cols'].innerHTML, /FRIENDLY/);
+assert.ok(!hud.root.classList.contains('range') && !el.sb.classList.contains('range'));

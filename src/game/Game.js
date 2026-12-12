@@ -413,7 +413,7 @@ export class Game {
       signal?.addEventListener('abort', abort, { once: true });
     });
     try {
-      if (!this._rigsReady) await Promise.race([this._prepareRigs(), stop]);
+      if (modeKey !== 'range' && !this._rigsReady) await Promise.race([this._prepareRigs(), stop]);
       do {
         if (this._loadoutRequest) await Promise.race([this._loadoutRequest.ready, stop]);
         // Pointer lock loss is dispatched as a task. Give a queued Escape
@@ -429,7 +429,11 @@ export class Game {
 
   startMatch(modeKey, signal) {
     signal?.throwIfAborted();
-    if (!this._rigsReady || this._loadoutRequest) return this._startWhenReady(modeKey, signal);
+    if ((modeKey !== 'range' && !this._rigsReady) || this._loadoutRequest) return this._startWhenReady(modeKey, signal);
+    this._beginMatch(modeKey);
+  }
+
+  _beginMatch(modeKey) {
     // Effects in flight still point at the old roster. Never resume their
     // timers in the next round, including after leaving through the menu.
     if (this.ballistics?.bullets) this.ballistics.bullets.length = 0;
@@ -695,9 +699,10 @@ export class Game {
     const moveF = Math.hypot(p.velocity.x, p.velocity.z) / 4.6;
     const spread = shot.spread ?? w.currentSpread(moveF, !p.grounded, p.crouching);
     const muzzleW = this.viewmodel.worldPoint(this.viewmodel.rig.muzzle) || origin;
+    const practice = this.mode.range?.begin(shot.pellets);
     for (let i = 0; i < shot.pellets; i++) {
       const d = applySpread(fwd, shot.pellets > 1 ? s.pelletSpread * (1 - w.adsT * 0.25) : spread);
-      this.ballistics.fire(p, origin, d, s, { tracer: shot.pellets > 1 ? i < 2 : (w.shotIndex % 3 === 1), pellet: shot.pellets > 1, tracerFrom: muzzleW });
+      this.ballistics.fire(p, origin, d, s, { tracer: shot.pellets > 1 ? i < 2 : (w.shotIndex % 3 === 1), pellet: shot.pellets > 1, tracerFrom: muzzleW, practice });
     }
     // True recoil: eased into the aim by AimRecoil (stance/ADS/attachments already applied in Weapon._fire).
     this.aimRecoil.add(shot.pitch, shot.yaw);
@@ -833,6 +838,9 @@ export class Game {
     this.time += dt;
     this.frame++;
     if (live) {
+      // A live reset uses the equipped pair. Don't wait for a pending menu
+      // selection or schedule a late reset that could launch over another mode.
+      if (this.mode.range && inp.justPressed('interact')) this._beginMatch('range');
       this.match.update(dt);
       const w = this.currentWeapon;
       if (p.alive) {
@@ -977,7 +985,7 @@ export class Game {
       timing?.stage('playerAndMatch');
       for (const b of this.bots) b.update(dt);
       timing?.stage('bots');
-      this.nav.update(dt);
+      if (!this.mode.range) this.nav.update(dt);
       timing?.stage('navigation');
       this.ballistics.update(dt);
       this._updateGrenades(dt);

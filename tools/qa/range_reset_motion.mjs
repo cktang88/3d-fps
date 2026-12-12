@@ -1,0 +1,125 @@
+// node tools/qa/range_reset_motion.mjs
+// Real menu actions, player, presentation and input. Stub the menu DOM and bot renderers.
+import assert from 'node:assert/strict';
+import { Group, PlaneGeometry, Vector3 } from 'three';
+import { init } from '@recast-navigation/core';
+import { Ballistics } from '../../src/game/Ballistics.js';
+import { Match } from '../../src/game/Match.js';
+import { Navigation } from '../../src/game/bots/Navigation.js';
+import { inputFixture } from './input_fixture.mjs';
+
+const { g, lock, key, tap, mouse } = await inputFixture(['awm', 'p226']);
+const { Menu } = await import('../../src/ui/Menu.js');
+const noop = () => {};
+let shells = 0, navSteps = 0;
+Object.assign(g.audio, { play: noop, click: noop, ui: noop, impact: noop, footstep: noop });
+Object.assign(g.hud, { show: noop, banner: noop, prompt: noop, hitmarker: noop, score: noop });
+Object.assign(g.effects, { tracer: noop, impact: noop, shells: { spawn: () => shells++ } });
+delete g._ejectShell; // Use the real simulation timer for delayed effects.
+g.inventory.forEach(w => g._wireWeapon(w));
+g.settings.botCount = 1;
+g.settings.botDifficulty = 'regular';
+g.charTemplate = { instance: () => ({ root: new Group(), onSpawn: noop, attachWeapon: noop, update: noop }) };
+g.level = {
+  spawns: {}, patrolPoints: [new Vector3(3, 0, -20)],
+  navGeos: [new PlaneGeometry(110, 110).rotateX(-Math.PI / 2)],
+};
+await init();
+g.nav = new Navigation(g.level);
+g.nav.build();
+const step = g.nav.update.bind(g.nav);
+g.nav.update = dt => { navSteps++; step(dt); };
+g.ballistics = new Ballistics(g);
+g.match = new Match(g);
+const spawn = g.match.pickSpawn.bind(g.match);
+g.match.pickSpawn = a => g.mode.range ? spawn(a) : { pos: new Vector3(a.isPlayer ? 0 : 16, 0.05, 4), yaw: 0 };
+g.canvas.requestPointerLock = () => lock(true);
+document.exitPointerLock = () => lock(false);
+let open = true;
+const menu = Object.assign(Object.create(Menu.prototype), {
+  game: g, open(paused) { open = true; this.paused = paused; },
+  el: { classList: { contains: () => open, remove() { open = false; } }, querySelector: () => ({ focus: noop }) },
+});
+const frame = (n = 1) => { for (let i = 0; i < n; i++) g.update(1 / 60); };
+const press = code => { tap(code); frame(); };
+const click = () => { mouse(0, true); mouse(0, false); frame(); };
+const ready = () => {
+  for (let i = 0; i < 60 && g.currentWeapon.state === 'equip'; i++) frame();
+  assert.equal(g.currentWeapon.state, 'idle');
+};
+const leave = () => { lock(false); frame(); menu.action('leave'); frame(); };
+lock(false);
+g.started = false;
+press('KeyF');
+assert(!g.match.gallery && !g.started);
+g._prepareRigs = () => assert.fail('solo mode waited for a bot roster');
+await menu.action('range');
+ready();
+const gallery = g.match.gallery, vm = g.viewmodel, w = g.currentWeapon;
+assert(gallery.active && g.started && !g.paused && !g.bots.length);
+const reset = () => {
+  const old = g.mode.range;
+  press('KeyF');
+  assert(g.mode.range !== old && g.mode.range.gallery === gallery && gallery.active);
+  assert(!g.matchStats.shots && !g.mode.range.points && !g.mode.range.pending.length);
+  assert(!g.ballistics.bullets.length && !g._pendingShells.length && !g.grenadeObjs.length);
+  assert(!vm.holstering && !vm.reloading && g.cook == null);
+  assert(g.currentWeapon === w && w.ammo === w.stats.mag && g.grenades === 2);
+  assert.equal(vm.throwK, 0);
+  ready();
+};
+
+click();
+assert.equal(g._pendingShells.length, 1);
+reset();
+assert.equal(shells, 0);
+click();
+assert.equal(g.matchStats.shots, 1, 'previous cooldown swallowed first click after reset');
+frame(90);
+press('KeyR'); frame(15);
+assert(vm.reloading);
+reset();
+press('Digit2'); frame(3);
+assert(vm.holstering);
+reset();
+key('KeyG', true); frame(16);
+assert(g.cook > 0 && vm.throwK > 0);
+reset();
+key('KeyG', false);
+press('KeyG');
+const { mesh } = g.grenadeObjs[0];
+reset();
+assert(!mesh.parent);
+assert.equal(navSteps, 0);
+// Resume can leave a model download in flight. F still resets the live
+// session immediately using the equipped pair.
+const loading = Promise.withResolvers();
+g.settings.loadout = { primary: 'm24', secondary: 'p226', attachments: {} };
+g.gunModels = { ensure: () => loading.promise, has: () => false };
+const elapsed = gallery.time;
+lock(false); press('KeyF');
+assert.equal(gallery.time, elapsed);
+const pending = g.applyLoadoutChange();
+await menu.action('resume');
+click();
+reset();
+assert(g._loadoutRequest);
+const live = g.mode.range;
+click();
+loading.resolve();
+assert.equal(await pending, false);
+await new Promise(setImmediate);
+assert(g.mode.range === live && g.matchStats.shots === 1, 'download caused a delayed reset');
+leave();
+assert(!gallery.active && !g.mode.range && !g.started);
+press('KeyF');
+assert(!gallery.active);
+g._rigsReady = true;
+await menu.action('tdm');
+ready();
+click();
+assert.equal(g.matchStats.shots, 1, 'previous cooldown swallowed first click in regular match');
+press('KeyF');
+assert(!gallery.active && !g.mode.range && navSteps > 0 && g.bots.length === 1);
+assert.equal(g.matchStats.shots, 1);
+console.log('Practice reset, pause, leave and first click in regular play passed.');
