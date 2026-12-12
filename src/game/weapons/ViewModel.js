@@ -6,7 +6,7 @@ import { alignCarry, poseCarryFingers } from './CarryPose.js';
 import { alignContact } from './ContactPose.js';
 import { fitLongGrip, fitM24Grip, followRaisedPalm, openLongThumb, prepareLongTransfer } from './LongGrip.js';
 import { fitSMGGrip, prepareSMGTransfer, returnToVerticalGrip } from './SMGGrip.js';
-import { fitSleeves } from './FPSleeves.js';
+import { fitSleeves, prepareSleeves } from './FPSleeves.js';
 import { opticBase } from './OpticBase.js';
 import { awmTrim } from './AwmTrim.js';
 import { applyShellGrip } from './ShellPose.js';
@@ -564,6 +564,7 @@ export class ViewModel {
         if (o.isMesh) o.material.envMapIntensity = 0.9;
         if (o.isSkinnedMesh) rig.owned.add(o.skeleton);
       });
+      prepareSleeves(rig.fp);
       root.add(rig.fp.object);
       rig.pump = find(gun, 'Pump');
       rig.pumpHome = rig.pump ? rig.pump.position.clone() : null;

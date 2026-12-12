@@ -1,29 +1,29 @@
 import * as THREE from 'three';
 
-const sleeves = new WeakMap(), boundaries = new WeakMap();
+const boundaries = new WeakMap();
 const armView = new THREE.Matrix4(), shoulderView = new THREE.Matrix4(), inverse = new THREE.Matrix4();
 const point = new THREE.Vector3(), other = new THREE.Vector3();
 
 // The sleeve is open at its shoulder. Weld the UV duplicates only in this
 // small patch, then keep edges with one incident face. Moving all cloth
 // weighted to the upper arm out of view would drag the elbow with it.
-function openRim(geometry, arm, shoulder) {
+function openRims(geometry, arms, shoulders) {
   let rims = boundaries.get(geometry);
-  if (!rims) boundaries.set(geometry, rims = new Map());
-  if (rims.has(arm)) return rims.get(arm);
+  if (rims) return rims;
   const { position, skinIndex, skinWeight } = geometry.attributes;
   const vertices = new Uint32Array(position.count), weld = new Map(), edges = new Map();
   for (let i = 0; i < position.count; i++) {
-    if (skinIndex.getX(i) !== arm || skinWeight.getZ(i)) continue;
-    if (skinWeight.getY(i) && skinIndex.getY(i) !== shoulder) continue;
+    const arm = skinIndex.getX(i);
+    if ((arm !== arms[0] && arm !== arms[1]) || skinWeight.getZ(i)) continue;
+    if (skinWeight.getY(i) && skinIndex.getY(i) !== shoulders[arm === arms[0] ? 0 : 1]) continue;
     point.fromBufferAttribute(position, i).multiplyScalar(1e5).round();
-    const key = point.x + ',' + point.y + ',' + point.z;
+    const key = arm + ',' + point.x + ',' + point.y + ',' + point.z;
     if (!weld.has(key)) weld.set(key, i + 1);
     vertices[i] = weld.get(key);
   }
   const index = geometry.index.array, stride = position.count + 1;
   const add = (a, b) => {
-    if (!a || !b) return;
+    if (!a || !b || skinIndex.getX(a - 1) !== skinIndex.getX(b - 1)) return;
     const key = Math.min(a, b) * stride + Math.max(a, b);
     edges.set(key, (edges.get(key) ?? 0) + 1);
   };
@@ -31,21 +31,21 @@ function openRim(geometry, arm, shoulder) {
     const a = vertices[index[i]], b = vertices[index[i + 1]], c = vertices[index[i + 2]];
     if (a || b || c) { add(a, b); add(b, c); add(c, a); }
   }
-  const rim = new Set();
+  rims = new Map(arms.map(arm => [arm, new Set()]));
   for (const [key, count] of edges) if (count === 1) {
-    rim.add(Math.floor(key / stride) - 1);
+    const i = Math.floor(key / stride) - 1;
+    const rim = rims.get(skinIndex.getX(i));
+    rim.add(i);
     rim.add(key % stride - 1);
   }
-  rims.set(arm, rim);
-  return rim;
+  boundaries.set(geometry, rims);
+  return rims;
 }
 
 // Cloned rigs share geometry but have their own bind transforms.
-function sleevePatch(mesh, ik) {
-  const { bones, boneInverses } = mesh.skeleton;
-  const arm = bones.indexOf(ik.up), shoulder = bones.indexOf(ik.up.parent);
+function sleevePatch(mesh, arm, shoulder, rim) {
+  const { boneInverses } = mesh.skeleton;
   const { position, skinWeight } = mesh.geometry.attributes;
-  const rim = openRim(mesh.geometry, arm, shoulder);
   const patch = [];
   for (const i of rim) {
     point.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix);
@@ -55,13 +55,24 @@ function sleevePatch(mesh, ik) {
       weight: skinWeight.getY(i),
     });
   }
-  sleeves.set(ik, patch);
   return patch;
 }
 
+// Scan both sleeve ends once per shared geometry at loadout time. Keep that
+// work off the first live frame, first slot change and paused resizes.
+export function prepareSleeves(fp) {
+  const { bones } = fp.mesh.skeleton;
+  const sides = [fp.ik.L, fp.ik.R];
+  const arms = sides.map(ik => bones.indexOf(ik.up));
+  const shoulders = sides.map(ik => bones.indexOf(ik.up.parent));
+  const rims = openRims(fp.mesh.geometry, arms, shoulders);
+  for (let i = 0; i < sides.length; i++) {
+    sides[i].sleeve = sleevePatch(fp.mesh, arms[i], shoulders[i], rims.get(arms[i]));
+  }
+}
+
 const slide = new THREE.Vector3();
-function fitSleeve(mesh, ik, camera, side) {
-  const patch = sleeves.get(ik) || sleevePatch(mesh, ik);
+function fitSleeve(ik, camera, side) {
   const shoulder = ik.up.parent;
   // poseArm has just turned the shoulder. Its parent is still current.
   shoulder.updateWorldMatrix(false, false);
@@ -75,7 +86,7 @@ function fitSleeve(mesh, ik, camera, side) {
   // keeps the shoulder from dropping a full screen on high reaches.
   const dx = 0.62, dy = 0.35;
   let drop = 0, edge = 0, seam = 0;
-  for (const p of patch) {
+  for (const p of ik.sleeve) {
     point.copy(p.arm).applyMatrix4(armView);
     if (p.weight) point.lerp(other.copy(p.shoulder).applyMatrix4(shoulderView), p.weight);
     const y = point.y - sy * point.z + 0.004;
@@ -236,8 +247,8 @@ export function fitSleeves(rig, camera, pose, weight) {
   }
   poseArm(fp, 'L', camera, weight);
   poseArm(fp, 'R', camera, weight);
-  fitSleeve(fp.mesh, fp.ik.L, camera, 'L');
-  fitSleeve(fp.mesh, fp.ik.R, camera, 'R');
+  fitSleeve(fp.ik.L, camera, 'L');
+  fitSleeve(fp.ik.R, camera, 'R');
 }
 
 // A frozen landscape pose can expose an open sleeve on rotation. Retuck only
@@ -250,8 +261,8 @@ export function withPausedSleeves(rig, camera, draw) {
   const saved = bones.map(b => b.position.clone());
   try {
     L.up.parent.parent.updateWorldMatrix(true, false);
-    fitSleeve(fp.mesh, L, camera, 'L');
-    fitSleeve(fp.mesh, R, camera, 'R');
+    fitSleeve(L, camera, 'L');
+    fitSleeve(R, camera, 'R');
     return draw();
   } finally {
     bones.forEach((b, i) => b.position.copy(saved[i]));

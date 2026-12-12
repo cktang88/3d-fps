@@ -52,6 +52,9 @@ test('changing a selection disposes only the resources of the discarded first-pe
       assert.equal(arm.material.transparent, false);
       assert.ok(arm.boundingSphere?.radius > 0, w.id + ' would skin the arm for sorting on first draw');
       assert.notEqual(arm.boundingSphere, arm.geometry.boundingSphere);
+      for (const ik of Object.values(rig.fp.ik)) {
+        assert.equal(ik.sleeve?.length, 24, w.id + ' should prepare sleeve edges before the first draw');
+      }
       return rig;
     });
   }
