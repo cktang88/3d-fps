@@ -2,12 +2,69 @@
 
 Owner: QA lead. Suite lives in `tools/qa/suites/` (see "How to run" below). Results: `tools/qa/results/<id>/`.
 
+## Current release checks and work queue
+
+December 2026 · Branch `main` · [Route sheet](depot-routes.svg) · [Measurement details](PERF.md#depot-revision-december-2026)
+
+Run `npm test` and `npm run build` from the project root. The Node suite checks the shipped models,
+Rapier movement, navigation, visibility and rendering invariants. The Chromium suites use the shared
+runner in [tools/README.md](../tools/README.md). Run one timing job at a time on an otherwise idle machine.
+
+### Queue in priority order
+
+| Priority | Next check | Evidence or completion criterion |
+| --- | --- | --- |
+| 1 | Measure frame pacing on a real integrated GPU and a discrete GPU | Record initial load, median, p95 and p99 frame times, long frames during model swaps, and a sustained match. Use the same map and settings on both commits. The software test does not establish 60 fps or a 3× game speedup. |
+| 2 | Profile the world, ambient occlusion and hands in motion | All three pass timers rose in the matched software sample. Compare courtyard, office and both ramp directions before changing the defaults. Keep occlusion and material detail in the visual comparisons. |
+| 3 | Run a complete match playtest on both sides | Paired 35-second openings split first points evenly. Check the slower tail on the east approach and actual wins before adjusting cover. Collect feedback on objective readability, pace and respawn frustration. |
+| 4 | Review remaining animation outliers | Inspect the rare long fall and heel motion above 20 mm. Capture reload interruptions, first-person turns, terrain changes and the edge of the screen on wide and compact windows. |
+| 5 | Expand browser and display coverage | Test raw pointer lock, Safari and Firefox, high-DPI scaling and high-refresh displays. Chromium exercised standard pointer lock after rejecting raw input. Check native Escape, focus loss, quick taps and settings persistence. |
+
+### Checked on this revision
+
+| Area | Result | Reproduction |
+| --- | --- | --- |
+| Traversal | 1,289 player checks and 380 bot traversals passed at 30, 60, 120, 144 and 240 Hz. Covers 27 doors, 22 window exits, 12 ground-level entries, four stairs, two ramps, bridge and underpasses. | Run `node tools/qa/building_traversal.mjs 30 60 120 144 240` and the same rates with `bot_traversal.mjs`. |
+| Navigation | All 864 routes from 32 deployment pads at nine offsets reached the selected warehouse, courtyard or office polygon. The route sheet follows the real floor mesh. | `node --test tools/qa/depot_bakes.mjs`, `node tools/qa/depot_map.mjs --check` |
+| Spawn visibility | 12,242,526 sampled floor-to-team-pad pairs over 55 m and 205,000 offset combinations for FFA and fallback pairs passed. Samples include raised floors and three stances. This tests direct visibility on a grid. | `node tools/qa/spawn_sightlines.mjs 0.5 4` |
+| Respawns | 216 seeded waves, 2,556 deployments across the three modes. No overlap or new exposure on settling. A separate two-minute browser simulation recorded 42 eliminations, none in the first six seconds after a tracked respawn. | `node tools/qa/spawn_waves.mjs --full`, browser `level_audit.json` |
+| Controls | A click exits sprint. Crouching overrides acceleration. The player can reverse out of a slide under a low ceiling. Zoom transitions and turn speed passed on two loadouts at 30–240 Hz. Chromium checked settled aim and sprint exits on all 11. | `sprint_input.mjs`, `stance_clearance.mjs`, `aim_motion.mjs`, `pointer_motion.mjs`, browser `cd_logic.json` |
+| Objective and bots | A volunteer follows an upstairs report to the correct floor. During a sustained contest a bot checks a sheltered route without getting the opponent's position. The scripted round reached 45–2, started a clean rematch and switched modes successfully. | `node tools/qa/bot_decisions.mjs`, browser `control_round.json` |
+| Bot motion | A 50-second Chromium replay recorded 1,321 pinned contacts, no float events and ten fully sampled falls. Seven contacts exceeded 20 mm and one fall moved 74 cm. More precise contact sampling and cause logging followed this run. | Browser `h_bot_jank.json` and deterministic `node tools/qa/jank_contacts.mjs` |
+| Camera and graphics | 6,048 near-plane corners remained on the correct side of thin walls. Native High and FSR output rendered one first-person scene with one shadow map. Low skipped the shadow. Hidden views skipped both draws. | `node tools/qa/eye_clearance.mjs`, browser `view_pass.json` |
+
+### Design references
+
+The [Level Design Book on circulation](https://book.leveldesignbook.com/process/layout/flow/circulation)
+informed the three connected lanes and the top-down route check. [Saltline's objective](https://www.techpowerup.com/354636/anthropics-fable-5-2-one-shots-a-playable-fps-game-in-just-8-hours)
+and [Claude of Duty's procedural asset approach](https://claude-of-duty.com/) provided genre references.
+The depot has an original timed courtyard objective, a modeled loading bay and shared procedural signs.
+The browser renderer uses projected-error prop simplification informed by
+[3d-world-objects](https://github.com/cktang88/3d-world-objects) and separate pass measurements informed by
+[fastrender](https://github.com/cktang88/fastrender). The native Metal backend is outside this WebGL build.
+
+On small screens the zone has raised, broken sections along its outer edge. The
+`control_hud.json` browser suite checks both approaches, the four ownership states and the
+6.9 m and 7.1 m positions on either side of the 7 m boundary. The blue west deck wall is still
+dark in shade. A tan variant lost contrast in the ramp braces. Compare a local trim or lighting
+adjustment at fixed weather and exposure before changing the surface again.
+
+### Comparing starts
+
+Run `node tools/qa/control_openings.mjs --smoke` for two paired seeds. Omit `--smoke` for 48 pairs
+and use `--details` for individual runs. The CPU simulation replaces the human slot with a bot,
+swaps deployment sides between runs and stops at 35 seconds. First points split 48–48 in the
+first 96 simulations. Four east teams had yet to reach the ring at 35 seconds. Both sides
+reached it in about 20 seconds at the median.
+
+## Historical October 2026 runs
+
 **Last full run:** 2026-10-09 10:10 UTC: `e_keyart` 1791540168505 (clean, 0 console messages), `core` 1791538990595 (09:43, all PASS). Perf budget: MET.
 **Since then:** `h_bot_jank` 1791546261592 (11:44, all 11 bots pass, 0 fails; stance-foot-slide warnings only, an unvalidated metric). Later jobs were first-person rig (pistol viewmodel) iterations. `core` / `e_keyart` / `c_visual_all` have not been
 re-run since 10:10, so the bot (813a8b5), viewmodel-probe (c2f2659) and pistol-viewmodel (382c1d8) commits still need a
 full pass.
 
-## Pass / fail by area
+### Pass / fail by area
 
 | Area | Suite | Status | Notes |
 | --- | --- | --- | --- |
@@ -22,7 +79,7 @@ full pass.
 | HUD / menus / UI flow | `core.json` | PASS | kills/medals/tally, low ammo, cook + drop on death, death card, respawn 1.6/4.5 s, damage arcs, pause opens on home, bullets hit bot, end screen |
 | Bot animation jank metrics | `h_bot_jank.json` | PASS | 11:44: all 11 bots pass. 08:32: toe slip fwd 0.02/0.10, strafe 0.01/0.34 m/s (p50/p90), per-bot p50 ≤0.02; palm 1.3–2.2 cm; aim OK; yaw ≤433°/s; 0 pops; deaths 2/10 > 0.45 m. Minor: rare backpedal residual (0.2% of samples, p90 2.2 m/s) |
 
-## Open issues
+### Issues recorded in October
 
 | # | Area | Owner | Issue | Evidence | Status |
 | --- | --- | --- | --- | --- | --- |
