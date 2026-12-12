@@ -738,10 +738,16 @@ export class ViewModel {
     // Rail contact offsets (steel-tide constants): micro 0.070, holo 0.092, scope 0.084.
     const contact = { reddot: 0.07, holo: 0.092, acog: 0.084, sniper: 0.084 }[opticId];
     const osc = rig.sidearm ? 0.6 : rig.tune.opticScale;
-    optic.position.copy(mount).add(new THREE.Vector3(0, contact * osc, 0));
+    optic.position.copy(mount);
+    optic.position.y += contact * osc;
     if (opticId === 'sniper' && !realSniper) optic.scale.set(1.3, 1.3, 1.5);
     optic.scale.multiplyScalar(osc);
-    if (rig.tune.rail) optic.add(opticBase(opticId, contact));
+    if (rig.tune.rail) {
+      const { base, lift } = opticBase(opticId, contact, rig.stats.model);
+      optic.position.y += lift * osc;
+      rig.glassLift = lift * osc * rig.scale;
+      optic.add(base);
+    }
     gun.add(optic);
     gun.updateMatrixWorld(true);
     const reticleAnchor = find(optic, prefix + 'ReticleAnchor');
@@ -1334,6 +1340,8 @@ export class ViewModel {
       const inset = rig.poseKey === 'vss' ? -0.025 - 0.0026 * Math.max(0, fov - 52) * narrow * (1 - 0.88 * this._inspectWeight) : 0;
       rig.root.position.x += carry * THREE.MathUtils.lerp(inset, offset[0], room);
       let vertical = offset[1] * (0.7 + 0.3 * room);
+      // Keep the glass at its previous screen height during relaxed carry.
+      if (rig.glassLift && push > 0) vertical -= rig.glassLift / push;
       // Leave the gallery visible without moving the world camera. Use
       // the same fade as the normal carry so zoom keeps its exact pose.
       if (this.game.mode?.range && rig.rangeCarryY != null && push > 0) {

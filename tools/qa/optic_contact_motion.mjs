@@ -19,7 +19,24 @@ function firstHit(base, targets, x, z, sign) {
   return ray.intersectObjects(targets, false)[0]?.distance ?? Infinity;
 }
 
-let count = 0, trimGeometry;
+function checkWindow(rig, body, label) {
+  // Use the actual fully zoomed pose. Sample a disc inside the bevel so
+  // decorative edges are allowed, but the body cannot mask the marker.
+  rig.root.position.copy(rig.ads);
+  rig.root.rotation.copy(rig.adsRot);
+  rig.root.updateMatrixWorld(true);
+  const pane = rig.aim.glass, radius = pane.geometry.parameters.radius;
+  const eye = new Vector3(), point = new Vector3();
+  for (let x = -3; x <= 3; x++) for (let y = -3; y <= 3; y++) {
+    if (x * x + y * y > 9) continue;
+    point.set(x * radius * 0.19, y * radius * 0.19, 0).applyMatrix4(pane.matrixWorld);
+    ray.set(eye, point.normalize());
+    const hit = ray.intersectObjects(body, false)[0];
+    assert(!hit, label + ' blocked at ' + [x, y] + ' by ' + hit?.object.name);
+  }
+}
+
+let count = 0, windows = 0, trimGeometry;
 for (const id of ids) {
   const def = WEAPONS[id];
   for (const optic of def.attachments.filter(name => ATTACHMENTS[name].slot === 'optic')) {
@@ -60,8 +77,13 @@ for (const id of ids) {
       const bottom = firstHit(base, [base], x, z, -1) + firstHit(base, body, x, z, 1);
       assert(top < span && bottom < span, label + ' gap at ' + x + ', ' + z);
     }
+    if (rig.aim.glass) {
+      checkWindow(rig, body, label);
+      windows++;
+    }
     count++;
   }
 }
 assert(count > 0);
-console.log(count, 'optional models connected at all nine samples');
+assert(windows > 0);
+console.log(count, 'optional models connected at all nine samples,', windows, 'clear windows');
