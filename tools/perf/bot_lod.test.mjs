@@ -190,6 +190,56 @@ test('bot detail follows each camera before collection, sharing poses and the me
     main.updateMatrixWorld();
   });
 
+  await t.test('the first draw reuses only the sampled body, never a changed root or prop', t => {
+    const scene = new THREE.Scene(), main = new THREE.PerspectiveCamera(90);
+    const game = { frame: 101, renderer: { scene, camera: main } };
+    const actor = tpl.instance(1), prop = new THREE.Group();
+    const b = { game, position: new THREE.Vector3(), velocity: new THREE.Vector3(), alive: true, yaw: 0, pitch: 0, crouch: 0 };
+    actor.root.add(prop);
+    scene.add(actor.root);
+    actor.onSpawn(b);
+    const passes = t.mock.method(actor.model, 'updateMatrixWorld').mock;
+    function draw(expectBody) {
+      ++prop.position.x; // A carried object can move after the final pose.
+      const before = passes.callCount();
+      scene._botDrawFrame = game.frame;
+      try { collect(scene, main); } finally { scene._botDrawFrame = undefined; }
+      assert.equal(passes.callCount() - before, Number(expectBody));
+      const matrices = [];
+      actor.root.traverse(o => matrices.push(o.matrixWorld.clone()));
+      THREE.Group.prototype.updateMatrixWorld.call(actor.root, true);
+      let n = 0;
+      actor.root.traverse(o => assert(o.matrixWorld.equals(matrices[n++]), o.name + ' stale'));
+    }
+    main.position.set(0, 1.6, 5);
+    main.updateMatrixWorld();
+    actor.update(1 / 60, b);
+    draw(false);
+    game.frame++;
+    actor.update(1 / 60, b);
+    actor.root.position.x += 1;
+    draw(true);
+    game.frame++;
+    main.position.z = -35;
+    main.updateMatrixWorld();
+    actor.update(1 / 60, b);
+    assert(actor._hidden);
+    draw(true);
+    main.position.z = 35;
+    main.updateMatrixWorld();
+    scene._botDrawFrame = game.frame;
+    try { actor.updatePose(b); } finally { scene._botDrawFrame = undefined; }
+    assert(!actor._hidden);
+    draw(false);
+    // Recycle either a drawn or merely posed actor without advancing the game clock.
+    actor.onSpawn(b);
+    draw(true);
+    game.frame++;
+    actor.update(1 / 60, b);
+    actor.onSpawn(b);
+    draw(true);
+  });
+
   await t.test('faded bot layers skip track evaluation and reactivate on the next crouch', t => {
     const actor = tpl.instance(0), stance = { crouch: 1 };
     actor._animate(1 / 60, stance, 0);

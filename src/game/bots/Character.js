@@ -702,10 +702,26 @@ const PLAYER_POSE_KEYS = ['jump', 'jumpStart', 'jumpLand', 'slide'];
 // transforms. Only reuse during explicit draws, never during simulation,
 // hit tests or the intermediate bone updates inside a new pose.
 class BotRoot extends THREE.Group {
+  _poseRoot = new THREE.Matrix4();
+
+  markBody(frame, pivot) {
+    this._drawFrame = undefined;
+    this._poseFrame = frame;
+    this._poseRoot.copy(this.matrixWorld);
+    this._posed = pivot;
+  }
+
   updateMatrixWorld(force) {
     const frame = this.parent?._botDrawFrame;
     if (frame !== undefined && frame === this._drawFrame) return;
-    super.updateMatrixWorld(force);
+    if (frame !== undefined && frame === this._poseFrame) {
+      // The full pose already propagated the body. The root and attached
+      // props can still change, including the carried mag after hand IK.
+      this.updateWorldMatrix(false, false, force);
+      const skip = this.matrixWorld.equals(this._poseRoot) ? this._posed : null;
+      for (const child of this.children) if (child !== skip) child.updateMatrixWorld(true);
+    } else super.updateMatrixWorld(force);
+    this._poseFrame = undefined;
     this._drawFrame = frame;
   }
 }
@@ -950,6 +966,7 @@ export class Character {
   // ---------------- events ----------------
   onSpawn(bot) {
     this.deadTime = 0; this._hidden = false;
+    this.root._drawFrame = this.root._poseFrame = undefined;
     this._resetFootContacts();
     this.dying = null;
     this.mixer.stopAllAction();
@@ -1023,6 +1040,7 @@ export class Character {
     if (this.magsDropped.length) this._updateDroppedMags(dt);
     const root = this.root;
     this._frame++;
+    root._poseFrame = undefined;
     root.position.copy(bot.position);
     if (!bot.alive) { this._updateDead(dt, bot); return; }
     root.position.y += bot.jumpY || 0;
@@ -1143,7 +1161,7 @@ export class Character {
 
   /** Can also be called on reveal, after the camera moves but before drawing the bot. */
   updatePose(bot) {
-    this.root._drawFrame = undefined; // a reveal can resample between camera passes
+    this.root._drawFrame = this.root._poseFrame = undefined; // a reveal can resample between camera passes
     const wasHidden = this._hidden;
     const interval = this._lodInterval(bot);
     if (this._hidden && !wasHidden) {
@@ -1487,6 +1505,7 @@ export class Character {
     root.updateMatrixWorld(true);
     this._matrixFrame = this._frame;
     if (rw !== undefined) this._updateMag(bot, rw);
+    if (!this.player && bot.game?.frame !== undefined) root.markBody(bot.game.frame, this.pivot);
   }
 
   _refreshArm(sh, arm, fore, hand) {
