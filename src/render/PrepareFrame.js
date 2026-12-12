@@ -25,7 +25,10 @@ export async function waitForUploads(gl, budget = 5000, current) {
 // without creating an animation mixer, a physics actor or a shadow caster.
 export async function prepareFrame(game, keys) {
   const { renderer: view, charTemplate, viewmodel, materials } = game;
-  const r = view.renderer, gl = r.getContext();
+  const r = view.renderer, gl = r.getContext(), epoch = r.info;
+  // A restored context has fresh capabilities and cannot resume this launch.
+  const current = () => !game.recovery?.blocked && r.info === epoch;
+  if (!current()) return;
   const actor = charTemplate.scene.clone();
   const textures = new Set();
   const skin = m => {
@@ -44,7 +47,8 @@ export async function prepareFrame(game, keys) {
 
   // Let earlier world jobs drain while optional models stream in. On
   // software drivers compileAsync can complete long before the GPU.
-  await waitForUploads(gl);
+  await waitForUploads(gl, 5000, current);
+  if (!current()) return;
   // Props reuse the same materials and attributes after geometry batching.
   // Once geometry is ready, use the published roster. Its only visual
   // can be a fallback outside the usual model list.
@@ -64,20 +68,22 @@ export async function prepareFrame(game, keys) {
     if (r.shadowMap?.enabled) jobs.push(r.compileAsync(actorShadows(view), view.camera));
     await Promise.all(jobs);
   } finally {
-    r.setRenderTarget(target, face, mip);
+    if (r.info === epoch) r.setRenderTarget(target, face, mip);
   }
 
   // Three r186 queries the program log, uniforms and attributes lazily
   // together. Pay that cost here and yield to the loading UI between batches.
-  await inBatches(r.info.programs, program => program.getUniforms());
-  await inBatches(textures, texture => r.initTexture(texture));
+  await inBatches(epoch.programs, program => program.getUniforms(), current);
+  await inBatches(textures, texture => r.initTexture(texture), current);
+  if (!current()) return;
   // A material-only compile skips postprocessing and depth passes. Draw
   // once before a scope or probe can sample the global shadow map.
   view.render(0);
-  await waitForUploads(gl, view.gpuInfo?.software ? 10000 : 5000);
+  await waitForUploads(gl, view.gpuInfo?.software ? 10000 : 5000, current);
   // Most late arrivals are ready by the end of the first draw. Never
   // wait here for the network or for models the range doesn't use.
-  await prepareStreamedProps(game);
+  await prepareStreamedProps(game, current);
+  if (!current()) return;
   // Allocate the scratch objects before the roster seeds its simulation.
   // No target storage is allocated until the first actual bot match.
   if (needsActorPreview(view)) {
@@ -171,12 +177,14 @@ function actorShadows(view) {
   return scene;
 }
 
-async function inBatches(values, prepare) {
+async function inBatches(values, prepare, current) {
+  if (!current()) return;
   let start = performance.now();
   for (const value of values) {
     prepare(value);
     if (performance.now() - start > 6) {
       await new Promise(resolve => setTimeout(resolve, 0));
+      if (!current()) return;
       start = performance.now();
     }
   }

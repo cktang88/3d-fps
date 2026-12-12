@@ -113,6 +113,19 @@ test('compile with world lighting, upload both player slots and defer unused bot
   renderer.compileAsync = async (root, cam, world) => { if (!world) throw Error('bad program'); };
   await assert.rejects(prepareFrame(g, []), /bad program/);
   assert.ok(bound[0] === prev && bound[1] === 2 && bound[2] === 3);
+
+  // Context loss may be followed by restoration while awaiting the compiler.
+  for (const restored of [false, true]) {
+    log.length = uploads.length = 0;
+    g.recovery = { blocked: false };
+    renderer.compileAsync = async () => {
+      if (restored) renderer.info = { programs: [] };
+      else g.recovery.blocked = true;
+    };
+    await prepareFrame(g, []);
+    assert.deepEqual(log, []);
+    assert.deepEqual(uploads, []);
+  }
 });
 
 test('late models finish world programs without uploading images or holding the target across a yield', async () => {
