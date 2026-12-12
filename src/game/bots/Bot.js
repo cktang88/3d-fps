@@ -34,6 +34,8 @@ const wrapYaw = (angle) => THREE.MathUtils.euclideanModulo(angle + Math.PI, 2 * 
 
 // Reports above or below a solid floor belong to different patrols.
 const nearReport = (p, report) => Math.abs(p.y - report.y) <= 1.5 && p.distanceToSquared(report) < 15 ** 2;
+// The courtyard's open container is out of sight of most perimeter slots.
+const CONTROL_CONTAINER = new THREE.Vector3(-2, 0.16, 3);
 
 /**
  * Bot = perception + memory + utility-scored goal selection + small action FSM + aim model.
@@ -84,6 +86,7 @@ export class Bot {
     this.previousPatrol = null;
     this.responding = false;
     this.controlRole = null;
+    this.contestTime = this.searchUntil = 0;
     this.holdUntil = this.reportUntil = 0;
     this.grenades = 1;
     this.jumpY = 0; this.jumpV = 0;
@@ -119,6 +122,7 @@ export class Bot {
     this.previousPatrol = null;
     this.responding = false;
     this.controlRole = null;
+    this.contestTime = this.searchUntil = 0;
     this.holdUntil = this.reportUntil = 0;
     this._lastTarget = null;
     this._moveMode = null;
@@ -407,6 +411,7 @@ export class Bot {
   setGoal(goal) {
     this.goal = goal;
     this.responding = false;
+    this.contestTime = 0;
     this.goalTimer = 0;
     if (goal === 'cover') this.coverPos = this.findCover();
     if (goal === 'patrol' || goal === 'control') this.moveTarget = null;
@@ -486,7 +491,21 @@ export class Bot {
       case 'control': {
         const control = g.mode.control;
         if (!control) { this.setGoal('patrol'); break; }
-        if (!this.moveTarget || this.goalTimer > 25 || (this.holdUntil && g.time >= this.holdUntil)) {
+        // After a sustained contest without contact, one occupant checks the
+        // container. Use the public objective state and a fixed map location.
+        const unseenContest = control.status === 'contested' && !visible;
+        this.contestTime = unseenContest && control.contains(this.position) ? this.contestTime + dt : 0;
+        if (this.contestTime >= 5) {
+          this.contestTime = 0;
+          const covered = g.bots.some((b) => b.alive && b.team === this.team
+            && (b.searchUntil > g.time || (b.goal === 'control' && b.moveTarget === CONTROL_CONTAINER)));
+          if (!covered && control.contains(CONTROL_CONTAINER)) {
+            this._startRoute(CONTROL_CONTAINER);
+            this.searchUntil = g.time + 12;
+          }
+        }
+        if (!this.moveTarget || this.goalTimer > 25 || (this.holdUntil && g.time >= this.holdUntil)
+          || (!unseenContest && this.moveTarget === CONTROL_CONTAINER)) {
           this._startRoute(this._controlPoint(control));
         }
         if (this.moveTarget && this.position.distanceToSquared(this.moveTarget) < 1) {

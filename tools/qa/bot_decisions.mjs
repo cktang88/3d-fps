@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Bot } from '../../src/game/bots/Bot.js';
 import { Match } from '../../src/game/Match.js';
+import { Player } from '../../src/game/Player.js';
 import { loadDepot } from './depot_fixture.mjs';
 
 const game = await loadDepot();
@@ -16,23 +17,25 @@ game.audio = { footstep() {} };
 const match = new Match(game);
 const dt = 1 / 30;
 
+function deploy(team, { pos, yaw }) {
+  const b = new Bot(game, team);
+  const start = game.nav.closest(pos);
+  b.agent = game.nav.addAgent(start);
+  b.spawn(start, yaw);
+  return b;
+}
+
 function roster(...teams) {
   for (const b of game.bots ?? []) game.nav.removeAgent(b.agent);
-  game.bots = game.actors = teams.flatMap((team) => game.level.spawns[team].slice(1, 7).map(({ pos, yaw }) => {
-    const b = new Bot(game, team);
-    const start = game.nav.closest(pos);
-    b.agent = game.nav.addAgent(start);
-    b.spawn(start, yaw);
-    return b;
-  }));
+  game.bots = game.actors = teams.flatMap((team) => game.level.spawns[team].slice(1, 7).map((slot) => deploy(team, slot)));
   return game.bots;
 }
 
-function step() {
+function step(updateControl = true) {
   game.time += dt;
   game.nav.update(dt);
   for (const b of game.bots) b.update(dt);
-  if (game.mode.control) match.updateControl(dt);
+  if (updateControl && game.mode.control) match.updateControl(dt);
 }
 
 for (const team of [0, 1]) {
@@ -148,3 +151,43 @@ assert(!runner.target && !runner.memory.size, 'the report exposed a hidden actor
 runner.update(dt);
 assert(!runner.responding, 'volunteer still assigned after arrival');
 console.log('Single volunteer reached the upper office from the room below.');
+
+// Only the public status is supplied here. No opposing actor exists to query.
+const zone = game.mode.control = match.beginControl();
+const defenders = roster(1);
+defenders[0].spawn(at(3, 0, 3), 0);
+defenders[1].spawn(at(4, 0, 6), 0);
+const container = new THREE.Vector3(-2, 0.16, 3);
+const checking = (b) => b.moveTarget?.distanceToSquared(container) < 0.25;
+zone.status = 'contested';
+for (let i = 0; i < 6 / dt; i++) {
+  step(false);
+  const count = defenders.filter(checking).length;
+  assert(count <= 1 && (i * dt >= 4.9 || !count), 'team crowded the container or searched too early');
+}
+assert.equal(defenders.filter(checking).length, 1, 'no volunteer after a sustained contest');
+assert(defenders.every((b) => !b.target && !b.memory.size), 'contest invented a contact');
+zone.status = 'enemy';
+step();
+assert(!defenders.some(checking), 'continued a search after the contest ended');
+
+// A silent player against the back wall used to freeze the score for over 75s
+// in this 1v1. Exercise actual sight checks, movement and control membership.
+roster();
+seed = 2991;
+game.mode.control = match.beginControl();
+const occupant = game.player = new Player(game);
+occupant.spawn(new THREE.Vector3(-4.17, 0.18, 1.62), 0);
+game.physics.step(dt);
+const seeker = deploy(1, { pos: game.level.spawns[1][3].pos, yaw: 0 });
+game.bots = [seeker];
+game.actors = [occupant, seeker];
+let entered, checked = false;
+for (let i = 0; i < 40 / dt; i++) {
+  step();
+  if (game.mode.control.status === 'contested') entered ??= game.time;
+  checked ||= checking(seeker);
+  if (seeker.memory.get(occupant)?.spotted) break;
+}
+assert(checked && seeker.memory.get(occupant)?.spotted && game.time - entered < 15, 'silent occupant deadlocked the point');
+console.log(`One volunteer checked the container. Solo bot spotted the occupant after ${(game.time - entered).toFixed(1)}s of contest.`);
