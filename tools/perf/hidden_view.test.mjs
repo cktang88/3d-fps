@@ -322,3 +322,66 @@ test('a delayed, paused, hidden or obsolete probe read cannot trip the failure l
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(vm._probeErr, 1);
 });
+
+test('a stationary eye reuses the world probe while a turn rotates its lighting', async () => {
+  const { game, frames, vm } = fixture();
+  const camera = game.renderer.camera;
+  let reads = 0;
+  game.renderer.renderer.readRenderTargetPixelsAsync = async (target, x, y, w, h, data) => {
+    reads++;
+    data.fill(0x3c00, 0, w * w * 4); // +X face is white.
+  };
+  assert.equal(frames(12).probe, 6);
+  await new Promise(resolve => setImmediate(resolve));
+  frames(1);
+  const world = vm.shTarget.coefficients[3].clone();
+  assert(world.x > 0.7);
+  assert(vm.vmProbe.sh.coefficients[3].equals(world));
+  camera.rotateY(Math.PI);
+  camera.position.y += 0.03;
+  assert.equal(frames(100).probe, 0, 'a turn or idle bob caused a fresh capture');
+  assert(vm.vmProbe.sh.coefficients[3].distanceTo(world.negate()) < 1e-6);
+  assert.equal(reads, 1);
+  assert.equal(frames(32).probe, 6, 'local scene lights should eventually refresh');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 2);
+});
+
+test('movement, an indoor threshold or crossing a shadow ends probe reuse at the normal cadence', async () => {
+  for (const quality of [1, 2]) {
+    const { game, frames, vm } = fixture(quality);
+    game.renderer.renderer.readRenderTargetPixelsAsync = async (target, x, y, w, h, pixels) => pixels.fill(0x3c00);
+    const cadence = vm.probeEvery;
+    const duration = 6 * cadence;
+    assert.equal(frames(duration).probe, 6);
+    for (const change of [
+      () => { game.renderer.camera.position.z += 0.2; },
+      () => { game.level.isIndoors = () => true; },
+      () => { game.physics.raycast = () => ({ distance: 2 }); },
+    ]) {
+      await new Promise(resolve => setImmediate(resolve));
+      const delay = vm.probeInterval * 60;
+      assert.equal(frames(delay - 1).probe, 0);
+      change();
+      assert.equal(frames(duration + 8).probe, 6, 'missed refresh at quality ' + quality);
+      assert(vm.probeCams.every(c => c.position.equals(game.renderer.camera.position)));
+    }
+  }
+});
+
+test('a pulse in a middle face refreshes promptly and a clean sweep can rest again', async () => {
+  const { game, vm, frames } = fixture();
+  const slot = { src: { userData: { transient: true } }, light: { intensity: 0 } };
+  game.lightPool = { slots: [slot] };
+  game.renderer.renderer.readRenderTargetPixelsAsync = async (rt, x, y, w, h, data) => data.fill(0x3c00);
+  assert.equal(frames(4).probe, 2);
+  slot.light.intensity = 1;
+  assert.equal(frames(2).probe, 1);
+  slot.light.intensity = 0;
+  assert.equal(frames(6).probe, 3);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(frames(30).probe, 6);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(frames(65).probe, 0);
+  assert(vm.shTarget);
+});

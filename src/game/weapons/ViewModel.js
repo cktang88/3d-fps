@@ -21,6 +21,8 @@ import { PlayerBody } from '../PlayerBody.js';
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const HOLSTER_TIME = 0.17;
 const PROBE_LAYER = 4; // render layer for the viewmodel light probe
+const PROBE_STILL_INTERVAL = 2; // seconds between sweeps at one eye position
+const PROBE_EPSILON = 1e-8; // don't postpone an exact refresh boundary by a full face interval
 const PROBE_OUTDOOR_LUM = 0.16; // probe luminance that counts as full daylight for the viewmodel
 // UAL2 "OverhandThrow" (CC0) wind-up mirrored onto the left hand in view space.
 // The original full-body follow-through exceeds the first-person arm span.
@@ -2270,13 +2272,35 @@ export class ViewModel {
     this.probeTimer -= dt;
     this._probeTick = (this._probeTick + 1) % this.probeEvery;
     // Keep all six faces intact until their shared readback completes.
-    if (this._probeBusy || this._probeTick || this.probeTimer > 0) return;
+    if (this._probeBusy || this._probeTick) return;
+    if (!this.probeFace && this.probeTimer > PROBE_EPSILON) {
+      // A change of position or light zone can start a fresh sweep as
+      // soon as the ordinary cooldown has elapsed.
+      if (this.probeTimer > PROBE_STILL_INTERVAL - this.probeInterval + PROBE_EPSILON) return;
+      // These views face the world axes, so even a full turn can reuse the
+      // same diffuse light. Direct lights and shadows still update live.
+      if (this.shTarget && !this._probeErr && !this._probePulse && this._probeSun === this._sunTarget &&
+          this._probeIndoor === this._indoor && this.probeCams[0].position.distanceToSquared(eye) < 0.1 ** 2) return;
+    }
     if (!this._probeTagged) this._tagProbeLayer();
     // A cube spans several frames. Crossing a doorway mid-capture must not mix two rooms.
     if (this.probeFace === 0) {
+      this._probePulse = false;
+      this._probeIndoor = this._indoor;
+      this._probeSun = this._sunTarget;
       for (const c of this.probeCams) c.position.copy(eye);
     }
     const c = this.probeCams[this.probeFace];
+    // A pulse baked into any one of the six faces must fade on the normal
+    // schedule, even if the eye stays still after the light goes out.
+    const slots = this.game.lightPool?.slots;
+    if (!this._probePulse && slots) {
+      for (const { src, light } of slots) {
+        if (!src?.userData.transient || !(light.intensity > 0)) continue;
+        this._probePulse = true;
+        break;
+      }
+    }
     c.updateMatrixWorld();
     const sm = r.shadowMap, au = sm.autoUpdate, nu = sm.needsUpdate;
     const prevT = r.getRenderTarget(), prevF = r.getActiveCubeFace?.() ?? 0, prevMip = r.getActiveMipmapLevel?.() ?? 0;
@@ -2293,7 +2317,7 @@ export class ViewModel {
     }
     this.probeFace = (this.probeFace + 1) % 6;
     if (this.probeFace !== 0) return;
-    this.probeTimer = this.probeInterval;
+    this.probeTimer = PROBE_STILL_INTERVAL;
     this._probeBusy = true;
     const epoch = this._probeEpoch;
     // Only one readback can be in flight. Reuse its 48 KiB buffer across captures.
