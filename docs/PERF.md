@@ -981,6 +981,111 @@ after each scope pass and requesting a desynchronized canvas. Neither
 reliably reduced stalls. The flush trial had a 721 ms game update and the
 canvas trial added a 2.46 s gap before the first zoom. Neither ships.
 
+#### Callback recovery and upload measurements
+
+Run `lost_frame.json` on a fresh page. The Range test replaces the callback
+queue and clock, then drops a scheduled callback. It uses the live game
+update and suppresses drawing during the synthetic steps. On visibility
+return, a persisted page restore or a document resume, the loop requests a
+fresh frame. After five visible seconds without a callback, a new key or
+pointer press can request one replacement. Additional presses cannot cancel
+that replacement. A late delivery from the old chain cannot advance play.
+All five cases left one pending callback, cleared held input on hide and
+resumed with 0 and 16 ms of game time. This covers a lost request. It cannot
+recover a blocked event loop or force a graphics driver to present a frame.
+
+In a separate Low replay on software Chromium, 223 first-person buffer
+allocations accounted for 1,738,588 bytes on the first model draw and
+564,126 bytes on the second. Submission time was 0.7 and 16.5 ms respectively.
+One 272-byte call took 16.3 ms. These are browser call durations including
+scheduling and possible waits for prior work. There were no further buffer
+allocations for these models on the second trip. The two largest callback
+gaps, 2,026 and 1,136 ms, followed updates without a new buffer allocation
+in any pass. No extra shader programs appeared during the 48 updates.
+A separate Auto Medium run with `perf_first_use_medium.json` showed a
+3,468 ms gap before callback 4 with 138 page timer ticks, also with no
+program increase. The reported permanent freeze still needs a hardware trace.
+
+#### Render transfers and animation work
+
+| Workload | Prior work | Revised work | Check |
+| --- | ---: | ---: | --- |
+| Live billboard uploads, nine pools over 240 steps | 9,120 writes | 2,160 writes | 860,910 consumed float components matched |
+| All buffer updates, 48 Low submissions | 995 calls, 869,184 bytes | 195 calls, 732,452 bytes | Same player poses, no new programs in either run |
+| Cached sun depth, one 4096² team start | 2,618,903 texels | 962,629 texels | 24 draws and 83,573 triangles each |
+| Joint bounds, 1,200 Low simulation ticks | 262 ms | 151 ms | Isolated median CPU time across seven alternating trials |
+
+`instance_updates.test.mjs` uses Three's actual update code with simulated
+GL buffers. Position, size, rotation, tile and color now share a single
+interleaved buffer per pool. Ambient pools include emission. Only stretched
+billboards transfer velocity. Sorting and compaction finish before publishing
+the live prefix. A separate deterministic comparison spawned one particle
+per pool per step, cycling through 30, 60, 120, 144 and 240 Hz. It excluded
+the unused velocity field. Bytes submitted fell from 4,153,404 to 3,443,640.
+
+The two `perf_first_use_particles.json` runs measured all buffer updates,
+including unrelated scene data. Randomized effects differed. Total draw
+counts were 11,356 and 11,354. The longest callback gaps were 1,818 and
+1,652 ms. This is evidence of fewer transfers, with insufficient timing
+samples to establish a frame-rate improvement. Run `particle_winding.json`
+and `perf_distant_visibility.json` to check visibility in both cameras.
+
+The sun pass groups previous dynamic writes by their horizontal center in
+light space. Each caster stays entirely in one group even when it spans the
+middle. A second blit must save at least 1,048,576 texels and halve the
+copy area after padding. Other frames keep the single rectangle. Unknown
+draw types keep the full restore. In `perf_shadowrect.json` all 119,537,664
+depth samples matched a full redraw across nine cases including movement,
+removal and resolution changes. The CPU comparison used a fixed light and
+20,065 skinned draws. All bounds matched the eight-corner calculation,
+including the accumulated restore rectangle. Projective transforms keep
+the original calculation.
+
+One rig replayed 6,588 Low Control movement inputs with the mixer disabled.
+Across 17 paired sweeps, reusing per-actor weights in selection order
+reduced median thread CPU time from 11.93 to 5.89 ms per sweep. A separate
+seven-pair Node measurement with an enlarged nursery and forced collection
+before each sweep found median young-generation growth of 21.9 and 2.1 MB.
+This measures short-lived allocations. It excludes mixer evaluation and
+does not measure retained memory. Both `actor_matrices.mjs --verify` and the same command with `--low`
+retained the original pose digest and 773,586 track evaluations at `9cf5415`.
+
+#### Ambient occlusion buffers
+
+In eight Medium views, the depth-writing transparent mask had no writers.
+A clear gave the same result as copying depth and traversing the scene.
+All 460,800 HDR pixels matched. Substituting the wrong depth changed
+274,598 pixels. The shortcut depends on the depth bias and equality
+comparison in N8AO 2.0.1. Unrecognized depth configurations and possible
+writers keep the full pass.
+
+Both mask samplers read a uniform clear through normalized coordinates.
+Until the first possible writer appears the target can stay at 1×1.
+In a High replay the first writer caused a single expansion to 239×135
+and covered 724 pixels. Removing it kept the allocation. On a resize
+and another Low → High switch the full target followed the new 320×180
+size. Low made no AO submissions. Across seven active views all 327,195
+HDR pixels matched a full-size reference. A deliberately incorrect
+depth input changed 190,994. The one-texel path avoids the full color
+and depth attachments, about 23.7 MiB at internal 1080p assuming four
+bytes per depth sample. No extra target is allocated for the comparison
+in ordinary play.
+
+Where the internal HDR and composer output targets are compatible, the AO
+pass also writes directly to the output. This avoids a full-screen copy
+and a separate RGBA16F color attachment. At 320×180 that attachment
+would use 450 KiB, at 1920×1080 about 15.8 MiB. A previous fallback can
+keep a target allocated until resize or disposal. These are nominal image
+sizes, not measurements of total GPU memory.
+
+Run `perf_ao_output.json` for a direct, reference, direct sequence at
+320×180 and 239×135 internally. The forced reference includes the original
+linear sampling step. In three runs, 102, 87 and 89 of 1,028,656 final
+pixels changed. The largest channel differences were 4, 5 and 4 out of
+255. Repeated direct draws matched. The checks include the draw delta, an
+intentionally incorrect depth input and target restoration. The explicit
+readbacks make this unsuitable for timing.
+
 #### Foreground geometry on Low
 
 Run `node tools/perf/bake_foreground.mjs --check` after changing assets.
@@ -1306,9 +1411,24 @@ At (−2.4, 0, 32), with seed 12018, a follower stalled at the jamb after the
 player left. For a blocked turn on the original route, local steering now
 resumes once the player clears the doorway. The 45 Hz backward exit in
 `door_queues_traversal.mjs` finished in 4.41 s, down from 14.74 s. All
-720 fixed routes now finish within seven seconds. A separate 46 Hz
-replay with the same seed still blocks three bots. The first opposing
-follower resumes before the lead clears. See the [queue](QA_REPORT.md#queue-in-priority-order).
+720 fixed routes finished within seven seconds. A separate 46 Hz
+replay with the same seed still blocked three bots at that stage.
+
+In narrow doorways the follower now gives the opposing lead time to
+step away from the jamb after the player has passed. At 46 Hz and seed
+12018 the last arrival took 4.11, 4.33 and 4.11 s after holds of 114,
+115 and 116 ticks respectively. All 720 fixed controls passed. Their
+95th percentile fell from 5.59 to 5.54 s. The largest individual delay
+was 0.93 s. A player turning at a shallow angle can still cross the
+waiting spot, so bots also predict where that path will meet the queue.
+A later reversal can cross the follower's lane after the initial
+sidestep. The follower keeps that lane free until the crossing finishes.
+All 618 shifted approaches in three sweeps finished without contact.
+In a separate set of 96 wider starts near the desk, contact or deadline
+failures fell from 35 to nine. Five missed the seven-second deadline, down from 14. One
+existing contact at +0.11 radians worsened by about 9 mm. All 720 fixed
+routes kept their prior arrivals through this last change. See the
+[queue](QA_REPORT.md#queue-in-priority-order) for the remaining checks.
 
 A repeated sweep of 70 patrols had no player overlaps. The longest
 interval with less than 0.25 m of movement while pursuing distant goals

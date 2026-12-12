@@ -85,6 +85,19 @@ outer cuff no longer narrows as sharply. A thin seam remains. The
 movement check covers four angled poses with and without the laser,
 plus six separate thumb compression measurements on the default grip.
 
+The next pass eased the cuff rotation across the two twist joints
+nearest the wrist. Six 816×459 CPU projections per field of view
+cover idle and both inspection holds, with and without the laser.
+Pixels on severely distorted wrist triangles fell from 2,452 to 258
+at 40°, 2,078 to 179 at 52° and 1,087 to 117 at 70°. Across 216 reload
+samples at 52° the total fell from 21,717 to 5,947. Some individual
+frames worsened. At 40° on the laser variant, tactical tick 84 rose
+from 194 to 283. The hand, fingers and moving prop retained their
+transforms in 5,712 paired updates. In-game checks at 70° idle and
+40° tactical tick 87 showed a modest change at the bottom edge.
+The stitched seam is still visible. See `vss_cuff_motion.mjs` for
+the joint and triangle checks, including hidden faces.
+
 | Empty reload at 1088×612 | Tick 85 | Tick 86 | Tick 87 |
 | --- | ---: | ---: | ---: |
 | Severe pixels before | 1,375 | 1,441 | 1,096 |
