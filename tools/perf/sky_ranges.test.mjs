@@ -81,5 +81,12 @@ test('sky trims one indexed draw without losing visible triangles across cameras
   check(scope, 2.84, 0.23, true);
   check(probe, 0.95, -0.4);
   check(main, 0.3, 0.28);
+
+  // The 120° world slider is horizontal at 16:9. Wider screens keep that vertical FOV.
+  const vertical = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(Math.PI / 3) / (16 / 9)));
+  const wide = new THREE.PerspectiveCamera(vertical, 32 / 9, 0.05, 1500);
+  check(scope, 2.84, 0.23, true);
+  const upward = check(wide, 2.84, 1.47);
+  assert.ok(upward > 0 && upward < indices.length / 3, 'ultrawide view trims a transformed dome after an interrupted scope');
   assert.ok(indices.every((value, i) => g.index.array[i] === value), 'original index order is preserved');
 });
