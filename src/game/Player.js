@@ -282,7 +282,7 @@ export class Player {
       if (this.tryMantle(true)) return;
       if (this.sliding && nearGround) {
         this._endSlide();
-        this._jump(1.0);
+        if (this.canStand(MOVE.crouchHeight)) this._jump();
       } else if (this.grounded || coyote) {
         if (this.crouching) { if (!(holdCrouch && cmd.crouchHeld) && this.canStand()) this.crouching = false; }
         else this._jump();
@@ -326,9 +326,12 @@ export class Player {
     this.velocity.y -= MOVE.gravity * dt * 0.5;
 
     // --- Height (crouch / slide) ---
-    const targetH = this.prone ? MOVE.proneHeight : this.sliding ? MOVE.slideHeight : this.crouching ? MOVE.crouchHeight : MOVE.standHeight;
+    // A slide can stop under a stair too low for a normal crouch. Keep the
+    // shorter capsule and eye until we move clear, with normal crouch controls.
+    const tucked = this.sliding || (this.crouching && this.height === MOVE.slideHeight && !this.canStand(MOVE.crouchHeight));
+    const targetH = this.prone ? MOVE.proneHeight : tucked ? MOVE.slideHeight : this.crouching ? MOVE.crouchHeight : MOVE.standHeight;
     if (targetH !== this.height) this.setHeight(targetH);
-    this.eyeHeight.target = this.prone ? MOVE.eyeProne : this.sliding ? MOVE.eyeSlide : this.crouching ? MOVE.eyeCrouch : MOVE.eyeStand;
+    this.eyeHeight.target = this.prone ? MOVE.eyeProne : tucked ? MOVE.eyeSlide : this.crouching ? MOVE.eyeCrouch : MOVE.eyeStand;
     this.eyeHeight.update(dt);
 
     // --- Lean (Q/E) with wall check ---
@@ -436,6 +439,14 @@ export class Player {
       if (len < 0.001) continue;
       const nx = x / len, nz = z / len;
       const into = Math.min(0, vx * nx + vz * nz);
+      // Do not let a sloped ceiling wedge the capsule against the floor.
+      // Keep lateral travel so the player can strafe along the low edge.
+      if (this.wasGrounded && this.grounded && contact.normal1.y < -0.1 && into < 0) {
+        const push = Math.min(0, m.x * nx + m.z * nz);
+        m.x -= push * nx;
+        m.z -= push * nz;
+        m.y = Math.max(0, m.y);
+      }
       vx -= into * nx;
       vz -= into * nz;
     }
