@@ -710,6 +710,14 @@ through allocation and transfer, then 68 ms generating mipmaps. Query
 boundaries can perturb scheduling. The game keeps the original texture,
 filtering and lazy creation.
 
+In a separate paired SwiftShader run, an explicit DataTexture upload
+matched all 8,388,604 bytes across the 11 sRGB mip levels. Reading the
+canvas back first blocked JavaScript for 129.8 ms. Submission took
+another 5.0 ms versus 0.5 ms for the existing path. The graphics query
+also grew from 138 to 203 ms. Six updates through the final fence took
+4.65 s with the existing path and 5.11 s with the candidate. Work before
+the drain varied slightly between runs. We kept the canvas upload.
+
 #### Memory and first use
 
 The burned sedan ships optional reduced color and shadow indices in
@@ -1967,8 +1975,18 @@ in 208 runs.
 On another 216 angled starts, contacts fell from 90 to 11. Some
 previously clear routes took up to 1.51 s longer. Peak speed increased
 in 63 of 216 runs. Two 240 Hz approaches with 0.24 rad of extra yaw
-rose from 4.9 m/s to 8.04 and 8.35 m/s for one tick. Longer sidesteps can still displace a bot
-by 80 mm in one tick.
+rose from 4.9 m/s to 8.04 and 8.35 m/s for one tick.
+
+A long lateral step can exceed the navigation forecast's 25 cm cap.
+The bot now brakes earlier if the player moves sideways and there is
+still a full forecast interval before they pass. At seed 2029, x = 33.875,
+yaw π and a 1.1 s delay, step 0.62 m toward +x at 1.47 s. Overlap of
+341 mm at 120 Hz and 59 mm at 240 Hz became 179 and 204 mm of clearance.
+The earlier 648 crossings, 48 under-deck and 216 angled controls were
+unchanged. In 288 release variants, overlaps over 5 mm fell from 74 to
+42 and peak speed from 19.10 to 7.56 m/s. Some short steps now delay
+the bot by up to 1.5 s. A separate 240 Hz replay at yaw π + 0.04 and
+1.46 s still has 56 mm of overlap and a one-tick spike to 18.98 m/s.
 
 #### Streaming live effects
 
@@ -2104,6 +2122,38 @@ estimates do not measure GPU time or account for branch divergence.
 | (34.5, 4.5, 0) | Low | 10,627 | 7,526 |
 | (34.5, 4.5, 0) | Medium | 42,490 | 32,460 |
 
+#### Static weather quads on software renderers
+
+On paced Chromium SwiftShader the rain, dust motes, embers and ground
+splashes submitted thousands of tiny instances twice, once for world
+color and once for the transparency mask. Software devices now use one
+indexed mesh per system with four copies of the original seed per quad.
+Hardware still uses instancing. Each preset selects a prefix in the same
+order, including zero splashes on Low. No vertices change during play.
+
+At the maximum 7,740 quads the expanded position, seed and index
+buffers use 959,760 bytes versus 124,080 with instancing. The extra
+835,680 bytes per copy buy lower software draw costs. These are buffer
+sizes, excluding browser and driver overhead.
+
+We measured the sum of eight elapsed graphics queries per update on
+manual Medium at 478×269 in the Range. Across six updates, median
+weather time was 30.49 ms with instancing and 4.04 ms in the production
+expanded path. A same-build diagnostic that swapped geometry at runtime
+measured 4.00 ms expanded and 67.81 ms instanced. The instanced repeat
+had unusually slow draws in other passes too. Both layouts kept 146
+programs, the same triangle counts for the weather and 649 total draws
+over the six updates. Per-draw queries can perturb scheduling. In the
+two production runs Play through the final fence took 4.27 and 4.78 s.
+These runs establish a local cost reduction only.
+
+On the same software renderer, `perf_weather_geometry.json` compared
+each of the four effects and the combined image across nine views and
+all four presets. The two layouts matched across 5,786,190 HDR pixels
+in 45 pairs. The isolated layers covered 27,548 rain, 118 mote, 38 ember
+and 54 splash pixels. The test restores splashes after switching to Low.
+Use `particle_winding.json` to verify orientation and roof coverage.
+
 #### Floor and step contact during long frames
 
 In `ground_drift_motion.mjs`, a tilted contact on Depot's flat base can
@@ -2182,8 +2232,24 @@ taller crate approaches were unchanged.
 In a separate synthetic sweep over gaps of 250–375 mm, checking only
 the centre left 61 of 624 legal crossings unfinished after about
 0.78 s. The trailing ray restored all 624. On 455 and 465 mm obstacles,
-all 1,248 results matched the original behaviour, including **129
-crossings above the 450 mm step limit** that remain unresolved.
+that change still allowed 129 of 1,248 approaches to cross above the
+450 mm step limit.
+
+A rounded contact at a high box edge can look like a walkable slope.
+On head-on stops, the controller now retains the vertical face contact
+when the lip on the same box exceeds the limit. The manual probe also
+checks a high lift after a floor-only sweep. All 1,248 raised approaches
+now stop. The 624 legal crossings and 186 maximum-height controls kept
+their previous results. A separate set of 1,152 trials reduced straight
+over-height crossings from 48 to zero and angled ones from 146 to 99
+at yaw −0.07 or +0.18 radians. No legal crossings regressed in that set.
+
+Across 1,098 stacked-crate runs, peak vertical camera movement fell
+from 100.3 to 89.3 mm without changing access. The 73,566 updates used
+120,837 sweeps and 76,927 contact reads, up from 120,509 and 74,611.
+The 306 legal pallet runs took one additional contact read in total.
+Movement, camera results and query counts matched across the separate
+168,483 ordinary movement samples.
 
 #### Landing late in a frame
 
@@ -2349,6 +2415,11 @@ Resume, a visible tab return and a live Range reset. Stored reports and
 old callbacks cannot initiate recovery. If the browser stops delivering
 **all** callbacks or JavaScript stops running, this mechanism cannot
 restart the browser.
+
+A transient update error used to clear monitoring for the callback
+already scheduled to follow it. After successful input cleanup the
+game now rearms the worker for that wait. `visibility.test.mjs` checks
+both a lost successor and a slow one that arrives before the probe.
 
 During startup, each parallel shader batch has a separate 60-second
 visible-time limit. The loader polls readiness without reading uniforms,
