@@ -569,6 +569,16 @@ export class CharacterTemplate {
   }
 
   async prepareBotModels(keys) {
+    // Game shares one preparation promise across menu, Play and rematches. Warm
+    // both caches on a detached clone, yielding between the two mesh batches.
+    // addMergedShadowProxy mutates the hierarchy, so never use the source rig.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const model = SkeletonUtils.clone(this.scene);
+    model.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    addMergedShadowProxy(model, 2000);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    new DistanceLod(model, 0.3, 0.01);
+
     // A respawn can select a model absent from the initial roster. Fill the
     // geometry caches in separate menu tasks without keeping extra actors.
     for (const key of keys) {

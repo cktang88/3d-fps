@@ -108,7 +108,14 @@
       const forceProbe = historicalProbe && R.gpuInfo.software && presetProbe === 0;
       if (forceProbe) R.bench.probe = 2;
       R.applySettings();
-      if (!g._rigsReady) { await bounded(g.gunModels.loadRest(), label + ' assets', 60000); g._rigsReady = true; }
+      if (!g._rigsReady) {
+        // Current builds also prepare shared geometry. Older snapshots only loaded the assets.
+        if (g._prepareRigs) await bounded(g._prepareRigs(), label + ' geometry', 60000);
+        else {
+          await bounded(g.gunModels.loadRest(), label + ' assets', 60000);
+          g._rigsReady = true;
+        }
+      }
       let state = seed;
       w.Math.random = () => ((state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296);
       g.time = g.frame = 0;
