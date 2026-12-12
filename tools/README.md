@@ -124,6 +124,10 @@ stale bake costs performance, not correctness.
 
 ## Other
 
+- Run `node --expose-gc tools/perf/profile_models.mjs` to measure CPU memory retained by the model cache.
+  Use a fresh Node process on each revision. Compare mesh and track counts and the raw geometry and animation
+  hash before comparing memory. Images are stubs, so this excludes decoded pixels and GPU allocations.
+
 - `node tools/spray_sim.mjs [--json] [--runs N] [--weapons m4,ak] [--old <root>]`: headless spray test on the real
   Weapon / AimRecoil code (group sizes at 10 / 25 / 50 m). In-engine counterpart: `tools/qa/suites/w_spray.json`.
 - `node tools/shot.mjs <scenario> [outDir]`: legacy standalone screenshot harness (its own headless Chromium on
