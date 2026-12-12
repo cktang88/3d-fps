@@ -188,7 +188,7 @@ test('late models finish world programs without uploading images or holding the 
   assert.deepEqual(game.pendingPropKeys, []);
 });
 
-test('Low software draws the first roster once, offscreen, with cancellable GPU work', async t => {
+test('Low and Medium software draw the first roster once, offscreen, with cancellable GPU work', async t => {
   const doc = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', { value: { hidden: false }, configurable: true });
   t.after(() => {
@@ -238,18 +238,18 @@ test('Low software draws the first roster once, offscreen, with cancellable GPU 
     features: { name: 'Low' }, render() {}, resetFrameTiming() {} };
   const game = { bots, paused: true, renderer: view, viewmodel: { rigs: new Map() },
     charTemplate: { scene: new Group(), materials: { friendly: {} } } };
-  for (const variant of ['hardware', 'medium', 'abort', 'throw', 'restore', 'ok']) {
+  for (const variant of ['hardware', 'high', 'medium', 'abort', 'throw', 'restore', 'ok']) {
     mode = null;
     renderer.info = { ...renderer.info };
     view.gpuInfo.software = variant !== 'hardware';
-    view.features.name = variant === 'medium' ? 'Medium' : 'Low';
+    view.features.name = variant === 'high' ? 'High' : variant === 'medium' ? 'Medium' : 'Low';
     await prepareFrame(game, []);
     assert.equal(prepareRoster({ ...game, bots: [] }), undefined);
     assert.equal(prepareRoster({ ...game, _benchRunning: true }), undefined);
     assert.equal(prepareRoster({ ...game, started: true, paused: false }), undefined);
     mode = variant;
     const result = prepareRoster(game, abort.signal.aborted ? undefined : abort.signal);
-    if (mode === 'hardware' || mode === 'medium') {
+    if (mode === 'hardware' || mode === 'high') {
       assert.equal(result, undefined);
       continue;
     }
@@ -263,5 +263,5 @@ test('Low software draws the first roster once, offscreen, with cancellable GPU 
     assert.equal(stage.children.length, 0);
     assert.ok(sun.parent === scene && bots.every(({ model: m }) => m.root.parent === scene && m.weaponObj.parent === m.root));
   }
-  assert.deepEqual([draws, disposed, fences, release], [4, 4, 3, 3]);
+  assert.deepEqual([draws, disposed, fences, release], [5, 5, 4, 4]);
 });

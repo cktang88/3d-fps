@@ -80,7 +80,7 @@ export async function prepareFrame(game, keys) {
   await prepareStreamedProps(game);
   // Allocate the scratch objects before the roster seeds its simulation.
   // No target storage is allocated until the first actual bot match.
-  if (view.gpuInfo?.software && view.features?.name === 'Low') {
+  if (needsActorPreview(view)) {
     const { type, format, colorSpace } = view.composer.inputBuffer.texture;
     const camera = new THREE.PerspectiveCamera(65, 1, 0.05, 10);
     camera.position.set(0, 0.85, 2.5);
@@ -305,6 +305,11 @@ function uploadBatch(view, textures, canYield) {
 // One offscreen body and one copy of each active prop exercise driver pipelines
 // that linking alone can leave cold. Only the first software round needs it.
 const actorPreviews = new WeakMap();
+function needsActorPreview(view) {
+  const preset = view.features?.name;
+  return view.gpuInfo?.software && (preset === 'Low' || preset === 'Medium');
+}
+
 function drawActors(game, { scene, camera, rt }) {
   const view = game.renderer, r = view.renderer, sm = r.shadowMap;
   scene.fog = view.scene.fog;
@@ -350,7 +355,7 @@ export function prepareRoster(game, signal, deadline = Infinity) {
   const canYield = game.paused && !game.started;
   const batch = () => uploadBatch(game.renderer, textures, canYield);
   const epoch = r.info;
-  const preview = canYield && !game._benchRunning && game.renderer.features?.name === 'Low' && actorPreviews.get(epoch);
+  const preview = canYield && !game._benchRunning && needsActorPreview(game.renderer) && actorPreviews.get(epoch);
   try { if (!batch() && !preview) return; } catch (e) {
     if (!canYield) throw e;
     return Promise.reject(e);
