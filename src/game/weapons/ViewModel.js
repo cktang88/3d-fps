@@ -1310,7 +1310,8 @@ export class ViewModel {
         _k[0] += 5 * present; _k[1] += 4.5 * present; _k[2] -= 9 * present;
         // Draw the extended hands back to the authored hip depth during the handoff.
         // Keep both gloves inside the foreground band even when aim stays held.
-        const drawIn = phase(u, [0, 0.16]) * (1 - phase(u, [0.59, 0.78]));
+        // Keep the extended index inside the band until the hand has settled.
+        const drawIn = phase(u, [0, 0.16]) * (1 - phase(u, [0.59, 0.83]));
         _k[2] += 100 * (rig.hip.z * push - rig.ads.z) * adsE * drawIn;
       }
       if (pose.fade) for (let i = 0; i < 6; i++) _k[i] *= 1 - pose.fade;

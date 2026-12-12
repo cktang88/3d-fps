@@ -38,7 +38,6 @@ for (const slot of [0, 1]) for (const empty of [false, true]) {
   assert.equal(w.state, 'reload');
   let maximum = 0, carried = false;
   for (let i = 0; i < 300 && w.state === 'reload'; i++, g.update(dt)) {
-    if (i % 3) continue;
     const u = w.stateTime / w.stateDur;
     assert.equal(w.adsT, 1, label + ' released aim');
     camera.updateMatrixWorld(true);
