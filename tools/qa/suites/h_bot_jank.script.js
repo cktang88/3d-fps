@@ -7,6 +7,7 @@
   const SIM = window.__jankSeconds || 75, dt = 1 / 60; // 60 Hz: toe |vy| test is noisy at 30 Hz
   const TH = { stanceSlideP95: 0.03, stanceSlideWarn: 0.02, supportP95: 0.05, yawRateP99: 540, moveAimP95: 2, deathGroundLo: 0.6, deathGroundHi: 1.3, deathDisp: 0.3, deathJitter: 0.01, slideP95: 0.35, slideWarn: 0.2, ratioLo: 0.8, ratioHi: 1.25, popsPerMin: 6, twistDeg: 100, aimP90Deg: 10, handsApart: 0.95, handsApartT: 0.3, floatM: 0.15, sinkM: -0.1, floatT: 0.5, botBotM: 0.45, corpseS: 30 };
   out.thresholds = TH;
+  const heads = out.headPoses = { observed: 0, running: 0, inverted: 0 };
   Q.god(); Q.releaseAll();
   // Park the player out of the way (top of the guard tower) so bots fight each other.
   const park = [-48, 4.3, -40.5];
@@ -152,6 +153,16 @@
       if (m._hidden) { s.hiddenF = (s.hiddenF || 0) + 1; resetContacts(s); return; } // LOD-hidden: no aim/IK pass by design
       m.root.updateMatrixWorld(true);
       const B = m.bones;
+      // The head's local +Y axis points toward the crown. A negative
+      // vertical component caught a bad throw even with stable foot locks.
+      if (B.head) {
+        heads.observed++;
+        if (m.runMode) heads.running++;
+        if (B.head.matrixWorld.elements[5] < 0) {
+          heads.inverted++;
+          heads.first ??= { bot: i, time: Q.r(g.time, 3), action: m.oneShot?.name ?? b.goal };
+        }
+      }
       const feet = [wp(B.lFoot), wp(B.rFoot)], toesNow = [wp(B.lToe), wp(B.rToe)];
       const bodyV = Math.hypot(b.velocity.x, b.velocity.z);
       const validPose = !(m._lodAcc > 0 || b.jumpY > 0.01 || b.groundContact === false || !m.root.visible);
@@ -310,6 +321,7 @@
   if (Object.prototype.hasOwnProperty.call(g, 'onActorKilled')) delete g.onActorKilled;
   for (const b of bots) if (b._qaUpd) { b.update = b._qaUpd; delete b._qaUpd; }
   out.updateExceptions = excs.map((e, i) => e.length ? { i, e } : null).filter(Boolean);
+  if (heads.inverted) out.fails.push(`Head inverted on ${heads.inverted} live poses, first on bot ${heads.first.bot} at ${heads.first.time}s`);
   out.dumps = out.bots.map((r, i) => (r.aimP90 > 8 || r.moveAimP95 > 4 || r.supportP95 > 1) ? { i, dump: dumps[i] } : null).filter(Boolean);
   const agg = {}; S.forEach((s) => { for (const [c, a] of Object.entries(s.cls || {})) (agg[c] = agg[c] || []).push(...a); });
   const tot = Object.values(agg).reduce((t, a) => t + a.length, 0) || 1;

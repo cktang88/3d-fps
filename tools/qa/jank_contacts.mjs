@@ -14,6 +14,8 @@ function replay(frames) {
   const bind = [...Array(4).fill([0, 0, 0]), [0.3, 0.18, 0], [0, 0.18, 0.3], [0.11, 0.06, 0.11],
     [-0.25, 0.15, 0], [-0.12, 0.025, 0]];
   const root = new Group(), soles = bind.map(V);
+  bones.head = new Object3D();
+  root.add(bones.head);
   root.add(Object.assign(new Object3D(), {
     isSkinnedMesh: true, bindMatrix: new Matrix4(),
     skeleton: { bones: ['LeftFoot', 'LeftToe', 'RightFoot', 'RightToe'].map((name) => ({ name })) },
@@ -36,6 +38,7 @@ function replay(frames) {
         if (f.swap) bot.model = { ...model };
         bot.model.dying = f.dying; bot.model.lastHit = f.lastHit;
         bot.model._lodAcc = f.stale ? dt : 0; bot.model._hidden = !!f.hidden;
+        bones.head.rotation.x = f.flip ? Math.PI : 0;
         const left = f.left ?? 0, right = f.right ?? 0, lift = f.lift || 0;
         game.physics.raycast = (p, dir) => dir.y < 0 && !f.missing
           ? { point: new Vector3(p.x, p.x < 0 ? left : right, p.z) } : null;
@@ -53,8 +56,13 @@ function replay(frames) {
       }
     } };
   const result = runInNewContext(suite, { window: { __game: game, __qa: qa } });
-  return { ...result.bots[0], warn: result.warn, fails: result.fails, summary: result.deathSummary };
+  return { ...result.bots[0], warn: result.warn, fails: result.fails, summary: result.deathSummary, heads: result.headPoses };
 }
+
+const flipped = replay([{ flip: true, dead: true }, { flip: true, hidden: true }, {}, { flip: true }]);
+assert.equal(flipped.heads.observed, 2);
+assert.equal(flipped.heads.inverted, 1);
+assert(flipped.fails.some(m => m.includes('Head inverted')));
 
 const repeat = (n, f = {}) => Array(n).fill(f);
 const roll = replay(Array.from({ length: 12 }, () => [

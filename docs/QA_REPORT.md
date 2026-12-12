@@ -35,6 +35,9 @@ to link the delay to a specific operation. Keep the hardware freeze investigatio
 
 | Area | Result | Reproduction |
 | --- | --- | --- |
+| Bot stride | At 3.4 m/s the head moved 17.3 cm forward and back relative to the runner before the change and 4.9 cm afterward. Mean hip-to-neck lean fell from 21.0° to 13.2°. Vertical head travel went from 7.6 to 5.6 cm. | [Matched Chromium runs at half speed](gameplay/bot-stride.mp4). Both runs start at the same gait phase. The camera follows the root and samples 42 frames at 30 Hz. See `plantedFeet` and `botPosture` in `tools/qa/character_motion.mjs`. |
+| Gait and posture | Level runs at 1.1, 2, 3.4 and 5.4 m/s averaged about 5°, 10°, 13° and 20° from vertical. At 60 Hz the 1.7 m/s lateral jogs each averaged 2.33 steps/s. The 6.8 m/s sprint averages about 4.8 steps/s and the 3.2 m/s backpedal about 4.2. | `botCadence` checks both sides, a 120° turn and a sustained sprint. See [reference footage](#bot-posture-references) for the comparison method. |
+| Turning and jumping | Bots kept their heads upright during strafe reversals and turns at 9 rad/s in both directions. At the east yard ledge the head rose 41 mm on takeoff instead of 308 mm in one frame. The ledge comparison held the original run animation fixed to reproduce the same jump. | `botStrafeTurns` in `tools/qa/character_motion.mjs` and `tools/qa/bot_jump_motion.mjs`. The jump test checks the rendered boot vertices on flat ground and at a drop at 30, 60, 120 and 240 Hz. |
 | Q/E lean | Bots see the exposed head on both left and right peeks. Changes of direction keep the sight centered. The shelf check covers the upper head capsule. All 9,072 near-plane corner samples cleared the walls, with a minimum gap of 6.6 mm. | [Frames and references](FP_FRAMING.md#leaning-around-cover), `lean_motion.mjs`, `character_motion.mjs`, `eye_clearance.mjs` |
 | Range balance | In the default mode with all body hits, the quickest repeat-fire times at 8, 25 and 50 m were 180 ms for the MP5, 231 ms for the M4 and 290 ms for the SCAR respectively. The UI includes burst pauses. The three distance columns fit at 320 and 1280 px. | `class_balance_motion.mjs` and the Gunsmith performance panel |
 | Reload timing | All 11 models take roughly 12% longer to reload. Audio, bot gestures and first-person hand motion use the current step duration. The magazine change still commits at 80%. | `reload_pacing.test.mjs`, `arm_limits_motion.mjs`, `vss_cuff_motion.mjs` |
@@ -128,6 +131,29 @@ to link the delay to a specific operation. Keep the hardware freeze investigatio
 The `transfer_hall.json` Chromium suite captured all five hall views with the HUD visible.
 The shipped navigation and visibility data loaded. The software browser lacks the parallel shader
 compilation extension. Its screenshot timings include compositor readback.
+
+### Bot posture references
+
+Measure the hip-to-neck line against vertical in a side view, over several phases of a stride.
+The [Ironline recording](gameplay/bot-stride.mp4) pairs the same actor and equipment on the east yard
+run at 3.4 m/s. The first view is a crop of the full-body sequence. Each frame advances the
+character twice at 60 Hz. The measurements use the skeleton in world space relative to the moving root.
+
+* In the [Battlefield 6 Gameplay MP Trailer](https://store.steampowered.com/app/2807960/),
+  the leftward runner at 0:29.63 and 0:29.76 appears to lean about 24°. The low sprint at 1:53.35
+  is closer to 37°. The latter is a brief burst.
+* In [Insurgency: Sandstorm](https://store.steampowered.com/app/581320/), the oblique walking
+  shot in *Boots on the Ground* at 0:12.67–13.67 shows about 5–8°. The middle runner in
+  *Overview* at 0:13.67–14.00 appears closer to 24–27°.
+
+Those are screen estimates. Perspective, packs and clothing can shift the landmarks by several
+degrees. Ironline uses a more upright combat run and increases the lean as speed approaches a sprint.
+
+The 75-second Chromium replay with 11 bots and full-rate poses counted 45,123 live poses,
+including 26,013 in run mode. No head pointed upside down. The largest per-bot 95th-percentile
+alignment error while moving was 1.2°. The earlier replay reached 2.3°. These are separate
+matches. The fixed sprint recovery test in `character_motion.mjs` checks the same transition
+at 30, 60 and 120 Hz. For live counts, use `headPoses` in the `h_bot_jank.json` result.
 
 ### Why the courtyard changed
 
