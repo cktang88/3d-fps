@@ -8,7 +8,7 @@ import { Match } from '../../src/game/Match.js';
 import { Navigation } from '../../src/game/bots/Navigation.js';
 import { inputFixture } from './input_fixture.mjs';
 
-const { g, lock, key, tap, mouse } = await inputFixture(['awm', 'p226']);
+const { g, p, camera, lock, key, tap, mouse, move } = await inputFixture(['awm', 'p226']);
 const { Menu } = await import('../../src/ui/Menu.js');
 const noop = () => {};
 let shells = 0, navSteps = 0;
@@ -90,6 +90,18 @@ press('KeyG');
 const { mesh } = g.grenadeObjs[0];
 reset();
 assert(!mesh.parent);
+// The turn on a reset frame must use the new session's unzoomed sensitivity.
+for (const hz of [10, 20, 30, 60, 120, 240]) {
+  mouse(2, true); frame(60);
+  assert.equal(w.adsT, 1);
+  mouse(2, false); tap('KeyF'); move(320, -50);
+  g.update(1 / hz);
+  const scale = g.settings.sensitivity * 0.022 * Math.PI / 180;
+  assert(Math.abs(p.yaw + 320 * scale) < 1e-6 && Math.abs(p.pitch - 50 * scale) < 1e-6, hz + ' Hz stale zoom');
+  const forward = camera.getWorldDirection(new Vector3());
+  assert(Math.abs(forward.y - Math.sin(p.pitch)) < 1e-6 && Math.abs(Math.atan2(-forward.x, -forward.z) - p.yaw) < 1e-6);
+  ready();
+}
 assert.equal(navSteps, 0);
 // Resume can leave a model download in flight. F still resets the live
 // session immediately using the equipped pair.

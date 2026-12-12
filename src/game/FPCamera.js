@@ -44,6 +44,12 @@ export class FPCamera {
     this.slideT = this.slideExitT = -1;
     this.landCurve = null;
     this.fovCurrent = this.vfov(this.settings.fov, this.camera.aspect);
+    // The next mouse turn reads the displayed projection before update() runs.
+    this.zoom = 1;
+    if (this.camera.fov !== this.fovCurrent) {
+      this.camera.fov = this.fovCurrent;
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   land(fallSpeed) {
