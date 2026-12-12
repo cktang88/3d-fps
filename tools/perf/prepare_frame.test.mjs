@@ -187,3 +187,81 @@ test('late models finish world programs without uploading images or holding the 
   assert.equal(reads, 4);
   assert.deepEqual(game.pendingPropKeys, []);
 });
+
+test('Low software draws the first roster once, offscreen, with cancellable GPU work', async t => {
+  const doc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { value: { hidden: false }, configurable: true });
+  t.after(() => {
+    if (doc) Object.defineProperty(globalThis, 'document', doc);
+    else delete globalThis.document;
+  });
+  const scene = new Scene(), sun = new DirectionalLight(), camera = new PerspectiveCamera();
+  scene.add(sun);
+  const bots = [1, 1, 2].map(_propSource => {
+    const root = new Group(), weaponObj = new Mesh();
+    root.add(weaponObj);
+    scene.add(root);
+    return { model: { root, weaponObj, _propSource } };
+  });
+  const before = scene.children.slice(), target = [{}, 3, 2];
+  let binding = target, stage, draws = 0, disposed = 0, fences = 0, release = 0, mode;
+  const abort = new AbortController();
+  const gl = {
+    TIMEOUT_EXPIRED: 1, CONDITION_SATISFIED: 2, isContextLost: () => false,
+    fenceSync() { if (!mode) return null; fences++; return {}; },
+    flush() {}, deleteSync() { release++; },
+    clientWaitSync(sync, flags, timeout) {
+      assert.equal(timeout, 0);
+      if (mode === 'abort') { abort.abort(); return 1; }
+      if (mode === 'restore') renderer.info = { ...renderer.info };
+      return 2;
+    },
+  };
+  const sm = { autoUpdate: true, needsUpdate: true, enabled: true };
+  const renderer = {
+    info: { programs: [], memory: { textures: 0 } }, shadowMap: sm,
+    getContext: () => gl, initTexture() {}, async compileAsync() {},
+    getRenderTarget: () => binding[0], getActiveCubeFace: () => binding[1], getActiveMipmapLevel: () => binding[2],
+    setRenderTarget(...args) { binding = args; }, clear() {},
+    render(s, c) {
+      draws++;
+      stage = s;
+      assert.ok(c !== camera && s !== scene && !s.matrixWorldAutoUpdate);
+      assert.deepEqual(s.children, [sun, bots[0].model.root, bots[2].model.weaponObj]);
+      assert.ok(!sm.autoUpdate && !sm.needsUpdate && sm.enabled);
+      assert.equal(binding[0].width, 24);
+      binding[0].addEventListener('dispose', () => { disposed++; });
+      if (mode === 'throw') throw Error('driver failure');
+    },
+  };
+  const view = { scene, camera, renderer, composer: { inputBuffer: { texture: {} } }, gpuInfo: { software: true },
+    features: { name: 'Low' }, render() {}, resetFrameTiming() {} };
+  const game = { bots, paused: true, renderer: view, viewmodel: { rigs: new Map() },
+    charTemplate: { scene: new Group(), materials: { friendly: {} } } };
+  for (const variant of ['hardware', 'medium', 'abort', 'throw', 'restore', 'ok']) {
+    mode = null;
+    renderer.info = { ...renderer.info };
+    view.gpuInfo.software = variant !== 'hardware';
+    view.features.name = variant === 'medium' ? 'Medium' : 'Low';
+    await prepareFrame(game, []);
+    assert.equal(prepareRoster({ ...game, bots: [] }), undefined);
+    assert.equal(prepareRoster({ ...game, _benchRunning: true }), undefined);
+    assert.equal(prepareRoster({ ...game, started: true, paused: false }), undefined);
+    mode = variant;
+    const result = prepareRoster(game, abort.signal.aborted ? undefined : abort.signal);
+    if (mode === 'hardware' || mode === 'medium') {
+      assert.equal(result, undefined);
+      continue;
+    }
+    if (mode === 'abort' || mode === 'restore') await assert.rejects(result, { name: 'AbortError' });
+    else if (mode === 'throw') await assert.rejects(result, /driver failure/);
+    else await result;
+    assert.equal(prepareRoster(game), undefined);
+    assert.deepEqual(binding, target);
+    assert.ok(sm.autoUpdate && sm.needsUpdate && sm.enabled);
+    assert.deepEqual(scene.children, before);
+    assert.equal(stage.children.length, 0);
+    assert.ok(sun.parent === scene && bots.every(({ model: m }) => m.root.parent === scene && m.weaponObj.parent === m.root));
+  }
+  assert.deepEqual([draws, disposed, fences, release], [4, 4, 3, 3]);
+});

@@ -78,6 +78,15 @@ export async function prepareFrame(game, keys) {
   // Most late arrivals are ready by the end of the first draw. Never
   // wait here for the network or for models the range doesn't use.
   await prepareStreamedProps(game);
+  // Allocate the scratch objects before the roster seeds its simulation.
+  // No target storage is allocated until the first actual bot match.
+  if (view.gpuInfo?.software && view.features?.name === 'Low') {
+    const { type, format, colorSpace } = view.composer.inputBuffer.texture;
+    const camera = new THREE.PerspectiveCamera(65, 1, 0.05, 10);
+    camera.position.set(0, 0.85, 2.5);
+    actorPreviews.set(r.info, { scene: new THREE.Scene(), camera,
+      rt: new THREE.WebGLRenderTarget(24, 24, { type, format, colorSpace }) });
+  }
   view.resetFrameTiming();
 }
 
@@ -293,6 +302,42 @@ function uploadBatch(view, textures, canYield) {
   }
 }
 
+// One offscreen body and one copy of each active prop exercise driver pipelines
+// that linking alone can leave cold. Only the first software round needs it.
+const actorPreviews = new WeakMap();
+function drawActors(game, { scene, camera, rt }) {
+  const view = game.renderer, r = view.renderer, sm = r.shadowMap;
+  scene.fog = view.scene.fog;
+  scene.environment = view.scene.environment;
+  scene.environmentIntensity = view.scene.environmentIntensity;
+  scene.environmentRotation.copy(view.scene.environmentRotation);
+  // Borrow references for this draw only. Keep the real scene graph and
+  // the gameplay camera (which drives DistanceLod) completely separate.
+  scene.matrixWorldAutoUpdate = false;
+  view.scene.traverseVisible(o => { if (o.isLight) scene.children.push(o); });
+  const seen = new Set();
+  for (const { model } of game.bots) {
+    if (seen.has(model._propSource)) continue;
+    model.root.updateMatrixWorld(true);
+    const node = seen.size ? model.weaponObj : model.root;
+    if (node) scene.children.push(node);
+    seen.add(model._propSource);
+  }
+  const target = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+  const auto = sm.autoUpdate, needs = sm.needsUpdate;
+  try {
+    sm.autoUpdate = sm.needsUpdate = false;
+    r.setRenderTarget(rt);
+    r.clear();
+    r.render(scene, camera);
+  } finally {
+    scene.children.length = 0;
+    sm.autoUpdate = auto;
+    sm.needsUpdate = needs;
+    try { r.setRenderTarget(target, face, mip); } finally { rt.dispose(); }
+  }
+}
+
 // Load only this round's props, before a bot first comes into view. A solo
 // session and unused loadouts should consume no additional GPU memory.
 export function prepareRoster(game, signal, deadline = Infinity) {
@@ -304,11 +349,18 @@ export function prepareRoster(game, signal, deadline = Infinity) {
   const r = game.renderer.renderer;
   const canYield = game.paused && !game.started;
   const batch = () => uploadBatch(game.renderer, textures, canYield);
-  try { if (!batch()) return; } catch (e) {
+  const epoch = r.info;
+  const preview = canYield && !game._benchRunning && game.renderer.features?.name === 'Low' && actorPreviews.get(epoch);
+  try { if (!batch() && !preview) return; } catch (e) {
     if (!canYield) throw e;
     return Promise.reject(e);
   }
   return (async () => {
+    const check = () => {
+      signal?.throwIfAborted();
+      if (document.hidden || r.info !== epoch || r.getContext().isContextLost()) throw new DOMException('Launch interrupted', 'AbortError');
+      if (performance.now() >= deadline) throw new DOMException('Match uploads timed out', 'TimeoutError');
+    };
     do {
       signal?.throwIfAborted();
       await new Promise(resolve => {
@@ -320,9 +372,20 @@ export function prepareRoster(game, signal, deadline = Infinity) {
         const timer = setTimeout(resume, 0);
         signal?.addEventListener('abort', resume, { once: true });
       });
-      signal?.throwIfAborted();
-      if (document.hidden || r.getContext().isContextLost()) throw new DOMException('Launch interrupted', 'AbortError');
-      if (performance.now() >= deadline) throw new DOMException('Match uploads timed out', 'TimeoutError');
+      check();
     } while (watchPreparation(game, 'rosterSetup', batch));
+    // Skip optional work close to the Play deadline. Reserve time for
+    // cancellation and activation even when the fence never signals.
+    if (preview && deadline - performance.now() > 500) {
+      // Do not retry the extra submission after a cancelled or failed draw.
+      // Three replaces info when restoring the WebGL context.
+      actorPreviews.delete(epoch);
+      watchPreparation(game, 'rosterSetup', () => drawActors(game, preview));
+      check();
+      const gl = r.getContext();
+      await waitForUploads(gl, Math.min(5000, deadline - performance.now() - 250),
+        () => !signal?.aborted && !document.hidden && r.info === epoch && !gl.isContextLost());
+      check();
+    }
   })();
 }
