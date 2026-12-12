@@ -184,17 +184,31 @@ export function simplifiedGeometry(geo, maxTris, error = 0.01) {
   const merged = new Uint32Array(at);
   let o = 0;
   for (const r of outIdx) { merged.set(r, o); o += r.length; }
+  const out = indexedLod(geo, src, maxTris, p.count < 65536 ? new Uint16Array(merged) : merged);
+  if (src.groups.length) for (const g of outGroups) out.addGroup(g.start, g.count, g.materialIndex);
+  per.set(key, out);
+  lodStats.ms += performance.now() - _t0; lodStats.n++;
+  return out;
+}
+
+/** Seed the shared color/shadow cache with a validated, ungrouped index from an offline bake. */
+export function seedLodIndex(geo, maxTris, error, index) {
+  if (!geo.index || geo.groups.length) return;
+  let per = _cache.get(geo);
+  if (!per) _cache.set(geo, (per = new Map()));
+  const key = maxTris + '|' + error;
+  if (!per.has(key)) per.set(key, indexedLod(geo, geo, maxTris, index));
+}
+
+function indexedLod(geo, src, maxTris, index) {
   const out = new THREE.BufferGeometry();
   for (const [k, v] of Object.entries(src.attributes)) out.setAttribute(k, v);
   out.morphAttributes = src.morphAttributes;
-  out.setIndex(new THREE.BufferAttribute(p.count < 65536 ? new Uint16Array(merged) : merged, 1));
-  if (src.groups.length) for (const g of outGroups) out.addGroup(g.start, g.count, g.materialIndex);
+  out.setIndex(new THREE.BufferAttribute(index, 1));
   out.boundingBox = src.boundingBox; out.boundingSphere = src.boundingSphere;
   if (!out.boundingSphere) out.computeBoundingSphere();
   out.name = (geo.name || '') + '_lod' + maxTris;
   out.userData.lodOf = geo;
-  per.set(key, out);
-  lodStats.ms += performance.now() - _t0; lodStats.n++;
   return out;
 }
 

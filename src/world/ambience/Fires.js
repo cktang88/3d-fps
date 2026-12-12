@@ -6,6 +6,7 @@ import { makeFlameMaterial } from './flame.js';
 import { smokeAtlas, glowTex } from '../../render/ProcTex.js';
 import { rand } from '../../core/MathUtil.js';
 import { addMergedShadowProxy, DistanceLod, triCount } from '../../render/Lod.js';
+import { CAR_ERROR, CAR_TRIS, isCarSurface, requestCarLod } from '../../render/CarLod.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const _tip = new THREE.Vector3();
@@ -122,6 +123,7 @@ export class Fires {
   async load() {
     const a = this.game.assets;
     const P = 'ambience/';
+    const prepareCar = requestCarLod();
     // Reuse the level's Poly Haven props (already loaded as webp .glb) instead of loading duplicates.
     const prop = (k, file) => a.models['prop_' + k] ?? a.model('prop_' + k, 'models/props/' + file);
     const [stove, rim, tyre, diff, nor, arm, car] = await Promise.all([
@@ -134,6 +136,7 @@ export class Fires {
       a.model('amb_burnt_car', P + 'models/burnt_car/burnt_car.glb'),
     ]);
     this.models = { stove, rim, tyre, car };
+    prepareCar(car?.scene);
     this.ember = emberTex();
     this.mats = {
       burnt: new THREE.MeshStandardMaterial({
@@ -331,7 +334,7 @@ export class Fires {
     src.traverse((o) => {
       if (!o.isMesh) return;
       const m0 = o.material;
-      if (m0?.name?.includes('004')) { o.visible = false; return; } // stray ground quad in the scan
+      if (!isCarSurface(o)) { o.visible = false; return; }
       // The scan ships unlit; give it a matte, slightly metallic burnt-steel response so sun/fire light it.
       const m = new THREE.MeshStandardMaterial({ name: 'amb_burnt_car', map: m0.map, roughness: 0.82, metalness: 0.25, color: new THREE.Color(0.92, 0.88, 0.85) });
       this.amb.unify(m);
@@ -356,7 +359,7 @@ export class Fires {
     if (!longX) holder.rotation.y = Math.PI / 2; // our local frame: length along X
     root.add(holder);
     const L = Math.max(sz.x, sz.z) * scale, W = Math.min(sz.x, sz.z) * scale, H = sz.y * scale;
-    const budget = 6000, error = 0.02;
+    const budget = CAR_TRIS, error = CAR_ERROR;
     if (addMergedShadowProxy(holder, budget, error)) {
       // Reuse the caster's cached per-part indices with the original UVs and materials.
       // Three updates an LOD before collecting its children, even on the first view.
