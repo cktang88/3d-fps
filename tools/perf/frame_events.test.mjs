@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { Group, Vector3 } from 'three';
 import { registerHooks } from 'node:module';
 import { Ballistics } from '../../src/game/Ballistics.js';
+import { PracticeSession } from '../../src/game/PracticeSession.js';
 
 registerHooks({ load(url, ctx, next) {
   if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
@@ -59,4 +60,25 @@ for (const immediate of [true, false]) test('failed impact retires once on ' + (
   assert.equal(hits, 1);
   assert.equal(finished, 1);
   assert.equal(sim.bullets.length, 0);
+});
+
+test('an interrupted batch cannot block later range scores', () => {
+  const range = new PracticeSession({ reset() {}, setActive() {}, intersect: () => null }, {});
+  const game = Object.assign(Object.create(Game.prototype), {
+    mode: { range }, matchStats: { shots: 0 }, actors: [], bots: [],
+    player: { alive: true, yaw: 0, pitch: 0, velocity: new Vector3() },
+    renderer: { camera: {} }, viewmodel: { rig: {}, worldPoint: () => null },
+    _actionOrigin: () => new Vector3(),
+    currentWeapon: { adsT: 0, stats: { velocity: 60, pelletSpread: 1 } },
+    physics: { raycast: () => ({ distance: 0.1, data: {}, point: new Vector3() }) },
+    onBulletImpact() { throw fault; },
+  });
+  game.ballistics = new Ballistics(game);
+  assert.throws(() => game._playerFire({ pellets: 8, spread: 0 }), e => e === fault);
+  game.ballistics.update(dt);
+  const next = range.begin(1);
+  next.hit = true;
+  range.finish(next);
+  assert.equal(range.pending.length, 0);
+  assert.equal(range.combo, 1);
 });
