@@ -966,10 +966,7 @@ export class ViewModel {
   }
 
   // ------------------------------------------------------------------ update
-  /**
-   * ctx: { weapon, player, mouse:{x,y}, dt, adsT, sprint, reloadProgress, reloadType, fpcam, aimDir }
-   */
-  update(dt, ctx) {
+  prepareBody() {
     // Full-body awareness (legs/torso under the camera + full player shadow), Medium quality and up.
     const bodyEnabled = (this.game.settings?.quality ?? 2) >= 1;
     const template = this.game.charTemplate;
@@ -978,6 +975,14 @@ export class ViewModel {
       this._bodyTemplate = template;
       try { this.body = new PlayerBody(this.game); } catch (e) { console.warn('player body:', e?.message ?? e); }
     }
+    return bodyEnabled;
+  }
+
+  /**
+   * ctx: { weapon, player, mouse:{x,y}, dt, adsT, sprint, reloadProgress, reloadType, fpcam, aimDir }
+   */
+  update(dt, ctx) {
+    const bodyEnabled = this.prepareBody();
     if (this.body) {
       if (bodyEnabled) this.body.update(dt);
       else this.body.ch.root.visible = false; // keep the rig cached for a live preset change

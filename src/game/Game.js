@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Renderer } from '../render/Renderer.js';
+import { prepareFrame, prepareRoster, waitForUploads } from '../render/PrepareFrame.js';
 import { Effects } from '../render/Effects.js';
 import { Perf } from '../render/Perf.js';
 import { lodReady, lodCacheLoad, lodCacheSave, installShadowProxyLayer, consolidateStaticShadows } from '../render/Lod.js';
@@ -152,20 +153,27 @@ export class Game {
 
     // Patch every material for indoor IBL attenuation (after all scene content exists).
     this.level.applyInteriorOcclusion();
-    // Pre-compile shaders to avoid hitches on first view.
-    // Perf/robustness: create the sun shadow map now. Passes that run before the first world pass (scope, light
-    // probe) never update shadows, and a null map binds a compare-less fallback (GL sampler mismatch).
-    onProgress?.(0.97, 'Preparing lighting');
-    await new Promise((r) => setTimeout(r, 0));
-    this.renderer.primeShadows();
+    // The player clips a clone of the team materials. Install the indoor
+    // shading first so spawning a teammate cannot invalidate that program.
+    for (const m of Object.values(this.charTemplate.materials.friendly)) this.materials.applyIndoor(m);
+    onProgress?.(0.97, 'Preparing characters');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    this.viewmodel.prepareBody();
+    // Overlap roster downloads with the shader jobs. Solo practice and
+    // the main menu never wait for unused models or a full roster.
+    this._prepareRigs();
+    // Let the software lighting convolution drain without blocking on a
+    // subsequent extension query in the world shader compiler.
+    if (this.renderer.gpuInfo?.software) await waitForUploads(this.renderer.renderer.getContext());
     onProgress?.(0.99, 'Compiling shaders');
     await new Promise((r) => setTimeout(r, 0));
     await this._compileScenes();
     this.perf.mark('shaders compiled');
+    onProgress?.(0.995, 'Preparing first frame');
+    await prepareFrame(this, Bot.modelKeys);
+    this.perf.mark('first frame ready');
     setInterval(lodCacheSave, 10000); // persist newly computed LODs (menu, match start) in the background (perf)
     onProgress?.(1, 'Ready');
-    // Stream the remaining rigs and prepare the shared third-person meshes while the menu is up.
-    this._prepareRigs();
   }
 
   async _compileScenes() {
@@ -443,6 +451,7 @@ export class Game {
     this._pendingShells.length = 0;
     this.effects?.reset?.();
     this.match.start(modeKey);
+    prepareRoster(this);
     this.perf?.timing.newMatch();
     this.started = true;
     this.hud.show(true);
