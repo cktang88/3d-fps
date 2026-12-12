@@ -9,6 +9,7 @@ import { muzzleFlashAtlas, muzzleSideTex, reticleTex, glowTex } from '../../rend
 import { PlayerBody } from '../PlayerBody.js';
 
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+const HOLSTER_TIME = 0.17;
 const PROBE_LAYER = 4; // render layer for the viewmodel light probe
 const PROBE_OUTDOOR_LUM = 0.16; // probe luminance that counts as full daylight for the viewmodel
 // Overhand-throw hand path (UAL2 "OverhandThrow", CC0): throwing hand relative to the head at 20 Hz,
@@ -19,6 +20,7 @@ const THROW_WIND = 4; // index where the wind-up holds while cooking
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const _k = new Array(6), _e = new THREE.Euler(), _pv = new THREE.Vector3(), _pole = new THREE.Vector3();
 const _posePos = new THREE.Vector3(), _poseRot = new THREE.Euler(), _shoulder = new THREE.Vector3();
+const _grip = new THREE.Vector3();
 // Support-arm elbow pole (view-camera space): when the hand travels far from its grip (magazine pouch, belt) the
 // elbow hangs down and out instead of flaring up into the left edge of the frame.
 const ELBOW_POLE_L = [-0.5, -0.85, 0.15];
@@ -714,12 +716,13 @@ export class ViewModel {
    * Holster (lower-out) the current weapon, then call `onDone` (the caller swaps weapons there and
    * the new one plays its draw via setWeapon → equip). `holstering` is true while it is pending.
    */
-  holster(onDone, dur = 0.17) {
+  holster(onDone, dur = HOLSTER_TIME) {
     if (!this.rig) { onDone(); return; }
-    this._holster = { t: 0, dur, onDone };
+    this._holster = { t: 0, dur, onDone, fromReload: !!this.reloading };
   }
 
   get holstering() { return !!this._holster; }
+  get returningToSlot() { return !!this._holster?.reverse; }
 
   reverseHolster(reverse) {
     if (this._holster) this._holster.reverse = reverse;
@@ -792,7 +795,7 @@ export class ViewModel {
 
   startReload(rig = this.rig, type) {
     if (!rig) return;
-    this.reloading = { type, t: 0 };
+    this.reloading = { type, progress: 0, exit: 0, fade: 0 };
     rig.grabbed = null;
   }
 
@@ -805,6 +808,28 @@ export class ViewModel {
     if (rig.magazine && rig.magHome) { rig.magazine.position.copy(rig.magHome.p); rig.magazine.quaternion.copy(rig.magHome.q); rig.magazine.visible = true; }
     if (rig.magGeo?.insert) rig.magGeo.insert.visible = false;
     if (rig.spare) rig.spare.visible = false;
+  }
+
+  // The game can cancel a reload immediately. Continue the outgoing animation
+  // underneath the live holster / movement pose until its contribution reaches zero.
+  _reloadPose(rig, w, dt, authored) {
+    if (w.state === 'reload' && !rig.stats.tube) {
+      if (!this.reloading || this.reloading.exit) this.startReload(rig, w.reloadType);
+      const pose = this.reloading;
+      pose.type = w.reloadType;
+      pose.duration = w.stateDur;
+      pose.progress = clamp(w.stateTime / w.stateDur, 0, 1);
+    } else if (this.reloading) {
+      const pose = this.reloading;
+      if (authored && pose.duration && !this.game.paused) {
+        pose.progress = Math.min(1, pose.progress + dt / pose.duration);
+        pose.exit = Math.min(1, pose.exit + dt / (this._holster?.dur ?? HOLSTER_TIME));
+        pose.fade = smoothstep(pose.exit);
+      }
+      // Restore props before the normal grip is solved, including the first frame back at ADS.
+      if (!authored || !pose.duration || pose.progress >= 1 || pose.exit >= 1) this.endReload(rig);
+    }
+    return this.reloading;
   }
 
   // ------------------------------------------------------------------ update
@@ -823,6 +848,11 @@ export class ViewModel {
     this.time += dt;
     const w = ctx.weapon, p = ctx.player;
     const s = rig.stats;
+    // Authored camera-space animation for the rifle family. Sidearms use their own pose keys.
+    const tpl = rig.fp && !rig.sidearm && this.models.tplAnims && !window.__vmProcAnims ? this.models.tplAnims : null;
+    const tplReload = tpl && !s.tube;
+    const pistolAuth = rig.fp && rig.sidearm && !window.__vmProcAnims;
+    const pose = this._reloadPose(rig, w, dt, (tplReload || pistolAuth) && rig.magazine);
 
     // Blends.
     this.adsBlend = w.adsT;
@@ -833,9 +863,11 @@ export class ViewModel {
     this.equipT = Math.min(1, this.equipT + dt / Math.max(0.2, s.equip));
     if (this._holster && !this.game.paused) {
       const hs = this._holster;
-      hs.t += hs.reverse ? -dt : dt;
+      hs.t = Math.max(0, hs.t + (hs.reverse ? -dt : dt));
       this.holsterK = clamp(hs.t / hs.dur, 0, 1);
-      if (hs.reverse ? hs.t <= 0 : hs.t >= hs.dur) {
+      // A quick reversal can bring the root up before the hand and prop are back.
+      // Keep the switch pending until the grip is restored, without pausing the camera.
+      if (hs.reverse ? hs.t <= 0 && !(hs.fromReload && pose) : hs.t >= hs.dur) {
         this._holster = null;
         this.holsterK = 0;
         hs.onDone(!!hs.reverse);
@@ -869,10 +901,6 @@ export class ViewModel {
     this.flipR.update(dt); this.flipP.update(dt);
     this.landY.update(dt);
 
-    // Authored animation set (FP rifle-family rigs): replaces procedural bob / breathing / sprint carry /
-    // equip / holster / reload offsets below with the retargeted template clips (applied after the pose).
-    const tpl = rig.fp && !rig.sidearm && this.models.tplAnims && !window.__vmProcAnims ? this.models.tplAnims : null;
-    const tplReload = tpl && !s.tube;
     // Bob (figure-8), synced with camera bob phase.
     const ph = ctx.fpcam.bobPhase, ba = ctx.fpcam.bobAmount * (1 - adsE * 0.9) * (tpl ? 0 : 1 - brace);
     const sprintA = 1 + this.sprintBlend * 1.4;
@@ -940,7 +968,7 @@ export class ViewModel {
       const hd = window.__vmHandsDrop || rig.tune.adsHandsDrop;
       if (hd) rig.fp.object.position.set(hd[0], hd[1], hd[2]).multiplyScalar(adsE);
     }
-    if (rig.fp && !(w.state === 'reload' && !s.tube)) {
+    if (rig.fp) {
       // Support hand: IK to its grip + choreography offset (WeaponRoot space); the pump rides with it.
       rig.fpLeft = rig.fpLeft || new THREE.Vector3();
       // Pistols at ADS: support hand tucked a little lower and inboard under the firing hand (compact two-hand grip
@@ -952,9 +980,11 @@ export class ViewModel {
       const base = sg && !leftTarget ? _pv.fromArray(sg.off) : null;
       const tgt = leftTarget || (base ? base.clone().add(ads || _v.set(0, 0, 0)) : ads);
       rig.fpLeft.lerp(tgt || _v.set(0, 0, 0), tgt ? 1 : 1 - Math.exp(-20 * dt));
-      const rq = sg && !leftTarget ? _q2.setFromEuler(_e.set(sg.rot[0] * DEG, sg.rot[1] * DEG, sg.rot[2] * DEG)) : null;
-      const hp = this._hipPole(rig);
-      rig.fp.setLeft(rig.root, rig.fpLeft.lengthSq() > 1e-8 || rq ? rig.fpLeft : null, rq, hp && hp.pole, hp ? hp.k : 0);
+      if (!pose) {
+        const rq = sg && !leftTarget ? _q2.setFromEuler(_e.set(sg.rot[0] * DEG, sg.rot[1] * DEG, sg.rot[2] * DEG)) : null;
+        const hp = this._hipPole(rig);
+        rig.fp.setLeft(rig.root, rig.fpLeft.lengthSq() > 1e-8 || rq ? rig.fpLeft : null, rq, hp && hp.pole, hp ? hp.k : 0);
+      }
       if (rig.pump) rig.pump.position.z = rig.pumpHome.z + (w.state === 'pump' ? Math.max(0, rig.fpLeft.z) : 0);
     }
     if (w.state === 'pump') {
@@ -1054,9 +1084,8 @@ export class ViewModel {
       this._pivotDelta(rig, _k);
     }
     // Authored reload gun pose (ReloadChoreo): rifles (template timing) and pistols, pivoting about the firing grip.
-    const pistolAuth = rig.fp && rig.sidearm && !window.__vmProcAnims; // authored pistol reload (A/B: __vmProcAnims)
-    if (w.state === 'reload' && rig.fp && !s.tube && (tplReload || pistolAuth)) {
-      const u = clamp(w.stateTime / w.stateDur, 0, 1), empty = w.reloadType === 'empty';
+    if (pose && (tplReload || pistolAuth)) {
+      const u = pose.progress, empty = pose.type === 'empty';
       const keys = rig.sidearm ? (empty ? PISTOL_EMPTY : PISTOL_TAC)
         : empty && this._emptyAction(rig) ? (rig._emptyKeys ||= rifleEmptyKeys(this._emptyAction(rig), rig.tune.rackRoll ?? 12)) : (window.__vmReloadKeys || RIFLE_TAC);
       sampleKeys(keys, u, _k);
@@ -1065,6 +1094,7 @@ export class ViewModel {
         const present = phase(u, [0.05, 0.24]) * (1 - phase(u, [0.55, 0.76]));
         _k[0] += 5 * present; _k[1] += 4.5 * present; _k[2] -= 9 * present;
       }
+      if (pose.fade) for (let i = 0; i < 6; i++) _k[i] *= 1 - pose.fade;
       this._pivotDelta(rig, _k);
     }
 
@@ -1084,7 +1114,15 @@ export class ViewModel {
 
     // ---- Reload arms ----
     this._fingerL = null;
-    this._updateReload(rig, w, dt);
+    if (pose) {
+      const z = rig.charging?.position.z;
+      this._updateReload(rig, pose);
+      if (pose.fade) {
+        rig.magazine.position.lerp(rig.magHome.p, pose.fade);
+        rig.magazine.quaternion.slerp(rig.magHome.q, pose.fade);
+        if (rig.charging) rig.charging.position.z += (z - rig.charging.position.z) * pose.fade;
+      }
+    }
     // ---- Fingers: trigger finger indexed along the frame while sprinting / reloading / inspecting / switching;
     // the support hand closes on a carried magazine and opens for the palm slap.
     if (rig.fp?.setFingers) {
@@ -1161,7 +1199,11 @@ export class ViewModel {
     this.fireClipT = (this.fireClipT ?? 99) + dt;
     if (this.fireClipT < A.dur('Fire')) blend('Fire', 'FireAimed', this.fireClipT, 1);
     if (this.equipT < 1) blend('Equip', null, A.at('Equip', this.equipT), 1);
-    if (this.holsterK > 0) blend('Holster', null, A.at('Holster', this.holsterK), 1);
+    if (this.holsterK > 0) {
+      // Start gently when the support hand is already moving through a reload.
+      const u = this._holster?.fromReload ? smoothstep(this.holsterK) : this.holsterK;
+      blend('Holster', null, A.at('Holster', u), 1);
+    }
     // root := acc * root (camera space)
     rig.root.position.applyQuaternion(acc.q).add(acc.p);
     rig.root.quaternion.premultiply(acc.q);
@@ -1234,9 +1276,20 @@ export class ViewModel {
     return { pole: this.viewCam.localToWorld(new THREE.Vector3(hp[0], hp[1], hp[2])), k: hp[3] };
   }
 
+  // Match FPArms.setLeft when the support hand leaves or rejoins the grip.
+  _leftGrip(rig) {
+    return _grip.copy(rig.fp.homeL.p).add(rig.fp.object.position).add(rig.fpLeft);
+  }
+
   /** Support hand IK to a WeaponRoot-space target, with the elbow pole blended in as the hand leaves its grip. */
   _solveLeft(rig, p, q, sleeveDrop = 0) {
-    const home = rig.fp.homeL.p;
+    const home = this._leftGrip(rig);
+    const fade = this.reloading?.fade;
+    if (fade) {
+      p.lerp(home, fade);
+      q.slerp(rig.fp.homeL.q, fade);
+      sleeveDrop *= 1 - fade;
+    }
     const k = smoothstep(clamp((p.distanceTo(home) - 0.06) / 0.2, 0, 1));
     const far = this.viewCam.localToWorld(_pole.fromArray(ELBOW_POLE_L));
     // Shoulder eased back toward the body while the hand is away from its grip (the rigs' shoulders sit ~12 cm in
@@ -1333,13 +1386,16 @@ export class ViewModel {
     const g = (rig.magGeo ||= this._magGeo(rig));
     const P = PISTOL_PHASE, mag = rig.magazine, home = rig.fp.homeL;
     const { hp, magP, q, belt, below, wrist } = g;
+    // Leave and rejoin the current grip. Both arm-root and support-hand offsets
+    // change as the player zooms, including while the hand is away.
+    const grip = this._leftGrip(rig);
     magP.copy(g.well);
     if (u >= P.drop[0] && u < P.drop[1]) {
       const s = (u - P.drop[0]) / (P.drop[1] - P.drop[0]);
       magP.addScaledVector(g.axis, g.carryLen * 0.35 * Math.min(1, s * 3) + 1.4 * s * s);
       magP.x -= 0.04 * s;
     }
-    if (u < P.fetch[1]) hp.copy(home.p).lerp(belt, phase(u, P.fetch));
+    if (u < P.fetch[1]) hp.copy(grip).lerp(belt, phase(u, P.fetch));
     else if (u < P.bring[1]) {
       hp.copy(belt).lerp(_v.copy(below).add(wrist), phase(u, P.bring));
       magP.copy(hp).sub(wrist);
@@ -1349,7 +1405,7 @@ export class ViewModel {
     } else {
       hp.copy(g.well).add(wrist);
       if (u < P.slap[1]) hp.addScaledVector(g.axis, -0.025 * Math.sin(phase(u, P.slap) * Math.PI));
-      else hp.lerp(home.p, phase(u, P.home));
+      else hp.lerp(grip, phase(u, P.home));
     }
     mag.visible = u < P.drop[1] || u >= P.bring[0];
     if (g.insert) g.insert.visible = mag.visible && u > P.drop[0] && u < P.insert[1];
@@ -1365,15 +1421,8 @@ export class ViewModel {
     if (rig.charging) rig.charging.position.z = rig.chargingHome.z + (empty ? 0.07 * (1 - phase(u, P.slide)) : 0);
   }
 
-  _updateReload(rig, w, dt) {
-    const reloading = w.state === 'reload' && !rig.stats.tube;
-    if (!reloading) {
-      if (this.reloading) this.endReload(rig);
-      return;
-    }
-    const empty = w.reloadType === 'empty';
-    const progress = clamp(w.stateTime / w.stateDur, 0, 1);
-    if (!this.reloading) this.startReload(rig, w.reloadType);
+  _updateReload(rig, { progress, type }) {
+    const empty = type === 'empty';
     if (rig.fp && !rig.sidearm && this.models.tplAnims && rig.magazine && !window.__vmProcAnims) {
       this._rifleReload(rig, this.models.tplAnims, progress, empty);
       return;

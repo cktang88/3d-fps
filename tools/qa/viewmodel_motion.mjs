@@ -10,6 +10,7 @@ import { parseFP } from '../../src/game/weapons/FPRig.js';
 import { ViewModel } from '../../src/game/weapons/ViewModel.js';
 import { Weapon } from '../../src/game/weapons/Weapon.js';
 import { PRIMARY_LIST, SECONDARY_LIST, WEAPONS } from '../../src/game/weapons/WeaponDefs.js';
+import { inputFixture } from './input_fixture.mjs';
 
 // Only texture pixels and the render loop are stubbed.
 globalThis.self = globalThis;
@@ -125,3 +126,106 @@ for (const id of ids) {
   }
 }
 console.log(`Checked ${frames} poses on ${ids.length} loadouts. Worst wrist gap ${worstGap.toFixed(4)} mm.`);
+
+// Replay zoom, movement and slot changes through the live input and camera paths.
+// Sample the glove mesh because its wrist joint alone can be below the screen.
+const live = await inputFixture(['m4', 'p226']);
+live.g.viewmodel.models.tplAnims = models.tplAnims;
+function glovePositions(view) {
+  const mesh = view.rig.fp.mesh, indices = mesh.geometry.attributes.skinIndex;
+  const projected = [];
+  for (let i = 0; i < indices.count; i++) {
+    const name = mesh.skeleton.bones[indices.getX(i)].name;
+    if (name !== 'Hand_L' && !name.startsWith('Bone_L')) continue;
+    mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).project(view.viewCam);
+    if (Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)) < 1) {
+      projected[i] = new THREE.Vector2(320 * point.x, 180 * point.y);
+    }
+  }
+  return projected;
+}
+
+function medianStep(before, after) {
+  const offsets = [];
+  before.forEach((p, i) => { if (after[i]) offsets.push(p.distanceTo(after[i])); });
+  assert(offsets.length > 500, 'insufficient glove vertices in both frames');
+  offsets.sort((a, b) => a - b);
+  return offsets[offsets.length >> 1];
+}
+
+for (const hz of [30, 60, 120]) for (const slot of [0, 1]) {
+  const { g, equip, key, tap, mouse, move, p } = live;
+  const view = g.viewmodel, w = equip(slot), rig = view.rig;
+  const dt = 1 / hz, label = w.id + ' ' + hz + ' Hz';
+  function tick(n = 1) {
+    for (let i = 0; i < n; i++) {
+      move(4 * 60 * dt, Math.sin(g.time * 6) * 60 * dt);
+      g.update(dt);
+      view.viewCam.updateMatrixWorld(true);
+      for (const ik of Object.values(view.rig.fp.ik)) {
+        hand.setFromMatrixPosition(ik.hand.matrixWorld);
+        const gap = hand.distanceTo(point.setFromMatrixPosition(ik.end.matrixWorld));
+        assert(gap < 0.0001, label + ' wrist separated during motion');
+      }
+    }
+    view.rig.fp.mesh.skeleton.update();
+  }
+  tick(Math.round(1.3 * hz));
+  key('KeyW', true); key('ShiftLeft', true);
+  tick(Math.round(0.45 * hz));
+  assert(p.sprinting);
+  mouse(2, true); tick(Math.round(0.45 * hz));
+  assert(!p.sprinting && w.adsT === 1 && g.fpcam.zoom > 1);
+  w.ammo = slot ? 0 : w.stats.mag - 2;
+  const aimed = glovePositions(view);
+  tap('KeyR'); tick();
+  assert.equal(w.state, 'reload');
+  const start = medianStep(aimed, glovePositions(view));
+  assert(start < 2, label + ' glove popped on zoomed reload start');
+  tick(Math.round(w.stateDur * 0.2 * hz));
+  mouse(2, false); key('ShiftLeft', false);
+  tick(Math.round(w.stateDur * 0.26 * hz));
+  assert(!w.adsT && p.velocity.length() > 0 && w.state === 'reload');
+  const before = glovePositions(view), yaw = p.yaw, ammo = w.ammo;
+  tap(slot ? 'Digit1' : 'Digit2'); tick();
+  assert(view.holstering && !view.returningToSlot && w.state !== 'reload' && g.slot === slot && p.yaw !== yaw);
+  const cancel = medianStep(before, glovePositions(view));
+  assert(cancel < Math.min(45, 1900 / hz), label + ' glove snapped back on slot change');
+  const switchFrames = Math.ceil(0.17 * hz);
+  tick(switchFrames - 2);
+  assert.equal(g.slot, slot);
+  tick();
+  assert.equal(g.slot, 1 - slot);
+  assert.equal(w.ammo, ammo, 'visual fade committed a cancelled reload');
+
+  // Reverse after just one frame. The root comes up almost immediately, but the
+  // hand and prop need the rest of the transition before gameplay can resume.
+  equip(slot); tick(hz);
+  w.ammo = w.stats.mag - 2;
+  mouse(2, true); tick(hz / 2);
+  tap('KeyR'); tick(); tick(Math.round(w.stateDur * 0.4 * hz));
+  tap(slot ? 'Digit1' : 'Digit2'); tick();
+  tap(slot ? 'Digit2' : 'Digit1'); tick();
+  assert(view.holstering && view.returningToSlot && view.holsterK === 0 && w.state === 'equip');
+  assert(rig.magazine.position.distanceTo(rig.magHome.p) > 0.01, 'reversal snapped prop into place');
+  for (let i = 2; i < switchFrames; i++) {
+    assert(view.holstering && w.state === 'equip', label + ' returned control during the fade');
+    tick();
+  }
+  assert(g.slot === slot && !view.holstering && !view.returningToSlot && !view.reloading && w.state === 'idle');
+  function checkGrip() {
+    const grip = rig.fp.homeL.p.clone().add(rig.fp.object.position).add(rig.fpLeft);
+    const at = rig.root.worldToLocal(rig.fp.ik.L.ctrl.getWorldPosition(point));
+    assert(at.distanceTo(grip) < 0.0001, label + ' missed the aimed grip');
+    assert(rig.magazine.position.distanceTo(rig.magHome.p) < 0.0001);
+  }
+  checkGrip();
+  tick(hz / 2);
+  assert.equal(w.adsT, 1);
+  tap('KeyR'); tick();
+  assert.equal(w.state, 'reload');
+  for (let i = 0; w.state === 'reload' && i < 5 * hz; i++) tick();
+  assert.equal(w.state, 'idle');
+  checkGrip(); // include the exact first frame after a completed reload
+  console.log(label, 'projected glove movement at reload start / cancel', start.toFixed(1), cancel.toFixed(1), 'px at 640×360');
+}
