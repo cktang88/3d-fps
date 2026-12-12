@@ -85,3 +85,34 @@ test('an early navigation or graphics failure releases the isolated page and pre
   }
   assert.deepEqual(closed, ['navigation', 'startup']);
 });
+
+test('late reset, close, creation or boot cannot replace the next worker page', async () => {
+  const runner = await readFile(new URL('./runner.mjs', import.meta.url), 'utf8');
+  const source = runner.slice(runner.indexOf('async function getPage('), runner.indexOf('async function bootPage('));
+  for (const step of ['reset', 'close', 'create', 'boot']) {
+    const warm = new Map(), current = new Map(), successor = {}, attempt = {};
+    const pending = Promise.withResolvers(), waiting = Promise.withResolvers();
+    const wait = () => { waiting.resolve(); return pending.promise; };
+    let closed = 0;
+    const created = { async close() { closed++; } };
+    if (step === 'close' || step === 'reset') {
+      const page = { evaluate: wait, close: wait, isClosed: () => false };
+      warm.set(1, { W: 960, H: 540, page, sink: {} });
+      current.set(1, page);
+    }
+    const acquire = runInNewContext(source + '\ngetPage', {
+      warm, current, needsFreshPage, bootPage: wait,
+      ensureBrowser: async () => ({ newPage: step === 'create' ? wait : () => created }),
+    });
+    const late = acquire(1, { fresh: step === 'close' }, {}, {}, attempt);
+    await waiting.promise;
+    attempt.expired = true;
+    warm.set(1, { page: successor });
+    current.set(1, successor);
+    pending.resolve(step === 'create' ? created : false);
+    await assert.rejects(late, /expired/);
+    assert.equal(current.get(1), successor);
+    assert.equal(warm.get(1).page, successor);
+    assert.equal(closed, Number(step === 'create' || step === 'boot'));
+  }
+});

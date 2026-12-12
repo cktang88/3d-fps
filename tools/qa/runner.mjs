@@ -77,7 +77,9 @@ function build() {
 // Warm page pool: one loaded game per worker, reused across jobs on the same build snapshot.
 const warm = new Map(); // worker -> { page, stamp, W, H, sink, isolated }
 const current = new Map(); // worker -> page currently in use (also while still loading)
-async function getPage(worker, job, buildInfo, result) {
+async function getPage(worker, job, buildInfo, result, attempt) {
+  // A timed-out launch can still complete after the next job takes the worker.
+  const check = () => { if (attempt?.expired) throw Error('QA job expired during page setup'); };
   const W = job.w || 960, H = job.h || 540;
   let w = warm.get(worker);
   const reusable = w && !w.isolated && !needsFreshPage(job) && w.stamp === buildInfo.stamp && w.W === W && w.H === H && !w.page.isClosed();
@@ -97,13 +99,23 @@ async function getPage(worker, job, buildInfo, result) {
         return true;
       } catch (e) { return false; }
     }).catch(() => false);
+    check();
     if (ok) { w.uses = (w.uses || 0) + 1; if (w.uses < 6) { result.warm = true; return w.page; } }
   }
-  if (w) { await w.page.close().catch(() => {}); warm.delete(worker); }
-  const page = await (await ensureBrowser()).newPage({ viewport: { width: W, height: H } });
-  current.set(worker, page);
+  if (w) {
+    await w.page.close().catch(() => {});
+    check();
+    warm.delete(worker);
+    if (current.get(worker) === w.page) current.delete(worker);
+  }
+  const instance = await ensureBrowser();
+  check();
+  const page = await instance.newPage({ viewport: { width: W, height: H } });
   try {
+    check();
+    current.set(worker, page);
     const sink = await bootPage(page, job, buildInfo, result);
+    check();
     warm.set(worker, { page, stamp: buildInfo.stamp, W, H, sink, isolated: needsFreshPage(job) });
     return page;
   } catch (error) {
@@ -142,7 +154,7 @@ async function bootPage(page, job, buildInfo, result) {
   return sink;
 }
 
-async function runJob(job, buildInfo, worker = 0) {
+async function runJob(job, buildInfo, worker = 0, attempt) {
   const dir = path.join(RES, job.id);
   fs.mkdirSync(dir, { recursive: true });
   const result = { id: job.id, owner: job.owner, startedAt: new Date().toISOString(), build: { ms: buildInfo.ms }, shots: [], logs: [], data: {} };
@@ -151,7 +163,7 @@ async function runJob(job, buildInfo, worker = 0) {
   result._verbose = !!job.verbose;
   let page;
   try {
-    page = await getPage(worker, job, buildInfo, result);
+    page = await getPage(worker, job, buildInfo, result, attempt);
     // Set up each view and schedule its first frame in one task. A separate
     // Playwright round trip here can consume a single-frame effect.
     const frames = (n, v) => page.evaluate(async ({ n, v }) => {
@@ -356,9 +368,10 @@ async function worker(n) {
     // (a view completed in the last PROGRESS_WINDOW_MS, else game/physics counters sampled 5 s apart) and grant up to
     // MAX_EXTENSIONS extra periods of EXTENSION_MS while the page keeps making progress. job.noExtend disables this.
     const EXTENSION_MS = Math.min(limit, 300000), MAX_EXTENSIONS = job.noExtend ? 0 : 2, PROGRESS_WINDOW_MS = 180000;
+    const attempt = { expired: false };
     let timer, extensions = 0, finished = false, cancelCapture;
     const r = await Promise.race([
-      runJob(job, b, n),
+      runJob(job, b, n, attempt),
       new Promise((res) => { const onDeadline = async () => {
         // Liveness: a view completed recently (cheap, works while a long view script blocks the page's main thread,
         // when CDP commands can't get through), or the game/physics counters advance under Debugger.pause.
@@ -437,6 +450,7 @@ async function worker(n) {
           cdp?.detach().catch(() => {});
         }
         if (finished) return;
+        attempt.expired = true;
         warm.delete(n);
         if (current.get(n) === hungPage) current.delete(n);
         log(`[w${n}] ${live.alive ? 'busy (alive, not hung) stack' : 'hang stack'}`, job.id, hangStack.slice(0, 600));
