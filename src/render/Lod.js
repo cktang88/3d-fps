@@ -285,10 +285,17 @@ function mergeShadowParts(root, parts, skinned, maxTris, error) {
     simplifiedGeometry(m.geometry, Math.max(12, Math.round(maxTris * triCount(m.geometry) / total)), error));
   if (skinned && pieces.some(({ attributes: a }) => a.skinIndex?.itemSize !== 4 || a.skinWeight?.itemSize !== 4
     || a.skinIndex.count !== a.position.count || a.skinWeight.count !== a.position.count)) return null;
+  return mergeParts(parts, pieces, inv, skinned ? ['skinIndex', 'skinWeight'] : []);
+}
+
+// Both visible and shadow-only batches keep the original bounds, but the GPU
+// only needs attributes for vertices that survive the simplified indices.
+function mergeParts(parts, pieces, inv, keys, caster) {
   const n = pieces.reduce((sum, g) => sum + g.attributes.position.count, 0);
   const map = new Uint32Array(n);
   const Index = n < 65536 ? Uint16Array : Uint32Array;
   const index = new Index(pieces.reduce((sum, g) => sum + (g.index || g.attributes.position).count, 0));
+  const sourceIndex = caster && new Index(index.length);
   const positions = new Float32Array(3 * n);
   const point = new THREE.Vector3(), transform = new THREE.Matrix4();
   let vertex = 0, at = 0, count = 0;
@@ -305,13 +312,19 @@ function mergeShadowParts(root, parts, skinned, maxTris, error) {
     const src = s.index?.array;
     for (let i = 0, len = src?.length ?? p.count; i < len; i++) {
       const from = vertex + (src ? src[i] : i);
+      if (caster) sourceIndex[at] = from;
       if (!map[from]) map[from] = ++count;
       index[at++] = map[from] - 1;
     }
     vertex += p.count;
   }
 
-  // Keep the original caster bounds even where the simplifier removed an extremal vertex.
+  // The second simplification must see the same positions, index and extents
+  // as before packing. Its temporary geometry owns no shading attributes.
+  if (caster) caster.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    .setIndex(new THREE.BufferAttribute(sourceIndex, 1));
+
+  // Retain the original bounds even where the simplifier removed an extremal vertex.
   const geo = new THREE.BufferGeometry();
   geo.boundingBox = new THREE.Box3().setFromArray(positions);
   const center = geo.boundingBox.getCenter(new THREE.Vector3());
@@ -325,19 +338,32 @@ function mergeShadowParts(root, parts, skinned, maxTris, error) {
   geo.boundingSphere = new THREE.Sphere(center, Math.sqrt(radiusSq));
   geo.setAttribute('position', new THREE.BufferAttribute(packed, 3));
 
-  if (skinned) for (const key of ['skinIndex', 'skinWeight']) {
-    const arr = new Float32Array(4 * count);
+  for (const key of keys) {
+    const normal = key === 'normal' ? new THREE.Matrix3() : null;
+    const direction = normal || key === 'tangent';
+    const size = pieces[0].attributes[key].itemSize;
+    const arr = new Float32Array(size * count);
     let offset = 0;
-    for (const s of pieces) {
-      const a = s.attributes[key];
+    for (let j = 0; j < pieces.length; j++) {
+      const a = pieces[j].attributes[key];
+      if (direction) {
+        transform.multiplyMatrices(inv, parts[j].matrixWorld);
+        normal?.getNormalMatrix(transform);
+      }
       for (let i = 0; i < a.count; i++) {
-        const out = map[offset + i] - 1;
+        const out = (map[offset + i] - 1) * size;
         if (out < 0) continue;
-        for (let c = 0; c < 4; c++) arr[4 * out + c] = a.getComponent(i, c);
+        for (let c = 0; c < size; c++) arr[out + c] = a.getComponent(i, c);
+        if (direction) {
+          point.fromArray(arr, out);
+          if (normal) point.applyNormalMatrix(normal);
+          else point.transformDirection(transform);
+          point.toArray(arr, out);
+        }
       }
       offset += a.count;
     }
-    geo.setAttribute(key, new THREE.BufferAttribute(arr, 4));
+    geo.setAttribute(key, new THREE.BufferAttribute(arr, size));
   }
   return geo.setIndex(new THREE.BufferAttribute(index, 1));
 }
@@ -414,12 +440,13 @@ const _tplCache = new WeakMap();
 /**
  * Cached third-person LOD template of a rigid model (e.g. a gun): simplified to ≤ maxTris, nodes matching `drop`
  * removed, and all rigid meshes merged per material (+ attribute layout) into root-space meshes, so a 10-part gun
- * becomes 2-4 draw calls. Non-mesh nodes (sockets such as MuzzleSocket) are kept. Clone the result per user.
+ * becomes 2-4 draw calls. Non-mesh nodes (sockets such as MuzzleSocket) are kept. With a shadow budget,
+ * prepare the caster once from the uncompressed positions before caching the compact visible batches.
  */
-export function rigidLodTemplate(src, maxTris, error = 0.01, drop = null) {
+export function rigidLodTemplate(src, maxTris, error = 0.01, drop = null, shadowTris = 0) {
   let per = _tplCache.get(src);
   if (!per) _tplCache.set(src, (per = new Map()));
-  const key = maxTris + '|' + error + '|' + (drop || '');
+  const key = maxTris + '|' + error + '|' + (drop || '') + '|' + shadowTris;
   if (per.has(key)) return per.get(key);
   const root = src.clone(true);
   if (drop) { const rm = []; root.traverse((o) => { if (o !== root && drop.test(o.name)) rm.push(o); }); for (const o of rm) o.parent?.remove(o); }
@@ -434,24 +461,16 @@ export function rigidLodTemplate(src, maxTris, error = 0.01, drop = null) {
     const sig = o.material.uuid + '|' + Object.keys(g.attributes).sort().map((k) => k + g.attributes[k].itemSize).join(',') + '|' + o.castShadow + o.receiveShadow + o.renderOrder;
     (groups.get(sig) || groups.set(sig, []).get(sig)).push(o);
   });
+  const batches = [];
   for (const list of groups.values()) {
     if (list.length < 2) continue;
-    const geos = list.map((m) => {
-      const s = m.geometry, g = new THREE.BufferGeometry();
-      for (const [k, a] of Object.entries(s.attributes)) {
-        const arr = new Float32Array(a.count * a.itemSize);
-        for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) arr[i * a.itemSize + c] = a.getComponent(i, c);
-        g.setAttribute(k, new THREE.BufferAttribute(arr, a.itemSize));
-      }
-      g.setIndex(new THREE.BufferAttribute(s.index ? new Uint32Array(s.index.array) : Uint32Array.from({ length: s.attributes.position.count }, (_, i) => i), 1));
-      g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)); // into root space
-      return g;
-    });
-    const merged = mergeGeometries(geos, false);
-    if (!merged) continue;
-    merged.computeBoundingSphere();
+    const pieces = list.map(m => m.geometry);
+    const keys = Object.keys(pieces[0].attributes).filter(key => key !== 'position');
+    const caster = shadowTris ? new THREE.BufferGeometry() : null;
+    const merged = mergeParts(list, pieces, inv, keys, caster);
     const b = list[0];
-    const mesh = new THREE.Mesh(merged, b.material);
+    const mesh = new THREE.Mesh(caster || merged, b.material);
+    if (caster) batches.push([mesh, merged]);
     mesh.name = 'lodMerged_' + (b.material.name || '');
     mesh.castShadow = b.castShadow; mesh.receiveShadow = b.receiveShadow; mesh.renderOrder = b.renderOrder;
     mesh.frustumCulled = true;
@@ -463,6 +482,13 @@ export function rigidLodTemplate(src, maxTris, error = 0.01, drop = null) {
       m.parent.add(stub); m.parent.remove(m);
     }
     root.add(mesh);
+  }
+  if (shadowTris) {
+    root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = !o.isSkinnedMesh; } });
+    addMergedShadowProxy(root, shadowTris);
+    // Never serialize a proxy Object3D into userData during clone().
+    delete root.userData.mergedShadowProxy;
+    for (const [mesh, merged] of batches) mesh.geometry = merged;
   }
   per.set(key, root);
   return root;

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { addMergedShadowProxy, lodReady, SHADOW_PROXY_LAYER } from '../../src/render/Lod.js';
+import { addMergedShadowProxy, lodReady, rigidLodTemplate, SHADOW_PROXY_LAYER } from '../../src/render/Lod.js';
 
 for (const skinned of [false, true]) test('merged ' + (skinned ? 'animated' : 'rigid') + ' shadow keeps the original triangles and bounds', async () => {
   await lodReady;
@@ -57,4 +57,48 @@ for (const skinned of [false, true]) test('merged ' + (skinned ? 'animated' : 'r
       }
     }
   }
+});
+
+test('rigid batches compact visible vertices without moving shading or shadow bounds', async () => {
+  await lodReady;
+  const src = new THREE.Group(), mat = new THREE.MeshStandardMaterial();
+  const g = new THREE.BufferGeometry();
+  const data = new THREE.InterleavedBuffer(new Float32Array([
+    0, 0, 0, 42, 100, 0, 0, 42, 1, 0, 0, 42, 0, 0, 1, 42,
+  ]), 4);
+  g.setAttribute('position', new THREE.InterleavedBufferAttribute(data, 3, 0));
+  g.setAttribute('normal', new THREE.Int8BufferAttribute([127, 54, 0, 0, 0, 0, 127, 0, 0, 0, 127, 0], 3, true));
+  g.setAttribute('tangent', new THREE.Float32BufferAttribute([1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 1], 4));
+  g.setAttribute('uv', new THREE.Uint8BufferAttribute([254, 127, 0, 0, 128, 64, 32, 0], 2, true));
+  g.setIndex([2, 3, 0, 0, 3, 2]);
+  const a = new THREE.Mesh(g, mat), b = new THREE.Mesh(g, mat);
+  b.position.y = 2;
+  b.rotation.y = Math.PI / 3;
+  b.scale.set(1.2, 2, 0.5);
+  const other = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  src.add(a, b, other);
+  src.updateMatrixWorld(true);
+  const template = rigidLodTemplate(src, 100, 0.01, null, 100);
+  const copy = template.clone(true), proxy = copy.getObjectByName('shadowProxy');
+  const mesh = copy.getObjectByName('lodMerged_'), geo = mesh.geometry;
+  assert(mesh.visible && !mesh.castShadow && mesh.material === mat && proxy.castShadow);
+  assert(proxy.geometry === template.getObjectByName('shadowProxy').geometry);
+  assert(geo === template.getObjectByName('lodMerged_').geometry);
+  assert.equal(geo.attributes.position.count, 6);
+  assert.equal(geo.index.count, 12);
+  for (const bounds of [geo, proxy.geometry]) assert(bounds.boundingBox.max.x === 100);
+  let at = 0;
+  const value = (attr, i) => new THREE.Vector3().fromBufferAttribute(attr, i);
+  for (const part of [a, b]) for (const i of g.index.array) {
+    const j = geo.index.array[at++], from = g.attributes, to = geo.attributes;
+    const normal = new THREE.Matrix3().getNormalMatrix(part.matrixWorld);
+    assert(value(to.position, j).distanceTo(value(from.position, i).applyMatrix4(part.matrixWorld)) < 1e-6);
+    assert(value(to.normal, j).distanceTo(value(from.normal, i).applyNormalMatrix(normal)) < 1e-6);
+    assert(value(to.tangent, j).distanceTo(value(from.tangent, i).transformDirection(part.matrixWorld)) < 1e-6);
+    assert.equal(to.tangent.getW(j), from.tangent.getW(i));
+    assert.equal(to.uv.getX(j), Math.fround(from.uv.getX(i)));
+    assert.equal(to.uv.getY(j), Math.fround(from.uv.getY(i)));
+  }
+  assert.equal(g.attributes.position.count, 4);
+  assert.deepEqual([...g.index.array], [2, 3, 0, 0, 3, 2]);
 });

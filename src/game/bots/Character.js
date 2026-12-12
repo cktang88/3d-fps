@@ -372,9 +372,7 @@ function soldierMaterial(src, look, camo = null) {
 // Keep the moving magazine out of the rigid material batches. Lod.js caches
 // the simplified geometry, merged parts and shadow geometry by source mesh.
 function makeBotProp(src) {
-  const gun = rigidLodTemplate(src, 3000, 0.006, /^(SpareMagazine|Magazine)$/).clone(true);
-  gun.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = !o.isSkinnedMesh; } });
-  addMergedShadowProxy(gun, 600);
+  const gun = rigidLodTemplate(src, 3000, 0.006, /^(SpareMagazine|Magazine)$/, 600).clone(true);
   const srcMag = src.getObjectByName('Magazine');
   const mag = srcMag && simplifyObject(srcMag.clone(true), 400, 0.01);
   return { gun, srcMag, mag };
