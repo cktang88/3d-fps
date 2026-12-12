@@ -63,7 +63,9 @@ const slide = new THREE.Vector3();
 function fitSleeve(mesh, ik, camera, side) {
   const patch = sleeves.get(ik) || sleevePatch(mesh, ik);
   const shoulder = ik.up.parent;
-  ik.up.updateWorldMatrix(true, false);
+  // poseArm has just turned the shoulder. Its parent is still current.
+  shoulder.updateWorldMatrix(false, false);
+  ik.up.updateWorldMatrix(false, false);
   armView.multiplyMatrices(camera.matrixWorldInverse, ik.up.matrixWorld);
   shoulderView.multiplyMatrices(camera.matrixWorldInverse, shoulder.matrixWorld);
   const sy = 1 / camera.projectionMatrix.elements[5], sx = 1 / camera.projectionMatrix.elements[0];
@@ -104,15 +106,24 @@ const axis = new THREE.Vector3(), pole = new THREE.Vector3(), reach = new THREE.
 const palm = new THREE.Vector3(), across = new THREE.Vector3(), normal = new THREE.Vector3();
 const preferred = new THREE.Vector3(), delta = new THREE.Vector3();
 
+// The ancestor's world matrix is already current. Recompute only the
+// path to the sampled joint, leaving unrelated finger branches alone.
+function updateFrom(ancestor, joint) {
+  if (joint.parent && joint.parent !== ancestor) updateFrom(ancestor, joint.parent);
+  joint.updateWorldMatrix(false, false);
+}
+
 // The hand is independently animated. Use the base of the three fingers
 // to separate side bend from flexion. A single cone would still let the
 // forearm fold sideways all the way across the back of a glove.
 function constrainWrist(fp, side, view) {
   const fingers = fp.fingers[side];
   const middle = fingers.others[0].b, pinky = fingers.others[6].b, index = fingers.index[0].b;
-  middle.updateWorldMatrix(true, false);
-  pinky.updateWorldMatrix(true, false);
-  index.updateWorldMatrix(true, false);
+  const ik = fp.ik[side];
+  updateFrom(ik.up.parent.parent, ik.hand);
+  updateFrom(ik.hand, middle);
+  updateFrom(ik.hand, pinky);
+  updateFrom(ik.hand, index);
   palm.setFromMatrixPosition(middle.matrixWorld).applyMatrix4(view).sub(wrist).normalize().negate();
   across.setFromMatrixPosition(index.matrixWorld).sub(other.setFromMatrixPosition(pinky.matrixWorld)).transformDirection(view);
   normal.crossVectors(palm, across).normalize();
@@ -127,7 +138,7 @@ function constrainWrist(fp, side, view) {
 // towards the shoulder, leaving the hand controls and finger poses intact.
 function poseArm(fp, side, camera, weight) {
   const ik = fp.ik[side], top = ik.up.parent, view = camera.matrixWorldInverse;
-  top.updateWorldMatrix(true, true);
+  top.updateWorldMatrix(top.parent !== fp.ik.L.up.parent.parent, true);
   socket.setFromMatrixPosition(top.matrixWorld).applyMatrix4(view);
   shoulder.setFromMatrixPosition(ik.up.matrixWorld).applyMatrix4(view);
   elbow.setFromMatrixPosition(ik.fo.matrixWorld).applyMatrix4(view);
@@ -204,13 +215,15 @@ export function fitSleeves(rig, camera, pose, weight) {
   // Support IK already resets the left arm each frame. The right arm rides
   // the presentation pose directly, so restore its authored transform here.
   fp.ik.R.reset();
+  // Refresh the shared arm root and all its ancestors (including rig.root)
+  // once before reading the pivot and both independent arm branches.
+  fp.ik.L.up.parent.parent.updateWorldMatrix(true, false);
   if (weight > 0) {
     const rad = THREE.MathUtils.DEG2RAD;
     undo.setFromEuler(angles.set(pose[3] * rad, pose[4] * rad, pose[5] * rad, 'YXZ')).invert();
     shift.fromArray(pose).multiplyScalar(0.01);
     if (rig.sidearm) pivot.fromArray(rig.pose.primary);
     else pivot.copy(rig.aim.point);
-    rig.root.updateWorldMatrix(true, false);
     pivot.applyMatrix4(rig.root.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
   }
   poseArm(fp, 'L', camera, weight);
