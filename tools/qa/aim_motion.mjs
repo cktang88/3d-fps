@@ -55,6 +55,9 @@ for (const hz of [30, 60, 120, 240]) {
     settings.adsSensMult = mult;
     camera.aspect = aspect;
     const w = ready(slot);
+    // The slider describes a reference display. Use the actual horizontal
+    // projection after resizing to measure the change in screen response.
+    const unzoomed = camera.projectionMatrix.elements[0];
     for (const aim of [true, false]) {
       mouse(2, aim);
       for (let frame = 0; frame < hz; frame++) {
@@ -62,7 +65,7 @@ for (const hz of [30, 60, 120, 240]) {
         const projection = camera.projectionMatrix.elements[0];
         const expected = (1 - w.adsT) + w.adsT * mult;
         move(8); tick();
-        const response = yaw / (8 * 0.022) * projection * Math.tan(fov * deg / 2);
+        const response = yaw / (8 * 0.022) * projection / unzoomed;
         maxError = Math.max(maxError, Math.abs(response - expected));
         close(response, expected, 0.001, `${hz} Hz ${w.id} ${aim ? 'enter' : 'exit'} frame ${frame}`);
       }

@@ -22,7 +22,7 @@ let checks = 0, minGap = Infinity;
 const corner = new Vector3();
 for (const hz of [30, 60, 120]) for (const side of [-1, 1]) {
   const dt = 1 / hz;
-  for (const aspect of [16 / 9, 4 / 3, 1, 9 / 16, 0.15, 16 / 9]) {
+  for (const aspect of [16 / 9, 4 / 3, 1, 9 / 16, 0.15, 21 / 9, 32 / 9, 8, 16 / 9]) {
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
     for (const stance of ['stand', 'crouch', 'prone']) {
@@ -49,7 +49,8 @@ for (const hz of [30, 60, 120]) for (const side of [-1, 1]) {
         }
       }
       assert.equal(player.height, MOVE[stance + 'Height']);
-      if (aspect === 0.15) assert(camera.near > 0 && camera.near < 0.05);
+      // Only the extreme panorama exceeds the capsule at the usual near distance.
+      if (aspect === 8) assert(camera.near > 0 && camera.near < 0.05);
       else assert.equal(camera.near, 0.05, 'Lost world depth precision after resize');
     }
   }

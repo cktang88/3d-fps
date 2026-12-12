@@ -21,7 +21,7 @@ export class FPCamera {
     this.bobPhase = 0;
     this.bobAmount = 0;
     this.roll = 0;
-    this.fovCurrent = settings.fov;
+    this.fovCurrent = this.vfov(settings.fov, camera.aspect);
     this.zoom = 1;
     this.euler = new THREE.Euler(0, 0, 0, 'YXZ');
     this.shakeOffset = new THREE.Vector3();
@@ -99,9 +99,12 @@ export class FPCamera {
     }
   }
 
-  // hfov (deg) -> vertical fov (deg) for current aspect.
+  // The slider specifies horizontal degrees at 16:9. Wider windows add
+  // peripheral vision. Below 4:3 stop widening the vertical field of view
+  // so a tall window cannot turn the world into an extreme wide-angle view.
   vfov(hfov, aspect) {
-    return 2 * Math.atan(Math.tan((hfov * DEG) / 2) / aspect) / DEG;
+    const reference = clamp(aspect, 4 / 3, 16 / 9);
+    return 2 * Math.atan(Math.tan((hfov * DEG) / 2) / reference) / DEG;
   }
 
   update(dt, player, weapon) {

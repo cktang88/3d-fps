@@ -14,7 +14,11 @@
     if (g.player?.events?._qaOrigMantle) { g.player.events.onMantle = g.player.events._qaOrigMantle; delete g.player.events._qaOrigMantle; }
     g.settings.godMode = false;
     // Warm pages: never inherit a corrupted camera FOV from an earlier job.
-    if (g.fpcam && !(g.fpcam.fovCurrent > 20 && g.fpcam.fovCurrent < 130)) { g.fpcam.fovCurrent = g.settings.fov; g.renderer.camera.fov = g.settings.fov; g.renderer.camera.updateProjectionMatrix(); }
+    if (g.fpcam && !(g.fpcam.fovCurrent > 20 && g.fpcam.fovCurrent < 130)) {
+      const camera = g.renderer.camera;
+      camera.fov = g.fpcam.fovCurrent = g.fpcam.vfov(g.settings.fov, camera.aspect);
+      camera.updateProjectionMatrix();
+    }
     if (g.time < 0 || !Number.isFinite(g.time)) g.time = 0;
   };
   // Simulate N seconds without rendering (fast on SwiftShader). cb(t) runs before each step.
