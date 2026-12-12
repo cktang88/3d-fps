@@ -43,6 +43,7 @@ for (const mesh of burst.children) {
 }
 const position = new THREE.Vector3(), forward = new THREE.Vector3(), normal = new THREE.Vector3();
 const results = [];
+const expectedExposure = 0.068 * (0.2 + 0.8 / 3);
 for (const hz of [30, 60, 90, 120, 144, 240]) {
   const dt = 1 / hz;
   view.onFire();
@@ -53,7 +54,11 @@ for (const hz of [30, 60, 90, 120, 144, 240]) {
     g.update(dt);
     if (!burst.visible) break;
     const tint = burst.front.material.uniforms.tint.value;
-    assert(tint.w > 0 && tint.w < previous, 'pulse brightened during fade');
+    assert(tint.w > 0 && tint.w <= previous + 1e-10, 'pulse brightened during fade');
+    if (!i) assert(tint.w > 0.78 && tint.w <= 1.00001, 'missing or excessive peak');
+    if (hz === 30 && i === 1) assert(tint.w > 0.10 && tint.w < 0.16, 'missing or excessive tail');
+    assert(burst.front.material.uniforms.shoulder.value.length() > 0.10);
+    assert.equal(burst.side.material.uniforms.shoulder.value.length(), 0);
     assert.equal(version, uv.version, 'texture jumped mid-burst');
     assert(burst.fill.intensity > 0 && burst.fill.intensity < 0.25);
     assert(burst.getWorldPosition(position).distanceTo(anchor.getWorldPosition(normal)) < 1e-6);
@@ -62,8 +67,8 @@ for (const hz of [30, 60, 90, 120, 144, 240]) {
     total += dt * tint.w;
     frames++;
   }
-  assert(frames && !burst.visible && burst.fill.intensity === 0);
-  assert(Math.abs(total - 0.05 / 3) < 0.00002, hz + ' Hz exposure drift');
+  assert(frames >= 2 && !burst.visible && burst.fill.intensity === 0);
+  assert(Math.abs(total - expectedExposure) < 0.00002, hz + ' Hz exposure drift');
   results.push(hz + ' Hz ' + (total * 1000).toFixed(2) + ' ms');
 }
 
@@ -79,8 +84,13 @@ for (const hz of [30, 60, 90, 120, 144, 240]) {
     total += burst.spill / hz;
   }
   assert.equal(burst.spill, 0);
-  assert(Math.abs(total / (0.7 + 0.3 * burst.size) - 0.068 / 3) < 0.00002);
+  assert(Math.abs(total / (0.7 + 0.3 * burst.size) - expectedExposure) < 0.00002);
 }
+// Reusing either card in Reduce Motion must not retain the extra radiance.
+burst.start(1);
+burst.update(1 / 30, anchor, 0, false, true);
+assert.equal(burst.front.material.uniforms.shoulder.value.length(), 0);
+assert(Math.abs(burst.front.material.uniforms.tint.value.w - 13 / 27) < 1e-6);
 view.onFire();
 g.update(1 / 60);
 assert(burst.visible);
@@ -114,6 +124,9 @@ for (const [slot, reduced] of [[0, false], [2, false], [1, false], [0, true]]) {
   assert.equal(glow() > 0, slot !== 1 && !reduced);
   if (burst.visible) {
     const pad = burst.front.material.uniforms.aperture.value;
+    const offset = burst.front.material.uniforms.shoulder.value;
+    if (reduced) assert.equal(offset.length(), 0);
+    else assert(offset.length() > 0.39 && offset.length() < 0.5);
     assert.equal(pad > 0, !!glass && !reduced);
     assert.equal(burst.side.material.uniforms.aperture.value, pad);
     assert.equal(view.scopeLensMat.uniforms.flashTile.value, burst.tileCenter);
