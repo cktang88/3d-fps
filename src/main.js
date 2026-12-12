@@ -4,6 +4,7 @@ import '@fontsource/rajdhani/700.css';
 import '@fontsource/barlow-condensed/600.css';
 import './ui/hud.css';
 import { Game } from './game/Game.js';
+import { FrameRecovery } from './render/FrameRecovery.js';
 import { Menu, loadSettings, saveSettings } from './ui/Menu.js';
 
 const settings = loadSettings();
@@ -30,6 +31,17 @@ const game = new Game(canvas, settings);
 window.__game = game; // debugging / automated playtests
 
 async function boot() {
+  let last;
+  // Suspension and recovery both start a fresh interval, including FPS and
+  // dynamic-resolution samples. Context loss can happen partway through init.
+  const resetClock = () => {
+    last = null;
+    game.perf?.timing?.reset();
+    game.renderer?.resetFrameTiming();
+    game.hud?.resetFrameTiming();
+    if (game.adaptive) game.adaptive.last = 0;
+  };
+  const recovery = new FrameRecovery(game, resetClock);
   try {
     await game.init((p, label) => {
       bar.style.width = `${Math.round(p * 100)}%`;
@@ -40,6 +52,7 @@ async function boot() {
     msg.textContent = 'Failed to load: ' + e.message;
     return;
   }
+  if (recovery.blocked) return;
   loading.remove();
   const menu = new Menu(game);
   game.menu = menu;
@@ -55,6 +68,10 @@ async function boot() {
 
   // Pointer lock handling: losing lock pauses (Esc).
   game.input.onLockChange = (locked) => {
+    if (recovery.blocked) {
+      if (locked) game.input.unlock();
+      return;
+    }
     if (!locked && game.started && game.match.state === 'live' && !menu.isOpen) {
       game.paused = true;
       menu.open(true);
@@ -65,34 +82,24 @@ async function boot() {
   });
   addEventListener('beforeunload', () => saveSettings(settings));
 
-  let last = performance.now();
+  last = performance.now();
   const timing = game.perf?.timing;
-  // Browsers suspend rAF in hidden tabs. Treat the first frame back as a new clock origin.
-  document.addEventListener('visibilitychange', () => {
-    last = null;
-    timing?.reset();
-    game.renderer.resetFrameTiming();
-    game.hud.resetFrameTiming();
-    game.adaptive.last = 0;
-  });
-  const frameErrors = new Set();
+  document.addEventListener('visibilitychange', resetClock);
   const frame = (now) => {
+    requestAnimationFrame(frame);
+    if (recovery.blocked || recovery.retrying || document.hidden) return;
     // QA harness hook: fixed simulation step so headless tests are deterministic and fast.
     const raw = Math.max(0, (now - (last ?? now)) / 1000);
     // Real-time down to 10 fps (below that the game slows rather than tunnelling); no slow-mo at 20–60 fps.
     const dt = window.__qaFixedDt ?? Math.min(0.1, raw);
     last = now;
-    requestAnimationFrame(frame);
-    // Never let one bad frame kill the loop; report each distinct error once.
     try {
       timing?.begin();
       game.update(dt);
       timing?.finish();
+      recovery.succeeded();
     } catch (e) {
-      timing?.reset();
-      const key = e?.message;
-      if (!frameErrors.has(key)) { frameErrors.add(key); console.error(e); }
-      game.input.endFrame();
+      recovery.failed(e);
     }
   };
   requestAnimationFrame(frame);
