@@ -298,6 +298,11 @@ export class Game {
     if (!f) return;
     this.lightPool?.setActive(f.lights ?? 6);
     this.viewmodel?.applyFeatures?.(f);
+    // Paused matches skip the viewmodel update. A Low-to-Medium switch can
+    // otherwise build the body and its geometry on the first resumed frame.
+    if (this.started && this.paused && !this._benchRunning && this.match?.state === 'live') {
+      this.viewmodel?.prepareBody?.();
+    }
     Materials.unify.uUnifyMode.value = f.unify === 'off' ? 2 : f.unify === 'lite' ? 1 : 0;
     const scene = this.renderer.scene;
     if (scene.fog) this._fog = scene.fog;
