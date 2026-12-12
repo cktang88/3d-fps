@@ -256,7 +256,7 @@ rig, the legacy arms still load at boot):
 
 - Bot body (`soldier_tac.glb`): "Military tactical suit (LowPolyGameReady)" by DanlyVostok (1799danly) — CC BY 4.0
   (https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed); meshes
-  merged, textures WebP.
+  merged, textures WebP, unused animation data removed.
 - Rig, clips and fallback body (`soldier.glb`): "FREE [Military Soldier] RIGGED" by BAMEN — CC BY 4.0
   (https://sketchfab.com/3d-models/free-military-soldier-rigged-e9c56308a67d4a3db62e914fafa4d198).
 - Animation clips: Quaternius **Universal Animation Library** 1 & 2 (Standard) — CC0 (https://quaternius.com),
