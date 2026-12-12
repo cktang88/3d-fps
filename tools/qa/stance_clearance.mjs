@@ -74,6 +74,21 @@ for (const hz of [30, 60, 120]) {
     assert(!player.crouching && player.height === MOVE.standHeight, 'Could not stand in open space');
   }
 
+  // A crouch press before reaching slide speed should win over the existing sprint.
+  for (const simultaneous of [true, false]) {
+    start(-16, 3, -Math.PI / 2, false);
+    if (!simultaneous) tick({ ...run, sprintPressed: true });
+    tick({ ...run, sprintPressed: simultaneous, crouchPressed: true, crouchHeld: true });
+    assert(player.crouching && !player.sliding && !player.sprinting, 'Early crouch was discarded');
+    for (let i = 0; i < hz / 3; i++) tick(run);
+    assert(player.crouching, 'Held Shift cancelled a crouch toggle');
+    tick({ moveY: 1 });
+    assert(player.crouching, 'Releasing Shift cancelled a crouch toggle');
+    tick({ ...run, sprintPressed: true });
+    tick(run);
+    assert(!player.crouching && player.sprinting, 'Fresh sprint could not leave crouch');
+  }
+
   // An ordinary slide jump on the road must still work.
   start(-16, 3, -Math.PI / 2, false);
   for (let i = 0; i < 0.3 * hz; i++) tick(run);

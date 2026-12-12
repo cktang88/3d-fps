@@ -70,6 +70,7 @@ export class Player {
     this.airTime = 0;
     this.lastGroundedTime = -Infinity;
     this.crouching = false;
+    this.crouchOverridesSprint = false;
     this.prone = false;
     this.proneAmount = 0;
     this.sliding = false;
@@ -127,7 +128,7 @@ export class Player {
     this.lastGroundedTime = -Infinity;
     this.airTime = 0;
     this.lastJumpTime = this.lastSprintTap = -Infinity;
-    this.crouching = this.sliding = this.prone = false;
+    this.crouching = this.sliding = this.prone = this.crouchOverridesSprint = false;
     this.proneAmount = 0;
     this.slideTimer = 0;
     this.moveIntent.set(0, 0);
@@ -247,6 +248,9 @@ export class Player {
     const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
     const holdCrouch = this.game.settings.holdCrouch;
     const nearGround = this.grounded || this.time - this.lastGroundedTime < 0.12;
+    // A crouch toggle during acceleration (or slide cooldown) wins over an
+    // already held Shift. A new sprint press can stand us back up as usual.
+    if (!cmd.sprint || cmd.sprintPressed || !this.crouching) this.crouchOverridesSprint = false;
     if (this.sliding && !nearGround) this._endSlide();
     // Z always toggles, even in hold-to-crouch mode. Consume the edge that gets us up
     // so Space never jumps or mantles on the same frame and C never toggles twice.
@@ -268,9 +272,12 @@ export class Player {
       this.crouching = true;
     } else if (!proneInput && !holdCrouch && cmd.crouchPressed && !this.sliding) {
       if (this.crouching) { if (this.canStand()) this.crouching = false; }
-      else this.crouching = true;
+      else {
+        this.crouching = true;
+        this.crouchOverridesSprint = !!cmd.sprint;
+      }
     }
-    const releaseCrouch = holdCrouch ? cmd.crouchHeld === false : cmd.sprint && movingForward;
+    const releaseCrouch = holdCrouch ? cmd.crouchHeld === false : cmd.sprint && movingForward && !this.crouchOverridesSprint;
     if (!proneInput && releaseCrouch && this.crouching && !this.sliding && this.canStand()) {
       this.crouching = false;
     }
