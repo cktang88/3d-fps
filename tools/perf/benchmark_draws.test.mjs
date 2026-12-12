@@ -1,5 +1,6 @@
 // node --test tools/perf/benchmark_draws.test.mjs
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
@@ -11,10 +12,12 @@ registerHooks({ load: (url, ctx, next) => url.endsWith('.css')
   ? { source: '', format: 'module', shortCircuit: true } : next(url, ctx) });
 globalThis.window = { __qaSkipRender: true };
 globalThis.devicePixelRatio = 1;
-globalThis.document = { getElementById: () => ({ querySelector: () => ({}) }) };
+globalThis.document = Object.assign(new EventTarget(), {
+  hidden: false, getElementById: () => ({ querySelector: () => ({}) }),
+});
 const { Game } = await import('../../src/game/Game.js');
 const { Renderer } = await import('../../src/render/Renderer.js');
-const { runBenchmark } = await import('../../src/render/Benchmark.js');
+const { runBenchmark, benchText } = await import('../../src/render/Benchmark.js');
 
 test('benchmark counts offscreen and composer draws exactly once for each presented update', async () => {
   const noop = () => {}, hudCalls = [];
@@ -61,4 +64,69 @@ test('benchmark counts offscreen and composer draws exactly once for each presen
   assert.deepEqual(hudCalls.slice(0, 3), [0, 0, 10], 'HUD sees only completed frames');
   assert.equal(hudCalls.at(-1), 12, 'the previous scope pass remains visible while a new frame is submitted');
   assert.equal(window.__qaSkipRender, true);
+});
+
+test('tab suspension invalidates a benchmark while a long visible frame stays in the sample', async t => {
+  const gl = { getExtension: () => null }, update = () => {};
+  const gpuTimer = new GpuTimer(gl);
+  gpuTimer.enabled = true;
+  const g = {
+    started: true, paused: true, update, bots: [{ update }], input: { down: new Set() },
+    settings: { quality: 2, loadout: { primary: 'scar' } },
+    renderer: {
+      renderer: { getContext: () => gl, compileAsync() {}, info: { render: { calls: 1 } } },
+      gpuTimer, applySettings() {},
+    },
+  };
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  function visibility(hidden) {
+    document.hidden = hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+  async function run(opts, gapAt, suspend) {
+    let frame = 0;
+    globalThis.cancelAnimationFrame = clearImmediate;
+    globalThis.requestAnimationFrame = callback => {
+      // Both visibility changes happen between updates, including the final drain.
+      if (++frame === gapAt) setImmediate(() => {
+        if (suspend) visibility(true);
+        now += 10000;
+        if (suspend) visibility(false);
+      });
+      return setImmediate(() => {
+        now += 16;
+        g.update(1 / 60);
+        callback(now);
+      });
+    };
+    const out = await runBenchmark(g, { steps: [0], ...opts });
+    assert.equal(getEventListeners(document, 'visibilitychange').length, 0);
+    assert.equal(g.update, update);
+    assert.equal(g.bots[0].update, update);
+    assert.equal(g.paused, true);
+    assert.equal(g._benchRunning, false);
+    assert.equal(gpuTimer.enabled, true);
+    assert.equal(window.__qaSkipRender, true);
+    return out;
+  }
+  const fixed = { framesPerView: 1, warmupFramesPerView: 0 };
+  visibility(true);
+  const hidden = await run(fixed);
+  visibility(false);
+  assert.match(benchText(hidden), /tab.*hidden/i);
+  assert.doesNotMatch(benchText(hidden), /undefined/);
+  assert.deepEqual(hidden.steps, []);
+  for (const [opts, gap] of [[fixed, 2], [fixed, 6], [{ stepMs: 80, settleMs: 0 }, 2]]) {
+    const out = await run(opts, gap, true);
+    assert.match(out.error ?? '', /tab.*hidden/i);
+    assert.deepEqual(out.steps, []);
+  }
+  const partial = await run({ ...fixed, steps: [0, 1] }, 8, true);
+  assert.match(partial.error, /tab.*hidden/i);
+  assert.deepEqual(partial.steps.map(s => s.p99), [16], 'preserve completed steps only');
+  const visible = await run(fixed, 2, false);
+  assert.equal(visible.error, undefined);
+  assert.equal(visible.steps[0].p99, 10016);
+  assert.equal(visible.steps[0].maxMs, 10016);
 });

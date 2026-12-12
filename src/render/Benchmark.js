@@ -48,7 +48,6 @@ export const BENCH_STEPS = [
   { name: 'Everything above off', o: ALL_OFF },
 ];
 
-const raf = () => new Promise((r) => requestAnimationFrame(r));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const size = (s) => `${s?.w}x${s?.h}`;
 
@@ -102,12 +101,35 @@ export async function runBenchmark(g, opts = {}) {
   menu?.close?.();
   R.benchRunning = true; // holds dynamic resolution at 100% of the mode's scale
   const out = { steps: [], env: {} };
-  let restoreUpdate = null;
+  let restoreUpdate = null, frameError = null, cancelWait = null;
+  // A tab can hide and return entirely between two frame callbacks. Invalidate
+  // the step on the event itself, without discarding long frames in a visible tab.
+  const hiddenError = new Error('The benchmark tab was hidden. Keep it visible and run the benchmark again.');
+  const interrupt = () => {
+    frameError ??= hiddenError;
+    cancelWait?.(); // rAF may be suspended indefinitely.
+  };
+  const checkFrame = () => {
+    if (frameError) throw frameError;
+    if (document.hidden) throw hiddenError;
+  };
+  const raf = async () => {
+    checkFrame();
+    await new Promise(resolve => {
+      const id = requestAnimationFrame(resolve);
+      cancelWait = () => { globalThis.cancelAnimationFrame?.(id); resolve(); };
+    });
+    cancelWait = null;
+    checkFrame();
+  };
   try {
+    document.addEventListener('visibilitychange', interrupt, { once: true });
+    checkFrame();
     timer.enabled = false;
     if (wasSkipping) window.__qaSkipRender = false;
     if (!g.started) {
       await g.startMatch('tdm');
+      checkFrame();
       // Spawn sets the simulation position. Pose each new model there before the tour freezes bot updates.
       for (const b of g.bots || []) b.model?.update(0, b);
     }
@@ -117,7 +139,10 @@ export async function runBenchmark(g, opts = {}) {
     // Magnified optic so the PiP is part of the tour (restored afterwards).
     if (s.loadout.primary !== 'scar') {
       s.loadout.primary = 'scar'; g.applyLoadoutChange();
-      for (let i = 0; i < 600 && g.currentWeapon?.id !== 'scar'; i++) await sleep(50);
+      for (let i = 0; i < 600 && g.currentWeapon?.id !== 'scar'; i++) {
+        await sleep(50);
+        checkFrame();
+      }
     }
     // Bots stay visible (their cost is real) but hold still.
     const frozen = [];
@@ -125,7 +150,7 @@ export async function runBenchmark(g, opts = {}) {
 
     // Tour driver: runs before every game.update while the benchmark is active.
     let tourT0 = performance.now(), tourFrame = 0, measuring = false;
-    let samples = [], previous = null, frameError = null, sampledInternal = null;
+    let samples = [], previous = null, sampledInternal = null;
     const origUpdate = g.update;
     g.update = function (dt) {
       const now = performance.now();
@@ -199,18 +224,17 @@ export async function runBenchmark(g, opts = {}) {
       R.applySettings();
       // Shader-define changes (shadows, fog, light count) recompile: finish that before measuring.
       try { await Promise.all([rr.compileAsync(R.scene, R.camera), rr.compileAsync(R.viewScene, R.viewCamera)]); } catch { /* older drivers */ }
+      checkFrame();
       tourT0 = performance.now();
       if (!fixed) await sleep(settleMs);
+      checkFrame();
       const prog0 = rr.info.programs?.length ?? 0;
       samples = [];
       sampledInternal = null;
       timer.reset();
       tourT0 = performance.now();
       measuring = true;
-      while (fixed ? tourFrame < totalFrames : performance.now() - tourT0 < stepMs) {
-        await raf();
-        if (frameError) throw frameError;
-      }
+      while (fixed ? tourFrame < totalFrames : performance.now() - tourT0 < stepMs) await raf();
       measuring = false;
       // Finish the final wall interval, then drain GPU work without issuing extra timed queries.
       while (previous) await raf();
@@ -230,8 +254,9 @@ export async function runBenchmark(g, opts = {}) {
     }
   } catch (e) {
     out.error = String(e?.message || e);
-    console.error('benchmark', e);
+    if (e !== hiddenError) console.error('benchmark', e);
   } finally {
+    document.removeEventListener('visibilitychange', interrupt);
     timer.enabled = wasTiming;
     if (wasSkipping) window.__qaSkipRender = wasSkipping;
     restoreUpdate?.();
@@ -255,6 +280,7 @@ export function benchText(out) {
   const e = out.env, base = out.steps[0];
   const lines = [];
   lines.push('Ironline graphics benchmark');
+  if (out.error && !e.output) return lines.concat(out.error).join('\n');
   lines.push(`GPU: ${e.gpu} (tier ${e.tier}) · DPR ${e.dpr} · ${e.quality} · upscaling ${e.upscaling} · internal ${e.internal} → output ${e.output}`);
   lines.push(`GPU timer: ${e.timerQuery ? 'yes' : 'no (frame time only)'} · parallel compile: ${e.parallelCompile ? 'yes' : 'no'} · adaptive level ${e.adaptiveLevel}`);
   if (e.framesPerView) lines.push(`Per view: ${e.warmupFramesPerView} warm-up frames · ${e.framesPerView} timed frames · simulation step ${(e.fixedDt * 1000).toFixed(2)} ms`);
