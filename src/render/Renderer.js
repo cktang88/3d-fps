@@ -175,6 +175,8 @@ export const QUALITY_PRESETS = [
 const PR_CAP = [0.75, 1, 1.5, 2];
 const SUN_RADIUS = 18;
 const SUN_DISTANCE = 900;
+// Exclude a suspended frame from both resolution and persistent quality decisions.
+export const MAX_FRAME_GAP_MS = 250;
 
 /** Adaptive quality: cumulative step-downs, in order (src/render/Adaptive.js). */
 export const ADAPTIVE_STEPS = [
@@ -449,6 +451,23 @@ export class Renderer {
   setSun(dir, color) {
     this.sunDir = dir.clone().normalize();
     if (color) { this.sunSource.material.color.copy(color); this.lens.uniforms.get('sunColor').value.copy(color); }
+    // The level adds its light after the initial settings pass. Apply the saved
+    // adaptive tier before primeShadows allocates both the live and cached maps.
+    this._applySunShadows(this.features);
+  }
+
+  _applySunShadows(f) {
+    const size = Math.min(f.shadow, this.renderer.capabilities.maxTextureSize);
+    this.scene.traverse((o) => {
+      if (!o.isDirectionalLight || !o.castShadow) return;
+      o.userData.baseShadowRadius ??= o.shadow.radius;
+      o.shadow.radius = f.pcfLite ? 0 : o.userData.baseShadowRadius;
+      // Three resizes the existing map on the next shadow render. Disposing it here
+      // would leave a depth sampler without a matching texture in intervening passes.
+      if (size > 0 && (o.shadow.mapSize.x !== size || o.shadow.mapSize.y !== size)) {
+        o.shadow.mapSize.setScalar(size);
+      }
+    });
   }
 
   /** Preset for the current quality, plus adaptive step-downs, plus benchmark overrides. */
@@ -472,9 +491,11 @@ export class Renderer {
   applySettings() {
     const s = this.settings;
     const on = (k) => s[k] !== false;
+    const previous = this.features;
     const f = this.features = this.computeFeatures();
     this.aoPass.enabled = !!f.ao;
-    if (f.ao) { this.aoPass.setQualityMode(f.ao); this.aoPass.configuration.halfRes = !!f.aoHalf; }
+    if (f.ao && previous?.ao !== f.ao) this.aoPass.setQualityMode(f.ao);
+    if (f.ao && this.aoPass.configuration.halfRes !== !!f.aoHalf) this.aoPass.configuration.halfRes = !!f.aoHalf;
     const bloomOn = !!f.bloom && on('fxBloom');
     this._setEffectActive(this.bloom, bloomOn);
     if (bloomOn && this.bloom.mipmapBlurPass.levels !== f.bloomLevels) this.bloom.mipmapBlurPass.levels = f.bloomLevels;
@@ -487,17 +508,7 @@ export class Renderer {
     uploadRing.enabled = f.uploadRing === true; // opt-in until verified on Metal (benchmark A/B step turns it on)
     const r = this.renderer;
     r.shadowMap.enabled = f.shadow > 0;
-    // Sun shadow-map size per quality, applied live. PCF-lite = one tap (radius 0, see the chunk patch above).
-    this.scene.traverse((o) => {
-      if (!o.isDirectionalLight || !o.castShadow) return;
-      o.userData.baseShadowRadius ??= o.shadow.radius;
-      o.shadow.radius = f.pcfLite ? 0 : o.userData.baseShadowRadius;
-      if (f.shadow > 0 && o.shadow.mapSize.x !== f.shadow) {
-        // three resizes the existing map on its next shadow render. Don't dispose it: a null map makes the
-        // array shadow-sampler fall back to an empty depth texture without compare mode (GL sampler mismatch).
-        o.shadow.mapSize.set(f.shadow, f.shadow);
-      }
-    });
+    if (previous?.shadow !== f.shadow || previous?.pcfLite !== f.pcfLite) this._applySunShadows(f);
     // Upscaling + sharpening.
     const mode = UPSCALING[s.upscaling] !== undefined ? s.upscaling : 'off';
     this.upscaling = mode;
@@ -528,24 +539,27 @@ export class Renderer {
     const dpr = devicePixelRatio || 1;
     // Output (canvas) ratio: native (≤ 2) with FSR; the quality cap × render scale otherwise (as before).
     const outPR = fsrOn ? Math.min(dpr, 2) : Math.min(dpr, PR_CAP[q]) * (s.renderScale ?? 1);
-    const r = this.renderer;
-    if (r.getPixelRatio() !== outPR) r.setPixelRatio(outPR);
-    r.setSize(w, h, false);
-    const out = r.getDrawingBufferSize(new THREE.Vector2());
+    const r = this.renderer, size = r.getSize(this._viewportSize ??= new THREE.Vector2());
+    // setPixelRatio calls setSize itself. Use a single canvas write for a real
+    // viewport or DPR change and leave it untouched on internal scale steps.
+    if (size.x !== w || size.y !== h || r.getPixelRatio() !== outPR) r.setDrawingBufferSize(w, h, outPR);
+    const out = r.getDrawingBufferSize(size);
     const target = this._scaleTarget(outPR);
     // Floors for dynamic resolution: 50% of the output with FSR (33% on Retina-class outputs), 55% without.
     this._effFloor = fsrOn ? (outPR >= 1.5 ? 0.33 : 0.5) : 0.55;
     this._dynFloor = Math.min(1, this._effFloor / target);
     const eff = THREE.MathUtils.clamp(target * this.dynScale, Math.min(target, this._effFloor), 1);
     const iw = Math.max(1, Math.round(out.x * eff)), ih = Math.max(1, Math.round(out.y * eff));
-    const c = this.composer;
-    c.inputBuffer.setSize(iw, ih);
-    c.outputBuffer.setSize(iw, ih);
-    c.depthRenderTarget?.setSize(iw, ih);
-    for (const p of c.passes) p.setSize(iw, ih);
+    if (this.internalSize?.w !== iw || this.internalSize?.h !== ih) {
+      const c = this.composer;
+      c.inputBuffer.setSize(iw, ih);
+      c.outputBuffer.setSize(iw, ih);
+      c.depthRenderTarget?.setSize(iw, ih);
+      for (const p of c.passes) p.setSize(iw, ih);
+    }
     const upscale = iw !== out.x || ih !== out.y;
     const fsr = this.fsrPass;
-    fsr.setOutputSize(out.x, out.y);
+    if (this.outputSize?.w !== out.x || this.outputSize?.h !== out.y) fsr.setOutputSize(out.x, out.y);
     fsr.upscale = upscale;
     fsr.rcas = fsrOn;
     fsr.enabled = fsrOn || upscale;
@@ -557,7 +571,8 @@ export class Renderer {
     // Viewmodel at output resolution (composited in the RCAS pass) or through the internal chain (default).
     const vmOut = fsr.enabled && upscale && s.fsrViewmodel === 'output';
     this.viewPass.enabled = !vmOut;
-    fsr.viewmodel = vmOut ? { scene: this.viewScene, camera: this.viewCamera, grade: this.grade, vignette: this.vignette } : null;
+    if (vmOut) fsr.viewmodel ??= { scene: this.viewScene, camera: this.viewCamera, grade: this.grade, vignette: this.vignette };
+    else fsr.viewmodel = null;
     this._route();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -632,17 +647,31 @@ export class Renderer {
     const dynOn = this.upscaling === 'dynamic' || this.settings.dynamicRes !== false;
     // Off when disabled, in QA (fixed-step / automation: 1-fps software rendering would ratchet it down) — reset to 100%.
     if (!dynOn || window.__qaFixedDt || navigator.webdriver || this.benchRunning) {
+      if (this._drT0 !== undefined) this.resetFrameTiming();
       if (this.dynScale !== 1) { this.dynScale = 1; this.resize(); }
       return;
     }
     const now = performance.now();
-    if (this._drT0 === undefined) { this._drT0 = now; this._drN = 0; this._drOkSince = now; this._drHoldUntil = 0; this._drBackoff = 4000; return; }
+    if (this._drT0 === undefined) {
+      this._drLast = this._drT0 = this._drOkSince = now;
+      this._drN = this._drHoldUntil = 0;
+      this._drBackoff = 4000;
+      return;
+    }
+    const frameMs = now - this._drLast;
+    this._drLast = now;
+    // A single long gap can skew an entire 700 ms mean. Restart the window
+    // before counting it, without treating the pause as headroom for a probe.
+    if (document.hidden || frameMs > MAX_FRAME_GAP_MS) {
+      this._drT0 = this._drOkSince = now;
+      this._drN = 0;
+      return;
+    }
     this._drN++;
     const span = now - this._drT0;
     if (span < 700) return;
     const ms = span / this._drN;
     this._drT0 = now; this._drN = 0;
-    if (document.hidden || ms > 250) { this._drOkSince = now; return; } // tab switch / hitch: not a GPU signal
     // Under vsync a frame that fits takes ~16.7 ms (8.3 at 120 Hz), so "has headroom" can't be read from wall
     // time. Instead: step down on misses; after 3 s at refresh rate, probe one step up. If that probe causes misses
     // within 2 s, step back down and double the wait before the next probe (4 s → 60 s): no oscillation,

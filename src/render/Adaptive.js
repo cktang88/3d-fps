@@ -1,4 +1,4 @@
-import { ADAPTIVE_STEPS, nextAdaptiveLevel } from './Renderer.js';
+import { ADAPTIVE_STEPS, MAX_FRAME_GAP_MS, nextAdaptiveLevel } from './Renderer.js';
 import { saveSettings } from '../ui/Menu.js';
 
 /**
@@ -32,7 +32,7 @@ export class AdaptiveQuality {
     const now = performance.now(), dtw = now - (this.last || now);
     this.last = now;
     if (!live || !this.active()) { if (!live) { this.n = 0; this.sum = 0; this.liveMs = 0; } return; }
-    if (document.hidden || dtw > 1000 || dtw <= 0) return; // tab switch / hitch: not a signal
+    if (document.hidden || dtw > MAX_FRAME_GAP_MS || dtw <= 0) return;
     this.liveMs += dtw;
     if (this.liveMs < 2000) return; // spawn, first-use compiles
     this.n++; this.sum += dtw;

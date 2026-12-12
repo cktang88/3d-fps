@@ -1,0 +1,151 @@
+// node --test tools/perf/resolution.test.mjs
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import test from 'node:test';
+import { DirectionalLight, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderTarget } from 'three';
+
+registerHooks({ load: (url, ctx, next) => url.endsWith('.css')
+  ? { source: '', format: 'module', shortCircuit: true } : next(url, ctx) });
+globalThis.window = {};
+globalThis.document = { hidden: false };
+const { Renderer } = await import('../../src/render/Renderer.js');
+const { FsrPass } = await import('../../src/render/Fsr.js');
+const { AdaptiveQuality } = await import('../../src/render/Adaptive.js');
+
+// Exercise the production settings, routing, FSR and render targets without a GPU.
+function fixture(settings = {}) {
+  Object.assign(globalThis, { innerWidth: 1000, innerHeight: 600, devicePixelRatio: 1.5 });
+  const size = new Vector2(300, 150), writes = [], internal = [];
+  let ratio = 1;
+  const renderer = {
+    shadowMap: {}, capabilities: { maxTextureSize: 8192 },
+    getSize: v => v.copy(size), getPixelRatio: () => ratio,
+    getDrawingBufferSize: v => v.copy(size).multiplyScalar(ratio).floor(),
+    setDrawingBufferSize(w, h, p) { writes.push([w, h, p]); ratio = p; size.set(w, h); },
+    setPixelRatio(p) { this.setDrawingBufferSize(size.x, size.y, p); },
+    setSize(w, h) { this.setDrawingBufferSize(w, h, ratio); },
+  };
+  const target = () => new WebGLRenderTarget(1, 1);
+  const pass = () => ({ setSize() {} });
+  const fsrPass = new FsrPass(), viewPass = pass(), aaPass = pass(), sharpenPass = pass();
+  const effect = () => ({ blendMode: {} });
+  const engine = Object.assign(Object.create(Renderer.prototype), {
+    settings: { quality: 2, upscaling: 'quality', ...settings }, renderer, dynScale: 1,
+    composer: {
+      inputBuffer: target(), outputBuffer: target(), depthRenderTarget: target(),
+      passes: [{ setSize: (w, h) => internal.push([w, h]) }, viewPass, aaPass, sharpenPass, fsrPass],
+    },
+    camera: new PerspectiveCamera(), viewCamera: new PerspectiveCamera(), scene: new Scene(),
+    fsrPass, viewPass, aaPass, sharpenPass, noise: effect(), godRays: effect(),
+    aoPass: { setQualityMode() {}, configuration: {} }, bloom: { ...effect(), mipmapBlurPass: {} },
+    lens: { ...effect(), uniforms: new Map([['aspect', {}]]) },
+    sharpen: { uniforms: new Map([['sharpness', {}]]) },
+  });
+  engine.applySettings();
+  return { engine, writes, internal };
+}
+
+test('resize separates viewport, internal scale and same-size settings updates', t => {
+  const { engine: r, writes, internal } = fixture();
+  const output = t.mock.method(r.fsrPass, 'setOutputSize');
+  assert.deepEqual(writes, [[1000, 600, 1.5]]);
+  assert.deepEqual(internal, [[1155, 693]]);
+  r.resize();
+  r.settings.sharpness = 0.4;
+  r.settings.fsrViewmodel = 'output';
+  r.applySettings();
+  assert.equal(r.fsrPass.sharpness, 0.4);
+  assert.equal(r.viewPass.enabled, false);
+  assert.equal(r.fsrPass.viewmodel.camera, r.viewCamera);
+  assert.equal(internal.length, 1);
+  r.dynScale = 0.8;
+  r.resize();
+  assert.deepEqual(internal[1], [924, 554]);
+  assert.equal(output.mock.callCount(), 0);
+  assert.equal(writes.length, 1);
+
+  innerWidth = 1200;
+  r.resize();
+  r.resize();
+  assert.deepEqual(writes[1], [1200, 600, 1.5]);
+  assert.equal(r.camera.aspect, 2);
+  assert.equal(r.viewCamera.aspect, 2);
+  assert.equal(r.fsrPass.easuRT.width, 1800);
+  devicePixelRatio = 1.25;
+  r.resize();
+  assert.deepEqual(writes[2], [1200, 600, 1.25]);
+  assert.equal(writes.length, 3);
+  assert.equal(output.mock.callCount(), 2);
+  assert.equal(internal.length, 4);
+  for (const buffer of [r.composer.inputBuffer, r.composer.outputBuffer, r.composer.depthRenderTarget]) {
+    assert.deepEqual([buffer.width, buffer.height], [924, 462]);
+  }
+  Object.assign(r.settings, { upscaling: 'off', dynamicRes: false });
+  r.applySettings();
+  assert.deepEqual(internal.at(-1), [1500, 750]);
+  assert.equal(r.viewPass.enabled, true);
+  assert.equal(r.fsrPass.enabled, false);
+  assert.equal(r.fsrPass.viewmodel, null);
+  assert.equal(r.sharpenPass.renderToScreen, true);
+  assert.equal(writes.length, 3);
+});
+
+test('the first sun map honors the saved tier and live changes preserve the texture', t => {
+  const { engine: r } = fixture({ adaptiveLevel: 3 });
+  const sun = new DirectionalLight();
+  sun.castShadow = true;
+  sun.shadow.radius = 2.5;
+  sun.shadow.mapSize.setScalar(4096);
+  r.scene.add(sun);
+  r.setSun(new Vector3(0, 1, 0));
+  assert.deepEqual(sun.shadow.mapSize.toArray(), [2048, 2048]);
+  assert.equal(sun.shadow.radius, 0);
+  const rt = sun.shadow.map = new WebGLRenderTarget(2048, 2048);
+  const dispose = t.mock.method(rt, 'dispose');
+  const traverse = t.mock.method(r.scene, 'traverse');
+  r.applySettings();
+  assert.equal(traverse.mock.callCount(), 0);
+  r.settings.qualityAuto = false;
+  r.applySettings();
+  assert.deepEqual(sun.shadow.mapSize.toArray(), [4096, 4096]);
+  assert.equal(sun.shadow.radius, 2.5);
+  r.settings.quality = 0;
+  r.applySettings();
+  assert.deepEqual(sun.shadow.mapSize.toArray(), [1024, 1024]);
+  assert.equal(sun.shadow.radius, 0);
+  r.renderer.capabilities.maxTextureSize = 2048;
+  r.settings.quality = 3;
+  r.applySettings();
+  assert.deepEqual(sun.shadow.mapSize.toArray(), [2048, 2048]);
+  assert.equal(sun.shadow.radius, 2.5);
+  assert.equal(sun.shadow.map, rt);
+  assert.equal(dispose.mock.callCount(), 0);
+});
+
+test('an isolated long frame neither lowers quality nor triggers a scale recovery probe', t => {
+  const { engine: r, writes } = fixture();
+  const adaptive = new AdaptiveQuality({ settings: r.settings });
+  let now = 100;
+  t.mock.method(performance, 'now', () => now);
+  const tick = (ms, n = 1) => {
+    for (let i = 0; i < n; i++) {
+      now += ms;
+      r._updateDynRes();
+      adaptive.update(true);
+    }
+  };
+  tick(1000 / 60, 154);
+  const live = adaptive.liveMs;
+  tick(630);
+  assert.equal(adaptive.liveMs, live);
+  assert.equal(r.dynScale, 1);
+  tick(1000 / 30, 24);
+  assert(r.dynScale < 1);
+  const reduced = r.dynScale;
+  tick(4500);
+  tick(1000 / 60, 48);
+  assert.equal(r.dynScale, reduced);
+  tick(1000 / 60, 180);
+  assert(r.dynScale > reduced);
+  assert.equal(writes.length, 1);
+});
