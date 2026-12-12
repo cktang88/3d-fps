@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { Perf } from '../../src/render/Perf.js';
+import { DistantBattle } from '../../src/world/ambience/DistantBattle.js';
 import { Fires } from '../../src/world/ambience/Fires.js';
 
-test('fire culling respects the active atlas, stretched corners and per-camera visibility', t => {
+function canvasFixture(t) {
   const painter = {
     createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     createRadialGradient: () => ({ addColorStop() {} }), putImageData() {}, fillRect() {},
@@ -12,6 +13,10 @@ test('fire culling respects the active atlas, stretched corners and per-camera v
   const previous = globalThis.document;
   globalThis.document = { createElement: () => ({ getContext: () => painter }) };
   t.after(() => { if (previous) globalThis.document = previous; else delete globalThis.document; });
+}
+
+test('fire culling respects the active atlas, stretched corners and per-camera visibility', t => {
+  canvasFixture(t);
   const scene = new THREE.Scene(), fires = new Fires({ game: {}, scene, quality: 0 });
   fires.setFlameFlipbook(new THREE.Texture());
   const narrow = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 30);
@@ -57,5 +62,37 @@ test('fire culling respects the active atlas, stretched corners and per-camera v
     assert.equal(mesh.intersectsFrustum(small), false);
     pool.setAtlas(new THREE.Texture(), 1);
     assert.ok(mesh.intersectsFrustum(small), 'prepare a replacement atlas');
+  }
+});
+
+test('distant effects return on a camera cut with the latest live prefix', t => {
+  canvasFixture(t);
+  const scene = new THREE.Scene(), battle = new DistantBattle({ game: {}, scene, quality: 0 });
+  const camera = new THREE.PerspectiveCamera(6, 1, 0.1, 900);
+  const forward = new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix);
+  camera.rotation.y = Math.PI / 2;
+  camera.updateMatrixWorld();
+  const turn = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  for (const pool of [battle.smoke, battle.tracers, battle.flashes, battle.blasts, battle.fireballs]) {
+    const { mesh, geo } = pool;
+    pool.count = 0; // Replace any randomized skyline columns with a controlled one.
+    const tick = () => pool.update(0, null, camera, scene, null);
+    pool.spawn({ x: 0, y: 3, z: -300, size0: 8 });
+    tick();
+    assert(mesh.frustumCulled && mesh.intersectsFrustum(turn), 'first use prepares the atlas');
+    mesh.onAfterRender();
+    assert(mesh.intersectsFrustum(forward));
+    assert(!mesh.intersectsFrustum(turn));
+    pool.spawn({ x: 0, y: 2, z: -250, size0: 6 });
+    tick();
+    assert(!mesh.intersectsFrustum(turn));
+    pool.spawn({ x: -230, y: 1, z: 0, size0: 5 });
+    tick();
+    assert(mesh.intersectsFrustum(turn), 'a new visible instance revives a skipped pool');
+    assert.equal(geo.instanceCount, 3);
+    assert.deepEqual(pool.aPos.updateRanges, [{ start: 0, count: 9 }]);
+    pool.update(2, null, camera, scene, null);
+    assert(!mesh.intersectsFrustum(forward) && !mesh.intersectsFrustum(turn));
   }
 });

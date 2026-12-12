@@ -2,6 +2,36 @@ import * as THREE from 'three';
 import { instanceUpdates } from '../../render/InstanceUpdates.js';
 import { FOG, syncFog } from './glsl.js';
 
+// The shader places these cards around iPos, independent of the unit quad's bounds.
+// Reject an entire pool before Three uploads it only when every card misses this view.
+const card = new THREE.Sphere(), identity = new THREE.Matrix4();
+function cullParticlePool(pool) {
+  const { mesh, mat, geo } = pool;
+  // Preserve the first draw of each atlas for shader and texture preparation.
+  let drawnAtlas = -1;
+  mesh.onAfterRender = () => { if (geo.instanceCount) drawnAtlas = mat.uniforms.map.value?.id; };
+  mesh.intersectsFrustum = function (view) {
+    if (drawnAtlas !== mat.uniforms.map.value?.id || !this.matrixWorld.equals(identity)) return true;
+    const pos = pool.aPos.array, misc = pool.aMisc.array, vel = pool.aVel.array;
+    const stretch = mat.uniforms.stretch.value, aspect = mat.uniforms.aspect.value;
+    const halfDiagonal = 0.5 * Math.sqrt(1 + aspect * aspect);
+    for (let i = 0; i < geo.instanceCount * 3; i += 3) {
+      card.center.fromArray(pos, i);
+      const size = Math.abs(misc[i]);
+      let radius = size * halfDiagonal;
+      if (stretch > 0) {
+        // The projected velocity cannot be longer than the full world velocity.
+        const speed = Math.sqrt(vel[i] ** 2 + vel[i + 1] ** 2 + vel[i + 2] ** 2);
+        const length = 2 * size + speed * stretch;
+        radius = 0.5 * Math.sqrt(size * size + length * length);
+      }
+      card.radius = radius + 0.01;
+      if (view.intersectsSphere(card)) return true;
+    }
+    return false;
+  };
+}
+
 /**
  * Instanced camera-facing particles for the ambience layer (fires, plumes, distant battle).
  * Like render/Effects' ParticleSystem but with: wind coupling, albedo + emissive colour over life,
@@ -107,7 +137,7 @@ export class AmbParticles {
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     this.mesh = new THREE.Mesh(geo, this.mat);
-    this.mesh.frustumCulled = false;
+    cullParticlePool(this);
     this.mesh.renderOrder = renderOrder ?? (additive ? 12 : 10);
     scene.add(this.mesh);
   }
