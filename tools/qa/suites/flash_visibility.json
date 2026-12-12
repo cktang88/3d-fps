@@ -1,0 +1,10 @@
+{
+  "tag": "flashVisibility", "match": "range", "fresh": true, "w": 640, "h": 360,
+  "bootSettings": {
+    "quality": 1, "qualityAuto": false, "adaptiveQuality": false, "dynamicRes": false,
+    "upscaling": "off", "upscalingAuto": false, "renderScale": 1,
+    "loadout": { "primary": "m4", "secondary": "p226", "attachments": {} }
+  },
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "scriptFile": "tools/qa/suites/flash_visibility.script.js"
+}
