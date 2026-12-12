@@ -21,19 +21,27 @@ for (const hz of [30, 60, 120, 240]) {
     assert.equal(w.state, 'idle');
     tick(hz);
     assert(vm._inspectPose.every(x => x === 0));
+    assert.equal(vm._inspectWeight, 0);
     tap('KeyI'); tick(Math.round(2.36 * hz));
-    assert(vm._inspectPose.some(x => Math.abs(x) > 20));
+    // This should be a visible turn with both arms engaged, including
+    // models with a deliberately small range of motion.
+    assert(Math.hypot(...vm._inspectPose.subarray(3)) > 8);
+    assert.equal(vm._inspectWeight, 1);
     const pose = vm._inspectPose.slice(), time = w.stateTime;
     lock(false); tick(5);
     assert.deepEqual(vm._inspectPose, pose);
     assert.equal(w.stateTime, time);
+    assert.equal(vm._inspectWeight, 1);
     lock(true);
     mouse(2, true); tick();
     assert.equal(w.state, 'idle');
+    const outgoing = vm._inspectWeight;
+    assert(outgoing > 0.8 && outgoing < 1, 'expected the arms to ease out on zoom');
     mouse(2, false); tap('KeyI');
     const q = vm.rig.root.quaternion.clone();
     tick();
     assert.equal(w.state, 'inspect');
+    assert(Math.abs(vm._inspectWeight - outgoing) < 3 / hz, 'arm blend snapped on restart');
     const delta = vm.rig.root.quaternion.angleTo(q) * 180 / Math.PI;
     assert(delta < 600 / hz, w.id + ' ' + hz + ' Hz snapped ' + delta + ' degrees on restart');
     peak = Math.max(peak, delta);
@@ -41,6 +49,7 @@ for (const hz of [30, 60, 120, 240]) {
     tap(slot ? 'Digit1' : 'Digit2'); tick(Math.ceil(hz * 0.6));
     assert.notEqual(g.currentWeapon, w);
     assert(vm._inspectPose.every(x => x === 0));
+    assert.equal(vm._inspectWeight, 0);
     assert.equal(vm.inspK, 0);
     tick(hz);
     g.settings.toggleAds = true;

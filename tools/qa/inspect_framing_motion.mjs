@@ -1,15 +1,17 @@
 // node tools/qa/inspect_framing_motion.mjs
-// Replay complete inspections on the shipped long-model rigs without a GPU.
+// Replay complete inspections on all shipped first-person rigs without a GPU.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { Matrix4, Vector3 } from 'three';
+import { Euler, Matrix4, Vector3 } from 'three';
 import { FPAnims } from '../../src/game/weapons/FPAnims.js';
 import { GunModels } from '../../src/game/weapons/GunModels.js';
-import { PRIMARY_LIST } from '../../src/game/weapons/WeaponDefs.js';
+import { PRIMARY_LIST, SECONDARY_LIST } from '../../src/game/weapons/WeaponDefs.js';
 import { inputFixture } from './input_fixture.mjs';
 
-const { g, equip } = await inputFixture(PRIMARY_LIST);
+const ids = [...PRIMARY_LIST, ...SECONDARY_LIST];
+const { g, equip } = await inputFixture(ids);
 const view = g.viewmodel, camera = view.viewCam;
+const degrees = 180 / Math.PI;
 view.models.tplAnims = new FPAnims(JSON.parse(await readFile(
   new URL('../../public/assets/anims/fp_rifle_anims.json', import.meta.url))));
 const models = new GunModels({});
@@ -36,12 +38,16 @@ for (const [hz, fov, aspect] of [[60, 52, 16 / 9], [30, 40, 4 / 3], [120, 70, 21
   camera.aspect = aspect;
   g.settings.viewmodelFov = fov;
   camera.updateProjectionMatrix();
-  let minFace = 1, minVisible = 1, peakRate = 0;
-  for (const [slot, id] of PRIMARY_LIST.entries()) {
+  let minVisible = 1, peakRate = 0, peakYaw = 0;
+  for (const [slot, id] of ids.entries()) {
     const w = equip(slot), rig = view.rig, label = id + ' ' + hz + ' Hz';
     for (let i = 0; i < hz * 1.5; i++) g.update(1 / hz);
-    const home = rig.root.quaternion.clone(), previous = home.clone();
-    const last = rig.aim.point.clone().applyMatrix4(rig.root.matrix);
+    camera.updateMatrixWorld(true);
+    const home = rig.root.quaternion.clone(), previous = home.clone(), inverse = home.clone().invert();
+    const rest = rig.aim.point.clone().applyMatrix4(rig.root.matrix), last = rest.clone();
+    // A long model can extend out of the lower corner at rest. Compare
+    // against that same model and viewport as it comes into view.
+    const visibleAtRest = inFrame(rig);
     const holds = [0, 0];
     w.inspect();
     assert.equal(w.state, 'inspect');
@@ -50,29 +56,36 @@ for (const [hz, fov, aspect] of [[60, 52, 16 / 9], [30, 40, 4 / 3], [120, 70, 21
       camera.updateMatrixWorld(true);
       const u = view.inspectT, q = rig.root.quaternion;
       const pivot = rig.aim.point.clone().applyMatrix4(rig.root.matrix);
-      const rate = previous.angleTo(q) * 180 / Math.PI * hz;
+      const rate = previous.angleTo(q) * degrees * hz;
+      const turn = new Euler().setFromQuaternion(q.clone().multiply(inverse), 'YXZ');
+      const yaw = turn.y * degrees, roll = turn.z * degrees;
       peakRate = Math.max(peakRate, rate);
-      assert(rate < 190 && last.distanceTo(pivot) * hz < 1.25, label + ' jumped at ' + u);
-      if (u >= 0.475 && u <= 0.525) assert(rate > 75, label + ' paused mid-turn');
+      peakYaw = Math.max(peakYaw, yaw);
+      assert(rate < 80 && last.distanceTo(pivot) * hz < 0.28, label + ' jumped at ' + u);
+      assert(yaw >= -2 && yaw < (rig.sidearm ? 39 : 30), label + ' reversed or swung too far at ' + u);
+      assert(Math.abs(roll) < 21 && Math.abs(turn.x * degrees) < 18, label + ' twisted at ' + u);
+      assert(rest.distanceTo(pivot) < (rig.sidearm ? 0.13 : 0.10), label + ' reached too far at ' + u);
       last.copy(pivot);
       previous.copy(q);
-      const side = u >= 0.19 && u <= 0.33 ? 1 : u >= 0.67 && u <= 0.81 ? -1 : 0;
-      if (!side) continue;
-      const face = pivot.clone().normalize().negate().applyQuaternion(q.clone().invert()).x;
-      minFace = Math.min(minFace, side * face);
-      assert(side * face > 0.58, label + ' side obscured at ' + u);
+      const hold = u >= 0.30 && u <= 0.45 ? 0 : u >= 0.65 && u <= 0.77 ? 1 : -1;
+      if (hold < 0) continue;
+      // Roll the same face through the light. The front stays left of
+      // centre as it rises on the return, even on the narrowest display.
+      assert(yaw > 15 && (hold === 0 ? roll > 4 : roll < -4), label + ' missed the roll at ' + u);
+      const tip = rig.muzzle.getWorldPosition(new Vector3()).project(camera);
+      assert(tip.x > -0.85 && tip.x < 0 && Math.abs(tip.y) < 0.52, label + ' tip left its arc at ' + u);
       pivot.applyMatrix4(camera.projectionMatrix);
       assert(Math.max(Math.abs(pivot.x), Math.abs(pivot.y)) < 0.8, label + ' off-centre at ' + u);
-      if (holds[side > 0 ? 0 : 1]++ % Math.ceil(hz / 10) === 0) {
+      if (holds[hold]++ % Math.ceil(hz / 10) === 0) {
         const visible = inFrame(rig);
         minVisible = Math.min(minVisible, visible);
-        assert(visible > (fov === 40 ? 0.38 : 0.93), label + ' clipped at ' + u);
+        assert(visible > visibleAtRest - 0.03 && visible > (fov === 40 ? 0.62 : 0.75), label + ' clipped at ' + u);
       }
     }
     assert.equal(w.state, 'idle', label);
-    assert(holds.every(count => count / hz > 0.4), label + ' skipped a hold');
+    assert(holds.every(count => count / hz > 0.34), label + ' skipped a hold');
     assert(home.angleTo(previous) < 0.03, label + ' did not return to rest');
   }
-  console.log(hz + ' Hz, ' + fov + '° FOV, min side cosine ' + minFace.toFixed(2)
+  console.log(hz + ' Hz, ' + fov + '° FOV, peak yaw ' + peakYaw.toFixed(1) + '°'
     + ', in-frame vertices ' + (100 * minVisible).toFixed(1) + '%, peak ' + peakRate.toFixed(1) + '°/s');
 }

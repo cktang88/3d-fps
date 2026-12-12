@@ -155,6 +155,7 @@ export class ViewModel {
     this.inspectT = 0;
     this._inspectPose = new Float32Array(6);
     this._inspectFrom = new Float32Array(6);
+    this._inspectWeight = this._inspectFromWeight = 0;
     this.meleeT = 0;
     this.bobT = 0;
     this.slideBlend = 0;
@@ -739,6 +740,7 @@ export class ViewModel {
   setWeapon(weapon) {
     this._holster = null; this.holsterK = 0;
     this._inspectPose.fill(0);
+    this._inspectWeight = this._inspectFromWeight = 0;
     this.inspectT = this.inspK = this._inspectLeft = 0;
     this._inspecting = false;
     this.rise.reset(); this.push.reset(); this.drift.reset();
@@ -1110,16 +1112,21 @@ export class ViewModel {
       if (inspecting !== this._inspecting) {
         this._inspecting = inspecting;
         this._inspectFrom.set(pose);
+        this._inspectFromWeight = this._inspectWeight;
         this._inspectLeft = 1;
       }
       this.inspK = damp(this.inspK || 0, inspecting ? 1 : 0, inspecting ? 40 : 15, dt);
       if (inspecting || this._inspectLeft > 0) {
+        // The arms follow the displayed pose, including its outgoing blend
+        // if a new action starts partway through the inspection.
+        this._inspectWeight = smoothstep(Math.min(1, 8 * Math.min(this.inspectT, 1 - this.inspectT)));
         if (inspecting) sampleInspect(rig, this.inspectT, pose);
         else pose.fill(0);
         if (this._inspectLeft > 0) {
           const duration = !inspecting && w.ctx?.aim ? clamp(s.ads, 0.08, 0.23) : 0.23;
           this._inspectLeft = Math.max(0, this._inspectLeft - dt / duration);
           const previous = smoothstep(this._inspectLeft);
+          this._inspectWeight += (this._inspectFromWeight - this._inspectWeight) * previous;
           for (let i = 0; i < 6; i++) pose[i] += (this._inspectFrom[i] - pose[i]) * previous;
         }
         this._pivotDelta(rig, pose, rig.sidearm ? null : rig.aim.point);
@@ -1199,7 +1206,7 @@ export class ViewModel {
           openLongThumb(rig.fp, fl.hold, weight);
         }
       }
-      fitSleeves(rig.fp, this.viewCam);
+      fitSleeves(rig, this.viewCam, this._inspectPose, this._inspectWeight);
     }
 
     // ---- Muzzle flash ----
