@@ -1,0 +1,96 @@
+// node --test tools/qa/depot_bakes.mjs
+// Exercise the shipped assets through the production loaders. No browser, server or asset writes.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { Navigation } from '../../src/game/bots/Navigation.js';
+import { consolidateStaticShadows } from '../../src/render/Lod.js';
+import { PVS_GRID, Pvs, bakePvsCells, pvsTargets } from '../../src/render/Pvs.js';
+import { loadDepot } from './depot_fixture.mjs';
+
+const game = await loadDepot();
+const { level } = game;
+consolidateStaticShadows(level.group);
+level.prepareDrawRanges();
+
+const sites = {
+  courtyard: [0, 0, 0], catwalk: [0, 4, -46], office: [0, 3.4, 37],
+  tower: [-48, 4.2, -40], dock: [13, 1.2, -24.5],
+};
+const asset = (path) => readFile(new URL('../../public/' + path, import.meta.url));
+const localFetch = (t) => t.mock.method(globalThis, 'fetch', async (path) => new Response(await asset(path)));
+
+test('shipped navigation matches the depot and reaches its spawns and upper floors', async (t) => {
+  localFetch(t);
+  const meta = JSON.parse(await asset('./assets/nav/level.json'));
+  const nav = new Navigation(level);
+  assert.equal(meta.hash, nav.inputHash(), 'Stale nav input hash. Rebuild the depot navigation bake.');
+  const bin = await asset('./assets/nav/level.bin');
+  assert(bin.equals(game.nav.exportBaked().bin), 'Navigation binary differs from a fresh build with the current level.');
+  assert(await nav.loadBaked() && nav.baked, 'Navigation could not import the shipped binary.');
+
+  function nearest(name, point) {
+    const hit = nav.query.findNearestPoly(point, { halfExtents: { x: 1, y: 0.65, z: 1 } });
+    assert(hit.success && hit.nearestRef, 'Missing walkable surface at ' + name);
+    return hit;
+  }
+  const center = nearest('courtyard', { x: 0, y: 0, z: 0 });
+  function route(name, point) {
+    const end = nearest(name, point);
+    const path = nav.query.findPath(center.nearestRef, end.nearestRef, center.nearestPoint, end.nearestPoint);
+    try {
+      // Detour reports success for some partial paths. Verify the last polygon as well.
+      const p = path.polys;
+      assert(path.success && p.size && p.get(p.size - 1) === end.nearestRef, 'Incomplete baked route to ' + name);
+    } finally { path.polys.destroy(); }
+  }
+  for (const [team, spawns] of Object.entries(level.spawns)) {
+    spawns.forEach(({ pos }, i) => route('spawn ' + team + '/' + i, pos));
+  }
+  for (const [name, [x, y, z]] of Object.entries(sites)) route(name, { x, y, z });
+  t.diagnostic('Loaded navigation ' + meta.hash + ', ' + bin.length + ' bytes.');
+});
+
+test('shipped visibility rows match depot targets, grid and sampled lines of sight', async (t) => {
+  localFetch(t);
+  const { hash, targets } = pvsTargets(level);
+  const data = JSON.parse(await asset('./assets/pvs/level.json'));
+  assert.equal(data.hash, hash, 'Stale PVS input hash. Run node tools/perf/bake_pvs.mjs --offline.');
+  assert.equal(data.targets, targets.length);
+  assert.equal(data.version, 1);
+  assert.deepEqual(data.grid, PVS_GRID);
+  const { nx, ny, nz } = PVS_GRID, stride = Math.ceil(targets.length / 8);
+  const rows = Buffer.from(data.rows, 'base64'), count = rows.length / stride;
+  assert.equal(rows.toString('base64'), data.rows, 'Invalid PVS row encoding');
+  assert(count > 0 && Number.isInteger(count), 'Incomplete PVS row');
+  assert.equal(data.cellRow.length, nx * ny * nz);
+  assert(data.cellRow.every((i) => Number.isInteger(i) && i >= -1 && i < count), 'PVS row index outside table');
+  assert.equal(new Set(data.cellRow.filter((i) => i >= 0)).size, count, 'Unreferenced PVS data');
+
+  const pvs = new Pvs(game);
+  assert(await pvs.load() && pvs.enabled, 'Runtime rejected the visibility bake');
+  t.after(() => pvs.disable());
+  for (const [name, [x, y, z]] of Object.entries(sites)) {
+    game.renderer.camera.position.set(x, y + 1.6, z);
+    pvs.update();
+    const { cell, row, hiddenChunks, hiddenProps } = pvs.stats;
+    assert(row >= 0, 'No visibility row for ' + name);
+    const hidden = hiddenChunks + hiddenProps;
+    assert(hidden > 0 && hidden < targets.length, 'Degenerate visibility at ' + name);
+    if (name !== 'courtyard' && name !== 'catwalk') continue;
+    // Recompute two interior grid cells including their same-floor dilation. This catches
+    // old blocker geometry or corrupt bitsets even if the target list still hashes identically.
+    const cells = [];
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) cells.push(cell + dz * nx + dx);
+    const { out } = bakePvsCells(game, cells);
+    assert(out[cell], 'No standable surface sampled at ' + name);
+    const expected = Buffer.alloc(stride);
+    for (const bits of Object.values(out)) {
+      if (!bits) continue;
+      const bytes = Buffer.from(bits, 'base64');
+      for (let i = 0; i < stride; i++) expected[i] |= bytes[i];
+    }
+    assert.deepEqual(rows.subarray(row * stride, (row + 1) * stride), expected, 'Stale visibility at ' + name);
+  }
+  t.diagnostic('Loaded PVS ' + hash + ', ' + targets.length + ' targets, ' + count + ' rows.');
+});
