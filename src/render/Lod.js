@@ -12,11 +12,18 @@ export const lodReady = MeshoptSimplifier.ready.then(() => { _ready = true; });
 
 // ---- persistent LOD cache (IndexedDB) ----
 const _idb = { enabled: false, map: new Map(), dirty: new Map(), db: null };
-function contentKey(pos, index, groups, maxTris, error) {
+function contentKey(pos, index, groups, maxTris, error, attributes) {
   let h1 = 0x811c9dc5, h2 = 0x1b873593;
   const u = new Uint32Array(pos.buffer, pos.byteOffset, pos.length);
   for (let i = 0; i < u.length; i++) { h1 = Math.imul(h1 ^ u[i], 16777619); h2 = Math.imul(h2 ^ (u[i] >>> 7), 2246822507); }
   for (let i = 0; i < index.length; i++) h1 = Math.imul(h1 ^ index[i], 16777619);
+  if (attributes) {
+    const data = new Uint32Array(attributes.buffer, attributes.byteOffset, attributes.length);
+    for (let i = 0; i < data.length; i++) {
+      h1 = Math.imul(h1 ^ data[i], 16777619);
+      h2 = Math.imul(h2 ^ (data[i] >>> 7), 2246822507);
+    }
+  }
   return `${(h1 >>> 0).toString(36)}.${(h2 >>> 0).toString(36)}.${pos.length}.${index.length}.${groups.length}.${maxTris}.${error}`;
 }
 const idbReq = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
@@ -47,6 +54,19 @@ let _ready = false;
 const _cache = new WeakMap();
 export const lodErrors = [];
 export const lodStats = { ms: 0, n: 0, cacheHits: 0 }; // runtime simplification cost (load-time budget, docs/PERF.md)
+
+/** Surface attributes affect the prop collapse order. Never reuse a position-only or stale UV result. */
+export function cachedPropIndices(index, pos, attributes, reduce) {
+  const start = performance.now();
+  const key = _idb.enabled && contentKey(pos, index, [], 'prop', 1, attributes);
+  const cached = key && _idb.map.get(key);
+  const levels = cached || reduce(index, pos, attributes);
+  if (cached) lodStats.cacheHits++;
+  else if (key) _idb.dirty.set(key, levels);
+  lodStats.ms += performance.now() - start;
+  lodStats.n++;
+  return levels;
+}
 
 /**
  * @param {THREE.BufferGeometry} geo

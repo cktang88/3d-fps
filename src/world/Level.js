@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { simplifiedGeometry, triCount } from '../render/Lod.js';
+import { propBatch } from '../render/PropLod.js';
 import { GroundedSkybox } from 'three/addons/objects/GroundedSkybox.js';
 import { worldBox, worldUV } from './Geo.js';
 import { prepareStaticBatch } from './StaticBatch.js';
@@ -610,11 +611,6 @@ export class Level {
   }
 
   finalizeProps() {
-    // Perf (docs/PERF.md): one BatchedMesh per prop part instead of an InstancedMesh. Same single draw call
-    // (multi-draw), but instances are frustum-culled one by one (main, scope and shadow cameras) and swap to
-    // a ~30% meshopt LOD once they are small on screen. Visual LOD switch distance: distance*tan(fov/2) > 28
-    // (≈ 24 m at hip FOV, much further through a scope).
-    const cam = this.game.renderer.camera;
     this.propBatches = [];
     for (const [k, list] of Object.entries(this.propInst)) {
       const p = this.props[k];
@@ -622,55 +618,9 @@ export class Level {
       const big = p.size.y * p.size.x > 0.08;
       for (const part of p.parts) {
         if (!part.geo.index) part.geo = mergeVertices(part.geo);
-        const full = part.geo;
-        const lod = simplifiedGeometry(full, Math.max(60, Math.round(triCount(full) * 0.3)), 0.01);
-        // Shadow-only LOD (~12%, 2% error): at 4 cm/texel the silhouette is identical.
-        const sh = simplifiedGeometry(full, Math.max(40, Math.round(triCount(full) * 0.12)), 0.02);
-        const geos = [full];
-        if (lod !== full) geos.push(lod);
-        if (sh !== full && sh !== lod) geos.push(sh);
-        const vtx = geos.reduce((n, g) => n + g.attributes.position.count, 0);
-        const idx = geos.reduce((n, g) => n + g.index.count, 0);
-        const bm = new THREE.BatchedMesh(list.length, vtx, idx, part.mat);
-        const ids = geos.map((g) => bm.addGeometry(g));
-        const idLod = ids[geos.indexOf(lod)] ?? ids[0], idShadow = ids[geos.indexOf(sh)] ?? idLod;
-        const pos = [];
-        for (const m of list) {
-          const id = bm.addInstance(ids[0]);
-          bm.setMatrixAt(id, m);
-          pos.push(new THREE.Vector3().setFromMatrixPosition(m));
-        }
-        bm.castShadow = big && !part.mat.userData.noUnify && !p.noShadow;
-        bm.receiveShadow = true;
+        const casts = big && !part.mat.userData.noUnify && !p.noShadow;
+        const bm = propBatch(part.geo, part.mat, list, casts);
         bm.name = 'prop_' + k;
-        bm.userData.shadowGeo = sh; // used by Lod.consolidateStaticShadows (one shadow draw for all props)
-        if (ids.length > 1) {
-          const low = new Uint8Array(list.length);
-          const fovK = { fov: -1, t: 1 };
-          // Visual LOD for the main camera (and whatever renders after it this frame).
-          const updateLod = () => {
-            if (fovK.fov !== cam.fov) { fovK.fov = cam.fov; fovK.t = Math.tan(cam.fov * Math.PI / 360); }
-            const cp = cam.position;
-            // Distances re-evaluated every 3rd frame (perf: amortised); ids re-applied every render because the
-            // shadow pass swaps them to the shadow LOD.
-            const fresh = (this.game.frame + bm.id) % 3 === 0;
-            for (let i = 0; i < pos.length; i++) {
-              if (fresh) { const kk = pos[i].distanceTo(cp) * fovK.t; low[i] = (low[i] ? kk > 24 : kk > 28) ? 1 : 0; }
-              bm.setGeometryIdAt(i, low[i] ? idLod : ids[0]);
-            }
-          };
-          // BatchedMesh builds its culled multi-draw list in its own onBeforeRender / onBeforeShadow: pick the
-          // geometry per instance first, then let it cull.
-          const batchedOBR = bm.onBeforeRender.bind(bm), batchedOBS = bm.onBeforeShadow.bind(bm);
-          bm.onBeforeRender = (r, sc, camera, ...rest) => {
-            if (camera === cam) updateLod();
-            return batchedOBR(r, sc, camera, ...rest);
-          };
-          bm.onBeforeShadow = (...a) => {
-            if (idShadow !== ids[0]) for (let i = 0; i < pos.length; i++) bm.setGeometryIdAt(i, idShadow);
-            return batchedOBS(...a);
-          };
-        }
         this.group.add(bm);
         this.propBatches.push(bm);
         this.mats.applyUnify(part.mat, 'prop');
