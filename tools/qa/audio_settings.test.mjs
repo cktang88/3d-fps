@@ -83,12 +83,15 @@ test('one partial sound can finish after boot and context activation without rep
   globalThis.document = new EventTarget();
   globalThis.addEventListener = () => {};
   const response = Promise.withResolvers(), decoded = Promise.withResolvers();
-  let requests = 0;
+  let requests = 0, decoders = 0;
   t.mock.method(globalThis, 'fetch', async url => {
     requests++;
     return { ok: true, arrayBuffer: async () => url.endsWith('/click_001.ogg') ? response.promise : url };
   });
-  globalThis.OfflineAudioContext = class { async decodeAudioData(url) { return url; } };
+  globalThis.OfflineAudioContext = class {
+    constructor(channels, length, rate) { decoders++; this.rate = rate; }
+    async decodeAudioData(url) { return url; }
+  };
   t.after(() => { delete globalThis.OfflineAudioContext; });
   window.AudioContext = class extends AudioContext {
     async decodeAudioData(data) { decoded.resolve(data); return data; }
@@ -102,8 +105,13 @@ test('one partial sound can finish after boot and context activation without rep
   await new Promise(setImmediate);
   assert(!game.audio.has('ui_click'));
   assert.equal(count(), requests - 1);
+  assert.equal(decoders, 1);
+  assert.equal(game.audio._decoder.rate, 44100);
+  assert.ok(game.audio.has('m4a1_near'));
+  assert.ok(![...game.audio.buffers.keys()].some(key => /_(world|far)$/.test(key)));
   const before = requests;
   game.audio.init();
+  assert.ok(!game.audio._decoder);
   response.resolve('late click');
   assert.equal(await decoded.promise, 'late click');
   await new Promise(setImmediate);
@@ -126,4 +134,25 @@ test('a late decoder failure is handled once without retrying the sample', async
   assert(!audio.has('ui_click'));
   assert.equal(requests.mock.callCount(), 1);
   assert.equal(warnings.mock.callCount(), 1);
+});
+
+test('positioned sounds keep their timing without a fixed two-second delay budget', async () => {
+  const { Audio } = await import('../../src/core/Audio.js');
+  const audio = new Audio(), delays = [];
+  audio.ctx = new AudioContext();
+  audio.ctx.createPanner = () => new AudioNode('positionX', 'positionY', 'positionZ');
+  audio.ctx.createDelay = max => {
+    const delay = Object.assign(new AudioNode('delayTime'), { max });
+    delays.push(delay);
+    return delay;
+  };
+  for (const distance of [1, 7, 25, 100, 1000]) {
+    audio._out({ x: distance, y: 0, z: 0, distanceTo: () => distance });
+  }
+  assert.equal(delays.length, 4);
+  for (const [i, distance] of [7, 25, 100, 1000].entries()) {
+    const expected = Math.min(distance / 343, 1.9);
+    assert.equal(delays[i].delayTime.value, expected);
+    assert.ok(delays[i].max >= expected && delays[i].max <= expected + 0.02);
+  }
 });

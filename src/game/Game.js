@@ -228,10 +228,9 @@ export class Game {
   async loadSounds() {
     const a = this.audio;
     const jobs = [];
+    // Other actors use procedural spatial audio. Only the local samples play.
     for (const g of SAMPLE_SETS) {
       jobs.push(a.load(`${g}_near`, `./assets/audio/guns/${g}_player_near.ogg`));
-      jobs.push(a.load(`${g}_world`, `./assets/audio/guns/${g}_world.ogg`));
-      if (g !== 'shotgun') jobs.push(a.load(`${g}_far`, `./assets/audio/guns/${g}_enemy_distant.ogg`));
     }
     for (const f of ['ak_magin', 'ak_magout', 'ak_rack', 'bolt_back', 'bolt_fwd', 'pistol_dry', 'pistol_magin', 'pistol_magout', 'pistol_slide', 'rifle_boltdrop', 'rifle_dry', 'rifle_magin', 'rifle_magout', 'rifle_rack', 'shotgun_pump', 'shotgun_shell', 'switch']) {
       jobs.push(a.load(f, `./assets/audio/foley/${f}.ogg`));

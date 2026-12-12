@@ -21,6 +21,7 @@ export class Audio {
   init() {
     if (this.ctx) return;
     const ctx = (this.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    this._decoder = null; // In-flight decodes keep their own reference.
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
     // Gentle bus compression keeps gunfire punchy without clipping.
@@ -105,7 +106,9 @@ export class Audio {
       const res = await fetch(url);
       if (!res.ok) throw new Error(res.status);
       const arr = await res.arrayBuffer();
-      const ctx = this.ctx || new OfflineAudioContext(2, 44100, 44100);
+      // Share one decoder before the user gesture. Only its sample rate
+      // matters for decodeAudioData, since we never render an offline mix.
+      const ctx = this.ctx || (this._decoder ??= new OfflineAudioContext(2, 1, 44100));
       const buf = await ctx.decodeAudioData(arr);
       if (!this.buffers.has(name)) this.buffers.set(name, []);
       this.buffers.get(name).push(buf);
@@ -153,10 +156,12 @@ export class Audio {
       lp.frequency.value = THREE.MathUtils.clamp(18000 - dist * 160, 900, 18000);
       g.connect(lp).connect(pan);
       node = pan;
-      const delay = dist / 343;
+      const delay = Math.min(dist / 343, 1.9);
       if (delay > 0.02) {
-        const d = ctx.createDelay(2);
-        d.delayTime.value = Math.min(delay, 1.9);
+        // This voice's delay is fixed. Leave a little room for rounding
+        // without reserving two seconds of delay line for every sound.
+        const d = ctx.createDelay(delay + 0.01);
+        d.delayTime.value = delay;
         pan.connect(d);
         node = d;
       }
