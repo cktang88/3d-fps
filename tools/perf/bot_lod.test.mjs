@@ -334,13 +334,52 @@ test('bot detail follows each camera before collection, sharing poses and the me
     const actions = [actor.lowerActions.crouchIdle, actor.upperActions.aimCrouch];
     for (const action of actions) assert(action.getEffectiveWeight() > 0);
     stance.crouch = 0;
-    for (let i = 0; i < 210; i++) actor._animate(1 / 60, stance, 0);
+    for (let i = 0; i < 72; i++) actor._animate(1 / 60, stance, 0);
     const probes = actions.map(a => t.mock.method(a._interpolants[0], 'evaluate').mock);
     actor._animate(1 / 60, stance, 0);
     assert.deepEqual(probes.map(p => p.callCount()), [0, 0]);
     stance.crouch = 1;
     actor._animate(1 / 60, stance, 0);
     assert.deepEqual(probes.map(p => p.callCount()), [1, 1]);
+  });
+
+  await t.test('ending bot fades preserves the pose through standing and crouching again', () => {
+    // Both actors use the same idle clips. The player keeps the entire fade.
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (const hz of [15, 60, 120]) {
+      const actor = tpl.instance(0), reference = tpl.instance(0, { player: true });
+      for (let i = 0; i < 3.5 * hz; i++) {
+        const stance = { crouch: +(i < hz / 2 || i >= 2 * hz) };
+        for (const ch of [actor, reference]) {
+          ch._animate(1 / hz, stance, 0);
+          ch.root.updateMatrixWorld(true);
+        }
+        if (i === 2 * hz - 1) {
+          assert.equal(actor.lowerActions.crouchIdle.getEffectiveWeight(), 0);
+          assert(reference.lowerActions.crouchIdle.getEffectiveWeight() > 0);
+        }
+        for (const key of ['hips', 'head', 'lHand', 'rHand', 'lFoot', 'rFoot']) {
+          a.setFromMatrixPosition(actor.bones[key].matrixWorld);
+          b.setFromMatrixPosition(reference.bones[key].matrixWorld);
+          assert(a.distanceTo(b) < 1e-6, key + ' diverged at ' + hz + ' Hz, frame ' + i);
+        }
+      }
+    }
+  });
+
+  await t.test('pose restoration skips unchanged bones and reverses even tiny edits exactly', t => {
+    const actor = tpl.instance(0);
+    actor._animate(1 / 60, { crouch: 0 }, 0);
+    actor._saveProc();
+    const { hips, spine, head } = actor.bones;
+    const position = hips.position.clone(), rotation = spine.quaternion.clone();
+    const unchanged = t.mock.method(head.quaternion, 'copy').mock;
+    hips.position.y -= 0.2;
+    spine.rotateX(1e-9);
+    assert(!spine.quaternion.equals(rotation));
+    actor._restoreProc();
+    assert(hips.position.equals(position) && spine.quaternion.equals(rotation));
+    assert.equal(unchanged.callCount(), 0);
   });
 
   // The local player and a template without a gameplay camera keep their original pivots.

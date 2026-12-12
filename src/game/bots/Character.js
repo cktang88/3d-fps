@@ -66,9 +66,9 @@ function treadSupport(s, d, span, drop, swing) {
   return Math.max(heelY, toeY, ballY, edgeY);
 }
 
-// Even after a long fade, Three evaluates every track at any positive weight.
-// End negligible bot fades without stopping the actions or resetting their clocks.
-const sampledWeight = (w, player) => !player && w < 1e-20 ? 0 : w;
+// Three samples every track at any positive weight. End bot fades near
+// float32 precision while leaving the action clocks running for re-entry.
+const sampledWeight = (w, player) => !player && w < 1e-7 ? 0 : w;
 
 function splitClip(clip, upper) {
   const tracks = clip.tracks.filter((t) => {
@@ -1411,7 +1411,12 @@ export class Character {
   _restoreProc() {
     if (!this._procSaved) return;
     const bs = this._procBones, sv = this._procSave;
-    for (let i = 0; i < bs.length; i++) bs[i].quaternion.copy(sv[i]);
+    // Quaternion.copy also recomputes the bone's Euler angles. Skip only
+    // exact matches so even small procedural offsets are restored.
+    for (let i = 0; i < bs.length; i++) {
+      const q = bs[i].quaternion;
+      if (!q.equals(sv[i])) q.copy(sv[i]);
+    }
     if (this._hipsSave) this.bones.hips.position.copy(this._hipsSave);
     this._procSaved = false;
   }
