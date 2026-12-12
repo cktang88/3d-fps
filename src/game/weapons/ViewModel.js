@@ -297,8 +297,10 @@ export class ViewModel {
           glass += vec3(0.042,0.030,0.022) * smoothstep(0.66, 1.0, -band);
           return glass;
         }`;
+    this._scopeOrigin = new THREE.Vector3();
+    this._scopeOrientation = new THREE.Quaternion();
     this.scopeLensMat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: this.scopeRT.texture }, reticle: { value: reticleTex('chevron', '#ff3a20') }, fade: { value: 1 }, exposure: { value: 1 } },
+      uniforms: { historyFromCurrent: { value: new THREE.Matrix3() }, map: { value: this.scopeRT.texture }, reticle: { value: reticleTex('chevron', '#ff3a20') }, fade: { value: 1 }, exposure: { value: 1 } },
       vertexShader: `varying vec2 vUv, vGlint;
         void main() {
           vec4 view = modelViewMatrix * vec4(position, 1.0);
@@ -307,6 +309,7 @@ export class ViewModel {
           gl_Position = projectionMatrix * view;
         }`,
       fragmentShader: `uniform sampler2D map, reticle;
+        uniform mat3 historyFromCurrent;
         uniform float fade, exposure;
         ${reflection}
         void main() {
@@ -316,7 +319,15 @@ export class ViewModel {
           vec3 col = glass;
           if (fade > 0.0) {
             // The target is linear HDR. Final colour grading happens after this pass.
-            vec3 scene = texture2D(map, vUv).rgb * exposure;
+            vec2 uv = vUv;
+            if (historyFromCurrent[2][2] > 0.0) {
+              vec3 p = historyFromCurrent * vec3(c, 1.0);
+              vec2 delta = p.xy / max(p.z, 0.0001) - c;
+              delta *= 0.15 / max(0.15, length(delta));
+              // Spend at most half the remaining texture space on each axis.
+              uv += 0.5 * clamp(delta, -vUv, 1.0 - vUv);
+            }
+            vec3 scene = texture2D(map, uv).rgb * exposure;
             vec4 mark = texture2D(reticle, c * 0.8 + 0.5);
             float line = min(abs(c.x) + step(-0.16, c.y), abs(c.y) + step(abs(c.x), 0.24));
             float ink = 1.0 - smoothstep(0.003, 0.009, line);
@@ -831,6 +842,8 @@ export class ViewModel {
 
   setWeapon(weapon) {
     this._holster = null; this.holsterK = 0;
+    this._scopeFresh = false;
+    this.scopeLensMat.uniforms.fade.value = 0;
     this._inspectPose.fill(0);
     this._inspectWeight = this._inspectFromWeight = 0;
     this.inspectT = this.inspK = this._inspectLeft = 0;
@@ -1952,6 +1965,10 @@ export class ViewModel {
       // Leaving the round or dying can retain an aimed pose. Invalidate the lens
       // so the first visible frame refreshes it, even on the half-rate preset.
       const active = g.started && g.player.alive && w.adsT > 0.05;
+      if (this._scopeLensId !== a.lens.id) {
+        this._scopeLensId = a.lens.id;
+        this._scopeFresh = false;
+      }
       a.lens.visible = true;
       this.scopeLensMat.uniforms.fade.value = 0;
       if (!(active && !this.hidden)) this._scopeFresh = false;
@@ -1985,25 +2002,61 @@ export class ViewModel {
         const every = g.renderer.features?.pipEvery ?? ((g.settings.quality ?? 2) >= 2 ? 1 : 2);
         // Perf: on Medium and Low the PiP refreshes every 2nd frame (the lens image is small and mostly static while aiming).
         this._scopeTick = (this._scopeTick || 0) + 1;
-        if (res <= 0) this._scopeFresh = false;
+        if (res <= 0 || window.__qaSkipRender) this._scopeFresh = false;
         // Compare against the last submitted image. A phone rotation or a
         // fast transition can change the projection between half-rate draws.
         const scale = this.scopeCam.projectionMatrix.elements[5];
+        const history = this.scopeLensMat.uniforms.historyFromCurrent.value;
+        history.elements[8] = 0; // disabled for fresh draws
         const refresh = every <= 1 || (this._scopeTick & 1) === 0 || Math.abs(this._scopeScale / scale - 1) > 0.05;
         if (!window.__qaSkipRender && res > 0 && (!this._scopeFresh || (this._presented && refresh))) {
           const prevTarget = r2.getRenderTarget();
           // Reuse this frame's shadow maps (the main pass already updated them).
           const sa = r2.shadowMap.autoUpdate;
           r2.shadowMap.autoUpdate = false;
-          r2.setRenderTarget(this.scopeRT);
-          r2.render(g.renderer.scene, this.scopeCam);
-          this._scopeFresh = true;
-          this._scopeScale = scale;
-          r2.setRenderTarget(prevTarget);
-          r2.shadowMap.autoUpdate = sa;
+          this._scopeFresh = false;
+          try {
+            r2.setRenderTarget(this.scopeRT);
+            r2.render(g.renderer.scene, this.scopeCam);
+            this._scopeScale = scale;
+            this._scopeOrientation.copy(this.scopeCam.quaternion);
+            this._scopeOrigin.copy(this.scopeCam.position);
+            this._scopeFresh = true;
+          } finally {
+            r2.shadowMap.autoUpdate = sa;
+            r2.setRenderTarget(prevTarget);
+          }
+        } else if (this._scopeFresh && this._presented && scale > 0 && Number.isFinite(scale)) {
+          this._reprojectScope(history, scale);
         }
         if (this._scopeFresh) this.scopeLensMat.uniforms.fade.value = smoothstep(clamp((w.adsT - 0.16) / 0.55, 0, 1));
       }
+    }
+  }
+
+  _reprojectScope(history, scale) {
+    // Map the current square-camera ray into the last submitted image.
+    const q = _q.copy(this._scopeOrientation).invert().multiply(this.scopeCam.quaternion);
+    const e = _m.makeRotationFromQuaternion(q).elements;
+    const s = this._scopeScale, k = s / scale;
+    // One frame of color cannot show parallax or details outside its borders.
+    // Fade the correction between 1–2 cm travel or 0.15–0.2 radii of pan.
+    const travel = this._scopeOrigin.distanceToSquared(this.scopeCam.position);
+    const shift = s * s * (e[8] * e[8] + e[9] * e[9]);
+    const risk = Math.max((travel - 0.01 ** 2) / (0.02 ** 2 - 0.01 ** 2),
+      (shift - 0.15 ** 2) / (0.20 ** 2 - 0.15 ** 2));
+    const strength = 1 - smoothstep(clamp(risk, 0, 1));
+    if (strength > 0.01 && e[10] > 0.5 && s > 0 && Number.isFinite(s)) history.set(
+       k * e[0],      k * e[4],     -s * e[8],
+       k * e[1],      k * e[5],     -s * e[9],
+      -e[2] / scale, -e[6] / scale,  e[10]
+    );
+    if (history.elements[8] && strength < 1) {
+      history.multiplyScalar(strength);
+      const h = history.elements;
+      h[0] += 1 - strength;
+      h[4] += 1 - strength;
+      h[8] += 1 - strength;
     }
   }
 

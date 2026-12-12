@@ -1,7 +1,7 @@
 // node --test tools/perf/hidden_view.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DirectionalLight, Group, Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderTarget } from 'three';
+import { DirectionalLight, Group, Matrix3, Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderTarget } from 'three';
 import { ViewModel } from '../../src/game/weapons/ViewModel.js';
 
 globalThis.window = {};
@@ -30,7 +30,9 @@ function fixture(quality = 2) {
   lens.position.z = -1;
   const vm = Object.assign(Object.create(ViewModel.prototype), {
     game, viewScene: new Scene(), viewCam: new PerspectiveCamera(), holder: new Group(),
-    scopeCam: new PerspectiveCamera(), scopeRT: new WebGLRenderTarget(pip, pip), scopeLensMat: { uniforms: { fade: {} } },
+    scopeCam: new PerspectiveCamera(), scopeRT: new WebGLRenderTarget(pip, pip),
+    scopeLensMat: { uniforms: { fade: {}, historyFromCurrent: { value: new Matrix3() } } },
+    _scopeOrientation: new Quaternion(), _scopeOrigin: new Vector3(),
     rig: { aim: { lens, lensRadius: 0.01 }, root: new Group(), sightQ: new Quaternion(), scale: 1, stats: { zoomLevel: 2 } },
   });
   vm._buildLighting();
@@ -90,6 +92,33 @@ test('half-rate glass redraws on a projection change and preserves cadence when 
   }
 });
 
+test('half-rate motion maps the current view back to the last drawn lens', () => {
+  for (const quality of [0, 1]) {
+    const { game, frames, vm } = fixture(quality);
+    const history = vm.scopeLensMat.uniforms.historyFromCurrent.value;
+    game.renderer.camera.rotation.set(0.2, -0.4, 0.1);
+    frames(2);
+    const previous = vm.scopeCam.clone();
+    game.renderer.camera.rotateY(0.0005);
+    vm.rig.root.rotateZ(0.015);
+    vm.viewCam.zoom = 0.98;
+    vm.viewCam.updateProjectionMatrix();
+    assert.equal(frames(1).scope, 0, 'small movements should reuse the image');
+    // Compare to a world point projected through both cameras, independent of the shader math.
+    const point = new Vector3(0.3, -0.2, 0).unproject(vm.scopeCam).project(previous);
+    const ray = new Vector3(0.3, -0.2, 1).applyMatrix3(history);
+    assert.ok(ray.z > 0 && Math.hypot(ray.x / ray.z - point.x, ray.y / ray.z - point.y) < 1e-6);
+    assert.equal(frames(1).scope, 1);
+    assert.equal(history.elements[8], 0, 'fresh image still warped');
+    game.renderer.camera.position.x += 0.2;
+    assert.equal(frames(1).scope, 0);
+    assert.equal(history.elements[8], 0, 'translation cannot be corrected with a rotation');
+    frames(1);
+    vm.rig.aim.lens = vm.rig.aim.lens.clone();
+    assert.equal(frames(1).scope, 1, 'another lens inherited the previous image');
+  }
+});
+
 test('switching quality redraws a resized lens before the first half-rate skip', () => {
   const { game, frames, vm } = fixture(0);
   assert.equal(frames(2).scope, 2);
@@ -142,6 +171,7 @@ test('a pending light-probe readback cannot overwrite lighting in a new round', 
 test('glass only shows a live image after a real draw, including the first frame after simulation-only updates', () => {
   const { vm, frames, ctx, game } = fixture(1);
   const fade = vm.scopeLensMat.uniforms.fade;
+  assert.equal(frames(1).scope, 1, 'prime the cache before suspending renders');
   window.__qaSkipRender = true;
   try {
     assert.equal(frames(3).scope, 0);
@@ -208,4 +238,18 @@ test('one probe read covers six scissored faces in camera order', async () => {
     assert.ok(c[axis].getComponent(i) > 0.7);
     for (let j = 0; j < 3; j++) if (i !== j) assert.ok(Math.abs(c[axis].getComponent(j)) < 1e-6);
   }
+});
+
+test('a failed lens draw restores shadows and invalidates stale pixels', () => {
+  const { game, frames, vm } = fixture(1);
+  const r = game.renderer.renderer, render = r.render;
+  frames(1);
+  r.shadowMap.autoUpdate = true;
+  r.render = () => { throw new Error('interrupted pass'); };
+  assert.throws(() => frames(1), /interrupted pass/);
+  assert.equal(r.shadowMap.autoUpdate, true);
+  assert.equal(r.getRenderTarget(), null);
+  assert.equal(vm._scopeFresh, false);
+  r.render = render;
+  assert.equal(frames(1).scope, 1);
 });
