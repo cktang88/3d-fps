@@ -10,14 +10,18 @@
   const frames = [], calls = [];
   // Only the opt-in Low job measures GPU passes. Keep the ordinary replay
   // usable as a seeded control by setting firstUse.seed without gpuPasses.
-  const { seed, gpuPasses, moveAt = 4 } = qa.firstUse ?? {};
+  const { seed, gpuPasses, moveAt = 4, detail = false } = qa.firstUse ?? {};
   if (!Number.isInteger(moveAt) || moveAt < 4 || moveAt > 7) throw Error('Expected a moveAt tick from 4 to 7');
-  const timer = gpuPasses && g.renderer.gpuTimer?.available ? g.renderer.gpuTimer : null;
-  const gpu = gpuPasses ? { available: !!timer, windows: [] } : undefined;
+  // gpuPasses + gpuTimers:false keeps identical Perf captures without WebGL timer queries.
+  const noTimers = qa.firstUse?.gpuTimers === false;
+  const deviceTimer = gpuPasses && g.renderer.gpuTimer?.available ? g.renderer.gpuTimer : null;
+  const timer = noTimers ? null : deviceTimer;
+  const gpu = gpuPasses ? { available: !!deviceTimer, ...(noTimers && { timers: false }), windows: [] } : undefined;
   const perf = g.perf;
+  const busy = () => deviceTimer && (deviceTimer.enabled || deviceTimer.cur || deviceTimer.stack.length ||
+    deviceTimer.passes.length || deviceTimer.pending.length);
   let waiter;
-  if (qa._firstUseRunning || gpu && (g._benchRunning || perf._frame || perf._waiters.length ||
-      timer && (timer.enabled || timer.cur || timer.stack.length || timer.passes.length || timer.pending.length))) {
+  if (qa._firstUseRunning || gpu && (g._benchRunning || perf._frame || perf._waiters.length || busy())) {
     throw Error('GPU pass capture already active');
   }
   const preserve = (object, key) => {
@@ -42,14 +46,15 @@
         totals[label] = (totals[label] ?? 0) + duration;
       }
     }
-    const status = !timer ? 'unavailable' : data.disjoint ? 'disjoint' :
+    const status = !timer && !noTimers ? 'unavailable' : data?.disjoint ? 'disjoint' :
       frames.slice(first).some(f => f.hidden) || launch.hidden ? 'hidden' :
+      batch.some(f => Object.values(f.passCounts).reduce((n, p) => n + p.calls, 0) !== f.draws) ? 'incomplete' :
+      noTimers ? 'disabled' :
       pending || data.frames !== samples || !(data.total > 0) || !Number.isFinite(data.total) ||
       batch.some(f => {
         const row = rows.get(f.i);
         return !(row.world > 0) || !(row.viewmodel > 0) ||
-          (!!f.passCounts?.pip_scope !== ('pip_scope' in row)) ||
-          Object.values(f.passCounts).reduce((n, p) => n + p.calls, 0) !== f.draws;
+          (!!f.passCounts?.pip_scope !== ('pip_scope' in row));
       }) ? 'incomplete' : 'ok';
     if (status === 'ok') for (const f of batch) {
       f.gpuMs = rows.get(f.i);
@@ -115,7 +120,7 @@
       // suppressing automatic updates, and restore renderer hooks together.
       for (const key of ['render', 'renderBufferDirect', '__perfWrapped']) preserve(r, key);
       preserve(r.shadowMap, 'render');
-      for (const key of ['lastFrame', '_pass', '_inShadow']) preserve(perf, key);
+      for (const key of ['lastFrame', '_pass', '_inShadow', '_botRoots']) preserve(perf, key);
       perf.install();
       restore.push(() => {
         const index = perf._waiters.indexOf(waiter);
@@ -214,10 +219,11 @@
       if (tick === 21) qa.place([-27.5, 0.07, -4.4], -1.93, 0.25);
       phase = i;
       const programs = info.programs.length, textures = info.memory.textures;
+      if (noTimers && busy()) throw Error('GPU pass capture overlap');
       const sample = gpu && tick < samples;
       if (sample) {
         if (perf._waiters.length || timer?.enabled) throw Error('GPU pass capture overlap');
-        perf.capture();
+        perf.capture({ detail });
         waiter = perf._waiters.at(-1);
         if (timer) timer.enabled = true;
       }
@@ -237,7 +243,8 @@
         // The wrapped update completes capture synchronously, even on error.
         if (perf._waiters.length) throw Error('No frame for GPU pass capture');
         waiter = null;
-        const { passes, shadow } = perf.lastFrame;
+        const { passes, shadow, objects } = perf.lastFrame;
+        if (detail) frames.at(-1).objects = objects;
         frames.at(-1).passCounts = Object.fromEntries(Object.entries({ ...passes, shadow })
           .map(([name, { calls, tris }]) => [name, { calls, tris }]));
         if (qa.firstUse.timeline) {

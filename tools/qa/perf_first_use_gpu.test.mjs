@@ -34,12 +34,12 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
       shadowMap: { enabled: true, needsUpdate: true, render() {
         timer.push('shadow_map'); count.calls++; count.triangles += 40; timer.pop();
       } },
-      renderBufferDirect() {},
+      renderBufferDirect() { count.calls++; count.triangles += 30; },
       render(scene, cam) {
         if (cam === scopeCam) { timer.push('pip_scope'); count.calls++; count.triangles += 20; timer.pop(); return; }
         timer.push(scene === world ? 'world' : 'viewmodel');
         if (scene === world) this.shadowMap.render([{}], scene, camera);
-        count.calls++; count.triangles += 30;
+        this.renderBufferDirect(cam, scene, null, null, { name: 'body', userData: { perfOwner: 'actor' } });
         timer.pop();
       },
     };
@@ -153,6 +153,30 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
             assert.equal(f.gpuObservedBy, i + 4);
           }
         } else assert(!frames[0].gpuMs);
+        if (turn) {
+          // Run the same turn again with the extension present, leaving timer queries off.
+          window.__qa.firstUse.gpuTimers = false;
+          window.__qa.firstUse.detail = true;
+          timer.pending.push([]);
+          await assert.rejects(runInNewContext(script, context), /already active/);
+          timer.pending.pop();
+          frame = -1;
+          sampled.length = 0;
+          const trace = rows => JSON.stringify(rows.map(f => [f.i, f.draws, f.passCounts, f.pose, f.visibility]));
+          const control = await runInNewContext(script, context);
+          assert.equal(trace(control.frames), trace(frames));
+          assert.deepEqual(sampled, []);
+          assert(!frames.some(f => f.objects));
+          assert.equal(control.frames[10].objects['world | actor | body'].tris, 30);
+          assert.equal(control.frames[34].objects['viewmodel | actor | body'].calls, 1);
+          assert.equal(control.frames[14].objects, undefined);
+          assert(!Object.hasOwn(perf, '_botRoots'));
+          assert.equal(control.gpu.available, true);
+          assert.equal(control.gpu.timers, false);
+          assert.deepEqual(Array.from(control.gpu.windows, w => w.status), ['disabled', 'disabled']);
+          assert(control.gpu.windows.every(w => w.meanPassMs === null && w.meanTotalMs === null));
+          assert(control.frames.every(f => !('gpuReadyThrough' in f || 'gpuMs' in f || 'gpuTotalMs' in f)));
+        }
       }
     }
     assert(!active && !visibility && !timer.cur && !timer.stack.length && !timer.passes.length);

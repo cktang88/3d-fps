@@ -601,6 +601,13 @@ Use a paced runner, one worker and a fresh browser page per job. Submit
 pauses the replay generator during launch work after roster selection.
 Compare the roster, input states and draws as well as the seed.
 
+To separate measurement overhead from rendering work, keep
+`gpuPasses: true` and set `gpuTimers: false`. The same updates still
+record draw counts, triangles and visibility. A valid window reports
+`disabled` and has no GPU timings. Use `detail: true` in a separate
+diagnostic run for `frames[i].objects`, grouped by pass, owner and
+object name. Per-object tracking adds CPU work.
+
 `data.script.gpu.windows` reports exclusive mean GPU pass times for updates
 0–2 and 24–26. Queries drain on subsequent ordinary draws. Only use windows
 with status `ok`. A pass count includes all draws submitted to that pass.
