@@ -210,8 +210,8 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #objective b { padding-left: 9px; border-left: 1px solid var(--line); color: var(--zone); letter-spacing: 0.07em; }
 #hud.sbon #objective { display: none; }
 #hud.control #medals { top: max(21%, 144px); }
-#hud.control #killfeed { max-width: calc(50vw - 260px); }
-#hud.control #killfeed .row { max-width: 100%; white-space: nowrap; }
+#hud #killfeed { max-width: calc(50vw - 260px); }
+#hud #killfeed .row { max-width: 100%; white-space: nowrap; }
 #hud.control #killfeed .row span { overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- Kill feed ---------- */
@@ -574,41 +574,50 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   .estats .st b { font-size: 26px; }
   #minimap { width: 150px; height: 150px; left: 22px; top: 22px; }
   #minimap .north::after { top: -71px; }
-  #killfeed { right: 20px; top: 20px; }
+  #hud #killfeed { right: 20px; top: 20px; max-width: calc(50vw - 195px); }
+  #hud #killfeed .row span { overflow: hidden; text-overflow: ellipsis; }
   #killfeed .row { font-size: 13px; }
-  #compass { width: 340px; }
-  #hud.control #compass { width: min(340px, calc(100vw - 354px)); }
-  #hud.control #killfeed { max-width: calc(50vw - 195px); }
+  #hud #compass { width: min(340px, calc(100vw - 354px)); }
   #health { left: 24px; bottom: 22px; width: 240px; }
   #ammo { right: 24px; bottom: 22px; }
   #ammo .mag { font-size: 52px; }
 }
 
-/* Keep both resume actions and the equipped name in view on small screens. */
-@media (max-width: 700px) {
-  .menu.paused .side { width: clamp(150px, 40vw, 240px); padding-inline: 12px 8px; }
-  .menu.paused .logo { gap: 4px; }
-  .menu.paused .logo .word { font-size: clamp(24px, 5.5vw, 38px); }
-  .menu.paused .logo .word small { font-size: 8px; letter-spacing: 0.25em; }
-  .menu.paused .logo .mark { width: 24px; transform: scale(0.5); }
-  .menu.paused .sub { font-size: 10px; letter-spacing: 0.16em; margin-block: 1vh; }
-  .menu.paused .btn { padding-inline: 4px; }
-  .menu.paused .btn .lbl { font-size: 14px; letter-spacing: 0.08em; }
-  .menu.paused .btn .desc { letter-spacing: 0.07em; }
-  .menu.paused .card { padding-inline: 10px; }
-  .menu.paused .loadout { grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); }
-  .menu.paused .wcard { padding: 10px; }
-  .menu.paused .brief { grid-template-columns: 1fr; }
+/* Keep the mode list and resume actions legible on small screens. */
+@media (max-width: 740px) {
+  .menu .side { width: clamp(150px, 40vw, 240px); padding-inline: 12px 8px; }
+  .menu .logo { gap: 4px; }
+  .menu .logo .word { font-size: clamp(24px, 5.5vw, 38px); }
+  .menu .logo .word small { font-size: 8px; letter-spacing: 0.25em; }
+  .menu .logo .mark { width: 24px; transform: scale(0.5); }
+  .menu .sub { font-size: 10px; letter-spacing: 0.16em; margin-block: 1vh; }
+  .menu .btn { padding-inline: 4px; }
+  .menu .btn .lbl { font-size: 14px; letter-spacing: 0.08em; }
+  .menu .btn .desc { letter-spacing: 0.07em; }
+  .menu .btn:is(.play, :hover, .sel) .desc { max-height: none; }
+  .menu .card { padding-inline: 10px; }
+  .menu .loadout { grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); }
+  .menu .wcard { padding: 10px; }
+  .menu .brief, .kgrid, .credits .cr { grid-template-columns: 1fr; }
+  .credits .cr { gap: 3px; }
 }
 @media (max-width: 500px) and (min-height: 480px) {
-  .menu.paused { flex-direction: column; }
-  .menu.paused .side { width: 100%; flex: none; max-height: 52vh; padding-block: 8px 5px; }
-  .menu.paused nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .menu.paused .main { padding: 8px 10px; }
+  .menu { flex-direction: column; }
+  .menu .side { width: 100%; flex: none; max-height: 52vh; padding-block: 8px 5px; }
+  .menu nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .menu:not(.paused) .side { max-height: 70vh; }
+  .menu .btn.play, .menu .wcard.eq { grid-column: 1 / -1; }
+  .menu .main { padding: 8px 10px; }
+}
+@media (max-width: 500px) and (max-height: 479px) {
+  .krow { flex-wrap: wrap; gap: 4px; }
+  .slots { grid-template-columns: 1fr; }
+  .stats { grid-template-columns: minmax(65px, 1fr) 1fr 46px; gap: 8px 4px; }
+  .ttk { flex-wrap: wrap; gap: 6px; }
 }
 @media (max-height: 265px) {
-  .menu.paused .logo { display: none; }
-  .menu.paused .sub { margin-block: 3px; }
+  .menu .logo { display: none; }
+  .menu .sub { margin-block: 3px; }
 }
 
 @media (max-width: 640px) {
@@ -619,44 +628,45 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   #score .timer { font-size: 19px; }
   #score .goal { font-size: 8px; letter-spacing: 0.12em; }
   #score .lbl { font-size: 9px; letter-spacing: 0.08em; }
-  #hud.control #compass { width: 232px; }
-  #hud.control #killfeed { top: 10px; right: 8px; max-width: calc(50vw - 128px); }
-  #hud.control #killfeed .row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding: 3px 6px; font-size: 11px; text-align: right; }
-  #hud.control #killfeed .wpn { display: block; font-size: 9px; }
-  #hud.control #killfeed .hs { position: absolute; }
-  #hud.control #banner .small { font-size: 11px; letter-spacing: 0.09em; }
+  #hud #compass { width: 232px; }
+  #hud #killfeed { top: 10px; right: 8px; max-width: calc(50vw - 128px); }
+  #hud #killfeed .row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding: 3px 6px; font-size: 11px; text-align: right; }
+  #hud #killfeed .wpn { display: block; font-size: 9px; }
+  #hud #killfeed .wpn:has(+ .hs) { margin-left: 15px; }
+  #hud #killfeed .hs { position: absolute; }
+  #hud #banner .small { font-size: 11px; letter-spacing: 0.09em; }
 }
 
 @media (max-width: 380px) {
   #minimap { --map-size: 48px; left: 6px; }
   #score .side { width: 51px; }
   #score .lbl { font-size: 8px; letter-spacing: 0.02em; }
-  #hud.control #compass { width: 210px; }
-  #hud.control #killfeed { max-width: calc(50vw - 117px); }
+  #hud #compass { width: 210px; }
+  #hud #killfeed { max-width: calc(50vw - 117px); }
 }
 
 @media (max-height: 500px) {
-  #hud.control #top { top: 6px; gap: 3px; }
-  #hud.control #compass { height: 24px; }
-  #hud.control #score .side { padding-block: 2px 3px; }
-  #hud.control #score .num { font-size: 20px; }
-  #hud.control #score .timer { font-size: 17px; }
-  #hud.control #score .goal { font-size: 10px; margin-top: 0; }
+  #hud #top { top: 6px; gap: 3px; }
+  #hud #compass { height: 24px; }
+  #hud #score .side { padding-block: 2px 3px; }
+  #hud #score .num { font-size: 20px; }
+  #hud #score .timer { font-size: 17px; }
+  #hud #score .goal, #hud.control #score .goal { font-size: 10px; margin-top: 0; }
   #hud.control #objective { margin-top: 0; padding: 3px 10px; font-size: 11px; }
   #hud.control #objective svg { width: 14px; height: 14px; }
-  #hud.control #medals { top: 105px; }
-  #hud.control #banner { top: max(30%, 105px); }
-  #hud.control #banner .big { font-size: 24px; padding: 0; }
-  #hud.control #banner .small { padding-top: 2px; font-size: 11px; letter-spacing: 0.12em; }
-  #hud.control #killfeed .row:nth-child(n+3) { display: none; }
+  #hud #medals, #hud.control #medals { top: 105px; }
+  #hud #banner { top: max(30%, 105px); }
+  #hud #banner .big { font-size: 24px; padding: 0; }
+  #hud #banner .small { padding-top: 2px; font-size: 11px; letter-spacing: 0.12em; }
+  #hud #killfeed .row:nth-child(n+3) { display: none; }
 }
 
 /* On short screens announcements temporarily use the compass slot. */
 @media (max-height: 350px) {
-  #hud.control:has(#banner.on) #compass { visibility: hidden; }
-  #hud.control #banner { top: 6px; }
-  #hud.control #banner .big { font-size: 18px; }
-  #hud.control #banner .small { display: none; }
+  #hud:has(#banner.on) #compass { visibility: hidden; }
+  #hud #banner { top: 6px; }
+  #hud #banner .big { font-size: 18px; }
+  #hud #banner .small { display: none; }
 }
 @media (max-width: 520px), (max-height: 350px) {
   #health, #ammo { bottom: 16px; min-width: 0; width: min(42vw, 180px); }
@@ -677,8 +687,8 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 @media (max-height: 235px) {
   #hud #top { top: 3px; }
   #hud #compass { display: none; }
-  #hud.control #banner { top: 3px; }
-  #hud.control:has(#banner.on) #score { display: none; }
-  #hud.control:has(#banner.on) #top { top: 25px; }
-  #hud.control #killfeed .row:nth-child(n+2) { display: none; }
+  #hud #banner { top: 3px; }
+  #hud:has(#banner.on) #score { display: none; }
+  #hud:has(#banner.on) #top { top: 25px; }
+  #hud #killfeed .row:nth-child(n+2) { display: none; }
 }
