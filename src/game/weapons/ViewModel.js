@@ -29,6 +29,15 @@ const THROW_PATH = [[-0.339,-0.578,0.211],[-0.445,-0.481,0.277],[-0.469,-0.292,0
 const THROW_WIND = 4; // index where the wind-up holds while cooking
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const _k = new Array(6), _e = new THREE.Euler(), _pv = new THREE.Vector3(), _pole = new THREE.Vector3();
+// Camera-space offsets for the relaxed pose. A shared world camera must
+// not shift just because a different model fills more of the foreground.
+const carryOffset = {
+  m4a1: [0.042, -0.019], ak74: [0.036, -0.012], scarl: [0.036, -0.021],
+  mp5a5: [0.028, -0.026], shotgun: [0.024, -0.008],
+  m24: [0.034, -0.014], awm: [0.032, -0.015], vss: [0.019, -0.005],
+  p226: [0.014, 0], m1911: [0.014, 0],
+};
+
 const _posePos = new THREE.Vector3(), _poseRot = new THREE.Euler(), _shoulder = new THREE.Vector3();
 const _grip = new THREE.Vector3();
 // Support-arm elbow pole (view-camera space): when the hand travels far from its grip (magazine pouch, belt) the
@@ -555,6 +564,31 @@ export class ViewModel {
     return rig;
   }
 
+  // The VSS asset has a flared rubber silhouette that nearly doubles
+  // the apparent glass diameter. Taper just that part of the avatar mesh.
+  // Keep the UV seams, lens opening and shared third-person art intact.
+  _compactRim(rig, rootInv, center, radius) {
+    const rim = rig.gun.getObjectByName('Body_11');
+    if (!rim?.isMesh || !radius) return;
+    const geo = rim.geometry = rim.geometry.clone();
+    rig.owned.add(geo);
+    const position = geo.attributes.position;
+    const model = new THREE.Matrix4().multiplyMatrices(rootInv, rim.matrixWorld);
+    const inverse = model.clone().invert(), p = new THREE.Vector3();
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i).applyMatrix4(model).sub(center);
+      const r = Math.hypot(p.x, p.y);
+      if (r <= radius * 1.05 || p.z <= -radius) continue;
+      const taper = 0.69 * smoothstep(clamp(1 + p.z / radius, 0, 1));
+      const scale = 1 - taper * (1 - 1.05 * radius / r);
+      p.x *= scale; p.y *= scale;
+      p.add(center).applyMatrix4(inverse);
+      position.setXYZ(i, p.x, p.y, p.z);
+    }
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+  }
+
   _mountOptic(rig, gun, opticId, authoredOptic, rear, front) {
     const toRoot = (o) => o.getWorldPosition(new THREE.Vector3()).applyMatrix4(_m.copy(rig.root.matrixWorld).invert());
     const rootInv = new THREE.Matrix4().copy(rig.root.matrixWorld).invert();
@@ -575,6 +609,7 @@ export class ViewModel {
         const rearC = rb.getCenter(new THREE.Vector3()), frontC = fb.getCenter(new THREE.Vector3());
         const rearR = Math.min(rb.max.x - rb.min.x, rb.max.y - rb.min.y) / 2;
         const info = { point: rearC.clone(), front: frontC, type: opticId, scope: opticId === 'acog', integrated: true };
+        if (rig.poseKey === 'vss') this._compactRim(rig, rootInv, rearC, rearR);
         const lensParent = new THREE.Group(); gun.add(lensParent);
         // gun is identity inside root, so root-space == gun-space here.
         if (opticId === 'sniper') {
@@ -1155,6 +1190,19 @@ export class ViewModel {
         }
         this._pivotDelta(rig, pose, rig.sidearm ? null : rig.aim.point);
       }
+    }
+    const offset = carryOffset[rig.poseKey];
+    if (offset && rig.fp && adsE < 1) {
+      // Taper around the 16:9 composition so a narrow viewport keeps the
+      // hand and glass inside its right edge. Zoom always uses its own pose.
+      const width = this.viewCam.aspect * Math.tan((this.game.settings.viewmodelFov ?? 52) * DEG / 2);
+      const room = smoothstep(clamp((width - 0.48) / 0.39, 0, 1));
+      const carry = push * (1 - adsE) * (1 - sb) * (1 - smoothstep(this.reloadBlend)) ** 2 * (1 - 0.25 * this._inspectWeight);
+      // The wide VSS eyecup already touches the edge in the original
+      // narrow framing. Leave a little room for lateral animation too.
+      const side = rig.poseKey === 'vss' ? 1.6 * room - 0.6 : 0.15 + 0.85 * room;
+      rig.root.position.x += carry * offset[0] * side;
+      rig.root.position.y += carry * offset[1] * (0.7 + 0.3 * room);
     }
     if (this.rise.x || this.push.x || this.drift.x) {
       const side = this.drift.x;
