@@ -29,17 +29,33 @@ function contentKey(pos, index, groups, maxTris, error, attributes) {
 const idbReq = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 /** Load cached LOD index buffers (call before building content; never throws, gives up after 1.5 s). */
 export async function lodCacheLoad() {
+  let opening, db, tx, timer;
   try {
     if (typeof indexedDB === 'undefined') return;
     const open = indexedDB.open('ironline-lod', 1);
     open.onupgradeneeded = () => open.result.createObjectStore('idx');
-    const db = await Promise.race([idbReq(open), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 1500))]);
+    opening = idbReq(open);
+    // Opening and reading share one startup budget. Publish only a complete result.
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('LOD cache timeout')), 1500);
+    });
+    db = await Promise.race([opening, deadline]);
+    tx = db.transaction('idx', 'readonly');
+    const st = tx.objectStore('idx');
+    const reads = Promise.all([st.getAllKeys(), st.getAll()].map(idbReq));
+    const [keys, vals] = await Promise.race([reads, deadline]);
+    if (_idb.db && _idb.db !== db) _idb.db.close();
     _idb.db = db;
-    const st = db.transaction('idx', 'readonly').objectStore('idx');
-    const [keys, vals] = await Promise.all([idbReq(st.getAllKeys()), idbReq(st.getAll())]);
     keys.forEach((k, i) => _idb.map.set(k, vals[i]));
     _idb.enabled = true;
-  } catch { _idb.enabled = false; }
+  } catch {
+    try { tx?.abort(); } catch { /* already inactive */ }
+    // IDBOpenDBRequest can't be cancelled. Release even a late connection.
+    if (db) db.close?.();
+    else opening?.then(connection => connection.close?.(), () => {});
+  } finally {
+    clearTimeout(timer);
+  }
 }
 // IndexedDB clones each value on the calling thread. A cold depot load plus the
 // character meshes can produce ~150 records, including one 1.2 MB shadow index.

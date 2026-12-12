@@ -114,3 +114,56 @@ test('fallback timer retries aborted transactions and clone failures on the next
   assert.deepEqual(add(42, 32, 1), original);
   assert.equal(lod.lodStats.cacheHits, 1);
 });
+
+test('LOD startup shares one deadline across opening and both reads, ignoring late results', async t => {
+  const lod = await import('../../src/render/Lod.js?delayed');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const reads = [];
+  const request = () => {
+    const req = { result: [] };
+    reads.push(req);
+    return req;
+  };
+  let open, aborted = 0, closed = 0, saves = 0;
+  const connection = {
+    transaction: () => ({
+      objectStore: () => ({ getAllKeys: request, getAll: request }),
+      abort() { aborted++; },
+    }),
+    close() { closed++; },
+  };
+  globalThis.indexedDB = { open: () => (open = { result: connection }) };
+  globalThis.requestIdleCallback = () => { saves++; };
+  t.after(() => { delete globalThis.indexedDB; delete globalThis.requestIdleCallback; });
+
+  let ready = false;
+  const startup = lod.lodCacheLoad().then(() => { ready = true; });
+  t.mock.timers.tick(900);
+  open.onsuccess();
+  await flush();
+  assert.equal(reads.length, 2);
+  reads[0].onsuccess();
+  t.mock.timers.tick(599);
+  await flush();
+  assert.equal(ready, false);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.equal(ready, true, 'stalled read blocked level construction past 1.5 s');
+  await startup;
+  assert.equal(aborted, 1);
+  assert.equal(closed, 1);
+  reads[1].onsuccess();
+  await flush();
+  lod.cachedPropIndices(Uint32Array.of(0, 1, 2), Float32Array.of(1, 0, 0), Float32Array.of(0), () => []);
+  lod.lodCacheSave();
+  assert.equal(saves, 0, 'late results enabled writes on a closed connection');
+
+  const delayedOpen = lod.lodCacheLoad();
+  t.mock.timers.tick(1500);
+  await delayedOpen;
+  open.onsuccess();
+  await flush();
+  assert.equal(closed, 2, 'late open leaked its database connection');
+  assert.equal(reads.length, 2, 'late open started a new transaction');
+});
