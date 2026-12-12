@@ -32,7 +32,7 @@ const round = x => Math.round(x * 1e4) / 1e4;
 const failures = [];
 const random = Math.random;
 
-function replay({ hz, forward, side, start, sideLength, backLength, pair = false, sign = -1 }, shift, mode, initialSeed = 777) {
+function replay({ hz, forward, side, start, sideLength, backLength, pair = false, sign = -1, watch = false }, shift, mode, initialSeed = 777) {
   const door = checkIn(pair ? 3.4 : 0);
   assert(door);
   const patrol = mode !== 'fixed';
@@ -70,6 +70,7 @@ function replay({ hz, forward, side, start, sideLength, backLength, pair = false
   const arrivals = bots.map(() => null), changed = bots.map(() => null);
   let minPlayer = Infinity, minPeer = Infinity, closest = null, held = 0, overlaps = 0;
   let reservations = 0, hadDoor = false;
+  const progress = watch && bots.map(b => ({ anchor: b.position.clone(), frame: 0 }));
   function key(code, down, frame) {
     if (input.down.has(code) === down) return;
     const e = Object.assign(new Event(down ? 'keydown' : 'keyup'), { code });
@@ -99,6 +100,17 @@ function replay({ hz, forward, side, start, sideLength, backLength, pair = false
     input.endFrame();
     for (const [i, b] of bots.entries()) {
       b.update(dt);
+      // Re-selecting a distant patrol point does not count as movement.
+      if (progress && f >= 0) {
+        const step = progress[i];
+        if (b.position.distanceToSquared(step.anchor) >= 0.25 ** 2) {
+          step.anchor.copy(b.position);
+          step.frame = f;
+        }
+        if (b.moveTarget && b.position.distanceToSquared(b.moveTarget) > 2 ** 2) {
+          assert(f - step.frame < 6 * hz, label + ' bot ' + i + ' stalled for six seconds');
+        }
+      }
       if (b.moveTarget !== goals[i]) changed[i] ??= round(f * dt);
       if (b._passDoor === door) hadDoor = true;
       const p = b.position;
@@ -174,6 +186,12 @@ try {
   for (const shift of [-1, 0, 1]) {
     replay({ hz: 120, forward: 87, side: 'KeyD', start: 58, sideLength: 17, backLength: 0 }, shift, 'fixed');
   }
+  // A bot can keep choosing the same route past a stopped player.
+  // Also reverse across the queue with patrols active at release or spawn.
+  const exit = { hz: 60, forward: 44, side: 'KeyD', start: 204, sideLength: 8, backLength: 28, watch: true };
+  replay(exit, null, 'release', 5213);
+  replay(exit, 0, 'release', 2029);
+  replay(exit, 0, 'spawn', 5213);
   // Cross from the opposite side of the same four-person queue.
   replay({ hz: 30, forward: 22, side: 'KeyD', start: 6, sideLength: 5, backLength: 0, sign: 1 }, 0, 'fixed');
   // Only one actor approaches from each side. Reserving an extra
@@ -183,4 +201,4 @@ try {
   Math.random = random;
 }
 assert.deepEqual(failures, []);
-console.log('49 doorway checks passed with fixed routes and patrols at 30, 50, 75 and 120 Hz.');
+console.log('52 doorway checks passed with fixed routes and patrols at 30, 50, 60, 75 and 120 Hz.');

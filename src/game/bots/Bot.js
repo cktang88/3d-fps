@@ -1334,6 +1334,12 @@ export class Bot {
           this.patrolAnchor.copy(this.position);
           this.stuckTimer = 0;
         } else if (this.stuckTimer >= 2) {
+          // Remember the blocked destination before clearing it. Otherwise the
+          // next patrol decision can send the bot straight back into the queue.
+          if (this.goal === 'patrol' && this._passDoor && g.nav.portalAgent && g.player.alive
+            && this.position.distanceToSquared(g.player.position) < 1.6 ** 2) {
+            this.previousPatrol = this.moveTarget;
+          }
           this.moveTarget = null;
           // A player can stay on the only exit. Continue patrolling the deck
           // after the usual timeout instead of repeatedly picking ground routes.
