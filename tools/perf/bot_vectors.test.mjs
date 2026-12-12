@@ -18,7 +18,10 @@ test('perception reuses local vectors without moving stored points or mixing con
   b.position.set(4, 0, -6); b.jumpY = 0.7;
   const eye = observer.eye, previous = [a.head, a.center, b.head, b.center];
   const expected = previous.map(v => [eye.toArray(), v.toArray()]);
-  for (const targets of [[a, b], [b, a]]) {
+  // Other actor types may expose stable points instead of allocating per read.
+  const other = { alive: true, team: 1, position: b.position.clone(),
+    center: Object.freeze(b.center), head: Object.freeze(b.head) };
+  for (const targets of [[a, b], [other, a], [b, a]]) {
     game.actors = [observer, ...targets];
     checks.length = 0;
     observer.perceive(0.12);
