@@ -63,7 +63,7 @@ function penetration(side, triangles) {
   return depth;
 }
 
-function play(label, start, end, s, triangles) {
+function play(label, start, end, s, triangles, hz = 60) {
   let seed = 42;
   Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const bot = new Bot(game, 0), ch = bot.model = template.instance(0);
@@ -75,9 +75,9 @@ function play(label, start, end, s, triangles) {
   bot.spawn(a, Math.atan2(a.x - b.x, a.z - b.z));
   bot.thinkTimer = bot.perceiveTimer = Infinity;
   bot.goal = 'investigate';
-  const depths = [], dt = 1 / 60;
-  let air = 0, maxAir = 0;
-  for (let frame = 0; frame < 420 && p.distanceTo(b) > 0.35; frame++) {
+  const depths = [], dt = 1 / hz;
+  let air = 0, maxAir = 0, maxGap = 0;
+  for (let frame = 0; frame < 10 * hz && p.distanceTo(b) > 0.35; frame++) {
     renderer.camera.position.set(p.x + 2.5, p.y + 1.6, p.z + 2.5);
     renderer.camera.lookAt(p);
     bot.moveTarget = b;
@@ -93,6 +93,7 @@ function play(label, start, end, s, triangles) {
     depths.push(...feet.filter(Number.isFinite));
     air = Math.max(...feet) < -0.05 ? air + dt : 0;
     maxAir = Math.max(maxAir, air);
+    if (feet.every(Number.isFinite)) maxGap = Math.max(maxGap, -Math.max(...feet));
   }
   nav.removeAgent(bot.agent);
   assert(p.distanceTo(b) <= 0.35 && depths.length > 25, label + ' failed to cross');
@@ -100,7 +101,7 @@ function play(label, start, end, s, triangles) {
   const p95 = depths[Math.floor(depths.length * 0.95)];
   assert(p95 < 0.05, label + ' boots passed through the surface');
   assert(maxAir < 0.24, label + ' floated above the surface');
-  return p95;
+  return { p95, maxAir, maxGap };
 }
 
 const landings = new Map([[4, [-16.4, 4, -46.1]], [3.4, [8, 3.4, 41.5]], [4.2, [-48, 4.2, -39.8]], [1.2, [14.65, 1.2, -24.5]]]);
@@ -109,7 +110,19 @@ let worst = 0;
 for (const [i, s] of level.footSurfaces.entries()) {
   const { name, start, landing, top } = level.stairsAudit[i];
   const a = new Vector3(...start), b = new Vector3(...(landing ?? landings.get(top))), tris = faces(s);
-  worst = Math.max(worst, play(name + ' up', a, b, s, tris), play(name + ' down', b, a, s, tris));
+  worst = Math.max(worst, play(name + ' up', a, b, s, tris).p95, play(name + ' down', b, a, s, tris).p95);
+}
+
+// Start across the yard so the bot descends the second ramp at full stride.
+// The sole above the plate is measured against the actual rendered triangles.
+const ramps = level.footSurfaces.filter(s => !s.steps);
+assert.equal(ramps.length, 2, "expected both bridge ramps");
+const approach = s => new Vector3(s.x - 1.25 * s.dx, s.y + 0.012, s.z - 1.25 * s.dz);
+for (const [i, ramp] of ramps.entries()) {
+  nav.resetCrowd();
+  const run = play('Bridge descent', approach(ramps[1 - i]), approach(ramp), ramp, faces(ramp), 120);
+  assert(run.maxGap < 0.12, 'both boots too high over the ramp: ' + Math.round(run.maxGap * 1000) + ' mm');
+  assert(run.maxAir < 0.16, 'both boots floated too long: ' + Math.round(run.maxAir * 1000) + ' ms');
 }
 
 // Turn and shuffle across the pitch. Even an apparently planted boot can

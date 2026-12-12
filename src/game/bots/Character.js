@@ -1690,6 +1690,7 @@ export class Character {
     const level = this.player ? null : bot.game?.level, surface = footSurface(level, bot.position);
     const along = surface ? bot.velocity.x * surface.dx + bot.velocity.z * surface.dz : 0;
     const legs = [[b.lUp, b.lLeg, b.lFoot], [b.rUp, b.rLeg, b.rFoot]];
+    const groundK = Math.min(1, dt * (surface ? 38 : 20));
     // Pass 1: animated targets + ground heights.
     let off = Infinity;
     for (let i = 0; i < 2; i++) {
@@ -1717,7 +1718,7 @@ export class Character {
         if (Math.abs(floor) < 0.01 && level?.groundTop) floor = level.groundTop(f.A.x, f.A.z);
         f.gyT = clamp(floor, rootY - 0.42, rootY + 0.35);
       } else if (!phys) f.gyT = rootY;
-      f.gy = f.gy + (f.gyT - f.gy) * Math.min(1, dt * (surface ? 38 : 20));
+      f.gy += (f.gyT - f.gy) * groundK;
     }
     // A foot over a ledge / gap (ground > 30 cm below the other foot's) does not drag the body down.
     { const hi = Math.max(FL[0].gy, FL[1].gy); for (const f of FL) { if (f.gy < hi - 0.3) f.gy = hi - 0.3; off = Math.min(off, f.gy - rootY); } }
@@ -1844,7 +1845,16 @@ export class Character {
           const ballY = treadHeight(surface, d + 0.55 * span, swing) + 0.08 + 0.55 * drop;
           const toeY = treadHeight(surface, d + span, swing) + 0.056 + drop;
           const edgeY = treadHeight(surface, d + 1.22 * span, swing) + 0.021 + drop;
-          fin.y = Math.max(fin.y, heelY, toeY, ballY, edgeY);
+          const support = Math.max(heelY, toeY, ballY, edgeY);
+          fin.y = Math.max(fin.y, support);
+          // On a descent the filtered ankle floor trails behind the boot.
+          // Ease the excess height toward the sole without dropping the hips.
+          if (!surface.steps && along < -1 && groundK < 1) {
+            const downhill = smoothstep(clamp((-along - 1) / 1.5, 0, 1));
+            const edge = smoothstep(clamp(Math.min(d, surface.run - d) / 0.4, 0, 1));
+            const excess = Math.max(0, fin.y - support - 0.015 - 0.035 * swing);
+            fin.y -= excess * downhill * edge * Math.min(1, 1.25 * (1 - groundK));
+          }
         }
         // Even a sideways shuffle needs lift to clear a tread. Speed up
         // the downward swing only when travelling down the incline.
