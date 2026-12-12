@@ -62,8 +62,16 @@ export class HUD {
         <div id="compass"><div class="strip"></div><div class="pings"></div><div class="caret"></div><div class="hdg">000</div></div>
         <div id="score">
           <div class="side a"><div class="lbl">FRIENDLY</div><div class="num">0</div><div class="prog"><i></i></div></div>
-          <div class="mid"><div class="timer">10:00</div><div class="goal"></div></div>
+          <div class="mid"><div class="timer">10:00</div><div class="goal" role="status"></div></div>
           <div class="side b"><div class="lbl">ENEMY</div><div class="num">0</div><div class="prog"><i></i></div></div>
+        </div>
+        <div id="objective" hidden>
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="10" cy="10" r="9" fill="none" stroke="currentColor" stroke-opacity=".5"/>
+            <path class="bearing" fill="currentColor" d="M10 2.5 15.5 15 10 12.5 4.5 15Z"/>
+            <path class="point" fill="currentColor" d="M10 4 16 10 10 16 4 10Z"/>
+          </svg>
+          <span>Courtyard</span><b></b>
         </div>
       </div>
       <div id="killfeed"></div>
@@ -102,6 +110,7 @@ export class HUD {
       scope: $('#scope', r), scopeZoom: $('#scope .zoomlbl', r), breath: $('#scope .breath i', r),
       scoreA: $('#score .a .num', r), scoreB: $('#score .b .num', r), lblA: $('#score .a .lbl', r), lblB: $('#score .b .lbl', r),
       progA: $('#score .a .prog i', r), progB: $('#score .b .prog i', r), timer: $('#score .timer', r), goal: $('#score .goal', r),
+      objective: $('#objective', r), bearing: $('#objective .bearing', r), range: $('#objective b', r),
       sb: $('#scoreboard', r), death: $('#death', r), fps: $('#fps', r),
       compass: $('#compass .strip', r), pings: $('#compass .pings', r), hdg: $('#compass .hdg', r),
       minimap: $('#minimap canvas', r), mmWrap: $('#minimap', r), north: $('#minimap .north', r),
@@ -435,7 +444,14 @@ export class HUD {
     const tl = Math.max(0, mode.timeLeft);
     this._set(this.el.timer, 'tm', 'text', `${Math.floor(tl / 60)}:${String(Math.floor(tl % 60)).padStart(2, '0')}`);
     this._set(this.el.timer, 'tc', 'color', tl < 60 ? 'var(--enemy)' : '');
-    this._set(this.el.goal, 'gl', 'text', `${mode.teams ? 'TDM' : 'FFA'} · ${mode.scoreLimit}`);
+    const control = mode.control;
+    const goal = control ? `${control.status.toUpperCase()} · ${mode.scoreLimit}S` : `${mode.teams ? 'TDM' : 'FFA'} · ${mode.scoreLimit}`;
+    this.root.classList.toggle('control', !!control);
+    this._set(this.el.goal, 'gl', 'text', goal);
+    this._set(this.el.goal, 'gc', 'color', control?.color ?? '');
+    const hideObjective = !control || !p.alive || g.match.state !== 'live';
+    if (this.el.objective.hidden !== hideObjective) this.el.objective.hidden = hideObjective;
+    if (!hideObjective) this.updateObjective(control, p);
 
     // Death screen.
     const dead = !p.alive && g.deathInfo;
@@ -457,10 +473,11 @@ export class HUD {
         khp.querySelector('b').textContent = di.killerHp || 0;
       }
       const total = g.constructor.RESPAWN_AUTO ?? 4.5, min = g.constructor.RESPAWN_MIN ?? 1.6;
-      const elapsed = g.time - (g.deathTime ?? g.time);
+      // Use the same simulation timer as the deploy input, which freezes in the menu.
+      const elapsed = Math.max(0, min - g.respawnTimer);
       d.querySelector('.dbar i').style.transform = `scaleX(${Math.min(1, elapsed / total).toFixed(3)})`;
       d.querySelector('.dbar').classList.toggle('ready', elapsed >= min);
-      this._set(d.querySelector('.dtxt'), 'dt', 'html', elapsed < min ? 'DEPLOYING…' : `<kbd>SPACE</kbd> DEPLOY NOW · AUTO ${Math.max(0, total - elapsed).toFixed(0)}s`);
+      this._set(d.querySelector('.dtxt'), 'dt', 'html', elapsed < min ? 'DEPLOYING…' : `<kbd>SPACE</kbd> DEPLOY NOW · AUTO ${Math.ceil(Math.max(0, total - elapsed))}s`);
     } else if (this.el.death.classList.contains('on')) {
       this.el.death.classList.remove('on');
       this.el.deathfx.classList.remove('on');
@@ -472,6 +489,22 @@ export class HUD {
 
     // Minimap at ~15 Hz wall-clock (it's a 2D canvas redraw; perf, docs/PERF.md).
     if (nowMs - (this._mmT ?? -1e9) >= 66) { this._mmT = nowMs; this.drawMinimap(); }
+  }
+
+  // The marker shares the minimap's heading and stays visible through walls and outside its 45 m range.
+  updateObjective(control, p) {
+    const { objective, bearing, range } = this.el;
+    const inside = control.contains(p.position);
+    objective.classList.toggle('inside', inside);
+    this._set(objective, 'obj', '--zone', control.color);
+    if (inside) {
+      this._set(range, 'obj', 'text', control.status === 'friendly' ? 'Scoring' : 'In zone');
+      return;
+    }
+    const dx = control.center.x - p.position.x, dz = control.center.z - p.position.z;
+    const heading = Math.round((Math.atan2(dx, -dz) + p.yaw) / DEG);
+    this._set(bearing, 'obj', 'transform', `rotate(${heading}deg)`);
+    this._set(range, 'obj', 'text', `${Math.round(Math.hypot(dx, dz))} m`);
   }
 
   drawMinimap() {
@@ -500,6 +533,15 @@ export class HUD {
         ctx.fillRect(-s.w / 2 * k, -s.d / 2 * k, s.w * k, s.d * k);
         ctx.restore();
       }
+    }
+    const control = g.mode.control;
+    if (control) {
+      ctx.save();
+      ctx.strokeStyle = control.color; ctx.lineWidth = 4;
+      ctx.fillStyle = control.color; ctx.globalAlpha = 0.16;
+      ctx.beginPath(); ctx.arc(control.center.x * k, control.center.z * k, control.radius * k, 0, 2 * Math.PI); ctx.fill();
+      ctx.globalAlpha = 1; ctx.stroke();
+      ctx.restore();
     }
     // Actors.
     const uav = g.uavTime > 0;

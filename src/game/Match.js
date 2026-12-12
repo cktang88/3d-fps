@@ -4,7 +4,10 @@ import { WEAPONS } from './weapons/WeaponDefs.js';
 export const MODES = {
   tdm: { key: 'tdm', name: 'TEAM DEATHMATCH', teams: true, scoreLimit: 50, time: 600, teamSize: 6 },
   ffa: { key: 'ffa', name: 'FREE FOR ALL', teams: false, scoreLimit: 25, time: 600, players: 8 },
+  control: { key: 'control', name: 'DEPOT CONTROL', teams: true, scoreLimit: 45, time: 300 },
 };
+
+const CONTROL_COLORS = { open: '#ffce73', friendly: '#4cb5ff', enemy: '#ff616b', contested: '#ff9d50' };
 
 /** Match flow: team setup, spawns (CoD-style scoring), scoring, medals, streaks, end of match. */
 export class Match {
@@ -20,6 +23,8 @@ export class Match {
     const g = this.game, def = MODES[key];
     const mode = g.mode;
     Object.assign(mode, { key, name: def.name, teams: def.teams, scoreLimit: def.scoreLimit, timeLeft: def.time, score: [0, 0], friendlyFire: false });
+    mode.control = key === 'control' ? this.beginControl() : null;
+    if (!mode.control && this.controlRing) this.controlRing.visible = false;
     // Clear old bots.
     for (const b of g.bots) { g.renderer.scene.remove(b.model.root); if (b.spareModel) { g.renderer.scene.remove(b.spareModel.root); b.spareModel.weaponObj?.parent?.remove(b.spareModel.weaponObj); } b.model.weaponObj?.parent?.remove(b.model.weaponObj); if (b.agent) g.nav.removeAgent(b.agent); }
     g.bots.length = 0;
@@ -27,9 +32,6 @@ export class Match {
     g.actors.push(g.player);
     g.player.team = 0;
     g.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
-    // A rematch starts with clean spawn history, even if the last round ended within seconds.
-    this.combat.length = 0;
-    for (const strip of Object.values(g.level.spawns)) for (const slot of strip) slot.lastUsed = -Infinity;
     const count = g.settings.botCount;
     if (def.teams) {
       const per = Math.max(1, Math.min(8, count));
@@ -38,6 +40,9 @@ export class Match {
     } else {
       for (let i = 0; i < Math.max(1, count + 1); i++) g.addBot(10 + i); // unique teams
     }
+    // A rematch starts with clean spawn history, even if the last round ended within seconds.
+    this.combat.length = 0;
+    for (const strip of Object.values(g.level.spawns)) for (const slot of strip) slot.lastUsed = -Infinity;
     for (const b of g.bots) g.spawnBot(b);
     g.spawnPlayer();
     this.state = 'live';
@@ -51,13 +56,18 @@ export class Match {
     g.matchStats = g.constructor.freshStats();
     g.uavTime = 0;
     g.hud.reset?.();
-    g.hud.banner(def.name, def.teams ? `${g.bots.filter((b) => b.team === 1).length}v${g.bots.filter((b) => b.team === 1).length} · FIRST TO ${def.scoreLimit} KILLS` : `FIRST TO ${def.scoreLimit} KILLS · EVERY OPERATOR FOR THEMSELVES`, 3.5);
+    const perTeam = g.bots.filter((b) => b.team === 1).length;
+    let rules = `FIRST TO ${def.scoreLimit} KILLS · EVERY OPERATOR FOR THEMSELVES`;
+    if (mode.control) rules = `HOLD THE COURTYARD · FIRST TO ${def.scoreLimit} SECONDS`;
+    else if (def.teams) rules = `${perTeam}v${perTeam} · FIRST TO ${def.scoreLimit} KILLS`;
+    g.hud.banner(def.name, rules, 3.5);
   }
 
   update(dt) {
     if (this.state !== 'live') return;
     const g = this.game, mode = g.mode;
     mode.timeLeft -= dt;
+    if (mode.control) this.updateControl(dt);
     // Bot respawns.
     for (const b of g.bots) {
       if (!b.alive) {
@@ -65,7 +75,54 @@ export class Match {
         if (b.respawnTimer <= 0) { b.respawnTimer = 4; g.spawnBot(b); }
       }
     }
-    if (mode.timeLeft <= 0) this.end();
+    if (mode.timeLeft <= 0 || (mode.control && mode.score.some((s) => s >= mode.scoreLimit))) this.end();
+  }
+
+  beginControl() {
+    const center = new THREE.Vector3(0, 0, 4), radius = 7;
+    if (!this.controlRing) {
+      const geometry = new THREE.RingGeometry(radius - 0.12, radius, 64);
+      const material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.82, depthWrite: false });
+      this.controlRing = new THREE.Mesh(geometry, material);
+      this.controlRing.rotation.x = -Math.PI / 2;
+      this.game.renderer.scene.add(this.controlRing);
+    }
+    this.controlRing.position.copy(center).setY(0.06);
+    this.controlRing.material.color.set(CONTROL_COLORS.open);
+    this.controlRing.visible = true;
+    return {
+      center, radius, time: [0, 0], status: 'open', color: CONTROL_COLORS.open,
+      contains(position) {
+        const dx = position.x - center.x, dz = position.z - center.z;
+        return Math.abs(position.y - center.y) <= 1.2 && dx * dx + dz * dz <= radius * radius;
+      },
+    };
+  }
+
+  updateControl(dt) {
+    const { actors, mode, player } = this.game, control = mode.control;
+    let present = 0;
+    for (const actor of actors) {
+      if (actor.alive && control.contains(actor.position)) present |= 1 << actor.team;
+    }
+    let status = 'open';
+    if (present === 3) status = 'contested';
+    else if (present) {
+      const team = present === 1 ? 0 : 1;
+      status = team === player.team ? 'friendly' : 'enemy';
+      control.time[team] += dt;
+      mode.score[team] = Math.min(mode.scoreLimit, Math.floor(control.time[team] + 1e-8));
+    }
+    if (status !== control.status) {
+      control.status = status;
+      control.color = CONTROL_COLORS[status];
+      this.controlRing.material.color.set(control.color);
+    }
+  }
+
+  abandon() {
+    this.state = 'idle';
+    if (this.controlRing) this.controlRing.visible = false;
   }
 
   /**
@@ -84,6 +141,7 @@ export class Match {
     let best = null, bestS = -Infinity, bestOccupied = true;
     const enemyBase = mode.teams ? lvl.spawns[actor.team === 0 ? 1 : 0] : null;
     for (const sp of list) {
+      if (mode.control && sp.pos.distanceToSquared(mode.control.center) < (mode.control.radius + 2) ** 2) continue;
       // TDM: a mid-map point inside/next to the enemy's base strip is never ours.
       if (enemyBase && !own.includes(sp) && enemyBase.some((e) => e.pos.distanceTo(sp.pos) < 14)) continue;
       let s = Math.random() * 4, occupied = false;
@@ -180,13 +238,14 @@ export class Match {
       } else {
         killer.stats.score += lines.reduce((t, l) => t + l[1], 0);
       }
-      if (mode.teams) mode.score[killer.team === 0 ? 0 : 1]++;
+      if (mode.teams && !mode.control) mode.score[killer.team === 0 ? 0 : 1]++;
     } else {
       // Suicide / environment.
       victim.stats.score = Math.max(0, victim.stats.score - 50);
     }
     if (victim === g.player) { this.streak = 0; hud.streak(0); this.revengeTarget = killer && killer !== victim ? killer : null; }
     hud.killfeed(killer && killer !== victim ? killer : null, victim, weaponName, info.headshot, killer === g.player || victim === g.player, info.type);
+    if (mode.control) return;
     // Score-limit warnings + victory check.
     const lim = mode.scoreLimit;
     if (mode.teams) {
@@ -200,6 +259,7 @@ export class Match {
   end() {
     if (this.state !== 'live') return;
     this.state = 'ended';
+    if (this.controlRing) this.controlRing.visible = false;
     const g = this.game, mode = g.mode;
     let won;
     if (mode.teams) won = mode.score[g.player.team] > mode.score[1 - g.player.team] ? 'VICTORY' : mode.score[0] === mode.score[1] ? 'DRAW' : 'DEFEAT';

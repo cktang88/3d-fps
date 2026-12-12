@@ -1,0 +1,15 @@
+{
+  "tag": "control_hud",
+  "w": 480,
+  "h": 270,
+  "match": "control",
+  "fresh": true,
+  "lofi": true,
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "views": [{
+    "name": "approach",
+    "frames": 2,
+    "eval": "__qa.god(); __qa.freezeBots(true); __qa.place([0,.1,20],.45,.02); __qa.sim(4.2);"
+  }],
+  "scriptFile": "tools/qa/suites/control_hud.script.js"
+}

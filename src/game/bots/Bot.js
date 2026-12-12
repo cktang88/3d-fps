@@ -29,6 +29,7 @@ const LOADOUTS = [
 
 const CORPSE = { alive: false, position: new THREE.Vector3() };
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _f = new THREE.Vector3(), _e = new THREE.Vector3();
+const wrapYaw = (angle) => THREE.MathUtils.euclideanModulo(angle + Math.PI, 2 * Math.PI) - Math.PI;
 
 /**
  * Bot = perception + memory + utility-scored goal selection + small action FSM + aim model.
@@ -75,7 +76,7 @@ export class Bot {
     this.peekTimer = 0;
     this.repathTimer = 0;
     this.stuckTimer = 0;
-    this.lastPos = new THREE.Vector3();
+    this.patrolAnchor = new THREE.Vector3();
     this.grenades = 1;
     this.jumpY = 0; this.jumpV = 0;
     this.time = 0;
@@ -97,7 +98,7 @@ export class Bot {
 
   spawn(pos, yaw) {
     this.position.copy(pos);
-    this.yaw = this.aimYaw = yaw;
+    this.yaw = this.aimYaw = wrapYaw(yaw);
     this.pitch = this.aimPitch = 0;
     this._rcP = this._rcY = 0;
     this.health = this.maxHealth;
@@ -105,6 +106,10 @@ export class Bot {
     this.memory.clear();
     this.target = null;
     this.goal = 'patrol';
+    this.goalTimer = this.strafeTimer = this.brakeTimer = this.peekTimer = 0;
+    this.repathTimer = this.stuckTimer = this._step = 0;
+    this._lastTarget = null;
+    this._moveMode = null;
     this.moveTarget = null;
     this.coverPos = null;
     this.suppression = 0;
@@ -337,8 +342,13 @@ export class Bot {
     switch (this.goal) {
       case 'patrol': {
         if (!this.moveTarget || this.position.distanceTo(this.moveTarget) < 2 || this.goalTimer > 25) {
-          this.moveTarget = g.nav?.randomPatrolPoint(this) ?? null;
+          const control = g.mode.control;
+          const rally = control && g.nav?.randomPointAround(control.center, control.radius * 0.8);
+          this.moveTarget = rally ?? g.nav?.randomPatrolPoint(this) ?? null;
           this.goalTimer = 0;
+          this.repathTimer = 0;
+          this.stuckTimer = 0;
+          this.patrolAnchor.copy(this.position);
         }
         break;
       }
@@ -460,20 +470,18 @@ export class Bot {
       this.trackTime = 0;
       this.aimErrTimer = 0;
     }
-    if (!lookAt) {
-      // Look along movement direction or toward last-known threat.
-      const v = this.agent ? this.agent.velocity() : { x: 0, z: 0 };
-      if (Math.hypot(v.x, v.z) > 0.5) lookAt = this.eye.add(new THREE.Vector3(v.x, 0, v.z).normalize().multiplyScalar(5));
-    }
+    // Follow the same filtered movement as the pose. Individual avoidance corrections
+    // can alternate sides frame to frame, especially as the crowd comes to a stop.
+    if (!lookAt && this.velocity.lengthSq() > 0.5 * 0.5) lookAt = this.eye.add(this.velocity);
     if (lookAt) {
       const dir = lookAt.clone().sub(this.eye);
       const ty = Math.atan2(-dir.x, -dir.z);
       const tp = Math.atan2(dir.y, Math.hypot(dir.x, dir.z));
       const maxTurn = this.diff.turn * DEG * dt;
-      let dy = ((ty - this.aimYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      const dy = wrapYaw(ty - this.aimYaw);
       // Smooth spring-like approach capped by turn rate.
       const step = clamp(dy * Math.min(1, dt * 12), -maxTurn, maxTurn);
-      this.aimYaw += step;
+      this.aimYaw = wrapYaw(this.aimYaw + step);
       this.aimPitch += clamp((tp - this.aimPitch) * Math.min(1, dt * 12), -maxTurn, maxTurn);
     }
     this.yaw = this.aimYaw;
@@ -500,33 +508,46 @@ export class Bot {
       if (Math.abs(this.agent.maxSpeed - maxSpeed) > 0.1) this.agent.updateParameters({ maxSpeed });
       if (desiredVel) {
         this.agent.requestMoveVelocity({ x: desiredVel.x, y: 0, z: desiredVel.z });
-        this._velMode = true;
+        this._moveMode = 'velocity';
       } else if (this.moveTarget) {
         this.repathTimer -= dt;
-        if (this._velMode || this.repathTimer <= 0 || !this._lastTarget || this._lastTarget.distanceTo(this.moveTarget) > 1) {
+        if (this._moveMode !== 'path' || this.repathTimer <= 0 || this._lastTarget.distanceToSquared(this.moveTarget) > 1) {
           const t = g.nav.closest(this.moveTarget);
           if (t) this.agent.requestMoveTarget(t);
+          else this.agent.requestMoveVelocity({ x: 0, y: 0, z: 0 });
           this._lastTarget = this.moveTarget.clone();
           this.repathTimer = 1.5;
-          this._velMode = false;
+          this._moveMode = 'path';
         }
-      } else if (!this._velMode) {
+      } else if (this._moveMode !== 'idle') {
+        // Detour keeps the previous velocity until explicitly told to stop.
         this.agent.requestMoveVelocity({ x: 0, y: 0, z: 0 });
-        this._velMode = true;
+        this._moveMode = 'idle';
       }
       const p = this.agent.position();
-      this.position.set(p.x, p.y, p.z);
+      // Navmesh seams can lift a bot a full step in one frame. Follow ordinary
+      // slopes at full speed, limit abrupt height changes, and snap on teleports.
+      const heightStep = 4 * dt;
+      const y = this.position.distanceToSquared(p) > 0.6 * 0.6 ? p.y
+        : this.position.y + clamp(p.y - this.position.y, -heightStep, heightStep);
+      this.position.set(p.x, y, p.z);
       // Animation follows the agent's own (smoothed) velocity — position deltas are noisy under avoidance.
       const av = this.agent.velocity();
       const k = 1 - Math.exp(-12 * dt);
       this.velocity.x += (av.x - this.velocity.x) * k;
       this.velocity.y = 0;
       this.velocity.z += (av.z - this.velocity.z) * k;
-      // Stuck detection for patrol.
+      // Measure progress from a fixed point. At 120 Hz even a bot running at 3 m/s
+      // advances only 2.5 cm per frame, and avoidance can jitter in place.
       if (this.goal === 'patrol' && this.moveTarget) {
-        if (this.position.distanceTo(this.lastPos) < 0.05) { this.stuckTimer += dt; if (this.stuckTimer > 2) { this.moveTarget = null; this.stuckTimer = 0; } }
-        else this.stuckTimer = 0;
-        this.lastPos.copy(this.position);
+        this.stuckTimer += dt;
+        if (this.position.distanceToSquared(this.patrolAnchor) >= 0.25 * 0.25) {
+          this.patrolAnchor.copy(this.position);
+          this.stuckTimer = 0;
+        } else if (this.stuckTimer >= 2) {
+          this.moveTarget = null;
+          this.stuckTimer = 0;
+        }
       }
     }
     // Simple jump arc (visual + hitbox).

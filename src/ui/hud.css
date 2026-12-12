@@ -180,8 +180,27 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #score .a .prog i { background: var(--ally); }
 #score .b .prog i { background: var(--enemy); transform-origin: right; }
 #score .mid { width: 74px; background: var(--panel2); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#hud.control #score .mid { width: 102px; }
 #score .timer { font: 600 22px/1 var(--font2); letter-spacing: 0.04em; }
-#score .goal { font: 700 9px var(--font); color: var(--faint); letter-spacing: 0.2em; margin-top: 3px; }
+#score .goal { font: 700 9px var(--font); color: var(--faint); letter-spacing: 0.2em; margin-top: 3px; white-space: nowrap; }
+
+/* Keep the objective on the score strip, clear of the reticle. The bearing rotates in place. */
+#hud.control #score .goal { font-size: 11px; letter-spacing: 0.09em; }
+#hud.control #score .lbl { color: var(--dim); }
+#objective:not([hidden]) {
+  display: flex; align-items: center; gap: 8px; margin-top: -5px; padding: 4px 14px;
+  background: var(--panel2); clip-path: var(--cut-s); text-transform: uppercase;
+  font: 700 12px/1 var(--font); letter-spacing: 0.13em;
+}
+#objective svg { width: 18px; height: 18px; color: var(--zone); }
+#objective .bearing { transform-origin: center; }
+#objective.inside .bearing, #objective:not(.inside) .point { display: none; }
+#objective b { padding-left: 9px; border-left: 1px solid var(--line); color: var(--zone); letter-spacing: 0.07em; }
+#hud.sbon #objective { display: none; }
+#hud.control #medals { top: max(21%, 144px); }
+#hud.control #killfeed { max-width: calc(50vw - 260px); }
+#hud.control #killfeed .row { max-width: 100%; white-space: nowrap; }
+#hud.control #killfeed .row span { overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- Kill feed ---------- */
 #killfeed { position: absolute; right: 32px; top: 30px; display: flex; flex-direction: column; gap: 3px; align-items: flex-end; }
@@ -505,7 +524,79 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   #killfeed { right: 20px; top: 20px; }
   #killfeed .row { font-size: 13px; }
   #compass { width: 340px; }
+  #hud.control #compass { width: min(340px, calc(100vw - 354px)); }
+  #hud.control #killfeed { max-width: calc(50vw - 195px); }
   #health { left: 24px; bottom: 22px; width: 240px; }
   #ammo { right: 24px; bottom: 22px; }
   #ammo .mag { font-size: 52px; }
+}
+
+@media (max-width: 640px) {
+  #minimap { --map-size: clamp(62px, calc(50vw - 132px), 126px); width: var(--map-size); height: var(--map-size); left: 12px; top: 14px; }
+  #minimap .north::after { top: calc(var(--map-size) / -2 + 4px); }
+  #score .side { width: 62px; padding-inline: 6px; }
+  #score .num { font-size: 25px; }
+  #score .timer { font-size: 19px; }
+  #score .goal { font-size: 8px; letter-spacing: 0.12em; }
+  #score .lbl { font-size: 9px; letter-spacing: 0.08em; }
+  #hud.control #compass { width: 232px; }
+  #hud.control #killfeed { top: 10px; right: 8px; max-width: calc(50vw - 128px); }
+  #hud.control #killfeed .row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding: 3px 6px; font-size: 11px; text-align: right; }
+  #hud.control #killfeed .wpn { display: block; font-size: 9px; }
+  #hud.control #killfeed .hs { position: absolute; }
+  #hud.control #banner .small { font-size: 11px; letter-spacing: 0.09em; }
+}
+
+@media (max-width: 380px) {
+  #minimap { --map-size: 48px; left: 6px; }
+  #score .side { width: 51px; }
+  #score .lbl { font-size: 8px; letter-spacing: 0.02em; }
+  #hud.control #compass { width: 210px; }
+  #hud.control #killfeed { max-width: calc(50vw - 117px); }
+}
+
+@media (max-height: 500px) {
+  #hud.control #top { top: 6px; gap: 3px; }
+  #hud.control #compass { height: 24px; }
+  #hud.control #score .side { padding-block: 2px 3px; }
+  #hud.control #score .num { font-size: 20px; }
+  #hud.control #score .timer { font-size: 17px; }
+  #hud.control #score .goal { font-size: 10px; margin-top: 0; }
+  #hud.control #objective { margin-top: 0; padding: 3px 10px; font-size: 11px; }
+  #hud.control #objective svg { width: 14px; height: 14px; }
+  #hud.control #medals { top: 105px; }
+  #hud.control #banner { top: max(30%, 105px); }
+  #hud.control #banner .big { font-size: 24px; padding: 0; }
+  #hud.control #banner .small { padding-top: 2px; font-size: 11px; letter-spacing: 0.12em; }
+  #hud.control #killfeed .row:nth-child(n+3) { display: none; }
+}
+
+/* On short screens announcements temporarily use the compass slot. */
+@media (max-height: 350px) {
+  #hud.control:has(#banner.on) #compass { visibility: hidden; }
+  #hud.control #banner { top: 6px; }
+  #hud.control #banner .big { font-size: 18px; }
+  #hud.control #banner .small { display: none; }
+}
+@media (max-width: 520px), (max-height: 350px) {
+  #hud.control #health, #hud.control #ammo { bottom: 16px; min-width: 0; width: min(42vw, 180px); }
+  #hud.control #health { left: 12px; }
+  #hud.control #health .hp { min-width: 38px; font-size: 28px; }
+  #hud.control #health .streak { gap: 5px; font-size: 9px; }
+  #hud.control #health .streak .pips i { width: 8px; }
+  #hud.control #ammo { right: 12px; }
+  #hud.control #ammo .weapon, #hud.control #ammo .mode { font-size: 10px; }
+  #hud.control #ammo .mag { font-size: 32px; }
+  #hud.control #ammo .reserve { font-size: 16px; }
+  #hud.control #ammo .bullets { flex-wrap: nowrap; gap: 1px; margin-top: 2px; }
+  #hud.control #ammo .bullets b { height: 6px; }
+  #hud.control #ammo .equip { margin-top: 4px; }
+}
+@media (max-height: 235px) {
+  #hud.control #top { top: 3px; }
+  #hud.control #compass { display: none; }
+  #hud.control #banner { top: 3px; }
+  #hud.control:has(#banner.on) #score { display: none; }
+  #hud.control:has(#banner.on) #top { top: 25px; }
+  #hud.control #killfeed .row:nth-child(n+2) { display: none; }
 }

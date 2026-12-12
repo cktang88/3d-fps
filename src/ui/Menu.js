@@ -52,6 +52,7 @@ const rankName = (lvl) => RANKS[Math.min(RANKS.length - 1, Math.floor((lvl - 1) 
 
 const NAV = [
   { act: 'tdm', label: 'Team Deathmatch', sub: 'Two squads · first to 50', play: true },
+  { act: 'control', label: 'Depot Control', sub: 'Hold the courtyard · first to 45 seconds', play: true },
   { act: 'ffa', label: 'Free For All', sub: 'Every operator for themselves', play: true },
   { act: 'gunsmith', label: 'Gunsmith', sub: 'Loadout & attachments' },
   { act: 'settings', label: 'Settings', sub: 'Mouse · video · audio · bots' },
@@ -146,7 +147,7 @@ export class Menu {
     const g = this.game;
     if (NAV.some((entry) => entry.play && entry.act === act) || act === 'resume') return this.play(act);
     if (act === 'leave') {
-      g.started = false; g.hud.show(false); g.match.state = 'idle';
+      g.started = false; g.hud.show(false); g.match.abandon();
       this.open(false);
     } else if (['settings', 'controls', 'gunsmith', 'credits', 'home'].includes(act)) {
       this.page = this.page === act && act !== 'home' ? 'home' : act;
