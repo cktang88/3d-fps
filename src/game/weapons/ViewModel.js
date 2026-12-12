@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { GunModels, POSES, RELOAD_PHASES, M, vmTune, VM_TUNE } from './GunModels.js';
 import { FPArms, FP_K, FP_TUNE } from './FPRig.js';
 import { alignCarry, poseCarryFingers } from './CarryPose.js';
+import { alignContact } from './ContactPose.js';
 import { fitLongGrip } from './LongGrip.js';
 import { fitSleeves } from './FPSleeves.js';
 import { applyShellGrip } from './ShellPose.js';
@@ -1125,7 +1126,10 @@ export class ViewModel {
       this._flI = damp(this._flI ?? 0, fl ? -0.6 * curl : curl, 16, dt);
       rig.fp.setFingers('L', this._flI, this._flC, this._flT);
       if (s.tube) applyShellGrip(rig, w);
-      else poseCarryFingers(rig, (fl?.hold ?? 0) * (1 - (pose?.fade ?? 0)));
+      else {
+        const weight = 1 - (pose?.fade ?? 0);
+        poseCarryFingers(rig, (fl?.hold ?? 0) * weight, (fl?.contact ?? 0) * weight);
+      }
       fitSleeves(rig.fp, this.viewCam);
     }
 
@@ -1245,7 +1249,7 @@ export class ViewModel {
   }
 
   /** Support hand IK to a WeaponRoot-space target, with the elbow pole blended in as the hand leaves its grip. */
-  _solveLeft(rig, p, q, sleeveDrop = 0) {
+  _solveLeft(rig, p, q, sleeveDrop = 0, arm = null) {
     const home = this._leftGrip(rig);
     const fade = this.reloading?.fade;
     if (fade) {
@@ -1254,12 +1258,15 @@ export class ViewModel {
       sleeveDrop *= 1 - fade;
     }
     const k = smoothstep(clamp((p.distanceTo(home) - 0.06) / 0.2, 0, 1));
-    const far = this.viewCam.localToWorld(_pole.fromArray(ELBOW_POLE_L));
+    _pole.fromArray(ELBOW_POLE_L);
+    if (arm) _pole.lerp(arm.pole, arm.weight);
+    const far = this.viewCam.localToWorld(_pole);
     // Shoulder eased back toward the body while the hand is away from its grip (the rigs' shoulders sit ~12 cm in
     // front of the eye, slid toward the handguard at build time, so a bent arm otherwise shows its upper arm).
     const sh = k > 0 || sleeveDrop ? _shoulder.fromArray(SHOULDER_BACK_L).multiplyScalar(k) : null;
     if (sh) {
       sh.y -= sleeveDrop;
+      if (arm) sh.addScaledVector(arm.shoulder, arm.weight);
       sh.applyQuaternion(this.viewCam.getWorldQuaternion(_q));
     }
     const hip = this._hipPole(rig);
@@ -1282,10 +1289,12 @@ export class ViewModel {
     const thumb = (rig.vgripCarry ? 0.15 : 0.3) * carry;
     this._fingerL = { curl, thumb, hold: h.hold };
     const ch = rig.charging, travel = rig.tune.boltTravel ?? 0.1;
+    let contact = null;
     if (act) {
       const ph = BOLT_PHASE[act];
       const reach = phase(u, ph.reach), pull = phase(u, ph.pull), snap = phase(u, ph.snap), back = phase(u, ph.back);
-      if (reach > 0) {
+      if (reach > 0) contact = alignContact(rig, p, q, reach, pull, back, act === 'rack' && ch ? travel : 0, this.reloading?.fade);
+      if (reach > 0 && !contact) {
         // Both reaches start at SEAT_E. The clip is already held on TPL_SEAT, so p is the
         // seated palm pose without sampling and applying the clip twice more.
         const rack = act === 'rack' && ch;
@@ -1301,12 +1310,13 @@ export class ViewModel {
         const k = act === 'rack' ? Math.max(pull, 0) * (1 - snap) : 1 - snap;
         ch.position.z = rig.chargingHome.z + travel * k;
       }
-      // Rack: fist round the handle; release: flat palm for the slap.
+      // Fade the seated finger pose into the contact pose, then back to rest.
       const work = reach * (1 - back);
-      this._fingerL = { hold: h.hold * (1 - reach), curl: (act === 'rack' ? 0.45 : -0.35) * work + curl * (1 - reach), thumb: 0.3 * work + thumb * (1 - reach) };
+      this._fingerL = { hold: h.hold * (1 - reach), contact: contact ? work : 0,
+        curl: (act === 'rack' ? 0.45 : -0.35) * work + curl * (1 - reach), thumb: 0.3 * work + thumb * (1 - reach) };
     }
     const cant = phase(u, [0, 0.1]) * (1 - phase(u, act ? [0.74, 0.88] : [0.68, 0.82]));
-    this._solveLeft(rig, p, q, 0.12 * cant);
+    this._solveLeft(rig, p, q, 0.12 * cant, contact?.arm);
   }
 
   /** Magazine geometry in WeaponRoot space: well (pivot = top centre), unit axis down the magazine, length. */

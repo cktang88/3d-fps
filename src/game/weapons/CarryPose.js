@@ -123,13 +123,18 @@ export function alignCarry(rig, p, q, pivot, turn, positionWeight, rotationWeigh
 
 // The ordinary finger layer restores the underlying animation each frame.
 // Metacarpals are additional joints, so explicitly restore their authored arch.
-export function poseCarryFingers(rig, weight) {
+export function poseCarryFingers(rig, weight, contact = 0) {
   const grip = rig.carryPose;
-  if (!grip || (!weight && !grip.active)) return;
-  for (const { base, rest, target } of grip.arch) base.quaternion.copy(rest).slerp(target, weight);
-  grip.active = weight > 0;
+  const arch = weight + contact * (1 - weight);
+  if (!grip || (!arch && !grip.active)) return;
+  for (const { base, rest, target } of grip.arch) base.quaternion.copy(rest).slerp(target, arch);
+  grip.active = arch > 0;
   if (!grip.active) return;
   for (const { bone, target } of grip.joints) bone.quaternion.slerp(target, weight);
   const left = rig.fp.fingers.L;
+  if (contact) {
+    for (const { bone, target } of rig.contactPose.joints) bone.quaternion.slerp(target, contact);
+    if (rig.contactPose.spread) left.thumb[0].b.quaternion.premultiply(orientation.setFromAxisAngle(thumbAxis, rig.contactPose.spread));
+  }
   left.i = left.t = left.c = null;
 }
