@@ -37,8 +37,8 @@ for (const hz of [30, 60, 120, 240]) {
   }
   close(p.yaw / deg, -960 * 0.022, 1e-6, `${hz} Hz yaw`);
   close(p.pitch / deg, -480 * 0.022, 1e-6, `${hz} Hz pitch`);
-  close(viewmodel.swayRot.x.y, -16 * 0.0016, 0.0001, `${hz} Hz yaw sway`);
-  close(viewmodel.swayPos.x.y, 8 * 0.0003, 0.00001, `${hz} Hz vertical sway`);
+  close(viewmodel.swayRot.x.y, -16 * 0.0016 * 0.36, 0.0001, `${hz} Hz yaw sway`);
+  close(viewmodel.swayPos.x.y, 8 * 0.0003 * 0.36, 0.00001, `${hz} Hz vertical sway`);
 
   key('KeyW', true); key('ShiftLeft', true); tick(hz / 2);
   assert(p.sprinting);
@@ -86,7 +86,7 @@ for (const coalesced of [false, true]) {
       if (coalesced) move(8 * ms);
       else for (let i = 0; i < 8 * ms; i++) move(1);
       g.update(ms / 1000);
-      close(viewmodel.swayRot.target.y, -40 * 0.0016, 1e-8, 'sway limit');
+      close(viewmodel.swayRot.target.y, -40 * 0.0016 * 0.36, 1e-8, 'sway limit');
     }
   }
   close(p.yaw / deg, -8000 * 0.022, 1e-6, 'high-rate turn');

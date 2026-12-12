@@ -151,8 +151,8 @@ export class ViewModel {
     this.rig = null;
 
     // Springs.
-    this.swayPos = new Spring3(90, 0.7);
-    this.swayRot = new Spring3(110, 0.65);
+    this.swayPos = new Spring3(14 * 14, 0.9);
+    this.swayRot = new Spring3(15 * 15, 0.9);
     this.landY = new Spring(140, 0.55);
     this.rise = new Impulse(26);
     this.push = new Impulse(34);
@@ -965,12 +965,15 @@ export class ViewModel {
     this.inspectT = w.state === 'inspect' ? Math.min(1, w.stateTime / w.stateDur) : 0;
     this.meleeT = w.state === 'melee' ? w.stateTime / w.stateDur : 0;
 
+    // Glass close to the eye magnifies even a small offset during a turn.
+    // Fade mouse sway through zoom without changing the footstep rhythm.
+    const nearGlass = rig.aim.lens || rig.aim.overlay;
+    const swayK = (nearGlass ? 0.19 : 0.36) * (1 - adsE * 0.94) * (this.game.settings.reduceMotion ? 0.45 : 1);
     // Convert mouse travel to counts per 60 Hz frame before limiting sway.
-    const swayK = (1 - adsE * 0.8) * (s.sway ? 1.3 : 1);
     const to60Hz = dt > 0 ? 1 / (60 * dt) : 0;
-    const mx = clamp(ctx.mouse.x * to60Hz, -40, 40), my = clamp(ctx.mouse.y * to60Hz, -40, 40);
-    this.swayRot.target.set(clamp(-my * 0.0016, -0.08, 0.08) * swayK, clamp(-mx * 0.0016, -0.1, 0.1) * swayK, clamp(-mx * 0.0012, -0.08, 0.08) * swayK);
-    this.swayPos.target.set(clamp(-mx * 0.0004, -0.03, 0.03) * swayK, clamp(my * 0.0003, -0.02, 0.02) * swayK, 0);
+    const mx = clamp(ctx.mouse.x * to60Hz, -40, 40) * swayK, my = clamp(ctx.mouse.y * to60Hz, -40, 40) * swayK;
+    this.swayRot.target.set(-my * 0.0016, -mx * 0.0016, -mx * 0.0012);
+    this.swayPos.target.set(-mx * 0.0004, my * 0.0003, 0);
     // Movement lag/tilt.
     const right = p.right(_v), fwd = p.forward(_pv);
     const lat = p.velocity.dot(right), lon = p.velocity.dot(fwd);
