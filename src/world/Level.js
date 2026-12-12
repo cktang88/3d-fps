@@ -19,7 +19,7 @@ const rand = (a, b) => a + rnd() * (b - a);
 export const LEVEL_HDRI = 'hdr/bambanani_sunset_2k.hdr';
 
 /**
- * Prop catalogue (Poly Haven CC0, optimised to .glb w/ webp textures). Each prop becomes one InstancedMesh per
+ * Prop catalogue (Poly Haven CC0 and the original bay shutter, .glb with WebP textures). One BatchedMesh per
  * material part, so ~40 draw calls cover hundreds of placed props. `pick` keeps only nodes whose name matches.
  */
 const PROPS = {
@@ -56,6 +56,7 @@ const PROPS = {
   wheelRim: ['rusted_wheel_rim_01/rusted_wheel_rim_01.glb'],
   wetSign: ['WetFloorSign_01/WetFloorSign_01.glb'],
   stove: ['barrel_stove/barrel_stove.glb'],
+  bayShutter: ['bay_shutter/bay_shutter.glb'],
 };
 
 /**
@@ -81,6 +82,7 @@ export class Level {
     this.interiorLights = [];
     this.propInst = {};
     this.shaftOpenings = [];
+    this.windows = [];
     this.flicker = [];
     this.bounds = 58;
     _seed = 20240611;
@@ -273,13 +275,20 @@ export class Level {
         for (const s of [-1, 1]) { const p = at(hl.at + s * (hl.w / 2 - fw / 2)); this.box(fm, p.x, ym, p.z, fw, hh, fd, o); }
         this.box(fm, c.x, hl.y1 - fw / 2, c.z, hl.w - 2 * fw, fw, fd, o);
         this.box(fm, c.x, hl.y0 + fw / 2, c.z, hl.w - 2 * fw, fw, fd, o);
-        const mode = typeof opt.glass === 'function' ? opt.glass(hl) : opt.glass;
+        const glass = typeof opt.glass === 'function' ? opt.glass(hl) : opt.glass;
+        const vaultable = hl.y0 - y0 <= 1.25 && hl.y1 - hl.y0 >= 1.35;
+        const mode = vaultable && glass === 'full' ? 'none' : glass;
+        if (!opt.noWall && opt.collide !== false) {
+          const out = opt.outward ? 1 : -1;
+          this.windows.push({ name: opt.name ?? mat, x: c.x, z: c.z, nx: nrm.x * out, nz: nrm.z * out, y0,
+            sill: hl.y0 - y0, top: hl.y1 - y0, w: hl.w, thick, glass: mode, vaultable });
+        }
         if (mode === 'full' && hl.w > 2) { // mullions on wide industrial windows
           for (const f of [-1 / 6, 1 / 6, 0.5]) { const p = at(hl.at + f * hl.w * (f === 0.5 ? 0 : 1)); if (f !== 0.5) this.box(fm, p.x, ym, p.z, 0.04, hh, fd * 0.8, o); }
           this.box(fm, c.x, ym, c.z, hl.w - 2 * fw, 0.04, fd * 0.8, o);
         }
         if (mode === 'full') this.box('glass', c.x, ym, c.z, hl.w - 2 * fw, hh - 2 * fw, 0.012, { ...o, cast: false });
-        else if (mode === 'broken') this.shards(c, dir, nrm, hl.w - 2 * fw, hh - 2 * fw, ym);
+        else if (mode === 'broken') this.shards(c, dir, nrm, hl.w - 2 * fw, hh - 2 * fw, ym, vaultable);
         if (opt.shaft && mode === 'full') this.shaftOpenings.push({ center: V(c.x, ym, c.z), w: hl.w - 0.2, h: hh - 0.2, normal: nrm.clone().multiplyScalar(opt.shaft) });
       }
       // Door casing (architrave) on both faces.
@@ -295,7 +304,7 @@ export class Level {
   }
 
   /** Broken-window glass: jagged shards hanging from the frame edges. */
-  shards(c, dir, nrm, w, h, ym) {
+  shards(c, dir, nrm, w, h, ym, vaultable) {
     const pos = [];
     const P = (s, y) => [c.x + dir.x * s, y, c.z + dir.z * s];
     const edges = [
@@ -308,7 +317,7 @@ export class Level {
         const t2 = Math.min(1, t + rand(0.15, 0.45));
         if (rnd() < 0.7) {
           const a = f(t), b = f(t2), tm = (t + t2) / 2, m = f(tm);
-          const depth = rand(0.05, 0.35) * Math.min(w, h);
+          const depth = rand(0.05, 0.35) * Math.min(w, h) * (vaultable ? 0.2 : 1);
           const tip = [m[0] + inward.x * depth + dir.x * rand(-0.05, 0.05), m[1] + inward.y * depth, m[2] + inward.z * depth + dir.z * rand(-0.05, 0.05)];
           pos.push(...a, ...b, ...tip);
         }
@@ -325,29 +334,36 @@ export class Level {
 
   /**
    * Stairs. Solid stepped blocks (masonry) or open steel/wood treads with stringers (opt.open).
-   * Collision is always a stepped solid so the KCC autostep (0.45) climbs 0.2 m risers reliably.
+   * Player collision and bot navigation share a smooth ramp along the stair pitch.
    */
   stairs(mat, x, z, dirAngle, width, rise, run, yBase = 0, opt = {}) {
     const steps = Math.round(rise / 0.2);
     const sh = rise / steps, sr = run / steps;
     const fwd = V(Math.sin(dirAngle), 0, Math.cos(dirAngle));
     const side = V(fwd.z, 0, -fwd.x);
-    (this.stairsAudit ||= []).push({ name: opt.name ?? (typeof mat === 'string' ? mat : 'stairs') + '@' + x.toFixed(1) + ',' + z.toFixed(1), start: [x - fwd.x * 0.7, yBase + 0.05, z - fwd.z * 0.7], dir: [fwd.x, fwd.z], top: yBase + rise });
+    const approach = opt.approach ?? 0.7;
+    (this.stairsAudit ||= []).push({ name: opt.name ?? (typeof mat === 'string' ? mat : 'stairs') + '@' + x.toFixed(1) + ',' + z.toFixed(1), start: [x - fwd.x * approach, yBase + 0.05, z - fwd.z * approach], dir: [fwd.x, fwd.z], top: yBase + rise });
     for (let i = 0; i < steps; i++) {
       const top = yBase + sh * (i + 1);
       const c = V(x, 0, z).addScaledVector(fwd, sr * (i + 0.5));
       if (!opt.open) {
-        this.box(mat, c.x, (yBase + top) / 2, c.z, width, top - yBase, sr, { rot: dirAngle, uv: 1, map: i === steps - 1 });
+        this.box(mat, c.x, (yBase + top) / 2, c.z, width, top - yBase, sr, { rot: dirAngle, uv: 1, map: i === steps - 1, collide: false, nav: false });
       } else {
-        // Visual tread plate + collider/nav block for the riser band.
         this.box(opt.tread ?? mat, c.x, top - 0.03, c.z, width - 0.06, 0.06, sr + 0.04, { rot: dirAngle, uv: 1, map: false, collide: false, nav: false });
-        const bh = Math.min(top - yBase, sh + 0.05);
-        const g = this.box(mat, c.x, top - bh / 2, c.z, width, bh, sr, { rot: dirAngle, map: i === steps - 1 });
-        // That block is collision/nav only: remove it from the render batch.
-        const b = this.batches.get(this.mats.get(mat)); b.geos.pop();
-        void g;
       }
     }
+    // Shape a solid masonry wedge or a thin slab that leaves clearance under open stairs.
+    const ramp = new THREE.BoxGeometry(width, 1, run);
+    const positions = ramp.getAttribute('position');
+    for (let i = 0; i < positions.count; i++) {
+      const pitch = rise * (0.5 + positions.getZ(i) / run);
+      const underside = opt.open ? pitch - sh : -0.02;
+      positions.setY(i, positions.getY(i) > 0 ? pitch : underside);
+    }
+    ramp.rotateY(dirAngle);
+    ramp.translate(x + fwd.x * run / 2, yBase, z + fwd.z * run / 2);
+    this.game.physics.addTrimesh(new THREE.Mesh(ramp), { surface: this.mats.surface(this.mats.get(mat)) });
+    this.navGeos.push(ramp);
     if (opt.open) {
       // Stringers (channel section) on both sides, following the pitch.
       for (const s of [-1, 1]) {
@@ -847,7 +863,7 @@ export class Level {
       for (let a = 3; a < len - 2; a += 5) holes.push({ at: a, w: 3, y0: 6, y1: 7.6 });
       return holes;
     };
-    const wo = { trim: 'metalDark', glass: 'full', frame: 'metalDark' };
+    const wo = { trim: 'metalDark', glass: 'full', frame: 'metalDark', outward: true };
     const southHoles = [
       { at: 9, w: 6, y0: 0, y1: 5 }, { at: 26, w: 3.2, y0: 0, y1: 3 },
       { at: 3, w: 3, y0: 6, y1: 7.6 }, { at: 16, w: 3, y0: 6, y1: 7.6 }, { at: 21, w: 3, y0: 6, y1: 7.6 }, { at: 32, w: 3, y0: 6, y1: 7.6 },
@@ -864,10 +880,13 @@ export class Level {
     this.wall('concrete', x1 + 0.2, z0 - 0.22, x0 - 0.2, z0 - 0.22, 0, 0.6, 0.15, [{ at: 10.7, w: 1.9, y0: 0, y1: 2.6 }], pl);
     this.wall('concrete', x0 - 0.22, z0 - 0.2, x0 - 0.22, z1 + 0.2, 0, 0.6, 0.15, [{ at: 15.2, w: 3, y0: 0, y1: 2.8 }], pl);
     this.wall('concrete', x1 + 0.22, z1 + 0.2, x1 + 0.22, z0 - 0.2, 0, 0.6, 0.15, [{ at: 9.2, w: 4, y0: 0, y1: 3.6 }], pl);
-    // Roll-up shutter half open over the main door + housing.
-    this.box('metalDark', -9, 5.35, z1 + 0.32, 6.4, 0.6, 0.45, { map: false, nav: false, collide: false });
-    this.box('corrugated', -9, 4.3, z1 + 0.05, 5.9, 1.4, 0.06, { map: false, nav: false, collide: false, uv: 1.2 });
-    this.box('metalDark', -9, 3.62, z1 + 0.05, 5.9, 0.08, 0.1, { map: false, nav: false, collide: false });
+    // The roll-up shutter shares the existing lintel and jambs. Its lower seal marks the 3.58 m clearance.
+    if (!this.prop('bayShutter', -9, z1, 0, { y: 3.58, mount: true })) {
+      // Keep the silhouette if the model could not load.
+      this.box('metalDark', -9, 5.35, z1 + 0.32, 6.4, 0.6, 0.45, { map: false, nav: false, collide: false });
+      this.box('corrugated', -9, 4.3, z1 + 0.05, 5.9, 1.4, 0.06, { map: false, nav: false, collide: false, uv: 1.2 });
+      this.box('metalDark', -9, 3.62, z1 + 0.05, 5.9, 0.08, 0.1, { map: false, nav: false, collide: false });
+    }
     // Roof + trusses + edge flashing + gutters & downpipes.
     this.box('corrugated', 0, H + 0.1, (z0 + z1) / 2, 36.6, 0.2, 22.6, { nav: false, map: false, uv: 3 });
     for (const zz of [z0 - 0.35, z1 + 0.35]) {
@@ -912,12 +931,16 @@ export class Level {
     this.box('steel', 1.25, cy + 0.08, z0 + 4.15, 32.9, 0.14, 0.02, { map: false, nav: false, collide: false });
     this.game.physics.addStaticBox(V(1.25, cy + 0.55, z0 + 4.15), V(16.45, 0.55, 0.03), null, { surface: 'metal' });
     for (let x = x0 + 4; x < x1; x += 8) this.box('steel', x, cy / 2, z0 + 4, 0.25, cy, 0.25, { map: false });
-    // Open steel stairs to the catwalk (west end), rising north and landing on the deck edge (z = -44.8).
-    this.stairs('steel', -16.4, -44.8 + 7.2, Math.PI, 1.8, cy, 7.2, 0, { rail: true, open: true, tread: 'grating' });
+    // West stair, marked at both the aisle approach and the grating landing.
+    const stairX = -16.4, stairLanding = z0 + 4.2, stairRun = 7.2;
+    const stairFoot = stairLanding + stairRun;
+    this.stairs('steel', stairX, stairFoot, Math.PI, 1.8, cy, stairRun, 0, { rail: true, open: true, tread: 'grating' });
+    this.groundDecal('tape', stairX, stairFoot + 0.25, 1.8, 0.18);
+    this.decalA('tape', V(stairX, cy, stairLanding - 0.22), UP, 1.8, 0.18);
     // Racks (cover lanes).
     for (const x of [-8, 0, 8]) for (const z of [-38.5, -32]) this.rack(x, z);
-    // Sodium high-bay lamps + their light.
-    for (const x of [-12, -4, 4, 12]) for (const z of [-38, -32]) this.prop('hangLamp', x, z, 0, { y: H - 0.35 - 1.36, mount: true });
+    // Mount the 1.34 m fixtures to the underside of the purlins.
+    for (const x of [-12, -4, 4, 12]) for (const z of [-38, -32]) this.prop('hangLamp', x, z, 0, { y: H - 0.16 - 1.34, mount: true });
     this.interiorLight(-7, H - 2.2, -37, 0xffa65a, 38, 24);
     this.interiorLight(8, H - 2.2, -37, 0xffa65a, 38, 24);
     // Floor clutter.
@@ -957,8 +980,10 @@ export class Level {
           // Load of scanned timber crates (instanced) instead of a flat box; one clean collider for the load.
           const y0 = shelfY + 0.145;
           for (const dz of [-0.31, 0.31]) this.prop('rackCrate', bx + rand(-0.04, 0.04), z + dz, Math.PI / 2 + rand(-0.08, 0.08), { y: y0, mount: true });
-          if (rnd() < 0.5) this.prop('rackCrate', bx, z + rand(-0.15, 0.15), Math.PI / 2 + rand(-0.2, 0.2), { y: y0 + 0.46, mount: true });
-          this.game.physics.addStaticBox(V(bx, y0 + 0.46, z), V(0.4, 0.46, 0.62), null, { surface: 'wood' });
+          const stacked = rnd() < 0.5;
+          if (stacked) this.prop('rackCrate', bx, z + rand(-0.15, 0.15), Math.PI / 2 + rand(-0.2, 0.2), { y: y0 + 0.46, mount: true });
+          const halfHeight = stacked ? 0.46 : 0.23;
+          this.game.physics.addStaticBox(V(bx, y0 + halfHeight, z), V(0.4, halfHeight, 0.62), null, { surface: 'wood' });
         }
         else if (r < 0.85) {
           // Stack of cardboard boxes (instanced).
@@ -1029,39 +1054,36 @@ export class Level {
     // Footprint x [-14, 10], z [32, 44]. Two floors of 3.4 m.
     const x0 = -14, x1 = 10, z0 = 32, z1 = 44, F = 3.4, t = 0.3;
     const ext = 'brick', trim = 'concrete';
-    const winH = (y) => ({ y0: y + 1.0, y1: y + 2.3 });
-    // Mostly blown-out windows; a few intact panes.
+    const winH = (y) => ({ y0: y + 0.92, y1: y + 2.45 });
+    // Open frames and broken perimeter panes leave the centre clear for traversal.
     const glassPick = (hl) => (rnd() < 0.3 ? 'full' : 'broken');
     const wo = { trim, glass: glassPick, frame: 'woodDark', doorFrame: 'woodDark' };
     this.wall(ext, x0, z0, x1, z0, 0, F, t, [
       { at: 3, w: 1.6, ...winH(0) }, { at: 7, w: 1.6, ...winH(0) }, { at: 11.6, w: 1.5, y0: 0, y1: 2.4 },
       { at: 15.5, w: 1.6, ...winH(0) }, { at: 19.7, w: 1.5, y0: 0, y1: 2.4 },
     ], wo);
-    this.wall(ext, x0, z0, x1, z0, F, F + 1.0, t, [
-      { at: 3, w: 1.6, ...winH(F) }, { at: 7, w: 1.6, ...winH(F) }, { at: 11.5, w: 1.6, ...winH(F) }, { at: 15.5, w: 1.6, ...winH(F) }, { at: 20, w: 1.6, ...winH(F) },
-    ], { trim, glass: 'none' });
     this.wall(ext, x1, z1, x0, z1, 0, F, t, [{ at: 4, w: 1.6, ...winH(0) }, { at: 19.5, w: 1.5, y0: 0, y1: 2.4 }, { at: 12, w: 1.6, ...winH(0) }], wo);
-    this.wall(ext, x1, z1, x0, z1, F, F + 1.0, t, [{ at: 4, w: 1.6, ...winH(F) }, { at: 12, w: 1.6, ...winH(F) }, { at: 19, w: 1.6, ...winH(F) }], { trim, glass: 'none' });
     this.wall(ext, x0, z1, x0, z0, 0, F, t, [{ at: 8.5, w: 1.5, y0: 0, y1: 2.4 }], wo); // (was at 6: the z=38 partition split it)
-    this.wall(ext, x0, z1, x0, z0, F, F + 1.0, t, [{ at: 6, w: 1.6, ...winH(F) }], { trim, glass: 'none' });
-    this.wall(ext, x1, z0, x1, z1, 0, F, t, [{ at: 4, w: 1.6, ...winH(0) }, { at: 10, w: 1.4, y0: 0, y1: 2.4 }], wo);
-    this.wall(ext, x1, z0, x1, z1, F, F + 1.0, t, [{ at: 4, w: 1.6, ...winH(F) }, { at: 9, w: 1.6, ...winH(F) }], { trim, glass: 'none' });
-    // Upper-floor window frames/glass (the windows straddle the two wall bands; add them once, full height).
+    this.wall(ext, x1, z0, x1, z1, 0, F, t, [{ at: 4, w: 1.6, y0: 1.9, y1: 2.75 }, { at: 10, w: 1.4, y0: 0, y1: 2.4 }], wo);
+    // Build the complete upper walls and their window assemblies together.
     const upperWins = [
-      [x0, z0, x1, z0, [3, 7, 11.5, 15.5, 20]], [x1, z1, x0, z1, [4, 12, 19]], [x0, z1, x0, z0, [6]], [x1, z0, x1, z1, [4, 9]],
+      [x0, z0, x1, z0, [3, 7, 11.5, 15.5, 19.5]], [x1, z1, x0, z1, [4, 12, 19]], [x0, z1, x0, z0, [6]], [x1, z0, x1, z1, [4, 9.5]],
     ];
     for (const [ax, az, bx, bz, ats] of upperWins) {
-      this.wall(ext, ax, az, bx, bz, F, 3, t, ats.map((at) => ({ at, w: 1.6, ...winH(F) })), { ...wo, noWall: true, trim: null, doorFrame: null });
+      // The east stairwell has no floor beside its lower window.
+      this.wall(ext, ax, az, bx, bz, F, F, t, ats.map((at) => ({ at, w: 1.6,
+        ...(ax === x1 && bx === x1 && at === 4 ? { y0: F + 1.8, y1: F + 2.6 } : winH(F)) })), wo);
     }
-    // Floor slabs (2nd floor with stair hole at x [6.6, 9.4], z [33, 40.4]).
-    const floorY = F;
-    this.box('tiles', -4, 0.03, 38, 23.6, 0.06, 11.6, { collide: false, map: false, uv: 1.5 });
-    const slab = 'concreteFloor';
-    this.box(slab, (x0 + 6.6) / 2, floorY - 0.12, 38, 6.6 - x0, 0.24, 11.6, { map: false, uv: 3 });
-    this.box(slab, (6.6 + x1) / 2, floorY - 0.12, 42.1, x1 - 6.6, 0.24, 3.8, { map: false, uv: 3 });   // landing meets the top step
-    this.box(slab, (9.15 + x1) / 2, floorY - 0.12, 36.6, x1 - 9.15, 0.24, 7.2, { map: false, uv: 3 });  // strip beside the stair well
+    // Tile stops at the brick. Fit the upstairs opening to the pitch of the 2.2 m stair.
+    const tile = 0.06;
+    this.box('tiles', -2, tile / 2, 38, 23.7, tile, 11.7, { collide: false, map: false, uv: 1.5 });
+    const slab = (a, b, c, d) => this.box('concreteFloor', (a + b) / 2, F - 0.12, (c + d) / 2, b - a, 0.24, d - c, { map: false, uv: 3 });
+    slab(x0, 6.9, 32.15, 43.85);
+    slab(6.9, x1, 40.2, 43.85);
+    slab(6.9, x1, 32.15, 33.1);
+    slab(9.1, x1, 33.1, 40.2);
     // Ceilings (plaster underside) for both floors.
-    this.box('ceilingTile', (x0 + 6.6) / 2, floorY - 0.245, 38, 6.6 - x0 - 0.3, 0.01, 11.4, { map: false, nav: false, collide: false, uv: 10 });
+    this.box('ceilingTile', -3.5, F - 0.245, 38, 20.7, 0.01, 11.7, { map: false, nav: false, collide: false, uv: 10 });
     this.box('ceilingTile', -2, F * 2 - 0.005, 38, 23.6, 0.01, 11.6, { map: false, nav: false, collide: false, uv: 10 });
     // Roof slab + parapet + coping.
     this.box('concrete', -2, F * 2 + 0.15, 38, 24.4, 0.3, 12.4, { map: false, nav: false });
@@ -1073,104 +1095,189 @@ export class Level {
     this.box('concrete', -2, F * 2 + 1.25, z1, 24.5, 0.1, 0.42, { map: false, nav: false, collide: false });
     this.box('concrete', x0, F * 2 + 1.25, 38, 0.42, 0.1, 12.4, { map: false, nav: false, collide: false });
     this.box('concrete', x1, F * 2 + 1.25, 38, 0.42, 0.1, 12.4, { map: false, nav: false, collide: false });
-    // Upper wall section (floor 2 from F+1 to 2F).
-    this.wall(ext, x0, z0, x1, z0, F + 1.0 + 1.3, F - 2.3, t, []);
-    this.wall(ext, x1, z1, x0, z1, F + 2.3, F - 2.3, t);
-    this.wall(ext, x0, z1, x0, z0, F + 2.3, F - 2.3, t);
-    this.wall(ext, x1, z0, x1, z1, F + 2.3, F - 2.3, t);
     // Floor band between storeys (detail).
     this.box('concrete', -2, F, z0 - 0.02, 24.6, 0.25, 0.42, { map: false, nav: false, collide: false });
     this.box('concrete', -2, F, z1 + 0.02, 24.6, 0.25, 0.42, { map: false, nav: false, collide: false });
     // Entrance canopy over the main door.
     this.box('concrete', -2.4, 2.75, z0 - 0.7, 3.2, 0.14, 1.4, { map: false, nav: false, collide: false });
-    // Interior partitions (plaster) with door casings.
-    const pw = { doorFrame: 'woodDark', wainscot: 'plasterGreen', uv: 3.2 };
-    this.wall('wornPlaster', -4, z0 + 0.15, -4, z1 - 0.15, 0, F - 0.25, 0.15, [{ at: 3, w: 1.2, y0: 0, y1: 2.2 }, { at: 9, w: 1.2, y0: 0, y1: 2.2 }], pw);
-    this.wall('wornPlaster', x0 + 0.15, 38, -4, 38, 0, F - 0.25, 0.15, [{ at: 5, w: 1.2, y0: 0, y1: 2.2 }], pw);
-    this.wall('wornPlaster', -2, z0 + 0.15, -2, z1 - 0.15, F, F - 0.25, 0.15, [{ at: 6, w: 1.2, y0: F, y1: F + 2.2 }], pw);
-    this.wall('wornPlaster', 5.8, z0 + 0.15, 5.8, 40.4, F, F - 0.25, 0.15, [], pw); // (its door only opened onto the stair rail)
-    // Skirting boards along partitions.
-    // Stairs at x≈8, rising south (+z) from z=33 to z=40.2.
-    this.stairs('concrete', 8, 33.1, 0, 2.2, F, 7.1, 0);
-    this.box('steel', 6.65, F + 0.5, 36.7, 0.05, 1.0, 7.2, { map: false, nav: false });
-    this.box('steel', 6.65, F + 1.0, 36.7, 0.06, 0.06, 7.2, { map: false, nav: false, collide: false });
-    // Furniture: desks, filing cabinets (cover), using wood + metal.
-    const desk = (x, z, y = 0) => {
-      const o = { map: false, uv: 1, collide: false, nav: false };
-      this.box('woodDark', x, y + 0.75, z, 1.6, 0.05, 0.8, o);                       // top
-      for (const dx of [-0.74, 0.74]) for (const dz of [-0.34, 0.34]) this.box('steel', x + dx, y + 0.36, z + dz, 0.04, 0.72, 0.04, o);
-      this.box('metalPainted', x, y + 0.48, z + 0.36, 1.44, 0.42, 0.02, o);           // modesty panel
-      this.box('metalPainted', x + 0.5, y + 0.36, z, 0.42, 0.7, 0.66, o);             // drawer pedestal
-      for (const dy of [0.18, 0.4, 0.6]) this.box('steel', x + 0.5, y + dy, z - 0.335, 0.14, 0.02, 0.02, o);
-      this.game.physics.addStaticBox(V(x, y + 0.39, z), V(0.8, 0.39, 0.4), null, { surface: 'wood' });
-      const pg = new THREE.BoxGeometry(1.6, 0.78, 0.8); pg.translate(x, y + 0.39, z); this.navGeos.push(pg);
-      this.blob(x, z, 2.0, 1.2, 0, y + 0.012, 0.5);
+    // Two linked loops on each floor. The spine meets a brick pier at both ends.
+    // Upstairs the cross walls stop short of the west window and the stair gallery.
+    const partition = (x, z, endX, endZ, base, doors) => {
+      const start = x === endX ? z : x;
+      const holes = doors.map((at) => ({ at: at - start, w: 1.7, y0: base, y1: base + 2.32 }));
+      this.wall('wornPlaster', x, z, endX, endZ, base, base ? F - 0.01 : F - 0.25, 0.15, holes,
+        { doorFrame: 'woodDark', wainscot: base ? 'plasterWhite' : 'plasterGreen', uv: 3.2 });
     };
-    desk(-10, 35); desk(-7, 41); desk(1, 35.5); desk(2, 41.5); desk(-9, 35, F); desk(2, 36, F); desk(-6, 42, F);
-    const cab = (x, z, y = 0) => {
-      this.box('metalPainted', x, y + 0.7, z, 0.5, 1.4, 0.6, { map: false, uv: 1 });
-      const fz = z < 38 ? z + 0.305 : z - 0.305, fx = x < -4 ? x + 0.255 : x - 0.255;
-      // Drawer seams + handles on the open face (toward the room).
-      const alongX = Math.abs(x - -13.4) < 0.01 || Math.abs(x - 9.4) < 0.01;
-      for (const dy of [0.35, 0.7, 1.05]) {
-        if (alongX) this.box('metalDark', fx, y + dy, z, 0.012, 0.012, 0.5, { map: false, collide: false, nav: false });
-        else this.box('metalDark', x, y + dy, fz, 0.42, 0.012, 0.012, { map: false, collide: false, nav: false });
-      }
-      for (const dy of [0.2, 0.55, 0.9, 1.25]) {
-        if (alongX) this.box('steel', fx + Math.sign(fx - x) * 0.01, y + dy, z, 0.02, 0.025, 0.14, { map: false, collide: false, nav: false });
-        else this.box('steel', x, y + dy, fz + Math.sign(fz - z) * 0.01, 0.14, 0.025, 0.02, { map: false, collide: false, nav: false });
+    for (const base of [0, F]) partition(-4, 32.15, -4, 43.85, base, [35.25, 41.15]);
+    partition(-13.85, 38, -4.075, 38, 0, [-8.65]);
+    partition(-3.925, 38, 6.9, 38, 0, [-1.55, 4.1]);
+    partition(-11.6, 38, -4.075, 38, F, [-7.35]);
+    partition(-3.925, 38, 3.65, 38, F, [-1.55]);
+
+    // The stair is visible from the upstairs aisle. One solid curb and rail protect the open edge.
+    const detail = { map: false, nav: false, collide: false, uv: 1 };
+    this.stairs('concrete', 8, 33.1, 0, 2.2, F, 7.1, 0, { approach: 0.5, rail: true });
+    this.box('steel', 6.78, F + 0.08, 36.2, 0.12, 0.16, 8, detail);
+    for (const h of [0.56, 1.02]) this.box('steel', 6.78, F + h, 36.2, 0.065, 0.055, 8, detail);
+    for (let i = 0; i <= 6; i++) this.box('steel', 6.78, F + 0.58, 32.25 + i * 1.32, 0.06, 0.88, 0.06, detail);
+    this.game.physics.addStaticBox(V(6.78, F + 0.525, 36.2), V(0.06, 0.525, 4), null, { surface: 'metal' });
+    this.decalA('tape', V(8, F, 40.37), UP, 2.14, 0.15);
+    this.decalA('tape', V(8, tile, 32.93), UP, 2.14, 0.15);
+    // Dispatch desks and the paired check-in counter. The open chair bay faces north.
+    const desk = (x, z, y, counter = false) => {
+      const h = counter ? 0.99 : 0.78;
+      this.box('woodDark', x, y + h - 0.035, z, 1.6, 0.07, 0.8, detail);
+      this.box('metalPainted', x, y + h / 2, z + 0.33, 1.5, h - 0.1, 0.05, detail);
+      this.box('metalPainted', x + 0.5, y + (h - 0.07) / 2, z, 0.46, h - 0.07, 0.65, detail);
+      for (const dz of [-0.31, 0.31]) this.box('steel', x - 0.73, y + (h - 0.07) / 2, z + dz, 0.05, h - 0.07, 0.05, detail);
+      for (const dy of [0.19, 0.42, 0.62]) this.box('steel', x + 0.5, y + dy, z - 0.333, 0.14, 0.022, 0.025, detail);
+      this.game.physics.addStaticBox(V(x, y + h / 2, z), V(0.8, h / 2, 0.4), null, { surface: 'wood' });
+      const pg = new THREE.BoxGeometry(1.6, h, 0.8);
+      pg.translate(x, y + h / 2, z);
+      this.navGeos.push(pg);
+      this.blob(x, z, 2, 1.2, 0, y + 0.012, 0.5);
+      // Tucked chairs leave the through routes clear and do not add foot-level colliders.
+      if (!counter) {
+        const cx = x - 0.25, cz = z - 0.39;
+        this.box('woodDark', cx, y + 0.45, cz, 0.44, 0.035, 0.42, detail);
+        this.box('woodDark', cx, y + 0.76, cz - 0.2, 0.44, 0.25, 0.035, detail);
+        for (const dx of [-0.19, 0.19]) for (const dz of [-0.18, 0.18]) {
+          this.cyl('steel', V(cx + dx, y, cz + dz), V(cx + dx, y + (dz < 0 ? 0.88 : 0.44), cz + dz), 0.014, 6);
+        }
       }
     };
-    cab(-13.4, 42); cab(-13.4, 41.2); cab(-2.6, 34.2, F); cab(5.2, 42.6, F); cab(-4.6, 43.2); cab(-4.6, 33); cab(9.4, 43.2, F); cab(-13.4, 33, F);
-    // Office chairs (steel frame, worn wood seat/back), one knocked over.
-    const chair = (x, z, y = 0, r = 0, fallen = false) => {
-      const c = Math.cos(r), sn = Math.sin(r);
-      const L = (lx, ly, lz) => V(x + lx * c + lz * sn, y + ly, z - lx * sn + lz * c);
-      if (fallen) {
-        // Lying on its back: seat vertical, legs pointing sideways.
-        this.beam('woodDark', V(x, y + 0.24, z).addScaledVector(V(c, 0, -sn), -0.22), V(x, y + 0.24, z).addScaledVector(V(c, 0, -sn), 0.22), 0.42, 0.04, { uv: 0.6 });
-        for (const s2 of [-0.18, 0.18]) this.cyl('steel', V(x, y + 0.03, z).addScaledVector(V(c, 0, -sn), s2), V(x, y + 0.03, z).addScaledVector(V(c, 0, -sn), s2).addScaledVector(V(sn, 0, c), 0.45), 0.012, 5);
-        return;
+    // Filing banks have one solid hull apiece. Recessed dark seams, drawer pulls and index tabs face the aisle.
+    const files = (x, z, y, columns, facing, rows = 4) => {
+      const w = columns * 0.55, h = rows * 0.44 + 0.09;
+      this.box('metalPainted', x, y + h / 2, z, w, h, 0.64, { map: false, uv: 1 });
+      const face = z + facing * 0.32;
+      for (let i = 0; i < columns; i++) {
+        const xx = x - w / 2 + i * 0.55 + 0.275;
+        for (let j = 0; j < rows; j++) {
+          const yy = y + 0.28 + j * 0.44;
+          this.box('metalDark', xx, yy, face, 0.525, 0.418, 0.022, detail);
+          this.box('steel', xx, yy + 0.035, face + facing * 0.025, 0.175, 0.035, 0.045, detail);
+          this.box('plasterWhite', xx, yy + 0.125, face + facing * 0.013, 0.13, 0.05, 0.008, detail);
+        }
       }
-      this.box('woodDark', ...L(0, 0.45, 0).toArray(), 0.44, 0.03, 0.42, { rot: r, map: false, collide: false, nav: false, uv: 0.6 });
-      this.box('woodDark', ...L(0, 0.75, -0.2).toArray(), 0.42, 0.26, 0.025, { rot: r, map: false, collide: false, nav: false, uv: 0.6 });
-      for (const lx of [-0.19, 0.19]) for (const lz of [-0.18, 0.18]) this.cyl('steel', L(lx, 0, lz), L(lx, lz < 0 ? 0.88 : 0.44, lz), 0.011, 5);
-      this.blob(x, z, 0.7, 0.7, r, y + 0.012, 0.5);
+      this.blob(x, z, w + 0.5, 1.1, 0, y + 0.012, 0.5);
     };
-    chair(-10, 35.75, 0, Math.PI); chair(1.2, 36.3, 0, Math.PI + 0.3); chair(-7.3, 40.3, 0, 0.2); chair(-9, 35.8, F, Math.PI - 0.2);
-    chair(2.1, 34.9, F, 0.5, true); chair(-6, 41.2, F, 0.1);
-    // Clutter.
-    this.prop('cardboard', -11, 42, 0.3, { nav: false }); this.prop('cardboard', 3, 42.6, 1.2, { nav: false });
-    this.prop('cardboard', -9.4, 36, 2.1, { nav: false, y: 0.78, mount: true }); this.prop('cardboard', -12, 34.5, 0.2, { nav: false });
-    this.prop('trashbag', -0.6, 33.0, 0.4, { nav: false }); this.prop('trashbag', -12.8, 43.0, 1.8, { nav: false });
-    this.prop('wetSign', 4.2, 37.2, 0.6, { nav: false, collide: false });
-    this.prop('cardboard', -7.4, 42.7, 0.2, { y: F, nav: false });
-    // Ceiling fluorescents (cool) — one flickers on each floor.
-    for (const [x, z] of [[-10, 35], [-10, 41], [-1, 35], [-1, 41], [4, 41]]) this.fluoroLamp(x, z, 0, F - 0.32);
-    for (const [x, z] of [[-9, 35], [-9, 41], [2, 35], [2, 41], [-5, 38]]) this.fluoroLamp(x, z, Math.PI / 2, 2 * F - 0.07);
-    this.interiorLight(-6, F - 0.8, 38, 0xdbe8ff, 18, 15, true);
+    // Downstairs: dispatch and records in the west, check-in and shipping in the east.
+    desk(-9, 34.3, tile);
+    desk(-11.6, 40.7, tile);
+    desk(0.45, 35.4, tile, true);
+    desk(2.07, 35.4, tile, true);
+    desk(1.2, 41.1, tile);
+    files(-12.5, 37.55, tile, 3, -1);
+    files(-6.5, 42.95, tile, 3, -1);
+    files(1.2, 38.45, tile, 4, 1, 2);
+    files(6.05, 40.75, tile, 2, -1);
+    // Upstairs: keep the north and south window galleries unobstructed.
+    desk(-9, 35.25, F);
+    desk(-9.65, 40.95, F);
+    desk(0.8, 35.6, F);
+    desk(2.42, 35.6, F);
+    desk(1.05, 41.15, F);
+    files(-5.36, 37.55, F, 3, -1);
+    files(-12.35, 43.42, F, 3, -1, 2);
+    files(1.55, 38.45, F, 3, 1);
+    files(3.1, 43.42, F, 3, -1, 2);
+    // Packing slips, archived cartons and a service box on the shipping wall.
+    for (const [x, z, y] of [[-8.58, 34.3, tile + 0.78], [2.37, 35.4, tile + 0.99],
+      [0.55, 38.45, tile + 0.97], [3.4, 43.42, F + 0.97], [-9.2, 40.95, F + 0.78]]) {
+      this.prop('cardboard', x, z, 0.06, { y, mount: true });
+    }
+    this.prop('utilityBox', 9.59, 40.58, -Math.PI / 2, { y: 0.85, mount: true });
+    this.box('metalDark', 9.823, 1.41, 40.58, 0.058, 1, 0.42, detail); // mounting plate
+    this.prop('trashbag', -13.48, 43.4, 1.8, { y: tile, mount: true });
+    this.prop('wetSign', 2.76, 37.55, -0.25, { y: tile, mount: true });
+    // One atlas for the two floors' room plates and framed rail diagrams.
+    const atlas = document.createElement('canvas');
+    atlas.width = 1024; atlas.height = 896;
+    const ctx = atlas.getContext('2d');
+    ctx.fillStyle = '#23333a'; ctx.fillRect(0, 0, 1024, 896);
+    ctx.textBaseline = 'middle';
+    ['DISPATCH', 'RECORDS', 'CHECK-IN', 'SHIPPING', 'OPERATIONS', 'BRIEFING', 'CONTROL', 'STAIRS'].forEach((name, i) => {
+      const u = (i % 2) * 512, v = Math.floor(i / 2) * 112;
+      ctx.fillStyle = i < 4 ? '#efa64f' : '#83c4c7'; ctx.fillRect(u + 8, v + 8, 100, 96);
+      ctx.font = 'bold 62px sans-serif';
+      ctx.fillStyle = '#202830'; ctx.fillText((i < 4 ? '0' : '1') + (i % 4 + 1), u + 15, v + 58);
+      ctx.fillStyle = '#f6eedb'; ctx.fillText(name, u + 130, v + 58, 356);
+    });
+    ctx.fillStyle = '#dad4b7'; ctx.fillRect(6, 454, 1012, 436);
+    ctx.fillStyle = '#253b44'; ctx.font = 'bold 43px sans-serif';
+    ctx.fillText('IRONLINE    /    YARD PLAN', 40, 505);
+    for (let i = 0; i < 5; i++) {
+      const y = 580 + 57 * i;
+      ctx.fillStyle = i === 2 ? '#bb4b30' : '#496068';
+      ctx.fillRect(40, y, 940, 12);
+      for (const start of [105, 440, 720]) {
+        ctx.fillRect(start + 35 * i, y - 8, 28, 28);
+        if (i === 4) continue;
+        ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 8;
+        ctx.beginPath(); ctx.moveTo(start + 35 * i, y + 6); ctx.lineTo(start + 35 * i + 90, y + 63); ctx.stroke();
+      }
+    }
+    const signs = new THREE.CanvasTexture(atlas);
+    signs.colorSpace = THREE.SRGBColorSpace;
+    signs.anisotropy = 4;
+    const plate = new THREE.MeshStandardMaterial({ map: signs, roughness: 0.66, emissiveMap: signs, emissive: 0x515151 });
+    plate.name = 'officeSigns';
+    const plaque = (id, x, z, base, yaw) => {
+      const plan = id === -1, w = plan ? 2.55 : 1.52, h = plan ? 1.1 : 0.33;
+      const u = plan ? 0 : (id % 2) * 512, v = plan ? 448 : Math.floor(id / 2) * 112;
+      const y = base + (plan ? 1.72 : 2.68), normal = V(Math.sin(yaw), 0, Math.cos(yaw));
+      const p = V(x, y, z).addScaledVector(normal, 0.094);
+      this.box('metalDark', p.x, p.y, p.z, w + 0.055, h + 0.055, 0.038, { ...detail, rot: yaw });
+      const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (u + 3 + uv.getX(i) * (plan ? 1018 : 506)) / atlas.width,
+        1 - (v + 3 + (1 - uv.getY(i)) * (plan ? 442 : 106)) / atlas.height);
+      g.rotateY(yaw); p.addScaledVector(normal, 0.022); g.translate(p.x, p.y, p.z);
+      this.mesh(plate, g, { cast: false });
+    };
+    for (const base of [0, F]) {
+      const i = base ? 4 : 0;
+      for (const [room, z] of [[i, 35.25], [i + 1, 41.15]]) {
+        plaque(room, -4, z, base, Math.PI / 2);
+        plaque(room + 2, -4, z, base, -Math.PI / 2);
+      }
+      plaque(i + 1, base ? -7.35 : -8.65, 38, base, Math.PI);
+      plaque(i + 2, -1.55, 38, base, 0);
+    }
+    plaque(-1, 1.25, 38, 0, Math.PI);
+    plaque(-1, -9.9, 38, F, 0);
+
+    // Cool ceiling fluorescents. The fitting by shipping flickers.
+    for (const [x, z] of [[-10, 35], [-10, 41], [-1, 35], [-1, 41], [4, 41]]) this.fluoroLamp(x, z, 0, F - 0.285);
+    for (const [x, z] of [[-9, 35], [-6.3, 41.9], [2, 35], [2, 41], [5.1, 37.8]]) this.fluoroLamp(x, z, Math.PI / 2, 2 * F - 0.045);
+    this.interiorLight(-1, F - 0.8, 41, 0xdbe8ff, 18, 15, true);
     // Upper floor: cool fluorescent wash in the east rooms, a warm work lamp hanging in the west room (warm/cool
     // split leads the eye down the corridor), plus the sun pouring through the south windows (shafts below).
-    this.interiorLight(1.5, 2 * F - 0.55, 37.5, 0xdbe8ff, 28, 15);
-    this.prop('hangLamp', -9.5, 38.6, 0.4, { y: 2 * F - 1.36 - 0.02, mount: true });
-    this.interiorLight(-9.5, 2 * F - 1.55, 38.6, 0xffad62, 16, 10);
+    this.interiorLight(1.5, 2 * F - 0.55, 35.6, 0xdbe8ff, 28, 15);
+    this.prop('hangLamp', -9.5, 40.95, 0.4, { y: 2 * F - 1.35, mount: true });
+    this.interiorLight(-9.5, 2 * F - 1.55, 40.95, 0xffad62, 16, 10);
     // Emissive exit signs over the doorways (practicals that read in bloom, no light cost).
-    for (const [x, y, z, ry, wt] of [[-2.4, 2.7, z0, Math.PI, 0.3], [-2, F + 2.42, 38.15, Math.PI / 2, 0.15], [-4, 2.42, 35.15, Math.PI / 2, 0.15]]) this.exitSign(x, y, z, ry, wt);
+    for (const [x, y, z, ry, wt] of [[-2.4, 2.57, z0, Math.PI, t], [-9.5, 2.62, z1, 0, t], [x0, 2.62, 35.5, Math.PI / 2, t], [x1, 2.62, 42, Math.PI / 2, t]]) this.exitSign(x, y, z, ry, wt);
     // Sun shafts through the south (sun-side) windows of both floors, short so they stop at the floor.
-    for (const x of [6, -2]) this.shaftOpenings.push({ center: V(x, 1.65, z1), w: 1.4, h: 1.1, normal: V(0, 0, -1), length: 6.5 });
-    for (const x of [6, -2, -9]) this.shaftOpenings.push({ center: V(x, F + 1.65, z1), w: 1.4, h: 1.1, normal: V(0, 0, -1), length: 6.5 });
+    for (const x of [6, -2]) this.shaftOpenings.push({ center: V(x, 1.65, z1), w: 1.4, h: 1.1, normal: V(0, 0, -1), length: 5.6 });
+    for (const x of [6, -2, -9]) this.shaftOpenings.push({ center: V(x, F + 1.65, z1), w: 1.4, h: 1.1, normal: V(0, 0, -1), length: 5.6 });
     // Exterior: AC units on the roof and wall, lamps over doors, downpipes, leak streaks.
     this.prop('aircon', -9, z1 - 2.5, 0.0, { y: 2 * F + 0.3 }); this.prop('aircon', -5.4, z1 - 2.5, 0.0, { y: 2 * F + 0.3 });
     this.prop('aircon2', 3.5, z1 - 2.2, Math.PI, { y: 2 * F + 0.3 });
-    this.prop('aircon', -3, z1 + 0.42, 0, { y: F + 1.0, mount: true });
+    this.prop('aircon', -4.5, z1 + 0.42, 0, { y: F + 1.0, mount: true });
+    for (const x of [-4.77, -4.23]) {
+      this.box('steel', x, F + 1.04, z1 + 0.17, 0.075, 0.42, 0.045, detail);
+      this.box('steel', x, F + 0.975, z1 + 0.37, 0.075, 0.055, 0.4, detail);
+    }
     this.cyl('steel', V(-11, 2 * F + 0.3, 40), V(-11, 2 * F + 1.6, 40), 0.18, 12);
-    this.prop('wallLamp', -2.4, z0 - 0.17, Math.PI, { y: 2.3, mount: true });
+    this.prop('wallLamp', -3.6, z0 - 0.17, Math.PI, { y: 2.05, mount: true });
     this.prop('wallLamp', 5.7, z0 - 0.17, Math.PI, { y: 2.6, mount: true });
     for (const [x, z] of [[x0 - 0.25, z0 - 0.25], [x1 + 0.25, z0 - 0.25], [x0 - 0.25, z1 + 0.25], [x1 + 0.25, z1 + 0.25]]) this.cyl('metalDark', V(x, 0.1, z), V(x, 2 * F + 1.2, z), 0.06, 8);
-    for (const at of [3, 7, 15.5]) this.decal('leakDecal', V(x0 + at, F - 0.25, z0 - 0.165), V(0, 0, -1), 1.5, 1.2);
-    for (const at of [4, 12]) this.decal('leakDecal', V(x1 - at, 2 * F - 0.9, z1 + 0.165), V(0, 0, 1), 1.8, 1.6);
-    this.patrolPoints.push(V(-9, 0, 36), V(2, 0, 38), V(-8, F, 40), V(3, F, 35), V(-12, 0, 30), V(8, 0, 30),
-      V(-10, 0, 41.5), V(0, 0, 41.5), V(9.2, 0, 42.5), V(-9, F, 35.5), V(1, F, 41.5), V(8, F, 42.5), V(-11.5, 0, 35.5));
+    // Limit the streaks to the brick between the floor band and the upstairs sills.
+    for (const at of [3, 7, 15.5]) this.decal('leakDecal', V(x0 + at, F + 0.48, z0 - 0.156), V(0, 0, -1), 1.5, 0.66);
+    for (const at of [4, 12]) this.decal('leakDecal', V(x1 - at, F + 0.48, z1 + 0.156), V(0, 0, 1), 1.6, 0.66);
+    this.patrolPoints.push(V(-9, 0, 36), V(4.1, 0, 38), V(-8, F, 40), V(3, F, 35), V(-12, 0, 30), V(8, 0, 30),
+      V(-10, 0, 41.5), V(0, 0, 41.5), V(9.2, 0, 42.5), V(-9, F, 36.65), V(-1.55, F, 41.5), V(8, F, 42.5), V(-11.5, 0, 35.5));
   }
 
   buildContainerYard() {
@@ -1234,8 +1341,8 @@ export class Level {
     const house = (cx, cz, w, d, broken) => {
       const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, H = 3.2, t = 0.35;
       const wo = { trim: 'concrete', glass: 'none', frame: 'woodDark', doorFrame: 'woodDark' };
-      this.wall('plaster', x0, z0, x1, z0, 0, H, t, [{ at: w * 0.3, w: 1.3, y0: 0.9, y1: 2.1 }, { at: w * 0.7, w: 1.2, y0: 0, y1: 2.3 }], { ...wo, glass: 'broken' });
-      this.wall('plaster', x1, z1, x0, z1, 0, broken ? 1.6 : H, t, [{ at: w * 0.5, w: 1.3, y0: 0.9, y1: 2.1 }], wo);
+      this.wall('plaster', x0, z0, x1, z0, 0, H, t, [{ at: w * 0.3, w: 1.45, y0: 0.9, y1: 2.45 }, { at: w * 0.7, w: 1.2, y0: 0, y1: 2.3 }], { ...wo, glass: 'broken' });
+      this.wall('plaster', x1, z1, x0, z1, 0, H, t, [{ at: w * 0.5, w: 1.45, y0: 0.9, y1: 2.45 }], wo);
       this.wall('plaster', x0, z1, x0, z0, 0, H, t, [{ at: d * 0.5, w: 1.2, y0: 0, y1: 2.3 }], wo);
       // East wall partly collapsed: stepped, ragged top.
       this.box('plaster', x1, 0.6, cz - d * 0.3, t, 1.2, d * 0.4);
@@ -1244,11 +1351,12 @@ export class Level {
       this.box('plaster', x1, H - 0.4, cz + d * 0.05, t, 0.8, d * 0.12, { map: false });
       // Exposed brick where plaster spalled.
       this.box('brick', x1 + 0.02, 1.4, cz + d * 0.3, t, 0.8, d * 0.25, { map: false, nav: false, collide: false });
-      // Rubble.
+      // Rubble sits in the lee of the two east wall fragments. Keep the cross aisle
+      // between the doorways, and both sill approaches, clear of solid debris.
       for (let i = 0; i < 9; i++) {
-        const s = rand(0.3, 0.9);
-        let rx = cx + rand(-w / 2, w / 2 + 1.5), rz = cz + rand(-d / 3, d / 3);
-        if (Math.hypot(rx - cx, rz - cz) < 1.8) rx = cx + Math.sign(rx - cx || 1) * 1.8 + (rx - cx) * 0.2; // keep the centre walkable
+        const s = rand(0.28, 0.68);
+        const rx = (i % 3 === 0 ? x1 + 0.86 : x1 - 0.83) + rand(-0.12, 0.12);
+        const rz = cz + (i % 2 ? 1 : -1) * (1.35 + (i % 3) * 0.44 + rand(-0.14, 0.14));
         this.box(i % 2 ? 'brick' : 'concreteDirty', rx, s * 0.3, rz, s * 1.4, s * 0.6, s, { rot: rand(0, 3), map: false, uv: 1 });
       }
       // Small debris (visual only).
@@ -1266,10 +1374,10 @@ export class Level {
           this.beam('woodDark', V(cx + 0.1, H + 0.2, zz), V(cx + w / 2 - rand(0.6, 1.5), rand(0.4, 1.6), zz + rand(-0.4, 0.4)), 0.14, 0.18);
         }
       } else {
-        for (let k = 0; k < 2; k++) this.beam('woodDark', V(x0 + 0.3, 1.5, cz - 1 + k * 2), V(x1 - 1, 0.1, cz - 0.6 + k * 1.6), 0.14, 0.18);
+        for (let k = 0; k < 2; k++) this.beam('woodDark', V(x0 + 0.1, 1.5, cz - 1.9 + k * 3.8), V(x0 + 1.15, 0.1, cz - 2.8 + k * 5.6), 0.14, 0.18);
       }
     };
-    house(-44, -16, 9, 7, false);
+    house(-42.4, -16, 9, 7, false);
     house(-42, 18, 8, 7, true);
     house(-38, 34, 7, 6, false);
     // Low vaultable walls.
@@ -1284,7 +1392,7 @@ export class Level {
       this.beam('woodDark', V(tx + s * 1.6, 0.4, tz - 1.6), V(tx + s * 1.6, ty - 0.4, tz + 1.6), 0.1, 0.14);
     }
     this.buildTowerTop(tx, tz, ty);
-    this.stairs('woodDark', tx, tz + 1.95 + 6.2, Math.PI, 1.2, ty, 6.2, 0, { open: true, tread: 'wood', rail: true });
+    this.stairs('woodDark', tx, tz + 1.9 + 6.2, Math.PI, 1.8, ty, 6.2, 0, { open: true, tread: 'wood', rail: true });
     this.prop('wallLamp', tx, tz - 1.7, Math.PI, { y: ty + 2.0, mount: true });
     // Dressing.
     this.tyres(-35.5, -11.5, 3); this.pallets(-47.5, 9.0, 0.6, 2); this.pallets(-36.2, 22.4, 1.1, 1);
@@ -1336,8 +1444,9 @@ export class Level {
       const a = rIn.clone().addScaledVector(along, -1.75).add(V(0, ty + 0.05, 0)), b = rIn.clone().addScaledVector(along, -0.1).add(V(0, ty + 0.98, 0));
       this.beam('woodDark', a.addScaledVector(sd.n, -0.06), b.addScaledVector(sd.n, -0.06), 0.06, 0.09);
     });
-    // Open (stair) side: just the rails, a gap for the stair head, hazard tape on the top rail.
-    for (const s of [-1, 1]) this.box('woodDark', tx + s * 1.3, ty + 1.02, tz + 1.86, 1.1, 0.1, 0.07, nc);
+    // Open (stair) side: rails and a marked gap at the landing.
+    for (const s of [-1, 1]) this.box('woodDark', tx + s * 1.4, ty + 1.02, tz + 1.86, 0.9, 0.1, 0.07, nc);
+    this.decalA('tape', V(tx, ty, tz + 1.64), UP, 1.8, 0.18);
     // Roof: rafters + a pitched rusty sheet roof (falls to the north), with drip edge.
     for (const dx of [-1.85, 0, 1.85]) this.beam('woodDark', V(tx + dx, ty + 2.967, tz + 2.15), V(tx + dx, ty + 2.493, tz - 2.15), 0.09, 0.14);
     this.sheet('rustSheet', V(tx, ty + 2.82, tz), 4.6, 4.7, 0.03, 0, Math.PI / 2 - 0.11, 0, 1.4);
@@ -1369,7 +1478,7 @@ export class Level {
     const pdo = { doorFrame: 'metalDark', trim: 'concrete', glass: 'broken', frame: 'metalDark' };
     this.wall('concreteWall', px - 3, pz - 2.5, px + 3, pz - 2.5, 0, 3, 0.3);
     this.wall('concreteWall', px + 3, pz + 2.5, px - 3, pz + 2.5, 0, 3, 0.3, [{ at: 4, w: 1.4, y0: 0, y1: 2.3 }], pdo);
-    this.wall('concreteWall', px - 3, pz + 2.5, px - 3, pz - 2.5, 0, 3, 0.3, [{ at: 2.5, w: 1.4, y0: 1.0, y1: 2.0 }], pdo);
+    this.wall('concreteWall', px - 3, pz + 2.5, px - 3, pz - 2.5, 0, 3, 0.3, [{ at: 2.5, w: 1.4, y0: 0.92, y1: 2.45 }], pdo);
     this.wall('concreteWall', px + 3, pz - 2.5, px + 3, pz + 2.5, 0, 3, 0.3, [{ at: 2.5, w: 1.2, y0: 0, y1: 2.3 }], pdo);
     this.box('corrugated', px, 3.1, pz, 6.6, 0.15, 5.6, { nav: false, map: false });
     this.prop('pipes', px - 1.5, pz - 2.2, 0, { y: 0.0, mount: true });
@@ -1380,7 +1489,9 @@ export class Level {
     this.box('concrete', 13, 0.6, -24.5, 6, 1.2, 3);
     this.box('metalDark', 13, 1.18, -23.0, 6, 0.06, 0.08, { map: false, nav: false, collide: false });
     for (const xx of [10.8, 15.2]) this.box('black', xx, 0.75, -22.95, 0.5, 0.45, 0.12, { map: false, nav: false, collide: false });
-    this.stairs('concrete', 17.8, -24.5, -Math.PI / 2, 3, 1.2, 1.8, 0);
+    this.stairs('concrete', 17.8, -24.5, -Math.PI / 2, 3, 1.2, 1.8);
+    this.groundDecal('tape', 18.05, -24.5, 2.9, 0.18, Math.PI / 2);
+    this.decalA('tape', V(15.75, 1.2, -24.5), UP, 2.9, 0.18, Math.PI / 2);
     // Street lights along the road + utility boxes, manholes, bins.
     for (const x of [-42, -18, 6, 30]) this.lampPost(x, -1.4, 0);
     for (const x of [-30, -6, 18]) this.lampPost(x, 9.4, Math.PI);
@@ -1396,7 +1507,7 @@ export class Level {
     // Chain-link fence separating the courtyard from the container yard (gaps at the road + north).
     this.fence(V(22.5, 0, 11.5), V(22.5, 0, 30));
     this.fence(V(22.5, 0, -30), V(22.5, 0, -12));
-    this.patrolPoints.push(V(0, 0, 0), V(-10, 0, -6), V(10, 0, 8), V(-8, 0, 20), V(14, 0, -6), V(0, 0, 14), V(-16, 0, -12), V(15, 0, -16));
+    this.patrolPoints.push(V(0, 0, 0), V(-10, 0, -6), V(10, 0, 8), V(-8, 0, 20), V(14, 0, -6), V(0, 0, 14), V(-16, 0, -12), V(15, 0, -16), V(13, 1.2, -24.5));
   }
 
   /** Distant skyline beyond the perimeter: industrial silhouettes that the haze swallows. */
@@ -1480,15 +1591,15 @@ export class Level {
    * also break the 116 m sightline straight down the main road. Verified with tools/qa/suites/level_audit.
    */
   buildSpawnScreens() {
-    // West (team 0, x = -53): wall at x = -50, 3 m gaps at z = -24, 0, 25.5; containers at x = -47.6 behind the gaps.
+    // West (team 0, x = -53): wall at x = -50, 3 m gaps at z = -24, 0, 25.5; leave a 1.5 m turning lane behind each screen.
     const gW = [-24, 0, 25.5];
     this.tWalls(-50, -34.5, 34.5, gW.map((z) => [z - 1, z + 1]), 1);
-    gW.forEach((z, i) => this.container(-47.6, z, Math.PI / 2 + (i - 1) * 0.04, ['containerGreen', 'containerTan', 'containerRed'][i], 0, false));
+    gW.forEach((z, i) => this.container(-46.65, z, Math.PI / 2 + (i - 1) * 0.04, ['containerGreen', 'containerTan', 'containerRed'][i], 0, false));
     // East (team 1, x = 55): wall at x = 51.5 (the stacked yard containers at z = ±24 close their stretch), gaps at
-    // z = -7.5, 9 and the south/north ends; containers at x = 49.1 behind the gaps.
+    // z = -7.5, 9 and the south/north ends; keep the same turning clearance as the west side.
     this.tWalls(51.5, -34.5, 34.5, [[-27.4, -20.6], [20.6, 27.4], [-8.3, -6.7], [8.2, 9.8]], -1);
-    this.container(49.1, -7.5, Math.PI / 2 + 0.03, 'containerBlue', 0, false);
-    this.container(49.1, 9, Math.PI / 2 - 0.02, 'containerWhite', 0, false);
+    this.container(48.15, -7.5, Math.PI / 2 + 0.03, 'containerBlue', 0, false);
+    this.container(48.15, 9, Math.PI / 2 - 0.02, 'containerWhite', 0, false);
     // Cross containers closing the long sightlines down both spawn strips (corner spawns ↔ strip spawns).
     for (const z of [-37.5, 37.5]) { this.container(-53.1, z, 0.02, 'containerBlue', 0, false); this.container(54.3, z, -0.02, 'containerTan', 0, false); }
     // Corridors behind the warehouse (north) and the office (south): containers break the 100 m perimeter lanes.
@@ -1536,21 +1647,23 @@ export class Level {
     for (const x of [-10, 5, 15]) D('leak' + Math.floor(rnd() * 4), V(x, 5.0, -49.17), V(0, 0, -1), 1.2, 2.8, 0);
     D(graf(), V(-18.17, 1.5, -42), V(-1, 0, 0), 2.6, 2.6, 0);
     D(graf(), V(18.17, 1.4, -42), V(1, 0, 0), 2.8, 2.8, 0);
-    // --- Office: tags on the shelled facade, a hazard sign by the side door, leaks under the upper windows.
-    D(graf(), V(-9.0, 1.4, 31.83), V(0, 0, -1), 2.0, 2.0, 0.03);
-    D(graf(), V(8.0, 1.3, 31.83), V(0, 0, -1), 2.0, 2.0, -0.04);
-    D(graf(), V(-14.17, 1.6, 41), V(-1, 0, 0), 2.6, 2.6, 0);
-    D(graf(), V(3.5, 1.4, 44.17), V(0, 0, 1), 2.6, 2.6, 0);
-    for (const x of [-11, 1.5]) D('leak' + Math.floor(rnd() * 4), V(x + 0.3, 3.0, 31.83), V(0, 0, -1), 0.9, 2.0, 0);
-    D(graf(), V(-3.92, 1.5, 38.6), V(1, 0, 0), 1.9, 1.9, 0);    // inside, ground floor partition
-    D(graf(), V(-1.92, 3.4 + 1.5, 41.5), V(1, 0, 0), 1.7, 1.7, 0);
+    // --- Office: place paint directly on the brick piers and beneath the sill trim.
+    const paint = { lift: 0.004 };
+    D(graf(), V(-9, 1.4, 31.85), V(0, 0, -1), 2, 2, 0.03, paint);
+    D(graf(), V(8, 1.3, 31.85), V(0, 0, -1), 2, 2, -0.04, paint);
+    D(graf(), V(-14.15, 1.6, 41), V(-1, 0, 0), 2.6, 2.6, 0, paint);
+    D(graf(), V(3.5, 1.4, 44.15), V(0, 0, 1), 2.6, 2.6, 0, paint);
+    for (const x of [-11, 1.5]) D('leak' + Math.floor(rnd() * 4), V(x + 0.3, 0.47, 31.85), V(0, 0, -1), 0.9, 0.7, 0, paint);
+    // East face of the 15 cm spine at x=-4, above the dado and clear of the door casings.
+    D(graf(), V(-3.925, 1.96, 39.12), V(1, 0, 0), 1.62, 1.55, 0, paint);
+    D(graf(), V(-3.925, 3.4 + 1.96, 37.05), V(1, 0, 0), 1.38, 1.55, 0, paint);
     // --- Pump house / utility boxes / loading dock signage.
     D('sign0', V(15, 1.7, -13.33), V(0, 0, 1), 0.5, 0.5, 0);
     D('tape', V(13, 0.95, -22.98), V(0, 0, 1), 5.8, 0.18, 0);
     D(graf(), V(13.0, 1.25, -18.67), V(0, 0, -1), 1.9, 1.9, 0);
     D('stNoEntry', V(15, 2.4, -18.67), V(0, 0, -1), 2.2, 0.55, 0);
     // --- Ruins: tags + leaks on the houses.
-    D(graf(), V(-47.6, 1.4, -19.69), V(0, 0, -1), 1.6, 1.6, 0);
+    D(graf(), V(-46, 1.4, -19.69), V(0, 0, -1), 1.6, 1.6, 0);
     D(graf(), V(-46.19, 1.3, 15.6), V(-1, 0, 0), 1.6, 1.6, 0.05);
     D(graf(), V(-41.69, 1.3, 32.2), V(-1, 0, 0), 1.4, 1.4, 0);
     D('stNoEntry', V(-38.5, 2.65, 30.82), V(0, 0, -1), 1.8, 0.45, 0);
@@ -1588,7 +1701,7 @@ export class Level {
     const barr = [[-6, -1, 0.1], [-1, -1.5, 0], [8, 9.5, 0.05], [14, 9, -0.1], [-16, 10, 0.4], [22, -4, 1.57], [22, 4, 1.57], [-25.4, 7.0, 1.6]];
     for (const [x, z, r] of barr) P(rnd() < 0.5 ? 'barrier' : 'barrier2', x, z, r);
     // Crate clusters.
-    const crates = [[-2, -20.6], [3, 20], [-17, -30], [-15, -26], [12, -44], [12, -42.7], [-6, 30], [29, 4], [37, 22], [45, -26], [-36, -8], [-46, 26], [20, 30], [-24, -40], [5, -28]];
+    const crates = [[-2, -20.6], [3, 20], [-17, -30], [-15, -26], [12, -44], [12, -42.7], [-6, 30], [29, 4], [37, 22], [45, -26], [-36, -8], [-44, 26], [20, 30], [-24, -40], [5, -28]];
     for (const [x, z] of crates) {
       P('crate', x, z, rand(0, 0.4));
       if (rnd() < 0.4) P('crate', x + rand(-0.1, 0.1), z, rand(0, 0.3), { y: 0.3 });
@@ -1619,7 +1732,7 @@ export class Level {
       this.spawns[0].push({ pos: a, yaw: face(a, -50, [-36, -24, 0, 25.5, 36]) });
       this.spawns[1].push({ pos: b, yaw: face(b, 51.5, [-36, -7.5, 9, 36]) });
     }
-    const ffa = [[-50, -50], [0, -52], [50, -52], [-52, 0], [55, 0], [-50, 50], [0, 52], [52, 50], [-12, -40], [12, -32], [-7, 35], [30, 0], [-30, 0], [0, 10], [-34.5, 21], [37.5, -18]];
+    const ffa = [[-50, -50], [0, -52], [49.75, -52], [-52, 0], [55, 0], [-50, 50], [0, 52], [52, 50], [-12.25, -40], [12.25, -32], [-7, 35], [30, 0], [-30, -0.75], [0, 10], [-34.5, 21], [37.5, -18]];
     for (const [x, z] of ffa) this.spawns.ffa.push({ pos: V(x, 0, z), yaw: Math.atan2(x, z) });
   }
 
