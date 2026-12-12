@@ -43,7 +43,7 @@ function fixture(settings = {}, width = 1000, height = 600) {
     },
     camera: new PerspectiveCamera(), viewCamera: new PerspectiveCamera(), scene: new Scene(),
     worldPass, hdrPass, fsrPass, viewPass, aaPass, sharpenPass, noise: effect(), godRays: effect(),
-    aoPass: { setQualityMode() {}, configuration: {} }, bloom: { ...effect(), mipmapBlurPass: {} },
+    aoPass: { setQualityMode() {}, releaseTargets() {}, configuration: {} }, bloom: { ...effect(), mipmapBlurPass: {} },
     lens: { ...effect(), uniforms: new Map([['aspect', {}]]) },
     sharpen: { uniforms: new Map([['sharpness', {}]]) },
   });
@@ -499,4 +499,25 @@ test('Settings follows internal and output size changes only while visible', () 
   menu.page = 'controls';
   menu.bindPage();
   assert.equal(r.onResolutionChange, null);
+});
+
+test('manual Low releases dormant AO even after an adaptive feature cut', t => {
+  const { engine: r } = fixture({ quality: 2, upscaling: 'performance', qualityAuto: true });
+  const release = t.mock.method(r.aoPass, 'releaseTargets');
+  const size = r.internalSize;
+  r.settings.adaptiveLevel = 1;
+  r.applySettings();
+  assert.equal(r.aoPass.enabled, false);
+  r.benchRunning = true;
+  Object.assign(r.settings, { quality: 0, qualityAuto: false, adaptiveLevel: 0 });
+  r.applySettings();
+  assert.equal(release.mock.callCount(), 0);
+  r.benchRunning = false;
+  r.applySettings();
+  assert.equal(release.mock.callCount(), 1);
+  assert.deepEqual(r.internalSize, size);
+  r.settings.quality = 2;
+  r.applySettings();
+  assert.ok(r.aoPass.enabled);
+  assert.equal(release.mock.callCount(), 1);
 });

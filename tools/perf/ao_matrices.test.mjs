@@ -280,3 +280,32 @@ test('an empty mask binds one texel until a writer needs both full-size attachme
   draw();
   assert.deepEqual(bound, [[1, 1], [1, 1], [15, 9], [15, 9], [10, 8]]);
 });
+
+test('AO drops only its private targets once and recomputes the first restored frame', () => {
+  const { ao, renderer } = fixture();
+  ao.configuration.transparencyAware = true;
+  ao.configuration.halfRes = true;
+  ao.configuration.accumulate = true;
+  const input = new T.WebGLRenderTarget(8, 8, { type: T.HalfFloatType }), output = input.clone();
+  const targets = [ao.readTargetInternal, ao.writeTargetInternal, ao.accumulationRenderTarget, ao.depthDownsampleTarget,
+    ao.transparencyRenderTargetDWFalse, ao.transparencyRenderTargetDWTrue, ao.outputTargetInternal];
+  const released = [];
+  for (const rt of [...targets, input, output, ao.depthTexture]) rt.addEventListener('dispose', () => released.push(rt));
+  ao.releaseTargets();
+  ao.reuseWorld = true;
+  ao.render(renderer, input, output);
+  ao.render(renderer, input, output);
+  assert.ok(ao.frame > 0);
+  ao.releaseTargets();
+  assert.equal(released.length, 0, 'skip release while the output can be borrowed');
+  ao.reuseWorld = false;
+  ao.releaseTargets();
+  ao.releaseTargets();
+  assert.equal(released.length, targets.length);
+  assert.ok(targets.every(rt => released.includes(rt)));
+  ao.render(renderer, input, output);
+  assert.equal(ao.frame, 0);
+  assert.equal(ao.needsFrame, false);
+  ao.releaseTargets();
+  assert.equal(released.length, 2 * targets.length);
+});

@@ -320,7 +320,20 @@ export class WorldAOPass extends N8AOPostPass {
     if (m) o.visible = o.visible && ((m.transparent && !m.depthWrite && !o.userData.treatAsOpaque) || !!o.userData.cannotReceiveAO);
   };
 
+  releaseTargets() {
+    // The direct pass temporarily borrows the composer's output. Never
+    // dispose it or the shared world depth. Three recreates private
+    // attachments on the first bind after reactivation.
+    if (!this._usedTargets || this.reuseWorld) return;
+    for (const target of [this.readTargetInternal, this.writeTargetInternal, this.accumulationRenderTarget,
+      this.depthDownsampleTarget, this.transparencyRenderTargetDWFalse, this.transparencyRenderTargetDWTrue,
+      this.outputTargetInternal]) target?.dispose();
+    this._usedTargets = false;
+    this.firstFrame();
+  }
+
   render(renderer, input, output) {
+    this._usedTargets = true;
     const xr = renderer.xr.enabled, auto = renderer.autoClear;
     const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
     // N8AO 2.0.1 normally composites to a private image then samples it
@@ -629,6 +642,9 @@ export class Renderer {
     const on = (k) => s[k] !== false;
     const previous = this.features;
     const f = this.features = this.computeFeatures();
+    // A manual upscaler can keep the same resolution on Low, so resize
+    // alone may retain every AO buffer. Leave temporary feature cuts warm.
+    if (s.quality === 0 && s.qualityAuto === false && !f.ao && !this.benchRunning) this.aoPass.releaseTargets();
     if (f.ao && previous?.ao !== f.ao) this.aoPass.setQualityMode(f.ao);
     if (f.ao && this.aoPass.configuration.halfRes !== !!f.aoHalf) this.aoPass.configuration.halfRes = !!f.aoHalf;
     const bloomOn = !!f.bloom && on('fxBloom');
