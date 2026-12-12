@@ -303,6 +303,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #scope .breath i { display: block; height: 100%; transform-origin: left; background: var(--fg); }
 @media (max-width: 670px) and (min-aspect-ratio: 2/3) {
   /* The health and inventory rows can meet under the centre on short screens. */
+  #scope.on ~ #fps { max-width: calc(50vw - 74px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   #scope .readout { top: auto; bottom: 3px; transform: translateX(-50%); font-size: 11px; }
 }
 
@@ -331,7 +332,41 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #scoreboard .sbfoot { display: flex; gap: 28px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font: 700 11px var(--font); letter-spacing: 0.2em; color: var(--faint); }
 #scoreboard .sbfoot b { color: var(--fg); font-size: 15px; margin-left: 6px; letter-spacing: 0.04em; }
 
+/* Fit both full teams while Tab is held, stacking them on tall, narrow screens. */
+@media (max-width: 800px), (max-height: 500px) {
+  #scoreboard { width: min(96vw, 1000px); padding: 9px 12px; }
+  #scoreboard .sbhead { margin-bottom: 5px; }
+  #scoreboard .mname, #scoreboard .mtime, #scoreboard h3 b { font-size: 19px; letter-spacing: .06em; }
+  #scoreboard .mname span { font-size: 10px; letter-spacing: .08em; margin-left: 7px; }
+  #scoreboard .cols { gap: 10px; }
+  #scoreboard h3 { margin-bottom: 2px; padding-bottom: 1px; font-size: 11px; }
+  #scoreboard table { font-size: 14px; line-height: 15px; }
+  #scoreboard th, #scoreboard .sbfoot { color: var(--dim); }
+  #scoreboard tr.dead td { opacity: .6; }
+  #scoreboard th { font-size: 9px; letter-spacing: .07em; }
+  #scoreboard th, #scoreboard td { padding: 1px 2px; }
+  #scoreboard td.nm { gap: 4px; }
+  #scoreboard .sbfoot { margin-top: 6px; padding-top: 5px; gap: 12px; font-size: 10px; letter-spacing: .08em; }
+  #scoreboard .sbfoot b { font-size: 12px; }
+}
+@media (max-width: 560px) and (min-height: 500px) {
+  #scoreboard .cols { grid-template-columns: 1fr; }
+  #scoreboard .sbfoot { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+}
+/* Preserve all player names, scores, kills and deaths in very small windows. */
+@media (max-width: 475px) and (max-height: 499px), (max-height: 299px) {
+  #scoreboard { padding: 5px 8px; }
+  #scoreboard .mname, #scoreboard .mtime, #scoreboard h3 b { font-size: 14px; }
+  #scoreboard table, #scoreboard td.rk { font-size: 12px; line-height: 12px; }
+  #scoreboard th, #scoreboard td { padding: 0 1px; }
+  #scoreboard .sbfoot, #hud.sbon #fps { display: none; }
+}
+@media (max-width: 420px) and (max-height: 499px) {
+  #scoreboard:not(.ffa) tr > :nth-child(n+6) { display: none; }
+}
+
 #fps { position: absolute; right: 10px; bottom: 6px; font: 11px monospace; color: rgba(255, 255, 255, 0.6); text-shadow: 0 1px 2px #000; }
+#fps:not(:empty) { background: var(--panel2); padding-inline: 4px; color: rgba(255, 255, 255, .8); }
 
 /* =====================================================================================
    MENUS
@@ -669,6 +704,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   #hud #banner .small { display: none; }
 }
 @media (max-width: 520px), (max-height: 350px) {
+  #fps { bottom: 1px; }
   #health, #ammo { bottom: 16px; min-width: 0; width: min(42vw, 180px); }
   #health { left: 12px; }
   #health .hp { min-width: 38px; font-size: 28px; }
