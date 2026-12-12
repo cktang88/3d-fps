@@ -127,6 +127,7 @@ export class FrameRecovery {
     } finally {
       this.retrying = false;
       this.resetClock();
+      g.perf?.timing?.watchFirstFrame?.();
     }
   }
 }

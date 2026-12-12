@@ -241,6 +241,7 @@ export class Menu {
       if (act === 'inspect') g.requestInspect();
       this.close();
       g.paused = false;
+      g.perf?.timing?.watchFirstFrame?.();
     } catch (error) {
       if (document.pointerLockElement === g.canvas) g.input.unlock();
       if (error?.name === 'AbortError') status.textContent = 'CANCELLED · SELECT MODE';

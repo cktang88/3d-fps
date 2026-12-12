@@ -222,7 +222,7 @@ test('only a current worker alert can recover a lost callback without input', as
     for (const [key, cb] of [...pending]) if (pending.delete(key)) cb(now);
   };
   const alert = (extra = {}) => timing.watch.onmessage({ data: {
-    phase: 'waitingForFrame', at: timing.matchAt + now, frame: g.frame, observedGapMs: 5000, ...extra,
+    phase: 'waitingForFrame', at: timing.watchSince + now, frame: g.frame, observedGapMs: 5000, ...extra,
   } });
   tick();
   alert(); // a stale report received just after a healthy callback
@@ -232,7 +232,7 @@ test('only a current worker alert can recover a lost callback without input', as
   assert.ok(!('historical' in timing.report().lastUnresponsiveFrame));
   alert({ phase: 'render' });
   alert({ response: 'progress' });
-  alert({ at: timing.matchAt - 1 });
+  alert({ at: timing.watchSince - 1 });
   alert({ frame: g.frame - 1 });
   g.paused = true; alert(); g.paused = false;
   assert.equal(pending.size, 1);
@@ -275,6 +275,39 @@ test('only a current worker alert can recover a lost callback without input', as
   window.dispatchEvent(new Event('pointerdown'));
   tick();
   assert.equal(pending.size, 1, 'fresh input still recovers the loop');
+
+  // A first callback lost on tab return must not require an earlier
+  // finished frame, and the gap is never a simulation sample.
+  g.match = { state: 'live' };
+  const markers = [];
+  timing.watch.postMessage = data => markers.push(data);
+  for (const wake of [
+    () => document.dispatchEvent(new Event('resume')),
+    () => { timing.reset(); timing.watchFirstFrame(); },
+    () => { timing.begin(); timing.newMatch(); timing.finish(); },
+  ]) {
+    wake();
+    assert.equal(markers.at(-1), g.frame * 8 + 4);
+    const frames = timing.frames;
+    pending.clear();
+    now += 5100;
+    alert({ at: timing.watchSince - 1 });
+    assert.equal(pending.size, 0, 'earlier wait on the same frame');
+    alert();
+    tick(); tick();
+    assert.equal(pending.size, 1);
+    assert.equal(calls.at(-1), 0);
+    assert.equal(timing.frames, frames);
+    assert.equal(timing.firstWait, null);
+  }
+  timing.reset();
+  timing.watchFirstFrame();
+  g.paused = true;
+  timing.reset();
+  assert.equal(markers.at(-1), -1);
+  now += 6000;
+  alert();
+  assert.equal(pending.size, 1);
 });
 
 test('an input probe preserves slow benchmark frames and recovers two missing callbacks', async t => {

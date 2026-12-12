@@ -42,9 +42,10 @@ export class FrameStalls {
           // The worker can also deliver a previous session's saved report
           // or a later response. Only probe a wait we can still observe.
           if (historical || data.phase !== 'waitingForFrame' || data.response || data.frame === this.probedFrame ||
-              !(data.at >= this.matchAt && data.observedGapMs >= 5000)) return;
-          const end = this.end;
-          const current = () => this.watch === worker && end != null && this.end === end && performance.now() - end >= 5000
+              !(data.at >= this.watchSince && data.observedGapMs >= 5000)) return;
+          const end = this.end ?? this.firstWait;
+          const current = () => this.watch === worker && end != null && (this.end ?? this.firstWait) === end
+            && performance.now() - end >= 5000
             && data.frame === this.frame && data.frame === game.frame
             && this.lastHang.at === data.at && !this.lastHang.response
             && game.started && !game.paused && !game._benchRunning && !document.hidden
@@ -63,7 +64,7 @@ export class FrameStalls {
   }
 
   newMatch() {
-    this.matchAt = Date.now();
+    this.watchSince = Date.now();
     this.probedFrame = null;
     // Setup can change the pending mode before a launch is confirmed.
     this.mode = this.game.mode?.key;
@@ -81,9 +82,23 @@ export class FrameStalls {
   }
 
   reset() {
-    if (this.start != null) this.watch?.postMessage(-1);
+    if (this.start != null || this.firstWait != null) this.watch?.postMessage(-1);
     this.nextCounters = 0;
-    this.start = this.renderStart = this.end = null;
+    this.start = this.renderStart = this.end = this.firstWait = null;
+  }
+
+  // On Play or wake there is no completed sample to monitor yet.
+  // Keep this wait separate so it cannot count as a rendered frame.
+  watchFirstFrame() {
+    const g = this.game;
+    if (!this.watch || this.start != null || this.firstWait != null || !g.started ||
+        g.match?.state !== 'live' || g.paused || g._benchRunning || g.recovery?.blocked ||
+        document.hidden || window.__qaFixedDt != null || window.__qaSkipRender) return;
+    this.frame = g.frame;
+    this.probedFrame = null;
+    this.firstWait = performance.now();
+    this.watchSince = Date.now();
+    this.watch.postMessage(g.frame * 8 + 4);
   }
 
   // Capture game state now, before a later menu change or respawn. Export
@@ -137,6 +152,7 @@ export class FrameStalls {
         sendCounters(g, this.watch);
       }
     }
+    this.firstWait = null;
     this.start = this.stageStart = now;
     this.renderStart = this.end = null;
     this.beforePrograms = g.renderer.renderer.info.programs?.length ?? 0;
@@ -168,7 +184,12 @@ export class FrameStalls {
 
   finish() {
     const g = this.game;
-    if (this.renderStart == null || g.paused || !g.started) return this.reset();
+    if (this.renderStart == null || g.paused || !g.started) {
+      // A live Range reset can clear the sample in the middle of update.
+      this.reset();
+      this.watchFirstFrame();
+      return;
+    }
     this.end = performance.now();
     this.frame = g.frame;
     // The read can finish during the gap before the next callback.

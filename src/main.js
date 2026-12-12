@@ -133,6 +133,7 @@ async function boot() {
     if (document.hidden) return;
     lastCallback = performance.now();
     schedule();
+    timing?.watchFirstFrame?.();
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) game.audio?.pausePendingActions?.();

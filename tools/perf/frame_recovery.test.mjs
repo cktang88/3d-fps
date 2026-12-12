@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { takeRetry } from '../../src/core/GraphicsRetry.js';
+import { BootCompileTimeout } from '../../src/render/BootCompile.js';
 import { FrameRecovery } from '../../src/render/FrameRecovery.js';
 
 // Use the real animation loop and Menu.play, with a virtual canvas and lock.
@@ -137,6 +138,52 @@ test('recoverable frame failures and WebGL loss keep a single loop and a usable 
   assert.equal(reloads, 0);
   panel.reload.onclick();
   assert.equal(reloads, 1);
+});
+
+test('boot stops before opening the menu on shader timeout or early context loss', async t => {
+  globalThis.window = {};
+  const { Game } = await import('../../src/game/Game.js');
+  const logs = t.mock.method(console, 'error', () => {});
+  let ready, lost;
+  t.mock.method(Game.prototype, 'init', function () {
+    this.input = { clear() {} };
+    this.renderer = { resetFrameTiming() {}, renderer: { getContext: () => ({ isContextLost: () => lost }) } };
+    return ready.promise;
+  });
+  const frame = globalThis.requestAnimationFrame = t.mock.fn();
+  for (const reason of ['timeout', 'cancelled', 'lost']) {
+    const canvas = new EventTarget(), remove = t.mock.fn();
+    let panel;
+    globalThis.window = new EventTarget();
+    globalThis.addEventListener = window.addEventListener.bind(window);
+    globalThis.document = Object.assign(new EventTarget(), {
+      body: { appendChild(el) { panel = el; } }, createElement: () => new Dialog(),
+      getElementById: id => id === 'game' ? canvas : { querySelector: () => ({}), remove },
+    });
+    ready = Promise.withResolvers();
+    lost = false;
+    await import('../../src/main.js?startupFailure=' + reason);
+    const game = window.__game;
+    // Check both early returns independently, before the browser dispatches
+    // its loss event. The compile can cancel or the context can go stale later.
+    lost = reason === 'lost';
+    if (reason === 'timeout') ready.reject(new BootCompileTimeout());
+    else ready.resolve(reason !== 'cancelled');
+    await new Promise(setImmediate);
+    if (reason === 'timeout') {
+      assert.match(panel.html, /Graphics startup timed out/);
+    } else {
+      assert.equal(panel, undefined);
+      canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+      assert.match(panel.html, /Graphics connection lost/);
+    }
+    assert.ok(game.recovery.blocked && panel.low && panel.reload && !panel.retry);
+    assert.equal(game.menu, undefined, reason);
+    assert.equal(remove.mock.callCount(), 0, reason);
+    assert.equal(frame.mock.callCount(), 0, reason);
+  }
+  assert.equal(logs.mock.callCount(), 1);
+  assert.ok(logs.mock.calls[0].arguments[0] instanceof BootCompileTimeout);
 });
 
 test('Low retry survives startup loss and beforeunload once, even without web storage', async t => {
