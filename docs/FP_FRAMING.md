@@ -12,7 +12,30 @@ They were measured on a 10% grid. The images are not redistributed: fetch them a
 `https://store.steampowered.com/api/appdetails?appids=<id>&filters=screenshots`. Measurements are given as % of screen width (x, from the left) and height (y, from the top), with the
 crosshair at (50%, 50%).
 
+### December 2026 gameplay check
+
+[Current in-game captures](screenshots/framing.webp) show the resting M4, a sidearm inspection,
+the AWM during its inward turn and the VSS at full zoom. These are 800×450 production renders.
+
+For the resting pose we compared first-person frames from [CS2](https://store.steampowered.com/app/730/),
+[Call of Duty](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/42680/ss_2a821fdedb4103bc768c8c9d6d4e2e83c0e355f6.600x338.jpg?t=1788479870)
+and [Battlefield 6](https://store.steampowered.com/app/2807960/) using screen coordinates. Individual
+captures may use custom settings. They show silhouette placement. The original camera parameters are unknown.
+The M4 forward marker moved from about 56% to 59% across the frame and from 58% to 61% down.
+The offset decreases on narrow screens and fades out during zoom. The VSS needs extra space on
+the right when moving sideways. Run `node tools/qa/carry_framing_motion.mjs` to replay those checks.
+
+We also reviewed the turn and pause in two VALORANT cosmetics clips
+([first](https://valorant.dyn.riotcdn.net/x/videos/release-13.11/86cde36e-4ab1-7a46-9b90-23a2c3690d53_default_universal.mp4),
+[second](https://valorant.dyn.riotcdn.net/x/videos/release-13.11/d9fe3b9b-6d9e-451f-84bd-b85d7f91a106_default_universal.mp4)).
+Ironline uses its own animation curves, geometry and materials. No reference frames are shipped.
+
 ## 2. Camera
+
+The world slider is horizontal at 16:9. Wider screens keep the same vertical field and reveal more at
+the sides. From 16:9 to 4:3 the horizontal angle stays fixed. Taller windows use the vertical angle at
+4:3. The separate foreground slider always measures vertical degrees. A collapsed window keeps the
+previous usable projection. The renderer limits each output dimension to the maximum texture size.
 
 | | Value | Notes |
 |---|---|---|
@@ -114,9 +137,11 @@ How these numbers are used in the game:
 * **Sprint carry.** Only the bounce of the template Run loop is kept (its pose relative to frame 0). The carry pose is
   ours: `FP_TUNE.sprintPose`, rotating about the sight/receiver point so the stock never swings into the face. The
   rifle sits low in the lower right, canted, muzzle down-left, and stays partly in frame.
-* **Inspect (I).** `INSPECT_RIFLE / INSPECT_PISTOL` (3.2 s): the gun swings out in front with its left side to the eye,
-  then rolls over to show the ejection-port side and settles back. An interrupted inspect (fire, aim, sprint, reload)
-  fades out instead of popping.
+* **Inspect (I).** The 3.2-second clip turns inward, rolls through the light and settles. The maximum
+  yaw is 27° on long models and 35° on sidearms. Each wrist stays with its glove. The two-bone solver
+  in `FPSleeves.js` reconstructs each shoulder from the camera pose and limits the wrist angle.
+  The cloth at the open end takes up the remaining slack. Cancelling or restarting blends the
+  model and both arms from the pose on screen. The pause menu also offers **Inspect weapon**.
 * **Pistol recoil (visual).** Separate stiff, under-damped flip springs about the grip: about 9° (P226) and 13°
   (M1911) at the hip, about half that aimed, plus a little roll into the wrist and a push back. Every shot runs a
   0.11 s slide cycle (fast back, slower return), and the slide locks back on the last round.

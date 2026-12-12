@@ -145,7 +145,7 @@ passes) is the other main-thread cost.
 | | Low | Medium | High | Ultra |
 |---|---|---|---|---|
 | pixel ratio cap (internal, with FSR) | 0.75 | 1 | 1.5 | 2 |
-| auto upscaling (first boot) | FSR Performance | FSR Balanced | FSR Quality | (manual only) |
+| automatic upscaling by preset | FSR Performance | FSR Balanced | FSR Quality | Off |
 | sun shadow map | 1024, 1-tap PCF | 2048 | 4096 | 4096 |
 | N8AO | off | Low, half-res | Medium, half-res | High, full-res |
 | bloom mip levels / god-ray samples | 4 / off | 5 / 32 | 7 / 48 | 7 / 48 |
@@ -155,7 +155,13 @@ passes) is the other main-thread cost.
 | material unify pass | lite | full | full | full |
 | ambience particles / rain | 0.4x / 500 | 0.65x / 2200 | 1x / 4000 | 1.25x / 6000 |
 
-The table is `QUALITY_PRESETS` in `src/render/Renderer.js` (the source of truth).
+Most rendering features come from `QUALITY_PRESETS` in `src/render/Renderer.js`. Choose **Auto** to
+restore the GPU tier. Any explicit upscaling choice is preserved. Apple Auto disables both foreground
+probe and shadow. Particle scale and density come from `Ambience.js` and `Weather.js`. Weather changes
+on the next update. Texture resolution changes require a reload when the settings notice appears.
+
+The menu benchmark runs between matches and uses temporary settings. Hiding the tab interrupts it.
+Camera fields and display limits are documented in [First-person framing](FP_FRAMING.md#2-camera).
 
 ## Rules for new content
 
