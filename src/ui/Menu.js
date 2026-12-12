@@ -48,8 +48,8 @@ export function loadSettings() {
       for (const key of ['invertY', 'toggleAds', 'holdCrouch']) {
         if (typeof merged[key] !== 'boolean') merged[key] = DEFAULT_SETTINGS[key];
       }
-      if (!WEAPONS[merged.loadout.primary]) merged.loadout.primary = 'm4';
-      if (!WEAPONS[merged.loadout.secondary]) merged.loadout.secondary = 'p226';
+      if (!PRIMARY_LIST.includes(merged.loadout.primary)) merged.loadout.primary = DEFAULT_SETTINGS.loadout.primary;
+      if (!SECONDARY_LIST.includes(merged.loadout.secondary)) merged.loadout.secondary = DEFAULT_SETTINGS.loadout.secondary;
       // A missing map needs its own writable object. Individual slots can intentionally be null.
       const attachments = s.loadout?.attachments;
       if (!attachments || typeof attachments !== 'object' || Array.isArray(attachments)) merged.loadout.attachments = {};

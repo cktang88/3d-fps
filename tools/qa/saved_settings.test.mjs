@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { Match } from '../../src/game/Match.js';
+import { PRIMARY_LIST, SECONDARY_LIST } from '../../src/game/weapons/WeaponDefs.js';
 
 globalThis.window = {};
 const hooks = registerHooks({ load: (url, ctx, next) => url.endsWith('.css')
@@ -76,6 +77,26 @@ test('unknown upscaling modes fall back to Off without changing Auto or saved sl
       assert.equal(s.upscaling, valid.includes(upscaling) ? upscaling : 'off');
       assert.deepEqual([s.upscalingAuto, s.renderScale, s.sharpness], [upscalingAuto, 0.77, 0.83]);
     }
+  }
+});
+
+test('saved model IDs must belong to their slot without resetting other preferences', () => {
+  const attachments = { ak: { optic: null }, m1911: { optic: 'reddot' } };
+  const check = (primary, secondary, expectedPrimary, expectedSecondary) => {
+    saveSettings({ loadout: { primary, secondary, attachments }, career: { xp: 1425 }, sensitivity: 2.5 });
+    const s = loadSettings();
+    assert.deepEqual(s.loadout, { primary: expectedPrimary, secondary: expectedSecondary, attachments });
+    assert.deepEqual([s.career.xp, s.sensitivity], [1425, 2.5]);
+  };
+  const defaults = DEFAULT_SETTINGS.loadout;
+  for (const primary of PRIMARY_LIST) {
+    for (const secondary of SECONDARY_LIST) check(primary, secondary, primary, secondary);
+  }
+  check('m1911', 'm1911', defaults.primary, 'm1911');
+  check('ak', 'ak', 'ak', defaults.secondary);
+  check('p226', 'm4', defaults.primary, defaults.secondary);
+  for (const invalid of ['constructor', '__proto__', ['ak'], ['m1911'], null, {}]) {
+    check(invalid, invalid, defaults.primary, defaults.secondary);
   }
 });
 
