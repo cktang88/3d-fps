@@ -27,7 +27,9 @@ physics.step(1 / 60);
 const windows = level.windows.filter((w) => w.vaultable);
 const groundWindows = windows.filter((w) => w.y0 === 0);
 const stairs = level.stairsAudit;
-assert(level.doors.length >= 27 && windows.length >= 22 && stairs.length >= 4, 'Depot opening/flight registry is incomplete');
+const ramps = stairs.filter((s) => s.ramp);
+assert(level.doors.length >= 27 && windows.length >= 22 && stairs.length >= 6 && ramps.length === 2,
+  'Depot opening/flight registry is incomplete');
 const failures = [];
 let checks = 0;
 function check(name, fn) {
@@ -148,12 +150,41 @@ function climbAndReturn(dt, stair) {
   throw Error('Could not descend to foot, stopped at ' + format(player.position));
 }
 
+// Two walkable levels share the same XZ coordinates. Check the full deck under
+// the canopy and the independent ground routes through the steel supports.
+function walkYard(dt, from, dir, distance, deck = 0) {
+  start(dt, from, dir);
+  for (let i = 0; i < (distance / 3 + 1) / dt; i++) {
+    tick(dt, forward);
+    const p = player.position;
+    if (deck && Math.abs(p.z) < 4.5) assert(Math.abs(p.y - deck) < 0.1, 'Left the raised deck');
+    if (!deck) assert(p.y < 0.3, 'Unexpected climb in the underpass');
+    if (p.clone().sub(from).dot(dir) >= distance && player.grounded) {
+      assert(player.health === player.maxHealth && p.y < 0.3 && player.canStand(), 'Unstable yard exit');
+      return;
+    }
+  }
+  throw Error('Yard route stopped at ' + format(player.position));
+}
+
 function label(o) { return o.name + ' (' + format(V(o.x, o.y0, o.z)) + ')'; }
 for (const hz of rates) {
   for (const door of level.doors) for (const direction of [-1, 1]) {
     check(`${hz} Hz door ${label(door)} direction ${direction}`, () => crossOpening(1 / hz, door, direction));
   }
   for (const s of stairs) check(`${hz} Hz stairs ${s.name}`, () => climbAndReturn(1 / hz, s));
+  const x = ramps[0].start[0];
+  const span = V(...ramps[0].start).distanceTo(V(...ramps[1].start));
+  for (const r of ramps) for (const offset of [-0.75, 0, 0.75]) {
+    const from = V(...r.start).add(V(offset, 0, 0));
+    check(`${hz} Hz bridge from ${r.name} offset ${offset}`, () =>
+      walkYard(1 / hz, from, V(r.dir[0], 0, r.dir[1]), span - 0.2, r.top));
+  }
+  for (const z of [-7, 3.8]) for (const sign of [-1, 1]) {
+    check(`${hz} Hz underpass z=${z} direction ${sign}`, () =>
+      walkYard(1 / hz, V(x - sign * 3.3, 0.05, z), V(sign, 0, 0), 6.4));
+  }
+  check(`${hz} Hz enter open container`, () => walkYard(1 / hz, V(x, 0.05, -6.6), V(0, 0, 1), 5.5));
   check(`${hz} Hz crawl under warehouse stairs`, () => crawlUnderStairs(1 / hz));
   for (const w of windows) for (const offset of [0, -0.2, 0.2]) {
     check(`${hz} Hz window exit ${label(w)} offset ${offset}`, () => crossOpening(1 / hz, w, 1, offset));
@@ -182,6 +213,7 @@ const buildings = {
   'pump house': [[15, 0, -16]],
   'guard tower': [[-48, 4.2, -40]],
   'loading dock': [[13, 1.2, -24.5]],
+  'yard bridge': ramps.map((s) => s.landing),
 };
 for (const [name, targets] of Object.entries(buildings)) {
   for (const point of targets) check('Detour ' + name + ' ' + point, () => {
@@ -198,5 +230,5 @@ for (const d of level.doors) check('Detour door ' + label(d), () => {
   assert(length <= 3.5, `2 m door crossing takes ${length.toFixed(1)} m, likely a detour`);
 });
 
-console.log(`${checks - failures.length}/${checks} checks passed at ${rates.join('/')} Hz. ${level.doors.length} doors both ways, ${stairs.length} stair round trips, ${windows.length} window exits, ${groundWindows.length} window entries, ${Object.keys(buildings).length} Detour groups. Nav ${nav.inputHash()}.`);
+console.log(`${checks - failures.length}/${checks} checks passed at ${rates.join('/')} Hz. ${level.doors.length} doors both ways, ${stairs.length} stair/ramp round trips, yard bridge and underpasses, ${windows.length} window exits, ${groundWindows.length} window entries, ${Object.keys(buildings).length} Detour groups. Nav ${nav.inputHash()}.`);
 if (failures.length) process.exitCode = 1;
