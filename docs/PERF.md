@@ -338,6 +338,119 @@ Verify the slot, state and zoom samples on each trip. In a separate High 6v6 tes
 The paced runner spent 1.46 s inside updates and 34.23 s in gaps. Uncapped submission can move
 a long wait inside JavaScript. Compare both parts and keep the browser flags identical.
 
+#### Match launch and texture uploads
+
+The first-use replay now attributes WebGL image uploads to the matching bot
+model and records a 25 ms page timer through match setup. The longest timer
+gap includes both ends of the interval. A short launch can finish before
+the first callback. A timer gap measures the opportunity for other page
+work, and cannot predict input latency or when a frame reaches the screen.
+
+The two initial Low runs used 478×269 output and a 239×135 internal view.
+In the 25-image case, 739 ms of the 978 ms launch was inside WebGL uploads.
+The 37-image case spent 1,044 ms of 1,179 ms there. Neither allowed a timer
+callback. With the original images and batched preparation, the 25-image
+case gave the page ten timer callbacks with a 196 ms maximum gap. A different
+ordering of the same 37 images allowed 15 callbacks and a 314 ms maximum gap.
+
+During pre-match setup the game yields after 6 ms of texture work or, on
+software rendering, 8 MiB of newly allocated RGBA8 base levels. An individual
+driver call can exceed either threshold. The simulation waits for setup.
+Escape, hiding the page or the original 30 s deadline can abandon the
+roster and release navigation agents. Holding a movement key through Play
+still works. Completed taps and mouse motion during preparation are cleared.
+A warm launch with no expensive uploads can still complete synchronously.
+
+When the game starts on Low, unselected rigid bot models get 256 px copies via asynchronous
+bitmap resizing. Preparation stops at the first active use of a model.
+Early Play or missing browser support can leave some maps at original size.
+Shared sleeves, the selected pair and other presets retain their normal
+resolution. Switching presets in the menu does not rebuild the asset cache.
+The smaller maps can soften details close to a bot. The decoded originals
+stay available, with up to 11.25 MiB of extra decoded copies for the seven
+bot families. Selecting a model restores its originals for everyone using it,
+releases the compact copies and prevents reallocation on subsequent rounds.
+
+In four fresh Chromium pages on one SwiftShader worker the same build used either
+the original maps or the Low copies. The diagnostic set the cap before boot
+and reset the random seed to 11245 at roster creation. All four launches
+used the same 15 bots, VSS and P226, and uploaded 37 images.
+
+| Run order | Estimated RGBA8 base levels | Time in WebGL image calls | Launch | Longest gap during launch |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 139 MiB | 975.4 ms | 1,194.1 ms | 350.1 ms |
+| Low | 9.25 MiB | 3.1 ms | 132.0 ms | 132.1 ms |
+| Low | 9.25 MiB | 3.1 ms | 116.6 ms | 116.6 ms |
+| Original | 139 MiB | 513.6 ms | 714.5 ms | 158.3 ms |
+
+Timing starts after boot and stops before the first display. It includes
+synchronous driver waits but does not wait for all GPU work to finish.
+Bytes are estimates from image dimensions. The first ten updates in each
+run issued 2,506 draws and showed no change in the program count.
+The first draw still allocated 32 additional Three textures. The two compact runs
+still waited 2.02 and 2.03 seconds between callbacks. This result isolates
+one launch cost and does not establish a frame-rate improvement or fix
+a permanent freeze. Use [the paced runner](../tools/README.md#shared-qa-runner-use-this-instead-of-launching-your-own-browser),
+compare the recorded rosters and exclude hidden launches and frames.
+
+#### Late model shaders
+
+On an ordinary 48-update Low replay the match took 131 ms to launch, then
+update 2 took 4,374 ms before the first zoom. Shader queries of at least
+4 ms accounted for 4,338 ms of that update. The program count rose by
+four at update 2, one at 10 and two at 21. The original replay recorded
+counts and elapsed time. Follow-up instrumentation also recorded each
+new program key, its object and its camera.
+
+The loader compiled the models present when the first actor pass began.
+A model that finished streaming later could need a new world shader the
+first time a bot entered view. In a test build we delayed optional downloads
+by 3.85 seconds, kept the same roster seed and compared 24 updates in
+Chromium with SwiftShader. All seven additions belonged to world props.
+Both runs issued 5,727 draws with matching per-frame counts and input.
+
+| Measurement | First pass only | With late shader preparation |
+| --- | ---: | ---: |
+| Page load | 18.502 s | 18.521 s |
+| New programs during play | 7 | 0 |
+| Longest update | 3,176.5 ms | 57.4 ms |
+| Total time in updates | 5.030 s | 0.548 s |
+| Total callback gaps after the first submission | 6.292 s | 9.153 s |
+| Longest callback gap | 1.196 s | 1.972 s |
+| First submission through last return | 11.324 s | 9.702 s |
+
+These are single runs. The browser spent longer between callbacks in the
+second run. The measurements exclude outstanding work after the last
+return and cannot establish loader responsiveness, sustained FPS or the
+cause of a permanent hang. Driver queries may block behind earlier work.
+
+At the end of loading, the game now checks which missing models arrived.
+It prepares their actual materials on detached clones under the world
+lighting, without uploading images. Remaining models get another pass
+after streaming completes and before starting a bot match. The range
+skips that wait. An interrupted launch can retry. A driver without a
+usable fence or parallel shader completion check can still defer work
+to first display.
+
+With a separate 16.5 s artificial download delay, seven programs were
+prepared after the menu appeared. Play took 7.415 s including the rest
+of streaming, with 256 timer callbacks and a 173 ms maximum gap. No new
+programs appeared during 24 updates. This run had different draw counts.
+A final 48-update replay with the 3.85 s delay confirmed only three source
+groups had loaded when the first actor pass began. The extra seven programs
+were ready before Play. All 48 updates ran with no further program additions.
+The longest update was 55.9 ms. Of the 17.01 s from first submission to
+last return, excluding the eight settling steps, 15.86 s went to callback
+waits. The worst gap lasted 2.14 s with 86 timer callbacks. The tab stayed
+visible. This is still a serious presentation delay on software rendering.
+Three reported 38 net additional textures over five updates in the first
+trip and no net change in any of the second trip's 24 updates. These
+counters exclude settling and cannot rule out a leak over longer matches.
+
+The artificial delays and shader tracing were confined to test builds.
+Run `node --test tools/perf/{prepare_frame,match_wait}.test.mjs` to check
+the delayed and interrupted paths without relying on network timing.
+
 #### Memory and first use
 
 Run `node --expose-gc tools/perf/profile_models.mjs` in a fresh process with Node 24.
@@ -502,6 +615,22 @@ took 227 ms in the menu, including one 79 ms call. These measurements show the s
 in when work runs. They do not establish a stable speedup. Disabling diagnostic checks
 left the first M4 update at 1,015 ms with waiting shifted to uniform discovery, so
 the game keeps shader diagnostics enabled.
+
+A first selection can restore as much as 48 MiB of full-size images on Low.
+The menu prepares restored maps for the selected pair and active bot models,
+including a previous selection still visible on another actor. It checks the
+selection and the pause state between batches. On software it polls a WebGL
+fence first because one upload behind the previous draw blocked a test menu
+for 2.14 seconds. Resume never waits for this work.
+
+In two fresh Low replays with matching rosters the test first let previously
+submitted rendering finish. Selecting SCAR then staying in the menu for
+two seconds moved all 12 model uploads and three program-log reads out of the
+first update. That update took 34.5 ms versus 304.7 ms on immediate resume.
+With two previous frames still queued in a separate pair, two seconds left
+all 12 uploads for the first live frame and 5.5 seconds left none. These
+single comparisons include other rendering and driver work. Returning
+quickly can still hitch. No fixed delay is imposed by the game.
 
 An optional bot model that failed to download used to leave the actor empty-handed.
 If the player then selected that model successfully, the next bot respawn could
