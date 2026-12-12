@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { foregroundDetail } from '../../render/ForegroundDetail.js';
 import { skipEmptyBatches } from '../../render/BatchDraws.js';
 import { keepOriginalMaps } from '../../render/BotTextures.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -214,7 +215,9 @@ export class ViewModel {
       sh.bias = -0.0004; sh.normalBias = 0.012; sh.radius = 2.5;
       // Both the composer and the output-resolution pass render this scene. Request
       // the map just before Three collects the lights, without a second model draw.
-      s.onBeforeRender = (renderer) => {
+      s.onBeforeRender = (renderer, scene, camera, target) => {
+        const low = this.lightQ === 0 && !this.vmSun.castShadow && !this._inspectWeight && camera === this.viewCam;
+        this.rig?.detail?.(camera, low ? target : null);
         if (this.vmSun.castShadow && this.holder.visible) renderer.shadowMap.needsUpdate = true;
       };
     }
@@ -709,6 +712,7 @@ export class ViewModel {
     const prefix = opticId === 'reddot' ? 'Micro' : opticId === 'holo' ? 'Holo' : realSniper ? 'Sniper' : 'Scope';
     const srcNode = find(optics, nodeName);
     const optic = srcNode.clone(true);
+    rig.detail = foregroundDetail(optic);
     optic.position.set(0, 0, 0); optic.rotation.set(0, 0, 0);
     // Rail position: authored socket, tuned rail, or receiver top.
     const railSock = findAny(gun, ['OpticRailSocket', 'OpticRailContact']);

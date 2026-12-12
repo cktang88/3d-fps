@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { requestForegroundDetail } from '../render/ForegroundDetail.js';
 import { Renderer } from '../render/Renderer.js';
 import { prepareFrame, prepareLoadout, prepareRoster, prepareStreamedProps, waitForUploads } from '../render/PrepareFrame.js';
 import { Effects } from '../render/Effects.js';
@@ -89,6 +90,7 @@ export class Game {
     this.materials = new Materials(this.assets);
     this.level = new Level(this, this.materials);
     this.gunModels = new GunModels(this.assets);
+    const prepareDetail = s.quality === 0 ? requestForegroundDetail() : null;
     const visuals = Promise.all([
       this.assets.hdri(LEVEL_HDRI),
       this.materials.load(),
@@ -135,6 +137,7 @@ export class Game {
     this.player = new Player(this);
     this.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     this.fpcam = new FPCamera(this.renderer.camera, this.renderer.viewCamera, s);
+    prepareDetail?.(this.gunModels.src.optics);
     this.viewmodel = new ViewModel(this, this.gunModels);
     this.charTemplate = new CharacterTemplate(this.assets.models.soldier, this.gunModels, this.assets.models.soldierTac);
     this.charTemplate.camera = this.renderer.camera; // perf: render-time body LOD (Lod.DistanceLod)
