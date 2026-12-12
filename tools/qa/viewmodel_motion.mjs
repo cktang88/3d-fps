@@ -200,6 +200,17 @@ for (const hz of [30, 60, 120]) for (const slot of [0, 1]) {
   tick();
   assert.equal(g.slot, 1 - slot);
   assert.equal(w.ammo, ammo, 'visual fade committed a cancelled reload');
+  // The incoming draw starts below the frame. A missed first sample displays
+  // a bind pose on the first switch or the previous pose on a cached rig.
+  assert.equal(view.equipT, 0);
+  view.rig.root.traverseVisible((o) => {
+    if (!o.isMesh || o.material.transparent) return;
+    for (let i = 0; i < o.geometry.attributes.position.count; i++) {
+      o.getVertexPosition(i, point).applyMatrix4(o.matrixWorld).project(view.viewCam);
+      assert(Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)) >= 1,
+        label + ' incoming rig flashed on the slot handoff');
+    }
+  });
 
   // Reverse after just one frame. The root comes up almost immediately, but the
   // hand and prop need the rest of the transition before gameplay can resume.

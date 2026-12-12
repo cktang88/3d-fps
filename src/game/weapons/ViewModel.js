@@ -844,10 +844,14 @@ export class ViewModel {
       try { this.body = new PlayerBody(this.game); } catch (e) { console.warn('player body:', e.message); this.body = false; }
     }
     if (this.body) this.body.update(dt);
-    const rig = this.rig;
-    if (!rig) return;
+    if (!this.rig) return;
     this._presented = this.game.renderer.renderer.info.render.frame !== this._offFrame; // see _updateLighting
     this.time += dt;
+    this._updateRig(dt, ctx);
+  }
+
+  _updateRig(dt, ctx) {
+    const rig = this.rig;
     const w = ctx.weapon, p = ctx.player;
     const s = rig.stats;
     // Authored camera-space animation for the rifle family. Sidearms use their own pose keys.
@@ -873,7 +877,9 @@ export class ViewModel {
         this._holster = null;
         this.holsterK = 0;
         hs.onDone(!!hs.reverse);
-        if (this.rig !== rig) return;
+        // Render the incoming rig at equip time zero on this very frame.
+        // Otherwise a fresh rig flashes its bind pose, or a reused rig its last pose.
+        if (this.rig !== rig) return this._updateRig(0, { ...ctx, weapon: this.game.currentWeapon });
       }
     }
     const reloading = w.state === 'reload';
