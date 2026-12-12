@@ -89,3 +89,24 @@ for (const coalesced of [false, true]) {
   close(p.yaw / deg, -8000 * 0.022, 1e-6, 'high-rate turn');
 }
 console.log('8 kHz and coalesced input produced the same turn under uneven frame times.');
+
+// Read the actual UI bounds, exercise both endpoints and preserve saved preferences.
+const { Menu, DEFAULT_SETTINGS, loadSettings, saveSettings } = await import('../../src/ui/Menu.js');
+const menu = Object.assign(Object.create(Menu.prototype), { s: DEFAULT_SETTINGS, game: g });
+const html = menu.settingsHtml();
+let saved;
+globalThis.localStorage = { setItem: (_, data) => { saved = data; }, getItem: () => saved };
+for (const [action, min, max] of [['sensitivity', 0.2, 24], ['adsSensMult', 0.3, 4]]) {
+  assert(html.includes('data-set="' + action + '" min="' + min + '" max="' + max + '" step="0.05"'));
+}
+for (const sensitivity of [0.2, 1.6, 3.2, 6, 12, 24]) {
+  saveSettings({ ...DEFAULT_SETTINGS, sensitivity });
+  settings.sensitivity = loadSettings().sensitivity;
+  assert.equal(settings.sensitivity, sensitivity);
+  equip(0);
+  for (let i = 0; i < 60; i++) g.update(1 / 60);
+  move(100);
+  g.update(1 / 60);
+  close(yaw, 100 * 0.022 * sensitivity, 1e-5, 'saved sensitivity ' + sensitivity);
+}
+console.log('Mouse range preserved old settings and reached 52.8 degrees per 100 counts.');
