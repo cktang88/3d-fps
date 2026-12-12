@@ -216,7 +216,14 @@ export class Game {
       this._rigsLoading = Promise.resolve()
         .then(() => this.gunModels.loadRest(Bot.modelKeys))
         .then(() => this.charTemplate.prepareBotModels(Bot.modelKeys))
-        .then(() => { this._rigsReady = true; });
+        .then(() => {
+          // If the first pass started before geometry was ready, queue any
+          // fallback outside the normal roster for the same late shader pass.
+          if (this.pendingPropKeys) for (const key of this.charTemplate.botProps?.keys() ?? []) {
+            if (!Bot.modelKeys.includes(key)) this.pendingPropKeys.push(key);
+          }
+          this._rigsReady = true;
+        });
       // Init starts preparation before any Play action is awaiting it. Handle
       // a background failure and let the next attempt retry the shared work.
       this._rigsLoading.catch(error => {

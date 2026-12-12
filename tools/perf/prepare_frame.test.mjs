@@ -90,7 +90,11 @@ test('compile with world lighting, upload both player slots and defer unused bot
   otherLayer.layers.set(4);
   const fog = scene.fog = new FogExp2();
   scene.add(sun, hidden, otherLayer);
-  await prepareFrame(g, ['prop']);
+  // Geometry completed early with a fallback outside the default roster.
+  g._rigsReady = true;
+  g.charTemplate.botProps = new Map([['prop', { src: prop }]]);
+  await prepareFrame(g, ['streaming']);
+  assert.deepEqual(g.pendingPropKeys, []);
   assert.equal(depth.fog, null);
   const lights = depth.children.filter(o => o.isLight);
   assert.ok(lights.length === 1 && lights[0] !== sun && lights[0].castShadow);
@@ -174,8 +178,12 @@ test('late models finish world programs without uploading images or holding the 
   const pending = prepareStreamedProps(game);
   assert.equal(polls, 1);
   assert.equal(reads, 2);
+  game.pendingPropKeys.push('first'); // Fallback published during async link.
   await pending;
   assert.equal(polls, 2);
   assert.equal(reads, 3);
+  assert.deepEqual(game.pendingPropKeys, ['first']);
+  await prepareStreamedProps(game);
+  assert.equal(reads, 4);
   assert.deepEqual(game.pendingPropKeys, []);
 });

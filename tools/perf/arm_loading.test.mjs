@@ -326,9 +326,38 @@ test('failed optional bot models can recover without cold work on respawn', asyn
   g.match.pickSpawn = () => ({ pos: g.player.position.clone(), yaw: 0 });
   g.nav = { closest: p => p, addAgent: () => ({ teleport() {} }) };
   t.mock.method(Bot.prototype, 'pickLoadout', function () { this.weapon = new Weapon('vss', {}, this); });
+  // Geometry finished after the first shader pass. Only the published
+  // fallback can be drawn by the first roster, not its unavailable choices.
+  g.pendingPropKeys = [...Bot.modelKeys];
+  g.started = false;
+  g.paused = true;
+  g.renderer.composer = { inputBuffer: {} };
+  let compiled = 0, reads = 0;
+  const program = { program: {}, isReady: () => true, getUniforms() { reads++; } };
+  Object.assign(g.renderer.renderer, {
+    extensions: { has: () => true },
+    properties: { get: () => ({ currentProgram: program }) },
+    getRenderTarget() {}, getActiveCubeFace() {}, getActiveMipmapLevel() {}, setRenderTarget() {},
+    compile(root, camera, scene) {
+      assert.ok(!g.started && !g.bots.length);
+      assert.ok(camera === g.renderer.camera && scene === g.renderer.scene);
+      const fallback = root.children[0];
+      assert.equal(root.children.length, 1);
+      assert.ok(fallback !== models.src.awm && fallback.name === models.src.awm.name);
+      compiled++;
+      return [fallback.getObjectByProperty('isMesh', true).material];
+    },
+  });
   await g._prepareRigs();
   const warm = lodStats.n;
   await g.startMatch('tdm');
+  g.nav.removeAgent = () => {};
+  g.started = false;
+  assert.equal(g.startMatch('tdm'), undefined, 'rematch queued another shader pass');
+  assert.equal(compiled, 1);
+  assert.equal(reads, 1);
+  assert.deepEqual(g.pendingPropKeys, []);
+  g.paused = false;
   const bot = g.bots[0], fallback = bot.model.weaponObj;
   assert.ok(fallback && bot.weapon.id === 'vss' && !models.has(['vss']));
   assert.equal(lodStats.n, warm);

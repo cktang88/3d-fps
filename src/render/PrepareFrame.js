@@ -46,9 +46,11 @@ export async function prepareFrame(game, keys) {
   // software drivers compileAsync can complete long before the GPU.
   await waitForUploads(gl);
   // Props reuse the same materials and attributes after geometry batching.
-  // Compile only the bot choices which have finished streaming.
+  // Once geometry is ready, use the published roster. Its only visual
+  // can be a fallback outside the usual model list.
+  const roster = game._rigsReady ? charTemplate.botProps?.keys() : null;
   game.pendingPropKeys = [];
-  for (const key of keys) {
+  for (const key of roster ?? keys) {
     const source = game.gunModels.src[key];
     if (!source) { game.pendingPropKeys.push(key); continue; }
     // Only compile the shaders. Uploading every optional texture would
@@ -85,7 +87,7 @@ export async function prepareFrame(game, keys) {
 export async function prepareStreamedProps(game, current = () => true, launchDeadline) {
   const keys = game.pendingPropKeys;
   if (!keys?.length || !current()) return;
-  const group = new THREE.Group(), remaining = [];
+  const group = new THREE.Group(), remaining = [], count = keys.length;
   for (const key of keys) {
     const source = game.gunModels.src[key];
     if (source) group.add(source.clone());
@@ -133,7 +135,8 @@ export async function prepareStreamedProps(game, current = () => true, launchDea
       }
     }
   }
-  if (current()) game.pendingPropKeys = remaining;
+  // A fallback can join the queue while this pass waits for the driver.
+  if (current()) keys.splice(0, count, ...remaining);
 }
 
 // Three r186's depth pass keeps the world's active lights but drops fog.
