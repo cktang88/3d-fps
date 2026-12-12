@@ -67,7 +67,12 @@ export async function inputFixture(ids) {
     document.dispatchEvent(new Event('pointerlockchange'));
   }
   lock(true);
-  const key = (code, down) => keyboard.dispatchEvent(Object.assign(new Event(down ? 'keydown' : 'keyup'), { code }));
+  const key = (code, down, timeStamp = g.time * 1000) => {
+    // Use the simulated clock, independent of how fast CI replays the match.
+    const event = Object.assign(new Event(down ? 'keydown' : 'keyup'), { code });
+    Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+    return keyboard.dispatchEvent(event);
+  };
   const mouse = (button, down) => (down ? canvas : keyboard).dispatchEvent(
     Object.assign(new Event(down ? 'mousedown' : 'mouseup'), { button }));
   function tap(code) { key(code, true); key(code, false); }

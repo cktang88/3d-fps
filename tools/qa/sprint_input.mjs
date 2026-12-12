@@ -5,8 +5,27 @@ import { inputFixture } from './input_fixture.mjs';
 
 const { g, input, p, events, equip, key, tap, mouse, blur, lock } = await inputFixture(['m4', 'p226']);
 
-for (const hz of [30, 60, 120]) {
+for (const hz of [30, 60, 120, 144, 240]) {
   const tick = (count = 1) => { for (let i = 0; i < count; i++) g.update(1 / hz); };
+  // One delayed frame can contain several events. The press interval decides
+  // whether this is a double tap, independent of the simulated frame duration.
+  for (const ms of [120, 299, 300, 900]) {
+    equip(); tick(hz);
+    key('KeyW', true);
+    key('ShiftLeft', true, 1000); key('ShiftLeft', false, 1080);
+    if (ms >= 300) tick();
+    key('ShiftRight', true, 1000 + ms); tick();
+    assert(p.sprinting && p.tacSprint === (ms < 300), `${hz} Hz mishandled taps ${ms} ms apart`);
+  }
+  for (const loss of ['blur', 'pause']) {
+    equip(); tick(hz);
+    key('KeyW', true); tap('ShiftLeft'); tick();
+    if (loss === 'blur') blur();
+    else { lock(false); tick(5 * hz); lock(true); }
+    key('KeyW', true); key('ShiftLeft', true); tick();
+    assert(p.sprinting && !p.tacSprint, `${hz} Hz carried a sprint tap across ${loss}`);
+  }
+
   function sprint(slot = 0) {
     const w = equip(slot);
     tick(hz * 2);

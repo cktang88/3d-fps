@@ -237,7 +237,9 @@ export class Player {
     // --- Sprint / tactical sprint (double tap) ---
     const movingForward = cmd.moveY > 0.5;
     if (cmd.sprintPressed) {
-      if (this.time - this.lastSprintTap < 0.3 && this.tacSprintTime > 0.5) this.tacSprint = true;
+      // Browser input has precise press times. Direct replays only have simulation ticks.
+      const doubleTap = cmd.sprintDoubleTap ?? (this.time - this.lastSprintTap < 0.3);
+      if (doubleTap && this.tacSprintTime > 0.5) this.tacSprint = true;
       this.lastSprintTap = this.time;
     }
     const wantSprint = cmd.sprint && movingForward && !cmd.aim && !this.crouching && !weapon?.blocksSprint();

@@ -38,6 +38,7 @@ export class Input {
     this.mouseDX = 0;
     this.mouseDY = 0;
     this.wheel = 0;
+    this.resetSprintTaps();
     this.sprintTap = false;
     this.returnAction = null;
     this.wasCleared = false;
@@ -45,21 +46,32 @@ export class Input {
     this.enabled = true;
     this.onLockChange = null;
 
+    const active = () => this.enabled && document.pointerLockElement === element && !document.hidden;
     addEventListener('keydown', (e) => {
       // Let the menu own keyboard focus and keep its shortcuts out of the next frame of play.
-      if (!this.locked) return;
-      if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
-      if (!this.enabled || e.repeat) return;
-      this._press(e.code);
+      if (!active()) return;
+      // Ctrl is also crouch and left Alt is walk. Keep a bound chord such as
+      // Ctrl+S from opening a browser dialog while those controls are held.
+      const modifier = (e.ctrlKey && (this.down.has('ControlLeft') || this.down.has('ControlRight')))
+        || (e.altKey && this.down.has('AltLeft'));
+      if (e.code === 'Tab' || e.code === 'Space' || e.code === 'AltLeft' ||
+          (modifier && !e.metaKey && Object.values(this.bindings).some((codes) => codes.includes(e.code)))) {
+        e.preventDefault();
+      }
+      if (!e.repeat) this._press(e.code, e.timeStamp);
     });
     addEventListener('keyup', (e) => this._release(e.code));
     element.addEventListener('mousedown', (e) => {
-      if (!this.locked) return;
-      this._press('Mouse' + e.button);
+      if (!active()) return;
+      this._press('Mouse' + e.button, e.timeStamp);
     });
     addEventListener('mouseup', (e) => this._release('Mouse' + e.button));
     addEventListener('contextmenu', (e) => e.preventDefault());
-    addEventListener('wheel', (e) => { if (this.locked) this.wheel += Math.sign(e.deltaY); }, { passive: true });
+    addEventListener('wheel', (e) => {
+      if (!active()) return;
+      if (e.ctrlKey) e.preventDefault(); // Keep Ctrl + wheel from resizing the game via browser zoom.
+      this.wheel += Math.sign(e.deltaY);
+    }, { passive: false });
     // The browser sends both events for a mouse. Only PointerEvent exposes the
     // individual samples behind a large movement coalesced during a slow frame.
     const coalesced = typeof globalThis.PointerEvent?.prototype?.getCoalescedEvents === 'function';
@@ -70,7 +82,7 @@ export class Input {
       return true;
     };
     addEventListener(coalesced ? 'pointermove' : 'mousemove', (e) => {
-      if (!this.locked || (e.pointerType && e.pointerType !== 'mouse')) return;
+      if (!active() || (e.pointerType && e.pointerType !== 'mouse')) return;
       if (addMotion(e)) return;
       // Keep rejecting isolated lock spikes. Recover only valid constituent deltas.
       const samples = e.getCoalescedEvents?.();
@@ -82,6 +94,7 @@ export class Input {
       this.onLockChange?.(this.locked);
     });
     addEventListener('blur', () => this.clear());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.clear(); });
   }
 
   async lock() {
@@ -112,8 +125,20 @@ export class Input {
 
   unlock() { document.exitPointerLock?.(); }
 
-  _press(code) {
+  resetSprintTaps() {
+    this._lastSprintPress = -Infinity;
+    this.sprintDoubleTap = false;
+  }
+
+  _press(code, timeStamp) {
     if (this.down.has(code)) return;
+    // Preserve the interval between distinct presses even if a slow frame
+    // receives both, or the game clock advances less than wall time.
+    if (this.bindings.sprint?.includes(code) && !this.is('sprint')) {
+      const interval = timeStamp - this._lastSprintPress;
+      this.sprintDoubleTap = interval >= 0 && interval < 300;
+      this._lastSprintPress = timeStamp;
+    }
     // A second tap within this frame must move the key to the end of the press order.
     this.pressed.delete(code);
     this.pressed.add(code);
@@ -127,6 +152,7 @@ export class Input {
 
   clear() {
     this.wasCleared = true;
+    this.resetSprintTaps();
     this.sprintTap = false;
     this.returnAction = null;
     for (const c of this.down) this.released.add(c);
@@ -157,6 +183,7 @@ export class Input {
 
   endFrame() {
     this.wasCleared = false;
+    this.sprintDoubleTap = false;
     this.pressed.clear();
     this.released.clear();
   }

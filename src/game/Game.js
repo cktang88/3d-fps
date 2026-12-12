@@ -374,6 +374,7 @@ export class Game {
     this.cook = null;
     this._adsToggle = false;
     this.input.sprintTap = false;
+    this.input.resetSprintTaps?.();
     this.input.returnAction = null;
     this.hud.prompt('');
     this.aimRecoil.reset();
@@ -732,6 +733,7 @@ export class Game {
           moveY: (inp.is('forward') ? 1 : 0) - (inp.is('back') ? 1 : 0),
           sprint: inp.is('sprint') && !pressed && !firing && !inp.sprintTap && !(w.stats.overlay && w.adsT > 0.5),
           sprintPressed: inp.justPressed('sprint'),
+          sprintDoubleTap: inp.sprintDoubleTap,
           crouchPressed: inp.justPressed('crouch'),
           crouchHeld: inp.is('crouch'),
           pronePressed: inp.justPressed('prone'),
