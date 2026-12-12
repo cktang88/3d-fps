@@ -213,4 +213,42 @@ for (const [x, y, z] of [[-16.4, 4, -46.1], [-16.4, 0.04, -43.3], [-48, 0, -36.6
     assert(Math.abs(sole - y) < 0.018, 'wrong floor at ' + x + ', ' + z);
   }
 }
+// A stationary bot on the bridge or stairs must not pop as the camera crosses
+// 25 m or the far fade. Both are analytic surfaces, even at the closer range.
+{
+  const cam = renderer.camera, { physics } = game, raycast = physics.raycast;
+  const p = bot.position, prevFov = cam.fov;
+  let peak = 0, at25 = 0, rays = 0;
+  physics.raycast = function (...args) { rays++; return raycast.apply(this, args); };
+  for (const s of [ramps[1], level.footSurfaces[0]]) for (const crouch of [0, 1]) {
+    const d = s.run / 2;
+    bot.spawn(nav.closest(new Vector3(s.x + s.dx * d, s.y + s.rise / 2, s.z + s.dz * d)), Math.atan2(-s.dx, -s.dz));
+    bot.crouch = crouch;
+    ch.stanceYaw = -0.42;
+    cam.fov = 18;
+    const points = [ch.bones.head, ch.bones.lFoot, ch.bones.rFoot];
+    let last;
+    for (let i = -60; i <= 480; i++) {
+      const range = 21 + Math.min(Math.max(0, i), 480 - i) / 15;
+      cam.position.set(p.x + 0.28 * range, p.y + 0.3, p.z + 0.96 * range);
+      cam.lookAt(p);
+      ch.update(1 / 60, bot);
+      ch.root.updateMatrixWorld(true);
+      if (i < 0) continue;
+      const y = points.map(o => o.matrixWorld.elements[13]);
+      if (last) for (let j = 0; j < y.length; j++) {
+        peak = Math.max(peak, Math.abs(y[j] - last[j]));
+        if (Math.abs(range - 25) < 0.2) at25 = Math.max(at25, Math.abs(y[j] - last[j]));
+      }
+      last = y;
+      if (range > 36.5) assert(!ch._footLockOn);
+    }
+  }
+  physics.raycast = raycast;
+  cam.fov = prevFov;
+  console.log('Peak stationary pose change across distance thresholds', Math.round(peak * 1000), 'mm.');
+  assert.equal(rays, 0);
+  assert(peak < 0.025 && at25 < 0.006, 'stationary bot popped at a camera distance boundary');
+}
+
 console.log('Depot stair and ramp crossings, turns, planted feet and lower floors passed. Worst P95 depth', Math.round(worst * 1000), 'mm.');

@@ -1343,7 +1343,7 @@ export class Character {
       // phases. Settle vertically after IK so the lock timing and stride stay intact.
       const left = Math.max(0, Math.cos((this.gaitPhase - 0.14) * Math.PI * 2));
       const right = Math.max(0, Math.cos((this.gaitPhase - 0.68) * Math.PI * 2));
-      const drop = run * (0.026 * left * this._fl[0].w + 0.013 * right * this._fl[1].w);
+      const drop = run * this._footBlend * (0.026 * left * this._fl[0].w + 0.013 * right * this._fl[1].w);
       _cl.n.setFromMatrix4(_cl.m.copy(b.hips.parent.matrixWorld).invert());
       b.hips.position.add(_cl.d.set(0, -drop, 0).applyMatrix3(_cl.n));
       this._refreshW(b.hips);
@@ -1671,14 +1671,32 @@ export class Character {
     const b = this.bones, FL = this._fl;
     const dt = Math.min(0.1, Math.max(1e-3, this._animDt || 1 / 60));
     const cam = bot.game?.renderer?.camera;
-    let near = true;
+    let near = true, d2 = 0;
     if (cam && !this.tpl.forceFullRate) {
-      const dx = bot.position.x - cam.position.x, dy = bot.position.y - cam.position.y, dz = bot.position.z - cam.position.z, d2 = dx * dx + dy * dy + dz * dz;
-      near = d2 < 25 * 25;
+      const dx = bot.position.x - cam.position.x, dy = bot.position.y - cam.position.y, dz = bot.position.z - cam.position.z;
+      d2 = dx * dx + dy * dy + dz * dz;
+      near = d2 < 36 * 36;
       if (near && d2 > 4) { cam.getWorldDirection(_v7); near = (dx * _v7.x + dy * _v7.y + dz * _v7.z) / Math.sqrt(d2) > 0.25; } // on screen
     }
+    const level = this.player ? null : bot.game?.level, surface = near && footSurface(level, bot.position);
+    // Ordinary ground fades before the 25 m raycast cutoff. Visible ramps
+    // and stairs use their analytic pitch out to 36 m. Ease off across the
+    // landing and side margins too, so leaving a surface cannot pop a pose.
+    let blend = 1;
+    if (near && d2 > 22 * 22) {
+      blend = Math.max(0, (25 * 25 - d2) / (25 * 25 - 22 * 22));
+      if (surface) {
+        const x = bot.position.x - surface.x, z = bot.position.z - surface.z;
+        const d = x * surface.dx + z * surface.dz;
+        const edge = surface.width / 2 - Math.abs(x * surface.dz - z * surface.dx);
+        blend = Math.max(blend, Math.min((36 * 36 - d2) / (36 * 36 - 25 * 25),
+          1 + Math.min(d, surface.run - d) / 0.75, edge / 0.3, 1));
+      }
+      blend = smoothstep(blend);
+    }
+    this._footBlend = blend;
     const air = (bot.jumpY || 0) > 0.02;
-    this._footLockOn = near && !air && !this.proneAmount && this.footLock !== false && bot.groundContact !== false && slideWeight < 0.25;
+    this._footLockOn = blend > 0 && near && !air && !this.proneAmount && this.footLock !== false && bot.groundContact !== false && slideWeight < 0.25;
     if (!b.hips?.parent || !b.lUp || !b.rUp || !b.lLeg || !b.rLeg || !b.lFoot || !b.rFoot) return;
     if (!this._footLockOn) {
       this._resetFootContacts();
@@ -1687,7 +1705,6 @@ export class Character {
     const T = _fk, rootY = bot.position.y + (bot.jumpY || 0);
     const sp = this.speedS, idle = sp < 0.3;
     const phys = bot.game?.physics;
-    const level = this.player ? null : bot.game?.level, surface = footSurface(level, bot.position);
     const along = surface ? bot.velocity.x * surface.dx + bot.velocity.z * surface.dz : 0;
     const legs = [[b.lUp, b.lLeg, b.lFoot], [b.rUp, b.rLeg, b.rFoot]];
     const groundK = Math.min(1, dt * (surface ? 38 : 20));
@@ -1742,7 +1759,7 @@ export class Character {
     this._pelvis = damp(this._pelvis || 0, off, 10, dt);
     if (Math.abs(this._pelvis) > 0.002) {
       T.n.setFromMatrix4(T.m.copy(b.hips.parent.matrixWorld).invert());
-      b.hips.position.add(T.d.set(0, this._pelvis, 0).applyMatrix3(T.n));
+      b.hips.position.add(T.d.set(0, this._pelvis * blend, 0).applyMatrix3(T.n));
       b.hips.updateMatrixWorld(true);
     }
     // Pass 2: plant / roll / step state machine, then IK. Locks hold the horizontal position and heading
@@ -1876,16 +1893,17 @@ export class Character {
       }
       f.fin.copy(fin);
       // Locked heading only (yaw about world up); heel-strike → flat → toe-off roll stays animated.
-      T.q.setFromAxisAngle(UP, wrapPi(f.yaw - f.ay) * f.w).multiply(f.AQ);
+      T.q.setFromAxisAngle(UP, wrapPi(f.yaw - f.ay) * f.w * blend).multiply(f.AQ);
       if (!Number.isFinite(fin.x + fin.y + fin.z)) { f.locked = false; f.step = null; f.w = 0; continue; }
       if (fin.distanceToSquared(f.A) > 1e-8 || Math.abs(this._pelvis) > 0.002) {
+        if (blend < 1) fin.lerp(f.A, 1 - blend); // keep f.fin unblended for the next solve
         this._twoBoneIK(up, leg, foot, fin, 1);
         foot.quaternion.copy(wquat(foot.parent, T.q2).invert().multiply(T.q));
         foot.updateMatrixWorld(true);
       }
       if (f.onSurface) {
         // At full extension the leg can fall short of the requested height.
-        f.fin.y = foot.matrixWorld.elements[13];
+        if (blend === 1) f.fin.y = foot.matrixWorld.elements[13];
         f.ankleVy = hasPose ? (f.fin.y - lastY) / dt : 0;
       }
     }
