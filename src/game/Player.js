@@ -127,6 +127,8 @@ export class Player {
     this.grounded = this.wasGrounded = false;
     this.lastGroundedTime = -Infinity;
     this.airTime = 0;
+    this.lastDamageTime = -Infinity;
+    this.lastFiredTime = undefined;
     this.lastJumpTime = this.lastSprintTap = -Infinity;
     this.crouching = this.sliding = this.prone = this.crouchOverridesSprint = false;
     this.proneAmount = 0;

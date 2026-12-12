@@ -674,8 +674,6 @@ export class Game {
     if (!window.__qaSkipRender) this.renderer.renderer.info.reset();
     const inp = this.input, p = this.player, s = this.settings;
     const timing = this.perf?.timing;
-    this.time += dt;
-    this.frame++;
     const live = !this.paused && this.started;
     const m = inp.consumeMouse();
     if (!live || !p.alive) {
@@ -689,6 +687,34 @@ export class Game {
     }
     if (inp.justReleased('scoreboard')) this.hud.scoreboard(false);
 
+    // A live match has one clock. Hold perception deadlines, physics and
+    // animation together, while draining input even on a quick relock.
+    if (this.started && this.paused && this.match.state === 'live' && !this._benchRunning) {
+      const r = this.renderer;
+      if (!this._pausedFrame) {
+        this.hud.update(0);
+        this.audio.setMuffle(0.75, 0);
+        this.adaptive?.update(false);
+        this._pausedFrame = true;
+      }
+      // Keep the last image under the menu. A resize clears the canvas,
+      // and an explicit performance capture needs a fresh rendered frame.
+      if (!window.__qaSkipRender && (this._pauseSize !== r.internalSize || this.perf?._waiters?.length)) {
+        r.render(0, p.alive ? clamp(1 - p.health / 40, 0, 1) : 0.6, this.viewmodel.holder.visible);
+        this._pauseSize = r.internalSize;
+      }
+      inp.endFrame();
+      return;
+    }
+    if (this._pausedFrame) {
+      this._pausedFrame = false;
+      this._pauseSize = null;
+      this.renderer.resetFrameTiming?.();
+      this.hud.resetFrameTiming?.();
+      if (this.adaptive) this.adaptive.last = 0;
+    }
+    this.time += dt;
+    this.frame++;
     if (live) {
       this.match.update(dt);
       const w = this.currentWeapon;
