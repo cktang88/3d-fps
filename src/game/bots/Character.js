@@ -345,6 +345,17 @@ function soldierMaterial(src, look, camo = null) {
   return m;
 }
 
+// Keep the moving magazine out of the rigid material batches. Lod.js caches
+// the simplified geometry, merged parts and shadow geometry by source mesh.
+function makeBotProp(src) {
+  const gun = rigidLodTemplate(src, 3000, 0.006, /^(SpareMagazine|Magazine)$/).clone(true);
+  gun.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = !o.isSkinnedMesh; } });
+  addMergedShadowProxy(gun, 600);
+  const srcMag = src.getObjectByName('Magazine');
+  const mag = srcMag && simplifyObject(srcMag.clone(true), 400, 0.01);
+  return { gun, srcMag, mag };
+}
+
 export class CharacterTemplate {
   /**
    * @param gltf      clip source (Mixamo-named rig with the full clip set)
@@ -533,6 +544,17 @@ export class CharacterTemplate {
       tmp.computeVertexNormals();
       o.geometry.setAttribute('aRestN', tmp.attributes.normal);
     });
+  }
+
+  async prepareBotModels(keys) {
+    // A respawn can select a model absent from the initial roster. Fill the
+    // geometry caches in separate menu tasks without keeping extra actors.
+    for (const key of keys) {
+      const src = this.gunModels.src[key];
+      if (!src) continue;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      makeBotProp(src);
+    }
   }
 
   instance(team, { player = false } = {}) {
@@ -771,13 +793,7 @@ export class Character {
     this.handOff = null; this._settle = 0;
     const src = this.tpl.gunModels.src[bot.weapon.stats.model];
     if (!src || !this.bones.rHand) return;
-    // Perf: third-person LOD (meshopt, ≤3k tris; the source FP guns run up to ~100k) + normal frustum culling
-    // for rigid parts (the bot's whole gun used to be drawn every frame, in the shadow pass too).
-    // Cached per gun: simplified, SpareMagazine dropped, parts merged per material (~11 draws -> 2-4).
-    const gun = rigidLodTemplate(src, 3000, 0.006, /^(SpareMagazine|Magazine)$/).clone(true);
-    gun.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = !o.isSkinnedMesh; } });
-    const spare = gun.getObjectByName('SpareMagazine'); if (spare) spare.visible = false;
-    addMergedShadowProxy(gun, 600);
+    const { gun, srcMag, mag } = makeBotProp(src);
     // Steel-tide rifles are authored ~1.75 units long; 0.47 gives real-world length.
     const s = 0.47;
     const wrap = new THREE.Group();
@@ -796,10 +812,8 @@ export class Character {
     }
     // Detachable magazine (kept out of the merged LOD so the left hand can strip and seat it).
     this.mag = null;
-    const srcMag = src.getObjectByName('Magazine');
-    if (srcMag) {
+    if (mag) {
       src.updateMatrixWorld(true);
-      const mag = simplifyObject(srcMag.clone(true), 400, 0.01);
       mag.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = true; } });
       _m1.copy(src.matrixWorld).invert().multiply(srcMag.matrixWorld); // magazine in gun space
       _m1.decompose(mag.position, mag.quaternion, mag.scale);

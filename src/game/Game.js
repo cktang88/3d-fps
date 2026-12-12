@@ -147,8 +147,14 @@ export class Game {
     this.perf.mark('shaders compiled');
     setInterval(lodCacheSave, 10000); // persist newly computed LODs (menu, match start) in the background (perf)
     onProgress?.(1, 'Ready');
-    // Stream the remaining FP weapon rigs while the menu is up (startMatch awaits them).
-    this.gunModels.loadRest().then(() => { this._rigsReady = true; });
+    // Stream the remaining rigs and prepare the shared third-person meshes while the menu is up.
+    this._prepareRigs();
+  }
+
+  _prepareRigs() {
+    return this._rigsLoading ??= this.gunModels.loadRest()
+      .then(() => this.charTemplate.prepareBotModels(Bot.modelKeys))
+      .then(() => { this._rigsReady = true; });
   }
 
   async loadSounds() {
@@ -291,10 +297,7 @@ export class Game {
 
   // ------------------------------------------------------------------ match
   startMatch(modeKey) {
-    // Bots carry any weapon: make sure every FP rig has streamed in (normally done while the menu is up).
-    if (!this._rigsReady) {
-      return this.gunModels.loadRest().then(() => { this._rigsReady = true; return this.startMatch(modeKey); });
-    }
+    if (!this._rigsReady) return this._prepareRigs().then(() => this.startMatch(modeKey));
     this.match.start(modeKey);
     this.started = true;
     this.hud.show(true);
@@ -323,9 +326,13 @@ export class Game {
   addBot(team) {
     const bot = new Bot(this, team, this.settings.botDifficulty);
     bot.model = this.charTemplate.instance(team);
-    this.renderer.scene.add(bot.model.root);
-    // Patch new bot materials for indoor lighting.
-    bot.model.root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.materials.applyIndoor(m); });
+    // Prepare the respawn handoff here so the first live frame never clones a roster of skeletons.
+    bot.spareModel = this.charTemplate.instance(team);
+    bot.spareModel.root.visible = false;
+    for (const { root } of [bot.model, bot.spareModel]) {
+      this.renderer.scene.add(root);
+      root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.materials.applyIndoor(m); });
+    }
     this.bots.push(bot);
     this.actors.push(bot);
     return bot;

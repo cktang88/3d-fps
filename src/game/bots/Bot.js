@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Weapon } from '../weapons/Weapon.js';
+import { WEAPONS } from '../weapons/WeaponDefs.js';
 import { applySpread } from '../Ballistics.js';
 import { G } from '../../core/Physics.js';
 import { clamp, damp, DEG, rand, randSign } from '../../core/MathUtil.js';
@@ -43,6 +44,9 @@ const CONTROL_CONTAINER = new THREE.Vector3(-2, 0.16, 3);
  * stay on the navmesh; the bot sets move targets or direct velocities (for strafing).
  */
 export class Bot {
+  // Several loadouts share the same third-person model.
+  static modelKeys = [...new Set(LOADOUTS.map(({ w }) => WEAPONS[w].model))];
+
   constructor(game, team, difficulty = 'regular') {
     this.game = game;
     this.team = team;
@@ -454,13 +458,6 @@ export class Bot {
     dt = dt > 0 ? Math.min(dt, 0.1) : 0;
     this.time += dt;
     if (this.corpse) { this.corpse.update(dt, CORPSE); if (!this.corpse.root.visible) this.corpse = null; }
-    if (!this.spareModel && this.model) {
-      // Second body for corpse hand-off (built once, off the hot path of the first death).
-      this.spareModel = this.model.tpl.instance(this.team);
-      this.spareModel.root.visible = false;
-      this.model.root.parent?.add(this.spareModel.root);
-      this.spareModel.root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.game.materials?.applyIndoor?.(m); });
-    }
     if (!this.alive) { this.model?.update(dt, this); return; }
     if (this.spawnProtect > 0) this.spawnProtect -= dt;
     this.suppression = Math.max(0, this.suppression - dt * 0.4);

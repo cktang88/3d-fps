@@ -1,0 +1,57 @@
+// node --test tools/perf/bot_warmup.test.mjs
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { Bot } from '../../src/game/bots/Bot.js';
+import { CharacterTemplate } from '../../src/game/bots/Character.js';
+import { WEAPONS } from '../../src/game/weapons/WeaponDefs.js';
+import { lodReady, lodStats } from '../../src/render/Lod.js';
+import { inputFixture } from '../qa/input_fixture.mjs';
+
+test('all bot loadouts reuse prepared geometry and the first respawn reuses its spare body', async () => {
+  const ids = Bot.modelKeys.map((key) => Object.keys(WEAPONS).find((id) => WEAPONS[id].model === key));
+  const { g } = await inputFixture(ids);
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  async function body(name) {
+    const data = await readFile(new URL('../../public/assets/models/characters/' + name + '.glb', import.meta.url));
+    return loader.parseAsync(Uint8Array.from(data).buffer, '');
+  }
+  await lodReady;
+  g.charTemplate = new CharacterTemplate(await body('soldier'), g.viewmodel.models, await body('soldier_tac'));
+  g.materials = { applyIndoor() {} };
+  let loads = 0, starts = 0;
+  g.gunModels = { async loadRest() { loads++; } };
+  g.hud.show = () => {};
+  g.match.start = () => { assert(g._rigsReady); starts++; };
+  const before = lodStats.n;
+  const loading = g._prepareRigs();
+  const match = g.startMatch('tdm');
+  assert.equal(starts, 0, 'started before model preparation finished');
+  await Promise.all([loading, match]);
+  assert.equal(loads, 1);
+  assert.equal(starts, 1);
+  assert(lodStats.n > before, 'warmup did not prepare any geometry');
+  const bot = g.addBot(1);
+  const active = bot.model, spare = bot.spareModel;
+  assert.equal(spare.root.parent, g.renderer.scene);
+  assert.equal(spare.root.visible, false);
+  const prepared = lodStats.n;
+  for (const model of [active, spare]) {
+    for (const weapon of g.inventory) {
+      model.attachWeapon({ weapon });
+      assert(model.weaponObj, weapon.id + ' missing on body');
+      assert.equal(lodStats.n, prepared, weapon.id + ' built geometry at first use');
+    }
+  }
+  assert.notEqual(active.weaponObj, spare.weaponObj);
+  active.deadTime = 1;
+  active.root.visible = true;
+  bot.spawn(new Vector3(), 0);
+  assert.equal(bot.corpse, active);
+  assert.equal(bot.model, spare);
+  assert.equal(bot.model.root.visible, true);
+  assert.equal(lodStats.n, prepared);
+});
