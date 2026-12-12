@@ -393,6 +393,7 @@
   },
   {
    "name": "o1_m4_reddot_ads_load",
+   "eval": "__qa.unfreeze();",
    "shot": false,
    "frames": 1,
    "read": "__qa.loadoutReady(\"m4\").then(()=>true)"
