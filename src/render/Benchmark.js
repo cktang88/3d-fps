@@ -4,9 +4,9 @@ import { QUALITY_PRESETS } from './Renderer.js';
  * Built-in graphics benchmark (render owner). Settings → "Run graphics benchmark".
  *
  * A fixed camera tour (5 standard views, slow pan each, ADS with a magnified optic on the last one so the scope PiP
- * renders) is replayed once per step. Each step changes ONE feature on top of the player's current settings
+ * renders) is replayed once per step. Each step changes features on top of the player's current settings
  * (Renderer.bench overrides), waits for shaders to compile and the frame time to settle, then measures:
- *   - frame ms (rAF wall time, mean, p95, p99 and maximum) and fps,
+ *   - frame intervals (mean, median, p95, p99, peak), slow frames and fps,
  *   - main-thread ms inside game.update (simulation + GL submission; a GPU→CPU sync stall shows up here),
  *   - GPU ms per pass via EXT_disjoint_timer_query_webgl2 when available,
  *   - draw calls across the full update, including probe and scope passes, plus shader-program count.
@@ -49,29 +49,37 @@ export const BENCH_STEPS = [
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const size = (s) => `${s?.w}x${s?.h}`;
+const size = s => s ? `${s.w}x${s.h}` : 'unknown';
 
 function overlay() {
   let el = document.getElementById('gfxBench');
   if (!el) {
     el = document.createElement('div');
     el.id = 'gfxBench';
-    el.style.cssText = 'position:fixed;inset:auto 16px 16px 16px;max-height:calc(100vh - 32px);overflow:auto;z-index:9999;background:rgba(10,11,12,.92);color:#e8e2d6;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;padding:14px 16px;border:1px solid rgba(255,255,255,.12);border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.5)';
+    el.style.cssText = 'position:fixed;inset:auto 10px 10px;max-width:900px;margin:auto;max-height:calc(100vh - 20px);box-sizing:border-box;overflow:auto;overflow-wrap:anywhere;z-index:9999;background:rgba(10,13,16,.97);color:#eef2f5;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:10px 14px;border:1px solid #414449;border-top:2px solid #ffc83d;box-shadow:0 10px 40px rgba(0,0,0,.5)';
     document.body.appendChild(el);
   }
   return el;
 }
 
-function summarize(samples) {
-  const n = Math.max(1, samples.length);
-  const ms = samples.reduce((a, s) => a + s.ms, 0) / n;
-  const times = samples.map((s) => s.ms).sort((a, b) => a - b);
-  const pct = (p) => +(times[Math.min(times.length - 1, Math.floor(times.length * p))] ?? 0).toFixed(2);
+const round = x => +x.toFixed(2);
+
+function summarize(samples, includeWorst = false) {
+  const n = samples.length;
+  if (!n) return { frames: 0, ms: null, medianMs: null, p95: null, p99: null, maxMs: null,
+    fps: null, cpuMs: null, calls: null, over50: 0, over250: 0, ...(includeWorst && { worstFrames: [] }) };
+  const sorted = [...samples].sort((a, b) => a.ms - b.ms);
+  const mean = key => samples.reduce((sum, s) => sum + s[key], 0) / n;
+  const ms = mean('ms');
+  const median = (sorted[Math.floor((n - 1) / 2)].ms + sorted[Math.floor(n / 2)].ms) / 2;
   return {
-    frames: samples.length, ms: +ms.toFixed(2), p95: pct(0.95), p99: pct(0.99), maxMs: pct(1),
-    fps: ms ? +(1000 / ms).toFixed(1) : 0,
-    cpuMs: +(samples.reduce((a, s) => a + s.cpuMs, 0) / n).toFixed(2),
-    calls: Math.round(samples.reduce((a, s) => a + s.calls, 0) / n),
+    frames: n, ms: round(ms), medianMs: round(median), p95: round(sorted[Math.floor(n * 0.95)].ms),
+    p99: round(sorted[Math.floor(n * 0.99)].ms), maxMs: round(sorted.at(-1).ms),
+    fps: ms ? +(1000 / ms).toFixed(1) : null, cpuMs: round(mean('cpuMs')), calls: Math.round(mean('calls')),
+    over50: samples.filter(s => s.ms > 50).length, over250: samples.filter(s => s.ms > 250).length,
+    ...(includeWorst && { worstFrames: sorted.slice(-3).reverse().map(s => ({
+      frame: s.frame, view: VIEWS[s.vi].name, ms: round(s.ms), cpuMs: round(s.cpuMs), gapMs: round(s.gapMs),
+    })) }),
   };
 }
 
@@ -157,6 +165,7 @@ export async function runBenchmark(g, opts = {}) {
       // This interval belongs to the previous render, even on a view change or after the last sample.
       if (previous) {
         previous.ms = now - previous.start;
+        previous.gapMs = now - previous.end;
         samples.push(previous);
         previous = null;
       }
@@ -187,15 +196,13 @@ export async function runBenchmark(g, opts = {}) {
       try {
         const result = origUpdate.call(this, fixed ? fixedDt : dt);
         if (record) {
-          const cpuMs = performance.now() - c0;
-          if (fixed) {
-            const internal = size(R.internalSize);
-            sampledInternal ??= internal;
-            if (sampledInternal !== internal || out.env.output !== size(R.outputSize) || out.env.dpr !== devicePixelRatio) {
-              frameError = new Error('Resolution changed during the benchmark. Rerun it at a stable window size.');
-            }
+          const end = performance.now();
+          const internal = size(R.internalSize);
+          sampledInternal ??= internal;
+          if (sampledInternal !== internal || out.env.output !== size(R.outputSize) || out.env.dpr !== devicePixelRatio) {
+            frameError = new Error('Resolution changed during the benchmark. Rerun it at a stable window size.');
           }
-          previous = { vi, start: now, cpuMs, calls: rr.info.render.calls };
+          previous = { vi, frame: samples.length + 1, start: now, end, cpuMs: end - c0, calls: rr.info.render.calls };
         }
         return result;
       } catch (err) {
@@ -241,12 +248,16 @@ export async function runBenchmark(g, opts = {}) {
       for (let k = 0; k < 6 && timer.pending.length; k++) { await raf(); timer.poll(); }
       if (frameError) throw frameError;
       const gw = timer.window();
-      const gpuValid = timer.available && gw.frames && (!fixed || gw.frames === samples.length);
+      // Never compare all wall intervals with only the GPU queries that finished first.
+      const gpuValid = timer.available && !gw.disjoint && !timer.pending.length && gw.frames > 0
+        && gw.frames === samples.length && Number.isFinite(gw.total) && gw.total > 0
+        && Object.keys(gw.ms).length > 0 && Object.values(gw.ms).every(ms => Number.isFinite(ms) && ms >= 0);
       const internal = sampledInternal ?? size(R.internalSize);
       if (st === BENCH_STEPS[0]) out.env.internal = internal; // Dynamic resolution has settled by now.
       out.steps.push({
-        name: st.name, ...summarize(samples),
-        ...(fixed && { views: VIEWS.map(({ name }, i) => ({ name, ...summarize(samples.filter((s) => s.vi === i)) })) }),
+        name: st.name, ...summarize(samples, true),
+        views: VIEWS.map(({ name }, i) => ({ name, ...summarize(samples.filter(s => s.vi === i)) })),
+        gpuValid, gpuPending: timer.pending.length,
         gpuMs: gpuValid ? gw.total : null, gpuPasses: gpuValid ? gw.ms : null, gpuFrames: gw.frames, gpuDisjoint: gw.disjoint,
         programs: rr.info.programs?.length ?? 0, newPrograms: (rr.info.programs?.length ?? 0) - prog0,
         internal,
@@ -276,51 +287,111 @@ export async function runBenchmark(g, opts = {}) {
   return out;
 }
 
-export function benchText(out) {
-  const e = out.env, base = out.steps[0];
-  const lines = [];
-  lines.push('Ironline graphics benchmark');
-  if (out.error && !e.output) return lines.concat(out.error).join('\n');
-  lines.push(`GPU: ${e.gpu} (tier ${e.tier}) · DPR ${e.dpr} · ${e.quality} · upscaling ${e.upscaling} · internal ${e.internal} → output ${e.output}`);
-  lines.push(`GPU timer: ${e.timerQuery ? 'yes' : 'no (frame time only)'} · parallel compile: ${e.parallelCompile ? 'yes' : 'no'} · adaptive level ${e.adaptiveLevel}`);
-  if (e.framesPerView) lines.push(`Per view: ${e.warmupFramesPerView} warm-up frames · ${e.framesPerView} timed frames · simulation step ${(e.fixedDt * 1000).toFixed(2)} ms`);
-  lines.push(`UA: ${e.ua}`);
-  if (out.error) lines.push('ERROR: ' + out.error);
-  lines.push('');
-  const head = ['step', 'frame ms', 'p95', 'p99', 'max', 'fps', 'Δ ms', 'cpu ms', 'gpu ms', 'calls', 'progs(+new)'];
-  const rows = out.steps.map((r) => [
-    r.name, r.ms, r.p95, r.p99 ?? '–', r.maxMs ?? '–', r.fps, base ? (r.ms - base.ms).toFixed(1) : '',
-    r.cpuMs, r.gpuMs ?? '–', r.calls, `${r.programs}(+${r.newPrograms})`,
-  ]);
-  const w = head.map((h, i) => Math.max(String(h).length, ...rows.map((r) => String(r[i]).length)));
-  const fmt = (r) => r.map((c, i) => (i === 0 ? String(c).padEnd(w[i]) : String(c).padStart(w[i]))).join('  ');
-  lines.push(fmt(head));
-  for (const r of rows) lines.push(fmt(r));
-  if (out.steps.some((r) => r.frames > 0 && r.frames <= 100)) {
-    lines.push('', 'For steps with 100 or fewer frames, p99 equals the longest frame.');
+// Keep the on-screen details and clipboard report in sync. A time-limited step
+// can miss entire views on a slow device, so only compare complete tours.
+function report(out) {
+  const { env: e, steps } = out, base = steps[0];
+  const warnings = out.error ? [out.error] : [];
+  const info = [];
+  if (e.output) {
+    info.push(`${e.gpu || 'Unknown GPU'} · Tier ${e.tier ?? 'unknown'} · DPR ${e.dpr}`,
+      `${e.quality} · Upscaling ${e.upscaling || 'off'} · ${e.internal} → ${e.output} · Adaptive level ${e.adaptiveLevel}`,
+      `Parallel compile ${e.parallelCompile ? 'on' : 'off'} · GPU timer ${e.timerQuery ? 'available' : 'unavailable'}`);
+    if (e.framesPerView) info.push(`Per view · ${e.warmupFramesPerView} warm-up frames · ${e.framesPerView} timed frames · ${round(e.fixedDt * 1000)} ms simulation step`);
+    if (e.ua) info.push(e.ua);
   }
-  if (base?.views) {
-    lines.push('');
-    lines.push('Baseline frame ms by view: ' + base.views.map((v) => `${v.name} ${v.ms}`).join(' · '));
+  const complete = r => r.frames > 0 && r.views.every(v => v.frames > 0);
+  if (steps.some(r => !complete(r))) warnings.push('Some steps missed views. Their frame times are excluded from comparisons.');
+  if (steps.some(r => r.frames > 0 && r.frames <= 100)) {
+    warnings.push('With 100 or fewer samples, p99 is the longest frame. With 20 or fewer, p95 is too.');
   }
-  if (base?.gpuPasses) {
-    lines.push('');
-    lines.push('Baseline GPU ms per pass: ' + Object.entries(base.gpuPasses).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(' · '));
+  if (e.timerQuery && steps.some(r => !r.gpuValid)) warnings.push('GPU times are hidden where queries failed or omitted frames.');
+  const rows = steps.map((r, i) => {
+    const title = `${i + 1}. ${r.name}${complete(r) ? '' : ' (partial)'}`;
+    const notes = [], lines = [];
+    if (!r.frames) return { title, summary: ['No samples'], notes, lines };
+    const missing = r.views.filter(v => !v.frames);
+    if (missing.length) notes.push('Missed ' + missing.map(v => v.name).join(', '));
+    const delta = i && complete(base) && complete(r) ? ` · Δ ${(r.ms - base.ms).toFixed(2)} ms` : '';
+    const summary = [`${r.fps ?? '–'} fps`, `${r.medianMs} ms median`, `${r.maxMs} ms max`];
+    lines.push(`${r.frames} frames · ${r.ms} ms mean${delta} · ${r.p95} ms p95 · ${r.p99} ms p99`,
+      `${r.over50} over 50 ms · ${r.over250} over 250 ms`);
+    let gpu = 'GPU timing unavailable';
+    if (e.timerQuery) {
+      const coverage = `${r.gpuFrames}/${r.frames}`;
+      if (r.gpuValid) gpu = `GPU ${r.gpuMs} ms (${coverage} samples)`;
+      else {
+        const reason = r.gpuDisjoint ? 'timer reset' : r.gpuPending ? `${r.gpuPending} pending` : 'invalid or incomplete';
+        gpu = `GPU ${coverage} samples`;
+        notes.push(`GPU timing omitted (${coverage}, ${reason})`);
+      }
+    }
+    lines.push(`Game update ${r.cpuMs} ms · ${gpu} · ${r.calls} draws · ${r.programs} programs (+${r.newPrograms})`,
+      'Mean ms (frames) · ' + r.views.map(v => `${v.name} ${v.ms ?? '–'} (${v.frames})`).join(' · '),
+      'Slowest frames · interval / game update / wait for next callback');
+    for (const f of r.worstFrames) lines.push(`#${f.frame} ${f.view}   ${f.ms} / ${f.cpuMs} / ${f.gapMs} ms`);
+    if (!i && r.gpuPasses) {
+      lines.push('GPU time per pass');
+      for (const [pass, ms] of Object.entries(r.gpuPasses).sort((a, b) => b[1] - a[1])) lines.push(`${pass}   ${ms.toFixed(2)} ms`);
+    }
+    return { title, summary, notes, lines };
+  });
+  return { warnings, info, rows };
+}
+
+function formatReport({ warnings, info, rows }) {
+  const lines = ['Ironline graphics benchmark', ...warnings, ...info];
+  for (const row of rows) {
+    lines.push('', row.title, row.summary.join(' · '), ...row.notes, ...row.lines);
   }
   return lines.join('\n');
 }
 
+export function benchText(out) {
+  return formatReport(report(out));
+}
+
 function showResults(ui, out) {
-  const text = benchText(out);
-  const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  ui.innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><b style="flex:1">Graphics benchmark results</b>
-    <button data-bcopy style="font:inherit;padding:4px 10px;background:#d8b46a;color:#111;border:0;border-radius:3px;cursor:pointer">Copy results</button>
-    <button data-bclose style="font:inherit;padding:4px 10px;background:#333;color:#ddd;border:0;border-radius:3px;cursor:pointer">Close</button></div>
-    <pre style="margin:0;white-space:pre;overflow:auto">${esc(text)}</pre>`;
+  const details = report(out), text = formatReport(details);
+  const esc = t => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const lines = items => items.map(esc).join('<br>');
+  ui.innerHTML = `<style>
+    #gfxBench header { display:flex; align-items:center; flex-wrap:wrap; gap:8px; position:sticky; top:-10px;
+      padding:8px 0; background:#0a0d10; border-bottom:1px solid #414449; }
+    #gfxBench header b { margin-right:auto; font:700 18px var(--font,sans-serif); }
+    #gfxBench header div { display:flex; gap:8px; flex-wrap:wrap; }
+    #gfxBench button { cursor:pointer; font:inherit; color:#eef2f5; background:#33383c; border:0; padding:6px 12px; }
+    #gfxBench [data-bcopy] { background:#ffc83d; color:#111; }
+    #gfxBench section { user-select:text; }
+    #gfxBench aside { color:#ffda83; margin:6px 0; }
+    #gfxBench details { border-bottom:1px solid #33383c; padding:8px 0; }
+    #gfxBench summary { cursor:pointer; color:#eef2f5; }
+    #gfxBench summary::marker { color:#ffc83d; }
+    #gfxBench summary span { display:inline-flex; width:calc(100% - 20px); flex-wrap:wrap; justify-content:space-between; column-gap:10px; vertical-align:top; }
+    #gfxBench summary em { display:flex; flex-wrap:wrap; column-gap:16px; font-style:normal; }
+    #gfxBench summary small { font:inherit; }
+    #gfxBench summary b { color:#ffda83; }
+    #gfxBench article { margin:6px 0 0 16px; color:#ccd3da; text-wrap:pretty; }
+  </style>
+  <header><b>Graphics benchmark</b>
+    <div><button data-bcopy>Copy results</button><button data-bclose>Close</button></div>
+  </header>
+  <section>
+    ${details.warnings.length ? '<aside>' + lines(details.warnings) + '</aside>' : ''}
+    ${details.rows.map(({title, summary, notes, lines: content}, i) => `
+      <details ${i ? '' : 'open'}>
+        <summary><span><b>${esc(title)}</b><em>${summary.map(s => '<small>' + esc(s) + '</small>').join('')}</em></span></summary>
+        ${notes.length ? '<aside>' + lines(notes) + '</aside>' : ''}
+        <article>${lines(content)}</article>
+      </details>`).join('')}
+    ${details.info.length ? '<details><summary>Device and settings</summary><article>' + lines(details.info) + '</article></details>' : ''}
+  </section>`;
+  ui.scrollTop = 0;
   ui.querySelector('[data-bcopy]').onclick = async (ev) => {
     try { await navigator.clipboard.writeText(text); ev.target.textContent = 'Copied'; } catch {
       const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); ev.target.textContent = 'Copied'; } catch { /* ignore */ } ta.remove();
+      try { ev.target.textContent = document.execCommand('copy') ? 'Copied' : 'Copy failed'; } catch { ev.target.textContent = 'Copy failed'; }
+      ta.remove();
     }
   };
   ui.querySelector('[data-bclose]').onclick = () => ui.remove();

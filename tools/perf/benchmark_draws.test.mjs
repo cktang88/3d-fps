@@ -130,3 +130,111 @@ test('tab suspension invalidates a benchmark while a long visible frame stays in
   assert.equal(visible.steps[0].p99, 10016);
   assert.equal(visible.steps[0].maxMs, 10016);
 });
+
+// The first update starts the clock. Each subsequent callback closes one
+// supplied interval, including the last one after sampling has stopped.
+function benchmarkFixture(t) {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const buttons = { '[data-bcopy]': {}, '[data-bclose]': {} };
+  const ui = { querySelector: key => buttons[key] };
+  t.mock.method(document, 'getElementById', () => ui);
+  t.after(() => { delete globalThis.requestAnimationFrame; });
+  const run = async (intervals, opts = {}, gpu = {}, onFrame) => {
+    const gpuTimer = {
+      available: true, enabled: false, pending: [], reset() {}, poll() {},
+      window: () => ({ frames: intervals.length, disjoint: 0, total: 1.25, ms: { world: 1.25 }, ...gpu }),
+    };
+    const g = {
+      started: true, paused: true, update() { now += 2; }, input: { down: new Set() },
+      settings: { quality: 2, loadout: { primary: 'scar' } },
+      renderer: {
+        renderer: { getContext: () => ({ getExtension: () => null }), compileAsync() {}, info: { render: { calls: 7 } } },
+        gpuInfo: { name: 'GPU <mock>' }, gpuTimer, applySettings() {},
+      },
+    };
+    let frame = 0;
+    globalThis.requestAnimationFrame = cb => setImmediate(() => {
+      if (frame) now += (intervals[frame - 1] ?? 16) - 2;
+      frame++;
+      onFrame?.(frame, g.renderer);
+      g.update(1 / 60);
+      cb(now);
+    });
+    return runBenchmark(g, { warmupFramesPerView: 0, steps: [0], settleMs: 0, ...opts });
+  };
+  return { run, buttons, ui };
+}
+
+test('median, strict stall counts, slowest views and clipboard reflect the same completed intervals', async t => {
+  const { run, buttons, ui } = benchmarkFixture(t);
+  const out = await run([16, 8, 250, 300, 5001, 50, 51, 90, 25, 20], { framesPerView: 2 });
+  const [r] = out.steps;
+  assert.equal(r.medianMs, 50.5);
+  assert.equal(r.over50, 5);
+  assert.equal(r.over250, 2);
+  assert.equal(r.views[2].over250, 1);
+  assert.deepEqual(r.worstFrames, [
+    { frame: 5, view: 'warehouse', ms: 5001, cpuMs: 2, gapMs: 4999 },
+    { frame: 4, view: 'sun', ms: 300, cpuMs: 2, gapMs: 298 },
+    { frame: 3, view: 'sun', ms: 250, cpuMs: 2, gapMs: 248 },
+  ]);
+  assert(r.gpuValid && r.gpuMs === 1.25);
+  assert.match(ui.innerHTML, /GPU &lt;mock&gt;/);
+  assert.doesNotMatch(ui.innerHTML, /<mock>/);
+  let copied;
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: s => { copied = s; } } });
+  t.after(() => { delete navigator.clipboard; });
+  await buttons['[data-bcopy]'].onclick({ target: {} });
+  assert.equal(copied, benchText(out));
+  for (const text of [ui.innerHTML, copied]) {
+    assert.match(text, /50\.5 ms median/);
+    assert.match(text, /5 over 50 ms .*2 over 250 ms/);
+    assert.match(text, /#5 warehouse\s+5001 \/ 2 \/ 4999 ms/);
+    assert.match(text, /p99 is the longest/);
+    assert.doesNotMatch(text, /undefined|NaN/);
+  }
+});
+
+test('slow timed tours show skipped cameras and withhold partial or disjoint GPU measurements', async t => {
+  const { run } = benchmarkFixture(t);
+  for (const gpu of [{ frames: 1 }, { disjoint: 1 }, { total: 0 }, { ms: { world: NaN } }]) {
+    const out = await run([275, 40], { stepMs: 200 }, gpu);
+    const [r] = out.steps;
+    assert.equal(r.frames, 2);
+    assert.equal(r.medianMs, 157.5);
+    assert.deepEqual(r.views.map(v => v.frames), [1, 1, 0, 0, 0]);
+    assert.equal(r.views[4].medianMs, null);
+    assert.equal(r.gpuValid, false);
+    assert.equal(r.gpuMs, null);
+    assert.equal(r.gpuPasses, null);
+    assert.match(benchText(out), /Missed warehouse, containers, scope/);
+    assert.match(benchText(out), /GPU timing omitted/);
+    assert.doesNotMatch(benchText(out), /NaN|undefined|GPU 1\.25/);
+  }
+  const empty = await run([], { stepMs: 0 });
+  assert.equal(empty.steps[0].ms, null);
+  assert.match(benchText(empty), /No samples/);
+});
+
+test('long fixed tours retain tail samples without the small-sample warning', async t => {
+  const { run } = benchmarkFixture(t);
+  const intervals = Array.from({ length: 105 }, (_, i) => i + 3);
+  const out = await run(intervals, { framesPerView: 21 });
+  const [r] = out.steps;
+  assert.deepEqual([r.medianMs, r.p95, r.p99, r.maxMs], [55, 102, 106, 107]);
+  assert.equal(r.worstFrames[0].frame, 105);
+  assert.doesNotMatch(benchText(out), /p99 is the longest|missed views|partial/i);
+});
+
+test('a resolution change invalidates the current step in either sampling mode', async t => {
+  const { run } = benchmarkFixture(t);
+  t.mock.method(console, 'error', () => {});
+  for (const opts of [{ stepMs: 100 }, { framesPerView: 1 }]) {
+    const out = await run([16, 16], opts, {}, (frame, renderer) => {
+      renderer.internalSize = { w: frame === 1 ? 640 : 800, h: 360 };
+    });
+    assert.deepEqual(out.steps, []);
+    assert.match(benchText(out), /Resolution changed/);
+  }
+});
