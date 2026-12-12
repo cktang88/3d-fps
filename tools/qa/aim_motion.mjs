@@ -96,8 +96,14 @@ const menu = Object.assign(Object.create(Menu.prototype), { s: DEFAULT_SETTINGS,
 const html = menu.settingsHtml();
 let saved;
 globalThis.localStorage = { setItem: (_, data) => { saved = data; }, getItem: () => saved };
-for (const [action, min, max] of [['sensitivity', 0.2, 24], ['adsSensMult', 0.3, 4]]) {
-  assert(html.includes('data-set="' + action + '" min="' + min + '" max="' + max + '" step="0.05"'));
+for (const [action, min, max, step] of [
+  ['sensitivity', 0.2, 24, 0.05], ['adsSensMult', 0.3, 4, 0.05], ['fov', 70, 120, 1], ['viewmodelFov', 40, 70, 1],
+]) {
+  assert(html.includes(`data-set="${action}" min="${min}" max="${max}" step="${step}"`));
+  for (const value of [min - 1, min, max, max + 1]) {
+    saveSettings({ [action]: value });
+    assert.equal(loadSettings()[action], Math.min(max, Math.max(min, value)), action);
+  }
 }
 for (const sensitivity of [0.2, 1.6, 3.2, 6, 12, 24]) {
   saveSettings({ ...DEFAULT_SETTINGS, sensitivity });
@@ -110,3 +116,19 @@ for (const sensitivity of [0.2, 1.6, 3.2, 6, 12, 24]) {
   close(yaw, 100 * 0.022 * sensitivity, 1e-5, 'saved sensitivity ' + sensitivity);
 }
 console.log('Mouse range preserved old settings and reached 52.8 degrees per 100 counts.');
+
+const profile = { ...DEFAULT_SETTINGS, sensitivity: 1.65, adsSensMult: 0.85, fov: 107, viewmodelFov: 61,
+  invertY: true, toggleAds: true, holdCrouch: true, career: { ...DEFAULT_SETTINGS.career, xp: 1450 } };
+saveSettings(profile);
+assert.deepEqual(loadSettings(), profile);
+// A JSON exponent can overflow to Infinity. Keep the rest of a damaged profile.
+saved = `{"sensitivity":"obsolete","adsSensMult":1e999,"fov":null,"viewmodelFov":[],
+  "invertY":"false","toggleAds":1,"holdCrouch":{},"career":{"xp":1450}}`;
+const recovered = loadSettings();
+assert.deepEqual(recovered, { ...DEFAULT_SETTINGS, career: profile.career });
+Object.assign(settings, recovered);
+equip(0);
+move(10); key('KeyW', true);
+for (let i = 0; i < 30; i++) g.update(1 / 60);
+assert(Number.isFinite(p.yaw) && p.yaw < 0 && Number.isFinite(p.velocity.z) && p.position.z < -0.5);
+console.log('Invalid saved inputs recovered before the first turn and forward movement.');

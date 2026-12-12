@@ -29,6 +29,16 @@ export function loadSettings() {
         loadout: { ...DEFAULT_SETTINGS.loadout, ...(s.loadout || {}) },
         career: { ...DEFAULT_SETTINGS.career, ...(s.career || {}) },
       };
+      // Look and projection use saved values before the settings sliders can constrain them.
+      for (const [key, min, max] of [
+        ['sensitivity', 0.2, 24], ['adsSensMult', 0.3, 4], ['fov', 70, 120], ['viewmodelFov', 40, 70],
+      ]) {
+        const value = merged[key];
+        merged[key] = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : DEFAULT_SETTINGS[key];
+      }
+      for (const key of ['invertY', 'toggleAds', 'holdCrouch']) {
+        if (typeof merged[key] !== 'boolean') merged[key] = DEFAULT_SETTINGS[key];
+      }
       if (!WEAPONS[merged.loadout.primary]) merged.loadout.primary = 'm4';
       if (!WEAPONS[merged.loadout.secondary]) merged.loadout.secondary = 'p226';
       return merged;
