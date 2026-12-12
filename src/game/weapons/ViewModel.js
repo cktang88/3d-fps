@@ -5,6 +5,7 @@ import { skipEmptyBatches } from '../../render/BatchDraws.js';
 import { keepOriginalMaps } from '../../render/BotTextures.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GunModels, POSES, RELOAD_PHASES, M, vmTune, VM_TUNE } from './GunModels.js';
+import { ATTACHMENTS } from './WeaponDefs.js';
 import { FPArms, FP_K, FP_TUNE, alignEffectOrigin, measureEffectOrigin } from './FPRig.js';
 import { alignCarry, poseCarryFingers } from './CarryPose.js';
 import { alignContact } from './ContactPose.js';
@@ -23,6 +24,15 @@ import { Impulse } from './Impulse.js';
 import { PlayerBody } from '../PlayerBody.js';
 
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+const opticHousing = id => ATTACHMENTS[id]?.housing ?? id;
+
+// Key the rendered parts in the stable slot order from computeStats.
+// Different lens powers can share a housing, arms and animation resources.
+function rigKey(weapon) {
+  const { att } = weapon.stats;
+  return weapon.id + JSON.stringify({ ...att, optic: opticHousing(att.optic) });
+}
+
 // Keep the brief reflection on the actual lens, below the central marker.
 // Both lens geometries have +Y up and a unit disc in centred UV space.
 const lowerGlass = /* glsl */`
@@ -331,7 +341,12 @@ export class ViewModel {
     this._scopeOrigin = new THREE.Vector3();
     this._scopeOrientation = new THREE.Quaternion();
     this.scopeLensMat = new THREE.ShaderMaterial({
-      uniforms: { ...this.flashUniforms, historyFromCurrent: { value: new THREE.Matrix3() }, map: { value: this.scopeRT.texture }, reticle: { value: reticleTex('chevron', '#ff3a20') }, fade: { value: 1 }, exposure: { value: 1 }, spill: { value: 0 } },
+      uniforms: {
+        ...this.flashUniforms, historyFromCurrent: { value: new THREE.Matrix3() },
+        collimation: { value: new THREE.Vector3() }, map: { value: this.scopeRT.texture },
+        reticle: { value: reticleTex('chevron', '#ff3a20') }, fade: { value: 1 },
+        exposure: { value: 1 }, spill: { value: 0 },
+      },
       vertexShader: `varying vec2 vUv, vGlint;
         void main() {
           vec4 view = modelViewMatrix * vec4(position, 1.0);
@@ -341,30 +356,34 @@ export class ViewModel {
         }`,
       fragmentShader: `uniform sampler2D map, reticle;
         uniform mat3 historyFromCurrent;
+        uniform vec3 collimation;
         uniform float fade, exposure, spill;
         ${lowerGlass}
         ${reflection}
         void main() {
-          vec2 c = 2.0 * vUv - 1.0;
-          float r = length(c);
-          vec3 glass = reflectedSky(c, r);
+          vec2 pane = 2.0 * vUv - 1.0;
+          float r = length(pane);
+          vec3 glass = reflectedSky(pane, r);
           vec3 col = glass;
           if (fade > 0.0) {
-            // The target is linear HDR. Final colour grading happens after this pass.
-            vec2 uv = vUv;
+            // Project the image and mark together. Keep reflections and the
+            // rim on the glass, and reproject the image from its shifted ray.
+            vec2 c = pane - collimation.xy;
+            vec2 uv = vUv - 0.5 * collimation.xy;
             if (historyFromCurrent[2][2] > 0.0) {
               vec3 p = historyFromCurrent * vec3(c, 1.0);
               vec2 delta = p.xy / max(p.z, 0.0001) - c;
               delta *= 0.15 / max(0.15, length(delta));
               // Spend at most half the remaining texture space on each axis.
-              uv += 0.5 * clamp(delta, -vUv, 1.0 - vUv);
+              uv += 0.5 * clamp(delta, -uv, 1.0 - uv);
             }
             vec3 scene = texture2D(map, uv).rgb * exposure;
-            if (spill > 0.0) scene += vec3(1.0, 0.68, 0.22) * spill * lowerGlass(c);
+            if (spill > 0.0) scene += vec3(1.0, 0.68, 0.22) * spill * lowerGlass(pane);
             vec4 mark = texture2D(reticle, c * 0.8 + 0.5);
             float line = min(abs(c.x) + step(-0.16, c.y), abs(c.y) + step(abs(c.x), 0.24));
             float ink = 1.0 - smoothstep(0.003, 0.009, line);
             scene = mix(scene * (1.0 - ink), mark.rgb * 1.4, mark.a);
+            if (collimation.z > 0.0) scene *= 1.0 - smoothstep(0.86, 1.0, length(c));
             col = mix(glass, scene, fade);
           }
           gl_FragColor = vec4(col * (1.0 - smoothstep(0.77, 1.0, r)), 1.0);
@@ -401,8 +420,13 @@ export class ViewModel {
   // ------------------------------------------------------------------ rig build
   /** Build (or fetch cached) rig for weapon id + loadout. */
   getRig(weapon) {
-    const key = weapon.id + JSON.stringify(weapon.loadout);
-    if (this.rigs.has(key)) return this.rigs.get(key);
+    const key = rigKey(weapon);
+    const cached = this.rigs.get(key);
+    if (cached) {
+      cached.weapon = weapon;
+      cached.stats = weapon.stats;
+      return cached;
+    }
     const rig = this._buildRig(weapon);
     this.rigs.set(key, rig);
     return rig;
@@ -584,7 +608,7 @@ export class ViewModel {
     }
     // Optic.
     gun.updateMatrixWorld(true);
-    rig.aim = this._mountOptic(rig, gun, att.optic, authoredOptic, rear, front);
+    rig.aim = this._mountOptic(rig, gun, opticHousing(att.optic), authoredOptic, rear, front);
     if (fp && modelKey === 'awm') gun.add(awmTrim());
 
     // Ejection port.
@@ -937,8 +961,9 @@ export class ViewModel {
     this.endReload(rig);
   }
 
-  invalidate(weaponId) {
-    for (const [k, r] of this.rigs) if (r.weapon.id === weaponId) {
+  invalidate(weaponId, replacement) {
+    const keep = replacement?.id === weaponId ? rigKey(replacement) : null;
+    for (const [k, r] of this.rigs) if (r.weapon.id === weaponId && k !== keep) {
       r.aim.reticle?.removeFromParent();
       // These move between roots. A detached root must not stay alive through
       // a hidden effect or keep ownership of a shared attachment.
@@ -2085,6 +2110,8 @@ export class ViewModel {
 
   _updateOptic(rig, ctx, dt) {
     this._halfRateScopeDrawn = false;
+    const collimation = this.scopeLensMat.uniforms.collimation?.value;
+    collimation?.set(0, 0, 0);
     const a = rig.aim;
     const w = ctx.weapon;
     const spill = this.flash.visible ? this.flash.spill * 3.6 : 0;
@@ -2155,7 +2182,23 @@ export class ViewModel {
         // Lens angular radius on screen (view camera), as a fraction of the half screen height.
         const camInv = _m.copy(this.viewCam.matrixWorld).invert();
         const lp = a.lens.getWorldPosition(_v).applyMatrix4(camInv);
-        const r = a.lensRadius * rig.scale;
+        let r = a.lensRadius * rig.scale;
+        if (rig.stats.collimated) {
+          // Intersect the view-space optical axis through the eye with the
+          // lens plane. Work in lens space so roll and tilt move the image
+          // correctly even when the aperture is offset from the camera.
+          const lens = _m2.multiplyMatrices(camInv, a.lens.matrixWorld);
+          const radius = a.lens.geometry.parameters.radius;
+          r = radius * _pv.setFromMatrixColumn(lens, 1).length();
+          const inverse = lens.invert();
+          const eye = _pv.setFromMatrixPosition(inverse);
+          const axis = _pole.set(0, 0, -1).applyQuaternion(rig.sightQ)
+            .applyQuaternion(rig.root.quaternion).transformDirection(inverse);
+          if (eye.z > 0 && axis.z < -1e-5) {
+            eye.addScaledVector(axis, -eye.z / axis.z);
+            collimation.set(eye.x / radius, eye.y / radius, 1);
+          } else collimation.set(3, 0, 1); // No forward intersection in the aperture.
+        }
         const Rs = (r / Math.abs(lp.z)) * this.viewCam.projectionMatrix.elements[5];
         const tanHalf = Rs * tanBase / zoom;
         this.scopeCam.fov = 2 * Math.atan(Math.max(1e-4, tanHalf)) / DEG;

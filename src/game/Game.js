@@ -355,8 +355,8 @@ export class Game {
       // Keep the rig and its live weapon together, including ammo and listeners.
       const live = this.currentWeapon && this.inventory[slot];
       if (this._matchesSlot(live, id)) return live;
-      if (live) this.viewmodel.invalidate(live.id);
       const w = new Weapon(id, this._selectedAttachments(id), this.player);
+      if (live) this.viewmodel.invalidate(live.id, w);
       this._wireWeapon(w);
       return w;
     };

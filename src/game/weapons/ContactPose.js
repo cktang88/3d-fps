@@ -52,7 +52,7 @@ const target = new Vector3();
 
 // The incoming wrist and orientation are the final pose of the carry clip.
 export function alignContact(rig, p, q, reach, pull, back, travel, fade = 0) {
-  const { optic } = rig.weapon.loadout;
+  const optic = rig.aim.type;
   const high = rig.stats.id === 'ak' && optic && optic !== 'irons';
   const key = KEYS[high ? 'rpk' : rig.stats.id];
   if (!key) return null;

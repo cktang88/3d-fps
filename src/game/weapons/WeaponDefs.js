@@ -13,12 +13,26 @@
 //         10+-shot string (the rest is the shooter's job)
 export const SLOTS = ['optic', 'muzzle', 'barrel', 'underbarrel', 'magazine', 'laser'];
 
+// All four powers share the same art and handling. The compact choices
+// magnify just the glass and keep the world camera at its normal FOV.
+const COMPACT_SCOPES = ['scope15', 'scope2', 'scope25'];
+const COMBAT_SCOPES = [...COMPACT_SCOPES, 'acog'];
+function combatScope(zoom, collimated = false) {
+  return {
+    slot: 'optic', name: `${zoom}x Combat Scope`, zoom, ads: 0.06, move: -0.02,
+    reticle: 'chevron', scope: true, housing: 'acog', collimated,
+  };
+}
+
 export const ATTACHMENTS = {
   // ---- Optics ----
   irons: { slot: 'optic', name: 'Iron Sights', zoom: 1.15, ads: 0 },
   reddot: { slot: 'optic', name: 'Red Dot Sight', zoom: 1.25, ads: 0.01, reticle: 'dot' },
   holo: { slot: 'optic', name: 'Holographic Sight', zoom: 1.4, ads: 0.02, reticle: 'holo' },
-  acog: { slot: 'optic', name: '3.5x Combat Scope', zoom: 3.5, ads: 0.06, move: -0.02, reticle: 'chevron', scope: true },
+  scope15: combatScope(1.5, true),
+  scope2: combatScope(2, true),
+  scope25: combatScope(2.5, true),
+  acog: combatScope(3.5),
   sniper: { slot: 'optic', name: '8x Sniper Scope', zoom: 8, ads: 0.1, reticle: 'mildot', scope: true, overlay: true, glint: true, variable: [4, 8] },
   // ---- Muzzle ----
   suppressor: { slot: 'muzzle', name: 'Suppressor', suppressed: true, range: -0.1, ads: 0.02, vRecoil: -0.08, flash: 0.15 },
@@ -50,7 +64,7 @@ export const WEAPONS = {
     rc: { up: 0.34, first: 1.3, tail: 0.85, h: 0.05, wa: 0.06, wp: 12, ph: 0, jit: 0.09, vj: 0.12, recS: 0.85, recL: 0.35 }, kick: 0.55, mobility: 0.95,
     velocity: 880, penetration: 2.5, closedBolt: true, sample: 'm4a1',
     sound: { punch: 130, crack: 1500, body: 1.1, tail: 0.28 },
-    attachments: ['irons', 'reddot', 'holo', 'acog', 'suppressor', 'compensator', 'flashhider', 'longbarrel', 'shortbarrel', 'vgrip', 'agrip', 'extmag', 'fastmag', 'laser'],
+    attachments: ['irons', 'reddot', 'holo', ...COMBAT_SCOPES, 'suppressor', 'compensator', 'flashhider', 'longbarrel', 'shortbarrel', 'vgrip', 'agrip', 'extmag', 'fastmag', 'laser'],
     defaults: { optic: 'reddot', muzzle: 'flashhider', underbarrel: 'vgrip' },
   },
   ak: {
@@ -61,7 +75,7 @@ export const WEAPONS = {
     rc: { up: 0.5, first: 1.4, tail: 0.95, h: 0.09, wa: 0.16, wp: 9, ph: 0.6, jit: 0.2, vj: 0.22, recS: 0.78, recL: 0.25 }, kick: 0.75, mobility: 0.93,
     velocity: 715, penetration: 2.8, closedBolt: true, sample: 'ak74',
     sound: { punch: 110, crack: 1150, body: 1.35, tail: 0.32 },
-    attachments: ['irons', 'reddot', 'holo', 'acog', 'suppressor', 'compensator', 'brake', 'longbarrel', 'vgrip', 'agrip', 'extmag', 'fastmag', 'laser'],
+    attachments: ['irons', 'reddot', 'holo', ...COMBAT_SCOPES, 'suppressor', 'compensator', 'brake', 'longbarrel', 'vgrip', 'agrip', 'extmag', 'fastmag', 'laser'],
     defaults: { optic: 'irons', muzzle: 'brake' },
   },
   scar: {
@@ -73,7 +87,7 @@ export const WEAPONS = {
     rc: { up: 0.36, first: 1.2, tail: 0.85, h: 0.04, wa: 0.05, wp: 14, ph: 0, jit: 0.07, vj: 0.1, recS: 0.88, recL: 0.38 }, kick: 0.5, mobility: 0.94,
     velocity: 870, penetration: 2.6, closedBolt: true, sample: 'scarl',
     sound: { punch: 125, crack: 1450, body: 1.2, tail: 0.3 },
-    attachments: ['irons', 'reddot', 'holo', 'acog', 'suppressor', 'compensator', 'flashhider', 'longbarrel', 'vgrip', 'agrip', 'extmag', 'laser'],
+    attachments: ['irons', 'reddot', 'holo', ...COMBAT_SCOPES, 'suppressor', 'compensator', 'flashhider', 'longbarrel', 'vgrip', 'agrip', 'extmag', 'laser'],
     defaults: { optic: 'acog', muzzle: 'compensator' },
   },
   mp5: {
@@ -84,7 +98,7 @@ export const WEAPONS = {
     rc: { up: 0.2, first: 1.1, tail: 0.8, h: 0.03, wa: 0.05, wp: 10, ph: 1, jit: 0.07, vj: 0.1, recS: 0.92, recL: 0.45 }, kick: 0.4, mobility: 1.0, adsMove: 0.65,
     velocity: 400, penetration: 1.5, closedBolt: true, sample: 'mp5a5',
     sound: { punch: 170, crack: 1900, body: 0.85, tail: 0.22 },
-    attachments: ['irons', 'reddot', 'holo', 'suppressor', 'flashhider', 'shortbarrel', 'longbarrel', 'vgrip', 'agrip', 'extmag', 'fastmag', 'laser'],
+    attachments: ['irons', 'reddot', 'holo', ...COMPACT_SCOPES, 'suppressor', 'flashhider', 'shortbarrel', 'longbarrel', 'vgrip', 'agrip', 'extmag', 'fastmag', 'laser'],
     defaults: { optic: 'holo' },
   },
   vss: {
@@ -96,7 +110,7 @@ export const WEAPONS = {
     velocity: 290, penetration: 2.2, closedBolt: true, integralSuppressor: true, sample: 'vss',
     sound: { punch: 150, crack: 1300, body: 0.9, tail: 0.2 },
     // Fixed PSO-style scope (authored into the model): optic slot only selects its magnification.
-    attachments: ['acog', 'vgrip', 'agrip', 'extmag', 'fastmag', 'laser'],
+    attachments: [...COMBAT_SCOPES, 'vgrip', 'agrip', 'extmag', 'fastmag', 'laser'],
     defaults: { optic: 'acog' }, fixedOptic: 'acog',
   },
   m24: {
@@ -107,7 +121,7 @@ export const WEAPONS = {
     rc: { up: 3.0, first: 1, tail: 1, h: 0.2, wa: 0, wp: 1, ph: 0, jit: 0.25, vj: 0.1, recS: 0.93, recL: 0.93 }, kick: 3.0, mobility: 0.92, adsMove: 0.5,
     velocity: 850, penetration: 3.5, closedBolt: false, sample: 'm24',
     sound: { punch: 85, crack: 950, body: 2.0, tail: 0.6 },
-    attachments: ['acog', 'sniper', 'suppressor', 'brake', 'bipod', 'extmag', 'laser'],
+    attachments: [...COMBAT_SCOPES, 'sniper', 'suppressor', 'brake', 'bipod', 'extmag', 'laser'],
     defaults: { optic: 'acog' }, fixedOptic: 'acog',
   },
   awm: {
@@ -118,7 +132,7 @@ export const WEAPONS = {
     rc: { up: 4.0, first: 1, tail: 1, h: 0.25, wa: 0, wp: 1, ph: 0, jit: 0.3, vj: 0.1, recS: 0.93, recL: 0.93 }, kick: 4.0, mobility: 0.88, adsMove: 0.4,
     velocity: 940, penetration: 4, closedBolt: false, sample: 'awm',
     sound: { punch: 70, crack: 850, body: 2.4, tail: 0.8 },
-    attachments: ['sniper', 'acog', 'suppressor', 'brake', 'bipod', 'extmag'],
+    attachments: ['sniper', ...COMBAT_SCOPES, 'suppressor', 'brake', 'bipod', 'extmag'],
     defaults: { optic: 'sniper', muzzle: 'brake', underbarrel: 'bipod' }, fixedOptic: 'sniper',
     sway: 0.5,
   },
@@ -130,7 +144,7 @@ export const WEAPONS = {
     rc: { up: 0.3, first: 1.1, tail: 1.05, h: 0.06, wa: 0.05, wp: 18, ph: 0, jit: 0.08, vj: 0.08, recS: 0.8, recL: 0.3 }, kick: 0.6, mobility: 0.85, adsMove: 0.45,
     velocity: 960, penetration: 3, closedBolt: true, sample: 'ak74', samplePitch: 0.93,
     sound: { punch: 100, crack: 1050, body: 1.5, tail: 0.4 },
-    attachments: ['irons', 'reddot', 'holo', 'acog', 'suppressor', 'brake', 'flashhider', 'vgrip', 'bipod', 'laser'],
+    attachments: ['irons', 'reddot', 'holo', ...COMBAT_SCOPES, 'suppressor', 'brake', 'flashhider', 'vgrip', 'bipod', 'laser'],
     defaults: { optic: 'holo', underbarrel: 'bipod' },
     sway: 0.6, rpkScale: true,
   },
@@ -142,7 +156,7 @@ export const WEAPONS = {
     rc: { up: 4.6, first: 1, tail: 1, h: 0.45, wa: 0, wp: 1, ph: 0, jit: 0.7, vj: 0.15, recS: 0.9, recL: 0.9 }, kick: 3.5, mobility: 0.96,
     velocity: 400, penetration: 1, closedBolt: false, tube: true, sample: 'shotgun',
     sound: { punch: 75, crack: 800, body: 2.0, tail: 0.55 },
-    attachments: ['irons', 'reddot', 'holo', 'suppressor', 'brake', 'laser'],
+    attachments: ['irons', 'reddot', 'holo', ...COMPACT_SCOPES, 'suppressor', 'brake', 'laser'],
     defaults: { optic: 'irons' },
   },
   p226: {
@@ -221,7 +235,10 @@ export function computeStats(id, loadout) {
     if (a.drift) driftMul += a.drift;
     if (a.braced) s.braced = true;
     if (a.sprintToFire) s2fMul += a.sprintToFire;
-    if (a.zoom) { s.zoomLevel = a.zoom; s.reticle = a.reticle || null; s.scope = !!a.scope; s.overlay = !!a.overlay; s.variable = a.variable; s.glint = !!a.glint; }
+    if (a.zoom) {
+      s.zoomLevel = a.zoom; s.reticle = a.reticle || null; s.scope = !!a.scope; s.overlay = !!a.overlay;
+      s.variable = a.variable; s.glint = !!a.glint; s.collimated = !!a.collimated;
+    }
     if (a.suppressed) s.suppressed = true;
     if (a.flash !== undefined) s.flash = a.flash;
     if (a.beam) s.beam = true;

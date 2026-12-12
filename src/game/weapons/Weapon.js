@@ -83,12 +83,12 @@ export class Weapon {
   }
 
   /**
-   * Main-camera magnification at full ADS. Picture-in-picture scopes (ACOG-style) only zoom the
-   * world slightly — the magnified image lives in the lens (see lensZoom) — while overlay scopes
-   * and open sights zoom the whole view.
+   * Main-camera magnification at full ADS. Compact scopes leave the surrounding
+   * world at 1x. The original 3.5x keeps its slight peripheral zoom.
    */
   zoom() {
     const s = this.stats;
+    if (s.collimated) return 1;
     if (s.scope && !s.overlay) return Math.min(1.3, s.zoomLevel);
     if (s.variable) return s.variable[this.zoomIndex] ?? s.zoomLevel;
     return s.zoomLevel;
