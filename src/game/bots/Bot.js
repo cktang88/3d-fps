@@ -794,7 +794,10 @@ export class Bot {
         maxSpeed = MOVE.sprint * Math.min(1, this.weapon.stats.mobility);
       }
       if (this.crouch > 0.5) maxSpeed = Math.min(maxSpeed, 1.5); // crouch-walk pace
-      if (Math.abs(this.agent.maxSpeed - maxSpeed) > 0.1) this.agent.updateParameters({ maxSpeed });
+      const radius = g.nav.agentRadius(this.position);
+      if (Math.abs(this.agent.maxSpeed - maxSpeed) > 0.1 || Math.abs(this.agent.radius - radius) > 0.001) {
+        this.agent.updateParameters({ maxSpeed, radius });
+      }
       if (desiredVel) {
         this.agent.requestMoveVelocity({ x: desiredVel.x, y: 0, z: desiredVel.z });
         this._moveMode = 'velocity';
