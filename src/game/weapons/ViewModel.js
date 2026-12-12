@@ -1201,7 +1201,7 @@ export class ViewModel {
       const carry = push * (1 - adsE) * (1 - sb) * (1 - smoothstep(this.reloadBlend)) ** 2 * (1 - 0.25 * this._inspectWeight);
       // The wide VSS eyecup already touches the edge in the original
       // narrow framing. Leave a little room for lateral animation too.
-      const side = rig.poseKey === 'vss' ? 1.6 * room - 0.6 : 0.15 + 0.85 * room;
+      const side = rig.poseKey === 'vss' ? 1.8 * room - 0.8 : 0.15 + 0.85 * room;
       rig.root.position.x += carry * offset[0] * side;
       rig.root.position.y += carry * offset[1] * (0.7 + 0.3 * room);
     }

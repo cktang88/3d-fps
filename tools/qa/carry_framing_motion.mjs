@@ -6,7 +6,7 @@ import { GunModels } from '../../src/game/weapons/GunModels.js';
 import { PRIMARY_LIST, SECONDARY_LIST } from '../../src/game/weapons/WeaponDefs.js';
 
 const ids = [...PRIMARY_LIST, ...SECONDARY_LIST];
-const { g, equip, mouse } = await inputFixture(ids);
+const { g, equip, mouse, key } = await inputFixture(ids);
 const view = g.viewmodel, camera = view.viewCam, models = new GunModels({});
 for (const [id, mesh] of Object.entries(view.models.src)) models._prepGun(id, mesh);
 
@@ -32,7 +32,7 @@ for (const [slot, id] of ids.entries()) {
 
 // Check the projected glass in a narrow window as well as the visible
 // flare on the mesh. Never change the original shared mesh on a rig clone.
-camera.aspect = 4 / 3;
+camera.aspect = 5 / 4;
 g.settings.viewmodelFov = 40;
 camera.updateProjectionMatrix();
 equip(ids.indexOf('vss'));
@@ -47,6 +47,16 @@ for (let i = 0; i < lens.geometry.attributes.position.count; i++) {
   lens.getVertexPosition(i, p).applyMatrix4(lens.matrixWorld).project(camera);
   assert(Math.abs(p.x) < 1 && Math.abs(p.y) < 1, 'glass was cropped');
 }
+key('KeyD', true);
+for (let frame = 0; frame < 90; frame++) {
+  g.update(1 / 60);
+  camera.updateMatrixWorld(true);
+  for (let i = 0; i < rim.geometry.attributes.position.count; i++) {
+    rim.getVertexPosition(i, p).applyMatrix4(rim.matrixWorld).project(camera);
+    assert(p.x < 1, 'outer rim clipped during strafe at ' + frame + ', x = ' + p.x);
+  }
+}
+key('KeyD', false);
 mouse(2, true);
 settle();
 function projectedWidth(mesh) {
