@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { WebGLAttributes } from 'three/src/renderers/webgl/WebGLAttributes.js';
+import { Physics } from '../../src/core/Physics.js';
 import { Effects } from '../../src/render/Effects.js';
 import { AmbParticles } from '../../src/world/ambience/AmbParticles.js';
 
@@ -26,14 +27,7 @@ test('dynamic effect buffers upload only the latest live instances', t => {
   const gpu = WebGLAttributes(gl);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
   camera.position.set(0, 3, 5);
-  const gradient = () => ({ addColorStop() {} });
-  const ctx = {
-    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
-    createLinearGradient: gradient, createRadialGradient: gradient, putImageData() {}, fillRect() {},
-  };
-  const original = globalThis.document;
-  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
-  t.after(() => { if (original) globalThis.document = original; else delete globalThis.document; });
+  stubCanvas(t);
   const fx = new Effects({ renderer: { scene }, physics: { raycast: () => null } });
   const ambient = new AmbParticles(scene, { max: 64, sort: true });
   const pools = [fx.smoke, fx.dust, fx.sparks, fx.flashes, fx.debris, fx.blood, fx.fire, ambient];
@@ -90,4 +84,68 @@ test('dynamic effect buffers upload only the latest live instances', t => {
   assert.ok(bytes <= 3 * (7 * 52 + 64 + 2 * 64));
   update(); draw(0, false);
   spawn(123, 1); update(); draw(1, true);
+});
+
+function stubCanvas(t) {
+  const gradient = () => ({ addColorStop() {} });
+  const ctx = {
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    createLinearGradient: gradient, createRadialGradient: gradient, putImageData() {}, fillRect() {},
+  };
+  const original = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  t.after(() => { if (original) globalThis.document = original; else delete globalThis.document; });
+}
+
+test('debris sleeps on floors and ramps, only rewriting slots after compaction or reuse', async t => {
+  stubCanvas(t);
+  const physics = await Physics.create();
+  t.after(() => physics.world.free());
+  const up = new THREE.Vector3(0, 1, 0);
+  const slope = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.6);
+  const normal = up.clone().applyQuaternion(slope);
+  physics.addStaticBox(new THREE.Vector3(0, -1, 0), new THREE.Vector3(5, 1, 5));
+  physics.addStaticBox(new THREE.Vector3(12, 0, 0).sub(normal), new THREE.Vector3(5, 1, 5), slope);
+  physics.step(1 / 60);
+  let queries = 0;
+  const pool = new Effects({
+    renderer: { scene: new THREE.Scene() }, audio: { click() {} },
+    physics: { raycast(...args) { queries++; return physics.raycast(...args); } },
+  }).shells;
+  const { mesh } = pool, attr = mesh.instanceMatrix;
+  for (const hz of [10, 15, 30, 60, 120, 240]) {
+    pool.reset();
+    const velocity = new THREE.Vector3(0.01, 0.1, -0.02);
+    pool.spawn(new THREE.Vector3(0, 1.4, 0), velocity);
+    pool.spawn(new THREE.Vector3(12, 0.6, 0), velocity, true);
+    pool.spawn(new THREE.Vector3(0, -0.002, 0), new THREE.Vector3());
+    for (let i = 0; i < 2 * hz; i++) pool.update(1 / hz);
+    assert.equal(mesh.count, 2, 'discard an embedded piece');
+    for (const [i, n] of [up, normal].entries()) {
+      const piece = pool.items[i];
+      assert.ok(piece.rest, 'still moving at ' + hz + ' Hz on surface ' + i);
+      const matrix = new THREE.Matrix4();
+      mesh.getMatrixAt(i, matrix);
+      const axis = new THREE.Vector3().setFromMatrixColumn(matrix, 0);
+      assert.ok(Math.abs(axis.dot(n)) < 1e-5, 'lies along the surface');
+      assert.ok(Math.abs(piece.p.dot(n) - 0.0045 * piece.scale) < 1e-5);
+    }
+    const version = attr.version, rays = queries, last = attr.array.slice(16, 32);
+    for (let i = 0; i < hz; i++) pool.update(1 / hz);
+    assert.equal(queries, rays);
+    assert.equal(attr.version, version);
+    pool.items[0].life = 12;
+    pool.update(1 / hz);
+    assert.equal(mesh.count, 1);
+    assert.equal(queries, rays);
+    assert.equal(attr.version, version + 1);
+    assert.deepEqual(attr.array.slice(0, 16), last);
+    pool.next = 0;
+    pool.spawn(new THREE.Vector3(0, 1, 0), velocity);
+    pool.update(1 / hz);
+    assert.equal(mesh.count, 2);
+    assert.equal(queries, rays + 1);
+    assert.deepEqual(attr.array.slice(16, 32), last);
+    assert.notDeepEqual(attr.array.slice(0, 16), last);
+  }
 });

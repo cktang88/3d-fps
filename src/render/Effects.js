@@ -287,6 +287,7 @@ class ShellPool {
     this.max = max;
     this.items = new Array(max);
     this.upload = instanceUpdates(this.mesh.instanceMatrix);
+    this._up = new THREE.Vector3(0, 1, 0);
     this.reset();
     scene.add(this.mesh);
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler();
@@ -295,6 +296,7 @@ class ShellPool {
 
   reset() {
     this.items.fill(null);
+    this.dirty = false;
     this.next = 0;
     this.mesh.count = 0;
   }
@@ -304,17 +306,21 @@ class ShellPool {
     this.next = (this.next + 1) % this.max;
     this.items[i] = {
       p: pos.clone(), v: vel.clone(), r: new THREE.Vector3(Math.random() * 6, Math.random() * 6, 0),
-      rv: new THREE.Vector3(rand(-25, 25), rand(-25, 25), rand(-25, 25)), life: 0, bounces: 0, rest: false, scale: big ? 1.6 : 1,
+      rv: new THREE.Vector3(rand(-25, 25), rand(-25, 25), rand(-25, 25)), life: 0, bounces: 0, rest: false, slot: -1, scale: big ? 1.6 : 1,
     };
   }
 
   update(dt) {
     let count = 0;
+    // Repeated contacts on a ramp can gain speed from gravity every long tick.
+    const settleSpeed = Math.max(0.25, 0.75 * 9.81 * Math.min(dt, 0.1));
     for (let i = 0; i < this.max; i++) {
       const s = this.items[i];
       if (!s) continue;
       s.life += dt;
       if (s.life > 12) { this.items[i] = null; continue; }
+      // Sleeping pieces can move to a new packed slot when an older one expires.
+      if (s.rest && s.slot === count) { count++; continue; }
       if (!s.rest) {
         s.v.y -= 9.81 * dt;
         const step = _o.copy(s.v).multiplyScalar(dt);
@@ -322,26 +328,41 @@ class ShellPool {
         if (len > 1e-5) {
           const hit = this.physics.raycast(s.p, _d.copy(step).divideScalar(len), len + 0.01, G.WORLD);
           if (hit) {
+            // A solid ray starting inside scenery has no surface to bounce off.
+            if (hit.distance === 0 && hit.normal.lengthSq() === 0) { this.items[i] = null; continue; }
             s.p.copy(hit.point).addScaledVector(hit.normal, 0.005);
-            const vn = hit.normal.multiplyScalar(s.v.dot(hit.normal));
+            // Keep the surface direction intact for the rest and slope tests.
+            const vn = _refl.copy(hit.normal).multiplyScalar(s.v.dot(hit.normal));
             s.v.sub(vn).multiplyScalar(0.55).addScaledVector(vn, -0.35);
             s.rv.multiplyScalar(0.6);
             if (s.bounces < 3 && vn.length() > 0.6) this.audio.click('shell', s.p, 0.5 / (1 + s.bounces));
             s.bounces++;
-            if (s.v.length() < 0.25 && hit.normal.y > 0.6) { s.rest = true; s.r.x = Math.PI / 2 * 0; s.r.z = 0; }
+            if (hit.normal.y > 0.6 && s.v.lengthSq() < (s.bounces >= 3 ? settleSpeed : 0.25) ** 2) {
+              s.rest = true;
+              s.v.setScalar(0);
+              s.rv.setScalar(0);
+              s.p.copy(hit.point).addScaledVector(hit.normal, 0.0045 * s.scale);
+              this._q.setFromUnitVectors(this._up, hit.normal);
+              this._q.multiply(_tq.setFromAxisAngle(this._up, s.r.y));
+              s.r.setFromEuler(this._e.setFromQuaternion(this._q));
+            }
           } else s.p.add(step);
         }
-        s.r.addScaledVector(s.rv, dt);
+        if (!s.rest) s.r.addScaledVector(s.rv, dt);
       }
       this._e.set(s.r.x, s.r.y, s.r.z);
       this._q.setFromEuler(this._e);
       this._s.setScalar(s.scale);
       this._m.compose(s.p, this._q, this._s);
       // Draw only live entries. Old transforms stay outside the active range.
+      s.slot = count;
       this.mesh.setMatrixAt(count++, this._m);
+      this.dirty = true;
     }
     this.mesh.count = count;
-    this.upload(count);
+    // Keep pending writes across an interrupted tick until the upload is queued.
+    if (this.dirty) this.upload(count);
+    this.dirty = false;
   }
 }
 
