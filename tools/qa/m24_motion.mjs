@@ -32,6 +32,7 @@ const dt = 1 / 60;
   for (let i = 0; i < Math.round(0.32 * w.stateDur / dt); i++) g.update(dt);
   camera.updateMatrixWorld(true);
   const { mesh, ik } = view.rig.fp;
+  assert(at(ik.R.hand).distanceTo(at(ik.R.end)) < 0.0001, 'right wrist detached at the cuff');
   const wrist = at(ik.R.end).project(camera);
   assert(w.state === 'inspect' && Math.max(Math.abs(wrist.x), Math.abs(wrist.y)) < 1, 'right cuff missing');
   const { index, attributes: { position, skinIndex } } = mesh.geometry;
@@ -46,7 +47,7 @@ const dt = 1 / 60;
     shortest = Math.min(shortest, posed / rest);
     edges++;
   }
-  assert(edges > 0 && shortest > 0.11, 'compressed right cuff edge ' + shortest);
+  assert(edges > 0 && shortest > 0.15, 'compressed right cuff edge ' + shortest);
 }
 
 function check(mode) {

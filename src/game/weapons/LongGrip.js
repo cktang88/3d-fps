@@ -106,12 +106,14 @@ function fitSleeveRoll(fp, lower, middle, upper) {
 export function fitM24Grip(fp) {
   fitSleeveRoll(fp, 2, 2, 2);
   poseHand(fp, 'L', M24, 59);
-  // Give the right cuff room over the thumb side of the palm. Move only
-  // the fabric joint, keeping the wrist marker at the same point.
+  // Tilt the right cuff along the heel of the palm. Counter both changes
+  // at its tip so the arm solver still reaches the same wrist position.
   const end = fp.ik.R.end, cuff = end.parent;
-  const offset = new Vector3(-4, 0, 2).multiplyScalar(FP_K / 1000);
-  end.position.sub(offset);
-  cuff.position.add(offset.applyQuaternion(cuff.quaternion));
+  const offset = new Vector3(-4, -4, 3.5).multiplyScalar(FP_K / 1000);
+  const tilt = rotate(-7, 0, -4, 'XYZ');
+  cuff.position.add(offset.clone().applyQuaternion(cuff.quaternion));
+  cuff.quaternion.multiply(tilt);
+  end.position.sub(offset).applyQuaternion(tilt.invert());
 }
 
 export function fitLongGrip(fp, att) {
