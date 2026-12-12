@@ -1,0 +1,10 @@
+{
+  "tag": "foregroundCull",
+  "match": false, "fresh": true, "w": 478, "h": 269,
+  "bootSettings": {
+    "quality": 1, "qualityAuto": false, "adaptiveQuality": false, "adaptiveLevel": 0, "dynamicRes": false,
+    "upscaling": "off", "upscalingAuto": false, "renderScale": 1,
+    "loadout": { "primary": "m4", "secondary": "p226", "attachments": {} }, "botCount": 8
+  },
+  "scriptFile": "tools/qa/suites/perf_foreground_cull.script.js"
+}

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cullRigidParts } from '../../render/ForegroundCull.js';
 import { foregroundDetail } from '../../render/ForegroundDetail.js';
 import { skipEmptyBatches } from '../../render/BatchDraws.js';
 import { keepOriginalMaps } from '../../render/BotTextures.js';
@@ -614,6 +615,7 @@ export class ViewModel {
     rig.adsRot = new THREE.Euler().setFromQuaternion(qAds);
     const relief = a.overlay ? 0.3 : a.lens ? (tune.scopeRelief ?? 0.12) : a.reticle ? (tune.dotRelief ?? 0.3) : (tune.ironRelief ?? 0.26);
     rig.ads = a.point.clone().multiplyScalar(scale).applyQuaternion(qAds).negate().add(new THREE.Vector3(0, 0, -relief));
+    if (fp) cullRigidParts(gun);
     rig.phases = RELOAD_PHASES[sidearm ? 'sidearm' : pose.kind === 'long' ? 'long' : 'rifle'];
     rig.clipStem = { m4a1: 'm4a1', ak74: 'ak74', scarl: 'scarl', mp5a5: 'mp5a5', vss: 'vss', m24: 'm24', awm: 'awm', p226: 'p226', m1911: 'm1911' }[poseKey];
     return rig;
