@@ -47,6 +47,7 @@ export class Game {
     this.bots = [];
     this.grenades = 2;
     this.grenadeObjs = [];
+    this._pendingShells = [];
     // Only the transform is per instance. Reuse the GPU buffers and material across rounds.
     this._grenadeGeometry = new THREE.SphereGeometry(0.05, 12, 8);
     this._grenadeMaterial = new THREE.MeshStandardMaterial({ color: 0x3a4430, roughness: 0.6, metalness: 0.3 });
@@ -363,6 +364,8 @@ export class Game {
     if (this.ballistics?.bullets) this.ballistics.bullets.length = 0;
     for (const { mesh } of this.grenadeObjs) mesh.removeFromParent();
     this.grenadeObjs.length = 0;
+    this._pendingShells.length = 0;
+    this.effects?.reset?.();
     this.match.start(modeKey);
     this.perf?.timing.newMatch();
     this.started = true;
@@ -371,6 +374,7 @@ export class Game {
 
   spawnPlayer() {
     const sp = this.match.pickSpawn(this.player);
+    this._pendingShells.length = 0;
     this.player.spawn(sp.pos, sp.yaw);
     for (const w of this.inventory) w.refill();
     this.grenades = 2;
@@ -580,16 +584,30 @@ export class Game {
   _ejectShell(big = false, delay = 0) {
     const vm = this.viewmodel;
     if (!vm.rig) return;
-    const go = () => {
-      const p = vm.worldPoint(vm.rig.eject);
-      if (!p) return;
-      const cam = this.renderer.camera;
-      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
-      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
-      const v = right.multiplyScalar(rand(2.2, 3.4)).addScaledVector(up, rand(1.2, 2.2)).add(this.player.velocity);
-      this.effects.shells.spawn(p, v, big);
-    };
-    if (delay > 0) setTimeout(go, delay * 1000); else go();
+    if (delay > 0) {
+      this._pendingShells.push({ due: this.time + delay, big, rig: vm.rig });
+      return;
+    }
+    const p = vm.worldPoint(vm.rig.eject);
+    if (!p) return;
+    const cam = this.renderer.camera;
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+    const v = right.multiplyScalar(rand(2.2, 3.4)).addScaledVector(up, rand(1.2, 2.2)).add(this.player.velocity);
+    this.effects.shells.spawn(p, v, big);
+  }
+
+  _updateShells() {
+    // Delayed visual cues belong to one rig and the simulation clock. A wall
+    // timer can outlive a pause, a model change, or even the whole match.
+    for (let i = this._pendingShells.length - 1; i >= 0; i--) {
+      const cue = this._pendingShells[i];
+      if (this.player.alive && cue.rig === this.viewmodel.rig) {
+        if (cue.due > this.time) continue;
+        this._ejectShell(cue.big);
+      }
+      this._pendingShells.splice(i, 1);
+    }
   }
 
   _playerFire(shot) {
@@ -900,6 +918,7 @@ export class Game {
     this.viewmodel.holder.visible = p.alive && this.started;
     timing?.stage('cameraAndHands');
     this.audio.updateListener(this.renderer.camera);
+    if (live && this._pendingShells.length) this._updateShells();
     this.effects.update(dt, this.renderer.camera);
     this.ambience?.update(dt);
     this.pvs?.update();

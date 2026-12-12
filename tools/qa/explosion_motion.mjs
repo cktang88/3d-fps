@@ -52,7 +52,7 @@ const lamps = [-1, 1].map(x => {
   scene.add(lamp);
   return lamp;
 });
-const pool = new LightPool(scene, camera, 2);
+const pool = fx.game.lightPool = new LightPool(scene, camera, 2);
 pool.adopt();
 pool.update(1 / 60);
 const [steady, borrowed] = pool.slots;
@@ -129,3 +129,44 @@ assert(pools.every(sys => sys.count <= sys.max && sys.geo.instanceCount === sys.
 fx.update(5, camera);
 assert.equal(active(), 0);
 assert(fx.lights.every(({ light }) => !light.intensity));
+
+// Rematches can interrupt the brightest frame. No previous transform may
+// resurface when slot zero is reused, even if an older entry expired first.
+const allPools = [...pools, fx.blood];
+const resources = () => scene.children.flatMap(o => [
+  o, o.geometry, o.material, o.material?.map, o.material?.normalMap,
+  o.material?.uniforms?.map?.value, o.instanceMatrix,
+]).filter(Boolean);
+const original = resources();
+let disposals = 0;
+for (const resource of new Set(original)) resource.addEventListener?.('dispose', () => disposals++);
+const normal = new THREE.Vector3(0, 1, 0);
+for (let round = 0; round < 3; round++) {
+  fx.explosion(origin);
+  fx.blood.spawn({ x: 0, y: 1, z: 0 });
+  fx.tracer(origin, new THREE.Vector3(4, 2, -10), 20);
+  fx.flashLight(origin, 10, 0.1, { worldOnly: true });
+  for (const decal of Object.values(fx.decals)) decal.add(origin, normal);
+  fx.shells.spawn(normal, new THREE.Vector3());
+  fx.shells.spawn(new THREE.Vector3(2, 1, 0), new THREE.Vector3());
+  fx.shells.items[0].life = 12;
+  fx.update(1 / 60, camera);
+  pool.update(1 / 60);
+  assert(allPools.every(sys => sys.count && sys.geo.instanceCount));
+  assert(fx.tracerMesh.count && Object.values(fx.decals).every(d => d.mesh.count));
+  assert.equal(fx.shells.mesh.count, 1);
+  assert.equal(fx.shells.mesh.instanceMatrix.array[12], 2, 'surviving transform missing from the live range');
+  assert(pool.slots.every(slot => slot.src.userData.transient));
+  fx.reset();
+  assert(allPools.every(sys => !sys.count && !sys.geo.instanceCount));
+  assert(!fx.tracers.length && !fx.tracerMesh.count);
+  assert(Object.values(fx.decals).every(d => !d.next && !d.mesh.count));
+  assert(!fx.shells.next && !fx.shells.mesh.count && fx.shells.items.every(item => item === null));
+  assert(!fx.nextLight && fx.lights.every(L => !L.life && !L.intensity && !L.light.intensity && !L.light.userData.vmIgnore));
+  assert(pool.slots.every(slot => lamps.includes(slot.src) && slot.light.intensity === slot.src.intensity));
+  fx.update(1 / 60, camera);
+  assert(!active() && !fx.tracerMesh.count && !fx.shells.mesh.count);
+  const current = resources();
+  assert(current.length === original.length && current.every((obj, i) => obj === original[i]));
+  assert.equal(disposals, 0);
+}

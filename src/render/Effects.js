@@ -283,15 +283,18 @@ class ShellPool {
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.castShadow = false;
     this.mesh.frustumCulled = false;
-    this.mesh.count = max;
-    this.items = [];
     this.max = max;
-    this.next = 0;
-    const hide = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (let i = 0; i < max; i++) { this.mesh.setMatrixAt(i, hide); this.items.push(null); }
+    this.items = new Array(max);
+    this.reset();
     scene.add(this.mesh);
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler();
     this._s = new THREE.Vector3(1, 1, 1);
+  }
+
+  reset() {
+    this.items.fill(null);
+    this.next = 0;
+    this.mesh.count = 0;
   }
 
   spawn(pos, vel, big = false) {
@@ -304,15 +307,12 @@ class ShellPool {
   }
 
   update(dt) {
+    let count = 0;
     for (let i = 0; i < this.max; i++) {
       const s = this.items[i];
       if (!s) continue;
       s.life += dt;
-      if (s.life > 12) {
-        this.items[i] = null;
-        this.mesh.setMatrixAt(i, this._m.makeScale(0, 0, 0));
-        continue;
-      }
+      if (s.life > 12) { this.items[i] = null; continue; }
       if (!s.rest) {
         s.v.y -= 9.81 * dt;
         const step = _o.copy(s.v).multiplyScalar(dt);
@@ -335,9 +335,11 @@ class ShellPool {
       this._q.setFromEuler(this._e);
       this._s.setScalar(s.scale);
       this._m.compose(s.p, this._q, this._s);
-      this.mesh.setMatrixAt(i, this._m);
+      // Draw only live entries. Old transforms stay outside the active range.
+      this.mesh.setMatrixAt(count++, this._m);
     }
-    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.count = count;
+    if (count) this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
 
@@ -402,6 +404,24 @@ export class Effects {
       this.lights.push({ light: l, life: 0, max: 1, intensity: 0 });
     }
     this.nextLight = 0;
+  }
+
+  /** Start a clean match without replacing any pooled GPU resources. */
+  reset() {
+    for (const sys of [this.smoke, this.dust, this.sparks, this.flashes, this.debris, this.blood, this.fire]) {
+      sys.count = sys.geo.instanceCount = 0;
+    }
+    this.tracers.length = this.tracerMesh.count = 0;
+    for (const decal of Object.values(this.decals)) decal.next = decal.mesh.count = 0;
+    this.shells.reset();
+    this.nextLight = 0;
+    for (const L of this.lights) {
+      L.life = L.intensity = L.light.intensity = 0;
+      L.max = 1;
+      L.light.userData.vmIgnore = false;
+    }
+    // Restore any steady room lights displaced by the outgoing match.
+    this.game.lightPool?.update(0);
   }
 
   flashLight(pos, intensity = 30, dur = 0.06, { color = 0xffaa55, range = 9, worldOnly = false } = {}) {
