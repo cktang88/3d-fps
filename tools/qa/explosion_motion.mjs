@@ -84,17 +84,17 @@ for (const hz of [30, 60, 144, 240]) {
     } else {
       assert(borrowed.src === lamps[1] && borrowed.light.intensity === lamps[1].intensity, 'late lamp restore');
     }
-    if (fx.flashes.count) coreEnergy += fx.flashes.aCol.array[3] / hz;
+    if (fx.flashes.count) coreEnergy += fx.flashes.geo.attributes.iCol.getW(0) / hz;
     assert(light.intensity <= previous);
     previous = light.intensity;
     let area = 0;
     for (const sys of pools) {
       assert.equal(sys.geo.instanceCount, sys.count);
       for (let i = 0; i < sys.count; i++) {
-        const alpha = sys.aCol.array[i * 4 + 3];
+        const alpha = sys.geo.attributes.iCol.getW(i);
         assert(alpha >= 0 && alpha <= 1);
-        area += sys.aMisc.array[i * 3] ** 2;
-        if (sys.collide[i]) assert(sys.aPos.array[i * 3 + 1] >= 0);
+        area += sys.geo.attributes.iMisc.getX(i) ** 2;
+        if (sys.collide[i]) assert(sys.geo.attributes.iPos.getY(i) >= 0);
       }
     }
     peakArea = Math.max(peakArea, area);
@@ -102,8 +102,8 @@ for (const hz of [30, 60, 144, 240]) {
     if (frame === hz / 2) {
       assert(!fx.fire.count && fx.smoke.count && fx.dust.count && fx.debris.count);
       // Smoke lifts through the dust layer and the skirt travels outward.
-      assert(fx.smoke.aPos.array[1] > 1);
-      assert(Math.hypot(fx.dust.aPos.array[0], fx.dust.aPos.array[2]) > 1);
+      assert(fx.smoke.geo.attributes.iPos.getY(0) > 1);
+      assert(Math.hypot(fx.dust.geo.attributes.iPos.getX(0), fx.dust.geo.attributes.iPos.getZ(0)) > 1);
     }
     if (frame === Math.ceil(hz * 2.2)) assert(active() === fx.smoke.count && active() > 0);
   }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { particleGeometry } from '../../render/ParticleGeometry.js';
 import { instanceUpdates } from '../../render/InstanceUpdates.js';
 import { FOG, syncFog } from './glsl.js';
 
@@ -46,22 +47,22 @@ function cullParticlePool(pool) {
   mesh.onAfterRender = () => { if (geo.instanceCount) drawnAtlas = mat.uniforms.map.value?.id; };
   mesh.intersectsFrustum = function (view) {
     if (drawnAtlas !== mat.uniforms.map.value?.id || !this.matrixWorld.equals(identity)) return true;
-    const pos = pool.aPos.array, misc = pool.aMisc.array, vel = pool.aVel.array;
+    const { iPos, iMisc, iVel } = geo.attributes;
     const stretch = mat.uniforms.stretch.value, aspect = mat.uniforms.aspect.value;
     const halfDiagonal = 0.5 * Math.sqrt(1 + aspect * aspect);
-    for (let i = 0; i < geo.instanceCount * 3; i += 3) {
-      card.center.fromArray(pos, i);
-      const size = Math.abs(misc[i]);
+    for (let i = 0; i < geo.instanceCount; i++) {
+      card.center.fromBufferAttribute(iPos, i);
+      const size = Math.abs(iMisc.getX(i));
       let radius = size * halfDiagonal;
       if (stretch > 0) {
         // The projected velocity cannot be longer than the full world velocity.
-        const speed = Math.sqrt(vel[i] ** 2 + vel[i + 1] ** 2 + vel[i + 2] ** 2);
+        const speed = Math.sqrt(iVel.getX(i) ** 2 + iVel.getY(i) ** 2 + iVel.getZ(i) ** 2);
         const length = 2 * size + speed * stretch;
         radius = 0.5 * Math.sqrt(size * size + length * length);
       }
       card.radius = radius + 0.01;
       if (!view.intersectsSphere(card)) continue;
-      if (stretch > 0 || touchesView(view, card.center, size, aspect, misc[i + 1])) return true;
+      if (stretch > 0 || touchesView(view, card.center, size, aspect, iMisc.getY(i))) return true;
     }
     return false;
   };
@@ -94,17 +95,9 @@ export class AmbParticles {
     this._order = new Int32Array(max);
     this._dist = new Float32Array(max);
 
-    const geo = new THREE.InstancedBufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-    geo.setIndex([0, 1, 2, 0, 2, 3]);
-    const ia = (n) => new THREE.InstancedBufferAttribute(new Float32Array(max * n), n).setUsage(THREE.DynamicDrawUsage);
-    this.aPos = ia(3); this.aVel = ia(3); this.aCol = ia(4); this.aEmi = ia(3); this.aMisc = ia(3);
-    geo.setAttribute('iPos', this.aPos); geo.setAttribute('iVel', this.aVel); geo.setAttribute('iCol', this.aCol);
-    geo.setAttribute('iEmi', this.aEmi); geo.setAttribute('iMisc', this.aMisc);
-    geo.instanceCount = 0;
+    const geo = particleGeometry(max, stretch > 0, true);
     this.geo = geo;
-    this.upload = instanceUpdates(this.aPos, this.aVel, this.aCol, this.aEmi, this.aMisc);
+    this.upload = instanceUpdates(geo.attributes.iPos.data);
 
     this.mat = new THREE.ShaderMaterial({
       uniforms: {
@@ -246,24 +239,24 @@ export class AmbParticles {
       sub.sort((a, b) => D[b] - D[a]);
     }
 
-    const P = this.aPos.array, V = this.aVel.array, C = this.aCol.array, E = this.aEmi.array, M = this.aMisc.array;
+    const { iPos, iVel, iCol, iEmi, iMisc } = this.geo.attributes;
     const atl2 = this.ax * this.ay;
     for (let j = 0; j < n; j++) {
       const i = order[j], i3 = i * 3, t = this.life[i] / this.maxLife[i];
-      P[j * 3] = this.p[i3]; P[j * 3 + 1] = this.p[i3 + 1]; P[j * 3 + 2] = this.p[i3 + 2];
-      V[j * 3] = this.v[i3]; V[j * 3 + 1] = this.v[i3 + 1]; V[j * 3 + 2] = this.v[i3 + 2];
+      iPos.setXYZ(j, this.p[i3], this.p[i3 + 1], this.p[i3 + 2]);
+      if (iVel.isInterleavedBufferAttribute) iVel.setXYZ(j, this.v[i3], this.v[i3 + 1], this.v[i3 + 2]);
       const ct = Math.min(1, t / this.cSpan[i]), cs = ct * ct * (3 - 2 * ct);
-      C[j * 4] = this.c0[i3] + (this.c1[i3] - this.c0[i3]) * cs;
-      C[j * 4 + 1] = this.c0[i3 + 1] + (this.c1[i3 + 1] - this.c0[i3 + 1]) * cs;
-      C[j * 4 + 2] = this.c0[i3 + 2] + (this.c1[i3 + 2] - this.c0[i3 + 2]) * cs;
       const fi = this.fadeIn[i] > 0 ? Math.min(1, t / this.fadeIn[i]) : 1;
-      C[j * 4 + 3] = this.a0[i] * fi * (1 - t) * (1 - t * 0.3);
+      iCol.setXYZW(j,
+        this.c0[i3] + (this.c1[i3] - this.c0[i3]) * cs,
+        this.c0[i3 + 1] + (this.c1[i3 + 1] - this.c0[i3 + 1]) * cs,
+        this.c0[i3 + 2] + (this.c1[i3 + 2] - this.c0[i3 + 2]) * cs,
+        this.a0[i] * fi * (1 - t) * (1 - t * 0.3));
       const et = Math.max(0, 1 - t / this.eSpan[i]), ek = et * et;
-      E[j * 3] = this.e0[i3] * ek; E[j * 3 + 1] = this.e0[i3 + 1] * ek; E[j * 3 + 2] = this.e0[i3 + 2] * ek;
-      M[j * 3] = this.s0[i] + (this.s1[i] - this.s0[i]) * Math.sqrt(t);
-      M[j * 3 + 1] = this.rot[i];
+      iEmi.setXYZ(j, this.e0[i3] * ek, this.e0[i3 + 1] * ek, this.e0[i3 + 2] * ek);
       const fr = this.frameRate[i];
-      M[j * 3 + 2] = fr > 0 ? Math.floor(this.frame[i] + this.life[i] * fr) % atl2 : fr < 0 ? Math.min(atl2 - 1, Math.floor(t * atl2)) : this.frame[i];
+      const frame = fr > 0 ? Math.floor(this.frame[i] + this.life[i] * fr) % atl2 : fr < 0 ? Math.min(atl2 - 1, Math.floor(t * atl2)) : this.frame[i];
+      iMisc.setXYZ(j, this.s0[i] + (this.s1[i] - this.s0[i]) * Math.sqrt(t), this.rot[i], frame);
     }
     this.geo.instanceCount = n;
     this.upload(n);

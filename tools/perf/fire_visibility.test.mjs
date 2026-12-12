@@ -91,7 +91,8 @@ test('distant effects return on a camera cut with the latest live prefix', t => 
     tick();
     assert(mesh.intersectsFrustum(turn), 'a new visible instance revives a skipped pool');
     assert.equal(geo.instanceCount, 3);
-    assert.deepEqual(pool.aPos.updateRanges, [{ start: 0, count: 9 }]);
+    const { data } = geo.attributes.iPos;
+    assert.deepEqual(data.updateRanges, [{ start: 0, count: 3 * data.stride }]);
     pool.update(2, null, camera, scene, null);
     assert(!mesh.intersectsFrustum(forward) && !mesh.intersectsFrustum(turn));
   }

@@ -106,15 +106,15 @@
       // The card's sphere intersects, but its center along the rotated axis
       // is 0.45 * sqrt(2) beyond the corner, more than the half-width of 0.5.
       const { smoke } = battle, cam = vm.scopeCam, proj = cam.projectionMatrix.elements;
-      const n = smoke.geo.instanceCount, pos = smoke.aPos.array, misc = smoke.aMisc.array;
-      const oldPos = pos.slice(0, 3), oldMisc = misc.slice(0, 3);
+      const n = smoke.geo.instanceCount, { iPos, iMisc } = smoke.geo.attributes;
+      const oldPos = cam.position.clone().fromBufferAttribute(iPos, 0), size = iMisc.getX(0), angle = iMisc.getY(0);
       check(!proj[8] && !proj[9] && smoke.mat.uniforms.aspect.value === 1 &&
         !smoke.mat.uniforms.stretch.value, 'corner projection');
       try {
-        cam.position.clone().set(10 / proj[0] + .45, 10 / proj[5] + .45, -10)
-          .applyMatrix4(cam.matrixWorld).toArray(pos);
-        misc[0] = 1;
-        misc[1] = Math.PI / 4;
+        const corner = cam.position.clone().set(10 / proj[0] + .45, 10 / proj[5] + .45, -10)
+          .applyMatrix4(cam.matrixWorld);
+        iPos.setXYZ(0, corner.x, corner.y, corner.z);
+        iMisc.setXY(0, 1, Math.PI / 4);
         smoke.geo.instanceCount = 1;
         smoke.upload(1);
         const off = draw(false).scope, on = draw(true).scope;
@@ -123,20 +123,20 @@
         check(image.different === 0, 'corner changed visible pixels');
         return image;
       } finally {
-        pos.set(oldPos);
-        misc.set(oldMisc);
+        iPos.setXYZ(0, oldPos.x, oldPos.y, oldPos.z);
+        iMisc.setXY(0, size, angle);
         smoke.geo.instanceCount = n;
         smoke.upload(n);
       }
     }
     // Follow a bright, high puff rather than assuming fixed random column coordinates.
     function point(index) {
-      const {geo,aPos,aCol,aMisc}=battle.smoke, p=aPos.array, base=battle.columns[index].pos;
+      const {geo}=battle.smoke, { iPos, iCol, iMisc } = geo.attributes, base=battle.columns[index].pos;
       let best=-Infinity, answer;
       for(let i=0;i<geo.instanceCount;i++) {
-        const j=3*i, x=p[j],y=p[j+1],z=p[j+2],a=aCol.array[4*i+3];
+        const x=iPos.getX(i),y=iPos.getY(i),z=iPos.getZ(i),a=iCol.getW(i);
         if(y<48||a<.03)continue;
-        const score=a*aMisc.array[j]/(1+Math.hypot(base.x-x,base.z-z)/100);
+        const score=a*iMisc.getX(i)/(1+Math.hypot(base.x-x,base.z-z)/100);
         if(score>best){best=score;answer=[x,y,z];}
       }
       check(answer,'no smoke target');

@@ -7,7 +7,7 @@ export function instanceUpdates(...attributes) {
     if (!count) return;
     for (let i = 0; i < attributes.length; i++) {
       const attr = attributes[i], range = ranges[i];
-      range.count = count * attr.itemSize;
+      range.count = count * (attr.stride ?? attr.itemSize);
       attr.updateRanges[0] = range;
       attr.needsUpdate = true;
     }

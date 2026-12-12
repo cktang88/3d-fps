@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { particleGeometry } from './ParticleGeometry.js';
 import {
   smokeAtlas, glowTex, tracerTex, bulletHoleTextures, bloodTex, scorchTex, muzzleFlashAtlas,
 } from './ProcTex.js';
@@ -51,21 +52,9 @@ class ParticleSystem {
     this.collide = new Uint8Array(max);
     this.floor = new Float32Array(max);
 
-    const geo = new THREE.InstancedBufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-    geo.setIndex([0, 1, 2, 0, 2, 3]);
-    this.aPos = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    this.aVel = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    this.aCol = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
-    this.aMisc = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage); // size, rot, frame
-    geo.setAttribute('iPos', this.aPos);
-    geo.setAttribute('iVel', this.aVel);
-    geo.setAttribute('iCol', this.aCol);
-    geo.setAttribute('iMisc', this.aMisc);
-    geo.instanceCount = 0;
+    const geo = particleGeometry(max, stretch);
     this.geo = geo;
-    this.upload = instanceUpdates(this.aPos, this.aVel, this.aCol, this.aMisc);
+    this.upload = instanceUpdates(geo.attributes.iPos.data);
 
     this.mat = new THREE.ShaderMaterial({
       uniforms: {
@@ -183,26 +172,25 @@ class ParticleSystem {
       this.rot[i] += this.rotV[i] * dt;
     }
     this.count = n;
-    const P = this.aPos.array, V = this.aVel.array, C = this.aCol.array, M = this.aMisc.array;
+    const { iPos, iVel, iCol, iMisc } = this.geo.attributes;
     for (let i = 0; i < n; i++) {
-      let t = this.life[i] / this.maxLife[i];
-      P[i * 3] = this.p[i * 3]; P[i * 3 + 1] = this.p[i * 3 + 1]; P[i * 3 + 2] = this.p[i * 3 + 2];
-      V[i * 3] = this.v[i * 3]; V[i * 3 + 1] = this.v[i * 3 + 1]; V[i * 3 + 2] = this.v[i * 3 + 2];
-      C[i * 4] = this.col[i * 4]; C[i * 4 + 1] = this.col[i * 4 + 1]; C[i * 4 + 2] = this.col[i * 4 + 2];
+      let t = this.life[i] / this.maxLife[i], alpha;
+      const i3 = i * 3, i4 = i * 4;
+      iPos.setXYZ(i, this.p[i3], this.p[i3 + 1], this.p[i3 + 2]);
+      if (iVel.isInterleavedBufferAttribute) iVel.setXYZ(i, this.v[i3], this.v[i3 + 1], this.v[i3 + 2]);
       if (pulse) {
         // Average the usual 0.7 u + 0.3 u² opacity over the frame, where u
         // is remaining life. Sample the expanding card at the midpoint.
         const step = dt / this.maxLife[i];
         const a = Math.min(1, Math.max(0, 1 - t + step)), b = Math.max(0, 1 - t);
-        C[i * 4 + 3] = this.alpha0[i] * (a - b) / step * (0.35 * (a + b) + 0.1 * (a * a + a * b + b * b));
+        alpha = this.alpha0[i] * (a - b) / step * (0.35 * (a + b) + 0.1 * (a * a + a * b + b * b));
         t = 1 - (a + b) * 0.5;
       } else {
         const fi = this.fadeIn[i] > 0 ? Math.min(1, t / this.fadeIn[i]) : 1;
-        C[i * 4 + 3] = this.alpha0[i] * fi * (1 - t) * (1 - t * 0.3);
+        alpha = this.alpha0[i] * fi * (1 - t) * (1 - t * 0.3);
       }
-      M[i * 3] = this.size0[i] + (this.size1[i] - this.size0[i]) * Math.sqrt(t);
-      M[i * 3 + 1] = this.rot[i];
-      M[i * 3 + 2] = this.frame[i];
+      iCol.setXYZW(i, this.col[i4], this.col[i4 + 1], this.col[i4 + 2], alpha);
+      iMisc.setXYZ(i, this.size0[i] + (this.size1[i] - this.size0[i]) * Math.sqrt(t), this.rot[i], this.frame[i]);
     }
     this.geo.instanceCount = n;
     this.upload(n);

@@ -35,8 +35,9 @@ test('dynamic effect buffers upload only the latest live instances', t => {
   const fx = new Effects({ renderer: { scene }, physics: { raycast: () => null } });
   const ambient = new AmbParticles(scene, { max: 64, sort: true });
   const pools = [fx.smoke, fx.dust, fx.sparks, fx.flashes, fx.debris, fx.blood, fx.fire, ambient];
-  const sources = pools.flatMap(p => Object.values(p.geo.attributes)
-    .filter(a => a.isInstancedBufferAttribute).map(a => [a, () => p.geo.instanceCount]));
+  const sources = pools.map(p => [p.geo.attributes.iPos, () => p.geo.instanceCount]);
+  // Six ordinary effects, stretched sparks, and ambient smoke with emissive.
+  const bytesPerInstance = 6 * 40 + 52 + 52 + 2 * 64;
   for (const mesh of [fx.tracerMesh, fx.shells.mesh]) sources.push([mesh.instanceMatrix, () => mesh.count]);
   const update = (dt = 1 / 60) => {
     fx.update(dt, camera);
@@ -52,14 +53,15 @@ test('dynamic effect buffers upload only the latest live instances', t => {
     transfer.writes = transfer.bytes = 0;
     for (const [a, count] of sources) {
       assert.equal(count(), n);
-      assert.ok(a.updateRanges.length <= 1);
-      if (a.updateRanges.length) assert.equal(a.updateRanges[0].start, 0);
+      const storage = a.data ?? a;
+      assert.ok(storage.updateRanges.length <= 1);
+      if (storage.updateRanges.length) assert.equal(storage.updateRanges[0].start, 0);
       gpu.update(a, gl.ARRAY_BUFFER);
-      const end = n * a.itemSize;
+      const end = n * (storage.stride ?? a.itemSize);
       assert.deepEqual(gpu.get(a).buffer.data.subarray(0, end), a.array.subarray(0, end));
     }
     assert.equal(transfer.writes, dirty ? sources.length : 0);
-    assert.equal(transfer.bytes, dirty ? n * (7 * 52 + 64 + 2 * 64) : 0);
+    assert.equal(transfer.bytes, dirty ? n * bytesPerInstance : 0);
   }
 
   draw(0, false); // allocate full storage once
@@ -86,9 +88,39 @@ test('dynamic effect buffers upload only the latest live instances', t => {
     assert.equal(count(), 0);
     gpu.update(a, gl.ARRAY_BUFFER);
   }
-  assert.ok(transfer.bytes <= 3 * (7 * 52 + 64 + 2 * 64));
+  assert.ok(transfer.bytes <= 3 * bytesPerInstance);
   update(); draw(0, false);
   spawn(123, 1); update(); draw(1, true);
+});
+
+test('a sorted billboard uses one live record for every pass, with velocity only on stretched pools', () => {
+  const camera = new THREE.PerspectiveCamera();
+  for (const stretch of [0, 0.06]) {
+    const { gl, gpu, transfer } = buffers();
+    const pool = new AmbParticles(new THREE.Scene(), { max: 4, sort: true, atlas: 4, stretch });
+    const { iPos, iCol, iEmi, iMisc, iVel } = pool.geo.attributes;
+    const bind = () => {
+      for (const a of [iPos, iCol, iEmi, iMisc, iVel]) gpu.update(a, gl.ARRAY_BUFFER);
+    };
+    bind();
+    pool.spawn({ x: 0, y: 0, z: -2, size0: 3, frame: 2 });
+    pool.spawn({ x: 1, y: 2, z: -20, size0: 5, frame: 9, rot: 1, vx: 2, vy: -1, vz: 3,
+      color: [1, 0.5, 0.25], alpha: 0.75, emissive: [2, 4, 1] });
+    pool.update(0, null, camera);
+    bind();
+    bind();
+    const live = gpu.get(iPos).buffer.data;
+    const expected = [1, 2, -20, 5, 1, 9, 1, 0.5, 0.25, 0.75, 2, 4, 1];
+    if (stretch) expected.push(2, -1, 3);
+    else {
+      assert.equal(iVel.meshPerAttribute, pool.max);
+      assert.deepEqual([...gpu.get(iVel).buffer.data], [0, 0, 0]);
+    }
+    assert.deepEqual([...live.subarray(0, expected.length)], expected);
+    assert.equal(iPos.getZ(1), -2);
+    assert.equal(iMisc.getZ(1), 2);
+    assert.deepEqual(transfer, { writes: 1, bytes: 2 * expected.length * 4 });
+  }
 });
 
 function stubCanvas(t) {
