@@ -313,3 +313,57 @@ test('a resolution change invalidates the current step in either sampling mode',
     assert.match(benchText(out), /Resolution changed/);
   }
 });
+
+test('context loss and Escape interrupt compilation and pending frames', { timeout: 4000 }, async () => {
+  for (const phase of ['compile', 'drain', 'escape']) {
+    const shader = Promise.withResolvers(), hooks = [], hdr = {}, prior = {}, after = {};
+    const turn = () => new Promise(resolve => setImmediate(resolve));
+    const gl = { getExtension: () => null }, canvas = new EventTarget();
+    const update = () => {}, settings = { quality: 1, loadout: { primary: 'scar' } };
+    let bound = [prior, 2, 3], applies = 0, frames = 0, reopened = false;
+    const g = {
+      canvas, started: false, paused: true, match: { state: 'idle' }, update, bots: [{ update }],
+      startMatch() { this.started = true; this.match.state = 'live'; },
+      input: { down: new Set() }, settings, menu: { open() { reopened = true; } },
+      renderer: {
+        gpuTimer: new GpuTimer(gl), dynScale: 0.75, applySettings() { applies++; },
+        composer: { inputBuffer: hdr },
+        renderer: {
+          getContext: () => gl, info: { programs: [], render: { calls: 5 } },
+          getRenderTarget: () => bound[0], getActiveCubeFace: () => bound[1], getActiveMipmapLevel: () => bound[2],
+          setRenderTarget(...args) { bound = args; },
+          compileAsync() { hooks.push(bound[0]); return shader.promise; },
+        },
+      },
+    };
+    globalThis.requestAnimationFrame = cb => {
+      if (frames === 5) return; // No further animation callback after the final sample.
+      setImmediate(() => { g.update(1 / 60); frames++; cb(); });
+    };
+    const tour = runBenchmark(g, { steps: [0], framesPerView: 1, warmupFramesPerView: 0 });
+    await turn();
+    assert.equal(hooks.length, 2);
+    assert.ok(hooks.every(target => target === hdr));
+    assert.ok(bound[0] === prior && bound[1] === 2 && bound[2] === 3);
+    bound = [after, 4, 5];
+    if (phase === 'drain') {
+      shader.resolve();
+      for (let i = 0; i < 10 && frames < 5; i++) await turn();
+      assert.equal(frames, 5);
+    }
+    assert.equal(g._benchRunning, true);
+    const escape = phase === 'escape';
+    if (escape) document.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+    else canvas.dispatchEvent(new Event('webglcontextlost'));
+    const out = await tour;
+    assert.match(out.error, escape ? /cancelled/i : /graphics context was lost/i);
+    if (phase !== 'drain') shader.reject(new Error('late shader failure'));
+    await turn();
+    assert.ok(bound[0] === after && applies === (escape ? 2 : 1));
+    assert.equal(getEventListeners(document, 'keydown').length, 0);
+    assert.ok(reopened === escape && !g._benchRunning && !g.renderer.benchRunning && g.paused && !g.started);
+    assert.ok(g.settings === settings && g.update === update && g.bots[0].update === update);
+    assert.equal(getEventListeners(canvas, 'webglcontextlost').length, 0);
+    assert.equal(getEventListeners(document, 'visibilitychange').length, 0);
+  }
+});

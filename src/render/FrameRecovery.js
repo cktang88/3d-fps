@@ -11,6 +11,7 @@ export class FrameRecovery {
       event.preventDefault();
       // Three can recreate its context, but this game also installs custom
       // shadow passes and keeps render targets from the original context.
+      game.cancelLoadoutChange?.();
       this.stop(true);
     });
   }

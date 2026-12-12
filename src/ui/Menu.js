@@ -209,6 +209,7 @@ export class Menu {
         };
         document.addEventListener('pointerlockchange', check, { signal });
         document.addEventListener('visibilitychange', check, { signal });
+        g.canvas?.addEventListener?.('webglcontextlost', () => launch.abort(), { signal });
         addEventListener('pagehide', () => launch.abort(), { signal });
         addEventListener('keydown', e => { if (e.key === 'Escape' || e.code === 'Escape') launch.abort(); }, { signal });
         check();

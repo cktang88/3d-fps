@@ -110,9 +110,12 @@ test('recoverable frame failures and WebGL loss keep a single loop and a usable 
   await game.menu.play('resume');
   tick(true); tick(true); tick(true);
   const previous = panel;
+  let cancelled = false;
+  game._loadoutRequest = { cancel() { cancelled = true; } };
   const loss = new Event('webglcontextlost', { cancelable: true });
   canvas.dispatchEvent(loss);
   assert.ok(loss.defaultPrevented && game.paused);
+  assert.ok(cancelled && !game._loadoutRequest);
   assert.ok(panel !== previous && !panel.retry && panel.reload);
   await previous.retry.onclick();
   canvas.dispatchEvent(new Event('webglcontextrestored'));

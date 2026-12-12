@@ -338,11 +338,15 @@ export class Game {
     if (this.gunModels.has([secondary.stats.model])) this.viewmodel.getRig(secondary);
   }
 
-  async applyLoadoutChange() {
+  cancelLoadoutChange() {
     // Release Play if it was waiting on the previous choice. Its shared
     // download continues in the background for subsequent selections.
     this._loadoutRequest?.cancel();
     this._loadoutRequest = null;
+  }
+
+  async applyLoadoutChange() {
+    this.cancelLoadoutChange();
     // Returning to the live pair cancels a pending swap without rebuilding either slot.
     if (this.hasCurrentLoadout()) return false;
     const lo = this.settings.loadout;

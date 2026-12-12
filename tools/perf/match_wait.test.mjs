@@ -40,6 +40,7 @@ function fixture() {
   });
   game.renderer = {};
   const listeners = () => [
+    getEventListeners(canvas, 'webglcontextlost').length,
     ...['pointerlockchange', 'visibilitychange'].map(key => getEventListeners(document, key).length),
     ...['pagehide', 'keydown'].map(key => getEventListeners(win, key).length),
   ];
@@ -48,7 +49,7 @@ function fixture() {
 
 test('Escape, backgrounding and a deadline release Play without launching a stale round', deadline, async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  for (const reason of ['escape', 'unlock', 'queued unlock', 'hidden', 'pagehide', 'timeout']) {
+  for (const reason of ['escape', 'unlock', 'queued unlock', 'hidden', 'pagehide', 'loss', 'timeout']) {
     const { win, game, menu, waiting, starts, status, listeners } = fixture();
     const before = listeners();
     const pending = menu.play('tdm');
@@ -64,6 +65,7 @@ test('Escape, backgrounding and a deadline release Play without launching a stal
       document.dispatchEvent(new Event('visibilitychange'));
       document.hidden = false;
     }
+    if (reason === 'loss') game.canvas.dispatchEvent(new Event('webglcontextlost'));
     if (reason === 'pagehide') win.dispatchEvent(new Event('pagehide'));
     if (reason === 'timeout') t.mock.timers.tick(30000);
     await flush();

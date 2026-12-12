@@ -48,7 +48,6 @@ export const BENCH_STEPS = [
   { name: 'Everything above off', o: ALL_OFF },
 ];
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const size = s => s ? `${s.w}x${s.h}` : 'unknown';
 
 function overlay() {
@@ -83,6 +82,22 @@ function summarize(samples, includeWorst = false) {
   };
 }
 
+// Three chooses program keys synchronously. Restore the active target before
+// yielding so the game can keep drawing while compilation is in progress.
+function compileTour(view) {
+  const r = view.renderer, hdr = view.composer?.inputBuffer;
+  const compile = async (scene, camera) => r.compileAsync(scene, camera);
+  const submit = () => Promise.all([compile(view.scene, view.camera), compile(view.viewScene, view.viewCamera)]);
+  if (!hdr) return submit();
+  const target = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+  try {
+    r.setRenderTarget(hdr);
+    return submit();
+  } finally {
+    r.setRenderTarget(target, face, mip);
+  }
+}
+
 /**
  * Settings uses a timed tour ({ stepMs, settleMs, steps }). For comparable QA runs, pass
  * { framesPerView, warmupFramesPerView, steps } instead to visit identical poses at a fixed simulation step.
@@ -102,7 +117,7 @@ export async function runBenchmark(g, opts = {}) {
   const stepMs = opts.stepMs ?? 2500, settleMs = opts.settleMs ?? 700;
   const steps = opts.steps ? BENCH_STEPS.filter((st, i) => opts.steps.includes(i)) : BENCH_STEPS;
   const ui = overlay();
-  ui.innerHTML = '<b>Graphics benchmark</b> — preparing…';
+  ui.innerHTML = '<b>Graphics benchmark</b> — preparing… Press Esc to cancel.';
   const wasStarted = g.started, wasPaused = g.paused;
   const savedPlayer = g.player ? { pos: g.player.position.clone(), yaw: g.player.yaw, pitch: g.player.pitch } : null;
   menu?.close?.();
@@ -113,14 +128,23 @@ export async function runBenchmark(g, opts = {}) {
   // A tab can hide and return entirely between two frame callbacks. Invalidate
   // the step on the event itself, without discarding long frames in a visible tab.
   const hiddenError = new Error('The benchmark tab was hidden. Keep it visible and run the benchmark again.');
-  const interrupt = () => {
-    frameError ??= hiddenError;
+  const lostError = new Error('The graphics context was lost during the benchmark.');
+  const cancelledError = new Error('Benchmark cancelled.');
+  let lost = false;
+  const interrupt = event => {
+    if (event.type === 'keydown' && event.key !== 'Escape') return;
+    if (event.type === 'webglcontextlost') lost = true;
+    frameError ??= lost ? lostError : event.type === 'keydown' ? cancelledError : hiddenError;
     cancelWait?.(); // rAF may be suspended indefinitely.
   };
   const checkFrame = () => {
     if (frameError) throw frameError;
     if (document.hidden) throw hiddenError;
   };
+  const sleep = ms => new Promise(resolve => {
+    const id = setTimeout(resolve, ms);
+    cancelWait = () => { clearTimeout(id); resolve(); };
+  }).finally(() => { cancelWait = null; });
   const raf = async () => {
     checkFrame();
     await new Promise(resolve => {
@@ -132,12 +156,14 @@ export async function runBenchmark(g, opts = {}) {
   };
   try {
     document.addEventListener('visibilitychange', interrupt, { once: true });
+    document.addEventListener('keydown', interrupt);
+    g.canvas?.addEventListener?.('webglcontextlost', interrupt, { once: true });
     checkFrame();
     timer.enabled = false;
     if (wasSkipping) window.__qaSkipRender = false;
     if (!g.started) {
       const launch = new AbortController();
-      cancelWait = () => launch.abort(hiddenError);
+      cancelWait = () => launch.abort(frameError);
       try { await g.startMatch('tdm', launch.signal); }
       finally { cancelWait = null; }
       checkFrame();
@@ -228,8 +254,8 @@ export async function runBenchmark(g, opts = {}) {
     if (fixed) Object.assign(out.env, { framesPerView, warmupFramesPerView: warmup, fixedDt });
     for (let i = 0; i < steps.length; i++) {
       const st = steps[i];
-      const duration = fixed ? `${framesPerView} frames per view.` : `Takes about ${Math.round(steps.length * (stepMs + settleMs + 400) / 1000)} s.`;
-      ui.innerHTML = `<b>Graphics benchmark</b> — step ${i + 1}/${steps.length}: ${st.name}<br><span style="opacity:.6">Don't touch the mouse or keyboard. ${duration}</span>`;
+      const duration = fixed ? `${framesPerView} frames per view.` : `Allow at least ${Math.ceil(steps.length * (stepMs + settleMs) / 1000)} s plus loading.`;
+      ui.innerHTML = `<b>Graphics benchmark</b> — step ${i + 1}/${steps.length}: ${st.name}<br><span style="opacity:.6">${duration} Keep this tab visible. Press Esc to cancel.</span>`;
       tourFrame = 0;
       R.bench = { ...st.o };
       R.applySettings();
@@ -237,10 +263,7 @@ export async function runBenchmark(g, opts = {}) {
       // immediately and leave late results detached from the tour.
       try {
         const interrupted = new Promise(resolve => { cancelWait = resolve; });
-        const compile = async (scene, camera) => rr.compileAsync(scene, camera);
-        await Promise.race([interrupted, Promise.all([
-          compile(R.scene, R.camera), compile(R.viewScene, R.viewCamera),
-        ])]);
+        await Promise.race([interrupted, compileTour(R)]);
       } catch { /* older drivers */ }
       finally { cancelWait = null; }
       checkFrame();
@@ -277,9 +300,11 @@ export async function runBenchmark(g, opts = {}) {
     }
   } catch (e) {
     out.error = String(e?.message || e);
-    if (e !== hiddenError) console.error('benchmark', e);
+    if (e !== hiddenError && e !== lostError && e !== cancelledError) console.error('benchmark', e);
   } finally {
     document.removeEventListener('visibilitychange', interrupt);
+    document.removeEventListener('keydown', interrupt);
+    g.canvas?.removeEventListener?.('webglcontextlost', interrupt);
     timer.enabled = wasTiming;
     if (wasSkipping) window.__qaSkipRender = wasSkipping;
     restoreUpdate?.();
@@ -289,15 +314,25 @@ export async function runBenchmark(g, opts = {}) {
     R.benchRunning = false;
     R.dynScale = priorScale;
     R.resetFrameTiming?.();
-    R.applySettings();
-    if (restoreLoadout) g.applyLoadoutChange();
-    if (!wasStarted) { g.started = false; g.match.state = 'idle'; g.hud?.show(false); g.paused = true; menu?.open?.(false, 'settings'); } else {
+    if (lost) {
+      // FrameRecovery owns the reload dialog. Never rebuild a rig or render
+      // target, reopen the menu, or resume a turn on a lost context.
+      g.paused = true;
+      ui.remove?.();
+    } else {
+      R.applySettings();
+      if (restoreLoadout) g.applyLoadoutChange();
+    }
+    if (!wasStarted) {
+      g.started = false; g.match.state = 'idle'; g.hud?.show(false); g.paused = true;
+      if (!lost) menu?.open?.(false, 'settings');
+    } else if (!lost) {
       if (savedPlayer && g.player) { g.player.position.copy(savedPlayer.pos); g.player.velocity.set(0, 0, 0); g.player._syncBody?.(); g.player.yaw = savedPlayer.yaw; g.player.pitch = savedPlayer.pitch; }
       g.hud?.show(true); g.paused = wasPaused; if (wasPaused) menu?.open?.(true, 'settings');
     }
     g._benchRunning = false;
   }
-  showResults(ui, out);
+  if (!lost) showResults(ui, out);
   window.__benchResults = out;
   return out;
 }
