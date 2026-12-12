@@ -82,9 +82,9 @@ for (const width of [21, 32]) for (const underbarrel of [undefined, 'vgrip']) {
   camera.updateProjectionMatrix();
   const primary = g.inventory[0];
   primary.setLoadout({ ...primary.loadout, optic: 'holo', underbarrel });
-  for (const cancel of [false, true]) {
+  for (const cancel of [0, 0.625, 0.685]) {
     const w = equip(0), { ik, mesh, fingers } = view.rig.fp, arm = ik.L;
-    const label = 'RPK ' + width + ':9 ' + (underbarrel || 'plain') + (cancel ? ' reverse' : ' full');
+    const label = 'RPK ' + width + ':9 ' + (underbarrel || 'plain') + (cancel ? ' reverse ' + cancel : ' full');
     g.fpcam.resetForSpawn();
     for (let i = 0; i < 60; i++) g.update(1 / 60);
     w.ammo = 0;
@@ -99,7 +99,7 @@ for (const width of [21, 32]) for (const underbarrel of [undefined, 'vgrip']) {
       return new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(skin));
     }
     let visible = 0, peak = 0, edge = -Infinity, twist = 0, step = 0, last;
-    const interrupt = Math.floor(0.685 * 60 * w.stateDur) + 1;
+    const interrupt = Math.floor(cancel * 60 * w.stateDur) + 1;
     for (let i = 1; i <= (cancel ? interrupt + 30 : 360); i++) {
       // Reverse a real slot change after 50 ms, during the exposed reach.
       if (cancel && i === interrupt) tap('Digit2');

@@ -191,7 +191,7 @@ function clothRotation(out, view, bone, bind, swing) {
 
 // The gloves are independently animated. Solve from each fixed wrist back
 // towards the shoulder, leaving the hand controls and finger poses intact.
-function poseArm(fp, side, camera, weight, wideReach = 0) {
+function poseArm(fp, side, camera, weight, wideReach = 0, unwind = false) {
   const ik = fp.ik[side], top = ik.up.parent, view = camera.matrixWorldInverse;
   top.updateWorldMatrix(top.parent !== fp.ik.L.up.parent.parent, true);
   socket.setFromMatrixPosition(top.matrixWorld).applyMatrix4(view);
@@ -251,7 +251,13 @@ function poseArm(fp, side, camera, weight, wideReach = 0) {
     preferred.set(-0.76, -1, 1);
     // On an ultrawide, carry the shoulder back towards the eye so the
     // final rim correction doesn't have to lengthen the upper arm.
-    if (wideReach) preferred.lerp(axis.set(-0.40, -down, 1), wideReach);
+    if (wideReach) {
+      preferred.lerp(axis.set(-0.40, -down, 1), wideReach);
+      // An interrupted approach can leave the hand high as contact fades.
+      // Keep the shoulder towards the side until the elbow drops. The
+      // opposite return arc already brings the shoulder down with it.
+      if (!unwind) preferred.lerp(axis.set(-0.40, 0, 1), wide * lift * 4 * wideReach * (1 - wideReach));
+    }
   } else preferred.set(0.55, -0.32, 1);
   reach.lerp(preferred.normalize(), lift * (support ? 0.94 : 0.84)).normalize();
   if (wideReach) reach.lerp(direction, wideReach * (0.42 - 0.34 * wide)).normalize();
@@ -310,7 +316,7 @@ export function fitSleeves(rig, camera, pose, weight, contact = 0) {
   const wideReach = contact > 0 && rig.stats.id === 'rpk'
     ? THREE.MathUtils.smoothstep(1 / camera.projectionMatrix.elements[0], 1.25, 1.42) *
       THREE.MathUtils.smoothstep(contact, 0, 0.80) : 0;
-  poseArm(fp, 'L', camera, weight, wideReach);
+  poseArm(fp, 'L', camera, weight, wideReach, rig.contactPose?.arm?.unwind);
   poseArm(fp, 'R', camera, weight);
   fitSleeve(fp.ik.L, camera, 'L');
   fitSleeve(fp.ik.R, camera, 'R');
