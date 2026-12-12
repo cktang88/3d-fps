@@ -71,14 +71,14 @@ const gloveRest = {
   },
   p226: {
     R: { thumb: [-5.4, -0.6, 1, -7.9, -0.6, -12.7, -4.4, -0.1, -45.3],
-      index: [8.72, -0.39, -5.24, 60.6, 0.2, 15, -3.7, 0, 13.2] },
+      index: [8.72, -0.39, -5.24, 60.6, 0.2, 15, -3.7, 0, 13.2], others: [6, 0, 0] },
     L: { thumb: [3.5, 3.3, 4.1, 10.4, -0.3, -2.9, 13.2, -1.1, -7],
       // Leave room for the middle knuckle as the palm turns towards the camera.
       index: [0, 2, -7], others: [4, -2, 0, -6, 0, 8] },
   },
   m1911: {
     R: { thumb: [-1, 0, -8.3, -7.3, -0.1, 8.5, -2.1, -0.1, -0.4],
-      index: [31.3, -52.5, 31.9, 52.5, 19, 26.4, -8, -7, 40],
+      index: [19.44, -56.4, 22.52, 52.5, 19, 26.4, -8, -7, 40],
       // Unfold the middle finger from under the index and follow its arc
       // with the ring finger. The little finger keeps its authored bend.
       others: [6.6, -5, 38, 77.4, -2.7, 26.4, -14.4, -5.1, 30.6,
@@ -264,8 +264,8 @@ export class FPArms {
       this.fingers[side] = { index: chain(5), others: [...chain(9), ...chain(13), ...chain(17)], thumb: chain(20) };
       // Ease the raised index knuckle clear of the model. The first joint
       // bends back in gloveRest to keep the fingertip in its original pose.
-      if (fp.id === 'p226' && side === 'R') {
-        const bend = THREE.MathUtils.degToRad(1.5);
+      if (side === 'R' && (fp.id === 'p226' || fp.id === 'm1911')) {
+        const bend = THREE.MathUtils.degToRad(fp.id === 'p226' ? 1.5 : 2.5);
         g(4).rotateX(bend).rotateZ(bend);
       }
       // Correct the cloned rest rotations once. All finger motion, including
