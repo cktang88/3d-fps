@@ -790,11 +790,18 @@ export class Bot {
     const ahead = sign * (q.z - p.z);
     if (Math.abs(dz) < 0.55 || ahead < -0.85 || ahead > 3.65 || (this.moveTarget.z - q.z) * sign < 0.55) return null;
 
-    this.game.nav.steerOnBridge(this.agent);
+    const nav = this.game.nav;
+    nav.steerOnBridge(this.agent);
+    // Reserve space for a player stepping into this lane. Start only
+    // while the bot can still brake, then finish the pass without
+    // displacing a bot that has already drawn level with the player.
+    const across = player.velocity?.x ?? 0;
+    if (ahead < 1.1 && ahead > (nav.portalAgent ? 0.05 : MOVE.radius)
+      && across * (p.x - q.x) > 0.12) nav.portalPlayer = player;
     // Anticipate a sidestep with room to brake. Once decelerating, keep
     // following that step instead of swinging back as the gap closes.
     const canBrake = ahead > 0.55 || Math.abs(this.velocity.z) < 0.96 * this.agent.maxSpeed;
-    const lateral = canBrake ? (player.velocity?.x ?? 0) : 0;
+    const lateral = canBrake ? across : 0;
     const side = q.x - deck.x + clamp(lateral * 0.2, -0.6, 0.6);
     // Ignore tiny grounding corrections at the centre. Keep the chosen side
     // once past the player, even if they start moving across the deck.

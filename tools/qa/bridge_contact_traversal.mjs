@@ -18,6 +18,12 @@ for (const hz of [30, 60, 120]) {
   const crossing = bridgeContact({ hz, stepAt: 1.2 });
   assert(crossing.closestBody.gap >= 0 && crossing.closestEye.gap >= 0.05, hz + ' Hz missed the sidestep');
   assert(crossing.arrived.every(t => t != null && t < 8), hz + ' Hz failed to resume after braking');
+  // A step just as the bot reaches the side of the player used to
+  // put the animated torso over the camera after the player stopped.
+  const close = bridgeContact({ hz, stepAt: 1.42 });
+  assert(close.closestBody.gap >= -0.005 && close.closestEye.gap >= 0.05, hz + ' Hz close pass');
+  assert(close.release != null && close.finalPlayer[0] - close.initial[0][0] >= 0.3, hz + ' Hz step blocked');
+  assert(close.arrived.every(t => t != null && t < 8) && close.flagsRestored, hz + ' Hz close pass stalled');
   // Deliberately walk into a passing bot. Body contact is still possible,
   // but neither actor may get stuck and the step must remain under player control.
   const early = bridgeContact({ hz, stepAt: 1.4 });
