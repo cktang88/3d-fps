@@ -42,6 +42,7 @@ export class FrameRecovery {
     this.panel?.remove();
     const panel = this.panel = document.createElement('dialog');
     g.paused = true;
+    g.audio?.pausePendingActions?.();
     this.resetClock();
     g.input?.clear();
     if (document.pointerLockElement === g.canvas) g.input?.unlock();

@@ -213,7 +213,17 @@ export class Audio {
     }
   }
 
-  resumePendingActions() {
+  // Run after this tick's input and simulation. A slot change on the
+  // resume tick can cancel the old animation before any cue should start.
+  updatePendingActions() {
+    if (this._pendingActions.size) {
+      for (const [src, cue] of this._pendingActions) {
+        if (cue.actionActive() || cue.start <= this.ctx.currentTime) continue;
+        src.removeEventListener('ended', this._actionEnded);
+        this._pendingActions.delete(src);
+        src.stop();
+      }
+    }
     if (!this._heldActions.length) return;
     for (const { buffer, rate, output, when, actionActive } of this._heldActions) {
       if (actionActive()) this._playSample(buffer, rate, output, when, actionActive);

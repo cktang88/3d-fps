@@ -375,7 +375,8 @@ export class Game {
     const a = this.audio;
     const cue = (name, volume, when) => {
       const state = w.state;
-      a.play(name, { volume, when, actionActive: () => this.player.alive && this.currentWeapon === w && w.state === state });
+      a.play(name, { volume, when, actionActive: () =>
+        this.match.state !== 'ended' && this.player.alive && this.currentWeapon === w && w.state === state });
     };
     const fam = () => (w.stats.pistol ? 'pistol' : w.stats.pose === 'ak74' ? 'ak' : 'rifle');
     w.on('reloadStart', (type) => {
@@ -927,7 +928,6 @@ export class Game {
       }
       this.match.update(dt);
       const w = this.currentWeapon;
-      this.audio.resumePendingActions?.();
       if (p.alive) {
         // The displayed FOV already includes the zoom transition. Blend only the user's
         // ADS multiplier, and keep normal turn speed when sprint widens the view.
@@ -1077,6 +1077,7 @@ export class Game {
       this._updateGrenades(dt);
       // Refresh the ring and HUD after movement and eliminations. Match.update already credited this tick.
       if (this.mode.control && this.match.state === 'live') this.match.updateControl(0);
+      this.audio.updatePendingActions?.();
       this.uavTime = Math.max(0, this.uavTime - dt);
     }
     this.physics.step(dt);

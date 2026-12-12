@@ -139,6 +139,22 @@ const switched = cues.length;
 await menu.action('resume'); frame();
 assert.equal(cues.length, switched, 'resumed an interrupted action');
 reset();
+// Switching on the resume tick must not revive the held sounds. Switching
+// one tick later must cancel sources already scheduled with Web Audio.
+for (const wait of [0, 1]) {
+  w.ammo = 0;
+  press('KeyR');
+  lock(false); frame(120);
+  const count = cues.length;
+  await menu.action('resume');
+  if (wait) frame();
+  press('Digit2');
+  assert(vm.holstering);
+  assert.equal(cues.length, count + 3 * wait);
+  assert(cues.slice(count).every(c => c.stopped));
+  assert(!audio._pendingActions.size && !audio._heldActions.length);
+  reset();
+}
 // The final cue of an empty reload starts after the inventory has changed.
 w.ammo = 0;
 press('KeyR');
