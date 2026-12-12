@@ -88,6 +88,7 @@ export class Level {
     this.dynamicProps = [];
     this.interiorLights = [];
     this.indoorVolumes = INDOOR_VOLUMES();
+    this.rainShelters = [];
     this.propInst = {};
     this.shaftOpenings = [];
     this.windows = [];
@@ -97,6 +98,18 @@ export class Level {
   }
 
   // ---------------------------------------------------------------- primitives
+  /** Roof-only cover leaves outdoor lighting, visibility and drifting ash intact. */
+  rainShelter(roof, footprint) {
+    const bounds = new THREE.Box3().setFromBufferAttribute(roof.attributes.position);
+    bounds.min.y = 0;
+    // An open container may lie inside the hall or under a later bridge.
+    if (this.indoorVolumes.some(b => b.containsBox(bounds))) return;
+    if (this.rainShelters.some(b => !b.footprint && b.containsBox(bounds))) return;
+    if (footprint) bounds.footprint = footprint;
+    else this.rainShelters = this.rainShelters.filter(b => !bounds.containsBox(b));
+    this.rainShelters.push(bounds);
+  }
+
   _push(m, g, cast = true) {
     if (!this.batches.has(m)) this.batches.set(m, { geos: [] });
     this.batches.get(m).geos.push({ g, cast });
@@ -415,7 +428,10 @@ export class Level {
     }
     // Roof + floor.
     const [rx, rz] = local(0, 0);
-    this.box(m, rx, y + H - t / 2, rz, L, t, W, { rot, uv: 2.6, nav: false, map: false });
+    const roof = this.box(m, rx, y + H - t / 2, rz, L, t, W, { rot, uv: 2.6, nav: false, map: false });
+    // Keep the open road wet beside angled containers. The first two
+    // components project a world XZ offset onto the long side.
+    if (open) this.rainShelter(roof, Math.abs(c * s) > 1e-6 ? new THREE.Vector4(c, -s, L / 2, W / 2) : null);
     this.box('woodDark', rx, y + 0.08, rz, L - 0.1, 0.16, W - 0.1, { rot, uv: 2, map: false });
     // Closed end.
     const [ex, ez] = local(-L / 2 + t / 2, 0);
@@ -1064,7 +1080,8 @@ export class Level {
     this.box('concrete', -2, F, z0 - 0.02, 24.6, 0.25, 0.42, { map: false, nav: false, collide: false });
     this.box('concrete', -2, F, z1 + 0.02, 24.6, 0.25, 0.42, { map: false, nav: false, collide: false });
     // Entrance canopy over the main door.
-    this.box('concrete', -2.4, 2.75, z0 - 0.7, 3.2, 0.14, 1.4, { map: false, nav: false, collide: false });
+    const awning = this.box('concrete', -2.4, 2.75, z0 - 0.7, 3.2, 0.14, 1.4, { map: false, nav: false, collide: false });
+    this.rainShelter(awning);
     // Two linked loops on each floor. The spine meets a brick pier at both ends.
     // Upstairs the cross walls stop short of the west window and the stair gallery.
     const partition = (x, z, endX, endZ, base, doors) => {
@@ -1416,7 +1433,8 @@ export class Level {
     this.decalA('tape', V(tx, ty, tz + 1.64), UP, 1.8, 0.18);
     // Roof: rafters + a pitched rusty sheet roof (falls to the north), with drip edge.
     for (const dx of [-1.85, 0, 1.85]) this.beam('woodDark', V(tx + dx, ty + 2.967, tz + 2.15), V(tx + dx, ty + 2.493, tz - 2.15), 0.09, 0.14);
-    this.sheet('rustSheet', V(tx, ty + 2.82, tz), 4.6, 4.7, 0.03, 0, Math.PI / 2 - 0.11, 0, 1.4);
+    const roof = this.sheet('rustSheet', V(tx, ty + 2.82, tz), 4.6, 4.7, 0.03, 0, Math.PI / 2 - 0.11, 0, 1.4);
+    this.rainShelter(roof);
     this.box('woodDark', tx, ty + 2.52, tz - 2.33, 4.6, 0.12, 0.05, nc);
     // Dressing on the deck: ammo cans, a jerrycan, stencil on the north sheet, hazard sign on the stair post.
     this.prop('ammo', tx - 1.1, tz - 1.05, 0.3, { y: ty, nav: false, collide: false, blob: false });

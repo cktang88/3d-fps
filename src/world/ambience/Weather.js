@@ -17,31 +17,56 @@ function seedInstances(geo, count) {
 }
 
 /** Shared GLSL for camera-wrapped particle volumes (rain / motes), with indoor-volume rejection. */
-const wrap = (count = MAXBOX) => /* glsl */`
+const wrap = ({ inMin, inRect } = {}) => /* glsl */`
   uniform vec3 camPos; uniform vec3 boxSize; uniform float time;
-  uniform vec3 inMin[${count}]; uniform vec3 inMax[${count}];
+  const int boxCount = ${inMin?.value.length ?? MAXBOX};
+  uniform vec3 inMin[boxCount]; uniform vec3 inMax[boxCount]; uniform float inTop;
+  ${inRect ? `uniform vec4 inRect[${inRect.value.length}];` : ''}
   vec3 wrapPos(vec3 seedPos, vec3 drift) {
     vec3 lo = camPos - boxSize * 0.5;
     return lo + mod(seedPos * boxSize + drift - lo, boxSize);
   }
   float indoor(vec3 p) {
-    for (int i = 0; i < ${count}; i++) {
-      if (all(greaterThan(p, inMin[i])) && all(lessThan(p, inMax[i]))) return 1.0;
+    if (p.y >= inTop) return 0.0;
+    for (int i = 0; i < boxCount; i++) {
+      if (all(greaterThan(p, inMin[i])) && all(lessThan(p, inMax[i]))) {
+        ${inRect ? `
+        // Only refine a hit on an angled roof. Its local axes are perpendicular.
+        const int firstRect = boxCount - ${inRect.value.length};
+        if (i >= firstRect) {
+          vec4 rect = inRect[i - firstRect];
+          vec2 d = p.xz - 0.5 * (inMin[i].xz + inMax[i].xz);
+          vec2 q = vec2(dot(d, rect.xy), dot(d, vec2(-rect.y, rect.x)));
+          if (any(greaterThanEqual(abs(q), rect.zw))) continue;
+        }` : ''}
+        return 1.0;
+      }
     }
     return 0.0;
   }
 `;
 
 function boxUniforms(level, shelters = []) {
-  const mins = [], maxs = [];
+  const mins = [], maxs = [], rects = [];
   const vols = level?.indoorVolumes ?? [];
-  for (let i = 0; i < MAXBOX + shelters.length; i++) {
-    const b = i < MAXBOX ? vols[i] : shelters[i - MAXBOX];
-    // Pad a little so streaks don't poke through walls/windows.
-    mins.push(b ? b.min.clone().addScalar(-0.35) : new THREE.Vector3(1e6, 1e6, 1e6));
-    maxs.push(b ? b.max.clone().addScalar(0.35) : new THREE.Vector3(1e6 + 1, 1e6 + 1, 1e6 + 1));
+  // Angled roofs form the tail indexed by inRect.
+  const roofs = shelters.filter(b => !b.footprint).concat(shelters.filter(b => b.footprint));
+  const pad = 0.35;
+  let top = 0;
+  for (let i = 0; i < MAXBOX + roofs.length; i++) {
+    const b = i < MAXBOX ? vols[i] : roofs[i - MAXBOX];
+    // Pad in local space, then expand the broad-phase box by that rotated margin.
+    const r = b?.footprint;
+    const horizontal = r ? pad * (Math.abs(r.x) + Math.abs(r.y)) : pad;
+    const margin = new THREE.Vector3(horizontal, pad, horizontal);
+    mins.push(b ? b.min.clone().sub(margin) : new THREE.Vector3(1e6, 1e6, 1e6));
+    maxs.push(b ? b.max.clone().add(margin) : new THREE.Vector3(1e6 + 1, 1e6 + 1, 1e6 + 1));
+    if (b) top = Math.max(top, b.max.y + pad);
+    if (r) rects.push(new THREE.Vector4(r.x, r.y, r.z + pad, r.w + pad));
   }
-  return { inMin: { value: mins }, inMax: { value: maxs } };
+  const mask = { inMin: { value: mins }, inMax: { value: maxs }, inTop: { value: top } };
+  if (rects.length) mask.inRect = { value: rects };
+  return mask;
 }
 
 /**
@@ -100,18 +125,23 @@ export class Weather {
       vertexShader: /* glsl */`
         attribute vec4 iSeed;
         uniform vec3 vel; uniform vec3 windDrift; uniform float amount; uniform float len; uniform float width;
-        ${wrap(this.rainMask.inMin.value.length)}
+        ${wrap(this.rainMask)}
         varying vec2 vUv; varying float vA; varying float vDepth; varying vec3 vDir;
         void main() {
+          if (iSeed.w > amount) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            return;
+          }
           float sp = 0.8 + 0.4 * iSeed.w;
           vec3 drift = vec3(windDrift.x * 0.8, vel.y * time, windDrift.z * 0.8);
           vec3 p = wrapPos(iSeed.xyz, drift * sp);
-          if (iSeed.w > amount || p.y < 0.0 || indoor(p) > 0.5) {
+          float d = distance(p, cameraPosition);
+          float radius = length((p - camPos).xz);
+          if (p.y < 0.0 || d <= 0.8 || radius >= boxSize.x * 0.5 || indoor(p) > 0.5) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             return;
           }
           vec3 axis = normalize(vel);
-          float d = distance(p, cameraPosition);
           vec3 toCam = (cameraPosition - p) / max(d, 1e-5);
           // Local Y points opposite the fall direction. Keep the front
           // face toward the eye, with a finite edge-on projection.
@@ -123,7 +153,7 @@ export class Weather {
           gl_Position = projectionMatrix * mv;
           vUv = vec2(position.x + 0.5, position.y);
           vDepth = -mv.z;
-          vA = smoothstep(0.8, 2.5, d) * (1.0 - smoothstep(boxSize.x * 0.32, boxSize.x * 0.5, length((p - camPos).xz)));
+          vA = smoothstep(0.8, 2.5, d) * (1.0 - smoothstep(boxSize.x * 0.32, boxSize.x * 0.5, radius));
           vDir = -toCam;
         }`,
       fragmentShader: /* glsl */`
@@ -179,14 +209,18 @@ export class Weather {
             drift += vec3(sin(time * 0.9 + ph), sin(time * 1.3 + ph * 1.7) * 0.6, cos(time * 0.7 + ph)) * (0.3 + 0.4 * s);
             vec3 p = wrapPos(iSeed.xyz, drift);
             float d = distance(p, cameraPosition);
+            float radius = length((p - camPos).xz);
+            if (p.y < 0.05 || radius >= boxSize.x * 0.5 || d <= ${additive ? '2.5' : '1.0'} || indoor(p) > 0.5) {
+              gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+              return;
+            }
             float size = ${additive ? '0.022 + 0.02 * s' : '0.012 + 0.022 * s'};
             vec4 mv = viewMatrix * vec4(p, 1.0);
             float c = cos(time * (1.0 + s * 3.0) + ph), sn = sin(time * (1.0 + s * 3.0) + ph);
             mv.xy += mat2(c, sn, -sn, c) * position.xy * vec2(size, size * ${additive ? '1.0' : '0.55'}) * (1.0 + d * 0.025);
-            bool hide = indoor(p) > 0.5 || p.y < 0.05;
-            gl_Position = hide ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
+            gl_Position = projectionMatrix * mv;
             vUv = position.xy + 0.5; vDepth = -mv.z; vDir = normalize(p - cameraPosition); vSeed = s;
-            vA = smoothstep(${additive ? '2.5, 5.0' : '1.0, 2.5'}, d) * (1.0 - smoothstep(boxSize.x * 0.3, boxSize.x * 0.5, length((p - camPos).xz)));
+            vA = smoothstep(${additive ? '2.5, 5.0' : '1.0, 2.5'}, d) * (1.0 - smoothstep(boxSize.x * 0.3, boxSize.x * 0.5, radius));
           }`,
         fragmentShader: /* glsl */`
           uniform vec3 lightCol; uniform vec3 sunCol; uniform vec3 sunDir; uniform float time;
@@ -234,7 +268,7 @@ export class Weather {
       vertexShader: /* glsl */`
         attribute vec4 iSeed;
         uniform float amount;
-        ${wrap(this.rainMask.inMin.value.length)}
+        ${wrap(this.rainMask)}
         varying vec2 vUv; varying float vA; varying float vPh; varying float vDepth;
         float h1(float n) { return fract(sin(n) * 43758.5453); }
         void main() {
@@ -249,14 +283,18 @@ export class Weather {
           vec3 lo = camPos - boxSize * 0.5;
           vec3 p = vec3(lo.x + r.x * boxSize.x, 0.025, lo.z + r.y * boxSize.z);
           vec3 toCam = cameraPosition - p; toCam.y = 0.0;
+          float radius = length(toCam);
+          if (radius >= 9.0 || indoor(p + vec3(0.0, 0.5, 0.0)) > 0.5) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            return;
+          }
           vec3 right = normalize(vec3(toCam.z, 0.0, -toCam.x) + vec3(1e-5));
           float s = 0.05 + 0.07 * ph;
           vec3 wp = p + right * position.x * s * 1.6 + vec3(0.0, position.y * s * (1.0 - ph) * 1.4, 0.0);
-          bool hide = indoor(p + vec3(0.0, 0.5, 0.0)) > 0.5;
           vec4 mv = viewMatrix * vec4(wp, 1.0);
-          gl_Position = hide ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
+          gl_Position = projectionMatrix * mv;
           vUv = vec2(position.x + 0.5, position.y); vPh = ph / 0.35; vDepth = -mv.z;
-          vA = 1.0 - smoothstep(5.0, 9.0, length(toCam));
+          vA = 1.0 - smoothstep(5.0, 9.0, radius);
         }`,
       fragmentShader: /* glsl */`
         uniform vec3 lightCol; uniform vec3 sunCol;

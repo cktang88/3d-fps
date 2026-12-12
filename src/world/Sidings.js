@@ -53,10 +53,7 @@ export function buildSidings(level) {
   function shelter(a, b, z, side, h, roof, fascia) {
     const mid = (a + b) / 2, width = b - a, lip = z + side * 3.36;
     const canopy = box(roof, mid, h + 0.12, z + side * 1.5, width + 0.5, 0.22, 3.72, overhead);
-    // The open bays keep outdoor light and drifting dust. Only rain stops at the roof.
-    const bounds = new THREE.Box3().setFromBufferAttribute(canopy.attributes.position);
-    bounds.min.y = 0;
-    (level.rainShelters ??= []).push(bounds);
+    level.rainShelter(canopy);
     box(fascia, mid, h, lip, width + 0.58, 0.38, 0.15, trim);
     for (const x of [a + 0.26, mid, b - 0.26]) {
       box('metalDark', x, h / 2, z, 0.21, h, 0.51, trim);

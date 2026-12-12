@@ -49,7 +49,8 @@ export function buildYardWalkway(level) {
   }
 
   // Two girders bear on the container's 2.59 m corner rails.
-  box('metalPainted', x, top - 0.07, 0, width, 0.14, 2 * landing);
+  const deck = box('metalPainted', x, top - 0.07, 0, width, 0.14, 2 * landing);
+  level.rainShelter(deck);
   for (const side of [-1, 1]) {
     box('steel', x + side * 1.14, top - 0.20, 0, 0.16, 0.12, 2 * landing, trim);
     for (const end of [-1, 1]) {
@@ -114,7 +115,8 @@ export function buildYardWalkway(level) {
   box('containerBlue', x + edge, top + 1.495, -3.765, 0.12, 0.81, 4.07);
   box('rackBeam', x + edge, top + 1.9, -3.765, 0.15, 0.08, 4.07, trim);
   box('containerBlue', x + edge, top + 1.695, 0, 0.12, 1.21, 3.14);
-  box('corrugated', x, top + 2.37, 0, width + 0.24, 0.14, 3.7);
+  const canopy = box('corrugated', x, top + 2.37, 0, width + 0.24, 0.14, 3.7);
+  level.rainShelter(canopy);
   for (const end of [-1, 1]) {
     box('rackBeam', x, top + 2.29, end * 1.65, width, 0.14, 0.16, trim);
     const face = x - edge + 0.08;
