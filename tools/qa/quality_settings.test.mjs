@@ -26,6 +26,7 @@ function panel(tier, preferences = {}) {
   const assets = new Assets(renderer, s);
   const menu = Object.assign(Object.create(Menu.prototype), { s, game: { renderer, assets, audio: { ui() {} } } });
   const adaptive = Object.assign(new EventTarget(), { type: 'checkbox', dataset: { set: 'adaptiveQuality' } });
+  const dynamic = Object.assign(new EventTarget(), { type: 'checkbox', dataset: { set: 'dynamicRes' } });
   const resolution = {}, note = {}, groups = { quality: [], upscaling: [] };
   const buttons = menu.settingsHtml().matchAll(/<button class="(on|)" data-seg="(quality|upscaling)" data-v="([^"]+)">([^<]+)<\/button>/g);
   for (const [, selected, seg, v, textContent] of buttons) {
@@ -38,14 +39,15 @@ function panel(tier, preferences = {}) {
   }
   const controls = {
     '[data-texture-notice]': note, '[data-set="adaptiveQuality"]': adaptive, '[data-resinfo]': resolution,
-    'input[data-set]': [adaptive], '[data-seg]': [...groups.quality, ...groups.upscaling],
+    '[data-set="dynamicRes"]': dynamic,
+    'input[data-set]': [adaptive, dynamic], '[data-seg]': [...groups.quality, ...groups.upscaling],
     '[data-seg="quality"]': groups.quality, '[data-seg="upscaling"]': groups.upscaling,
   };
   menu.main = { querySelector: key => controls[key], querySelectorAll: key => controls[key] ?? [] };
   menu.bindPage();
   const select = (value, key = 'quality') => groups[key].find(b => b.dataset.v === value).dispatchEvent(new Event('click'));
   const active = key => groups[key].filter(b => b.classList.contains('on')).map(b => b.textContent);
-  return { s, adaptive, resolution, note, select, active };
+  return { s, adaptive, dynamic, menu, resolution, note, select, active };
 }
 
 test('returning to Auto uses the detected tier, updates resolution and preserves explicit scaling', () => {
@@ -76,5 +78,20 @@ test('manual Medium and Auto Medium differ in texture budget and adaptation elig
     assert.equal(loadSettings().adaptiveQuality, adaptiveQuality);
     select('auto');
     assert.deepEqual([adaptive.disabled, adaptive.checked, note.hidden], [false, adaptiveQuality, true]);
+  }
+});
+
+test('Dynamic locks the switch on without replacing the saved fixed-mode preference', () => {
+  for (const dynamicRes of [false, true]) {
+    const { dynamic, menu, select } = panel(2, { upscaling: 'dynamic', upscalingAuto: false, dynamicRes });
+    assert.deepEqual([dynamic.disabled, dynamic.checked], [true, true]);
+    select('off', 'upscaling');
+    assert.deepEqual([dynamic.disabled, dynamic.checked], [false, dynamicRes]);
+    assert.equal(menu.resInfo(), '1600×900 · FSR off');
+    Object.assign(menu.game.renderer, { internalSize: { w: 880, h: 495 }, dynScale: dynamicRes ? 0.55 : 1 });
+    assert.equal(menu.resInfo(), '880×495 → 1600×900 · ' + (dynamicRes ? 'Dynamic resolution' : 'Upscaled'));
+    select('dynamic', 'upscaling');
+    assert.deepEqual([dynamic.disabled, dynamic.checked], [true, true]);
+    assert.equal(loadSettings().dynamicRes, dynamicRes);
   }
 });

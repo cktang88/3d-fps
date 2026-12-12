@@ -177,7 +177,10 @@ export class Menu {
     this.el.classList.remove('enter'); void this.el.offsetWidth; this.el.classList.add('enter');
   }
 
-  close() { this.el.classList.remove('on'); }
+  close() {
+    this.el.classList.remove('on');
+    this.game.renderer.onResolutionChange = null;
+  }
   get isOpen() { return this.el.classList.contains('on'); }
 
   async play(act) {
@@ -318,7 +321,7 @@ export class Menu {
       ${range('sharpness', 'Sharpness', 0, 1, 0.05, (v) => Math.round(v * 100) + '%')}
       <label>Render resolution</label><span class="val resinfo" data-resinfo>${this.resInfo()}</span><span></span>
       ${range('renderScale', 'Render scale (upscaling off)', 0.5, 1, 0.05, (v) => Math.round(v * 100) + '%')}
-      ${check('fpsCounter', 'Show FPS')}${check('dynamicRes', 'Dynamic resolution')}${check('adaptiveQuality', 'Adaptive quality', 'Requires Auto')}${check('reduceMotion', 'Reduce camera motion')}
+      ${check('fpsCounter', 'Show FPS')}${check('dynamicRes', 'Dynamic resolution', 'On for Dynamic')}${check('adaptiveQuality', 'Adaptive quality', 'Requires Auto')}${check('reduceMotion', 'Reduce camera motion')}
       <label>Graphics benchmark</label><div class="seg">${this.game.started
         ? '<button data-bench disabled style="pointer-events:none">Available between matches</button>'
         : '<button data-bench>Run graphics benchmark</button>'}</div><span></span>
@@ -390,7 +393,7 @@ export class Menu {
     const R = this.game.renderer, i = R?.internalSize, o = R?.outputSize;
     if (!i || !o) return '';
     const up = i.w !== o.w || i.h !== o.h;
-    const mode = { off: 'native', quality: 'FSR Quality', balanced: 'FSR Balanced', performance: 'FSR Performance', dynamic: 'FSR Dynamic' }[R.upscaling] || '';
+    const mode = { off: R.dynScale < 1 ? 'Dynamic resolution' : 'Upscaled', quality: 'FSR Quality', balanced: 'FSR Balanced', performance: 'FSR Performance', dynamic: 'FSR Dynamic' }[R.upscaling] || '';
     return up ? `${i.w}×${i.h} → ${o.w}×${o.h} · ${mode}` : `${o.w}×${o.h} · ${R.upscaling === 'off' ? 'FSR off' : mode + ' (100%)'}`;
   }
 
@@ -413,7 +416,13 @@ export class Menu {
   bindPage() {
     const m = this.main, s = this.s, g = this.game;
     const autoTier = g.renderer?.gpuInfo?.tier ?? DEFAULT_SETTINGS.quality;
-    const refreshQuality = () => {
+    const refreshGraphics = () => {
+      const dynamic = m.querySelector('[data-set="dynamicRes"]');
+      if (dynamic) {
+        // Dynamic upscaling always scales. Keep the fixed-mode preference intact.
+        dynamic.disabled = s.upscaling === 'dynamic';
+        dynamic.checked = dynamic.disabled || s.dynamicRes !== false;
+      }
       const auto = s.qualityAuto !== false;
       const adaptive = m.querySelector('[data-set="adaptiveQuality"]');
       if (!adaptive) return;
@@ -429,8 +438,14 @@ export class Menu {
       const scenery = s.quality === 0 ? 512 : auto && s.quality === 1 ? 1024 : undefined;
       note.hidden = g.assets.textureBudget?.scenery === scenery;
     };
-    refreshQuality();
-    const refreshRes = () => { const el = m.querySelector('[data-resinfo]'); if (el) el.textContent = this.resInfo(); };
+    refreshGraphics();
+    const refreshRes = () => {
+      const el = m.querySelector('[data-resinfo]');
+      if (!el) return;
+      const text = this.resInfo();
+      if (el.textContent !== text) el.textContent = text;
+    };
+    if (g.renderer) g.renderer.onResolutionChange = this.page === 'settings' ? refreshRes : null;
     m.querySelectorAll('input[data-set]').forEach((el) => {
       const key = el.dataset.set;
       el.addEventListener('input', () => {
@@ -460,8 +475,8 @@ export class Menu {
         if (key === 'upscaling') s.upscalingAuto = false;
       }
       el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el));
-      if (key === 'quality') refreshQuality();
       if (key === 'quality' || key === 'upscaling') {
+        refreshGraphics();
         g.renderer.applySettings();
         m.querySelectorAll('[data-seg="upscaling"]').forEach((b) => b.classList.toggle('on', b.dataset.v === s.upscaling));
         refreshRes();

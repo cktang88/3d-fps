@@ -13,6 +13,7 @@ const { N8AOPostPass } = await import('n8ao');
 const { FsrPass } = await import('../../src/render/Fsr.js');
 const { runBenchmark } = await import('../../src/render/Benchmark.js');
 const { GpuTimer } = await import('../../src/render/GpuTimer.js');
+const { Menu } = await import('../../src/ui/Menu.js');
 const { AdaptiveQuality } = await import('../../src/render/Adaptive.js');
 
 // Exercise the production settings, routing, FSR and render targets without a GPU.
@@ -378,4 +379,41 @@ test('spaced redraws of a paused frame do not lower resolution', t => {
     r.render(0.05, 0, false);
   }
   assert.ok(r.dynScale < 1);
+});
+
+test('Settings follows internal and output size changes only while visible', () => {
+  const { engine: r } = fixture();
+  let writes = 0, text;
+  const row = { get textContent() { return text; }, set textContent(v) { text = v; writes++; } };
+  const menu = Object.assign(Object.create(Menu.prototype), {
+    game: { renderer: r }, s: r.settings, page: 'settings',
+    el: { classList: { remove() {} } },
+    main: { querySelector: key => key === '[data-resinfo]' ? row : null, querySelectorAll: () => [] },
+  });
+  text = menu.resInfo();
+  menu.bindPage();
+  r.dynScale = 0.8;
+  r.resize();
+  assert.equal(text, '924×554 → 1500×900 · FSR Quality');
+  r.resize();
+  r.onResolutionChange();
+  assert.equal(writes, 1, 'same text never rewrites the row');
+
+  // One more output pixel can leave the rounded internal size unchanged.
+  devicePixelRatio = 1;
+  innerWidth = 1001;
+  r.settings.upscaling = 'performance';
+  r.applySettings();
+  innerWidth++;
+  r.resize();
+  assert.equal(text, '501×300 → 1002×600 · FSR Performance');
+  assert.equal(writes, 3);
+  menu.close();
+  innerWidth++;
+  r.resize();
+  assert.equal(writes, 3);
+  menu.bindPage();
+  menu.page = 'controls';
+  menu.bindPage();
+  assert.equal(r.onResolutionChange, null);
 });

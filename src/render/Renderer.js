@@ -574,7 +574,8 @@ export class Renderer {
     // N8AO floors half-resolution dimensions. Skip its draws if either
     // target edge would be zero, and restore the pass on the next valid resize.
     this.aoPass.enabled = !!this.features.ao && (!this.features.aoHalf || (iw > 1 && ih > 1));
-    if (this.internalSize?.w !== iw || this.internalSize?.h !== ih) {
+    const internalChanged = this.internalSize?.w !== iw || this.internalSize?.h !== ih;
+    if (internalChanged) {
       const c = this.composer;
       c.inputBuffer.setSize(iw, ih);
       c.outputBuffer.setSize(iw, ih);
@@ -583,7 +584,8 @@ export class Renderer {
     }
     const upscale = iw !== out.x || ih !== out.y;
     const fsr = this.fsrPass;
-    if (this.outputSize?.w !== out.x || this.outputSize?.h !== out.y) fsr.setOutputSize(out.x, out.y);
+    const outputChanged = this.outputSize?.w !== out.x || this.outputSize?.h !== out.y;
+    if (outputChanged) fsr.setOutputSize(out.x, out.y);
     fsr.upscale = upscale;
     fsr.rcas = fsrOn;
     fsr.enabled = fsrOn || upscale;
@@ -605,6 +607,7 @@ export class Renderer {
     this.lens.uniforms.get('aspect').value = w / h;
     this.internalSize = { w: iw, h: ih, scale: +eff.toFixed(3) };
     this.outputSize = { w: out.x, h: out.y, pixelRatio: outPR };
+    if (internalChanged || outputChanged) this.onResolutionChange?.();
   }
 
   /** The last enabled pass renders to the canvas; every other pass to the internal ping-pong buffers. */
