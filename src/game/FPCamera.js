@@ -19,7 +19,7 @@ export class FPCamera {
     this.trauma = 0;
     this.time = 0;
     this.bobPhase = 0;
-    this.bobAmount = 0;
+    this.bobAmount = this.sprintBob = 0;
     this.roll = 0;
     this.fovCurrent = this.vfov(settings.fov, camera.aspect);
     this.zoom = 1;
@@ -40,7 +40,7 @@ export class FPCamera {
     this.kick.v.set(0, 0, 0);
     this.dip.x = -1.2; // settle-in on deploy
     this.dip.v = 0;
-    this.trauma = this.bobAmount = this.roll = 0;
+    this.trauma = this.bobAmount = this.sprintBob = this.roll = 0;
     this.slideT = this.slideExitT = -1;
     this.landCurve = null;
     this.fovCurrent = this.vfov(this.settings.fov, this.camera.aspect);
@@ -120,7 +120,10 @@ export class FPCamera {
     const target = clamp(sp / MOVE.walk, 0, 1.6) * (1 - aiming * 0.85) * (s.reduceMotion ? 0.3 : 1);
     this.bobAmount = damp(this.bobAmount, target, 8, dt);
     this.bobPhase = player.stepCycle * Math.PI;
-    const amp = player.sprinting ? 2.0 : 1;
+    // Blend gait amplitude without changing step timing or the viewmodel's
+    // speed envelope. Halving it mid-stride jolts the world camera on zoom.
+    this.sprintBob = clamp(this.sprintBob + (player.sprinting ? dt : -dt) / 0.14, 0, 1);
+    const amp = 1 + smoothstep(this.sprintBob);
     const bobY = Math.abs(Math.sin(this.bobPhase)) * 0.022 * this.bobAmount * amp - 0.01 * this.bobAmount;
     const bobX = Math.cos(this.bobPhase) * 0.012 * this.bobAmount * amp;
     const bobRoll = Math.cos(this.bobPhase) * 0.004 * this.bobAmount * amp;

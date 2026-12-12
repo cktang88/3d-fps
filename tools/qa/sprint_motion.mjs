@@ -99,3 +99,30 @@ for (const hz of [30, 60, 120, 240, 'mixed']) {
   console.log(hz, 'Hz', ids.length, 'loadouts, largest sprint spans and frame travel at 640×360',
     worstX.toFixed(1), worstY.toFixed(1), worstStep.toFixed(1), 'px');
 }
+
+// The viewmodel can be smooth while the world jumps behind it. Track a
+// point 2 m ahead of the unbobbed eye near the top of a sprint stride.
+const world = g.renderer.camera;
+function scenePoint() {
+  world.updateMatrixWorld(true);
+  const v = p.position.clone().add(new Vector3(0, p.eyeHeight.x, -2)).project(world);
+  return new Vector2(v.x * 320, -v.y * 180);
+}
+for (const hz of [30, 60, 120, 240]) for (const zoom of [false, true]) {
+  equip(ids.indexOf('m4'));
+  g.fpcam.resetForSpawn();
+  for (let i = 0; i < 90; i++) g.update(1 / 60);
+  key('KeyW', true);
+  key('ShiftLeft', true);
+  for (let i = 0; i < hz * 2; i++) {
+    g.update(1 / hz);
+    if (i >= hz * 0.8 && Math.abs(p.stepCycle % 1 - 0.5) < 0.065) break;
+  }
+  assert(p.sprinting && world.position.y - p.position.y - p.eyeHeight.x > 0.035);
+  const before = scenePoint();
+  if (zoom) mouse(2, true);
+  else key('KeyW', false);
+  g.update(1 / hz);
+  const change = before.distanceTo(scenePoint());
+  assert(!p.sprinting && change < 90 / hz, hz + ' Hz sprint to ' + (zoom ? 'zoom' : 'stop') + ' jolted world by ' + change + ' px');
+}
