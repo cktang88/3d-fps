@@ -21,6 +21,46 @@ const V = () => new THREE.Vector3();
 const pos = (ch, key) => V().setFromMatrixPosition(ch.bones[key].matrixWorld);
 const makeRenderer = () => ({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(72, 16 / 9, 0.05, 200) });
 
+function plantedFeet(hz) {
+  const ch = tpl.instance(0);
+  const actor = { position: V(), velocity: V(), alive: true, yaw: 0, pitch: 0, crouch: 0 };
+  ch.stanceYaw = -0.42;
+  ch.onSpawn(actor);
+  const boots = [[], []], v = V();
+  ch.model.traverse((o) => {
+    if (!o.isSkinnedMesh || o.layers.mask !== 1) return;
+    const indices = o.geometry.attributes.skinIndex;
+    for (let i = 0; i < indices.count; i++) {
+      const name = o.skeleton.bones[indices.getX(i)].name;
+      if (/Foot|Toe/.test(name)) boots[/Left/.test(name) ? 0 : 1].push([o, i]);
+    }
+  });
+  let worst = 0;
+  for (const crouch of [0, 1]) {
+    actor.crouch = crouch;
+    let previous;
+    // Cover an entire loop after the transition, including the first three source keys.
+    for (let frame = 0; frame < 4 * hz; frame++) {
+      ch.update(1 / hz, actor);
+      if (frame < hz) continue;
+      const feet = ['lFoot', 'rFoot', 'lToe', 'rToe'].map((k) => pos(ch, k));
+      if (previous) {
+        const delta = Math.max(...feet.map((p, i) => p.distanceTo(previous[i])));
+        assert(delta < 0.006, 'stationary foot popped at the idle loop boundary');
+      }
+      previous = feet;
+      if (frame % Math.ceil(hz / 4)) continue;
+      for (const vertices of boots) {
+        let low = Infinity;
+        for (const [o, i] of vertices) low = Math.min(low, o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).y);
+        worst = Math.max(worst, Math.abs(low));
+        assert(Math.abs(low) < 0.016, 'boot floated or clipped the floor by ' + low + ' m');
+      }
+    }
+  }
+  return worst;
+}
+
 function reveal(hz) {
   const dt = 1 / hz, game = { renderer: makeRenderer() };
   const camera = game.renderer.camera;
@@ -118,8 +158,17 @@ function crawl(hz) {
   }
   for (let i = 0; i < hz; i++) tick(1, true);
   assert.equal(ch.crawlPhase, 0, 'the camera offset advanced the gait');
-  assert(pos(ch, 'head').sub(p.position).setY(0).length() < 0.05);
   assert(ch.proneAction.getEffectiveWeight() > 0.99);
+  // Rotate faster than the hip turn cap. The eye stays over the head even while the
+  // body is catching up, and the visual offset must not turn into a crawling step.
+  for (let i = 0; i < hz; i++) {
+    if (i < hz / 2) p.yaw += THREE.MathUtils.degToRad(600) * dt;
+    tick(1, true);
+    assert(pos(ch, 'head').sub(p.position).setY(0).length() < 0.05, 'head left the eye on a prone pivot');
+    assert.equal(ch.crawlPhase, 0, 'turning in place advanced the crawl');
+  }
+  p.yaw = 0;
+  for (let i = 0; i < hz; i++) tick(1, true);
   const reach = [];
   for (let i = 0; i < 2 * hz; i++) {
     tick(1, true, MOVE.crawl);
@@ -135,6 +184,6 @@ function crawl(hz) {
 }
 
 for (const hz of [30, 60, 120, 144]) {
-  const gap = reveal(hz), { highest, lowest } = crawl(hz);
-  console.log(hz, 'Hz passed, max reveal delta', gap.toFixed(3), 'm, prone top', highest.toFixed(3), 'm, lowest sampled vertex', lowest.toFixed(3), 'm');
+  const boot = plantedFeet(hz), gap = reveal(hz), { highest, lowest } = crawl(hz);
+  console.log(hz, 'Hz passed, boot error', boot.toFixed(3), 'm, max reveal delta', gap.toFixed(3), 'm, prone top', highest.toFixed(3), 'm, lowest sampled vertex', lowest.toFixed(3), 'm');
 }

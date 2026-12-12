@@ -46,7 +46,7 @@ export class PlayerBody {
     game.renderer.scene.add(ch.root);
     this.actor = {
       alive: true, position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, pitch: 0,
-      crouch: 0, prone: false, proneAmount: 0, travelPosition: null,
+      crouch: 0, prone: false, proneAmount: 0, proneBack: 0, travelPosition: null,
       weapon: null, game, aimUp: false, groundContact: false,
       motion: { clip: null, phase: 0, weight: 0, yaw: null },
     };
@@ -69,12 +69,13 @@ export class PlayerBody {
     // and use the true travel position so the stance change itself never advances the gait.
     a.travelPosition = p.position;
     const prone = smoothstep(a.proneAmount);
-    // The hips turn at a capped speed. Follow their heading while prone to avoid swinging
-    // the head and shadow around the eye during a fast camera turn.
-    const yaw = prone && ch.root.visible ? ch.bodyYaw : p.yaw;
+    // Character applies this part after turning the hips, so quick turns keep the head
+    // and its shadow centred on the eye even at low frame rates.
+    a.proneBack = 0.48 * prone;
+    const back = 0.1 * (1 - prone);
     a.position.copy(p.position);
-    a.position.x += lerp(Math.sin(p.yaw) * 0.1, Math.sin(yaw) * 0.48, prone);
-    a.position.z += lerp(Math.cos(p.yaw) * 0.1, Math.cos(yaw) * 0.48, prone);
+    a.position.x += Math.sin(p.yaw) * back;
+    a.position.z += Math.cos(p.yaw) * back;
     a.velocity.copy(p.velocity);
     a.yaw = p.yaw;
     if (!ch.root.visible) {

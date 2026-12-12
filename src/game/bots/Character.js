@@ -33,6 +33,26 @@ function splitClip(clip, upper) {
   return new THREE.AnimationClip(clip.name + (upper ? '_up' : '_lo'), clip.duration, tracks);
 }
 
+// Both idle loops open with three unrelated leg poses. Hold their closing keys
+// through that lead-in so the feet don't kick out each time the clip wraps.
+function idleLoop(clip, scene, lift = 0) {
+  const lower = splitClip(clip, false).clone();
+  for (const track of lower.tracks) {
+    const { times, values } = track, size = track.getValueSize();
+    for (let i = 0; i < times.length && times[i] < 3 / 30; i++) {
+      values.copyWithin(i * size, values.length - size);
+    }
+    if (!lift || !track.name.endsWith('.position')) continue;
+    const hips = scene.getObjectByName(THREE.PropertyBinding.parseTrackName(track.name).nodeName);
+    if (!hips?.parent || boneKey(hips.name) !== 'Hips') continue;
+    const up = new THREE.Vector3(0, lift, 0).applyMatrix3(new THREE.Matrix3().setFromMatrix4(hips.parent.matrixWorld.clone().invert()));
+    for (let i = 0; i < values.length; i += 3) {
+      values[i] += up.x; values[i + 1] += up.y; values[i + 2] += up.z;
+    }
+  }
+  return lower;
+}
+
 // The shipped crawl begins with a tumble and ends with both knees tucked. Build a closed
 // cycle from its stable reach and knee bend, offsetting opposite limbs by half a stride.
 // Resample once, leaving the original tracks and the shared prone death pose intact.
@@ -385,10 +405,15 @@ export class CharacterTemplate {
     }
     const pick = (...names) => names.map((n) => this.clips.get(n)).find(Boolean);
     const full = {
-      idle: pick('aim_idle', 'idle'), walk: pick('aim_walk', 'walk'), run: pick('aim_run', 'run'), sprint: pick('aim_sprint', 'sprint', 'aim_run'),
-      crouchIdle: pick('aim_crouch_idle', 'crouch_idle'), crouchWalk: pick('aim_crouch_walk', 'crouch_walk'), jump: pick('jump_loop', 'aim_idle'),
+      walk: pick('aim_walk', 'walk'), run: pick('aim_run', 'run'), sprint: pick('aim_sprint', 'sprint', 'aim_run'),
+      crouchWalk: pick('aim_crouch_walk', 'crouch_walk'), jump: pick('jump_loop', 'aim_idle'),
     };
-    this.lower = {};
+    // The aim pose is frozen mid-stride. Use the planted idle below the waist,
+    // accounting for the tactical rig's 4 cm deeper boots in the retargeted clip.
+    this.lower = {
+      idle: idleLoop(pick('idle', 'aim_idle'), g, meshGltf ? 0.04 / this.scale : 0),
+      crouchIdle: idleLoop(pick('aim_crouch_idle', 'crouch_idle'), g),
+    };
     for (const [k, c] of Object.entries(full)) this.lower[k] = splitClip(c, false);
     this.playerLower = {};
     for (const [key, name] of Object.entries({ jumpStart: 'jump_start', jumpLand: 'jump_land', slide: 'slide_start' })) {
@@ -967,6 +992,12 @@ export class Character {
     const maxTurn = sp < 0.3 && this._footLockOn ? 5 : 8.4; // hips pivot ≤ ~480°/s (≤ ~290°/s stepping in place)
     const turn = clamp(dy * Math.min(1, dt * (sp > 0.25 ? 9 : 6)), -maxTurn * dt, maxTurn * dt);
     this.bodyYaw = wrapPi(this.bodyYaw + turn);
+    if (bot.proneBack) {
+      // The prone head projects ahead of the hips. Offset along this frame's capped
+      // body heading so the head stays below the camera even during a fast turn.
+      root.position.x += Math.sin(this.bodyYaw) * bot.proneBack;
+      root.position.z += Math.cos(this.bodyYaw) * bot.proneBack;
+    }
     this.yawRate = damp(this.yawRate, turn / Math.max(dt, 1e-4), 8, dt);
     // Chest follows the aim with a human turn-rate cap (≤ ~500°/s), legs absorb the rest.
     const chestT = this.bodyYaw + clamp(wrapPi(aimYaw - this.bodyYaw) + this.twistTrim, -100 * DEG, 100 * DEG);
@@ -1634,6 +1665,8 @@ export class Character {
     // Pass 2: plant / roll / step state machine, then IK. Locks hold the horizontal position and heading
     // only (height stays animated + ground). Anchor 0 = heel (ankle) pinned (heel strike, stance, idle);
     // anchor 1 = toe pinned (foot flat → toe-off roll; forefoot strikes when running).
+    const standing = this.lowerActions.idle.getEffectiveWeight();
+    const kneeling = this.lowerActions.crouchIdle.getEffectiveWeight();
     for (let i = 0; i < 2; i++) {
       const f = FL[i], o = FL[1 - i], [up, leg, foot] = legs[i];
       const gyo = f.gy - rootY;
@@ -1696,7 +1729,11 @@ export class Character {
       // Releasing (blending from the lock back to the pose): the catch-up happens in the air, not as a slide.
       const swingK = Math.max((1 - f.w) * clamp((sT - 0.7) / 0.6, 0, 1), !f.locked && !f.step && f.w > 0.01 ? 1 : 0);
       f.lift = damp(f.lift || 0, clamp(f.minT + 0.04 - f.hT, 0, 0.05) * swingK, 40, dt);
-      fin.y = Math.max(fin.y, f.gy + Math.max(f.minH - 0.005, 0.055)) + (f.step ? f.arc : 0) + f.lift; // never through the ground (ankle ≥ 5.5 cm)
+      // Measured sole-to-ankle heights on the settled rig. The back boot rolls onto
+      // its toe in a crouch, so matching the two ankle heights buries that toe.
+      const h = Math.max(fin.y - f.gy, f.minH - 0.005, 0.055);
+      const plant = (0.112 - h) * standing + ((i ? 0.171 : 0.114) - h) * kneeling;
+      fin.y = f.gy + h + plant * f.w + (f.step ? f.arc : 0) + f.lift;
       f.fin.copy(fin);
       // Locked heading only (yaw about world up); heel-strike → flat → toe-off roll stays animated.
       T.q.setFromAxisAngle(UP, wrapPi(f.yaw - f.ay) * f.w).multiply(f.AQ);
