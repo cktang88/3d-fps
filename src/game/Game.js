@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Renderer } from '../render/Renderer.js';
-import { prepareFrame, prepareRoster, waitForUploads } from '../render/PrepareFrame.js';
+import { prepareFrame, prepareLoadout, prepareRoster, waitForUploads } from '../render/PrepareFrame.js';
 import { Effects } from '../render/Effects.js';
 import { Perf } from '../render/Perf.js';
 import { lodReady, lodCacheLoad, lodCacheSave, installShadowProxyLayer, consolidateStaticShadows } from '../render/Lod.js';
@@ -363,6 +363,7 @@ export class Game {
       }
     }
     this.buildLoadout();
+    prepareLoadout(this).catch(error => console.warn('View shader warmup skipped', error));
     return true;
   }
 

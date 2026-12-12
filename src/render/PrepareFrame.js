@@ -2,13 +2,15 @@ import * as THREE from 'three';
 
 // Poll the fence without blocking the loading UI. Give up after the
 // deadline so that an unresponsive fence cannot strand the loader.
-export async function waitForUploads(gl, budget = 5000) {
+export async function waitForUploads(gl, budget = 5000, current) {
   const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   if (!sync) return;
   try {
     gl.flush();
     const deadline = performance.now() + budget;
-    while (performance.now() < deadline && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) {
+    while (performance.now() < deadline && (!current || current())) {
+      const result = gl.clientWaitSync(sync, 0, 0);
+      if (result !== gl.TIMEOUT_EXPIRED) return result === gl.ALREADY_SIGNALED || result === gl.CONDITION_SATISFIED;
       await new Promise(resolve => setTimeout(resolve, 16));
     }
   } finally {
@@ -119,6 +121,68 @@ function collectTextures(root, textures) {
       for (const m of o.material) collectMaps(m, textures);
     } else collectMaps(o.material, textures);
   });
+}
+
+// An edit can supersede a pending compile but keep some of its programs.
+// Forget disposed programs without retaining old materials or rigs.
+const waiting = new WeakSet();
+
+// Compile selected view materials while the menu is idle. An edit can
+// replace both roots, and an optic can own a mesh on the view camera.
+export async function prepareLoadout(game) {
+  const { renderer: view, viewmodel: vm, inventory } = game, r = view.renderer, info = r.info;
+  const current = () => game.paused && game.menu?.isOpen && !game.menu.el.inert &&
+    !game._benchRunning && !game._loadoutRequest && game.inventory === inventory &&
+    !document.hidden && r.info === info && !r.getContext().isContextLost();
+  if (!current()) return;
+  // Let the selection paint and coalesce rapid edits before allocating programs.
+  await new Promise(resolve => setTimeout(resolve, 32));
+  if (!current()) return;
+  const target = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+  const shadows = vm.vmSun.castShadow, before = new Set(info.programs), fresh = new Set();
+  const compile = root => {
+    for (const m of r.compile(root, view.viewCamera, view.viewScene)) {
+      const p = r.properties.get(m).currentProgram;
+      if (waiting.has(p)) fresh.add(p);
+    }
+  };
+  try {
+    r.setRenderTarget(view.composer.inputBuffer);
+    for (const cast of (vm.vmShadowOn ?? shadows) ? [shadows, !shadows] : [false]) {
+      vm.vmSun.castShadow = cast;
+      compile(view.viewScene);
+      for (const rig of vm.rigs.values()) if (!rig.root.parent) compile(rig.root);
+    }
+  } finally {
+    vm.vmSun.castShadow = shadows;
+    r.setRenderTarget(target, face, mip);
+  }
+  for (const p of info.programs) if (!before.has(p)) {
+    waiting.add(p);
+    fresh.add(p);
+  }
+  if (!fresh.size) return;
+  // Three r186 reads shader logs lazily. Without parallel compilation its
+  // isReady() always returns true, so drain submitted work first.
+  const budget = 1200, deadline = performance.now() + budget;
+  if (!r.extensions.has('KHR_parallel_shader_compile') &&
+      !await waitForUploads(r.getContext(), budget, current)) return;
+  let start = performance.now();
+  for (const p of fresh) {
+    while (current() && p.program && !p.isReady()) {
+      if (performance.now() >= deadline) return;
+      await new Promise(resolve => setTimeout(resolve, 16));
+      start = performance.now();
+    }
+    if (!current()) return;
+    if (!p.program) continue;
+    p.getUniforms();
+    waiting.delete(p);
+    if (performance.now() - start > 6) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      start = performance.now();
+    }
+  }
 }
 
 // Load only this round's props, before a bot first comes into view. A solo
