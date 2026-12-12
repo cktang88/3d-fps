@@ -79,7 +79,7 @@
   // Texture wrappers sharing a Three Source need not cause another upload.
   const uploads = [], imageUploads = new WeakMap();
   const launch = { uploads, timerTicks: 0, maxTimerGapMs: 0,
-    qualityAuto: g.settings.qualityAuto, botTextureLimit: g.assets.textureBudget?.bot ?? null };
+    qualityAuto: g.settings?.qualityAuto, botTextureLimit: g.assets?.textureBudget?.bot ?? null };
   const noteImage = (image, elapsed) => {
     if (!image?.width || !image.height) return;
     const sample = { w: image.width, h: image.height, ms: +elapsed.toFixed(2), model: null, slot: null };
