@@ -30,7 +30,7 @@ function sharedArmMaps({ textureLoader, options: { manager } }) {
 // cutouts and close-up first-person surfaces sharper than general scenery on Low.
 function textureBudget(settings) {
   if (settings?.quality === 0) return { scenery: 512, prop: 512, bot: 256, detail: 1024 };
-  if (settings?.quality === 1 && settings.qualityAuto === true) return { scenery: 1024, prop: 512, detail: Infinity };
+  if (settings?.quality === 1 && settings.qualityAuto === true) return { scenery: 1024, prop: 512, bot: 512, detail: Infinity };
   return null;
 }
 

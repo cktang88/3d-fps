@@ -39,10 +39,10 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   resets adaptation. Choose **Auto** under **Settings → Video → Quality** to return to the detected preset.
   Your explicit choice of upscaling mode is preserved. On software rendering, Auto Low caps FSR
   output at 1× on high-density displays. Choose a manual quality preset to restore sharper output.
-- Low and automatically selected Medium limit texture sizes during loading. Low also uses smaller images
-  for equipment carried only by bots. Selecting a model restores its original detail for the rest
-  of the session. When Settings shows the texture resolution notice, reload after the match to
-  apply the new texture sizes. Reloading ends the current match.
+- Low and automatically selected Medium limit texture sizes during loading. Equipment carried only
+  by bots uses images up to 256 px on Low and 512 px on automatic Medium. Selecting a model restores
+  its original detail for the rest of the session. When Settings shows the texture resolution notice,
+  reload after the match to apply the new texture sizes. Reloading ends the current match.
 - If the game stops responding, open **Settings → Video → Save report** after recovery or reload.
   The download contains local frame timings. A separate worker tries to save one snapshot of a 5-second
   interruption in the browser, including the last active phase. A browser-wide stall can prevent recording.

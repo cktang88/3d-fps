@@ -8,7 +8,7 @@
   const ownUpdate = Object.hasOwn(g, 'update');
   const gl = r.getContext(), restore = [];
   const frames = [], calls = [];
-  // Only the opt-in Low job measures GPU passes. Keep the ordinary replay
+  // Only opt-in jobs measure GPU passes. Keep the ordinary replay
   // usable as a seeded control by setting firstUse.seed without gpuPasses.
   const { seed, gpuPasses, moveAt = 4, detail = false, particlePools = false } = qa.firstUse ?? {};
   if (particlePools && !gpuPasses) throw Error('Particle attribution requires gpuPasses');
@@ -78,7 +78,8 @@
   // Track the images that actually crossed WebGL, including the fast calls.
   // Texture wrappers sharing a Three Source need not cause another upload.
   const uploads = [], imageUploads = new WeakMap();
-  const launch = { uploads, timerTicks: 0, maxTimerGapMs: 0 };
+  const launch = { uploads, timerTicks: 0, maxTimerGapMs: 0,
+    qualityAuto: g.settings.qualityAuto, botTextureLimit: g.assets.textureBudget?.bot ?? null };
   const noteImage = (image, elapsed) => {
     if (!image?.width || !image.height) return;
     const sample = { w: image.width, h: image.height, ms: +elapsed.toFixed(2), model: null, slot: null };

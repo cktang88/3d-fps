@@ -31,16 +31,18 @@ function fixture(t) {
   return { fp, map, ao, arm, material, resized };
 }
 
-test('the initial Low budget limits unselected bot maps while preserving all player sources', async t => {
+for (const [quality, expected] of [[0, 256], [1, 512]]) test(`Auto preset ${quality} caps unselected bot maps at ${expected} px and preserves player sources`, async t => {
   const { fp, map, ao, arm, material, resized } = fixture(t);
-  const assets = quality => new Assets({ capabilities: { getMaxAnisotropy: () => 1 } },
-    { quality, qualityAuto: true });
-  for (const quality of [1, 2, 3]) await prepareBotMaps(fp, assets(quality).textureBudget?.bot);
+  const assets = (quality, qualityAuto = true) => new Assets({ capabilities: { getMaxAnisotropy: () => 1 } },
+    { quality, qualityAuto });
+  for (const tier of [2, 3]) await prepareBotMaps(fp, assets(tier).textureBudget?.bot);
+  for (const tier of [1, 2, 3]) await prepareBotMaps(fp, assets(tier, false).textureBudget?.bot);
   assert.equal(resized.length, 0);
   const full = map.source, armSource = arm.source, armVersion = armSource.version;
   const version = material.version, key = material.customProgramCacheKey();
-  const limit = assets(0).textureBudget.bot;
-  assert.ok(limit && limit < 1024);
+  const limit = assets(quality).textureBudget.bot;
+  assert.equal(limit, expected);
+  assert.equal(assets(0, false).textureBudget.bot, 256);
   await Promise.all([prepareBotMaps(fp, limit), prepareBotMaps(fp, limit)]);
   lockBotMaps(fp.gun);
   assert.equal(resized.length, 1);

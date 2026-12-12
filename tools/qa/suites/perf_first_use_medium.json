@@ -1,0 +1,15 @@
+{
+  "tag": "autoMediumRoster",
+  "match": false, "fresh": true,
+  "w": 478,
+  "h": 269,
+  "bootSettings": {
+    "quality": 1, "qualityAuto": true, "adaptiveQuality": false, "dynamicRes": false,
+    "upscaling": "balanced", "upscalingAuto": true, "renderScale": 1,
+    "loadout": { "primary": "vss", "secondary": "p226", "attachments": {} },
+    "botCount": 8, "adaptiveLevel": 0
+  },
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "setup": "window.__qa.firstUse = { seed: 11245, gpuPasses: true, gpuTimers: false, timeline: 'turn', moveAt: 7, buffers: true }",
+  "scriptFile": "tools/qa/suites/perf_first_use.script.js"
+}

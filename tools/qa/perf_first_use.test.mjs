@@ -17,7 +17,8 @@ test('first-use measures page timers in callback gaps and cleans up after failur
     const update = () => { now += 10; };
     const g = Object.assign(Object.create({ update }), {
       renderer: { features: {}, renderer: { info: { programs: [], memory: {}, render: {} }, getContext: () => gl } },
-      inventory: [], settings: { godMode: false }, player: {}, currentWeapon: {}, perf: {},
+      assets: { textureBudget: { bot: 512 } },
+      inventory: [], settings: { godMode: false, qualityAuto: true }, player: {}, currentWeapon: {}, perf: {},
       gunModels: { src: { fallback: root } },
       bots: [{ model: { _propSource: root, weaponObj: prop }, weapon: { id: 'selection' } }],
       menu: { close() {} }, async startMatch() {
@@ -64,6 +65,8 @@ test('first-use measures page timers in callback gaps and cleans up after failur
       assert.equal(launch.hidden, suspended || scenario === 'initially hidden');
       assert.equal(frames[0].hidden, scenario === 'initially hidden');
       assert.equal(launchMs, suspended ? 10049 : 49);
+      assert.equal(launch.qualityAuto, true);
+      assert.equal(launch.botTextureLimit, 512);
       assert.equal(launch.timerTicks, 1);
       assert.equal(launch.maxTimerGapMs, suspended ? 10024 : 25);
       assert.equal(launch.roster[0], 'selection');
