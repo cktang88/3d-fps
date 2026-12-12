@@ -296,6 +296,27 @@ test('bot detail follows each camera before collection, sharing poses and the me
   scene.add(other.root);
   const draws = collect(scene, main);
   assert(other._geoLod.parts.length > 0);
+  await t.test('draw collection skips only bone branches and still animates those joints', () => {
+    for (const template of [tpl, fallback]) {
+      const actor = template.instance(1), visible = new Set();
+      actor.model.traverseVisible(o => visible.add(o));
+      const skipped = [];
+      actor.model.traverse(o => {
+        if (visible.has(o)) return;
+        assert(o.isBone, 'lost attachment ' + o.name);
+        skipped.push(o);
+      });
+      assert(skipped.length > 0 && visible.has(actor.lArmBand) && visible.has(actor.rArmBand));
+      const joint = skipped.find(o => o === actor.bones.lHand);
+      assert(joint, 'hand branch still visited');
+      actor.root.updateMatrixWorld(true);
+      const before = joint.matrixWorld.clone();
+      actor.bones.lFore.rotateY(0.3);
+      actor.root.updateMatrixWorld();
+      assert(!joint.matrixWorld.equals(before));
+      assert(joint.matrixWorld.equals(new THREE.Matrix4().multiplyMatrices(joint.parent.matrixWorld, joint.matrix)));
+    }
+  });
   await t.test('only static body leaves cache local transforms, and they follow their parents', () => {
     for (const template of [tpl, fallback]) {
       const actor = template.instance(1), local = new THREE.Matrix4(), world = new THREE.Matrix4();

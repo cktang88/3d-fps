@@ -744,6 +744,16 @@ function bindBodyLod(pivot, root, lod) {
   };
 }
 
+// A bone-only branch cannot add a draw to a color or shadow pass. Visibility
+// does not gate matrix propagation or skinning. Keep every attachment path
+// (including the eyes and both armbands) and leave bot props on the root.
+function skipBoneDraws(node) {
+  let bonesOnly = node.isBone;
+  for (const child of node.children) if (!skipBoneDraws(child)) bonesOnly = false;
+  if (bonesOnly && node.children.length) node.visible = false;
+  return bonesOnly;
+}
+
 export class Character {
   constructor(tpl, team, player = false) {
     this.tpl = tpl;
@@ -794,6 +804,7 @@ export class Character {
     // Unanimated leaves (pads, pouches, mesh origins) still follow their
     // parents. Leave sockets and ancestors live for partial world updates.
     if (!player) {
+      skipBoneDraws(model);
       const controlled = new Set(Object.values(this.bones));
       model.traverse(node => {
         if (node.children.length || !(node.isMesh || node.isBone) || !node.matrixAutoUpdate) return;
