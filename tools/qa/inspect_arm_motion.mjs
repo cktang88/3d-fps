@@ -10,7 +10,7 @@ import { PRIMARY_LIST, SECONDARY_LIST } from '../../src/game/weapons/WeaponDefs.
 import { inputFixture } from './input_fixture.mjs';
 
 const ids = [...PRIMARY_LIST, ...SECONDARY_LIST];
-const { g, equip } = await inputFixture(ids);
+const { g, equip, key } = await inputFixture(ids);
 const view = g.viewmodel, camera = view.viewCam;
 view.models.tplAnims = new FPAnims(JSON.parse(await readFile(
   new URL('../../public/assets/anims/fp_rifle_anims.json', import.meta.url))));
@@ -44,7 +44,7 @@ function rimVertices(mesh) {
   assert(rim.length > 0);
   return rim;
 }
-for (const [hz, fov, aspect] of [[60, 52, 16 / 9], [30, 40, 4 / 3], [120, 70, 21 / 9], [30, 52, 9 / 16], [30, 70, 390 / 844]]) {
+for (const [hz, fov, aspect] of [[60, 52, 16 / 9], [30, 40, 4 / 3], [120, 70, 21 / 9], [30, 52, 9 / 16], [30, 70, 390 / 844], [60, 52, 390 / 844]]) {
   camera.aspect = aspect;
   g.settings.viewmodelFov = fov;
   camera.updateProjectionMatrix();
@@ -63,6 +63,10 @@ for (const [hz, fov, aspect] of [[60, 52, 16 / 9], [30, 40, 4 / 3], [120, 70, 21
       const angle = screenBend(pos(ik.fo), pos(ik.hand), knuckle);
       assert(angle < 28, id + ' resting wrist looks bent by ' + angle.toFixed(1) + '° at aspect ' + aspect);
     }
+    // The two longer poses expose the upper arm during the second hold
+    // on a tall phone, particularly when a walking step lifts the rig.
+    const walking = hz === 60 && aspect < 0.5;
+    if (walking) key('KeyW', true);
     w.inspect();
     assert.equal(w.state, 'inspect');
     for (let i = 0; i < hz * 4 && w.state === 'inspect'; i++) {
@@ -101,6 +105,7 @@ for (const [hz, fov, aspect] of [[60, 52, 16 / 9], [30, 40, 4 / 3], [120, 70, 21
         flex = Math.max(flex, elbowFlex);
       }
     }
+    if (walking) key('KeyW', false);
     assert.equal(w.state, 'idle', id);
   }
   assert(count > ids.length * hz * 3);

@@ -1262,6 +1262,12 @@ export class ViewModel {
     if (!rig.sidearm && rig.fp && adsE < 1) {
       const halfHeight = 1 / this.viewCam.projectionMatrix.elements[5];
       rig.root.position.y -= (1 - adsE) * clamp(halfHeight - 0.56, 0, 0.3) * 0.31;
+      if (this._inspectWeight && this.viewCam.zoom < 1 && (rig.poseKey === 'awm' || rig.poseKey === 'm24')) {
+        // The tall-screen projection exposes the elbow of these long poses.
+        // Follow only the extra height introduced by portrait framing.
+        const extra = halfHeight - Math.max(0.655, halfHeight * this.viewCam.zoom);
+        rig.root.position.y -= this._inspectWeight * Math.max(0, extra) * 0.35;
+      }
     }
     const offset = carryOffset[rig.poseKey];
     if (offset && rig.fp && adsE < 1) {
