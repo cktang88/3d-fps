@@ -1,0 +1,11 @@
+{
+  "tag": "fixedBARoster",
+  "w": 320,
+  "h": 180,
+  "match": false,
+  "fresh": true,
+  "timeoutS": 300,
+  "noExtend": true,
+  "scriptFile": "tools/qa/suites/perf_compare.script.js",
+  "setup": "window.__compareReverse = true;"
+}
