@@ -298,6 +298,21 @@ class ViewModelPass extends RenderPass {
   }
 }
 
+// N8AO 2.0.1 draws the same scene twice with different visibility masks.
+// The adjacent world pass has updated every transform, including hidden
+// nodes. Keep N8AO's camera update, masks, depth copies and both draws.
+export class WorldAOPass extends N8AOPostPass {
+  reuseWorld = false;
+
+  renderTransparency(renderer) {
+    const scene = this.scene;
+    if (!this.reuseWorld || scene.matrixWorldAutoUpdate !== true) return super.renderTransparency(renderer);
+    scene.matrixWorldAutoUpdate = false;
+    try { return super.renderTransparency(renderer); }
+    finally { scene.matrixWorldAutoUpdate = true; }
+  }
+}
+
 /**
  * Owns the WebGL renderer + post stack.
  * Pipeline (all at the internal resolution): world RenderPass -> N8AO -> [HDR] god rays + bloom + lens (need world
@@ -334,7 +349,7 @@ export class Renderer {
     this.worldPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.worldPass);
 
-    this.aoPass = new N8AOPostPass(this.scene, this.camera, 1, 1);
+    this.aoPass = new WorldAOPass(this.scene, this.camera, 1, 1);
     Object.assign(this.aoPass.configuration, {
       aoRadius: 1.1, distanceFalloff: 0.35, intensity: 2.6, halfRes: true, depthAwareUpsampling: true,
       gammaCorrection: false, color: new THREE.Color(0x0d0a08),
@@ -788,7 +803,12 @@ export class Renderer {
       this.viewPass.enabled = false;
       this.fsrPass.viewmodel = null;
     }
+    const ao = this.aoPass, world = this.worldPass, passes = this.composer.passes;
+    const reuse = ao?.enabled && world.enabled && passes[0] === world && passes[1] === ao &&
+      world.scene === ao.scene && world.camera === ao.camera;
+    if (reuse) ao.reuseWorld = true;
     try { this.composer.render(dt); } finally {
+      if (reuse) ao.reuseWorld = false;
       this.viewPass.screen.visible = false;
       this.viewPass.enabled = native;
       this.fsrPass.viewmodel = overlay;

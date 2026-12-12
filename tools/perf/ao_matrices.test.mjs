@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as T from 'three';
+import { N8AOPostPass } from 'n8ao';
+import { RenderPass } from 'postprocessing';
+
+globalThis.window = {};
+const { Renderer, WorldAOPass } = await import('../../src/render/Renderer.js');
+
+// Real postprocessing passes, with Three r186's transform update at each draw.
+function fixture(Pass = WorldAOPass) {
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(), group = new T.Group();
+  const mesh = (transparent, depthWrite) => new T.Mesh(undefined, new T.MeshBasicMaterial({ transparent, depthWrite }));
+  const objects = [mesh(false, true), mesh(true, false), mesh(true, true), mesh(true, false)];
+  objects[3].visible = false;
+  group.add(...objects);
+  scene.add(group, camera);
+  const color = new T.Color(0x123456), background = scene.background = new T.Color(0x778899);
+  const world = new RenderPass(scene, camera), ao = new Pass(scene, camera, 8, 8);
+  const input = new T.WebGLRenderTarget(8, 8), output = input.clone();
+  ao.setDepthTexture(new T.DepthTexture(8, 8));
+  const passes = [world, ao], draws = [];
+  let updates = 0;
+  const renderer = {
+    xr: { enabled: false }, info: { render: {} }, capabilities: {}, shadowMap: {},
+    autoClearColor: true, autoClearDepth: true, clear() {}, setRenderTarget() {},
+    getClearColor(c) { return c.copy(color); }, getClearAlpha: () => 0.42, setClearColor(c) { color.copy(c); },
+    render(root, eye) {
+      if (root.matrixWorldAutoUpdate) root.updateMatrixWorld();
+      if (!eye.parent && eye.matrixWorldAutoUpdate) eye.updateMatrixWorld();
+      if (root !== scene) return;
+      if (root.matrixWorldAutoUpdate) updates++;
+      draws.push(objects.map(o => [o.visible, ...o.matrixWorld.elements]));
+      if (renderer.fail === draws.length) throw Error('failed draw');
+    },
+  };
+  const engine = Object.assign(Object.create(Renderer.prototype), {
+    scene, camera, renderer, worldPass: world, aoPass: ao, damagePulse: 0, ads: 0,
+    composer: { passes, render() { for (const p of passes) if (p.enabled) p.render(renderer, input, output); } },
+    chroma: { offset: new T.Vector2() }, vignette: {}, grade: { uniforms: new Map([['saturation', {}]]) },
+    viewPass: { enabled: true, screen: {} }, fsrPass: {}, gpuTimer: { endFrame() {} }, _updateSun() {},
+  });
+  const draw = () => engine.render(0, 0, false);
+  return { scene, ao, group, camera, renderer, objects, passes, draws, color, background, draw, updates: () => updates };
+}
+
+test('two N8AO visibility masks share only the preceding world transform update', () => {
+  const ref = fixture(N8AOPostPass), fast = fixture();
+  for (const f of [ref, fast]) {
+    f.draw();
+    f.group.rotation.y = 0.6;
+    f.objects[1].position.set(2, 1, -1);
+    f.objects[2].visible = false;
+    f.camera.rotation.x = 0.1;
+    f.draw();
+    assert.deepEqual(f.draws.slice(0, 3).map(d => d.map(o => o[0])), [
+      [true, true, true, false], [false, true, false, false], [false, false, true, false],
+    ]);
+    assert.equal(f.scene.background, f.background);
+    assert.equal(f.color.getHex(), 0x123456);
+    assert.ok(f.renderer.autoClearDepth && f.scene.matrixWorldAutoUpdate);
+    assert.deepEqual(f.objects.map(o => o.visible), [true, true, false, false]);
+  }
+  assert.deepEqual(fast.draws, ref.draws);
+  assert.equal(ref.updates(), 6);
+  assert.equal(fast.updates(), 2);
+});
+
+test('standalone, reordered, disabled and failed AO draws never leave updates off', () => {
+  const f = fixture();
+  f.draw();
+  f.ao.renderTransparency(f.renderer);
+  assert.equal(f.updates(), 3);
+  f.passes.splice(1, 0, { enabled: true, render() { f.group.position.y = 2; } });
+  f.draw();
+  assert.equal(f.updates(), 6);
+  assert.equal(f.draws.at(-1)[1][14], 2);
+  f.ao.enabled = false;
+  f.draw();
+  assert.equal(f.updates(), 7);
+  const manual = fixture();
+  manual.scene.matrixWorldAutoUpdate = false;
+  manual.draw();
+  assert.equal(manual.scene.matrixWorldAutoUpdate, false);
+  for (const fail of [1, 2, 3]) {
+    const broken = fixture();
+    broken.renderer.fail = fail;
+    assert.throws(broken.draw, /failed draw/);
+    assert.ok(broken.scene.matrixWorldAutoUpdate);
+    assert.equal(broken.ao.reuseWorld, false);
+  }
+});
