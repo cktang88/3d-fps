@@ -13,7 +13,18 @@
   const heartbeatMs = 25;
   let heartbeat, ticks, hidden;
   const markHidden = () => { hidden = true; };
-  let phase = 'launch';
+  let phase = 'launch', launchTimer;
+  // Track the images that actually crossed WebGL, including the fast calls.
+  // Texture wrappers sharing a Three Source need not cause another upload.
+  const uploads = [], imageUploads = new WeakMap();
+  const launch = { uploads, timerTicks: 0, maxTimerGapMs: 0 };
+  const noteImage = (image, elapsed) => {
+    if (!image?.width || !image.height) return;
+    const sample = { w: image.width, h: image.height, ms: +elapsed.toFixed(2), model: null, slot: null };
+    uploads.push(sample);
+    if (!imageUploads.has(image)) imageUploads.set(image, []);
+    imageUploads.get(image).push(sample);
+  };
   for (const key of ['getProgramInfoLog', 'getShaderInfoLog', 'getProgramParameter',
     'getActiveUniform', 'getUniformLocation', 'texImage2D', 'texSubImage2D', 'getBufferSubData']) {
     const fn = gl[key], descriptor = Object.getOwnPropertyDescriptor(gl, key);
@@ -25,6 +36,7 @@
       const start = performance.now();
       const result = fn.apply(this, args);
       const elapsed = performance.now() - start;
+      if (phase === 'launch' && (key === 'texSubImage2D' || key === 'texImage2D')) noteImage(args.at(-1), elapsed);
       if (elapsed >= 4) calls.push({ phase, key, ms: +elapsed.toFixed(2) });
       return result;
     };
@@ -32,8 +44,38 @@
   try {
     g.menu.close();
     const start = performance.now();
+    let last = start;
+    const mark = () => {
+      const now = performance.now();
+      launch.maxTimerGapMs = Math.max(launch.maxTimerGapMs, +(now - last).toFixed(2));
+      last = now;
+    };
+    launchTimer = setInterval(() => { launch.timerTicks++; mark(); }, heartbeatMs);
     await g.startMatch('tdm');
     const launchMs = performance.now() - start;
+    mark();
+    clearInterval(launchTimer);
+    launchTimer = undefined;
+    phase = 'leadIn';
+    // Resolve the owners after timing the launch. Mip and material aliases get
+    // the first matching binding. An unrecognized image stays unattributed.
+    const sources = g.gunModels?.src || {};
+    const keys = new Map(Object.entries(sources).map(([k, root]) => [root, k]));
+    launch.roster = g.bots.map(bot => bot.weapon?.id);
+    for (const bot of g.bots) {
+      const model = keys.get(bot.model?._propSource) ?? bot.weapon?.stats?.model;
+      bot.model?.weaponObj?.traverse(o => {
+        if (!o.isMesh) return;
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+          for (const [slot, t] of Object.entries(m)) {
+            if (!t?.isTexture) continue;
+            for (const sample of imageUploads.get(t.image) || []) {
+              if (sample.slot === null) Object.assign(sample, { model, slot });
+            }
+          }
+        }
+      });
+    }
     g.paused = false;
     qa.god();
     qa.place([31.5, 0.06, 3.5], 1.57, 0.25);
@@ -82,11 +124,12 @@
         draws: info.render.calls, slot: g.slot, state: g.currentWeapon.state, adsT: g.currentWeapon.adsT });
       if (gl.isContextLost()) throw Error('Lost context in first-use replay at ' + i);
     }
-    return { launchMs, heartbeatMs, quality: g.renderer.features.name, size: g.renderer.internalSize,
+    return { launchMs, launch, heartbeatMs, quality: g.renderer.features.name, size: g.renderer.internalSize,
       bots: g.bots.length, slots: g.inventory.map(w => w.id),
       marks: g.perf.marks, frames, calls };
   } finally {
-    clearInterval(heartbeat);
+    if (launchTimer !== undefined) clearInterval(launchTimer);
+    if (heartbeat !== undefined) clearInterval(heartbeat);
     document.removeEventListener('visibilitychange', markHidden);
     if (ownUpdate) g.update = update;
     else delete g.update;

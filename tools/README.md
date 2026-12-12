@@ -51,6 +51,13 @@ The launch mode does not verify hardware acceleration. Check `device.gpu.name`,
 masked or software devices as unverified for hardware comparisons. Keep the tab visible.
 Use the same Chromium build, profile and pacing when comparing revisions.
 
+For cold launch checks, `data.script.launch` lists the bot selections, actual WebGL image
+uploads and their first matching prop material slot. Each upload reports dimensions
+and elapsed time inside the WebGL call. The time can include waiting for earlier
+commands. `maxTimerGapMs` measures the longest interval without a page timer callback
+between starting and finishing match setup, including both endpoints. The `leadIn`
+phase covers simulation after launch and before the first measured frame.
+
 In `data.script.frames`, compare the waits before frames 4 and 28, just after the two
 zoom transitions. `heartbeatTicks` counts opportunities for a 25 ms page timer to run
 between callbacks. Discard samples with `hidden` set. Zero ticks can mean a short wait

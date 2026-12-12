@@ -8,16 +8,27 @@ const script = readFileSync(new URL('./suites/perf_first_use.script.js', import.
 test('first-use measures page timers in callback gaps and cleans up after failure', async () => {
   for (const lost of [false, true]) {
     let now = 0, i = 0, timer, visibility;
-    const warnings = [], gl = { isContextLost: () => lost && i === 3 };
+    const warnings = [], image = { width: 1024, height: 512 };
+    const upload = () => { now += 12; };
+    const gl = { isContextLost: () => lost && i === 3, texSubImage2D: upload };
+    const root = {}, map = { isTexture: true, image };
+    const prop = { traverse(fn) { fn({ isMesh: true, material: [{ map, aoMap: map }] }); } };
     const update = () => { now += 10; };
     const g = Object.assign(Object.create({ update }), {
       renderer: { features: {}, renderer: { info: { programs: [], memory: {}, render: {} }, getContext: () => gl } },
-      inventory: [], bots: [], settings: { godMode: false }, player: {}, currentWeapon: {}, perf: {},
-      menu: { close() {} }, startMatch() {},
+      inventory: [], settings: { godMode: false }, player: {}, currentWeapon: {}, perf: {},
+      gunModels: { src: { fallback: root } },
+      bots: [{ model: { _propSource: root, weaponObj: prop }, weapon: { id: 'selection' } }],
+      menu: { close() {} }, startMatch() {
+        now += 25;
+        timer();
+        gl.texSubImage2D(image);
+        gl.texSubImage2D(new Uint8Array(8)); // not a browser image
+      },
     });
     if (lost) g.update = update;
     const window = { __game: g, __qaSkipRender: true, __qa: {
-      god(on = true) { g.settings.godMode = on; }, sim() {}, tap() {}, place() {}, releaseAll() {}, down() {},
+      god(on = true) { g.settings.godMode = on; }, sim() { gl.texSubImage2D(image); }, tap() {}, place() {}, releaseAll() {}, down() {},
     } };
     const run = runInNewContext(script, {
       window, performance: { now: () => now }, console: { warn: s => warnings.push(s) },
@@ -39,7 +50,15 @@ test('first-use measures page timers in callback gaps and cleans up after failur
     });
     if (lost) await assert.rejects(run, /Lost context/);
     else {
-      const { frames, heartbeatMs } = await run;
+      const { frames, heartbeatMs, launch, launchMs, calls } = await run;
+      assert.equal(launchMs, 49);
+      assert.equal(launch.timerTicks, 1);
+      assert.equal(launch.maxTimerGapMs, 25);
+      assert.equal(launch.roster[0], 'selection');
+      assert.deepEqual(JSON.parse(JSON.stringify(launch.uploads)), [
+        { model: 'fallback', slot: 'map', w: 1024, h: 512, ms: 12 },
+      ]);
+      assert.equal(calls.map(c => c.phase).join(','), 'launch,launch,leadIn');
       assert.equal(heartbeatMs, 25);
       assert.equal(frames.length, 48);
       assert.deepEqual([frames[0].gapMs, frames[1].gapMs], [5100, 5100]);
@@ -56,6 +75,7 @@ test('first-use measures page timers in callback gaps and cleans up after failur
     assert.equal(Object.hasOwn(g, 'update'), lost);
     assert.equal(window.__qaSkipRender, true);
     assert.equal(g.settings.godMode, false);
-    assert.deepEqual(Object.keys(gl), ['isContextLost']);
+    assert.equal(gl.texSubImage2D, upload);
+    assert.deepEqual(Object.keys(gl), ['isContextLost', 'texSubImage2D']);
   }
 });
