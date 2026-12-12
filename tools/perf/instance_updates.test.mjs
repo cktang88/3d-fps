@@ -6,25 +6,29 @@ import { Physics } from '../../src/core/Physics.js';
 import { Effects } from '../../src/render/Effects.js';
 import { AmbParticles } from '../../src/world/ambience/AmbParticles.js';
 
-test('dynamic effect buffers upload only the latest live instances', t => {
+function buffers() {
   // Use Three's real range merging, version checks and buffer updates. Only
   // the WebGL storage backing bufferData and bufferSubData is simulated.
-  let bound, writes = 0, bytes = 0;
+  let bound;
+  const transfer = { writes: 0, bytes: 0 };
   const gl = {
     ARRAY_BUFFER: 34962, FLOAT: 5126,
     createBuffer: () => ({}),
     bindBuffer(type, buffer) { bound = buffer; },
     bufferData(type, data) { bound.data = data.slice(); },
     bufferSubData(type, offset, data, start = 0, count = data.length) {
-      assert.equal(offset, 0);
-      assert.equal(start, 0);
+      assert.equal(offset, start * data.BYTES_PER_ELEMENT);
       assert.ok(count > 0);
-      bound.data.set(data.subarray(start, start + count));
-      bytes += count * data.BYTES_PER_ELEMENT;
-      writes++;
+      bound.data.set(data.subarray(start, start + count), start);
+      transfer.bytes += count * data.BYTES_PER_ELEMENT;
+      transfer.writes++;
     },
   };
-  const gpu = WebGLAttributes(gl);
+  return { gl, gpu: WebGLAttributes(gl), transfer };
+}
+
+test('dynamic effect buffers upload only the latest live instances', t => {
+  const { gl, gpu, transfer } = buffers();
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
   camera.position.set(0, 3, 5);
   stubCanvas(t);
@@ -45,16 +49,17 @@ test('dynamic effect buffers upload only the latest live instances', t => {
     fx.shells.spawn(p, new THREE.Vector3());
   }
   function draw(n, dirty) {
-    writes = bytes = 0;
+    transfer.writes = transfer.bytes = 0;
     for (const [a, count] of sources) {
       assert.equal(count(), n);
       assert.ok(a.updateRanges.length <= 1);
+      if (a.updateRanges.length) assert.equal(a.updateRanges[0].start, 0);
       gpu.update(a, gl.ARRAY_BUFFER);
       const end = n * a.itemSize;
       assert.deepEqual(gpu.get(a).buffer.data.subarray(0, end), a.array.subarray(0, end));
     }
-    assert.equal(writes, dirty ? sources.length : 0);
-    assert.equal(bytes, dirty ? n * (7 * 52 + 64 + 2 * 64) : 0);
+    assert.equal(transfer.writes, dirty ? sources.length : 0);
+    assert.equal(transfer.bytes, dirty ? n * (7 * 52 + 64 + 2 * 64) : 0);
   }
 
   draw(0, false); // allocate full storage once
@@ -76,12 +81,12 @@ test('dynamic effect buffers upload only the latest live instances', t => {
   // A prefix may be queued before a long skip reaches zero. The empty pool
   // must never trigger a full write or expose the stale prefix on revival.
   spawn(88, 1); spawn(99, 1); update();
-  update(20); writes = bytes = 0;
+  update(20); transfer.writes = transfer.bytes = 0;
   for (const [a, count] of sources) {
     assert.equal(count(), 0);
     gpu.update(a, gl.ARRAY_BUFFER);
   }
-  assert.ok(bytes <= 3 * (7 * 52 + 64 + 2 * 64));
+  assert.ok(transfer.bytes <= 3 * (7 * 52 + 64 + 2 * 64));
   update(); draw(0, false);
   spawn(123, 1); update(); draw(1, true);
 });
@@ -147,5 +152,42 @@ test('debris sleeps on floors and ramps, only rewriting slots after compaction o
     assert.equal(queries, rays + 1);
     assert.deepEqual(attr.array.slice(16, 32), last);
     assert.notDeepEqual(attr.array.slice(0, 16), last);
+  }
+});
+
+test('decal uploads retain only changed ring slots through wraps, skipped draws and rematches', t => {
+  stubCanvas(t);
+  const fx = new Effects({ renderer: { scene: new THREE.Scene() } });
+  const { gl, gpu, transfer } = buffers();
+  const point = new THREE.Vector3(), normal = new THREE.Vector3(0, 1, 0);
+  for (const pool of Object.values(fx.decals)) {
+    const attrs = [pool.mesh.instanceMatrix];
+    if (pool.frames) attrs.push(pool.frames);
+    const stride = pool.frames ? 68 : 64;
+    const add = n => {
+      for (let i = 0; i < n; i++) {
+        point.x++;
+        pool.add(point, normal);
+      }
+    };
+    const draw = slots => {
+      transfer.bytes = transfer.writes = 0;
+      for (const a of attrs) {
+        assert.ok(a.updateRanges.length <= 2);
+        gpu.update(a, gl.ARRAY_BUFFER);
+        assert.equal(a.updateRanges.length, 0);
+        const end = pool.mesh.count * a.itemSize;
+        assert.deepEqual(gpu.get(a).buffer.data.subarray(0, end), a.array.subarray(0, end));
+      }
+      assert.equal(transfer.bytes, slots * stride);
+    };
+    add(1); draw(0); // initial bufferData
+    add(1); draw(1); draw(0);
+    add(pool.max - 3); draw(pool.max - 3);
+    add(3); draw(3); // last slot and the first two
+    add(pool.max * 3 + 6); draw(pool.max);
+    add(2); fx.reset(); add(1); draw(1);
+    add(2); fx.reset(); draw(2); // reset without overwriting pending data
+    add(1); draw(1);
   }
 });

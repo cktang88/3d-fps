@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   smokeAtlas, glowTex, tracerTex, bulletHoleTextures, bloodTex, scorchTex, muzzleFlashAtlas,
 } from './ProcTex.js';
-import { instanceUpdates } from './InstanceUpdates.js';
+import { instanceUpdates, ringUpdates } from './InstanceUpdates.js';
 import { blastTexture } from './BlastTexture.js';
 import { G } from '../core/Physics.js';
 import { rand } from '../core/MathUtil.js';
@@ -235,7 +235,7 @@ class DecalPool {
     this.mesh.renderOrder = 2;
     this.sizeRange = sizeRange;
     if (atlas > 1) {
-      this.frames = new THREE.InstancedBufferAttribute(new Float32Array(max), 1);
+      this.frames = new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute('iFrame', this.frames);
       material.onBeforeCompile = (sh) => {
         sh.vertexShader = sh.vertexShader
@@ -253,22 +253,25 @@ class DecalPool {
     scene.add(this.mesh);
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3();
     this._z = new THREE.Vector3(0, 0, 1);
+    this._spin = new THREE.Quaternion();
+    this._p = new THREE.Vector3();
+    this.upload = this.frames ? ringUpdates(this.mesh.instanceMatrix, this.frames) : ringUpdates(this.mesh.instanceMatrix);
   }
 
   add(point, normal, size) {
     const s = size ?? rand(this.sizeRange[0], this.sizeRange[1]);
     this._q.setFromUnitVectors(this._z, normal);
-    const spin = new THREE.Quaternion().setFromAxisAngle(this._z, Math.random() * Math.PI * 2);
+    const spin = this._spin.setFromAxisAngle(this._z, Math.random() * Math.PI * 2);
     this._q.multiply(spin);
     this._s.set(s, s, s);
-    const p = point.clone().addScaledVector(normal, 0.004 + Math.random() * 0.002);
+    const p = this._p.copy(point).addScaledVector(normal, 0.004 + Math.random() * 0.002);
     this._m.compose(p, this._q, this._s);
     const i = this.next;
     this.mesh.setMatrixAt(i, this._m);
-    if (this.frames) { this.frames.array[i] = (Math.random() * this.atlas * this.atlas) | 0; this.frames.needsUpdate = true; }
+    if (this.frames) this.frames.array[i] = (Math.random() * this.atlas * this.atlas) | 0;
+    this.upload(i, this.mesh.count === 0);
     this.next = (this.next + 1) % this.max;
     this.mesh.count = Math.max(this.mesh.count, i + 1);
-    this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
 
