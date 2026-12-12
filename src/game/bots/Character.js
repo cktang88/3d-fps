@@ -82,6 +82,7 @@ const BONES = {
   rArm: 'mixamorigRightArm', rFore: 'mixamorigRightForeArm', rHand: 'mixamorigRightHand', rMid: 'mixamorigRightHandMiddle1',
   lUp: 'mixamorigLeftUpLeg', lLeg: 'mixamorigLeftLeg', lFoot: 'mixamorigLeftFoot', lToe: 'mixamorigLeftToeBase',
   rUp: 'mixamorigRightUpLeg', rLeg: 'mixamorigRightLeg', rFoot: 'mixamorigRightFoot', rToe: 'mixamorigRightToeBase',
+  lToeEnd: 'mixamorigLeftToe_End', rToeEnd: 'mixamorigRightToe_End',
 };
 /** Rig-independent bone key: 'mixamorig:LeftArm', 'mixamorigLeftArm', 'mixamorigLeftArm_033' → 'LeftArm'. */
 const boneKey = (n) => n.replace(/^mixamorig:?/, '').replace(/_\d+$/, '');
@@ -707,7 +708,7 @@ export class Character {
     this.fireKick = 0;
     this.kickRoll = 0;
     this.oneShot = null; // { name, t, dur, rate }
-    this._fl = [0, 1].map(() => ({ A: new THREE.Vector3(), AQ: new THREE.Quaternion(), P: new THREE.Vector3(), TA: new THREE.Vector3(), Ap: new THREE.Vector3(), TAp: new THREE.Vector3(), fin: new THREE.Vector3(), vInit: false, arc: 0, hT: 0, minT: 0, anchor: 0, yaw: 0, ay: 0, w: 0, locked: false, step: null, init: false, minH: 0, h: 0, gy: 0, gyT: 0, gx: 1e9, gz: 0 }));
+    this._fl = [0, 1].map(() => ({ A: new THREE.Vector3(), AQ: new THREE.Quaternion(), P: new THREE.Vector3(), TA: new THREE.Vector3(), Ap: new THREE.Vector3(), TAp: new THREE.Vector3(), fin: new THREE.Vector3(), vInit: false, arc: 0, hT: 0, minT: 0, anchor: 0, yaw: 0, ay: 0, w: 0, tipLift: 0, locked: false, step: null, init: false, minH: 0, h: 0, gy: 0, gyT: 0, gx: 1e9, gz: 0 }));
     this._pelvis = 0;
     this.oneShotW = 0;
     this.deadTime = 0;
@@ -1270,16 +1271,17 @@ export class Character {
     }
     // Crouched locomotion: the 100STYLE "Crouched" cycles barely bend the knees on our rigs (hips at
     // walking height), so drop the pelvis and solve both legs back onto their animated feet.
-    let cw = 0, run = 0;
+    let cw = 0, run = 0, walk = 0;
     for (const m of this.mocapActions) {
       if (m.kind === 'crouch') cw += m.w;
       else if (m.kind === 'run') run += m.w;
+      else if (m.kind === 'walk' || m.kind === 'jog') walk += m.w;
     }
     this.crouchMove = cw;
     if (cw > 0.01) this._crouchLegs(cw);
     // Foot locking: planted feet stay put in the world (no skating), follow stairs/slopes, and re-step
     // when the body turns in place. Only while near the camera and in contact with the ground.
-    this._footLock(bot, slideWeight);
+    this._footLock(bot, slideWeight, walk + cw);
     if (run > 0.001 && this._footLockOn && b.hips?.parent) {
       // The fast run's planted soles sit 26 and 13 mm high at the two support
       // phases. Settle vertically after IK so the lock timing and stride stay intact.
@@ -1552,7 +1554,7 @@ export class Character {
     this._footLockOn = false;
     this._pelvis = 0;
     for (const f of this._fl) {
-      f.w = f.lift = 0;
+      f.w = f.lift = f.tipLift = 0;
       f.locked = f.init = f.vInit = false;
       f.step = null;
     }
@@ -1609,7 +1611,7 @@ export class Character {
    * pelvis when a foot needs to reach lower. Standing still, a foot whose lock drifted too far from where
    * the pose wants it (turning in place, small shuffles) takes a procedural step instead of skating.
    */
-  _footLock(bot, slideWeight) {
+  _footLock(bot, slideWeight, walkWeight) {
     const b = this.bones, FL = this._fl;
     const dt = Math.min(0.1, Math.max(1e-3, this._animDt || 1 / 60));
     const cam = bot.game?.renderer?.camera;
@@ -1747,6 +1749,17 @@ export class Character {
       const h = Math.max(fin.y - f.gy, f.minH - 0.005, 0.055);
       const plant = (0.112 - h) * standing + ((i ? 0.171 : 0.114) - h) * kneeling;
       fin.y = f.gy + h + plant * f.w + (f.step ? f.arc : 0) + f.lift;
+      // On toe-off the boot can point steeply down even with the toe base clear.
+      // Yaw-only locking preserves the animated tip-to-ankle height. The sole sits
+      // up to 46 mm below the end joint. Limit the correction so a one-key change
+      // in toe pitch can't pop the ankle, and leave the run and idle poses alone.
+      const tip = i ? b.rToeEnd : b.lToeEnd;
+      if (tip && walkWeight > 0.001) {
+        const tipY = fin.y - f.gy + tip.matrixWorld.elements[13] - foot.matrixWorld.elements[13];
+        const lift = Math.max(0, 0.046 + 0.007 * (1 - f.w) - tipY) * walkWeight;
+        f.tipLift = clamp(lift, f.tipLift - 0.45 * dt, f.tipLift + 0.85 * dt);
+        fin.y += f.tipLift;
+      } else f.tipLift = 0;
       f.fin.copy(fin);
       // Locked heading only (yaw about world up); heel-strike → flat → toe-off roll stays animated.
       T.q.setFromAxisAngle(UP, wrapPi(f.yaw - f.ay) * f.w).multiply(f.AQ);

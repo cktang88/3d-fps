@@ -40,6 +40,7 @@ function plantedFeet(hz) {
     for (const [o, i] of vertices) low = Math.min(low, o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).y);
     return low;
   }
+  assert(boots.every((boot) => boot.length > 0), 'missing boot vertices');
   let worst = 0;
   for (const crouch of [0, 1]) {
     actor.crouch = crouch;
@@ -62,9 +63,40 @@ function plantedFeet(hz) {
       }
     }
   }
+  // The toe base can be clear while the front of the skinned boot drags. Exercise
+  // both sides of the directional blend, including the sharp toe roll on the right strafe.
+  let swingLow = Infinity;
+  for (const [vx, vz, crouch] of [[0, -1.4, 0], [1.4, 0, 0], [-1.4, 0, 0], [0, 1.4, 0], [0, -1.4, 1]]) {
+    actor.position.set(0, 0, 0);
+    actor.velocity.set(vx, 0, vz);
+    actor.crouch = crouch;
+    ch.gaitPhase = 0.2;
+    ch.onSpawn(actor);
+    const last = [null, null], swing = [0, 0], support = [0, 0];
+    for (let frame = 0; frame < 3 * hz; frame++) {
+      actor.position.addScaledVector(actor.velocity, 1 / hz);
+      ch.update(1 / hz, actor);
+      if (frame < hz) continue;
+      const low = boots.map(sole);
+      assert(Math.min(...low) < 0.022, 'both boots floating in a walk');
+      for (let k = 0; k < 2; k++) {
+        const ankle = pos(ch, k ? 'rFoot' : 'lFoot').y;
+        if (last[k] != null) assert(Math.abs(ankle - last[k]) < Math.min(0.065, 3.2 / hz), 'ankle popped at toe-off');
+        last[k] = ankle;
+        if (low[k] < 0.01) support[k]++;
+        if (!ch._fl[k].locked) {
+          swing[k]++;
+          swingLow = Math.min(swingLow, low[k]);
+          assert(low[k] > -0.008, 'swinging boot crossed floor by ' + (-low[k]) + ' m');
+        }
+      }
+    }
+    assert(swing.every((n) => n > 0) && support.every((n) => n > 0), 'missed a footfall or swing');
+  }
   // A run has a flight phase, but both boots must touch down on every stride.
   actor.crouch = 0;
-  actor.velocity.z = -3.1;
+  actor.position.set(0, 0, 0);
+  actor.velocity.set(0, 0, -3.1);
   ch.gaitPhase = 0.2;
   ch.onSpawn(actor);
   const last = [hz, hz];
@@ -81,7 +113,7 @@ function plantedFeet(hz) {
     if (Math.min(...low) < 0.01) contacts++;
   }
   assert(contacts > 0.4 * 2 * hz, 'too much time suspended while running');
-  return { worst, contactPct: Math.round(100 * contacts / (2 * hz)) };
+  return { worst, swingLow, contactPct: Math.round(100 * contacts / (2 * hz)) };
 }
 
 function reveal(hz) {
@@ -207,6 +239,6 @@ function crawl(hz) {
 }
 
 for (const hz of [30, 60, 120, 144]) {
-  const { worst, contactPct } = plantedFeet(hz), gap = reveal(hz), { highest, lowest } = crawl(hz);
-  console.log(hz, 'Hz passed, boot error', worst.toFixed(3), 'm, run contact', contactPct + '%, max reveal delta', gap.toFixed(3), 'm, prone top', highest.toFixed(3), 'm, lowest sampled vertex', lowest.toFixed(3), 'm');
+  const { worst, swingLow, contactPct } = plantedFeet(hz), gap = reveal(hz), { highest, lowest } = crawl(hz);
+  console.log(hz, 'Hz passed, boot error', worst.toFixed(3), 'm, lowest swing', swingLow.toFixed(3), 'm, run contact', contactPct + '%, max reveal delta', gap.toFixed(3), 'm, prone top', highest.toFixed(3), 'm, lowest sampled vertex', lowest.toFixed(3), 'm');
 }
