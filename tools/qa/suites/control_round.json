@@ -1,0 +1,11 @@
+{
+  "tag": "control_round",
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "setup": "window.__game.settings.botCount = 2",
+  "match": "control",
+  "w": 480,
+  "h": 270,
+  "lofi": true,
+  "fresh": true,
+  "scriptFile": "tools/qa/suites/control_round.script.js"
+}
