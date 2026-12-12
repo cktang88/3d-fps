@@ -24,6 +24,28 @@ import { rigidLodTemplate, addMergedShadowProxy, simplifyObject, DistanceLod } f
 
 const UPPER = /Spine|Neck|Head|Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Pinky/;
 
+// A smooth collision ramp can be a full riser below the rendered step.
+// Check the actor's storey first so a path below a landing stays on its floor.
+function footSurface(level, p) {
+  if (!level?.footSurfaces) return null;
+  for (const s of level.footSurfaces) {
+    const x = p.x - s.x, z = p.z - s.z;
+    if (Math.abs(x * s.dz - z * s.dx) > s.width / 2) continue;
+    const d = x * s.dx + z * s.dz;
+    if (d < -0.75 || d > s.run + 0.75) continue;
+    if (Math.abs(p.y - s.y - s.rise * clamp(d / s.run, 0, 1)) < 0.42) return s;
+  }
+  return null;
+}
+
+function treadHeight(s, d, swing) {
+  if (!s.steps) return s.y + s.rise * clamp((d + 0.03 * swing) / s.run, 0, 1);
+  // Ease the boot up before its leading edge reaches the vertical face.
+  const step = (d + 0.016 + 0.05 * swing) * s.steps / s.run, i = Math.floor(step);
+  const up = smoothstep(clamp(1 - (i + 1 - step) / (0.05 + 0.4 * swing), 0, 1));
+  return s.y + s.rise * clamp((i + 1 + up) / s.steps, 0, 1);
+}
+
 function splitClip(clip, upper) {
   const tracks = clip.tracks.filter((t) => {
     const bone = t.name.split('.')[0];
@@ -732,7 +754,7 @@ export class Character {
     this.fireKick = 0;
     this.kickRoll = 0;
     this.oneShot = null; // { name, t, dur, rate }
-    this._fl = [0, 1].map(() => ({ A: new THREE.Vector3(), AQ: new THREE.Quaternion(), P: new THREE.Vector3(), TA: new THREE.Vector3(), Ap: new THREE.Vector3(), TAp: new THREE.Vector3(), fin: new THREE.Vector3(), vInit: false, arc: 0, hT: 0, minT: 0, anchor: 0, yaw: 0, ay: 0, w: 0, tipLift: 0, locked: false, step: null, init: false, minH: 0, h: 0, gy: 0, gyT: 0, gx: 1e9, gz: 0 }));
+    this._fl = [0, 1].map(() => ({ A: new THREE.Vector3(), AQ: new THREE.Quaternion(), P: new THREE.Vector3(), TA: new THREE.Vector3(), Ap: new THREE.Vector3(), TAp: new THREE.Vector3(), fin: new THREE.Vector3(), vInit: false, arc: 0, hT: 0, minT: 0, anchor: 0, yaw: 0, ay: 0, w: 0, tipLift: 0, onSurface: false, locked: false, step: null, init: false, minH: 0, h: 0, gy: 0, gyT: 0, gx: 1e9, gz: 0 }));
     this._pelvis = 0;
     this.oneShotW = 0;
     this.deadTime = 0;
@@ -1571,7 +1593,7 @@ export class Character {
     this._pelvis = 0;
     for (const f of this._fl) {
       f.w = f.lift = f.tipLift = 0;
-      f.locked = f.init = f.vInit = false;
+      f.locked = f.init = f.vInit = f.onSurface = false;
       f.step = null;
     }
   }
@@ -1647,6 +1669,8 @@ export class Character {
     const T = _fk, rootY = bot.position.y + (bot.jumpY || 0);
     const sp = this.speedS, idle = sp < 0.3;
     const phys = bot.game?.physics;
+    const level = this.player ? null : bot.game?.level, surface = footSurface(level, bot.position);
+    const along = surface ? bot.velocity.x * surface.dx + bot.velocity.z * surface.dz : 0;
     const legs = [[b.lUp, b.lLeg, b.lFoot], [b.rUp, b.rLeg, b.rFoot]];
     // Pass 1: animated targets + ground heights.
     let off = Infinity;
@@ -1663,13 +1687,19 @@ export class Character {
       f.minT = Math.min(f.hT, f.minT + 0.04 * dt);
       f.h = h;
       if (!(Number.isFinite(f.A.x) && Number.isFinite(f.A.z) && Number.isFinite(rootY))) { f.init = false; this._footLockOn = false; return; } // never feed NaN to Rapier
-      if (phys && (Math.abs(f.A.x - f.gx) + Math.abs(f.A.z - f.gz) > 0.04 || ((this._frame + i) & 3) === 0)) {
+      if (surface) {
+        const d = (f.A.x - surface.x) * surface.dx + (f.A.z - surface.z) * surface.dz;
+        f.gyT = surface.y + surface.rise * clamp(d / surface.run, 0, 1);
+        f.gx = 1e9;
+      } else if (phys && (Math.abs(f.A.x - f.gx) + Math.abs(f.A.z - f.gz) > 0.04 || ((this._frame + i) & 3) === 0)) {
         f.gx = f.A.x; f.gz = f.A.z;
         T.o.set(f.A.x, rootY + 0.45, f.A.z);
         const hit = phys.raycast(T.o, T.down, 0.9, G.WORLD);
-        f.gyT = hit ? clamp(hit.point.y, rootY - 0.42, rootY + 0.35) : rootY;
+        let floor = hit?.point.y ?? rootY;
+        if (Math.abs(floor) < 0.01 && level?.groundTop) floor = level.groundTop(f.A.x, f.A.z);
+        f.gyT = clamp(floor, rootY - 0.42, rootY + 0.35);
       } else if (!phys) f.gyT = rootY;
-      f.gy = f.gy + (f.gyT - f.gy) * Math.min(1, dt * 20);
+      f.gy = f.gy + (f.gyT - f.gy) * Math.min(1, dt * (surface ? 38 : 20));
     }
     // A foot over a ledge / gap (ground > 30 cm below the other foot's) does not drag the body down.
     { const hi = Math.max(FL[0].gy, FL[1].gy); for (const f of FL) { if (f.gy < hi - 0.3) f.gy = hi - 0.3; off = Math.min(off, f.gy - rootY); } }
@@ -1678,12 +1708,15 @@ export class Character {
     if (!this._legL) this._legL = wpos(b.lUp, T.o).distanceTo(wpos(b.lLeg, T.d)) + T.d.distanceTo(wpos(b.lFoot, T.t));
     for (let i = 0; i < 2; i++) {
       const f = FL[i];
-      if (f.w < 0.01 || !f.vInit || !idle) continue; // (moving: the stride is the clip's; no pelvis dips)
+      if (f.w < 0.01 || !f.vInit || (!idle && (!surface || sp > 2))) continue;
       wpos(legs[i][0], T.o);
       const hz = Math.hypot(f.fin.x - T.o.x, f.fin.z - T.o.z), L = this._legL * (idle ? 0.99 : 0.997);
       const maxV = Math.sqrt(Math.max(0, L * L - hz * hz)), need = T.o.y - f.fin.y;
       if (need > maxV) off = Math.min(off, -(need - maxV) * f.w);
     }
+    // At running speed the feet can be several steps apart. Let the hips
+    // follow their midpoint rather than folding the uphill knee completely.
+    if (surface) off += ((FL[0].gy + FL[1].gy) * 0.5 - rootY - off) * smoothstep(clamp(sp - 1.5, 0, 1));
     off = clamp(off, -0.4, 0.12); // (the navmesh rides up to ~35 cm above stair treads)
     // Pelvis follows the lower foot's ground: drops onto steps / slopes below the navmesh root, rises a
     // little when the physical floor is above the navmesh height (both feet higher).
@@ -1705,6 +1738,7 @@ export class Character {
       const ox = f.TA.x - f.A.x, oz = f.TA.z - f.A.z; // ankle → toe (animated, horizontal)
       // world speed of the animated heel / toe: in contact they (nearly) stand still
       const sA = f.vInit ? Math.hypot(f.A.x - f.Ap.x, f.A.z - f.Ap.z) / dt : 9, sT = f.vInit ? Math.hypot(f.TA.x - f.TAp.x, f.TA.z - f.TAp.z) / dt : 9;
+      const hasPose = f.vInit;
       f.Ap.copy(f.A); f.TAp.copy(f.TA); f.vInit = true;
       // A flat foot (heel and toe both at their contact heights) is planted whatever the pose blend does
       // to it (idle ↔ walk transitions drag feet along the ground); heel-only / toe-only contact also needs
@@ -1776,6 +1810,35 @@ export class Character {
         f.tipLift = clamp(lift, f.tipLift - 0.45 * dt, f.tipLift + 0.85 * dt);
         fin.y += f.tipLift;
       } else f.tipLift = 0;
+      // Check both ends of the boot at the final locked position. The
+      // ankle sample alone lags the toe by most of a tread on an ascent.
+      if (surface || f.onSurface) {
+        if (surface && tip) {
+          const e = tip.matrixWorld.elements, a = foot.matrixWorld.elements;
+          rot(wrapPi(f.yaw - f.ay) * f.w, e[12] - a[12], e[14] - a[14], T.r);
+          // Project the skinned sole profile onto the incline. Lead a
+          // running swing a little so the toe clears the next edge.
+          const swing = 1 - f.w, drop = a[13] - e[13];
+          const lead = surface.steps ? 0.04 * clamp(along - 1.4, 0, 2) * swing : 0;
+          const d = (fin.x - surface.x) * surface.dx + (fin.z - surface.z) * surface.dz + surface.lip + lead;
+          const span = T.r.x * surface.dx + T.r.z * surface.dz;
+          const heelY = treadHeight(surface, d - 0.27 * span, swing) + 0.115;
+          const ballY = treadHeight(surface, d + 0.55 * span, swing) + 0.08 + 0.55 * drop;
+          const toeY = treadHeight(surface, d + span, swing) + 0.056 + drop;
+          const edgeY = treadHeight(surface, d + 1.22 * span, swing) + 0.021 + drop;
+          fin.y = Math.max(fin.y, heelY, toeY, ballY, edgeY);
+        }
+        // Bound total ankle motion through the transition back to flat
+        // ground. Only travel along the pitch calls for a faster swing.
+        const target = fin.y;
+        if (hasPose) {
+          const rate = 1.25 + 0.4 * Math.min(sp, 2) + 3 * Math.max(0, Math.abs(along) - 1.4);
+          const settle = clamp(6 * Math.abs(target - f.fin.y), 0.06, 0.4);
+          const maxDelta = (idle && f.locked && !f.step ? settle : Math.min(5.5, rate)) * dt;
+          fin.y = clamp(fin.y, f.fin.y - maxDelta, f.fin.y + maxDelta);
+        }
+        f.onSurface = !!surface || fin.y !== target;
+      }
       f.fin.copy(fin);
       // Locked heading only (yaw about world up); heel-strike → flat → toe-off roll stays animated.
       T.q.setFromAxisAngle(UP, wrapPi(f.yaw - f.ay) * f.w).multiply(f.AQ);

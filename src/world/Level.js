@@ -81,6 +81,7 @@ export class Level {
     this.group = new THREE.Group();
     this.batches = new Map(); // material -> { geos: [{g, cast}] }
     this.navGeos = [];
+    this.footSurfaces = []; // visible pitches for character animation only
     this.minimapShapes = [];
     this.spawns = { 0: [], 1: [], ffa: [] };
     this.patrolPoints = [];
@@ -349,6 +350,9 @@ export class Level {
     const fwd = V(Math.sin(dirAngle), 0, Math.cos(dirAngle));
     const side = V(fwd.z, 0, -fwd.x);
     const approach = opt.approach ?? 0.7;
+    this.footSurfaces.push({
+      x, z, dx: fwd.x, dz: fwd.z, y: yBase, rise, run, width, steps, lip: opt.open ? 0.02 : 0,
+    });
     (this.stairsAudit ||= []).push({ name: opt.name ?? (typeof mat === 'string' ? mat : 'stairs') + '@' + x.toFixed(1) + ',' + z.toFixed(1), start: [x - fwd.x * approach, yBase + 0.05, z - fwd.z * approach], dir: [fwd.x, fwd.z], top: yBase + rise });
     for (let i = 0; i < steps; i++) {
       const top = yBase + sh * (i + 1);

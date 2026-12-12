@@ -59,6 +59,9 @@ export function buildYardWalkway(level) {
 
   for (const end of [-1, 1]) {
     const z0 = end * foot, z1 = end * landing;
+    level.footSurfaces.push({
+      x, z: z0, dx: 0, dz: -end, y: footY, rise: top - footY, run: foot - landing, width, steps: 0, lip: 0,
+    });
     const target = new THREE.Vector3(x, top, z1 - end * 1.15);
     (level.stairsAudit ||= []).push({
       name: end < 0 ? 'Yard north ramp' : 'Yard south ramp', ramp: true,
