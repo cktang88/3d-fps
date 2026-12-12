@@ -48,6 +48,7 @@ export class Match {
   start(key) {
     const g = this.game, def = MODES[key];
     const mode = g.mode;
+    const restartingRange = key === 'range' && !!mode.range;
     Object.assign(mode, { key, name: def.name, teams: def.teams, scoreLimit: def.scoreLimit, timeLeft: def.time, score: [0, 0], friendlyFire: false });
     if (key === 'range') {
       this.gallery ??= new PracticeGallery(g.renderer.scene);
@@ -96,7 +97,8 @@ export class Match {
     g.uavTime = 0;
     g.hud.reset?.();
     if (mode.range) {
-      g.hud.banner(def.name, `MOVING TARGETS 2×  ·  TAB STATS  ·  ${mode.range.resetKey} RESET`, 3.5);
+      if (restartingRange) g.hud.banner('');
+      else g.hud.banner(def.name, `MOVING TARGETS 2×  ·  TAB STATS  ·  ${mode.range.resetKey} RESET`, 3.5);
       return;
     }
     const perTeam = g.bots.filter((b) => b.team === 1).length;

@@ -29,7 +29,8 @@ const audio = g.audio = Object.assign(new Audio(0), g.audio, {
 for (const name of ['ui_click', 'bolt_back', 'bolt_fwd', 'rifle_magout', 'rifle_magin', 'rifle_boltdrop']) {
   audio.buffers.set(name, [name]);
 }
-Object.assign(g.hud, { show: noop, banner: noop, prompt: noop, hitmarker: noop, score: noop });
+let banner;
+Object.assign(g.hud, { show: noop, banner: title => { banner = title; }, prompt: noop, hitmarker: noop, score: noop });
 Object.assign(g.effects, { tracer: noop, impact: noop, shells: { spawn: () => shells++ } });
 delete g._ejectShell; // Use the real simulation timer for delayed effects.
 g.inventory.forEach(w => g._wireWeapon(w));
@@ -75,12 +76,14 @@ press('KeyF');
 assert(!g.match.gallery && !g.started);
 g._prepareRigs = () => assert.fail('solo mode waited for a bot roster');
 await menu.action('range');
+assert.equal(banner, 'SHOOTING RANGE');
 ready();
 const gallery = g.match.gallery, vm = g.viewmodel, w = g.currentWeapon;
 assert(gallery.active && g.started && !g.paused && !g.bots.length);
 const reset = () => {
   const old = g.mode.range;
   press('KeyF');
+  assert.equal(banner, '');
   assert(g.mode.range !== old && g.mode.range.gallery === gallery && gallery.active);
   assert(!g.matchStats.shots && !g.mode.range.points && !g.mode.range.pending.length);
   assert(!g.ballistics.bullets.length && !g._pendingShells.length && !g.grenadeObjs.length);
