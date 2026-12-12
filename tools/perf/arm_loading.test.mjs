@@ -154,6 +154,40 @@ test('Play waits for bot models and the current choice, leaving unused downloads
   assert.ok(models.has(ids));
 });
 
+test('a stalled bot visual can use the fallback without settling a player request', { timeout: 10000 }, async t => {
+  const { g, models, calls } = await fixture(t);
+  await models.load(priority);
+  await models.ensure(ids.filter(k => k !== 'vss'));
+  const held = Promise.withResolvers(), load = models.assets.model;
+  models.assets.model = async (key, path) => {
+    if (key === 'fp_vss') await held.promise;
+    return load(key, path);
+  };
+  g.gunModels = models;
+  const prepared = [], starts = [];
+  g.charTemplate = { prepareBotModels(keys) { prepared.push(...keys.filter(k => models.src[k])); } };
+  g.hud.show = () => {};
+  g.match.start = key => starts.push(key);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const first = g.startMatch('tdm');
+  await new Promise(setImmediate);
+  let ready = false;
+  const selection = models.ensure(['vss']).then(() => { ready = true; });
+  t.mock.timers.tick(14999);
+  await new Promise(setImmediate);
+  assert.deepEqual(starts, []);
+  t.mock.timers.tick(1);
+  await first;
+  await g.startMatch('ffa');
+  assert.deepEqual(starts, ['tdm', 'ffa']);
+  assert.deepEqual(prepared, Bot.modelKeys.filter(k => k !== 'vss'));
+  assert(!ready && !models.has(['vss']));
+  held.resolve();
+  await Promise.all([selection, models.loadRest()]);
+  assert(ready && models.has(['vss']));
+  assert.equal(calls.filter(k => k === 'fp_vss').length, 1);
+});
+
 test('cancelling Play mid-response keeps a single download for retry', { timeout: 10000 }, async t => {
   const { g } = await inputFixture([]);
   const assets = new Assets({ capabilities: { getMaxAnisotropy: () => 1 } }, { quality: 2 });

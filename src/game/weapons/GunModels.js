@@ -255,12 +255,18 @@ export class GunModels {
     for (const a of [this.armsRifle, this.armsPistol, this.armsReload]) this._prepArms(a?.scene, false);
   }
 
-  /** Stream all remaining rigs. Callers can wait for just the models they need. */
-  loadRest(required) {
+  /** Stream all remaining rigs. Give optional bot visuals a head start. */
+  loadRest(botKeys) {
     // Queue match assets first. ensureOne shares the requests with background streaming.
-    const ready = required && this.ensure(required);
+    const ready = botKeys && this.ensure(botKeys);
     this._rest ??= Promise.all(this.manifest.map(k => this.ensureOne(k)));
-    return ready ?? this._rest;
+    if (!ready) return this._rest;
+    // A stalled model would otherwise consume every 30s Play attempt.
+    // Leave time for geometry and shaders. Bots can use a prepared fallback.
+    // Explicit player selections still await the same in-flight download.
+    let timer;
+    const grace = new Promise(resolve => { timer = setTimeout(resolve, 15000); });
+    return Promise.race([ready, grace]).finally(() => clearTimeout(timer));
   }
 
   /** Make sure the rigs for these model keys are loaded. */
