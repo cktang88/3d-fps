@@ -83,6 +83,18 @@ export class Menu {
     </div>`);
     document.body.appendChild(this.el);
     this.main = this.el.querySelector('#menuMain');
+    this.inspectButton = this.el.querySelector('[data-act=inspect]');
+    this.el.addEventListener('keydown', (e) => {
+      if (e.code !== 'KeyI' || e.repeat || e.isComposing || e.defaultPrevented ||
+          e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const b = this.inspectButton;
+      if (!this.isOpen || !this.paused || document.hidden || b.disabled || b.closest('[hidden], [inert]') ||
+          !b.getClientRects().length || getComputedStyle(b).visibility !== 'visible' ||
+          e.target.isContentEditable || e.target.matches('input, textarea, select')) return;
+      e.preventDefault();
+      e.stopPropagation(); // Don't pass the same press to the newly locked game.
+      b.click();
+    });
     this.el.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
       if (!b) return;
@@ -104,20 +116,29 @@ export class Menu {
     this.el.classList.add('on');
     this.el.classList.toggle('paused', paused);
     this.el.querySelector('[data-act=resume]').style.display = paused ? '' : 'none';
-    const inspect = this.el.querySelector('[data-act=inspect]');
-    const { currentWeapon: w, player, viewmodel, input, cook } = this.game;
-    const available = paused && player?.alive && w && !viewmodel?.holstering && cook == null;
-    inspect.style.display = available ? '' : 'none';
-    if (available) {
-      const stop = w.state === 'inspect' || input.inspectWeapon === w;
-      inspect.querySelector('.lbl').textContent = stop ? 'End inspection' : 'Inspect weapon';
-      inspect.querySelector('.desc').textContent = 'Resume · ' + w.stats.name;
-    }
+    this._updateInspectButton();
     this.el.querySelector('[data-act=leave]').style.display = paused ? '' : 'none';
     this.el.querySelectorAll('.btn.play').forEach((b) => (b.style.display = paused ? 'none' : ''));
     this.el.querySelector('#menuSub').textContent = paused ? `PAUSED · ${this.game.mode.name}` : 'IRONLINE DEPOT · SELECT MODE';
     this.renderPage();
     this._enter();
+  }
+
+  _updateInspectButton() {
+    const inspect = this.inspectButton;
+    const { currentWeapon: w, player, viewmodel, input, cook } = this.game;
+    const available = this.paused && player?.alive && w && !viewmodel?.holstering && cook == null;
+    inspect.style.display = available ? '' : 'none';
+    if (!available) return;
+    const stop = w.state === 'inspect' || input.inspectWeapon === w;
+    inspect.querySelector('.lbl').textContent = stop ? 'End inspection' : 'Inspect weapon';
+    inspect.querySelector('.desc').textContent = 'Resume · ' + w.stats.name;
+  }
+
+  async _applyLoadoutChange() {
+    // A replacement may need to stream first, or a newer selection can win.
+    const applied = await this.game.applyLoadoutChange();
+    if (applied !== false && this.isOpen) this._updateInspectButton();
   }
 
   _enter() {
@@ -157,7 +178,8 @@ export class Menu {
       console.error(error);
     } finally {
       this.el.inert = false;
-      if (this.isOpen) this.el.querySelector(`[data-act="${this.paused ? 'resume' : act}"]`)?.focus();
+      const retry = this.paused && act !== 'inspect' ? 'resume' : act;
+      if (this.isOpen) this.el.querySelector(`[data-act="${retry}"]`)?.focus();
     }
   }
 
@@ -407,7 +429,7 @@ export class Menu {
       const id = el.dataset.gsWeapon;
       if (el.dataset.gsSlot === 'primary') s.loadout.primary = id; else s.loadout.secondary = id;
       this.gsWeapon = id;
-      saveSettings(s); g.audio.ui('click'); g.applyLoadoutChange(); this._rerender(`[data-gs-weapon="${id}"]`);
+      saveSettings(s); g.audio.ui('click'); this._applyLoadoutChange(); this._rerender(`[data-gs-weapon="${id}"]`);
     }));
     m.querySelectorAll('[data-gs-att]').forEach((el) => el.addEventListener('click', () => {
       const cur = this.gsWeapon;
@@ -418,7 +440,7 @@ export class Menu {
       const store = { ...att };
       for (const sl of SLOTS) if (!(sl in store)) store[sl] = null;
       s.loadout.attachments[cur] = store;
-      saveSettings(s); g.audio.ui('click'); g.applyLoadoutChange(); this._rerender(`[data-gs-att="${slot}"][data-gs-val="${val}"]`);
+      saveSettings(s); g.audio.ui('click'); this._applyLoadoutChange(); this._rerender(`[data-gs-att="${slot}"][data-gs-val="${val}"]`);
     }));
   }
 

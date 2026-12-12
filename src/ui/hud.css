@@ -348,11 +348,13 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 .btn .lbl { grid-column: 2; font: 700 21px var(--font); letter-spacing: 0.16em; text-transform: uppercase; }
 .btn .desc { grid-column: 2; font: 600 12px var(--font); letter-spacing: 0.14em; color: var(--faint); text-transform: uppercase; max-height: 0; opacity: 0; overflow: hidden; transition: max-height 0.2s var(--ease), opacity 0.2s; }
 .btn.play .lbl { font-size: 26px; }
-.btn.play .desc, .btn.primary .desc, .btn.inspect .desc { max-height: 20px; opacity: 1; }
+.btn.play .desc, .btn.primary .desc { max-height: 20px; opacity: 1; }
+.btn.inspect kbd { margin: 0; color: var(--gold2); border-color: rgba(255, 200, 61, 0.7); }
 .btn.primary .lbl { color: var(--gold); }
 .btn:hover, .btn.sel { background: linear-gradient(90deg, rgba(255, 200, 61, 0.14), transparent 85%); padding-left: 20px; }
 .btn:hover::before, .btn.sel::before { transform: scaleY(1); }
 .btn:hover .desc, .btn.sel .desc { max-height: 20px; opacity: 1; color: var(--dim); }
+.btn.inspect .desc { max-height: none; opacity: 1; color: var(--dim); }
 .btn:hover .idx, .btn.sel .idx { color: var(--gold); }
 .btn.play:is(:hover, :focus-visible) .lbl { color: var(--gold); }
 .btn.play:focus-visible .desc { color: var(--dim); }
@@ -549,6 +551,33 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   #health { left: 24px; bottom: 22px; width: 240px; }
   #ammo { right: 24px; bottom: 22px; }
   #ammo .mag { font-size: 52px; }
+}
+
+/* Keep both resume actions and the equipped name in view on small screens. */
+@media (max-width: 700px) {
+  .menu.paused .side { width: clamp(150px, 40vw, 240px); padding-inline: 12px 8px; }
+  .menu.paused .logo { gap: 4px; }
+  .menu.paused .logo .word { font-size: clamp(24px, 5.5vw, 38px); }
+  .menu.paused .logo .word small { font-size: 8px; letter-spacing: 0.25em; }
+  .menu.paused .logo .mark { width: 24px; transform: scale(0.5); }
+  .menu.paused .sub { font-size: 10px; letter-spacing: 0.16em; margin-block: 1vh; }
+  .menu.paused .btn { padding-inline: 4px; }
+  .menu.paused .btn .lbl { font-size: 14px; letter-spacing: 0.08em; }
+  .menu.paused .btn .desc { letter-spacing: 0.07em; }
+  .menu.paused .card { padding-inline: 10px; }
+  .menu.paused .loadout { grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); }
+  .menu.paused .wcard { padding: 10px; }
+  .menu.paused .brief { grid-template-columns: 1fr; }
+}
+@media (max-width: 500px) and (min-height: 480px) {
+  .menu.paused { flex-direction: column; }
+  .menu.paused .side { width: 100%; flex: none; max-height: 52vh; padding-block: 8px 5px; }
+  .menu.paused nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .menu.paused .main { padding: 8px 10px; }
+}
+@media (max-height: 265px) {
+  .menu.paused .logo { display: none; }
+  .menu.paused .sub { margin-block: 3px; }
 }
 
 @media (max-width: 640px) {
