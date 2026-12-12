@@ -30,8 +30,13 @@ function sample(rig) {
   return { twist, palm: hand.getWorldQuaternion(new Quaternion()) };
 }
 
-for (const hz of [60, 240]) for (const cancel of [0, 0.75, 0.765, 0.82]) {
+const cases = [60, 240].flatMap(hz => [0, 0.75, 0.765, 0.82].map(cancel => ({ hz, cancel })));
+cases.push({ hz: 60, cancel: 0.765, laser: 'laser' });
+for (const { hz, cancel, laser } of cases) {
+  const primary = g.inventory[0];
+  primary.setLoadout({ ...primary.loadout, laser });
   const w = equip(), rig = view.rig;
+  assert.equal(rig.weapon.loadout.laser, laser);
   const tick = n => { for (let i = 0; i < n; i++) g.update(1 / hz); };
   tick(hz);
   w.ammo = 0;
@@ -55,7 +60,7 @@ for (const hz of [60, 240]) for (const cancel of [0, 0.75, 0.765, 0.82]) {
     turn = Math.max(turn, current.palm.angleTo(previous.palm) * degrees * hz / 60);
     previous = current;
   }
-  const label = hz + ' Hz ' + (cancel ? 'reversal at ' + cancel : 'full return');
+  const label = hz + ' Hz ' + (laser ? 'laser ' : '') + (cancel ? 'reversal at ' + cancel : 'full return');
   console.log(label, 'peak axial twist', peak.toFixed(1), 'peak turn per 60 Hz interval', turn.toFixed(1));
   assert(overlap < 2, label + ' crossed the mesh by ' + overlap + ' mm');
   assert(peak < (cancel && cancel < 0.8 ? 145 : 80), label + ' cuff folded');

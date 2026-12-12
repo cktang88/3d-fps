@@ -109,7 +109,7 @@ export function alignContact(rig, p, q, reach, pull, back, travel, fade = 0) {
       // Bring the fingers up from underneath on the final approach to the
       // resting grip. The extra drop peaks about 50 mm below the return arc.
       p.y -= mm * 1750 * k * back ** 12;
-      if (unwind) p.x -= mm * (1400 + 900 * fade) * k * k * back ** 5;
+      if (unwind) p.x -= mm * 1400 * (1 + fade) * k * k * back ** 5;
     }
     // Move the high reach and its prop together so the sleeve clears
     // the left edge without pulling the fingertips off the mesh.
