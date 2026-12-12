@@ -39,7 +39,7 @@ export const MOVE = {
   leanOffset: 0.35,
 };
 
-const GROUND_TICK = 1 / 60;
+const GROUND_TICK = 1 / 60, GROUND_SNAP = 0.35;
 const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
 const WALKABLE_NORMAL_Y = Math.cos(50 * DEG);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _fwd = new THREE.Vector3(), _right = new THREE.Vector3();
@@ -106,7 +106,7 @@ export class Player {
     this.kcc.setMaxSlopeClimbAngle(50 * DEG);
     this.kcc.setMinSlopeSlideAngle(55 * DEG);
     this.kcc.enableAutostep(MOVE.stepHeight, 0.15, false);
-    this.kcc.enableSnapToGround(0.35);
+    this.kcc.enableSnapToGround(GROUND_SNAP);
     this.kcc.setApplyImpulsesToDynamicBodies(true);
     this.kcc.setCharacterMass(80);
     this.standShape = new R.Capsule(hh, MOVE.radius);
@@ -469,9 +469,13 @@ export class Player {
     let vx = this.velocity.x, vz = this.velocity.z;
     // The controller can lose a little travel against the floor at every tick. Only
     // a non-walkable contact should remove horizontal velocity, and only into its normal.
-    for (let i = 0, n = this.kcc.numComputedCollisions(); i < n; i++) {
+    const count = this.kcc.numComputedCollisions();
+    let floorOnly = count > 0;
+    for (let i = 0; i < count; i++) {
       const contact = this.kcc.computedCollision(i, this.kccContact);
-      if (!contact || contact.normal1.y >= WALKABLE_NORMAL_Y) continue;
+      if (!contact) continue;
+      if (contact.normal1.y < 0.999) floorOnly = false;
+      if (contact.normal1.y >= WALKABLE_NORMAL_Y) continue;
       const { x, z } = contact.normal1;
       const len = Math.hypot(x, z);
       if (len < 0.001) continue;
@@ -495,7 +499,21 @@ export class Player {
     let stepped = false;
     const blockedAtTread = m.y <= 1e-4 && wantH > 1e-4 && Math.hypot(m.x, m.z) < wantH * 0.8;
     if (blockedAtTread && (this.grounded || this.wasGrounded) && this.velocity.y <= 0.5) {
-      const st = this._tryStep(desired, m);
+      // A level contact can stall a long sweep at a ledge. Probe with a
+      // lighter nudge before stepping up. Keep only a nearly complete sweep
+      // with no climb, allowing the normal snap down over the lip.
+      let recovered = false;
+      if (dt > GROUND_TICK && this.wasGrounded && this.grounded && floorOnly) {
+        this.kcc.computeColliderMovement(this.collider, { x: dx, y: -0.0002, z: dz },
+          this.R.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G.WORLD));
+        const retry = this.kcc.computedMovement();
+        if (retry.x * dx + retry.z * dz >= 0.98 * wantH * wantH && retry.y <= 0.005 && retry.y >= -GROUND_SNAP) {
+          m.x = retry.x; m.z = retry.z; m.y = retry.y;
+          this.grounded = this.kcc.computedGrounded();
+          recovered = true;
+        }
+      }
+      const st = !recovered && this._tryStep(desired, m);
       if (st) { m.x = st.x; m.y = st.y; m.z = st.z; this.grounded = stepped = true; }
     }
 

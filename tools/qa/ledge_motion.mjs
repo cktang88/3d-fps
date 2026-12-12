@@ -1,0 +1,43 @@
+// node tools/qa/ledge_motion.mjs
+// A slow frame starting next to a platform edge should still carry the
+// player forward. The same movement must respect an actual wall.
+import assert from 'node:assert/strict';
+import { Vector3 } from 'three';
+import { Physics } from '../../src/core/Physics.js';
+import { MOVE, Player } from '../../src/game/Player.js';
+
+for (const [height, offset, speed, dt, wall] of [
+  [3.4, 0.12, MOVE.sprint, 0.1, false],
+  [2.85, 0.01, MOVE.walk, 0.05, false],
+  [2.85, 0.01, MOVE.slowWalk, 0.1, false],
+  [3.4, 0.12, MOVE.sprint, 0.1, true],
+]) {
+  const physics = await Physics.create();
+  physics.addStaticBox(new Vector3(0, -0.5, 0), new Vector3(10, 0.5, 20));
+  physics.addStaticBox(new Vector3(0, height - 0.25, 4), new Vector3(5, 0.25, 4));
+  if (wall) physics.addStaticBox(new Vector3(0, 3, -0.6), new Vector3(4, 3, 0.1));
+  physics.step(1 / 60);
+  const player = new Player({ physics, settings: {} });
+  player.spawn(new Vector3(0.132, height + 0.03, offset), 0);
+  function tick(t, cmd) {
+    player.update(t, cmd);
+    physics.step(t);
+  }
+  for (let i = 0; i < 10; i++) tick(1 / 60, { moveX: 0, moveY: 0 });
+  assert(player.grounded);
+  const z = player.position.z;
+  player.velocity.z = -speed;
+  const cmd = { moveX: 0, moveY: 1, sprint: speed === MOVE.sprint, walk: speed === MOVE.slowWalk };
+  tick(dt, cmd);
+  if (wall) {
+    for (let i = 0; i < 10; i++) {
+      assert(player.position.z >= -0.5 + MOVE.radius - 0.005, 'crossed a wall');
+      tick(dt, cmd);
+    }
+  } else {
+    assert(z - player.position.z > 0.95 * speed * dt, 'flat contact stalled the ledge exit');
+    for (let i = 0; i < 72; i++) tick(1 / 60, cmd);
+    assert(player.grounded && Math.abs(player.position.y) < 0.05, 'missed the landing');
+  }
+  physics.world.free();
+}
