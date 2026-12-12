@@ -11,7 +11,11 @@ npm test         # movement, routing, visibility, animation and asset checks on 
 npm run build    # static build in dist/
 ```
 
-![Team deathmatch in the courtyard](docs/screenshots/action.jpg)
+![Depot crane hall, courtyard, southern entrance and western ruins](docs/screenshots/depot-views.webp)
+
+*Depot Control, clockwise from top left. The crane gate, the courtyard from inside the hall,
+the western ruins and the south entrance. Four 800×450 Medium frames from Chromium.*
+[View the route map](docs/depot-routes.svg) · [Playtest results and work queue](docs/QA_REPORT.md)
 
 | | |
 |---|---|
@@ -20,7 +24,7 @@ npm run build    # static build in dist/
 | ![Warehouse catwalk](docs/screenshots/catwalk.jpg) | ![Container yard](docs/screenshots/containers.jpg) |
 | *Catwalk over the racking* | *Container yard after the rain* |
 
-*In-engine captures at 1600x900, High quality (no post-edit).*
+*The four earlier interior and exterior studies above were captured in engine at 1600×900 on High.*
 
 ## Requirements & performance
 
@@ -42,8 +46,9 @@ npm run build    # static build in dist/
 
 ## Features
 
-- **[Ironline Depot](docs/depot-routes.svg)** has three main routes through the warehouse, the open courtyard
-  and the two-storey office. Cross between them via the western ruins or the eastern yard. Take the ramps over
+- **[Ironline Depot](docs/depot-routes.svg)** has three main routes through the warehouse, the crane hall
+  and the two-storey office. Six entrances connect the two hall wings to the courtyard and side lanes.
+  Cross between routes via the western ruins or the eastern yard. Take the ramps over
   the containers or pass underneath. Hold **M** for the route map, current heading and upper floors.
   Rain, smoke columns and low evening sunlight carry through the compound.
 - **Movement** (Source-style accel/friction): walk, sprint, **tactical sprint** (double-tap Shift, limited stamina),
@@ -72,9 +77,10 @@ npm run build    # static build in dist/
   penetration through wood / plaster / thin metal, tracers, near-miss whiz and suppression.
 - **Effects**: muzzle flashes with dynamic light, surface-specific impacts (sparks, dust, chips, blood), bullet-hole
   decals with normal maps, physical brass, explosions and smoke (Unity Labs flipbooks).
-- **Bots**: perception (vision cone + LOS + hearing), memory, utility-scored goals (patrol, engage, investigate,
-  cover, reload, grenade), difficulty-based aim (reaction time, tightening aim error, recoil control), strafing,
-  navmesh pathing with crowd avoidance. Animated soldiers with layered upper/lower-body animation, mocap
+- **Bots** turn toward nearby shots, close passes, footsteps and downed teammates. Walls muffle sound.
+  A bot can check the last area a teammate saw, but needs its own visual contact to track a player.
+  Bots follow the navigation mesh, avoid crowds and can glance away while moving to an objective.
+  Animated soldiers use layered upper/lower-body animation, mocap
   locomotion with foot locking, aim IK and procedural deaths. Four difficulties, 1–8 bots per team.
 - **Modes** include Team Deathmatch (first to 50), Free-For-All (first to 25), and Depot Control (first team to hold the
   courtyard for 45 uncontested seconds). Line-of-sight-aware spawns, kill feed, score tally, medals, UAV killstreak
@@ -119,7 +125,8 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
 
 ## Settings
 
-- **Mouse**: sensitivity, ADS sensitivity multiplier, invert Y, toggle ADS, hold to crouch.
+- **Mouse** sensitivity ranges from 0.2 to 24, with a separate 0.3–4× zoom multiplier.
+  New profiles start at 3.2. Existing profiles keep their settings. Invert Y, toggle ADS and hold to crouch are optional.
 - **Video**: field of view (70–120, default 100), viewmodel FOV, quality (Low / Medium / High / Ultra), upscaling
   (Off / FSR Quality / Balanced / Performance / Dynamic), sharpness (RCAS with FSR, CAS without), render-resolution
   readout, render scale (upscaling off), show FPS, dynamic resolution, adaptive quality, reduce camera motion,
