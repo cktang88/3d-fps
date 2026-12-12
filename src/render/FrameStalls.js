@@ -13,7 +13,10 @@ export class FrameStalls {
     if (typeof Worker !== 'undefined') {
       try {
         const worker = new Worker(new URL('./HangWorker.js', import.meta.url), { type: 'module' });
-        worker.onmessage = ({ data }) => { this.lastHang = data; };
+        worker.onmessage = ({ data }) => {
+          this.lastHang = data;
+          this.game.menu?.refreshTiming?.();
+        };
         worker.onerror = () => { worker.terminate(); this.watch = null; };
         this.watch = worker;
         window.addEventListener('pagehide', () => this.reset());

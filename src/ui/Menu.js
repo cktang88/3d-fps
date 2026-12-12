@@ -294,9 +294,6 @@ export class Menu {
 
   settingsHtml() {
     const s = this.s;
-    const timing = this.game.perf?.timing;
-    const phase = { simulation: 'Simulation', worldPhysics: 'Physics', cameraAndEffects: 'Camera and effects',
-      render: 'Rendering', waitingForFrame: 'Waiting for frame' }[timing?.lastHang?.phase] || 'Game loop';
     const range = (key, label, min, max, step, fmt = (v) => v) => `<label>${label}</label><div class="rng"><input type="range" data-set="${key}" min="${min}" max="${max}" step="${step}" value="${s[key]}" style="--p:${((s[key] - min) / (max - min)) * 100}%"></div><span class="val" data-val="${key}">${fmt(s[key])}</span>`;
     const check = (key, label) => `<label>${label}</label><label class="tog"><input type="checkbox" data-set="${key}" ${s[key] ? 'checked' : ''}><i></i></label><span></span>`;
     const sel = (key, label, opts) => `<label>${label}</label><div class="seg">${opts.map(([v, t]) => `<button class="${String(s[key]) === String(v) ? 'on' : ''}" data-seg="${key}" data-v="${v}">${t}</button>`).join('')}</div><span></span>`;
@@ -314,11 +311,13 @@ export class Menu {
       ${range('renderScale', 'Render scale (upscaling off)', 0.5, 1, 0.05, (v) => Math.round(v * 100) + '%')}
       ${check('fpsCounter', 'Show FPS')}${check('dynamicRes', 'Dynamic resolution')}${check('adaptiveQuality', 'Adaptive quality')}${check('reduceMotion', 'Reduce camera motion')}
       <label>Graphics benchmark</label><div class="seg"><button data-bench>Run graphics benchmark</button></div><span></span>
-      ${timing?.frames || timing?.lastHang ? `<label for="saveTiming">${timing.lastHang ? 'Unresponsive frame' : 'Match frame times'}</label>
-        <div class="seg matchTiming"><button id="saveTiming" title="Save local frame timings as JSON">Save report</button>
-          <span>${timing.lastHang ? esc(phase) + ' · 5s+ gap' :
-            `${(timing.elapsed / timing.frames).toFixed(1)} ms avg · ${timing.peak.toFixed(1)} ms peak`}</span>
-        </div>` : ''}
+      <template id="timingControls">
+        <label id="timingLabel"></label>
+        <div class="seg matchTiming">
+          <button id="saveTiming" title="Save local frame timings as JSON" aria-describedby="timingLabel timingSummary">Save report</button>
+          <span id="timingSummary" role="status"></span>
+        </div>
+      </template>
       <label>Crosshair colour</label><div class="swatches">${['#ffffff', '#7dff6a', '#3fe0ff', '#ffd23f', '#ff4df0'].map((c) => `<button class="${s.crosshairColor === c ? 'on' : ''}" data-color="${c}" style="--c:${c}"></button>`).join('')}</div><span></span>
     </div></div>
     <div class="card"><h3>Audio</h3><div class="opts">${range('volume', 'Master volume', 0, 1, 0.01, (v) => Math.round(v * 100))}</div></div>
@@ -384,6 +383,22 @@ export class Menu {
     return up ? `${i.w}×${i.h} → ${o.w}×${o.h} · ${mode}` : `${o.w}×${o.h} · ${R.upscaling === 'off' ? 'native' : mode + ' (100%)'}`;
   }
 
+  // The worker may finish reading a previous hang after Settings has opened.
+  // Update only the report row, keeping focus and edits on the current page.
+  refreshTiming() {
+    const timing = this.game.perf?.timing;
+    if (!timing?.frames && !timing?.lastHang) return;
+    const template = this.main.querySelector('#timingControls');
+    if (template) template.replaceWith(template.content);
+    const label = this.main.querySelector('#timingLabel');
+    if (!label) return;
+    const phase = { simulation: 'Simulation', worldPhysics: 'Physics', cameraAndEffects: 'Camera and effects',
+      render: 'Rendering', waitingForFrame: 'Waiting for frame' }[timing.lastHang?.phase] || 'Game loop';
+    label.textContent = timing.lastHang ? 'Unresponsive frame' : 'Match frame times';
+    this.main.querySelector('#timingSummary').textContent = timing.lastHang ? phase + ' · 5s+ gap' :
+      `${(timing.elapsed / timing.frames).toFixed(1)} ms avg · ${timing.peak.toFixed(1)} ms peak`;
+  }
+
   bindPage() {
     const m = this.main, s = this.s, g = this.game;
     const refreshTextures = () => {
@@ -431,7 +446,7 @@ export class Menu {
       saveSettings(s);
     }));
     m.querySelector('[data-bench]')?.addEventListener('click', () => { g.audio.ui('click'); runBenchmark(g); });
-    m.querySelector('#saveTiming')?.addEventListener('click', () => {
+    m.querySelector('#timingControls')?.content.querySelector('#saveTiming').addEventListener('click', () => {
       const data = JSON.stringify(g.perf.timing.report(), null, 2);
       const file = new Blob([data], { type: 'application/json' });
       const link = document.createElement('a');
@@ -440,6 +455,7 @@ export class Menu {
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     });
+    this.refreshTiming();
     m.querySelectorAll('[data-color]').forEach((el) => el.addEventListener('click', () => {
       s.crosshairColor = el.dataset.color;
       el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el));
