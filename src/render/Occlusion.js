@@ -3,10 +3,10 @@ import { G, groups } from '../core/Physics.js';
 
 /**
  * Conservative occlusion culling for bots (perf, docs/PERF.md). A bot's ~15 draw calls are skipped when the
- * level geometry fully hides it from the camera. Each frame, 6 rays go from the eye to sample points on the body
+ * level geometry fully hides it from the camera. Up to 6 rays per test go from the eye to sample points on the body
  * (head, chest left/centre/right, hips, knees). They only count hits on *thick* static boxes (min half-extent ≥ 8 cm:
  * walls, containers, crates), so fences, glass, grates and shards never occlude. The bot is hidden only if every ray
- * is blocked for 2 consecutive frames, and shown again as soon as any ray is clear. Its merged shadow proxy keeps
+ * is blocked for 2 consecutive tests, and shown again as soon as any ray is clear. Its merged shadow proxy keeps
  * casting while it is hidden, so shadows around corners still read.
  */
 export class BotOcclusion {
@@ -15,6 +15,7 @@ export class BotOcclusion {
     this.enabled = true;
     this._occ = new Map(); // collider handle -> is occluder
     this._ray = null;
+    this._blocker = null;
     this._o = new THREE.Vector3(); this._d = new THREE.Vector3(); this._p = new THREE.Vector3(); this._r = new THREE.Vector3();
     this.hiddenCount = 0;
   }
@@ -36,9 +37,17 @@ export class BotOcclusion {
     if (len < 1.5) return false;
     d.divideScalar(len);
     if (!this._ray) this._ray = new ph.R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
-    this._ray.origin = { x: eye.x, y: eye.y, z: eye.z };
-    this._ray.dir = { x: d.x, y: d.y, z: d.z };
-    const hit = ph.world.castRay(this._ray, len - 0.35, true, undefined, groups(0xffff, G.WORLD), undefined, undefined, (c) => this._isOccluder(c));
+    this._ray.origin = eye;
+    this._ray.dir = d;
+    const limit = Math.fround(len - 0.35);
+    // Adjacent samples often cross the same static box. Retest it directly.
+    // Rapier's collider test includes the exact endpoint. Leave ties to the world query.
+    if (this._blocker) {
+      const t = this._blocker.castRay(this._ray, limit, true);
+      if (t >= 0 && t < limit) return true;
+    }
+    const hit = ph.world.castRay(this._ray, limit, true, undefined, groups(0xffff, G.WORLD), undefined, undefined, (c) => this._isOccluder(c));
+    this._blocker = hit?.collider;
     return !!hit;
   }
 
@@ -77,6 +86,7 @@ export class BotOcclusion {
       r.set(-r.z, 0, r.x).multiplyScalar(0.38);
       const pts = [[0, top + 0.12], [0, top * 0.78], [1, top * 0.72], [-1, top * 0.72], [0, top * 0.5], [0, top * 0.22]];
       let allBlocked = true;
+      this._blocker = null;
       for (const [s, y] of pts) {
         const p = this._p.set(base.x + r.x * s, base.y + y, base.z + r.z * s);
         if (!this._blocked(eye, p)) { allBlocked = false; break; }
