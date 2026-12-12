@@ -1,6 +1,12 @@
 {
   "tag": "view_pass",
   "w": 320, "h": 180, "match": "tdm", "fresh": true,
+  "bootSettings": {
+    "quality": 0, "qualityAuto": false, "adaptiveQuality": false, "dynamicRes": false,
+    "upscaling": "balanced", "upscalingAuto": false, "fsrViewmodel": "internal",
+    "loadout": { "primary": "mp5", "secondary": "p226", "attachments": { "mp5": { "optic": "holo" } } },
+    "botCount": 8
+  },
   "setupFiles": ["tools/qa/suites/lib.js"],
   "scriptFile": "tools/qa/suites/view_pass.script.js"
 }
