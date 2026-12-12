@@ -149,17 +149,28 @@ export class Game {
     onProgress?.(0.97, 'Preparing lighting');
     await new Promise((r) => setTimeout(r, 0));
     this.renderer.primeShadows();
-    // Perf: compileAsync lets the driver compile/link programs in parallel (KHR_parallel_shader_compile) instead
-    // of stalling on each one; every material is still warmed before the menu (no first-use hitches).
     onProgress?.(0.99, 'Compiling shaders');
     await new Promise((r) => setTimeout(r, 0));
-    const R = this.renderer, rr = R.renderer;
-    await Promise.all([rr.compileAsync(R.scene, R.camera), rr.compileAsync(R.viewScene, R.viewCamera)]);
+    await this._compileScenes();
     this.perf.mark('shaders compiled');
     setInterval(lodCacheSave, 10000); // persist newly computed LODs (menu, match start) in the background (perf)
     onProgress?.(1, 'Ready');
     // Stream the remaining rigs and prepare the shared third-person meshes while the menu is up.
     this._prepareRigs();
+  }
+
+  async _compileScenes() {
+    const R = this.renderer, rr = R.renderer;
+    const target = rr.getRenderTarget(), face = rr.getActiveCubeFace(), mip = rr.getActiveMipmapLevel();
+    // Three includes output color space in its program keys. Both scene passes draw into
+    // linear HDR targets, so compiling on the sRGB canvas would leave the first draw cold.
+    try {
+      rr.setRenderTarget(R.composer.inputBuffer);
+      this.viewmodel.flash.initTextures(rr);
+      await Promise.all([rr.compileAsync(R.scene, R.camera), rr.compileAsync(R.viewScene, R.viewCamera)]);
+    } finally {
+      rr.setRenderTarget(target, face, mip);
+    }
   }
 
   _prepareRigs() {

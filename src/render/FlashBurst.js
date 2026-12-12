@@ -49,6 +49,12 @@ export class FlashBurst extends THREE.Group {
     this.reset();
   }
 
+  // compileAsync prepares shaders only. Upload both cards before their first visible frame.
+  initTextures(renderer) {
+    renderer.initTexture(this.front.material.uniforms.map.value);
+    renderer.initTexture(this.side.material.uniforms.map.value);
+  }
+
   reset() {
     this.life = 0;
     this.visible = false;
