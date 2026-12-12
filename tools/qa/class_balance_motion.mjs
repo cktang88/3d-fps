@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from 'three';
-import { Ballistics } from '../../src/game/Ballistics.js';
+import { Ballistics, applySpread } from '../../src/game/Ballistics.js';
 import { Weapon } from '../../src/game/weapons/Weapon.js';
 import { WEAPONS, bodyTTK, computeStats } from '../../src/game/weapons/WeaponDefs.js';
 
@@ -89,5 +89,33 @@ test('SMGs have tighter hip spread, the battle rifle leads aimed groups and the 
     assert.ok(fourth('scar') < fourth('m4') && fourth('m4') < fourth('mp5'));
     const sustained = id => sequence(id, 10, { hz, crouched: true }).at(-1).spread;
     assert.ok(sustained('rpk') < sustained('scar'));
+  }
+});
+
+test('standing SMG taps stay tight across a room and diverge across the courtyard', t => {
+  // Sample the edge of the actual spread disc. Isolate dispersion from gravity and aim movement.
+  t.mock.method(Math, 'random', () => 1 - Number.EPSILON);
+  const radius = (shot, distance) => {
+    const dir = applySpread(new Vector3(0, 0, -1), shot.spread);
+    return Math.hypot(dir.x, dir.y) * distance / -dir.z;
+  };
+  for (const hz of [30, 60, 120]) {
+    const [first, second, third, fourth] = sequence('mp5', 4, { hz });
+    assert(radius(first, 12) < 0.08);
+    assert(radius(first, 50) > 0.24 && radius(first, 50) < 0.32);
+    assert.equal(second.spread, first.spread);
+    assert.equal(third.spread, first.spread);
+    assert(fourth.spread > third.spread);
+    const marksman = sequence('vss', 1, { hz })[0];
+    assert(radius(marksman, 50) > 0.09 && radius(marksman, 50) < 0.15);
+    assert(marksman.spread > sequence('m4', 1, { hz })[0].spread);
+    for (const id of ['mp5', 'vss']) {
+      const w = new Weapon(id, WEAPONS[id].defaults);
+      w.adsT = 1;
+      const tap = () => w.update(0, { aim: true, firePressed: true })[0];
+      const opening = tap();
+      for (let i = 0; i < hz / 3; i++) w.update(1 / hz, { aim: true });
+      assert.equal(tap().spread, opening.spread);
+    }
   }
 });

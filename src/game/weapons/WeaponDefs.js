@@ -49,7 +49,7 @@ export const ATTACHMENTS = {
   // Bipod: folded it only adds a little weight; crouched it counts as deployed/braced (see Weapon.recoilMods).
   bipod: { slot: 'underbarrel', name: 'Bipod', vRecoil: -0.03, hRecoil: -0.03, ads: 0.03, move: -0.03, braced: true },
   // ---- Magazine ----
-  extmag: { slot: 'magazine', name: 'Extended Mag', magMul: 1.5, reload: 0.3, ads: 0.03, move: -0.03 },
+  extmag: { slot: 'magazine', name: 'Extended Mag', magMul: 1.5, reloadMul: 0.2, ads: 0.03, move: -0.03 },
   fastmag: { slot: 'magazine', name: 'Fast Mag', reloadMul: -0.25 },
   // ---- Laser ----
   laser: { slot: 'laser', name: 'Tac Laser', hipSpread: -0.25, sprintToFire: -0.05, beam: true },
@@ -59,7 +59,7 @@ export const WEAPONS = {
   m4: {
     name: 'M4A1', cls: 'Assault Rifle', slot: 'primary', model: 'm4a1', pose: 'm4a1',
     modes: ['auto', 'semi'], rpm: 780, damage: [28, 17], range: [22, 45], headMult: 1.5, pellets: 1,
-    mag: 30, reserve: 210, tacReload: 2.36, emptyReload: 3.04, ads: 0.26, sprintToFire: 0.2, equip: 0.5,
+    mag: 30, reserve: 210, tacReload: 2.55, emptyReload: 3.25, ads: 0.26, sprintToFire: 0.2, equip: 0.5,
     hipSpread: 2.5, adsSpread: 0.05, spreadPerShot: 0.35, spreadMax: 4, spreadRecovery: 6,
     rc: { up: 0.34, first: 1.3, tail: 0.85, h: 0.05, wa: 0.06, wp: 12, ph: 0, jit: 0.09, vj: 0.12, recS: 0.85, recL: 0.35 }, kick: 0.55, mobility: 0.95,
     velocity: 880, penetration: 2.5, closedBolt: true, sample: 'm4a1',
@@ -70,7 +70,7 @@ export const WEAPONS = {
   ak: {
     name: 'AK-47', cls: 'Assault Rifle', slot: 'primary', model: 'ak47', pose: 'ak74',
     modes: ['auto', 'semi'], rpm: 600, damage: [34, 20], range: [21, 40], headMult: 1.5, pellets: 1,
-    mag: 30, reserve: 180, tacReload: 2.59, emptyReload: 3.26, ads: 0.28, sprintToFire: 0.22, equip: 0.55,
+    mag: 30, reserve: 180, tacReload: 2.7, emptyReload: 3.4, ads: 0.28, sprintToFire: 0.22, equip: 0.55,
     hipSpread: 2.7, adsSpread: 0.06, spreadPerShot: 0.4, spreadMax: 4.5, spreadRecovery: 5.5,
     rc: { up: 0.5, first: 1.4, tail: 0.95, h: 0.09, wa: 0.16, wp: 9, ph: 0.6, jit: 0.2, vj: 0.22, recS: 0.78, recL: 0.25 }, kick: 0.75, mobility: 0.93,
     velocity: 715, penetration: 2.8, closedBolt: true, sample: 'ak74',
@@ -82,7 +82,7 @@ export const WEAPONS = {
     name: 'SCAR-L', cls: 'Battle Rifle', slot: 'primary', model: 'scarl', pose: 'scarl',
     // Four body hits even at the damage floor. Burst mode needs a second press for hit four.
     modes: ['burst', 'auto', 'semi'], burst: 3, burstRpm: 900, burstDelay: 0.09, rpm: 625, damage: [30, 25], range: [35, 65], headMult: 1.5,
-    mag: 30, reserve: 180, tacReload: 2.48, emptyReload: 3.09, ads: 0.27, sprintToFire: 0.21, equip: 0.5,
+    mag: 30, reserve: 180, tacReload: 2.6, emptyReload: 3.3, ads: 0.27, sprintToFire: 0.21, equip: 0.5,
     hipSpread: 3.2, adsSpread: 0.02, spreadPerShot: 0.2, spreadMax: 3.5, spreadRecovery: 6,
     rc: { up: 0.36, first: 1.2, tail: 0.85, h: 0.04, wa: 0.05, wp: 14, ph: 0, jit: 0.07, vj: 0.1, recS: 0.88, recL: 0.38 }, kick: 0.5, mobility: 0.94,
     velocity: 870, penetration: 2.6, closedBolt: true, sample: 'scarl',
@@ -93,8 +93,9 @@ export const WEAPONS = {
   mp5: {
     name: 'MP5A5', cls: 'SMG', slot: 'primary', model: 'mp5a5', pose: 'mp5a5',
     modes: ['auto', 'burst', 'semi'], burst: 3, burstRpm: 1100, burstDelay: 0.2, rpm: 1000, damage: [28, 12], range: [12, 27], headMult: 1.5,
-    mag: 30, reserve: 240, tacReload: 2.14, emptyReload: 2.81, ads: 0.2, sprintToFire: 0.12, equip: 0.4,
-    hipSpread: 1.4, adsSpread: 0.14, spreadPerShot: 0.3, spreadMax: 3.5, spreadRecovery: 8,
+    mag: 30, reserve: 240, tacReload: 2.06, emptyReload: 2.6, ads: 0.2, sprintToFire: 0.12, equip: 0.4,
+    // Initial aimed cone covers a 7 cm radius at 12 m and 28 cm at 50 m.
+    hipSpread: 1.4, adsSpread: 0.32, spreadPerShot: 0.3, spreadMax: 3.5, spreadRecovery: 8,
     rc: { up: 0.2, first: 1.1, tail: 0.8, h: 0.03, wa: 0.05, wp: 10, ph: 1, jit: 0.07, vj: 0.1, recS: 0.92, recL: 0.45 }, kick: 0.4, mobility: 1.0, adsMove: 0.65,
     velocity: 400, penetration: 1.5, closedBolt: true, sample: 'mp5a5',
     sound: { punch: 170, crack: 1900, body: 0.85, tail: 0.22 },
@@ -104,8 +105,8 @@ export const WEAPONS = {
   vss: {
     name: 'VSS Vintorez', cls: 'Marksman SMG', slot: 'primary', model: 'vss', pose: 'vss',
     modes: ['semi', 'auto'], rpm: 660, damage: [36, 17], range: [14, 34], headMult: 1.8,
-    mag: 20, reserve: 140, tacReload: 2.36, emptyReload: 2.93, ads: 0.25, sprintToFire: 0.16, equip: 0.45,
-    hipSpread: 1.9, adsSpread: 0.03, spreadPerShot: 0.45, spreadMax: 4, spreadRecovery: 7,
+    mag: 20, reserve: 140, tacReload: 2.25, emptyReload: 2.85, ads: 0.25, sprintToFire: 0.16, equip: 0.45,
+    hipSpread: 1.9, adsSpread: 0.13, spreadPerShot: 0.45, spreadMax: 4, spreadRecovery: 7,
     rc: { up: 0.48, first: 1.25, tail: 1.0, h: 0.07, wa: 0.12, wp: 7, ph: 0.3, jit: 0.16, vj: 0.2, recS: 0.85, recL: 0.3 }, kick: 0.6, mobility: 0.98, adsMove: 0.6,
     velocity: 290, penetration: 2.2, closedBolt: true, integralSuppressor: true, sample: 'vss',
     sound: { punch: 150, crack: 1300, body: 0.9, tail: 0.2 },
@@ -209,14 +210,17 @@ export function computeStats(id, loadout) {
   const s = structuredClone(base);
   s.id = id;
   s.att = {};
-  let vMul = 1, hMul = 1, rangeMul = 1, adsAdd = 0, adsMul = 1, moveAdd = 0, reloadAdd = 0, reloadMul = 1, magMul = 1;
+  let vMul = 1, hMul = 1, rangeMul = 1, adsAdd = 0, adsMul = 1, moveAdd = 0, reloadMul = 1, magMul = 1;
   let hipMul = 1, spreadMul = 1, kickMul = 1, recMul = 1, s2fMul = 1, driftMul = 1;
   s.zoomLevel = ATTACHMENTS.irons.zoom; s.reticle = null; s.scope = false; s.overlay = false;
   s.suppressed = !!base.integralSuppressor; s.flash = base.integralSuppressor ? 0.15 : 1; s.beam = false; s.glint = false;
   for (const slot of SLOTS) {
     let aid = loadout?.[slot];
-    if (slot === 'optic' && base.fixedOptic && (!aid || !base.attachments.includes(aid))) aid = base.fixedOptic;
-    if (!aid || !base.attachments.includes(aid)) continue;
+    // Stale selections cannot stack magazine perks or replace a fixed optic with another slot.
+    if (!base.attachments.includes(aid) || ATTACHMENTS[aid].slot !== slot) {
+      if (slot !== 'optic' || !base.fixedOptic) continue;
+      aid = base.fixedOptic;
+    }
     const a = ATTACHMENTS[aid];
     s.att[slot] = aid;
     if (a.vRecoil) vMul += a.vRecoil;
@@ -225,7 +229,6 @@ export function computeStats(id, loadout) {
     if (a.ads) adsAdd += a.ads;
     if (a.adsMul) adsMul += a.adsMul;
     if (a.move) moveAdd += a.move;
-    if (a.reload) reloadAdd += a.reload;
     if (a.reloadMul) reloadMul += a.reloadMul;
     if (a.magMul) magMul = a.magMul;
     if (a.hipSpread) hipMul += a.hipSpread;
@@ -247,8 +250,8 @@ export function computeStats(id, loadout) {
   s.range = base.range.map((r) => r * rangeMul);
   s.ads = (base.ads + adsAdd) * adsMul;
   s.mobility = base.mobility + moveAdd;
-  s.tacReload = ((base.tacReload ?? 0) + reloadAdd) * reloadMul;
-  s.emptyReload = ((base.emptyReload ?? 0) + reloadAdd) * reloadMul;
+  s.tacReload = (base.tacReload ?? 0) * reloadMul;
+  s.emptyReload = (base.emptyReload ?? 0) * reloadMul;
   if (base.shellReload) s.shellReload = base.shellReload * reloadMul;
   s.mag = Math.round(base.mag * (base.tube ? 1 : magMul));
   s.reserve = Math.round(base.reserve * (base.tube ? 1 : magMul));

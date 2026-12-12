@@ -298,7 +298,7 @@ export class Menu {
     const lo = this.s.loadout;
     const wcard = (id, slotLabel) => {
       const def = WEAPONS[id];
-      const att = { ...(def.defaults || {}), ...(lo.attachments[id] || {}) };
+      const { att } = computeStats(id, { ...def.defaults, ...lo.attachments[id] });
       const list = SLOTS.filter((sl) => att[sl]).map((sl) => `<span>${esc(ATTACHMENTS[att[sl]]?.name ?? '')}</span>`).join('');
       return `<div class="wcard" data-act="gunsmith"><div class="slotlbl">${slotLabel}</div><div class="wn">${esc(def.name)}</div><div class="wc">${esc(def.cls)}</div><div class="atts">${list || '<span class="dim">No attachments</span>'}</div></div>`;
     };
@@ -396,7 +396,9 @@ export class Menu {
     const cur = this.gsWeapon || lo.primary;
     this.gsWeapon = cur;
     const def = WEAPONS[cur];
-    const att = { ...(def.defaults || {}), ...(lo.attachments[cur] || {}) };
+    // Older saves can request no optic even on a model with a fixed one.
+    const st = computeStats(cur, { ...def.defaults, ...lo.attachments[cur] });
+    const { att } = st;
     const list = (ids, slotName) => ids.map((id) => {
       const w = WEAPONS[id];
       const eq = (slotName === 'primary' ? lo.primary : lo.secondary) === id;
@@ -406,12 +408,11 @@ export class Menu {
       const opts = def.attachments.filter((a) => ATTACHMENTS[a].slot === slot);
       if (!opts.length) return '';
       return `<div class="slot"><h4>${slot}</h4>
-        <button class="att ${!att[slot] ? 'sel' : ''}" data-gs-att="${slot}" data-gs-val="">None</button>
+        ${slot === 'optic' && def.fixedOptic ? '' : `<button class="att ${!att[slot] ? 'sel' : ''}" data-gs-att="${slot}" data-gs-val="">None</button>`}
         ${opts.map((a) => `<button class="att ${att[slot] === a ? 'sel' : ''}" data-gs-att="${slot}" data-gs-val="${a}">${esc(ATTACHMENTS[a].name)}</button>`).join('')}
       </div>`;
     }).join('');
     const base = computeStats(cur, {});
-    const st = computeStats(cur, att);
     const bar = (label, v, b, max, invert = false, fmt = (x) => x) => {
       const pct = Math.min(100, (v / max) * 100), bp = Math.min(100, (b / max) * 100);
       const better = invert ? v < b : v > b;
@@ -419,6 +420,7 @@ export class Menu {
       return `<span>${label}</span><div class="barbg"><i style="width:${Math.min(pct, bp)}%"></i>${cls ? `<i class="${cls}" style="left:${Math.min(pct, bp)}%;width:${Math.abs(pct - bp)}%"></i>` : ''}</div><span class="sv ${cls}">${fmt(v)}</span>`;
     };
     const burst = st.modes[0] === 'burst';
+    const seconds = (x) => x.toFixed(2) + 's';
     const ttk = [8, 25, 50].map(distance => {
       const { shots, ms } = bodyTTK(st, distance);
       return `<div class="ttk-point"><span>${distance} m</span><span><b>${ms}</b>ms</span><span>${shots} ${shots === 1 ? 'shot' : 'shots'}</span></div>`;
@@ -435,8 +437,10 @@ export class Menu {
         ${bar('Recoil control', 2 - st.vRecoilMul, 2 - base.vRecoilMul, 1.4, false, (x) => Math.round(x * 100) + '%')}
         ${bar('Mobility', st.mobility, base.mobility, 1.1, false, (x) => Math.round(x * 100) + '%')}
         ${bar('Magazine', st.mag, base.mag, 100)}
-        ${bar(st.tube ? 'Per shell' : 'Tac reload', st.tacReload || st.shellReload, base.tacReload || base.shellReload, 6, true, (x) => x.toFixed(2) + 's')}
+        ${bar(st.tube ? 'Per shell' : 'Tac reload', st.tacReload || st.shellReload, base.tacReload || base.shellReload, 6, true, seconds)}
+        ${st.tube ? '' : bar('Empty reload', st.emptyReload, base.emptyReload, 6, true, seconds)}
         ${bar(st.pellets > 1 ? 'Pellet spread' : 'Hip spread', st.pelletSpread ?? st.hipSpread, base.pelletSpread ?? base.hipSpread, 7, true, (x) => x.toFixed(1) + '°')}
+        ${st.pellets > 1 ? '' : bar('ADS spread', st.adsSpread, base.adsSpread, 0.4, true, (x) => x.toFixed(2) + '°')}
       </div><div class="ttk">
         <div class="ttk-label"><span>Ideal body TTK · 100 HP · ${st.modes[0]}${st.pellets > 1 ? ' · all pellets' : ''}</span>
           ${st.modes.length > 1 ? `<span>Also ${st.modes.slice(1).join(' / ')}</span>` : ''}${st.suppressed ? '<span class="sup">Suppressed</span>' : ''}</div>

@@ -5,37 +5,70 @@ import { Character } from '../../src/game/bots/Character.js';
 import { computeStats, WEAPONS } from '../../src/game/weapons/WeaponDefs.js';
 import { inputFixture } from './input_fixture.mjs';
 
-// Previous tactical and empty durations in seconds.
-const previous = {
-  m4: [2.1, 2.7], ak: [2.3, 2.9], scar: [2.2, 2.75], mp5: [1.9, 2.5],
-  vss: [2.1, 2.6], m24: [2.6, 3.2], awm: [2.8, 3.6], rpk: [4.2, 4.8],
-  p226: [1.35, 1.75], m1911: [1.45, 1.85],
-};
 function checkPace(seconds, before, label) {
   const ratio = seconds / before;
   assert(ratio >= 1.10 && ratio <= 1.15, label + ' duration ' + seconds);
 }
 
-const ids = [...Object.keys(previous), 'm870'];
+const ids = Object.keys(WEAPONS);
 const { g, equip } = await inputFixture(ids);
+const { Menu } = await import('../../src/ui/Menu.js');
 const cues = [];
 g.audio.click = () => {};
 g.audio.play = (name, options) => cues.push({ name, ...options });
 for (const w of g.inventory) g._wireWeapon(w);
 
-test('the reload clock drives the first-person pose, sound cues and cancellation boundary', () => {
-  assert.deepEqual(ids.slice().sort(), Object.keys(WEAPONS).sort());
-  for (const [slot, id] of Object.keys(previous).entries()) {
+test('reload time scales with class and magazine size', () => {
+  // Keep the earlier pacing pass on the specialist classes.
+  for (const [id, [tac, empty]] of Object.entries({
+    m24: [2.6, 3.2], awm: [2.8, 3.6], rpk: [4.2, 4.8], p226: [1.35, 1.75], m1911: [1.45, 1.85],
+  })) {
+    checkPace(WEAPONS[id].tacReload, tac, id + ' tactical');
+    checkPace(WEAPONS[id].emptyReload, empty, id + ' empty');
+  }
+  for (const field of ['tacReload', 'emptyReload']) {
+    const duration = (id, magazine) => computeStats(id, { magazine })[field];
+    for (const id of ['m4', 'ak', 'scar']) {
+      assert(duration(id) - duration('mp5') >= 0.45, id);
+      assert(duration(id) - duration('vss') >= 0.25, id);
+      assert(duration(id) > duration('mp5', 'extmag'), id);
+    }
+    for (const id of ['p226', 'm1911']) assert(duration(id) < duration('mp5'));
+    for (const id of ids.filter(id => id !== 'rpk' && !WEAPONS[id].tube)) {
+      assert(duration('rpk') > duration(id, 'extmag'), id);
+    }
+  }
+  const mixed = computeStats('vss', { optic: 'fastmag', muzzle: 'fastmag', magazine: 'extmag' });
+  assert.equal(mixed.att.optic, WEAPONS.vss.fixedOptic);
+  assert.equal(mixed.emptyReload, WEAPONS.vss.emptyReload * 1.2);
+});
+
+test('standard, extended and fast magazines share a clock across both poses, audio and cancellation', () => {
+  const bot = { weaponObj: { matrixWorld: new Matrix4() }, gripLocal: new Vector3(), buttLocal: new Vector3(),
+    boreY: 0, _pouch: out => out.set(1, 0, 0) };
+  for (const [slot, id] of ids.entries()) {
+    if (WEAPONS[id].tube) continue;
+    for (const magazine of [null, 'extmag', 'fastmag']) {
+      if (magazine && !WEAPONS[id].attachments.includes(magazine)) continue;
+      g.inventory[slot].setLoadout({ ...WEAPONS[id].defaults, magazine }, true);
+      checkReload(slot, id, magazine);
+    }
+  }
+
+  function checkReload(slot, id, magazine) {
     const w = equip(slot);
     w.update(w.stats.equip, {});
-    for (const [i, field] of ['tacReload', 'emptyReload'].entries()) {
+    const scale = magazine === 'fastmag' ? 0.75 : magazine === 'extmag' ? 1.2 : 1;
+    assert.equal(w.stats.mag, Math.round(WEAPONS[id].mag * (magazine === 'extmag' ? 1.5 : 1)));
+    const loadout = { primary: 'm4', secondary: 'p226', [w.stats.slot]: id, attachments: { [id]: { magazine } } };
+    const html = Menu.prototype.gunsmithHtml.call({ gsWeapon: id, s: { loadout } });
+    const shown = label => html.split('<span>' + label + '</span>')[1].split('</span>')[0];
+    assert(shown('ADS spread').endsWith(w.stats.adsSpread.toFixed(2) + '°'));
+    assert(w.stats.tacReload < w.stats.emptyReload);
+    for (const field of ['tacReload', 'emptyReload']) {
       const duration = w.stats[field], empty = field === 'emptyReload';
-      checkPace(duration, previous[id][i], id + ' ' + field);
-      for (const magazine of ['fastmag', 'extmag']) {
-        if (!w.stats.attachments.includes(magazine)) continue;
-        const adjusted = computeStats(id, { magazine })[field];
-        assert.equal(adjusted, magazine === 'fastmag' ? duration * 0.75 : duration + 0.3);
-      }
+      assert.equal(duration, WEAPONS[id][field] * scale);
+      assert(shown(empty ? 'Empty reload' : 'Tac reload').endsWith(duration.toFixed(2) + 's'));
       const ammo = empty ? 0 : w.stats.mag - 2, reserve = w.reserve;
       w.ammo = ammo;
       cues.length = 0;
@@ -47,6 +80,8 @@ test('the reload clock drives the first-person pose, sound cues and cancellation
       w.update(0.799 * duration, {});
       g.update(0);
       assert(Math.abs(g.viewmodel.reloading.progress - 0.799) < 1e-8);
+      Character.prototype._reloadHand.call(bot, { weapon: w }, new Vector3(), 1);
+      assert.equal(bot._reloadT, g.viewmodel.reloading.progress);
       w.cancelReload();
       assert.equal(w.state, 'idle');
       assert.equal(w.ammo, ammo);
