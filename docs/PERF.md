@@ -860,6 +860,32 @@ the first zoom with fire culling enabled. The combined waits entering
 Launch through 48 updates took 16.19 and 19.05 s respectively. Draw
 counts diverged after update 4. We left the extra draws out of loading.
 
+The next trial varied the moving particle draws in the scope during
+updates 3–6. Elapsed times below sum the callback gap and the game
+update over the stated inclusive interval, excluding replay setup.
+
+| Moving particles in the opening scope | Updates 6–10 | Updates 3–13 |
+| --- | ---: | ---: |
+| Ordinary rendering | 3.06 s | 6.81 s |
+| Limit these draws to one pixel | 3.17 s | 7.01 s |
+| Omit these draws | 3.03 s | 7.96 s |
+
+Omission reduced the waits into 6 and 7 to 272 and 212 ms. Submissions
+resumed at 7, followed by a 1,936 ms wait into 10. In the one-pixel run,
+none of the affected sprites even intersected the view during 3–6.
+Nearby smoke bounds intersected it in the other two runs. All three used
+the same roster, poses and other scope triangles. Initial ambient
+particles vary between page loads. Omission can erase visible smoke
+and offered no consistent time saving.
+
+We also tried giving every scope refresh independent particle buffers.
+Both trials made 160 temporary JavaScript copies. Binding the copies
+added 850 allocations and 3,045,912 bytes of WebGL data. The wait into
+6 was still 1,220 ms. Updates 3–13 took 7.70 s with shared geometry and
+7.88 s with separate geometry. Both had identical non-particle scope
+draws and triangles, with 70 versus 66 particle draws. The game keeps
+shared buffers.
+
 #### Skipping empty draws
 
 Three r186 fills batch counts during camera culling. Skip the setup of an
@@ -867,12 +893,16 @@ empty draw only after that step, preserving the next camera's detail
 history. A much earlier frustum rejection changed later model selections.
 
 Run `tools/qa/suites/perf_scope_batches.json` with the shared runner.
-Across nine frozen pairs on Low, all 230,400 HDR pixels matched. In one
-run 320 of 551 attempts were empty, seven skipped objects later returned,
-texture bindings fell from 1,762 to 451 and program changes from 318 to
-165. The job alternates which version draws first and checks that an
-interruption restores the renderer. Readback synchronizes the driver.
-Use these comparisons for image correctness and counts only.
+A newly active particle atlas can require a preparation draw before
+culling takes effect. Compare the initial image as well as each warmed
+pair, measuring only the pair. Across nine Low views, all 230,400 HDR
+pixels matched. In one run the wrapper skipped setup on 314 empty
+attempts. Five skipped objects later returned. Both versions issued
+206 draws and 87,121 triangles. Texture bindings fell from 1,730 to
+424 and program changes from 296 to 140. The job alternates the order
+of each pair and checks that an interruption restores the renderer.
+Readback synchronizes the driver. Use these comparisons for image
+correctness and counts only.
 
 A separate instrumented Low replay used seed 11245 with the first move
 at 7 and GPU timers off. The live probe counted program switches, texture,
@@ -1179,6 +1209,22 @@ visible in the comparison. For a spot check, stand at (31, 0.06, 38),
 look above the burning car near (32.93, 2.17, 44.68), turn away and
 return. Individual sparks vary with time. See `fire_visibility.test.mjs`.
 
+The same per-camera check now covers five distant particle systems.
+Across ten alternating pairs, including an elevated view and a triggered
+event, distant draws fell from 34 to 14 on the main camera and from 34
+to 8 in the scope. The combined triangle count fell from 3,964 to 2,412.
+All 322,650 world HDR, 256,000 scope HDR and 1,285,820 final pixels
+matched. Omitting visible smoke changed 5,650 world and 25,600 scope
+pixels. Smoke reappeared twice in the world and three times in the scope.
+These frozen views were warmed before comparison.
+
+In two separate live replays the number of distant draws across 20
+scope refreshes fell from 54 to 4. The first zoom still included local
+smoke. Updates 3–13 took 6.81 s in both runs. Ambient populations varied.
+In a separate Node benchmark with 76–223 active sprites across Low
+and Medium snapshots, the five frustum tests together took a median
+of 0.26–1.73 µs per camera depending on the view.
+
 Rain had the same winding error. The corrected shader caps alpha at
 0.55 when sunlight and lightning combine. Integrating gust velocity
 once per update avoids multiplying each new gust by the full match age.
@@ -1187,6 +1233,29 @@ Adding horizontal wind drift shifted its centre from 32 to 42 pixels.
 Reversing either the rain or the ember triangles lit zero pixels. The
 test also checks a streak travelling toward the camera and the distinct
 near fades for local and distant effects.
+
+Rain and ground splashes share 17 shelter bounds on Depot. Two angled
+roofs use a local footprint within a larger box to leave exposed road
+wet. The tower uses the high edge of its sloping roof. Bounds include
+the existing 0.35 m margin. These masks leave navigation, indoor light
+and dust coverage unchanged. Splashes still occur at ground level only.
+The isolated shader test hides a streak at seven covered positions
+and shows it at five exposed controls. It also checks a splash on
+either side of the angled container and beyond the 9 m fade.
+
+Rejecting fully faded sprites before testing indoor volumes reduces
+the number of box comparisons. At 60% rain, sampling 200,000 uniform
+positions per view with four vertices per sprite gave these estimates
+for all four weather systems. Each check counts one vertex against
+one box, excluding the additional rotated footprint calculation. These
+estimates do not measure GPU time or account for branch divergence.
+
+| Camera position | Preset | Original checks | With shelters and early exits |
+| --- | --- | ---: | ---: |
+| (31.5, 1.65, 3.5) | Low | 9,377 | 7,294 |
+| (31.5, 1.65, 3.5) | Medium | 36,990 | 31,752 |
+| (34.5, 4.5, 0) | Low | 10,627 | 7,526 |
+| (34.5, 4.5, 0) | Medium | 42,490 | 32,460 |
 
 #### Repeated CPU work
 

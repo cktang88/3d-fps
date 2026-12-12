@@ -61,6 +61,13 @@ Its `bootSettings` are applied in a new context before the first page load. A pr
 skips automatic rendering until the suite requests a draw, cannot combine with `lofi`
 and discards its page on completion.
 
+For the Low turn replay with seed 11245 and the first camera move at update 7, submit
+`node tools/qa/submit.mjs perf tools/qa/suites/perf_first_use_buffers.json`.
+It disables GPU timer queries and counts `bufferSubData` calls and bytes for 48 steps.
+Compare the whole opening interval (updates 3–13) and its repeat (27–37).
+Match the roster, poses and visible particle groups. Ambient effects can differ
+because their initialization precedes the match seed.
+
 To compare empty-batch handling in the Low scope view, submit
 `node tools/qa/submit.mjs perf tools/qa/suites/perf_scope_batches.json`.
 The job checks each initial 160×160 image against both passes after particle
@@ -77,8 +84,10 @@ For a physical GPU check, stop the software runner before starting
 `QA_BACKEND=native node tools/qa/runner.mjs` on a desktop with a display. This launches
 one headed worker with normal pacing. It leaves graphics selection to Chromium.
 The launch mode does not verify hardware acceleration. Check `device.gpu.name`,
-`device.gpu.software`, `device.probe`, viewport and output in the result. Treat
-masked or software devices as unverified for hardware comparisons. Keep the tab visible.
+`device.gpu.software`, `device.probe`, `device.internal` and `device.output` in the result.
+The requested viewport is in `job.json`. Confirm hardware WebGL2 acceleration on
+`chrome://gpu` in the same browser. Treat masked or software devices as unverified
+for hardware comparisons. Keep the tab visible.
 Use the same Chromium build, profile and pacing when comparing revisions.
 
 For cold launch checks, `data.script.launch` lists the bot selections, actual WebGL image
