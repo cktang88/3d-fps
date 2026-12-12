@@ -42,20 +42,48 @@ bend. High reaches can use a larger range. The default AK, RPK and M24 support t
 lower arc. The corrected M870 contact check samples movement, both inspection holds,
 zoom and switching away and back. A separate check measures the triangles at the
 VSS, AK, RPK and M24 cuffs, since a straight forearm alone cannot detect twisted skin.
-The angled AK keeps its original cuff fit to preserve clearance. The M24
-support glove follows a slightly lower arc on its way back to avoid clipping.
+The M24 support glove follows a slightly lower arc on its way back to avoid clipping.
+
+The [angled AK close-ups](screenshots/angled-cuff.webp) show the previous sleeve on the
+left and the current one on the right. The rows show idle and the first inspection hold
+with the laser variant. Twisting the palm alone pushed its heel into the model.
+Distributing that rotation across the three sleeve joints instead left the fingers in
+place and reduced the largest change in a cuff triangle's corner from 111° to 74°.
+Across six views at 1088×612, 6,083 visible pixels on severely deformed wrist triangles
+fell to 4,362. This diagnostic counts triangles within 50 mm of the wrist whose edge
+length more than doubles or halves, or whose corner angle changes by over 60°.
+The same test on M24 at rest and the two holds went from 191, 152 and 159 pixels
+to 157, 132 and 122. Some moving frames still show a compressed crease.
 
 The [RPK return sequence](screenshots/return.webp) shows the same three match frames
 before the change on top and after it below. These are 513×316 crops from frames
 235, 238 and 240, counting the first tick as frame zero at 60 Hz. The glove was
 rolling almost 180° against the sleeve. The animation now turns the palm along
 the other arc, taking the wrist around the outside even when a slot change
-interrupts the return. Some twisting remains on earlier interruptions.
+interrupts the return.
+
+The [earlier switch and sidearm comparison](screenshots/hand-contact.webp) uses the
+same match camera and 1088×612 canvas. The left column is `cfa10b2`. The right
+column includes the sleeve and finger corrections. The first two rows show the
+first two frames after a slot switch at tick 214 of 288 at 60 Hz. The sleeve now
+follows the raised palm as the glove clears the foreground mesh. The final two rows
+show the P226 inspection holds. The support thumb's minimum distance to the model
+fell from 9.31 to 0.90 mm at rest. The largest gap during zoom was 1.08 mm.
+The original zoom gap was largely hidden behind the other glove.
+
+The RPK diagnostic compares opaque triangles after posing the hand and projecting
+them into the game camera. It reports visible boundary pixels separately from
+intersections hidden by other geometry. It excludes transparent surfaces, tangencies
+and coplanar triangles. The wide view can still show a crease farther up the sleeve
+as the glove rotates back. This check does not cover finger-to-finger compression.
 
 Run these checks from the repository root in Bash.
 
 ```sh
 node --test --test-concurrency=2 tools/qa/{arm_limits,inspect_arm,high_return,long_grip,m24,m870,vss_cuff,rpk_unwind,paused_portrait}_motion.mjs
+node tools/qa/sidearm_motion.mjs
+node tools/qa/rpk_glove_visibility.mjs --frame 214 --check
+node tools/qa/rpk_glove_visibility.mjs --frame 197 --wide --optic reddot --check
 ```
 
 ### December 2026 gameplay check
