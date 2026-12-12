@@ -6,7 +6,7 @@ import { PRIMARY_LIST, SECONDARY_LIST } from '../../src/game/weapons/WeaponDefs.
 import { inputFixture } from './input_fixture.mjs';
 
 const ids = [...PRIMARY_LIST, ...SECONDARY_LIST];
-const { g, equip, mouse, camera } = await inputFixture(ids);
+const { g, equip, mouse, camera, key } = await inputFixture(ids);
 const view = g.viewmodel.viewCam, models = new GunModels({});
 for (const [id, mesh] of Object.entries(g.viewmodel.models.src)) models._prepGun(id, mesh);
 function resize(aspect) {
@@ -73,5 +73,21 @@ for (const aspect of [5 / 4, 4 / 3, 16 / 9]) {
   tick();
   assert.equal(view.zoom, 1);
   assert.equal(view.fov, 52);
+}
+// The pivot can remain inside while the actual glass clips the right edge.
+for (const [aspect, fov] of [[0.38, 70], [390 / 844, 70], [0.53, 70], [9 / 16, 70], [0.65, 70], [9 / 16, 40]]) {
+  resize(aspect);
+  g.settings.viewmodelFov = fov;
+  tick(35);
+  const lens = rig.aim.lens;
+  key('KeyW', true);
+  for (let frame = 0; frame < 30; frame++) {
+    tick();
+    for (let i = 1; i < lens.geometry.attributes.position.count; i++) {
+      lens.getVertexPosition(i, point).applyMatrix4(lens.matrixWorld).project(view);
+      assert(Math.max(Math.abs(point.x), Math.abs(point.y)) < 1, 'cropped glass at aspect ' + aspect);
+    }
+  }
+  key('KeyW', false);
 }
 console.log('Portrait inspection passed on', ids.length, 'rigs and', samples, 'partial zoom samples.');

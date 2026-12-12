@@ -1262,7 +1262,7 @@ export class ViewModel {
     // without a second, faster movement on the way into inspection.
     if (!rig.sidearm && rig.fp && adsE < 1) {
       const halfHeight = 1 / this.viewCam.projectionMatrix.elements[5];
-      rig.root.position.y -= (1 - adsE) * clamp(halfHeight - 0.56, 0, 0.3) * 0.31;
+      rig.root.position.y -= (1 - adsE) * clamp(halfHeight - 0.56, 0, rig.poseKey === 'vss' ? 0.25 : 0.3) * 0.31;
       if (this._inspectWeight && this.viewCam.zoom < 1 && (rig.poseKey === 'awm' || rig.poseKey === 'm24')) {
         // The tall-screen projection exposes the elbow of these long poses.
         // Follow only the extra height introduced by portrait framing.
@@ -1274,12 +1274,15 @@ export class ViewModel {
     if (offset && rig.fp && adsE < 1) {
       // Taper around the 16:9 composition so a narrow viewport keeps the
       // hand and glass inside its right edge. Zoom always uses its own pose.
-      const width = this.viewCam.aspect * Math.tan((this.game.settings.viewmodelFov ?? 52) * DEG / 2);
+      const fov = this.game.settings.viewmodelFov ?? 52;
+      const width = this.viewCam.aspect * Math.tan(fov * DEG / 2);
       const room = smoothstep(clamp((width - 0.48) / 0.39, 0, 1));
       const carry = push * (1 - adsE) * (1 - sb) * (1 - smoothstep(this.reloadBlend)) ** 2 * (1 - 0.25 * this._inspectWeight);
       // Move the entire silhouette together. Keep the authored direction
       // and tilt, including the diagonal running from the glove to the rear.
-      const inset = rig.poseKey === 'vss' ? -0.02 : 0;
+      // Reserve space for the outer edge of the glass during walking bob.
+      const narrow = Math.max(0, 0.9 - this.viewCam.aspect);
+      const inset = rig.poseKey === 'vss' ? -0.025 - 0.0026 * Math.max(0, fov - 52) * narrow * (1 - 0.88 * this._inspectWeight) : 0;
       rig.root.position.x += carry * THREE.MathUtils.lerp(inset, offset[0], room);
       rig.root.position.y += carry * offset[1] * (0.7 + 0.3 * room);
       if (offset[2]) rig.root.position.z += carry * room * offset[2];
