@@ -599,9 +599,19 @@ export class Bot {
     const p = this.position, t = this.moveTarget;
     const { x, z, nx, nz } = d;
     const depth = (p.x - x) * nx + (p.z - z) * nz;
-    // After release, let one side through first. Stop yielding once
-    // that bot has crossed, changed direction or taken another route.
-    if (release && depth > 0) return null;
+    // Pick the longer queue once on release. Otherwise a follower can
+    // overtake its yielding leader and block the other side of the sill.
+    if (release && this._doorTime > 0) {
+      let balance = 0;
+      for (const peer of this.game.bots) {
+        const a = peer.position, goal = peer.moveTarget;
+        if (!peer.alive || !goal || Math.abs(a.y - p.y) > 0.4) continue;
+        const approach = (a.x - x) * nx + (a.z - z) * nz;
+        if (Math.abs(approach) > 3.5 || Math.abs((a.x - x) * nz - (a.z - z) * nx) > d.w / 2 + 0.3) continue;
+        if (approach * ((goal.x - x) * nx + (goal.z - z) * nz) < 0) balance += Math.sign(approach);
+      }
+      if (balance < 0 ? depth < 0 : depth > 0) return null;
+    }
     const sign = -Math.sign(depth);
     if (Math.abs(depth) < 0.65 || Math.abs(depth) > 1.9) return null;
     if (((t.x - x) * nx + (t.z - z) * nz) * sign < 0.6) return null;
