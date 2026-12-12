@@ -8,6 +8,21 @@ const accuracy = ({ hits, shots }) => (shots ? Math.round(hits / shots * 100) : 
 // The range is untimed. Keep long sessions inside the strip and show exact totals on Tab.
 const rangeTotal = (n) => n >= 1e6 ? Math.floor(n / 1e6) + 'M' : n >= 1e5 ? Math.floor(n / 1e3) + 'K' : String(n);
 
+// Restart feedback without reading layout in the middle of a HUD update.
+// Per-keyframe easing matches the previous CSS timing between stops.
+const ease = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+const hitPulse = [
+  { opacity: 1, transform: 'scale(1.35)', easing: ease },
+  { opacity: 1, transform: 'scale(1)', offset: 0.55, easing: ease },
+  { opacity: 0, transform: 'scale(0.95)' },
+];
+const killPulse = [
+  { opacity: 1, transform: 'scale(1.7)', easing: ease },
+  { transform: 'scale(1.05)', offset: 0.3, easing: ease },
+  { opacity: 1, offset: 0.75, easing: ease },
+  { opacity: 0, transform: 'scale(1)' },
+];
+
 // ---------------------------------------------------------------- medal art
 // Every medal shares one badge silhouette (a clipped shield) so they read as a set; tier sets the
 // colour, the glyph tells you what happened.
@@ -197,7 +212,6 @@ export class HUD {
     this._prepareMinimap(game.level);
     this.hitT = 0;
     this.wedges = new Map();
-    this.lastAmmoKey = '';
     this.resetFrameTiming();
     this.flashV = 0;
     this.ghostHp = 100;
@@ -229,6 +243,10 @@ export class HUD {
     this.el.feed.innerHTML = ''; this.feedRows.length = 0;
     this._medalEl = this._pendingHit = null;
     this.hitT = this.flashV = 0;
+    this._hitPulse?.cancel();
+    this._scorePulse?.cancel();
+    this._refillPulse?.cancel();
+    this._prevWid = undefined; // A new life is not a refill.
     this.el.hit.className = '';
     this._set(this.el.flash, 'fl', 'opacity', '0.000');
     this.el.tallyLines.innerHTML = ''; this.tallyT = 0; this.tallySum = 0; this.el.tally.classList.remove('on');
@@ -262,15 +280,16 @@ export class HUD {
     if (kind) {
       this._pendingHit = null;
       const el = this.el.hit;
-      if (this.hitT > 0) {
-        el.className = '';
-        void el.offsetWidth; // restart the previous animation once at most
-      }
+      this._hitPulse?.cancel();
       el.className = `on ${kind}`;
       this.hitT = kind === 'kill' ? 0.42 : 0.2;
+      this._hitPulse = el.animate(kind === 'kill' ? killPulse : hitPulse, this.hitT * 1000);
     } else if (this.hitT > 0) {
       this.hitT = Math.max(0, this.hitT - dt);
-      if (!this.hitT) this.el.hit.classList.remove('on');
+      if (!this.hitT) {
+        this._hitPulse.cancel();
+        this.el.hit.classList.remove('on');
+      }
     }
   }
 
@@ -312,7 +331,10 @@ export class HUD {
     while (this.el.tallyLines.children.length > 4) this.el.tallyLines.lastChild.remove();
     const t = this.el.tallyTotal;
     t.textContent = `+${this.tallySum}`;
-    t.classList.remove('bump'); void t.offsetWidth; t.classList.add('bump');
+    this._scorePulse?.cancel();
+    this._scorePulse = t.animate([
+      { transform: 'scale(1.35)', filter: 'brightness(1.8)' }, { transform: 'scale(1)' },
+    ], { duration: 350, easing: 'cubic-bezier(0.3, 1.6, 0.5, 1)' });
     this.el.tally.classList.add('on');
   }
 
@@ -361,6 +383,7 @@ export class HUD {
   flashbang(a) { this.flash(a); }
 
   onSpawn() {
+    this._prevWid = undefined;
     const f = this.el.spawnfade;
     f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
     this.ghostHp = 100;
@@ -410,6 +433,51 @@ export class HUD {
     this._set(this.el.breath, 'br', 'transform', `scaleX(${(breath ?? 1).toFixed(3)})`);
   }
 
+  _updateAmmo(w, grenades, range) {
+    const { ammo, mode, stats } = w;
+    const { mag, bullets } = this.el;
+    const cap = stats.mag;
+    this._set(this.el.wname, 'name', 'text', stats.name);
+    this._set(this.el.reserve, 'reserve', 'text', range ? '∞' : w.reserve);
+    if (this._ammoMode !== mode) {
+      this._ammoMode = mode;
+      const pips = mode === 'auto' ? 3 : mode === 'burst' ? 2 : 1;
+      this.el.mode.innerHTML = `${mode.toUpperCase()}<span class="pips">${'<b></b>'.repeat(pips)}</span>`;
+    }
+    if (this._grenades !== grenades) {
+      this._grenades = grenades;
+      this.el.grenades.innerHTML = '<b class="ic frag"></b>'.repeat(grenades) + '<b class="ic frag spent"></b>'.repeat(Math.max(0, 2 - grenades));
+    }
+    const prev = this._prevAmmo;
+    if (prev === ammo && this._ammoCap === cap && this._prevWid === w.id) return;
+    if (prev !== ammo) mag.firstChild.data = ammo;
+    mag.classList.toggle('empty', ammo === 0);
+    mag.classList.toggle('low', ammo > 0 && ammo / cap <= 0.25);
+    this._refillPulse?.cancel();
+    if (this._prevWid === w.id && ammo > prev + 1) {
+      this._refillPulse = mag.animate([
+        { transform: 'translateY(-6px)', opacity: 0.4 }, { transform: 'none', opacity: 1 },
+      ], { duration: 350, easing: ease });
+    }
+
+    // Keep the strip between shots. Only pips crossing the live/spent boundary change.
+    const resized = this._ammoCap !== cap;
+    if (resized) {
+      bullets.innerHTML = cap <= 60 ? '<b></b>'.repeat(cap) : '';
+      bullets.classList.toggle('thin', cap > 30);
+    }
+    if (cap <= 60) {
+      const from = resized ? cap : Math.max(0, Math.min(prev, cap));
+      const to = Math.max(0, Math.min(ammo, cap));
+      for (let i = Math.min(from, to); i < Math.max(from, to); i++) {
+        bullets.children[i].classList.toggle('spent', i >= to);
+      }
+    }
+    this._ammoCap = cap;
+    this._prevAmmo = ammo;
+    this._prevWid = w.id;
+  }
+
   // ---------------------------------------------------------------- per frame
   update(dt) {
     const g = this.game, p = g.player, w = g.currentWeapon;
@@ -438,28 +506,7 @@ export class HUD {
 
     // Ammo.
     if (w) {
-      const reserve = range ? '∞' : w.reserve;
-      const key = `${w.id}|${w.ammo}|${reserve}|${w.modeIndex}|${g.grenades}`;
-      if (key !== this.lastAmmoKey) {
-        const prevAmmo = this._prevAmmo;
-        this.lastAmmoKey = key;
-        this.el.wname.textContent = w.stats.name;
-        this.el.mag.textContent = w.ammo;
-        this.el.reserve.textContent = reserve;
-        const ratio = w.ammo / w.stats.mag;
-        this.el.mag.className = 'mag' + (w.ammo === 0 ? ' empty' : ratio <= 0.25 ? ' low' : '');
-        if (prevAmmo !== undefined && this._prevWid === w.id && w.ammo > prevAmmo + 1) { void this.el.mag.offsetWidth; this.el.mag.classList.add('refill'); }
-        this._prevAmmo = w.ammo; this._prevWid = w.id;
-        const m = w.mode;
-        const pips = m === 'auto' ? 3 : m === 'burst' ? 2 : 1;
-        this.el.mode.innerHTML = `${m.toUpperCase()}<span class="pips">${'<b></b>'.repeat(pips)}</span>`;
-        const cap = Math.min(w.stats.mag, 60);
-        let bh = '';
-        if (w.stats.mag <= 60) for (let i = 0; i < cap; i++) bh += `<b class="${i < w.ammo ? '' : 'spent'}"></b>`;
-        this.el.bullets.innerHTML = bh;
-        this.el.bullets.classList.toggle('thin', cap > 30);
-        this.el.grenades.innerHTML = '<b class="ic frag"></b>'.repeat(g.grenades) + '<b class="ic frag spent"></b>'.repeat(Math.max(0, 2 - g.grenades));
-      }
+      this._updateAmmo(w, g.grenades, range);
       // Low ammo / reload hint under the crosshair.
       let warn = '';
       if (p.alive && w.state !== 'inspect' && w.state !== 'reload' && w.state !== 'equip') {

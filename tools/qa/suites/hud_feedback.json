@@ -1,0 +1,10 @@
+{
+  "tag": "hud_feedback",
+  "match": "tdm",
+  "w": 960,
+  "h": 540,
+  "lofi": true,
+  "fresh": true,
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "scriptFile": "tools/qa/suites/hud_feedback.script.js"
+}

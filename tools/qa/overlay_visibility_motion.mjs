@@ -18,6 +18,9 @@ function element() {
   } };
 }
 const el = new Proxy({}, { get: (o, k) => o[k] ??= element() });
+Object.defineProperty(el.bullets, 'innerHTML', { set(html) { this.children = Array.from(html.matchAll(/<b>/g), element); } });
+el.mag.firstChild = {};
+el.mag.animate = () => ({ cancel() {} });
 g.hud = Object.assign(Object.create(HUD.prototype), {
   game: g, root: element(), el, _cache: {}, _cwOk: true, feedRows: [], wedges: new Map(),
   medalQueue: [], medalT: 0, ghostHp: 100, depotMap: { update() {} }, _updateFps() {}, drawMinimap() {},
@@ -68,11 +71,13 @@ for (const hz of [30, 60, 120, 144, 240]) {
   w.ammo = 1;
   tick(0.1);
   assert.equal(el.ammoWarn.innerHTML, 'LOW AMMO');
+  assert.equal(el.bullets.children.filter(b => !b.classList.contains('spent')).length, 1);
   tap('KeyI'); tick(2.36);
   assert.equal(w.state, 'inspect');
   mouse(2, true); tick(0.5);
   assert(w.state === 'idle' && vm.rig.aim.reticle.visible);
   assert.equal(el.ammoWarn.innerHTML, 'LOW AMMO');
+  assert.equal(el.mag.firstChild.data, 1);
   tap('Digit2'); tick(1);
   assert(g.slot === 1 && vm.rig.aim.reticle.visible);
   tap('Digit1'); tick(1);

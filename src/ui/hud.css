@@ -51,12 +51,8 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #hitmarker .b { transform: rotate(135deg) translateY(-12px); }
 #hitmarker .c { transform: rotate(225deg) translateY(-12px); }
 #hitmarker .d { transform: rotate(315deg) translateY(-12px); }
-#hitmarker.on { animation: hmIn 0.2s var(--ease) forwards; }
 #hitmarker.head i { background: var(--gold); }
 #hitmarker.kill i { background: var(--enemy); width: 3px; height: 14px; top: -7px; left: -1.5px; }
-#hitmarker.kill.on { animation: hmKill 0.42s var(--ease) forwards; }
-@keyframes hmIn { 0% { opacity: 1; transform: scale(1.35); } 55% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.95); } }
-@keyframes hmKill { 0% { opacity: 1; transform: scale(1.7) rotate(0deg); } 30% { opacity: 1; transform: scale(1.05); } 75% { opacity: 1; } 100% { opacity: 0; transform: scale(1); } }
 
 #ammoWarn { position: absolute; left: 50%; top: calc(50% + 46px); transform: translateX(-50%); font: 700 14px var(--font); letter-spacing: 0.22em; color: var(--gold); opacity: 0.9; }
 #ammoWarn.hot { color: var(--enemy); animation: pulse 0.9s ease-in-out infinite; }
@@ -70,7 +66,6 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #tally .head em { font-style: normal; color: var(--gold); font-size: 11px; letter-spacing: 0.2em; border: 1px solid rgba(255, 200, 61, 0.6); padding: 0 4px; }
 #tally .sk, #scoreboard .sk { display: inline-block; width: 11px; height: 11px; background: var(--enemy); clip-path: polygon(50% 0, 100% 35%, 85% 100%, 15% 100%, 0 35%); }
 #tally .total { font: 600 34px/1 var(--font2); color: var(--gold); letter-spacing: 0.02em; }
-#tally .total.bump { animation: bump 0.35s var(--snap); }
 @keyframes bump { 0% { transform: scale(1.35); filter: brightness(1.8); } 100% { transform: scale(1); } }
 #tally .lines { margin-top: 2px; display: flex; flex-direction: column; gap: 1px; }
 #tally .ln { font: 700 13px var(--font); letter-spacing: 0.12em; color: var(--dim); animation: lnIn 0.25s var(--ease); white-space: nowrap; }
@@ -107,8 +102,6 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #ammo .mag { font: 600 64px/0.95 var(--font2); letter-spacing: -0.01em; transition: color 0.2s; }
 #ammo .mag.low { color: var(--gold); }
 #ammo .mag.empty { color: var(--enemy); }
-#ammo .mag.refill { animation: refill 0.35s var(--ease); }
-@keyframes refill { from { transform: translateY(-6px); opacity: 0.4; } }
 #ammo .reserve { font: 600 24px var(--font2); color: var(--dim); }
 #ammo .reserve::before { content: '/'; margin-right: 5px; color: var(--faint); }
 #ammo .bullets { display: flex; gap: 2px; justify-content: flex-end; margin-top: 6px; flex-wrap: wrap-reverse; max-width: 240px; margin-left: auto; }
