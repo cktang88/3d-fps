@@ -142,6 +142,7 @@ async function boot() {
   const retryFrame = event => {
     if (event.repeat || document.hidden || recovery.blocked || game._benchRunning ||
         performance.now() - lastCallback < 5000) return;
+    game.perf?.interrupt?.(); // A lost profile callback can leave rendering disabled.
     lastCallback = Infinity; // Never starve the replacement with more input.
     last = null;
     schedule();

@@ -17,6 +17,7 @@ globalThis.window = {};
 const { Game } = await import('../../src/game/Game.js');
 const { Renderer } = await import('../../src/render/Renderer.js');
 const { AdaptiveQuality } = await import('../../src/render/Adaptive.js');
+const { Perf } = await import('../../src/render/Perf.js');
 const { HUD } = await import('../../src/ui/HUD.js');
 
 test('tab suspension does not advance gameplay or penalize frame pacing', async t => {
@@ -100,7 +101,8 @@ test('a lost wake callback can be replaced without running a second animation lo
   globalThis.cancelAnimationFrame = handle => pending.delete(handle);
   t.mock.method(Game.prototype, 'init', function () {
     this.input = {};
-    this.perf = { timing: { begin() {}, finish() {}, reset() { resets++; } } };
+    this.perf = new Perf(this);
+    this.perf.timing = { begin() {}, finish() {}, reset() { resets++; } };
     this.renderer = { resetFrameTiming() {} };
     this.started = true; this.paused = false;
   });
@@ -151,4 +153,21 @@ test('a lost wake callback can be replaced without running a second animation lo
     assert.deepEqual(calls.slice(-2), [0, 0.016]);
     assert.equal(resets, count, 'keep diagnostics for a long visible gap');
   }
+
+  // The profile and the main loop can both lose their next callback.
+  const { perf } = window.__game;
+  pending.clear();
+  const profile = perf.cpuProfile(2);
+  const abort = t.mock.method(perf, 'interrupt');
+  assert.equal(window.__qaSkipRender, true);
+  pending.clear();
+  now += 5000;
+  events.dispatchEvent(new Event('keydown'));
+  assert.equal(abort.mock.callCount(), 1);
+  await assert.rejects(profile, /profiling interrupted/);
+  assert.equal(window.__qaSkipRender, undefined);
+  assert.equal(window.__qaFixedDt, undefined);
+  assert.equal(resets, count);
+  tick(); tick();
+  assert.deepEqual(calls.slice(-2), [0, 0.016]);
 });
