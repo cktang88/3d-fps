@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GunModels, POSES, RELOAD_PHASES, M, vmTune, VM_TUNE } from './GunModels.js';
 import { FPArms, FP_K, FP_TUNE } from './FPRig.js';
+import { fitSleeves } from './FPSleeves.js';
 import { composeDelta } from './FPAnims.js';
 import { RIFLE_TAC, rifleEmptyKeys, SEAT_E, TPL_SEAT, BOLT_PHASE, PISTOL_TAC, PISTOL_EMPTY, PISTOL_PHASE, INSPECT_RIFLE, INSPECT_PISTOL, sampleKeys, phase } from './ReloadChoreo.js';
 import { Spring, Spring3, damp, clamp, DEG, smoothstep, easeInOutSine, rand } from '../../core/MathUtil.js';
@@ -1150,6 +1151,7 @@ export class ViewModel {
       this._flT = damp(this._flT ?? 0, fl?.thumb ?? rest?.[1] ?? 0, 16, dt);
       this._flI = damp(this._flI ?? 0, fl ? -0.6 * curl : curl, 16, dt);
       rig.fp.setFingers('L', this._flI, this._flC, this._flT);
+      fitSleeves(rig.fp, this.viewCam);
     }
 
     // ---- Muzzle flash ----
