@@ -1356,10 +1356,17 @@ export class ViewModel {
       this._flC = damp(this._flC ?? 0, curl, 16, dt);
       this._flT = damp(this._flT ?? 0, fl?.thumb ?? rest?.[1] ?? 0, 16, dt);
       this._flI = damp(this._flI ?? 0, fl ? -0.6 * curl : curl, 16, dt);
-      rig.fp.setFingers('L', this._flI, this._flC, this._flT);
+      const weight = 1 - (pose?.fade ?? 0);
+      if (rig.sidearm) {
+        // Let the damped fingers follow the palm all the way home. Otherwise
+        // the fingertips keep sliding after the wrist has stopped.
+        const k = (fl?.away ?? 0) * weight;
+        const bend = rest?.[0] ?? 0;
+        rig.fp.setFingers('L', THREE.MathUtils.lerp(bend, this._flI, k),
+          THREE.MathUtils.lerp(bend, this._flC, k), THREE.MathUtils.lerp(rest?.[1] ?? 0, this._flT, k));
+      } else rig.fp.setFingers('L', this._flI, this._flC, this._flT);
       if (s.tube) applyShellGrip(rig, w);
       else {
-        const weight = 1 - (pose?.fade ?? 0);
         poseCarryFingers(rig, (fl?.hold ?? 0) * weight, (fl?.contact ?? 0) * weight);
         if (s.id === 'rpk' && !rig.fp.variant) followRaisedPalm(rig.fp, (fl?.contact ?? 0) * weight);
         if ((s.model === 'ak47' || rig.smgGrip) && fl?.hold > 0 && fl.hold < 1 && !fl.contact) {
@@ -1651,9 +1658,17 @@ export class ViewModel {
     }
     // Keep the open end of the sleeve below the frame as the pistol rolls toward the camera.
     const cant = phase(u, [0, 0.09]) * (1 - phase(u, [0.66, 0.82]));
+    // Clear the near edge on an interrupted handoff. _solveLeft blends
+    // again by (1 - fade), so the arc peaks at 32 mm left, 11 mm toward the camera.
+    const fade = this.reloading?.fade ?? 0;
+    if (fade && hold) {
+      const arc = fade * (1 - fade) * hold / rig.scale;
+      hp.x -= 0.216 * arc;
+      hp.z += 0.072 * arc;
+    }
     this._solveLeft(rig, hp, q, 0.17 * cant);
     const slap = phase(u, [P.insert[0] + 0.04, P.slap[0]]) * (1 - phase(u, P.home));
-    if (away > 0) this._fingerL = { hold, curl: 0.12 * away - 0.22 * slap, thumb: 0.4 * away };
+    if (away > 0) this._fingerL = { hold, away, curl: 0.12 * away - 0.22 * slap, thumb: 0.4 * away };
     if (rig.charging) rig.charging.position.z = rig.chargingHome.z + (empty ? 0.07 * (1 - phase(u, P.slide)) : 0);
   }
 

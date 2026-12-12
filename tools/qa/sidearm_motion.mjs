@@ -28,7 +28,8 @@ for (const slot of [0, 1]) {
   const wrist = new Vector3(), camera = g.viewmodel.viewCam;
   let frames = 0, widestThumb = 0, minIndex = Infinity, maxStep = 0, previous;
   let worstOverlap = 0, sleeveTop = -Infinity;
-  function sample() {
+  let reverseStep = 0;
+  function sample(reversing = false) {
     g.update(dt);
     camera.updateMatrixWorld(true);
     for (const ik of Object.values(rig.fp.ik)) {
@@ -48,7 +49,11 @@ for (const slot of [0, 1]) {
     widestThumb = Math.max(widestThumb, -thumb.min.x);
     minIndex = Math.min(minIndex, index.min.x);
     const tip = support.getCenter(new Vector3());
-    if (previous) maxStep = Math.max(maxStep, tip.distanceTo(previous));
+    if (previous) {
+      if (reversing) reverseStep = Math.max(reverseStep, tip.distanceTo(previous));
+      else maxStep = Math.max(maxStep, tip.distanceTo(previous));
+    }
+    rig.root.worldToLocal(wrist.setFromMatrixPosition(rig.fp.ik.L.hand.matrixWorld)).multiplyScalar(1000 * rig.scale);
     previous = tip;
     frames++;
     return tip;
@@ -96,24 +101,60 @@ for (const slot of [0, 1]) {
       worstOverlap = Math.max(worstOverlap, overlap);
     }
     assert.equal(w.adsT, +zoom);
-    const home = sample();
+    const home = sample(), palm = wrist.clone();
+    function checkReturn(tip) {
+      if (palm.distanceTo(wrist) >= 0.5) return false;
+      // Once the palm is seated, the distal thumb must not keep sliding.
+      assert(tip.distanceTo(home) < 1.5, w.id + ' support thumb slides after the palm returns');
+      return true;
+    }
     for (const empty of [false, true]) {
       w.ammo = empty ? 0 : w.stats.mag - 2;
       tap('KeyR');
       sample();
       assert.equal(w.reloadType, empty ? 'empty' : 'tac');
-      let excursion = 0;
+      let excursion = 0, seated = 0;
       for (let i = 0; i < 240 && w.state === 'reload'; i++) {
-        excursion = Math.max(excursion, sample().distanceTo(home));
+        const tip = sample();
+        excursion = Math.max(excursion, tip.distanceTo(home));
+        if (excursion > 100 && checkReturn(tip)) seated++;
       }
       assert.equal(w.state, 'idle');
-      assert(excursion > 100, w.id + ' support hand did not leave the pose');
+      assert(excursion > 100 && seated > 5, w.id + ' incomplete support return');
       for (let i = 0; i < 60; i++) sample();
       assert(sample().distanceTo(home) < 0.5, w.id + ' support thumb failed to return');
     }
+    if (zoom) continue;
+
+    // Cancel 36% into the animation and reverse the switch 50 ms later.
+    // With a straight return the support index cuts across the moving prop.
+    w.ammo = w.stats.mag - 2;
+    tap('KeyR');
+    sample();
+    assert.equal(w.state, 'reload');
+    const interrupt = Math.floor(0.36 * w.stateDur / dt);
+    for (let i = 1; i < interrupt; i++) sample();
+    assert(wrist.distanceTo(palm) > 150, w.id + ' interruption skipped the reach');
+    tap(slot ? 'Digit1' : 'Digit2');
+    let returned = 0;
+    for (let i = 1; i <= 18; i++) {
+      if (i === 4) tap(slot ? 'Digit2' : 'Digit1');
+      const tip = sample(true);
+      assert(g.viewmodel.rig === rig, w.id + ' reversal did not preserve the rig');
+      if (i >= 4 && i <= 6) {
+        const fade = g.viewmodel.reloading?.fade;
+        assert(fade > 0 && fade < 1, w.id + ' skipped the interrupted handoff');
+        const { gaps } = measureGlove(rig, surface(rig), ['L']);
+        assert(gaps[0] > 6 && gaps[0] < 25, w.id + ' support index did not clear the prop');
+        assert(Math.min(...gaps.slice(1, 4)) < 1, w.id + ' support fingertips lost contact');
+      }
+      if (checkReturn(tip)) returned++;
+    }
+    assert(returned >= 6 && reverseStep < 65, w.id + ' abrupt or incomplete reversal');
   }
   console.log(w.id, frames, 'frames, thumb extent', widestThumb.toFixed(1),
-    'mm, index distance from centre', minIndex.toFixed(1), 'mm, largest support step', maxStep.toFixed(1),
+    'mm, index distance from centre', minIndex.toFixed(1), 'mm, support step', maxStep.toFixed(1),
+    'mm, reversal step', reverseStep.toFixed(1),
     'mm, right glove overlap', worstOverlap.toFixed(2), 'mm');
   assert(worstOverlap < 3, w.id + ' right glove intersects the model');
   assert(widestThumb < 44, w.id + ' thumb projects sideways');
