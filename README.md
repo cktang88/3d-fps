@@ -33,13 +33,14 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
 - First boot picks graphics settings from the GPU (`Renderer.autoQuality`): discrete GPUs get **High + FSR Quality**,
   Apple Silicon and integrated GPUs (Intel Iris/UHD, Radeon APUs) get **Medium + FSR Balanced**, software renderers and
   phones get **Low + FSR Performance**. On Apple GPUs the automatic setting also turns off the viewmodel light probe
-  (a GPU→CPU readback) and the viewmodel shadow pass, which stall Metal's tile-based GPUs. Picking a quality or
-  upscaling mode yourself turns this off.
+  (a GPU→CPU readback) and the viewmodel shadow pass, which stall Metal's tile-based GPUs. Choosing a quality preset
+  disables automatic selection and resets adaptation. Choosing an upscaler only fixes the scaling mode.
 - **Adaptive quality**: while the quality is still automatic, a machine that averages under 30 fps steps one feature
   down at a time (AO → god rays → shadow map → viewmodel probe → bloom → render scale) and shows a toast. It never steps
-  back up by itself; picking a quality in Settings resets it.
+  back up by itself.
 - **Graphics benchmark**: Settings → Video → *Run graphics benchmark*. It replays a fixed 5-view camera tour once per
-  step, turning one feature off per step, and reports frame ms (mean / p95), main-thread ms, GPU ms per pass (where
+  step to compare individual features and preset combinations. It reports mean, p95, p99 and maximum frame
+  times, main-thread time, GPU time per pass (where
   `EXT_disjoint_timer_query_webgl2` exists), draw calls and shader programs. *Copy results* gives a plain-text table
   for bug reports.
 - Budgets and measurements: [`docs/PERF.md`](docs/PERF.md).
@@ -49,11 +50,11 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
 - **[Ironline Depot](docs/depot-routes.svg)** has three main routes through the warehouse, the crane hall
   and the two-storey office. Six entrances connect the two hall wings to the courtyard and side lanes.
   Cross between routes via the western ruins or the eastern yard. Take the ramps over
-  the containers or pass underneath. Hold **M** for the route map, current heading and upper floors.
+  the open container or pass underneath. Hold **M** for the route map, current heading and upper floors.
   Rain, smoke columns and low evening sunlight carry through the compound.
 - **Movement** (Source-style accel/friction): walk, sprint, **tactical sprint** (double-tap Shift, limited stamina),
   crouch, prone, **slide** (crouch while sprinting), jump, **vault** over low cover, **mantle** onto ledges (also from the
-  air), lean Q/E, slow walk (Alt, silent), fall damage. **Full-body awareness**: your own legs and shadow
+  air), lean Q/E, slow walk (Alt), fall damage. **Full-body awareness**: your own legs and shadow
   (`PlayerBody.js`).
 - **Camera feel**: eased recoil kick, trauma-based shake, head bob from mocap-derived curves (`CamCurves.js`), landing
   dip, lean/slide roll, sprint FOV, ADS zoom with zoom-relative sensitivity. *Reduce camera motion* scales it down.
@@ -70,9 +71,9 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   scope, 8x sniper scope with 4x/8x zoom, glint and hold-breath), muzzle (suppressor, compensator, flash hider, brake),
   long/short barrel, vertical/angled grip, bipod, extended/fast mags, tac laser, all with live stat bars and TTK.
 - **First-person presentation**: per-weapon rigs (gloved arms skinned to each gun, built offline in Blender, see
-  [`docs/FP_FRAMING.md`](docs/FP_FRAMING.md)) with an authored rifle animation set (idle, walk, sprint carry, fire,
-  reload, equip), hand-authored reload choreography (`ReloadChoreo.js`) with the magazine in the support hand, IK for
-  the support arm, pistol slide/flip springs, inspect animations.
+  [`docs/FP_FRAMING.md`](docs/FP_FRAMING.md)) use authored clips for idle, walk, equip, holster and reload. Sprint motion
+  follows footfalls. Short impulses drive the firing animation. Timed hand poses and inverse kinematics
+  keep the support hand aligned with moving props during reloads.
 - **Ballistics**: projectile bullets with drop and travel time, damage falloff, headshot/limb multipliers, wall
   penetration through wood / plaster / thin metal, tracers, near-miss whiz and suppression.
 - **Effects**: muzzle flashes with dynamic light, surface-specific impacts (sparks, dust, chips, blood), bullet-hole
@@ -81,7 +82,7 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   A bot can check the last area a teammate saw, but needs its own visual contact to track a player.
   Bots follow the navigation mesh, avoid crowds and can glance away while moving to an objective.
   Animated soldiers use layered upper/lower-body animation, mocap
-  locomotion with foot locking, aim IK and procedural deaths. Four difficulties, 1–8 bots per team.
+  locomotion with foot locking, aim IK and procedural deaths. Four difficulties and team sizes from 1v1 to 8v8.
 - **Modes** include Team Deathmatch (first to 50), Free-For-All (first to 25), and Depot Control (first team to hold the
   courtyard for 45 uncontested seconds). Line-of-sight-aware spawns, kill feed, score tally, medals, UAV killstreak
   at 4, scoreboard, XP and levels, and an end-of-match summary.
@@ -109,7 +110,7 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
 | C / Ctrl | Crouch (toggle; *Hold to crouch* in Settings) · while sprinting: slide |
 | Z | Toggle prone · C rises to a crouch, Space or forward sprint gets up when clear |
 | W + Space near an open window | Vault over the sill in either direction |
-| Alt | Slow walk (silent) |
+| Alt | Slow walk (grounded steps are silent to bots) |
 | Q / E | Lean left / right |
 | R | Reload |
 | B | Cycle fire mode |
@@ -132,7 +133,7 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
   readout, render scale (upscaling off), show FPS, dynamic resolution, adaptive quality, reduce camera motion,
   graphics benchmark, crosshair colour.
 - **Audio**: master volume.
-- **Match**: bot difficulty (Recruit / Regular / Hardened / Veteran), bots per team (1–8), practice mode
+- **Match**: bot difficulty (Recruit / Regular / Hardened / Veteran), team size (1–8 including the player), practice mode
   (invulnerable).
 
 Settings, loadout and career XP are stored in `localStorage` (`ironline.settings`).

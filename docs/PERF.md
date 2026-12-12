@@ -23,6 +23,13 @@ Low/Medium must be meaningfully cheaper (see *Quality presets*).
   * `__perf.top(n)` returns the biggest geometries (tris x instances) and textures (texels).
   * `__perf.loadTimeline()` returns init phase marks (`renderer → physics → assets loaded → level built → ambience → navmesh →
     shaders compiled`) plus a per-resource fetch timeline (Resource Timing).
+  * After a hitch, run `console.table(window.__perf.stalls)` for the last 16 live intervals of at least 50 ms,
+    oldest first. Each row belongs to the frame that just finished. `updateMs` and `renderMs` measure main-thread
+    elapsed time before and during render submission.
+    Scope and probe draws submitted from the first-person update contribute to `updateMs`. `gapMs` measures the wait until the next animation callback.
+    The gap can include browser scheduling and GPU backpressure. Use the benchmark's GPU timers to isolate GPU work.
+    Check `renderScale`, `resized`, `programs` and `programDelta` for coincident resolution or shader changes.
+    History stays in memory. Pauses, hidden tabs, benchmark runs and fixed-step or render-skipping QA interrupt sampling.
 * **QA job** `tools/qa/suites/perf_profile.json` (script `perf_profile.script.js`, 320x180; counts don't depend on
   resolution). Views: courtyard, sun, warehouse, containers, office, scope ADS (SCAR + ACOG), and courtyard with
   `window.__perfLegacy = true` (old shadow-map behaviour, for A/B).
@@ -186,8 +193,10 @@ The table is `QUALITY_PRESETS` in `src/render/Renderer.js` (the source of truth)
 * FP rigs (FP art lead): only the loadout's primary and secondary load before the menu, the rest in the background. AK decimated 110k → 33k. Arms maps are shared. `MeshoptDecoder` is enabled in `Assets` for meshopt-compressed GLBs.
 
 ### Level zoning (for culling)
-`Level.finalize` splits each material batch into zones: one per interior volume (warehouse, office, shed), the
-exterior (`E`), and a global zone for pieces > 30 m. A first attempt with a 24 m grid produced 369 chunks and 1000+ draws.
+`Level.finalize` groups each material by zone. The warehouse, office and shed use `I0`–`I2`. Both transfer hall
+wings share `I3` so a shared material can draw once. Separate lighting, fog and weather bounds keep the road
+between them outdoors. Exterior pieces use `E` and spans over 30 m use the global zone `G`.
+A first attempt with a 24 m grid produced 369 chunks and 1000+ draws.
 Exterior splits cost more draws than they save, so the exterior is one zone.
 
 ### Bugs found and fixed this round
@@ -248,21 +257,57 @@ dynamic res 100%, no visual regressions.
 | **CAS sharpening** with upscaling off (same Sharpness slider; a little stronger while dynamic resolution has dropped). | `Renderer` | |
 | **Dynamic resolution**: either the *Dynamic* upscaling mode or the *Dynamic resolution* option on top of a fixed mode. Floors: 50% of the output with FSR (33% on Retina-class outputs), 55% without. Off under QA / webdriver. | `Renderer._updateDynRes` | see fix #18 for the control loop |
 | **Adaptive quality**: while `qualityAuto` and `adaptiveQuality` are on, < 30 fps over the first ~8 s of live play (after 2 s grace) or any later 10 s window steps one tier down (`ADAPTIVE_STEPS`: AO → god rays → shadow map → probe → bloom → render scale) with a toast. Never steps back up; the level persists; a manual quality pick resets it. Off in QA and during the benchmark. | `src/render/Adaptive.js` | |
-| **Graphics benchmark** (Settings → Video): 5-view tour per step, one feature changed per step (`BENCH_STEPS`), frame ms mean/p95, main-thread ms, GPU ms per pass, draws, program count; *Copy results*. Console: `await __bench.run(__game, { steps: [0, 3] })`. | `src/render/Benchmark.js` | QA smoke: `tools/qa/suites/bench_smoke.json` |
+| **Graphics benchmark** in Settings → Video | `src/render/Benchmark.js` | Five views per step compare individual features and groups. Reports mean, p95, p99 and maximum frame times, main-thread time, GPU time per pass, draws and program count. Run `await __bench.run(__game, { framesPerView: 30, steps: [0, 3] })` to sample 150 frames per step. |
 | **GPU timers** per pass (`EXT_disjoint_timer_query_webgl2`, non-blocking, off by default). | `src/render/GpuTimer.js` | used by the benchmark |
 | **Upload ring** (opt-in, off by default): ring-buffers bone / BatchedMesh indirect data textures so Apple / ANGLE-Metal never rewrites a texture the GPU is still reading. | `src/render/UploadRing.js` | A/B step in the benchmark |
 | **Physics step-skip**: `world.step()` is skipped while no dynamic bodies exist (the player is a KCC; all queries read collider poses directly); one step still runs after colliders change. | `src/core/Physics.js` | ~0.3–0.7 ms/frame saved |
 
 ## Depot revision, December 2026
 
-### Matched High preset render test
+### Live CPU checks
+
+Two fresh Node runs exercised 6v6 team deathmatch at a fixed 60 Hz with one scripted player, 11 bots,
+physics, navigation, animation and ambience. Both prepared character geometry before the match. The table
+counts respawns after initial deployment and measures wall time inside `Game.update`, including the first tick.
+
+| Layout | Simulated time | Updates | Bot respawns | Live LOD jobs | Median | Over 50 ms | Longest update |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Before transfer hall | 339.35 s | 20,361 | 93 | 0 | 1.07 ms | 7 | 123.76 ms |
+| With transfer hall, before sidings | 346.37 s | 20,782 | 97 | 0 | 1.37 ms | 17 | 303.86 ms |
+
+Neither run reproduced a multi-second update stall. The second run's longest update used 48.48 ms of
+main-thread CPU time. The remaining 255.38 ms elapsed off that thread on a busy shared machine. The matches
+and host load differed, so the timings cannot isolate the cost of the hall. These runs skipped rendering,
+audio output and the HUD. They cannot establish browser frame pacing or hardware GPU performance.
+Run `node --test tools/perf/bot_warmup.test.mjs tools/perf/stalls.test.mjs` for the repeatable checks on prepared
+geometry, respawn reuse and long-frame accounting.
+
+### First-use rendering
+
+First-person shader selection depends on the output color space, active lights and whether the pass
+uses a shadow map. Startup prepares the equipped pair on the same linear target used during play. The
+detached model uses the lighting of the scene it will join. When first-person shadows are enabled,
+both models also compile with shadows off for deep shade. This trades some loading time for fewer
+first-use variants. The program-key tests use Three’s own material and light state.
+
+A Chromium software capture at 800×450 on Medium recorded 89 programs when the menu opened. The
+first east view added 26, including character materials and full-screen effects. The north view
+added five, including the blur, copy and god-ray materials. Both views had first-person shadows off.
+Alternating the two slots and forcing sun, shade, sun and shade added two, zero, two and zero.
+The four additional programs were unnamed. The capture included synchronous canvas readback and
+cannot measure the cost of compilation. Test the same path on hardware before drawing conclusions
+about the reported freeze. See [long animation frames](https://developer.chrome.com/docs/web-platform/long-animation-frames)
+and [breaking up browser tasks](https://web.dev/articles/optimize-long-tasks) for trace interpretation.
+
+### Historical High preset render test before the transfer hall and sidings
 
 The reference is `130ac2a`. The two Chromium runs used the same pair of Vite entry files
 (`index-DDWuhrby.js` and `index-DAlHXvGr.js`) and reversed their order on the second run.
 The candidate includes the depot rebuild, bridge, spatial culling, prop LOD, shadow cache and
-single-pass first-person lighting. Later control, bot, UI and material polish is outside this comparison.
+single-pass first-person lighting. These captures used navigation `b74c609d` and visibility `bd873bee`.
+Later changes to the layout, controls, bots, UI and materials are outside this comparison.
 
-| Mean per displayed frame | Reference | Candidate | Change |
+| Mean per rendered frame | Reference | Candidate | Change |
 | --- | ---: | ---: | ---: |
 | Wall time, reference first | 478.32 ms | 427.85 ms | −10.6% |
 | Wall time, candidate first | 539.40 ms | 502.92 ms | −6.8% |
