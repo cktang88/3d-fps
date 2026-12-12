@@ -3,6 +3,7 @@
 // (vite build), then executes queued jobs serially and writes results to tools/qa/results/<id>/.
 // Start once:  node tools/qa/runner.mjs   (keeps running)
 import { chromium } from 'playwright';
+import { browserConfig, needsFreshPage, seedPage } from './browser_config.mjs';
 import { spawnSync } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -29,8 +30,8 @@ http.createServer((req, res) => {
 
 // Rendering backend: headful Chromium on a private Xvfb display with Mesa llvmpipe via ANGLE-GL is ~1.4x faster
 // than headless SwiftShader on this box. Falls back to SwiftShader if Xvfb is unavailable (QA_BACKEND=swiftshader).
-let headless = true, glArgs = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
-if (process.env.QA_BACKEND !== 'swiftshader' && fs.existsSync('/usr/bin/Xvfb')) {
+const { backend, paced, ...options } = browserConfig(process.env, fs.existsSync('/usr/bin/Xvfb'));
+if (backend === 'llvmpipe') {
   const { spawn } = await import('node:child_process');
   const disp = ':' + (90 + (PORT % 9));
   const xvfb = spawn('/usr/bin/Xvfb', [disp, '-screen', '0', '1920x1080x24', '-nolisten', 'tcp'], { stdio: 'ignore', detached: false });
@@ -38,19 +39,12 @@ if (process.env.QA_BACKEND !== 'swiftshader' && fs.existsSync('/usr/bin/Xvfb')) 
   await new Promise((r) => setTimeout(r, 800));
   process.env.DISPLAY = disp;
   process.env.GALLIUM_DRIVER = 'llvmpipe';
-  headless = false;
-  glArgs = ['--use-gl=angle', '--use-angle=gl'];
 }
 // Prefer the configured cloud image. Playwright resolves its bundled browser when
 // neither an explicit location nor a system installation is available.
 const executablePath = process.env.QA_CHROMIUM ||
   ['/opt/pw-browsers/chromium', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(file => fs.existsSync(file));
-// Throughput jobs skip pacing. Keep Chromium's own pacing for live latency traces.
-const paced = process.env.QA_PACED === '1';
-const launchOpts = {
-  executablePath, headless,
-  args: [...glArgs, '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', ...(paced ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit']), '--disable-domain-blocking-for-3d-apis'],
-};
+const launchOpts = { executablePath, ...options };
 let browser = null, launching = null;
 // Self-healing browser: relaunch if Chromium dies (e.g. renderer OOM-killed by the container memory cap).
 async function ensureBrowser() {
@@ -59,16 +53,15 @@ async function ensureBrowser() {
     warm.clear();
     browser = await chromium.launch(launchOpts);
     browser.on('disconnected', () => { log('browser disconnected'); });
-    launching = null;
     return browser;
-  })();
+  })().finally(() => { launching = null; });
   return launching;
 }
 
 // On shutdown stop claiming at once; in-flight jobs stay in running/ and are re-queued by the next start.
 let shuttingDown = false;
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => { shuttingDown = true; log('shutting down'); setTimeout(() => process.exit(0), 50); await browser?.close().catch(() => {}); process.exit(0); });
-log('browser backend:', headless ? 'swiftshader (headless)' : 'llvmpipe (Xvfb ' + process.env.DISPLAY + ')');
+log('browser backend:', backend, paced ? '(paced)' : '(uncapped)');
 
 function build() {
   // Each snapshot gets its own directory so in-flight jobs keep a consistent build.
@@ -82,14 +75,12 @@ function build() {
 }
 
 // Warm page pool: one loaded game per worker, reused across jobs on the same build snapshot.
-const warm = new Map(); // worker -> { page, stamp, W, H, sink, lofi }
+const warm = new Map(); // worker -> { page, stamp, W, H, sink, isolated }
 const current = new Map(); // worker -> page currently in use (also while still loading)
-// A lofi boot changes the stored settings and renderer resources for the whole page.
-const needsFreshPage = (job) => job.fresh || job.lofi;
 async function getPage(worker, job, buildInfo, result) {
   const W = job.w || 960, H = job.h || 540;
   let w = warm.get(worker);
-  const reusable = w && !w.lofi && !needsFreshPage(job) && w.stamp === buildInfo.stamp && w.W === W && w.H === H && !w.page.isClosed();
+  const reusable = w && !w.isolated && !needsFreshPage(job) && w.stamp === buildInfo.stamp && w.W === W && w.H === H && !w.page.isClosed();
   if (reusable) {
     w.sink.result = result;
     const ok = await w.page.evaluate(() => {
@@ -111,6 +102,19 @@ async function getPage(worker, job, buildInfo, result) {
   if (w) { await w.page.close().catch(() => {}); warm.delete(worker); }
   const page = await (await ensureBrowser()).newPage({ viewport: { width: W, height: H } });
   current.set(worker, page);
+  try {
+    const sink = await bootPage(page, job, buildInfo, result);
+    warm.set(worker, { page, stamp: buildInfo.stamp, W, H, sink, isolated: needsFreshPage(job) });
+    return page;
+  } catch (error) {
+    // runJob has no page reference yet. Release this context even if navigation failed.
+    if (current.get(worker) === page) current.delete(worker);
+    await page.close().catch(() => {});
+    throw error;
+  }
+}
+
+async function bootPage(page, job, buildInfo, result) {
   page.setDefaultTimeout(300000);
   const sink = { result };
   const CTX_LOST = /CONTEXT_LOST_WEBGL|context could not be created|Could not create a WebGL context|WebGL context was lost|caused context loss|QA: WebGL CONTEXT LOST/i;
@@ -123,20 +127,19 @@ async function getPage(worker, job, buildInfo, result) {
   // Surface context loss from the page itself (three only logs it lazily).
   await page.addInitScript(() => { addEventListener('webglcontextlost', () => console.error('QA: WebGL CONTEXT LOST (webglcontextlost event)'), true); });
   // Seed the isolated Playwright context before the game allocates shadows and compiles shaders.
-  if (job.lofi) await page.addInitScript(() => {
-    localStorage.setItem('ironline.settings', JSON.stringify({
-      quality: 0, qualityAuto: false, adaptiveQuality: false, adaptiveLevel: 0,
-      renderScale: 0.5, dynamicRes: false, upscaling: 'off', upscalingAuto: false,
-    }));
-  });
+  await seedPage(page, job);
   page.on('pageerror', (e) => sink.result?.logs.push('[pageerror] ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 3).join(' | ')));
   const t0 = Date.now();
   await page.goto(`http://localhost:${PORT}/${buildInfo.stamp}/`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__game?.menu, null, { timeout: 480000 });
-  await page.evaluate(() => { window.__qaSettings0 = structuredClone(window.__game.settings); });
+  await page.waitForFunction(() => !!window.__game?.menu ||
+    document.querySelector('#loading .msg')?.textContent.startsWith('Failed to load:'), null,
+  { timeout: 480000, polling: 100 });
+  await page.evaluate(() => {
+    if (!window.__game?.menu) throw Error(document.querySelector('#loading .msg')?.textContent || 'Game boot failed');
+    window.__qaSettings0 = structuredClone(window.__game.settings);
+  });
   result.loadMs = Date.now() - t0;
-  warm.set(worker, { page, stamp: buildInfo.stamp, W, H, sink, lofi: !!job.lofi });
-  return page;
+  return sink;
 }
 
 async function runJob(job, buildInfo, worker = 0) {
@@ -144,6 +147,7 @@ async function runJob(job, buildInfo, worker = 0) {
   fs.mkdirSync(dir, { recursive: true });
   const result = { id: job.id, owner: job.owner, startedAt: new Date().toISOString(), build: { ms: buildInfo.ms }, shots: [], logs: [], data: {} };
   if (!buildInfo.ok) { result.error = 'BUILD FAILED'; result.build.out = buildInfo.out; return result; }
+  if (job.lofi && job.bootSettings) return { ...result, error: 'Choose either lofi or bootSettings' };
   result._verbose = !!job.verbose;
   let page;
   try {
@@ -203,7 +207,14 @@ async function runJob(job, buildInfo, worker = 0) {
       }
       return data;
     }, { n, v });
-    await page.evaluate(() => { window.__qaSkipRender = true; window.__game.renderer.applySettings?.(); });
+    result.device = await page.evaluate(() => {
+      window.__qaSkipRender = true;
+      const r = window.__game.renderer;
+      r.applySettings?.();
+      // Even a native launch can fall back to software. Record what the game actually saw.
+      return { gpu: r.gpuInfo, internal: r.internalSize, output: r.outputSize, upscaling: r.upscaling,
+        preset: r.features?.name, probe: r.features?.probe, visible: !document.hidden };
+    });
     if (job.setup) await page.evaluate(job.setup);
     if (job.match !== false) {
       await page.evaluate(async (mode) => { const g = window.__game; g.menu.close(); await g.startMatch(mode); g.paused = false; }, job.match || 'tdm');
@@ -239,7 +250,11 @@ async function runJob(job, buildInfo, worker = 0) {
   // A lost / uncreatable WebGL context makes every later shader "fail": report the real cause loudly.
   if (result.contextLost) result.error = `WEBGL CONTEXT LOST - results invalid (${result.contextLost})` + (result.error ? ' | ' + result.error : '');
   // Discard isolated contexts so later art reviews always start with their normal settings.
-  if (result.error || needsFreshPage(job)) { await page?.close().catch(() => {}); warm.delete(worker); }
+  if (page && (result.error || needsFreshPage(job))) {
+    if (current.get(worker) === page) current.delete(worker);
+    if (warm.get(worker)?.page === page) warm.delete(worker);
+    await page.close().catch(() => {});
+  }
   delete result._verbose;
   result.finishedAt = new Date().toISOString();
   return result;
@@ -249,7 +264,7 @@ const RUN = path.join(Q, 'running');
 fs.mkdirSync(RUN, { recursive: true });
 // Re-queue jobs that were in flight when a previous runner stopped.
 for (const f of fs.readdirSync(RUN)) fs.renameSync(path.join(RUN, f), path.join(REQ, f));
-const WORKERS = +(process.env.QA_WORKERS || 2);
+const WORKERS = backend === 'native' ? 1 : +(process.env.QA_WORKERS || 2);
 let buildInfo = null, buildAt = 0, building = null;
 // Rebuild only when game sources/assets changed since the last snapshot (keeps warm pages valid).
 function sourcesChangedSince(t) {
@@ -438,7 +453,7 @@ async function worker(n) {
     // menu means the browser/GPU process is wedged: recycle it in both cases.
     if (!r.contextLost && !r.loadMs && /waitForFunction: Timeout/.test(r.error || '')) r.contextLost = 'boot timeout (browser wedged?)';
     if (r.contextLost) { log(`[w${n}] WebGL context lost in`, job.id, '- recycling browser'); warm.clear(); await browser?.close().catch(() => {}); browser = null; }
-    r.browser = { backend: headless ? 'swiftshader' : 'llvmpipe', paced };
+    r.browser = { backend, paced };
     fs.writeFileSync(path.join(RES, job.id, 'result.json'), JSON.stringify(r, null, 2));
     fs.unlinkSync(fp);
     log(`[w${n}] done`, job.id, r.error ? 'ERROR ' + r.error.split('\n')[0] : 'ok', `${Math.round((Date.parse(r.finishedAt) - Date.parse(r.startedAt)) / 1000)}s`);

@@ -38,7 +38,25 @@ For first-use timing, start one runner with `QA_PACED=1 QA_WORKERS=1 node tools/
 and submit `node tools/qa/submit.mjs perf tools/qa/suites/perf_first_use.json` from another shell.
 This leaves Chromium's standard frame pacing enabled. Check `browser.paced` and `browser.backend`
 in the result. The usual runner disables both vsync and the frame rate limit for throughput.
-Comparisons must use the same pacing, settings and backend. See [the replay notes](../docs/PERF.md#cold-start-and-live-stalls).
+For a controlled Low run use `tools/qa/suites/perf_first_use_low.json` in the same command.
+Its `bootSettings` are applied in a new context before the first page load. A profile job
+skips automatic rendering until the suite requests a draw, cannot combine with `lofi`
+and discards its page on completion.
+
+For a physical GPU check, stop the software runner before starting
+`QA_BACKEND=native node tools/qa/runner.mjs` on a desktop with a display. This launches
+one headed worker with normal pacing. It leaves graphics selection to Chromium.
+The launch mode does not verify hardware acceleration. Check `device.gpu.name`,
+`device.gpu.software`, `device.probe`, viewport and output in the result. Treat
+masked or software devices as unverified for hardware comparisons. Keep the tab visible.
+Use the same Chromium build, profile and pacing when comparing revisions.
+
+In `data.script.frames`, compare the waits before frames 4 and 28, just after the two
+zoom transitions. `heartbeatTicks` counts opportunities for a 25 ms page timer to run
+between callbacks. Discard samples with `hidden` set. Zero ticks can mean a short wait
+or timer throttling. The timer cannot measure GPU duration. Keep `gapMs`, `setupMs`
+and `updateMs` separate. These are controlled replays with randomized bot choices.
+See [the replay notes](../docs/PERF.md#cold-start-and-live-stalls).
 
 **How the runner works** (`runner.mjs`):
 

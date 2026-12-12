@@ -33,8 +33,8 @@ test('screenshots hold the requested frame and restore updates even after a time
     async close() {},
   };
   const ctx = createContext({
-    __game: game, getPage: () => page, path, RES: '.', fs: { mkdirSync() {} },
-    warm: new Map(), needsFreshPage: () => false, console, performance,
+    __game: game, document: { hidden: false }, getPage: () => page, path, RES: '.', fs: { mkdirSync() {} },
+    warm: new Map(), current: new Map(), needsFreshPage: () => false, console, performance,
     // main.js queues its update before the runner's callback on every frame.
     requestAnimationFrame: done => queueMicrotask(() => { game.update(ctx.__qaFixedDt); done(); }),
   });
