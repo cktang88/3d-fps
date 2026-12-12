@@ -12,6 +12,45 @@ They were measured on a 10% grid. The images are not redistributed: fetch them a
 `https://store.steampowered.com/api/appdetails?appids=<id>&filters=screenshots`. Measurements are given as % of screen width (x, from the left) and height (y, from the top), with the
 crosshair at (50%, 50%).
 
+### Wrist and cuff follow-up
+
+In [six close-ups from a match](screenshots/wrists.webp), the left column shows the
+previous poses. The right column shows the new poses. The order is M4, AK, VSS, M24, M24
+first inspection hold and M870. The second hold in the table was measured separately.
+Each cell uses the same 620×314 region of a 1088×612 Chromium
+frame at Medium. The camera, spawn location and look direction are held constant.
+Lighting and the match clock can vary between captures. The image uses the game
+canvas so that HUD text does not cover the sleeve.
+
+The M4 already had a nearly straight visible support wrist. The strongest changes
+are on the M24 and VSS. The pose checks measure both the joint angle and its
+projection through the actual view camera. They use the portion of the forearm
+nearest the wrist so the projected direction remains valid when the elbow is behind
+the camera. The following measurements are from stationary gameplay at 16:9 with
+the default 52° vertical foreground angle. They describe the projected turn between
+the forearm and the middle knuckle direction, rounded to the nearest degree.
+
+| Pose | Previous | Updated |
+| --- | ---: | ---: |
+| AK at rest | 33° | 18° |
+| VSS at rest | 42° | 20° |
+| M24 at rest | 56° | 19° |
+| M24 second inspection hold | 60° | 19° |
+
+Both arms follow the glove direction within separate limits for flexion and sideways
+bend. High reaches can use a larger range. The default AK, RPK and M24 support thumbs have a
+lower arc. The corrected M870 contact check samples movement, both inspection holds,
+zoom and switching away and back. A separate check measures the triangles at the
+VSS, AK, RPK and M24 cuffs, since a straight forearm alone cannot detect twisted skin.
+The angled AK keeps its original cuff fit to preserve clearance. The M24
+support glove follows a slightly lower arc on its way back to avoid clipping.
+
+Run these checks from the repository root in Bash.
+
+```sh
+node --test --test-concurrency=2 tools/qa/{arm_limits,inspect_arm,high_return,long_grip,m24,m870,vss_cuff,paused_portrait}_motion.mjs
+```
+
 ### December 2026 gameplay check
 
 [Gameplay comparison](screenshots/carry.webp) shows the previous poses on the left and the revised poses
@@ -37,7 +76,7 @@ unit kept that direction, the roll and the camera controls intact. The camera-sp
 by default on 16:9. The resting foreground uses 52° vertical. Portrait uses a wider effective
 foreground angle, capped at 90°, and smoothly restores the original projection during zoom.
 
-The pose solver measures wrist flexion and lateral bend separately from the knuckle positions.
+This earlier version of the pose solver measures wrist flexion and lateral bend separately from the knuckle positions.
 It solves both arms while the hands keep their authored contacts. The M24 also has a new right-hand
 rest transform and local thumb and index corrections. Skinning can still stretch at the sleeve
 opening on an extreme reach. Check the rendered silhouette as well as bone-to-bone distances.
@@ -59,7 +98,7 @@ previous usable projection. The renderer limits each output dimension to the max
 
 | | Value | Notes |
 |---|---|---|
-| Viewmodel camera | **vertical FOV 52°** (85° horizontal at 16:9), near 0.01 m | Separate pass. Independent of the world FOV (default 100° horizontal). The menu "Viewmodel FOV" slider moves it from 40° to 70°. |
+| Viewmodel camera | **vertical FOV 52°** (82° horizontal at 16:9), near 0.01 m | Separate pass. Independent of the world FOV (default 100° horizontal). The menu "Viewmodel FOV" slider moves it from 40° to 70°. |
 | ADS | viewmodel vFOV drops 10° (`Weapon.vmAdsFovDrop`) | The world camera zooms by the optic magnification |
 | Scale | guns and arms at **real size** (rig GLBs are authored at K = 2 x real; WeaponRoot scale = 1/K) | The hands are 0.18 m from wrist to index tip; every gun matches its real length |
 
@@ -92,7 +131,7 @@ Pistols tip up and in toward the chest.
 These numbers were measured in headless Blender from `Animations/Animations_Assault_Rifle.blend`
 (`tools/blender/extract_template_anims.py`). In the template the camera is CHILD_OF the `head` bone, the weapon follows
 `ik_hand_gun`, it runs at 30 fps, and the gun is a 0.75 m AAC Honey Badger. The listing assumes UE's 90° horizontal
-FOV, which is close to our viewmodel vFOV 52° (85° horizontal at 16:9).
+FOV, which is close to our viewmodel vFOV 52° (82° horizontal at 16:9).
 
 | Pose | Grip (`ik_hand_gun`) relative to the eye: right / forward / down (cm) | Gun orientation | Screen (vFOV 52°) |
 |---|---|---|---|
