@@ -52,7 +52,8 @@ export class Audio {
     this._muffleHold = Math.max(0, (this._muffleHold || 0) - dt);
     const transient = this._muffleHold > 0 ? this._muffleShock : (this._muffleShock = Math.max(0, (this._muffleShock || 0) - dt * 0.6));
     const m = Math.max(level, transient || 0);
-    if (Math.abs(m - this._muffle) < 0.005) return;
+    // Let the effect expire with the simulation even if the audio clock stops.
+    if (!this.running || Math.abs(m - this._muffle) < 0.005) return;
     this._muffle = m;
     const f = 20000 * Math.pow(350 / 20000, Math.min(1, m));
     this.muffleLP.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.05);
@@ -60,7 +61,7 @@ export class Audio {
 
   /** Concussion: muffle + tinnitus ring, scaled by intensity 0..1. */
   concussion(k) {
-    if (!this.ctx || k <= 0.05) return;
+    if (!this.running || k <= 0.05) return;
     this._muffleShock = Math.max(this._muffleShock || 0, Math.min(0.95, k));
     this._muffleHold = 0.35 + k * 0.6;
     if (k > 0.35) {
@@ -78,7 +79,22 @@ export class Audio {
 
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
 
-  resume() { this.ctx?.state === 'suspended' && this.ctx.resume(); }
+  // A stopped audio clock still accepts sources and scheduled parameters.
+  // Drop new events before building their graphs so they cannot pile up.
+  get running() { return this.ctx?.state === 'running'; }
+
+  async resume() {
+    const state = this.ctx?.state;
+    if (this._resuming || (state !== 'suspended' && state !== 'interrupted')) return;
+    this._resuming = true;
+    try {
+      await this.ctx.resume();
+    } catch {
+      // Keep gameplay available and allow another gesture to retry.
+    } finally {
+      this._resuming = false;
+    }
+  }
 
   _noiseBuffer(sec) {
     const b = this.ctx.createBuffer(1, this.ctx.sampleRate * sec, this.ctx.sampleRate);
@@ -121,7 +137,7 @@ export class Audio {
   has(name) { return this.buffers.has(name); }
 
   updateListener(camera) {
-    if (!this.ctx) return;
+    if (!this.running) return;
     camera.getWorldPosition(this.listener.pos);
     camera.getWorldDirection(this.listener.fwd);
     const L = this.ctx.listener, p = this.listener.pos, f = this.listener.fwd;
@@ -177,7 +193,7 @@ export class Audio {
   }
 
   play(name, { pos = null, volume = 1, pitch = 1, pitchVar = 0.06, reverb, ref, rolloff, when = 0, actionActive = null } = {}) {
-    if (!this.ctx) return null;
+    if (!this.running) return null;
     const list = this.buffers.get(name);
     if (!list) return null;
     const buffer = list[(Math.random() * list.length) | 0];
@@ -225,6 +241,14 @@ export class Audio {
       }
     }
     if (!this._heldActions.length) return;
+    if (!this.running) {
+      // Only cues explicitly paused with the match may survive an interruption.
+      // A change of action during the outage still cancels its old cues.
+      for (let i = this._heldActions.length - 1; i >= 0; i--) {
+        if (!this._heldActions[i].actionActive()) this._heldActions.splice(i, 1);
+      }
+      return;
+    }
     for (const { buffer, rate, output, when, actionActive } of this._heldActions) {
       if (actionActive()) this._playSample(buffer, rate, output, when, actionActive);
     }
@@ -274,7 +298,7 @@ export class Audio {
    * Procedural gunshot. profile: { punch (Hz), crack (Hz), body, tail, mech, suppressed, volume }
    */
   gunshot(profile, pos = null) {
-    if (!this.ctx) return;
+    if (!this.running) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     const sup = profile.suppressed;
     const out = this._out(pos, (profile.volume ?? 1) * (sup ? 0.35 : 1), {
@@ -317,7 +341,7 @@ export class Audio {
 
   // Short metallic foley: magazine out/in, bolt, etc.
   click(type = 'mag', pos = null, vol = 1) {
-    if (!this.ctx) return;
+    if (!this.running) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     const presets = {
       magOut: [[900, 4, 0.08, 0.5], [2600, 8, 0.03, 0.35]],
@@ -343,7 +367,7 @@ export class Audio {
   }
 
   footstep(pos, surface = 'concrete', vol = 1) {
-    if (!this.ctx) return;
+    if (!this.running) return;
     if (this.has('step_' + surface)) return this.play('step_' + surface, { pos, volume: vol, reverb: 0.1, ref: 2 });
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     const out = this._out(pos, vol * 0.5, { reverb: 0.08, ref: 2 });
@@ -358,7 +382,7 @@ export class Audio {
   }
 
   impact(pos, surface = 'concrete') {
-    if (!this.ctx) return;
+    if (!this.running) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     const out = this._out(pos, 0.7, { reverb: 0.2, ref: 2, rolloff: 1.4 });
     const f = { concrete: 2200, metal: 3800, wood: 900, dirt: 600, flesh: 400, glass: 5000 }[surface] || 2000;
@@ -375,7 +399,7 @@ export class Audio {
 
   // Supersonic crack + whizz when a round passes near the listener.
   whiz(pos) {
-    if (!this.ctx) return;
+    if (!this.running) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     const out = this._out(pos, 0.5, { reverb: 0.05, ref: 1 });
     const n = this._noiseSrc(t, 0.15);
@@ -386,7 +410,7 @@ export class Audio {
   }
 
   ui(type) {
-    if (!this.ctx) return;
+    if (!this.running) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     const out = this._out(null, 1, { reverb: 0 });
     const tone = (f, at, d, a, wave = 'sine') => {
@@ -427,7 +451,7 @@ export class Audio {
 
   /** Low-health heartbeat (lub-dub). */
   heartbeat(vol = 1) {
-    if (!this.ctx) return;
+    if (!this.running) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     const out = this._out(null, 0.5 * vol, { reverb: 0 });
     for (const [off, f, a] of [[0, 62, 1], [0.16, 54, 0.7]]) {
@@ -439,7 +463,7 @@ export class Audio {
   }
 
   explosion(pos) {
-    if (!this.ctx) return;
+    if (!this.running) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     // Sampled crunch + low-frequency boom, with the synth layer as a long tail.
     this.play('expl_crunch', { pos, volume: 1.6, pitch: 0.8, pitchVar: 0.08, reverb: 0.7, ref: 12, rolloff: 0.6 });

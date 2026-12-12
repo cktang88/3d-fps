@@ -31,6 +31,7 @@ class AudioNode {
   stop() {}
 }
 class AudioContext {
+  state = 'running';
   sampleRate = 100;
   currentTime = 0;
   destination = new AudioNode();

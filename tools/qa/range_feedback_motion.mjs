@@ -8,7 +8,7 @@ const { g, p, tap } = await inputFixture(['m4']);
 const { Renderer } = await import('../../src/render/Renderer.js');
 const noop = () => {}, rings = [];
 const ctx = {
-  currentTime: 0,
+  state: 'running', currentTime: 0,
   createOscillator() {
     const o = { frequency: {}, connect(n) { this.gain = n.gain; return n; },
       start: noop, stop(at) { this.end = at; } };

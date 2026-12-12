@@ -15,7 +15,10 @@ export class AmbAudio {
   }
 
   _init() {
-    if (this.ready || !this.audio.ctx || !this.audio._noise) return this.ready;
+    // Even initialized graphs must leave the frozen clock alone. The wind,
+    // fire and rain loops resume in place when the context starts again.
+    if (!this.audio.running) return false;
+    if (this.ready || !this.audio._noise) return this.ready;
     const ctx = (this.ctx = this.audio.ctx);
     this.bus = ctx.createGain();
     this.bus.gain.value = 0.9;
@@ -229,6 +232,7 @@ export class AmbAudio {
     }
     const self = this;
     v.set = (time, pos, vel) => {
+      if (!self.audio.running) return;
       // Keep emission history; we hear the position the sound was emitted from (retarded time).
       v.history.push({ time, x: pos.x, y: pos.y, z: pos.z, vx: vel.x, vy: vel.y, vz: vel.z });
       const L = self.audio.listener.pos;

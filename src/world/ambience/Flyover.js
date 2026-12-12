@@ -244,6 +244,8 @@ export class Flyover {
     const yaw = Math.atan2(tan.x, tan.z);
     // Fade in/out at the ends of the path (far beyond the fog anyway).
     const fade = Math.min(1, A.u * 12, (1 - A.u) * 12);
+    // A flight may have started while the browser had audio suspended.
+    if (!A.voice && A.u < 1) A.voice = this.amb.audio.vehicle(A.kind);
     if (A.voice) { A.voice.fade = fade; A.voice.set(this.time, p, vel); }
     if (A.kind === 'heli') {
       const h = this.heli;

@@ -18,7 +18,7 @@ let shells = 0, navSteps = 0;
 const cues = [];
 const audio = g.audio = Object.assign(new Audio(0), g.audio, {
   click: noop, ui: noop, impact: noop, footstep: noop, _out: noop,
-  ctx: { currentTime: 0, createBufferSource() {
+  ctx: { state: 'running', currentTime: 0, createBufferSource() {
     const source = Object.assign(new EventTarget(), {
       connect: noop, playbackRate: {}, start(at) { this.at = at; }, stop() { this.stopped = true; },
     });
