@@ -76,6 +76,14 @@ export function propLevels(full) {
   return levels;
 }
 
+// The depot's static instance IDs are dense. When PVS hides every instance,
+// reject the batch before Three uploads its geometry and two data textures.
+function intersectsPropBatch(frustum) {
+  if (!frustum.intersectsObject(this)) return false;
+  for (let i = 0; i < this.instanceCount; i++) if (this.getVisibleAt(i)) return true;
+  return false;
+}
+
 /** Select against the actual render camera, including the narrower, separate scope camera. */
 export function propBatch(full, material, matrices, casts) {
   const levels = propLevels(full);
@@ -84,6 +92,7 @@ export function propBatch(full, material, matrices, casts) {
   const bm = new THREE.BatchedMesh(matrices.length, vertices, indices, material);
   const ids = levels.map(l => bm.addGeometry(l.geo));
   for (const m of matrices) bm.setMatrixAt(bm.addInstance(ids[0]), m);
+  bm.intersectsFrustum = intersectsPropBatch;
   bm.castShadow = casts;
   bm.receiveShadow = true;
   if (casts) {
