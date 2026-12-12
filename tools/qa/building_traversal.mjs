@@ -26,6 +26,7 @@ function checkEye(eye) {
 physics.step(1 / 60);
 const windows = level.windows.filter((w) => w.vaultable);
 const groundWindows = windows.filter((w) => w.y0 === 0);
+const narrowDoors = level.doors.filter((d) => d.w <= 1.7);
 const stairs = level.stairsAudit;
 const ramps = stairs.filter((s) => s.ramp);
 assert(level.doors.length >= 27 && windows.length >= 22 && stairs.length >= 6 && ramps.length === 2,
@@ -73,13 +74,19 @@ function crossOpening(dt, opening, sign, offset = 0) {
   const { x, y0, z, nx, nz, vaultable } = opening;
   const center = V(x, y0 + 0.05, z);
   const dir = V(nx * sign, 0, nz * sign);
-  const from = center.clone().addScaledVector(dir, -1).addScaledVector(V(dir.z, 0, -dir.x), offset);
-  start(dt, from, center.clone().sub(from));
-  // Off-centre runs press Space while already moving toward the middle of the opening.
-  if (offset) for (let i = 0; i < Math.round(0.1 / dt); i++) tick(dt, forward);
+  const left = V(dir.z, 0, -dir.x);
+  const from = center.clone().addScaledVector(dir, -1).addScaledVector(left, offset);
+  const corner = !vaultable && offset !== 0;
+  // Enter at a shallow angle, release sprint, then lean toward the jamb while straightening.
+  const approach = corner ? dir.clone().addScaledVector(left, -0.35 * Math.sign(offset)) : center.clone().sub(from);
+  start(dt, from, approach);
+  if (vaultable && offset) for (let i = 0; i < Math.round(0.1 / dt); i++) tick(dt, forward);
   let crossed = false;
   for (let frame = 0; frame < 2 / dt; frame++) {
-    tick(dt, vaultable ? { ...forward, jumpPressed: frame === 0, jumpHeld: true } : forward);
+    if (corner) {
+      if (frame === Math.round(0.22 / dt)) player.yaw = Math.atan2(-dir.x, -dir.z);
+      tick(dt, { ...forward, sprint: frame * dt < 0.11, leanLeft: offset > 0, leanRight: offset < 0 });
+    } else tick(dt, vaultable ? { ...forward, jumpPressed: frame === 0, jumpHeld: true } : forward);
     const along = (player.position.x - x) * dir.x + (player.position.z - z) * dir.z;
     if (!crossed && along >= 0) {
       const lateral = Math.abs((player.position.x - x) * dir.z - (player.position.z - z) * dir.x);
@@ -123,13 +130,17 @@ function crawlUnderStairs(dt) {
   assert(!player.crouching && player.height === MOVE.standHeight, 'Could not stand after clearing the ramp');
 }
 
-function climbAndReturn(dt, stair) {
+function climbAndReturn(dt, stair, side = 0) {
   const foot = V(...stair.start);
   const dir = V(stair.dir[0], 0, stair.dir[1]);
-  start(dt, foot, dir);
+  const left = V(dir.z, 0, -dir.x);
+  // Sprint diagonally onto the first tread, then align with the flight.
+  const from = foot.clone().addScaledVector(left, side * 0.38);
+  start(dt, from, dir.clone().addScaledVector(left, -side * 0.3));
   let landed = null;
   for (let i = 0; i < 5 / dt; i++) {
-    tick(dt, forward);
+    if (side && i === Math.round(0.2 / dt)) player.yaw = Math.atan2(-dir.x, -dir.z);
+    tick(dt, side && i * dt < 0.2 ? { ...forward, sprint: true } : forward);
     if (player.grounded && Math.abs(player.position.y - stair.top) < 0.05) {
       landed ??= player.position.clone();
       if (player.position.distanceTo(landed) >= 0.65) break;
@@ -172,7 +183,14 @@ for (const hz of rates) {
   for (const door of level.doors) for (const direction of [-1, 1]) {
     check(`${hz} Hz door ${label(door)} direction ${direction}`, () => crossOpening(1 / hz, door, direction));
   }
-  for (const s of stairs) check(`${hz} Hz stairs ${s.name}`, () => climbAndReturn(1 / hz, s));
+  for (const door of narrowDoors) for (const direction of [-1, 1]) for (const side of [-1, 1]) {
+    // A straight approach here overlaps the jamb by 13 cm. The diagonal must clear it.
+    const offset = side * (door.w / 2 - MOVE.radius + 0.13);
+    check(`${hz} Hz corner ${label(door)} direction ${direction} side ${side}`, () => crossOpening(1 / hz, door, direction, offset));
+  }
+  for (const s of stairs) for (const side of [0, -1, 1]) {
+    check(`${hz} Hz stairs ${s.name} side ${side}`, () => climbAndReturn(1 / hz, s, side));
+  }
   const x = ramps[0].start[0];
   const span = V(...ramps[0].start).distanceTo(V(...ramps[1].start));
   for (const r of ramps) for (const offset of [-0.75, 0, 0.75]) {
@@ -230,5 +248,5 @@ for (const d of level.doors) check('Detour door ' + label(d), () => {
   assert(length <= 3.5, `2 m door crossing takes ${length.toFixed(1)} m, likely a detour`);
 });
 
-console.log(`${checks - failures.length}/${checks} checks passed at ${rates.join('/')} Hz. ${level.doors.length} doors both ways, ${stairs.length} stair/ramp round trips, yard bridge and underpasses, ${windows.length} window exits, ${groundWindows.length} window entries, ${Object.keys(buildings).length} Detour groups. Nav ${nav.inputHash()}.`);
+console.log(`${checks - failures.length}/${checks} checks passed at ${rates.join('/')} Hz. ${level.doors.length} doors both ways, ${narrowDoors.length} narrow doors from both corners, ${stairs.length} stair/ramp round trips straight and diagonal, yard bridge and underpasses, ${windows.length} window exits, ${groundWindows.length} window entries, ${Object.keys(buildings).length} Detour groups. Nav ${nav.inputHash()}.`);
 if (failures.length) process.exitCode = 1;
