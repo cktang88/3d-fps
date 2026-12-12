@@ -1,8 +1,10 @@
 // node tools/qa/range_reset_motion.mjs
 // Real menu actions, player, presentation and input. Stub the menu DOM and bot renderers.
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { Group, PlaneGeometry, Vector3 } from 'three';
 import { init } from '@recast-navigation/core';
+import { Audio } from '../../src/core/Audio.js';
 import { Ballistics } from '../../src/game/Ballistics.js';
 import { Match } from '../../src/game/Match.js';
 import { Navigation } from '../../src/game/bots/Navigation.js';
@@ -12,7 +14,21 @@ const { g, p, camera, lock, key, tap, mouse, move } = await inputFixture(['awm',
 const { Menu } = await import('../../src/ui/Menu.js');
 const noop = () => {};
 let shells = 0, navSteps = 0;
-Object.assign(g.audio, { play: noop, click: noop, ui: noop, impact: noop, footstep: noop });
+// Use the production source scheduling and a controllable Web Audio clock.
+const cues = [];
+const audio = g.audio = Object.assign(new Audio(0), g.audio, {
+  click: noop, ui: noop, impact: noop, footstep: noop, _out: noop,
+  ctx: { currentTime: 0, createBufferSource() {
+    const source = Object.assign(new EventTarget(), {
+      connect: noop, playbackRate: {}, start(at) { this.at = at; }, stop() { this.stopped = true; },
+    });
+    cues.push(source);
+    return source;
+  } },
+});
+for (const name of ['ui_click', 'bolt_back', 'bolt_fwd', 'rifle_magout', 'rifle_magin', 'rifle_boltdrop']) {
+  audio.buffers.set(name, [name]);
+}
 Object.assign(g.hud, { show: noop, banner: noop, prompt: noop, hitmarker: noop, score: noop });
 Object.assign(g.effects, { tracer: noop, impact: noop, shells: { spawn: () => shells++ } });
 delete g._ejectShell; // Use the real simulation timer for delayed effects.
@@ -40,7 +56,12 @@ const menu = Object.assign(Object.create(Menu.prototype), {
   game: g, open(paused) { open = true; this.paused = paused; },
   el: { classList: { contains: () => open, remove() { open = false; } }, querySelector: () => ({ focus: noop }) },
 });
-const frame = (n = 1) => { for (let i = 0; i < n; i++) g.update(1 / 60); };
+const frame = (n = 1) => {
+  for (let i = 0; i < n; i++) {
+    g.update(1 / 60);
+    audio.ctx.currentTime += 1 / 60;
+  }
+};
 const press = code => { tap(code); frame(); };
 const click = () => { mouse(0, true); mouse(0, false); frame(); };
 const ready = () => {
@@ -69,16 +90,28 @@ const reset = () => {
   ready();
 };
 
+const ui = audio.play('ui_click', { when: 1 });
 click();
 assert.equal(g._pendingShells.length, 1);
 reset();
 assert.equal(shells, 0);
+assert.equal(cues.filter(c => c.stopped).length, 2);
+assert(!ui.stopped && !audio._pendingActions.size, 'reset cut ordinary audio or retained a cue');
 click();
 assert.equal(g.matchStats.shots, 1, 'previous cooldown swallowed first click after reset');
 frame(90);
-press('KeyR'); frame(15);
-assert(vm.reloading);
+for (const src of cues.slice(-2)) src.dispatchEvent(new Event('ended'));
+assert(!audio._pendingActions.size, 'completed audio sources were retained');
+// The final cue of an empty reload starts after the inventory has changed.
+w.ammo = 0;
+press('KeyR');
+frame(Math.floor(w.stateDur * 60 * 0.82));
+assert(vm.reloading && w.reloadCommitted);
+const reload = cues.slice(-3);
+assert(reload[1].at < audio.ctx.currentTime && reload[2].at > audio.ctx.currentTime);
 reset();
+assert.deepEqual(reload.map(c => !!c.stopped), [false, false, true]);
+assert(cues.every(c => !getEventListeners(c, 'ended').length));
 press('Digit2'); frame(3);
 assert(vm.holstering);
 reset();
@@ -123,6 +156,7 @@ assert.equal(await pending, false);
 await new Promise(setImmediate);
 assert(g.mode.range === live && g.matchStats.shots === 1, 'download caused a delayed reset');
 leave();
+assert(cues.slice(-2).every(c => c.stopped) && !audio._pendingActions.size);
 assert(!gallery.active && !g.mode.range && !g.started);
 press('KeyF');
 assert(!gallery.active);
@@ -134,4 +168,6 @@ assert.equal(g.matchStats.shots, 1, 'previous cooldown swallowed first click in 
 press('KeyF');
 assert(!gallery.active && !g.mode.range && navSteps > 0 && g.bots.length === 1);
 assert.equal(g.matchStats.shots, 1);
+g.match.end();
+assert(cues.slice(-2).every(c => c.stopped) && !audio._pendingActions.size);
 console.log('Practice reset, pause, leave and first click in regular play passed.');

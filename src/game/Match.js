@@ -183,6 +183,7 @@ export class Match {
   }
 
   abandon() {
+    this.game.audio?.cancelPendingActions?.();
     this.gallery?.setActive(false);
     this.game.mode.range = null;
     this.state = 'idle';
@@ -339,6 +340,7 @@ export class Match {
   end() {
     if (this.state !== 'live') return;
     this.state = 'ended';
+    this.game.audio?.cancelPendingActions?.();
     if (this.controlRing) this.controlRing.visible = false;
     const g = this.game, mode = g.mode;
     let won;

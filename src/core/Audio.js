@@ -10,6 +10,8 @@ export class Audio {
   constructor(volume = 0.8) {
     this.ctx = null;
     this.buffers = new Map();
+    this._pendingActions = new Map();
+    this._actionEnded = e => this._pendingActions.delete(e.currentTarget);
     this.listener = { pos: new THREE.Vector3(), fwd: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0) };
     this.volume = volume;
     this._noise = null;
@@ -165,7 +167,7 @@ export class Audio {
     return g;
   }
 
-  play(name, { pos = null, volume = 1, pitch = 1, pitchVar = 0.06, reverb, ref, rolloff, when = 0 } = {}) {
+  play(name, { pos = null, volume = 1, pitch = 1, pitchVar = 0.06, reverb, ref, rolloff, when = 0, playerAction = false } = {}) {
     if (!this.ctx) return null;
     const list = this.buffers.get(name);
     if (!list) return null;
@@ -173,8 +175,23 @@ export class Audio {
     src.buffer = list[(Math.random() * list.length) | 0];
     src.playbackRate.value = pitch * (1 + (Math.random() * 2 - 1) * pitchVar);
     src.connect(this._out(pos, volume, { reverb, ref, rolloff }));
-    src.start(this.ctx.currentTime + when);
+    const start = this.ctx.currentTime + when;
+    src.start(start);
+    if (playerAction && when > 0) {
+      this._pendingActions.set(src, start);
+      src.addEventListener('ended', this._actionEnded, { once: true });
+    }
     return src;
+  }
+
+  // Web Audio runs independently of the match clock. Cancel future action
+  // cues from the old life, letting already audible sounds finish naturally.
+  cancelPendingActions() {
+    for (const [src, start] of this._pendingActions) {
+      src.removeEventListener('ended', this._actionEnded);
+      if (start > this.ctx.currentTime) src.stop();
+    }
+    this._pendingActions.clear();
   }
 
   _noiseSrc(t, dur) {

@@ -357,20 +357,21 @@ export class Game {
 
   _wireWeapon(w) {
     const a = this.audio;
+    const cue = (name, volume, when) => a.play(name, { volume, when, playerAction: true });
     const fam = () => (w.stats.pistol ? 'pistol' : w.stats.pose === 'ak74' ? 'ak' : 'rifle');
     w.on('reloadStart', (type) => {
       if (type === 'shell') return;
       const f = fam();
       const dur = type === 'empty' ? w.stats.emptyReload : w.stats.tacReload;
-      a.play(`${f}_magout`, { volume: 0.6, when: dur * 0.18 });
-      a.play(`${f}_magin`, { volume: 0.7, when: dur * 0.68 });
-      if (type === 'empty') a.play(f === 'pistol' ? 'pistol_slide' : f === 'ak' ? 'ak_rack' : 'rifle_boltdrop', { volume: 0.7, when: dur * 0.86 });
+      cue(`${f}_magout`, 0.6, dur * 0.18);
+      cue(`${f}_magin`, 0.7, dur * 0.68);
+      if (type === 'empty') cue(f === 'pistol' ? 'pistol_slide' : f === 'ak' ? 'ak_rack' : 'rifle_boltdrop', 0.7, dur * 0.86);
       a.click('cloth', null, 0.5);
       this.alertBots(this.player, 10, 'handling');
     });
     w.on('shellIn', () => { a.play('shotgun_shell', { volume: 0.6 }); this.viewmodel.shellInsert(); });
-    w.on('pump', () => { a.play('shotgun_pump', { volume: 0.7, when: 0.08 }); this._ejectShell(true, 0.18); });
-    w.on('bolt', () => { a.play('bolt_back', { volume: 0.6, when: 0.1 }); a.play('bolt_fwd', { volume: 0.6, when: w.stats.boltTime * 0.5 }); this._ejectShell(false, w.stats.boltTime * 0.35); });
+    w.on('pump', () => { cue('shotgun_pump', 0.7, 0.08); this._ejectShell(true, 0.18); });
+    w.on('bolt', () => { cue('bolt_back', 0.6, 0.1); cue('bolt_fwd', 0.6, w.stats.boltTime * 0.5); this._ejectShell(false, w.stats.boltTime * 0.35); });
     w.on('dry', () => a.play(w.stats.pistol ? 'pistol_dry' : 'rifle_dry', { volume: 0.6 }));
     w.on('modeChange', () => a.play('switch', { volume: 0.5 }));
     w.on('equip', () => a.click('equip', null, 0.5));
@@ -450,6 +451,7 @@ export class Game {
   spawnPlayer() {
     const sp = this.match.pickSpawn(this.player);
     this._pendingShells.length = 0;
+    this.audio?.cancelPendingActions?.();
     this.player.spawn(sp.pos, sp.yaw);
     for (const w of this.inventory) w.resetForSpawn();
     this.breath = 1;
