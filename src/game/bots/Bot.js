@@ -28,6 +28,7 @@ const LOADOUTS = [
 ];
 
 const CORPSE = { alive: false, position: new THREE.Vector3() };
+const STOP = new THREE.Vector3();
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _f = new THREE.Vector3(), _e = new THREE.Vector3();
 const wrapYaw = (angle) => THREE.MathUtils.euclideanModulo(angle + Math.PI, 2 * Math.PI) - Math.PI;
 
@@ -77,6 +78,9 @@ export class Bot {
     this.repathTimer = 0;
     this.stuckTimer = 0;
     this.patrolAnchor = new THREE.Vector3();
+    this.previousPatrol = null;
+    this.controlRole = null;
+    this.holdUntil = this.reportUntil = 0;
     this.grenades = 1;
     this.jumpY = 0; this.jumpV = 0;
     this.time = 0;
@@ -108,6 +112,9 @@ export class Bot {
     this.goal = 'patrol';
     this.goalTimer = this.strafeTimer = this.brakeTimer = this.peekTimer = 0;
     this.repathTimer = this.stuckTimer = this._step = 0;
+    this.previousPatrol = null;
+    this.controlRole = null;
+    this.holdUntil = this.reportUntil = 0;
     this._lastTarget = null;
     this._moveMode = null;
     this.moveTarget = null;
@@ -146,7 +153,7 @@ export class Bot {
       if (g.mode.teams && a.team === this.team) continue;
       const toA = a.center.sub(eye);
       const dist = toA.length();
-      if (dist > 90) continue;
+      if (dist > 90 && !this.memory.has(a)) continue;
       toA.divideScalar(dist);
       const flat = Math.hypot(toA.x, toA.z) > 1e-4 ? _f.set(toA.x, 0, toA.z).normalize() : fwd;
       const cosA = flat.dot(fwd);
@@ -154,7 +161,7 @@ export class Bot {
       const inPeriph = cosA > Math.cos(80 * DEG) && dist < 45;
       let rec = this.memory.get(a);
       let visible = false;
-      if (inFov || inPeriph || dist < 3) {
+      if (dist <= 90 && (inFov || inPeriph || dist < 3)) {
         visible = g.physics.lineOfSight(eye, a.head) || g.physics.lineOfSight(eye, a.center);
       }
       if (visible) {
@@ -175,6 +182,7 @@ export class Bot {
         rec.lastPos.copy(a.position);
         rec.lastTime = g.time;
         rec.visible = true;
+        rec.heard = false;
       } else if (rec) {
         rec.visible = false;
         rec.seen = Math.max(0, rec.seen - dt * 0.5);
@@ -206,7 +214,10 @@ export class Bot {
     if (!this.alive || actor === this || (this.game.mode.teams && actor.team === this.team)) return;
     let rec = this.memory.get(actor);
     if (!rec) { rec = this._newRec(pos); rec.heard = true; this.memory.set(actor, rec); }
-    if (!rec.visible) { rec.lastPos.copy(pos); rec.lastTime = this.game.time; rec.heard = true; }
+    if (!rec.visible) {
+      rec.lastPos.copy(pos); rec.lastTime = this.game.time; rec.heard = true;
+      rec.vel.set(0, 0, 0);
+    }
   }
 
   onDamaged(amount, attacker) {
@@ -237,15 +248,111 @@ export class Bot {
     let best = null, bestScore = -Infinity;
     for (const [a, rec] of this.memory) {
       if (!a.alive) continue;
-      const d = a.position.distanceTo(this.position);
+      // Rank contacts by the information this bot actually has.
+      const d = rec.lastPos.distanceTo(this.position);
       let s = -d * 0.05;
       if (rec.visible && rec.spotted) s += 10;
       if (this.lastAttacker === a) s += 2;
       s -= (this.game.time - rec.lastTime) * 0.5;
-      if (a.health < 50) s += 1;
+      if (rec.visible && rec.spotted && a.health < 50) s += 1;
       if (s > bestScore) { bestScore = s; best = a; }
     }
     this.target = best;
+  }
+
+  // Once the team owns the point, keep two occupants there. The remaining bots spread
+  // around its edge. Stable roster order avoids every occupant leaving on the same tick.
+  _controlRole(control) {
+    const g = this.game;
+    if (control.status !== (this.team === g.player.team ? 'friendly' : 'enemy')) return 'capture';
+    let inside = 0;
+    for (const ally of g.actors) {
+      if (!ally.alive || ally.team !== this.team || !control.contains(ally.position)) continue;
+      if (ally === this) break;
+      if (++inside >= 2) return 'support';
+    }
+    return 'capture';
+  }
+
+  // Keep two nearby bots committed to the scoring zone when both teams meet.
+  // A small head start for bots already en route prevents swapping every decision tick.
+  _leadControl(control) {
+    const distance = this.position.distanceTo(control.center) - (this.goal === 'control' ? 2 : 0);
+    let closer = 0, before = true;
+    for (const b of this.game.bots) {
+      if (b === this) { before = false; continue; }
+      if (!b.alive || b.team !== this.team || b.goal === 'cover') continue;
+      const d = b.position.distanceTo(control.center) - (b.goal === 'control' ? 2 : 0);
+      if ((d < distance || (before && d === distance)) && ++closer >= 2) return false;
+    }
+    return true;
+  }
+
+  _spacing(point, radius) {
+    let nearest = radius * radius;
+    if (!this.game.mode.teams) return radius;
+    for (const b of this.game.bots) {
+      if (b === this || !b.alive || b.team !== this.team) continue;
+      const destination = b.goal === 'engage' ? b.position : b.moveTarget || b.position;
+      nearest = Math.min(nearest, point.distanceToSquared(destination));
+    }
+    return Math.sqrt(nearest);
+  }
+
+  _controlPoint(control) {
+    const nav = this.game.nav;
+    if (!nav) return null;
+    const capture = this.controlRole === 'capture';
+    const radius = control.radius * (capture ? 0.67 : 1.55);
+    const angle = rand(0, Math.PI / 4);
+    let best = null, score = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      const a = angle + i * Math.PI / 4;
+      const p = nav.closest(_v.set(Math.sin(a) * radius, 0, Math.cos(a) * radius).add(control.center));
+      if (!p || Math.abs(p.y - control.center.y) > 1.2 || control.contains(p) !== capture) continue;
+      const d = p.distanceTo(this.position);
+      const s = this._spacing(p, 6) - d * 0.12 - (d < 2 ? 4 : 0) + Math.random();
+      if (s > score) { best = p; score = s; }
+    }
+    return best ?? nav.closest(control.center);
+  }
+
+  // Team reports only influence the choice of a map waypoint. Never add a teammate's
+  // contact to personal memory or follow the unseen actor's current position.
+  _teamReport() {
+    const g = this.game;
+    if (!g.mode.teams || g.mode.control || g.time < this.reportUntil) return null;
+    for (const b of g.bots) {
+      if (b === this || !b.alive || b.team !== this.team || !b.target?.alive || b.position.distanceToSquared(this.position) > 24 ** 2) continue;
+      const rec = b.memory.get(b.target);
+      if (!rec?.spotted || rec.heard || g.time - rec.lastTime >= 1.2) continue;
+      // One volunteer per area. Other patrols keep their existing routes.
+      const assigned = g.bots.some((a) => a !== this && a.alive && a.team === this.team && a.goal === 'patrol'
+        && a.reportUntil > g.time && a.moveTarget?.distanceToSquared(rec.lastPos) < 15 ** 2);
+      if (!assigned) return rec.lastPos;
+    }
+    return null;
+  }
+
+  _patrolPoint(report) {
+    const g = this.game;
+    let best = null, score = -Infinity;
+    for (const p of g.level.patrolPoints) {
+      const d = p.distanceTo(this.position);
+      if (d < 8) continue;
+      const interest = report ? -p.distanceTo(report) * 0.75 : -Math.abs(d - 30) * 0.12 - p.length() * 0.065;
+      const backtrack = !report && this.previousPatrol?.distanceToSquared(p) < 6 ** 2;
+      const s = interest + this._spacing(p, 9) * 0.55 + Math.random() * 4 - (backtrack ? 6 : 0);
+      if (s > score) { best = p; score = s; }
+    }
+    return (best && g.nav?.closest(best)) ?? g.nav?.randomPatrolPoint(this) ?? null;
+  }
+
+  _startRoute(point) {
+    if (this.goal === 'patrol' && this.moveTarget) this.previousPatrol = this.moveTarget;
+    this.moveTarget = point;
+    this.holdUntil = this.repathTimer = this.stuckTimer = this.goalTimer = 0;
+    this.patrolAnchor.copy(this.position);
   }
 
   think() {
@@ -254,8 +361,14 @@ export class Bot {
     const rec = this.target ? this.memory.get(this.target) : null;
     const visible = rec?.visible && rec.spotted;
     const hp = this.health / this.maxHealth;
+    const control = this.game.mode.control;
+    const role = control && this._controlRole(control);
+    const lead = visible && role === 'capture' && this._leadControl(control);
+    if (role !== this.controlRole && this.goal === 'control') this.moveTarget = null;
+    this.controlRole = role;
     const scores = {
       patrol: 0.2,
+      control: lead ? 0.92 : role && !visible ? (role === 'capture' ? 0.72 : 0.4) : 0,
       engage: visible ? 0.9 : 0,
       investigate: rec && !visible ? 0.6 : 0,
       cover: (visible || this.suppression > 0.5) && (hp < 0.5 || (w.state === 'reload' && visible)) ? 0.95 : 0,
@@ -264,17 +377,24 @@ export class Bot {
     };
     if (this.diffKey === 'recruit') scores.cover *= 0.5;
     // Hysteresis.
-    if (scores[this.goal] !== undefined) scores[this.goal] += 0.1;
+    if (!lead && scores[this.goal] !== undefined) scores[this.goal] += 0.1;
     let best = 'patrol', bs = -1;
     for (const k in scores) if (scores[k] > bs) { bs = scores[k]; best = k; }
     if (best !== this.goal) this.setGoal(best);
+    if (this.goal === 'patrol') {
+      const report = this._teamReport();
+      if (report) {
+        this._startRoute(this._patrolPoint(report));
+        this.reportUntil = this.game.time + rand(5, 8);
+      }
+    }
   }
 
   setGoal(goal) {
     this.goal = goal;
     this.goalTimer = 0;
     if (goal === 'cover') this.coverPos = this.findCover();
-    if (goal === 'patrol') this.moveTarget = null;
+    if (goal === 'patrol' || goal === 'control') this.moveTarget = null;
     if (goal === 'grenade') this.throwGrenade();
   }
 
@@ -342,14 +462,22 @@ export class Bot {
     const runSpeed = 3.3 * this.weapon.stats.mobility; // combat run (mocap run cycles are authored ~1.9–2.6 m/s; keep cadence human)
     switch (this.goal) {
       case 'patrol': {
-        if (!this.moveTarget || this.position.distanceTo(this.moveTarget) < 2 || this.goalTimer > 25) {
-          const control = g.mode.control;
-          const rally = control && g.nav?.randomPointAround(control.center, control.radius * 0.8);
-          this.moveTarget = rally ?? g.nav?.randomPatrolPoint(this) ?? null;
-          this.goalTimer = 0;
-          this.repathTimer = 0;
-          this.stuckTimer = 0;
-          this.patrolAnchor.copy(this.position);
+        if (!this.moveTarget || this.position.distanceTo(this.moveTarget) < 2 || this.goalTimer > 17) {
+          this._startRoute(this._patrolPoint());
+        }
+        break;
+      }
+      case 'control': {
+        const control = g.mode.control;
+        if (!control) { this.setGoal('patrol'); break; }
+        if (!this.moveTarget || this.goalTimer > 25 || (this.holdUntil && g.time >= this.holdUntil)) {
+          this._startRoute(this._controlPoint(control));
+        }
+        if (this.moveTarget && this.position.distanceToSquared(this.moveTarget) < 1) {
+          if (!this.holdUntil) this.holdUntil = g.time + rand(2, 4);
+          desiredVel = STOP;
+          // Face out across this sector of the circle while waiting.
+          lookAt = this.eye.add(_w.subVectors(this.moveTarget, control.center).setY(0));
         }
         break;
       }
@@ -364,7 +492,8 @@ export class Bot {
       }
       case 'engage': {
         if (!rec) break;
-        const dist = this.target.position.distanceTo(this.position);
+        const contact = visible ? this.target.position : rec.lastPos;
+        const dist = contact.distanceTo(this.position);
         lookAt = null;
         wantAim = dist > 12 || this.weapon.stats.cls === 'Sniper Rifle';
         // Close distance with short-range weapons, back off with long-range ones.
@@ -382,7 +511,7 @@ export class Bot {
           if (Math.random() < this.diff.jump && this.jumpY === 0 && !hold) this.jumpV = 5.5;
         }
         if (this.brakeTimer > 0) this.brakeTimer -= dt;
-        const toT = _v.subVectors(this.target.position, this.position).setY(0).normalize();
+        const toT = _v.subVectors(contact, this.position).setY(0).normalize();
         const side = new THREE.Vector3(-toT.z, 0, toT.x).multiplyScalar(this.strafeDir);
         const approach = dist > ideal * 1.4 ? 0.7 : dist < ideal * 0.5 ? -0.34 : 0; // back off at a backpedal pace (~1.5 m/s)
         // Aimed strafes at a human pace (combat glide ~1 m/s; quicker shuffle when not aiming down sights).
@@ -541,7 +670,7 @@ export class Bot {
       this.velocity.z += (av.z - this.velocity.z) * k;
       // Measure progress from a fixed point. At 120 Hz even a bot running at 3 m/s
       // advances only 2.5 cm per frame, and avoidance can jitter in place.
-      if (this.goal === 'patrol' && this.moveTarget) {
+      if ((this.goal === 'patrol' || this.goal === 'control') && this.moveTarget && !desiredVel) {
         this.stuckTimer += dt;
         if (this.position.distanceToSquared(this.patrolAnchor) >= 0.25 * 0.25) {
           this.patrolAnchor.copy(this.position);
