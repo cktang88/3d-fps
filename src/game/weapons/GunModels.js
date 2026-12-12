@@ -232,9 +232,19 @@ export class GunModels {
   has(keys) { return keys.every((k) => !!this.src[k]); }
 
   _prepArms(scene, skinnedOnly) {
+    const anisotropy = Math.min(4, this.assets.maxAniso || 1);
     scene?.traverse((o) => {
       if (!o.isMesh || (skinnedOnly && !o.isSkinnedMesh)) return;
-      for (const m of Array.isArray(o.material) ? o.material : [o.material]) applyGunLook(m, { wear: 0, micro: 0.5, rmin: 0.5, sat: 0.85, lumMax: 0.45, keepDiffuse: 0.7 });
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (skinnedOnly) {
+          // The baked folds stay dark as fingers open. Keep some indirect light
+          // in the palm and preserve the cloth weave at grazing angles.
+          if (m.aoMap) m.aoMapIntensity = 0.76;
+          if (m.map) m.map.anisotropy = anisotropy;
+          if (m.normalMap) m.normalMap.anisotropy = anisotropy;
+        }
+        applyGunLook(m, { wear: 0, micro: 0.5, rmin: 0.5, sat: 0.85, lumMax: 0.45, keepDiffuse: 0.7 });
+      }
     });
   }
 
