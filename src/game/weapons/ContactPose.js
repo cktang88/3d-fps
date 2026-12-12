@@ -57,6 +57,7 @@ export function alignContact(rig, p, q, reach, pull, back, travel, fade = 0) {
   const key = KEYS[high ? 'rpk' : rig.stats.id];
   if (!key) return null;
   const pose = rig.contactPose ??= buildHandPose(rig, key);
+  pose.highReach = !!key.presentation && !back;
   const mm = 0.001 / rig.scale;
   if (travel) {
     // Transform the full animated point. The prop parent can be scaled relative

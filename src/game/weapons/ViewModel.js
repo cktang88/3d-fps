@@ -933,11 +933,18 @@ export class ViewModel {
     } else if (this.reloading) {
       const pose = this.reloading;
       if (authored && pose.duration && !this.game.paused) {
-        pose.progress = Math.min(1, pose.progress + dt / pose.duration);
+        // The high reach turns past a half rotation relative to the resting
+        // hand. Blending a moving sample across that boundary reverses the
+        // quaternion interpolation. Leave from the last displayed pose.
+        if (!pose.exit && this._holster?.fromReload && rig.contactPose?.highReach) {
+          pose.highExit = this._fingerL?.contact || 0;
+        }
+        if (!pose.highExit) pose.progress = Math.min(1, pose.progress + dt / pose.duration);
         pose.exit = Math.min(1, pose.exit + dt / (this._holster?.dur ?? HOLSTER_TIME));
         // Lower a close-up primary before bringing its support hand back to the grip.
         const lower = this._holster?.fromReload && !rig.sidearm;
-        pose.fade = smoothstep(lower ? pose.exit * pose.exit : pose.exit);
+        pose.fade = pose.highExit ? THREE.MathUtils.lerp(smoothstep(pose.exit), pose.exit, 0.4)
+          : smoothstep(lower ? pose.exit * pose.exit : pose.exit);
       }
       // Restore props before the normal grip is solved, including the first frame back at ADS.
       if (!authored || !pose.duration || pose.progress >= 1 || pose.exit >= 1) this.endReload(rig);
@@ -1465,6 +1472,13 @@ export class ViewModel {
     const fade = this.reloading?.fade;
     if (fade) {
       p.lerp(home, fade);
+      if (this.reloading.highExit) {
+        // Pass outside the prop and rejoin from below, as on the full return.
+        const h = 1 - fade, arc = 4 * fade * h;
+        const mm = 0.001 * (0.58 + 0.42 * smoothstep(this.reloading.highExit)) / rig.scale;
+        p.x -= mm * arc * (170 - 130 * h * h);
+        p.y += mm * (arc * (230 * h - 180 * fade + 40 * arc) - 2200 * h * fade ** 12);
+      }
       q.slerp(rig.fp.homeL.q, fade);
       sleeveDrop *= 1 - fade;
     }
