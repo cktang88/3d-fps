@@ -1,0 +1,60 @@
+{
+  "tag": "angledcuff",
+  "w": 816,
+  "h": 459,
+  "match": "tdm",
+  "fresh": true,
+  "bootSettings": {
+    "quality": 1,
+    "qualityAuto": false,
+    "adaptiveQuality": false,
+    "dynamicRes": false,
+    "upscaling": "native",
+    "upscalingAuto": false,
+    "renderScale": 1,
+    "viewmodelFov": 40,
+    "loadout": {
+      "primary": "mp5",
+      "secondary": "p226",
+      "attachments": {
+        "mp5": {
+          "underbarrel": "agrip"
+        }
+      }
+    },
+    "botCount": 4
+  },
+  "setupFiles": [
+    "tools/qa/suites/lib.js",
+    "tools/qa/suites/c_reload_pose.setup.js"
+  ],
+  "views": [
+    {
+      "name": "ready",
+      "frames": 1,
+      "shot": false,
+      "read": "__qa.ready().then(()=>__qa.loadoutReady('mp5','p226')).then(()=>true)"
+    },
+    {
+      "name": "tick71",
+      "frames": 1,
+      "shot": true,
+      "eval": "__qa.god();__qa.releaseAll();__qa.freezeBots(true);__qa.place([0,0.1,10],.15,.02);__qa.sim(85/60,1/60);__game.currentWeapon.ammo=__game.currentWeapon.stats.mag-2;__qa.tap('KeyR');__qa.sim(72/60,1/60);__game.paused=true;",
+      "read": "({under:__game.currentWeapon.stats.att.underbarrel,...__qa.reloadRead(),tick:Math.round(__game.currentWeapon.stateTime*60),fp:__game.renderer.viewCamera.fov})"
+    },
+    {
+      "name": "tick72",
+      "frames": 1,
+      "shot": true,
+      "eval": "__qa.sim(1/60,1/60);",
+      "read": "({under:__game.currentWeapon.stats.att.underbarrel,...__qa.reloadRead(),tick:Math.round(__game.currentWeapon.stateTime*60),fp:__game.renderer.viewCamera.fov})"
+    },
+    {
+      "name": "tick73",
+      "frames": 1,
+      "shot": true,
+      "eval": "__qa.sim(1/60,1/60);",
+      "read": "({under:__game.currentWeapon.stats.att.underbarrel,...__qa.reloadRead(),tick:Math.round(__game.currentWeapon.stateTime*60),fp:__game.renderer.viewCamera.fov})"
+    }
+  ]
+}
