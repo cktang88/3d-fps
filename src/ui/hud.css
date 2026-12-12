@@ -116,6 +116,17 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #ammo .bullets b.spent { opacity: 0.16; }
 #ammo .equip { margin-top: 10px; display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
 #ammo .equip kbd { margin: 0; font-size: 10px; line-height: 14px; min-width: 16px; }
+#ammo .inspect:not([hidden]) {
+  display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; padding-right: 8px;
+  background: linear-gradient(90deg, var(--panel2), var(--panel) 70%, transparent);
+  font: 700 12px/17px var(--font); letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap;
+}
+#ammo .inspect kbd { min-width: 19px; font: 700 12px/14px monospace; color: var(--gold2); border-color: rgba(255, 200, 61, 0.7); }
+#hud.sbon #ammo .inspect { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  #ammo .inspect:not([hidden]) { animation: inspectIn 0.18s var(--ease); }
+  @keyframes inspectIn { from { opacity: 0; } }
+}
 #ammo .gr { display: inline-flex; gap: 4px; }
 .ic { display: inline-block; vertical-align: -2px; }
 .ic.frag { width: 11px; height: 14px; background: var(--fg); clip-path: polygon(30% 0, 70% 0, 70% 18%, 92% 30%, 100% 60%, 85% 92%, 50% 100%, 15% 92%, 0 60%, 8% 30%, 30% 18%); }
@@ -587,22 +598,24 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   #hud.control #banner .small { display: none; }
 }
 @media (max-width: 520px), (max-height: 350px) {
-  #hud.control #health, #hud.control #ammo { bottom: 16px; min-width: 0; width: min(42vw, 180px); }
-  #hud.control #health { left: 12px; }
-  #hud.control #health .hp { min-width: 38px; font-size: 28px; }
-  #hud.control #health .streak { gap: 5px; font-size: 9px; }
-  #hud.control #health .streak .pips i { width: 8px; }
-  #hud.control #ammo { right: 12px; }
-  #hud.control #ammo .weapon, #hud.control #ammo .mode { font-size: 10px; }
-  #hud.control #ammo .mag { font-size: 32px; }
-  #hud.control #ammo .reserve { font-size: 16px; }
-  #hud.control #ammo .bullets { flex-wrap: nowrap; gap: 1px; margin-top: 2px; }
-  #hud.control #ammo .bullets b { height: 6px; }
-  #hud.control #ammo .equip { margin-top: 4px; }
+  #health, #ammo { bottom: 16px; min-width: 0; width: min(42vw, 180px); }
+  #health { left: 12px; }
+  #health .hp { min-width: 38px; font-size: 28px; }
+  #health .streak { gap: 5px; font-size: 9px; }
+  #health .streak .pips i { width: 8px; }
+  #ammo { right: 12px; }
+  #ammo .weapon, #ammo .mode { font-size: 10px; }
+  #ammo .mag { font-size: 32px; }
+  #ammo .reserve { font-size: 16px; }
+  #ammo .bullets { flex-wrap: nowrap; gap: 1px; margin-top: 2px; }
+  #ammo .bullets b { height: 6px; }
+  #ammo .equip { margin-top: 4px; gap: 6px; }
+  #ammo .inspect:not([hidden]) { gap: 4px; margin-right: 1px; padding-right: 6px; font-size: 11px; letter-spacing: 0.08em; }
+  #ammo .inspect kbd { min-width: 17px; }
 }
 @media (max-height: 235px) {
-  #hud.control #top { top: 3px; }
-  #hud.control #compass { display: none; }
+  #hud #top { top: 3px; }
+  #hud #compass { display: none; }
   #hud.control #banner { top: 3px; }
   #hud.control:has(#banner.on) #score { display: none; }
   #hud.control:has(#banner.on) #top { top: 25px; }

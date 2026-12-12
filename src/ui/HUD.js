@@ -115,7 +115,12 @@ export class HUD {
         <div class="streak"><span class="lbl">STREAK</span><span class="pips"></span><span class="uavtag">UAV</span></div>
         <div class="row"><div class="hp">100</div><div class="bars"><div class="bar"><i class="ghost"></i><i class="fill"></i><div class="ticks"></div></div><div class="stamina"><i></i></div></div></div>
       </div>
-      <div id="ammo"><div class="weapon"><span class="name"></span><span class="mode"></span></div><div class="count"><span class="mag">30</span><span class="reserve">120</span></div><div class="bullets"></div><div class="equip"></div></div>
+      <div id="ammo">
+        <div class="weapon"><span class="name"></span><span class="mode"></span></div>
+        <div class="count"><span class="mag">30</span><span class="reserve">120</span></div>
+        <div class="bullets"></div>
+        <div class="equip"><span class="inspect" hidden><kbd>I</kbd>Inspect</span><span class="gr"></span><kbd>G</kbd></div>
+      </div>
       <div id="death">
         <div class="by">ELIMINATED BY</div>
         <div class="killer"></div>
@@ -132,7 +137,8 @@ export class HUD {
     const r = this.root;
     this.el = {
       cross: $('#crosshair', r), hit: $('#hitmarker', r), mag: $('#ammo .mag', r), reserve: $('#ammo .reserve', r),
-      wname: $('#ammo .weapon .name', r), mode: $('#ammo .weapon .mode', r), bullets: $('#ammo .bullets', r), equip: $('#ammo .equip', r),
+      wname: $('#ammo .weapon .name', r), mode: $('#ammo .weapon .mode', r), bullets: $('#ammo .bullets', r),
+      grenades: $('#ammo .gr', r), inspect: $('#ammo .inspect', r),
       hp: $('#health .hp', r), hfill: $('#health .fill', r), hghost: $('#health .ghost', r), health: $('#health', r),
       stamina: $('#health .stamina i', r), streak: $('#health .streak', r), streakPips: $('#health .streak .pips', r),
       feed: $('#killfeed', r), prompt: $('#prompt', r), banner: $('#banner', r),
@@ -185,6 +191,7 @@ export class HUD {
     this.feedRows = []; this.bannerT = 0;
     this._cache = {};
     this._crossGap = -1;
+    this._inspectIdle = 0;
     this.streak(0);
   }
 
@@ -192,6 +199,8 @@ export class HUD {
     this.root.classList.toggle('hidden', !v);
     if (!v) this.depotMap.hide();
     this._mmTick = undefined;
+    this._inspectIdle = 0;
+    this.el.inspect.hidden = true;
   }
 
   resetFrameTiming() {
@@ -337,10 +346,24 @@ export class HUD {
     }
   }
 
+  _updateInspectHint(dt) {
+    const g = this.game, p = g.player, w = g.currentWeapon;
+    // A brief settled interval prevents the hint flashing between inputs.
+    const idle = g.started && !g.paused && g.match.state === 'live' && p.alive && p.grounded
+      && !p.mantle && !p.sprinting && !p.sliding && p.velocity.x ** 2 + p.velocity.z ** 2 < 0.04
+      && p.time - p.lastDamageTime > 0.5 && g.cook == null && !g.viewmodel.holstering
+      && w?.state === 'idle' && !w.adsT && !w.burstLeft && !w.ctx?.fire && !w.ctx?.firePressed
+      && this.depotMap.root?.hidden !== false && !this.el.sb.classList.contains('on');
+    this._inspectIdle = idle ? this._inspectIdle + dt : 0;
+    const hidden = this._inspectIdle < 0.6;
+    if (this.el.inspect.hidden !== hidden) this.el.inspect.hidden = hidden;
+  }
+
   // ---------------------------------------------------------------- per frame
   update(dt) {
     const g = this.game, p = g.player, w = g.currentWeapon;
     this.depotMap.update(g);
+    this._updateInspectHint(dt);
     const nowMs = performance.now();
     this._updateFps(nowMs);
 
@@ -382,7 +405,7 @@ export class HUD {
         if (w.stats.mag <= 60) for (let i = 0; i < cap; i++) bh += `<b class="${i < w.ammo ? '' : 'spent'}"></b>`;
         this.el.bullets.innerHTML = bh;
         this.el.bullets.classList.toggle('thin', cap > 30);
-        this.el.equip.innerHTML = `<span class="gr">${'<b class="ic frag"></b>'.repeat(g.grenades)}${'<b class="ic frag spent"></b>'.repeat(Math.max(0, 2 - g.grenades))}</span><kbd>G</kbd>`;
+        this.el.grenades.innerHTML = '<b class="ic frag"></b>'.repeat(g.grenades) + '<b class="ic frag spent"></b>'.repeat(Math.max(0, 2 - g.grenades));
       }
       // Low ammo / reload hint under the crosshair.
       let warn = '';
