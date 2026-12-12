@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { GunModels, POSES, RELOAD_PHASES, M, vmTune, VM_TUNE } from './GunModels.js';
 import { FPArms, FP_K, FP_TUNE } from './FPRig.js';
 import { alignCarry, poseCarryFingers } from './CarryPose.js';
+import { fitLongGrip } from './LongGrip.js';
 import { fitSleeves } from './FPSleeves.js';
 import { applyShellGrip } from './ShellPose.js';
 import { composeDelta } from './FPAnims.js';
@@ -1169,6 +1170,7 @@ export class ViewModel {
       rig.fp.setFingers('L', this._flI, this._flC, this._flT);
       if (s.tube) applyShellGrip(rig, w);
       else poseCarryFingers(rig, (fl?.hold ?? 0) * (1 - (pose?.fade ?? 0)));
+      if (modelKey === 'ak47') fitLongGrip(rig.fp, att);
       fitSleeves(rig.fp, this.viewCam);
     }
 
