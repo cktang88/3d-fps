@@ -35,8 +35,8 @@ const wrapYaw = (angle) => THREE.MathUtils.euclideanModulo(angle + Math.PI, 2 * 
 
 // Reports above or below a solid floor belong to different patrols.
 const nearReport = (p, report) => Math.abs(p.y - report.y) <= 1.5 && p.distanceToSquared(report) < 15 ** 2;
-// The courtyard's open container is out of sight of most perimeter slots.
 const _sound = new THREE.Vector3();
+// The courtyard's open container is out of sight of most perimeter slots.
 const CONTROL_CONTAINER = new THREE.Vector3(-2, 0.16, 3);
 
 /**
@@ -211,6 +211,7 @@ export class Bot {
         if (rec.spotted) {
           (rec.lastVisualPos ??= new THREE.Vector3()).copy(rec.lastPos);
           rec.lastVisualTime = g.time;
+          rec.sawInjury = a.health < 50;
           if (!rec.visible) this.thinkTimer = 0;
         }
         rec.visible = true;
@@ -344,7 +345,7 @@ export class Bot {
       else if (a === this.attention.source && this.game.time < this.attention.until) s += 1.25;
       if (this.lastAttacker === a) s += 2;
       s -= (this.game.time - rec.lastTime) * 0.5;
-      if (rec.visible && rec.spotted && a.health < 50) s += 1;
+      if (rec.visible && rec.spotted && rec.sawInjury) s += 1;
       if (s > bestScore) { bestScore = s; best = a; }
     }
     if (this.target !== best) {
@@ -546,6 +547,9 @@ export class Bot {
     this.perceiveTimer -= dt;
     if (this.perceiveTimer <= 0) { this.perceive(0.12 - this.perceiveTimer); this.perceiveTimer = 0.12; } // ~8 Hz, staggered by the random initial phase
     this.thinkTimer -= dt;
+    // A second contact may already be confirmed. Don't stare at the previous
+    // one until the next scheduled decision, or skip the new contact's reaction.
+    if (this.target && !this.target.alive) this.thinkTimer = 0;
     if (this.thinkTimer <= 0) { this.think(); this.thinkTimer = 0.4 + Math.random() * 0.2; }
     this.goalTimer += dt;
 

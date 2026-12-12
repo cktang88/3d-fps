@@ -88,6 +88,35 @@ for (const hz of [30, 60, 120, 240]) {
   player.position.copy(floor(10, -12));
   for (let i = 0; i < hz * 2; i++) tick(dt);
   assert(!requested && !tracked && bot.memory.get(player).lastPos.equals(remembered), 'followed an unseen actor');
+
+  // Two opponents visible through the gate. Change one between perception ticks.
+  for (const event of ['death', 'occlusion']) {
+    deploy(floor(5, -6.5), floor(5, -12), 0);
+    const other = new Bot(game, player.team);
+    other.spawn(floor(7, -12), 0);
+    game.actors.push(other);
+    game.bots.push(other);
+    for (let i = 0; i < hz; i++) tick(dt);
+    const sighting = bot.memory.get(other);
+    assert(bot.target === player && sighting?.visible && sighting.spotted, 'expected two spotted opponents');
+    bot.perceiveTimer = 0.1;
+    if (event === 'death') {
+      bot.thinkTimer = 0.53;
+      player.alive = false;
+      tracked = false;
+      tick(dt);
+      assert(bot.target === other && tracked, 'waited for the next decision after the target died');
+    } else {
+      other.position.copy(floor(9, -12));
+      assert(!game.physics.lineOfSight(bot.eye, other.head) && !game.physics.lineOfSight(bot.eye, other.center));
+      Object.defineProperty(other, 'health', { get() { throw Error('read current health behind the wall'); } });
+      game.time += dt;
+      bot.selectTarget();
+      assert(bot.target === player, 'an unseen opponent displaced a visible one');
+    }
+    game.actors.pop();
+    game.bots.pop();
+  }
 }
 
 deploy();
@@ -105,4 +134,4 @@ bot.hear({ position: player.position }, player.position, 'ambient', 50);
 assert(bot.attention.until > game.time && !bot.memory.size && !bot.target);
 bot.spawn(floor(8, 4), 0);
 assert(bot.attention.until < game.time && !bot.attention.source, 'stale cue after respawn');
-console.log('Control turns, silence, priority, occlusion and reacquisition passed at 30–240 Hz.');
+console.log('Control turns, silence, priority, occlusion, target switching and reacquisition passed at 30–240 Hz.');
