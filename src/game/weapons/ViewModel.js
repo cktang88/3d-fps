@@ -333,7 +333,18 @@ export class ViewModel {
     // Albedo tint for source models authored too light (FP_TUNE gunTint; materials are shared by every clone).
     if (tune.gunTint) gun.traverse((o) => { if (o.isMesh && !o.material.userData.vmTinted) { o.material.userData.vmTinted = true; o.material.color.multiplyScalar(tune.gunTint); } });
 
-    const rig = { root, gun, weapon, pose, poseKey, sidearm, scale, kind: pose.kind, stats: s, tune };
+    const rig = { root, gun, weapon, pose, poseKey, sidearm, scale, kind: pose.kind, stats: s, tune, owned: new Set() };
+    // Only the procedural factories below allocate fresh geometries. Their lit
+    // materials come from M(), while the two unlit accents belong to the rig.
+    // Authored meshes and the bevelled optic base are shared across rigs.
+    const generated = (part) => {
+      part.traverse((o) => {
+        if (!o.isMesh) return;
+        rig.owned.add(o.geometry);
+        if (o.material.isMeshBasicMaterial) rig.owned.add(o.material);
+      });
+      return part;
+    };
     rig.smgGrip = !!fp && (modelKey === 'mp5a5' || modelKey === 'vss');
     rig.magazine = find(gun, 'Magazine');
     rig.spare = find(gun, 'SpareMagazine');
@@ -393,14 +404,14 @@ export class ViewModel {
         const sup = GunModels.suppressor(sidearm ? 0.2 : 0.32, sidearm ? 0.026 : 0.036);
         sup.scale.setScalar(sidearm ? 1 : (tune.opticScale ?? 0.72) / 0.72);
         sup.position.copy(muzzleTip.position);
-        muzzleTip.parent.add(sup);
+        muzzleTip.parent.add(generated(sup));
         tip = find(sup, 'tip');
       }
     } else if (att.muzzle && !(authoredMuzzleDev && att.muzzle === 'flashhider')) {
       const md = GunModels.muzzleDevice(att.muzzle, sidearm ? 0.016 : 0.022);
       md.scale.setScalar(sidearm ? 1 : (tune.opticScale ?? 0.72) / 0.72);
       md.position.copy(muzzleTip.position);
-      muzzleTip.parent.add(md);
+      muzzleTip.parent.add(generated(md));
       if (authoredMuzzleDev) authoredMuzzleDev.visible = false;
       tip = find(md, 'tip');
     }
@@ -414,18 +425,18 @@ export class ViewModel {
     if (att.underbarrel === 'vgrip' && fp?.vgripMount) {
       // FP rigs: the support hand was authored around a grip at this exact mount (pose clip grip_vgrip).
       if (authoredForegrip) authoredForegrip.visible = false;
-      const vg = GunModels.vgrip(); vg.scale.setScalar(attScale); vg.position.copy(fp.vgripMount); gun.add(vg);
+      const vg = GunModels.vgrip(); vg.scale.setScalar(attScale); vg.position.copy(fp.vgripMount); gun.add(generated(vg));
     } else if (att.underbarrel === 'vgrip' && !authoredForegrip) {
-      const vg = GunModels.vgrip(); vg.scale.setScalar(attScale); vg.position.set(support.x, under + 0.004, support.z + 0.02); gun.add(vg);
+      const vg = GunModels.vgrip(); vg.scale.setScalar(attScale); vg.position.set(support.x, under + 0.004, support.z + 0.02); gun.add(generated(vg));
     } else if (att.underbarrel === 'agrip') {
       const ag = GunModels.agrip(); ag.scale.setScalar(attScale);
       // Centre the short mesh beneath the fitted palm, clear of the moving prop.
       if (rig.smgGrip) ag.position.set(0, under + 0.01, support.z - 0.05);
       else ag.position.set(support.x, under + 0.004, support.z + 0.04);
-      gun.add(ag);
+      gun.add(generated(ag));
     } else if (att.underbarrel === 'bipod') {
       const bz = support.z - 0.16 * attScale;
-      const bp = GunModels.bipod(); bp.scale.setScalar(attScale); bp.position.set(0, undersideAt(gun, root, bz, 0.05) - 0.012, bz); gun.add(bp);
+      const bp = GunModels.bipod(); bp.scale.setScalar(attScale); bp.position.set(0, undersideAt(gun, root, bz, 0.05) - 0.012, bz); gun.add(generated(bp));
     }
     // Support hand rides the grip it is given: on a vertical grip the palm wraps the grip itself.
     if (att.underbarrel === 'vgrip' && fp?.vgripMount) pose.support = fp.vgripMount.toArray();
@@ -435,17 +446,18 @@ export class ViewModel {
     } else if (att.underbarrel === 'agrip') pose.support = [support.x, Math.min(support.y, under - 0.02 * attScale), support.z];
     if (att.laser) {
       const lz = GunModels.laser(); lz.scale.setScalar(attScale);
-      lz.position.set(sideX + 0.018 * attScale, (support.y + under) / 2 + 0.01, support.z - 0.06); gun.add(lz);
+      lz.position.set(sideX + 0.018 * attScale, (support.y + under) / 2 + 0.01, support.z - 0.06); gun.add(generated(lz));
       rig.laser = find(lz, 'emitter');
     }
     if (s.drum && rig.magazine) {
       rig.magazine.traverse((o) => { if (o.isMesh) o.visible = false; });
-      const drum = GunModels.drum(); rig.magazine.add(drum);
-      if (rig.spare) { rig.spare.traverse((o) => { if (o.isMesh) o.visible = false; }); rig.spare.add(GunModels.drum()); }
+      rig.magazine.add(generated(GunModels.drum()));
+      if (rig.spare) { rig.spare.traverse((o) => { if (o.isMesh) o.visible = false; }); rig.spare.add(generated(GunModels.drum())); }
     }
     if (s.rpkScale) {
       // Heavier barrel: extend handguard region visually with a longer barrel sleeve.
       const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.22, 12), M('darkSteel'));
+      rig.owned.add(sleeve.geometry);
       sleeve.rotation.x = Math.PI / 2;
       sleeve.position.copy(muzzleTip.position).add(new THREE.Vector3(0, 0, -0.11));
       muzzleTip.parent.add(sleeve);
@@ -459,7 +471,7 @@ export class ViewModel {
     // Shotgun: authored model has no sights; add a ghost ring + bead (rear hides under an optic).
     if (poseKey === 'shotgun' && tune.ironRear) {
       const sg = GunModels.shotgunSights(tune.ironRear, tune.ironFront);
-      gun.add(sg.rear, sg.front);
+      gun.add(generated(sg.rear), generated(sg.front));
       sg.rear.visible = !att.optic || att.optic === 'irons';
     }
     // Optic.
@@ -478,7 +490,10 @@ export class ViewModel {
       else if (rig.smgGrip) fitSMGGrip(rig, att);
       else if (modelKey === 'm24') fitM24Grip(rig.fp);
       rig.vgripCarry = modelKey === 'm4a1' && rig.fp.variant === 'grip_vgrip';
-      rig.fp.object.traverse((o) => { if (o.isMesh) o.material.envMapIntensity = 0.9; });
+      rig.fp.object.traverse((o) => {
+        if (o.isMesh) o.material.envMapIntensity = 0.9;
+        if (o.isSkinnedMesh) rig.owned.add(o.skeleton);
+      });
       root.add(rig.fp.object);
       rig.pump = find(gun, 'Pump');
       rig.pumpHome = rig.pump ? rig.pump.position.clone() : null;
@@ -545,10 +560,12 @@ export class ViewModel {
         // gun is identity inside root, so root-space == gun-space here.
         if (opticId === 'sniper') {
           const lens = new THREE.Mesh(new THREE.CircleGeometry(rearR, 32), M('glass'));
+          rig.owned.add(lens.geometry);
           lens.position.copy(rearC); lensParent.add(lens);
           info.overlay = true;
         } else {
           const lens = new THREE.Mesh(new THREE.CircleGeometry(rearR * 0.96, 40), this.scopeLensMat);
+          rig.owned.add(lens.geometry);
           lens.position.copy(rearC).add(new THREE.Vector3(0, 0, -0.002)); lensParent.add(lens);
           info.lens = lens; info.lensRadius = rearR * 0.96; info.scope = true;
         }
@@ -620,6 +637,7 @@ export class ViewModel {
       lens.position.copy(frontAp.position);
       frontAp.parent.add(lens);
       info.glass = lens;
+      rig.owned.add(lens.geometry).add(lens.material);
 
       // Use the very same silhouette for both layers. Opaque mesh and world
       // depth still occlude the artwork, even during an interrupted zoom.
@@ -633,18 +651,21 @@ export class ViewModel {
       ret.visible = false;
       this.viewCam.add(ret);
       info.reticle = ret;
+      rig.owned.add(ret.material).add(ret.material.map);
       info.reticleAnchor = reticleAnchor;
       info.reticleAngle = opticId === 'reddot' ? 0.028 : 0.075;
     } else if (opticId === 'acog') {
       // Picture-in-picture lens at the rear aperture.
       const r = (srcNode.userData.lensRadius ?? 0.034) * osc; // fills the eyepiece bore
       const lens = new THREE.Mesh(new THREE.CircleGeometry(r, 48), this.scopeLensMat);
+      rig.owned.add(lens.geometry);
       lens.position.copy(rearAp.position).add(new THREE.Vector3(0, 0, -0.006));
       rearAp.parent.add(lens);
       info.lens = lens;
       info.lensRadius = r * (opticId === 'sniper' ? 1.3 : 1);
     } else if (opticId === 'sniper') {
       const lens = new THREE.Mesh(new THREE.CircleGeometry(0.02, 24), M('glass'));
+      rig.owned.add(lens.geometry);
       lens.position.copy(rearAp.position);
       rearAp.parent.add(lens);
       info.overlay = true;
@@ -741,10 +762,17 @@ export class ViewModel {
   }
 
   invalidate(weaponId) {
-    for (const [k, r] of this.rigs) if (k.startsWith(weaponId)) {
-      if (r.aim.reticle) this.viewCam.remove(r.aim.reticle);
+    for (const [k, r] of this.rigs) if (r.weapon.id === weaponId) {
+      r.aim.reticle?.removeFromParent();
+      // These move between roots. A detached root must not stay alive through
+      // a hidden effect or keep ownership of a shared attachment.
+      for (const part of [this.flash, this.beam, this.reloadArms, this.shell]) {
+        if (part?.parent === r.root) part.removeFromParent();
+      }
       this.rigs.delete(k);
+      if (this._shadowRig === r) this._shadowRig = null;
       if (this.rig === r) { this.holder.remove(r.root); this.rig = null; }
+      for (const resource of r.owned) resource.dispose();
     }
   }
 
@@ -1385,6 +1413,7 @@ export class ViewModel {
       const size = bb.getSize(new THREE.Vector3());
       const height = size.z * 1.7;
       insert = new THREE.Mesh(new RoundedBoxGeometry(size.x * 0.76, height, size.z * 0.72, 1, 0.005), M('darkSteel'));
+      rig.owned.add(insert.geometry);
       insert.position.y = height / 2;
       insert.visible = false;
       mag.add(insert);
