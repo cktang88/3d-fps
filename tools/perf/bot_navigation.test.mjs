@@ -119,3 +119,25 @@ test('opposing bridge requests share the player centre and expire after one upda
   assert.equal(nav.portalAgent, null);
   assert.deepEqual(player.position, { x: 34.5, y: 2.9, z: 0 });
 });
+
+test('a retained bridge slot drops its side bias when opposing traffic arrives', async t => {
+  const nav = await loadNavigation(t);
+  const position = Object.freeze({ x: 34.5, y: 2.9, z: 0 });
+  for (const hz of [10, 15, 20, 60, 240]) {
+    const dt = 1 / hz, player = { alive: true, position, velocity: { x: 1, z: 0.5 } };
+    nav.reserveBridgeStep(player, 1, 3.3);
+    nav.update(dt);
+    const agent = nav.portalAgent;
+    assert(agent.position().z > 0.1);
+    // Reverse the sidestep. Only normal velocity prediction should remain.
+    player.velocity.x = -1;
+    nav.reserveBridgeStep(player, 1, 3.3);
+    nav.reserveBridgeStep(player, -1, 2.8);
+    nav.update(dt);
+    assert(nav.portalAgent === agent);
+    const { x, z } = agent.position(), ahead = Math.min(2 * dt, 0.05);
+    assert(Math.hypot(x - position.x + ahead, z - 0.5 * ahead) < 0.001, hz + ' Hz stale offset');
+    nav.update(dt);
+    assert(nav.portalAgent === null && nav.crowd.getActiveAgentCount() === 0);
+  }
+});
