@@ -11,7 +11,7 @@ import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometr
 export const lodReady = MeshoptSimplifier.ready.then(() => { _ready = true; });
 
 // ---- persistent LOD cache (IndexedDB) ----
-const _idb = { enabled: false, map: new Map(), dirty: new Map(), db: null };
+const _idb = { enabled: false, map: new Map(), dirty: new Map(), db: null, saving: false };
 function contentKey(pos, index, groups, maxTris, error, attributes) {
   let h1 = 0x811c9dc5, h2 = 0x1b873593;
   const u = new Uint32Array(pos.buffer, pos.byteOffset, pos.length);
@@ -41,14 +41,50 @@ export async function lodCacheLoad() {
     _idb.enabled = true;
   } catch { _idb.enabled = false; }
 }
-/** Persist newly computed LODs (fire-and-forget, after the menu shows). */
+// IndexedDB clones each value on the calling thread. A cold depot load plus the
+// character meshes can produce ~150 records, including one 1.2 MB shadow index.
+const SAVE_ROWS = 12, SAVE_BYTES = 192 * 1024;
+
+/** Schedule at most one idle callback or write transaction at a time. */
 export function lodCacheSave() {
-  if (!_idb.db || !_idb.dirty.size) return;
+  if (!_idb.db || !_idb.dirty.size || _idb.saving) return;
+  _idb.saving = true;
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(saveBatch, { timeout: 250 });
+  else setTimeout(saveBatch, 16);
+}
+
+function saveBatch(deadline) {
+  const batch = [];
+  const budget = deadline && !deadline.didTimeout ? Math.min(1, deadline.timeRemaining() - 0.5) : 1;
+  const end = performance.now() + budget;
+  let tx, bytes = 0;
   try {
-    const tx = _idb.db.transaction('idx', 'readwrite'), st = tx.objectStore('idx');
-    for (const [k, v] of _idb.dirty) st.put(v, k);
-    _idb.dirty.clear();
-  } catch { /* quota / private mode: fine, recompute next time */ }
+    tx = _idb.db.transaction('idx', 'readwrite');
+    const store = tx.objectStore('idx');
+    for (const entry of _idb.dirty) {
+      const [key, levels] = entry;
+      let size = 0;
+      // Both raw index groups and { index, error } prop levels occur here.
+      for (const level of levels) size += (level.index ?? level).buffer.byteLength;
+      // Keep an oversized record atomic and give it its own idle callback.
+      if (batch.length && bytes + size > SAVE_BYTES) break;
+      store.put(levels, key);
+      batch.push(entry);
+      bytes += size;
+      if (batch.length >= SAVE_ROWS || bytes >= SAVE_BYTES || performance.now() >= end) break;
+    }
+    tx.oncomplete = () => {
+      // A new reduction may have replaced the value while the transaction ran.
+      for (const [key, levels] of batch) if (_idb.dirty.get(key) === levels) _idb.dirty.delete(key);
+      _idb.saving = false;
+      lodCacheSave();
+    };
+    tx.onabort = () => { _idb.saving = false; }; // retry at the next periodic save
+  } catch {
+    // Failed transaction or synchronous clone error. Keep dirty values for retry.
+    try { tx?.abort(); } catch { /* already inactive */ }
+    _idb.saving = false;
+  }
 }
 let _ready = false;
 const _cache = new WeakMap();
