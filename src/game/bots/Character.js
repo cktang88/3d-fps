@@ -51,6 +51,21 @@ function treadHeight(s, d, swing) {
   return s.y + s.rise * clamp((i + 1 + up) / s.steps, 0, 1);
 }
 
+// The free ankle rolls forward as the jump clip blends in and out.
+// Check the heel, ball and toe against the floor at that pitch.
+function soleHeight(foot, tip) {
+  const drop = tip ? foot.matrixWorld.elements[13] - tip.matrixWorld.elements[13] : 0;
+  return Math.max(0.115, 0.08 + 0.55 * drop, 0.046 + drop);
+}
+
+function treadSupport(s, d, span, drop, swing) {
+  const heelY = treadHeight(s, d - 0.27 * span, swing) + 0.115;
+  const ballY = treadHeight(s, d + 0.55 * span, swing) + 0.08 + 0.55 * drop;
+  const toeY = treadHeight(s, d + span, swing) + 0.056 + drop;
+  const edgeY = treadHeight(s, d + 1.22 * span, swing) + 0.021 + drop;
+  return Math.max(heelY, toeY, ballY, edgeY);
+}
+
 // Even after a long fade, Three evaluates every track at any positive weight.
 // End negligible bot fades without stopping the actions or resetting their clocks.
 const sampledWeight = (w, player) => !player && w < 1e-20 ? 0 : w;
@@ -1995,15 +2010,53 @@ export class Character {
     }
     this._footBlend = blend;
     const air = (bot.jumpY || 0) > 0.02;
-    this._footLockOn = blend > 0 && near && !air && !this.proneAmount && this.footLock !== false && bot.groundContact !== false && slideWeight < 0.25;
+    const enabled = blend > 0 && near && !this.proneAmount && this.footLock !== false && bot.groundContact !== false && slideWeight < 0.25;
+    this._footLockOn = enabled && !air;
     if (!b.hips?.parent || !b.lUp || !b.rUp || !b.lLeg || !b.rLeg || !b.lFoot || !b.rFoot) return;
+    const T = _fk, phys = bot.game?.physics;
+    const jumpClearance = 0.025;
     if (!this._footLockOn) {
+      // Release planted feet immediately. A bot leaving a ledge may still have
+      // 30 cm of pelvis correction. Unwind it during the ascent, before landing.
+      const offset = this._pelvis;
       this._resetFootContacts();
+      if (!enabled || this.player) return;
+      this._pelvis = offset - clamp(offset, -1.8 * dt, 1.8 * dt);
+      if (this._pelvis) {
+        T.n.setFromMatrix4(T.m.copy(b.hips.parent.matrixWorld).invert());
+        b.hips.position.add(T.d.set(0, this._pelvis * blend, 0).applyMatrix3(T.n));
+        this._refreshLegs();
+      }
+      // Keep the unlocked boots free to swing, raising only a sole that
+      // would pass through the floor as the jump pose blends in or out.
+      if (bot.jumpY > 0.6) return;
+      for (let side = 0; side < 2; side++) {
+        const up = side ? b.rUp : b.lUp, leg = side ? b.rLeg : b.lLeg;
+        const foot = side ? b.rFoot : b.lFoot, tip = side ? b.rToeEnd : b.lToeEnd;
+        const a = wpos(foot, T.f);
+        let minY;
+        if (surface && tip) {
+          const e = tip.matrixWorld.elements;
+          const d = (a.x - surface.x) * surface.dx + (a.z - surface.z) * surface.dz + surface.lip;
+          const span = (e[12] - a.x) * surface.dx + (e[14] - a.z) * surface.dz;
+          minY = treadSupport(surface, d, span, a.y - e[13], 1) + jumpClearance;
+        } else {
+          T.o.set(a.x, bot.position.y + 0.45, a.z);
+          const hit = phys?.raycast(T.o, T.down, 0.9, G.WORLD);
+          if (!hit) continue;
+          const floor = Math.abs(hit.point.y) < 0.01 && level?.groundTop ? level.groundTop(a.x, a.z) : hit.point.y;
+          minY = floor + soleHeight(foot, tip);
+        }
+        if (a.y >= minY) continue;
+        a.y += (minY - a.y) * blend;
+        wquat(foot, T.q);
+        this._twoBoneIK(up, leg, foot, a, 1);
+        foot.quaternion.copy(wquat(foot.parent, T.q2).invert().multiply(T.q));
+      }
       return;
     }
-    const T = _fk, rootY = bot.position.y + (bot.jumpY || 0);
+    const rootY = bot.position.y + (bot.jumpY || 0);
     const sp = this.speedS, idle = sp < 0.3;
-    const phys = bot.game?.physics;
     const along = surface ? bot.velocity.x * surface.dx + bot.velocity.z * surface.dz : 0;
     const legs = [[b.lUp, b.lLeg, b.lFoot], [b.rUp, b.rLeg, b.rFoot]];
     const groundK = Math.min(1, dt * (surface ? 38 : 20));
@@ -2066,6 +2119,7 @@ export class Character {
     // anchor 1 = toe pinned (foot flat → toe-off roll; forefoot strikes when running).
     const standing = this.lowerActions.idle.getEffectiveWeight();
     const kneeling = this.lowerActions.crouchIdle.getEffectiveWeight();
+    const jumpWeight = this.player ? 0 : this.lowerActions.jump.getEffectiveWeight();
     for (let i = 0; i < 2; i++) {
       const f = FL[i], o = FL[1 - i], [up, leg, foot] = legs[i];
       const gyo = f.gy - rootY;
@@ -2145,6 +2199,9 @@ export class Character {
         f.tipLift = clamp(lift, f.tipLift - 0.45 * dt, f.tipLift + 0.85 * dt);
         fin.y += f.tipLift;
       } else f.tipLift = 0;
+      if (!surface && jumpWeight > 0.01) {
+        fin.y = Math.max(fin.y, f.gyT + soleHeight(foot, tip));
+      }
       // Check both ends of the boot at the final locked position. The
       // ankle sample alone lags the toe by most of a tread on an ascent.
       if (surface || f.onSurface) {
@@ -2157,11 +2214,8 @@ export class Character {
           const lead = surface.steps ? 0.04 * clamp(along - 1.4, 0, 2) * swing : 0;
           const d = (fin.x - surface.x) * surface.dx + (fin.z - surface.z) * surface.dz + surface.lip + lead;
           const span = T.r.x * surface.dx + T.r.z * surface.dz;
-          const heelY = treadHeight(surface, d - 0.27 * span, swing) + 0.115;
-          const ballY = treadHeight(surface, d + 0.55 * span, swing) + 0.08 + 0.55 * drop;
-          const toeY = treadHeight(surface, d + span, swing) + 0.056 + drop;
-          const edgeY = treadHeight(surface, d + 1.22 * span, swing) + 0.021 + drop;
-          const support = Math.max(heelY, toeY, ballY, edgeY);
+          // Ease out the extra clearance while the steep jump toe roll unwinds.
+          const support = treadSupport(surface, d, span, drop, swing) + Math.min(jumpClearance, jumpWeight * 0.35);
           fin.y = Math.max(fin.y, support);
           // On a descent the filtered ankle floor trails behind the boot.
           // Ease the excess height toward the sole without dropping the hips.
