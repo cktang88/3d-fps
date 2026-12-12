@@ -65,7 +65,7 @@ export class Navigation {
   resetCrowd() {
     this._destroyCrowd();
     this.bridgeAgents = [];
-    this.portalAgent = this.portalPlayer = null;
+    this.portalAgent = this.portalPlayer = this.bridgeApproach = null;
     this.crowd = new Crowd(this.navMesh, { maxAgents: 24, maxAgentRadius: 0.6 });
   }
 
@@ -162,23 +162,40 @@ export class Navigation {
     this.bridgeAgents.push(agent);
   }
 
-  // During a pass at a hall entrance, reserve space around the player
+  // Merge simultaneous requests irrespective of update order. If bots
+  // approach from both ends keep the reservation centred on the player.
+  reserveBridgeStep(player, sign, speed) {
+    this.portalPlayer = player;
+    const prior = this.bridgeApproach ?? sign * speed;
+    this.bridgeApproach = prior * sign > 0 ? sign * Math.max(speed, Math.abs(prior)) : 0;
+  }
+
+  // During a pass at a bridge or hall entrance, reserve space around the player
   // without letting the crowd drive their position. Release it on the next
   // step with no passing traffic. Rapier still owns the player's movement.
   _updatePortal(dt) {
-    const player = this.portalPlayer;
-    this.portalPlayer = null;
+    const player = this.portalPlayer, approach = this.bridgeApproach;
+    this.portalPlayer = this.bridgeApproach = null;
     if (!player?.alive) {
       if (this.portalAgent) this.removeAgent(this.portalAgent);
       this.portalAgent = null;
-    } else if (!this.portalAgent) {
+      return;
+    }
+    let p = player.position;
+    const v = player.velocity;
+    if (approach) {
+      // At the rail the crowd can only give way along the deck. Anticipate
+      // a short sidestep plus two ticks of travel until the bot reacts.
+      p = (this._bridgePoint ??= new THREE.Vector3()).copy(p);
+      p.x += Math.sign(v.x) * Math.min(0.25, Math.abs(v.x) * 0.08 + 2 * dt * Math.abs(approach));
+      p.z += Math.sign(approach) * 0.2;
+    }
+    if (!this.portalAgent) {
       if (this.crowd.getActiveAgentCount() >= this.crowd.getAgentCount()) return;
-      const agent = this.portalAgent = this.addAgent(player.position);
+      const agent = this.portalAgent = this.addAgent(p);
       agent.radius = 0.55;
       agent.maxSpeed = agent.maxAcceleration = agent.updateFlags = 0;
     } else {
-      const p = player.position;
-      const v = player.velocity;
       // The bot reads back this step on its next update. Allow for
       // player motion between samples, especially at low frame rates.
       const t = Math.min(2 * dt, 0.05);

@@ -45,3 +45,17 @@ for (const hz of [30, 60, 120]) {
     }
   }
 }
+
+// Step into a passing lane, including the follower after a reversal.
+for (const direction of [-1, 1]) for (const third of [false, true]) {
+  const stepAt = third ? 2.25 : 1.55;
+  const challenge = { seed: 2029, direction, x: 34.5 - direction * 0.08, delay: 1.1, stride: 0.31, reverse: third };
+  const run = bridgeContact({ hz: 50, third, stepAt, challenge });
+  const label = '50 Hz late step ' + direction + ' at ' + stepAt;
+  assert(run.closestBody.gap >= -0.005 && run.peerGap >= -0.005, label + ' overlap');
+  assert(run.arrived.every(t => t != null && t < 8) && run.flagsRestored, label + ' failed to resume');
+  assert(run.grounded && run.closestEye.gap >= 0.05, label + ' camera blocked');
+  const shift = (run.finalPlayer[0] - run.initial[0][0]) * direction;
+  assert(run.release != null && (third ? shift < 0 : shift >= 0.31), label + ' blocked player');
+  assert(run.maxBotStep < 0.16, label + ' displaced bot too far');
+}

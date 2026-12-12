@@ -965,8 +965,13 @@ export class Bot {
     // while the bot can still brake, then finish the pass without
     // displacing a bot that has already drawn level with the player.
     const across = player.velocity?.x ?? 0;
-    if (ahead < 1.1 && ahead > (nav.portalAgent ? 0.05 : MOVE.radius)
-      && across * (p.x - q.x) > 0.12) nav.portalPlayer = player;
+    const closing = across * (p.x - q.x) > 0.12;
+    if (closing && ahead < 0.55 && ahead > (nav.portalAgent ? 0.05 : 0.15)
+      && Math.abs(p.x - q.x) - Math.abs(across) * 0.2 < 0.95) {
+      nav.reserveBridgeStep(player, sign, this.agent.maxSpeed);
+      return _v.set(0, 0, -sign * 1.6);
+    }
+    if (closing && ahead < 1.1 && ahead > (nav.portalAgent ? 0.05 : MOVE.radius)) nav.portalPlayer = player;
     // Anticipate a sidestep with room to brake. Once decelerating, keep
     // following that step instead of swinging back as the gap closes.
     const canBrake = ahead > 0.55 || Math.abs(this.velocity.z) < 0.96 * this.agent.maxSpeed;

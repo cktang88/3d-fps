@@ -26,31 +26,30 @@ const updateCamera = dt => {
   camera.updateMatrixWorld(true);
 };
 
-function seededRandom() {
-  let seed = 1;
+function seededRandom(seed = 1) {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
 
-export function bridgeContact({ hz = 120, standing = false, third = false, trace = false, stopZ = null, stepAt = 1.75 } = {}) {
+export function bridgeContact({ hz = 120, standing = false, third = false, trace = false, stopZ = null, stepAt = 1.75, challenge = null } = {}) {
   if (!Number.isFinite(stepAt) || stepAt < 0 || stepAt >= 10) throw Error('Choose a sidestep time between zero and ten seconds');
   if (!Number.isInteger(hz) || hz < 20 || hz > 240) throw Error('Choose 20–240 Hz');
   const random = Math.random;
-  Math.random = seededRandom();
+  Math.random = seededRandom(challenge?.seed);
   try {
-    return replay(hz, standing, third, trace, stopZ, stepAt);
+    return replay(hz, standing, third, trace, stopZ, stepAt, challenge);
   } finally {
     Math.random = random;
     for (const bot of game.bots ?? []) bot.model.root.removeFromParent();
   }
 }
 
-function replay(hz, standing, third, trace, stopZ, stepAt) {
+function replay(hz, standing, third, trace, stopZ, stepAt, challenge) {
   const dt = 1 / hz;
   game.time = 0;
   nav.resetCrowd();
   const ends = [-4.65, 4.65].map(z => nav.closest(new Vector3(34.5, 2.85, z)));
   const targets = [ends[1], ends[0]];
-  const departures = [0, 1.5];
+  const departures = [0, challenge?.delay ?? 1.5];
   if (stopZ !== null) {
     // A leader keeps its local destination while a teammate passes from behind.
     targets[1] = ends[1];
@@ -65,7 +64,7 @@ function replay(hz, standing, third, trace, stopZ, stepAt) {
     targets.push(nav.closest(new Vector3(34.5, 2.85, 3.45)));
     departures.push(0.45);
   }
-  player.spawn(new Vector3(34.4, 2.9, 0), Math.PI);
+  player.spawn(new Vector3(challenge?.x ?? 34.4, 2.9, 0), Math.PI);
   game.fpcam.resetForSpawn();
   for (let tick = 0; tick < hz / 2; tick++) {
     player.update(dt, { moveX: 0, moveY: 0 });
@@ -74,7 +73,7 @@ function replay(hz, standing, third, trace, stopZ, stepAt) {
   const start = player.position.clone();
   const models = ends.map(() => template.instance(0));
   // Keep bot selection independent of the number of models instantiated.
-  Math.random = seededRandom();
+  Math.random = seededRandom(challenge?.seed);
   const bots = game.bots = ends.map((p, i) => {
     const b = new Bot(game, 0);
     b.model = models[i];
@@ -89,20 +88,24 @@ function replay(hz, standing, third, trace, stopZ, stepAt) {
   });
   game.actors = [player, ...bots];
   const actors = game.actors, previous = actors.map(a => a.position.clone());
+  const direction = challenge?.direction ?? 1;
   const segment = new Line3(), closest = new Vector3(), arrived = bots.map(() => null);
   const flags = bots.map(b => b.agent.updateFlags);
   const out = { hz, standing, third, nav: nav.inputHash(), initial: previous.map(xyz), arrived,
-    grounded: true, flagsRestored: true, idleDrift: 0, peerGap: Infinity };
+    grounded: true, flagsRestored: true, idleDrift: 0, peerGap: Infinity, maxBotStep: 0 };
   let count = 0, peakX = 0, minBody = Infinity, minEye = Infinity, started = false;
   for (let tick = 0; tick < hz * 10; tick++) {
     const t = tick * dt;
     game.time += dt;
     // Let the follower pass before walking forward off the occupied destination.
     const move = stopZ !== null ? stopZ === 0 && t >= 5 && player.position.z < 1.5
-      : !standing && t >= stepAt && player.position.x - start.x < 0.30;
+      : !standing && t >= stepAt && (player.position.x - start.x) * direction < (challenge?.stride ?? 0.30)
+        && (!challenge?.reverse || t < stepAt + 0.16);
+    const reversing = challenge?.reverse && t >= stepAt + 0.16 && t < stepAt + 0.4;
     if (move && !started) { started = true; out.press = round(t); }
     if (!move && started && out.release == null) out.release = round(t);
-    player.update(dt, { moveX: move && stopZ === null ? -1 : 0, moveY: move && stopZ !== null ? 1 : 0 });
+    const moveX = reversing ? direction : move && stopZ === null ? -direction : 0;
+    player.update(dt, { moveX, moveY: move && stopZ !== null ? 1 : 0 });
     out.grounded &&= player.grounded;
     if (!started) {
       const drift = Math.hypot(player.position.x - start.x, player.position.z - start.z);
@@ -124,6 +127,7 @@ function replay(hz, standing, third, trace, stopZ, stepAt) {
     if (vx > peakX) { peakX = vx; out.fastestStep = sample(); }
     let body = Infinity, eye = Infinity;
     for (const [i, b] of bots.entries()) {
+      out.maxBotStep = Math.max(out.maxBotStep, b.position.distanceTo(previous[i + 1]));
       out.flagsRestored &&= b.agent.updateFlags === flags[i];
       for (let j = 0; j < i; j++) {
         const p = bots[j].position;
@@ -147,6 +151,7 @@ function replay(hz, standing, third, trace, stopZ, stepAt) {
   }
   out.eyeInsideSeconds = round(count / hz);
   out.finalPlayer = xyz(player.position);
+  out.maxBotStep = round(out.maxBotStep);
   out.peerGap = round(out.peerGap);
   out.idleDrift = round(out.idleDrift);
   return out;

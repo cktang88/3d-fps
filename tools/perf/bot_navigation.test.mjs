@@ -94,3 +94,28 @@ test('bridge steering restores avoidance only on agents still in the crowd', asy
   assert.equal(replacement.updateFlags, flags);
   assert.equal(nav.bridgeAgents.length, 0);
 });
+
+test('opposing bridge requests share the player centre and expire after one update', async t => {
+  const nav = await loadNavigation(t);
+  const player = { alive: true, position: { x: 34.5, y: 2.9, z: 0 }, velocity: { x: 1, z: 0 } };
+  const step = () => nav.update(1 / 60);
+  for (const signs of [[1], [1, -1], [-1, 1], [-1, 1, -1]]) {
+    for (const sign of signs) nav.reserveBridgeStep(player, sign, sign > 0 ? 3.3 : 2.8);
+    step();
+    const { x, z } = nav.portalAgent.position();
+    if (signs.length === 1) assert(x > 34.6 && z > 0.1);
+    else assert(Math.hypot(x - 34.5, z) < 0.001);
+    step();
+    assert.equal(nav.portalAgent, null);
+  }
+  nav.reserveBridgeStep(player, 1, 3);
+  nav.resetCrowd();
+  nav.portalPlayer = player;
+  step();
+  assert.equal(nav.portalAgent.position().x, 34.5);
+  nav.reserveBridgeStep(player, 1, 3);
+  player.alive = false;
+  step();
+  assert.equal(nav.portalAgent, null);
+  assert.deepEqual(player.position, { x: 34.5, y: 2.9, z: 0 });
+});
