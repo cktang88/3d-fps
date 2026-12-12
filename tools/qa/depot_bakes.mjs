@@ -20,7 +20,7 @@ const sites = {
 const asset = (path) => readFile(new URL('../../public/' + path, import.meta.url));
 const localFetch = (t) => t.mock.method(globalThis, 'fetch', async (path) => new Response(await asset(path)));
 
-test('shipped navigation matches the depot and reaches its spawns and upper floors', async (t) => {
+test('shipped navigation connects every spawn to all three lanes and reaches upper floors', async (t) => {
   localFetch(t);
   const meta = JSON.parse(await asset('./assets/nav/level.json'));
   const nav = new Navigation(level);
@@ -34,21 +34,36 @@ test('shipped navigation matches the depot and reaches its spawns and upper floo
     assert(hit.success && hit.nearestRef, 'Missing walkable surface at ' + name);
     return hit;
   }
-  const center = nearest('courtyard', { x: 0, y: 0, z: 0 });
-  function route(name, point) {
-    const end = nearest(name, point);
-    const path = nav.query.findPath(center.nearestRef, end.nearestRef, center.nearestPoint, end.nearestPoint);
+  function route(name, start, end) {
+    const path = nav.query.findPath(start.nearestRef, end.nearestRef, start.nearestPoint, end.nearestPoint);
     try {
       // Detour reports success for some partial paths. Verify the last polygon as well.
       const p = path.polys;
-      assert(path.success && p.size && p.get(p.size - 1) === end.nearestRef, 'Incomplete baked route to ' + name);
+      assert(path.success && p.size && p.get(p.size - 1) === end.nearestRef, 'Incomplete baked route ' + name);
     } finally { path.polys.destroy(); }
   }
-  for (const [team, spawns] of Object.entries(level.spawns)) {
-    spawns.forEach(({ pos }, i) => route('spawn ' + team + '/' + i, pos));
+  // Route to the dots in depot_map.mjs from the centre, corners and edge
+  // midpoints of each spawn's jitter square in Match.pickSpawn.
+  const lanes = {
+    warehouse: nearest('warehouse', { x: 0, y: 0, z: -36 }),
+    courtyard: nearest('courtyard', { x: 0, y: 0, z: 0 }),
+    office: nearest('office ground floor', { x: 0, y: 0, z: 40 }),
+  };
+  const offsets = [-0.75, 0, 0.75];
+  let routes = 0;
+  for (const team of [0, 1, 'ffa']) for (const [i, { pos }] of level.spawns[team].entries()) {
+    for (const dx of offsets) for (const dz of offsets) {
+      const label = `spawn ${team}/${i} offset (${dx}, ${dz})`;
+      const spawn = nearest(label, { x: pos.x + dx, y: pos.y + 0.05, z: pos.z + dz });
+      if (!dx && !dz) route('courtyard to ' + label, lanes.courtyard, spawn);
+      for (const [name, goal] of Object.entries(lanes)) {
+        route(label + ' to ' + name, spawn, goal);
+        routes++;
+      }
+    }
   }
-  for (const [name, [x, y, z]] of Object.entries(sites)) route(name, { x, y, z });
-  t.diagnostic('Loaded navigation ' + meta.hash + ', ' + bin.length + ' bytes.');
+  for (const [name, [x, y, z]] of Object.entries(sites)) route('to ' + name, lanes.courtyard, nearest(name, { x, y, z }));
+  t.diagnostic(`Loaded navigation ${meta.hash}, ${bin.length} bytes. ${routes} spawn-to-lane paths complete.`);
 });
 
 test('shipped visibility rows match depot targets, grid and sampled lines of sight', async (t) => {
