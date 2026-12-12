@@ -112,8 +112,9 @@ async function boot() {
   };
   // A callback requested before suspension might never arrive. Replace it
   // on wake. Ignore a late delivery even if it was already queued to run.
-  let pending, active, lastCallback = last;
+  let pending, active, probe, lastCallback = last;
   function schedule() {
+    if (probe) { cancelAnimationFrame(probe.id); probe = null; }
     if (pending != null) cancelAnimationFrame(pending);
     const tick = now => {
       if (active !== tick) return;
@@ -139,13 +140,24 @@ async function boot() {
 
   // A machine can sleep with a visible tab. Allow one fresh input to
   // requeue a missing frame, preserving the gap in the stall report.
-  const retryFrame = event => {
-    if (event.repeat || document.hidden || recovery.blocked || game._benchRunning ||
-        performance.now() - lastCallback < 5000) return;
+  const retry = () => {
     game.perf?.interrupt?.(); // A lost profile callback can leave rendering disabled.
     lastCallback = Infinity; // Never starve the replacement with more input.
     last = null;
     schedule();
+  };
+  const retryFrame = event => {
+    if (event.repeat || document.hidden || recovery.blocked || performance.now() - lastCallback < 5000) return;
+    if (!game._benchRunning) return retry();
+    // Do not reorder an ordinary slow benchmark sample. A request made
+    // behind the game can only get ahead of it if its callback was lost.
+    if (recovery.retrying || probe?.pending === pending) return;
+    const check = probe = { pending };
+    check.id = requestAnimationFrame(() => {
+      if (probe !== check) return;
+      probe = null;
+      if (pending === check.pending && !document.hidden && !recovery.blocked && !recovery.retrying) retry();
+    });
   };
   addEventListener('keydown', retryFrame);
   addEventListener('pointerdown', retryFrame);

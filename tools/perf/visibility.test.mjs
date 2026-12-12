@@ -180,3 +180,88 @@ test('a lost wake callback can be replaced without running a second animation lo
   assert.equal(report.recent.at(-1).gapMs, 5016);
   assert.deepEqual(report.recent.slice(0, -1), before.recent);
 });
+
+test('an input probe preserves slow benchmark frames and recovers two missing callbacks', async t => {
+  const { runBenchmark } = await import('../../src/render/Benchmark.js');
+  const { GpuTimer } = await import('../../src/render/GpuTimer.js');
+  let now = 0, id = 0;
+  const pending = new Map(), gl = { getExtension: () => null };
+  globalThis.window = new EventTarget();
+  globalThis.addEventListener = window.addEventListener.bind(window);
+  globalThis.document = Object.assign(new EventTarget(), {
+    hidden: false, getElementById: () => ({ querySelector: () => ({}), remove() {} }),
+  });
+  globalThis.devicePixelRatio = 1;
+  globalThis.performance = { now: () => now };
+  globalThis.requestAnimationFrame = cb => { pending.set(++id, cb); return id; };
+  globalThis.cancelAnimationFrame = key => pending.delete(key);
+  t.mock.method(Game.prototype, 'init', function () {
+    this.settings = { quality: 1, loadout: { primary: 'scar' } };
+    this.input = { down: new Set() };
+    this.match = { state: 'idle' };
+    this.startMatch = () => { this.started = true; this.match.state = 'live'; };
+    this.renderer = {
+      gpuTimer: new GpuTimer(gl), applySettings() {}, resetFrameTiming() {},
+      renderer: { getContext: () => gl, info: { render: { calls: 1 } }, compileAsync() {} },
+    };
+  });
+  const updates = t.mock.method(Game.prototype, 'update', () => {});
+  await import('../../src/main.js?benchmark');
+  const g = window.__game, turn = () => new Promise(resolve => setImmediate(resolve));
+  async function tick() {
+    now += 16;
+    for (const [key, callback] of [...pending]) {
+      if (pending.delete(key)) callback(now);
+      await turn(); // the browser drains promises between callbacks
+    }
+  }
+  const press = () => window.dispatchEvent(new Event('pointerdown'));
+  for (const drop of [false, true]) {
+    const tour = runBenchmark(g, { steps: [0], framesPerView: 1, warmupFramesPerView: 0 });
+    await turn();
+    await tick();
+    assert.equal(pending.size, 2);
+    const stale = [...pending.values()];
+    if (drop) pending.clear();
+    now += 10000;
+    press(); press();
+    if (drop) assert.equal(pending.size, 1, 'one probe across repeated input');
+    for (let i = 0; i < 8 && g._benchRunning; i++) await tick();
+    assert.equal(g._benchRunning, false);
+    const result = await tour;
+    if (drop) {
+      assert.match(result.error, /interrupted/i);
+      const count = updates.mock.callCount();
+      for (const callback of stale) callback(now);
+      await turn();
+      assert.equal(updates.mock.callCount(), count);
+    } else {
+      assert.equal(result.steps[0].frames, 5);
+      assert.equal(result.steps[0].maxMs, 10016);
+    }
+    assert.equal(pending.size, 1);
+  }
+
+  // A lifecycle wake takes precedence, even with a probe already queued.
+  g._benchRunning = true;
+  now += 5000;
+  press();
+  const late = [...pending.values()];
+  assert.equal(late.length, 2);
+  document.hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  for (const callback of late) callback(now);
+  assert.equal(pending.size, 1);
+  now += 5000;
+  press();
+  const [scheduled, probe] = pending.entries();
+  g.recovery.panel = {};
+  pending.delete(probe[0]);
+  probe[1](now);
+  press();
+  assert.deepEqual([...pending], [scheduled], 'recovery stays in control');
+  g.recovery.panel = null;
+  g._benchRunning = false;
+});
