@@ -20,7 +20,9 @@ npm run build    # static build in dist/
 
 The previews loop silently. The MP4s include stereo game audio. Both clips use scripted inputs
 in Chromium at 832×468 on Medium, with the simulation advancing at a fixed 30 Hz.
-The [before and after frames](docs/FP_FRAMING.md#shot-feedback-in-motion) show how the flash looks in all five views.
+Compare [Q/E leaning around cover](docs/FP_FRAMING.md#leaning-around-cover),
+[flash placement by attachment](docs/FP_FRAMING.md#flash-placement) and
+[shot feedback across five views](docs/FP_FRAMING.md#shot-feedback-in-motion).
 
 ## Depot Control
 
@@ -97,7 +99,9 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   Bots use the same recoil and control it according to difficulty.
 - **Gunsmith** (menu, or T while dead): optics (iron sights, red dot, holographic, 3.5x picture-in-picture combat
   scope, 8x sniper scope with 4x/8x zoom, glint and hold-breath), muzzle (suppressor, compensator, flash hider, brake),
-  long/short barrel, vertical/angled grip, bipod, extended/fast mags, tac laser, all with live stat bars and TTK.
+  long/short barrel, vertical/angled grip, bipod, extended/fast mags and tac laser. The performance panel compares
+  ideal body hits and time to kill at 8, 25 and 50 m in the default fire mode. It includes burst pauses and
+  assumes every shot lands. The range gives you a place to try the same setup against moving targets.
 - **First-person presentation**: per-weapon rigs (gloved arms skinned to each gun, built offline in Blender, see
   [`docs/FP_FRAMING.md`](docs/FP_FRAMING.md)) use authored clips for idle, walk, equip, holster and reload. Sprint motion
   follows footfalls. Short impulses drive the firing animation. Timed hand poses and inverse kinematics

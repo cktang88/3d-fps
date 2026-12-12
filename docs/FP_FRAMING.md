@@ -299,6 +299,23 @@ highest and lowest positions measured 10–14 px at the sampled 30–240 Hz refr
 `node --test tools/qa/{kick,flash,optic_contact,carry_framing}_motion.mjs tools/qa/zoom_overlay.test.mjs`
 in Bash to check the motion limits, glass visibility, mesh contact and resting silhouette.
 
+### Flash placement
+
+![Single-frame range captures of six different loadouts](gameplay/flash-profiles.webp)
+
+Read each row from left to right. The top row compares the plain M4 and its flash hider.
+The middle row shows the compensator and suppressor. The bottom row shows the brake on the AK
+and the extended RPK model. The captures use the same texture variant and the first 60 Hz
+frame of the effect in Chromium. The flash hider gives a smaller pulse, the compensator
+raises the upper edge, and the brake splits the flash to either side. Suppressed variants
+omit the burst and its light. Reduce Motion keeps the shorter, simpler effect.
+
+The visible end of the assembled model anchors both layers of the effect. A corrected
+child marker keeps the original model framing intact. Long and short barrel options
+share the same artwork. The RPK has a separate extension. `flash_anchor_motion.mjs`
+checks 57 first-person setups and 35 fallback setups against the actual vertices.
+`bot_flash.test.mjs` checks the simplified models, including a temporary model used during loading.
+
 ## 2. Camera
 
 The world slider is horizontal at 16:9. Wider screens keep the same vertical field and reveal more at
@@ -315,6 +332,31 @@ previous usable projection. The renderer limits each output dimension to the max
 Framing is purely angular: scaling the whole viewmodel about the eye changes nothing on screen. Only the pose
 relative to the eye matters, so all targets below are given as camera-space positions (metres, x right, y
 forward, z up) plus the screen positions they produce at vFOV 52°.
+
+### Leaning around cover
+
+Hold **Q** for left or **E** for right, as in the
+[Arma 2 PC manual](https://store.steampowered.com/manual/33900), pages 3 and 32.
+Releasing the key or holding both returns the player to center. Lean works while
+standing or crouched, with or without zoom. Sprint, slide, jump and prone ease it out.
+Vaults and climbs reset it as soon as traversal starts.
+
+In the [Rainbow Six Siege Y11S4 trailer](https://store.steampowered.com/app/359550/)
+at 01:00.900–01:01.383 the pillar rotates left as the foreground rolls right.
+The center dot stays steady. The opposite pose appears at 00:15.200–00:15.550.
+The roughly 8° roll is an estimate from the footage. Ironline uses a quicker
+transition, reaching over 90% of the pose in 0.2 seconds from rest.
+The HUD stays level. Reduce Motion cuts the tilt to one quarter and preserves the reach.
+
+![Q, neutral and E at the range from the same standing position, then with zoom](gameplay/lean.webp)
+
+The columns show left, neutral and right. The bottom row repeats the zoom check
+at the edge of the range divider. The camera and hit tests use the same
+collision-limited head position, with a smaller offset at the shoulders. The player
+can see around a corner only by exposing part of the body. The feet stay planted. The shadow rig bends at the waist and moves the head about
+30 cm standing and 24 cm crouched. The maximum camera shifts are 38 and 31 cm respectively.
+Use `tools/qa/suites/lean.json` for the nine views and `node tools/qa/lean_motion.mjs`
+to check transitions, thin walls, low shelves and bot visibility.
 
 ## 3. Measured targets per class (hip)
 
@@ -499,7 +541,7 @@ FP_<id>                      root (identity). extras.fp = JSON {K, cls, hip:{pos
 │  ├─ ChargingHandle         part that cycles when firing (slide / bolt carrier / bolt)
 │  ├─ Pump                   (shotgun) fore-end that racks
 │  ├─ Glass…                 scope lens meshes (material name contains "glass"; hidden in game)
-│  ├─ MuzzleSocket           bore exit (flash / tracer origin)
+│  ├─ MuzzleSocket           authored reference for the assembled effect marker
 │  └─ EjectionPort           brass exit
 │  (m4a1 / ak47 keep the steel-tide node set: RearIronSight, FrontIronSight, OpticRailSocket, Suppressor, Foregrip…)
 ├─ GripR                     firing-hand marker (web of the hand, rotated to the grip rake)
