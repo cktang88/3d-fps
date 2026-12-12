@@ -90,10 +90,18 @@ const cpu = () => {
   const { user, system } = process.threadCpuUsage();
   return (user + system) / 1000;
 };
-const samples = [], reference = [];
-let actualMs = 0, forcedMs = 0, lastFrame = -1;
+const pass = () => ({ normal: [], forced: [], actualMs: 0, forcedMs: 0, checked: 0 });
+const first = pass(), extra = pass();
+let lastFrame = -1, compositions = 0;
+const updateMatrix = THREE.Object3D.prototype.updateMatrix;
+const firstCompositions = { normal: 0, forced: 0 };
 const counts = { main: 0, scope: 0, probe: 0, triple: 0, extra: 0, reused: 0, reveals: 0 };
 if (verify) {
+  // Count local compositions during traversal only. Verification is not a timing run.
+  THREE.Object3D.prototype.updateMatrix = function () {
+    compositions++;
+    return updateMatrix.call(this);
+  };
   // Count actual track samples outside the timed matrix passes. Both bodies
   // keep their actions through respawns. Leave unrelated mixers untouched.
   counts.botTrackEvaluations = 0;
@@ -109,7 +117,7 @@ if (verify) {
 }
 const hidden = new WeakSet();
 const hash = verify && createHash('sha256');
-let matrices = new Float64Array(4096), offset = 0, checked = 0;
+let matrices = new Float64Array(4096), offset = 0;
 function save(node) {
   if (offset === matrices.length) {
     const bigger = new Float64Array(offset * 2);
@@ -140,30 +148,36 @@ function draw(camera) {
     }
     each(m => m._occHidden ? hidden.add(m) : hidden.delete(m));
   }
+  const stats = repeat ? extra : first;
+  compositions = 0;
   const t0 = cpu(), w0 = performance.now();
   each(normal);
   const w1 = performance.now(), t1 = cpu();
   if (verify) {
+    if (measured && !repeat) firstCompositions.normal += compositions;
     offset = 0;
     each(m => m.root.traverse(save));
     if (!camera) hash.update(matrices.subarray(0, offset));
   }
-  if (!repeat) return;
+  // A first pass may be a probe or the scope. Check its result before a
+  // full traversal can mask stale body or prop transforms on a later draw.
+  compositions = 0;
   const t2 = cpu(), w2 = performance.now();
   each(forced);
   const w3 = performance.now(), t3 = cpu();
   if (measured) {
-    actualMs += t1 - t0;
-    forcedMs += t3 - t2;
-    samples.push(w1 - w0);
-    reference.push(w3 - w2);
+    stats.actualMs += t1 - t0;
+    stats.forcedMs += t3 - t2;
+    stats.normal.push(w1 - w0);
+    stats.forced.push(w3 - w2);
+    if (verify && !repeat) firstCompositions.forced += compositions;
   }
   if (verify) {
     const size = offset;
     offset = 0;
     each(m => m.root.traverse(check));
     assert.equal(offset, size);
-    checked++;
+    stats.checked++;
   }
 }
 r.info.reset = noop;
@@ -185,16 +199,31 @@ for (let i = 0; i < warm + frames; i++) {
   // Complete a simulated asynchronous readback before the next tick.
   if (g.viewmodel._probeBusy) await new Promise(resolve => setImmediate(resolve));
 }
-if (verify) assert(counts.botTrackEvaluations > 0);
+if (verify) {
+  THREE.Object3D.prototype.updateMatrix = updateMatrix;
+  assert.equal(first.checked, warm + frames);
+  assert(extra.checked >= counts.extra);
+  assert(counts.botTrackEvaluations > 0);
+}
+assert.equal(first.normal.length, frames);
+assert.equal(extra.normal.length, counts.extra);
 assert.equal(counts.main, frames);
 assert.equal(counts.extra, counts.scope + counts.probe);
 assert(counts.reused > 0 && counts.scope > 0, 'No repeated actor draws exercised');
 assert.equal(counts.probe === 0, !!low);
 const round = x => Number(x.toFixed(5));
 const median = a => round(a.sort((x, y) => x - y)[a.length >> 1]);
+const perFrame = ({ actualMs, forcedMs }) => ({
+  normal: round(actualMs / frames), forced: round(forcedMs / frames), saved: round((forcedMs - actualMs) / frames),
+});
+const medians = ({ normal, forced }) => ({ normal: median(normal), forced: median(forced) });
 console.log(JSON.stringify({
   node: process.version, nav: nav.inputHash(), seeds, hz, warm, frames, features, counts, score: g.mode.score,
-  cpuMsPerFrame: { normal: round(actualMs / frames), forced: round(forcedMs / frames), saved: round((forcedMs - actualMs) / frames) },
-  medianElapsedMsPerExtraDraw: { normal: median(samples), forced: median(reference) },
-  ...(verify && { checkedIncludingWarmup: checked, poseDigest: hash.digest('hex') }),
+  firstVisit: {
+    cpuMsPerFrame: perFrame(first), medianElapsedMs: medians(first),
+    ...(verify && { checkedIncludingWarmup: first.checked, compositions: firstCompositions }),
+  },
+  cpuMsPerFrame: perFrame(extra),
+  medianElapsedMsPerExtraDraw: medians(extra),
+  ...(verify && { checkedIncludingWarmup: extra.checked, poseDigest: hash.digest('hex') }),
 }));
