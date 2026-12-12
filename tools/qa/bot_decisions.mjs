@@ -94,6 +94,7 @@ const destination = listener.moveTarget.clone();
 report.lastPos.set(32, 0, 0);
 listener.think();
 assert(listener.moveTarget.equals(destination), 'unseen movement continuously redirected the route');
+listener._startRoute(destination);
 listener.reportUntil = 0;
 game.mode.teams = false;
 assert.equal(listener._teamReport(), null, 'free-for-all shared reports');
@@ -111,3 +112,39 @@ listener.perceive(dt);
 listener.selectTarget();
 assert.equal(listener.target, null, 'stale memory remained active');
 console.log('Patrol spacing, team reports, free-for-all isolation and hidden-contact memory passed.');
+
+// A call from the upper office is close in space but far by the stairwell. A refreshed
+// report must not turn the volunteer around on the stairs or recruit an extra patrol.
+const [runner, lookout, reserve] = roster(0);
+const at = (x, y, z) => game.nav.closest(new THREE.Vector3(x, y, z));
+runner.spawn(at(-9, 0, 36), 0);
+lookout.spawn(at(-6, 3.4, 35.5), 0);
+reserve.spawn(at(-11.5, 0, 35.5), 0);
+const upstairs = new THREE.Vector3(-9, 3.4, 36.65);
+const call = lookout._newRec(upstairs);
+lookout.target = hidden;
+lookout.memory.set(hidden, call);
+call.spotted = true;
+assert(runner._patrolPoint().distanceTo(runner.position) >= 8, 'ordinary patrol stayed in the current room');
+assert.equal(runner._patrolPoint(new THREE.Vector3(55, 8, 52)), null, 'out-of-area report sent a patrol elsewhere');
+game.mode.control = match.beginControl();
+assert.equal(runner._teamReport(), null, 'report interrupted the objective');
+game.mode.control = null;
+runner.think();
+const route = runner.moveTarget;
+assert(route && route.distanceTo(upstairs) < 0.5, 'selected the room beneath the report');
+let arrived = false;
+for (let i = 0; i < 25 / dt; i++) {
+  game.time += dt;
+  call.lastTime = game.time;
+  runner.update(dt);
+  game.nav.update(dt);
+  if (runner.position.distanceTo(route) < 1) { arrived = true; break; }
+  assert.equal(runner.moveTarget, route, 'replaced a live route before reaching the upper office');
+  assert.equal(reserve._teamReport(), null, 'a second volunteer abandoned patrol on refresh');
+}
+assert(arrived && game.time > runner.reportUntil, 'did not complete a response beyond its cooldown');
+assert(!runner.target && !runner.memory.size, 'the report exposed a hidden actor');
+runner.update(dt);
+assert(!runner.responding, 'volunteer still assigned after arrival');
+console.log('Single volunteer reached the upper office from the room below.');
