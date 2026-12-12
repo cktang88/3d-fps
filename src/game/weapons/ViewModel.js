@@ -1948,28 +1948,29 @@ export class ViewModel {
     }).finally(() => { this._probeBusy = false; });
   }
 
-  /** Probe sees static level geometry, the sky and lights — not bots, props or particles. */
+  /** Share the world's light set and material programs on all six probe faces. */
   _tagProbeLayer() {
-    const g = this.game;
-    this._probeTagged = true;
-    g.renderer.scene.traverse((o) => {
-      if ((o.isLight && !o.userData.lightPool) || o === g.level?.sky || (o.isMesh && /^lvl_/.test(o.name))) o.layers.enable(PROBE_LAYER);
+    const { renderer, level } = this.game, list = [];
+    renderer.scene.traverse((o) => {
+      if (o.isLight) {
+        // Include every physical slot, even a hidden one a later preset may activate.
+        if (o.layers.test(renderer.camera.layers)) o.layers.enable(PROBE_LAYER);
+        else o.layers.disable(PROBE_LAYER);
+        // The held model selects nearby sources independently, including off-camera lights.
+        if ((o.isPointLight || o.isSpotLight) && !o.userData.lightPool) list.push(o);
+      } else if (!this._probeTagged && (o === level?.sky || (o.isMesh && /^lvl_/.test(o.name)))) {
+        o.layers.enable(PROBE_LAYER);
+      }
     });
+    this._probeTagged = true;
+    this._lightCache = list;
+    this._lightScanT = 2;
   }
 
   _mirrorLocalLights(eye, dt) {
     const g = this.game;
     this._lightScanT -= dt;
-    if (this._lightScanT <= 0) {
-      this._lightScanT = 2;
-      const list = [];
-      g.renderer.scene.traverse((o) => {
-        // (LightPool's physical lights mirror the logical ones: skip them to avoid double lighting — perf)
-        if (o.isLight && !o.userData.lightPool) o.layers.enable(PROBE_LAYER); // three filters lights by camera layers
-        if ((o.isPointLight || o.isSpotLight) && !o.userData.lightPool) list.push(o);
-      });
-      this._lightCache = list;
-    }
+    if (this._lightScanT <= 0) this._tagProbeLayer();
     const cands = [];
     for (const L of this._lightCache) {
       // A pooled light can switch between world-only and mirrored bursts between scans.
