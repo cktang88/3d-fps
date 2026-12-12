@@ -423,3 +423,97 @@ combining results. The two jobs above were `1797035223570_compare_fixedABRoster`
   completed frame.
 - Dynamic resolution restarts its measurement on tab visibility changes. On Low, adaptive quality skips
   four ineffective reductions before adjusting bloom and, for automatic upscaling, internal resolution.
+
+### Foreground animation and glass
+
+The two-arm update now visits the shared hierarchy once. It updates the joints leading to the
+sampled knuckles and caches the indices of open sleeve edges per geometry. Across 44,055 simulated
+frames with rig changes, 47,931,840 world-matrix components matched the unoptimized version of
+the same two-arm solver exactly. Median Node time for the solver went from 17–18 µs to 7–8 µs
+on this shared host. This measures one CPU step. Use browser traces for gameplay frame time.
+
+On Low and Medium, a 5% difference from the last rendered glass projection forces a refresh.
+These counts use 60 Hz simulation with a counted renderer callback and the VSS at 390×844.
+The scale error compares the projection of the image most recently drawn to the requested one.
+It excludes camera motion across the image, object motion and GPU cost.
+
+| 25-frame sequence | Worst error before | Worst error after | Submissions before → after |
+| --- | ---: | ---: | ---: |
+| Zoom | 13.17% | 3.63% | 13 → 20 |
+| Reversal | 16.12% | 4.88% | 12 → 22 |
+| Mid-zoom window rotation | 56.27% | 4.75% | 13 → 20 |
+
+Settled zoom remained at 30 submissions per 60 frames. Keep the transition cost in the next
+hardware benchmark. The cadence test lives in `tools/perf/hidden_view.test.mjs`.
+
+### Control match comparisons
+
+A local replay of 24 seeds with both west assignments compared 48 full rounds per build against
+`8cc42c2`. Giving the nearest healthy pair a larger incentive to approach a vacant or contested
+point solved the 45–0 on seed 41515 but increased margins above 35 from 4 to 11. Contested
+time fell from 24.1% to 21.9%. That change was discarded. Reducing crowd spacing globally
+increased shutouts from one to five. The shipped stair-only change preserved all 48 recorded
+outcomes, including the two previously identified outliers. The match comparison used a temporary
+harness. Future experiments should keep an independent set of unseen seeds.
+
+### Opposing stair traffic on Depot
+
+At commit `12e6aec` (nav hash `43905c69`), reducing the crowd radius from 0.40 m to 0.36 m on the two narrow flights and their approaches cut 16-second timeouts from **209/660 to 0/660**. Steel accounted for 100 and wood for 109. Both office routes passed with either setting. The slowest successful pair took 15.40 s in the office and 8.00 s on the narrow flights.
+
+After `npm ci`, run `node tools/qa/crowded_stairs_traversal.mjs`. The 45 pairs cover all four staircases (including the short dock stairs) plus an office gallery turn to (4.8, 3.4, 35), at 30/60/120 Hz. Starts are simultaneous (seed 1) or staggered by 0.5 s either way (seed 777). Both bots must reach within 0.45 m in 9 s, or 14 s for the gallery. Checks cover standing capsule separation, rail and scenery clearance, vertical jumps, and separate radius resets under the stairs and on the wide landing.
+
+Run this extended timing sweep from the repo root. Each setting gets four opposing routes × 11 seeds × five start offsets × three rates. The longer gallery route ends at (3, 3.4, 35) near a desk. This CPU test measures arrival with fixed goals and two bots with perception disabled. Three-way crowds, live decisions and limb clipping need separate checks. A separate skin probe found brief sleeve contact on the steel stairs.
+
+<details>
+<summary>Reproduce the 660-pair timing sweep</summary>
+
+```sh
+node --input-type=module <<'JS'
+import { Vector3 } from 'three';
+import { Bot } from './src/game/bots/Bot.js';
+import { loadDepot } from './tools/qa/depot_fixture.mjs';
+const g = await loadDepot(), { nav, level } = g;
+Object.assign(g, { player: { position: new Vector3() }, mode: { teams: true }, audio: { footstep() {} } });
+const ends = new Map([[4, [-16.4, 4, -46.1]], [3.4, [8, 3.4, 41.5]], [4.2, [-48, 4.2, -39.8]]]);
+const routes = level.stairsAudit.filter(s => ends.has(s.top) && !s.ramp)
+  .map(s => [s.start, ends.get(s.top)]);
+routes.push([level.stairsAudit.find(s => s.top === 3.4).start, [3, 3.4, 35]]);
+const local = nav.agentRadius.bind(nav), random = Math.random;
+for (const [label, radius] of [['uniform', () => 0.4], ['local', local]]) {
+  nav.agentRadius = radius;
+  g.time = 0;
+  let pairs = 0, timeouts = 0;
+  for (const seed of [1,2,3,4,5,6,7,8,9,100,777]) for (const hz of [30,60,120])
+  for (const route of routes) for (const offset of [0,0.45,-0.45,1.2,-1.2]) {
+    pairs++;
+    let state = seed;
+    Math.random = () => ((state = (Math.imul(state,1664525) + 1013904223) >>> 0) / 4294967296);
+    const p = route.map(x => nav.closest(new Vector3(...x))), dt = 1 / hz;
+    nav.resetCrowd();
+    g.bots = g.actors = p.map((a, i) => {
+      const b = new Bot(g, 0), to = p[1-i];
+      b.agent = nav.addAgent(a);
+      b.spawn(a, Math.atan2(a.x - to.x, a.z - to.z));
+      b.thinkTimer = b.perceiveTimer = Infinity;
+      b.goal = 'investigate';
+      return b;
+    });
+    const done = [false, false];
+    for (let f = 0; f < 16 * hz && !done.every(Boolean); f++) {
+      g.time += dt;
+      g.bots.forEach((b, i) => {
+        if (f * dt >= (i ? offset : -offset)) b.moveTarget = p[1-i];
+        b.update(dt);
+        done[i] ||= b.position.distanceTo(p[1-i]) < 0.45;
+      });
+      nav.update(dt);
+    }
+    if (!done.every(Boolean)) timeouts++;
+  }
+  console.log(label, { pairs, timeouts });
+}
+Math.random = random;
+JS
+```
+
+</details>

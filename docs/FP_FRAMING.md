@@ -14,16 +14,36 @@ crosshair at (50%, 50%).
 
 ### December 2026 gameplay check
 
-[Current in-game captures](screenshots/framing.webp) show the resting M4, a sidearm inspection,
-the AWM during its inward turn and the VSS at full zoom. These are 800×450 production renders.
+[Gameplay comparison](screenshots/carry.webp) shows the previous poses on the left and the revised poses
+on the right. The rows show M4, AK, VSS, M24 and M24 inspection. Both builds used the same position,
+look direction, 1088×612 viewport, Medium preset and default camera settings. These are rendered match
+frames in Chromium with SwiftShader. QA advanced the simulation manually between captures. The debug
+counters include readbacks and skipped draws and cannot be used to compare gameplay frame rates.
+The [earlier sheet](screenshots/framing.webp) records the preceding inspection and zoom changes.
 
-For the resting pose we compared first-person frames from [CS2](https://store.steampowered.com/app/730/),
+We compared first-person views from [CS2](https://store.steampowered.com/app/730/),
 [Call of Duty](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/42680/ss_2a821fdedb4103bc768c8c9d6d4e2e83c0e355f6.600x338.jpg?t=1788479870)
-and [Battlefield 6](https://store.steampowered.com/app/2807960/) using screen coordinates. Individual
-captures may use custom settings. They show silhouette placement. The original camera parameters are unknown.
-The M4 forward marker moved from about 56% to 59% across the frame and from 58% to 61% down.
-The offset decreases on narrow screens and fades out during zoom. The VSS needs extra space on
-the right when moving sideways. Run `node tools/qa/carry_framing_motion.mjs` to replay those checks.
+and [Battlefield 6](https://store.steampowered.com/app/2807960/). For the latest pass, the primary
+references were two supplied gameplay screenshots, 1080×607 and 640×360. Their camera settings
+are unknown. The center of the circular glass was roughly 64–66% across and 54–57% down. The
+foreground extended to the bottom near 70–76% of the width. Future pose reviews should use actual
+gameplay with the HUD at rest, in motion and during a turn. Check the hand from the side as well.
+
+On the M4, the near end of the projected centerline at the bottom edge moved from about 90% to
+76% of screen width. The upper reference point moved from about (77%, 60%) to (65%, 58%).
+The forward marker is around (55%, 60%). The model already faced forward. Moving it inward as a
+unit kept that direction, the roll and the camera controls intact. The camera-space offsets in
+`ViewModel.js` supersede the older class targets below. The horizontal world FOV stays at 100°
+by default on 16:9. The resting foreground uses 52° vertical. Portrait uses a wider effective
+foreground angle, capped at 90°, and smoothly restores the original projection during zoom.
+
+The pose solver measures wrist flexion and lateral bend separately from the knuckle positions.
+It solves both arms while the hands keep their authored contacts. The M24 also has a new right-hand
+rest transform and local thumb and index corrections. Skinning can still stretch at the sleeve
+opening on an extreme reach. Check the rendered silhouette as well as bone-to-bone distances.
+
+Run `node --test tools/qa/{carry_framing,carry_sway,portrait_framing,arm_limits,inspect_arm,m24}_motion.mjs`
+in Bash to verify the framing, quick turns, both inspection holds and sampled contact.
 
 We also reviewed the turn and pause in two VALORANT cosmetics clips
 ([first](https://valorant.dyn.riotcdn.net/x/videos/release-13.11/86cde36e-4ab1-7a46-9b90-23a2c3690d53_default_universal.mp4),
