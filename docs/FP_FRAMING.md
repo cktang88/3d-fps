@@ -265,11 +265,10 @@ at 0:44.17, two uneven plumes catch the lower rim of the glass. Around 2:59.17 t
 core lasts about two frames at 60 fps, with light still visible around the dark foreground.
 The timing of the light and the movement of the foreground differ from shot to shot.
 
-In Ironline, much of the original bright core disappeared behind the foreground. The
-foreground draws after bloom, so the world lighting pass couldn't spread that light.
-The [range replay](gameplay/range.mp4) shows a second bright fold on the same surface.
-Its shape and side vary between shots. The flash holds its peak for about 14 ms and
-fades over the next 54 ms, with each frame showing the average for its interval.
+The [range replay](gameplay/range.mp4) shows a compact white core with a yellow edge
+that fades through amber. The previous effect expanded into red streaks as it dimmed.
+The two brightest parts of the flash now contract together. The flash holds its peak
+for about 14 ms and fades over the next 54 ms. Each frame shows the average for its interval.
 The lower glass catches a softer reflection while the center marker stays visible.
 Full-screen zoom keeps that reflection even though it hides the foreground model.
 Reduce Motion keeps the original short pulse and disables the extra light, lift and
@@ -277,19 +276,17 @@ rim motion. These visual effects leave aim and damage unchanged.
 
 ![First frame in five views with the earlier flash on the left and the revised flash on the right](gameplay/zoom-comparison.webp)
 
-*Left is `9556d3b` and right is `d5f9bbe`. The first two rows show the unzoomed view
+*Left is `e58237e` and right is `fb1335d`. The first two rows show the unzoomed view
 and clear glass at 30 Hz. The last three show iron sights, a magnified lens and full-screen
 zoom at 60 Hz. Each pair uses the same camera angle, texture and rotation in Chromium on
 Medium. Individual particles vary between runs.*
 
-In the first row at the original 832×468 resolution, the 106×100 region starting
-at (390, 236) contained 221 bright pixels on the left and 1,081 on the right.
-Both had 18 in the preceding frame. This count uses RGB values above (235, 200, 150)
-in the uncompressed captures. It describes the visible area of this particular flash.
-For an automated check, run `node tools/qa/submit.mjs qa tools/qa/suites/flash_visibility.json`
+Run `node tools/qa/submit.mjs qa tools/qa/suites/flash_visibility.json`
 with the [QA runner](../tools/README.md#shared-qa-runner-use-this-instead-of-launching-your-own-browser).
-It compares each frame with the same pose rendered again without the two flash surfaces,
-so bright background objects and the glass reflection don't count toward the result.
+The test renders each pose twice, hiding the two flash surfaces for the second render.
+This excludes fixed background lights and the glass reflection from the measurement.
+The brightness check counts the white core. A separate check looks for red in the
+colored fringe, so a large white core can't hide a red halo.
 
 | Default model, one tap at 60 Hz | Original | Previous pass | Current |
 | --- | ---: | ---: | ---: |
