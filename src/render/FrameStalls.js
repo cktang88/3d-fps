@@ -6,6 +6,7 @@ function sendCounters(g, worker) {
   const { programs, memory, render } = g.renderer.renderer.info;
   const { w, h } = g.renderer.internalSize;
   worker.postMessage({
+    softwareRendererDetected: g.renderer.gpuInfo?.software ?? null,
     w, h, programs: programs?.length, textures: memory?.textures, geometries: memory?.geometries,
     calls: render.calls, triangles: render.triangles, heapBytes: performance.memory?.usedJSHeapSize,
   });
@@ -50,6 +51,8 @@ export class FrameStalls {
   newMatch() {
     // Setup can change the pending mode before a launch is confirmed.
     this.mode = this.game.mode?.key;
+    // Keep the boot-time classification without including a device identifier.
+    this.softwareRendererDetected = this.game.renderer?.gpuInfo?.software ?? null;
     this.history = [];
     this.next = 0;
     this.worst = null;
@@ -71,6 +74,7 @@ export class FrameStalls {
   // only timing and rendering counters. Never serialize settings or inputs.
   report() {
     return {
+      softwareRendererDetected: this.softwareRendererDetected,
       mode: this.mode, frames: this.frames, elapsedMs: ms(this.elapsed),
       meanMs: this.frames ? ms(this.elapsed / this.frames) : null,
       peakMs: this.frames ? ms(this.peak) : null,

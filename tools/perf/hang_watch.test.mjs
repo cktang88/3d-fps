@@ -26,6 +26,7 @@ test('a blocked live frame reports its last stage without waiting for another ca
   t.mock.method(performance, 'now', () => now);
   const info = { programs: [1], render: { calls: 110, triangles: 347 }, memory: { textures: 19, geometries: 87 } };
   const game = { frame: 12, started: true, renderer: { internalSize: { w: 400, h: 300 }, renderer: { info } } };
+  game.renderer.gpuInfo = { name: 'private-device-id', software: true };
   const timing = new FrameStalls(game);
   const phases = ['simulation', 'worldPhysics', 'cameraAndEffects', 'render', 'waitingForFrame'];
   for (const [i, phase] of phases.entries()) {
@@ -41,6 +42,8 @@ test('a blocked live frame reports its last stage without waiting for another ca
     assert.equal(saved[i].frame, game.frame);
     assert.equal(saved[i].counters.textures, 19);
     assert.equal(saved[i].counters.calls, 110);
+    assert.equal(saved[i].counters.softwareRendererDetected, true);
+    assert(!JSON.stringify(saved[i]).includes('private-device-id'));
     assert(!JSON.stringify(saved[i]).includes('settings'));
     worker.onmessage({ data: saved[i] });
     timing.reset();
@@ -50,7 +53,10 @@ test('a blocked live frame reports its last stage without waiting for another ca
     assert.equal(response.at, saved[i].at);
     worker.onmessage({ data: response });
   }
+  game.renderer.gpuInfo.software = false;
   timing.newMatch();
+  assert.equal(timing.report().softwareRendererDetected, false);
+  assert.equal(timing.report().lastUnresponsiveFrame.counters.softwareRendererDetected, true);
   assert.equal(timing.report().lastUnresponsiveFrame.phase, 'waitingForFrame');
   for (const reset of [() => window.dispatchEvent(new Event('pagehide')),
     () => document.dispatchEvent(new Event('freeze')), () => { game.paused = true; timing.begin(); }]) {

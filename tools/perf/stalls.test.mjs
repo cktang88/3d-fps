@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { registerHooks } from 'node:module';
+import { FrameStalls } from '../../src/render/FrameStalls.js';
 import { Perf } from '../../src/render/Perf.js';
 import { inputFixture } from '../qa/input_fixture.mjs';
 
@@ -112,4 +113,17 @@ test('live frame timings follow the preceding render and exclude interrupted int
   assert.equal(perf.timing.report().worst, null);
   assert.equal(perf.timing.report().frames, 0);
   assert.deepEqual(perf.stalls, []);
+});
+
+test('the match report snapshots software fallback without exposing a device name', () => {
+  const game = { renderer: {} };
+  const timing = new FrameStalls(game);
+  assert.equal(timing.report().softwareRendererDetected, null);
+  game.renderer.gpuInfo = { name: 'private-device-id', software: true };
+  timing.newMatch();
+  game.renderer.gpuInfo.software = false;
+  assert.equal(timing.report().softwareRendererDetected, true);
+  assert(!JSON.stringify(timing.report()).includes('private-device-id'));
+  timing.newMatch();
+  assert.equal(timing.report().softwareRendererDetected, false);
 });
