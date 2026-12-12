@@ -159,7 +159,7 @@ async function bootPage(page, job, buildInfo, result) {
 async function runJob(job, buildInfo, worker = 0, attempt) {
   const dir = path.join(RES, job.id);
   fs.mkdirSync(dir, { recursive: true });
-  const result = { id: job.id, owner: job.owner, startedAt: new Date().toISOString(), build: { ms: buildInfo.ms }, shots: [], logs: [], data: {} };
+  const result = { id: job.id, owner: job.owner, startedAt: new Date().toISOString(), build: { ms: buildInfo.ms, stamp: buildInfo.stamp }, shots: [], logs: [], data: {} };
   if (!buildInfo.ok) { result.error = 'BUILD FAILED'; result.build.out = buildInfo.out; return result; }
   if (job.lofi && job.bootSettings) return { ...result, error: 'Choose either lofi or bootSettings' };
   result._verbose = !!job.verbose;

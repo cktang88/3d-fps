@@ -26,7 +26,8 @@ function checked(run, timed) {
         !Object.values(f.gpuMs).every(valid)))) throw Error('Missing pass data at ' + i);
   }
   const { quality, size, seed, bots, launch, slots, frames } = data;
-  const route = frames.map(({ pose, slot, state, adsT }) => [pose, slot, state, adsT]);
+  const route = frames.map(({ pose, slot, state, adsT, objects, particlePools, bufferSubData }) =>
+    [pose, slot, state, adsT, !!objects, !!particlePools, !!bufferSubData]);
   return { browser: run.browser, device: run.device, quality, size, seed, bots, slots, route,
     roster: launch.roster, automatic: launch.qualityAuto, textureLimit: launch.botTextureLimit };
 }
@@ -34,8 +35,10 @@ function checked(run, timed) {
 // Keep page timing on the query-free run. Each interval starts at a callback
 // and ends at the next one, so the wait entering a turn belongs to the prior view.
 export function compareFirstUse(control, timers) {
+  const snapshot = control.build?.stamp && timers.build?.stamp ? control.build.stamp : null;
+  if (snapshot && snapshot !== timers.build.stamp) throw Error('Different build snapshots');
   if (!isDeepStrictEqual(checked(control, false), checked(timers, true)))
-    throw Error('Device, settings, roster or route mismatch');
+    throw Error('Device, settings, roster, route or instrumentation mismatch');
   const a = control.data.script, b = timers.data.script;
   const windows = [0, 7, 24, 31].map(first => {
     const passes = {}, changedDraws = [];
@@ -52,7 +55,7 @@ export function compareFirstUse(control, timers) {
     return { first, last: first + 6, callbackSpanMs: ms(elapsed), updateMs: ms(update),
       longestGapMs: ms(longestGap), gpuPassMs, changedDraws };
   });
-  return { control: control.id, timers: timers.id, launchMs: ms(a.launchMs), windows };
+  return { snapshot: snapshot ?? 'unverified', control: control.id, timers: timers.id, launchMs: ms(a.launchMs), windows };
 }
 
 if (import.meta.main) {

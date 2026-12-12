@@ -26,6 +26,9 @@ test('use the wait after each submission and keep GPU queries out of callback ti
 test('reject interrupted, unmatched and incomplete replay pairs', () => {
   for (const alter of [
     s => s.frames[40].hidden = true,
+    s => s.frames[0].objects = {},
+    s => s.frames[0].particlePools = {},
+    s => s.frames[10].bufferSubData = {},
     s => s.launch.roster[0] = 'b',
     s => s.frames[31].pose.yaw++,
     s => s.gpu.windows[1].disjoint++,
@@ -38,4 +41,14 @@ test('reject interrupted, unmatched and incomplete replay pairs', () => {
     assert.throws(() => compareFirstUse(replay(false), b));
   }
   assert.throws(() => compareFirstUse(replay(true), replay(false)));
+});
+
+test('reject known snapshot mismatches and label legacy results', () => {
+  const a = replay(false), b = replay(true);
+  a.build = { stamp: 'abc' };
+  assert.equal(compareFirstUse(a, b).snapshot, 'unverified');
+  b.build = { stamp: 'abc' };
+  assert.equal(compareFirstUse(a, b).snapshot, 'abc');
+  b.build.stamp = 'xyz';
+  assert.throws(() => compareFirstUse(a, b), /snapshots/);
 });
