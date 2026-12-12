@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
+import { Input } from '../../src/core/Input.js';
 
 // Load the browser entry point without creating DOM menus, WebGL or physics.
 registerHooks({ load(url, ctx, next) {
@@ -308,6 +309,43 @@ test('only a current worker alert can recover a lost callback without input', as
   now += 6000;
   alert();
   assert.equal(pending.size, 1);
+
+  // A failed first update has no completed timing sample. Its successor
+  // still needs a watch in case the browser drops the scheduled callback.
+  g.paused = false;
+  g.input = new Input(new EventTarget());
+  t.mock.method(console, 'error', () => {});
+  for (const drop of [false, true]) {
+    timing.newMatch();
+    timing.watchFirstFrame();
+    g.input.pressed.add('Space');
+    g.input.released.add('KeyW');
+    g.update = () => { g.frame++; timing.render(); throw Error('transient frame error'); };
+    tick();
+    delete g.update;
+    assert.equal(g.recovery.failures, 1);
+    assert.equal(g.input.pressed.size + g.input.released.size, 0);
+    assert.deepEqual(markers.slice(-2), [-1, g.frame * 8 + 4]);
+    assert.equal(pending.size, 1);
+    const successor = pending.values().next().value, before = calls.length;
+    if (drop) pending.clear();
+    now += 5100;
+    alert(); alert();
+    assert.equal(pending.size, drop ? 1 : 2, 'one probe behind the original request');
+    tick();
+    if (drop) {
+      successor(now); // The late callback must not start a second loop.
+      assert.equal(calls.length, before);
+      tick();
+    }
+    assert.deepEqual(calls.slice(before), [drop ? 0 : 0.1]);
+    assert.equal(timing.frames, 0, 'discard the incomplete interval');
+    assert.equal(g.recovery.failures, 0);
+    assert.equal(pending.size, 1);
+    tick();
+    assert.equal(calls.at(-1), 0.016);
+    assert.equal(timing.frames, 1);
+  }
 });
 
 test('an input probe preserves slow benchmark frames and recovers two missing callbacks', async t => {

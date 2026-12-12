@@ -31,9 +31,12 @@ export class FrameRecovery {
     }
     if (this.blocked) return;
     if (++this.failures >= 3) return this.stop();
-    // One bad frame must not replay pressed inputs or produce a false stall.
-    this.game.perf?.timing?.reset();
-    try { this.game.input.endFrame(); } catch { this.stop(); }
+    // Discard the failed sample and input edges. Its successor is already
+    // scheduled, so monitor that wait without requesting another frame.
+    const timing = this.game.perf?.timing;
+    timing?.reset();
+    try { this.game.input.endFrame(); } catch { return this.stop(); }
+    timing?.watchFirstFrame?.();
   }
 
   shaderTimeout() {
