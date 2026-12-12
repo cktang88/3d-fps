@@ -355,3 +355,27 @@ test('a completed or interrupted benchmark restores the live dynamic scale', asy
     assert.equal(writes.length, 1);
   }
 });
+
+test('spaced redraws of a paused frame do not lower resolution', t => {
+  let now = 100;
+  t.mock.method(performance, 'now', () => now);
+  const { engine: r } = fixture();
+  Object.assign(r, {
+    damagePulse: 0, ads: 0, chroma: { offset: new Vector2() }, vignette: {},
+    grade: { uniforms: new Map([['saturation', {}]]) }, _updateSun() {}, gpuTimer: { endFrame() {} },
+  });
+  r.worldPass.clearPass = {};
+  r.viewPass.screen = {};
+  r.renderer.info = { render: { calls: 0 } };
+  r.composer.render = () => {};
+  for (let i = 0; i < 5; i++) {
+    now += 1000;
+    r.render(0, 0, false);
+  }
+  assert.equal(r.dynScale, 1);
+  for (let i = 0; i < 5; i++) {
+    now += 1000;
+    r.render(0.05, 0, false);
+  }
+  assert.ok(r.dynScale < 1);
+});

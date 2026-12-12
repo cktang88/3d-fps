@@ -757,7 +757,8 @@ export class Renderer {
   }
 
   render(dt, lowHealth = 0, showView = true) {
-    this._updateDynRes();
+    // Paused resize and capture draws can be seconds apart.
+    if (dt > 0) this._updateDynRes();
     this.damagePulse = Math.max(0, this.damagePulse - dt * 1.8);
     const ca = this.caOn ? this.damagePulse * 0.006 + lowHealth * 0.002 : 0;
     this.chroma.offset.set(ca, ca * 0.6);
