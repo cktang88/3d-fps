@@ -1,0 +1,9 @@
+{
+  "tag":"shadowRestoreABBA",
+  "match":"tdm",
+  "w":320,
+  "h":180,
+  "fresh":true,
+  "setup":"Object.assign(__game.settings,{quality:2,qualityAuto:false,adaptiveQuality:false,upscaling:'off'}); __game.renderer.applySettings();",
+  "scriptFile":"tools/qa/suites/perf_shadowrestore.script.js"
+}

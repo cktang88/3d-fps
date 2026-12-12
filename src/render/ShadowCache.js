@@ -1,23 +1,109 @@
 import * as THREE from 'three';
-import { SHADOW_PROXY_LAYER, STATIC_SHADOW_LAYER } from './Lod.js';
+import { STATIC_SHADOW_LAYER } from './Lod.js';
 
 export { STATIC_SHADOW_LAYER };
 
 /**
- * Static/dynamic sun-shadow split (perf, docs/PERF.md).
- *
- * Static casters (the level's merged static caster + the props' batched caster, see Lod.consolidateStaticShadows)
- * live on STATIC_SHADOW_LAYER. They are rendered into the sun's shadow map ONCE ("bake"), and that depth is copied
- * into a private render target. Every later frame the shadow pass runs without the static layer:
- *   three clears the map → a "blitter" object (first in traversal order, shadow-only) copies the baked static depth
- *   back with a single glBlitFramebuffer(DEPTH) → dynamic casters (bots, guns, ambience, alpha-tested fences…)
- *   draw on top with the normal depth test.
- * Result: identical shadow map, but the ~350k-tri static geometry isn't redrawn per frame; the per-frame cost is
- * one depth blit + the dynamic casters. Re-bakes on: first frame, shadow-map resize (quality), `invalidate()`.
- * Keeping the single map (vs. a second dynamic cascade) means no shader changes in the ~40 lit material variants.
+ * Track the rect the last dynamic pass could have written, including casters that have since moved,
+ * disappeared or left the light frustum. The rest of the map still holds the baked depth. Collect
+ * bounds from actual shadow draw calls, after three updates the skeleton and model-view matrix.
+ */
+class ShadowWrites {
+  constructor() {
+    this.bounds = new WeakMap();
+    this.rect = new THREE.Box3();
+    this.box = new THREE.Box3();
+    this.part = new THREE.Box3();
+    this.matrix = new THREE.Matrix4();
+    this.bone = new THREE.Matrix4();
+  }
+
+  reset() { this.full = false; this.rect.makeEmpty(); }
+
+  // Use all vertices, including ones outside the current LOD/index range. Recompute on buffer updates.
+  _bounds(geometry) {
+    const { position, skinWeight, skinIndex } = geometry.attributes;
+    if (!position || position.isGLBufferAttribute || skinWeight?.isGLBufferAttribute || skinIndex?.isGLBufferAttribute) return null;
+    const pv = position.data?.version ?? position.version, wv = skinWeight?.data?.version ?? skinWeight?.version;
+    const iv = skinIndex?.data?.version ?? skinIndex?.version;
+    let b = this.bounds.get(geometry);
+    if (b && b.position === position && b.pv === pv && b.skinWeight === skinWeight && b.wv === wv
+      && b.skinIndex === skinIndex && b.iv === iv) return b;
+    b = { position, pv, skinWeight, wv, skinIndex, iv, box: new THREE.Box3().setFromBufferAttribute(position) };
+    if (skinWeight) {
+      if (skinWeight.itemSize !== 4 || skinWeight.count !== position.count
+        || skinIndex?.itemSize !== 4 || skinIndex.count !== position.count) return null;
+      // Unweighted joints can have completely different units from the vertex skinning transforms.
+      // Only expand each joint's box by vertices it can actually influence.
+      const point = new THREE.Vector3();
+      b.joints = [];
+      b.maxWeight = 0;
+      for (let i = 0; i < skinWeight.count; i++) {
+        point.fromBufferAttribute(position, i);
+        let sum = 0;
+        for (let j = 0; j < 4; j++) {
+          const weight = skinWeight.getComponent(i, j);
+          if (weight === 0) continue;
+          const id = skinIndex.getComponent(i, j);
+          if (!Number.isFinite(weight) || weight < 0 || !Number.isInteger(id) || id < 0 || id > 65535) return null;
+          (b.joints[id] ??= new THREE.Box3()).expandByPoint(point);
+          sum += weight;
+        }
+        b.maxWeight = Math.max(b.maxWeight, sum);
+      }
+    }
+    this.bounds.set(geometry, b);
+    return b;
+  }
+
+  add(camera, geometry, material, object) {
+    if (this.full) return;
+    if (!object.isMesh || object.isInstancedMesh || object.customDepthMaterial
+      || !material.isMeshDepthMaterial || material.displacementMap || material.wireframe
+      || geometry.morphAttributes.position || !camera.isOrthographicCamera) {
+      this.full = true;
+      return;
+    }
+    const { box, part, matrix, bone } = this;
+    const b = object.isBatchedMesh ? null : this._bounds(geometry);
+    if (object.isBatchedMesh) {
+      // Three resolves the active geometry IDs and current per-instance matrices, including LOD swaps.
+      object.computeBoundingBox();
+      box.copy(object.boundingBox);
+    } else if (!b) { this.full = true; return; }
+    else if (object.isSkinnedMesh) {
+      // Linear skinning with non-negative weights is a convex combination of bone-transformed
+      // positions, scaled by the sum of the weights. Include zero and the maximum sum, so this
+      // also covers quantized weights and poses outside the bind-pose bounding sphere.
+      const { bones, boneMatrices } = object.skeleton;
+      if (!b.joints?.length || !boneMatrices || b.joints.length > bones.length) { this.full = true; return; }
+      box.makeEmpty();
+      for (let i = 0; i < b.joints.length; i++) {
+        if (!b.joints[i]) continue;
+        bone.fromArray(boneMatrices, i * 16);
+        matrix.multiplyMatrices(object.bindMatrixInverse, bone).multiply(object.bindMatrix);
+        box.union(part.copy(b.joints[i]).applyMatrix4(matrix));
+      }
+      box.min.multiplyScalar(b.maxWeight).min(_zero);
+      box.max.multiplyScalar(b.maxWeight).max(_zero);
+    } else box.copy(b.box);
+
+    matrix.multiplyMatrices(camera.projectionMatrix, object.modelViewMatrix);
+    box.applyMatrix4(matrix);
+    if (!Number.isFinite(box.min.x + box.min.y + box.max.x + box.max.y)) this.full = true;
+    else this.rect.union(box);
+  }
+}
+const _zero = new THREE.Vector3();
+
+/**
+ * Static/dynamic sun-shadow split (docs/PERF.md). Bake STATIC_SHADOW_LAYER once and keep a private
+ * copy. In three r186 the single-viewport PCF sun uses only its depth attachment. At the start of
+ * the next shadow pass, replace its clear with a depth restore over the previous dynamic writes.
+ * Always redraw current dynamic casters. Unknown draw types restore the full depth map.
  */
 export class StaticShadowCache {
-  /** Install early (before Lod.installShadowProxyLayer) so the proxy layer is enabled *outside* this wrapper. */
+  /** Install before Lod.installShadowProxyLayer so the proxy layer is enabled outside this wrapper. */
   constructor(renderer, scene, light = null) {
     this.r = renderer;
     this.scene = scene;
@@ -26,21 +112,12 @@ export class StaticShadowCache {
     this.dirty = true;
     this.rt = null;
     this.bakes = 0;
-    // Shadow-only, zero-draw object whose onBeforeShadow performs the blit. Must be traversed first.
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3));
-    g.setDrawRange(0, 0);
-    const blitter = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
-    blitter.name = 'staticShadowBlitter';
-    blitter.frustumCulled = false;
-    blitter.castShadow = true;
-    blitter.layers.set(SHADOW_PROXY_LAYER);
-    blitter.onBeforeShadow = (r, obj, cam, shadowCam) => { if (this._blitArmed) this._blit(false); };
-    scene.add(blitter);
-    scene.children.splice(scene.children.indexOf(blitter), 1);
-    scene.children.unshift(blitter);
-    this.blitter = blitter;
-    this._blitArmed = false;
+    this.restoredPixels = 0;
+    this.writes = new ShadowWrites();
+    this._sun = new THREE.Matrix4();
+    this._target = new THREE.Matrix4();
+    this._projection = new THREE.Matrix4();
+    this._up = new THREE.Vector3();
     this._install();
   }
 
@@ -50,70 +127,134 @@ export class StaticShadowCache {
 
   _ensureRT() {
     const map = this.light.shadow.map;
-    if (!map) return false;
+    if (!map?.depthTexture) return false;
     if (!this.rt || this.rt.width !== map.width || this.rt.height !== map.height) {
       this.rt?.dispose();
-      this.rt = new THREE.WebGLRenderTarget(map.width, map.height, { depthBuffer: true, stencilBuffer: false, generateMipmaps: false });
+      // Three requires a color attachment. R8 instead of RGBA8 saves 48 MiB at 4096².
+      this.rt = new THREE.WebGLRenderTarget(map.width, map.height, {
+        format: THREE.RedFormat, depthBuffer: true, stencilBuffer: false, generateMipmaps: false,
+      });
       this.rt.depthTexture = new THREE.DepthTexture(map.width, map.height, map.depthTexture.type);
       this.rt.depthTexture.format = map.depthTexture.format;
-      this.r.initRenderTarget(this.rt);
-      this.dirty = true;
     }
-    return true;
+    this.r.initRenderTarget(this.rt);
+    return !!this._fb(this.rt);
   }
 
-  /** toCache: shadow map → cache; else cache → shadow map (the shadow map's FBO is bound by three at this point). */
+  /** The sun map is bound on entry and must remain bound in both GL and three's state cache. */
   _blit(toCache) {
     const gl = this.r.getContext(), map = this.light.shadow.map;
     const a = this._fb(map), b = this._fb(this.rt);
-    if (!a || !b) return;
+    if (!a || !b) return false;
     const w = map.width, h = map.height;
+    let x0 = 0, y0 = 0, x1 = w, y1 = h;
+    if (!toCache && !this.writes.full) {
+      const { min, max } = this.writes.rect;
+      // Round outwards and pad for float projection and rasterization at texel boundaries.
+      x0 = Math.max(0, Math.floor((min.x + 1) * w / 2) - 2);
+      y0 = Math.max(0, Math.floor((min.y + 1) * h / 2) - 2);
+      x1 = Math.min(w, Math.ceil((max.x + 1) * w / 2) + 2);
+      y1 = Math.min(h, Math.ceil((max.y + 1) * h / 2) + 2);
+      if (x0 >= x1 || y0 >= y1) return true;
+    }
     const scissor = gl.isEnabled(gl.SCISSOR_TEST);
     if (scissor) gl.disable(gl.SCISSOR_TEST);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, toCache ? a : b);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, toCache ? b : a);
-    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
-    // Leave the shadow map bound for both targets, which is what three's state cache believes.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, a);
-    if (scissor) gl.enable(gl.SCISSOR_TEST);
+    try {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, toCache ? a : b);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, toCache ? b : a);
+      gl.blitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+      if (!toCache) this.restoredPixels = (x1 - x0) * (y1 - y0);
+      return true;
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, a);
+      if (scissor) gl.enable(gl.SCISSOR_TEST);
+    }
+  }
+
+  _bake() {
+    if (!this._ensureRT()) return;
+    const r = this.r, light = this.light, { map, camera } = light.shadow;
+    const prev = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+    try {
+      r.setRenderTarget(map);
+      if (!this._blit(true)) return;
+      this._mapFB = this._fb(map);
+      this._cacheFB = this._fb(this.rt);
+      this._sun.copy(light.matrixWorld);
+      this._target.copy(light.target.matrixWorld);
+      this._projection.copy(camera.projectionMatrix);
+      this._up.copy(camera.up);
+      this.writes.reset(); // Freshly baked map is already complete. No copy back on this frame.
+      this.dirty = false;
+      this.bakes++;
+    } finally {
+      r.setRenderTarget(prev, face, mip);
+    }
   }
 
   _install() {
     const sm = this.r.shadowMap, orig = sm.render, self = this;
     sm.render = function (lights, scene, camera) {
-      const mine = self.enabled && self.light && scene === self.scene && lights.includes(self.light);
-      if (!mine) {
-        // Fallback / other scenes: static casters render normally every time.
-        const had = camera.layers.isEnabled(STATIC_SHADOW_LAYER);
-        camera.layers.enable(STATIC_SHADOW_LAYER);
-        try { return orig.call(this, lights, scene, camera); } finally { if (!had) camera.layers.disable(STATIC_SHADOW_LAYER); }
-      }
-      if (!(sm.autoUpdate || sm.needsUpdate)) return orig.call(this, lights, scene, camera);
+      const r = self.r, light = self.light, shadow = light?.shadow;
+      const world = light && scene === self.scene && lights.includes(light);
+      const viewport = world && shadow.getViewport(0);
+      const mine = world && self.enabled && lights.length === 1 && light.isDirectionalLight
+        && sm.type === THREE.PCFShadowMap && shadow.autoUpdate && shadow.getViewportCount() === 1
+        && viewport.x === 0 && viewport.y === 0 && viewport.z === 1 && viewport.w === 1
+        && shadow.getFrameExtents().x === 1 && shadow.getFrameExtents().y === 1 && !shadow.map?.samples;
       const mask = camera.layers.mask;
+      if (!mine) {
+        if (world) self.dirty = true; // A full render can overwrite any part of the cached map.
+        camera.layers.enable(STATIC_SHADOW_LAYER);
+        try { return orig.call(this, lights, scene, camera); } finally { camera.layers.mask = mask; }
+      }
+      if (!sm.enabled || !(sm.autoUpdate || sm.needsUpdate)) return orig.call(this, lights, scene, camera);
+      const clear = r.clear, draw = r.renderBufferDirect;
+      self.restoredPixels = 0;
       try {
-        if (self.dirty || !self.rt || !self.light.shadow.map || self.rt.width !== self.light.shadow.map.width) {
-          // Bake: static casters only, then copy the depth into the cache.
+        const { map, mapSize } = shadow;
+        if (self.dirty || !self.rt || !map || self.rt.width !== map.width || self.rt.height !== map.height
+          || self.rt.width !== mapSize.x || self.rt.height !== mapSize.y
+          || self._mapFB !== self._fb(map) || self._cacheFB !== self._fb(self.rt)
+          || !self._sun.equals(light.matrixWorld) || !self._target.equals(light.target.matrixWorld)
+          || !self._projection.equals(shadow.camera.projectionMatrix) || !self._up.equals(shadow.camera.up)) {
+          self.dirty = true;
           camera.layers.set(STATIC_SHADOW_LAYER);
-          self._blitArmed = false;
           orig.call(this, lights, scene, camera);
-          if (self._ensureRT()) {
-            const r = self.r, prev = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
-            r.setRenderTarget(self.light.shadow.map);
-            self._blit(true);
-            r.setRenderTarget(prev, face, mip);
-            self.dirty = false;
-            self.bakes++;
-          }
+          self._bake();
           camera.layers.mask = mask;
           sm.needsUpdate = true;
         }
-        // Per frame: cleared map ← blit cached static depth (blitter, first in traversal) ← dynamic casters.
-        camera.layers.disable(STATIC_SHADOW_LAYER);
-        self._blitArmed = !!self.rt && !self.dirty;
+        // Keep the normal static draw enabled until the exact sun clear is successfully replaced.
+        // Missing FBOs or a changed three call sequence therefore use the ordinary full shadow pass.
+        camera.layers.enable(STATIC_SHADOW_LAYER);
+        if (self.dirty) return orig.call(this, lights, scene, camera);
+        self.dirty = true;
+        r.clear = function () {
+          if (arguments.length === 0 && r.getRenderTarget() === shadow.map && self._mapFB === self._fb(shadow.map)
+            && self._blit(false)) {
+            r.clear = clear;
+            r.state.buffers.depth.setMask(true);
+            r.state.buffers.stencil.setMask(0xffffffff);
+            camera.layers.disable(STATIC_SHADOW_LAYER);
+            self.writes.reset();
+            r.renderBufferDirect = function (cam, sc, geo, mat, obj, group) {
+              self.writes.add(cam, geo, mat, obj);
+              return draw.call(this, cam, sc, geo, mat, obj, group);
+            };
+            self.dirty = false;
+            return;
+          }
+          return clear.apply(this, arguments);
+        };
         return orig.call(this, lights, scene, camera);
+      } catch (error) {
+        self.dirty = true;
+        throw error;
       } finally {
         camera.layers.mask = mask;
-        self._blitArmed = false;
+        r.clear = clear;
+        r.renderBufferDirect = draw;
       }
     };
   }
