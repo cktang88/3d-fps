@@ -49,6 +49,28 @@ for (let i = 0; i < 540; i++) {
 }
 assert(player.grounded && Math.abs(player.position.y - stair.top) < 0.05);
 
+// The ramp side screen is also a triangle mesh. It must clip inward
+// velocity on contact, even during a smooth uphill step.
+const north = game.level.stairsAudit.find(s => s.name === 'Yard north ramp');
+const screen = game.level.bridgeDeck.x - game.level.bridgeDeck.halfWidth + 0.12;
+const start = new Vector3(...north.start);
+start.x -= 0.81;
+player.spawn(start, -Math.PI);
+for (let i = 0; i < 30; i++) {
+  player.update(1 / 60, rest);
+  physics.step(1 / 60);
+}
+let touches = 0;
+for (let i = 0; i < 45; i++) {
+  player.update(1 / 60, { moveX: 0.18, moveY: 1 });
+  physics.step(1 / 60);
+  if (player.position.y > 0.45 && player.position.x - screen < MOVE.radius + 0.021) {
+    assert(player.velocity.x > -0.1, 'retained speed into the ramp screen');
+    touches++;
+  }
+}
+assert(touches > 5 && player.position.y > 0.9, 'did not climb alongside the screen');
+
 // Same surface material as the ground. Its vertical face must still block.
 physics.addStaticBox(new Vector3(27.8, 1.5, -34.2), new Vector3(0.05, 1.5, 1), null, { surface: 'dirt' });
 physics.step(1 / 60);
