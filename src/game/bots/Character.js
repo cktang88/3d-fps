@@ -1317,13 +1317,13 @@ export class Character {
     if (this._dbSig !== undefined && sig !== this._dbSig && bot.groundContact !== false && !prone) this.dblend.trigger(this._animDt > 0.06 ? 0.25 : 0.2);
     this._dbSig = sig;
     this.dblend.apply(this._animDt || 1 / 60);
-    root.updateMatrixWorld(true);
+    this._refreshLegs();
     const slideWeight = this.lowerActions.slide?.getEffectiveWeight() ?? 0;
     if ((slideWeight > 0.01 || prone) && b.hips?.parent) {
       // Leave clearance for the soles in a slide and for the vest when lying down.
       _cl.n.setFromMatrix4(_cl.m.copy(b.hips.parent.matrixWorld).invert());
       b.hips.position.add(_cl.d.set(0, 0.05 * slideWeight + 0.016 * prone, 0).applyMatrix3(_cl.n));
-      b.hips.updateMatrixWorld(true);
+      this._refreshLegs();
     }
     // Crouched locomotion: the 100STYLE "Crouched" cycles barely bend the knees on our rigs (hips at
     // walking height), so drop the pelvis and solve both legs back onto their animated feet.
@@ -1413,6 +1413,19 @@ export class Character {
     this._placeWeapon(bot, pitch, aimYaw);
   }
 
+  // The pelvis passes only read the hips and legs. The torso is solved
+  // from the hips afterwards and _afterPose refreshes all descendants once.
+  _refreshLegs() {
+    const { hips, lUp, rUp, spine } = this.bones;
+    if (this._hidden || !hips || lUp?.parent !== hips || rUp?.parent !== hips || spine?.parent !== hips) {
+      this.root.updateMatrixWorld(true);
+      return;
+    }
+    hips.updateWorldMatrix(true, false);
+    lUp.updateMatrixWorld(true);
+    rUp.updateMatrixWorld(true);
+  }
+
   /** Rotate `bone` about its pivot by world rotation q (parent's matrixWorld must be current). */
   _rotateW(bone, q) {
     bone.parent.matrixWorld.decompose(_rv, _rq2, _rs);
@@ -1425,6 +1438,16 @@ export class Character {
   _refreshW(bone) {
     bone.updateMatrix();
     bone.matrixWorld.multiplyMatrices(bone.parent.matrixWorld, bone.matrix);
+  }
+
+  // Only the wrist is needed between the elbow and hand solves. Refresh
+  // all finger bones once at the end of each arm in _placeWeapon.
+  _refreshLimb(A, B, C) {
+    if ((C === this.bones.lHand || C === this.bones.rHand) && B.parent === A && C.parent === B) {
+      this._refreshW(A);
+      this._refreshW(B);
+      this._refreshW(C);
+    } else A.updateMatrixWorld(true);
   }
 
   /** Apply a world-space rotation to a bone (about its own pivot). */
@@ -1529,6 +1552,7 @@ export class Character {
       // re-seat the palm (rotating the wrist moved it)
       _v4.copy(this._rTarget); this._palmTarget(b.rHand, b.rMid, _v4); this._twoBoneIK(b.rArm, b.rFore, b.rHand, _v4, ikW);
     }
+    b.rArm.updateMatrixWorld(true);
     // Keep the hand's grip orientation glued to the gun (captured relative to the weapon while settled).
     // --- left hand: handguard / pump / magazine path ---
     if (b.lArm && b.lFore && b.lHand) {
@@ -1554,6 +1578,7 @@ export class Character {
         this._lockHand(b.lHand, this.handOff.l, _q1, ikW * (1 - rw));
         _v4.copy(this.lGripWorld); this._palmTarget(b.lHand, b.lMid, _v4); this._twoBoneIK(b.lArm, b.lFore, b.lHand, _v4, ikW);
       }
+      b.lArm.updateMatrixWorld(true);
     }
     // Capture the hands' grip orientation relative to the gun once, from a settled hold.
     if (!this.handOff && osw < 0.001 && rw < 0.01 && this._settle > 0.4) {
@@ -1579,7 +1604,7 @@ export class Character {
     wquat(hand.parent, _rq2).invert();
     _rq2.multiply(_rq1); // desired local
     hand.quaternion.slerp(_rq2, weight);
-    hand.updateMatrixWorld(true);
+    this._refreshW(hand);
   }
 
   /** Shrug / protract the clavicle (≤ ~25°) when the wrist target is beyond the arm's reach. */
@@ -1602,6 +1627,8 @@ export class Character {
   /** Wrist target from a palm target (hand bone = wrist; palm ~half way to the middle knuckle). */
   _palmTarget(hand, mid, target) {
     if (!mid) return;
+    if (mid.parent === hand) this._refreshW(mid);
+    else mid.updateWorldMatrix(true, false);
     wpos(hand, _v2); wpos(mid, _v3);
     target.addScaledVector(_v3.sub(_v2), -0.5);
   }
@@ -1760,7 +1787,7 @@ export class Character {
     if (Math.abs(this._pelvis) > 0.002) {
       T.n.setFromMatrix4(T.m.copy(b.hips.parent.matrixWorld).invert());
       b.hips.position.add(T.d.set(0, this._pelvis * blend, 0).applyMatrix3(T.n));
-      b.hips.updateMatrixWorld(true);
+      this._refreshLegs();
     }
     // Pass 2: plant / roll / step state machine, then IK. Locks hold the horizontal position and heading
     // only (height stays animated + ground). Anchor 0 = heel (ankle) pinned (heel strike, stance, idle);
@@ -1919,7 +1946,7 @@ export class Character {
     T.d.set(-fx * drop * 0.25, -drop, -fz * drop * 0.25); // down, and the seat back a little
     T.n.setFromMatrix4(T.m.copy(b.hips.parent.matrixWorld).invert());
     b.hips.position.add(T.d.applyMatrix3(T.n));
-    b.hips.updateMatrixWorld(true);
+    this._refreshLegs();
     const rx = Math.cos(this.bodyYaw), rz = -Math.sin(this.bodyYaw); // body right
     for (const [up, leg, foot, tp, tq, side] of [[b.lUp, b.lLeg, b.lFoot, T.lp, T.lq, -1], [b.rUp, b.rLeg, b.rFoot, T.rp, T.rq, 1]]) {
       this._twoBoneIK(up, leg, foot, tp, 1);
@@ -1942,7 +1969,7 @@ export class Character {
     if (_ik.ax1.crossVectors(e, pd).dot(axis) < 0) ang = -ang;
     _ik.r0.setFromAxisAngle(axis, ang * weight);
     this._rotateW(A, _ik.r0);
-    A.updateMatrixWorld(true);
+    this._refreshLimb(A, B, C);
   }
 
   /** Bolt-action cycle for the right hand (wrap space): lift, back, forward, down. */
@@ -2093,7 +2120,7 @@ export class Character {
     if (C === this.bones.lFoot || C === this.bones.rFoot) A.quaternion.multiply(_ik.r2).multiply(_ik.r0);
     else A.quaternion.multiply(_ik.r0).multiply(_ik.r2);
     B.quaternion.multiply(_ik.r1);
-    A.updateMatrixWorld(true);
+    this._refreshLimb(A, B, C);
   }
 
   // ---------------- death ----------------
@@ -2255,7 +2282,7 @@ export class Character {
       // the feet keep moving. Work relative to the root so knockback and wall clearance stay intact.
       if (this.bones.hips) {
         this.pivot.position.x = 0; this.pivot.position.z = 0;
-        root.updateMatrixWorld(true);
+        this.bones.hips.updateWorldMatrix(true, false);
         wpos(this.bones.hips, _v4);
         const ex = _v4.x - root.position.x, ez = _v4.z - root.position.z, dd = Math.hypot(ex, ez);
         const lim = d.mode === 'clip' ? 0.32 * Math.tanh(dd / 0.32) : 0.32;

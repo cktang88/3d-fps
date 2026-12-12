@@ -6,15 +6,18 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { CharacterTemplate } from '../../src/game/bots/Character.js';
+import { parseFP } from '../../src/game/weapons/FPRig.js';
+import { WEAPONS } from '../../src/game/weapons/WeaponDefs.js';
 import { MOVE } from '../../src/game/Player.js';
 import { PlayerBody } from '../../src/game/PlayerBody.js';
 import { BotOcclusion } from '../../src/render/Occlusion.js';
 
 globalThis.self = globalThis;
 globalThis.createImageBitmap ??= async () => ({ width: 1, height: 1 }); // no texture sampling
-async function load(name) {
-  const bytes = await readFile(new URL('../../public/assets/models/characters/' + name + '.glb', import.meta.url));
-  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(Uint8Array.from(bytes).buffer, '');
+async function load(name, folder = 'characters') {
+  const bytes = await readFile(new URL('../../public/assets/models/' + folder + '/' + name + '.glb', import.meta.url));
+  const manager = new THREE.LoadingManager().addHandler(/\.webp$/i, { load: (_, done) => done(new THREE.Texture()) });
+  return new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).parseAsync(Uint8Array.from(bytes).buffer, '');
 }
 const tpl = new CharacterTemplate(await load('soldier'), null, await load('soldier_tac'));
 const V = () => new THREE.Vector3();
@@ -299,3 +302,36 @@ for (const hz of [30, 60, 120, 144]) {
   const { worst, swingLow, contactPct } = plantedFeet(hz), gap = reveal(hz), { highest, lowest } = crawl(hz);
   console.log(hz, 'Hz passed, boot error', worst.toFixed(3), 'm, lowest swing', swingLow.toFixed(3), 'm, run contact', contactPct + '%, max reveal delta', gap.toFixed(3), 'm, prone top', highest.toFixed(3), 'm, lowest sampled vertex', lowest.toFixed(3), 'm');
 }
+
+async function poseMatrices() {
+  const stats = WEAPONS.m4, { model } = stats;
+  tpl.gunModels = { src: { [model]: parseFP(await load(model, 'fp'), model).gun } };
+  const ch = tpl.instance(0), dt = 1 / 60;
+  const weapon = { id: 'm4', stats, state: 'idle', stateTime: 0, stateDur: 1 };
+  const actor = { weapon, position: V(), velocity: V(), alive: true, yaw: 0, pitch: 0, crouch: 0 };
+  ch.onSpawn(actor);
+  ch.attachWeapon(actor);
+  const bones = [];
+  ch.model.traverse(o => { if (o.isBone) bones.push(o); });
+  const pose = bones.map(() => new THREE.Matrix4());
+  assert(ch.weaponObj && bones.length > 40, 'missing rig or prop');
+  for (let i = 0; i < 180; i++) {
+    actor.velocity.set(Math.sin(i / 20), 0, -1.4);
+    actor.position.addScaledVector(actor.velocity, dt);
+    actor.yaw = Math.sin(i / 50);
+    actor.pitch = Math.cos(i / 20) * 0.4;
+    actor.crouch = +(i >= 35 && i < 90);
+    weapon.state = i >= 45 && i < 105 ? 'reload' : 'idle';
+    weapon.stateTime = (i - 45) * dt;
+    if (i === 110) ch.onThrow();
+    ch.update(dt, actor);
+    // Animation consumers can read the pose before Three traverses the scene.
+    // Every bone, including fingertips, must already agree with a full refresh.
+    bones.forEach((bone, n) => pose[n].copy(bone.matrixWorld));
+    ch.root.updateMatrixWorld(true);
+    bones.forEach((bone, n) => assert(pose[n].equals(bone.matrixWorld), bone.name + ' stale on frame ' + i));
+  }
+  assert(ch.handOff && ch.lGripWorld, 'arm solve skipped');
+}
+
+await poseMatrices();
