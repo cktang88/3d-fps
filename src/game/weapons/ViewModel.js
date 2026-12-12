@@ -849,9 +849,10 @@ export class ViewModel {
     this.inspectT = w.state === 'inspect' ? Math.min(1, w.stateTime / w.stateDur) : 0;
     this.meleeT = w.state === 'melee' ? w.stateTime / w.stateDur : 0;
 
-    // Sway from mouse movement (lagging the camera), reduced in ADS.
+    // Convert mouse travel to counts per 60 Hz frame before limiting sway.
     const swayK = (1 - adsE * 0.8) * (s.sway ? 1.3 : 1);
-    const mx = clamp(ctx.mouse.x, -40, 40), my = clamp(ctx.mouse.y, -40, 40);
+    const to60Hz = dt > 0 ? 1 / (60 * dt) : 0;
+    const mx = clamp(ctx.mouse.x * to60Hz, -40, 40), my = clamp(ctx.mouse.y * to60Hz, -40, 40);
     this.swayRot.target.set(clamp(-my * 0.0016, -0.08, 0.08) * swayK, clamp(-mx * 0.0016, -0.1, 0.1) * swayK, clamp(-mx * 0.0012, -0.08, 0.08) * swayK);
     this.swayPos.target.set(clamp(-mx * 0.0004, -0.03, 0.03) * swayK, clamp(my * 0.0003, -0.02, 0.02) * swayK, 0);
     // Movement lag/tilt.
