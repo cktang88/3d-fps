@@ -28,14 +28,15 @@
     check(r.info.render.calls === calls + 1 && r.info.render.triangles === triangles + 2, 'expected one quad');
     gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     check(!gl.getError() && !gl.isContextLost(), 'readback failed');
-    let lit = 0, width = 0, height = 0;
+    let lit = 0, sumX = 0, width = 0, height = 0;
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
       if (pixels[(y * size + x) * 4] < 32) continue;
       lit++;
+      sumX += x + 0.5;
       if (y === size / 2) width++;
       if (x === size / 2) height++;
     }
-    return { lit, width, height };
+    return { lit, width, height, cx: lit ? sumX / lit : null };
   }
   const prev = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
   const sm = r.shadowMap, { autoUpdate, needsUpdate } = sm;
@@ -85,10 +86,14 @@
       streak.geometry.attributes.iSeed.setXYZW(0, 0, 25.5 / 26, 0.9, 0.25);
       const falling = draw();
       check(falling.width >= 3 && falling.height > 1.5 * falling.width, 'rain streak');
+      u.windDrift.value.x = 1;
+      const drifted = draw();
+      check(drifted.lit >= 8 && Math.abs(drifted.cx - falling.cx - 10) < 2, 'rain drift');
+      u.windDrift.value.x = 0;
       streak.geometry.index.array.reverse();
       streak.geometry.index.needsUpdate = true;
       check(draw().lit === 0, 'back of rain streak was visible');
-      return { checked: true, horizontal, parallel, distant, reversed, falling };
+      return { checked: true, horizontal, parallel, distant, reversed, falling, drifted };
     } finally {
       streak.geometry.dispose();
       streak.material.dispose();
