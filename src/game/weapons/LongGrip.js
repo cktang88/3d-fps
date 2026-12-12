@@ -109,8 +109,8 @@ export function fitM24Grip(fp) {
   // Tilt the right cuff along the heel of the palm. Counter both changes
   // at its tip so the arm solver still reaches the same wrist position.
   const end = fp.ik.R.end, cuff = end.parent;
-  const offset = new Vector3(-4, -4, 3.5).multiplyScalar(FP_K / 1000);
-  const tilt = rotate(-7, 0, -4, 'XYZ');
+  const offset = new Vector3(-7.5, -4.5, 4).multiplyScalar(FP_K / 1000);
+  const tilt = rotate(-8, -1.5, -7, 'XYZ');
   cuff.position.add(offset.clone().applyQuaternion(cuff.quaternion));
   cuff.quaternion.multiply(tilt);
   end.position.sub(offset).applyQuaternion(tilt.invert());

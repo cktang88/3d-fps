@@ -47,7 +47,7 @@ const dt = 1 / 60;
     shortest = Math.min(shortest, posed / rest);
     edges++;
   }
-  assert(edges > 0 && shortest > 0.15, 'compressed right cuff edge ' + shortest);
+  assert(edges >= 20 && shortest > 0.17, 'compressed right cuff edge ' + shortest);
 }
 
 function check(mode) {
