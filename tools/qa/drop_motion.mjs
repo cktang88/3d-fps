@@ -6,7 +6,10 @@ import { MOVE, Player } from '../../src/game/Player.js';
 
 // Start at full speed, then delay one tick at the lip. The controller may
 // follow the edge down, but cannot acquire more energy than the full drop.
-for (const [height, delayAt, delay, jump] of [
+for (const [height, delayAt, delay, jump, z = 0.36] of [
+  // A 100 ms first tick used to cost one point here despite full
+  // health at a steady rate. Keep both approaches on the same edge.
+  [3.1, -1, 0, false, 0.2], [3.1, 0, 0.1, false, 0.2],
   [3.4, -1], [3.4, 0, 0.05], [3.4, 0, 0.1],
   [3.02, 7, 0.1], [3.34, -1], [3.4, 0, 0.1, true],
 ]) {
@@ -16,7 +19,7 @@ for (const [height, delayAt, delay, jump] of [
   physics.step(1 / 60);
   const hurt = [], land = [];
   const p = new Player({ physics, settings: {}, onPlayerDamaged: hp => hurt.push(hp) });
-  p.spawn(new Vector3(0.132, height + 0.03, 0.36), 0);
+  p.spawn(new Vector3(0.132, height + 0.03, z), 0);
   p.spawnProtect = 0;
   for (let i = 0; i < 10; i++) {
     p.update(1 / 60, { moveX: 0, moveY: 0 });
@@ -40,6 +43,7 @@ for (const [height, delayAt, delay, jump] of [
   if (height === 3.34) assert(speed > 11 && (speed - 11) * 9 < 0.5, 'exercise zero rounded damage');
   if (height === 3.4) assert(speed > 11 && p.health < p.maxHealth);
   else assert.equal(p.health, p.maxHealth);
+  if (height === 3.4 && !jump) assert(p.health >= 97, 'hitch added more than two points over a steady exit');
   assert.deepEqual(hurt, p.health === p.maxHealth ? [] : [p.maxHealth - p.health]);
   physics.world.free();
 }

@@ -615,7 +615,21 @@ export class Player {
       this.airTime = 0;
     } else {
       // Leaving a mantle can clamp the downward sweep even on a short tick.
-      if (this.wasGrounded && dy < y) this._delayedDropY = this.position.y - m.y;
+      if (this.wasGrounded && dy < y) {
+        this._delayedDropY = this.position.y - m.y;
+        // A long sweep can skip the supported descent around a platform
+        // lip. Estimate it from the lower hemisphere, stopping at the
+        // capsule radius. This changes only the impact bound.
+        if (dt > 2 * GROUND_TICK && floorOnly && floorCollider && floorCollider !== this.game.level?.baseGround
+          && floorCollider.shapeType() === this.R.ShapeType.Cuboid) {
+          const edge = floorCollider.projectPoint(this.position, false)?.point;
+          if (edge && Math.abs(this._delayedDropY - edge.y - SKIN_WIDTH) < 0.005) {
+            const r = MOVE.radius + SKIN_WIDTH;
+            const d2 = (edge.x - this.position.x) ** 2 + (edge.z - this.position.z) ** 2;
+            this._delayedDropY -= r - Math.sqrt(r * r - Math.min(d2, MOVE.radius ** 2));
+          }
+        }
+      }
       this.airTime += dt;
     }
     if (this.position.y < -50) this.takeDamage(1000, null, { type: 'fall' });
