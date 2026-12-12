@@ -88,7 +88,7 @@ export class Player {
     this.mantle = null; // active mantle/vault motion
     this.stepCycle = 0;
     this.stepOffset = 0; // visual eye offset that smooths stair transitions
-    this.fallSpeed = 0;
+    this._delayedDropY = null;
     this.moveIntent = new THREE.Vector2();
     this.noise = 0; // how loud the player is for AI hearing (m radius)
     this.time = 0;
@@ -131,6 +131,7 @@ export class Player {
     this.grounded = this.wasGrounded = false;
     this.lastGroundedTime = -Infinity;
     this.airTime = 0;
+    this._delayedDropY = null;
     this.lastDamageTime = -Infinity;
     this.lastFiredTime = undefined;
     this.lastJumpTime = this.lastSprintTap = -Infinity;
@@ -427,6 +428,7 @@ export class Player {
     this.grounded = false;
     this.lastJumpTime = this.time;
     this.lastGroundedTime = -99;
+    this._delayedDropY = null;
     this.events.onJump?.();
   }
 
@@ -555,9 +557,16 @@ export class Player {
 
     if (this.grounded) {
       if (!this.wasGrounded) {
-        const fall = -this.velocity.y;
+        let fall = -this.velocity.y;
+        if (this._delayedDropY !== null) {
+          // A long departure sweep clamps distance, but gravity advances
+          // through the whole tick. Bound impact by the actual drop.
+          fall = Math.min(fall, Math.sqrt(2 * MOVE.gravity * Math.max(0, this._delayedDropY - this.position.y)));
+          this._delayedDropY = null;
+        }
         this.events.onLand?.(fall, this.airTime);
-        if (fall > 11) this.takeDamage(Math.round((fall - 11) * 9), null, { type: 'fall' });
+        const damage = Math.round((fall - 11) * 9);
+        if (damage > 0) this.takeDamage(damage, null, { type: 'fall' });
       }
       // Each tick's downward sweep keeps ground contact. Carrying fall speed into the
       // next sweep also pushes against ramps, which makes climbing depend on tick rate.
@@ -565,6 +574,7 @@ export class Player {
       this.lastGroundedTime = this.time;
       this.airTime = 0;
     } else {
+      if (this.wasGrounded && dt > GROUND_TICK && dy < y) this._delayedDropY = this.position.y - m.y;
       this.airTime += dt;
     }
     if (this.position.y < -50) this.takeDamage(1000, null, { type: 'fall' });
@@ -734,6 +744,7 @@ export class Player {
 
   _updateMantle(dt) {
     const m = this.mantle;
+    this._delayedDropY = null;
     m.t += dt / m.duration;
     const t = Math.min(m.t, 1);
     if (m.window) {
