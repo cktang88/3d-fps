@@ -97,7 +97,7 @@ test('late reset, close, creation or boot cannot replace the next worker page', 
     const created = { async close() { closed++; } };
     if (step === 'close' || step === 'reset') {
       const page = { evaluate: wait, close: wait, isClosed: () => false };
-      warm.set(1, { W: 960, H: 540, page, sink: {} });
+      warm.set(1, { W: 960, H: 540, page, sink: { result: { id: 'previous' } } });
       current.set(1, page);
     }
     const acquire = runInNewContext(source + '\ngetPage', {
@@ -106,6 +106,7 @@ test('late reset, close, creation or boot cannot replace the next worker page', 
     });
     const late = acquire(1, { fresh: step === 'close' }, {}, {}, attempt);
     await waiting.promise;
+    if (step === 'close') assert.equal(warm.get(1).sink.result, null);
     attempt.expired = true;
     warm.set(1, { page: successor });
     current.set(1, successor);

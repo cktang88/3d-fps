@@ -103,6 +103,8 @@ async function getPage(worker, job, buildInfo, result, attempt) {
     if (ok) { w.uses = (w.uses || 0) + 1; if (w.uses < 6) { result.warm = true; return w.page; } }
   }
   if (w) {
+    // A stalled close must not lend an earlier job's data or progress to this deadline.
+    if (w.sink.result !== result) w.sink.result = null;
     await w.page.close().catch(() => {});
     check();
     warm.delete(worker);
