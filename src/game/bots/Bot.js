@@ -305,6 +305,7 @@ export class Bot {
     const from = this.eye;
     const to = rec.lastPos.clone();
     this.model?.onThrow?.(this);
+    this.spawnProtect = 0;
     this.game.throwGrenade(this, from, to);
   }
 
@@ -491,13 +492,14 @@ export class Bot {
     const w = this.weapon;
     const winput = {
       fire: wantFire, firePressed: wantFire && (w.mode !== 'auto' ? (this.time - (this._lastPress ?? 0) > 60 / w.stats.rpm + 0.08 + Math.random() * 0.12) : true),
-      aim: wantAim, sprinting: false, reloadPressed: false, canFire: this.spawnProtect <= 0 || true,
+      aim: wantAim, sprinting: false, reloadPressed: false, canFire: this.spawnProtect <= 1.3,
       crouched: this.crouch > 0.5, moveF: Math.hypot(this.velocity.x, this.velocity.z) / 4.6, airborne: this.jumpY > 0,
     };
     if (winput.firePressed) this._lastPress = this.time;
     if (w.ammo === 0 && w.state === 'idle') w.reload();
     if (!visible && w.ammo < w.stats.mag * 0.25 && w.state === 'idle') w.reload();
     const shots = w.update(dt, winput);
+    if (shots.length) this.spawnProtect = 0;
     for (const s of shots) this._shoot(s);
 
     // ---- Move ----

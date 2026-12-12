@@ -87,3 +87,24 @@ try {
   }
 } finally { Math.random = random; }
 console.log(`${attempts} crowded team deployments, closest bot ${closest.toFixed(2)} m away.`);
+
+// A distant enemy sees only the jittered position, beyond the old 110 m cutoff.
+// Even a large ally bonus must not outweigh a clear alternative.
+{
+  const point = (x, z) => ({ pos: new THREE.Vector3(x, 0, z), yaw: 0, lastUsed: -Infinity });
+  const pads = [point(-56, 0), point(-56, 32)];
+  const enemy = { alive: true, team: 1, position: point(56, 0).pos, eye: new THREE.Vector3(56, 1.65, 0) };
+  const allies = Array.from({ length: 7 }, (_, i) => ({ team: 0, alive: true, position: point(-53, -i).pos }));
+  const game = {
+    actors: [enemy, ...allies], level: { spawns: { 0: pads, 1: [point(56, 0)], ffa: [] } },
+    mode: { teams: true }, time: 10,
+    physics: { lineOfSight: (from, to) => from.x === 56 && to.z > 0.1 && to.z < 1 && to.y > 1.6 },
+  };
+  try {
+    Math.random = () => 0.9;
+    const match = new Match(game), actor = { isPlayer: true, team: 0 };
+    assert(match.pickSpawn(actor).pos.z > 30, 'A visible jittered pad beat a protected deployment');
+    game.physics.lineOfSight = () => true;
+    assert(match.pickSpawn(actor).pos.isVector3, 'No fallback when all pads are contested');
+  } finally { Math.random = random; }
+}

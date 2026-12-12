@@ -43,6 +43,8 @@ export class Match {
     // A rematch starts with clean spawn history, even if the last round ended within seconds.
     this.combat.length = 0;
     for (const strip of Object.values(g.level.spawns)) for (const slot of strip) slot.lastUsed = -Infinity;
+    // A leftover position from the last round must not influence deployment.
+    g.player.alive = false;
     for (const b of g.bots) g.spawnBot(b);
     g.spawnPlayer();
     this.state = 'live';
@@ -125,59 +127,66 @@ export class Match {
     if (this.controlRing) this.controlRing.visible = false;
   }
 
-  /**
-   * Score spawn points (CoD/BF-style safety): never in an enemy's line of sight (any range), never next to an
-   * enemy, away from fights of the last ~10 s; prefer own base and teammates (TDM), avoid reusing a point.
-   */
+  // First search the team's protected bays. Only consider alternate pads if
+  // the home strip has no unoccupied spot out of sight of all live enemies.
   pickSpawn(actor) {
-    const g = this.game, lvl = g.level, mode = g.mode;
-    const own = mode.teams ? lvl.spawns[actor.team === 0 ? 0 : 1] : null;
-    let list = mode.teams ? own : lvl.spawns.ffa;
-    // In TDM, allow mid-map spawns near teammates later in the match (flip resistance).
-    if (mode.teams) list = list.concat(lvl.spawns.ffa);
-    this.combat = this.combat.filter((c) => g.time - c.t < 10);
-    const eye = new THREE.Vector3();
+    const g = this.game, { spawns } = g.level, { teams, control } = g.mode;
+    const home = teams ? spawns[actor.team] : null;
+    const enemyBase = teams ? spawns[1 - actor.team] : null;
+    this.combat = this.combat.filter(c => g.time - c.t < 10);
+    const live = g.actors.filter(a => a.alive && a !== actor);
+    const eye = new THREE.Vector3(), chest = new THREE.Vector3();
     const jitter = 0.75;
-    let best = null, bestS = -Infinity, bestOccupied = true;
-    const enemyBase = mode.teams ? lvl.spawns[actor.team === 0 ? 1 : 0] : null;
-    for (const sp of list) {
-      if (mode.control && sp.pos.distanceToSquared(mode.control.center) < (mode.control.radius + 2) ** 2) continue;
-      // TDM: a mid-map point inside/next to the enemy's base strip is never ours.
-      if (enemyBase && !own.includes(sp) && enemyBase.some((e) => e.pos.distanceTo(sp.pos) < 14)) continue;
-      let s = Math.random() * 4, occupied = false;
-      eye.copy(sp.pos).setY(sp.pos.y + 1.6);
-      for (const a of g.actors) {
-        if (!a.alive || a === actor) continue;
-        // Distance to the nearest possible point in the jitter square, allowing two 0.4 m agent radii.
-        if (!occupied && Math.abs(a.position.y - sp.pos.y) < 1.8) {
-          const dx = Math.max(0, Math.abs(a.position.x - sp.pos.x) - jitter);
-          const dz = Math.max(0, Math.abs(a.position.z - sp.pos.z) - jitter);
-          occupied = dx * dx + dz * dz < 0.8 ** 2;
+    let best, bestPos, bestRank = Infinity, bestScore = -Infinity;
+
+    const consider = (pads) => {
+      for (const sp of pads) {
+        if (control && sp.pos.distanceToSquared(control.center) < (control.radius + 2) ** 2) continue;
+        if (enemyBase && pads !== home && enemyBase.some(e => e.pos.distanceToSquared(sp.pos) < 14 ** 2)) continue;
+        // Test the position that will actually be used, including lateral jitter and nav projection.
+        const pos = sp.pos.clone().add(new THREE.Vector3((Math.random() * 2 - 1) * jitter, 0.05, (Math.random() * 2 - 1) * jitter));
+        const at = actor.isPlayer ? pos : g.nav?.closest(pos) ?? pos;
+        eye.copy(at).y += 1.7;
+        chest.copy(at).y += 1.08;
+        let score = Math.random() * 4, occupied = false, seen = 0, close = false;
+        for (const a of live) {
+          if (!occupied && Math.abs(a.position.y - sp.pos.y) < 1.8) {
+            const dx = Math.max(0, Math.abs(a.position.x - sp.pos.x) - jitter);
+            const dz = Math.max(0, Math.abs(a.position.z - sp.pos.z) - jitter);
+            occupied = dx * dx + dz * dz < 0.8 ** 2 || at.distanceToSquared(a.position) < 0.8 ** 2;
+          }
+          const d = a.position.distanceTo(at);
+          if (teams && a.team === actor.team) {
+            if (d < 25) score += 8;
+            continue;
+          }
+          // Distance never exempts an enemy from the visibility check. In particular
+          // an exposed far pad cannot win just because a teammate is nearby.
+          const from = a.isPlayer ? a.eyePosition : a.eye;
+          if (g.physics.lineOfSight(from, eye) || g.physics.lineOfSight(from, chest)) seen++;
+          if (d < 12) close = true;
+          score += Math.min(d, 50) * 0.5 - (d < 12 ? 120 : d < 25 ? 25 : 0);
         }
-        const d = a.position.distanceTo(sp.pos);
-        const enemy = !mode.teams || a.team !== actor.team;
-        if (enemy) {
-          if (d < 12) s -= 120;
-          else if (d < 25) s -= 25;
-          s += Math.min(d, 50) * 0.5;
-          if (d < 110 && g.physics.lineOfSight(eye, a.head)) s -= d < 60 ? 160 : 90;
-        } else if (mode.teams && d < 25) s += 8;
+        for (const c of this.combat) {
+          const d = c.pos.distanceTo(at);
+          if (d < 22) score -= 45 * (1 - (g.time - c.t) / 10) * (1 - d / 22);
+        }
+        if (g.time - sp.lastUsed < 5) score -= 30;
+        // When every pad is contested, prefer the fewest observers on a free pad.
+        const rank = (occupied ? (live.length + 1) * 2 : 0) + seen * 2 + Number(close);
+        if (rank < bestRank || (rank === bestRank && score > bestScore)) {
+          bestRank = rank;
+          bestScore = score;
+          best = sp;
+          bestPos = pos;
+        }
       }
-      for (const c of this.combat) {
-        const d = c.pos.distanceTo(sp.pos);
-        if (d < 22) s -= 45 * (1 - (g.time - c.t) / 10) * (1 - d / 22);
-      }
-      if (own && own.includes(sp)) s += 25;
-      if (g.time - sp.lastUsed < 5) s -= 30;
-      // A free pad takes priority. Retain the safest fallback if every eligible pad is occupied.
-      if ((bestOccupied && !occupied) || (bestOccupied === occupied && s > bestS)) {
-        bestS = s; best = sp; bestOccupied = occupied;
-      }
-    }
+    };
+    if (home) consider(home);
+    if (bestRank > 0) consider(spawns.ffa);
     best.lastUsed = g.time;
     actor.spawnTime = g.time;
-    const pos = best.pos.clone().add(new THREE.Vector3((Math.random() * 2 - 1) * jitter, 0.05, (Math.random() * 2 - 1) * jitter));
-    return { pos, yaw: best.yaw };
+    return { pos: bestPos, yaw: best.yaw };
   }
 
   onKill(victim, killer, info) {

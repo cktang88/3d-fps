@@ -648,7 +648,10 @@ export class Game {
         if (inp.justPressed('fireMode')) w.cycleMode();
         if (inp.justPressed('inspect')) w.inspect();
         if (inp.justPressed('laser') && w.stats.beam) { w.laserOn = !w.laserOn; this.audio.play('switch', { volume: 0.4 }); }
-        if (inp.justPressed('melee') && w.melee()) setTimeout(() => this._meleeHit(), 160);
+        if (inp.justPressed('melee') && w.melee()) {
+          p.spawnProtect = 0;
+          setTimeout(() => this._meleeHit(), 160);
+        }
         // Frag: press pulls the pin, holding cooks it, release throws (fuse keeps counting).
         if (inp.justPressed('grenade') && this.grenades > 0 && w.state !== 'melee' && this.cook == null) {
           this.cook = 0;
@@ -659,6 +662,7 @@ export class Game {
           const left = Game.FUSE - this.cook;
           if (!inp.is('grenade') || left <= 0.05) {
             this.grenades--;
+            p.spawnProtect = 0;
             this.throwGrenade(p, this.renderer.camera.position.clone().add(new THREE.Vector3(0, -0.1, 0)), null, Math.max(0.05, left));
             this.cook = null;
             this.hud.prompt('');
@@ -673,8 +677,8 @@ export class Game {
           canFire: !p.mantle && p.spawnProtect <= 1.3,
           crouched: p.crouching && !p.sliding, moveF: Math.hypot(p.velocity.x, p.velocity.z) / 4.6, airborne: !p.grounded,
         };
-        if (winput.firePressed && p.spawnProtect > 0) p.spawnProtect = 0; // firing cancels spawn protection
         const shots = w.update(dt, winput);
+        if (shots.length) p.spawnProtect = 0;
         for (const shot of shots) this._playerFire(shot);
         // Recoil: ease kicks into the aim; after the string ends only part of the climb settles back.
         const rec = this.aimRecoil.update(dt, w);
