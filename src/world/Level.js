@@ -113,7 +113,8 @@ export class Level {
     this._push(m, g, opt.cast !== false);
     if (opt.collide !== false) {
       const q = new THREE.Quaternion().setFromAxisAngle(UP, rot);
-      this.game.physics.addStaticBox(V(cx, cy, cz), V(w / 2, h / 2, d / 2), q, { surface: opt.surface ?? this.mats.surface(m) });
+      const collider = this.game.physics.addStaticBox(V(cx, cy, cz), V(w / 2, h / 2, d / 2), q, { surface: opt.surface ?? this.mats.surface(m) });
+      if (opt.baseGround) this.baseGround = collider;
     }
     if (opt.nav !== false) this.navGeos.push(g);
     if (opt.map !== false && h > 0.9 && cy + h / 2 > 0.9 && w * d > 0.3 && cy - h / 2 < 3) {
@@ -660,7 +661,7 @@ export class Level {
     this.mats.applyUnify(paint, { grime: 0.5, wet: 1, puddle: 1, rmin: 0.3, sat: 0.9, contact: 0, streaks: 0 });
 
     // ---------- Ground ----------
-    this.box('ground', 0, -0.25, 0, 300, 0.5, 300, { uv: 3.2, map: false });
+    this.box('ground', 0, -0.25, 0, 300, 0.5, 300, { uv: 3.2, map: false, baseGround: true });
     // Main road E–W and N–S service road + kerbs.
     this.box('asphalt', 0, 0.01, 4, B * 2, 0.02, 9, { uv: 5, collide: false, map: false });
     this.box('asphalt', -24, 0.012, -6, 8, 0.02, 30, { uv: 5, collide: false, map: false });

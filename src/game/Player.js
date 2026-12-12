@@ -491,8 +491,14 @@ export class Player {
       if (contact.normal1.y >= WALKABLE_NORMAL_Y) continue;
       // Rapier can report a second, tilted normal for the same flat floor.
       // Keep velocity if that contact allowed the full horizontal sweep.
-      if (floorCollider && contact.collider === floorCollider && contact.normal1.y > 0 && this.wasGrounded && this.grounded
-        && (m.x - dx) ** 2 + (m.z - dz) ** 2 < 1e-6 ** 2) continue;
+      if (contact.normal1.y > 0 && this.wasGrounded && this.grounded) {
+        if (floorCollider && contact.collider === floorCollider
+          && (m.x - dx) ** 2 + (m.z - dz) ** 2 < 1e-6 ** 2) continue;
+        // On the continuous base plane a tilted contact can arrive first.
+        // Ignore its velocity correction only for a nearly complete level step.
+        if (contact.collider && contact.collider === this.game.level?.baseGround
+          && Math.abs(m.y) < 0.005 && m.x * dx + m.z * dz > 0.98 * (dx * dx + dz * dz)) continue;
+      }
       const { x, z } = contact.normal1;
       const len = Math.hypot(x, z);
       if (len < 0.001) continue;
