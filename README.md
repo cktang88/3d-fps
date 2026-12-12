@@ -46,7 +46,7 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
 - **Adaptive quality**: while the quality is still automatic, a machine that averages under 30 fps steps one feature
   down at a time (AO → god rays → shadow map → viewmodel probe → bloom → render scale) and shows a toast. It never steps
   back up by itself.
-- **Graphics benchmark**: Settings → Video → *Run graphics benchmark*. It replays a fixed 5-view camera tour once per
+- Between matches, choose **Settings → Video → Run graphics benchmark**. It replays a fixed five-view tour once per
   step to compare individual features and preset combinations. It reports mean, median, p95, p99 and maximum frame
   times, main-thread time, GPU time per pass (where
   `EXT_disjoint_timer_query_webgl2` exists), draw calls and shader programs. *Copy results* gives a plain-text table
