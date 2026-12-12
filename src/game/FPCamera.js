@@ -183,7 +183,12 @@ export class FPCamera {
     if (player.alive) player.constrainEye(eye, near * corner + margin);
     this.camera.position.copy(eye);
     this.zoom = z;
-    // Viewmodel camera FOV is independent (fixed, slightly narrower when aiming).
+    this.updateViewProjection(weapon);
+  }
+
+  // Paused resizes need the projection without stepping the camera or its springs.
+  updateViewProjection(weapon) {
+    const s = this.settings;
     const ads = weapon?.adsT ?? 0;
     const vmFov = s.viewmodelFov - ads * (weapon?.vmAdsFovDrop ?? 10);
     let viewZoom = 1;

@@ -231,3 +231,24 @@ export function fitSleeves(rig, camera, pose, weight) {
   fitSleeve(fp.mesh, fp.ik.L, camera, 'L');
   fitSleeve(fp.mesh, fp.ik.R, camera, 'R');
 }
+
+// A frozen landscape pose can expose an open sleeve on rotation. Retuck only
+// the fabric for the redraw, then restore the exact pose, even on draw errors.
+export function withPausedSleeves(rig, camera, draw) {
+  const fp = rig?.fp;
+  if (!fp || !rig.root.visible) return draw();
+  const { L, R } = fp.ik;
+  const bones = [L.up.parent, L.up, L.fo, R.up.parent, R.up, R.fo];
+  const saved = bones.map(b => b.position.clone());
+  try {
+    L.up.parent.parent.updateWorldMatrix(true, false);
+    fitSleeve(fp.mesh, L, camera, 'L');
+    fitSleeve(fp.mesh, R, camera, 'R');
+    return draw();
+  } finally {
+    bones.forEach((b, i) => b.position.copy(saved[i]));
+    L.up.parent.updateWorldMatrix(false, true);
+    R.up.parent.updateWorldMatrix(false, true);
+    fp.mesh.skeleton.update();
+  }
+}

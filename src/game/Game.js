@@ -17,6 +17,7 @@ import { Level, LEVEL_HDRI } from '../world/Level.js';
 import { Ambience } from '../world/Ambience.js';
 import { Player } from './Player.js';
 import { FPCamera } from './FPCamera.js';
+import { withPausedSleeves } from './weapons/FPSleeves.js';
 import { Weapon } from './weapons/Weapon.js';
 import { SLOTS, WEAPONS } from './weapons/WeaponDefs.js';
 import { GunModels } from './weapons/GunModels.js';
@@ -756,7 +757,10 @@ export class Game {
       // Keep the last image under the menu. A resize clears the canvas,
       // and an explicit performance capture needs a fresh rendered frame.
       if (!window.__qaSkipRender && (this._pauseSize !== r.internalSize || this.perf?._waiters?.length)) {
-        r.render(0, p.alive ? clamp(1 - p.health / 40, 0, 1) : 0.6, this.viewmodel.holder.visible);
+        this.fpcam.updateViewProjection(this.currentWeapon);
+        withPausedSleeves(this.viewmodel.rig, r.viewCamera, () => {
+          r.render(0, p.alive ? clamp(1 - p.health / 40, 0, 1) : 0.6, this.viewmodel.holder.visible);
+        });
         this._pauseSize = r.internalSize;
       }
       inp.endFrame();
