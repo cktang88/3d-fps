@@ -451,7 +451,7 @@ export class Game {
     return this._beginMatch(modeKey, signal, deadline);
   }
 
-  _beginMatch(modeKey, signal, deadline) {
+  _beginMatch(modeKey, signal, deadline = Infinity) {
     // Effects in flight still point at the old roster. Never resume their
     // timers in the next round, including after leaving through the menu.
     if (this.ballistics?.bullets) this.ballistics.bullets.length = 0;
@@ -459,32 +459,49 @@ export class Game {
     this.grenadeObjs.length = 0;
     this._pendingShells.length = 0;
     this.effects?.reset?.();
-    const uploads = watchPreparation(this, 'rosterSetup', () => {
-      this.match.start(modeKey);
-      return prepareRoster(this, signal, deadline);
-    });
-    if (!uploads) return this._activateMatch();
-    this.match.state = 'preparing';
-    return uploads.then(() => {
+    // Check synchronous work too. A deadline timer cannot run during assembly.
+    const check = () => {
       signal?.throwIfAborted();
-      if (performance.now() >= deadline) throw new DOMException('Match uploads timed out', 'TimeoutError');
-      // Events can arrive between the last menu frame and this task. Keep
-      // held keys, but don't replay menu motion or a completed tap in play.
-      this.input.consumeMouse();
-      this.input.endFrame();
-      this.input.resetSprintTaps();
-      this.match.state = 'live';
-      this._activateMatch();
-    }).catch(error => {
-      this.match.abandon();
+      if (performance.now() >= deadline) throw new DOMException('Match setup timed out', 'TimeoutError');
+    };
+    let showing = false;
+    const fail = error => {
+      if (!this.started) {
+        // Match.start can already have published the roster before throwing.
+        this.match.state = 'preparing';
+        this.match.abandon();
+        if (showing) {
+          try { this.hud.show(false); } catch { /* Preserve the launch error. */ }
+        }
+      }
       throw error;
-    });
-  }
-
-  _activateMatch() {
-    this.perf?.timing.newMatch();
-    this.started = true;
-    this.hud.show(true);
+    };
+    try {
+      const uploads = watchPreparation(this, 'rosterSetup', () => {
+        this.match.start(modeKey);
+        check();
+        return prepareRoster(this, signal, deadline);
+      });
+      const activate = () => {
+        check();
+        if (uploads) {
+          // Keep held keys without replaying menu motion or completed taps.
+          this.input.consumeMouse();
+          this.input.endFrame();
+          this.input.resetSprintTaps();
+        }
+        showing = true;
+        this.hud.show(true);
+        this.perf?.timing.newMatch();
+        this.match.state = 'live';
+        this.started = true;
+      };
+      if (!uploads) return activate();
+      this.match.state = 'preparing';
+      return uploads.then(activate).catch(fail);
+    } catch (error) {
+      fail(error);
+    }
   }
 
   spawnPlayer() {

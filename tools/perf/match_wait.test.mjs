@@ -217,7 +217,7 @@ test('only costly roster uploads yield and input drains without advancing the ne
     await flush();
   }
   await pending;
-  assert.deepEqual(shown, ['reset', true]);
+  assert.deepEqual(shown, [true, 'reset']);
   assert.deepEqual(game.input.consumeMouse(), { x: 0, y: 0, wheel: 0 });
   assert.equal(game.input.pressed.size + game.input.released.size, 0);
   assert(game.input.down.has('KeyW'));
@@ -268,7 +268,7 @@ test('aborted roster upload stops immediately and a new launch owns its timers',
     t.mock.timers.tick(31000);
     await flush();
     assert.deepEqual(applied, [1, 2, 3]);
-    assert.deepEqual(shown, ['reset', true]);
+    assert.deepEqual(shown, [true, 'reset']);
     assert.equal(game.match.state, 'live');
   }
 });
@@ -331,4 +331,60 @@ test('a short final upload batch still respects the original launch deadline', d
   await assert.rejects(pending, { name: 'TimeoutError' });
   assert.equal(game.match.state, 'idle');
   assert.deepEqual(shown, []);
+});
+
+test('the original deadline covers assembly even with all textures resident', deadline, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { game, menu, waiting, state, applied, shown, roots, agents, status } = rosterFixture();
+  t.mock.method(performance, 'now', () => state.now);
+  game._rigsReady = false;
+  state.cost = 0;
+  const start = game.match.start.bind(game.match);
+  game.match.start = key => { start(key); state.now += 140; };
+  const pending = menu.play('tdm');
+  await flush();
+  state.now = 29990;
+  t.mock.timers.tick(29990);
+  waiting.resolve();
+  await flush();
+  t.mock.timers.tick(1);
+  await pending;
+  assert.match(status.textContent, /STILL LOADING/);
+  assert.equal(game.match.state, 'idle');
+  assert.equal(roots.size + agents.size + applied.length + shown.length, 0);
+  assert(!game.started && game.paused && !menu.el.inert);
+  assert.equal(document.pointerLockElement, null);
+  assert.equal(game.startMatch('ffa'), undefined);
+  assert.equal(game.match.state, 'live');
+});
+
+test('a partial roster or HUD failure rolls back and preserves the original error', deadline, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let clock;
+  t.mock.method(performance, 'now', () => clock.now);
+  for (const step of ['yielded HUD', 'cached HUD', 'assembly']) {
+    const { game, state, roots, agents, shown } = rosterFixture();
+    clock = state;
+    const start = game.match.start.bind(game.match), show = game.hud.show;
+    const failure = new Error(step);
+    if (step === 'assembly') game.match.start = key => { start(key); throw failure; };
+    else game.hud.show = on => { show(on); throw on ? failure : Error('cleanup failed'); };
+    if (step === 'yielded HUD') {
+      const rejected = assert.rejects(game.startMatch('tdm'), e => e === failure);
+      state.cost = 0;
+      t.mock.timers.tick(1);
+      await rejected;
+    } else {
+      state.cost = 0;
+      assert.throws(() => game.startMatch('tdm'), e => e === failure);
+    }
+    assert.equal(game.match.state, 'idle');
+    assert(!game.started && game.paused);
+    assert.equal(roots.size + agents.size + game.bots.length, 0);
+    assert.deepEqual(shown, step === 'assembly' ? [] : [true, false]);
+    game.match.start = start;
+    game.hud.show = show;
+    assert.equal(game.startMatch('ffa'), undefined);
+    assert(game.started && game.match.state === 'live');
+  }
 });
