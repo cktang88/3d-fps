@@ -136,13 +136,20 @@ for (const [slot, w] of g.inventory.entries()) {
     w.setLoadout({ ...base, underbarrel: 'agrip', laser });
     equip(slot);
     advance(85);
+    const name = laser ? 'mp5/agrip/laser' : 'mp5/agrip';
+    checkSeam(view.rig, name + ' idle', 70);
     for (const [mode, tick] of [['tac', 72], ['empty', 86]]) {
       w.ammo = mode === 'empty' ? 0 : w.stats.mag - 2;
       tap('KeyR');
       advance(tick + 1);
-      const label = ['mp5', 'agrip', laser, mode, tick].filter(Boolean).join('/');
+      const label = name + '/' + mode + '/' + tick;
       assert(w.state === 'reload' && w.reloadType === mode && Math.round(w.stateTime * 60) === tick, label);
       checkSeam(view.rig, label, 35);
+      if (mode === 'tac') {
+        advance(15);
+        assert.equal(Math.round(w.stateTime * 60), 87, name);
+        checkSeam(view.rig, name + ' tac return 87', 65);
+      }
       advance(120);
       assert.equal(w.state, 'idle', label);
     }

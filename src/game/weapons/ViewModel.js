@@ -1405,10 +1405,12 @@ export class ViewModel {
         const hold = (fl?.hold ?? 0) * weight;
         poseCarryFingers(rig, hold, contact);
         if (s.id === 'rpk' && !rig.fp.variant) followRaisedPalm(rig.fp, contact);
-        // The MP5 glove rolls inward during the transfer. Let the cloth
-        // follow both poses without moving the fitted hand or the elbow.
+        // The angled glove rests further around the cuff. Ease its extra
+        // twist out as the palm turns inward, leaving the elbow alone.
         if (s.id === 'mp5' && !rig.fp.variant) {
-          turnSleeve(rig.fp, 0.60 * (hold + contact));
+          const reach = hold + contact;
+          const cuff = s.att.underbarrel === 'agrip' ? -25.5 * (1 - reach) : 0;
+          turnSleeve(rig.fp, 0.60 * reach, cuff);
         }
         if ((s.model === 'ak47' || rig.smgGrip) && fl?.hold > 0 && fl.hold < 1 && !fl.contact) {
           openLongThumb(rig, fl.hold, weight);

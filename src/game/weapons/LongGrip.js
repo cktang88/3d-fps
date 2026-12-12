@@ -142,19 +142,23 @@ export function followRaisedPalm(fp, contact) {
   turnSleeve(fp, phase(contact, cuffInterval));
 }
 
-export function turnSleeve(fp, k) {
-  if (!fp.cuffPose && !k) return;
+// Extra cuff rotation in degrees, applied only to the two joints nearest the hand.
+export function turnSleeve(fp, k, cuffDegrees = 0) {
+  if (!fp.cuffPose && !k && !cuffDegrees) return;
   if (!fp.cuffPose) {
     const cuff = fp.ik.L.end.parent;
     fp.cuffPose = [cuff, cuff.parent, cuff.parent.parent].map((bone, i) => ({
       bone, rest: bone.quaternion.clone(), angle: [21, 29, 35][i] * RAD,
     }));
   }
-  if (k === fp.cuffWeight) return;
+  if (k === fp.cuffWeight && cuffDegrees === fp.cuffDegrees) return;
   fp.cuffWeight = k;
-  for (const { bone, rest, angle } of fp.cuffPose) {
+  fp.cuffDegrees = cuffDegrees;
+  for (let i = 0; i < fp.cuffPose.length; i++) {
+    const { bone, rest, angle } = fp.cuffPose[i];
     bone.quaternion.copy(rest);
-    if (k) bone.rotateY(angle * k);
+    const turn = angle * k + (i < 2 ? cuffDegrees * RAD : 0);
+    if (turn) bone.rotateY(turn);
   }
 }
 const cuffInterval = [0.57, 1];
