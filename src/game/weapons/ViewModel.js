@@ -844,13 +844,17 @@ export class ViewModel {
    */
   update(dt, ctx) {
     // Full-body awareness (legs/torso under the camera + full player shadow), Medium quality and up.
+    const bodyEnabled = (this.game.settings?.quality ?? 2) >= 1;
     const template = this.game.charTemplate;
-    if (!this.body && template && template !== this._bodyTemplate && (this.game.settings?.quality ?? 2) >= 1) {
+    if (bodyEnabled && !this.body && template && template !== this._bodyTemplate) {
       // A failed rig clone can be expensive. Retry with a replacement template.
       this._bodyTemplate = template;
       try { this.body = new PlayerBody(this.game); } catch (e) { console.warn('player body:', e?.message ?? e); }
     }
-    if (this.body) this.body.update(dt);
+    if (this.body) {
+      if (bodyEnabled) this.body.update(dt);
+      else this.body.ch.root.visible = false; // keep the rig cached for a live preset change
+    }
     if (!this.rig) return;
     this._presented = this.game.renderer.renderer.info.render.frame !== this._offFrame; // see _updateLighting
     this.time += dt;
@@ -1813,7 +1817,10 @@ export class ViewModel {
         // Perf: PiP resolution per quality (Low 256 / Med 384 / High 512 / Ultra 768); skipped on QA sim-only frames.
         // (render owner: from Renderer.features — presets, adaptive quality, benchmark; 0 = PiP off)
         const res = g.renderer.features?.pip ?? [256, 384, 512, 768][g.settings.quality] ?? 512;
-        if (res > 0 && this.scopeRT.width !== res) this.scopeRT.setSize(res, res);
+        if (res > 0 && this.scopeRT.width !== res) {
+          this.scopeRT.setSize(res, res);
+          this._scopeFresh = false; // resizing discards the image, even on a half-rate frame
+        }
         const every = g.renderer.features?.pipEvery ?? ((g.settings.quality ?? 2) >= 2 ? 1 : 2);
         // Perf: on Medium and Low the PiP refreshes every 2nd frame (the lens image is small and mostly static while aiming).
         this._scopeTick = (this._scopeTick || 0) + 1;

@@ -1,7 +1,7 @@
 // node --test tools/perf/hidden_view.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DirectionalLight, Group, Object3D, PerspectiveCamera, Quaternion, Scene, Vector3 } from 'three';
+import { DirectionalLight, Group, Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderTarget } from 'three';
 import { ViewModel } from '../../src/game/weapons/ViewModel.js';
 
 globalThis.window = {};
@@ -9,7 +9,7 @@ globalThis.window = {};
 // Keep the magnified pose across the transition, as can happen when leaving a match.
 // Count actual offscreen requests from the optic and cube probe without a GL context.
 function fixture(quality = 2) {
-  const pip = quality === 2 ? 512 : 384;
+  const pip = [256, 384, 512, 768][quality];
   let target = null, calls;
   const renderer = {
     info: { render: { frame: 0 } }, shadowMap: { autoUpdate: false, needsUpdate: false },
@@ -24,13 +24,13 @@ function fixture(quality = 2) {
     started: true, player: { alive: true }, settings: { quality },
     level: { sun: new DirectionalLight(), sunDir: new Vector3(0, 1, 0), isIndoors: () => false },
     physics: { raycast: () => null },
-    renderer: { renderer, scene: new Scene(), camera: new PerspectiveCamera(), features: { pip, pipEvery: quality === 2 ? 1 : 2 } },
+    renderer: { renderer, scene: new Scene(), camera: new PerspectiveCamera(), features: { pip, pipEvery: quality >= 2 ? 1 : 2 } },
   };
   const lens = new Object3D();
   lens.position.z = -1;
   const vm = Object.assign(Object.create(ViewModel.prototype), {
     game, viewScene: new Scene(), viewCam: new PerspectiveCamera(), holder: new Group(),
-    scopeCam: new PerspectiveCamera(), scopeRT: { width: pip }, scopeLensMat: { uniforms: { fade: {} } },
+    scopeCam: new PerspectiveCamera(), scopeRT: new WebGLRenderTarget(pip, pip), scopeLensMat: { uniforms: { fade: {} } },
     rig: { aim: { lens, lensRadius: 0.01 }, root: new Group(), sightQ: new Quaternion(), scale: 1, stats: { zoomLevel: 2 } },
   });
   vm._buildLighting();
@@ -70,6 +70,17 @@ test('Medium refreshes the scope immediately on returning to a visible pose', ()
   assert.equal(frames(2).scope, 0);
   game.started = true;
   assert.equal(frames(1).scope, 1, 'fresh image required even on the normally skipped frame');
+});
+
+test('switching quality redraws a resized lens before the first half-rate skip', () => {
+  const { game, frames, vm } = fixture(0);
+  assert.equal(frames(2).scope, 2);
+  for (const pip of [384, 256, 384]) {
+    game.renderer.features.pip = pip;
+    assert.equal(frames(1).scope, 1, 'resizing discarded the previous image');
+    assert.equal(vm.scopeRT.width, pip);
+    assert.equal(frames(3).scope, 2, 'normal half-rate scheduling resumes');
+  }
 });
 
 test('respawning restarts a partial light probe at the new camera position', () => {

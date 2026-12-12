@@ -39,7 +39,7 @@ test('a failed player body is attempted once and a replacement template can reco
   game.charTemplate = {
     instance() {
       attempts++;
-      return { root, bones: {}, onSpawn() {}, update() { updates++; } };
+      return { root, bones: {}, onSpawn() { root.visible = true; }, update() { updates++; } };
     },
   };
   tick(60);
@@ -48,5 +48,18 @@ test('a failed player body is attempted once and a replacement template can reco
   assert.equal(updates, 60);
   assert.equal(scene.children.length, 1);
   assert.equal(scene.children[0], root);
+  assert.equal(root.visible, true);
+
+  // A live preset change keeps the cached skeleton for the return trip.
+  game.settings.quality = 0;
+  tick(6);
+  assert.equal(root.visible, false);
+  assert.equal(updates, 60);
+  game.settings.quality = 3;
+  tick(1);
+  assert.equal(root.visible, true);
+  assert.equal(updates, 61);
+  assert.equal(attempts, 2);
+  assert.equal(scene.children.length, 1);
   assert.equal(rendered, frame.frame);
 });
