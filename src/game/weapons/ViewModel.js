@@ -216,7 +216,7 @@ export class ViewModel {
       // Both the composer and the output-resolution pass render this scene. Request
       // the map just before Three collects the lights, without a second model draw.
       s.onBeforeRender = (renderer, scene, camera, target) => {
-        const low = this.lightQ === 0 && !this.vmSun.castShadow && !this._inspectWeight && camera === this.viewCam;
+        const low = this.lightQ === 0 && !this.vmSun.castShadow && !this.inspectT && !this._inspectWeight && camera === this.viewCam;
         this.rig?.detail?.(camera, low ? target : null);
         if (this.vmSun.castShadow && this.holder.visible) renderer.shadowMap.needsUpdate = true;
       };

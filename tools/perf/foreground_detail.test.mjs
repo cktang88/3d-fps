@@ -88,6 +88,12 @@ test('Low foreground selects shared, seam-aware indices only for small projected
     render(269); full();
     camera.zoom = zoom; camera.updateProjectionMatrix();
     render(269); reduced();
+    // A static fallback animates with the inspection clock alone.
+    assert.equal(vm._inspectWeight, 0);
+    vm.inspectT = 0.5;
+    render(269); full();
+    vm.inspectT = 0;
+    render(269); reduced();
     tap('KeyI'); advance(32);
     assert.ok(vm._inspectWeight > 0);
     render(269); full();
