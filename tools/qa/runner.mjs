@@ -41,8 +41,12 @@ if (process.env.QA_BACKEND !== 'swiftshader' && fs.existsSync('/usr/bin/Xvfb')) 
   headless = false;
   glArgs = ['--use-gl=angle', '--use-angle=gl'];
 }
+// Prefer the configured cloud image. Playwright resolves its bundled browser when
+// neither an explicit location nor a system installation is available.
+const executablePath = process.env.QA_CHROMIUM ||
+  ['/opt/pw-browsers/chromium', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(file => fs.existsSync(file));
 const launchOpts = {
-  executablePath: '/opt/pw-browsers/chromium', headless,
+  executablePath, headless,
   args: [...glArgs, '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-domain-blocking-for-3d-apis'],
 };
 let browser = null, launching = null;

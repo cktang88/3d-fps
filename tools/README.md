@@ -1,7 +1,18 @@
 # Dev tools
 
-All Node scripts are ES modules; run them from the repo root. Browser automation uses Playwright's Chromium
-(`/opt/pw-browsers/chromium` in the dev container).
+Run the ES modules from the repo root. Playwright uses `QA_CHROMIUM` if set, then checks
+`/opt/pw-browsers/chromium`, Chromium packages in `/usr/bin`, and its own bundled browser.
+
+## Local checks and level changes
+
+Run `npm test` on Node 24 to check the actual meshes, physics, animation clips and navigation without WebGL.
+The tests also verify the shipped bakes. For a denser scan of the spawn area, run
+`node tools/qa/spawn_sightlines.mjs 0.5 4`. This covers 25 offsets per pad on a half-metre grid.
+
+After a geometry change, refresh the navmesh with `node tools/perf/bake_nav.mjs --offline`.
+Regenerate the in-game sheet with `node tools/qa/depot_map.mjs`. Bake visibility with
+`node tools/perf/bake_pvs.mjs --offline --jobs 2` and verify it with `node --test tools/qa/depot_bakes.mjs`.
+Use `node tools/qa/depot_map.mjs --check` to catch a map that has drifted from the playable routes.
 
 ## Shared QA runner (use this instead of launching your own browser)
 
