@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cullBodyPart } from '../render/BodyCull.js';
 import { clamp, damp, lerp, smoothstep } from '../core/MathUtil.js';
 
 /**
@@ -42,6 +43,7 @@ export class PlayerBody {
         return c;
       };
       o.material = Array.isArray(o.material) ? o.material.map(patch) : patch(o.material);
+      cullBodyPart(o, this.clipY);
     });
     game.renderer.scene.add(ch.root);
     this.actor = {
