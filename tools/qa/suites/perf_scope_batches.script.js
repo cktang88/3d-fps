@@ -17,7 +17,7 @@
     restore.push(() => old ? Object.defineProperty(object, key, old) : delete object[key]);
   }
 
-  function draw(on, fail = false) {
+  function draw(on, fail = false, prepare = false) {
     const target = r.getRenderTarget(), out = { forwarded: 0, sequence: [] };
     function spy(camera, scene, geometry, material, object) {
       if (object === probe) return probe;
@@ -49,10 +49,10 @@
         // Bypass the production wrapper for off. On older builds simulate only the missing skip.
         if (!on || production || !empty) (on ? installed : spy).apply(this, arguments);
         check(out.forwarded - before === Number(!on || !empty), 'wrong forwarding for object ' + obj.id);
-        if (on && empty) omitted.add(obj.id);
-        if (on && n > 0 && omitted.has(obj.id)) returned.add(obj.id);
+        if (!prepare && on && empty) omitted.add(obj.id);
+        if (!prepare && on && n > 0 && omitted.has(obj.id)) returned.add(obj.id);
       };
-      counting = totals[on ? 'on' : 'off'];
+      counting = prepare ? null : totals[on ? 'on' : 'off'];
       try { render.apply(this, arguments); }
       finally { counting = null; r.renderBufferDirect = installed; }
       out.calls = info.calls - calls;
@@ -114,6 +114,9 @@
       check(g.player.alive && g.currentWeapon.adsT > 0.16, label + ' inactive');
       const frame = g.frame, time = g.time, onFirst = rows.length % 2 === 0;
       if (label === 'turn') draw(true, true);
+      // A new particle atlas can force one offscreen draw. Compare both
+      // versions after that preparation and check the initial image too.
+      const initial = draw(true, false, true);
       const first = draw(onFirst), second = draw(!onFirst);
       const [off, on] = onFirst ? [second, first] : [first, second];
       check(frame === g.frame && time === g.time && off.pose.every((x, i) => x === on.pose[i]), label + ' motion');
@@ -121,9 +124,12 @@
         JSON.stringify(off.sequence) === JSON.stringify(on.sequence), label + ' unequal submissions');
       const a = new Uint32Array(off.rgba.buffer), b = new Uint32Array(on.rgba.buffer);
       check(off.rgba.every(Number.isFinite) && off.rgba.some((x, i) => i % 4 !== 3 && x > 0), label + ' invalid image');
+      const warm = new Uint32Array(initial.rgba.buffer);
+      check(initial.pose.every((x, i) => x === on.pose[i]), label + ' preparation motion');
+      check(warm.every((x, i) => x === b[i]), label + ' changed after preparation');
       const mismatch = a.findIndex((x, i) => x !== b[i]);
       check(mismatch < 0, label + ' differing pixel ' + Math.floor(mismatch / 4));
-      rows.push({ label, onFirst, cell: g.pvs?.cell, skipped: off.forwarded - on.forwarded, calls: on.calls, tris: on.tris });
+      rows.push({ label, onFirst, cell: g.pvs?.cell, initialCalls: initial.calls, skipped: off.forwarded - on.forwarded, calls: on.calls, tris: on.tris });
     }
     const skipped = rows.reduce((n, row) => n + row.skipped, 0);
     check(skipped && returned.size, 'no empty batches or reactivation');

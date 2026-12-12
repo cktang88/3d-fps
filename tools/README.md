@@ -63,8 +63,9 @@ and discards its page on completion.
 
 To compare empty-batch handling in the Low scope view, submit
 `node tools/qa/submit.mjs perf tools/qa/suites/perf_scope_batches.json`.
-The job compares nine pairs of 160×160 images, alternates which pass runs first
-and checks recovery after an interrupted draw. Look for `data.script.checked` and
+The job checks each initial 160×160 image against both passes after particle
+texture preparation. It alternates the measured order across nine views and
+checks recovery after an interrupted draw. Look for `data.script.checked` and
 compare `bindings.off` with `bindings.on`. Readbacks synchronize the GPU, so use
 these results for image parity and GL calls only.
 The default expects the production skip and bypasses it for the off pass.
