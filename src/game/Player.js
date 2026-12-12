@@ -495,17 +495,30 @@ export class Player {
       else floorCollider = contact.collider;
       if (contact.normal1.y >= WALKABLE_NORMAL_Y) {
         // On long ticks a tilted normal on the continuous base plane can
-        // launch the capsule. Keep level only if the entire path is clear.
+        // launch the capsule. Retry horizontally against the rest of the world.
         if (!this.grounded && this.wasGrounded && dy < 0 && dt > GROUND_TICK && m.y > 0.01
           && count === 1 && contact.collider && contact.collider === this.game.level?.baseGround
           && Math.abs(this.position.y - SKIN_WIDTH) < 0.005) {
           this.kcc.computeColliderMovement(this.collider, { x: dx, y: 0, z: dz },
             this.R.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G.WORLD), c => c !== contact.collider);
           const retry = this.kcc.computedMovement(this.kccProbe);
-          if (!this.kcc.numComputedCollisions() && retry.y === 0
-            && (retry.x - dx) ** 2 + (retry.z - dz) ** 2 < 1e-6 ** 2) {
+          const hits = this.kcc.numComputedCollisions();
+          const clear = !hits && retry.y === 0 && (retry.x - dx) ** 2 + (retry.z - dz) ** 2 < 1e-6 ** 2;
+          // The retry can end against a wall. Keep its measured clearance
+          // and remove only inward speed. Leave steps and slopes alone.
+          const wall = hits === 1 ? this.kcc.computedCollision(0, this.kccContact) : null;
+          if (clear || (wall && Math.abs(wall.normal1.y) < 0.001 && Math.abs(retry.y) < 1e-5
+            && wall.witness1.y > this.position.y + MOVE.stepHeight
+            && retry.x * dx + retry.z * dz > 0.9 * (dx * dx + dz * dz)
+            && wall.collider?.shapeType() === this.R.ShapeType.Cuboid)) {
             m.copy(retry);
             this.grounded = true;
+            if (wall) {
+              const { x, z } = wall.normal1;
+              const into = Math.min(0, vx * x + vz * z) / (x * x + z * z);
+              vx -= into * x;
+              vz -= into * z;
+            }
           }
         }
         continue;

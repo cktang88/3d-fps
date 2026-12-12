@@ -1,7 +1,7 @@
 // node tools/qa/ground_drift_motion.mjs
 // A second flat-floor contact can arrive after a spurious tilted one.
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { MOVE, Player } from '../../src/game/Player.js';
 import { loadDepot } from './depot_fixture.mjs';
 
@@ -34,14 +34,17 @@ for (const args of [[], [143], [145], [144, 29], [144, 31], [144, 30, 31.51], [1
 // A delayed tick on clear, level ground must not lift or sidestep the
 // player. One isolated hitch and one stuttering start both used to hop.
 const stutter = [1 / 120, 1 / 90, 1 / 144, 1 / 30, 0.05, 0.1];
-for (const [z, steps, blocked] of [
+for (const [z, steps, wallYaw] of [
   [-34.201, [...Array(84).fill(1 / 240), 0.075]],
   [-34.2, stutter],
-  [-34.2, stutter, true],
+  [-34.2, stutter, 0],
+  [-34.2, stutter, 0.2],
 ]) {
   // The last step would cross the wall margin by 2.5 mm if the
   // horizontal retry accepted its entire displacement unconditionally.
-  const wall = blocked && physics.addStaticBox(new Vector3(30.44, 0.75, z), new Vector3(0.025, 0.75, 0.6));
+  const wall = wallYaw !== undefined && physics.addStaticBox(
+    new Vector3(30.44, 0.75, z), new Vector3(0.025, 0.75, 0.6),
+    new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), wallYaw));
   player.spawn(new Vector3(31.5, 0.05, z), Math.PI / 2);
   for (let i = 0; i < 30; i++) {
     player.update(1 / 60, rest);
@@ -52,11 +55,12 @@ for (const [z, steps, blocked] of [
     const x = player.position.x;
     player.update(dt, walk);
     physics.step(dt);
-    if (blocked && dt === 0.1) {
-      const margin = player.position.x - (30.44 + 0.025 + MOVE.radius + 0.02);
-      assert(margin > -0.001 && margin < 0.05, 'hitch did not respect wall clearance');
-      if (margin < 0.001) assert(player.velocity.x > -0.01, 'kept speed into wall during a hitch');
-      break;
+    if (wall && dt === 0.1) {
+      const gap = player.collider.contactCollider(wall, 0.1)?.distance;
+      assert(Math.abs(gap - 0.02) < 0.001, 'hitch did not stop at wall clearance');
+      const c = Math.cos(wallYaw), s = Math.sin(wallYaw), v = player.velocity;
+      assert(Math.abs(c * v.x - s * v.z) < 0.01, 'kept speed into wall during a hitch');
+      assert(Math.abs(s * v.x + c * v.z + MOVE.walk * s) < 0.01, 'lost glancing speed');
     }
     if (dt >= 0.075) assert(x - player.position.x > dt * 4, 'hitch lost forward travel');
     assert(player.grounded && Math.abs(player.position.y - start.y) < 0.01, 'flat-ground hop');
