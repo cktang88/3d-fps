@@ -753,9 +753,11 @@ export class Game {
       }
       g.mesh.rotation.x += dt * 8; g.mesh.rotation.z += dt * 5;
       if (g.fuse <= 0) {
-        this.explode(g.mesh.position.clone(), g.owner);
-        this.renderer.scene.remove(g.mesh);
+        // Consume before dispatch. A failure partway through the effect
+        // must never replay the explosion on the next frame or on Retry.
         this.grenadeObjs.splice(i, 1);
+        this.renderer.scene.remove(g.mesh);
+        this.explode(g.mesh.position.clone(), g.owner);
       }
     }
   }
@@ -806,11 +808,10 @@ export class Game {
     // timer can outlive a pause, a model change, or even the whole match.
     for (let i = this._pendingShells.length - 1; i >= 0; i--) {
       const cue = this._pendingShells[i];
-      if (this.player.alive && cue.rig === this.viewmodel.rig) {
-        if (cue.due > this.time) continue;
-        this._ejectShell(cue.big);
-      }
+      const active = this.player.alive && cue.rig === this.viewmodel.rig;
+      if (active && cue.due > this.time) continue;
       this._pendingShells.splice(i, 1);
+      if (active) this._ejectShell(cue.big);
     }
   }
 

@@ -44,18 +44,25 @@ export class Ballistics {
     };
     this.bullets.push(b);
     // Step once immediately so close-range hits are same-frame (feels hitscan up close).
-    this._step(b, 1 / 60);
+    this._advance(b, 1 / 60);
     return b;
   }
 
   update(dt) {
     for (let i = this.bullets.length - 1; i >= 0; i--) {
       const b = this.bullets[i];
-      if (b.dead || !this._step(b, dt)) {
-        if (b.practice) this.game.mode.range?.finish(b.practice);
+      if (b.dead || !this._advance(b, dt)) {
         this.bullets.splice(i, 1);
+        if (b.practice) this.game.mode.range?.finish(b.practice);
       }
     }
+  }
+
+  // A contact can already have changed the world before an effect fails.
+  // Retire this shot on the next pass without repeating that contact.
+  _advance(b, dt) {
+    try { return this._step(b, dt); }
+    catch (error) { b.dead = true; throw error; }
   }
 
   // Returns false if the bullet is finished.
