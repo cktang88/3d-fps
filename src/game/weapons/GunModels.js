@@ -179,6 +179,18 @@ function unifyMaterial(mat, modelKey) {
   return M('steel');
 }
 
+// Keep the deadline through the body read. Both files have working fallbacks.
+async function loadMetadata(url) {
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    return response.ok ? await response.json() : null;
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
 export class GunModels {
   constructor(assets) {
     this.assets = assets;
@@ -194,15 +206,17 @@ export class GunModels {
   async load(priority = null) {
     this.fp = {};
     this._fpLoading = {};
+    // Start the independent metadata downloads together so two stalled
+    // responses cannot make the loader wait through two timeouts.
+    // Authored FP rifle animation set (Free FPS Template, effector-retargeted; drives FP rigs' gun + support hand).
+    const anims = loadMetadata('./assets/anims/fp_rifle_anims.json')
+      .then(j => { if (j) this.tplAnims = new FPAnims(j); }).catch(() => {});
     this.manifest = [];
     try {
-      const r = await fetch('./assets/models/fp/manifest.json');
-      const ids = r.ok && (await r.json()).ids;
+      const ids = (await loadMetadata('./assets/models/fp/manifest.json'))?.ids;
       if (Array.isArray(ids)) this.manifest = FP_IDS.filter(k => ids.includes(k));
     } catch { /* use the static models */ }
     const first = priority ? this.manifest.filter((k) => priority.includes(k)) : this.manifest;
-    // Authored FP rifle animation set (Free FPS Template, effector-retargeted; drives FP rigs' gun + support hand).
-    const anims = fetch('./assets/anims/fp_rifle_anims.json').then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) this.tplAnims = new FPAnims(j); }).catch(() => {});
     // Every shipped FP model includes its own hands. Fetch the two legacy
     // poses only for static models, sharing each request across its family.
     let rifle, pistol;

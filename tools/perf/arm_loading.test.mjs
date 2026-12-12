@@ -189,3 +189,55 @@ test('optional fallback failure keeps the selected pair usable', async t => {
   assert(!models.has(['m1911']));
   checkRigs();
 });
+
+for (const file of ['manifest.json', 'fp_rifle_anims.json']) {
+  test('optional metadata falls back after a stalled 200 response from ' + file, async t => {
+    const { models, checkRigs } = await fixture(t);
+    const anims = await asset('anims/fp_rifle_anims.json');
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let stalled, complete;
+    globalThis.fetch.mock.mockImplementation(async (url, { signal } = {}) => {
+      if (!url.endsWith(file)) {
+        complete = signal;
+        return new Response(url.endsWith('manifest.json') ? manifest : anims);
+      }
+      stalled = signal;
+      return new Response(new ReadableStream({ start(controller) {
+        controller.enqueue(Uint8Array.of(123));
+        signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+      } }));
+    });
+    const loading = models.load(priority);
+    await new Promise(setImmediate);
+    t.mock.timers.tick(4999);
+    assert(!stalled.aborted);
+    t.mock.timers.tick(1);
+    assert(stalled.aborted);
+    await loading;
+    t.mock.timers.tick(5000);
+    assert(!complete.aborted, 'successful request retained a timer');
+    assert.equal(!!models.tplAnims, file === 'manifest.json');
+    assert.equal(!!models.fp.m4a1, file !== 'manifest.json');
+    checkRigs();
+  });
+}
+
+test('two stalled metadata requests share one five-second wait', { timeout: 10000 }, async t => {
+  const fetchAsset = globalThis.fetch;
+  const { models, checkRigs } = await fixture(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pending = [];
+  globalThis.fetch.mock.mockImplementation((url, options) => {
+    if (!url.endsWith('.json')) return fetchAsset(url, options);
+    const { signal } = options;
+    pending.push(signal);
+    return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+  });
+  const loading = models.load(priority);
+  await new Promise(setImmediate);
+  assert.equal(pending.length, 2);
+  t.mock.timers.tick(5000);
+  assert(pending.every(signal => signal.aborted));
+  await loading;
+  checkRigs();
+});
