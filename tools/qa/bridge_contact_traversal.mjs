@@ -66,3 +66,20 @@ for (const [stepAt, x, forward] of [[1.6, 34.42, -1], [1.54, 33.95, 0]]) {
   assert(run.closestBody.gap >= -0.005 && run.peerGap >= -0.005, 'late lane change at ' + stepAt);
   assert(run.release != null && run.arrived.every(t => t != null && t < 8) && run.flagsRestored);
 }
+
+// A late sidestep from the far rail used to shove the bot backwards
+// at over 11 m/s. Releasing early can leave the player over the centre
+// line while the bot is still changing lanes.
+for (const [hz, stepAt, x, stride] of [
+  [120, 177 / 120, 33.95, 0.31], [240, 356 / 240, 33.95, 0.31],
+  [60, 1.53, 34.18, 0.14], [240, 1.47, 33.915, 0.22],
+]) {
+  const challenge = { seed: 2029, direction: 1, x, delay: 1.1, stride };
+  const run = bridgeContact({ hz, stepAt, challenge });
+  const label = hz + ' Hz far rail at ' + stepAt;
+  assert(run.maxBotStep * hz < 8, label + ' crowd displaced bot too far');
+  assert(run.closestBody.gap >= -0.005 && run.peerGap >= -0.005, label + ' overlap');
+  assert(run.grounded && run.closestEye.gap >= 0.05, label + ' camera blocked');
+  assert(run.release != null && run.finalPlayer[0] - run.initial[0][0] >= stride, label + ' step blocked');
+  assert(run.arrived.every(t => t != null && t < 8) && run.flagsRestored, label + ' failed to resume');
+}

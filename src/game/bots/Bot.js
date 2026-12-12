@@ -940,7 +940,7 @@ export class Bot {
 
   // Only steer through the flat deck when the route continues past the player.
   // Look ahead far enough to shift lanes before either hull reaches the crossing.
-  _bridgeAvoidance(player) {
+  _bridgeAvoidance(player, dt = 0) {
     const deck = this.game.level?.bridgeDeck;
     if (!deck || !player?.alive) return null;
     const p = this.position, q = player.position;
@@ -964,11 +964,21 @@ export class Bot {
     const across = player.velocity?.x ?? 0;
     const gap = p.x - q.x;
     const closing = across * gap > 0.12;
-    // Brake on approach. Once past, reserve only the player's physical
-    // radius behind the bot. Keep a gap around the instant they draw level.
-    if (closing && Math.abs(ahead) < 0.55 && Math.abs(ahead) > (nav.portalAgent && ahead > 0 ? 0.05 : 0.15)
-      && Math.abs(gap) < 0.95 && Math.abs(player.velocity.z) < Math.abs(across) * 0.5
-      && (nav.portalAgent ? nav.bridgeStep : Math.abs(across) < MOVE.slowWalk)) {
+    // An ordinary slot may already be active when a player steps from
+    // the far rail. Start braking before the two crowd radii meet, only
+    // if the full forecast in Navigation._updatePortal fits and the bot
+    // can still react before reaching the player's side.
+    const clearance = Math.abs(gap) - 0.95;
+    let anticipate = clearance < 0 && (nav.portalAgent ? nav.bridgeStep : Math.abs(across) < MOVE.slowWalk);
+    if (closing && nav.portalAgent && ahead > 0 && ahead < 0.55 && clearance >= 0) {
+      const lead = Math.abs(across) * 0.08;
+      const reaction = 2 * dt * this.agent.maxSpeed;
+      anticipate = clearance < lead && (nav.bridgeStep || (lead + reaction <= 0.25 && ahead > 0.15 + reaction));
+    }
+    // Once past, reserve only the player's physical radius behind the
+    // bot. Keep a gap around the instant they draw level.
+    if (closing && anticipate && Math.abs(ahead) < 0.55 && Math.abs(ahead) > (nav.portalAgent && ahead > 0 ? 0.05 : 0.15)
+      && Math.abs(player.velocity.z) < Math.abs(across) * 0.5) {
       if (ahead > 0) {
         nav.reserveBridgeStep(player, sign, this.agent.maxSpeed);
         return _v.set(0, 0, -sign * 1.6);
@@ -976,7 +986,12 @@ export class Bot {
       // Inserting a body mid-contact would shove the bot forwards.
       if (nav.portalAgent || gap * gap + ahead * ahead >= (2 * MOVE.radius) ** 2) nav.passedPlayer = player;
     }
-    if (closing && ahead < 1.1 && ahead > (nav.portalAgent ? 0.05 : MOVE.radius)) nav.portalPlayer = player;
+    // Don't drop the slot if the player stops over the middle of the
+    // deck and the bot still has to cross to the free side.
+    const offset = q.x - deck.x, centerTolerance = 0.003;
+    const crossing = nav.portalAgent && gap * offset > 0 && Math.abs(offset) >= centerTolerance
+      && Math.abs(offset) < MOVE.radius && Math.abs(player.velocity?.z ?? 0) < 0.12;
+    if ((closing || crossing) && ahead < 1.1 && ahead > (nav.portalAgent ? 0.05 : MOVE.radius)) nav.portalPlayer = player;
     // Anticipate a sidestep with room to brake. Once decelerating, keep
     // following that step instead of swinging back as the gap closes.
     const canBrake = ahead > 0.55 || Math.abs(this.velocity.z) < 0.96 * this.agent.maxSpeed;
@@ -984,7 +999,7 @@ export class Bot {
     const side = q.x - deck.x + clamp(lateral * 0.2, -0.6, 0.6);
     // Ignore tiny grounding corrections at the centre. Keep the chosen side
     // once past the player, even if they start moving across the deck.
-    const middle = Math.abs(side) < 0.003;
+    const middle = Math.abs(side) < centerTolerance;
     const away = ahead < 0 && Math.abs(p.x - deck.x) > 0.45 ? Math.sign(p.x - deck.x)
       : middle ? -1 : -Math.sign(side);
     // A nearer oncoming bot gets the clear side first. Break near ties by
@@ -1304,7 +1319,7 @@ export class Bot {
         this.agent.maxSpeed = maxSpeed;
         this.agent.radius = radius;
       }
-      const avoidance = !desiredVel && this.moveTarget && (this._bridgeAvoidance(g.player)
+      const avoidance = !desiredVel && this.moveTarget && (this._bridgeAvoidance(g.player, dt)
         || this._stairAvoidance(g.player) || this._portalAvoidance(g.player));
       if (this._passDoor) this._reserveDoorPass(g.player, desiredVel);
       if (this._doorExit && this._doorExit !== this.moveTarget) this._doorExit = null;
