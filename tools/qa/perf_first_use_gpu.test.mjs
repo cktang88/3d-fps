@@ -9,10 +9,10 @@ const job = JSON.parse(readFileSync(new URL('./suites/perf_first_use_gpu_low.jso
 const script = readFileSync(new URL('../../' + job.scriptFile, import.meta.url), 'utf8');
 
 test('cold GPU samples count only complete windows, restore hooks and reject overlap', async () => {
-  for (const scenario of ['ok', 'timeline', 'nested', 'installed', 'control', 'hidden', 'absent', 'disjoint', 'slow', 'pending',
+  for (const scenario of ['ok', 'timeline', 'delayed', 'nested', 'installed', 'control', 'hidden', 'absent', 'disjoint', 'slow', 'pending',
     'busy', 'waiter', 'lost', 'throw', 'uncaptured']) {
     let frame = -1, active, visibility, draws = 0, seeded, leadIn, nested;
-    const sampled = [], math = Object.create(Math);
+    const sampled = [], zoom = [], cuts = [], math = Object.create(Math);
     const gl = {
       getExtension: () => scenario === 'absent' ? null : {},
       isContextLost: () => scenario === 'lost' && frame === 1,
@@ -74,7 +74,12 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
     const prior = [g.update, g.match.start, r.render, r.renderBufferDirect, r.shadowMap.render, r.__perfWrapped,
       perf.lastFrame, perf._waiters[0], timer.enabled, timer.pending.length, timer.sum];
     const window = { __game: g, __qaSkipRender: true, __qa: {
-      god() {}, sim() { leadIn = math.random(); }, tap() {}, place() {}, releaseAll() {}, down() {},
+      god() {}, sim() { leadIn = math.random(); }, tap() {}, releaseAll() {},
+      down(code, held = true) { if (held && code === 'Mouse2') zoom.push(frame); },
+      place([x, y, z], yaw, pitch) {
+        Object.assign(g.player, { position: { x, y, z }, yaw, pitch });
+        if (x === 7) cuts.push(frame);
+      },
     } };
     const context = {
       window, Math: math, performance, document: { hidden: false, addEventListener(_, fn) { visibility = fn; },
@@ -91,7 +96,8 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
     };
     runInNewContext(job.setup, context);
     if (scenario === 'control') window.__qa.firstUse.gpuPasses = false;
-    const timeline = scenario === 'timeline';
+    const delayed = scenario === 'delayed', timeline = scenario === 'timeline' || delayed;
+    if (delayed) window.__qa.firstUse.moveAt = 6;
     if (timeline) window.__qa.firstUse.timeline = true;
     const run = runInNewContext(script, context);
     if (['busy', 'pending', 'waiter'].includes(scenario)) await assert.rejects(run, /already active/);
@@ -99,8 +105,16 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
     else if (scenario === 'throw') await assert.rejects(run, /draw failed/);
     else if (scenario === 'uncaptured') await assert.rejects(run, /No frame/);
     else {
-      const { frames, gpu, seed } = await run;
+      const { frames, gpu, seed, moveAt } = await run;
       if (scenario === 'nested') await nested;
+      assert.deepEqual(zoom, [3, 27]);
+      assert.equal(moveAt, delayed ? 6 : 4);
+      assert.deepEqual(cuts, [moveAt, moveAt + 24]);
+      if (timeline) for (const start of [0, 24]) {
+        assert.equal(frames[start + 4].pose.x, delayed ? 31.5 : 7);
+        assert.equal(frames[start + 6].pose.x, 7);
+        assert(Math.abs(frames[start + 6].pose.yaw - 3.12) < 1e-6);
+      }
       assert.equal(draws, 48); assert.equal(seed, 11245);
       assert.equal(seeded, ((Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
       assert.equal(leadIn, ((Math.imul(seeded * 4294967296, 1664525) + 1013904223) >>> 0) / 4294967296);

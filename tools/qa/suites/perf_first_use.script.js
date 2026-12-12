@@ -10,7 +10,8 @@
   const frames = [], calls = [];
   // Only the opt-in Low job measures GPU passes. Keep the ordinary replay
   // usable as a seeded control by setting firstUse.seed without gpuPasses.
-  const { seed, gpuPasses } = qa.firstUse ?? {};
+  const { seed, gpuPasses, moveAt = 4 } = qa.firstUse ?? {};
+  if (!Number.isInteger(moveAt) || moveAt < 4 || moveAt > 7) throw Error('Expected a moveAt tick from 4 to 7');
   const timer = gpuPasses && g.renderer.gpuTimer?.available ? g.renderer.gpuTimer : null;
   const gpu = gpuPasses ? { available: !!timer, windows: [] } : undefined;
   const perf = g.perf;
@@ -202,8 +203,10 @@
       const now = performance.now(), tick = i % 24;
       if (tick === 0) { qa.place([31.5, 0.06, 3.5], 1.57, 0.25); qa.releaseAll(); }
       if (tick === 3) qa.down('Mouse2');
-      if (tick === 4) qa.place([7, 0.08, -23.5], 2.84, 0.23);
-      if (tick >= 5 && tick <= 11) g.player.yaw += 0.14;
+      // Delay the first camera cut independently of zoom. At the destination
+      // the camera should face the same direction on any shared tick.
+      if (tick === moveAt) qa.place([7, 0.08, -23.5], 2.84 + 0.14 * (moveAt - 4), 0.23);
+      if (tick > moveAt && tick <= 11) g.player.yaw += 0.14;
       if (tick === 12) { qa.down('Mouse2', false); qa.place([3.7, 0.06, -8.3], 2.7, 0.14); }
       if (tick === 14) qa.tap('Digit2');
       if (tick === 17) qa.place([-5, 0.08, 31.5], -0.22, 0.25);
@@ -237,6 +240,10 @@
         const { passes, shadow } = perf.lastFrame;
         frames.at(-1).passCounts = Object.fromEntries(Object.entries({ ...passes, shadow })
           .map(([name, { calls, tris }]) => [name, { calls, tris }]));
+        if (qa.firstUse.timeline) {
+          const { position: { x, y, z }, yaw, pitch } = g.player;
+          frames.at(-1).pose = { x, y, z, yaw, pitch, fov: g.renderer.camera.fov };
+        }
         frames.at(-1).visibility = { ...g.pvs?.stats, shadowBakes: g.shadowCache?.bakes,
           restoredPixels: g.shadowCache?.restoredPixels };
       }
@@ -248,7 +255,7 @@
       if (gpu && tick === 23) finishWindow(i - 23);
       if (gl.isContextLost()) throw Error('Lost context in first-use replay at ' + i);
     }
-    return { launchMs, launch, heartbeatMs, quality: g.renderer.features.name, size: g.renderer.internalSize,
+    return { launchMs, launch, moveAt, heartbeatMs, quality: g.renderer.features.name, size: g.renderer.internalSize,
       bots: g.bots.length, slots: g.inventory.map(w => w.id),
       marks: g.perf.marks, frames, calls, ...(seed != null && { seed }), ...(gpu && { gpu }) };
   } finally {
