@@ -102,7 +102,12 @@ globalThis.localStorage = { setItem: (_, data) => { saved = data; }, getItem: ()
 for (const [action, min, max, step] of [
   ['sensitivity', 0.2, 24, 0.05], ['adsSensMult', 0.3, 4, 0.05], ['fov', 70, 120, 1], ['viewmodelFov', 40, 70, 1],
 ]) {
-  assert(html.includes(`data-set="${action}" min="${min}" max="${max}" step="${step}"`));
+  const input = html.match(new RegExp(`<input\\b[^>]*\\bdata-set="${action}"[^>]*>`))?.[0];
+  assert(input, `missing ${action} slider`);
+  assert.match(input, /\saria-label="[^"]+"/);
+  for (const [key, value] of Object.entries({ type: 'range', min, max, step })) {
+    assert(input.includes(` ${key}="${value}"`), `${action} ${key}`);
+  }
   for (const value of [min - 1, min, max, max + 1]) {
     saveSettings({ [action]: value });
     assert.equal(loadSettings()[action], Math.min(max, Math.max(min, value)), action);
