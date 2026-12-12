@@ -163,13 +163,32 @@ export class Game {
   async _compileScenes() {
     const R = this.renderer, rr = R.renderer;
     const target = rr.getRenderTarget(), face = rr.getActiveCubeFace(), mip = rr.getActiveMipmapLevel();
+    const { flash, vmSun, rigs } = this.viewmodel, shadows = vmSun.castShadow;
+    const warmView = () => {
+      const jobs = [rr.compileAsync(R.viewScene, R.viewCamera)];
+      // The secondary is already built but detached. Use the same lighting
+      // and environment it will inherit on the first slot change.
+      for (const rig of rigs.values()) {
+        if (!rig.root.parent) jobs.push(rr.compileAsync(rig.root, R.viewCamera, R.viewScene));
+      }
+      return Promise.all(jobs);
+    };
     // Three includes output color space in its program keys. Both scene passes draw into
     // linear HDR targets, so compiling on the sRGB canvas would leave the first draw cold.
     try {
       rr.setRenderTarget(R.composer.inputBuffer);
-      this.viewmodel.flash.initTextures(rr);
-      await Promise.all([rr.compileAsync(R.scene, R.camera), rr.compileAsync(R.viewScene, R.viewCamera)]);
+      // An automatic feature override can disable shadows after rig creation.
+      vmSun.castShadow = this.viewmodel.vmShadowOn ?? shadows;
+      flash.initTextures(rr);
+      await Promise.all([rr.compileAsync(R.scene, R.camera), warmView()]);
+      // In deep shade the view pass skips its shadow map. That changes the
+      // program keys. Wait for the sunlit programs before reusing materials.
+      if (vmSun.castShadow) {
+        vmSun.castShadow = false;
+        await warmView();
+      }
     } finally {
+      vmSun.castShadow = shadows;
       rr.setRenderTarget(target, face, mip);
     }
   }
