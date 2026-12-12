@@ -100,6 +100,7 @@ async function createGame() {
     hud: { show: noop, banner: noop, killfeed: noop },
   });
   g.match = new Match(g);
+  g.ballistics = new Ballistics(g);
   g.fpcam = new FPCamera(g.renderer.camera, new PerspectiveCamera(), g.settings);
   g.player = new Player(g);
   // Fill the human slot with a sixth regular bot so both sides have equal numbers.
@@ -117,9 +118,6 @@ async function simulate(g, seed, west, full) {
   let state = seed;
   Math.random = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296;
   g.time = g.frame = 0;
-  g.ballistics = new Ballistics(g);
-  for (const obj of g.grenadeObjs) g.renderer.scene.remove(obj.mesh);
-  g.grenadeObjs.length = 0;
   let result, contested = 0;
   g.onMatchEnd = outcome => { result = outcome; };
   await g.startMatch('control');

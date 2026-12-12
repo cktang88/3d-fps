@@ -47,6 +47,9 @@ export class Game {
     this.bots = [];
     this.grenades = 2;
     this.grenadeObjs = [];
+    // Only the transform is per instance. Reuse the GPU buffers and material across rounds.
+    this._grenadeGeometry = new THREE.SphereGeometry(0.05, 12, 8);
+    this._grenadeMaterial = new THREE.MeshStandardMaterial({ color: 0x3a4430, roughness: 0.6, metalness: 0.3 });
     this.uavTime = 0;
     this.paused = true;
     this.started = false;
@@ -355,6 +358,11 @@ export class Game {
   // ------------------------------------------------------------------ match
   startMatch(modeKey) {
     if (!this._rigsReady) return this._prepareRigs().then(() => this.startMatch(modeKey));
+    // Effects in flight still point at the old roster. Never resume their
+    // timers in the next round, including after leaving through the menu.
+    if (this.ballistics?.bullets) this.ballistics.bullets.length = 0;
+    for (const { mesh } of this.grenadeObjs) mesh.removeFromParent();
+    this.grenadeObjs.length = 0;
     this.match.start(modeKey);
     this.perf?.timing.newMatch();
     this.started = true;
@@ -508,7 +516,7 @@ export class Game {
       const h = new THREE.Vector3(dir.x, 0, dir.z).normalize();
       vel = h.multiplyScalar(Math.cos(ang) * Math.min(v, 22)).add(new THREE.Vector3(0, Math.sin(ang) * Math.min(v, 22), 0));
     }
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshStandardMaterial({ color: 0x3a4430, roughness: 0.6, metalness: 0.3 }));
+    const mesh = new THREE.Mesh(this._grenadeGeometry, this._grenadeMaterial);
     mesh.scale.set(1, 1.3, 1);
     mesh.castShadow = true;
     mesh.position.copy(from);
