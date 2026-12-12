@@ -113,9 +113,10 @@
         finally { Math.random = random; }
       };
     }
+    // Control runs also replace game.update and may wrap buffer uploads.
+    preserve(qa, '_firstUseRunning');
+    qa._firstUseRunning = true;
     if (gpu) {
-      preserve(qa, '_firstUseRunning');
-      qa._firstUseRunning = true;
       // Perf.install also wraps game.update. Save the wrapped function before
       // suppressing automatic updates, and restore renderer hooks together.
       for (const key of ['render', 'renderBufferDirect', '__perfWrapped']) preserve(r, key);

@@ -94,7 +94,7 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
       setInterval: () => 1, clearInterval() {}, requestAnimationFrame(fn) {
         frame++;
         if (scenario === 'hidden' && frame === 1) visibility();
-        if (scenario === 'nested' && frame === 12) {
+        if ((scenario === 'nested' || scenario === 'control') && frame === 12) {
           assert(!timer.enabled && !timer.pending.length);
           nested = assert.rejects(runInNewContext(script, context), /already active/);
         }
@@ -113,7 +113,7 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
       }
       delete window.__qa.firstUse.moveAt;
     }
-    if (scenario === 'throw') window.__qa.firstUse.buffers = true;
+    if (scenario === 'throw' || scenario === 'control') window.__qa.firstUse.buffers = true;
     if (delayed) window.__qa.firstUse.moveAt = 6;
     if (timeline) window.__qa.firstUse.timeline = turn ? 'turn' : true;
     const run = runInNewContext(script, context);
@@ -123,7 +123,7 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
     else if (scenario === 'uncaptured') await assert.rejects(run, /No frame/);
     else {
       const { frames, gpu, seed, moveAt } = await run;
-      if (scenario === 'nested') await nested;
+      if (scenario === 'nested' || scenario === 'control') await nested;
       assert.deepEqual(zoom, [3, 27]);
       assert.equal(moveAt, delayed ? 6 : 4);
       assert.deepEqual(cuts, [moveAt, moveAt + 24]);
