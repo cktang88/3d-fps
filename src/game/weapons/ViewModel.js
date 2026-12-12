@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { skipEmptyBatches } from '../../render/BatchDraws.js';
 import { keepOriginalMaps } from '../../render/BotTextures.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GunModels, POSES, RELOAD_PHASES, M, vmTune, VM_TUNE } from './GunModels.js';
@@ -2111,17 +2112,7 @@ export class ViewModel {
           this._scopeFresh = false;
           try {
             r2.setRenderTarget(target);
-            // Three r186 culls batches in onBeforeRender but binds the program and
-            // textures even for an empty batch. Check the freshly culled count first.
-            r2.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
-              if (camera === scope && this.getRenderTarget() === target) {
-                const count = object.isBatchedMesh ? object._multiDrawCount
-                  : object.isInstancedMesh ? object.count
-                  : geometry.isInstancedBufferGeometry ? geometry.instanceCount : undefined;
-                if (count === 0) return;
-              }
-              return direct.call(this, camera, scene, geometry, material, object, group);
-            };
+            r2.renderBufferDirect = skipEmptyBatches(direct, g.renderer.scene, scope, target);
             r2.render(g.renderer.scene, scope);
             this._scopeScale = scale;
             this._scopeOrientation.copy(this.scopeCam.quaternion);

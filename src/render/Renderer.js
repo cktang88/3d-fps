@@ -6,6 +6,7 @@ import {
 } from 'postprocessing';
 import { DepthType, N8AOPostPass } from 'n8ao';
 import { FsrPass, PRESET_UPSCALING } from './Fsr.js';
+import { skipEmptyBatches } from './BatchDraws.js';
 import { GpuTimer } from './GpuTimer.js';
 import { uploadRing } from './UploadRing.js';
 
@@ -577,6 +578,7 @@ export class Renderer {
   }
 
   applySettings() {
+    this._batchesReady = false; // A changed light count or fog mode can select new programs.
     const s = this.settings;
     const on = (k) => s[k] !== false;
     const previous = this.features;
@@ -873,12 +875,20 @@ export class Renderer {
     const reuse = ao?.enabled && world.enabled && passes[0] === world && passes[1] === ao &&
       world.scene === ao.scene && world.camera === ao.camera;
     if (reuse) ao.reuseWorld = true;
+    // Keep the first preparation draw intact so empty effects still warm
+    // their programs and samplers. Shadow and AO targets are independent.
+    const direct = this.renderer.renderBufferDirect;
+    if (this._batchesReady && this.composer.inputBuffer) {
+      this.renderer.renderBufferDirect = skipEmptyBatches(direct, this.scene, this.camera, this.composer.inputBuffer);
+    }
     try { this.composer.render(dt); } finally {
+      this.renderer.renderBufferDirect = direct;
       if (reuse) ao.reuseWorld = false;
       this.viewPass.screen.visible = false;
       this.viewPass.enabled = native;
       this.fsrPass.viewmodel = overlay;
     }
+    if (world.enabled) this._batchesReady = true;
     this.lastFrameCalls = this.renderer.info.render.calls; // HUD updates before the next frame finishes.
     this.gpuTimer.endFrame();
   }

@@ -42,7 +42,7 @@ function fixture(Pass = WorldAOPass) {
     viewPass: { enabled: true, screen: {} }, fsrPass: {}, gpuTimer: { endFrame() {} }, _updateSun() {},
   });
   const draw = () => engine.render(0, 0, false);
-  return { scene, ao, group, camera, renderer, objects, passes, draws, color, background, draw, updates: () => updates };
+  return { engine, scene, ao, group, camera, renderer, objects, passes, draws, color, background, draw, updates: () => updates };
 }
 
 test('two N8AO visibility masks share only the preceding world transform update', () => {
@@ -136,4 +136,44 @@ test('a failed AO depth copy restores the incoming render target, cube face and 
   assert.equal(renderer.getActiveCubeFace(), 2);
   assert.equal(renderer.getActiveMipmapLevel(), 3);
   assert.deepEqual(objects.map(o => o.visible), [true, true, true, false]);
+});
+
+test('world batches warm once and skip only empty draws on the primary target', () => {
+  const { engine, scene, camera, renderer, draw } = fixture();
+  const input = engine.composer.inputBuffer = new T.WebGLRenderTarget(8, 8);
+  const calls = [];
+  const direct = renderer.renderBufferDirect = function (eye, root, geo, mat, obj, group) {
+    assert.equal(this, renderer);
+    calls.push(group);
+  };
+  const batch = { isBatchedMesh: true, _multiDrawCount: 0 };
+  engine.composer.render = () => {
+    renderer.setRenderTarget(input);
+    renderer.renderBufferDirect(camera, scene, {}, null, batch, 'empty');
+    renderer.renderBufferDirect(camera, {}, {}, null, batch, 'other scene');
+    renderer.renderBufferDirect({}, scene, {}, null, batch, 'shadow');
+    renderer.setRenderTarget(null);
+    renderer.renderBufferDirect(camera, scene, {}, null, batch, 'other target');
+    renderer.setRenderTarget(input);
+    batch._multiDrawCount = 1;
+    renderer.renderBufferDirect(camera, scene, {}, null, batch, 'revived');
+    batch._multiDrawCount = 0;
+    renderer.info.render.calls = 1;
+  };
+  draw();
+  assert.deepEqual(calls.splice(0), ['empty', 'other scene', 'shadow', 'other target', 'revived']);
+  draw();
+  assert.deepEqual(calls, ['other scene', 'shadow', 'other target', 'revived']);
+  assert.equal(renderer.renderBufferDirect, direct);
+  const render = engine.composer.render;
+  engine.composer.render = () => { throw Error('interrupted'); };
+  assert.throws(draw, /interrupted/);
+  assert.equal(renderer.renderBufferDirect, direct);
+  engine._batchesReady = false; // settings change followed by an interrupted preparation
+  assert.throws(draw, /interrupted/);
+  assert.equal(engine._batchesReady, false);
+  engine.composer.render = render;
+  calls.length = 0;
+  draw();
+  assert.equal(calls[0], 'empty');
 });
