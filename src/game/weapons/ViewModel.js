@@ -7,6 +7,7 @@ import { alignContact } from './ContactPose.js';
 import { fitLongGrip, fitM24Grip, openLongThumb, prepareLongTransfer } from './LongGrip.js';
 import { fitSMGGrip, prepareSMGTransfer, returnToVerticalGrip } from './SMGGrip.js';
 import { fitSleeves } from './FPSleeves.js';
+import { opticBase } from './OpticBase.js';
 import { applyShellGrip } from './ShellPose.js';
 import { composeDelta } from './FPAnims.js';
 import { RIFLE_TAC, rifleEmptyKeys, SEAT_E, TPL_SEAT, BOLT_PHASE, PISTOL_TAC, PISTOL_EMPTY, PISTOL_PHASE, sampleInspect, sampleKeys, phase } from './ReloadChoreo.js';
@@ -601,6 +602,7 @@ export class ViewModel {
     optic.position.copy(mount).add(new THREE.Vector3(0, contact * osc, 0));
     if (opticId === 'sniper' && !realSniper) optic.scale.set(1.3, 1.3, 1.5);
     optic.scale.multiplyScalar(osc);
+    if (rig.tune.rail) optic.add(opticBase(opticId, contact));
     gun.add(optic);
     gun.updateMatrixWorld(true);
     const reticleAnchor = find(optic, prefix + 'ReticleAnchor');
