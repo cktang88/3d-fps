@@ -4,6 +4,12 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { build } from 'vite';
+import { Bot } from '../../src/game/bots/Bot.js';
+
+// Bot names rotate from a random starting index. Keep the game's ordering, including wraparound.
+const names = Array.from({ length: 24 }, () => new Bot({}, 0).name);
+assert.equal(new Set(names).size, names.length);
+assert.equal(new Bot({}, 0).name, names[0], 'Include the full bot name cycle');
 
 // Bundle only the live HUD, styles and fonts in memory. No game startup, server or screenshots.
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -36,13 +42,21 @@ try {
   await page.setContent('<!doctype html><body></body>');
   await page.addStyleTag({ content: files.find(f => f.fileName.endsWith('.css')).source });
   await page.addStyleTag({ content: '#hud * { animation: none!important; transition: none!important; }' });
-  await page.evaluate(async code => {
+  await page.evaluate(async ({ code, names }) => {
+    // FontFaceSet.check can succeed on fallback text. Require the requested weight to load.
+    const fonts = [['Rajdhani', '500'], ['Rajdhani', '600'], ['Rajdhani', '700'], ['Barlow Condensed', '600']];
+    await Promise.all(fonts.map(async ([family, weight]) => {
+      const font = `${weight} 16px "${family}"`;
+      const faces = await document.fonts.load(font, 'Phantom Spectre 10:00 K/D');
+      if (!faces.some(f => f.status === 'loaded' && f.weight === weight)) throw new Error('Missing HUD font ' + font);
+    }));
+    await document.fonts.ready;
     const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
     const { HUD } = await import(url);
     URL.revokeObjectURL(url);
-    const players = 'You Ghost Reaper Havoc Nomad Raven Saber Hunter Bishop Spectre Dagger Viper Mako Gunner Phantom Jester'
-      .split(' ').map((name, i) => ({ name, team: i % 2, alive: i % 3 === 0, isPlayer: !i, ping: 42,
-        stats: { kills: Math.max(0, 22 - i * 6), deaths: i % 2 ? 1 : 12, assists: 13, score: 9900 - i * 5 } }));
+    // Include the extra status icon beside every bot name and two-digit K/D on both teams.
+    const players = Array.from({ length: 16 }, (_, i) => ({ alive: !i, isPlayer: !i, ping: 42,
+      stats: { kills: i % 4 ? 4 : 14, deaths: i % 4 ? 12 : 1, assists: 13, score: 9900 - i * 5 } }));
     const game = { mode: { score: [38, 33] }, player: players[0], level: { bounds: 58, name: 'Ironline Depot', minimapShapes: [] },
       matchStats: { shots: 78, hits: 30, damage: 1345, bestStreak: 14, headshots: 34 },
       settings: { fpsCounter: true }, renderer: { lastFrameCalls: 1067 } };
@@ -64,9 +78,13 @@ try {
       hud.el.scope.style.opacity = 1;
       if (rect('#fps').width < 56 || !rect('#scope .readout').width || clash('#scope .readout')) errors.push('FPS and zoom label');
       hud.el.scope.classList.remove('on');
-      for (const [teams, count] of [[true, 12], [true, 16], [false, 10]]) {
+      const checkBoard = (teams, count, start = 0) => {
         game.mode.teams = teams; game.mode.name = teams ? 'TEAM DEATHMATCH' : 'FREE FOR ALL';
         game.actors = players.slice(0, count);
+        game.actors.forEach((player, i) => {
+          player.name = i ? names[(start + i - 1) % names.length] : 'You';
+          player.team = teams ? Number(i >= count / 2) : i;
+        });
         hud.scoreboard(true);
         const board = rect('#scoreboard');
         const cells = [...hud.el.sb.querySelectorAll('td')].map(e => e.getBoundingClientRect()).filter(b => b.width);
@@ -74,15 +92,18 @@ try {
         const columns = teams && innerWidth <= 420 && innerHeight < 500 ? 5 : 8;
         const clipped = cells.some(b => b.left < board.left || b.right > board.right || b.top < board.top || b.bottom > board.bottom);
         if (cells.length < columns * count || clipped || board.left < 0 || board.right > innerWidth ||
-          board.top < 0 || board.bottom > innerHeight || clash('#scoreboard .sbfoot')) errors.push(count + ' players clipped');
+          board.top < 0 || board.bottom > innerHeight || clash('#scoreboard .sbfoot')) errors.push(count + ' players clipped starting with ' + names[start]);
+      };
+      checkBoard(true, 12);
+      checkBoard(false, 10);
+      const rotations = innerWidth === 480 || innerWidth === 421 ? names.length : 1;
+      for (let start = 0; start < rotations; start++) {
+        checkBoard(true, 16, start);
       }
       return errors;
     };
-    window.check(); // Mount full tables before waiting for the display fonts.
-    await document.fonts.ready;
-    if (!document.fonts.check('600 16px Rajdhani') || !document.fonts.check('600 28px "Barlow Condensed"')) throw new Error('HUD fonts did not load');
-  }, files.find(f => f.type === 'chunk').code);
-  const sizes = [[1088, 612], [854, 480], [720, 405], [640, 360], [568, 320], [480, 320], [390, 844], [320, 568], [320, 180]];
+  }, { code: files.find(f => f.type === 'chunk').code, names });
+  const sizes = [[1088, 612], [854, 480], [720, 405], [640, 360], [568, 320], [480, 320], [421, 320], [390, 844], [320, 568], [320, 180]];
   const failures = {};
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
