@@ -195,6 +195,18 @@ try {
   replay({ ...angled, side: 'KeyA', start: 12, offsetX: 0.2 }, 0, 'fixed');
   replay({ ...angled, side: 'KeyA', start: 15, offsetX: 0.225 }, 0, 'fixed');
   replay({ ...angled, start: 9, offsetX: -0.12, yawOffset: 0.075 }, 0, 'fixed');
+  // A shallow diagonal can meet the follower even without a sidestep.
+  // In the other direction a late turn can leave it pinned by the desk.
+  for (const start of [15, 16, null]) {
+    replay({ ...angled, start: start ?? 0, offsetX: -0.12, yawOffset: -0.075 },
+      start == null ? null : 0, 'fixed');
+  }
+  replay({ ...angled, start: 16, offsetX: -0.12, yawOffset: 0.075 }, 0, 'fixed');
+  for (const start of [9, 13, 15, 16]) {
+    replay({ ...angled, start, yawOffset: 0.11 }, 0, 'fixed');
+  }
+  replay({ ...angled, start: 15, offsetX: 0.225 }, 0, 'fixed');
+  replay({ ...angled, side: 'KeyA', start: 15, yawOffset: -0.09 }, 0, 'fixed');
   // The player can turn into the rear bot before the crowd has space
   // to react. Start each turn on an integer tick after the initial hold.
   for (const shift of [-1, 0, 1]) {
@@ -221,4 +233,4 @@ try {
   Math.random = random;
 }
 assert.deepEqual(failures, []);
-console.log('62 doorway checks passed with fixed routes and patrols at 30, 50, 60, 75 and 120 Hz.');
+console.log('72 doorway checks passed with fixed routes and patrols at 30, 50, 60, 75 and 120 Hz.');
