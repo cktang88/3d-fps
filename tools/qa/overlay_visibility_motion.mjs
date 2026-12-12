@@ -14,7 +14,7 @@ g.mode = { teams: true, score: [0, 0], scoreLimit: 50, timeLeft: 600 };
 // Stub the DOM and unrelated draws, keeping HUD.update's opacity and visibility logic.
 function element() {
   return { style: { setProperty() {} }, classList: {
-    contains(k) { return !!this[k]; }, toggle(k, v) { this[k] = v; },
+    add(k) { this[k] = true; }, contains(k) { return !!this[k]; }, toggle(k, v) { this[k] = v; },
   } };
 }
 const el = new Proxy({}, { get: (o, k) => o[k] ??= element() });
@@ -36,6 +36,11 @@ for (const hz of [30, 60, 120, 144, 240]) {
     for (let i = 0; i < Math.round(seconds * hz); i++) {
       g.update(1 / hz);
       assert(!el.scope.classList.contains('on'), 'unexpected fullscreen overlay');
+      if (g.currentWeapon.state === 'inspect') {
+        assert.equal(Number(el.cross.style.opacity), 0);
+        assert.equal(el.ammoWarn.innerHTML, '');
+        assert(!vm.laserDot.visible && !vm.beam.visible && !vm.rig.aim.reticle.visible);
+      }
       for (const rig of vm.rigs.values()) {
         const marker = rig.aim.reticle;
         if (!marker?.visible) continue;
@@ -60,10 +65,14 @@ for (const hz of [30, 60, 120, 144, 240]) {
   assert(vm.rig.aim.reticle.visible);
   mouse(2, false); tick(0.4);
   assert(vm.laserDot.visible);
+  w.ammo = 1;
+  tick(0.1);
+  assert.equal(el.ammoWarn.innerHTML, 'LOW AMMO');
   tap('KeyI'); tick(2.36);
   assert.equal(w.state, 'inspect');
   mouse(2, true); tick(0.5);
   assert(w.state === 'idle' && vm.rig.aim.reticle.visible);
+  assert.equal(el.ammoWarn.innerHTML, 'LOW AMMO');
   tap('Digit2'); tick(1);
   assert(g.slot === 1 && vm.rig.aim.reticle.visible);
   tap('Digit1'); tick(1);

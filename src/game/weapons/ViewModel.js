@@ -1749,7 +1749,7 @@ export class ViewModel {
     const a = rig.aim;
     const w = ctx.weapon;
     const reveal = rig.sidearm ? 0.78 : 0.65;
-    if (a.reticle && (w.adsT <= reveal || this.hidden)) {
+    if (a.reticle && (w.state === 'inspect' || w.adsT <= reveal || this.hidden)) {
       a.reticle.visible = false;
       a.reticle.material.opacity = 0;
     } else if (a.reticle) {
@@ -1833,7 +1833,7 @@ export class ViewModel {
   }
 
   _updateLaser(rig, w, ctx) {
-    const on = rig.laser && w.laserOn && this.game.started && ctx.player.alive && !this.hidden && this.sprintBlend < 0.5;
+    const on = rig.laser && w.laserOn && w.state !== 'inspect' && this.game.started && ctx.player.alive && !this.hidden && this.sprintBlend < 0.5;
     this.beam.visible = !!on;
     this.laserDot.visible = false;
     if (!on) return;

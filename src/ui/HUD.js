@@ -428,7 +428,7 @@ export class HUD {
       }
       // Low ammo / reload hint under the crosshair.
       let warn = '';
-      if (p.alive && w.state !== 'reload' && w.state !== 'equip') {
+      if (p.alive && w.state !== 'inspect' && w.state !== 'reload' && w.state !== 'equip') {
         if (w.ammo === 0) warn = w.reserve > 0 ? 'RELOAD' : 'NO AMMO';
         else if (w.ammo / w.stats.mag <= 0.25 && w.stats.mag > 4) warn = w.reserve > 0 ? 'LOW AMMO' : 'LAST MAG';
       }
@@ -441,7 +441,7 @@ export class HUD {
 
     // Crosshair: spread to pixels.
     const cam = g.renderer.camera;
-    if (w && p.alive) {
+    if (w && p.alive && w.state !== 'inspect') {
       const spread = g.currentSpread ?? 2;
       const px = (Math.tan(spread * DEG) / Math.tan((cam.fov * DEG) / 2)) * (innerHeight / 2);
       const gap = Math.round(Math.max(4, px) * 2) / 2;
