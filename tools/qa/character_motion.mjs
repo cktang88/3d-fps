@@ -337,8 +337,16 @@ async function poseMatrices() {
   ch.attachWeapon(actor);
   const bones = [];
   ch.model.traverse(o => { if (o.isBone) bones.push(o); });
-  const pose = bones.map(() => new THREE.Matrix4());
-  assert(ch.weaponObj && bones.length > 40, 'missing rig or prop');
+  assert(ch.weaponObj && ch.mag && ch.muzzleObj && bones.length > 40, 'missing rig or prop');
+  const tips = bones.filter(o => /Hand/.test(o.name) && !o.children.length);
+  assert(tips.length >= 2);
+  let refreshes = 0, carried = 0;
+  for (const tip of tips) {
+    const update = tip.updateMatrix;
+    tip.updateMatrix = function () { refreshes++; update.call(this); };
+  }
+  const nodes = [...bones, ch.weaponObj, ch.mag.parent, ch.muzzleObj];
+  const pose = nodes.map(() => new THREE.Matrix4());
   for (let i = 0; i < 180; i++) {
     actor.velocity.set(Math.sin(i / 20), 0, -1.4);
     actor.position.addScaledVector(actor.velocity, dt);
@@ -348,14 +356,24 @@ async function poseMatrices() {
     weapon.state = i >= 45 && i < 105 ? 'reload' : 'idle';
     weapon.stateTime = (i - 45) * dt;
     if (i === 110) ch.onThrow();
+    refreshes = 0;
     ch.update(dt, actor);
+    assert.equal(refreshes, tips.length, 'expected one fingertip refresh per pose');
     // Animation consumers can read the pose before Three traverses the scene.
     // Every bone, including fingertips, must already agree with a full refresh.
-    bones.forEach((bone, n) => pose[n].copy(bone.matrixWorld));
+    nodes.forEach((node, n) => pose[n].copy(node.matrixWorld));
     ch.root.updateMatrixWorld(true);
-    bones.forEach((bone, n) => assert(pose[n].equals(bone.matrixWorld), bone.name + ' stale on frame ' + i));
+    nodes.forEach((node, n) => assert(pose[n].equals(node.matrixWorld), node.name + ' stale on frame ' + i));
+    if (ch.mag.visible && !ch.mag.position.equals(ch.magHome.p)) {
+      // In-hand offset moves the authored grab point to the current palm.
+      const offset = V().subVectors(ch.mag.position, ch.magHome.p);
+      offset.applyMatrix3(new THREE.Matrix3().setFromMatrix4(ch.mag.parent.matrixWorld));
+      const grab = ch.magGrabLocal.clone().applyMatrix4(ch.weaponObj.matrixWorld).add(offset);
+      assert(grab.distanceTo(pos(ch, 'lHand').lerp(pos(ch, 'lMid'), 0.5)) < 1e-6, 'carried prop lagged the palm');
+      carried++;
+    }
   }
-  assert(ch.handOff && ch.lGripWorld, 'arm solve skipped');
+  assert(ch.handOff && ch.lGripWorld && carried, 'arm solve skipped');
 }
 
 await poseMatrices();

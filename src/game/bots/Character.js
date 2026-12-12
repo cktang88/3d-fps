@@ -1470,10 +1470,30 @@ export class Character {
       }
       if (this.hitPart === 'head' && this.hitJerkS > 1e-3) { this._refreshW(b.neck); _q4.setFromAxisAngle(this.hitAxis, this.hitJerkS * 0.45); this._rotateW(b.neck, _q4); }
     }
+    if (prone) {
+      root.updateMatrixWorld(true);
+      this._proneContacts(prone);
+    }
+    // IK reads the two arm chains and the wrap only. Finish the skeleton,
+    // fingertips and prop together before hitboxes or a carried mag read them.
+    if (this.weaponObj) {
+      if (b.spine.parent !== b.hips || b.spine1.parent !== b.spine || b.spine2.parent !== b.spine1) {
+        b.spine2.updateWorldMatrix(true, false);
+      }
+      this._refreshArm(b.rSh, b.rArm, b.rFore, b.rHand);
+      this._refreshArm(b.lSh, b.lArm, b.lFore, b.lHand);
+    }
+    const rw = this._placeWeapon(bot, pitch, aimYaw);
     root.updateMatrixWorld(true);
-    if (prone) this._proneContacts(prone);
     this._matrixFrame = this._frame;
-    this._placeWeapon(bot, pitch, aimYaw);
+    if (rw !== undefined) this._updateMag(bot, rw);
+  }
+
+  _refreshArm(sh, arm, fore, hand) {
+    if (sh && sh.parent === this.bones.spine2 && arm?.parent === sh && fore && hand) {
+      this._refreshW(sh);
+      this._refreshLimb(arm, fore, hand);
+    } else hand?.updateWorldMatrix(true, false);
   }
 
   // The pelvis passes only read the hips and legs. The torso is solved
@@ -1504,7 +1524,7 @@ export class Character {
   }
 
   // Direct chains only need the three joints during IK. Fingers refresh
-  // at the end of _placeWeapon and _afterPose refreshes the legs. Hidden
+  // alongside the legs at the end of _afterPose. Hidden
   // crouches skip the final body pass, so keep their full leg refresh.
   _refreshLimb(A, B, C) {
     const b = this.bones;
@@ -1577,7 +1597,7 @@ export class Character {
     wrap.quaternion.copy(_q2).multiply(_q1);
     wrap.position.copy(_v1);
     root.worldToLocal(wrap.position);
-    wrap.updateMatrixWorld(true);
+    wrap.updateWorldMatrix(false, false);
 
     const ikW = 1 - osw;
     if (ikW <= 0.01) return;
@@ -1598,7 +1618,7 @@ export class Character {
         if (dist > lim) {
           _v3.sub(_v2).multiplyScalar((-(dist - lim) / dist) * wgt).applyQuaternion(_q2); // world shift → root space
           wrap.position.add(_v3);
-          wrap.updateMatrixWorld(true);
+          wrap.updateWorldMatrix(false, false);
         }
       }
     }
@@ -1609,7 +1629,7 @@ export class Character {
     _v4.applyMatrix4(wrap.matrixWorld);
     (this._rTarget ||= new THREE.Vector3()).copy(_v4);
     this._palmTarget(b.rHand, b.rMid, _v4);
-    this._clavicleReach(b.rSh, b.rArm, _v4, ikW);
+    this._clavicleReach(b.rSh, b.rArm, b.rFore, b.rHand, _v4, ikW);
     this._twoBoneIK(b.rArm, b.rFore, b.rHand, _v4, ikW);
     this._pole(b.rArm, b.rFore, b.rHand, _v6.copy(_v5).multiplyScalar(0.55).add(UP_NEG), 0.75 * ikW);
     if (this.handOff) {
@@ -1617,7 +1637,6 @@ export class Character {
       // re-seat the palm (rotating the wrist moved it)
       _v4.copy(this._rTarget); this._palmTarget(b.rHand, b.rMid, _v4); this._twoBoneIK(b.rArm, b.rFore, b.rHand, _v4, ikW);
     }
-    b.rArm.updateMatrixWorld(true);
     // Keep the hand's grip orientation glued to the gun (captured relative to the weapon while settled).
     // --- left hand: handguard / pump / magazine path ---
     if (b.lArm && b.lFore && b.lHand) {
@@ -1636,14 +1655,13 @@ export class Character {
       _v4.y -= 0.015;
       (this.lGripWorld ||= new THREE.Vector3()).copy(_v4); // (debug / QA: where the support palm should be)
       this._palmTarget(b.lHand, b.lMid, _v4);
-      this._clavicleReach(b.lSh, b.lArm, _v4, ikW);
+      this._clavicleReach(b.lSh, b.lArm, b.lFore, b.lHand, _v4, ikW);
       this._twoBoneIK(b.lArm, b.lFore, b.lHand, _v4, ikW);
       this._pole(b.lArm, b.lFore, b.lHand, _v6.copy(_v5).multiplyScalar(-0.35).add(UP_NEG), 0.6 * ikW);
       if (this.handOff) {
         this._lockHand(b.lHand, this.handOff.l, _q1, ikW * (1 - rw));
         _v4.copy(this.lGripWorld); this._palmTarget(b.lHand, b.lMid, _v4); this._twoBoneIK(b.lArm, b.lFore, b.lHand, _v4, ikW);
       }
-      b.lArm.updateMatrixWorld(true);
     }
     // Capture the hands' grip orientation relative to the gun once, from a settled hold.
     if (!this.handOff && osw < 0.001 && rw < 0.01 && this._settle > 0.4) {
@@ -1658,7 +1676,7 @@ export class Character {
       this.handRelQ.copy(_q3).multiply(_q1);
       this.handRelPos.subVectors(_v1, _v2).applyQuaternion(_q3);
     }
-    this._updateMag(bot, rw);
+    return rw;
   }
 
   /** Set a hand's world rotation to gun·offset (blended), keeping the fingers' authored grip. */
@@ -1672,7 +1690,7 @@ export class Character {
   }
 
   /** Shrug / protract the clavicle (≤ ~25°) when the wrist target is beyond the arm's reach. */
-  _clavicleReach(sh, arm, target, weight) {
+  _clavicleReach(sh, arm, fore, hand, target, weight) {
     if (!sh || !this._reach) return;
     const a = wpos(sh, _ik.a), s2 = wpos(arm, _ik.b);
     const over = target.distanceTo(s2) - this._reach * 0.96;
@@ -1685,7 +1703,8 @@ export class Character {
     const ang = Math.min(full, 0.45, over / Math.max(0.05, u.length())) * weight;
     _ik.r0.setFromAxisAngle(axis, ang);
     this._rotateW(sh, _ik.r0);
-    sh.updateMatrixWorld(true);
+    if (arm.parent === sh) this._refreshLimb(arm, fore, hand);
+    else sh.updateMatrixWorld(true);
   }
 
   /** Wrist target from a palm target (hand bone = wrist; palm ~half way to the middle knuckle). */
@@ -1747,7 +1766,6 @@ export class Character {
       this._proneContact(fore, hand, 0.09 + lift * 0.07, settle);
       this._proneContact(hand, left ? b.lMid : b.rMid, 0.085 + lift * 0.07, settle);
     }
-    this.root.updateMatrixWorld(true);
   }
 
   /**
