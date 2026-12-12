@@ -1,0 +1,35 @@
+import { DEG } from '../../core/MathUtil.js';
+
+const VIEW = 24, EARSHOT = 9, MUFFLED = 3;
+const FORWARD = Math.cos(55 * DEG); // Same central field as Bot.perceive.
+
+function recentSighting(victim, now) {
+  const rec = victim.memory?.get(victim.target);
+  if (!rec?.spotted || !rec.visible || rec.heard) return null;
+  // Damage and sounds can update lastPos right before this event. Only a
+  // snapshot made during visual perception can be passed on.
+  const age = now - rec.lastVisualTime;
+  return age >= 0 && age <= 0.35 ? rec.lastVisualPos : null;
+}
+
+/** Notify nearby teammates once at the moment of a loss, before the roster changes. */
+export function notifyAllyLoss(game, victim) {
+  if (!game.mode.teams) return;
+  const pos = victim.position, sighting = recentSighting(victim, game.time);
+  const center = victim.center, head = victim.head;
+  for (const bot of game.bots) {
+    if (!bot.alive || bot === victim || bot.team !== victim.team) continue;
+    const d2 = bot.position.distanceToSquared(pos);
+    if (d2 > VIEW ** 2) continue;
+    const dx = pos.x - bot.position.x, dz = pos.z - bot.position.z;
+    const forward = -Math.sin(bot.yaw) * dx - Math.cos(bot.yaw) * dz;
+    const facing = forward > FORWARD * Math.hypot(dx, dz);
+    if (!facing && d2 > EARSHOT ** 2) continue;
+
+    const eye = bot.eye;
+    const clear = game.physics.lineOfSight(eye, center) || game.physics.lineOfSight(eye, head);
+    const witnessed = facing && clear;
+    if (!witnessed && d2 > (clear ? EARSHOT : MUFFLED) ** 2) continue;
+    bot.noticeLoss(pos.clone(), witnessed && sighting ? sighting.clone() : null, witnessed);
+  }
+}

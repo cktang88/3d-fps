@@ -36,6 +36,7 @@ const wrapYaw = (angle) => THREE.MathUtils.euclideanModulo(angle + Math.PI, 2 * 
 // Reports above or below a solid floor belong to different patrols.
 const nearReport = (p, report) => Math.abs(p.y - report.y) <= 1.5 && p.distanceToSquared(report) < 15 ** 2;
 // The courtyard's open container is out of sight of most perimeter slots.
+const _sound = new THREE.Vector3();
 const CONTROL_CONTAINER = new THREE.Vector3(-2, 0.16, 3);
 
 /**
@@ -65,6 +66,8 @@ export class Bot {
     this.crouch = 0;
     this.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     this.memory = new Map(); // actor -> record
+    // A one-shot directional cue can interrupt a look without cancelling a route.
+    this.attention = { point: new THREE.Vector3(), source: null, until: -1, weight: 0, at: 0 };
     this.target = null;
     this.goal = 'patrol';
     this.goalTimer = 0;
@@ -119,6 +122,10 @@ export class Bot {
     this.health = this.maxHealth;
     this.alive = true;
     this.memory.clear();
+    this.attention.until = -1;
+    this.attention.source = this.lastAttacker = null;
+    this.lastHitTime = -9;
+    this.lastFiredTime = undefined;
     this.target = null;
     this.goal = 'patrol';
     this.goalTimer = this.strafeTimer = this.brakeTimer = this.peekTimer = 0;
@@ -167,7 +174,7 @@ export class Bot {
       const toA = a.center.sub(eye);
       const dist = toA.length();
       if (dist > 90 && !this.memory.has(a)) continue;
-      toA.divideScalar(dist);
+      toA.divideScalar(dist || 1);
       const flat = Math.hypot(toA.x, toA.z) > 1e-4 ? _f.set(toA.x, 0, toA.z).normalize() : fwd;
       const cosA = flat.dot(fwd);
       const inFov = cosA > Math.cos(55 * DEG);
@@ -188,12 +195,20 @@ export class Bot {
         // Each fresh sighting rolls its own human-like reaction time (difficulty table).
         if (!rec.spotted && rec.react === undefined) rec.react = this._rollReaction();
         if (rec.seen > rec.react || dist < 3) {
-          if (!rec.spotted) { rec.spotted = true; rec.spottedAt = g.time; }
+          if (!rec.spotted) {
+            rec.spotted = true; rec.spottedAt = g.time;
+            this.thinkTimer = 0;
+          }
         }
         rec.vel.subVectors(a.position, rec.lastPos).divideScalar(Math.max(dt, 0.05));
         if (rec.vel.length() > 12) rec.vel.set(0, 0, 0);
         rec.lastPos.copy(a.position);
         rec.lastTime = g.time;
+        if (rec.spotted) {
+          (rec.lastVisualPos ??= new THREE.Vector3()).copy(rec.lastPos);
+          rec.lastVisualTime = g.time;
+          if (!rec.visible) this.thinkTimer = 0;
+        }
         rec.visible = true;
         rec.heard = false;
       } else if (rec) {
@@ -201,14 +216,14 @@ export class Bot {
         rec.seen = Math.max(0, rec.seen - dt * 0.5);
         // Out of sight for a while: re-acquiring needs a (shorter) reaction again. Pre-aiming a known
         // angle still helps — seen time only partially decays.
-        if (rec.spotted && g.time - rec.lastTime > 1.2) { rec.spotted = false; rec.react = this._rollReaction() * 0.6; rec.seen = Math.min(rec.seen, rec.react * 0.4); }
+        if (rec.spotted && g.time - rec.lastVisualTime > 1.2) { rec.spotted = false; rec.react = this._rollReaction() * 0.6; rec.seen = Math.min(rec.seen, rec.react * 0.4); }
       }
       // Hearing: player footsteps.
-      if (a.noise && dist < a.noise) this.hear(a, a.position);
+      if (!visible && a.noise && dist < a.noise) this.hear(a, a.position, 'step', a.noise);
     }
     // Forget stale.
     for (const [a, rec] of this.memory) {
-      if (!a.alive || g.time - rec.lastTime > 8) this.memory.delete(a);
+      if (!a.alive || g.time - rec.lastTime > (rec.heard ? 3.5 : 8)) this.memory.delete(a);
     }
   }
 
@@ -223,37 +238,88 @@ export class Bot {
     return { seen: 0, lastPos: pos.clone(), lastTime: this.game.time, vel: new THREE.Vector3(), visible: false, spotted: false, react: undefined };
   }
 
-  hear(actor, pos) {
-    if (!this.alive || actor === this || (this.game.mode.teams && actor.team === this.team)) return;
+  // The reaction delay is paid once per glance. Repeated sounds from the
+  // same place extend it without postponing it or snapping the bot around.
+  _notice(point, source, weight) {
+    const cue = this.attention, now = this.game.time;
+    const active = cue.until > now;
+    if (active && cue.weight > weight) return;
+    if (active && source !== cue.source && weight === cue.weight && now < cue.at + 0.45) return;
+    const start = now + this.diff.reaction[0] * (weight >= 4 ? 0.18 : 0.32);
+    cue.at = active && source === cue.source ? Math.min(cue.at, start) : start;
+    cue.source = source;
+    cue.point.copy(point);
+    cue.point.y += 1.32;
+    cue.weight = weight;
+    // Enough time to turn from a rear cue even at recruit difficulty.
+    cue.until = now + 180 / this.diff.turn + 0.85;
+    this.thinkTimer = Math.min(this.thinkTimer, 0.12);
+  }
+
+  noticeLoss(pos, report, witnessed) {
+    if (!this.alive) return;
+    // A nearby cry draws attention to the teammate, never to an unseen killer.
+    this._notice(report || pos, null, report ? 3.5 : witnessed ? 2.5 : 2);
+  }
+
+  hear(actor, pos, kind = 'shot', radius = Infinity) {
+    const g = this.game;
+    if (!this.alive || actor === this || (g.mode.teams && actor.team === this.team)) return;
     let rec = this.memory.get(actor);
-    if (!rec) { rec = this._newRec(pos); rec.heard = true; this.memory.set(actor, rec); }
-    if (!rec.visible) {
-      rec.lastPos.copy(pos); rec.lastTime = this.game.time; rec.heard = true;
+    const d = this.position.distanceTo(pos);
+    if (d > radius) return;
+    const weight = kind === 'step' ? 1.5 : kind === 'handling' ? 1 : kind === 'movement' ? 2 : d < 28 ? 3 : 2;
+    if (g.time < rec?.listenAfter && weight <= rec.listenWeight) return;
+    if (rec?.visible) {
+      if (rec.lastTime === g.time) return;
+      const eye = this.eye;
+      if (g.physics.lineOfSight(eye, actor.head) || g.physics.lineOfSight(eye, actor.center)) return;
+      rec.visible = false;
+    }
+    // A wall muffles distant events. Only test occlusion once per sound
+    // sample, and never spend a ray on an out-of-range or visible source.
+    const muffled = d > 2 && !g.physics.lineOfSight(this.eye, _sound.copy(pos).setY(pos.y + 1.25));
+    if (muffled && d > radius * (kind === 'step' ? 0.35 : 0.52)) return;
+    // A noise gives an approximate area frozen at the instant of the event.
+    const cell = Math.max(1, Math.min(8, d * (muffled ? 0.27 : 0.12)));
+    _sound.set((Math.floor(pos.x / cell) + 0.5) * cell, pos.y, (Math.floor(pos.z / cell) + 0.5) * cell);
+    if (kind !== 'ambient') {
+      if (!rec) { rec = this._newRec(_sound); this.memory.set(actor, rec); }
+      rec.lastPos.copy(_sound); rec.lastTime = g.time; rec.heard = true;
+      rec.listenAfter = g.time + 0.18;
+      rec.listenWeight = weight;
       rec.vel.set(0, 0, 0);
     }
+    this._notice(_sound, kind === 'ambient' ? null : actor, weight);
   }
 
   onDamaged(amount, attacker) {
     this.lastHitTime = this.game.time;
     this.suppression = Math.min(1, this.suppression + 0.4);
     if (attacker && attacker !== this && attacker.alive) {
-      const rec = this.memory.get(attacker) || this._newRec(attacker.position);
-      rec.lastPos.copy(attacker.position);
-      rec.lastTime = this.game.time;
-      // Being hit reveals the attacker's direction: the bot turns to look, and needs only part of a
-      // reaction to engage once they're actually in view.
-      if (rec.react === undefined) rec.react = this._rollReaction();
-      rec.seen = Math.max(rec.seen, rec.react * 0.6);
-      this.memory.set(attacker, rec);
-      if (!this.target || !this.memory.get(this.target)?.visible) this.target = attacker;
+      this.hear(attacker, attacker.position);
+      const rec = this.memory.get(attacker);
+      if (rec) {
+        if (rec.react === undefined) rec.react = this._rollReaction();
+        rec.seen = Math.max(rec.seen, rec.react * 0.6);
+        this._notice(rec.lastPos, attacker, 5);
+        if (!this.target || !this.memory.get(this.target)?.visible) this.target = attacker;
+      }
     }
     this.thinkTimer = Math.min(this.thinkTimer, 0.1);
-    this.aimErrTimer = 0; // flinch: re-roll aim error now (with the hit penalty)
+    this.aimErrTimer = 0;
   }
 
-  onSuppressed(by, amt) {
+  onSuppressed(by, amt, direction) {
+    if (!this.alive || by === this || (by && this.game.mode.teams && by.team === this.team)) return;
     this.suppression = Math.min(1, this.suppression + amt * 0.25);
-    if (by) this.hear(by, by.position);
+    if (!direction && !by) return;
+    // Sample a bearing, not the source's position or its distance. A pass
+    // alone cannot identify a target or add one to visual memory.
+    if (direction) _sound.copy(direction).negate();
+    else _sound.subVectors(by.position, this.position).normalize();
+    _sound.multiplyScalar(12).add(this.position);
+    this._notice(_sound, by, 4);
   }
 
   // ---------------- Decision making ----------------
@@ -265,10 +331,15 @@ export class Bot {
       const d = rec.lastPos.distanceTo(this.position);
       let s = -d * 0.05;
       if (rec.visible && rec.spotted) s += 10;
+      else if (a === this.attention.source && this.game.time < this.attention.until) s += 1.25;
       if (this.lastAttacker === a) s += 2;
       s -= (this.game.time - rec.lastTime) * 0.5;
       if (rec.visible && rec.spotted && a.health < 50) s += 1;
       if (s > bestScore) { bestScore = s; best = a; }
+    }
+    if (this.target !== best) {
+      this.trackTime = this.aimErrTimer = 0;
+      this.aimErr.set(0, 0, 0);
     }
     this.target = best;
   }
@@ -394,7 +465,7 @@ export class Bot {
       investigate: rec && !visible ? 0.6 : 0,
       cover: (visible || this.suppression > 0.5) && (hp < 0.5 || (w.state === 'reload' && visible)) ? 0.95 : 0,
       reload: !visible && w.ammo < w.stats.mag * 0.4 && w.reserve > 0 ? 0.7 : 0,
-      grenade: rec && !visible && this.grenades > 0 && w.state !== 'reload' && this.game.time - rec.lastTime < 3 && rec.lastPos.distanceTo(this.position) < 28 && rec.lastPos.distanceTo(this.position) > 8 ? 0.65 : 0,
+      grenade: rec?.spotted && !rec.heard && !visible && this.grenades > 0 && w.state !== 'reload' && this.game.time - rec.lastTime < 3 && rec.lastPos.distanceTo(this.position) < 28 && rec.lastPos.distanceTo(this.position) > 8 ? 0.65 : 0,
     };
     if (this.diffKey === 'recruit') scores.cover *= 0.5;
     // Hysteresis.
@@ -470,6 +541,15 @@ export class Bot {
 
     const g = this.game;
     const rec = this.target ? this.memory.get(this.target) : null;
+    // A cached sighting can go stale between the staggered perception ticks.
+    // Recheck only the selected contact while tracking a moving player.
+    if (rec?.visible && rec.spotted && rec.lastTime < g.time && this.target.alive) {
+      const eye = this.eye;
+      if (!g.physics.lineOfSight(eye, this.target.head) && !g.physics.lineOfSight(eye, this.target.center)) {
+        rec.visible = false;
+        this.thinkTimer = 0;
+      }
+    }
     const visible = !!(rec?.visible && rec.spotted && this.target.alive);
     let wantFire = false, wantAim = false, crouchT = 0;
     let lookAt = null;
@@ -582,9 +662,13 @@ export class Bot {
     }
 
     // Weapon carry: shouldered when a threat is (or was just) in view, otherwise low ready.
-    this.aimUp = visible || this.goal === 'engage' || this.goal === 'cover' || !!(rec && g.time - rec.lastTime < 2.5);
+    const cue = this.attention;
+    const alert = !visible && g.time >= cue.at && g.time < cue.until;
+    if (alert) lookAt = cue.point;
+    this.aimUp = visible || alert || this.goal === 'engage' || this.goal === 'cover' || !!(rec && g.time - rec.lastTime < 2.5);
     // ---- Aim ----
     if (visible) {
+      cue.until = -1;
       this.trackTime += dt;
       const tgtPt = this._aimPoint(rec);
       lookAt = tgtPt;
@@ -719,12 +803,13 @@ export class Bot {
       this.jumpY += this.jumpV * dt;
       if (this.jumpY <= 0) { this.jumpY = 0; this.jumpV = 0; }
     }
-    // Footsteps (audible to player).
+    // Use the same footfall event for the player mix and nearby listeners.
     const sp = Math.hypot(this.velocity.x, this.velocity.z);
     if (sp > 0.6 && this.jumpY === 0) {
       this._step = (this._step || 0) + sp * dt;
       if (this._step > 1.7) {
         this._step = 0;
+        if (!this.crouching && sp > 1) g.alertBots?.(this, sp > 4 ? 16 : 8, 'step');
         const d = this.position.distanceTo(g.player.position);
         if (d < 30) g.audio.footstep(this.position.clone().setY(this.position.y + 0.1), g.level.surfaceAt?.(this.position) ?? 'concrete', sp > 4 ? 0.9 : 0.5);
       }

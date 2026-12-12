@@ -23,6 +23,7 @@ import { GunModels } from './weapons/GunModels.js';
 import { ViewModel } from './weapons/ViewModel.js';
 import { Ballistics, applySpread } from './Ballistics.js';
 import { Bot } from './bots/Bot.js';
+import { notifyAllyLoss } from './bots/Witness.js';
 import { CharacterTemplate } from './bots/Character.js';
 import { Navigation } from './bots/Navigation.js';
 import { Match } from './Match.js';
@@ -296,7 +297,7 @@ export class Game {
       a.play(`${f}_magin`, { volume: 0.7, when: dur * 0.68 });
       if (type === 'empty') a.play(f === 'pistol' ? 'pistol_slide' : f === 'ak' ? 'ak_rack' : 'rifle_boltdrop', { volume: 0.7, when: dur * 0.86 });
       a.click('cloth', null, 0.5);
-      this.alertBots(this.player, 10);
+      this.alertBots(this.player, 10, 'handling');
     });
     w.on('shellIn', () => { a.play('shotgun_shell', { volume: 0.6 }); this.viewmodel.shellInsert(); });
     w.on('pump', () => { a.play('shotgun_pump', { volume: 0.7, when: 0.08 }); this._ejectShell(true, 0.18); });
@@ -371,11 +372,11 @@ export class Game {
     bot.model.attachWeapon(bot);
   }
 
-  alertBots(source, radius) {
+  alertBots(source, radius, kind = 'shot') {
     const pos = source.position;
     for (const b of this.bots) {
       if (b === source || !b.alive) continue;
-      if (b.position.distanceTo(pos) < radius) b.hear(source, pos);
+      if (b.position.distanceToSquared(pos) < radius * radius) b.hear(source, pos, kind, radius);
     }
   }
 
@@ -435,6 +436,7 @@ export class Game {
   }
 
   onActorKilled(victim, killer, info) {
+    notifyAllyLoss(this, victim);
     this.match.onKill(victim, killer, info);
     if (victim === this.player) {
       this.deathInfo = {
@@ -529,7 +531,7 @@ export class Game {
       if (this.mode.teams && owner && a !== owner && a.team === owner.team) continue;
       this.onActorHit(a, Math.round(dmg), owner, { type: 'grenade', point: c, origin: pos.clone(), dir: c.clone().sub(pos).normalize(), weapon: null, distance: owner ? owner.position.distanceTo(a.position) : 0 });
     }
-    this.alertBots({ position: pos }, 50);
+    this.alertBots({ position: pos }, 50, 'ambient');
   }
 
   // ------------------------------------------------------------------ player weapon
