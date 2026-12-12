@@ -45,8 +45,15 @@ export class Navigation {
   _init(navMesh) {
     this.navMesh = navMesh;
     this.query = new NavMeshQuery(navMesh);
-    this.crowd = new Crowd(navMesh, { maxAgents: 24, maxAgentRadius: 0.6 });
+    this.resetCrowd();
     this.halfExtents = { x: 2, y: 3, z: 2 };
+  }
+
+  // Called after the old roster is detached. Removing individual agents
+  // leaves pending path requests and local avoidance state in Detour.
+  resetCrowd() {
+    this.crowd?.destroy();
+    this.crowd = new Crowd(this.navMesh, { maxAgents: 24, maxAgentRadius: 0.6 });
   }
 
   constructor(level) {

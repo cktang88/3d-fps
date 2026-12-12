@@ -53,6 +53,7 @@ export class Match {
       if (b.spareModel) removeBotModel(b.spareModel);
       if (b.agent) g.nav.removeAgent(b.agent);
     }
+    if (g.bots.length) g.nav.resetCrowd?.();
     g.bots.length = 0;
     g.actors.length = 0;
     g.actors.push(g.player);

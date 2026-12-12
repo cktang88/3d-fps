@@ -132,7 +132,12 @@ try {
       label = `${mode} ${kind} wave ${run + 1}`;
       selected.clear();
       if (kind === 'initial') {
+        const previousCrowd = nav.crowd, previousMesh = nav.navMesh;
+        const rematch = game.bots.length > 0;
         await game.startMatch(mode);
+        if (rematch) assert.notEqual(nav.crowd, previousCrowd, 'rematch inherited crowd state');
+        assert.equal(nav.navMesh, previousMesh, 'rematch rebuilt static mesh');
+        assert.equal(nav.crowd.getActiveAgentCount(), game.bots.length);
         checkWave(mode === 'ffa' ? 10 : 16);
       } else checkWave(respawn(kind === 'partial', run));
     }
