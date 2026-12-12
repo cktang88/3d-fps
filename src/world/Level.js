@@ -1781,8 +1781,35 @@ export class Level {
 
   /** Run once after shadow consolidation, before any geometry is uploaded. */
   prepareDrawRanges() {
+    let depth;
     for (const { mesh, part } of this.staticBatches) {
-      if (!mesh.castShadow) prepareStaticBatch(mesh, part);
+      if (mesh.castShadow) continue;
+      prepareStaticBatch(mesh, part);
+      // These few opaque walls hide much of the depot. Keep the normal color
+      // draw order and LessEqual test so coincident faces still resolve as before.
+      const m = mesh.material;
+      if (mesh.renderOrder !== 0 || m.name !== 'concreteWall' || m !== this.mats.get('concreteWall')
+        || !m.depthWrite || !m.depthTest || m.depthFunc !== THREE.LessEqualDepth || m.polygonOffset
+        || m.alphaMap || m.alphaTest || m.alphaHash || m.wireframe) continue;
+      if (!depth) {
+        depth = new THREE.MeshDepthMaterial({ colorWrite: false, side: m.side });
+        const release = () => {
+          m.removeEventListener('dispose', release);
+          depth.dispose();
+        };
+        m.addEventListener('dispose', release);
+      }
+      // A child follows PVS visibility and transforms, without another PVS
+      // target, probe draw, shadow caster, geometry upload or shadow bake.
+      const wall = new THREE.Mesh(mesh.geometry, depth);
+      wall.name = 'wallDepth';
+      wall.renderOrder = -0.5; // after the sky, before opaque color draws
+      wall.matrixAutoUpdate = false;
+      wall.intersectsFrustum = view => m.visible && mesh.layers.isEnabled(0) && mesh.intersectsFrustum(view);
+      wall.onBeforeRender = mesh.onBeforeRender;
+      wall.onAfterRender = mesh.onAfterRender;
+      wall.raycast = () => {};
+      mesh.add(wall);
     }
     this.staticBatches.length = 0;
   }
