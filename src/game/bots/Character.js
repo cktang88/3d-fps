@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { damp, clamp, DEG } from '../../core/MathUtil.js';
+import { damp, clamp, DEG, smoothstep } from '../../core/MathUtil.js';
+import { MOVE } from '../Player.js';
 import { POSES, RELOAD_PHASES } from '../weapons/GunModels.js';
 import { G } from '../../core/Physics.js';
 import { rigidLodTemplate, addMergedShadowProxy, simplifyObject, DistanceLod } from '../../render/Lod.js';
@@ -30,6 +31,29 @@ function splitClip(clip, upper) {
     return upper ? UPPER.test(bone) : !UPPER.test(bone);
   });
   return new THREE.AnimationClip(clip.name + (upper ? '_up' : '_lo'), clip.duration, tracks);
+}
+
+// The shipped crawl begins with a tumble and ends with both knees tucked. Build a closed
+// cycle from its stable reach and knee bend, offsetting opposite limbs by half a stride.
+// Resample once, leaving the original tracks and the shared prone death pose intact.
+function crawlCycle(clip) {
+  const steps = 32;
+  const times = Float32Array.from({ length: steps + 1 }, (_, i) => i / steps);
+  const tracks = clip.tracks.map((track) => {
+    const leg = /Leg|Foot|Toe/.test(track.name), arm = /Arm|Hand|Shoulder/.test(track.name);
+    const offset = (leg ? /Right/ : /Left/).test(track.name) ? 0.5 : 0;
+    const sample = track.createInterpolant(), size = track.getValueSize();
+    const values = new Float32Array(times.length * size);
+    for (let i = 0; i <= steps; i++) {
+      const phase = (times[i] + offset) * 2 * Math.PI;
+      const flex = (1 - Math.cos(phase)) / 2;
+      // Source frames at 30 Hz. Keep the torso low through both half-strides.
+      const frame = leg ? 12 + flex * 20 : arm ? 12 - flex * 6.5 : 12 + Math.sin(phase) ** 2 * 6;
+      values.set(sample.evaluate(frame / 30), i * size);
+    }
+    return new track.constructor(track.name, times, values);
+  });
+  return new THREE.AnimationClip('player_crawl', 1, tracks);
 }
 
 const BONES = {
@@ -329,7 +353,12 @@ export class CharacterTemplate {
     // T-pose sockets / straps.
     const bb = new THREE.Box3().setFromObject(g);
     let headTop = null;
-    g.traverse((o) => { if (!headTop && o.isBone && boneKey(o.name) === 'HeadTop_End') headTop = o; });
+    g.traverse((o) => {
+      if (!headTop && o.isBone && boneKey(o.name) === 'HeadTop_End') headTop = o;
+      // SkinnedMesh.copy clones these bind-pose bounds. Skin the vertices once per template
+      // instead of repeating the full calculation when each bot and spare body spawns.
+      if (o.isSkinnedMesh) o.computeBoundingSphere();
+    });
     const topY = headTop ? headTop.getWorldPosition(new THREE.Vector3()).y : bb.max.y;
     this.height = topY - bb.min.y;
     this.scale = 1.8 / this.height;
@@ -361,6 +390,11 @@ export class CharacterTemplate {
     };
     this.lower = {};
     for (const [k, c] of Object.entries(full)) this.lower[k] = splitClip(c, false);
+    this.playerLower = {};
+    for (const [key, name] of Object.entries({ jumpStart: 'jump_start', jumpLand: 'jump_land', slide: 'slide_start' })) {
+      const clip = pick(name);
+      if (clip) this.playerLower[key] = splitClip(clip, false);
+    }
     this.upper = {
       aim: splitClip(pick('aim_idle'), true),
       aimCrouch: splitClip(pick('aim_crouch_idle', 'aim_idle'), true),
@@ -377,6 +411,8 @@ export class CharacterTemplate {
     this.toppleLo = splitClip(pick('aim_crouch_idle', 'crouch_idle'), false);
     this.toppleUp = splitClip(this.death, true);
     this.prone = pick('prone_idle', 'prone_crawl'); // face-down rest pose for knee-buckle collapses
+    const crawl = pick('prone_crawl');
+    this.crawl = crawl && pick('prone_idle') ? crawlCycle(crawl) : null;
     // Mocap lower-body locomotion (100STYLE, CC BY 4.0): directional walk / jog / crouch cycles named
     // 'mocap_<kind>_<dir>@<speed in leg-lengths per second>', all starting on a left-foot strike.
     this.mocap = null;
@@ -473,8 +509,8 @@ export class CharacterTemplate {
     });
   }
 
-  instance(team) {
-    return new Character(this, team);
+  instance(team, { player = false } = {}) {
+    return new Character(this, team, player);
   }
 }
 
@@ -555,13 +591,15 @@ const _fk = { r: new THREE.Vector3(), o: new THREE.Vector3(), down: new THREE.Ve
 const _cl = { lp: new THREE.Vector3(), rp: new THREE.Vector3(), d: new THREE.Vector3(), pole: new THREE.Vector3(), lq: new THREE.Quaternion(), rq: new THREE.Quaternion(), q: new THREE.Quaternion(), m: new THREE.Matrix4(), n: new THREE.Matrix3() };
 const wpos = (o, out) => out.setFromMatrixPosition(o.matrixWorld);
 const wquat = (o, out) => { o.matrixWorld.decompose(_wv, out, _ws); return out; };
-const wrapPi = (a) => ((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+const wrapPi = (a) => THREE.MathUtils.euclideanModulo(a + Math.PI, 2 * Math.PI) - Math.PI;
 const GAIT_KEYS = ['walk', 'run', 'sprint', 'crouchWalk'];
+const PLAYER_POSE_KEYS = ['jump', 'jumpStart', 'jumpLand', 'slide'];
 
 export class Character {
-  constructor(tpl, team) {
+  constructor(tpl, team, player = false) {
     this.tpl = tpl;
     this.team = team;
+    this.player = player;
     this.root = new THREE.Group();
     this.root.rotation.order = 'YXZ';
     // Pivot at the feet: used for whole-body topples on death.
@@ -583,10 +621,6 @@ export class Character {
       if (o.isSkinnedMesh) {
         // Generous static bounds so off-screen bots are culled (incl. their shadow pass) without
         // re-skinning the bounds every frame.
-        // (skin the bounds from the bind pose — the skeleton must be evaluated first)
-        model.updateMatrixWorld(true);
-        o.skeleton.update();
-        o.computeBoundingSphere();
         o.boundingSphere.radius *= 2.2; // covers lying corpses / extended limbs
         o.frustumCulled = true;
       }
@@ -601,10 +635,11 @@ export class Character {
     // ---- animation layers ----
     this.mixer = new THREE.AnimationMixer(model);
     this.lowerActions = {};
-    for (const [k, c] of Object.entries(tpl.lower)) {
+    const lower = player ? { ...tpl.lower, ...tpl.playerLower } : tpl.lower;
+    for (const [k, c] of Object.entries(lower)) {
       const a = this.mixer.clipAction(c);
       a.play(); a.setEffectiveWeight(k === 'idle' ? 1 : 0);
-      if (GAIT_KEYS.includes(k)) a.timeScale = 0; // driven by the gait phase
+      if (GAIT_KEYS.includes(k) || (player && PLAYER_POSE_KEYS.includes(k))) a.timeScale = 0;
       this.lowerActions[k] = a;
     }
     this.mocapActions = [];
@@ -631,6 +666,8 @@ export class Character {
     this.toppleUpAction = this.mixer.clipAction(tpl.toppleUp);
     this.toppleUpAction.setLoop(THREE.LoopOnce, 1); this.toppleUpAction.clampWhenFinished = true;
     this.proneAction = tpl.prone ? this.mixer.clipAction(tpl.prone) : null;
+    this.crawlAction = player && tpl.crawl ? this.mixer.clipAction(tpl.crawl) : null;
+    this.proneAmount = this.crawlPhase = this.crawlWeight = 0;
 
     this.gaitPhase = Math.random();
     this.speedS = 0; this._tvx = 0; this._tvz = 0; this._travel = 0; this._lastX = undefined;
@@ -772,10 +809,21 @@ export class Character {
 
   // ---------------- events ----------------
   onSpawn(bot) {
-    this.deadTime = 0; this._hidden = false; this._lodAcc = 1; this._pelvis = 0; for (const f of this._fl) { f.w = 0; f.locked = false; f.step = null; f.init = false; f.vInit = false; } // first update after spawn: full pose + aim/IK pass
+    this.deadTime = 0; this._hidden = false;
+    this._resetFootContacts();
     this.dying = null;
     this.mixer.stopAllAction();
-    for (const [k, a] of Object.entries(this.lowerActions)) { a.reset().play(); a.setEffectiveWeight(k === 'idle' ? 1 : 0); if (GAIT_KEYS.includes(k)) a.timeScale = 0; }
+    this.proneAmount = this.crawlPhase = this.crawlWeight = 0;
+    if (this.crawlAction) {
+      this.proneAction.reset().play().setEffectiveWeight(0);
+      this.crawlAction.reset().play().setEffectiveWeight(0);
+      this.crawlAction.timeScale = 0;
+    }
+    for (const [k, a] of Object.entries(this.lowerActions)) {
+      a.reset().play();
+      a.setEffectiveWeight(k === 'idle' ? 1 : 0);
+      if (GAIT_KEYS.includes(k) || (this.player && PLAYER_POSE_KEYS.includes(k))) a.timeScale = 0;
+    }
     for (const m of this.mocapActions) { m.a.reset().play(); m.a.setEffectiveWeight(0); m.a.timeScale = 0; m.w = 0; }
     for (const [k, a] of Object.entries(this.upperActions)) { a.reset().play(); a.setEffectiveWeight(k === 'aim' ? 1 : 0); if (k === 'reload' || k === 'throw') a.timeScale = 0; }
     this.hitAction.stop(); this.hitAction.setEffectiveWeight(0);
@@ -790,7 +838,7 @@ export class Character {
     this.pivot.position.set(0, 0, 0);
     this.pivot.quaternion.identity();
     this.model.position.set(0, this.tpl.yOffset, 0);
-    this._lodAcc = 1;
+    this._lodAcc = 1; // first update after spawn always samples a pose
     this._resetWeaponParent();
   }
 
@@ -841,12 +889,22 @@ export class Character {
     // --- Body yaw (legs follow movement, upper body twists toward the aim) ---
     const v = bot.velocity;
     const speed = Math.hypot(v.x, v.z);
+    const prone = this.proneAmount = this.crawlAction ? smoothstep(clamp(bot.proneAmount ?? (bot.prone ? 1 : 0), 0, 1)) : 0;
     // Actual ground travel (crowd corrections and accelerations included) drives the stride wheel and the
     // travel direction, so planted feet track the root exactly; bot.velocity is smoothed and lags it.
     if (dt > 0) {
+      // The local player's mesh sits behind the camera. Turning or changing posture moves
+      // that visual offset without taking an actual step.
+      const pos = bot.travelPosition || bot.position;
       let tx = 0, tz = 0;
-      if (this._lastX !== undefined) { tx = bot.position.x - this._lastX; tz = bot.position.z - this._lastZ; if (tx * tx + tz * tz > 1) { tx = tz = 0; for (const f of this._fl) { f.w = 0; f.locked = false; f.step = null; f.init = false; f.vInit = false; } } } // teleport: drop foot locks
-      this._lastX = bot.position.x; this._lastZ = bot.position.z;
+      if (this._lastX !== undefined) {
+        tx = pos.x - this._lastX; tz = pos.z - this._lastZ;
+        if (tx * tx + tz * tz > 1) { // teleport
+          tx = tz = this._tvx = this._tvz = this._travel = 0;
+          this._resetFootContacts();
+        }
+      }
+      this._lastX = pos.x; this._lastZ = pos.z;
       const kt = 1 - Math.exp(-30 * dt);
       this._tvx += (tx / dt - this._tvx) * kt; this._tvz += (tz / dt - this._tvz) * kt;
       this._travel += Math.hypot(this._tvx, this._tvz) * dt;
@@ -902,6 +960,8 @@ export class Character {
         }
       }
     }
+    if (bot.motion?.yaw != null) targetBody = bot.motion.yaw;
+    if (prone) targetBody += wrapPi(aimYaw - targetBody) * prone;
     const prevBody = this.bodyYaw;
     const dy = wrapPi(targetBody - this.bodyYaw);
     const maxTurn = sp < 0.3 && this._footLockOn ? 5 : 8.4; // hips pivot ≤ ~480°/s (≤ ~290°/s stepping in place)
@@ -920,7 +980,9 @@ export class Character {
     this.prevSpeed = sp;
     this.lean = damp(this.lean, clamp(this.yawRate * sp * 0.035, -0.2, 0.2), 6, dt);
     this.fwdLean = damp(this.fwdLean, clamp(accel * 0.012 + sp * 0.012 * (this.backward ? -0.5 : 1), -0.08, 0.14), 5, dt);
-    root.rotation.set(-this.fwdLean, this.bodyYaw, this.lean);
+    // The slide clip already pitches the body back. Run lean would drive the extended foot into the ground.
+    const gaitLean = (1 - (this.lowerActions.slide?.getEffectiveWeight() ?? 0)) * (1 - prone);
+    root.rotation.set(-this.fwdLean * gaitLean, this.bodyYaw, this.lean * gaitLean);
 
     this.hitJerk = Math.max(0, this.hitJerk - dt * 4.5);
     this.hitJerkS = damp(this.hitJerkS || 0, this.hitJerk, 28, dt); // flinch with a ~40 ms attack (no 1-frame spin)
@@ -928,11 +990,27 @@ export class Character {
 
     // --- LOD: distant / off-screen bots animate at a reduced rate ---
     this._lodAcc += dt;
-    if (this._lodAcc < this._lodInterval(bot)) { this._afterPose(bot, false); return; }
+    this.updatePose(bot);
+  }
+
+  /** Can also be called on reveal, after the camera moves but before drawing the bot. */
+  updatePose(bot) {
+    const wasHidden = this._hidden;
+    const interval = this._lodInterval(bot);
+    if (this._hidden && !wasHidden) {
+      // Hidden poses skip IK. Their old planted feet and blend velocities are no longer valid
+      // when the bot returns, potentially several metres from its last visible position.
+      this._resetFootContacts();
+      this.dblend?.reset();
+    }
+    if (this._lodAcc < interval && !(wasHidden && !this._hidden)) {
+      this._matrixFrame = -1; // lazy refresh by the renderer or hitboxes
+      return;
+    }
     const adt = Math.min(this._lodAcc, 0.25);
     this._lodAcc = 0;
-    this._animate(adt, bot, sp);
-    this._afterPose(bot, true);
+    this._animate(adt, bot, this.speedS);
+    this._afterPose(bot);
   }
 
   _idleBodyYaw(aimYaw) {
@@ -946,14 +1024,14 @@ export class Character {
   }
 
   _lodInterval(bot) {
-    if (this.tpl.forceFullRate) { this._hidden = false; return 0; } // QA / tooling: every bot, every frame
+    this._hidden = false;
+    if (this.tpl.forceFullRate) return 0; // QA / tooling: every bot, every frame
     const cam = bot.game?.renderer?.camera;
     if (!cam) return 0;
     const dx = bot.position.x - cam.position.x, dy = bot.position.y - cam.position.y, dz = bot.position.z - cam.position.z;
     const d2 = dx * dx + dy * dy + dz * dz;
     if (!this.tpl.camera) this._geoLod?.update(Math.sqrt(d2) * Math.tan(cam.fov * DEG * 0.5));
-    const occluded = !!(this.root._occHidden || this.model._occHidden); // set by render/Occlusion.js
-    this._hidden = false;
+    const occluded = !!this._occHidden; // BotOcclusion stores the hidden meshes on the Character
     if (d2 < 15 * 15 && !occluded) return 0; // close: every frame
     const d = Math.sqrt(d2);
     cam.getWorldDirection(_v7);
@@ -989,6 +1067,19 @@ export class Character {
   _animate(dt, bot, sp) {
     const tpl = this.tpl, gait = tpl.gait;
     this._restoreProc();
+    const prone = this.proneAmount, upright = 1 - prone;
+    if (this.crawlAction) {
+      this.crawlWeight = damp(this.crawlWeight, clamp((sp - 0.04) / 0.45, 0, 1), 13, dt);
+      if (prone && bot.groundContact !== false) {
+        // Use real displacement, independent of the shuffle used for standing turns.
+        const reverse = Math.cos(this.velRel) < -0.5;
+        this.crawlPhase += (reverse ? -1 : 1) * this._travel / MOVE.crawlCycle;
+        this.crawlPhase -= Math.floor(this.crawlPhase);
+      }
+      this.crawlAction.time = this.crawlPhase;
+      this.crawlAction.setEffectiveWeight(prone * this.crawlWeight);
+      this.proneAction.setEffectiveWeight(prone * (1 - this.crawlWeight));
+    }
     // Turning on the spot: shuffle the feet (drive the walk cycle from the turn rate) instead of
     // pivoting on planted soles.
     const sp0 = sp;
@@ -996,11 +1087,10 @@ export class Character {
     const travel = this._travel + (sp - sp0) * dt; // real ground travel + the turn shuffle's virtual steps
     this._travel = 0;
     const c = clamp(bot.crouch, 0, 1);
-    const air = clamp((bot.jumpY || 0) / 0.18, 0, 1);
 
     // --- Lower body weights by speed (standing: idle → walk → run → sprint; crouched: idle → walk) ---
-    const W = this._w || (this._w = { idle: 0, walk: 0, run: 0, sprint: 0, crouchIdle: 0, crouchWalk: 0, jump: 0 });
-    for (const k in W) W[k] = 0;
+    const W = this._w || (this._w = {});
+    for (const k in this.lowerActions) W[k] = 0;
     const vw = gait.walk.speed, vr = gait.run.speed, vs = gait.sprint.speed, vc = gait.crouchWalk.speed;
     const st = 1 - c;
     if (sp < 0.15) W.idle = st;
@@ -1046,23 +1136,34 @@ export class Character {
         }
       }
     }
-    if (air > 0) { for (const k in W) W[k] *= 1 - air; W.jump = air; for (const [k, v] of MW) MW.set(k, v * (1 - air)); }
+    const motion = bot.motion;
+    const pose = motion ? motion.clip : 'jump';
+    const poseWeight = motion?.weight ?? clamp((bot.jumpY || 0) / 0.18, 0, 1);
+    if (poseWeight > 0 && this.lowerActions[pose]) {
+      for (const k in W) W[k] *= 1 - poseWeight;
+      W[pose] = poseWeight;
+      for (const [k, v] of MW) MW.set(k, v * (1 - poseWeight));
+      if (motion) {
+        const a = this.lowerActions[pose];
+        a.time = motion.phase * a.getClip().duration;
+      }
+    }
 
     // --- Shared gait phase, advanced by distance travelled ---
     let wsum = 0, stride = 0;
     for (const k of GAIT_KEYS) { wsum += W[k]; stride += W[k] * gait[k].stride; }
     for (const [d, w] of MW) { wsum += w; stride += w * d.stride; }
-    if (wsum > 1e-3) {
+    if (wsum > 1e-3 && bot.groundContact !== false) {
       stride /= wsum;
       this.gaitPhase += (travel / Math.max(0.3, stride)) * (this.backward ? -1 : 1);
       this.gaitPhase -= Math.floor(this.gaitPhase);
     }
     // Weights glide toward their targets (no frame-to-frame pops), then renormalise the layer to 1.
-    const lam = 1 - Math.exp(-14 * dt);
+    const lam = 1 - Math.exp(-(bot.groundContact === false ? 20 : 14) * dt);
     let tot = 0;
     for (const k in this.lowerActions) { const a = this.lowerActions[k]; const w = a.getEffectiveWeight(); W[k] = w + (W[k] - w) * lam; tot += W[k]; }
     for (const m of this.mocapActions) { const w = m.a.getEffectiveWeight(); const t = MW.get(m.d) || 0; m.w = w + (t - w) * lam; tot += m.w; }
-    const norm = tot > 1e-4 ? 1 / tot : 1;
+    const norm = tot > 1e-4 ? upright / tot : 1;
     for (const k in W) W[k] *= norm;
     for (const m of this.mocapActions) m.w *= norm;
     for (const k in this.lowerActions) {
@@ -1090,7 +1191,7 @@ export class Character {
         const a = this.upperActions[o.name];
         a.time = o.t;
         osw = Math.min(1, o.t / 0.15, (o.dur - o.t) / 0.25);
-        a.setEffectiveWeight(osw);
+        a.setEffectiveWeight(osw * upright);
       }
     }
     this.oneShotW = osw;
@@ -1099,7 +1200,7 @@ export class Character {
     let wa = ua.getEffectiveWeight(), wc = uc.getEffectiveWeight();
     wa += ((1 - c) * (1 - osw) - wa) * lamU; wc += (c * (1 - osw) - wc) * lamU;
     const sU = (wa + wc) > 1e-4 ? (1 - osw) / (wa + wc) : 1;
-    ua.setEffectiveWeight(wa * sU); uc.setEffectiveWeight(wc * sU);
+    ua.setEffectiveWeight(wa * sU * upright); uc.setEffectiveWeight(wc * sU * upright);
     this.hitAction.setEffectiveWeight(clamp(this.hitJerk, 0, 1) * 0.8);
     this.mixer.update(dt);
     this._animated = true;
@@ -1107,8 +1208,7 @@ export class Character {
   }
 
   /** Procedural layer applied on top of the sampled pose, then weapon + IK + matrices. */
-  _afterPose(bot, fresh) {
-    if (!fresh) { this._matrixFrame = -1; return; } // matrices refreshed lazily (hitboxes) / by the renderer
+  _afterPose(bot) {
     if (this._hidden) {
       // Off-screen / occluded: mixer pose only, no aim/IK pass, but keep the crouch pelvis drop so the
       // hitboxes of a bot crouch-walking behind low cover stay as low as its visible pose.
@@ -1125,10 +1225,18 @@ export class Character {
     // Dead blending over discrete switches (run/walk regime, crouch, one-shots, carry state).
     if (!this.dblend) this.dblend = new DeadBlend(this._procBones, 0.05);
     const sig = (this.runMode ? 1 : 0) | (bot.crouch > 0.5 ? 2 : 0) | (this.oneShot ? 4 : 0) | (this.backward ? 8 : 0);
-    if (this._dbSig !== undefined && sig !== this._dbSig) this.dblend.trigger(this._animDt > 0.06 ? 0.25 : 0.2);
+    const prone = this.proneAmount;
+    if (this._dbSig !== undefined && sig !== this._dbSig && bot.groundContact !== false && !prone) this.dblend.trigger(this._animDt > 0.06 ? 0.25 : 0.2);
     this._dbSig = sig;
     this.dblend.apply(this._animDt || 1 / 60);
     root.updateMatrixWorld(true);
+    const slideWeight = this.lowerActions.slide?.getEffectiveWeight() ?? 0;
+    if ((slideWeight > 0.01 || prone) && b.hips?.parent) {
+      // Leave clearance for the soles in a slide and for the vest when lying down.
+      _cl.n.setFromMatrix4(_cl.m.copy(b.hips.parent.matrixWorld).invert());
+      b.hips.position.add(_cl.d.set(0, 0.05 * slideWeight + 0.016 * prone, 0).applyMatrix3(_cl.n));
+      b.hips.updateMatrixWorld(true);
+    }
     // Crouched locomotion: the 100STYLE "Crouched" cycles barely bend the knees on our rigs (hips at
     // walking height), so drop the pelvis and solve both legs back onto their animated feet.
     let cw = 0;
@@ -1136,8 +1244,8 @@ export class Character {
     this.crouchMove = cw;
     if (cw > 0.01) this._crouchLegs(cw);
     // Foot locking: planted feet stay put in the world (no skating), follow stairs/slopes, and re-step
-    // when the body turns in place. Near, on-screen bots only.
-    this._footLock(bot);
+    // when the body turns in place. Only while near the camera and in contact with the ground.
+    this._footLock(bot, slideWeight);
     const pitch = clamp(bot.pitch, -70 * DEG, 70 * DEG);
     const aimYaw = bot.yaw;
     this.leanIn = damp(this.leanIn || 0, Character.LEAN_IN * (1 - clamp(this.speedS / 2, 0, 1)) * (1 - bot.crouch), 6, this._animDt || 0.016);
@@ -1151,9 +1259,9 @@ export class Character {
       // World-space rotation for this bone's share: twist about up, pitch about aim-right, plus recoil
       // (pitch back) and a directional flinch on the upper chest.
       // Part of the aim pitch (the arms carry the rest), plus an aggressive forward lean when planted.
-      let p = (pitch * 0.45 - this.leanIn - Character.CROUCH_LEAN * this.crouchMove) * share[i];
+      let p = (pitch * 0.45 - this.leanIn - Character.CROUCH_LEAN * this.crouchMove) * share[i] * (1 - prone);
       if (i === 2) p += this.fireKick * 0.05;
-      _q3.setFromAxisAngle(UP, this.twist * share[i]);
+      _q3.setFromAxisAngle(UP, this.twist * share[i] * (1 - prone));
       _q4.setFromAxisAngle(_v5, p);
       _q3.premultiply(_q4);
       if (i >= 1 && this.hitJerkS > 1e-3) {
@@ -1167,7 +1275,7 @@ export class Character {
     }
     // Chest yaw-rate guard in world space (what the eye reads): whatever the mix (clip blends, dead blending,
     // flinch, re-plants), the chest never spins faster than ~480°/s between consecutive full-rate frames.
-    if (b.spine && b.spine1 && b.spine2 && b.spine1.parent === b.spine && b.spine2.parent === b.spine1) {
+    if (!prone && b.spine && b.spine1 && b.spine2 && b.spine1.parent === b.spine && b.spine2.parent === b.spine1) {
       const e = b.spine2.matrixWorld.elements, cy = Math.atan2(e[8], e[10]), dtA = this._animDt || 1 / 60;
       if (this._chestYawW !== undefined && this._chestFrame === this._frame - 1 && dtA < 0.05) {
         const d = wrapPi(cy - this._chestYawW), mx = 8.4 * dtA;
@@ -1183,7 +1291,7 @@ export class Character {
     if (b.head && b.neck && b.head.parent === b.neck && b.neck.parent === b.spine2 && this.oneShotW < 0.5) {
       const tp = pitch - 0.15;
       _v2.set(-Math.sin(aimYaw) * Math.cos(tp), Math.sin(tp), -Math.cos(aimYaw) * Math.cos(tp));
-      const k = 1 - this.oneShotW * 2;
+      const k = (1 - this.oneShotW * 2) * (1 - prone);
       // Cheek weld: roll the head toward the stock so the eye sits over the sights.
       _v3.set(-Math.sin(aimYaw), 0, -Math.cos(aimYaw));
       _q4.setFromAxisAngle(_v3, -0.14 * k);
@@ -1198,6 +1306,7 @@ export class Character {
       if (this.hitPart === 'head' && this.hitJerkS > 1e-3) { this._refreshW(b.neck); _q4.setFromAxisAngle(this.hitAxis, this.hitJerkS * 0.45); this._rotateW(b.neck, _q4); }
     }
     root.updateMatrixWorld(true);
+    if (prone) this._proneContacts(prone);
     this._matrixFrame = this._frame;
     this._placeWeapon(bot, pitch, aimYaw);
   }
@@ -1395,7 +1504,59 @@ export class Character {
     target.addScaledVector(_v3.sub(_v2), -0.5);
   }
 
-  /** Swing the elbow about the shoulder→wrist axis toward `poleDir` (world), keeping the wrist fixed. */
+  _resetFootContacts() {
+    this._footLockOn = false;
+    this._pelvis = 0;
+    for (const f of this._fl) {
+      f.w = f.lift = 0;
+      f.locked = f.init = f.vInit = false;
+      f.step = null;
+    }
+  }
+
+  // Correct each chain from the body outwards. Preserve bone length, constrain the
+  // joint above the floor during entry, then settle onto the contact height.
+  _proneContact(parent, child, height, settle, side = 0, back = 0) {
+    if (!parent || !child) return;
+    this._refreshW(parent);
+    this._refreshW(child);
+    const from = wpos(parent, _v1), dir = wpos(child, _v2).sub(from);
+    const axes = this.root.matrixWorld.elements;
+    const x = dir.x + side * axes[0] + back * axes[8];
+    const z = dir.z + side * axes[2] + back * axes[10];
+    const len = dir.length(), horizontal = Math.hypot(x, z);
+    if (len < 1e-5 || horizontal < 1e-5) return;
+    const floor = this.root.position.y + height - from.y;
+    const y = clamp(Math.max(floor, dir.y + (floor - dir.y) * settle) / len, -1, 1);
+    const k = Math.sqrt(1 - y * y) / horizontal;
+    _v3.set(x * k, y, z * k);
+    _q3.setFromUnitVectors(dir.normalize(), _v3);
+    this._rotateW(parent, _q3);
+  }
+
+  _proneContacts(weight) {
+    const b = this.bones, crawl = this.crawlAction.getEffectiveWeight();
+    const reach = Math.sin(this.crawlPhase * Math.PI * 2) * crawl;
+    const settle = Math.max(0, (weight - 0.7) / 0.3) ** 2;
+    // Guide the knees around the torso during the transition. A straight blend
+    // swings the leading foot through the floor and then flips its direction.
+    const arc = Math.sin(weight * Math.PI);
+    const boot = Math.min(1, weight * 6); // toes point down as the legs begin folding
+    for (const left of [true, false]) {
+      const leg = left ? b.lLeg : b.rLeg, foot = left ? b.lFoot : b.rFoot;
+      const side = left ? -arc : arc;
+      this._proneContact(left ? b.lUp : b.rUp, leg, 0.105, settle, side * 0.27, arc * 0.05);
+      this._proneContact(leg, foot, 0.1 + 0.035 * boot, settle, side * 0.32, arc * 0.52);
+      this._proneContact(foot, left ? b.lToe : b.rToe, 0.045 + 0.065 * boot, settle, side * 0.12, arc * 0.2);
+      const fore = left ? b.lFore : b.rFore, hand = left ? b.lHand : b.rHand;
+      const lift = Math.max(0, left ? reach : -reach);
+      this._proneContact(left ? b.lArm : b.rArm, fore, 0.085 + lift * 0.04, settle);
+      this._proneContact(fore, hand, 0.09 + lift * 0.07, settle);
+      this._proneContact(hand, left ? b.lMid : b.rMid, 0.085 + lift * 0.07, settle);
+    }
+    this.root.updateMatrixWorld(true);
+  }
+
   /**
    * Runtime foot locking. Per foot: the animated ankle is "planted" while it is within a couple of cm of
    * its recent lowest height (adaptive contact height, works for walk / run / crouch / kneel); at touch-down
@@ -1404,7 +1565,7 @@ export class Character {
    * pelvis when a foot needs to reach lower. Standing still, a foot whose lock drifted too far from where
    * the pose wants it (turning in place, small shuffles) takes a procedural step instead of skating.
    */
-  _footLock(bot) {
+  _footLock(bot, slideWeight) {
     const b = this.bones, FL = this._fl;
     const dt = Math.min(0.1, Math.max(1e-3, this._animDt || 1 / 60));
     const cam = bot.game?.renderer?.camera;
@@ -1415,10 +1576,12 @@ export class Character {
       if (near && d2 > 4) { cam.getWorldDirection(_v7); near = (dx * _v7.x + dy * _v7.y + dz * _v7.z) / Math.sqrt(d2) > 0.25; } // on screen
     }
     const air = (bot.jumpY || 0) > 0.02;
-    if (this.footLock === false) near = false; // opt-out (the first-person player body)
-    this._footLockOn = near && !air;
+    this._footLockOn = near && !air && !this.proneAmount && this.footLock !== false && bot.groundContact !== false && slideWeight < 0.25;
     if (!b.hips?.parent || !b.lUp || !b.rUp || !b.lLeg || !b.rLeg || !b.lFoot || !b.rFoot) return;
-    if (!near || air) { for (const f of FL) { f.w = 0; f.locked = false; f.step = null; f.init = false; f.vInit = false; } this._pelvis = 0; return; }
+    if (!this._footLockOn) {
+      this._resetFootContacts();
+      return;
+    }
     const T = _fk, rootY = bot.position.y + (bot.jumpY || 0);
     const sp = this.speedS, idle = sp < 0.3;
     const phys = bot.game?.physics;
@@ -1755,7 +1918,8 @@ export class Character {
     // Pushed forward (shot from behind) → knees buckle and the body pitches onto its front.
     // Real casualties mostly collapse at the knees (REFERENCE_ENEMIES §hits: ~70% knee buckle, ~20%
     // twisting fall, ≤10% thrown backward) — the authored backward fall is the minority case.
-    let mode = Math.abs(off) > 105 * DEG || Math.random() < 0.9 ? 'topple' : 'clip';
+    // The backward clip starts standing. Use the knee fold from a crouch to avoid popping upright.
+    let mode = bot.crouch > 0.5 || Math.abs(off) > 105 * DEG || Math.random() < 0.9 ? 'topple' : 'clip';
     if (this.forceDeathMode) mode = this.forceDeathMode; // debug / tests
     const d = {
       mode, t: 0, fadeW: 0, rate: headshot ? 1.35 : explosive ? 1.2 : 0.88 + Math.random() * 0.25,
@@ -1804,7 +1968,8 @@ export class Character {
       if (this.proneAction) { const pr = this.proneAction; pr.reset(); pr.play(); pr.time = 0.3; pr.timeScale = 0; pr.setEffectiveWeight(0); }
       // Knee-buckle collapse: the body folds where it stood and pitches onto its front, often with a
       // twist toward the hit side.
-      d.fallDur = headshot ? 0.3 : 0.36 + Math.random() * 0.1;
+      // Give the knees time to fold under the torso before the prone pose reaches the floor.
+      d.fallDur = headshot ? 0.42 : (explosive ? 0.62 : 0.52) + Math.random() * 0.1;
       d.spin = clamp(wrapPi(d.fallYaw - (this.bodyYaw + Math.PI)), -0.7, 0.7) * (0.5 + Math.random() * 0.5);
     }
     this.hitAction.setEffectiveWeight(0);
@@ -1868,6 +2033,7 @@ export class Character {
         this.bodyYaw = d.fromYaw + d.spin * smooth(clamp(u, 0, 1));
         d.angle = 0;
       } else for (const a of d.poses) a.setEffectiveWeight(fw);
+      this._restoreProc();
       this.mixer.update(dt);
       root.rotation.set(0, this.bodyYaw, 0);
       if (!this.proneAction && d.t > d.kneel && !d.landed) {
@@ -1882,16 +2048,15 @@ export class Character {
       this.pivot.quaternion.setFromAxisAngle(_v3, d.angle);
     }
     {
-      // Keep the fall compact: a buckling body folds down over its feet (the prone pose would carry the
-      // hips ~0.5 m forward; the authored backward fall ~0.65 m back). Hips end ≤ 0.32 m (collapse) /
-      // 0.42 m (backward fall) from the stance, plus the knockback slide.
+      // Ease out the backward clip's extra root travel. A hard cap stops the hips mid-fall while
+      // the feet keep moving. Work relative to the root so knockback and wall clearance stay intact.
       if (this.bones.hips) {
         this.pivot.position.x = 0; this.pivot.position.z = 0;
         root.updateMatrixWorld(true);
         wpos(this.bones.hips, _v4);
         const ex = _v4.x - root.position.x, ez = _v4.z - root.position.z, dd = Math.hypot(ex, ez);
-        const lim = d.mode === 'clip' ? 0.42 : 0.32;
-        if (dd > lim) {
+        const lim = d.mode === 'clip' ? 0.32 * Math.tanh(dd / 0.32) : 0.32;
+        if (dd > lim && dd > 1e-6) {
           const k = (dd - lim) / dd, wx = -ex * k, wz = -ez * k, a = -this.bodyYaw; // world shift → root-local
           this.pivot.position.x = wx * Math.cos(a) + wz * Math.sin(a);
           this.pivot.position.z = -wx * Math.sin(a) + wz * Math.cos(a);
@@ -1913,6 +2078,17 @@ export class Character {
 
   _groundCorpse(d, dt) {
     const b = this.bones;
+    // The crouch has the left foot forward. Fold that shin first, then both together, as the
+    // knees roll onto the floor. Straightening too early vaults the whole body over the toes.
+    const prone = d.mode === 'topple' && this.proneAction?.getEffectiveWeight();
+    if (prone > 0 && prone < 1 && b.lLeg && b.rLeg) {
+      this._saveProc();
+      const bend = 0.6 * Math.sin(Math.PI * prone);
+      _v2.set(-Math.cos(this.bodyYaw), 0, Math.sin(this.bodyYaw));
+      this._rotateW(b.lLeg, _q3.setFromAxisAngle(_v2, bend + 0.8 * Math.sin(Math.PI * Math.sqrt(prone))));
+      this._rotateW(b.rLeg, _q3.setFromAxisAngle(_v2, bend));
+      b.lLeg.updateMatrixWorld(true); b.rLeg.updateMatrixWorld(true);
+    }
     let minY = Infinity;
     for (const k of ['hips', 'spine2', 'head', 'lLeg', 'rLeg', 'lFoot', 'rFoot']) {
       const bone = b[k];

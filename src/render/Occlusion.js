@@ -42,7 +42,8 @@ export class BotOcclusion {
     return !!hit;
   }
 
-  _setHidden(model, hide) {
+  _setHidden(bot, hide) {
+    const model = bot.model;
     if (hide === !!model._occHidden) return;
     if (hide) {
       const list = [];
@@ -51,6 +52,9 @@ export class BotOcclusion {
     } else {
       for (const o of model._occHidden) o.visible = true;
       model._occHidden = null;
+      // The simulation ran with the previous camera. Resolve a newly visible bot's pose now,
+      // consuming only unsampled animation time, so its first visible frame includes IK.
+      if (bot.alive && model._hidden) model.updatePose(bot);
     }
   }
 
@@ -64,7 +68,7 @@ export class BotOcclusion {
     g.bots.forEach((b, i) => {
       const m = b.model;
       if (!m?.root) return;
-      if (!this.enabled || !b.alive || !m.root.visible) { this._setHidden(m, false); m._occFrames = 0; return; }
+      if (!this.enabled || !b.alive || !m.root.visible) { this._setHidden(b, false); m._occFrames = 0; return; }
       if (((i + this._tick) & 1) && !m._occHidden && m._occFrames !== undefined) return;
       // Right vector perpendicular to the view ray, for the shoulder samples.
       const base = b.position, top = b.head.y - base.y;
@@ -78,7 +82,7 @@ export class BotOcclusion {
         if (!this._blocked(eye, p)) { allBlocked = false; break; }
       }
       m._occFrames = allBlocked ? (m._occFrames || 0) + 1 : 0;
-      this._setHidden(m, m._occFrames >= 2);
+      this._setHidden(b, m._occFrames >= 2);
       if (m._occHidden) hidden++;
     });
     this.hiddenCount = hidden;
