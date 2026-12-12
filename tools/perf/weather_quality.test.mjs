@@ -69,3 +69,41 @@ test('a wind change after five minutes affects only the next weather step', () =
   assert.equal(weather.emberMat.uniforms.windDrift.value, offset);
   assert.equal(weather.rainMat.uniforms.vel.value.x, -3 * 0.8);
 });
+
+test('software weather draws the same ordered quads and seeds across every preset', t => {
+  let state;
+  t.mock.method(Math, 'random', () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+  function build(software) {
+    state = 2411;
+    const game = { settings: { quality: 1 }, renderer: { gpuInfo: { software } } };
+    const weather = new Weather({ scene: new THREE.Scene(), game, quality: 1 });
+    return { game, weather, next: Math.random() };
+  }
+  const ref = build(false), actual = build(true);
+  assert.equal(ref.next, actual.next, 'keep later random events identical');
+  const names = ['rain', 'motes', 'embers', 'splashes'];
+  for (const [i, name] of names.entries()) {
+    const base = ref.weather[name].geometry, geo = actual.weather[name].geometry;
+    assert.ok(base.isInstancedBufferGeometry && !geo.isInstancedBufferGeometry);
+    assert.ok(!geo.attributes.iSeed.isInstancedBufferAttribute);
+    const { iSeed, position } = geo.attributes;
+    assert.equal(iSeed.count, 4 * expected.at(-1)[i]);
+    assert.equal(position.count, iSeed.count);
+    assert.equal(geo.index.count, 6 * expected.at(-1)[i]);
+    for (let j = 0; j < geo.index.count; j++) {
+      const quad = Math.floor(j / 6), index = geo.index.getX(j), vertex = base.index.getX(j % 6);
+      assert.equal(index, quad * 4 + vertex);
+      for (let k = 0; k < 3; k++) assert.equal(position.getComponent(index, k), base.attributes.position.getComponent(vertex, k));
+      for (let k = 0; k < 4; k++) assert.equal(iSeed.getComponent(index, k), base.attributes.iSeed.getComponent(quad, k));
+    }
+    for (const q of [1, 0, 3, 2, 0, 1]) {
+      actual.game.settings.quality = q;
+      actual.weather._syncQuality();
+      assert.equal(actual.weather[name].geometry, geo);
+      assert.equal(actual.weather[name].visible, expected[q][i] > 0);
+      assert.deepEqual(geo.drawRange, { start: 0, count: expected[q][i] * 6 });
+      assert.equal(geo.attributes.iSeed, iSeed);
+      assert.equal(iSeed.version + position.version + geo.index.version, 0);
+    }
+  }
+});

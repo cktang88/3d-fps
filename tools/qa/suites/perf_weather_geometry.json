@@ -1,0 +1,9 @@
+{
+  "tag": "weatherGeometry",
+  "match": false, "fresh": true, "w": 478, "h": 269,
+  "bootSettings": {
+    "quality": 1, "qualityAuto": false, "adaptiveQuality": false, "adaptiveLevel": 0, "dynamicRes": false,
+    "upscaling": "off", "upscalingAuto": false, "renderScale": 1
+  },
+  "scriptFile": "tools/qa/suites/perf_weather_geometry.script.js"
+}

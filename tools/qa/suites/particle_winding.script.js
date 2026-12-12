@@ -82,8 +82,18 @@
       u.width.value = 0.3;
       u.vel.value.set(0, -9, 0);
       streak.frustumCulled = false;
-      streak.geometry.instanceCount = 1;
-      streak.geometry.attributes.iSeed.setXYZW(0, 0, 25.5 / 26, 0.9, 0.25);
+      const instanced = streak.geometry.isInstancedBufferGeometry;
+      if (instanced) streak.geometry.instanceCount = 1;
+      else {
+        streak.geometry.setIndex([0, 1, 2, 0, 2, 3]);
+        streak.geometry.setDrawRange(0, 6);
+      }
+      function setSeed(x, y, z, w) {
+        const seed = streak.geometry.attributes.iSeed;
+        for (let i = 0; i < (instanced ? 1 : 4); i++) seed.setXYZW(i, x, y, z, w);
+        seed.needsUpdate = true;
+      }
+      setSeed(0, 25.5 / 26, 0.9, 0.25);
       const falling = draw();
       check(falling.width >= 3 && falling.height > 1.5 * falling.width, 'rain streak');
       u.windDrift.value.x = 1;
@@ -99,10 +109,8 @@
       function rainAt(x, y, z) {
         eye.position.set(x, y + 0.5, z + 4);
         u.camPos.value.copy(eye.position);
-        const seed = streak.geometry.attributes.iSeed;
         const wrap = a => a - Math.floor(a);
-        seed.setXYZW(0, wrap(x / 40), wrap(y / 26), wrap(z / 40), 0.25);
-        seed.needsUpdate = true;
+        setSeed(wrap(x / 40), wrap(y / 26), wrap(z / 40), 0.25);
         return draw().lit;
       }
       const covered = [
@@ -122,9 +130,7 @@
         v.time.value = 0;
         v.amount.value = 1;
         v.lightCol.value.setRGB(2, 2, 2);
-        const seed = streak.geometry.attributes.iSeed;
-        seed.setXYZW(0, 0, 0, 0, 0);
-        seed.needsUpdate = true;
+        setSeed(0, 0, 0, 0);
         function splashAt(x, z, distance) {
           v.camPos.value.set(x + 9, 0, z + 9);
           eye.position.set(x, 0.06, z + distance);

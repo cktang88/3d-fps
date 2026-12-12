@@ -10,10 +10,39 @@ const PARTICLES = [
   { rain: 6000, motes: 1000, embers: 90, splashes: 650 },
 ];
 
-function seedInstances(geo, count) {
-  const seeds = new Float32Array(count * 4);
-  for (let i = 0; i < seeds.length; i++) seeds[i] = Math.random();
-  geo.setAttribute('iSeed', new THREE.InstancedBufferAttribute(seeds, 4));
+// SwiftShader has a high per-instance cost for these tiny, immutable quads.
+// Give it one indexed mesh in the same draw order. Hardware keeps one quad
+// and a compact per-instance seed stream. Both paths consume four RNG calls
+// per particle, retaining identical weather and subsequent random events.
+function weatherQuads(count, centered, expand) {
+  const geometry = expand ? new THREE.BufferGeometry() : new THREE.InstancedBufferGeometry();
+  const bottom = centered ? -0.5 : 0, top = bottom + 1;
+  const quad = [-0.5, bottom, 0, 0.5, bottom, 0, 0.5, top, 0, -0.5, top, 0];
+  const face = [0, 1, 2, 0, 2, 3];
+  const copies = expand ? count : 1;
+  const positions = new Float32Array(copies * 12), indices = new Uint16Array(copies * 6);
+  for (let i = 0; i < copies; i++) {
+    positions.set(quad, i * 12);
+    for (let j = 0; j < 6; j++) indices[i * 6 + j] = i * 4 + face[j];
+  }
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  const stride = expand ? 16 : 4, seeds = new Float32Array(count * stride);
+  for (let i = 0; i < seeds.length; i += stride) {
+    for (let j = 0; j < 4; j++) seeds[i + j] = Math.random();
+    if (expand) {
+      seeds.copyWithin(i + 4, i, i + 4);
+      seeds.copyWithin(i + 8, i, i + 8);
+    }
+  }
+  const Seed = expand ? THREE.BufferAttribute : THREE.InstancedBufferAttribute;
+  geometry.setAttribute('iSeed', new Seed(seeds, 4));
+  return geometry;
+}
+
+function setParticleCount(geo, count) {
+  if (geo.isInstancedBufferGeometry) geo.instanceCount = count;
+  else geo.setDrawRange(0, count * 6);
 }
 
 /** Shared GLSL for camera-wrapped particle volumes (rain / motes), with indoor-volume rejection. */
@@ -84,8 +113,9 @@ export class Weather {
     this._rainTarget = 0.6;
     this._rainT = rand(20, 40);
     this.rainMask = boxUniforms(this.game.level, this.game.level?.rainShelters);
-    // Reserve 121 KiB of seeds once. Changing the draw counts preserves
+    // Allocate the largest preset once. Changing the draw counts preserves
     // particles already in motion and avoids reallocating their buffers.
+    this._expand = this.game.renderer?.gpuInfo?.software === true;
     const max = PARTICLES.at(-1);
     this._buildRain(max.rain);
     this._buildMotes(max.motes, max.embers);
@@ -100,18 +130,15 @@ export class Weather {
     if (q === this.quality) return;
     this.quality = q;
     const counts = PARTICLES[q];
-    this.rain.geometry.instanceCount = counts.rain;
-    this.motes.geometry.instanceCount = counts.motes;
-    this.embers.geometry.instanceCount = counts.embers;
-    this.splashes.geometry.instanceCount = counts.splashes;
+    setParticleCount(this.rain.geometry, counts.rain);
+    setParticleCount(this.motes.geometry, counts.motes);
+    setParticleCount(this.embers.geometry, counts.embers);
+    setParticleCount(this.splashes.geometry, counts.splashes);
     this.splashes.visible = counts.splashes > 0;
   }
 
   _buildRain(count) {
-    const geo = new THREE.InstancedBufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3));
-    geo.setIndex([0, 1, 2, 0, 2, 3]);
-    seedInstances(geo, count);
+    const geo = weatherQuads(count, false, this._expand);
     this.rainMat = new THREE.ShaderMaterial({
       uniforms: {
         camPos: { value: new THREE.Vector3() }, boxSize: { value: new THREE.Vector3(40, 26, 40) }, time: { value: 0 },
@@ -183,10 +210,7 @@ export class Weather {
 
   _buildMotes(count, emberCount) {
     const mk = (n, additive) => {
-      const geo = new THREE.InstancedBufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
-      geo.setIndex([0, 1, 2, 0, 2, 3]);
-      seedInstances(geo, n);
+      const geo = weatherQuads(n, true, this._expand);
       const mat = new THREE.ShaderMaterial({
         uniforms: {
           camPos: { value: new THREE.Vector3() }, boxSize: { value: new THREE.Vector3(26, 14, 26) }, time: { value: 0 },
@@ -254,10 +278,7 @@ export class Weather {
 
   /** Rain splashes: tiny crowns popping on the ground around the player (GPU-cycled, no CPU cost). */
   _buildSplashes(count) {
-    const geo = new THREE.InstancedBufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3));
-    geo.setIndex([0, 1, 2, 0, 2, 3]);
-    seedInstances(geo, count);
+    const geo = weatherQuads(count, false, this._expand);
     this.splashMat = new THREE.ShaderMaterial({
       uniforms: {
         camPos: { value: new THREE.Vector3() }, boxSize: { value: new THREE.Vector3(18, 1, 18) }, time: { value: 0 },
