@@ -9,6 +9,7 @@ registerHooks({ load: (url, ctx, next) => url.endsWith('.css')
 globalThis.window = {};
 globalThis.document = { hidden: false };
 const { Renderer } = await import('../../src/render/Renderer.js');
+const { N8AOPostPass } = await import('n8ao');
 const { FsrPass } = await import('../../src/render/Fsr.js');
 const { AdaptiveQuality } = await import('../../src/render/Adaptive.js');
 
@@ -114,6 +115,34 @@ test('collapsed windows keep valid projections across startup, quality changes a
     innerHeight = h;
     r.applySettings();
     check(w && h ? w / h : 16 / 9);
+  }
+});
+
+test('one-pixel edges never submit a zero-sized ambient occlusion target', () => {
+  const { engine: r } = fixture({ quality: 0, upscaling: 'off' });
+  const ao = r.aoPass = new N8AOPostPass(r.scene, r.camera, 1, 1);
+  r.composer.passes.splice(1, 0, ao);
+  devicePixelRatio = 1;
+  const check = enabled => {
+    assert.equal(ao.enabled, enabled);
+    assert.equal(r.worldPass.needsDepthBlit, enabled);
+    if (enabled) assert.ok(ao.readTargetInternal.width > 0 && ao.readTargetInternal.height > 0);
+  };
+  innerWidth = 1;
+  innerHeight = 24;
+  r.settings.quality = 2;
+  r.applySettings();
+  check(false);
+  innerWidth = 24;
+  r.resize();
+  check(true);
+  innerHeight = 1;
+  r.resize();
+  check(false);
+  for (const quality of [3, 1, 0]) {
+    r.settings.quality = quality;
+    r.applySettings();
+    check(quality === 3); // Ultra uses full-resolution targets.
   }
 });
 

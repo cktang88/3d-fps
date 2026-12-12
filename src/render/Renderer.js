@@ -493,7 +493,6 @@ export class Renderer {
     const on = (k) => s[k] !== false;
     const previous = this.features;
     const f = this.features = this.computeFeatures();
-    this.aoPass.enabled = !!f.ao;
     if (f.ao && previous?.ao !== f.ao) this.aoPass.setQualityMode(f.ao);
     if (f.ao && this.aoPass.configuration.halfRes !== !!f.aoHalf) this.aoPass.configuration.halfRes = !!f.aoHalf;
     const bloomOn = !!f.bloom && on('fxBloom');
@@ -559,6 +558,9 @@ export class Renderer {
     this._dynFloor = Math.min(1, this._effFloor / target);
     const eff = THREE.MathUtils.clamp(target * this.dynScale, Math.min(target, this._effFloor), 1);
     const iw = Math.max(1, Math.round(out.x * eff)), ih = Math.max(1, Math.round(out.y * eff));
+    // N8AO floors half-resolution dimensions. Skip its draws if either
+    // target edge would be zero, and restore the pass on the next valid resize.
+    this.aoPass.enabled = !!this.features.ao && (!this.features.aoHalf || (iw > 1 && ih > 1));
     if (this.internalSize?.w !== iw || this.internalSize?.h !== ih) {
       const c = this.composer;
       c.inputBuffer.setSize(iw, ih);
