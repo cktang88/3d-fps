@@ -3,10 +3,13 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 import { fingerprint, foregroundSources, FOREGROUND_ERROR } from '../../src/render/ForegroundDetail.js';
+import { GunModels } from '../../src/game/weapons/GunModels.js';
 import { inputFixture } from '../qa/input_fixture.mjs';
 
 const { g } = await inputFixture([]);
-const { parts, hash } = foregroundSources(g.viewmodel.models.src.optics);
+const src = g.viewmodel.models.src.optics;
+GunModels.prototype._prepGun('optics', src);
+const { parts, hash } = foregroundSources(src);
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 const word = value => { const b = Buffer.alloc(4); b.writeUInt32LE(value); return b; };
 const buffers = [word(hash)];

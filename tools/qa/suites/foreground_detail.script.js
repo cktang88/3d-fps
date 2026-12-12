@@ -50,6 +50,9 @@
       peak = Math.max(peak, max); sum += max;
     }
     check(covered > 1000 && (shouldReduce || !changed), 'empty or unstable control');
+    // Include the silhouette and off-center detail. A clean center alone
+    // could mask a damaged UV seam or missing edges during motion.
+    check(visible < covered * 0.01 && silhouette < covered * 0.005, id + '/' + label + ' surface drift');
     const marker = vm.rig.aim.reticle;
     if (label === 'zoom') {
       check(g.currentWeapon.adsT > 0.99 && marker.visible && marker.material.opacity > 0.95, id + ' marker not settled');
