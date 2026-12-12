@@ -142,7 +142,7 @@ export class Bot {
     this.holdUntil = this.reportUntil = 0;
     this._lastTarget = null;
     this._moveMode = null;
-    this._rearDoor = this._doorExit = this._yieldDoor = this._doorLeader = null;
+    this._passDoor = this._rearDoor = this._doorExit = this._yieldDoor = this._doorLeader = null;
     this.moveTarget = null;
     this.coverPos = null;
     this.suppression = 0;
@@ -555,7 +555,7 @@ export class Bot {
 
   // Two bodies cannot pass a player centred in a narrow opening. Brake
   // before the sill while they are there. The normal path resumes on exit.
-  _doorBlocked(player) {
+  _doorBlocked(player, dt = 0) {
     const doors = this.game.level?.doors;
     if (!player?.alive || !doors) return null;
     const p = this.position, q = player.position;
@@ -568,11 +568,16 @@ export class Bot {
     if (this._doorExit === this.moveTarget && distanceSq < 1.1 ** 2) {
       const nav = this.game.nav, v = player.velocity;
       if (v.lengthSq() < 1) {
-        if (nav.portalAgent || distanceSq < 0.75 ** 2) nav.portalPlayer = player;
+        // The next crowd step can move a bot inside the buffer before we read it back.
+        const dx = x - dt * this.velocity.x, dz = z - dt * this.velocity.z;
+        if (nav.portalAgent || distanceSq < 0.75 ** 2 || dx * dx + dz * dz < 0.75 ** 2) nav.portalPlayer = player;
       } else if (!this._doorLeader && distanceSq < 1) {
         const dx = x + 0.15 * (v.x - this.velocity.x);
         const dz = z + 0.15 * (v.z - this.velocity.z);
-        if (dx * dx + dz * dz < 0.8 ** 2) nav.portalPlayer = player;
+        // A bot parked near its destination can still block a player
+        // reversing through it after the projected pass has cleared.
+        const parked = nav.portalAgent && p.distanceToSquared(this.moveTarget) < distanceSq;
+        if (parked || dx * dx + dz * dz < 0.8 ** 2) nav.portalPlayer = player;
       }
     }
     for (const d of doors) {
@@ -608,6 +613,23 @@ export class Bot {
     return null;
   }
 
+  // A new route can take a bot back across the player after the queue
+  // clears. Stop watching the opening once the player leaves the area.
+  _reserveDoorPass(player, desiredVel) {
+    const d = this._passDoor, p = this.position, q = player?.position;
+    if (!player?.alive || Math.abs(q.y - d.y0) > 0.4 || (q.x - d.x) ** 2 + (q.z - d.z) ** 2 > 4 ** 2) {
+      this._passDoor = null;
+      return;
+    }
+    if (Math.abs(p.y - q.y) > 0.4) return;
+    // Normal path following already checks the original exit in _doorBlocked.
+    if (!desiredVel && this._doorExit === this.moveTarget) return;
+    // Release farther out than we engage. Toggling at one distance can
+    // recreate the crowd obstacle every few steps and pin a bot in place.
+    const nav = this.game.nav;
+    if (p.distanceToSquared(q) < (nav.portalAgent ? 1.6 : 1.1) ** 2) nav.portalPlayer = player;
+  }
+
   // After a pair on each side is released, the two rear actors can
   // stall facing one another. As on the first pass, the negative side
   // yields once. Both must still be following their original routes.
@@ -619,6 +641,16 @@ export class Bot {
       || !t || this._doorExit !== t || Math.abs(p.y - d.y0) > 0.4) {
       this._rearDoor = null;
       return null;
+    }
+    // A stationary reservation can pin a follower against a jamb.
+    // Retry a blocked approach with separation, just as in the hall.
+    if (!yielding && player?.alive && this.game.nav.portalAgent && this._moveMode === 'path'
+      && Math.abs(player.position.y - p.y) < 0.4 && player.velocity.lengthSq() < 1
+      && this.velocity.lengthSq() < 0.35 ** 2) {
+      const q = player.position, approach = (p.x - x) * nx + (p.z - z) * nz;
+      if (approach * ((t.x - x) * nx + (t.z - z) * nz) < 0
+        && approach * ((q.x - x) * nx + (q.z - z) * nz) > 0
+        && (p.x - q.x) ** 2 + (p.z - q.z) ** 2 > 1.1 ** 2) this.game.nav.steerLocally(this.agent);
     }
     if ((t.x - x) * nx + (t.z - z) * nz < 0.6
       || (player?.alive && p.distanceToSquared(player.position) < 1.6 ** 2)) {
@@ -1177,11 +1209,13 @@ export class Bot {
       }
       const avoidance = !desiredVel && this.moveTarget && (this._bridgeAvoidance(g.player)
         || this._stairAvoidance(g.player) || this._portalAvoidance(g.player));
+      if (this._passDoor) this._reserveDoorPass(g.player, desiredVel);
       if (this._doorExit && this._doorExit !== this.moveTarget) this._doorExit = null;
-      const doorWait = !desiredVel && this.moveTarget && !avoidance && this._doorBlocked(g.player);
+      const doorWait = !desiredVel && this.moveTarget && !avoidance && this._doorBlocked(g.player, dt);
       if (doorWait) {
         desiredVel = this._queueBesideDoor(doorWait, false);
         this._doorExit = desiredVel ? this.moveTarget : null;
+        this._passDoor = doorWait;
         this._rearDoor = this._doorLeader ? doorWait : null;
         this._rearUntil = 0;
         this._yieldDoor = desiredVel ? doorWait : null;

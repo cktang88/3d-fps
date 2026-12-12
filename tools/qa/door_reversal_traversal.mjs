@@ -1,0 +1,157 @@
+// node tools/qa/door_reversal_traversal.mjs
+// Replay a stationary queue, a return across a parked bot, and a route
+// change that sends a bot back through the same doorway.
+import assert from 'node:assert/strict';
+import { setRandomSeed } from '@recast-navigation/core';
+import { Vector3 } from 'three';
+import { Input } from '../../src/core/Input.js';
+import { MOVE, Player } from '../../src/game/Player.js';
+import { Bot } from '../../src/game/bots/Bot.js';
+import { loadDepot } from './depot_fixture.mjs';
+
+const game = await loadDepot();
+const { physics, nav, level } = game;
+const door = level.doors.find(d => d.y0 === 0 && d.z === 38 && Math.abs(d.x + 1.55) < 0.01);
+assert(door);
+const canvas = new EventTarget(), keyboard = new EventTarget();
+globalThis.window = globalThis;
+globalThis.addEventListener = keyboard.addEventListener.bind(keyboard);
+globalThis.document = Object.assign(new EventTarget(), { pointerLockElement: canvas }, globalThis.document);
+const input = game.input = new Input(canvas);
+document.dispatchEvent(new Event('pointerlockchange'));
+assert(input.locked);
+const player = game.player = new Player(game);
+player.team = 0;
+Object.assign(game, { mode: { teams: true }, audio: { footstep() {} }, time: 0 });
+const commands = [
+  { hz: 30, forward: 22, side: 'KeyA', start: 102, sideLength: 5, backLength: 14 },
+  { hz: 120, forward: 88, side: 'KeyD', start: 408, sideLength: 17, backLength: 55 },
+];
+const diameter = 2 * MOVE.radius;
+const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) - diameter;
+const round = x => Math.round(x * 1e4) / 1e4;
+const failures = [];
+const random = Math.random;
+
+function replay({ hz, forward, side, start, sideLength, backLength }, shift, mode, initialSeed = 777) {
+  const patrol = mode !== 'fixed';
+  const seconds = patrol ? 14 : 7;
+  const dt = 1 / hz, hold = 2.5 * hz;
+  const label = mode + ' seed ' + initialSeed + ' ' + hz + ' Hz ' + (shift === null ? 'straight' : side + ' shift ' + shift);
+  let seed = initialSeed;
+  setRandomSeed(seed);
+  Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  input.clear();
+  nav.resetCrowd();
+  game.time = 0;
+  const dx = -door.nx, dz = -door.nz;
+  const at = n => new Vector3(door.x + n * dx, 0.05, door.z + n * dz);
+  const yaw = Math.atan2(-dx, -dz);
+  player.spawn(at(0), yaw);
+  game.bots = [];
+  game.actors = [player];
+  for (let i = 0; i < hz / 2; i++) {
+    player.update(dt, { moveX: 0, moveY: 0 });
+    physics.step(dt);
+  }
+  const goals = [2.4, -2.4, 1.2, -1.2].map(n => nav.closest(at(n)));
+  const bots = game.bots = [-1.2, 1.2, -2.4, 2.4].map((n, i) => {
+    const p = nav.closest(at(n)), bot = new Bot(game, 0);
+    bot.agent = nav.addAgent(p);
+    bot.spawn(p, yaw + i * Math.PI);
+    // Keep the same queue before release. No script rewrites a target once play starts.
+    bot.thinkTimer = bot.perceiveTimer = Infinity;
+    bot.goal = 'investigate';
+    bot._startRoute(goals[i]);
+    return bot;
+  });
+  game.actors = [player, ...bots];
+  const arrivals = bots.map(() => null), changed = bots.map(() => null);
+  let minPlayer = Infinity, minPeer = Infinity, closest = null, held = 0, overlaps = 0;
+  let reservations = 0, hadDoor = false;
+  function key(code, down, frame) {
+    if (input.down.has(code) === down) return;
+    const e = Object.assign(new Event(down ? 'keydown' : 'keyup'), { code });
+    Object.defineProperty(e, 'timeStamp', { value: (frame + hold) * dt * 1000 });
+    keyboard.dispatchEvent(e);
+    assert.equal(input.down.has(code), down);
+  }
+  // A patrol can cross the player again after the original queue clears.
+  for (let f = -hold; f < seconds * hz; f++) {
+    game.frame = f + hold;
+    game.time = (f + hold) * dt;
+    if (patrol && f === (mode === 'spawn' ? -hold : 0)) {
+      for (const bot of bots) {
+        // In the replan case let think() choose the next goal itself.
+        if (mode !== 'replan') bot.goal = 'patrol';
+        bot.thinkTimer = bot.perceiveTimer = 0;
+      }
+    }
+    const local = shift === null ? -1 : f - start - shift;
+    key('KeyW', f >= 0 && f < forward, f);
+    key(side, local >= 0 && local < sideLength, f);
+    key('KeyS', local >= 0 && local < backLength, f);
+    player.update(dt, {
+      moveX: Number(input.is('right')) - Number(input.is('left')),
+      moveY: Number(input.is('forward')) - Number(input.is('back')),
+    });
+    input.endFrame();
+    for (const [i, b] of bots.entries()) {
+      b.update(dt);
+      if (b.moveTarget !== goals[i]) changed[i] ??= round(f * dt);
+      if (b._passDoor === door) hadDoor = true;
+      const p = b.position;
+      const along = ((p.x - door.x) * dx + (p.z - door.z) * dz) * (i % 2 ? -1 : 1);
+      if (f < 0 && along > -0.65) held++;
+      if (f >= 0 && p.distanceTo(goals[i]) < 0.45) arrivals[i] ??= round(f * dt);
+      const clearance = gap(p, player.position);
+      if (clearance < -0.005) overlaps++;
+      if (clearance < minPlayer) {
+        minPlayer = clearance;
+        closest = {
+          i, frame: f, t: round(f * dt), player: player.position.toArray().map(round), bot: p.toArray().map(round),
+          state: b.goal, exitRoute: b._doorExit === b.moveTarget && !!b.moveTarget,
+          temporaryPlayer: !!nav.portalAgent, firstRouteChange: changed[i],
+        };
+      }
+      for (let j = 0; j < i; j++) minPeer = Math.min(minPeer, gap(p, bots[j].position));
+    }
+    const previous = nav.portalAgent;
+    nav.update(dt);
+    if (nav.portalAgent && nav.portalAgent !== previous) reservations++;
+    physics.step(dt);
+  }
+  assert.equal(input.down.size, 0);
+  if (patrol) {
+    // The reservation must expire on leaving the opening or changing floors.
+    assert(hadDoor, label);
+    assert(reservations <= 2 * bots.length, label + ' repeatedly created the player obstacle (' + reservations + ')');
+    if (mode === 'spawn') player.position.y += 3.4;
+    else player.position.copy(at(8));
+    game.time += dt;
+    game.frame++;
+    for (const b of bots) b.update(dt);
+    nav.update(dt);
+    assert(bots.every(b => b._passDoor !== door));
+    assert(!nav.portalAgent, 'unexpected player reservation after departure');
+  }
+
+  const invalidPath = patrol ? !changed.some(t => t !== null)
+    : arrivals.includes(null) || changed.some(t => t !== null);
+  if (minPlayer < -0.005 || minPeer < -0.005 || held || invalidPath) {
+    failures.push({ label, arrivals, changed, playerMm: round(minPlayer * 1000),
+      peerMm: round(minPeer * 1000), overlaps, closest, held });
+  }
+}
+try {
+  for (const mode of ['fixed', 'release', 'spawn', 'replan']) {
+    for (const cmd of commands) for (const shift of [null, -1, 0, 1]) replay(cmd, shift, mode);
+  }
+  // With one long crowd step, an approaching bot can cross the stationary
+  // player's footprint before the navigation response is visible.
+  replay({ ...commands[0], side: 'KeyD', sideLength: 4 }, 0, 'release', 1);
+} finally {
+  Math.random = random;
+}
+assert.deepEqual(failures, []);
+console.log('33 doorway checks passed with fixed routes and patrols at 30 and 120 Hz.');
