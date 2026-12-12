@@ -63,7 +63,13 @@ function sleevePatch(mesh, arm, shoulder, rim) {
 export function prepareSleeves(fp) {
   const { bones } = fp.mesh.skeleton;
   const sides = [fp.ik.L, fp.ik.R];
+  // Older rigs without the forearm twist weights keep the ordinary sleeve solve.
+  const cuff = bones.findIndex(b => /^BoneTwist_03\.?L$/.test(b.name));
+  const { boneInverses } = fp.mesh.skeleton;
+  fp.ik.L.cuff = bones[cuff];
+  fp.ik.L.cuffBind = boneInverses[cuff];
   const arms = sides.map(ik => bones.indexOf(ik.up));
+  fp.ik.L.upperBind = boneInverses[arms[0]];
   const shoulders = sides.map(ik => bones.indexOf(ik.up.parent));
   const rims = openRims(fp.mesh.geometry, arms, shoulders);
   for (let i = 0; i < sides.length; i++) {
@@ -147,8 +153,40 @@ function constrainWrist(fp, side, view, sy) {
   const sideLimit = THREE.MathUtils.lerp(0.14, 0.36, relax);
   const bend = THREE.MathUtils.clamp(direction.dot(normal), -flexLimit, flexLimit);
   const lateral = THREE.MathUtils.clamp(direction.dot(across), -sideLimit, sideLimit);
+  aimForearm(bend, lateral);
+}
+
+function aimForearm(bend, lateral) {
   direction.copy(palm).multiplyScalar(Math.sqrt(1 - bend * bend - lateral * lateral))
     .addScaledVector(normal, bend).addScaledVector(across, lateral);
+}
+
+// During the raised RPK return, an ultrawide camera can show the shoulder
+// opening. Move the elbow toward the nearer edge before tucking the rim.
+// The wrist stays fixed. Use the same bend axes as the main wrist solve.
+function guideElbow(sx, sy, length, wideReach, wide) {
+  delta.copy(wrist).addScaledVector(direction, length);
+  axis.set(-1, 0, sx).normalize();
+  const edge = -delta.dot(axis);
+  const floor = (delta.y - sy * delta.z) / Math.sqrt(1 + sy * sy);
+  const down = THREE.MathUtils.smoothstep(edge - floor, -0.05, 0.08) * 0.91 * wide;
+  axis.lerp(preferred.set(0, -1, sy).normalize(), down * 0.27).normalize();
+  // Keep about 6 cm between the elbow and the frame edge. On very
+  // wide screens the shoulder has more room below the hand.
+  const exposure = edge + down * 0.5 * (floor - edge);
+  const amount = THREE.MathUtils.clamp((exposure - 0.059) / length, 0, 0.7)
+    * THREE.MathUtils.smoothstep(wideReach, 0.08, 0.76);
+  const bend = THREE.MathUtils.clamp(direction.dot(normal) + normal.dot(axis) * amount, -0.64, 0.64);
+  const lateral = THREE.MathUtils.clamp(direction.dot(across) + across.dot(axis) * amount, -0.36, 0.36);
+  aimForearm(bend, lateral);
+  return down;
+}
+
+// The cloth crosses from the upper arm to the first forearm twist bone.
+// Sample their rotations relative to the bind pose after the proposed swing.
+function clothRotation(out, view, bone, bind, swing) {
+  armView.multiplyMatrices(view, bone.matrixWorld).multiply(bind);
+  return out.setFromRotationMatrix(rotation.extractRotation(armView)).premultiply(swing);
 }
 
 // The gloves are independently animated. Solve from each fixed wrist back
@@ -197,6 +235,9 @@ function poseArm(fp, side, camera, weight, wideReach = 0) {
   direction.lerp(preferred, 0.52 * (1 - weight)).normalize();
   const sy = 1 / camera.projectionMatrix.elements[5];
   constrainWrist(fp, side, view, sy);
+  const sx = wideReach ? 1 / camera.projectionMatrix.elements[0] : 0;
+  const wide = THREE.MathUtils.smoothstep(sx, 1.7, 2.48);
+  const down = wideReach ? guideElbow(sx, sy, b, wideReach, wide) : 0;
   foreSwing.setFromUnitVectors(fore, direction);
   delta.copy(wrist).addScaledVector(direction, b);
   // Move the shoulder with the elbow when the upper arm would fold.
@@ -210,9 +251,10 @@ function poseArm(fp, side, camera, weight, wideReach = 0) {
     preferred.set(-0.76, -1, 1);
     // On an ultrawide, carry the shoulder back towards the eye so the
     // final rim correction doesn't have to lengthen the upper arm.
-    if (wideReach) preferred.lerp(axis.set(-0.40, 0, 1), wideReach);
+    if (wideReach) preferred.lerp(axis.set(-0.40, -down, 1), wideReach);
   } else preferred.set(0.55, -0.32, 1);
   reach.lerp(preferred.normalize(), lift * (support ? 0.94 : 0.84)).normalize();
+  if (wideReach) reach.lerp(direction, wideReach * (0.42 - 0.34 * wide)).normalize();
   const cosFlex = reach.dot(direction);
   const limited = THREE.MathUtils.clamp(cosFlex, -0.58, 0.94);
   if (limited !== cosFlex) {
@@ -222,9 +264,19 @@ function poseArm(fp, side, camera, weight, wideReach = 0) {
   upperSwing.setFromUnitVectors(upper, reach);
   if (wideReach) {
     // Let the upper sleeve follow the raised glove around its own axis.
-    // The counter-rotation below keeps the forearm and fingers in place.
+    // Match the residual twist at the elbow during the high part of the
+    // reach. A reversal can turn the cuff back in the opposite direction.
     const roll = (fp.variant ? 65 : 125) * THREE.MathUtils.DEG2RAD;
     upperSwing.premultiply(local.setFromAxisAngle(reach, -wideReach * roll));
+    const gain = 0.83 * THREE.MathUtils.smoothstep(wideReach, 0.37, 1);
+    if (gain && ik.upperBind && ik.cuffBind) {
+      clothRotation(basis, view, ik.up, ik.upperBind, upperSwing);
+      clothRotation(local, view, ik.cuff, ik.cuffBind, foreSwing);
+      local.multiply(basis.invert());
+      const twist = local.x * reach.x + local.y * reach.y + local.z * reach.z;
+      const angle = 2 * Math.atan2(twist * Math.sign(local.w), Math.abs(local.w));
+      upperSwing.premultiply(local.setFromAxisAngle(reach, THREE.MathUtils.clamp(angle, -1, 1) * gain));
+    }
   }
 
   // Reassemble the chain from the wrist using rotations only. Swing the
