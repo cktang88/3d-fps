@@ -1,7 +1,7 @@
 // node --test tools/perf/lod_persistence.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BoxGeometry } from 'three';
+import { BoxGeometry, PlaneGeometry } from 'three';
 
 // Drive the public LOD paths while controlling idle time and transaction commits.
 async function fixture(t, name, idle = true) {
@@ -118,6 +118,26 @@ test('fallback timer retries aborted transactions and clone failures on the next
   await lod.lodCacheLoad();
   assert.deepEqual(add(42, 32, 1), original);
   assert.equal(lod.lodStats.cacheHits, 1);
+});
+
+test('cached reductions follow group boundaries, independent of the material slots', async t => {
+  const { lod, run } = await fixture(t, 'group-layout');
+  function reduce(split, slot = 0) {
+    const g = new PlaneGeometry(1, 1, 16, 16);
+    g.addGroup(0, split, slot);
+    g.addGroup(split, g.index.count - split, 1);
+    return lod.simplifiedGeometry(g, 100, 0.1);
+  }
+  const original = reduce(384);
+  lod.lodCacheSave();
+  run().commit();
+  await lod.lodCacheLoad();
+  reduce(1152);
+  assert.equal(lod.lodStats.cacheHits, 0, 'different ranges reused old triangles');
+  const same = reduce(384, 2);
+  assert.equal(lod.lodStats.cacheHits, 1);
+  assert.deepEqual(same.index.array, original.index.array);
+  assert.equal(same.groups[0].materialIndex, 2);
 });
 
 test('LOD startup shares one deadline across opening and both reads, ignoring late results', async t => {

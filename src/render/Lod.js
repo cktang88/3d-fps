@@ -24,7 +24,11 @@ function contentKey(pos, index, groups, maxTris, error, attributes) {
       h2 = Math.imul(h2 ^ (data[i] >>> 7), 2246822507);
     }
   }
-  return `${(h1 >>> 0).toString(36)}.${(h2 >>> 0).toString(36)}.${pos.length}.${index.length}.${groups.length}.${maxTris}.${error}`;
+  // Each group is reduced separately. Preserve existing keys for ungrouped props
+  // and full meshes. Material slots are reapplied from the current source.
+  const ranges = groups.length > 1 || (groups.length === 1 && (groups[0].start !== 0 || groups[0].count !== index.length))
+    ? groups.map(g => g.start + ':' + g.count).join(',') : groups.length;
+  return `${(h1 >>> 0).toString(36)}.${(h2 >>> 0).toString(36)}.${pos.length}.${index.length}.${ranges}.${maxTris}.${error}`;
 }
 const idbReq = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 /** Load cached LOD index buffers (call before building content; never throws, gives up after 1.5 s). */
