@@ -47,6 +47,12 @@ test('overlapping skyline effects return cleanly to the precompiled scene withou
     step();
     assert.ok(sky.flareLight.intensity > 0);
     assert.ok(sky.flares.every(f => f.chute.visible && f.halo.material.opacity > 0));
+    for (const f of sky.flares) {
+      // From the east lane the old source outgrew the entire parachute.
+      assert.ok(f.core.scale.x < f.chute.geometry.parameters.radius);
+      assert.ok(f.halo.scale.x < 18 && f.halo.material.opacity < 0.15);
+      assert.ok(f.core.material.color.r > f.core.material.color.b * 2);
+    }
     for (const f of sky.flares) f.t = f.burn;
     step();
     assert.equal(sky.flares.length, 0);

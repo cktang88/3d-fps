@@ -29,7 +29,7 @@ export class DistantBattle {
     this._buildGlow();
     const glow = glowTex(), smoke = smokeAtlas();
     this.flashes = new AmbParticles(this.scene, { max: 64, texture: glow, additive: true, fogScale: 0.11, nearFade: 0, renderOrder: 4 });
-    this.tracers = new AmbParticles(this.scene, { max: 700, texture: glow, additive: true, stretch: 0.055, fogScale: 0.1, nearFade: 0, renderOrder: 5 });
+    this.tracers = new AmbParticles(this.scene, { max: 700, texture: glow, additive: true, stretch: 0.023, fogScale: 0.1, nearFade: 0, renderOrder: 5 });
     this.fireballs = new AmbParticles(this.scene, { max: 120, texture: smoke, atlas: 4, additive: true, fogScale: 0.13, nearFade: 0, renderOrder: 5 });
     // Pre-rendered explosion flipbook (texture swapped in by Ambience.init once loaded).
     this.blasts = new AmbParticles(this.scene, { max: 48, texture: smoke, atlas: 4, flipbook: true, fogScale: 0.12, nearFade: 0, renderOrder: 4 });
@@ -187,14 +187,15 @@ export class DistantBattle {
     const el = aa ? rand(0.5, 1.15) : rand(0.08, 0.22);
     const towards = aa ? az + Math.PI + rand(-1.4, 1.4) : az + Math.PI / 2 * (Math.random() < 0.5 ? -1 : 1) + rand(-0.4, 0.4);
     const count = (aa ? rand(18, 45) : rand(10, 24)) | 0, rate = rand(9, 15), speed = aa ? rand(240, 320) : rand(200, 260);
-    const sweep = rand(-0.25, 0.25), green = Math.random() < 0.15;
-    const col = green ? [2.2, 10, 2.6] : [12, 2.8, 0.8];
+    // Keep distant streaks thin and in the same warm palette as the horizon.
+    const sweep = rand(-0.25, 0.25), warmth = rand(0.42, 0.68);
+    const col = [3.6, 3.6 * warmth, 1.1];
     for (let i = 0; i < count; i++) {
       if (i % 4 !== 0 && !aa) continue; // only every 4th round is a tracer in ground fire
       this._schedule(i / rate, () => {
         const h = towards + sweep * (i / count) + rand(-0.02, 0.02), e = el + rand(-0.03, 0.03);
         const v = new THREE.Vector3(Math.cos(h) * Math.cos(e), Math.sin(e), Math.sin(h) * Math.cos(e)).multiplyScalar(speed);
-        this.tracers.spawn({ x: origin.x, y: origin.y, z: origin.z, vx: v.x, vy: v.y, vz: v.z, life: rand(2.2, 3.4), size0: 1.5, alpha: 1, color: col, gravity: 9.8 });
+        this.tracers.spawn({ x: origin.x, y: origin.y, z: origin.z, vx: v.x, vy: v.y, vz: v.z, life: rand(2.2, 3.4), size0: 0.58, alpha: 0.7, color: col, gravity: 9.8 });
       });
     }
     if (Math.random() < 0.6) this.amb.audio.crackle(origin, Math.min(30, count), rate);
@@ -315,10 +316,12 @@ export class DistantBattle {
         const sw = Math.sin(f.t * 1.1 + f.sway) * 0.18;
         f.core.position.set(Math.sin(sw) * 6, -Math.cos(sw) * 6 + 6, 0);
         f.chute.rotation.z = sw * 0.5;
-        f.core.scale.setScalar(4 + b * 2);
-        f.core.material.color.setRGB(9 * b, 8.2 * b, 6.8 * b);
-        f.halo.scale.setScalar(55 + 10 * b);
-        f.halo.material.opacity = 0.45 * b;
+        // A large HDR sprite clips to a white disc against the clouds.
+        // Keep the source smaller than the canopy and let bloom soften it.
+        f.core.scale.setScalar(0.85 + b * 0.35);
+        f.core.material.color.setRGB(4 * b, 2.4 * b, 1.2 * b);
+        f.halo.scale.setScalar(12 + 4 * b);
+        f.halo.material.opacity = 0.12 * b;
         f.halo.position.copy(f.core.position);
         f.trailAcc += dt * 2.6 * ctx.particleScale;
         f.trailAcc = Number.isFinite(f.trailAcc) ? Math.min(f.trailAcc, 8) : 0;
