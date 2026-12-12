@@ -1,0 +1,11 @@
+{
+  "tag": "rosterSlices",
+  "match": false, "fresh": true, "w": 478, "h": 269,
+  "bootSettings": {
+    "quality": 0, "qualityAuto": false, "adaptiveQuality": false, "dynamicRes": false,
+    "upscaling": "off", "upscalingAuto": false, "renderScale": 1,
+    "loadout": { "primary": "m4", "secondary": "p226", "attachments": {} },
+    "botCount": 8
+  },
+  "scriptFile": "tools/qa/suites/perf_roster_slices.script.js"
+}

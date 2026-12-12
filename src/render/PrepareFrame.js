@@ -385,6 +385,47 @@ function drawActors(game, { scene, camera, rt }) {
   }
 }
 
+// A hidden tab or a busy compositor can withhold animation callbacks.
+// Whichever wakes us first must retire the other callback and abort hook.
+function yieldLaunch(signal, frame = false) {
+  signal?.throwIfAborted();
+  return new Promise(resolve => {
+    let id;
+    const resume = () => {
+      clearTimeout(timer);
+      if (id != null) cancelAnimationFrame(id);
+      signal?.removeEventListener('abort', resume);
+      resolve();
+    };
+    const timer = setTimeout(resume, frame ? 32 : 0);
+    if (frame && typeof requestAnimationFrame === 'function') id = requestAnimationFrame(resume);
+    signal?.addEventListener('abort', resume, { once: true });
+  });
+}
+
+// Keep the complete actor as the smallest cancellation unit. Each completed
+// step is owned by Match and can be released safely by Match.abandon().
+export function assembleRoster(game, steps, signal, deadline) {
+  const r = game.renderer?.renderer, epoch = r?.info;
+  const batch = () => {
+    const until = performance.now() + 4;
+    while (!steps.next().done) {
+      if (performance.now() >= until) return true;
+    }
+  };
+  if (!batch()) return;
+  return (async () => {
+    do {
+      await yieldLaunch(signal, true);
+      signal.throwIfAborted();
+      if (document.hidden || game.recovery?.blocked || r?.info !== epoch || r?.getContext?.().isContextLost()) {
+        throw new DOMException('Launch interrupted', 'AbortError');
+      }
+      if (performance.now() >= deadline) throw new DOMException('Match setup timed out', 'TimeoutError');
+    } while (watchPreparation(game, 'rosterSetup', batch));
+  })();
+}
+
 // Load only this round's props, before a bot first comes into view. A solo
 // session and unused loadouts should consume no additional GPU memory.
 export function prepareRoster(game, signal, deadline = Infinity) {
@@ -409,16 +450,7 @@ export function prepareRoster(game, signal, deadline = Infinity) {
       if (performance.now() >= deadline) throw new DOMException('Match uploads timed out', 'TimeoutError');
     };
     do {
-      signal?.throwIfAborted();
-      await new Promise(resolve => {
-        const resume = () => {
-          clearTimeout(timer);
-          signal?.removeEventListener('abort', resume);
-          resolve();
-        };
-        const timer = setTimeout(resume, 0);
-        signal?.addEventListener('abort', resume, { once: true });
-      });
+      await yieldLaunch(signal);
       check();
     } while (watchPreparation(game, 'rosterSetup', batch));
     // Skip optional work close to the Play deadline. Reserve time for

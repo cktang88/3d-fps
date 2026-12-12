@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { requestForegroundDetail } from '../render/ForegroundDetail.js';
 import { Renderer } from '../render/Renderer.js';
-import { prepareFrame, prepareLoadout, prepareRoster, prepareStreamedProps, viewShadowCasters, waitForUploads } from '../render/PrepareFrame.js';
+import { assembleRoster, prepareFrame, prepareLoadout, prepareRoster, prepareStreamedProps, viewShadowCasters, waitForUploads } from '../render/PrepareFrame.js';
 import { Effects } from '../render/Effects.js';
 import { Perf } from '../render/Perf.js';
 import { watchPreparation } from '../render/FrameStalls.js';
@@ -520,10 +520,17 @@ export class Game {
       throw error;
     };
     try {
-      const uploads = watchPreparation(this, 'rosterSetup', () => {
-        this.match.start(modeKey);
+      // Only a cancellable menu launch can yield during actor construction.
+      // The benchmark and direct simulation calls use synchronous assembly.
+      const schedule = signal && modeKey !== 'range' && this.paused && !this.started && !this._benchRunning
+        ? steps => assembleRoster(this, steps, signal, deadline) : undefined;
+      const upload = () => {
         check();
         return prepareRoster(this, signal, deadline);
+      };
+      const uploads = watchPreparation(this, 'rosterSetup', () => {
+        const pending = this.match.start(modeKey, schedule);
+        return pending?.then ? pending.then(() => watchPreparation(this, 'rosterSetup', upload)) : upload();
       });
       const activate = () => {
         check();
@@ -583,12 +590,14 @@ export class Game {
     bot.spareModel.root.visible = false;
     // Three visits invisible subtrees during every world matrix update.
     // Bot.spawn attaches the spare when it becomes the live model.
+    // Register both models before any material or scene hook can fail so
+    // cancellation and errors can release their owned geometry and skeletons.
+    this.bots.push(bot);
+    this.actors.push(bot);
     this.renderer.scene.add(bot.model.root);
     for (const { root } of [bot.model, bot.spareModel]) {
       root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.materials.applyIndoor(m); });
     }
-    this.bots.push(bot);
-    this.actors.push(bot);
     return bot;
   }
 
@@ -910,7 +919,7 @@ export class Game {
       this.hud.prompt('');
     }
     if (inp.justReleased('scoreboard')) this.hud.scoreboard(false);
-    // The next roster exists, but uploads can still be cancelled. Leave
+    // Assembly and uploads can be cancelled between batches. Leave
     // both the match clock and its first presented pose untouched.
     if (this.match?.state === 'preparing') { inp.endFrame(); return; }
 

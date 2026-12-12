@@ -45,7 +45,16 @@ export class Match {
     this.streak = 0;
   }
 
-  start(key) {
+  start(key, schedule) {
+    const steps = this._assemble(key);
+    // The menu can pause between actors. Live practice resets and immediate
+    // restarts consume the same steps in order, without a task boundary.
+    if (schedule) return schedule(steps);
+    while (!steps.next().done) { /* synchronous start */ }
+    this.state = 'live';
+  }
+
+  *_assemble(key) {
     const g = this.game, def = MODES[key];
     const mode = g.mode;
     const restartingRange = key === 'range' && !!mode.range;
@@ -60,24 +69,25 @@ export class Match {
     mode.control = key === 'control' ? this.beginControl() : null;
     if (!mode.control && this.controlRing) this.controlRing.visible = false;
     this._clearRoster();
+    yield;
     g.player.team = 0;
     g.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     // Bound the numeric team size before FFA adds one, even for settings supplied outside the menu.
     const count = Math.max(1, Math.min(8, Math.round(g.settings.botCount) || 1));
     if (def.teams) {
-      for (let i = 0; i < count - 1; i++) g.addBot(0);
-      for (let i = 0; i < count; i++) g.addBot(1);
+      for (let i = 0; i < count - 1; i++) { g.addBot(0); yield; }
+      for (let i = 0; i < count; i++) { g.addBot(1); yield; }
     } else if (!mode.range) {
-      for (let i = 0; i < count + 1; i++) g.addBot(10 + i); // unique teams
+      for (let i = 0; i < count + 1; i++) { g.addBot(10 + i); yield; } // unique teams
     }
     // A rematch starts with clean spawn history, even if the last round ended within seconds.
     this.combat.length = 0;
     for (const strip of Object.values(g.level.spawns)) for (const slot of strip) slot.lastUsed = -Infinity;
     // A leftover position from the last round must not influence deployment.
     g.player.alive = false;
-    for (const b of g.bots) g.spawnBot(b);
+    for (const b of g.bots) { g.spawnBot(b); yield; }
     g.spawnPlayer();
-    this.state = 'live';
+    yield;
     this.streak = 0;
     this.firstBlood = false;
     this._warned = false;
