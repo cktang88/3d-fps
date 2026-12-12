@@ -5,37 +5,71 @@ import { init, importNavMesh, Raw } from '@recast-navigation/core';
 import { Bot } from '../../src/game/bots/Bot.js';
 import { Navigation } from '../../src/game/bots/Navigation.js';
 
-test('changing bot speed and radius reuses Detour agent parameters', async () => {
+async function loadNavigation(t) {
   await init();
   const data = await readFile(new URL('../../public/assets/nav/level.bin', import.meta.url));
   const nav = new Navigation({});
   nav._init(importNavMesh(new Uint8Array(data)).navMesh);
-  try {
-    const bot = new Bot({ nav, time: 0, mode: {} }, 0);
-    const point = nav.closest({ x: 0, y: 0, z: 4 });
-    const agent = bot.agent = nav.addAgent(point);
-    bot.spawn(point, 0);
-    bot.thinkTimer = bot.perceiveTimer = Infinity;
-    bot.goal = 'investigate';
-
-    // The first read wraps the agent's own parameter block. Any additional
-    // entries after the loop represent WASM allocations held by the binding.
-    const initial = agent.parameters();
-    const blocks = () => Object.keys(Raw.Module.getCache(Raw.Module.dtCrowdAgentParams)).length;
-    const before = blocks();
-    for (let i = 0; i < 64; i++) {
-      bot.crouch = i % 2;
-      const radius = bot.crouch ? 0.36 : 0.4;
-      const maxSpeed = bot.crouch ? 1.5 : 3.3 * bot.weapon.stats.mobility;
-      nav.agentRadius = () => radius;
-      bot.update(1 / 60);
-      nav.update(1 / 60);
-      assert.deepEqual(agent.parameters(), { ...initial, radius: Math.fround(radius), maxSpeed: Math.fround(maxSpeed) });
-    }
-    assert.equal(blocks(), before, 'retained extra WASM parameter blocks during play');
-  } finally {
-    nav.crowd.destroy();
+  t.after(() => {
+    nav._destroyCrowd();
+    // The standalone level query owns its underlying Detour query too.
     nav.query.destroy();
+    Raw.destroy(nav.query.raw);
+    Raw.destroy(nav.query.defaultFilter.raw);
     nav.navMesh.destroy();
+  });
+  return nav;
+}
+
+const blocks = type => Object.keys(Raw.Module.getCache(type)).length;
+
+test('changing bot speed and radius reuses Detour agent parameters', async t => {
+  const nav = await loadNavigation(t);
+  const bot = new Bot({ nav, time: 0, mode: {} }, 0);
+  const point = nav.closest({ x: 0, y: 0, z: 4 });
+  const agent = bot.agent = nav.addAgent(point);
+  bot.spawn(point, 0);
+  bot.thinkTimer = bot.perceiveTimer = Infinity;
+  bot.goal = 'investigate';
+
+  // The first read wraps the agent's own parameter block. Any additional
+  // entries after the loop represent WASM allocations held by the binding.
+  const initial = agent.parameters();
+  const before = blocks(Raw.Module.dtCrowdAgentParams);
+  let radius;
+  nav.agentRadius = () => radius;
+  // Alternate a speed-only change and a radius-only change.
+  for (let i = 0; i < 64; i++) {
+    bot.crouch = i % 4 === 1 || i % 4 === 2 ? 1 : 0;
+    radius = i % 4 < 2 ? 0.4 : 0.36;
+    const maxSpeed = bot.crouch ? 1.5 : 3.3 * bot.weapon.stats.mobility;
+    bot.update(1 / 60);
+    nav.update(1 / 60);
+    assert.deepEqual(agent.parameters(), { ...initial, radius: Math.fround(radius), maxSpeed: Math.fround(maxSpeed) });
   }
+  assert.equal(blocks(Raw.Module.dtCrowdAgentParams), before, 'retained extra WASM parameter blocks during play');
+});
+
+test('rematches release temporary agent parameters, crowd query wrappers and filters', async t => {
+  const nav = await loadNavigation(t);
+  const point = nav.closest({ x: 0, y: 0, z: 4 });
+  const { dtCrowdAgentParams, NavMeshQuery, dtQueryFilter } = Raw.Module;
+  const counts = () => [dtCrowdAgentParams, NavMeshQuery, dtQueryFilter].map(blocks);
+  const before = counts();
+  for (let i = 0; i < 32; i++) {
+    // Leave the agent's embedded parameters unread so only standalone allocations count.
+    const agents = Array.from({ length: 15 }, () => nav.addAgent(point));
+    assert.equal(nav.crowd.getActiveAgentCount(), agents.length);
+    for (const agent of agents) {
+      assert.equal(nav.crowd.getAgent(agent.agentIndex), agent);
+      assert(agent.requestMoveTarget(point));
+    }
+    nav.update(1 / 60);
+    for (const agent of agents) nav.removeAgent(agent);
+    const previous = nav.crowd;
+    nav.resetCrowd();
+    assert.notEqual(nav.crowd, previous);
+    assert.equal(nav.crowd.getActiveAgentCount(), 0);
+  }
+  assert.deepEqual(counts(), before);
 });

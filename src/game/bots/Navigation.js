@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { init as recastInit, NavMeshQuery, Crowd, importNavMesh, exportNavMesh } from '@recast-navigation/core';
+import {
+  init as recastInit, NavMeshQuery, Crowd, CrowdAgent, crowdAgentParamsDefaults, Raw, importNavMesh, exportNavMesh,
+} from '@recast-navigation/core';
 import { threeToSoloNavMesh } from '@recast-navigation/three';
 
 /** Recast navmesh (generated at load from level geometry) + Detour crowd for bot movement. */
@@ -52,8 +54,20 @@ export class Navigation {
   // Called after the old roster is detached. Removing individual agents
   // leaves pending path requests and local avoidance state in Detour.
   resetCrowd() {
-    this.crowd?.destroy();
+    this._destroyCrowd();
     this.crowd = new Crowd(this.navMesh, { maxAgents: 24, maxAgentRadius: 0.6 });
+  }
+
+  _destroyCrowd() {
+    if (!this.crowd) return;
+    // Recast 0.43.1 allocates a separate filter and query wrapper for each crowd.
+    // Raw.destroy releases those bindings. Calling query.destroy() would also
+    // free the underlying Detour query, which the crowd owns and frees itself.
+    const query = this.crowd.navMeshQuery;
+    Raw.destroy(query.defaultFilter.raw);
+    Raw.destroy(query.raw);
+    this.crowd.destroy();
+    this.crowd = null;
   }
 
   constructor(level) {
@@ -104,12 +118,24 @@ export class Navigation {
   }
 
   addAgent(pos) {
-    return this.crowd.addAgent(pos, {
-      radius: 0.4, height: 1.8, maxAcceleration: 9, maxSpeed: 4.4, // human-like starts/stops/reversals
-      collisionQueryRange: 2.5, pathOptimizationRange: 12, separationWeight: 1.5,
-      updateFlags: 0x1 | 0x2 | 0x4 | 0x8 | 0x10, // anticipate turns, obstacle avoidance, separation, optimize vis, optimize topo
-      obstacleAvoidanceType: 3,
-    });
+    // Crowd.addAgent in 0.43.1 leaves its temporary WASM parameter block allocated.
+    // Detour copies it on insertion, so release it as soon as the agent is registered.
+    const params = new Raw.Module.dtCrowdAgentParams();
+    try {
+      Object.assign(params, crowdAgentParamsDefaults, {
+        radius: 0.4, height: 1.8, maxAcceleration: 9, maxSpeed: 4.4, // human-like starts/stops/reversals
+        collisionQueryRange: 2.5, pathOptimizationRange: 12, separationWeight: 1.5,
+        updateFlags: 0x1 | 0x2 | 0x4 | 0x8 | 0x10, // anticipate turns, obstacle avoidance, separation, optimize vis, optimize topo
+        obstacleAvoidanceType: 3,
+      });
+      const index = this.crowd.raw.addAgent([pos.x, pos.y, pos.z], params);
+      if (index < 0) throw new Error('Could not add crowd agent');
+      const agent = new CrowdAgent(this.crowd, index);
+      this.crowd.agents[index] = agent;
+      return agent;
+    } finally {
+      Raw.destroy(params);
+    }
   }
 
   removeAgent(agent) { this.crowd.removeAgent(agent); }
