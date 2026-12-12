@@ -7,14 +7,15 @@ import { BoxGeometry } from 'three';
 async function fixture(t, name, idle = true) {
   const lod = await import('../../src/render/Lod.js?' + name);
   await lod.lodReady;
-  const db = new Map(), tasks = [], writes = [];
+  const db = new Map(), tasks = [], writes = [], connections = [];
   const clock = { now: 0, cost: 0, fail: false };
   const request = result => {
     const req = { result };
     queueMicrotask(() => req.onsuccess());
     return req;
   };
-  const connection = { transaction(table, mode) {
+  const connection = { close() { this.closed = true; }, transaction(table, mode) {
+    if (this.closed) { this.reused = true; throw new Error('closed'); }
     assert.equal(table, 'idx');
     if (mode === 'readonly') return { objectStore: () => ({
       getAllKeys: () => request([...db.keys()]), getAll: () => request([...db.values()]),
@@ -33,7 +34,11 @@ async function fixture(t, name, idle = true) {
     writes.push(tx);
     return tx;
   } };
-  globalThis.indexedDB = { open: () => request(connection) };
+  globalThis.indexedDB = { open() {
+    const handle = { ...connection };
+    connections.push(handle);
+    return request(handle);
+  } };
   if (idle) globalThis.requestIdleCallback = fn => tasks.push(fn);
   t.after(() => { delete globalThis.indexedDB; delete globalThis.requestIdleCallback; });
   t.mock.method(performance, 'now', () => clock.now);
@@ -50,7 +55,7 @@ async function fixture(t, name, idle = true) {
     tasks.shift()(idle ? { timeRemaining: () => remaining, didTimeout: remaining === 0 } : undefined);
     return writes.at(-1);
   }
-  return { lod, add, run, db, tasks, writes, clock };
+  return { lod, add, run, db, tasks, writes, clock, connections };
 }
 
 test('a cold load yields between bounded LOD cache transactions', async t => {
@@ -166,4 +171,41 @@ test('LOD startup shares one deadline across opening and both reads, ignoring la
   await flush();
   assert.equal(closed, 2, 'late open leaked its database connection');
   assert.equal(reads.length, 2, 'late open started a new transaction');
+
+  const interrupted = lod.lodCacheLoad();
+  open.onsuccess();
+  await flush();
+  connection.onversionchange?.();
+  reads[2].onsuccess();
+  reads[3].onsuccess();
+  await interrupted;
+  lod.cachedPropIndices(Uint32Array.of(0, 1, 2), Float32Array.of(1, 0, 0), Float32Array.of(0), () => []);
+  lod.lodCacheSave();
+  assert.equal(saves, 0, 'read published a connection after a version change');
+});
+
+test('version changes finish active writes and retain queued reductions for a compatible reload', async t => {
+  const { lod, add, run, db, tasks, connections } = await fixture(t, 'version');
+  for (let i = 0; i < 14; i++) add(i);
+  lod.lodCacheSave();
+  const active = run();
+  const replacement = add(0, 32, 0.125);
+  connections[0].onversionchange?.();
+  assert.ok(connections[0].closed);
+  active.commit();
+  assert.equal(db.size, 12);
+  assert.equal(tasks.length, 0, 'commit queued another write after close');
+
+  await lod.lodCacheLoad();
+  lod.lodCacheSave();
+  connections[1].onversionchange?.();
+  assert.ok(connections[1].closed);
+  tasks.shift()({ didTimeout: true });
+  assert.ok(!connections[1].reused, 'idle callback tried to write to a closed database');
+
+  await lod.lodCacheLoad();
+  lod.lodCacheSave();
+  run().commit();
+  assert.equal(db.size, 14);
+  assert.deepEqual(db.get(active.pending.keys().next().value), replacement);
 });

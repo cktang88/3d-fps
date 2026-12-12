@@ -40,10 +40,19 @@ export async function lodCacheLoad() {
       timer = setTimeout(() => reject(new Error('LOD cache timeout')), 1500);
     });
     db = await Promise.race([opening, deadline]);
+    // Another tab may upgrade or delete the cache during a load or save.
+    // close() lets open transactions finish but forbids starting new ones.
+    let closing = false;
+    db.onversionchange = () => {
+      closing = true;
+      if (_idb.db === db) _idb.db = null;
+      db.close();
+    };
     tx = db.transaction('idx', 'readonly');
     const st = tx.objectStore('idx');
     const reads = Promise.all([st.getAllKeys(), st.getAll()].map(idbReq));
     const [keys, vals] = await Promise.race([reads, deadline]);
+    if (closing) return;
     if (_idb.db && _idb.db !== db) _idb.db.close();
     _idb.db = db;
     keys.forEach((k, i) => _idb.map.set(k, vals[i]));
@@ -70,6 +79,8 @@ export function lodCacheSave() {
 }
 
 function saveBatch(deadline) {
+  // A version change may have detached the database since scheduling.
+  if (!_idb.db) { _idb.saving = false; return; }
   const batch = [];
   const budget = deadline && !deadline.didTimeout ? Math.min(1, deadline.timeRemaining() - 0.5) : 1;
   const end = performance.now() + budget;
