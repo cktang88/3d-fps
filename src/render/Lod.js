@@ -272,6 +272,72 @@ function proxyMaterial(side) {
 const _mergedCache = new WeakMap();
 const matNear = (a, b) => a.elements.every((v, i) => Math.abs(v - b.elements[i]) < 1e-5);
 
+// The simplifier changes only the index. Pack each referenced vertex once while merging,
+// without duplicating every part's joint data or rewriting the shared source attributes.
+function mergeShadowParts(root, parts, skinned, maxTris, error) {
+  const total = parts.reduce((s, m) => s + triCount(m.geometry), 0);
+  const inv = skinned ? null : new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const pieces = parts.map(m =>
+    simplifiedGeometry(m.geometry, Math.max(12, Math.round(maxTris * triCount(m.geometry) / total)), error));
+  if (skinned && pieces.some(({ attributes: a }) => a.skinIndex?.itemSize !== 4 || a.skinWeight?.itemSize !== 4
+    || a.skinIndex.count !== a.position.count || a.skinWeight.count !== a.position.count)) return null;
+  const n = pieces.reduce((sum, g) => sum + g.attributes.position.count, 0);
+  const map = new Uint32Array(n);
+  const Index = n < 65536 ? Uint16Array : Uint32Array;
+  const index = new Index(pieces.reduce((sum, g) => sum + (g.index || g.attributes.position).count, 0));
+  const positions = new Float32Array(3 * n);
+  const point = new THREE.Vector3(), transform = new THREE.Matrix4();
+  let vertex = 0, at = 0, count = 0;
+  for (let j = 0; j < pieces.length; j++) {
+    const s = pieces[j], p = s.attributes.position;
+    if (inv) transform.multiplyMatrices(inv, parts[j].matrixWorld);
+    for (let i = 0; i < p.count; i++) {
+      // Preserve the previous Float32 conversion before the root-space transform.
+      point.set(Math.fround(p.getComponent(i, 0)), Math.fround(p.getComponent(i, 1)), Math.fround(p.getComponent(i, 2)));
+      if (inv) point.applyMatrix4(transform);
+      point.toArray(positions, 3 * (vertex + i));
+    }
+    // One-based offsets let zero mark an unreferenced vertex. Keep triangle order.
+    const src = s.index?.array;
+    for (let i = 0, len = src?.length ?? p.count; i < len; i++) {
+      const from = vertex + (src ? src[i] : i);
+      if (!map[from]) map[from] = ++count;
+      index[at++] = map[from] - 1;
+    }
+    vertex += p.count;
+  }
+
+  // Keep the original caster bounds even where the simplifier removed an extremal vertex.
+  const geo = new THREE.BufferGeometry();
+  geo.boundingBox = new THREE.Box3().setFromArray(positions);
+  const center = geo.boundingBox.getCenter(new THREE.Vector3());
+  const packed = new Float32Array(3 * count);
+  let radiusSq = 0;
+  for (let i = 0; i < n; i++) {
+    point.fromArray(positions, 3 * i);
+    radiusSq = Math.max(radiusSq, center.distanceToSquared(point));
+    if (map[i]) point.toArray(packed, 3 * (map[i] - 1));
+  }
+  geo.boundingSphere = new THREE.Sphere(center, Math.sqrt(radiusSq));
+  geo.setAttribute('position', new THREE.BufferAttribute(packed, 3));
+
+  if (skinned) for (const key of ['skinIndex', 'skinWeight']) {
+    const arr = new Float32Array(4 * count);
+    let offset = 0;
+    for (const s of pieces) {
+      const a = s.attributes[key];
+      for (let i = 0; i < a.count; i++) {
+        const out = map[offset + i] - 1;
+        if (out < 0) continue;
+        for (let c = 0; c < 4; c++) arr[4 * out + c] = a.getComponent(i, c);
+      }
+      offset += a.count;
+    }
+    geo.setAttribute(key, new THREE.BufferAttribute(arr, 4));
+  }
+  return geo.setIndex(new THREE.BufferAttribute(index, 1));
+}
+
 /**
  * One merged, simplified shadow caster for a whole object (e.g. a bot = ~11 skinned parts, or a 10-part gun):
  * N shadow draw calls -> 1. Rigid meshes are merged in `root` space; skinned meshes that share a skeleton,
@@ -301,33 +367,13 @@ export function addMergedShadowProxy(root, maxTris, error = 0.02) {
   }
   const parts = sk || (rigid.length >= 2 ? rigid : null);
   if (!parts) return null;
-  const total = parts.reduce((s, m) => s + triCount(m.geometry), 0);
   let per = _mergedCache.get(parts[0].geometry);
   if (!per) _mergedCache.set(parts[0].geometry, (per = new Map()));
   const key = maxTris + '|' + error + '|' + parts.map((m) => m.geometry.uuid).join(',');
   let geo = per.get(key);
   if (!geo) {
-    const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
-    const keep = sk ? ['position', 'skinIndex', 'skinWeight'] : ['position'];
-    const geos = parts.map((m) => {
-      const s = simplifiedGeometry(m.geometry, Math.max(12, Math.round(maxTris * triCount(m.geometry) / total)), error);
-      const g = new THREE.BufferGeometry();
-      for (const k of keep) {
-        const a = s.attributes[k];
-        if (!a) return null;
-        // De-interleave / de-quantize so mergeGeometries can concatenate.
-        const arr = new Float32Array(a.count * a.itemSize);
-        for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) arr[i * a.itemSize + c] = a.getComponent(i, c);
-        g.setAttribute(k, new THREE.BufferAttribute(arr, a.itemSize));
-      }
-      g.setIndex(new THREE.BufferAttribute(s.index ? new Uint32Array(s.index.array) : Uint32Array.from({ length: s.attributes.position.count }, (_, i) => i), 1));
-      if (!sk) g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
-      return g;
-    });
-    if (geos.includes(null)) return null;
-    geo = mergeGeometries(geos, false);
+    geo = mergeShadowParts(root, parts, !!sk, maxTris, error);
     if (!geo) return null;
-    geo.computeBoundingSphere();
     geo.name = 'mergedShadowProxy';
     per.set(key, geo);
   }
