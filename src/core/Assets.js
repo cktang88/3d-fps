@@ -5,17 +5,54 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 const BASE = './assets/';
 
+// Bound decoded memory and the mip chain before a texture is ever uploaded. Keep fine
+// cutouts and close-up first-person surfaces sharper than general scenery on Low.
+function textureBudget(settings) {
+  if (settings?.quality === 0) return { scenery: 512, prop: 512, detail: 1024 };
+  if (settings?.quality === 1 && settings.qualityAuto === true) return { scenery: 1024, prop: 512, detail: Infinity };
+  return null;
+}
+
+async function fitTexture(texture, limit) {
+  const image = texture.image;
+  if (!image || image.data || !image.width || !image.height || typeof createImageBitmap !== 'function') return;
+  const scale = limit / Math.max(image.width, image.height);
+  if (scale >= 1) return;
+  const options = {
+    resizeWidth: Math.max(1, Math.round(image.width * scale)),
+    resizeHeight: Math.max(1, Math.round(image.height * scale)),
+    resizeQuality: 'medium', premultiplyAlpha: 'none', colorSpaceConversion: 'none',
+  };
+  // WebGL ignores UNPACK_FLIP_Y for ImageBitmap. TextureLoader's standalone maps
+  // need the flip baked in, whereas glTF images already use top-left UVs.
+  if (texture.flipY) options.imageOrientation = 'flipY';
+  let resized;
+  try { resized = await createImageBitmap(image, options); }
+  catch { return; } // A browser without bitmap resizing can still display the original.
+  texture.image = resized;
+  texture.needsUpdate = true;
+  image.close?.();
+}
+
 /** Central asset cache + loading progress. */
 export class Assets {
-  constructor(renderer) {
+  constructor(renderer, settings) {
     this.renderer = renderer;
+    // The initial preset selects source resolution for the lifetime of this asset cache.
+    this.textureBudget = textureBudget(settings);
+    this.reducedTextures = !!this.textureBudget;
     this.manager = new THREE.LoadingManager();
     this.gltf = new GLTFLoader(this.manager);
     this.gltf.setMeshoptDecoder(MeshoptDecoder); // EXT_meshopt_compression (perf: ~3x smaller geometry)
     this.tex = new THREE.TextureLoader(this.manager);
+    // Keep decoded originals out of the browser's HTML image cache on constrained devices.
+    if (this.reducedTextures && typeof createImageBitmap === 'function') {
+      this.bitmaps = new THREE.ImageBitmapLoader(this.manager).setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none' });
+    }
     this.hdr = new HDRLoader(this.manager);
     this.models = {};
     this.textures = {};
+    this.loadingTextures = new Map();
     this.materialsets = {};
     this.onProgress = null;
     this.total = 0;
@@ -32,12 +69,18 @@ export class Assets {
     this.total++;
     try {
       const g = await this.gltf.loadAsync(BASE + path);
+      const budget = this.textureBudget;
+      const limit = path.startsWith('models/props/') ? budget?.prop : budget?.detail;
+      // glTF often binds one image to multiple material slots and cloned textures.
+      // Replace the shared Source once, including the parser's cached copies.
+      const sources = Number.isFinite(limit) ? new Map() : null;
       // Perf: any KHR_materials_transmission material makes three re-render every opaque object into a
       // transmission buffer each frame (2x the world pass draw calls) — two tiny prop glasses did exactly that.
       // Glass becomes plain alpha-blended glass instead (docs/PERF.md).
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
         for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+          if (sources && m) for (const t of Object.values(m)) if (t?.isTexture) sources.set(t.source, t);
           if (!(m?.transmission > 0)) continue;
           m.transmission = 0;
           m.transparent = true;
@@ -46,6 +89,7 @@ export class Assets {
           m.needsUpdate = true;
         }
       });
+      if (sources) await Promise.all(Array.from(sources.values(), (t) => fitTexture(t, limit)));
       this.models[key] = g;
       return g;
     } catch (e) {
@@ -56,9 +100,29 @@ export class Assets {
 
   async texture(path, srgb = true, repeat = true) {
     if (this.textures[path]) return this.textures[path];
+    if (this.loadingTextures.has(path)) return this.loadingTextures.get(path);
+    const pending = this._loadTexture(path, srgb, repeat);
+    this.loadingTextures.set(path, pending);
+    try { return await pending; }
+    finally { this.loadingTextures.delete(path); }
+  }
+
+  async _loadTexture(path, srgb, repeat) {
     this.total++;
     try {
-      const t = await this.tex.loadAsync(BASE + path);
+      let t;
+      if (this.bitmaps) {
+        try {
+          t = new THREE.Texture(await this.bitmaps.loadAsync(BASE + path));
+          t.flipY = false;
+          t.needsUpdate = true;
+        } catch { /* Fall back to the regular HTML decoder. */ }
+      }
+      t ??= await this.tex.loadAsync(BASE + path);
+      if (this.textureBudget) {
+        const limit = path.endsWith('/ColorA.webp') ? this.textureBudget.detail : this.textureBudget.scenery;
+        await fitTexture(t, limit);
+      }
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;
       if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = Math.min(16, this.maxAniso);

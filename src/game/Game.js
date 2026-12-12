@@ -72,7 +72,7 @@ export class Game {
     this.audio = new Audio();
     this.physics = await Physics.create();
     this.perf.mark('physics');
-    this.assets = new Assets(this.renderer.renderer);
+    this.assets = new Assets(this.renderer.renderer, s);
     // Reserve the last portion of the bar for CPU work and shader preparation.
     // The asset count grows while the manifest loads, so keep its progress monotonic.
     let shown = 0;

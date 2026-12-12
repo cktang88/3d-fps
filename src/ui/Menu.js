@@ -265,6 +265,7 @@ export class Menu {
     <div class="card"><h3>Video</h3><div class="opts">
       ${range('fov', 'Field of view', 70, 120, 1)}${range('viewmodelFov', 'Viewmodel FOV', 40, 70, 1)}
       ${sel('quality', 'Quality', [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']])}
+      <span data-texture-notice hidden style="grid-column:1/-1;color:var(--dim);font-size:14px">Reload after the match to apply the new texture resolution.</span>
       ${sel('upscaling', 'Upscaling (FSR 1)', [['off', 'Off'], ['quality', 'Quality'], ['balanced', 'Balanced'], ['performance', 'Performance'], ['dynamic', 'Dynamic']])}
       ${range('sharpness', 'Sharpness', 0, 1, 0.05, (v) => Math.round(v * 100) + '%')}
       <label>Render resolution</label><span class="val resinfo" data-resinfo>${this.resInfo()}</span><span></span>
@@ -343,6 +344,14 @@ export class Menu {
 
   bindPage() {
     const m = this.main, s = this.s, g = this.game;
+    const refreshTextures = () => {
+      const note = m.querySelector('[data-texture-notice]');
+      if (!note || !g.assets) return;
+      const low = s.quality === 0;
+      const autoMedium = s.quality === 1 && s.qualityAuto === true;
+      note.hidden = low ? g.assets.textureBudget?.scenery === 512 : autoMedium || !g.assets.reducedTextures;
+    };
+    refreshTextures();
     const refreshRes = () => { const el = m.querySelector('[data-resinfo]'); if (el) el.textContent = this.resInfo(); };
     m.querySelectorAll('input[data-set]').forEach((el) => {
       const key = el.dataset.set;
@@ -366,6 +375,7 @@ export class Menu {
         // A manual pick ends automatic quality (GPU tier + adaptive step-downs). Upscaling follows the preset until
         // the player picks an upscaling mode themselves.
         s.qualityAuto = false; s.adaptiveLevel = 0;
+        refreshTextures();
         if (s.upscalingAuto !== false) s.upscaling = ['performance', 'balanced', 'quality', 'off'][s.quality];
       }
       if (key === 'upscaling') s.upscalingAuto = false;
