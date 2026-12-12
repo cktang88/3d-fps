@@ -130,4 +130,21 @@ for (const [slot, w] of g.inventory.entries()) {
       inspect(slot, [w.id, variant, laser].filter(Boolean).join('/'), limit);
     }
   }
+  // The angled MP5 uses separate thumb timing but the same sleeve turn.
+  if (w.id !== 'mp5') continue;
+  for (const laser of [undefined, 'laser']) {
+    w.setLoadout({ ...base, underbarrel: 'agrip', laser });
+    equip(slot);
+    advance(85);
+    for (const [mode, tick] of [['tac', 72], ['empty', 86]]) {
+      w.ammo = mode === 'empty' ? 0 : w.stats.mag - 2;
+      tap('KeyR');
+      advance(tick + 1);
+      const label = ['mp5', 'agrip', laser, mode, tick].filter(Boolean).join('/');
+      assert(w.state === 'reload' && w.reloadType === mode && Math.round(w.stateTime * 60) === tick, label);
+      checkSeam(view.rig, label, 35);
+      advance(120);
+      assert.equal(w.state, 'idle', label);
+    }
+  }
 }
