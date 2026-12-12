@@ -1,6 +1,8 @@
 // node tools/qa/control_openings.mjs          # 48 paired seeds, 96 openings
 // node tools/qa/control_openings.mjs --smoke  # first two pairs only
-// Add --details to print one JSON record per opening. Descriptive only, no balance gate.
+// node tools/qa/control_openings.mjs --full --seeds 4  # four pairs to the final score or time limit
+// --full also works with --smoke. Add --details for one JSON record per run.
+// Descriptive only, no balance gate.
 import { registerHooks } from 'node:module';
 import { parseArgs } from 'node:util';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
@@ -12,8 +14,12 @@ import { Match } from '../../src/game/Match.js';
 import { Player } from '../../src/game/Player.js';
 import { loadDepot } from './depot_fixture.mjs';
 
-const { values } = parseArgs({ options: { smoke: { type: 'boolean' }, details: { type: 'boolean' } } });
-const seeds = Array.from({ length: values.smoke ? 2 : 48 }, (_, i) => 39478 + 97 * i);
+const { values } = parseArgs({ options: {
+  smoke: { type: 'boolean' }, details: { type: 'boolean' }, full: { type: 'boolean' }, seeds: { type: 'string' },
+} });
+const count = Number(values.seeds ?? 48);
+if (!Number.isSafeInteger(count) || count < 1) throw Error('--seeds expects a positive integer');
+const seeds = Array.from({ length: values.smoke ? Math.min(count, 2) : count }, (_, i) => 39478 + 97 * i);
 const seconds = 35, hz = 30, dt = 1 / hz;
 
 if (isMainThread) {
@@ -21,7 +27,7 @@ if (isMainThread) {
   const rows = [];
   for (const west of [0, 1]) {
     await new Promise((resolve, reject) => {
-      const worker = new Worker(new URL(import.meta.url), { workerData: { west, seeds } });
+      const worker = new Worker(new URL(import.meta.url), { workerData: { west, seeds, full: values.full } });
       worker.on('message', (row) => {
         rows.push(row);
         if (values.details) console.log(JSON.stringify(row));
@@ -30,16 +36,22 @@ if (isMainThread) {
       worker.on('exit', (code) => code ? reject(Error('Opening simulation exited with code ' + code)) : resolve());
     });
   }
-  console.log(`${rows.length} openings, ${seeds.length} paired seeds. Regular 6v6 at ${hz} Hz.`);
-  console.log(`Entry times capped at ${seconds}s. Ties and missing events credit neither side with first.`);
+  console.log(`${rows.length} ${values.full ? 'matches' : 'openings'}, ${seeds.length} paired seeds. Regular 6v6 at ${hz} Hz.`);
+  if (values.full) {
+    const draws = rows.filter(r => r.winner === 'draw').length;
+    const timedOut = rows.filter(r => r.endBy === 'time').length;
+    const average = rows.reduce((n, r) => n + r.duration, 0) / rows.length;
+    console.log(`${draws} draws, ${timedOut} reached the time limit. Mean duration ${average.toFixed(2)}s.`);
+  }
+  console.log(`Entry times capped at ${values.full ? 'match end' : seconds + 's'}. Ties and missing events credit neither side with first.`);
   console.table([summarize(rows, 'west', 'east'), summarize(rows, 'east', 'west')]);
 } else {
-  const { west, seeds } = workerData;
+  const { west, seeds, full } = workerData;
   const g = await createGame();
   const { spawns } = g.level;
   if (west === 1) [spawns[0], spawns[1]] = [spawns[1], spawns[0]];
   console.info(`Team ${west} west. Nav ${g.nav.inputHash()}.`);
-  for (const seed of seeds) parentPort.postMessage(await opening(g, seed, west));
+  for (const seed of seeds) parentPort.postMessage(await simulate(g, seed, west, full));
 }
 
 async function createGame() {
@@ -73,38 +85,64 @@ async function createGame() {
   return g;
 }
 
-async function opening(g, seed, west) {
+async function simulate(g, seed, west, full) {
   let state = seed;
   Math.random = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296;
   g.time = g.frame = 0;
   g.ballistics = new Ballistics(g);
   for (const obj of g.grenadeObjs) g.renderer.scene.remove(obj.mesh);
   g.grenadeObjs.length = 0;
+  let result, contested = 0;
+  g.onMatchEnd = outcome => { result = outcome; };
   await g.startMatch('control');
   const entry = [null, null], point = [null, null];
-  for (let i = 1; i <= seconds * hz; i++) {
+  const entrants = [new Set(), new Set()], progress = [];
+  // The timer may need one extra tick to cross zero after floating-point subtraction.
+  const limit = full ? Math.ceil(g.mode.timeLeft * hz) + 1 : seconds * hz;
+  for (let i = 1; i <= limit; i++) {
     g.time += dt;
     g.frame++;
     g.match.update(dt);
-    for (const b of g.bots) if (b.alive && g.mode.control.contains(b.position)) entry[b.team] ??= i / hz;
+    for (const b of g.bots) {
+      if (!b.alive || !g.mode.control.contains(b.position)) continue;
+      entry[b.team] ??= i / hz;
+      entrants[b.team].add(b);
+    }
     for (const t of [0, 1]) if (g.mode.score[t]) point[t] ??= i / hz;
+    if (g.mode.control.status === 'contested') contested++;
+    if (full && (i % (30 * hz) === 0 || g.match.state === 'ended')) {
+      progress.push({ seconds: i / hz, west: g.mode.score[west], east: g.mode.score[1 - west] });
+    }
     for (const b of g.bots) b.update(dt);
     g.nav.update(dt);
     g.ballistics.update(dt);
     g._updateGrenades(dt);
+    if (g.match.state === 'live') g.match.updateControl(0);
     g.physics.step(dt);
+    if (g.match.state === 'ended') break;
   }
   const side = (t) => ({
     entry: entry[t], point: point[t], score: g.mode.score[t],
     kills: g.bots.reduce((n, b) => n + (b.team === t ? b.stats.kills : 0), 0),
+    ...(full && { entrants: entrants[t].size, neverEntered: entry[t] === null, heldSeconds: g.mode.control.time[t] }),
   });
-  return { seed, westTeam: west, west: side(west), east: side(1 - west) };
+  const row = { seed, westTeam: west, west: side(west), east: side(1 - west) };
+  if (!full) return row;
+  if (g.match.state !== 'ended' || !result) throw Error(`Match did not finish for seed ${seed}, team ${west} west`);
+  // Match reports victory relative to the human slot, which belongs to team zero.
+  const winnerTeam = result === 'VICTORY' ? g.player.team : 1 - g.player.team;
+  const winner = result === 'DRAW' ? 'draw' : winnerTeam === west ? 'west' : 'east';
+  return {
+    ...row, result, winner, endBy: g.mode.timeLeft <= 0 ? 'time' : 'score',
+    shutout: winner !== 'draw' && g.mode.score.includes(0),
+    duration: g.frame / hz, contested: contested / hz, progress,
+  };
 }
 
 function summarize(rows, side, other) {
   const first = (key) => rows.filter(r => (r[side][key] ?? Infinity) < (r[other][key] ?? Infinity)).length;
   const mean = (key) => +(rows.reduce((n, r) => n + r[side][key], 0) / rows.length).toFixed(2);
-  const times = rows.map(r => r[side].entry ?? seconds).sort((a, b) => a - b);
+  const times = rows.map(r => r[side].entry ?? r.duration ?? seconds).sort((a, b) => a - b);
   const mid = times.length / 2;
   return {
     side, firstEntry: first('entry'), firstPoint: first('point'),
@@ -112,5 +150,9 @@ function summarize(rows, side, other) {
     medianSeconds: +((times[mid - 1] + times[mid]) / 2).toFixed(2),
     p90Seconds: +times[Math.ceil(times.length * 0.9) - 1].toFixed(2),
     meanScore: mean('score'), meanKills: mean('kills'),
+    ...(values.full && {
+      wins: rows.filter(r => r.winner === side).length,
+      shutoutWins: rows.filter(r => r.winner === side && r.shutout).length,
+    }),
   };
 }
