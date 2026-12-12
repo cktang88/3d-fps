@@ -320,6 +320,13 @@ function drawActors(game, { scene, camera, rt }) {
   // the gameplay cameras and their detail thresholds separate.
   scene.matrixWorldAutoUpdate = false;
   view.scene.traverseVisible(o => { if (o.isLight) scene.children.push(o); });
+  // Medium also has a local body with a distinct clip shader. Its root
+  // stays hidden until play. Borrow the pivot without changing visibility.
+  const local = view.features?.name === 'Medium' && game.viewmodel?.body?.ch;
+  if (local && !local.root.visible) {
+    local.root.updateMatrixWorld(true);
+    scene.children.push(local.pivot);
+  }
   const seen = new Set();
   for (const { model } of game.bots) {
     if (seen.has(model._propSource)) continue;

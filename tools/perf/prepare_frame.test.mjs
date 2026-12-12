@@ -203,6 +203,10 @@ test('Low and Medium software draw the first roster once, offscreen, with cancel
     scene.add(root);
     return { model: { root, weaponObj, _propSource } };
   });
+  const local = { root: new Group(), pivot: new Group() };
+  local.root.add(local.pivot);
+  local.root.visible = false;
+  scene.add(local.root);
   const before = scene.children.slice(), target = [{}, 3, 2];
   let binding = target, stage, draws = 0, disposed = 0, fences = 0, release = 0, mode;
   const abort = new AbortController();
@@ -227,7 +231,9 @@ test('Low and Medium software draw the first roster once, offscreen, with cancel
       draws++;
       stage = s;
       assert.ok(c !== camera && s !== scene && !s.matrixWorldAutoUpdate);
-      assert.deepEqual(s.children, [sun, bots[0].model.root, bots[2].model.weaponObj]);
+      const actor = mode === 'medium' ? [local.pivot] : [];
+      assert.deepEqual(s.children, [sun, ...actor, bots[0].model.root, bots[2].model.weaponObj]);
+      assert.ok(!local.root.visible && local.pivot.parent === local.root);
       assert.ok(!sm.autoUpdate && !sm.needsUpdate && sm.enabled);
       assert.equal(binding[0].width, 24);
       binding[0].addEventListener('dispose', () => { disposed++; });
@@ -236,7 +242,7 @@ test('Low and Medium software draw the first roster once, offscreen, with cancel
   };
   const view = { scene, camera, renderer, composer: { inputBuffer: { texture: {} } }, gpuInfo: { software: true },
     features: { name: 'Low' }, render() {}, resetFrameTiming() {} };
-  const game = { bots, paused: true, renderer: view, viewmodel: { rigs: new Map() },
+  const game = { bots, paused: true, renderer: view, viewmodel: { rigs: new Map(), body: { ch: local } },
     charTemplate: { scene: new Group(), materials: { friendly: {} } } };
   for (const variant of ['hardware', 'high', 'medium', 'abort', 'throw', 'restore', 'ok']) {
     mode = null;
