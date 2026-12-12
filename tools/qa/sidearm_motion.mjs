@@ -54,11 +54,23 @@ for (const slot of [0, 1]) {
     return tip;
   }
   for (let i = 0; i < 70; i++) g.update(dt);
+  camera.updateMatrixWorld(true);
+  const grid = surface(rig);
+  // The P226 support thumb used to cross the other glove in both holds,
+  // leaving the tip about 9 mm off the model even with the wrist attached.
+  const holds = w.id === 'p226' ? [0.32, 0.67] : [];
+  function checkThumb(phase) {
+    const { tips, gaps, overlap } = measureGlove(rig, grid, ['L']);
+    const gap = gaps[tips.indexOf('Bone_L022')];
+    assert(gap < 2 && overlap < 3, `${w.id} ${phase} support thumb gap ${gap} mm, glove overlap ${overlap} mm`);
+  }
+  if (holds.length) checkThumb('idle');
   tap('KeyI');
   sample();
   assert.equal(w.state, 'inspect');
   for (let i = 0; i < 240 && w.state === 'inspect'; i++) {
     sample();
+    if (holds.length && g.viewmodel.inspectT >= holds[0]) checkThumb(holds.shift());
     // The support forearm used to rise in front of the hands on the second turn.
     if (g.viewmodel.inspectT < 0.62 || g.viewmodel.inspectT > 0.85) continue;
     for (const vertex of sleeve) {
@@ -67,8 +79,8 @@ for (const slot of [0, 1]) {
     }
   }
   assert.equal(w.state, 'idle');
+  assert.equal(holds.length, 0, w.id + ' skipped an inspection hold');
   assert(Number.isFinite(sleeveTop) && sleeveTop < -0.6, w.id + ' sleeve obscures the inspection pose');
-  const grid = surface(rig);
   for (const zoom of [false, true]) {
     mouse(2, zoom);
     let lastZoom = -1;
