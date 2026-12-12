@@ -102,11 +102,14 @@ test('a lost wake callback can be replaced without running a second animation lo
   t.mock.method(Game.prototype, 'init', function () {
     this.input = {};
     this.perf = new Perf(this);
-    this.perf.timing = { begin() {}, finish() {}, reset() { resets++; } };
-    this.renderer = { resetFrameTiming() {} };
+    const timing = this.perf.timing;
+    const clearTiming = timing.reset.bind(timing);
+    timing.reset = () => { resets++; clearTiming(); };
+    this.renderer = { resetFrameTiming() {}, internalSize: { w: 640, h: 360, scale: 1 },
+      renderer: { info: { programs: [], render: { calls: 1, triangles: 1 } } } };
     this.started = true; this.paused = false;
   });
-  t.mock.method(Game.prototype, 'update', dt => calls.push(dt));
+  t.mock.method(Game.prototype, 'update', function (dt) { this.frame++; this.perf.timing.render(); calls.push(dt); });
   await import('../../src/main.js?wake');
   const tick = () => {
     const [key, cb] = pending.entries().next().value;
@@ -157,6 +160,7 @@ test('a lost wake callback can be replaced without running a second animation lo
   // The profile and the main loop can both lose their next callback.
   const { perf } = window.__game;
   pending.clear();
+  const before = perf.timing.report();
   const profile = perf.cpuProfile(2);
   const abort = t.mock.method(perf, 'interrupt');
   assert.equal(window.__qaSkipRender, true);
@@ -170,4 +174,9 @@ test('a lost wake callback can be replaced without running a second animation lo
   assert.equal(resets, count);
   tick(); tick();
   assert.deepEqual(calls.slice(-2), [0, 0.016]);
+  const report = perf.timing.report();
+  assert.equal(report.frames, before.frames + 2);
+  assert.equal(report.atLeast250ms, before.atLeast250ms + 1);
+  assert.equal(report.recent.at(-1).gapMs, 5016);
+  assert.deepEqual(report.recent.slice(0, -1), before.recent);
 });
