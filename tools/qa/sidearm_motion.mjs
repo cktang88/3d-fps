@@ -88,11 +88,7 @@ for (const slot of [0, 1]) {
       sample();
       if (w.adsT === lastZoom) continue;
       lastZoom = w.adsT;
-      if (w.id === 'p226') {
-        // Both hands move down in zoom, so the tip-to-model gap changes.
-        const { overlap } = measureGlove(rig, grid, ['L']);
-        assert(overlap < 1.8, 'P226 support knuckles buried during zoom');
-      }
+      if (w.id === 'p226') checkSupport('zoom ' + lastZoom);
       // The right middle and ring fingers move relative to the model during
       // zoom. Check both contact and penetration so a floating pose fails too.
       const { gaps, overlap } = measureGlove(rig, grid, ['R']);

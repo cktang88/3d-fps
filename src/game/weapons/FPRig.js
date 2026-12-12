@@ -45,7 +45,7 @@ export const FP_TUNE = {
   // Keep the palms together throughout zoom. Lower the support shoulder so
   // the sleeve stays below the hands when the inspect animation turns them.
   p226: { ironRelief: 0.5, dotRelief: 0.5, shoulderOffset: [0, -0.21, -0.02], supportGrip: { off: [-0.004, -0.011, 0], rot: [0, 0, 0] }, hipPush: 1.3, supportFingers: [0.25, 0.25],
-    adsHandsDrop: [0, -0.025, 0.026], sprintPose: [8, -4, 3, 20, -5, -15], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1352, 0.1435], ironFront: [0, 0.1359, -0.1692], rail: [0, 0.131, 0.04] },
+    adsHandsDrop: [0, -0.025, 0.010], sprintPose: [8, -4, 3, 20, -5, -15], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1352, 0.1435], ironFront: [0, 0.1359, -0.1692], rail: [0, 0.131, 0.04] },
   m1911: { ironRelief: 0.5, dotRelief: 0.5, shoulderOffset: [0, -0.21, -0.02], supportGrip: { off: [-0.006, -0.052, 0.002], rot: [0, 0, 0] }, hipPush: 1.3, supportFingers: [0.25, 0.25],
     adsHandsDrop: [0, -0.025, 0.016], sprintPose: [8, -4, 3, 20, -5, -15], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1297, 0.1299], ironFront: [0, 0.1287, -0.1954], rail: [0, 0.1281, 0.045] },
   // Fixed-scope precision platforms: the authored scope glass defines the optical axis.
