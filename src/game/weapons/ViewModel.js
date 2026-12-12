@@ -941,11 +941,12 @@ export class ViewModel {
         if (!pose.exit && this._holster?.fromReload && rig.contactPose?.highReach) {
           pose.highExit = this._fingerL?.contact || 0;
         }
+        if (!pose.exit) pose.unwind = !!(this._fingerL?.contact && rig.contactPose?.arm?.unwind);
         if (!pose.highExit) pose.progress = Math.min(1, pose.progress + dt / pose.duration);
         pose.exit = Math.min(1, pose.exit + dt / (this._holster?.dur ?? HOLSTER_TIME));
         // Lower a close-up primary before bringing its support hand back to the grip.
         const lower = this._holster?.fromReload && !rig.sidearm;
-        pose.fade = pose.highExit ? THREE.MathUtils.lerp(smoothstep(pose.exit), pose.exit, 0.4)
+        pose.fade = pose.highExit || pose.unwind ? THREE.MathUtils.lerp(smoothstep(pose.exit), pose.exit, 0.4)
           : smoothstep(lower ? pose.exit * pose.exit : pose.exit);
       }
       // Restore props before the normal grip is solved, including the first frame back at ADS.
@@ -1491,7 +1492,7 @@ export class ViewModel {
     const home = this._leftGrip(rig);
     const fade = this.reloading?.fade;
     if (fade) {
-      p.lerp(home, fade);
+      if (!arm?.unwind) p.lerp(home, fade);
       if (this.reloading.highExit) {
         // Pass outside the prop and rejoin from below, as on the full return.
         const h = 1 - fade, arc = 4 * fade * h;
@@ -1499,7 +1500,7 @@ export class ViewModel {
         p.x -= mm * arc * (170 - 130 * h * h);
         p.y += mm * (arc * (230 * h - 180 * fade + 40 * arc) - 2200 * h * fade ** 12);
       }
-      q.slerp(rig.fp.homeL.q, fade);
+      if (!arm?.unwind) q.slerp(rig.fp.homeL.q, fade);
       sleeveDrop *= 1 - fade;
     }
     const k = smoothstep(clamp((p.distanceTo(home) - 0.06) / 0.2, 0, 1));

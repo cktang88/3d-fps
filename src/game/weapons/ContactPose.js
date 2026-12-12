@@ -70,8 +70,26 @@ export function alignContact(rig, p, q, reach, pull, back, travel, fade = 0) {
     target.copy(pose.offset);
     target.x -= 8 * (1 - pull) * mm;
   }
+  const unwind = back > 0 && rig.stats.id === 'rpk' && !rig.fp.variant;
+  // Advance the complete return curve. A straight blend cuts through the model.
+  if (unwind) back += (1 - back) * fade;
   p.lerp(target, reach).lerp(rig.fp.homeL.p, back);
-  q.slerp(pose.rotation, reach).slerp(rig.fp.homeL.q, back);
+  q.slerp(pose.rotation, reach);
+  const home = rig.fp.homeL.q;
+  if (unwind) {
+    // The shortest turn to the flat grip winds the glove through the cuff.
+    // Choose the opposite midpoint, including when interrupted mid-return.
+    if (!pose.returnVia) {
+      const a = pose.rotation;
+      // q and -q describe the same rotation. Use the farther representative
+      // even if an asset is re-exported with the quaternion signs flipped.
+      const s = a.dot(home) < 0 ? 1 : -1;
+      pose.returnVia = a.clone().set(a.x + s * home.x, a.y + s * home.y,
+        a.z + s * home.z, a.w + s * home.w).normalize();
+    }
+    if (back < 0.5) q.slerp(pose.returnVia, back * 2);
+    else q.copy(pose.returnVia).slerp(home, back * 2 - 1);
+  } else q.slerp(home, back);
   // Approach and withdraw outside the silhouette. Peak clearance occurs
   // closer to contact than to either resting hand position.
   const k = reach * (1 - back);
@@ -91,10 +109,13 @@ export function alignContact(rig, p, q, reach, pull, back, travel, fade = 0) {
       // Bring the fingers up from underneath on the final approach to the
       // resting grip. The extra drop peaks about 50 mm below the return arc.
       p.y -= mm * 1750 * k * back ** 12;
+      if (unwind) p.x -= mm * (1400 + 900 * fade) * k * k * back ** 5;
     }
     // Move the high reach and its prop together so the sleeve clears
     // the left edge without pulling the fingertips off the mesh.
     if (key.presentation) rig.root.position.addScaledVector(key.presentation, k * (1 - fade));
+    // Give the turning wrist room at wide FOV without stretching the upper sleeve.
+    if (unwind) rig.root.position.x -= 0.018 * arc * (1 - fade);
     // Lower the full presentation as the raised glove crosses the top edge.
     rig.root.position.y -= 0.001 * (key.lift * 0.48 * arc + 42 * k) * (1 - fade);
   } else if (rig.vgripCarry && back) {
@@ -111,6 +132,7 @@ export function alignContact(rig, p, q, reach, pull, back, travel, fade = 0) {
     const arm = pose.arm ??= {
       shoulder: new Vector3().fromArray(key.shoulder), pole: new Vector3().fromArray(key.pole),
     };
+    arm.unwind = unwind;
     arm.weight = phase(k, [0, 0.86]) * (1 - fade);
   }
   return pose;
