@@ -2,6 +2,28 @@ const LIMIT = 16;
 const LONG_FRAME_MS = 50;
 const ms = (t) => Math.round(t * 10) / 10;
 
+function sendCounters(g, worker) {
+  const { programs, memory, render } = g.renderer.renderer.info;
+  const { w, h } = g.renderer.internalSize;
+  worker.postMessage({
+    w, h, programs: programs?.length, textures: memory?.textures, geometries: memory?.geometries,
+    calls: render.calls, triangles: render.triangles, heapBytes: performance.memory?.usedJSHeapSize,
+  });
+}
+
+// The last three marker codes are reserved for synchronous menu work.
+// Disarm before returning to the browser, even on errors. Paused callbacks
+// have no active frame, so reset() alone would leave the worker armed.
+const preparation = { loadoutCompile: 5, shaderUniforms: 6, rosterSetup: 7 };
+export function watchPreparation(game, phase, work) {
+  const timing = game.perf?.timing, worker = timing?.watch;
+  if (!worker || timing.start != null || !game.paused || document.hidden ||
+      game._benchRunning || window.__qaFixedDt != null || window.__qaSkipRender) return work();
+  sendCounters(game, worker);
+  worker.postMessage(game.frame * 8 + preparation[phase]);
+  try { return work(); } finally { worker.postMessage(-1); }
+}
+
 // Close a frame at the next live callback. Its interval belongs to the work
 // that preceded the gap, even when the simulation step was clamped.
 export class FrameStalls {
@@ -90,12 +112,7 @@ export class FrameStalls {
       this.watch.postMessage(this.marker);
       if (now >= this.nextCounters) {
         this.nextCounters = now + 1000;
-        const { programs, memory, render } = g.renderer.renderer.info;
-        const { w, h } = g.renderer.internalSize;
-        this.watch.postMessage({
-          w, h, programs: programs?.length, textures: memory?.textures, geometries: memory?.geometries,
-          calls: render.calls, triangles: render.triangles, heapBytes: performance.memory?.usedJSHeapSize,
-        });
+        sendCounters(g, this.watch);
       }
     }
     this.start = this.stageStart = now;

@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { registerHooks } from 'node:module';
+import { prepareLoadout } from '../../src/render/PrepareFrame.js';
 import { FrameStalls } from '../../src/render/FrameStalls.js';
 
 test('a blocked live frame reports its last stage without waiting for another callback', t => {
@@ -56,6 +58,60 @@ test('a blocked live frame reports its last stage without waiting for another ca
     now += 10000; check();
     assert.equal(saved.length, 5);
   }
+});
+
+test('only synchronous menu work arms the worker, even if a shader read fails', { timeout: 5000 }, async t => {
+  globalThis.window = {};
+  globalThis.document = {};
+  t.after(() => { delete globalThis.window; delete globalThis.document; });
+  const hooks = registerHooks({ load: (url, ctx, next) => url.endsWith('.css')
+    ? { source: '', format: 'module', shortCircuit: true } : next(url, ctx) });
+  const { Game } = await import('../../src/game/Game.js');
+  hooks.deregister();
+  const g = new Game(null, {}), timing = new FrameStalls(g), saved = [];
+  g.perf = { timing };
+  let now = 0, check, ready = false;
+  const block = () => { now += 6500; check(); };
+  const self = { postMessage(record) { timing.lastHang = record; saved.push(record); } };
+  const src = readFileSync(new URL('../../src/render/HangWorker.js', import.meta.url), 'utf8');
+  runInNewContext(src, { self, performance: { now: () => now }, setInterval: fn => { check = fn; } });
+  timing.watch = { postMessage(data) { self.onmessage({ data }); } };
+
+  const program = { program: {}, isReady: () => ready, getUniforms() { block(); throw Error('read failed'); } };
+  const r = { info: { programs: [], render: {}, memory: { textures: 13 } },
+    getContext: () => ({ isContextLost: () => false }), extensions: { has: () => true },
+    getRenderTarget() {}, getActiveCubeFace() {}, getActiveMipmapLevel() {}, setRenderTarget() {},
+    compile() { block(); this.info.programs.push(program); return []; } };
+  g.renderer = { renderer: r, internalSize: { w: 320, h: 180 }, composer: {} };
+  g.viewmodel = { vmSun: { castShadow: false }, rigs: new Map() };
+  g.menu = { isOpen: true, el: {} };
+  g.match = { start: block };
+  g.hud = { show() {} };
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const work = assert.rejects(prepareLoadout(g), /read failed/);
+  block(); // Awaiting the menu debounce.
+  t.mock.timers.tick(32);
+  await new Promise(setImmediate);
+  block(); // Waiting on asynchronous shader compilation.
+  ready = true;
+  t.mock.timers.tick(16);
+  await work;
+  block(); // Back in an idle menu after the driver threw.
+  g.startMatch('range');
+  block();
+  assert.deepEqual(saved.map(e => [e.phase, e.response]), ['loadoutCompile', 'shaderUniforms', 'rosterSetup']
+    .flatMap(p => [[p, undefined], [p, 'reset']]));
+  assert.equal(saved[0].counters.textures, 13);
+  assert.equal(saved[2].counters.programs, 1);
+  assert.equal(timing.report().lastUnresponsiveFrame.responseAfterMs, 6500);
+  assert.equal(timing.frames, 0);
+  assert.deepEqual(timing.records, []);
+  for (const [object, key, flag] of [[g, 'paused', false], [document, 'hidden', true],
+    [g, '_benchRunning', true], [window, '__qaFixedDt', 1 / 60], [window, '__qaSkipRender', true]]) {
+    const old = object[key];
+    object[key] = flag; g.startMatch('range'); object[key] = old;
+  }
+  assert.equal(saved.length, 6);
 });
 
 test('only the original worker can mark its stalled frame responsive, preserving newer reports', () => {

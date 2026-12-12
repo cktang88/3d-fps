@@ -3,6 +3,7 @@ import { Renderer } from '../render/Renderer.js';
 import { prepareFrame, prepareLoadout, prepareRoster, waitForUploads } from '../render/PrepareFrame.js';
 import { Effects } from '../render/Effects.js';
 import { Perf } from '../render/Perf.js';
+import { watchPreparation } from '../render/FrameStalls.js';
 import { lodReady, lodCacheLoad, lodCacheSave, installShadowProxyLayer, consolidateStaticShadows } from '../render/Lod.js';
 import { BotOcclusion } from '../render/Occlusion.js';
 import { LightPool } from '../render/LightPool.js';
@@ -454,8 +455,10 @@ export class Game {
     this.grenadeObjs.length = 0;
     this._pendingShells.length = 0;
     this.effects?.reset?.();
-    this.match.start(modeKey);
-    prepareRoster(this);
+    watchPreparation(this, 'rosterSetup', () => {
+      this.match.start(modeKey);
+      prepareRoster(this);
+    });
     this.perf?.timing.newMatch();
     this.started = true;
     this.hud.show(true);

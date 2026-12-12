@@ -1,6 +1,7 @@
 // Remain independent of the page event loop. The game can stop inside a
 // synchronous call, without ever reaching the next animation callback.
-const phases = ['simulation', 'worldPhysics', 'cameraAndEffects', 'render', 'waitingForFrame'];
+const phases = ['simulation', 'worldPhysics', 'cameraAndEffects', 'render', 'waitingForFrame',
+  'loadoutCompile', 'shaderUniforms', 'rosterSetup'];
 const timeout = 5000, retention = 24 * 60 * 60 * 1000;
 let marker = -1, last = 0, counters = null, saved = false, previous = null;
 

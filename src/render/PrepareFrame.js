@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { watchPreparation } from './FrameStalls.js';
 
 // Poll the fence without blocking the loading UI. Give up after the
 // deadline so that an unresponsive fence cannot strand the loader.
@@ -146,17 +147,19 @@ export async function prepareLoadout(game) {
       if (waiting.has(p)) fresh.add(p);
     }
   };
-  try {
-    r.setRenderTarget(view.composer.inputBuffer);
-    for (const cast of (vm.vmShadowOn ?? shadows) ? [shadows, !shadows] : [false]) {
-      vm.vmSun.castShadow = cast;
-      compile(view.viewScene);
-      for (const rig of vm.rigs.values()) if (!rig.root.parent) compile(rig.root);
+  watchPreparation(game, 'loadoutCompile', () => {
+    try {
+      r.setRenderTarget(view.composer.inputBuffer);
+      for (const cast of (vm.vmShadowOn ?? shadows) ? [shadows, !shadows] : [false]) {
+        vm.vmSun.castShadow = cast;
+        compile(view.viewScene);
+        for (const rig of vm.rigs.values()) if (!rig.root.parent) compile(rig.root);
+      }
+    } finally {
+      vm.vmSun.castShadow = shadows;
+      r.setRenderTarget(target, face, mip);
     }
-  } finally {
-    vm.vmSun.castShadow = shadows;
-    r.setRenderTarget(target, face, mip);
-  }
+  });
   for (const p of info.programs) if (!before.has(p)) {
     waiting.add(p);
     fresh.add(p);
@@ -176,7 +179,7 @@ export async function prepareLoadout(game) {
     }
     if (!current()) return;
     if (!p.program) continue;
-    p.getUniforms();
+    watchPreparation(game, 'shaderUniforms', () => p.getUniforms());
     waiting.delete(p);
     if (performance.now() - start > 6) {
       await new Promise(resolve => setTimeout(resolve, 0));
