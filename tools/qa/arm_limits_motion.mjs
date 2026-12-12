@@ -37,6 +37,10 @@ for (const [slot, id] of ids.entries()) {
         bend = Math.max(bend, middle.angleTo(fore) * degrees);
         deviation = Math.max(deviation, Math.abs(Math.asin(across.dot(fore))) * degrees);
         assert(gap < 0.0001 && bend < 50 && deviation < 23, label + ' wrist lost alignment');
+        if (id === 'rpk' && w.state === 'reload') {
+          const length = ik.rest.find(r => r.b === ik.fo).p.length();
+          assert(Math.abs(ik.fo.position.length() / length - 1) < 0.10, label + ' stretched the sleeve');
+        }
         const projected = elbow.clone().project(camera);
         if (Math.max(Math.abs(projected.x), Math.abs(projected.y), Math.abs(projected.z)) < 1) {
           elbowFlex = Math.max(elbowFlex, fore.angleTo(elbow.sub(pos(ik.up))) * degrees);
@@ -51,10 +55,14 @@ for (const [slot, id] of ids.entries()) {
   key('ShiftLeft', false); key('KeyW', false);
   mouse(2, true); replay(42);
   mouse(2, false); replay(36);
+  // This clip takes the support glove high in the frame, exposing the
+  // upper sleeve at the widest user setting on a 16:9 screen.
+  g.settings.viewmodelFov = id === 'rpk' ? 70 : 52;
   w.ammo = 0;
   tap('KeyR'); replay(1);
   assert.equal(w.state, 'reload');
   replay(Math.ceil(60 * w.stateDur));
+  g.settings.viewmodelFov = 52;
 }
 console.log(count, 'poses. Peak wrist bend', bend.toFixed(1), 'degrees, lateral', deviation.toFixed(1),
   'degrees, visible elbow flexion', elbowFlex.toFixed(1), 'degrees, wrist gap', (gap * 1000).toFixed(3), 'mm.');

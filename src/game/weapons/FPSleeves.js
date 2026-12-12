@@ -1,64 +1,100 @@
 import * as THREE from 'three';
 
-const sleeves = new WeakMap();
+const sleeves = new WeakMap(), boundaries = new WeakMap();
 const armView = new THREE.Matrix4(), shoulderView = new THREE.Matrix4(), inverse = new THREE.Matrix4();
 const point = new THREE.Vector3(), other = new THREE.Vector3();
 
-// The open end is part of the fabric weighted entirely to the upper arm and
-// shoulder. Cache that small patch in bone space once, including the UV seams.
+// The sleeve is open at its shoulder. Weld the UV duplicates only in this
+// small patch, then keep edges with one incident face. Moving all cloth
+// weighted to the upper arm out of view would drag the elbow with it.
+function openRim(geometry, arm, shoulder) {
+  let rims = boundaries.get(geometry);
+  if (!rims) boundaries.set(geometry, rims = new Map());
+  if (rims.has(arm)) return rims.get(arm);
+  const { position, skinIndex, skinWeight } = geometry.attributes;
+  const vertices = new Uint32Array(position.count), weld = new Map(), edges = new Map();
+  for (let i = 0; i < position.count; i++) {
+    if (skinIndex.getX(i) !== arm || skinWeight.getZ(i)) continue;
+    if (skinWeight.getY(i) && skinIndex.getY(i) !== shoulder) continue;
+    point.fromBufferAttribute(position, i).multiplyScalar(1e5).round();
+    const key = point.x + ',' + point.y + ',' + point.z;
+    if (!weld.has(key)) weld.set(key, i + 1);
+    vertices[i] = weld.get(key);
+  }
+  const index = geometry.index.array, stride = position.count + 1;
+  const add = (a, b) => {
+    if (!a || !b) return;
+    const key = Math.min(a, b) * stride + Math.max(a, b);
+    edges.set(key, (edges.get(key) ?? 0) + 1);
+  };
+  for (let i = 0; i < index.length; i += 3) {
+    const a = vertices[index[i]], b = vertices[index[i + 1]], c = vertices[index[i + 2]];
+    if (a || b || c) { add(a, b); add(b, c); add(c, a); }
+  }
+  const rim = new Set();
+  for (const [key, count] of edges) if (count === 1) {
+    rim.add(Math.floor(key / stride) - 1);
+    rim.add(key % stride - 1);
+  }
+  rims.set(arm, rim);
+  return rim;
+}
+
+// Cloned rigs share geometry but have their own bind transforms.
 function sleevePatch(mesh, ik) {
   const { bones, boneInverses } = mesh.skeleton;
   const arm = bones.indexOf(ik.up), shoulder = bones.indexOf(ik.up.parent);
-  const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+  const { position, skinWeight } = mesh.geometry.attributes;
+  const rim = openRim(mesh.geometry, arm, shoulder);
   const patch = [];
-  for (let i = 0; i < position.count; i++) {
-    if (skinIndex.getX(i) !== arm || skinWeight.getZ(i)) continue;
-    const weight = skinWeight.getY(i);
-    if (weight && skinIndex.getY(i) !== shoulder) continue;
+  for (const i of rim) {
     point.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix);
     patch.push({
       arm: point.clone().applyMatrix4(boneInverses[arm]),
       shoulder: point.clone().applyMatrix4(boneInverses[shoulder]),
-      weight,
+      weight: skinWeight.getY(i),
     });
   }
   sleeves.set(ik, patch);
   return patch;
 }
 
-function fitSleeve(mesh, ik, camera, inspect) {
+const slide = new THREE.Vector3();
+function fitSleeve(mesh, ik, camera, side) {
   const patch = sleeves.get(ik) || sleevePatch(mesh, ik);
   const shoulder = ik.up.parent;
   ik.up.updateWorldMatrix(true, false);
   armView.multiplyMatrices(camera.matrixWorldInverse, ik.up.matrixWorld);
   shoulderView.multiplyMatrices(camera.matrixWorldInverse, shoulder.matrixWorld);
-
-  // The bottom edge is y = z tan(fov / 2) in camera space. Keep a small
-  // margin for subpixel coverage, even partway through zoom or a slot switch.
-  const slope = 1 / camera.projectionMatrix.elements[5];
-  let drop = 0, seam = 0;
+  const sy = 1 / camera.projectionMatrix.elements[5], sx = 1 / camera.projectionMatrix.elements[0];
+  const left = side === 'L' ? 1 : -1;
+  // Project the boundary toward the camera and the lower corner. The
+  // shortest correction that hides the whole ring past either plane
+  // keeps the shoulder from dropping a full screen on high reaches.
+  const dx = 0.62, dy = 0.35;
+  let drop = 0, edge = 0, seam = 0;
   for (const p of patch) {
     point.copy(p.arm).applyMatrix4(armView);
     if (p.weight) point.lerp(other.copy(p.shoulder).applyMatrix4(shoulderView), p.weight);
-    const height = point.y - slope * point.z + 0.004;
-    if (height <= 0) continue;
-    // The open edge is cut on a bias. During an inspection take up slack
-    // in the shoulder-weighted fabric before moving the arm itself.
-    const tuck = inspect && p.weight ? inspect * Math.min(0.18, height / Math.max(0.1, p.weight)) : 0;
+    const y = point.y - sy * point.z + 0.004;
+    const x = left * point.x - sx * point.z + 0.004;
+    const tuck = p.weight && y > 0 ? Math.min(0.18, y / Math.max(0.1, p.weight)) : 0;
     seam = Math.max(seam, tuck);
-    drop = Math.max(drop, height - tuck * p.weight);
+    drop = Math.max(drop, (y - p.weight * tuck) / (dy + sy));
+    edge = Math.max(edge, x / (dx + sx));
   }
-  if (!drop && !seam) return;
-
-  // Translate the shoulder vertically in view space, countering the same
-  // displacement at the elbow. Skin weights blend the cloth between them.
-  // This preserves the wrist and finger pose and never changes vertex depth.
+  const amount = Math.min(drop, edge);
+  if (!amount && !seam) return;
+  slide.set(-left * dx, -dy, 1).multiplyScalar(amount);
   inverse.multiplyMatrices(camera.matrixWorldInverse, shoulder.parent.matrixWorld).invert();
-  shoulder.position.addScaledVector(point.setFromMatrixColumn(inverse, 1), -drop - seam);
-  if (seam) ik.up.position.addScaledVector(point.setFromMatrixColumn(shoulderView.invert(), 1), seam);
-  if (drop) ik.fo.position.addScaledVector(point.setFromMatrixColumn(armView.invert(), 1), drop);
+  shoulder.position.add(point.copy(slide).applyMatrix3(linear.setFromMatrix4(inverse)));
+  ik.fo.position.sub(point.copy(slide).applyMatrix3(linear.setFromMatrix4(armView.invert())));
+  if (seam) {
+    shoulder.position.addScaledVector(point.setFromMatrixColumn(inverse, 1), -seam);
+    ik.up.position.addScaledVector(point.setFromMatrixColumn(shoulderView.invert(), 1), seam);
+  }
 }
-
+const linear = new THREE.Matrix3();
 const pivot = new THREE.Vector3(), shift = new THREE.Vector3(), angles = new THREE.Euler();
 const undo = new THREE.Quaternion(), upperSwing = new THREE.Quaternion(), foreSwing = new THREE.Quaternion();
 const basis = new THREE.Quaternion(), local = new THREE.Quaternion(), rotation = new THREE.Matrix4();
@@ -136,6 +172,13 @@ function poseArm(fp, side, camera, weight) {
   delta.copy(wrist).addScaledVector(direction, b);
   // Move the shoulder with the elbow when the upper arm would fold.
   reach.subVectors(anchor, delta).normalize();
+  // Gently carry the shortened upper arm towards the camera when the
+  // elbow would otherwise rise beyond the open shoulder's reach.
+  const sy = 1 / camera.projectionMatrix.elements[5];
+  const height = (delta.y - sy * delta.z) / Math.sqrt(1 + sy * sy);
+  const lift = THREE.MathUtils.smoothstep(height, -0.08, 0.18);
+  preferred.set(side === 'R' ? 0.55 : -0.55, -0.32, 1).normalize();
+  reach.lerp(preferred, lift * 0.84).normalize();
   const cosFlex = reach.dot(direction);
   const limited = THREE.MathUtils.clamp(cosFlex, -0.58, 0.94);
   if (limited !== cosFlex) {
@@ -172,6 +215,6 @@ export function fitSleeves(rig, camera, pose, weight) {
   }
   poseArm(fp, 'L', camera, weight);
   poseArm(fp, 'R', camera, weight);
-  fitSleeve(fp.mesh, fp.ik.L, camera, weight);
-  fitSleeve(fp.mesh, fp.ik.R, camera, weight);
+  fitSleeve(fp.mesh, fp.ik.L, camera, 'L');
+  fitSleeve(fp.mesh, fp.ik.R, camera, 'R');
 }
