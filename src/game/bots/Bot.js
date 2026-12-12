@@ -314,10 +314,12 @@ export class Bot {
     this._notice(_sound, kind === 'ambient' ? null : actor, weight);
   }
 
-  onDamaged(amount, attacker) {
+  onDamaged(amount, attacker, blastOrigin) {
     this.lastHitTime = this.game.time;
     this.suppression = Math.min(1, this.suppression + 0.4);
-    if (attacker && attacker !== this && attacker.alive) {
+    if (blastOrigin) {
+      this._notice(blastOrigin, null, 5);
+    } else if (attacker && attacker !== this && attacker.alive) {
       this.hear(attacker, attacker.position);
       const rec = this.memory.get(attacker);
       if (rec) {
@@ -877,12 +879,14 @@ export class Bot {
   }
 
   takeDamage(amount, attacker, info = {}) {
-    if (!this.alive) return 0;
-    if (this.spawnProtect > 0) return 0;
+    if (!this.alive || this.spawnProtect > 0 || !(amount > 0)) return 0;
     this.health -= amount;
     if (attacker) this.damageLog.set(attacker, (this.damageLog.get(attacker) || 0) + amount);
-    this.lastAttacker = attacker;
-    this.onDamaged(amount, attacker);
+    // The owner gets score credit. A delayed explosion tells the listener
+    // where it went off, even if the owner has since respawned elsewhere.
+    const blast = info.type === 'grenade';
+    this.lastAttacker = blast ? null : attacker;
+    this.onDamaged(amount, this.lastAttacker, blast ? info.origin : null);
     this.model?.onHit(this, info);
     if (this.health <= 0) {
       this.health = 0;
