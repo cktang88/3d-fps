@@ -733,6 +733,7 @@ export class Bot {
     const pinched = release && leader && player?.alive && side * sign < 0.75 && this.velocity.lengthSq() < 0.35 ** 2
       && ((player.position.x - x) * nx + (player.position.z - z) * nz) * sign < 0
       && ((p.x - player.position.x) * nz - (p.z - player.position.z) * nx) * sign >= 2 * MOVE.radius;
+    let waitDepth = 2.4;
     let speed = clamp(5 * ((release && !pinched ? 1.15 : 0.83) * sign - side), -2.3, 2.3);
     // The negative side yields in a balanced queue. If the player
     // turns into that lane early, let the follower wait opposite
@@ -744,9 +745,19 @@ export class Bot {
       const offset = (q.x - x) * nz - (q.z - z) * nx;
       const lateral = v.x * nz - v.z * nx;
       const crossing = this.game.nav.portalAgent && (distance < -depth || side < 0.65);
-      if (distance > 0 && (distance < 1.35 || crossing) && offset + 0.15 * lateral > 0.14) {
+      // After the lead, start giving way only with a full body length
+      // ahead. A closer turn can send the follower behind the desk.
+      const late = distance >= 1.75 && distance < -depth && side >= 0.65 && side > offset + MOVE.radius;
+      const entering = late && lateral > 0.1 && offset >= 0
+        && (crossing || -depth - distance > 2 * MOVE.radius);
+      const turn = distance > 0 && (distance < 1.35 || crossing) && offset + 0.15 * lateral > 0.14;
+      if (turn || entering) {
         this.game.nav.steerLocally(this.agent, player);
-        speed = clamp(5 * (-0.83 - side), -3, 3);
+        if (late) waitDepth = 3.5;
+        // Allow an open lane to stay wide instead of turning into the player.
+        if (!late || side < 0.83 || this.velocity.x * nz - this.velocity.z * nx < 0) {
+          speed = clamp(5 * (-0.83 - side), -3, 3);
+        }
       }
     }
     if (leader) {
@@ -760,7 +771,7 @@ export class Bot {
           || ((goal.x - x) * nx + (goal.z - z) * nz) * sign < 0.6
           || ((t.x - x) * nx + (t.z - z) * nz) * sign < 0.6) return null;
       }
-      const toward = sign * clamp(3 * (Math.abs(depth) - 2.4), -1.5, 1.5);
+      const toward = sign * clamp(3 * (Math.abs(depth) - waitDepth), -1.5, 1.5);
       return _v.set(nx * toward + nz * speed, 0, nz * toward - nx * speed);
     }
     // Pick the longer queue once on release. Otherwise a follower can

@@ -157,6 +157,10 @@ try {
     replay({ hz: 30, forward: 22, side, start: 6, sideLength: 5, backLength: 0 }, 0, 'fixed');
     replay({ hz: 120, forward: 86, side, start: 24, sideLength: 17, backLength: 0 }, 0, 'fixed');
   }
+  // Late crossing beside the rear bot, including one tick on either side.
+  for (const shift of [-1, 0, 1]) {
+    replay({ hz: 120, forward: 87, side: 'KeyD', start: 58, sideLength: 17, backLength: 0 }, shift, 'fixed');
+  }
   // Cross from the opposite side of the same four-person queue.
   replay({ hz: 30, forward: 22, side: 'KeyD', start: 6, sideLength: 5, backLength: 0, sign: 1 }, 0, 'fixed');
   // Only one actor approaches from each side. Reserving an extra
@@ -166,4 +170,4 @@ try {
   Math.random = random;
 }
 assert.deepEqual(failures, []);
-console.log('39 doorway checks passed with fixed routes and patrols at 30 and 120 Hz.');
+console.log('42 doorway checks passed with fixed routes and patrols at 30 and 120 Hz.');
