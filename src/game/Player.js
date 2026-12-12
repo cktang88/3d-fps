@@ -673,8 +673,9 @@ export class Player {
     // use the first contact height, only if the raised capsule cleared it.
     if (down.x ** 2 + down.z ** 2 > SKIN_WIDTH ** 2) {
       const lip = k.computedCollision(0, this.kccContact);
-      if (lip?.normal1.y > 0 && lip.witness1.y <= p0.y + up - SKIN_WIDTH + 0.001
-        && lip.collider?.shapeType() === this.R.ShapeType.Cuboid) {
+      if (lip?.normal1.y > 0 && lip.collider?.shapeType() === this.R.ShapeType.Cuboid) {
+        // Allow 5 mm for skin compression at the step limit, but reject taller lips.
+        if (lip.witness1.y > p0.y + up - SKIN_WIDTH + 0.005) return null;
         const contactRise = up + lip.translationDeltaApplied.y;
         if (contactRise > rise && contactRise <= up) rise = contactRise;
       }

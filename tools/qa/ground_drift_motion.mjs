@@ -2,6 +2,7 @@
 // A second flat-floor contact can arrive after a spurious tilted one.
 import assert from 'node:assert/strict';
 import { Quaternion, Vector3 } from 'three';
+import { Physics } from '../../src/core/Physics.js';
 import { MOVE, Player } from '../../src/game/Player.js';
 import { loadDepot } from './depot_fixture.mjs';
 
@@ -119,6 +120,40 @@ for (const [x, z, side] of [[12.6, -22, -1], [29.5, 6, 1]]) {
   }
   assert(player.grounded && Math.abs(player.position.y - 0.455) < 0.01, 'failed to walk onto the pallets');
 }
+
+// A delayed approach to the stacked crates must stop at the same lip
+// as a steady walk. At the step-height limit the player must still climb.
+function approachLip(body, world, start, yaw, steps, box) {
+  body.spawn(start.clone(), yaw);
+  for (let i = 0; i < 30; i++) {
+    body.update(1 / 60, rest);
+    world.step(1 / 60);
+  }
+  for (const dt of steps) {
+    body.update(dt, walk);
+    world.step(dt);
+    if (box) {
+      const gap = body.collider.contactCollider(box, 0.1)?.distance;
+      assert(gap == null || gap >= -0.001, 'clipped a step at the height limit');
+    } else {
+      assert(body.position.distanceTo(start) < 0.79, 'capsule clipped the crate lip');
+      assert(body.position.y < 0.10, 'player climbed through stacked crates');
+    }
+  }
+  if (box) assert(body.position.z < -0.5, 'failed to walk up the maximum step');
+  else assert(body.position.distanceTo(start) > 0.72, 'stopped short of the crates');
+}
+const delayed = [...stutter, ...Array(28).fill(1 / 60)];
+for (const steps of [Array(40).fill(1 / 60), delayed]) {
+  approachLip(player, physics, new Vector3(26.159830546, 0.05, -24.604269956), -1.991592601, steps);
+}
+const flat = await Physics.create();
+flat.addStaticBox(new Vector3(0, -0.5, 0), new Vector3(8, 0.5, 8));
+const halfStep = MOVE.stepHeight / 2;
+const tread = flat.addStaticBox(new Vector3(0, halfStep, -1.5), new Vector3(3, halfStep, 1.5));
+flat.step(1 / 60);
+approachLip(new Player({ physics: flat, settings: {} }), flat, new Vector3(0.15, 0.05, 1.125), 0, delayed, tread);
+flat.world.free();
 
 // A false steep normal near a triangle seam used to redirect both
 // sideways and forward velocity halfway up the office staircase.
