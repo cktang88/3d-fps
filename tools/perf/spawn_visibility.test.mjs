@@ -10,7 +10,7 @@ test('visibility keeps the world mask and endpoint allowance without calculating
   const at = x => new Vector3(x, 1, 0);
   const half = new Vector3(0.25, 1, 1);
   physics.addStaticBox(at(1), half, null, {}, G.BOT);
-  physics.addStaticBox(at(3), half);
+  const wall = physics.addStaticBox(at(3), half);
   physics.step(1 / 60);
   const casts = t.mock.method(physics.world.broadPhase, 'castRay');
   const normals = t.mock.method(physics.world.broadPhase, 'castRayAndGetNormal');
@@ -24,8 +24,15 @@ test('visibility keeps the world mask and endpoint allowance without calculating
   for (const call of casts.mock.calls) {
     assert(!call.arguments.some(arg => typeof arg === 'function'), 'mask-only queries need no JS collider predicate');
   }
-  assert.equal(physics.raycast(origin, new Vector3(1, 0, 0), 5).distance, 2.75);
-  assert.equal(normals.mock.callCount(), 1);
+  const dir = new Vector3(1, 0, 0);
+  const hit = physics.raycast(origin, dir, 5);
+  assert.equal(hit.distance, 2.75);
+  assert(!physics.raycast(origin, dir, 5, G.WORLD, wall));
+  assert.equal(physics.raycast(origin, dir, 5, G.BOT).distance, 0.75);
+  assert.equal(normals.mock.callCount(), 3);
+  for (const call of normals.mock.calls) {
+    assert(!call.arguments.some(arg => typeof arg === 'function'), 'mask and exclusion need no JS collider predicate');
+  }
 });
 
 test('spawn selection skips beaten pads and still evaluates ties with unchanged random draws', t => {

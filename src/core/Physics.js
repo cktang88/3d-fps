@@ -292,9 +292,10 @@ export class Physics {
   raycast(origin, dir, maxDist, mask = G.WORLD, exclude) {
     this._ray.origin = origin;
     this._ray.dir = dir;
-    const hit = this.world.castRayAndGetNormal(
-      this._ray, maxDist, true, undefined, groups(0xffff, mask), exclude,
-    );
+    // Apply mask and exclusion in Rapier without an unused JS predicate.
+    const w = this.world;
+    const hit = w.broadPhase.castRayAndGetNormal(w.narrowPhase, w.bodies, w.colliders,
+      this._ray, maxDist, true, undefined, groups(0xffff, mask), exclude?.handle);
     if (!hit) return null;
     const t = hit.timeOfImpact;
     return {
