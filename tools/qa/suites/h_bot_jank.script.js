@@ -26,7 +26,10 @@
     stanceSlideP95: 'Legacy ankle path length (m), slide and toe slip velocities (m/s) use rolling height heuristics.',
   };
   const probeCache = new WeakMap(), v = new V(), down = new V(0, -1, 0);
-  // Find the low, front, back and side edges of each half of the boot in bind space.
+  // Sample shallow pitch, steep pitch and diagonal roll in bind space. The lowest
+  // point on a rounded sole often lies between its flat bottom and outermost edge.
+  const slopes = [[0, 0], [0.3, 0.3], [0.3, -0.3], [-0.3, 0.3], [-0.3, -0.3]];
+  for (const d of [0.2, 0.5, 1]) slopes.push([d, 0], [-d, 0], [0, d], [0, -d]);
   // Skin just these vertices at the final pose. A moving ankle alone cannot tell us if a toe is down.
   function bootProbes(m) {
     const cached = probeCache.get(m);
@@ -41,7 +44,8 @@
         const toe = +/Toe/.test(name), group = edges[/Left/.test(name) ? 0 : 1][toe];
         v.fromBufferAttribute(position, i).applyMatrix4(o.bindMatrix);
         const sample = { o, i, toe };
-        [v.y, v.y - v.z, v.y + v.z, v.y - v.x, v.y + v.x].forEach((score, j) => {
+        slopes.forEach(([x, z], j) => {
+          const score = v.y + x * v.x + z * v.z;
           if (!group[j] || score < group[j].score) group[j] = { score, sample };
         });
       }
@@ -103,7 +107,8 @@
   function recordDeath(s, respawned = false) {
     const d = s.dth;
     d.done = true;
-    s.deaths.push({ head: d.head, mode: d.mode, ground: d.ground == null ? null : Q.r(d.ground, 3),
+    s.deaths.push({ head: d.head, mode: d.mode, cause: d.cause, ground: d.ground == null ? null : Q.r(d.ground, 3),
+      rootSlide: Q.r(d.rootSlide, 3), requestedSlide: Q.r(d.requestedSlide, 3), slideLimit: Q.r(d.slideLimit, 3),
       disp: Q.r(d.disp || 0, 3), jitter: d.jitFrames ? Q.r(d.jit, 3) : null, jitterFrames: d.jitFrames,
       ...(respawned ? { respawnedAt: Q.r(d.t, 3) } : {}) });
   }
@@ -121,8 +126,17 @@
         // Death: time for the hips to reach the ground, hips displacement, settle jitter 3-4 s after death.
         if (m.bones?.hips && m.root.visible) {
           m.root.updateMatrixWorld(true); const hp = wp(m.bones.hips);
-          if (!s.dth) s.dth = { head: lastHead.get(b) || false, frames: 0, p0: hp.clone(), ground: null, last: hp.clone(), jit: 0, jitFrames: 0, y0: b.position.y };
+          if (!s.dth) {
+            const cause = m.lastHit?.type ?? (m.lastHit?.weapon ? 'projectile' : null);
+            s.dth = { head: lastHead.get(b) || false, cause, frames: 0, p0: hp.clone(), ground: null,
+              last: hp.clone(), jit: 0, jitFrames: 0, y0: b.position.y };
+          }
           const d = s.dth; d.t = ++d.frames * dt; d.mode ??= m.dying?.mode;
+          if (m.dying) {
+            d.rootSlide = m.dying.slid;
+            d.requestedSlide = m.dying.slide;
+            d.slideLimit = m.dying.maxSlide;
+          }
           if (d.ground == null && hp.y - d.y0 < 0.32) d.ground = d.t;
           if (d.t > 3 && d.t <= 4) { d.jit = Math.max(d.jit, hp.distanceTo(d.last) / dt); d.jitFrames++; }
           if (d.t <= 3) d.disp = Math.hypot(hp.x - d.p0.x, hp.z - d.p0.z);
