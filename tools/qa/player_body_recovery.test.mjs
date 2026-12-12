@@ -1,0 +1,52 @@
+// node --test tools/qa/player_body_recovery.test.mjs
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Group, Scene, Vector3 } from 'three';
+import { ViewModel } from '../../src/game/weapons/ViewModel.js';
+
+test('a failed player body is attempted once and a replacement template can recover', t => {
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const scene = new Scene(), frame = { frame: 0 };
+  const game = {
+    settings: { quality: 2 }, started: true,
+    renderer: { scene, camera: { position: new Vector3() }, renderer: { info: { render: frame } } },
+    player: { alive: true, position: new Vector3(), velocity: new Vector3(), yaw: 0, grounded: true },
+  };
+  let rendered = 0, attempts = 0, updates = 0;
+  const view = Object.assign(Object.create(ViewModel.prototype), {
+    game, rig: {}, time: 0, _updateRig() { rendered++; },
+  });
+  function tick(n) {
+    for (let i = 0; i < n; i++) {
+      frame.frame++;
+      view.update(1 / 60, {});
+    }
+  }
+
+  tick(2); // The character template can arrive after the viewmodel.
+  game.charTemplate = { instance() { attempts++; throw new Error('invalid skeleton'); } };
+  game.settings.quality = 0;
+  tick(5);
+  assert.equal(attempts, 0);
+  game.settings.quality = 1;
+  tick(180);
+  assert.equal(attempts, 1);
+  assert.equal(warnings.mock.callCount(), 1);
+  assert.equal(scene.children.length, 0);
+  assert.equal(rendered, frame.frame);
+
+  const root = new Group();
+  game.charTemplate = {
+    instance() {
+      attempts++;
+      return { root, bones: {}, onSpawn() {}, update() { updates++; } };
+    },
+  };
+  tick(60);
+  assert.equal(attempts, 2);
+  assert.equal(warnings.mock.callCount(), 1);
+  assert.equal(updates, 60);
+  assert.equal(scene.children.length, 1);
+  assert.equal(scene.children[0], root);
+  assert.equal(rendered, frame.frame);
+});

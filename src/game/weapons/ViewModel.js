@@ -807,8 +807,11 @@ export class ViewModel {
    */
   update(dt, ctx) {
     // Full-body awareness (legs/torso under the camera + full player shadow), Medium quality and up.
-    if (!this.body && this.game.charTemplate && (this.game.settings?.quality ?? 2) >= 1) {
-      try { this.body = new PlayerBody(this.game); } catch (e) { console.warn('player body:', e.message); this.body = false; }
+    const template = this.game.charTemplate;
+    if (!this.body && template && template !== this._bodyTemplate && (this.game.settings?.quality ?? 2) >= 1) {
+      // A failed rig clone can be expensive. Retry with a replacement template.
+      this._bodyTemplate = template;
+      try { this.body = new PlayerBody(this.game); } catch (e) { console.warn('player body:', e?.message ?? e); }
     }
     if (this.body) this.body.update(dt);
     if (!this.rig) return;
