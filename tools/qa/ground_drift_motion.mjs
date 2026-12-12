@@ -96,29 +96,39 @@ for (const [height, yaw] of [[0.35, -0.2], [0.45, 0.1]]) {
   physics.world.removeRigidBody(step.parent());
 }
 
-// Approach each three-pallet stack from 1.125 m off its short face.
-// The downward probe can slide backwards on the lip two ticks after the hitch.
-for (const [x, z, side] of [[12.6, -22, -1], [29.5, 6, 1]]) {
+// Walk straight at both three-pallet stacks, including the off-centre
+// and long-face approaches where only a delayed update used to climb.
+for (const [x, z, nx, nz, offset = 0] of [
+  [12.6, -22, -1, 0], [12.6, -22, -1, 0, -0.6], [29.5, 6, 1, 0], [29.5, 6, 0, 1],
+]) {
   const pallet = physics.raycast(new Vector3(x, 0.6, z), new Vector3(0, -1, 0), 0.3);
   assert(pallet && Math.abs(pallet.point.y - 0.435) < 0.001);
-  const outward = new Vector3(side, 0, 0).applyQuaternion(pallet.collider.rotation());
+  const outward = new Vector3(nx, 0, nz).applyQuaternion(pallet.collider.rotation());
   const origin = new Vector3().copy(pallet.collider.translation());
   const half = pallet.collider.halfExtents();
   origin.y += half.y + 0.03;
-  origin.addScaledVector(outward, half.x).addScaledVector(outward, 1.125);
+  origin.addScaledVector(outward, nx ? half.x : half.z);
+  origin.addScaledVector(new Vector3(-outward.z, 0, outward.x), offset * half.z).addScaledVector(outward, 1.125);
   const floor = physics.raycast(origin, new Vector3(0, -1, 0), 0.65);
-  player.spawn(floor.point.add(new Vector3(0, 0.05, 0)), Math.atan2(outward.x, outward.z));
-  for (let i = 0; i < 30; i++) {
-    player.update(1 / 60, rest);
-    physics.step(1 / 60);
+  const start = floor.point.add(new Vector3(0, 0.05, 0));
+  for (const hz of [0, 30, 60, 120, 240]) {
+    player.spawn(start, Math.atan2(outward.x, outward.z));
+    for (let i = 0; i < 30; i++) {
+      player.update(1 / 60, rest);
+      physics.step(1 / 60);
+    }
+    const steps = hz ? Array(Math.ceil(0.66 * hz)).fill(1 / hz) : [...stutter, ...Array(16).fill(1 / 60)];
+    let reached = false;
+    for (const dt of steps) {
+      player.update(dt, walk);
+      physics.step(dt);
+      const gap = player.collider.contactCollider(pallet.collider, 0.1)?.distance;
+      assert(gap == null || gap >= -0.001, 'capsule clipped the pallet lip');
+      reached ||= player.grounded && Math.abs(player.position.y - 0.455) < 0.01;
+    }
+    assert(reached && player.health === 100, `failed to climb pallets at ${x},${z} (${hz || 'delay'})`);
+    if (!hz) assert(player.grounded && Math.abs(player.position.y - 0.455) < 0.01, 'failed to stay on the pallets');
   }
-  for (const dt of [...stutter, ...Array(16).fill(1 / 60)]) {
-    player.update(dt, walk);
-    physics.step(dt);
-    const gap = player.collider.contactCollider(pallet.collider, 0.1)?.distance;
-    assert(gap == null || gap >= -0.001, 'capsule clipped the pallet lip');
-  }
-  assert(player.grounded && Math.abs(player.position.y - 0.455) < 0.01, 'failed to walk onto the pallets');
 }
 
 // A delayed approach to the stacked crates must stop at the same lip
@@ -162,8 +172,43 @@ flat.addStaticBox(new Vector3(0, -0.5, 0), new Vector3(8, 0.5, 8));
 const halfStep = MOVE.stepHeight / 2;
 const tread = flat.addStaticBox(new Vector3(0, halfStep, -1.5), new Vector3(3, halfStep, 1.5));
 flat.step(1 / 60);
-approachLip(new Player({ physics: flat, settings: {} }), flat, new Vector3(0.15, 0.05, 1.125), 0, delayed, tread);
+const walker = new Player({ physics: flat, settings: {} });
+approachLip(walker, flat, new Vector3(0.15, 0.05, 1.125), 0, delayed, tread);
+const startAtLimit = new Vector3(0, 0.05, 1.129);
+approachLip(walker, flat, startAtLimit, 0, delayed, tread);
+// A 435 mm pallet raised 20 mm has its top above the 450 mm limit.
+flat.world.removeRigidBody(tread.parent());
+flat.addStaticBox(new Vector3(0, 0.02 + 0.435 / 2, -1.5), new Vector3(3, 0.435 / 2, 1.5));
+flat.step(1 / 60);
+approachLip(walker, flat, startAtLimit, 0, delayed, null, startAtLimit.z - MOVE.radius - 0.02);
 flat.world.free();
+
+// A narrow gap can make Rapier report ground while the feet bounce above
+// the floor. That extra clearance must not turn a 455 mm lip into a step.
+const edge = await Physics.create();
+edge.addStaticBox(new Vector3(0, -0.5, 2.25), new Vector3(4, 0.5, 2));
+edge.addStaticBox(new Vector3(0, 0.02 + 0.435 / 2, -0.05), new Vector3(4, 0.435 / 2, 0.05));
+edge.step(1 / 60);
+const approachGap = new Player({ physics: edge, settings: {} });
+approachGap.spawn(new Vector3(0.15, 0.05, 1.125), 0);
+for (let i = 0; i < 56; i++) {
+  const dt = i < 30 ? 1 / 60 : 1 / 30;
+  approachGap.update(dt, i < 30 ? rest : walk);
+  edge.step(dt);
+  assert(approachGap.position.z >= MOVE.radius, 'climbed a raised lip across a gap');
+}
+assert(approachGap.position.z < 0.5, 'did not reach the gap');
+edge.world.free();
+
+// At 120 Hz the feet can straddle the approach edge when the capsule
+// centre crosses a 375 mm gap. Keep the supported 435 mm walk-up.
+const seam = await Physics.create();
+seam.addStaticBox(new Vector3(0, -0.5, 2.375), new Vector3(4, 0.5, 2));
+const lip = seam.addStaticBox(new Vector3(0, 0.435 / 2, -1.5), new Vector3(4, 0.435 / 2, 1.5));
+seam.step(1 / 60);
+approachLip(new Player({ physics: seam, settings: {} }), seam,
+  new Vector3(0.15, 0.05, 1.129), 0, Array(94).fill(1 / 120), lip);
+seam.world.free();
 
 // A false steep normal near a triangle seam used to redirect both
 // sideways and forward velocity halfway up the office staircase.

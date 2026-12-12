@@ -568,6 +568,7 @@ export class Player {
         if (contact.collider && contact.collider === this.game.level?.baseGround
           && Math.abs(m.y) < 0.005 && m.x * dx + m.z * dz > 0.98 * (dx * dx + dz * dz)) continue;
       }
+      if (!highStep && this.wasGrounded && dy < 0 && contact.normal1.y >= -0.001) stepFace = contact.collider;
       const { x, z } = contact.normal1;
       const len = Math.hypot(x, z);
       if (len < 0.001) continue;
@@ -589,7 +590,16 @@ export class Player {
     // if a grounded move was blocked horizontally, retry as up -> across -> down.
     const wantH = Math.hypot(desired.x, desired.z);
     let stepped = false;
-    const blockedAtTread = !stoppedAtWall && m.y <= 1e-4 && wantH > 1e-4 && Math.hypot(m.x, m.z) < wantH * 0.8;
+    const headOn = vx * vx + vz * vz < 1e-4;
+    // Near the step limit Rapier may lift the capsule slightly, or slide
+    // backwards off the edge. Retry a head-on stop on that same box.
+    let lipFace = null;
+    if (stepFace && !highStep && headOn && stepFace.shape.type === this.R.ShapeType.Cuboid) {
+      const height = 2 * stepFace.shape.halfExtents.y;
+      if (height > MOVE.stepHeight - SKIN_WIDTH && height <= MOVE.stepHeight) lipFace = stepFace;
+    }
+    const blockedAtTread = !stoppedAtWall && (m.y <= 1e-4 || lipFace) && wantH > 1e-4
+      && Math.hypot(m.x, m.z) < wantH * (lipFace ? 1 : 0.8);
     if (blockedAtTread && (this.grounded || this.wasGrounded) && this.velocity.y <= 0.5) {
       // Even a tiny downward nudge can stall a sweep on a level floor.
       // Retry horizontally before stepping up. Keep only a nearly complete
@@ -605,7 +615,7 @@ export class Player {
           recovered = true;
         }
       }
-      const st = !recovered && this._tryStep(desired, m, vx * vx + vz * vz < 1e-4);
+      const st = !recovered && this._tryStep(desired, m, headOn, lipFace);
       if (st) { m.x = st.x; m.y = st.y; m.z = st.z; this.grounded = stepped = true; }
     }
 
@@ -677,7 +687,7 @@ export class Player {
   }
 
   /** Up/across/down step probe. Returns the total displacement or null if it doesn't help. */
-  _tryStep(desired, base, headOn) {
+  _tryStep(desired, base, headOn, lipFace) {
     const filter = groups(0xffff, G.WORLD), flags = this.R.QueryFilterFlags.EXCLUDE_SENSORS;
     const k = this.kcc, c = this.collider;
     const p0 = this.position, cy = p0.y + this.height / 2;
@@ -693,7 +703,8 @@ export class Player {
     const a = k.computedMovement(this.kccProbe);
     const ax = a.x / sc, az = a.z / sc, acrossY = a.y;
     if (!Number.isFinite(ax) || !Number.isFinite(az)) { this._syncBody(); return null; }
-    if (Math.hypot(ax, az) <= Math.hypot(base.x, base.z) + 1e-3) { this._syncBody(); return null; }
+    const baseH = Math.hypot(base.x, base.z);
+    if (Math.hypot(ax, az) <= baseH + 1e-3) { this._syncBody(); return null; }
     // Down.
     c.setTranslation({ x: p0.x + ax, y: cy + up, z: p0.z + az });
     k.computeColliderMovement(c, { x: 0, y: -(up + 0.1), z: 0 }, flags, filter);
@@ -701,26 +712,44 @@ export class Player {
     const grounded = k.computedGrounded();
     this._syncBody();
     let rise = up + down.y;
-    if (!grounded || rise < 0.02 || rise > MOVE.stepHeight + 0.01) return null;
-    // The downward sweep can slide off a box lip. At the original X/Z
-    // use the first contact height, only if the raised capsule cleared it.
-    const slid = down.x ** 2 + down.z ** 2 > SKIN_WIDTH ** 2;
+    if (rise > MOVE.stepHeight + 0.01) return null;
+    // The down probe's endpoint can be back on the floor. Recover only
+    // a backward slide, with support and a clear sweep across the lip.
+    const retry = !grounded || rise < SKIN_WIDTH || base.y > 1e-4 || baseH >= wantH * 0.8;
+    if (retry && !(lipFace && (grounded || this.grounded) && acrossY === 0 && down.x * ax + down.z * az < 0)) return null;
+    const slid = retry || down.x ** 2 + down.z ** 2 > SKIN_WIDTH ** 2;
     let unsupportedLip = false;
     if (slid || (headOn && this.wasGrounded && this.grounded && rise > MOVE.stepHeight / 2)) {
       const lip = k.computedCollision(0, this.kccContact);
+      if (retry && !(lip?.collider === lipFace && lip.normal1.y > 0 && lip.normal1.y < WALKABLE_NORMAL_Y)) return null;
       if (lip?.normal1.y > 0 && lip.collider?.shapeType() === this.R.ShapeType.Cuboid) {
         // Keep small downward settling on the grounded approach. Otherwise
         // a transient gap under the feet increases the available step height.
-        const settle = !slid && base.y >= -SKIN_WIDTH ? Math.min(base.y, 0) : 0;
-        if (lip.witness1.y > p0.y + settle + up - SKIN_WIDTH + 0.005) {
+        const settle = retry ? Math.min(0, base.y, rise)
+          : !slid && base.y >= -SKIN_WIDTH ? Math.min(base.y, 0) : 0;
+        const tolerance = retry ? 0.001 : 0.005;
+        if (lip.witness1.y > p0.y + settle + up - SKIN_WIDTH + tolerance) {
           if (slid) return null;
           unsupportedLip = lip.normal1.y < WALKABLE_NORMAL_Y;
         } else if (slid) {
+          // A capsule bouncing off a steep lip can stay grounded a few cm
+          // above its approach floor. Don't add that gap to the step limit.
+          if (retry) {
+            let floor = this.phys.raycast(p0, DOWN, MOVE.stepHeight, G.WORLD);
+            if (!floor) {
+              // On the lip the trailing hemisphere can still touch the approach.
+              const back = MOVE.radius / wantH;
+              _w.set(p0.x - desired.x * back, p0.y, p0.z - desired.z * back);
+              floor = this.phys.raycast(_w, DOWN, MOVE.stepHeight, G.WORLD);
+            }
+            if (!floor || lip.witness1.y > floor.point.y + MOVE.stepHeight + tolerance) return null;
+          }
           const contactRise = up + lip.translationDeltaApplied.y;
           if (contactRise > rise && contactRise <= up) rise = contactRise;
         }
       }
     }
+    if (retry && rise <= Math.max(0, base.y)) return null;
     // Must land on a walkable tread.
     _w.set(p0.x + ax, p0.y + rise + 0.1, p0.z + az);
     const gh = this.phys.raycast(_w, DOWN, 0.4, G.WORLD);
