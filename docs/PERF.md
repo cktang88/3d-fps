@@ -611,6 +611,13 @@ record draw counts, triangles and visibility. A valid window reports
 diagnostic run for `frames[i].objects`, grouped by pass, owner and
 object name. Per-object tracking adds CPU work.
 
+Set `buffers: true` in `window.__qa.firstUse` to count WebGL
+`bufferSubData` calls and submitted bytes in `data.script.bufferSubData`
+and each `frames[i].bufferSubData`. This covers all 48 measured updates,
+excluding launch, settling, initial `bufferData` uploads and textures.
+For the turn replay use `timeline: 'turn', moveAt: 7, gpuTimers: false`
+with the Low GPU job. Compare counts separately from timings.
+
 `data.script.gpu.windows` reports exclusive mean GPU pass times for updates
 0–2 and 24–26. Queries drain on subsequent ordinary draws. Only use windows
 with status `ok`. A pass count includes all draws submitted to that pass.
@@ -1086,7 +1093,7 @@ remaining 30 Hz turn overlaps by 234 mm over eight ticks. Among 100
 right turns toward decreasing Z (26 early, 74 late, eight also in the 56),
 contacts fell from 71 to 26. All four bots arrived in each replay. The
 latest arrival was 5.94 s, though one arrival took 2.10 s longer than
-before. A wider retreat led to misses at seven seconds in two seed 4533 controls. Keep both
+before. Allowing the retreat with less space led to two missed seven-second deadlines at seed 4533. Keep both
 as checks when varying the available space. The earlier 720-route and
 70-patrol sweeps have not been repeated on this follow-up.
 

@@ -13,7 +13,9 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
     'busy', 'waiter', 'lost', 'throw', 'uncaptured']) {
     let frame = -1, active, visibility, draws = 0, seeded, leadIn, nested;
     const sampled = [], zoom = [], cuts = [], math = Object.create(Math);
+    function sub() { assert.equal(this, gl); }
     const gl = {
+      bufferSubData: sub,
       getExtension: () => scenario === 'absent' ? null : {},
       isContextLost: () => scenario === 'lost' && frame === 1,
       createQuery: () => ({}), beginQuery(_, q) { assert(!active); active = q; q.frame = frame; },
@@ -53,7 +55,12 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
       },
       pvs: { stats: { row: 7 } }, shadowCache: { bakes: 1, restoredPixels: 12 },
       update() {
+        gl.bufferSubData(1, 0, new Uint8Array(7)); // settling updates must not count
         if (window.__qaSkipRender) return; // the eight settling updates
+        const src = new Float32Array(new ArrayBuffer(64), 4, 8);
+        gl.bufferSubData(1, 32, src, 1, 3);
+        gl.bufferSubData(1, 0, src, 2, 0);
+        gl.bufferSubData(1, 0, new DataView(src.buffer, 4, 7), 1);
         count.calls = count.triangles = 0;
         draws++;
         if (timer.on) sampled.push(frame);
@@ -106,6 +113,7 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
       }
       delete window.__qa.firstUse.moveAt;
     }
+    if (scenario === 'throw') window.__qa.firstUse.buffers = true;
     if (delayed) window.__qa.firstUse.moveAt = 6;
     if (timeline) window.__qa.firstUse.timeline = turn ? 'turn' : true;
     const run = runInNewContext(script, context);
@@ -157,6 +165,7 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
           // Run the same turn again with the extension present, leaving timer queries off.
           window.__qa.firstUse.gpuTimers = false;
           window.__qa.firstUse.detail = true;
+          window.__qa.firstUse.buffers = true;
           timer.pending.push([]);
           await assert.rejects(runInNewContext(script, context), /already active/);
           timer.pending.pop();
@@ -165,6 +174,10 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
           const trace = rows => JSON.stringify(rows.map(f => [f.i, f.draws, f.passCounts, f.pose, f.visibility]));
           const control = await runInNewContext(script, context);
           assert.equal(trace(control.frames), trace(frames));
+          assert(!frames.some(f => f.bufferSubData));
+          const bytes = 7 + 12 + 24 + 6;
+          assert(control.frames.every(f => f.bufferSubData.calls === 4 && f.bufferSubData.bytes === bytes));
+          assert.deepEqual({ ...control.bufferSubData }, { calls: 4 * 48, bytes: bytes * 48 });
           assert.deepEqual(sampled, []);
           assert(!frames.some(f => f.objects));
           assert.equal(control.frames[10].objects['world | actor | body'].tris, 30);
@@ -179,6 +192,7 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
         }
       }
     }
+    assert.equal(gl.bufferSubData, sub);
     assert(!active && !visibility && !timer.cur && !timer.stack.length && !timer.passes.length);
     assert(!Object.hasOwn(timer, 'push'));
     assert(!Object.hasOwn(math, 'random'));

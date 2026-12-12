@@ -189,6 +189,23 @@
     qa.sim(1.1);
     // Suppress automatic game updates while awaiting each browser callback.
     g.update = () => {};
+    // Opt-in count of submitted buffer updates. Ignore work between steps,
+    // including the extra settling updates before the second trip.
+    const buffers = qa.firstUse?.buffers ? { calls: 0, bytes: 0 } : null;
+    let writes;
+    if (buffers) {
+      const sub = gl.bufferSubData;
+      preserve(gl, 'bufferSubData');
+      gl.bufferSubData = function (target, dst, source, start = 0, count = 0) {
+        if (writes) {
+          // WebGL2 offsets and lengths are source elements, zero means the remainder.
+          const stride = source.BYTES_PER_ELEMENT ?? 1;
+          writes.calls++;
+          writes.bytes += count ? count * stride : source.byteLength - start * stride;
+        }
+        return sub.apply(this, arguments);
+      };
+    }
     let end = performance.now();
     heartbeat = setInterval(() => {
       // Runner logs survive even if the callback never returns.
@@ -229,6 +246,7 @@
         if (timer) timer.enabled = true;
       }
       window.__qaSkipRender = false;
+      if (buffers) writes = { calls: 0, bytes: 0 };
       const before = performance.now();
       try { step.call(g, 1 / 15); }
       catch (error) { capture?.catch(() => {}); throw error; }
@@ -240,6 +258,12 @@
         updateMs: +(end - before).toFixed(2),
         programsAdded: info.programs.length - programs, textureDelta: info.memory.textures - textures,
         draws: info.render.calls, slot: g.slot, state: g.currentWeapon.state, adsT: g.currentWeapon.adsT });
+      if (buffers) {
+        frames.at(-1).bufferSubData = writes;
+        buffers.calls += writes.calls;
+        buffers.bytes += writes.bytes;
+        writes = null;
+      }
       if (sample) {
         if (timer) timer.enabled = false;
         // The wrapped update completes capture synchronously, even on error.
@@ -266,7 +290,7 @@
     }
     return { launchMs, launch, moveAt, heartbeatMs, quality: g.renderer.features.name, size: g.renderer.internalSize,
       bots: g.bots.length, slots: g.inventory.map(w => w.id),
-      marks: g.perf.marks, frames, calls, ...(seed != null && { seed }), ...(gpu && { gpu }) };
+      marks: g.perf.marks, frames, calls, ...(buffers && { bufferSubData: buffers }), ...(seed != null && { seed }), ...(gpu && { gpu }) };
   } finally {
     if (launchTimer !== undefined) clearInterval(launchTimer);
     if (heartbeat !== undefined) clearInterval(heartbeat);
