@@ -53,7 +53,10 @@ Low/Medium must be meaningfully cheaper (see *Quality presets*).
     after the main render list is built. `installShadowProxyLayer(renderer)` enables the layer only for the duration
     of `shadowMap.render`.
 * **`__perf.cpuProfile(frames, render)`** gives main-thread ms per frame per subsystem (bots AI, Character, HUD,
-  viewmodel, physics, ambience, …) at a fixed 60 Hz step. QA job: `tools/qa/suites/perf_cpu.json`.
+  viewmodel, physics, ambience, …) at a fixed 60 Hz step. Run `tools/qa/suites/perf_cpu.json`.
+  Both character rigs and inventory slots are tracked across swaps. Timings overlap.
+  Character updates include ordinary pose sampling. Visibility can also trigger a pose
+  update when a bot comes out of cover. Avoid adding these rows together.
 * **`tools/perf/compress_textures.py [--delete] [--max N]`** converts PBR JPGs to WebP (q88, normal maps q90).
 
 ## Findings (baseline, before this pass)
@@ -719,6 +722,126 @@ The larger delay entering update 4 persisted at 1,708 ms. The first
 three GPU submissions took 1,619 ms longer than on repeat, including
 1,182 ms of extra world time and 398 ms of extra foreground time.
 
+#### Separating the measured stalls
+
+The 48-update Low turn replay captured the same 15-bot roster in three
+separate Chromium runs on SwiftShader. Times in the table are waits
+between the end of one update and the next animation callback, in ms.
+The runs differed in instrumentation. Normal gameplay issues none of
+these diagnostic timing queries.
+
+| Capture mode | Into 4 | Into 6 | Into 11 | Into 17 |
+| --- | ---: | ---: | ---: | ---: |
+| No pass capture | 1,596 | 1,367 | 197 | 176 |
+| Draw counts without GPU queries | 1,354 | 1,166 | 232 | 160 |
+| GPU queries through 13 | 709 | 268 | 213 | 850 |
+
+The long interval entering 17 depends strongly on measurement. The
+query-free runs still have large opening stalls. Compare the sequence
+and cumulative elapsed time before drawing conclusions about an individual
+frame. None of these jobs reproduced a browser that stopped responding
+permanently.
+
+With the first camera move held until update 7, delaying only the first
+scope draw from 3 to 4 shifted the wait entering 6 from 1,160 to 182 ms.
+The wait entering 7 rose from 283 to 1,322 ms, before the camera moved.
+The two intervals together took 1,442 and 1,505 ms using unrounded data.
+Both jobs ran without GPU queries and matched on roster, pose and subsequent
+scope cadence. This test moves allocation, drawing and reading of the first
+scope image together. The game keeps the original cadence.
+
+Allocating the 160×160 framebuffer during launch and reusing it at 3
+still left a 1,648 ms gap entering 6. In a four-way test the target was
+always allocated, bound and initialized at 3. Clearing it in place of
+the first scene draw delayed just that draw until 4. Muting the image
+used the existing reflection-only shader branch for one lens draw.
+
+| First scope image | Gap into 6 | Gap into 7 |
+| --- | ---: | ---: |
+| Normal | 1,506 ms | 294 ms |
+| Muted | 1,396 ms | 257 ms |
+| Cleared | 212 ms | 1,415 ms |
+| Cleared and muted | 199 ms | 1,229 ms |
+
+All four jobs used the same snapshot, roster and poses. The later pause
+followed the first secondary scene draw with both lens settings. The
+cleared variants omitted 26 calls on update 3. The next draw-count
+difference was at 9. This test still includes render state, the scene
+itself and first-use driver work in the same measurement.
+
+Matching the main depth format left the peak in place. The combined waits
+entering 6 and 7 took 1,727 ms with the default 24-bit depth renderbuffer,
+1,433 ms with a 24-bit depth texture and 1,416 ms with a separate 32-bit
+float depth texture. After subtracting the same intervals on repeat,
+the three excess waits were 1,059, 993 and 971 ms. Each variant drew the
+same 26 calls in the first scope view. The game retains the renderbuffer.
+
+One additional test drew a static subset of the view during the existing
+software launch preview. The 27 extra calls submitted 4,716 triangles and
+created one texture. The live scene still ran on update 3. The gap into 6
+was 1,203 ms in the control and 1,202 ms with the preview. Launch plus 48
+updates rose from 16.42 to 17.70 s. The test skipped dynamic sky callbacks,
+batched props and characters. This additional preview stays out of the game.
+
+A separate experiment drew the selected foreground rig during match
+preparation on the existing 24×24 scratch target. The first foreground
+pass dropped from 383 to 42 ms. Launch grew from 2.59 to 3.64 s and
+launch plus the 48 submissions rose from 19.21 to 19.47 s. Early world
+time varied by 425 ms and draw counts diverged after update 13. The
+experiment does not establish a net benefit. Only the existing actor
+preview runs during launch.
+
+An isolated sky test kept the existing weather callback and changed only
+which draws reached the first scope image. With all draws the gaps entering
+6 and 7 were 1,338 and 198 ms. Omitting only the sky gave 1,416 and 266 ms.
+With only the sky the waits were 206 and 1,089 ms. The delay followed
+the other scene draws. On the full image Three made 64 attempts to submit
+geometry, of which 26 produced draws. All 26 object and material pairs had
+already drawn in the main view. Identifying the empty batches and comparing
+their setup cost is still open.
+
+The scope now uses the same sky vertices, UVs, face order and weather
+animation. It limits the draw to a conservative interval of indices using
+the local bounds of each 96-face block. The range resets after the draw
+and before other cameras render. Across six frozen views, the sky submitted
+22,752 triangles instead of 54,144. The entry view used 2,496. The tests
+compared the entire world in the 160×160 HDR scope target on software Low
+with full and trimmed ranges. All 153,600 pixels matched bit for bit.
+This covers those six images before lens compositing. See
+`tools/perf/sky_ranges.test.mjs` for the geometric check, including a
+transformed sky, the horizon, poles and interrupted draws.
+
+#### First visible frame after a turn
+
+Three collects mesh geometry before calling its per-mesh render hooks.
+A bot now selects its existing body indices at the parent pivot during
+collection, with independent hysteresis for the main and zoom cameras.
+The game also resolves map and bot visibility once after updating the
+eye matrix, before the first fresh scope draw. Reveals can refresh their
+poses before either camera caches bone transforms. Reused half-rate
+scope images still follow the existing refresh schedule.
+
+* In two first views, updates 2 and 10, the same 14 body draws submitted
+  15,798 triangles instead of 51,774 each time. Bot triangles in the main world
+  pass fell from 58,966 to 22,990 and from 65,265 to 29,289. Some later
+  samples varied by one bot between runs. These counts measure geometry.
+* A separate 19-pass Chromium test placed two bots 70 m away. Each
+  body switched from 7,899 to 25,887 triangles for the zoom camera
+  and back on the very next main draw. All 238 part submissions matched.
+  The turn replay alone had no bot draws in its 18 instrumented zoom views.
+* Of 20 fresh scope draws, 20 used the previous bot visibility update
+  and four used the wrong map cell before the order change. The repeated
+  run had zero of either. Visible scope draw counts matched in this path.
+  Ambient particles can vary because emitters now consult the current
+  cell. See `bot_lod.test.mjs` and `scope_visibility.test.mjs`.
+* Occlusion checks reuse the six sample definitions and a Rapier filter.
+  In a 300-update Depot replay with 15 moving actor positions, all
+  17,724 ray samples and 3,870 world queries matched. V8 allocation
+  estimates for a culling update fell from 58–66 kB to 35–37 kB across
+  two run orders. CPU time varied too much to infer an FPS change.
+  `occlusion.test.mjs` covers sample locations, early exits and an
+  endpoint tie.
+
 #### Geometry and visibility
 
 The simplifier retains the source attributes and reduces the index. The
@@ -850,14 +973,62 @@ and reversing inputs, seed 777 plus 1, 2029 and 5213 and rates from 30 to
 120 Hz. Using one boundary for entering and leaving led to 282 temporary
 slot creations across 70 runs and a 30.54 s stall. Two boundaries and the
 next-step check brought these to 109 and 10.27 s. Minimum player clearance
-was 12 mm. Of the 720 fixed routes, 17 changed timing. The largest slowdown
+was 12 mm. This earlier reversal change affected arrival times on 17 of
+720 fixed routes. The largest slowdown
 was from 3.84 to 4.61 s. The 95th percentile stayed at 5.36 s. Of 56
 additional input checks at the ground-floor and upstairs check-in
 openings, eight early and three late rightward exits had contact. These
 scripted starts concentrate traffic and cannot establish a match-wide rate.
 
+For a player turning across a queued follower, the lead bot can now
+reserve a passing lane while the follower moves aside. This requires
+opposing two-person queues. Reserving the lane for a single pair also
+caused a new seven-second timeout in the upstairs control.
+
+| Check-in replays | Before | With the queue change |
+| --- | ---: | ---: |
+| Contacts in 56 keyboard replays | 11 | 3 |
+| Worst overlap in those replays | 584 mm | 302 mm |
+| Contacts in 36 early right turns at 30, 60 and 120 Hz | 36 | 0 |
+| Contacts in 36 late turns at those rates | 16 | 16 |
+| Contacts in 32 new turns at 45, 75, 100 and 160 Hz | 24 | 8 |
+
+The first set and the timing sweeps overlap. The last bot arrived later
+in 24 of the 36 early turns. The worst delay was 2.17 s, and all 36
+finished within seven seconds. The 720 fixed routes, 70 patrols, 48
+upstairs checks and 32 smaller queues matched their earlier results,
+including existing deadline misses. The timing sweep still reached 324 mm.
+To reproduce the largest remaining overlap among the 56 standard checks,
+add a late turn to `door_reversal_traversal.mjs` using two pairs at the
+ground-floor check-in, seed 777, negative direction, 120 Hz and a 2.5 s
+hold. From release, hold W on frames 0–86 and D on frames 58–74. The
+rear bot overlaps during frames 69–111, peaking at 302 mm on frame 83.
+
 #### Repeated CPU work
 
+* In a separate Chromium run of `perf_cpu.json` at 320×180 with 11 bots,
+  240 updates without rendering averaged 2.765 ms. The viewmodel took
+  0.666 ms, bot updates 0.523 ms and the HUD 0.357 ms. Over 40 rendered
+  updates the mean rose to 28.957 ms, including 22.472 ms inside
+  `renderer.render`. This is elapsed time and can include driver waits.
+  These samples use a different scenario from the opening turn replay.
+* In `node tools/perf/actor_matrices.mjs --low --verify`, 900 warm-up
+  ticks preceded 1,200 measured ticks at 60 Hz. Three evaluates every
+  track with a positive action weight. Bot lower-body and aim fades now end
+  below 10⁻²⁰ without stopping or restarting the actions. This reduced
+  track evaluations from 902,340 to 773,586 (14.27%). The crouch
+  regression checks immediate reactivation. In a separate comparison over 2,100 updates the largest
+  per-axis difference in bot node translation was 0.789 µm. All 254,100
+  first-person transforms matched exactly. All 541 repeated draws passed the forced matrix check.
+  These counts do not establish a proportional frame-time change.
+
+* Visible leg animation now updates the affected joints and leaves the
+  last toe update for the full pose refresh. Hidden crouches still use the
+  full leg path. During `character_motion.mjs` and `stair_contact_motion.mjs`,
+  matrix compositions in the procedural pose step fell from 4,292,044 to
+  4,057,076 and from 2,231,312 to 2,109,752. The pose hashes matched.
+  A separate check including 173 hidden crouches and six reveals matched
+  on all 6,726 sampled snapshots.
 * Secondary and main cameras share bot transforms within a single update.
   A reveal between draws refreshes the pose. Outside those draws, movement,
   ray tests and paused cameras can recompute normally. With 15 bots and a
@@ -891,7 +1062,7 @@ scripted starts concentrate traffic and cannot establish a match-wide rate.
 
 **Settings → Video → Save report** downloads `ironline-match-timings.json`. The current match report keeps
 the peak, the worst frame of at least 50 ms and the last 16 such intervals. It splits update time across
-the player and match, bots, navigation, world physics, camera and hands, effects and visibility, and HUD and
+the player and match, bots, navigation, world physics, camera and visibility, hands, effects, and HUD and
 settings. The `probeReadPending` flag records a lighting read still in flight at the end of that
 frame, even if it finishes before the next callback. These are elapsed main-thread times. The renderer can also wait for GPU work. A stall between
 callbacks cannot by itself identify a GPU problem.
