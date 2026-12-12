@@ -33,10 +33,14 @@ for (const args of [[], [143], [145], [144, 29], [144, 31], [144, 30, 31.51], [1
 
 // A delayed tick on clear, level ground must not lift or sidestep the
 // player. One isolated hitch and one stuttering start both used to hop.
-const stutter = [1 / 120, 1 / 90, 1 / 144, 1 / 30, 0.05, 0.1];
+const approach = [1 / 120, 1 / 90, 1 / 144, 1 / 30, 0.05];
+const stutter = [...approach, 0.1];
 for (const [z, steps, wallYaw, wallX = 30.44] of [
   [-34, [...Array(48).fill(1 / 240), 0.085]],
   [-34.201, [...Array(84).fill(1 / 240), 0.075]],
+  // These sweeps can stay grounded while lifting and shoving the capsule sideways.
+  [-34.2, [...approach, 0.085]],
+  [-34.2, stutter, 0, 30.70],
   [-34.2, stutter],
   [-34.2, stutter, 0],
   [-34.2, stutter, 0.2],
@@ -68,6 +72,27 @@ for (const [z, steps, wallYaw, wallX = 30.44] of [
     assert(Math.abs(player.position.z - start.z) < 0.01, 'sideways step during a hitch');
   }
   if (wall) physics.world.removeRigidBody(wall.parent());
+}
+
+// A nearby step may miss the delayed sweep by a few centimetres. Keep
+// the usual approach so the next tick can climb without clipping the lip.
+for (const [height, yaw] of [[0.35, -0.2], [0.45, 0.1]]) {
+  const step = physics.addStaticBox(new Vector3(30.42, height / 2, -34.2),
+    new Vector3(0.025, height / 2, 0.6), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw));
+  physics.step(1 / 60);
+  player.spawn(new Vector3(31.5, 0.05, -34.2), Math.PI / 2);
+  for (let i = 0; i < 30; i++) {
+    player.update(1 / 60, rest);
+    physics.step(1 / 60);
+  }
+  for (const dt of [...stutter, ...Array(54).fill(1 / 60)]) {
+    player.update(dt, walk);
+    physics.step(dt);
+    const gap = player.collider.contactCollider(step, 0.1)?.distance;
+    assert(gap == null || gap >= -0.001, 'clipped a nearby step after a hitch');
+  }
+  if (height < MOVE.stepHeight) assert(player.position.x < 30, 'blocked by a walkable step after a hitch');
+  physics.world.removeRigidBody(step.parent());
 }
 
 // A false steep normal near a triangle seam used to redirect both

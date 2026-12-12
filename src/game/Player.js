@@ -495,27 +495,33 @@ export class Player {
     for (let i = 0; i < count; i++) {
       let contact = this.kcc.computedCollision(i, this.kccContact);
       if (!contact) continue;
-      // On long ticks a tilted normal on the continuous base plane can
-      // launch the capsule. Finish reading the original sweep before retrying.
-      if (!this.grounded && this.wasGrounded && dy < 0 && dt > GROUND_TICK && m.y > 0.01
+      // A tilted contact on the continuous base can lift the capsule even
+      // while still grounded. Finish reading the original sweep before retrying.
+      if (this.wasGrounded && dy < 0 && (this.grounded
+        ? dt > 3 * GROUND_TICK && m.y > SKIN_WIDTH
+        : dt > GROUND_TICK && m.y > 0.01)
         && i === 0 && count <= 2 && contact.normal1.y >= WALKABLE_NORMAL_Y
         && contact.collider === this.game.level?.baseGround
         && Math.abs(this.position.y - SKIN_WIDTH) < 0.005) retryBase = contact.collider;
       const baseOnly = count === 1 || (i === 1 && contact.collider === retryBase && contact.normal1.y >= WALKABLE_NORMAL_Y);
       if (retryBase && (baseOnly || (i === 1 && highWall(contact, this.position.y, this.R)))) {
-        this.kcc.computeColliderMovement(this.collider, { x: dx, y: 0, z: dz },
+        // For a grounded floor-only contact, leave the approach to a nearby
+        // step alone. Probe one normal tick farther but never move farther.
+        const probeScale = this.grounded && baseOnly ? 1 + GROUND_TICK / dt : 1;
+        this.kcc.computeColliderMovement(this.collider, { x: dx * probeScale, y: 0, z: dz * probeScale },
           this.R.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G.WORLD), c => c !== retryBase);
         const retry = this.kcc.computedMovement(this.kccProbe);
         const hits = this.kcc.numComputedCollisions();
         const clear = baseOnly && !hits && retry.y === 0
-          && (retry.x - dx) ** 2 + (retry.z - dz) ** 2 < 1e-6 ** 2;
+          && (retry.x - dx * probeScale) ** 2 + (retry.z - dz * probeScale) ** 2 < 1e-6 ** 2;
         // A short move must stop against the same wall on both sweeps.
         // Keep the original contact intact if the retry fails.
-        const wall = hits === 1 ? this.kcc.computedCollision(0, this.kccWall) : null;
+        const wall = hits === 1 && probeScale === 1 ? this.kcc.computedCollision(0, this.kccWall) : null;
         if (clear || (wall && highWall(wall, this.position.y, this.R) && Math.abs(retry.y) < 1e-5
           && (count === 2 ? wall.collider === contact.collider
             : retry.x * dx + retry.z * dz > 0.9 * (dx * dx + dz * dz)))) {
-          m.copy(retry);
+          if (probeScale === 1) m.copy(retry);
+          else m.set(dx, 0, dz);
           this.grounded = true;
           if (wall) { contact = wall; stoppedAtWall = true; }
         }
