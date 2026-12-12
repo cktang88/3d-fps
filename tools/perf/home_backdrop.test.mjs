@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { inputFixture } from '../qa/input_fixture.mjs';
 
-test('only the visible pre-match home backdrop is paced', async t => {
+test('pre-match backdrop pacing respects static software pages and hardware animation', async t => {
   const { g, input, equip, lock } = await inputFixture(['m4']);
   const { Renderer } = await import('../../src/render/Renderer.js');
   equip();
@@ -63,8 +63,22 @@ test('only the visible pre-match home backdrop is paced', async t => {
   fail = false;
   assert.equal(tick(2), 1, 'retry after a failed resize');
 
-  g.menu.page = 'settings';
-  assert.equal(tick(5), 5);
+  for (const page of ['settings', 'controls', 'gunsmith', 'credits']) {
+    g.menu.page = page;
+    const before = ambient;
+    assert.equal(tick(5, 0.1), 0, page + ' reuses the software backdrop');
+    assert(Math.abs(ambient - before - 0.5) < 1e-6);
+    r.resize(); // Settings also replaces internalSize when the dimensions stay the same.
+    assert.equal(tick(5), 1, page + ' redraws once after invalidation');
+  }
+  g.menu.page = 'end';
+  assert.equal(tick(5), 5, 'post-match scene');
+  r.gpuInfo.software = false;
+  for (const page of ['settings', 'gunsmith']) {
+    g.menu.page = page;
+    assert.equal(tick(5), 5, 'hardware ' + page);
+  }
+  r.gpuInfo.software = true;
   g.menu.page = 'home';
   assert.equal(tick(2), 1);
   g._benchRunning = true;

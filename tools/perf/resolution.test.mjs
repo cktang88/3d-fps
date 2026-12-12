@@ -59,7 +59,9 @@ test('resize separates viewport, internal scale and same-size settings updates',
   r.resize();
   r.settings.sharpness = 0.4;
   r.settings.fsrViewmodel = 'output';
+  const previousSize = r.internalSize;
   r.applySettings();
+  assert.notEqual(r.internalSize, previousSize, 'same-size settings must refresh a still menu backdrop');
   assert.equal(r.fsrPass.sharpness, 0.4);
   assert.equal(r.viewPass.enabled, false);
   assert.equal(r.fsrPass.viewmodel.camera, r.viewCamera);

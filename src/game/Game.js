@@ -36,6 +36,7 @@ import { AimRecoil } from './weapons/Recoil.js';
 
 const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun'];
 const SLOT_ACTIONS = ['slot1', 'slot2'];
+const STATIC_MENU_PAGES = new Set(['settings', 'controls', 'gunsmith', 'credits']);
 
 export class Game {
   static RESPAWN_MIN = 1.6;
@@ -1044,25 +1045,26 @@ export class Game {
     // QA harness hook: skip GPU work on frames that are only advancing the simulation.
     this.adaptive?.update(live);
     timing?.render();
-    // The home backdrop can animate at 15 Hz. Keep the DOM, input, sound
-    // and ambience clocks running normally, even on a still software backdrop.
-    const home = !this.started && this.paused && this.menu?.page === 'home' && this.menu.isOpen &&
+    // Home animates at 15 Hz on hardware. On software the same still
+    // backdrop works behind all DOM-only pages, including the loadout editor.
+    const backdrop = !this.started && this.paused && this.menu?.isOpen &&
+      (this.menu.page === 'home' || (this.renderer.gpuInfo?.software && STATIC_MENU_PAGES.has(this.menu.page))) &&
       !this._benchRunning && window.__qaFixedDt == null && !window.__qaSkipRender;
-    if (home && dt > 0 && this._homeSize && this._homeSize === this.renderer.internalSize && !this.perf?._waiters?.length) {
+    if (backdrop && dt > 0 && this._homeSize && this._homeSize === this.renderer.internalSize && !this.perf?._waiters?.length) {
       dt = Math.min(0.1, this.time - this._homeTime);
       if (this.renderer.gpuInfo?.software || dt + 1e-6 < 1 / 15) {
         inp.endFrame();
         return;
       }
     }
-    if (home || this._homeSize) {
+    if (backdrop || this._homeSize) {
       // Exclude intentionally spaced draws from dynamic resolution. Only
       // reuse the image after a successful render so failures retry promptly.
       this.renderer.resetFrameTiming?.();
       this._homeSize = null;
     }
     if (!window.__qaSkipRender) this.renderer.render(dt, lowHealth, this.viewmodel.holder.visible);
-    if (home) {
+    if (backdrop) {
       this._homeSize = this.renderer.internalSize;
       this._homeTime = this.time;
     }
