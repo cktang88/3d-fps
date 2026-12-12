@@ -98,6 +98,49 @@ test('resize separates viewport, internal scale and same-size settings updates',
   assert.equal(writes.length, 3);
 });
 
+test('software Auto Low bounds FSR output across DPR changes without changing the camera or saved settings', t => {
+  const { engine: r, writes } = fixture({ quality: 0, qualityAuto: true, upscaling: 'performance' }, 1920, 1080);
+  const label = () => Menu.prototype.resInfo.call({ game: { renderer: r } });
+  const settings = { ...r.settings };
+  r.gpuInfo = { software: true };
+  devicePixelRatio = 1;
+  r.resize();
+  assert.doesNotMatch(label(), /Software/);
+  const count = writes.length;
+  r.onResolutionChange = t.mock.fn();
+  devicePixelRatio = 2;
+  r.resize();
+  r.resize();
+  assert.equal(r.onResolutionChange.mock.callCount(), 1);
+  assert.equal(writes.length, count, 'DPR changed without a canvas resize');
+  assert.equal(label(), '960×540 → 1920×1080 · FSR Performance · Software limit 1×');
+  assert.equal(r.camera.aspect, 16 / 9);
+  assert.equal(r.viewCamera.aspect, 16 / 9);
+  assert.deepEqual(r.settings, settings);
+  r.settings.upscalingAuto = false;
+  r.applySettings();
+  assert.equal(r.outputSize.pixelRatio, 1, 'reselecting the upscaler preserves the Auto quality limit');
+  r.settings.qualityAuto = false;
+  r.applySettings();
+  assert.equal(label(), '1440×810 → 3840×2160 · FSR Performance');
+  r.settings.qualityAuto = true;
+  r.gpuInfo.software = false;
+  r.applySettings();
+  assert.equal(r.outputSize.pixelRatio, 2, 'hardware retains native output');
+  r.gpuInfo.software = true;
+  r.settings.quality = 1;
+  r.applySettings();
+  assert.equal(r.outputSize.pixelRatio, 2, 'higher presets retain native output');
+  r.settings.quality = 0;
+  r.renderer.capabilities.maxTextureSize = 1920;
+  r.applySettings();
+  assert.doesNotMatch(label(), /Software/, 'the device limit already applies');
+  r.settings.upscaling = 'off';
+  r.applySettings();
+  assert.equal(r.outputSize.pixelRatio, 0.75);
+  assert.doesNotMatch(label(), /Software/);
+});
+
 test('collapsed windows keep valid projections across startup, quality changes and restore', () => {
   const { engine: r } = fixture({}, 0, 0);
   const check = (aspect) => {

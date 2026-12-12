@@ -630,8 +630,11 @@ export class Renderer {
     const s = this.settings;
     const q = THREE.MathUtils.clamp(s.quality | 0, 0, 3), fsrOn = this.upscaling !== 'off';
     const dpr = devicePixelRatio || 1;
-    // Output (canvas) ratio: native (≤ 2) with FSR; the quality cap × render scale otherwise (as before).
-    const ratio = fsrOn ? Math.min(dpr, 2) : Math.min(dpr, PR_CAP[q]) * (s.renderScale ?? 1);
+    // Both FSR passes shade every output pixel even when the world has reached
+    // its dynamic floor. Bound that cost on software Auto Low. Manual quality
+    // restores the normal output density, independent of the upscaler choice.
+    const autoSoftware = this.gpuInfo?.software && q === 0 && s.qualityAuto !== false;
+    const ratio = fsrOn ? Math.min(dpr, autoSoftware ? 1 : 2) : Math.min(dpr, PR_CAP[q]) * (s.renderScale ?? 1);
     // The output also backs textures. On high-DPI ultrawides a legal
     // canvas size can exceed the GPU's maximum texture dimension.
     const cap = (r.capabilities?.maxTextureSize || Infinity) / Math.max(w, h);
@@ -682,7 +685,10 @@ export class Renderer {
     this.lens.uniforms.get('aspect').value = w / h;
     this.internalSize = { w: iw, h: ih, scale: +eff.toFixed(3) };
     this.outputSize = { w: out.x, h: out.y, pixelRatio: outPR };
-    if (internalChanged || outputChanged) this.onResolutionChange?.();
+    const limited = !!autoSoftware && fsrOn && dpr > 1 && cap > 1;
+    const limitChanged = this.softwareDprLimited !== limited;
+    this.softwareDprLimited = limited;
+    if (internalChanged || outputChanged || limitChanged) this.onResolutionChange?.();
   }
 
   /** The last enabled pass renders to the canvas; every other pass to the internal ping-pong buffers. */

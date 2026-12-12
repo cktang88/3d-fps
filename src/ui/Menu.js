@@ -426,7 +426,8 @@ export class Menu {
     if (!i || !o) return '';
     const up = i.w !== o.w || i.h !== o.h;
     const mode = { off: R.dynScale < 1 ? 'Dynamic resolution' : 'Upscaled', quality: 'FSR Quality', balanced: 'FSR Balanced', performance: 'FSR Performance', dynamic: 'FSR Dynamic' }[R.upscaling] || '';
-    return up ? `${i.w}×${i.h} → ${o.w}×${o.h} · ${mode}` : `${o.w}×${o.h} · ${R.upscaling === 'off' ? 'FSR off' : mode + ' (100%)'}`;
+    const resolution = up ? `${i.w}×${i.h} → ${o.w}×${o.h} · ${mode}` : `${o.w}×${o.h} · ${R.upscaling === 'off' ? 'FSR off' : mode + ' (100%)'}`;
+    return R.softwareDprLimited ? resolution + ' · Software limit 1×' : resolution;
   }
 
   // The worker may finish reading a previous hang after Settings has opened.
