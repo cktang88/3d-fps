@@ -149,7 +149,7 @@ passes) is the other main-thread cost.
 | sun shadow map | 1024, 1-tap PCF | 2048 | 4096 | 4096 |
 | N8AO | off | Low, half-res | Medium, half-res | High, full-res |
 | bloom mip levels / god-ray samples | 4 / off | 5 / 32 | 7 / 48 | 7 / 48 |
-| PiP scope RT (refresh) | 256 (every 2nd frame) | 384 (every 2nd frame) | 512 | 768 |
+| PiP target ceiling (steady refresh) | 256 (every 2nd frame) | 384 (every 2nd frame) | 512 | 768 |
 | viewmodel light probe / viewmodel sun shadow | off / off | 1 face per 4 frames / 512 | 1 face per 2 frames / 1024 | 1 face per 2 frames / 1024 |
 | physical point lights (`LightPool`) | 2 | 4 | 6 | 8 |
 | material unify pass | lite | full | full | full |
@@ -158,6 +158,9 @@ passes) is the other main-thread cost.
 Most rendering features come from `QUALITY_PRESETS` in `src/render/Renderer.js`. Choose **Auto** to
 restore the GPU tier. Any explicit upscaling choice is preserved. Apple Auto disables both foreground
 probe and shadow. Software rendering skips the probe even with a manual quality setting.
+On software Auto Low, all FSR modes cap canvas density at one output pixel per CSS pixel
+on each axis. The Video panel shows **Software limit 1×** when it applies. Choosing
+a manual quality preset restores normal density. FSR Off has its own scale control.
 Particle scale and density come from `Ambience.js` and `Weather.js`. Weather changes
 on the next update. Texture resolution changes require a reload when the settings notice appears.
 
@@ -201,7 +204,9 @@ Camera fields and display limits are documented in [First-person framing](FP_FRA
 * Prop LOD distances: recomputed every 3rd frame.
 * At this stage the minimap drew at 15 Hz. The current version caches the static layer and updates heading every frame.
 * Ambience (ambience owner): fires beyond 40 m or out of frustum tick every 3rd frame; DistantBattle smoke sim/sort every 2nd frame.
-* Scope PiP: every 2nd frame on Medium/Low (always on the first ADS frame).
+* The scope refreshes every second frame on Medium and Low while stable, on first visibility
+  and when projection scale differs by more than 5% from the previous capture. Output height and
+  foreground FOV can reduce its dimensions below the preset ceiling.
 * FP rigs (FP art lead): only the loadout's primary and secondary load before the menu, the rest in the background. AK decimated 110k → 33k. Arms maps are shared. `MeshoptDecoder` is enabled in `Assets` for meshopt-compressed GLBs.
 
 ### Level zoning (for culling)
@@ -267,7 +272,7 @@ dynamic res 100%, no visual regressions.
 |---|---|---|
 | **FSR 1 upscaling** (EASU + RCAS, FP32 GLSL port of AMD `ffx_fsr1.h`, MIT). Modes Quality 0.77 / Balanced 0.67 / Performance 0.5 / Dynamic of the output size. The world and post chain run at the internal size; EASU upscales after SMAA, RCAS sharpens (Settings → Sharpness). | `src/render/Fsr.js`, `Renderer` (`UPSCALING`) | At 100% EASU is skipped. RCAS stays on when FSR is selected. |
 | **CAS sharpening** with upscaling off (same Sharpness slider; a little stronger while dynamic resolution has dropped). | `Renderer` | |
-| **Dynamic resolution**: either the *Dynamic* upscaling mode or the *Dynamic resolution* option on top of a fixed mode. Floors: 50% of the output with FSR (33% on Retina-class outputs), 55% without. Off under QA / webdriver. | `Renderer._updateDynRes` | see fix #18 for the control loop |
+| **Dynamic resolution**: either the *Dynamic* upscaling mode or the *Dynamic resolution* option on top of a fixed mode. Floors: 50% of the output with FSR (33% at effective output ratios of 1.5 or higher), 55% without. Off under QA / webdriver. | `Renderer._updateDynRes` | see fix #18 for the control loop |
 | **Adaptive quality**: while `qualityAuto` and `adaptiveQuality` are on, < 30 fps over the first ~8 s of live play (after 2 s grace) or any later 10 s window steps one tier down (`ADAPTIVE_STEPS`: AO → god rays → shadow map → probe → bloom → render scale) with a toast. Never steps back up; the level persists; a manual quality pick resets it. Off in QA and during the benchmark. | `src/render/Adaptive.js` | |
 | **Graphics benchmark** in Settings → Video | `src/render/Benchmark.js` | Five views per step compare individual features and groups. Reports mean, median, p95, p99 and maximum intervals, counts above 50 and 250 ms, the three slowest frames, CPU and GPU time, draws and program count. Incomplete views are flagged. Run `await __bench.run(__game, { framesPerView: 30, steps: [0, 3] })` to sample 150 frames per step. |
 | **GPU timers** per pass (`EXT_disjoint_timer_query_webgl2`, non-blocking, off by default). | `src/render/GpuTimer.js` | used by the benchmark |
@@ -349,6 +354,13 @@ view skipped 78 hidden transforms. A marker update visited 50 transforms instead
 and a single anchor query visited nine instead of 200. The sampled poses matched for
 3,944 ticks across all 11 choices.
 
+Five merged shadow meshes now store only the vertices referenced by the simplified
+triangles. The cache retains the original bounds. Shared geometry data went from
+2,203,182 to 975,694 bytes, with identical attributes across 32,311 indexed triangles.
+In 299,790 animated vertex comparisons the maximum displacement was zero. The median
+thread CPU cost of preparing the five meshes with simplification fell from 40.6 to
+34.0 ms over ten cold runs. Existing cache hits require no extra buffer allocation.
+
 The sound bank now requests 99 samples instead of 118. Playback never used the remaining
 19. Early requests share one offline decoder until the live audio context starts.
 Each fixed delay line now requests its delay plus 10 ms of headroom. In a 35-second
@@ -358,7 +370,7 @@ The replay retained the same source, routing and automation events.
 
 #### Rendering measurements
 
-For the following tests Chromium ran on SwiftShader. The fixed views used Medium with
+The fixed-view browser comparisons used Chromium on SwiftShader, Medium with
 478×269 output and 320×180 internal resolution. Camera, animation and shader time stayed
 fixed for each comparison. Hardware GPU measurements remain outstanding.
 
@@ -375,18 +387,30 @@ fixed for each comparison. Hardware GPU measurements remain outstanding.
   used four blocks of four frames in original, changed, changed, original order.
   All ten changed RGB readbacks matched the originals. The comparison covers both
   changes together. A separate sky-order experiment was dropped after a depth replay showed it could hide distant aircraft.
-* Reusable visibility arrays replace a temporary map and four scene traversals in the
-  N8AO transparency pass. The pass restores the scene and target on interruption.
-  In a separate CPU fixture with 15 actors, world transforms and both masks took
-  1.10 ms before these changes and 0.35 ms after them, measured as median thread CPU
-  over 13 batches. This excludes the draw cost. When upgrading N8AO, compare the
+* The N8AO transparency pass now uses one traversal and reusable arrays in place
+  of four scene traversals and a temporary map. The pass restores the scene and target on interruption.
+  In a separate CPU fixture with 15 actors, the masks and world transforms
+  took 0.96 ms with transform reuse alone and 0.47 ms with both changes, measured
+  as median thread CPU over 13 batches. This excludes the draw cost. When upgrading N8AO, compare the
   dependency against `tools/perf/ao_matrices.test.mjs` before changing the pinned version.
 
 Batches of props now skip submission when the visibility table hides every instance.
-Across 1,351 cells and seven additional views, main, zoom and shadow cameras produced
-the same draw order and ranges for 48,673 visible instances. Empty batch submissions
+In a CPU replay of 1,351 cells and seven additional views, main, zoom and shadow
+cameras produced the same order and ranges for 48,673 instance draws. Empty batch submissions
 fell from 33,871 to 24,253. Static prop instance IDs are dense. Revisit this test
 if the level starts deleting individual entries from batches.
+
+The renderer also reuses the instance ID texture when the required prefix matches
+the previous upload. In three 48-update trips, `texSubImage2D` calls went from 3,010
+to 2,522 with empty batches culled and to 1,052 with both changes, a 65% reduction.
+The last two runs ended with 469 textures. All three held at 139 programs during play.
+Bot equipment and triangle counts varied. In five frozen views, forcing an upload
+once per batch took 198 calls versus 85 normally. Every output RGBA byte matched
+and WebGL reported no errors.
+
+The last trip took 30.69 s. Its longest gap between callbacks was 4.79 s after frame 3,
+while the longest update took 65.5 ms including rendering and the slowest texture update
+took 0.2 ms. The upload count alone cannot predict the wait until the next frame.
 
 Two more moving replays using the first-use route took 33.06 and 28.34 s. They linked
 no new programs during the 48 updates. The longest update including rendering took 131
@@ -398,6 +422,95 @@ draw before the first pose update stacked the actors at the origin, so that test
 excluded. A separate shader query took 373 ms on the first draw after changing the
 selected model outside the replay. Check changes in the menu separately from slot
 changes within the existing pair.
+
+#### Tracking presentation delays
+
+In two 11-update traces on Chromium with SwiftShader, the replay used 478×269 output,
+15 bots and the same opening turn and zoom. A 25 ms page timer ran independently of the
+animation callbacks. The diagnostic queued a WebGL fence after update 3 and polled
+it without blocking. These probes run only in the diagnostic. Chrome recorded the
+graphics service, compositor, V8 collections and frame markers without reported data loss.
+
+| First gap after zoom began | Medium, Balanced | Low, Performance |
+| --- | ---: | ---: |
+| Internal resolution | 320×180 | 239×135 |
+| Update 3 end to callback 4 start | 2,382 ms | 2,278 ms |
+| Page timer callbacks during that gap | 96 | 91 |
+| Main-thread garbage collection during that gap | 0 ms | 0 ms |
+| Longest graphics service span | 2,173 ms in SwapBuffers | 1,699 ms in MakeCurrent |
+| First fence completion observed after queueing | 4,785 ms | 3,231 ms |
+
+On Medium, buffer swaps overlapped 6,633 of the 7,024 ms spent waiting before updates
+4 through 10. Each callback began within 5 ms of a swap returning. The 2,173 ms swap
+used 1.1 ms of thread CPU time. Low spent 2.1 ms of CPU time in its longest context
+switch. Both elapsed intervals include waiting. Neither trace recorded a main-thread
+collection in the seven gaps, though two earlier minor collections on Medium took
+11 and 18 ms. The fence time includes queueing and the delay until polling.
+These samples point to a graphics backlog on software. They cannot establish the
+cause of a permanent freeze, isolate a shader or predict physical GPU timings.
+
+Two subsequent runs of [the Low replay](../tools/qa/suites/perf_first_use_low.json)
+took 20.31 and 21.69 s over 48 submissions, excluding the initial wait and settling.
+The 47 callback gaps accounted for 94.4% and 94.8% of that time. In every one of
+the 68 waits of at least 250 ms, the page timer ran at least ten times. The program
+count stayed constant. The longest gaps were 1,976 and 1,930 ms after the first zoom
+update and 308 and 336 ms at the same point on the second trip. During launch,
+`texSubImage2D` calls of at least 4 ms accounted for 1.13 and 0.80 s before the first
+measured update. This phase includes the unrendered lead-in.
+
+Two separate controls used the same 15 bot model choices within each pair. The first
+omitted only the initial picture-in-picture capture, moving its first draw from update
+3 to 4. The two runs reached callback 7 in 4,209 and 4,205 ms. The next pair delayed
+the whole input sequence by four updates. Total waits entering callbacks 3 and 4 were
+2,090 ms normally and 2,032 ms with no zoom yet. The delayed run then waited 1,449 ms
+before callback 8 after zoom started. An early stall can occur without zoom. Later
+delays need separate measurement. Only the opening intervals are comparable because
+the delayed run stopped four updates earlier in the sequence. The game keeps the original timing.
+
+On a 2× display, software Auto Low with FSR Performance now processes 75% fewer
+output pixels in each of the EASU and RCAS passes. At 1920×1080 CSS pixels, the starting world size falls from 1440×810 to
+960×540. This trades detail for less work. Performance already reaches the 50%
+dynamic floor at 1×. In a 478×269 CSS browser check, switching to manual Low
+restored 956×538 output and changing back to Auto restored 478×269. Camera aspect
+and CSS canvas size stayed constant. Chromium drew the initial backdrop once, reused it
+over 30 pre-match menu updates and redrew it once per quality toggle. Home, Settings, Controls,
+Gunsmith and Credits can share the still backdrop on software. Hardware Home
+continues at 15 Hz. A changed FOV can first appear when the scene next redraws.
+
+#### Changing the selected models
+
+A menu edit schedules shader preparation after 32 ms. It prepares both lighting states
+when foreground shadows are enabled and restores the original target before yielding. It checks for
+another selection, a renderer change, a hidden tab or a closed menu before reading
+programs. A busy driver can outlast the 1.2 s readiness budget. Play never awaits this
+work. A single driver call can still block input even though the loop yields between
+slow reads. The spare model and currently selected primary share the same preparation.
+
+After each 48-frame trip, a separate paused-menu test changed the primary, left the
+menu open for 1.3 s, then measured one update in the range. This includes texture
+uploads and, on the first selection, the new range materials.
+
+| First update in ms | M4 | MP5 | AK | SCAR |
+| --- | ---: | ---: | ---: | ---: |
+| Original menu | 1,360 | 54 | 402 | 141 |
+| Menu preparation | 844 | 48 | 19 | 58 |
+
+Each row is a single SwiftShader run. On the M4, the menu submitted 12 programs but
+did not finish the queries before the range opened. An earlier trial with a 1.5 s
+menu pause measured 245 ms on M4 and 123 ms on MP5. The AK queries in the second row
+took 227 ms in the menu, including one 79 ms call. These measurements show the shift
+in when work runs. They do not establish a stable speedup. Disabling diagnostic checks
+left the first M4 update at 1,015 ms with waiting shifted to uniform discovery, so
+the game keeps shader diagnostics enabled.
+
+An optional bot model that failed to download used to leave the actor empty-handed.
+If the player then selected that model successfully, the next bot respawn could
+simplify it during play. In a failed VSS download replay, all 32 reductions moved
+to the paused selection and both respawns ran zero. Until recovery the bot uses
+another prepared model and its matching pose while keeping its original gameplay
+selection. A cancelled download or one that finishes in play cannot publish an
+unprepared model. It can take another paused edit and a respawn to see the correct
+model. The normal startup still made 95 reductions in the same fixture.
 
 #### Repeated CPU work
 
@@ -425,18 +538,22 @@ settings. The `probeReadPending` flag records a lighting read still in flight at
 frame, even if it finishes before the next callback. These are elapsed main-thread times. The renderer can also wait for GPU work. A stall between
 callbacks cannot by itself identify a GPU problem.
 
-A worker independently watches for five seconds without progress in a visible match. It can save a single
+A worker watches for five seconds without progress during visible play and during
+synchronous menu preparation (`loadoutCompile`, `shaderUniforms` and `rosterSetup`).
+It stays disarmed in idle menus, during asynchronous waits and while hidden. It can save one
 `lastUnresponsiveFrame` in IndexedDB with the frame, phase, observation time and recent graphics counters.
-The counters refresh once per second. Heap bytes are optional. Opening the game again reads the most recent
+Counters refresh once per second in play and at entry to each preparation block. Heap bytes are optional. Opening the game again reads the most recent
 record and discards records older than 24 hours. When the original page responds again, `responseAfterMs`
 gives the observed interval. A `progress` response means a new frame or phase marker arrived. A `reset`
-can come from a pause, hiding the page or leaving it. An absent response means the worker never saw or
+can come from a pause, hiding the page, leaving it or exiting a preparation block, including an error. An absent response means the worker never saw or
 saved another marker. It cannot prove the browser crashed. A blocked worker, unavailable storage or
 a whole-browser failure can leave the report empty. There is
 no automatic upload. Repeated exceptions and lost WebGL contexts have separate recovery prompts.
 
 In a Chromium fixture, blocking the page for 8.5 seconds during render left a record readable in another tab
 after 5.5 seconds. Loading a fresh page preserved it. Pausing for another 5.8 seconds left that record unchanged.
+In a separate synthetic test a 5.85 s forced pause inside menu shader compilation triggered
+a `loadoutCompile` report after 5.32 s. The first reset arrived at 5.90 s.
 A real unresponsive match has yet to be captured. Run `node --test tools/perf/{hang_watch,stalls,frame_recovery,visibility}.test.mjs`
 for automated coverage of frame phases and interruptions.
 

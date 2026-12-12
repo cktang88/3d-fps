@@ -37,7 +37,8 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   phones get **Low + FSR Performance**. On Apple GPUs the automatic setting also turns off the viewmodel light probe
   (a GPU→CPU readback) and the viewmodel shadow pass, which stall Metal's tile-based GPUs. Choosing a quality preset
   resets adaptation. Choose **Auto** under **Settings → Video → Quality** to return to the detected preset.
-  Your explicit choice of upscaling mode is preserved.
+  Your explicit choice of upscaling mode is preserved. On software rendering, Auto Low caps FSR
+  output at 1× on high-density displays. Choose a manual quality preset to restore sharper output.
 - Low and automatically selected Medium limit texture sizes during loading. When Settings shows the texture
   resolution notice, reload after the match to apply the new texture sizes. Reloading ends the current match.
 - If the game stops responding, open **Settings → Video → Save report** after recovery or reload.
@@ -147,7 +148,7 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
 
 - **Mouse** sensitivity ranges from 0.2 to 24, with a separate 0.3–4× zoom multiplier.
   New profiles start at 3.2. Existing profiles keep their settings. Invert Y, toggle ADS and hold to crouch are optional.
-- **Video**: field of view (70–120, default 100), viewmodel FOV, quality (Low / Medium / High / Ultra), upscaling
+- **Video**: field of view (70–120, default 100), viewmodel FOV, quality (Auto / Low / Medium / High / Ultra), upscaling
   (Off / FSR Quality / Balanced / Performance / Dynamic), sharpness (RCAS with FSR, CAS without), render-resolution
   readout, render scale (upscaling off), show FPS, dynamic resolution, adaptive quality, reduce camera motion,
   graphics benchmark, crosshair colour.

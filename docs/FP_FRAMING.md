@@ -75,9 +75,10 @@ milder 1.4× threshold grew by 10.5% and 15.1% in a 65-frame sample.
 In the shooting range, a limit based on the foreground model's bounds keeps the
 right moving disc visible. It fades with the carry pose and leaves full zoom and
 the world camera unchanged. At 612 pixels tall the default M4 covered up to 9%
-of the moving disc on a 4∶3 display and 21% on a square display. Nine full cycles
-across the M4, MP5 and SCAR now had at least 10 pixels of clearance in all 3,168
-sampled frames. The default 16∶9 M4 moves down five pixels in the range.
+of the moving disc on a 4∶3 display and 21% on a square display. Across nine 352-frame
+sweeps at 60 Hz with the M4, MP5, SCAR and RPK, the rigid foreground cleared
+the moving disc by at least 10 vertical pixels in all 3,168 sampled frames.
+The sweep excludes skinned sleeves. The default 16∶9 M4 moves down five pixels in the range.
 Narrow portrait screens can still crop the ends of the track at 70° world FOV.
 
 On interrupted P226 and M1911 returns the fingers now follow the same fade
@@ -301,7 +302,7 @@ Placement is anchored at the bore point above the web of the grip marker. Rotati
 | pistol | (0.050, 0.220, -0.035) | (1, 1, 2) (matched to Hunt: Showdown / Delta Force pistol references) |
 
 Shoulders are camera-relative (R (0.19, -0.04, -0.21), L (-0.29, -0.15, -0.12) from the template). When a hand is out of reach, the
-shoulder slides toward it along the arm line, which keeps the open sleeve ends below the frame. Elbow pole targets
+shoulder slides toward it along the arm line, which keeps the open sleeve ends beyond the bottom or side of the frame. Elbow pole targets
 are below and outside the arms (R (0.45, 0.05, -0.75), L (-0.32, 0.12, -0.32)), which tucks the elbows.
 
 **Runtime hip review (round 2, 1600x900 shots against the reference set).** `FP_TUNE.hipPush` scales the hip pose
