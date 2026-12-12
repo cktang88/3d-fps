@@ -274,7 +274,8 @@
           resetPose();
           rayCalls = rayUpdates = 0;
           const captured = g.perf.capture();
-          step(dt);
+          try { step(dt); }
+          catch (error) { captured.catch(() => {}); throw error; }
           const f = await bounded(captured, label + ' ' + view.name + ' capture ' + i);
           checkSize();
           check(g.pvs.enabled && g.pvs.stats.row >= 0 && g.pvs.stats.cell === g.pvs.cellOf(R.camera.position),

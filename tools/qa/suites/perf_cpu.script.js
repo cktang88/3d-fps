@@ -8,7 +8,7 @@
   Q.sim(3); // let bots spread out and engage
   const out = {};
   out.cpu = await P.cpuProfile(240, false);
-  // With rendering (320x180 so llvmpipe fill is negligible): renderer.render ≈ JS + GL command submission cost.
+  // With rendering at 320×180, elapsed submission time can include driver waits.
   out.cpuRender = await P.cpuProfile(40, true);
   out.bots = { n: g.bots.length, alive: g.bots.filter((b) => b.alive).length };
   return out;

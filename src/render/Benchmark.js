@@ -103,7 +103,7 @@ function compileTour(view) {
  * { framesPerView, warmupFramesPerView, steps } instead to visit identical poses at a fixed simulation step.
  */
 export async function runBenchmark(g, opts = {}) {
-  if (g._benchRunning) return null;
+  if (g._benchRunning || g.perf?._profiling || g.perf?._waiters?.length) return null;
   const fixed = opts.framesPerView != null, framesPerView = opts.framesPerView;
   const fixedDt = window.__qaFixedDt || 1 / 60;
   const warmup = opts.warmupFramesPerView ?? Math.ceil(0.35 / fixedDt);

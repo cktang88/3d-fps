@@ -21,7 +21,7 @@
   const busy = () => deviceTimer && (deviceTimer.enabled || deviceTimer.cur || deviceTimer.stack.length ||
     deviceTimer.passes.length || deviceTimer.pending.length);
   let waiter;
-  if (qa._firstUseRunning || gpu && (g._benchRunning || perf._frame || perf._waiters.length || busy())) {
+  if (qa._firstUseRunning || g._benchRunning || perf?._profiling || perf?._frame || perf?._waiters?.length || busy()) {
     throw Error('GPU pass capture already active');
   }
   const preserve = (object, key) => {
@@ -221,15 +221,17 @@
       const programs = info.programs.length, textures = info.memory.textures;
       if (noTimers && busy()) throw Error('GPU pass capture overlap');
       const sample = gpu && tick < samples;
+      let capture;
       if (sample) {
         if (perf._waiters.length || timer?.enabled) throw Error('GPU pass capture overlap');
-        perf.capture({ detail });
+        capture = perf.capture({ detail });
         waiter = perf._waiters.at(-1);
         if (timer) timer.enabled = true;
       }
       window.__qaSkipRender = false;
       const before = performance.now();
-      step.call(g, 1 / 15);
+      try { step.call(g, 1 / 15); }
+      catch (error) { capture?.catch(() => {}); throw error; }
       window.__qaSkipRender = true;
       const gap = now - end;
       end = performance.now();
@@ -243,7 +245,7 @@
         // The wrapped update completes capture synchronously, even on error.
         if (perf._waiters.length) throw Error('No frame for GPU pass capture');
         waiter = null;
-        const { passes, shadow, objects } = perf.lastFrame;
+        const { passes, shadow, objects } = await capture;
         if (detail) frames.at(-1).objects = objects;
         frames.at(-1).passCounts = Object.fromEntries(Object.entries({ ...passes, shadow })
           .map(([name, { calls, tris }]) => [name, { calls, tris }]));

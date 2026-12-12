@@ -36,6 +36,7 @@ async function boot() {
   // dynamic-resolution samples. Context loss can happen partway through init.
   const resetClock = () => {
     last = null;
+    game.perf?.interrupt?.();
     game.perf?.timing?.reset();
     game.renderer?.resetFrameTiming();
     game.hud?.resetFrameTiming();

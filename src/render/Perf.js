@@ -38,6 +38,7 @@ export class Perf {
 
   /** Wrap WebGLRenderer.render / shadowMap.render so each pass's cost can be attributed. */
   install() {
+    if (this._profiling || this.game._benchRunning) throw Error('Frame profiler already active');
     const R = this.game.renderer, r = R.renderer, self = this;
     if (r.__perfWrapped) return;
     r.__perfWrapped = true;
@@ -97,17 +98,23 @@ export class Perf {
       const detail = self._waiters.some((w) => w.detail);
       self._frame = { passes: {}, shadow: { calls: 0, tris: 0, n: 0 }, objects: detail ? {} : null };
       if (detail) self._botRoots = new Set((G.bots || []).flatMap((b) => [b.model?.root, b.spareModel?.root]).filter(Boolean));
-      const tm = performance.now();
-      try { return origFrame(...a); } finally {
-        const f = self._frame; self._frame = null;
-        self._botRoots = null; // Do not retain a profiled roster after leaving the match.
-        f.cpuMs = Math.round(performance.now() - tm);
-        f.total = Object.values(f.passes).reduce((t, p) => ({ calls: t.calls + p.calls, tris: t.tris + p.tris }), { calls: f.shadow.calls, tris: f.shadow.tris });
-        for (const p of Object.values(f.passes)) p.ms = Math.round(p.ms);
-        self.lastFrame = f;
-        const w = self._waiters; self._waiters = [];
-        for (const fn of w) fn(f);
+      const tm = performance.now(), f = self._frame;
+      let result;
+      try { result = origFrame(...a); }
+      catch (error) {
+        for (const w of self._waiters.splice(0)) w.reject(error);
+        throw error;
+      } finally {
+        self._frame = self._botRoots = null;
       }
+      // A simulation-only update has no rendered frame to measure.
+      if (!Object.keys(f.passes).length) return result;
+      f.cpuMs = Math.round(performance.now() - tm);
+      f.total = Object.values(f.passes).reduce((t, p) => ({ calls: t.calls + p.calls, tris: t.tris + p.tris }), { calls: f.shadow.calls, tris: f.shadow.tris });
+      for (const p of Object.values(f.passes)) p.ms = Math.round(p.ms);
+      self.lastFrame = f;
+      for (const w of self._waiters.splice(0)) w(f);
+      return result;
     };
   }
 
@@ -129,10 +136,28 @@ export class Perf {
     return new Set([ao?.transparencyRenderTargetDWFalse, ao?.transparencyRenderTargetDWTrue].filter(Boolean));
   }
 
+  // Suspending the frame loop can leave no callback to finish a measurement.
+  interrupt() {
+    if (!this._abortProfile && !this._waiters.length) return;
+    const error = new Error('Frame profiling interrupted');
+    this._abortProfile?.(error);
+    for (const w of this._waiters.splice(0)) w.reject(error);
+  }
+
+  get _suspended() {
+    const recovery = this.game.recovery;
+    return globalThis.document?.hidden || recovery?.blocked || recovery?.retrying;
+  }
+
   /** Resolves with per-pass stats for the next frame that goes through Renderer.render. */
-  capture(opt = {}) {
+  async capture(opt = {}) {
+    if (this._suspended) throw Error('Frame profiling interrupted');
     this.install();
-    return new Promise((res) => { res.detail = !!opt.detail; this._waiters.push(res); });
+    return new Promise((res, reject) => {
+      res.detail = !!opt.detail;
+      res.reject = reject;
+      this._waiters.push(res);
+    });
   }
 
   /** Collapse capture({detail:true}).objects into per pass|owner totals + the top N objects. */
@@ -155,6 +180,10 @@ export class Perf {
    */
   async cpuProfile(frames = 120, render = false) {
     const g = this.game, timers = {};
+    // These profilers all replace game.update. Installing one inside another
+    // would leave detached capture hooks or restore a stale render-skip flag.
+    if (this._profiling || this._waiters.length || g._benchRunning) throw Error('Frame profiler already active');
+    if (this._suspended) throw Error('Frame profiling interrupted');
     const wrap = (obj, fn, label) => {
       if (!obj?.[fn]) return null;
       const orig = obj[fn], own = Object.hasOwn(obj, fn);
@@ -190,15 +219,25 @@ export class Perf {
       ...Array.from(inventory, w => wrap(w, 'update', 'weapon')),
     ].filter(Boolean);
     const wasSkip = window.__qaSkipRender, wasDt = window.__qaFixedDt;
+    this._profiling = true;
     window.__qaFixedDt = 1 / 60;
     window.__qaSkipRender = !render;
     try {
-      for (let i = 0; i < frames; i++) await new Promise((r) => requestAnimationFrame(() => r()));
+      for (let i = 0; i < frames; i++) {
+        await new Promise((resolve, reject) => {
+          const id = requestAnimationFrame(resolve);
+          this._abortProfile = error => { cancelAnimationFrame(id); reject(error); };
+        });
+        if (this._suspended) throw Error('Frame profiling interrupted');
+      }
     } finally {
+      this._abortProfile = null;
+      this._profiling = false;
       for (const u of undo) u();
       window.__qaSkipRender = wasSkip; window.__qaFixedDt = wasDt;
     }
-    const n = timers['TOTAL game.update']?.length || 1;
+    const n = timers['TOTAL game.update']?.length;
+    if (n !== frames) throw Error('Incomplete CPU profile');
     const out = {};
     for (const [k, arr] of Object.entries(timers)) {
       const sum = arr.reduce((a, b) => a + b, 0);
