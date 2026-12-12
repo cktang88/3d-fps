@@ -461,6 +461,7 @@ export class Game {
     const sp = this.match.pickSpawn(this.player);
     this._pendingShells.length = 0;
     this.audio?.cancelPendingActions?.();
+    this.renderer.damagePulse = this.renderer.ads = 0;
     this.player.spawn(sp.pos, sp.yaw);
     for (const w of this.inventory) w.resetForSpawn();
     this.breath = 1;

@@ -10,6 +10,7 @@ export class Audio {
   constructor(volume = 0.8) {
     this.ctx = null;
     this.buffers = new Map();
+    this._rings = new Map();
     this._pendingActions = new Map();
     this._actionEnded = e => this._pendingActions.delete(e.currentTarget);
     this.listener = { pos: new THREE.Vector3(), fwd: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0) };
@@ -30,7 +31,7 @@ export class Audio {
     this.muffleLP = ctx.createBiquadFilter();
     this.muffleLP.type = 'lowpass'; this.muffleLP.frequency.value = 20000; this.muffleLP.Q.value = 0.5;
     this.muffleLP.connect(this.master).connect(this.comp).connect(ctx.destination);
-    this._muffle = 0; this._muffleTarget = 0; this._ring = null;
+    this._muffle = 0;
     this.sfx = ctx.createGain(); this.sfx.connect(this.muffleLP);
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = this._impulse(2.2, 2.8);
@@ -67,6 +68,8 @@ export class Audio {
       g.gain.setValueAtTime(0.0001, t);
       g.gain.linearRampToValueAtTime(0.05 * k, t + 0.08);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5 + k * 1.8);
+      this._rings.set(o, g.gain);
+      o.onended = () => this._rings.delete(o);
       o.connect(g).connect(this.master); o.start(t); o.stop(t + 3.6);
     }
   }
@@ -192,6 +195,19 @@ export class Audio {
       if (start > this.ctx.currentTime) src.stop();
     }
     this._pendingActions.clear();
+
+    // A reset can interrupt several overlapping concussion sounds. Fade
+    // these briefly to avoid a discontinuity, leaving the rest of the mix alone.
+    this._muffleHold = this._muffleShock = 0;
+    if (this.muffleLP) this.setMuffle(0);
+    for (const [source, gain] of this._rings) {
+      const now = this.ctx.currentTime;
+      if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now);
+      else gain.cancelScheduledValues(now);
+      gain.linearRampToValueAtTime(0, now + 0.01);
+      source.stop(now + 0.01);
+    }
+    this._rings.clear();
   }
 
   _noiseSrc(t, dur) {
