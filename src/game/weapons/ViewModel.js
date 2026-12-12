@@ -1253,6 +1253,13 @@ export class ViewModel {
         this._pivotDelta(rig, pose, rig.sidearm ? null : rig.aim.point);
       }
     }
+    // Compensate for the extra lower frame in a wide vertical projection.
+    // Use the same placement through both holds so the arm stays relaxed
+    // without a second, faster movement on the way into inspection.
+    if (!rig.sidearm && rig.fp && adsE < 1) {
+      const halfHeight = 1 / this.viewCam.projectionMatrix.elements[5];
+      rig.root.position.y -= (1 - adsE) * clamp(halfHeight - 0.56, 0, 0.3) * 0.31;
+    }
     const offset = carryOffset[rig.poseKey];
     if (offset && rig.fp && adsE < 1) {
       // Taper around the 16:9 composition so a narrow viewport keeps the

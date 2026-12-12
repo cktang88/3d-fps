@@ -116,7 +116,7 @@ function updateFrom(ancestor, joint) {
 // The hand is independently animated. Use the base of the three fingers
 // to separate side bend from flexion. A single cone would still let the
 // forearm fold sideways all the way across the back of a glove.
-function constrainWrist(fp, side, view) {
+function constrainWrist(fp, side, view, sy) {
   const fingers = fp.fingers[side];
   const middle = fingers.others[0].b, pinky = fingers.others[6].b, index = fingers.index[0].b;
   const ik = fp.ik[side];
@@ -128,8 +128,14 @@ function constrainWrist(fp, side, view) {
   across.setFromMatrixPosition(index.matrixWorld).sub(other.setFromMatrixPosition(pinky.matrixWorld)).transformDirection(view);
   normal.crossVectors(palm, across).normalize();
   across.crossVectors(normal, palm);
-  const bend = THREE.MathUtils.clamp(direction.dot(normal), -0.65, 0.65);
-  const lateral = THREE.MathUtils.clamp(direction.dot(across), -0.36, 0.36);
+  // Keep the forearm close to the palm axis at rest. The old 48° outer
+  // limit looked like a 60° kink from the camera. Ease the support hand
+  // toward that outer range only on a high reach above the lower frustum.
+  const relax = side === 'L' ? THREE.MathUtils.smoothstep((wrist.y - sy * wrist.z) / Math.sqrt(1 + sy * sy), 0.18, 0.37) : 0.25;
+  const flexLimit = THREE.MathUtils.lerp(0.24, 0.65, relax);
+  const sideLimit = THREE.MathUtils.lerp(0.14, 0.36, relax);
+  const bend = THREE.MathUtils.clamp(direction.dot(normal), -flexLimit, flexLimit);
+  const lateral = THREE.MathUtils.clamp(direction.dot(across), -sideLimit, sideLimit);
   direction.copy(palm).multiplyScalar(Math.sqrt(1 - bend * bend - lateral * lateral))
     .addScaledVector(normal, bend).addScaledVector(across, lateral);
 }
@@ -178,18 +184,20 @@ function poseArm(fp, side, camera, weight) {
   // also keeps the sleeve below the palm as the camera looks across it.
   preferred.set(side === 'L' ? -0.36 : 0.28, -0.6, 0.86).normalize();
   direction.lerp(preferred, 0.52 * (1 - weight)).normalize();
-  constrainWrist(fp, side, view);
+  const sy = 1 / camera.projectionMatrix.elements[5];
+  constrainWrist(fp, side, view, sy);
   foreSwing.setFromUnitVectors(fore, direction);
   delta.copy(wrist).addScaledVector(direction, b);
   // Move the shoulder with the elbow when the upper arm would fold.
   reach.subVectors(anchor, delta).normalize();
   // Gently carry the shortened upper arm towards the camera when the
   // elbow would otherwise rise beyond the open shoulder's reach.
-  const sy = 1 / camera.projectionMatrix.elements[5];
   const height = (delta.y - sy * delta.z) / Math.sqrt(1 + sy * sy);
-  const lift = THREE.MathUtils.smoothstep(height, -0.08, 0.18);
-  preferred.set(side === 'R' ? 0.55 : -0.55, -0.32, 1).normalize();
-  reach.lerp(preferred, lift * 0.84).normalize();
+  const support = side === 'L';
+  const lift = THREE.MathUtils.smoothstep(height, -0.08, support ? 0.09 : 0.18);
+  if (support) preferred.set(-0.76, -1, 1);
+  else preferred.set(0.55, -0.32, 1);
+  reach.lerp(preferred.normalize(), lift * (support ? 0.94 : 0.84)).normalize();
   const cosFlex = reach.dot(direction);
   const limited = THREE.MathUtils.clamp(cosFlex, -0.58, 0.94);
   if (limited !== cosFlex) {

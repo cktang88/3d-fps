@@ -21,6 +21,18 @@ const pos = bone => new Vector3().setFromMatrixPosition(bone.matrixWorld);
 const degrees = 180 / Math.PI;
 const point = new Vector3();
 
+// Measure on-screen angles as well as bone angles. Project just the last
+// part of the forearm since the elbow can be behind the camera.
+function screenBend(elbow, wrist, knuckle) {
+  const screen = p => {
+    const q = p.clone().project(camera);
+    return q.set(q.x * camera.aspect, q.y, 0);
+  };
+  const joint = screen(wrist);
+  const sleeve = joint.clone().sub(screen(elbow.clone().lerp(wrist, 0.83)));
+  return sleeve.angleTo(screen(pos(knuckle)).sub(joint)) * degrees;
+}
+
 function rimVertices(mesh) {
   const { skinIndex, skinWeight } = mesh.geometry.attributes;
   const bones = mesh.skeleton.bones.map(b => b.name);
@@ -32,11 +44,11 @@ function rimVertices(mesh) {
   assert(rim.length > 0);
   return rim;
 }
-for (const [hz, fov, aspect] of [[60, 52, 16 / 9], [30, 40, 4 / 3], [120, 70, 21 / 9]]) {
+for (const [hz, fov, aspect] of [[60, 52, 16 / 9], [30, 40, 4 / 3], [120, 70, 21 / 9], [30, 52, 9 / 16], [30, 70, 390 / 844]]) {
   camera.aspect = aspect;
   g.settings.viewmodelFov = fov;
   camera.updateProjectionMatrix();
-  let count = 0, stretch = 0, gap = 0, bend = 0, speed = 0, flex = 0;
+  let projected = 0, count = 0, stretch = 0, gap = 0, bend = 0, speed = 0, flex = 0;
   for (const [slot, id] of ids.entries()) {
     const w = equip(slot), fp = view.rig.fp;
     for (let i = 0; i < hz; i++) g.update(1 / hz);
@@ -46,6 +58,11 @@ for (const [hz, fov, aspect] of [[60, 52, 16 / 9], [30, 40, 4 / 3], [120, 70, 21
       return { ik, side, rest: ik.rest.find(r => r.b === ik.fo).p.length(),
         knuckle: fp.fingers[side].others[0].b, previous: null };
     });
+    camera.updateMatrixWorld(true);
+    for (const { ik, knuckle } of arms) {
+      const angle = screenBend(pos(ik.fo), pos(ik.hand), knuckle);
+      assert(angle < 28, id + ' resting wrist looks bent by ' + angle.toFixed(1) + '° at aspect ' + aspect);
+    }
     w.inspect();
     assert.equal(w.state, 'inspect');
     for (let i = 0; i < hz * 4 && w.state === 'inspect'; i++) {
@@ -75,7 +92,9 @@ for (const [hz, fov, aspect] of [[60, 52, 16 / 9], [30, 40, 4 / 3], [120, 70, 21
         const palmBend = pos(knuckle).sub(glove).angleTo(forearm) * degrees;
         const elbowFlex = forearm.angleTo(elbow.clone().sub(shoulder)) * degrees;
         assert(lengthError < 0.02, label + ' changed upper arm length by ' + (100 * lengthError).toFixed(2) + '%');
-        assert(palmBend < 75, label + ' wrist folded ' + palmBend.toFixed(2) + ' degrees');
+        projected = Math.max(projected, screenBend(elbow, glove, knuckle));
+        assert(projected < 36, label + ' projected bend ' + projected.toFixed(2));
+        assert(palmBend < 32, label + ' wrist folded ' + palmBend.toFixed(2) + ' degrees');
         assert(elbowFlex < 135, label + ' elbow folded ' + elbowFlex.toFixed(2) + ' degrees');
         stretch = Math.max(stretch, lengthError);
         bend = Math.max(bend, palmBend);
@@ -88,5 +107,5 @@ for (const [hz, fov, aspect] of [[60, 52, 16 / 9], [30, 40, 4 / 3], [120, 70, 21
   assert(gap < 0.0001, 'detached glove');
   console.log(hz + ' Hz, ' + count + ' arm samples. Max arm length change ' + (stretch * 100).toFixed(2)
     + '%, wrist gap ' + (1000 * gap).toFixed(3) + ' mm, wrist bend ' + bend.toFixed(1)
-    + '°, elbow flexion ' + flex.toFixed(1) + '°, elbow speed ' + speed.toFixed(2) + ' m/s.');
+    + '°, projected ' + projected.toFixed(1) + '°, elbow flexion ' + flex.toFixed(1) + '°, elbow speed ' + speed.toFixed(2) + ' m/s.');
 }
