@@ -8,7 +8,7 @@ import { buildSpawnBays } from './SpawnBays.js';
 import { buildYardWalkway } from './YardWalkway.js';
 import { buildTransferHall } from './TransferHall.js';
 import { buildSidings } from './Sidings.js';
-import { prepareStaticBatch } from './StaticBatch.js';
+import { prepareSkyRanges, prepareStaticBatch } from './StaticBatch.js';
 import { DEG } from '../core/MathUtil.js';
 import { Materials, DECAL_ATLAS } from './Materials.js';
 import { orientHDR, clampedHDR, installAtmosphere, buildLightShafts, buildDust } from './LevelEnv.js';
@@ -1908,7 +1908,12 @@ export class Level {
     this.group.add(dust);
     // Per-frame animation driven from the sky's render callback (always drawn).
     const t0 = performance.now();
-    sky.onBeforeRender = () => {
+    const trimSky = prepareSkyRanges(sky);
+    sky.onBeforeRender = (renderer, scene, camera) => {
+      // The scope covers a narrow portion of the dome. Explicitly reset
+      // other cameras even if the previous draw failed before onAfterRender.
+      if (camera && camera === this.game.viewmodel?.scopeCam) trimSky(camera);
+      else sky.geometry.setDrawRange(0, Infinity);
       const t = (performance.now() - t0) / 1000;
       Materials.unify.uTime.value = t;
       Materials.unify.uRain.value = Math.min(1, this.game.ambience?.weather?.rainAmount ?? 0);

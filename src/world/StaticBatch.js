@@ -62,19 +62,42 @@ export function prepareStaticBatch(mesh, parts) {
   // ranges. Keep everything between the first and last intersecting tiles, even across gaps.
   mesh.onBeforeRender = function (renderer, scene, camera, geometry) {
     if (!this.frustumCulled) return;
-    clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrixWorld);
-    frustum.setFromProjectionMatrix(clip, camera.coordinateSystem, camera.reversedDepth);
-    let first = 0, last = ranges.length - 1;
-    while (first <= last && !frustum.intersectsBox(ranges[first].box)) first++;
-    if (first > last) {
-      geometry.setDrawRange(0, 0);
-      return;
+    trimRange(this, geometry, camera, ranges);
+  };
+  mesh.onAfterRender = resetRange;
+}
+
+function resetRange() {
+  this.geometry.setDrawRange(0, Infinity);
+}
+
+function trimRange(mesh, geometry, camera, ranges) {
+  clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+  frustum.setFromProjectionMatrix(clip, camera.coordinateSystem, camera.reversedDepth);
+  let first = 0, last = ranges.length - 1;
+  while (first <= last && !frustum.intersectsBox(ranges[first].box)) first++;
+  if (first > last) {
+    geometry.setDrawRange(0, 0);
+    return;
+  }
+  while (last > first && !frustum.intersectsBox(ranges[last].box)) last--;
+  const start = ranges[first].start;
+  geometry.setDrawRange(start, ranges[last].end - start);
+}
+
+// The grounded dome's indices already follow latitude bands. Bound short
+// runs of whole faces once, keeping vertex order and the horizon intact.
+export function prepareSkyRanges(mesh) {
+  const geometry = mesh.geometry, index = geometry.index;
+  const positions = geometry.attributes.position, vertex = new THREE.Vector3();
+  const ranges = [], stride = 96 * 3;
+  for (let start = 0; start < index.count; start += stride) {
+    const box = new THREE.Box3(), end = Math.min(start + stride, index.count);
+    for (let i = start; i < end; i++) {
+      box.expandByPoint(vertex.fromBufferAttribute(positions, index.getX(i)));
     }
-    while (last > first && !frustum.intersectsBox(ranges[last].box)) last--;
-    const start = ranges[first].start;
-    geometry.setDrawRange(start, ranges[last].end - start);
-  };
-  mesh.onAfterRender = function (renderer, scene, camera, geometry) {
-    geometry.setDrawRange(0, Infinity);
-  };
+    ranges.push({ start, end, box: box.expandByScalar(0.01) });
+  }
+  mesh.onAfterRender = resetRange;
+  return camera => trimRange(mesh, geometry, camera, ranges);
 }
