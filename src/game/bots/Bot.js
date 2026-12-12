@@ -819,7 +819,10 @@ export class Bot {
       if (this.crouch > 0.5) maxSpeed = Math.min(maxSpeed, 1.5); // crouch-walk pace
       const radius = g.nav.agentRadius(this.position);
       if (Math.abs(this.agent.maxSpeed - maxSpeed) > 0.1 || Math.abs(this.agent.radius - radius) > 0.001) {
-        this.agent.updateParameters({ maxSpeed, radius });
+        // Recast's bulk setter allocates a native parameter block on every call.
+        // These properties write directly into the existing agent.
+        this.agent.maxSpeed = maxSpeed;
+        this.agent.radius = radius;
       }
       const avoidance = !desiredVel && this.moveTarget && this._stairAvoidance(g.player);
       const waiting = avoidance === STOP;
