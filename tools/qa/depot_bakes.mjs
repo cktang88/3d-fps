@@ -86,22 +86,36 @@ test('shipped visibility rows match depot targets, grid and sampled lines of sig
   const pvs = new Pvs(game);
   assert(await pvs.load() && pvs.enabled, 'Runtime rejected the visibility bake');
   t.after(() => pvs.disable());
-  for (const [name, [x, y, z]] of Object.entries(sites)) {
+  // Camera-only probes across the cell boundary and beneath the deck.
+  const viewpoints = { ...sites, bridgeWest: [33.62, 2.85, 4.55], underpass: [34.5, 0, 3.8] };
+  const samples = new Map(), cells = new Set();
+  for (const [name, [x, y, z]] of Object.entries(viewpoints)) {
     game.renderer.camera.position.set(x, y + 1.6, z);
     pvs.update();
     const { cell, row, hiddenChunks, hiddenProps } = pvs.stats;
     assert(row >= 0, 'No visibility row for ' + name);
     const hidden = hiddenChunks + hiddenProps;
     assert(hidden > 0 && hidden < targets.length, 'Degenerate visibility at ' + name);
-    if (!['courtyard', 'catwalk', 'bridge'].includes(name)) continue;
-    // Recompute interior and bridge grid cells including their same-floor dilation. This catches
-    // old blocker geometry or corrupt bitsets even if the target list still hashes identically.
-    const cells = [];
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) cells.push(cell + dz * nx + dx);
-    const { out } = bakePvsCells(game, cells);
+    if (!['courtyard', 'catwalk', 'bridge', 'bridgeWest', 'underpass'].includes(name)) continue;
+    const neighbors = [];
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const id = cell + dz * nx + dx;
+      cells.add(id);
+      neighbors.push(id);
+    }
+    samples.set(name, { cell, row, neighbors });
+  }
+  const deck = samples.get('bridge').cell;
+  assert.equal(samples.get('bridgeWest').cell, deck - 1, 'Bridge probes must cover adjacent columns');
+  assert.equal(samples.get('underpass').cell, deck - nx * nz, 'Underpass must use the cell below the deck');
+
+  // Bake overlapping neighborhoods once, then dilate each row on its own floor.
+  const { out } = bakePvsCells(game, [...cells]);
+  for (const [name, { cell, row, neighbors }] of samples) {
     assert(out[cell], 'No standable surface sampled at ' + name);
     const expected = Buffer.alloc(stride);
-    for (const bits of Object.values(out)) {
+    for (const id of neighbors) {
+      const bits = out[id];
       if (!bits) continue;
       const bytes = Buffer.from(bits, 'base64');
       for (let i = 0; i < stride; i++) expected[i] |= bytes[i];
