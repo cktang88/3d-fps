@@ -371,3 +371,54 @@ test('context loss, Escape and update errors interrupt a pending benchmark', { t
   }
   assert.equal(logs.mock.callCount(), 1);
 });
+
+test('a visible wake or a lost callback releases a running tour and its hooks', async t => {
+  const saved = {
+    window, requestAnimationFrame: globalThis.requestAnimationFrame, cancelAnimationFrame: globalThis.cancelAnimationFrame,
+  };
+  t.after(() => Object.assign(globalThis, saved));
+  globalThis.window = Object.assign(new EventTarget(), { __qaSkipRender: true });
+  const gl = { getExtension: () => null }, update = () => {};
+  for (const cause of ['resume', 'pageshow', 'tour', 'game']) {
+    let next = Promise.withResolvers(), cancelled = false, reopened = 0;
+    globalThis.requestAnimationFrame = cb => { next.resolve(cb); return 0; };
+    globalThis.cancelAnimationFrame = () => { cancelled = true; };
+    const settings = { quality: 1, loadout: { primary: 'scar' } };
+    const g = {
+      started: false, paused: true, match: { state: 'idle' }, update, bots: [{ update }],
+      startMatch() { this.started = true; this.match.state = 'live'; },
+      input: { down: new Set() }, settings, menu: { open() { reopened++; } },
+      renderer: {
+        gpuTimer: new GpuTimer(gl), dynScale: 0.75, applySettings() {},
+        renderer: { getContext: () => gl, info: { render: { calls: 5 } }, compileAsync() {} },
+      },
+    };
+    g.renderer.gpuTimer.enabled = true;
+    const tour = runBenchmark(g, { steps: [0], settleMs: 0 });
+    const first = await next.promise;
+    next = Promise.withResolvers();
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }));
+    g.update(1 / 60);
+    first();
+    const pending = await next.promise;
+    assert.equal(g._benchRunning, true);
+    if (cause === 'resume') document.dispatchEvent(new Event('resume'));
+    if (cause === 'pageshow') window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    if (cause === 'tour') { g.update(1 / 60); g.update(1 / 60); }
+    if (cause === 'game') pending();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(g._benchRunning, false, cause);
+    const out = await tour;
+    assert.match(out.error, /interrupted/i);
+    assert.deepEqual(out.steps, []);
+    assert.equal(cancelled, cause !== 'game');
+    pending(); // Late delivery cannot resume a discarded tour.
+    await Promise.resolve();
+    assert.equal(reopened, 1);
+    assert.ok(g.renderer.gpuTimer.enabled && !g.input.down.has('Mouse2'));
+    assert.ok(window.__qaSkipRender && !g.renderer.benchRunning && g.paused && !g.started);
+    assert.ok(g.update === update && g.bots[0].update === update && g.settings === settings);
+    assert.equal(getEventListeners(document, 'resume').length, 0);
+    assert.equal(getEventListeners(window, 'pageshow').length, 0);
+  }
+});

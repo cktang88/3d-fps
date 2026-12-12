@@ -130,7 +130,10 @@ export async function runBenchmark(g, opts = {}) {
   const hiddenError = new Error('The benchmark tab was hidden. Keep it visible and run the benchmark again.');
   const lostError = new Error('The graphics context was lost during the benchmark.');
   const cancelledError = new Error('Benchmark cancelled.');
+  const interruptedError = new Error('Benchmark interrupted. Run it again in a visible tab.');
   let lost = false;
+  const interrupted = () => { frameError ??= interruptedError; cancelWait?.(); };
+  const restored = event => { if (event.persisted) interrupted(); };
   const interrupt = event => {
     if (event.type === 'keydown' && event.key !== 'Escape') return;
     if (event.type === 'webglcontextlost') lost = true;
@@ -145,18 +148,26 @@ export async function runBenchmark(g, opts = {}) {
     const id = setTimeout(resolve, ms);
     cancelWait = () => { clearTimeout(id); resolve(); };
   }).finally(() => { cancelWait = null; });
+  // Each sampled callback needs one game update. If either callback
+  // disappears, stop the tour without timing out genuinely slow frames.
+  let updates = null;
   const raf = async () => {
     checkFrame();
+    updates = 0;
     await new Promise(resolve => {
       const id = requestAnimationFrame(resolve);
       cancelWait = () => { globalThis.cancelAnimationFrame?.(id); resolve(); };
     });
     cancelWait = null;
     checkFrame();
+    if (updates === 0) throw interruptedError;
+    updates = null;
   };
   try {
     document.addEventListener('visibilitychange', interrupt, { once: true });
     document.addEventListener('keydown', interrupt);
+    document.addEventListener('resume', interrupted);
+    window.addEventListener?.('pageshow', restored);
     g.canvas?.addEventListener?.('webglcontextlost', interrupt, { once: true });
     checkFrame();
     timer.enabled = false;
@@ -191,6 +202,7 @@ export async function runBenchmark(g, opts = {}) {
     let samples = [], previous = null, sampledInternal = null;
     const origUpdate = g.update;
     g.update = function (dt) {
+      if (updates !== null && ++updates > 1) return interrupted();
       const now = performance.now();
       // This interval belongs to the previous render, even on a view change or after the last sample.
       if (previous) {
@@ -301,10 +313,12 @@ export async function runBenchmark(g, opts = {}) {
     }
   } catch (e) {
     out.error = String(e?.message || e);
-    if (e !== hiddenError && e !== lostError && e !== cancelledError) console.error('benchmark', e);
+    if (e !== hiddenError && e !== lostError && e !== cancelledError && e !== interruptedError) console.error('benchmark', e);
   } finally {
     document.removeEventListener('visibilitychange', interrupt);
     document.removeEventListener('keydown', interrupt);
+    document.removeEventListener('resume', interrupted);
+    window.removeEventListener?.('pageshow', restored);
     g.canvas?.removeEventListener?.('webglcontextlost', interrupt);
     timer.enabled = wasTiming;
     if (wasSkipping) window.__qaSkipRender = wasSkipping;
