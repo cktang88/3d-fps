@@ -72,6 +72,15 @@ from 693 to 337. The second hold stayed at zero. A crease remains visible.
 At 40° and 70° the severe distortion also shrank, but the area exceeding the
 milder 1.4× threshold grew by 10.5% and 15.1% in a 65-frame sample.
 
+At 21∶9 with a 70° foreground FOV, the RPK support sleeve now rotates back
+toward the camera during the raised part of the animation. The forearm
+counter-rotates so the glove and fingers stay in place. In a full empty
+reload at 60 Hz the largest upper-arm length error fell from 38.8% to
+under 2%. The six 1428×612 in-game frames at ticks 181, 219, 229, 231,
+233 and 237 had closed sleeves and wrist gaps under 0.001 mm. A sharp
+fold is still visible at the elbow. Interrupting the motion earlier or
+using a 32∶9 view can still stretch the sleeve.
+
 In the shooting range, a limit based on the foreground model's bounds keeps the
 right moving disc visible. It fades with the carry pose and leaves full zoom and
 the world camera unchanged. At 612 pixels tall the default M4 covered up to 9%
@@ -79,7 +88,16 @@ of the moving disc on a 4∶3 display and 21% on a square display. Across nine 3
 sweeps at 60 Hz with the M4, MP5, SCAR and RPK, the rigid foreground cleared
 the moving disc by at least 10 vertical pixels in all 3,168 sampled frames.
 The sweep excludes skinned sleeves. The default 16∶9 M4 moves down five pixels in the range.
-Narrow portrait screens can still crop the ends of the track at 70° world FOV.
+For the world view, the range records the horizontal angle needed at the
+starting pad. On a narrow screen the unzoomed camera widens to cover
+that angle, up to 110° vertical. This can still crop the track on exceptionally
+narrow displays. Turning or walking cannot change the reference angle.
+Rotation preserves zoom and position. A reset can choose the farther pad.
+At 390×844 with a 70° setting, both discs stayed at least 4.53 px from the
+edge across two 352-tick sweeps in Chromium. The runner switched the game
+from 960×540 to a native portrait viewport. This tests the rendered canvas
+without the DOM overlay. Leaving the range restores the regular menu FOV
+on its first frame, even when the player was zoomed on exit.
 
 On interrupted P226 and M1911 returns the fingers now follow the same fade
 as the palm. At 60 Hz, interrupt at tick 29 or 31 respectively and reverse

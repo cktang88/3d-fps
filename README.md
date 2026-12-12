@@ -39,8 +39,10 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   resets adaptation. Choose **Auto** under **Settings → Video → Quality** to return to the detected preset.
   Your explicit choice of upscaling mode is preserved. On software rendering, Auto Low caps FSR
   output at 1× on high-density displays. Choose a manual quality preset to restore sharper output.
-- Low and automatically selected Medium limit texture sizes during loading. When Settings shows the texture
-  resolution notice, reload after the match to apply the new texture sizes. Reloading ends the current match.
+- Low and automatically selected Medium limit texture sizes during loading. Low also uses smaller images
+  for equipment carried only by bots. Selecting a model restores its original detail for the rest
+  of the session. When Settings shows the texture resolution notice, reload after the match to
+  apply the new texture sizes. Reloading ends the current match.
 - If the game stops responding, open **Settings → Video → Save report** after recovery or reload.
   The download contains local frame timings. A separate worker tries to save one snapshot of a 5-second
   interruption in the browser, including the last active phase. A browser-wide stall can prevent recording.
@@ -101,7 +103,8 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   The three amber discs score 50 points for a hit or 100 for the center. The two moving cyan discs
   double those scores. Each shot scores once, even with multiple pellets. Reload from an unlimited
   reserve. Hold **Tab** for accuracy and streaks. Press **F** to restart at the firing line
-  with a fresh loadout and a cleared score. Choose **Esc → Leave Match** to exit.
+  with a fresh loadout and a cleared score. On tall screens, the unzoomed range camera widens
+  to fit both tracks without changing your field-of-view setting. Choose **Esc → Leave Match** to exit.
 - Competitive modes include Team Deathmatch (first to 50), Free-For-All (first to 25), and Depot Control (first team to hold the
   courtyard for 45 uncontested seconds). Line-of-sight-aware spawns, kill feed, score tally, medals, UAV killstreak
   at 4, scoreboard, XP and levels, and an end-of-match summary.
