@@ -1,6 +1,7 @@
 // node tools/qa/control_openings.mjs          # 48 paired seeds, 96 openings
 // node tools/qa/control_openings.mjs --smoke  # first two pairs only
 // node tools/qa/control_openings.mjs --full --seeds 4  # four pairs to the final score or time limit
+// node tools/qa/control_openings.mjs --full --seeds 4 --offset 4  # the next four pairs
 // --full also works with --smoke. Add --details for one JSON record per run.
 // Descriptive only, no balance gate.
 import { registerHooks } from 'node:module';
@@ -16,10 +17,13 @@ import { loadDepot } from './depot_fixture.mjs';
 
 const { values } = parseArgs({ options: {
   smoke: { type: 'boolean' }, details: { type: 'boolean' }, full: { type: 'boolean' }, seeds: { type: 'string' },
+  offset: { type: 'string' },
 } });
 const count = Number(values.seeds ?? 48);
+const offset = Number(values.offset ?? 0);
 if (!Number.isSafeInteger(count) || count < 1) throw Error('--seeds expects a positive integer');
-const seeds = Array.from({ length: values.smoke ? Math.min(count, 2) : count }, (_, i) => 39478 + 97 * i);
+if (!Number.isSafeInteger(offset) || offset < 0) throw Error('--offset expects a non-negative integer');
+const seeds = Array.from({ length: values.smoke ? Math.min(count, 2) : count }, (_, i) => 39478 + 97 * (offset + i));
 const seconds = 35, hz = 30, dt = 1 / hz;
 
 if (isMainThread) {
@@ -41,7 +45,13 @@ if (isMainThread) {
     const draws = rows.filter(r => r.winner === 'draw').length;
     const timedOut = rows.filter(r => r.endBy === 'time').length;
     const average = rows.reduce((n, r) => n + r.duration, 0) / rows.length;
+    const first = rows.filter(r => r.west.entry !== r.east.entry);
+    const wins = first.filter(r => {
+      const westFirst = (r.west.entry ?? Infinity) < (r.east.entry ?? Infinity);
+      return r.winner === (westFirst ? 'west' : 'east');
+    }).length;
     console.log(`${draws} draws, ${timedOut} reached the time limit. Mean duration ${average.toFixed(2)}s.`);
+    console.log(`The side that entered first won ${wins} of ${first.length} matches with a clear first entry.`);
   }
   console.log(`Entry times capped at ${values.full ? 'match end' : seconds + 's'}. Ties and missing events credit neither side with first.`);
   console.table([summarize(rows, 'west', 'east'), summarize(rows, 'east', 'west')]);
