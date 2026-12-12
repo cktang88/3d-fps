@@ -142,6 +142,7 @@ export class Bot {
     this.holdUntil = this.reportUntil = 0;
     this._lastTarget = null;
     this._moveMode = null;
+    this._yieldDoor = null;
     this.moveTarget = null;
     this.coverPos = null;
     this.suppression = 0;
@@ -592,6 +593,32 @@ export class Bot {
     return null;
   }
 
+  // Let the player walk out past a pair of opposing queues. Use opposite
+  // sides of the sill so the two bots can resume without meeting head-on.
+  _queueBesideDoor(d, release) {
+    const p = this.position, t = this.moveTarget;
+    const { x, z, nx, nz } = d;
+    const depth = (p.x - x) * nx + (p.z - z) * nz;
+    // After release, let one side through first. Stop yielding once
+    // that bot has crossed, changed direction or taken another route.
+    if (release && depth > 0) return null;
+    const sign = -Math.sign(depth);
+    if (Math.abs(depth) < 0.65 || Math.abs(depth) > 1.9) return null;
+    if (((t.x - x) * nx + (t.z - z) * nz) * sign < 0.6) return null;
+    for (const other of this.game.bots) {
+      const b = other.position, goal = other.moveTarget;
+      if (!other.alive || !goal || Math.abs(b.y - p.y) > 0.4) continue;
+      const across = ((b.x - x) * nx + (b.z - z) * nz) * sign;
+      if (across < (release ? -0.4 : 0.65) || across > 1.9) continue;
+      if (Math.abs((b.x - x) * nz - (b.z - z) * nx) > d.w / 2 + 0.25) continue;
+      if (((goal.x - x) * nx + (goal.z - z) * nz) * sign > -0.6) continue;
+      const side = (p.x - x) * nz - (p.z - z) * nx;
+      const speed = clamp(5 * ((release ? 1.15 : 0.83) * sign - side), -2.3, 2.3);
+      return _v.set(nz * speed, 0, -nx * speed);
+    }
+    return null;
+  }
+
   // After a sustained hold, try another nearby opening on this floor.
   // Prefer one in the same wall so a detour does not double back.
   _alternateDoor(door) {
@@ -1025,6 +1052,16 @@ export class Bot {
       const avoidance = !desiredVel && this.moveTarget && (this._bridgeAvoidance(g.player)
         || this._stairAvoidance(g.player) || this._portalAvoidance(g.player));
       const doorWait = !desiredVel && this.moveTarget && !avoidance && this._doorBlocked(g.player);
+      if (doorWait) {
+        desiredVel = this._queueBesideDoor(doorWait, false);
+        this._yieldDoor = desiredVel ? doorWait : null;
+        this._yieldUntil = this.time + 1.2;
+      } else if (this._yieldDoor) {
+        const step = !desiredVel && !avoidance && this.moveTarget && this.time < this._yieldUntil
+          && this._queueBesideDoor(this._yieldDoor, true);
+        if (step) desiredVel = step;
+        else this._yieldDoor = null;
+      }
       const waiting = avoidance === STOP || doorWait;
       if (avoidance && !waiting) desiredVel = avoidance;
       if (desiredVel) {

@@ -19,7 +19,8 @@ function check(d, sign, hz, mode) {
   const dx = d.nx * sign, dz = d.nz * sign, yaw = Math.atan2(-dx, -dz);
   const at = z => new Vector3(d.x + dx * z, d.y0, d.z + dz * z);
   const label = [mode, hz + ' Hz', at(0).toArray(), sign].join(' ');
-  const dt = 1 / hz, blocked = ['through', 'target', 'queue', 'patrol', 'corner'].includes(mode);
+  const opposite = mode === 'opposite' || mode === 'walk out';
+  const dt = 1 / hz, blocked = opposite || ['through', 'target', 'queue', 'patrol', 'corner'].includes(mode);
   const queue = mode === 'queue';
   game.time = 0;
   nav.resetCrowd();
@@ -29,16 +30,16 @@ function check(d, sign, hz, mode) {
   if (mode === 'beside') player.position.add(new Vector3(dz * 1.35, 0, -dx * 1.35));
   if (mode === 'empty') player.alive = false;
   const start = player.position.clone();
-  const goals = (queue ? [1.5, 0.45] : [mode === 'target' ? 0 : mode === 'retreat' ? -2.4 : 1.2])
+  const goals = (opposite ? [1.2, -1.2] : queue ? [1.5, 0.45] : [mode === 'target' ? 0 : mode === 'retreat' ? -2.4 : 1.2])
     .map(z => nav.closest(at(z)));
   // The agent needs one update to discover the corner through this door.
   // Its final destination is a second opening on the same wall.
   if (mode === 'corner') goals[0] = nav.closest(new Vector3(-2.4, d.y0, 32));
   const bots = game.bots = goals.map((target, i) => {
-    const p = nav.closest(at(-1.2 * (1 + i)));
+    const p = nav.closest(at(opposite && i ? 1.2 : -1.2 * (1 + i)));
     const b = new Bot(game, 0);
     b.agent = nav.addAgent(p);
-    b.spawn(p, yaw);
+    b.spawn(p, opposite && i ? yaw + Math.PI : yaw);
     b.thinkTimer = b.perceiveTimer = Infinity;
     b.goal = mode === 'patrol' ? 'patrol' : 'investigate';
     b.moveTarget = target;
@@ -48,14 +49,19 @@ function check(d, sign, hz, mode) {
   const arrival = bots.map(() => false), release = 2.5;
   for (let i = 0; i < hz * (mode === 'corner' ? 9 : blocked ? 6 : 1.5); i++) {
     const t = game.time = i * dt;
-    if (blocked) player.update(dt, t >= release && player.position.distanceTo(start) < 2.1 ? walk : rest);
+    // Isolate a simultaneous release, then repeat with the player walking out.
+    if (mode === 'opposite' && t >= release) player.alive = false;
+    else if (blocked) player.update(dt, t >= release && player.position.distanceTo(start) < 2.1 ? walk : rest);
     for (const [j, b] of bots.entries()) {
       b.update(dt);
       if (blocked) {
-        assert(b.position.distanceTo(player.position) >= 2 * MOVE.radius - 0.005, label + ' player overlap');
+        if (player.alive) assert(b.position.distanceTo(player.position) >= 2 * MOVE.radius - 0.005, label + ' player overlap');
         if (t < release) {
           assert.equal(b.moveTarget, goals[j], label + ' abandoned route while waiting');
-          if (mode !== 'corner' || i > 0) assert.equal(b._moveMode, 'idle', label + ' did not wait');
+          if (opposite) {
+            const side = (b.position.x - d.x) * dx + (b.position.z - d.z) * dz;
+            assert((j ? side : -side) > 0.65, label + ' entered an occupied door');
+          } else if (mode !== 'corner' || i > 0) assert.equal(b._moveMode, 'idle', label + ' did not wait');
         }
       } else assert.equal(b._moveMode, 'path', label + ' blocked a clear route');
       // Patrol picks its next destination within 2 m. Check the original route
@@ -64,7 +70,7 @@ function check(d, sign, hz, mode) {
         if (t >= release && b._moveMode === 'path' && b.position.distanceTo(goals[j]) < 2.2) return;
       } else if (b.position.distanceTo(goals[j]) < 0.45) arrival[j] = true;
     }
-    if (queue) assert(bots[0].position.distanceTo(bots[1].position) >= 2 * MOVE.radius - 0.005, label + ' queue overlap');
+    if (queue || opposite) assert(bots[0].position.distanceTo(bots[1].position) >= 2 * MOVE.radius - 0.005, label + ' queue overlap');
     nav.update(dt);
     game.physics.step(dt);
     if (arrival.every(Boolean)) return;
@@ -130,6 +136,14 @@ try {
     for (const sign of [-1, 1]) {
       seed = 1;
       sustained(doors[0], sign, goal);
+      count++;
+    }
+  }
+  game.mode.control = null;
+  for (const hz of [30, 60, 120]) for (const d of doors) for (const sign of [-1, 1]) {
+    for (const mode of ['opposite', 'walk out']) {
+      seed = 1;
+      check(d, sign, hz, mode);
       count++;
     }
   }
