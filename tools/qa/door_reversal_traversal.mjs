@@ -186,6 +186,15 @@ try {
   replay({ ...angled, start: 15, offsetX: -0.1 }, 0, 'fixed');
   replay({ ...angled, yawOffset: -0.025 }, null, 'fixed');
   replay({ ...angled, start: 16, yawOffset: 0.07 }, 0, 'fixed');
+  // The player can change lanes from either side. Keep room for a late
+  // turn toward the waiting bot or a reversal while it is crossing.
+  replay({ ...angled, yawOffset: 0.05 }, 0, 'fixed');
+  replay({ ...angled, side: 'KeyA', start: 15, offsetX: 0.2 }, 0, 'fixed');
+  replay({ ...angled, side: 'KeyA', start: 15, yawOffset: -0.075 }, 0, 'fixed');
+  // Cover the handoff from the early sidestep to waiting by the counter.
+  replay({ ...angled, side: 'KeyA', start: 12, offsetX: 0.2 }, 0, 'fixed');
+  replay({ ...angled, side: 'KeyA', start: 15, offsetX: 0.225 }, 0, 'fixed');
+  replay({ ...angled, start: 9, offsetX: -0.12, yawOffset: 0.075 }, 0, 'fixed');
   // The player can turn into the rear bot before the crowd has space
   // to react. Start each turn on an integer tick after the initial hold.
   for (const shift of [-1, 0, 1]) {
@@ -212,4 +221,4 @@ try {
   Math.random = random;
 }
 assert.deepEqual(failures, []);
-console.log('56 doorway checks passed with fixed routes and patrols at 30, 50, 60, 75 and 120 Hz.');
+console.log('62 doorway checks passed with fixed routes and patrols at 30, 50, 60, 75 and 120 Hz.');

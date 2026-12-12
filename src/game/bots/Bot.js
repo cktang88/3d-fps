@@ -754,25 +754,27 @@ export class Bot {
       const distance = (x - q.x) * nx + (z - q.z) * nz;
       const offset = (q.x - x) * nz - (q.z - z) * nx;
       const lateral = v.x * nz - v.z * nx;
-      const crossing = this.game.nav.portalAgent && (distance < -depth || side < 0.65);
       // Predict where the player will pass the waiting spot. A small
       // angle can still carry them down the center of the lane.
       const retreat = 3.5, turnOffset = 0.14;
-      const centered = Math.abs(offset) < turnOffset && Math.abs(lateral) < 0.35;
       const forward = -(v.x * nx + v.z * nz);
-      const narrow = centered && side >= 2 * MOVE.radius && side < 0.75 && forward > 1
-        && Math.abs(offset + lateral * (retreat - distance) / forward) < turnOffset;
-      backUp = narrow && distance > 0.55 && distance < 1.75;
-      const late = distance >= 1.75 && distance < -depth && side >= 0.65 && side > offset + MOVE.radius;
-      const entering = late && (narrow || (lateral > 0.1 && offset >= 0))
-        && (crossing || -depth - distance > 2 * MOVE.radius);
-      const turn = distance > 0 && (distance < 1.35 || crossing) && offset + 0.15 * lateral > turnOffset;
-      // Keep going around the stopped player after the crossing starts.
-      const passing = crossing && distance >= 1.75 && centered;
+      const narrow = side >= 2 * MOVE.radius && side < 0.75 && forward > 1
+        && Math.abs(offset) < MOVE.radius && Math.abs(lateral) < 0.5
+        && offset + lateral * (retreat - distance) / forward < turnOffset;
+      const nearQueue = distance >= 1.75;
+      backUp = narrow && distance > 0.55 && !nearQueue;
+      const late = nearQueue && distance < -depth && side >= 0.65 && side > offset + MOVE.radius;
+      const entering = late && -depth - distance > 2 * MOVE.radius
+        && (narrow || (lateral > 0.1 && offset > -MOVE.radius));
+      const turn = distance > 0 && !nearQueue && offset + 0.15 * lateral > turnOffset;
+      // Keep room until the player passes, including a reversal into our lane.
+      const passing = this.game.nav.portalAgent && (side < 0.65 || (nearQueue && distance < -depth));
       if (turn || entering || passing) {
         this.game.nav.steerLocally(this.agent, player);
         // A fixed waiting spot can point straight through a stopped player.
-        if (late) waitDepth = v.lengthSq() < 1 ? Math.max(retreat, distance + 2 * MOVE.radius) : retreat;
+        if (late || (side < 0.65 && lateral < -0.1)) {
+          waitDepth = v.lengthSq() < 1 ? Math.max(retreat, distance + 2 * MOVE.radius) : retreat;
+        }
         // Allow an open lane to stay wide instead of turning into the player.
         if (!late || side < 0.83 || this.velocity.x * nz - this.velocity.z * nx < 0) {
           speed = clamp(5 * (-0.83 - side), -3, 3);
