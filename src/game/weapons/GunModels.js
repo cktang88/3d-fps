@@ -195,19 +195,48 @@ export class GunModels {
     this.fp = {};
     this._fpLoading = {};
     this.manifest = [];
-    try { const r = await fetch('./assets/models/fp/manifest.json'); if (r.ok) this.manifest = ((await r.json()).ids || []).filter((k) => FP_IDS.includes(k)); } catch { /* none */ }
+    try {
+      const r = await fetch('./assets/models/fp/manifest.json');
+      const ids = r.ok && (await r.json()).ids;
+      if (Array.isArray(ids)) this.manifest = FP_IDS.filter(k => ids.includes(k));
+    } catch { /* use the static models */ }
     const first = priority ? this.manifest.filter((k) => priority.includes(k)) : this.manifest;
     // Authored FP rifle animation set (Free FPS Template, effector-retargeted; drives FP rigs' gun + support hand).
     const anims = fetch('./assets/anims/fp_rifle_anims.json').then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) this.tplAnims = new FPAnims(j); }).catch(() => {});
-    const keys = ['m4a1', 'ak47', 'scarl', 'mp5a5', 'vss', 'm24', 'awm', 'p226', 'm1911', 'shotgun', 'optics'].filter((k) => !this.manifest.includes(k));
+    // Every shipped FP model includes its own hands. Fetch the two legacy
+    // poses only for static models, sharing each request across its family.
+    let rifle, pistol;
+    const loadStatic = async k => {
+      let arms;
+      if (k !== 'optics') {
+        if (POSES[k]?.kind === 'sidearm') {
+          arms = pistol ??= this.assets.model('arms_pistol', 'models/weapons/smg45_pistol_service_arms.glb');
+        } else {
+          arms = rifle ??= this.assets.model('arms_rifle', 'models/weapons/smg45_rifle_arms.glb');
+        }
+      }
+      const [g, pose] = await Promise.all([this.assets.model('gun_' + k, `models/weapons/${k}.glb`), arms]);
+      if (!g || (k !== 'optics' && !pose)) return;
+      const model = k === 'shotgun' ? this.normaliseShotgun(g.scene) : g.scene;
+      this._prepGun(k, model);
+      this.src[k] = model;
+    };
     await Promise.all([
       anims,
-      ...first.map((k) => this.ensureOne(k)),
-      ...keys.map(async (k) => { const g = await this.assets.model('gun_' + k, `models/weapons/${k}.glb`); if (g) { this.src[k] = g.scene; if (k === 'shotgun') this.src.shotgun = this.normaliseShotgun(g.scene); this._prepGun(k, this.src[k]); } }),
-      this.assets.model('arms_rifle', 'models/weapons/smg45_rifle_arms.glb').then((g) => (this.armsRifle = g)),
-      this.assets.model('arms_pistol', 'models/weapons/smg45_pistol_service_arms.glb').then((g) => (this.armsPistol = g)),
+      ...first.map(async k => {
+        await this.ensureOne(k);
+        // There is no previous pair to keep at startup. Later menu selections
+        // still use ensureOne directly and can retry a failed download.
+        if (!this.src[k]) await loadStatic(k);
+      }),
+      ...FP_IDS.filter(k => !this.manifest.includes(k)).map(loadStatic),
+      loadStatic('optics'),
       this.assets.model('arms_reload', 'models/weapons/animated_reload_arms.glb').then((g) => (this.armsReload = g)),
     ]);
+    this.armsRifle = await rifle;
+    this.armsPistol = await pistol;
+    const missing = (priority ?? FP_IDS).filter(k => !this.src[k]);
+    if (missing.length) throw new Error('Missing startup model or arm pose for ' + missing.join(', '));
     // Arms share the look (no metal wear; cloth / leather roughness floor).
     for (const a of [this.armsRifle, this.armsPistol, this.armsReload]) this._prepArms(a?.scene, false);
   }
@@ -222,7 +251,7 @@ export class GunModels {
     if (this.src[k]) return Promise.resolve();
     return (this._fpLoading[k] ||= this.assets.model('fp_' + k, `models/fp/${k}.glb`).then((g) => {
       const fp = g && parseFP(g, k);
-      if (!fp?.gun) return;
+      if (!fp?.gun || !fp.root.getObjectByProperty('isSkinnedMesh', true)) return;
       this._prepArms(fp.root, true);
       this._prepGun(k, fp.gun);
       this.fp[k] = fp; this.src[k] = fp.gun;
