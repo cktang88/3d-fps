@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
+import { takeRetry } from '../../src/core/GraphicsRetry.js';
+import { FrameRecovery } from '../../src/render/FrameRecovery.js';
 
 // Use the real animation loop and Menu.play, with a virtual canvas and lock.
 registerHooks({ load(url, ctx, next) {
@@ -22,6 +24,7 @@ registerHooks({ load(url, ctx, next) {
 class Dialog extends EventTarget {
   setAttribute() {}
   set innerHTML(html) {
+    this.html = html;
     this.retry = html.includes('class="retry"') ? {} : null;
     this.low = html.includes('class="low"') ? {} : null;
     this.reload = {}; this.detail = {};
@@ -213,4 +216,45 @@ test('Low retry survives startup loss and beforeunload once, even without web st
   assert.match(panel.detail.textContent, /unavailable/);
   panel.reload.onclick();
   assert.equal(reloads, previous + 1);
+});
+
+test('startup shader timeout offers both reloads and defers to real context loss', t => {
+  const canvas = new EventTarget(), reset = t.mock.fn(), reload = t.mock.fn();
+  const prior = { menu: 'settings' };
+  const history = { state: prior, replaceState(state) { this.state = state; } };
+  globalThis.window = { history, location: { reload } };
+  let panel;
+  globalThis.document = {
+    body: { appendChild(el) { assert.ok(!panel); panel = el; el.onRemove = () => panel = null; } },
+    createElement: () => new Dialog(),
+  };
+  // No input, HUD, renderer or menu has to exist for this startup failure.
+  const game = { canvas, settings: { quality: 2, sensitivity: 7 } };
+  const recovery = new FrameRecovery(game, reset);
+  recovery.shaderTimeout();
+  assert.ok(recovery.blocked && game.paused && panel.low && panel.reload && !panel.retry);
+  assert.match(panel.html, /Graphics startup timed out/);
+  assert.match(panel.html, /shaders.*Low for one session/);
+  assert.doesNotMatch(panel.html, /WebGL context|frames failed|ends this match/);
+  assert.equal(reload.mock.callCount(), 0);
+  panel.reload.onclick();
+  assert.equal(reload.mock.callCount(), 1);
+  assert.equal(history.state, prior);
+  panel.low.onclick();
+  assert.equal(reload.mock.callCount(), 2);
+  assert.deepEqual(JSON.parse(takeRetry()), game.settings);
+  assert.equal(history.state, prior);
+
+  const timeout = panel;
+  canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+  assert.notEqual(panel, timeout);
+  assert.match(panel.html, /Graphics connection lost/);
+  const lost = panel;
+  recovery.shaderTimeout();
+  assert.equal(panel, lost);
+  assert.equal(reset.mock.callCount(), 2);
+  timeout.low.onclick();
+  timeout.reload.onclick();
+  assert.equal(reload.mock.callCount(), 2, 'superseded timeout cannot trigger a reload');
+  assert.equal(history.state, prior);
 });

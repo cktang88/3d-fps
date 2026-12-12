@@ -32,7 +32,8 @@ test('startup warms world, sun rays, flash and both cached models for sun and sh
     getRenderTarget: () => target, getActiveCubeFace: () => face, getActiveMipmapLevel: () => mip,
     setRenderTarget(rt, f = 0, m = 0) { target = rt; face = f; mip = m; },
     initTexture(texture) { uploads.push(texture); },
-    async compileAsync(scene, camera, targetScene = scene) {
+    getContext: () => ({}), extensions: { has: () => false },
+    compile(scene, camera, targetScene = scene) {
       assert.equal(target, R.composer.inputBuffer);
       if (scene.children[0]?.material?.isMeshDepthMaterial) {
         assert.ok(vmSun.castShadow && targetScene === R.viewScene && camera === R.viewCamera);
@@ -63,7 +64,7 @@ test('startup warms world, sun rays, flash and both cached models for sun and sh
     targetScene.traverseVisible(o => { if (o.isLight && o.layers.test(camera.layers)) visible.push(o); });
     lights.setup(visible);
     const shadows = visible.filter(l => l.castShadow);
-    // compileAsync includes the materials of hidden meshes, including the two flash cards.
+    // compile includes the materials of hidden meshes, including the two flash cards.
     const keys = new Map();
     scene.traverse(o => {
       if (!o.isMesh) return;
@@ -167,7 +168,7 @@ test('startup warms world, sun rays, flash and both cached models for sun and sh
   vmSun.castShadow = true;
   const previous = new THREE.WebGLCubeRenderTarget(8);
   rr.setRenderTarget(previous, 3, 1);
-  rr.compileAsync = async scene => {
+  rr.compile = scene => {
     if (scene === secondary && !vmSun.castShadow) throw new Error('compile failed');
   };
   await assert.rejects(g._compileScenes(), /compile failed/);

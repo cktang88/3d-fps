@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bootCompile } from './BootCompile.js';
 import { pendingOriginalMaps } from './BotTextures.js';
 import { watchPreparation } from './FrameStalls.js';
 
@@ -46,7 +47,7 @@ export async function prepareFrame(game, keys) {
   for (const mat of Object.values(charTemplate.materials.friendly)) collectMaps(mat, textures);
 
   // Let earlier world jobs drain while optional models stream in. On
-  // software drivers compileAsync can complete long before the GPU.
+  // software drivers shader linking can complete long before the GPU.
   await waitForUploads(gl, 5000, current);
   if (!current()) return;
   // Props reuse the same materials and attributes after geometry batching.
@@ -71,9 +72,10 @@ export async function prepareFrame(game, keys) {
   const target = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
   try {
     r.setRenderTarget(view.composer.inputBuffer);
-    const jobs = [r.compileAsync(actor, view.camera, view.scene)];
-    if (r.shadowMap?.enabled) jobs.push(r.compileAsync(actorShadows(view), view.camera));
-    await Promise.all(jobs);
+    if (!await bootCompile(r, () => {
+      r.compile(actor, view.camera, view.scene);
+      if (r.shadowMap?.enabled) r.compile(actorShadows(view), view.camera);
+    }, current)) return;
   } finally {
     if (r.info === epoch) r.setRenderTarget(target, face, mip);
   }

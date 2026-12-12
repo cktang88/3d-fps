@@ -812,7 +812,7 @@ export class Renderer {
     if (blurPass.enabled) materials.push(blurPass.blurMaterial, blurPass.copyMaterial);
     const scene = new THREE.Scene();
     scene.add(rays.lightSource.clone(false), new THREE.Mesh(copyPass.screen.geometry, materials));
-    return this.renderer.compileAsync(scene, this.camera);
+    this.renderer.compile(scene, this.camera);
   }
 
   setDamage(amount) { this.damagePulse = Math.min(1, this.damagePulse + amount); }

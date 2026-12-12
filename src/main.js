@@ -4,6 +4,7 @@ import '@fontsource/rajdhani/700.css';
 import '@fontsource/barlow-condensed/600.css';
 import './ui/hud.css';
 import { Game } from './game/Game.js';
+import { BootCompileTimeout } from './render/BootCompile.js';
 import { FrameRecovery } from './render/FrameRecovery.js';
 import { Menu, loadSettings, saveSettings } from './ui/Menu.js';
 
@@ -44,12 +45,14 @@ async function boot() {
   };
   const recovery = game.recovery = new FrameRecovery(game, resetClock);
   try {
-    await game.init((p, label) => {
+    const ready = await game.init((p, label) => {
       bar.style.width = `${Math.round(p * 100)}%`;
       if (label) msg.textContent = String(label).split('/').pop().replace(/\.(glb|gltf|jpg|hdr|ogg)$/, '');
     });
+    if (ready === false || game.renderer?.renderer?.getContext?.()?.isContextLost?.()) return;
   } catch (e) {
     console.error(e);
+    if (e instanceof BootCompileTimeout) return recovery.shaderTimeout();
     msg.textContent = 'Failed to load: ' + e.message;
     return;
   }

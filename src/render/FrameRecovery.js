@@ -15,7 +15,7 @@ export class FrameRecovery {
       // Three can recreate its context, but this game also installs custom
       // shadow passes and keeps render targets from the original context.
       game.cancelLoadoutChange?.();
-      this.stop(true);
+      this.stop('context');
     });
   }
 
@@ -30,13 +30,18 @@ export class FrameRecovery {
       console.error(error);
     }
     if (this.blocked) return;
-    if (++this.failures >= 3) return this.stop(false);
+    if (++this.failures >= 3) return this.stop();
     // One bad frame must not replay pressed inputs or produce a false stall.
     this.game.perf?.timing?.reset();
-    try { this.game.input.endFrame(); } catch { this.stop(false); }
+    try { this.game.input.endFrame(); } catch { this.stop(); }
   }
 
-  stop(lost) {
+  shaderTimeout() {
+    // A startup deadline can expire after the context-loss event.
+    if (!this.blocked) this.stop('shader');
+  }
+
+  stop(reason) {
     const g = this.game;
     // Context loss supersedes any pending retry, including an open dialog.
     this.panel?.remove();
@@ -48,6 +53,12 @@ export class FrameRecovery {
     if (document.pointerLockElement === g.canvas) g.input?.unlock();
 
     const live = g.started && g.match?.state === 'live';
+    const reloadOnly = reason === 'context' || reason === 'shader';
+    const title = reason === 'context' ? 'Graphics connection lost' :
+      reason === 'shader' ? 'Graphics startup timed out' : 'Game interrupted';
+    const detail = reason === 'context' ? 'The browser lost its WebGL context.' :
+      reason === 'shader' ? 'The browser took too long to prepare the graphics shaders.' :
+        'Several frames failed in a row. Retry to continue.';
     panel.id = 'frame-recovery';
     panel.setAttribute('aria-labelledby', 'recovery-title');
     panel.setAttribute('aria-describedby', 'recovery-detail');
@@ -69,14 +80,12 @@ export class FrameRecovery {
           #frame-recovery p { margin: 6px 0 10px; font-size: 14px; }
         }
       </style>
-      <h2 id="recovery-title" tabindex="-1" autofocus>${lost ? 'Graphics connection lost' : 'Game interrupted'}</h2>
-      <p id="recovery-detail">${lost
-        ? 'The browser lost its WebGL context. Try Low for one session or reload with your usual settings.'
-        : 'Several frames failed in a row. Retry to continue.'}${live ? ' Reloading ends this match.' : ''}</p>
-      ${lost ? '<button class="low">Reload on Low</button>' : '<button class="retry">Retry</button>'}
+      <h2 id="recovery-title" tabindex="-1" autofocus>${title}</h2>
+      <p id="recovery-detail">${detail}${reloadOnly ? ' Try Low for one session or reload with your usual settings.' : ''}${live ? ' Reloading ends this match.' : ''}</p>
+      ${reloadOnly ? '<button class="low">Reload on Low</button>' : '<button class="retry">Retry</button>'}
       <button class="reload">Reload game</button>`;
     panel.addEventListener('cancel', event => event.preventDefault());
-    if (lost) panel.querySelector('.low').onclick = () => {
+    if (reloadOnly) panel.querySelector('.low').onclick = () => {
       if (panel !== this.panel) return;
       try { reloadLow(this.profile); }
       catch {
@@ -85,7 +94,7 @@ export class FrameRecovery {
           (live ? ' Reloading ends this match.' : '');
       }
     };
-    panel.querySelector('.reload').onclick = () => window.location.reload();
+    panel.querySelector('.reload').onclick = () => { if (panel === this.panel) window.location.reload(); };
     const retry = panel.querySelector('.retry');
     if (retry) retry.onclick = () => this.retry(panel);
     document.body.appendChild(panel);
@@ -114,7 +123,7 @@ export class FrameRecovery {
       }
     } catch (error) {
       console.error(error);
-      if (!this.blocked) this.stop(false);
+      if (!this.blocked) this.stop();
     } finally {
       this.retrying = false;
       this.resetClock();

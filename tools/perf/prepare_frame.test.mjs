@@ -51,7 +51,8 @@ test('compile with world lighting, upload both player slots and defer unused bot
     setRenderTarget(...params) { bound = params; },
     info: { programs: [{ getUniforms: () => log.push('query') }] },
     initTexture(t) { uploads.push(t); },
-    async compileAsync(root, cam, world) {
+    extensions: { has: () => false },
+    compile(root, cam, world) {
       assert.equal(bound[0], hdr);
       assert.ok(cam === camera && !root.parent);
       if (world === undefined) { depth = root; return; }
@@ -116,7 +117,7 @@ test('compile with world lighting, upload both player slots and defer unused bot
   ].sort());
   assert.ok(bound[0] === prev && bound[1] === 2 && bound[2] === 3);
   assert.deepEqual(uploads, [map, specular, optional, map, donor, specular]);
-  renderer.compileAsync = async (root, cam, world) => { if (!world) throw Error('bad program'); };
+  renderer.compile = (root, cam, world) => { if (!world) throw Error('bad program'); };
   await assert.rejects(prepareFrame(g, []), /bad program/);
   assert.ok(bound[0] === prev && bound[1] === 2 && bound[2] === 3);
 
@@ -124,7 +125,7 @@ test('compile with world lighting, upload both player slots and defer unused bot
   for (const restored of [false, true]) {
     log.length = uploads.length = 0;
     g.recovery = { blocked: false };
-    renderer.compileAsync = async () => {
+    renderer.compile = () => {
       if (restored) renderer.info = { programs: [] };
       else g.recovery.blocked = true;
     };
@@ -244,7 +245,7 @@ test('Low and Medium software draw the first roster once, offscreen, with cancel
   const sm = { autoUpdate: true, needsUpdate: true, enabled: true };
   const renderer = {
     info: { programs: [], memory: { textures: 0 } }, shadowMap: sm,
-    getContext: () => gl, initTexture() {}, async compileAsync() {},
+    getContext: () => gl, initTexture() {}, extensions: { has: () => false }, compile() {},
     getRenderTarget: () => binding[0], getActiveCubeFace: () => binding[1], getActiveMipmapLevel: () => binding[2],
     setRenderTarget(...args) { binding = args; }, clear() {},
     render(s, c) {
