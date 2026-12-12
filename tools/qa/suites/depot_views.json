@@ -1,0 +1,13 @@
+{
+  "tag": "depot_views",
+  "w": 640, "h": 360, "match": "control", "fresh": true,
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "views": [
+    { "name": "ready", "shot": false, "frames": 1, "read": "__qa.ready().then(() => { __qa.god(); __qa.freezeBots(true); __qa.sim(4); return {nav: __game.nav.baked, pvs: __game.pvs.enabled}; })" },
+    { "name": "west", "frames": 2, "eval": "__qa.place([-53,0.08,-5.7],-2.94,0.04); __qa.sim(.3)" },
+    { "name": "approach", "frames": 2, "eval": "__qa.place([34.5,0.05,12.75],0,.24); __qa.sim(.3)" },
+    { "name": "deck", "frames": 2, "eval": "__qa.place([34.5,2.9,4.55],0,0); __qa.sim(.3)" },
+    { "name": "map", "frames": 4, "keys": ["KeyM"], "release": ["KeyM"], "read": "({visible: !!document.querySelector('#depotMap:not([hidden])'), heading:document.querySelector('.dm-position b')?.textContent})" },
+    { "name": "office", "frames": 2, "eval": "__qa.place([-2.35,0.1,33.6],-2.47,0.03); __qa.sim(.3)" }
+  ]
+}
