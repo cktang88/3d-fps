@@ -5,6 +5,27 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 const BASE = './assets/';
 
+// The ten first-person GLBs reference the same two external WebPs. Keep the
+// decoder GLTFLoader chose for this browser and share the decoded Source across
+// models, leaving sampler and UV settings local to each cloned Texture.
+function sharedArmMaps({ textureLoader, options: { manager } }) {
+  if (!manager.getHandler('arms_normal.webp')) {
+    const cache = new Map();
+    manager.addHandler(/^arms_(?:basecolor|normal)\.webp$/, {
+      load(url, done, progress, fail) {
+        if (!cache.has(url)) {
+          const pending = textureLoader.loadAsync(url, progress).then((image) =>
+            textureLoader.isImageBitmapLoader ? new THREE.Texture(image) : image);
+          cache.set(url, pending);
+          pending.catch(() => cache.delete(url));
+        }
+        cache.get(url).then((texture) => done(texture.clone()), fail);
+      },
+    });
+  }
+  return { name: 'SharedArmMaps' };
+}
+
 // Bound decoded memory and the mip chain before a texture is ever uploaded. Keep fine
 // cutouts and close-up first-person surfaces sharper than general scenery on Low.
 function textureBudget(settings) {
@@ -43,6 +64,7 @@ export class Assets {
     this.reducedTextures = !!this.textureBudget;
     this.manager = new THREE.LoadingManager();
     this.gltf = new GLTFLoader(this.manager);
+    this.gltf.register(sharedArmMaps);
     this.gltf.setMeshoptDecoder(MeshoptDecoder); // EXT_meshopt_compression (perf: ~3x smaller geometry)
     this.tex = new THREE.TextureLoader(this.manager);
     // Keep decoded originals out of the browser's HTML image cache on constrained devices.
