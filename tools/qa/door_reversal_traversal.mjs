@@ -157,6 +157,12 @@ try {
     replay({ hz: 30, forward: 22, side, start: 6, sideLength: 5, backLength: 0 }, 0, 'fixed');
     replay({ hz: 120, forward: 86, side, start: 24, sideLength: 17, backLength: 0 }, 0, 'fixed');
   }
+  // The crowd reservation expires before the last follower reaches
+  // the door. It must round the jamb and still reach the original goal.
+  replay({ hz: 30, forward: 22, side: 'KeyD', start: 9, sideLength: 4, backLength: 0 }, 0, 'fixed');
+  // A later turn means the player can stop across the waiting position
+  // beside the desk. The follower needs room to turn around them.
+  replay({ hz: 30, forward: 22, side: 'KeyD', start: 13, sideLength: 4, backLength: 0 }, 0, 'fixed');
   // Late crossing beside the rear bot, including one tick on either side.
   for (const shift of [-1, 0, 1]) {
     replay({ hz: 120, forward: 87, side: 'KeyD', start: 58, sideLength: 17, backLength: 0 }, shift, 'fixed');
@@ -170,4 +176,4 @@ try {
   Math.random = random;
 }
 assert.deepEqual(failures, []);
-console.log('42 doorway checks passed with fixed routes and patrols at 30 and 120 Hz.');
+console.log('44 doorway checks passed with fixed routes and patrols at 30 and 120 Hz.');

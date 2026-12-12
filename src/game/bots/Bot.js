@@ -652,13 +652,19 @@ export class Bot {
       this._rearDoor = null;
       return null;
     }
-    // A stationary reservation can pin a follower against a jamb.
+    // A follower can stall against the jamb even after the player has
+    // moved far enough for their crowd reservation to expire.
     // Retry a blocked approach with separation, just as in the hall.
-    if (!yielding && player?.alive && this.game.nav.portalAgent && this._moveMode === 'path'
+    if (!yielding && player?.alive && this._moveMode === 'path'
       && Math.abs(player.position.y - p.y) < 0.4 && player.velocity.lengthSq() < 1
       && this.velocity.lengthSq() < 0.35 ** 2) {
       const q = player.position, approach = (p.x - x) * nx + (p.z - z) * nz;
-      if (approach * ((t.x - x) * nx + (t.z - z) * nz) < 0
+      // Once the reservation expires, only intervene for a follower that
+      // crossed out of its waiting lane. A pair in its own lanes can pass.
+      const side = (p.x - x) * nz - (p.z - z) * nx;
+      const acrossLane = side * approach > 0 && Math.abs(approach) < 0.8 && Math.abs(side) <= d.w / 2 + 0.25;
+      if ((this.game.nav.portalAgent || (acrossLane && this.agent.raw.ncorners > 1))
+        && approach * ((t.x - x) * nx + (t.z - z) * nz) < 0
         && approach * ((q.x - x) * nx + (q.z - z) * nz) > 0
         && (p.x - q.x) ** 2 + (p.z - q.z) ** 2 > 1.1 ** 2) this.game.nav.steerLocally(this.agent);
     }
@@ -753,7 +759,8 @@ export class Bot {
       const turn = distance > 0 && (distance < 1.35 || crossing) && offset + 0.15 * lateral > 0.14;
       if (turn || entering) {
         this.game.nav.steerLocally(this.agent, player);
-        if (late) waitDepth = 3.5;
+        // A fixed waiting spot can point straight through a stopped player.
+        if (late) waitDepth = v.lengthSq() < 1 ? Math.max(3.5, distance + 2 * MOVE.radius) : 3.5;
         // Allow an open lane to stay wide instead of turning into the player.
         if (!late || side < 0.83 || this.velocity.x * nz - this.velocity.z * nx < 0) {
           speed = clamp(5 * (-0.83 - side), -3, 3);
