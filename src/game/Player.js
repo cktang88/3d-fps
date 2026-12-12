@@ -367,9 +367,13 @@ export class Player {
     if (!this.grounded) this.velocity.y -= MOVE.gravity * dt * 0.5;
     this._footsteps(travel, dt);
 
-    // Noise radius for AI hearing.
-    const sp = Math.hypot(this.velocity.x, this.velocity.z);
-    this.noise = !this.grounded ? 4 : this.sprinting ? 20 : cmd.walk || this.crouching ? 0 : sp > 1 ? 8 : 0;
+    // Apply the 1 m/s step threshold to actual horizontal travel. Sprint
+    // input can stay held while the controller is stopped against a wall.
+    if (!this.grounded) this.noise = 4;
+    else if (dt > 0 && travel > dt) {
+      if (this.sprinting) this.noise = 20;
+      else if (!cmd.walk && !this.crouching) this.noise = 8;
+    }
   }
 
   _accelerate(vh, wishDir, wishSpeed, accel, dt, capSpeed = wishSpeed) {
