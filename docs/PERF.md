@@ -797,8 +797,74 @@ which draws reached the first scope image. With all draws the gaps entering
 With only the sky the waits were 206 and 1,089 ms. The delay followed
 the other scene draws. On the full image Three made 64 attempts to submit
 geometry, of which 26 produced draws. All 26 object and material pairs had
-already drawn in the main view. Identifying the empty batches and comparing
-their setup cost is still open.
+already drawn in the main view. The 38 remaining attempts consisted of
+20 empty batches, eight empty instanced meshes and ten empty instanced
+geometries. Across 20 fresh scope passes, 730 of 1,294 attempts were empty.
+Skipping setup left 564 emitted draws and a similar delay.
+
+Holding the first move until update 7, we varied only the first scope
+draws at 3. All ordinary draws resumed at 4. The following comparisons
+used separate fresh pages, the same 15-bot roster and no GPU queries.
+
+| First scope pass | Gap into 6 | Gap into 7 |
+| --- | ---: | ---: |
+| All 26 draws | 1,146 ms | 239 ms |
+| Without five moving ambience systems | 394 ms | 1,191 ms |
+| Without three weather systems | 1,158 ms | 199 ms |
+
+The delay followed the first scope draw of the five moving systems.
+In a follow-up with all 21 other draws held fixed, either of two
+subsets reproduced the delay. With all five the wait into 6 was 1,301 ms.
+With just the two lit smoke systems it was 1,302 ms. With just the
+three additive systems it was 1,404 ms.
+All three runs in the table updated 22,855,680 bytes of buffers in the main scene and
+none in the scope. A separate 2×2 scissor test still saw 1,134 ms into 6.
+The 26 scope draws used 15 programs already seen in the opening world
+pass. These checks narrow the search. They cannot distinguish driver
+compilation, texture sampling or synchronization with subsequent updates.
+Particle counts varied slightly across jobs.
+
+#### Skipping empty draws
+
+Three r186 fills batch counts during camera culling. Skip the setup of an
+empty draw only after that step, preserving the next camera's detail
+history. A much earlier frustum rejection changed later model selections.
+
+Run `tools/qa/suites/perf_scope_batches.json` with the shared runner.
+Across nine frozen pairs on Low, all 230,400 HDR pixels matched. In one
+run 320 of 574 attempts were empty, seven skipped objects later returned,
+texture bindings fell from 1,777 to 475 and program changes from 339 to
+179. The job alternates which version draws first and checks that an
+interruption restores the renderer. Readback synchronizes the driver.
+Use these comparisons for image correctness and counts only.
+
+A separate instrumented Low replay used seed 11245 with the first move
+at 7 and GPU timers off. The live probe counted program switches, texture,
+buffer, framebuffer and vertex array bindings, active texture selection,
+depth masks, front-face and culling changes, capability toggles, separate
+blend functions and uniform writes. It excluded draw and upload operations.
+Of 48 updates, 20 drew a fresh scope. Calls to
+the selected state and uniform functions fell from 18,104 to 7,048 in
+those scope passes. Across the 18 complete updates with matching draw
+counts the same functions fell from 62,446 to 52,535 (15.9%). This
+excludes updates 14 and 38 where non-scope draw counts differed.
+
+The main view applies the same check only to its own scene, camera and
+composer input target. The first successful draw after applying graphics
+settings still prepares empty effects. Shadow and ambient occlusion passes
+retain their previous behavior. See `ao_matrices.test.mjs` for the
+preparation, retry and nested draw checks.
+
+In nine separately instrumented frozen pairs using the main view, 211 of 1,392 attempts
+were empty. All 1,181 draws and 1,129,327 triangles matched, along with
+290,385 HDR pixels and 1,157,238 final canvas pixels. Of 40 skipped
+objects, 23 appeared again. Across a separate Low turn replay, 41 of
+48 updates matched on draw counts. Monitored WebGL calls across those
+41 updates fell from 108,786 to 100,362 (7.7%). The seven other updates
+differed by one particle draw. The setup savings here and in the scope
+use different samples and should not be added.
+
+#### Sky geometry
 
 The scope now uses the same sky vertices, UVs, face order and weather
 animation. It limits the draw to a conservative interval of indices using
@@ -834,6 +900,15 @@ scope images still follow the existing refresh schedule.
   run had zero of either. Visible scope draw counts matched in this path.
   Ambient particles can vary because emitters now consult the current
   cell. See `bot_lod.test.mjs` and `scope_visibility.test.mjs`.
+* A rapid turn on open ground can reveal a low-rate pose without a
+  wall transition. The first draw now consumes any elapsed animation
+  time once, including on frames that skip the wall test. The spare
+  model regression covers 20 and 35 m and the 98% horizontal position
+  on the left at 120° and on the right at 128° in a 32∶9 view. The shared eye matrix
+  replaces 17,664 calls to `getWorldDirection` in the 1,200-update Low
+  replay. Both versions evaluated 773,586 tracks and scored 14–0. The
+  revised poses matched a control that recomputed the camera matrix
+  before every test. All 541 repeated draws matched forced bone updates.
 * Occlusion checks reuse the six sample definitions and a Rapier filter.
   In a 300-update Depot replay with 15 moving actor positions, all
   17,724 ray samples and 3,870 world queries matched. V8 allocation
@@ -998,11 +1073,41 @@ in 24 of the 36 early turns. The worst delay was 2.17 s, and all 36
 finished within seven seconds. The 720 fixed routes, 70 patrols, 48
 upstairs checks and 32 smaller queues matched their earlier results,
 including existing deadline misses. The timing sweep still reached 324 mm.
-To reproduce the largest remaining overlap among the 56 standard checks,
-add a late turn to `door_reversal_traversal.mjs` using two pairs at the
-ground-floor check-in, seed 777, negative direction, 120 Hz and a 2.5 s
-hold. From release, hold W on frames 0–86 and D on frames 58–74. The
-rear bot overlaps during frames 69–111, peaking at 302 mm on frame 83.
+
+A follow-up gives the rear bot extra waiting space when the player
+turns late with room to pass. The 120 Hz regression uses two pairs at
+the ground-floor check-in, seed 777, negative direction and a 2.5 s hold.
+From release, hold W on frames 0–86 and D on 58–74. A 302 mm overlap
+became 144 mm clearance. The last bot arrived at 3.98 s. The test
+includes the two adjacent turn times.
+
+Replaying the 56 input checks reduced contacts from three to one. The
+remaining 30 Hz turn overlaps by 234 mm over eight ticks. Among 100
+right turns toward decreasing Z (26 early, 74 late, eight also in the 56),
+contacts fell from 71 to 26. All four bots arrived in each replay. The
+latest arrival was 5.94 s, though one arrival took 2.10 s longer than
+before. A wider retreat led to misses at seven seconds in two seed 4533 controls. Keep both
+as checks when varying the available space. The earlier 720-route and
+70-patrol sweeps have not been repeated on this follow-up.
+
+#### Streaming live effects
+
+Effects and ambient particle pools rewrite a contiguous prefix. The
+renderer now marks that prefix for transfer and leaves idle buffers
+alone. Initial allocations still cover the full capacity. An undrawn
+update can flush once after reset. The next activation replaces all
+live data. `instance_updates.test.mjs` checks the uploaded values using
+Three's WebGLAttributes, including sorting, compaction and reuse.
+
+In the 48-update Low replay above, WebGL `bufferSubData` calls fell from
+3,192 to 1,280 and transferred bytes from 22,855,680 to 895,616 (96.1%).
+On update 3, the first with a fresh scope image, the main scene
+requested 447,360 versus 15,808 bytes. The scope itself requested none. All
+48 draw counts matched. The first scope view differed by 50 particle
+triangles. Over the two intervals entering 6 and 7 the waits totaled
+1,385 and 1,464 ms respectively. The latter replay overlapped a CPU test.
+There is no evidence here of a shorter pause. The GL census now accounts
+for partial views and element counts in the WebGL2 upload overloads.
 
 #### Repeated CPU work
 
