@@ -92,12 +92,7 @@ async function boot() {
 
   last = performance.now();
   const timing = game.perf?.timing;
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) game.audio?.pausePendingActions?.();
-    resetClock();
-  });
   const frame = (now) => {
-    requestAnimationFrame(frame);
     if (recovery.blocked || recovery.retrying || document.hidden) return;
     // QA harness hook: fixed simulation step so headless tests are deterministic and fast.
     const raw = Math.max(0, (now - (last ?? now)) / 1000);
@@ -115,6 +110,44 @@ async function boot() {
       recovery.failed(e);
     }
   };
-  requestAnimationFrame(frame);
+  // A callback requested before suspension might never arrive. Replace it
+  // on wake. Ignore a late delivery even if it was already queued to run.
+  let pending, active, lastCallback = last;
+  function schedule() {
+    if (pending != null) cancelAnimationFrame(pending);
+    const tick = now => {
+      if (active !== tick) return;
+      lastCallback = now;
+      pending = requestAnimationFrame(tick);
+      frame(now);
+    };
+    active = tick;
+    pending = requestAnimationFrame(tick);
+  }
+  function wake() {
+    resetClock();
+    if (document.hidden) return;
+    lastCallback = performance.now();
+    schedule();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) game.audio?.pausePendingActions?.();
+    wake();
+  });
+  document.addEventListener('resume', wake);
+  addEventListener('pageshow', event => { if (event.persisted) wake(); });
+
+  // A machine can sleep with a visible tab. Allow one fresh input to
+  // requeue a missing frame, preserving the gap in the stall report.
+  const retryFrame = event => {
+    if (event.repeat || document.hidden || recovery.blocked || game._benchRunning ||
+        performance.now() - lastCallback < 5000) return;
+    lastCallback = Infinity; // Never starve the replacement with more input.
+    last = null;
+    schedule();
+  };
+  addEventListener('keydown', retryFrame);
+  addEventListener('pointerdown', retryFrame);
+  schedule();
 }
 boot();

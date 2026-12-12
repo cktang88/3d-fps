@@ -1,0 +1,24 @@
+{
+  "tag": "lostRaf",
+  "w": 480,
+  "h": 270,
+  "match": false,
+  "fresh": true,
+  "bootSettings": {
+    "quality": 0,
+    "qualityAuto": false,
+    "adaptiveQuality": false,
+    "adaptiveLevel": 0,
+    "dynamicRes": false,
+    "volume": 0,
+    "upscaling": "off",
+    "upscalingAuto": false,
+    "renderScale": 0.5,
+    "loadout": {
+      "primary": "m4",
+      "secondary": "p226",
+      "attachments": {}
+    }
+  },
+  "scriptFile": "tools/qa/suites/lost_frame.script.js"
+}

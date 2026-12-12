@@ -82,3 +82,73 @@ test('tab suspension does not advance gameplay or penalize frame pacing', async 
   assert.equal(dt, 0.05, 'fixed QA steps retain precedence');
   assert.equal(renderer.dynScale, 1, 'QA still bypasses dynamic resolution');
 });
+
+test('a lost wake callback can be replaced without running a second animation loop', async t => {
+  let now = 12, id = 0, resets = 0;
+  const events = new EventTarget(), pending = new Map(), calls = [];
+  globalThis.performance = { now: () => now };
+  globalThis.window = {};
+  globalThis.document = Object.assign(new EventTarget(), {
+    hidden: false, getElementById: () => ({ querySelector: () => ({}), remove() {} }),
+  });
+  globalThis.addEventListener = events.addEventListener.bind(events);
+  globalThis.requestAnimationFrame = cb => {
+    assert.equal(pending.size, 0, 'two pending frames');
+    pending.set(id, cb);
+    return id++;
+  };
+  globalThis.cancelAnimationFrame = handle => pending.delete(handle);
+  t.mock.method(Game.prototype, 'init', function () {
+    this.input = {};
+    this.perf = { timing: { begin() {}, finish() {}, reset() { resets++; } } };
+    this.renderer = { resetFrameTiming() {} };
+    this.started = true; this.paused = false;
+  });
+  t.mock.method(Game.prototype, 'update', dt => calls.push(dt));
+  await import('../../src/main.js?wake');
+  const tick = () => {
+    const [key, cb] = pending.entries().next().value;
+    pending.delete(key);
+    cb(now += 16);
+  };
+  const old = pending.get(0);
+  document.hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  now += 6000;
+  events.dispatchEvent(new Event('pointerdown'));
+  assert.equal(id, 1);
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  old(now);
+  assert.equal(id, 2);
+  tick(); tick();
+  for (const resume of [
+    () => events.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })),
+    () => document.dispatchEvent(new Event('resume')),
+  ]) {
+    const lost = pending.values().next().value;
+    pending.clear();
+    resume();
+    lost(now);
+    tick(); tick();
+  }
+  assert.deepEqual(calls, [0, 0.016, 0, 0.016, 0, 0.016]);
+  const count = resets;
+  for (const type of ['keydown', 'pointerdown']) {
+    const n = id;
+    now += 4999;
+    events.dispatchEvent(new Event(type));
+    now += 1;
+    events.dispatchEvent(Object.assign(new Event('keydown'), { repeat: true }));
+    assert.equal(id, n);
+    const stale = pending.values().next().value;
+    events.dispatchEvent(new Event(type));
+    now += 6000;
+    events.dispatchEvent(new Event(type));
+    assert.equal(id, n + 1, 'retry once until a frame arrives');
+    stale(now);
+    tick(); tick();
+    assert.deepEqual(calls.slice(-2), [0, 0.016]);
+    assert.equal(resets, count, 'keep diagnostics for a long visible gap');
+  }
+});

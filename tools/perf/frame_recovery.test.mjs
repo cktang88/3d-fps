@@ -42,7 +42,8 @@ test('recoverable frame failures and WebGL loss keep a single loop and a usable 
     getElementById: id => id === 'game' ? canvas : { querySelector: () => ({}), remove() {} },
   });
   globalThis.addEventListener = () => {};
-  globalThis.requestAnimationFrame = cb => { assert.ok(!nextFrame, 'duplicate frame loop'); nextFrame = cb; };
+  globalThis.requestAnimationFrame = cb => { assert.ok(!nextFrame, 'duplicate frame loop'); nextFrame = cb; return cb; };
+  globalThis.cancelAnimationFrame = cb => { if (nextFrame === cb) nextFrame = null; };
   const { Game } = await import('../../src/game/Game.js');
   const logs = t.mock.method(console, 'error', () => {});
   t.mock.method(Game.prototype, 'init', function () {
