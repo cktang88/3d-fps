@@ -2,6 +2,7 @@ import { WEAPONS, ATTACHMENTS, SLOTS, PRIMARY_LIST, SECONDARY_LIST, computeStats
 import { DIFFICULTY } from '../game/bots/Bot.js';
 import { MEDALS, medalSvg } from './HUD.js';
 import { runBenchmark } from '../render/Benchmark.js';
+import { settingsToSave, takeRetry, temporaryGraphics, useLowOnce } from '../core/GraphicsRetry.js';
 import { PRESET_UPSCALING } from '../render/Fsr.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
@@ -22,7 +23,8 @@ export const DEFAULT_SETTINGS = {
 
 export function loadSettings() {
   try {
-    const raw = localStorage.getItem('ironline.settings');
+    const retry = takeRetry();
+    const raw = retry ?? localStorage.getItem('ironline.settings');
     if (raw) {
       const s = JSON.parse(raw);
       const merged = {
@@ -53,14 +55,14 @@ export function loadSettings() {
       // A missing map needs its own writable object. Individual slots can intentionally be null.
       const attachments = s.loadout?.attachments;
       if (!attachments || typeof attachments !== 'object' || Array.isArray(attachments)) merged.loadout.attachments = {};
-      return merged;
+      return retry ? useLowOnce(merged) : merged;
     }
   } catch { /* ignore */ }
   return structuredClone(DEFAULT_SETTINGS);
 }
 
 export function saveSettings(s) {
-  try { localStorage.setItem('ironline.settings', JSON.stringify(s)); } catch { /* ignore */ }
+  try { localStorage.setItem('ironline.settings', JSON.stringify(settingsToSave(s))); } catch { /* ignore */ }
 }
 
 // Career levels: each level needs a bit more XP than the last.
@@ -344,7 +346,9 @@ export class Menu {
     <div class="card"><h3>Video</h3><div class="opts">
       ${range('fov', 'World FOV (16:9 horizontal)', 70, 120, 1)}${range('viewmodelFov', 'Viewmodel FOV (vertical)', 40, 70, 1)}
       ${sel('quality', 'Quality', [['auto', 'Auto'], ...QUALITY_NAMES.map((name, i) => [i, name])], s.qualityAuto === false ? s.quality : 'auto')}
-      <span data-texture-notice hidden style="grid-column:1/-1;color:var(--dim);font-size:14px">Reload after the match to apply the new texture resolution.</span>
+      ${temporaryGraphics(s)
+        ? '<span style="grid-column:1/-1;color:var(--dim);font-size:14px">Temporary graphics. Quality and upscaling reset when you reload.</span>'
+        : '<span data-texture-notice hidden style="grid-column:1/-1;color:var(--dim);font-size:14px">Reload after the match to apply the new texture resolution.</span>'}
       ${sel('upscaling', 'Upscaling (FSR 1)', [['off', 'Off'], ['quality', 'Quality'], ['balanced', 'Balanced'], ['performance', 'Performance'], ['dynamic', 'Dynamic']])}
       ${range('sharpness', 'Sharpness', 0, 1, 0.05, (v) => Math.round(v * 100) + '%')}
       <label>Render resolution</label><span class="val resinfo" data-resinfo>${this.resInfo()}</span><span></span>

@@ -19,21 +19,26 @@ registerHooks({ load(url, ctx, next) {
   return next(url, ctx);
 } });
 
+class Dialog extends EventTarget {
+  setAttribute() {}
+  set innerHTML(html) {
+    this.retry = html.includes('class="retry"') ? {} : null;
+    this.low = html.includes('class="low"') ? {} : null;
+    this.reload = {}; this.detail = {};
+  }
+  querySelector(selector) { return selector === '#recovery-detail' ? this.detail : this[selector.slice(1)]; }
+  showModal() {}
+  close() {}
+  remove() { this.onRemove?.(); }
+}
+
 test('recoverable frame failures and WebGL loss keep a single loop and a usable escape route', async t => {
   let panel, nextFrame, elapsed, hiddenFrames = 0, fail = false, allowLock = true;
   let now = 0, drained = 0, cleared = 0, resets = 0, reloads = 0, updates = 0;
   const canvas = new EventTarget();
-  class Dialog extends EventTarget {
-    setAttribute() {}
-    set innerHTML(html) { this.retry = html.includes('class="retry"') ? {} : null; this.reload = {}; }
-    querySelector(selector) { return selector === '.retry' ? this.retry : this.reload; }
-    showModal() { panel = this; }
-    close() {}
-    remove() { panel = null; }
-  }
   globalThis.window = { location: { reload() { reloads++; } } };
   globalThis.document = Object.assign(new EventTarget(), {
-    hidden: false, pointerLockElement: canvas, body: { appendChild() {} }, createElement: () => new Dialog(),
+    hidden: false, pointerLockElement: canvas, body: { appendChild(el) { panel = el; el.onRemove = () => panel = null; } }, createElement: () => new Dialog(),
     getElementById: id => id === 'game' ? canvas : { querySelector: () => ({}), remove() {} },
   });
   globalThis.addEventListener = () => {};
@@ -79,7 +84,7 @@ test('recoverable frame failures and WebGL loss keep a single loop and a usable 
   assert.equal(cleared, 0);
   tick(true); tick(true); tick(true);
   assert.equal(logs.mock.callCount(), 1);
-  assert.ok(panel.retry && panel.reload);
+  assert.ok(panel.retry && panel.reload && !panel.low);
   assert.ok(game.paused && !document.pointerLockElement);
   assert.equal(cleared, 1);
   assert.equal(panel.dispatchEvent(new Event('cancel', { cancelable: true })), false);
@@ -125,4 +130,83 @@ test('recoverable frame failures and WebGL loss keep a single loop and a usable 
   assert.equal(reloads, 0);
   panel.reload.onclick();
   assert.equal(reloads, 1);
+});
+
+test('Low retry survives startup loss and beforeunload once, even without web storage', async t => {
+  const { Game } = await import('../../src/game/Game.js');
+  const { Renderer } = await import('../../src/render/Renderer.js');
+  const { DEFAULT_SETTINGS, Menu, saveSettings } = await import('../../src/ui/Menu.js?real');
+  const prior = { page: 'depot', scroll: 120 };
+  const history = { state: prior, replaceState(s) { this.state = structuredClone(s); } };
+  const profile = { ...DEFAULT_SETTINGS, sensitivity: 8, toggleAds: true, quality: 3,
+    qualityAuto: false, upscaling: 'off', upscalingAuto: false, adaptiveLevel: 2 };
+  let saved = JSON.stringify(profile), boots = 0, reloads = 0, panel, startupLoss;
+  const lose = canvas => canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+  t.mock.method(Game.prototype, 'init', function () {
+    if (startupLoss) lose(this.canvas);
+    else this.input = { clear() {} };
+  });
+  globalThis.localStorage = { getItem: () => saved, setItem(key, value) { saved = value; } };
+  async function boot(fail = false) {
+    startupLoss = fail;
+    panel = null;
+    const canvas = new EventTarget();
+    globalThis.window = Object.assign(new EventTarget(), {
+      history, location: { reload() { reloads++; window.dispatchEvent(new Event('beforeunload')); } },
+    });
+    globalThis.addEventListener = window.addEventListener.bind(window);
+    globalThis.requestAnimationFrame = () => {};
+    globalThis.document = Object.assign(new EventTarget(), {
+      body: { appendChild(el) { panel = el; } }, createElement: () => new Dialog(),
+      getElementById: id => id === 'game' ? canvas : { querySelector: () => ({}), remove() {} },
+    });
+    await import('../../src/main.js?boot=' + ++boots);
+    return window.__game;
+  }
+  const initial = await boot(true);
+  assert.equal(initial.menu, undefined);
+  assert.ok(panel.low && !panel.retry);
+  assert.equal(reloads, 0);
+  panel.low.onclick();
+  assert.equal(reloads, 1);
+  const retry = await boot(), s = retry.settings;
+  assert.deepEqual(history.state, prior);
+  const view = { settings: s, renderer: { getContext: () => ({ getExtension() {}, getParameter: () => 'Discrete' }) } };
+  Renderer.prototype.autoQuality.call(view);
+  assert.deepEqual([s.quality, s.qualityAuto, s.upscaling, s.adaptiveLevel], [0, false, 'performance', 0]);
+  assert.equal(s.sensitivity, 8);
+  assert.equal(s.toggleAds, true);
+  assert.match(Menu.prototype.settingsHtml.call({ s, game: retry, resInfo: () => '' }), /Temporary graphics/);
+  s.sensitivity = 6;
+  saveSettings(s);
+  assert.deepEqual(JSON.parse(saved), { ...profile, sensitivity: 6 });
+  s.career.xp = 345;
+  lose(retry.canvas);
+  panel.reload.onclick();
+  assert.deepEqual((await boot()).settings, { ...profile, sensitivity: 6, career: { ...profile.career, xp: 345 } });
+
+  // No storage access. A benchmark can temporarily substitute its own profile.
+  for (const key of ['localStorage', 'sessionStorage']) {
+    Object.defineProperty(globalThis, key, { configurable: true, get() { throw Error('denied'); } });
+  }
+  const game = await boot();
+  game.settings.sensitivity = 9;
+  game.settings = { ...game.settings, sensitivity: 2 };
+  lose(game.canvas);
+  panel.low.onclick();
+  const once = await boot(true);
+  assert.deepEqual([once.settings.sensitivity, once.settings.quality], [9, 0]);
+  assert.deepEqual(history.state, prior);
+  panel.reload.onclick();
+  assert.deepEqual((await boot()).settings, DEFAULT_SETTINGS);
+
+  history.replaceState = () => { throw Error('blocked'); };
+  lose(window.__game.canvas);
+  const previous = reloads;
+  panel.low.onclick();
+  assert.ok(panel.low.disabled);
+  assert.equal(reloads, previous);
+  assert.match(panel.detail.textContent, /unavailable/);
+  panel.reload.onclick();
+  assert.equal(reloads, previous + 1);
 });

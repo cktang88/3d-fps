@@ -1,7 +1,10 @@
+import { reloadLow } from '../core/GraphicsRetry.js';
+
 // Keep the recovery UI independent of the renderer, the HUD and the pause menu.
 export class FrameRecovery {
   constructor(game, resetClock) {
     this.game = game;
+    this.profile = game.settings; // A benchmark may temporarily replace game.settings.
     this.resetClock = resetClock;
     this.failures = 0;
     this.logged = new Set();
@@ -57,7 +60,7 @@ export class FrameRecovery {
         #frame-recovery button { padding: 8px 14px; border: 1px solid var(--faint); color: inherit;
           font: 700 15px var(--font); background: transparent; cursor: pointer; }
         #frame-recovery button:first-of-type { background: var(--gold); color: #111820; }
-        #frame-recovery .retry { margin-right: 5px; }
+        #frame-recovery button + button { margin: 5px 0 0 5px; }
         #frame-recovery button:is(:hover,:focus-visible) { outline: 2px solid var(--gold2); outline-offset: 2px; }
         @media (max-height: 235px) {
           #frame-recovery { padding: 10px 14px; }
@@ -67,11 +70,20 @@ export class FrameRecovery {
       </style>
       <h2 id="recovery-title" tabindex="-1" autofocus>${lost ? 'Graphics connection lost' : 'Game interrupted'}</h2>
       <p id="recovery-detail">${lost
-        ? 'The browser lost its WebGL context. Reload to rebuild the scene.'
+        ? 'The browser lost its WebGL context. Try Low for one session or reload with your usual settings.'
         : 'Several frames failed in a row. Retry to continue.'}${live ? ' Reloading ends this match.' : ''}</p>
-      ${lost ? '' : '<button class="retry">Retry</button>'}
+      ${lost ? '<button class="low">Reload on Low</button>' : '<button class="retry">Retry</button>'}
       <button class="reload">Reload game</button>`;
     panel.addEventListener('cancel', event => event.preventDefault());
+    if (lost) panel.querySelector('.low').onclick = () => {
+      if (panel !== this.panel) return;
+      try { reloadLow(this.profile); }
+      catch {
+        panel.querySelector('.low').disabled = true;
+        panel.querySelector('#recovery-detail').textContent = 'A temporary Low retry is unavailable here. Reload with your usual settings.' +
+          (live ? ' Reloading ends this match.' : '');
+      }
+    };
     panel.querySelector('.reload').onclick = () => window.location.reload();
     const retry = panel.querySelector('.retry');
     if (retry) retry.onclick = () => this.retry(panel);
