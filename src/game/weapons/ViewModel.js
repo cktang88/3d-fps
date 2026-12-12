@@ -962,7 +962,13 @@ export class ViewModel {
     // ---- Root pose ----
     // hipPush (FP_TUNE): scales the hip pose about the eye. The gun keeps its place on screen but sits further out,
     // so it reads smaller (framing is purely angular, docs/FP_FRAMING.md).
-    const push = window.__vmHipPush ?? rig.tune.hipPush ?? 1;
+    // The widest view already fits the longer models. Bring them back within
+    // arm's reach using the configured FOV so zoom doesn't shift the anchor.
+    let push = window.__vmHipPush ?? rig.tune.hipPush ?? 1;
+    if (rig.tune.hipPushWide && window.__vmHipPush == null) {
+      const wide = clamp(((this.game.settings.viewmodelFov ?? 52) - 52) / 18, 0, 1);
+      push = THREE.MathUtils.lerp(push, rig.tune.hipPushWide, wide);
+    }
     const pos = _posePos.copy(rig.hip).multiplyScalar(push).lerp(rig.ads, adsE);
     const rot = _poseRot.set(
       rig.hipRot.x + (rig.adsRot.x - rig.hipRot.x) * adsE,
