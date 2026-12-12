@@ -13,6 +13,7 @@ const limits = {
   ak: { plain: 60, agrip: 78, vgrip: 40 },
   rpk: { plain: 60, bipod: 60, vgrip: 40 },
   m24: { plain: 75, bipod: 75 },
+  mp5: { plain: 40 },
 };
 const { g, equip, tap } = await inputFixture(Object.keys(limits));
 const view = g.viewmodel;

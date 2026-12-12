@@ -69,7 +69,9 @@ export function fitSMGGrip(rig, att) {
     if (old !== undefined) fp.mesh.morphTargetInfluences[old] = 0;
     pose = keys.vertical;
   } else if (att.underbarrel === 'agrip') pose = att.laser ? keys.angledLaser : keys.angled;
-  const cuffRoll = rig.stats.id === 'vss' ? (fp.variant ? 66 : 90) : 0;
+  let cuffRoll = 0;
+  if (rig.stats.id === 'vss') cuffRoll = fp.variant ? 66 : 90;
+  else if (rig.stats.id === 'mp5' && !fp.variant && att.underbarrel !== 'agrip') cuffRoll = 80;
   poseHand(fp, 'L', pose, cuffRoll);
 }
 
