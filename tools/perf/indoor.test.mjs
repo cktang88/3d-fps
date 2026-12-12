@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Pvs } from '../../src/render/Pvs.js';
 import { Level } from '../../src/world/Level.js';
 import { Materials } from '../../src/world/Materials.js';
+import { buildSidings } from '../../src/world/Sidings.js';
 import { Weather } from '../../src/world/ambience/Weather.js';
 
 const scene = new THREE.Scene(), game = { renderer: { scene } };
@@ -12,6 +13,11 @@ const materials = new Materials({});
 const level = game.level = new Level(game, materials);
 const north = new THREE.Vector3(0, 2, -5), south = new THREE.Vector3(0, 2, 15);
 const road = new THREE.Vector3(0, 2, 5);
+
+function masked(mat, p) {
+  const { inMin, inMax } = mat.uniforms;
+  return inMin.value.some((min, i) => new THREE.Box3(min, inMax.value[i]).containsPoint(p));
+}
 
 test('both hall wings share a draw and a visibility zone, with the road outside', () => {
   const mat = new THREE.MeshStandardMaterial();
@@ -47,8 +53,23 @@ test('indoor light and particle masks cover all five volumes without shading the
     assert(r > g && g > blue && blue > 0);
   }
   for (const mat of [weather.rainMat, weather.moteMat, weather.emberMat, weather.splashMat]) {
-    const { inMin, inMax } = mat.uniforms;
-    const inside = (p) => inMin.value.some((min, i) => new THREE.Box3(min, inMax.value[i]).containsPoint(p));
-    assert(inside(north) && inside(south) && !inside(road));
+    assert(masked(mat, north) && masked(mat, south) && !masked(mat, road));
+  }
+});
+
+test('loading canopies only shelter the ground and air beneath them from rain', () => {
+  const yard = new Level({ physics: { addStaticBox() {} } }, { get() {}, surface() {} });
+  buildSidings(yard);
+  assert.equal(yard.rainShelters.length, 4);
+  const weather = new Weather({ scene, game: { level: yard }, quality: 1 });
+  for (const box of yard.rainShelters) {
+    const p = box.getCenter(new THREE.Vector3());
+    assert(!yard.isIndoors(p));
+    assert(!masked(weather.moteMat, p) && !masked(weather.emberMat, p));
+    for (const mat of [weather.rainMat, weather.splashMat]) {
+      assert(masked(mat, p) && masked(mat, p.clone().setY(0.025)));
+      assert(!masked(mat, p.clone().setY(box.max.y + 0.5)));
+      assert(!masked(mat, p.clone().setX(box.max.x + 0.5)));
+    }
   }
 });

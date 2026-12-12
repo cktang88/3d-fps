@@ -35,7 +35,7 @@ export function buildTransferHall(level) {
       box('metalDark', mid, h, z, w + 0.3, 0.22, 0.73, trim);
       box('rackBeam', mid, h + 0.24, z, w + 0.36, 0.28, 0.67, trim);
       for (const x of [a - 0.12, b + 0.12]) {
-        box('metalDark', x, h / 2, z, 0.24, h, 0.62, trim);
+        box('metalDark', x, h / 2, z, 0.27, h, 0.62, trim);
         for (const s of [-1, 1]) mark('tape', v(x, 1.14, z + s * 0.31), v(0, 0, s), 1.85, 0.205, Math.PI / 2);
       }
       level.groundDecal('tape', mid, z + end * 0.46, w, 0.16);
@@ -51,7 +51,7 @@ export function buildTransferHall(level) {
     box('corrugated', 0, 9.05, roof, 31.3, 0.24, depth + 0.6, overhead);
     for (const s of [-1, 1]) {
       const zz = roof + s * depth / 2;
-      box('metalDark', 0, 8.95, zz, 31.4, 0.56, 0.34, steel);
+      box('metalDark', 0, 8.95, zz, 31.4, 0.56, 0.38, steel);
       box('rackBeam', 0, 9.26, zz, 31.6, 0.13, 0.46, trim);
     }
     for (const x of [-12, -6, 0, 6, 12]) {
@@ -63,7 +63,7 @@ export function buildTransferHall(level) {
     const postX = end * 5.9;
     concrete(postX, inner, 3.25, 0.76, 3.2);
     box('steel', postX, 5.9, inner, 0.48, 5.4, 0.48, steel);
-    box('rackBeam', postX, 3.34, inner, 3.4, 0.15, 0.86, trim);
+    box('rackBeam', postX, 3.34, inner, 3.4, 0.15, 0.89, trim);
     mark('sign1', v(postX, 1.8, inner - end * 0.38), v(0, 0, -end), 0.85, 0.85);
     mark('st07', v(end * 3.85, 3.45, z + end * 0.24), face, 4.7, 2.1);
 
@@ -101,7 +101,7 @@ export function buildTransferHall(level) {
     const z = 4.8 + side * 1.22;
     for (const y of [13.7, 15.65]) {
       box('rackBeam', 0, y, z, 31.9, 0.43, 0.46, overhead);
-      box('metalDark', 0, y - 0.24, z, 32, 0.09, 0.6, trim);
+      box('metalDark', 0, y - 0.26, z, 32, 0.09, 0.6, trim);
     }
     for (let i = 0; i < 12; i++) {
       const xx = -15 + i * 2.5, dy = i % 2 ? 1.95 : 0;

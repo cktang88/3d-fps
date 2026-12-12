@@ -37,6 +37,12 @@ const [west, east] = [level.spawns[0], level.spawns[1]];
 bothWays('Warehouse', [west[0].pos, V(-18, 0, -34), V(0, 0, -36), V(18, 0, -36), east[0].pos], 140);
 bothWays('Courtyard', [west[3].pos, V(0, 0, 0), east[3].pos], 140);
 bothWays('Office', [west[7].pos, V(-14, 0, 35.5), V(0, 0, 40), V(10, 0, 42), east[7].pos], 140);
+// Turn through the staggered passages and rejoin each street from its back aisle.
+bothWays('West crossover', [V(-24, 0, -34), V(-24, 0, -3.5), V(-24, 0, 34.9)], 90);
+bothWays('West warehouse siding', [V(-48, 0, -46), V(-30, 0, -45), V(-26, 0, -34)], 43);
+bothWays('East warehouse siding', [V(48, 0, -46), V(30, 0, -45), V(26, 0, -34)], 43);
+bothWays('West office alley', [V(-48, 0, 47), V(-35.5, 0, 42), V(-21, 0, 37), V(-14, 0, 35.5)], 47);
+bothWays('East office alley', [V(48, 0, 46), V(35, 0, 40), V(22, 0, 37), V(10, 0, 42)], 50);
 const landings = new Map([[4, V(-16.4, 4, -46.1)], [3.4, V(8, 3.4, 41.5)], [4.2, V(-48, 4.2, -39.8)], [1.2, V(14.65, 1.2, -24.5)]]);
 const stairs = level.stairsAudit.filter((s) => !s.ramp);
 assert.equal(stairs.length, landings.size);

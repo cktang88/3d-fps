@@ -7,6 +7,7 @@ import { worldBox, worldUV } from './Geo.js';
 import { buildSpawnBays } from './SpawnBays.js';
 import { buildYardWalkway } from './YardWalkway.js';
 import { buildTransferHall } from './TransferHall.js';
+import { buildSidings } from './Sidings.js';
 import { prepareStaticBatch } from './StaticBatch.js';
 import { DEG } from '../core/MathUtil.js';
 import { Materials, DECAL_ATLAS } from './Materials.js';
@@ -680,6 +681,7 @@ export class Level {
     buildSpawnBays(this);
     buildYardWalkway(this);
     buildTransferHall(this);
+    buildSidings(this);
     this.defineSpawns();
     this.finalize();
   }

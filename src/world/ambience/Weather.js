@@ -4,26 +4,26 @@ import { rand } from '../../core/MathUtil.js';
 import { MAX_INDOOR_VOLUMES as MAXBOX } from '../LevelEnv.js';
 
 /** Shared GLSL for camera-wrapped particle volumes (rain / motes), with indoor-volume rejection. */
-const WRAP = /* glsl */`
+const wrap = (count = MAXBOX) => /* glsl */`
   uniform vec3 camPos; uniform vec3 boxSize; uniform float time;
-  uniform vec3 inMin[${MAXBOX}]; uniform vec3 inMax[${MAXBOX}];
+  uniform vec3 inMin[${count}]; uniform vec3 inMax[${count}];
   vec3 wrapPos(vec3 seedPos, vec3 drift) {
     vec3 lo = camPos - boxSize * 0.5;
     return lo + mod(seedPos * boxSize + drift - lo, boxSize);
   }
   float indoor(vec3 p) {
-    for (int i = 0; i < ${MAXBOX}; i++) {
+    for (int i = 0; i < ${count}; i++) {
       if (all(greaterThan(p, inMin[i])) && all(lessThan(p, inMax[i]))) return 1.0;
     }
     return 0.0;
   }
 `;
 
-function boxUniforms(level) {
+function boxUniforms(level, shelters = []) {
   const mins = [], maxs = [];
   const vols = level?.indoorVolumes ?? [];
-  for (let i = 0; i < MAXBOX; i++) {
-    const b = vols[i];
+  for (let i = 0; i < MAXBOX + shelters.length; i++) {
+    const b = i < MAXBOX ? vols[i] : shelters[i - MAXBOX];
     // Pad a little so streaks don't poke through walls/windows.
     mins.push(b ? b.min.clone().addScalar(-0.35) : new THREE.Vector3(1e6, 1e6, 1e6));
     maxs.push(b ? b.max.clone().addScalar(0.35) : new THREE.Vector3(1e6 + 1, 1e6 + 1, 1e6 + 1));
@@ -45,6 +45,7 @@ export class Weather {
     this.rainAmount = 0.6;
     this._rainTarget = 0.6;
     this._rainT = rand(20, 40);
+    this.rainMask = boxUniforms(this.game.level, this.game.level?.rainShelters);
     this._buildRain([500, 2200, 4000, 6000][q]);
     this._buildMotes([150, 400, 700, 1000][q], [20, 40, 70, 90][q]);
     if (q >= 1) this._buildSplashes([0, 250, 450, 650][q]);
@@ -63,7 +64,7 @@ export class Weather {
     this.rainMat = new THREE.ShaderMaterial({
       uniforms: {
         camPos: { value: new THREE.Vector3() }, boxSize: { value: new THREE.Vector3(40, 26, 40) }, time: { value: 0 },
-        ...boxUniforms(this.game.level),
+        ...this.rainMask,
         vel: { value: new THREE.Vector3(1.5, -9, 0.6) }, amount: { value: 0.6 }, len: { value: 1.0 }, width: { value: 0.028 },
         lightCol: { value: new THREE.Color(0.6, 0.6, 0.6) }, sunCol: { value: new THREE.Color(1, 0.8, 0.5) }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
         flash: { value: 0 },
@@ -72,21 +73,24 @@ export class Weather {
       vertexShader: /* glsl */`
         attribute vec4 iSeed;
         uniform vec3 vel; uniform float amount; uniform float len; uniform float width;
-        ${WRAP}
+        ${wrap(this.rainMask.inMin.value.length)}
         varying vec2 vUv; varying float vA; varying float vDepth; varying vec3 vDir;
         void main() {
           float sp = 0.8 + 0.4 * iSeed.w;
           vec3 v = vel * sp;
           vec3 p = wrapPos(iSeed.xyz, v * time);
+          if (iSeed.w > amount || p.y < 0.0 || indoor(p) > 0.5) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            return;
+          }
           vec3 axis = normalize(v);
           vec3 toCam = normalize(cameraPosition - p);
           vec3 side = normalize(cross(axis, toCam));
           float d = distance(p, cameraPosition);
           float w = width * (1.0 + d * 0.06);
           vec3 wp = p - axis * position.y * len * sp + side * position.x * w;
-          bool hide = iSeed.w > amount || indoor(p) > 0.5 || p.y < 0.0;
           vec4 mv = viewMatrix * vec4(wp, 1.0);
-          gl_Position = hide ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
+          gl_Position = projectionMatrix * mv;
           vUv = vec2(position.x + 0.5, position.y);
           vDepth = -mv.z;
           vA = smoothstep(0.8, 2.5, d) * (1.0 - smoothstep(boxSize.x * 0.32, boxSize.x * 0.5, length((p - camPos).xz)));
@@ -135,7 +139,7 @@ export class Weather {
         vertexShader: /* glsl */`
           attribute vec4 iSeed;
           uniform vec3 wind;
-          ${WRAP}
+          ${wrap()}
           varying vec2 vUv; varying float vA; varying float vDepth; varying vec3 vDir; varying float vSeed;
           void main() {
             float s = iSeed.w;
@@ -195,20 +199,24 @@ export class Weather {
     this.splashMat = new THREE.ShaderMaterial({
       uniforms: {
         camPos: { value: new THREE.Vector3() }, boxSize: { value: new THREE.Vector3(18, 1, 18) }, time: { value: 0 },
-        ...boxUniforms(this.game.level), amount: { value: 0.6 },
+        ...this.rainMask, amount: { value: 0.6 },
         lightCol: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
         fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogScale: { value: 1 },
       },
       vertexShader: /* glsl */`
         attribute vec4 iSeed;
         uniform float amount;
-        ${WRAP}
+        ${wrap(this.rainMask.inMin.value.length)}
         varying vec2 vUv; varying float vA; varying float vPh; varying float vDepth;
         float h1(float n) { return fract(sin(n) * 43758.5453); }
         void main() {
           float rate = 1.6 + iSeed.w;
           float cyc = time * rate + iSeed.z * 10.0;
           float ph = fract(cyc), id = floor(cyc);
+          if (iSeed.w > amount || ph > 0.35) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            return;
+          }
           vec2 r = vec2(h1(id * 12.9 + iSeed.x * 78.2), h1(id * 4.1 + iSeed.y * 37.7));
           vec3 lo = camPos - boxSize * 0.5;
           vec3 p = vec3(lo.x + r.x * boxSize.x, 0.025, lo.z + r.y * boxSize.z);
@@ -216,7 +224,7 @@ export class Weather {
           vec3 right = normalize(vec3(toCam.z, 0.0, -toCam.x) + vec3(1e-5));
           float s = 0.05 + 0.07 * ph;
           vec3 wp = p + right * position.x * s * 1.6 + vec3(0.0, position.y * s * (1.0 - ph) * 1.4, 0.0);
-          bool hide = iSeed.w > amount || indoor(p + vec3(0.0, 0.5, 0.0)) > 0.5 || ph > 0.35;
+          bool hide = indoor(p + vec3(0.0, 0.5, 0.0)) > 0.5;
           vec4 mv = viewMatrix * vec4(wp, 1.0);
           gl_Position = hide ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
           vUv = vec2(position.x + 0.5, position.y); vPh = ph / 0.35; vDepth = -mv.z;
@@ -229,7 +237,7 @@ export class Weather {
         void main() {
           // Crown: two droplet arcs rising from a central point, fading as it ends.
           float x = vUv.x * 2.0 - 1.0, y = vUv.y;
-          float crown = smoothstep(0.35, 0.0, abs(abs(x) - (0.25 + 0.5 * vPh) * (1.0 - y * 0.4)) * 4.0 + y * 0.6);
+          float crown = 1.0 - smoothstep(0.0, 0.35, abs(abs(x) - (0.25 + 0.5 * vPh) * (1.0 - y * 0.4)) * 4.0 + y * 0.6);
           float a = crown * vA * (1.0 - vPh) * 0.55;
           if (a < 0.003) discard;
           gl_FragColor = vec4(lightCol * 1.2 + sunCol * 0.4, a * (1.0 - a_fog(vDepth)));
