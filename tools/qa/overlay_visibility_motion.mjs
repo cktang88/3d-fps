@@ -39,9 +39,11 @@ for (const hz of [30, 60, 120, 144, 240]) {
       for (const rig of vm.rigs.values()) {
         const marker = rig.aim.reticle;
         if (!marker?.visible) continue;
-        assert.equal(rig, vm.rig, 'cached slot left a visible marker');
+        assert(rig === vm.rig, 'cached slot left a visible marker');
         assert(!vm.laserDot.visible, 'world and camera markers overlapped');
         assert.equal(Number(el.cross.style.opacity), 0, 'HUD crosshair overlapped the camera marker');
+        assert(marker.material.depthTest, 'camera marker bypassed occlusion');
+        assert(marker.geometry === rig.aim.glass.geometry, 'camera marker lost its glass silhouette');
         if (g.currentWeapon !== w || marker.material.opacity < 0.5) continue;
         // Track the artwork midpoint, which moves within the overlay's geometry.
         const { repeat, offset } = marker.material.map;
