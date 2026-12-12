@@ -356,7 +356,7 @@ async function worker(n) {
     // (a view completed in the last PROGRESS_WINDOW_MS, else game/physics counters sampled 5 s apart) and grant up to
     // MAX_EXTENSIONS extra periods of EXTENSION_MS while the page keeps making progress. job.noExtend disables this.
     const EXTENSION_MS = Math.min(limit, 300000), MAX_EXTENSIONS = job.noExtend ? 0 : 2, PROGRESS_WINDOW_MS = 180000;
-    let timer, extensions = 0;
+    let timer, extensions = 0, finished = false, cancelCapture;
     const r = await Promise.race([
       runJob(job, b, n),
       new Promise((res) => { const onDeadline = async () => {
@@ -368,6 +368,7 @@ async function worker(n) {
           ? { alive: true, why: `last view completed ${Math.round(sinceView / 1000)}s ago (${Object.keys(res0.viewMs || {}).length}/${job.views?.length ?? '?'} views done)` }
           : await Promise.race([probeLiveness(warm.get(n)?.page || current.get(n)),
             new Promise((ok) => setTimeout(() => ok({ alive: false, why: `no view completed for ${sinceView == null ? 'the whole job' : Math.round(sinceView / 1000) + 's'} and the liveness probe got no answer in 40 s` }), 40000))]);
+        if (finished) return; // runJob won during the probe. This worker may now own a different page.
         if (live.alive && extensions < MAX_EXTENSIONS) {
           extensions++;
           log(`[w${n}] deadline`, job.id, `reached but page is alive (${live.why}) - extending by ${EXTENSION_MS / 1000}s (${extensions}/${MAX_EXTENSIONS})`);
@@ -378,26 +379,27 @@ async function worker(n) {
         }
         const total = limit + extensions * EXTENSION_MS;
         log(`[w${n}] TIMEOUT`, job.id, `after ${total / 1000}s - closing its page (liveness: ${live.why})`);
-        const w = warm.get(n); warm.delete(n); const partial = w?.sink?.result;
+        const w = warm.get(n), partial = w?.sink?.result;
         const hungPage = w?.page || current.get(n);
         // Grab the JS stack of the hung page (Debugger.pause interrupts a busy loop; if nothing is running the
         // page is idle - e.g. waiting for a frame - and we record that instead). Caveat: Chromium may only service
         // Debugger.enable/pause once a long-running evaluate returns, so for a slow (not hung) page the stack is a
         // sample of a LATER rAF frame, not of what was running at the deadline.
         let hangStack = 'no JS running (page idle: likely waiting on requestAnimationFrame / compositor)';
-        let hangTrace = null;
-        try {
+        let hangTrace = null, cdp, stopped = false, frames = null;
+        const capture = async () => {
           if (!hungPage) throw new Error('no page (stuck before page creation)');
-          const cdp = await hungPage.context().newCDPSession(hungPage);
-          await Promise.race([cdp.send('Debugger.enable'), new Promise((_, no) => setTimeout(() => no(new Error('Debugger.enable got no answer in 30 s (main thread stuck in a script CDP cannot interrupt)')), 30000))]);
-          let frames = null;
+          cdp = await hungPage.context().newCDPSession(hungPage);
+          if (stopped) { cdp.detach().catch(() => {}); return; }
+          await cdp.send('Debugger.enable');
+          if (stopped) return;
           hangStack = await Promise.race([
             new Promise((ok) => cdp.once('Debugger.paused', (e) => { frames = e.callFrames; ok(e.callFrames.slice(0, 12).map((f) => `${f.functionName || '(anon)'} @ ${(f.url || '').split('/').pop()}:${f.location.lineNumber + 1}:${f.location.columnNumber + 1}`).join(' <- ')); })),
             cdp.send('Debugger.pause').then(() => new Promise((ok) => setTimeout(() => ok(hangStack), 5000))),
           ]);
           // While paused, read the game's physics ring buffer (window.__physTrace, see src/core/Physics.js) and
           // anything else cheap that helps diagnose the hang. Evaluate on a JS frame (wasm frames can't run JS).
-          if (frames) {
+          if (!stopped && frames) {
             const expr = `JSON.stringify({ physTrace: globalThis.__physTrace?.slice?.(-20), physInfo: globalThis.__physInfo?.() })`;
             const jsFrame = frames.find((f) => !/wasm/.test(f.url || '') && !/^\$/.test(f.functionName || '') && f.url);
             try {
@@ -406,6 +408,7 @@ async function worker(n) {
                 : await cdp.send('Runtime.evaluate', { expression: expr, returnByValue: true, silent: true, timeout: 3000 });
               hangTrace = ev?.result?.value ?? (ev?.exceptionDetails ? 'eval error: ' + JSON.stringify(ev.exceptionDetails).slice(0, 400) : null);
             } catch (e) { hangTrace = 'hangTrace eval failed: ' + e.message; }
+            if (stopped) return;
             // Physics replay bundle (world snapshot + per-step player pose log, see Physics.reproBundle): replay with
             // `node tools/qa/phys_replay.mjs tools/qa/results/<id>/physRepro.json`.
             try {
@@ -414,11 +417,28 @@ async function worker(n) {
                 ? await cdp.send('Debugger.evaluateOnCallFrame', { callFrameId: jsFrame.callFrameId, expression: rx, returnByValue: true, silent: true })
                 : await cdp.send('Runtime.evaluate', { expression: rx, returnByValue: true, silent: true, timeout: 10000 });
               const v = ev?.result?.value;
-              if (v) { fs.mkdirSync(path.join(RES, job.id), { recursive: true }); fs.writeFileSync(path.join(RES, job.id, 'physRepro.json'), v); }
+              if (!stopped && v) { fs.mkdirSync(path.join(RES, job.id), { recursive: true }); fs.writeFileSync(path.join(RES, job.id, 'physRepro.json'), v); }
             } catch (e) { log(`[w${n}] physRepro eval failed`, e.message); }
           }
-          await cdp.send('Debugger.resume').catch(() => {});
-        } catch (e) { hangStack = 'stack capture failed: ' + e.message; }
+        };
+        // One budget for session creation, pause and both reads, even if Chromium stops answering.
+        try {
+          await Promise.race([capture(), new Promise((_, reject) => {
+            cancelCapture = () => { stopped = true; reject(new Error('CDP diagnostics exceeded 30 s')); };
+            timer = setTimeout(cancelCapture, 30000);
+          })]);
+        } catch (e) {
+          hangStack = frames ? hangStack + ' (' + e.message + ')' : 'stack capture failed: ' + e.message;
+        } finally {
+          stopped = true;
+          clearTimeout(timer);
+          cancelCapture = null;
+          cdp?.send('Debugger.resume').catch(() => {});
+          cdp?.detach().catch(() => {});
+        }
+        if (finished) return;
+        warm.delete(n);
+        if (current.get(n) === hungPage) current.delete(n);
         log(`[w${n}] ${live.alive ? 'busy (alive, not hung) stack' : 'hang stack'}`, job.id, hangStack.slice(0, 600));
         if (hangTrace) {
           log(`[w${n}] hang trace`, job.id, String(hangTrace).length, 'chars (see result.hangTrace)');
@@ -435,7 +455,9 @@ async function worker(n) {
         if (!w) { log(`[w${n}] page never booted - recycling browser`); warm.clear(); browser?.close().catch(() => {}); browser = null; }
       }; timer = setTimeout(onDeadline, limit); }),
     ]);
+    finished = true;
     clearTimeout(timer);
+    cancelCapture?.();
     if (shuttingDown) return new Promise(() => {}); // leave it in running/; the next start re-queues it
     // Browser died mid-job (OOM etc.): re-queue once instead of failing the requester.
     if (r.error && !r.timedOut && /has been closed|Target crashed|disconnected|Browser closed/i.test(r.error) && (job._retries || 0) < 2) {
