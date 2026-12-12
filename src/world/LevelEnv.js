@@ -81,14 +81,33 @@ export function orientHDR(tex, targetPhi) {
 }
 
 /** Copy of an HDR equirect with values clamped (removes the sun spike for IBL: the sun is a real light). */
-export function clampedHDR(tex, maxV = 12) {
-  const { data, w, h, half } = reader(tex);
-  const out = data.slice();
-  if (half) {
-    const lim = THREE.DataUtils.toHalfFloat(maxV);
-    for (let i = 0; i < out.length; i++) if ((out[i] & 0x8000) === 0 && out[i] > lim) out[i] = lim;
+export function clampedHDR(tex, maxV = 12, reduce = false) {
+  let { data, w, h, half, ch } = reader(tex);
+  let out;
+  if (reduce && half && w >= 2048 && w % 2 === 0 && h % 2 === 0) {
+    // Only the lighting copy is smaller. Average in linear light after
+    // clipping the sun, so a single hot texel cannot brighten the whole block.
+    out = new Uint16Array(data.length / 4);
+    const row = w * ch;
+    const value = new Float32Array(65536);
+    for (let i = 0; i < value.length; i++) value[i] = Math.min(maxV, THREE.DataUtils.fromHalfFloat(i));
+    let dst = 0;
+    for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+      const start = y * row + x * ch;
+      for (let i = start; i < start + ch; i++) {
+        const sum = value[data[i]] + value[data[i + ch]] + value[data[i + row]] + value[data[i + row + ch]];
+        out[dst++] = THREE.DataUtils.toHalfFloat(sum * 0.25);
+      }
+    }
+    w /= 2; h /= 2;
   } else {
-    for (let i = 0; i < out.length; i++) if (out[i] > maxV) out[i] = maxV;
+    out = data.slice();
+    if (half) {
+      const lim = THREE.DataUtils.toHalfFloat(maxV);
+      for (let i = 0; i < out.length; i++) if ((out[i] & 0x8000) === 0 && out[i] > lim) out[i] = lim;
+    } else {
+      for (let i = 0; i < out.length; i++) if (out[i] > maxV) out[i] = maxV;
+    }
   }
   const t = new THREE.DataTexture(out, w, h, tex.format, tex.type);
   t.mapping = THREE.EquirectangularReflectionMapping;

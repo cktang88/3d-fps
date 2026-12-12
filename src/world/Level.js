@@ -1797,7 +1797,9 @@ export class Level {
     this.hdrInfo = info;
     // IBL from a sun-clamped copy (the sun is a real shadowed light; leaving it in the IBL leaks light indoors).
     const pmrem = new THREE.PMREMGenerator(r);
-    const iblSrc = clampedHDR(hdr, 6);
+    // Software rasterizers pay the entire GGX convolution on the CPU.
+    // Keep the full sky and use a 256-pixel cube face for reflections there.
+    const iblSrc = clampedHDR(hdr, 6, g.renderer.gpuInfo?.software);
     const env = pmrem.fromEquirectangular(iblSrc).texture;
     iblSrc.dispose(); pmrem.dispose();
     scene.environment = env;
