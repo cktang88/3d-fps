@@ -39,6 +39,7 @@ export const MOVE = {
   leanOffset: 0.35,
 };
 
+const GROUND_TICK = 1 / 60;
 const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
 const WALKABLE_NORMAL_Y = Math.cos(50 * DEG);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _fwd = new THREE.Vector3(), _right = new THREE.Vector3();
@@ -324,14 +325,25 @@ export class Player {
     if (cmd.moveY < -0.1) maxSpeed *= 0.85;
 
     const vh = _vh.set(this.velocity.x, 0, this.velocity.z);
+    let dx, dz;
     if (this.grounded) {
       if (this.sliding) {
         this._updateSlide(dt, vh);
       } else {
         // Keep low-speed input (e.g. crouched aim) above the friction floor.
         const stopSpeed = wish.lengthSq() > 0 ? Math.min(MOVE.stopSpeed, maxSpeed) : MOVE.stopSpeed;
-        this._friction(vh, MOVE.groundFriction, stopSpeed, dt);
-        this._accelerate(vh, wish, maxSpeed, MOVE.groundAccel, dt);
+        // A long frame must not spend its entire duration at the final speed.
+        // Integrate ground motion at most six times (100 ms at 60 Hz), then
+        // sweep the capsule once over the combined horizontal displacement.
+        const steps = Math.min(6, Math.max(1, Math.ceil(dt / GROUND_TICK)));
+        dx = dz = 0;
+        for (let i = 0; i < steps; i++) {
+          const h = i === steps - 1 ? dt - i * GROUND_TICK : GROUND_TICK;
+          this._friction(vh, MOVE.groundFriction, stopSpeed, h);
+          this._accelerate(vh, wish, maxSpeed, MOVE.groundAccel, h);
+          dx += vh.x * h;
+          dz += vh.z * h;
+        }
       }
     } else {
       // Air: limited wish speed but normal accel lets players adjust trajectory slightly.
@@ -363,7 +375,7 @@ export class Player {
     this.lean = damp(this.lean, leanT, 10, dt);
 
     this.stepOffset = damp(this.stepOffset, 0, 16, dt);
-    const travel = this._move(dt);
+    const travel = this._move(dt, dx, dz);
     if (!this.grounded) this.velocity.y -= MOVE.gravity * dt * 0.5;
     this._footsteps(travel, dt);
 
@@ -438,8 +450,13 @@ export class Player {
     this.slideCooldown = MOVE.slideCooldown;
   }
 
-  _move(dt) {
-    const desired = { x: this.velocity.x * dt, y: this.velocity.y * dt, z: this.velocity.z * dt };
+  _move(dt, dx = this.velocity.x * dt, dz = this.velocity.z * dt) {
+    // On the ground the downward half-step only maintains contact. A full
+    // 100 ms of gravity here could push the feet 10 cm through a flat floor.
+    // Rapier snaps to descending steps. Jumps and falls use full gravity.
+    const dy = this.velocity.y * dt;
+    const y = this.grounded ? Math.max(dy, -0.5 * MOVE.gravity * GROUND_TICK ** 2) : dy;
+    const desired = { x: dx, y, z: dz };
     this.kcc.computeColliderMovement(this.collider, desired, this.R.QueryFilterFlags.EXCLUDE_SENSORS,
       groups(0xffff, G.WORLD));
     const mv = this.kcc.computedMovement();
