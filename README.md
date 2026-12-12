@@ -93,7 +93,11 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   Animated soldiers use layered upper/lower-body animation, mocap
   locomotion with foot locking, aim IK and procedural deaths. Four difficulties and team sizes from 1v1 to 8v8.
 - The player starts each life with two grenades and each bot starts with one. Pausing preserves the remaining count.
-- **Modes** include Team Deathmatch (first to 50), Free-For-All (first to 25), and Depot Control (first team to hold the
+- **[Shooting Range](docs/screenshots/range.webp)** is an untimed solo session in the east loading bay.
+  The three amber discs score 50 points for a hit or 100 for the center. The two moving cyan discs
+  double those scores. Each shot scores once, even with multiple pellets. Reload from an unlimited
+  reserve. Hold **Tab** for accuracy and streaks. Press **F** to restart at the firing line.
+- Competitive modes include Team Deathmatch (first to 50), Free-For-All (first to 25), and Depot Control (first team to hold the
   courtyard for 45 uncontested seconds). Line-of-sight-aware spawns, kill feed, score tally, medals, UAV killstreak
   at 4, scoreboard, XP and levels, and an end-of-match summary.
 - **HUD**: ammo / fire mode, health bar with streak pips, stamina, compass with pings, rotating minimap (UAV reveals
@@ -130,7 +134,8 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
 | I | Inspect the current model or end inspection. You can also choose **Inspect weapon** from the pause menu to resume and inspect. |
 | L | Toggle laser (with the Tac Laser fitted) |
 | M | Depot map and objective status (hold) |
-| Tab | Scoreboard (hold) |
+| F | Reset the shooting range and return to the start |
+| Tab | Scoreboard or range stats (hold) |
 | Esc | Pause menu |
 | T | Gunsmith (while dead) |
 

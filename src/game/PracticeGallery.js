@@ -4,6 +4,7 @@ import * as THREE from 'three';
 // Everything faces +Z and sits within 7 cm of its collision surface.
 const X = 37.5, BOARD = -42.232, FACE = -42.214;
 const WIDTH = 10.56, HEIGHT = 3.30, TOP = 3.45;
+const SIDE = 1.24, SIDE_Y = 2.23, RAIL = 3.41, RAIL_Y = 2.89, TRAVEL = 1.16;
 const SEGMENTS = 64, CORE = 0.29, FEEDBACK = 0.4;
 export const PRACTICE_SPAWN = { pos: new THREE.Vector3(X, 0.05, -32), yaw: 0 };
 
@@ -40,38 +41,44 @@ function galleryTexture() {
     }
   }
   // Twin carriage tracks, end stops, ticks and chevrons.
-  for (const mid of [395, 1141]) {
-    rect('#0c161b', mid - 337, 123, 674, 25);
-    rect('#90aeb4', mid - 337, 125, 674, 4);
-    rect('#54727e', mid - 337, 140, 674, 4);
-    for (let i = -13; i <= 13; i++) rect('#76909a', mid + 24 * i, 157, 2, i % 4 ? 5 : 10);
+  const trackY = (TOP - RAIL_Y) * 480 / HEIGHT;
+  for (const sign of [-1, 1]) {
+    const mid = 768 + sign * RAIL * 1536 / WIDTH;
+    rect('#0c161b', mid - 245, trackY - 12, 490, 25);
+    rect('#90aeb4', mid - 245, trackY - 10, 490, 4);
+    rect('#54727e', mid - 245, trackY + 5, 490, 4);
+    for (let i = -10; i <= 10; i++) rect('#78949a', mid + 22 * i, trackY + 21, 2, i % 5 ? 6 : 13);
     for (const dir of [-1, 1]) {
-      rect('#07141d', mid + dir * 335 - 9, 110, 18, 50);
-      rect(blue, mid + dir * 335 - 4, 116, 8, 38);
+      rect('#07141d', mid + dir * 243 - 9, trackY - 25, 18, 50);
+      rect(blue, mid + dir * 243 - 4, trackY - 19, 8, 38);
       for (let i = 0; i < 3; i++) {
-        const x = mid + dir * (279 + i * 14);
-        c.strokeStyle = blue; c.lineWidth = 4;
-        c.beginPath(); c.moveTo(x, 76); c.lineTo(x + dir * 8, 84); c.lineTo(x, 92); c.stroke();
+        const x = mid + dir * (130 + i * 19);
+        c.strokeStyle = blue; c.lineWidth = 6;
+        c.beginPath(); c.moveTo(x, 158); c.lineTo(x + dir * 10, 170); c.lineTo(x, 182); c.stroke();
       }
     }
-    rect('#0e222c', mid - 177, 26, 354, 34);
-    text('TRAVERSE', mid, 51, 23, blue);
-    for (const side of [-1, 1]) rect(blue, mid + side * 125 - 32, 41, 64, 3);
-  }
-  for (const [i, offset] of [-3.5, 0, 3.5].entries()) {
-    const x = 768 + offset * 1536 / WIDTH, y = (TOP - (i === 1 ? 1.67 : 1.37)) * 480 / HEIGHT;
-    circle('#162733', x, y + 5, i === 1 ? 100 : 91);
-    rect('#0c1d26', x - 55, 388, 110, 46);
-    rect(orange, x - 55, 388, 6, 46);
-    text('0' + (i + 1), x, 423, 33, ice);
-  }
-  for (const x of [385, 915]) {
-    for (let i = 0; i < 11; i++) {
+    rect('#0e222c', mid - 111, 149, 222, 42);
+    text('TRAVERSE', mid, 180, 28, blue);
+    // Recessed service panels and a two-tone caution stripe.
+    rect('#0e222c', mid - 158, 263, 316, 110);
+    for (let i = 0; i < 5; i++) rect('#243941', mid - 150, 270 + i * 20, 300, 13);
+    for (let i = 0; i < 13; i++) {
       c.fillStyle = '#d29238';
-      const u = x + i * 22;
-      c.beginPath(); c.moveTo(u, 408); c.lineTo(u + 11, 408);
-      c.lineTo(u + 20, 424); c.lineTo(u + 9, 424); c.fill();
+      const u = mid - 142 + i * 22;
+      c.beginPath(); c.moveTo(u, 403); c.lineTo(u + 11, 403);
+      c.lineTo(u + 22, 423); c.lineTo(u + 11, 423); c.fill();
     }
+  }
+  for (const [i, offset] of [-SIDE, 0, SIDE].entries()) {
+    const x = 768 + offset * 1536 / WIDTH, y = (TOP - (i === 1 ? 1.67 : SIDE_Y)) * 480 / HEIGHT;
+    const label = i === 1 ? 381 : 264;
+    rect('#13252f', x - 23, y, 46, label + 12 - y);
+    rect('#475e66', x - 19, y, 5, label + 6 - y);
+    rect('#354a56', x + 13, y, 5, label + 6 - y);
+    circle('#101f28', x, y + 4, i === 1 ? 101 : 83);
+    rect('#0c1d26', x - 55, label, 110, 52);
+    rect(orange, x - 55, label, 6, 52);
+    text('0' + (i + 1), x, label + 39, 37, ice);
   }
   // Recessed collars, etched divisions and a raised centre. The two
   // moving discs have opposed arrows in addition to their different hue.
@@ -111,8 +118,8 @@ export class PracticeGallery {
   constructor(scene) {
     this.time = 0;
     this.targets = [
-      [-3.5, 1.37, 0.55], [0, 1.67, 0.61], [3.5, 1.37, 0.55],
-      [-2.56, 2.52, 0.46], [2.56, 2.52, 0.46],
+      [-SIDE, SIDE_Y, 0.49], [0, 1.67, 0.61], [SIDE, SIDE_Y, 0.49],
+      [-RAIL, RAIL_Y, 0.46], [RAIL, RAIL_Y, 0.46],
     ].map(([x, y, radius], id) => ({
       id, radius, center: new THREE.Vector3(X + x, y, FACE), home: X + x,
       moving: id >= 3, cooldown: 0,
@@ -163,7 +170,7 @@ export class PracticeGallery {
   }
 
   _move(t) {
-    const x = t.home + 1.52 * Math.sin(this.time * (t.id === 3 ? 1.34 : -1.07));
+    const x = t.home + TRAVEL * Math.sin(this.time * (t.id === 3 ? 1.34 : -1.07));
     t.center.x = x;
     const p = this.position;
     const shift = x - p.getX(t.start);
