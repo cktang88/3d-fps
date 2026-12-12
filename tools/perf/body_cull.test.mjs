@@ -66,6 +66,33 @@ for (const rig of ['soldier_tac', 'soldier']) test('local body culling preserves
   const scene = new T.Scene(), view = new T.Frustum();
   const p = { alive: true, grounded: true, position: new T.Vector3(), velocity: new T.Vector3(), time: 0, pitch: 0 };
   const body = new PlayerBody({ renderer: { camera, scene }, player: p, charTemplate: tpl, started: true });
+  function colorMeshes(root, cam) {
+    cam.updateMatrixWorld(true);
+    view.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const ids = new Set();
+    root.traverseVisible(o => {
+      if (o.isMesh && o.layers.test(cam.layers) && o.material.visible &&
+          (!o.frustumCulled || o.intersectsFrustum(view))) ids.add(o.id);
+    });
+    return ids;
+  }
+  // PrepareFrame borrows the fresh pivot while its parent is still hidden.
+  const preview = new T.PerspectiveCamera(65, 1, 0.05, 10);
+  preview.position.set(0, 0.85, 2.5);
+  body.ch.root.updateMatrixWorld(true);
+  body.clipY.value = body.ch.root.position.y + 1.24;
+  const warmed = colorMeshes(body.ch.pivot, preview);
+  body.clipY.value = 1e9;
+  p.yaw = 0;
+  p.pitch = -1.32;
+  camera.position.y = MOVE.eyeStand;
+  camera.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
+  p.time += 1 / 60;
+  body.update(1 / 60);
+  scene.updateMatrixWorld(true);
+  assert.ok(warmed.size > 0);
+  assert.deepEqual(warmed, colorMeshes(body.ch.root, camera), 'boot preview must match the first downward view');
+  p.pitch = 0;
   const meshes = body.ch.root.getObjectsByProperty('isMesh', true);
   const proxies = meshes.filter(m => m.layers.isEnabled(SHADOW_PROXY_LAYER));
   assert.ok(proxies.some(m => m.isSkinnedMesh));

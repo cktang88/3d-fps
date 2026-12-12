@@ -222,6 +222,7 @@ test('Low and Medium software draw the first roster once, offscreen, with cancel
     scene.add(root);
     return { model: { root, weaponObj, _propSource } };
   });
+  const clipY = { value: 1e9 };
   const local = { root: new Group(), pivot: new Group() };
   local.root.add(local.pivot);
   local.root.visible = false;
@@ -250,25 +251,31 @@ test('Low and Medium software draw the first roster once, offscreen, with cancel
       draws++;
       stage = s;
       assert.ok(c !== camera && s !== scene && !s.matrixWorldAutoUpdate);
-      const actor = mode === 'medium' ? [local.pivot] : [];
-      assert.deepEqual(s.children, [sun, ...actor, bots[0].model.root, bots[2].model.weaponObj]);
+      const localDraw = !mode || mode === 'switch';
+      const roster = mode ? [bots[0].model.root, bots[2].model.weaponObj] : [];
+      assert.deepEqual(s.children, localDraw ? [sun, local.pivot, ...roster] : [sun, ...roster]);
+      assert.equal(clipY.value, localDraw ? 1.24 : 1e9);
       assert.ok(!local.root.visible && local.pivot.parent === local.root);
       assert.ok(!sm.autoUpdate && !sm.needsUpdate && sm.enabled);
       assert.equal(binding[0].width, 24);
-      binding[0].addEventListener('dispose', () => { disposed++; });
+      binding[0].addEventListener('dispose', function done() { disposed++; this.removeEventListener('dispose', done); });
       if (mode === 'throw') throw Error('driver failure');
     },
   };
   const view = { scene, camera, renderer, composer: { inputBuffer: { texture: {} } }, gpuInfo: { software: true },
     features: { name: 'Low' }, render() {}, resetFrameTiming() {} };
-  const game = { bots, paused: true, renderer: view, viewmodel: { rigs: new Map(), body: { ch: local } },
+  const game = { bots, paused: true, renderer: view, viewmodel: { rigs: new Map(), body: { ch: local, clipY } },
     charTemplate: { scene: new Group(), materials: { friendly: {} } } };
-  for (const variant of ['hardware', 'high', 'medium', 'abort', 'throw', 'restore', 'ok']) {
+  for (const variant of ['hardware', 'high', 'medium', 'switch', 'abort', 'throw', 'restore', 'ok']) {
     mode = null;
     renderer.info = { ...renderer.info };
     view.gpuInfo.software = variant !== 'hardware';
     view.features.name = variant === 'high' ? 'High' : variant === 'medium' ? 'Medium' : 'Low';
+    const beforeDraws = draws;
     await prepareFrame(game, []);
+    assert.equal(draws - beforeDraws, +(variant === 'medium'));
+    assert.equal(clipY.value, 1e9);
+    if (variant === 'switch') view.features.name = 'Medium';
     assert.equal(prepareRoster({ ...game, bots: [] }), undefined);
     assert.equal(prepareRoster({ ...game, _benchRunning: true }), undefined);
     assert.equal(prepareRoster({ ...game, started: true, paused: false }), undefined);
@@ -285,8 +292,9 @@ test('Low and Medium software draw the first roster once, offscreen, with cancel
     assert.deepEqual(binding, target);
     assert.ok(sm.autoUpdate && sm.needsUpdate && sm.enabled);
     assert.deepEqual(scene.children, before);
+    assert.equal(clipY.value, 1e9);
     assert.equal(stage.children.length, 0);
     assert.ok(sun.parent === scene && bots.every(({ model: m }) => m.root.parent === scene && m.weaponObj.parent === m.root));
   }
-  assert.deepEqual([draws, disposed, fences, release], [5, 5, 4, 4]);
+  assert.deepEqual([draws, disposed, fences, release], [7, 7, 5, 5]);
 });

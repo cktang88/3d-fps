@@ -86,20 +86,19 @@ export async function prepareFrame(game, keys) {
   // A material-only compile skips postprocessing and depth passes. Draw
   // once before a scope or probe can sample the global shadow map.
   view.render(0);
+  // A linked program still pays first-draw driver costs on SwiftShader.
+  // Prime just the lower body in the bind pose before the existing fence.
+  // This also covers Range, which never requests a bot roster.
+  if (current() && needsActorPreview(view)) {
+    const preview = actorPreview(view);
+    if (view.features.name === 'Medium' && viewmodel.body) drawActors(game, preview, false);
+    if (current()) actorPreviews.set(epoch, preview);
+  }
   await waitForUploads(gl, view.gpuInfo?.software ? 10000 : 5000, current);
   // Most late arrivals are ready by the end of the first draw. Never
   // wait here for the network or for models the range doesn't use.
   await prepareStreamedProps(game, current);
   if (!current()) return;
-  // Allocate the scratch objects before the roster seeds its simulation.
-  // No target storage is allocated until the first actual bot match.
-  if (needsActorPreview(view)) {
-    const { type, format, colorSpace } = view.composer.inputBuffer.texture;
-    const camera = new THREE.PerspectiveCamera(65, 1, 0.05, 10);
-    camera.position.set(0, 0.85, 2.5);
-    actorPreviews.set(r.info, { scene: new THREE.Scene(), camera,
-      rt: new THREE.WebGLRenderTarget(24, 24, { type, format, colorSpace }) });
-  }
   view.resetFrameTiming();
 }
 
@@ -345,7 +344,16 @@ function needsActorPreview(view) {
   return view.gpuInfo?.software && (preset === 'Low' || preset === 'Medium');
 }
 
-function drawActors(game, { scene, camera, rt }) {
+function actorPreview(view) {
+  const { type, format, colorSpace } = view.composer.inputBuffer.texture;
+  const camera = new THREE.PerspectiveCamera(65, 1, 0.05, 10);
+  camera.position.set(0, 0.85, 2.5);
+  return { scene: new THREE.Scene(), camera,
+    rt: new THREE.WebGLRenderTarget(24, 24, { type, format, colorSpace }) };
+}
+
+function drawActors(game, preview, roster = true) {
+  const { scene, camera, rt } = preview;
   const view = game.renderer, r = view.renderer, sm = r.shadowMap;
   scene.fog = view.scene.fog;
   scene.environment = view.scene.environment;
@@ -355,20 +363,23 @@ function drawActors(game, { scene, camera, rt }) {
   // the gameplay cameras and their detail thresholds separate.
   scene.matrixWorldAutoUpdate = false;
   view.scene.traverseVisible(o => { if (o.isLight) scene.children.push(o); });
-  // Medium also has a local body with a distinct clip shader. Its root
-  // stays hidden until play. Borrow the pivot without changing visibility.
-  const local = view.features?.name === 'Medium' && game.viewmodel?.body?.ch;
-  if (local && !local.root.visible) {
-    local.root.updateMatrixWorld(true);
-    scene.children.push(local.pivot);
+  // A Low boot can switch to Medium before the first roster. Borrow a
+  // fresh pivot once, without moving a posed actor back from a previous game.
+  const body = view.features.name === 'Medium' && game.viewmodel?.body;
+  const local = body && body !== preview.body && !body.ch.root.visible && body.clipY.value === 1e9;
+  if (local) {
+    body.ch.root.updateMatrixWorld(true);
+    scene.children.push(body.ch.pivot);
   }
-  const seen = new Set();
-  for (const { model } of game.bots) {
-    if (seen.has(model._propSource)) continue;
-    model.root.updateMatrixWorld(true);
-    const node = seen.size ? model.weaponObj : model.root;
-    if (node) scene.children.push(node);
-    seen.add(model._propSource);
+  if (roster) {
+    const seen = new Set();
+    for (const { model } of game.bots) {
+      if (seen.has(model._propSource)) continue;
+      model.root.updateMatrixWorld(true);
+      const node = seen.size ? model.weaponObj : model.root;
+      if (node) scene.children.push(node);
+      seen.add(model._propSource);
+    }
   }
   const target = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
   const auto = sm.autoUpdate, needs = sm.needsUpdate;
@@ -376,8 +387,13 @@ function drawActors(game, { scene, camera, rt }) {
     sm.autoUpdate = sm.needsUpdate = false;
     r.setRenderTarget(rt);
     r.clear();
+    // In the bind pose this includes the first downward view on both
+    // rigs, without submitting the upper arms or head on the main rig.
+    if (local) body.clipY.value = body.ch.root.position.y + 1.24;
     r.render(scene, camera);
+    if (local) preview.body = body;
   } finally {
+    if (local) body.clipY.value = 1e9;
     scene.children.length = 0;
     sm.autoUpdate = auto;
     sm.needsUpdate = needs;
