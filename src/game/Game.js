@@ -611,6 +611,11 @@ export class Game {
       inp.sprintTap = false;
       inp.returnAction = null;
     }
+    // Focus loss releases held keys without a deliberate throw, even across a quick relock.
+    if (inp.wasCleared && this.cook != null) {
+      this.cook = null;
+      this.hud.prompt('');
+    }
     if (inp.justReleased('scoreboard')) this.hud.scoreboard(false);
 
     if (live) {
@@ -684,10 +689,9 @@ export class Game {
         if (inp.justPressed('fireMode')) w.cycleMode();
         if (inp.justPressed('inspect')) w.inspect();
         if (inp.justPressed('laser') && w.stats.beam) { w.laserOn = !w.laserOn; this.audio.play('switch', { volume: 0.4 }); }
-        if (inp.justPressed('melee') && w.melee()) {
-          p.spawnProtect = 0;
-          setTimeout(() => this._meleeHit(), 160);
-        }
+        if (inp.justPressed('melee') && w.melee()) p.spawnProtect = 0;
+        // Contact follows the live animation clock, so a pause freezes it and a switch cancels it.
+        if (w.state === 'melee' && w.stateTime < 0.16 && w.stateTime + dt >= 0.16) this._meleeHit();
         // Frag: press pulls the pin, holding cooks it, release throws (fuse keeps counting).
         if (inp.justPressed('grenade') && this.grenades > 0 && w.state !== 'melee' && this.cook == null) {
           this.cook = 0;
@@ -706,7 +710,7 @@ export class Game {
             this.hud.prompt(`<span class="cook ${left < 1.2 ? 'hot' : ''}"><i style="--p:${((left / Game.FUSE) * 100).toFixed(0)}%"></i>COOKING ${left.toFixed(1)}s</span>`);
           }
         }
-        if (inp.down.has('Mouse1') && inp.pressed.has('Mouse1') && w.stats.variable) w.toggleZoom();
+        if (inp.pressed.has('Mouse1') && w.stats.variable) w.toggleZoom();
         const releaseTap = inp.sprintTap && w.sprintLock <= dt;
         if (releaseTap || p.mantle || w.state !== 'idle') inp.sprintTap = false;
         const winput = {

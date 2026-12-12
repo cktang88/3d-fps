@@ -40,6 +40,7 @@ export class Input {
     this.wheel = 0;
     this.sprintTap = false;
     this.returnAction = null;
+    this.wasCleared = false;
     this.locked = false;
     this.enabled = true;
     this.onLockChange = null;
@@ -125,6 +126,7 @@ export class Input {
   }
 
   clear() {
+    this.wasCleared = true;
     this.sprintTap = false;
     this.returnAction = null;
     for (const c of this.down) this.released.add(c);
@@ -154,6 +156,7 @@ export class Input {
   }
 
   endFrame() {
+    this.wasCleared = false;
     this.pressed.clear();
     this.released.clear();
   }
