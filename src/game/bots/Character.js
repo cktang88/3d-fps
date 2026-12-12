@@ -695,12 +695,20 @@ export class Character {
     this.pivot.add(model);
     const side = team === 0 ? 'friendly' : 'enemy';
     const mats = tpl.materials[side];
+    const skinByInverses = new Map();
     model.traverse((o) => {
       if (!o.isMesh) return;
       o.material = Array.isArray(o.material) ? o.material.map((m) => mats[m.name || m.uuid] || m) : (mats[o.material.name || o.material.uuid] || o.material);
       o.castShadow = true;
       o.receiveShadow = true;
       if (o.isSkinnedMesh) {
+        // SkeletonUtils clones the same skin once per clothing mesh. Share
+        // its bone texture only within this actor and with the same bone order.
+        const sk = o.skeleton, prior = skinByInverses.get(sk.boneInverses);
+        if (!prior) skinByInverses.set(sk.boneInverses, sk);
+        else if (prior.bones.length === sk.bones.length && prior.bones.every((b, i) => b === sk.bones[i])) {
+          o.skeleton = prior;
+        }
         // Generous static bounds so off-screen bots are culled (incl. their shadow pass) without
         // re-skinning the bounds every frame.
         o.boundingSphere.radius *= 2.2; // covers lying corpses / extended limbs

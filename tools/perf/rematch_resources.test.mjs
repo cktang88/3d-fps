@@ -2,14 +2,17 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { AnimationMixer } from 'three';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { PlayerBody } from '../../src/game/PlayerBody.js';
 import { Match } from '../../src/game/Match.js';
 import { CharacterTemplate } from '../../src/game/bots/Character.js';
 import { lodReady } from '../../src/render/Lod.js';
 import { inputFixture } from '../qa/input_fixture.mjs';
 
-test('rematches release both bot rigs and loose props while keeping shared assets', async () => {
+async function characterGame(tactical = true) {
   const { g } = await inputFixture(['m4']);
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   async function body(name) {
@@ -17,8 +20,65 @@ test('rematches release both bot rigs and loose props while keeping shared asset
     return loader.parseAsync(Uint8Array.from(data).buffer, '');
   }
   await lodReady;
-  g.charTemplate = new CharacterTemplate(await body('soldier'), g.viewmodel.models, await body('soldier_tac'));
+  g.charTemplate = new CharacterTemplate(await body('soldier'), g.viewmodel.models, tactical ? await body('soldier_tac') : null);
   g.materials = { applyIndoor() {} };
+  return g;
+}
+
+function skins(root) {
+  const list = [];
+  root.traverse(o => { if (o.isSkinnedMesh) list.push(o.skeleton); });
+  return list;
+}
+
+for (const tactical of [true, false]) {
+  test((tactical ? 'tactical' : 'fallback') + ' body shares identical skin uploads within one actor', async () => {
+    const g = await characterGame(tactical);
+    const template = g.charTemplate, player = new PlayerBody(g).ch, bot = template.instance(1);
+    const parts = skins(player.root), skin = parts[0], other = skins(bot.root)[0];
+    assert(parts.length > 2 && parts.every(s => s === skin), 'body and shadow must share one skin');
+    assert(other !== skin && other.bones[0] !== skin.bones[0], 'actors must own independent poses');
+
+    // Compare to Three's unmodified, per-mesh skeleton clones over the same animated pose.
+    const reference = clone(template.scene), expected = skins(reference);
+    reference.position.copy(player.model.position);
+    reference.quaternion.copy(player.model.quaternion);
+    reference.scale.copy(player.model.scale);
+    for (const s of [skin, other, ...expected]) s.computeBoneTexture();
+    const mixers = [reference, player.model].map(root => new AnimationMixer(root));
+    for (const mixer of mixers) mixer.clipAction(template.clips.get('aim_idle')).play();
+    for (const time of [0, 0.16, 0.42]) {
+      for (const mixer of mixers) mixer.setTime(time);
+      reference.updateMatrixWorld(true);
+      player.root.updateMatrixWorld(true);
+      skin.update();
+      for (const s of expected) {
+        s.update();
+        assert.deepEqual(skin.boneTexture.image.data, s.boneTexture.image.data);
+      }
+    }
+    const pose = skin.boneMatrices.slice();
+    bot.bones.lArm.rotateX(0.5);
+    bot.root.updateMatrixWorld(true);
+    other.update();
+    assert.notDeepEqual(other.boneMatrices, pose);
+    assert.deepEqual(skin.boneMatrices, pose);
+    for (const s of [skin, other, ...expected]) s.dispose();
+
+    // Same bone count alone is insufficient for sharing. Change only the
+    // order on one mesh and only the inverse bind matrices on another.
+    template.scene = clone(template.scene);
+    const altered = skins(template.scene);
+    altered[1].bones.reverse();
+    altered[2].boneInverses = altered[2].boneInverses.slice().reverse();
+    const mixed = skins(template.instance(0).root);
+    assert(mixed[0] !== mixed[1] && mixed[0] !== mixed[2]);
+    assert(mixed[0] === mixed[3]);
+  });
+}
+
+test('rematches release both bot rigs and loose props while keeping shared assets', async () => {
+  const g = await characterGame();
   g.level.spawns = {};
   g.settings.botCount = 1;
   g.hud.banner = g.spawnPlayer = g.spawnBot = () => {};
@@ -47,7 +107,7 @@ test('rematches release both bot rigs and loose props while keeping shared asset
         }
       });
     }
-    assert(owned.size > models.length);
+    assert.equal(owned.size, 2 * models.length, 'one armband geometry and one bone texture per actor');
     // A fallen character's prop and debug objects can be direct scene children.
     scene.add(bot.model.weaponObj);
     bot.model.debugHitboxes(scene, bot);
