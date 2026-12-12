@@ -712,7 +712,7 @@ export class Game {
 
     // A live match has one clock. Hold perception deadlines, physics and
     // animation together, while draining input even on a quick relock.
-    if (this.started && this.paused && this.match.state === 'live' && !this._benchRunning) {
+    if (this.started && this.paused && !this._benchRunning && this.match?.state === 'live') {
       const r = this.renderer;
       if (!this._pausedFrame) {
         this.hud.update(0);
