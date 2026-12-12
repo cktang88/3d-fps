@@ -8,10 +8,9 @@ import { inputFixture } from './input_fixture.mjs';
 import { measureGlove, surface } from './glove_surface.mjs';
 
 // Maximum change in a triangle corner, in degrees, for each fitted cuff.
-// The angled AK uses its original hand pose, covered by long_grip_motion.
 const limits = {
   vss: { plain: 45, agrip: 45, vgrip: 45 },
-  ak: { plain: 60, vgrip: 40 },
+  ak: { plain: 60, agrip: 78, vgrip: 40 },
   rpk: { plain: 60, bipod: 60, vgrip: 40 },
   m24: { plain: 75, bipod: 75 },
 };

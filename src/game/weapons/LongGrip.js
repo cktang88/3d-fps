@@ -105,8 +105,16 @@ export function fitLongGrip(fp, att) {
     const old = fp.mesh.morphTargetDictionary?.vgrip_fix;
     if (old !== undefined) fp.mesh.morphTargetInfluences[old] = 0;
     support = VERTICAL;
-  } else if (att.underbarrel === 'agrip') support = att.laser ? ANGLED_LASER : ANGLED;
-  // Keep the angled mesh's existing clearance at the heel of the palm.
+  } else if (att.underbarrel === 'agrip') {
+    support = att.laser ? ANGLED_LASER : ANGLED;
+    // Rolling the outer palm buries its heel in this variant. Turn the
+    // sleeve instead, tapering the twist from the cuff towards the elbow.
+    // All three twist joints lie on local Y, so the wrist stays put.
+    const cuff = fp.ik.L.end.parent;
+    cuff.rotateY(-23 * RAD);
+    cuff.parent.rotateY(-10 * RAD);
+    cuff.parent.parent.rotateY(-4 * RAD);
+  }
   const cuffRoll = fp.variant ? 64 : att.underbarrel === 'agrip' ? 0 : 98;
   poseHand(fp, 'L', support, cuffRoll);
   poseHand(fp, 'R', RIGHT);
