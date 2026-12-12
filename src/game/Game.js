@@ -437,7 +437,7 @@ export class Game {
         if (!this._rigsReady) await Promise.race([this._prepareRigs(), stop]);
         if (this.pendingPropKeys?.length) {
           const current = () => !signal?.aborted && performance.now() < deadline;
-          await Promise.race([prepareStreamedProps(this, current), stop]);
+          await Promise.race([prepareStreamedProps(this, current, deadline), stop]);
           signal?.throwIfAborted();
           if (!current()) throw new DOMException('Match preparation timed out', 'TimeoutError');
         }

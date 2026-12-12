@@ -116,9 +116,12 @@ test('late models finish world programs without uploading images or holding the 
   const first = new Mesh(), second = new Mesh();
   const src = { first }, seen = [];
   let bound = previous, current = true, fail = false, reads = 0;
-  const program = { program: {}, getUniforms() { reads++; } };
+  let status = 2, polls = 0, parallel = false;
+  const program = { program: {}, isReady() { return ++polls > 1; }, getUniforms() { reads++; } };
   const renderer = {
-    getContext: () => ({ fenceSync: () => null }),
+    extensions: { has: () => parallel },
+    getContext: () => ({ fenceSync: () => ({}), TIMEOUT_EXPIRED: 1, CONDITION_SATISFIED: 2,
+      flush() {}, deleteSync() {}, clientWaitSync: () => status }),
     getRenderTarget: () => bound[0], getActiveCubeFace: () => bound[1], getActiveMipmapLevel: () => bound[2],
     setRenderTarget(...args) { bound = args; },
     properties: { get: () => ({ currentProgram: program }) },
@@ -157,4 +160,22 @@ test('late models finish world programs without uploading images or holding the 
   assert.deepEqual(seen, [first.material, first.material, second.material]);
   assert.equal(reads, 2);
   assert.ok(!first.parent && !second.parent && !scene.children.length);
+
+  status = 3; // WAIT_FAILED
+  game.pendingPropKeys = ['first'];
+  await prepareStreamedProps(game);
+  assert.equal(reads, 2, 'loader forced a read after a failed fence');
+  assert.deepEqual(game.pendingPropKeys, ['first']);
+  await prepareStreamedProps(game, () => true, performance.now() + 5000);
+  assert.deepEqual(game.pendingPropKeys, [], 'unsupported fence blocked Play');
+  assert.equal(reads, 2);
+  parallel = true;
+  game.pendingPropKeys = ['second'];
+  const pending = prepareStreamedProps(game);
+  assert.equal(polls, 1);
+  assert.equal(reads, 2);
+  await pending;
+  assert.equal(polls, 2);
+  assert.equal(reads, 3);
+  assert.deepEqual(game.pendingPropKeys, []);
 });

@@ -82,7 +82,7 @@ export async function prepareFrame(game, keys) {
 // Catch up with models that missed the first actor compile. A second call
 // before a bot match covers downloads that outlasted the loader.
 // Only compile detached clones: no actors, texture uploads or scene edits.
-export async function prepareStreamedProps(game, current = () => true) {
+export async function prepareStreamedProps(game, current = () => true, launchDeadline) {
   const keys = game.pendingPropKeys;
   if (!keys?.length || !current()) return;
   const group = new THREE.Group(), remaining = [];
@@ -108,10 +108,30 @@ export async function prepareStreamedProps(game, current = () => true) {
     });
     // Let prior GPU work finish before Three's lazy linker and uniform
     // queries. Cancellation keeps the keys so a retry can finish the job.
-    await waitForUploads(r.getContext(), 5000, current);
-    await inBatches(programs, p => {
-      if (current() && p.program) watchPreparation(game, 'shaderUniforms', () => p.getUniforms());
-    });
+    const deadline = launchDeadline ?? performance.now() + 5000;
+    const parallel = r.extensions?.has('KHR_parallel_shader_compile');
+    if (!parallel && !await waitForUploads(r.getContext(), deadline - performance.now(), current)) {
+      // A slow loader fence can retry on Play. A driver with no usable
+      // sync object must still allow Play, without forcing a blocking read.
+      if (launchDeadline == null || !current()) return;
+      programs.clear();
+    }
+    let start = performance.now();
+    for (const p of programs) {
+      // A draw-free fence alone cannot confirm an asynchronous link.
+      while (current() && p.program && parallel && !p.isReady()) {
+        if (performance.now() >= deadline) return;
+        await new Promise(resolve => setTimeout(resolve, 16));
+        start = performance.now();
+      }
+      if (!current() || performance.now() >= deadline) return;
+      if (!p.program) continue;
+      watchPreparation(game, 'shaderUniforms', () => p.getUniforms());
+      if (performance.now() - start > 6) {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        start = performance.now();
+      }
+    }
   }
   if (current()) game.pendingPropKeys = remaining;
 }
