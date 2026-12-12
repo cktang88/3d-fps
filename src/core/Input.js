@@ -41,6 +41,7 @@ export class Input {
     this.resetSprintTaps();
     this.sprintTap = false;
     this.returnAction = null;
+    this.inspectWeapon = null;
     this.wasCleared = false;
     this.locked = false;
     this.enabled = true;
@@ -155,6 +156,7 @@ export class Input {
     this.resetSprintTaps();
     this.sprintTap = false;
     this.returnAction = null;
+    this.inspectWeapon = null;
     for (const c of this.down) this.released.add(c);
     this.down.clear();
     this.pressed.clear();

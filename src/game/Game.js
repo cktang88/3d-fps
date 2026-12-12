@@ -383,6 +383,7 @@ export class Game {
     this._adsToggle = false;
     this.input.sprintTap = false;
     this.input.resetSprintTaps?.();
+    this.input.inspectWeapon = null;
     this.input.returnAction = null;
     this.hud.prompt('');
     this.aimRecoil.reset();
@@ -653,9 +654,23 @@ export class Game {
     if (hit) { this.effects.impact(hit.point, hit.normal, hit.data.surface || 'concrete', fwd); this.audio.impact(hit.point, hit.data.surface); this.fpcam.addTrauma(0.1); }
   }
 
+  requestInspect() {
+    const w = this.currentWeapon;
+    if (!w || !this.player.alive || this.viewmodel.holstering || this.cook != null) return;
+    if (w.state === 'inspect' || this.input.inspectWeapon === w) {
+      this.input.inspectWeapon = null;
+      w.cancelInspect();
+      return;
+    }
+    // Opening from the menu can coincide with a draw or reload. Queue only
+    // for this particular model and yield to any new action in the meantime.
+    this._adsToggle = false;
+    this.input.inspectWeapon = w;
+  }
+
   switchSlot(i) {
     if (!this.inventory[i] || !this.player.alive) return;
-    if (i !== this.slot) this.input.returnAction = null;
+    if (i !== this.slot) this.input.returnAction = this.input.inspectWeapon = null;
     if (this.viewmodel.holstering) {
       this.viewmodel.reverseHolster(i === this.slot);
       return;
@@ -749,6 +764,7 @@ export class Game {
           p.pitch += Math.sin(this.time * 1.7) * amp * dt * 2.2;
         }
 
+        if (inp.justPressed('inspect')) this.requestInspect();
         if (s.toggleAds && inp.justPressed('aim')) this._adsToggle = !this._adsToggle;
         // A reversal finishes in the view update. Consume its last tap on the
         // first free frame, unless a new action has superseded it.
@@ -793,7 +809,16 @@ export class Game {
           inp.returnAction = clicked ? 'fire' : 'reload';
         }
         if (inp.justPressed('fireMode')) w.cycleMode();
-        if (inp.justPressed('inspect')) w.inspect();
+        const interrupt = inp.justPressed('melee') || inp.justPressed('grenade') || this.cook != null;
+        if (interrupt) w.cancelInspect();
+        if (inp.inspectWeapon) {
+          if (inp.inspectWeapon !== w || interrupt || pressed || firing || reload || pending ||
+              cmd.aim || p.sprinting || p.mantle || this.viewmodel.holstering) inp.inspectWeapon = null;
+          else if (w.state === 'idle' && !w.burstLeft) {
+            inp.inspectWeapon = null;
+            w.inspect();
+          }
+        }
         if (inp.justPressed('laser') && w.stats.beam) { w.laserOn = !w.laserOn; this.audio.play('switch', { volume: 0.4 }); }
         if (inp.justPressed('melee') && w.melee()) p.spawnProtect = 0;
         // Contact follows the live animation clock, so a pause freezes it and a switch cancels it.

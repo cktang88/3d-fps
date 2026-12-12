@@ -72,6 +72,7 @@ export class Menu {
         <div class="sub" id="menuSub">IRONLINE DEPOT · SELECT MODE</div>
         <nav>
           <button class="btn resume primary" data-act="resume" style="display:none"><span class="lbl">Resume</span><span class="desc">Back to the fight</span></button>
+          <button class="btn inspect" data-act="inspect" style="display:none"><span class="idx"><kbd>I</kbd></span><span class="lbl">Inspect weapon</span><span class="desc"></span></button>
           ${NAV.map((n, i) => `<button class="btn ${n.play ? 'play' : ''}" data-act="${n.act}" style="--i:${i}"><span class="idx">0${i + 1}</span><span class="lbl">${n.label}</span><span class="desc">${n.sub}</span></button>`).join('')}
           <button class="btn leave" data-act="leave" style="display:none"><span class="lbl">Leave Match</span><span class="desc">Return to main menu</span></button>
         </nav>
@@ -103,6 +104,15 @@ export class Menu {
     this.el.classList.add('on');
     this.el.classList.toggle('paused', paused);
     this.el.querySelector('[data-act=resume]').style.display = paused ? '' : 'none';
+    const inspect = this.el.querySelector('[data-act=inspect]');
+    const { currentWeapon: w, player, viewmodel, input, cook } = this.game;
+    const available = paused && player?.alive && w && !viewmodel?.holstering && cook == null;
+    inspect.style.display = available ? '' : 'none';
+    if (available) {
+      const stop = w.state === 'inspect' || input.inspectWeapon === w;
+      inspect.querySelector('.lbl').textContent = stop ? 'End inspection' : 'Inspect weapon';
+      inspect.querySelector('.desc').textContent = 'Resume · ' + w.stats.name;
+    }
     this.el.querySelector('[data-act=leave]').style.display = paused ? '' : 'none';
     this.el.querySelectorAll('.btn.play').forEach((b) => (b.style.display = paused ? 'none' : ''));
     this.el.querySelector('#menuSub').textContent = paused ? `PAUSED · ${this.game.mode.name}` : 'IRONLINE DEPOT · SELECT MODE';
@@ -132,12 +142,13 @@ export class Menu {
         status.textContent = 'MOUSE LOCK FAILED · CLICK AGAIN TO RETRY';
         return;
       }
-      if (act !== 'resume') {
+      if (!['resume', 'inspect'].includes(act)) {
         status.textContent = 'PREPARING MATCH…';
         await g.startMatch(act);
       }
       // Esc can release the mouse while the match is still loading.
       if (document.pointerLockElement !== g.canvas) { this.open(true); return; }
+      if (act === 'inspect') g.requestInspect();
       this.close();
       g.paused = false;
     } catch (error) {
@@ -152,7 +163,7 @@ export class Menu {
 
   action(act) {
     const g = this.game;
-    if (NAV.some((entry) => entry.play && entry.act === act) || act === 'resume') return this.play(act);
+    if (NAV.some((entry) => entry.play && entry.act === act) || act === 'resume' || act === 'inspect') return this.play(act);
     if (act === 'leave') {
       g.started = false; g.hud.show(false); g.match.abandon();
       this.open(false);
@@ -210,7 +221,7 @@ export class Menu {
       ${k('Shift', 'Sprint · double-tap tactical sprint · hold breath when scoped')}${k('Space', 'Jump · vault · mantle')}
       ${k('C / Ctrl', 'Crouch · Slide while sprinting')}${k('Z', 'Go prone / get up')}${k('L-Alt', 'Walk quietly')}${k('Q E', 'Lean left / right')}</div>
       <div>${k('R', 'Reload (tactical keeps one chambered)')}${k('B', 'Fire mode')}${k('1 2', 'Primary / secondary (or wheel)')}
-      ${k('V', 'Melee · backstab kills')}${k('G', 'Frag grenade · hold to cook')}${k('I', 'Inspect weapon')}${k('L', 'Toggle laser')}
+      ${k('V', 'Melee · backstab kills')}${k('G', 'Frag grenade · hold to cook')}${k('I', 'Inspect weapon · tap again to lower')}${k('L', 'Toggle laser')}
       ${k('M', 'Hold for the route map')}${k('Tab', 'Scoreboard')}${k('T', 'Gunsmith while dead')}${k('Esc', 'Pause')}</div>
     </div></div>
     <div class="card"><h3>Field notes</h3><div class="notes">
@@ -450,6 +461,7 @@ export class Menu {
     this.el.classList.add('on');
     this.el.classList.remove('paused');
     this.el.querySelector('[data-act=resume]').style.display = 'none';
+    this.el.querySelector('[data-act=inspect]').style.display = 'none';
     this.el.querySelector('[data-act=leave]').style.display = 'none';
     this.el.querySelectorAll('.btn.play').forEach((b) => (b.style.display = ''));
     this.el.querySelectorAll('nav .btn').forEach((b) => b.classList.remove('sel'));

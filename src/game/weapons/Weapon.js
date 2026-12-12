@@ -145,6 +145,10 @@ export class Weapon {
     if (!this.reloadCommitted) { this._setState('idle'); this.emit('reloadEnd', 'cancel'); }
   }
 
+  cancelInspect() {
+    if (this.state === 'inspect') this._setState('idle');
+  }
+
   inspect() {
     if (this.state !== 'idle') return;
     this._setState('inspect', 3.2);
