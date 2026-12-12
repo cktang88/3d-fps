@@ -7,6 +7,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Assets } from '../../src/core/Assets.js';
 import { GunModels } from '../../src/game/weapons/GunModels.js';
+import { CharacterTemplate } from '../../src/game/bots/Character.js';
+import { Match } from '../../src/game/Match.js';
+import { lodStats } from '../../src/render/Lod.js';
 import { Bot } from '../../src/game/bots/Bot.js';
 import { ViewModel } from '../../src/game/weapons/ViewModel.js';
 import { Weapon } from '../../src/game/weapons/Weapon.js';
@@ -268,4 +271,51 @@ test('two stalled metadata requests share one five-second wait', { timeout: 1000
   assert(pending.every(signal => signal.aborted));
   await loading;
   checkRigs();
+});
+
+test('failed optional bot models can recover without cold work on respawn', async t => {
+  // The selected primary is outside the usual bot roster. All optional bot files fail once.
+  const failed = Bot.modelKeys.map(k => 'fp_' + k);
+  const { g, models, calls } = await fixture(t, manifest, failed);
+  await models.load(['awm', 'p226']);
+  const body = k => models.assets.model(k, 'models/characters/' + k + '.glb');
+  g.gunModels = models;
+  g.charTemplate = new CharacterTemplate(await body('soldier'), models, await body('soldier_tac'));
+  g.materials = { applyIndoor() {} };
+  g.viewmodel = new ViewModel(g, models);
+  g.hud.show = g.hud.banner = g.hud.prompt = g.audio.click = () => {};
+  g.settings.loadout = { primary: 'awm', secondary: 'p226', attachments: {} };
+  g.buildLoadout();
+  g.settings.botCount = 1;
+  g.level.spawns = {};
+  g.match = new Match(g);
+  g.match.pickSpawn = () => ({ pos: g.player.position.clone(), yaw: 0 });
+  g.nav = { closest: p => p, addAgent: () => ({ teleport() {} }) };
+  t.mock.method(Bot.prototype, 'pickLoadout', function () { this.weapon = new Weapon('vss', {}, this); });
+  await g._prepareRigs();
+  const warm = lodStats.n;
+  await g.startMatch('tdm');
+  const bot = g.bots[0], fallback = bot.model.weaponObj;
+  assert.ok(fallback && bot.weapon.id === 'vss' && !models.has(['vss']));
+  assert.equal(lodStats.n, warm);
+
+  // A cancelled selection may finish in play. Never promote its cold model on spawn.
+  failed.length = 0;
+  g.settings.loadout.primary = 'vss';
+  const cancelled = g.applyLoadoutChange();
+  g.cancelLoadoutChange();
+  assert.equal(await cancelled, false);
+  await models.ensure(['vss']);
+  g.spawnBot(bot);
+  assert.ok(bot.model.weaponObj === fallback);
+  assert.equal(lodStats.n, warm);
+  g.paused = true;
+  assert.ok(await g.applyLoadoutChange());
+  const prepared = lodStats.n;
+  assert.ok(prepared > warm && bot.model.weaponObj === fallback);
+  g.paused = false;
+  g.spawnBot(bot);
+  assert.ok(bot.model.weaponObj && bot.model.weaponObj !== fallback && bot.weapon.id === 'vss');
+  assert.equal(lodStats.n, prepared);
+  for (const key of Bot.modelKeys) assert.equal(calls.filter(c => c === 'fp_' + key).length, key === 'vss' ? 2 : 1);
 });

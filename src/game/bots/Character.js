@@ -3,6 +3,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { damp, clamp, DEG, smoothstep } from '../../core/MathUtil.js';
 import { MOVE } from '../Player.js';
+import { WEAPONS } from '../weapons/WeaponDefs.js';
 import { POSES, RELOAD_PHASES } from '../weapons/GunModels.js';
 import { G } from '../../core/Physics.js';
 import { rigidLodTemplate, addMergedShadowProxy, simplifyObject, DistanceLod } from '../../render/Lod.js';
@@ -581,12 +582,26 @@ export class CharacterTemplate {
 
     // A respawn can select a model absent from the initial roster. Fill the
     // geometry caches in separate menu tasks without keeping extra actors.
+    this.botProps = new Map();
     for (const key of keys) {
-      const src = this.gunModels.src[key];
-      if (!src) continue;
+      if (!this.gunModels.src[key]) continue;
       await new Promise((resolve) => setTimeout(resolve, 0));
-      makeBotProp(src);
+      this.prepareBotProp(key);
     }
+    // The player's primary may be the only loaded model outside the bot roster.
+    if (!this.botProps.size) {
+      const fallback = Object.values(WEAPONS).find(w => w.slot === 'primary' && this.gunModels.src[w.model]);
+      if (fallback) this.prepareBotProp(fallback.model);
+    }
+  }
+
+  // Publish only prepared visuals. A late download may complete after the menu closed.
+  prepareBotProp(key) {
+    const src = this.gunModels.src[key];
+    if (!this.botProps || !src || this.botProps.get(key)?.src === src) return;
+    makeBotProp(src);
+    const pose = Object.values(WEAPONS).find(w => w.model === key)?.pose;
+    this.botProps.set(key, { src, pose });
   }
 
   instance(team, { player = false } = {}) {
@@ -827,13 +842,16 @@ export class Character {
 
   // ---------------- weapon in hand ----------------
   attachWeapon(bot) {
-    const id = bot.weapon.id;
-    if (this.weaponId === id && this.weaponObj) { this._resetWeaponParent(); return; }
+    const { id, stats } = bot.weapon, props = this.tpl.botProps;
+    // While an optional model is missing, borrow an already prepared visual and its pose.
+    const prop = props?.get(stats.model) ?? props?.values().next().value;
+    const src = props ? prop?.src : this.tpl.gunModels.src[stats.model];
+    if (this.weaponId === id && this._propSource === src && this.weaponObj) { this._resetWeaponParent(); return; }
     if (this.weaponObj) this.weaponObj.parent?.remove(this.weaponObj);
     this.weaponObj = null; this.muzzleObj = null;
     this.weaponId = id;
     this.handOff = null; this._settle = 0;
-    const src = this.tpl.gunModels.src[bot.weapon.stats.model];
+    this._propSource = src;
     if (!src || !this.bones.rHand) return;
     const { gun, srcMag, mag } = makeBotProp(src);
     // Steel-tide rifles are authored ~1.75 units long; 0.47 gives real-world length.
@@ -841,7 +859,7 @@ export class Character {
     const wrap = new THREE.Group();
     wrap.add(gun);
     gun.scale.setScalar(s);
-    const pose = POSES[bot.weapon.stats.pose] || POSES.m4a1;
+    const pose = POSES[prop?.pose ?? stats.pose] || POSES.m4a1;
     const gp = pose.primary, sp = pose.support;
     gun.position.set(-gp[0] * s, -gp[1] * s, -gp[2] * s); // primary grip at the wrap origin
     this.gripLocal.set((sp[0] - gp[0]) * s, (sp[1] - gp[1]) * s, (sp[2] - gp[2]) * s);

@@ -364,6 +364,8 @@ export class Game {
         if (request === this._loadoutRequest) this._loadoutRequest = null;
       }
     }
+    // A manual retry may have restored a missing bot visual. Never simplify on a live frame.
+    if ((!this.started || this.paused) && Bot.modelKeys.includes(need[0])) this.charTemplate?.prepareBotProp?.(need[0]);
     this.buildLoadout();
     prepareLoadout(this).catch(error => console.warn('View shader warmup skipped', error));
     return true;
