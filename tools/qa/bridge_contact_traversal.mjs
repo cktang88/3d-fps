@@ -14,6 +14,10 @@ for (const hz of [30, 60, 120]) {
     assert.ok(run.closestBody.gap >= -0.005 && run.peerGap >= -0.005, label + ' body overlap');
     assert.ok(run.closestEye.gap >= 0.05 && run.flagsRestored, label + ' camera or steering failed');
   }
+  // At 1.2 s the leading bot can see the step early enough to brake.
+  const crossing = bridgeContact({ hz, stepAt: 1.2 });
+  assert(crossing.closestBody.gap >= 0 && crossing.closestEye.gap >= 0.05, hz + ' Hz missed the sidestep');
+  assert(crossing.arrived.every(t => t != null && t < 8), hz + ' Hz failed to resume after braking');
   // Deliberately walk into a passing bot. Body contact is still possible,
   // but neither actor may get stuck and the step must remain under player control.
   const early = bridgeContact({ hz, stepAt: 1.4 });

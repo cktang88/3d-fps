@@ -574,7 +574,11 @@ export class Bot {
     if (Math.abs(dz) < 0.55 || ahead < -0.85 || ahead > 3.65 || (this.moveTarget.z - q.z) * sign < 0.55) return null;
 
     this.game.nav.steerOnBridge(this.agent);
-    const side = q.x - deck.x;
+    // Anticipate a sidestep with room to brake. Once decelerating, keep
+    // following that step instead of swinging back as the gap closes.
+    const canBrake = ahead > 0.55 || Math.abs(this.velocity.z) < 0.96 * this.agent.maxSpeed;
+    const lateral = canBrake ? (player.velocity?.x ?? 0) : 0;
+    const side = q.x - deck.x + clamp(lateral * 0.2, -0.6, 0.6);
     // Ignore tiny grounding corrections at the centre. Keep the chosen side
     // once past the player, even if they start moving across the deck.
     const middle = Math.abs(side) < 0.003;
@@ -612,6 +616,10 @@ export class Bot {
     // motion when moving out of the waiting position into the passing lane.
     const shift = deck.x + away * 0.79 - p.x;
     const speed = ahead > 2 ? 1 : clamp(1.45 - Math.abs(shift) * 2.5, 0.1, 1);
+    // Slow before entering the path of a player stepping into our lane.
+    if (ahead > 0 && ahead < 1.4 && Math.abs(shift) > 0.8 && lateral * (p.x - q.x) > 0.12) {
+      return _v.set(0, 0, -sign * 1.6);
+    }
     return _v.set(clamp(6 * shift, -2.5, 2.5), 0, sign * this.agent.maxSpeed * speed);
   }
 
