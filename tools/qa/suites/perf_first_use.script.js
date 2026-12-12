@@ -10,7 +10,8 @@
   const frames = [], calls = [];
   // Only the opt-in Low job measures GPU passes. Keep the ordinary replay
   // usable as a seeded control by setting firstUse.seed without gpuPasses.
-  const { seed, gpuPasses, moveAt = 4, detail = false } = qa.firstUse ?? {};
+  const { seed, gpuPasses, moveAt = 4, detail = false, particlePools = false } = qa.firstUse ?? {};
+  if (particlePools && !gpuPasses) throw Error('Particle attribution requires gpuPasses');
   if (!Number.isInteger(moveAt) || moveAt < 4 || moveAt > 7) throw Error('Expected a moveAt tick from 4 to 7');
   // gpuPasses + gpuTimers:false keeps identical Perf captures without WebGL timer queries.
   const noTimers = qa.firstUse?.gpuTimers === false;
@@ -190,6 +191,20 @@
     qa.sim(1.1);
     // Suppress automatic game updates while awaiting each browser callback.
     g.update = () => {};
+    // Give the eight AmbParticles meshes unique names for Perf's pass | owner | name keys.
+    // Their emitted calls can differ by camera even when every pool is populated.
+    const poolNames = particlePools && new Map();
+    if (particlePools) {
+      const pools = { fires: ['smoke', 'embers', 'flameP'], battle: ['flashes', 'tracers', 'fireballs', 'blasts', 'smoke'] };
+      for (const [owner, keys] of Object.entries(pools)) for (const key of keys) {
+        const mesh = g.ambience?.[owner]?.[key]?.mesh;
+        const name = '__qaParticle.' + mesh?.id;
+        if (!mesh || poolNames.has(name)) throw Error('Missing or duplicate particle mesh ' + owner + '.' + key);
+        preserve(mesh, 'name');
+        mesh.name = name;
+        poolNames.set(name, owner + '.' + key);
+      }
+    }
     // Opt-in count of submitted buffer updates. Ignore work between steps,
     // including the extra settling updates before the second trip.
     const buffers = qa.firstUse?.buffers ? { calls: 0, bytes: 0 } : null;
@@ -242,7 +257,7 @@
       let capture;
       if (sample) {
         if (perf._waiters.length || timer?.enabled) throw Error('GPU pass capture overlap');
-        capture = perf.capture({ detail });
+        capture = perf.capture({ detail: detail || particlePools });
         waiter = perf._waiters.at(-1);
         if (timer) timer.enabled = true;
       }
@@ -274,6 +289,15 @@
         if (detail) frames.at(-1).objects = objects;
         frames.at(-1).passCounts = Object.fromEntries(Object.entries({ ...passes, shadow })
           .map(([name, { calls, tris }]) => [name, { calls, tris }]));
+        if (particlePools) {
+          const byPass = Object.fromEntries(Object.keys(frames.at(-1).passCounts).map(pass => [pass, {}]));
+          for (const [tag, draw] of Object.entries(objects)) {
+            const [pass, , name] = tag.split(' | ');
+            const id = poolNames.get(name);
+            if (id && draw.calls > 0) byPass[pass][id] = draw;
+          }
+          frames.at(-1).particlePools = byPass;
+        }
         if (qa.firstUse.timeline) {
           const { position: { x, y, z }, yaw, pitch } = g.player;
           frames.at(-1).pose = { x, y, z, yaw, pitch, fov: g.renderer.camera.fov };

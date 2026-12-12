@@ -66,10 +66,12 @@ For the Low turn replay with seed 11245 and the first camera move at update 7, s
 It disables GPU timer queries and counts `bufferSubData` calls and bytes for 48 steps.
 Compare the whole opening interval (updates 3–13) and its repeat (27–37).
 Match the roster and poses. Ambient effects can differ because initialization
-precedes the match seed. The buffer job reports aggregate pass counts. To verify
-which particle groups were submitted, run a separate instrumented copy. Set
-`window.__qa.firstUse.detail = true` and give each pool mesh a unique `name`
-in the setup script. Read `frames[i].objects` for the captured intervals.
+precedes the match seed. For per-camera attribution, run
+`node tools/qa/submit.mjs perf tools/qa/suites/perf_first_use_particles.json`.
+Compare `data.script.frames[i].particlePools` on 0–13 and 24–37. A missing
+`pip_scope` means the pass did not run. An empty object means it ran
+without submitting ambient particle pools. The extra per-object tracking
+adds CPU work. Use the buffer job for timing comparisons.
 
 To compare empty-batch handling in the Low scope view, submit
 `node tools/qa/submit.mjs perf tools/qa/suites/perf_scope_batches.json`.
