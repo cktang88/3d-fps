@@ -605,7 +605,7 @@ export class Player {
           recovered = true;
         }
       }
-      const st = !recovered && this._tryStep(desired, m);
+      const st = !recovered && this._tryStep(desired, m, vx * vx + vz * vz < 1e-4);
       if (st) { m.x = st.x; m.y = st.y; m.z = st.z; this.grounded = stepped = true; }
     }
 
@@ -677,7 +677,7 @@ export class Player {
   }
 
   /** Up/across/down step probe. Returns the total displacement or null if it doesn't help. */
-  _tryStep(desired, base) {
+  _tryStep(desired, base, headOn) {
     const filter = groups(0xffff, G.WORLD), flags = this.R.QueryFilterFlags.EXCLUDE_SENSORS;
     const k = this.kcc, c = this.collider;
     const p0 = this.position, cy = p0.y + this.height / 2;
@@ -704,13 +704,21 @@ export class Player {
     if (!grounded || rise < 0.02 || rise > MOVE.stepHeight + 0.01) return null;
     // The downward sweep can slide off a box lip. At the original X/Z
     // use the first contact height, only if the raised capsule cleared it.
-    if (down.x ** 2 + down.z ** 2 > SKIN_WIDTH ** 2) {
+    const slid = down.x ** 2 + down.z ** 2 > SKIN_WIDTH ** 2;
+    let unsupportedLip = false;
+    if (slid || (headOn && this.wasGrounded && this.grounded && rise > MOVE.stepHeight / 2)) {
       const lip = k.computedCollision(0, this.kccContact);
       if (lip?.normal1.y > 0 && lip.collider?.shapeType() === this.R.ShapeType.Cuboid) {
-        // Allow 5 mm for skin compression at the step limit, but reject taller lips.
-        if (lip.witness1.y > p0.y + up - SKIN_WIDTH + 0.005) return null;
-        const contactRise = up + lip.translationDeltaApplied.y;
-        if (contactRise > rise && contactRise <= up) rise = contactRise;
+        // Keep small downward settling on the grounded approach. Otherwise
+        // a transient gap under the feet increases the available step height.
+        const settle = !slid && base.y >= -SKIN_WIDTH ? Math.min(base.y, 0) : 0;
+        if (lip.witness1.y > p0.y + settle + up - SKIN_WIDTH + 0.005) {
+          if (slid) return null;
+          unsupportedLip = lip.normal1.y < WALKABLE_NORMAL_Y;
+        } else if (slid) {
+          const contactRise = up + lip.translationDeltaApplied.y;
+          if (contactRise > rise && contactRise <= up) rise = contactRise;
+        }
       }
     }
     // Must land on a walkable tread.
@@ -718,7 +726,7 @@ export class Player {
     const gh = this.phys.raycast(_w, DOWN, 0.4, G.WORLD);
     // The across sweep can auto-step a second crate. If the original
     // endpoint has no tread below it, dropping that lift may enter the crate.
-    if (gh ? gh.normal.y < 0.7 : acrossY > SKIN_WIDTH) return null;
+    if (gh ? gh.normal.y < 0.7 : unsupportedLip || acrossY > SKIN_WIDTH) return null;
     this.velocity.y = Math.min(this.velocity.y, 0);
     return { x: ax, y: rise, z: az };
   }
