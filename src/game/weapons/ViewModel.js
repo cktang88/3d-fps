@@ -824,7 +824,9 @@ export class ViewModel {
       if (authored && pose.duration && !this.game.paused) {
         pose.progress = Math.min(1, pose.progress + dt / pose.duration);
         pose.exit = Math.min(1, pose.exit + dt / (this._holster?.dur ?? HOLSTER_TIME));
-        pose.fade = smoothstep(pose.exit);
+        // Lower a close-up primary before bringing its support hand back to the grip.
+        const lower = this._holster?.fromReload && !rig.sidearm;
+        pose.fade = smoothstep(lower ? pose.exit * pose.exit : pose.exit);
       }
       // Restore props before the normal grip is solved, including the first frame back at ADS.
       if (!authored || !pose.duration || pose.progress >= 1 || pose.exit >= 1) this.endReload(rig);
@@ -993,8 +995,9 @@ export class ViewModel {
       pos.z += 0.025 * k; rot.x += 0.05 * k; rot.z += 0.04 * k;
     }
     this._applyThrowHand(rig);
-    // Holster: drop and roll out of frame (ease-in, so it leaves with intent).
-    if (this.holsterK > 0 && !tpl) {
+    // Use the compact lowering arc for interrupted reloads too. The template's
+    // camera-space sweep would pull the already tilted rig through the camera.
+    if (this.holsterK > 0 && (!tpl || this._holster?.fromReload)) {
       const k = this.holsterK * this.holsterK;
       pos.y -= 0.3 * k; pos.x += 0.05 * k; pos.z += 0.04 * k;
       rot.x -= 0.75 * k; rot.z += 0.4 * k; rot.y += 0.15 * k;
@@ -1199,11 +1202,7 @@ export class ViewModel {
     this.fireClipT = (this.fireClipT ?? 99) + dt;
     if (this.fireClipT < A.dur('Fire')) blend('Fire', 'FireAimed', this.fireClipT, 1);
     if (this.equipT < 1) blend('Equip', null, A.at('Equip', this.equipT), 1);
-    if (this.holsterK > 0) {
-      // Start gently when the support hand is already moving through a reload.
-      const u = this._holster?.fromReload ? smoothstep(this.holsterK) : this.holsterK;
-      blend('Holster', null, A.at('Holster', u), 1);
-    }
+    if (this.holsterK > 0 && !this._holster?.fromReload) blend('Holster', null, A.at('Holster', this.holsterK), 1);
     // root := acc * root (camera space)
     rig.root.position.applyQuaternion(acc.q).add(acc.p);
     rig.root.quaternion.premultiply(acc.q);

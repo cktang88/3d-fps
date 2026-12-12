@@ -145,10 +145,13 @@ function glovePositions(view) {
   return projected;
 }
 
-function medianStep(before, after) {
+function medianStep(before, after, exiting = false) {
   const offsets = [];
   before.forEach((p, i) => { if (after[i]) offsets.push(p.distanceTo(after[i])); });
-  assert(offsets.length > 500, 'insufficient glove vertices in both frames');
+  // Near the bottom edge the shared sample disappears. The exit replay also
+  // checks the change in visible vertex count so a one-frame wipe cannot pass.
+  if (exiting && offsets.length <= 250) return 0;
+  if (!exiting) assert(offsets.length > 500, 'insufficient glove vertices in both frames');
   offsets.sort((a, b) => a - b);
   return offsets[offsets.length >> 1];
 }
@@ -228,4 +231,43 @@ for (const hz of [30, 60, 120]) for (const slot of [0, 1]) {
   assert.equal(w.state, 'idle');
   checkGrip(); // include the exact first frame after a completed reload
   console.log(label, 'projected glove movement at reload start / cancel', start.toFixed(1), cancel.toFixed(1), 'px at 640×360');
+}
+
+// Interrupt at the closest point of the primary's carry arc. Following the
+// entire exit catches a sweep through the camera 50–67 ms after a smooth start.
+for (const hz of [60, 120, 240]) {
+  const { g, equip, tap } = live;
+  const view = g.viewmodel, w = equip(0), dt = 1 / hz;
+  for (let i = 0; i < 90; i++) g.update(1 / 60);
+  w.ammo = w.stats.mag - 1;
+  tap('KeyR'); g.update(dt);
+  assert.equal(w.state, 'reload');
+  const remaining = 0.46 * w.stateDur - w.stateTime, steps = Math.ceil(remaining * hz);
+  for (let i = 0; i < steps; i++) g.update(remaining / steps);
+  function sample() {
+    view.viewCam.updateMatrixWorld(true);
+    view.rig.fp.mesh.skeleton.update();
+    return glovePositions(view);
+  }
+  let last = sample(), peak = 0;
+  const initial = last.filter(Boolean).length;
+  assert(initial > 1000, 'close-up glove missing before switch');
+  let visible = initial;
+  tap('Digit2');
+  for (let i = 1; i <= Math.ceil(0.17 * hz); i++) {
+    g.update(dt);
+    if (g.slot !== 0) break;
+    const now = sample(), count = now.filter(Boolean).length;
+    const label = `${hz} Hz switch at ${Math.round(i * dt * 1000)} ms`;
+    const step = medianStep(last, now, true);
+    assert(step < 3200 * dt, label + ' glove jumped ' + step.toFixed(1) + ' px');
+    assert(Math.abs(count - visible) < initial * 36 * dt, label + ' glove vanished abruptly');
+    if (i * dt < 0.06) assert(count > initial / 2, label + ' glove left the frame too early');
+    peak = Math.max(peak, step);
+    last = now;
+    visible = count;
+  }
+  assert.equal(g.slot, 1);
+  assert(visible < initial * 0.05, 'glove still visible at slot handoff');
+  console.log(hz, 'Hz peak glove movement through close-up switch', peak.toFixed(1), 'px at 640×360');
 }
