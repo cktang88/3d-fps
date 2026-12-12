@@ -67,7 +67,10 @@ export class Bot {
     this.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     this.memory = new Map(); // actor -> record
     // A one-shot directional cue can interrupt a look without cancelling a route.
-    this.attention = { point: new THREE.Vector3(), source: null, until: -1, weight: 0, at: 0 };
+    this.attention = {
+      point: new THREE.Vector3(), bearing: new THREE.Vector3(), loss: false,
+      source: null, until: -1, weight: 0, at: 0,
+    };
     this.target = null;
     this.goal = 'patrol';
     this.goalTimer = 0;
@@ -123,6 +126,7 @@ export class Bot {
     this.alive = true;
     this.memory.clear();
     this.attention.until = -1;
+    this.attention.loss = false;
     this.attention.source = this.lastAttacker = null;
     this.lastHitTime = -9;
     this.lastFiredTime = undefined;
@@ -240,16 +244,22 @@ export class Bot {
 
   // The reaction delay is paid once per glance. Repeated sounds from the
   // same place extend it without postponing it or snapping the bot around.
-  _notice(point, source, weight) {
+  _notice(point, source, weight, loss = false) {
     const cue = this.attention, now = this.game.time;
     const active = cue.until > now;
+    // Each loss is a distinct event, even when both cues are anonymous.
+    const repeat = active && !loss && !cue.loss && source === cue.source;
     if (active && cue.weight > weight) return;
-    if (active && source !== cue.source && weight === cue.weight && now < cue.at + 0.45) return;
-    const start = now + this.diff.reaction[0] * (weight >= 4 ? 0.18 : 0.32);
-    cue.at = active && source === cue.source ? Math.min(cue.at, start) : start;
+    if (active && !repeat && weight === cue.weight && now < cue.at + 0.45) return;
+    const reaction = loss ? this._rollReaction() : this.diff.reaction[0];
+    const start = now + reaction * (weight >= 4 ? 0.18 : 0.32);
+    cue.at = repeat ? Math.min(cue.at, start) : start;
     cue.source = source;
     cue.point.copy(point);
     cue.point.y += 1.32;
+    cue.loss = loss;
+    // Keep the initial glance direction even when the route passes the fallen ally.
+    if (loss) cue.bearing.subVectors(cue.point, this.eye);
     cue.weight = weight;
     // Enough time to turn from a rear cue even at recruit difficulty.
     cue.until = now + 180 / this.diff.turn + 0.85;
@@ -259,7 +269,7 @@ export class Bot {
   noticeLoss(pos, report, witnessed) {
     if (!this.alive) return;
     // A nearby cry draws attention to the teammate, never to an unseen killer.
-    this._notice(report || pos, null, report ? 3.5 : witnessed ? 2.5 : 2);
+    this._notice(report || pos, null, report ? 3.5 : witnessed ? 2.5 : 2, true);
   }
 
   hear(actor, pos, kind = 'shot', radius = Infinity) {
@@ -720,7 +730,7 @@ export class Bot {
     // can alternate sides frame to frame, especially as the crowd comes to a stop.
     if (!lookAt && this.velocity.lengthSq() > 0.5 * 0.5) lookAt = this.eye.add(this.velocity);
     if (lookAt) {
-      const dir = lookAt.clone().sub(this.eye);
+      const dir = alert && cue.loss ? cue.bearing : lookAt.clone().sub(this.eye);
       const ty = Math.atan2(-dir.x, -dir.z);
       const tp = Math.atan2(dir.y, Math.hypot(dir.x, dir.z));
       const maxTurn = this.diff.turn * DEG * dt;

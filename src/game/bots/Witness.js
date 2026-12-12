@@ -17,6 +17,7 @@ export function notifyAllyLoss(game, victim) {
   if (!game.mode.teams) return;
   const pos = victim.position, sighting = recentSighting(victim, game.time);
   const center = victim.center, head = victim.head;
+  let nearest = null, best = Infinity;
   for (const bot of game.bots) {
     if (!bot.alive || bot === victim || bot.team !== victim.team) continue;
     const d2 = bot.position.distanceToSquared(pos);
@@ -30,6 +31,12 @@ export function notifyAllyLoss(game, victim) {
     const clear = game.physics.lineOfSight(eye, center) || game.physics.lineOfSight(eye, head);
     const witnessed = facing && clear;
     if (!witnessed && d2 > (clear ? EARSHOT : MUFFLED) ** 2) continue;
-    bot.noticeLoss(pos.clone(), witnessed && sighting ? sighting.clone() : null, witnessed);
+    // Keep one recipient for the sighting. Everyone else reacts to the loss itself.
+    if (witnessed && sighting && d2 < best) {
+      nearest?.noticeLoss(pos.clone(), null, true);
+      nearest = bot;
+      best = d2;
+    } else bot.noticeLoss(pos.clone(), null, witnessed);
   }
+  nearest?.noticeLoss(pos.clone(), sighting.clone(), true);
 }
