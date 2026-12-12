@@ -43,3 +43,26 @@ test('an endpoint tie still goes through the world query', async t => {
   assert.equal(culler._blocked(eye, end), expected);
   assert.equal(cast.mock.callCount(), 3);
 });
+
+test('body samples follow height and facing and stop on the first clear point', async t => {
+  const { culler, bot, mesh } = await fixture(t);
+  const samples = [];
+  let clearAt = Infinity;
+  culler._blocked = (_, p) => {
+    samples.push(p.toArray().map(n => +n.toFixed(4)));
+    return samples.length !== clearAt;
+  };
+  culler.update();
+  assert.deepEqual(samples, [
+    [0, 1.72, -6], [0, 1.248, -6], [0.38, 1.152, -6], [-0.38, 1.152, -6], [0, 0.8, -6], [0, 0.352, -6],
+  ]);
+  culler.update();
+  assert(!mesh.visible);
+  bot.position.set(6, 2, 0);
+  bot.head.set(6, 3, 0);
+  samples.length = 0;
+  clearAt = 3;
+  culler.update();
+  assert.deepEqual(samples, [[6, 3.12, 0], [6, 2.78, 0], [6, 2.72, 0.38]]);
+  assert(mesh.visible);
+});

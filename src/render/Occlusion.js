@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { G, groups } from '../core/Physics.js';
 
+// Side offset, fraction of head height and extra height. Keep the head first
+// so a clear sample can end the test without preparing any other points.
+const SAMPLES = [[0, 1, 0.12], [0, 0.78, 0], [1, 0.72, 0], [-1, 0.72, 0], [0, 0.5, 0], [0, 0.22, 0]];
+
 /**
  * Conservative occlusion culling for bots (perf, docs/PERF.md). A bot's ~15 draw calls are skipped when the
  * level geometry fully hides it from the camera. Up to 6 rays per test go from the eye to sample points on the body
@@ -15,6 +19,7 @@ export class BotOcclusion {
     this.enabled = true;
     this._occ = new Map(); // collider handle -> is occluder
     this._ray = null;
+    this._filter = c => this._isOccluder(c);
     this._blocker = null;
     this._o = new THREE.Vector3(); this._d = new THREE.Vector3(); this._p = new THREE.Vector3(); this._r = new THREE.Vector3();
     this.hiddenCount = 0;
@@ -46,7 +51,7 @@ export class BotOcclusion {
       const t = this._blocker.castRay(this._ray, limit, true);
       if (t >= 0 && t < limit) return true;
     }
-    const hit = ph.world.castRay(this._ray, limit, true, undefined, groups(0xffff, G.WORLD), undefined, undefined, (c) => this._isOccluder(c));
+    const hit = ph.world.castRay(this._ray, limit, true, undefined, groups(0xffff, G.WORLD), undefined, undefined, this._filter);
     this._blocker = hit?.collider;
     return !!hit;
   }
@@ -74,27 +79,27 @@ export class BotOcclusion {
     // Amortised: visible bots are re-tested every 2nd frame (alternating halves; hiding late is harmless), hidden
     // bots every frame (so a bot coming round a corner is never drawn late).
     this._tick = (this._tick || 0) + 1;
-    g.bots.forEach((b, i) => {
-      const m = b.model;
-      if (!m?.root) return;
-      if (!this.enabled || !b.alive || !m.root.visible) { this._setHidden(b, false); m._occFrames = 0; return; }
-      if (((i + this._tick) & 1) && !m._occHidden && m._occFrames !== undefined) return;
+    for (let i = 0; i < g.bots.length; i++) {
+      const b = g.bots[i], m = b?.model;
+      if (!m?.root) continue;
+      if (!this.enabled || !b.alive || !m.root.visible) { this._setHidden(b, false); m._occFrames = 0; continue; }
+      if (((i + this._tick) & 1) && !m._occHidden && m._occFrames !== undefined) continue;
       // Right vector perpendicular to the view ray, for the shoulder samples.
       const base = b.position, top = b.head.y - base.y;
       const r = this._r.subVectors(base, eye).setY(0);
       if (r.lengthSq() < 1e-6) r.set(1, 0, 0); else r.normalize();
       r.set(-r.z, 0, r.x).multiplyScalar(0.38);
-      const pts = [[0, top + 0.12], [0, top * 0.78], [1, top * 0.72], [-1, top * 0.72], [0, top * 0.5], [0, top * 0.22]];
       let allBlocked = true;
       this._blocker = null;
-      for (const [s, y] of pts) {
+      for (let j = 0; j < SAMPLES.length; j++) {
+        const sample = SAMPLES[j], s = sample[0], y = top * sample[1] + sample[2];
         const p = this._p.set(base.x + r.x * s, base.y + y, base.z + r.z * s);
         if (!this._blocked(eye, p)) { allBlocked = false; break; }
       }
       m._occFrames = allBlocked ? (m._occFrames || 0) + 1 : 0;
       this._setHidden(b, m._occFrames >= 2);
       if (m._occHidden) hidden++;
-    });
+    }
     this.hiddenCount = hidden;
   }
 }
