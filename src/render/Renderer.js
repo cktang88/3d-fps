@@ -282,6 +282,8 @@ class ViewModelPass extends RenderPass {
     const foreground = 0.56;
     this.fullscreenMaterial.uniforms.depthMap.value.set(scale, av - aw * scale, av * (1 - view.near / foreground));
     this.screen.visible = !!this.getDepthTexture();
+    // The first opaque triangle writes every depth pixel with AlwaysDepth.
+    this.clearPass.enabled = !this.screen.visible;
   }
 }
 
@@ -411,7 +413,7 @@ export class Renderer {
       if (!will || !t.on) return origSm(...a);
       t.push('shadow_map'); try { return origSm(...a); } finally { t.pop(); }
     };
-    // Renders outside the composer (viewmodel update: scope PiP, light-probe face, viewmodel sun shadow).
+    // Renders outside the composer (scope PiP and light-probe faces).
     const origRender = r.render.bind(r);
     r.render = (scene, camera) => {
       if (!t.on || t.stack.length) return origRender(scene, camera);
@@ -680,12 +682,14 @@ export class Renderer {
     this.vignette.darkness = 0.3 + this.ads * 0.12 + lowHealth * 0.35 + this.damagePulse * 0.25;
     this.grade.uniforms.get('saturation').value = 0.92 - lowHealth * 0.55;
     this._updateSun();
-    // Perf: shadow maps render exactly once per frame (in the world pass). With autoUpdate every
+    // Refresh world shadows once per frame in the world pass. With autoUpdate every
     // renderer.render(scene) re-rendered them — N8AO's two transparency passes and the PiP scope included.
     const sm = this.renderer.shadowMap;
     sm.autoUpdate = !!window.__perfLegacy; // QA A/B switch (docs/PERF.md)
     sm.needsUpdate = true;
-    // The model-only shadow render outside the composer has no current world depth.
+    // A solid background already clears both buffers in WebGLBackground.
+    this.worldPass.clearPass.enabled = !(this.scene.background?.isColor &&
+      this.renderer.autoClearColor && this.renderer.autoClearDepth);
     this.viewPass.prepareDepth(this.camera);
     try { this.composer.render(dt); } finally { this.viewPass.screen.visible = false; }
     this.lastFrameCalls = this.renderer.info.render.calls; // HUD updates before the next frame finishes.

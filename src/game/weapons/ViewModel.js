@@ -183,7 +183,11 @@ export class ViewModel {
       Object.assign(sh.camera, { left: -0.75, right: 0.75, top: 0.75, bottom: -0.75, near: 0.05, far: 4 });
       sh.camera.updateProjectionMatrix();
       sh.bias = -0.0004; sh.normalBias = 0.012; sh.radius = 2.5;
-      this._shadowRT = new THREE.WebGLRenderTarget(1, 1);
+      // Both the composer and the output-resolution pass render this scene. Request
+      // the map just before Three collects the lights, without a second model draw.
+      s.onBeforeRender = (renderer) => {
+        if (this.vmSun.castShadow && this.holder.visible) renderer.shadowMap.needsUpdate = true;
+      };
     }
     // Ambient: hemisphere until the local light probe has data, then the probe takes over.
     this.vmHemi = new THREE.HemisphereLight(0xbcc8d6, 0x4a4036, 0.35);
@@ -1753,14 +1757,14 @@ export class ViewModel {
     this.vmSun.position.copy(this.vmSunTarget.position).addScaledVector(sunV, 2);
     this.vmSun.color.copy(lvl.sun.color);
     this.vmSun.intensity = Math.min(lvl.sun.intensity, 4) * 0.85 * this._sunK;
-    this.vmSun.castShadow = !!this._shadowRT && this.vmShadowOn !== false && this._sunK > 0.15;
+    this.vmSun.castShadow = this.vmShadowOn !== false && this._sunK > 0.15;
 
     // ---- IBL: the sky env map is world-oriented; the view scene lives in camera space.
     this.viewScene.environmentRotation.setFromQuaternion(camQi);
 
     // ---- Local light probe (round-robin cube faces + async SH readback).
-    // Offscreen passes (probe face, viewmodel shadow) run at most once per presented frame. When the main render is
-    // skipped (QA fast-sim steps, a stalled tab) they would otherwise pile up: 21 probe faces in one 1.4 s __qa.sim
+    // Limit offscreen probe work to one face per presented frame. Skipped renders (QA fast-sim steps
+    // or a stalled tab) could otherwise accumulate work: 21 probe faces in one 1.4 s __qa.sim
     // were read back as a 1,160-call "spike" on the first frame after a weapon swap.
     const skip = !!window.__qaSkipRender || !this._presented;
     if (!skip && this.probeRT && this.probeEvery > 0) this._updateProbe(r, eye, dt);
@@ -1812,20 +1816,12 @@ export class ViewModel {
     }
     this.vmAccent.intensity = acc;
 
-    // ---- Viewmodel-only shadow map: the composer renders shadows once per frame for the world
-    // scene and skips them for the view pass, so render this one light's map here.
-    if (this.vmSun.castShadow && !skip && rig) {
-      if (this._shadowRig !== rig) {
-        this._shadowRig = rig;
-        rig.root.traverse((o) => { if (o.isMesh) { const basic = o.material?.isMeshBasicMaterial || o.material?.transparent; o.castShadow = !basic; o.receiveShadow = !basic; } });
-        this.reloadArms?.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-      }
-      const sm = r.shadowMap, au = sm.autoUpdate, nu = sm.needsUpdate, prevT = r.getRenderTarget();
-      sm.autoUpdate = false; sm.needsUpdate = true;
-      r.setRenderTarget(this._shadowRT);
-      r.render(this.viewScene, this.viewCam);
-      r.setRenderTarget(prevT);
-      sm.autoUpdate = au; sm.needsUpdate = nu;
+    if (this.vmSun.castShadow && rig && this._shadowRig !== rig) {
+      this._shadowRig = rig;
+      rig.root.traverse((o) => {
+        if (o.isMesh) o.castShadow = o.receiveShadow = !(o.material?.isMeshBasicMaterial || o.material?.transparent);
+      });
+      this.reloadArms?.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
     }
     this._offFrame = r.info.render.frame;
   }

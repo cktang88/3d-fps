@@ -297,7 +297,7 @@ export class FsrPass extends Pass {
       r.setRenderTarget(rt);
       r.setClearColor(0x000000, 0); r.clear(true, true, false);
       r.autoClear = false;
-      // Like RenderPass.skipShadowMapUpdate: the viewmodel's own shadow map is rendered by ViewModel.update.
+      // Only the view scene can request its own sun map through Scene.onBeforeRender.
       const sm = r.shadowMap, au = sm.autoUpdate, nu = sm.needsUpdate;
       sm.autoUpdate = false; sm.needsUpdate = false;
       r.render(vm.scene, vm.camera);

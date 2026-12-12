@@ -1,0 +1,6 @@
+{
+  "tag": "view_pass",
+  "w": 320, "h": 180, "match": "tdm", "fresh": true,
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "scriptFile": "tools/qa/suites/view_pass.script.js"
+}
