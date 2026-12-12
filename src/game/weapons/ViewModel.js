@@ -5,7 +5,7 @@ import { skipEmptyBatches } from '../../render/BatchDraws.js';
 import { keepOriginalMaps } from '../../render/BotTextures.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GunModels, POSES, RELOAD_PHASES, M, vmTune, VM_TUNE } from './GunModels.js';
-import { FPArms, FP_K, FP_TUNE } from './FPRig.js';
+import { FPArms, FP_K, FP_TUNE, alignEffectOrigin, measureEffectOrigin } from './FPRig.js';
 import { alignCarry, poseCarryFingers } from './CarryPose.js';
 import { alignContact } from './ContactPose.js';
 import { fitLongGrip, fitM24Grip, followRaisedPalm, turnSleeve, openLongThumb, prepareLongTransfer } from './LongGrip.js';
@@ -491,31 +491,48 @@ export class ViewModel {
       gun.add(muzzleTip);
     }
     if (authoredSup) { authoredSup.visible = att.muzzle === 'suppressor'; if (tune.supOffset) authoredSup.position.add(V(tune.supOffset)); }
-    if (authoredMuzzleDev) authoredMuzzleDev.visible = !att.muzzle || att.muzzle !== 'suppressor';
+    if (authoredMuzzleDev) authoredMuzzleDev.visible = !att.muzzle || att.muzzle === 'flashhider';
     if (authoredForegrip) authoredForegrip.visible = att.underbarrel === 'vgrip';
     if (authoredOptic) authoredOptic.visible = false;
     if (tune.muzzle) muzzleTip.position.copy(V(tune.muzzle)).applyMatrix4(new THREE.Matrix4().copy(muzzleTip.parent.matrixWorld).invert().multiply(root.matrixWorld));
     gun.updateMatrixWorld(true);
-    rig.boreY = tune.boreY ?? muzzleTip.getWorldPosition(new THREE.Vector3()).applyMatrix4(new THREE.Matrix4().copy(root.matrixWorld).invert()).y;
-    let tip = muzzleTip;
-    if (att.muzzle === 'suppressor') {
-      if (authoredSup) tip = find(authoredSup, 'SuppressorTip') || tip;
-      else {
-        const sup = GunModels.suppressor(sidearm ? 0.2 : 0.32, sidearm ? 0.026 : 0.036);
-        sup.scale.setScalar(sidearm ? 1 : (tune.opticScale ?? 0.72) / 0.72);
-        sup.position.copy(muzzleTip.position);
-        muzzleTip.parent.add(generated(sup));
-        tip = find(sup, 'tip');
-      }
-    } else if (att.muzzle && !(authoredMuzzleDev && att.muzzle === 'flashhider')) {
-      const md = GunModels.muzzleDevice(att.muzzle, sidearm ? 0.016 : 0.022);
-      md.scale.setScalar(sidearm ? 1 : (tune.opticScale ?? 0.72) / 0.72);
-      md.position.copy(muzzleTip.position);
-      muzzleTip.parent.add(generated(md));
-      if (authoredMuzzleDev) authoredMuzzleDev.visible = false;
-      tip = find(md, 'tip');
+    const socket = root.worldToLocal(muzzleTip.getWorldPosition(new THREE.Vector3()));
+    rig.boreY = tune.boreY ?? socket.y;
+    // Keep the exported marker for framing. A legacy marker can belong to
+    // the hidden part we just replaced, so use the visible model as parent.
+    if (fp) alignEffectOrigin(modelKey, socket);
+    else measureEffectOrigin(root, gun, socket);
+    const mount = fp ? muzzleTip : gun;
+    muzzleTip = new THREE.Object3D();
+    muzzleTip.position.copy(mount.worldToLocal(root.localToWorld(socket)));
+    mount.add(muzzleTip);
+    // Build outward in order so an optional piece starts at the end of the
+    // extended model. Each child inherits its parent's orientation and scale.
+    if (s.rpkScale) {
+      const length = 0.22;
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, length, 12), M('darkSteel'));
+      sleeve.name = 'ExtendedSleeve';
+      sleeve.rotation.x = Math.PI / 2;
+      sleeve.position.z = -length / 2;
+      const end = new THREE.Object3D();
+      end.position.z = -length;
+      muzzleTip.add(generated(sleeve), end);
+      muzzleTip = end;
     }
-    rig.muzzle = tip;
+    if (att.muzzle && !authoredSup?.visible && !authoredMuzzleDev?.visible) {
+      const part = att.muzzle === 'suppressor'
+        ? GunModels.suppressor(sidearm ? 0.2 : 0.32, sidearm ? 0.026 : 0.036)
+        : GunModels.muzzleDevice(att.muzzle, sidearm ? 0.016 : 0.022);
+      part.name = 'EndAccessory';
+      const end = find(part, 'tip');
+      // The factory marker can extend beyond its mesh. Measure in the
+      // unscaled part's frame once, before attaching it to the rig.
+      end.position.z = new THREE.Box3().setFromObject(part, true).min.z;
+      part.scale.setScalar(sidearm ? 1 : (tune.opticScale ?? 0.72) / 0.72);
+      muzzleTip.add(generated(part));
+      muzzleTip = end;
+    }
+    rig.muzzle = muzzleTip;
     // Under-barrel.
     const support = V(pose.support);
     // Attachments are modelled at the steel-tide (~1.7x) scale; the M4 asset is larger, AK/MP5 smaller.
@@ -553,15 +570,6 @@ export class ViewModel {
       rig.magazine.traverse((o) => { if (o.isMesh) o.visible = false; });
       rig.magazine.add(generated(GunModels.drum()));
       if (rig.spare) { rig.spare.traverse((o) => { if (o.isMesh) o.visible = false; }); rig.spare.add(generated(GunModels.drum())); }
-    }
-    if (s.rpkScale) {
-      // Heavier barrel: extend handguard region visually with a longer barrel sleeve.
-      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.22, 12), M('darkSteel'));
-      rig.owned.add(sleeve.geometry);
-      sleeve.rotation.x = Math.PI / 2;
-      sleeve.position.copy(muzzleTip.position).add(new THREE.Vector3(0, 0, -0.11));
-      muzzleTip.parent.add(sleeve);
-      if (!att.muzzle) { const t2 = new THREE.Object3D(); t2.position.copy(muzzleTip.position).add(new THREE.Vector3(0, 0, -0.22)); muzzleTip.parent.add(t2); rig.muzzle = t2; }
     }
     if (att.magazine === 'extmag' && rig.magazine && !s.drum) {
       rig.magazine.children.forEach((c) => { if (c.isMesh) c.scale.y *= 1.3; });
@@ -962,7 +970,7 @@ export class ViewModel {
     if (!s.suppressed) {
       const fl = clamp(s.flash ?? 1, 0.55, 1.5);
       this.flash.start(fl * (rig.sidearm ? 0.75 : 1) * (s.pellets > 1 ? 1.35 : 1),
-        this.game.settings.reduceMotion ? 0 : this.adsBlend, !!rig.aim.glass);
+        this.game.settings.reduceMotion ? 0 : this.adsBlend, !!rig.aim.glass, s.att.muzzle);
     }
     // Slide / bolt carrier cycles (pistol slides run longer so every shot reads: fast back, slower return).
     if (rig.charging && (rig.sidearm || s.closedBolt)) this.slideT = rig.sidearm ? 0.11 : 0.06;

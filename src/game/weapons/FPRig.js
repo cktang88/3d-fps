@@ -13,6 +13,42 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 export const FP_K = 2;
 export const FP_IDS = ['m4a1', 'ak47', 'scarl', 'mp5a5', 'vss', 'm24', 'awm', 'shotgun', 'p226', 'm1911'];
 
+// Centers of visible end rings on the shipped meshes, in WeaponRoot space.
+// Some exported markers include a neighboring detail in their bounds.
+const endRingY = {
+  ak47: 0.0045, mp5a5: 0.06863, vss: 0.03623, shotgun: 0.12211,
+  p226: 0.10945, m1911: 0.1015,
+};
+
+export function alignEffectOrigin(modelKey, point) {
+  if (endRingY[modelKey] !== undefined) point.y = endRingY[modelKey];
+  if (modelKey === 'mp5a5') point.z = -0.67959;
+  return point;
+}
+
+// Legacy art uses different transforms and may have no marker at all.
+// Measure only visible vertices in the requested frame, once at assembly.
+export function measureEffectOrigin(root, model, target, depth = 0.001) {
+  root.updateWorldMatrix(true, true);
+  const inverse = root.matrixWorld.clone().invert();
+  const matrix = new THREE.Matrix4(), p = new THREE.Vector3(), rim = new THREE.Box3();
+  let z = Infinity;
+  for (let pass = 0; pass < 2; pass++) {
+    model.traverseVisible(o => {
+      if (!o.isMesh || !o.layers.isEnabled(0) || o.material.visible === false || o.material.transparent) return;
+      matrix.multiplyMatrices(inverse, o.matrixWorld);
+      const { index, attributes: { position }, drawRange } = o.geometry;
+      const end = Math.min((index || position).count, drawRange.start + drawRange.count);
+      for (let i = drawRange.start; i < end; i++) {
+        p.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(matrix);
+        if (!pass) z = Math.min(z, p.z);
+        else if (p.z <= z + depth) rim.expandByPoint(p);
+      }
+    });
+  }
+  return rim.isEmpty() ? target : rim.getCenter(target).setZ(z);
+}
+
 /**
  * Presentation tuning for FP rigs (replaces the steel-tide VM_TUNE entries for these models, whose
  * numbers were tied to the old meshes). Coordinates are WeaponRoot-local (gun frame, K-space).

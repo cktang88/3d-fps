@@ -4,6 +4,7 @@ import { requestForegroundDetail } from '../render/ForegroundDetail.js';
 import { Renderer } from '../render/Renderer.js';
 import { assembleRoster, prepareFrame, prepareLoadout, prepareRoster, prepareStreamedProps, viewShadowCasters, waitForUploads } from '../render/PrepareFrame.js';
 import { Effects } from '../render/Effects.js';
+import { flashProfile } from '../render/FlashBurst.js';
 import { Perf } from '../render/Perf.js';
 import { watchPreparation } from '../render/FrameStalls.js';
 import { lodReady, lodCacheLoad, lodCacheSave, installShadowProxyLayer, consolidateStaticShadows } from '../render/Lod.js';
@@ -859,7 +860,7 @@ export class Game {
       else this.audio.gunshot({ ...s.sound, volume: 0.35, mech: 0.6 }, null);
     } else this.audio.gunshot(s.sound, null);
     // World muzzle light (lights up the surroundings).
-    if (!s.suppressed) this.effects.flashLight(muzzleW.clone().addScaledVector(fwd, 0.3), 18, 0.05, { worldOnly: true });
+    if (!s.suppressed) this.effects.flashLight(muzzleW.clone().addScaledVector(fwd, 0.3), 18 * flashProfile(s.att.muzzle).light, 0.05, { worldOnly: true });
     if (!s.tube && !(s.modes[0] === 'bolt')) this._ejectShell(false, 0.012);
     p.lastFiredTime = this.time;
     this.player.lastFiredTime = this.time;

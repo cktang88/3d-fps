@@ -1467,7 +1467,7 @@ export class Bot {
       const d = applySpread(aimDir, pellets > 1 ? w.stats.pelletSpread * (1 - w.adsT * 0.3) : spread * 0.7);
       g.ballistics.fire(this, eye, d, w.stats, { tracer: i === 0 && Math.random() < 0.5, pellet: pellets > 1, tracerFrom: muzzle });
     }
-    g.effects.muzzleFlash(muzzle, aimDir, w.stats.pellets > 1 ? 1.4 : 1, w.stats.suppressed);
+    g.effects.muzzleFlash(muzzle, aimDir, w.stats.pellets > 1 ? 1.4 : 1, w.stats.suppressed, w.stats.att?.muzzle);
     g.audio.gunshot(w.stats.sound, muzzle);
     g.alertBots(this, w.stats.suppressed ? 15 : 70);
     this.model?.onFire(this);

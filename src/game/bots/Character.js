@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { damp, clamp, DEG, smoothstep } from '../../core/MathUtil.js';
 import { MOVE } from '../Player.js';
 import { WEAPONS } from '../weapons/WeaponDefs.js';
+import { alignEffectOrigin, measureEffectOrigin } from '../weapons/FPRig.js';
 import { POSES, RELOAD_PHASES } from '../weapons/GunModels.js';
 import { G } from '../../core/Physics.js';
 import { rigidLodTemplate, addMergedShadowProxy, simplifyObject, DistanceLod } from '../../render/Lod.js';
@@ -374,6 +375,8 @@ function soldierMaterial(src, look, camo = null) {
   m.customProgramCacheKey = () => 'soldier';
   return m;
 }
+
+const legacyPropTips = new WeakMap();
 
 // Keep the moving magazine out of the rigid material batches. Lod.js caches
 // the simplified geometry, merged parts and shadow geometry by source mesh.
@@ -1007,12 +1010,9 @@ export class Character {
     gun.position.set(-gp[0] * s, -gp[1] * s, -gp[2] * s); // primary grip at the wrap origin
     this.gripLocal.set((sp[0] - gp[0]) * s, (sp[1] - gp[1]) * s, (sp[2] - gp[2]) * s);
     this.weaponObj = wrap;
-    this.muzzleObj = gun.getObjectByName('MuzzleDeviceTip') || gun.getObjectByName('MuzzleSocket') || null;
+    const socket = gun.getObjectByName('MuzzleDeviceTip') || gun.getObjectByName('MuzzleSocket');
     wrap.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(gun); // wrap space (wrap is at the origin here)
-    if (!this.muzzleObj) {
-      const m = new THREE.Object3D(); m.position.set(0, 0.03 / s, bb.min.z / s); gun.add(m); this.muzzleObj = m;
-    }
     // Detachable magazine (kept out of the merged LOD so the left hand can strip and seat it).
     if (mag) {
       src.updateMatrixWorld(true);
@@ -1026,11 +1026,27 @@ export class Character {
       this.magHome = { p: mag.position.clone(), q: mag.quaternion.clone(), s: mag.scale.clone() };
       this.magGrabLocal = new THREE.Vector3((mb.min.x + mb.max.x) / 2, mb.min.y + 0.03, (mb.min.z + mb.max.z) / 2); // wrap space
     }
-    this.muzzleObj.updateWorldMatrix(true, false);
-    const mz = new THREE.Vector3().setFromMatrixPosition(this.muzzleObj.matrixWorld);
+    const mz = socket ? socket.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, gun.position.y + 0.03, bb.min.z);
     // Butt plate: bore height, rear of the stock (wrap space). The weapon is hung from the shoulder here.
     this.buttLocal.set(0, Math.min(mz.y, bb.max.y) - 0.03, bb.max.z - 0.02);
     this.boreY = mz.y;
+    // Preserve the original pose. Match the actual clone, which may be a
+    // placeholder for a different loadout while its model is streaming.
+    if (gun.name.startsWith('Gun_') && socket) {
+      alignEffectOrigin(gun.name.slice(4), gun.worldToLocal(mz));
+      gun.localToWorld(mz);
+    } else if (!socket || Math.abs(mz.z - bb.min.z) > 0.002) {
+      // Cache a local point per source so subsequent bot spawns skip the vertex scan.
+      let tip = legacyPropTips.get(src);
+      if (!tip) {
+        tip = measureEffectOrigin(gun, gun, gun.worldToLocal(mz.clone()), 0.0015 / s);
+        legacyPropTips.set(src, tip);
+      }
+      gun.localToWorld(mz.copy(tip));
+    }
+    this.muzzleObj = socket || new THREE.Object3D();
+    if (!socket) wrap.add(this.muzzleObj);
+    this.muzzleObj.position.copy(this.muzzleObj.parent.worldToLocal(mz));
     this.root.add(wrap);
     this._resetWeaponParent();
   }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { particleGeometry } from './ParticleGeometry.js';
+import { flashProfile } from './FlashBurst.js';
 import {
   smokeAtlas, glowTex, tracerTex, bulletHoleTextures, bloodTex, scorchTex, muzzleFlashAtlas,
 } from './ProcTex.js';
@@ -454,10 +455,12 @@ export class Effects {
   }
 
   /** World-space muzzle flash (bots / third person). */
-  muzzleFlash(pos, dir, scale = 1, suppressed = false) {
-    if (!suppressed) {
-      this.flashes.spawn({ x: pos.x, y: pos.y, z: pos.z, life: 0.05, size0: 0.35 * scale, size1: 0.5 * scale, color: [3, 2.4, 1.6] });
-      this.flashLight(pos.clone().addScaledVector(dir, 0.2), 25 * scale, 0.05);
+  muzzleFlash(pos, dir, scale = 1, suppressed = false, muzzle) {
+    const profile = flashProfile(muzzle);
+    if (!suppressed && profile.light) {
+      const size = scale * profile.width;
+      this.flashes.spawn({ x: pos.x, y: pos.y, z: pos.z, life: 0.05, size0: 0.35 * size, size1: 0.5 * size, color: [3, 2.4, 1.6] });
+      this.flashLight(pos.clone().addScaledVector(dir, 0.2), 25 * scale * profile.light, 0.05);
     }
     for (let i = 0; i < 2; i++) {
       this.smoke.spawn({

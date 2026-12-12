@@ -20,7 +20,10 @@ for (const [slot, id] of ids.entries()) {
   settle();
   // Percentage of the unzoomed 16:9 screen from the top left. Measure a
   // consistent point at the forward end, independent of decorative pieces.
-  const tip = rig.muzzle.getWorldPosition(new Vector3()).project(camera);
+  // The MP5 export centers its framing marker between two visible shapes.
+  // The lower ring has its own effect anchor. Track the same silhouette here.
+  const marker = id === 'mp5' ? rig.gun.getObjectByName('MuzzleSocket') : rig.muzzle;
+  const tip = marker.getWorldPosition(new Vector3()).project(camera);
   const x = (1 + tip.x) * 50, y = (1 - tip.y) * 50;
   // A far marker alone cannot detect the rear swinging out to the edge.
   // Extend the projected centreline to the bottom of a 16:9 gameplay frame.
