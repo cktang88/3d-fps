@@ -79,6 +79,31 @@ function splitClip(clip, upper) {
   return new THREE.AnimationClip(clip.name + (upper ? '_up' : '_lo'), clip.duration, tracks);
 }
 
+// The throw contains opposing 60° head and neck keys one sample apart.
+// Keep the gaze layer in control. Ease the change of direction at the
+// shoulders over the neighbouring keys without changing the arm timing.
+function botThrowClip(clip, aim) {
+  const q = new THREE.Quaternion(), neighbour = q.clone();
+  const tracks = clip.tracks.map(t => {
+    if (/Neck|Head/.test(t.name)) return aim.tracks.find(a => a.name === t.name) || t;
+    if (!/Spine.*\.quaternion$/.test(t.name)) return t;
+    const eased = t.clone();
+    for (let i = 0; i < t.times.length; i++) {
+      q.fromArray(t.values, 4 * i);
+      let weight = 3;
+      for (let offset = -2; offset <= 2; offset++) {
+        if (!offset || i + offset < 0 || i + offset >= t.times.length) continue;
+        const w = 3 - Math.abs(offset);
+        weight += w;
+        q.slerp(neighbour.fromArray(t.values, 4 * (i + offset)), w / weight);
+      }
+      q.toArray(eased.values, i * 4);
+    }
+    return eased;
+  });
+  return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+
 // Both idle loops open with three unrelated leg poses. Hold their closing keys
 // through that lead-in so the feet don't kick out each time the clip wraps.
 function idleLoop(clip, scene, lift = 0) {
@@ -503,6 +528,7 @@ export class CharacterTemplate {
       reload: splitClip(pick('reload'), true),
       throw: splitClip(pick('throw'), true),
     };
+    this.botThrow = botThrowClip(this.upper.throw, this.upper.aim);
     // Additive flinch: the hit clip relative to its first frame, layered on the aim pose.
     // (clone first: the GLTF loader shares keyframe arrays between clips, and makeClipAdditive edits in place)
     const hitUp = splitClip(pick('hit'), true).clone();
@@ -922,7 +948,7 @@ export class Character {
     this._moveCount = 0;
     this.upperActions = {};
     for (const [k, c] of Object.entries(tpl.upper)) {
-      const a = this.mixer.clipAction(c);
+      const a = this.mixer.clipAction(!player && k === 'throw' ? tpl.botThrow : c);
       a.play(); a.setEffectiveWeight(k === 'aim' ? 1 : 0);
       if (k === 'reload' || k === 'throw') a.timeScale = 0;
       this.upperActions[k] = a;
@@ -1646,7 +1672,8 @@ export class Character {
       this._rotateW(b.head, _q4.setFromAxisAngle(_v3, -bend * 0.42));
     }
     // Head looks along the aim (the aim clip buries the chin in the stock; keep a slight cheek weld).
-    if (b.head && b.neck && b.head.parent === b.neck && b.neck.parent === b.spine2 && this.oneShotW < 0.5) {
+    const lookWeight = !this.player && this.oneShot?.name === 'throw' ? 1 : 1 - this.oneShotW * 2;
+    if (b.head && b.neck && b.head.parent === b.neck && b.neck.parent === b.spine2 && lookWeight > 0) {
       const tp = pitch - 0.15;
       let gaze = aimYaw;
       if (!this.player && this._chestFrame === this._frame) {
@@ -1657,7 +1684,7 @@ export class Character {
         gaze += clamp(error, -limit, limit) - error;
       }
       _v2.set(-Math.sin(gaze) * Math.cos(tp), Math.sin(tp), -Math.cos(gaze) * Math.cos(tp));
-      const k = (1 - this.oneShotW * 2) * (1 - prone);
+      const k = lookWeight * (1 - prone);
       // Cheek weld: roll the head toward the stock so the eye sits over the sights.
       _v3.set(-Math.sin(gaze), 0, -Math.cos(gaze));
       _q4.setFromAxisAngle(_v3, -0.14 * k);

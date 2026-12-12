@@ -504,3 +504,23 @@ function botStrafeTurns() {
   }
 }
 botStrafeTurns();
+
+// The full-body throw had a short run of head keys that folded the neck
+// over on a moving lower body. Sample through the release on both stances.
+for (const hz of [30, 60, 120]) for (const crouch of [0, 1]) {
+  const ch = tpl.instance(1), bot = { alive: true, position: V(), velocity: V().set(0, 0, crouch ? -1.4 : -3.4), yaw: 0, pitch: 0, crouch };
+  ch.stanceYaw = -0.43;
+  ch.gaitPhase = 0;
+  ch.onSpawn(bot);
+  let full = false;
+  for (let frame = 0; frame < 3 * hz; frame++) {
+    if (frame === hz) ch.onThrow();
+    bot.position.addScaledVector(bot.velocity, 1 / hz);
+    ch.update(1 / hz, bot);
+    if (frame < hz) continue;
+    full ||= ch.oneShotW === 1;
+    const up = V().setFromMatrixColumn(ch.bones.head.matrixWorld, 1).normalize();
+    assert(up.y > 0.5, `${hz} Hz head folded during moving throw at frame ${frame}`);
+  }
+  assert(full && !ch.oneShot, 'missed the full gesture or its recovery');
+}
