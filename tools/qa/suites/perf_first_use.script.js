@@ -8,6 +8,11 @@
   const ownUpdate = Object.hasOwn(g, 'update');
   const gl = r.getContext(), restore = [];
   const frames = [], calls = [];
+  // This timer shares the page thread but does not depend on animation callbacks.
+  // Timers can be throttled or coalesced. Zero ticks alone cannot prove a hang.
+  const heartbeatMs = 25;
+  let heartbeat, ticks, hidden;
+  const markHidden = () => { hidden = true; };
   let phase = 'launch';
   for (const key of ['getProgramInfoLog', 'getShaderInfoLog', 'getProgramParameter',
     'getActiveUniform', 'getUniformLocation', 'texImage2D', 'texSubImage2D', 'getBufferSubData']) {
@@ -35,7 +40,13 @@
     qa.sim(1.1);
     // Suppress automatic game updates while awaiting each browser callback.
     g.update = () => {};
+    document.addEventListener('visibilitychange', markHidden);
     let end = performance.now();
+    heartbeat = setInterval(() => {
+      // Runner logs survive even if the callback never returns.
+      if (++ticks === 200) console.warn('[first-use] waiting for callback ' + frames.length +
+        ' after ' + Math.round(performance.now() - end) + ' ms (200 timer ticks), hidden=' + hidden);
+    }, heartbeatMs);
     for (let i = 0; i < 48; i++) {
       if (i === 24) {
         // Finish re-equipping before the second zoom. Exclude this work from the next gap.
@@ -43,6 +54,8 @@
         for (let j = 0; j < 8; j++) update.call(g, 1 / 15);
         end = performance.now();
       }
+      ticks = 0;
+      hidden = document.hidden;
       await new Promise(requestAnimationFrame);
       const now = performance.now(), tick = i % 24;
       if (tick === 0) { qa.place([31.5, 0.06, 3.5], 1.57, 0.25); qa.releaseAll(); }
@@ -62,16 +75,19 @@
       window.__qaSkipRender = true;
       const gap = now - end;
       end = performance.now();
-      frames.push({ i, gapMs: +gap.toFixed(2), setupMs: +(before - now).toFixed(2),
+      frames.push({ i, gapMs: +gap.toFixed(2), heartbeatTicks: ticks, hidden,
+        setupMs: +(before - now).toFixed(2),
         updateMs: +(end - before).toFixed(2),
         programsAdded: info.programs.length - programs, textureDelta: info.memory.textures - textures,
         draws: info.render.calls, slot: g.slot, state: g.currentWeapon.state, adsT: g.currentWeapon.adsT });
       if (gl.isContextLost()) throw Error('Lost context in first-use replay at ' + i);
     }
-    return { launchMs, quality: g.renderer.features.name, size: g.renderer.internalSize,
+    return { launchMs, heartbeatMs, quality: g.renderer.features.name, size: g.renderer.internalSize,
       bots: g.bots.length, slots: g.inventory.map(w => w.id),
       marks: g.perf.marks, frames, calls };
   } finally {
+    clearInterval(heartbeat);
+    document.removeEventListener('visibilitychange', markHidden);
     if (ownUpdate) g.update = update;
     else delete g.update;
     window.__qaSkipRender = skip;

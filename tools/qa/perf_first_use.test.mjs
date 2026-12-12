@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+
+const script = readFileSync(new URL('./suites/perf_first_use.script.js', import.meta.url), 'utf8');
+
+test('first-use measures page timers in callback gaps and cleans up after failure', async () => {
+  for (const lost of [false, true]) {
+    let now = 0, i = 0, timer, visibility;
+    const warnings = [], gl = { isContextLost: () => lost && i === 3 };
+    const update = () => { now += 10; };
+    const g = Object.assign(Object.create({ update }), {
+      renderer: { features: {}, renderer: { info: { programs: [], memory: {}, render: {} }, getContext: () => gl } },
+      inventory: [], bots: [], settings: { godMode: false }, player: {}, currentWeapon: {}, perf: {},
+      menu: { close() {} }, startMatch() {},
+    });
+    if (lost) g.update = update;
+    const window = { __game: g, __qaSkipRender: true, __qa: {
+      god(on = true) { g.settings.godMode = on; }, sim() {}, tap() {}, place() {}, releaseAll() {}, down() {},
+    } };
+    const run = runInNewContext(script, {
+      window, performance: { now: () => now }, console: { warn: s => warnings.push(s) },
+      document: {
+        hidden: false,
+        addEventListener(name, f) { assert.equal(name, 'visibilitychange'); visibility = f; },
+        removeEventListener(name, f) { assert.equal(f, visibility); visibility = null; },
+      },
+      setInterval(fn, ms) { assert.equal(ms, 25); assert(!timer); timer = fn; return 1; },
+      clearInterval(id) { assert.equal(id, 1); timer = null; },
+      requestAnimationFrame(next) {
+        // Same wait on two frames, with and without progress on the page thread.
+        if (i === 0) for (let j = 0; j < 204; j++) { now += 25; timer(); }
+        else if (i === 1) now += 5100;
+        else { now += 25; timer(); if (i === 2) visibility(); }
+        i++;
+        next(now);
+      },
+    });
+    if (lost) await assert.rejects(run, /Lost context/);
+    else {
+      const { frames, heartbeatMs } = await run;
+      assert.equal(heartbeatMs, 25);
+      assert.equal(frames.length, 48);
+      assert.deepEqual([frames[0].gapMs, frames[1].gapMs], [5100, 5100]);
+      assert.deepEqual([frames[0].heartbeatTicks, frames[1].heartbeatTicks], [204, 0]);
+      assert.deepEqual([frames[2].hidden, frames[3].hidden], [true, false]);
+      assert.equal(frames[24].gapMs, 25, 'settling excluded');
+      assert.equal(frames[24].heartbeatTicks, 1);
+    }
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /callback 0/);
+    assert.equal(timer, null);
+    assert.equal(visibility, null);
+    assert.equal(g.update, update);
+    assert.equal(Object.hasOwn(g, 'update'), lost);
+    assert.equal(window.__qaSkipRender, true);
+    assert.equal(g.settings.godMode, false);
+    assert.deepEqual(Object.keys(gl), ['isContextLost']);
+  }
+});
