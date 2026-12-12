@@ -9,6 +9,29 @@ export const MODES = {
 
 const CONTROL_COLORS = { open: '#ffce73', friendly: '#4cb5ff', enemy: '#ff616b', contested: '#ff9d50' };
 
+function removeBotModel(model) {
+  // Dropped props stay under the scene even after their character is detached.
+  model.weaponObj?.removeFromParent();
+  for (const { obj } of model.magsDropped ?? []) obj.removeFromParent();
+  model.root.removeFromParent();
+
+  // The template and LOD caches own the body and prop meshes and materials.
+  // Each character owns its skeletons and a single geometry for both armbands.
+  const owned = new Set();
+  model.root.traverse(o => {
+    if (o.isSkinnedMesh) owned.add(o.skeleton); // also bound to the shadow proxy
+    if (o === model.lArmBand || o === model.rArmBand) owned.add(o.geometry);
+  });
+  if (model._dbg) {
+    model._dbg.removeFromParent();
+    for (const mesh of model._dbg.children) {
+      owned.add(mesh.geometry);
+      owned.add(mesh.material);
+    }
+  }
+  for (const resource of owned) resource.dispose();
+}
+
 /** Match flow: team setup, spawns (CoD-style scoring), scoring, medals, streaks, end of match. */
 export class Match {
   constructor(game) {
@@ -25,8 +48,11 @@ export class Match {
     Object.assign(mode, { key, name: def.name, teams: def.teams, scoreLimit: def.scoreLimit, timeLeft: def.time, score: [0, 0], friendlyFire: false });
     mode.control = key === 'control' ? this.beginControl() : null;
     if (!mode.control && this.controlRing) this.controlRing.visible = false;
-    // Clear old bots.
-    for (const b of g.bots) { g.renderer.scene.remove(b.model.root); if (b.spareModel) { g.renderer.scene.remove(b.spareModel.root); b.spareModel.weaponObj?.parent?.remove(b.spareModel.weaponObj); } b.model.weaponObj?.parent?.remove(b.model.weaponObj); if (b.agent) g.nav.removeAgent(b.agent); }
+    for (const b of g.bots) {
+      removeBotModel(b.model);
+      if (b.spareModel) removeBotModel(b.spareModel);
+      if (b.agent) g.nav.removeAgent(b.agent);
+    }
     g.bots.length = 0;
     g.actors.length = 0;
     g.actors.push(g.player);
