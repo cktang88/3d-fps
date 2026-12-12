@@ -619,6 +619,7 @@ const _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4();
 const V3 = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 const _ik = { a: V3(), b: V3(), c: V3(), t: V3(), ac: V3(), ab: V3(), acN: V3(), abN: V3(), bcN: V3(), atN: V3(), ax0: V3(), ax1: V3(), tmp: V3(), qa: Q(), qb: Q(), r0: Q(), r1: Q(), r2: Q() };
 const UP = new THREE.Vector3(0, 1, 0), UP_NEG = new THREE.Vector3(0, -1, 0);
+const DEFAULT_MAG_GRAB = new THREE.Vector3(0, -0.12, -0.1);
 const smooth = (t) => t * t * (3 - 2 * t);
 /**
  * Dead blending (D. Holden, 2023): on a discrete animation switch, keep extrapolating the last output
@@ -849,6 +850,7 @@ export class Character {
     if (this.weaponId === id && this._propSource === src && this.weaponObj) { this._resetWeaponParent(); return; }
     if (this.weaponObj) this.weaponObj.parent?.remove(this.weaponObj);
     this.weaponObj = null; this.muzzleObj = null;
+    this.mag = this.magHome = this.magGrabLocal = null;
     this.weaponId = id;
     this.handOff = null; this._settle = 0;
     if (this._propSource !== src && this.magsDropped.length) {
@@ -876,7 +878,6 @@ export class Character {
       const m = new THREE.Object3D(); m.position.set(0, 0.03 / s, bb.min.z / s); gun.add(m); this.muzzleObj = m;
     }
     // Detachable magazine (kept out of the merged LOD so the left hand can strip and seat it).
-    this.mag = null;
     if (mag) {
       src.updateMatrixWorld(true);
       mag.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = true; } });
@@ -1551,8 +1552,7 @@ export class Character {
         if (wgt < 0.02) continue;
         wpos(b.lArm, _v2);
         if (pass === 0) { _v3.copy(this.gripLocal); _v3.z = Math.min(_v3.z + 0.28, Math.max(_v3.z, -0.06)); }
-        else if (this.magGrabLocal) _v3.copy(this.magGrabLocal);
-        else _v3.set(0, -0.12, -0.1);
+        else _v3.copy(this.magGrabLocal || DEFAULT_MAG_GRAB);
         _v3.applyMatrix4(wrap.matrixWorld);
         const dist = _v3.distanceTo(_v2), lim = this._reach * 0.96;
         if (dist > lim) {
@@ -2023,7 +2023,7 @@ export class Character {
       return false;
     }
     const P = RELOAD_PHASES[s.pistol ? 'sidearm' : s.cls === 'Sniper Rifle' || s.cls === 'Marksman Rifle' ? 'long' : 'rifle'];
-    const grab = this.magGrabLocal || _v2.set(0, -0.12, -0.1);
+    const grab = this.magGrabLocal || DEFAULT_MAG_GRAB;
     const keys = this._reloadKeys || (this._reloadKeys = Array.from({ length: 9 }, () => ({ t: 0, p: new THREE.Vector3(), world: false })));
     const set = (i, tt, v, world = false) => { keys[i].t = tt; keys[i].p.copy(v); keys[i].world = world; };
     set(0, 0, this.gripLocal);

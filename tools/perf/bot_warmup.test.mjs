@@ -65,4 +65,18 @@ test('all bot loadouts reuse prepared geometry and the first respawn reuses its 
   assert.ok(spare.root.parent === g.renderer.scene, 'respawn did not attach the prepared body');
   assert.equal(bot.model.root.visible, true);
   assert.equal(lodStats.n, prepared);
+
+  // A generic placeholder can lack the moving part on the previous visual.
+  // Its first and last contact must use the same default anchor.
+  await g.charTemplate.prepareBotModels(['shotgun', 'vss']);
+  spare.attachWeapon({ weapon: g.inventory.find(w => w.id === 'vss') });
+  assert.ok(spare.mag && spare.magGrabLocal);
+  bot.weapon = g.inventory.find(w => w.id === 'm4');
+  spare.attachWeapon(bot);
+  assert.ok(spare.weaponObj && !spare.mag && !spare.magHome && !spare.magGrabLocal);
+  bot.weapon.ammo--;
+  assert.ok(bot.weapon.reload());
+  spare.update(1 / 60, bot);
+  assert.deepEqual(spare._reloadKeys[1].p, spare._reloadKeys[6].p);
+  assert.equal(lodStats.n, prepared);
 });
