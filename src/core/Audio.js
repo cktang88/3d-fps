@@ -12,6 +12,7 @@ export class Audio {
     this.buffers = new Map();
     this._rings = new Map();
     this._pendingActions = new Map();
+    this._heldActions = [];
     this._actionEnded = e => this._pendingActions.delete(e.currentTarget);
     this.listener = { pos: new THREE.Vector3(), fwd: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0) };
     this.volume = volume;
@@ -175,27 +176,56 @@ export class Audio {
     return g;
   }
 
-  play(name, { pos = null, volume = 1, pitch = 1, pitchVar = 0.06, reverb, ref, rolloff, when = 0, playerAction = false } = {}) {
+  play(name, { pos = null, volume = 1, pitch = 1, pitchVar = 0.06, reverb, ref, rolloff, when = 0, actionActive = null } = {}) {
     if (!this.ctx) return null;
     const list = this.buffers.get(name);
     if (!list) return null;
+    const buffer = list[(Math.random() * list.length) | 0];
+    const rate = pitch * (1 + (Math.random() * 2 - 1) * pitchVar);
+    return this._playSample(buffer, rate, this._out(pos, volume, { reverb, ref, rolloff }), when, actionActive);
+  }
+
+  _playSample(buffer, rate, output, when, actionActive) {
     const src = this.ctx.createBufferSource();
-    src.buffer = list[(Math.random() * list.length) | 0];
-    src.playbackRate.value = pitch * (1 + (Math.random() * 2 - 1) * pitchVar);
-    src.connect(this._out(pos, volume, { reverb, ref, rolloff }));
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    src.connect(output);
     const start = this.ctx.currentTime + when;
     src.start(start);
-    if (playerAction && when > 0) {
-      this._pendingActions.set(src, start);
+    if (actionActive && when > 0) {
+      this._pendingActions.set(src, { start, output, actionActive });
       src.addEventListener('ended', this._actionEnded, { once: true });
     }
     return src;
   }
 
+  // Sources are single-use. Keep the selected sample, pitch, output graph and
+  // remaining delay, without suspending the context used by the menu.
+  pausePendingActions() {
+    if (!this._pendingActions.size) return;
+    const now = this.ctx.currentTime;
+    for (const [src, { start, output, actionActive }] of this._pendingActions) {
+      if (start <= now) continue;
+      src.removeEventListener('ended', this._actionEnded);
+      this._pendingActions.delete(src);
+      this._heldActions.push({ buffer: src.buffer, rate: src.playbackRate.value, output, when: start - now, actionActive });
+      src.stop();
+    }
+  }
+
+  resumePendingActions() {
+    if (!this._heldActions.length) return;
+    for (const { buffer, rate, output, when, actionActive } of this._heldActions) {
+      if (actionActive()) this._playSample(buffer, rate, output, when, actionActive);
+    }
+    this._heldActions.length = 0;
+  }
+
   // Web Audio runs independently of the match clock. Cancel future action
   // cues from the old life, letting already audible sounds finish naturally.
   cancelPendingActions() {
-    for (const [src, start] of this._pendingActions) {
+    this._heldActions.length = 0;
+    for (const [src, { start }] of this._pendingActions) {
       src.removeEventListener('ended', this._actionEnded);
       if (start > this.ctx.currentTime) src.stop();
     }

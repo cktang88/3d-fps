@@ -373,7 +373,10 @@ export class Game {
 
   _wireWeapon(w) {
     const a = this.audio;
-    const cue = (name, volume, when) => a.play(name, { volume, when, playerAction: true });
+    const cue = (name, volume, when) => {
+      const state = w.state;
+      a.play(name, { volume, when, actionActive: () => this.player.alive && this.currentWeapon === w && w.state === state });
+    };
     const fam = () => (w.stats.pistol ? 'pistol' : w.stats.pose === 'ak74' ? 'ak' : 'rifle');
     w.on('reloadStart', (type) => {
       if (type === 'shell') return;
@@ -885,6 +888,7 @@ export class Game {
     if (this.started && this.paused && !this._benchRunning && this.match?.state === 'live') {
       const r = this.renderer;
       if (!this._pausedFrame) {
+        this.audio.pausePendingActions?.();
         this.hud.update(0);
         this.audio.setMuffle(0.75, 0);
         this.adaptive?.update(false);
@@ -923,6 +927,7 @@ export class Game {
       }
       this.match.update(dt);
       const w = this.currentWeapon;
+      this.audio.resumePendingActions?.();
       if (p.alive) {
         // The displayed FOV already includes the zoom transition. Blend only the user's
         // ADS multiplier, and keep normal turn speed when sprint widens the view.

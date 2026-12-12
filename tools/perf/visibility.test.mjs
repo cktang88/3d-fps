@@ -20,7 +20,7 @@ const { AdaptiveQuality } = await import('../../src/render/Adaptive.js');
 const { HUD } = await import('../../src/ui/HUD.js');
 
 test('tab suspension does not advance gameplay or penalize frame pacing', async t => {
-  let now = 100, frame, dt, resizes = 0;
+  let now = 100, frame, dt, resizes = 0, holds = 0;
   const fps = { style: {} };
   globalThis.performance = { now: () => now };
   globalThis.document = Object.assign(new EventTarget(), {
@@ -30,6 +30,7 @@ test('tab suspension does not advance gameplay or penalize frame pacing', async 
   globalThis.requestAnimationFrame = cb => { frame = cb; };
   t.mock.method(Game.prototype, 'init', function () {
     this.input = {};
+    this.audio = { pausePendingActions: () => holds++ };
     this.renderer = Object.assign(Object.create(Renderer.prototype), {
       settings: this.settings, dynScale: 1, resize: () => resizes++,
     });
@@ -47,12 +48,15 @@ test('tab suspension does not advance gameplay or penalize frame pacing', async 
   const { renderer, adaptive } = window.__game;
   const tick = (n, hz = 60) => { for (let i = 0; i < n; i++) frame(now += 1000 / hz); };
   function suspend(ms) {
+    const previous = holds;
     document.hidden = true;
     document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(holds, previous + 1, 'audio must pause even without a frame');
     now += ms; // the browser delivers no frames while the tab is hidden
     document.hidden = false;
     document.dispatchEvent(new Event('visibilitychange'));
     tick(1);
+    assert.equal(holds, previous + 1);
   }
 
   for (const gap of [400, 3000]) {

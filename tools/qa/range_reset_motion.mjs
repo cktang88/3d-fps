@@ -105,6 +105,40 @@ assert.equal(g.matchStats.shots, 1, 'previous cooldown swallowed first click aft
 frame(90);
 for (const src of cues.slice(-2)) src.dispatchEvent(new Event('ended'));
 assert(!audio._pendingActions.size, 'completed audio sources were retained');
+// Pause before all three action cues. Wall time and menu audio keep going.
+w.ammo = 0;
+press('KeyR'); frame(4);
+const first = cues.slice(-3), stoppedAt = audio.ctx.currentTime, frozen = w.stateTime;
+const ordinary = audio.play('ui_click', { when: 1 });
+lock(false); frame(300);
+assert.equal(w.stateTime, frozen);
+assert(!ordinary.stopped && first.every(s => s.stopped && !getEventListeners(s, 'ended').length));
+audio.pausePendingActions(); // A second event can arrive while already paused.
+const resumedAt = audio.ctx.currentTime, count = cues.length;
+await menu.action('resume'); frame(2);
+assert.equal(cues.length, count + 3);
+const replay = cues.slice(-3);
+for (const [i, src] of replay.entries()) {
+  assert.equal(src.buffer, first[i].buffer);
+  assert.equal(src.playbackRate.value, first[i].playbackRate.value);
+  assert(Math.abs(src.at - resumedAt - (first[i].at - stoppedAt)) < 1e-8);
+}
+// Pause again after the first cue. A reset on the resume frame discards only future cues.
+frame(Math.floor(w.stateDur * 60 * 0.3));
+lock(false); frame(300);
+assert.deepEqual(replay.map(c => !!c.stopped), [false, true, true]);
+await menu.action('resume'); reset();
+assert.equal(cues.length, count + 3);
+assert(!audio._pendingActions.size);
+// A cancelled action may still own the current slot until the holster finishes.
+w.ammo = 0;
+press('KeyR'); press('Digit2');
+assert(g.currentWeapon === w && vm.holstering);
+lock(false); frame(300);
+const switched = cues.length;
+await menu.action('resume'); frame();
+assert.equal(cues.length, switched, 'resumed an interrupted action');
+reset();
 // The final cue of an empty reload starts after the inventory has changed.
 w.ammo = 0;
 press('KeyR');

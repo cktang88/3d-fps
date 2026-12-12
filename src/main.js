@@ -74,6 +74,7 @@ async function boot() {
     }
     if (!locked && game.started && game.match.state === 'live' && !menu.isOpen) {
       game.paused = true;
+      game.audio?.pausePendingActions?.();
       timing?.reset();
       menu.open(true);
     }
@@ -90,7 +91,10 @@ async function boot() {
 
   last = performance.now();
   const timing = game.perf?.timing;
-  document.addEventListener('visibilitychange', resetClock);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) game.audio?.pausePendingActions?.();
+    resetClock();
+  });
   const frame = (now) => {
     requestAnimationFrame(frame);
     if (recovery.blocked || recovery.retrying || document.hidden) return;
