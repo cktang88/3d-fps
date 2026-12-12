@@ -385,3 +385,35 @@ test('a pulse in a middle face refreshes promptly and a clean sweep can rest aga
   assert.equal(frames(65).probe, 0);
   assert(vm.shTarget);
 });
+
+test('the zoom image uses stable screen buckets and skips invisible transition frames', () => {
+  const { game, vm, frames, ctx } = fixture(1);
+  const r = game.renderer;
+  r.outputSize = { w: 478, h: 269 };
+  let resizes = 0;
+  vm.scopeRT.addEventListener('dispose', () => resizes++);
+  ctx.weapon.adsT = 0.16;
+  assert.equal(frames(3).scope, 0);
+  assert.equal(resizes, 0);
+  ctx.weapon.adsT = 0.17;
+  assert.equal(frames(1).scope, 1);
+  assert.equal(vm.scopeRT.width, 160);
+  assert.ok(vm.scopeLensMat.uniforms.fade.value > 0);
+  for (const t of [0.4, 0.7, 1, 0.5, 0.1, 0.5, 1]) {
+    r.internalSize = { w: Math.round(478 * t), h: Math.round(269 * t) };
+    ctx.weapon.adsT = t;
+    frames(1);
+  }
+  assert.equal(resizes, 1);
+  game.settings.viewmodelFov = 40;
+  assert.equal(frames(1).scope, 1);
+  assert.equal(vm.scopeRT.width, 224);
+  r.outputSize.h = 1080;
+  assert.equal(frames(1).scope, 1);
+  assert.equal(vm.scopeRT.width, 384);
+  r.outputSize.h = 120;
+  assert.equal(frames(1).scope, 1);
+  assert.equal(vm.scopeRT.width, 128);
+  r.features.pip = 0;
+  assert.equal(frames(2).scope, 0);
+});

@@ -2033,7 +2033,8 @@ export class ViewModel {
       const g = this.game;
       // Leaving the round or dying can retain an aimed pose. Invalidate the lens
       // so the first visible frame refreshes it, even on the half-rate preset.
-      const active = g.started && g.player.alive && w.adsT > 0.05;
+      // The shader samples only the reflection until the zoom image fades in.
+      const active = g.started && g.player.alive && w.adsT > 0.16;
       if (this._scopeLensId !== a.lens.id) {
         this._scopeLensId = a.lens.id;
         this._scopeFresh = false;
@@ -2061,9 +2062,15 @@ export class ViewModel {
         this.scopeCam.updateProjectionMatrix();
         this.scopeCam.updateMatrixWorld();
         const r2 = g.renderer.renderer;
-        // Perf: PiP resolution per quality (Low 256 / Med 384 / High 512 / Ultra 768); skipped on QA sim-only frames.
-        // (render owner: from Renderer.features — presets, adaptive quality, benchmark; 0 = PiP off)
-        const res = g.renderer.features?.pip ?? [256, 384, 512, 768][g.settings.quality] ?? 512;
+        // At full zoom the lens spans about 30% of screen height at 52°.
+        // Leave about 2x sampling headroom and round up to whole 32px tiles.
+        // Output height and the saved FOV are stable through zoom animations
+        // and dynamic resolution changes, avoiding reallocations mid-turn.
+        const preset = g.renderer.features?.pip ?? [256, 384, 512, 768][g.settings.quality] ?? 512;
+        const height = g.renderer.outputSize?.h;
+        const tanFov = Math.tan((g.settings.viewmodelFov ?? 52) * DEG / 2);
+        const cap = height ? Math.max(128, 32 * Math.ceil(height * 0.28 / tanFov / 32)) : preset;
+        const res = Math.min(preset, cap);
         if (res > 0 && this.scopeRT.width !== res) {
           this.scopeRT.setSize(res, res);
           this._scopeFresh = false; // resizing discards the image, even on a half-rate frame
