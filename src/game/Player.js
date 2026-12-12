@@ -194,13 +194,16 @@ export class Player {
 
   // After a crouch or prone input the physics capsule shrinks before the eye spring settles.
   // Sweep from the nearest point on the capsule axis so camera bob and lean can't cross a wall.
-  constrainEye(eye) {
-    const p = this.position, r = 0.11;
+  constrainEye(eye, nearRadius = 0) {
+    const p = this.position, r = Math.max(0.11, nearRadius);
     const base = _eye.set(p.x, p.y + clamp(eye.y - p.y, MOVE.radius, this.height - MOVE.radius), p.z);
     const d = _ld.subVectors(eye, base);
     if (d.lengthSq() <= (MOVE.radius - r) ** 2) return;
-    const hit = this.phys.world.castShape(base, { x: 0, y: 0, z: 0, w: 1 }, d,
-      this._eyeShape ??= new this.R.Ball(r), 0, 1, true, this.R.QueryFilterFlags.EXCLUDE_SENSORS,
+    const shape = this._eyeShape ??= new this.R.Ball(r);
+    shape.radius = r;
+    const rotation = this._eyeRotation ??= { x: 0, y: 0, z: 0, w: 1 };
+    const hit = this.phys.world.castShape(base, rotation, d,
+      shape, 0, 1, true, this.R.QueryFilterFlags.EXCLUDE_SENSORS,
       groups(0xffff, G.WORLD), this.collider);
     if (hit) eye.copy(base).addScaledVector(d, hit.time_of_impact);
   }

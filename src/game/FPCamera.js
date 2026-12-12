@@ -11,6 +11,7 @@ import { sampleCurve, CAM_CURVES } from './CamCurves.js';
 export class FPCamera {
   constructor(camera, viewCamera, settings) {
     this.camera = camera;
+    this.baseNear = camera.near;
     this.viewCamera = viewCamera;
     this.settings = settings;
     this.kick = new Spring3(300, 0.55); // x=pitch, y=yaw, z=roll (radians)
@@ -148,9 +149,6 @@ export class FPCamera {
     const fwd = (this._fwd || (this._fwd = new THREE.Vector3())).set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
     eye.addScaledVector(right, cv[0]).addScaledVector(fwd, -cv[2]);
     eye.y += cv[1];
-    if (player.alive) player.constrainEye(eye);
-    this.camera.position.copy(eye);
-
     this.euler.set(
       player.pitch + kick.x + shP + cv[3],
       player.yaw + kick.y + shY + cv[4],
@@ -166,10 +164,21 @@ export class FPCamera {
     const vf = this.vfov(hfov, this.camera.aspect);
     const targetFov = 2 * Math.atan(Math.tan((vf * DEG) / 2) / z) / DEG;
     this.fovCurrent = damp(this.fovCurrent, targetFov, 18, dt);
-    if (Math.abs(this.camera.fov - this.fovCurrent) > 0.01) {
-      this.camera.fov = this.fovCurrent;
+    const fov = Math.abs(this.camera.fov - this.fovCurrent) > 0.01 ? this.fovCurrent : this.camera.fov;
+    // Sweep a sphere enclosing all four near-plane corners, including during
+    // lean and roll. Only shorten the near distance if it cannot fit inside the capsule.
+    const halfY = Math.tan(fov * DEG / 2) / this.camera.zoom;
+    const halfX = halfY * this.camera.aspect;
+    const corner = Math.sqrt(1 + halfX * halfX + halfY * halfY);
+    const margin = 0.003;
+    const near = Math.min(this.baseNear, (MOVE.radius - margin) / corner);
+    if (this.camera.fov !== fov || this.camera.near !== near) {
+      this.camera.fov = fov;
+      this.camera.near = near;
       this.camera.updateProjectionMatrix();
     }
+    if (player.alive) player.constrainEye(eye, near * corner + margin);
+    this.camera.position.copy(eye);
     this.zoom = z;
     // Viewmodel camera FOV is independent (fixed, slightly narrower when aiming).
     const vmFov = s.viewmodelFov - (weapon?.adsT ?? 0) * (weapon?.vmAdsFovDrop ?? 10);
