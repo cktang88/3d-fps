@@ -608,7 +608,9 @@ A GPU timer cannot establish when the browser displayed the image. The
 game build had 732 draws on first use and 786 on repeat. Actors keep moving.
 
 Set `timeline: true` alongside `gpuPasses: true` in the replay setup for eight
-updates per trip. Each sampled frame stores `gpuMs`, `gpuTotalMs` and the
+updates per trip. Use `timeline: 'turn'` for 14 updates per trip including
+full zoom and release. The remaining ten updates let queries drain.
+Each sampled frame stores `gpuMs`, `gpuTotalMs` and the
 first update that could read its query results in `gpuObservedBy`. A
 later observation bounds availability. It cannot give a scanout time.
 
@@ -694,6 +696,21 @@ materials gave no clear benefit. Across updates 0–2 the world pass took
 2.106 and 2.101 s for 512 draws, including 15 substitutions in the trial.
 The longest callback gap rose from 2.17 to 2.52 s. The game keeps the
 original materials.
+
+#### Longer turn capture
+
+Nine earlier runs sampling through update 7 had a longer gap before
+update 11 than before 35. The extended `timeline: 'turn'` capture did
+not reproduce that pattern. Updates 8–13 took 1,498 ms of GPU time in
+total versus 1,603 ms at 32–37. The gaps before 11 and 35 were 202 and
+247 ms. A 703 ms gap appeared before update 17. This again falls three
+updates after sampling stopped, though update 14 also changes the selected
+slot and took 122 ms to submit. Compare several capture lengths against
+a query-free run before attributing the later delay to a specific pass.
+
+The larger delay entering update 4 persisted at 1,708 ms. The first
+three GPU submissions took 1,619 ms longer than on repeat, including
+1,182 ms of extra world time and 398 ms of extra foreground time.
 
 #### Geometry and visibility
 

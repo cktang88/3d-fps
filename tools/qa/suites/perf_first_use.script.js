@@ -27,9 +27,9 @@
       else delete object[key];
     });
   };
-  // The optional timeline includes the first zoom and the turn. Leave at
-  // least 16 ordinary frames to drain queries without a forced readback.
-  const samples = qa.firstUse?.timeline ? 8 : 3;
+  // The longer timeline also covers full zoom and the move on release.
+  // Leave at least 10 ordinary frames to drain queries without a forced readback.
+  const samples = qa.firstUse?.timeline === 'turn' ? 14 : qa.firstUse?.timeline ? 8 : 3;
   const finishWindow = first => {
     const data = timer?.window(), pending = timer?.pending.length;
     const batch = frames.slice(first, first + samples);

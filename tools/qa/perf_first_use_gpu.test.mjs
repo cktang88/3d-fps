@@ -9,7 +9,7 @@ const job = JSON.parse(readFileSync(new URL('./suites/perf_first_use_gpu_low.jso
 const script = readFileSync(new URL('../../' + job.scriptFile, import.meta.url), 'utf8');
 
 test('cold GPU samples count only complete windows, restore hooks and reject overlap', async () => {
-  for (const scenario of ['ok', 'timeline', 'delayed', 'nested', 'installed', 'control', 'hidden', 'absent', 'disjoint', 'slow', 'pending',
+  for (const scenario of ['ok', 'timeline', 'delayed', 'turn', 'nested', 'installed', 'control', 'hidden', 'absent', 'disjoint', 'slow', 'pending',
     'busy', 'waiter', 'lost', 'throw', 'uncaptured']) {
     let frame = -1, active, visibility, draws = 0, seeded, leadIn, nested;
     const sampled = [], zoom = [], cuts = [], math = Object.create(Math);
@@ -96,9 +96,18 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
     };
     runInNewContext(job.setup, context);
     if (scenario === 'control') window.__qa.firstUse.gpuPasses = false;
-    const delayed = scenario === 'delayed', timeline = scenario === 'timeline' || delayed;
+    const delayed = scenario === 'delayed', turn = scenario === 'turn';
+    const timeline = scenario === 'timeline' || delayed || turn;
+    const samples = turn ? 14 : timeline ? 8 : 3;
+    if (scenario === 'ok') {
+      for (const value of [3, 5.5, 8]) {
+        window.__qa.firstUse.moveAt = value;
+        await assert.rejects(runInNewContext(script, context), /moveAt/);
+      }
+      delete window.__qa.firstUse.moveAt;
+    }
     if (delayed) window.__qa.firstUse.moveAt = 6;
-    if (timeline) window.__qa.firstUse.timeline = true;
+    if (timeline) window.__qa.firstUse.timeline = turn ? 'turn' : true;
     const run = runInNewContext(script, context);
     if (['busy', 'pending', 'waiter'].includes(scenario)) await assert.rejects(run, /already active/);
     else if (scenario === 'lost') await assert.rejects(run, /Lost context/);
@@ -118,7 +127,7 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
       assert.equal(draws, 48); assert.equal(seed, 11245);
       assert.equal(seeded, ((Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
       assert.equal(leadIn, ((Math.imul(seeded * 4294967296, 1664525) + 1013904223) >>> 0) / 4294967296);
-      const expected = [0, 24].flatMap(first => Array.from({ length: timeline ? 8 : 3 }, (_, i) => first + i));
+      const expected = [0, 24].flatMap(first => Array.from({ length: samples }, (_, i) => first + i));
       assert.deepEqual(sampled, ['control', 'absent'].includes(scenario) ? [] : expected);
       if (scenario === 'control') assert.equal(gpu, undefined);
       else {
@@ -129,8 +138,9 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
         const [a, b] = gpu.windows;
         const invalid = { absent: 'unavailable', disjoint: 'disjoint', slow: 'incomplete', hidden: 'hidden' }[scenario];
         assert.equal(a.status, invalid || 'ok');
-        assert.equal(a.meanTotalMs, invalid ? null : timeline ? 4.125 : 4);
-        assert.equal(b.meanTotalMs, scenario === 'absent' ? null : timeline ? 12.375 : 12);
+        const mean = 4 + (timeline ? 1 / samples : 0);
+        assert.equal(a.meanTotalMs, invalid ? null : +mean.toFixed(3));
+        assert.equal(b.meanTotalMs, scenario === 'absent' ? null : +(mean * 3).toFixed(3));
         if (!invalid) {
           assert.equal(a.meanPassMs.world, 2);
           for (const i of expected) {
