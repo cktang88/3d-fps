@@ -200,3 +200,23 @@ test('restores hooks and camera layers after an interrupted dynamic pass', () =>
   assert.equal(camera.layers.mask, 1); assert.equal(cache.dirty, true);
   mover.onBeforeShadow = () => {}; frame(); assert.equal(cache.bakes, 2);
 });
+
+test('shadow joint extrema match all eight corners under mirroring, shear or perspective', () => {
+  const { cache, sun } = fixture(), camera = sun.shadow.camera;
+  const geometry = new THREE.BoxGeometry(3, 5, 7).translate(1, -1, 2), n = geometry.attributes.position.count;
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(n * 4), 4));
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({ length: n * 4 }, (_, i) => +(i % 4 === 0)), 4));
+  const actor = new THREE.SkinnedMesh(geometry), bone = new THREE.Bone();
+  actor.add(bone); actor.bind(new THREE.Skeleton([bone]));
+  const m = new THREE.Matrix4().set(-3, 2, 0, 7, -1, -2, 1, -6, 0, 3, 2, 1, 0, 0, 0, 1);
+  const depth = new THREE.MeshDepthMaterial(), bounds = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position);
+  for (const [perspective, w] of [[0, 1], [0, 0.75], [0.1, 1], [0, -1]]) {
+    m.elements[3] = perspective; m.elements[15] = w;
+    m.toArray(actor.skeleton.boneMatrices);
+    const expected = bounds.clone().applyMatrix4(m.fromArray(actor.skeleton.boneMatrices))
+      .expandByPoint(new THREE.Vector3()).applyMatrix4(camera.projectionMatrix);
+    cache.writes.reset();
+    cache.writes.add(camera, geometry, depth, actor);
+    assert(!cache.writes.full && cache.writes.box.equals(expected));
+  }
+});

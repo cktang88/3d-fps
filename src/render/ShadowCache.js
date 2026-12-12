@@ -3,6 +3,11 @@ import { STATIC_SHADOW_LAYER } from './Lod.js';
 
 export { STATIC_SHADOW_LAYER };
 
+function cornerAxis(a, b, e, i, w) {
+  const x = e[i], y = e[i + 4], z = e[i + 8];
+  return (x * (x < 0 ? b.x : a.x) + y * (y < 0 ? b.y : a.y) + z * (z < 0 ? b.z : a.z) + e[i + 12]) * w;
+}
+
 /**
  * Track the rect the last dynamic pass could have written, including casters that have since moved,
  * disappeared or left the light frustum. The rest of the map still holds the baked depth. Collect
@@ -82,7 +87,15 @@ class ShadowWrites {
         if (!b.joints[i]) continue;
         bone.fromArray(boneMatrices, i * 16);
         matrix.multiplyMatrices(object.bindMatrixInverse, bone).multiply(object.bindMatrix);
-        box.union(part.copy(b.joints[i]).applyMatrix4(matrix));
+        const joint = b.joints[i], e = matrix.elements;
+        // Each affine coordinate has one extremal corner in each direction.
+        // Preserve the arithmetic order and homogeneous divide in Vector3.applyMatrix4.
+        if (e[3] === 0 && e[7] === 0 && e[11] === 0 && e[15] > 0 && !joint.isEmpty()) {
+          const lo = joint.min, hi = joint.max, w = 1 / e[15];
+          part.min.set(cornerAxis(lo, hi, e, 0, w), cornerAxis(lo, hi, e, 1, w), cornerAxis(lo, hi, e, 2, w));
+          part.max.set(cornerAxis(hi, lo, e, 0, w), cornerAxis(hi, lo, e, 1, w), cornerAxis(hi, lo, e, 2, w));
+        } else part.copy(joint).applyMatrix4(matrix);
+        box.union(part);
       }
       box.min.multiplyScalar(b.maxWeight).min(_zero);
       box.max.multiplyScalar(b.maxWeight).max(_zero);
