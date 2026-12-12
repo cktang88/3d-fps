@@ -4,7 +4,7 @@ import { GunModels, POSES, RELOAD_PHASES, M, vmTune, VM_TUNE } from './GunModels
 import { FPArms, FP_K, FP_TUNE } from './FPRig.js';
 import { alignCarry, poseCarryFingers } from './CarryPose.js';
 import { alignContact } from './ContactPose.js';
-import { fitLongGrip } from './LongGrip.js';
+import { fitLongGrip, fitM24Grip } from './LongGrip.js';
 import { fitSleeves } from './FPSleeves.js';
 import { applyShellGrip } from './ShellPose.js';
 import { composeDelta } from './FPAnims.js';
@@ -466,6 +466,7 @@ export class ViewModel {
       // Skinned arms posed onto this exact gun offline (contact-solved); the support arm is IK-driven.
       rig.fp = new FPArms(fp, att.underbarrel === 'vgrip' && fp.vgripMount ? 'grip_vgrip' : null, tune.shoulderOffset);
       if (modelKey === 'ak47') fitLongGrip(rig.fp, att);
+      else if (modelKey === 'm24') fitM24Grip(rig.fp);
       rig.vgripCarry = modelKey === 'm4a1' && rig.fp.variant === 'grip_vgrip';
       rig.fp.object.traverse((o) => { if (o.isMesh) o.material.envMapIntensity = 0.9; });
       root.add(rig.fp.object);
@@ -1523,11 +1524,13 @@ export class ViewModel {
     if (reach) {
       // The donor swings well outside the compact rig. Scale translation and rotation
       // about the original glove, then release the clip before its final wide flourish.
-      const home = rig.fp.homeL, k = 1 - phase(u, [0.73, 0.86]);
+      const home = rig.fp.homeL, k = 1 - phase(u, [0.65, 0.86]);
       p.sub(home.p).multiply(_v.fromArray(reach)).multiplyScalar(k).add(home.p);
+      // Let the fingertips clear the underside before lifting back into the grip.
+      p.y -= 0.16 * k * (1 - k);
       q.slerp(home.q, 1 - reach[3] * k);
       const cant = phase(u, [0, 0.08]) * (1 - phase(u, [0.74, 0.94]));
-      this._solveLeft(rig, p, q, 0.1 * cant);
+      this._solveLeft(rig, p, q, 0.04 * cant);
       return;
     }
     rig.fp.setLeftAbs(rig.root, p, q);

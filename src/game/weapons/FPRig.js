@@ -49,7 +49,7 @@ export const FP_TUNE = {
     adsHandsDrop: [0, -0.025, 0.016], sprintPose: [8, -4, 3, 20, -5, -15], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1297, 0.1299], ironFront: [0, 0.1287, -0.1954], rail: [0, 0.1281, 0.045] },
   // Fixed-scope precision platforms: the authored scope glass defines the optical axis.
   vss: { integratedScope: true, hipPush: 1.2 }, // PSO eyecup sits right at the eye otherwise
-  m24: { integratedScope: true, shoulderOffset: [0, -0.34, -0.1], donorReach: [0, 0.6, 0.7, 0.2] },
+  m24: { integratedScope: true, shoulderOffset: [0, -0.34, -0.1], donorReach: [0, 0.46, 0.52, 0.12] },
   awm: { integratedScope: true, shoulderOffset: [0, -0.22, -0.03] },
 };
 

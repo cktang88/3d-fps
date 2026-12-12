@@ -30,6 +30,13 @@ const VERTICAL = {
   curl: [[49.5, 35.7, 26.4], [52, 41.8, 31.7], [50.1, 46.2, 37.1], [59.7, 67.7, 43.4]],
   thumb: [[-98.9, 42.3, -73.9], [109.7, 60.7, 186.7], [126.2, 62.2, 151]],
 };
+// The M24 donor clip starts and ends on this support-hand pose. Keep the
+// palm below the long mesh, with the thumb and fingertips on opposite sides.
+const M24 = {
+  wrist: [-73.3, -65.9, -23.9, 1.6, 27.2, 6.1],
+  curl: [[45.5, 19.7, 24.4], [53.7, 33.4, 16], [67.2, 28.8, 9.2], [67.4, 41.1, 15.8]],
+  thumb: [[-96.9, 46.5, -82.2], [-127.3, 69.6, -42.7], [-87, 57.1, -63.9]],
+};
 const RIGHT = {
   wrist: [39.1, -104.1, -2.8, 10.5, 2.5, 13.8],
   curl: [[9, 8.7, 21.3], [33.3, 37.5, 42], [52.4, 39.2, 36.9], [53.8, 42.6, 29.3]],
@@ -74,6 +81,10 @@ function poseHand(fp, side, { wrist, curl, thumb }) {
   }
   let parent = new Quaternion();
   for (let i = 0; i < 3; i++) parent = setJoint(fingers.thumb[i], parent, rotate(...thumb[i]));
+}
+
+export function fitM24Grip(fp) {
+  poseHand(fp, 'L', M24);
 }
 
 export function fitLongGrip(fp, att) {
