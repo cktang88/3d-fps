@@ -33,10 +33,15 @@ for (const args of [[], [143], [145], [144, 29], [144, 31], [144, 30, 31.51], [1
 
 // A delayed tick on clear, level ground must not lift or sidestep the
 // player. One isolated hitch and one stuttering start both used to hop.
-for (const [z, steps] of [
+const stutter = [1 / 120, 1 / 90, 1 / 144, 1 / 30, 0.05, 0.1];
+for (const [z, steps, blocked] of [
   [-34.201, [...Array(84).fill(1 / 240), 0.075]],
-  [-34.2, [1 / 120, 1 / 90, 1 / 144, 1 / 30, 0.05, 0.1]],
+  [-34.2, stutter],
+  [-34.2, stutter, true],
 ]) {
+  // The last step would cross the wall margin by 2.5 mm if the
+  // horizontal retry accepted its entire displacement unconditionally.
+  const wall = blocked && physics.addStaticBox(new Vector3(30.44, 0.75, z), new Vector3(0.025, 0.75, 0.6));
   player.spawn(new Vector3(31.5, 0.05, z), Math.PI / 2);
   for (let i = 0; i < 30; i++) {
     player.update(1 / 60, rest);
@@ -44,11 +49,19 @@ for (const [z, steps] of [
   }
   const start = player.position.clone();
   for (const dt of steps) {
+    const x = player.position.x;
     player.update(dt, walk);
     physics.step(dt);
+    if (blocked && dt === 0.1) {
+      const margin = player.position.x - (30.44 + 0.025 + MOVE.radius + 0.02);
+      assert(margin > -0.001 && margin < 0.05, 'hitch did not respect wall clearance');
+      break;
+    }
+    if (dt >= 0.075) assert(x - player.position.x > dt * 4, 'hitch lost forward travel');
     assert(player.grounded && Math.abs(player.position.y - start.y) < 0.01, 'flat-ground hop');
     assert(Math.abs(player.position.z - start.z) < 0.01, 'sideways step during a hitch');
   }
+  if (wall) physics.world.removeRigidBody(wall.parent());
 }
 
 // A false steep normal near a triangle seam used to redirect both
