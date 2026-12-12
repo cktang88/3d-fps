@@ -133,6 +133,11 @@ for (const hz of [10, 20, 30, 60, 120, 240]) {
   assert(Math.abs(p.yaw + 320 * scale) < 1e-6 && Math.abs(p.pitch - 50 * scale) < 1e-6, hz + ' Hz stale zoom');
   const forward = camera.getWorldDirection(new Vector3());
   assert(Math.abs(forward.y - Math.sin(p.pitch)) < 1e-6 && Math.abs(Math.atan2(-forward.x, -forward.z) - p.yaw) < 1e-6);
+  // The floor under the spawn must accept a command on the reset frame.
+  tap('KeyF'); tap('Space'); g.update(1 / hz);
+  assert(p.velocity.y > 0 && !p.grounded, hz + ' Hz lost jump on reset');
+  tap('KeyF'); tap('KeyZ'); g.update(1 / hz);
+  assert(p.prone && p.grounded, hz + ' Hz lost prone on reset');
   ready();
 }
 assert.equal(navSteps, 0);

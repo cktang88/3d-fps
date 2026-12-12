@@ -147,6 +147,18 @@ export class Player {
     this._syncBody();
   }
 
+  /** Resolve a spawn marker's small gap above the floor before reading movement. */
+  settleSpawn() {
+    this.kcc.computeColliderMovement(this.collider, { x: 0, y: -0.001, z: 0 },
+      this.R.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G.WORLD));
+    const floor = this.kcc.computedMovement();
+    if (!this.kcc.computedGrounded() || Math.abs(floor.y) > 0.04) return;
+    this.grounded = this.wasGrounded = true;
+    this.lastGroundedTime = this.time;
+    this.position.y += floor.y;
+    this._syncBody();
+  }
+
   setHeight(h) {
     if (!Number.isFinite(h)) {
       if (!this._nanHReported) { this._nanHReported = true; console.error('Player height non-finite; ignored', new Error().stack); }

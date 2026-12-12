@@ -845,7 +845,11 @@ export class Game {
     if (live) {
       // A live reset uses the equipped pair. Don't wait for a pending menu
       // selection or schedule a late reset that could launch over another mode.
-      if (this.mode.range && inp.justPressed('interact')) this._beginMatch('range');
+      if (this.mode.range && inp.justPressed('interact')) {
+        this._beginMatch('range');
+        // Unlike menu starts, a live reset can share a frame with a jump or prone tap.
+        p.settleSpawn();
+      }
       this.match.update(dt);
       const w = this.currentWeapon;
       if (p.alive) {
