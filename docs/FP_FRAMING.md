@@ -64,11 +64,21 @@ triangles went from 4,777, 4,426 and 2,631 to zero. The moving inspection
 still has a crease. At 52° the total across 61 frames fell from 19,698 to
 11,541 but the worst frame rose from 787 to 810 pixels.
 
-For the M24 first inspection hold, a 4.47 mm offset on the right sleeve seam
-leaves the hand and elbow in place. Across 193 frames at 52° the total number
-of visible pixels on severely distorted triangles fell from 65,951 to 57,188.
-The peak fell from 1,006 to 960, the first hold from 916 to 693 and the second
-hold stayed at zero. A crease remains visible during the motion.
+The M24 right cuff now tilts over the heel of the hand while the hand and elbow
+stay in place. Across 193 frames at 52°, the first seam correction reduced visible
+pixels on severely distorted triangles from 65,951 to 57,188. The tilt reduced
+the count further to 22,049. The peak fell from 960 to 399 and the first hold
+from 693 to 337. The second hold stayed at zero. A crease remains visible.
+At 40° and 70° the severe distortion also shrank, but the area exceeding the
+milder 1.4× threshold grew by 10.5% and 15.1% in a 65-frame sample.
+
+In the shooting range, a limit based on the foreground model's bounds keeps the
+right moving disc visible. It fades with the carry pose and leaves full zoom and
+the world camera unchanged. At 612 pixels tall the default M4 covered up to 9%
+of the moving disc on a 4∶3 display and 21% on a square display. Nine full cycles
+across the M4, MP5 and SCAR now had at least 10 pixels of clearance in all 3,168
+sampled frames. The default 16∶9 M4 moves down five pixels in the range.
+Narrow portrait screens can still crop the ends of the track at 70° world FOV.
 
 On interrupted P226 and M1911 returns the fingers now follow the same fade
 as the palm. At 60 Hz, interrupt at tick 29 or 31 respectively and reverse

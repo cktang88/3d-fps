@@ -44,6 +44,9 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   The download contains local frame timings. A separate worker tries to save one snapshot of a 5-second
   interruption in the browser, including the last active phase. A browser-wide stall can prevent recording.
   No diagnostics are sent automatically.
+- If the graphics connection is lost, **Reload on Low** restarts the game with Low graphics and
+  Performance upscaling for one session. Reloading ends the match. The next normal reload
+  uses your saved graphics settings. Controls and career progress are preserved.
 - **Adaptive quality**: while the quality is still automatic, a machine that averages under 30 fps steps one feature
   down at a time (AO → god rays → shadow map → viewmodel probe → bloom → render scale) and shows a toast. It never steps
   back up by itself.

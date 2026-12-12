@@ -333,6 +333,72 @@ Verify the slot, state and zoom samples on each trip. In a separate High 6v6 tes
 The paced runner spent 1.46 s inside updates and 34.23 s in gaps. Uncapped submission can move
 a long wait inside JavaScript. Compare both parts and keep the browser flags identical.
 
+#### Memory and first use
+
+Run `node --expose-gc tools/perf/profile_models.mjs` in a fresh process with Node 24.
+The fixture loads the Depot props, both actors, the foreground rigs and two ambience
+models. It substitutes one-pixel images and keeps the models alive through collection.
+Across 47 requests, dropping the completed glTF parsers reduced retained ArrayBuffers
+from 86.79 to 22.70 MiB. The raw geometry and animation digest matched across 225 meshes
+and 9,918 tracks. Browser process memory and graphics memory require separate measurements.
+
+The foreground animation skeleton is attached only during a clip unless a fallback model
+needs it. For the default pair this removes three texture uploads, about 16 MiB at RGBA8
+with mipmaps. All three maps are still prepared for static fallback arms. One normal M4
+view skipped 78 hidden transforms. A marker update visited 50 transforms instead of 241,
+and a single anchor query visited nine instead of 200. The sampled poses matched for
+3,944 ticks across all 11 choices.
+
+The sound bank now requests 99 samples instead of 118. Playback never used the remaining
+19. Early requests share one offline decoder until the live audio context starts.
+Each fixed delay line now requests its delay plus 10 ms of headroom. In a 35-second
+15-bot replay there were 814 delays. At 48 kHz, peak requested delay capacity per channel
+fell from 13.55 to 0.48 MiB. This estimate excludes browser allocation overhead.
+The replay retained the same source, routing and automation events.
+
+#### Rendering measurements
+
+For the following tests Chromium ran on SwiftShader. The fixed views used Medium with
+478×269 output and 320×180 internal resolution. Camera, animation and shader time stayed
+fixed for each comparison. Hardware GPU measurements remain outstanding.
+
+* At 52° the visible zoom image spanned about 73 output pixels. Rendering into 160×160 instead
+  of 384×384 reduced the mean time per refresh from 356 to 122 ms across two views with 16 timed
+  refreshes per size. Inside the glass the mean absolute differences were 1.12 and 1.24
+  per RGB channel on a 0–255 scale. Peak channel differences were 65 and 80. The size limit follows the output height and saved
+  foreground field of view. It rounds up in 32-pixel steps with a 128-pixel floor and
+  the preset ceiling. Changing internal resolution during a turn does not resize it.
+* Three opaque wall batches share geometry with a depth pass. Drawing them early costs
+  two or three extra calls in the measured views and prevents shading surfaces behind
+  them. With this change and reuse of world transforms in both N8AO masks, combined world
+  and zoom time fell from 453 to 329 ms. Five views, including two zoomed views, each
+  used four blocks of four frames in original, changed, changed, original order.
+  All ten changed RGB readbacks matched the originals. The comparison covers both
+  changes together. A separate sky-order experiment was dropped after a depth replay showed it could hide distant aircraft.
+* Reusable visibility arrays replace a temporary map and four scene traversals in the
+  N8AO transparency pass. The pass restores the scene and target on interruption.
+  In a separate CPU fixture with 15 actors, world transforms and both masks took
+  1.10 ms before these changes and 0.35 ms after them, measured as median thread CPU
+  over 13 batches. This excludes the draw cost. When upgrading N8AO, compare the
+  dependency against `tools/perf/ao_matrices.test.mjs` before changing the pinned version.
+
+Batches of props now skip submission when the visibility table hides every instance.
+Across 1,351 cells and seven additional views, main, zoom and shadow cameras produced
+the same draw order and ranges for 48,673 visible instances. Empty batch submissions
+fell from 33,871 to 24,253. Static prop instance IDs are dense. Revisit this test
+if the level starts deleting individual entries from batches.
+
+Two more moving replays using the first-use route took 33.06 and 28.34 s. They linked
+no new programs during the 48 updates. The longest update including rendering took 131
+and 236 ms, while the longest following callback gaps were 4.26 and 2.85 s. The first
+replay included the wall pass and the second also included the visibility buffers.
+These runs varied with machine load and roster. The isolated reductions have not yet
+translated to a reliable improvement in end-to-end frame pacing. An artificial paused
+draw before the first pose update stacked the actors at the origin, so that test was
+excluded. A separate shader query took 373 ms on the first draw after changing the
+selected model outside the replay. Check changes in the menu separately from slot
+changes within the existing pair.
+
 #### Repeated CPU work
 
 * In two 47 s Depot Control simulations at 60 Hz with 15 bots, the first eight seconds were
