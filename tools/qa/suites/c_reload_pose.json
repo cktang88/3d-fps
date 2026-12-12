@@ -1,0 +1,68 @@
+{
+  "tag": "reloadpose",
+  "w": 640,
+  "h": 360,
+  "match": "tdm",
+  "lofi": true,
+  "setupFiles": [
+    "tools/qa/suites/lib.js",
+    "tools/qa/suites/c_reload_pose.setup.js"
+  ],
+  "views": [
+    {
+      "name": "ready",
+      "frames": 1,
+      "shot": false,
+      "read": "__qa.ready().then(()=>__qa.loadoutReady('m4','p226')).then(()=>true)"
+    },
+    {
+      "name": "primary_contact",
+      "frames": 1,
+      "shot": true,
+      "eval": "__qa.god();__qa.releaseAll();__qa.freezeBots(true);__qa.place([0,0.1,10],.15,.02);__qa.sim(1.5);__qa.reloadPose(0.11);",
+      "read": "__qa.reloadRead()"
+    },
+    {
+      "name": "primary_carry",
+      "frames": 1,
+      "shot": true,
+      "eval": "__qa.reloadPose(0.468);",
+      "read": "__qa.reloadRead()"
+    },
+    {
+      "name": "primary_seated",
+      "frames": 1,
+      "shot": true,
+      "eval": "__qa.reloadPose(0.62);",
+      "read": "__qa.reloadRead()"
+    },
+    {
+      "name": "primary_end",
+      "frames": 1,
+      "shot": false,
+      "eval": "__qa.reloadPose(1.08);",
+      "read": "__qa.reloadRead()"
+    },
+    {
+      "name": "secondary_carry",
+      "frames": 1,
+      "shot": true,
+      "eval": "__game.switchSlot(1);__qa.sim(1.5);__qa.reloadPose(0.472);",
+      "read": "__qa.reloadRead()"
+    },
+    {
+      "name": "secondary_seated",
+      "frames": 1,
+      "shot": true,
+      "eval": "__qa.reloadPose(0.58);",
+      "read": "__qa.reloadRead()"
+    },
+    {
+      "name": "secondary_end",
+      "frames": 1,
+      "shot": false,
+      "eval": "__qa.reloadPose(1.08);",
+      "read": "__qa.reloadRead()"
+    }
+  ]
+}

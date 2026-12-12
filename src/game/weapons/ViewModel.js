@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GunModels, POSES, RELOAD_PHASES, M, vmTune, VM_TUNE } from './GunModels.js';
 import { FPArms, FP_K, FP_TUNE } from './FPRig.js';
 import { composeDelta } from './FPAnims.js';
@@ -17,6 +18,7 @@ const THROW_PATH = [[-0.339,-0.578,0.211],[-0.445,-0.481,0.277],[-0.469,-0.292,0
 const THROW_WIND = 4; // index where the wind-up holds while cooking
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const _k = new Array(6), _e = new THREE.Euler(), _pv = new THREE.Vector3(), _pole = new THREE.Vector3();
+const _posePos = new THREE.Vector3(), _poseRot = new THREE.Euler(), _shoulder = new THREE.Vector3();
 // Support-arm elbow pole (view-camera space): when the hand travels far from its grip (magazine pouch, belt) the
 // elbow hangs down and out instead of flaring up into the left edge of the frame.
 const ELBOW_POLE_L = [-0.5, -0.85, 0.15];
@@ -24,6 +26,10 @@ const ELBOW_POLE_L = [-0.5, -0.85, 0.15];
 const SHOULDER_BACK_L = [-0.04, -0.03, 0.07];
 // Magazine pouch / belt (view space, m): below the bottom-left of the frame, close to the body.
 const POUCH = [-0.12, -0.42, -0.08];
+// The M4 vertical-grip pose has a different wrist basis from the fore-end hold used by the clip.
+// Its carry pose is relative to the animated prop pivot in WeaponRoot space.
+const M4_CARRY_P = new THREE.Vector3(-0.058, -0.27, 0.266);
+const M4_CARRY_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(33 * DEG, 37 * DEG, -8 * DEG));
 
 function find(root, name) {
   let r = null;
@@ -63,7 +69,7 @@ function scanAt(gun, root, z, half, fn, init, fallback) {
  * Cube render target → world-space SH (L0 + L1 only), like LightProbeGenerator.fromCubeRenderTarget
  * but with per-texel luminance clamping so the sun disc / flash sprites don't swamp the ambient term.
  */
-async function captureSH(renderer, rt, out, clampLum = 6) {
+async function captureSH(renderer, rt, clampLum = 6) {
   const W = rt.width, data = new Uint16Array(W * W * 4);
   const acc = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   const coord = new THREE.Vector3(), px = 2 / W, h = THREE.DataUtils.fromHalfFloat;
@@ -74,6 +80,7 @@ async function captureSH(renderer, rt, out, clampLum = 6) {
       let r = h(data[i]), g = h(data[i + 1]), b = h(data[i + 2]);
       if (!(r >= 0 && g >= 0 && b >= 0)) continue;
       const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      if (!Number.isFinite(l)) continue; // an overflowing HDR texel must not poison the running blend
       if (l > clampLum) { const k = clampLum / l; r *= k; g *= k; b *= k; }
       const pi = i / 4, col = -(1 - ((pi % W) + 0.5) * px), row = 1 - (Math.floor(pi / W) + 0.5) * px;
       switch (f) {
@@ -95,9 +102,8 @@ async function captureSH(renderer, rt, out, clampLum = 6) {
       acc[3].x += b3 * r; acc[3].y += b3 * g; acc[3].z += b3 * b;
     }
   }
-  const sh = out || new THREE.SphericalHarmonics3();
+  const sh = new THREE.SphericalHarmonics3();
   const norm = (4 * Math.PI) / Math.max(1e-6, total);
-  for (let j = 0; j < 9; j++) sh.coefficients[j].set(0, 0, 0);
   for (let j = 0; j < 4; j++) sh.coefficients[j].copy(acc[j]).multiplyScalar(norm);
   return sh;
 }
@@ -202,7 +208,7 @@ export class ViewModel {
       const dirs = [[1, 0, 0, 0, 1, 0], [-1, 0, 0, 0, 1, 0], [0, 1, 0, 0, 0, -1], [0, -1, 0, 0, 0, 1], [0, 0, 1, 0, 1, 0], [0, 0, -1, 0, 1, 0]];
       for (const d of dirs) {
         const c = new THREE.PerspectiveCamera(-90, 1, 0.1, 30);
-        c.up.set(d[3], d[4], d[5]); c.userData.dir = new THREE.Vector3(d[0], d[1], d[2]);
+        c.up.set(d[3], d[4], d[5]); c.lookAt(d[0], d[1], d[2]);
         c.layers.set(PROBE_LAYER); // static level + sky + lights only (tagged lazily, see _tagProbeLayer)
         this.probeCams.push(c);
       }
@@ -210,6 +216,8 @@ export class ViewModel {
       this.probeInterval = q >= 2 ? 0.25 : 0.5;
       this.probeEvery = q >= 2 ? 2 : q >= 1 ? 4 : 0; // render one cube face every Nth frame (0 = probe off)
       this._probeTick = 0;
+      this._probeBusy = false;
+      this._probeEpoch = 0;
       this.probeTimer = 0;
       this.shTarget = null; // world-space SH from the last readback
       this.shWorld = new THREE.SphericalHarmonics3();
@@ -351,6 +359,12 @@ export class ViewModel {
     if (tune.magOffset) for (const m of [rig.magazine, rig.spare]) m?.position.add(V(tune.magOffset));
     if (tune.chargingOffset && rig.charging) rig.charging.position.add(V(tune.chargingOffset));
     rig.magHome = rig.magazine ? { p: rig.magazine.position.clone(), q: rig.magazine.quaternion.clone() } : null;
+    if (fp && rig.magHome && !sidearm) {
+      // The prop animates, but its parent stays fixed relative to the root throughout the clip.
+      const parent = _m.copy(root.matrixWorld).invert().multiply(rig.magazine.parent.matrixWorld);
+      rig.magHome.well = rig.magHome.p.clone().applyMatrix4(parent);
+      rig.magHome.parInv = parent.clone().invert();
+    }
     rig.spareHome = rig.spare ? { p: rig.spare.position.clone(), q: rig.spare.quaternion.clone() } : null;
     // Bolt-action: hang the bolt on a pivot on the bore axis so the handle can lift, run back and
     // lock down (the authored handle node sits out at the knob).
@@ -472,7 +486,8 @@ export class ViewModel {
     const armsSrc = sidearm ? this.models.armsPistol : this.models.armsRifle;
     if (fp) {
       // Skinned arms posed onto this exact gun offline (contact-solved); the support arm is IK-driven.
-      rig.fp = new FPArms(fp, att.underbarrel === 'vgrip' && fp.vgripMount ? 'grip_vgrip' : null);
+      rig.fp = new FPArms(fp, att.underbarrel === 'vgrip' && fp.vgripMount ? 'grip_vgrip' : null, tune.shoulderOffset);
+      rig.vgripCarry = modelKey === 'm4a1' && rig.fp.variant === 'grip_vgrip';
       rig.fp.object.traverse((o) => { if (o.isMesh) o.material.envMapIntensity = 0.9; });
       root.add(rig.fp.object);
       rig.pump = find(gun, 'Pump');
@@ -780,6 +795,7 @@ export class ViewModel {
     if (rig?.fp) { rig.fp.setLeft(rig.root, null); rig.fpA0 = null; }
     if (rig.leftArm) rig.leftArm.visible = true;
     if (rig.magazine && rig.magHome) { rig.magazine.position.copy(rig.magHome.p); rig.magazine.quaternion.copy(rig.magHome.q); rig.magazine.visible = true; }
+    if (rig.magGeo?.insert) rig.magGeo.insert.visible = false;
     if (rig.spare) rig.spare.visible = false;
   }
 
@@ -815,6 +831,8 @@ export class ViewModel {
     }
     const reloading = w.state === 'reload';
     this.reloadBlend = damp(this.reloadBlend, reloading ? 1 : 0, 9, dt);
+    const prone = smoothstep(clamp(p.proneAmount ?? (p.prone ? 1 : 0), 0, 1));
+    const brace = prone * (1 - adsE) * (1 - smoothstep(this.reloadBlend));
     this.inspectT = w.state === 'inspect' ? Math.min(1, w.stateTime / w.stateDur) : 0;
     this.meleeT = w.state === 'melee' ? w.stateTime / w.stateDur : 0;
 
@@ -824,7 +842,7 @@ export class ViewModel {
     this.swayRot.target.set(clamp(-my * 0.0016, -0.08, 0.08) * swayK, clamp(-mx * 0.0016, -0.1, 0.1) * swayK, clamp(-mx * 0.0012, -0.08, 0.08) * swayK);
     this.swayPos.target.set(clamp(-mx * 0.0004, -0.03, 0.03) * swayK, clamp(my * 0.0003, -0.02, 0.02) * swayK, 0);
     // Movement lag/tilt.
-    const right = p.right(new THREE.Vector3()), fwd = p.forward(new THREE.Vector3());
+    const right = p.right(_v), fwd = p.forward(_pv);
     const lat = p.velocity.dot(right), lon = p.velocity.dot(fwd);
     this.swayRot.target.z += -lat * 0.006 * (1 - adsE * 0.7);
     this.swayPos.target.x += -lat * 0.0018 * (1 - adsE);
@@ -842,7 +860,7 @@ export class ViewModel {
     const tpl = rig.fp && !rig.sidearm && this.models.tplAnims && !window.__vmProcAnims ? this.models.tplAnims : null;
     const tplReload = tpl && !s.tube;
     // Bob (figure-8), synced with camera bob phase.
-    const ph = ctx.fpcam.bobPhase, ba = ctx.fpcam.bobAmount * (1 - adsE * 0.9) * (tpl ? 0 : 1);
+    const ph = ctx.fpcam.bobPhase, ba = ctx.fpcam.bobAmount * (1 - adsE * 0.9) * (tpl ? 0 : 1 - brace);
     const sprintA = 1 + this.sprintBlend * 1.4;
     const bobX = Math.sin(ph) * 0.012 * ba * sprintA;
     const bobY = -Math.abs(Math.cos(ph)) * 0.01 * ba * sprintA;
@@ -860,8 +878,8 @@ export class ViewModel {
     // hipPush (FP_TUNE): scales the hip pose about the eye. The gun keeps its place on screen but sits further out,
     // so it reads smaller (framing is purely angular, docs/FP_FRAMING.md).
     const push = window.__vmHipPush ?? rig.tune.hipPush ?? 1;
-    const pos = new THREE.Vector3().copy(rig.hip).multiplyScalar(push).lerp(rig.ads, adsE);
-    const rot = new THREE.Euler(
+    const pos = _posePos.copy(rig.hip).multiplyScalar(push).lerp(rig.ads, adsE);
+    const rot = _poseRot.set(
       rig.hipRot.x + (rig.adsRot.x - rig.hipRot.x) * adsE,
       rig.hipRot.y + (rig.adsRot.y - rig.hipRot.y) * adsE,
       rig.hipRot.z + (rig.adsRot.z - rig.hipRot.z) * adsE);
@@ -973,7 +991,7 @@ export class ViewModel {
     pos.x += bobX;
     pos.add(this.swayPos.x);
     const kk = tpl ? 0.45 : 1; // authored fire clip carries most of the kick
-    pos.add(new THREE.Vector3(this.kickPos.x.x, this.kickPos.x.y, this.kickPos.x.z).multiplyScalar(0.03 * (1 - adsE * 0.5) * kk));
+    pos.addScaledVector(this.kickPos.x, 0.03 * (1 - adsE * 0.5) * kk);
     rot.x += this.swayRot.x.x + this.kickRot.x.x * 0.02 * kk + breathR;
     rot.y += this.swayRot.x.y + this.kickRot.x.y * 0.02 * kk;
     rot.z += this.swayRot.x.z + this.kickRot.x.z * 0.02 * kk + bobRot;
@@ -981,7 +999,7 @@ export class ViewModel {
     rot.z += -p.lean * 0.05;
     rig.root.position.copy(pos);
     rig.root.rotation.copy(rot);
-    if (tpl) this._applyTemplate(rig, tpl, w, ctx, dt, adsE, sb, tplReload);
+    if (tpl) this._applyTemplate(rig, tpl, w, ctx, dt, adsE, sb, tplReload, brace);
     // Sprint carry (rifle family): canted low-ready in the lower right, muzzle down-left, rotating about the receiver
     // (sight) so the stock never swings up into the face (FP_TUNE sprintPose: cm / deg, as ReloadChoreo keys).
     if (rig.sidearm && rig.fp && sb > 0.001) {
@@ -991,6 +1009,19 @@ export class ViewModel {
     if (tpl && sb > 0.001) {
       const sp = window.__vmRunAdj || rig.tune.sprintPose;
       if (sp) { const k = smoothstep(sb) * (1 - adsE); for (let i = 0; i < 6; i++) _k[i] = sp[i] * k; this._pivotDelta(rig, _k, rig.aim.point); }
+    }
+    if (brace > 0) {
+      // Brace low on the elbows. Alternate weight with the crawl cycle, using the camera's
+      // motion-reduced amplitude. Move both hands together and leave the aimed pose unchanged.
+      const crawl = brace * clamp(ctx.fpcam.bobAmount * 4, 0, 1);
+      const sway = Math.sin(ph) * crawl, lift = Math.sin(2 * ph) * crawl;
+      _k[0] = -0.9 * brace + sway;
+      _k[1] = -0.7 * brace + 0.65 * lift;
+      _k[2] = -2.5 * brace - 0.7 * lift;
+      _k[3] = 0.8 * brace - 0.55 * lift;
+      _k[4] = -0.7 * sway;
+      _k[5] = -4 * brace + 2 * sway;
+      this._pivotDelta(rig, _k, rig.sidearm ? null : rig.aim.point);
     }
     // Inspect (FP rigs): authored keys; an interrupted inspect (fire / aim / sprint) fades out instead of popping.
     if (rig.fp) {
@@ -1014,7 +1045,13 @@ export class ViewModel {
       const u = clamp(w.stateTime / w.stateDur, 0, 1), empty = w.reloadType === 'empty';
       const keys = rig.sidearm ? (empty ? PISTOL_EMPTY : PISTOL_TAC)
         : empty && this._emptyAction(rig) ? (rig._emptyKeys ||= rifleEmptyKeys(this._emptyAction(rig), rig.tune.rackRoll ?? 12)) : (window.__vmReloadKeys || RIFLE_TAC);
-      this._pivotDelta(rig, sampleKeys(keys, u, _k));
+      sampleKeys(keys, u, _k);
+      if (rig.sidearm) {
+        // Extend the whole pose during the handoff to clear the lower-left HUD at compact sizes.
+        const present = phase(u, [0.05, 0.24]) * (1 - phase(u, [0.55, 0.76]));
+        _k[0] += 5 * present; _k[1] += 4.5 * present; _k[2] -= 9 * present;
+      }
+      this._pivotDelta(rig, _k);
     }
 
     // Slide / bolt carrier.
@@ -1040,19 +1077,20 @@ export class ViewModel {
       const idx = Math.max(sb * (1 - adsE), reloading && !s.tube ? smoothstep(this.reloadBlend) : 0, this.inspK || 0, this.holsterK || 0, 1 - smoothstep(clamp(this.equipT * 1.4, 0, 1)));
       this._idxK = damp(this._idxK ?? 0, idx, 14, dt);
       const rth = window.__vmThumbR ?? rig.tune.thumbR ?? 0; // firing-hand thumb tuck (pistols: keep it below the slide)
-      rig.fp.setFingers('R', 0.55 * this._idxK, 0, rth);
+      rig.fp.setFingers('R', (rig.sidearm ? 0.08 : 0.23) * this._idxK, 0, rth);
       // Resting support-hand fingers (FP_TUNE supportFingers [curl, thumb]; pistols: wrap the firing hand).
       const rest = window.__vmSupFingers || rig.tune.supportFingers;
-      const fl = this._fingerL || (rest ? { curl: rest[0], thumb: rest[1], idx: true } : null);
-      this._flC = damp(this._flC ?? 0, fl ? fl.curl : 0, 16, dt); this._flT = damp(this._flT ?? 0, fl ? fl.thumb : 0, 16, dt);
-      rig.fp.setFingers('L', fl?.idx ? this._flC : -this._flC * 0.6, this._flC, this._flT);
+      const fl = this._fingerL, curl = fl?.curl ?? rest?.[0] ?? 0;
+      this._flC = damp(this._flC ?? 0, curl, 16, dt);
+      this._flT = damp(this._flT ?? 0, fl?.thumb ?? rest?.[1] ?? 0, 16, dt);
+      this._flI = damp(this._flI ?? 0, fl ? -0.6 * curl : curl, 16, dt);
+      rig.fp.setFingers('L', this._flI, this._flC, this._flT);
     }
 
     // ---- Muzzle flash ----
     this.flashT -= dt;
     this.flash.visible = this.flashT > 0 && !this.hidden;
     if (this.flash.visible) {
-      rig.root.updateMatrixWorld(true);
       const mp = rig.muzzle.getWorldPosition(_v);
       this.flash.position.copy(mp.applyMatrix4(_m.copy(rig.root.matrixWorld).invert()));
       // Bloom out then collapse over the ~3 frames it lives; star always faces the eye.
@@ -1061,7 +1099,7 @@ export class ViewModel {
       this.flashFront.scale.setScalar(k);
       for (const c of this.flashCones) c.scale.set(1, k, this.flashLen * (0.7 + 0.3 * k));
       this.flash.rotation.z = this.flashSpin;
-      _q.copy(rig.root.getWorldQuaternion(new THREE.Quaternion())).multiply(_q2.setFromEuler(this.flash.rotation)).invert();
+      rig.root.getWorldQuaternion(_q).multiply(_q2.setFromEuler(this.flash.rotation)).invert();
       this.flashFront.quaternion.copy(_q).multiply(this.viewCam.getWorldQuaternion(_q2));
       this.flashFront.rotateZ(this.flashSpin);
       this.vmFill.intensity = 6;
@@ -1085,7 +1123,7 @@ export class ViewModel {
    * Authored clip layer (camera-space deltas from the template base pose, composed onto the procedural pose):
    * idle / walk / run loops (+ aimed variants by ADS), fire, reload, equip, holster.
    */
-  _applyTemplate(rig, A, w, ctx, dt, adsE, sb, tplReload) {
+  _applyTemplate(rig, A, w, ctx, dt, adsE, sb, tplReload, brace = 0) {
     const T = (this._tplT ||= { a: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, b: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, acc: { p: new THREE.Vector3(), q: new THREE.Quaternion() } });
     const acc = T.acc; acc.p.set(0, 0, 0); acc.q.identity();
     const blend = (hip, aim, t, k) => {
@@ -1095,7 +1133,7 @@ export class ViewModel {
     };
     const TAU = Math.PI * 2;
     const stride = ((ctx.fpcam.bobPhase % TAU) + TAU) % TAU / TAU;
-    const move = clamp(ctx.fpcam.bobAmount ?? 0, 0, 1);
+    const move = clamp(ctx.fpcam.bobAmount ?? 0, 0, 1) * (1 - brace);
     blend('Idle', 'IdleAimed', this.time, 1);
     if (move > 0.01) blend('Walk', 'WalkAimed', A.at('Walk', stride), move * (1 - sb));
     // Run loop: only its bounce (pose relative to its first frame); the carry pose itself is ours (_sprintCarry).
@@ -1117,38 +1155,44 @@ export class ViewModel {
 
   /** Template reload: magazine + support hand follow the retargeted tracks (re-anchored to this gun). */
   _tplReload(rig, A, progress) {
-    const R = (this._tplR ||= { h: { dg: new THREE.Vector3(), dw: new THREE.Vector3(), w: 0, dq: new THREE.Quaternion() }, m: { p: new THREE.Vector3(), q: new THREE.Quaternion() } });
+    const R = (this._tplR ||= {
+      h: { dg: new THREE.Vector3(), dw: new THREE.Vector3(), w: 0, dq: new THREE.Quaternion() },
+      m: { p: new THREE.Vector3(), q: new THREE.Quaternion() },
+      p: new THREE.Vector3(), q: new THREE.Quaternion(), magRoot: new THREE.Vector3(),
+    });
     const t = A.at('Reload', progress);
     if (!rig.fp.homeL) rig.fp.captureHome(rig.root);
     const K = 1 / rig.scale;
-    rig.root.updateMatrixWorld(true);
-    // Magazine well (root space) = magazine home.
-    const par = rig.magazine.parent;
-    const parM = _m.copy(rig.root.matrixWorld).invert().multiply(par.matrixWorld);
-    const well = rig.magHome.p.clone().applyMatrix4(parM);
+    const { well, parInv } = rig.magHome;
     A.mag(t, R.m);
     A.handL(t, R.h);
-    const pg = rig.fp.homeL.p.clone().addScaledVector(R.h.dg, K);
-    const pw = well.clone().addScaledVector(R.h.dw, K);
-    const p = pg.lerp(pw, R.h.w);
+    const p = R.p.copy(rig.fp.homeL.p).addScaledVector(R.h.dg, K);
+    p.lerp(_v.copy(well).addScaledVector(R.h.dw, K), R.h.w);
     // Pouch run: far from the gun the template's gun-space path is replaced by a body-fixed belt point (view space),
     // so the hand drops out of the bottom of the frame whatever the reload cant; the magazine moves with the hand.
     // (Gun-space pouch offsets swung "down-left" round to "left and up" with the cant: round 1's left-edge "dark blob".)
-    const far = smoothstep(clamp((R.h.dw.length() * K - 0.12) / 0.25, 0, 1));
+    // Use the prop's displacement in clip metres. The wrist has a nonzero offset even at rest and after seating.
+    const far = smoothstep(clamp((R.m.p.length() - 0.12) / 0.25, 0, 1));
     const shift = _pv.set(0, 0, 0);
     if (far > 0) {
-      this.viewCam.updateMatrixWorld(true);
-      const belt = rig.root.worldToLocal(this.viewCam.localToWorld(new THREE.Vector3().fromArray(rig.tune.pouch || POUCH)));
+      const belt = rig.root.worldToLocal(this.viewCam.localToWorld(_v.fromArray(rig.tune.pouch || POUCH)));
       shift.copy(belt).sub(p).multiplyScalar(far);
       p.add(shift);
     }
-    const magRoot = well.clone().addScaledVector(R.m.p, K).add(shift);
-    rig.magazine.position.copy(magRoot.applyMatrix4(parM.clone().invert()));
+    const magRoot = R.magRoot.copy(well).addScaledVector(R.m.p, K).add(shift);
+    const q = R.q.copy(R.h.dq).multiply(rig.fp.homeL.q);
+    if (rig.vgripCarry) {
+      // Keep the returning glove in frame until the final approach. The hand and prop share this arc.
+      const lift = phase(progress, [0.4, 0.46]) * (1 - phase(progress, [0.49, 0.54]));
+      magRoot.addScaledVector(_v.set(-0.005, 0.165, -0.156), lift);
+      p.lerp(_v.copy(M4_CARRY_P).applyQuaternion(R.m.q).add(magRoot), R.h.w);
+      q.slerp(_q.copy(R.m.q).multiply(M4_CARRY_Q).multiply(rig.fp.homeL.q), R.h.w);
+    }
+    rig.magazine.position.copy(magRoot).applyMatrix4(parInv);
     rig.magazine.quaternion.copy(R.m.q).multiply(rig.magHome.q);
     rig.magazine.visible = true;
     if (rig.spare) rig.spare.visible = false;
-    const q = R.h.dq.clone().multiply(rig.fp.homeL.q);
-    return { p, q };
+    return R;
   }
 
   /** Empty-reload bolt action for this rifle: 'release' (bolt catch), 'rack' (charging handle) or null. */
@@ -1173,19 +1217,21 @@ export class ViewModel {
   _hipPole(rig) {
     const hp = window.__vmHipPole || rig.tune.hipPole;
     if (!hp || !(hp[3] > 0)) return null;
-    this.viewCam.updateMatrixWorld(true);
     return { pole: this.viewCam.localToWorld(new THREE.Vector3(hp[0], hp[1], hp[2])), k: hp[3] };
   }
 
   /** Support hand IK to a WeaponRoot-space target, with the elbow pole blended in as the hand leaves its grip. */
-  _solveLeft(rig, p, q) {
+  _solveLeft(rig, p, q, sleeveDrop = 0) {
     const home = rig.fp.homeL.p;
     const k = smoothstep(clamp((p.distanceTo(home) - 0.06) / 0.2, 0, 1));
-    this.viewCam.updateMatrixWorld(true);
     const far = this.viewCam.localToWorld(_pole.fromArray(ELBOW_POLE_L));
     // Shoulder eased back toward the body while the hand is away from its grip (the rigs' shoulders sit ~12 cm in
     // front of the eye, slid toward the handguard at build time, so a bent arm otherwise shows its upper arm).
-    const sh = k > 0 ? { d: new THREE.Vector3().fromArray(SHOULDER_BACK_L).transformDirection(this.viewCam.matrixWorld).multiplyScalar(Math.hypot(...SHOULDER_BACK_L)), k } : null;
+    const sh = k > 0 || sleeveDrop ? _shoulder.fromArray(SHOULDER_BACK_L).multiplyScalar(k) : null;
+    if (sh) {
+      sh.y -= sleeveDrop;
+      sh.applyQuaternion(this.viewCam.getWorldQuaternion(_q));
+    }
     const hip = this._hipPole(rig);
     if (hip) { rig.fp.setLeftAbs(rig.root, p, q, hip.pole.lerp(far, k), hip.k + (1 - hip.k) * k, sh); return; }
     rig.fp.setLeftAbs(rig.root, p, q, k > 0 ? far : null, k, sh);
@@ -1199,27 +1245,27 @@ export class ViewModel {
   _rifleReload(rig, A, u, empty) {
     const act = empty ? this._emptyAction(rig) : null;
     const tplU = act ? Math.min(u * TPL_SEAT / SEAT_E, TPL_SEAT) : u;
-    const h = this._tplReload(rig, A, tplU);
-    let { p, q } = h;
+    const { p, q, h } = this._tplReload(rig, A, tplU);
     // Carrying a magazine: fingers close round it (template weight 1 = at the magazine well / pouch).
-    const carry = this._tplR.h.w;
-    this._fingerL = { curl: 0.35 * carry, thumb: 0.3 * carry };
+    const carry = h.w;
+    const curl = (rig.vgripCarry ? 0.08 : 0.35) * carry;
+    const thumb = (rig.vgripCarry ? 0.15 : 0.3) * carry;
+    this._fingerL = { curl, thumb };
     const ch = rig.charging, travel = rig.tune.boltTravel ?? 0.1;
     if (act) {
       const ph = BOLT_PHASE[act];
       const reach = phase(u, ph.reach), pull = phase(u, ph.pull), snap = phase(u, ph.snap), back = phase(u, ph.back);
-      rig.root.updateMatrixWorld(true);
-      const toRoot = _m.copy(rig.root.matrixWorld).invert();
-      // Bolt work point (root space): the charging handle (rack), or (release) the bolt catch, reached from where the
-      // palm seated the magazine: up the left side of the magazine well.
-      let base;
-      if (act === 'rack' && ch) base = ch.parent.localToWorld(_v.copy(rig.chargingHome)).applyMatrix4(toRoot);
-      else { base = this._tplReload(rig, A, TPL_SEAT).p.clone(); this._tplReload(rig, A, tplU); }
-      const off = rig.tune.boltHand || (act === 'rack' && ch ? [0.05, -0.09, 0.08] : [-0.04, 0.1, 0.1]);
-      const B = new THREE.Vector3(base.x + off[0], base.y + off[1], base.z + off[2]);
-      if (act === 'rack') B.z += travel * pull * (1 - snap * 0.2); else B.y += 0.025 * Math.sin(pull * Math.PI);
-      p = p.clone().lerp(B, reach).lerp(rig.fp.homeL.p, back);
-      q = q.clone().slerp(rig.fp.homeL.q, back);
+      if (reach > 0) {
+        // Both reaches start at SEAT_E. The clip is already held on TPL_SEAT, so p is the
+        // seated palm pose without sampling and applying the clip twice more.
+        const rack = act === 'rack' && ch;
+        const base = rack ? rig.root.worldToLocal(ch.parent.localToWorld(_v.copy(rig.chargingHome))) : p;
+        const off = rig.tune.boltHand || (rack ? [0.05, -0.09, 0.08] : [-0.04, 0.1, 0.1]);
+        const B = _pv.fromArray(off).add(base);
+        if (act === 'rack') B.z += travel * pull * (1 - snap * 0.2); else B.y += 0.025 * Math.sin(pull * Math.PI);
+        p.lerp(B, reach).lerp(rig.fp.homeL.p, back);
+        q.slerp(rig.fp.homeL.q, back);
+      }
       if (ch) {
         // Bolt locked open on the empty gun until released / racked; the rack carries it back with the hand.
         const k = act === 'rack' ? Math.max(pull, 0) * (1 - snap) : 1 - snap;
@@ -1227,24 +1273,41 @@ export class ViewModel {
       }
       // Rack: fist round the handle; release: flat palm for the slap.
       const work = reach * (1 - back);
-      this._fingerL = { curl: act === 'rack' ? 0.45 * work + 0.35 * carry * (1 - reach) : -0.35 * work + 0.35 * carry * (1 - reach), thumb: 0.3 * work };
+      this._fingerL = { curl: (act === 'rack' ? 0.45 : -0.35) * work + curl * (1 - reach), thumb: 0.3 * work + thumb * (1 - reach) };
     }
-    this._solveLeft(rig, p, q);
+    const cant = phase(u, [0, 0.1]) * (1 - phase(u, act ? [0.74, 0.88] : [0.68, 0.82]));
+    this._solveLeft(rig, p, q, 0.12 * cant);
   }
 
   /** Magazine geometry in WeaponRoot space: well (pivot = top centre), unit axis down the magazine, length. */
   _magGeo(rig) {
     const mag = rig.magazine;
     mag.position.copy(rig.magHome.p); mag.quaternion.copy(rig.magHome.q);
-    rig.root.updateMatrixWorld(true);
+    mag.updateWorldMatrix(true, true);
     const toRoot = _m.copy(rig.root.matrixWorld).invert();
-    const well = mag.getWorldPosition(new THREE.Vector3()).applyMatrix4(toRoot);
+    const well = new THREE.Vector3().setFromMatrixPosition(mag.matrixWorld).applyMatrix4(toRoot);
     const bb = new THREE.Box3();
     mag.traverse((o) => { if (o.isMesh && o.visible) { o.geometry.computeBoundingBox(); bb.union(o.geometry.boundingBox.clone().applyMatrix4(_m2.copy(toRoot).multiply(o.matrixWorld))); } });
     const bottom = new THREE.Vector3((bb.min.x + bb.max.x) / 2, bb.min.y, (bb.min.z + bb.max.z) / 2);
     const axis = bottom.clone().sub(well); const len = axis.length(); axis.normalize();
     const parM = _m2.copy(toRoot).multiply(mag.parent.matrixWorld).clone();
-    return { well, axis, len, parInv: parM.clone().invert() };
+    // The P226 asset exports only the visible base plate. Give the carried prop a body while away
+    // from the grip, leaving the original pivot and the seated silhouette untouched.
+    let insert = null, carryLen = len;
+    if (rig.sidearm && len < 0.03 && !bb.isEmpty()) {
+      const size = bb.getSize(new THREE.Vector3());
+      const height = size.z * 1.7;
+      insert = new THREE.Mesh(new RoundedBoxGeometry(size.x * 0.76, height, size.z * 0.72, 1, 0.005), M('darkSteel'));
+      insert.position.y = height / 2;
+      insert.visible = false;
+      mag.add(insert);
+      carryLen += height;
+    }
+    const wrist = V(rig.tune.palmOff || [0.015, -0.07, 0.24]).addScaledVector(axis, len);
+    const below = well.clone().addScaledVector(axis, carryLen * 1.15);
+    const belt = V(rig.tune.beltOff || [-0.14, -0.6, 0.32]).add(rig.fp.homeL.p);
+    return { well, axis, len, carryLen, insert, parInv: parM.invert(), wrist, below, belt,
+      magP: new THREE.Vector3(), hp: new THREE.Vector3(), q: new THREE.Quaternion() };
   }
 
   /**
@@ -1255,32 +1318,36 @@ export class ViewModel {
     if (!rig.fp.homeL) rig.fp.captureHome(rig.root);
     const g = (rig.magGeo ||= this._magGeo(rig));
     const P = PISTOL_PHASE, mag = rig.magazine, home = rig.fp.homeL;
-    const setMag = (pRoot) => { mag.position.copy(pRoot).applyMatrix4(g.parInv); mag.quaternion.copy(rig.magHome.q); };
-    const palm = V(rig.tune.palmOff || [0.0, -0.05, 0.11]); // hand control relative to the magazine base
-    const magBase = (pTop) => pTop.clone().addScaledVector(g.axis, g.len).add(palm);
-    const inLen = g.len * 1.15; // insertion starts with the magazine this far below the well
-    const below = g.well.clone().addScaledVector(g.axis, inLen);
-    const belt = home.p.clone().add(V(rig.tune.beltOff || [-0.14, -0.6, 0.32]));
-    let hp, magP = null, magVis = true;
-    if (u < P.drop[0]) magP = g.well;
-    else if (u < P.drop[1]) {
+    const { hp, magP, q, belt, below, wrist } = g;
+    magP.copy(g.well);
+    if (u >= P.drop[0] && u < P.drop[1]) {
       const s = (u - P.drop[0]) / (P.drop[1] - P.drop[0]);
-      magP = g.well.clone().addScaledVector(g.axis, g.len * 0.35 * Math.min(1, s * 3) + 1.4 * s * s).add(_v.set(-0.04 * s, 0, 0));
-    } else if (u < P.bring[0]) magVis = false;
-    if (u < P.fetch[0]) hp = home.p.clone();
-    else if (u < P.fetch[1]) hp = home.p.clone().lerp(belt, phase(u, P.fetch));
-    else if (u < P.bring[1]) { hp = belt.clone().lerp(magBase(below), phase(u, P.bring)); magP = hp.clone().sub(palm).addScaledVector(g.axis, -g.len); }
-    else if (u < P.insert[1]) { magP = below.clone().lerp(g.well, phase(u, P.insert)); hp = magBase(magP); }
-    else if (u < P.slap[1]) { magP = g.well; hp = magBase(g.well).addScaledVector(g.axis, -0.025 * Math.sin(phase(u, P.slap) * Math.PI)); }
-    else { magP = g.well; hp = magBase(g.well).lerp(home.p, phase(u, P.home)); }
-    mag.visible = magVis && !!magP;
-    if (magP) setMag(magP);
+      magP.addScaledVector(g.axis, g.carryLen * 0.35 * Math.min(1, s * 3) + 1.4 * s * s);
+      magP.x -= 0.04 * s;
+    }
+    if (u < P.fetch[1]) hp.copy(home.p).lerp(belt, phase(u, P.fetch));
+    else if (u < P.bring[1]) {
+      hp.copy(belt).lerp(_v.copy(below).add(wrist), phase(u, P.bring));
+      magP.copy(hp).sub(wrist);
+    } else if (u < P.insert[1]) {
+      magP.copy(below).lerp(g.well, phase(u, P.insert));
+      hp.copy(magP).add(wrist);
+    } else {
+      hp.copy(g.well).add(wrist);
+      if (u < P.slap[1]) hp.addScaledVector(g.axis, -0.025 * Math.sin(phase(u, P.slap) * Math.PI));
+      else hp.lerp(home.p, phase(u, P.home));
+    }
+    mag.visible = u < P.drop[1] || u >= P.bring[0];
+    if (g.insert) g.insert.visible = mag.visible && u > P.drop[0] && u < P.insert[1];
+    if (mag.visible) { mag.position.copy(magP).applyMatrix4(g.parInv); mag.quaternion.copy(rig.magHome.q); }
     // Palm turns up under the magazine while away from the grip.
     const away = phase(u, [P.fetch[0], P.fetch[0] + 0.08]) * (1 - phase(u, P.home));
-    const q = home.q.clone().premultiply(_q2.setFromAxisAngle(_v.set(0, 0, 1), (rig.tune.palmRoll ?? 1.4) * away));
-    this._solveLeft(rig, hp, q);
+    q.setFromAxisAngle(_v.set(0, 0, 1), (rig.tune.palmRoll ?? 0.8) * away).multiply(home.q);
+    // Keep the open end of the sleeve below the frame as the pistol rolls toward the camera.
+    const cant = phase(u, [0, 0.09]) * (1 - phase(u, [0.66, 0.82]));
+    this._solveLeft(rig, hp, q, 0.17 * cant);
     const slap = phase(u, [P.insert[0] + 0.04, P.slap[0]]) * (1 - phase(u, P.home));
-    this._fingerL = { curl: 0.4 * away * (1 - slap) - 0.45 * slap, thumb: 0.3 * away };
+    if (away > 0) this._fingerL = { curl: 0.12 * away - 0.22 * slap, thumb: 0.4 * away };
     if (rig.charging) rig.charging.position.z = rig.chargingHome.z + (empty ? 0.07 * (1 - phase(u, P.slide)) : 0);
   }
 
@@ -1309,7 +1376,9 @@ export class ViewModel {
     this.reloadMeshes.long.visible = false;
     this.reloadMeshes.side.visible = true;
     if (this.reloadRightArmBone) this.reloadRightArmBone.scale.setScalar(1);
-    this._alignReloadArms(rig);
+    // When only the donor hand drives the rig, the alignment is constant throughout the clip.
+    const handOnly = rig.fp && !rig.magazine;
+    if (!handOnly || !rig.fpA0) this._alignReloadArms(rig);
     const action = this.reloadMixer.clipAction(clip);
     if (this._curClip !== clip) {
       this.reloadMixer.stopAllAction();
@@ -1317,8 +1386,15 @@ export class ViewModel {
       action.paused = true;
       this._curClip = clip;
     }
+    if (handOnly && !rig.fpA0 && progress > 0) {
+      // Measure the initial anchor at frame zero even if a slow frame skipped past it.
+      action.time = 0;
+      this.reloadMixer.update(0);
+      this._fpReloadHand(rig, 0);
+    }
     action.time = progress * clip.duration;
     this.reloadMixer.update(0);
+    if (handOnly) { this._fpReloadHand(rig, progress); return; }
     this.reloadArms.updateMatrixWorld(true);
     // The authored clips swing the support hand far below the receiver (framed for a lower camera).
     // Compress the hand's excursion around the magazine well so the whole mag swap stays on screen.
@@ -1335,7 +1411,7 @@ export class ViewModel {
     this.reloadArms.updateMatrixWorld(true);
     // Magazine follows the support hand between reach→stow (old mag) and acquire→seat (new mag).
     const ph = rig.phases;
-    if (rig.fp) this._fpReloadHand(rig);
+    if (rig.fp) this._fpReloadHand(rig, progress);
     const hand = rig.fp ? rig.fp.leftHand : rig.sidearm ? this.leftPalm : this.leftGripAnchor;
     if (!rig.magazine) return;
     const toGun = _m.copy(rig.magazine.parent.matrixWorld).invert();
@@ -1385,20 +1461,30 @@ export class ViewModel {
    * FP rigs: the support hand rigidly follows the reload clip's hand anchor, keeping the offset it had at
    * the start of the reload (so it leaves from and returns to its authored grip).
    */
-  _fpReloadHand(rig) {
+  _fpReloadHand(rig, u) {
     const anchor = rig.sidearm ? this.leftPalm : this.leftGripAnchor;
     if (!anchor || !rig.fp.ik.L.ok) return;
-    rig.root.updateMatrixWorld(true);
+    anchor.updateWorldMatrix(true, false);
     const rootInv = _m2.copy(rig.root.matrixWorld).invert();
-    const A = new THREE.Matrix4().multiplyMatrices(rootInv, anchor.matrixWorld);
+    const A = _m.multiplyMatrices(rootInv, anchor.matrixWorld);
     if (!rig.fpA0) {
-      rig.fp.setLeft(rig.root, null);
-      const H0 = new THREE.Matrix4().multiplyMatrices(rootInv, rig.fp.ik.L.ctrl.matrixWorld);
-      rig.fpA0 = new THREE.Matrix4().copy(A).invert().multiply(H0); // anchor -> hand control
+      if (!rig.fp.homeL) rig.fp.captureHome(rig.root);
+      const home = rig.fp.homeL;
+      rig.fpA0 = A.clone().invert().multiply(_m2.compose(home.p, home.q, home.s));
     }
-    const T = A.multiply(rig.fpA0);
-    const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
-    T.decompose(p, q, sc);
+    const p = _pv, q = _q2;
+    A.multiply(rig.fpA0).decompose(p, q, _v);
+    const reach = rig.tune.donorReach;
+    if (reach) {
+      // The donor swings well outside the compact rig. Scale translation and rotation
+      // about the original glove, then release the clip before its final wide flourish.
+      const home = rig.fp.homeL, k = 1 - phase(u, [0.73, 0.86]);
+      p.sub(home.p).multiply(_v.fromArray(reach)).multiplyScalar(k).add(home.p);
+      q.slerp(home.q, 1 - reach[3] * k);
+      const cant = phase(u, [0, 0.08]) * (1 - phase(u, [0.74, 0.94]));
+      this._solveLeft(rig, p, q, 0.1 * cant);
+      return;
+    }
     rig.fp.setLeftAbs(rig.root, p, q);
   }
 
@@ -1477,7 +1563,6 @@ export class ViewModel {
   _supportArmOffset(rig, w, dt, reloading) {
     if (!rig.fp && (!rig.leftArm || !rig.arms)) return null;
     const conv = (v) => (rig.fp ? v : this._rootToArms(rig, v));
-    const sup = V(rig.pose.support);
     if (w.state === 'pump') {
       // Rack: snap back fast, drive forward a touch slower.
       const t = clamp(w.stateTime / w.stateDur, 0, 1);
@@ -1486,6 +1571,7 @@ export class ViewModel {
       return conv(new THREE.Vector3(0, -0.01, rig.tune.pumpStroke ?? 0.17).multiplyScalar(back));
     }
     if (reloading && rig.stats.tube) {
+      const sup = V(rig.pose.support);
       // Per shell: drop to the belt (0–.3), bring a shell up under the port (.3–.62), thumb it in (.62–.8), return.
       const t = clamp(w.stateTime / w.stateDur, 0, 1);
       const port = V(rig.tune.shellPort || [0.0, -0.36, -0.12]);
@@ -1534,29 +1620,30 @@ export class ViewModel {
   _updateOptic(rig, ctx, dt) {
     const a = rig.aim;
     const w = ctx.weapon;
-    if (a.reticle) {
-      rig.root.updateMatrixWorld(true);
+    if (a.reticle && (w.adsT <= 0.35 || this.hidden)) {
+      a.reticle.visible = false;
+      a.reticle.material.opacity = 0;
+    } else if (a.reticle) {
       // Collimated reticle: dot sits where the weapon's bore-parallel line from the anchor (to infinity)
       // crosses the front lens, seen from the eye at the view-camera origin.
       const anchor = a.reticleAnchor;
       const frontAp = a.frontAp;
+      const anc = anchor.getWorldPosition(_v);
       const camInv = _m.copy(this.viewCam.matrixWorld).invert();
-      const anc = anchor.getWorldPosition(new THREE.Vector3()).applyMatrix4(camInv);
-      const fa = frontAp.getWorldPosition(new THREE.Vector3()).applyMatrix4(camInv);
-      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(rig.sightQ).applyQuaternion(rig.root.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(this.viewCam.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize();
-      const far = anc.clone().addScaledVector(fwd, 200);
-      const dir = far.clone().normalize();
+      anc.applyMatrix4(camInv);
+      const fa = frontAp.getWorldPosition(_pv).applyMatrix4(camInv);
+      const fwd = _pole.set(0, 0, -1).applyQuaternion(rig.sightQ).applyQuaternion(rig.root.getWorldQuaternion(_q)).applyQuaternion(this.viewCam.getWorldQuaternion(_q2).invert()).normalize();
+      const dir = anc.addScaledVector(fwd, 200).normalize();
       const denom = dir.dot(fwd);
       const t = fa.dot(fwd) / denom;
       const hit = dir.multiplyScalar(t);
-      const off = hit.clone().sub(fa);
       const lensR = a.lensR * rig.scale;
-      const inside = off.length() < lensR * 0.95;
+      const inside = hit.distanceTo(fa) < lensR * 0.95;
       a.reticle.position.copy(hit);
       a.reticle.quaternion.copy(rig.root.quaternion);
       // Fixed angular size (collimated): independent of eye relief / lens distance.
       a.reticle.scale.setScalar(a.reticleAngle * hit.length());
-      a.reticle.visible = inside && w.adsT > 0.35 && !this.hidden;
+      a.reticle.visible = inside;
       a.reticle.material.opacity = clamp((w.adsT - 0.35) * 3, 0, 1);
     }
     if (a.lens) {
@@ -1667,25 +1754,7 @@ export class ViewModel {
     // skipped (QA fast-sim steps, a stalled tab) they would otherwise pile up: 21 probe faces in one 1.4 s __qa.sim
     // were read back as a 1,160-call "spike" on the first frame after a weapon swap.
     const skip = !!window.__qaSkipRender || !this._presented;
-    if (this.probeRT && this.probeEvery > 0 && !skip && (this._probeTick = (this._probeTick + 1) % this.probeEvery) === 0) {
-      if (!this._probeTagged) this._tagProbeLayer();
-      const sm = r.shadowMap, au = sm.autoUpdate, nu = sm.needsUpdate;
-      sm.autoUpdate = false; sm.needsUpdate = false;
-      const prevT = r.getRenderTarget(), prevF = r.getActiveCubeFace?.() ?? 0;
-      const c = this.probeCams[this.probeFace];
-      c.position.copy(eye); c.lookAt(_v.copy(eye).add(c.userData.dir)); c.updateMatrixWorld();
-      r.setRenderTarget(this.probeRT, this.probeFace);
-      r.render(g.renderer.scene, c);
-      r.setRenderTarget(prevT, prevF);
-      sm.autoUpdate = au; sm.needsUpdate = nu;
-      this.probeFace = (this.probeFace + 1) % 6;
-      this.probeTimer -= dt;
-      if (this.probeFace === 0 && this.probeTimer <= 0 && !this._probeBusy) {
-        this.probeTimer = this.probeInterval;
-        this._probeBusy = true;
-        captureSH(r, this.probeRT, this._shBuf).then((sh) => { this.shTarget = sh; }).catch((e) => { if (!this._probeErr) { this._probeErr = true; console.warn('viewmodel probe:', e?.message ?? e); } }).finally(() => { this._probeBusy = false; });
-      }
-    }
+    if (!skip && this.probeRT && this.probeEvery > 0) this._updateProbe(r, eye, dt);
     if (this.shTarget) {
       // Blend toward the latest capture over ~0.3 s, then rotate L1 into view space (L2 dropped:
       // only the low-frequency "where is the light coming from" survives a 32 px probe anyway).
@@ -1707,7 +1776,8 @@ export class ViewModel {
     const probeOn = this.vmProbe.intensity / 0.8;
     // Absolute reference (open daylight at the eye ≈ 0.16–0.2 probe luminance) rather than a running max: a single
     // bright capture (muzzle flash, explosion, sun face) used to set the max and leave the gun dark for a minute.
-    const dark = this.shTarget ? clamp(this.probeLum / PROBE_OUTDOOR_LUM, 0.25, 1) : 1 - this._indoorK * 0.65;
+    // Crossfade exposure with the probe so the first readback cannot flash the model dark.
+    const dark = THREE.MathUtils.lerp(1 - this._indoorK * 0.65, clamp(this.probeLum / PROBE_OUTDOOR_LUM, 0.25, 1), probeOn);
     // With the probe carrying diffuse ambient, the sky IBL is mostly there for reflections.
     this.viewScene.environmentIntensity = (0.9 - 0.4 * probeOn) * dark;
     this.vmHemi.intensity = 0.3 * (1 - this._indoorK * 0.5) * (1 - probeOn);
@@ -1759,7 +1829,10 @@ export class ViewModel {
     const every = f.probe | 0;
     if (every !== this.probeEvery) {
       this.probeEvery = every;
+      this.probeInterval = every === 2 ? 0.25 : 0.5;
+      this.probeFace = this.probeTimer = 0;
       this._probeTick = 0;
+      this._probeEpoch++;
       if (!every) { this.shTarget = null; this.vmProbe.intensity = 0; }
     }
     this.vmShadowOn = f.vmShadow > 0;
@@ -1779,6 +1852,42 @@ export class ViewModel {
     this.vmHemi.position.set(0, 1, 0).applyQuaternion(camQi);
     this.vmProbe.intensity = 0; this.vmRim.intensity = 0; this.vmAccent.intensity = 0;
     for (const l of this.vmLocal) l.intensity = 0;
+  }
+
+  _updateProbe(r, eye, dt) {
+    this.probeTimer -= dt;
+    this._probeTick = (this._probeTick + 1) % this.probeEvery;
+    // captureSH reads the six faces sequentially. Keep the cube untouched until the last read finishes.
+    if (this._probeBusy || this._probeTick || this.probeTimer > 0) return;
+    if (!this._probeTagged) this._tagProbeLayer();
+    // A cube spans several frames. Crossing a doorway mid-capture must not mix two rooms.
+    if (this.probeFace === 0) {
+      for (const c of this.probeCams) c.position.copy(eye);
+    }
+    const c = this.probeCams[this.probeFace];
+    c.updateMatrixWorld();
+    const sm = r.shadowMap, au = sm.autoUpdate, nu = sm.needsUpdate;
+    const prevT = r.getRenderTarget(), prevF = r.getActiveCubeFace?.() ?? 0, prevMip = r.getActiveMipmapLevel?.() ?? 0;
+    sm.autoUpdate = false; sm.needsUpdate = false;
+    try {
+      r.setRenderTarget(this.probeRT, this.probeFace);
+      r.render(this.game.renderer.scene, c);
+    } finally {
+      r.setRenderTarget(prevT, prevF, prevMip);
+      sm.autoUpdate = au; sm.needsUpdate = nu;
+    }
+    this.probeFace = (this.probeFace + 1) % 6;
+    if (this.probeFace !== 0) return;
+    this.probeTimer = this.probeInterval;
+    this._probeBusy = true;
+    const epoch = this._probeEpoch;
+    captureSH(r, this.probeRT).then((sh) => {
+      if (epoch !== this._probeEpoch) return;
+      if (!this.shTarget) this.shWorld.copy(sh);
+      this.shTarget = sh;
+    }).catch((e) => {
+      if (!this._probeErr) { this._probeErr = true; console.warn('viewmodel probe:', e?.message ?? e); }
+    }).finally(() => { this._probeBusy = false; });
   }
 
   /** Probe sees static level geometry, the sky and lights — not bots, props or particles. */

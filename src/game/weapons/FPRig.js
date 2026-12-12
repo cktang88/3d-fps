@@ -39,21 +39,34 @@ export const FP_TUNE = {
   // Remington: ghost ring on the receiver + the authored bead.
   // Shell loading: canted top-right so the loading port (receiver underside) faces the eye, barely lowered; the palm
   // brings each shell up under the port and thumbs it in (ViewModel._supportArmOffset).
-  shotgun: { reloadPos: [-0.02, 0.006, -0.01], reloadRot: [0.09, 0.06, -0.48], ironRear: [0, 0.16, 0.0], ironFront: [0, 0.157, -0.984], rail: [0, 0.1314, 0.0], pumpStroke: 0.16,
+  shotgun: { shoulderOffset: [0, -0.22, -0.03], reloadPos: [-0.02, 0.006, -0.01], reloadRot: [0.09, 0.06, -0.48], ironRear: [0, 0.16, 0.0], ironFront: [0, 0.157, -0.984], rail: [0, 0.1314, 0.0], pumpStroke: 0.16,
     shellPort: [0.0, 0.0, 0.28], shellBelt: [-0.1, -0.5, 0.3], sprintPose: [1, -0.5, -2, -15, 22, 35] },
   // Pistols: longer eye relief at ADS (arms extended), so the two-hand grip stays compact under the sights.
-  p226: { ironRelief: 0.5, dotRelief: 0.5, adsSupport: [0.012, -0.03, 0.012], hipPush: 1.3, thumbR: 0.8, supportFingers: [0.5, 0.8],
+  p226: { ironRelief: 0.5, dotRelief: 0.5, adsSupport: [0.012, -0.03, 0.012], hipPush: 1.3, thumbR: 0.08, supportFingers: [0.25, 0.25],
     adsHandsDrop: [0.005, -0.05, 0.02], sprintPose: [8, -4, 3, 20, -5, -15], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1352, 0.1435], ironFront: [0, 0.1359, -0.1692], rail: [0, 0.131, 0.04] },
-  m1911: { ironRelief: 0.5, dotRelief: 0.5, adsSupport: [0.012, -0.03, 0.012], hipPush: 1.3, thumbR: 0.8, supportFingers: [0.5, 0.8],
+  m1911: { ironRelief: 0.5, dotRelief: 0.5, adsSupport: [0.012, -0.03, 0.012], hipPush: 1.3, thumbR: 0.08, supportFingers: [0.25, 0.25],
     adsHandsDrop: [0.005, -0.05, 0.02], sprintPose: [8, -4, 3, 20, -5, -15], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1297, 0.1299], ironFront: [0, 0.1287, -0.1954], rail: [0, 0.1281, 0.045] },
   // Fixed-scope precision platforms: the authored scope glass defines the optical axis.
   vss: { integratedScope: true, hipPush: 1.2 }, // PSO eyecup sits right at the eye otherwise
-  m24: { integratedScope: true },
-  awm: { integratedScope: true },
+  m24: { integratedScope: true, shoulderOffset: [0, -0.34, -0.1], donorReach: [0, 0.6, 0.7, 0.2] },
+  awm: { integratedScope: true, shoulderOffset: [0, -0.22, -0.03] },
 };
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
+// Scratch transforms for the synchronous arm solve. Keep the requested hand pose independent
+// of the vectors used to solve the elbow and wrist.
+const _targetP = new THREE.Vector3(), _targetQ = new THREE.Quaternion();
+const _shoulder = new THREE.Vector3(), _elbow = new THREE.Vector3(), _wrist = new THREE.Vector3();
+const _goal = new THREE.Vector3(), _reach = new THREE.Vector3(), _bend = new THREE.Vector3();
+const _indexWeights = [0.9, 0.35, 0.8], _curlWeights = [0.8, 1, 0.7], _thumbWeights = [0.6, 0.8, 0.6];
+
+function poseFingers(chain, value, weights, axis) {
+  for (let i = 0; i < chain.length; i++) {
+    const { b, q } = chain[i];
+    b.quaternion.copy(q).multiply(_q.setFromAxisAngle(axis, value * weights[i % 3]));
+  }
+}
 
 /** Split a loaded FP glTF into its gun subtree, metadata and markers. */
 export function parseFP(gltf, id) {
@@ -68,9 +81,9 @@ export function parseFP(gltf, id) {
   return { gltf, scene, root, gun, meta, gripR: marker('GripR'), gripL: marker('GripL'), vgripMount: marker('VGripMount') };
 }
 
-/** Analytic two-bone arm IK on the FPRig skeleton (shoulder fixed, elbow keeps its authored bend plane). */
+/** Analytic two-bone arm IK on the FPRig skeleton, preserving the authored elbow bend plane. */
 class ArmIK {
-  constructor(armRoot, side) {
+  constructor(armRoot, side, shoulderOffset) {
     const g = (n) => armRoot.getObjectByName(n);
     this.up = g(`UpArm_${side}`);
     this.fo = g(`Forearm_${side}`);
@@ -79,14 +92,32 @@ class ArmIK {
     this.hand = g(`Hand_${side}`);
     this.ok = !!(this.up && this.fo && this.end && this.ctrl && this.hand);
     if (!this.ok) return;
-    this.rest = [this.up, this.fo, this.ctrl].map((b) => ({ b, p: b.position.clone(), q: b.quaternion.clone() }));
+    // A few authored holds already reach past the end of the sleeve. Close that gap before caching
+    // the rest pose so engaging and releasing IK preserves exactly the same wrist position.
+    const gap = this.hand.getWorldPosition(_v).sub(this.end.getWorldPosition(_v2));
+    if (gap.lengthSq() > 1e-8) {
+      const shoulder = this.up.getWorldPosition(_v2).add(gap);
+      this.up.position.copy(this.up.parent.worldToLocal(shoulder));
+      this.up.updateMatrixWorld(true);
+    }
+    this.rest = [this.up.parent, this.up, this.fo, this.ctrl].map((b) => ({ b, p: b.position.clone(), q: b.quaternion.clone() }));
+    if (shoulderOffset) {
+      // Keep the open sleeve below the frame even at rest. Solve once in the unscaled
+      // arm root and retain the new elbow bend without moving the authored glove.
+      this.solve(this.ctrl.getWorldPosition(_targetP), this.ctrl.getWorldQuaternion(_targetQ),
+        null, 0, new THREE.Vector3().fromArray(shoulderOffset));
+      for (const { b, p, q } of this.rest) { p.copy(b.position); q.copy(b.quaternion); }
+    }
   }
 
   reset() { if (this.ok) for (const r of this.rest) { r.b.position.copy(r.p); r.b.quaternion.copy(r.q); } }
 
-  _setWorldQuat(bone, qWorld) {
-    bone.parent.getWorldQuaternion(_q2).invert();
-    bone.quaternion.copy(_q2.multiply(qWorld));
+  _swing(bone, from, to) {
+    const delta = _q.setFromUnitVectors(from.normalize(), to.normalize());
+    bone.matrixWorld.decompose(_v, _q2, _v2);
+    delta.multiply(_q2);
+    bone.parent.matrixWorld.decompose(_v, _q2, _v2);
+    bone.quaternion.copy(_q2.invert().multiply(delta));
     bone.updateMatrixWorld(true);
   }
 
@@ -100,56 +131,64 @@ class ArmIK {
     if (!this.ok) return;
     this.reset();
     const top = this.up.parent;
-    top.updateMatrixWorld(true);
-    // Optional shoulder shift (world delta d, weight k): rigs built with the shoulder slid forward toward a far
-    // handguard (AK) would otherwise swing the upper arm into frame when the hand comes back to the body.
-    if (shoulder && shoulder.k > 0) {
-      const w = this.up.getWorldPosition(new THREE.Vector3()).addScaledVector(shoulder.d, shoulder.k);
-      this.up.position.copy(top.worldToLocal(w)); this.up.updateMatrixWorld(true);
+    // Only the arm branch needs fresh world transforms. Updating the whole rig also walks
+    // the other arm, every attachment and the hidden fallback animation skeleton.
+    top.updateWorldMatrix(true, false);
+    // Move the shoulder anchor too. The sleeve rim is weighted to both Arm_L and UpArm_L.
+    if (shoulder) {
+      top.position.setFromMatrixPosition(top.matrixWorld).add(shoulder).applyMatrix4(_m.copy(top.parent.matrixWorld).invert());
     }
-    const S = this.up.getWorldPosition(new THREE.Vector3());
-    const E0 = this.fo.getWorldPosition(new THREE.Vector3());
-    const W0 = this.end.getWorldPosition(new THREE.Vector3());
+    top.updateMatrixWorld(true);
+    const S = _shoulder.setFromMatrixPosition(this.up.matrixWorld);
+    const E0 = _elbow.setFromMatrixPosition(this.fo.matrixWorld);
+    const W0 = _wrist.setFromMatrixPosition(this.end.matrixWorld);
     // Hand control to the target.
+    if (this.ctrl.parent !== top.parent) this.ctrl.parent.updateWorldMatrix(true, false);
     _m.copy(this.ctrl.parent.matrixWorld).invert();
-    const lp = pos.clone().applyMatrix4(_m);
-    this.ctrl.position.copy(lp);
-    this.ctrl.parent.getWorldQuaternion(_q).invert();
-    this.ctrl.quaternion.copy(_q.multiply(quat));
-    this.ctrl.updateMatrixWorld(true);
+    this.ctrl.position.copy(pos).applyMatrix4(_m);
+    this.ctrl.parent.matrixWorld.decompose(_v, _q, _v2);
+    this.ctrl.quaternion.copy(_q.invert().multiply(quat));
+    this.ctrl.updateWorldMatrix(false, false);
+    this.hand.updateWorldMatrix(false, false);
     // Wrist target = where the hand's root now is (hand bone head coincides with the wrist at rest).
-    const W = this.hand.getWorldPosition(new THREE.Vector3());
+    const W = _goal.setFromMatrixPosition(this.hand.matrixWorld);
     const a = E0.distanceTo(S), b = W0.distanceTo(E0);
-    const SW = W.clone().sub(S);
-    const d = THREE.MathUtils.clamp(SW.length(), Math.abs(a - b) + 1e-4, a + b - 1e-4);
+    const SW = _reach.subVectors(W, S);
+    const length = SW.length();
+    const d = THREE.MathUtils.clamp(length, Math.abs(a - b) + 1e-4, a + b - 1e-4);
     const x = SW.normalize();
+    // Allow the shoulder to follow a reach beyond the fold or extension limit. Clamping the elbow alone leaves
+    // the independently controlled glove detached from the forearm.
+    if (length !== d) {
+      const delta = _v.copy(x).multiplyScalar(length - d);
+      S.add(delta); E0.add(delta); W0.add(delta);
+      this.up.position.copy(S).applyMatrix4(_m.copy(top.matrixWorld).invert());
+    }
     // Bend direction: authored elbow offset from the shoulder->wrist line, carried to the new line.
-    const u0 = E0.clone().sub(S); const x0 = W0.clone().sub(S).normalize();
+    const u0 = _bend.subVectors(E0, S); const x0 = _v.subVectors(W0, S).normalize();
     u0.addScaledVector(x0, -u0.dot(x0));
-    const rot = new THREE.Quaternion().setFromUnitVectors(x0, x);
+    const rot = _q.setFromUnitVectors(x0, x);
     const u = u0.applyQuaternion(rot); u.addScaledVector(x, -u.dot(x)).normalize();
     if (pole && poleK > 0) {
-      const up = pole.clone().sub(S); up.addScaledVector(x, -up.dot(x));
+      const up = _v.subVectors(pole, S); up.addScaledVector(x, -up.dot(x));
       if (up.lengthSq() > 1e-8) { u.lerp(up.normalize(), poleK); u.addScaledVector(x, -u.dot(x)).normalize(); }
     }
     const cosA = (a * a + d * d - b * b) / (2 * a * d);
     const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
-    const E = S.clone().addScaledVector(x, a * cosA).addScaledVector(u, a * sinA);
-    // Upper arm: swing authored elbow direction onto the solved one.
-    const dq1 = new THREE.Quaternion().setFromUnitVectors(E0.clone().sub(S).normalize(), E.clone().sub(S).normalize());
-    this._setWorldQuat(this.up, dq1.multiply(this.up.getWorldQuaternion(new THREE.Quaternion())));
+    // Swing the upper arm directly onto the solved elbow direction.
+    const direction = _v.copy(x).multiplyScalar(cosA).addScaledVector(u, sinA);
+    this._swing(this.up, E0.sub(S), direction);
     // Forearm: swing current wrist onto the target.
-    const E1 = this.fo.getWorldPosition(new THREE.Vector3());
-    const W1 = this.end.getWorldPosition(new THREE.Vector3());
-    const dq2 = new THREE.Quaternion().setFromUnitVectors(W1.sub(E1).normalize(), W.clone().sub(E1).normalize());
-    this._setWorldQuat(this.fo, dq2.multiply(this.fo.getWorldQuaternion(new THREE.Quaternion())));
+    const E1 = _elbow.setFromMatrixPosition(this.fo.matrixWorld);
+    const W1 = _wrist.setFromMatrixPosition(this.end.matrixWorld);
+    this._swing(this.fo, W1.sub(E1), W.sub(E1));
   }
 }
 
 /** One instance of an FP rig's arms (cloned per weapon rig). */
 export class FPArms {
   /** variant: name of an authored one-frame pose clip (e.g. 'grip_vgrip') applied over the rest hold. */
-  constructor(fp, variant = null) {
+  constructor(fp, variant = null, shoulderOffset = null) {
     const clone = SkeletonUtils.clone(fp.scene);
     const root = clone.getObjectByName(fp.root.name) || clone;
     const gun = root.getObjectByName(fp.gun?.name || '__none__');
@@ -177,13 +216,17 @@ export class FPArms {
       const k = this.mesh.morphTargetDictionary[this.variant.replace('grip_', '') + '_fix'];
       if (k !== undefined) { this.mesh.morphTargetInfluences = this.mesh.morphTargetInfluences.slice(); this.mesh.morphTargetInfluences[k] = 1; }
     }
-    this.ik = { L: new ArmIK(root, 'L'), R: new ArmIK(root, 'R') };
+    this.ik = { L: new ArmIK(root, 'L', shoulderOffset), R: new ArmIK(root, 'R') };
     this.homeL = null;
     // Finger chains (ccransh rig): index .005-.007, middle .009-.011, ring .013-.015, pinky .017-.019, thumb .021-.022.
     // Curl is mostly about each bone's local z (negative = curl in).
     this.fingers = {};
     for (const side of ['L', 'R']) {
-      const g = (i) => root.getObjectByName(`Bone_${side}.${String(i).padStart(3, '0')}`);
+      const g = (i) => {
+        const name = `Bone_${side}.${String(i).padStart(3, '0')}`;
+        // GLTFLoader sanitizes the Blender names for animation binding (Bone_L.005 → Bone_L005).
+        return root.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name)) || root.getObjectByName(name);
+      };
       const chain = (a) => [g(a), g(a + 1), g(a + 2)].filter(Boolean).map((b) => ({ b, q: b.quaternion.clone() }));
       this.fingers[side] = { index: chain(5), others: [...chain(9), ...chain(13), ...chain(17)], thumb: chain(20) };
     }
@@ -195,21 +238,22 @@ export class FPArms {
    */
   setFingers(side, index = 0, curl = 0, thumb = 0) {
     const f = this.fingers[side]; if (!f) return;
-    const key = `${index.toFixed(3)},${curl.toFixed(3)},${thumb.toFixed(3)}`;
-    if (f.key === key) return; f.key = key;
-    const apply = (list, w) => list.forEach((e, i) => e.b.quaternion.copy(e.q).multiply(_q.setFromAxisAngle(_v.set(0, 0, 1), w[i % w.length])));
-    apply(f.index, [index * 0.9, index * 0.35, index * 0.8]);
-    apply(f.others, [-curl * 0.8, -curl, -curl * 0.7]);
+    const i = Math.round(index * 1000), c = Math.round(curl * 1000), t = Math.round(thumb * 1000);
+    if (i !== f.i) { poseFingers(f.index, index, _indexWeights, _v.set(0, 0, 1)); f.i = i; }
+    if (c !== f.c) { poseFingers(f.others, -curl, _curlWeights, _v.set(0, 0, 1)); f.c = c; }
     // Thumb (.020 metacarpal, .021, .022): it bends about its local x (the fingers curl about z).
     const ax = window.__vmThumbAxis || 'x';
-    f.thumb.forEach((e, i) => e.b.quaternion.copy(e.q).multiply(_q.setFromAxisAngle(_v.set(ax === 'x' ? 1 : 0, 0, ax === 'z' ? 1 : 0), -thumb * [0.6, 0.8, 0.6][i])));
+    if (t !== f.t || ax !== f.axis) {
+      poseFingers(f.thumb, -thumb, _thumbWeights, _v.set(ax === 'x' ? 1 : 0, 0, ax === 'z' ? 1 : 0));
+      f.t = t; f.axis = ax;
+    }
   }
 
   /** Cache the left hand control's authored transform in WeaponRoot space. */
   captureHome(weaponRoot) {
     const ik = this.ik.L; if (!ik.ok) return;
     ik.reset();
-    weaponRoot.updateMatrixWorld(true);
+    ik.ctrl.updateWorldMatrix(true, false);
     const inv = new THREE.Matrix4().copy(weaponRoot.matrixWorld).invert();
     const m = new THREE.Matrix4().multiplyMatrices(inv, ik.ctrl.matrixWorld);
     this.homeL = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() };
@@ -222,11 +266,12 @@ export class FPArms {
     const ik = this.ik.L; if (!ik.ok) return;
     if (!offset && !rotQ && !(poleWorld && poleK > 0)) { ik.reset(); return; }
     if (!this.homeL) this.captureHome(weaponRoot);
-    weaponRoot.updateMatrixWorld(true);
-    const p = this.homeL.p.clone().add(this.object.position); if (offset) p.add(offset);
-    const q = this.homeL.q.clone(); if (rotQ) q.premultiply(rotQ);
+    weaponRoot.updateWorldMatrix(true, false);
+    const p = _targetP.copy(this.homeL.p).add(this.object.position); if (offset) p.add(offset);
+    const q = _targetQ.copy(this.homeL.q); if (rotQ) q.premultiply(rotQ);
     p.applyMatrix4(weaponRoot.matrixWorld);
-    q.premultiply(weaponRoot.getWorldQuaternion(_q));
+    weaponRoot.matrixWorld.decompose(_v, _q, _v2);
+    q.premultiply(_q);
     ik.solve(p, q, poleWorld, poleK);
   }
 
@@ -236,8 +281,9 @@ export class FPArms {
    */
   setLeftAbs(weaponRoot, p, q, poleWorld = null, poleK = 0, shoulder = null) {
     const ik = this.ik.L; if (!ik.ok) return;
-    weaponRoot.updateMatrixWorld(true);
-    ik.solve(p.clone().applyMatrix4(weaponRoot.matrixWorld), q.clone().premultiply(weaponRoot.getWorldQuaternion(_q)), poleWorld, poleK, shoulder);
+    weaponRoot.updateWorldMatrix(true, false);
+    weaponRoot.matrixWorld.decompose(_v, _q, _v2);
+    ik.solve(_targetP.copy(p).applyMatrix4(weaponRoot.matrixWorld), _targetQ.copy(q).premultiply(_q), poleWorld, poleK, shoulder);
   }
 
   get leftHand() { return this.ik.L.hand; }
