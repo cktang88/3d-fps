@@ -1949,7 +1949,7 @@ export class ViewModel {
         const camInv = _m.copy(this.viewCam.matrixWorld).invert();
         const lp = a.lens.getWorldPosition(new THREE.Vector3()).applyMatrix4(camInv);
         const r = a.lensRadius * rig.scale;
-        const Rs = (r / Math.abs(lp.z)) / Math.tan((this.viewCam.fov * DEG) / 2);
+        const Rs = (r / Math.abs(lp.z)) * this.viewCam.projectionMatrix.elements[5];
         const tanHalf = Rs * tanBase / zoom;
         this.scopeCam.fov = 2 * Math.atan(Math.max(1e-4, tanHalf)) / DEG;
         this.scopeCam.position.copy(cam.position);

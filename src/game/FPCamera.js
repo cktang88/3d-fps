@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Spring, Spring3, damp, DEG, noise1, clamp } from '../core/MathUtil.js';
+import { Spring, Spring3, damp, DEG, noise1, clamp, lerp, smoothstep } from '../core/MathUtil.js';
 import { MOVE } from './Player.js';
 import { sampleCurve, CAM_CURVES } from './CamCurves.js';
 
@@ -184,8 +184,23 @@ export class FPCamera {
     this.camera.position.copy(eye);
     this.zoom = z;
     // Viewmodel camera FOV is independent (fixed, slightly narrower when aiming).
-    const vmFov = s.viewmodelFov - (weapon?.adsT ?? 0) * (weapon?.vmAdsFovDrop ?? 10);
-    if (Math.abs(this.viewCamera.fov - vmFov) > 0.01) {
+    const ads = weapon?.adsT ?? 0;
+    const vmFov = s.viewmodelFov - ads * (weapon?.vmAdsFovDrop ?? 10);
+    let viewZoom = 1;
+    if (this.viewCamera.aspect < 1 && ads < 1) {
+      // On phones reserve 40–50° across the foreground as the slider
+      // increases. Cap the vertical angle at 90° on very tall screens.
+      const halfHeight = Math.tan(s.viewmodelFov * DEG / 2);
+      const portraitHeight = Math.min(1, lerp(0.36, halfHeight, 0.3) / this.viewCamera.aspect);
+      if (portraitHeight > halfHeight) {
+        // Wait for the pose to start moving inward before narrowing the
+        // frustum, so the model never surges outward at the start of zoom.
+        const blend = smoothstep(Math.min(1, (1 - ads) / 0.85));
+        viewZoom = 1 / (1 + (portraitHeight / halfHeight - 1) * blend);
+      }
+    }
+    if (Math.abs(this.viewCamera.fov - vmFov) > 0.01 || this.viewCamera.zoom !== viewZoom) {
+      this.viewCamera.zoom = viewZoom;
       this.viewCamera.fov = vmFov;
       this.viewCamera.updateProjectionMatrix();
     }
