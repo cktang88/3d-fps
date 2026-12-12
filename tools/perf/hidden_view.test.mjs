@@ -78,6 +78,58 @@ test('Medium refreshes the scope immediately on returning to a visible pose', ()
   assert.equal(frames(1).scope, 1, 'fresh image required even on the normally skipped frame');
 });
 
+test('Medium draws all six probe faces between the regular zoom refreshes', async () => {
+  const { game, frames } = fixture(1);
+  let reads = 0;
+  game.renderer.renderer.readRenderTargetPixelsAsync = async () => { reads++; };
+  const faces = [], zoom = [];
+  for (let frame = 1; frame <= 25; frame++) {
+    const { scope, probe } = frames(1);
+    if (scope) zoom.push(frame);
+    if (probe) faces.push(frame);
+  }
+  assert.deepEqual(zoom, [1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24]);
+  assert.deepEqual(faces, [5, 9, 13, 17, 21, 25]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 1);
+});
+
+test('a forced zoom refresh cannot keep postponing a scheduled face', () => {
+  const { frames, vm } = fixture(1);
+  assert.deepEqual(frames(4), { scope: 3, probe: 0 });
+  vm.viewCam.zoom = 0.6;
+  vm.viewCam.updateProjectionMatrix();
+  assert.deepEqual(frames(1), { scope: 1, probe: 1 });
+  assert.deepEqual(frames(4), { scope: 2, probe: 1 });
+});
+
+test('skipping the intervening render keeps the probe due at the next presentation', () => {
+  const { frames } = fixture(1);
+  assert.equal(frames(4).probe, 0);
+  window.__qaSkipRender = true;
+  try { assert.deepEqual(frames(1), { scope: 0, probe: 0 }); }
+  finally { window.__qaSkipRender = false; }
+  assert.deepEqual(frames(1), { scope: 1, probe: 1 });
+});
+
+test('a new life or probe rate drops the pending delay and unzoomed views keep their cadence', () => {
+  for (const reset of ['life', 'rate']) {
+    const { game, frames, ctx, vm } = fixture(1);
+    assert.equal(frames(4).probe, 0);
+    if (reset === 'life') {
+      game.player.alive = false;
+      frames(1);
+      game.player.alive = true;
+    } else {
+      vm.applyFeatures({ probe: 0 });
+      vm.applyFeatures({ probe: 4 });
+    }
+    ctx.weapon.adsT = 0;
+    assert.deepEqual(frames(3), { scope: 0, probe: 0 });
+    assert.deepEqual(frames(1), { scope: 0, probe: 1 });
+  }
+});
+
 test('half-rate glass redraws on a projection change and preserves cadence when stable', () => {
   for (const quality of [0, 1]) {
     const { frames, vm } = fixture(quality);
@@ -392,7 +444,8 @@ test('movement, an indoor threshold or crossing a shadow ends probe reuse at the
     game.renderer.renderer.readRenderTargetPixelsAsync = async (target, x, y, w, h, pixels) => pixels.fill(0x3c00);
     const cadence = vm.probeEvery;
     const duration = 6 * cadence;
-    assert.equal(frames(duration).probe, 6);
+    // The retained zoom shifts the first Medium face by one frame.
+    assert.equal(frames(duration + (quality === 1 ? 1 : 0)).probe, 6);
     for (const change of [
       () => { game.renderer.camera.position.z += 0.2; },
       () => { game.level.isIndoors = () => true; },

@@ -2084,6 +2084,7 @@ export class ViewModel {
   }
 
   _updateOptic(rig, ctx, dt) {
+    this._halfRateScopeDrawn = false;
     const a = rig.aim;
     const w = ctx.weapon;
     const spill = this.flash.visible ? this.flash.spill * 3.6 : 0;
@@ -2198,6 +2199,7 @@ export class ViewModel {
             r2.setRenderTarget(target);
             r2.renderBufferDirect = skipEmptyBatches(direct, g.renderer.scene, scope, target);
             r2.render(g.renderer.scene, scope);
+            this._halfRateScopeDrawn = every === 2 && (this._scopeTick & 1) === 0;
             this._scopeScale = scale;
             this._scopeOrientation.copy(this.scopeCam.quaternion);
             this._scopeOrigin.copy(this.scopeCam.position);
@@ -2411,9 +2413,15 @@ export class ViewModel {
   _updateProbe(r, eye, dt) {
     if (this._probeErr >= 2) return;
     this.probeTimer -= dt;
-    this._probeTick = (this._probeTick + 1) % this.probeEvery;
+    const tick = ++this._probeTick;
+    if (tick < this.probeEvery) return;
+    // A half-rate scope and a four-frame probe can collide on every face.
+    // Shift the cadence onto the intervening frames. A forced scope redraw
+    // on the next frame must not postpone the same face a second time.
+    if (this._halfRateScopeDrawn && this.probeEvery === 4 && tick === this.probeEvery) return;
+    this._probeTick = 0;
     // Keep all six faces intact until their shared readback completes.
-    if (this._probeBusy || this._probeTick) return;
+    if (this._probeBusy) return;
     if (!this.probeFace && this.probeTimer > PROBE_EPSILON) {
       // A change of position or light zone can start a fresh sweep as
       // soon as the ordinary cooldown has elapsed.
