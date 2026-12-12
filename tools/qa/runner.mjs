@@ -80,12 +80,14 @@ function build() {
 }
 
 // Warm page pool: one loaded game per worker, reused across jobs on the same build snapshot.
-const warm = new Map(); // worker -> { page, stamp, W, H, sink }
+const warm = new Map(); // worker -> { page, stamp, W, H, sink, lofi }
 const current = new Map(); // worker -> page currently in use (also while still loading)
+// A lofi boot changes the stored settings and renderer resources for the whole page.
+const needsFreshPage = (job) => job.fresh || job.lofi;
 async function getPage(worker, job, buildInfo, result) {
   const W = job.w || 960, H = job.h || 540;
   let w = warm.get(worker);
-  const reusable = w && !job.fresh && w.stamp === buildInfo.stamp && w.W === W && w.H === H && !w.page.isClosed();
+  const reusable = w && !w.lofi && !needsFreshPage(job) && w.stamp === buildInfo.stamp && w.W === W && w.H === H && !w.page.isClosed();
   if (reusable) {
     w.sink.result = result;
     const ok = await w.page.evaluate(() => {
@@ -118,13 +120,20 @@ async function getPage(worker, job, buildInfo, result) {
   });
   // Surface context loss from the page itself (three only logs it lazily).
   await page.addInitScript(() => { addEventListener('webglcontextlost', () => console.error('QA: WebGL CONTEXT LOST (webglcontextlost event)'), true); });
+  // Seed the isolated Playwright context before the game allocates shadows and compiles shaders.
+  if (job.lofi) await page.addInitScript(() => {
+    localStorage.setItem('ironline.settings', JSON.stringify({
+      quality: 0, qualityAuto: false, adaptiveQuality: false, adaptiveLevel: 0,
+      renderScale: 0.5, dynamicRes: false, upscaling: 'off', upscalingAuto: false,
+    }));
+  });
   page.on('pageerror', (e) => sink.result?.logs.push('[pageerror] ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 3).join(' | ')));
   const t0 = Date.now();
   await page.goto(`http://localhost:${PORT}/${buildInfo.stamp}/`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__game?.menu, null, { timeout: 480000 });
   await page.evaluate(() => { window.__qaSettings0 = structuredClone(window.__game.settings); });
   result.loadMs = Date.now() - t0;
-  warm.set(worker, { page, stamp: buildInfo.stamp, W, H, sink });
+  warm.set(worker, { page, stamp: buildInfo.stamp, W, H, sink, lofi: !!job.lofi });
   return page;
 }
 
@@ -144,12 +153,7 @@ async function runJob(job, buildInfo, worker = 0) {
       const f = () => { i++; window.__qaSkipRender = i <= n - render; if (i >= n) { window.__qaSkipRender = false; r(); } else requestAnimationFrame(f); };
       requestAnimationFrame(f);
     }), [n, render]);
-    // lofi: cheap functional screenshots (no AO, small shadows, half render scale). Art reviews omit it.
-    await page.evaluate((lofi) => {
-      const g = window.__game;
-      if (lofi) { g.settings.quality = 0; g.settings.renderScale = 0.5; } 
-      g.renderer.applySettings?.();
-    }, !!job.lofi);
+    await page.evaluate(() => { window.__game.renderer.applySettings?.(); });
     if (job.setup) await page.evaluate(job.setup);
     if (job.match !== false) {
       await page.evaluate(async (mode) => { const g = window.__game; g.menu.close(); await g.startMatch(mode); g.paused = false; }, job.match || 'tdm');
@@ -200,8 +204,8 @@ async function runJob(job, buildInfo, worker = 0) {
   }
   // A lost / uncreatable WebGL context makes every later shader "fail": report the real cause loudly.
   if (result.contextLost) result.error = `WEBGL CONTEXT LOST - results invalid (${result.contextLost})` + (result.error ? ' | ' + result.error : '');
-  // Keep the page warm for the next job unless something went wrong.
-  if (result.error || job.fresh) { await page?.close().catch(() => {}); warm.delete(worker); }
+  // Discard isolated contexts so later art reviews always start with their normal settings.
+  if (result.error || needsFreshPage(job)) { await page?.close().catch(() => {}); warm.delete(worker); }
   delete result._verbose;
   result.finishedAt = new Date().toISOString();
   return result;
