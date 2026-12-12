@@ -197,7 +197,7 @@ export class Menu {
     return `<div class="card hero"><h3>Loadout</h3><div class="loadout">${wcard(lo.primary, 'PRIMARY')}${wcard(lo.secondary, 'SECONDARY')}
         <div class="wcard eq"><div class="slotlbl">LETHAL</div><div class="wn">Frag ×2</div><div class="wc">Hold G to cook · 3.2s fuse</div><div class="atts"><span>Killstreak · UAV at 4</span></div></div></div></div>
       <div class="card"><h3>Briefing</h3><div class="brief">
-        <div><b>Ironline Depot</b><span>Hold <kbd>M</kbd> for the route map. In the east yard, cross the bridge or go through the open container below.</span></div>
+        <div><b>Ironline Depot</b><span>Hold <kbd>M</kbd> for the route map. In the east yard, cross the bridge or take the paths underneath.</span></div>
         <div><b>Bots · ${esc(d)}</b><span>Team modes are ${this.s.botCount}v${this.s.botCount}. Bots react to gunfire and footsteps, flank and take cover.</span></div>
         <div><b>Movement</b><span>Double-tap <kbd>Shift</kbd> to sprint faster. Press <kbd>C</kbd> to crouch or slide mid-sprint, <kbd>Z</kbd> to go prone and <kbd>Space</kbd> to vault a ledge.</span></div>
       </div></div>`;
