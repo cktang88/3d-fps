@@ -253,3 +253,72 @@ test('a failed lens draw restores shadows and invalidates stale pixels', () => {
   r.render = render;
   assert.equal(frames(1).scope, 1);
 });
+
+test('two consecutive rejected probe reads stop captures until a new life or rate', async t => {
+  const { game, frames, vm } = fixture();
+  const warn = t.mock.method(console, 'warn', () => {});
+  let fail;
+  game.renderer.renderer.readRenderTargetPixelsAsync = async (rt, x, y, w, h, pixels) => {
+    if (fail) return Promise.reject(); // Three's WAIT_FAILED has no error object.
+    pixels.fill(0x3c00);
+  };
+  async function capture(reject) {
+    fail = reject;
+    vm.probeTimer = 0;
+    assert.equal(frames(6 * vm.probeEvery).probe, 6);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(vm._probeBusy, false);
+  }
+  await capture(true);
+  await capture(false); // An intervening success clears the first error.
+  const previous = vm.shTarget;
+  assert.ok(previous);
+  await capture(true);
+  assert.equal(vm.shTarget, previous);
+  await capture(true);
+  assert.equal(vm.shTarget, null);
+  assert.equal(frames(120).probe, 0);
+  assert.equal(vm.vmProbe.intensity, 0);
+  assert.ok(vm.vmHemi.intensity > 0);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(warn.mock.calls[0].arguments.join(' '), /probe disabled/i);
+  game.player.alive = false;
+  frames(1);
+  game.player.alive = true;
+  await capture(true);
+  await capture(true);
+  assert.equal(frames(120).probe, 0);
+  vm.applyFeatures({ probe: 4, vmShadow: 512 });
+  await capture(false);
+  assert.ok(vm.shTarget);
+});
+
+test('a delayed, paused, hidden or obsolete probe read cannot trip the failure limit', async t => {
+  const { game, frames, vm } = fixture();
+  const previous = globalThis.document;
+  t.after(() => { if (previous) globalThis.document = previous; else delete globalThis.document; });
+  globalThis.document = { hidden: false };
+  const held = Promise.withResolvers();
+  game.renderer.renderer.readRenderTargetPixelsAsync = () => held.promise;
+  assert.equal(frames(12).probe, 6);
+  assert.equal(frames(120).probe, 0);
+  assert.equal(vm._probeBusy, true);
+  game.started = false;
+  frames(1);
+  game.started = true;
+  held.reject();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(vm._probeErr, 0);
+  for (const [owner, key] of [[document, 'hidden'], [game, 'paused']]) {
+    vm.probeTimer = 0;
+    assert.equal(frames(12).probe, 6);
+    owner[key] = true;
+    await new Promise(resolve => setImmediate(resolve));
+    owner[key] = false;
+    assert.equal(vm._probeErr, 0);
+  }
+  vm.probeTimer = 0;
+  assert.equal(frames(12).probe, 6);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(vm._probeErr, 1);
+});

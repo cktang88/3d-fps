@@ -248,6 +248,7 @@ export class ViewModel {
       this._probeTick = 0;
       this._probeBusy = false;
       this._probeEpoch = 0;
+      this._probeErr = 0; // Consecutive rejected reads in this epoch.
       this.probeTimer = 0;
       this.shTarget = null; // world-space SH from the last readback
       this.shWorld = new THREE.SphericalHarmonics3();
@@ -2126,6 +2127,7 @@ export class ViewModel {
       if (!this._lightingSuspended) {
         this._lightingSuspended = true;
         this._probeEpoch++;
+        this._probeErr = 0;
         this.probeFace = this._probeTick = this.probeTimer = 0;
         this.shTarget = null;
         this.vmProbe.intensity = 0;
@@ -2236,7 +2238,7 @@ export class ViewModel {
       this.probeEvery = every;
       this.probeInterval = every === 2 ? 0.25 : 0.5;
       this.probeFace = this.probeTimer = 0;
-      this._probeTick = 0;
+      this._probeTick = this._probeErr = 0;
       this._probeEpoch++;
       if (!every) { this.shTarget = null; this.vmProbe.intensity = 0; }
     }
@@ -2260,6 +2262,7 @@ export class ViewModel {
   }
 
   _updateProbe(r, eye, dt) {
+    if (this._probeErr >= 2) return;
     this.probeTimer -= dt;
     this._probeTick = (this._probeTick + 1) % this.probeEvery;
     // Keep all six faces intact until their shared readback completes.
@@ -2293,10 +2296,16 @@ export class ViewModel {
     this._probePixels ??= new Uint16Array(this.probeRT.width * this.probeRT.height * 4);
     captureSH(r, this.probeRT, this._probePixels).then((sh) => {
       if (epoch !== this._probeEpoch) return;
+      this._probeErr = 0;
       if (!this.shTarget) this.shWorld.copy(sh);
       this.shTarget = sh;
     }).catch((e) => {
-      if (!this._probeErr) { this._probeErr = true; console.warn('viewmodel probe:', e?.message ?? e); }
+      if (epoch !== this._probeEpoch || this.game.paused || globalThis.document?.hidden) return;
+      // A pending read may take seconds. Count only explicit failures from the active view.
+      if (++this._probeErr < 2) return;
+      this.shTarget = null;
+      this.vmProbe.intensity = 0;
+      console.warn('Viewmodel light probe disabled after two failed reads', e?.message ?? e ?? 'GPU readback rejected');
     }).finally(() => { this._probeBusy = false; });
   }
 
