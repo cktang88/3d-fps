@@ -559,10 +559,15 @@ export class Player {
       if (!this.wasGrounded) {
         let fall = -this.velocity.y;
         if (this._delayedDropY !== null) {
-          // A long departure sweep clamps distance, but gravity advances
+          // A clamped departure limits distance, but gravity advances
           // through the whole tick. Bound impact by the actual drop.
           fall = Math.min(fall, Math.sqrt(2 * MOVE.gravity * Math.max(0, this._delayedDropY - this.position.y)));
           this._delayedDropY = null;
+        } else if (dt > GROUND_TICK && fall > 0) {
+          // A delayed landing can reach the floor before the midpoint
+          // of the tick. Bound the speed by the distance actually swept.
+          const before = fall - 0.5 * MOVE.gravity * dt;
+          fall = Math.min(fall, Math.sqrt(before * before + 2 * MOVE.gravity * Math.max(0, -m.y)));
         }
         this.events.onLand?.(fall, this.airTime);
         const damage = Math.round((fall - 11) * 9);
@@ -574,7 +579,8 @@ export class Player {
       this.lastGroundedTime = this.time;
       this.airTime = 0;
     } else {
-      if (this.wasGrounded && dt > GROUND_TICK && dy < y) this._delayedDropY = this.position.y - m.y;
+      // Leaving a mantle can clamp the downward sweep even on a short tick.
+      if (this.wasGrounded && dy < y) this._delayedDropY = this.position.y - m.y;
       this.airTime += dt;
     }
     if (this.position.y < -50) this.takeDamage(1000, null, { type: 'fall' });
