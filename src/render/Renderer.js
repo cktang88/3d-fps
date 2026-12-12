@@ -306,6 +306,7 @@ export class Renderer {
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap; // PCFSoft was removed in r18x; PCF + shadow.radius gives soft edges
     r.info.autoReset = false;
+    this.lastFrameCalls = 0;
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(80, 1, 0.05, 1500);
@@ -679,7 +680,6 @@ export class Renderer {
     this.vignette.darkness = 0.3 + this.ads * 0.12 + lowHealth * 0.35 + this.damagePulse * 0.25;
     this.grade.uniforms.get('saturation').value = 0.92 - lowHealth * 0.55;
     this._updateSun();
-    this.renderer.info.reset();
     // Perf: shadow maps render exactly once per frame (in the world pass). With autoUpdate every
     // renderer.render(scene) re-rendered them — N8AO's two transparency passes and the PiP scope included.
     const sm = this.renderer.shadowMap;
@@ -688,6 +688,7 @@ export class Renderer {
     // The model-only shadow render outside the composer has no current world depth.
     this.viewPass.prepareDepth(this.camera);
     try { this.composer.render(dt); } finally { this.viewPass.screen.visible = false; }
+    this.lastFrameCalls = this.renderer.info.render.calls; // HUD updates before the next frame finishes.
     this.gpuTimer.endFrame();
   }
 }

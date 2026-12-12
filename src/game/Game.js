@@ -597,6 +597,8 @@ export class Game {
   // ------------------------------------------------------------------ main loop
   update(dt) {
     if (!(dt > 0)) dt = 0; // never step backwards (slow first frame / clock skew)
+    // The scope and lighting probe can draw during viewmodel.update, before the composer runs.
+    if (!window.__qaSkipRender) this.renderer.renderer.info.reset();
     const inp = this.input, p = this.player, s = this.settings;
     this.time += dt;
     this.frame++;

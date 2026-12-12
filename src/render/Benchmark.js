@@ -9,7 +9,7 @@ import { QUALITY_PRESETS } from './Renderer.js';
  *   - frame ms (rAF wall time, mean, p95, p99 and maximum) and fps,
  *   - main-thread ms inside game.update (simulation + GL submission; a GPU→CPU sync stall shows up here),
  *   - GPU ms per pass via EXT_disjoint_timer_query_webgl2 when available,
- *   - draw calls and shader-program count (a growing count = recompiles).
+ *   - draw calls across the full update, including probe and scope passes, plus shader-program count.
  * Results: an on-screen table with "Copy results" (plain-text table for pasting into a bug report).
  */
 
