@@ -1834,9 +1834,13 @@ export class Character {
     // Carry state: shouldered (contact), low ready (stock stays in the shoulder, muzzle ~35° down) or
     // sprint carry (muzzle down-left across the body). Transitions ~0.25 s, pivoting about the pocket.
     const alert = bot.aimUp !== false;
-    this.readyW = damp(this.readyW || 0, alert ? 0 : 1, alert ? 14 : 6, dt);
+    const raiseRate = this.player ? 14 : 16;
+    this.readyW = damp(this.readyW || 0, alert ? 0 : 1, alert ? raiseRate : 6, dt);
     this.carryW = damp(this.carryW || 0, !alert && this.speedS > 4.7 ? 1 : 0, 6, dt);
-    const low = this.readyW * (1 - this.carryW) * (1 - rw), carry = this.carryW * (1 - rw);
+    // Sprint is a variation of the lowered pose. Fade both carries together
+    // so a bot leaving a sprint does not keep the sideways tilt while aiming.
+    const low = this.readyW * (1 - this.carryW) * (1 - rw);
+    const carry = (this.player ? 1 : this.readyW) * this.carryW * (1 - rw);
     _e1.set(pitch * (1 - low * 0.5 - carry) + this.rc.pitch.x - rw * 0.32 - low * 0.6 - carry * 0.7,
       aimYaw + this.rc.yaw.x + rw * 0.22 + carry * 0.6, rw * 0.5 + carry * 0.3, 'YXZ');
     _q1.setFromEuler(_e1);

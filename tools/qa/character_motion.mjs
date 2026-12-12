@@ -577,3 +577,26 @@ const retreat = botCadence(0, 3.2), dash = botCadence(0, -6.8);
 assert(retreat > 3 && retreat <= 4.3 && dash > retreat && dash < 5, 'bot step frequency');
 assert(Math.abs(botCadence(1.7, 0) - botCadence(-1.7, 0)) < 0.05, 'unequal lateral cadence');
 assert(botCadence(0, -3.8, 120 * Math.PI / 180) < 4.5, 'run-to-backpedal crossover');
+
+// The lowered and sprint carries share one transition back to the look direction.
+for (const hz of [30, 60, 120]) {
+  const ch = tpl.instance(1);
+  const weapon = { id: 'm4', stats: WEAPONS.m4, state: 'idle', stateTime: 0, stateDur: 1 };
+  const bot = { alive: true, weapon, position: V(), velocity: V().set(0, 0, -6.2), yaw: 0, pitch: 0, crouch: 0, aimUp: false };
+  ch.stanceYaw = -0.43;
+  ch.gaitPhase = 0;
+  ch.onSpawn(bot);
+  ch.attachWeapon(bot);
+  for (let i = 0; i < hz + Math.ceil(hz / 4); i++) {
+    if (i === hz) {
+      assert(ch.carryW > 0.95, 'missed the full sprint pose');
+      bot.aimUp = true;
+      bot.velocity.z = -3.2;
+    }
+    bot.position.addScaledVector(bot.velocity, 1 / hz);
+    ch.update(1 / hz, bot);
+  }
+  const forward = V().setFromMatrixColumn(ch.weaponObj.matrixWorld, 2).normalize().negate();
+  const angle = THREE.MathUtils.radToDeg(forward.angleTo(V().set(0, 0, -1)));
+  assert(angle < 2, `${hz} Hz sprint carry still tilted ${angle} degrees after 250 ms`);
+}
