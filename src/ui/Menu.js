@@ -33,15 +33,23 @@ export function loadSettings() {
       // The game uses saved values before the settings sliders can constrain them.
       for (const [key, min, max] of [
         ['sensitivity', 0.2, 24], ['adsSensMult', 0.3, 4], ['fov', 70, 120], ['viewmodelFov', 40, 70], ['volume', 0, 1],
+        ['renderScale', 0.5, 1], ['sharpness', 0, 1], ['botCount', 1, 8],
       ]) {
         const value = merged[key];
         merged[key] = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : DEFAULT_SETTINGS[key];
+      }
+      merged.botCount = Math.round(merged.botCount);
+      if (typeof merged.botDifficulty !== 'string' || !Object.hasOwn(DIFFICULTY, merged.botDifficulty)) {
+        merged.botDifficulty = DEFAULT_SETTINGS.botDifficulty;
       }
       for (const key of ['invertY', 'toggleAds', 'holdCrouch']) {
         if (typeof merged[key] !== 'boolean') merged[key] = DEFAULT_SETTINGS[key];
       }
       if (!WEAPONS[merged.loadout.primary]) merged.loadout.primary = 'm4';
       if (!WEAPONS[merged.loadout.secondary]) merged.loadout.secondary = 'p226';
+      // A missing map needs its own writable object. Individual slots can intentionally be null.
+      const attachments = s.loadout?.attachments;
+      if (!attachments || typeof attachments !== 'object' || Array.isArray(attachments)) merged.loadout.attachments = {};
       return merged;
     }
   } catch { /* ignore */ }

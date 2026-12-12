@@ -59,13 +59,13 @@ export class Match {
     g.actors.push(g.player);
     g.player.team = 0;
     g.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
-    const count = g.settings.botCount;
+    // Bound the numeric team size before FFA adds one, even for settings supplied outside the menu.
+    const count = Math.max(1, Math.min(8, Math.round(g.settings.botCount) || 1));
     if (def.teams) {
-      const per = Math.max(1, Math.min(8, count));
-      for (let i = 0; i < per - 1; i++) g.addBot(0);
-      for (let i = 0; i < per; i++) g.addBot(1);
+      for (let i = 0; i < count - 1; i++) g.addBot(0);
+      for (let i = 0; i < count; i++) g.addBot(1);
     } else {
-      for (let i = 0; i < Math.max(1, count + 1); i++) g.addBot(10 + i); // unique teams
+      for (let i = 0; i < count + 1; i++) g.addBot(10 + i); // unique teams
     }
     // A rematch starts with clean spawn history, even if the last round ended within seconds.
     this.combat.length = 0;
