@@ -375,7 +375,6 @@ export class WorldAOPass extends N8AOPostPass {
       scene.traverse(this._mask);
       this._drawMasked(renderer);
       const target = this.transparencyRenderTargetDWTrue;
-      renderer.setRenderTarget(target);
       let empty = true;
       for (let i = 0; i < this._count; i++) {
         const o = this._nodes[i], m = o.material;
@@ -387,9 +386,17 @@ export class WorldAOPass extends N8AOPostPass {
       // N8AO 2.0.1 compares scene depth for exact equality with this mask.
       // An empty mask copies min(depth + 1e-5, 1) into D24 with zero alpha.
       // Clearing to far depth and zero alpha gives the same match only at 1.
-      if (empty && this.reuseWorld && this.configuration.depthBufferType === DepthType.Default &&
+      const clearOnly = empty && this.reuseWorld && this.configuration.depthBufferType === DepthType.Default &&
         renderer.capabilities.precision === 'highp' && this.depthTexture?.type === THREE.FloatType &&
-        target.depthTexture?.type === THREE.UnsignedIntType) renderer.clear(true, true, true);
+        target.depthTexture?.type === THREE.UnsignedIntType;
+      // Both mask samplers use normalized UVs. A uniform clear needs only
+      // one texel. Once a writer appears, retain full size through visibility
+      // changes to avoid reallocating attachments while turning the camera.
+      if (!empty) this._hasDepthWriters = true;
+      if (clearOnly && !this._hasDepthWriters) target.setSize(1, 1);
+      else target.setSize(this.width, this.height);
+      renderer.setRenderTarget(target);
+      if (clearOnly) renderer.clear(true, true, true);
       else this._drawMasked(renderer);
     } finally {
       for (let i = 0; i < this._count; i++) {

@@ -256,3 +256,27 @@ test('AO writes matching HDR output directly, restores failed draws and falls ba
   assert.deepEqual(draws.splice(0), [[copy.material.depthTest, output]]);
   assert.equal(copy.material.uniforms.tDiffuse.value, stage.texture);
 });
+
+test('an empty mask binds one texel until a writer needs both full-size attachments', () => {
+  const { renderer, ao, objects, draw } = fixture();
+  renderer.capabilities.precision = 'highp';
+  ao.setDepthTexture(new T.DepthTexture(8, 8, T.FloatType));
+  ao.configuration.transparencyAware = true;
+  const mask = ao.transparencyRenderTargetDWTrue;
+  const bound = [], bind = renderer.setRenderTarget;
+  renderer.setRenderTarget = (target, ...args) => {
+    if (target === mask) bound.push([target.width, target.height]);
+    bind(target, ...args);
+  };
+  objects[2].visible = false;
+  draw();
+  ao.setSize(15, 9);
+  draw();
+  objects[2].visible = true;
+  draw();
+  objects[2].visible = false;
+  draw();
+  ao.setSize(10, 8);
+  draw();
+  assert.deepEqual(bound, [[1, 1], [1, 1], [15, 9], [15, 9], [10, 8]]);
+});
