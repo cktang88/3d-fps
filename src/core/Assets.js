@@ -112,6 +112,9 @@ export class Assets {
         }
       });
       if (sources) await Promise.all(Array.from(sources.values(), (t) => fitTexture(t, limit)));
+      // All dependencies are resolved. The parser would retain the GLB binary
+      // and intermediate buffers alongside the live meshes and animation tracks.
+      delete g.parser;
       this.models[key] = g;
       return g;
     } catch (e) {
