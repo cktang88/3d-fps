@@ -211,6 +211,10 @@ export class HUD {
   /** Clear transient state at match start. */
   reset() {
     this.el.feed.innerHTML = ''; this.feedRows.length = 0;
+    this._medalEl = this._pendingHit = null;
+    this.hitT = this.flashV = 0;
+    this.el.hit.className = '';
+    this._set(this.el.flash, 'fl', 'opacity', '0.000');
     this.el.tallyLines.innerHTML = ''; this.tallyT = 0; this.tallySum = 0; this.el.tally.classList.remove('on');
     this.medalQueue.length = 0; this.el.medals.innerHTML = ''; this.medalT = 0;
     for (const [, w] of this.wedges) w.el.remove();
@@ -232,11 +236,26 @@ export class HUD {
 
   // ---------------------------------------------------------------- feedback
   hitmarker(kind = 'hit') {
-    const el = this.el.hit;
-    el.className = '';
-    void el.offsetWidth; // restart animation
-    el.className = `on ${kind}`;
-    this.hitT = kind === 'kill' ? 0.42 : 0.2;
+    // Multiple actors may report feedback before the HUD renders. Present
+    // the strongest outcome once, independent of actor iteration order.
+    if (!this._pendingHit || kind === 'kill' || (kind === 'head' && this._pendingHit === 'hit')) this._pendingHit = kind;
+  }
+
+  _updateHitmarker(dt) {
+    const kind = this._pendingHit;
+    if (kind) {
+      this._pendingHit = null;
+      const el = this.el.hit;
+      if (this.hitT > 0) {
+        el.className = '';
+        void el.offsetWidth; // restart the previous animation once at most
+      }
+      el.className = `on ${kind}`;
+      this.hitT = kind === 'kill' ? 0.42 : 0.2;
+    } else if (this.hitT > 0) {
+      this.hitT = Math.max(0, this.hitT - dt);
+      if (!this.hitT) this.el.hit.classList.remove('on');
+    }
   }
 
   /** Directional damage arc. `src` is a live position (attacker) or a fixed one (explosion). */
@@ -437,11 +456,7 @@ export class HUD {
       this._set(this.el.cross, 'xc', '--xh', g.settings.crosshairColor);
     } else this._set(this.el.cross, 'xo', 'opacity', '0');
 
-    // Hitmarker fade.
-    if (this.hitT > 0) {
-      this.hitT -= dt;
-      if (this.hitT <= 0) this.el.hit.classList.remove('on');
-    }
+    this._updateHitmarker(dt);
 
     // Score tally + medals.
     if (this.tallyT > 0) {
