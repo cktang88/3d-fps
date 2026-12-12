@@ -41,6 +41,14 @@
       r.fxPeak = fx1;
       r.decalAdds = decalAdds; for (const d of pools) { delete d.add; delete d._qaAdd; }
       if (decalAdds === 0 && fired > 0) fail(id, 'no bullet-hole decals added after firing at wall');
+      if (mode === 'auto') {
+        const beforeTap = w.ammo;
+        Q.tap('Mouse0'); // press without a held button, as with a click between frames
+        Q.sim(0.05);
+        r.shortTapShots = beforeTap - w.ammo;
+        if (r.shortTapShots !== 1) fail(id, `short click fired ${r.shortTapShots} rounds, expected 1`);
+        Q.sim(0.4);
+      }
       // Bolt / pump cycle
       if (mode === 'bolt' || mode === 'pump') { Q.press('Mouse0'); Q.sim(0.05); Q.down('Mouse0', false); r.cycleState = w.state; if (w.state !== mode) fail(id, `after shot state=${w.state}, expected ${mode}`); Q.sim(2); }
       // Burst check for weapons that have burst mode elsewhere in their list.

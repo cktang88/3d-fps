@@ -188,7 +188,7 @@ export class Weapon {
         if (this.stateTime >= this.stateDur) this._setState('idle');
         break;
       case 'inspect':
-        if (this.stateTime >= this.stateDur || input.fire || input.aim || input.sprinting) this._setState('idle');
+        if (this.stateTime >= this.stateDur || input.fire || input.firePressed || input.aim || input.sprinting) this._setState('idle');
         break;
       case 'melee':
         if (this.stateTime >= this.stateDur) this._setState('idle');
@@ -217,7 +217,8 @@ export class Weapon {
 
     const mode = this.mode;
     let want = false;
-    if (mode === 'auto') want = input.fire;
+    // A complete click can arrive between simulation frames. Its press still fires once.
+    if (mode === 'auto') want = input.fire || input.firePressed;
     else if (mode === 'burst') {
       if (input.firePressed && this.burstLeft === 0 && this.cooldown <= 0) this.burstLeft = s.burst;
       want = this.burstLeft > 0;
@@ -234,7 +235,7 @@ export class Weapon {
         this.burstLeft--;
         this.cooldown = carry + (this.burstLeft > 0 ? 60 / s.burstRpm : s.burstDelay + 60 / s.burstRpm);
       } else {
-        this.cooldown = (mode === 'auto' ? carry : 0) + 60 / s.rpm;
+        this.cooldown = (mode === 'auto' && input.fire ? carry : 0) + 60 / s.rpm;
       }
       if (mode === 'bolt' && this.ammo > 0) { this.chambered = false; this._setState('bolt', s.boltTime); this.emit('bolt'); }
       if (mode === 'pump' && this.ammo > 0) { this.chambered = false; this._setState('pump', 60 / s.rpm); this.emit('pump'); }
