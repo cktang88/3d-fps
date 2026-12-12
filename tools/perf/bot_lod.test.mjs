@@ -116,6 +116,21 @@ test('bot detail follows each camera before collection, sharing poses and the me
   check(main, 'far', 'near');
   assert.deepEqual(lodStats, warm);
 
+  await t.test('faded bot layers skip track evaluation and reactivate on the next crouch', t => {
+    const actor = tpl.instance(0), stance = { crouch: 1 };
+    actor._animate(1 / 60, stance, 0);
+    const actions = [actor.lowerActions.crouchIdle, actor.upperActions.aimCrouch];
+    for (const action of actions) assert(action.getEffectiveWeight() > 0);
+    stance.crouch = 0;
+    for (let i = 0; i < 210; i++) actor._animate(1 / 60, stance, 0);
+    const probes = actions.map(a => t.mock.method(a._interpolants[0], 'evaluate').mock);
+    actor._animate(1 / 60, stance, 0);
+    assert.deepEqual(probes.map(p => p.callCount()), [0, 0]);
+    stance.crouch = 1;
+    actor._animate(1 / 60, stance, 0);
+    assert.deepEqual(probes.map(p => p.callCount()), [1, 1]);
+  });
+
   // The local player and a template without a gameplay camera keep their original pivots.
   assert(!tpl.instance(0, { player: true }).pivot.isLOD);
   const fallback = new CharacterTemplate(base, { src: {} });

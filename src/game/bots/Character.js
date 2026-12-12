@@ -48,6 +48,10 @@ function treadHeight(s, d, swing) {
   return s.y + s.rise * clamp((i + 1 + up) / s.steps, 0, 1);
 }
 
+// Even after a long fade, Three evaluates every track at any positive weight.
+// End negligible bot fades without stopping the actions or resetting their clocks.
+const sampledWeight = (w, player) => !player && w < 1e-20 ? 0 : w;
+
 function splitClip(clip, upper) {
   const tracks = clip.tracks.filter((t) => {
     const bone = t.name.split('.')[0];
@@ -1312,7 +1316,7 @@ export class Character {
     for (const m of this.mocapActions) m.w *= norm;
     for (const k in this.lowerActions) {
       const a = this.lowerActions[k];
-      a.setEffectiveWeight(W[k]);
+      a.setEffectiveWeight(sampledWeight(W[k], this.player));
       if (gait[k]) { const p = this.gaitPhase + gait[k].offset; a.time = (p - Math.floor(p)) * gait[k].dur; }
     }
     for (const m of this.mocapActions) {
@@ -1344,7 +1348,8 @@ export class Character {
     let wa = ua.getEffectiveWeight(), wc = uc.getEffectiveWeight();
     wa += ((1 - c) * (1 - osw) - wa) * lamU; wc += (c * (1 - osw) - wc) * lamU;
     const sU = (wa + wc) > 1e-4 ? (1 - osw) / (wa + wc) : 1;
-    ua.setEffectiveWeight(wa * sU * upright); uc.setEffectiveWeight(wc * sU * upright);
+    ua.setEffectiveWeight(sampledWeight(wa * sU * upright, this.player));
+    uc.setEffectiveWeight(sampledWeight(wc * sU * upright, this.player));
     this.hitAction.setEffectiveWeight(clamp(this.hitJerk, 0, 1) * 0.8);
     this.mixer.update(dt);
     this._animated = true;

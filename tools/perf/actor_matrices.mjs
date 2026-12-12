@@ -93,6 +93,20 @@ const cpu = () => {
 const samples = [], reference = [];
 let actualMs = 0, forcedMs = 0, lastFrame = -1;
 const counts = { main: 0, scope: 0, probe: 0, triple: 0, extra: 0, reused: 0, reveals: 0 };
+if (verify) {
+  // Count actual track samples outside the timed matrix passes. Both bodies
+  // keep their actions through respawns. Leave unrelated mixers untouched.
+  counts.botTrackEvaluations = 0;
+  for (const bot of g.bots) for (const { mixer } of [bot.model, bot.spareModel]) {
+    for (const action of mixer._actions) for (const track of action._interpolants) {
+      const evaluate = track.evaluate;
+      track.evaluate = function (time) {
+        if (g.frame > warm) counts.botTrackEvaluations++;
+        return evaluate.call(this, time);
+      };
+    }
+  }
+}
 const hidden = new WeakSet();
 const hash = verify && createHash('sha256');
 let matrices = new Float64Array(4096), offset = 0, checked = 0;
@@ -171,6 +185,7 @@ for (let i = 0; i < warm + frames; i++) {
   // Complete a simulated asynchronous readback before the next tick.
   if (g.viewmodel._probeBusy) await new Promise(resolve => setImmediate(resolve));
 }
+if (verify) assert(counts.botTrackEvaluations > 0);
 assert.equal(counts.main, frames);
 assert.equal(counts.extra, counts.scope + counts.probe);
 assert(counts.reused > 0 && counts.scope > 0, 'No repeated actor draws exercised');
