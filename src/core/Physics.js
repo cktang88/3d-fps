@@ -315,6 +315,10 @@ export class Physics {
     d.divideScalar(len);
     this._ray.origin = a;
     this._ray.dir = d;
-    return !this.world.castRay(this._ray, len - 0.05, true, undefined, groups(0xffff, G.WORLD));
+    // Bypass the World wrapper's per-call collider filter when only the
+    // collision mask matters. BroadPhase accepts a missing predicate.
+    const w = this.world;
+    return !w.broadPhase.castRay(w.narrowPhase, w.bodies, w.colliders, this._ray,
+      len - 0.05, true, undefined, groups(0xffff, G.WORLD));
   }
 }

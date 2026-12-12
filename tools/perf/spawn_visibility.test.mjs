@@ -12,14 +12,20 @@ test('visibility keeps the world mask and endpoint allowance without calculating
   physics.addStaticBox(at(1), half, null, {}, G.BOT);
   physics.addStaticBox(at(3), half);
   physics.step(1 / 60);
-  const normals = t.mock.method(physics.world, 'castRayAndGetNormal');
+  const casts = t.mock.method(physics.world.broadPhase, 'castRay');
+  const normals = t.mock.method(physics.world.broadPhase, 'castRayAndGetNormal');
   const origin = at(0);
   assert(physics.lineOfSight(origin, origin));
   assert(physics.lineOfSight(origin, at(2)));
   assert(physics.lineOfSight(origin, at(2.78)));
   assert(!physics.lineOfSight(origin, at(2.85)));
   assert.equal(normals.mock.callCount(), 0);
+  assert.equal(casts.mock.callCount(), 3);
+  for (const call of casts.mock.calls) {
+    assert(!call.arguments.some(arg => typeof arg === 'function'), 'mask-only queries need no JS collider predicate');
+  }
   assert.equal(physics.raycast(origin, new Vector3(1, 0, 0), 5).distance, 2.75);
+  assert.equal(normals.mock.callCount(), 1);
 });
 
 test('spawn selection skips beaten pads and still evaluates ties with unchanged random draws', t => {
