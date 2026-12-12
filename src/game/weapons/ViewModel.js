@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GunModels, POSES, RELOAD_PHASES, M, vmTune, VM_TUNE } from './GunModels.js';
 import { FPArms, FP_K, FP_TUNE } from './FPRig.js';
+import { alignCarry, poseCarryFingers } from './CarryPose.js';
 import { fitSleeves } from './FPSleeves.js';
 import { applyShellGrip } from './ShellPose.js';
 import { composeDelta } from './FPAnims.js';
@@ -30,10 +31,6 @@ const ELBOW_POLE_L = [-0.5, -0.85, 0.15];
 const SHOULDER_BACK_L = [-0.04, -0.03, 0.07];
 // Magazine pouch / belt (view space, m): below the bottom-left of the frame, close to the body.
 const POUCH = [-0.12, -0.42, -0.08];
-// The M4 vertical-grip pose has a different wrist basis from the fore-end hold used by the clip.
-// Its carry pose is relative to the animated prop pivot in WeaponRoot space.
-const M4_CARRY_P = new THREE.Vector3(-0.058, -0.27, 0.266);
-const M4_CARRY_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(33 * DEG, 37 * DEG, -8 * DEG));
 
 function find(root, name) {
   let r = null;
@@ -1006,7 +1003,11 @@ export class ViewModel {
     // Use the compact lowering arc for interrupted reloads too. The template's
     // camera-space sweep would pull the already tilted rig through the camera.
     if (this.holsterK > 0 && (!tpl || this._holster?.fromReload)) {
-      const k = this.holsterK * this.holsterK;
+      const t = this.holsterK;
+      // Start the drop before the close-up glove reaches the lower edge.
+      // Taper the extra motion back to zero as the regular arc catches up.
+      const lead = tpl ? 0.2 * phase(t, [0.15, 0.4]) * (1 - t) ** 2 : 0;
+      const k = t * t + lead;
       pos.y -= 0.3 * k; pos.x += 0.05 * k; pos.z += 0.04 * k;
       rot.x -= 0.75 * k; rot.z += 0.4 * k; rot.y += 0.15 * k;
     }
@@ -1153,6 +1154,7 @@ export class ViewModel {
       this._flI = damp(this._flI ?? 0, fl ? -0.6 * curl : curl, 16, dt);
       rig.fp.setFingers('L', this._flI, this._flC, this._flT);
       if (s.tube) applyShellGrip(rig, w);
+      else poseCarryFingers(rig, (fl?.hold ?? 0) * (1 - (pose?.fade ?? 0)));
       fitSleeves(rig.fp, this.viewCam);
     }
 
@@ -1254,9 +1256,11 @@ export class ViewModel {
       // Keep the returning glove in frame until the final approach. The hand and prop share this arc.
       const lift = phase(progress, [0.4, 0.46]) * (1 - phase(progress, [0.49, 0.54]));
       magRoot.addScaledVector(_v.set(-0.005, 0.165, -0.156), lift);
-      p.lerp(_v.copy(M4_CARRY_P).applyQuaternion(R.m.q).add(magRoot), R.h.w);
-      q.slerp(_q.copy(R.m.q).multiply(M4_CARRY_Q).multiply(rig.fp.homeL.q), R.h.w);
     }
+    // Start turning the wrist before making contact and uncurl over the full
+    // return, independent of the clip's much shorter positional handoff.
+    R.h.hold = phase(progress, [0, 0.105]) * (1 - phase(progress, [0.625, 0.80]));
+    alignCarry(rig, p, q, magRoot, R.m.q, R.h.w, R.h.hold);
     rig.magazine.position.copy(magRoot).applyMatrix4(parInv);
     rig.magazine.quaternion.copy(R.m.q).multiply(rig.magHome.q);
     rig.magazine.visible = true;
@@ -1330,7 +1334,7 @@ export class ViewModel {
     const carry = h.w;
     const curl = (rig.vgripCarry ? 0.08 : 0.35) * carry;
     const thumb = (rig.vgripCarry ? 0.15 : 0.3) * carry;
-    this._fingerL = { curl, thumb };
+    this._fingerL = { curl, thumb, hold: h.hold };
     const ch = rig.charging, travel = rig.tune.boltTravel ?? 0.1;
     if (act) {
       const ph = BOLT_PHASE[act];
@@ -1353,7 +1357,7 @@ export class ViewModel {
       }
       // Rack: fist round the handle; release: flat palm for the slap.
       const work = reach * (1 - back);
-      this._fingerL = { curl: (act === 'rack' ? 0.45 : -0.35) * work + curl * (1 - reach), thumb: 0.3 * work + thumb * (1 - reach) };
+      this._fingerL = { hold: h.hold * (1 - reach), curl: (act === 'rack' ? 0.45 : -0.35) * work + curl * (1 - reach), thumb: 0.3 * work + thumb * (1 - reach) };
     }
     const cant = phase(u, [0, 0.1]) * (1 - phase(u, act ? [0.74, 0.88] : [0.68, 0.82]));
     this._solveLeft(rig, p, q, 0.12 * cant);
@@ -1426,11 +1430,20 @@ export class ViewModel {
     // Palm turns up under the magazine while away from the grip.
     const away = phase(u, [P.fetch[0], P.fetch[0] + 0.08]) * (1 - phase(u, P.home));
     q.setFromAxisAngle(_v.set(0, 0, 1), (rig.tune.palmRoll ?? 0.8) * away).multiply(home.q);
+    // Close around the carried body, then open the hand as it seats.
+    const grasp = phase(u, [0.24, P.bring[0]]) * (1 - phase(u, [0.49, P.slap[0]]));
+    const hold = phase(u, [0.20, P.bring[0]]) * (1 - phase(u, [0.475, 0.61]));
+    // During the fetch the visible prop is still falling. Follow the incoming
+    // prop at the pouch, so the wrist is continuous when the mesh swaps.
+    if (hold) {
+      const pivot = u < P.bring[0] ? _pv.copy(hp).sub(wrist) : magP;
+      alignCarry(rig, hp, q, pivot, null, grasp, hold);
+    }
     // Keep the open end of the sleeve below the frame as the pistol rolls toward the camera.
     const cant = phase(u, [0, 0.09]) * (1 - phase(u, [0.66, 0.82]));
     this._solveLeft(rig, hp, q, 0.17 * cant);
     const slap = phase(u, [P.insert[0] + 0.04, P.slap[0]]) * (1 - phase(u, P.home));
-    if (away > 0) this._fingerL = { curl: 0.12 * away - 0.22 * slap, thumb: 0.4 * away };
+    if (away > 0) this._fingerL = { hold, curl: 0.12 * away - 0.22 * slap, thumb: 0.4 * away };
     if (rig.charging) rig.charging.position.z = rig.chargingHome.z + (empty ? 0.07 * (1 - phase(u, P.slide)) : 0);
   }
 
