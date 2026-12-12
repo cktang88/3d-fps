@@ -102,6 +102,9 @@ export class Player {
     phys.playerCollider = this.collider; // for the hang-forensics trace (Physics._trace)
     this.kcc = phys.world.createCharacterController(0.02);
     this.kccContact = new R.CharacterCollision();
+    // Step probes may run while the original movement is still needed.
+    this.kccMove = new THREE.Vector3();
+    this.kccProbe = new THREE.Vector3();
     this.kcc.setUp({ x: 0, y: 1, z: 0 });
     this.kcc.setMaxSlopeClimbAngle(50 * DEG);
     this.kcc.setMinSlopeSlideAngle(55 * DEG);
@@ -151,7 +154,7 @@ export class Player {
   settleSpawn() {
     this.kcc.computeColliderMovement(this.collider, { x: 0, y: -0.001, z: 0 },
       this.R.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G.WORLD));
-    const floor = this.kcc.computedMovement();
+    const floor = this.kcc.computedMovement(this.kccProbe);
     if (!this.kcc.computedGrounded() || Math.abs(floor.y) > 0.04) return;
     this.grounded = this.wasGrounded = true;
     this.lastGroundedTime = this.time;
@@ -198,10 +201,8 @@ export class Player {
   canStand(height = MOVE.standHeight) {
     const c = { x: this.position.x, y: this.position.y + height / 2 + 0.02, z: this.position.z };
     const shape = height === MOVE.crouchHeight ? this.crouchShape : this.standShape;
-    let blocked = false;
-    this.phys.world.intersectionsWithShape(c, { x: 0, y: 0, z: 0, w: 1 }, shape, () => { blocked = true; return false; },
+    return !this.phys.world.intersectionWithShape(c, { x: 0, y: 0, z: 0, w: 1 }, shape,
       undefined, groups(0xffff, G.WORLD), this.collider);
-    return !blocked;
   }
 
   forward(out = _fwd) { return out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
@@ -471,17 +472,19 @@ export class Player {
     const desired = { x: dx, y, z: dz };
     this.kcc.computeColliderMovement(this.collider, desired, this.R.QueryFilterFlags.EXCLUDE_SENSORS,
       groups(0xffff, G.WORLD));
-    const mv = this.kcc.computedMovement();
-    const m = { x: mv.x, y: mv.y, z: mv.z };
-    this.phys.traceKcc('mv', [desired.x, desired.y, desired.z], [m.x, m.y, m.z], this.kcc.computedGrounded());
+    const m = this.kcc.computedMovement(this.kccMove);
+    const grounded = this.kcc.computedGrounded();
+    this.phys.traceKcc('mv', [desired.x, desired.y, desired.z], [m.x, m.y, m.z], grounded);
     this.wasGrounded = this.grounded;
     // For very small upward steps Rapier can still report the floor under the capsule.
-    this.grounded = this.velocity.y <= 0 && this.kcc.computedGrounded();
+    this.grounded = this.velocity.y <= 0 && grounded;
 
     let vx = this.velocity.x, vz = this.velocity.z;
     // The controller can lose a little travel against the floor at every tick. Only
     // a non-walkable contact should remove horizontal velocity, and only into its normal.
-    const count = this.kcc.numComputedCollisions();
+    // At rest the sweep still resolves vertical and slope motion. With no
+    // horizontal velocity to clip or step to retry we need no contact details.
+    const count = vx === 0 && vz === 0 && dx === 0 && dz === 0 ? 0 : this.kcc.numComputedCollisions();
     let floorOnly = count > 0, floorCollider = null;
     for (let i = 0; i < count; i++) {
       const contact = this.kcc.computedCollision(i, this.kccContact);
@@ -529,7 +532,7 @@ export class Player {
       if (this.wasGrounded && this.grounded && floorOnly) {
         this.kcc.computeColliderMovement(this.collider, { x: dx, y: 0, z: dz },
           this.R.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G.WORLD));
-        const retry = this.kcc.computedMovement();
+        const retry = this.kcc.computedMovement(this.kccProbe);
         if (retry.x * dx + retry.z * dz >= 0.98 * wantH * wantH && retry.y <= 0.005 && retry.y >= -GROUND_SNAP) {
           m.x = retry.x; m.z = retry.z; m.y = retry.y;
           this.grounded = this.kcc.computedGrounded();
@@ -575,21 +578,21 @@ export class Player {
     const p0 = this.position, cy = p0.y + this.height / 2;
     // Up.
     k.computeColliderMovement(c, { x: 0, y: MOVE.stepHeight, z: 0 }, flags, filter);
-    const up = k.computedMovement().y;
+    const up = k.computedMovement(this.kccProbe).y;
     if (up < 0.05) { this._syncBody(); return null; }
     // Across (at least a few cm so slow walking still finds the tread).
     const wantH = Math.hypot(desired.x, desired.z);
     const sc = Math.max(1, 0.04 / wantH);
     c.setTranslation({ x: p0.x, y: cy + up, z: p0.z });
     k.computeColliderMovement(c, { x: desired.x * sc, y: 0, z: desired.z * sc }, flags, filter);
-    const a = k.computedMovement();
+    const a = k.computedMovement(this.kccProbe);
     const ax = a.x / sc, az = a.z / sc;
     if (!Number.isFinite(ax) || !Number.isFinite(az)) { this._syncBody(); return null; }
     if (Math.hypot(ax, az) <= Math.hypot(base.x, base.z) + 1e-3) { this._syncBody(); return null; }
     // Down.
     c.setTranslation({ x: p0.x + ax, y: cy + up, z: p0.z + az });
     k.computeColliderMovement(c, { x: 0, y: -(up + 0.1), z: 0 }, flags, filter);
-    const d = k.computedMovement().y;
+    const d = k.computedMovement(this.kccProbe).y;
     const grounded = k.computedGrounded();
     this._syncBody();
     const rise = up + d;
@@ -689,10 +692,8 @@ export class Player {
     const clear = (p, h) => {
       const hh = Math.max(0.05, (h - 2 * MOVE.radius) / 2);
       const shape = new this.R.Capsule(hh, MOVE.radius - 0.02);
-      let blocked = false;
-      this.phys.world.intersectionsWithShape({ x: p.x, y: p.y + h / 2 + 0.05, z: p.z }, { x: 0, y: 0, z: 0, w: 1 }, shape,
-        () => { blocked = true; return false; }, undefined, groups(0xffff, G.WORLD), this.collider);
-      return !blocked;
+      return !this.phys.world.intersectionWithShape({ x: p.x, y: p.y + h / 2 + 0.05, z: p.z }, { x: 0, y: 0, z: 0, w: 1 }, shape,
+        undefined, groups(0xffff, G.WORLD), this.collider);
     };
     const ledgePos = topHit.point.clone().addScaledVector(fwd, 0.25);
     if (!clear(ledgePos, MOVE.crouchHeight)) return false;
