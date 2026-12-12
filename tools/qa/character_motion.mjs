@@ -244,6 +244,38 @@ function reveal(hz) {
   return worst;
 }
 
+// Compare against the same idle animation so breathing and crouch motion
+// don't count as lean. A turned view also checks the world-space direction.
+function playerLean() {
+  const yaw = 0.74, right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+  const p = { alive: true, grounded: true, position: V(), velocity: V(), yaw, pitch: 0, lean: 0 };
+  const makeBody = player => new PlayerBody({ renderer: makeRenderer(), player, started: true, charTemplate: tpl });
+  const control = makeBody({ ...p }), body = makeBody(p);
+  for (const ch of [control.ch, body.ch]) { ch.stanceYaw = -0.42; ch.gaitPhase = 0.2; }
+  const delta = k => pos(body.ch, k).sub(pos(control.ch, k));
+  for (const crouch of [false, true]) {
+    p.crouching = control.game.player.crouching = crouch;
+    const reach = crouch ? MOVE.leanCrouch : MOVE.leanOffset;
+    for (const lean of [0, 1, -1, 0.5, 0]) {
+      p.lean = lean;
+      for (let i = 0; i < 60; i++) {
+        control.update(1 / 60);
+        body.update(1 / 60);
+        for (const k of ['hips', 'lFoot', 'rFoot']) assert(delta(k).length() < 1e-5, 'lean moved ' + k);
+      }
+      const head = delta('head').lerp(delta('headTop'), 0.5);
+      if (!lean) assert(head.length() < 1e-5, 'lean persisted after release');
+      else {
+        const shift = head.dot(right) / lean;
+        assert(shift > 0.65 * reach && shift < reach, 'head left the lean arc');
+        assert(delta('spine2').dot(right) / lean > 0.3 * reach, 'shoulders stayed behind');
+        if (Math.abs(lean) === 1) assert(head.y < -0.01 && head.y > -0.14, 'head missed the downward arc');
+      }
+    }
+  }
+}
+playerLean();
+
 function crawl(hz) {
   const dt = 1 / hz, renderer = makeRenderer();
   const p = { alive: true, grounded: true, position: V(), velocity: V(), yaw: 0, pitch: 0, time: 0 };

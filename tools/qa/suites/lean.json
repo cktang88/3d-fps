@@ -1,0 +1,18 @@
+{
+  "tag": "lean", "match": "range", "fresh": true, "w": 960, "h": 540,
+  "bootSettings": {
+    "quality": 1, "fpsCounter": false, "qualityAuto": false, "adaptiveQuality": false, "dynamicRes": false,
+    "upscaling": "off", "upscalingAuto": false, "renderScale": 1,
+    "loadout": { "primary": "m4", "secondary": "p226", "attachments": {} }
+  },
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "views": [
+    { "name": "ready", "frames": 1, "shot": false, "read": "__qa.ready().then(()=>{ __qa.sim(4); return __qa.p() })" },
+    { "name": "left", "frames": 1, "sim": 0.7, "yaw": 0, "pitch": 0.012, "keys": ["KeyQ"], "release": ["KeyQ"], "read": "__game.player.lean" },
+    { "name": "center", "frames": 1, "sim": 0.7, "read": "__game.player.lean" },
+    { "name": "right", "frames": 1, "sim": 0.7, "keys": ["KeyE"], "release": ["KeyE"], "read": "__game.player.lean" },
+    { "name": "aimLeft", "frames": 1, "sim": 0.8, "ads": true, "keys": ["KeyQ"], "release": ["KeyQ"], "read": "__game.player.lean" },
+    { "name": "aimCenter", "frames": 1, "sim": 0.7, "ads": true, "read": "__game.player.lean" },
+    { "name": "aimRight", "frames": 1, "sim": 0.7, "ads": true, "keys": ["KeyE"], "release": ["KeyE"], "read": "__game.player.lean" }
+  ]
+}

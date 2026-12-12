@@ -1539,6 +1539,9 @@ export class Character {
     _v5.set(Math.cos(aimYaw), 0, -Math.sin(aimYaw)); // aim right axis (world) for pitching the chest
     const chain = [b.spine, b.spine1, b.spine2];
     const share = [0.3, 0.33, 0.37];
+    // The clips key the spine's rotation only. Restore its fixed offset
+    // before posing so repeated leans never accumulate on the bind pose.
+    if (this._spineOffset) b.spine.position.copy(this._spineOffset);
     for (let i = 0; i < 3; i++) {
       const bone = chain[i];
       // World-space rotation for this bone's share: twist about up, pitch about aim-right, plus recoil
@@ -1571,6 +1574,20 @@ export class Character {
         } else this._chestYawW = cy;
       } else this._chestYawW = cy;
       this._chestFrame = this._frame;
+    }
+    // Pivot the player's spine at the waist, keeping the pelvis and feet
+    // planted. Counter-rotate the neck and head to soften the tilt.
+    if (this.player && bot.lean && !prone && b.neck && b.head) {
+      const bend = bot.lean * 34 * DEG;
+      _v3.set(-Math.sin(aimYaw), 0, -Math.cos(aimYaw));
+      this._spineOffset ??= b.spine.position.clone();
+      _v4.copy(_v3).transformDirection(_cl.m.copy(b.spine.parent.matrixWorld).invert());
+      b.spine.position.applyAxisAngle(_v4, bend);
+      this._rotateW(b.spine, _q4.setFromAxisAngle(_v3, bend));
+      this._refreshW(b.spine1);
+      this._refreshW(b.spine2);
+      this._rotateW(b.neck, _q4.setFromAxisAngle(_v3, -bend * 0.18));
+      this._rotateW(b.head, _q4.setFromAxisAngle(_v3, -bend * 0.42));
     }
     // Head looks along the aim (the aim clip buries the chin in the stock; keep a slight cheek weld).
     if (b.head && b.neck && b.head.parent === b.neck && b.neck.parent === b.spine2 && this.oneShotW < 0.5) {

@@ -319,7 +319,7 @@ export class Menu {
     return `<div class="card"><h3>Controls</h3><div class="kgrid">
       <div>${k('W A S D', 'Move')}${k('Mouse', 'Look')}${k('LMB', 'Fire')}${k('RMB', 'Aim down sights')}
       ${k('Shift', 'Sprint · double-tap tactical sprint · hold breath when scoped')}${k('Space', 'Jump · vault · mantle')}
-      ${k('C / Ctrl', 'Crouch · Slide while sprinting')}${k('Z', 'Go prone / get up')}${k('L-Alt', 'Walk quietly')}${k('Q E', 'Lean left / right')}</div>
+      ${k('C / Ctrl', 'Crouch · Slide while sprinting')}${k('Z', 'Go prone / get up')}${k('L-Alt', 'Walk quietly')}${k('Q E', 'Hold to lean left / right')}</div>
       <div>${k('R', 'Reload (tactical keeps one chambered)')}${k('B', 'Fire mode')}${k('1 2', 'Primary / secondary (or wheel)')}
       ${k('V', 'Melee · backstab kills')}${k('G', 'Frag grenade · hold to cook')}${k('I', 'Inspect weapon · tap again to lower')}${k('L', 'Toggle laser')}
       ${k('M', 'Hold for the route map')}${k('Tab', 'Scoreboard or range stats')}

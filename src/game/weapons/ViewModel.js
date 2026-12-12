@@ -1267,11 +1267,15 @@ export class ViewModel {
     rot.x += this.swayRot.x.x + breathR;
     rot.y += this.swayRot.x.y;
     rot.z += this.swayRot.x.z + bobRot;
-    // Lean also rolls the gun slightly extra.
-    rot.z += -p.lean * 0.05;
     rig.root.position.copy(pos);
     rig.root.rotation.copy(rot);
     if (tpl) this._applyTemplate(rig, tpl, w, ctx, dt, adsE, sb, tplReload, brace);
+    // Roll around the sight itself so leaning never pulls it off the aim point.
+    if (p.lean) {
+      _k.fill(0);
+      _k[5] = -p.lean * (this.game.settings.reduceMotion ? 1.5 : 6);
+      this._pivotDelta(rig, _k, rig.aim.point);
+    }
     // One weight transfer per stride and a small compression just after each footfall.
     // The template Run clip has a seam. Use the continuous footstep phase for all rigs,
     // keeping the arms together and letting reduced motion and airborne damping scale the gait.

@@ -35,11 +35,14 @@ export const MOVE = {
   eyeSlide: 0.9,
   stepHeight: 0.45,
   vaultMax: 1.28, // obstacles up to this height can be vaulted (if there's a drop behind)
-  leanAngle: 12 * DEG,
-  leanOffset: 0.35,
+  leanAngle: 8 * DEG,
+  leanOffset: 0.38,
+  leanCrouch: 0.31,
 };
 
 const GROUND_TICK = 1 / 60, GROUND_SNAP = 0.35, SKIN_WIDTH = 0.02;
+const HEAD_RADIUS = 0.13, HEAD_CENTER = 0.05, HEAD_HALF = 0.07;
+const TORSO_RADIUS = 0.24, SHOULDER_SHARE = 0.58;
 // A grounded sweep can compress the skin by up to one 60 Hz gravity
 // half-step (2.78 mm). Keep this allowance below a 5 mm raised lip.
 const STEP_SLOP = 0.003;
@@ -91,7 +94,8 @@ export class Player {
     this.jumpChain = 0;
     this.lastJumpTime = -99;
     this.lean = 0; // -1..1
-    this.leanSmoothed = 0;
+    this.leanSpring = new Spring(25 ** 2, 1);
+    this.leanShift = new THREE.Vector3();
     this.mantle = null; // active mantle/vault motion
     this.stepCycle = 0;
     this.stepOffset = 0; // visual eye offset that smooths stair transitions
@@ -127,7 +131,7 @@ export class Player {
   }
 
   get eyePosition() {
-    return _v.copy(this.position).setY(this.position.y + this.eyeHeight.x);
+    return _v.copy(this.position).setY(this.position.y + this.eyeHeight.x).add(this.leanShift);
   }
 
   spawn(pos, yaw) {
@@ -150,7 +154,8 @@ export class Player {
     this.moveIntent.set(0, 0);
     this.noise = 0;
     this.mantle = null;
-    this.stepOffset = 0; this.lean = 0; this.tacSprint = false; this.sprinting = false; this.slideCooldown = 0;
+    this._resetLean();
+    this.stepOffset = 0; this.tacSprint = false; this.sprinting = false; this.slideCooldown = 0;
     this.stepCycle = 0;
     this.setHeight(MOVE.standHeight);
     this.eyeHeight.x = this.eyeHeight.target = MOVE.eyeStand;
@@ -221,17 +226,64 @@ export class Player {
   // After a crouch or prone input the physics capsule shrinks before the eye spring settles.
   // Sweep from the nearest point on the capsule axis so camera bob and lean can't cross a wall.
   constrainEye(eye, nearRadius = 0) {
-    const p = this.position, r = Math.max(0.11, nearRadius);
-    const base = _eye.set(p.x, p.y + clamp(eye.y - p.y, MOVE.radius, this.height - MOVE.radius), p.z);
-    const d = _ld.subVectors(eye, base);
-    if (d.lengthSq() <= (MOVE.radius - r) ** 2) return;
-    const shape = this._eyeShape ??= new this.R.Ball(r);
+    this._bodySweep(eye, Math.max(0.11, nearRadius), 0, true);
+  }
+
+  // Fraction of travel from the protected capsule axis to the requested point.
+  // Include the ends of the head capsule when testing under a shelf or lintel.
+  _bodySweep(point, r, half = 0, constrain = false) {
+    const p = this.position;
+    const base = _eye.set(p.x, p.y + clamp(point.y - p.y, MOVE.radius, this.height - MOVE.radius), p.z);
+    const d = _ld.subVectors(point, base);
+    if (d.lengthSq() <= (MOVE.radius - r - half) ** 2) return 1;
+    const shape = half
+      ? (this._headShape ??= new this.R.Capsule(half, r))
+      : (this._eyeShape ??= new this.R.Ball(r));
     shape.radius = r;
     const rotation = this._eyeRotation ??= { x: 0, y: 0, z: 0, w: 1 };
     const hit = this.phys.world.castShape(base, rotation, d,
       shape, 0, 1, true, this.R.QueryFilterFlags.EXCLUDE_SENSORS,
       groups(0xffff, G.WORLD), this.collider);
-    if (hit) eye.copy(base).addScaledVector(d, hit.time_of_impact);
+    if (hit && constrain) point.copy(base).addScaledVector(d, hit.time_of_impact);
+    return hit?.time_of_impact ?? 1;
+  }
+
+  _resetLean() {
+    this.lean = this.leanSpring.x = this.leanSpring.v = this.leanSpring.target = 0;
+    this.leanShift.set(0, 0, 0);
+  }
+
+  // One pose for visibility, hit tests and both cameras. Sweep the actual pose
+  // after moving, including reversals and the first frame of a turn into a wall.
+  _updateLean(dt, cmd) {
+    const planted = this.grounded || (this.velocity.y <= 0 && this.time - this.lastGroundedTime < 0.08);
+    const spring = this.leanSpring;
+    spring.target = planted && !this.sprinting && !this.sliding && !this.prone
+      ? (cmd.leanRight ? 1 : 0) - (cmd.leanLeft ? 1 : 0) : 0;
+    if (!spring.target && !this.lean) return;
+    spring.k = spring.target ? 25 ** 2 : 36 ** 2;
+    spring.update(dt);
+    if (Math.abs(spring.x - spring.target) < 0.001 && Math.abs(spring.v) < 0.025) {
+      spring.x = spring.target;
+      spring.v = 0;
+    }
+    if (!spring.x) return this._resetLean();
+    const crouch = clamp((MOVE.eyeStand - this.eyeHeight.x) / (MOVE.eyeStand - MOVE.eyeCrouch), 0, 1);
+    const reach = THREE.MathUtils.lerp(MOVE.leanOffset, MOVE.leanCrouch, crouch);
+    const offset = this.right(this.leanShift).multiplyScalar(reach * spring.x);
+    offset.y = -0.08 * spring.x ** 2;
+    const y = this.position.y + this.eyeHeight.x;
+    const head = _v.copy(this.position).setY(y + HEAD_CENTER).add(offset);
+    const headRoom = this._bodySweep(head, HEAD_RADIUS + 0.005, HEAD_HALF);
+    const shoulder = _w.copy(this.position).setY(y - 0.25).addScaledVector(offset, SHOULDER_SHARE);
+    const room = Math.min(headRoom, this._bodySweep(shoulder, TORSO_RADIUS + 0.005));
+    if (room < 1) {
+      // Don't store extra travel behind a wall that pops out on clearing it.
+      offset.multiplyScalar(room);
+      spring.x *= room;
+      spring.v = 0;
+    }
+    this.lean = spring.x;
   }
 
   look(dx, dy, sens) {
@@ -386,19 +438,9 @@ export class Player {
     this.eyeHeight.target = this.prone ? MOVE.eyeProne : tucked ? MOVE.eyeSlide : this.crouching ? MOVE.eyeCrouch : MOVE.eyeStand;
     this.eyeHeight.update(dt);
 
-    // --- Lean (Q/E) with wall check ---
-    let leanT = (cmd.leanRight ? 1 : 0) - (cmd.leanLeft ? 1 : 0);
-    if (this.sprinting || this.sliding || this.prone) leanT = 0;
-    if (leanT !== 0) {
-      const eye = _eye.copy(this.position).setY(this.position.y + this.eyeHeight.x);
-      const dir = this.right(_ld).multiplyScalar(Math.sign(leanT));
-      const hit = this.phys.raycast(eye, dir, MOVE.leanOffset + 0.25, G.WORLD);
-      if (hit) leanT *= clamp((hit.distance - 0.25) / MOVE.leanOffset, 0, 1);
-    }
-    this.lean = damp(this.lean, leanT, 10, dt);
-
     this.stepOffset = damp(this.stepOffset, 0, 16, dt);
     const travel = this._move(dt, dx, dz);
+    if (this.alive) this._updateLean(dt, cmd);
     if (!this.grounded) this.velocity.y -= MOVE.gravity * dt * 0.5;
     this._footsteps(travel, dt);
 
@@ -805,6 +847,7 @@ export class Player {
         groups(0xffff, G.WORLD), this.collider);
       if (sweep(p, peak) || sweep(peak, end)) return false;
       const speed = Math.hypot(this.velocity.x, this.velocity.z);
+      this._resetLean();
       this.mantle = {
         type: 'vault', window: true, t: 0, duration: clamp(0.51 - speed * 0.017, 0.38, 0.51),
         start: p.clone(), peak, end, fwd: dir, ledgeY: w.y0 + w.sill,
@@ -879,6 +922,7 @@ export class Player {
     const travel = Math.hypot(endPos.x - this.position.x, endPos.z - this.position.z);
     const duration = type === 'vault' ? clamp(travel / Math.max(hv * 0.95, 4.2), 0.34, 0.52)
       : type === 'climb' ? 0.36 + ledge * 0.06 : 0.5 + (ledge - 1.15) * 0.18;
+    this._resetLean();
     this.mantle = {
       type, t: 0, duration,
       start: this.position.clone(),
@@ -955,6 +999,7 @@ export class Player {
     if (this.health <= 0) {
       this.health = 0;
       this.alive = false;
+      this._resetLean();
       this.game.onActorKilled(this, attacker, info);
     }
     return amount;
@@ -970,14 +1015,14 @@ export class Player {
   // Hitboxes for bot bullets: head sphere + body capsule (+ legs).
   getHitboxes() {
     const p = this.position, h = this.height;
-    const eye = this.eyeHeight.x;
+    const head = this.head;
     return [
-      { part: 'head', a: new THREE.Vector3(p.x, p.y + eye - 0.02, p.z), b: new THREE.Vector3(p.x, p.y + eye + 0.12, p.z), r: 0.13, mult: 1.5 },
-      { part: 'torso', a: new THREE.Vector3(p.x, p.y + h * 0.5, p.z), b: new THREE.Vector3(p.x, p.y + eye - 0.25, p.z), r: 0.24, mult: 1 },
+      { part: 'head', a: head.clone().setY(head.y - HEAD_HALF), b: head.setY(head.y + HEAD_HALF), r: HEAD_RADIUS, mult: 1.5 },
+      { part: 'torso', a: new THREE.Vector3(p.x, p.y + h * 0.5, p.z), b: new THREE.Vector3(p.x, p.y + this.eyeHeight.x - 0.25, p.z).addScaledVector(this.leanShift, SHOULDER_SHARE), r: TORSO_RADIUS, mult: 1 },
       { part: 'legs', a: new THREE.Vector3(p.x, p.y + 0.1, p.z), b: new THREE.Vector3(p.x, p.y + h * 0.5, p.z), r: 0.2, mult: 0.85 },
     ];
   }
 
-  get center() { return new THREE.Vector3(this.position.x, this.position.y + this.height * 0.6, this.position.z); }
-  get head() { return new THREE.Vector3(this.position.x, this.position.y + this.eyeHeight.x + 0.05, this.position.z); }
+  get center() { return new THREE.Vector3(this.position.x, this.position.y + this.height * 0.6, this.position.z).addScaledVector(this.leanShift, 0.22); }
+  get head() { return this.eyePosition.clone().addScaledVector(UP, HEAD_CENTER); }
 }

@@ -166,7 +166,9 @@ export class FPCamera {
     // Roll: lean + slide + strafe tilt.
     const right = player.right(this._right || (this._right = new THREE.Vector3()));
     const lateral = player.velocity.dot(right);
-    let rollT = -player.lean * MOVE.leanAngle - clamp(lateral / 6, -1, 1) * 0.6 * DEG;
+    // Lean is already eased and collision limited by the movement tick.
+    const leanRoll = -player.lean * MOVE.leanAngle * (s.reduceMotion ? 0.25 : 1);
+    let rollT = -clamp(lateral / 6, -1, 1) * 0.6 * DEG;
     if (player.sliding) rollT += 4 * DEG * (player.moveIntent.x >= 0 ? -1 : 1);
     if (!player.alive) rollT = 22 * DEG; // death cam: slump to the side
     this.roll = damp(this.roll, rollT, 9, dt);
@@ -176,11 +178,9 @@ export class FPCamera {
     const cv = this.curve;
 
     // Position.
-    const eye = (this._eye || (this._eye = new THREE.Vector3())).copy(player.position);
-    eye.y += player.eyeHeight.x + this.dip.x * 0.1 + bobY + (player.stepOffset || 0);
-    eye.addScaledVector(right, player.lean * MOVE.leanOffset + bobX);
-    // When leaning, the head also drops a little.
-    eye.y -= Math.abs(player.lean) * 0.08;
+    const eye = (this._eye || (this._eye = new THREE.Vector3())).copy(player.eyePosition);
+    eye.y += this.dip.x * 0.1 + bobY + (player.stepOffset || 0);
+    eye.addScaledVector(right, bobX);
     // Curve translation in view space (yaw only, so a nod never swings the eye sideways).
     const fwd = (this._fwd || (this._fwd = new THREE.Vector3())).set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
     eye.addScaledVector(right, cv[0]).addScaledVector(fwd, -cv[2]);
@@ -188,7 +188,7 @@ export class FPCamera {
     this.euler.set(
       player.pitch + kick.x + shP + cv[3],
       player.yaw + kick.y + shY + cv[4],
-      this.roll + kick.z + shR + bobRoll + cv[5],
+      leanRoll + this.roll + kick.z + shR + bobRoll + cv[5],
     );
     this.camera.quaternion.setFromEuler(this.euler);
 

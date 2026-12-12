@@ -146,7 +146,7 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
 | Z | Toggle prone · C rises to a crouch, Space or forward sprint gets up when clear |
 | W + Space near an open window | Vault over the sill in either direction |
 | Alt | Slow walk (grounded steps are silent to bots) |
-| Q / E | Lean left / right |
+| Q / E | Hold to lean left / right while standing or crouched. Release to center. Works while aiming. |
 | R | Reload |
 | B | Cycle fire mode |
 | 1 / 2 / mouse wheel | Primary / secondary |

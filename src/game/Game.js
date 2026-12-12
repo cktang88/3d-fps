@@ -813,18 +813,26 @@ export class Game {
     }
   }
 
+  // Input is resolved before the render camera updates. Use this tick's eye,
+  // including the current lean and any low ceiling over a stance transition.
+  _actionOrigin() {
+    const origin = this.player.eyePosition.clone();
+    this.player.constrainEye(origin);
+    return origin;
+  }
+
   _playerFire(shot) {
     const w = this.currentWeapon, s = w.stats, p = this.player;
     this.matchStats.shots++;
     const cam = this.renderer.camera;
-    const origin = cam.position.clone();
+    const origin = this._actionOrigin();
     // Bullets follow the true aim (player yaw/pitch), never the visual layers on the camera (kick spring,
     // shake, head-bob curves): the punch is felt, not a hidden aim offset.
     const cp = Math.cos(p.pitch);
     const fwd = new THREE.Vector3(-Math.sin(p.yaw) * cp, Math.sin(p.pitch), -Math.cos(p.yaw) * cp);
     const moveF = Math.hypot(p.velocity.x, p.velocity.z) / 4.6;
     const spread = shot.spread ?? w.currentSpread(moveF, !p.grounded, p.crouching);
-    const muzzleW = this.viewmodel.worldPoint(this.viewmodel.rig.muzzle) || origin;
+    const muzzleW = this.viewmodel.worldPoint(this.viewmodel.rig.muzzle)?.sub(cam.position).add(origin) || origin;
     const practice = this.mode.range?.begin(shot.pellets);
     for (let i = 0; i < shot.pellets; i++) {
       const d = applySpread(fwd, shot.pellets > 1 ? s.pelletSpread * (1 - w.adsT * 0.25) : spread);
@@ -862,10 +870,11 @@ export class Game {
 
   _meleeHit() {
     const p = this.player, cam = this.renderer.camera;
+    const origin = this._actionOrigin();
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
     for (const b of this.bots) {
       if (!b.alive || (this.mode.teams && b.team === p.team)) continue;
-      const to = b.center.sub(cam.position);
+      const to = b.center.sub(origin);
       const d = to.length();
       if (d > 2.2) continue;
       if (to.normalize().dot(fwd) < 0.7) continue;
@@ -877,7 +886,7 @@ export class Game {
       this.fpcam.addTrauma(0.15);
       return;
     }
-    const hit = this.physics.raycast(cam.position, fwd, 2, G.WORLD);
+    const hit = this.physics.raycast(origin, fwd, 2, G.WORLD);
     if (hit) { this.effects.impact(hit.point, hit.normal, hit.data.surface || 'concrete', fwd); this.audio.impact(hit.point, hit.data.surface); this.fpcam.addTrauma(0.1); }
   }
 
@@ -1078,7 +1087,9 @@ export class Game {
           if (!inp.is('grenade') || left <= 0.05) {
             this.grenades--;
             p.spawnProtect = 0;
-            this.throwGrenade(p, this.renderer.camera.position.clone().add(new THREE.Vector3(0, -0.1, 0)), null, Math.max(0.05, left));
+            const from = this._actionOrigin();
+            from.y -= 0.1;
+            this.throwGrenade(p, from, null, Math.max(0.05, left));
             this.cook = null;
             this.viewmodel.releaseThrow();
             this.hud.prompt('');

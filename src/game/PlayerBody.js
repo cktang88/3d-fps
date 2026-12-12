@@ -48,7 +48,7 @@ export class PlayerBody {
     game.renderer.scene.add(ch.root);
     this.actor = {
       alive: true, position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, pitch: 0,
-      crouch: 0, prone: false, proneAmount: 0, proneBack: 0, travelPosition: null,
+      crouch: 0, lean: 0, prone: false, proneAmount: 0, proneBack: 0, travelPosition: null,
       weapon: null, game, aimUp: false, groundContact: false,
       motion: { clip: null, phase: 0, weight: 0, yaw: null },
     };
@@ -80,6 +80,7 @@ export class PlayerBody {
     a.position.z += Math.cos(p.yaw) * back;
     a.velocity.copy(p.velocity);
     a.yaw = p.yaw;
+    a.lean = p.lean ?? 0; // Already eased and limited by the available space.
     if (!ch.root.visible) {
       this.airTime = 0;
       this.landedAt = -Infinity;

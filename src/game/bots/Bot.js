@@ -193,13 +193,19 @@ export class Bot {
       const inFov = cosA > Math.cos(55 * DEG);
       const inPeriph = cosA > Math.cos(80 * DEG) && dist < 45;
       let rec = this.memory.get(a);
-      let visible = false;
+      let visible = false, peekOnly = false;
       if (dist <= 90 && (inFov || inPeriph || dist < 3)) {
         const head = a instanceof Bot ? a._headAt(_head) : a.head;
-        visible = g.physics.lineOfSight(eye, head) || g.physics.lineOfSight(eye, center);
+        if (a.isPlayer && a.lean) {
+          // At a corner the player can be visible with the torso still behind cover.
+          const bodyVisible = g.physics.lineOfSight(eye, center);
+          visible = bodyVisible || g.physics.lineOfSight(eye, head);
+          peekOnly = visible && !bodyVisible;
+        } else visible = g.physics.lineOfSight(eye, head) || g.physics.lineOfSight(eye, center);
       }
       if (visible) {
         if (!rec) { rec = this._newRec(a.position); this.memory.set(a, rec); }
+        rec.peekOnly = peekOnly;
         if (!rec.visible) rec.vel.set(0, 0, 0), rec.lastPos.copy(a.position);
         let factor = inFov ? 1 : 0.5;
         if (a.crouching) factor *= 0.75;
@@ -1439,7 +1445,7 @@ export class Bot {
     const t = this.target;
     // Pick head or chest per shot window.
     if (this._aimPart === undefined || Math.random() < 0.02) this._aimPart = Math.random() < this.diff.head ? 'head' : 'chest';
-    const p = this._aimPart === 'head' ? t.head : t.center;
+    const p = this._aimPart === 'head' || (t.lean && rec?.peekOnly) ? t.head : t.center;
     // Lead moving target a bit (veterans better).
     const lead = this.diffKey === 'veteran' ? 0.06 : this.diffKey === 'hardened' ? 0.04 : 0.02;
     if (t.velocity) p.addScaledVector(t.velocity, lead);
