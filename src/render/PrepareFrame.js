@@ -47,9 +47,10 @@ export async function prepareFrame(game, keys) {
   await waitForUploads(gl);
   // Props reuse the same materials and attributes after geometry batching.
   // Compile only the bot choices which have finished streaming.
+  game.pendingPropKeys = [];
   for (const key of keys) {
     const source = game.gunModels.src[key];
-    if (!source) continue;
+    if (!source) { game.pendingPropKeys.push(key); continue; }
     // Only compile the shaders. Uploading every optional texture would
     // keep hundreds of megabytes resident even in the solo range.
     actor.add(source.clone());
@@ -72,7 +73,47 @@ export async function prepareFrame(game, keys) {
   // once before a scope or probe can sample the global shadow map.
   view.render(0);
   await waitForUploads(gl, view.gpuInfo?.software ? 10000 : 5000);
+  // Most late arrivals are ready by the end of the first draw. Never
+  // wait here for the network or for models the range doesn't use.
+  await prepareStreamedProps(game);
   view.resetFrameTiming();
+}
+
+// Catch up with models that missed the first actor compile. A second call
+// before a bot match covers downloads that outlasted the loader.
+// Only compile detached clones: no actors, texture uploads or scene edits.
+export async function prepareStreamedProps(game, current = () => true) {
+  const keys = game.pendingPropKeys;
+  if (!keys?.length || !current()) return;
+  const group = new THREE.Group(), remaining = [];
+  for (const key of keys) {
+    const source = game.gunModels.src[key];
+    if (source) group.add(source.clone());
+    else if (!game._rigsReady) remaining.push(key);
+  }
+  if (group.children.length) {
+    const view = game.renderer, r = view.renderer;
+    const programs = new Set();
+    watchPreparation(game, 'rosterSetup', () => {
+      const target = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+      try {
+        r.setRenderTarget(view.composer.inputBuffer);
+        for (const m of r.compile(group, view.camera, view.scene)) {
+          const program = r.properties.get(m).currentProgram;
+          if (program) programs.add(program);
+        }
+      } finally {
+        r.setRenderTarget(target, face, mip);
+      }
+    });
+    // Let prior GPU work finish before Three's lazy linker and uniform
+    // queries. Cancellation keeps the keys so a retry can finish the job.
+    await waitForUploads(r.getContext(), 5000, current);
+    await inBatches(programs, p => {
+      if (current() && p.program) watchPreparation(game, 'shaderUniforms', () => p.getUniforms());
+    });
+  }
+  if (current()) game.pendingPropKeys = remaining;
 }
 
 // Three r186's depth pass keeps the world's active lights but drops fog.
@@ -134,7 +175,7 @@ const waiting = new WeakSet();
 export async function prepareLoadout(game) {
   const { renderer: view, viewmodel: vm, inventory } = game, r = view.renderer, info = r.info;
   const current = () => game.paused && game.menu?.isOpen && !game.menu.el.inert &&
-    !game._benchRunning && !game._loadoutRequest && game.inventory === inventory &&
+    !game.recovery?.blocked && !game._benchRunning && !game._loadoutRequest && game.inventory === inventory &&
     !document.hidden && r.info === info && !r.getContext().isContextLost();
   if (!current()) return;
   // Let the selection paint and coalesce rapid edits before allocating programs.

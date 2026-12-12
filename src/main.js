@@ -41,7 +41,7 @@ async function boot() {
     game.hud?.resetFrameTiming();
     if (game.adaptive) game.adaptive.last = 0;
   };
-  const recovery = new FrameRecovery(game, resetClock);
+  const recovery = game.recovery = new FrameRecovery(game, resetClock);
   try {
     await game.init((p, label) => {
       bar.style.width = `${Math.round(p * 100)}%`;

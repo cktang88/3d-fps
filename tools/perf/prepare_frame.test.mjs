@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BackSide, DirectionalLight, DoubleSide, FogExp2, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Texture } from 'three';
-import { prepareFrame, prepareRoster, waitForUploads } from '../../src/render/PrepareFrame.js';
+import { prepareFrame, prepareRoster, prepareStreamedProps, waitForUploads } from '../../src/render/PrepareFrame.js';
 
 test('polling yields and releases the GPU fence on completion, failure and timeout', async () => {
   const token = {}, results = [2, 1];
@@ -69,6 +69,7 @@ test('compile with world lighting, upload both player slots and defer unused bot
   };
   await prepareFrame(g, ['streaming', 'prop']);
   assert.deepEqual(log, ['compile', 'query', 'draw', 'reset']);
+  assert.deepEqual(g.pendingPropKeys, ['streaming']);
   assert.equal(depth, undefined);
   assert.ok(bound[0] === prev && bound[1] === 2 && bound[2] === 3);
   assert.ok(source.material !== skin && !prop.parent && scene.children.length === 1);
@@ -108,4 +109,52 @@ test('compile with world lighting, upload both player slots and defer unused bot
   renderer.compileAsync = async (root, cam, world) => { if (!world) throw Error('bad program'); };
   await assert.rejects(prepareFrame(g, []), /bad program/);
   assert.ok(bound[0] === prev && bound[1] === 2 && bound[2] === 3);
+});
+
+test('late models finish world programs without uploading images or holding the target across a yield', async () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), hdr = {}, previous = [{}, 2, 1];
+  const first = new Mesh(), second = new Mesh();
+  const src = { first }, seen = [];
+  let bound = previous, current = true, fail = false, reads = 0;
+  const program = { program: {}, getUniforms() { reads++; } };
+  const renderer = {
+    getContext: () => ({ fenceSync: () => null }),
+    getRenderTarget: () => bound[0], getActiveCubeFace: () => bound[1], getActiveMipmapLevel: () => bound[2],
+    setRenderTarget(...args) { bound = args; },
+    properties: { get: () => ({ currentProgram: program }) },
+    compile(root, cam, world) {
+      assert.equal(bound[0], hdr);
+      assert.equal(world, scene);
+      assert.equal(cam, camera);
+      assert.equal(root.children.length, 1);
+      const mesh = root.children[0];
+      assert.ok(mesh !== first && mesh !== second);
+      if (fail) throw Error('compile failure');
+      seen.push(mesh.material);
+      return [mesh.material, mesh.material];
+    },
+  };
+  const game = { renderer: { renderer, camera, scene, composer: { inputBuffer: hdr } },
+    gunModels: { src }, pendingPropKeys: ['first', 'second', 'failed'] };
+  const interrupted = prepareStreamedProps(game, () => current);
+  assert.deepEqual(bound, previous);
+  current = false;
+  await interrupted;
+  assert.equal(reads, 0);
+  assert.deepEqual(game.pendingPropKeys, ['first', 'second', 'failed']);
+  fail = true;
+  await assert.rejects(prepareStreamedProps(game), /compile failure/);
+  assert.deepEqual(bound, previous);
+  fail = false;
+  await prepareStreamedProps(game);
+  assert.equal(reads, 1);
+  assert.deepEqual(game.pendingPropKeys, ['second', 'failed']);
+  src.second = second;
+  game._rigsReady = true;
+  await prepareStreamedProps(game);
+  await prepareStreamedProps(game);
+  assert.deepEqual(game.pendingPropKeys, []);
+  assert.deepEqual(seen, [first.material, first.material, second.material]);
+  assert.equal(reads, 2);
+  assert.ok(!first.parent && !second.parent && !scene.children.length);
 });

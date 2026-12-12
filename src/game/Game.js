@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Renderer } from '../render/Renderer.js';
-import { prepareFrame, prepareLoadout, prepareRoster, waitForUploads } from '../render/PrepareFrame.js';
+import { prepareFrame, prepareLoadout, prepareRoster, prepareStreamedProps, waitForUploads } from '../render/PrepareFrame.js';
 import { Effects } from '../render/Effects.js';
 import { Perf } from '../render/Perf.js';
 import { watchPreparation } from '../render/FrameStalls.js';
@@ -430,7 +430,15 @@ export class Game {
       signal?.addEventListener('abort', abort, { once: true });
     });
     try {
-      if (modeKey !== 'range' && !this._rigsReady) await Promise.race([this._prepareRigs(), stop]);
+      if (modeKey !== 'range') {
+        if (!this._rigsReady) await Promise.race([this._prepareRigs(), stop]);
+        if (this.pendingPropKeys?.length) {
+          const current = () => !signal?.aborted && performance.now() < deadline;
+          await Promise.race([prepareStreamedProps(this, current), stop]);
+          signal?.throwIfAborted();
+          if (!current()) throw new DOMException('Match preparation timed out', 'TimeoutError');
+        }
+      }
       do {
         if (this._loadoutRequest) await Promise.race([this._loadoutRequest.ready, stop]);
         // Pointer lock loss is dispatched as a task. Give a queued Escape
@@ -447,7 +455,8 @@ export class Game {
   startMatch(modeKey, signal, deadline = performance.now() + 30000) {
     signal?.throwIfAborted();
     if (this.match.state === 'preparing') throw new DOMException('Match already preparing', 'InvalidStateError');
-    if ((modeKey !== 'range' && !this._rigsReady) || this._loadoutRequest) return this._startWhenReady(modeKey, signal, deadline);
+    const needsRoster = modeKey !== 'range' && (!this._rigsReady || this.pendingPropKeys?.length);
+    if (needsRoster || this._loadoutRequest) return this._startWhenReady(modeKey, signal, deadline);
     return this._beginMatch(modeKey, signal, deadline);
   }
 

@@ -388,3 +388,16 @@ test('a partial roster or HUD failure rolls back and preserves the original erro
     assert(game.started && game.match.state === 'live');
   }
 });
+
+test('practice bypasses pending bot programs and missing optional models cannot loop on Play', deadline, async () => {
+  const { game, starts } = fixture();
+  game._rigsReady = true;
+  game.gunModels.src = {};
+  game.pendingPropKeys = ['missing'];
+  assert.equal(game.startMatch('range'), undefined);
+  assert.deepEqual(game.pendingPropKeys, ['missing']);
+  game.started = false;
+  await game.startMatch('tdm');
+  assert.deepEqual(game.pendingPropKeys, []);
+  assert.deepEqual(starts, ['range', 'tdm']);
+});

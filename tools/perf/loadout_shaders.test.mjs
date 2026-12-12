@@ -215,12 +215,18 @@ test('paused edits warm only restored images, yield on software and stop on resu
   await tick(1);
   await obsolete;
   assert.equal(uploads.length, 0, 'uploaded while the software queue was busy');
+  g.recovery = { blocked: true };
   busy = false;
   await tick(16);
+  await job;
+  assert.equal(uploads.length, 0, 'uploaded behind a recovery dialog');
+  g.recovery.blocked = false;
+  const recovered = prepareLoadout(g);
+  await tick(32);
   assert.deepEqual(uploads, images.slice(0, 2));
   g.paused = false;
   await tick(1);
-  await job;
+  await recovered;
   assert.equal(uploads.length, 2);
   g.paused = true;
   const retry = prepareLoadout(g);
@@ -237,5 +243,5 @@ test('paused edits warm only restored images, yield on software and stop on resu
   await tick(32);
   await done;
   assert.deepEqual(uploads, images);
-  assert.equal(deleted, 3);
+  assert.equal(deleted, 4);
 });
