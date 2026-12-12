@@ -4,7 +4,7 @@ import { GunModels, POSES, RELOAD_PHASES, M, vmTune, VM_TUNE } from './GunModels
 import { FPArms, FP_K, FP_TUNE } from './FPRig.js';
 import { alignCarry, poseCarryFingers } from './CarryPose.js';
 import { alignContact } from './ContactPose.js';
-import { fitLongGrip, fitM24Grip } from './LongGrip.js';
+import { fitLongGrip, fitM24Grip, openLongThumb, prepareLongTransfer } from './LongGrip.js';
 import { fitSleeves } from './FPSleeves.js';
 import { applyShellGrip } from './ShellPose.js';
 import { composeDelta } from './FPAnims.js';
@@ -1130,6 +1130,7 @@ export class ViewModel {
       else {
         const weight = 1 - (pose?.fade ?? 0);
         poseCarryFingers(rig, (fl?.hold ?? 0) * weight, (fl?.contact ?? 0) * weight);
+        if (s.model === 'ak47' && fl?.hold > 0 && fl.hold < 1 && !fl.contact) openLongThumb(rig.fp, fl.hold, weight);
       }
       fitSleeves(rig.fp, this.viewCam);
     }
@@ -1211,6 +1212,11 @@ export class ViewModel {
     // Start turning the wrist before making contact and uncurl over the full
     // return, independent of the clip's much shorter positional handoff.
     R.h.hold = phase(progress, [0, 0.105]) * (1 - phase(progress, [0.625, 0.80]));
+    if (rig.stats.model === 'ak47' && R.h.hold < 1) {
+      // The template reaches this mesh before the wrist finishes turning.
+      R.h.w = R.h.hold;
+      prepareLongTransfer(rig, p, q, R.h.hold);
+    }
     alignCarry(rig, p, q, magRoot, R.m.q, R.h.w, R.h.hold);
     rig.magazine.position.copy(magRoot).applyMatrix4(parInv);
     rig.magazine.quaternion.copy(R.m.q).multiply(rig.magHome.q);

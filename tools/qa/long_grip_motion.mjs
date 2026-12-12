@@ -15,6 +15,36 @@ view.models.tplAnims = new FPAnims(JSON.parse(await readFile(clip, 'utf8')));
 const tick = n => { for (let i = 0; i < n; i++) g.update(1 / 60); };
 
 let samples = 0, worstOverlap = 0, worstGap = 0;
+let transfers = 0, worstTransfer = 0;
+
+function checkTransfer(w, rig, label, mode) {
+  w.ammo = mode === 'empty' ? 0 : w.stats.mag - 2;
+  tap('KeyR');
+  tick(1);
+  assert.equal(w.reloadType, mode);
+  // Sample departure, mid-sweep, thumb closure and (for the tactical clip)
+  // the reverse path. The empty return uses the separate contact animation.
+  const phases = mode === 'empty' ? [0.018, 0.052, 0.082, 0.089] :
+    [0.02, 0.055, 0.09, 0.098, 0.64, 0.69, 0.75, 0.774];
+  for (const u of phases) {
+    const target = u * w.stateDur;
+    for (let i = 0; i < Math.ceil(target * 60) && w.stateTime < target - 1e-8; i++) {
+      g.update(Math.min(1 / 60, target - w.stateTime));
+    }
+    assert(w.state === 'reload' && Math.abs(w.stateTime - target) < 1e-7, label + ' missed transfer frame');
+    camera.updateMatrixWorld(true);
+    // Rebuild for the moving prop. The broad width test can span the gap
+    // between the separate side faces of the round mesh near contact.
+    const { overlap } = measureGlove(rig, surface(rig), ['L']);
+    assert(overlap < (rig.stats.drum ? 4 : 3),
+      `${label} ${mode} at ${u} support glove overlap ${overlap.toFixed(2)} mm`);
+    worstTransfer = Math.max(worstTransfer, overlap);
+    transfers++;
+  }
+  tick(Math.ceil(60 * (w.stateDur - w.stateTime)) + 60);
+  assert.equal(w.state, 'idle');
+}
+
 function check(rig, grid, variant, phase) {
   const label = variant + ' ' + phase;
   camera.updateMatrixWorld(true);
@@ -61,17 +91,15 @@ for (let slot = 0; slot < 2; slot++) {
       check(rig, grid, label, 'sprint');
       key('KeyW', false);
       key('ShiftLeft', false);
-      if (!laser && variant === base.underbarrel) {
+      if (!laser && (variant === base.underbarrel || variant === 'vgrip')) {
         tick(45);
-        w.ammo -= 2;
-        tap('KeyR');
-        tick(1);
-        assert.equal(w.state, 'reload');
-        tick(Math.ceil(60 * w.stateDur) + 60);
-        assert.equal(w.state, 'idle');
-        check(rig, grid, label, 'return to hip');
+        for (const mode of ['tac', 'empty']) {
+          checkTransfer(w, rig, label, mode);
+          check(rig, grid, label, mode + ' return to hip');
+        }
       }
     }
   }
 }
 console.log(`${samples} poses. Largest fingertip gap ${worstGap.toFixed(2)} mm, deepest overlap ${worstOverlap.toFixed(2)} mm.`);
+console.log(`${transfers} support-hand transition samples. Largest overlap estimate ${worstTransfer.toFixed(2)} mm.`);

@@ -1,5 +1,6 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { FP_K } from './FPRig.js';
+import { phase } from './ReloadChoreo.js';
 
 // Both variants of this model share the same glove and support surface. Fit the
 // rest pose once, before caching the controls used by reload and sprint layers.
@@ -97,4 +98,26 @@ export function fitLongGrip(fp, att) {
   } else if (att.underbarrel === 'agrip') support = att.laser ? ANGLED_LASER : ANGLED;
   poseHand(fp, 'L', support);
   poseHand(fp, 'R', RIGHT);
+}
+
+// Drop away from the resting fingers before sweeping around the carried mesh.
+// alignCarry blends this starting point towards the moving palm by t, so the
+// offsets in mm receive the other (1 - t) factor of the arc there.
+export function prepareLongTransfer(rig, p, q, t) {
+  const { homeL, variant } = rig.fp;
+  const k = 4 * t * 0.001 / rig.scale;
+  p.copy(homeL.p);
+  q.copy(homeL.q);
+  p.x -= k * (155 * t - (variant ? 15 : 0) * (1 - t));
+  p.y -= k * ((variant ? 150 : 140) * (1 - t) + 20 * t);
+  p.z -= k * (65 - 100 * t);
+}
+
+const thumbAxis = new Vector3(-0.38, -0.32, 0.87).normalize();
+const thumbTurn = new Quaternion();
+export function openLongThumb(fp, t, weight) {
+  // The wrist already eases quadratically into contact. Undo that easing
+  // for the thumb so its last few degrees of travel span multiple frames.
+  const spread = 0.48 * phase(t, [0.38, 0.70]) * Math.min(1, Math.sqrt((1 - t) / 0.05));
+  fp.fingers.L.thumb[0].b.quaternion.premultiply(thumbTurn.setFromAxisAngle(thumbAxis, spread * weight));
 }
