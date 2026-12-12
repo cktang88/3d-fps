@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inPoseView } from '../../render/Occlusion.js';
 import { prepareBotMaps, lockBotMaps, keepOriginalMaps } from '../../render/BotTextures.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1182,9 +1183,10 @@ export class Character {
     const occluded = !!this._occHidden; // BotOcclusion stores the hidden meshes on the Character
     if (d2 < 15 * 15 && !occluded) return 0; // close: every frame
     const d = Math.sqrt(d2);
-    cam.getWorldDirection(_v7);
-    const facing = (dx * _v7.x + dy * _v7.y + dz * _v7.z) / d;
-    if (facing < 0.3 || occluded) { this._hidden = true; return d < 30 ? 1 / 15 : 1 / 8; } // off-screen / occluded: no IK, low rate
+    // The game updates its shared eye once per frame. Standalone actors can
+    // be driven by a camera that moved since the last render.
+    if (this.tpl.camera !== cam) cam.updateWorldMatrix(true, false);
+    if (occluded || !inPoseView(cam, bot.position)) { this._hidden = true; return d < 30 ? 1 / 15 : 1 / 8; } // off-screen / occluded: no IK, low rate
     const k = d * Math.tan(cam.fov * DEG * 0.5); // apparent-size metric (zoom aware)
     if (k < 12) return 1 / 30;
     if (k < 24) return 1 / 20;
@@ -1765,7 +1767,10 @@ export class Character {
       const dx = bot.position.x - cam.position.x, dy = bot.position.y - cam.position.y, dz = bot.position.z - cam.position.z;
       d2 = dx * dx + dy * dy + dz * dz;
       near = d2 < 36 * 36;
-      if (near && d2 > 4) { cam.getWorldDirection(_v7); near = (dx * _v7.x + dy * _v7.y + dz * _v7.z) / Math.sqrt(d2) > 0.25; } // on screen
+      if (near && d2 > 4) {
+        if (this.tpl.camera !== cam) cam.updateWorldMatrix(true, false);
+        near = inPoseView(cam, bot.position, 0.25);
+      }
     }
     const level = this.player ? null : bot.game?.level, surface = near && footSurface(level, bot.position);
     // Ordinary ground fades before the 25 m raycast cutoff. Visible ramps

@@ -1,6 +1,17 @@
 import * as THREE from 'three';
 import { G, groups } from '../core/Physics.js';
 
+// The usual pose cone covers ordinary views. Very wide displays can see past it.
+// Use the actual projection with a half-metre edge allowance for the body.
+const eyeSpace = new THREE.Vector3();
+export function inPoseView(camera, position, minFacing = 0.3) {
+  const p = eyeSpace.copy(position).applyMatrix4(camera.matrixWorldInverse);
+  if (p.z >= 0) return false;
+  if (p.z * p.z >= minFacing * minFacing * p.lengthSq()) return true;
+  const m = camera.projectionMatrix.elements;
+  return Math.abs(p.x) * m[0] <= 0.5 - p.z && (Math.abs(p.y) - 2) * m[5] <= -p.z;
+}
+
 // Side offset, fraction of head height and extra height. Keep the head first
 // so a clear sample can end the test without preparing any other points.
 const SAMPLES = [[0, 1, 0.12], [0, 0.78, 0], [1, 0.72, 0], [-1, 0.72, 0], [0, 0.5, 0], [0, 0.22, 0]];
@@ -58,7 +69,12 @@ export class BotOcclusion {
 
   _setHidden(bot, hide) {
     const model = bot.model;
-    if (hide === !!model._occHidden) return;
+    if (hide === !!model._occHidden) {
+      // The camera can turn onto a low-rate pose without crossing a wall.
+      if (!hide && model._hidden && bot.alive && model.root.visible &&
+          inPoseView(this.game.renderer.camera, bot.position)) model.updatePose(bot);
+      return;
+    }
     if (hide) {
       const list = [];
       model.root.traverse((o) => { if ((o.isMesh || o.isSkinnedMesh) && o.visible && o.layers.mask === 1) { o.visible = false; list.push(o); } });
@@ -83,7 +99,10 @@ export class BotOcclusion {
       const b = g.bots[i], m = b?.model;
       if (!m?.root) continue;
       if (!this.enabled || !b.alive || !m.root.visible) { this._setHidden(b, false); m._occFrames = 0; continue; }
-      if (((i + this._tick) & 1) && !m._occHidden && m._occFrames !== undefined) continue;
+      if (((i + this._tick) & 1) && !m._occHidden && m._occFrames !== undefined) {
+        if (m._hidden) this._setHidden(b, false);
+        continue;
+      }
       // Right vector perpendicular to the view ray, for the shoulder samples.
       const base = b.position, top = b.head.y - base.y;
       const r = this._r.subVectors(base, eye).setY(0);

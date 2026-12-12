@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { CharacterTemplate } from '../../src/game/bots/Character.js';
+import { FPCamera } from '../../src/game/FPCamera.js';
 import { Bot } from '../../src/game/bots/Bot.js';
 import { BotOcclusion } from '../../src/render/Occlusion.js';
 import { lodReady, lodStats, SHADOW_PROXY_LAYER } from '../../src/render/Lod.js';
@@ -115,6 +116,77 @@ test('bot detail follows each camera before collection, sharing poses and the me
   check(scope, 'near', 'near');
   check(main, 'far', 'near');
   assert.deepEqual(lodStats, warm);
+
+  await t.test('an open-ground turn reveals the moving spare before the first draw, including skipped wall tests', t => {
+    game.bots = [bot];
+    const clear = t.mock.method(occlusion, '_blocked', () => false).mock;
+    const poses = t.mock.method(spare, '_afterPose').mock;
+    bot.velocity.set(1.5, 0, 0);
+    for (const [distance, skip] of [[20, true], [35, false]]) {
+      main.position.copy(bot.position).add(new THREE.Vector3(0, 1.6, distance));
+      main.rotation.y = Math.PI;
+      main.updateMatrixWorld();
+      // The simulation samples the old camera just before a rapid turn.
+      for (let i = 0; i < 10; i++) {
+        bot.position.x += 0.025;
+        spare.update(1 / 60, bot);
+      }
+      assert(spare._hidden && !spare._occHidden && !spare._footLockOn);
+      spare._occFrames = 0;
+      occlusion._tick = skip ? 0 : 1;
+      const sampled = poses.callCount(), rays = clear.callCount();
+      const time = spare.mixer.time + spare._lodAcc;
+      main.rotation.y = 0;
+      main.updateMatrixWorld();
+      occlusion.update();
+      assert.equal(clear.callCount() - rays, skip ? 0 : 1);
+      assert(!spare._hidden && !spare._occHidden, 'first visible frame still uses the offscreen pose');
+      assert.equal(spare._matrixFrame, spare._frame);
+      assert.equal(spare._footLockOn, distance === 20);
+      scope.position.copy(main.position);
+      scene._botDrawFrame = distance;
+      collect(scene, scope);
+      collect(scene, main);
+      scene._botDrawFrame = undefined;
+      assert.equal(poses.callCount(), sampled + 1);
+      assert(Math.abs(spare.mixer.time - time) < 1e-8, 'animation advanced twice');
+    }
+  });
+
+  await t.test('32:9 edges keep a visible pose through max FOV and sprint without repeated reveals', t => {
+    game.bots = [bot];
+    t.mock.method(occlusion, '_blocked', () => false);
+    const calls = t.mock.method(spare, 'updatePose').mock;
+    for (const [side, hfov] of [[-1, 120], [1, 128]]) {
+      main.aspect = 16 / 9;
+      main.fov = FPCamera.prototype.vfov(hfov, main.aspect);
+      main.updateProjectionMatrix();
+      // Fix the root at 98% of the distance to either edge after widening.
+      main.position.copy(bot.position).add(new THREE.Vector3(-side * 20, 1.6, 10 * main.projectionMatrix.elements[0] / 0.98));
+      main.updateMatrixWorld();
+      spare.update(1 / 60, bot);
+      assert(spare._hidden && !spare._occHidden);
+      const before = calls.callCount();
+      occlusion.update();
+      assert.equal(calls.callCount(), before, 'off-camera actor was reevaluated');
+      main.aspect = 32 / 9;
+      main.updateProjectionMatrix();
+      assert(Math.abs(bot.position.clone().project(main).x - side * 0.98) < 1e-6);
+      occlusion.update();
+      assert(!spare._hidden && spare._footLockOn, 'visible ultrawide body skipped IK at ' + hfov);
+      for (let i = 0; i < 6; i++) {
+        spare.update(1 / 60, bot);
+        occlusion.update();
+        assert(!spare._hidden && spare._footLockOn);
+      }
+      assert.equal(calls.callCount() - before, 7, 'expected one reveal and six regular updates');
+    }
+    main.position.set(0, 0, 60);
+    main.aspect = 1;
+    main.fov = 90;
+    main.updateProjectionMatrix();
+    main.updateMatrixWorld();
+  });
 
   await t.test('faded bot layers skip track evaluation and reactivate on the next crouch', t => {
     const actor = tpl.instance(0), stance = { crouch: 1 };
