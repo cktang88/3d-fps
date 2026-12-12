@@ -110,6 +110,8 @@ async function boot() {
       timing?.finish();
       recovery.succeeded();
     } catch (e) {
+      // A recoverable frame can still contain an incomplete CPU sample.
+      game.perf?.interrupt?.();
       recovery.failed(e);
     }
   };

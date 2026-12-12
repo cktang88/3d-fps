@@ -56,7 +56,7 @@ test('recoverable frame failures and WebGL loss keep a single loop and a usable 
         return true;
       },
     };
-    this.perf = { timing: { begin() {}, finish() {}, reset() { resets++; } } };
+    this.perf = { interrupt: t.mock.fn(), timing: { begin() {}, finish() {}, reset() { resets++; } } };
     this.audio = { pausePendingActions: t.mock.fn() };
     this.renderer = this.hud = { resetFrameTiming() {} };
     this.match = { state: 'live' };
@@ -78,6 +78,7 @@ test('recoverable frame failures and WebGL loss keep a single loop and a usable 
   }
   tick(true);
   assert.equal(resets, 1);
+  assert.equal(game.perf.interrupt.mock.callCount(), 1, 'discard even one failed sample');
   assert.equal(drained, 1);
   tick();
   tick(true); tick(true); tick();
