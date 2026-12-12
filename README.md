@@ -19,6 +19,8 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
 
 | | |
 |---|---|
+| ![Inspection in the western courtyard](docs/screenshots/inspect.webp) | ![The red graphic stays inside the glass during zoom](docs/screenshots/zoom.webp) |
+| *Press I to inspect the current model* | *Zoomed view from the same spot* |
 | ![Golden-hour sun over the office block](docs/screenshots/sun.jpg) | ![Warehouse interior under sodium lamps](docs/screenshots/warehouse.jpg) |
 | *Low storm sun, god rays and wet asphalt* | *Warehouse: practical lamps, light shafts, dust* |
 | ![Warehouse catwalk](docs/screenshots/catwalk.jpg) | ![Container yard](docs/screenshots/containers.jpg) |
@@ -35,11 +37,17 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   phones get **Low + FSR Performance**. On Apple GPUs the automatic setting also turns off the viewmodel light probe
   (a GPU→CPU readback) and the viewmodel shadow pass, which stall Metal's tile-based GPUs. Choosing a quality preset
   disables automatic selection and resets adaptation. Choosing an upscaler only fixes the scaling mode.
+- Low and automatically selected Medium limit texture sizes during loading. When Settings shows the texture
+  resolution notice, reload after the match to apply the new texture sizes. Reloading ends the current match.
+- If the game stops responding, open **Settings → Video → Save report** after recovery or reload.
+  The download contains local frame timings. A separate worker tries to save one snapshot of a 5-second
+  interruption in the browser, including the last active phase. A browser-wide stall can prevent recording.
+  No diagnostics are sent automatically.
 - **Adaptive quality**: while the quality is still automatic, a machine that averages under 30 fps steps one feature
   down at a time (AO → god rays → shadow map → viewmodel probe → bloom → render scale) and shows a toast. It never steps
   back up by itself.
 - **Graphics benchmark**: Settings → Video → *Run graphics benchmark*. It replays a fixed 5-view camera tour once per
-  step to compare individual features and preset combinations. It reports mean, p95, p99 and maximum frame
+  step to compare individual features and preset combinations. It reports mean, median, p95, p99 and maximum frame
   times, main-thread time, GPU time per pass (where
   `EXT_disjoint_timer_query_webgl2` exists), draw calls and shader programs. *Copy results* gives a plain-text table
   for bug reports.
@@ -83,6 +91,7 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   Bots follow the navigation mesh, avoid crowds and can glance away while moving to an objective.
   Animated soldiers use layered upper/lower-body animation, mocap
   locomotion with foot locking, aim IK and procedural deaths. Four difficulties and team sizes from 1v1 to 8v8.
+- The player starts each life with two grenades and each bot starts with one. Pausing preserves the remaining count.
 - **Modes** include Team Deathmatch (first to 50), Free-For-All (first to 25), and Depot Control (first team to hold the
   courtyard for 45 uncontested seconds). Line-of-sight-aware spawns, kill feed, score tally, medals, UAV killstreak
   at 4, scoreboard, XP and levels, and an end-of-match summary.
@@ -117,7 +126,7 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
 | 1 / 2 / mouse wheel | Primary / secondary |
 | V | Melee |
 | G | Frag grenade (hold to cook, release to throw) |
-| I | Inspect weapon |
+| I | Inspect the current model or end inspection. You can also choose **Inspect weapon** from the pause menu to resume and inspect. |
 | L | Toggle laser (with the Tac Laser fitted) |
 | M | Depot map and objective status (hold) |
 | Tab | Scoreboard (hold) |

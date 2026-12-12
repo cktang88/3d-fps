@@ -29,7 +29,8 @@ Low/Medium must be meaningfully cheaper (see *Quality presets*).
     Scope and probe draws submitted from the first-person update contribute to `updateMs`. `gapMs` measures the wait until the next animation callback.
     The gap can include browser scheduling and GPU backpressure. Use the benchmark's GPU timers to isolate GPU work.
     Check `renderScale`, `resized`, `programs` and `programDelta` for coincident resolution or shader changes.
-    History stays in memory. Pauses, hidden tabs, benchmark runs and fixed-step or render-skipping QA interrupt sampling.
+    Pauses, hidden tabs, benchmark runs and fixed-step or render-skipping QA interrupt sampling. See the
+    [live diagnostics](#live-diagnostics) for local downloads and the separate worker record.
 * **QA job** `tools/qa/suites/perf_profile.json` (script `perf_profile.script.js`, 320x180; counts don't depend on
   resolution). Views: courtyard, sun, warehouse, containers, office, scope ADS (SCAR + ACOG), and courtyard with
   `window.__perfLegacy = true` (old shadow-map behaviour, for A/B).
@@ -187,7 +188,7 @@ The table is `QUALITY_PRESETS` in `src/render/Renderer.js` (the source of truth)
 * Bot occlusion: visible bots are re-tested every 2nd frame (alternating halves), hidden bots every frame, so a bot is never drawn late.
 * Light pool: selection every 3rd frame, or immediately when a light turns on (muzzle flash). Values and positions are copied every frame.
 * Prop LOD distances: recomputed every 3rd frame.
-* HUD minimap: 15 Hz wall-clock (was every 2nd frame). DOM writes were already change-gated.
+* At this stage the minimap drew at 15 Hz. The current version caches the static layer and updates heading every frame.
 * Ambience (ambience owner): fires beyond 40 m or out of frustum tick every 3rd frame; DistantBattle smoke sim/sort every 2nd frame.
 * Scope PiP: every 2nd frame on Medium/Low (always on the first ADS frame).
 * FP rigs (FP art lead): only the loadout's primary and secondary load before the menu, the rest in the background. AK decimated 110k → 33k. Arms maps are shared. `MeshoptDecoder` is enabled in `Assets` for meshopt-compressed GLBs.
@@ -257,12 +258,63 @@ dynamic res 100%, no visual regressions.
 | **CAS sharpening** with upscaling off (same Sharpness slider; a little stronger while dynamic resolution has dropped). | `Renderer` | |
 | **Dynamic resolution**: either the *Dynamic* upscaling mode or the *Dynamic resolution* option on top of a fixed mode. Floors: 50% of the output with FSR (33% on Retina-class outputs), 55% without. Off under QA / webdriver. | `Renderer._updateDynRes` | see fix #18 for the control loop |
 | **Adaptive quality**: while `qualityAuto` and `adaptiveQuality` are on, < 30 fps over the first ~8 s of live play (after 2 s grace) or any later 10 s window steps one tier down (`ADAPTIVE_STEPS`: AO → god rays → shadow map → probe → bloom → render scale) with a toast. Never steps back up; the level persists; a manual quality pick resets it. Off in QA and during the benchmark. | `src/render/Adaptive.js` | |
-| **Graphics benchmark** in Settings → Video | `src/render/Benchmark.js` | Five views per step compare individual features and groups. Reports mean, p95, p99 and maximum frame times, main-thread time, GPU time per pass, draws and program count. Run `await __bench.run(__game, { framesPerView: 30, steps: [0, 3] })` to sample 150 frames per step. |
+| **Graphics benchmark** in Settings → Video | `src/render/Benchmark.js` | Five views per step compare individual features and groups. Reports mean, median, p95, p99 and maximum intervals, counts above 50 and 250 ms, the three slowest frames, CPU and GPU time, draws and program count. Incomplete views are flagged. Run `await __bench.run(__game, { framesPerView: 30, steps: [0, 3] })` to sample 150 frames per step. |
 | **GPU timers** per pass (`EXT_disjoint_timer_query_webgl2`, non-blocking, off by default). | `src/render/GpuTimer.js` | used by the benchmark |
 | **Upload ring** (opt-in, off by default): ring-buffers bone / BatchedMesh indirect data textures so Apple / ANGLE-Metal never rewrites a texture the GPU is still reading. | `src/render/UploadRing.js` | A/B step in the benchmark |
 | **Physics step-skip**: `world.step()` is skipped while no dynamic bodies exist (the player is a KCC; all queries read collider poses directly); one step still runs after colliders change. | `src/core/Physics.js` | ~0.3–0.7 ms/frame saved |
 
 ## Depot revision, December 2026
+
+### Live diagnostics
+
+**Settings → Video → Save report** downloads `ironline-match-timings.json`. The current match report keeps
+the peak, the worst frame of at least 50 ms and the last 16 such intervals. It splits update time across
+the player and match, bots, navigation, world physics, camera and hands, effects and visibility, and HUD and
+settings. These are elapsed main-thread times. The renderer can also wait for GPU work. A stall between
+callbacks cannot by itself identify a GPU problem.
+
+A worker independently watches for five seconds without progress in a visible match. It can save a single
+`lastUnresponsiveFrame` in IndexedDB with the frame, phase, observation time and recent graphics counters.
+The counters refresh once per second. Heap bytes are optional. Opening the game again reads the most recent
+record and discards records older than 24 hours. A recovered frame and a permanent stall can both trigger
+this record. A blocked worker, unavailable storage or a whole-browser failure can leave it empty. There is
+no automatic upload. Repeated exceptions and lost WebGL contexts have separate recovery prompts.
+
+In a Chromium fixture, blocking the page for 8.5 seconds during render left a record readable in another tab
+after 5.5 seconds. Loading a fresh page preserved it. Pausing for another 5.8 seconds left that record unchanged.
+A real unresponsive match has yet to be captured. Run `node --test tools/perf/{hang_watch,stalls,frame_recovery,visibility}.test.mjs`
+for automated coverage of frame phases and interruptions.
+
+### Memory and rematches
+
+The initial texture budget caps the longest side, preserving the aspect ratio and source image orientation.
+Low caps scenery and ordinary props at 512 px and fine cutouts and character models at 1024 px.
+Automatic Medium caps scenery at 1024 px and ordinary props at 512 px. It retains full first-person textures.
+Manual Medium and higher start with full sources. Reload after switching between budgets.
+
+The following measurements compare the same build (`070590c`) before and after the texture change alone.
+One headless Chromium tab ran 18 matches in sequence with SwiftShader on Low, cycling Control, team deathmatch
+and free-for-all. The canvas was 448×252 with 336×189 internal rendering. Each sample included a rendered
+frame and readback after 65 extra simulation ticks. Process memory is proportional set size (PSS) on Linux.
+The GPU process here includes software rendering. PSS is neither dedicated VRAM usage nor JavaScript heap size.
+
+| Measure | Original | Budgeted |
+| --- | ---: | ---: |
+| Median Chromium PSS | 3,884.8 MiB | 2,277.2 MiB |
+| Peak sampled Chromium PSS | 3,910.8 MiB | 2,301.2 MiB |
+| Median GPU process PSS | 2,130.6 MiB | 898.0 MiB |
+| Median renderer process PSS | 1,569.9 MiB | 1,208.8 MiB |
+
+Neither run lost its context or reproduced a freeze. In three 648×364 comparison views, the mean absolute
+channel difference ranged from 0.40 to 1.32 out of 255. Actual device memory use, long-session behavior
+and GPU frame times still need hardware testing. `tools/perf/texture_budget.test.mjs` checks size limits,
+shared sources and orientation. `tools/perf/rematch_resources.test.mjs` checks release of retired bot
+skeletons, armbands and dropped items without disposing shared materials.
+
+The first-person models also share two external texture sources. A separate Chromium test loaded all ten
+models. External image requests for the two maps fell from 20 to 2. Unique skinned-mesh images fell from
+30 to 12, saving 72 MiB at four bytes per base pixel. The 40 texture wrappers retain independent sampler
+settings. This later change was outside the 18-match comparison above.
 
 ### Live CPU checks
 
@@ -290,11 +342,14 @@ detached model uses the lighting of the scene it will join. When first-person sh
 both models also compile with shadows off for deep shade. This trades some loading time for fewer
 first-use variants. The program-key tests use Three’s own material and light state.
 
-A Chromium software capture at 800×450 on Medium recorded 89 programs when the menu opened. The
+Before sun-ray warmup, a Chromium software capture at 800×450 on Medium recorded 89 programs when the menu opened. The
 first east view added 26, including character materials and full-screen effects. The north view
 added five, including the blur, copy and god-ray materials. Both views had first-person shadows off.
 Alternating the two slots and forcing sun, shade, sun and shade added two, zero, two and zero.
-The four additional programs were unnamed. The capture included synchronous canvas readback and
+The four additional programs were unnamed. Warming the five conditional sun-ray programs during initialization
+removed all five first-use compiles in the same north view and preserved the Medium output byte for byte.
+Low skips the warmup. A separate depth reuse test across 24 paired WebGL images removed one depth copy in
+eligible configurations, with identical output. The capture included synchronous canvas readback and
 cannot measure the cost of compilation. Test the same path on hardware before drawing conclusions
 about the reported freeze. See [long animation frames](https://developer.chrome.com/docs/web-platform/long-animation-frames)
 and [breaking up browser tasks](https://web.dev/articles/optimize-long-tasks) for trace interpretation.
