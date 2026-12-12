@@ -843,7 +843,14 @@ export class ViewModel {
     if (this._holster) this._holster.reverse = reverse;
   }
 
-  setWeapon(weapon) {
+  setWeapon(weapon, spawning = false) {
+    // A respawn can reuse this very rig before a throw or flash has faded.
+    if (spawning) {
+      this.throwPhase = null;
+      this.throwU = this.throwK = this._throwBlend = 0;
+      this.reloadBlend = this.slideT = this.equipT = 0;
+      this.flash.reset();
+    }
     this._holster = null; this.holsterK = 0;
     this._scopeFresh = false;
     this.scopeLensMat.uniforms.fade.value = 0;

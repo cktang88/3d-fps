@@ -24,9 +24,18 @@ export class Weapon {
     this.owner = owner;
     this.loadout = { ...loadout };
     this.setLoadout(this.loadout, true);
-    this.state = 'idle';
-    this.stateTime = 0;
-    this.stateDur = 0;
+    this.listeners = {};
+    this.vmAdsFovDrop = 10;
+    this.laserOn = true;
+    this.zoomIndex = 1;
+    this.resetForSpawn();
+  }
+
+  // Cached slots keep their attachments and preferences across lives, but
+  // an action from the previous session must not block the next input.
+  resetForSpawn() {
+    this.refill();
+    this._setState('idle');
     this.cooldown = 0;
     this.burstLeft = 0;
     this.triggerHeld = false;
@@ -39,11 +48,9 @@ export class Weapon {
     this.time = 0;
     this.reloadType = null;
     this.reloadCommitted = false;
-    this.listeners = {};
-    this.vmAdsFovDrop = 10;
+    this.reloadStage = null;
+    this.ctx = null;
     this.chambered = true;
-    this.laserOn = true;
-    this.zoomIndex = 1;
     this.inspectT = 0;
   }
 

@@ -447,12 +447,13 @@ export class Game {
     const sp = this.match.pickSpawn(this.player);
     this._pendingShells.length = 0;
     this.player.spawn(sp.pos, sp.yaw);
-    for (const w of this.inventory) w.refill();
+    for (const w of this.inventory) w.resetForSpawn();
+    this.breath = 1;
     this.grenades = 2;
     this.slot = 0;
     this.currentWeapon = this.inventory[0];
     if (this.viewmodel.reloading) this.viewmodel.endReload();
-    this.viewmodel.setWeapon(this.currentWeapon);
+    this.viewmodel.setWeapon(this.currentWeapon, true);
     this.currentWeapon.equip();
     this.deathInfo = null;
     this.cook = null;
