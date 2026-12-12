@@ -255,6 +255,22 @@ test('bot detail follows each camera before collection, sharing poses and the me
     assert.equal(calls.callCount(), 1);
   });
 
+  await t.test('movement weights stay local and missing crouch cycles share the walk stride', () => {
+    const partial = Object.create(tpl);
+    partial.mocap = { ...tpl.mocap, crouch: {} };
+    const a = partial.instance(1), b = partial.instance(1);
+    a.gaitPhase = b.gaitPhase = 0.25;
+    for (const angle of [-0.7, 0.9, 2.1, -2.8]) {
+      for (const actor of [a, b]) {
+        actor.velRel = angle;
+        actor._travel = 0.03;
+        actor._animate(1 / 60, { crouch: actor === a ? 0.5 : 0 }, 0.8);
+      }
+      assert.equal(a.gaitPhase, b.gaitPhase);
+      assert.deepEqual(a.mocapActions.map(m => m.w), b.mocapActions.map(m => m.w));
+    }
+  });
+
   await t.test('faded bot layers skip track evaluation and reactivate on the next crouch', t => {
     const actor = tpl.instance(0), stance = { crouch: 1 };
     actor._animate(1 / 60, stance, 0);

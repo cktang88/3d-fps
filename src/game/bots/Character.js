@@ -25,6 +25,7 @@ import { rigidLodTemplate, addMergedShadowProxy, simplifyObject, DistanceLod } f
  *   LOD         distant / off-screen bots evaluate their skeleton at a reduced rate.
  */
 
+const DIRECTIONS = ['F', 'L', 'B', 'R'];
 const UPPER = /Spine|Neck|Head|Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Pinky/;
 
 // A smooth collision ramp can be a full riser below the rendered step.
@@ -813,11 +814,16 @@ export class Character {
       this.lowerActions[k] = a;
     }
     this.mocapActions = [];
+    this._moves = {};
     if (tpl.mocap) for (const [kind, set] of Object.entries(tpl.mocap)) for (const [dir, d] of Object.entries(set)) {
       const a = this.mixer.clipAction(d.clip);
       a.play(); a.setEffectiveWeight(0); a.timeScale = 0;
-      this.mocapActions.push({ kind, dir, a, d, w: 0 });
+      const m = { kind, dir, a, d, w: 0, target: 0 };
+      this.mocapActions.push(m);
+      (this._moves[kind] ||= {})[dir] = m;
     }
+    this._weighted = this.mocapActions.slice();
+    this._moveCount = 0;
     this.upperActions = {};
     for (const [k, c] of Object.entries(tpl.upper)) {
       const a = this.mixer.clipAction(c);
@@ -1250,6 +1256,14 @@ export class Character {
     this._procSaved = false;
   }
 
+  // Keep stride accumulation in selection order. A missing crouch cycle
+  // contributes to the corresponding walk, so add that action only once.
+  _addMove(m, weight) {
+    if (!weight) return;
+    if (!m.target) this._weighted[this._moveCount++] = m;
+    m.target += weight;
+  }
+
   _animate(dt, bot, sp) {
     const tpl = this.tpl, gait = tpl.gait;
     this._restoreProc();
@@ -1287,8 +1301,9 @@ export class Character {
     const kc = clamp((sp - 0.1) / (vc * 0.5), 0, 1);
     W.crouchIdle = c * (1 - kc); W.crouchWalk = c * kc;
     // Mocap regime: replace the walking part of the standing / crouched blend with directional cycles.
-    const MW = this._mw || (this._mw = new Map());
-    MW.clear();
+    const set = this._moves;
+    for (let i = 0; i < this._moveCount; i++) this._weighted[i].target = 0;
+    this._moveCount = 0;
     if (this.mocapActions.length) {
       const mocapK = this.runMode ? clamp(1 - (sp - 1.9) / 0.5, 0, 1) : 1; // fade to the run cycle at speed
       const moveK = clamp((sp - 0.12) / 0.45, 0, 1);
@@ -1296,29 +1311,29 @@ export class Character {
       {
         const mv = W.walk + W.run + W.sprint;
         const legacyMove = (1 - c) * moveK * (1 - mocapK);
-        const runs = tpl.mocap.run2?.F && tpl.mocap.run?.F;
-        if (runs) {
+        const slow = set.run2?.F, run = set.run?.F;
+        if (slow && run) {
           // Running uses mocap runs (realistic ~8 cm hip bob, short flight) instead of the cartoon
           // bounding UAL jog/sprint: Neutral FR → Rushed FR by speed, played at stride-matched rate.
           W.walk = W.run = W.sprint = 0;
-          const kr = clamp((sp - tpl.mocap.run2.F.speed) / Math.max(0.1, tpl.mocap.run.F.speed - tpl.mocap.run2.F.speed), 0, 1);
-          if (legacyMove > 0) { MW.set(tpl.mocap.run2.F, legacyMove * (1 - kr)); MW.set(tpl.mocap.run.F, legacyMove * kr); }
+          const kr = clamp((sp - slow.d.speed) / Math.max(0.1, run.d.speed - slow.d.speed), 0, 1);
+          if (legacyMove > 0) { this._addMove(slow, legacyMove * (1 - kr)); this._addMove(run, legacyMove * kr); }
         } else if (mv > 1e-4) { const f = legacyMove / mv; W.walk *= f; W.run *= f; W.sprint *= f; }
         else { W.walk = W.run = W.sprint = 0; W.run = legacyMove; }
         W.idle = (1 - c) * (1 - moveK);
         W.crouchIdle = c * (1 - moveK); W.crouchWalk = 0;
         // 4-way direction weights (F=0, L=+90°, B=180°, R=-90°)
         const a = ((this.velRel / (Math.PI / 2)) % 4 + 4) % 4, i0 = Math.floor(a) % 4, i1 = (i0 + 1) % 4, f = a - Math.floor(a);
-        const DIRS = ['F', 'L', 'B', 'R'], dw = { F: 0, L: 0, B: 0, R: 0 };
-        dw[DIRS[i0]] += 1 - f; dw[DIRS[i1]] += f;
-        const set = tpl.mocap;
         const jog = clamp((sp - 1.15) / 0.6, 0, 1);
-        for (const d of DIRS) {
-          if (!dw[d]) continue;
-          const wd = dw[d] * stand;
-          if (set.jog?.[d] && jog > 0) { MW.set(set.jog[d], wd * jog); MW.set(set.walk[d], (MW.get(set.walk[d]) || 0) + wd * (1 - jog)); }
-          else MW.set(set.walk[d], (MW.get(set.walk[d]) || 0) + wd);
-          if (crouchM > 0) { const cd = set.crouch?.[d] || set.walk[d]; MW.set(cd, (MW.get(cd) || 0) + dw[d] * crouchM); }
+        for (let i = 0; i < DIRECTIONS.length; i++) {
+          const weight = i === i0 ? 1 - f : i === i1 ? f : 0;
+          if (!weight) continue;
+          const d = DIRECTIONS[i], wd = weight * stand;
+          if (set.jog?.[d] && jog > 0) {
+            this._addMove(set.jog[d], wd * jog);
+            this._addMove(set.walk[d], wd * (1 - jog));
+          } else this._addMove(set.walk[d], wd);
+          if (crouchM > 0) this._addMove(set.crouch?.[d] || set.walk[d], weight * crouchM);
         }
       }
     }
@@ -1328,7 +1343,7 @@ export class Character {
     if (poseWeight > 0 && this.lowerActions[pose]) {
       for (const k in W) W[k] *= 1 - poseWeight;
       W[pose] = poseWeight;
-      for (const [k, v] of MW) MW.set(k, v * (1 - poseWeight));
+      for (let i = 0; i < this._moveCount; i++) this._weighted[i].target *= 1 - poseWeight;
       if (motion) {
         const a = this.lowerActions[pose];
         a.time = motion.phase * a.getClip().duration;
@@ -1338,7 +1353,10 @@ export class Character {
     // --- Shared gait phase, advanced by distance travelled ---
     let wsum = 0, stride = 0;
     for (const k of GAIT_KEYS) { wsum += W[k]; stride += W[k] * gait[k].stride; }
-    for (const [d, w] of MW) { wsum += w; stride += w * d.stride; }
+    for (let i = 0; i < this._moveCount; i++) {
+      const m = this._weighted[i];
+      wsum += m.target; stride += m.target * m.d.stride;
+    }
     if (wsum > 1e-3 && bot.groundContact !== false) {
       stride /= wsum;
       this.gaitPhase += (travel / Math.max(0.3, stride)) * (this.backward ? -1 : 1);
@@ -1348,7 +1366,7 @@ export class Character {
     const lam = 1 - Math.exp(-(bot.groundContact === false ? 20 : 14) * dt);
     let tot = 0;
     for (const k in this.lowerActions) { const a = this.lowerActions[k]; const w = a.getEffectiveWeight(); W[k] = w + (W[k] - w) * lam; tot += W[k]; }
-    for (const m of this.mocapActions) { const w = m.a.getEffectiveWeight(); const t = MW.get(m.d) || 0; m.w = w + (t - w) * lam; tot += m.w; }
+    for (const m of this.mocapActions) { const w = m.a.getEffectiveWeight(); m.w = w + (m.target - w) * lam; tot += m.w; }
     const norm = tot > 1e-4 ? upright / tot : 1;
     for (const k in W) W[k] *= norm;
     for (const m of this.mocapActions) m.w *= norm;
