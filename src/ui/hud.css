@@ -369,6 +369,9 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   #scoreboard table, #scoreboard th { font-size-adjust: .51; }
   #scoreboard th, #scoreboard td { padding-inline: 1px; letter-spacing: -.025em; }
 }
+@media (max-height: 200px) {
+  #scoreboard .mname, #scoreboard .mtime { font-size: 13px; letter-spacing: 0; }
+}
 
 #fps { position: absolute; right: 10px; bottom: 6px; font: 11px monospace; color: rgba(255, 255, 255, 0.6); text-shadow: 0 1px 2px #000; }
 #fps:not(:empty) { background: var(--panel2); padding-inline: 4px; color: rgba(255, 255, 255, .8); }

@@ -103,7 +103,7 @@ try {
       };
       checkBoard(true, 12);
       checkBoard(false, 10);
-      const rotations = innerWidth === 480 || innerWidth === 421 ? names.length : 1;
+      const rotations = innerHeight <= 320 && innerWidth <= 568 ? names.length : 1;
       for (let start = 0; start < rotations; start++) {
         checkBoard(true, 16, start);
       }
