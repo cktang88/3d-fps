@@ -249,7 +249,7 @@ rig, the legacy arms still load at boot):
 - SCAR-L: "ScarL" by AdamKokrito — CC BY 3.0 (https://poly.pizza/m/ab1V8RlPDc), adapted by Operation Steel Tide.
 - Legacy arms & reload animations (`smg45_*_arms.glb`, `animated_reload_arms.glb`): "fps animated smg" by DJMaesen —
   CC BY 4.0 (https://sketchfab.com/3d-models/fps-animated-smg-ea3dad7478624495a5a46f40127b0579), adapted by Operation
-  Steel Tide.
+  Steel Tide. The animation donor shares identical UV channels to reduce its file size.
 - Shotgun: by Harry_L — CC BY (https://sketchfab.com/models/53b158b0d5a54b4491b09d1fb3058e29), via Mugen87/dive.
 
 **Characters** (`models/characters/`):
@@ -272,8 +272,8 @@ rig, the legacy arms still load at boot):
   ammo_box, cardboard_box_01, old_tyre, exterior_aircon_unit, street_lamp_01, security_light, utility_box_01/02,
   metal_trash_can, water_manhole_cover, covered_car, trashbag, metal_jerrycan_green, propane_tank, portable_generator,
   hanging_industrial_lamp, mounted_fluorescent_lights, modular_industrial_pipes_01, wooden_crate_02, cement_bag,
-  rusted_wheel_rim_01, WetFloorSign_01, barrel_stove (simplified, WebP via gltf-transform). Also shipped but not
-  currently placed: rollershutter_door, street_lamp_02.
+  rusted_wheel_rim_01, WetFloorSign_01, barrel_stove (simplified, WebP via gltf-transform). The two air conditioner
+  finishes share geometry data. Also shipped but not currently placed: rollershutter_door, street_lamp_02.
 - The warehouse Bay 07 shutter (`models/props/bay_shutter/bay_shutter.glb`) uses original geometry and procedural
   enamel, zinc, rust and rubber maps. Rebuild it with `blender -b --factory-startup -P tools/blender/build_bay_shutter.py`.
 - Surface textures (`textures/`), all CC0, re-encoded to WebP (AO baked into colour where present):

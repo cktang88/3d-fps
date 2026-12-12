@@ -34,3 +34,20 @@ test('the tactical body ships only referenced mesh and skin data', async () => {
   const views = new Set([...gltf.images, ...gltf.accessors].map(a => a.bufferView));
   assert.equal(views.size, gltf.bufferViews.length);
 });
+
+test('the animation donor and the two air conditioner finishes share duplicate mesh data', async () => {
+  async function model(path) {
+    const bytes = await readFile(new URL('../../public/assets/models/' + path, import.meta.url));
+    const { meshes, accessors } = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)));
+    return meshes.map(m => m.primitives.map(p => Object.fromEntries(
+      Object.entries({ ...p.attributes, index: p.indices }).map(([name, id]) => [name, accessors[id]]))));
+  }
+  const donor = await model('weapons/animated_reload_arms.glb');
+  for (const { TEXCOORD_0, TEXCOORD_1, TEXCOORD_2, JOINTS_0, WEIGHTS_0 } of donor.flat()) {
+    assert.ok(TEXCOORD_0 && JOINTS_0 && WEIGHTS_0);
+    assert.deepEqual(TEXCOORD_1, TEXCOORD_0);
+    assert.deepEqual(TEXCOORD_2, TEXCOORD_0);
+  }
+  const [clean, rusted] = await model('props/exterior_aircon_unit/exterior_aircon_unit.glb');
+  assert.deepEqual(rusted, clean);
+});
