@@ -52,3 +52,31 @@ for (const [height, offset, speed, dt, wall] of [
   }
   physics.world.free();
 }
+
+// The wide Depot floor alone used to deflect a straight walk sideways.
+// A wall along the same route must still stop both movement and velocity.
+for (const wall of [false, true]) {
+  const physics = await Physics.create();
+  physics.addStaticBox(new Vector3(0, -0.25, 0), new Vector3(150, 0.25, 150));
+  if (wall) physics.addStaticBox(new Vector3(-1.55, 1.5, 36), new Vector3(1, 1.5, 0.05));
+  const player = new Player({ physics, settings: {} });
+  physics.step(1 / 60);
+  player.spawn(new Vector3(-1.55, 0.05, 38), 0);
+  const hz = 120;
+  function tick(moveY) {
+    player.update(1 / hz, { moveX: 0, moveY });
+    physics.step(1 / hz);
+  }
+  for (let i = 0; i < 3 * hz; i++) tick(0);
+  const start = player.position.clone();
+  for (let i = 0; i < hz; i++) {
+    tick(1);
+    assert(Math.abs(player.velocity.x) < 0.01, 'flat floor added sideways speed');
+    assert(Math.abs(player.position.x - start.x) < 0.003, 'straight walk drifted sideways');
+  }
+  if (wall) {
+    assert(Math.abs(player.position.z - (36.05 + MOVE.radius + 0.02)) < 0.01, 'missed wall');
+    assert(Math.abs(player.velocity.z) < 0.01, 'kept moving into wall');
+  } else assert(start.z - player.position.z > 4.2, 'flat floor stopped a straight walk');
+  physics.world.free();
+}

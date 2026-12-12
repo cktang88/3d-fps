@@ -482,12 +482,17 @@ export class Player {
     // The controller can lose a little travel against the floor at every tick. Only
     // a non-walkable contact should remove horizontal velocity, and only into its normal.
     const count = this.kcc.numComputedCollisions();
-    let floorOnly = count > 0;
+    let floorOnly = count > 0, floorCollider = null;
     for (let i = 0; i < count; i++) {
       const contact = this.kcc.computedCollision(i, this.kccContact);
       if (!contact) continue;
       if (contact.normal1.y < 0.999) floorOnly = false;
+      else floorCollider = contact.collider;
       if (contact.normal1.y >= WALKABLE_NORMAL_Y) continue;
+      // Rapier can report a second, tilted normal for the same flat floor.
+      // Keep velocity if that contact allowed the full horizontal sweep.
+      if (floorCollider && contact.collider === floorCollider && contact.normal1.y > 0 && this.wasGrounded && this.grounded
+        && (m.x - dx) ** 2 + (m.z - dz) ** 2 < 1e-6 ** 2) continue;
       const { x, z } = contact.normal1;
       const len = Math.hypot(x, z);
       if (len < 0.001) continue;
