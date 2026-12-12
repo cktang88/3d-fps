@@ -17,10 +17,10 @@ assert.equal(doors.length, 2);
 const rest = { moveX: 0, moveY: 0 }, walk = { moveX: 0, moveY: 1 };
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) - 2 * MOVE.radius;
 
-function check(d, sign, hz, mode) {
+function check(d, sign, hz, mode, brief = false) {
   const dt = 1 / hz, dx = d.nx * sign, dz = d.nz * sign;
   const at = n => new Vector3(d.x + n * dx, d.y0 + 0.05, d.z + n * dz);
-  const yaw = Math.atan2(-dx, -dz), label = [mode, d.x, d.z, sign, hz].join(' ');
+  const yaw = Math.atan2(-dx, -dz), label = [mode, d.x, d.z, sign, hz, brief ? 'brief' : 'held'].join(' ');
   let seed = 1;
   setRandomSeed(seed);
   Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -36,12 +36,12 @@ function check(d, sign, hz, mode) {
     bot.spawn(p, i % 2 ? yaw + Math.PI : yaw);
     bot.thinkTimer = bot.perceiveTimer = Infinity;
     bot.goal = 'investigate';
-    bot._startRoute(goals[i]);
+    if (!brief) bot._startRoute(goals[i]);
     return bot;
   });
   game.actors = [player, ...bots];
   const [leader, , rear] = bots, arrived = bots.map(() => false);
-  const release = 2.5 * hz;
+  const release = (brief ? 0.5 : 2.5) * hz;
   for (let frame = 0; frame < release + 7 * hz; frame++) {
     const elapsed = (frame - release) * dt;
     game.time = frame * dt;
@@ -69,6 +69,7 @@ function check(d, sign, hz, mode) {
         if (mode === 'stopped') b.agent.requestMoveVelocity({ x: 0, y: 0, z: 0 });
         continue;
       }
+      if (!frame && brief) b._startRoute(goals[i]);
       b.update(dt);
       if (player.alive) assert(gap(b.position, player.position) >= -0.005, label + ' player overlap');
       if (elapsed < 0) {
@@ -91,7 +92,16 @@ function check(d, sign, hz, mode) {
       }
       assert(elapsed < 2.1, label + ' waited forever for a stationary leader');
     }
-    if (arrived.every(Boolean)) return;
+    if (arrived.every(Boolean)) {
+      // The temporary reservation must go away when the player leaves.
+      if (nav.portalAgent) {
+        player.alive = false;
+        nav.update(dt);
+        nav.update(dt);
+        assert.equal(nav.portalAgent, null, label + ' retained a player after departure');
+      }
+      return;
+    }
     nav.update(dt);
     physics.step(dt);
   }
@@ -103,6 +113,16 @@ try {
   for (const d of doors) for (const hz of [30, 60, 120]) for (const sign of [-1, 1]) {
     for (const mode of ['gone', 'walk']) check(d, sign, hz, mode);
   }
+  // A quick exit can meet a queue before the first bot steps aside.
+  // Inside the offices a desk can stop the player near the lead's goal.
+  const brief = doors.find(d => d.x === 10);
+  const desks = level.doors.filter(d => d.y0 === 0 && (
+    (d.x === -4 && d.z === 35.25) || (d.x === -8.65 && d.z === 38)));
+  assert.equal(desks.length, 2);
+  for (const hz of [30, 60, 120]) {
+    check(brief, 1, hz, 'walk', true);
+    for (const d of desks) check(d, -1, hz, 'walk');
+  }
   for (const mode of ['removed', 'turn', 'retreat', 'respawn', 'stopped']) check(doors[0], 1, 60, mode);
 } finally { Math.random = random; }
-console.log('24 four-bot doorway replays and 5 queue transitions passed.');
+console.log('33 four-bot doorway replays and 5 queue transitions passed.');

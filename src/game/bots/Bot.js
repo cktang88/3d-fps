@@ -142,7 +142,7 @@ export class Bot {
     this.holdUntil = this.reportUntil = 0;
     this._lastTarget = null;
     this._moveMode = null;
-    this._yieldDoor = this._doorLeader = null;
+    this._doorExit = this._yieldDoor = this._doorLeader = null;
     this.moveTarget = null;
     this.coverPos = null;
     this.suppression = 0;
@@ -560,7 +560,21 @@ export class Bot {
     if (!player?.alive || !doors) return null;
     const p = this.position, q = player.position;
     const x = q.x - p.x, z = q.z - p.z;
-    if (Math.abs(p.y - q.y) > 0.4 || x * x + z * z > 4 ** 2) return null;
+    const distanceSq = x * x + z * z;
+    if (Math.abs(p.y - q.y) > 0.4 || distanceSq > 4 ** 2) return null;
+    // A player can walk out before the lead steps aside, or stop near a
+    // queued destination. Reuse the hall's temporary crowd slot for the
+    // close pass. Once stopped, keep it until the player has room again.
+    if (this._doorExit === this.moveTarget && distanceSq < 1.1 ** 2) {
+      const nav = this.game.nav, v = player.velocity;
+      if (v.lengthSq() < 1) {
+        if (nav.portalAgent || distanceSq < 0.75 ** 2) nav.portalPlayer = player;
+      } else if (!this._doorLeader && distanceSq < 1) {
+        const dx = x + 0.15 * (v.x - this.velocity.x);
+        const dz = z + 0.15 * (v.z - this.velocity.z);
+        if (dx * dx + dz * dz < 0.8 ** 2) nav.portalPlayer = player;
+      }
+    }
     for (const d of doors) {
       if (d.w > 1.7 || Math.abs(q.y - d.y0) > 0.35) continue;
       const dx = q.x - d.x, dz = q.z - d.z;
@@ -1106,9 +1120,11 @@ export class Bot {
       }
       const avoidance = !desiredVel && this.moveTarget && (this._bridgeAvoidance(g.player)
         || this._stairAvoidance(g.player) || this._portalAvoidance(g.player));
+      if (this._doorExit && this._doorExit !== this.moveTarget) this._doorExit = null;
       const doorWait = !desiredVel && this.moveTarget && !avoidance && this._doorBlocked(g.player);
       if (doorWait) {
         desiredVel = this._queueBesideDoor(doorWait, false);
+        this._doorExit = desiredVel ? this.moveTarget : null;
         this._yieldDoor = desiredVel ? doorWait : null;
         this._yieldUntil = this.time + (this._doorLeader ? 2 : 1.2);
       } else if (this._yieldDoor) {
