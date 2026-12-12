@@ -754,7 +754,7 @@ export class Character {
     this.fireKick = 0;
     this.kickRoll = 0;
     this.oneShot = null; // { name, t, dur, rate }
-    this._fl = [0, 1].map(() => ({ A: new THREE.Vector3(), AQ: new THREE.Quaternion(), P: new THREE.Vector3(), TA: new THREE.Vector3(), Ap: new THREE.Vector3(), TAp: new THREE.Vector3(), fin: new THREE.Vector3(), vInit: false, arc: 0, hT: 0, minT: 0, anchor: 0, yaw: 0, ay: 0, w: 0, tipLift: 0, onSurface: false, locked: false, step: null, init: false, minH: 0, h: 0, gy: 0, gyT: 0, gx: 1e9, gz: 0 }));
+    this._fl = [0, 1].map(() => ({ A: new THREE.Vector3(), AQ: new THREE.Quaternion(), P: new THREE.Vector3(), TA: new THREE.Vector3(), Ap: new THREE.Vector3(), TAp: new THREE.Vector3(), fin: new THREE.Vector3(), vInit: false, arc: 0, hT: 0, minT: 0, anchor: 0, yaw: 0, ay: 0, w: 0, tipLift: 0, ankleVy: 0, onSurface: false, locked: false, step: null, init: false, minH: 0, h: 0, gy: 0, gyT: 0, gx: 1e9, gz: 0 }));
     this._pelvis = 0;
     this.oneShotW = 0;
     this.deadTime = 0;
@@ -1592,7 +1592,7 @@ export class Character {
     this._footLockOn = false;
     this._pelvis = 0;
     for (const f of this._fl) {
-      f.w = f.lift = f.tipLift = 0;
+      f.w = f.lift = f.tipLift = f.ankleVy = 0;
       f.locked = f.init = f.vInit = f.onSurface = false;
       f.step = null;
     }
@@ -1738,7 +1738,7 @@ export class Character {
       const ox = f.TA.x - f.A.x, oz = f.TA.z - f.A.z; // ankle → toe (animated, horizontal)
       // world speed of the animated heel / toe: in contact they (nearly) stand still
       const sA = f.vInit ? Math.hypot(f.A.x - f.Ap.x, f.A.z - f.Ap.z) / dt : 9, sT = f.vInit ? Math.hypot(f.TA.x - f.TAp.x, f.TA.z - f.TAp.z) / dt : 9;
-      const hasPose = f.vInit;
+      const hasPose = f.vInit, lastY = f.fin.y;
       f.Ap.copy(f.A); f.TAp.copy(f.TA); f.vInit = true;
       // A flat foot (heel and toe both at their contact heights) is planted whatever the pose blend does
       // to it (idle ↔ walk transitions drag feet along the ground); heel-only / toe-only contact also needs
@@ -1828,14 +1828,21 @@ export class Character {
           const edgeY = treadHeight(surface, d + 1.22 * span, swing) + 0.021 + drop;
           fin.y = Math.max(fin.y, heelY, toeY, ballY, edgeY);
         }
-        // Bound total ankle motion through the transition back to flat
-        // ground. Only travel along the pitch calls for a faster swing.
+        // Even a sideways shuffle needs lift to clear a tread. Speed up
+        // the downward swing only when travelling down the incline.
         const target = fin.y;
         if (hasPose) {
-          const rate = 1.25 + 0.4 * Math.min(sp, 2) + 3 * Math.max(0, Math.abs(along) - 1.4);
-          const settle = clamp(6 * Math.abs(target - f.fin.y), 0.06, 0.4);
-          const maxDelta = (idle && f.locked && !f.step ? settle : Math.min(5.5, rate)) * dt;
-          fin.y = clamp(fin.y, f.fin.y - maxDelta, f.fin.y + maxDelta);
+          const rising = target > lastY;
+          const pitchSpeed = rising ? Math.abs(along) : Math.max(0, -along);
+          const rate = 1 + 0.5 * Math.min(rising ? sp : pitchSpeed, 2) + 3 * Math.max(0, pitchSpeed - 1.4);
+          const settle = clamp(6 * Math.abs(target - lastY), 0.06, 0.4);
+          let limit = idle && f.locked && !f.step ? settle : Math.min(5.5, rate);
+          // Ease through zero when the toe releases or catches a step.
+          const turnSpeed = 0.25;
+          if (f.onSurface && (target - lastY) * f.ankleVy < 0 && Math.abs(f.ankleVy) > turnSpeed) {
+            limit = Math.min(limit, turnSpeed);
+          }
+          fin.y = clamp(target, lastY - limit * dt, lastY + limit * dt);
         }
         f.onSurface = !!surface || fin.y !== target;
       }
@@ -1847,6 +1854,11 @@ export class Character {
         this._twoBoneIK(up, leg, foot, fin, 1);
         foot.quaternion.copy(wquat(foot.parent, T.q2).invert().multiply(T.q));
         foot.updateMatrixWorld(true);
+      }
+      if (f.onSurface) {
+        // At full extension the leg can fall short of the requested height.
+        f.fin.y = foot.matrixWorld.elements[13];
+        f.ankleVy = hasPose ? (f.fin.y - lastY) / dt : 0;
       }
     }
   }

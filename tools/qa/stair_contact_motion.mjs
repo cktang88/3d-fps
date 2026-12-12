@@ -116,9 +116,9 @@ for (const [i, s] of level.footSurfaces.entries()) {
 // drift from its anchor when the pelvis is too high for the leg to reach.
 const bot = new Bot(game, 0), ch = bot.model = template.instance(0), sides = boots(ch);
 ch.stanceYaw = -0.42;
-function pose() {
+function pose(dt = 1 / 60) {
   renderer.camera.position.copy(bot.position).y += 1.6;
-  ch.update(1 / 60, bot);
+  ch.update(dt, bot);
   ch.root.updateMatrixWorld(true);
   assert(ch._footLockOn);
 }
@@ -148,6 +148,46 @@ for (const s of level.footSurfaces) for (const mode of ['idle', 'turn', 'cross']
     }
   }
   assert(planted > 20);
+}
+
+// Measure the smaller of two opposite movements on adjacent frames.
+// A long running stride is fine, but a sudden reversal reads as a pop.
+for (const hz of [30, 60, 120]) {
+  let peak = 0;
+  for (const [id, speed, strafe] of [[0, 4.4, false], [2, 3.2, false], [4, 4.4, false], [1, 4.4, true], [2, 3.2, true]]) {
+    const s = level.footSurfaces[id], p = bot.position, radius = s.width / 2 - 0.32;
+    const last = [null, null], delta = [0, 0];
+    const duration = strafe ? 2.2 : (s.run + 1.5) / speed;
+    for (let i = -hz; i < hz * duration; i++) {
+      const t = Math.max(0, i / hz), phase = t * speed / radius;
+      const d = strafe ? s.run / 2 : speed * t - 0.65;
+      const side = strafe ? radius * Math.sin(phase) : 0;
+      const y = s.y + s.rise * Math.max(0, Math.min(1, d / s.run));
+      p.set(s.x + s.dx * d + s.dz * side, y + 0.05, s.z + s.dz * d - s.dx * side);
+      if (i === -hz) {
+        ch.gaitPhase = 0.2;
+        ch.stanceYaw = -0.42;
+        bot.spawn(p, Math.atan2(-s.dx, -s.dz));
+      }
+      if (strafe) bot.velocity.set(s.dz, 0, -s.dx).multiplyScalar(speed * Math.cos(phase));
+      else bot.velocity.set(s.dx, 0, s.dz).multiplyScalar(speed);
+      if (i < 0) bot.velocity.setScalar(0);
+      pose(1 / hz);
+      if (i < 0) continue;
+      for (const [j, foot] of [ch.bones.lFoot, ch.bones.rFoot].entries()) {
+        const h = foot.matrixWorld.elements[13];
+        assert(Number.isFinite(h));
+        if (last[j] != null) {
+          const dy = h - last[j];
+          if (dy * delta[j] < 0) peak = Math.max(peak, Math.min(Math.abs(delta[j]), Math.abs(dy)));
+          delta[j] = dy;
+        }
+        last[j] = h;
+      }
+    }
+  }
+  assert(peak < Math.max(0.015, 1.2 / hz), hz + ' Hz ankle reversed by ' + Math.round(peak * 1000) + ' mm');
+  console.log(hz, 'Hz peak immediate ankle reversal', Math.round(peak * 1000), 'mm.');
 }
 
 // Spawn on the upper landing, below open flights and on render-only tile.
