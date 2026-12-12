@@ -47,6 +47,11 @@ test('changing a selection disposes only the resources of the discarded first-pe
     return g.inventory.map(w => {
       const rig = cached.find(r => r.weapon === w);
       assert.ok(rig && rig.stats === w.stats);
+      const arm = rig.fp.mesh;
+      assert.equal(arm.frustumCulled, false);
+      assert.equal(arm.material.transparent, false);
+      assert.ok(arm.boundingSphere?.radius > 0, w.id + ' would skin the arm for sorting on first draw');
+      assert.notEqual(arm.boundingSphere, arm.geometry.boundingSphere);
       return rig;
     });
   }

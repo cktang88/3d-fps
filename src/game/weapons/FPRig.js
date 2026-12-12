@@ -221,11 +221,18 @@ export class FPArms {
     if (gun) gun.parent.remove(gun); // the rig builds its own gun from GunModels.src
     this.object = root;
     root.position.set(0, 0, 0); root.quaternion.identity(); root.scale.setScalar(1);
+    this.mesh = null;
     root.traverse((o) => {
       if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false; }
+      if (!o.isSkinnedMesh) return;
+      this.mesh = o;
+      // Three still requests a sort center for uncullable arms. Use the
+      // GLB bound so the first draw doesn't skin every vertex on the CPU.
+      if (!o.boundingSphere && o.geometry.boundingSphere) {
+        o.boundingSphere = o.geometry.boundingSphere.clone();
+        o.boundingSphere.radius *= 2; // Leave room for the animated reach.
+      }
     });
-    this.mesh = null;
-    root.traverse((o) => { if (o.isSkinnedMesh) this.mesh = o; });
     const clip = variant && fp.gltf.animations?.find((c) => c.name === variant);
     if (clip) {
       // First keyframe of each track straight onto the bones (no mixer: the pose must persist).
