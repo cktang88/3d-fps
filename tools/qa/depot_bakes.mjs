@@ -14,6 +14,7 @@ consolidateStaticShadows(level.group);
 level.prepareDrawRanges();
 
 const sites = {
+  bridge: [34.5, 2.85, 4.55], northRamp: [34.5, 2.3, -7], southRamp: [34.5, 2.3, 7],
   courtyard: [0, 0, 0], catwalk: [0, 4, -46], office: [0, 3.4, 37],
   tower: [-48, 4.2, -40], dock: [13, 1.2, -24.5],
 };
@@ -92,8 +93,8 @@ test('shipped visibility rows match depot targets, grid and sampled lines of sig
     assert(row >= 0, 'No visibility row for ' + name);
     const hidden = hiddenChunks + hiddenProps;
     assert(hidden > 0 && hidden < targets.length, 'Degenerate visibility at ' + name);
-    if (name !== 'courtyard' && name !== 'catwalk') continue;
-    // Recompute two interior grid cells including their same-floor dilation. This catches
+    if (!['courtyard', 'catwalk', 'bridge'].includes(name)) continue;
+    // Recompute interior and bridge grid cells including their same-floor dilation. This catches
     // old blocker geometry or corrupt bitsets even if the target list still hashes identically.
     const cells = [];
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) cells.push(cell + dz * nx + dx);

@@ -163,8 +163,13 @@ export function bakePvsCells(game, cells, grid = PVS_GRID) {
     const eyes = [];
     for (const [fx, fz] of xzs) {
       const x = grid.x0 + (ix + fx) * grid.size, z = grid.z0 + (iz + fz) * grid.size;
-      // Upper storeys only where there is a floor to stand on inside this bucket.
-      if (iy > 0) { o.x = x; o.y = y0 + 3.0; o.z = z; d.x = 0; d.y = -1; d.z = 0; const h = cast(o, d, 3.3, undefined); if (!h) continue; }
+      // Cells are indexed by camera height. On ramps and intermediate decks
+      // a standing player's feet can be a full body height below this bucket.
+      if (iy > 0) {
+        o.x = x; o.y = y0 + 3; o.z = z;
+        d.x = 0; d.y = -1; d.z = 0;
+        if (!cast(o, d, 3 + 1.8, undefined)) continue;
+      }
       for (const hy of [0.5, 1.5, 2.6]) {
         o.x = x; o.y = y0 + hy; o.z = z;
         d.x = 0; d.y = 1; d.z = 0;
