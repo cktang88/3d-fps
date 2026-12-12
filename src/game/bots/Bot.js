@@ -626,6 +626,53 @@ export class Bot {
     return null;
   }
 
+  // In the transfer hall there is enough pavement to steer around the
+  // player. Choose opposite lanes when there is room on both sides.
+  _portalAvoidance(player) {
+    const doors = this.game.level?.doors;
+    if (!player?.alive || !doors) return null;
+    const p = this.position, q = player.position, goal = this.moveTarget;
+    const x = q.x - p.x, z = q.z - p.z;
+    if (Math.abs(p.y - q.y) > 0.4 || x * x + z * z > 3.6 ** 2) return null;
+    for (const d of doors) {
+      if ((d.name !== 'Crane portal' && d.name !== 'Transfer hall') || Math.abs(q.y - d.y0) > 0.35) continue;
+      const { nx, nz } = d;
+      const dx = q.x - d.x, dz = q.z - d.z;
+      const side = dx * nz - dz * nx;
+      if (Math.abs(dx * nx + dz * nz) > 0.8 || Math.abs(side) > d.w / 2) continue;
+      const tx = goal.x - q.x, tz = goal.z - q.z;
+      if (tx * tx + tz * tz < 0.8 ** 2) return x * x + z * z < 1.6 ** 2 ? STOP : null;
+      const depth = tx * nx + tz * nz;
+      if (Math.abs(depth) < 0.65 || Math.abs(tx * nz - tz * nx) > Math.abs(depth)) continue;
+      const sign = Math.sign(depth);
+      const ahead = sign * (x * nx + z * nz);
+      const offset = z * nx - x * nz;
+      if (ahead < -0.6 || Math.abs(offset) > 1.25) continue;
+      // Leave a clear parallel route alone. Finish a pass once committed.
+      if (this._moveMode !== 'velocity') {
+        const end = tx * nz - tz * nx;
+        if (Math.abs(offset) > 0.9 && Math.sign(offset) * end > 0.9) continue;
+      }
+      this.game.nav.steerLocally(this.agent, player);
+      const lateral = player.velocity.x * nz - player.velocity.z * nx;
+      const predicted = clamp(0.24 * lateral, -0.7, 0.7);
+      const edge = d.w / 2 - 0.65;
+      const margin = side + predicted;
+      // Near a jamb, pass toward the opening. Else stay on the chosen side.
+      const lane = Math.abs(margin) > edge - 0.82 ? -Math.sign(margin)
+        : Math.abs(offset) > 0.5 ? Math.sign(offset) : sign;
+      const target = clamp(margin + lane * 1.12, -edge, edge);
+      const shift = target - side - offset;
+      const limit = Math.min(this.agent.maxSpeed, 2.6);
+      const across = clamp(6 * shift, -limit, limit);
+      // Reserve part of the normal travel speed for the sidestep.
+      const speed = Math.sqrt(Math.max(0, this.agent.maxSpeed ** 2 - across * across));
+      const forward = sign * speed * clamp(1.45 - Math.abs(shift) + 0.3 * (ahead - 1.3), -0.65, 1);
+      return _v.set(nx * forward + nz * across, 0, nz * forward - nx * across);
+    }
+    return null;
+  }
+
   // Only steer through the flat deck when the route continues past the player.
   // Look ahead far enough to shift lanes before either hull reaches the crossing.
   _bridgeAvoidance(player) {
@@ -969,7 +1016,8 @@ export class Bot {
         this.agent.maxSpeed = maxSpeed;
         this.agent.radius = radius;
       }
-      const avoidance = !desiredVel && this.moveTarget && (this._bridgeAvoidance(g.player) || this._stairAvoidance(g.player));
+      const avoidance = !desiredVel && this.moveTarget && (this._bridgeAvoidance(g.player)
+        || this._stairAvoidance(g.player) || this._portalAvoidance(g.player));
       const doorWait = !desiredVel && this.moveTarget && !avoidance && this._doorBlocked(g.player);
       const waiting = avoidance === STOP || doorWait;
       if (avoidance && !waiting) desiredVel = avoidance;

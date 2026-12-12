@@ -56,6 +56,7 @@ export class Navigation {
   resetCrowd() {
     this._destroyCrowd();
     this.bridgeAgents = [];
+    this.portalAgent = this.portalPlayer = null;
     this.crowd = new Crowd(this.navMesh, { maxAgents: 24, maxAgentRadius: 0.6 });
   }
 
@@ -141,15 +142,43 @@ export class Navigation {
 
   removeAgent(agent) { this.crowd.removeAgent(agent); }
 
-  // The bridge's free lanes touch the navmesh boundary. Let the explicit
-  // passing velocity take priority over wall avoidance for just this step.
-  steerOnBridge(agent) {
+  steerOnBridge(agent) { this.steerLocally(agent); }
+
+  // On the bridge and at hall doors the passing lane can touch a navmesh
+  // edge. Keep crowd separation and restore ordinary wall avoidance after the step.
+  steerLocally(agent, player) {
+    if (player) this.portalPlayer = player;
     if (!(agent.updateFlags & 0x2)) return;
     agent.updateFlags &= ~0x2;
     this.bridgeAgents.push(agent);
   }
 
+  // During a pass at a hall entrance, reserve space around the player
+  // without letting the crowd drive their position. Release it on the next
+  // step with no passing traffic. Rapier still owns the player's movement.
+  _updatePortal(dt) {
+    const player = this.portalPlayer;
+    this.portalPlayer = null;
+    if (!player?.alive) {
+      if (this.portalAgent) this.removeAgent(this.portalAgent);
+      this.portalAgent = null;
+    } else if (!this.portalAgent) {
+      if (this.crowd.getActiveAgentCount() >= this.crowd.getAgentCount()) return;
+      const agent = this.portalAgent = this.addAgent(player.position);
+      agent.radius = 0.55;
+      agent.maxSpeed = agent.maxAcceleration = agent.updateFlags = 0;
+    } else {
+      const p = player.position;
+      const v = player.velocity;
+      // The bot reads back this step on its next update. Allow for
+      // player motion between samples, especially at low frame rates.
+      const t = Math.min(2 * dt, 0.05);
+      this.portalAgent.teleport({ x: p.x + v.x * t, y: p.y, z: p.z + v.z * t });
+    }
+  }
+
   update(dt) {
+    if (this.portalPlayer || this.portalAgent) this._updatePortal(dt);
     const step = Math.min(dt, 0.05);
     if (!this.bridgeAgents.length) return this.crowd.update(step);
     try {
