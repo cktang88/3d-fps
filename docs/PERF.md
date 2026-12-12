@@ -157,7 +157,8 @@ passes) is the other main-thread cost.
 
 Most rendering features come from `QUALITY_PRESETS` in `src/render/Renderer.js`. Choose **Auto** to
 restore the GPU tier. Any explicit upscaling choice is preserved. Apple Auto disables both foreground
-probe and shadow. Particle scale and density come from `Ambience.js` and `Weather.js`. Weather changes
+probe and shadow. Software rendering skips the probe even with a manual quality setting.
+Particle scale and density come from `Ambience.js` and `Weather.js`. Weather changes
 on the next update. Texture resolution changes require a reload when the settings notice appears.
 
 The menu benchmark runs between matches and uses temporary settings. Hiding the tab interrupts it.
@@ -187,7 +188,7 @@ Camera fields and display limits are documented in [First-person framing](FP_FRA
 | PVS | 4 m cells x 3 storeys; 15 eye points per cell ray-test samples on every level zone + prop instance; only thick static boxes occlude; each cell is dilated with its 8 neighbours (conservative) | `node tools/perf/bake_pvs.mjs [--jobs 6 --prio]` (runs in-game through the QA runner, ~20 s per job) → `public/assets/pvs/level.json` (70 KB, 342 targets, 1079 unique rows); runtime `src/render/Pvs.js` | culls hidden zones and prop instances; disables itself on a level-hash mismatch |
 | Static sun shadow | Static casters (consolidated level + props) are drawn into the 4096 map **once**, and the depth is cached in a private RT. Each frame: three clears → a zero-draw "blitter" (first in traversal) `blitFramebuffer`s the cached depth back → dynamic casters draw on top. Re-bakes on resize or quality change. Same single map, so no shader changes | `src/render/ShadowCache.js` | shadow pass 35 calls / ~345k tris → ~33 calls / ~100k tris (only dynamic casters); pixel-identical (`perf_shadowcache.json` A/B) |
 | Runtime LODs | meshopt results are persisted to IndexedDB, keyed by a content hash (positions + index + budget) and reused on later boots | `Lod.lodCacheLoad/lodCacheSave` | ~310–430 ms of simplification skipped from the 2nd boot on (verified: 86 entries stored) |
-| Shaders | `compileAsync` (KHR_parallel_shader_compile) for both scenes during loading | `Game.init` | parallel compile; still all warmed before the menu |
+| Shaders | `compileAsync` (KHR_parallel_shader_compile) for both scenes during loading | `Game.init` | prepares programs before the menu, but some first-use queries still occur in play |
 
 ### Amortised
 * Bots (bots owner): perception/LOS ~8 Hz staggered, decisions 0.4–0.6 s, path requests only on target change or a 1.5 s repath. Animation rate-LOD by k=dist·tan(fov/2), off-screen and occluded. IK is skipped when off-screen or occluded.
@@ -260,7 +261,7 @@ dynamic res 100%, no visual regressions.
 
 | what | where | notes |
 |---|---|---|
-| **FSR 1 upscaling** (EASU + RCAS, FP32 GLSL port of AMD `ffx_fsr1.h`, MIT). Modes Quality 0.77 / Balanced 0.67 / Performance 0.5 / Dynamic of the output size. The world and post chain run at the internal size; EASU upscales after SMAA, RCAS sharpens (Settings → Sharpness). | `src/render/Fsr.js`, `Renderer` (`UPSCALING`) | Skipped entirely when internal == output |
+| **FSR 1 upscaling** (EASU + RCAS, FP32 GLSL port of AMD `ffx_fsr1.h`, MIT). Modes Quality 0.77 / Balanced 0.67 / Performance 0.5 / Dynamic of the output size. The world and post chain run at the internal size; EASU upscales after SMAA, RCAS sharpens (Settings → Sharpness). | `src/render/Fsr.js`, `Renderer` (`UPSCALING`) | At 100% EASU is skipped. RCAS stays on when FSR is selected. |
 | **CAS sharpening** with upscaling off (same Sharpness slider; a little stronger while dynamic resolution has dropped). | `Renderer` | |
 | **Dynamic resolution**: either the *Dynamic* upscaling mode or the *Dynamic resolution* option on top of a fixed mode. Floors: 50% of the output with FSR (33% on Retina-class outputs), 55% without. Off under QA / webdriver. | `Renderer._updateDynRes` | see fix #18 for the control loop |
 | **Adaptive quality**: while `qualityAuto` and `adaptiveQuality` are on, < 30 fps over the first ~8 s of live play (after 2 s grace) or any later 10 s window steps one tier down (`ADAPTIVE_STEPS`: AO → god rays → shadow map → probe → bloom → render scale) with a toast. Never steps back up; the level persists; a manual quality pick resets it. Off in QA and during the benchmark. | `src/render/Adaptive.js` | |
@@ -290,6 +291,48 @@ In a Chromium fixture, blocking the page for 8.5 seconds during render left a re
 after 5.5 seconds. Loading a fresh page preserved it. Pausing for another 5.8 seconds left that record unchanged.
 A real unresponsive match has yet to be captured. Run `node --test tools/perf/{hang_watch,stalls,frame_recovery,visibility}.test.mjs`
 for automated coverage of frame phases and interruptions.
+
+### Repeated long frames and lighting reads
+
+The game used to ignore every interval above 250 ms. That protected quality settings during a pause
+but left an overloaded renderer at full scale indefinitely. A simulated 30-second replay with steady
+251, 400 or 2,500 ms intervals now takes four internal resolution steps down to the same floor reached
+at 250 ms. This uses 1920×1080, 1.5 device pixels per CSS pixel and the Quality upscaler.
+Other upscaling modes can take a different number of steps. A 300 ms hitch every 120 smooth 16 ms frames causes zero steps. The first long frame
+is still ignored. If another starts within 500 ms of the last one ending, the controllers count
+up to 700 ms of it. Hiding the document clears that history. Manual quality and automation still
+bypass automatic tier changes. See `tools/perf/{resolution,visibility,adaptive}.test.mjs`.
+
+A Chromium SwiftShader replay reproduced severe delays that eventually recovered. The first match
+frame took 8.22 s with the menu draw deliberately skipped. In the warmed scene even a completed
+WebGL fence could be followed by a long synchronous wait inside `getBufferSubData`. The browser
+does this between animation callbacks, so profiling just the game update misses the wait.
+
+For an isolated comparison we froze the warmed scene, used a 320×180 internal surface and counted
+two 20-frame segments per variant in opposite orders. Lighting stayed fixed. We forced a capture in
+the first six frames of each segment with probes enabled. Ordinary Medium samples at most one face every
+four frames. It waits for the read to finish before starting another sweep. The rendering time ends
+at frame 20 in each segment. Medium and higher hardware settings can now
+render the six 32×32 views into separate rows of one target. Each face has its own viewport and
+scissor. The six tiles share a single read and a reusable 48 KiB CPU buffer. Software renderers
+use local, hemisphere and rim lighting without the sampled bounce light, including on manual presets.
+
+| Over 40 frames | Six separate reads | One batched read | No probe work |
+| --- | ---: | ---: | ---: |
+| Draw calls | 12,362 | 12,362 | 11,880 |
+| Buffer reads | 12 | 2 | 0 |
+| Total synchronous read time | 5.58 s | 2.55 s | 0 s |
+| Longest read | 0.70 s | 2.13 s | 0 s |
+| Wall time through rendering | 25.68 s | 25.70 s | 21.87 s |
+| Including pending transfers | 26.64 s | 25.70 s | 21.87 s |
+
+These are shared-host software measurements. Batching reduced cumulative wait time, while the
+longest read grew and wall time was effectively unchanged. Drawing without the probe changes
+lighting. GPU timings on real devices and a trace of the permanent freeze remain outstanding. Two consecutive failed
+reads for the active view now suspend the probe until the next life or probe rate change. Delayed success does not trip this guard.
+It limits attempts and cannot free native handles left by a rejected Three.js call.
+Querying every linked program's uniforms before the first menu draw also gave inconsistent timings
+in reverse order and added 27 program log requests, 749 uniform lookups and 70 attribute lookups. That experiment is excluded from the game.
 
 ### Memory and rematches
 
@@ -325,8 +368,9 @@ settings. This later change was outside the 18-match comparison above.
 ### Live CPU checks
 
 Two fresh Node runs exercised 6v6 team deathmatch at a fixed 60 Hz with one scripted player, 11 bots,
-physics, navigation, animation and ambience. Both prepared character geometry before the match. The table
-counts respawns after initial deployment and measures wall time inside `Game.update`, including the first tick.
+physics, navigation, animation and ambience. Both prepared bot equipment before the match. These historical
+timings start after roster creation. The table counts respawns after initial deployment and measures
+wall time inside `Game.update`, including the first tick.
 
 | Layout | Simulated time | Updates | Bot respawns | Live LOD jobs | Median | Over 50 ms | Longest update |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -339,6 +383,12 @@ and host load differed, so the timings cannot isolate the cost of the hall. Thes
 audio output and the HUD. They cannot establish browser frame pacing or hardware GPU performance.
 Run `node --test tools/perf/bot_warmup.test.mjs tools/perf/stalls.test.mjs` for the repeatable checks on prepared
 geometry, respawn reuse and long-frame accounting.
+
+With a cold cache, the tactical bot’s 13 geometry jobs moved from first spawn to two menu tasks
+(six for shadows, seven for distance detail). An early Play request waits for both. In a Node test
+of the body alone, retained ArrayBuffer memory rose by 797 KiB during preparation. After one spawn,
+the increase over the loaded template was 844 KiB in both versions. These are settled CPU memory
+figures. The test did not measure GPU memory or total time to play.
 
 ### First-use rendering
 
@@ -387,7 +437,9 @@ profiling targets. A pass timer excludes some composer operations, including dep
 Both runs used SwiftShader, 320×180 native pixels, 11 bots frozen in the same poses and two
 fixed cameras looking toward and away from the sun. Each build contributed 48 measured frames,
 12 per view in each order. The harness warms shaders, then drains each batch with one pixel read.
-The reference rendered 12 probe faces per run and the candidate rendered six. Each build kept its
+Both historical comparison JSON jobs explicitly restore the High probe rate on software in
+disposable test frames. Check `presetProbe` and `forceProbe` to distinguish this workload from
+the shipped defaults. The reference rendered 12 probe faces per run and the candidate rendered six. Each build kept its
 own cooldown and readback behavior. All 18 validity checks passed in each order. These samples measure
 rendering in a shared software browser. They cannot establish a sustained frame rate on a hardware GPU,
 live simulation cost or a precise speedup over an entire match.
@@ -446,6 +498,16 @@ It excludes camera motion across the image, object motion and GPU cost.
 Settled zoom remained at 30 submissions per 60 frames. Keep the transition cost in the next
 hardware benchmark. The cadence test lives in `tools/perf/hidden_view.test.mjs`.
 
+On skipped frames the lens now maps the current camera rays back into the last drawn image.
+It fades that correction during large turns or translation. The correction cannot reconstruct
+newly visible objects, parallax or independent motion. A synthetic WebGL fixture used a moving
+camera over a fixed facade at 16° vertical field of view. At 384 px, a 0.48° pan produced mean absolute RGB error of 16.79
+before and 2.34 after on a 0–255 scale against a freshly drawn image. The mixed rotation and
+scale case went from 23.73 to 2.48. Each variant submitted 70 scene draws. At 1.32° the outer
+ring alone got slightly worse, from 9.68 to 9.81. At 1.60° the guard left the frame unchanged.
+The Node test checks the projection against an independent world point, invalidation after
+simulation-only frames, lens changes, failure recovery and lighting tile order.
+
 ### Control match comparisons
 
 A local replay of 24 seeds with both west assignments compared 48 full rounds per build against
@@ -461,6 +523,16 @@ harness. Future experiments should keep an independent set of unseen seeds.
 At commit `12e6aec` (nav hash `43905c69`), reducing the crowd radius from 0.40 m to 0.36 m on the two narrow flights and their approaches cut 16-second timeouts from **209/660 to 0/660**. Steel accounted for 100 and wood for 109. Both office routes passed with either setting. The slowest successful pair took 15.40 s in the office and 8.00 s on the narrow flights.
 
 After `npm ci`, run `node tools/qa/crowded_stairs_traversal.mjs`. The 45 pairs cover all four staircases (including the short dock stairs) plus an office gallery turn to (4.8, 3.4, 35), at 30/60/120 Hz. Starts are simultaneous (seed 1) or staggered by 0.5 s either way (seed 777). Both bots must reach within 0.45 m in 9 s, or 14 s for the gallery. Checks cover standing capsule separation, rail and scenery clearance, vertical jumps, and separate radius resets under the stairs and on the wide landing.
+
+When a live player occupies the landing, bots use the open side of the two narrow flights or
+wait with their destination intact. A prolonged obstruction can send a patroller back onto its
+deck. Run `node tools/qa/occupied_landing_traversal.mjs` for clearance on both sides, the floor
+below, the player's camera, resuming after a sidestep and 32-second holds with live decisions.
+The first replay on the steel landing put the camera inside the descending bot’s collision volume for 67 ms.
+In the corrected replay the animated body stayed clear. A separate sweep across both flights
+passed 108 side crossings at offsets from 0.40 to 0.95 m. At 0.39 m small changes in actual
+floor position determined whether the bot waited. These checks cover stationary occupants
+and stepping aside. A player moving directly into a bot can still overlap it.
 
 Run this extended timing sweep from the repo root. Each setting gets four opposing routes × 11 seeds × five start offsets × three rates. The longer gallery route ends at (3, 3.4, 35) near a desk. This CPU test measures arrival with fixed goals and two bots with perception disabled. Three-way crowds, live decisions and limb clipping need separate checks. A separate skin probe found brief sleeve contact on the steel stairs.
 

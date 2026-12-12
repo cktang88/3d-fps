@@ -45,10 +45,17 @@ VSS, AK, RPK and M24 cuffs, since a straight forearm alone cannot detect twisted
 The angled AK keeps its original cuff fit to preserve clearance. The M24
 support glove follows a slightly lower arc on its way back to avoid clipping.
 
+The [RPK return sequence](screenshots/return.webp) shows the same three match frames
+before the change on top and after it below. These are 513×316 crops from frames
+235, 238 and 240, counting the first tick as frame zero at 60 Hz. The glove was
+rolling almost 180° against the sleeve. The animation now turns the palm along
+the other arc, taking the wrist around the outside even when a slot change
+interrupts the return. Some twisting remains on earlier interruptions.
+
 Run these checks from the repository root in Bash.
 
 ```sh
-node --test --test-concurrency=2 tools/qa/{arm_limits,inspect_arm,high_return,long_grip,m24,m870,vss_cuff,paused_portrait}_motion.mjs
+node --test --test-concurrency=2 tools/qa/{arm_limits,inspect_arm,high_return,long_grip,m24,m870,vss_cuff,rpk_unwind,paused_portrait}_motion.mjs
 ```
 
 ### December 2026 gameplay check
