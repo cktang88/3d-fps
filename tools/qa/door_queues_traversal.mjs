@@ -17,11 +17,11 @@ assert.equal(doors.length, 2);
 const rest = { moveX: 0, moveY: 0 }, walk = { moveX: 0, moveY: 1 };
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) - 2 * MOVE.radius;
 
-function check(d, sign, hz, mode, brief = false) {
+function check(d, sign, hz, mode, brief = false, startSeed = 1, cancel = null) {
   const dt = 1 / hz, dx = d.nx * sign, dz = d.nz * sign;
   const at = n => new Vector3(d.x + n * dx, d.y0 + 0.05, d.z + n * dz);
   const yaw = Math.atan2(-dx, -dz), label = [mode, d.x, d.z, sign, hz, brief ? 'brief' : 'held'].join(' ');
-  let seed = 1;
+  let seed = startSeed;
   setRandomSeed(seed);
   Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   nav.resetCrowd();
@@ -64,6 +64,19 @@ function check(d, sign, hz, mode, brief = false) {
         return;
       }
     }
+    if (cancel && rear._rearUntil > rear.time) {
+      const peer = bots[3];
+      if (cancel === 'peer') {
+        nav.removeAgent(peer.agent);
+        const replacement = nav.addAgent(peer.position);
+        assert.equal(replacement.agentIndex, peer.agent.agentIndex);
+      } else if (cancel === 'turn') peer._startRoute(nav.closest(at(3)));
+      else rear._startRoute(nav.closest(at(-3)));
+      rear.update(dt);
+      assert.equal(rear._moveMode, 'path', cancel + ' kept stale rear yield');
+      assert.equal(rear._rearDoor, null);
+      return;
+    }
     for (const [i, b] of bots.entries()) {
       if (elapsed >= 0 && b === leader && (mode === 'removed' || mode === 'stopped')) {
         if (mode === 'stopped') b.agent.requestMoveVelocity({ x: 0, y: 0, z: 0 });
@@ -93,6 +106,7 @@ function check(d, sign, hz, mode, brief = false) {
       assert(elapsed < 2.1, label + ' waited forever for a stationary leader');
     }
     if (arrived.every(Boolean)) {
+      assert(!cancel, 'rear yield never activated');
       // The temporary reservation must go away when the player leaves.
       if (nav.portalAgent) {
         player.alive = false;
@@ -127,6 +141,12 @@ try {
   // just as the stationary fallback would otherwise expire.
   const crossing = level.doors.find(d => d.y0 === 0 && d.z === 32 && Math.abs(d.x + 2.4) < 0.01);
   check(crossing, 1, 60, 'walk');
+  // Opposing rear bots retain their goals after the leaders leave the door.
+  for (const [sign, hz, mode, seed] of [
+    [1, 60, 'walk', 777], [1, 120, 'walk', 777], [1, 30, 'gone', 777],
+    [1, 60, 'gone', 777], [-1, 120, 'gone', 2029],
+  ]) check(crossing, sign, hz, mode, false, seed);
+  for (const cancel of ['peer', 'turn', 'retreat']) check(crossing, 1, 60, 'gone', false, 777, cancel);
   for (const mode of ['removed', 'turn', 'retreat', 'respawn', 'stopped']) check(doors[0], 1, 60, mode);
 } finally { Math.random = random; }
-console.log('34 four-bot doorway replays and 5 queue transitions passed.');
+console.log('39 four-bot doorway replays and 8 queue transitions passed.');

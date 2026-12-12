@@ -142,7 +142,7 @@ export class Bot {
     this.holdUntil = this.reportUntil = 0;
     this._lastTarget = null;
     this._moveMode = null;
-    this._doorExit = this._yieldDoor = this._doorLeader = null;
+    this._rearDoor = this._doorExit = this._yieldDoor = this._doorLeader = null;
     this.moveTarget = null;
     this.coverPos = null;
     this.suppression = 0;
@@ -605,6 +605,46 @@ export class Bot {
         if (ahead > 0 && ahead < Math.abs(depth) && Math.abs(b.y - p.y) < 0.4 && b.distanceToSquared(p) < 2 ** 2) return d;
       }
     }
+    return null;
+  }
+
+  // After a pair on each side is released, the two rear actors can
+  // stall facing one another. As on the first pass, the negative side
+  // yields once. Both must still be following their original routes.
+  _yieldToRear(d) {
+    const p = this.position, t = this.moveTarget, { x, z, nx, nz } = d;
+    const { player, bots } = this.game;
+    const yielding = this._rearUntil > 0;
+    if ((yielding ? this.time >= this._rearUntil : this.time > this._yieldUntil + 4)
+      || !t || this._doorExit !== t || Math.abs(p.y - d.y0) > 0.4) {
+      this._rearDoor = null;
+      return null;
+    }
+    if ((t.x - x) * nx + (t.z - z) * nz < 0.6
+      || (player?.alive && p.distanceToSquared(player.position) < 1.6 ** 2)) {
+      if (yielding) this._rearDoor = null;
+      return null;
+    }
+    const depth = (p.x - x) * nx + (p.z - z) * nz;
+    const side = (p.x - x) * nz - (p.z - z) * nx;
+    if (!yielding && (this._moveMode !== 'path' || this.velocity.lengthSq() > 0.35 ** 2
+      || depth > 0 || depth < -1.05 || Math.abs(side) > 0.8)) return null;
+    for (const b of bots) {
+      if (b === this || b._rearDoor !== d || !b.alive || !b.agent || b._moveMode !== 'path'
+        || !b.moveTarget || b._doorExit !== b.moveTarget || Math.abs(b.position.y - p.y) > 0.4
+        || (b.moveTarget.x - x) * nx + (b.moveTarget.z - z) * nz > -0.6
+        || this.game.nav.crowd.getAgent(b.agent.agentIndex) !== b.agent) continue;
+      if (!yielding) {
+        const q = b.position;
+        if ((q.x - x) * nx + (q.z - z) * nz <= 0 || q.distanceToSquared(p) >= 1.6 ** 2
+          || b.velocity.lengthSq() > 0.35 ** 2) continue;
+        this._rearUntil = this.time + 1;
+      }
+      const back = clamp(4 * (-1.1 - depth), -2.1, 0);
+      const aside = clamp(4 * (1.05 - side), -2.1, 2.1);
+      return _v.set(nx * back + nz * aside, 0, nz * back - nx * aside);
+    }
+    if (yielding) this._rearDoor = null;
     return null;
   }
 
@@ -1132,6 +1172,8 @@ export class Bot {
       if (doorWait) {
         desiredVel = this._queueBesideDoor(doorWait, false);
         this._doorExit = desiredVel ? this.moveTarget : null;
+        this._rearDoor = this._doorLeader ? doorWait : null;
+        this._rearUntil = 0;
         this._yieldDoor = desiredVel ? doorWait : null;
         this._yieldUntil = this.time + (this._doorLeader ? 2 : 1.2);
       } else if (this._yieldDoor) {
@@ -1142,6 +1184,10 @@ export class Bot {
           && this._queueBesideDoor(this._yieldDoor, true);
         if (step) desiredVel = step;
         else this._yieldDoor = this._doorLeader = null;
+      }
+      if (this._rearDoor && !this._yieldDoor && !doorWait) {
+        if (desiredVel || avoidance) this._rearDoor = null;
+        else desiredVel = this._yieldToRear(this._rearDoor);
       }
       const waiting = avoidance === STOP || doorWait;
       if (avoidance && !waiting) desiredVel = avoidance;
