@@ -10,6 +10,30 @@ const runner = await readFile(new URL('./runner.mjs', import.meta.url), 'utf8');
 const jobSource = runner.match(/^async function runJob\([\s\S]+?^}/m)[0];
 const setup = await readFile(new URL('./suites/lib.js', import.meta.url), 'utf8');
 
+test('a shader failure invalidates the capture and evicts the page, with context loss taking priority', async () => {
+  const shader = '[error] THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\nFragment shader is not compiled.';
+  for (const kind of ['warning', 'shader', 'lost']) {
+    let closed = false;
+    const page = { async evaluate() {}, async close() { closed = true; } };
+    const warm = new Map([[0, { page }]]), current = new Map([[0, page]]);
+    const ctx = createContext({
+      path, RES: '.', fs: { mkdirSync() {} }, warm, current, needsFreshPage: () => false,
+      getPage(worker, job, build, result) {
+        result.logs.push(kind === 'warning' ? '[warning] THREE.WebGLProgram: shader info' : shader);
+        if (kind === 'lost') result.contextLost = 'mock driver reset';
+        return page;
+      },
+    });
+    const run = runInContext('(' + jobSource + ')', ctx);
+    const result = await run({ id: 'mock', match: false, views: [] }, { ok: true });
+    if (kind === 'lost') assert.match(result.error, /^WEBGL CONTEXT LOST/);
+    else assert.equal(result.error, kind === 'warning' ? undefined : shader);
+    assert.equal(closed, kind !== 'warning');
+    assert.equal(warm.has(0), !closed);
+    assert.equal(current.has(0), !closed);
+  }
+});
+
 test('screenshots hold the requested frame and restore updates even after a timeout', async () => {
   const draws = [];
   const game = {

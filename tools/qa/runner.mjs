@@ -266,6 +266,12 @@ async function runJob(job, buildInfo, worker = 0, attempt) {
   }
   // A lost / uncreatable WebGL context makes every later shader "fail": report the real cause loudly.
   if (result.contextLost) result.error = `WEBGL CONTEXT LOST - results invalid (${result.contextLost})` + (result.error ? ' | ' + result.error : '');
+  // Three can skip a broken material and still produce a plausible screenshot.
+  // Invalidate the capture and evict the page with the failed program.
+  if (!result.error) {
+    const shader = result.logs.find(line => /^\[error\] (?:THREE\.?)?\s*WebGLProgram: Shader Error\b/.test(line));
+    if (shader) result.error = shader;
+  }
   // Discard isolated contexts so later art reviews always start with their normal settings.
   if (page && (result.error || needsFreshPage(job))) {
     if (current.get(worker) === page) current.delete(worker);
