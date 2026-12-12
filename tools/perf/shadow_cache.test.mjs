@@ -220,3 +220,23 @@ test('shadow joint extrema match all eight corners under mirroring, shear or per
     assert(!cache.writes.full && cache.writes.box.equals(expected));
   }
 });
+
+test('separated casters restore two compact regions until the groups meet', () => {
+  const { frame, cache, make, mover, stats, sun } = fixture();
+  sun.shadow.mapSize.set(4096, 4096);
+  mover.position.set(-4, -3, 0);
+  const peer = make(12);
+  peer.position.set(4, 3, 0);
+  frame();
+  const baked = stats.copies;
+  mover.position.set(0, 0, 0);
+  peer.visible = false;
+  frame();
+  assert.equal(stats.copies, baked + 2);
+  assert.ok(cache.restoredPixels > 0 && cache.restoredPixels < 2 * 420 ** 2);
+  mover.visible = false;
+  frame();
+  assert.equal(stats.copies, baked + 3);
+  frame();
+  assert.equal(cache.restoredPixels, 0);
+});

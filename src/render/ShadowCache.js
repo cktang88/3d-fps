@@ -8,6 +8,23 @@ function cornerAxis(a, b, e, i, w) {
   return (x * (x < 0 ? b.x : a.x) + y * (y < 0 ? b.y : a.y) + z * (z < 0 ? b.z : a.z) + e[i + 12]) * w;
 }
 
+// Round outwards and pad for projection and rasterization at texel boundaries.
+// Keep the clipped coordinates so the area estimate matches the actual blit.
+class ShadowRegion extends THREE.Box3 {
+  pixels(w, h) {
+    this.x0 = Math.max(0, Math.floor((this.min.x + 1) * w / 2) - 2);
+    this.y0 = Math.max(0, Math.floor((this.min.y + 1) * h / 2) - 2);
+    this.x1 = Math.min(w, Math.ceil((this.max.x + 1) * w / 2) + 2);
+    this.y1 = Math.min(h, Math.ceil((this.max.y + 1) * h / 2) + 2);
+    return Math.max(0, this.x1 - this.x0) * Math.max(0, this.y1 - this.y0);
+  }
+
+  copyDepth(gl) {
+    const { x0, y0, x1, y1 } = this;
+    if (x1 > x0 && y1 > y0) gl.blitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+  }
+}
+
 /**
  * Track the rect the last dynamic pass could have written, including casters that have since moved,
  * disappeared or left the light frustum. The rest of the map still holds the baked depth. Collect
@@ -16,14 +33,21 @@ function cornerAxis(a, b, e, i, w) {
 class ShadowWrites {
   constructor() {
     this.bounds = new WeakMap();
-    this.rect = new THREE.Box3();
+    this.rect = new ShadowRegion();
+    this.left = new ShadowRegion();
+    this.right = new ShadowRegion();
     this.box = new THREE.Box3();
     this.part = new THREE.Box3();
     this.matrix = new THREE.Matrix4();
     this.bone = new THREE.Matrix4();
   }
 
-  reset() { this.full = false; this.rect.makeEmpty(); }
+  reset() {
+    this.full = false;
+    this.rect.makeEmpty();
+    this.left.makeEmpty();
+    this.right.makeEmpty();
+  }
 
   // Use all vertices, including ones outside the current LOD/index range. Recompute on buffer updates.
   _bounds(geometry) {
@@ -104,7 +128,12 @@ class ShadowWrites {
     matrix.multiplyMatrices(camera.projectionMatrix, object.modelViewMatrix);
     box.applyMatrix4(matrix);
     if (!Number.isFinite(box.min.x + box.min.y + box.max.x + box.max.y)) this.full = true;
-    else this.rect.union(box);
+    else {
+      this.rect.union(box);
+      // Group by light-space center. Keep a caster spanning the middle
+      // whole, even if that makes the two regions overlap.
+      (box.min.x + box.max.x < 0 ? this.left : this.right).union(box);
+    }
   }
 }
 const _zero = new THREE.Vector3();
@@ -160,23 +189,31 @@ export class StaticShadowCache {
     const a = this._fb(map), b = this._fb(this.rt);
     if (!a || !b) return false;
     const w = map.width, h = map.height;
-    let x0 = 0, y0 = 0, x1 = w, y1 = h;
-    if (!toCache && !this.writes.full) {
-      const { min, max } = this.writes.rect;
-      // Round outwards and pad for float projection and rasterization at texel boundaries.
-      x0 = Math.max(0, Math.floor((min.x + 1) * w / 2) - 2);
-      y0 = Math.max(0, Math.floor((min.y + 1) * h / 2) - 2);
-      x1 = Math.min(w, Math.ceil((max.x + 1) * w / 2) + 2);
-      y1 = Math.min(h, Math.ceil((max.y + 1) * h / 2) + 2);
-      if (x0 >= x1 || y0 >= y1) return true;
+    const { rect, left, right, full } = this.writes;
+    const partial = !toCache && !full;
+    let pixels = partial ? rect.pixels(w, h) : w * h;
+    if (!pixels) return true;
+    // Keep a single blit for small restores and crowded scenes. A second
+    // blit must avoid at least one megapixel and halve the transfer.
+    let split = false;
+    if (partial && pixels >= 1024 * 1024) {
+      const pair = left.pixels(w, h) + right.pixels(w, h);
+      if (pair * 2 <= pixels && pixels - pair >= 1024 * 1024) {
+        pixels = pair;
+        split = true;
+      }
     }
     const scissor = gl.isEnabled(gl.SCISSOR_TEST);
     if (scissor) gl.disable(gl.SCISSOR_TEST);
     try {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, toCache ? a : b);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, toCache ? b : a);
-      gl.blitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
-      if (!toCache) this.restoredPixels = (x1 - x0) * (y1 - y0);
+      if (split) {
+        left.copyDepth(gl);
+        right.copyDepth(gl);
+      } else if (partial) rect.copyDepth(gl);
+      else gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+      if (!toCache) this.restoredPixels = pixels;
       return true;
     } finally {
       gl.bindFramebuffer(gl.FRAMEBUFFER, a);
