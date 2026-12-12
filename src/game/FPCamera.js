@@ -14,7 +14,7 @@ export class FPCamera {
     this.baseNear = camera.near;
     this.viewCamera = viewCamera;
     this.settings = settings;
-    this.kick = new Spring3(300, 0.55); // x=pitch, y=yaw, z=roll (radians)
+    this.kick = new Spring3(625, 1); // x=pitch, y=yaw, z=roll (radians)
     this.dip = new Spring(120, 0.6);
     this.trauma = 0;
     this.time = 0;

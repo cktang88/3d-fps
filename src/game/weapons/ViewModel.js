@@ -10,6 +10,7 @@ import { composeDelta } from './FPAnims.js';
 import { RIFLE_TAC, rifleEmptyKeys, SEAT_E, TPL_SEAT, BOLT_PHASE, PISTOL_TAC, PISTOL_EMPTY, PISTOL_PHASE, INSPECT_RIFLE, INSPECT_PISTOL, sampleKeys, phase } from './ReloadChoreo.js';
 import { Spring, Spring3, damp, clamp, DEG, smoothstep, easeInOutSine, rand } from '../../core/MathUtil.js';
 import { muzzleFlashAtlas, muzzleSideTex, reticleTex, glowTex } from '../../render/ProcTex.js';
+import { Impulse } from './Impulse.js';
 import { PlayerBody } from '../PlayerBody.js';
 
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -137,13 +138,10 @@ export class ViewModel {
     // Springs.
     this.swayPos = new Spring3(90, 0.7);
     this.swayRot = new Spring3(110, 0.65);
-    this.kickPos = new Spring3(260, 0.6);
-    this.kickRot = new Spring3(240, 0.55);
     this.landY = new Spring(140, 0.55);
-    // Pistol muzzle flip (deg) / push (cm) about the firing grip: stiff and under-damped so each shot snaps up and
-    // returns fast (a wrist flip, not a float).
-    this.flipR = new Spring3(420, 0.52);
-    this.flipP = new Spring3(520, 0.6);
+    this.rise = new Impulse(26);
+    this.push = new Impulse(34);
+    this.drift = new Impulse(22);
     this.adsBlend = 0;
     this.sprintBlend = 0;
     this.sprintCarry = new Spring(18 * 18);
@@ -732,6 +730,7 @@ export class ViewModel {
 
   setWeapon(weapon) {
     this._holster = null; this.holsterK = 0;
+    this.rise.reset(); this.push.reset(); this.drift.reset();
     const rig = this.getRig(weapon);
     if (this.rig === rig) return;
     if (this.rig) {
@@ -761,15 +760,16 @@ export class ViewModel {
   // ------------------------------------------------------------------ events
   onFire(shot) {
     const rig = this.rig; if (!rig) return;
-    this.fireClipT = 0; // authored fire kick (template clips)
+    // Use a continuous response about the grip. The visual layers follow the
+    // existing game impulse, without restarting a camera-space clip mid-motion.
     const s = rig.stats;
-    const k = s.kick * (1 - this.adsBlend * 0.45);
-    this.kickPos.impulse(rand(-0.03, 0.03) * k, rand(0.02, 0.05) * k, 0.5 * k * (rig.sidearm ? 0.6 : 1));
-    // Visual muzzle flip only (the real aim change is shot.pitch/yaw, applied by Game via AimRecoil). The gun
-    // jumps the way this shot pushes the aim (+yaw = left), so a rightward-drifting rifle visibly kicks right.
-    const tot = Math.abs(shot?.pitch || 0) + Math.abs(shot?.yaw || 0);
-    const side = tot > 0 ? shot.yaw / tot : 0;
-    this.kickRot.impulse(1.6 * k * (rig.sidearm ? 2.2 : 1), (side * 0.9 + rand(-0.4, 0.4)) * k, rand(-1.4, 1.4) * k);
+    const scale = Math.sqrt(s.kick) * (this.game.settings.reduceMotion ? 0.5 : 1);
+    const k = scale * (1 - this.adsBlend * 0.70);
+    const total = Math.abs(shot?.pitch || 0) + Math.abs(shot?.yaw || 0);
+    const side = total > 0 ? shot.yaw / total : 0;
+    this.rise.add(k * (rig.sidearm ? 4.8 : 1.65));
+    this.push.add(scale * (1 - this.adsBlend * 0.42) * (rig.sidearm ? 1.5 : 1.85));
+    this.drift.add(side * k);
     if (!s.suppressed) {
       this.flashT = 0.05;
       this.flashSpin = Math.random() * Math.PI * 2;
@@ -783,13 +783,6 @@ export class ViewModel {
       const fl = Math.max(0.55, Math.min(1.5, s.flash ?? 1));
       const sc = (rig.sidearm ? 0.75 : 1) * (0.85 + Math.random() * 0.35) * fl * (s.pellets > 1 ? 1.35 : 1);
       this.flash.scale.setScalar(sc / rig.scale);
-    }
-    if (rig.sidearm) {
-      // Snappy flip: ~9 deg (P226) / ~13 deg (M1911) at the hip, about half aimed, a little roll into the wrist and a
-      // yaw that follows the shot's push; the push back sells the slide mass.
-      const kp = (s.kick ?? 1) * (1 - this.adsBlend * 0.55);
-      this.flipR.impulse(300 * kp, (side * 30 + rand(-15, 15)) * kp, rand(-20, 70) * kp);
-      this.flipP.impulse(rand(-4, 4) * kp, 9 * kp, 42 * kp);
     }
     // Slide / bolt carrier cycles (pistol slides run longer so every shot reads: fast back, slower return).
     if (rig.charging && (rig.sidearm || s.closedBolt)) this.slideT = rig.sidearm ? 0.11 : 0.06;
@@ -915,8 +908,7 @@ export class ViewModel {
     // lifted every sight picture 4 mm off the eye line.
     if (!p.grounded) this.swayPos.target.y += -p.velocity.y * 0.002;
     this.swayRot.update(dt); this.swayPos.update(dt);
-    this.kickPos.update(dt); this.kickRot.update(dt);
-    this.flipR.update(dt); this.flipP.update(dt);
+    this.rise.update(dt); this.push.update(dt); this.drift.update(dt);
     this.landY.update(dt);
 
     // Fade the procedural walk just like the authored one. Both share the sprint cycle below.
@@ -957,7 +949,7 @@ export class ViewModel {
     if (w.state === 'bolt') {
       // Bolt cycle: lift (0–.18) → run back (.18–.45) → drive home (.45–.7) → lock down (.7–.85).
       const t = clamp(w.stateTime / w.stateDur, 0, 1);
-      const k = Math.sin(t * Math.PI);
+      const k = Math.sin(t * Math.PI) ** 2 * (1 - 0.96 * adsE);
       rot.z += 0.22 * k; rot.x += 0.07 * k; rot.y -= 0.05 * k; pos.y -= 0.025 * k; pos.x -= 0.015 * k;
       if (rig.boltPivot) {
         const lift = smoothstep(clamp(t / 0.18, 0, 1)) * (1 - smoothstep(clamp((t - 0.7) / 0.15, 0, 1)));
@@ -999,7 +991,7 @@ export class ViewModel {
     }
     if (w.state === 'pump') {
       const t = clamp(w.stateTime / w.stateDur, 0, 1);
-      const k = Math.sin(t * Math.PI);
+      const k = Math.sin(t * Math.PI) ** 2 * (1 - 0.85 * adsE);
       pos.z += 0.025 * k; rot.x += 0.05 * k; rot.z += 0.04 * k;
     }
     this._applyThrowHand(rig);
@@ -1049,11 +1041,9 @@ export class ViewModel {
     pos.y += ctx.fpcam.dip.x * 0.025 + bobY + breath;
     pos.x += bobX;
     pos.add(this.swayPos.x);
-    const kk = tpl ? 0.45 : 1; // authored fire clip carries most of the kick
-    pos.addScaledVector(this.kickPos.x, 0.03 * (1 - adsE * 0.5) * kk);
-    rot.x += this.swayRot.x.x + this.kickRot.x.x * 0.02 * kk + breathR;
-    rot.y += this.swayRot.x.y + this.kickRot.x.y * 0.02 * kk;
-    rot.z += this.swayRot.x.z + this.kickRot.x.z * 0.02 * kk + bobRot;
+    rot.x += this.swayRot.x.x + breathR;
+    rot.y += this.swayRot.x.y;
+    rot.z += this.swayRot.x.z + bobRot;
     // Lean also rolls the gun slightly extra.
     rot.z += -p.lean * 0.05;
     rig.root.position.copy(pos);
@@ -1105,10 +1095,13 @@ export class ViewModel {
         this._pivotDelta(rig, _k, rig.sidearm ? null : rig.aim.point);
       }
     }
-    // Pistol flip (springs fed by onFire).
-    if (rig.sidearm && (this.flipR.x.lengthSq() + this.flipP.x.lengthSq() > 1e-6)) {
-      _k[0] = this.flipP.x.x; _k[1] = this.flipP.x.y; _k[2] = this.flipP.x.z; _k[3] = this.flipR.x.x; _k[4] = this.flipR.x.y; _k[5] = this.flipR.x.z;
-      this._pivotDelta(rig, _k);
+    if (this.rise.x || this.push.x || this.drift.x) {
+      const side = this.drift.x;
+      // Small offsets are greatly magnified at the closest zoom surfaces.
+      const travel = 1 - adsE * (rig.aim.lens ? 0.93 : 0.65);
+      _k[0] = -0.13 * side * travel; _k[1] = 0.07 * this.rise.x * travel; _k[2] = this.push.x * travel;
+      _k[3] = this.rise.x; _k[4] = 0.55 * side; _k[5] = -0.11 * this.rise.x - 0.38 * side;
+      this._pivotDelta(rig, _k, rig.sidearm ? null : rig.aim.point);
     }
     // Authored reload gun pose (ReloadChoreo): rifles (template timing) and pistols, pivoting about the firing grip.
     if (pose && (tplReload || pistolAuth)) {
@@ -1208,7 +1201,7 @@ export class ViewModel {
 
   /**
    * Authored clip layer (camera-space deltas from the template base pose, composed onto the procedural pose):
-   * idle and walk loops (+ aimed variants by ADS), fire, reload, equip, holster.
+   * idle and walk loops with aimed variants, equip and holster.
    */
   _applyTemplate(rig, A, w, ctx, dt, adsE, sb, tplReload, brace = 0) {
     const T = (this._tplT ||= { a: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, b: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, acc: { p: new THREE.Vector3(), q: new THREE.Quaternion() } });
@@ -1223,8 +1216,6 @@ export class ViewModel {
     const move = clamp(ctx.fpcam.bobAmount ?? 0, 0, 1) * (1 - brace);
     blend('Idle', 'IdleAimed', this.time, 1);
     if (move > 0.01) blend('Walk', 'WalkAimed', A.at('Walk', stride), move * (1 - sb));
-    this.fireClipT = (this.fireClipT ?? 99) + dt;
-    if (this.fireClipT < A.dur('Fire')) blend('Fire', 'FireAimed', this.fireClipT, 1);
     if (this.equipT < 1) blend('Equip', null, A.at('Equip', this.equipT), 1);
     if (this.holsterK > 0 && !this._holster?.fromReload) blend('Holster', null, A.at('Holster', this.holsterK), 1);
     // root := acc * root (camera space)

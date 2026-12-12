@@ -534,11 +534,10 @@ export class Game {
     }
     // True recoil: eased into the aim by AimRecoil (stance/ADS/attachments already applied in Weapon._fire).
     this.aimRecoil.add(shot.pitch, shot.yaw);
-    // Visual camera punch on top (springs back; does not move where bullets go). Follows the shot's direction.
-    const kickScale = s.kick * (1 - w.adsT * 0.4);
-    const side = clamp(shot.yaw / Math.max(1e-4, Math.abs(shot.pitch) + Math.abs(shot.yaw)), -1, 1);
-    this.fpcam.addKick(0.04 * kickScale, (side * 0.6 + (Math.random() - 0.5) * 0.6) * 0.012 * kickScale, (Math.random() - 0.5) * 0.04 * kickScale);
-    this.fpcam.addTrauma(s.pellets > 1 || s.cls.includes('Sniper') || s.cls.includes('Marksman') ? 0.22 : 0.035);
+    // Keep the visual camera response coupled to the motion of the rig.
+    const kickScale = Math.sqrt(s.kick) * (1 - w.adsT * 0.72) * (this.settings.reduceMotion ? 0.4 : 1);
+    const side = shot.yaw / Math.max(1e-4, Math.abs(shot.pitch) + Math.abs(shot.yaw));
+    this.fpcam.addKick(0.047 * kickScale, side * 0.01 * kickScale, -side * 0.014 * kickScale);
     this.viewmodel.onFire(shot);
     // Audio: sampled shot (near) with pitch variance; procedural low layer for punch.
     const key = s.sample + '_near';
