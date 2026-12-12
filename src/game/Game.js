@@ -86,7 +86,7 @@ export class Game {
     this.materials = new Materials(this.assets);
     this.level = new Level(this, this.materials);
     this.gunModels = new GunModels(this.assets);
-    const [hdr] = await Promise.all([
+    const visuals = Promise.all([
       this.assets.hdri(LEVEL_HDRI),
       this.materials.load(),
       this.level.loadProps(this.assets),
@@ -94,10 +94,13 @@ export class Game {
       this.gunModels.load([this.settings.loadout.primary, this.settings.loadout.secondary].map((id) => WEAPONS[id]?.model).filter(Boolean)),
       this.assets.model('soldier', 'models/characters/soldier.glb'),
       this.assets.model('soldierTac', 'models/characters/soldier_tac.glb'),
-      this.loadSounds(),
       lodReady,
       lodCacheLoad(),
     ]);
+    // Samples populate the live audio bank as they arrive. A missing or slow
+    // optional sound should never stall the menu once the scene is ready.
+    this.loadSounds().catch((e) => console.warn('Sound preload failed', e));
+    const [hdr] = await visuals;
     this.assets.onProgress = null;
     this.perf.mark('assets loaded');
     onProgress?.(0.92, 'Building level');

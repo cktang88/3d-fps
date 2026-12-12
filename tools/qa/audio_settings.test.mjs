@@ -9,7 +9,7 @@ const hooks = registerHooks({ load(url, ctx, next) {
   const stub = source => ({ format: 'module', source, shortCircuit: true });
   if (url.endsWith('.css')) return stub('');
   if (url.endsWith('/render/Renderer.js')) return stub(
-    "export * from './Renderer.js?real'; export class Renderer { renderer = { shadowMap: {} }; }");
+    "export * from './Renderer.js?real'; export class Renderer { renderer = { shadowMap: {}, capabilities: { getMaxAnisotropy: () => 1 } }; }");
   if (url.endsWith('/render/Perf.js')) return stub('export class Perf { mark() {} }');
   if (url.endsWith('/render/ShadowCache.js')) return stub('export class StaticShadowCache {}');
   return next(url, ctx);
@@ -69,4 +69,61 @@ test('saved volume applies from the first interaction and master mute covers eve
     audio.setVolume(0.45);
     assert.equal(audio.master.gain.value, 0.45);
   }
+});
+
+test('one partial sound can finish after boot and context activation without replaying the bank', async t => {
+  const { Assets } = await import('../../src/core/Assets.js');
+  const { Materials } = await import('../../src/world/Materials.js');
+  const { Level } = await import('../../src/world/Level.js');
+  const { GunModels } = await import('../../src/game/weapons/GunModels.js');
+  for (const [owner, key] of [[Physics, 'create'], [Assets.prototype, 'hdri'], [Assets.prototype, 'model'],
+    [Materials.prototype, 'load'], [Level.prototype, 'loadProps'], [GunModels.prototype, 'load']]) {
+    t.mock.method(owner, key, async () => {});
+  }
+  globalThis.document = new EventTarget();
+  globalThis.addEventListener = () => {};
+  const response = Promise.withResolvers(), decoded = Promise.withResolvers();
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    requests++;
+    return { ok: true, arrayBuffer: async () => url.endsWith('/click_001.ogg') ? response.promise : url };
+  });
+  globalThis.OfflineAudioContext = class { async decodeAudioData(url) { return url; } };
+  t.after(() => { delete globalThis.OfflineAudioContext; });
+  window.AudioContext = class extends AudioContext {
+    async decodeAudioData(data) { decoded.resolve(data); return data; }
+  };
+  const game = new Game(new EventTarget(), DEFAULT_SETTINGS);
+  const stop = new Error('stop before building level');
+  await assert.rejects(game.init((_, label) => {
+    if (label === 'Building level') throw stop;
+  }), error => error === stop);
+  const count = () => [...game.audio.buffers.values()].reduce((n, list) => n + list.length, 0);
+  await new Promise(setImmediate);
+  assert(!game.audio.has('ui_click'));
+  assert.equal(count(), requests - 1);
+  const before = requests;
+  game.audio.init();
+  response.resolve('late click');
+  assert.equal(await decoded.promise, 'late click');
+  await new Promise(setImmediate);
+  assert.deepEqual(game.audio.buffers.get('ui_click'), ['late click']);
+  assert.equal(count(), requests);
+  assert.equal(requests, before);
+});
+
+test('a late decoder failure is handled once without retrying the sample', async t => {
+  const { Audio } = await import('../../src/core/Audio.js');
+  const audio = new Audio(0);
+  const failure = Promise.withResolvers();
+  audio.ctx = { decodeAudioData: () => failure.promise };
+  const requests = t.mock.method(globalThis, 'fetch', async () => new Response('broken'));
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const pending = audio.load('ui_click', 'sample.ogg');
+  await new Promise(setImmediate);
+  failure.reject(new Error('decode failed'));
+  await pending;
+  assert(!audio.has('ui_click'));
+  assert.equal(requests.mock.callCount(), 1);
+  assert.equal(warnings.mock.callCount(), 1);
 });

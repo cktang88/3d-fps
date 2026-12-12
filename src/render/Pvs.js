@@ -59,7 +59,17 @@ export class Pvs {
 
   async load(url = './assets/pvs/level.json') {
     let data;
-    try { const r = await fetch(url); if (!r.ok) throw new Error(r.status); data = await r.json(); } catch (e) { console.info('PVS: no baked data (' + e.message + '); culling disabled. Run node tools/perf/bake_pvs.mjs'); return false; }
+    // Bound the optional bake through body reads, including a stalled 200.
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 5000);
+    try {
+      const r = await fetch(url, { signal: controller.signal });
+      if (!r.ok) throw new Error(r.status);
+      data = await r.json();
+    } catch (e) {
+      console.info('PVS: no baked data (' + e.message + '); culling disabled. Run node tools/perf/bake_pvs.mjs');
+      return false;
+    } finally { clearTimeout(deadline); }
     const { targets, hash } = pvsTargets(this.game.level);
     if (data.hash !== hash || data.targets !== targets.length) { console.info(`PVS: level changed since bake (${data.hash} vs ${hash}); culling disabled. Re-run node tools/perf/bake_pvs.mjs`); return false; }
     this.targets = targets;

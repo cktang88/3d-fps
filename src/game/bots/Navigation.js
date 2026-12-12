@@ -29,16 +29,25 @@ export class Navigation {
 
   async loadBaked(url = './assets/nav/level') {
     const t0 = performance.now();
+    // Share one deadline for both reads before falling back to a local build.
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 5000);
     try {
-      const meta = await (await fetch(url + '.json')).json();
+      const opts = { signal: controller.signal };
+      const manifest = await fetch(url + '.json', opts);
+      if (!manifest.ok) return false;
+      const meta = await manifest.json();
       if (meta.hash !== this.inputHash()) { console.info('navmesh bake is stale (level changed); building at boot. Run node tools/perf/bake_nav.mjs'); return false; }
-      const bin = new Uint8Array(await (await fetch(url + '.bin')).arrayBuffer());
+      const data = await fetch(url + '.bin', opts);
+      if (!data.ok) return false;
+      const bin = new Uint8Array(await data.arrayBuffer());
       const { navMesh } = importNavMesh(bin);
       this._init(navMesh);
       this.buildTime = performance.now() - t0;
       this.baked = true;
       return true;
     } catch (e) { return false; }
+    finally { clearTimeout(deadline); }
   }
 
   /** For the bake tool: serialised navmesh + input hash. */
