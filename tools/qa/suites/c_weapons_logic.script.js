@@ -84,15 +84,28 @@
       r.emptyAmmo = w.ammo;
       if (w.ammo !== s.mag) fail(id, `empty reload gave ${w.ammo}, expected ${s.mag}`);
       if (w.state !== 'idle') fail(id, 'not idle after empty reload: ' + w.state);
-      // Sprint: lockout, no fire, no ADS
+      // A click ends sprint immediately, then runs once the transition finishes.
       fired = 0; Q.down('ShiftLeft'); Q.down('KeyW'); Q.sim(0.8);
       r.sprintT = Q.r(w.sprintT); r.sprintSpeed = Q.r(Q.hspeed()); r.sprinting = g.player.sprinting;
-      Q.press('Mouse0'); Q.sim(0.1); Q.down('Mouse0', false);
-      if (fired) fail(id, `fired ${fired} while sprinting`);
-      if (w.sprintT < 0.9) fail(id, 'sprint pose not reached, sprintT=' + w.sprintT.toFixed(2));
-      Q.down('ShiftLeft', false); Q.down('KeyW', false); Q.sim(0.6);
-      // Reload during sprint must not be cancelled for nothing; inspect works
+      if (!r.sprinting || w.sprintT < 0.9 || w.sprintLock <= 0 || w.adsT > 0.01) fail(id, `not in full sprint before click: pose=${r.sprintT}, lock=${w.sprintLock}, ADS=${w.adsT}`);
+      Q.tap('Mouse0');
+      let frames = 0;
+      do {
+        Q.sim(1 / 30);
+        frames++;
+        if (g.player.sprinting || (w.sprintLock > 0 && fired)) {
+          fail(id, `sprint exit frame ${frames}: sprinting=${g.player.sprinting}, lock=${w.sprintLock}, actions=${fired}`);
+          break;
+        }
+      } while (w.sprintLock > 0 && frames < 30);
+      r.sprintExit = { frames, actions: fired, pose: Q.r(w.sprintT) };
+      if (w.sprintLock > 0 || fired !== 1) fail(id, 'click did not resolve on sprint exit: ' + JSON.stringify(r.sprintExit));
+      Q.down('ShiftLeft', false); Q.down('KeyW', false);
+      // Wait for any follow-through animation to finish before testing inspect.
+      for (let i = 0; i < 60 && w.state !== 'idle'; i++) Q.sim(1 / 30);
+      if (w.state !== 'idle') fail(id, 'still busy 2s after sprint exit: ' + w.state);
       Q.tap('KeyI'); Q.sim(0.1); r.inspect = w.state; Q.sim(3.5);
+      if (r.inspect !== 'inspect' || w.state !== 'idle') fail(id, `inspect transition: ${r.inspect} -> ${w.state}`);
     } catch (e) { fail(id, 'EXC ' + e.message); r.exc = String(e.stack).slice(0, 300); }
   }
   // Slot switch with default loadout
