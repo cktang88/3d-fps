@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { particleGeometry } from './ParticleGeometry.js';
+import { cullParticlePool, particleGeometry } from './ParticleGeometry.js';
 import { flashProfile } from './FlashBurst.js';
 import {
   smokeAtlas, glowTex, tracerTex, bulletHoleTextures, bloodTex, scorchTex, muzzleFlashAtlas,
@@ -24,6 +24,13 @@ const SURF = {
   fabric: { color: [0.55, 0.5, 0.42], chip: [0.4, 0.36, 0.3], puffs: 3, puffSpeed: 0.8, alpha: 0.3, size: 0.9, life: 1, grav: 0.4, chips: 2, chipSize: 0.8 },
   foliage: { color: [0.35, 0.42, 0.25], chip: [0.2, 0.3, 0.12], puffs: 2, puffSpeed: 0.6, alpha: 0.2, size: 0.8, life: 0.8, grav: 0.5, chips: 6, chipSize: 1.2 },
 };
+
+// Bound the spark shader's full quad before near-camera shrink. The projected
+// speed in either view cannot exceed the magnitude of its world velocity.
+function sparkRadius(size, speed) {
+  const width = size * 0.35, length = size + speed * 0.03;
+  return 0.5 * Math.sqrt(width * width + length * length);
+}
 
 /**
  * GPU-instanced camera-facing particle system. All per-particle state lives in typed arrays;
@@ -118,7 +125,7 @@ class ParticleSystem {
     });
     this.lit = lit;
     this.mesh = new THREE.Mesh(geo, this.mat);
-    this.mesh.frustumCulled = false;
+    cullParticlePool(this, sparkRadius, 0.5);
     this.mesh.renderOrder = blending === THREE.AdditiveBlending ? 12 : 10;
     scene.add(this.mesh);
   }
