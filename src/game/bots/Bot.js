@@ -1128,7 +1128,10 @@ export class Bot {
         this._yieldDoor = desiredVel ? doorWait : null;
         this._yieldUntil = this.time + (this._doorLeader ? 2 : 1.2);
       } else if (this._yieldDoor) {
-        const step = !desiredVel && !avoidance && this.moveTarget && this.time < this._yieldUntil
+        // A moving lead can still be crossing when the fallback expires.
+        // Keep the original timeout for a stationary or missing leader.
+        const grace = this._doorLeader?.velocity.lengthSq() > 0.5 ** 2 ? 0.75 : 0;
+        const step = !desiredVel && !avoidance && this.moveTarget && this.time < this._yieldUntil + grace
           && this._queueBesideDoor(this._yieldDoor, true);
         if (step) desiredVel = step;
         else this._yieldDoor = this._doorLeader = null;

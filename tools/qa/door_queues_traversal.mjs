@@ -123,6 +123,10 @@ try {
     check(brief, 1, hz, 'walk', true);
     for (const d of desks) check(d, -1, hz, 'walk');
   }
+  // One follower can catch its still-moving leader in the opening
+  // just as the stationary fallback would otherwise expire.
+  const crossing = level.doors.find(d => d.y0 === 0 && d.z === 32 && Math.abs(d.x + 2.4) < 0.01);
+  check(crossing, 1, 60, 'walk');
   for (const mode of ['removed', 'turn', 'retreat', 'respawn', 'stopped']) check(doors[0], 1, 60, mode);
 } finally { Math.random = random; }
-console.log('33 four-bot doorway replays and 5 queue transitions passed.');
+console.log('34 four-bot doorway replays and 5 queue transitions passed.');
