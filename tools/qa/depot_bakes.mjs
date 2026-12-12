@@ -141,3 +141,27 @@ test('malformed optional visibility data keeps the whole level visible', async t
     assert.equal(pvs.visiblePoint(game.renderer.camera.position), true);
   }
 });
+
+test('visibility updates skip shared rows but reapply after disabling', t => {
+  const camera = { position: { x: 0, y: 0, z: 0 } };
+  const pvs = new Pvs({ renderer: { camera } });
+  const part = { setVisibleAt: t.mock.fn() };
+  Object.assign(pvs, {
+    grid: { x0: 0, z0: 0, size: 1, nx: 3, nz: 1, ny: 1, storey: 3 },
+    cellRow: [0, 0, -1], rows: [0], rowBytes: 1, targets: [{ kind: 'prop', index: 2, parts: [part] }],
+  });
+  pvs.enable();
+  assert.equal(pvs.visiblePoint(camera.position), true);
+  pvs.update();
+  camera.position.x = 1;
+  pvs.update();
+  assert.deepEqual(pvs.stats, { hiddenChunks: 0, hiddenProps: 1, cell: 1, row: 0 });
+  pvs.disable();
+  pvs.enable();
+  assert.equal(pvs.visiblePoint(camera.position), true);
+  pvs.update();
+  camera.position.x = 2;
+  pvs.update();
+  assert.deepEqual(part.setVisibleAt.mock.calls.map(c => c.arguments),
+    [[2, false], [2, true], [2, false], [2, true]]);
+});

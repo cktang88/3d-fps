@@ -54,6 +54,7 @@ export class Pvs {
     this.game = game;
     this.enabled = false;
     this.cell = -2;
+    this._row = -1; // No camera sample yet. Keep ambient emitters visible.
     this.stats = { hiddenChunks: 0, hiddenProps: 0 };
   }
 
@@ -129,8 +130,15 @@ export class Pvs {
     const cam = this.game.renderer.camera;
     const cell = this.cellOf(cam.position);
     if (cell === this.cell) return;
+    const row = cell < 0 ? -1 : this.cellRow[cell];
+    // Adjacent cells can share their entire visibility bitset.
+    if (this.cell !== -2 && row === this._row) {
+      this.stats = { ...this.stats, cell };
+      this.cell = cell;
+      return;
+    }
     this.cell = cell;
-    this._row = cell < 0 ? -1 : this.cellRow[cell];
+    this._row = row;
     let hc = 0, hp = 0;
     for (let i = 0; i < this.targets.length; i++) {
       const t = this.targets[i], vis = !!this.visibleTarget(i);
@@ -145,7 +153,7 @@ export class Pvs {
   disable() {
     if (!this.targets) return;
     for (const t of this.targets) { if (t.kind === 'chunk') t.mesh.visible = true; else for (const p of t.parts) p.setVisibleAt(t.index, true); }
-    this.enabled = false; this.cell = -2;
+    this.enabled = false; this.cell = -2; this._row = -1;
   }
 }
 
