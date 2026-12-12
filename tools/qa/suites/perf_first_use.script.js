@@ -8,6 +8,36 @@
   const ownUpdate = Object.hasOwn(g, 'update');
   const gl = r.getContext(), restore = [];
   const frames = [], calls = [];
+  // Only the opt-in Low job measures GPU passes. Keep the ordinary replay
+  // usable as a seeded control by setting firstUse.seed without gpuPasses.
+  const { seed, gpuPasses } = qa.firstUse ?? {};
+  const timer = gpuPasses && g.renderer.gpuTimer?.available ? g.renderer.gpuTimer : null;
+  const gpu = gpuPasses ? { available: !!timer, windows: [] } : undefined;
+  const perf = g.perf;
+  let waiter;
+  if (qa._firstUseRunning || gpu && (g._benchRunning || perf._frame || perf._waiters.length ||
+      timer && (timer.enabled || timer.cur || timer.stack.length || timer.passes.length || timer.pending.length))) {
+    throw Error('GPU pass capture already active');
+  }
+  const preserve = (object, key) => {
+    const original = Object.getOwnPropertyDescriptor(object, key);
+    restore.push(() => {
+      if (original) Object.defineProperty(object, key, original);
+      else delete object[key];
+    });
+  };
+  // Disable queries after three submissions. The following 21 normal
+  // draws poll pending results without forcing a readback or an extra frame.
+  const finishWindow = first => {
+    const data = timer?.window(), pending = timer?.pending.length;
+    const status = !timer ? 'unavailable' : data.disjoint ? 'disjoint' :
+      frames.slice(first).some(f => f.hidden) || launch.hidden ? 'hidden' :
+      pending || data.frames !== 3 || !(data.total > 0) || !Number.isFinite(data.total) ||
+      !(data.ms.world > 0) || !(data.ms.viewmodel > 0) ? 'incomplete' : 'ok';
+    gpu.windows.push({ first, last: first + 2, status, frames: data?.frames, pending, disjoint: data?.disjoint,
+      meanPassMs: status === 'ok' ? data.ms : null, meanTotalMs: status === 'ok' ? data.total : null });
+    timer?.reset();
+  };
   // This timer shares the page thread but does not depend on animation callbacks.
   // Timers can be throttled or coalesced. Zero ticks alone cannot prove a hang.
   const heartbeatMs = 25;
@@ -27,11 +57,8 @@
   };
   for (const key of ['getProgramInfoLog', 'getShaderInfoLog', 'getProgramParameter',
     'getActiveUniform', 'getUniformLocation', 'texImage2D', 'texSubImage2D', 'getBufferSubData']) {
-    const fn = gl[key], descriptor = Object.getOwnPropertyDescriptor(gl, key);
-    restore.push(() => {
-      if (descriptor) Object.defineProperty(gl, key, descriptor);
-      else delete gl[key];
-    });
+    const fn = gl[key];
+    preserve(gl, key);
     gl[key] = function (...args) {
       const start = performance.now();
       const result = fn.apply(this, args);
@@ -42,6 +69,41 @@
     };
   }
   try {
+    if (Number.isInteger(seed)) {
+      // Start the sequence at roster assembly, independent of streaming delays.
+      preserve(Math, 'random');
+      preserve(g.match, 'start');
+      const startMatch = g.match.start;
+      g.match.start = function (...args) {
+        let state = seed;
+        Math.random = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296);
+        return startMatch.apply(this, args);
+      };
+    }
+    if (gpu) {
+      preserve(qa, '_firstUseRunning');
+      qa._firstUseRunning = true;
+      // Perf.install also wraps game.update. Save the wrapped function before
+      // suppressing automatic updates, and restore renderer hooks together.
+      for (const key of ['render', 'renderBufferDirect', '__perfWrapped']) preserve(r, key);
+      preserve(r.shadowMap, 'render');
+      for (const key of ['lastFrame', '_pass', '_inShadow']) preserve(perf, key);
+      perf.install();
+      restore.push(() => {
+        const index = perf._waiters.indexOf(waiter);
+        if (index >= 0) perf._waiters.splice(index, 1);
+      });
+      if (timer) {
+        const { framesDone, disjoint, sum } = timer;
+        restore.push(() => {
+          timer.enabled = false;
+          timer.reset();
+          Object.assign(timer, { framesDone, disjoint, sum });
+        });
+        timer.reset();
+      }
+    }
+    const step = g.update;
     hidden = document.hidden;
     document.addEventListener('visibilitychange', markHidden);
     g.menu.close();
@@ -95,7 +157,7 @@
       if (i === 24) {
         // Finish re-equipping before the second zoom. Exclude this work from the next gap.
         phase = 'settle';
-        for (let j = 0; j < 8; j++) update.call(g, 1 / 15);
+        for (let j = 0; j < 8; j++) step.call(g, 1 / 15);
         end = performance.now();
       }
       ticks = 0;
@@ -113,9 +175,16 @@
       if (tick === 21) qa.place([-27.5, 0.07, -4.4], -1.93, 0.25);
       phase = i;
       const programs = info.programs.length, textures = info.memory.textures;
+      const sample = gpu && tick < 3;
+      if (sample) {
+        if (perf._waiters.length || timer?.enabled) throw Error('GPU pass capture overlap');
+        perf.capture();
+        waiter = perf._waiters.at(-1);
+        if (timer) timer.enabled = true;
+      }
       window.__qaSkipRender = false;
       const before = performance.now();
-      update.call(g, 1 / 15);
+      step.call(g, 1 / 15);
       window.__qaSkipRender = true;
       const gap = now - end;
       end = performance.now();
@@ -124,11 +193,23 @@
         updateMs: +(end - before).toFixed(2),
         programsAdded: info.programs.length - programs, textureDelta: info.memory.textures - textures,
         draws: info.render.calls, slot: g.slot, state: g.currentWeapon.state, adsT: g.currentWeapon.adsT });
+      if (sample) {
+        if (timer) timer.enabled = false;
+        // The wrapped update completes capture synchronously, even on error.
+        if (perf._waiters.length) throw Error('No frame for GPU pass capture');
+        waiter = null;
+        const { passes, shadow } = perf.lastFrame;
+        frames.at(-1).passCounts = Object.fromEntries(Object.entries({ ...passes, shadow })
+          .map(([name, { calls, tris }]) => [name, { calls, tris }]));
+        frames.at(-1).visibility = { ...g.pvs?.stats, shadowBakes: g.shadowCache?.bakes,
+          restoredPixels: g.shadowCache?.restoredPixels };
+      }
+      if (gpu && tick === 23) finishWindow(i - 23);
       if (gl.isContextLost()) throw Error('Lost context in first-use replay at ' + i);
     }
     return { launchMs, launch, heartbeatMs, quality: g.renderer.features.name, size: g.renderer.internalSize,
       bots: g.bots.length, slots: g.inventory.map(w => w.id),
-      marks: g.perf.marks, frames, calls };
+      marks: g.perf.marks, frames, calls, ...(seed != null && { seed }), ...(gpu && { gpu }) };
   } finally {
     if (launchTimer !== undefined) clearInterval(launchTimer);
     if (heartbeat !== undefined) clearInterval(heartbeat);

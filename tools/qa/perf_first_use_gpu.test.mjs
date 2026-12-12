@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+import { Perf } from '../../src/render/Perf.js';
+import { GpuTimer } from '../../src/render/GpuTimer.js';
+
+const job = JSON.parse(readFileSync(new URL('./suites/perf_first_use_gpu_low.json', import.meta.url)));
+const script = readFileSync(new URL('../../' + job.scriptFile, import.meta.url), 'utf8');
+
+test('cold GPU samples count only complete windows, restore hooks and reject overlap', async () => {
+  for (const scenario of ['ok', 'nested', 'installed', 'control', 'hidden', 'absent', 'disjoint', 'slow', 'pending',
+    'busy', 'waiter', 'lost', 'throw', 'uncaptured']) {
+    let frame = -1, active, visibility, draws = 0, seeded, nested;
+    const sampled = [], math = Object.create(Math);
+    const gl = {
+      getExtension: () => scenario === 'absent' ? null : {},
+      isContextLost: () => scenario === 'lost' && frame === 1,
+      createQuery: () => ({}), beginQuery(_, q) { assert(!active); active = q; q.frame = frame; },
+      endQuery() { assert(active); active = null; },
+      getParameter: () => scenario === 'disjoint' && frame === 1,
+      QUERY_RESULT_AVAILABLE: 1, QUERY_RESULT: 2,
+      getQueryParameter(q, flag) {
+        if (flag === 1) return frame >= q.frame + 4 && !(scenario === 'slow' && frame < 24);
+        assert(frame >= q.frame + 4);
+        return q.frame < 24 ? 1e6 : 3e6;
+      },
+    };
+    const timer = new GpuTimer(gl), count = { calls: 0, triangles: 0 };
+    const world = {}, camera = {}, viewScene = {};
+    const r = {
+      getContext: () => gl, getRenderTarget: () => null,
+      info: { programs: [], memory: {}, render: count },
+      shadowMap: { enabled: true, needsUpdate: true, render() {
+        timer.push('shadow_map'); count.calls++; count.triangles += 40; timer.pop();
+      } },
+      renderBufferDirect() {},
+      render(scene) {
+        timer.push(scene === world ? 'world' : 'viewmodel');
+        if (scene === world) this.shadowMap.render([{}], scene, camera);
+        count.calls++; count.triangles += 30;
+        timer.pop();
+      },
+    };
+    const g = {
+      renderer: { features: {}, scene: world, camera, viewScene, renderer: r, gpuTimer: timer },
+      inventory: [], bots: [], settings: {}, player: {}, currentWeapon: {}, menu: { close() {} },
+      match: { start() { seeded = math.random(); } }, startMatch() { this.match.start(); },
+      pvs: { stats: { row: 7 } }, shadowCache: { bakes: 1, restoredPixels: 12 },
+      update() {
+        if (window.__qaSkipRender) return; // the eight settling updates
+        count.calls = count.triangles = 0;
+        draws++;
+        if (timer.on) sampled.push(frame);
+        r.render(world, camera);
+        if (scenario === 'throw' && frame === 1) { timer.push('viewmodel'); throw Error('draw failed'); }
+        r.render(viewScene, {});
+        timer.endFrame();
+      },
+    };
+    const perf = g.perf = new Perf(g);
+    if (scenario === 'installed') perf.install();
+    if (scenario === 'uncaptured') r.__perfWrapped = true; // stale wrapper must not leave a waiter
+    if (scenario === 'waiter') perf.capture();
+    if (scenario === 'busy') timer.enabled = true;
+    if (scenario === 'pending') timer.pending.push([]);
+    timer.sum = { earlier: 3 }; timer.framesDone = 1;
+    const prior = [g.update, g.match.start, r.render, r.renderBufferDirect, r.shadowMap.render, r.__perfWrapped,
+      perf.lastFrame, perf._waiters[0], timer.enabled, timer.pending.length, timer.sum];
+    const window = { __game: g, __qaSkipRender: true, __qa: {
+      god() {}, sim() {}, tap() {}, place() {}, releaseAll() {}, down() {},
+    } };
+    const context = {
+      window, Math: math, performance, document: { hidden: false, addEventListener(_, fn) { visibility = fn; },
+        removeEventListener() { visibility = null; } },
+      setInterval: () => 1, clearInterval() {}, requestAnimationFrame(fn) {
+        frame++;
+        if (scenario === 'hidden' && frame === 1) visibility();
+        if (scenario === 'nested' && frame === 12) {
+          assert(!timer.enabled && !timer.pending.length);
+          nested = assert.rejects(runInNewContext(script, context), /already active/);
+        }
+        fn();
+      },
+    };
+    runInNewContext(job.setup, context);
+    if (scenario === 'control') window.__qa.firstUse.gpuPasses = false;
+    const run = runInNewContext(script, context);
+    if (['busy', 'pending', 'waiter'].includes(scenario)) await assert.rejects(run, /already active/);
+    else if (scenario === 'lost') await assert.rejects(run, /Lost context/);
+    else if (scenario === 'throw') await assert.rejects(run, /draw failed/);
+    else if (scenario === 'uncaptured') await assert.rejects(run, /No frame/);
+    else {
+      const { frames, gpu, seed } = await run;
+      if (scenario === 'nested') await nested;
+      assert.equal(draws, 48); assert.equal(seed, 11245);
+      assert.equal(seeded, ((Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+      const expected = [0, 1, 2, 24, 25, 26];
+      assert.deepEqual(sampled, ['control', 'absent'].includes(scenario) ? [] : expected);
+      if (scenario === 'control') assert.equal(gpu, undefined);
+      else {
+        assert.deepEqual(Array.from(frames.filter(f => f.passCounts), f => f.i), expected);
+        assert.equal(frames[0].passCounts.world.tris, 30);
+        assert.equal(frames[0].passCounts.shadow.tris, 40);
+        assert.equal(frames[0].visibility.row, 7);
+        const [a, b] = gpu.windows;
+        const invalid = { absent: 'unavailable', disjoint: 'disjoint', slow: 'incomplete', hidden: 'hidden' }[scenario];
+        assert.equal(a.status, invalid || 'ok');
+        assert.equal(a.meanTotalMs, invalid ? null : 4);
+        assert.equal(b.meanTotalMs, scenario === 'absent' ? null : 12);
+        if (!invalid) assert.equal(a.meanPassMs.world, 2);
+      }
+    }
+    assert(!active && !visibility && !timer.cur && !timer.stack.length && !timer.passes.length);
+    assert(!Object.hasOwn(math, 'random'));
+    assert(!Object.hasOwn(window.__qa, '_firstUseRunning'));
+    assert.equal(timer.framesDone, 1);
+    const after = [g.update, g.match.start, r.render, r.renderBufferDirect, r.shadowMap.render, r.__perfWrapped,
+      perf.lastFrame, perf._waiters[0], timer.enabled, timer.pending.length, timer.sum];
+    assert(after.every((v, i) => v === prior[i]), scenario);
+  }
+});
