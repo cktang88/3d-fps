@@ -64,14 +64,18 @@ export class Navigation {
   // Narrow flights leave ~0.75 m between passing centres. Relax the
   // avoidance margin there, including the approach and upper landing.
   agentRadius(p) {
+    return this.narrowStairAt(p) ? 0.36 : 0.4;
+  }
+
+  narrowStairAt(p) {
     for (const s of this.narrowStairs) {
       const x = p.x - s.x, z = p.z - s.z;
       const along = x * s.dx + z * s.dz;
       if (along < -1.5 || along > s.run + 1.5 || Math.abs(x * s.dz - z * s.dx) > s.width / 2) continue;
       const floor = s.y + s.rise * Math.max(0, Math.min(1, along / s.run));
-      if (Math.abs(p.y - floor) < 0.6) return 0.36;
+      if (Math.abs(p.y - floor) < 0.6) return s;
     }
-    return 0.4;
+    return null;
   }
 
   build() {

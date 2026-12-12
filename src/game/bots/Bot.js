@@ -552,6 +552,29 @@ export class Bot {
     this.game.throwGrenade(this, from, to);
   }
 
+  // The player isn't in Detour's crowd. On a narrow stair, one occupied
+  // landing can leave less than two radii between the player and either rail.
+  _stairAvoidance(player) {
+    if (!player?.alive) return null;
+    const p = this.position, q = player.position;
+    const x = q.x - p.x, z = q.z - p.z;
+    if (Math.abs(q.y - p.y) > 1.2 || x * x + z * z >= 1.65 ** 2) return null;
+    const s = this.game.nav.narrowStairAt(q);
+    if (!s) return null;
+    // Use the flight direction even when the route turns after the landing.
+    const sign = this.moveTarget.y > s.y + s.rise / 2 ? 1 : -1;
+    const ahead = sign * (x * s.dx + z * s.dz);
+    if (ahead <= -0.4) return null;
+    const side = (q.x - s.x) * s.dz - (q.z - s.z) * s.dx;
+    // Allow for small floor corrections without switching lanes every frame.
+    if (Math.abs(side) < (this._moveMode === 'idle' ? 0.43 : 0.39)) return ahead > 0 ? STOP : null;
+    // Move into the open lane before passing the player.
+    const shift = -Math.sign(side) * 0.36 - ((p.x - s.x) * s.dz - (p.z - s.z) * s.dx);
+    const forward = sign * 1.8 * Math.max(0, 1 - 2.5 * Math.abs(shift));
+    const lateral = clamp(5 * shift, -1.8, 1.8);
+    return _v.set(s.dx * forward + s.dz * lateral, 0, s.dz * forward - s.dx * lateral);
+  }
+
   // ---------------- Update ----------------
   update(dt) {
     dt = dt > 0 ? Math.min(dt, 0.1) : 0;
@@ -798,10 +821,13 @@ export class Bot {
       if (Math.abs(this.agent.maxSpeed - maxSpeed) > 0.1 || Math.abs(this.agent.radius - radius) > 0.001) {
         this.agent.updateParameters({ maxSpeed, radius });
       }
+      const avoidance = !desiredVel && this.moveTarget && this._stairAvoidance(g.player);
+      const waiting = avoidance === STOP;
+      if (avoidance && !waiting) desiredVel = avoidance;
       if (desiredVel) {
         this.agent.requestMoveVelocity({ x: desiredVel.x, y: 0, z: desiredVel.z });
         this._moveMode = 'velocity';
-      } else if (this.moveTarget) {
+      } else if (this.moveTarget && !waiting) {
         this.repathTimer -= dt;
         if (this._moveMode !== 'path' || this.repathTimer <= 0 || this._lastTarget.distanceToSquared(this.moveTarget) > 1) {
           const t = g.nav.closest(this.moveTarget);
@@ -838,6 +864,13 @@ export class Bot {
           this.stuckTimer = 0;
         } else if (this.stuckTimer >= 2) {
           this.moveTarget = null;
+          // A player can stay on the only exit. Continue patrolling the deck
+          // after the usual timeout instead of repeatedly picking ground routes.
+          if (waiting && this.goal === 'patrol' && this.position.y >= g.player.position.y - 0.2) {
+            const deck = g.level.patrolPoints.find(p => Math.abs(p.y - this.position.y) < 0.4
+              && p.distanceToSquared(this.position) > 4 ** 2 && p.distanceToSquared(this.position) < 30 ** 2);
+            if (deck) this._startRoute(g.nav.closest(deck));
+          }
           this.stuckTimer = 0;
         }
       }
