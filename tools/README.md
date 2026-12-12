@@ -102,6 +102,16 @@ checks the skipped draw against an unculled image, then restores the full
 plume and verifies that removing it changes visible pixels.
 Use the within-pair differences because the initial columns vary across runs.
 
+For bot animation uploads, run
+`node tools/qa/submit.mjs perf tools/qa/suites/perf_bot_skins.json`.
+The fresh Medium page holds 15 animated opponents in the loading bay
+and renders six frames, including zoom. It compares every submitted
+skin and its most recent texture upload with the current bone matrices.
+Check `data.script` for the pass counts. On the optimized path,
+`repeated` and `duplicateBytes` should both be zero. To exercise the
+texture ring, add `"setup": "window.__qa.ring = true"` to a copy of
+the job. The verification copies buffers and is unsuitable for timing.
+
 For a physical GPU check, stop the software runner before starting
 `QA_BACKEND=native node tools/qa/runner.mjs` on a desktop with a display. This launches
 one headed worker with normal pacing. It leaves graphics selection to Chromium.

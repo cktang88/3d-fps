@@ -1,0 +1,11 @@
+{
+  "tag": "botSkins",
+  "match": false, "fresh": true, "w": 478, "h": 269,
+  "bootSettings": {
+    "quality": 1, "qualityAuto": false, "adaptiveQuality": false, "dynamicRes": false,
+    "upscaling": "balanced", "upscalingAuto": false, "botCount": 8,
+    "loadout": { "primary": "vss", "secondary": "p226", "attachments": {} }
+  },
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "scriptFile": "tools/qa/suites/perf_bot_skins.script.js"
+}
