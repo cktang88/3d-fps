@@ -192,6 +192,7 @@ export class Menu {
     this.el.inert = true;
     g.paused = true;
     const status = this.el.querySelector('#menuSub');
+    let launch;
     try {
       // Request mouse control within the button gesture, before awaiting any assets.
       if (!await g.input.lock()) {
@@ -199,8 +200,21 @@ export class Menu {
         return;
       }
       if (!['resume', 'inspect'].includes(act)) {
-        status.textContent = 'PREPARING MATCH…';
-        await g.startMatch(act);
+        status.textContent = 'PREPARING MATCH · ESC TO CANCEL';
+        launch = new AbortController();
+        const { signal } = launch;
+        const check = () => {
+          if (document.hidden || document.pointerLockElement !== g.canvas) launch.abort();
+        };
+        document.addEventListener('pointerlockchange', check, { signal });
+        document.addEventListener('visibilitychange', check, { signal });
+        addEventListener('pagehide', () => launch.abort(), { signal });
+        addEventListener('keydown', e => { if (e.key === 'Escape' || e.code === 'Escape') launch.abort(); }, { signal });
+        check();
+        const pending = g.startMatch(act, signal);
+        // On short screens the player may have scrolled past the cancel hint.
+        if (pending) status.scrollIntoView?.({ block: 'nearest' });
+        await pending;
       }
       // Esc can release the mouse while the match is still loading.
       if (document.pointerLockElement !== g.canvas) { this.open(true); return; }
@@ -208,10 +222,15 @@ export class Menu {
       this.close();
       g.paused = false;
     } catch (error) {
-      g.input.unlock();
-      status.textContent = 'MATCH FAILED TO LOAD · TRY AGAIN';
-      console.error(error);
+      if (document.pointerLockElement === g.canvas) g.input.unlock();
+      if (error?.name === 'AbortError') status.textContent = 'CANCELLED · SELECT MODE';
+      else if (error?.name === 'TimeoutError') status.textContent = 'STILL LOADING · CLICK TO RETRY';
+      else {
+        status.textContent = 'MATCH FAILED TO LOAD · TRY AGAIN';
+        console.error(error);
+      }
     } finally {
+      launch?.abort();
       this.el.inert = false;
       const retry = this.paused && act !== 'inspect' ? 'resume' : act;
       if (this.isOpen) this.el.querySelector(`[data-act="${retry}"]`)?.focus();

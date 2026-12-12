@@ -136,7 +136,10 @@ export async function runBenchmark(g, opts = {}) {
     timer.enabled = false;
     if (wasSkipping) window.__qaSkipRender = false;
     if (!g.started) {
-      await g.startMatch('tdm');
+      const launch = new AbortController();
+      cancelWait = () => launch.abort(hiddenError);
+      try { await g.startMatch('tdm', launch.signal); }
+      finally { cancelWait = null; }
       checkFrame();
       // Spawn sets the simulation position. Pose each new model there before the tour freezes bot updates.
       for (const b of g.bots || []) b.model?.update(0, b);

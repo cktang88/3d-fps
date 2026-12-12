@@ -199,9 +199,19 @@ export class Game {
   }
 
   _prepareRigs() {
-    return this._rigsLoading ??= this.gunModels.loadRest(Bot.modelKeys)
-      .then(() => this.charTemplate.prepareBotModels(Bot.modelKeys))
-      .then(() => { this._rigsReady = true; });
+    if (!this._rigsLoading) {
+      this._rigsLoading = Promise.resolve()
+        .then(() => this.gunModels.loadRest(Bot.modelKeys))
+        .then(() => this.charTemplate.prepareBotModels(Bot.modelKeys))
+        .then(() => { this._rigsReady = true; });
+      // Init starts preparation before any Play action is awaiting it. Handle
+      // a background failure and let the next attempt retry the shared work.
+      this._rigsLoading.catch(error => {
+        this._rigsLoading = null;
+        console.warn('Model preparation failed. Play will retry.', error);
+      });
+    }
+    return this._rigsLoading;
   }
 
   async loadSounds() {
@@ -390,11 +400,33 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ match
-  startMatch(modeKey) {
-    // A choice made in the menu may still be downloading once bot preparation
-    // completes. Apply it before spawning, without waiting for unused models.
-    const pending = this._rigsReady ? this._loadoutRequest?.ready : this._prepareRigs();
-    if (pending) return pending.then(() => this.startMatch(modeKey));
+  async _startWhenReady(modeKey, signal) {
+    // Bound the whole launch, including a choice made during bot preparation.
+    // Downloads remain shared so cancelling this attempt doesn't discard work.
+    let timer, abort;
+    const stop = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new DOMException('Match assets are still loading. Try again.', 'TimeoutError')), 30000);
+      abort = () => reject(signal.reason);
+      signal?.addEventListener('abort', abort, { once: true });
+    });
+    try {
+      if (!this._rigsReady) await Promise.race([this._prepareRigs(), stop]);
+      do {
+        if (this._loadoutRequest) await Promise.race([this._loadoutRequest.ready, stop]);
+        // Pointer lock loss is dispatched as a task. Give a queued Escape
+        // time to cancel before a download's microtasks can create the roster.
+        if (signal) await Promise.race([new Promise(resolve => setTimeout(resolve, 0)), stop]);
+      } while (this._loadoutRequest);
+      return this.startMatch(modeKey, signal);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+    }
+  }
+
+  startMatch(modeKey, signal) {
+    signal?.throwIfAborted();
+    if (!this._rigsReady || this._loadoutRequest) return this._startWhenReady(modeKey, signal);
     // Effects in flight still point at the old roster. Never resume their
     // timers in the next round, including after leaving through the menu.
     if (this.ballistics?.bullets) this.ballistics.bullets.length = 0;

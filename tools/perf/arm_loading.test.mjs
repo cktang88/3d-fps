@@ -5,6 +5,7 @@ import test from 'node:test';
 import { LoadingManager, Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { Assets } from '../../src/core/Assets.js';
 import { GunModels } from '../../src/game/weapons/GunModels.js';
 import { Bot } from '../../src/game/bots/Bot.js';
 import { ViewModel } from '../../src/game/weapons/ViewModel.js';
@@ -120,6 +121,45 @@ test('Play waits for bot models and the current choice, leaving unused downloads
   assert.equal(prepared, 1);
   assert.equal(calls.filter(k => k === 'fp_m1911').length, 1);
   assert.ok(models.has(ids));
+});
+
+test('cancelling Play mid-response keeps a single download for retry', { timeout: 10000 }, async t => {
+  const { g } = await inputFixture([]);
+  const assets = new Assets({ capabilities: { getMaxAnisotropy: () => 1 } }, { quality: 2 });
+  assets.manager.setURLModifier(path => new URL(path, 'https://game.test/').href);
+  assets.manager.addHandler(/\.webp$/i, { load: (_, done) => done(new Texture()) });
+  if (!globalThis.ProgressEvent) {
+    globalThis.ProgressEvent = Event; // Three's file reader emits progress events in the browser.
+    t.after(() => { delete globalThis.ProgressEvent; });
+  }
+  const bytes = await asset('models/fp/ak47.glb'), partial = Promise.withResolvers();
+  const fetch = globalThis.fetch;
+  let downloads = 0;
+  t.mock.method(globalThis, 'fetch', async req => {
+    if (String(req).startsWith('blob:')) return fetch(req);
+    assert.equal(req.url, 'https://game.test/assets/models/fp/ak47.glb');
+    downloads++;
+    return new Response(new ReadableStream({ start(controller) {
+      controller.enqueue(bytes.subarray(0, 4096));
+      partial.resolve(() => { controller.enqueue(bytes.subarray(4096)); controller.close(); });
+    } }), { headers: { 'Content-Length': String(bytes.length) } });
+  });
+  g.gunModels = Object.assign(new GunModels(assets), { manifest: ['ak47'], fp: {}, _fpLoading: {} });
+  g.charTemplate = { prepareBotModels() { assert.ok(g.gunModels.has(['ak47'])); } };
+  const starts = [];
+  g.hud.show = () => {};
+  g.match.start = key => starts.push(key);
+  const launch = new AbortController();
+  const first = g.startMatch('tdm', launch.signal);
+  const finish = await partial.promise;
+  launch.abort();
+  await assert.rejects(first, { name: 'AbortError' });
+  const retry = g.startMatch('ffa');
+  assert.deepEqual(starts, []);
+  finish();
+  await retry;
+  assert.deepEqual(starts, ['ffa']);
+  assert.equal(downloads, 1);
 });
 
 for (const [name, body, failed, poses] of [
