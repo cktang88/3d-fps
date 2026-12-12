@@ -51,3 +51,30 @@ test('resume safely skips uninitialized, running and closed contexts', async () 
     assert.equal(calls, 0, state);
   }
 });
+
+test('a stale unlock across sleep allows one bounded retry on a later gesture', async t => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const audio = new Audio(), requests = [];
+  audio.ctx = { state: 'interrupted', resume() {
+    const request = Promise.withResolvers();
+    requests.push(request);
+    return request.promise;
+  } };
+  const first = audio.resume();
+  now = 4999;
+  await audio.resume();
+  assert.equal(requests.length, 1);
+  now = 5000;
+  const second = audio.resume();
+  assert.equal(requests.length, 2);
+  now = 15000;
+  audio.resume();
+  assert.equal(requests.length, 2, 'two outstanding requests must block a third');
+  requests[0].reject(new Error('stale request'));
+  await first;
+  assert.equal(audio._resumePending, 1, 'a late rejection must not clear the newer retry');
+  audio.ctx.state = 'running';
+  requests[1].resolve();
+  await Promise.all([first, second]);
+});

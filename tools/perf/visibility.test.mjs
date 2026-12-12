@@ -92,9 +92,9 @@ test('a lost wake callback can be replaced without running a second animation lo
   globalThis.document = Object.assign(new EventTarget(), {
     hidden: false, getElementById: () => ({ querySelector: () => ({}), remove() {} }),
   });
-  let pointer;
+  let mouseDown;
   globalThis.addEventListener = (type, handler) => {
-    if (type === 'pointerdown') pointer = handler;
+    if (type === 'mousedown') mouseDown = handler;
     events.addEventListener(type, handler);
   };
   globalThis.requestAnimationFrame = cb => {
@@ -121,12 +121,12 @@ test('a lost wake callback can be replaced without running a second animation lo
     cb(now += 16);
   };
   const audio = window.__game.audio = { running: false, resume: t.mock.fn() };
-  pointer({ isTrusted: false });
-  pointer({ isTrusted: true, repeat: true });
+  mouseDown({ isTrusted: false });
+  mouseDown({ isTrusted: true, repeat: true });
   assert.equal(audio.resume.mock.callCount(), 0);
-  pointer({ isTrusted: true });
+  mouseDown({ isTrusted: true });
   audio.running = true;
-  pointer({ isTrusted: true });
+  mouseDown({ isTrusted: true });
   assert.equal(audio.resume.mock.callCount(), 1);
   assert.equal(id, 1, 'audio recovery must not restart a responsive loop');
   const old = pending.get(0);

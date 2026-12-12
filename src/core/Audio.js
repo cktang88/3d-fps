@@ -9,6 +9,7 @@ import * as THREE from 'three';
 export class Audio {
   constructor(volume = 0.8) {
     this.ctx = null;
+    this._resumePending = 0;
     this.buffers = new Map();
     this._rings = new Map();
     this._pendingActions = new Map();
@@ -85,14 +86,18 @@ export class Audio {
 
   async resume() {
     const state = this.ctx?.state;
-    if (this._resuming || (state !== 'suspended' && state !== 'interrupted')) return;
-    this._resuming = true;
+    if (state !== 'suspended' && state !== 'interrupted') return;
+    // A browser may leave resume pending across a system interruption. Give
+    // a later gesture one more chance without queueing a request per input.
+    if (this._resumePending >= 2 || (this._resumePending && performance.now() < this._retryResumeAt)) return;
+    this._resumePending++;
+    this._retryResumeAt = performance.now() + 5000;
     try {
       await this.ctx.resume();
     } catch {
       // Keep gameplay available and allow another gesture to retry.
     } finally {
-      this._resuming = false;
+      this._resumePending--;
     }
   }
 

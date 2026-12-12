@@ -1,0 +1,9 @@
+{
+  "tag": "audioSuspend",
+  "match": false, "fresh": true, "w": 478, "h": 269,
+  "bootSettings": {
+    "quality": 0, "qualityAuto": false, "adaptiveQuality": false, "dynamicRes": false,
+    "upscaling": "off", "upscalingAuto": false, "renderScale": 1, "volume": 0
+  },
+  "scriptFile": "tools/qa/suites/perf_audio_suspend.script.js"
+}

@@ -146,11 +146,12 @@ async function boot() {
     last = null;
     schedule();
   };
+  const retryAudio = event => {
+    if (event.isTrusted && !event.repeat && !document.hidden && !recovery.blocked &&
+        game.started && !game.paused && !game.audio?.running) game.audio?.resume?.();
+  };
   const retryFrame = event => {
-    if (event.repeat || document.hidden || recovery.blocked) return;
-    // System interruptions can stop audio while the game retains pointer lock.
-    if (event.isTrusted && game.started && !game.paused && !game.audio?.running) game.audio?.resume?.();
-    if (performance.now() - lastCallback < 5000) return;
+    if (event.repeat || document.hidden || recovery.blocked || performance.now() - lastCallback < 5000) return;
     if (!game._benchRunning) return retry();
     // Do not reorder an ordinary slow benchmark sample. A request made
     // behind the game can only get ahead of it if its callback was lost.
@@ -162,6 +163,9 @@ async function boot() {
       if (pending === check.pending && !document.hidden && !recovery.blocked && !recovery.retrying) retry();
     });
   };
+  // A second button pressed while holding the first only fires mousedown.
+  addEventListener('mousedown', retryAudio);
+  addEventListener('keydown', retryAudio);
   addEventListener('keydown', retryFrame);
   addEventListener('pointerdown', retryFrame);
   schedule();
