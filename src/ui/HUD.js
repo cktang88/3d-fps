@@ -77,7 +77,25 @@ export class HUD {
       <div id="bloodVignette"></div>
       <div id="deathfx"></div>
       <div id="flashbang"></div>
-      <div id="scope"><div class="lens"></div><div class="h"></div><div class="v"></div><div class="mils"></div><div class="center"></div><div class="zoomlbl"></div><div class="breath"><i></i></div></div>
+      <div id="scope">
+        <svg class="lens" viewBox="-400 -400 800 800" aria-hidden="true">
+          <defs>
+            <linearGradient id="scopeEdge" x2="80%" y2="100%">
+              <stop stop-color="#adc5d2" stop-opacity=".5"/>
+              <stop offset=".32" stop-color="#486678" stop-opacity=".18"/>
+              <stop offset=".68" stop-color="#182227" stop-opacity="0"/>
+              <stop offset="1" stop-color="#91aaa6" stop-opacity=".28"/>
+            </linearGradient>
+          </defs>
+          <circle r="396" fill="none" stroke="url(#scopeEdge)" stroke-width="3"/>
+          <circle r="388" fill="none" stroke="#030609" stroke-width="4"/>
+          <path fill="currentColor" d="M-389 -3H-166L-143 0 -166 3H-389Z M389 -3H166L143 0 166 3H389Z M-3 332V166L0 143 3 166V332Z"/>
+          <path fill="none" stroke="currentColor" stroke-width="1.15" vector-effect="non-scaling-stroke"
+            d="M-166 0H-11M11 0H166M0 -387V-11M0 11V166 M-92 -5V5M-48 -3V3M48 -3V3M92 -5V5M-3 48H3M-5 92H5"/>
+        </svg>
+        <i class="center"></i>
+        <div class="readout"><span class="zoomlbl"></span><span class="breath"><i></i></span></div>
+      </div>
       <div id="damage"></div>
       <div id="minimap">
         <div class="ground" style="position:absolute;inset:0;will-change:transform">
@@ -157,13 +175,6 @@ export class HUD {
     };
     // Health bar ticks (every 25 hp).
     $('#health .ticks', r).innerHTML = '<i></i><i></i><i></i>';
-    // Hitmarker arms.
-    // Mil-dots.
-    const mils = $('#scope .mils', r);
-    for (let i = -4; i <= 4; i++) if (i) {
-      mils.appendChild(h(`<i style="left:${i * 4.5}vh;top:0"></i>`));
-      mils.appendChild(h(`<i style="top:${i * 4.5}vh;left:0"></i>`));
-    }
     // Compass strip: numbers every 15°, cardinals bold; minor ticks drawn by CSS gradient.
     const dirs = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
     this.compassPxPerDeg = 3.2;
@@ -378,6 +389,22 @@ export class HUD {
     if (this.el.inspect.hidden !== hidden) this.el.inspect.hidden = hidden;
   }
 
+  _updateScope() {
+    const { player, currentWeapon: w, breath } = this.game;
+    const visible = !!(player.alive && w?.stats.overlay && w.adsT > 0.8);
+    if (this._scopeOn !== visible) {
+      this._scopeOn = visible;
+      this.el.scope.classList.toggle('on', visible);
+    }
+    if (!visible) return;
+
+    // Complete the fade when the first-person model leaves the screen.
+    const t = Math.min(1, (w.adsT - 0.8) / 0.12);
+    this._set(this.el.scope, 'so', 'opacity', (t * t * (3 - 2 * t)).toFixed(3));
+    this._set(this.el.scopeZoom, 'zl', 'text', `${w.zoom()}×`);
+    this._set(this.el.breath, 'br', 'transform', `scaleX(${(breath ?? 1).toFixed(3)})`);
+  }
+
   // ---------------------------------------------------------------- per frame
   update(dt) {
     const g = this.game, p = g.player, w = g.currentWeapon;
@@ -494,14 +521,7 @@ export class HUD {
       wd.el.style.opacity = (Math.min(1, wd.t / 0.6) * wd.k).toFixed(2);
     }
 
-    // Scope overlay.
-    const scoped = w && w.stats.overlay && w.adsT > 0.85;
-    this.el.scope.classList.toggle('on', !!scoped);
-    if (scoped) {
-      this.el.scope.style.opacity = Math.min(1, (w.adsT - 0.85) / 0.15);
-      this._set(this.el.scopeZoom, 'zl', 'text', `${w.zoom()}×`);
-      this.el.breath.style.width = `${(g.breath ?? 1) * 100}%`;
-    }
+    this._updateScope();
 
     // Compass + heading.
     if (!this._cwOk) { const cw = $('#compass', this.root).clientWidth; if (cw) { this.compassW = cw; this._cwOk = true; } }
