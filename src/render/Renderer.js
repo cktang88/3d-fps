@@ -176,13 +176,13 @@ export const QUALITY_PRESETS = [
 const PR_CAP = [0.75, 1, 1.5, 2];
 const SUN_RADIUS = 18;
 const SUN_DISTANCE = 900;
-const RESOLUTION_WINDOW_MS = 700;
+const RESOLUTION_WINDOW_MS = 700, STALL_MS = 250;
 
 // Ignore a one-off stall, but don't mistake a sustained 2–4 fps for a series
 // of tab suspends. Count another stall after <500 ms of healthy frames, capped
 // at one resolution window. Measure *between* stalls, excluding their duration.
 export function frameSampleMs(sampler, now, ms) {
-  if (ms <= 250) return ms;
+  if (ms <= STALL_MS) return ms;
   const previousEnd = sampler._stallEnd;
   sampler._stallEnd = now;
   return previousEnd !== undefined && now - ms - previousEnd < 500 ? Math.min(ms, RESOLUTION_WINDOW_MS) : 0;
@@ -840,6 +840,9 @@ export class Renderer {
       return;
     }
     const frameMs = now - this._drLast;
+    // Two consecutive stalls can otherwise rebuild large render targets
+    // several times while the graphics queue is already saturated.
+    const consecutiveStalls = frameMs > STALL_MS && this._stallEnd === this._drLast;
     this._drLast = now;
     // A single long gap can skew an entire 700 ms mean. Restart the window
     // before counting it, without treating the pause as headroom for a probe.
@@ -870,7 +873,7 @@ export class Renderer {
         this._drHoldUntil = now + this._drBackoff;
         this._drBackoff = Math.min(60000, this._drBackoff * 2);
         this._drLastUp = -1e9;
-      } else sc = Math.max(floor, sc - (ms > 40 ? 0.15 : 0.08));
+      } else sc = consecutiveStalls ? floor : Math.max(floor, sc - (ms > 40 ? 0.15 : 0.08));
       this._drOkSince = now;
     } else if (ms <= 17.6) {
       if (now > this._drHoldUntil) this._drCeil = 2;

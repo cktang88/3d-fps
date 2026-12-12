@@ -319,6 +319,42 @@ test('high-DPI output stays within the texture limit in either orientation', () 
   }
 });
 
+test('repeated severe stalls skip intermediate render target reallocations', t => {
+  let now = 500;
+  t.mock.method(performance, 'now', () => now);
+  for (const [quality, upscaling, dpr] of [[1, 'balanced', 1], [2, 'quality', 1.5], [3, 'off', 1]]) {
+    const { engine: r, writes, internal } = fixture({ quality, upscaling }, 1920, 1080);
+    devicePixelRatio = dpr;
+    r.resize();
+    const start = writes.length;
+    internal.length = 0;
+    const tick = ms => { now += ms; r._updateDynRes(); };
+    // Rounded opening callback intervals from a paced Medium replay.
+    for (const ms of [0, 100, 20, 753]) tick(ms);
+    assert.equal(r.dynScale, 1, 'one long gap should not resize');
+    tick(3491);
+    assert.equal(r.dynScale, r._dynFloor);
+    for (const ms of [3277, 709, 1823, 725, 557]) tick(ms);
+    assert.equal(internal.length, 1, upscaling);
+    assert.equal(writes.length, start, 'keep the output surface stable');
+    for (let i = 0; i < 240; i++) tick(16);
+    assert.ok(r.dynScale > r._dynFloor, 'recover after smooth play');
+  }
+});
+
+test('separated stalls and manual scaling bypass the emergency resolution cut', t => {
+  let now = 500;
+  t.mock.method(performance, 'now', () => now);
+  for (const dynamicRes of [true, false]) {
+    const { engine: r } = fixture({ dynamicRes });
+    for (const ms of [0, 800, ...(dynamicRes ? [16] : []), 800]) {
+      now += ms;
+      r._updateDynRes();
+    }
+    assert.equal(r.dynScale, dynamicRes ? 0.85 : 1);
+  }
+});
+
 test('sustained visible stalls still reduce resolution and automatic quality', t => {
   let now = 100;
   t.mock.method(performance, 'now', () => now);
