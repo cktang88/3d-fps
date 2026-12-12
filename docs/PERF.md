@@ -281,8 +281,8 @@ profiling targets. A pass timer excludes some composer operations, including dep
 Both runs used SwiftShader, 320×180 native pixels, 11 bots frozen in the same poses and two
 fixed cameras looking toward and away from the sun. Each build contributed 48 measured frames,
 12 per view in each order. The harness warms shaders, then drains each batch with one pixel read.
-It preserves the build's light-probe cadence. The candidate avoids a redundant capture while the
-previous cube is being processed. All 18 validity checks passed in each order. These samples measure
+The reference rendered 12 probe faces per run and the candidate rendered six. Each build kept its
+own cooldown and readback behavior. All 18 validity checks passed in each order. These samples measure
 rendering in a shared software browser. They cannot establish a sustained frame rate on a hardware GPU,
 live simulation cost or a precise speedup over an entire match.
 
@@ -291,6 +291,10 @@ To repeat, build the reference including its own assets in an isolated checkout,
 changing the working tree or starting heavy parallel tasks until both jobs finish.
 
 ```sh
+# Start one worker in a separate terminal if the shared runner is not already active.
+QA_WORKERS=1 QA_BACKEND=swiftshader node tools/qa/runner.mjs
+
+# Submit in sequence from the project root.
 node tools/qa/submit.mjs compare tools/qa/suites/perf_compare.json
 node tools/qa/submit.mjs compare tools/qa/suites/perf_compare_reverse.json
 ```
@@ -304,8 +308,10 @@ combining results. The two jobs above were `1797035223570_compare_fixedABRoster`
 - `node tools/qa/prop_lod.mjs` checks the projected simplification error and seams. For all eligible
   instances at 100 m, 31 batches reduce the total from 323,297 to 137,096 triangles. This is a distance
   fixture. Actual frames contain a mix of detail levels.
-- `perf_shadowrect.json` verifies the restored shadow texture against the full-copy path. The isolated
-  High shadow test reduced restored texels from 16.78 million to 2.68 million in the measured scene.
+- `perf_shadowrect.json` compares the cached shadow map to a full redraw at identical poses.
+  Nine cases produced zero differing texels in 119,537,664 comparisons. On an earlier depot layout,
+  `perf_shadowrestore.json` separately measured the High preset with 24 draws and 77,708 triangles
+  in both paths. The partial restore copied 2,683,792 texels compared with 16,777,216 for the full map.
 - `view_pass.json` checks native and output-resolution first-person composition, direct sunlight and
   switching back to Low. The in-game draw counter now includes offscreen work and displays the last
   completed frame.
