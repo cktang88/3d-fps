@@ -14,16 +14,19 @@ test('hidden depot batches skip submission and return with any visible instance'
   const check = n => {
     assert.equal(batch.intersectsFrustum(view), n > 0);
     assert.equal(batch.intersectsFrustum(away), false);
+    if (!n) return; // No draw callback when Three rejects the batch.
     batch.onBeforeRender({}, null, camera, batch.geometry, material);
     assert.equal(batch._multiDrawCount, n);
   };
   check(2);
-  batch.setVisibleAt(0, false);
-  check(1);
   batch.setVisibleAt(1, false);
+  check(1);
+  assert.equal(batch._indirectTexture.image.data[0], 0);
+  batch.setVisibleAt(0, false);
   check(0);
   batch.setVisibleAt(1, true);
   check(1);
+  assert.equal(batch._indirectTexture.image.data[0], 1);
   batch.setVisibleAt(0, true);
   check(2);
 });
