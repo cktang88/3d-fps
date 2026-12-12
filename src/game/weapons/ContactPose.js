@@ -70,9 +70,9 @@ export function alignContact(rig, p, q, reach, pull, back, travel, fade = 0) {
     target.copy(pose.offset);
     target.x -= 8 * (1 - pull) * mm;
   }
-  // A switch can freeze the hand at the end of its stroke just before the
-  // return starts. Leave that hold on the same arc as the following frame.
-  const unwind = (back > 0 || (fade > 0 && pull === 1)) && rig.stats.id === 'rpk' && !rig.fp.variant;
+  // Once the raised glove crosses the optic, a switch needs the curved
+  // return even if the motion freezes before the end of the stroke.
+  const unwind = (back > 0 || (fade > 0 && pull >= 0.4)) && rig.stats.id === 'rpk' && !rig.fp.variant;
   // Advance the complete return curve. A straight blend cuts through the model.
   if (unwind) back += (1 - back) * fade;
   p.lerp(target, reach).lerp(rig.fp.homeL.p, back);
@@ -111,7 +111,14 @@ export function alignContact(rig, p, q, reach, pull, back, travel, fade = 0) {
       // Bring the fingers up from underneath on the final approach to the
       // resting grip. The extra drop peaks about 50 mm below the return arc.
       p.y -= mm * 1750 * k * back ** 12;
-      if (unwind) p.x -= mm * 1400 * (1 + fade) * k * k * back ** 5;
+      if (unwind) {
+        // A shortened return needs more clearance above the optic and
+        // outside the prop. Both corrections vanish at the resting grip.
+        const lift = mm * fade * k ** 3;
+        if (optic === 'reddot' || optic === 'acog') p.x += lift * 100 * pull * pull;
+        p.y += lift * 150;
+        p.x -= mm * 1400 * (1 + 1.5 * fade) * k * k * back ** 5;
+      }
     }
     // Move the high reach and its prop together so the sleeve clears
     // the left edge without pulling the fingertips off the mesh.
