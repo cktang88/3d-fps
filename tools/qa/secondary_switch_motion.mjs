@@ -38,8 +38,23 @@ assert.equal(g.slot, 1);
 assert.equal(view.rig, prepared, 'slot switch rebuilt the rig');
 assert.equal(view.rig.root.parent, view.holder);
 assert.equal(equips, 2);
+assert.ok(prepared.root.visible, 'the live slot changed without presenting its first pose');
 
+// A resize can redraw the paused backdrop immediately after changing the selection.
+g.paused = true;
+g.match.state = 'live';
 loadout.secondary = 'm1911';
-g.applyLoadoutChange();
+await g.applyLoadoutChange();
 assert.equal(prepared.aim.reticle.parent, null, 'old reticle left on the camera');
 assert.equal(checkPrepared().weapon.id, 'm1911');
+window.__qaSkipRender = false;
+g.renderer.renderer.info.reset = () => {};
+const visible = [];
+g.renderer.render = () => visible.push(view.holder.visible && view.rig.root.visible);
+g.renderer.internalSize = { w: 960, h: 540 };
+g.update(1 / 60);
+g.renderer.internalSize = { w: 800, h: 450 };
+g.update(1 / 60);
+g.paused = false;
+g.update(1 / 60);
+assert.deepEqual(visible, [false, false, true], 'draw a replacement only after its first pose');

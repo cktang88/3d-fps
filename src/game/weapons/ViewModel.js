@@ -856,6 +856,7 @@ export class ViewModel {
       if (this.rig.aim.reticle) this.rig.aim.reticle.visible = false;
     }
     this.rig = rig;
+    rig.root.visible = false; // A paused resize can draw before the first pose update.
     this.holder.add(rig.root);
     this.flash.reset();
     rig.root.add(this.flash);
