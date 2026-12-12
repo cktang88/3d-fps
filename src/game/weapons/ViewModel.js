@@ -579,8 +579,9 @@ export class ViewModel {
       p.fromBufferAttribute(position, i).applyMatrix4(model).sub(center);
       const r = Math.hypot(p.x, p.y);
       if (r <= radius * 1.05 || p.z <= -radius) continue;
-      const taper = 0.69 * smoothstep(clamp(1 + p.z / radius, 0, 1));
-      const scale = 1 - taper * (1 - 1.05 * radius / r);
+      // Limit compression through the bevel so adjacent faces keep their winding.
+      const taper = smoothstep(clamp(1 + p.z / radius, 0, 1));
+      const scale = 1 - taper * Math.min(0.28, 0.78 * (1 - 1.05 * radius / r));
       p.x *= scale; p.y *= scale;
       p.add(center).applyMatrix4(inverse);
       position.setXYZ(i, p.x, p.y, p.z);

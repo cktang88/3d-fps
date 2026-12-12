@@ -1,6 +1,6 @@
 // node tools/qa/carry_framing_motion.mjs
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { Triangle, Vector3 } from 'three';
 import { inputFixture } from './input_fixture.mjs';
 import { GunModels } from '../../src/game/weapons/GunModels.js';
 import { PRIMARY_LIST, SECONDARY_LIST } from '../../src/game/weapons/WeaponDefs.js';
@@ -39,7 +39,8 @@ equip(ids.indexOf('vss'));
 settle();
 const rig = view.rig, lens = rig.aim.lens;
 const rim = rig.gun.getObjectByName('Body_11');
-assert(rim.geometry !== view.models.src.vss.getObjectByName('Body_11').geometry);
+const source = view.models.src.vss.getObjectByName('Body_11').geometry;
+assert(rim.geometry !== source);
 assert(rig.owned.has(rim.geometry));
 const p = new Vector3();
 for (let i = 0; i < lens.geometry.attributes.position.count; i++) {
@@ -60,3 +61,16 @@ function projectedWidth(mesh) {
 const ratio = projectedWidth(rim) / projectedWidth(lens);
 assert(ratio > 1 && ratio < 1.65, 'rim width relative to the visible image ' + ratio);
 console.log('Checked', ids.length, 'rest and zoom poses. VSS rim to image ratio', ratio.toFixed(2));
+
+// Preserve the folds in the original UV-mapped rubber, including the
+// little triangles at the bevel where the taper changes most quickly.
+const tri = new Triangle(), original = new Vector3(), changed = new Vector3();
+function normal(geo, i, target) {
+  const indices = geo.index.array;
+  return tri.setFromAttributeAndIndices(geo.attributes.position,
+    indices[i], indices[i + 1], indices[i + 2]).getNormal(target);
+}
+for (let i = 0; i < source.index.count; i += 3) {
+  normal(source, i, original);
+  if (original.lengthSq()) assert(original.dot(normal(rim.geometry, i, changed)) > 0, 'rim face folded over at ' + i);
+}
