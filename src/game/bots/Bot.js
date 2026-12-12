@@ -755,22 +755,24 @@ export class Bot {
       const offset = (q.x - x) * nz - (q.z - z) * nx;
       const lateral = v.x * nz - v.z * nx;
       const crossing = this.game.nav.portalAgent && (distance < -depth || side < 0.65);
-      // On a narrow approach the player can turn across the follower
-      // before it has room to back up. Create that room while the player
-      // is still walking straight past the lead.
-      const narrow = side >= 2 * MOVE.radius && side < 0.75 && Math.abs(offset) < 0.1
-        && Math.abs(lateral) < 0.1 && v.x * nx + v.z * nz < -1;
+      // Predict where the player will pass the waiting spot. A small
+      // angle can still carry them down the center of the lane.
+      const retreat = 3.5, turnOffset = 0.14;
+      const centered = Math.abs(offset) < turnOffset && Math.abs(lateral) < 0.35;
+      const forward = -(v.x * nx + v.z * nz);
+      const narrow = centered && side >= 2 * MOVE.radius && side < 0.75 && forward > 1
+        && Math.abs(offset + lateral * (retreat - distance) / forward) < turnOffset;
       backUp = narrow && distance > 0.55 && distance < 1.75;
       const late = distance >= 1.75 && distance < -depth && side >= 0.65 && side > offset + MOVE.radius;
       const entering = late && (narrow || (lateral > 0.1 && offset >= 0))
         && (crossing || -depth - distance > 2 * MOVE.radius);
-      const turn = distance > 0 && (distance < 1.35 || crossing) && offset + 0.15 * lateral > 0.14;
+      const turn = distance > 0 && (distance < 1.35 || crossing) && offset + 0.15 * lateral > turnOffset;
       // Keep going around the stopped player after the crossing starts.
-      const passing = crossing && distance >= 1.75 && Math.abs(offset) < 0.1;
+      const passing = crossing && distance >= 1.75 && centered;
       if (turn || entering || passing) {
         this.game.nav.steerLocally(this.agent, player);
         // A fixed waiting spot can point straight through a stopped player.
-        if (late) waitDepth = v.lengthSq() < 1 ? Math.max(3.5, distance + 2 * MOVE.radius) : 3.5;
+        if (late) waitDepth = v.lengthSq() < 1 ? Math.max(retreat, distance + 2 * MOVE.radius) : retreat;
         // Allow an open lane to stay wide instead of turning into the player.
         if (!late || side < 0.83 || this.velocity.x * nz - this.velocity.z * nx < 0) {
           speed = clamp(5 * (-0.83 - side), -3, 3);

@@ -32,13 +32,15 @@ const round = x => Math.round(x * 1e4) / 1e4;
 const failures = [];
 const random = Math.random;
 
-function replay({ hz, forward, side, start, sideLength, backLength, pair = false, sign = -1, watch = false }, shift, mode, initialSeed = 777) {
+function replay(command, shift, mode, initialSeed = 777) {
+  const { hz, forward, side, start, sideLength, backLength, pair = false, sign = -1, watch = false,
+    offsetX = 0, yawOffset = 0 } = command;
   const door = checkIn(pair ? 3.4 : 0);
   assert(door);
   const patrol = mode !== 'fixed';
   const seconds = watch ? 18 : patrol ? 14 : 7;
   const dt = 1 / hz, hold = Math.round(2.5 * hz);
-  const label = (pair ? 'upstairs pair ' : '') + mode + ' direction ' + sign + ' seed ' + initialSeed + ' ' + hz + ' Hz ' + (shift === null ? 'straight' : side + ' shift ' + shift);
+  const label = (pair ? 'upstairs pair ' : '') + mode + ' direction ' + sign + ' seed ' + initialSeed + ' ' + hz + ' Hz ' + (yawOffset ? 'yaw ' + yawOffset + ' ' : offsetX ? 'X ' + offsetX + ' ' : '') + (shift === null ? 'straight' : side + ' shift ' + shift);
   let seed = initialSeed;
   setRandomSeed(seed);
   Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -48,7 +50,9 @@ function replay({ hz, forward, side, start, sideLength, backLength, pair = false
   const dx = sign * door.nx, dz = sign * door.nz;
   const at = n => new Vector3(door.x + n * dx, door.y0 + 0.05, door.z + n * dz);
   const yaw = Math.atan2(-dx, -dz);
-  player.spawn(at(0), yaw);
+  const spawn = at(0);
+  spawn.x += offsetX;
+  player.spawn(spawn, yaw + yawOffset);
   game.bots = [];
   game.actors = [player];
   for (let i = 0; i < hz / 2; i++) {
@@ -175,6 +179,13 @@ try {
   // A later turn means the player can stop across the waiting position
   // beside the desk. The follower needs room to turn around them.
   replay({ hz: 30, forward: 22, side: 'KeyD', start: 13, sideLength: 4, backLength: 0 }, 0, 'fixed');
+  // A small change in heading or starting position still puts the player
+  // on course for the follower. A wider diagonal already clears the queue.
+  const angled = { hz: 30, forward: 22, side: 'KeyD', start: 13, sideLength: 4, backLength: 0 };
+  replay({ ...angled, yawOffset: 0.025 }, 0, 'fixed');
+  replay({ ...angled, start: 15, offsetX: -0.1 }, 0, 'fixed');
+  replay({ ...angled, yawOffset: -0.025 }, null, 'fixed');
+  replay({ ...angled, start: 16, yawOffset: 0.07 }, 0, 'fixed');
   // The player can turn into the rear bot before the crowd has space
   // to react. Start each turn on an integer tick after the initial hold.
   for (const shift of [-1, 0, 1]) {
@@ -201,4 +212,4 @@ try {
   Math.random = random;
 }
 assert.deepEqual(failures, []);
-console.log('52 doorway checks passed with fixed routes and patrols at 30, 50, 60, 75 and 120 Hz.');
+console.log('56 doorway checks passed with fixed routes and patrols at 30, 50, 60, 75 and 120 Hz.');
