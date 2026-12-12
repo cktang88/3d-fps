@@ -141,6 +141,11 @@ try {
   const counter = level.doors.find(d => d.y0 === 0 && d.z === 38 && Math.abs(d.x + 1.55) < 0.01);
   check(counter, -1, 120, 'walk', false, 777);
   check(counter, -1, 160, 'walk', false, 5213);
+  // One follower can still straddle the sill after its center crosses.
+  const upper = level.doors.find(d => d.y0 === 3.4 && d.z === 38 && Math.abs(d.x + 1.55) < 0.01);
+  check(upper, -1, 30, 'walk', false, 777);
+  check(upper, -1, 160, 'walk', false, 5213);
+  check(upper, -1, 160, 'gone', false, 5213);
   // A quick release must still let a moving follower step aside.
   check(brief, 1, 60, 'gone', true);
   // One follower can catch its still-moving leader in the opening
@@ -155,4 +160,4 @@ try {
   for (const cancel of ['peer', 'turn', 'retreat']) check(crossing, 1, 60, 'gone', false, 777, cancel);
   for (const mode of ['removed', 'turn', 'retreat', 'respawn', 'stopped']) check(doors[0], 1, 60, mode);
 } finally { Math.random = random; }
-console.log('42 four-bot doorway replays and 8 queue transitions passed.');
+console.log('45 four-bot doorway replays and 8 queue transitions passed.');

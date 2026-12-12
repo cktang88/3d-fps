@@ -636,9 +636,14 @@ export class Bot {
         || this.game.nav.crowd.getAgent(b.agent.agentIndex) !== b.agent) continue;
       if (!yielding) {
         const q = b.position;
-        if ((q.x - x) * nx + (q.z - z) * nz <= 0 || q.distanceToSquared(p) >= 1.6 ** 2
-          || b.velocity.lengthSq() > 0.35 ** 2) continue;
-        this._rearUntil = this.time + 1;
+        const peerDepth = (q.x - x) * nx + (q.z - z) * nz;
+        // The peer can stall with its capsule still straddling the sill.
+        // Only count it when it is ahead and on the other side of the lane.
+        if (peerDepth <= 0 && (peerDepth <= -b.agent.radius || peerDepth <= depth
+          || ((q.x - x) * nz - (q.z - z) * nx) * side >= 0)) continue;
+        if (q.distanceToSquared(p) >= 1.6 ** 2 || b.velocity.lengthSq() > 0.35 ** 2) continue;
+        // A peer already over the center only needs a short step to pass.
+        this._rearUntil = this.time + (peerDepth <= 0 ? 0.35 : 1);
       }
       const back = clamp(4 * (-1.1 - depth), -2.1, 0);
       const aside = clamp(4 * (1.05 - side), -2.1, 2.1);
