@@ -9,7 +9,8 @@ import { applyShellGrip } from './ShellPose.js';
 import { composeDelta } from './FPAnims.js';
 import { RIFLE_TAC, rifleEmptyKeys, SEAT_E, TPL_SEAT, BOLT_PHASE, PISTOL_TAC, PISTOL_EMPTY, PISTOL_PHASE, INSPECT_RIFLE, INSPECT_PISTOL, sampleKeys, phase } from './ReloadChoreo.js';
 import { Spring, Spring3, damp, clamp, DEG, smoothstep, easeInOutSine, rand } from '../../core/MathUtil.js';
-import { muzzleFlashAtlas, muzzleSideTex, reticleTex, glowTex } from '../../render/ProcTex.js';
+import { reticleTex, glowTex } from '../../render/ProcTex.js';
+import { FlashBurst } from '../../render/FlashBurst.js';
 import { Impulse } from './Impulse.js';
 import { PlayerBody } from '../PlayerBody.js';
 
@@ -153,11 +154,10 @@ export class ViewModel {
     this.bobT = 0;
     this.slideBlend = 0;
     this.time = 0;
-    this.flashT = 0;
     this.mantleBlend = 0;
     this.hidden = false;
 
-    this._buildFlash();
+    this.flash = new FlashBurst(this.viewCam);
     this._buildLighting();
     this._buildAnimatedArms();
     this._buildScopeRT();
@@ -201,9 +201,7 @@ export class ViewModel {
     this.vmLocal = [0, 1].map(() => { const l = new THREE.PointLight(0xffffff, 0, 0, 2); s.add(l); return l; });
     // Small emissive accents (red-dot / laser spill onto the housing).
     this.vmAccent = new THREE.PointLight(0xff2a1a, 0, 0.08, 2);
-    this.vmFill = new THREE.PointLight(0xffb070, 0, 3, 2); // muzzle flash light on the gun
-    this.viewCam.add(this.vmFill, this.vmAccent);
-    this.vmFill.position.set(0.2, -0.1, -0.9);
+    this.viewCam.add(this.vmAccent);
     s.add(this.vmSun, this.vmSunTarget, this.vmHemi, this.vmProbe, this.vmRim);
     // Local light probe (Medium+): a 32 px cube rendered one face per frame at the eye, read back
     // asynchronously into L0/L1 spherical harmonics (world space; rotated into view space per frame).
@@ -230,33 +228,6 @@ export class ViewModel {
       this.probeLum = 0; this.probeLumRef = 0.05;
     }
     this._lightCache = []; this._lightScanT = 0; this._occ = new Map();
-  }
-
-  _buildFlash() {
-    const atlas = muzzleFlashAtlas();
-    const side = muzzleSideTex();
-    const mat = (tex, c) => new THREE.MeshBasicMaterial({
-      map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, toneMapped: false,
-      color: c, side: THREE.DoubleSide, fog: false,
-    });
-    this.flash = new THREE.Group();
-    // Front star: a camera-facing card a touch ahead of the crown so the device never occludes it.
-    const front = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), mat(atlas, new THREE.Color(3.4, 2.7, 2.0)));
-    front.geometry.attributes.uv.array.forEach((v, i, arr) => (arr[i] = v * 0.5));
-    front.position.z = -0.025;
-    this.flashFront = front;
-    // Side cones: three cards rotated about the bore, each starting at the crown and extending forward.
-    const coneGeo = new THREE.PlaneGeometry(0.42, 0.2);
-    coneGeo.translate(0.21, 0, 0); coneGeo.rotateY(Math.PI / 2); // +x → −z (down range)
-    this.flashCones = [];
-    for (let i = 0; i < 3; i++) {
-      const c = new THREE.Mesh(coneGeo, mat(side, new THREE.Color(2.6, 1.9, 1.3)));
-      c.rotation.z = (i / 3) * Math.PI;
-      this.flash.add(c); this.flashCones.push(c);
-    }
-    this.flash.add(front);
-    this.flash.traverse((o) => { o.renderOrder = 20; o.frustumCulled = false; });
-    this.flash.visible = false;
   }
 
   _buildAnimatedArms() {
@@ -740,6 +711,7 @@ export class ViewModel {
     }
     this.rig = rig;
     this.holder.add(rig.root);
+    this.flash.reset();
     rig.root.add(this.flash);
     rig.root.add(this.beam);
     if (this.reloadArms) {
@@ -772,18 +744,8 @@ export class ViewModel {
     this.push.add(scale * (1 - this.adsBlend * 0.42) * (rig.sidearm ? 1.5 : 1.85));
     this.drift.add(side * k);
     if (!s.suppressed) {
-      this.flashT = 0.05;
-      this.flashSpin = Math.random() * Math.PI * 2;
-      this.flashLen = 0.75 + Math.random() * 0.5;
-      const f = (Math.random() * 4) | 0;
-      const uv = this.flashFront.geometry.attributes.uv;
-      const ox = (f % 2) * 0.5, oy = Math.floor(f / 2) * 0.5;
-      uv.setXY(0, ox, oy); uv.setXY(1, ox + 0.5, oy); uv.setXY(2, ox, oy + 0.5); uv.setXY(3, ox + 0.5, oy + 0.5);
-      uv.needsUpdate = true;
-      // Flash hiders still flash visibly in first person (they trim the fireball, not remove it).
-      const fl = Math.max(0.55, Math.min(1.5, s.flash ?? 1));
-      const sc = (rig.sidearm ? 0.75 : 1) * (0.85 + Math.random() * 0.35) * fl * (s.pellets > 1 ? 1.35 : 1);
-      this.flash.scale.setScalar(sc / rig.scale);
+      const fl = clamp(s.flash ?? 1, 0.55, 1.5);
+      this.flash.start(fl * (rig.sidearm ? 0.75 : 1) * (s.pellets > 1 ? 1.35 : 1));
     }
     // Slide / bolt carrier cycles (pistol slides run longer so every shot reads: fast back, slower return).
     if (rig.charging && (rig.sidearm || s.closedBolt)) this.slideT = rig.sidearm ? 0.11 : 0.06;
@@ -1168,22 +1130,8 @@ export class ViewModel {
     }
 
     // ---- Muzzle flash ----
-    this.flashT -= dt;
-    this.flash.visible = this.flashT > 0 && !this.hidden;
-    if (this.flash.visible) {
-      const mp = rig.muzzle.getWorldPosition(_v);
-      this.flash.position.copy(mp.applyMatrix4(_m.copy(rig.root.matrixWorld).invert()));
-      // Bloom out then collapse over the ~3 frames it lives; star always faces the eye.
-      const life = clamp(this.flashT / 0.05, 0, 1);
-      const k = Math.sin(Math.min(1, (1 - life) * 1.6 + 0.25) * Math.PI) * 0.6 + 0.4;
-      this.flashFront.scale.setScalar(k);
-      for (const c of this.flashCones) c.scale.set(1, k, this.flashLen * (0.7 + 0.3 * k));
-      this.flash.rotation.z = this.flashSpin;
-      rig.root.getWorldQuaternion(_q).multiply(_q2.setFromEuler(this.flash.rotation)).invert();
-      this.flashFront.quaternion.copy(_q).multiply(this.viewCam.getWorldQuaternion(_q2));
-      this.flashFront.rotateZ(this.flashSpin);
-      this.vmFill.intensity = 6;
-    } else this.vmFill.intensity = 0;
+    this.hidden = !!(rig.aim.overlay && w.adsT > 0.92);
+    this.flash.update(dt, rig.muzzle, adsE, this.hidden);
 
     // ---- Optic reticle / scope ----
     this._updateOptic(rig, ctx, dt);
@@ -1192,7 +1140,6 @@ export class ViewModel {
     this._updateLaser(rig, w, ctx);
 
     // Hide viewmodel when overlay scope is fully up.
-    this.hidden = !!(rig.aim.overlay && w.adsT > 0.92);
     rig.root.visible = !this.hidden;
 
     // Lighting: match world sun exposure at the eye (shadowed => dim).
@@ -2009,13 +1956,14 @@ export class ViewModel {
       g.renderer.scene.traverse((o) => {
         // (LightPool's physical lights mirror the logical ones: skip them to avoid double lighting — perf)
         if (o.isLight && !o.userData.lightPool) o.layers.enable(PROBE_LAYER); // three filters lights by camera layers
-        if ((o.isPointLight || o.isSpotLight) && !o.userData.vmIgnore) list.push(o);
+        if ((o.isPointLight || o.isSpotLight) && !o.userData.lightPool) list.push(o);
       });
       this._lightCache = list;
     }
     const cands = [];
     for (const L of this._lightCache) {
-      if (!L.visible || L.intensity <= 0 || !L.parent) continue;
+      // A pooled light can switch between world-only and mirrored bursts between scans.
+      if (!L.visible || L.intensity <= 0 || !L.parent || L.userData.vmIgnore) continue;
       L.getWorldPosition(_v);
       const d2 = Math.max(0.25, _v.distanceToSquared(eye));
       if (L.distance > 0 && d2 > L.distance * L.distance) continue;

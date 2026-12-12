@@ -381,12 +381,14 @@ export class Effects {
     this.nextLight = 0;
   }
 
-  flashLight(pos, intensity = 30, dur = 0.06, color = 0xffaa55, range = 9) {
+  flashLight(pos, intensity = 30, dur = 0.06, { color = 0xffaa55, range = 9, worldOnly = false } = {}) {
     const L = this.lights[this.nextLight];
     this.nextLight = (this.nextLight + 1) % this.lights.length;
     L.light.position.copy(pos);
     L.light.color.set(color);
     L.light.distance = range;
+    // The local player already gets a camera-space fill. Reset on every slot reuse.
+    L.light.userData.vmIgnore = worldOnly;
     L.life = 0; L.max = dur; L.intensity = intensity;
     L.light.intensity = intensity;
   }
@@ -486,12 +488,12 @@ export class Effects {
     if (surface === 'metal' || surface === 'concrete' || surface === 'brick') {
       this.flashes.spawn({ x: p.x + n.x * 0.03, y: p.y + n.y * 0.03, z: p.z + n.z * 0.03, life: 0.045, size0: surface === 'metal' ? 0.16 : 0.1, size1: 0.05, color: surface === 'metal' ? [3, 2.4, 1.6] : [1.4, 1.2, 1] });
     }
-    if (surface === 'metal') this.flashLight(_o.copy(p).addScaledVector(n, 0.1), 3, 0.04, 0xffbb66, 2);
+    if (surface === 'metal') this.flashLight(_o.copy(p).addScaledVector(n, 0.1), 3, 0.04, { color: 0xffbb66, range: 2 });
   }
 
   explosion(pos) {
     const floor = this._floorAt(pos);
-    this.flashLight(_o.copy(pos).setY(pos.y + 0.6), 520, 0.3, 0xff8a3a, 28);
+    this.flashLight(_o.copy(pos).setY(pos.y + 0.6), 520, 0.3, { color: 0xff8a3a, range: 28 });
     // Core flash.
     this.flashes.spawn({ x: pos.x, y: pos.y + 0.5, z: pos.z, life: 0.12, size0: 3.2, size1: 4.5, color: [4, 3, 2] });
     // Fireball: fast-expanding, short-lived additive puffs.

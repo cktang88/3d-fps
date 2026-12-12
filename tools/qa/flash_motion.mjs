@@ -1,0 +1,97 @@
+// node tools/qa/flash_motion.mjs
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { Effects } from '../../src/render/Effects.js';
+import { muzzleFlashAtlas, muzzleSideTex } from '../../src/render/ProcTex.js';
+import { inputFixture } from './input_fixture.mjs';
+
+// No DOM, GPU or image fixtures needed. Inspect exactly what the renderer uploads.
+const start = performance.now();
+const atlas = muzzleFlashAtlas(), strip = muzzleSideTex();
+const bakeMs = performance.now() - start;
+assert.equal(muzzleFlashAtlas(), atlas);
+assert.equal(muzzleSideTex(), strip);
+const bytes = atlas.image.data.byteLength + strip.image.data.byteLength;
+assert(bytes < 1024 * 1024);
+for (const map of [atlas, strip]) {
+  assert(map.generateMipmaps);
+  const { data, width, height } = map.image;
+  const n = map === atlas ? 2 : 1, w = width / n, h = height / n;
+  for (let tile = 0; tile < n * n; tile++) {
+    const ox = tile % n * w, oy = Math.floor(tile / n) * h;
+    let hot = 0, faint = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = 4 * (ox + x + (oy + y) * width);
+      const power = data[p] * data[p + 3] / 255 ** 2;
+      if (!x || !y || x === w - 1 || y === h - 1) assert.equal(power, 0, 'visible card seam');
+      if (power > 0.7) hot++;
+      if (power > 0.01 && power < 0.3) faint++;
+    }
+    assert(hot > 0 && hot < w * h * 0.03 && faint > hot * 7, 'missing wisps or oversized core');
+  }
+}
+
+const { g, equip } = await inputFixture(['m4', 'vss']);
+const view = g.viewmodel, burst = view.flash;
+equip();
+for (let i = 0; i < 90; i++) g.update(1 / 60);
+const anchor = view.rig.muzzle;
+assert.equal(burst.children.length, 2);
+for (const mesh of burst.children) {
+  assert.equal(mesh.material.side, THREE.FrontSide);
+  assert(mesh.material.depthTest && !mesh.material.depthWrite);
+}
+const position = new THREE.Vector3(), forward = new THREE.Vector3(), normal = new THREE.Vector3();
+const results = [];
+for (const hz of [30, 60, 90, 120, 144, 240]) {
+  const dt = 1 / hz;
+  view.onFire();
+  const uv = burst.front.geometry.attributes.uv;
+  const version = uv.version;
+  let total = 0, previous = Infinity, frames = 0;
+  for (let i = 0; i < Math.ceil(0.08 * hz); i++) {
+    g.update(dt);
+    if (!burst.visible) break;
+    const tint = burst.front.material.uniforms.tint.value;
+    assert(tint.w > 0 && tint.w < previous, 'pulse brightened during fade');
+    assert.equal(version, uv.version, 'texture jumped mid-burst');
+    assert(burst.fill.intensity > 0 && burst.fill.intensity < 0.25);
+    assert(burst.getWorldPosition(position).distanceTo(anchor.getWorldPosition(normal)) < 1e-6);
+    assert(burst.front.getWorldDirection(normal).dot(view.viewCam.getWorldDirection(forward)) < -0.99999);
+    previous = tint.w;
+    total += dt * tint.w;
+    frames++;
+  }
+  assert(frames && !burst.visible && burst.fill.intensity === 0);
+  assert(Math.abs(total - 0.05 / 3) < 0.00002, hz + ' Hz exposure drift');
+  results.push(hz + ' Hz ' + (total * 1000).toFixed(2) + ' ms');
+}
+
+burst.start(1);
+burst.update(1 / 60, anchor, 1, false);
+assert(burst.visible && burst.front.material.uniforms.tint.value.w < 0.4);
+burst.update(0, anchor, 1, true);
+assert(!burst.visible && !burst.fill.intensity);
+view.onFire();
+g.update(1 / 60);
+assert(burst.visible);
+equip(1);
+assert(!burst.visible && !burst.fill.intensity, 'burst followed the incoming rig');
+view.onFire();
+g.update(1 / 60);
+assert(!burst.visible && !burst.fill.intensity, 'unexpected flash on a suppressed effect');
+
+// Reuse the very same pooled light between mirror scans. A world-only flash
+// must not double the fill or stop subsequent nonlocal effects being mirrored.
+const light = new THREE.PointLight();
+g.renderer.scene.add(light);
+const pool = { nextLight: 0, lights: [{ light }], flashLight: Effects.prototype.flashLight };
+const origin = g.renderer.camera.position;
+pool.flashLight(origin, 2, 0.05, { worldOnly: true });
+view._mirrorLocalLights(origin, 1 / 60);
+assert.equal(view.vmLocal[0].intensity, 0);
+pool.flashLight(origin, 2);
+view._mirrorLocalLights(origin, 1 / 60);
+assert(view.vmLocal[0].intensity > 0);
+console.log('Integrated flash exposure', results.join(', '));
+console.log('Cached textures', bytes / 1024, 'KiB before mipmaps, baked in', bakeMs.toFixed(1), 'ms');

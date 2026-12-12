@@ -555,7 +555,7 @@ export class Game {
       else this.audio.gunshot({ ...s.sound, volume: 0.35, mech: 0.6 }, null);
     } else this.audio.gunshot(s.sound, null);
     // World muzzle light (lights up the surroundings).
-    if (!s.suppressed) this.effects.flashLight(muzzleW.clone().addScaledVector(fwd, 0.3), 18, 0.05);
+    if (!s.suppressed) this.effects.flashLight(muzzleW.clone().addScaledVector(fwd, 0.3), 18, 0.05, { worldOnly: true });
     if (!s.tube && !(s.modes[0] === 'bolt')) this._ejectShell(false, 0.012);
     p.lastFiredTime = this.time;
     this.player.lastFiredTime = this.time;

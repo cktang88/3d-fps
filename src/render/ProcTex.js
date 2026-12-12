@@ -38,51 +38,70 @@ const tex = (c, srgb = true) => {
   return t;
 };
 
-/** 2x2 atlas of muzzle flash shapes (front view star bursts), additive. */
-export function muzzleFlashAtlas() {
-  const S = 256, [c, g] = canvas(S * 2);
-  for (let k = 0; k < 4; k++) {
-    const ox = (k % 2) * S + S / 2, oy = Math.floor(k / 2) * S + S / 2;
-    g.save();
-    g.translate(ox, oy);
-    g.globalCompositeOperation = 'lighter';
-    const prongs = 4 + k;
-    for (let i = 0; i < prongs; i++) {
-      const a = (i / prongs) * Math.PI * 2 + k * 0.4 + Math.random() * 0.3;
-      const len = S * (0.32 + Math.random() * 0.16);
-      g.save(); g.rotate(a);
-      const gr = g.createLinearGradient(0, 0, len, 0);
-      gr.addColorStop(0, 'rgba(255,240,200,1)');
-      gr.addColorStop(0.4, 'rgba(255,170,60,0.8)');
-      gr.addColorStop(1, 'rgba(255,90,10,0)');
-      g.fillStyle = gr;
-      g.beginPath(); g.moveTo(0, -S * 0.05); g.quadraticCurveTo(len * 0.5, -S * 0.03, len, 0); g.quadraticCurveTo(len * 0.5, S * 0.03, 0, S * 0.05); g.fill();
-      g.restore();
-    }
-    const rg = g.createRadialGradient(0, 0, 0, 0, 0, S * 0.22);
-    rg.addColorStop(0, 'rgba(255,255,240,1)');
-    rg.addColorStop(0.35, 'rgba(255,210,120,0.9)');
-    rg.addColorStop(1, 'rgba(255,120,20,0)');
-    g.fillStyle = rg; g.beginPath(); g.arc(0, 0, S * 0.22, 0, Math.PI * 2); g.fill();
-    g.restore();
+/** Bake a linear RGBA texture once for both scenes. Split radiance across RGB
+ * and alpha to keep the dim fringes smooth after 8-bit quantisation. */
+function flashTexture(width, height, sample) {
+  const pixels = new Uint8Array(width * height * 4);
+  for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const heat = Math.min(1, Math.max(0, sample(x + 0.5, y + 0.5)));
+    // Hot white folds fade through straw and amber into a very soft copper veil.
+    const k = Math.sqrt(heat);
+    pixels[i++] = Math.round(255 * k);
+    pixels[i++] = Math.round(k * (29 + 216 * k));
+    pixels[i++] = Math.round(k * (4 + 217 * heat * heat));
+    pixels[i++] = Math.round(255 * k);
   }
-  return tex(c);
+  const t = new THREE.DataTexture(pixels, width, height);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
 }
 
-/** Side-view flash (elongated cone) for the third-person / side planes. */
+let flashAtlas, flashSide;
+
+/** Four distinct turbulent plumes. Sample the noise along diverging flow lines so
+ * the finer filaments follow the core, with no regular spokes or radial outline. */
+export function muzzleFlashAtlas() {
+  if (flashAtlas) return flashAtlas;
+  const size = 192, noise = makeNoise(41);
+  flashAtlas = flashTexture(2 * size, 2 * size, (u, v) => {
+    const seed = 23 * (Math.floor(u / size) + 2 * Math.floor(v / size));
+    const x = (u % size) * 2 / size - 1, y = (v % size) * 2 / size - 1;
+    const r = Math.sqrt(x * x + y * y);
+    if (r >= 0.97) return 0;
+    const eddy = noise(5 * x + seed, 5 * y + 6.7, 5) - 0.48;
+    const flow = 4 / (0.13 + r);
+    const jet = noise(x * flow + seed - y * eddy, y * flow + 9 + x * eddy, 4);
+    const curl = noise(x * 13 + seed + eddy, y * 13 - eddy, 3);
+    const plume = Math.max(0, 1.75 * jet + 0.70 * eddy + curl * 0.5 - 0.54);
+    const d = r / (0.115 + 0.30 * plume * plume);
+    const core = Math.exp(-r * r * 55) * (0.64 + 1.1 * eddy);
+    const tongues = Math.exp(-d * d - r * 1.8) * (0.20 + curl * 0.94);
+    const filament = Math.max(0, noise(x * flow * 3, y * flow * 3 + seed, 3) - 0.56);
+    const sparks = 7 * filament * filament * Math.exp(-2.8 * r) * (0.08 + plume * plume);
+    const halo = 0.065 * Math.exp(-r * 4.3);
+    return (core + tongues + sparks + halo) * Math.min(1, (0.97 - r) * 4);
+  });
+  return flashAtlas;
+}
+
+/** Longitudinal billow. The flow broadens and breaks up as it travels. */
 export function muzzleSideTex() {
-  const W = 256, H = 128, [c, g] = canvas(W, H);
-  g.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 6; i++) {
-    const len = W * (0.55 + Math.random() * 0.4), w = H * (0.12 + Math.random() * 0.15);
-    const gr = g.createLinearGradient(0, 0, len, 0);
-    gr.addColorStop(0, 'rgba(255,245,210,0.9)');
-    gr.addColorStop(0.3, 'rgba(255,170,60,0.6)');
-    gr.addColorStop(1, 'rgba(255,80,0,0)');
-    g.fillStyle = gr;
-    g.beginPath(); g.moveTo(0, H / 2 - w * 0.3); g.quadraticCurveTo(len * 0.4, H / 2 - w, len, H / 2 + (Math.random() - 0.5) * w); g.quadraticCurveTo(len * 0.4, H / 2 + w, 0, H / 2 + w * 0.3); g.fill();
-  }
-  return tex(c);
+  if (flashSide) return flashSide;
+  const noise = makeNoise(28);
+  flashSide = flashTexture(256, 128, (u, v) => {
+    const x = (u - 0.5) / 255, y = (v - 0.5) * 2 / 127 - 1;
+    const eddy = noise(x * 6, y * 3 + 3.5, 5) - 0.48;
+    const flow = y / (0.105 + 0.44 * x) + 1.6 * eddy;
+    const curl = noise(11 * x + eddy, flow * 5 + 6, 4);
+    const d = flow / Math.max(0.1, 0.45 + curl + eddy);
+    const hot = Math.exp(-d * d - 4.4 * x) * (0.6 + curl * 1.6);
+    const haze = 0.12 * Math.exp(-flow * flow * 0.5 - 2 * x);
+    return (hot + haze) * Math.min(1, x * 48, (1 - x) * 3, (1 - Math.abs(y)) * 6);
+  });
+  return flashSide;
 }
 
 /** 4x4 atlas of smoke puffs (alpha). */
