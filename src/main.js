@@ -12,6 +12,11 @@ const loading = document.getElementById('loading');
 const bar = loading.querySelector('.bar i');
 const msg = loading.querySelector('.msg');
 const TIPS = [
+  'Hold M to check the three lanes and upper floors on the depot map.',
+  'In Depot Control, the clock stops while both teams are in the courtyard ring.',
+  'Take the east yard ramps to cross above the containers, or slip underneath.',
+  'Press Z to go prone. Press C to rise to a crouch.',
+  'Move toward an open window and press Space to vault the sill.',
   'Double-tap Shift to tactical sprint, then press C to slide.',
   'Press Space at a waist-high wall to vault without losing speed.',
   'Wood, plaster and thin metal can be shot through. Concrete cannot.',

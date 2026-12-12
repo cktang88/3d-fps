@@ -5,8 +5,9 @@ A tactical first-person shooter that runs in the browser: **three.js r186** rend
 **AMD FSR 1** upscaler.
 
 ```bash
-npm install
+npm ci
 npm run dev      # http://localhost:5173
+npm test         # movement, routing, visibility, animation and asset checks on Node 24
 npm run build    # static build in dist/
 ```
 
@@ -41,12 +42,12 @@ npm run build    # static build in dist/
 
 ## Features
 
-- **Map**: *Ironline Depot*, an abandoned industrial compound at the edge of a live war zone: warehouse with catwalks
-  and racks, two-storey office, container yard, western ruins and guard tower, central courtyard. Stormy golden hour
-  after rain, with distant artillery, flares, smoke columns, burning wrecks, drizzle, lightning and helicopter
-  fly-bys.
+- **[Ironline Depot](docs/depot-routes.svg)** has three main routes through the warehouse, the open courtyard
+  and the two-storey office. Cross between them via the western ruins or the eastern yard. Take the ramps over
+  the containers or pass underneath. Hold **M** for the route map, current heading and upper floors.
+  Rain, smoke columns and low evening sunlight carry through the compound.
 - **Movement** (Source-style accel/friction): walk, sprint, **tactical sprint** (double-tap Shift, limited stamina),
-  crouch, **slide** (crouch while sprinting), jump, **vault** over low cover, **mantle** onto ledges (also from the
+  crouch, prone, **slide** (crouch while sprinting), jump, **vault** over low cover, **mantle** onto ledges (also from the
   air), lean Q/E, slow walk (Alt, silent), fall damage. **Full-body awareness**: your own legs and shadow
   (`PlayerBody.js`).
 - **Camera feel**: eased recoil kick, trauma-based shake, head bob from mocap-derived curves (`CamCurves.js`), landing
@@ -75,8 +76,9 @@ npm run build    # static build in dist/
   cover, reload, grenade), difficulty-based aim (reaction time, tightening aim error, recoil control), strafing,
   navmesh pathing with crowd avoidance. Animated soldiers with layered upper/lower-body animation, mocap
   locomotion with foot locking, aim IK and procedural deaths. Four difficulties, 1–8 bots per team.
-- **Modes**: Team Deathmatch (first to 50) and Free-For-All (first to 25), 10-minute limit, line-of-sight-aware
-  spawns, kill feed, score tally, medals, UAV killstreak at 4, scoreboard, XP and levels, end-of-match summary.
+- **Modes** include Team Deathmatch (first to 50), Free-For-All (first to 25), and Depot Control (first team to hold the
+  courtyard for 45 uncontested seconds). Line-of-sight-aware spawns, kill feed, score tally, medals, UAV killstreak
+  at 4, scoreboard, XP and levels, and an end-of-match summary.
 - **HUD**: ammo / fire mode, health bar with streak pips, stamina, compass with pings, rotating minimap (UAV reveals
   enemies), dynamic crosshair (colour selectable), hitmarkers, damage direction arcs, grenade cook timer, scope overlay
   with breath bar, death card with killer health and killer cam, optional FPS counter (shows internal render scale).
@@ -99,6 +101,8 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
 | Shift | Sprint · double-tap: tactical sprint · hold while scoped: hold breath |
 | Space | Jump · vault · mantle |
 | C / Ctrl | Crouch (toggle; *Hold to crouch* in Settings) · while sprinting: slide |
+| Z | Toggle prone · C rises to a crouch, Space or forward sprint gets up when clear |
+| W + Space near an open window | Vault over the sill in either direction |
 | Alt | Slow walk (silent) |
 | Q / E | Lean left / right |
 | R | Reload |
@@ -108,6 +112,7 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
 | G | Frag grenade (hold to cook, release to throw) |
 | I | Inspect weapon |
 | L | Toggle laser (with the Tac Laser fitted) |
+| M | Depot map and objective status (hold) |
 | Tab | Scoreboard (hold) |
 | Esc | Pause menu |
 | T | Gunsmith (while dead) |
@@ -235,6 +240,8 @@ rig, the legacy arms still load at boot):
   hanging_industrial_lamp, mounted_fluorescent_lights, modular_industrial_pipes_01, wooden_crate_02, cement_bag,
   rusted_wheel_rim_01, WetFloorSign_01, barrel_stove (simplified, WebP via gltf-transform). Also shipped but not
   currently placed: rollershutter_door, street_lamp_02.
+- The warehouse Bay 07 shutter (`models/props/bay_shutter/bay_shutter.glb`) uses original geometry and procedural
+  enamel, zinc, rust and rubber maps. Rebuild it with `blender -b --factory-startup -P tools/blender/build_bay_shutter.py`.
 - Surface textures (`textures/`), all CC0, re-encoded to WebP (AO baked into colour where present):
   ambientCG (https://ambientcg.com) Asphalt031, Bricks097, Concrete034, Concrete047A, Concrete048, Fabric083,
   Facade018A, Facade020A, Fence006, Ground110, Leaking003, Metal046B, Metal055A, Metal063, MetalWalkway013,
