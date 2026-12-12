@@ -693,12 +693,24 @@ const wrapPi = (a) => THREE.MathUtils.euclideanModulo(a + Math.PI, 2 * Math.PI) 
 const GAIT_KEYS = ['walk', 'run', 'sprint', 'crouchWalk'];
 const PLAYER_POSE_KEYS = ['jump', 'jumpStart', 'jumpLand', 'slide'];
 
+// The secondary cameras and the main color pass share one set of bot
+// transforms. Only reuse during explicit draws, never during simulation,
+// hit tests or the intermediate bone updates inside a new pose.
+class BotRoot extends THREE.Group {
+  updateMatrixWorld(force) {
+    const frame = this.parent?._botDrawFrame;
+    if (frame !== undefined && frame === this._drawFrame) return;
+    super.updateMatrixWorld(force);
+    this._drawFrame = frame;
+  }
+}
+
 export class Character {
   constructor(tpl, team, player = false) {
     this.tpl = tpl;
     this.team = team;
     this.player = player;
-    this.root = new THREE.Group();
+    this.root = player ? new THREE.Group() : new BotRoot();
     this.root.rotation.order = 'YXZ';
     // Pivot at the feet: used for whole-body topples on death.
     this.pivot = new THREE.Group();
@@ -1109,6 +1121,7 @@ export class Character {
 
   /** Can also be called on reveal, after the camera moves but before drawing the bot. */
   updatePose(bot) {
+    this.root._drawFrame = undefined; // a reveal can resample between camera passes
     const wasHidden = this._hidden;
     const interval = this._lodInterval(bot);
     if (this._hidden && !wasHidden) {

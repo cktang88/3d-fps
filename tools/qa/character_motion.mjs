@@ -182,14 +182,37 @@ function reveal(hz) {
   game.bots = [bot];
   ch.onSpawn(bot);
   const culler = new BotOcclusion(game);
-  let blocked = false;
+  const scene = game.renderer.scene;
+  scene.add(ch.root);
+  let blocked = false, passes = 0, frame = 0;
+  const update = ch.pivot.updateMatrixWorld;
+  ch.pivot.updateMatrixWorld = function(force) {
+    passes++;
+    update.call(this, force);
+  };
   culler._blocked = () => blocked; // deterministic wall, preserving the real hide/reveal timing
   function tick() {
     bot.position.addScaledVector(bot.velocity, dt);
     bot.head.copy(bot.position).y += 1.6;
     ch.update(dt, bot);
+    // Model a secondary camera, a possible reveal and the main draw.
+    const draw = () => {
+      scene._botDrawFrame = frame;
+      try { scene.updateMatrixWorld(); }
+      finally { scene._botDrawFrame = undefined; }
+    };
+    frame++;
+    passes = 0;
+    draw();
+    assert.equal(passes, 1, 'new frame skipped its first pose');
+    const hidden = ch._hidden;
     culler.update();
+    passes = 0;
+    draw();
+    assert.equal(passes, Number(hidden && !ch._hidden), 'only resample a revealed pose');
+    const before = ch.bones.rFoot.matrixWorld.clone();
     ch.root.updateMatrixWorld(true);
+    assert(ch.bones.rFoot.matrixWorld.equals(before), 'cached foot stale on reveal');
   }
   const feet = () => ['lFoot', 'rFoot', 'lToe', 'rToe'].map((k) => pos(ch, k));
   for (let i = 0; i < hz; i++) tick();

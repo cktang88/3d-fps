@@ -1094,7 +1094,10 @@ export class Game {
     const lobby = !this.started && this.paused && !this._benchRunning && this.menu?.isOpen && this.menu.page !== 'end';
     this.fpcam.update(dt, p, this.currentWeapon, this.mode.range?.minHalfWidth, lobby);
     this.renderer.camera.updateMatrixWorld();
-    this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: m, fpcam: this.fpcam });
+    const scene = this.renderer.scene;
+    if (scene) scene._botDrawFrame = this.frame;
+    try { this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: m, fpcam: this.fpcam }); }
+    finally { if (scene) scene._botDrawFrame = undefined; }
     this.viewmodel.holder.visible = p.alive && this.started;
     timing?.stage('cameraAndHands');
     this.audio.updateListener(this.renderer.camera);
@@ -1129,7 +1132,11 @@ export class Game {
       this.renderer.resetFrameTiming?.();
       this._homeSize = null;
     }
-    if (!window.__qaSkipRender) this.renderer.render(dt, lowHealth, this.viewmodel.holder.visible);
+    if (!window.__qaSkipRender) {
+      if (scene) scene._botDrawFrame = this.frame;
+      try { this.renderer.render(dt, lowHealth, this.viewmodel.holder.visible); }
+      finally { if (scene) scene._botDrawFrame = undefined; }
+    }
     if (backdrop) {
       this._homeSize = this.renderer.internalSize;
       this._homeTime = this.time;
