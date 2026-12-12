@@ -105,3 +105,25 @@ for (const hz of [60, 240]) for (const empty of [true, false]) for (const progre
   const grip = rig.fp.homeL.p.clone().add(rig.fp.object.position).add(rig.fpLeft);
   assert(rig.root.worldToLocal(at(ik.ctrl)).distanceTo(grip) < 0.0001, 'missed resting grip');
 }
+
+// Respawning on the same rig must discard the previous life’s hand pose.
+{
+  const w = equip(), rig = view.rig;
+  const tick = n => { for (let i = 0; i < n; i++) g.update(dt); };
+  tick(60);
+  w.ammo = 0;
+  assert(w.reload());
+  tick(Math.floor(60 * w.stateDur * 0.32));
+  g.player.alive = false;
+  g.respawnTimer = 1;
+  tick(1);
+  assert(view.reloading && rig.fpA0 && !view.holder.visible);
+  g.match.pickSpawn = () => ({ pos: new Vector3(0, 0.03, 0), yaw: 0 });
+  g.hud.prompt = () => {};
+  g.spawnPlayer();
+  tick(1);
+  assert(view.rig === rig && view.holder.visible && w.state === 'equip');
+  assert(!view.reloading && !rig.fpA0, 'same-slot respawn resumed the previous clip');
+  const grip = rig.fp.homeL.p.clone().add(rig.fp.object.position).add(rig.fpLeft);
+  assert(rig.root.worldToLocal(at(rig.fp.ik.L.ctrl)).distanceTo(grip) < 0.0001, 'stale hand on respawn');
+}

@@ -396,6 +396,7 @@ export class Game {
     this.grenades = 2;
     this.slot = 0;
     this.currentWeapon = this.inventory[0];
+    if (this.viewmodel.reloading) this.viewmodel.endReload();
     this.viewmodel.setWeapon(this.currentWeapon);
     this.currentWeapon.equip();
     this.deathInfo = null;
