@@ -28,10 +28,11 @@ const SURF = {
  * optional velocity-stretched rendering (sparks).
  */
 class ParticleSystem {
-  constructor(scene, { max = 1500, texture, atlas = 1, blending = THREE.NormalBlending, stretch = false, lit = false, depthWrite = false, softness = 0 }) {
+  constructor(scene, { max = 1500, texture, atlas = 1, blending = THREE.NormalBlending, stretch = false, lit = false, depthWrite = false, pulse = false }) {
     this.max = max;
     this.count = 0;
     this.atlas = atlas;
+    this.pulse = pulse;
     this.p = new Float32Array(max * 3);
     this.v = new Float32Array(max * 3);
     this.life = new Float32Array(max);
@@ -155,9 +156,13 @@ class ParticleSystem {
 
   update(dt, groundY = null) {
     let n = this.count;
+    // Short flashes contribute through their last partial frame. Larger
+    // time jumps than the game's frame cap are fast-forwards.
+    const pulse = this.pulse && dt > 0 && dt <= 0.1;
     for (let i = 0; i < n; i++) {
+      const age = this.life[i];
       this.life[i] += dt;
-      if (this.life[i] >= this.maxLife[i]) {
+      if ((pulse ? age : this.life[i]) >= this.maxLife[i]) {
         // Swap-remove.
         n--;
         this._copy(n, i);
@@ -178,12 +183,21 @@ class ParticleSystem {
     this.count = n;
     const P = this.aPos.array, V = this.aVel.array, C = this.aCol.array, M = this.aMisc.array;
     for (let i = 0; i < n; i++) {
-      const t = this.life[i] / this.maxLife[i];
+      let t = this.life[i] / this.maxLife[i];
       P[i * 3] = this.p[i * 3]; P[i * 3 + 1] = this.p[i * 3 + 1]; P[i * 3 + 2] = this.p[i * 3 + 2];
       V[i * 3] = this.v[i * 3]; V[i * 3 + 1] = this.v[i * 3 + 1]; V[i * 3 + 2] = this.v[i * 3 + 2];
       C[i * 4] = this.col[i * 4]; C[i * 4 + 1] = this.col[i * 4 + 1]; C[i * 4 + 2] = this.col[i * 4 + 2];
-      const fi = this.fadeIn[i] > 0 ? Math.min(1, t / this.fadeIn[i]) : 1;
-      C[i * 4 + 3] = this.alpha0[i] * fi * (1 - t) * (1 - t * 0.3);
+      if (pulse) {
+        // Average the usual 0.7 u + 0.3 u² opacity over the frame, where u
+        // is remaining life. Sample the expanding card at the midpoint.
+        const step = dt / this.maxLife[i];
+        const a = Math.min(1, Math.max(0, 1 - t + step)), b = Math.max(0, 1 - t);
+        C[i * 4 + 3] = this.alpha0[i] * (a - b) / step * (0.35 * (a + b) + 0.1 * (a * a + a * b + b * b));
+        t = 1 - (a + b) * 0.5;
+      } else {
+        const fi = this.fadeIn[i] > 0 ? Math.min(1, t / this.fadeIn[i]) : 1;
+        C[i * 4 + 3] = this.alpha0[i] * fi * (1 - t) * (1 - t * 0.3);
+      }
       M[i * 3] = this.size0[i] + (this.size1[i] - this.size0[i]) * Math.sqrt(t);
       M[i * 3 + 1] = this.rot[i];
       M[i * 3 + 2] = this.frame[i];
@@ -338,7 +352,7 @@ export class Effects {
     this.smoke = new ParticleSystem(scene, { max: 900, texture: this.smokeTex, atlas: 4, lit: true });
     this.dust = new ParticleSystem(scene, { max: 900, texture: this.smokeTex, atlas: 4, lit: true });
     this.sparks = new ParticleSystem(scene, { max: 800, texture: this.glow, blending: THREE.AdditiveBlending, stretch: true });
-    this.flashes = new ParticleSystem(scene, { max: 64, texture: muzzleFlashAtlas(), atlas: 2, blending: THREE.AdditiveBlending });
+    this.flashes = new ParticleSystem(scene, { max: 64, texture: muzzleFlashAtlas(), atlas: 2, pulse: true, blending: THREE.AdditiveBlending });
     this.debris = new ParticleSystem(scene, { max: 500, texture: this.glow, lit: true });
     this.blood = new ParticleSystem(scene, { max: 500, texture: this.smokeTex, atlas: 4 });
     this.fire = new ParticleSystem(scene, { max: 400, texture: blastTexture(), atlas: 2, blending: THREE.AdditiveBlending });
@@ -398,6 +412,8 @@ export class Effects {
     L.light.distance = range;
     // The local player already gets a camera-space fill. Reset on every slot reuse.
     L.light.userData.vmIgnore = worldOnly;
+    L.light.userData.transient = true;
+    L.light.userData._poolOn = false; // a busy slot can be reused before its previous pulse ends
     L.life = 0; L.max = dur; L.intensity = intensity;
     L.light.intensity = intensity;
   }
@@ -578,8 +594,14 @@ export class Effects {
 
     for (const L of this.lights) {
       if (L.light.intensity <= 0) continue;
+      // Integrate the linear pulse across this frame, including a partial tail.
+      const remaining = L.max - L.life;
       L.life += dt;
-      L.light.intensity = L.life >= L.max ? 0 : L.intensity * (1 - L.life / L.max);
+      if (remaining <= 0 || dt > 0.1) L.light.intensity = 0;
+      else if (dt > 0) {
+        const span = Math.min(dt, remaining);
+        L.light.intensity = L.intensity * (remaining - 0.5 * span) / L.max * (span / dt);
+      }
     }
 
     // Tracers: segment of length ~ speed*0.04 sliding along path, camera-facing ribbon.

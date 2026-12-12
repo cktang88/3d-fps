@@ -6,8 +6,8 @@ import * as THREE from 'three';
  * PointLights as before (level interiors, fires, flares, muzzle-flash pool). `adopt()` moves those *logical* lights
  * to a layer no camera renders, and a fixed pool of N *physical* lights (N by quality) copies the N most relevant
  * logical lights each frame: lit, in or near the view frustum, nearest first. So the shader loop is N lights, not 12+,
- * and the count never changes. A light that loses its slot fades out over ~0.12 s; a new one gets a slot immediately
- * (muzzle flashes are instant).
+ * and the count never changes. Steady lights normally fade out over ~0.12 s. Short pulses that win
+ * the same ranking can take a retiring slot immediately and return it as soon as the pulse ends.
  */
 export const LOGICAL_LIGHT_LAYER = 5;
 
@@ -62,15 +62,17 @@ export class LightPool {
     if (!this.enabled) return;
     // Amortised: re-select every 3rd frame; the copy/fade below runs every frame (flicker, muzzle flashes).
     this._tick = (this._tick || 0) + 1;
-    if (this._tick % 3 === 0 || this._newLit()) this._select();
+    if (this._tick % 3 === 0 || this._lightChanged()) this._select();
     this._apply(dt);
   }
 
-  // A logical light that just turned on (muzzle flash, flare) shouldn't wait for the next selection.
-  _newLit() {
-    let changed = false;
-    for (const l of this.logical) { const on = l.intensity > 0; if (on && !l.userData._poolOn) changed = true; l.userData._poolOn = on; }
-    return changed;
+  // Select on both edges of a pulse so the displaced lamp returns without a dark frame.
+  _lightChanged() {
+    for (const l of this.logical) {
+      const on = l.intensity > 0;
+      if ((on || l.userData.transient) && on !== l.userData._poolOn) return true;
+    }
+    return false;
   }
 
   _select() {
@@ -80,7 +82,8 @@ export class LightPool {
     // Score candidates: lit + influence sphere touches the (slightly inflated) frustum. Lower score = more relevant.
     const cands = [];
     for (const l of this.logical) {
-      if (!(l.intensity > 0) || !this._visibleChain(l)) continue;
+      l.userData._poolOn = l.intensity > 0;
+      if (!l.userData._poolOn || !this._visibleChain(l)) continue;
       const p = l.getWorldPosition(this._p);
       const range = l.distance > 0 ? l.distance : 1e4;
       this._sph.set(p, range + 2);
@@ -91,14 +94,20 @@ export class LightPool {
     }
     cands.sort((a, b) => a.score - b.score);
     const want = new Set(cands.slice(0, this.slots.length).map((c) => c.l));
-    // Release slots whose light is no longer wanted (fade out), keep the rest.
-    for (const s of this.slots) if (s.src && !want.has(s.src)) { s.fading = true; }
+    // Reserve returning lamps before assigning newcomers. A pulse already
+    // supplies its own falloff and must not hold a slot for another fade.
+    for (const s of this.slots) {
+      s.fading = !!s.src && !want.has(s.src);
+      if (s.fading && s.src.userData.transient) { s.src = null; s.fading = false; }
+    }
     for (const c of cands) {
       if (!want.has(c.l)) continue;
       let s = this.slots.find((x) => x.src === c.l);
       if (!s) s = this.slots.find((x) => !x.src) || this.slots.find((x) => x.fading && x.fade <= 0.35);
+      if (!s && c.l.userData.transient) s = this.slots.find(x => x.fading);
       if (!s) continue;
-      if (s.src !== c.l) { s.src = c.l; s.fade = 1; }
+      s.src = c.l;
+      s.fade = 1;
       s.fading = false;
       s.pos = c.pos;
     }

@@ -63,4 +63,22 @@ test('probe faces use the world light pool and shader keys while the glove follo
     assert.equal(vm.vmLocal[1].intensity, 0);
     lamp.intensity += 2;
   }
+
+  // Borrow a full pool's last slot without changing the light count or
+  // programs in either the world or the six probe faces.
+  pool.setActive(2);
+  const [, steady, pulse] = sources;
+  steady.position.set(0, 0, -8);
+  steady.intensity = 4;
+  pool.update(1 / 60);
+  assert(pool.slots[1].src === steady);
+  const key = program(camera);
+  pulse.userData.transient = true;
+  pulse.position.set(0, 0, -3);
+  for (const intensity of [100, 25, 0]) {
+    pulse.intensity = intensity;
+    pool.update(1 / 60);
+    assert(pool.slots[0].src === lamp && pool.slots[1].src === (intensity ? pulse : steady));
+    for (const cam of [camera, ...vm.probeCams]) assert.equal(program(cam), key);
+  }
 });

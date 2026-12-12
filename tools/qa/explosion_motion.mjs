@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Effects } from '../../src/render/Effects.js';
+import { LightPool } from '../../src/render/LightPool.js';
 import { blastTexture } from '../../src/render/BlastTexture.js';
 
 // Inspect the actual linear light and coverage of every tile, including the
@@ -41,6 +42,20 @@ const physics = {
   },
 };
 const fx = new Effects({ renderer: { scene }, physics, settings: { quality: 0 } });
+// Saturate the Low preset. A pulse can temporarily displace the second
+// lamp, while the first must remain assigned throughout the handoff.
+camera.position.set(0, 1.62, 4);
+camera.updateMatrixWorld();
+const lamps = [-1, 1].map(x => {
+  const lamp = new THREE.PointLight(0xdddddd, 4, 6);
+  lamp.position.set(x, 1, -2);
+  scene.add(lamp);
+  return lamp;
+});
+const pool = new LightPool(scene, camera, 2);
+pool.adopt();
+pool.update(1 / 60);
+const [steady, borrowed] = pool.slots;
 const pools = [fx.smoke, fx.dust, fx.debris, fx.sparks, fx.fire, fx.flashes];
 const objects = scene.children.length, origin = new THREE.Vector3(0, 0.07, 0);
 const active = () => pools.reduce((n, sys) => n + sys.count, 0);
@@ -49,6 +64,7 @@ assert.equal(fx.lights.length, 2);
 Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 for (const hz of [30, 60, 144, 240]) {
   seed = 26;
+  assert(steady.src === lamps[0] && borrowed.src === lamps[1]);
   casts = 0;
   const light = fx.lights[fx.nextLight].light, marks = fx.decals.scorch.mesh.count;
   fx.explosion(origin);
@@ -56,9 +72,19 @@ for (const hz of [30, 60, 144, 240]) {
   assert(particles <= 90 && pools.every(sys => sys.count > 0));
   assert.equal(fx.decals.scorch.mesh.count, marks + 1);
   assert(light.intensity > 0 && light.intensity < 300);
-  let peakArea = 0, previous = light.intensity;
+  let peakArea = 0, previous = light.intensity, lightEnergy = 0, coreEnergy = 0;
   for (let frame = 1; frame <= 4.5 * hz; frame++) {
     fx.update(1 / hz, camera);
+    pool.update(1 / hz);
+    assert(steady.src === lamps[0] && steady.light.intensity === lamps[0].intensity);
+    if (frame === 1) assert(light.intensity > 0 && borrowed.src === light, 'missed first flash frame');
+    if (light.intensity > 0) {
+      assert(borrowed.src === light && borrowed.light.intensity === light.intensity);
+      lightEnergy += borrowed.light.intensity / hz;
+    } else {
+      assert(borrowed.src === lamps[1] && borrowed.light.intensity === lamps[1].intensity, 'late lamp restore');
+    }
+    if (fx.flashes.count) coreEnergy += fx.flashes.aCol.array[3] / hz;
     assert(light.intensity <= previous);
     previous = light.intensity;
     let area = 0;
@@ -84,7 +110,10 @@ for (const hz of [30, 60, 144, 240]) {
   assert.equal(casts, 1);
   assert.equal(active(), 0);
   assert(peakArea < 175, 'excess aggregate billboard area');
-  console.log(hz + ' Hz', particles, 'particles, peak sum of squared billboard sizes', peakArea.toFixed(1));
+  assert(Math.abs(lightEnergy - 210 * 0.16 / 2) < 1e-5, 'light exposure drift');
+  assert(Math.abs(coreEnergy - 0.095 * 0.45) < 1e-5, 'core exposure drift');
+  console.log(hz + ' Hz', particles, 'particles, peak area', peakArea.toFixed(1),
+    'light integral', lightEnergy.toFixed(2), 'core exposure', (1000 * coreEnergy).toFixed(2), 'ms');
 }
 
 const marks = fx.decals.scorch.mesh.count;
