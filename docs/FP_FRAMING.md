@@ -125,6 +125,17 @@ from 693 to 337. The second hold stayed at zero. A crease remains visible.
 At 40° and 70° the severe distortion also shrank, but the area exceeding the
 milder 1.4× threshold grew by 10.5% and 15.1% in a 65-frame sample.
 
+A further cuff adjustment brought the 193-frame total down to 15,382
+and the peak to 291 at 52°. In 65 walking samples at 40° and 70°, the
+milder counts fell from 115,142 to 107,613 and 97,743 to 89,384. Some
+individual ticks worsened. In six paired 1088×612 captures at those
+fields of view, the change at the seam was subtle and a dark fold remained.
+The comparison used 85 idle updates followed by inspection ticks 54, 66
+and 75, starting the count at zero. Idle variation shifted reference
+points up to 1.92 px between browser captures. In a separate Node replay,
+the hand, finger and model transforms matched across all 6,566 paired
+updates including interrupted animations.
+
 On wide screens, the RPK support elbow now moves toward the nearest frame
 edge while the glove stays on its authored path. The upper sleeve takes
 some of the twist between the shoulder and the forearm cloth. At 21∶9 and

@@ -690,10 +690,10 @@ took 18.01 s with a 1,896 ms peak gap. These results show work moving out
 of the opening frames. They do not establish a sustained speedup or
 explain a browser that never recovers.
 
-The first eligible bot match draws one body and each distinct active prop
-into a private 24×24 target. This requires software rendering with Low
+The first eligible bot match draws one bot and each distinct active prop
+into a private 24×24 target. This requires software rendering with Low or Medium
 selected at boot and launch, and more than 500 ms left before the launch
-deadline. The loader polls a GPU fence
+deadline. Medium adds the local body when available. The loader polls a GPU fence
 with zero wait, yielding to page events between polls for up to five
 seconds within the existing launch deadline. Hardware, the range and
 benchmarks skip this step. The target is disposed immediately and the
@@ -1006,6 +1006,134 @@ A separate Auto Medium run with `perf_first_use_medium.json` showed a
 3,468 ms gap before callback 4 with 138 page timer ticks, also with no
 program increase. The reported permanent freeze still needs a hardware trace.
 
+The visible-tab retry now also interrupts a pending CPU profile. Losing
+both callbacks could otherwise leave rendering disabled. The regression
+in `visibility.test.mjs` verifies that rendering and simulation resume
+and that earlier stall records survive. Losing the profiler callback alone
+also ends the capture if a second game update arrives during the same sample.
+
+The optional graphics tour also checks for a missing callback in either
+loop during sampling. It releases its hooks on page resume or persisted
+page restore. In paced Chromium on SwiftShader, an ordinary fixed tour
+recorded one frame at each of five views. Dispatching a synthetic resume
+during the next tour restored the original update function and settings
+and returned to the menu. Separate Node tests drop each callback and
+deliver it late. If both callbacks disappear without any lifecycle event,
+Escape can still cancel the tour.
+
+Dynamic resolution keeps its 700 ms sampling window. When consecutive
+visible stalls over 250 ms cause a reduction, the renderer can now go
+straight to its existing floor. Replaying the recorded opening intervals
+in `resolution.test.mjs` on a 1920×1080 viewport took one internal resize
+instead of two on Balanced, four on high-DPI Quality and three with the
+upscaler off. Output dimensions stayed fixed. This measures target
+changes, independent of GPU execution time. Isolated interruptions, tab
+suspension and disabled dynamic resolution keep their previous behavior.
+
+#### Paired first-use measurements
+
+Run `perf_first_use_medium.json` and `perf_first_use_gpu_medium.json` on a
+single paced worker, without rebuilding between them. Then run
+`node tools/perf/first_use.mjs <control-result.json> <timer-result.json>`.
+The callback span from 0 to 7 includes the wait entering 7 but excludes
+the work submitted at 7. The timer run contributes only GPU pass times.
+Peak gap covers all 48 waits on the control run, including the initial
+request and the request after the eight settling updates. The launch time
+excludes QA placement and 1.1 s of simulated lead-in. The report flags
+differences in draw counts and triangle totals separately.
+Known snapshot mismatches, missing samples, different camera paths, hidden
+tabs and disjoint queries invalidate the pair. Older captures lack snapshot
+IDs. Check their runner logs before treating them as matched.
+
+The following software Chromium runs used 478×269 output, 320×180 internal,
+15 bots, seed 11245 and a Medium preset forced under WebDriver with automatic
+texture sizing. A normal software Auto launch selects Low. The bot preview
+draws once during match loading. The local character has a separate shader
+and now joins that same offscreen draw on Medium.
+
+| Preparation | Launch | Callbacks 0–7 | Repeat 24–31 | Peak gap over 48 | GPU world total on 0–6 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| No preview (historical) | 0.33 s | 10.17 s | 3.24 s | 3.47 s | 8.96 s |
+| Bot preview | 3.77 s | 7.00 s | 3.23 s | 3.45 s | 5.82 s |
+| Bot and local character | 4.75 s | 7.00 s | 2.86 s | 2.05 s | 3.52 s |
+
+The historical control and timers used separate builds. Runner logs
+confirmed one build per pair in the later tests. Recorded poses and
+rosters agreed. Geometry varied, including ambient particles and some calls in the inset view. These single
+runs show work moving into loading. Launch plus the first seven intervals
+did not improve. The longest wait during the first seven intervals
+remains far above a playable frame budget. Hardware performance and the
+reported permanent hang still need verification.
+
+A manual Medium check (snapshot 1797084108115) used the same inputs
+without the 512 px automatic texture cap. It spent 5.26 s in setup and
+6.24 s from callback 0 to 7. The largest gap was 1.75 s. No new programs
+appeared. This was a separate configuration check on a shared CPU.
+
+#### First world draw
+
+A separate experiment on snapshot 1797084939431 held the camera and
+simulation fixed on the first Medium callback. On two fresh pages the
+renderer submitted the world pass three times to the 320×180 HDR target.
+On the second page we suppressed only native world draw calls during
+the first pass, including multi-draw. Both pages retained 31 shadow calls,
+timed separately. Both submitted 168 initial buffer uploads (1,256,926
+bytes), five buffer updates and 26 texture writes in the first world pass.
+
+| Native world calls | First GPU time | Second | Third |
+| --- | ---: | ---: | ---: |
+| 172, 172, 172 | 1,314 ms | 244 ms | 947 ms |
+| 0, 172, 172 | 0.002 ms | 1,319 ms | 435 ms |
+
+The large cost followed the first actual draw. The second submission
+made no texture or buffer writes on either page. The third had one
+6,400-byte texture update. No new programs appeared. This isolates work
+triggered by drawing, which could include deferred transfers or driver
+initialization. It does not identify a particular shader or prove that
+any single upload caused a stall. Draw signatures matched within each
+triplet. The two pages differed by 66 instanced triangles and some
+submission order. These instrumented triplets are unsuitable for FPS
+or callback pacing comparisons.
+
+#### Bot allocation and draw collection
+
+An instrumented Low Control replay used 15 bots, seed 11245, 900 warm-up
+updates and 1,200 measured ticks at 60 Hz. We compared `87bfa2b` with
+`2c5a0b1` on Node 24.22.3. The stock
+`node tools/perf/actor_matrices.mjs --low --verify` checks poses. The
+timing experiment omitted the forced reference traversal and measured
+whole updates with the thread CPU clock. The final score, sight results and pose digest matched.
+Four pairs of fresh processes with V8 allocation tracing and explicit
+collections at the sample boundaries gave median allocations of 376.46
+and 350.14 MiB. Three separate runs without tracing used 6.76 and
+6.88 s of total main-thread CPU time respectively. The median of the
+per-run 95th-percentile elapsed tick times fell from 2.761 to 2.435 ms. These
+measurements do not establish a whole-game CPU speedup.
+
+Reusing short-lived bot vectors removed 103,283 getter and clone calls.
+The mask-only Rapier visibility query also skips a JS callback. Replaying
+35,549 sight checks 16 times in alternating groups of at most 256 gave
+1,440 and 1,346 ms of thread CPU time. Each API went first eight times
+per group. A separate comparison including warm-up matched all 50,419
+results. A later change to the normal-producing query retained all
+10,640 tested hits and misses. A separate regression verified collision
+groups and collider exclusions.
+
+Skipping bone-only branches reduced main-camera scene nodes visited from
+2,831,752 to 1,507,462 over 1,200 measured ticks in the default fixture.
+All 5,513 draw lists across the complete replay matched, including shadows,
+probes and zoom. Two isolated Chromium views matched all 193 main,
+30 shadow and 137 zoom draws and every floating-point color channel.
+Matrix updates still run on those joints. Attach visible children before
+the initial branch check.
+
+The tactical body, sedan, animation donor and two air conditioner finishes
+now ship 2,785,076 fewer GLB bytes in four files. The body alone had
+530 unreachable accessors. Decoded geometry, rig and animation data
+matched. All 19 previously stored geometry reductions remained reusable
+in a simulated IndexedDB reload. File sizes are before HTTP compression.
+Sharing sedan vertices between detail levels also saves 371,648 bytes.
+
 #### Render transfers and animation work
 
 | Workload | Prior work | Revised work | Check |
@@ -1061,7 +1189,7 @@ writers keep the full pass.
 
 Both mask samplers read a uniform clear through normalized coordinates.
 Until the first possible writer appears the target can stay at 1×1.
-In a High replay the first writer caused a single expansion to 239×135
+In a High replay the first injected writer expanded the mask to 239×135
 and covered 724 pixels. Removing it kept the allocation. On a resize
 and another Low → High switch the full target followed the new 320×180
 size. Low made no AO submissions. Across seven active views all 327,195
@@ -1085,6 +1213,27 @@ pixels changed. The largest channel differences were 4, 5 and 4 out of
 255. Repeated direct draws matched. The checks include the draw delta, an
 intentionally incorrect depth input and target restoration. The explicit
 readbacks make this unsuitable for timing.
+
+A later check at fixed 320×180 found that selecting Low after High or
+Ultra kept all the old private targets. The revised pass releases them
+when the base preset is Low. Adaptive and benchmark feature cuts keep
+their buffers warm. High previously held six framebuffers, eight textures
+and two renderbuffers. Ultra held five, six and one respectively. All
+these counts reached zero on manual Low. All shared composer targets
+survived and the first restored HDR draw matched its repeat on 115,200
+pixels across both tests. A separate switch to automatic Low released
+1,036,811 bytes of private High targets and 1,209,611 bytes on Ultra at
+320×180. Restoring either preset preserved the original HDR output.
+
+The half-resolution downsample stores depth and normals in color textures.
+Dropping its unused 24-bit depth buffer preserved both outputs across
+59,146 pixels and saves about 1.48 MiB at internal 1080p. The full-resolution
+AO accumulation target uses R16F with EXT_color_buffer_float, saving
+11.87 MiB at that size. Six paired Ultra draws had identical HDR output
+across 269,595 pixels. Forcing R16F
+on the half-resolution path changed 14,416 of 32,265 HDR pixels, so that
+path retains all four channels. These sizes exclude padding and driver
+caches. WebGL object disposal does not measure physical memory returned.
 
 #### Foreground geometry on Low
 
@@ -1444,6 +1593,32 @@ was 4.93 s at 30 Hz. A trial that picked a nearby waypoint instead
 stalled for over 24 seconds in two other replays. Both reversals are
 covered by the 18-second checks in `door_reversal_traversal.mjs`.
 
+The latest check-in change predicts the crossing at the follower's
+current position. The bot leaves a body width on late turns. Among 714
+shifted starts, all four contacts and five deadline misses cleared. The
+minimum clearance rose from −150 to +51 mm and the 95th percentile
+remained 5.93 s. Of the completed routes, 124 took longer, by up to
+1.83 s. The separate 720 fixed arrivals and 70 patrol results held.
+
+#### Late sidesteps on the upper bridge
+
+When a player starts stepping sideways into the passing lane, a nearby
+bot can now brake and reserve room for one crowd update. Opposite
+requests cancel the extra offset. The crowd never moves the player.
+In four animated 50 Hz replays at seed 2029, the 1.55 s sidestep left
+54 mm of body clearance and the 2.25 s reversal left 71 mm. Run
+`node tools/qa/bridge_contact_traversal.mjs` to check both directions
+and two 60 Hz controls from the far rail and on a diagonal.
+
+In broader movement replays an overlap over 5 mm counted once per route.
+The 108 seed 2029 cases at 50, 100 and 165 Hz fell from 16 overlaps to
+two, with the deepest going from 329 to 28 mm. In 132 held-out cases
+the count fell from 28 to 12. Among 96 nearby timings it fell from 52
+to 32. These sets can share schedules. The remaining contacts include
+walking into a bot already alongside the player. A separate set of 144
+diagonal and far-rail controls matched the earlier paths, including 66
+contacts. Steering still has limited room at the rails.
+
 #### Streaming live effects
 
 With the shared QA runner active, run
@@ -1577,6 +1752,44 @@ estimates do not measure GPU time or account for branch divergence.
 | (31.5, 1.65, 3.5) | Medium | 36,990 | 31,752 |
 | (34.5, 4.5, 0) | Low | 10,627 | 7,526 |
 | (34.5, 4.5, 0) | Medium | 42,490 | 32,460 |
+
+#### Floor and step contact during long frames
+
+In `ground_drift_motion.mjs`, a tilted contact on Depot's flat base can
+push a grounded player up and sideways. The horizontal retry looks one
+normal step ahead for obstructions but moves only the requested distance.
+That check preserves the approach to low obstacles. The worst camera
+step across 52 wall approaches fell from 38.88 to 7.18 mm. All ordinary
+query counts and camera hashes matched over 168,483 movement updates.
+
+On stacks at (12.6, −22) and (29.5, 6), the downward step check could
+slide off the lip and apply that lower height at the original horizontal
+position. Using the first contact when the raised capsule clears the lip
+removed penetrations over 10 mm in three of 153 delayed approaches.
+The other 150 and all 153 steady controls were unchanged. The affected
+players climbed with at least 19.94 mm clearance. Test with 30 idle
+ticks at 60 Hz, then walk forward at 120, 90, 144 and 30 Hz, followed
+by 50 and 100 ms ticks. Continue at 60 Hz through the climb.
+
+When that same downward sweep slides along a taller crate, the new
+step check rejects contact above the lifted feet, allowing 5 mm of
+compression at the step limit. It reuses the existing hit. Across
+1,098 approaches to 61 faces at nine distances with and without a
+delay, 24 paths changed. The 22 penetrations of the tested lower box
+cleared. On those 24 paths the worst camera hop fell from 524 to 65 mm.
+All 186 approaches to a 450 mm tread kept their previous pass or block
+result, including four climbs where prior contact penetrated the tread.
+
+A separate error let the horizontal sweep step onto a second box.
+Discarding its vertical motion placed the player inside the upper box.
+The controller now rejects that extra lift when the support ray misses.
+Comparing against a separate capsule clearance query on all 1,098 paths
+gave the same movements without adding a query. The three affected
+camera steps fell from 527, 205 and 516 mm to 7, 2 and 4 mm respectively.
+Minimum clearance across the tested lower and upper boxes was 19.85 mm.
+The largest remaining camera hop was 132 mm at the west stack. Steady
+and delayed walks still differ there. All 833 building traversal checks
+passed at 30, 60 and 120 Hz.
 
 #### Repeated CPU work
 
