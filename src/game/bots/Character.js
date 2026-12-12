@@ -702,17 +702,30 @@ const wrapPi = (a) => THREE.MathUtils.euclideanModulo(a + Math.PI, 2 * Math.PI) 
 const GAIT_KEYS = ['walk', 'run', 'sprint', 'crouchWalk'];
 const PLAYER_POSE_KEYS = ['jump', 'jumpStart', 'jumpLand', 'slide'];
 
+// Between animation samples only the placement of the body changes.
+// Keep Three's own update for skinned meshes (including their inverse
+// bind matrices), custom nodes and attachments.
+function carryPose(node) {
+  if (node.isMesh || !node.matrixWorldAutoUpdate || node.updateMatrixWorld !== THREE.Object3D.prototype.updateMatrixWorld) {
+    node.updateMatrixWorld(true);
+    return;
+  }
+  node.matrixWorld.multiplyMatrices(node.parent.matrixWorld, node.matrix);
+  node.matrixWorldNeedsUpdate = false;
+  const children = node.children;
+  for (let i = 0; i < children.length; i++) carryPose(children[i]);
+}
+
 // The secondary cameras and the main color pass share one set of bot
 // transforms. Only reuse during explicit draws, never during simulation,
 // hit tests or the intermediate bone updates inside a new pose.
 class BotRoot extends THREE.Group {
   _poseRoot = new THREE.Matrix4();
 
-  markBody(frame, pivot) {
+  markBody(frame) {
     this._drawFrame = undefined;
     this._poseFrame = frame;
     this._poseRoot.copy(this.matrixWorld);
-    this._posed = pivot;
   }
 
   updateMatrixWorld(force) {
@@ -722,8 +735,14 @@ class BotRoot extends THREE.Group {
       // The full pose already propagated the body. The root and attached
       // props can still change, including the carried mag after hand IK.
       this.updateWorldMatrix(false, false, force);
-      const skip = this.matrixWorld.equals(this._poseRoot) ? this._posed : null;
+      const skip = this.matrixWorld.equals(this._poseRoot) ? this._bodyPivot : null;
       for (const child of this.children) if (child !== skip) child.updateMatrixWorld(true);
+    } else if (frame !== undefined && frame === this._heldFrame) {
+      this.updateWorldMatrix(false, false, force);
+      for (const child of this.children) {
+        if (child === this._bodyPivot) carryPose(child);
+        else child.updateMatrixWorld(true);
+      }
     } else super.updateMatrixWorld(force);
     this._poseFrame = undefined;
     this._drawFrame = frame;
@@ -804,6 +823,7 @@ export class Character {
     // Unanimated leaves (pads, pouches, mesh origins) still follow their
     // parents. Leave sockets and ancestors live for partial world updates.
     if (!player) {
+      this.root._bodyPivot = this.pivot;
       skipBoneDraws(model);
       const controlled = new Set(Object.values(this.bones));
       model.traverse(node => {
@@ -1001,7 +1021,7 @@ export class Character {
   // ---------------- events ----------------
   onSpawn(bot) {
     this.deadTime = 0; this._hidden = false;
-    this.root._drawFrame = this.root._poseFrame = undefined;
+    this.root._drawFrame = this.root._poseFrame = this.root._heldFrame = undefined;
     this._resetFootContacts();
     this.dying = null;
     this.mixer.stopAllAction();
@@ -1075,7 +1095,7 @@ export class Character {
     if (this.magsDropped.length) this._updateDroppedMags(dt);
     const root = this.root;
     this._frame++;
-    root._poseFrame = undefined;
+    root._poseFrame = root._heldFrame = undefined;
     root.position.copy(bot.position);
     if (!bot.alive) { this._updateDead(dt, bot); return; }
     root.position.y += bot.jumpY || 0;
@@ -1196,7 +1216,10 @@ export class Character {
 
   /** Can also be called on reveal, after the camera moves but before drawing the bot. */
   updatePose(bot) {
-    this.root._drawFrame = this.root._poseFrame = undefined; // a reveal can resample between camera passes
+    // A reveal can resample between camera passes. Require a draw since
+    // the last sample, as a hidden pose can finish without a full traversal.
+    const drawn = this.root._drawFrame !== undefined;
+    this.root._drawFrame = this.root._poseFrame = this.root._heldFrame = undefined;
     const wasHidden = this._hidden;
     const interval = this._lodInterval(bot);
     if (this._hidden && !wasHidden) {
@@ -1206,6 +1229,7 @@ export class Character {
       this.dblend?.reset();
     }
     if (this._lodAcc < interval && !(wasHidden && !this._hidden)) {
+      if (drawn) this.root._heldFrame = bot.game?.frame;
       this._matrixFrame = -1; // lazy refresh by the renderer or hitboxes
       return;
     }
@@ -1552,7 +1576,7 @@ export class Character {
     root.updateMatrixWorld(true);
     this._matrixFrame = this._frame;
     if (rw !== undefined) this._updateMag(bot, rw);
-    if (!this.player && bot.game?.frame !== undefined) root.markBody(bot.game.frame, this.pivot);
+    if (!this.player && bot.game?.frame !== undefined) root.markBody(bot.game.frame);
   }
 
   _refreshArm(sh, arm, fore, hand) {

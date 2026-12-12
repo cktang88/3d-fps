@@ -240,6 +240,63 @@ test('bot detail follows each camera before collection, sharing poses and the me
     draw(true);
   });
 
+  await t.test('held turns carry drawn locals, including the shadow skin, until reveal or respawn', t => {
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(90);
+    const game = { frame: 1, renderer: { scene, camera } };
+    const actor = tpl.instance(1), b = new Bot(game, 1);
+    b.model = actor;
+    scene.add(actor.root);
+    const hips = t.mock.method(actor.bones.hips, 'updateMatrix').mock;
+    const proxy = actor.model.getObjectByName('shadowProxy');
+    const skin = actor._geoLod.parts.find(([mesh]) => mesh.isSkinnedMesh)[0];
+    function draw(recompose) {
+      const before = hips.callCount();
+      scene._botDrawFrame = game.frame;
+      try { collect(scene, camera); } finally { scene._botDrawFrame = undefined; }
+      assert.equal(hips.callCount() > before, recompose, 'unexpected local composition on frame ' + game.frame);
+      // Reconstruct the expected world without priming the next frame's cache.
+      const m = new THREE.Matrix4();
+      actor.root.traverse(o => {
+        m.compose(o.position, o.quaternion, o.scale).premultiply(o.parent.matrixWorld);
+        assert(m.equals(o.matrixWorld), 'stale ' + o.name);
+      });
+      for (const mesh of [skin, proxy]) {
+        assert.equal(mesh.bindMode, THREE.AttachedBindMode);
+        assert(mesh.bindMatrixInverse.equals(m.copy(mesh.matrixWorld).invert()), mesh.name);
+      }
+    }
+    camera.position.z = 20;
+    camera.updateMatrixWorld();
+    b.spawn(new THREE.Vector3(), 0);
+    actor.update(0, b);
+    draw(false);
+    camera.position.z = -20;
+    camera.updateMatrixWorld();
+    game.frame++;
+    actor.update(0.1, b); // A hidden mixer sample, with no draw.
+    assert(actor._hidden);
+    const sampled = actor.mixer.time;
+    b.yaw = 2;
+    for (const first of [true, false]) {
+      game.frame++;
+      const heading = actor.root.quaternion.clone();
+      b.position.x += 0.03;
+      actor.update(1 / 60, b);
+      assert(!actor.root.quaternion.equals(heading));
+      assert.equal(actor.mixer.time, sampled);
+      draw(first); // Only the second hold has a previously drawn pose.
+    }
+    camera.position.z = 20;
+    camera.updateMatrixWorld();
+    new BotOcclusion(game)._setHidden(b, false);
+    assert(!actor._hidden && actor.mixer.time > sampled);
+    draw(false); // Same frame as the held draw.
+    b.spawn(new THREE.Vector3(3, 1, -2), -1);
+    actor.update(0, b);
+    assert(actor.root.position.equals(b.position));
+    draw(false);
+  });
+
   await t.test('normal falls are ready on spawn and only a forced legacy pose binds downed', t => {
     const actor = tpl.instance(1);
     const calls = t.mock.method(actor.mixer, 'clipAction').mock;
