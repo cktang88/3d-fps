@@ -5,6 +5,7 @@ import * as T from 'three';
 import { WebGLLights } from 'three/src/renderers/webgl/WebGLLights.js';
 import { WebGLPrograms } from 'three/src/renderers/webgl/WebGLPrograms.js';
 import { GunModels } from '../../src/game/weapons/GunModels.js';
+import { keepOriginalMaps, pendingOriginalMaps, prepareBotMaps } from '../../src/render/BotTextures.js';
 import { prepareLoadout } from '../../src/render/PrepareFrame.js';
 import { inputFixture } from '../qa/input_fixture.mjs';
 
@@ -165,4 +166,76 @@ test('idle work stops on resume, hidden tab, timeout, loss and stale selection',
     }
   }
   assert.equal(deleted, 6);
+});
+
+test('paused edits warm only restored images, yield on software and stop on resume', async t => {
+  globalThis.document ??= {};
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.method(performance, 'now', () => 0);
+  const tick = async ms => { t.mock.timers.tick(ms); await new Promise(setImmediate); };
+  const images = Array.from({ length: 5 }, () => new T.Texture({ width: 1024, height: 1024 }));
+  const previous = globalThis.createImageBitmap;
+  t.after(() => {
+    if (previous) globalThis.createImageBitmap = previous;
+    else delete globalThis.createImageBitmap;
+  });
+  globalThis.createImageBitmap = async () => ({ width: 256, height: 256 });
+  const [selected, skipped, onBot] = [new T.Group(), new T.Group(), new T.Group()];
+  for (const [root, maps] of [[selected, images.slice(0, 3)], [skipped, [images[0].clone()]], [onBot, images.slice(3)]]) {
+    for (const map of maps) {
+      map.flipY = false;
+      root.add(new T.Mesh(undefined, new T.MeshStandardMaterial({ map })));
+    }
+    await prepareBotMaps({ gun: root, root }, 256);
+    keepOriginalMaps(root);
+  }
+  const uploads = [];
+  let busy = true, deleted = 0;
+  const gl = { isContextLost: () => false, TIMEOUT_EXPIRED: 1, fenceSync: () => ({}), flush() {},
+    CONDITION_SATISFIED: 2, clientWaitSync: () => busy ? 1 : 2, deleteSync() { deleted++; } };
+  const r = {
+    info: { programs: [], memory: { textures: 0 } }, getContext: () => gl,
+    initTexture(texture) { uploads.push(texture); this.info.memory.textures++; },
+    getRenderTarget() {}, getActiveCubeFace() {}, getActiveMipmapLevel() {}, setRenderTarget() {},
+    compile: () => [],
+  };
+  const g = {
+    renderer: { renderer: r, composer: {}, gpuInfo: { software: true } },
+    viewmodel: { vmSun: { castShadow: false }, rigs: new Map() },
+    gunModels: { src: { selected, skipped, onBot } },
+    bots: [{ model: { _propSource: onBot } }, { model: { _propSource: selected } }],
+    menu: { isOpen: true, el: {} }, paused: true, inventory: [],
+  };
+  g.inventory = [{ stats: { model: 'onBot' } }];
+  const obsolete = prepareLoadout(g);
+  g.inventory = [{ stats: { model: 'selected' } }];
+  const job = prepareLoadout(g);
+  await tick(31);
+  assert.equal(uploads.length, 0);
+  await tick(1);
+  await obsolete;
+  assert.equal(uploads.length, 0, 'uploaded while the software queue was busy');
+  busy = false;
+  await tick(16);
+  assert.deepEqual(uploads, images.slice(0, 2));
+  g.paused = false;
+  await tick(1);
+  await job;
+  assert.equal(uploads.length, 2);
+  g.paused = true;
+  const retry = prepareLoadout(g);
+  await tick(32);
+  assert.equal(uploads.length, 3);
+  await tick(1);
+  assert.equal(uploads.length, 5);
+  await tick(1);
+  await retry;
+  assert.equal(pendingOriginalMaps(selected).size, 0);
+  assert.equal(pendingOriginalMaps(onBot).size, 0);
+  assert.equal(pendingOriginalMaps(skipped).size, 1);
+  const done = prepareLoadout(g);
+  await tick(32);
+  await done;
+  assert.deepEqual(uploads, images);
+  assert.equal(deleted, 3);
 });

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { prepareBotMaps, lockBotMaps, keepOriginalMaps } from '../../render/BotTextures.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { damp, clamp, DEG, smoothstep } from '../../core/MathUtil.js';
@@ -602,6 +603,7 @@ export class CharacterTemplate {
     makeBotProp(src);
     const pose = Object.values(WEAPONS).find(w => w.model === key)?.pose;
     this.botProps.set(key, { src, pose });
+    prepareBotMaps(this.gunModels.fp?.[key], this.gunModels.assets?.textureBudget?.bot).catch(() => keepOriginalMaps(src));
   }
 
   instance(team, { player = false } = {}) {
@@ -854,6 +856,7 @@ export class Character {
     this._propSource = src;
     if (!src || !this.bones.rHand) return;
     const { gun, srcMag, mag } = makeBotProp(src);
+    lockBotMaps(src);
     // Steel-tide rifles are authored ~1.75 units long; 0.47 gives real-world length.
     const s = 0.47;
     const wrap = new THREE.Group();

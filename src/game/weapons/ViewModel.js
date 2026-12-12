@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { keepOriginalMaps } from '../../render/BotTextures.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GunModels, POSES, RELOAD_PHASES, M, vmTune, VM_TUNE } from './GunModels.js';
 import { FPArms, FP_K, FP_TUNE } from './FPRig.js';
@@ -382,6 +383,7 @@ export class ViewModel {
     const s = weapon.stats;
     const modelKey = s.model;
     const src = this.models.src[modelKey];
+    keepOriginalMaps(src);
     const poseKey = s.pose;
     // Authored FP rig (gun + posed arms): its own tune; the steel-tide VM_TUNE numbers belong to the old meshes.
     const fp = this.models.fp?.[modelKey];

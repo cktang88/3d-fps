@@ -440,7 +440,7 @@ export class Menu {
     const label = this.main.querySelector('#timingLabel');
     if (!label) return;
     const phase = { simulation: 'Simulation', worldPhysics: 'Physics', cameraAndEffects: 'Camera and effects',
-      render: 'Rendering', waitingForFrame: 'Waiting for frame', loadoutCompile: 'Compiling shaders',
+      render: 'Rendering', waitingForFrame: 'Waiting for frame', loadoutCompile: 'Preparing loadout',
       shaderUniforms: 'Reading shader data', rosterSetup: 'Preparing match' }[timing.lastHang?.phase] || 'Game loop';
     const response = timing.lastHang?.responseAfterMs;
     label.textContent = response ? 'Last stall' : timing.lastHang ? 'Unresponsive frame' : 'Match frame times';

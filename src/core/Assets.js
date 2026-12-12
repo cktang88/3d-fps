@@ -29,12 +29,12 @@ function sharedArmMaps({ textureLoader, options: { manager } }) {
 // Bound decoded memory and the mip chain before a texture is ever uploaded. Keep fine
 // cutouts and close-up first-person surfaces sharper than general scenery on Low.
 function textureBudget(settings) {
-  if (settings?.quality === 0) return { scenery: 512, prop: 512, detail: 1024 };
+  if (settings?.quality === 0) return { scenery: 512, prop: 512, bot: 256, detail: 1024 };
   if (settings?.quality === 1 && settings.qualityAuto === true) return { scenery: 1024, prop: 512, detail: Infinity };
   return null;
 }
 
-async function fitTexture(texture, limit) {
+export async function scaledBitmap(texture, limit) {
   const image = texture.image;
   if (!image || image.data || !image.width || !image.height || typeof createImageBitmap !== 'function') return;
   const scale = limit / Math.max(image.width, image.height);
@@ -47,9 +47,14 @@ async function fitTexture(texture, limit) {
   // WebGL ignores UNPACK_FLIP_Y for ImageBitmap. TextureLoader's standalone maps
   // need the flip baked in, whereas glTF images already use top-left UVs.
   if (texture.flipY) options.imageOrientation = 'flipY';
-  let resized;
-  try { resized = await createImageBitmap(image, options); }
+  try { return await createImageBitmap(image, options); }
   catch { return; } // A browser without bitmap resizing can still display the original.
+}
+
+async function fitTexture(texture, limit) {
+  const image = texture.image;
+  const resized = await scaledBitmap(texture, limit);
+  if (!resized) return;
   texture.image = resized;
   texture.needsUpdate = true;
   image.close?.();

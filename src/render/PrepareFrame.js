@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pendingOriginalMaps } from './BotTextures.js';
 import { watchPreparation } from './FrameStalls.js';
 
 // Poll the fence without blocking the loading UI. Give up after the
@@ -164,7 +165,30 @@ export async function prepareLoadout(game) {
     waiting.add(p);
     fresh.add(p);
   }
-  if (!fresh.size) return;
+  // Choosing a previously compact bot model restores its original images.
+  // Submit them while the menu is still open. A new edit can pick up any
+  // remaining work. Neither Resume nor a slot change waits on this.
+  // Include active bots. Two quick edits can remove a restored player
+  // rig before its uploads start while another actor still uses its maps.
+  const sources = new Set();
+  for (const w of inventory ?? []) sources.add(game.gunModels?.src?.[w.stats.model]);
+  for (const b of game.bots ?? []) {
+    sources.add(b.model?._propSource);
+    sources.add(b.corpse?._propSource);
+  }
+  for (const src of sources) {
+    const textures = pendingOriginalMaps(src);
+    while (textures?.size) {
+      if (!current()) return;
+      // A software driver can block the next upload for seconds behind
+      // the previous draw. Poll outside the input path while still paused.
+      if (view.gpuInfo?.software && (!await waitForUploads(r.getContext(), 5000, current) || !current())) return;
+      watchPreparation(game, 'loadoutCompile', () => uploadBatch(view, textures, true));
+      // Yield at model boundaries too so their budgets don't add together.
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+  }
+  if (!fresh.size || !current()) return;
   // Three r186 reads shader logs lazily. Without parallel compilation its
   // isReady() always returns true, so drain submitted work first.
   const budget = 1200, deadline = performance.now() + budget;
@@ -188,6 +212,23 @@ export async function prepareLoadout(game) {
   }
 }
 
+// Remove each completed entry so even a superseding edit can continue.
+function uploadBatch(view, textures, canYield) {
+  const r = view.renderer, memory = canYield && view.gpuInfo?.software ? r.info.memory : null;
+  const start = performance.now();
+  let bytes = 0;
+  for (const texture of textures) {
+    const before = memory?.textures;
+    r.initTexture(texture);
+    textures.delete(texture);
+    // Approximate RGBA8 base levels only for newly allocated software textures.
+    if (memory && memory.textures > before) bytes += texture.image.width * texture.image.height * 4 || 0;
+    // A single driver call cannot be interrupted. Yield even after the
+    // last costly upload so a queued Escape can beat match activation.
+    if (canYield && (performance.now() - start >= 6 || bytes >= 8 * 1024 * 1024)) return true;
+  }
+}
+
 // Load only this round's props, before a bot first comes into view. A solo
 // session and unused loadouts should consume no additional GPU memory.
 export function prepareRoster(game, signal, deadline = Infinity) {
@@ -196,22 +237,9 @@ export function prepareRoster(game, signal, deadline = Infinity) {
   for (const bot of game.bots) {
     if (bot.model?.weaponObj) collectTextures(bot.model.weaponObj, textures);
   }
-  const r = game.renderer.renderer, it = textures.values();
+  const r = game.renderer.renderer;
   const canYield = game.paused && !game.started;
-  const memory = canYield && game.renderer.gpuInfo?.software ? r.info.memory : null;
-  const batch = () => {
-    const start = performance.now();
-    let bytes = 0;
-    for (const texture of it) {
-      const before = memory?.textures;
-      r.initTexture(texture);
-      // Approximate RGBA8 base levels only for newly allocated software textures.
-      if (memory && memory.textures > before) bytes += texture.image.width * texture.image.height * 4 || 0;
-      // A single driver call cannot be interrupted. Yield even after the
-      // last costly upload so a queued Escape can beat match activation.
-      if (canYield && (performance.now() - start >= 6 || bytes >= 8 * 1024 * 1024)) return true;
-    }
-  };
+  const batch = () => uploadBatch(game.renderer, textures, canYield);
   try { if (!batch()) return; } catch (e) {
     if (!canYield) throw e;
     return Promise.reject(e);
