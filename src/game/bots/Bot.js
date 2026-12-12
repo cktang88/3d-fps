@@ -680,8 +680,13 @@ export class Bot {
     const depth = (p.x - x) * nx + (p.z - z) * nz;
     const sign = -Math.sign(depth);
     const side = (p.x - x) * nz - (p.z - z) * nx;
-    const speed = clamp(5 * ((release ? 1.15 : 0.83) * sign - side), -2.3, 2.3);
-    const leader = this._doorLeader;
+    const leader = this._doorLeader, player = this.game.player;
+    // A follower beside a desk can clear the player but stall before its
+    // waiting place. Pushing wider can trap it behind the counter.
+    const pinched = release && leader && player?.alive && side * sign < 0.75 && this.velocity.lengthSq() < 0.35 ** 2
+      && ((player.position.x - x) * nx + (player.position.z - z) * nz) * sign < 0
+      && ((p.x - player.position.x) * nz - (p.z - player.position.z) * nx) * sign >= 2 * MOVE.radius;
+    const speed = clamp(5 * ((release && !pinched ? 1.15 : 0.83) * sign - side), -2.3, 2.3);
     if (leader) {
       // Keep roughly one place free for the leader. Rejoin the path when
       // they clear the doorway by a body width or either route changes.
