@@ -7,6 +7,7 @@
 import { registerHooks } from 'node:module';
 import { parseArgs } from 'node:util';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
+import { setRandomSeed } from '@recast-navigation/core';
 import { PerspectiveCamera } from 'three';
 import { Ballistics } from '../../src/game/Ballistics.js';
 import { CharacterTemplate } from '../../src/game/bots/Character.js';
@@ -58,6 +59,11 @@ if (isMainThread) {
 } else {
   const { west, seeds, full } = workerData;
   const g = await createGame();
+  // First use builds the control ring and shared character geometry. Three
+  // allocates random UUIDs for both. Keep that work outside every seeded run
+  // so a single --offset replay consumes the same sequence as a batch.
+  g.match.beginControl();
+  g.charTemplate.instance(0);
   const { spawns } = g.level;
   if (west === 1) [spawns[0], spawns[1]] = [spawns[1], spawns[0]];
   console.info(`Team ${west} west. Nav ${g.nav.inputHash()}.`);
@@ -96,6 +102,7 @@ async function createGame() {
 }
 
 async function simulate(g, seed, west, full) {
+  setRandomSeed(seed); // Recast has its own generator for nearby points.
   let state = seed;
   Math.random = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296;
   g.time = g.frame = 0;
