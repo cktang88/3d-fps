@@ -161,13 +161,17 @@ export class Menu {
     inspect.querySelector('.desc').textContent = 'Resume · ' + w.stats.name;
   }
 
-  async _applyLoadoutChange(changed) {
+  _applyLoadoutChange(changed) {
     const g = this.game;
     g.audio.ui('click');
     if (changed) saveSettings(this.s);
     // The saved choice can differ from the live pair after a failed download.
     else if (this._loadingSelection || g.hasCurrentLoadout()) return;
-    const request = this._loadingSelection = g.applyLoadoutChange();
+    return this._loadSelection();
+  }
+
+  async _loadSelection() {
+    const request = this._loadingSelection = this.game.applyLoadoutChange();
     try {
       const applied = await request;
       if (applied !== false && this.isOpen) this._updateInspectButton();
@@ -177,6 +181,11 @@ export class Menu {
   }
 
   _enter() {
+    // Both pause and the end-of-match menu are safe places to apply a late edit.
+    if (this._deferredSelection) {
+      this._deferredSelection = false;
+      this._loadSelection();
+    }
     // Start Tab navigation at the first visible action, even after a mode button disappears.
     this.el.querySelector('.side').scrollTop = 0;
     this.el.focus({ preventScroll: true });
@@ -202,7 +211,8 @@ export class Menu {
         status.textContent = 'MOUSE LOCK FAILED · CLICK AGAIN TO RETRY';
         return;
       }
-      if (!['resume', 'inspect'].includes(act)) {
+      const resuming = act === 'resume' || act === 'inspect';
+      if (!resuming) {
         status.textContent = 'PREPARING MATCH · ESC TO CANCEL';
         launch = new AbortController();
         const { signal } = launch;
@@ -222,6 +232,12 @@ export class Menu {
       }
       // Esc can release the mouse while the match is still loading.
       if (document.pointerLockElement !== g.canvas) { this.open(true); return; }
+      // Keep the current pair in play. The shared download can finish in
+      // the background, but must not replace a live or inspected model.
+      if (resuming && this._loadingSelection) {
+        g.cancelLoadoutChange();
+        this._deferredSelection = true;
+      }
       if (act === 'inspect') g.requestInspect();
       this.close();
       g.paused = false;
