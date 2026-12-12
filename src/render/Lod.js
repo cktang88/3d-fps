@@ -485,7 +485,12 @@ export function rigidLodTemplate(src, maxTris, error = 0.01, drop = null, shadow
   }
   if (shadowTris) {
     root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = !o.isSkinnedMesh; } });
-    addMergedShadowProxy(root, shadowTris);
+    const proxy = addMergedShadowProxy(root, shadowTris);
+    // Mesh.clone() otherwise creates a throwaway geometry and material per actor,
+    // consuming extra random UUIDs during seeded roster assembly.
+    if (proxy) proxy.clone = function (recursive) {
+      return new this.constructor(this.geometry, this.material).copy(this, recursive);
+    };
     // Never serialize a proxy Object3D into userData during clone().
     delete root.userData.mergedShadowProxy;
     for (const [mesh, merged] of batches) mesh.geometry = merged;

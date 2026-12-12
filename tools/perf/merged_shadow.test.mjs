@@ -82,7 +82,19 @@ test('rigid batches compact visible vertices without moving shading or shadow bo
   const copy = template.clone(true), proxy = copy.getObjectByName('shadowProxy');
   const mesh = copy.getObjectByName('lodMerged_'), geo = mesh.geometry;
   assert(mesh.visible && !mesh.castShadow && mesh.material === mat && proxy.castShadow);
-  assert(proxy.geometry === template.getObjectByName('shadowProxy').geometry);
+  const source = template.getObjectByName('shadowProxy');
+  assert(proxy.geometry === source.geometry && proxy.material === source.material);
+  // Match construction of a single caster, including its effect on seeded replay.
+  const random = Math.random;
+  let calls = 0;
+  try {
+    Math.random = () => { calls++; return random(); };
+    new THREE.Mesh(source.geometry, source.material);
+    const expected = calls;
+    calls = 0;
+    source.clone();
+    assert.equal(calls, expected);
+  } finally { Math.random = random; }
   assert(geo === template.getObjectByName('lodMerged_').geometry);
   assert.equal(geo.attributes.position.count, 6);
   assert.equal(geo.index.count, 12);
