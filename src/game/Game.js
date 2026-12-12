@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { requestForegroundDetail } from '../render/ForegroundDetail.js';
 import { Renderer } from '../render/Renderer.js';
-import { prepareFrame, prepareLoadout, prepareRoster, prepareStreamedProps, waitForUploads } from '../render/PrepareFrame.js';
+import { prepareFrame, prepareLoadout, prepareRoster, prepareStreamedProps, viewShadowCasters, waitForUploads } from '../render/PrepareFrame.js';
 import { Effects } from '../render/Effects.js';
 import { Perf } from '../render/Perf.js';
 import { watchPreparation } from '../render/FrameStalls.js';
@@ -188,6 +188,9 @@ export class Game {
     const { flash, vmSun, rigs } = this.viewmodel, shadows = vmSun.castShadow;
     const warmView = () => {
       const jobs = [rr.compileAsync(R.viewScene, R.viewCamera)];
+      if (vmSun.castShadow && rr.shadowMap.enabled) {
+        jobs.push(rr.compileAsync(viewShadowCasters(rigs), R.viewCamera, R.viewScene));
+      }
       // The secondary is already built but detached. Use the same lighting
       // and environment it will inherit on the first slot change.
       for (const rig of rigs.values()) {

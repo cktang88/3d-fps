@@ -6,5 +6,6 @@
     "upscaling": "off", "upscalingAuto": false, "renderScale": 1,
     "loadout": { "primary": "m4", "secondary": "p226", "attachments": {} }
   },
+  "setup": "window.__qaRangePreset = 'Low'",
   "scriptFile": "tools/qa/suites/perf_range_first_draw.script.js"
 }

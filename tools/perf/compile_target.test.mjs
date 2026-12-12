@@ -23,7 +23,7 @@ test('startup warms world, sun rays, flash and both cached models for sun and sh
   sun.position.z = -10;
   R.godRays = new GodRaysEffect(R.camera, sun, { samples: 32 });
   R.compileGodRays = Renderer.prototype.compileGodRays;
-  const uploads = [], warmed = new Map(), shade = new Map(), rays = [];
+  const uploads = [], warmed = new Map(), shade = new Map(), rays = [], shadows = [];
   let target = null, face = 0, mip = 0;
   Object.assign(rr, {
     outputColorSpace: THREE.SRGBColorSpace, toneMapping: THREE.NoToneMapping,
@@ -34,6 +34,12 @@ test('startup warms world, sun rays, flash and both cached models for sun and sh
     initTexture(texture) { uploads.push(texture); },
     async compileAsync(scene, camera, targetScene = scene) {
       assert.equal(target, R.composer.inputBuffer);
+      if (scene.children[0]?.material?.isMeshDepthMaterial) {
+        assert.ok(vmSun.castShadow && targetScene === R.viewScene && camera === R.viewCamera);
+        assert.ok(!scene.parent && scene.children.every(o => o.material.map.image === null));
+        shadows.push(new Set(programsFor(scene, camera, targetScene).values()));
+        return;
+      }
       if (scene !== R.scene && scene !== R.viewScene && scene !== secondary) {
         rays.push(programsFor(scene, camera, targetScene));
         return;
@@ -107,6 +113,23 @@ test('startup warms world, sun rays, flash and both cached models for sun and sh
     'canvas programs must be distinct from HDR programs');
   rr.setRenderTarget(R.composer.inputBuffer);
   assert.deepEqual(programsFor(R.scene, R.camera), warmed.get(R.scene));
+  // Rebuild the PCF depth materials for the actual rigid model and the
+  // two selected skins. Only one of these skins uses corrective morphs.
+  assert.equal(shadows.length, 1);
+  const casters = new THREE.Group();
+  for (const rig of g.viewmodel.rigs.values()) {
+    const { geometry, material } = rig.fp.mesh;
+    const depth = new THREE.MeshDepthMaterial({ side: material.side, map: material.map });
+    casters.add(new THREE.SkinnedMesh(geometry, depth));
+  }
+  const body = g.viewmodel.rig.root.getObjectByName('Body');
+  assert.equal(body.material.side, THREE.FrontSide);
+  casters.add(new THREE.Mesh(body.geometry, new THREE.MeshDepthMaterial({ side: THREE.BackSide, map: body.material.map })));
+  const spare = secondary.getObjectByName('Body_1');
+  assert.equal(spare.material.side, THREE.DoubleSide);
+  casters.add(new THREE.Mesh(spare.geometry, new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, map: spare.material.map })));
+  assert.equal(shadows[0].size, 4);
+  assert.deepEqual(shadows[0], new Set(programsFor(casters, R.viewCamera, R.viewScene).values()));
   for (let i = 0; i < 2; i++) {
     flash.start(1);
     g.update(1 / 60);
@@ -133,6 +156,7 @@ test('startup warms world, sun rays, flash and both cached models for sun and sh
     shade.clear();
     await g._compileScenes();
     assert.equal(rays.length, 1, 'disabled sun rays must skip startup compilation');
+    assert.equal(shadows.length, 1, 'disabled foreground shadows must skip depth compilation');
     assert.equal(warmed.size, 0);
     assert.equal(shade.size, 3);
     assert.ok(shade.has(R.scene) && shade.has(secondary) && shade.has(R.viewScene));

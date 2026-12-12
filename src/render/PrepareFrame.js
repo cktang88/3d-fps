@@ -161,6 +161,26 @@ export async function prepareStreamedProps(game, current = () => true, launchDea
   if (current()) keys.splice(0, count, ...remaining);
 }
 
+// The foreground sun uses a different light set from world shadows. Compile
+// its rigid and skinned depth programs without drawing or binding a pose.
+// Keep each selected arm geometry's actual corrective morph attributes.
+export function viewShadowCasters(rigs) {
+  const group = new THREE.Group(), map = new THREE.Texture();
+  const rigid = new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute([], 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute([], 3));
+  // PCF reverses single-sided surfaces and preserves double-sided ones.
+  for (const side of [THREE.BackSide, THREE.DoubleSide]) {
+    group.add(new THREE.Mesh(rigid, new THREE.MeshDepthMaterial({ side, map })));
+  }
+  for (const rig of rigs.values()) {
+    const arms = rig.fp?.mesh;
+    if (!arms) continue;
+    group.add(new THREE.SkinnedMesh(arms.geometry, new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, map })));
+  }
+  return group;
+}
+
 // Three r186's depth pass keeps the world's active lights but drops fog.
 // Compile all five caster variants once. Empty attributes select the actual
 // program keys without uploading any geometry or textures.
