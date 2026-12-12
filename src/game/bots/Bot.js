@@ -490,12 +490,16 @@ export class Bot {
       reload: !visible && w.ammo < w.stats.mag * 0.4 && w.reserve > 0 ? 0.7 : 0,
       grenade: rec?.spotted && !rec.heard && !visible && this.grenades > 0 && w.state !== 'reload' && this.game.time - rec.lastTime < 3 && rec.lastPos.distanceTo(this.position) < 28 && rec.lastPos.distanceTo(this.position) > 8 ? 0.65 : 0,
     };
+    // Capture always outranks the one-use action. Check eligibility before
+    // the current goal gets its bonus, then keep the route during the animation.
+    const useOnRoute = role === 'capture' && scores.grenade > 0;
     if (this.diffKey === 'recruit') scores.cover *= 0.5;
     // Hysteresis.
     if (!lead && scores[this.goal] !== undefined) scores[this.goal] += 0.1;
     let best = 'patrol', bs = -1;
     for (const k in scores) if (scores[k] > bs) { bs = scores[k]; best = k; }
     if (best !== this.goal) this.setGoal(best);
+    if (useOnRoute && this.goal === 'control') this.throwGrenade();
     if (this.goal === 'patrol') {
       const report = this._teamReport();
       const point = report && this._patrolPoint(report);
