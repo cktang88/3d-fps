@@ -49,7 +49,7 @@ export class DepotMap {
           </span>
           <span><i class="dm-deck"></i>Raised area</span>
           <span><i class="dm-link"></i>Crossover</span>
-          <span><i class="dm-spawn"></i>Spawn</span>
+          <span><i class="dm-spawn"></i>Team spawn</span>
           <span><i class="dm-start"></i>Route start</span>
         </div>
         <div class="dm-office">

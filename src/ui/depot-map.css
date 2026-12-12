@@ -69,7 +69,7 @@
   border-block: 1px solid var(--line);
   padding-block: clamp(12px, 2vh, 22px);
 }
-#depotMap .dm-key span { display: flex; gap: 8px; align-items: center; }
+#depotMap .dm-key span { display: flex; gap: 4px; align-items: center; }
 #depotMap .dm-key i { display: block; width: 18px; height: 9px; }
 #depotMap .dm-door { border-inline: 2px solid; background: linear-gradient(currentColor,currentColor) center / 100% 2px no-repeat; }
 #depotMap .dm-window { border-block: 2px solid #80ceff; }
