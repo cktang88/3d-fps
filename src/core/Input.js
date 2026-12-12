@@ -58,12 +58,21 @@ export class Input {
     addEventListener('mouseup', (e) => this._release('Mouse' + e.button));
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('wheel', (e) => { if (this.locked) this.wheel += Math.sign(e.deltaY); }, { passive: true });
-    addEventListener('mousemove', (e) => {
-      if (!this.locked) return;
-      // Guard against the occasional huge spike some browsers report on lock.
-      if (Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return;
-      this.mouseDX += e.movementX;
-      this.mouseDY += e.movementY;
+    // The browser sends both events for a mouse. Only PointerEvent exposes the
+    // individual samples behind a large movement coalesced during a slow frame.
+    const coalesced = typeof globalThis.PointerEvent?.prototype?.getCoalescedEvents === 'function';
+    const addMotion = ({ movementX: x, movementY: y }) => {
+      if (Math.abs(x) > 600 || Math.abs(y) > 600) return false;
+      this.mouseDX += x;
+      this.mouseDY += y;
+      return true;
+    };
+    addEventListener(coalesced ? 'pointermove' : 'mousemove', (e) => {
+      if (!this.locked || (e.pointerType && e.pointerType !== 'mouse')) return;
+      if (addMotion(e)) return;
+      // Keep rejecting isolated lock spikes. Recover only valid constituent deltas.
+      const samples = e.getCoalescedEvents?.();
+      if (samples?.length > 1) for (const sample of samples) addMotion(sample);
     });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === element;
