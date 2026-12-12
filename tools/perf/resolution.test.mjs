@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
-import { DirectionalLight, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderTarget } from 'three';
+import { DepthTexture, DirectionalLight, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderTarget } from 'three';
 
 registerHooks({ load: (url, ctx, next) => url.endsWith('.css')
   ? { source: '', format: 'module', shortCircuit: true } : next(url, ctx) });
@@ -25,18 +25,20 @@ function fixture(settings = {}) {
     setPixelRatio(p) { this.setDrawingBufferSize(size.x, size.y, p); },
     setSize(w, h) { this.setDrawingBufferSize(w, h, ratio); },
   };
-  const target = () => new WebGLRenderTarget(1, 1);
-  const pass = () => ({ setSize() {} });
+  const target = () => new WebGLRenderTarget(1, 1, { depthTexture: new DepthTexture(1, 1) });
+  const pass = () => ({ setSize() {}, getDepthTexture() { return this.depth; }, setDepthTexture(t) { this.depth = t; } });
+  const worldPass = { enabled: true, setSize: (w, h) => internal.push([w, h]) };
+  const hdrPass = { ...pass(), enabled: true, needsSwap: true };
   const fsrPass = new FsrPass(), viewPass = pass(), aaPass = pass(), sharpenPass = pass();
   const effect = () => ({ blendMode: {} });
   const engine = Object.assign(Object.create(Renderer.prototype), {
     settings: { quality: 2, upscaling: 'quality', ...settings }, renderer, dynScale: 1,
     composer: {
       inputBuffer: target(), outputBuffer: target(), depthRenderTarget: target(),
-      passes: [{ setSize: (w, h) => internal.push([w, h]) }, viewPass, aaPass, sharpenPass, fsrPass],
+      passes: [worldPass, hdrPass, viewPass, aaPass, sharpenPass, fsrPass],
     },
     camera: new PerspectiveCamera(), viewCamera: new PerspectiveCamera(), scene: new Scene(),
-    fsrPass, viewPass, aaPass, sharpenPass, noise: effect(), godRays: effect(),
+    worldPass, hdrPass, fsrPass, viewPass, aaPass, sharpenPass, noise: effect(), godRays: effect(),
     aoPass: { setQualityMode() {}, configuration: {} }, bloom: { ...effect(), mipmapBlurPass: {} },
     lens: { ...effect(), uniforms: new Map([['aspect', {}]]) },
     sharpen: { uniforms: new Map([['sharpness', {}]]) },
@@ -88,6 +90,38 @@ test('resize separates viewport, internal scale and same-size settings updates',
   assert.equal(r.fsrPass.viewmodel, null);
   assert.equal(r.sharpenPass.renderToScreen, true);
   assert.equal(writes.length, 3);
+});
+
+test('direct world depth requires a separate HDR destination across resize, FSR and quality changes', t => {
+  const { engine: r } = fixture({ quality: 0, upscaling: 'off' });
+  const check = direct => {
+    const source = direct ? r.composer.inputBuffer : r.composer.depthRenderTarget;
+    assert.equal(r.worldPass.needsDepthBlit, !direct);
+    assert.equal(r.hdrPass.getDepthTexture(), source.depthTexture);
+    assert.equal(r.viewPass.getDepthTexture(), source.depthTexture);
+  };
+  check(true);
+  const rebind = t.mock.method(r.hdrPass, 'setDepthTexture');
+  Object.assign(r.settings, { upscaling: 'performance', fsrViewmodel: 'output' });
+  r.applySettings();
+  innerWidth = 835;
+  r.resize();
+  assert.ok(r.fsrPass.viewmodel && !r.viewPass.enabled);
+  check(true);
+  assert.equal(rebind.mock.callCount(), 0);
+  r.settings.quality = 1;
+  r.applySettings();
+  check(false);
+  r.settings.adaptiveLevel = 1;
+  r.applySettings();
+  check(true);
+  r.hdrPass.needsSwap = false; // all HDR effects disabled
+  r.resize();
+  check(false);
+  r.hdrPass.needsSwap = true;
+  r.hdrPass.enabled = false;
+  r.resize();
+  check(false);
 });
 
 test('the first sun map honors the saved tier and live changes preserve the texture', t => {

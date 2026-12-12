@@ -585,10 +585,20 @@ export class Renderer {
 
   /** The last enabled pass renders to the canvas; every other pass to the internal ping-pong buffers. */
   _route() {
-    const passes = this.composer.passes;
+    const { passes, inputBuffer, depthRenderTarget } = this.composer;
     let last = null;
     for (const p of passes) if (p.enabled) last = p;
     for (const p of passes) { const want = p === last; if (p.renderToScreen !== want) p.renderToScreen = want; }
+
+    // With AO off, HDR draws into the other buffer. The view then writes there
+    // or into its own FSR target, so both passes can sample world depth directly.
+    // AO or a skipped HDR swap can put a depth reader back on the world target.
+    const direct = !this.aoPass.enabled && this.hdrPass.enabled && this.hdrPass.needsSwap
+      && !inputBuffer.samples && !!inputBuffer.depthTexture;
+    const depth = direct ? inputBuffer.depthTexture : depthRenderTarget.depthTexture;
+    this.worldPass.needsDepthBlit = !direct;
+    if (this.hdrPass.getDepthTexture() !== depth) this.hdrPass.setDepthTexture(depth);
+    if (this.viewPass.getDepthTexture() !== depth) this.viewPass.setDepthTexture(depth);
   }
 
   /** Render the shadow maps once (via an empty 1x1 view) so no pass ever samples a not-yet-created map. */
