@@ -276,6 +276,18 @@ export class ViewModel {
   _buildScopeRT() {
     this.scopeRT = new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType, samples: 0 });
     this.scopeCam = new THREE.PerspectiveCamera(10, 1, 0.1, 900);
+    // Both kinds of glass use the same moving reflection. The transparent
+    // version has no texture inputs and cannot show a stale zoom frame.
+    const reflection = `varying vec2 vUv, vGlint;
+        vec3 reflectedSky(vec2 c, float r) {
+          vec2 p = c + vGlint * 0.72;
+          float band = p.y - p.x * 0.38;
+          float glint = 1.0 - smoothstep(0.0, 0.42, abs(band - 0.54));
+          vec3 glass = mix(vec3(0.007,0.011,0.017), vec3(0.044,0.086,0.112), smoothstep(-0.1, 0.95, band));
+          glass += vec3(0.026,0.052,0.064) * glint * (1.0 - smoothstep(0.68, 1.0, r));
+          glass += vec3(0.042,0.030,0.022) * smoothstep(0.66, 1.0, -band);
+          return glass;
+        }`;
     this.scopeLensMat = new THREE.ShaderMaterial({
       uniforms: { map: { value: this.scopeRT.texture }, reticle: { value: reticleTex('chevron', '#ff3a20') }, fade: { value: 1 }, exposure: { value: 1 } },
       vertexShader: `varying vec2 vUv, vGlint;
@@ -287,18 +299,11 @@ export class ViewModel {
         }`,
       fragmentShader: `uniform sampler2D map, reticle;
         uniform float fade, exposure;
-        varying vec2 vUv, vGlint;
+        ${reflection}
         void main() {
           vec2 c = 2.0 * vUv - 1.0;
           float r = length(c);
-          // A muted sky reflection shifts with the model. At rest the previous
-          // offscreen image and its marker must never show through the glass.
-          vec2 p = c + vGlint * 0.72;
-          float band = p.y - p.x * 0.38;
-          float glint = 1.0 - smoothstep(0.0, 0.42, abs(band - 0.54));
-          vec3 glass = mix(vec3(0.007,0.011,0.017), vec3(0.044,0.086,0.112), smoothstep(-0.1, 0.95, band));
-          glass += vec3(0.026,0.052,0.064) * glint * (1.0 - smoothstep(0.68, 1.0, r));
-          glass += vec3(0.042,0.030,0.022) * smoothstep(0.66, 1.0, -band);
+          vec3 glass = reflectedSky(c, r);
           vec3 col = glass;
           if (fade > 0.0) {
             // The target is linear HDR. Final colour grading happens after this pass.
@@ -310,6 +315,19 @@ export class ViewModel {
             col = mix(glass, scene, fade);
           }
           gl_FragColor = vec4(col * (1.0 - smoothstep(0.77, 1.0, r)), 1.0);
+        }`,
+    });
+    this.restGlassMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { opacity: { value: 1 } },
+      vertexShader: this.scopeLensMat.vertexShader,
+      fragmentShader: `uniform float opacity;
+        ${reflection}
+        void main() {
+          vec2 c = 2.0 * vUv - 1.0;
+          float r = length(c);
+          vec3 glass = reflectedSky(vec2(c.x, -c.y), r);
+          gl_FragColor = vec4(glass * (1.0 - smoothstep(0.77, 1.0, r)), opacity);
         }`,
     });
   }
@@ -694,6 +712,16 @@ export class ViewModel {
       frontAp.parent.add(lens);
       info.glass = lens;
       rig.owned.add(lens.geometry).add(lens.material);
+      if (opticId === 'reddot') {
+        // The far pane is mostly occluded at rest. Reflect the sky on
+        // the circular opening facing the camera, leaving the clear pane in place.
+        const rest = new THREE.Mesh(lens.geometry, this.restGlassMat);
+        rest.position.copy(rearAp.position);
+        rest.scale.setScalar(1.02); // Tuck the 24 straight edges under the rounded rim.
+        rest.renderOrder = 1;
+        rearAp.parent.add(rest);
+        info.restGlass = rest;
+      }
 
       // Use the very same silhouette for both layers. Opaque mesh and world
       // depth still occlude the artwork, even during an interrupted zoom.
@@ -1861,6 +1889,13 @@ export class ViewModel {
     const a = rig.aim;
     const w = ctx.weapon;
     const reveal = rig.sidearm ? 0.78 : 0.65;
+    if (a.restGlass) {
+      // Draw both panes only during the short fade. Finish before the marker appears.
+      const clear = smoothstep(clamp((w.adsT - 0.1) / 0.45, 0, 1));
+      a.restGlass.material.uniforms.opacity.value = 1 - clear;
+      a.restGlass.visible = clear < 1;
+      a.glass.visible = clear > 0;
+    }
     if (a.reticle && (w.state === 'inspect' || w.adsT <= reveal || this.hidden)) {
       a.reticle.visible = false;
       a.reticle.material.opacity = 0;
