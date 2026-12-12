@@ -94,8 +94,18 @@ export function poseHand(fp, side, { wrist, curl, thumb }, cuffRoll = 0) {
   }
 }
 
+// These three joints lie on local Y. Turning fabric about the arm's axis
+// preserves the wrist position and keeps the knuckles on their fitted arc.
+function fitSleeveRoll(fp, lower, middle, upper) {
+  const cuff = fp.ik.L.end.parent;
+  cuff.rotateY(lower * RAD);
+  cuff.parent.rotateY(middle * RAD);
+  cuff.parent.parent.rotateY(upper * RAD);
+}
+
 export function fitM24Grip(fp) {
-  poseHand(fp, 'L', M24, 55);
+  fitSleeveRoll(fp, 2, 2, 2);
+  poseHand(fp, 'L', M24, 59);
 }
 
 export function fitLongGrip(fp, att) {
@@ -109,11 +119,7 @@ export function fitLongGrip(fp, att) {
     support = att.laser ? ANGLED_LASER : ANGLED;
     // Rolling the outer palm buries its heel in this variant. Turn the
     // sleeve instead, tapering the twist from the cuff towards the elbow.
-    // All three twist joints lie on local Y, so the wrist stays put.
-    const cuff = fp.ik.L.end.parent;
-    cuff.rotateY(-23 * RAD);
-    cuff.parent.rotateY(-10 * RAD);
-    cuff.parent.parent.rotateY(-4 * RAD);
+    fitSleeveRoll(fp, -23, -10, -4);
   }
   const cuffRoll = fp.variant ? 64 : att.underbarrel === 'agrip' ? 0 : 98;
   poseHand(fp, 'L', support, cuffRoll);
