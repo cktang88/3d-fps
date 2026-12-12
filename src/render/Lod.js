@@ -409,15 +409,21 @@ const posOnly = (src, matrix) => {
  *  - meshes named /^lvl_/ (Level's static per-material batches) → one merged position-only Mesh per shadow side
  *  - prop BatchedMeshes (userData.shadowGeo = shadow LOD) → one multi-geometry BatchedMesh per shadow side,
  *    still culled per instance against the shadow camera.
- * Alpha-tested / transparent casters (fences, grates) are left alone. The visible meshes stop casting.
+ * Fences and grates keep their original UVs and cutout material in the static pass.
  */
 export function consolidateStaticShadows(root) {
   root.updateMatrixWorld(true);
   const sideKey = (m) => m.side + '|' + (m.shadowSide ?? 'null');
-  const meshes = new Map(), batches = new Map();
+  const meshes = new Map(), batches = new Map(), cutouts = [];
   root.traverse((o) => {
     if (!o.castShadow || !o.visible || o.layers.mask !== 1 || !o.geometry?.attributes.position) return;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
+    if (o.userData.chunk && /^lvl_/.test(o.name) && !o.matrixAutoUpdate && !o.customDepthMaterial
+      && !o.isBatchedMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.material.alphaTest > 0
+      && !o.material.transparent && !o.material.displacementMap) {
+      cutouts.push(o);
+      return;
+    }
     if (mats.some((m) => !m || m.alphaTest > 0 || m.alphaMap || m.transparent || m.displacementMap)) return;
     const key = sideKey(mats[0]);
     if (mats.some((m) => sideKey(m) !== key)) return;
@@ -426,6 +432,19 @@ export function consolidateStaticShadows(root) {
     (meshes.get(key) || meshes.set(key, []).get(key)).push(o);
   });
   const out = [];
+  for (const o of cutouts) {
+    // The visible mesh changes its draw range per camera. Keep a complete immutable
+    // copy for the sun, otherwise an off-screen fence could disappear from the bake.
+    const caster = new THREE.Mesh(o.geometry.clone(), o.material);
+    caster.name = 'cutoutShadowCaster';
+    caster.matrixAutoUpdate = false;
+    caster.matrix.copy(o.matrix);
+    caster.layers.set(STATIC_SHADOW_LAYER);
+    caster.castShadow = true;
+    o.parent.add(caster);
+    o.castShadow = false;
+    out.push(caster);
+  }
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   for (const [key, list] of meshes) {
     const merged = mergeGeometries(list.map((m) => posOnly(m.geometry, new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld))), false);
