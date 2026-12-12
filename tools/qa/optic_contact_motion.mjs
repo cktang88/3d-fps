@@ -19,12 +19,27 @@ function firstHit(base, targets, x, z, sign) {
   return ray.intersectObjects(targets, false)[0]?.distance ?? Infinity;
 }
 
-let count = 0;
+let count = 0, trimGeometry;
 for (const id of ids) {
   const def = WEAPONS[id];
   for (const optic of def.attachments.filter(name => ATTACHMENTS[name].slot === 'optic')) {
     const rig = view.getRig(new Weapon(id, { ...def.defaults, optic }, p));
     const base = rig.gun.getObjectByName('OpticBase'), label = id + '/' + optic;
+    const trim = rig.gun.getObjectByName('AwmTrim');
+    if (id === 'awm') {
+      assert(trim?.isMesh && trim.visible && trim.material.visible, label + ' missing trim');
+      trimGeometry ??= trim.geometry;
+      assert.equal(trim.geometry, trimGeometry);
+      assert(!rig.owned.has(trimGeometry), 'Shared trim would be disposed with one rig');
+      rig.root.updateMatrixWorld(true);
+      // Sample the height across both rectangular cutouts. A flat strip
+      // along the bottom can touch the model while leaving both holes open.
+      for (const x of [-0.018, 0, 0.018]) for (const z of [0.10, 0.37]) {
+        const top = 1 - firstHit(rig.gun, [trim], x, z, 1) / rig.scale;
+        const bottom = firstHit(rig.gun, [trim], x, z, -1) / rig.scale - 1;
+        assert(top > 0.15 && bottom < 0.11, label + ' open cutout at ' + [x, z]);
+      }
+    } else assert(!trim, label + ' inherited AWM trim');
     if (optic === 'irons' || def.fixedOptic) {
       assert(!base, label + ' added an unnecessary mesh');
       continue;

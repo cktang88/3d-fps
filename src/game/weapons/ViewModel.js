@@ -8,6 +8,7 @@ import { fitLongGrip, fitM24Grip, openLongThumb, prepareLongTransfer } from './L
 import { fitSMGGrip, prepareSMGTransfer, returnToVerticalGrip } from './SMGGrip.js';
 import { fitSleeves } from './FPSleeves.js';
 import { opticBase } from './OpticBase.js';
+import { awmTrim } from './AwmTrim.js';
 import { applyShellGrip } from './ShellPose.js';
 import { composeDelta } from './FPAnims.js';
 import { RIFLE_TAC, rifleEmptyKeys, SEAT_E, TPL_SEAT, BOLT_PHASE, PISTOL_TAC, PISTOL_EMPTY, PISTOL_PHASE, sampleInspect, sampleKeys, phase } from './ReloadChoreo.js';
@@ -494,6 +495,7 @@ export class ViewModel {
     // Optic.
     gun.updateMatrixWorld(true);
     rig.aim = this._mountOptic(rig, gun, att.optic, authoredOptic, rear, front);
+    if (fp && modelKey === 'awm') gun.add(awmTrim());
 
     // Ejection port.
     rig.eject = findAny(gun, ['EjectionPort', 'ChargingHandleSocket']) || (() => { const o = new THREE.Object3D(); o.position.set(0.05, 0.07, -0.25); gun.add(o); return o; })();
