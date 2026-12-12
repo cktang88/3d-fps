@@ -146,7 +146,7 @@ export class HUD {
     this.hitT = 0;
     this.wedges = new Map();
     this.lastAmmoKey = '';
-    this.fpsAcc = 0; this.fpsFrames = 0;
+    this.resetFrameTiming();
     this.flashV = 0;
     this.ghostHp = 100;
     this.tallyT = 0; this.tallySum = 0;
@@ -161,6 +161,11 @@ export class HUD {
   show(v) {
     this.root.classList.toggle('hidden', !v);
     if (!v) this.depotMap.hide();
+  }
+
+  resetFrameTiming() {
+    this.fpsT0 = undefined;
+    this.fpsFrames = 0;
   }
 
   /** Clear transient state at match start. */
@@ -286,15 +291,12 @@ export class HUD {
     this.ghostHp = 100;
   }
 
-  // ---------------------------------------------------------------- per frame
-  update(dt) {
-    const g = this.game, p = g.player, w = g.currentWeapon;
-    this.depotMap.update(g);
-    // FPS counter.
-    // Wall-clock based so it reports the real frame rate even when the sim step is clamped.
-    const nowMs = performance.now();
-    this.fpsT0 ??= nowMs; this.fpsFrames++;
+  // Use wall time for FPS even when the simulation step is clamped.
+  _updateFps(nowMs) {
+    if (this.fpsT0 === undefined) this.fpsT0 = nowMs;
+    else this.fpsFrames++;
     if (nowMs - this.fpsT0 > 500) {
+      const g = this.game;
       const secs = (nowMs - this.fpsT0) / 1000;
       const fps = this.fpsFrames / secs, scale = g.renderer.internalSize?.scale ?? g.renderer.dynScale ?? 1; // internal / output (FSR + dynamic res)
       this.el.fps.textContent = g.settings.fpsCounter
@@ -302,6 +304,14 @@ export class HUD {
       this.el.fps.style.color = fps < 30 ? 'rgba(255,110,110,0.85)' : fps < 50 ? 'rgba(255,210,120,0.8)' : '';
       this.fpsT0 = nowMs; this.fpsFrames = 0;
     }
+  }
+
+  // ---------------------------------------------------------------- per frame
+  update(dt) {
+    const g = this.game, p = g.player, w = g.currentWeapon;
+    this.depotMap.update(g);
+    const nowMs = performance.now();
+    this._updateFps(nowMs);
 
     // Health with a trailing "ghost" chunk that shows the damage just taken.
     const hpv = Math.max(0, p.health);

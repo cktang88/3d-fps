@@ -619,6 +619,11 @@ export class Renderer {
     if (this.lensOn) sunOn.value = fade * THREE.MathUtils.smoothstep(facing, 0.4, 0.9);
   }
 
+  resetFrameTiming() {
+    // Restart sampling on the next render, preserving the current resolution.
+    this._drT0 = this._drLastUp = undefined;
+  }
+
   /**
    * Dynamic resolution: hold ~60 fps by trading the *internal* render scale (FSR upscales to the output). Active in
    * the 'dynamic' upscaling mode, or with the Dynamic resolution option on top of a fixed mode (down to the floor).

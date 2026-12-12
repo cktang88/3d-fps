@@ -66,10 +66,17 @@ async function boot() {
   addEventListener('beforeunload', () => saveSettings(settings));
 
   let last = performance.now();
+  // Browsers suspend rAF in hidden tabs. Treat the first frame back as a new clock origin.
+  document.addEventListener('visibilitychange', () => {
+    last = null;
+    game.renderer.resetFrameTiming();
+    game.hud.resetFrameTiming();
+    game.adaptive.last = 0;
+  });
   const frameErrors = new Set();
   const frame = (now) => {
     // QA harness hook: fixed simulation step so headless tests are deterministic and fast.
-    const raw = Math.max(0, (now - last) / 1000);
+    const raw = Math.max(0, (now - (last ?? now)) / 1000);
     // Real-time down to 10 fps (below that the game slows rather than tunnelling); no slow-mo at 20–60 fps.
     const dt = window.__qaFixedDt ?? Math.min(0.1, raw);
     last = now;
