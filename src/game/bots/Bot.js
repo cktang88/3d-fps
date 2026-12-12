@@ -966,8 +966,11 @@ export class Bot {
     // displacing a bot that has already drawn level with the player.
     const across = player.velocity?.x ?? 0;
     const closing = across * (p.x - q.x) > 0.12;
+    // React to a fresh sidestep in this lane. Keep an existing pass on
+    // its chosen course as the player accelerates or crosses from the far rail.
     if (closing && ahead < 0.55 && ahead > (nav.portalAgent ? 0.05 : 0.15)
-      && Math.abs(p.x - q.x) - Math.abs(across) * 0.2 < 0.95) {
+      && Math.abs(p.x - q.x) < 0.95 && Math.abs(player.velocity.z) < Math.abs(across) * 0.5
+      && (nav.portalAgent ? nav.bridgeStep : Math.abs(across) < MOVE.slowWalk)) {
       nav.reserveBridgeStep(player, sign, this.agent.maxSpeed);
       return _v.set(0, 0, -sign * 1.6);
     }

@@ -59,3 +59,11 @@ for (const direction of [-1, 1]) for (const third of [false, true]) {
   assert(run.release != null && (third ? shift < 0 : shift >= 0.31), label + ' blocked player');
   assert(run.maxBotStep < 0.16, label + ' displaced bot too far');
 }
+
+// Preserve passing room when the player is moving diagonally or from the far rail.
+for (const [stepAt, x, forward] of [[1.6, 34.42, -1], [1.54, 33.95, 0]]) {
+  const challenge = { seed: 2029, x, forward, delay: 1.1, stride: 0.31 };
+  const run = bridgeContact({ hz: 60, stepAt, challenge });
+  assert(run.closestBody.gap >= -0.005 && run.peerGap >= -0.005, 'late lane change at ' + stepAt);
+  assert(run.release != null && run.arrived.every(t => t != null && t < 8) && run.flagsRestored);
+}

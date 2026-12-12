@@ -66,6 +66,7 @@ export class Navigation {
     this._destroyCrowd();
     this.bridgeAgents = [];
     this.portalAgent = this.portalPlayer = this.bridgeApproach = null;
+    this.bridgeStep = false;
     this.crowd = new Crowd(this.navMesh, { maxAgents: 24, maxAgentRadius: 0.6 });
   }
 
@@ -176,6 +177,7 @@ export class Navigation {
   _updatePortal(dt) {
     const player = this.portalPlayer, approach = this.bridgeApproach;
     this.portalPlayer = this.bridgeApproach = null;
+    this.bridgeStep = false;
     if (!player?.alive) {
       if (this.portalAgent) this.removeAgent(this.portalAgent);
       this.portalAgent = null;
@@ -201,6 +203,7 @@ export class Navigation {
       const t = Math.min(2 * dt, 0.05);
       this.portalAgent.teleport({ x: p.x + v.x * t, y: p.y, z: p.z + v.z * t });
     }
+    this.bridgeStep = !!approach;
   }
 
   update(dt) {

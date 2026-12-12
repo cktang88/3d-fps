@@ -105,7 +105,8 @@ function replay(hz, standing, third, trace, stopZ, stepAt, challenge) {
     if (move && !started) { started = true; out.press = round(t); }
     if (!move && started && out.release == null) out.release = round(t);
     const moveX = reversing ? direction : move && stopZ === null ? -direction : 0;
-    player.update(dt, { moveX, moveY: move && stopZ !== null ? 1 : 0 });
+    const moveY = stopZ !== null ? 1 : challenge?.forward ?? 0;
+    player.update(dt, { moveX, moveY: move ? moveY : 0 });
     out.grounded &&= player.grounded;
     if (!started) {
       const drift = Math.hypot(player.position.x - start.x, player.position.z - start.z);
