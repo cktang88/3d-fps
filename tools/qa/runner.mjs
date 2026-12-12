@@ -495,7 +495,16 @@ async function worker(n) {
     if (!r.contextLost && !r.loadMs && /waitForFunction: Timeout/.test(r.error || '')) r.contextLost = 'boot timeout (browser wedged?)';
     if (r.contextLost) { log(`[w${n}] WebGL context lost in`, job.id, '- recycling browser'); warm.clear(); await browser?.close().catch(() => {}); browser = null; }
     r.browser = { backend, paced };
-    fs.writeFileSync(path.join(RES, job.id, 'result.json'), JSON.stringify(r, null, 2));
+    // Playwright can return object graphs (including e.g. a mesh's parent)
+    // which JSON cannot represent. Report a failed job and keep the queue alive.
+    let output;
+    try { output = JSON.stringify(r, null, 2); }
+    catch (error) {
+      r.error = 'Cannot serialize QA result. ' + error.message;
+      output = JSON.stringify({ id: job.id, owner: job.owner, startedAt: r.startedAt,
+        finishedAt: r.finishedAt, browser: r.browser, error: r.error, data: {} }, null, 2);
+    }
+    fs.writeFileSync(path.join(RES, job.id, 'result.json'), output);
     fs.unlinkSync(fp);
     log(`[w${n}] done`, job.id, r.error ? 'ERROR ' + r.error.split('\n')[0] : 'ok', `${Math.round((Date.parse(r.finishedAt) - Date.parse(r.startedAt)) / 1000)}s`);
   }

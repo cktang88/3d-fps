@@ -59,3 +59,27 @@ for (const failure of ['blocked session', 'late liveness', 'late capture']) {
     assert.equal(current.get(1), warm.get(1).page);
   });
 }
+
+test('a circular scene reference fails one job and the next still finishes', async () => {
+  const scene = { children: [] };
+  scene.children.push({ parent: scene });
+  const results = [], completed = [], stop = new Error('queue empty');
+  const jobs = ['cycle', 'next'];
+  const worker = runInNewContext('(' + source + ')', {
+    path, setTimeout, clearTimeout, backend: 'mock', paced: true,
+    REQ: 'queue', RUN: 'running', RES: 'results', shuttingDown: false,
+    log() {}, freshBuild: async () => ({}),
+    claim() { if (!jobs.length) throw stop; return jobs.shift(); },
+    fs: {
+      readFileSync: file => JSON.stringify({ id: path.basename(file) }),
+      mkdirSync() {}, unlinkSync: file => completed.push(path.basename(file)),
+      writeFileSync(file, text) { if (file.endsWith('result.json')) results.push(JSON.parse(text)); },
+    },
+    runJob: async ({ id }) => ({ id, loadMs: 10, data: id === 'cycle' ? scene : { draws: 33 } }),
+  });
+  await assert.rejects(worker(1), err => err === stop);
+  assert.deepEqual(completed, ['cycle', 'next']);
+  assert.equal(results[0].id, 'cycle');
+  assert.match(results[0].error, /Cannot serialize QA result.*circular/);
+  assert.deepEqual(results[1].data, { draws: 33 });
+});
