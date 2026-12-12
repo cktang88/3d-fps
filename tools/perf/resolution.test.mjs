@@ -129,7 +129,9 @@ test('software Auto Low bounds FSR output across DPR changes without changing th
   assert.equal(r.outputSize.pixelRatio, 2, 'hardware retains native output');
   r.gpuInfo.software = true;
   r.settings.quality = 1;
+  r._batchesReady = true;
   r.applySettings();
+  assert.equal(r._batchesReady, false, 'a preset change must warm new material variants');
   assert.equal(r.outputSize.pixelRatio, 2, 'higher presets retain native output');
   r.settings.quality = 0;
   r.renderer.capabilities.maxTextureSize = 1920;
