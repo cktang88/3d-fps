@@ -543,6 +543,14 @@ in the sliced runs. This gave the page more opportunities to handle input
 but increased total launch time. All four runs spent over 3.5 s between
 the final bot call and activation. That interval includes graphics setup.
 
+With `window.__qaRosterTiming = true`, a later fresh Low run took
+2,696.9 ms to activate. Assembly spanned 275.8 ms. There were 54 texture
+initializations, 34 new allocations and 4.1 ms of CPU submission time.
+The 24×24 preview submitted 33 draws in 7.3 ms. Waiting for the existing
+graphics fence took 2,374.9 ms, including earlier queued work. During
+that wait the page delivered 91 timer ticks and 78 animation callbacks.
+The game had yet to start. This measures a responsive loading screen.
+
 A separate Chromium run triggered the launch controller from a timer,
 first with one bot and no navigation agents, then with 15 bots and one
 agent. Both attempts returned to idle with no bots. The next launch on
@@ -621,14 +629,96 @@ with per-draw instrumentation gave 5.56 and 5.61 s continuing, versus
 the page sometimes waited more than four seconds. Waiting explicitly
 moved the delay earlier and increased total time in these runs.
 
-A bounds check on the first three updates found 75,367 of 578,451
-triangles outside the foreground camera using transformed local boxes
-with 1 mm clearance. It found no corresponding shadow rejects. These are
-potential savings. Check color and depth equality and timings before
-changing culling. This software test provides no hardware presentation
-timings or evidence of permanent context loss.
+##### Which draws caused the wait?
+
+One update was sufficient. In a traced run, submitting it took 139 ms.
+A fence immediately afterward took another 2.60 s to observe. The page
+ran 283 timer callbacks during that wait and the trace showed no V8
+pause there. The longest graphics-process swap took 1.85 s elapsed
+and about 1.5 ms of thread CPU. Tracing itself adds cost. The evidence
+points to waiting on queued graphics work. It does not identify a
+specific native compiler routine or explain an unresponsive physical GPU.
+
+The first draw of the local full body used six already-linked programs.
+Nine color draws took 1,201 ms in driver timer queries on update one and
+28–71 ms on subsequent updates. The avatar had disabled visibility
+tests for every mesh. Even looking straight ahead it submitted the
+torso, legs and bands, then rejected fragments above the camera cutoff.
+
+To separate geometry from setup, `perf_range_body_medium.json` withholds
+updates after the first submission. The control disables only local
+color culling. The tiny variant submits the same attributes, programs
+and buffers but one triangle per draw on the first update. It restores
+the full geometry immediately. All three fresh pages below used the
+same build before adding the offscreen body preview. The original
+3,141-triangle shadow proxy drew on every update. Program count held at 146.
+
+| First frame, straight ahead | Local draws | Local triangles | First fence | Play through sixth update and drain |
+| --- | ---: | ---: | ---: | ---: |
+| Full | 9 | 25,943 | 2,495 ms | 5,526 ms |
+| Tiny | 9 | 9 | 2,228 ms | 5,375 ms |
+| Live culling | 0 | 0 | 946 ms | 3,840 ms |
+
+A separate same-build comparison gave 2,613 / 2,558 / 1,016 ms on the
+first fence. Most of the cost survived reducing the triangle count.
+Moving simulation code to a worker would leave this graphics work in place.
+
+The color pass now bounds each bone's affected vertices once at setup,
+transforms the small boxes with the pose and clips the union at the
+same height as the shader. Across nine isolated HDR pose comparisons,
+all color values matched, local draws fell from 81 to 10 and triangles
+from 233,487 to 45,356. Looking down at standing and crouching height
+showed the lower body in both versions. Prone produced no visible
+pixels. All 18 renders submitted the same shadow proxy. A separate
+six-pose rigid foreground test compared both color and shadow pixels.
+They matched, with 373,502 → 294,979 foreground color triangles.
+
+##### First downward turn and ordinary pacing
+
+Culling alone postponed some first-use work. On software Medium only,
+the existing loading fence now includes a 24×24 offscreen preview of
+the parts exposed by looking down. The two shipped rigs use different
+meshes. The bind-pose cutoff of 1.24 m matches the first downward view
+on each. The gameplay cutoff and shadow pass remain unchanged.
+
+* Starting with the camera down took 2,173 ms before and 1,336 ms after
+  to observe the first fence. Play through the sixth update and drain
+  took 5.39 and 5.07 s. Both runs submitted the same geometry.
+* Turning down on update three took 6.55 s through the drain without the
+  preview, then 4.70 and 4.33 s with it. The last four updates submitted
+  four local draws each. These runs deliberately gated after update one.
+* A separate test also drew the equipped foreground rig while loading.
+  Its first color draws got cheaper, but the instrumented six-update
+  interval changed only from 4.07 to 4.00 s while menu load rose from
+  25.0 to 27.2 s. That extra preview was dropped.
+
+With regular updates continuing past the fence on update three, two
+later fresh Medium replays measured **1.32 and 1.80 s** for the largest
+callback gaps, both after update four. Play through the final drain
+took **4.19 and 4.24 s** versus 5.05 s in the earlier Continue run.
+Six updates submitted 649 calls versus 714 earlier. These are different
+revisions, including both foreground and body culling. The two later
+runs used the same rendering code but differed in worker diagnostics.
+They took 32.8 and 30.2 s to reach the menu. Loading varied considerably
+across runs. No end-to-end speedup or hardware frame rate is implied.
+
+The gallery also has a one-time cost. Submitting its 1536×1024 texture
+took 0.5 ms in JavaScript and 125 ms in a graphics timer query. Moving
+the upload before the first draw reduced that draw to 20 ms from 134 ms
+but gave no total improvement. A separate split query measured 185 ms
+through allocation and transfer, then 68 ms generating mipmaps. Query
+boundaries can perturb scheduling. The game keeps the original texture,
+filtering and lazy creation.
 
 #### Memory and first use
+
+The burned sedan ships optional reduced color and shadow indices in
+`burnt_car.lod.bin` (21,490 bytes). Run `node tools/perf/bake_car_lod.mjs --check`
+after model changes. Both streams matched the runtime simplifier byte
+for byte. Missing, late, damaged or stale data uses the existing cache
+and runtime simplifier. In 20 fresh Node builds, median main-thread
+work after model parsing fell from 32.6 to 6.4 ms. Downloads, parsing
+and browser rendering are outside this measurement.
 
 Run `node --expose-gc tools/perf/profile_models.mjs` in a fresh process with Node 24.
 The fixture loads the Depot props, both actors, the foreground rigs and two ambience
@@ -2071,16 +2161,29 @@ Ordinary movement kept the same query counts and camera hashes over
 subsequent attempts. In 73,566 updates against stacked crates the
 manual correction raised sweep counts from 120,285 to 120,509 and
 contact reads from 74,398 to 74,611. The largest remaining eye step
-over those 1,098 approaches was 100 mm. A separate sweep of 624
-approaches retained four disagreements on a legal 435 mm step, with
-a maximum eye drop of 120 mm on exit. For the +z approach in the
-[work queue](QA_REPORT.md#queue-in-priority-order), walk forward for
-one tick each at 120, 90, 144 and 30 Hz, then 50 ms, 100 ms and 28
-ticks at 60 Hz. At steady 60 Hz the rise on tick 14 is 7.825 mm,
-below the 20 mm cutoff before the first-contact check. Moving the
-check earlier without a guard allowed six climbs onto 464 mm boxes
-and added 11% more contact reads in the blocked test. That change
-was discarded.
+over those 1,098 approaches was 100 mm.
+
+Four steady and delayed pairs in a separate 624-run sweep disagreed
+on a legal 435 mm pallet. A head-on stop can lift the capsule slightly
+or slide it back off the lip. The controller now retries that same
+face only when the raised sweep clears it. It checks the approach
+floor under the centre, then under the trailing edge if the first ray
+misses. Both gap cases are in `tools/qa/ground_drift_motion.mjs`.
+
+With the centre check, successful climbs rose from 27 to 306 of 306
+across nine starting distances. The largest vertical camera step rose
+from 127 to 130 mm. In 102 fixed-rate checks at 30, 60, 90, 120, 144
+and 240 Hz, all climbed where none had before. The peak camera step
+at 30 Hz rose from 72 to 151 mm. Over 20,502 updates in the 306 runs,
+controller sweeps fell from 27,929 to 22,382 and contact reads from
+19,736 to 12,456. These counts exclude the floor rays. The 1,098
+taller crate approaches were unchanged.
+
+In a separate synthetic sweep over gaps of 250–375 mm, checking only
+the centre left 61 of 624 legal crossings unfinished after about
+0.78 s. The trailing ray restored all 624. On 455 and 465 mm obstacles,
+all 1,248 results matched the original behaviour, including **129
+crossings above the 450 mm step limit** that remain unresolved.
 
 #### Landing late in a frame
 
@@ -2238,10 +2341,36 @@ saved another marker. It cannot prove the browser crashed. A blocked worker, una
 a whole-browser failure can leave the report empty. There is
 no automatic upload. Repeated exceptions and lost WebGL contexts have separate recovery prompts.
 
+A fresh `waitingForFrame` alarm can request a second callback behind the
+pending one. If the original callback runs first, the probe does nothing.
+If only the probe runs, the game replaces the lost request and starts
+with a zero time step. The worker also monitors the first wait on Play,
+Resume, a visible tab return and a live Range reset. Stored reports and
+old callbacks cannot initiate recovery. If the browser stops delivering
+**all** callbacks or JavaScript stops running, this mechanism cannot
+restart the browser.
+
+During startup, each parallel shader batch has a separate 60-second
+visible-time limit. The loader polls readiness without reading uniforms,
+can finish while hidden and releases its timers on cancellation or loss.
+A timeout offers a one-session Low retry or a normal reload. This limit
+cannot interrupt a synchronous driver call. The software test browser
+lacks the parallel extension. Node tests simulate the never-ready driver,
+hidden time, successful completion, stale contexts and the recovery UI.
+
 In a Chromium fixture, blocking the page for 8.5 seconds during render left a record readable in another tab
 after 5.5 seconds. Loading a fresh page preserved it. Pausing for another 5.8 seconds left that record unchanged.
 In a separate synthetic test a 5.85 s forced pause inside menu shader compilation triggered
 a `loadoutCompile` report after 5.32 s. The first reset arrived at 5.90 s.
+The Chromium fixture `lost_frame_worker.json` drops the request on
+a simulated tab resume and then the next live successor. It uses the
+real worker, timers and browser callback queue. In one run, the worker
+reported the two missing requests after 5,459 and 5,413 ms. A repeat
+reported 5,073 and 5,469 ms. Each replacement started with a zero
+time step. All four late callbacks were inert. The
+fixture suppresses rendering during updates and never generates input.
+It isolates scheduling failure from a wedged graphics process.
+
 A real unresponsive match has yet to be captured. Run `node --test tools/perf/{hang_watch,stalls,frame_recovery,visibility}.test.mjs`
 for automated coverage of frame phases and interruptions.
 

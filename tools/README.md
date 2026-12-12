@@ -125,12 +125,29 @@ and a copy with `window.__qa.gate = true` in its setup string. Compare
 `data.script.frames`, `skips` and `timings.playThroughDrainMs` on the same
 paced backend. See [timing interpretation](../docs/PERF.md#locating-the-range-delay).
 
-For Control launch, submit `tools/qa/suites/perf_roster_slices.json`. Compare
+For local model costs on paced software Medium, run
+`perf_range_body_medium.json` with its default `live` setting and two
+copies setting `window.__qa.rangeBody` to `'full'` and `'tiny'`. These
+withhold further updates until the first fence signals. Compare the
+first wait and the total through the final drain. The software loader
+now primes lower-body materials, so current control timings include that
+warmup. Use `perf_range_look_down_medium.json` for a turn on update three.
+Run `perf_local_body_cull.json` and `perf_foreground_cull.json` separately
+for pixel checks. Readbacks invalidate timing comparisons.
+
+For Control launch, submit `tools/qa/suites/perf_roster_slices.json`.
+Set `window.__qaRosterTiming = true` in a copy's setup string to split
+texture calls, actor preview, timer delivery and fence polling. Compare
 `maxBurstMs`, `rosterFrames`, `totalMs` and the ordered `bots` list. The
 signal enables menu-style assembly. For audio recovery use
 `tools/qa/suites/perf_audio_suspend.json` on its own fresh page. Both
 `suspended` and `resumed` should have zero new starts, followed by three
 buffers and two oscillators under `fresh`.
+
+Run `lost_frame.json` to check input and visibility recovery against a
+simulated clock. Run `lost_frame_worker.json` separately to drop two
+requests in Chromium and verify automatic recovery without input. The
+latter requires a visible page and two real five-second worker waits.
 
 For a physical GPU check, stop the software runner before starting
 `QA_BACKEND=native node tools/qa/runner.mjs` on a desktop with a display. This launches
