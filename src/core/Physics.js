@@ -24,6 +24,7 @@ export class Physics {
     this.accum = 0;
     this.colliderData = new Map(); // collider handle -> { material, object }
     this.dynamicLinks = []; // { body, object }
+    this._sightDir = new THREE.Vector3();
     this._ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
     this._initTrace();
   }
@@ -305,12 +306,15 @@ export class Physics {
     };
   }
 
-  // Cheap line-of-sight check used by AI.
+  // Visibility only needs the first blocking hit. Avoid computing normals,
+  // world-space hit points and surface metadata for this frequent query.
   lineOfSight(a, b) {
-    const d = new THREE.Vector3().subVectors(b, a);
+    const d = this._sightDir.subVectors(b, a);
     const len = d.length();
     if (len < 1e-4) return true;
     d.divideScalar(len);
-    return !this.raycast(a, d, len - 0.05, G.WORLD);
+    this._ray.origin = a;
+    this._ray.dir = d;
+    return !this.world.castRay(this._ray, len - 0.05, true, undefined, groups(0xffff, G.WORLD));
   }
 }

@@ -180,7 +180,9 @@ export class Match {
     let best, bestPos, bestRank = Infinity, bestScore = -Infinity;
 
     const consider = (pads) => {
-      for (const sp of pads) {
+      // Rank only gets worse as more actors are checked. Skip remaining
+      // sight lines as soon as this pad cannot tie the current best.
+      pad: for (const sp of pads) {
         if (control && sp.pos.distanceToSquared(control.center) < (control.radius + 2) ** 2) continue;
         if (enemyBase && pads !== home && enemyBase.some(e => e.pos.distanceToSquared(sp.pos) < 14 ** 2)) continue;
         // Test the position that will actually be used, including lateral jitter and nav projection.
@@ -194,6 +196,7 @@ export class Match {
             const dx = Math.max(0, Math.abs(a.position.x - sp.pos.x) - jitter);
             const dz = Math.max(0, Math.abs(a.position.z - sp.pos.z) - jitter);
             occupied = dx * dx + dz * dz < 0.8 ** 2 || at.distanceToSquared(a.position) < 0.8 ** 2;
+            if (occupied && (live.length + 1) * 2 > bestRank) continue pad;
           }
           const d = a.position.distanceTo(at);
           if (teams && a.team === actor.team) {
@@ -205,6 +208,7 @@ export class Match {
           const from = a.isPlayer ? a.eyePosition : a.eye;
           if (g.physics.lineOfSight(from, eye) || g.physics.lineOfSight(from, chest)) seen++;
           if (d < 12) close = true;
+          if (seen * 2 + Number(close) > bestRank) continue pad;
           score += Math.min(d, 50) * 0.5 - (d < 12 ? 120 : d < 25 ? 25 : 0);
         }
         for (const c of this.combat) {
