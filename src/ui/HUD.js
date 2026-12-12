@@ -23,6 +23,15 @@ const killPulse = [
   { opacity: 0, transform: 'scale(1)' },
 ];
 
+// Some browsers omit Web Animations or reject individual keyframes.
+// Feedback must still update even when a decorative pulse cannot run.
+function pulse(el, frames, timing) {
+  try {
+    const animation = el.animate?.(frames, timing);
+    return typeof animation?.cancel === 'function' ? animation : null;
+  } catch { return null; }
+}
+
 // ---------------------------------------------------------------- medal art
 // Every medal shares one badge silhouette (a clipped shield) so they read as a set; tier sets the
 // colour, the glyph tells you what happened.
@@ -243,8 +252,8 @@ export class HUD {
     this._sbT = 0; // Refresh a held scoreboard on the first frame of the new session.
     this.el.feed.innerHTML = ''; this.feedRows.length = 0;
     this._medalEl = this._pendingHit = null;
+    this._stopHitPulse();
     this.hitT = this.flashV = 0;
-    this._hitPulse?.cancel();
     this._scorePulse?.cancel();
     this._refillPulse?.cancel();
     this._prevWid = undefined; // A new life is not a refill.
@@ -276,21 +285,28 @@ export class HUD {
     if (!this._pendingHit || kind === 'kill' || (kind === 'head' && this._pendingHit === 'hit')) this._pendingHit = kind;
   }
 
+  _stopHitPulse() {
+    if (!this.hitT) return;
+    if (this._hitPulse) this._hitPulse.cancel();
+    else this.el.hit.style.opacity = '';
+  }
+
   _updateHitmarker(dt) {
     const kind = this._pendingHit;
     if (kind) {
       this._pendingHit = null;
       const el = this.el.hit;
-      this._hitPulse?.cancel();
+      this._stopHitPulse();
       el.className = `on ${kind}`;
       this.hitT = kind === 'kill' ? 0.42 : 0.2;
-      this._hitPulse = el.animate(kind === 'kill' ? killPulse : hitPulse, this.hitT * 1000);
+      this._hitPulse = pulse(el, kind === 'kill' ? killPulse : hitPulse, this.hitT * 1000);
+      if (!this._hitPulse) el.style.opacity = '1';
     } else if (this.hitT > 0) {
-      this.hitT = Math.max(0, this.hitT - dt);
-      if (!this.hitT) {
-        this._hitPulse.cancel();
+      if (dt >= this.hitT) {
+        this._stopHitPulse();
+        this.hitT = 0;
         this.el.hit.classList.remove('on');
-      }
+      } else this.hitT -= dt;
     }
   }
 
@@ -333,7 +349,7 @@ export class HUD {
     const t = this.el.tallyTotal;
     t.textContent = `+${this.tallySum}`;
     this._scorePulse?.cancel();
-    this._scorePulse = t.animate([
+    this._scorePulse = pulse(t, [
       { transform: 'scale(1.35)', filter: 'brightness(1.8)' }, { transform: 'scale(1)' },
     ], { duration: 350, easing: 'cubic-bezier(0.3, 1.6, 0.5, 1)' });
     this.el.tally.classList.add('on');
@@ -455,18 +471,21 @@ export class HUD {
     }
     const prev = this._prevAmmo;
     if (prev === ammo && this._ammoCap === cap && this._prevWid === w.id) return;
-    if (prev !== ammo) mag.firstChild.data = ammo;
+    // Page translators can wrap or replace the counter's text node.
+    const count = mag.firstChild;
+    if (!count || count.tagName || count.nextSibling) mag.textContent = ammo;
+    else if (prev !== ammo) count.data = ammo;
     mag.classList.toggle('empty', ammo === 0);
     mag.classList.toggle('low', ammo > 0 && ammo / cap <= 0.25);
     this._refillPulse?.cancel();
     if (this._prevWid === w.id && ammo > prev + 1) {
-      this._refillPulse = mag.animate([
+      this._refillPulse = pulse(mag, [
         { transform: 'translateY(-6px)', opacity: 0.4 }, { transform: 'none', opacity: 1 },
       ], { duration: 350, easing: ease });
     }
 
     // Keep the strip between shots. Only pips crossing the live/spent boundary change.
-    const resized = this._ammoCap !== cap;
+    const resized = this._ammoCap !== cap || (cap <= 60 && bullets.children.length !== cap);
     if (resized) {
       bullets.innerHTML = cap <= 60 ? '<b></b>'.repeat(cap) : '';
       bullets.classList.toggle('thin', cap > 30);

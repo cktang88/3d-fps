@@ -77,7 +77,9 @@ export class Input {
     // individual samples behind a large movement coalesced during a slow frame.
     const coalesced = typeof globalThis.PointerEvent?.prototype?.getCoalescedEvents === 'function';
     const addMotion = ({ movementX: x, movementY: y }) => {
-      if (Math.abs(x) > 600 || Math.abs(y) > 600) return false;
+      // One invalid axis can permanently contaminate the camera springs
+      // and make the Web Audio listener reject every subsequent frame.
+      if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 600 || Math.abs(y) > 600) return false;
       this.mouseDX += x;
       this.mouseDY += y;
       return true;

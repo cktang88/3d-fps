@@ -49,6 +49,14 @@ for (const supported of [false, true]) {
   if (supported) expect(12, 3);
   else expect(0, 0);
 
+  move(11, -3);
+  move(undefined, 40);
+  move(5, NaN);
+  move(NaN, 0, [[NaN, 42], [7, -2], [5, undefined]]);
+  move(3, 1);
+  if (supported) expect(21, -4);
+  else expect(14, -2);
+
   canvas.dispatchEvent(Object.assign(new Event('mousedown'), { button: 2 }));
   assert(input.is('aim'));
   move(70, 55);
