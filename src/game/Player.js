@@ -40,6 +40,7 @@ export const MOVE = {
 };
 
 const GROUND_TICK = 1 / 60, GROUND_SNAP = 0.35, SKIN_WIDTH = 0.02;
+const speedAfterDrop = (start, dy) => Math.sqrt(start * start + 2 * MOVE.gravity * Math.max(0, dy));
 const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
 const WALKABLE_NORMAL_Y = Math.cos(50 * DEG);
 const highWall = (hit, feet, R) => Math.abs(hit.normal1.y) < 0.001
@@ -71,6 +72,7 @@ export class Player {
     this.grounded = false;
     this.wasGrounded = false;
     this.airTime = 0;
+    this._airTicks = 0;
     this.lastGroundedTime = -Infinity;
     this.crouching = false;
     this.crouchOverridesSprint = false;
@@ -134,6 +136,7 @@ export class Player {
     this.grounded = this.wasGrounded = false;
     this.lastGroundedTime = -Infinity;
     this.airTime = 0;
+    this._airTicks = 0;
     this._delayedDropY = null;
     this.lastDamageTime = -Infinity;
     this.lastFiredTime = undefined;
@@ -600,16 +603,25 @@ export class Player {
     if (this.grounded) {
       if (!this.wasGrounded) {
         let fall = -this.velocity.y;
+        const delayed = dt > 2 * GROUND_TICK;
+        if (dt > GROUND_TICK && fall > 0 && (delayed || this._delayedDropY === null)) {
+          // Gravity is split around the sweep, so fall is the midpoint speed.
+          const half = MOVE.gravity * dt * 0.5, start = fall - half;
+          const impact = speedAfterDrop(start, -m.y);
+          if (delayed && impact > fall) {
+            // Late contact can be faster. Grounding can register two skin
+            // widths early, and the usual midpoint sample can precede contact
+            // by half a tick. Limit the reference cadence to 30–120 Hz.
+            const meanTick = this._airTicks ? this.airTime / this._airTicks : GROUND_TICK;
+            const sample = clamp(meanTick, GROUND_TICK / 2, 2 * GROUND_TICK);
+            const near = Math.min(fall + half, speedAfterDrop(start, -m.y - 2 * SKIN_WIDTH));
+            fall = Math.max(fall, near - 0.5 * MOVE.gravity * sample);
+          } else fall = Math.min(fall, impact);
+        }
         if (this._delayedDropY !== null) {
-          // A clamped departure limits distance, but gravity advances
-          // through the whole tick. Bound impact by the actual drop.
-          fall = Math.min(fall, Math.sqrt(2 * MOVE.gravity * Math.max(0, this._delayedDropY - this.position.y)));
+          // A clamped departure can leave more speed than the drop permits.
+          fall = Math.min(fall, speedAfterDrop(0, this._delayedDropY - this.position.y));
           this._delayedDropY = null;
-        } else if (dt > GROUND_TICK && fall > 0) {
-          // A delayed landing can reach the floor before the midpoint
-          // of the tick. Bound the speed by the distance actually swept.
-          const before = fall - 0.5 * MOVE.gravity * dt;
-          fall = Math.min(fall, Math.sqrt(before * before + 2 * MOVE.gravity * Math.max(0, -m.y)));
         }
         this.events.onLand?.(fall, this.airTime);
         const damage = Math.round((fall - 11) * 9);
@@ -620,6 +632,7 @@ export class Player {
       this.velocity.y = 0;
       this.lastGroundedTime = this.time;
       this.airTime = 0;
+      this._airTicks = 0;
     } else {
       // Leaving a mantle can clamp the downward sweep even on a short tick.
       if (this.wasGrounded && dy < y) {
@@ -638,6 +651,7 @@ export class Player {
         }
       }
       this.airTime += dt;
+      if (dt > 0) this._airTicks++;
     }
     if (this.position.y < -50) this.takeDamage(1000, null, { type: 'fall' });
     return travel;
