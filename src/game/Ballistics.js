@@ -5,6 +5,21 @@ import { rayCapsule, rayPointDistance, DEG } from '../core/MathUtil.js';
 // Material penetration cost per metre of thickness (BF/CS style). Infinity = stops bullets.
 const PEN_COST = { wood: 10, plaster: 8, metal: 30, glass: 2, concrete: Infinity, dirt: Infinity, brick: Infinity, foliage: 0.5, fabric: 2 };
 const _dir = new THREE.Vector3();
+const _passPoint = new THREE.Vector3(), _toEar = new THREE.Vector3();
+const BOT_PASS_RADIUS = 2.5;
+
+// Only test occlusion for listeners whose closest point lies on this part of the path.
+function passStrength(physics, head, origin, dir, length, radius) {
+  const t = _toEar.subVectors(head, origin).dot(dir);
+  if (t <= 0 || t >= length) return 0;
+  _toEar.addScaledVector(dir, -t);
+  const d2 = _toEar.lengthSq();
+  if (d2 >= radius * radius) return 0;
+  _passPoint.copy(origin).addScaledVector(dir, t);
+  const d = Math.sqrt(d2);
+  if (d > 1e-5 && physics.raycast(_passPoint, _toEar.divideScalar(d), d, G.WORLD)) return 0;
+  return 1 - d / radius;
+}
 
 /**
  * Projectile bullets with gravity drop + travel time. Each frame the segment travelled is
@@ -55,7 +70,7 @@ export class Ballistics {
       const worldHit = this.game.physics.raycast(origin, dir, remaining, G.WORLD);
       const maxD = worldHit ? worldHit.distance : remaining;
       const actorHit = this._hitActors(b, origin, dir, maxD);
-      this._whiz(b, origin, dir, maxD);
+      this._whiz(b, origin, dir, actorHit?.distance ?? maxD, actorHit?.actor);
       if (actorHit) {
         this._applyActorHit(b, actorHit, dir);
         b.dead = true;
@@ -150,22 +165,28 @@ export class Ballistics {
     });
   }
 
-  _whiz(b, origin, dir, maxD) {
-    const p = this.game.player;
-    if (b.whizzed || !p.alive || b.owner === p) return;
-    const head = p.head;
-    const { dist, t } = rayPointDistance(origin, dir, head);
-    if (t > 0 && t < maxD && dist < 2.2) {
-      b.whizzed = true;
-      const pos = origin.clone().addScaledVector(dir, t);
-      this.game.audio.whiz(pos);
-      this.game.onSuppressed?.(1 - dist / 2.2);
+  _whiz(b, origin, dir, maxD, victim) {
+    const g = this.game, p = g.player, owner = b.owner;
+    const team = g.mode.teams ? owner?.team : null;
+    // The one-shot flag belongs to local audio only. Later segments can still reach bots.
+    if (!b.whizzed && p.alive && p !== owner && p !== victim && (team == null || p.team !== team)) {
+      const strength = passStrength(g.physics, p.head, origin, dir, maxD, 2.2);
+      if (strength) {
+        b.whizzed = true;
+        g.audio.whiz(_passPoint.clone());
+        g.onSuppressed?.(strength);
+      }
     }
-    // Bots get suppressed too.
-    for (const bot of this.game.bots) {
-      if (!bot.alive || bot === b.owner || bot.team === b.owner?.team) continue;
-      const r = rayPointDistance(origin, dir, bot.head);
-      if (r.t > 0 && r.t < maxD && r.dist < 2.5) bot.onSuppressed?.(b.owner, 1 - r.dist / 2.5);
+    // Bot.head creates a vector. Cull distant listeners using their existing ground positions first.
+    const endX = origin.x + dir.x * maxD, endZ = origin.z + dir.z * maxD;
+    const minX = Math.min(origin.x, endX) - BOT_PASS_RADIUS, maxX = Math.max(origin.x, endX) + BOT_PASS_RADIUS;
+    const minZ = Math.min(origin.z, endZ) - BOT_PASS_RADIUS, maxZ = Math.max(origin.z, endZ) + BOT_PASS_RADIUS;
+    for (const bot of g.bots) {
+      if (!bot.alive || bot === owner || bot === victim || (team != null && bot.team === team)) continue;
+      const pos = bot.position;
+      if (pos && (pos.x < minX || pos.x > maxX || pos.z < minZ || pos.z > maxZ)) continue;
+      const strength = passStrength(g.physics, bot.head, origin, dir, maxD, BOT_PASS_RADIUS);
+      if (strength) bot.onSuppressed?.(owner, strength, dir);
     }
   }
 }
