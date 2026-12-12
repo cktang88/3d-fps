@@ -1012,7 +1012,6 @@ export class ViewModel {
       const k = Math.sin(t * Math.PI) ** 2 * (1 - 0.85 * adsE);
       pos.z += 0.025 * k; rot.x += 0.05 * k; rot.z += 0.04 * k;
     }
-    this._applyThrowHand(rig);
     // Use the compact lowering arc for interrupted reloads too. The template's
     // camera-space sweep would pull the already tilted rig through the camera.
     if (this.holsterK > 0 && (!tpl || this._holster?.fromReload)) {
@@ -1028,6 +1027,7 @@ export class ViewModel {
     }
     // Grenade: wind up while cooking (game.cook), release + follow-through on throw.
     this._updateThrow(dt);
+    this._applyThrowHand(rig);
     if (this.throwK > 0) {
       const k = smoothstep(this.throwK);
       pos.y -= 0.13 * k; pos.x += 0.06 * k; pos.z += 0.05 * k;
@@ -1630,15 +1630,33 @@ export class ViewModel {
     rig.leftArm.position.copy(rig.leftArmHome).add(new THREE.Vector3(0.02, -0.12 * k, 0.25 * k));
   }
 
-  /** Grenade throw state machine, driven by Game.cook (non-null while the pin is pulled). */
+  /** Only a confirmed release plays the follow-through, including a tap between frames. */
+  releaseThrow() {
+    this._startThrow('release', THROW_WIND);
+  }
+
+  _startThrow(phase, u) {
+    // A second input can interrupt the follow-through or a partial wind-up.
+    // Blend from the displayed hand target instead of jumping to a new path key.
+    this._throwBlend = 0;
+    if (this.throwK > 0 && this._throwTarget && this.throwU !== u) {
+      (this._throwFrom ??= new THREE.Vector3()).copy(this._throwTarget);
+      this._throwBlend = 1;
+    }
+    this.throwPhase = phase;
+    this.throwU = u;
+  }
+
   _updateThrow(dt) {
-    const cooking = this.game.cook != null;
-    if (cooking) {
-      if (this.throwPhase !== 'wind') { this.throwPhase = 'wind'; this.throwU = 0; }
+    if (this.game.cook != null) {
+      if (this.throwPhase !== 'wind') this._startThrow('wind', 0);
       this.throwU = Math.min(THROW_WIND, this.throwU + dt / 0.06); // reach the wind-up in ~0.25 s
-      this.throwK = Math.min(1, (this.throwK || 0) + dt / 0.15);
     } else if (this.throwPhase === 'wind') {
-      this.throwPhase = 'release'; // the frag leaves the hand this frame (Game spawns it now)
+      // Focus loss cleared the hold without a throw. Ease directly back to the grip.
+      this.throwPhase = 'recover';
+    }
+    if (this.throwPhase === 'wind' || this.throwPhase === 'release') {
+      this.throwK = Math.min(1, (this.throwK || 0) + dt / 0.15);
     }
     if (this.throwPhase === 'release') {
       this.throwU += dt / 0.045; // release + follow-through ~0.25 s
@@ -1647,21 +1665,25 @@ export class ViewModel {
       this.throwK = Math.max(0, (this.throwK || 0) - dt / 0.22);
       if (this.throwK === 0) this.throwPhase = null;
     }
+    if (this._throwBlend > 0) this._throwBlend = Math.max(0, this._throwBlend - dt / 0.15);
   }
 
   /** Left hand follows the throw path (view space → WeaponRoot), blended by throwK. */
   _applyThrowHand(rig) {
     const k = this.throwK || 0;
-    const showNade = this.throwPhase === 'wind' || (this.throwPhase === 'release' && this.throwU < 5.6);
-    if (k <= 0 || !rig) { if (this.nade) this.nade.visible = false; return; }
+    const showNade = this.throwPhase === 'wind' && k > 0.3;
+    if (this.nade) this.nade.visible = false;
+    if (k <= 0 || !rig) return;
     const u = Math.min(THROW_PATH.length - 1, Math.max(0, Number.isFinite(this.throwU) ? this.throwU : 0));
     const i = Math.min(THROW_PATH.length - 2, Math.floor(u)), f = u - i;
     const a = THROW_PATH[i], b = THROW_PATH[i + 1];
-    if (!a || !b) { if (this.nade) this.nade.visible = false; return; }
-    const vp = _v.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f).multiplyScalar(0.85);
+    if (!a || !b) return;
+    const vp = this._throwTarget ??= new THREE.Vector3();
+    vp.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f).multiplyScalar(0.85);
     // The mocap wind-up sits behind the ear; slide the whole path forward so the cocked hand and the
     // frag read at the top-left of frame, then sweep across and down through release.
     vp.x -= 0.02; vp.y -= 0.1; vp.z -= 0.64;
+    if (this._throwBlend > 0) vp.lerp(this._throwFrom, smoothstep(this._throwBlend));
     rig.root.updateMatrixWorld(true);
     const target = rig.root.worldToLocal(this.viewCam.localToWorld(vp.clone()));
     const sup = V(rig.pose.support);
@@ -1669,6 +1691,7 @@ export class ViewModel {
     if (rig.fp) rig.fp.setLeft(rig.root, off);
     else if (rig.leftArm) rig.leftArm.position.copy(rig.leftArmHome).add(this._rootToArms(rig, off));
     // Frag in the fingers until release.
+    if (!showNade) return;
     if (!this.nade) {
       const g = new THREE.Group();
       const body = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 10), M('od'));
@@ -1678,7 +1701,7 @@ export class ViewModel {
       g.add(body, spoon); g.traverse((o) => { o.frustumCulled = false; });
       this.nade = g; this.viewCam.add(g);
     }
-    this.nade.visible = showNade && k > 0.3;
+    this.nade.visible = true;
     this.nade.position.copy(vp).add(_v.set(0, 0.015, 0)); // in the fist, where the grip would be
   }
 

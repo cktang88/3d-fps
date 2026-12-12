@@ -869,6 +869,7 @@ export class Game {
             p.spawnProtect = 0;
             this.throwGrenade(p, this.renderer.camera.position.clone().add(new THREE.Vector3(0, -0.1, 0)), null, Math.max(0.05, left));
             this.cook = null;
+            this.viewmodel.releaseThrow();
             this.hud.prompt('');
           } else if (this.cook > 0.18) {
             this.hud.prompt(`<span class="cook ${left < 1.2 ? 'hot' : ''}"><i style="--p:${((left / Game.FUSE) * 100).toFixed(0)}%"></i>COOKING ${left.toFixed(1)}s</span>`);
