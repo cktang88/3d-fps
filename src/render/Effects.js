@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   smokeAtlas, glowTex, tracerTex, bulletHoleTextures, bloodTex, scorchTex, muzzleFlashAtlas,
 } from './ProcTex.js';
+import { blastTexture } from './BlastTexture.js';
 import { G } from '../core/Physics.js';
 import { rand } from '../core/MathUtil.js';
 
@@ -80,12 +81,21 @@ class ParticleSystem {
         void main() {
           float size = iMisc.x; float rot = iMisc.y; float frame = iMisc.z;
           vec4 mv = modelViewMatrix * vec4(iPos, 1.0);
+          vCol = iCol;
+          // Fade and shrink large billboards as the camera passes through
+          // them. Avoid drawing a stack of full-screen, nearly clear quads.
+          if (size > 0.8) {
+            float nearFade = mix(1.0, smoothstep(0.0, size, -mv.z), smoothstep(0.8, 1.0, size));
+            size *= nearFade;
+            vCol.a *= nearFade;
+          }
           vec2 corner = position.xy;
           if (stretch > 0.5) {
             vec3 vv = (modelViewMatrix * vec4(iVel, 0.0)).xyz;
             vec2 d = vv.xy; float l = length(d);
             vec2 dir = l > 1e-4 ? d / l : vec2(0.0, 1.0);
-            vec2 perp = vec2(-dir.y, dir.x);
+            // Right, then up, keeps the stretched quad front-facing.
+            vec2 perp = vec2(dir.y, -dir.x);
             float len = size + l * 0.03;
             mv.xy += dir * corner.y * len + perp * corner.x * size * 0.35;
           } else {
@@ -95,7 +105,6 @@ class ParticleSystem {
           gl_Position = projectionMatrix * mv;
           float fx = mod(frame, atlas), fy = floor(frame / atlas);
           vUv = (uv + vec2(fx, atlas - 1.0 - fy)) / atlas;
-          vCol = iCol;
           vFog = -mv.z;
         }`,
       fragmentShader: /* glsl */`
@@ -332,7 +341,7 @@ export class Effects {
     this.flashes = new ParticleSystem(scene, { max: 64, texture: muzzleFlashAtlas(), atlas: 2, blending: THREE.AdditiveBlending });
     this.debris = new ParticleSystem(scene, { max: 500, texture: this.glow, lit: true });
     this.blood = new ParticleSystem(scene, { max: 500, texture: this.smokeTex, atlas: 4 });
-    this.fire = new ParticleSystem(scene, { max: 400, texture: this.smokeTex, atlas: 4, blending: THREE.AdditiveBlending });
+    this.fire = new ParticleSystem(scene, { max: 400, texture: blastTexture(), atlas: 2, blending: THREE.AdditiveBlending });
 
     // Tracers: velocity-stretched additive quads.
     this.tracerTex = tracerTex();
@@ -492,40 +501,68 @@ export class Effects {
   }
 
   explosion(pos) {
-    const floor = this._floorAt(pos);
-    this.flashLight(_o.copy(pos).setY(pos.y + 0.6), 520, 0.3, { color: 0xff8a3a, range: 28 });
-    // Core flash.
-    this.flashes.spawn({ x: pos.x, y: pos.y + 0.5, z: pos.z, life: 0.12, size0: 3.2, size1: 4.5, color: [4, 3, 2] });
-    // Fireball: fast-expanding, short-lived additive puffs.
-    for (let i = 0; i < 26; i++) {
-      _d.set(rand(-1, 1), rand(0.15, 1.3), rand(-1, 1)).normalize();
-      const s = rand(2, 9);
-      this.fire.spawn({ x: pos.x, y: pos.y + 0.3, z: pos.z, vx: _d.x * s, vy: _d.y * s, vz: _d.z * s, life: rand(0.18, 0.5), size0: 0.7, size1: rand(1.8, 2.8), alpha: 0.9, color: [3, 1.4, 0.45], drag: 5 });
+    const { x, y, z } = pos;
+    const hit = this.game.physics.raycast(_o.copy(pos).setY(y + 0.1), _down, 6, G.WORLD);
+    const floor = hit ? hit.point.y + 0.01 : false;
+    const grounded = hit && hit.normal.y > 0.5 && y - floor < 1.25;
+
+    // A short, warm reflection on the environment and one bright core.
+    this.flashLight(_o.copy(pos).setY(y + 0.48), 210, 0.16, { color: 0xffa45c, range: 14 });
+    this.flashes.spawn({ x, y: y + 0.38, z, life: 0.095, size0: 2.4, size1: 4, color: [7, 5, 3] });
+
+    // Each hot lobe pulls a darker billow with it. Let the high ones drift up
+    // through the low skirt, with the smaller flames cooling to amber first.
+    const phase = rand(0, 2 * Math.PI);
+    for (let i = 0; i < 10; i++) {
+      const a = phase + i * 2.4, high = i % 3 === 0;
+      const speed = high ? rand(1, 3) : rand(4, 7);
+      const vx = Math.cos(a) * speed, vz = Math.sin(a) * speed;
+      const vy = high ? rand(5, 8) : rand(1.1, 4);
+      const spin = rand(-1.6, 1.6);
+      this.fire.spawn({
+        x, y: y + 0.24, z, vx, vy, vz, drag: 4.6, rotV: spin,
+        life: high ? rand(0.35, 0.48) : rand(0.2, 0.34), fadeIn: rand(0.02, 0.18),
+        size0: 0.38, size1: high ? 1.9 : 1.55, alpha: 0.85, color: high ? [4, 1.55, 0.44] : [3, 0.86, 0.14],
+      });
+      this.smoke.spawn({
+        x, y: y + 0.26, z, vx: vx * 0.53, vy: vy * 0.56, vz: vz * 0.53, rotV: spin * 0.36,
+        life: high ? rand(2.9, 4.2) : rand(1.6, 2.8), fadeIn: 0.07, drag: 2, gravity: -0.48,
+        size0: 1.05, size1: high ? 4.3 : 3.1, alpha: 0.72, color: high ? [0.16, 0.15, 0.14] : [0.075, 0.066, 0.056],
+      });
     }
-    // Dark column + lingering smoke.
+
+    // Broken fans of dust stay low and spread past the smoke. Only attach
+    // these and the scorch mark to a nearby upward-facing surface.
+    if (grounded) {
+      this.decals.scorch.add(hit.point, hit.normal);
+      for (let i = 0; i < 14; i++) {
+        const a = phase + (i + rand(-0.42, 0.42)) * Math.PI / 7;
+        const s = rand(4, 10);
+        this.dust.spawn({
+          x, y: floor + 0.10, z, vx: Math.cos(a) * s, vy: rand(0.3, 1.3), vz: Math.sin(a) * s,
+          life: rand(1.1, 2.1), drag: 2.7, rotV: rand(-1, 1), fadeIn: 0.045,
+          size0: 0.35, size1: rand(1.65, 2.5), alpha: 0.48, color: [0.38, 0.32, 0.26],
+        });
+      }
+    }
+
+    // Dark flecks fall back down while fine, bright streaks fade sooner.
     for (let i = 0; i < 22; i++) {
-      _d.set(rand(-1, 1), rand(0.4, 1.6), rand(-1, 1)).normalize();
-      const s = rand(1, 4.5);
-      this.smoke.spawn({ x: pos.x, y: pos.y + 0.5, z: pos.z, vx: _d.x * s, vy: _d.y * s, vz: _d.z * s, life: rand(3.5, 7), size0: 1, size1: rand(4, 6.5), alpha: 0.42, color: [0.2, 0.19, 0.18], drag: 1.7, gravity: -0.22, fadeIn: 0.04 });
+      const a = rand(0, 2 * Math.PI), s = rand(2, 7);
+      this.debris.spawn({
+        x, y: y + 0.18, z, vx: Math.cos(a) * s, vy: rand(1.3, 8.5), vz: Math.sin(a) * s,
+        life: rand(0.65, 1.65), size0: rand(0.06, 0.13), color: [0.055, 0.043, 0.03],
+        gravity: 9.8, drag: 0.5, collide: floor,
+      });
     }
-    // Ground dust ring rolling outward.
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2 + rand(-0.1, 0.1), s = rand(5, 9);
-      this.dust.spawn({ x: pos.x, y: floor + 0.25, z: pos.z, vx: Math.cos(a) * s, vy: rand(0.2, 0.8), vz: Math.sin(a) * s, life: rand(1.6, 2.6), size0: 0.6, size1: rand(2, 3), alpha: 0.4, color: [0.55, 0.5, 0.43], drag: 2.6 });
+    for (let i = 0; i < 28; i++) {
+      const a = rand(0, 2 * Math.PI), s = rand(4, 15);
+      this.sparks.spawn({
+        x, y: y + 0.2, z, vx: Math.cos(a) * s, vy: rand(1, 12), vz: Math.sin(a) * s,
+        life: rand(0.18, 0.72), size0: rand(0.035, 0.065), size1: 0.018, color: [6, 2.8, 0.56],
+        gravity: 9.8, drag: 2, collide: floor,
+      });
     }
-    // Dirt chunks + sparks.
-    for (let i = 0; i < 26; i++) {
-      _d.set(rand(-1, 1), rand(0.5, 2), rand(-1, 1)).normalize();
-      const s = rand(4, 12);
-      this.debris.spawn({ x: pos.x, y: pos.y + 0.2, z: pos.z, vx: _d.x * s, vy: _d.y * s, vz: _d.z * s, life: rand(0.9, 1.8), size0: rand(0.025, 0.06), alpha: 1, color: [0.16, 0.14, 0.12], gravity: 9.8, drag: 0.3, collide: floor });
-    }
-    for (let i = 0; i < 36; i++) {
-      _d.set(rand(-1, 1), rand(0.2, 1.5), rand(-1, 1)).normalize();
-      const s = rand(6, 20);
-      this.sparks.spawn({ x: pos.x, y: pos.y + 0.2, z: pos.z, vx: _d.x * s, vy: _d.y * s, vz: _d.z * s, life: rand(0.3, 1.0), size0: 0.02, color: [4, 2, 0.6], gravity: 9.8, drag: 0.8, collide: floor });
-    }
-    const hit = this.game.physics.raycast(_o.copy(pos).setY(pos.y + 0.5), _down, 2, G.WORLD);
-    if (hit) this.decals.scorch.add(hit.point, hit.normal);
   }
 
   update(dt, camera) {
