@@ -58,7 +58,7 @@ export class Pvs {
   }
 
   async load(url = './assets/pvs/level.json') {
-    let data;
+    let data, bin, targets, rowBytes;
     // Bound the optional bake through body reads, including a stalled 200.
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 5000);
@@ -66,16 +66,30 @@ export class Pvs {
       const r = await fetch(url, { signal: controller.signal });
       if (!r.ok) throw new Error(r.status);
       data = await r.json();
+      const { nx, ny, nz } = PVS_GRID, cells = nx * ny * nz;
+      if (data?.version !== 1 || !Object.keys(PVS_GRID).every(k => data.grid?.[k] === PVS_GRID[k])
+        || !Array.isArray(data.cellRow) || data.cellRow.length !== cells || typeof data.rows !== 'string') {
+        throw new Error('invalid visibility grid');
+      }
+      const current = pvsTargets(this.game.level);
+      targets = current.targets;
+      if (data.hash !== current.hash || data.targets !== targets.length) throw new Error('level changed since bake');
+      rowBytes = Math.ceil(targets.length / 8);
+      // Even with no row sharing, the bake cannot exceed one bitset per cell.
+      if (!rowBytes || data.rows.length > 4 * Math.ceil(cells * rowBytes / 3)) throw new Error('oversize visibility table');
+      bin = atob(data.rows);
+      const count = bin.length / rowBytes;
+      if (!count || !Number.isInteger(count) || !data.cellRow.every(i => Number.isInteger(i) && i >= -1 && i < count)) {
+        throw new Error('invalid visibility rows');
+      }
     } catch (e) {
-      console.info('PVS: no baked data (' + e.message + '); culling disabled. Run node tools/perf/bake_pvs.mjs');
+      console.info('PVS disabled (' + e.message + '). Run node tools/perf/bake_pvs.mjs');
       return false;
     } finally { clearTimeout(deadline); }
-    const { targets, hash } = pvsTargets(this.game.level);
-    if (data.hash !== hash || data.targets !== targets.length) { console.info(`PVS: level changed since bake (${data.hash} vs ${hash}); culling disabled. Re-run node tools/perf/bake_pvs.mjs`); return false; }
+    // Publish the bake only after validation so enable() cannot use a partial table.
     this.targets = targets;
     this.grid = data.grid;
-    this.rowBytes = Math.ceil(targets.length / 8);
-    const bin = atob(data.rows);
+    this.rowBytes = rowBytes;
     this.rows = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) this.rows[i] = bin.charCodeAt(i);
     this.cellRow = Int32Array.from(data.cellRow); // -1 = no data (all visible)

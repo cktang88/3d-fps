@@ -124,3 +124,20 @@ test('shipped visibility rows match depot targets, grid and sampled lines of sig
   }
   t.diagnostic('Loaded PVS ' + hash + ', ' + targets.length + ' targets, ' + count + ' rows.');
 });
+
+test('malformed optional visibility data keeps the whole level visible', async t => {
+  const bake = JSON.parse(await asset('./assets/pvs/level.json'));
+  let payload;
+  t.mock.method(globalThis, 'fetch', async () => Response.json(payload));
+  for (payload of [null, { ...bake, grid: { ...bake.grid, size: 0 } },
+    { ...bake, rows: '%' }, { ...bake, rows: bake.rows.slice(0, -4) },
+    { ...bake, rows: '' }, { ...bake, cellRow: bake.cellRow.slice(1) },
+    { ...bake, cellRow: bake.cellRow.with(1, 9999) }, { ...bake, cellRow: bake.cellRow.with(1, -2) }]) {
+    const pvs = new Pvs(game);
+    assert.equal(await pvs.load(), false);
+    pvs.enable();
+    pvs.update();
+    assert.equal(pvs.enabled, false);
+    assert.equal(pvs.visiblePoint(game.renderer.camera.position), true);
+  }
+});
