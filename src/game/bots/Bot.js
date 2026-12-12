@@ -659,13 +659,17 @@ export class Bot {
       && Math.abs(player.position.y - p.y) < 0.4 && player.velocity.lengthSq() < 1
       && this.velocity.lengthSq() < 0.35 ** 2) {
       const q = player.position, approach = (p.x - x) * nx + (p.z - z) * nz;
-      // Once the reservation expires, only intervene for a follower that
-      // crossed out of its waiting lane. A pair in its own lanes can pass.
+      // A follower can get stuck rounding the jamb on its original side
+      // after the player walks through. Keep normal avoidance if they
+      // are still in the doorway or the path is already straight.
       const side = (p.x - x) * nz - (p.z - z) * nx;
-      const acrossLane = side * approach > 0 && Math.abs(approach) < 0.8 && Math.abs(side) <= d.w / 2 + 0.25;
-      if ((this.game.nav.portalAgent || (acrossLane && this.agent.raw.ncorners > 1))
-        && approach * ((t.x - x) * nx + (t.z - z) * nz) < 0
-        && approach * ((q.x - x) * nx + (q.z - z) * nz) > 0
+      const playerDepth = (q.x - x) * nx + (q.z - z) * nz;
+      const byJamb = Math.abs(approach) < 0.8 && Math.abs(side) <= d.w / 2 + 0.25;
+      const needsRoom = approach * playerDepth > 0
+        ? this.game.nav.portalAgent || (byJamb && side * approach > 0 && this.agent.raw.ncorners > 1)
+        : this._passDoor === d && byJamb && approach < 0 && side > MOVE.radius
+          && playerDepth > 1.6 && this.agent.raw.ncorners > 1;
+      if (needsRoom && approach * ((t.x - x) * nx + (t.z - z) * nz) < 0
         && (p.x - q.x) ** 2 + (p.z - q.z) ** 2 > 1.1 ** 2) this.game.nav.steerLocally(this.agent);
     }
     if ((t.x - x) * nx + (t.z - z) * nz < 0.6

@@ -41,12 +41,14 @@ function check(d, sign, hz, mode, brief = false, startSeed = 1, cancel = null) {
   });
   game.actors = [player, ...bots];
   const [leader, , rear] = bots, arrived = bots.map(() => false);
-  const release = (brief ? 0.5 : 2.5) * hz;
+  const release = Math.ceil((brief ? 0.5 : 2.5) * hz);
+  const walking = mode === 'walk' || mode === 'back';
+  const stride = mode === 'back' ? { moveX: 0, moveY: -1 } : walk;
   for (let frame = 0; frame < release + 7 * hz; frame++) {
     const elapsed = (frame - release) * dt;
     game.time = frame * dt;
-    if (elapsed >= 0 && mode !== 'walk') player.alive = false;
-    else player.update(dt, elapsed >= 0 && player.position.distanceTo(start) < 3 ? walk : rest);
+    if (elapsed >= 0 && !walking) player.alive = false;
+    else player.update(dt, elapsed >= 0 && player.position.distanceTo(start) < 3 ? stride : rest);
     if (frame === release) {
       assert.equal(rear._doorLeader, leader, label + ' did not queue behind its own leader');
       if (mode === 'removed') {
@@ -89,7 +91,7 @@ function check(d, sign, hz, mode, brief = false, startSeed = 1, cancel = null) {
         const depth = (b.position.x - d.x) * dx + (b.position.z - d.z) * dz;
         assert(depth * (i % 2 ? 1 : -1) > 0.65, label + ' entered occupied doorway');
       }
-      if (mode === 'gone' || mode === 'walk') {
+      if (mode === 'gone' || walking) {
         assert.equal(b.moveTarget, goals[i], label + ' changed destination');
         if (b.position.distanceTo(goals[i]) < 0.45) arrived[i] = true;
       }
@@ -97,7 +99,7 @@ function check(d, sign, hz, mode, brief = false, startSeed = 1, cancel = null) {
         assert(gap(b.position, bots[j].position) >= -0.005, label + ' teammate overlap');
       }
     }
-    if (elapsed >= 0 && mode !== 'walk' && mode !== 'gone') {
+    if (elapsed >= 0 && !walking && mode !== 'gone') {
       if (mode !== 'stopped' || rear._moveMode === 'path') {
         assert.equal(rear._moveMode, 'path', label + ' kept waiting for stale leader');
         assert.equal(rear._doorLeader, null);
@@ -152,6 +154,9 @@ try {
   // just as the stationary fallback would otherwise expire.
   const crossing = level.doors.find(d => d.y0 === 0 && d.z === 32 && Math.abs(d.x + 2.4) < 0.01);
   check(crossing, 1, 60, 'walk');
+  // After a backward exit, the last follower can stall at the jamb
+  // even though the player has left and the other three have arrived.
+  check(crossing, -1, 45, 'back', false, 12018);
   // Opposing rear bots retain their goals after the leaders leave the door.
   for (const [sign, hz, mode, seed] of [
     [1, 60, 'walk', 777], [1, 120, 'walk', 777], [1, 30, 'gone', 777],
@@ -160,4 +165,4 @@ try {
   for (const cancel of ['peer', 'turn', 'retreat']) check(crossing, 1, 60, 'gone', false, 777, cancel);
   for (const mode of ['removed', 'turn', 'retreat', 'respawn', 'stopped']) check(doors[0], 1, 60, mode);
 } finally { Math.random = random; }
-console.log('45 four-bot doorway replays and 8 queue transitions passed.');
+console.log('46 four-bot doorway replays and 8 queue transitions passed.');
