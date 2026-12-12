@@ -69,16 +69,8 @@ export function fitSMGGrip(rig, att) {
     if (old !== undefined) fp.mesh.morphTargetInfluences[old] = 0;
     pose = keys.vertical;
   } else if (att.underbarrel === 'agrip') pose = att.laser ? keys.angledLaser : keys.angled;
-  poseHand(fp, 'L', pose);
-  // The VSS palm is weighted across the cuff and little finger.
-  // Unroll that seam around the metacarpal, keeping the knuckle pose fixed.
-  if (rig.stats.id === 'vss') {
-    const pinky = fp.fingers.L.others[6];
-    const angle = (fp.variant ? 66 : 90) * Math.PI / 180;
-    const roll = pinky.q.clone().setFromAxisAngle(pinky.b.position.clone().normalize(), angle);
-    pinky.b.parent.quaternion.multiply(roll);
-    pinky.b.quaternion.copy(pinky.q.premultiply(roll.invert()));
-  }
+  const cuffRoll = rig.stats.id === 'vss' ? (fp.variant ? 66 : 90) : 0;
+  poseHand(fp, 'L', pose, cuffRoll);
 }
 
 // Move down before turning the palm. alignCarry then blends towards the

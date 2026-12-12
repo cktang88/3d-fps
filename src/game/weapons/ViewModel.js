@@ -1777,7 +1777,7 @@ export class ViewModel {
       // Let the fingertips clear the underside before lifting back into the grip.
       // _solveLeft applies the remaining weight to the position, including this offset.
       const remaining = k * (1 - (this.reloading?.fade ?? 0));
-      p.y -= 0.16 * k * (1 - remaining);
+      p.y -= 0.22 * k * (1 - remaining);
       q.slerp(home.q, 1 - reach[3] * k);
       const cant = phase(u, [0, 0.08]) * (1 - phase(u, [0.74, 0.94]));
       this._solveLeft(rig, p, q, 0.04 * cant);

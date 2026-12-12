@@ -55,7 +55,7 @@ function setJoint(joint, parent, orientation) {
   return orientation;
 }
 
-export function poseHand(fp, side, { wrist, curl, thumb }) {
+export function poseHand(fp, side, { wrist, curl, thumb }, cuffRoll = 0) {
   const ik = fp.ik[side], fingers = fp.fingers[side];
   const left = side === 'L', sign = left ? 1 : -1;
   const basis = left && !fp.variant
@@ -82,10 +82,20 @@ export function poseHand(fp, side, { wrist, curl, thumb }) {
   }
   let parent = new Quaternion();
   for (let i = 0; i < 3; i++) parent = setJoint(fingers.thumb[i], parent, rotate(...thumb[i]));
+
+  // The outer palm shares skin weights with the sleeve. Unroll that seam
+  // around the metacarpal and counter-rotate the knuckle to keep every
+  // fingertip in place, including when the animation returns to rest.
+  if (cuffRoll) {
+    const pinky = fingers.others[6];
+    const roll = new Quaternion().setFromAxisAngle(pinky.b.position.clone().normalize(), cuffRoll * RAD);
+    pinky.b.parent.quaternion.multiply(roll);
+    pinky.b.quaternion.copy(pinky.q.premultiply(roll.invert()));
+  }
 }
 
 export function fitM24Grip(fp) {
-  poseHand(fp, 'L', M24);
+  poseHand(fp, 'L', M24, 55);
 }
 
 export function fitLongGrip(fp, att) {
@@ -96,7 +106,9 @@ export function fitLongGrip(fp, att) {
     if (old !== undefined) fp.mesh.morphTargetInfluences[old] = 0;
     support = VERTICAL;
   } else if (att.underbarrel === 'agrip') support = att.laser ? ANGLED_LASER : ANGLED;
-  poseHand(fp, 'L', support);
+  // Keep the angled mesh's existing clearance at the heel of the palm.
+  const cuffRoll = fp.variant ? 64 : att.underbarrel === 'agrip' ? 0 : 98;
+  poseHand(fp, 'L', support, cuffRoll);
   poseHand(fp, 'R', RIGHT);
 }
 
