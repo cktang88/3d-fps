@@ -183,22 +183,25 @@ flat.step(1 / 60);
 approachLip(walker, flat, startAtLimit, 0, delayed, null, startAtLimit.z - MOVE.radius - 0.02);
 flat.world.free();
 
-// A narrow gap can make Rapier report ground while the feet bounce above
-// the floor. That extra clearance must not turn a 455 mm lip into a step.
-const edge = await Physics.create();
-edge.addStaticBox(new Vector3(0, -0.5, 2.25), new Vector3(4, 0.5, 2));
-edge.addStaticBox(new Vector3(0, 0.02 + 0.435 / 2, -0.05), new Vector3(4, 0.435 / 2, 0.05));
-edge.step(1 / 60);
-const approachGap = new Player({ physics: edge, settings: {} });
-approachGap.spawn(new Vector3(0.15, 0.05, 1.125), 0);
-for (let i = 0; i < 56; i++) {
-  const dt = i < 30 ? 1 / 60 : 1 / 30;
-  approachGap.update(dt, i < 30 ? rest : walk);
-  edge.step(dt);
-  assert(approachGap.position.z >= MOVE.radius, 'climbed a raised lip across a gap');
+// A 435 mm box raised 20 mm above the approach exceeds the step limit.
+// Vary run-up and gap to cover a native step, a manual probe after
+// hitting the wall and a sweep that first reports only floor contact.
+for (const [gap, z] of [[0.25, 1.125], [0.25, 1.075], [0.25, 1.175], [0.335, 1.175]]) {
+  const edge = await Physics.create();
+  edge.addStaticBox(new Vector3(0, -0.5, 2 + gap), new Vector3(4, 0.5, 2));
+  edge.addStaticBox(new Vector3(0, 0.02 + 0.435 / 2, -0.05), new Vector3(4, 0.435 / 2, 0.05));
+  edge.step(1 / 60);
+  const approachGap = new Player({ physics: edge, settings: {} });
+  approachGap.spawn(new Vector3(0.15, 0.05, z), 0);
+  for (let i = 0; i < 56; i++) {
+    const dt = i < 30 ? 1 / 60 : 1 / 30;
+    approachGap.update(dt, i < 30 ? rest : walk);
+    edge.step(dt);
+    assert(approachGap.position.z >= MOVE.radius, `climbed a raised lip across gap ${gap} from ${z}`);
+  }
+  assert(approachGap.position.z < 0.5, 'did not reach the gap');
+  edge.world.free();
 }
-assert(approachGap.position.z < 0.5, 'did not reach the gap');
-edge.world.free();
 
 // At 120 Hz the feet can straddle the approach edge when the capsule
 // centre crosses a 375 mm gap. Keep the supported 435 mm walk-up.
