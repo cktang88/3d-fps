@@ -241,6 +241,7 @@ export class Menu {
 
   settingsHtml() {
     const s = this.s;
+    const timing = this.game.perf?.timing;
     const range = (key, label, min, max, step, fmt = (v) => v) => `<label>${label}</label><div class="rng"><input type="range" data-set="${key}" min="${min}" max="${max}" step="${step}" value="${s[key]}" style="--p:${((s[key] - min) / (max - min)) * 100}%"></div><span class="val" data-val="${key}">${fmt(s[key])}</span>`;
     const check = (key, label) => `<label>${label}</label><label class="tog"><input type="checkbox" data-set="${key}" ${s[key] ? 'checked' : ''}><i></i></label><span></span>`;
     const sel = (key, label, opts) => `<label>${label}</label><div class="seg">${opts.map(([v, t]) => `<button class="${String(s[key]) === String(v) ? 'on' : ''}" data-seg="${key}" data-v="${v}">${t}</button>`).join('')}</div><span></span>`;
@@ -257,12 +258,16 @@ export class Menu {
       ${range('renderScale', 'Render scale (upscaling off)', 0.5, 1, 0.05, (v) => Math.round(v * 100) + '%')}
       ${check('fpsCounter', 'Show FPS')}${check('dynamicRes', 'Dynamic resolution')}${check('adaptiveQuality', 'Adaptive quality')}${check('reduceMotion', 'Reduce camera motion')}
       <label>Graphics benchmark</label><div class="seg"><button data-bench>Run graphics benchmark</button></div><span></span>
+      ${timing?.frames ? `<label for="saveTiming">Match frame times</label>
+        <div class="seg matchTiming"><button id="saveTiming" title="Save local frame timings as JSON">Save report</button>
+          <span>${(timing.elapsed / timing.frames).toFixed(1)} ms avg · ${timing.peak.toFixed(1)} ms peak</span>
+        </div>` : ''}
       <label>Crosshair colour</label><div class="swatches">${['#ffffff', '#7dff6a', '#3fe0ff', '#ffd23f', '#ff4df0'].map((c) => `<button class="${s.crosshairColor === c ? 'on' : ''}" data-color="${c}" style="--c:${c}"></button>`).join('')}</div><span></span>
     </div></div>
     <div class="card"><h3>Audio</h3><div class="opts">${range('volume', 'Master volume', 0, 1, 0.01, (v) => Math.round(v * 100))}</div></div>
     <div class="card"><h3>Match</h3><div class="opts">
       ${sel('botDifficulty', 'Bot difficulty', Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label]))}
-      ${range('botCount', 'Bots per team', 1, 8, 1)}
+      ${range('botCount', 'Team size', 1, 8, 1)}
       ${check('godMode', 'Practice: invulnerable')}
     </div></div>`;
   }
@@ -360,6 +365,15 @@ export class Menu {
       saveSettings(s);
     }));
     m.querySelector('[data-bench]')?.addEventListener('click', () => { g.audio.ui('click'); runBenchmark(g); });
+    m.querySelector('#saveTiming')?.addEventListener('click', () => {
+      const data = JSON.stringify(g.perf.timing.report(), null, 2);
+      const file = new Blob([data], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(file);
+      link.download = 'ironline-match-timings.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    });
     m.querySelectorAll('[data-color]').forEach((el) => el.addEventListener('click', () => {
       s.crosshairColor = el.dataset.color;
       el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el));
