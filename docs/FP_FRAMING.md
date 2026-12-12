@@ -64,6 +64,19 @@ triangles went from 4,777, 4,426 and 2,631 to zero. The moving inspection
 still has a crease. At 52° the total across 61 frames fell from 19,698 to
 11,541 but the worst frame rose from 787 to 810 pixels.
 
+For the M24 first inspection hold, a 4.47 mm offset on the right sleeve seam
+leaves the hand and elbow in place. Across 193 frames at 52° the total number
+of visible pixels on severely distorted triangles fell from 65,951 to 57,188.
+The peak fell from 1,006 to 960, the first hold from 916 to 693 and the second
+hold stayed at zero. A crease remains visible during the motion.
+
+On interrupted P226 and M1911 returns the fingers now follow the same fade
+as the palm. At 60 Hz, interrupt at tick 29 or 31 respectively and reverse
+after 50 ms. In the 1088×612 sweep, visible crossing pixels summed over
+frames 3–8 after switching
+fell from 230 and 180 to zero. Earlier interruptions and faster update rates
+can still produce some crossings.
+
 The [RPK return sequence](screenshots/return.webp) shows the same three match frames
 before the change on top and after it below. These are 513×316 crops from frames
 235, 238 and 240, counting the first tick as frame zero at 60 Hz. The glove was

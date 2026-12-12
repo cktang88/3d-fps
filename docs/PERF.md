@@ -161,7 +161,11 @@ probe and shadow. Software rendering skips the probe even with a manual quality 
 Particle scale and density come from `Ambience.js` and `Weather.js`. Weather changes
 on the next update. Texture resolution changes require a reload when the settings notice appears.
 
-The menu benchmark runs between matches and uses temporary settings. Hiding the tab interrupts it.
+The menu benchmark runs between matches and uses temporary settings. Press Escape to cancel,
+including while waiting for assets, compilation or a frame. Hiding the tab also interrupts it.
+If the graphics context is lost, the benchmark releases pending waits and leaves the reload
+dialog in control. Each step submits its two scene compiles with the HDR buffer bound, then
+restores the previous target, face and mip level immediately, before waiting for the results.
 Camera fields and display limits are documented in [First-person framing](FP_FRAMING.md#2-camera).
 
 ## Rules for new content
@@ -272,12 +276,87 @@ dynamic res 100%, no visual regressions.
 
 ## Depot revision, December 2026
 
+### Cold start and live stalls
+
+The biggest synchronous delay was inside WebGL. In a cold Chromium session the first shadow
+pass spent 3.05 s in a single program log request. Later views triggered more links and texture
+uploads. The loader now prepares the linear HDR scene and both foreground slots, initializes
+textures in batches, and draws the first frame before play. A detached scene precompiles five
+depth variants once with the active lights. The five program references live for the renderer's
+lifetime. A change of preset or lighting after startup can still select different programs.
+
+Texture uploads for optional bot equipment are limited to the active roster. Software graphics
+use a 1024-wide image for indirect lighting instead of 2048. This reduces that filtered map from
+24 to 6 MiB at the cost of some glossy detail. The visible sky keeps the original resolution.
+Fence polls yield to the loading UI and have a deadline. A synchronous driver call can still
+block JavaScript. The menu and solo practice can launch without waiting for the other bot models.
+Optional audio can finish in the background. The model manifest and optional animation metadata
+start together. Both requests have five-second deadlines that cover stalled response bodies.
+With both requests stalled in a local HTTP test, fallback assets started loading after 5.01 s.
+An invalid optional visibility table keeps all geometry available. A 30 s match-start deadline releases the menu
+if its assets stall. Escape or hiding the page cancels that launch.
+
+#### First-use trace
+
+Chromium 156, SwiftShader, local production builds, 478×269 output, Medium, Balanced at 320×180,
+team deathmatch with 15 bots, VSS and P226. Each fresh session ran two trips through five views
+with a turn, zoom and both slot changes. The diagnostic manually submitted 48 updates at 1/15 s
+of simulation each, suppressing automatic game updates. The elapsed interval spans the first
+submission through the last return, including 47 intervening callback waits. It excludes boot,
+initial match setup and any remaining GPU work after that last submission.
+
+| Trace | Before preparation | With scene preparation | With depth variants, run 1 | With depth variants, run 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Last loader mark, seconds | 14.62 | 27.41 | 19.59 | 23.89 |
+| New program links in play | 44 | 5 | 0 | 0 |
+| First game update including rendering, ms | 7,098 | 200 | 63 | 69 |
+| Slowest game update including rendering, ms | 7,342 | 1,184 | 69 | 335 |
+| Longest gap until the next callback, ms | 5,158 | 5,154 | 2,677 | 2,212 |
+| Elapsed through 48 submissions, seconds | 52.04 | 40.84 | 27.40 | 29.11 |
+| Texture count at end | 436 | 476 | 470 | 458 |
+
+The original loader mark ended at shader compilation. Later marks include the first draw.
+The longer load and higher texture counts are tradeoffs. The second stage still spent 1,019 ms
+in a shadow program log request on frame 24. Both final runs stayed at 140 programs throughout.
+The machine was shared, instrumentation differed slightly and bot equipment was randomized.
+These are small samples on a software renderer. They establish neither desktop FPS nor a fix
+for a permanent freeze. In a separate live match, 24 intervals with completion markers showed
+one or two outstanding submissions at the following callback. Around 95% of elapsed time was
+between a frame ending and the next callback. This cannot separate GPU execution from browser
+scheduling, and the marker count did not keep growing.
+
+For follow-up checks use [the paced runner](../tools/README.md#shared-qa-runner-use-this-instead-of-launching-your-own-browser)
+and `tools/qa/suites/perf_first_use.json`. It uses the current defaults, separates setup time,
+and adds eight unrendered ticks between trips so that both zoom sequences start fully equipped.
+Verify the slot, state and zoom samples on each trip. In a separate High 6v6 test at native
+478×269, the usual uncapped runner spent 33.31 s inside updates and 0.17 s in callback gaps.
+The paced runner spent 1.46 s inside updates and 34.23 s in gaps. Uncapped submission can move
+a long wait inside JavaScript. Compare both parts and keep the browser flags identical.
+
+#### Repeated CPU work
+
+* In two 47 s Depot Control simulations at 60 Hz with 15 bots, the first eight seconds were
+  excluded from timing. Across 2,340 samples per version, median update plus actor matrix
+  traversal fell from 2.71 to 2.04 ms and p95 from 8.40 to 6.13 ms. Only needed limbs refresh
+  between pose solves. Spare skeletons are detached and settled bodies stop updating. The
+  sampled state and transform digest matched for the 2,820-tick end-to-end check on seed 43358.
+  The paired timing fixture also used seed 41515 and excludes WebGL, HUD, sound and the rest
+  of the scene.
+* In a separate visibility replay with the same seeds, adjacent samples retested the last
+  static box before querying the whole world. Exact endpoint hits still use the world query.
+  Full queries fell from 217,559 to 62,669 with identical results on 217,570 samples. Eleven
+  were too close to need a query. Estimated savings were 0.03–0.05 ms per tick.
+* Across 216 spawn waves, skipping lower-ranked candidates and unused surface normals kept
+  all 2,556 choices identical. Ray queries fell from 231,492 to 204,385 and median wave time
+  from 5.37 to 3.32 ms.
+
 ### Live diagnostics
 
 **Settings → Video → Save report** downloads `ironline-match-timings.json`. The current match report keeps
 the peak, the worst frame of at least 50 ms and the last 16 such intervals. It splits update time across
 the player and match, bots, navigation, world physics, camera and hands, effects and visibility, and HUD and
-settings. These are elapsed main-thread times. The renderer can also wait for GPU work. A stall between
+settings. The `probeReadPending` flag records a lighting read still in flight at the end of that
+frame, even if it finishes before the next callback. These are elapsed main-thread times. The renderer can also wait for GPU work. A stall between
 callbacks cannot by itself identify a GPU problem.
 
 A worker independently watches for five seconds without progress in a visible match. It can save a single

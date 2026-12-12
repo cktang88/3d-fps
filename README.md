@@ -51,7 +51,7 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   step to compare individual features and preset combinations. It reports mean, median, p95, p99 and maximum frame
   times, main-thread time, GPU time per pass (where
   `EXT_disjoint_timer_query_webgl2` exists), draw calls and shader programs. *Copy results* gives a plain-text table
-  for bug reports.
+  for bug reports. Press **Esc** to cancel a running benchmark.
 - Budgets and measurements: [`docs/PERF.md`](docs/PERF.md).
 
 ## Features
@@ -96,7 +96,8 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
 - **[Shooting Range](docs/screenshots/range.webp)** is an untimed solo session in the east loading bay.
   The three amber discs score 50 points for a hit or 100 for the center. The two moving cyan discs
   double those scores. Each shot scores once, even with multiple pellets. Reload from an unlimited
-  reserve. Hold **Tab** for accuracy and streaks. Press **F** to restart at the firing line.
+  reserve. Hold **Tab** for accuracy and streaks. Press **F** to restart at the firing line
+  with a fresh loadout and a cleared score. Choose **Esc → Leave Match** to exit.
 - Competitive modes include Team Deathmatch (first to 50), Free-For-All (first to 25), and Depot Control (first team to hold the
   courtyard for 45 uncontested seconds). Line-of-sight-aware spawns, kill feed, score tally, medals, UAV killstreak
   at 4, scoreboard, XP and levels, and an end-of-match summary.
@@ -148,8 +149,8 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
   readout, render scale (upscaling off), show FPS, dynamic resolution, adaptive quality, reduce camera motion,
   graphics benchmark, crosshair colour.
 - **Audio**: master volume.
-- **Match**: bot difficulty (Recruit / Regular / Hardened / Veteran), team size (1–8 including the player), practice mode
-  (invulnerable).
+- **Match**: bot difficulty (Recruit / Regular / Hardened / Veteran), team size (1–8 including the player), and a separate
+  invulnerability option for practice. Fall damage still applies.
 
 Settings, loadout and career XP are stored in `localStorage` (`ironline.settings`).
 
