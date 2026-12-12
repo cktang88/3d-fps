@@ -65,7 +65,7 @@ export class Navigation {
   resetCrowd() {
     this._destroyCrowd();
     this.bridgeAgents = [];
-    this.portalAgent = this.portalPlayer = this.bridgeApproach = null;
+    this.portalAgent = this.portalPlayer = this.passedPlayer = this.bridgeApproach = null;
     this.bridgeStep = false;
     this.crowd = new Crowd(this.navMesh, { maxAgents: 24, maxAgentRadius: 0.6 });
   }
@@ -175,14 +175,18 @@ export class Navigation {
   // without letting the crowd drive their position. Release it on the next
   // step with no passing traffic. Rapier still owns the player's movement.
   _updatePortal(dt) {
-    const player = this.portalPlayer, approach = this.bridgeApproach;
-    this.portalPlayer = this.bridgeApproach = null;
+    // An approaching bot's normal reservation takes priority over a
+    // trailing request, regardless of which bot updated first.
+    const player = this.portalPlayer ?? this.passedPlayer, approach = this.bridgeApproach;
+    const trailing = !this.portalPlayer;
+    this.portalPlayer = this.passedPlayer = this.bridgeApproach = null;
     this.bridgeStep = false;
     if (!player?.alive) {
       if (this.portalAgent) this.removeAgent(this.portalAgent);
       this.portalAgent = null;
       return;
     }
+    const radius = trailing ? player.collider.radius() : 0.55;
     let p = player.position;
     const v = player.velocity;
     if (approach) {
@@ -195,19 +199,20 @@ export class Navigation {
     if (!this.portalAgent) {
       if (this.crowd.getActiveAgentCount() >= this.crowd.getAgentCount()) return;
       const agent = this.portalAgent = this.addAgent(p);
-      agent.radius = 0.55;
+      agent.radius = radius;
       agent.maxSpeed = agent.maxAcceleration = agent.updateFlags = 0;
     } else {
+      if (Math.abs(this.portalAgent.radius - radius) > 0.001) this.portalAgent.radius = radius;
       // The bot reads back this step on its next update. Allow for
       // player motion between samples, especially at low frame rates.
       const t = Math.min(2 * dt, 0.05);
       this.portalAgent.teleport({ x: p.x + v.x * t, y: p.y, z: p.z + v.z * t });
     }
-    this.bridgeStep = !!approach;
+    this.bridgeStep = !!approach || trailing;
   }
 
   update(dt) {
-    if (this.portalPlayer || this.portalAgent) this._updatePortal(dt);
+    if (this.portalPlayer || this.passedPlayer || this.portalAgent) this._updatePortal(dt);
     const step = Math.min(dt, 0.05);
     if (!this.bridgeAgents.length) return this.crowd.update(step);
     try {

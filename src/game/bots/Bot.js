@@ -961,18 +961,20 @@ export class Bot {
 
     const nav = this.game.nav;
     nav.steerOnBridge(this.agent);
-    // Reserve space for a player stepping into this lane. Start only
-    // while the bot can still brake, then finish the pass without
-    // displacing a bot that has already drawn level with the player.
     const across = player.velocity?.x ?? 0;
-    const closing = across * (p.x - q.x) > 0.12;
-    // React to a fresh sidestep in this lane. Keep an existing pass on
-    // its chosen course as the player accelerates or crosses from the far rail.
-    if (closing && ahead < 0.55 && ahead > (nav.portalAgent ? 0.05 : 0.15)
-      && Math.abs(p.x - q.x) < 0.95 && Math.abs(player.velocity.z) < Math.abs(across) * 0.5
+    const gap = p.x - q.x;
+    const closing = across * gap > 0.12;
+    // Brake on approach. Once past, reserve only the player's physical
+    // radius behind the bot. Keep a gap around the instant they draw level.
+    if (closing && Math.abs(ahead) < 0.55 && Math.abs(ahead) > (nav.portalAgent && ahead > 0 ? 0.05 : 0.15)
+      && Math.abs(gap) < 0.95 && Math.abs(player.velocity.z) < Math.abs(across) * 0.5
       && (nav.portalAgent ? nav.bridgeStep : Math.abs(across) < MOVE.slowWalk)) {
-      nav.reserveBridgeStep(player, sign, this.agent.maxSpeed);
-      return _v.set(0, 0, -sign * 1.6);
+      if (ahead > 0) {
+        nav.reserveBridgeStep(player, sign, this.agent.maxSpeed);
+        return _v.set(0, 0, -sign * 1.6);
+      }
+      // Inserting a body mid-contact would shove the bot forwards.
+      if (nav.portalAgent || gap * gap + ahead * ahead >= (2 * MOVE.radius) ** 2) nav.passedPlayer = player;
     }
     if (closing && ahead < 1.1 && ahead > (nav.portalAgent ? 0.05 : MOVE.radius)) nav.portalPlayer = player;
     // Anticipate a sidestep with room to brake. Once decelerating, keep

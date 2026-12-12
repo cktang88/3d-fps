@@ -46,9 +46,8 @@ for (const hz of [30, 60, 120]) {
   }
 }
 
-// Step into a passing lane, including the follower after a reversal.
-for (const direction of [-1, 1]) for (const third of [false, true]) {
-  const stepAt = third ? 2.25 : 1.55;
+// Sidestep before the pass, just behind the leader and toward a follower after reversing.
+for (const direction of [-1, 1]) for (const [stepAt, third] of [[1.55, false], [1.68, false], [2.25, true]]) {
   const challenge = { seed: 2029, direction, x: 34.5 - direction * 0.08, delay: 1.1, stride: 0.31, reverse: third };
   const run = bridgeContact({ hz: 50, third, stepAt, challenge });
   const label = '50 Hz late step ' + direction + ' at ' + stepAt;

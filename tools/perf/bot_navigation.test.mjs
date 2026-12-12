@@ -141,3 +141,33 @@ test('a retained bridge slot drops its side bias when opposing traffic arrives',
     assert(nav.portalAgent === null && nav.crowd.getActiveAgentCount() === 0);
   }
 });
+
+test('a trailing bridge request uses the player radius and yields to approaching traffic', async t => {
+  const nav = await loadNavigation(t);
+  const player = { alive: true, position: { x: 34.5, y: 2.9, z: 0 },
+    velocity: { x: 1, z: 0 }, collider: { radius: () => 0.35 } };
+  const step = () => nav.update(1 / 50);
+  nav.passedPlayer = player;
+  step();
+  const agent = nav.portalAgent;
+  assert.equal(agent.radius, Math.fround(0.35));
+  for (const first of [true, false]) {
+    if (first) nav.passedPlayer = player;
+    nav.reserveBridgeStep(player, 1, 3);
+    if (!first) nav.passedPlayer = player;
+    step();
+    assert.equal(nav.portalAgent, agent);
+    assert.equal(agent.radius, Math.fround(0.55));
+    assert(agent.position().z > 0.1);
+    nav.passedPlayer = player;
+    step();
+    assert.equal(agent.radius, Math.fround(0.35));
+    assert(Math.abs(agent.position().z) < 0.001);
+  }
+  step();
+  assert.equal(nav.portalAgent, null);
+  nav.passedPlayer = player;
+  nav.resetCrowd();
+  step();
+  assert.equal(nav.portalAgent, null);
+});
