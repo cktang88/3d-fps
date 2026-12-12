@@ -10,6 +10,9 @@ import { Bot } from '../../src/game/bots/Bot.js';
 const names = Array.from({ length: 24 }, () => new Bot({}, 0).name);
 assert.equal(new Set(names).size, names.length);
 assert.equal(new Bot({}, 0).name, names[0], 'Include the full bot name cycle');
+// Use a stable first team at the sizes that sample only one rotation.
+const first = names.indexOf(names.toSorted()[0]);
+names.push(...names.splice(0, first));
 
 // Bundle only the live HUD, styles and fonts in memory. No game startup, server or screenshots.
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -87,11 +90,15 @@ try {
         });
         hud.scoreboard(true);
         const board = rect('#scoreboard');
-        const cells = [...hud.el.sb.querySelectorAll('td')].map(e => e.getBoundingClientRect()).filter(b => b.width);
+        const cells = [...hud.el.sb.querySelectorAll('td, th, h3 b')].filter(e => e.offsetWidth);
         // The smallest team panel may omit assists, K/D and ping.
         const columns = teams && innerWidth <= 420 && innerHeight < 500 ? 5 : 8;
-        const clipped = cells.some(b => b.left < board.left || b.right > board.right || b.top < board.top || b.bottom > board.bottom);
-        if (cells.length < columns * count || clipped || board.left < 0 || board.right > innerWidth ||
+        const clipped = cells.some(cell => {
+          const b = cell.getBoundingClientRect();
+          return b.left < board.left || b.right > board.right || b.top < board.top || b.bottom > board.bottom ||
+            cell.scrollWidth > cell.clientWidth + 1;
+        });
+        if (cells.filter(e => e.tagName === 'TD').length < columns * count || clipped || board.left < 0 || board.right > innerWidth ||
           board.top < 0 || board.bottom > innerHeight || clash('#scoreboard .sbfoot')) errors.push(count + ' players clipped starting with ' + names[start]);
       };
       checkBoard(true, 12);
