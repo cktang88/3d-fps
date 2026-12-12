@@ -260,18 +260,32 @@ glass briefly catches amber light. The marker remains readable. Camera tracking 
 that movement, and the soundtrack includes music and explosions. This comparison informed the
 animation and lighting only.
 
-In the earlier Ironline capture the zoomed model rotated around a nearly stationary point and
-the foreground hid most of the pulse. The [new range clip](gameplay/range.mp4) shows a short
-upward movement, a slower return, and a brief reflection on the lower glass. The existing aim
-and damage calculations are unchanged. Reduce Motion disables the added lift and reflection.
+In the [Insurgency: Sandstorm overview trailer](https://store.steampowered.com/app/581320/)
+at 0:44.17, two uneven plumes catch the lower rim of the glass. Around 2:59.17 the bright
+core lasts about two frames at 60 fps, with light still visible around the dark foreground.
+The timing of the light and the movement of the foreground differ from shot to shot.
 
-| Default model, one tap at 60 Hz | Before | After |
-| --- | ---: | ---: |
-| Peak vertical travel of the zoomed model reference point at 1920×1080 | 1.4 px | 3.2 px |
-| Vertical animation remaining 150 ms after the tap, as a share of its peak | 22% | 37% |
+In the earlier Ironline build the model rotated about a nearly stationary point. Full-screen
+zoom hid the entire effect along with the model. In the [four-view replay](gameplay/range.mp4),
+the whole foreground lifts briefly while its rotation settles more slowly. The full-screen
+rim expands around the fixed center marker. The light fades independently in all four views.
+Reduce Motion disables the new lift, rim effect and reflection. The gameplay calculations
+for aim and damage are unchanged.
+
+![First rendered shot frame for four views, earlier build on the left and revised on the right](gameplay/zoom-comparison.webp)
+
+*Top to bottom, clear glass, iron sights, a magnified lens and full-screen zoom. Each row
+shows the first frame at 60 Hz. Score counters and individual particles vary between runs.*
+
+| Default model, one tap at 60 Hz | Original | Previous pass | Current |
+| --- | ---: | ---: | ---: |
+| Peak vertical travel of the zoomed model reference point at 1920×1080 | 1.4 px | 3.2 px | 17.0 px |
+| Rotation remaining 150 ms after the tap, as a share of peak rotation | 22% | 37% | 37% |
 
 These are Ironline simulation measurements. The first row includes idle motion. The second
-tracks the animation curve directly. Run `node --test tools/qa/{kick,flash,optic_contact,carry_framing}_motion.mjs`
+tracks the rotation curve directly. During sustained fire, vertical travel between the
+highest and lowest positions measured 10–14 px at the sampled 30–240 Hz refresh rates. Run
+`node --test tools/qa/{kick,flash,optic_contact,carry_framing}_motion.mjs tools/qa/zoom_overlay.test.mjs`
 in Bash to check the motion limits, glass visibility, mesh contact and resting silhouette.
 
 ## 2. Camera
