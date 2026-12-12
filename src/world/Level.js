@@ -4,6 +4,8 @@ import { simplifiedGeometry, triCount } from '../render/Lod.js';
 import { propBatch } from '../render/PropLod.js';
 import { GroundedSkybox } from 'three/addons/objects/GroundedSkybox.js';
 import { worldBox, worldUV } from './Geo.js';
+import { buildSpawnBays } from './SpawnBays.js';
+import { buildYardWalkway } from './YardWalkway.js';
 import { prepareStaticBatch } from './StaticBatch.js';
 import { DEG } from '../core/MathUtil.js';
 import { Materials, DECAL_ATLAS } from './Materials.js';
@@ -673,6 +675,8 @@ export class Level {
     this.buildBackdrop();
     this.buildSpawnScreens();
     this.dressDecals();
+    buildSpawnBays(this);
+    buildYardWalkway(this);
     this.defineSpawns();
     this.finalize();
   }
@@ -1682,11 +1686,23 @@ export class Level {
     const face = (p, gx, gaps) => { const gz = gaps.reduce((a, b) => (Math.abs(b - p.z) < Math.abs(a - p.z) ? b : a)); return Math.atan2(-(gx - p.x), -(gz - p.z)); };
     for (let i = 0; i < 8; i++) {
       const a = V(-53, 0, -30 + i * 8.5), b = V(55, 0, -30 + i * 8.5);
-      this.spawns[0].push({ pos: a, yaw: face(a, -50, [-36, -24, 0, 25.5, 36]) });
-      this.spawns[1].push({ pos: b, yaw: face(b, 51.5, [-36, -7.5, 9, 36]) });
+      // Look along the barrier towards the opening, including at the edges of the spawn area.
+      const turn = { 1: 90, 3: 102, 4: 78, 7: 135 }[i];
+      const yaw = turn ? turn * DEG : face(a, -50, [-36, -24, 0, 25.5, 36]);
+      this.spawns[0].push({ pos: a, yaw });
+      this.spawns[1].push({ pos: b, yaw: i === 4 ? 165 * DEG : face(b, 51.5, [-36, -7.5, 9, 36]) });
     }
-    const ffa = [[-50, -50], [0, -52], [49.75, -52], [-52, 0], [55, 0], [-50, 50], [0, 52], [52, 50], [-12.25, -40], [12.25, -32], [-7, 35], [30, 0], [-30, -0.75], [0, 10], [-34.5, 21], [37.5, -18]];
-    for (const [x, z] of ffa) this.spawns.ffa.push({ pos: V(x, 0, z), yaw: Math.atan2(x, z) });
+    // Keep FFA starts apart and behind cover, including the full jitter square.
+    // Optional third coordinate faces a clear aisle when looking toward the middle would face a wall.
+    const ffa = [
+      [0, -50.5, 90], [-55.5, -40, -90], [-14.25, -39.25], [53.5, -40.5, 90],
+      [3.5, -20.5], [24.25, -23.5, 0], [29, -8.5, 165], [-52, 0],
+      [55.75, -1], [-27.5, 5.5, -60], [43.5, 8, -45], [-41, 23, -165],
+      [26, 24], [-12.5, 33.5, -150], [7, 42.5, 90], [-27, 53.5, -90],
+    ];
+    for (const [x, z, angle] of ffa) {
+      this.spawns.ffa.push({ pos: V(x, 0, z), yaw: angle == null ? Math.atan2(x, z) : angle * DEG });
+    }
   }
 
   surfaceAt(pos) {
