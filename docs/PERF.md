@@ -252,3 +252,62 @@ dynamic res 100%, no visual regressions.
 | **GPU timers** per pass (`EXT_disjoint_timer_query_webgl2`, non-blocking, off by default). | `src/render/GpuTimer.js` | used by the benchmark |
 | **Upload ring** (opt-in, off by default): ring-buffers bone / BatchedMesh indirect data textures so Apple / ANGLE-Metal never rewrites a texture the GPU is still reading. | `src/render/UploadRing.js` | A/B step in the benchmark |
 | **Physics step-skip**: `world.step()` is skipped while no dynamic bodies exist (the player is a KCC; all queries read collider poses directly); one step still runs after colliders change. | `src/core/Physics.js` | ~0.3–0.7 ms/frame saved |
+
+## Depot revision, December 2026
+
+### Matched High preset render test
+
+The reference is `130ac2a`. The two Chromium runs used the same pair of Vite entry files
+(`index-DDWuhrby.js` and `index-DAlHXvGr.js`) and reversed their order on the second run.
+The candidate includes the depot rebuild, bridge, spatial culling, prop LOD, shadow cache and
+single-pass first-person lighting. Later control, bot, UI and material polish is outside this comparison.
+
+| Mean per displayed frame | Reference | Candidate | Change |
+| --- | ---: | ---: | ---: |
+| Wall time, reference first | 478.32 ms | 427.85 ms | −10.6% |
+| Wall time, candidate first | 539.40 ms | 502.92 ms | −6.8% |
+| Pooled wall time | 508.86 ms | 465.39 ms | −8.5% |
+| Draw calls | 244.56 | 219.71 | −10.2% |
+| Triangles submitted | 457,191 | 347,052 | −24.1% |
+| Shadow timer | 124.11 ms | 41.15 ms | −66.8% |
+| World timer | 189.64 ms | 201.35 ms | +6.2% |
+| Ambient occlusion timer | 65.27 ms | 73.70 ms | +12.9% |
+| First-person timer | 71.16 ms | 85.73 ms | +20.5% |
+
+The shadow pass alone ran 3.02× as fast. The pooled frame throughput ratio was **1.09×**.
+The world, occlusion and first-person timers regressed in this sample. These are the next
+profiling targets. A pass timer excludes some composer operations, including depth blits.
+
+Both runs used SwiftShader, 320×180 native pixels, 11 bots frozen in the same poses and two
+fixed cameras looking toward and away from the sun. Each build contributed 48 measured frames,
+12 per view in each order. The harness warms shaders, then drains each batch with one pixel read.
+It preserves the build's light-probe cadence. The candidate avoids a redundant capture while the
+previous cube is being processed. All 18 validity checks passed in each order. These samples measure
+rendering in a shared software browser. They cannot establish a sustained frame rate on a hardware GPU,
+live simulation cost or a precise speedup over an entire match.
+
+To repeat, build the reference including its own assets in an isolated checkout, copy its
+`dist/` contents into `tools/qa/build/baseline-main/`, and run the shared QA runner. Avoid
+changing the working tree or starting heavy parallel tasks until both jobs finish.
+
+```sh
+node tools/qa/submit.mjs compare tools/qa/suites/perf_compare.json
+node tools/qa/submit.mjs compare tools/qa/suites/perf_compare_reverse.json
+```
+
+Check `data.script.timingComparable`, both entry names, roster, camera and sample counts before
+combining results. The two jobs above were `1797035223570_compare_fixedABRoster` and
+`1797035223679_compare_fixedBARoster`. Results are local to the runner.
+
+### Independent checks
+
+- `node tools/qa/prop_lod.mjs` checks the projected simplification error and seams. For all eligible
+  instances at 100 m, 31 batches reduce the total from 323,297 to 137,096 triangles. This is a distance
+  fixture. Actual frames contain a mix of detail levels.
+- `perf_shadowrect.json` verifies the restored shadow texture against the full-copy path. The isolated
+  High shadow test reduced restored texels from 16.78 million to 2.68 million in the measured scene.
+- `view_pass.json` checks native and output-resolution first-person composition, direct sunlight and
+  switching back to Low. The in-game draw counter now includes offscreen work and displays the last
+  completed frame.
+- Dynamic resolution restarts its measurement on tab visibility changes. On Low, adaptive quality skips
+  four ineffective reductions before adjusting bloom and, for automatic upscaling, internal resolution.
