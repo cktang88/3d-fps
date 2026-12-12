@@ -225,6 +225,7 @@ export class HUD {
 
   /** Clear transient state at match start. */
   reset() {
+    this._sbT = 0; // Refresh a held scoreboard on the first frame of the new session.
     this.el.feed.innerHTML = ''; this.feedRows.length = 0;
     this._medalEl = this._pendingHit = null;
     this.hitT = this.flashV = 0;

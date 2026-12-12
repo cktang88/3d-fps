@@ -14,7 +14,7 @@ g.mode = { teams: true, score: [0, 0], scoreLimit: 50, timeLeft: 600 };
 // Stub the DOM and unrelated draws, keeping HUD.update's opacity and visibility logic.
 function element() {
   return { style: { setProperty() {} }, classList: {
-    add(k) { this[k] = true; }, contains(k) { return !!this[k]; }, toggle(k, v) { this[k] = v; },
+    add(k) { this[k] = true; }, remove(k) { delete this[k]; }, contains(k) { return !!this[k]; }, toggle(k, v) { this[k] = v; },
   } };
 }
 const el = new Proxy({}, { get: (o, k) => o[k] ??= element() });
@@ -102,8 +102,11 @@ assert.equal(board['.mtime'].textContent, '350 PTS');
 for (const [label, n] of [['Misses', 1], ['Hit streak', 2], ['Best streak', 3], ['Center hits', 1], ['Moving hits', 2]]) {
   assert.ok(board['.cols'].innerHTML.includes(`<dt>${label}</dt><dd>${n}</dd>`), label);
 }
+hud.update(1 / 60);
+assert(hud._sbT > 0.4, 'held Tab should be between refreshes');
 g.matchStats.shots = g.matchStats.hits = range.points = 0;
-hud.update(0.6);
+hud.reset();
+hud.update(1 / 60);
 assert.equal(el.timer.textContent, '0%');
 assert.equal(board['.mtime'].textContent, '0 PTS');
 g.mode = teamMode;
