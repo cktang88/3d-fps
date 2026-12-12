@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BackSide, DirectionalLight, DoubleSide, FogExp2, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Texture } from 'three';
+import { BackSide, DirectionalLight, DoubleSide, FogExp2, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, SRGBColorSpace, Texture } from 'three';
 import { prepareFrame, prepareRoster, prepareStreamedProps, waitForUploads } from '../../src/render/PrepareFrame.js';
 
 test('polling yields and releases the GPU fence on completion, failure and timeout', async () => {
@@ -57,6 +57,12 @@ test('compile with world lighting, upload both player slots and defer unused bot
       if (world === undefined) { depth = root; return; }
       assert.equal(world, scene);
       assert.ok(root.children[0].material === skin && root.children[1].material === prop.material);
+      const gallery = root.children.find(o => o.material?.isMeshBasicMaterial);
+      assert.ok(gallery?.material.map?.isTexture);
+      assert.equal(gallery.material.map.colorSpace, SRGBColorSpace);
+      assert.equal(gallery.material.map.image, null, 'do not allocate target art for other modes');
+      assert.equal(gallery.geometry.getAttribute('position').count, 0);
+      assert.equal(gallery.geometry.getAttribute('normal'), undefined);
       log.push('compile');
     },
   };

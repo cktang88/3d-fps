@@ -61,6 +61,13 @@ export async function prepareFrame(game, keys) {
     // keep hundreds of megabytes resident even in the solo range.
     actor.add(source.clone());
   }
+  // PracticeGallery first appears after Play. Include its mapped basic
+  // shader in the HDR compile, without building or uploading its canvas.
+  const galleryMap = new THREE.Texture();
+  galleryMap.colorSpace = THREE.SRGBColorSpace;
+  // Three includes the presence of position and normal in the program key.
+  const panel = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([], 3));
+  actor.add(new THREE.Mesh(panel, new THREE.MeshBasicMaterial({ map: galleryMap })));
   const target = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
   try {
     r.setRenderTarget(view.composer.inputBuffer);
