@@ -730,6 +730,7 @@ function carryPose(node) {
 // hit tests or the intermediate bone updates inside a new pose.
 class BotRoot extends THREE.Group {
   _poseRoot = new THREE.Matrix4();
+  _drawSerial = 0;
 
   markBody(frame) {
     this._drawFrame = undefined;
@@ -755,7 +756,27 @@ class BotRoot extends THREE.Group {
     } else super.updateMatrixWorld(force);
     this._poseFrame = undefined;
     this._drawFrame = frame;
+    if (frame !== undefined) this._drawSerial++;
   }
+}
+
+// Three can flatten one skin for multiple cameras and again for shadows.
+// A reveal can refresh the body in the same game tick. Follow completed
+// matrix traversals, and never cache a simulation or independent update.
+function bindBotSkin(skin, root) {
+  let last;
+  skin.update = function () {
+    const frame = root._drawFrame;
+    const serial = frame !== undefined && frame === root.parent?._botDrawFrame ? root._drawSerial : undefined;
+    if (serial !== undefined && serial === last) return;
+    // Resolve at call time so the optional texture ring still owns each write.
+    THREE.Skeleton.prototype.update.call(this);
+    last = serial;
+  };
+  skin.dispose = function () {
+    last = undefined;
+    THREE.Skeleton.prototype.dispose.call(this);
+  };
 }
 
 // Three visits the pivot before collecting each skinned draw. Swapping in a
@@ -815,6 +836,7 @@ export class Character {
         else if (prior.bones.length === sk.bones.length && prior.bones.every((b, i) => b === sk.bones[i])) {
           o.skeleton = prior;
         }
+        if (!player && o.skeleton.update === THREE.Skeleton.prototype.update) bindBotSkin(o.skeleton, this.root);
         // Generous static bounds so off-screen bots are culled (incl. their shadow pass) without
         // re-skinning the bounds every frame.
         o.boundingSphere.radius *= 2.2; // covers lying corpses / extended limbs

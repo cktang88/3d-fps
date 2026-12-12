@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { AnimationMixer } from 'three';
+import { AnimationMixer, Matrix4, Skeleton, Vector3 } from 'three';
+import { BotOcclusion } from '../../src/render/Occlusion.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -76,6 +77,81 @@ for (const tactical of [true, false]) {
     assert(mixed[0] === mixed[3]);
   });
 }
+
+test('one bot palette per completed draw traversal, even across a same-tick reveal', async t => {
+  const g = await characterGame(), { scene, camera } = g.renderer;
+  g.charTemplate.camera = camera;
+  const b = g.addBot(1), model = b.model, skin = skins(model.root)[0];
+  const shadow = model.root.getObjectByName('shadowProxy').skeleton;
+  assert(skin === shadow);
+  const { uploadRing } = await import('../../src/render/UploadRing.js');
+  const enabled = uploadRing.enabled;
+  t.after(() => { uploadRing.enabled = enabled; skin.dispose(); });
+  uploadRing.enabled = false;
+  const original = t.mock.method(Skeleton.prototype, 'update').mock;
+  const expected = new Matrix4();
+  function verify() {
+    const data = new Float32Array(skin.bones.length * 16);
+    skin.bones.forEach((bone, i) => expected.multiplyMatrices(bone.matrixWorld, skin.boneInverses[i]).toArray(data, i * 16));
+    assert.deepEqual(skin.boneMatrices.subarray(0, data.length), data);
+  }
+  function draw() {
+    scene._botDrawFrame = g.frame;
+    try {
+      const count = original.callCount();
+      scene.updateMatrixWorld(true);
+      shadow.update(); // May be the first pass to use this skin.
+      skin.update();
+      if (!skin.boneTexture) skin.computeBoneTexture();
+      const texture = skin.boneTexture, version = texture.version;
+      scene.updateMatrixWorld(true);
+      skin.update();
+      assert.equal(original.callCount(), count + 1);
+      assert(skin.boneTexture === texture && texture.version === version);
+      assert(skin.boneMatrices === texture.image.data);
+      verify();
+    } finally { scene._botDrawFrame = undefined; }
+  }
+
+  camera.position.set(0, 1.6, 20);
+  camera.updateMatrixWorld();
+  g.frame = 1;
+  b.spawn(new Vector3(), 0);
+  model.update(0, b);
+  draw();
+  const old = skin.boneMatrices.slice(), first = skin.boneTexture;
+  const visibility = new BotOcclusion(g);
+  visibility._setHidden(b, true);
+  b.position.x = 0.1;
+  g.frame++;
+  model.update(1 / 60, b);
+  assert(model._hidden && b.getHitboxes().length);
+  draw();
+  assert.notDeepEqual(skin.boneMatrices, old);
+  uploadRing.enabled = true;
+  const moves = uploadRing.stats.bone;
+  visibility._setHidden(b, false);
+  assert(!model._hidden);
+  draw();
+  assert(skin.boneTexture !== first);
+  assert.equal(uploadRing.stats.bone, moves + 1);
+  const disposals = [0, 0];
+  [first, skin.boneTexture].forEach((texture, i) => texture.addEventListener('dispose', () => disposals[i]++));
+  skin.dispose();
+  assert.deepEqual(disposals, [1, 1], 'release the original texture and the active ring slot exactly once');
+  draw(); // Same tick, recreated texture.
+  b.spawn(new Vector3(2, 1, -4), 1);
+  model.update(0, b);
+  draw();
+  const count = original.callCount();
+  for (let i = 0; i < 2; i++) {
+    model.bones.hips.rotateX(0.1);
+    scene.updateMatrixWorld(true);
+    skin.update();
+    verify();
+  }
+  assert.equal(original.callCount(), count + 2, 'independent renders cannot reuse the game tick');
+});
 
 test('rematches release both bot rigs and loose props while keeping shared assets', async () => {
   const g = await characterGame();
