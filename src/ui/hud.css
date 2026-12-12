@@ -315,7 +315,10 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   radial-gradient(ellipse at 18% 30%, rgba(255, 200, 61, 0.07), transparent 50%),
   repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px); }
 .menu .bgfx::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: repeating-linear-gradient(-45deg, var(--gold) 0 8px, transparent 8px 16px); opacity: 0.55; }
-.menu .side { position: relative; width: min(440px, 40vw); padding: 6vh 2.5vw 4vh 4.2vw; display: flex; flex-direction: column; }
+.menu .side, .menu .main { overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.2) transparent; }
+.menu .side { position: relative; width: min(440px, 40vw); padding: 6vh min(2.5vw, 32px) 4vh min(4.2vw, 54px); display: flex; flex-direction: column; }
+.menu :is(button, input[type=range]):focus-visible, .tog input:focus-visible + i { outline: 2px solid var(--gold2); outline-offset: 1px; }
+.menu .main:focus-visible { outline: 1px solid var(--gold2); outline-offset: -2px; }
 .menu .logo { display: flex; align-items: center; gap: 16px; }
 .menu .logo .mark { width: 46px; height: 54px; position: relative; flex: none; }
 .menu .logo .mark i { position: absolute; left: 0; right: 0; height: 12px; background: var(--fg); clip-path: polygon(0 0, 100% 0, 100% 100%, 12px 100%); }
@@ -339,7 +342,8 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 .btn:hover::before, .btn.sel::before { transform: scaleY(1); }
 .btn:hover .desc, .btn.sel .desc { max-height: 20px; opacity: 1; color: var(--dim); }
 .btn:hover .idx, .btn.sel .idx { color: var(--gold); }
-.btn.play:hover .lbl { color: var(--gold); }
+.btn.play:is(:hover, :focus-visible) .lbl { color: var(--gold); }
+.btn.play:focus-visible .desc { color: var(--dim); }
 .btn.resume { grid-template-columns: 0 1fr; }
 .btn.leave .lbl { color: var(--enemy); font-size: 17px; }
 .btn.leave { grid-template-columns: 0 1fr; margin-top: 8px; }
@@ -364,7 +368,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 .menu .foot { margin-top: 12px; display: flex; gap: 18px; font: 600 11px var(--font); letter-spacing: 0.16em; color: var(--faint); text-transform: uppercase; }
 .menu .foot kbd { font-size: 10px; line-height: 15px; }
 
-.menu .main { flex: 1; padding: 6vh 3.5vw 7vh 1vw; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.2) transparent; }
+.menu .main { flex: 1; padding: 6vh 3.5vw 7vh 1vw; }
 .menu .main > * { max-width: 900px; }
 .menu .main.swap > * { animation: fadeUp 0.4s var(--ease) both; }
 .menu .main.swap > *:nth-child(2) { animation-delay: 0.05s; }
@@ -486,10 +490,12 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #loading .tag { margin-top: -14px; font: 700 12px var(--font); letter-spacing: 0.56em; color: var(--dim); padding-left: 0.56em; }
 #loading .tip { position: absolute; bottom: 8vh; font: 500 14px var(--font); letter-spacing: 0.08em; color: var(--faint); }
 #loading .msg { font: 700 12px var(--font); color: var(--faint); letter-spacing: 0.3em; text-transform: uppercase; }
-#clicktoplay { position: fixed; left: 50%; bottom: 12vh; transform: translateX(-50%); font: 700 18px var(--font); letter-spacing: 0.3em; color: var(--fg); pointer-events: none; display: none; text-shadow: var(--ts); animation: pulse 1.4s infinite; z-index: 11; }
+
+@media (max-width: 919px) {
+  .loadout, .brief { grid-template-columns: 1fr 1fr; }
+}
 
 @media (max-width: 1100px) {
-  .loadout, .brief { grid-template-columns: 1fr 1fr; }
   .estats { grid-template-columns: repeat(2, 1fr); }
   .slots { grid-template-columns: repeat(2, 1fr); }
 }
@@ -499,7 +505,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 
 /* Compact layout for short / small viewports (e.g. 960x540). */
 @media (max-height: 640px), (max-width: 1000px) {
-  .menu .side { width: min(330px, 36vw); padding: 3.5vh 1.6vw 2.5vh 3vw; overflow-y: auto; }
+  .menu .side { width: min(330px, 36vw); padding: 3.5vh min(1.6vw, 16px) 2.5vh min(3vw, 29px); }
   .menu .logo .mark { transform: scale(0.72); transform-origin: left center; width: 34px; }
   .menu .logo .word { font-size: 44px; }
   .menu .logo .word small { font-size: 10px; margin-top: 6px; }

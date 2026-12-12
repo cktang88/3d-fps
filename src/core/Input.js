@@ -44,7 +44,9 @@ export class Input {
     this.onLockChange = null;
 
     addEventListener('keydown', (e) => {
-      if (e.code === 'Tab' || (e.code === 'Space' && this.locked)) e.preventDefault();
+      // Let the menu own keyboard focus and keep its shortcuts out of the next frame of play.
+      if (!this.locked) return;
+      if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
       if (!this.enabled || e.repeat) return;
       this._press(e.code);
     });

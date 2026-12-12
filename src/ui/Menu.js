@@ -52,7 +52,7 @@ const rankName = (lvl) => RANKS[Math.min(RANKS.length - 1, Math.floor((lvl - 1) 
 
 const NAV = [
   { act: 'tdm', label: 'Team Deathmatch', sub: 'Two squads · first to 50', play: true },
-  { act: 'control', label: 'Depot Control', sub: 'Hold the courtyard · first to 45 seconds', play: true },
+  { act: 'control', label: 'Depot Control', sub: 'Hold the courtyard · 45s to win', play: true },
   { act: 'ffa', label: 'Free For All', sub: 'Every operator for themselves', play: true },
   { act: 'gunsmith', label: 'Gunsmith', sub: 'Loadout & attachments' },
   { act: 'settings', label: 'Settings', sub: 'Mouse · video · audio · bots' },
@@ -65,7 +65,7 @@ export class Menu {
   constructor(game) {
     this.game = game;
     this.s = game.settings;
-    this.el = h(`<div class="menu" id="menu">
+    this.el = h(`<div class="menu" id="menu" tabindex="-1">
       <div class="bgfx"></div>
       <div class="side">
         <div class="logo"><div class="mark"><i></i><i></i><i></i></div><div class="word">IRONLINE<small>TACTICAL SHOOTER</small></div></div>
@@ -78,7 +78,7 @@ export class Menu {
         <div class="profile" id="menuProfile"></div>
         <div class="foot"><span><kbd>ESC</kbd> pause</span><span><kbd>T</kbd> gunsmith while dead</span></div>
       </div>
-      <div class="main" id="menuMain"></div>
+      <div class="main" id="menuMain" tabindex="0" aria-label="Menu details"></div>
     </div>`);
     document.body.appendChild(this.el);
     this.main = this.el.querySelector('#menuMain');
@@ -107,7 +107,13 @@ export class Menu {
     this.el.querySelectorAll('.btn.play').forEach((b) => (b.style.display = paused ? 'none' : ''));
     this.el.querySelector('#menuSub').textContent = paused ? `PAUSED · ${this.game.mode.name}` : 'IRONLINE DEPOT · SELECT MODE';
     this.renderPage();
-    // Replay the entrance animation.
+    this._enter();
+  }
+
+  _enter() {
+    // Start Tab navigation at the first visible action, even after a mode button disappears.
+    this.el.querySelector('.side').scrollTop = 0;
+    this.el.focus({ preventScroll: true });
     this.el.classList.remove('enter'); void this.el.offsetWidth; this.el.classList.add('enter');
   }
 
@@ -140,6 +146,7 @@ export class Menu {
       console.error(error);
     } finally {
       this.el.inert = false;
+      if (this.isOpen) this.el.querySelector(`[data-act="${this.paused ? 'resume' : act}"]`)?.focus();
     }
   }
 
@@ -159,6 +166,7 @@ export class Menu {
     const m = this.main;
     const pages = { settings: this.settingsHtml, gunsmith: this.gunsmithHtml, controls: this.controlsHtml, credits: this.creditsHtml, home: this.homeHtml };
     m.innerHTML = (pages[this.page] || this.homeHtml).call(this);
+    m.scrollTop = 0;
     m.dataset.page = this.page;
     m.classList.remove('swap'); void m.offsetWidth; m.classList.add('swap');
     this.el.querySelectorAll('nav .btn').forEach((b) => b.classList.toggle('sel', b.dataset.act === this.page));
@@ -189,21 +197,21 @@ export class Menu {
     return `<div class="card hero"><h3>Loadout</h3><div class="loadout">${wcard(lo.primary, 'PRIMARY')}${wcard(lo.secondary, 'SECONDARY')}
         <div class="wcard eq"><div class="slotlbl">LETHAL</div><div class="wn">Frag ×2</div><div class="wc">Hold G to cook · 3.2s fuse</div><div class="atts"><span>Killstreak · UAV at 4</span></div></div></div></div>
       <div class="card"><h3>Briefing</h3><div class="brief">
-        <div><b>Ironline Depot</b><span>Warehouse catwalks, a two-storey office, the container yard and the western ruins. Long sightlines down the road; close quarters inside.</span></div>
-        <div><b>Bots · ${esc(d)}</b><span>${this.s.botCount} per team. They hear gunfire and footsteps, flank, throw grenades and use cover.</span></div>
-        <div><b>Movement</b><span>Double-tap <kbd>Shift</kbd> to tactical sprint, <kbd>C</kbd> while sprinting to slide, <kbd>Space</kbd> at a ledge to vault or mantle.</span></div>
+        <div><b>Ironline Depot</b><span>Hold <kbd>M</kbd> for the route map. In the east yard, cross the bridge or go through the open container below.</span></div>
+        <div><b>Bots · ${esc(d)}</b><span>Team modes are ${this.s.botCount}v${this.s.botCount}. Bots react to gunfire and footsteps, flank and take cover.</span></div>
+        <div><b>Movement</b><span>Double-tap <kbd>Shift</kbd> to sprint faster. Press <kbd>C</kbd> to crouch or slide mid-sprint, <kbd>Z</kbd> to go prone and <kbd>Space</kbd> to vault a ledge.</span></div>
       </div></div>`;
   }
 
   controlsHtml() {
-    const k = (key, label) => `<div class="krow"><span class="keys">${key.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}</span><span>${label}</span></div>`;
+    const k = (key, label) => `<div class="krow"><span class="keys">${key.split(' ').map((x) => x === '/' ? 'or' : `<kbd>${x}</kbd>`).join('')}</span><span>${label}</span></div>`;
     return `<div class="card"><h3>Controls</h3><div class="kgrid">
       <div>${k('W A S D', 'Move')}${k('Mouse', 'Look')}${k('LMB', 'Fire')}${k('RMB', 'Aim down sights')}
       ${k('Shift', 'Sprint · double-tap tactical sprint · hold breath when scoped')}${k('Space', 'Jump · vault · mantle')}
-      ${k('C / Ctrl', 'Crouch · Slide while sprinting')}${k('Z', 'Go prone / get up')}${k('Alt', 'Slow walk (silent)')}${k('Q E', 'Lean left / right')}</div>
+      ${k('C / Ctrl', 'Crouch · Slide while sprinting')}${k('Z', 'Go prone / get up')}${k('L-Alt', 'Walk quietly')}${k('Q E', 'Lean left / right')}</div>
       <div>${k('R', 'Reload (tactical keeps one chambered)')}${k('B', 'Fire mode')}${k('1 2', 'Primary / secondary (or wheel)')}
       ${k('V', 'Melee · backstab kills')}${k('G', 'Frag grenade · hold to cook')}${k('I', 'Inspect weapon')}${k('L', 'Toggle laser')}
-      ${k('M', 'Hold for the route map')}${k('Tab', 'Scoreboard')}${k('Esc', 'Pause')}</div>
+      ${k('M', 'Hold for the route map')}${k('Tab', 'Scoreboard')}${k('T', 'Gunsmith while dead')}${k('Esc', 'Pause')}</div>
     </div></div>
     <div class="card"><h3>Field notes</h3><div class="notes">
       <p>Bullets are simulated projectiles with travel time and drop. Wood, plaster and thin metal can be shot through; concrete and brick stop rounds.</p>
@@ -361,7 +369,7 @@ export class Menu {
       const id = el.dataset.gsWeapon;
       if (el.dataset.gsSlot === 'primary') s.loadout.primary = id; else s.loadout.secondary = id;
       this.gsWeapon = id;
-      saveSettings(s); g.audio.ui('click'); g.applyLoadoutChange(); this._rerender();
+      saveSettings(s); g.audio.ui('click'); g.applyLoadoutChange(); this._rerender(`[data-gs-weapon="${id}"]`);
     }));
     m.querySelectorAll('[data-gs-att]').forEach((el) => el.addEventListener('click', () => {
       const cur = this.gsWeapon;
@@ -372,15 +380,16 @@ export class Menu {
       const store = { ...att };
       for (const sl of SLOTS) if (!(sl in store)) store[sl] = null;
       s.loadout.attachments[cur] = store;
-      saveSettings(s); g.audio.ui('click'); g.applyLoadoutChange(); this._rerender();
+      saveSettings(s); g.audio.ui('click'); g.applyLoadoutChange(); this._rerender(`[data-gs-att="${slot}"][data-gs-val="${val}"]`);
     }));
   }
 
-  // Re-render the current page in place without replaying the entrance animation (keeps scroll).
-  _rerender() {
+  // A selection rebuilds the buttons. Keep the active option and scroll position.
+  _rerender(selector) {
     const st = this.main.scrollTop;
-    this.main.innerHTML = (this.page === 'gunsmith' ? this.gunsmithHtml : this.homeHtml).call(this);
+    this.main.innerHTML = this.gunsmithHtml();
     this.main.scrollTop = st;
+    this.main.querySelector(selector)?.focus({ preventScroll: true });
     this.bindPage();
   }
 
@@ -421,7 +430,9 @@ export class Menu {
       <div class="card"><h3>Scoreboard</h3>${boards}</div>
     </div>`;
     this.page = 'end';
+    this.paused = false;
     this.main.dataset.page = 'end';
+    this.main.scrollTop = 0;
     this.el.classList.add('on');
     this.el.classList.remove('paused');
     this.el.querySelector('[data-act=resume]').style.display = 'none';
@@ -429,7 +440,7 @@ export class Menu {
     this.el.querySelectorAll('.btn.play').forEach((b) => (b.style.display = ''));
     this.el.querySelectorAll('nav .btn').forEach((b) => b.classList.remove('sel'));
     this.el.querySelector('#menuSub').textContent = 'MATCH COMPLETE · PLAY AGAIN';
-    this.el.classList.remove('enter'); void this.el.offsetWidth; this.el.classList.add('enter');
+    this._enter();
     this.main.classList.remove('swap'); void this.main.offsetWidth; this.main.classList.add('swap');
     this.renderProfile();
     // Animate XP bar: fill from previous to new (wrapping on level up).
