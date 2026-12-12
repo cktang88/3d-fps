@@ -312,6 +312,14 @@ export class WorldAOPass extends N8AOPostPass {
   _count = 0;
   _clearColor = new THREE.Color();
 
+  configureHalfResTargets() {
+    super.configureHalfResTargets();
+    // N8AO 2.0.1 writes sampled depth and normals to two color textures.
+    // Its depthBuffer flags on the textures leave the target's depth buffer enabled.
+    const target = this.depthDownsampleTarget, m = this.depthDownsampleQuad?.material;
+    if (target && !target.depthTexture && m?.depthTest === false && m.depthWrite === false) target.depthBuffer = false;
+  }
+
   _mask = o => {
     const i = this._count++;
     this._nodes[i] = o;

@@ -125,6 +125,42 @@ test('AO masks match the dependency for material arrays, overrides and reversed 
   assert.deepEqual(candidate.draws, original.draws);
 });
 
+test('half-resolution AO uses both color attachments without a separate depth buffer', () => {
+  const { ao, draw } = fixture();
+  const check = target => {
+    draw();
+    assert.equal(ao.depthDownsampleTarget, target);
+    assert.equal(target.depthBuffer, false);
+    assert.equal(target.depthTexture, null);
+    const m = ao.depthDownsampleQuad.material;
+    assert.equal(m.depthTest, false);
+    assert.equal(m.depthWrite, false);
+    assert.equal(m.uniforms.sceneDepth.value, ao.depthTexture);
+    const [depth, normal] = target.textures;
+    assert.equal(depth.format, T.RedFormat);
+    assert.equal(depth.type, T.FloatType);
+    assert.equal(normal.format, T.RGBAFormat);
+    assert.equal(normal.type, T.HalfFloatType);
+    assert.equal(ao.effectShaderQuad.material.uniforms.sceneDepth.value, depth);
+    assert.equal(ao.effectShaderQuad.material.uniforms.sceneNormal.value, normal);
+    assert.equal(ao.poissonBlurQuad.material.uniforms.sceneDepth.value, depth);
+    assert.equal(ao.effectCompositerQuad.material.uniforms.downsampledDepth.value, depth);
+  };
+  ao.configuration.halfRes = true;
+  const first = ao.depthDownsampleTarget;
+  check(first);
+  ao.setSize(15, 9);
+  check(first);
+  assert.deepEqual([first.width, first.height], [7, 4]);
+  ao.configuration.halfRes = false;
+  draw();
+  assert.equal(ao.depthDownsampleTarget, null);
+  assert.equal(ao.effectShaderQuad.material.uniforms.sceneDepth.value, ao.depthTexture);
+  ao.configuration.halfRes = true;
+  assert.notEqual(ao.depthDownsampleTarget, first);
+  check(ao.depthDownsampleTarget);
+});
+
 test('a failed AO depth copy restores the incoming render target, cube face and mip', () => {
   const { ao, renderer, objects } = fixture();
   const input = new T.WebGLRenderTarget(8, 8);
