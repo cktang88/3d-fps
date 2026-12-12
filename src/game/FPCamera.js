@@ -35,7 +35,7 @@ export class FPCamera {
 
   addKick(pitch, yaw, roll) { this.kick.impulse(pitch, yaw, roll); }
 
-  resetForSpawn() {
+  resetForSpawn(minHalfWidth) {
     this.kick.x.set(0, 0, 0);
     this.kick.v.set(0, 0, 0);
     this.dip.x = -1.2; // settle-in on deploy
@@ -43,7 +43,8 @@ export class FPCamera {
     this.trauma = this.bobAmount = this.sprintBob = this.roll = 0;
     this.slideT = this.slideExitT = -1;
     this.landCurve = null;
-    this.hipFov = this.fovCurrent = this.vfov(this.settings.fov, this.camera.aspect);
+    const base = this.vfov(this.settings.fov, this.camera.aspect);
+    this.hipFov = this.fovCurrent = this._fitWorld(base, minHalfWidth);
     // The next mouse turn reads the displayed projection before update() runs.
     this.zoom = 1;
     if (this.camera.fov !== this.fovCurrent) {
@@ -113,7 +114,30 @@ export class FPCamera {
     return 2 * Math.atan(Math.tan((hfov * DEG) / 2) / reference) / DEG;
   }
 
-  update(dt, player, weapon) {
+  _fitWorld(base, minHalfWidth) {
+    if (!minHalfWidth) return base;
+    // Fit the practice lane at rest, capping very narrow windows at 110°.
+    return Math.max(base, Math.min(110, 2 * Math.atan(minHalfWidth / this.camera.aspect) / DEG));
+  }
+
+  // Reframe without stepping the camera or changing the amount of zoom.
+  resizeWorld(minHalfWidth, paused = false) {
+    const base = this.vfov(this.settings.fov, this.camera.aspect);
+    const hip = this._fitWorld(base, minHalfWidth);
+    if (hip !== this.hipFov) {
+      const current = paused ? this.camera.fov : this.fovCurrent;
+      const ratio = Math.tan(current * DEG / 2) / Math.tan(this.hipFov * DEG / 2);
+      this.fovCurrent = 2 * Math.atan(Math.tan(hip * DEG / 2) * ratio) / DEG;
+      this.hipFov = hip;
+      if (paused) {
+        this.camera.fov = this.fovCurrent;
+        this.camera.updateProjectionMatrix();
+      }
+    }
+    return base;
+  }
+
+  update(dt, player, weapon, minHalfWidth) {
     this.time += dt;
     const s = this.settings;
     const kick = this.kick.update(dt);
@@ -175,15 +199,19 @@ export class FPCamera {
     const z = weapon ? 1 + (weapon.zoom() - 1) * (weapon.adsT ?? 0) : 1;
     // A slider edit or resize changes the base projection, not the amount
     // of zoom in progress. Preserve that ratio through the next update.
-    const hip = this.vfov(s.fov, this.camera.aspect);
-    if (hip !== this.hipFov) {
-      const ratio = Math.tan(this.fovCurrent * DEG / 2) / Math.tan(this.hipFov * DEG / 2);
-      this.fovCurrent = 2 * Math.atan(Math.tan(hip * DEG / 2) * ratio) / DEG;
-      this.hipFov = hip;
-    }
-    const vf = hfov === s.fov ? hip : this.vfov(hfov, this.camera.aspect);
+    const base = this.resizeWorld(minHalfWidth);
+    const vf = hfov === s.fov ? base : this.vfov(hfov, this.camera.aspect);
     const targetFov = 2 * Math.atan(Math.tan((vf * DEG) / 2) / z) / DEG;
-    this.fovCurrent = damp(this.fovCurrent, targetFov, 18, dt);
+    if (base !== this.hipFov) {
+      // Ease in the original projection so the same input turns the player
+      // through the same angle during sprint and partial zoom.
+      const scale = Math.tan(this.hipFov * DEG / 2) / Math.tan(base * DEG / 2);
+      const current = 2 * Math.atan(Math.tan(this.fovCurrent * DEG / 2) / scale) / DEG;
+      const next = damp(current, targetFov, 18, dt);
+      this.fovCurrent = 2 * Math.atan(Math.tan(next * DEG / 2) * scale) / DEG;
+    } else {
+      this.fovCurrent = damp(this.fovCurrent, targetFov, 18, dt);
+    }
     const fov = Math.abs(this.camera.fov - this.fovCurrent) > 0.01 ? this.fovCurrent : this.camera.fov;
     // Sweep a sphere enclosing all four near-plane corners, including during
     // lean and roll. Only shorten the near distance if it cannot fit inside the capsule.

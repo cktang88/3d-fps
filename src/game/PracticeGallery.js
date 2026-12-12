@@ -6,9 +6,14 @@ const X = 37.5, BOARD = -42.232, FACE = -42.214;
 const WIDTH = 10.56, HEIGHT = 3.30, TOP = 3.45;
 const SIDE = 1.24, SIDE_Y = 2.23, RAIL = 3.41, RAIL_Y = 2.89, TRAVEL = 1.16, MOVER_RADIUS = 0.46;
 const SEGMENTS = 64, CORE = 0.29, FEEDBACK = 0.4;
-export const PRACTICE_SPAWN = { pos: new THREE.Vector3(X, 0.05, -32), yaw: 0 };
-
-const BACK_SPAWN = { pos: new THREE.Vector3(X, 0.05, -29), yaw: 0 };
+// Reserve a small margin beyond the travelling discs. Use the chosen
+// spawn depth, never the player's position, so moving cannot change zoom.
+function spawn(z) {
+  const minHalfWidth = (RAIL + TRAVEL + MOVER_RADIUS + 0.12) / (z - FACE);
+  return { pos: new THREE.Vector3(X, 0.05, z), yaw: 0, minHalfWidth };
+}
+export const PRACTICE_SPAWN = spawn(-32);
+const BACK_SPAWN = spawn(-29);
 
 // Only step back on tall screens where the unzoomed view would crop a
 // carriage at the end of its track. Both positions use the same open bay.

@@ -510,7 +510,8 @@ export class Game {
     this.input.returnAction = null;
     this.hud.prompt('');
     this.aimRecoil.reset();
-    this.fpcam.resetForSpawn();
+    if (this.mode.range) this.mode.range.minHalfWidth = sp.minHalfWidth;
+    this.fpcam.resetForSpawn(sp.minHalfWidth);
     this.hud.onSpawn?.();
   }
 
@@ -866,6 +867,7 @@ export class Game {
       // Keep the last image under the menu. A resize clears the canvas,
       // and an explicit performance capture needs a fresh rendered frame.
       if (!window.__qaSkipRender && (this._pauseSize !== r.internalSize || this.perf?._waiters?.length)) {
+        if (this.mode.range) this.fpcam.resizeWorld(this.mode.range.minHalfWidth, true);
         this.fpcam.updateViewProjection(this.currentWeapon);
         withPausedSleeves(this.viewmodel.rig, r.viewCamera, () => {
           r.render(0, p.alive ? clamp(1 - p.health / 40, 0, 1) : 0.6, this.viewmodel.holder.visible);
@@ -1050,7 +1052,7 @@ export class Game {
     timing?.stage('worldPhysics');
 
     // Camera + viewmodel.
-    this.fpcam.update(dt, p, this.currentWeapon);
+    this.fpcam.update(dt, p, this.currentWeapon, this.mode.range?.minHalfWidth);
     this.renderer.camera.updateMatrixWorld();
     this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: m, fpcam: this.fpcam });
     this.viewmodel.holder.visible = p.alive && this.started;

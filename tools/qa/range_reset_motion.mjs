@@ -155,6 +155,56 @@ for (const [aspect, fov, z] of [[360 / 800, 100, -29], [9 / 16, 100, -32], [9 / 
     }
   }
 }
+// A rotation mid-session must fit both moving discs without moving the
+// player or resetting the gallery. Repeat from the portrait reset position.
+const resizeRange = aspect => {
+  camera.aspect = g.renderer.viewCamera.aspect = aspect;
+  camera.updateProjectionMatrix();
+  g.renderer.viewCamera.updateProjectionMatrix();
+  frame();
+};
+for (const fov of [70, 100]) {
+  g.settings.fov = fov;
+  resizeRange(16 / 9);
+  reset();
+  const oldTime = gallery.time;
+  resizeRange(390 / 844);
+  assert(gallery.time > oldTime && Math.abs(p.position.z + 32) < 0.01);
+  for (const z of [-32, -29]) {
+    if (z === -29) reset();
+    assert(Math.abs(p.position.z - z) < 0.01);
+    for (let i = 0; i < 120; i++) {
+      gallery.update(0.05);
+      for (const t of gallery.targets) {
+        if (!t.moving) continue;
+        const edge = t.center.clone();
+        edge.x += Math.sign(t.home - p.position.x) * t.radius;
+        assert(Math.abs(edge.project(camera).x) < 0.99, 'portrait disc left viewport');
+      }
+    }
+  }
+  // Check a frozen frame partway through zoom. A resize redraws once.
+  mouse(2, true); frame(6);
+  const zoom = () => Math.tan(camera.fov * Math.PI / 360) / Math.tan(g.fpcam.hipFov * Math.PI / 360);
+  const ratio = zoom(), before = gallery.time;
+  assert(ratio < 1 && w.adsT > 0 && w.adsT < 1);
+  lock(false);
+  let draws = 0;
+  g.renderer.renderer.info.reset = noop;
+  g.renderer.render = dt => { assert.equal(dt, 0); draws++; };
+  g.renderer.internalSize = {};
+  window.__qaSkipRender = false;
+  resizeRange(320 / 900); frame(3);
+  assert.equal(draws, 1);
+  assert.equal(gallery.time, before);
+  assert(Math.abs(zoom() - ratio) < 1e-6);
+  window.__qaSkipRender = true;
+  lock(true);
+  mouse(2, false); frame(90);
+  assert.equal(g.settings.fov, fov);
+  resizeRange(16 / 9);
+  assert(Math.abs(camera.fov - g.fpcam.vfov(fov, camera.aspect)) < 0.02);
+}
 // The turn on a reset frame must use the new session's unzoomed sensitivity.
 for (const hz of [10, 20, 30, 60, 120, 240]) {
   mouse(2, true); frame(60);
