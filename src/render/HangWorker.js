@@ -13,6 +13,7 @@ function storage(write) {
     open.onsuccess = () => {
       const db = open.result;
       try {
+        if (!db.objectStoreNames.contains('watch')) return;
         const store = db.transaction('watch', 'readwrite').objectStore('watch');
         if (write) {
           store.put(write, 'last');
@@ -25,7 +26,8 @@ function storage(write) {
             else if (!previous) self.postMessage(event);
           };
         }
-      } finally { db.close(); }
+      } catch { /* A closing or restricted database must not stop monitoring. */ }
+      finally { db.close(); }
     };
   } catch { /* IndexedDB is optional. */ }
 }

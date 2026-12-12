@@ -74,11 +74,17 @@ async function boot() {
     }
     if (!locked && game.started && game.match.state === 'live' && !menu.isOpen) {
       game.paused = true;
+      timing?.reset();
       menu.open(true);
     }
   };
   addEventListener('keydown', (e) => {
-    if (e.code === 'KeyT' && game.started && !game.paused && !game.player.alive) { game.paused = true; game.input.unlock(); menu.open(true, 'gunsmith'); }
+    if (e.code === 'KeyT' && game.started && !game.paused && !game.player.alive) {
+      game.paused = true;
+      timing?.reset();
+      game.input.unlock();
+      menu.open(true, 'gunsmith');
+    }
   });
   addEventListener('beforeunload', () => saveSettings(settings));
 
