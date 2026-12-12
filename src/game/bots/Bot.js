@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MOVE } from '../Player.js';
 import { Weapon } from '../weapons/Weapon.js';
 import { WEAPONS } from '../weapons/WeaponDefs.js';
 import { applySpread } from '../Ballistics.js';
@@ -784,6 +785,14 @@ export class Bot {
     this.crouch = damp(this.crouch, crouchT, 8, dt);
     if (this.agent) {
       let maxSpeed = this.goal === 'engage' ? 3.2 : this.goal === 'cover' ? 3.8 : runSpeed;
+      // Once both teams have arrived, sprint on long, quiet returns after a respawn.
+      const control = g.mode.control;
+      if (this.goal === 'control' && this.stats.deaths > 0 && !this.aimUp && this.suppression <= 0.05
+        && this.crouch < 0.1 && this.moveTarget && !desiredVel && control?.enteredTeams === 3
+        && control.status === (this.team === g.player.team ? 'enemy' : 'friendly')
+        && this.position.distanceToSquared(control.center) > (control.radius + 10) ** 2) {
+        maxSpeed = MOVE.sprint * Math.min(1, this.weapon.stats.mobility);
+      }
       if (this.crouch > 0.5) maxSpeed = Math.min(maxSpeed, 1.5); // crouch-walk pace
       if (Math.abs(this.agent.maxSpeed - maxSpeed) > 0.1) this.agent.updateParameters({ maxSpeed });
       if (desiredVel) {

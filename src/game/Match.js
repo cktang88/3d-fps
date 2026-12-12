@@ -132,7 +132,7 @@ export class Match {
     this.controlRing.material.color.set(CONTROL_COLORS.open);
     this.controlRing.visible = true;
     return {
-      center, radius, time: [0, 0], status: 'open', color: CONTROL_COLORS.open,
+      center, radius, time: [0, 0], enteredTeams: 0, status: 'open', color: CONTROL_COLORS.open,
       contains(position) {
         const dx = position.x - center.x, dz = position.z - center.z;
         return Math.abs(position.y - center.y) <= 1.2 && dx * dx + dz * dz <= radius * radius;
@@ -146,6 +146,7 @@ export class Match {
     for (const actor of actors) {
       if (actor.alive && control.contains(actor.position)) present |= 1 << actor.team;
     }
+    control.enteredTeams |= present;
     let status = 'open';
     if (present === 3) status = 'contested';
     else if (present) {

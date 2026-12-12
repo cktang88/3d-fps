@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Bot } from '../../src/game/bots/Bot.js';
 import { Match } from '../../src/game/Match.js';
-import { Player } from '../../src/game/Player.js';
+import { MOVE, Player } from '../../src/game/Player.js';
 import { loadDepot } from './depot_fixture.mjs';
 
 const game = await loadDepot();
@@ -191,3 +191,46 @@ for (let i = 0; i < 40 / dt; i++) {
 }
 assert(checked && seeker.memory.get(occupant)?.spotted && game.time - entered < 15, 'silent occupant deadlocked the point');
 console.log(`One volunteer checked the container. Solo bot spotted the occupant after ${(game.time - entered).toFixed(1)}s of contest.`);
+
+// Use live Crowd speed limits with fixed occupancy and no new perception ticks.
+for (const team of [0, 1]) {
+  const c = game.mode.control = match.beginControl();
+  const [b] = roster(team);
+  const ally = { team, alive: false, position: c.center };
+  const rival = { team: 1 - team, alive: true, position: c.center };
+  game.actors = [b, ally, rival];
+  b.setGoal('control');
+  b.moveTarget = c.center.clone();
+  b.thinkTimer = b.perceiveTimer = 1;
+  const run = 3.3 * b.weapon.stats.mobility;
+  const sprint = MOVE.sprint * Math.min(1, b.weapon.stats.mobility);
+  const expectSpeed = (speed, reason) => {
+    match.updateControl(0);
+    b.update(dt);
+    assert(Math.abs(b.agent.maxSpeed - speed) < 1e-5, reason);
+  };
+  b.stats.deaths = 1;
+  expectSpeed(run, 'sped up before both teams entered');
+  ally.alive = true;
+  expectSpeed(run, 'sped up during a contest');
+  ally.alive = false;
+  b.stats.deaths = 0;
+  expectSpeed(run, 'sped up on the initial trip');
+  b.stats.deaths = 1;
+  expectSpeed(sprint, 'did not speed up on a long return');
+  b.suppression = 0.5;
+  expectSpeed(run, 'continued sprinting under pressure');
+  b.suppression = 0;
+  b.attention.until = game.time + 1;
+  expectSpeed(run, 'sprinted while reacting to a cue');
+  b.attention.until = -1;
+  rival.alive = false;
+  expectSpeed(run, 'sprinted to an open point');
+  ally.alive = true;
+  expectSpeed(run, 'sprinted to a friendly point');
+  ally.alive = false;
+  rival.alive = true;
+  expectSpeed(sprint, 'did not resume the long return');
+  b.position.copy(c.center).x += c.radius + 10;
+  expectSpeed(run, 'continued sprinting on the final approach');
+}
