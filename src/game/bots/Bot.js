@@ -771,7 +771,13 @@ export class Bot {
   update(dt) {
     dt = dt > 0 ? Math.min(dt, 0.1) : 0;
     this.time += dt;
-    if (this.corpse) { this.corpse.update(dt, CORPSE); if (!this.corpse.root.visible) this.corpse = null; }
+    if (this.corpse) {
+      this.corpse.update(dt, CORPSE);
+      if (!this.corpse.root.visible) {
+        this.corpse.root.removeFromParent();
+        this.corpse = null;
+      }
+    }
     if (!this.alive) { this.model?.update(dt, this); return; }
     if (this.spawnProtect > 0) this.spawnProtect -= dt;
     this.suppression = Math.max(0, this.suppression - dt * 0.4);

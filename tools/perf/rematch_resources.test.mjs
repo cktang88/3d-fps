@@ -88,6 +88,9 @@ test('rematches release both bot rigs and loose props while keeping shared asset
   const sceneSize = scene.children.length;
   for (let round = 0; round < 2; round++) {
     const bot = g.bots[0], models = [bot.model, bot.spareModel];
+    // Model the interval after a respawn when both bodies are still in the scene.
+    assert(!bot.spareModel.root.parent);
+    scene.add(bot.spareModel.root);
     const owned = new Set(), shared = new Set(), detached = [];
     for (const model of models) {
       model.attachWeapon({ weapon: g.inventory[0] });

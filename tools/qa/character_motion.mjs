@@ -8,6 +8,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { CharacterTemplate } from '../../src/game/bots/Character.js';
 import { parseFP } from '../../src/game/weapons/FPRig.js';
 import { WEAPONS } from '../../src/game/weapons/WeaponDefs.js';
+import { inputFixture } from './input_fixture.mjs';
 import { MOVE } from '../../src/game/Player.js';
 import { PlayerBody } from '../../src/game/PlayerBody.js';
 import { BotOcclusion } from '../../src/render/Occlusion.js';
@@ -335,3 +336,48 @@ async function poseMatrices() {
 }
 
 await poseMatrices();
+
+// The spare must be available at respawn. Once the old body is hidden,
+// leaving it in the scene would still traverse its skeleton on every draw.
+async function bodyReuse() {
+  const { g } = await inputFixture(['m4']);
+  g.charTemplate = tpl;
+  g.materials = { applyIndoor() {} };
+  const bot = g.addBot(1), dt = 1 / 64;
+  bot.weapon = g.inventory[0];
+  bot.pickLoadout = () => {};
+  function spawn() {
+    bot.spawn(V(), 0);
+    bot.model.attachWeapon(bot);
+    bot.perceiveTimer = bot.thinkTimer = Infinity;
+    bot.moveTarget = V().set(0, 0, -8);
+    assert(bot.model.root.visible && bot.model.root.parent === g.renderer.scene);
+    assert(!bot.model.dying && bot.model.weaponObj.parent === bot.model.root);
+    bot.update(dt);
+  }
+  function advance(seconds) {
+    for (let i = 0; i < seconds / dt; i++) bot.update(dt);
+  }
+  spawn();
+  for (const mode of ['topple', 'clip']) {
+    const old = bot.model;
+    assert(!bot.spareModel.root.parent);
+    old.forceDeathMode = mode;
+    bot.alive = false;
+    advance(4);
+    assert(old.dying.mode === mode && old.dying.still, mode + ' failed to settle');
+    const time = old.mixer.time;
+    spawn();
+    assert(bot.corpse === old && old.root.parent === g.renderer.scene);
+    advance(2);
+    assert.equal(old.mixer.time, time, 'a settled pose kept sampling');
+    const y = old.pivot.position.y;
+    advance(2);
+    assert(old.root.visible && old.pivot.position.y < y, 'the settled body did not sink');
+    advance(2);
+    assert(!bot.corpse && !old.root.visible && !old.root.parent && !old.weaponObj.visible);
+  }
+  spawn();
+}
+
+await bodyReuse();

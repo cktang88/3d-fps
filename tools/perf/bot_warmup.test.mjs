@@ -45,7 +45,7 @@ test('all bot loadouts reuse prepared geometry and the first respawn reuses its 
   assert.equal(loads, 1);
   const active = bot.model, spare = bot.spareModel;
   assert.equal(active.model.getObjectByName('shadowProxy').geometry, spare.model.getObjectByName('shadowProxy').geometry);
-  assert.equal(spare.root.parent, g.renderer.scene);
+  assert.ok(!spare.root.parent, 'detached spare should skip world traversal');
   assert.equal(spare.root.visible, false);
   const prepared = lodStats.n;
   for (const model of [active, spare]) {
@@ -61,6 +61,7 @@ test('all bot loadouts reuse prepared geometry and the first respawn reuses its 
   bot.spawn(new Vector3(), 0);
   assert.equal(bot.corpse, active);
   assert.equal(bot.model, spare);
+  assert.ok(spare.root.parent === g.renderer.scene, 'respawn did not attach the prepared body');
   assert.equal(bot.model.root.visible, true);
   assert.equal(lodStats.n, prepared);
 });

@@ -478,8 +478,10 @@ export class Game {
     // Prepare the respawn handoff here so the first live frame never clones a roster of skeletons.
     bot.spareModel = this.charTemplate.instance(team);
     bot.spareModel.root.visible = false;
+    // Three visits invisible subtrees during every world matrix update.
+    // Bot.spawn attaches the spare when it becomes the live model.
+    this.renderer.scene.add(bot.model.root);
     for (const { root } of [bot.model, bot.spareModel]) {
-      this.renderer.scene.add(root);
       root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.materials.applyIndoor(m); });
     }
     this.bots.push(bot);

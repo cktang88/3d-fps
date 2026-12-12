@@ -2232,6 +2232,13 @@ export class Character {
     }
     root.position.set(d.origin.x + d.dir.x * d.slid, d.groundY, d.origin.z + d.dir.z * d.slid);
 
+    // Once the animation, slide and ground correction have all stopped,
+    // the same skeleton can be reused until this body leaves the scene.
+    if (d.still) {
+      this._finishDeath(dt, d);
+      return;
+    }
+
     // Blend all live layers out, the death layer in.
     d.fadeW = Math.min(1, d.fadeW + dt / (d.mode === 'clip' ? 0.12 : 0.18));
     const fw = d.fadeW;
@@ -2296,13 +2303,27 @@ export class Character {
     this.pivot.position.y = d.lift;
     root.updateMatrixWorld(true);
     // Settle: keep the lowest body point just on the ground (bones are joint centres: add flesh).
+    if (this.deadTime < Character.CORPSE_TIME) {
+      const lift = d.lift;
+      this._groundCorpse(d, dt);
+      const finished = d.mode === 'clip' ? this.deathAction.paused : d.landed;
+      d.still = d.frozen && finished && !d.slideV && d.lift === lift;
+    }
+    this._finishDeath(dt, d);
+  }
+
+  _finishDeath(dt, d) {
     const sinkStart = Character.CORPSE_TIME;
-    if (this.deadTime < sinkStart) this._groundCorpse(d, dt);
-    else {
+    if (this.deadTime >= sinkStart) {
+      // Leaving the ground releases the final procedural knee bend once.
+      if (this._procSaved) {
+        this._restoreProc();
+        this.root.updateMatrixWorld(true);
+      }
       // Late sink below the floor, then hide.
       this.pivot.position.y = d.lift - (this.deadTime - sinkStart) * 0.16;
     }
-    root.visible = this.deadTime < sinkStart + 2.5;
+    this.root.visible = this.deadTime < sinkStart + 2.5;
     this._updateDrop(dt);
   }
 
@@ -2339,7 +2360,7 @@ export class Character {
   _updateDrop(dt) {
     const dr = this.drop, w = this.weaponObj;
     if (!dr || !w) return;
-    if (this.deadTime > Character.CORPSE_TIME + 2.5) { w.visible = false; return; }
+    if (this.deadTime >= Character.CORPSE_TIME + 2.5) { w.visible = false; return; }
     if (!dr.rest) {
       dr.vel.y -= 9.8 * dt;
       w.position.addScaledVector(dr.vel, dt);
