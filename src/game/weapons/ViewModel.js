@@ -9,7 +9,7 @@ import { fitSMGGrip, prepareSMGTransfer, returnToVerticalGrip } from './SMGGrip.
 import { fitSleeves } from './FPSleeves.js';
 import { applyShellGrip } from './ShellPose.js';
 import { composeDelta } from './FPAnims.js';
-import { RIFLE_TAC, rifleEmptyKeys, SEAT_E, TPL_SEAT, BOLT_PHASE, PISTOL_TAC, PISTOL_EMPTY, PISTOL_PHASE, INSPECT_RIFLE, INSPECT_PISTOL, sampleKeys, phase } from './ReloadChoreo.js';
+import { RIFLE_TAC, rifleEmptyKeys, SEAT_E, TPL_SEAT, BOLT_PHASE, PISTOL_TAC, PISTOL_EMPTY, PISTOL_PHASE, sampleInspect, sampleKeys, phase } from './ReloadChoreo.js';
 import { Spring, Spring3, damp, clamp, DEG, smoothstep, easeInOutSine, rand } from '../../core/MathUtil.js';
 import { reticleTex, glowTex } from '../../render/ProcTex.js';
 import { FlashBurst } from '../../render/FlashBurst.js';
@@ -152,6 +152,8 @@ export class ViewModel {
     this.reloadBlend = 0;
     this.equipT = 1;
     this.inspectT = 0;
+    this._inspectPose = new Float32Array(6);
+    this._inspectFrom = new Float32Array(6);
     this.meleeT = 0;
     this.bobT = 0;
     this.slideBlend = 0;
@@ -711,6 +713,9 @@ export class ViewModel {
 
   setWeapon(weapon) {
     this._holster = null; this.holsterK = 0;
+    this._inspectPose.fill(0);
+    this.inspectT = this.inspK = this._inspectLeft = 0;
+    this._inspecting = false;
     this.rise.reset(); this.push.reset(); this.drift.reset();
     const rig = this.getRig(weapon);
     if (this.rig === rig) return;
@@ -1061,15 +1066,27 @@ export class ViewModel {
       _k[5] = -4 * brace + 2 * sway;
       this._pivotDelta(rig, _k, rig.sidearm ? null : rig.aim.point);
     }
-    // Inspect (FP rigs): authored keys; an interrupted inspect (fire / aim / sprint) fades out instead of popping.
+    // Blend from the currently displayed pose on interruption, including
+    // an immediate restart while the previous inspection is still fading.
     if (rig.fp) {
-      const insp = w.state === 'inspect';
-      this.inspK = damp(this.inspK || 0, insp ? 1 : 0, insp ? 40 : 10, dt);
-      if (insp) this.inspU = this.inspectT; else if (this.inspK < 1e-3) this.inspU = 0;
-      if (this.inspU > 0 && this.inspK > 1e-3) {
-        sampleKeys(rig.sidearm ? INSPECT_PISTOL : INSPECT_RIFLE, this.inspU, _k);
-        for (let i = 0; i < 6; i++) _k[i] *= this.inspK;
-        this._pivotDelta(rig, _k, rig.sidearm ? null : rig.aim.point);
+      const inspecting = w.state === 'inspect';
+      const pose = this._inspectPose;
+      if (inspecting !== this._inspecting) {
+        this._inspecting = inspecting;
+        this._inspectFrom.set(pose);
+        this._inspectLeft = 1;
+      }
+      this.inspK = damp(this.inspK || 0, inspecting ? 1 : 0, inspecting ? 40 : 15, dt);
+      if (inspecting || this._inspectLeft > 0) {
+        if (inspecting) sampleInspect(rig, this.inspectT, pose);
+        else pose.fill(0);
+        if (this._inspectLeft > 0) {
+          const duration = !inspecting && w.ctx?.aim ? clamp(s.ads, 0.08, 0.23) : 0.23;
+          this._inspectLeft = Math.max(0, this._inspectLeft - dt / duration);
+          const previous = smoothstep(this._inspectLeft);
+          for (let i = 0; i < 6; i++) pose[i] += (this._inspectFrom[i] - pose[i]) * previous;
+        }
+        this._pivotDelta(rig, pose, rig.sidearm ? null : rig.aim.point);
       }
     }
     if (this.rise.x || this.push.x || this.drift.x) {

@@ -101,18 +101,15 @@ export function sampleKeys(keys, u, out = new Array(6)) {
 /** 0..1 ramp of u over [a, b], eased. */
 export function phase(u, ab) { return ease(Math.min(1, Math.max(0, (u - ab[0]) / (ab[1] - ab[0])))); }
 
-/**
- * Weapon inspect (I): swing out and turn the left side to the eye, then roll over to show the right side (ejection
- * port / markings), and settle back. Same key layout as the reload keys; rifles pivot about the sight / receiver.
- */
+// Lift into a three-quarter view, tip the top towards the eye through the
+// crossover, then linger on the opposite side before lowering the model.
 export const INSPECT_RIFLE = [
   [0.00, 0, 0, 0, 0, 0, 0],
-  [0.16, -2.0, 2.0, -10, 8, -28, 8], // out in front, muzzle swung right: left side to the eye
-  [0.24, -2.2, 1.8, -10, 7, -30, 6], // settle into the hold (weight)
-  [0.44, -2.5, 2.2, -10.5, 9, -32, 5],
-  [0.60, -1.0, 1.5, -7, 6, 15, 55], // roll the top away: ejection-port side up to the eye
-  [0.66, -1.2, 1.3, -7, 5, 17, 60],
-  [0.84, -1.5, 1.7, -7.5, 7, 18, 62],
+  [0.18, -1, 9, -22, 6, -52, -9],
+  [0.33, 0, 10, -21, 9, -58, -19],
+  [0.50, -4, 8.5, -27, 3, -3, -14],
+  [0.67, -15, 10, -23, 5, 53, 8],
+  [0.81, -16, 9, -22, 8, 57, -4],
   [1.00, 0, 0, 0, 0, 0, 0],
 ];
 export const INSPECT_PISTOL = [
@@ -125,3 +122,34 @@ export const INSPECT_PISTOL = [
   [0.84, -3.5, 3.4, -4, 15, 30, -68],
   [1.00, 0, 0, 0, 0, 0, 0],
 ];
+
+// A continuous tangent through the turn keeps the model moving across the
+// centre line. Stop a channel at its extrema so the pose never overshoots.
+function inspectSlope(keys, i, j) {
+  const a = keys[i - 1], b = keys[i], c = keys[i + 1];
+  if (!a || !c) return 0;
+  const l = (b[j] - a[j]) / (b[0] - a[0]), r = (c[j] - b[j]) / (c[0] - b[0]);
+  return l * r > 0 ? 2 * l * r / (l + r) : 0;
+}
+
+export function sampleInspect(rig, u, out) {
+  if (rig.sidearm) return sampleKeys(INSPECT_PISTOL, u, out);
+  const keys = INSPECT_RIFLE;
+  let i = 0;
+  while (i < keys.length - 2 && keys[i + 1][0] < u) i++;
+  const a = keys[i], b = keys[i + 1], h = b[0] - a[0];
+  const t = Math.max(0, Math.min(1, (u - a[0]) / h)), w = ease(t);
+  for (let j = 1; j <= 6; j++) {
+    const l = inspectSlope(keys, i, j), r = inspectSlope(keys, i + 1, j);
+    out[j - 1] = a[j] + (b[j] - a[j]) * w + h * t * (1 - t) * ((1 - t) * l - t * r);
+  }
+  // Close pivots travel farther across the frame during the turn. Allow
+  // more room for these models and compensate the lateral sweep.
+  const depth = -rig.hip.z * (rig.tune.hipPush ?? 1) - rig.aim.point.z * rig.scale;
+  const lift = -out[2] / 22, offset = (depth - 0.28) * 100;
+  out[0] -= 0.55 * offset * Math.sin(out[4] * Math.PI / 180);
+  out[1] += 0.2 * offset * lift;
+  out[2] += 0.65 * Math.min(0, offset) * lift;
+  if (rig.poseKey === 'm24') out[5] -= 14 * lift; // keep the sleeve below the silhouette
+  return out;
+}
