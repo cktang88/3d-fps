@@ -619,7 +619,9 @@ class DeadBlend {
         const v = this.extV[i].multiplyScalar(decay);
         quatExp(_dbv.copy(v).multiplyScalar(dt), _dbq);
         this.extQ[i].premultiply(_dbq);
-        q.slerpQuaternions(this.extQ[i], q, alpha);
+        // slerpQuaternions copies its first input into the receiver, which
+        // would erase the new pose in q and hold the old one until blend end.
+        q.slerp(this.extQ[i], 1 - alpha);
       }
       if (this.primed) { _dbq2.copy(this.prev[i]).invert().premultiply(q); quatLog(_dbq2, this.vel[i]).multiplyScalar(idt); }
       this.prev[i].copy(q);
@@ -1965,7 +1967,10 @@ export class Character {
     _ik.r1.setFromAxisAngle(_ik.tmp.copy(axis0).applyQuaternion(bInv), ba_bc_1 - ba_bc_0);
     if (axis1.lengthSq() > 1e-12) _ik.r2.setFromAxisAngle(_ik.tmp.copy(axis1).normalize().applyQuaternion(aInv), ac_at_0);
     else _ik.r2.identity();
-    A.quaternion.multiply(_ik.r0).multiply(_ik.r2);
+    // A locked foot needs the bend in the original leg plane, followed by
+    // the swing toward the anchor. Local rotations apply right to left.
+    if (C === this.bones.lFoot || C === this.bones.rFoot) A.quaternion.multiply(_ik.r2).multiply(_ik.r0);
+    else A.quaternion.multiply(_ik.r0).multiply(_ik.r2);
     B.quaternion.multiply(_ik.r1);
     A.updateMatrixWorld(true);
   }

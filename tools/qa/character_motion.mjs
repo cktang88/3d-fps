@@ -21,11 +21,7 @@ const V = () => new THREE.Vector3();
 const pos = (ch, key) => V().setFromMatrixPosition(ch.bones[key].matrixWorld);
 const makeRenderer = () => ({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(72, 16 / 9, 0.05, 200) });
 
-function plantedFeet(hz) {
-  const ch = tpl.instance(0);
-  const actor = { position: V(), velocity: V(), alive: true, yaw: 0, pitch: 0, crouch: 0 };
-  ch.stanceYaw = -0.42;
-  ch.onSpawn(actor);
+function bootChecks(ch, grade = 0) {
   const boots = [[], []], v = V();
   ch.model.traverse((o) => {
     if (!o.isSkinnedMesh || o.layers.mask !== 1) return;
@@ -36,11 +32,23 @@ function plantedFeet(hz) {
     }
   });
   function sole(vertices) {
-    let low = Infinity;
-    for (const [o, i] of vertices) low = Math.min(low, o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).y);
-    return low;
+    let low = Infinity, z = 0;
+    for (const [o, i] of vertices) {
+      o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld);
+      if (v.y < low) { low = v.y; z = v.z; }
+    }
+    return low + grade * z;
   }
   assert(boots.every((boot) => boot.length > 0), 'missing boot vertices');
+  return { boots, sole };
+}
+
+function plantedFeet(hz) {
+  const ch = tpl.instance(0);
+  const actor = { position: V(), velocity: V(), alive: true, yaw: 0, pitch: 0, crouch: 0 };
+  ch.stanceYaw = -0.42;
+  ch.onSpawn(actor);
+  const { boots, sole } = bootChecks(ch);
   let worst = 0;
   for (const crouch of [0, 1]) {
     actor.crouch = crouch;
@@ -114,6 +122,48 @@ function plantedFeet(hz) {
   }
   assert(contacts > 0.4 * 2 * hz, 'too much time suspended while running');
   return { worst, swingLow, contactPct: Math.round(100 * contacts / (2 * hz)) };
+}
+
+// The bend plane changes during a turn. Measure the rendered anchor while the
+// boot is grounded, and catch delayed snaps when a crouch blend finishes.
+function turningContacts(hz, player, crouch, grade) {
+  const dt = 1 / hz, physics = { raycast: (p) => ({ point: { y: -grade * p.z } }) };
+  const actor = { position: V(), velocity: V(), alive: true, grounded: true, yaw: 0, pitch: 0, crouch: 0, game: { physics } };
+  const body = player ? new PlayerBody({ renderer: makeRenderer(), player: actor, started: true, charTemplate: tpl, physics }) : null;
+  const ch = body?.ch ?? tpl.instance(1);
+  ch.stanceYaw = -0.42;
+  ch.gaitPhase = 0.2;
+  if (!body) ch.onSpawn(actor);
+  const { boots, sole } = bootChecks(ch, grade);
+  const last = [null, null], samples = [0, 0];
+  let drift = 0, jump = 0;
+  for (let frame = 0; frame < hz * 2.4; frame++) {
+    const t = actor.time = frame * dt;
+    actor.yaw = 0.6 * Math.sin(6 * t);
+    actor.crouching = crouch && Math.sin(4 * t) > 0;
+    actor.crouch = THREE.MathUtils.damp(actor.crouch, actor.crouching ? 1 : 0, 8, dt);
+    actor.velocity.set((crouch ? 0.84 : 1.57) * Math.sin(4 * t), 0, -(crouch ? 1.05 : 1.15) * Math.cos(4 * t));
+    actor.position.addScaledVector(actor.velocity, dt);
+    actor.position.y = (body ? 0 : 0.05) - grade * actor.position.z;
+    if (body) {
+      body.game.renderer.camera.position.copy(actor.position).y += 1.54;
+      body.update(dt);
+    } else ch.update(dt, actor);
+    if (t < 0.4) continue;
+    for (let i = 0; i < 2; i++) {
+      const foot = pos(ch, i ? 'rFoot' : 'lFoot'), f = ch._fl[i];
+      if (last[i] !== null) jump = Math.max(jump, Math.abs(foot.y - last[i]));
+      last[i] = foot.y;
+      if (!f.locked || f.w < 0.99 || f.step || sole(boots[i]) > 0.02) continue;
+      const pinned = f.anchor ? pos(ch, i ? 'rToe' : 'lToe') : foot;
+      drift = Math.max(drift, Math.hypot(pinned.x - f.P.x, pinned.z - f.P.z));
+      samples[i]++;
+    }
+  }
+  const label = (player ? 'player' : 'bot') + (crouch ? ' crouching' : grade ? ' on ramp' : ' turning') + ' at ' + hz + ' Hz';
+  assert(samples.every(n => n > hz / 4), label + ' missed planted contacts');
+  assert(drift < 0.02, label + ' missed a planted anchor by ' + drift + ' m');
+  assert(jump < 2.1 * dt, label + ' ankle jumped ' + jump + ' m');
 }
 
 function reveal(hz) {
@@ -238,6 +288,13 @@ function crawl(hz) {
   return { highest, lowest };
 }
 
+for (const hz of [30, 60, 120, 144, 240]) {
+  for (const player of [false, true]) {
+    turningContacts(hz, player, false, 0);
+    turningContacts(hz, player, true, 0);
+    turningContacts(hz, player, false, 0.09);
+  }
+}
 for (const hz of [30, 60, 120, 144]) {
   const { worst, swingLow, contactPct } = plantedFeet(hz), gap = reveal(hz), { highest, lowest } = crawl(hz);
   console.log(hz, 'Hz passed, boot error', worst.toFixed(3), 'm, lowest swing', swingLow.toFixed(3), 'm, run contact', contactPct + '%, max reveal delta', gap.toFixed(3), 'm, prone top', highest.toFixed(3), 'm, lowest sampled vertex', lowest.toFixed(3), 'm');
