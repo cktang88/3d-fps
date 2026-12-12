@@ -21,8 +21,8 @@ function cullEmptyBatches(mesh, boxes) {
  * A tile's bounds cover each whole piece, including pieces extending far beyond the tile.
  */
 export function prepareStaticBatch(mesh, parts) {
-  // For small batches the extra range selection is more work than the vertices it would skip.
-  if (parts.length < 2 || mesh.geometry.index.count < 1500) {
+  // Never reorder blended triangles. Small batches also cost more to split than to submit.
+  if (mesh.material.transparent || parts.length < 2 || mesh.geometry.index.count < 1500) {
     cullEmptyBatches(mesh, parts.map((g) => g.boundingBox.clone().expandByScalar(0.001)));
     return;
   }

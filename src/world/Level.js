@@ -1771,7 +1771,7 @@ export class Level {
             else if (key === 'G') mesh.renderOrder = 1;
           }
           this.group.add(mesh);
-          if (!mat.transparent && !mat.displacementMap) {
+          if (!mat.displacementMap) {
             this.staticBatches.push({ mesh, part });
           }
         }
@@ -1789,7 +1789,7 @@ export class Level {
       // These few opaque walls hide much of the depot. Keep the normal color
       // draw order and LessEqual test so coincident faces still resolve as before.
       const m = mesh.material;
-      if (mesh.renderOrder !== 0 || m.name !== 'concreteWall' || m !== this.mats.get('concreteWall')
+      if (m.transparent || mesh.renderOrder !== 0 || m.name !== 'concreteWall' || m !== this.mats.get('concreteWall')
         || !m.depthWrite || !m.depthTest || m.depthFunc !== THREE.LessEqualDepth || m.polygonOffset
         || m.alphaMap || m.alphaTest || m.alphaHash || m.wireframe) continue;
       if (!depth) {

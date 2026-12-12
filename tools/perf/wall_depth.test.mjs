@@ -97,3 +97,44 @@ test('N8AO skips both wall passes and restores previously hidden PVS chunks', ()
   assert(!hall.visible && hall.children[0].visible);
   assert(outside.visible && outside.children[0].visible);
 });
+
+test('transparent level batches reject only empty views and preserve blending order', () => {
+  const scene = new THREE.Scene();
+  const glass = new THREE.MeshStandardMaterial({ name: 'glass', transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const level = new Level({ renderer: { scene } }, { get: () => glass });
+  // Two tiles in reverse spatial order, above the opaque reordering threshold.
+  for (const x of [16, -16]) level.mesh(glass, new THREE.PlaneGeometry(2, 3, 12, 12).translate(x, 1, 25));
+  level.finalize();
+  assert.equal(level.group.children.length, 1);
+  const [mesh] = level.group.children, g = mesh.geometry;
+  const indices = g.index.array.slice(), hash = pvsTargets(level).hash;
+  level.prepareDrawRanges();
+  scene.updateMatrixWorld(true);
+  assert.equal(pvsTargets(level).hash, hash);
+  assert(!mesh.castShadow && !mesh.children.length && mesh.renderOrder === 3);
+  assert.deepEqual(g.index.array, indices);
+  assert.deepEqual(g.groups, []);
+
+  const camera = new THREE.PerspectiveCamera(10, 1, 0.1, 900);
+  const view = new THREE.Frustum();
+  function draw(x, visible) {
+    camera.position.set(x, 1, 35);
+    camera.updateMatrixWorld();
+    view.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    assert(view.intersectsObject(mesh), 'expected the broad sphere test to pass');
+    assert.equal(mesh.intersectsFrustum(view), visible);
+    if (!visible) return;
+    mesh.onBeforeRender(null, scene, camera, g, glass);
+    assert.deepEqual(g.drawRange, { start: 0, count: Infinity });
+    mesh.onAfterRender(null, scene, camera, g, glass);
+  }
+  draw(0, false);
+  draw(16, true);
+  draw(14.25, true); // Only the edge of the panel is in view.
+  draw(14, false);
+  draw(-16, true);
+  draw(0, false);
+  level.group.position.x = 16;
+  scene.updateMatrixWorld(true);
+  draw(0, true); // Transformed batches cannot use the original world bounds.
+});
