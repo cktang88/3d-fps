@@ -31,6 +31,26 @@ for (const args of [[], [143], [145], [144, 29], [144, 31], [144, 30, 31.51], [1
   assert(straight(...args) > 4.2, 'flat floor stopped the player');
 }
 
+// A delayed tick on clear, level ground must not lift or sidestep the
+// player. One isolated hitch and one stuttering start both used to hop.
+for (const [z, steps] of [
+  [-34.201, [...Array(84).fill(1 / 240), 0.075]],
+  [-34.2, [1 / 120, 1 / 90, 1 / 144, 1 / 30, 0.05, 0.1]],
+]) {
+  player.spawn(new Vector3(31.5, 0.05, z), Math.PI / 2);
+  for (let i = 0; i < 30; i++) {
+    player.update(1 / 60, rest);
+    physics.step(1 / 60);
+  }
+  const start = player.position.clone();
+  for (const dt of steps) {
+    player.update(dt, walk);
+    physics.step(dt);
+    assert(player.grounded && Math.abs(player.position.y - start.y) < 0.01, 'flat-ground hop');
+    assert(Math.abs(player.position.z - start.z) < 0.01, 'sideways step during a hitch');
+  }
+}
+
 // A false steep normal near a triangle seam used to redirect both
 // sideways and forward velocity halfway up the office staircase.
 const stair = game.level.stairsAudit.find(s => s.start[0] === 8 && s.top === 3.4);

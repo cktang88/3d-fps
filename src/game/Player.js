@@ -39,7 +39,7 @@ export const MOVE = {
   leanOffset: 0.35,
 };
 
-const GROUND_TICK = 1 / 60, GROUND_SNAP = 0.35;
+const GROUND_TICK = 1 / 60, GROUND_SNAP = 0.35, SKIN_WIDTH = 0.02;
 const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
 const WALKABLE_NORMAL_Y = Math.cos(50 * DEG);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _fwd = new THREE.Vector3(), _right = new THREE.Vector3();
@@ -100,7 +100,7 @@ export class Player {
       R.ColliderDesc.capsule(hh, MOVE.radius).setTranslation(0, 5, 0).setCollisionGroups(groups(G.PLAYER, G.WORLD)));
     phys.tag(this.collider, { actor: this });
     phys.playerCollider = this.collider; // for the hang-forensics trace (Physics._trace)
-    this.kcc = phys.world.createCharacterController(0.02);
+    this.kcc = phys.world.createCharacterController(SKIN_WIDTH);
     this.kccContact = new R.CharacterCollision();
     // Step probes may run while the original movement is still needed.
     this.kccMove = new THREE.Vector3();
@@ -493,7 +493,23 @@ export class Player {
       if (!contact) continue;
       if (contact.normal1.y < 0.999) floorOnly = false;
       else floorCollider = contact.collider;
-      if (contact.normal1.y >= WALKABLE_NORMAL_Y) continue;
+      if (contact.normal1.y >= WALKABLE_NORMAL_Y) {
+        // On long ticks a tilted normal on the continuous base plane can
+        // launch the capsule. Keep level only if the entire path is clear.
+        if (!this.grounded && this.wasGrounded && dy < 0 && dt > GROUND_TICK && m.y > 0.01
+          && count === 1 && contact.collider && contact.collider === this.game.level?.baseGround
+          && Math.abs(this.position.y - SKIN_WIDTH) < 0.005) {
+          this.kcc.computeColliderMovement(this.collider, { x: dx, y: 0, z: dz },
+            this.R.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G.WORLD), c => c !== contact.collider);
+          const retry = this.kcc.computedMovement(this.kccProbe);
+          if (!this.kcc.numComputedCollisions() && retry.y === 0
+            && (retry.x - dx) ** 2 + (retry.z - dz) ** 2 < 1e-6 ** 2) {
+            m.copy(retry);
+            this.grounded = true;
+          }
+        }
+        continue;
+      }
       // Rapier can report a second, tilted normal for the same flat floor.
       // Keep velocity if that contact allowed the full horizontal sweep.
       if (contact.normal1.y > 0 && this.wasGrounded && this.grounded) {
