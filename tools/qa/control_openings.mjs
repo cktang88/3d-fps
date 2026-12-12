@@ -53,9 +53,20 @@ if (isMainThread) {
     }).length;
     console.log(`${draws} draws, ${timedOut} reached the time limit. Mean duration ${average.toFixed(2)}s.`);
     console.log(`The side that entered first won ${wins} of ${first.length} matches with a clear first entry.`);
+    const contested = rows.reduce((n, r) => n + r.contested, 0) / rows.length;
+    const large = rows.filter(r => r.margin > 35).length;
+    const scores = (loser) => rows.filter(r =>
+      Math.max(r.west.score, r.east.score) === 45 && Math.min(r.west.score, r.east.score) === loser).length;
+    console.log(`Mean time contested ${contested.toFixed(2)}s (${(100 * contested / average).toFixed(1)}% of total play).`);
+    console.log(`${large} of ${rows.length} matches (${(100 * large / rows.length).toFixed(1)}%) ended by more than 35 points. ` +
+      `${scores(0)} ended 45–0 and ${scores(1)} ended 45–1.`);
   }
   console.log(`Entry times capped at ${values.full ? 'match end' : seconds + 's'}. Ties and missing events credit neither side with first.`);
   console.table([summarize(rows, 'west', 'east'), summarize(rows, 'east', 'west')]);
+  if (values.full) {
+    console.log('Absences start after first entry and include the final stretch. Loss percentages use losses only.');
+    console.table(['west', 'east', 0, 1].map(group => summarizeRecovery(rows, group)));
+  }
 } else {
   const { west, seeds, full } = workerData;
   const g = await createGame();
@@ -114,6 +125,7 @@ async function simulate(g, seed, west, full) {
   await g.startMatch('control');
   const entry = [null, null], point = [null, null];
   const entrants = [new Set(), new Set()], progress = [];
+  const lastPresent = [0, 0], longestAbsence = [0, 0];
   // The timer may need one extra tick to cross zero after floating-point subtraction.
   const limit = full ? Math.ceil(g.mode.timeLeft * hz) + 1 : seconds * hz;
   for (let i = 1; i <= limit; i++) {
@@ -124,8 +136,13 @@ async function simulate(g, seed, west, full) {
       if (!b.alive || !g.mode.control.contains(b.position)) continue;
       entry[b.team] ??= i / hz;
       entrants[b.team].add(b);
+      lastPresent[b.team] = i;
     }
-    for (const t of [0, 1]) if (g.mode.score[t]) point[t] ??= i / hz;
+    for (const t of [0, 1]) {
+      if (g.mode.score[t]) point[t] ??= i / hz;
+      // Update on every empty tick so a team need not return to register its last gap.
+      if (full && lastPresent[t]) longestAbsence[t] = Math.max(longestAbsence[t], i - lastPresent[t]);
+    }
     if (g.mode.control.status === 'contested') contested++;
     if (full && (i % (30 * hz) === 0 || g.match.state === 'ended')) {
       progress.push({ seconds: i / hz, west: g.mode.score[west], east: g.mode.score[1 - west] });
@@ -141,18 +158,39 @@ async function simulate(g, seed, west, full) {
   const side = (t) => ({
     entry: entry[t], point: point[t], score: g.mode.score[t],
     kills: g.bots.reduce((n, b) => n + (b.team === t ? b.stats.kills : 0), 0),
-    ...(full && { entrants: entrants[t].size, neverEntered: entry[t] === null, heldSeconds: g.mode.control.time[t] }),
+    ...(full && {
+      entrants: entrants[t].size, neverEntered: entry[t] === null, heldSeconds: g.mode.control.time[t],
+      longestAbsenceSeconds: lastPresent[t] ? longestAbsence[t] / hz : null,
+      finalAbsenceSeconds: lastPresent[t] ? (g.frame - lastPresent[t]) / hz : null,
+    }),
   });
   const row = { seed, westTeam: west, west: side(west), east: side(1 - west) };
   if (!full) return row;
   if (g.match.state !== 'ended' || !result) throw Error(`Match did not finish for seed ${seed}, team ${west} west`);
   // Match reports victory relative to the human slot, which belongs to team zero.
-  const winnerTeam = result === 'VICTORY' ? g.player.team : 1 - g.player.team;
-  const winner = result === 'DRAW' ? 'draw' : winnerTeam === west ? 'west' : 'east';
+  const winnerTeam = result === 'DRAW' ? null : result === 'VICTORY' ? g.player.team : 1 - g.player.team;
+  const winner = winnerTeam === null ? 'draw' : winnerTeam === west ? 'west' : 'east';
   return {
-    ...row, result, winner, endBy: g.mode.timeLeft <= 0 ? 'time' : 'score',
+    ...row, result, winner, winnerTeam, margin: Math.abs(row.west.score - row.east.score),
+    endBy: g.mode.timeLeft <= 0 ? 'time' : 'score',
     shutout: winner !== 'draw' && g.mode.score.includes(0),
     duration: g.frame / hz, contested: contested / hz, progress,
+  };
+}
+
+function summarizeRecovery(rows, group) {
+  const byTeam = typeof group === 'number';
+  const sides = rows.map(r => r[byTeam ? (r.westTeam === group ? 'west' : 'east') : group]);
+  const won = r => (byTeam ? r.winnerTeam : r.winner) === group;
+  const losses = rows.filter(r => r.winner !== 'draw' && !won(r));
+  const large = losses.filter(r => r.margin > 35).length;
+  const gaps = sides.map(s => s.longestAbsenceSeconds).filter(s => s !== null);
+  const mean = xs => xs.length ? +(xs.reduce((n, x) => n + x, 0) / xs.length).toFixed(2) : null;
+  return {
+    group: byTeam ? 'team ' + group : group, wins: rows.filter(won).length, losses: losses.length,
+    lossesOver35: large, pctLossesOver35: losses.length ? +(100 * large / losses.length).toFixed(1) : null,
+    meanEntrants: mean(sides.map(s => s.entrants)), meanLongestGapS: mean(gaps),
+    maxGapS: gaps.length ? +Math.max(...gaps).toFixed(2) : null,
   };
 }
 
