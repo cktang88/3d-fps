@@ -833,9 +833,13 @@ export class Game {
     // True recoil: eased into the aim by AimRecoil (stance/ADS/attachments already applied in Weapon._fire).
     this.aimRecoil.add(shot.pitch, shot.yaw);
     // Keep the visual camera response coupled to the motion of the rig.
+    // Spring3 takes velocity, not an angle. Give the pitch a short accent
+    // without amplifying sideways jitter or changing the player's aim.
     const kickScale = Math.sqrt(s.kick) * (1 - w.adsT * 0.72) * (this.settings.reduceMotion ? 0.4 : 1);
+    const pitchSpeed = this.settings.reduceMotion ? 0.047 * kickScale
+      : Math.min(0.34, 0.24 * Math.sqrt(s.kick)) * (1 - w.adsT * 0.6);
     const side = shot.yaw / Math.max(1e-4, Math.abs(shot.pitch) + Math.abs(shot.yaw));
-    this.fpcam.addKick(0.047 * kickScale, side * 0.01 * kickScale, -side * 0.014 * kickScale);
+    this.fpcam.addKick(pitchSpeed, side * 0.01 * kickScale, -side * 0.014 * kickScale);
     this.viewmodel.onFire(shot);
     // Audio: sampled shot (near) with pitch variance; procedural low layer for punch.
     const key = s.sample + '_near';

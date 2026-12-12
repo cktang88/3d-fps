@@ -6,7 +6,7 @@ import { FPAnims } from '../../src/game/weapons/FPAnims.js';
 import { PRIMARY_LIST, SECONDARY_LIST } from '../../src/game/weapons/WeaponDefs.js';
 import { inputFixture } from './input_fixture.mjs';
 
-for (const rate of [22, 26, 34]) {
+for (const rate of [21, 22, 29]) {
   for (const hz of [30, 60, 120, 144, 240]) {
     const pulse = new Impulse(rate);
     pulse.add(1);
@@ -66,3 +66,37 @@ for (const [index, id] of ids.entries()) {
   }
 }
 console.log(ids.length + ' moving rigs checked in both views, plus five uneven frame schedules');
+
+// The upper bound above also passes if the housing never moves. Measure a
+// single tap independently of idle drift, then check the tail and accessibility.
+function tapResponse(reduced) {
+  g.settings.reduceMotion = reduced;
+  g.fpcam.resetForSpawn();
+  g.aimRecoil.reset();
+  equip(ids.indexOf('m4'));
+  mouse(2, true);
+  for (let i = 0; i < 90; i++) g.update(1 / 60);
+  const { aim, root } = vm.rig;
+  const screenY = () => {
+    vm.viewCam.updateMatrixWorld(true);
+    return point.copy(aim.point).applyMatrix4(root.matrixWorld).project(vm.viewCam).y * 540;
+  };
+  const initial = screenY();
+  let peak = 0, pitch = 0, rise = 0, tail;
+  mouse(0, true);
+  for (let i = 1; i <= 36; i++) {
+    g.update(1 / 60);
+    if (i === 1) mouse(0, false);
+    peak = Math.max(peak, screenY() - initial);
+    pitch = Math.max(pitch, g.fpcam.kick.x.x * 180 / Math.PI);
+    rise = Math.max(rise, vm.rise.x);
+    if (i === 9) tail = vm.rise.x / rise;
+  }
+  assert(vm.rise.x < 0.001 && Math.abs(g.fpcam.kick.x.x) < 0.00001);
+  return { peak, pitch, tail };
+}
+const tap = tapResponse(false), reduced = tapResponse(true);
+assert(tap.peak > 2 && tap.peak < 5, JSON.stringify(tap));
+assert(tap.pitch > 0.035 && tap.pitch < 0.07, JSON.stringify(tap));
+assert(tap.tail > 0.30 && tap.tail < 0.45, JSON.stringify(tap));
+assert(reduced.pitch < tap.pitch * 0.2 && reduced.peak < tap.peak * 0.5, JSON.stringify(reduced));

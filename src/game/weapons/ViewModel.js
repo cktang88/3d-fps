@@ -166,8 +166,8 @@ export class ViewModel {
     this.swayPos = new Spring3(14 * 14, 0.9);
     this.swayRot = new Spring3(15 * 15, 0.9);
     this.landY = new Spring(140, 0.55);
-    this.rise = new Impulse(26);
-    this.push = new Impulse(34);
+    this.rise = new Impulse(21);
+    this.push = new Impulse(29);
     this.drift = new Impulse(22);
     this.adsBlend = 0;
     this.sprintBlend = 0;
@@ -914,9 +914,10 @@ export class ViewModel {
     const s = rig.stats;
     const scale = Math.sqrt(s.kick) * (this.game.settings.reduceMotion ? 0.5 : 1);
     const k = scale * (1 - this.adsBlend * 0.70);
+    const lift = rig.sidearm || this.game.settings.reduceMotion ? k : scale * (1.14 - this.adsBlend * 0.73);
     const total = Math.abs(shot?.pitch || 0) + Math.abs(shot?.yaw || 0);
     const side = total > 0 ? shot.yaw / total : 0;
-    this.rise.add(k * (rig.sidearm ? 4.8 : 1.65));
+    this.rise.add(lift * (rig.sidearm ? 4.8 : 1.65));
     this.push.add(scale * (1 - this.adsBlend * 0.42) * (rig.sidearm ? 1.5 : 1.85));
     this.drift.add(side * k);
     if (!s.suppressed) {
@@ -1332,6 +1333,13 @@ export class ViewModel {
       // Small offsets are greatly magnified at the closest zoom surfaces.
       const travel = 1 - adsE * (rig.aim.lens ? 0.93 : 0.65);
       _k[0] = -0.13 * side * travel; _k[1] = 0.07 * this.rise.x * travel; _k[2] = this.push.x * travel;
+      // Rotating about the sight alone leaves the housing pinned to the
+      // screen. Carry it upward a little, with a smooth limit during a burst.
+      if (adsE && !rig.sidearm && !rig.aim.lens && !rig.aim.overlay && !this.game.settings.reduceMotion) {
+        const depth = Math.max(0, -rig.root.position.z - rig.aim.point.z * rig.scale);
+        const height = 2 * depth / this.viewCam.projectionMatrix.elements[5];
+        _k[1] += 0.36 * height * adsE * Math.tanh(1.5 * this.rise.x);
+      }
       _k[3] = this.rise.x; _k[4] = 0.55 * side; _k[5] = -0.11 * this.rise.x - 0.38 * side;
       this._pivotDelta(rig, _k, rig.sidearm ? null : rig.aim.point);
     }
