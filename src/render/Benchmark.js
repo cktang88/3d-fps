@@ -237,6 +237,7 @@ export async function runBenchmark(g, opts = {}) {
         return result;
       } catch (err) {
         frameError = err;
+        cancelWait?.(); // An outstanding shader job might never resolve.
         throw err;
       } finally {
         timer.enabled = false;
