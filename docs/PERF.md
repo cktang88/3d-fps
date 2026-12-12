@@ -20,6 +20,8 @@ Low/Medium must be meaningfully cheaper (see *Quality presets*).
     (`Perf.summarize(frame.objects)`).
   * `__perf.census()` returns scene counts by owner (`level`, `ambience`, `effects+viewmodel`, `bots`): meshes, instances,
     draw items, triangles, in-view, shadow casters, lights, materials. Owners are tagged in `Game.init` after each phase.
+    `inView` and `inViewTris` use the main camera layers and each object's frustum test. Earlier estimates could
+    include shadow-only meshes and offscreen effects. Use `capture()` for actual submissions.
   * `__perf.top(n)` returns the biggest geometries (tris x instances) and textures (texels).
   * `__perf.loadTimeline()` returns init phase marks (`renderer → physics → assets loaded → level built → ambience → navmesh →
     shaders compiled`) plus a per-resource fetch timeline (Resource Timing).
@@ -824,12 +826,39 @@ In a follow-up with all 21 other draws held fixed, either of two
 subsets reproduced the delay. With all five the wait into 6 was 1,301 ms.
 With just the two lit smoke systems it was 1,302 ms. With just the
 three additive systems it was 1,404 ms.
-All three runs in the table updated 22,855,680 bytes of buffers in the main scene and
-none in the scope. A separate 2×2 scissor test still saw 1,134 ms into 6.
+Before partial transfers, all three runs in the table updated 22,855,680
+bytes of buffers in the main scene and none in the scope. A separate 2×2 scissor test still saw 1,134 ms into 6.
 The 26 scope draws used 15 programs already seen in the opening world
 pass. These checks narrow the search. They cannot distinguish driver
 compilation, texture sampling or synchronization with subsequent updates.
 Particle counts varied slightly across jobs.
+
+Reducing anisotropy also failed to remove the wait. All
+five moving effects use mipmaps and 16× anisotropy here. We prepared
+independent copies of the four maps before launching, including in
+the control. From update 3 through 10 the control took 5.41 s. Setting
+anisotropy to 1× on the shared smoke texture took 6.21 s. Using 1× on
+all four took 5.43 s. The shorter wait into 6 in that last run came with
+a longer wait into 10. Particle counts and update cadence varied across
+these single software runs.
+
+For another comparison, we disabled the three new fire visibility tests
+and held the distant smoke update cadence fixed. We drew one smoke
+system on the first scope pass alongside the 21 other draws. Both smoke
+systems used the same program and texture. The subsequent main pass
+updated five buffers belonging to nearby smoke and none belonging to
+distant smoke. The excess wait across 6 and 7 versus 30 and 31 was
+1,004 ms with only distant smoke and 1,140 ms with only nearby smoke.
+The delay can occur without rewriting the selected buffer in that update.
+The original update order remains in use.
+
+We also initialized the real 160×160 target during loading in two runs.
+One run drew five live particle materials with private single-quad
+geometry before the actor upload fence. Both runs submitted 23 draws on
+the first zoom with fire culling enabled. The combined waits entering
+6 and 7 took 1.44 s in the control and 1.51 s with the extra preparation.
+Launch through 48 updates took 16.19 and 19.05 s respectively. Draw
+counts diverged after update 4. We left the extra draws out of loading.
 
 #### Skipping empty draws
 
@@ -839,9 +868,9 @@ history. A much earlier frustum rejection changed later model selections.
 
 Run `tools/qa/suites/perf_scope_batches.json` with the shared runner.
 Across nine frozen pairs on Low, all 230,400 HDR pixels matched. In one
-run 320 of 574 attempts were empty, seven skipped objects later returned,
-texture bindings fell from 1,777 to 475 and program changes from 339 to
-179. The job alternates which version draws first and checks that an
+run 320 of 551 attempts were empty, seven skipped objects later returned,
+texture bindings fell from 1,762 to 451 and program changes from 318 to
+165. The job alternates which version draws first and checks that an
 interruption restores the renderer. Readback synchronizes the driver.
 Use these comparisons for image correctness and counts only.
 
@@ -1093,11 +1122,21 @@ remaining 30 Hz turn overlaps by 234 mm over eight ticks. Among 100
 right turns toward decreasing Z (26 early, 74 late, eight also in the 56),
 contacts fell from 71 to 26. All four bots arrived in each replay. The
 latest arrival was 5.94 s, though one arrival took 2.10 s longer than
-before. Allowing the retreat with less space led to two missed seven-second deadlines at seed 4533. Keep both
-as checks when varying the available space. The earlier 720-route and
-70-patrol sweeps have not been repeated on this follow-up.
+before. Allowing the retreat with less space led to two missed
+seven-second deadlines at seed 4533. Keep both as controls. All recorded
+measures matched in the repeated 720 fixed routes and
+70 patrols. The 45 Hz miss at seed 12018 and a 10.27 s pause in the
+seed 777 patrol at 120 Hz both persist.
 
 #### Streaming live effects
+
+With the shared QA runner active, run
+`node tools/qa/submit.mjs perf tools/qa/suites/perf_first_use_buffers.json`.
+The replay uses a fresh Low page at 478×269 (239×135 internally), seed
+11245, 15 bots, the first camera move at update 7 and no GPU timers.
+It records `bufferSubData` for each of 48 fixed steps. Save the in-game
+stall report in a separate live match. The fixed-step replay bypasses
+the ordinary frame monitor.
 
 Effects and ambient particle pools rewrite a contiguous prefix. The
 renderer now marks that prefix for transfer and leaves idle buffers
@@ -1115,6 +1154,39 @@ triangles. Over the two intervals entering 6 and 7 the waits totaled
 1,385 and 1,464 ms respectively. The latter replay overlapped a CPU test.
 There is no evidence here of a shorter pause. The GL census now accounts
 for partial views and element counts in the WebGL2 upload overloads.
+
+#### Fire visibility and particle orientation
+
+The stretched particle shader used a left vector where it needed a
+right vector. This reversed triangle winding and hid sparks and distant
+streaks. The new basis has positive orientation for any velocity,
+including a direction parallel to the eye. Keep back-face culling on.
+
+The world and zoom cameras now check the full extent of each active
+fire, ember and smoke sprite before skipping a pool. Include the atlas
+aspect ratio and projected velocity. A new atlas gets a preparation
+draw. Transformed pools retain the conservative fallback.
+
+In Chromium on Low we compared nine frozen views with this culling
+enabled and disabled, both with the corrected shader. The main camera
+drew 21 pools instead of 27, and the scope drew 13 instead of 27.
+The combined triangle count for these pools went from 8,148 to 5,216.
+All 290,385 main HDR pixels, 230,400 scope HDR pixels and 1,157,238
+final canvas pixels matched. Each pool later reappeared at least twice
+per camera. A separate check suppressed individual pools. Removing
+embers changed eight main and 105 scope pixels, confirming they were
+visible in the comparison. For a spot check, stand at (31, 0.06, 38),
+look above the burning car near (32.93, 2.17, 44.68), turn away and
+return. Individual sparks vary with time. See `fire_visibility.test.mjs`.
+
+Rain had the same winding error. The corrected shader caps alpha at
+0.55 when sunlight and lightning combine. Integrating gust velocity
+once per update avoids multiplying each new gust by the full match age.
+In the 64×64 `particle_winding.json` check, a test streak lit 40 pixels.
+Adding horizontal wind drift shifted its centre from 32 to 42 pixels.
+Reversing either the rain or the ember triangles lit zero pixels. The
+test also checks a streak travelling toward the camera and the distinct
+near fades for local and distant effects.
 
 #### Repeated CPU work
 
