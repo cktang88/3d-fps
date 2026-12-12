@@ -148,3 +148,12 @@ test('glass only shows a live image after a real draw, including the first frame
   assert.equal(frames(1).scope, 0);
   assert.equal(fade.value, 0);
 });
+
+test('the foreground light budget follows live preset changes', () => {
+  const { game, vm } = fixture(0);
+  for (const quality of [3, 0, 1, 2]) {
+    game.settings.quality = quality;
+    vm.applyFeatures({ vmShadow: 0, probe: 0 });
+    assert.equal(vm.lightQ, quality);
+  }
+});

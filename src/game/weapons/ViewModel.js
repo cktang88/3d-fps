@@ -2083,6 +2083,7 @@ export class ViewModel {
    * (0 = off, the hemisphere fill takes over) and the viewmodel sun-shadow map size (0 = off).
    */
   applyFeatures(f) {
+    this.lightQ = this.game.settings?.quality ?? 2;
     const every = f.probe | 0;
     if (every !== this.probeEvery) {
       this.probeEvery = every;
