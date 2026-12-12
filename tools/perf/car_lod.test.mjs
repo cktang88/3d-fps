@@ -34,6 +34,14 @@ test('burnt sedan reuses its shadow reductions and selects color detail per came
   assert.equal(lodStats.n - before, 2, 'one reduction per visible part');
   const stats = { ...lodStats }, full = parts.map(m => m.geometry), materials = parts.map(m => m.material);
   const triangles = () => parts.reduce((sum, m) => sum + triCount(m.geometry), 0);
+  // Both UV semantics are present. The two identical sets share one
+  // pair of floats in each packed position/normal/UV vertex.
+  for (const { attributes: { position, normal, uv, uv1 } } of full) {
+    assert(uv.isInterleavedBufferAttribute && uv1.isInterleavedBufferAttribute);
+    assert.equal(uv.data.stride, 8);
+    assert(uv.data === position.data && uv.data === normal.data && uv.data === uv1.data);
+    assert.equal(uv.offset, uv1.offset);
+  }
   assert.equal(triangles(), 71434);
   assert.equal(triCount(caster), 5997);
 
