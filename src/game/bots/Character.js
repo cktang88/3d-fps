@@ -705,6 +705,20 @@ class BotRoot extends THREE.Group {
   }
 }
 
+// Three visits the pivot before collecting each skinned draw. Swapping in a
+// mesh's onBeforeRender would leave the first view using the previous indices.
+function bindBodyLod(pivot, root, lod) {
+  const low = new WeakSet();
+  pivot.update = camera => {
+    if (!camera.isPerspectiveCamera || camera.fov <= 0) return;
+    const distance = _wv.setFromMatrixPosition(root.matrixWorld).distanceTo(_ws.setFromMatrixPosition(camera.matrixWorld));
+    // Projection scale is zoom / tan(fov / 2). Keep separate hysteresis for the scope.
+    const far = distance > (low.has(camera) ? lod.near : lod.far) * camera.projectionMatrix.elements[5];
+    if (far) low.add(camera); else low.delete(camera);
+    lod.set(far);
+  };
+}
+
 export class Character {
   constructor(tpl, team, player = false) {
     this.tpl = tpl;
@@ -713,14 +727,15 @@ export class Character {
     this.root = player ? new THREE.Group() : new BotRoot();
     this.root.rotation.order = 'YXZ';
     // Pivot at the feet: used for whole-body topples on death.
-    this.pivot = new THREE.Group();
+    this.pivot = !player && tpl.camera ? new THREE.LOD() : new THREE.Group();
     this.root.add(this.pivot);
     const model = SkeletonUtils.clone(tpl.scene);
     model.scale.setScalar(tpl.scale);
     model.position.y = tpl.yOffset;
     model.rotation.y = Math.PI; // glTF faces +Z; game yaw 0 looks toward -Z
     this.model = model;
-    this.pivot.add(model);
+    if (this.pivot.isLOD) this.pivot.addLevel(model);
+    else this.pivot.add(model);
     const side = team === 0 ? 'friendly' : 'enemy';
     const mats = tpl.materials[side];
     const skinByInverses = new Map();
@@ -746,7 +761,9 @@ export class Character {
     // Perf: the body's ~11 skinned parts cast one merged, simplified shadow (1 shadow draw instead of 11).
     addMergedShadowProxy(model, 2000);
     // Perf: ~30% body mesh once a bot is small on screen (distance x tan(fov/2) > 24, i.e. ~20 m at hip FOV).
-    this._geoLod = tpl.camera ? new DistanceLod(model, 0.3, 0.01).bindCamera(tpl.camera, this.root) : new DistanceLod(model, 0.3, 0.01);
+    this._geoLod = new DistanceLod(model, 0.3, 0.01);
+    if (this.pivot.isLOD) bindBodyLod(this.pivot, this.root, this._geoLod);
+    else if (tpl.camera) this._geoLod.bindCamera(tpl.camera, this.root);
     this.bones = findBones(model);
     this._addArmbands(mats.__band);
 

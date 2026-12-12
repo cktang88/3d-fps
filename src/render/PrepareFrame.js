@@ -312,7 +312,7 @@ function drawActors(game, { scene, camera, rt }) {
   scene.environmentIntensity = view.scene.environmentIntensity;
   scene.environmentRotation.copy(view.scene.environmentRotation);
   // Borrow references for this draw only. Keep the real scene graph and
-  // the gameplay camera (which drives DistanceLod) completely separate.
+  // the gameplay cameras and their detail thresholds separate.
   scene.matrixWorldAutoUpdate = false;
   view.scene.traverseVisible(o => { if (o.isLight) scene.children.push(o); });
   const seen = new Set();
