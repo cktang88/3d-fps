@@ -69,7 +69,13 @@ export class Game {
     this.physics = await Physics.create();
     this.perf.mark('physics');
     this.assets = new Assets(this.renderer.renderer);
-    this.assets.onProgress = onProgress;
+    // Reserve the last portion of the bar for CPU work and shader preparation.
+    // The asset count grows while the manifest loads, so keep its progress monotonic.
+    let shown = 0;
+    this.assets.onProgress = (fraction, label) => {
+      shown = Math.max(shown, 0.9 * fraction);
+      onProgress?.(shown, label);
+    };
 
     this.materials = new Materials(this.assets);
     this.level = new Level(this, this.materials);
@@ -86,6 +92,7 @@ export class Game {
       lodReady,
       lodCacheLoad(),
     ]);
+    this.assets.onProgress = null;
     this.perf.mark('assets loaded');
     onProgress?.(0.92, 'Building level');
     await new Promise((r) => setTimeout(r, 0));
@@ -106,7 +113,7 @@ export class Game {
     await this.ambience.init();
     this.perf.tag(this.renderer.scene, 'ambience'); this.perf.mark('ambience');
 
-    onProgress?.(0.95, 'Generating navmesh');
+    onProgress?.(0.95, 'Preparing routes');
     await new Promise((r) => setTimeout(r, 0));
     this.nav = await Navigation.create(this.level);
     this.perf.mark('navmesh');
@@ -139,9 +146,13 @@ export class Game {
     // Pre-compile shaders to avoid hitches on first view.
     // Perf/robustness: create the sun shadow map now. Passes that run before the first world pass (scope, light
     // probe) never update shadows, and a null map binds a compare-less fallback (GL sampler mismatch).
+    onProgress?.(0.97, 'Preparing lighting');
+    await new Promise((r) => setTimeout(r, 0));
     this.renderer.primeShadows();
     // Perf: compileAsync lets the driver compile/link programs in parallel (KHR_parallel_shader_compile) instead
     // of stalling on each one; every material is still warmed before the menu (no first-use hitches).
+    onProgress?.(0.99, 'Compiling shaders');
+    await new Promise((r) => setTimeout(r, 0));
     const R = this.renderer, rr = R.renderer;
     await Promise.all([rr.compileAsync(R.scene, R.camera), rr.compileAsync(R.viewScene, R.viewCamera)]);
     this.perf.mark('shaders compiled');
