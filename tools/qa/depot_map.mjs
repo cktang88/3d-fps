@@ -27,7 +27,9 @@ function leg(start, end) {
   try {
     const { polys } = corridor;
     assert(corridor.success && polys.size && polys.get(polys.size - 1) === b.nearestRef, 'Incomplete corridor ' + label);
-    const r = query.findStraightPath(a.nearestPoint, b.nearestPoint, polys);
+    // On ramps retain the polygon crossings so the measured path follows the slope.
+    const crossings = start.y > 0.8 || end.y > 0.8;
+    const r = query.findStraightPath(a.nearestPoint, b.nearestPoint, polys, { straightPathOptions: crossings ? 2 : 0 });
     try {
       const path = [];
       for (let i = 0; i < 3 * r.straightPathCount; i += 3) {
@@ -112,6 +114,13 @@ const crossovers = [-24, 20].map((x) => {
   return { stops, path };
 });
 
+const stairs = level.stairsAudit.filter((s) => !s.ramp);
+const ramps = level.stairsAudit.filter((s) => s.ramp).sort((a, b) => a.start[2] - b.start[2]);
+assert.equal(ramps.length, 2, 'Expected a ramp at each end of the yard bridge');
+const xyz = ([x, y, z]) => point(x, z, y);
+const bridge = bothWays([ramps[0].start, ramps[0].landing, ramps[1].landing, ramps[1].start].map(xyz), 30);
+console.log(`Yard bridge via both ramps   ${length(bridge).toFixed(1)} m`);
+
 // Orthographic plan. X increases east, Z increases south. Every navigation triangle is drawn at
 // its world position. The office upper floor has a separate inset to keep its doors unambiguous.
 const format = (x) => +x.toFixed(2);
@@ -181,7 +190,7 @@ function openings(upper) {
 
 add(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="1160" viewBox="0 0 1600 1160" role="img" aria-labelledby="title desc">
 <title id="title">Ironline Depot walking routes</title>
-<desc id="desc">North is up. Three paths connect the west and east spawns via the warehouse, courtyard and office. Dotted crossovers join the lanes. The office upper floor is drawn separately.</desc>
+<desc id="desc">North is up. Three paths connect the west and east spawns via the warehouse, courtyard and office. Dotted crossovers join the lanes. Two ramps lead up to the bridge in the east yard. The office upper floor is drawn separately.</desc>
 <style>
 text {font-family: 'DejaVu Sans',Arial,sans-serif}
 .place {paint-order:stroke;stroke:#162831;stroke-width:5;stroke-linejoin:round;letter-spacing:1px}
@@ -208,6 +217,10 @@ text {font-family: 'DejaVu Sans',Arial,sans-serif}
   <g id="stairs" fill="none" stroke="#f1f6f6" stroke-width="2">
     <rect x="-8" y="-13" width="16" height="26" fill="#152731" stroke-width="1"/>
     <path d="M-5 8H5M-5 4H5M-5 0H5M-4 -5L0 -9L4 -5"/>
+  </g>
+  <g id="ramp" fill="none" stroke="#dfccff" stroke-width="3">
+    <rect x="-8" y="-13" width="16" height="26" fill="#152731" stroke-width="1"/>
+    <path d="M-5 0L0 -6L5 0M-5 7L0 1L5 7"/>
   </g>
 </defs>`);
 rect(0, 0, 1600, 1160, ink);
@@ -251,12 +264,15 @@ for (const lane of lanes) {
   for (const side of lane.sides) dot(...xy(side[0]), 8.5, ink, lane.color, 4);
 }
 for (const { stops } of crossovers) for (const p of stops) dot(...xy(p), 4, ink, paper, 2);
+// The continuous upper deck passes over the ground route to the courtyard.
+line(poly(bridge), ink, 9);
+line(poly(bridge), '#dfccff', 4);
 add('</g>');
 openings(false);
 for (const s of level.stairsAudit) {
   const heading = Math.atan2(s.dir[0], -s.dir[1]) * 180 / Math.PI;
   const p = point(s.start[0] + 2 * s.dir[0], s.start[2] + 2 * s.dir[1]);
-  use('stairs', ...xy(p), heading);
+  use(s.ramp ? 'ramp' : 'stairs', ...xy(p), heading);
 }
 for (const lane of lanes) dot(...xy(lane.target), 6, lane.color, ink, 2);
 for (const [i, z] of [-52.5, -8, 48.5].entries()) {
@@ -273,6 +289,7 @@ label(0, -42.4, 'CATWALK  +4.0 m', 14);
 label(33.5, -25.3, 'DOCK  +1.2 m');
 label(11.4, -19.8, 'PUMP HOUSE', 14);
 label(-39, 9.5, 'RUINS');
+label(ramps[0].start[0], ramps[0].start[2] - 3, `BRIDGE  +${ramps[0].top} m`, 14);
 label(36.5, 18.7, 'CONTAINERS');
 add('</g>');
 rect(72, 142, 928, 928, 'none', 'stroke="#78949d" stroke-width="2"');
@@ -306,24 +323,24 @@ function key(row, col, name, draw) {
 key(0, 0, 'Walkable area', (x, y) => rect(x - 16, y - 10, 32, 20, land, 'stroke="#607d86"'));
 key(0, 1, 'Raised platform', (x, y) => rect(x - 16, y - 10, 32, 20, 'url(#hatch)'));
 key(1, 0, 'Crossover', (x, y) => line(`M${x - 16} ${y}h32`, '#bfd4de', 4, 'stroke-dasharray="4 5"'));
-key(1, 1, 'Stairs up', (x, y) => use('stairs', x, y));
+key(1, 1, 'Stairs / ramp', (x, y) => { use('stairs', x - 10, y); use('ramp', x + 11, y); });
 key(2, 0, 'Doorway', (x, y) => use('door', x, y, 0, 1.6));
 key(2, 1, 'Vault window', (x, y) => use('window', x, y, 0, 1.6));
 key(3, 0, 'Spawn point', (x, y) => dot(x, y, 6, paper));
 key(3, 1, 'Route start', (x, y) => dot(x, y, 8, ink, lanes[0].color, 4));
 rule(703);
-text(left, 737, `${level.doors.length} doors   /   ${windows.length} vault windows   /   ${level.stairsAudit.length} stairways`, 17, dim);
+text(left, 737, `${level.doors.length} doors  /  ${windows.length} vault windows  /  ${stairs.length} stairs  /  ${ramps.length} ramps`, 16, dim);
 heading(799, 'OFFICE UPPER FLOOR');
 text(right, 799, '+3.4 m', 19, paper, 700, 'end');
 rect(1093, 824, 445, 245, '#172932', 'stroke="#455f6a"');
 add(`<path d="${terrain.upper.join('')}" fill="#45616d"/>`);
 openings(true);
-for (const s of level.stairsAudit.filter((s) => s.top === 3.4)) {
+for (const s of stairs.filter((s) => s.top === 3.4)) {
   use('stairs', ...xy(point(s.start[0] + 2 * s.dir[0], s.start[2] + 2 * s.dir[1]), inset), 180);
 }
 text(1315, 1055, `${upperDoors.length} doors   /   ${upperWindows.length} window exits`, 15, dim, 500, 'middle');
 const [westLink, eastLink] = crossovers.map(({ path }) => length(path).toFixed(1));
-text(72, 1120, `Dotted paths connect all three routes     /     West crossover ${westLink} m     /     East crossover ${eastLink} m`, 17, dim);
+text(72, 1120, `West crossover ${westLink} m     /     East crossover ${eastLink} m     /     Yard bridge with ramps ${length(bridge).toFixed(1)} m`, 17, dim);
 text(right, 1120, `Recast mesh  ${nav.inputHash()}`, 16, dim, 500, 'end', 'class="num"');
 add('</svg>');
 

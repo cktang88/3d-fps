@@ -41,9 +41,16 @@ export class DepotMap {
           <span><i class="dm-door"></i>Door</span>
           <span><i class="dm-window"></i>Vault window</span>
           <span><i class="dm-stairs">↑</i>Stairs</span>
+          <span class="dm-ramp">
+            <svg viewBox="-9 -14 18 28" fill="none" stroke="currentColor" aria-hidden="true">
+              <rect x="-8" y="-13" width="16" height="26" fill="#152731"/>
+              <path d="M-5 0L0 -6L5 0M-5 7L0 1L5 7" stroke-width="3"/>
+            </svg>Ramp
+          </span>
           <span><i class="dm-deck"></i>Raised area</span>
           <span><i class="dm-link"></i>Crossover</span>
           <span><i class="dm-spawn"></i>Spawn</span>
+          <span><i class="dm-start"></i>Route start</span>
         </div>
         <div class="dm-office">
           <div>Office upper floor <b>+3.4 m</b></div>

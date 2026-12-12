@@ -74,9 +74,11 @@
 #depotMap .dm-door { border-inline: 2px solid; background: linear-gradient(currentColor,currentColor) center / 100% 2px no-repeat; }
 #depotMap .dm-window { border-block: 2px solid #80ceff; }
 #depotMap .dm-key .dm-stairs { border: 1px solid; height: 17px; text-align: center; font-style: normal; font-size: 13px; }
+#depotMap .dm-ramp svg { width: 18px; height: 21px; color: #dfccff; }
 #depotMap .dm-deck { background: repeating-linear-gradient(135deg,#8ba5ae 0 2px,#45616d 2px 5px); }
 #depotMap .dm-key .dm-link { height: 0; border-top: 3px dotted #bfd4de; }
 #depotMap .dm-key .dm-spawn { border-radius: 50%; background: currentColor; width: 8px; height: 8px; margin-inline: 5px; }
+#depotMap .dm-key .dm-start { border-radius: 50%; border: 3px solid #ffc75a; width: 14px; height: 14px; margin-inline: 2px; }
 #depotMap .dm-office > div:first-child { display: flex; }
 #depotMap .dm-office b, #depotMap .dm-close { color: #aec7d2; }
 #depotMap .dm-close { text-align: center; }
@@ -92,14 +94,19 @@
   #depotMap { --board-size: min(95vw, calc(100vh - 66px)); flex-direction: column; gap: 8px; }
   #depotMap .dm-info {
     width: min(95vw, 540px);
+    gap: 6px;
     padding: 6px;
     flex-direction: row;
     align-items: center;
     justify-content: space-evenly;
   }
-  #depotMap .dm-title strong, #depotMap .dm-key, #depotMap .dm-office, #depotMap .dm-close,
+  #depotMap .dm-title strong, #depotMap .dm-key span:not(.dm-ramp), #depotMap .dm-office, #depotMap .dm-close,
   #depotMap .dm-position span, #depotMap .dm-control span { display: none; }
-  #depotMap .dm-position, #depotMap .dm-control { gap: 5px; }
+  #depotMap .dm-key { display: contents; }
+  #depotMap .dm-position, #depotMap .dm-control, #depotMap .dm-key .dm-ramp { gap: 4px; }
   #depotMap .dm-title span { letter-spacing: 0; }
+}
+@media (max-width: 402px) {
+  #depotMap .dm-title { display: none; }
 }
 #depotMap[hidden], #depotMap [hidden] { display: none; }
