@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { GunModels, POSES, RELOAD_PHASES, M, vmTune, VM_TUNE } from './GunModels.js';
 import { FPArms, FP_K, FP_TUNE } from './FPRig.js';
 import { fitSleeves } from './FPSleeves.js';
+import { applyShellGrip } from './ShellPose.js';
 import { composeDelta } from './FPAnims.js';
 import { RIFLE_TAC, rifleEmptyKeys, SEAT_E, TPL_SEAT, BOLT_PHASE, PISTOL_TAC, PISTOL_EMPTY, PISTOL_PHASE, INSPECT_RIFLE, INSPECT_PISTOL, sampleKeys, phase } from './ReloadChoreo.js';
 import { Spring, Spring3, damp, clamp, DEG, smoothstep, easeInOutSine, rand } from '../../core/MathUtil.js';
@@ -1151,6 +1152,7 @@ export class ViewModel {
       this._flT = damp(this._flT ?? 0, fl?.thumb ?? rest?.[1] ?? 0, 16, dt);
       this._flI = damp(this._flI ?? 0, fl ? -0.6 * curl : curl, 16, dt);
       rig.fp.setFingers('L', this._flI, this._flC, this._flT);
+      if (s.tube) applyShellGrip(rig, w);
       fitSleeves(rig.fp, this.viewCam);
     }
 
@@ -1646,18 +1648,23 @@ export class ViewModel {
     }
     if (reloading && rig.stats.tube) {
       const sup = V(rig.pose.support);
-      // Per shell: drop to the belt (0–.3), bring a shell up under the port (.3–.62), thumb it in (.62–.8), return.
+      // The small prop and the glove share an arc around the near side of the body.
       const t = clamp(w.stateTime / w.stateDur, 0, 1);
-      const port = V(rig.tune.shellPort || [0.0, -0.36, -0.12]);
+      const port = V(rig.tune.shellPort || [0, -0.36, -0.12]);
       const belt = V(rig.tune.shellBelt || [0.12, -0.75, 0.15]);
+      const via = port.clone().add(new THREE.Vector3(-0.18, 0.012, -0.16));
+      port.add(new THREE.Vector3(-0.084, -0.048, -0.062));
       let p;
-      if (t < 0.3) p = sup.clone().lerp(belt, smoothstep(t / 0.3));
-      else if (t < 0.62) p = belt.clone().lerp(port, smoothstep((t - 0.3) / 0.32));
-      else if (t < 0.8) p = port.clone().add(new THREE.Vector3(0, 0.07, -0.05).multiplyScalar(smoothstep((t - 0.62) / 0.18)));
-      else p = port.clone().add(new THREE.Vector3(0, 0.07, -0.05)).lerp(sup, smoothstep((t - 0.8) / 0.2));
-      // Shell in the fingers while carried.
+      if (t < 0.3) p = sup.clone().lerp(belt, phase(t, [0, 0.3]));
+      else if (t < 0.54) p = belt.lerp(via, phase(t, [0.3, 0.54]));
+      else if (t < 0.8) p = via.lerp(port, phase(t, [0.54, 0.76]));
+      else p = port.lerp(sup, phase(t, [0.8, 1]));
+      // Sweep down slightly on the return so the fingertips clear the body.
+      if (t > 0.8) p.y -= 0.135 * Math.sin(phase(t, [0.8, 1]) * Math.PI);
       const carry = t >= 0.22 && t < 0.78 && w.ammo < rig.stats.mag;
-      this._showShell(rig, carry ? p.clone().add(new THREE.Vector3(0, 0.035, -0.02)) : null);
+      // Slide out along the fingertips before releasing the prop.
+      const insert = phase(t, [0.65, 0.75]), release = phase(t, [0.737, 0.777]);
+      this._showShell(rig, carry ? p.clone().add(new THREE.Vector3(0.002 + 0.11 * release, 0.035 + 0.074 * release, -0.02 - 0.131 * insert)) : null);
       return conv(p.sub(sup));
     }
     this._hideShell();
