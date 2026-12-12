@@ -22,8 +22,13 @@ function checked(run, timed) {
     if (f.i !== i || f.hidden !== false || ![f.gapMs, f.setupMs, f.updateMs].every(valid))
       throw Error('Hidden or incomplete callback ' + i);
     if (i % 24 >= 14) continue;
-    if (!f.pose || !f.passCounts?.world || (timed && (!(f.gpuMs?.world > 0) || !(f.gpuMs.viewmodel > 0) ||
-        !Object.values(f.gpuMs).every(valid)))) throw Error('Missing pass data at ' + i);
+    if (!f.pose || !f.passCounts?.world ||
+        Object.values(f.passCounts).reduce((n, pass) => n + pass.calls, 0) !== f.draws)
+      throw Error('Incomplete draws at ' + i);
+    if (timed && (!(f.gpuMs?.world > 0) || !(f.gpuMs.viewmodel > 0) ||
+        !valid(f.gpuTotalMs) || !Object.values(f.gpuMs).every(valid) ||
+        Math.abs(Object.values(f.gpuMs).reduce((a, b) => a + b, 0) - f.gpuTotalMs) > 0.001))
+      throw Error('Incomplete GPU timing at ' + i);
   }
   const { quality, size, seed, bots, launch, slots, frames } = data;
   const route = frames.map(({ pose, slot, state, adsT, objects, particlePools, bufferSubData }) =>
@@ -41,19 +46,23 @@ export function compareFirstUse(control, timers) {
     throw Error('Device, settings, roster, route or instrumentation mismatch');
   const a = control.data.script, b = timers.data.script;
   const windows = [0, 7, 24, 31].map(first => {
-    const passes = {}, changedDraws = [];
+    const passes = {}, changedDraws = [], changedTrianglesOnly = [];
     let elapsed = 0, longestGap = 0, update = 0;
     for (let i = first; i < first + 7; i++) {
       const c = a.frames[i], next = a.frames[i + 1], t = b.frames[i];
       elapsed += c.setupMs + c.updateMs + next.gapMs;
       update += c.updateMs;
       longestGap = Math.max(longestGap, next.gapMs);
-      if (!isDeepStrictEqual(c.passCounts, t.passCounts)) changedDraws.push(i);
+      if (!isDeepStrictEqual(c.passCounts, t.passCounts)) {
+        const keys = new Set([...Object.keys(c.passCounts), ...Object.keys(t.passCounts)]);
+        if ([...keys].some(k => c.passCounts[k]?.calls !== t.passCounts[k]?.calls)) changedDraws.push(i);
+        else changedTrianglesOnly.push(i);
+      }
       for (const [key, value] of Object.entries(t.gpuMs)) passes[key] = (passes[key] ?? 0) + value;
     }
     const gpuPassMs = Object.fromEntries(Object.entries(passes).sort((x, y) => y[1] - x[1]).map(([k, v]) => [k, ms(v)]));
     return { first, last: first + 6, callbackSpanMs: ms(elapsed), updateMs: ms(update),
-      longestGapMs: ms(longestGap), gpuPassMs, changedDraws };
+      longestGapMs: ms(longestGap), gpuPassMs, changedDraws, changedTrianglesOnly };
   });
   return { snapshot: snapshot ?? 'unverified', control: control.id, timers: timers.id, launchMs: ms(a.launchMs), windows };
 }
