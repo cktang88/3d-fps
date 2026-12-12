@@ -26,16 +26,40 @@
       else delete object[key];
     });
   };
-  // Disable queries after three submissions. The following 21 normal
-  // draws poll pending results without forcing a readback or an extra frame.
+  // The optional timeline includes the first zoom and the turn. Leave at
+  // least 16 ordinary frames to drain queries without a forced readback.
+  const samples = qa.firstUse?.timeline ? 8 : 3;
   const finishWindow = first => {
     const data = timer?.window(), pending = timer?.pending.length;
+    const batch = frames.slice(first, first + samples);
+    const totals = {}, rows = new Map(batch.map(f => [f.i, {}]));
+    if (timer) for (const [tag, duration] of Object.entries(timer.sum)) {
+      const [i, label] = tag.split('/');
+      const row = rows.get(+i);
+      if (row && label) {
+        row[label] = +duration.toFixed(3);
+        totals[label] = (totals[label] ?? 0) + duration;
+      }
+    }
     const status = !timer ? 'unavailable' : data.disjoint ? 'disjoint' :
       frames.slice(first).some(f => f.hidden) || launch.hidden ? 'hidden' :
-      pending || data.frames !== 3 || !(data.total > 0) || !Number.isFinite(data.total) ||
-      !(data.ms.world > 0) || !(data.ms.viewmodel > 0) ? 'incomplete' : 'ok';
-    gpu.windows.push({ first, last: first + 2, status, frames: data?.frames, pending, disjoint: data?.disjoint,
-      meanPassMs: status === 'ok' ? data.ms : null, meanTotalMs: status === 'ok' ? data.total : null });
+      pending || data.frames !== samples || !(data.total > 0) || !Number.isFinite(data.total) ||
+      batch.some(f => {
+        const row = rows.get(f.i);
+        return !(row.world > 0) || !(row.viewmodel > 0) ||
+          (!!f.passCounts?.pip_scope !== ('pip_scope' in row)) ||
+          Object.values(f.passCounts).reduce((n, p) => n + p.calls, 0) !== f.draws;
+      }) ? 'incomplete' : 'ok';
+    if (status === 'ok') for (const f of batch) {
+      f.gpuMs = rows.get(f.i);
+      f.gpuTotalMs = +Object.values(f.gpuMs).reduce((a, b) => a + b, 0).toFixed(3);
+      // Polling reports that earlier results are now available. This is
+      // not a presentation timestamp or an exact command completion time.
+      f.gpuObservedBy = frames.slice(first).find(row => row.gpuReadyThrough != null && row.gpuReadyThrough >= f.i)?.i;
+    }
+    const means = Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, +(value / samples).toFixed(3)]));
+    gpu.windows.push({ first, last: first + samples - 1, status, frames: data?.frames, pending, disjoint: data?.disjoint,
+      meanPassMs: status === 'ok' ? means : null, meanTotalMs: status === 'ok' ? data.total : null });
     timer?.reset();
   };
   // This timer shares the page thread but does not depend on animation callbacks.
@@ -97,6 +121,14 @@
         if (index >= 0) perf._waiters.splice(index, 1);
       });
       if (timer) {
+        // Tag the existing non-overlapping GPU pass queries by submission.
+        // pop() resumes the outer pass under the same tag, so the nested
+        // shadow query remains excluded from world. No new waits or flushes.
+        const push = timer.push;
+        preserve(timer, 'push');
+        timer.push = function (label) {
+          return push.call(this, this.on ? phase + '/' + label : label);
+        };
         const { framesDone, disjoint, sum } = timer;
         restore.push(() => {
           timer.enabled = false;
@@ -179,7 +211,7 @@
       if (tick === 21) qa.place([-27.5, 0.07, -4.4], -1.93, 0.25);
       phase = i;
       const programs = info.programs.length, textures = info.memory.textures;
-      const sample = gpu && tick < 3;
+      const sample = gpu && tick < samples;
       if (sample) {
         if (perf._waiters.length || timer?.enabled) throw Error('GPU pass capture overlap');
         perf.capture();
@@ -207,6 +239,11 @@
           .map(([name, { calls, tris }]) => [name, { calls, tris }]));
         frames.at(-1).visibility = { ...g.pvs?.stats, shadowBakes: g.shadowCache?.bakes,
           restoredPixels: g.shadowCache?.restoredPixels };
+      }
+      if (timer) {
+        const row = frames.at(-1);
+        row.gpuReadyThrough = timer.framesDone ? i - tick + timer.framesDone - 1 : null;
+        row.gpuPending = timer.pending.length;
       }
       if (gpu && tick === 23) finishWindow(i - 23);
       if (gl.isContextLost()) throw Error('Lost context in first-use replay at ' + i);

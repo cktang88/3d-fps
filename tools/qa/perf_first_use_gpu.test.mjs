@@ -9,7 +9,7 @@ const job = JSON.parse(readFileSync(new URL('./suites/perf_first_use_gpu_low.jso
 const script = readFileSync(new URL('../../' + job.scriptFile, import.meta.url), 'utf8');
 
 test('cold GPU samples count only complete windows, restore hooks and reject overlap', async () => {
-  for (const scenario of ['ok', 'nested', 'installed', 'control', 'hidden', 'absent', 'disjoint', 'slow', 'pending',
+  for (const scenario of ['ok', 'timeline', 'nested', 'installed', 'control', 'hidden', 'absent', 'disjoint', 'slow', 'pending',
     'busy', 'waiter', 'lost', 'throw', 'uncaptured']) {
     let frame = -1, active, visibility, draws = 0, seeded, leadIn, nested;
     const sampled = [], math = Object.create(Math);
@@ -27,7 +27,7 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
       },
     };
     const timer = new GpuTimer(gl), count = { calls: 0, triangles: 0 };
-    const world = {}, camera = {}, viewScene = {};
+    const world = {}, camera = {}, viewScene = {}, scopeCam = {};
     const r = {
       getContext: () => gl, getRenderTarget: () => null,
       info: { programs: [], memory: {}, render: count },
@@ -35,7 +35,8 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
         timer.push('shadow_map'); count.calls++; count.triangles += 40; timer.pop();
       } },
       renderBufferDirect() {},
-      render(scene) {
+      render(scene, cam) {
+        if (cam === scopeCam) { timer.push('pip_scope'); count.calls++; count.triangles += 20; timer.pop(); return; }
         timer.push(scene === world ? 'world' : 'viewmodel');
         if (scene === world) this.shadowMap.render([{}], scene, camera);
         count.calls++; count.triangles += 30;
@@ -43,7 +44,7 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
       },
     };
     const g = {
-      renderer: { features: {}, scene: world, camera, viewScene, renderer: r, gpuTimer: timer },
+      viewmodel: { scopeCam }, renderer: { features: {}, scene: world, camera, viewScene, renderer: r, gpuTimer: timer },
       inventory: [], bots: [], settings: {}, player: {}, currentWeapon: {}, menu: { close() {} },
       match: { start() { seeded = math.random(); } }, async startMatch() {
         this.match.start();
@@ -56,6 +57,7 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
         count.calls = count.triangles = 0;
         draws++;
         if (timer.on) sampled.push(frame);
+        if (frame % 24 === 3) r.render(world, scopeCam);
         r.render(world, camera);
         if (scenario === 'throw' && frame === 1) { timer.push('viewmodel'); throw Error('draw failed'); }
         r.render(viewScene, {});
@@ -89,6 +91,8 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
     };
     runInNewContext(job.setup, context);
     if (scenario === 'control') window.__qa.firstUse.gpuPasses = false;
+    const timeline = scenario === 'timeline';
+    if (timeline) window.__qa.firstUse.timeline = true;
     const run = runInNewContext(script, context);
     if (['busy', 'pending', 'waiter'].includes(scenario)) await assert.rejects(run, /already active/);
     else if (scenario === 'lost') await assert.rejects(run, /Lost context/);
@@ -100,7 +104,7 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
       assert.equal(draws, 48); assert.equal(seed, 11245);
       assert.equal(seeded, ((Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
       assert.equal(leadIn, ((Math.imul(seeded * 4294967296, 1664525) + 1013904223) >>> 0) / 4294967296);
-      const expected = [0, 1, 2, 24, 25, 26];
+      const expected = [0, 24].flatMap(first => Array.from({ length: timeline ? 8 : 3 }, (_, i) => first + i));
       assert.deepEqual(sampled, ['control', 'absent'].includes(scenario) ? [] : expected);
       if (scenario === 'control') assert.equal(gpu, undefined);
       else {
@@ -111,12 +115,24 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
         const [a, b] = gpu.windows;
         const invalid = { absent: 'unavailable', disjoint: 'disjoint', slow: 'incomplete', hidden: 'hidden' }[scenario];
         assert.equal(a.status, invalid || 'ok');
-        assert.equal(a.meanTotalMs, invalid ? null : 4);
-        assert.equal(b.meanTotalMs, scenario === 'absent' ? null : 12);
-        if (!invalid) assert.equal(a.meanPassMs.world, 2);
+        assert.equal(a.meanTotalMs, invalid ? null : timeline ? 4.125 : 4);
+        assert.equal(b.meanTotalMs, scenario === 'absent' ? null : timeline ? 12.375 : 12);
+        if (!invalid) {
+          assert.equal(a.meanPassMs.world, 2);
+          for (const i of expected) {
+            const f = frames[i], unit = i < 24 ? 1 : 3;
+            assert.equal(f.gpuMs.world, 2 * unit);
+            assert.equal(f.gpuMs.shadow_map, unit);
+            assert.equal(f.gpuMs.viewmodel, unit);
+            assert.equal(f.gpuMs.pip_scope, i % 24 === 3 ? unit : undefined);
+            assert.equal(f.gpuTotalMs, (i % 24 === 3 ? 5 : 4) * unit);
+            assert.equal(f.gpuObservedBy, i + 4);
+          }
+        } else assert(!frames[0].gpuMs);
       }
     }
     assert(!active && !visibility && !timer.cur && !timer.stack.length && !timer.passes.length);
+    assert(!Object.hasOwn(timer, 'push'));
     assert(!Object.hasOwn(math, 'random'));
     assert(!Object.hasOwn(window.__qa, '_firstUseRunning'));
     assert.equal(timer.framesDone, 1);
