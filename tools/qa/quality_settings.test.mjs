@@ -27,7 +27,7 @@ function panel(tier, preferences = {}) {
   const menu = Object.assign(Object.create(Menu.prototype), { s, game: { renderer, assets, audio: { ui() {} } } });
   const adaptive = Object.assign(new EventTarget(), { type: 'checkbox', dataset: { set: 'adaptiveQuality' } });
   const dynamic = Object.assign(new EventTarget(), { type: 'checkbox', dataset: { set: 'dynamicRes' } });
-  const resolution = {}, note = {}, groups = { quality: [], upscaling: [] };
+  const scale = {}, resolution = {}, note = {}, groups = { quality: [], upscaling: [] };
   const buttons = menu.settingsHtml().matchAll(/<button class="(on|)" data-seg="(quality|upscaling)" data-v="([^"]+)">([^<]+)<\/button>/g);
   for (const [, selected, seg, v, textContent] of buttons) {
     let active = !!selected;
@@ -39,7 +39,7 @@ function panel(tier, preferences = {}) {
   }
   const controls = {
     '[data-texture-notice]': note, '[data-set="adaptiveQuality"]': adaptive, '[data-resinfo]': resolution,
-    '[data-set="dynamicRes"]': dynamic,
+    '[data-set="dynamicRes"]': dynamic, '[data-set="renderScale"]': scale,
     'input[data-set]': [adaptive, dynamic], '[data-seg]': [...groups.quality, ...groups.upscaling],
     '[data-seg="quality"]': groups.quality, '[data-seg="upscaling"]': groups.upscaling,
   };
@@ -47,7 +47,7 @@ function panel(tier, preferences = {}) {
   menu.bindPage();
   const select = (value, key = 'quality') => groups[key].find(b => b.dataset.v === value).dispatchEvent(new Event('click'));
   const active = key => groups[key].filter(b => b.classList.contains('on')).map(b => b.textContent);
-  return { s, adaptive, dynamic, menu, resolution, note, select, active };
+  return { s, adaptive, dynamic, scale, menu, resolution, note, select, active };
 }
 
 test('returning to Auto uses the detected tier, updates resolution and preserves explicit scaling', () => {
@@ -78,6 +78,20 @@ test('manual Medium and Auto Medium differ in texture budget and adaptation elig
     assert.equal(loadSettings().adaptiveQuality, adaptiveQuality);
     select('auto');
     assert.deepEqual([adaptive.disabled, adaptive.checked, note.hidden], [false, adaptiveQuality, true]);
+  }
+});
+
+test('Render scale is available only with FSR off and keeps its saved value through preset changes', () => {
+  const { select, scale } = panel(2, { renderScale: 0.75, upscaling: 'quality' });
+  assert.equal(scale.disabled, true);
+  select('3'); // Ultra defaults to Off.
+  assert.equal(scale.disabled, false);
+  select('auto');
+  assert.equal(scale.disabled, true);
+  for (const mode of ['off', 'quality', 'balanced', 'performance', 'dynamic', 'off']) {
+    select(mode, 'upscaling');
+    assert.equal(scale.disabled, mode !== 'off');
+    assert.equal(loadSettings().renderScale, 0.75);
   }
 });
 

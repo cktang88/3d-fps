@@ -475,6 +475,8 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 .opts > label { font: 700 12px var(--font); letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; }
 .opts .val { text-align: right; font: 600 18px var(--font2); color: var(--fg); }
 .rng input { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; background: transparent; cursor: pointer; }
+.rng input:disabled { --gold: var(--dim); opacity: 0.55; cursor: not-allowed; }
+.rng:has(input:disabled) + .val { color: var(--dim); }
 .rng input::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(90deg, var(--gold) var(--p, 50%), rgba(255, 255, 255, 0.12) var(--p, 50%)); }
 .rng input::-moz-range-track { height: 4px; background: linear-gradient(90deg, var(--gold) var(--p, 50%), rgba(255, 255, 255, 0.12) var(--p, 50%)); }
 .rng input::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 16px; margin-top: -6px; background: var(--fg); clip-path: polygon(50% 0, 100% 30%, 100% 100%, 0 100%, 0 30%); }

@@ -306,7 +306,7 @@ export class Menu {
 
   settingsHtml() {
     const s = this.s;
-    const range = (key, label, min, max, step, fmt = (v) => v) => `<label>${label}</label><div class="rng"><input type="range" data-set="${key}" min="${min}" max="${max}" step="${step}" value="${s[key]}" style="--p:${((s[key] - min) / (max - min)) * 100}%"></div><span class="val" data-val="${key}">${fmt(s[key])}</span>`;
+    const range = (key, label, min, max, step, fmt = (v) => v) => `<label>${label}</label><div class="rng"><input type="range" data-set="${key}" aria-label="${label}" min="${min}" max="${max}" step="${step}" value="${s[key]}" style="--p:${((s[key] - min) / (max - min)) * 100}%"></div><span class="val" data-val="${key}">${fmt(s[key])}</span>`;
     const check = (key, label, hint = '') => `<label>${label}</label><label class="tog"><input type="checkbox" data-set="${key}" aria-label="${label}" ${s[key] ? 'checked' : ''}><i></i>${hint && `<span>${hint}</span>`}</label><span></span>`;
     const sel = (key, label, opts, value = s[key]) => `<label>${label}</label><div class="seg">${opts.map(([v, t]) => `<button class="${String(value) === String(v) ? 'on' : ''}" data-seg="${key}" data-v="${v}">${t}</button>`).join('')}</div><span></span>`;
     return `<div class="card"><h3>Mouse</h3><div class="opts">
@@ -320,7 +320,7 @@ export class Menu {
       ${sel('upscaling', 'Upscaling (FSR 1)', [['off', 'Off'], ['quality', 'Quality'], ['balanced', 'Balanced'], ['performance', 'Performance'], ['dynamic', 'Dynamic']])}
       ${range('sharpness', 'Sharpness', 0, 1, 0.05, (v) => Math.round(v * 100) + '%')}
       <label>Render resolution</label><span class="val resinfo" data-resinfo>${this.resInfo()}</span><span></span>
-      ${range('renderScale', 'Render scale (upscaling off)', 0.5, 1, 0.05, (v) => Math.round(v * 100) + '%')}
+      ${range('renderScale', 'Render scale (FSR&nbsp;off&nbsp;only)', 0.5, 1, 0.05, (v) => Math.round(v * 100) + '%')}
       ${check('fpsCounter', 'Show FPS')}${check('dynamicRes', 'Dynamic resolution', 'On for Dynamic')}${check('adaptiveQuality', 'Adaptive quality', 'Requires Auto')}${check('reduceMotion', 'Reduce camera motion')}
       <label>Graphics benchmark</label><div class="seg">${this.game.started
         ? '<button data-bench disabled style="pointer-events:none">Available between matches</button>'
@@ -417,6 +417,8 @@ export class Menu {
     const m = this.main, s = this.s, g = this.game;
     const autoTier = g.renderer?.gpuInfo?.tier ?? DEFAULT_SETTINGS.quality;
     const refreshGraphics = () => {
+      const scale = m.querySelector('[data-set="renderScale"]');
+      if (scale) scale.disabled = s.upscaling !== 'off';
       const dynamic = m.querySelector('[data-set="dynamicRes"]');
       if (dynamic) {
         // Dynamic upscaling always scales. Keep the fixed-mode preference intact.
