@@ -59,15 +59,7 @@ export class Match {
     }
     mode.control = key === 'control' ? this.beginControl() : null;
     if (!mode.control && this.controlRing) this.controlRing.visible = false;
-    for (const b of g.bots) {
-      removeBotModel(b.model);
-      if (b.spareModel) removeBotModel(b.spareModel);
-      if (b.agent) g.nav.removeAgent(b.agent);
-    }
-    if (g.bots.length) g.nav.resetCrowd?.();
-    g.bots.length = 0;
-    g.actors.length = 0;
-    g.actors.push(g.player);
+    this._clearRoster();
     g.player.team = 0;
     g.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     // Bound the numeric team size before FFA adds one, even for settings supplied outside the menu.
@@ -184,7 +176,22 @@ export class Match {
     }
   }
 
+  _clearRoster() {
+    const g = this.game;
+    for (const b of g.bots) {
+      removeBotModel(b.model);
+      if (b.spareModel) removeBotModel(b.spareModel);
+      if (b.agent) g.nav.removeAgent(b.agent);
+    }
+    if (g.bots.length) g.nav.resetCrowd?.();
+    g.bots.length = 0;
+    g.actors.length = 0;
+    g.actors.push(g.player);
+  }
+
   abandon() {
+    // Never show a cancelled roster on the next menu redraw.
+    if (this.state === 'preparing') this._clearRoster();
     this.game.audio?.cancelPendingActions?.();
     this.gallery?.setActive(false);
     this.game.mode.range = null;

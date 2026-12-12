@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { getEventListeners } from 'node:events';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
+import { Match } from '../../src/game/Match.js';
 import { Input } from '../../src/core/Input.js';
 
 globalThis.window = {};
@@ -144,4 +145,190 @@ test('hiding a benchmark while waiting for models cancels the launch and restore
   await flush();
   assert.deepEqual(starts, []);
   assert.deepEqual(listeners(), before);
+});
+
+function rosterFixture() {
+  const f = fixture(), g = f.game, applied = [], posted = [], shown = [];
+  const maps = [1, 2, 3].map(id => ({ id, image: { width: 1024, height: 1024 } }));
+  const state = { now: 0, cost: 8, lost: false, errorAt: 0 };
+  const prop = { isMesh: true, material: { map: maps[0], normalMap: maps[1], specularColorMap: maps[2] } };
+  const weaponObj = { traverse(fn) { fn(prop); }, removeFromParent() {} };
+  const roots = new Set(), agents = new Set();
+  const bot = () => {
+    const root = { traverse() {}, removeFromParent() { roots.delete(root); } };
+    const agent = {};
+    roots.add(root);
+    agents.add(agent);
+    return { agent, model: { root, weaponObj } };
+  };
+  g.nav = { removeAgent: a => agents.delete(a), resetCrowd() { assert.equal(agents.size, 0); } };
+  g._rigsReady = true;
+  g.match = Object.assign(new Match(g), {
+    start(key) {
+      f.starts.push(key);
+      this.state = 'live';
+      this._clearRoster();
+      if (key !== 'range') g.bots.push(bot(), bot());
+      g.actors.push(...g.bots);
+    },
+  });
+  g.renderer = { internalSize: { w: 640, h: 360 }, renderer: {
+    info: { programs: [], render: {}, memory: { textures: 8 }, reset() {} },
+    getContext() { return { isContextLost: () => state.lost }; },
+    initTexture(tex) {
+      state.now += state.cost;
+      applied.push(tex.id);
+      if (state.allocate?.has(tex.id)) this.info.memory.textures++;
+      if (state.errorAt === tex.id) throw Error('texture failed');
+    },
+  } };
+  g.hud = { show(on) { shown.push(on); } };
+  g.perf = { timing: { newMatch() { shown.push('reset'); }, watch: { postMessage(x) { if (typeof x === 'number') posted.push(x); } } } };
+  return { ...f, applied, shown, posted, state, roots, agents, maps };
+}
+
+test('only costly roster uploads yield and input drains without advancing the new match', deadline, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { game, menu, state, applied, shown, posted, listeners } = rosterFixture();
+  t.mock.method(performance, 'now', () => state.now);
+  const before = listeners(), pending = menu.play('tdm');
+  await flush();
+  for (let n = 1; n <= 3; n++) {
+    assert.deepEqual(applied, [1, 2, 3].slice(0, n));
+    assert.equal(game.match.state, 'preparing');
+    assert(!game.started && game.paused && menu.el.inert);
+    assert.deepEqual(shown, []);
+    assert.equal(posted.at(-1), -1, 'worker armed between batches');
+    game.input.mouseDX = 13;
+    game.input.pressed.add('KeyW');
+    game.update(0.1);
+    assert.equal(game.time, 0);
+    assert.equal(game.frame, 0);
+    assert.equal(game.input.mouseDX, 0);
+    assert.equal(game.input.pressed.size, 0);
+    if (n === 3) {
+      game.input.mouseDX = 100;
+      game.input.wheel = 1;
+      game.input.pressed.add('KeyI');
+      game.input.released.add('KeyI');
+      game.input.down.add('KeyW');
+    }
+    t.mock.timers.tick(1);
+    await flush();
+  }
+  await pending;
+  assert.deepEqual(shown, ['reset', true]);
+  assert.deepEqual(game.input.consumeMouse(), { x: 0, y: 0, wheel: 0 });
+  assert.equal(game.input.pressed.size + game.input.released.size, 0);
+  assert(game.input.down.has('KeyW'));
+  assert.equal(game.match.state, 'live');
+  assert(game.started && !game.paused && !menu.el.inert);
+  assert.deepEqual(listeners(), before);
+  assert.equal(game.startMatch('range'), undefined);
+  assert.deepEqual(applied, [1, 2, 3]);
+  assert.equal(game.startMatch('tdm'), undefined, 'programmatic live restart stays synchronous');
+});
+
+test('aborted roster upload stops immediately and a new launch owns its timers', deadline, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let state;
+  t.mock.method(console, 'error', () => {});
+  t.mock.method(performance, 'now', () => state.now);
+  for (const reason of ['escape', 'hidden', 'unlock', 'loss', 'timeout', 'first', 'exception']) {
+    const f = rosterFixture();
+    state = f.state;
+    const { game, menu, win, applied, shown, status, listeners } = f;
+    if (reason === 'first') state.errorAt = 1;
+    const before = listeners(), pending = menu.play('tdm');
+    await flush();
+    assert.deepEqual(applied, [1]);
+    if (reason === 'escape') win.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+    if (reason === 'unlock') document.exitPointerLock();
+    if (reason === 'hidden') {
+      document.hidden = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+      document.hidden = false;
+    }
+    if (reason === 'loss') game.canvas.dispatchEvent(new Event('webglcontextlost'));
+    if (reason === 'timeout') { state.now += 30000; t.mock.timers.tick(1); }
+    if (reason === 'exception') { state.errorAt = 2; t.mock.timers.tick(1); }
+    await pending;
+    assert.equal(game.match.state, 'idle', reason);
+    assert.equal(f.roots.size + f.agents.size + game.bots.length, 0);
+    assert.deepEqual(game.actors, [game.player]);
+    assert(!game.started && game.paused && !menu.el.inert);
+    assert.equal(document.pointerLockElement, null);
+    assert.deepEqual(shown, []);
+    assert.deepEqual(listeners(), before);
+    assert.match(status.textContent, reason === 'timeout' ? /STILL LOADING/ : state.errorAt ? /FAILED/ : /CANCELLED/);
+    assert.deepEqual(applied, reason === 'exception' ? [1, 2] : [1]);
+    state.cost = state.errorAt = 0;
+    applied.length = 0;
+    await menu.play('ffa');
+    t.mock.timers.tick(31000);
+    await flush();
+    assert.deepEqual(applied, [1, 2, 3]);
+    assert.deepEqual(shown, ['reset', true]);
+    assert.equal(game.match.state, 'live');
+  }
+});
+
+test('software batches 8 MiB of new textures and skips small or resident maps', deadline, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { game, state, applied, maps } = rosterFixture();
+  t.mock.method(performance, 'now', () => state.now);
+  state.cost = 0;
+  state.allocate = new Set([1, 3]);
+  game.renderer.gpuInfo = { software: true };
+  const pending = game.startMatch('tdm');
+  assert.equal(game.match.state, 'preparing');
+  assert.deepEqual(applied, [1, 2, 3], 'the second map was already resident');
+  t.mock.timers.tick(1);
+  await pending;
+  game.started = false;
+  state.allocate.clear();
+  assert.equal(game.startMatch('tdm'), undefined);
+  game.started = false;
+  state.allocate = new Set([1, 2, 3]);
+  for (const m of maps) m.image = { width: 256, height: 256 };
+  assert.equal(game.startMatch('tdm'), undefined);
+  assert.equal(game.match.state, 'live');
+});
+
+test('a benchmark hidden during texture preparation releases the roster before restoring Settings', deadline, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { game, state, applied, roots, agents, shown, listeners } = rosterFixture();
+  t.mock.method(performance, 'now', () => state.now);
+  const before = listeners();
+  document.getElementById = () => ({ querySelector: () => ({}) });
+  Object.assign(game.renderer, { gpuTimer: { enabled: false }, applySettings() {} });
+  game.settings.loadout = { primary: 'scar' };
+  let restored = 0;
+  game.menu = { open() { restored++; assert.equal(roots.size + agents.size, 0); } };
+  const tour = runBenchmark(game, { steps: [0] });
+  assert.equal(game.match.state, 'preparing');
+  document.hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  document.hidden = false;
+  assert.match((await tour).error, /tab.*hidden/i);
+  t.mock.timers.tick(5000);
+  await flush();
+  assert.equal(restored, 1);
+  assert(!game.started && game.paused && !game._benchRunning);
+  assert.deepEqual(applied, [1]);
+  assert.deepEqual(shown, [false]);
+  assert.deepEqual(listeners(), before);
+});
+
+test('a short final upload batch still respects the original launch deadline', deadline, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { game, state, shown } = rosterFixture();
+  t.mock.method(performance, 'now', () => state.now);
+  const pending = game.startMatch('tdm', undefined, 10);
+  assert.equal(state.now, 8);
+  state.cost = 2;
+  t.mock.timers.tick(1);
+  await assert.rejects(pending, { name: 'TimeoutError' });
+  assert.equal(game.match.state, 'idle');
+  assert.deepEqual(shown, []);
 });

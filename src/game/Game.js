@@ -420,12 +420,12 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ match
-  async _startWhenReady(modeKey, signal) {
+  async _startWhenReady(modeKey, signal, deadline) {
     // Bound the whole launch, including a choice made during bot preparation.
     // Downloads remain shared so cancelling this attempt doesn't discard work.
     let timer, abort;
     const stop = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new DOMException('Match assets are still loading. Try again.', 'TimeoutError')), 30000);
+      timer = setTimeout(() => reject(new DOMException('Match assets are still loading. Try again.', 'TimeoutError')), deadline - performance.now());
       abort = () => reject(signal.reason);
       signal?.addEventListener('abort', abort, { once: true });
     });
@@ -437,20 +437,21 @@ export class Game {
         // time to cancel before a download's microtasks can create the roster.
         if (signal) await Promise.race([new Promise(resolve => setTimeout(resolve, 0)), stop]);
       } while (this._loadoutRequest);
-      return this.startMatch(modeKey, signal);
+      return this.startMatch(modeKey, signal, deadline);
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
     }
   }
 
-  startMatch(modeKey, signal) {
+  startMatch(modeKey, signal, deadline = performance.now() + 30000) {
     signal?.throwIfAborted();
-    if ((modeKey !== 'range' && !this._rigsReady) || this._loadoutRequest) return this._startWhenReady(modeKey, signal);
-    this._beginMatch(modeKey);
+    if (this.match.state === 'preparing') throw new DOMException('Match already preparing', 'InvalidStateError');
+    if ((modeKey !== 'range' && !this._rigsReady) || this._loadoutRequest) return this._startWhenReady(modeKey, signal, deadline);
+    return this._beginMatch(modeKey, signal, deadline);
   }
 
-  _beginMatch(modeKey) {
+  _beginMatch(modeKey, signal, deadline) {
     // Effects in flight still point at the old roster. Never resume their
     // timers in the next round, including after leaving through the menu.
     if (this.ballistics?.bullets) this.ballistics.bullets.length = 0;
@@ -458,10 +459,29 @@ export class Game {
     this.grenadeObjs.length = 0;
     this._pendingShells.length = 0;
     this.effects?.reset?.();
-    watchPreparation(this, 'rosterSetup', () => {
+    const uploads = watchPreparation(this, 'rosterSetup', () => {
       this.match.start(modeKey);
-      prepareRoster(this);
+      return prepareRoster(this, signal, deadline);
     });
+    if (!uploads) return this._activateMatch();
+    this.match.state = 'preparing';
+    return uploads.then(() => {
+      signal?.throwIfAborted();
+      if (performance.now() >= deadline) throw new DOMException('Match uploads timed out', 'TimeoutError');
+      // Events can arrive between the last menu frame and this task. Keep
+      // held keys, but don't replay menu motion or a completed tap in play.
+      this.input.consumeMouse();
+      this.input.endFrame();
+      this.input.resetSprintTaps();
+      this.match.state = 'live';
+      this._activateMatch();
+    }).catch(error => {
+      this.match.abandon();
+      throw error;
+    });
+  }
+
+  _activateMatch() {
     this.perf?.timing.newMatch();
     this.started = true;
     this.hud.show(true);
@@ -829,6 +849,9 @@ export class Game {
       this.hud.prompt('');
     }
     if (inp.justReleased('scoreboard')) this.hud.scoreboard(false);
+    // The next roster exists, but uploads can still be cancelled. Leave
+    // both the match clock and its first presented pose untouched.
+    if (this.match?.state === 'preparing') { inp.endFrame(); return; }
 
     // A live match has one clock. Hold perception deadlines, physics and
     // animation together, while draining input even on a quick relock.

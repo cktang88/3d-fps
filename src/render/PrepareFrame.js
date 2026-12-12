@@ -190,11 +190,47 @@ export async function prepareLoadout(game) {
 
 // Load only this round's props, before a bot first comes into view. A solo
 // session and unused loadouts should consume no additional GPU memory.
-export function prepareRoster(game) {
+export function prepareRoster(game, signal, deadline = Infinity) {
   if (!game.bots?.length || !game.renderer?.renderer?.initTexture) return;
   const textures = new Set();
   for (const bot of game.bots) {
     if (bot.model?.weaponObj) collectTextures(bot.model.weaponObj, textures);
   }
-  for (const texture of textures) game.renderer.renderer.initTexture(texture);
+  const r = game.renderer.renderer, it = textures.values();
+  const canYield = game.paused && !game.started;
+  const memory = canYield && game.renderer.gpuInfo?.software ? r.info.memory : null;
+  const batch = () => {
+    const start = performance.now();
+    let bytes = 0;
+    for (const texture of it) {
+      const before = memory?.textures;
+      r.initTexture(texture);
+      // Approximate RGBA8 base levels only for newly allocated software textures.
+      if (memory && memory.textures > before) bytes += texture.image.width * texture.image.height * 4 || 0;
+      // A single driver call cannot be interrupted. Yield even after the
+      // last costly upload so a queued Escape can beat match activation.
+      if (canYield && (performance.now() - start >= 6 || bytes >= 8 * 1024 * 1024)) return true;
+    }
+  };
+  try { if (!batch()) return; } catch (e) {
+    if (!canYield) throw e;
+    return Promise.reject(e);
+  }
+  return (async () => {
+    do {
+      signal?.throwIfAborted();
+      await new Promise(resolve => {
+        const resume = () => {
+          clearTimeout(timer);
+          signal?.removeEventListener('abort', resume);
+          resolve();
+        };
+        const timer = setTimeout(resume, 0);
+        signal?.addEventListener('abort', resume, { once: true });
+      });
+      signal?.throwIfAborted();
+      if (document.hidden || r.getContext().isContextLost()) throw new DOMException('Launch interrupted', 'AbortError');
+      if (performance.now() >= deadline) throw new DOMException('Match uploads timed out', 'TimeoutError');
+    } while (watchPreparation(game, 'rosterSetup', batch));
+  })();
 }
