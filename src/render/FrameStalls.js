@@ -9,6 +9,17 @@ export class FrameStalls {
     this.game = game;
     this.stages = {};
     this.newMatch();
+    // Keep the ordinary frame report usable if workers are unavailable.
+    if (typeof Worker !== 'undefined') {
+      try {
+        const worker = new Worker(new URL('./HangWorker.js', import.meta.url), { type: 'module' });
+        worker.onmessage = ({ data }) => { this.lastHang = data; };
+        worker.onerror = () => { worker.terminate(); this.watch = null; };
+        this.watch = worker;
+        window.addEventListener('pagehide', () => this.reset());
+        document.addEventListener('freeze', () => this.reset());
+      } catch { /* Worker creation may be blocked by browser policy. */ }
+    }
   }
 
   newMatch() {
@@ -24,6 +35,8 @@ export class FrameStalls {
   }
 
   reset() {
+    if (this.start != null) this.watch?.postMessage(-1);
+    this.nextCounters = 0;
     this.start = this.renderStart = this.end = null;
   }
 
@@ -36,6 +49,7 @@ export class FrameStalls {
       peakMs: this.frames ? ms(this.peak) : null,
       atLeast50ms: this.slow, atLeast250ms: this.severe,
       worst: this.worst, recent: this.records,
+      lastUnresponsiveFrame: this.lastHang,
     };
   }
 
@@ -65,6 +79,21 @@ export class FrameStalls {
       }
       this.peak = Math.max(this.peak, duration);
     }
+    // Numeric markers keep per-frame messages small. Detailed graphics
+    // counters are sampled at most once a second, off the GPU query path.
+    if (this.watch) {
+      this.marker = (g.frame + 1) * 8;
+      this.watch.postMessage(this.marker);
+      if (now >= this.nextCounters) {
+        this.nextCounters = now + 1000;
+        const { programs, memory, render } = g.renderer.renderer.info;
+        const { w, h } = g.renderer.internalSize;
+        this.watch.postMessage({
+          w, h, programs: programs?.length, textures: memory?.textures, geometries: memory?.geometries,
+          calls: render.calls, triangles: render.triangles, heapBytes: performance.memory?.usedJSHeapSize,
+        });
+      }
+    }
     this.start = this.stageStart = now;
     this.renderStart = this.end = null;
     this.beforePrograms = g.renderer.renderer.info.programs?.length ?? 0;
@@ -79,6 +108,10 @@ export class FrameStalls {
     const now = performance.now();
     this.stages[name] = ms(now - this.stageStart);
     this.stageStart = now;
+    if (this.watch) {
+      if (name === 'navigation') this.watch.postMessage(this.marker + 1);
+      if (name === 'worldPhysics') this.watch.postMessage(this.marker + 2);
+    }
   }
 
   render() {
@@ -86,6 +119,7 @@ export class FrameStalls {
     if (this.start != null && this.end == null) {
       this.stage('hudAndSettings');
       this.renderStart = this.stageStart;
+      this.watch?.postMessage(this.marker + 3);
     }
   }
 
@@ -103,5 +137,6 @@ export class FrameStalls {
     this.programs = programs?.length ?? 0;
     this.draws = render.calls;
     this.triangles = render.triangles;
+    this.watch?.postMessage(this.marker + 4);
   }
 }

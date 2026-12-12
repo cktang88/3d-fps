@@ -253,6 +253,8 @@ export class Menu {
   settingsHtml() {
     const s = this.s;
     const timing = this.game.perf?.timing;
+    const phase = { simulation: 'Simulation', worldPhysics: 'Physics', cameraAndEffects: 'Camera and effects',
+      render: 'Rendering', waitingForFrame: 'Waiting for frame' }[timing?.lastHang?.phase] || 'Game loop';
     const range = (key, label, min, max, step, fmt = (v) => v) => `<label>${label}</label><div class="rng"><input type="range" data-set="${key}" min="${min}" max="${max}" step="${step}" value="${s[key]}" style="--p:${((s[key] - min) / (max - min)) * 100}%"></div><span class="val" data-val="${key}">${fmt(s[key])}</span>`;
     const check = (key, label) => `<label>${label}</label><label class="tog"><input type="checkbox" data-set="${key}" ${s[key] ? 'checked' : ''}><i></i></label><span></span>`;
     const sel = (key, label, opts) => `<label>${label}</label><div class="seg">${opts.map(([v, t]) => `<button class="${String(s[key]) === String(v) ? 'on' : ''}" data-seg="${key}" data-v="${v}">${t}</button>`).join('')}</div><span></span>`;
@@ -269,9 +271,10 @@ export class Menu {
       ${range('renderScale', 'Render scale (upscaling off)', 0.5, 1, 0.05, (v) => Math.round(v * 100) + '%')}
       ${check('fpsCounter', 'Show FPS')}${check('dynamicRes', 'Dynamic resolution')}${check('adaptiveQuality', 'Adaptive quality')}${check('reduceMotion', 'Reduce camera motion')}
       <label>Graphics benchmark</label><div class="seg"><button data-bench>Run graphics benchmark</button></div><span></span>
-      ${timing?.frames ? `<label for="saveTiming">Match frame times</label>
+      ${timing?.frames || timing?.lastHang ? `<label for="saveTiming">${timing.lastHang ? 'Unresponsive frame' : 'Match frame times'}</label>
         <div class="seg matchTiming"><button id="saveTiming" title="Save local frame timings as JSON">Save report</button>
-          <span>${(timing.elapsed / timing.frames).toFixed(1)} ms avg · ${timing.peak.toFixed(1)} ms peak</span>
+          <span>${timing.lastHang ? esc(phase) + ' · 5s+ gap' :
+            `${(timing.elapsed / timing.frames).toFixed(1)} ms avg · ${timing.peak.toFixed(1)} ms peak`}</span>
         </div>` : ''}
       <label>Crosshair colour</label><div class="swatches">${['#ffffff', '#7dff6a', '#3fe0ff', '#ffd23f', '#ff4df0'].map((c) => `<button class="${s.crosshairColor === c ? 'on' : ''}" data-color="${c}" style="--c:${c}"></button>`).join('')}</div><span></span>
     </div></div>
