@@ -160,6 +160,52 @@ test('tab suspension invalidates a benchmark while a long visible frame stays in
   assert.equal(visible.steps[0].maxMs, 10016);
 });
 
+test('hiding during compilation restores play before a late shader result or rejection', async () => {
+  const gl = { getExtension: () => null }, update = () => {};
+  const turn = () => new Promise(resolve => setImmediate(resolve));
+  for (const reject of [false, true]) {
+    const shader = Promise.withResolvers();
+    const profile = { quality: 2, loadout: { primary: 'scar' } };
+    let compiles = 0, restores = 0;
+    const g = {
+      started: false, paused: true, match: { state: 'idle' }, update, bots: [{ update }],
+      startMatch() { this.started = true; this.match.state = 'live'; },
+      input: { down: new Set() }, settings: profile, menu: { open() { restores++; } },
+      renderer: {
+        gpuTimer: new GpuTimer(gl), dynScale: 0.75, applySettings() {},
+        renderer: { getContext: () => gl, compileAsync() { compiles++; return shader.promise; } },
+      },
+    };
+    const tour = runBenchmark(g, { steps: [0] });
+    await turn();
+    assert.equal(compiles, 2);
+    assert.notEqual(g.update, update);
+    document.hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.hidden = false;
+    await turn();
+    assert.equal(g._benchRunning, false, 'cleanup is waiting for the GPU');
+    assert.match((await tour).error, /tab.*hidden/i);
+    assert.equal(g.update, update);
+    assert.equal(g.bots[0].update, update);
+    assert.equal(g.settings, profile);
+    assert.equal(g.started, false);
+    assert.equal(g.paused, true);
+    assert.equal(restores, 1);
+
+    g.startMatch();
+    g.paused = false;
+    g.renderer.dynScale = 0.9;
+    if (reject) shader.reject(new Error('late compile failure'));
+    else shader.resolve();
+    await turn();
+    assert.equal(g.started, true);
+    assert.equal(g.paused, false);
+    assert.equal(g.renderer.dynScale, 0.9);
+    assert.equal(restores, 1);
+  }
+});
+
 // The first update starts the clock. Each subsequent callback closes one
 // supplied interval, including the last one after sampling has stopped.
 function benchmarkFixture(t) {

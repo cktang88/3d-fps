@@ -230,8 +230,16 @@ export async function runBenchmark(g, opts = {}) {
       tourFrame = 0;
       R.bench = { ...st.o };
       R.applySettings();
-      // Shader-define changes (shadows, fog, light count) recompile: finish that before measuring.
-      try { await Promise.all([rr.compileAsync(R.scene, R.camera), rr.compileAsync(R.viewScene, R.viewCamera)]); } catch { /* older drivers */ }
+      // Three can keep polling a shader after the tab hides. Stop waiting
+      // immediately and leave late results detached from the tour.
+      try {
+        const interrupted = new Promise(resolve => { cancelWait = resolve; });
+        const compile = async (scene, camera) => rr.compileAsync(scene, camera);
+        await Promise.race([interrupted, Promise.all([
+          compile(R.scene, R.camera), compile(R.viewScene, R.viewCamera),
+        ])]);
+      } catch { /* older drivers */ }
+      finally { cancelWait = null; }
       checkFrame();
       tourT0 = performance.now();
       if (!fixed) await sleep(settleMs);
