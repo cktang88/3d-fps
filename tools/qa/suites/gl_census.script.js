@@ -8,6 +8,14 @@
   const SYNC = ['readPixels', 'getError', 'clientWaitSync', 'fenceSync', 'getBufferSubData', 'finish', 'getProgramParameter', 'getShaderParameter', 'getProgramInfoLog', 'getShaderInfoLog', 'getParameter', 'getSyncParameter', 'checkFramebufferStatus', 'getQueryParameter'];
   const WORK = ['compileShader', 'linkProgram', 'useProgram', 'bindFramebuffer', 'blitFramebuffer', 'drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'clear', 'texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D', 'texStorage2D', 'texStorage3D', 'bufferData', 'bufferSubData', 'generateMipmap', 'renderbufferStorageMultisample', 'framebufferTexture2D', 'invalidateFramebuffer', 'flush'];
   const fmts = {};
+  // WebGL2 offsets and lengths are in source elements. A length of zero
+  // means the rest of the view, including when the source is a DataView.
+  function bufferBytes(source, start = 0, count = 0) {
+    if (typeof source === 'number') return source;
+    if (!source) return 0;
+    const stride = source.BYTES_PER_ELEMENT ?? 1;
+    return count ? count * stride : source.byteLength - start * stride;
+  }
   const orig = {};
   for (const k of [...SYNC, ...WORK]) {
     if (!gl[k]) continue;
@@ -15,9 +23,9 @@
     gl[k] = function (...a) {
       if (on) {
         C[k] = (C[k] || 0) + 1;
-        if (k === 'bufferData') { const d = a[1]; C[k + '_bytes'] = (C[k + '_bytes'] || 0) + (d?.byteLength ?? (typeof d === 'number' ? d : 0)); }
+        if (k === 'bufferData') C.bufferData_bytes = (C.bufferData_bytes || 0) + bufferBytes(a[1], a[3], a[4]);
         if (k === 'texSubImage2D' && a.length >= 9) { const key = `texSub_${a[4]}x${a[5]}`; C[key] = (C[key] || 0) + 1; }
-        if (k === 'bufferSubData') { const d = a[2]; C.bufferSubData_bytes = (C.bufferSubData_bytes || 0) + (d?.byteLength ?? 0); }
+        if (k === 'bufferSubData') C.bufferSubData_bytes = (C.bufferSubData_bytes || 0) + bufferBytes(a[2], a[3], a[4]);
         if (k === 'getParameter') { const n = a[0]; C['getParameter_' + n] = (C['getParameter_' + n] || 0) + 1; }
       }
       if (k === 'texStorage2D' || k === 'texStorage3D') { const f = '0x' + a[2].toString(16) + ` ${a[3]}x${a[4]}`; fmts[f] = (fmts[f] || 0) + 1; }
