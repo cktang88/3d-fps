@@ -6,7 +6,8 @@ import { runInNewContext } from 'node:vm';
 const script = readFileSync(new URL('./suites/perf_first_use.script.js', import.meta.url), 'utf8');
 
 test('first-use measures page timers in callback gaps and cleans up after failure', async () => {
-  for (const lost of [false, true]) {
+  for (const scenario of ['suspended', 'visible', 'initially hidden', 'rejected', 'lost']) {
+    const lost = scenario === 'lost', suspended = scenario === 'suspended';
     let now = 0, i = 0, timer, visibility;
     const warnings = [], image = { width: 1024, height: 512 };
     const upload = () => { now += 12; };
@@ -19,9 +20,17 @@ test('first-use measures page timers in callback gaps and cleans up after failur
       inventory: [], settings: { godMode: false }, player: {}, currentWeapon: {}, perf: {},
       gunModels: { src: { fallback: root } },
       bots: [{ model: { _propSource: root, weaponObj: prop }, weapon: { id: 'selection' } }],
-      menu: { close() {} }, startMatch() {
+      menu: { close() {} }, async startMatch() {
         now += 25;
         timer();
+        if (suspended) {
+          // The tab hides and comes back before even the first measured rAF.
+          visibility?.();
+          await Promise.resolve();
+          now += 10000;
+          visibility?.();
+        }
+        if (scenario === 'rejected') throw Error('launch rejected');
         gl.texSubImage2D(image);
         gl.texSubImage2D(new Uint8Array(8)); // not a browser image
       },
@@ -33,7 +42,7 @@ test('first-use measures page timers in callback gaps and cleans up after failur
     const run = runInNewContext(script, {
       window, performance: { now: () => now }, console: { warn: s => warnings.push(s) },
       document: {
-        hidden: false,
+        hidden: scenario === 'initially hidden',
         addEventListener(name, f) { assert.equal(name, 'visibilitychange'); visibility = f; },
         removeEventListener(name, f) { assert.equal(f, visibility); visibility = null; },
       },
@@ -49,11 +58,14 @@ test('first-use measures page timers in callback gaps and cleans up after failur
       },
     });
     if (lost) await assert.rejects(run, /Lost context/);
+    else if (scenario === 'rejected') await assert.rejects(run, /launch rejected/);
     else {
       const { frames, heartbeatMs, launch, launchMs, calls } = await run;
-      assert.equal(launchMs, 49);
+      assert.equal(launch.hidden, suspended || scenario === 'initially hidden');
+      assert.equal(frames[0].hidden, scenario === 'initially hidden');
+      assert.equal(launchMs, suspended ? 10049 : 49);
       assert.equal(launch.timerTicks, 1);
-      assert.equal(launch.maxTimerGapMs, 25);
+      assert.equal(launch.maxTimerGapMs, suspended ? 10024 : 25);
       assert.equal(launch.roster[0], 'selection');
       assert.deepEqual(JSON.parse(JSON.stringify(launch.uploads)), [
         { model: 'fallback', slot: 'map', w: 1024, h: 512, ms: 12 },
@@ -63,12 +75,12 @@ test('first-use measures page timers in callback gaps and cleans up after failur
       assert.equal(frames.length, 48);
       assert.deepEqual([frames[0].gapMs, frames[1].gapMs], [5100, 5100]);
       assert.deepEqual([frames[0].heartbeatTicks, frames[1].heartbeatTicks], [204, 0]);
-      assert.deepEqual([frames[2].hidden, frames[3].hidden], [true, false]);
+      assert.deepEqual([frames[2].hidden, frames[3].hidden], [true, scenario === 'initially hidden']);
       assert.equal(frames[24].gapMs, 25, 'settling excluded');
       assert.equal(frames[24].heartbeatTicks, 1);
     }
-    assert.equal(warnings.length, 1);
-    assert.match(warnings[0], /callback 0/);
+    assert.equal(warnings.length, scenario === 'rejected' ? 0 : 1);
+    if (warnings.length) assert.match(warnings[0], /callback 0/);
     assert.equal(timer, null);
     assert.equal(visibility, null);
     assert.equal(g.update, update);

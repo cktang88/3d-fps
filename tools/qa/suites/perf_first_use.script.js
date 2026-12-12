@@ -42,6 +42,8 @@
     };
   }
   try {
+    hidden = document.hidden;
+    document.addEventListener('visibilitychange', markHidden);
     g.menu.close();
     const start = performance.now();
     let last = start;
@@ -54,6 +56,7 @@
     await g.startMatch('tdm');
     const launchMs = performance.now() - start;
     mark();
+    launch.hidden = hidden || document.hidden;
     clearInterval(launchTimer);
     launchTimer = undefined;
     phase = 'leadIn';
@@ -82,7 +85,6 @@
     qa.sim(1.1);
     // Suppress automatic game updates while awaiting each browser callback.
     g.update = () => {};
-    document.addEventListener('visibilitychange', markHidden);
     let end = performance.now();
     heartbeat = setInterval(() => {
       // Runner logs survive even if the callback never returns.

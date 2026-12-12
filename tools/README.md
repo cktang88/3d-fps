@@ -56,7 +56,8 @@ uploads and their first matching prop material slot. Each upload reports dimensi
 and elapsed time inside the WebGL call. The time can include waiting for earlier
 commands. `maxTimerGapMs` measures the longest interval without a page timer callback
 between starting and finishing match setup, including both endpoints. The `leadIn`
-phase covers simulation after launch and before the first measured frame.
+phase covers simulation after launch and before the first measured frame. Discard
+launch measurements with `launch.hidden` set, even if every frame was visible.
 
 In `data.script.frames`, compare the waits before frames 4 and 28, just after the two
 zoom transitions. `heartbeatTicks` counts opportunities for a 25 ms page timer to run
