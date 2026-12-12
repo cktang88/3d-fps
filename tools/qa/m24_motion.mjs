@@ -28,6 +28,12 @@ function check(mode) {
   camera.updateMatrixWorld(true);
   const grid = surface(rig);
   const start = rig.root.worldToLocal(at(hand));
+  // The old cuff crossed the bottom corner even at rest. Check the
+  // skinned fingertips too, so moving the hand off the mesh cannot pass.
+  const cuff = at(rig.fp.ik.R.hand).project(camera);
+  const right = measureGlove(rig, grid, ['R']);
+  assert(cuff.y < -1, 'right wrist covers the resting silhouette');
+  assert(right.overlap < 2 && Math.max(...right.gaps) < 5, 'right glove lost contact');
   const rest = measureGlove(rig, grid, ['L']);
   assert(rest.overlap < 1 && Math.max(...rest.gaps) < 3, 'M24 missed resting grip');
   w.ammo = mode === 'empty' ? 0 : w.stats.mag - 2;

@@ -63,9 +63,12 @@ const _shoulder = new THREE.Vector3(), _elbow = new THREE.Vector3(), _wrist = ne
 const _goal = new THREE.Vector3(), _reach = new THREE.Vector3(), _bend = new THREE.Vector3();
 const _indexWeights = [0.9, 0.35, 0.8], _curlWeights = [0.8, 1, 0.7], _thumbWeights = [0.6, 0.8, 0.6];
 
-// Local XYZ corrections in degrees, from the knuckle to the tip. The two
+// Local XYZ corrections in degrees, from the knuckle to the tip. The
 // meshes have different joint axes, including a sideways distal thumb.
-const sidearmRest = {
+const gloveRest = {
+  m24: {
+    R: { thumb: [27.53, 8.25, 1.04], index: [0, 0, -18, 0, 0, -15] },
+  },
   p226: {
     R: { thumb: [-5.4, -0.6, 1, -7.9, -0.6, -12.7, -4.4, -0.1, -45.3],
       index: [11.3, -0.1, -1.5, 60.6, 0.2, 15, -3.7, 0, 13.2] },
@@ -237,6 +240,13 @@ export class FPArms {
       const k = this.mesh.morphTargetDictionary[this.variant.replace('grip_', '') + '_fix'];
       if (k !== undefined) { this.mesh.morphTargetInfluences = this.mesh.morphTargetInfluences.slice(); this.mesh.morphTargetInfluences[k] = 1; }
     }
+    if (fp.id === 'm24') {
+      // Keep the wrist behind the knuckles and tuck the cuff below the
+      // frame. Fit the cloned control before measuring its forearm chain.
+      const hand = root.getObjectByName('IK_Hand_Cntrl_R');
+      hand.position.set(0.122397, -0.027132, 0.765029);
+      hand.quaternion.premultiply(new THREE.Quaternion(0.2260578, -0.0432766, -0.0830117, 0.9696051));
+    }
     this.ik = { L: new ArmIK(root, 'L', shoulderOffset), R: new ArmIK(root, 'R') };
     this.homeL = null;
     // Finger chains (ccransh rig): index .005-.007, middle .009-.011, ring .013-.015, pinky .017-.019, thumb .021-.022.
@@ -252,7 +262,7 @@ export class FPArms {
       this.fingers[side] = { index: chain(5), others: [...chain(9), ...chain(13), ...chain(17)], thumb: chain(20) };
       // Correct the cloned rest rotations once. All finger motion, including
       // releasing the carry pose, then returns to the same fitted silhouette.
-      const rest = sidearmRest[fp.id]?.[side];
+      const rest = gloveRest[fp.id]?.[side];
       if (rest) for (const [digit, angles] of Object.entries(rest)) {
         const rad = Math.PI / 180;
         const joints = this.fingers[side][digit];
