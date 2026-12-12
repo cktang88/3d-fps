@@ -37,7 +37,7 @@ function replay({ hz, forward, side, start, sideLength, backLength, pair = false
   assert(door);
   const patrol = mode !== 'fixed';
   const seconds = patrol ? 14 : 7;
-  const dt = 1 / hz, hold = 2.5 * hz;
+  const dt = 1 / hz, hold = Math.round(2.5 * hz);
   const label = (pair ? 'upstairs pair ' : '') + mode + ' direction ' + sign + ' seed ' + initialSeed + ' ' + hz + ' Hz ' + (shift === null ? 'straight' : side + ' shift ' + shift);
   let seed = initialSeed;
   setRandomSeed(seed);
@@ -163,6 +163,13 @@ try {
   // A later turn means the player can stop across the waiting position
   // beside the desk. The follower needs room to turn around them.
   replay({ hz: 30, forward: 22, side: 'KeyD', start: 13, sideLength: 4, backLength: 0 }, 0, 'fixed');
+  // The player can turn into the rear bot before the crowd has space
+  // to react. Start each turn on an integer tick after the initial hold.
+  for (const shift of [-1, 0, 1]) {
+    replay({ hz: 30, forward: 22, side: 'KeyD', start: 15, sideLength: 4, backLength: 0 }, shift, 'fixed');
+  }
+  replay({ hz: 50, forward: 36, side: 'KeyD', start: 24, sideLength: 7, backLength: 0 }, 0, 'fixed', 4533);
+  replay({ hz: 75, forward: 54, side: 'KeyD', start: 38, sideLength: 10, backLength: 0 }, 0, 'fixed', 4533);
   // Late crossing beside the rear bot, including one tick on either side.
   for (const shift of [-1, 0, 1]) {
     replay({ hz: 120, forward: 87, side: 'KeyD', start: 58, sideLength: 17, backLength: 0 }, shift, 'fixed');
@@ -176,4 +183,4 @@ try {
   Math.random = random;
 }
 assert.deepEqual(failures, []);
-console.log('44 doorway checks passed with fixed routes and patrols at 30 and 120 Hz.');
+console.log('49 doorway checks passed with fixed routes and patrols at 30, 50, 75 and 120 Hz.');
