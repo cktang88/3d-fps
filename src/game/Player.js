@@ -499,6 +499,12 @@ export class Player {
       if (contact.normal1.y > 0 && this.wasGrounded && this.grounded) {
         if (floorCollider && contact.collider === floorCollider
           && (m.x - dx) ** 2 + (m.z - dz) ** 2 < 1e-6 ** 2) continue;
+        // A triangle seam can report a steep normal while the controller
+        // climbs straight up a walkable pitch. Keep the accepted heading.
+        if (m.y > 0.001 && m.y < Math.hypot(m.x, m.z)
+          && m.x * dx + m.z * dz > 0.7 * (dx * dx + dz * dz)
+          && Math.abs(m.x * dz - m.z * dx) < 0.001 * (dx * dx + dz * dz)
+          && contact.collider?.shapeType() === this.R.ShapeType.TriMesh) continue;
         // On the continuous base plane a tilted contact can arrive first.
         // Ignore its velocity correction only for a nearly complete level step.
         if (contact.collider && contact.collider === this.game.level?.baseGround
