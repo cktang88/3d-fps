@@ -69,15 +69,18 @@
     };
   }
   try {
+    let replayRandom;
     if (Number.isInteger(seed)) {
       // Start the sequence at roster assembly, independent of streaming delays.
       preserve(Math, 'random');
       preserve(g.match, 'start');
-      const startMatch = g.match.start;
+      const startMatch = g.match.start, random = Math.random;
       g.match.start = function (...args) {
         let state = seed;
-        Math.random = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296);
-        return startMatch.apply(this, args);
+        Math.random = replayRandom = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296);
+        // Let the renderer allocate UUIDs without advancing the replay.
+        try { return startMatch.apply(this, args); }
+        finally { Math.random = random; }
       };
     }
     if (gpu) {
@@ -141,6 +144,7 @@
         }
       });
     }
+    if (replayRandom) Math.random = replayRandom;
     g.paused = false;
     qa.god();
     qa.place([31.5, 0.06, 3.5], 1.57, 0.25);

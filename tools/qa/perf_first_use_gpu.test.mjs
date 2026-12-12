@@ -11,7 +11,7 @@ const script = readFileSync(new URL('../../' + job.scriptFile, import.meta.url),
 test('cold GPU samples count only complete windows, restore hooks and reject overlap', async () => {
   for (const scenario of ['ok', 'nested', 'installed', 'control', 'hidden', 'absent', 'disjoint', 'slow', 'pending',
     'busy', 'waiter', 'lost', 'throw', 'uncaptured']) {
-    let frame = -1, active, visibility, draws = 0, seeded, nested;
+    let frame = -1, active, visibility, draws = 0, seeded, leadIn, nested;
     const sampled = [], math = Object.create(Math);
     const gl = {
       getExtension: () => scenario === 'absent' ? null : {},
@@ -45,7 +45,11 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
     const g = {
       renderer: { features: {}, scene: world, camera, viewScene, renderer: r, gpuTimer: timer },
       inventory: [], bots: [], settings: {}, player: {}, currentWeapon: {}, menu: { close() {} },
-      match: { start() { seeded = math.random(); } }, startMatch() { this.match.start(); },
+      match: { start() { seeded = math.random(); } }, async startMatch() {
+        this.match.start();
+        await Promise.resolve();
+        for (let i = 0; i < 24; i++) math.random(); // offscreen pre-draw UUIDs
+      },
       pvs: { stats: { row: 7 } }, shadowCache: { bakes: 1, restoredPixels: 12 },
       update() {
         if (window.__qaSkipRender) return; // the eight settling updates
@@ -68,7 +72,7 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
     const prior = [g.update, g.match.start, r.render, r.renderBufferDirect, r.shadowMap.render, r.__perfWrapped,
       perf.lastFrame, perf._waiters[0], timer.enabled, timer.pending.length, timer.sum];
     const window = { __game: g, __qaSkipRender: true, __qa: {
-      god() {}, sim() {}, tap() {}, place() {}, releaseAll() {}, down() {},
+      god() {}, sim() { leadIn = math.random(); }, tap() {}, place() {}, releaseAll() {}, down() {},
     } };
     const context = {
       window, Math: math, performance, document: { hidden: false, addEventListener(_, fn) { visibility = fn; },
@@ -95,6 +99,7 @@ test('cold GPU samples count only complete windows, restore hooks and reject ove
       if (scenario === 'nested') await nested;
       assert.equal(draws, 48); assert.equal(seed, 11245);
       assert.equal(seeded, ((Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+      assert.equal(leadIn, ((Math.imul(seeded * 4294967296, 1664525) + 1013904223) >>> 0) / 4294967296);
       const expected = [0, 1, 2, 24, 25, 26];
       assert.deepEqual(sampled, ['control', 'absent'].includes(scenario) ? [] : expected);
       if (scenario === 'control') assert.equal(gpu, undefined);
