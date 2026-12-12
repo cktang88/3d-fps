@@ -1096,6 +1096,10 @@ export class ViewModel {
         // Extend the whole pose during the handoff to clear the lower-left HUD at compact sizes.
         const present = phase(u, [0.05, 0.24]) * (1 - phase(u, [0.55, 0.76]));
         _k[0] += 5 * present; _k[1] += 4.5 * present; _k[2] -= 9 * present;
+        // Draw the extended hands back to the authored hip depth during the handoff.
+        // Keep both gloves inside the foreground band even when aim stays held.
+        const drawIn = phase(u, [0, 0.16]) * (1 - phase(u, [0.59, 0.78]));
+        _k[2] += 100 * (rig.hip.z * push - rig.ads.z) * adsE * drawIn;
       }
       if (pose.fade) for (let i = 0; i < 6; i++) _k[i] *= 1 - pose.fade;
       this._pivotDelta(rig, _k);
