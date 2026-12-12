@@ -65,8 +65,11 @@ For the Low turn replay with seed 11245 and the first camera move at update 7, s
 `node tools/qa/submit.mjs perf tools/qa/suites/perf_first_use_buffers.json`.
 It disables GPU timer queries and counts `bufferSubData` calls and bytes for 48 steps.
 Compare the whole opening interval (updates 3–13) and its repeat (27–37).
-Match the roster, poses and visible particle groups. Ambient effects can differ
-because their initialization precedes the match seed.
+Match the roster and poses. Ambient effects can differ because initialization
+precedes the match seed. The buffer job reports aggregate pass counts. To verify
+which particle groups were submitted, run a separate instrumented copy. Set
+`window.__qa.firstUse.detail = true` and give each pool mesh a unique `name`
+in the setup script. Read `frames[i].objects` for the captured intervals.
 
 To compare empty-batch handling in the Low scope view, submit
 `node tools/qa/submit.mjs perf tools/qa/suites/perf_scope_batches.json`.
@@ -79,6 +82,13 @@ The default expects the production skip and bypasses it for the off pass.
 To check a build without the skip, copy the job JSON and set
 `window.__qa.expectScopeSkip = false` in its setup string. The on pass then
 simulates the skip. An unexpected production setting fails the job.
+
+For distant effects, submit
+`node tools/qa/submit.mjs perf tools/qa/suites/perf_distant_visibility.json`.
+Check `data.script.checked` and `failures` even when the job completes. The
+ten paired views include an elevated camera and one triggered event. The job
+tests submitted counts, pixel equality and a separate smoke removal control.
+Use the within-pair differences because the initial columns vary across runs.
 
 For a physical GPU check, stop the software runner before starting
 `QA_BACKEND=native node tools/qa/runner.mjs` on a desktop with a display. This launches

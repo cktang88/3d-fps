@@ -880,10 +880,10 @@ and offered no consistent time saving.
 
 We also tried giving every scope refresh independent particle buffers.
 Both trials made 160 temporary JavaScript copies. Binding the copies
-added 850 allocations and 3,045,912 bytes of WebGL data. The wait into
+added 850 WebGL `bufferData` calls and 3,045,912 bytes. The wait into
 6 was still 1,220 ms. Updates 3–13 took 7.70 s with shared geometry and
-7.88 s with separate geometry. Both had identical non-particle scope
-draws and triangles, with 70 versus 66 particle draws. The game keeps
+7.88 s with separate geometry. Non-particle scope draw and triangle
+counts matched. Particle draws numbered 70 versus 66. The game keeps
 shared buffers.
 
 #### Skipping empty draws
@@ -1210,6 +1210,7 @@ look above the burning car near (32.93, 2.17, 44.68), turn away and
 return. Individual sparks vary with time. See `fire_visibility.test.mjs`.
 
 The same per-camera check now covers five distant particle systems.
+Run `perf_distant_visibility.json` with the shared QA runner.
 Across ten alternating pairs, including an elevated view and a triggered
 event, distant draws fell from 34 to 14 on the main camera and from 34
 to 8 in the scope. The combined triangle count fell from 3,964 to 2,412.
