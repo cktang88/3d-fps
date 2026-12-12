@@ -106,6 +106,7 @@ export async function runBenchmark(g, opts = {}) {
   const wasStarted = g.started, wasPaused = g.paused;
   const savedPlayer = g.player ? { pos: g.player.position.clone(), yaw: g.player.yaw, pitch: g.player.pitch } : null;
   menu?.close?.();
+  const priorScale = R.dynScale;
   R.benchRunning = true; // holds dynamic resolution at 100% of the mode's scale
   const out = { steps: [], env: {} };
   let restoreUpdate = null, frameError = null, cancelWait = null;
@@ -275,6 +276,8 @@ export async function runBenchmark(g, opts = {}) {
     g.settings = s;
     R.bench = {};
     R.benchRunning = false;
+    R.dynScale = priorScale;
+    R.resetFrameTiming?.();
     R.applySettings();
     if (restoreLoadout) g.applyLoadoutChange();
     if (!wasStarted) { g.started = false; g.match.state = 'idle'; g.hud?.show(false); g.paused = true; menu?.open?.(false, 'settings'); } else {

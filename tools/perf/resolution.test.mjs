@@ -11,6 +11,8 @@ globalThis.document = { hidden: false };
 const { Renderer } = await import('../../src/render/Renderer.js');
 const { N8AOPostPass } = await import('n8ao');
 const { FsrPass } = await import('../../src/render/Fsr.js');
+const { runBenchmark } = await import('../../src/render/Benchmark.js');
+const { GpuTimer } = await import('../../src/render/GpuTimer.js');
 const { AdaptiveQuality } = await import('../../src/render/Adaptive.js');
 
 // Exercise the production settings, routing, FSR and render targets without a GPU.
@@ -309,5 +311,47 @@ test('stall history expires across smooth play, suspension and fixed-step runs',
     tick(3000);
     assert.equal(adaptive.liveMs, live);
     assert.equal(r.dynScale, 1);
+  }
+});
+
+test('a completed or interrupted benchmark restores the live dynamic scale', async t => {
+  const original = globalThis.document;
+  t.after(() => { globalThis.document = original; delete globalThis.requestAnimationFrame; });
+  let now = 100;
+  t.mock.method(performance, 'now', () => now);
+  const gl = { getExtension: () => null };
+  for (const interrupt of [false, true]) {
+    globalThis.document = Object.assign(new EventTarget(), {
+      hidden: false, getElementById: () => ({ querySelector: () => ({}) }),
+    });
+    const { engine: r, internal, writes } = fixture({ upscaling: 'dynamic', loadout: { primary: 'scar' } });
+    r.gpuTimer = new GpuTimer(gl);
+    Object.assign(r.renderer, { getContext: () => gl, compileAsync() {}, info: { render: { calls: 1 } } });
+    const tick = ms => { now += ms; r._updateDynRes(); };
+    for (let i = 0; i < 18; i++) tick(400);
+    const before = r.internalSize;
+    assert.equal(r.dynScale, r._dynFloor);
+    const game = {
+      started: true, paused: true, update: () => tick(16), input: { down: new Set() },
+      settings: r.settings, renderer: r,
+    };
+    globalThis.requestAnimationFrame = callback => setImmediate(() => {
+      if (interrupt && r.dynScale === 1) {
+        document.hidden = true;
+        document.dispatchEvent(new Event('visibilitychange'));
+        return;
+      }
+      game.update();
+      callback(now);
+    });
+    const result = await runBenchmark(game, { steps: [0], framesPerView: 1, warmupFramesPerView: 0 });
+    assert.equal(!!result.error, interrupt);
+    assert.equal(r.dynScale, r._dynFloor);
+    assert.deepEqual(r.internalSize, before);
+    const count = internal.length;
+    document.hidden = false;
+    for (let i = 0; i < 18; i++) tick(400);
+    assert.equal(internal.length, count, 'avoid scaling back down after the tour');
+    assert.equal(writes.length, 1);
   }
 });
