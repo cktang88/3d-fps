@@ -91,6 +91,12 @@ export class Input {
     });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === element;
+      // A cancelled prompt can still grant the lock after the menu is usable again.
+      if (this.locked && this._discardLock) {
+        this.locked = false;
+        this.unlock();
+        return;
+      }
       if (!this.locked) this.clear();
       this.onLockChange?.(this.locked);
     });
@@ -99,28 +105,46 @@ export class Input {
   }
 
   async lock() {
-    if (!this.element.requestPointerLock) return false;
+    if (!this.element.requestPointerLock || document.hidden) return false;
+    this._discardLock = false;
     try {
       await this._requestLock({ unadjustedMovement: true });
     } catch {
       // Fall back when raw input isn't supported. A denied retry leaves the menu usable.
-      try { await this._requestLock(); } catch { return false; }
+      try { await this._requestLock(); } catch { /* Check the actual lock below. */ }
     }
-    return document.pointerLockElement === this.element;
+    const locked = document.pointerLockElement === this.element;
+    this._discardLock ||= document.hidden || !locked;
+    if (locked && this._discardLock) this.unlock();
+    return locked && !this._discardLock;
   }
 
   _requestLock(options) {
     const request = this.element.requestPointerLock(options);
-    if (request || document.pointerLockElement === this.element) return request;
-    // Older browsers return void and report the outcome only through events.
-    return new Promise((resolve) => {
-      const done = () => {
-        document.removeEventListener('pointerlockchange', done);
-        document.removeEventListener('pointerlockerror', done);
-        resolve();
+    if (!request && document.pointerLockElement === this.element) return;
+    // A lost reply must not leave the menu inert or keep recovery suspended.
+    return new Promise((resolve, reject) => {
+      const controller = new AbortController(), { signal } = controller;
+      const finish = (settle) => {
+        if (signal.aborted) return;
+        controller.abort();
+        clearTimeout(timer);
+        settle();
       };
-      document.addEventListener('pointerlockchange', done);
-      document.addEventListener('pointerlockerror', done);
+      const cancel = () => finish(() => { this._discardLock = true; resolve(); });
+      const timer = setTimeout(cancel, 10000);
+      addEventListener('pagehide', cancel, { signal });
+      document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); }, { signal });
+      const done = () => finish(resolve), failed = () => finish(reject);
+      // A raw-input error event can arrive during the ordinary retry. Only
+      // event-only browsers need these listeners. Prefer the specific promise.
+      if (request?.then) request.then(done, failed);
+      else {
+        document.addEventListener('pointerlockchange', () => {
+          if (document.pointerLockElement === this.element) done();
+        }, { signal });
+        document.addEventListener('pointerlockerror', failed, { signal });
+      }
     });
   }
 

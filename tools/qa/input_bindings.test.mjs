@@ -63,3 +63,67 @@ test('hiding a locked document drops queued input, even without a blur or unlock
   key('ShiftLeft'); key('ShiftRight');
   assert(input.is('sprint') && !input.sprintDoubleTap, 'overlapping modifiers are one press');
 });
+
+function unlocked() {
+  const { canvas, emit, input } = controls();
+  function setLock(element) {
+    document.pointerLockElement = element;
+    emit('pointerlockchange', {}, document);
+  }
+  document.exitPointerLock = () => setLock(null);
+  document.exitPointerLock();
+  return { canvas, emit, input, grant: () => setLock(canvas) };
+}
+
+test('event-only raw input failure retries ordinary lock and ignores a delayed unlock', async () => {
+  const { canvas, emit, input, grant } = unlocked();
+  const raw = [];
+  canvas.requestPointerLock = options => {
+    raw.push(!!options?.unadjustedMovement);
+    if (options) queueMicrotask(() => emit('pointerlockerror', {}, document));
+    else {
+      queueMicrotask(() => emit('pointerlockchange', {}, document));
+      setImmediate(grant);
+    }
+  };
+  assert(await input.lock());
+  assert.deepEqual(raw, [true, false]);
+  assert(input.locked);
+});
+
+test('an interrupted pointer request cannot strand recovery or cancel a later click', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const interruption of ['pagehide', 'visibilitychange', 'timeout']) {
+    const { canvas, emit, input, grant } = unlocked();
+    const first = Promise.withResolvers(), next = Promise.withResolvers();
+    let calls = 0;
+    canvas.requestPointerLock = () => {
+      calls++;
+      if (calls === 1) return interruption === 'visibilitychange' ? undefined : first.promise;
+      return next.promise;
+    };
+    const pending = input.lock();
+    if (interruption === 'timeout') t.mock.timers.tick(10000);
+    else if (interruption === 'pagehide') emit('pagehide');
+    else {
+      document.hidden = true;
+      emit('visibilitychange', {}, document);
+      document.hidden = false;
+    }
+    assert.equal(await pending, false);
+    assert.equal(calls, 1, 'cancellation tried another lock without a click');
+    grant();
+    assert.equal(document.pointerLockElement, null, 'late grant captured the menu');
+
+    const retry = input.lock();
+    if (interruption !== 'visibilitychange') first.reject(new Error('late denial'));
+    emit('pointerlockerror', {}, document);
+    await new Promise(setImmediate);
+    assert.equal(calls, 2, 'late reply retried the previous request');
+    grant();
+    next.resolve();
+    assert(await retry);
+    t.mock.timers.tick(15000);
+    assert(input.locked);
+  }
+});
