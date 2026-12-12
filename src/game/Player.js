@@ -529,6 +529,21 @@ export class Player {
           if (wall) { contact = wall; stoppedAtWall = true; }
         }
       }
+      // Native autostep can pivot the capsule onto the corner of a box
+      // taller than the step limit. Keep the preceding face stop only for a head-on hit.
+      if (i > 0 && i === count - 1 && !retryBase && this.wasGrounded && this.grounded && dy <= 0
+        && m.y > 0.5 * MOVE.stepHeight && vx * vx + vz * vz < 1e-4
+        && contact.normal1.y > 0 && contact.normal1.y < WALKABLE_NORMAL_Y
+        && contact.witness1.y > this.position.y + MOVE.stepHeight - SKIN_WIDTH + 0.005
+        && contact.collider?.shapeType() === this.R.ShapeType.Cuboid) {
+        const face = this.kcc.computedCollision(i - 1, this.kccWall);
+        if (face?.collider === contact.collider && Math.abs(face.normal1.y) < 0.001
+          && Math.abs(face.translationDeltaApplied.y) < 0.005) {
+          m.copy(face.translationDeltaApplied);
+          stoppedAtWall = true;
+          break;
+        }
+      }
       if (contact.normal1.y < 0.999) floorOnly = false;
       else floorCollider = contact.collider;
       if (contact.normal1.y >= WALKABLE_NORMAL_Y) continue;

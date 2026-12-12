@@ -146,6 +146,8 @@ function approachLip(body, world, start, yaw, steps, box, stop = 0.755) {
 const delayed = [...stutter, ...Array(28).fill(1 / 60)];
 for (const steps of [Array(40).fill(1 / 60), delayed]) {
   approachLip(player, physics, new Vector3(26.159830546, 0.05, -24.604269956), -1.991592601, steps);
+  // The ordinary sweep can lift the capsule onto a corner taller than the step limit.
+  approachLip(player, physics, new Vector3(-27.713849121, 0.05, 14.103507184), -1.37079633, steps, null, 0.675);
   // An auto-step during the across sweep must not embed the capsule in the upper crate.
   approachLip(player, physics, new Vector3(26.233, 0.05, -24.572), -1.992, steps, null, 0.675);
   approachLip(player, physics, new Vector3(-7.282007, 0.05, 22.33305), 0.6, steps, null, 0.795);
