@@ -664,11 +664,21 @@ export class Player {
     // Down.
     c.setTranslation({ x: p0.x + ax, y: cy + up, z: p0.z + az });
     k.computeColliderMovement(c, { x: 0, y: -(up + 0.1), z: 0 }, flags, filter);
-    const d = k.computedMovement(this.kccProbe).y;
+    const down = k.computedMovement(this.kccProbe);
     const grounded = k.computedGrounded();
     this._syncBody();
-    const rise = up + d;
+    let rise = up + down.y;
     if (!grounded || rise < 0.02 || rise > MOVE.stepHeight + 0.01) return null;
+    // The downward sweep can slide off a box lip. At the original X/Z
+    // use the first contact height, only if the raised capsule cleared it.
+    if (down.x ** 2 + down.z ** 2 > SKIN_WIDTH ** 2) {
+      const lip = k.computedCollision(0, this.kccContact);
+      if (lip?.normal1.y > 0 && lip.witness1.y <= p0.y + up - SKIN_WIDTH + 0.001
+        && lip.collider?.shapeType() === this.R.ShapeType.Cuboid) {
+        const contactRise = up + lip.translationDeltaApplied.y;
+        if (contactRise > rise && contactRise <= up) rise = contactRise;
+      }
+    }
     // Must land on a walkable tread.
     _w.set(p0.x + ax, p0.y + rise + 0.1, p0.z + az);
     const gh = this.phys.raycast(_w, DOWN, 0.4, G.WORLD);

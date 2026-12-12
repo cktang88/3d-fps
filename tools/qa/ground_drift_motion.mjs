@@ -95,6 +95,31 @@ for (const [height, yaw] of [[0.35, -0.2], [0.45, 0.1]]) {
   physics.world.removeRigidBody(step.parent());
 }
 
+// Approach each three-pallet stack from 1.125 m off its short face.
+// The downward probe can slide backwards on the lip two ticks after the hitch.
+for (const [x, z, side] of [[12.6, -22, -1], [29.5, 6, 1]]) {
+  const pallet = physics.raycast(new Vector3(x, 0.6, z), new Vector3(0, -1, 0), 0.3);
+  assert(pallet && Math.abs(pallet.point.y - 0.435) < 0.001);
+  const outward = new Vector3(side, 0, 0).applyQuaternion(pallet.collider.rotation());
+  const origin = new Vector3().copy(pallet.collider.translation());
+  const half = pallet.collider.halfExtents();
+  origin.y += half.y + 0.03;
+  origin.addScaledVector(outward, half.x).addScaledVector(outward, 1.125);
+  const floor = physics.raycast(origin, new Vector3(0, -1, 0), 0.65);
+  player.spawn(floor.point.add(new Vector3(0, 0.05, 0)), Math.atan2(outward.x, outward.z));
+  for (let i = 0; i < 30; i++) {
+    player.update(1 / 60, rest);
+    physics.step(1 / 60);
+  }
+  for (const dt of [...stutter, ...Array(16).fill(1 / 60)]) {
+    player.update(dt, walk);
+    physics.step(dt);
+    const gap = player.collider.contactCollider(pallet.collider, 0.1)?.distance;
+    assert(gap == null || gap >= -0.001, 'capsule clipped the pallet lip');
+  }
+  assert(player.grounded && Math.abs(player.position.y - 0.455) < 0.01, 'failed to walk onto the pallets');
+}
+
 // A false steep normal near a triangle seam used to redirect both
 // sideways and forward velocity halfway up the office staircase.
 const stair = game.level.stairsAudit.find(s => s.start[0] === 8 && s.top === 3.4);
