@@ -120,6 +120,27 @@ export function fitLongGrip(fp, att) {
   poseHand(fp, 'R', RIGHT);
 }
 
+// Let the sleeve follow the raised palm. Each joint turns about the
+// forearm axis, leaving the wrist position and hand control independent.
+// Rebuild from the bind rotations even if the return was interrupted.
+export function followRaisedPalm(fp, contact) {
+  if (!fp.cuffPose && contact <= cuffInterval[0]) return;
+  if (!fp.cuffPose) {
+    const cuff = fp.ik.L.end.parent;
+    fp.cuffPose = [cuff, cuff.parent, cuff.parent.parent].map((bone, i) => ({
+      bone, rest: bone.quaternion.clone(), angle: [21, 29, 35][i] * RAD,
+    }));
+  }
+  const k = phase(contact, cuffInterval);
+  if (k === fp.cuffWeight) return;
+  fp.cuffWeight = k;
+  for (const { bone, rest, angle } of fp.cuffPose) {
+    bone.quaternion.copy(rest);
+    if (k) bone.rotateY(angle * k);
+  }
+}
+const cuffInterval = [0.57, 1];
+
 // Drop away from the resting fingers before sweeping around the carried mesh.
 // alignCarry blends this starting point towards the moving palm by t, so the
 // offsets in mm receive the other (1 - t) factor of the arc there.

@@ -68,7 +68,9 @@ for (const { hz, cancel, laser, optic = 'holo' } of cases) {
   const label = optic + ' ' + hz + ' Hz ' + (laser ? 'laser ' : '') + (cancel ? 'reversal at ' + cancel : 'full return');
   console.log(label, 'peak axial twist', peak.toFixed(1), 'peak turn per 60 Hz interval', turn.toFixed(1));
   assert(overlap < 2, label + ' crossed the mesh by ' + overlap + ' mm');
-  assert(peak < (cancel && cancel < 0.8 ? 145 : 80), label + ' cuff folded');
+  assert(peak < 80, label + ' cuff folded');
   assert(turn < (cancel ? 31 : 12), label + ' hand rotation jumped');
   if (cancel) assert(!view.holstering && !view.reloading && w.state === 'idle', label + ' failed to settle');
+  assert.equal(rig.fp.cuffWeight, 0, label + ' sleeve failed to settle');
+  for (const { bone, rest } of rig.fp.cuffPose) assert(bone.quaternion.equals(rest), label + ' left a twist behind');
 }

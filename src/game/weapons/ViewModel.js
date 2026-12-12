@@ -4,7 +4,7 @@ import { GunModels, POSES, RELOAD_PHASES, M, vmTune, VM_TUNE } from './GunModels
 import { FPArms, FP_K, FP_TUNE } from './FPRig.js';
 import { alignCarry, poseCarryFingers } from './CarryPose.js';
 import { alignContact } from './ContactPose.js';
-import { fitLongGrip, fitM24Grip, openLongThumb, prepareLongTransfer } from './LongGrip.js';
+import { fitLongGrip, fitM24Grip, followRaisedPalm, openLongThumb, prepareLongTransfer } from './LongGrip.js';
 import { fitSMGGrip, prepareSMGTransfer, returnToVerticalGrip } from './SMGGrip.js';
 import { fitSleeves } from './FPSleeves.js';
 import { opticBase } from './OpticBase.js';
@@ -1360,6 +1360,7 @@ export class ViewModel {
       else {
         const weight = 1 - (pose?.fade ?? 0);
         poseCarryFingers(rig, (fl?.hold ?? 0) * weight, (fl?.contact ?? 0) * weight);
+        if (s.id === 'rpk' && !rig.fp.variant) followRaisedPalm(rig.fp, (fl?.contact ?? 0) * weight);
         if ((s.model === 'ak47' || rig.smgGrip) && fl?.hold > 0 && fl.hold < 1 && !fl.contact) {
           openLongThumb(rig.fp, fl.hold, weight);
         }
