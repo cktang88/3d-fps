@@ -42,10 +42,11 @@ export const FP_TUNE = {
   shotgun: { shoulderOffset: [0, -0.22, -0.03], reloadPos: [-0.02, 0.006, -0.01], reloadRot: [0.09, 0.06, -0.48], ironRear: [0, 0.16, 0.0], ironFront: [0, 0.157, -0.984], rail: [0, 0.1314, 0.0], pumpStroke: 0.16,
     shellPort: [0.0, 0.0, 0.28], shellBelt: [-0.1, -0.5, 0.3], sprintPose: [1, -0.5, -2, -15, 22, 35] },
   // Pistols: longer eye relief at ADS (arms extended), so the two-hand grip stays compact under the sights.
-  p226: { ironRelief: 0.5, dotRelief: 0.5, adsSupport: [0.012, -0.03, 0.012], hipPush: 1.3, thumbR: 0.08, supportFingers: [0.25, 0.25],
-    adsHandsDrop: [0.005, -0.05, 0.02], sprintPose: [8, -4, 3, 20, -5, -15], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1352, 0.1435], ironFront: [0, 0.1359, -0.1692], rail: [0, 0.131, 0.04] },
-  m1911: { ironRelief: 0.5, dotRelief: 0.5, adsSupport: [0.012, -0.03, 0.012], hipPush: 1.3, thumbR: 0.08, supportFingers: [0.25, 0.25],
-    adsHandsDrop: [0.005, -0.05, 0.02], sprintPose: [8, -4, 3, 20, -5, -15], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1297, 0.1299], ironFront: [0, 0.1287, -0.1954], rail: [0, 0.1281, 0.045] },
+  // Keep the palms together throughout zoom. Each glove pair has a different authored wrist height.
+  p226: { ironRelief: 0.5, dotRelief: 0.5, supportGrip: { off: [-0.004, -0.011, 0], rot: [0, 0, 0] }, hipPush: 1.3, supportFingers: [0.25, 0.25],
+    adsHandsDrop: [0, -0.025, 0.026], sprintPose: [8, -4, 3, 20, -5, -15], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1352, 0.1435], ironFront: [0, 0.1359, -0.1692], rail: [0, 0.131, 0.04] },
+  m1911: { ironRelief: 0.5, dotRelief: 0.5, supportGrip: { off: [-0.006, -0.052, 0.002], rot: [0, 0, 0] }, hipPush: 1.3, supportFingers: [0.25, 0.25],
+    adsHandsDrop: [0, -0.025, 0.016], sprintPose: [8, -4, 3, 20, -5, -15], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1297, 0.1299], ironFront: [0, 0.1287, -0.1954], rail: [0, 0.1281, 0.045] },
   // Fixed-scope precision platforms: the authored scope glass defines the optical axis.
   vss: { integratedScope: true, hipPush: 1.2 }, // PSO eyecup sits right at the eye otherwise
   m24: { integratedScope: true, shoulderOffset: [0, -0.34, -0.1], donorReach: [0, 0.6, 0.7, 0.2] },
@@ -60,6 +61,21 @@ const _targetP = new THREE.Vector3(), _targetQ = new THREE.Quaternion();
 const _shoulder = new THREE.Vector3(), _elbow = new THREE.Vector3(), _wrist = new THREE.Vector3();
 const _goal = new THREE.Vector3(), _reach = new THREE.Vector3(), _bend = new THREE.Vector3();
 const _indexWeights = [0.9, 0.35, 0.8], _curlWeights = [0.8, 1, 0.7], _thumbWeights = [0.6, 0.8, 0.6];
+
+// Local XYZ corrections in degrees, from the knuckle to the tip. The two
+// meshes have different joint axes, including a sideways distal thumb.
+const sidearmRest = {
+  p226: {
+    R: { thumb: [-5.4, -0.6, 1, -7.9, -0.6, -12.7, -4.4, -0.1, -45.3],
+      index: [11.3, -0.1, -1.5, 60.6, 0.2, 15, -3.7, 0, 13.2] },
+    L: { thumb: [1.5, 0.3, -0.9, 10.4, -0.3, -2.9, 13.2, -1.1, -7] },
+  },
+  m1911: {
+    R: { thumb: [-1, 0, -8.3, -7.3, -0.1, 8.5, -2.1, -0.1, -0.4],
+      index: [31.3, -52.5, 31.9, 52.5, 19, 26.4, -8, -7, 40] },
+    L: { thumb: [5, 0.4, 0, 3.5, -0.9, -6.3, 11.3, -0.3, -2.9] },
+  },
+};
 
 function poseFingers(chain, value, weights, axis) {
   for (let i = 0; i < chain.length; i++) {
@@ -78,7 +94,7 @@ export function parseFP(gltf, id) {
   scene.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const marker = (n) => { const o = root.getObjectByName(n); return o ? o.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv) : null; };
-  return { gltf, scene, root, gun, meta, gripR: marker('GripR'), gripL: marker('GripL'), vgripMount: marker('VGripMount') };
+  return { id, gltf, scene, root, gun, meta, gripR: marker('GripR'), gripL: marker('GripL'), vgripMount: marker('VGripMount') };
 }
 
 /** Analytic two-bone arm IK on the FPRig skeleton, preserving the authored elbow bend plane. */
@@ -229,6 +245,17 @@ export class FPArms {
       };
       const chain = (a) => [g(a), g(a + 1), g(a + 2)].filter(Boolean).map((b) => ({ b, q: b.quaternion.clone() }));
       this.fingers[side] = { index: chain(5), others: [...chain(9), ...chain(13), ...chain(17)], thumb: chain(20) };
+      // Correct the cloned rest rotations once. All finger motion, including
+      // releasing the carry pose, then returns to the same fitted silhouette.
+      const rest = sidearmRest[fp.id]?.[side];
+      if (rest) for (const [digit, angles] of Object.entries(rest)) {
+        const rad = Math.PI / 180;
+        this.fingers[side][digit].forEach(({ b, q }, i) => {
+          const k = i * 3;
+          q.multiply(_q.setFromEuler(new THREE.Euler(angles[k] * rad, angles[k + 1] * rad, angles[k + 2] * rad)));
+          b.quaternion.copy(q);
+        });
+      }
     }
   }
 
