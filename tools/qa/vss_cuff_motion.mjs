@@ -42,7 +42,7 @@ function check(rig, label) {
   console.log(label, faces, 'faces, max angle change', worst.toFixed(1), 'degrees');
 }
 const w = g.inventory[0], base = w.loadout;
-for (const underbarrel of [undefined, 'agrip']) {
+for (const underbarrel of [undefined, 'agrip', 'vgrip']) {
   for (const laser of [undefined, 'laser']) {
     const label = [underbarrel || 'plain', laser].filter(Boolean).join('/');
     w.setLoadout({ ...base, underbarrel, laser });
