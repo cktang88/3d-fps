@@ -610,6 +610,8 @@ text {font-family: 'DejaVu Sans',Arial,sans-serif}
 <text x="550" y="1000" fill="#eff6f0" font-size="18" font-weight="800" text-anchor="middle" >OFFICE</text>
 <path d="M152 237V277M665 410H684L694 398H734" fill="none" stroke="#bbd1d5" stroke-width="1.5" />
 <text x="184" y="226" fill="#eff6f0" font-size="16" font-weight="700" text-anchor="middle" class="place">TOWER  +4.2 m</text>
+<text x="324" y="230" fill="#eff6f0" font-size="14" font-weight="700" text-anchor="middle" class="place">WEST SIDING</text>
+<text x="800" y="230" fill="#eff6f0" font-size="14" font-weight="700" text-anchor="middle" class="place">EAST SIDING</text>
 <text x="536" y="266.8" fill="#eff6f0" font-size="14" font-weight="700" text-anchor="middle" class="place">CATWALK  +4.0 m</text>
 <text x="804" y="403.6" fill="#eff6f0" font-size="16" font-weight="700" text-anchor="middle" class="place">DOCK  +1.2 m</text>
 <text x="627.2" y="447.6" fill="#eff6f0" font-size="14" font-weight="700" text-anchor="middle" class="place">PUMP HOUSE</text>
@@ -617,6 +619,8 @@ text {font-family: 'DejaVu Sans',Arial,sans-serif}
 <text x="524" y="710" fill="#eff6f0" font-size="14" font-weight="700" text-anchor="middle" class="place">CRANE HALL</text>
 <text x="812" y="480.4" fill="#eff6f0" font-size="14" font-weight="700" text-anchor="middle" class="place">BRIDGE  +2.85 m</text>
 <text x="828" y="755.6" fill="#eff6f0" font-size="16" font-weight="700" text-anchor="middle" class="place">CONTAINERS</text>
+<text x="312" y="982" fill="#eff6f0" font-size="14" font-weight="700" text-anchor="middle" class="place">WEST ALLEY</text>
+<text x="708" y="982" fill="#eff6f0" font-size="14" font-weight="700" text-anchor="middle" class="place">EAST ALLEY</text>
 </g>
 <rect x="72" y="142" width="928" height="928" fill="none" stroke="#78949d" stroke-width="2"/>
 <text x="0" y="0" fill="#a6bdc3" font-size="17" font-weight="700" text-anchor="middle" transform="translate(43 606) rotate(-90)" class="section">WEST SPAWN</text>

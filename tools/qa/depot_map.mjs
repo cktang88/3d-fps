@@ -294,6 +294,8 @@ for (const [i, z] of [-52.5, -4.75, 48.5].entries()) {
 }
 line('M152 237V277M665 410H684L694 398H734', '#bbd1d5', 1.5);
 label(-44, -47.5, 'TOWER  +4.2 m');
+label(-26.5, -47, 'WEST SIDING', 14);
+label(33, -47, 'EAST SIDING', 14);
 label(0, -42.4, 'CATWALK  +4.0 m', 14);
 label(33.5, -25.3, 'DOCK  +1.2 m');
 label(11.4, -19.8, 'PUMP HOUSE', 14);
@@ -301,6 +303,8 @@ label(-39, 9.5, 'RUINS');
 label(-1.5, 13, 'CRANE HALL', 14);
 label(ramps[0].start[0], ramps[0].start[2] - 3, `BRIDGE  +${ramps[0].top} m`, 14);
 label(36.5, 18.7, 'CONTAINERS');
+label(-28, 47, 'WEST ALLEY', 14);
+label(21.5, 47, 'EAST ALLEY', 14);
 add('</g>');
 rect(72, 142, 928, 928, 'none', 'stroke="#78949d" stroke-width="2"');
 text(0, 0, 'WEST SPAWN', 17, dim, 700, 'middle', 'transform="translate(43 606) rotate(-90)" class="section"');
