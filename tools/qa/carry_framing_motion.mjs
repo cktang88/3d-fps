@@ -22,7 +22,19 @@ for (const [slot, id] of ids.entries()) {
   // consistent point at the forward end, independent of decorative pieces.
   const tip = rig.muzzle.getWorldPosition(new Vector3()).project(camera);
   const x = (1 + tip.x) * 50, y = (1 - tip.y) * 50;
-  assert(x > 55 && x < 63 && y > 54 && y < 69, id + ' resting silhouette drifted to ' + x + ', ' + y);
+  // A far marker alone cannot detect the rear swinging out to the edge.
+  // Extend the projected centreline to the bottom of a 16:9 gameplay frame.
+  const axis = new Vector3(0, 0, -1).applyQuaternion(rig.root.quaternion).applyMatrix4(camera.projectionMatrix);
+  const nearX = 50 * (1 + tip.x + (tip.x - axis.x) * (-1 - tip.y) / (tip.y - axis.y));
+  if (!rig.sidearm) {
+    assert(nearX > 69 && nearX < 80, id + ' projected rear at ' + nearX);
+    if (id === 'm4') {
+      const glass = rig.aim.point.clone().applyMatrix4(rig.root.matrixWorld).project(camera);
+      assert(Math.abs(glass.x - 0.30) < 0.03 && Math.abs(glass.y + 0.12) < 0.05,
+        'default upper silhouette missed the gameplay reference');
+    }
+  }
+  assert(x > 53 && x < 61 && y > 54 && y < 69, id + ' resting silhouette drifted to ' + x + ', ' + y);
   mouse(2, true);
   settle();
   assert.equal(item.adsT, 1);

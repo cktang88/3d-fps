@@ -32,9 +32,10 @@ const _k = new Array(6), _e = new THREE.Euler(), _pv = new THREE.Vector3(), _pol
 // Camera-space offsets for the relaxed pose. A shared world camera must
 // not shift just because a different model fills more of the foreground.
 const carryOffset = {
-  m4a1: [0.042, -0.019], ak74: [0.036, -0.012], scarl: [0.036, -0.021],
-  mp5a5: [0.028, -0.026], shotgun: [0.024, -0.008],
-  m24: [0.034, -0.014], awm: [0.032, -0.015], vss: [0.019, -0.005],
+  // Camera right, up, and optionally back, in metres at the authored scale.
+  m4a1: [-0.003, -0.013], ak74: [0.002, -0.013], scarl: [0.002, -0.023],
+  mp5a5: [0.006, -0.029], shotgun: [-0.002, -0.014],
+  m24: [-0.003, -0.013, 0.039], awm: [0, -0.013], vss: [-0.006, -0.003],
   p226: [0.014, 0], m1911: [0.014, 0],
 };
 
@@ -1199,11 +1200,12 @@ export class ViewModel {
       const width = this.viewCam.aspect * Math.tan((this.game.settings.viewmodelFov ?? 52) * DEG / 2);
       const room = smoothstep(clamp((width - 0.48) / 0.39, 0, 1));
       const carry = push * (1 - adsE) * (1 - sb) * (1 - smoothstep(this.reloadBlend)) ** 2 * (1 - 0.25 * this._inspectWeight);
-      // The wide VSS eyecup already touches the edge in the original
-      // narrow framing. Leave a little room for lateral animation too.
-      const side = rig.poseKey === 'vss' ? 2.05 * room - 1.05 : 0.15 + 0.85 * room;
-      rig.root.position.x += carry * offset[0] * side;
+      // Move the entire silhouette together. Keep the authored direction
+      // and tilt, including the diagonal running from the glove to the rear.
+      const inset = rig.poseKey === 'vss' ? -0.02 : 0;
+      rig.root.position.x += carry * THREE.MathUtils.lerp(inset, offset[0], room);
       rig.root.position.y += carry * offset[1] * (0.7 + 0.3 * room);
+      if (offset[2]) rig.root.position.z += carry * room * offset[2];
     }
     if (this.rise.x || this.push.x || this.drift.x) {
       const side = this.drift.x;
