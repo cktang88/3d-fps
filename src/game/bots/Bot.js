@@ -36,6 +36,9 @@ const wrapYaw = (angle) => THREE.MathUtils.euclideanModulo(angle + Math.PI, 2 * 
 
 // Reports above or below a solid floor belong to different patrols.
 const nearReport = (p, report) => Math.abs(p.y - report.y) <= 1.5 && p.distanceToSquared(report) < 15 ** 2;
+// Borrow these only for synchronous calculations. Public position getters
+// still return independent vectors, including for actors outside the bot class.
+const _center = new THREE.Vector3(), _head = new THREE.Vector3(), _look = new THREE.Vector3();
 const _sound = new THREE.Vector3();
 // The courtyard's open container is out of sight of most perimeter slots.
 const CONTROL_CONTAINER = new THREE.Vector3(-2, 0.16, 3);
@@ -112,9 +115,12 @@ export class Bot {
     this.weapon.laserOn = false;
   }
 
-  get center() { return new THREE.Vector3(this.position.x, this.position.y + 1.1 - this.crouch * 0.35 + this.jumpY, this.position.z); }
-  get head() { return new THREE.Vector3(this.position.x, this.position.y + 1.62 - this.crouch * 0.5 + this.jumpY, this.position.z); }
-  get eye() { return new THREE.Vector3(this.position.x, this.position.y + 1.55 - this.crouch * 0.5 + this.jumpY, this.position.z); }
+  get center() { return this._centerAt(new THREE.Vector3()); }
+  _centerAt(out) { return out.set(this.position.x, this.position.y + 1.1 - this.crouch * 0.35 + this.jumpY, this.position.z); }
+  get head() { return this._headAt(new THREE.Vector3()); }
+  _headAt(out) { return out.set(this.position.x, this.position.y + 1.62 - this.crouch * 0.5 + this.jumpY, this.position.z); }
+  get eye() { return this._eyeAt(new THREE.Vector3()); }
+  _eyeAt(out) { return out.set(this.position.x, this.position.y + 1.55 - this.crouch * 0.5 + this.jumpY, this.position.z); }
 
   getHitboxes() { return this.model ? this.model.hitboxes(this) : []; }
 
@@ -172,12 +178,13 @@ export class Bot {
   // ---------------- Perception ----------------
   perceive(dt) {
     const g = this.game;
-    const eye = _e.copy(this.eye);
+    const eye = this._eyeAt(_e);
     const fwd = _w.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     for (const a of g.actors) {
       if (a === this || !a.alive) continue;
       if (g.mode.teams && a.team === this.team) continue;
-      const toA = a.center.sub(eye);
+      const center = a instanceof Bot ? a._centerAt(_center) : a.center;
+      const toA = _v.subVectors(center, eye);
       const dist = toA.length();
       if (dist > 90 && !this.memory.has(a)) continue;
       toA.divideScalar(dist || 1);
@@ -188,7 +195,8 @@ export class Bot {
       let rec = this.memory.get(a);
       let visible = false;
       if (dist <= 90 && (inFov || inPeriph || dist < 3)) {
-        visible = g.physics.lineOfSight(eye, a.head) || g.physics.lineOfSight(eye, a.center);
+        const head = a instanceof Bot ? a._headAt(_head) : a.head;
+        visible = g.physics.lineOfSight(eye, head) || g.physics.lineOfSight(eye, center);
       }
       if (visible) {
         if (!rec) { rec = this._newRec(a.position); this.memory.set(a, rec); }
@@ -1054,10 +1062,10 @@ export class Bot {
 
     const g = this.game;
     const rec = this.target ? this.memory.get(this.target) : null;
+    const eye = this._eyeAt(_e);
     // A cached sighting can go stale between the staggered perception ticks.
     // Recheck only the selected contact while tracking a moving player.
     if (rec?.visible && rec.spotted && rec.lastTime < g.time && this.target.alive) {
-      const eye = this.eye;
       if (!g.physics.lineOfSight(eye, this.target.head) && !g.physics.lineOfSight(eye, this.target.center)) {
         this._loseSight(this.target, rec);
       }
@@ -1105,7 +1113,7 @@ export class Bot {
           if (!this.holdUntil) this.holdUntil = g.time + rand(2, 4);
           desiredVel = STOP;
           // Face out across this sector of the circle while waiting.
-          lookAt = this.eye.add(_w.subVectors(this.moveTarget, control.center).setY(0));
+          lookAt = _look.copy(eye).add(_w.subVectors(this.moveTarget, control.center).setY(0));
         }
         break;
       }
@@ -1198,7 +1206,7 @@ export class Bot {
         if (desiredVel && desiredVel.lengthSq() > 1) e *= 1.4;
         if (g.time - this.lastHitTime < 0.4) e *= 1.3;
         e *= 1 + this.suppression;
-        const dist = tgtPt.distanceTo(this.eye);
+        const dist = tgtPt.distanceTo(eye);
         const r = Math.tan(e * DEG * (1 + Math.max(0, dist - 18) / 22)) * dist; // humans get much worse past ~20 m
         // Early in a track the error sits on a ring (shots go wide, not randomly through centre mass);
         // it fills in as the bot settles. Vertical error is smaller (humans track height well).
@@ -1210,7 +1218,7 @@ export class Bot {
       this.aimErr.lerp(this.aimErrT, 1 - Math.exp(-dt * 7));
       lookAt = tgtPt.add(this.aimErr);
       // Fire when aim is close enough.
-      const dir = lookAt.clone().sub(this.eye).normalize();
+      const dir = _f.subVectors(lookAt, eye).normalize();
       const fy = Math.atan2(-dir.x, -dir.z), fp = Math.asin(clamp(dir.y, -1, 1));
       const yawErr = Math.abs(((fy - this.aimYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
       const pitchErr = Math.abs(fp - this.aimPitch);
@@ -1234,9 +1242,9 @@ export class Bot {
     }
     // Follow the same filtered movement as the pose. Individual avoidance corrections
     // can alternate sides frame to frame, especially as the crowd comes to a stop.
-    if (!lookAt && this.velocity.lengthSq() > 0.5 * 0.5) lookAt = this.eye.add(this.velocity);
+    if (!lookAt && this.velocity.lengthSq() > 0.5 * 0.5) lookAt = _look.copy(eye).add(this.velocity);
     if (lookAt) {
-      const dir = alert && cue.kind !== 'sound' ? cue.bearing : lookAt.clone().sub(this.eye);
+      const dir = alert && cue.kind !== 'sound' ? cue.bearing : _f.subVectors(lookAt, eye);
       const ty = Math.atan2(-dir.x, -dir.z);
       const tp = Math.atan2(dir.y, Math.hypot(dir.x, dir.z));
       const maxTurn = this.diff.turn * DEG * dt;
