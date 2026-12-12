@@ -831,7 +831,6 @@ export class Character {
     this.hitAction.setEffectiveWeight(0);
     this.deathAction = this.mixer.clipAction(tpl.death);
     this.deathAction.setLoop(THREE.LoopOnce, 1); this.deathAction.clampWhenFinished = true;
-    this.downedAction = this.mixer.clipAction(tpl.downed);
     this.toppleLoAction = this.mixer.clipAction(tpl.toppleLo);
     this.toppleUpAction = this.mixer.clipAction(tpl.toppleUp);
     this.toppleUpAction.setLoop(THREE.LoopOnce, 1); this.toppleUpAction.clampWhenFinished = true;
@@ -879,6 +878,11 @@ export class Character {
     this._hb = null;
     this._frame = 0;
   }
+
+  // Only a forced legacy fall uses this pose. Normal clip and forward
+  // topple deaths keep all their tracks bound before the match starts.
+  get downedAction() { return this._downedAction ??= this.mixer.clipAction(this.tpl.downed); }
+  set downedAction(action) { this._downedAction = action; }
 
   _addArmbands(mat) {
     const geo = new THREE.CylinderGeometry(1, 1, 1, 14, 1, true);

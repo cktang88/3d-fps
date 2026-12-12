@@ -240,6 +240,21 @@ test('bot detail follows each camera before collection, sharing poses and the me
     draw(true);
   });
 
+  await t.test('normal falls are ready on spawn and only a forced legacy pose binds downed', t => {
+    const actor = tpl.instance(1);
+    const calls = t.mock.method(actor.mixer, 'clipAction').mock;
+    for (const mode of ['clip', 'topple', 'downed']) {
+      actor.onSpawn(bot);
+      actor.playUpper('reload');
+      actor.forceDeathMode = mode;
+      actor._startDeath(bot);
+      assert.equal(calls.callCount(), mode === 'downed' ? 1 : 0);
+    }
+    assert.equal(actor.dying.poses[0], actor.downedAction);
+    assert.equal(actor.downedAction, actor.mixer.existingAction(tpl.downed));
+    assert.equal(calls.callCount(), 1);
+  });
+
   await t.test('faded bot layers skip track evaluation and reactivate on the next crouch', t => {
     const actor = tpl.instance(0), stance = { crouch: 1 };
     actor._animate(1 / 60, stance, 0);
