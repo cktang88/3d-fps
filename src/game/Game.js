@@ -180,7 +180,7 @@ export class Game {
       // An automatic feature override can disable shadows after rig creation.
       vmSun.castShadow = this.viewmodel.vmShadowOn ?? shadows;
       flash.initTextures(rr);
-      await Promise.all([rr.compileAsync(R.scene, R.camera), warmView()]);
+      await Promise.all([rr.compileAsync(R.scene, R.camera), warmView(), R.compileGodRays()]);
       // In deep shade the view pass skips its shadow map. That changes the
       // program keys. Wait for the sunlit programs before reusing materials.
       if (vmSun.castShadow) {

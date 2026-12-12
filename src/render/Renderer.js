@@ -604,6 +604,20 @@ export class Renderer {
     rt.dispose();
   }
 
+  /** Called with the HDR target bound while the scene shaders compile. */
+  compileGodRays() {
+    const rays = this.godRays;
+    if (rays._active === false) return;
+    // The sun proxy and fullscreen passes run only when the sun enters the viewport.
+    // Share their materials in an unlit scene without drawing or reparenting the proxy.
+    const { copyPass, blurPass } = rays;
+    const materials = [copyPass.fullscreenMaterial, rays.godRaysMaterial];
+    if (blurPass.enabled) materials.push(blurPass.blurMaterial, blurPass.copyMaterial);
+    const scene = new THREE.Scene();
+    scene.add(rays.lightSource.clone(false), new THREE.Mesh(copyPass.screen.geometry, materials));
+    return this.renderer.compileAsync(scene, this.camera);
+  }
+
   setDamage(amount) { this.damagePulse = Math.min(1, this.damagePulse + amount); }
 
   _updateSun() {
