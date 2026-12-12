@@ -89,6 +89,13 @@ for (const [slot, reduced] of [[0, false], [2, false], [1, false], [0, true]]) {
   mouse(2, true);
   for (let i = 0; i < 90; i++) g.update(1 / 60);
   const glass = view.rig.aim.glass;
+  if (glass) {
+    const shader = { fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+    glass.material.onBeforeCompile(shader);
+    assert.match(shader.fragmentShader, /totalEmissiveRadiance \*= lowerGlass\(/);
+    assert.match(shader.fragmentShader, /^\s*#define STANDARD/m, 'GLSL directives must start a new line');
+    assert.ok('USE_UV' in glass.material.defines);
+  }
   const glow = () => glass ? glass.material.emissive.r : view.scopeLensMat.uniforms.spill.value;
   assert.equal(glow(), 0);
   view.onFire();

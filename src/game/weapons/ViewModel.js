@@ -764,7 +764,7 @@ export class ViewModel {
       }));
       lens.material.defines.USE_UV = '';
       lens.material.onBeforeCompile = shader => {
-        shader.fragmentShader = lowerGlass + shader.fragmentShader.replace('#include <emissivemap_fragment>',
+        shader.fragmentShader = lowerGlass + '\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>',
           'totalEmissiveRadiance *= lowerGlass(vUv * 2.0 - 1.0);');
       };
       lens.position.copy(frontAp.position);
