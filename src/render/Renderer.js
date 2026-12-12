@@ -96,7 +96,7 @@ class LensEffect extends Effect {
           float streak = exp(-abs(d.y) * 90.0) * exp(-abs(d.x) * 3.0) * 0.12;
           // Faint ghost opposite the sun.
           vec2 g = (uv - (1.0 - sunUV)) * vec2(aspect, 1.0);
-          float ghost = smoothstep(0.07, 0.0, abs(length(g) - 0.05)) * 0.02;
+          float ghost = (1.0 - smoothstep(0.0, 0.07, abs(length(g) - 0.05))) * 0.02;
           col += sunColor * vis * (glow + streak + ghost + dirt * exp(-r * 1.6) * 0.22);
         }
         outputColor = vec4(col, inputColor.a);
@@ -173,6 +173,8 @@ export const QUALITY_PRESETS = [
 ];
 /** Pixel-ratio cap per quality. With FSR on it caps the *internal* ratio (the expensive part); the output is native. */
 const PR_CAP = [0.75, 1, 1.5, 2];
+const SUN_RADIUS = 18;
+const SUN_DISTANCE = 900;
 
 /** Adaptive quality: cumulative step-downs, in order (src/render/Adaptive.js). */
 export const ADAPTIVE_STEPS = [
@@ -196,12 +198,85 @@ export const UPSCALING = { off: 1, quality: 0.77, balanced: 0.67, performance: 0
   else console.info('[render] PCF-lite patch skipped (three shadow chunk changed)');
 }
 
+// FastRender's skipDarkLights (js/three-programs.js) checks the uniform RGB before doing any light math.
+// Three multiplies color by intensity, so dark pool slots can turn on without changing programs.
+// In r186 attenuation is zero at and beyond a positive cutoff. A distance of zero means unlimited.
+{
+  const k = 'lights_fragment_begin', src = THREE.ShaderChunk[k];
+  const point = /(getPointLightInfo\( pointLight, geometryPosition, directLight \);\s+#if[^#]+#endif\s+)(RE_Direct\( directLight,[^;\n]+;)/;
+  if (point.test(src)) THREE.ShaderChunk[k] = src.replace(point, `if ( pointLight.color != vec3( 0.0 ) ) {
+      vec3 toLight = pointLight.position - geometryPosition;
+      if ( pointLight.distance <= 0.0 || dot( toLight, toLight ) <= pointLight.distance * pointLight.distance ) {
+        $1#ifdef STANDARD
+        if ( directLight.visible )
+        #endif
+        $2
+      }
+    }`);
+  else console.info('[render] Point-light patch skipped (three lighting chunk changed)');
+}
+
+/**
+ * Fill the viewmodel's depth buffer from the composer's world-depth copy before drawing the
+ * first-person meshes. Both the internal pass and FSR's output-res path draw this same scene.
+ */
+class ViewModelPass extends RenderPass {
+  constructor(scene, camera) {
+    super(scene, camera);
+    this.clearPass.setClearFlags(false, true, false);
+    this.ignoreBackground = true;
+    this.skipShadowMapUpdate = true;
+    this.needsDepthTexture = true;
+    this.needsDepthBlit = false; // Keep the world copy. No later pass needs the model's depth.
+
+    // Pass supplies the shared fullscreen triangle. Normalized UVs also cover a larger FSR target.
+    this.fullscreenMaterial = new THREE.ShaderMaterial({
+      colorWrite: false, depthFunc: THREE.AlwaysDepth, depthWrite: true,
+      uniforms: { worldDepth: { value: null }, depthMap: { value: new THREE.Vector3() } },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = vec4(position.xy, 0.0, 1.0);
+        }`,
+      fragmentShader: /* glsl */`
+        varying vec2 vUv;
+        uniform highp sampler2D worldDepth;
+        uniform vec3 depthMap;
+        void main() {
+          float d = texture2D(worldDepth, vUv).r;
+          gl_FragDepth = clamp(d * depthMap.x + depthMap.y, depthMap.z, 1.0);
+          gl_FragColor = vec4(0.0);
+        }`,
+    });
+    this.screen.renderOrder = -1000;
+    this.screen.visible = false;
+  }
+
+  getDepthTexture() { return this.fullscreenMaterial.uniforms.worldDepth.value; }
+  setDepthTexture(texture) { this.fullscreenMaterial.uniforms.worldDepth.value = texture; }
+
+  prepareDepth(world) {
+    // For forward distance z, perspective depth = A * (1 - near / z), A = far / (far - near).
+    // Only the depth range changes here. The two independent FOVs and framing stay intact.
+    const view = this.camera;
+    const aw = world.far / (world.far - world.near), av = view.far / (view.far - view.near);
+    const scale = (av * view.near) / (aw * world.near);
+    // Reserve a short foreground band for the gloves and centered optics. Otherwise close
+    // cover can split a sleeve from its hand or leave a floating reticle.
+    const foreground = 0.56;
+    this.fullscreenMaterial.uniforms.depthMap.value.set(scale, av - aw * scale, av * (1 - view.near / foreground));
+    this.screen.visible = !!this.getDepthTexture();
+  }
+}
+
 /**
  * Owns the WebGL renderer + post stack.
  * Pipeline (all at the internal resolution): world RenderPass -> N8AO -> [HDR] god rays + bloom + lens (need world
- *   depth) -> viewmodel RenderPass (depth cleared, own FOV) -> [tonemap] ACES + grade + vignette + CA + grain -> SMAA
+ *   depth) -> viewmodel RenderPass (world depth, own FOV) -> [tonemap] ACES + grade + vignette + CA + optional grain -> SMAA
  *   -> CAS (upscaling Off only) -> FSR 1 (EASU to the output size + RCAS; render/Fsr.js) -> canvas.
  * With upscaling Off and no dynamic-res drop, internal == output and the FSR pass is skipped entirely.
+ * Grain is available when the FSR pass is skipped.
  * Effects are motivated & subtle; each can be toggled via settings: fxBloom, fxGodRays, fxLens, fxCA, fxGrain.
  */
 export class Renderer {
@@ -221,7 +296,7 @@ export class Renderer {
     this.camera = new THREE.PerspectiveCamera(80, 1, 0.05, 1500);
     this.scene.add(this.camera);
 
-    // Viewmodel lives in its own scene so it never clips into walls and has its own FOV.
+    // Independent first-person FOV and near plane, including during zoom transitions.
     this.viewScene = new THREE.Scene();
     this.viewCamera = new THREE.PerspectiveCamera(58, 1, 0.01, 10);
     this.viewScene.add(this.viewCamera);
@@ -238,10 +313,7 @@ export class Renderer {
     this.aoPass.setQualityMode('Medium');
     this.composer.addPass(this.aoPass);
 
-    this.viewPass = new RenderPass(this.viewScene, this.viewCamera);
-    this.viewPass.clearPass.setClearFlags(false, true, false);
-    this.viewPass.ignoreBackground = true;
-    this.viewPass.skipShadowMapUpdate = true;
+    this.viewPass = new ViewModelPass(this.viewScene, this.viewCamera);
 
     // ---- HDR stage
     this.bloom = new BloomEffect({
@@ -250,7 +322,7 @@ export class Renderer {
     });
     // Sun proxy for god rays (never added to the visible scene; positioned at "infinity" each frame).
     this.sunSource = new THREE.Mesh(
-      new THREE.SphereGeometry(18, 16, 8),
+      new THREE.SphereGeometry(SUN_RADIUS, 16, 8),
       new THREE.MeshBasicMaterial({ color: 0xffc890, transparent: true, depthWrite: false, fog: false }),
     );
     this.sunDir = null;
@@ -258,6 +330,7 @@ export class Renderer {
       resolutionScale: 0.5, kernelSize: KernelSize.SMALL, density: 0.94, decay: 0.93, weight: 0.18, exposure: 0.45,
       samples: 48, clampMax: 1.0, blur: true,
     });
+    this.godRays.blendMode.opacity.value = 0;
     this.lens = new LensEffect(this.bloom, lensDirtTexture());
     this.hdrPass = new EffectPass(this.camera, this.godRays, this.bloom, this.lens);
 
@@ -268,6 +341,7 @@ export class Renderer {
     this.vignette = new VignetteEffect({ offset: 0.38, darkness: 0.32 });
     this.noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
     this.noise.blendMode.opacity.value = 0.02;
+    this.noise._blendOn = this.noise.blendMode.blendFunction;
     this.gradePass = new EffectPass(this.camera, this.toneMap, this.grade, this.vignette, this.chroma, this.noise);
     this.smaa = new SMAAEffect({ preset: SMAAPreset.HIGH });
     this.aaPass = new EffectPass(this.camera, this.smaa);
@@ -275,8 +349,7 @@ export class Renderer {
     this.sharpenPass = new EffectPass(this.camera, this.sharpen);
     this.fsrPass = new FsrPass();
 
-    // HDR effects that read scene depth (god rays, sun-glare occlusion) must run BEFORE the viewmodel pass,
-    // which clears depth — otherwise the sun "shines through" walls and ceilings.
+    // Keep HDR effects on the world alone, before overlaying the first-person scene.
     this.composer.addPass(this.hdrPass);
     this.composer.addPass(this.viewPass);
     this.composer.addPass(this.gradePass);
@@ -285,13 +358,12 @@ export class Renderer {
     this.composer.addPass(this.fsrPass);
     this.composer.autoRenderToScreen = false; // routed by _route(): the last *enabled* pass draws to the canvas
 
-    // Effects whose blend is "off" still ran their internal passes every frame (postprocessing calls
-    // effect.update() for every effect regardless of opacity): Low paid for god rays + the bloom mip chain.
-    // _setEffectActive() SKIPs the blend and the update.
+    // Postprocessing calls effect.update() even for skipped blends. Keep subpasses idle when settings
+    // disable an effect or the sun's viewport fade reaches zero.
     for (const e of [this.godRays, this.bloom, this.lens]) {
       const u = e.update.bind(e);
       e._blendOn = e.blendMode.blendFunction;
-      e.update = (...a) => { if (e._active !== false) u(...a); };
+      e.update = (...a) => { if (e._active !== false && e.blendMode.opacity.value > 0) u(...a); };
     }
 
     // GPU timing per pass (EXT_disjoint_timer_query_webgl2; off unless gpuTimer.enabled).
@@ -389,11 +461,10 @@ export class Renderer {
     this._setEffectActive(this.bloom, bloomOn);
     if (bloomOn && this.bloom.mipmapBlurPass.levels !== f.bloomLevels) this.bloom.mipmapBlurPass.levels = f.bloomLevels;
     this._setEffectActive(this.godRays, f.godRays > 0 && on('fxGodRays'));
-    if (f.godRays > 0) this.godRays.samples = f.godRays;
+    if (f.godRays > 0 && this.godRays.samples !== f.godRays) this.godRays.samples = f.godRays;
     this.lensOn = on('fxLens') && f.lens !== false;
     this._setEffectActive(this.lens, this.lensOn || bloomOn);
     this.caOn = on('fxCA');
-    this.noise.blendMode.opacity.value = on('fxGrain') ? 0.02 : 0;
     this.aaPass.enabled = f.smaa !== false;
     uploadRing.enabled = f.uploadRing === true; // opt-in until verified on Metal (benchmark A/B step turns it on)
     const r = this.renderer;
@@ -460,6 +531,8 @@ export class Renderer {
     fsr.upscale = upscale;
     fsr.rcas = fsrOn;
     fsr.enabled = fsrOn || upscale;
+    // EASU and RCAS work on the clean image. Grain at internal resolution would be enlarged or sharpened.
+    this._setEffectActive(this.noise, s.fxGrain !== false && !fsr.enabled);
     // CAS only with upscaling Off (RCAS replaces it); sharper while dynamic resolution has dropped.
     this.sharpenPass.enabled = !fsrOn && (s.sharpness ?? 0.8) > 0 && s.sharpen !== false;
     this.sharpen.uniforms.get('sharpness').value = Math.min(1, (this._casBase ?? 0.55) + (1 - eff) * 0.9);
@@ -502,16 +575,30 @@ export class Renderer {
 
   _updateSun() {
     const cam = this.camera, lu = this.lens.uniforms;
-    if (!this.sunDir) { lu.get('sunOn').value = 0; return; }
-    cam.updateMatrixWorld();
-    this.sunSource.position.copy(cam.position).addScaledVector(this.sunDir, 900);
-    this.sunSource.updateMatrixWorld();
-    const v = this._v.copy(this.sunSource.position).project(cam);
-    const facing = cam.getWorldDirection(new THREE.Vector3()).dot(this.sunDir);
-    const onScreen = v.z < 1 && Math.abs(v.x) < 1.3 && Math.abs(v.y) < 1.3 && facing > 0;
-    lu.get('sunUV').value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
-    lu.get('sunOn').value = onScreen && this.lensOn ? THREE.MathUtils.smoothstep(facing, 0.4, 0.9) : 0;
+    const rayOpacity = this.godRays.blendMode.opacity, sunOn = lu.get('sunOn');
+    rayOpacity.value = sunOn.value = 0;
     lu.get('dirtK').value = this.lensOn && this.bloom._active !== false ? 0.55 : 0;
+    const raysOn = this.godRays._active !== false;
+    if (!this.sunDir || (!raysOn && !this.lensOn)) return;
+
+    const facing = cam.getWorldDirection(this._v).dot(this.sunDir);
+    if (facing <= 0) return;
+    this.sunSource.position.setFromMatrixPosition(cam.matrixWorld).addScaledVector(this.sunDir, SUN_DISTANCE);
+    const v = this._v.copy(this.sunSource.position).project(cam);
+    if (v.z < -1 || v.z >= 1) return;
+
+    // Pad the viewport by the sun proxy's projected radius, including at high scope magnification.
+    const projection = cam.projectionMatrix.elements;
+    const pad = (1 + Math.max(projection[0], projection[5])) * SUN_RADIUS / (SUN_DISTANCE * facing);
+    const edge = Math.max(Math.abs(v.x), Math.abs(v.y));
+    const fade = 1 - THREE.MathUtils.smoothstep(edge, 1 + pad, 1.2 + pad);
+    if (fade <= 0) return;
+    if (raysOn) {
+      rayOpacity.value = fade;
+      this.sunSource.updateMatrixWorld();
+    }
+    lu.get('sunUV').value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
+    if (this.lensOn) sunOn.value = fade * THREE.MathUtils.smoothstep(facing, 0.4, 0.9);
   }
 
   /**
@@ -583,7 +670,9 @@ export class Renderer {
     const sm = this.renderer.shadowMap;
     sm.autoUpdate = !!window.__perfLegacy; // QA A/B switch (docs/PERF.md)
     sm.needsUpdate = true;
-    this.composer.render(dt);
+    // The model-only shadow render outside the composer has no current world depth.
+    this.viewPass.prepareDepth(this.camera);
+    try { this.composer.render(dt); } finally { this.viewPass.screen.visible = false; }
     this.gpuTimer.endFrame();
   }
 }
