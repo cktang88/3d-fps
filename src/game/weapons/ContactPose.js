@@ -19,6 +19,7 @@ const KEYS = {
     thumb: [-58.6, 68.7, -126.8, 139, 65.2, 177.1, 134.9, 68.9, 136.3],
     sweep: 146, lift: 127, drop: 108, over: true, spread: 0.48,
     shoulder: [-0.035, 0.236, -0.167], pole: [-0.85, 0.05, -0.34],
+    presentation: new Vector3(-0.045, -0.03, 0.035),
   },
   mp5: {
     wrist: [-59.3, -58.3, 116.5, 18.8, 3.1, -6.1],
@@ -90,6 +91,9 @@ export function alignContact(rig, p, q, reach, pull, back, travel, fade = 0) {
       // resting grip. The extra drop peaks about 50 mm below the return arc.
       p.y -= mm * 1750 * k * back ** 12;
     }
+    // Move the high reach and its prop together so the sleeve clears
+    // the left edge without pulling the fingertips off the mesh.
+    if (key.presentation) rig.root.position.addScaledVector(key.presentation, k * (1 - fade));
     // Lower the full presentation as the raised glove crosses the top edge.
     rig.root.position.y -= 0.001 * (key.lift * 0.48 * arc + 42 * k) * (1 - fade);
   } else if (rig.vgripCarry && back) {

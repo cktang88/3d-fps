@@ -21,6 +21,7 @@ let count = 0, bend = 0, deviation = 0, elbowFlex = 0, gap = 0;
 for (const [slot, id] of ids.entries()) {
   const w = equip(slot), fp = view.rig.fp;
   g.fpcam.resetForSpawn();
+  let peak = -Infinity;
   function replay(frames, turning = false) {
     for (let i = 0; i < frames; i++) {
       if (turning) move(24, -6);
@@ -38,6 +39,8 @@ for (const [slot, id] of ids.entries()) {
         deviation = Math.max(deviation, Math.abs(Math.asin(across.dot(fore))) * degrees);
         assert(gap < 0.0001 && bend < 50 && deviation < 23, label + ' wrist lost alignment');
         if (id === 'rpk' && w.state === 'reload') {
+          assert(Math.abs(camera.fov - 70) < 0.01, 'high reach missed the wide setting');
+          if (side === 'L') peak = Math.max(peak, glove.clone().project(camera).y);
           const length = ik.rest.find(r => r.b === ik.fo).p.length();
           assert(Math.abs(ik.fo.position.length() / length - 1) < 0.10, label + ' stretched the sleeve');
         }
@@ -61,7 +64,9 @@ for (const [slot, id] of ids.entries()) {
   w.ammo = 0;
   tap('KeyR'); replay(1);
   assert.equal(w.state, 'reload');
-  replay(Math.ceil(60 * w.stateDur));
+  for (let i = 0; i < 600 && w.state === 'reload'; i++) replay(1);
+  assert.notEqual(w.state, 'reload', id + ' animation did not finish');
+  if (id === 'rpk') assert(peak > 0.25 && peak < 1, 'missing high reach ' + peak);
   g.settings.viewmodelFov = 52;
 }
 console.log(count, 'poses. Peak wrist bend', bend.toFixed(1), 'degrees, lateral', deviation.toFixed(1),
