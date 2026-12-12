@@ -73,6 +73,6 @@ check('after transfer');
 // A different slot has its own curl. Verify the cached pose on return.
 equip(1); advance(60);
 equip(0); advance(60);
-assert.equal(view.rig, rig);
+assert.ok(view.rig === rig, 'returning to the first slot rebuilt its rig');
 check('re-equipped');
 console.log(samples, 'poses, peak fingertip gap', maxGap.toFixed(2), 'mm');

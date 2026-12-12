@@ -13,6 +13,8 @@ const { Menu } = await import('../../src/ui/Menu.js');
 const { runBenchmark } = await import('../../src/render/Benchmark.js');
 hooks.deregister();
 
+// A missed advance of the mock clock would otherwise leave a pending launch forever.
+const deadline = { timeout: 5000 };
 const flush = () => new Promise(setImmediate);
 function fixture() {
   const win = new EventTarget(), canvas = new EventTarget();
@@ -44,7 +46,7 @@ function fixture() {
   return { win, game, menu, waiting, starts, status, listeners };
 }
 
-test('Escape, backgrounding and a deadline release Play without launching a stale round', async t => {
+test('Escape, backgrounding and a deadline release Play without launching a stale round', deadline, async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   for (const reason of ['escape', 'unlock', 'queued unlock', 'hidden', 'pagehide', 'timeout']) {
     const { win, game, menu, waiting, starts, status, listeners } = fixture();
@@ -84,7 +86,7 @@ test('Escape, backgrounding and a deadline release Play without launching a stal
   }
 });
 
-test('one deadline covers both model preparation and an in-flight selection', async t => {
+test('one deadline covers both model preparation and an in-flight selection', deadline, async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { game, waiting, starts } = fixture();
   const selection = Promise.withResolvers();
@@ -105,7 +107,7 @@ test('one deadline covers both model preparation and an in-flight selection', as
   assert.deepEqual(starts, ['control']);
 });
 
-test('failed background preparation can be retried on the first Play', async t => {
+test('failed background preparation can be retried on the first Play', deadline, async t => {
   const { game, menu, waiting, starts } = fixture();
   const warnings = t.mock.method(console, 'warn', () => {});
   let tries = 0;
@@ -119,7 +121,7 @@ test('failed background preparation can be retried on the first Play', async t =
   assert.deepEqual(starts, ['ffa']);
 });
 
-test('hiding a benchmark while waiting for models cancels the launch and restores the menu', async () => {
+test('hiding a benchmark while waiting for models cancels the launch and restores the menu', deadline, async () => {
   const { game, waiting, starts, listeners } = fixture();
   const before = listeners();
   document.getElementById = () => ({ querySelector: () => ({}) });

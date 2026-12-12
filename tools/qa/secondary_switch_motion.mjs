@@ -17,12 +17,12 @@ g.audio.click = (name) => { if (name === 'equip') equips++; };
 
 function checkPrepared() {
   assert.equal(g.slot, 0);
-  assert.equal(g.currentWeapon, g.inventory[0]);
-  assert.equal(view.rig.weapon, g.currentWeapon);
-  assert.equal(view.rig.root.parent, view.holder);
+  assert.ok(g.currentWeapon === g.inventory[0], 'primary slot is not equipped');
+  assert.ok(view.rig.weapon === g.currentWeapon, 'rig no longer matches the equipped slot');
+  assert.ok(view.rig.root.parent === view.holder, 'active rig detached from the viewmodel');
   const spare = [...view.rigs.values()].find(rig => rig.weapon === g.inventory[1]);
   assert(spare, 'secondary rig was deferred until the first live switch');
-  assert.equal(spare.root.parent, null, 'inactive rig attached to the scene');
+  assert.ok(spare.root.parent === null, 'inactive rig attached to the scene');
   assert.equal(view.rigs.size, 2, 'only the selected pair should be cached');
   return spare;
 }
@@ -35,8 +35,8 @@ for (let i = 0; i < 60; i++) g.update(1 / 60);
 tap('Digit2');
 for (let i = 0; i < 11; i++) g.update(1 / 60);
 assert.equal(g.slot, 1);
-assert.equal(view.rig, prepared, 'slot switch rebuilt the rig');
-assert.equal(view.rig.root.parent, view.holder);
+assert.ok(view.rig === prepared, 'slot switch rebuilt the rig');
+assert.ok(view.rig.root.parent === view.holder, 'active rig detached from the viewmodel');
 assert.equal(equips, 2);
 assert.ok(prepared.root.visible, 'the live slot changed without presenting its first pose');
 
@@ -45,7 +45,7 @@ g.paused = true;
 g.match.state = 'live';
 loadout.secondary = 'm1911';
 await g.applyLoadoutChange();
-assert.equal(prepared.aim.reticle.parent, null, 'old reticle left on the camera');
+assert.ok(prepared.aim.reticle.parent === null, 'old reticle left on the camera');
 assert.equal(checkPrepared().weapon.id, 'm1911');
 window.__qaSkipRender = false;
 g.renderer.renderer.info.reset = () => {};

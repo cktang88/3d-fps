@@ -126,8 +126,8 @@ test('rematches release both bot rigs and loose props while keeping shared asset
     match.start('tdm');
     for (const resource of owned) assert.equal(releases.get(resource), 1, resource.type + ' disposal count');
     for (const resource of shared) assert(!releases.has(resource), 'disposed a shared ' + resource.type);
-    for (const object of detached) assert.equal(object.parent, null, 'stale model or loose prop');
+    for (const object of detached) assert.ok(object.parent === null, 'stale model or loose prop');
     assert.equal(scene.children.length, sceneSize);
-    assert.notEqual(g.bots[0], bot);
+    assert.ok(g.bots[0] !== bot, 'rematch retained a bot from the old roster');
   }
 });

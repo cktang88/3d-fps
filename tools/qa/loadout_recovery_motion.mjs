@@ -42,8 +42,8 @@ assert.equal(pending[0].key, 'fp_' + WEAPONS.ak.model);
 pending[0].resolve(null);
 assert.equal(await failed, false);
 assert.equal(attempts, 1);
-assert.equal(g.viewmodel.rig, original);
-assert.equal(g.currentWeapon, original.weapon);
+assert.ok(g.viewmodel.rig === original, 'failed selection replaced the active rig');
+assert.ok(g.currentWeapon === original.weapon, 'failed selection replaced the current weapon');
 
 // Clicking again retries. Two selections while loading share a request,
 // and only the most recent selection may build the new pair.
@@ -62,7 +62,7 @@ const active = g.viewmodel.rig;
 assert.equal(await cached, true);
 pending[2].resolve(scar);
 assert.equal(await late, false);
-assert.equal(g.viewmodel.rig, active);
+assert.ok(g.viewmodel.rig === active, 'late download replaced the cached selection');
 assert.equal(await select('scar'), true);
 assert.equal(g.currentWeapon.id, 'scar');
 assert.equal(pending.length, 3);

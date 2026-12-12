@@ -44,7 +44,8 @@ test('all bot loadouts reuse prepared geometry and the first respawn reuses its 
   assert.equal(g._prepareRigs(), loading, 'preparation restarted after Play');
   assert.equal(loads, 1);
   const active = bot.model, spare = bot.spareModel;
-  assert.equal(active.model.getObjectByName('shadowProxy').geometry, spare.model.getObjectByName('shadowProxy').geometry);
+  const shadow = model => model.model.getObjectByName('shadowProxy').geometry;
+  assert.ok(shadow(active) === shadow(spare), 'spare body duplicated shadow geometry');
   assert.ok(!spare.root.parent, 'detached spare should skip world traversal');
   assert.equal(spare.root.visible, false);
   const prepared = lodStats.n;
@@ -55,12 +56,12 @@ test('all bot loadouts reuse prepared geometry and the first respawn reuses its 
       assert.equal(lodStats.n, prepared, weapon.id + ' built geometry at first use');
     }
   }
-  assert.notEqual(active.weaponObj, spare.weaponObj);
+  assert.ok(active.weaponObj !== spare.weaponObj, 'active and spare models share a prop instance');
   active.deadTime = 1;
   active.root.visible = true;
   bot.spawn(new Vector3(), 0);
-  assert.equal(bot.corpse, active);
-  assert.equal(bot.model, spare);
+  assert.ok(bot.corpse === active, 'respawn discarded the previous body');
+  assert.ok(bot.model === spare, 'respawn rebuilt the spare body');
   assert.ok(spare.root.parent === g.renderer.scene, 'respawn did not attach the prepared body');
   assert.equal(bot.model.root.visible, true);
   assert.equal(lodStats.n, prepared);
