@@ -293,6 +293,20 @@ export class Player {
     this.pitch = clamp(this.pitch, -89 * DEG, 89 * DEG);
   }
 
+  // Called only on Retry if the camera or its input became non-finite.
+  repairViewMotion() {
+    for (const key of ['yaw', 'pitch', 'stepCycle', 'stepOffset']) {
+      if (!Number.isFinite(this[key])) this[key] = 0;
+    }
+    if (!Number.isFinite(this.velocity.lengthSq())) this.velocity.setScalar(0);
+    const lean = this.leanSpring, height = this.eyeHeight;
+    if (![this.lean, this.leanShift.lengthSq(), lean.x, lean.v, lean.target].every(Number.isFinite)) this._resetLean();
+    if (![height.x, height.v, height.target].every(Number.isFinite)) {
+      height.x = height.target = this.prone ? MOVE.eyeProne : this.crouching ? MOVE.eyeCrouch : MOVE.eyeStand;
+      height.v = 0;
+    }
+  }
+
   /** Main movement tick. `cmd` comes from input (or a replay/bot). */
   update(dt, cmd, weapon) {
     this.time += dt;

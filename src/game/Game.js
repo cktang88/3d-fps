@@ -968,6 +968,7 @@ export class Game {
       // Keep the last image under the menu. A resize clears the canvas,
       // and an explicit performance capture needs a fresh rendered frame.
       if (!window.__qaSkipRender && (this._pauseSize !== r.internalSize || this.perf?._waiters?.length)) {
+        if (timing) timing.phase = 'render';
         if (this.mode.range) this.fpcam.resizeWorld(this.mode.range.minHalfWidth, true);
         this.fpcam.updateViewProjection(this.currentWeapon);
         withPausedSleeves(this.viewmodel.rig, r.viewCamera, () => {
@@ -1174,7 +1175,9 @@ export class Game {
     finally { if (scene) scene._botDrawFrame = undefined; }
     this.viewmodel.holder.visible = p.alive && this.started;
     timing?.stage('hands');
+    if (timing) timing.phase = 'audio listener';
     this.audio.updateListener(this.renderer.camera);
+    if (timing) timing.phase = 'effects';
     if (live && this._pendingShells.length) this._updateShells();
     this.effects.update(dt, this.renderer.camera);
     this.ambience?.update(dt);
@@ -1213,6 +1216,7 @@ export class Game {
       this._homeSize = this.renderer.internalSize;
       this._homeTime = this.time;
     }
+    if (timing) timing.phase = 'input cleanup';
     inp.endFrame();
   }
 }

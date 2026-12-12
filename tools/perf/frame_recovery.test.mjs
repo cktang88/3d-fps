@@ -5,6 +5,7 @@ import test from 'node:test';
 import { takeRetry } from '../../src/core/GraphicsRetry.js';
 import { BootCompileTimeout } from '../../src/render/BootCompile.js';
 import { FrameRecovery } from '../../src/render/FrameRecovery.js';
+import { inputFixture } from '../qa/input_fixture.mjs';
 
 // Use the real animation loop and Menu.play, with a virtual canvas and lock.
 registerHooks({ load(url, ctx, next) {
@@ -29,6 +30,7 @@ class Dialog extends EventTarget {
     this.retry = html.includes('class="retry"') ? {} : null;
     this.low = html.includes('class="low"') ? {} : null;
     this.reload = {}; this.detail = {};
+    this.cause = {}; this.trace = {};
   }
   querySelector(selector) { return selector === '#recovery-detail' ? this.detail : this[selector.slice(1)]; }
   showModal() {}
@@ -92,6 +94,7 @@ test('recoverable frame failures and WebGL loss keep a single loop and a usable 
   tick(true); tick(true); tick(true);
   assert.equal(logs.mock.callCount(), 1);
   assert.ok(panel.retry && panel.reload && !panel.low);
+  assert.match(panel.trace.textContent, /injected/);
   assert.equal(game.audio.pausePendingActions.mock.callCount(), 1);
   assert.ok(game.paused && !document.pointerLockElement);
   assert.equal(cleared, 1);
@@ -304,4 +307,64 @@ test('startup shader timeout offers both reloads and defers to real context loss
   timeout.reload.onclick();
   assert.equal(reload.mock.callCount(), 2, 'superseded timeout cannot trigger a reload');
   assert.equal(history.state, prior);
+});
+
+test('Retry repairs invalid motion in a live game without resetting a life or match', async t => {
+  const { g, p, camera, equip } = await inputFixture(['m4']);
+  const w = equip();
+  g.update(1 / 60);
+  g.match.state = 'live';
+  w.ammo--;
+  p.health = 73;
+  p.lastDamageTime = p.time;
+  const priorAmmo = w.ammo, priorHealth = p.health;
+  document.body = { appendChild() {} };
+  document.createElement = () => new Dialog();
+  g.menu = { open() {}, async play() { g.paused = false; } };
+  const recovery = new FrameRecovery(g, () => {});
+  g.perf = { timing: { phase: 'audio listener', reset() {} } };
+  t.mock.method(console, 'error', () => {});
+  p.pitch = p.stepCycle = p.lean = p.eyeHeight.v = NaN;
+  g.viewmodel.swayRot.x.y = NaN;
+  camera.quaternion.y = NaN;
+  const match = g.match;
+  for (let n = 0; n < 3; n++) recovery.failed(new TypeError('non-finite listener'));
+  assert(recovery.blocked);
+  await recovery.panel.retry.onclick();
+  assert(!recovery.blocked && !g.paused);
+  g.perf = null;
+  for (let i = 0; i <= 20; i++) {
+    g.update(i ? 1 / 60 : 0);
+    assert(Number.isFinite(camera.position.lengthSq() + camera.quaternion.lengthSq() + g.viewmodel.swayRot.x.lengthSq()));
+  }
+  assert(g.match === match && g.currentWeapon === w);
+  assert.equal(w.ammo, priorAmmo);
+  assert.equal(p.health, priorHealth);
+});
+
+test('mixed failures keep the first trace across failed retries and reset interrupted draws', async t => {
+  globalThis.document = { body: { appendChild() {} }, createElement: () => new Dialog() };
+  const resetState = t.mock.fn(), setRenderTarget = t.mock.fn();
+  const timing = { phase: 'bots', reset() {} };
+  const g = {
+    canvas: new EventTarget(), frame: 17, input: { endFrame() {}, clear() {} }, perf: { timing },
+    started: true, match: { state: 'live' }, renderer: { renderer: { resetState, setRenderTarget } },
+    menu: { open() {}, play() { throw Error('resume failed'); } },
+  };
+  const rec = new FrameRecovery(g, () => {});
+  t.mock.method(console, 'error', () => {});
+  rec.failed({ message: '<img>', stack: 'Error <img> at https://example.test/path/game.js:42:1' });
+  timing.phase = 'render';
+  rec.failed(Object.create(null));
+  rec.failed(new Error('secondary'));
+  assert.doesNotMatch(rec.panel.html, /<img>/);
+  assert.doesNotMatch(rec.panel.trace.textContent, /example\.test/);
+  assert.match(rec.panel.trace.textContent, /secondary/);
+  for (let i = 0; i < 2; i++) {
+    await rec.panel.retry.onclick();
+    assert.match(rec.panel.trace.textContent, /Frame 17 · bots.*<img> at game\.js:42:1/s);
+    assert.match(rec.panel.trace.textContent, /resume failed/);
+  }
+  assert.equal(resetState.mock.callCount(), 2);
+  assert.deepEqual(setRenderTarget.mock.calls[0].arguments, [null]);
 });

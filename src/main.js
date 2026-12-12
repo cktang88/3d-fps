@@ -104,7 +104,9 @@ async function boot() {
     last = now;
     try {
       timing?.begin();
+      if (timing) timing.phase = 'playerAndMatch';
       game.update(dt);
+      if (timing) timing.phase = 'frame timing';
       timing?.finish();
       recovery.succeeded();
     } catch (e) {

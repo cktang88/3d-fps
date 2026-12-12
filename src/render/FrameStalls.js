@@ -4,6 +4,7 @@ const ms = (t) => Math.round(t * 10) / 10;
 const WINDOW = 600;
 const STAGES = ['playerAndMatch', 'bots', 'navigation', 'worldPhysics',
   'cameraAndVisibility', 'hands', 'effects', 'hudAndSettings'];
+const NEXT = Object.fromEntries(STAGES.map((name, i) => [name, STAGES[i + 1] ?? 'render']));
 
 function sendCounters(g, worker) {
   const { programs, memory, render } = g.renderer.renderer.info;
@@ -142,6 +143,7 @@ export class FrameStalls {
   }
 
   begin() {
+    this.phase = 'frame timing';
     const g = this.game;
     if (!g.started || g.paused || document.hidden || g._benchRunning ||
         window.__qaFixedDt != null || window.__qaSkipRender) return this.reset();
@@ -195,6 +197,7 @@ export class FrameStalls {
   // The same sequence runs on every live frame, including spectator frames.
   // Reuse the scratch object until a long interval actually needs a copy.
   stage(name) {
+    this.phase = NEXT[name];
     if (this.start == null || this.renderStart != null || this.end != null) return;
     const now = performance.now();
     this.stages[name] = ms(now - this.stageStart);
@@ -206,6 +209,7 @@ export class FrameStalls {
   }
 
   render() {
+    this.phase = 'render';
     // Manual updates between callbacks must not overwrite a completed sample.
     if (this.start != null && this.end == null) {
       this.stage('hudAndSettings');
