@@ -20,7 +20,11 @@ test('use the wait after each submission and keep GPU queries out of callback ti
   b.data.script.frames[2].draws++;
   b.data.script.frames[2].passCounts.world.calls++;
   b.data.script.frames[3].passCounts.world.tris++;
-  const { windows } = compareFirstUse(a, b);
+  const { windows, peakGapMs, peakCallback } = compareFirstUse(a, b);
+  assert.equal(peakGapMs, 47);
+  assert.equal(peakCallback, 47);
+  a.data.script.frames[0].gapMs = 101;
+  assert.equal(compareFirstUse(a, b).peakCallback, 0);
   assert.deepEqual(windows[0], { first: 0, last: 6, callbackSpanMs: 49, updateMs: 14,
     longestGapMs: 7, gpuPassMs: { world: 35, viewmodel: 7 }, changedDraws: [2], changedTrianglesOnly: [3] });
   assert.deepEqual(windows.map(w => w.longestGapMs), [7, 14, 31, 38]);

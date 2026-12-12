@@ -64,7 +64,10 @@ export function compareFirstUse(control, timers) {
     return { first, last: first + 6, callbackSpanMs: ms(elapsed), updateMs: ms(update),
       longestGapMs: ms(longestGap), gpuPassMs, changedDraws, changedTrianglesOnly };
   });
-  return { snapshot: snapshot ?? 'unverified', control: control.id, timers: timers.id, launchMs: ms(a.launchMs), windows };
+  // Count all 48 waits, including the first and those outside timer windows.
+  const peak = a.frames.reduce((prev, f) => f.gapMs > prev.gapMs ? f : prev);
+  return { snapshot: snapshot ?? 'unverified', control: control.id, timers: timers.id, launchMs: ms(a.launchMs),
+    peakGapMs: ms(peak.gapMs), peakCallback: peak.i, windows };
 }
 
 if (import.meta.main) {
