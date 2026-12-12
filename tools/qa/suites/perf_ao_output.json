@@ -1,0 +1,27 @@
+{
+  "tag": "aoOutput",
+  "match": false,
+  "fresh": true,
+  "w": 478,
+  "h": 269,
+  "bootSettings": {
+    "quality": 1,
+    "qualityAuto": false,
+    "adaptiveQuality": false,
+    "dynamicRes": false,
+    "upscaling": "balanced",
+    "upscalingAuto": false,
+    "renderScale": 1,
+    "loadout": {
+      "primary": "vss",
+      "secondary": "p226",
+      "attachments": {}
+    },
+    "botCount": 8,
+    "adaptiveLevel": 0
+  },
+  "setupFiles": [
+    "tools/qa/suites/lib.js"
+  ],
+  "scriptFile": "tools/qa/suites/perf_ao_output.script.js"
+}

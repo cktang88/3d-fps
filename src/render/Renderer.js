@@ -299,6 +299,8 @@ class ViewModelPass extends RenderPass {
   }
 }
 
+function skipCopy() {}
+
 // Check the depth-copy uniforms and mask parity in ao_matrices.test.mjs before upgrading N8AO.
 // N8AO 2.0.1 keeps its visibility map private and restores it only on
 // success. Keep its masks and depth copies, but restore state even if a
@@ -321,12 +323,38 @@ export class WorldAOPass extends N8AOPostPass {
   render(renderer, input, output) {
     const xr = renderer.xr.enabled, auto = renderer.autoClear;
     const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
+    // N8AO 2.0.1 normally composites to a private image then samples it
+    // unchanged into output. Matching HDR targets can skip that extra filtering step.
+    // Keep the final copy's depth state and never sample the bound target.
+    const stage = this.outputTargetInternal, copy = this.copyQuad, draw = copy.render;
+    const mat = this.effectCompositerQuad.material, depthTest = mat.depthTest;
+    const direct = this.reuseWorld && !this.renderToScreen && this.configuration.depthBufferType === DepthType.Default &&
+      !renderer.capabilities.reversedDepthBuffer && !renderer.capabilities.reverseDepthBuffer && !renderer.capabilities.logarithmicDepthBuffer &&
+      output && !output.samples && !output.scissorTest && output.width === stage.width && output.height === stage.height &&
+      output.viewport.equals(stage.viewport) &&
+      input.texture.type === THREE.HalfFloatType && output.texture.type === input.texture.type &&
+      output.texture.format === input.texture.format && output.texture.colorSpace === input.texture.colorSpace &&
+      output.texture !== input.texture && output.depthTexture !== this.depthTexture;
+    const sampled = copy.material.uniforms.tDiffuse;
+    const saved = sampled.value;
+    if (direct) {
+      this.outputTargetInternal = output;
+      mat.depthTest = copy.material.depthTest;
+      copy.render = skipCopy;
+    }
     try { return super.render(renderer, input, output); }
     catch (error) {
       renderer.xr.enabled = xr;
       renderer.autoClear = auto;
       renderer.setRenderTarget(target, face, mip);
       throw error;
+    } finally {
+      if (direct) {
+        this.outputTargetInternal = stage;
+        mat.depthTest = depthTest;
+        copy.render = draw;
+        sampled.value = saved;
+      }
     }
   }
 

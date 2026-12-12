@@ -221,3 +221,38 @@ test('empty forward-depth AO mask clears once, preserves array materials and res
   renderer.capabilities.reversedDepthBuffer = true;
   check(false);
 });
+
+test('AO writes matching HDR output directly, restores failed draws and falls back on alias', () => {
+  const { renderer, ao } = fixture();
+  const input = new T.WebGLRenderTarget(8, 8, { type: T.HalfFloatType }), output = input.clone();
+  const copy = ao.copyQuad, stage = ao.outputTargetInternal, mat = ao.effectCompositerQuad.material;
+  const depthTest = mat.depthTest, draws = [];
+  assert.match(copy.material.fragmentShader, /gl_FragColor\s*=\s*texture2D\(tDiffuse, vUv\)/);
+  assert.equal(copy.material.depthWrite, false);
+  assert.equal(mat.depthWrite, false);
+  ao.reuseWorld = true;
+  const draw = copy.render = () => draws.push(['copy', renderer.getRenderTarget()]);
+  const inspect = ao.effectCompositerQuad.render = () => draws.push([mat.depthTest, renderer.getRenderTarget()]);
+  ao.render(renderer, input, output);
+  assert.deepEqual(draws.splice(0), [[copy.material.depthTest, output]]);
+  assert.equal(copy.material.uniforms.tDiffuse.value, null);
+  const saved = renderer.getRenderTarget();
+  ao.effectCompositerQuad.render = () => { throw Error('failed composition'); };
+  assert.throws(() => ao.render(renderer, input, output), /failed composition/);
+  assert.equal(ao.outputTargetInternal, stage);
+  assert.equal(renderer.getRenderTarget(), saved);
+  assert.equal(copy.render, draw);
+  assert.equal(mat.depthTest, depthTest);
+  ao.effectCompositerQuad.render = inspect;
+  output.depthTexture = ao.depthTexture;
+  ao.render(renderer, input, output);
+  assert.deepEqual(draws.splice(0), [[depthTest, stage], ['copy', output]]);
+  output.depthTexture = null;
+  output.viewport.z = 7;
+  ao.render(renderer, input, output);
+  assert.deepEqual(draws.splice(0), [[depthTest, stage], ['copy', output]]);
+  output.viewport.copy(stage.viewport);
+  ao.render(renderer, input, output);
+  assert.deepEqual(draws.splice(0), [[copy.material.depthTest, output]]);
+  assert.equal(copy.material.uniforms.tDiffuse.value, stage.texture);
+});
