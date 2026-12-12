@@ -217,7 +217,7 @@ export class Bot {
         rec.visible = true;
         rec.heard = false;
       } else if (rec) {
-        rec.visible = false;
+        this._loseSight(a, rec);
         rec.seen = Math.max(0, rec.seen - dt * 0.5);
         // Out of sight for a while: re-acquiring needs a (shorter) reaction again. Pre-aiming a known
         // angle still helps — seen time only partially decays.
@@ -241,6 +241,13 @@ export class Bot {
 
   _newRec(pos) {
     return { seen: 0, lastPos: pos.clone(), lastTime: this.game.time, vel: new THREE.Vector3(), visible: false, spotted: false, react: undefined };
+  }
+
+  // A perception tick, a sound or the tracking check can discover the same
+  // occlusion. Reconsider the target just once when confirmed sight is lost.
+  _loseSight(actor, rec) {
+    if (actor === this.target && rec.visible && rec.spotted) this.thinkTimer = 0;
+    rec.visible = false;
   }
 
   // The reaction delay is paid once per glance. Repeated sounds from the
@@ -285,7 +292,7 @@ export class Bot {
       if (rec.lastTime === g.time) return;
       const eye = this.eye;
       if (g.physics.lineOfSight(eye, actor.head) || g.physics.lineOfSight(eye, actor.center)) return;
-      rec.visible = false;
+      this._loseSight(actor, rec);
     }
     // A wall muffles distant events. Only test occlusion once per sound
     // sample, and never spend a ray on an out-of-range or visible source.
@@ -560,8 +567,7 @@ export class Bot {
     if (rec?.visible && rec.spotted && rec.lastTime < g.time && this.target.alive) {
       const eye = this.eye;
       if (!g.physics.lineOfSight(eye, this.target.head) && !g.physics.lineOfSight(eye, this.target.center)) {
-        rec.visible = false;
-        this.thinkTimer = 0;
+        this._loseSight(this.target, rec);
       }
     }
     const visible = !!(rec?.visible && rec.spotted && this.target.alive);

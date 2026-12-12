@@ -89,8 +89,9 @@ for (const hz of [30, 60, 120, 240]) {
   for (let i = 0; i < hz * 2; i++) tick(dt);
   assert(!requested && !tracked && bot.memory.get(player).lastPos.equals(remembered), 'followed an unseen actor');
 
-  // Two opponents visible through the gate. Change one between perception ticks.
-  for (const event of ['death', 'occlusion']) {
+  // Two opponents confirmed through the gate. Either vision or a sound can
+  // reveal that the selected opponent has disappeared behind the wall.
+  for (const event of ['death', 'sight loss', 'sound', 'hidden secondary']) {
     deploy(floor(5, -6.5), floor(5, -12), 0);
     const other = new Bot(game, player.team);
     other.spawn(floor(7, -12), 0);
@@ -99,20 +100,28 @@ for (const hz of [30, 60, 120, 240]) {
     for (let i = 0; i < hz; i++) tick(dt);
     const sighting = bot.memory.get(other);
     assert(bot.target === player && sighting?.visible && sighting.spotted, 'expected two spotted opponents');
-    bot.perceiveTimer = 0.1;
-    if (event === 'death') {
-      bot.thinkTimer = 0.53;
-      player.alive = false;
-      tracked = false;
-      tick(dt);
-      assert(bot.target === other && tracked, 'waited for the next decision after the target died');
-    } else {
+    bot.thinkTimer = 0.53;
+    bot.perceiveTimer = event === 'sight loss' ? 0 : 0.1;
+    if (event === 'hidden secondary') {
       other.position.copy(floor(9, -12));
       assert(!game.physics.lineOfSight(bot.eye, other.head) && !game.physics.lineOfSight(bot.eye, other.center));
       Object.defineProperty(other, 'health', { get() { throw Error('read current health behind the wall'); } });
       game.time += dt;
       bot.selectTarget();
       assert(bot.target === player, 'an unseen opponent displaced a visible one');
+      bot.perceive(0.12);
+      assert(bot.thinkTimer > 0, 'losing an unselected opponent forced a new decision');
+    } else {
+      if (event === 'death') player.alive = false;
+      else player.position.copy(floor(9, -12));
+      game.time += dt;
+      if (event === 'sound') {
+        bot.hear(player, player.position, 'shot', 80);
+        assert(bot.memory.get(player).heard, 'missed the sound behind the wall');
+      }
+      tracked = false;
+      bot.update(dt);
+      assert(bot.target === other && tracked, 'waited for the next decision after ' + event);
     }
     game.actors.pop();
     game.bots.pop();
