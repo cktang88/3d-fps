@@ -51,6 +51,29 @@ for (const hz of [30, 60, 120]) {
   tap('Digit2'); tick(); tap('Digit1'); tick(hz * 2);
   assert.equal(g.slot, 0, `${hz} Hz lost the last slot request during holster`);
   assert.equal(g.currentWeapon.adsT, 1, `${hz} Hz lost held aim during holster`);
+
+  // These press/release pairs all arrive between the same two updates.
+  for (const sequence of ['21', '12', '212', '121']) {
+    const w = equip();
+    tick(hz);
+    w.ammo = 5;
+    tap('KeyR'); tick();
+    assert.equal(w.state, 'reload');
+    for (const digit of sequence) tap('Digit' + digit);
+    tick();
+    const slot = Number(sequence.at(-1)) - 1;
+    const label = `${hz} Hz slot sequence ${sequence}`;
+    assert.equal(g.viewmodel.holstering, slot !== 0, label + ' started the wrong transition');
+    if (slot === 0) assert.equal(w.state, 'reload', label + ' cancelled the current animation');
+    tick(hz);
+    assert.equal(g.slot, slot, label + ' lost the final tap');
+  }
+  sprint();
+  tap('Digit2'); tap('Digit1'); mouse(0, true); mouse(0, false); tick(hz);
+  assert.equal(events.actions, 1, `${hz} Hz redundant slot taps dropped the buffered click`);
+  tap('Digit1'); tap('Digit2'); blur(); tick(hz);
+  assert.equal(g.slot, 0, `${hz} Hz replayed slot taps after focus loss`);
+
   const { fire, aim } = input.bindings;
   input.bindings.fire = ['KeyH']; input.bindings.aim = ['KeyJ'];
   sprint();

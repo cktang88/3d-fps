@@ -111,7 +111,10 @@ export class Input {
   unlock() { document.exitPointerLock?.(); }
 
   _press(code) {
-    if (!this.down.has(code)) this.pressed.add(code);
+    if (this.down.has(code)) return;
+    // A second tap within this frame must move the key to the end of the press order.
+    this.pressed.delete(code);
+    this.pressed.add(code);
     this.down.add(code);
   }
 
@@ -131,6 +134,16 @@ export class Input {
   is(action) { return this.bindings[action]?.some((c) => this.down.has(c)) ?? false; }
   justPressed(action) { return this.bindings[action]?.some((c) => this.pressed.has(c)) ?? false; }
   justReleased(action) { return this.bindings[action]?.some((c) => this.released.has(c)) ?? false; }
+
+  lastPressedIndex(actions) {
+    let last = -1;
+    for (const code of this.pressed) {
+      for (let i = 0; i < actions.length; i++) {
+        if (this.bindings[actions[i]]?.includes(code)) last = i;
+      }
+    }
+    return last;
+  }
 
   consumeMouse() {
     const d = { x: this.mouseDX, y: this.mouseDY, wheel: this.wheel };

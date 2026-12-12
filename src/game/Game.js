@@ -31,6 +31,7 @@ import { DEG, clamp, rand } from '../core/MathUtil.js';
 import { AimRecoil } from './weapons/Recoil.js';
 
 const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun'];
+const SLOT_ACTIONS = ['slot1', 'slot2'];
 
 export class Game {
   static RESPAWN_MIN = 1.6;
@@ -663,9 +664,9 @@ export class Game {
         }
 
         // Weapon actions.
-        if (inp.justPressed('slot1')) this.switchSlot(0);
-        if (inp.justPressed('slot2')) this.switchSlot(1);
-        if (m.wheel) this.switchSlot(1 - this.slot);
+        // Resolve the final request before a transient switch can cancel another action.
+        const slot = m.wheel ? 1 - this.slot : inp.lastPressedIndex(SLOT_ACTIONS);
+        if (slot !== -1) this.switchSlot(slot);
         if (inp.justPressed('fireMode')) w.cycleMode();
         if (inp.justPressed('inspect')) w.inspect();
         if (inp.justPressed('laser') && w.stats.beam) { w.laserOn = !w.laserOn; this.audio.play('switch', { volume: 0.4 }); }
