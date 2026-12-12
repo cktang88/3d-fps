@@ -31,3 +31,12 @@ test('adaptive graphics respects disabled effects, manual scaling and Apple defa
   assert.deepEqual(reductions(1, {}, true), [1, 2, 3, 5, 6]);
   assert.deepEqual(reductions(2, { fxGodRays: false, fxBloom: false, upscalingAuto: false }), [1, 3, 4]);
 });
+
+test('software rendering keeps manual lighting but skips GPU readbacks', () => {
+  const settings = { quality: 2, qualityAuto: false };
+  const compute = (software, bench) => Renderer.prototype.computeFeatures.call({ settings, gpuInfo: { software }, bench });
+  const hardware = compute(false);
+  assert.equal(hardware.probe, 2);
+  assert.deepEqual(compute(true), { ...hardware, probe: 0 });
+  assert.deepEqual(compute(true, { probe: 2 }), hardware, 'explicit benchmark still exercises the probe');
+});

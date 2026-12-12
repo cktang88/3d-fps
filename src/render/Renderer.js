@@ -486,6 +486,10 @@ export class Renderer {
     // Apple GPUs (ANGLE-Metal) on auto quality: skip the viewmodel probe's GPU→CPU readback and the extra viewmodel
     // shadow pass — both stall a tile-based GPU far more than they cost on desktop (gun falls back to hemi + rim + local lights).
     if (this.gpuInfo?.apple && s.qualityAuto !== false) { f.probe = 0; f.vmShadow = 0; }
+    // Even a completed WebGL fence can leave getBufferSubData blocking for
+    // hundreds of ms under software rendering. Retain the local lights and
+    // shadow settings on manual presets without scheduling those readbacks.
+    if (this.gpuInfo?.software) f.probe = 0;
     const lvl = s.qualityAuto !== false && s.adaptiveQuality !== false ? Math.min(ADAPTIVE_STEPS.length, s.adaptiveLevel | 0) : 0;
     for (let i = 0; i < lvl; i++) Object.assign(f, ADAPTIVE_STEPS[i].apply(f, s));
     return Object.assign(f, this.bench);
