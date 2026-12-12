@@ -1094,20 +1094,23 @@ export class Game {
     const lobby = !this.started && this.paused && !this._benchRunning && this.menu?.isOpen && this.menu.page !== 'end';
     this.fpcam.update(dt, p, this.currentWeapon, this.mode.range?.minHalfWidth, lobby);
     this.renderer.camera.updateMatrixWorld();
+    // The scope draws inside ViewModel.update from the same eye as the main pass.
+    // Finish visibility and newly revealed poses before either draw caches transforms.
+    this.pvs?.update();
+    this.botOcclusion.update();
+    timing?.stage('cameraAndVisibility');
     const scene = this.renderer.scene;
     if (scene) scene._botDrawFrame = this.frame;
     try { this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: m, fpcam: this.fpcam }); }
     finally { if (scene) scene._botDrawFrame = undefined; }
     this.viewmodel.holder.visible = p.alive && this.started;
-    timing?.stage('cameraAndHands');
+    timing?.stage('hands');
     this.audio.updateListener(this.renderer.camera);
     if (live && this._pendingShells.length) this._updateShells();
     this.effects.update(dt, this.renderer.camera);
     this.ambience?.update(dt);
-    this.pvs?.update();
-    this.botOcclusion.update(); // perf: hide fully wall-occluded bots (shadow proxies keep casting)
     this.lightPool?.update(dt);
-    timing?.stage('effectsAndVisibility');
+    timing?.stage('effects');
     if (this.started) this.hud.update(live ? dt : 0); // HUD timers freeze while paused
     // Muffle on low health (visual + audio).
     const lowHealth = p.alive ? clamp(1 - p.health / 40, 0, 1) : 0.6;

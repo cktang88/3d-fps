@@ -57,7 +57,7 @@ test('live frame timings follow the preceding render and exclude interrupted int
     renderScale: 0.5, resized: true, probeReadPending: true, programs: 3, programDelta: 1,
     size: [320, 180], draws: 170, triangles: 290000,
     updateStagesMs: { playerAndMatch: 0, bots: 0, navigation: 0, worldPhysics: 0,
-      cameraAndHands: 0, effectsAndVisibility: 0, hudAndSettings: 12 },
+      cameraAndVisibility: 0, hands: 0, effects: 0, hudAndSettings: 12 },
   }]);
   assert.equal(perf.timing.report().worst.probeReadPending, true);
   tick(260);

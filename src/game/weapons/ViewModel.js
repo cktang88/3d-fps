@@ -2104,7 +2104,7 @@ export class ViewModel {
         const refresh = every <= 1 || (this._scopeTick & 1) === 0 || Math.abs(this._scopeScale / scale - 1) > 0.05;
         if (!window.__qaSkipRender && res > 0 && (!this._scopeFresh || (this._presented && refresh))) {
           const prevTarget = r2.getRenderTarget();
-          // Reuse this frame's shadow maps (the main pass already updated them).
+          // Reuse shadows from the last main pass. This frame’s main draw follows the scope.
           const sa = r2.shadowMap.autoUpdate;
           r2.shadowMap.autoUpdate = false;
           this._scopeFresh = false;
