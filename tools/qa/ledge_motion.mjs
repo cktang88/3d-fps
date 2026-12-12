@@ -1,5 +1,5 @@
 // node tools/qa/ledge_motion.mjs
-// A slow frame starting next to a platform edge should still carry the
+// Approaching a platform edge at any frame rate should still carry the
 // player forward. The same movement must respect an actual wall.
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
@@ -7,9 +7,15 @@ import { Physics } from '../../src/core/Physics.js';
 import { MOVE, Player } from '../../src/game/Player.js';
 
 for (const [height, offset, speed, dt, wall] of [
+  [2.85, 0.92, MOVE.sprint, 1 / 60, false],
+  [4.2, 0.92, MOVE.walk, 1 / 60, false],
+  [3.4, 0.36, MOVE.walk, 1 / 120, false],
+  [3.4, 0.36, MOVE.slowWalk, 1 / 240, false],
+  [1.2, 0.73, MOVE.sprint, 0.1, false],
   [3.4, 0.12, MOVE.sprint, 0.1, false],
   [2.85, 0.01, MOVE.walk, 0.05, false],
   [2.85, 0.01, MOVE.slowWalk, 0.1, false],
+  [3.4, 0.12, MOVE.sprint, 1 / 60, true],
   [3.4, 0.12, MOVE.sprint, 0.1, true],
 ]) {
   const physics = await Physics.create();
@@ -36,7 +42,12 @@ for (const [height, offset, speed, dt, wall] of [
     }
   } else {
     assert(z - player.position.z > 0.95 * speed * dt, 'flat contact stalled the ledge exit');
-    for (let i = 0; i < 72; i++) tick(1 / 60, cmd);
+    // The first ordinary frame after a hitch can stick too.
+    for (let i = 0; i < 72; i++) {
+      const before = player.position.z;
+      tick(1 / 60, cmd);
+      if (before > 0) assert(before - player.position.z > 0.95 * speed / 60, 'stalled before the lip');
+    }
     assert(player.grounded && Math.abs(player.position.y) < 0.05, 'missed the landing');
   }
   physics.world.free();

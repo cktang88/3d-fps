@@ -511,12 +511,12 @@ export class Player {
     let stepped = false;
     const blockedAtTread = m.y <= 1e-4 && wantH > 1e-4 && Math.hypot(m.x, m.z) < wantH * 0.8;
     if (blockedAtTread && (this.grounded || this.wasGrounded) && this.velocity.y <= 0.5) {
-      // A level contact can stall a long sweep at a ledge. Probe with a
-      // lighter nudge before stepping up. Keep only a nearly complete sweep
-      // with no climb, allowing the normal snap down over the lip.
+      // Even a tiny downward nudge can stall a sweep on a level floor.
+      // Retry horizontally before stepping up. Keep only a nearly complete
+      // sweep with no climb, allowing the normal snap down over the lip.
       let recovered = false;
-      if (dt > GROUND_TICK && this.wasGrounded && this.grounded && floorOnly) {
-        this.kcc.computeColliderMovement(this.collider, { x: dx, y: -0.0002, z: dz },
+      if (this.wasGrounded && this.grounded && floorOnly) {
+        this.kcc.computeColliderMovement(this.collider, { x: dx, y: 0, z: dz },
           this.R.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G.WORLD));
         const retry = this.kcc.computedMovement();
         if (retry.x * dx + retry.z * dz >= 0.98 * wantH * wantH && retry.y <= 0.005 && retry.y >= -GROUND_SNAP) {
