@@ -1,0 +1,28 @@
+{
+  "tag": "yardSky", "match": "control", "fresh": true, "w": 704, "h": 396,
+  "bootSettings": {
+    "quality": 2, "qualityAuto": false, "adaptiveQuality": false, "dynamicRes": false,
+    "upscaling": "off", "upscalingAuto": false, "renderScale": 1,
+    "botCount": 1, "fpsCounter": false
+  },
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "views": [
+    {
+      "name": "yard", "frames": 1,
+      "eval": "__qa.god(); __qa.freezeBots(); __qa.place([41, 0.08, 35], 0, 0.40); __qa.sim(12);"
+    },
+    {
+      "name": "above_lane", "frames": 1,
+      "eval": "__game.ambience.enabled = false; const light = __game.ambience.battle.flares[0]; light.g.position.set(139.41, 159.86, 19.92); __game.player.pitch = 1.32; __qa.sim(0.2);",
+      "read": "({ camera: __game.renderer.camera.position, light: __game.ambience.battle.flares[0].g.position })"
+    },
+    {
+      "name": "without_light", "frames": 1,
+      "eval": "__game.ambience.battle.flares[0].g.visible = false;"
+    },
+    {
+      "name": "without_streaks", "frames": 1,
+      "eval": "__game.ambience.battle.tracers.mesh.visible = false;"
+    }
+  ]
+}
