@@ -360,7 +360,7 @@ export class ViewModel {
               uv += 0.5 * clamp(delta, -vUv, 1.0 - vUv);
             }
             vec3 scene = texture2D(map, uv).rgb * exposure;
-            if (spill > 0.0) scene += vec3(1.0, 0.34, 0.16) * spill * lowerGlass(c);
+            if (spill > 0.0) scene += vec3(1.0, 0.68, 0.22) * spill * lowerGlass(c);
             vec4 mark = texture2D(reticle, c * 0.8 + 0.5);
             float line = min(abs(c.x) + step(-0.16, c.y), abs(c.y) + step(abs(c.x), 0.24));
             float ink = 1.0 - smoothstep(0.003, 0.009, line);
@@ -2075,7 +2075,7 @@ export class ViewModel {
     const w = ctx.weapon;
     const spill = this.flash.visible ? this.flash.spill * 3.6 : 0;
     this.scopeLensMat.uniforms.spill.value = spill;
-    if (a.glass) a.glass.material.emissive.setRGB(1, 0.34, 0.16).multiplyScalar(spill / a.glass.material.opacity);
+    if (a.glass) a.glass.material.emissive.setRGB(1, 0.68, 0.22).multiplyScalar(spill / a.glass.material.opacity);
     const reveal = rig.sidearm ? 0.78 : 0.65;
     if (a.restGlass) {
       // Draw both panes only during the short fade. Finish before the marker appears.

@@ -304,10 +304,9 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   transform: translate(-50%, -50%) scale(var(--rim-scale, 1));
   border-radius: 50%; opacity: 0;
   background:
-    radial-gradient(ellipse 31% 24% at 41% 88%, #fffaf4 7%, #ffe5cab8 40%, transparent 95%),
-    radial-gradient(ellipse 25% 16% at 63% 84%, #fff6e7cf, #ffab82a6 42%, transparent 96%),
-    radial-gradient(ellipse 22% 25% at 26% 76%, #ffe1bca8, #ff855779 44%, transparent 96%),
-    radial-gradient(ellipse 64% 41% at 47% 91%, #ff8f67bc, transparent);
+    radial-gradient(ellipse 37% 20% at 46% 92%, #fffff7 7%, #fff1b8c9 40%, transparent 96%),
+    radial-gradient(ellipse 25% 16% at 33% 84%, #ffdc88a6, transparent 96%),
+    radial-gradient(ellipse 60% 34% at 51% 92%, #ffbd56ad, transparent);
 }
 #scope .lens, #scope .center, #scope .readout {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);

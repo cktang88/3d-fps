@@ -36,17 +36,18 @@ function layer(geometry, map) {
         float d = length(vOffset) * gl_FragCoord.w;
         vec4 plume = texture2D(map, vUv);
         if (dot(shoulder, shoulder) > 0.0) {
-          // The foreground is drawn after bloom. Scatter light into one
-          // asymmetric fold outside the silhouette on this same card.
+          // Keep the uneven hot folds, but suppress the long radial strands
+          // of the shared atlas. Only a little soft light reaches past them.
           vec2 p = vLocal - shoulder;
-          vec2 fold = vec2(-p.y, p.x) * 1.08;
+          vec2 fold = vec2(-p.y * 1.27, p.x);
           vec2 center = vUv - 0.25 * vLocal;
           float wisp = texture2D(map, center + 0.25 * clamp(fold, -0.98, 0.98)).a;
-          float edge = 1.0 - smoothstep(0.60, 0.97, dot(vLocal, vLocal));
-          float glow = exp2(-9.0 * dot(p, p));
-          float heat = plume.a * plume.r + edge * (0.85 * wisp * wisp + 0.054 * glow);
-          float hot = smoothstep(0.035, 0.75, heat);
-          vec3 color = mix(vec3(1.0, 0.19, 0.065), vec3(1.0, 0.93, 0.80), hot);
+          float radius2 = min(dot(vLocal, vLocal), dot(p, p));
+          float edge = 1.0 - smoothstep(0.046, 0.18, radius2);
+          float heat = plume.a * plume.r + 0.85 * wisp * wisp;
+          heat = edge * (heat * smoothstep(0.03, 0.32, heat) + 0.038 * exp2(-21.0 * radius2));
+          float hot = smoothstep(0.055, 0.83, heat);
+          vec3 color = mix(vec3(1.0, 0.48, 0.066), vec3(1.0, 0.98, 0.95), hot);
           float k = sqrt(heat);
           plume = vec4(color * k, k);
         }
@@ -141,7 +142,7 @@ export class FlashBurst extends THREE.Group {
     // around its silhouette and rise into view, still behind the foreground.
     const width = reduced
       ? Math.min(this.size * (0.43 + 0.10 * aim), height * (0.43 - 0.04 * aim))
-      : Math.min(this.size * (0.60 + 0.36 * zoom), height * (0.46 + 0.22 * zoom));
+      : Math.min(this.size * (0.56 + 0.34 * zoom), height * (0.42 + 0.20 * zoom));
     const lift = Math.min(width * 0.17, Math.max(0, -fill.position.y) * 0.76) * zoom;
     const brightness = energy * (1 - 0.48 * aim + 0.98 * zoom);
     fill.position.y += 0.085;
@@ -153,16 +154,16 @@ export class FlashBurst extends THREE.Group {
     this.scale.setScalar(1 / parent.scale.x);
     eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse).sub(this.position);
 
-    // The wisps spread and cool while the bright centre moves forward.
+    // Draw the light back toward the model as it fades.
     const age = 1 - 0.5 * (a + b);
-    const spread = width * (0.86 + 0.36 * age);
+    const spread = width * (reduced ? 0.86 + 0.36 * age : 1 - 0.31 * age);
     front.quaternion.copy(parent.getWorldQuaternion(rotation)).invert().multiply(camera.getWorldQuaternion(rotation));
     front.position.set(0, lift, 0).applyQuaternion(front.quaternion);
     front.rotateZ(this.roll);
     front.position.z -= width * (0.08 + 0.28 * age);
     front.scale.setScalar(spread);
     // Counter-rotate the offset into tile space. Vary sides between
-    // shots, keeping the same fold during its expansion and fade.
+    // shots, keeping the same fold throughout the pulse.
     const shoulder = front.material.uniforms.shoulder.value;
     if (reduced) shoulder.set(0, 0);
     else {
@@ -171,10 +172,10 @@ export class FlashBurst extends THREE.Group {
       const y = 0.05 + 0.12 * s - 0.14 * zoom;
       shoulder.set(c * x + s * y, c * y - s * x);
     }
-    front.material.uniforms.tint.value.set(3.8, 3.1 - 1.8 * age, 2.7 - 2.6 * age, brightness);
+    front.material.uniforms.tint.value.set(3.55, 3.28 - 0.44 * age, 2.65 - 1.1 * age, brightness);
 
     side.rotation.z = Math.atan2(eye.y, eye.x);
     side.scale.set(1, spread * 0.52, width * this.length * (0.9 + 0.7 * age));
-    side.material.uniforms.tint.value.set(2.3, 1.65 - age, 1.15 - age, brightness);
+    side.material.uniforms.tint.value.set(2.3, 2.1 - 0.32 * age, 1.52 - 0.65 * age, brightness);
   }
 }

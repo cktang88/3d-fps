@@ -49,12 +49,14 @@ for (const hz of [30, 60, 90, 120, 144, 240]) {
   view.onFire();
   const uv = burst.front.geometry.attributes.uv;
   const version = uv.version;
-  let total = 0, previous = Infinity, frames = 0;
+  let total = 0, previous = Infinity, previousWidth = Infinity, frames = 0;
   for (let i = 0; i < Math.ceil(0.08 * hz); i++) {
     g.update(dt);
     if (!burst.visible) break;
     const tint = burst.front.material.uniforms.tint.value;
     assert(tint.w > 0 && tint.w <= previous + 1e-10, 'pulse brightened during fade');
+    assert(burst.front.scale.x < previousWidth, 'flash expanded during fade');
+    previousWidth = burst.front.scale.x;
     if (!i) assert(tint.w > 0.78 && tint.w <= 1.00001, 'missing or excessive peak');
     if (hz === 30 && i === 1) assert(tint.w > 0.10 && tint.w < 0.16, 'missing or excessive tail');
     assert(burst.front.material.uniforms.shoulder.value.length() > 0.10);
