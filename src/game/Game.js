@@ -836,8 +836,9 @@ export class Game {
     // Spring3 takes velocity, not an angle. Give the pitch a short accent
     // without amplifying sideways jitter or changing the player's aim.
     const kickScale = Math.sqrt(s.kick) * (1 - w.adsT * 0.72) * (this.settings.reduceMotion ? 0.4 : 1);
+    // The full-screen overlay already magnifies camera travel with the world.
     const pitchSpeed = this.settings.reduceMotion ? 0.047 * kickScale
-      : Math.min(0.34, 0.24 * Math.sqrt(s.kick)) * (1 - w.adsT * 0.6);
+      : Math.min(0.34, 0.24 * Math.sqrt(s.kick)) * (s.overlay ? 1 - w.adsT * 0.6 : 1);
     const side = shot.yaw / Math.max(1e-4, Math.abs(shot.pitch) + Math.abs(shot.yaw));
     this.fpcam.addKick(pitchSpeed, side * 0.01 * kickScale, -side * 0.014 * kickScale);
     this.viewmodel.onFire(shot);

@@ -175,6 +175,9 @@ export class ViewModel {
     this.landY = new Spring(140, 0.55);
     this.rise = new Impulse(21);
     this.push = new Impulse(29);
+    // Shorter than the main rotation so consecutive shots have distinct peaks.
+    this.zoomLift = new Impulse(36);
+    this.zoomPulse = 0;
     this.drift = new Impulse(22);
     this.adsBlend = 0;
     this.sprintBlend = 0;
@@ -895,6 +898,8 @@ export class ViewModel {
     this.inspectT = this.inspK = this._inspectLeft = 0;
     this._inspecting = false;
     this.rise.reset(); this.push.reset(); this.drift.reset();
+    this.zoomLift.reset();
+    this.zoomPulse = 0;
     const rig = this.getRig(weapon);
     if (this.rig === rig) return;
     if (this.rig) {
@@ -939,6 +944,7 @@ export class ViewModel {
     const side = total > 0 ? shot.yaw / total : 0;
     this.rise.add(lift * (rig.sidearm ? 4.8 : 1.65));
     this.push.add(scale * (1 - this.adsBlend * 0.42) * (rig.sidearm ? 1.5 : 1.85));
+    if (!this.game.settings.reduceMotion && this.adsBlend) this.zoomLift.add(scale * this.adsBlend);
     this.drift.add(side * k);
     if (!s.suppressed) {
       const fl = clamp(s.flash ?? 1, 0.55, 1.5);
@@ -1101,6 +1107,8 @@ export class ViewModel {
     if (!p.grounded) this.swayPos.target.y += -p.velocity.y * 0.002;
     this.swayRot.update(dt); this.swayPos.update(dt);
     this.rise.update(dt); this.push.update(dt); this.drift.update(dt);
+    this.zoomLift.update(dt);
+    this.zoomPulse = this.zoomLift.x && !this.game.settings.reduceMotion ? adsE * Math.tanh(1.1 * this.zoomLift.x) : 0;
     this.landY.update(dt);
 
     // Fade the procedural walk just like the authored one. Both share the sprint cycle below.
@@ -1355,15 +1363,17 @@ export class ViewModel {
       // Small offsets are greatly magnified at the closest zoom surfaces.
       const travel = 1 - adsE * (rig.aim.lens ? 0.93 : 0.65);
       _k[0] = -0.13 * side * travel; _k[1] = 0.07 * this.rise.x * travel; _k[2] = this.push.x * travel;
-      // Rotating about the sight alone leaves the housing pinned to the
-      // screen. Carry it upward a little, with a smooth limit during a burst.
-      if (adsE && !rig.sidearm && !rig.aim.lens && !rig.aim.overlay && !this.game.settings.reduceMotion) {
-        const depth = Math.max(0, -rig.root.position.z - rig.aim.point.z * rig.scale);
-        const height = 2 * depth / this.viewCam.projectionMatrix.elements[5];
-        _k[1] += 0.36 * height * adsE * Math.tanh(1.5 * this.rise.x);
-      }
-      _k[3] = this.rise.x; _k[4] = 0.55 * side; _k[5] = -0.11 * this.rise.x - 0.38 * side;
+      // Limit tilt on a clear pane so the projected marker stays inside it.
+      _k[3] = this.rise.x * (rig.aim.glass ? 1 - 0.32 * adsE : 1);
+      _k[4] = 0.55 * side; _k[5] = -0.11 * this.rise.x - 0.38 * side;
       this._pivotDelta(rig, _k, rig.sidearm ? null : rig.aim.point);
+      // Carry the complete pose in camera space. At the depth of the glass
+      // the lift is bounded to 2.3% of frame height, even through a burst.
+      if (this.zoomPulse && !rig.aim.overlay) {
+        const anchor = _pv.copy(rig.aim.point).multiplyScalar(rig.scale).applyQuaternion(rig.root.quaternion);
+        const depth = Math.max(0, -rig.root.position.z - anchor.z);
+        rig.root.position.y += 0.023 * this.zoomPulse * 2 * depth / this.viewCam.projectionMatrix.elements[5];
+      }
     }
     // Authored reload gun pose (ReloadChoreo): rifles (template timing) and pistols, pivoting about the firing grip.
     if (pose && (tplReload || pistolAuth)) {

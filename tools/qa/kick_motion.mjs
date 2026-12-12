@@ -6,7 +6,7 @@ import { FPAnims } from '../../src/game/weapons/FPAnims.js';
 import { PRIMARY_LIST, SECONDARY_LIST } from '../../src/game/weapons/WeaponDefs.js';
 import { inputFixture } from './input_fixture.mjs';
 
-for (const rate of [21, 22, 29]) {
+for (const rate of [21, 22, 29, 36]) {
   for (const hz of [30, 60, 120, 144, 240]) {
     const pulse = new Impulse(rate);
     pulse.add(1);
@@ -47,7 +47,7 @@ for (const [index, id] of ids.entries()) {
     for (let j = 0; j < 120; j++) g.update(1 / 60);
     assert.equal(w.adsT, Number(zoom));
     const { aim, root } = vm.rig;
-    let lastX, lastY, max = 0;
+    let lastX, lastY, initialY, max = 0, lift = 0, rim = 0;
     const before = events.actions;
     for (let i = 0; i <= 120; i++) {
       if (i === 1) mouse(0, true);
@@ -57,12 +57,19 @@ for (const [index, id] of ids.entries()) {
       if (zoom && aim.lens) aim.lens.getWorldPosition(point);
       else point.copy(aim.point).applyMatrix4(root.matrixWorld);
       point.project(vm.viewCam);
+      if (!i) initialY = point.y;
+      if (i <= 3) lift = Math.max(lift, (point.y - initialY) * 540);
+      rim = Math.max(rim, vm.zoomPulse);
       if (i) max = Math.max(max, Math.hypot((point.x - lastX) * 960, (point.y - lastY) * 540));
       lastX = point.x; lastY = point.y;
     }
     assert(events.actions > before, id);
-    assert(max < (zoom ? 5 : 32), id + ' max step ' + max + ' px, zoom ' + zoom);
+    assert(max < (zoom ? 28 : 32), id + ' max step ' + max + ' px, zoom ' + zoom);
+    if (zoom && !aim.overlay) assert(lift > 12 && lift < 29, id + ' initial zoom lift ' + lift);
+    if (zoom && aim.overlay) assert(rim > 0.75 && rim <= 1, 'missing full-screen response');
+    if (!zoom) assert.equal(rim, 0);
     assert.equal(vm.rise.x, 0);
+    assert.equal(vm.zoomPulse, 0);
   }
 }
 console.log(ids.length + ' moving rigs checked in both views, plus five uneven frame schedules');
@@ -96,7 +103,30 @@ function tapResponse(reduced) {
   return { peak, pitch, tail };
 }
 const tap = tapResponse(false), reduced = tapResponse(true);
-assert(tap.peak > 2 && tap.peak < 5, JSON.stringify(tap));
-assert(tap.pitch > 0.035 && tap.pitch < 0.07, JSON.stringify(tap));
+assert(tap.peak > 14 && tap.peak < 20, JSON.stringify(tap));
+assert(tap.pitch > 0.10 && tap.pitch < 0.15, JSON.stringify(tap));
 assert(tap.tail > 0.30 && tap.tail < 0.45, JSON.stringify(tap));
-assert(reduced.pitch < tap.pitch * 0.2 && reduced.peak < tap.peak * 0.5, JSON.stringify(reduced));
+assert(reduced.pitch < 0.01 && reduced.peak < 2, JSON.stringify(reduced));
+
+// A large first peak alone can hide saturation for the rest of a burst.
+g.settings.reduceMotion = false;
+for (const hz of [30, 60, 120, 144, 240]) {
+  const w = equip(ids.indexOf('m4'));
+  mouse(2, true);
+  for (let i = 0; i < hz; i++) g.update(1 / hz);
+  mouse(0, true);
+  const { aim, root } = vm.rig;
+  let low = Infinity, high = -Infinity, minMarker = 1;
+  for (let i = 0; i < hz; i++) {
+    g.update(1 / hz);
+    if (i < hz / 3) continue;
+    vm.viewCam.updateMatrixWorld(true);
+    const y = point.copy(aim.point).applyMatrix4(root.matrixWorld).project(vm.viewCam).y * 540;
+    low = Math.min(low, y);
+    high = Math.max(high, y);
+    minMarker = Math.min(minMarker, aim.reticle.material.opacity);
+  }
+  assert(w.ammo < w.stats.mag - 5 && high - low > 6 && high - low < 22, JSON.stringify({ hz, low, high }));
+  assert(minMarker > 0.7, JSON.stringify({ hz, minMarker }));
+  console.log(hz + ' Hz burst movement (px)', (high - low).toFixed(1), 'minimum marker opacity', minMarker.toFixed(2));
+}
