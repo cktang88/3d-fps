@@ -265,5 +265,25 @@ test('bot detail follows each camera before collection, sharing poses and the me
   scene.add(other.root);
   const draws = collect(scene, main);
   assert(other._geoLod.parts.length > 0);
+  await t.test('only static body leaves cache local transforms, and they follow their parents', () => {
+    for (const template of [tpl, fallback]) {
+      const actor = template.instance(1), local = new THREE.Matrix4(), world = new THREE.Matrix4();
+      const fixed = [];
+      actor.model.traverse(o => {
+        if (o.matrixAutoUpdate) return;
+        assert(!o.children.length && (o.isMesh || o.isBone) && o.matrixWorldAutoUpdate);
+        assert(!Object.values(actor.bones).includes(o) && !template.animatedNodes.has(o.name));
+        fixed.push(o);
+      });
+      assert(fixed.includes(actor.lArmBand) && fixed.some(o => o.name === 'shadowProxy'));
+      actor.root.position.set(3, 4, -1);
+      actor.bones.lArm.rotateX(0.4);
+      actor.root.updateMatrixWorld(true);
+      for (const o of fixed) {
+        local.compose(o.position, o.quaternion, o.scale);
+        assert(o.matrixWorld.equals(world.multiplyMatrices(o.parent.matrixWorld, local)), o.name);
+      }
+    }
+  });
   for (const [mesh, , lo] of other._geoLod.parts) assert(draws.get(mesh) === lo);
 });

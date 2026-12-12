@@ -118,7 +118,11 @@ if (verify) {
 const hidden = new WeakSet();
 const hash = verify && createHash('sha256');
 let matrices = new Float64Array(4096), offset = 0;
+const local = new THREE.Matrix4();
 function save(node) {
+  if (!node.matrixAutoUpdate && !local.compose(node.position, node.quaternion, node.scale).equals(node.matrix)) {
+    throw Error('Stale local ' + node.name + ' on frame ' + g.frame);
+  }
   if (offset === matrices.length) {
     const bigger = new Float64Array(offset * 2);
     bigger.set(matrices);

@@ -404,6 +404,9 @@ export class CharacterTemplate {
     }
     this.clips = new Map(clips.map((c) => [c.name, c]));
     if (meshGltf) mergeSkinnedByMaterial(g);
+    const targets = new Set();
+    for (const clip of clips) for (const track of clip.tracks) targets.add(track.name);
+    this.animatedNodes = new Set(Array.from(targets, name => THREE.PropertyBinding.parseTrackName(name).nodeName));
     // The tactical body's headset is authored floating above the cap (user report: "hovers above the
     // head") — drop it rather than ship a visibly wrong prop.
     { const rm = []; g.traverse((o) => { if (o.isMesh && /Headphone/i.test(o.material?.name || '')) rm.push(o); }); for (const o of rm) o.parent?.remove(o); }
@@ -787,6 +790,17 @@ export class Character {
     else if (tpl.camera) this._geoLod.bindCamera(tpl.camera, this.root);
     this.bones = findBones(model);
     this._addArmbands(mats.__band);
+    // Unanimated leaves (pads, pouches, mesh origins) still follow their
+    // parents. Leave sockets and ancestors live for partial world updates.
+    if (!player) {
+      const controlled = new Set(Object.values(this.bones));
+      model.traverse(node => {
+        if (node.children.length || !(node.isMesh || node.isBone) || !node.matrixAutoUpdate) return;
+        if (controlled.has(node) || tpl.animatedNodes.has(node.name)) return;
+        node.updateMatrix();
+        node.matrixAutoUpdate = false;
+      });
+    }
 
     // ---- animation layers ----
     this.mixer = new THREE.AnimationMixer(model);
