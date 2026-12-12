@@ -175,3 +175,37 @@ test('the foreground light budget follows live preset changes', () => {
     assert.equal(vm.lightQ, quality);
   }
 });
+
+test('one probe read covers six scissored faces in camera order', async () => {
+  const { game, frames, vm } = fixture();
+  const r = game.renderer.renderer, rt = vm.probeRT, size = rt.width;
+  const render = r.render, tiles = [];
+  r.render = (scene, camera) => {
+    if (vm.probeCams.includes(camera)) {
+      assert.equal(rt.scissorTest, true);
+      assert.deepEqual(rt.scissor.toArray(), rt.viewport.toArray());
+      tiles.push([vm.probeCams.indexOf(camera), ...rt.viewport.toArray()]);
+    }
+    render(scene, camera);
+  };
+  let reads = 0;
+  r.readRenderTargetPixelsAsync = async (target, x, y, w, h, data) => {
+    assert.equal(target, rt);
+    assert.deepEqual([x, y, w, h, data.length], [0, 0, size, size * 6, size * size * 24]);
+    reads++;
+    // Red on +X, green on +Y and blue on +Z. Negative faces stay dark.
+    for (let axis = 0; axis < 3; axis++) {
+      const start = axis * 2 * size * size * 4;
+      for (let i = 0; i < size * size; i++) data[start + 4 * i + axis] = 0x3c00;
+    }
+  };
+  assert.equal(frames(12).probe, 6);
+  assert.deepEqual(tiles, vm.probeCams.map((_, i) => [i, 0, i * size, size, size]));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 1);
+  const c = vm.shTarget.coefficients;
+  for (const [i, axis] of [3, 1, 2].entries()) {
+    assert.ok(c[axis].getComponent(i) > 0.7);
+    for (let j = 0; j < 3; j++) if (i !== j) assert.ok(Math.abs(c[axis].getComponent(j)) < 1e-6);
+  }
+});

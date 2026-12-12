@@ -89,23 +89,24 @@ function scanAt(gun, root, z, half, fn, init, fallback) {
 }
 
 /**
- * Cube render target → world-space SH (L0 + L1 only), like LightProbeGenerator.fromCubeRenderTarget
+ * Six face tiles → world-space SH (L0 + L1 only), like LightProbeGenerator.fromCubeRenderTarget
  * but with per-texel luminance clamping so the sun disc / flash sprites don't swamp the ambient term.
  */
-async function captureSH(renderer, rt, clampLum = 6) {
-  const W = rt.width, data = new Uint16Array(W * W * 4);
+async function captureSH(renderer, rt, data, clampLum = 6) {
+  const W = rt.width, faceSize = W * W * 4;
+  await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, rt.height, data);
   const acc = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   const coord = new THREE.Vector3(), px = 2 / W, h = THREE.DataUtils.fromHalfFloat;
   let total = 0;
   for (let f = 0; f < 6; f++) {
-    await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, W, data, f);
-    for (let i = 0; i < data.length; i += 4) {
+    const offset = f * faceSize;
+    for (let i = offset; i < offset + faceSize; i += 4) {
       let r = h(data[i]), g = h(data[i + 1]), b = h(data[i + 2]);
       if (!(r >= 0 && g >= 0 && b >= 0)) continue;
       const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       if (!Number.isFinite(l)) continue; // an overflowing HDR texel must not poison the running blend
       if (l > clampLum) { const k = clampLum / l; r *= k; g *= k; b *= k; }
-      const pi = i / 4, col = -(1 - ((pi % W) + 0.5) * px), row = 1 - (Math.floor(pi / W) + 0.5) * px;
+      const pi = (i - offset) / 4, col = -(1 - ((pi % W) + 0.5) * px), row = 1 - (Math.floor(pi / W) + 0.5) * px;
       switch (f) {
         case 0: coord.set(1, row, -col); break;
         case 1: coord.set(-1, row, col); break;
@@ -225,10 +226,13 @@ export class ViewModel {
     this.vmAccent = new THREE.PointLight(0xff2a1a, 0, 0.08, 2);
     this.viewCam.add(this.vmAccent);
     s.add(this.vmSun, this.vmSunTarget, this.vmHemi, this.vmProbe, this.vmRim);
-    // Local light probe (Medium+): a 32 px cube rendered one face per frame at the eye, read back
-    // asynchronously into L0/L1 spherical harmonics (world space; rotated into view space per frame).
+    // Stack the six eye views in one target so Three only needs one GPU fence and readback.
+    // Limit both clear and draw to the current face. Earlier faces stay intact between frames.
     {
-      this.probeRT = new THREE.WebGLCubeRenderTarget(32, { type: THREE.HalfFloatType, generateMipmaps: false });
+      const size = 32;
+      this.probeRT = new THREE.WebGLRenderTarget(size, size * 6, { type: THREE.HalfFloatType, generateMipmaps: false });
+      this.probeRT.scissorTest = true;
+      this.probeRT.texture.userData.lightProbe = true;
       this.probeCams = [];
       // Same face set-up as THREE.CubeCamera (WebGL coordinate system, negative fov flip).
       const dirs = [[1, 0, 0, 0, 1, 0], [-1, 0, 0, 0, 1, 0], [0, 1, 0, 0, 0, -1], [0, -1, 0, 0, 0, 1], [0, 0, 1, 0, 1, 0], [0, 0, -1, 0, 1, 0]];
@@ -2173,7 +2177,7 @@ export class ViewModel {
   _updateProbe(r, eye, dt) {
     this.probeTimer -= dt;
     this._probeTick = (this._probeTick + 1) % this.probeEvery;
-    // captureSH reads the six faces sequentially. Keep the cube untouched until the last read finishes.
+    // Keep all six faces intact until their shared readback completes.
     if (this._probeBusy || this._probeTick || this.probeTimer > 0) return;
     if (!this._probeTagged) this._tagProbeLayer();
     // A cube spans several frames. Crossing a doorway mid-capture must not mix two rooms.
@@ -2186,7 +2190,10 @@ export class ViewModel {
     const prevT = r.getRenderTarget(), prevF = r.getActiveCubeFace?.() ?? 0, prevMip = r.getActiveMipmapLevel?.() ?? 0;
     sm.autoUpdate = false; sm.needsUpdate = false;
     try {
-      r.setRenderTarget(this.probeRT, this.probeFace);
+      const rt = this.probeRT, size = rt.width;
+      rt.viewport.set(0, this.probeFace * size, size, size);
+      rt.scissor.copy(rt.viewport);
+      r.setRenderTarget(rt);
       r.render(this.game.renderer.scene, c);
     } finally {
       r.setRenderTarget(prevT, prevF, prevMip);
@@ -2197,7 +2204,9 @@ export class ViewModel {
     this.probeTimer = this.probeInterval;
     this._probeBusy = true;
     const epoch = this._probeEpoch;
-    captureSH(r, this.probeRT).then((sh) => {
+    // Only one readback can be in flight. Reuse its 48 KiB buffer across captures.
+    this._probePixels ??= new Uint16Array(this.probeRT.width * this.probeRT.height * 4);
+    captureSH(r, this.probeRT, this._probePixels).then((sh) => {
       if (epoch !== this._probeEpoch) return;
       if (!this.shTarget) this.shWorld.copy(sh);
       this.shTarget = sh;

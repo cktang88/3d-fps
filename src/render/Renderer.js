@@ -429,7 +429,7 @@ export class Renderer {
     r.render = (scene, camera) => {
       if (!t.on || t.stack.length) return origRender(scene, camera);
       const rt = r.getRenderTarget();
-      const label = scene === this.viewScene ? 'vm_sun_shadow' : scene === this.scene ? (rt?.isWebGLCubeRenderTarget ? 'vm_light_probe' : camera === this.camera ? 'world_extra' : 'pip_scope') : 'other';
+      const label = scene === this.viewScene ? 'vm_sun_shadow' : scene === this.scene ? (rt?.texture?.userData?.lightProbe ? 'vm_light_probe' : camera === this.camera ? 'world_extra' : 'pip_scope') : 'other';
       t.push(label); try { return origRender(scene, camera); } finally { t.pop(); }
     };
   }
