@@ -258,17 +258,20 @@ export class Game {
     if (this.gunModels.has([secondary.stats.model])) this.viewmodel.getRig(secondary);
   }
 
-  applyLoadoutChange() {
-    // Called from gunsmith. Rebuild weapons, keep player alive. FP rigs load on demand (streamed after init).
+  async applyLoadoutChange() {
+    // A cached selection also supersedes any older selection still loading.
+    const tok = (this._loadoutTok = (this._loadoutTok || 0) + 1);
     const lo = this.settings.loadout;
     const need = [lo.primary, lo.secondary].map((id) => WEAPONS[id]?.model).filter(Boolean);
     if (!this.gunModels.has(need)) {
-      const tok = (this._loadoutTok = (this._loadoutTok || 0) + 1);
-      this.gunModels.ensure(need).then(() => { if (tok === this._loadoutTok) this.applyLoadoutChange(); });
-      return;
+      await this.gunModels.ensure(need);
+      // A failed asset request can resolve without a model. Keep the working
+      // pair until another selection instead of retrying in a microtask loop.
+      if (tok !== this._loadoutTok || !this.gunModels.has(need)) return false;
     }
     for (const w of this.inventory || []) this.viewmodel.invalidate(w.id);
     this.buildLoadout();
+    return true;
   }
 
   _wireWeapon(w) {

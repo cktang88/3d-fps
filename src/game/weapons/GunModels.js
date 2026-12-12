@@ -219,12 +219,18 @@ export class GunModels {
   ensure(keys) { return Promise.all(keys.filter((k) => this.manifest?.includes(k)).map((k) => this.ensureOne(k))); }
 
   ensureOne(k) {
+    if (this.src[k]) return Promise.resolve();
     return (this._fpLoading[k] ||= this.assets.model('fp_' + k, `models/fp/${k}.glb`).then((g) => {
       const fp = g && parseFP(g, k);
       if (!fp?.gun) return;
-      this.fp[k] = fp; this.src[k] = fp.gun;
       this._prepArms(fp.root, true);
       this._prepGun(k, fp.gun);
+      this.fp[k] = fp; this.src[k] = fp.gun;
+    }).catch((error) => {
+      console.error('First-person model failed', k, error);
+    }).finally(() => {
+      // Only share in-flight requests. A later selection can retry a failed download.
+      delete this._fpLoading[k];
     }));
   }
 
