@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   smokeAtlas, glowTex, tracerTex, bulletHoleTextures, bloodTex, scorchTex, muzzleFlashAtlas,
 } from './ProcTex.js';
+import { instanceUpdates } from './InstanceUpdates.js';
 import { blastTexture } from './BlastTexture.js';
 import { G } from '../core/Physics.js';
 import { rand } from '../core/MathUtil.js';
@@ -64,6 +65,7 @@ class ParticleSystem {
     geo.setAttribute('iMisc', this.aMisc);
     geo.instanceCount = 0;
     this.geo = geo;
+    this.upload = instanceUpdates(this.aPos, this.aVel, this.aCol, this.aMisc);
 
     this.mat = new THREE.ShaderMaterial({
       uniforms: {
@@ -203,8 +205,7 @@ class ParticleSystem {
       M[i * 3 + 2] = this.frame[i];
     }
     this.geo.instanceCount = n;
-    this.aPos.needsUpdate = this.aVel.needsUpdate = this.aCol.needsUpdate = this.aMisc.needsUpdate = true;
-    this.aPos.clearUpdateRanges?.();
+    this.upload(n);
   }
 
   _copy(from, to) {
@@ -285,6 +286,7 @@ class ShellPool {
     this.mesh.frustumCulled = false;
     this.max = max;
     this.items = new Array(max);
+    this.upload = instanceUpdates(this.mesh.instanceMatrix);
     this.reset();
     scene.add(this.mesh);
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler();
@@ -339,7 +341,7 @@ class ShellPool {
       this.mesh.setMatrixAt(count++, this._m);
     }
     this.mesh.count = count;
-    if (count) this.mesh.instanceMatrix.needsUpdate = true;
+    this.upload(count);
   }
 }
 
@@ -370,6 +372,7 @@ export class Effects {
     });
     this.tracerMesh = new THREE.InstancedMesh(tgeo, this.tracerMat, 256);
     this.tracerMesh.count = 0;
+    this.uploadTracers = instanceUpdates(this.tracerMesh.instanceMatrix);
     this.tracerMesh.frustumCulled = false;
     this.tracerMesh.renderOrder = 13;
     scene.add(this.tracerMesh);
@@ -650,6 +653,6 @@ export class Effects {
       this.tracerMesh.setMatrixAt(n++, m);
     }
     this.tracerMesh.count = n;
-    this.tracerMesh.instanceMatrix.needsUpdate = true;
+    this.uploadTracers(n);
   }
 }

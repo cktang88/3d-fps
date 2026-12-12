@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { instanceUpdates } from '../../render/InstanceUpdates.js';
 import { FOG, syncFog } from './glsl.js';
 
 /**
@@ -38,6 +39,7 @@ export class AmbParticles {
     geo.setAttribute('iEmi', this.aEmi); geo.setAttribute('iMisc', this.aMisc);
     geo.instanceCount = 0;
     this.geo = geo;
+    this.upload = instanceUpdates(this.aPos, this.aVel, this.aCol, this.aEmi, this.aMisc);
 
     this.mat = new THREE.ShaderMaterial({
       uniforms: {
@@ -195,7 +197,7 @@ export class AmbParticles {
       M[j * 3 + 2] = fr > 0 ? Math.floor(this.frame[i] + this.life[i] * fr) % atl2 : fr < 0 ? Math.min(atl2 - 1, Math.floor(t * atl2)) : this.frame[i];
     }
     this.geo.instanceCount = n;
-    this.aPos.needsUpdate = this.aVel.needsUpdate = this.aCol.needsUpdate = this.aEmi.needsUpdate = this.aMisc.needsUpdate = true;
+    this.upload(n);
     if (scene) syncFog(this.mat, scene);
     if (light) {
       const u = this.mat.uniforms;
