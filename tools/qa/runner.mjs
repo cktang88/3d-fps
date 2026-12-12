@@ -146,22 +146,13 @@ async function runJob(job, buildInfo, worker = 0) {
   let page;
   try {
     page = await getPage(worker, job, buildInfo, result);
-    // Simulate n frames on a fixed 50 ms step; only the last `render` frames hit the GPU (SwiftShader is the bottleneck).
-    const frames = (n, render = 1) => page.evaluate(([n, render]) => new Promise((r) => {
+    // Set up each view and schedule its first frame in one task. A separate
+    // Playwright round trip here can consume a single-frame effect.
+    const frames = (n, v) => page.evaluate(async ({ n, v }) => {
+      const g = window.__game, p = g.player;
       window.__qaFixedDt = 0.05;
-      let i = 0;
-      const f = () => { i++; window.__qaSkipRender = i <= n - render; if (i >= n) { window.__qaSkipRender = false; r(); } else requestAnimationFrame(f); };
-      requestAnimationFrame(f);
-    }), [n, render]);
-    await page.evaluate(() => { window.__game.renderer.applySettings?.(); });
-    if (job.setup) await page.evaluate(job.setup);
-    if (job.match !== false) {
-      await page.evaluate(async (mode) => { const g = window.__game; g.menu.close(); await g.startMatch(mode); g.paused = false; }, job.match || 'tdm');
-      await frames(10);
-    }
-    for (const v of job.views || []) {
-      await page.evaluate((v) => {
-        const g = window.__game, p = g.player;
+      window.__qaSkipRender = true;
+      if (v) {
         if (v.pos) { p.position.set(v.pos[0], v.pos[1], v.pos[2]); p.velocity.set(0, 0, 0); p._syncBody(); }
         if (v.yaw !== undefined) p.yaw = v.yaw;
         if (v.pitch !== undefined) p.pitch = v.pitch;
@@ -173,16 +164,57 @@ async function runJob(job, buildInfo, worker = 0) {
         set('ShiftLeft', !!v.sprint); set('KeyW', !!v.sprint || !!v.forward);
         for (const k of v.keys || []) { g.input.down.add(k); g.input.pressed.add(k); }
         if (v.eval) (0, eval)(v.eval);
-      }, v);
+        if (v.sim) {
+          const paused = g.paused;
+          g.paused = false;
+          try { for (let i = 0, count = Math.round(v.sim * 30); i < count; i++) g.update(1 / 30); }
+          finally { g.paused = paused; }
+        }
+      }
+      // main.js already queued the game callback for the next rAF. Select
+      // its render state before yielding. freezeAfterNext runs only frame zero.
+      const draw = g._qaUpd ? 0 : n - 1;
+      const capturing = () => window.__perf?._waiters?.length > 0;
+      for (let i = 0; i < n; i++) {
+        window.__qaSkipRender = !capturing() && (i !== draw || v?.shot === false);
+        await new Promise(requestAnimationFrame);
+      }
+      window.__qaSkipRender = true;
+      const frame = g.frame;
+      const read = v?.read ? (0, eval)(v.read) : undefined;
+      if (capturing()) window.__qaSkipRender = false; // __perf.capture() awaits a rendered frame
+      const data = await read;
+      // A read may finish loading a model and simulate its pose with GPU work off.
+      if (v?.shot !== false && g.frame !== frame && window.__qaSkipRender && !g._qaUpd) {
+        window.__qaSkipRender = false;
+        window.__qaFixedDt = 1e-4;
+        await new Promise(requestAnimationFrame);
+        window.__qaFixedDt = 0.05;
+      }
+      window.__qaSkipRender = true;
+      if (v && v.shot !== false) {
+        // Hold both the HUD and the rendered pose during the compositor readback.
+        // Save the exact update function, including any suite or profiler wrapper.
+        const update = g.update;
+        g.update = () => {};
+        window.__qaResumeCapture = () => { g.update = update; delete window.__qaResumeCapture; };
+      }
+      return data;
+    }, { n, v });
+    await page.evaluate(() => { window.__qaSkipRender = true; window.__game.renderer.applySettings?.(); });
+    if (job.setup) await page.evaluate(job.setup);
+    if (job.match !== false) {
+      await page.evaluate(async (mode) => { const g = window.__game; g.menu.close(); await g.startMatch(mode); g.paused = false; }, job.match || 'tdm');
+      await frames(10);
+    }
+    for (const v of job.views || []) {
       const tv = Date.now();
-      // Optional: fast-forward `sim` seconds of game time without rendering (cheap on SwiftShader).
-      if (v.sim) await page.evaluate((sec) => { const g = window.__game, r = g.renderer.render, wp = g.paused; g.renderer.render = () => {}; g.paused = false;
-        try { for (let i = 0, n = Math.round(sec * 30); i < n; i++) g.update(1 / 30); } finally { g.renderer.render = r; g.paused = wp; } }, v.sim);
-      await frames(v.frames || 8, v.shot === false ? 0 : 1);
-      if (v.read) result.data[v.name] = await page.evaluate(v.read); // expression returning JSON-serialisable data
+      const data = await frames(v.frames || 8, v);
+      if (v.read) result.data[v.name] = data;
       if (v.shot !== false) {
         const f = `${v.name}.png`;
-        await page.screenshot({ path: path.join(dir, f), timeout: 180000 });
+        try { await page.screenshot({ path: path.join(dir, f), timeout: 180000 }); }
+        finally { await page.evaluate(() => window.__qaResumeCapture?.()).catch(() => {}); }
         result.shots.push(path.join('tools/qa/results', job.id, f));
       }
       (result.viewMs ||= {})[v.name] = Date.now() - tv;
@@ -193,7 +225,7 @@ async function runJob(job, buildInfo, worker = 0) {
       // Scripts are usually logic: skip GPU work by default (a script can set window.__qaSkipRender=false itself).
       await page.evaluate((render) => { window.__qaFixedDt = 0.05; window.__qaSkipRender = !render; }, !!job.renderScript);
       result.data.script = await page.evaluate(job.script); // async expression string
-      await page.evaluate(() => { window.__qaSkipRender = false; });
+      await page.evaluate(() => { window.__qaSkipRender = true; });
     }
     result.stats = await page.evaluate(() => {
       const g = window.__game, i = g.renderer.renderer.info;

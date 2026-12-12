@@ -6,7 +6,7 @@
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview --host",
-    "test": "node --test --test-concurrency=1 tools/perf/*.test.mjs tools/qa/*_motion.mjs tools/qa/*_traversal.mjs tools/qa/spawn_*.mjs tools/qa/bot_decisions.mjs tools/qa/depot_bakes.mjs tools/qa/prop_lod.mjs tools/qa/sprint_input.mjs tools/qa/eye_clearance.mjs tools/qa/stance_clearance.mjs tools/qa/jank_contacts.mjs tools/qa/static_batch.mjs && node tools/qa/depot_map.mjs --check"
+    "test": "node --test --test-concurrency=1 tools/perf/*.test.mjs tools/qa/*.test.mjs tools/qa/*_motion.mjs tools/qa/*_traversal.mjs tools/qa/spawn_*.mjs tools/qa/bot_decisions.mjs tools/qa/depot_bakes.mjs tools/qa/prop_lod.mjs tools/qa/sprint_input.mjs tools/qa/eye_clearance.mjs tools/qa/stance_clearance.mjs tools/qa/jank_contacts.mjs tools/qa/static_batch.mjs && node tools/qa/depot_map.mjs --check"
   },
   "repository": {
     "type": "git",
