@@ -1,9 +1,9 @@
 // node tools/qa/throw_motion.mjs
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { inputFixture } from './input_fixture.mjs';
 
-const { g, equip, key, tap, lock, blur } = await inputFixture(['m4', 'p226']);
+const { g, equip, key, tap, lock, blur } = await inputFixture(['m4', 'p226', 'vss']);
 const vm = g.viewmodel;
 g.match = { state: 'live', update() {} };
 g.hud.prompt = g.audio.play = g.audio.click = g.audio.impact = () => {};
@@ -67,5 +67,26 @@ for (const hz of [30, 60, 120, 240]) {
     for (const obj of g.grenadeObjs) obj.mesh.removeFromParent();
     g.grenadeObjs.length = 0;
   }
+  // At the widest setting, the arm is visible all the way to the elbow.
+  // Re-trigger during the wrist turn, then let the second release finish.
+  g.settings.viewmodelFov = 70;
+  equip(2); tick(hz);
+  g.grenades = 2;
+  key('KeyG', true); tick(hz / 2); key('KeyG', false);
+  const arm = vm.rig.fp.ik.L, restLength = arm.rest.find(r => r.b === arm.fo).p.length();
+  const start = arm.hand.getWorldQuaternion(new Quaternion()), prev = start.clone();
+  for (let frame = 0; frame < hz / 2; frame++) {
+    if (frame === Math.round(hz * 0.09)) tap('KeyG');
+    tick();
+    const turn = arm.hand.getWorldQuaternion(new Quaternion());
+    assert.ok(Math.abs(arm.fo.position.length() / restLength - 1) < 0.1, 'release stretched the upper arm at ' + hz + ' Hz');
+    assert.ok(turn.angleTo(prev) * hz < 20, 'wrist snapped on a second tap at ' + hz + ' Hz');
+    if (frame === Math.round(hz * 0.09)) assert.ok(turn.angleTo(start) > 0.4, 'wrist stayed locked on release');
+    prev.copy(turn);
+  }
+  assert.equal(g.grenadeObjs.length, 2);
+  for (const obj of g.grenadeObjs) obj.mesh.removeFromParent();
+  g.grenadeObjs.length = 0;
+  g.settings.viewmodelFov = 52;
   console.log(hz + ' Hz passed inspection interruptions, rapid taps, held release and focus loss.');
 }

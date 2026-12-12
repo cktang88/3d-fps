@@ -22,11 +22,16 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const HOLSTER_TIME = 0.17;
 const PROBE_LAYER = 4; // render layer for the viewmodel light probe
 const PROBE_OUTDOOR_LUM = 0.16; // probe luminance that counts as full daylight for the viewmodel
-// Overhand-throw hand path (UAL2 "OverhandThrow", CC0): throwing hand relative to the head at 20 Hz,
-// mirrored onto the left hand and converted to view space (x right, y up, z back).
-const THROW_PATH = [[-0.339,-0.578,0.211],[-0.445,-0.481,0.277],[-0.469,-0.292,0.412],[-0.36,-0.084,0.508],[-0.236,0.084,0.494],
-  [-0.413,0.282,0.032],[-0.397,0.274,-0.295],[-0.031,-0.406,-0.402],[-0.064,-0.544,-0.289],[-0.108,-0.584,-0.226]];
-const THROW_WIND = 4; // index where the wind-up holds while cooking
+// UAL2 "OverhandThrow" (CC0) wind-up mirrored onto the left hand in view space.
+// The original full-body follow-through exceeds the first-person arm span.
+// Keep the release compact and ease down and out of frame over the same five keys.
+const THROW_WIND = 4;
+const THROW_PATH = [
+  [-0.30815,-0.5913,-0.46065],[-0.39825,-0.50885,-0.40455],[-0.41865,-0.3482,-0.2898],[-0.326,-0.1714,-0.2082],[-0.2206,-0.0286,-0.2201],
+  [-0.228,0.013,-0.307],[-0.161,0,-0.407],[-0.12,-0.099,-0.446],[-0.121,-0.2,-0.419],[-0.149,-0.267,-0.36],
+].map(V);
+const THROW_TURN = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.65, 0.35, 0.35));
+const THROW_RELEASE = new THREE.CatmullRomCurve3(THROW_PATH.slice(THROW_WIND), false, 'catmullrom');
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const _k = new Array(6), _e = new THREE.Euler(), _pv = new THREE.Vector3(), _pole = new THREE.Vector3();
 // Camera-space offsets for the relaxed pose. A shared world camera must
@@ -1747,6 +1752,7 @@ export class ViewModel {
     this._throwBlend = 0;
     if (this.throwK > 0 && this._throwTarget && this.throwU !== u) {
       (this._throwFrom ??= new THREE.Vector3()).copy(this._throwTarget);
+      this._throwRollFrom = this._throwRoll || 0;
       this._throwBlend = 1;
     }
     this.throwPhase = phase;
@@ -1781,21 +1787,28 @@ export class ViewModel {
     if (this.nade) this.nade.visible = false;
     if (k <= 0 || !rig) return;
     const u = Math.min(THROW_PATH.length - 1, Math.max(0, Number.isFinite(this.throwU) ? this.throwU : 0));
-    const i = Math.min(THROW_PATH.length - 2, Math.floor(u)), f = u - i;
-    const a = THROW_PATH[i], b = THROW_PATH[i + 1];
-    if (!a || !b) return;
     const vp = this._throwTarget ??= new THREE.Vector3();
-    vp.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f).multiplyScalar(0.85);
-    // The mocap wind-up sits behind the ear; slide the whole path forward so the cocked hand and the
-    // frag read at the top-left of frame, then sweep across and down through release.
-    vp.x -= 0.02; vp.y -= 0.1; vp.z -= 0.64;
-    if (this._throwBlend > 0) vp.lerp(this._throwFrom, smoothstep(this._throwBlend));
+    if (u < THROW_WIND) {
+      const i = Math.floor(u);
+      vp.lerpVectors(THROW_PATH[i], THROW_PATH[i + 1], u - i);
+    } else THROW_RELEASE.getPoint((u - THROW_WIND) / (THROW_PATH.length - 1 - THROW_WIND), vp);
+    const weight = smoothstep(k);
+    let roll = weight * phase(u, [THROW_WIND, 6]) * (1 - phase(u, [6.2, 9]));
+    if (this._throwBlend > 0) {
+      const blend = smoothstep(this._throwBlend);
+      vp.lerp(this._throwFrom, blend);
+      roll += (this._throwRollFrom - roll) * blend;
+    }
+    this._throwRoll = roll;
     rig.root.updateMatrixWorld(true);
-    const target = rig.root.worldToLocal(this.viewCam.localToWorld(vp.clone()));
-    const sup = V(rig.pose.support);
-    const off = target.sub(sup).multiplyScalar(smoothstep(k));
-    if (rig.fp) rig.fp.setLeft(rig.root, off);
-    else if (rig.leftArm) rig.leftArm.position.copy(rig.leftArmHome).add(this._rootToArms(rig, off));
+    const target = rig.root.worldToLocal(this.viewCam.localToWorld(_pv.copy(vp)));
+    const off = target.sub(_v.fromArray(rig.pose.support)).multiplyScalar(weight);
+    if (rig.fp) {
+      // Roll in view space, independent of the tilt of the current rig.
+      const turn = _q2.identity().slerp(THROW_TURN, roll);
+      const local = _q.copy(rig.root.quaternion).invert().multiply(turn).multiply(rig.root.quaternion);
+      rig.fp.setLeft(rig.root, off, local);
+    } else if (rig.leftArm) rig.leftArm.position.copy(rig.leftArmHome).add(this._rootToArms(rig, off));
     // Frag in the fingers until release.
     if (!showNade) return;
     if (!this.nade) {
