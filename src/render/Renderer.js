@@ -175,8 +175,17 @@ export const QUALITY_PRESETS = [
 const PR_CAP = [0.75, 1, 1.5, 2];
 const SUN_RADIUS = 18;
 const SUN_DISTANCE = 900;
-// Exclude a suspended frame from both resolution and persistent quality decisions.
-export const MAX_FRAME_GAP_MS = 250;
+const RESOLUTION_WINDOW_MS = 700;
+
+// Ignore a one-off stall, but don't mistake a sustained 2–4 fps for a series
+// of tab suspends. Count another stall after <500 ms of healthy frames, capped
+// at one resolution window. Measure *between* stalls, excluding their duration.
+export function frameSampleMs(sampler, now, ms) {
+  if (ms <= 250) return ms;
+  const previousEnd = sampler._stallEnd;
+  sampler._stallEnd = now;
+  return previousEnd !== undefined && now - ms - previousEnd < 500 ? Math.min(ms, RESOLUTION_WINDOW_MS) : 0;
+}
 
 /** Adaptive quality: cumulative step-downs, in order (src/render/Adaptive.js). */
 export const ADAPTIVE_STEPS = [
@@ -671,7 +680,7 @@ export class Renderer {
 
   resetFrameTiming() {
     // Restart sampling on the next render, preserving the current resolution.
-    this._drT0 = this._drLastUp = undefined;
+    this._drT0 = this._drLastUp = this._stallEnd = undefined;
   }
 
   /**
@@ -686,6 +695,7 @@ export class Renderer {
       if (this.dynScale !== 1) { this.dynScale = 1; this.resize(); }
       return;
     }
+    if (document.hidden) { this.resetFrameTiming(); return; }
     const now = performance.now();
     if (this._drT0 === undefined) {
       this._drLast = this._drT0 = this._drOkSince = now;
@@ -697,14 +707,16 @@ export class Renderer {
     this._drLast = now;
     // A single long gap can skew an entire 700 ms mean. Restart the window
     // before counting it, without treating the pause as headroom for a probe.
-    if (document.hidden || frameMs > MAX_FRAME_GAP_MS) {
+    const sample = frameSampleMs(this, now, frameMs);
+    if (sample === 0 && frameMs > 0) {
       this._drT0 = this._drOkSince = now;
       this._drN = 0;
       return;
     }
+    this._drT0 += frameMs - sample;
     this._drN++;
     const span = now - this._drT0;
-    if (span < 700) return;
+    if (span < RESOLUTION_WINDOW_MS) return;
     const ms = span / this._drN;
     this._drT0 = now; this._drN = 0;
     // Under vsync a frame that fits takes ~16.7 ms (8.3 at 120 Hz), so "has headroom" can't be read from wall

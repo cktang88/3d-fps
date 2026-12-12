@@ -1,4 +1,4 @@
-import { ADAPTIVE_STEPS, MAX_FRAME_GAP_MS, nextAdaptiveLevel } from './Renderer.js';
+import { ADAPTIVE_STEPS, frameSampleMs, nextAdaptiveLevel } from './Renderer.js';
 import { saveSettings } from '../ui/Menu.js';
 
 /**
@@ -14,11 +14,10 @@ import { saveSettings } from '../ui/Menu.js';
 export class AdaptiveQuality {
   constructor(game) {
     this.g = game;
-    this.last = 0;
     this.reset();
   }
 
-  reset() { this.n = 0; this.sum = 0; this.liveMs = 0; this.window = 8000; }
+  reset() { this.last = 0; this._stallEnd = undefined; this.n = 0; this.sum = 0; this.liveMs = 0; this.window = 8000; }
 
   get level() { return this.g.settings.adaptiveLevel | 0; }
 
@@ -29,10 +28,16 @@ export class AdaptiveQuality {
   }
 
   update(live) {
-    const now = performance.now(), dtw = now - (this.last || now);
+    if (!live || !this.active() || document.hidden) {
+      this.last = 0;
+      if (!live) this.n = this.sum = this.liveMs = 0;
+      return;
+    }
+    const now = performance.now(), elapsed = now - (this.last || now);
     this.last = now;
-    if (!live || !this.active()) { if (!live) { this.n = 0; this.sum = 0; this.liveMs = 0; } return; }
-    if (document.hidden || dtw > MAX_FRAME_GAP_MS || dtw <= 0) return;
+    if (elapsed <= 0) { this._stallEnd = undefined; return; }
+    const dtw = frameSampleMs(this, now, elapsed);
+    if (!dtw) return;
     this.liveMs += dtw;
     if (this.liveMs < 2000) return; // spawn, first-use compiles
     this.n++; this.sum += dtw;
@@ -51,6 +56,7 @@ export class AdaptiveQuality {
     s.adaptiveLevel = next;
     g.renderer.applySettings();
     saveSettings(s);
+    this._stallEnd = undefined;
     this.liveMs = 0; // settle (resize / recompiles) before the next window
     console.info(`[adaptive quality] ${fps.toFixed(1)} fps → level ${s.adaptiveLevel}: ${step.label}`);
     toast('Graphics adjusted for performance — change in Settings');

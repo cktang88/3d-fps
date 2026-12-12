@@ -268,3 +268,46 @@ test('high-DPI output stays within the texture limit in either orientation', () 
     assert.ok(Math.max(r.internalSize.w, r.internalSize.h) <= 8192);
   }
 });
+
+test('sustained visible stalls still reduce resolution and automatic quality', t => {
+  let now = 100;
+  t.mock.method(performance, 'now', () => now);
+  for (const frames of [[251], [400], [2500], [16, 16, 300]]) {
+    const { engine: r, writes } = fixture();
+    const adaptive = new AdaptiveQuality({ settings: r.settings });
+    const step = t.mock.method(adaptive, 'stepDown', () => {});
+    for (let i = 0; i < 120; i++) {
+      now += frames[i % frames.length];
+      r._updateDynRes();
+      adaptive.update(true);
+    }
+    assert.equal(r.dynScale, r._dynFloor, frames.join('/'));
+    assert.equal(writes.length, 1, 'keep the output surface stable');
+    assert.ok(step.mock.callCount() > 0);
+    assert.ok(adaptive.liveMs <= 118 * 700, 'cap the effect of each long frame');
+  }
+});
+
+test('stall history expires across smooth play, suspension and fixed-step runs', t => {
+  const { engine: r } = fixture();
+  const adaptive = new AdaptiveQuality({ settings: r.settings });
+  let now = 100;
+  t.mock.method(performance, 'now', () => now);
+  function tick(ms) { now += ms; r._updateDynRes(); adaptive.update(true); }
+  tick(16);
+  for (let i = 0; i < 8; i++) {
+    for (let j = 0; j < 32; j++) tick(16);
+    tick(3000);
+  }
+  const live = adaptive.liveMs;
+  assert.equal(live, 8 * 32 * 16);
+  for (const [object, key] of [[document, 'hidden'], [window, '__qaFixedDt']]) {
+    const old = object[key];
+    try { object[key] = true; tick(3000); tick(3000); }
+    finally { object[key] = old; }
+    tick(16);
+    tick(3000);
+    assert.equal(adaptive.liveMs, live);
+    assert.equal(r.dynScale, 1);
+  }
+});
