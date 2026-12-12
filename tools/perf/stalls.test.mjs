@@ -25,6 +25,8 @@ test('live frame timings follow the preceding render and exclude interrupted int
   const info = g.renderer.renderer.info;
   info.reset = () => {};
   info.programs = [1, 2];
+  info.render.calls = 170;
+  info.render.triangles = 290000;
   g.hud.resetFrameTiming = g.renderer.resetFrameTiming = () => {};
   g.adaptive = { update() { now += updateMs; } };
   g.renderer.internalSize = { w: 640, h: 360, scale: 1 };
@@ -51,12 +53,18 @@ test('live frame timings follow the preceding render and exclude interrupted int
   assert.deepEqual(perf.stalls, [{
     frame: 2, atMs: 16, frameMs: 60, updateMs: 12, renderMs: 40, gapMs: 8,
     renderScale: 0.5, resized: true, programs: 3, programDelta: 1,
+    size: [320, 180], draws: 170, triangles: 290000,
+    updateStagesMs: { playerAndMatch: 0, bots: 0, navigation: 0, worldPhysics: 0,
+      cameraAndHands: 0, effectsAndVisibility: 0, hudAndSettings: 12 },
   }]);
   tick(260);
   assert.equal(perf.stalls[1].frameMs, 270, 'keep wall time beyond the 100 ms simulation cap');
   assert.equal(perf.stalls[1].gapMs, 260);
   assert.equal(perf.stalls[1].resized, false);
   assert.equal(perf.stalls[1].programDelta, 0);
+  assert.equal(perf.timing.report().frames, 3);
+  assert.equal(perf.timing.report().elapsedMs, 346);
+  assert.equal(perf.timing.report().atLeast250ms, 1);
 
   for (const [obj, key, value] of [[game, 'paused', true], [game, 'started', false],
     [game, '_benchRunning', true], [window, '__qaFixedDt', 1 / 60], [window, '__qaSkipRender', true]]) {
@@ -75,4 +83,24 @@ test('live frame timings follow the preceding render and exclude interrupted int
   for (let i = 0; i < 20; i++) tick(40);
   assert.deepEqual(perf.stalls.map(s => s.frame), Array.from({ length: 16 }, (_, i) => game.frame - 16 + i));
   assert.equal(snapshot.length, 2);
+  assert.deepEqual(perf.timing.report().worst, snapshot[1], 'retain biggest hitch beyond ring capacity');
+  assert.equal(perf.timing.report().atLeast50ms, 22);
+  assert.equal(perf.timing.report().peakMs, 270);
+
+  // Force a stall inside just one stage, separate from the callback wait.
+  const nav = game.nav;
+  game.nav = { update() { now += 5000; } };
+  tick();
+  game.nav = nav;
+  tick();
+  const worst = perf.timing.report().worst;
+  assert.equal(worst.updateStagesMs.navigation, 5000);
+  assert.equal(worst.updateMs, 5004);
+  assert.equal(worst.gapMs, 6);
+  assert.equal(snapshot[1].updateStagesMs.navigation, 0);
+  perf.timing.newMatch();
+  tick();
+  assert.equal(perf.timing.report().worst, null);
+  assert.equal(perf.timing.report().frames, 0);
+  assert.deepEqual(perf.stalls, []);
 });

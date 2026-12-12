@@ -356,6 +356,7 @@ export class Game {
   startMatch(modeKey) {
     if (!this._rigsReady) return this._prepareRigs().then(() => this.startMatch(modeKey));
     this.match.start(modeKey);
+    this.perf?.timing.newMatch();
     this.started = true;
     this.hud.show(true);
   }
@@ -671,6 +672,7 @@ export class Game {
     // The scope and lighting probe can draw during viewmodel.update, before the composer runs.
     if (!window.__qaSkipRender) this.renderer.renderer.info.reset();
     const inp = this.input, p = this.player, s = this.settings;
+    const timing = this.perf?.timing;
     this.time += dt;
     this.frame++;
     const live = !this.paused && this.started;
@@ -816,8 +818,11 @@ export class Game {
       if (inp.justPressed('scoreboard') && inp.is('scoreboard')) this.hud.scoreboard(true);
 
       // Bots & world simulation.
+      timing?.stage('playerAndMatch');
       for (const b of this.bots) b.update(dt);
+      timing?.stage('bots');
       this.nav.update(dt);
+      timing?.stage('navigation');
       this.ballistics.update(dt);
       this._updateGrenades(dt);
       // Refresh the ring and HUD after movement and eliminations. Match.update already credited this tick.
@@ -825,25 +830,28 @@ export class Game {
       this.uavTime = Math.max(0, this.uavTime - dt);
     }
     this.physics.step(dt);
+    timing?.stage('worldPhysics');
 
     // Camera + viewmodel.
     this.fpcam.update(dt, p, this.currentWeapon);
     this.renderer.camera.updateMatrixWorld();
     this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: m, fpcam: this.fpcam });
     this.viewmodel.holder.visible = p.alive && this.started;
+    timing?.stage('cameraAndHands');
     this.audio.updateListener(this.renderer.camera);
     this.effects.update(dt, this.renderer.camera);
     this.ambience?.update(dt);
     this.pvs?.update();
     this.botOcclusion.update(); // perf: hide fully wall-occluded bots (shadow proxies keep casting)
     this.lightPool?.update(dt);
+    timing?.stage('effectsAndVisibility');
     if (this.started) this.hud.update(live ? dt : 0); // HUD timers freeze while paused
     // Muffle on low health (visual + audio).
     const lowHealth = p.alive ? clamp(1 - p.health / 40, 0, 1) : 0.6;
     this.audio.setMuffle(live || !this.started ? lowHealth * 0.55 : 0.75, dt);
     // QA harness hook: skip GPU work on frames that are only advancing the simulation.
     this.adaptive?.update(live);
-    this.perf?.timing.render();
+    timing?.render();
     if (!window.__qaSkipRender) this.renderer.render(dt, lowHealth, this.viewmodel.holder.visible);
     inp.endFrame();
   }
