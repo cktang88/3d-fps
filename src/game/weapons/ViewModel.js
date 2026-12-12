@@ -267,22 +267,38 @@ export class ViewModel {
     this.scopeCam = new THREE.PerspectiveCamera(10, 1, 0.1, 900);
     this.scopeLensMat = new THREE.ShaderMaterial({
       uniforms: { map: { value: this.scopeRT.texture }, reticle: { value: reticleTex('chevron', '#ff3a20') }, fade: { value: 1 }, exposure: { value: 1 } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform sampler2D map; uniform sampler2D reticle; uniform float fade; uniform float exposure; varying vec2 vUv;
-        void main(){
-          vec2 c = vUv - 0.5; float r = length(c) * 2.0;
-          vec3 col = texture2D(map, vUv).rgb * exposure;
-          // The RT is linear HDR like the view pass it is composited into; post (tonemap/grade)
-          // runs on the final image, so no tonemap/gamma here (that double-encoded and washed it out).
-          vec4 ret = texture2D(reticle, (vUv - 0.5) * 1.6 + 0.5);
-          col = mix(col, ret.rgb * 1.4, ret.a);
-          // Black crosshair lines.
-          float line = (abs(c.x) < 0.0025 && c.y < -0.08) || (abs(c.y) < 0.0025 && abs(c.x) > 0.12) ? 1.0 : 0.0;
-          col = mix(col, vec3(0.0), line);
-          float vig = smoothstep(1.0, 0.72, r);
-          col *= vig;
-          if (r > 1.0) discard;
-          gl_FragColor = vec4(mix(vec3(0.0), col, fade), 1.0);
+      vertexShader: `varying vec2 vUv, vGlint;
+        void main() {
+          vec4 view = modelViewMatrix * vec4(position, 1.0);
+          vUv = uv;
+          vGlint = reflect(normalize(view.xyz), normalize(normalMatrix * normal)).xy;
+          gl_Position = projectionMatrix * view;
+        }`,
+      fragmentShader: `uniform sampler2D map, reticle;
+        uniform float fade, exposure;
+        varying vec2 vUv, vGlint;
+        void main() {
+          vec2 c = 2.0 * vUv - 1.0;
+          float r = length(c);
+          // A muted sky reflection shifts with the model. At rest the previous
+          // offscreen image and its marker must never show through the glass.
+          vec2 p = c + vGlint * 0.72;
+          float band = p.y - p.x * 0.38;
+          float glint = 1.0 - smoothstep(0.0, 0.42, abs(band - 0.54));
+          vec3 glass = mix(vec3(0.007,0.011,0.017), vec3(0.044,0.086,0.112), smoothstep(-0.1, 0.95, band));
+          glass += vec3(0.026,0.052,0.064) * glint * (1.0 - smoothstep(0.68, 1.0, r));
+          glass += vec3(0.042,0.030,0.022) * smoothstep(0.66, 1.0, -band);
+          vec3 col = glass;
+          if (fade > 0.0) {
+            // The target is linear HDR. Final colour grading happens after this pass.
+            vec3 scene = texture2D(map, vUv).rgb * exposure;
+            vec4 mark = texture2D(reticle, c * 0.8 + 0.5);
+            float line = min(abs(c.x) + step(-0.16, c.y), abs(c.y) + step(abs(c.x), 0.24));
+            float ink = 1.0 - smoothstep(0.003, 0.009, line);
+            scene = mix(scene * (1.0 - ink), mark.rgb * 1.4, mark.a);
+            col = mix(glass, scene, fade);
+          }
+          gl_FragColor = vec4(col * (1.0 - smoothstep(0.77, 1.0, r)), 1.0);
         }`,
     });
   }
@@ -560,7 +576,7 @@ export class ViewModel {
         const lensParent = new THREE.Group(); gun.add(lensParent);
         // gun is identity inside root, so root-space == gun-space here.
         if (opticId === 'sniper') {
-          const lens = new THREE.Mesh(new THREE.CircleGeometry(rearR, 32), M('glass'));
+          const lens = new THREE.Mesh(new THREE.CircleGeometry(rearR, 48), this.scopeLensMat);
           rig.owned.add(lens.geometry);
           lens.position.copy(rearC); lensParent.add(lens);
           info.overlay = true;
@@ -665,7 +681,7 @@ export class ViewModel {
       info.lens = lens;
       info.lensRadius = r * (opticId === 'sniper' ? 1.3 : 1);
     } else if (opticId === 'sniper') {
-      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.02, 24), M('glass'));
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.02, 40), this.scopeLensMat);
       rig.owned.add(lens.geometry);
       lens.position.copy(rearAp.position);
       rearAp.parent.add(lens);
@@ -1815,6 +1831,7 @@ export class ViewModel {
       ret.material.opacity = edge * settled * smoothstep(clamp((w.adsT - reveal) / (1 - reveal), 0, 1));
       ret.visible = ret.material.opacity > 0.001;
     }
+    if (a.overlay) this.scopeLensMat.uniforms.fade.value = 0;
     if (a.lens) {
       // Picture-in-picture scope render.
       const g = this.game;
@@ -1822,7 +1839,7 @@ export class ViewModel {
       // so the first visible frame refreshes it, even on the half-rate preset.
       const active = g.started && g.player.alive && w.adsT > 0.05;
       a.lens.visible = true;
-      this.scopeLensMat.uniforms.fade.value = clamp(w.adsT * 1.6, 0.15, 1);
+      this.scopeLensMat.uniforms.fade.value = 0;
       if (!(active && !this.hidden)) this._scopeFresh = false;
       if (active && !this.hidden) {
         const cam = g.renderer.camera;
@@ -1854,7 +1871,8 @@ export class ViewModel {
         const every = g.renderer.features?.pipEvery ?? ((g.settings.quality ?? 2) >= 2 ? 1 : 2);
         // Perf: on Medium and Low the PiP refreshes every 2nd frame (the lens image is small and mostly static while aiming).
         this._scopeTick = (this._scopeTick || 0) + 1;
-        if (!window.__qaSkipRender && this._presented && res > 0 && (every <= 1 || (this._scopeTick & 1) === 0 || !this._scopeFresh)) {
+        if (res <= 0) this._scopeFresh = false;
+        if (!window.__qaSkipRender && res > 0 && (!this._scopeFresh || (this._presented && (every <= 1 || (this._scopeTick & 1) === 0)))) {
           this._scopeFresh = true;
           const prevTarget = r2.getRenderTarget();
           // Reuse this frame's shadow maps (the main pass already updated them).
@@ -1865,6 +1883,7 @@ export class ViewModel {
           r2.setRenderTarget(prevTarget);
           r2.shadowMap.autoUpdate = sa;
         }
+        if (this._scopeFresh) this.scopeLensMat.uniforms.fade.value = smoothstep(clamp((w.adsT - 0.16) / 0.55, 0, 1));
       }
     }
   }

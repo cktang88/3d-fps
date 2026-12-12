@@ -48,7 +48,7 @@ function fixture(quality = 2) {
     assert.equal(target, null);
     return calls;
   }
-  return { game, frames, vm };
+  return { game, frames, vm, ctx };
 }
 
 for (const state of ['menu', 'dead']) {
@@ -119,4 +119,32 @@ test('a pending light-probe readback cannot overwrite lighting in a new round', 
   assert.equal(frames(12).probe, 6);
   await drain();
   assert.ok(vm.shTarget?.coefficients[0].x > 0, 'new round accepts a fresh capture');
+});
+
+test('glass only shows a live image after a real draw, including the first frame after simulation-only updates', () => {
+  const { vm, frames, ctx, game } = fixture(1);
+  const fade = vm.scopeLensMat.uniforms.fade;
+  window.__qaSkipRender = true;
+  try {
+    assert.equal(frames(3).scope, 0);
+    assert.equal(fade.value, 0);
+  } finally {
+    window.__qaSkipRender = false;
+  }
+  vm._offFrame = game.renderer.renderer.info.render.frame;
+  assert.equal(frames(1).scope, 1);
+  assert.equal(fade.value, 1);
+  ctx.weapon.adsT = 0;
+  assert.equal(frames(1).scope, 0);
+  assert.equal(fade.value, 0, 'resting lens showed an old image');
+  ctx.weapon.adsT = 1;
+  game.renderer.features.pip = 0;
+  assert.equal(frames(1).scope, 0);
+  assert.equal(fade.value, 0);
+  game.renderer.features.pip = 384;
+  assert.equal(frames(1).scope, 1);
+  assert.equal(fade.value, 1);
+  vm.rig.aim = { overlay: true };
+  assert.equal(frames(1).scope, 0);
+  assert.equal(fade.value, 0);
 });
