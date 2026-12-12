@@ -833,6 +833,7 @@ export class Game {
     if (this._pausedFrame) {
       this._pausedFrame = false;
       this._pauseSize = null;
+      this._homeSize = null;
       this.renderer.resetFrameTiming?.();
       this.hud.resetFrameTiming?.();
       if (this.adaptive) this.adaptive.last = 0;
@@ -1019,7 +1020,28 @@ export class Game {
     // QA harness hook: skip GPU work on frames that are only advancing the simulation.
     this.adaptive?.update(live);
     timing?.render();
+    // The home backdrop can animate at 15 Hz. Keep the DOM, input, sound
+    // and ambience clocks running normally, even on a still software backdrop.
+    const home = !this.started && this.paused && this.menu?.page === 'home' && this.menu.isOpen &&
+      !this._benchRunning && window.__qaFixedDt == null && !window.__qaSkipRender;
+    if (home && dt > 0 && this._homeSize && this._homeSize === this.renderer.internalSize && !this.perf?._waiters?.length) {
+      dt = Math.min(0.1, this.time - this._homeTime);
+      if (this.renderer.gpuInfo?.software || dt + 1e-6 < 1 / 15) {
+        inp.endFrame();
+        return;
+      }
+    }
+    if (home || this._homeSize) {
+      // Exclude intentionally spaced draws from dynamic resolution. Only
+      // reuse the image after a successful render so failures retry promptly.
+      this.renderer.resetFrameTiming?.();
+      this._homeSize = null;
+    }
     if (!window.__qaSkipRender) this.renderer.render(dt, lowHealth, this.viewmodel.holder.visible);
+    if (home) {
+      this._homeSize = this.renderer.internalSize;
+      this._homeTime = this.time;
+    }
     inp.endFrame();
   }
 }
