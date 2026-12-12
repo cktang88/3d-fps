@@ -259,8 +259,10 @@ export class AmbAudio {
     };
     v.stop = () => {
       const ct = self.ctx.currentTime;
-      gain.gain.setTargetAtTime(0, ct, 0.4);
-      for (const s of nodes) s.stop(ct + 2);
+      // On a frozen clock a fade would start only after the flight is gone.
+      const fade = self.audio.running;
+      if (fade) gain.gain.setTargetAtTime(0, ct, 0.4);
+      for (const s of nodes) s.stop(fade ? ct + 2 : ct);
     };
     return v;
   }

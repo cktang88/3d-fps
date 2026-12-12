@@ -18,7 +18,7 @@ function fixture() {
     connect(target) { return target; }
     disconnect() {}
     start(when) { this.when = when; started.push(this); }
-    stop() { this.stopped = true; }
+    stop(when) { this.stopped = true; this.stopAt = when; }
   }
   const audio = new Audio();
   const ctx = audio.ctx = {
@@ -115,3 +115,18 @@ for (const outcome of ['active', 'invalidated', 'reset']) {
     assert.deepEqual(started.map(source => source.when), outcome === 'active' ? [ctx.currentTime + 0.25] : []);
   });
 }
+
+test('finished flyovers cannot fade back in after an interruption', () => {
+  for (const state of ['running', 'suspended', 'interrupted']) {
+    const { ambient, ctx } = fixture();
+    for (const kind of ['heli', 'jet']) {
+      ctx.state = 'running';
+      const voice = ambient.vehicle(kind);
+      ctx.state = state;
+      voice.stop();
+      const deadline = ctx.currentTime + (state === 'running' ? 2 : 0);
+      assert(voice.nodes.length > 0);
+      for (const source of voice.nodes) assert.equal(source.stopAt, deadline);
+    }
+  }
+});
