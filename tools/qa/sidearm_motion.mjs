@@ -59,18 +59,18 @@ for (const slot of [0, 1]) {
   // The P226 support thumb used to cross the other glove in both holds,
   // leaving the tip about 9 mm off the model even with the wrist attached.
   const holds = w.id === 'p226' ? [0.32, 0.67] : [];
-  function checkThumb(phase) {
+  function checkSupport(phase) {
     const { tips, gaps, overlap } = measureGlove(rig, grid, ['L']);
     const gap = gaps[tips.indexOf('Bone_L022')];
-    assert(gap < 2 && overlap < 3, `${w.id} ${phase} support thumb gap ${gap} mm, glove overlap ${overlap} mm`);
+    assert(gap < 2 && overlap < 1.8, `${w.id} ${phase} support thumb gap ${gap} mm, glove overlap ${overlap} mm`);
   }
-  if (holds.length) checkThumb('idle');
+  if (holds.length) checkSupport('idle');
   tap('KeyI');
   sample();
   assert.equal(w.state, 'inspect');
   for (let i = 0; i < 240 && w.state === 'inspect'; i++) {
     sample();
-    if (holds.length && g.viewmodel.inspectT >= holds[0]) checkThumb(holds.shift());
+    if (holds.length && g.viewmodel.inspectT >= holds[0]) checkSupport(holds.shift());
     // The support forearm used to rise in front of the hands on the second turn.
     if (g.viewmodel.inspectT < 0.62 || g.viewmodel.inspectT > 0.85) continue;
     for (const vertex of sleeve) {
@@ -88,6 +88,11 @@ for (const slot of [0, 1]) {
       sample();
       if (w.adsT === lastZoom) continue;
       lastZoom = w.adsT;
+      if (w.id === 'p226') {
+        // Both hands move down in zoom, so the tip-to-model gap changes.
+        const { overlap } = measureGlove(rig, grid, ['L']);
+        assert(overlap < 1.8, 'P226 support knuckles buried during zoom');
+      }
       // The right middle and ring fingers move relative to the model during
       // zoom. Check both contact and penetration so a floating pose fails too.
       const { gaps, overlap } = measureGlove(rig, grid, ['R']);
