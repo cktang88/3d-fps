@@ -232,9 +232,9 @@ foreground extended to the bottom near 70–76% of the width. Future pose review
 gameplay with the HUD at rest, in motion and during a turn. Check the hand from the side as well.
 
 On the M4, the near end of the projected centerline at the bottom edge moved from about 90% to
-76% of screen width. The upper reference point moved from about (77%, 60%) to (65%, 58%).
-The forward marker is around (55%, 60%). The model already faced forward. Moving it inward as a
-unit kept that direction, the roll and the camera controls intact. The camera-space offsets in
+76% of screen width in the first pass. After clearing the glass it sits at 72%, with the center
+of the glass at (65%, 56%) and the forward marker at (55%, 62%). Moving the model inward as
+a unit kept its forward direction, roll and camera controls intact. The camera-space offsets in
 `ViewModel.js` supersede the older class targets below. The horizontal world FOV stays at 100°
 by default on 16:9. The resting foreground uses 52° vertical. Portrait uses a wider effective
 foreground angle, capped at 90°, and smoothly restores the original projection during zoom.
@@ -251,6 +251,28 @@ We also reviewed the turn and pause in two VALORANT cosmetics clips
 ([first](https://valorant.dyn.riotcdn.net/x/videos/release-13.11/86cde36e-4ab1-7a46-9b90-23a2c3690d53_default_universal.mp4),
 [second](https://valorant.dyn.riotcdn.net/x/videos/release-13.11/d9fe3b9b-6d9e-451f-84bd-b85d7f91a106_default_universal.mp4)).
 Ironline uses its own animation curves, geometry and materials. No reference frames are shipped.
+
+### Shot feedback in motion
+
+In the [Battlefield 6 multiplayer gameplay trailer](https://store.steampowered.com/app/2807960/)
+(Steam video 257208621, 1:57.1–1:57.8), the rim moves against the scene and the bottom of the
+glass briefly catches amber light. The marker remains readable. Camera tracking contributes to
+that movement, and the soundtrack includes music and explosions. This comparison informed the
+animation and lighting only.
+
+In the earlier Ironline capture the zoomed model rotated around a nearly stationary point and
+the foreground hid most of the pulse. The [new range clip](gameplay/range.mp4) shows a short
+upward movement, a slower return, and a brief reflection on the lower glass. The existing aim
+and damage calculations are unchanged. Reduce Motion disables the added lift and reflection.
+
+| Default model, one tap at 60 Hz | Before | After |
+| --- | ---: | ---: |
+| Peak vertical travel of the zoomed model reference point at 1920×1080 | 1.4 px | 3.2 px |
+| Vertical animation remaining 150 ms after the tap, as a share of its peak | 22% | 37% |
+
+These are Ironline simulation measurements. The first row includes idle motion. The second
+tracks the animation curve directly. Run `node --test tools/qa/{kick,flash,optic_contact,carry_framing}_motion.mjs`
+in Bash to check the motion limits, glass visibility, mesh contact and resting silhouette.
 
 ## 2. Camera
 
@@ -364,9 +386,8 @@ How these numbers are used in the game:
   in `FPSleeves.js` reconstructs each shoulder from the camera pose and limits the wrist angle.
   The cloth at the open end takes up the remaining slack. Cancelling or restarting blends the
   model and both arms from the pose on screen. The pause menu also offers **Inspect weapon**.
-* **Pistol recoil (visual).** Separate stiff, under-damped flip springs about the grip: about 9° (P226) and 13°
-  (M1911) at the hip, about half that aimed, plus a little roll into the wrist and a push back. Every shot runs a
-  0.11 s slide cycle (fast back, slower return), and the slide locks back on the last round.
+* **Sidearm animation.** The model pivots about the grip and settles with the same critically damped
+  curves as the longer models. The slide animation runs for 0.11 s and holds on the last frame when empty.
 * **ADS polish (QA round 2).** The red-dot/holo accent light only spills while raising (range 8 cm, zero when fully
   aimed). Pistols use 0.5 m eye relief, and the support hand tucks about 1.5 cm lower and inboard at ADS
   (`FP_TUNE.adsSupport`). The red dot and holo housings were smoothed: one crease-preserving Catmull-Clark level

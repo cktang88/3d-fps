@@ -11,6 +11,18 @@ npm test         # movement, routing, visibility, animation and asset checks on 
 npm run build    # static build in dist/
 ```
 
+## Gameplay
+
+| Shooting Range | Depot Control |
+| --- | --- |
+| [![Switching between targets and scoring a bullseye in the range](docs/gameplay/range.webp)](docs/gameplay/range.mp4) | [![Sprinting up the ramp into the yard bridge under fire](docs/gameplay/depot.webp)](docs/gameplay/depot.mp4) |
+| [Watch with sound · 3.4 s](docs/gameplay/range.mp4) | [Watch with sound · 2.4 s](docs/gameplay/depot.mp4) |
+
+The previews loop silently. The MP4s include stereo game audio. Both clips use scripted inputs
+in Chromium at 832×468 on Medium, with the simulation advancing at a fixed 30 Hz.
+
+## Depot Control
+
 ![Depot crane hall, courtyard, southern entrance and western ruins](docs/screenshots/depot-views.webp)
 
 *Depot Control, clockwise from top left. The crane gate, the courtyard from inside the hall,
