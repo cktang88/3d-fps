@@ -15,6 +15,7 @@ import * as THREE from 'three';
  * shares GL textures between textures with the same Source), and every rewrite moves to the next one. The slot being
  * written was last used N writes ago, so the GPU has finished with it. Memory cost is small (bone textures are 4–16 KB,
  * indirect textures a few KB). Toggle with uploadRing.enabled (benchmark A/B step).
+ * With the ring off, keep the original instance-ID texture and skip identical writes.
  */
 export const uploadRing = { enabled: false, size: 8, tick: 0, stats: { bone: 0, indirect: 0, indirectReused: 0 } };
 window.__uploadRing = uploadRing; // QA / console
@@ -64,20 +65,27 @@ function dataTextureLike(src, data) {
   P.onBeforeRender = function (...a) {
     const it = this._indirectTexture;
     // Only rewrite when three is about to (it returns early otherwise and the bound texture stays valid).
-    if (!(uploadRing.enabled && it && (this._visibilityChanged || this.perObjectFrustumCulled || this.sortObjects))) return before.apply(this, a);
+    if (!(it && (this._visibilityChanged || this.perObjectFrustumCulled || this.sortObjects))) return before.apply(this, a);
     let r = this._idRing;
     if (!r || !r.list.includes(it)) { r = this._idRing = { list: [it], scratch: null }; it.userData.used = 0; it.userData.count = -1; }
     const tick = ++uploadRing.tick;
     // Cull into a scratch texture first; three writes image.data[0..count).
     const scratch = r.scratch ||= dataTextureLike(it, new it.image.data.constructor(it.image.data.length));
     this._indirectTexture = scratch;
-    const res = before.apply(this, a);
+    let res;
+    try { res = before.apply(this, a); }
+    finally { this._indirectTexture = it; }
     const n = this._multiDrawCount, d = scratch.image.data;
+    // Empty draws use no IDs. Keep the previous list for the next visible frame.
+    if (!n) return res;
     // Dedupe: the culled list rarely changes between frames (the sun's shadow camera never moves). A slot that
     // already holds exactly this list on the GPU is bound as is: no upload.
     let lru = null;
     for (const t of r.list) {
-      if (t.userData.count === n) {
+      // In single-texture mode compare only the current binding, even
+      // if a previous benchmark populated the rest of the ring.
+      if (!uploadRing.enabled && t !== it) continue;
+      if (t.userData.count >= n) {
         const td = t.image.data;
         let same = true;
         for (let j = 0; j < n; j++) if (td[j] !== d[j]) { same = false; break; }
@@ -87,8 +95,8 @@ function dataTextureLike(src, data) {
     }
     // Otherwise write the least recently bound slot (or grow the ring): the GPU finished with it frames ago.
     let slot = lru;
-    if (r.list.length < uploadRing.size) { slot = dataTextureLike(it, new it.image.data.constructor(it.image.data.length)); r.list.push(slot); }
-    slot.image.data.set(n === d.length ? d : d.subarray(0, n));
+    if (uploadRing.enabled && r.list.length < uploadRing.size) { slot = dataTextureLike(it, new it.image.data.constructor(it.image.data.length)); r.list.push(slot); }
+    for (let i = 0; i < n; i++) slot.image.data[i] = d[i];
     slot.needsUpdate = true;
     slot.userData.count = n; slot.userData.used = tick;
     this._indirectTexture = slot;
