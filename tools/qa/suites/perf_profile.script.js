@@ -1,7 +1,7 @@
 // Perf profile (owner: perf). Run with renderScript:true:
 //   node tools/qa/submit.mjs perf tools/qa/suites/perf_profile.json
 // For each standard view: per-pass draw calls / triangles (world, shadow, AO, viewmodel, PiP scope, post),
-// plus a scene census by owner, top geometries/textures and the load timeline. Counts don't depend on viewport size.
+// plus a scene census by owner, top geometries/textures and the load timeline.
 (async () => {
   const g = window.__game, P = window.__perf, Q = window.__qa;
   const views = window.__perfViews || [

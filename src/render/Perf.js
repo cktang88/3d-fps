@@ -265,9 +265,10 @@ export class Perf {
       sun.shadow.updateMatrices(sun);
       shadowFrustum = sun.shadow.getFrustum();
     }
+    const camera = g.renderer.camera;
     const camFrustum = new THREE.Frustum().setFromProjectionMatrix(
-      new THREE.Matrix4().multiplyMatrices(g.renderer.camera.projectionMatrix, g.renderer.camera.matrixWorldInverse));
-    const sph = new THREE.Sphere();
+      new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      camera.coordinateSystem, camera.reversedDepth);
     scene.traverseVisible((o) => {
       const ow = own(o);
       const O = (owners[ow] ||= { meshes: 0, instanced: 0, instances: 0, skinned: 0, points: 0, drawItems: 0, tris: 0, inView: 0, inViewTris: 0, casters: 0, casterTris: 0, castersInShadowFrustum: 0, lights: 0, shadowLights: 0, materials: new Set(), transparent: 0 });
@@ -283,15 +284,13 @@ export class Perf {
       O.meshes++; if (o.isInstancedMesh) { O.instanced++; O.instances += cnt; } if (o.isSkinnedMesh) O.skinned++; if (o.isPoints) O.points++;
       O.drawItems += items; O.tris += tris;
       for (const m of matsArr) { O.materials.add(m); mats.set(m, (mats.get(m) || 0) + 1); if (m.transparent) O.transparent++; }
-      if (!geo.boundingSphere) geo.computeBoundingSphere();
-      let bs = geo.boundingSphere;
-      if (o.isInstancedMesh || o.isBatchedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); bs = o.boundingSphere; }
-      sph.copy(bs).applyMatrix4(o.matrixWorld);
-      const inView = !o.frustumCulled || camFrustum.intersectsSphere(sph);
+      // Match Three's per-object tests. The unit quad alone has no
+      // relationship to the locations of the sprites in an effect pool.
+      const inView = o.layers.test(camera.layers) && (!o.frustumCulled || o.intersectsFrustum(camFrustum));
       if (inView) { O.inView += items; O.inViewTris += tris; }
       if (o.castShadow && o.isMesh) {
         O.casters += items; O.casterTris += tris;
-        if (shadowFrustum && (!o.frustumCulled || shadowFrustum.intersectsSphere(sph))) O.castersInShadowFrustum += items;
+        if (shadowFrustum && (!o.frustumCulled || o.intersectsFrustum(shadowFrustum))) O.castersInShadowFrustum += items;
       }
     });
     for (const O of Object.values(owners)) { O.materials = O.materials.size; O.tris = Math.round(O.tris); O.inViewTris = Math.round(O.inViewTris); O.casterTris = Math.round(O.casterTris); }

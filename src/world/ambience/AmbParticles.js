@@ -59,7 +59,9 @@ export class AmbParticles {
           if (stretch > 0.0) {
             vec2 d = (modelViewMatrix * vec4(iVel, 0.0)).xy; float l = length(d);
             vec2 dir = l > 1e-4 ? d / l : vec2(0.0, 1.0);
-            mv.xy += dir * corner.y * (size * 2.0 + l * stretch) + vec2(-dir.y, dir.x) * corner.x * size;
+            // The right and up vectors must preserve the quad's front face.
+            vec2 right = vec2(dir.y, -dir.x);
+            mv.xy += dir * corner.y * (size * 2.0 + l * stretch) + right * corner.x * size;
           } else {
             float c = cos(rot), s = sin(rot);
             mv.xy += mat2(c, s, -s, c) * vec2(corner.x, corner.y * aspect) * size;

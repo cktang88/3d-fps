@@ -10,6 +10,37 @@ import { addMergedShadowProxy, DistanceLod, triCount } from '../../render/Lod.js
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const _tip = new THREE.Vector3();
 
+// The shader places these cards around iPos, independent of the unit quad's bounds.
+// Reject an entire pool before Three uploads it only when every card misses this view.
+const card = new THREE.Sphere(), identity = new THREE.Matrix4();
+function cullFirePool(pool) {
+  const { mesh, mat, geo } = pool;
+  // Preserve the first draw of each atlas for shader and texture preparation.
+  let drawnAtlas = -1;
+  mesh.onAfterRender = () => { if (geo.instanceCount) drawnAtlas = mat.uniforms.map.value?.id; };
+  mesh.frustumCulled = true;
+  mesh.intersectsFrustum = function (view) {
+    if (drawnAtlas !== mat.uniforms.map.value?.id || !this.matrixWorld.equals(identity)) return true;
+    const pos = pool.aPos.array, misc = pool.aMisc.array, vel = pool.aVel.array;
+    const stretch = mat.uniforms.stretch.value, aspect = mat.uniforms.aspect.value;
+    const halfDiagonal = 0.5 * Math.sqrt(1 + aspect * aspect);
+    for (let i = 0; i < geo.instanceCount * 3; i += 3) {
+      card.center.fromArray(pos, i);
+      const size = Math.abs(misc[i]);
+      let radius = size * halfDiagonal;
+      if (stretch > 0) {
+        // The projected velocity cannot be longer than the full world velocity.
+        const speed = Math.sqrt(vel[i] ** 2 + vel[i + 1] ** 2 + vel[i + 2] ** 2);
+        const length = 2 * size + speed * stretch;
+        radius = 0.5 * Math.sqrt(size * size + length * length);
+      }
+      card.radius = radius + 0.01;
+      if (view.intersectsSphere(card)) return true;
+    }
+    return false;
+  };
+}
+
 /** Box geometry with world-ish (size-proportional) UVs so tiling textures don't stretch. */
 function uvBox(w, h, d, uvScale = 0.9) {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -116,6 +147,7 @@ export class Fires {
     this._buildFlameMesh();
     // Volumetric flames: many small overlapping flipbook sprites (Unity Labs Flame03, swapped in on load).
     this.flameP = new AmbParticles(this.scene, { max: 1100, texture: glowTex(), additive: true, fogScale: 1, nearFade: 0.7, renderOrder: 11 });
+    for (const pool of [this.smoke, this.embers, this.flameP]) cullFirePool(pool);
     this.flipFlames = false;
   }
 
