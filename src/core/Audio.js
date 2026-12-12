@@ -7,11 +7,11 @@ import * as THREE from 'three';
  * environment tail via a convolution reverb. Distant shots get low-passed and delayed.
  */
 export class Audio {
-  constructor() {
+  constructor(volume = 0.8) {
     this.ctx = null;
     this.buffers = new Map();
     this.listener = { pos: new THREE.Vector3(), fwd: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0) };
-    this.volume = 0.8;
+    this.volume = volume;
     this._noise = null;
   }
 
@@ -24,16 +24,16 @@ export class Audio {
     this.comp = ctx.createDynamicsCompressor();
     this.comp.threshold.value = -14; this.comp.knee.value = 10; this.comp.ratio.value = 4;
     this.comp.attack.value = 0.003; this.comp.release.value = 0.15;
-    // Master low-pass: used for explosion concussion / near-death muffling.
+    // The ring bypasses the low-pass filter, but every source must respect master volume.
     this.muffleLP = ctx.createBiquadFilter();
     this.muffleLP.type = 'lowpass'; this.muffleLP.frequency.value = 20000; this.muffleLP.Q.value = 0.5;
-    this.master.connect(this.muffleLP).connect(this.comp).connect(ctx.destination);
+    this.muffleLP.connect(this.master).connect(this.comp).connect(ctx.destination);
     this._muffle = 0; this._muffleTarget = 0; this._ring = null;
-    this.sfx = ctx.createGain(); this.sfx.connect(this.master);
+    this.sfx = ctx.createGain(); this.sfx.connect(this.muffleLP);
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = this._impulse(2.2, 2.8);
     this.reverbGain = ctx.createGain(); this.reverbGain.gain.value = 0.45;
-    this.reverb.connect(this.reverbGain).connect(this.master);
+    this.reverb.connect(this.reverbGain).connect(this.muffleLP);
     this._noise = this._noiseBuffer(2);
     this.ambient();
   }
@@ -65,7 +65,7 @@ export class Audio {
       g.gain.setValueAtTime(0.0001, t);
       g.gain.linearRampToValueAtTime(0.05 * k, t + 0.08);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5 + k * 1.8);
-      o.connect(g).connect(this.comp); o.start(t); o.stop(t + 3.6);
+      o.connect(g).connect(this.master); o.start(t); o.stop(t + 3.6);
     }
   }
 
@@ -386,7 +386,7 @@ export class Audio {
     const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07;
     const lg = ctx.createGain(); lg.gain.value = 160;
     lfo.connect(lg).connect(lp.frequency);
-    n.connect(lp).connect(g).connect(this.master);
+    n.connect(lp).connect(g).connect(this.muffleLP);
     n.start(); lfo.start();
   }
 }

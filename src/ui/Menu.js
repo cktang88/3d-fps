@@ -30,9 +30,9 @@ export function loadSettings() {
         loadout: { ...DEFAULT_SETTINGS.loadout, ...(s.loadout || {}) },
         career: { ...DEFAULT_SETTINGS.career, ...(s.career || {}) },
       };
-      // Look and projection use saved values before the settings sliders can constrain them.
+      // The game uses saved values before the settings sliders can constrain them.
       for (const [key, min, max] of [
-        ['sensitivity', 0.2, 24], ['adsSensMult', 0.3, 4], ['fov', 70, 120], ['viewmodelFov', 40, 70],
+        ['sensitivity', 0.2, 24], ['adsSensMult', 0.3, 4], ['fov', 70, 120], ['viewmodelFov', 40, 70], ['volume', 0, 1],
       ]) {
         const value = merged[key];
         merged[key] = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : DEFAULT_SETTINGS[key];

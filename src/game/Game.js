@@ -70,7 +70,7 @@ export class Game {
     installShadowProxyLayer(this.renderer.renderer);
     this.perf.mark('renderer');
     this.input = new Input(this.canvas);
-    this.audio = new Audio();
+    this.audio = new Audio(s.volume);
     this.physics = await Physics.create();
     this.perf.mark('physics');
     this.assets = new Assets(this.renderer.renderer, s);
