@@ -92,7 +92,11 @@ test('a lost wake callback can be replaced without running a second animation lo
   globalThis.document = Object.assign(new EventTarget(), {
     hidden: false, getElementById: () => ({ querySelector: () => ({}), remove() {} }),
   });
-  globalThis.addEventListener = events.addEventListener.bind(events);
+  let pointer;
+  globalThis.addEventListener = (type, handler) => {
+    if (type === 'pointerdown') pointer = handler;
+    events.addEventListener(type, handler);
+  };
   globalThis.requestAnimationFrame = cb => {
     assert.equal(pending.size, 0, 'two pending frames');
     pending.set(id, cb);
@@ -116,6 +120,15 @@ test('a lost wake callback can be replaced without running a second animation lo
     pending.delete(key);
     cb(now += 16);
   };
+  const audio = window.__game.audio = { running: false, resume: t.mock.fn() };
+  pointer({ isTrusted: false });
+  pointer({ isTrusted: true, repeat: true });
+  assert.equal(audio.resume.mock.callCount(), 0);
+  pointer({ isTrusted: true });
+  audio.running = true;
+  pointer({ isTrusted: true });
+  assert.equal(audio.resume.mock.callCount(), 1);
+  assert.equal(id, 1, 'audio recovery must not restart a responsive loop');
   const old = pending.get(0);
   document.hidden = true;
   document.dispatchEvent(new Event('visibilitychange'));

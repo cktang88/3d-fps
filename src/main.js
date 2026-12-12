@@ -147,7 +147,10 @@ async function boot() {
     schedule();
   };
   const retryFrame = event => {
-    if (event.repeat || document.hidden || recovery.blocked || performance.now() - lastCallback < 5000) return;
+    if (event.repeat || document.hidden || recovery.blocked) return;
+    // System interruptions can stop audio while the game retains pointer lock.
+    if (event.isTrusted && game.started && !game.paused && !game.audio?.running) game.audio?.resume?.();
+    if (performance.now() - lastCallback < 5000) return;
     if (!game._benchRunning) return retry();
     // Do not reorder an ordinary slow benchmark sample. A request made
     // behind the game can only get ahead of it if its callback was lost.
