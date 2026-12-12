@@ -11,8 +11,7 @@ import { loadDepot } from './depot_fixture.mjs';
 
 const game = await loadDepot();
 const { physics, nav, level } = game;
-const door = level.doors.find(d => d.y0 === 0 && d.z === 38 && Math.abs(d.x + 1.55) < 0.01);
-assert(door);
+const checkIn = y => level.doors.find(d => d.y0 === y && d.z === 38 && Math.abs(d.x + 1.55) < 0.01);
 const canvas = new EventTarget(), keyboard = new EventTarget();
 globalThis.window = globalThis;
 globalThis.addEventListener = keyboard.addEventListener.bind(keyboard);
@@ -33,19 +32,21 @@ const round = x => Math.round(x * 1e4) / 1e4;
 const failures = [];
 const random = Math.random;
 
-function replay({ hz, forward, side, start, sideLength, backLength }, shift, mode, initialSeed = 777) {
+function replay({ hz, forward, side, start, sideLength, backLength, pair = false, sign = -1 }, shift, mode, initialSeed = 777) {
+  const door = checkIn(pair ? 3.4 : 0);
+  assert(door);
   const patrol = mode !== 'fixed';
   const seconds = patrol ? 14 : 7;
   const dt = 1 / hz, hold = 2.5 * hz;
-  const label = mode + ' seed ' + initialSeed + ' ' + hz + ' Hz ' + (shift === null ? 'straight' : side + ' shift ' + shift);
+  const label = (pair ? 'upstairs pair ' : '') + mode + ' direction ' + sign + ' seed ' + initialSeed + ' ' + hz + ' Hz ' + (shift === null ? 'straight' : side + ' shift ' + shift);
   let seed = initialSeed;
   setRandomSeed(seed);
   Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   input.clear();
   nav.resetCrowd();
   game.time = 0;
-  const dx = -door.nx, dz = -door.nz;
-  const at = n => new Vector3(door.x + n * dx, 0.05, door.z + n * dz);
+  const dx = sign * door.nx, dz = sign * door.nz;
+  const at = n => new Vector3(door.x + n * dx, door.y0 + 0.05, door.z + n * dz);
   const yaw = Math.atan2(-dx, -dz);
   player.spawn(at(0), yaw);
   game.bots = [];
@@ -54,8 +55,8 @@ function replay({ hz, forward, side, start, sideLength, backLength }, shift, mod
     player.update(dt, { moveX: 0, moveY: 0 });
     physics.step(dt);
   }
-  const goals = [2.4, -2.4, 1.2, -1.2].map(n => nav.closest(at(n)));
-  const bots = game.bots = [-1.2, 1.2, -2.4, 2.4].map((n, i) => {
+  const goals = (pair ? [1.2, -1.2] : [2.4, -2.4, 1.2, -1.2]).map(n => nav.closest(at(n)));
+  const bots = game.bots = (pair ? [-1.2, 1.2] : [-1.2, 1.2, -2.4, 2.4]).map((n, i) => {
     const p = nav.closest(at(n)), bot = new Bot(game, 0);
     bot.agent = nav.addAgent(p);
     bot.spawn(p, yaw + i * Math.PI);
@@ -150,8 +151,19 @@ try {
   // With one long crowd step, an approaching bot can cross the stationary
   // player's footprint before the navigation response is visible.
   replay({ ...commands[0], side: 'KeyD', sideLength: 4 }, 0, 'release', 1);
+  // Turn while walking past the lead bot. Replay the mirrored input to
+  // catch a follower moving into a clear lane when it should just wait.
+  for (const side of ['KeyD', 'KeyA']) {
+    replay({ hz: 30, forward: 22, side, start: 6, sideLength: 5, backLength: 0 }, 0, 'fixed');
+    replay({ hz: 120, forward: 86, side, start: 24, sideLength: 17, backLength: 0 }, 0, 'fixed');
+  }
+  // Cross from the opposite side of the same four-person queue.
+  replay({ hz: 30, forward: 22, side: 'KeyD', start: 6, sideLength: 5, backLength: 0, sign: 1 }, 0, 'fixed');
+  // Only one actor approaches from each side. Reserving an extra
+  // passing lane here made the first actor miss the seven-second deadline.
+  replay({ hz: 30, forward: 22, side: 'KeyD', start: 6, sideLength: 5, backLength: 0, pair: true, sign: 1 }, 0, 'fixed');
 } finally {
   Math.random = random;
 }
 assert.deepEqual(failures, []);
-console.log('33 doorway checks passed with fixed routes and patrols at 30 and 120 Hz.');
+console.log('39 doorway checks passed with fixed routes and patrols at 30 and 120 Hz.');

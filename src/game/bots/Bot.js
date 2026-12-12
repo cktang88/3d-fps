@@ -622,8 +622,18 @@ export class Bot {
       return;
     }
     if (Math.abs(p.y - q.y) > 0.4) return;
-    // Normal path following already checks the original exit in _doorBlocked.
-    if (!desiredVel && this._doorExit === this.moveTarget) return;
+    // _doorBlocked normally handles the original exit. A sidestep while
+    // passing the lead can cut across a waiting bot before it reacts.
+    if (!desiredVel && this._doorExit === this.moveTarget) {
+      if (this.time >= this._yieldUntil) return;
+      const side = (p.x - d.x) * d.nz - (p.z - d.z) * d.nx;
+      const lateral = player.velocity.x * d.nz - player.velocity.z * d.nx;
+      if (lateral * side <= 0 || Math.abs(lateral) < 0.35) return;
+      if (!this.game.nav.portalAgent && Math.abs((q.x - d.x) * d.nx + (q.z - d.z) * d.nz) > 1.35) return;
+      // A single pair already has room. Only the two opposing queues
+      // can pin a follower while both leads resume.
+      if (!this._doorLeader && !this.game.bots.some(b => b.alive && b._yieldDoor === d && b._doorLeader === this)) return;
+    }
     // Release farther out than we engage. Toggling at one distance can
     // recreate the crowd obstacle every few steps and pin a bot in place.
     const nav = this.game.nav;
@@ -723,7 +733,22 @@ export class Bot {
     const pinched = release && leader && player?.alive && side * sign < 0.75 && this.velocity.lengthSq() < 0.35 ** 2
       && ((player.position.x - x) * nx + (player.position.z - z) * nz) * sign < 0
       && ((p.x - player.position.x) * nz - (p.z - player.position.z) * nx) * sign >= 2 * MOVE.radius;
-    const speed = clamp(5 * ((release && !pinched ? 1.15 : 0.83) * sign - side), -2.3, 2.3);
+    let speed = clamp(5 * ((release && !pinched ? 1.15 : 0.83) * sign - side), -2.3, 2.3);
+    // The negative side yields in a balanced queue. If the player
+    // turns into that lane early, let the follower wait opposite
+    // instead of pressing it into the wall. Keep the reservation on the
+    // final tick when the leader clears the sill and the queue releases.
+    if (release && leader && depth < 0 && player?.alive && this._passDoor === d) {
+      const q = player.position, v = player.velocity;
+      const distance = (x - q.x) * nx + (z - q.z) * nz;
+      const offset = (q.x - x) * nz - (q.z - z) * nx;
+      const lateral = v.x * nz - v.z * nx;
+      const crossing = this.game.nav.portalAgent && (distance < -depth || side < 0.65);
+      if (distance > 0 && (distance < 1.35 || crossing) && offset + 0.15 * lateral > 0.14) {
+        this.game.nav.steerLocally(this.agent, player);
+        speed = clamp(5 * (-0.83 - side), -3, 3);
+      }
+    }
     if (leader) {
       // Keep roughly one place free for the leader. Rejoin the path when
       // they clear the doorway by a body width or either route changes.
