@@ -53,6 +53,7 @@ export class Game {
     this.grenades = 2;
     this.grenadeObjs = [];
     this._pendingShells = [];
+    this._rosterWaiters = 0;
     // Only the transform is per instance. Reuse the GPU buffers and material across rounds.
     this._grenadeGeometry = new THREE.SphereGeometry(0.05, 12, 8);
     this._grenadeMaterial = new THREE.MeshStandardMaterial({ color: 0x3a4430, roughness: 0.6, metalness: 0.3 });
@@ -216,10 +217,20 @@ export class Game {
 
   _prepareRigs() {
     if (!this._rigsLoading) {
+      // Only optional preparation can yield to Range. A real roster request
+      // also takes precedence when launched directly from a running session.
+      const pending = this._deferredRigs;
+      this._deferredRigs = null;
+      const defer = () => this.started && this.mode.range && !this._rosterWaiters;
       this._rigsLoading = Promise.resolve()
-        .then(() => this.gunModels.loadRest(Bot.modelKeys))
-        .then(() => this.charTemplate.prepareBotModels(Bot.modelKeys))
-        .then(() => {
+        .then(() => pending ? undefined : this.gunModels.loadRest(Bot.modelKeys))
+        .then(() => this.charTemplate.prepareBotModels(Bot.modelKeys, defer, pending))
+        .then(remaining => {
+          if (remaining) {
+            this._deferredRigs = remaining;
+            this._rigsLoading = null;
+            return;
+          }
           // If the first pass started before geometry was ready, queue any
           // fallback outside the normal roster for the same late shader pass.
           if (this.pendingPropKeys) for (const key of this.charTemplate.botProps?.keys() ?? []) {
@@ -445,7 +456,13 @@ export class Game {
     });
     try {
       if (modeKey !== 'range') {
-        if (!this._rigsReady) await Promise.race([this._prepareRigs(), stop]);
+        if (!this._rigsReady) {
+          this._rosterWaiters++;
+          try {
+            // A background task may already have yielded in this microtask.
+            do { await Promise.race([this._prepareRigs(), stop]); } while (!this._rigsReady);
+          } finally { this._rosterWaiters--; }
+        }
         if (this.pendingPropKeys?.length) {
           const current = () => !signal?.aborted && performance.now() < deadline;
           await Promise.race([prepareStreamedProps(this, current, deadline), stop]);
@@ -1095,6 +1112,7 @@ export class Game {
 
     // Camera + viewmodel.
     const lobby = !this.started && this.paused && !this._benchRunning && this.menu?.isOpen && this.menu.page !== 'end';
+    if (lobby && this._deferredRigs) this._prepareRigs();
     this.fpcam.update(dt, p, this.currentWeapon, this.mode.range?.minHalfWidth, lobby);
     this.renderer.camera.updateMatrixWorld();
     // The scope draws inside ViewModel.update from the same eye as the main pass.

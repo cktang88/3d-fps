@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Group, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Bot } from '../../src/game/bots/Bot.js';
@@ -79,4 +79,52 @@ test('all bot loadouts reuse prepared geometry and the first respawn reuses its 
   spare.update(1 / 60, bot);
   assert.deepEqual(spare._reloadKeys[1].p, spare._reloadKeys[6].p);
   assert.equal(lodStats.n, prepared);
+});
+
+test('Range parks late bot geometry between batches and Play resumes the same work', { timeout: 5000 }, async () => {
+  const { g } = await inputFixture(['m4', 'p226']);
+  const models = Promise.withResolvers(), batches = [], starts = [];
+  let loads = 0;
+  g.gunModels = { src: { m4a1: {}, ak47: {}, vss: {} }, loadRest() { loads++; return models.promise; } };
+  g.charTemplate = Object.assign(Object.create(CharacterTemplate.prototype), {
+    scene: new Group(), gunModels: g.gunModels,
+    prepareBotProp(key) {
+      batches.push(key);
+      this.botProps.set(key, { src: this.gunModels.src[key] });
+      if (batches.length === 1) g.startMatch('range');
+    },
+  });
+  g.hud.show = () => {};
+  g.match.start = key => {
+    starts.push(key);
+    g.mode.range = key === 'range' ? {} : null;
+  };
+  const warm = g._prepareRigs();
+  assert.equal(g.startMatch('range'), undefined);
+  models.resolve();
+  await warm;
+  assert.ok(!g._rigsReady && !g._rigsLoading && !g.charTemplate.botProps);
+
+  // Leaving starts the batches again. Re-enter between two props.
+  g.started = false;
+  g.paused = true;
+  g.mode.range = null;
+  g.menu = { isOpen: true, page: 'home' };
+  g.update(1 / 60);
+  await g._rigsLoading;
+  assert.deepEqual(batches, ['m4a1']);
+  assert.ok(!g._rigsReady && !g._rigsLoading);
+
+  const abort = new AbortController();
+  const play = g.startMatch('tdm', abort.signal);
+  abort.abort();
+  await assert.rejects(play, { name: 'AbortError' });
+  await g._rigsLoading;
+  assert.deepEqual(batches, ['m4a1'], 'cancelled launch kept preparing during practice');
+  assert.equal(g.startMatch('range'), undefined);
+  await g.startMatch('ffa');
+  assert.ok(g._rigsReady);
+  assert.equal(loads, 1, 'restarted the model grace period');
+  assert.deepEqual(batches, ['m4a1', 'ak47', 'vss']);
+  assert.deepEqual(starts, ['range', 'range', 'range', 'ffa']);
 });

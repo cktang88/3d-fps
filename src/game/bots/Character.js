@@ -577,15 +577,24 @@ export class CharacterTemplate {
     });
   }
 
-  async prepareBotModels(keys) {
+  async prepareBotModels(keys, defer, pending) {
+    // Yield before every batch, including the first. If practice starts,
+    // return the cursor without leaving a timer or a promise waiting on UI.
+    const batches = pending ?? this._botModelBatches(keys);
+    do {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (defer?.()) return batches;
+    } while (!batches.next().done);
+  }
+
+  *_botModelBatches(keys) {
     // Game shares one preparation promise across menu, Play and rematches. Warm
     // both caches on a detached clone, yielding between the two mesh batches.
     // addMergedShadowProxy mutates the hierarchy, so never use the source rig.
-    await new Promise((resolve) => setTimeout(resolve, 0));
     const model = SkeletonUtils.clone(this.scene);
     model.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     addMergedShadowProxy(model, 2000);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    yield;
     new DistanceLod(model, 0.3, 0.01);
 
     // A respawn can select a model absent from the initial roster. Fill the
@@ -593,7 +602,7 @@ export class CharacterTemplate {
     this.botProps = new Map();
     for (const key of keys) {
       if (!this.gunModels.src[key]) continue;
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      yield;
       this.prepareBotProp(key);
     }
     // The player's primary may be the only loaded model outside the bot roster.
