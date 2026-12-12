@@ -14,11 +14,13 @@ runner in [tools/README.md](../tools/README.md). Run one timing job at a time on
 
 | Priority | Next check | Evidence or completion criterion |
 | --- | --- | --- |
-| 1 | Isolate the reported five-second freeze | Keep a trace from a real match on integrated and discrete GPUs. Cross-check the last 16 frame intervals of at least 50 ms in `window.__perf.stalls` against input, loading, shader creation, resolution changes and GPU timing. The failed-load retry loop has a regression test. A multi-second live hitch still needs a trace. |
-| 2 | Check Control recovery after the first score | Rotate both spawns over at least 48 paired seeds. Track 45–0 and 45–1 results, unique entrants, contest duration and the longest gap between visits. Play both sides with people before adjusting the lanes. |
-| 3 | Check moving hands and foot contacts | Check the occluded M1911 middle finger and the VSS and MP5 return motion first. Sweep both hands through the full release and return, including optional meshes and interrupted transitions. Recheck heel movements above 20 mm, terrain changes and the longest recorded fall. |
-| 4 | Profile the new hall and outdoor routes | Compare both ramp directions, entrances and interiors at fixed exposure and resolution on hardware. Measure median, p95 and p99 frame times and the world, occlusion and first-person passes separately. |
-| 5 | Verify controls across browsers | Check raw input, focus loss, saved sensitivity, quick taps and high-refresh displays on Chromium, Firefox and Safari. The software Chromium session used ordinary pointer lock. |
+| 1 | Capture the reported permanent freeze on hardware | Match frame times and the separate 5-second worker record can be saved under Settings → Video. Identify the last phase and compare with a hardware browser trace. Keep an integrated and a discrete GPU run. Neither the software soak nor physics stress reproduced it. |
+| 2 | Investigate Control games where one team struggles to return | Replay seed 41515 with team 0 west for a missed opening and 43067 for a long gap after a normal opening. Compare lane occupancy, interruptions and route choices. Have people play both sides before deciding on layout changes. |
+| 3 | Check moving feet on Depot geometry | Compare the actual boot meshes against solid treads and ramps in both directions, including paths underneath raised walkways. Separate planted heel drift from vertical overlap with the next step. Rerun the 50-second browser contact test. |
+| 4 | Finish the first-person contact review | Check support fingers under full zoom, extreme 40° 4:3 inspection framing, optional accessories, interrupted animations and combinations of rapid inputs on the shipped meshes. Hidden glove overlap remains in some positions. |
+| 5 | Profile asset choices and first-use variants | On hardware measure Low, automatic Medium and manual presets through a cold boot, first respawn, first slot switch, hall and open-yard views. Record p95, p99, graphics memory, program changes and stalls. |
+| 6 | Verify controls and recovery across browsers | Check raw pointer input, frame recovery, local diagnostic downloads and native focus changes in Firefox and Safari. Chromium here fell back to ordinary pointer lock. |
+| 7 | Check visibility and HUD readability under load | Use busy, crowded matches to verify the new effects at 30–240 Hz, scene-marker handoff, glare at small internal resolutions and legibility of the map and HUD. |
 
 ### Checked on this revision
 
@@ -31,9 +33,13 @@ runner in [tools/README.md](../tools/README.md). Run one timing job at a time on
 | Controls | Mouse sensitivity extends to 24 and the separate zoom multiplier to 4×. Existing profiles keep their values. The checks exercise brief clicks, sprint exits, aim, focus loss, slide reversal and standing clearance. | `sprint_input.mjs`, `stance_clearance.mjs`, `aim_motion.mjs`, `pointer_motion.mjs` |
 | Bot awareness | At 30–240 Hz, bots on the way to the point turned toward a nearby sound behind them. A silent player stayed undetected. Loud sounds took priority over footsteps. Bots also turned when damaged. Passing sounds, explosions and ally losses cannot grant visual contact. Tests move actors behind real walls between perception updates. | `awareness_motion.mjs`, `near_miss_motion.mjs`, `movement_noise_motion.mjs`, `witness_motion.mjs` |
 | Teammates | The nearest witness can check a recent visual snapshot up to 350 ms old. Other nearby teammates glance toward the loss. They keep their initial glance direction as they move. A bot with another confirmed opponent can switch on the next decision after losing its current contact. | `node tools/qa/bot_decisions.mjs` and the awareness suites above |
-| First-person motion | 7,986 wrist and sleeve samples cover 11 models in two stances. Two sidearms had 1,394 thumb and motion samples. The AK and RPK checks sampled 56 poses across 12 variants and another 48 frames during transitions. The M24 support glove cleared the tested meshes in 736 samples. These checks use different regions of each mesh and do not guarantee every finger clears every frame. | `viewmodel_motion.mjs`, `sidearm_motion.mjs`, `long_grip_motion.mjs`, `m24_motion.mjs`, `grip_motion.mjs`, `reach_motion.mjs` |
+| First-person motion | 7,986 wrist and sleeve samples cover 11 models in two stances. Two sidearms had 1,780 thumb and motion samples. The MP5 and VSS sweep covered 1,586 wrist steps and 140 transition samples. The AK and RPK checks sampled 56 poses across 12 variants and another 48 frames during transitions. The M24 support glove cleared the tested meshes in 736 samples. These checks use different regions of each mesh and do not guarantee every finger clears every frame. | `viewmodel_motion.mjs`, `sidearm_motion.mjs`, `long_grip_motion.mjs`, `smg_grip_motion.mjs`, `m24_motion.mjs`, `grip_motion.mjs`, `reach_motion.mjs` |
+| Inspection | Both holds showed opposite sides on all nine long models. Across 27 playbacks, at least 98.9% of sampled vertices were inside the default view during the holds. At 40° and 4:3 some ends crop. Quick restarts after zoom peaked at 3.87° per frame in the two-model input replay. | `inspect_input_motion.mjs`, `inspect_framing_motion.mjs`, [in-game frame](screenshots/inspect.webp) |
+| Overlay | All 18 optional model combinations passed nine mesh connection checks each. No red marker pixels crossed opaque surfaces in 48 isolated WebGL samples at 450p and 1080p. Full-scene inspection, interruption, zoom and switch frames rendered without GL errors. | `optic_contact_motion.mjs`, `overlay_visibility_motion.mjs`, [zoomed view](screenshots/zoom.webp) |
+| Awareness and motion | At 30–240 Hz a moving bot turned toward a near miss without acquiring an unseen opponent. Pauses preserve the remaining reaction time. An explosion can draw attention to its local effect without identifying its owner. A player pushing against a wall makes no footsteps when stationary. | `patrol_cues_motion.mjs`, `blast_awareness_motion.mjs`, `ground_noise_motion.mjs`, `pause_motion.mjs` |
+| Limited effects | The player has two grenades and each bot has one per life in all three modes. Capture bots now use theirs while keeping the route. At 30, 60, 144 and 240 Hz the flash remained visible with all light slots occupied. Three consecutive mid-effect resets retained the same pooled resources. | `grenade_inventory_motion.mjs`, `explosion_motion.mjs`, `rematch_motion.mjs`, `tools/perf/probe_lighting.test.mjs` |
 | Visual timing | One flash integrated to 16.67 ms of exposure across six rates from 30 to 240 Hz. Sprint and view kick tests also cover uneven frame intervals. Three actual Chromium captures held the game and render counters still through screenshot readback. | `flash_motion.mjs`, `sprint_motion.mjs`, `kick_motion.mjs`, `runner_capture.test.mjs`, browser `c_weapons_visual_a.json` |
-| Bot motion | A 50-second Chromium replay recorded 1,321 pinned contacts, no float events and ten fully sampled falls. Seven contacts exceeded 20 mm and one fall moved 74 cm. More precise contact sampling and cause logging followed this run. | Browser `h_bot_jank.json` and deterministic `node tools/qa/jank_contacts.mjs` |
+| Bot motion | A 50-second Chromium replay recorded 1,321 pinned contacts, no float events and ten fully sampled falls. Seven contacts exceeded 20 mm and one fall moved 74 cm. In a later controlled turn and crouch test, correcting pose blending and leg rotation reduced maximum planted drift from 34.37 to 18.88 mm. The two tests cover different motion. | Browser `h_bot_jank.json` and deterministic `node tools/qa/jank_contacts.mjs` |
 | Camera and graphics | 6,048 near-plane corners remained on the correct side of thin walls. In direct sunlight, native High and High with FSR Balanced rendered one first-person scene with one shadow map. Low skipped the first-person shadow. Hidden views skipped both draws. | `node tools/qa/eye_clearance.mjs`, browser `view_pass.json` |
 
 The `transfer_hall.json` Chromium suite captured all five hall views with the HUD visible.
@@ -88,25 +94,42 @@ adjustment at fixed weather and exposure before changing the surface again.
 
 ### Replaying Control matches
 
-Run `node tools/qa/control_openings.mjs --full --seeds 8 --details` for the 16-match sample below.
-The simulation uses the shipped level and collision meshes at 30 Hz. A sixth Regular bot replaces
-the human on a team of six. Each seed runs with both starting sides. Rendering, sound output
-and the HUD are disabled. The harness prepares the ring and shared character geometry before
-seeding both JavaScript and Recast. Replaying seed 39575 using `--full --offset 1 --seeds 1 --details`
-produced identical event records for both sides, including score progression.
+Run `node tools/qa/control_openings.mjs --full --seeds 48 --details` for 96 matches at 30 Hz.
+For the table below, the simulation ran the shipped level and collision meshes at `2a50f1c`.
+A sixth Regular bot replaced the human on a team of six. Each seed ran once from each starting side.
+Rendering, audio output and the HUD were disabled. Each rematch now creates a fresh Detour crowd.
+Earlier runs that reused a crowd could give different results depending on which match ran before it.
+The 32 games shared with the smaller experiment below matched its new-version records exactly.
 
 | Measure | West | East |
 | --- | ---: | ---: |
-| Median first entry | 19.27 s | 19.75 s |
-| First to enter | 10 | 6 |
-| First to score | 11 | 5 |
-| Match wins | 8 | 8 |
+| Median time to first entry | 19.20 s | 19.32 s |
+| First to enter | 49 | 46 |
+| Never entered | 0 | 1 |
+| First to score | 50 | 46 |
+| Match wins | 51 | 45 |
+| Mean distinct entrants out of six | 5.88 | 5.81 |
+| Mean longest absence after first entry | 18.05 s | 19.26 s |
+| Longest single absence | 45.53 s | 59.20 s |
 
-All 16 matches reached the score limit. The average duration was 116.58 s. Every side entered
-between 17.70 and 25.13 s. The first entrant won six times. Four games ended 45–41. The losing
-team scored five or fewer points in another four. Team identities 0 and 1 won four and twelve
-matches respectively after swapping sides. These eight pairs cannot establish balance.
-Use `--smoke` for two paired openings, or omit all flags for 48 pairs of 35-second openings.
+All games reached the score limit. The average lasted 126.48 seconds, including 30.29 seconds
+contested. The first entrant won 46 of 95 games with a clear first entry. The other match had
+simultaneous entry. Teams 0 and 1 won 55 and 41 times. Eleven matches ended with a margin above
+35, including one 45–0 and one 45–1. Entry times are capped at match end. Absence statistics start
+at first entry, include the last gap through match end and exclude the team that never entered.
+Replay the missed opening with `--full --offset 21 --seeds 1 --details`. Use `--smoke` for two paired
+openings, or omit all flags for 48 pairs of 35-second openings.
+
+#### Testing the return sprint
+
+Bots returning after a respawn can sprint over quiet ground while the other team holds the ring.
+Both teams must have reached the point. A nearby threat, a contest or the final approach ends the sprint.
+The experiment compared this change alone against `2f50b90` on every third seed, both spawns, for
+32 matches per version. First entries and the paths before each first eligible sprint matched.
+Margins above 35 fell from nine to three. In the 31 games where both teams entered, the losing
+team's mean final absence fell from 16.65 to 10.83 seconds. Matches lasted longer on average
+(112.86 to 121.85 seconds). West wins increased from 17 to 19 and median margin rose from 21 to 24.
+The evidence supports better recovery in these games. Overall balance still needs human playtests.
 
 ## Historical October 2026 runs
 
