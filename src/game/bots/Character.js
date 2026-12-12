@@ -1310,7 +1310,10 @@ export class Character {
     this.fwdLean = damp(this.fwdLean, clamp(accel * 0.012 + sp * 0.012 * (this.backward ? -0.5 : 1), -0.08, 0.14), 5, dt);
     // The slide clip already pitches the body back. Run lean would drive the extended foot into the ground.
     const gaitLean = (1 - (this.lowerActions.slide?.getEffectiveWeight() ?? 0)) * (1 - prone);
-    root.rotation.set(-this.fwdLean * gaitLean, this.bodyYaw, this.lean * gaitLean);
+    // On a direction change the hips are already rotating under the chest.
+    // Limit the extra tilt at the feet so the head stays over the stride.
+    const turnLean = this.player ? 1 : 0.55 * (1 - 0.5 * bot.crouch);
+    root.rotation.set(-this.fwdLean * gaitLean * turnLean, this.bodyYaw, this.lean * gaitLean * turnLean);
 
     this.hitJerk = Math.max(0, this.hitJerk - dt * 4.5);
     this.hitJerkS = damp(this.hitJerkS || 0, this.hitJerk, 28, dt); // flinch with a ~40 ms attack (no 1-frame spin)
@@ -1586,7 +1589,7 @@ export class Character {
     }
     // Crouched locomotion: the 100STYLE "Crouched" cycles barely bend the knees on our rigs (hips at
     // walking height), so drop the pelvis and solve both legs back onto their animated feet.
-    let cw = 0, run = 0, walk = 0, balance = 0;
+    let cw = 0, run = 0, walk = 0, balance = 0, runBlend = 0;
     for (const m of this.mocapActions) {
       if (m.kind === 'crouch') cw += m.w;
       else if (m.kind === 'run') run += m.w;
@@ -1594,7 +1597,17 @@ export class Character {
       if (!this.player && m.w > 0.001 && m.d.spinePitch) {
         const curve = m.d.spinePitch, t = this.gaitPhase * (curve.length - 1), j = Math.floor(t);
         balance += m.w * (curve[j] + (curve[j + 1] - curve[j]) * (t - j));
+        runBlend += m.w;
       }
+    }
+    if (!this.player) {
+      // These clips have different resting inclines. Blend the corrections
+      // with the same weights so crossing the jog threshold never snaps the
+      // torso. Keep the deepest lean for a sustained sprint.
+      const sprint = smoothstep(clamp((this.speedS - 2.2) / 3.4, 0, 1));
+      balance += runBlend * (1 - sprint) * 0.205;
+      balance += this.lowerActions.idle.getEffectiveWeight() * 0.21 - walk * 0.11;
+      balance += this.lowerActions.crouchIdle.getEffectiveWeight() * 0.28 + cw * 0.09;
     }
     this.crouchMove = cw;
     if (cw > 0.01) this._crouchLegs(cw);
@@ -2296,7 +2309,9 @@ export class Character {
     if (!b.hips?.parent || !b.lUp || !b.lLeg || !b.lFoot || !b.rUp || !b.rLeg || !b.rFoot) return;
     wpos(b.lFoot, T.lp); wquat(b.lFoot, T.lq); wpos(b.rFoot, T.rp); wquat(b.rFoot, T.rq);
     const fx = -Math.sin(this.bodyYaw), fz = -Math.cos(this.bodyYaw); // body forward (yaw 0 = -Z)
-    const drop = Character.CROUCH_DROP * w;
+    // The bot's moving crouch used to lift its head 26 cm above the
+    // stationary pose as soon as the first step blended in.
+    const drop = (Character.CROUCH_DROP + (this.player ? 0 : 0.11)) * w;
     T.d.set(-fx * drop * 0.25, -drop, -fz * drop * 0.25); // down, and the seat back a little
     T.n.setFromMatrix4(T.m.copy(b.hips.parent.matrixWorld).invert());
     b.hips.position.add(T.d.applyMatrix3(T.n));

@@ -524,3 +524,30 @@ for (const hz of [30, 60, 120]) for (const crouch of [0, 1]) {
   }
   assert(full && !ch.oneShot, 'missed the full gesture or its recovery');
 }
+
+// Measure the whole pose after the mocap, acceleration and gaze layers.
+function botPosture(speed, crouch = 0) {
+  const ch = tpl.instance(1);
+  const bot = { alive: true, position: V(), velocity: V().set(0, 0, -speed), yaw: 0, pitch: 0, crouch };
+  ch.stanceYaw = -0.43;
+  ch.gaitPhase = 0;
+  ch.onSpawn(bot);
+  let tilt = 0, height = 0;
+  for (let i = 0; i < 180; i++) {
+    bot.position.addScaledVector(bot.velocity, 1 / 60);
+    ch.update(1 / 60, bot);
+    if (i < 60) continue;
+    const torso = pos(ch, 'neck').sub(pos(ch, 'hips'));
+    tilt += THREE.MathUtils.radToDeg(Math.atan2(-torso.z, torso.y));
+    height += pos(ch, 'head').lerp(pos(ch, 'headTop'), 0.435).y;
+  }
+  return { tilt: tilt / 120, height: height / 120 };
+}
+
+const idle = botPosture(0), walk = botPosture(1.1), jog = botPosture(2);
+const run = botPosture(3.4), sprint = botPosture(5.4);
+assert(idle.tilt < 13 && walk.tilt > 3 && walk.tilt < jog.tilt, 'idle or walking tilt');
+assert(jog.tilt < run.tilt && run.tilt < 17 && sprint.tilt > 17 && sprint.tilt < 26, 'run and sprint lean');
+assert(Math.abs(botPosture(2.65).tilt - botPosture(2.3).tilt) < 5, 'jog-to-run tilt discontinuity');
+const low = botPosture(0, 1), sneak = botPosture(1.4, 1);
+assert(low.tilt < 33 && sneak.height - low.height < 0.15, 'crouch rose too far on the first step');
