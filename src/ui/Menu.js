@@ -318,7 +318,9 @@ export class Menu {
       <label>Render resolution</label><span class="val resinfo" data-resinfo>${this.resInfo()}</span><span></span>
       ${range('renderScale', 'Render scale (upscaling off)', 0.5, 1, 0.05, (v) => Math.round(v * 100) + '%')}
       ${check('fpsCounter', 'Show FPS')}${check('dynamicRes', 'Dynamic resolution')}${check('adaptiveQuality', 'Adaptive quality')}${check('reduceMotion', 'Reduce camera motion')}
-      <label>Graphics benchmark</label><div class="seg"><button data-bench>Run graphics benchmark</button></div><span></span>
+      <label>Graphics benchmark</label><div class="seg">${this.game.started
+        ? '<button data-bench disabled style="pointer-events:none">Available between matches</button>'
+        : '<button data-bench>Run graphics benchmark</button>'}</div><span></span>
       <template id="timingControls">
         <label id="timingLabel"></label>
         <div class="seg matchTiming">
@@ -453,7 +455,11 @@ export class Menu {
       g.audio.ui('click');
       saveSettings(s);
     }));
-    m.querySelector('[data-bench]')?.addEventListener('click', () => { g.audio.ui('click'); runBenchmark(g); });
+    m.querySelector('[data-bench]')?.addEventListener('click', () => {
+      if (g.started) return;
+      g.audio.ui('click');
+      runBenchmark(g);
+    });
     m.querySelector('#timingControls')?.content.querySelector('#saveTiming').addEventListener('click', () => {
       const data = JSON.stringify(g.perf.timing.report(), null, 2);
       const file = new Blob([data], { type: 'application/json' });

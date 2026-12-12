@@ -18,6 +18,26 @@ globalThis.document = Object.assign(new EventTarget(), {
 const { Game } = await import('../../src/game/Game.js');
 const { Renderer } = await import('../../src/render/Renderer.js');
 const { runBenchmark, benchText } = await import('../../src/render/Benchmark.js');
+const { Menu, DEFAULT_SETTINGS } = await import('../../src/ui/Menu.js');
+
+test('the benchmark button is available between matches and cannot disturb a paused match', () => {
+  let clicks = 0;
+  const game = { started: false, paused: true, renderer: {}, audio: { ui() { clicks++; } } };
+  const button = new EventTarget();
+  const menu = Object.assign(Object.create(Menu.prototype), {
+    game, s: DEFAULT_SETTINGS,
+    main: { querySelector: key => key === '[data-bench]' ? button : null, querySelectorAll: () => [] },
+  });
+  assert.match(menu.settingsHtml(), /<button data-bench>Run graphics benchmark/);
+  menu.bindPage();
+  game.started = true;
+  const paused = menu.settingsHtml();
+  assert.match(paused, /<button data-bench disabled[^>]*>Available between matches/);
+  assert.equal(paused.match(/\bdisabled\b/g)?.length, 1);
+  button.dispatchEvent(new Event('click')); // A stale handler cannot start a tour either.
+  assert.equal(clicks, 0);
+  assert(!game._benchRunning && game.paused);
+});
 
 test('benchmark counts offscreen and composer draws exactly once for each presented update', async () => {
   const noop = () => {}, hudCalls = [];
@@ -70,9 +90,12 @@ test('tab suspension invalidates a benchmark while a long visible frame stays in
   const gl = { getExtension: () => null }, update = () => {};
   const gpuTimer = new GpuTimer(gl);
   gpuTimer.enabled = true;
+  const profile = { quality: 2, godMode: false, loadout: { primary: 'm4', secondary: 'p226' } };
+  const saved = structuredClone(profile);
   const g = {
     started: true, paused: true, update, bots: [{ update }], input: { down: new Set() },
-    settings: { quality: 2, loadout: { primary: 'scar' } },
+    settings: profile, currentWeapon: { id: profile.loadout.primary },
+    applyLoadoutChange() { this.currentWeapon = { id: this.settings.loadout.primary }; },
     renderer: {
       renderer: { getContext: () => gl, compileAsync() {}, info: { render: { calls: 1 } } },
       gpuTimer, applySettings() {},
@@ -85,9 +108,11 @@ test('tab suspension invalidates a benchmark while a long visible frame stays in
     document.dispatchEvent(new Event('visibilitychange'));
   }
   async function run(opts, gapAt, suspend) {
-    let frame = 0;
+    let frame = 0, during;
     globalThis.cancelAnimationFrame = clearImmediate;
     globalThis.requestAnimationFrame = callback => {
+      // main.js saves its original settings reference on unload, even mid-tour.
+      during ??= { profile: structuredClone(profile), model: g.currentWeapon.id, practice: g.settings.godMode };
       // Both visibility changes happen between updates, including the final drain.
       if (++frame === gapAt) setImmediate(() => {
         if (suspend) visibility(true);
@@ -101,6 +126,10 @@ test('tab suspension invalidates a benchmark while a long visible frame stays in
       });
     };
     const out = await runBenchmark(g, { steps: [0], ...opts });
+    if (frame) assert.deepEqual(during, { profile: saved, model: 'scar', practice: true });
+    assert.equal(g.settings, profile);
+    assert.deepEqual(profile, saved);
+    assert.equal(g.currentWeapon.id, saved.loadout.primary);
     assert.equal(getEventListeners(document, 'visibilitychange').length, 0);
     assert.equal(g.update, update);
     assert.equal(g.bots[0].update, update);

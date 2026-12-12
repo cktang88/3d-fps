@@ -103,8 +103,7 @@ export async function runBenchmark(g, opts = {}) {
   const steps = opts.steps ? BENCH_STEPS.filter((st, i) => opts.steps.includes(i)) : BENCH_STEPS;
   const ui = overlay();
   ui.innerHTML = '<b>Graphics benchmark</b> — preparing…';
-  const wasStarted = g.started, wasGod = s.godMode, wasPaused = g.paused;
-  const savedLoadout = structuredClone(s.loadout);
+  const wasStarted = g.started, wasPaused = g.paused;
   const savedPlayer = g.player ? { pos: g.player.position.clone(), yaw: g.player.yaw, pitch: g.player.pitch } : null;
   menu?.close?.();
   R.benchRunning = true; // holds dynamic resolution at 100% of the mode's scale
@@ -142,11 +141,12 @@ export async function runBenchmark(g, opts = {}) {
       for (const b of g.bots || []) b.model?.update(0, b);
     }
     g.paused = false;
-    s.godMode = true;
+    // The menu and beforeunload save the original profile, even during an interrupted tour.
+    g.settings = { ...s, godMode: true, loadout: { ...s.loadout, primary: 'scar' } };
     g.hud?.show(false);
     // Magnified optic so the PiP is part of the tour (restored afterwards).
     if (s.loadout.primary !== 'scar') {
-      s.loadout.primary = 'scar'; g.applyLoadoutChange();
+      g.applyLoadoutChange();
       for (let i = 0; i < 600 && g.currentWeapon?.id !== 'scar'; i++) {
         await sleep(50);
         checkFrame();
@@ -271,11 +271,12 @@ export async function runBenchmark(g, opts = {}) {
     timer.enabled = wasTiming;
     if (wasSkipping) window.__qaSkipRender = wasSkipping;
     restoreUpdate?.();
+    const restoreLoadout = g.settings.loadout.primary !== s.loadout.primary;
+    g.settings = s;
     R.bench = {};
     R.benchRunning = false;
     R.applySettings();
-    s.godMode = wasGod;
-    if (JSON.stringify(s.loadout) !== JSON.stringify(savedLoadout)) { s.loadout = savedLoadout; g.applyLoadoutChange(); }
+    if (restoreLoadout) g.applyLoadoutChange();
     if (!wasStarted) { g.started = false; g.match.state = 'idle'; g.hud?.show(false); g.paused = true; menu?.open?.(false, 'settings'); } else {
       if (savedPlayer && g.player) { g.player.position.copy(savedPlayer.pos); g.player.velocity.set(0, 0, 0); g.player._syncBody?.(); g.player.yaw = savedPlayer.yaw; g.player.pitch = savedPlayer.pitch; }
       g.hud?.show(true); g.paused = wasPaused; if (wasPaused) menu?.open?.(true, 'settings');
