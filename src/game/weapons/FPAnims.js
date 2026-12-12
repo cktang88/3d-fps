@@ -75,7 +75,8 @@ export class FPAnims {
 export function composeDelta(a, b, out) {
   // (Ra, ta) * (Rb, tb) = (Ra Rb, Ra tb + ta)
   const p = _va.copy(b.p).applyQuaternion(a.q).add(a.p);
-  out.q.copy(a.q).multiply(b.q);
+  // The animation stack accumulates in b. Read both rotations before writing.
+  out.q.multiplyQuaternions(a.q, b.q).normalize();
   out.p.copy(p);
   return out;
 }
