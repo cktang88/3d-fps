@@ -1501,10 +1501,13 @@ export class Character {
     bone.matrixWorld.multiplyMatrices(bone.parent.matrixWorld, bone.matrix);
   }
 
-  // Only the wrist is needed between the elbow and hand solves. Refresh
-  // all finger bones once at the end of each arm in _placeWeapon.
+  // Direct chains only need the three joints during IK. Fingers refresh
+  // at the end of _placeWeapon and _afterPose refreshes the legs. Hidden
+  // crouches skip the final body pass, so keep their full leg refresh.
   _refreshLimb(A, B, C) {
-    if ((C === this.bones.lHand || C === this.bones.rHand) && B.parent === A && C.parent === B) {
+    const b = this.bones;
+    const direct = C === b.lHand || C === b.rHand || (!this._hidden && (C === b.lFoot || C === b.rFoot));
+    if (direct && B.parent === A && C.parent === B) {
       this._refreshW(A);
       this._refreshW(B);
       this._refreshW(C);
@@ -1985,7 +1988,8 @@ export class Character {
         if (blend < 1) fin.lerp(f.A, 1 - blend); // keep f.fin unblended for the next solve
         this._twoBoneIK(up, leg, foot, fin, 1);
         foot.quaternion.copy(wquat(foot.parent, T.q2).invert().multiply(T.q));
-        foot.updateMatrixWorld(true);
+        // Only the ankle height is read before _afterPose refreshes the toes.
+        foot.updateWorldMatrix(false, false);
       }
       if (f.onSurface) {
         // At full extension the leg can fall short of the requested height.
