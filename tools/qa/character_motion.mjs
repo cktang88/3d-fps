@@ -112,11 +112,18 @@ function plantedFeet(hz) {
   ch.gaitPhase = 0.2;
   ch.onSpawn(actor);
   const last = [hz, hz];
+  // Track the visible head centre in the runner's frame, including the stride seam.
+  const head = new THREE.Box3();
+  let previousZ, maxSurge = 0;
   let contacts = 0;
   for (let frame = 0; frame < 3 * hz; frame++) {
     actor.position.addScaledVector(actor.velocity, 1 / hz);
     ch.update(1 / hz, actor);
     if (frame < hz) continue;
+    const centre = pos(ch, 'head').lerp(pos(ch, 'headTop'), 0.435).sub(actor.position);
+    head.expandByPoint(centre);
+    if (previousZ !== undefined) maxSurge = Math.max(maxSurge, Math.abs(centre.z - previousZ) * hz);
+    previousZ = centre.z;
     const low = boots.map(sole);
     for (let i = 0; i < 2; i++) {
       if (low[i] < 0.01) last[i] = frame;
@@ -125,7 +132,10 @@ function plantedFeet(hz) {
     if (Math.min(...low) < 0.01) contacts++;
   }
   assert(contacts > 0.4 * 2 * hz, 'too much time suspended while running');
-  return { worst, swingLow, contactPct: Math.round(100 * contacts / (2 * hz)) };
+  const span = head.getSize(V());
+  assert(span.z < 0.065 && maxSurge < 1.6, `${hz} Hz head lurched ${span.z} m at ${maxSurge} m/s`);
+  assert(span.y > 0.03 && span.y < 0.07, `${hz} Hz running head bounce ${span.y} m`);
+  return { worst, swingLow, contactPct: Math.round(100 * contacts / (2 * hz)), headTravel: span.z };
 }
 
 // The bend plane changes during a turn. Measure the rendered anchor while the
@@ -355,8 +365,8 @@ for (const hz of [30, 60, 120, 144, 240]) {
   }
 }
 for (const hz of [30, 60, 120, 144]) {
-  const { worst, swingLow, contactPct } = plantedFeet(hz), gap = reveal(hz), { highest, lowest } = crawl(hz);
-  console.log(hz, 'Hz passed, boot error', worst.toFixed(3), 'm, lowest swing', swingLow.toFixed(3), 'm, run contact', contactPct + '%, max reveal delta', gap.toFixed(3), 'm, prone top', highest.toFixed(3), 'm, lowest sampled vertex', lowest.toFixed(3), 'm');
+  const { worst, swingLow, contactPct, headTravel } = plantedFeet(hz), gap = reveal(hz), { highest, lowest } = crawl(hz);
+  console.log(hz, 'Hz passed, boot error', worst.toFixed(3), 'm, lowest swing', swingLow.toFixed(3), 'm, run contact', contactPct + '%, fore/aft head travel', headTravel.toFixed(3), 'm, max reveal delta', gap.toFixed(3), 'm, prone top', highest.toFixed(3), 'm, lowest sampled vertex', lowest.toFixed(3), 'm');
 }
 
 async function poseMatrices() {

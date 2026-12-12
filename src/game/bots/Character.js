@@ -137,7 +137,7 @@ function findBones(root) {
  * does in the idle clip (feet planted on the ground plane).
  */
 const RUN_BOB = 0.048; // target hips bob of the run cycles (m); trained runners carry ~4-5 cm
-function groundMocapClips(scene, clips, refClip) {
+function groundMocapClips(scene, clips, refClip, spinePitch) {
   const bn = {}; scene.traverse((o) => { if (o.isBone && !bn[boneKey(o.name)]) bn[boneKey(o.name)] = o; });
   const hips = bn.Hips, feet = ['LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase'].map((k) => bn[k]).filter(Boolean);
   const mocap = clips.filter((c) => /^mocap_/.test(c.name));
@@ -166,8 +166,23 @@ function groundMocapClips(scene, clips, refClip) {
     if (/^mocap_run/.test(clip.name)) {
       // Runs: compress the vertical hips oscillation to a ~4.8 cm bob (captured runs bounce 8-9 cm on our rigs).
       const a = mixer.clipAction(clip); a.reset().play();
-      let lo = Infinity, hi = -Infinity;
-      for (let i = 0; i < 48; i++) { mixer.setTime((clip.duration * i) / 48); scene.updateMatrixWorld(true); const y = hips.getWorldPosition(v).y; lo = Math.min(lo, y); hi = Math.max(hi, y); }
+      // Splitting the clip at the waist loses the runner's natural counter-rotation.
+      // Bake it alongside the height samples. The source faces +Z, the game faces -Z.
+      const n = 48, curve = new Float32Array(n + 1);
+      let lo = Infinity, hi = -Infinity, meanPitch = 0;
+      for (let i = 0; i < n; i++) {
+        mixer.setTime((clip.duration * i) / n); scene.updateMatrixWorld(true);
+        const e = hips.matrixWorld.elements;
+        lo = Math.min(lo, e[13]); hi = Math.max(hi, e[13]);
+        const pitch = Math.asin(clamp(e[9] / Math.hypot(e[8], e[9], e[10]), -1, 1));
+        // Cancel most pelvic pitch and part of the forward surge (0.8 rad/m).
+        curve[i] = -0.9 * pitch + 0.8 * e[14] * unit;
+        meanPitch += curve[i];
+      }
+      // Preserve the authored average lean and interpolate continuously across foot strikes.
+      for (let i = 0; i < n; i++) curve[i] -= meanPitch / n;
+      curve[n] = curve[0];
+      spinePitch.set(clip, curve);
       a.stop(); mixer.uncacheAction(clip);
       const bob = (hi - lo) * unit;
       if (bob > RUN_BOB) {
@@ -401,10 +416,11 @@ export class CharacterTemplate {
     g.traverse((o) => { if (o.isMesh && o.material?.map) this.textured = true; });
     let clips = gltf.animations;
     if (meshGltf && meshGltf !== gltf) clips = retargetClips(clips, gltf.scene, g);
+    const spinePitch = new Map();
     if (clips.some((c) => /^mocap_/.test(c.name))) {
       // Ground the mocap cycles on this rig (copies, so a shared source gltf is never mutated twice).
       clips = clips.map((c) => (/^mocap_/.test(c.name) ? c.clone() : c));
-      groundMocapClips(g, clips, clips.find((c) => c.name === 'aim_idle') || clips.find((c) => c.name === 'idle'));
+      groundMocapClips(g, clips, clips.find((c) => c.name === 'aim_idle') || clips.find((c) => c.name === 'idle'), spinePitch);
     }
     this.clips = new Map(clips.map((c) => [c.name, c]));
     if (meshGltf) mergeSkinnedByMaterial(g);
@@ -494,7 +510,7 @@ export class CharacterTemplate {
       for (const [name, clip] of this.clips) {
         const m = /^mocap_([a-z0-9]+)_([FBLR])@([\d.]+)$/.exec(name);
         if (!m) continue;
-        (mc[m[1]] ||= {})[m[2]] = { clip: splitClip(clip, false), speed: +m[3] * leg, dur: clip.duration };
+        (mc[m[1]] ||= {})[m[2]] = { clip: splitClip(clip, false), speed: +m[3] * leg, dur: clip.duration, spinePitch: spinePitch.get(clip) };
       }
       if (mc.walk?.F && mc.walk?.B && mc.walk?.L && mc.walk?.R) {
         for (const set of Object.values(mc)) for (const d of Object.values(set)) d.stride = d.speed * d.dur;
@@ -1526,11 +1542,15 @@ export class Character {
     }
     // Crouched locomotion: the 100STYLE "Crouched" cycles barely bend the knees on our rigs (hips at
     // walking height), so drop the pelvis and solve both legs back onto their animated feet.
-    let cw = 0, run = 0, walk = 0;
+    let cw = 0, run = 0, walk = 0, balance = 0;
     for (const m of this.mocapActions) {
       if (m.kind === 'crouch') cw += m.w;
       else if (m.kind === 'run') run += m.w;
       else if (m.kind === 'walk' || m.kind === 'jog') walk += m.w;
+      if (!this.player && m.w > 0.001 && m.d.spinePitch) {
+        const curve = m.d.spinePitch, t = this.gaitPhase * (curve.length - 1), j = Math.floor(t);
+        balance += m.w * (curve[j] + (curve[j + 1] - curve[j]) * (t - j));
+      }
     }
     this.crouchMove = cw;
     if (cw > 0.01) this._crouchLegs(cw);
@@ -1568,6 +1588,8 @@ export class Character {
       _q3.setFromAxisAngle(UP, this.twist * share[i] * (1 - prone));
       _q4.setFromAxisAngle(_v5, p);
       _q3.premultiply(_q4);
+      // Balance over the legs before twisting toward the target, even while strafing.
+      if (i === 0 && balance) _q3.multiply(_q4.setFromAxisAngle(_v3.setFromMatrixColumn(root.matrixWorld, 0), balance));
       if (i >= 1 && this.hitJerkS > 1e-3) {
         // Flinch by zone: torso hits fold the chest, arm hits spin the shoulders, head hits snap the neck (below).
         const z = this.hitPart === 'arms' ? 0.08 : this.hitPart === 'legs' ? 0.06 : this.hitPart === 'head' ? 0.05 : 0.16;
