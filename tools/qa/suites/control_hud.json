@@ -10,6 +10,12 @@
     "name": "approach",
     "frames": 2,
     "eval": "__qa.god(); __qa.freezeBots(true); __qa.place([0,.1,20],.45,.02); __qa.sim(4.2);"
+  }, {
+    "name": "west", "frames": 2,
+    "eval": "__qa.place([-15,.1,4],-1.57,-.04); __qa.sim(.5);"
+  }, {
+    "name": "east", "frames": 2,
+    "eval": "__qa.place([15,.1,4],1.57,-.04); __qa.sim(.5);"
   }],
   "scriptFile": "tools/qa/suites/control_hud.script.js"
 }

@@ -83,8 +83,20 @@ export class Match {
   beginControl() {
     const center = new THREE.Vector3(0, 0, 4), radius = 7;
     if (!this.controlRing) {
-      const geometry = new THREE.RingGeometry(radius - 0.12, radius, 64);
-      const material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.82, depthWrite: false });
+      // A flat ground stripe projects to less than one pixel on approach. Lift
+      // alternating short sections of its outer edge, keeping the rim at the scoring
+      // radius and a continuous stripe on the ground. One mesh, depth-tested against cover.
+      const segments = 128;
+      const geometry = new THREE.RingGeometry(radius - 0.24, radius, segments, 2);
+      const p = geometry.attributes.position;
+      for (let i = 0; i <= segments; i++) {
+        const edge = 2 * (segments + 1) + i;
+        const phase = Math.min(i % 8, 8 - i % 8);
+        p.setZ(edge, phase < 2 ? 0.18 : phase === 2 ? 0.12 : 0);
+      }
+      const material = new THREE.MeshBasicMaterial({
+        transparent: true, opacity: 0.86, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
+      });
       this.controlRing = new THREE.Mesh(geometry, material);
       this.controlRing.rotation.x = -Math.PI / 2;
       this.game.renderer.scene.add(this.controlRing);
