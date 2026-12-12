@@ -430,8 +430,10 @@ export class Menu {
     if (!label) return;
     const phase = { simulation: 'Simulation', worldPhysics: 'Physics', cameraAndEffects: 'Camera and effects',
       render: 'Rendering', waitingForFrame: 'Waiting for frame' }[timing.lastHang?.phase] || 'Game loop';
-    label.textContent = timing.lastHang ? 'Unresponsive frame' : 'Match frame times';
-    this.main.querySelector('#timingSummary').textContent = timing.lastHang ? phase + ' · 5s+ gap' :
+    const response = timing.lastHang?.responseAfterMs;
+    label.textContent = response ? 'Last stall' : timing.lastHang ? 'Unresponsive frame' : 'Match frame times';
+    const gap = response ? `${(response / 1000).toFixed(1)}s gap` : '5s+ gap';
+    this.main.querySelector('#timingSummary').textContent = timing.lastHang ? phase + ' · ' + gap :
       `${(timing.elapsed / timing.frames).toFixed(1)} ms avg · ${timing.peak.toFixed(1)} ms peak`;
   }
 

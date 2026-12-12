@@ -15,7 +15,7 @@ function storage(write) {
       try {
         if (!db.objectStoreNames.contains('watch')) return;
         const store = db.transaction('watch', 'readwrite').objectStore('watch');
-        if (write) {
+        if (write && !write.responseAfterMs) {
           store.put(write, 'last');
         } else {
           const read = store.get('last');
@@ -23,7 +23,12 @@ function storage(write) {
             const event = read.result;
             if (!event) return;
             if (Date.now() - event.at > retention) store.delete('last');
-            else if (!previous) self.postMessage(event);
+            else if (write) {
+              // An older tab may wake long after another tab reported a stall.
+              // Compare and amend in this transaction without refreshing retention.
+              if (event.at === write.at && event.frame === write.frame && event.phase === write.phase &&
+                  event.observedGapMs === write.observedGapMs) store.put(write, 'last');
+            } else if (!previous) self.postMessage(event);
           };
         }
       } catch { /* A closing or restricted database must not stop monitoring. */ }
@@ -34,8 +39,16 @@ function storage(write) {
 
 self.onmessage = ({ data }) => {
   if (typeof data !== 'number') { counters = data; return; }
+  const now = performance.now();
+  if (saved) {
+    // Only this worker can attest to a response from the original page.
+    // A reset can mean a pause or navigation, not a completed game frame.
+    previous = { ...previous, responseAfterMs: Math.round(now - last), response: data < 0 ? 'reset' : 'progress' };
+    storage(previous);
+    self.postMessage(previous);
+  }
   marker = data;
-  last = performance.now();
+  last = now;
   saved = false;
   if (marker < 0) counters = null;
 };

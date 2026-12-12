@@ -42,6 +42,11 @@ test('a blocked live frame reports its last stage without waiting for another ca
     assert(!JSON.stringify(saved[i]).includes('settings'));
     worker.onmessage({ data: saved[i] });
     timing.reset();
+    const response = saved.pop();
+    assert.equal(response.response, 'reset');
+    assert.equal(response.responseAfterMs, 25000);
+    assert.equal(response.at, saved[i].at);
+    worker.onmessage({ data: response });
   }
   timing.newMatch();
   assert.equal(timing.report().lastUnresponsiveFrame.phase, 'waitingForFrame');
@@ -51,4 +56,50 @@ test('a blocked live frame reports its last stage without waiting for another ca
     now += 10000; check();
     assert.equal(saved.length, 5);
   }
+});
+
+test('only the original worker can mark its stalled frame responsive, preserving newer reports', () => {
+  let record, writes = 0;
+  const script = readFileSync(new URL('../../src/render/HangWorker.js', import.meta.url), 'utf8');
+  // Synchronous IDB stand-in. One shared store, independent pages and clocks.
+  const store = {
+    put(value) { writes++; record = structuredClone(value); },
+    get() { return { result: record, set onsuccess(f) { f(); } }; },
+    delete() { record = undefined; },
+  };
+  const db = { objectStoreNames: { contains: () => true },
+    transaction: () => ({ objectStore: () => store }), close() {} };
+  const indexedDB = { open: () => ({ result: db, set onsuccess(f) { f(); } }) };
+  function page() {
+    let now = 0, check;
+    const messages = [], self = { postMessage: data => messages.push(data) };
+    runInNewContext(script, { self, indexedDB, performance: { now: () => now },
+      setInterval: fn => { check = fn; } });
+    return { messages, send(data) { self.onmessage({ data }); }, advance(ms) { now += ms; check(); } };
+  }
+  const a = page();
+  a.send(83); a.advance(5200);
+  const first = record;
+  assert.equal(first.phase, 'render');
+  const b = page();
+  assert.equal(b.messages[0].at, first.at);
+  b.send(200);
+  assert.equal(writes, 1, 'reopening must not count as a response');
+  a.advance(1600); a.send({ calls: 2 });
+  assert.equal(writes, 1, 'counters alone cannot confirm a response');
+  a.send(84); a.send(88);
+  assert.equal(writes, 2);
+  assert.equal(record.responseAfterMs, 6800);
+  assert.equal(record.response, 'progress');
+  assert.equal(record.at, first.at);
+  assert.equal(record.observedGapMs, 5200);
+  assert.equal(a.messages.length, 2);
+  a.advance(5300); b.advance(5500);
+  assert.equal(record.frame, 25);
+  a.send(89);
+  assert.equal(record.frame, 25);
+  assert.equal(record.response, undefined);
+  b.send(-1);
+  assert.equal(page().messages[0].response, 'reset');
+  assert.equal(writes, 5);
 });

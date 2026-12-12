@@ -283,8 +283,11 @@ callbacks cannot by itself identify a GPU problem.
 A worker independently watches for five seconds without progress in a visible match. It can save a single
 `lastUnresponsiveFrame` in IndexedDB with the frame, phase, observation time and recent graphics counters.
 The counters refresh once per second. Heap bytes are optional. Opening the game again reads the most recent
-record and discards records older than 24 hours. A recovered frame and a permanent stall can both trigger
-this record. A blocked worker, unavailable storage or a whole-browser failure can leave it empty. There is
+record and discards records older than 24 hours. When the original page responds again, `responseAfterMs`
+gives the observed interval. A `progress` response means a new frame or phase marker arrived. A `reset`
+can come from a pause, hiding the page or leaving it. An absent response means the worker never saw or
+saved another marker. It cannot prove the browser crashed. A blocked worker, unavailable storage or
+a whole-browser failure can leave the report empty. There is
 no automatic upload. Repeated exceptions and lost WebGL contexts have separate recovery prompts.
 
 In a Chromium fixture, blocking the page for 8.5 seconds during render left a record readable in another tab
