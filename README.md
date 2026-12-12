@@ -15,12 +15,12 @@ npm run build    # static build in dist/
 
 | Shooting Range | Depot Control |
 | --- | --- |
-| [![Four range views through clear glass, iron sights, a magnified lens and full-screen zoom](docs/gameplay/range.webp)](docs/gameplay/range.mp4) | [![Sprinting up the ramp into the yard bridge under fire](docs/gameplay/depot.webp)](docs/gameplay/depot.mp4) |
+| [![Shooting from the hip, then through clear glass, iron sights, a magnified lens and full-screen zoom](docs/gameplay/range.webp)](docs/gameplay/range.mp4) | [![Sprinting up the ramp into the yard bridge under fire](docs/gameplay/depot.webp)](docs/gameplay/depot.mp4) |
 | [Watch with sound · 4.3 s](docs/gameplay/range.mp4) | [Watch with sound · 2.4 s](docs/gameplay/depot.mp4) |
 
 The previews loop silently. The MP4s include stereo game audio. Both clips use scripted inputs
 in Chromium at 832×468 on Medium, with the simulation advancing at a fixed 30 Hz.
-The [zoom comparison](docs/FP_FRAMING.md#shot-feedback-in-motion) shows the lighting and motion changes.
+The [before and after frames](docs/FP_FRAMING.md#shot-feedback-in-motion) show how the flash looks in all five views.
 
 ## Depot Control
 

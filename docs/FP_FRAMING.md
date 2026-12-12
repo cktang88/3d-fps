@@ -255,27 +255,41 @@ Ironline uses its own animation curves, geometry and materials. No reference fra
 ### Shot feedback in motion
 
 In the [Battlefield 6 multiplayer gameplay trailer](https://store.steampowered.com/app/2807960/)
-(Steam video 257208621, 1:57.1–1:57.8), the rim moves against the scene and the bottom of the
-glass briefly catches amber light. The marker remains readable. Camera tracking contributes to
-that movement, and the soundtrack includes music and explosions. This comparison informed the
-animation and lighting only.
+(Steam video 257208621) at 0:31.70, the light extends past the left edge of a dark rim. At
+1:56.18, an unzoomed flash shows a bright core with uneven orange edges for two frames at
+29.97 fps. At 1:57.1–1:57.8, the rim moves against the scene and the lower glass catches
+light. Camera tracking also contributes to that movement.
 
 In the [Insurgency: Sandstorm overview trailer](https://store.steampowered.com/app/581320/)
 at 0:44.17, two uneven plumes catch the lower rim of the glass. Around 2:59.17 the bright
 core lasts about two frames at 60 fps, with light still visible around the dark foreground.
 The timing of the light and the movement of the foreground differ from shot to shot.
 
-In the earlier Ironline build the model rotated about a nearly stationary point. Full-screen
-zoom hid the entire effect along with the model. In the [four-view replay](gameplay/range.mp4),
-the whole foreground lifts briefly while its rotation settles more slowly. The full-screen
-rim expands around the fixed center marker. The light fades independently in all four views.
-Reduce Motion disables the new lift, rim effect and reflection. The gameplay calculations
-for aim and damage are unchanged.
+In Ironline, much of the original bright core disappeared behind the foreground. The
+foreground draws after bloom, so the world lighting pass couldn't spread that light.
+The [range replay](gameplay/range.mp4) shows a second bright fold on the same surface.
+Its shape and side vary between shots. The flash holds its peak for about 14 ms and
+fades over the next 54 ms, with each frame showing the average for its interval.
+The lower glass catches a softer reflection while the center marker stays visible.
+Full-screen zoom keeps that reflection even though it hides the foreground model.
+Reduce Motion keeps the original short pulse and disables the extra light, lift and
+rim motion. These visual effects leave aim and damage unchanged.
 
-![First rendered shot frame for four views, earlier build on the left and revised on the right](gameplay/zoom-comparison.webp)
+![First frame in five views with the earlier flash on the left and the revised flash on the right](gameplay/zoom-comparison.webp)
 
-*Top to bottom, clear glass, iron sights, a magnified lens and full-screen zoom. Each row
-shows the first frame at 60 Hz. Score counters and individual particles vary between runs.*
+*Left is `9556d3b` and right is `d5f9bbe`. The first two rows show the unzoomed view
+and clear glass at 30 Hz. The last three show iron sights, a magnified lens and full-screen
+zoom at 60 Hz. Each pair uses the same camera angle, texture and rotation in Chromium on
+Medium. Individual particles vary between runs.*
+
+In the first row at the original 832×468 resolution, the 106×100 region starting
+at (390, 236) contained 221 bright pixels on the left and 1,081 on the right.
+Both had 18 in the preceding frame. This count uses RGB values above (235, 200, 150)
+in the uncompressed captures. It describes the visible area of this particular flash.
+For an automated check, run `node tools/qa/submit.mjs qa tools/qa/suites/flash_visibility.json`
+with the [QA runner](../tools/README.md#shared-qa-runner-use-this-instead-of-launching-your-own-browser).
+It compares each frame with the same pose rendered again without the two flash surfaces,
+so bright background objects and the glass reflection don't count toward the result.
 
 | Default model, one tap at 60 Hz | Original | Previous pass | Current |
 | --- | ---: | ---: | ---: |
