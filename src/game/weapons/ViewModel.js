@@ -1663,7 +1663,9 @@ export class ViewModel {
     if (a.lens) {
       // Picture-in-picture scope render.
       const g = this.game;
-      const active = w.adsT > 0.05;
+      // Leaving the round or dying can retain an aimed pose. Invalidate the lens
+      // so the first visible frame refreshes it, even on the half-rate preset.
+      const active = g.started && g.player.alive && w.adsT > 0.05;
       a.lens.visible = true;
       this.scopeLensMat.uniforms.fade.value = clamp(w.adsT * 1.6, 0.15, 1);
       if (!(active && !this.hidden)) this._scopeFresh = false;
@@ -1710,7 +1712,7 @@ export class ViewModel {
   }
 
   _updateLaser(rig, w, ctx) {
-    const on = rig.laser && w.laserOn && !this.hidden && this.sprintBlend < 0.5;
+    const on = rig.laser && w.laserOn && this.game.started && ctx.player.alive && !this.hidden && this.sprintBlend < 0.5;
     this.beam.visible = !!on;
     this.laserDot.visible = false;
     if (!on) return;
@@ -1736,6 +1738,20 @@ export class ViewModel {
 
   _updateLighting(ctx, dt) {
     const g = this.game;
+    if (!g.started || !g.player.alive) {
+      // A new life may start in a different room. Reject pending reads and
+      // restart all six faces there, leaving any active readback to finish.
+      if (!this._lightingSuspended) {
+        this._lightingSuspended = true;
+        this._probeEpoch++;
+        this.probeFace = this._probeTick = this.probeTimer = 0;
+        this.shTarget = null;
+        this.vmProbe.intensity = 0;
+        this._lightTimer = 0;
+      }
+      return;
+    }
+    this._lightingSuspended = false;
     const lvl = g.level;
     if (!lvl?.sun) return;
     const r = g.renderer.renderer, cam = g.renderer.camera;

@@ -30,7 +30,7 @@ test('benchmark counts offscreen and composer draws exactly once for each presen
     internalSize: { w: 320, h: 180 }, outputSize: { w: 320, h: 180 },
     applySettings: noop, _updateDynRes: noop, _updateSun: noop, ads: 0, damagePulse: 0,
     chroma: { offset: { set: noop } }, vignette: {}, grade: { uniforms: new Map([['saturation', {}]]) },
-    worldPass: { clearPass: {} }, viewPass: { prepareDepth: noop, screen: {} },
+    worldPass: { clearPass: {} }, viewPass: { prepareDepth: noop, screen: {}, enabled: true }, fsrPass: { viewmodel: null },
     composer: { render: () => draw(7) },
   });
   Object.assign(g, {

@@ -1,0 +1,111 @@
+// node --test tools/perf/hidden_view.test.mjs
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DirectionalLight, Group, Object3D, PerspectiveCamera, Quaternion, Scene, Vector3 } from 'three';
+import { ViewModel } from '../../src/game/weapons/ViewModel.js';
+
+globalThis.window = {};
+
+// Keep the magnified pose across the transition, as can happen when leaving a match.
+// Count actual offscreen requests from the optic and cube probe without a GL context.
+function fixture(quality = 2) {
+  const pip = quality === 2 ? 512 : 384;
+  let target = null, calls;
+  const renderer = {
+    info: { render: { frame: 0 } }, shadowMap: { autoUpdate: false, needsUpdate: false },
+    getRenderTarget: () => target, setRenderTarget: rt => { target = rt; },
+    render(scene, camera) {
+      assert.equal(scene, game.renderer.scene);
+      if (camera === vm.scopeCam) { assert.equal(target, vm.scopeRT); calls.scope++; }
+      else { assert.ok(vm.probeCams.includes(camera)); assert.equal(target, vm.probeRT); calls.probe++; }
+    },
+  };
+  const game = {
+    started: true, player: { alive: true }, settings: { quality },
+    level: { sun: new DirectionalLight(), sunDir: new Vector3(0, 1, 0), isIndoors: () => false },
+    physics: { raycast: () => null },
+    renderer: { renderer, scene: new Scene(), camera: new PerspectiveCamera(), features: { pip, pipEvery: quality === 2 ? 1 : 2 } },
+  };
+  const lens = new Object3D();
+  lens.position.z = -1;
+  const vm = Object.assign(Object.create(ViewModel.prototype), {
+    game, viewScene: new Scene(), viewCam: new PerspectiveCamera(), holder: new Group(),
+    scopeCam: new PerspectiveCamera(), scopeRT: { width: pip }, scopeLensMat: { uniforms: { fade: {} } },
+    rig: { aim: { lens, lensRadius: 0.01 }, root: new Group(), sightQ: new Quaternion(), scale: 1, stats: { zoomLevel: 2 } },
+  });
+  vm._buildLighting();
+  const ctx = { player: game.player, weapon: { adsT: 1, zoom: () => 2 } };
+  function frames(n) {
+    calls = { scope: 0, probe: 0 };
+    for (let i = 0; i < n; i++) {
+      vm._presented = renderer.info.render.frame !== vm._offFrame;
+      vm._updateOptic(vm.rig, ctx, 1 / 60);
+      vm._updateLighting(ctx, 1 / 60);
+      // Game.update writes the holder flag after these passes, so it lags a transition.
+      vm.holder.visible = game.started && game.player.alive;
+      renderer.info.render.frame++;
+    }
+    assert.equal(target, null);
+    return calls;
+  }
+  return { game, frames, vm };
+}
+
+for (const state of ['menu', 'dead']) {
+  test(`retained ADS skips scope and light-probe draws while ${state === 'menu' ? 'outside a match' : 'dead'}`, () => {
+    const { game, frames } = fixture();
+    assert.deepEqual(frames(2), { scope: 2, probe: 1 });
+    if (state === 'menu') game.started = false;
+    else game.player.alive = false;
+    assert.deepEqual(frames(4), { scope: 0, probe: 0 });
+    game.started = game.player.alive = true;
+    assert.deepEqual(frames(2), { scope: 2, probe: 1 });
+  });
+}
+
+test('Medium refreshes the scope immediately on returning to a visible pose', () => {
+  const { game, frames } = fixture(1);
+  assert.equal(frames(2).scope, 2);
+  game.started = false;
+  assert.equal(frames(2).scope, 0);
+  game.started = true;
+  assert.equal(frames(1).scope, 1, 'fresh image required even on the normally skipped frame');
+});
+
+test('respawning restarts a partial light probe at the new camera position', () => {
+  const { game, frames, vm } = fixture();
+  const eye = game.renderer.camera.position;
+  eye.set(-53, 1.6, 0);
+  assert.equal(frames(2).probe, 1);
+  assert.equal(vm.probeFace, 1);
+  game.player.alive = false;
+  frames(1);
+  eye.set(55, 1.6, 0);
+  game.player.alive = true;
+  assert.equal(frames(2).probe, 1);
+  assert.equal(vm.probeFace, 1, 'first post-respawn draw must be face zero');
+  assert.ok(vm.probeCams.every(camera => camera.position.equals(eye)));
+});
+
+test('a pending light-probe readback cannot overwrite lighting in a new round', async () => {
+  const { game, frames, vm } = fixture();
+  const held = Promise.withResolvers();
+  const drain = () => new Promise(resolve => setImmediate(resolve));
+  game.renderer.renderer.readRenderTargetPixelsAsync = async (rt, x, y, w, h, pixels) => {
+    await held.promise;
+    pixels.fill(0x3c00); // 1.0 in the probe's half-float texture
+  };
+  assert.equal(frames(12).probe, 6);
+  assert.equal(vm._probeBusy, true);
+  game.started = false;
+  frames(1);
+  game.started = true;
+  assert.equal(frames(2).probe, 0, 'preserve the cube while its pixels are being read');
+  held.resolve();
+  await drain();
+  assert.equal(vm._probeBusy, false);
+  assert.equal(vm.shTarget, null, 'old capture discarded');
+  assert.equal(frames(12).probe, 6);
+  await drain();
+  assert.ok(vm.shTarget?.coefficients[0].x > 0, 'new round accepts a fresh capture');
+});

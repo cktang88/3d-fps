@@ -37,6 +37,13 @@
         if (quality) assert(size === engine.features.vmShadow, 'Missing or stale shadow map');
         assert(!r.getContext().getError(), 'WebGL error');
       }
+      views = maps = 0;
+      engine.render(1 / 60, 0, false);
+      assert(views === 0 && maps === 0, 'Hidden scene still rendered');
+      assert(!!engine.fsrPass.viewmodel === output && engine.viewPass.enabled !== output, 'Hidden frame changed routing');
+      g.update(1 / 60);
+      assert(views === 1 && maps === Number(quality > 0), 'Model did not resume correctly');
+      assert(!r.getContext().getError(), 'WebGL error on return');
     }
     return result;
   } finally {

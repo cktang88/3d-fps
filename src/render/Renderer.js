@@ -676,7 +676,7 @@ export class Renderer {
     }
   }
 
-  render(dt, lowHealth = 0) {
+  render(dt, lowHealth = 0, showView = true) {
     this._updateDynRes();
     this.damagePulse = Math.max(0, this.damagePulse - dt * 1.8);
     const ca = this.caOn ? this.damagePulse * 0.006 + lowHealth * 0.002 : 0;
@@ -695,8 +695,20 @@ export class Renderer {
     // A solid background already clears both buffers in WebGLBackground.
     this.worldPass.clearPass.enabled = !(this.scene.background?.isColor &&
       this.renderer.autoClearColor && this.renderer.autoClearDepth);
-    this.viewPass.prepareDepth(this.camera);
-    try { this.composer.render(dt); } finally { this.viewPass.screen.visible = false; }
+    // Death cameras and the lobby need neither a model depth fill nor an FSR
+    // overlay. The reticle and hand props also live outside the model holder.
+    const native = this.viewPass.enabled;
+    const overlay = this.fsrPass.viewmodel;
+    if (showView) this.viewPass.prepareDepth(this.camera);
+    else {
+      this.viewPass.enabled = false;
+      this.fsrPass.viewmodel = null;
+    }
+    try { this.composer.render(dt); } finally {
+      this.viewPass.screen.visible = false;
+      this.viewPass.enabled = native;
+      this.fsrPass.viewmodel = overlay;
+    }
     this.lastFrameCalls = this.renderer.info.render.calls; // HUD updates before the next frame finishes.
     this.gpuTimer.endFrame();
   }
