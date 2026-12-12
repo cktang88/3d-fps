@@ -36,7 +36,7 @@ function replay({ hz, forward, side, start, sideLength, backLength, pair = false
   const door = checkIn(pair ? 3.4 : 0);
   assert(door);
   const patrol = mode !== 'fixed';
-  const seconds = patrol ? 14 : 7;
+  const seconds = watch ? 18 : patrol ? 14 : 7;
   const dt = 1 / hz, hold = Math.round(2.5 * hz);
   const label = (pair ? 'upstairs pair ' : '') + mode + ' direction ' + sign + ' seed ' + initialSeed + ' ' + hz + ' Hz ' + (shift === null ? 'straight' : side + ' shift ' + shift);
   let seed = initialSeed;

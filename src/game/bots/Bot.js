@@ -1337,6 +1337,7 @@ export class Bot {
           // Remember the blocked destination before clearing it. Otherwise the
           // next patrol decision can send the bot straight back into the queue.
           if (this.goal === 'patrol' && this._passDoor && g.nav.portalAgent && g.player.alive
+            && Math.abs(this.position.y - g.player.position.y) <= 0.4
             && this.position.distanceToSquared(g.player.position) < 1.6 ** 2) {
             this.previousPatrol = this.moveTarget;
           }
