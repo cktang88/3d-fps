@@ -1407,7 +1407,7 @@ export class ViewModel {
           turnSleeve(rig.fp, 0.60 * (hold + contact));
         }
         if ((s.model === 'ak47' || rig.smgGrip) && fl?.hold > 0 && fl.hold < 1 && !fl.contact) {
-          openLongThumb(rig.fp, fl.hold, weight);
+          openLongThumb(rig, fl.hold, weight);
         }
       }
       fitSleeves(rig, this.viewCam, this._inspectPose, this._inspectWeight, contact);

@@ -53,6 +53,31 @@ function checkSeam(rig, label, limit) {
   assert(worst < limit, label + ' corner changed ' + worst.toFixed(1) + ' degrees, limit ' + limit);
   console.log(label, faces, 'faces, max angle change', worst.toFixed(1), 'degrees');
 }
+// The thumb web can fold in half even when the cuff stays straight.
+function checkThumbBase(rig, label) {
+  const { mesh } = rig.fp;
+  const { index, attributes: { position, skinIndex } } = mesh.geometry;
+  const { bones, boneInverses } = mesh.skeleton;
+  // The exported rest coordinates include the armature scale.
+  const scale = new Vector3().setFromMatrixScale(boneInverses[bones.indexOf(rig.fp.ik.L.fo)]);
+  const thumb = i => bones[skinIndex.getX(i)].name === 'Bone_L020';
+  const a = new Vector3(), b = new Vector3();
+  let count = 0, worst = 0;
+  for (let i = 0; i < index.count; i += 3) {
+    for (let j = 0; j < 3; j++) {
+      const p = index.getX(i + j), q = index.getX(i + (j + 1) % 3);
+      if (!thumb(p) || !thumb(q)) continue;
+      a.fromBufferAttribute(position, p).multiply(scale);
+      b.fromBufferAttribute(position, q).multiply(scale);
+      const rest = a.distanceTo(b);
+      const posed = mesh.getVertexPosition(p, a).distanceTo(mesh.getVertexPosition(q, b));
+      worst = Math.max(worst, rest / posed);
+      count++;
+    }
+  }
+  assert(count > 100 && worst > 0 && worst < 2, label + ' thumb edge compression ' + worst.toFixed(2));
+  console.log(label, 'thumb edge compression', worst.toFixed(2));
+}
 function inspect(slot, label, limit) {
   const w = equip(slot);
   advance(85);
@@ -81,6 +106,14 @@ function inspect(slot, label, limit) {
       for (let i = 0; i < 180 && w.state === 'reload' && w.stateTime < phase * w.stateDur; i++) advance(1);
       assert(w.state === 'reload' && Math.abs(w.stateTime / w.stateDur - phase) < 0.01, label);
       checkSeam(rig, label + ' ' + mode + ' ' + phase, 35);
+    }
+    if (mode === 'tac') {
+      // Ticks 78–80 at 60 Hz, counting the request as tick zero.
+      for (const tick of [78, 79, 80]) {
+        advance(tick - Math.round(w.stateTime * 60));
+        assert(w.state === 'reload' && Math.abs(w.stateTime * 60 - tick) < 0.01, label);
+        checkThumbBase(rig, label + ' tac ' + tick);
+      }
     }
     for (let i = 0; i < 180 && w.state === 'reload'; i++) advance(1);
     assert.equal(w.state, 'idle', label);
