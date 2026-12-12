@@ -346,12 +346,23 @@ export class WorldAOPass extends N8AOPostPass {
       renderer.setRenderTarget(this.transparencyRenderTargetDWFalse);
       scene.traverse(this._mask);
       this._drawMasked(renderer);
-      renderer.setRenderTarget(this.transparencyRenderTargetDWTrue);
+      const target = this.transparencyRenderTargetDWTrue;
+      renderer.setRenderTarget(target);
+      let empty = true;
       for (let i = 0; i < this._count; i++) {
         const o = this._nodes[i], m = o.material;
-        if (m) o.visible = this._visible[i] && m.transparent && m.depthWrite && !o.userData.treatAsOpaque;
+        if (!m) continue;
+        o.visible = this._visible[i] && m.transparent && m.depthWrite && !o.userData.treatAsOpaque;
+        // Three only skips explicit false. Material arrays can yield undefined.
+        if (o.visible !== false) empty = false;
       }
-      this._drawMasked(renderer);
+      // N8AO 2.0.1 compares scene depth for exact equality with this mask.
+      // An empty mask copies min(depth + 1e-5, 1) into D24 with zero alpha.
+      // Clearing to far depth and zero alpha gives the same match only at 1.
+      if (empty && this.reuseWorld && this.configuration.depthBufferType === DepthType.Default &&
+        renderer.capabilities.precision === 'highp' && this.depthTexture?.type === THREE.FloatType &&
+        target.depthTexture?.type === THREE.UnsignedIntType) renderer.clear(true, true, true);
+      else this._drawMasked(renderer);
     } finally {
       for (let i = 0; i < this._count; i++) {
         this._nodes[i].visible = this._visible[i];

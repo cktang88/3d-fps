@@ -177,3 +177,47 @@ test('world batches warm once and skip only empty draws on the primary target', 
   draw();
   assert.equal(calls[0], 'empty');
 });
+
+test('empty forward-depth AO mask clears once, preserves array materials and resumes writers', () => {
+  const { renderer, ao, objects, draws, draw } = fixture();
+  renderer.capabilities.precision = 'highp';
+  ao.setDepthTexture(new T.DepthTexture(8, 8, T.FloatType));
+  ao.configuration.transparencyAware = true;
+  // The cleared target relies on the pinned N8AO depth bias and equality check.
+  assert.match(ao.depthCopyPass.material.fragmentShader, /d\s*\+=\s*0\.00001/);
+  assert.match(ao.effectCompositerQuad.material.fragmentShader, /trueDepthSample\s*==\s*depthSample/);
+  const copies = [], clears = [];
+  ao.depthCopyPass.render = () => copies.push(renderer.getRenderTarget());
+  renderer.clear = (...flags) => {
+    if (renderer.getRenderTarget() === ao.transparencyRenderTargetDWTrue) {
+      clears.push(flags);
+      assert.equal(renderer.getClearAlpha(), 0);
+    }
+  };
+  const check = skip => {
+    draw();
+    assert.deepEqual(clears.splice(0), [[true, true, true]]);
+    assert.equal(copies.shift(), ao.transparencyRenderTargetDWFalse);
+    if (!skip) assert.equal(copies.shift(), ao.transparencyRenderTargetDWTrue);
+    assert.equal(copies.length, 0);
+    assert.equal(draws.splice(0).length, skip ? 2 : 3);
+    assert.equal(renderer.getClearAlpha(), 0.42);
+  };
+  check(false);
+  objects[2].visible = false;
+  check(true);
+  check(true);
+  const material = objects[0].material;
+  objects[0].material = [material];
+  check(false);
+  objects[0].material = material;
+  check(true);
+  objects[2].visible = true;
+  check(false);
+  objects[2].visible = false;
+  renderer.capabilities.precision = 'mediump';
+  check(false);
+  renderer.capabilities.precision = 'highp';
+  renderer.capabilities.reversedDepthBuffer = true;
+  check(false);
+});
