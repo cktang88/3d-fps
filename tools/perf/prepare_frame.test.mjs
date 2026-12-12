@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Group, Mesh, MeshStandardMaterial, Scene, Texture } from 'three';
+import { BackSide, DirectionalLight, DoubleSide, FogExp2, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Texture } from 'three';
 import { prepareFrame, prepareRoster, waitForUploads } from '../../src/render/PrepareFrame.js';
 
 test('polling yields and releases the GPU fence on completion, failure and timeout', async () => {
@@ -39,9 +39,10 @@ test('compile with world lighting, upload both player slots and defer unused bot
   const secondary = mesh('secondary', map);
   secondary.material.specularColorMap = specular;
   const uploads = [], log = [], scene = new Scene().add(mesh('floor', map));
-  const camera = {}, hdr = {}, prev = {};
-  let bound = [prev, 2, 3];
+  const camera = new PerspectiveCamera(), hdr = {}, prev = {};
+  let bound = [prev, 2, 3], depth;
   const renderer = {
+    shadowMap: { enabled: false },
     getContext: () => ({ fenceSync: () => null }),
     getRenderTarget: () => bound[0], getActiveCubeFace: () => bound[1], getActiveMipmapLevel: () => bound[2],
     setRenderTarget(...params) { bound = params; },
@@ -49,7 +50,9 @@ test('compile with world lighting, upload both player slots and defer unused bot
     initTexture(t) { uploads.push(t); },
     async compileAsync(root, cam, world) {
       assert.equal(bound[0], hdr);
-      assert.ok(cam === camera && world === scene && !root.parent);
+      assert.ok(cam === camera && !root.parent);
+      if (world === undefined) { depth = root; return; }
+      assert.equal(world, scene);
       assert.ok(root.children[0].material === skin && root.children[1].material === prop.material);
       log.push('compile');
     },
@@ -63,6 +66,7 @@ test('compile with world lighting, upload both player slots and defer unused bot
   };
   await prepareFrame(g, ['streaming', 'prop']);
   assert.deepEqual(log, ['compile', 'query', 'draw', 'reset']);
+  assert.equal(depth, undefined);
   assert.ok(bound[0] === prev && bound[1] === 2 && bound[2] === 3);
   assert.ok(source.material !== skin && !prop.parent && scene.children.length === 1);
   g.bots = [];
@@ -71,7 +75,31 @@ test('compile with world lighting, upload both player slots and defer unused bot
   g.bots.push({ model: { weaponObj: prop } }, { model: { weaponObj: prop.clone() } });
   prepareRoster(g);
   assert.deepEqual(uploads, [map, specular, optional]);
-  renderer.compileAsync = async () => { throw Error('bad program'); };
+
+  renderer.shadowMap.enabled = true;
+  const sun = new DirectionalLight(), hidden = new DirectionalLight(), otherLayer = new DirectionalLight();
+  sun.castShadow = true;
+  hidden.visible = false;
+  otherLayer.layers.set(4);
+  const fog = scene.fog = new FogExp2();
+  scene.add(sun, hidden, otherLayer);
+  await prepareFrame(g, ['prop']);
+  assert.equal(depth.fog, null);
+  const lights = depth.children.filter(o => o.isLight);
+  assert.ok(lights.length === 1 && lights[0] !== sun && lights[0].castShadow);
+  assert.ok(sun.parent === scene && scene.fog === fog && scene.children.length === 4);
+  const variants = depth.children.filter(o => o.isMesh).map(o => {
+    assert.ok(o.material.isMeshDepthMaterial && o.geometry.attributes.position.count === 0);
+    assert.equal(!!o.geometry.attributes.normal, !!o.material.map);
+    return [o.isBatchedMesh ? 'BatchedMesh' : o.type, o.material.side, !!o.material.map];
+  });
+  assert.deepEqual(variants.sort(), [
+    ['BatchedMesh', DoubleSide, true], ['SkinnedMesh', BackSide, false],
+    ['Mesh', DoubleSide, false], ['Mesh', DoubleSide, true], ['Mesh', BackSide, true],
+  ].sort());
+  assert.ok(bound[0] === prev && bound[1] === 2 && bound[2] === 3);
+  assert.deepEqual(uploads, [map, specular, optional, map, specular]);
+  renderer.compileAsync = async (root, cam, world) => { if (!world) throw Error('bad program'); };
   await assert.rejects(prepareFrame(g, []), /bad program/);
   assert.ok(bound[0] === prev && bound[1] === 2 && bound[2] === 3);
 });

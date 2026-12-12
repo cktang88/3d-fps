@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 // Poll the fence without blocking the loading UI. Give up after the
 // deadline so that an unresponsive fence cannot strand the loader.
 export async function waitForUploads(gl, budget = 5000) {
@@ -50,7 +52,9 @@ export async function prepareFrame(game, keys) {
   const target = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
   try {
     r.setRenderTarget(view.composer.inputBuffer);
-    await r.compileAsync(actor, view.camera, view.scene);
+    const jobs = [r.compileAsync(actor, view.camera, view.scene)];
+    if (r.shadowMap?.enabled) jobs.push(r.compileAsync(actorShadows(view), view.camera));
+    await Promise.all(jobs);
   } finally {
     r.setRenderTarget(target, face, mip);
   }
@@ -64,6 +68,29 @@ export async function prepareFrame(game, keys) {
   view.render(0);
   await waitForUploads(gl, view.gpuInfo?.software ? 10000 : 5000);
   view.resetFrameTiming();
+}
+
+// Three r186's depth pass keeps the world's active lights but drops fog.
+// Compile all five caster variants once. Empty attributes select the actual
+// program keys without uploading any geometry or textures.
+function actorShadows(view) {
+  const scene = new THREE.Scene();
+  view.scene.traverseVisible(o => {
+    if (o.isLight && o.layers.test(view.camera.layers)) scene.add(o.clone(false));
+  });
+  const proxy = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([], 3));
+  const prop = proxy.clone().setAttribute('normal', new THREE.Float32BufferAttribute([], 3));
+  const back = THREE.BackSide, both = THREE.DoubleSide, map = new THREE.Texture();
+  const batch = new THREE.BatchedMesh(1, 1, 3, new THREE.MeshDepthMaterial({ side: both, map }));
+  batch.geometry = prop;
+  scene.add(
+    batch, // moving-shadow pass also includes transparent world batches
+    new THREE.SkinnedMesh(proxy, new THREE.MeshDepthMaterial({ side: back })),
+    new THREE.Mesh(proxy, new THREE.MeshDepthMaterial({ side: both })),
+    new THREE.Mesh(prop, new THREE.MeshDepthMaterial({ side: both, map })),
+    new THREE.Mesh(prop, new THREE.MeshDepthMaterial({ side: back, map })),
+  );
+  return scene;
 }
 
 async function inBatches(values, prepare) {
