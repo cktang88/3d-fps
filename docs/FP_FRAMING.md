@@ -41,7 +41,7 @@ Both arms follow the glove direction within separate limits for flexion and side
 bend. High reaches can use a larger range. The default AK, RPK and M24 support thumbs have a
 lower arc. The corrected M870 contact check samples movement, both inspection holds,
 zoom and switching away and back. A separate check measures the triangles at the
-VSS, AK, RPK and M24 cuffs, since a straight forearm alone cannot detect twisted skin.
+VSS, AK, RPK, MP5 and M24 cuffs, since a straight forearm alone cannot detect twisted skin.
 The M24 support glove follows a slightly lower arc on its way back to avoid clipping.
 
 The [angled AK close-ups](screenshots/angled-cuff.webp) show the previous sleeve on the
@@ -54,6 +54,15 @@ fell to 4,362. This diagnostic counts triangles within 50 mm of the wrist whose 
 length more than doubles or halves, or whose corner angle changes by over 60°.
 The same test on M24 at rest and the two holds went from 191, 152 and 159 pixels
 to 157, 132 and 122. Some moving frames still show a compressed crease.
+
+The [MP5 close-ups](screenshots/mp5-wrist.webp) compare `df0362c` on the left
+with `0df0d29` on the right. They show idle, the first inspection hold and
+the second hold with the laser variant. The support palm rolls around the outer
+edge of the hand while the fingertips stay in contact. Across the static views
+at 40°, 52° and 70°, the visible pixel counts on severely deformed wrist
+triangles went from 4,777, 4,426 and 2,631 to zero. The moving inspection
+still has a crease. At 52° the total across 61 frames fell from 19,698 to
+11,541 but the worst frame rose from 787 to 810 pixels.
 
 The [RPK return sequence](screenshots/return.webp) shows the same three match frames
 before the change on top and after it below. These are 513×316 crops from frames
