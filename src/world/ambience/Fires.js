@@ -5,7 +5,7 @@ import { syncFog } from './glsl.js';
 import { makeFlameMaterial } from './flame.js';
 import { smokeAtlas, glowTex } from '../../render/ProcTex.js';
 import { rand } from '../../core/MathUtil.js';
-import { addMergedShadowProxy } from '../../render/Lod.js';
+import { addMergedShadowProxy, DistanceLod, triCount } from '../../render/Lod.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const _tip = new THREE.Vector3();
@@ -340,18 +340,41 @@ export class Fires {
       this.carMat = m;
     });
     const vis = new THREE.Box3();
-    src.traverse((o) => { if (o.isMesh && o.visible) vis.union(new THREE.Box3().setFromObject(o)); });
+    let tris = 0;
+    src.traverse(o => {
+      if (!o.isMesh || !o.visible) return;
+      vis.union(new THREE.Box3().setFromObject(o));
+      tris += triCount(o.geometry);
+    });
     const sz = vis.getSize(V(0, 0, 0)), c = vis.getCenter(V(0, 0, 0));
     const longX = sz.x > sz.z;
     const scale = 5.25 / Math.max(sz.x, sz.z);
-    const holder = new THREE.Group();
-    holder.add(src);
+    const holder = new THREE.LOD();
+    holder.addLevel(src);
     src.position.set(-c.x, -vis.min.y, -c.z);
     holder.scale.setScalar(scale);
     if (!longX) holder.rotation.y = Math.PI / 2; // our local frame: length along X
     root.add(holder);
-    addMergedShadowProxy?.(holder, 6000);
     const L = Math.max(sz.x, sz.z) * scale, W = Math.min(sz.x, sz.z) * scale, H = sz.y * scale;
+    const budget = 6000, error = 0.02;
+    if (addMergedShadowProxy(holder, budget, error)) {
+      // Reuse the caster's cached per-part indices with the original UVs and materials.
+      // Three updates an LOD before collecting its children, even on the first view.
+      const lod = new DistanceLod(src, budget / tris, error);
+      const renderer = this.game.renderer.renderer, low = new WeakSet(), center = new THREE.Vector3();
+      const radius = Math.hypot(L / 2, W / 2, H);
+      holder.update = camera => {
+        const height = renderer?.getRenderTarget()?.height ?? renderer?.domElement?.height ?? 1080;
+        const focal = 0.5 * height * camera.projectionMatrix.elements[5];
+        center.setFromMatrixPosition(holder.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+        // Keep close views at full detail. Like other props, allow one projected pixel
+        // of error at the nearest surface and a separate dead band per camera.
+        const threshold = Math.max(10, L * error * focal) * (low.has(camera) ? 1 : 1.12);
+        const far = camera.isPerspectiveCamera && -center.z - radius > threshold;
+        if (far) low.add(camera); else low.delete(camera);
+        lod.set(far);
+      };
+    }
     if (this.models.tyre) {
       const { obj, size } = this._fitModel(this.models.tyre, 0.64);
       const inner = obj.children[0];
