@@ -134,11 +134,22 @@ test('one bot palette per completed draw traversal, even across a same-tick reve
   assert(!model._hidden);
   draw();
   assert(skin.boneTexture !== first);
-  assert.equal(uploadRing.stats.bone, moves + 1);
-  const disposals = [0, 0];
-  [first, skin.boneTexture].forEach((texture, i) => texture.addEventListener('dispose', () => disposals[i]++));
+  const n = uploadRing.size, slots = [first, skin.boneTexture], disposals = Array(n).fill(0);
+  for (let i = 2; i <= 3 * n + 1; i++) {
+    if (i === n) slots.forEach((texture, j) =>
+      texture.addEventListener('dispose', () => disposals[j]++));
+    g.frame++;
+    b.position.x += 0.02;
+    model.update(1 / 60, b);
+    draw();
+    if (i < n) slots.push(skin.boneTexture);
+    else assert(skin.boneTexture === slots[i % n], 'rotated to an unexpected texture');
+  }
+  assert.equal(new Set(slots.map(t => t.source)).size, n);
+  assert.equal(uploadRing.stats.bone, moves + 3 * n + 1);
+  assert(disposals.every(x => x === 0));
   skin.dispose();
-  assert.deepEqual(disposals, [1, 1], 'release the original texture and the active ring slot exactly once');
+  assert(disposals.every(x => x === 1), 'release each ring slot exactly once');
   draw(); // Same tick, recreated texture.
   b.spawn(new Vector3(2, 1, -4), 1);
   model.update(0, b);
