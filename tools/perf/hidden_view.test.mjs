@@ -72,6 +72,24 @@ test('Medium refreshes the scope immediately on returning to a visible pose', ()
   assert.equal(frames(1).scope, 1, 'fresh image required even on the normally skipped frame');
 });
 
+test('half-rate glass redraws on a projection change and preserves cadence when stable', () => {
+  for (const quality of [0, 1]) {
+    const { frames, vm } = fixture(quality);
+    frames(2);
+    vm.viewCam.zoom = 0.6;
+    vm.viewCam.updateProjectionMatrix();
+    assert.equal(frames(1).scope, 1, 'stale scale after rotating into portrait');
+    assert.equal(frames(3).scope, 2);
+    vm.viewCam.zoom = 0.62;
+    vm.viewCam.updateProjectionMatrix();
+    assert.equal(frames(1).scope, 0, 'small variation should still use cached glass');
+    frames(1);
+    vm.viewCam.zoom = 1;
+    vm.viewCam.updateProjectionMatrix();
+    assert.equal(frames(1).scope, 1, 'stale scale on return to landscape');
+  }
+});
+
 test('switching quality redraws a resized lens before the first half-rate skip', () => {
   const { game, frames, vm } = fixture(0);
   assert.equal(frames(2).scope, 2);

@@ -1960,7 +1960,7 @@ export class ViewModel {
         const tanBase = Math.tan((cam.fov * DEG) / 2) * mainZoom;
         // Lens angular radius on screen (view camera), as a fraction of the half screen height.
         const camInv = _m.copy(this.viewCam.matrixWorld).invert();
-        const lp = a.lens.getWorldPosition(new THREE.Vector3()).applyMatrix4(camInv);
+        const lp = a.lens.getWorldPosition(_v).applyMatrix4(camInv);
         const r = a.lensRadius * rig.scale;
         const Rs = (r / Math.abs(lp.z)) * this.viewCam.projectionMatrix.elements[5];
         const tanHalf = Rs * tanBase / zoom;
@@ -1982,14 +1982,19 @@ export class ViewModel {
         // Perf: on Medium and Low the PiP refreshes every 2nd frame (the lens image is small and mostly static while aiming).
         this._scopeTick = (this._scopeTick || 0) + 1;
         if (res <= 0) this._scopeFresh = false;
-        if (!window.__qaSkipRender && res > 0 && (!this._scopeFresh || (this._presented && (every <= 1 || (this._scopeTick & 1) === 0)))) {
-          this._scopeFresh = true;
+        // Compare against the last submitted image. A phone rotation or a
+        // fast transition can change the projection between half-rate draws.
+        const scale = this.scopeCam.projectionMatrix.elements[5];
+        const refresh = every <= 1 || (this._scopeTick & 1) === 0 || Math.abs(this._scopeScale / scale - 1) > 0.05;
+        if (!window.__qaSkipRender && res > 0 && (!this._scopeFresh || (this._presented && refresh))) {
           const prevTarget = r2.getRenderTarget();
           // Reuse this frame's shadow maps (the main pass already updated them).
           const sa = r2.shadowMap.autoUpdate;
           r2.shadowMap.autoUpdate = false;
           r2.setRenderTarget(this.scopeRT);
           r2.render(g.renderer.scene, this.scopeCam);
+          this._scopeFresh = true;
+          this._scopeScale = scale;
           r2.setRenderTarget(prevTarget);
           r2.shadowMap.autoUpdate = sa;
         }
