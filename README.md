@@ -201,7 +201,7 @@ Code is original except where noted:
   Micro Devices, Inc. — MIT licence (`src/render/Fsr.js`). The CAS sharpen used with upscaling off follows AMD
   FidelityFX CAS (MIT).
 - Libraries (npm, their own licences): three.js, Rapier, recast-navigation-js, postprocessing, N8AO, meshoptimizer
-  (via three), Fontsource fonts.
+  (decoder via Three.js, encoder for offline baking), Fontsource fonts.
 - Design references: Mugen87/dive & Yuka (bot architecture), Quake/Source movement, CS/Valorant/Insurgency/Tarkov
   recoil design, F.E.A.R. & Killzone bot AI talks.
 
@@ -236,6 +236,9 @@ Third-party assets shipped in `public/assets/`. CC BY items are credited here as
 - Holographic: "EoTech EXPS3-0 Holographic Weapon Sight Lowpoly" by valterjherson1 — https://sketchfab.com/3d-models/eotech-exps3-0-holographic-weapon-sight-lowpoly-45e4fcdfb1b34756ab9e866564a12f66
 - 3.5x scope: "Advanced Combat Optical Gunsight | Game Ready" by Argentavisss — https://sketchfab.com/3d-models/advanced-combat-optical-gunsight-game-ready-4675fc83ccc54c018d4d03ee1709e8f5
 - Sniper scope: "Nightforce ATACR 4-20x50 F1 Riflescope" by ense7en — https://sketchfab.com/3d-models/nightforce-atacr-4-20x50-f1-riflescope-2ae2ddbc7ee049e3afcc3117f4ce6aa5
+
+The Low preset uses simplified triangle indices from valterjherson1’s red-dot and holographic
+models in `models/foreground.bin`. The original credits and CC BY 4.0 licence above apply.
 
 **Fallback weapon set** (`models/weapons/*.glb` other than `optics.glb`; the guns load only for weapons without an FP
 rig, the legacy arms still load at boot):

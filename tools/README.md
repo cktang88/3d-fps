@@ -14,6 +14,10 @@ Regenerate the in-game sheet with `node tools/qa/depot_map.mjs`. Bake visibility
 `node tools/perf/bake_pvs.mjs --offline --jobs 2` and verify it with `node --test tools/qa/depot_bakes.mjs`.
 Use `node tools/qa/depot_map.mjs --check` to catch a map that has drifted from the playable routes.
 
+After changing the shared foreground models, regenerate `public/assets/models/foreground.bin`
+with `node tools/perf/bake_foreground.mjs`. Add `--check` to verify the file without writing.
+Use `tools/qa/suites/foreground_detail.json` for the Low image comparison.
+
 ## Replaying actor transforms
 
 Run `node tools/perf/actor_matrices.mjs --verify` to compare the cached transforms of
@@ -23,14 +27,16 @@ for a short run. This optional Node 24 diagnostic writes JSON on its last line.
 
 The standard run drives 15 bots and a moving player in Depot Control at 60 Hz.
 It warms up for 900 ticks and measures 1,200. It uses game camera callbacks, a fixed
-sun and simulated light readback. There are no WebGL draws. On repeated passes it
+sun and simulated light readback. There are no WebGL draws. On the first and repeated passes it
 times the normal traversal, then forces Three.js to refresh every transform. The
 second pass can benefit from the first pass having just accessed the same data.
 
 Match Node version, navigation hash, camera settings, counts and score before
-comparing runs. The CPU fields report the cost of extra passes divided by all
-timed frames. The elapsed medians cover individual extra passes. Verification
-also hashes the main view including warm-up, and adds work between measurements.
+comparing runs. The top-level CPU fields report the cost of extra passes
+divided by all timed frames. `firstVisit` reports the initial traversal separately.
+The elapsed medians cover individual visits. Verification independently recomposes
+cached local transforms, compares every world matrix to the full traversal and
+hashes the main view including warm-up. Use a separate run for timing.
 
 ## Shared QA runner (use this instead of launching your own browser)
 

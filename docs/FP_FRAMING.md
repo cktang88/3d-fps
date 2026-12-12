@@ -69,7 +69,21 @@ the moving palm through three twist joints. Sampling every third tick
 in two reload clips gave 61 views with visible wrist pixels at 816×459.
 Their total severe pixels fell from 11,541 to 452. The highest count in
 that sample fell from 810 to 95. Between samples, tactical tick 79
-still showed 118 severe pixels near the base of the thumb.
+still showed 118 severe pixels near the base of the thumb at that stage.
+
+A later thumb turn reduced the 61-view total from 452 to 174 and the
+sampled peak from 95 to 47. On the default MP5 at 52°, tactical ticks
+78–80 went from 95, 118 and 30 severe pixels to zero in all three.
+The earlier tick 77 still has 100. Paired 816×459 Chromium captures
+showed a softer crease with the same wrist position.
+
+The angled variant keeps its original thumb timing. Its sleeve now
+follows the palm during the same close-up. At 40° the projected severe
+pixel count on tactical tick 72 fell from 1,353 to 38, and at 70° it
+fell from 428 to 6. In [matched in-game frames](../tools/qa/suites/c_angled_cuff.json) at 40° on ticks 71–73 the
+outer cuff no longer narrows as sharply. A thin seam remains. The
+movement check covers four angled poses with and without the laser,
+plus six separate thumb compression measurements on the default grip.
 
 | Empty reload at 1088×612 | Tick 85 | Tick 86 | Tick 87 |
 | --- | ---: | ---: | ---: |

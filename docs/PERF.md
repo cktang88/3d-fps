@@ -368,14 +368,15 @@ roster and release navigation agents. Holding a movement key through Play
 still works. Completed taps and mouse motion during preparation are cleared.
 A warm launch with no expensive uploads can still complete synchronously.
 
-When the game starts on Low, unselected rigid bot models get 256 px copies via asynchronous
-bitmap resizing. Preparation stops at the first active use of a model.
-Early Play or missing browser support can leave some maps at original size.
-Shared sleeves, the selected pair and other presets retain their normal
-resolution. Switching presets in the menu does not rebuild the asset cache.
-The smaller maps can soften details close to a bot. The decoded originals
-stay available, with up to 11.25 MiB of extra decoded copies for the seven
-bot families. Selecting a model restores its originals for everyone using it,
+On Low and automatic Medium boots, asynchronous bitmap resizing limits
+unselected rigid bot models to 256 px and 512 px respectively. Preparation
+stops at the first active use of a model. Early Play or missing browser
+support can leave some maps at original size. Shared sleeves, the selected
+pair and other presets retain their normal resolution. Switching presets
+in the menu does not rebuild the asset cache. The smaller maps can soften
+details close to a bot. The decoded originals stay available. Extra decoded
+copies for all seven families can cost up to 11.25 MiB on Low and 42 MiB
+on automatic Medium. Selecting a model restores its originals for everyone using it,
 releases the compact copies and prevents reallocation on subsequent rounds.
 
 In four fresh Chromium pages on one SwiftShader worker the same build used either
@@ -399,6 +400,27 @@ still waited 2.02 and 2.03 seconds between callbacks. This result isolates
 one launch cost and does not establish a frame-rate improvement or fix
 a permanent freeze. Use [the paced runner](../tools/README.md#shared-qa-runner-use-this-instead-of-launching-your-own-browser),
 compare the recorded rosters and exclude hidden launches and frames.
+
+For automatic Medium run `tools/qa/suites/perf_first_use_medium.json` on
+the paced runner. WebDriver keeps the requested preset on SwiftShader.
+Check `launch.qualityAuto`, `launch.botTextureLimit` and the 37 attributed
+images. For the same 15 bots, the estimated base-level RGBA8 uploads went
+from 139 to 37 MiB. This excludes mipmaps and costs 34 MiB in additional
+decoded copies for this roster. The two selected models and arms kept
+their source dimensions. All three runs held at 139 programs.
+
+| Automatic Medium, fresh page | Image calls | Match launch | Longest timer gap during launch |
+| --- | ---: | ---: | ---: |
+| Original bot textures | 1,055 ms | 1,317 ms | 463 ms |
+| 512 px, first run | 405 ms | 570 ms | 279 ms |
+| 512 px, verification run | 88 ms | 206 ms | 124 ms |
+
+On verification, 3.58 s elapsed from the end of update 3 to callback 4
+while the 25 ms page timer fired 144 times. That update included the first
+scope refresh. Compare callback 0 to 7 with 24 to 31 to include delays
+that shift between frames. The two windows took 8.65 and 4.20 s.
+The two initial captures used additional instrumentation and different
+live draw counts. Do not extrapolate these launch timings to play.
 
 #### Late model shaders
 
@@ -949,6 +971,47 @@ events and check for trace loss. Intersect the union of completed
 readback spans with each end-to-next-callback interval. Adding nested
 durations would count the same wait multiple times.
 
+One further trace with `disabled-by-default-gpu.decoder` recorded
+37,962 decoder commands. Waiting inside the swap readback overlapped
+19.84 of the 20.55 s across 47 gaps. The 1.89 s wait before callback 10
+used just 1.38 ms of CPU on the graphics service thread. The slowest
+decoder command took 23 ms. This does not identify what the underlying
+software renderer was doing. Two separate experiments tried flushing
+after each scope pass and requesting a desynchronized canvas. Neither
+reliably reduced stalls. The flush trial had a 721 ms game update and the
+canvas trial added a 2.46 s gap before the first zoom. Neither ships.
+
+#### Foreground geometry on Low
+
+Run `node tools/perf/bake_foreground.mjs --check` after changing assets.
+Omit `--check` to regenerate the optional 84,891-byte index file offline.
+The loader accepts it only during Low startup. A missing, late or stale
+file keeps the original geometry. Three meshes share vertex data with
+the originals and add 167,238 bytes of decoded indices in total. The
+renderer uses projected size to choose detail up to 720 px high. Higher
+settings, inspection, shadows and close views keep full detail. Switching
+from a higher boot preset to Low keeps full geometry until a Low restart.
+
+`tools/qa/suites/foreground_detail.json` compares the isolated in-game
+foreground in HDR at 269p, plus zoom at 540p. In four runs the M4, MP5 and RPK idle
+views submitted 51,119, 46,605 and 57,132 triangles, down from 62,419,
+69,520 and 80,047. Draw counts matched. The 48 reduced comparisons used 2,468,960 triangles
+instead of 3,383,040 across these three models, a 27.0% reduction. Up to
+27 pixels per pair differed by more than 0.01 in any RGB channel. None
+did in the central radius of 3% of image height when zoomed. All twelve
+inspection controls matched in RGB. Readback makes this an image check
+only. The combined world pass and hardware timing need separate tests.
+
+#### Feedback during play
+
+Run `tools/qa/suites/hud_feedback.json` for four 30-count cycles, each
+followed by a refill. The 124 synchronous HUD updates include 120 hit
+events and 32 score events. The ammo panel now keeps its existing text
+and pip nodes. A MutationObserver counted 4,588 inserted nodes before and
+zero after. Explicit `offsetWidth` reads in hit, refill and score feedback
+fell from 155 to zero. The script checks low and empty states, capacity changes,
+the simulated range ammo display, reset and animation overlap. It excludes paint and input latency.
+
 #### Skipping empty draws
 
 Three r186 fills batch counts during camera culling. Skip the setup of an
@@ -1161,7 +1224,7 @@ first-person variants. A fallback swap clears the previous hand anchors.
 #### Turning back in the office
 
 `node tools/qa/door_reversal_traversal.mjs` drives the real keyboard bindings,
-movement controller and crowd at 30 and 120 Hz. The player blocks the
+movement controller and crowd at 30, 50, 60, 75 and 120 Hz. The player blocks the
 check-in door at (−1.55, 0, 38) for 2.5 seconds with two approaching bots on
 each side. The player walks out and optionally doubles back after 3.4 s.
 A fresh destination can send a bot straight back across the player.
@@ -1229,7 +1292,37 @@ moves the waiting spot back by enough room for a bot. With W on frames
 arrived by 5.50 and 5.73 s. The latter left 13 mm of clearance. The
 56 and 100 input suites retained their existing contact counts. The
 largest additional delay in the 100 cases was 253 ms. The later 15–18
-turn still has 234 mm of overlap.
+turn still had 234 mm of overlap at this stage.
+
+The follow-up reserves room before a centered player turns across the
+rear bot. At 30 Hz the turn on frames 15–18 now leaves 145 mm of space
+and the last bot arrives in 4.00 s. Seed 4533 at 50 and 75 Hz also
+cleared, in 4.42 and 4.20 s. Contacts in the 56 keyboard and 100 timing
+cases fell from one and 26 to zero. There is a cost to yielding earlier.
+On 719 completing fixed routes the 95th percentile of the last arrival
+rose from 5.36 to 5.61 s. The largest increase was 1.74 s.
+
+At (−2.4, 0, 32), with seed 12018, a follower stalled at the jamb after the
+player left. For a blocked turn on the original route, local steering now
+resumes once the player clears the doorway. The 45 Hz backward exit in
+`door_queues_traversal.mjs` finished in 4.41 s, down from 14.74 s. All
+720 fixed routes now finish within seven seconds. A separate 46 Hz
+replay with the same seed still blocks three bots. The first opposing
+follower resumes before the lead clears. See the [queue](QA_REPORT.md#queue-in-priority-order).
+
+A repeated sweep of 70 patrols had no player overlaps. The longest
+interval with less than 0.25 m of movement while pursuing distant goals
+initially rose from 10.27 to 16.75 s. This measure can span changes of destination.
+Reproduce at the check-in door facing decreasing Z with seed 5213 at
+60 Hz. Hold for 150 ticks, enable patrol decisions on release, walk
+forward on frames 0–43 and leave input idle for the rest of 35 seconds.
+The second bot kept choosing a blocked route. When a player still
+occupies the same doorway, a patrol now remembers which destination
+timed out. The usual scoring penalty discourages another immediate
+attempt. The 60 Hz stall fell to 4.72 s. The worst of the 70 replays
+was 4.93 s at 30 Hz. A trial that picked a nearby waypoint instead
+stalled for over 24 seconds in two other replays. Both reversals are
+covered by the 18-second checks in `door_reversal_traversal.mjs`.
 
 #### Streaming live effects
 
@@ -1383,6 +1476,19 @@ estimates do not measure GPU time or account for branch divergence.
   first-person transforms matched exactly. All 541 repeated draws passed the forced matrix check.
   These counts do not establish a proportional frame-time change.
 
+* A fresh pose can also serve the first camera. The root must match
+  and carried props still update. Stationary body leaves cache only their
+  local transforms. With and without `--low`, `actor_matrices.mjs --verify`
+  compared 2,100 first visits and all 541 or 1,313 repeats to a forced
+  traversal. It independently recomposed cached local transforms. Over
+  1,200 measured ticks the first passes used 2,489,015 compositions before
+  reuse, 1,938,072 after reuse and 1,639,752 with static leaves. Main
+  pose digest, 773,586 track evaluations and score matched. This is a
+  34.1% reduction in that operation count only.
+* A forced debug pose now binds only on request. A 15-bot start creates
+  840 animation actions and 19,440 interpolants, down from 870 and 21,420.
+  Neither ordinary fall path nor respawning binds additional tracks.
+  The optional pose still works in `tools/perf/bot_lod.test.mjs`.
 * Visible leg animation now updates the affected joints and leaves the
   last toe update for the full pose refresh. Hidden crouches still use the
   full leg path. During `character_motion.mjs` and `stair_contact_motion.mjs`,
@@ -1550,7 +1656,7 @@ This releases the benchmark and restores game settings while the browser may sti
 
 The initial texture budget caps the longest side, preserving the aspect ratio and source image orientation.
 Low caps scenery and ordinary props at 512 px and fine cutouts and character models at 1024 px.
-Automatic Medium caps scenery at 1024 px and ordinary props at 512 px. It retains full first-person textures.
+Automatic Medium caps scenery at 1024 px and ordinary props and bot-only images at 512 px. It retains full first-person textures.
 Manual Medium and higher start with full sources. Reload after switching between budgets.
 
 The following measurements compare the same build (`070590c`) before and after the texture change alone.
