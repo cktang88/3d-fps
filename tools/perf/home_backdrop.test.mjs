@@ -4,9 +4,9 @@ import test from 'node:test';
 import { inputFixture } from '../qa/input_fixture.mjs';
 
 test('pre-match backdrop pacing respects static software pages and hardware animation', async t => {
-  const { g, input, equip, lock } = await inputFixture(['m4']);
+  const { g, input, equip, lock, mouse } = await inputFixture(['m4']);
   const { Renderer } = await import('../../src/render/Renderer.js');
-  equip();
+  const w = equip();
   lock(false);
   g.started = false;
   g.menu = { page: 'home', isOpen: true };
@@ -99,10 +99,19 @@ test('pre-match backdrop pacing respects static software pages and hardware anim
   lock(true);
   assert.equal(tick(5), 5, 'first live frames');
   assert.equal(lastDt, 1 / 60);
+  tick(75);
+  mouse(2, true);
+  tick(60);
+  const zoomed = r.camera.fov;
+  assert(w.adsT === 1 && zoomed < g.fpcam.hipFov - 1);
   lock(false);
   const paused = g.time;
   assert.equal(tick(100), 1);
   assert.equal(g.time, paused);
+  assert.equal(r.camera.fov, zoomed, 'opening the pause menu changed zoom');
   g.started = false;
-  assert.equal(tick(2), 1, 'first home frame after leaving a match');
+  assert.equal(tick(), 1, 'first home frame after leaving a match');
+  assert.equal(r.camera.fov, g.fpcam.hipFov, 'software held a magnified backdrop');
+  assert.equal(w.adsT, 1, 'reframing the menu altered the last pose');
+  assert.equal(tick(100), 0, 'an idle menu redrew after leaving a match');
 });

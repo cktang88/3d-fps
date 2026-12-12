@@ -1052,7 +1052,8 @@ export class Game {
     timing?.stage('worldPhysics');
 
     // Camera + viewmodel.
-    this.fpcam.update(dt, p, this.currentWeapon, this.mode.range?.minHalfWidth);
+    const lobby = !this.started && this.paused && !this._benchRunning && this.menu?.isOpen && this.menu.page !== 'end';
+    this.fpcam.update(dt, p, this.currentWeapon, this.mode.range?.minHalfWidth, lobby);
     this.renderer.camera.updateMatrixWorld();
     this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: m, fpcam: this.fpcam });
     this.viewmodel.holder.visible = p.alive && this.started;
@@ -1074,9 +1075,8 @@ export class Game {
     timing?.render();
     // Home animates at 15 Hz on hardware. On software the same still
     // backdrop works behind all DOM-only pages, including the loadout editor.
-    const backdrop = !this.started && this.paused && this.menu?.isOpen &&
-      (this.menu.page === 'home' || (this.renderer.gpuInfo?.software && STATIC_MENU_PAGES.has(this.menu.page))) &&
-      !this._benchRunning && window.__qaFixedDt == null && !window.__qaSkipRender;
+    const backdrop = lobby && window.__qaFixedDt == null && !window.__qaSkipRender &&
+      (this.menu.page === 'home' || (this.renderer.gpuInfo?.software && STATIC_MENU_PAGES.has(this.menu.page)));
     if (backdrop && dt > 0 && this._homeSize && this._homeSize === this.renderer.internalSize && !this.perf?._waiters?.length) {
       dt = Math.min(0.1, this.time - this._homeTime);
       if (this.renderer.gpuInfo?.software || dt + 1e-6 < 1 / 15) {

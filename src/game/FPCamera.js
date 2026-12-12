@@ -137,7 +137,7 @@ export class FPCamera {
     return base;
   }
 
-  update(dt, player, weapon, minHalfWidth) {
+  update(dt, player, weapon, minHalfWidth, lobby = false) {
     this.time += dt;
     const s = this.settings;
     const kick = this.kick.update(dt);
@@ -196,13 +196,17 @@ export class FPCamera {
     let hfov = s.fov;
     if (player.sprinting) hfov += player.tacSprint ? 8 : 5;
     if (player.sliding) hfov += 4;
-    const z = weapon ? 1 + (weapon.zoom() - 1) * (weapon.adsT ?? 0) : 1;
+    const z = weapon && !lobby ? 1 + (weapon.zoom() - 1) * (weapon.adsT ?? 0) : 1;
     // A slider edit or resize changes the base projection, not the amount
     // of zoom in progress. Preserve that ratio through the next update.
     const base = this.resizeWorld(minHalfWidth);
     const vf = hfov === s.fov ? base : this.vfov(hfov, this.camera.aspect);
     const targetFov = 2 * Math.atan(Math.tan((vf * DEG) / 2) / z) / DEG;
-    if (base !== this.hipFov) {
+    if (lobby) {
+      // The last pose can stay aimed after leaving. Software keeps the
+      // first menu frame, so show the normal field of view immediately.
+      this.fovCurrent = base;
+    } else if (base !== this.hipFov) {
       // Ease in the original projection so the same input turns the player
       // through the same angle during sprint and partial zoom.
       const scale = Math.tan(this.hipFov * DEG / 2) / Math.tan(base * DEG / 2);
