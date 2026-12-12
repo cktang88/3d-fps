@@ -984,7 +984,9 @@ export class ViewModel {
     const tpl = rig.fp && !rig.sidearm && this.models.tplAnims && !window.__vmProcAnims ? this.models.tplAnims : null;
     const tplReload = tpl && !s.tube;
     const pistolAuth = rig.fp && rig.sidearm && !window.__vmProcAnims;
-    const pose = this._reloadPose(rig, w, dt, (tplReload || pistolAuth) && rig.magazine);
+    // A hand-only clip also contributes a model transform until the pose fades out.
+    const donorHand = rig.tune.donorReach && rig.fpA0;
+    const pose = this._reloadPose(rig, w, dt, (tplReload || pistolAuth) && (rig.magazine || donorHand));
 
     // Blends.
     this.adsBlend = w.adsT;
@@ -1321,7 +1323,7 @@ export class ViewModel {
     if (pose) {
       const z = rig.charging?.position.z;
       this._updateReload(rig, pose);
-      if (pose.fade) {
+      if (pose.fade && rig.magazine) {
         rig.magazine.position.lerp(rig.magHome.p, pose.fade);
         rig.magazine.quaternion.slerp(rig.magHome.q, pose.fade);
         if (rig.charging) rig.charging.position.z += (z - rig.charging.position.z) * pose.fade;
@@ -1763,7 +1765,9 @@ export class ViewModel {
       const home = rig.fp.homeL, k = 1 - phase(u, [0.65, 0.86]);
       p.sub(home.p).multiply(_v.fromArray(reach)).multiplyScalar(k).add(home.p);
       // Let the fingertips clear the underside before lifting back into the grip.
-      p.y -= 0.16 * k * (1 - k);
+      // _solveLeft applies the remaining weight to the position, including this offset.
+      const remaining = k * (1 - (this.reloading?.fade ?? 0));
+      p.y -= 0.16 * k * (1 - remaining);
       q.slerp(home.q, 1 - reach[3] * k);
       const cant = phase(u, [0, 0.08]) * (1 - phase(u, [0.74, 0.94]));
       this._solveLeft(rig, p, q, 0.04 * cant);

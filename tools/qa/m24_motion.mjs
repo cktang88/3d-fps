@@ -2,14 +2,14 @@
 // Exercise the hand-only clips from the shipped donor skeleton.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { LoadingManager, Texture, Vector3 } from 'three';
+import { LoadingManager, Quaternion, Texture, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { FPAnims } from '../../src/game/weapons/FPAnims.js';
 import { measureGlove, surface } from './glove_surface.mjs';
 import { inputFixture } from './input_fixture.mjs';
 
-const { g, equip, tap } = await inputFixture(['m24']);
+const { g, equip, tap, move } = await inputFixture(['m24', 'p226']);
 const view = g.viewmodel, camera = view.viewCam;
 const asset = name => readFile(new URL('../../public/assets/' + name, import.meta.url));
 const manager = new LoadingManager().addHandler(/\.webp$/i, { load: (_, done) => done(new Texture()) });
@@ -71,4 +71,37 @@ for (const loadout of [base, { ...base, underbarrel: 'bipod', laser: 'laser', ma
   g.inventory[0].setLoadout(loadout);
   check('tac');
   check('empty');
+}
+
+// The hand-only clip also contributes a model transform. Interrupt it near
+// peak tilt and immediately return to the same slot on a moving camera.
+const rotation = node => camera.getWorldQuaternion(new Quaternion()).invert().multiply(node.getWorldQuaternion(new Quaternion()));
+for (const hz of [60, 240]) for (const empty of [true, false]) for (const progress of [0.32, 0.61]) {
+  const w = equip(), rig = view.rig, ik = rig.fp.ik.L;
+  const tick = n => { for (let i = 0; i < n; i++) g.update(1 / hz); camera.updateMatrixWorld(true); };
+  tick(hz);
+  w.ammo = empty ? 0 : w.stats.mag - 2;
+  assert(w.reload());
+  tick(Math.floor(hz * w.stateDur * progress));
+  assert(view.reloading && rig.fpA0 && !rig.magazine);
+  const start = g.player.yaw;
+  const grid = hz === 60 && progress === 0.61 ? surface(rig) : null;
+  let root = rotation(rig.root), hand = rotation(ik.hand), peak = 0;
+  g.switchSlot(1);
+  for (let i = 0; i < Math.ceil(hz * 0.17); i++) {
+    if (i === Math.round(hz * 0.05)) g.switchSlot(0);
+    move(1);
+    tick(1);
+    const nextRoot = rotation(rig.root), nextHand = rotation(ik.hand);
+    peak = Math.max(peak, root.angleTo(nextRoot), hand.angleTo(nextHand));
+    assert(at(ik.hand).distanceTo(at(ik.end)) < 0.0001, 'detached wrist while returning');
+    if (grid) assert(measureGlove(rig, grid, ['L']).overlap < 1, 'hand crossed the mesh while returning');
+    root = nextRoot; hand = nextHand;
+  }
+  const turn = peak * 180 / Math.PI * hz / 60;
+  assert(turn < 15, hz + ' Hz returned too abruptly, ' + turn.toFixed(1) + ' degrees per 60 Hz interval');
+  assert(g.slot === 0 && w.state === 'idle' && g.player.yaw !== start);
+  assert(!view.holstering && !view.reloading && !rig.fpA0);
+  const grip = rig.fp.homeL.p.clone().add(rig.fp.object.position).add(rig.fpLeft);
+  assert(rig.root.worldToLocal(at(ik.ctrl)).distanceTo(grip) < 0.0001, 'missed resting grip');
 }
