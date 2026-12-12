@@ -1,5 +1,6 @@
-// Weapon & attachment data. Tuned for 100 HP, ~200-350ms body TTK (MW19 / Valorant band).
-// Times are seconds, ranges metres.
+// Weapon & attachment data. Times are seconds, ranges metres. Ballistics rounds each hit
+// after falloff, so 34 / 25 / 20 damage are the 3 / 4 / 5 hit thresholds at 100 HP.
+// Depot roles and timing checks live in tools/qa/class_balance_motion.mjs.
 //
 // Recoil profile `rc` (degrees per shot, aimed + standing; see docs/RECOIL_RESEARCH.md). Each shot moves the
 // real aim; the shooter must pull down, and only part of it returns once the trigger is released.
@@ -43,7 +44,7 @@ export const ATTACHMENTS = {
 export const WEAPONS = {
   m4: {
     name: 'M4A1', cls: 'Assault Rifle', slot: 'primary', model: 'm4a1', pose: 'm4a1',
-    modes: ['auto', 'semi'], rpm: 780, damage: [28, 20], range: [30, 60], headMult: 1.5, pellets: 1,
+    modes: ['auto', 'semi'], rpm: 780, damage: [28, 17], range: [22, 45], headMult: 1.5, pellets: 1,
     mag: 30, reserve: 210, tacReload: 2.36, emptyReload: 3.04, ads: 0.26, sprintToFire: 0.2, equip: 0.5,
     hipSpread: 2.5, adsSpread: 0.05, spreadPerShot: 0.35, spreadMax: 4, spreadRecovery: 6,
     rc: { up: 0.34, first: 1.3, tail: 0.85, h: 0.05, wa: 0.06, wp: 12, ph: 0, jit: 0.09, vj: 0.12, recS: 0.85, recL: 0.35 }, kick: 0.55, mobility: 0.95,
@@ -54,7 +55,7 @@ export const WEAPONS = {
   },
   ak: {
     name: 'AK-47', cls: 'Assault Rifle', slot: 'primary', model: 'ak47', pose: 'ak74',
-    modes: ['auto', 'semi'], rpm: 600, damage: [34, 24], range: [25, 55], headMult: 1.5, pellets: 1,
+    modes: ['auto', 'semi'], rpm: 600, damage: [34, 20], range: [21, 40], headMult: 1.5, pellets: 1,
     mag: 30, reserve: 180, tacReload: 2.59, emptyReload: 3.26, ads: 0.28, sprintToFire: 0.22, equip: 0.55,
     hipSpread: 2.7, adsSpread: 0.06, spreadPerShot: 0.4, spreadMax: 4.5, spreadRecovery: 5.5,
     rc: { up: 0.5, first: 1.4, tail: 0.95, h: 0.09, wa: 0.16, wp: 9, ph: 0.6, jit: 0.2, vj: 0.22, recS: 0.78, recL: 0.25 }, kick: 0.75, mobility: 0.93,
@@ -65,9 +66,10 @@ export const WEAPONS = {
   },
   scar: {
     name: 'SCAR-L', cls: 'Battle Rifle', slot: 'primary', model: 'scarl', pose: 'scarl',
-    modes: ['burst', 'auto', 'semi'], burst: 3, burstRpm: 900, burstDelay: 0.24, rpm: 625, damage: [33, 25], range: [35, 70], headMult: 1.5,
+    // Four body hits even at the damage floor. Burst mode needs a second press for hit four.
+    modes: ['burst', 'auto', 'semi'], burst: 3, burstRpm: 900, burstDelay: 0.09, rpm: 625, damage: [30, 25], range: [35, 65], headMult: 1.5,
     mag: 30, reserve: 180, tacReload: 2.48, emptyReload: 3.09, ads: 0.27, sprintToFire: 0.21, equip: 0.5,
-    hipSpread: 2.4, adsSpread: 0.04, spreadPerShot: 0.3, spreadMax: 3.5, spreadRecovery: 6,
+    hipSpread: 3.2, adsSpread: 0.02, spreadPerShot: 0.2, spreadMax: 3.5, spreadRecovery: 6,
     rc: { up: 0.36, first: 1.2, tail: 0.85, h: 0.04, wa: 0.05, wp: 14, ph: 0, jit: 0.07, vj: 0.1, recS: 0.88, recL: 0.38 }, kick: 0.5, mobility: 0.94,
     velocity: 870, penetration: 2.6, closedBolt: true, sample: 'scarl',
     sound: { punch: 125, crack: 1450, body: 1.2, tail: 0.3 },
@@ -76,9 +78,9 @@ export const WEAPONS = {
   },
   mp5: {
     name: 'MP5A5', cls: 'SMG', slot: 'primary', model: 'mp5a5', pose: 'mp5a5',
-    modes: ['auto', 'burst', 'semi'], burst: 3, burstRpm: 900, burstDelay: 0.2, rpm: 850, damage: [25, 16], range: [12, 30], headMult: 1.5,
+    modes: ['auto', 'burst', 'semi'], burst: 3, burstRpm: 1100, burstDelay: 0.2, rpm: 1000, damage: [28, 12], range: [12, 27], headMult: 1.5,
     mag: 30, reserve: 240, tacReload: 2.14, emptyReload: 2.81, ads: 0.2, sprintToFire: 0.12, equip: 0.4,
-    hipSpread: 2.0, adsSpread: 0.08, spreadPerShot: 0.25, spreadMax: 3.5, spreadRecovery: 8,
+    hipSpread: 1.4, adsSpread: 0.14, spreadPerShot: 0.3, spreadMax: 3.5, spreadRecovery: 8,
     rc: { up: 0.2, first: 1.1, tail: 0.8, h: 0.03, wa: 0.05, wp: 10, ph: 1, jit: 0.07, vj: 0.1, recS: 0.92, recL: 0.45 }, kick: 0.4, mobility: 1.0, adsMove: 0.65,
     velocity: 400, penetration: 1.5, closedBolt: true, sample: 'mp5a5',
     sound: { punch: 170, crack: 1900, body: 0.85, tail: 0.22 },
@@ -87,9 +89,9 @@ export const WEAPONS = {
   },
   vss: {
     name: 'VSS Vintorez', cls: 'Marksman SMG', slot: 'primary', model: 'vss', pose: 'vss',
-    modes: ['semi', 'auto'], rpm: 750, damage: [38, 28], range: [25, 55], headMult: 1.8,
+    modes: ['semi', 'auto'], rpm: 660, damage: [36, 17], range: [14, 34], headMult: 1.8,
     mag: 20, reserve: 140, tacReload: 2.36, emptyReload: 2.93, ads: 0.25, sprintToFire: 0.16, equip: 0.45,
-    hipSpread: 2.2, adsSpread: 0.03, spreadPerShot: 0.45, spreadMax: 4, spreadRecovery: 7,
+    hipSpread: 1.9, adsSpread: 0.03, spreadPerShot: 0.45, spreadMax: 4, spreadRecovery: 7,
     rc: { up: 0.48, first: 1.25, tail: 1.0, h: 0.07, wa: 0.12, wp: 7, ph: 0.3, jit: 0.16, vj: 0.2, recS: 0.85, recL: 0.3 }, kick: 0.6, mobility: 0.98, adsMove: 0.6,
     velocity: 290, penetration: 2.2, closedBolt: true, integralSuppressor: true, sample: 'vss',
     sound: { punch: 150, crack: 1300, body: 0.9, tail: 0.2 },
@@ -122,7 +124,7 @@ export const WEAPONS = {
   },
   rpk: {
     name: 'RPK-74', cls: 'LMG', slot: 'primary', model: 'ak47', pose: 'ak74', drum: true,
-    modes: ['auto'], rpm: 650, damage: [32, 24], range: [35, 70], headMult: 1.5,
+    modes: ['auto'], rpm: 650, damage: [32, 21], range: [24, 41], headMult: 1.5,
     mag: 75, reserve: 225, tacReload: 4.73, emptyReload: 5.4, ads: 0.4, sprintToFire: 0.3, equip: 0.75,
     hipSpread: 3.5, adsSpread: 0.1, spreadPerShot: 0.3, spreadMax: 5, spreadRecovery: 4,
     rc: { up: 0.3, first: 1.1, tail: 1.05, h: 0.06, wa: 0.05, wp: 18, ph: 0, jit: 0.08, vj: 0.08, recS: 0.8, recL: 0.3 }, kick: 0.6, mobility: 0.85, adsMove: 0.45,
@@ -169,6 +171,23 @@ export const WEAPONS = {
 
 export const PRIMARY_LIST = ['m4', 'ak', 'scar', 'mp5', 'vss', 'rpk', 'm870', 'm24', 'awm'];
 export const SECONDARY_LIST = ['p226', 'm1911'];
+
+/** Damage per hit before hitbox and cover multipliers. Round only after applying those. */
+export function damageAtDistance(stats, distance) {
+  const [near, far] = stats.range;
+  const [max, min] = stats.damage;
+  return distance <= near ? max : distance >= far ? min : max + (min - max) * ((distance - near) / (far - near));
+}
+
+/** Ideal first-to-last body hit on 100 HP in the default mode, with every pellet landing. */
+export function bodyTTK(stats, distance) {
+  const damage = Math.round(damageAtDistance(stats, distance)) * (stats.pellets ?? 1);
+  const shots = Math.ceil(100 / damage);
+  const burst = stats.modes[0] === 'burst';
+  const interval = burst ? 60 / stats.burstRpm : Math.max(60 / stats.rpm, stats.boltTime ?? 0);
+  const pauses = burst ? Math.floor((shots - 1) / stats.burst) * stats.burstDelay : 0;
+  return { shots, ms: Math.round(1000 * ((shots - 1) * interval + pauses)) };
+}
 
 /** Compute final stats for a weapon + attachment selection. */
 export function computeStats(id, loadout) {

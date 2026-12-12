@@ -1,4 +1,4 @@
-import { WEAPONS, ATTACHMENTS, SLOTS, PRIMARY_LIST, SECONDARY_LIST, computeStats } from '../game/weapons/WeaponDefs.js';
+import { WEAPONS, ATTACHMENTS, SLOTS, PRIMARY_LIST, SECONDARY_LIST, computeStats, bodyTTK } from '../game/weapons/WeaponDefs.js';
 import { DIFFICULTY } from '../game/bots/Bot.js';
 import { MEDALS, medalSvg } from './HUD.js';
 import { runBenchmark } from '../render/Benchmark.js';
@@ -418,22 +418,30 @@ export class Menu {
       const cls = Math.abs(v - b) < 1e-6 ? '' : better ? 'delta-up' : 'delta-down';
       return `<span>${label}</span><div class="barbg"><i style="width:${Math.min(pct, bp)}%"></i>${cls ? `<i class="${cls}" style="left:${Math.min(pct, bp)}%;width:${Math.abs(pct - bp)}%"></i>` : ''}</div><span class="sv ${cls}">${fmt(v)}</span>`;
     };
-    const ttk = Math.ceil(100 / st.damage[0]) - 1;
+    const burst = st.modes[0] === 'burst';
+    const ttk = [8, 25, 50].map(distance => {
+      const { shots, ms } = bodyTTK(st, distance);
+      return `<div class="ttk-point"><span>${distance} m</span><span><b>${ms}</b>ms</span><span>${shots} ${shots === 1 ? 'shot' : 'shots'}</span></div>`;
+    }).join('');
     return `<div class="gs">
       <div class="card"><h3>Primary</h3><div class="wlist">${list(PRIMARY_LIST, 'primary')}</div>
         <h3 style="margin-top:14px">Secondary</h3><div class="wlist">${list(SECONDARY_LIST, 'secondary')}</div></div>
       <div class="card"><h3>${esc(def.name)} <span class="dim">· ${esc(def.cls)}</span></h3><div class="slots">${slotsHtml}</div></div>
       <div class="card"><h3>Performance</h3><div class="stats">
-        ${bar('Damage', st.damage[0], base.damage[0], 130)}
-        ${bar('Range', st.range[1], base.range[1], 160, false, (x) => Math.round(x) + 'm')}
-        ${bar('Fire rate', st.rpm, base.rpm, 1100, false, (x) => x + ' rpm')}
+        ${bar(st.pellets > 1 ? 'Per pellet' : 'Damage', st.damage[0], base.damage[0], 130, false, () => st.damage.join('→'))}
+        ${bar('Falloff', st.range[1], base.range[1], 160, false, () => st.range.map(Math.round).join('–') + 'm')}
+        ${bar(burst ? 'Burst rate' : 'Fire rate', burst ? st.burstRpm : st.rpm, burst ? base.burstRpm : base.rpm, 1100, false, (x) => x + ' rpm')}
         ${bar('ADS time', st.ads, base.ads, 0.6, true, (x) => Math.round(x * 1000) + 'ms')}
         ${bar('Recoil control', 2 - st.vRecoilMul, 2 - base.vRecoilMul, 1.4, false, (x) => Math.round(x * 100) + '%')}
         ${bar('Mobility', st.mobility, base.mobility, 1.1, false, (x) => Math.round(x * 100) + '%')}
         ${bar('Magazine', st.mag, base.mag, 100)}
-        ${bar('Tac reload', st.tacReload || st.shellReload, base.tacReload || base.shellReload, 6, true, (x) => x.toFixed(2) + 's')}
-        ${bar('Hip spread', st.hipSpread, base.hipSpread, 7, true, (x) => x.toFixed(1) + '°')}
-      </div><div class="ttk"><span><b>${ttk + 1}</b> shots to kill</span><span>TTK <b>${Math.round((ttk * 60000) / st.rpm)}</b> ms</span><span>${st.modes.join(' / ').toUpperCase()}</span>${st.suppressed ? '<span class="sup">SUPPRESSED</span>' : ''}</div></div>
+        ${bar(st.tube ? 'Per shell' : 'Tac reload', st.tacReload || st.shellReload, base.tacReload || base.shellReload, 6, true, (x) => x.toFixed(2) + 's')}
+        ${bar(st.pellets > 1 ? 'Pellet spread' : 'Hip spread', st.pelletSpread ?? st.hipSpread, base.pelletSpread ?? base.hipSpread, 7, true, (x) => x.toFixed(1) + '°')}
+      </div><div class="ttk">
+        <div class="ttk-label"><span>Ideal body TTK · 100 HP · ${st.modes[0]}${st.pellets > 1 ? ' · all pellets' : ''}</span>
+          ${st.modes.length > 1 ? `<span>Also ${st.modes.slice(1).join(' / ')}</span>` : ''}${st.suppressed ? '<span class="sup">Suppressed</span>' : ''}</div>
+        ${ttk}
+      </div></div>
     </div>`;
   }
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { G } from '../core/Physics.js';
 import { rayCapsule, rayPointDistance, DEG } from '../core/MathUtil.js';
+import { damageAtDistance } from './weapons/WeaponDefs.js';
 
 // Material penetration cost per metre of thickness (BF/CS style). Infinity = stops bullets.
 const PEN_COST = { wood: 10, plaster: 8, metal: 30, glass: 2, concrete: Infinity, dirt: Infinity, brick: Infinity, foliage: 0.5, fabric: 2 };
@@ -164,9 +165,7 @@ export class Ballistics {
   _applyActorHit(b, hit, dir) {
     const s = b.stats;
     const dist = b.travelled + hit.distance;
-    const [near, far] = s.range;
-    const [dMax, dMin] = s.damage;
-    let dmg = dist <= near ? dMax : dist >= far ? dMin : dMax + (dMin - dMax) * ((dist - near) / (far - near));
+    let dmg = damageAtDistance(s, dist);
     let mult = hit.hitbox.mult;
     if (hit.hitbox.part === 'head') mult = s.headMult;
     else if (hit.hitbox.part === 'legs' || hit.hitbox.part === 'arms') mult = s.legMult ?? 0.85;
