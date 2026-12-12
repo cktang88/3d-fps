@@ -102,6 +102,33 @@
         return c;
       } finally {window.__qaSkipRender=true;scene._botDrawFrame=prev;pass=null;}
     }
+    function checkCorner() {
+      // The card's sphere intersects, but its center along the rotated axis
+      // is 0.45 * sqrt(2) beyond the corner, more than the half-width of 0.5.
+      const { smoke } = battle, cam = vm.scopeCam, proj = cam.projectionMatrix.elements;
+      const n = smoke.geo.instanceCount, pos = smoke.aPos.array, misc = smoke.aMisc.array;
+      const oldPos = pos.slice(0, 3), oldMisc = misc.slice(0, 3);
+      check(!proj[8] && !proj[9] && smoke.mat.uniforms.aspect.value === 1 &&
+        !smoke.mat.uniforms.stretch.value, 'corner projection');
+      try {
+        cam.position.clone().set(10 / proj[0] + .45, 10 / proj[5] + .45, -10)
+          .applyMatrix4(cam.matrixWorld).toArray(pos);
+        misc[0] = 1;
+        misc[1] = Math.PI / 4;
+        smoke.geo.instanceCount = 1;
+        smoke.upload(1);
+        const off = draw(false).scope, on = draw(true).scope;
+        check(off.drawn.smoke === 1 && on.tested.smoke === false && !on.drawn.smoke, 'missed corner rejection');
+        const image = diff(off.hdr, on.hdr);
+        check(image.different === 0, 'corner changed visible pixels');
+        return image;
+      } finally {
+        pos.set(oldPos);
+        misc.set(oldMisc);
+        smoke.geo.instanceCount = n;
+        smoke.upload(n);
+      }
+    }
     // Follow a bright, high puff rather than assuming fixed random column coordinates.
     function point(index) {
       const {geo,aPos,aCol,aMisc}=battle.smoke, p=aPos.array, base=battle.columns[index].pos;
@@ -153,6 +180,7 @@
       check(g.player.alive&&g.currentWeapon.adsT>.16&&battle.smoke.geo.instanceCount>0,'inactive '+label);
       // Populate shadows and stabilize camera-dependent material/LOD state.
       draw(true,null,true);
+      const corner = label === 'return' ? checkCorner() : null;
       const firstOn=rows.length%2===0;
       const first=draw(firstOn),second=draw(!firstOn);
       const [a,b]=firstOn?[second,first]:[first,second];
@@ -177,7 +205,7 @@
       // A separate positive control must change actual pixels, not merely issue a draw call.
       if(column!=null)for(const k of ['smoke']) {
         const canTry=cameras.some(n=>b[n].drawn[k]&&!coverage[n][k].positiveDraws&&coverage[n][k].checks<4);
-        if(!canTry)continue;
+        if(!canTry && !corner)continue;
         const p=draw(true,k);
         row.controls[k]={};
         for(const n of cameras) {
@@ -191,6 +219,11 @@
           }
           else if(changed)failures.push([label,n,k,'unstable control',changed]);
         }
+      }
+      if (corner) {
+        check(b.scope.drawn.smoke === battle.smoke.geo.instanceCount && row.controls.smoke.scope > 0,
+          'restored smoke did not change scope pixels');
+        row.corner = corner;
       }
       rows.push(row);
       if(label==='opening')g.ambience.update(1/15);

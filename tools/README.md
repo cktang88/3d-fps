@@ -90,6 +90,9 @@ For distant effects, submit
 Check `data.script.checked` and `failures` even when the job completes. The
 ten paired views include an elevated camera and one triggered event. The job
 tests submitted counts, pixel equality and a separate smoke removal control.
+Before the return pair it places one rotated card outside a scope corner,
+checks the skipped draw against an unculled image, then restores the full
+plume and verifies that removing it changes visible pixels.
 Use the within-pair differences because the initial columns vary across runs.
 
 For a physical GPU check, stop the software runner before starting
