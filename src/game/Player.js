@@ -42,6 +42,8 @@ export const MOVE = {
 const GROUND_TICK = 1 / 60, GROUND_SNAP = 0.35, SKIN_WIDTH = 0.02;
 const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
 const WALKABLE_NORMAL_Y = Math.cos(50 * DEG);
+const highWall = (hit, feet, R) => Math.abs(hit.normal1.y) < 0.001
+  && hit.witness1.y > feet + MOVE.stepHeight && hit.collider?.shapeType() === R.ShapeType.Cuboid;
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _fwd = new THREE.Vector3(), _right = new THREE.Vector3();
 const _uf = new THREE.Vector3(), _ur = new THREE.Vector3(), _wish = new THREE.Vector3(), _vh = new THREE.Vector3(), _eye = new THREE.Vector3(), _ld = new THREE.Vector3(), _sl = new THREE.Vector3(), _sa = new THREE.Vector3(), _GRAV = new THREE.Vector3(0, -MOVE.gravity, 0);
 
@@ -102,6 +104,7 @@ export class Player {
     phys.playerCollider = this.collider; // for the hang-forensics trace (Physics._trace)
     this.kcc = phys.world.createCharacterController(SKIN_WIDTH);
     this.kccContact = new R.CharacterCollision();
+    this.kccWall = new R.CharacterCollision();
     // Step probes may run while the original movement is still needed.
     this.kccMove = new THREE.Vector3();
     this.kccProbe = new THREE.Vector3();
@@ -488,41 +491,37 @@ export class Player {
     // horizontal velocity to clip or step to retry we need no contact details.
     const count = vx === 0 && vz === 0 && dx === 0 && dz === 0 ? 0 : this.kcc.numComputedCollisions();
     let floorOnly = count > 0, floorCollider = null;
+    let retryBase = null, stoppedAtWall = false;
     for (let i = 0; i < count; i++) {
-      const contact = this.kcc.computedCollision(i, this.kccContact);
+      let contact = this.kcc.computedCollision(i, this.kccContact);
       if (!contact) continue;
+      // On long ticks a tilted normal on the continuous base plane can
+      // launch the capsule. Finish reading the original sweep before retrying.
+      if (!this.grounded && this.wasGrounded && dy < 0 && dt > GROUND_TICK && m.y > 0.01
+        && i === 0 && count <= 2 && contact.normal1.y >= WALKABLE_NORMAL_Y
+        && contact.collider === this.game.level?.baseGround
+        && Math.abs(this.position.y - SKIN_WIDTH) < 0.005) retryBase = contact.collider;
+      if (retryBase && (count === 1 || (i === 1 && highWall(contact, this.position.y, this.R)))) {
+        this.kcc.computeColliderMovement(this.collider, { x: dx, y: 0, z: dz },
+          this.R.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G.WORLD), c => c !== retryBase);
+        const retry = this.kcc.computedMovement(this.kccProbe);
+        const hits = this.kcc.numComputedCollisions();
+        const clear = count === 1 && !hits && retry.y === 0
+          && (retry.x - dx) ** 2 + (retry.z - dz) ** 2 < 1e-6 ** 2;
+        // A short move must stop against the same wall on both sweeps.
+        // Keep the original contact intact if the retry fails.
+        const wall = hits === 1 ? this.kcc.computedCollision(0, this.kccWall) : null;
+        if (clear || (wall && highWall(wall, this.position.y, this.R) && Math.abs(retry.y) < 1e-5
+          && (count === 2 ? wall.collider === contact.collider
+            : retry.x * dx + retry.z * dz > 0.9 * (dx * dx + dz * dz)))) {
+          m.copy(retry);
+          this.grounded = true;
+          if (wall) { contact = wall; stoppedAtWall = true; }
+        }
+      }
       if (contact.normal1.y < 0.999) floorOnly = false;
       else floorCollider = contact.collider;
-      if (contact.normal1.y >= WALKABLE_NORMAL_Y) {
-        // On long ticks a tilted normal on the continuous base plane can
-        // launch the capsule. Retry horizontally against the rest of the world.
-        if (!this.grounded && this.wasGrounded && dy < 0 && dt > GROUND_TICK && m.y > 0.01
-          && count === 1 && contact.collider && contact.collider === this.game.level?.baseGround
-          && Math.abs(this.position.y - SKIN_WIDTH) < 0.005) {
-          this.kcc.computeColliderMovement(this.collider, { x: dx, y: 0, z: dz },
-            this.R.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G.WORLD), c => c !== contact.collider);
-          const retry = this.kcc.computedMovement(this.kccProbe);
-          const hits = this.kcc.numComputedCollisions();
-          const clear = !hits && retry.y === 0 && (retry.x - dx) ** 2 + (retry.z - dz) ** 2 < 1e-6 ** 2;
-          // The retry can end against a wall. Keep its measured clearance
-          // and remove only inward speed. Leave steps and slopes alone.
-          const wall = hits === 1 ? this.kcc.computedCollision(0, this.kccContact) : null;
-          if (clear || (wall && Math.abs(wall.normal1.y) < 0.001 && Math.abs(retry.y) < 1e-5
-            && wall.witness1.y > this.position.y + MOVE.stepHeight
-            && retry.x * dx + retry.z * dz > 0.9 * (dx * dx + dz * dz)
-            && wall.collider?.shapeType() === this.R.ShapeType.Cuboid)) {
-            m.copy(retry);
-            this.grounded = true;
-            if (wall) {
-              const { x, z } = wall.normal1;
-              const into = Math.min(0, vx * x + vz * z) / (x * x + z * z);
-              vx -= into * x;
-              vz -= into * z;
-            }
-          }
-        }
-        continue;
-      }
+      if (contact.normal1.y >= WALKABLE_NORMAL_Y) continue;
       // Rapier can report a second, tilted normal for the same flat floor.
       // Keep velocity if that contact allowed the full horizontal sweep.
       if (contact.normal1.y > 0 && this.wasGrounded && this.grounded) {
@@ -561,7 +560,7 @@ export class Player {
     // if a grounded move was blocked horizontally, retry as up -> across -> down.
     const wantH = Math.hypot(desired.x, desired.z);
     let stepped = false;
-    const blockedAtTread = m.y <= 1e-4 && wantH > 1e-4 && Math.hypot(m.x, m.z) < wantH * 0.8;
+    const blockedAtTread = !stoppedAtWall && m.y <= 1e-4 && wantH > 1e-4 && Math.hypot(m.x, m.z) < wantH * 0.8;
     if (blockedAtTread && (this.grounded || this.wasGrounded) && this.velocity.y <= 0.5) {
       // Even a tiny downward nudge can stall a sweep on a level floor.
       // Retry horizontally before stepping up. Keep only a nearly complete

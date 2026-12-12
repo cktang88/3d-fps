@@ -34,16 +34,17 @@ for (const args of [[], [143], [145], [144, 29], [144, 31], [144, 30, 31.51], [1
 // A delayed tick on clear, level ground must not lift or sidestep the
 // player. One isolated hitch and one stuttering start both used to hop.
 const stutter = [1 / 120, 1 / 90, 1 / 144, 1 / 30, 0.05, 0.1];
-for (const [z, steps, wallYaw] of [
+for (const [z, steps, wallYaw, wallX = 30.44] of [
   [-34.201, [...Array(84).fill(1 / 240), 0.075]],
   [-34.2, stutter],
   [-34.2, stutter, 0],
   [-34.2, stutter, 0.2],
+  // Closer walls also appear in the original upward sweep.
+  [-34.2, stutter, 0, 30.60],
+  [-34.2, stutter, 0.2, 30.47],
 ]) {
-  // The last step would cross the wall margin by 2.5 mm if the
-  // horizontal retry accepted its entire displacement unconditionally.
   const wall = wallYaw !== undefined && physics.addStaticBox(
-    new Vector3(30.44, 0.75, z), new Vector3(0.025, 0.75, 0.6),
+    new Vector3(wallX, 0.75, z), new Vector3(0.025, 0.75, 0.6),
     new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), wallYaw));
   player.spawn(new Vector3(31.5, 0.05, z), Math.PI / 2);
   for (let i = 0; i < 30; i++) {
@@ -61,8 +62,7 @@ for (const [z, steps, wallYaw] of [
       const c = Math.cos(wallYaw), s = Math.sin(wallYaw), v = player.velocity;
       assert(Math.abs(c * v.x - s * v.z) < 0.01, 'kept speed into wall during a hitch');
       assert(Math.abs(s * v.x + c * v.z + MOVE.walk * s) < 0.01, 'lost glancing speed');
-    }
-    if (dt >= 0.075) assert(x - player.position.x > dt * 4, 'hitch lost forward travel');
+    } else if (dt >= 0.075) assert(x - player.position.x > dt * 4, 'hitch lost forward travel');
     assert(player.grounded && Math.abs(player.position.y - start.y) < 0.01, 'flat-ground hop');
     assert(Math.abs(player.position.z - start.z) < 0.01, 'sideways step during a hitch');
   }
