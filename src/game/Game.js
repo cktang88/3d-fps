@@ -313,12 +313,24 @@ export class Game {
     p.events.onLand = (fall) => {
       this.fpcam.land(fall);
       this.viewmodel.landY.impulse(-fall * 0.05);
-      if (fall > 3) this.audio.footstep(null, this.level.surfaceAt(p.position), Math.min(1.2, fall * 0.12));
+      if (fall > 3) {
+        const volume = Math.min(1.2, fall * 0.12);
+        this.audio.footstep(null, this.level.surfaceAt(p.position), volume);
+        this.alertBots(p, 10 * volume, 'movement');
+      }
     };
     p.events.onStep = (surface, vol) => this.audio.footstep(null, surface, vol);
     p.events.onJump = () => this.audio.click('cloth', null, 0.6);
-    p.events.onMantle = () => { this.audio.click('cloth', null, 0.9); this.audio.footstep(null, 'concrete', 0.5); };
-    p.events.onSlide = () => { this.audio.click('cloth', null, 1); this.fpcam.addTrauma(0.08); };
+    p.events.onMantle = () => {
+      this.audio.click('cloth', null, 0.9);
+      this.audio.footstep(null, 'concrete', 0.5);
+      this.alertBots(p, 8, 'movement');
+    };
+    p.events.onSlide = () => {
+      this.audio.click('cloth', null, 1);
+      this.fpcam.addTrauma(0.08);
+      this.alertBots(p, 10, 'movement');
+    };
   }
 
   // ------------------------------------------------------------------ match

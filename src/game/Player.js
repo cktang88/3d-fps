@@ -218,6 +218,9 @@ export class Player {
   /** Main movement tick. `cmd` comes from input (or a replay/bot). */
   update(dt, cmd, weapon) {
     this.time += dt;
+    // Vaults and climbs return before the normal stride calculation. Their
+    // single start cue replaces any continuous noise from the previous tick.
+    this.noise = 0;
     if (!this.alive) return;
     if (this.spawnProtect > 0) this.spawnProtect -= dt;
     this.slideCooldown = Math.max(0, this.slideCooldown - dt);
