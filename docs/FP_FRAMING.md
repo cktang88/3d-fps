@@ -72,14 +72,27 @@ from 693 to 337. The second hold stayed at zero. A crease remains visible.
 At 40° and 70° the severe distortion also shrank, but the area exceeding the
 milder 1.4× threshold grew by 10.5% and 15.1% in a 65-frame sample.
 
-At 21∶9 with a 70° foreground FOV, the RPK support sleeve now rotates back
-toward the camera during the raised part of the animation. The forearm
-counter-rotates so the glove and fingers stay in place. In a full empty
-reload at 60 Hz the largest upper-arm length error fell from 38.8% to
-under 2%. The six 1428×612 in-game frames at ticks 181, 219, 229, 231,
-233 and 237 had closed sleeves and wrist gaps under 0.001 mm. A sharp
-fold is still visible at the elbow. Interrupting the motion earlier or
-using a 32∶9 view can still stretch the sleeve.
+On wide screens, the RPK support elbow now moves toward the nearest frame
+edge while the glove stays on its authored path. The upper sleeve takes
+some of the twist between the shoulder and the forearm cloth. At 21∶9 and
+70° foreground FOV, the peak axial twist in the return window fell from
+51.4° to 8.2° at 60 Hz. Six 1428×612 shooting range comparisons included
+the fold at frame 231. It is softer, though a small highlight remains
+inside the elbow in frames 181 and 229.
+
+The paired 32∶9 range captures used a 70° foreground FOV and reversed
+a slot change 50 ms after it began. With the first interruption at 62.5%,
+upper sleeve stretch at tick 185 fell from 37.5% to 11.0%. In the separate
+68.5% case it fell from 91.4% to 6.9% at tick 200, just before reversing.
+The glove kept its screen position. A fold remains at the elbow. The final
+adjustment preserves the later return arc. Its 175 sampled poses for the
+62.5% case matched the earlier capture build.
+
+Across 12 fixed 60 Hz replays covering both widths, two attachment choices
+and three paths, the largest length error was 11.05%. The largest one-tick
+change in wrist bend was 15.1°. Other timings still stretch the sleeve.
+A 74.5% interruption reached 20–24% at tick 218 at 60 Hz and 25.5% at
+tick 873 at 240 Hz. The 68.5% case reached 23% at tick 482 at 144 Hz.
 
 In the shooting range, a limit based on the foreground model's bounds keeps the
 right moving disc visible. It fades with the carry pose and leaves full zoom and

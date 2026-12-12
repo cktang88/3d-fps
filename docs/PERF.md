@@ -31,9 +31,11 @@ Low/Medium must be meaningfully cheaper (see *Quality presets*).
     Check `renderScale`, `resized`, `programs` and `programDelta` for coincident resolution or shader changes.
     Pauses, hidden tabs, benchmark runs and fixed-step or render-skipping QA interrupt sampling. See the
     [live diagnostics](#live-diagnostics) for local downloads and the separate worker record.
-* **QA job** `tools/qa/suites/perf_profile.json` (script `perf_profile.script.js`, 320x180; counts don't depend on
-  resolution). Views: courtyard, sun, warehouse, containers, office, scope ADS (SCAR + ACOG), and courtyard with
-  `window.__perfLegacy = true` (old shadow-map behaviour, for A/B).
+* **QA job** `tools/qa/suites/perf_profile.json` runs `perf_profile.script.js` at 320×180.
+  Match the internal resolution when comparing counts because render height changes the
+  geometry selected for props and the sedan. Views include the courtyard, sun, warehouse,
+  containers, office, zoom and a second courtyard pass with `window.__perfLegacy = true`
+  to compare the old shadow-map behaviour.
 
       node tools/qa/submit.mjs perf tools/qa/suites/perf_profile.json
 
@@ -590,6 +592,160 @@ over 30 pre-match menu updates and redrew it once per quality toggle. Home, Sett
 Gunsmith and Credits can share the still backdrop on software. Hardware Home
 continues at 15 Hz. A changed FOV can first appear when the scene next redraws.
 
+#### First draw costs on Low
+
+Use a paced runner, one worker and a fresh browser page per job. Submit
+[the GPU replay](../tools/qa/suites/perf_first_use_gpu_low.json) and repeat with
+`gpuPasses: false` in its setup. Both use seed 11245 at roster assembly,
+15 bots, a 478×269 canvas and a 239×135 internal view. The diagnostic now
+pauses the replay generator during launch work after roster selection.
+Compare the roster, input states and draws as well as the seed.
+
+`data.script.gpu.windows` reports exclusive mean GPU pass times for updates
+0–2 and 24–26. Queries drain on subsequent ordinary draws. Only use windows
+with status `ok`. A pass count includes all draws submitted to that pass.
+A GPU timer cannot establish when the browser displayed the image. The
+game build had 732 draws on first use and 786 on repeat. Actors keep moving.
+
+Set `timeline: true` alongside `gpuPasses: true` in the replay setup for eight
+updates per trip. Each sampled frame stores `gpuMs`, `gpuTotalMs` and the
+first update that could read its query results in `gpuObservedBy`. A
+later observation bounds availability. It cannot give a scanout time.
+
+In one timeline capture the wait entering update 4 took 2,059 ms with
+83 page timer ticks. No complete frame of queries was available at the end
+of update 3. Updates 0 and 1 first had results at 4, update 2 at 5, and
+update 3 at 6.
+The first three submissions took 2,815 ms on the GPU compared with 1,018 ms
+on repeat. Of the difference, 1,397 ms came from the world pass. The first
+picture-in-picture pass at update 3 took 118 ms versus 85 ms on repeat.
+Attributing the full gap to the most recent input would obscure this backlog.
+
+A separate object trace pointed to first use of character and equipment
+materials. A subset of body and equipment draws averaged 514 ms over three
+opening updates and 50 ms with the preparation draw. The repeat means
+were 9 and 7 ms. Per-object queries substantially change scheduling,
+so use the pass replay for comparison.
+
+| Paced Chromium with SwiftShader | Normal launch | Early actor draw | Game build, queries on | Game build, queries off |
+| --- | ---: | ---: | ---: | ---: |
+| Match preparation | 76 ms | 2,235 ms | 2,284 ms | 3,460 ms |
+| Opening world pass | 1,337 ms | 604 ms | 616 ms | — |
+| Repeat world pass | 230 ms | 176 ms | 187 ms | — |
+| Longest callback gap | 2,841 ms | 1,856 ms | 1,797 ms | 1,418 ms |
+| Longest game update | 94 ms | 163 ms | 194 ms | 54 ms |
+| Launch plus 48 submissions | 23.70 s | 17.88 s | 19.43 s | 19.31 s |
+
+The first two columns used one build with the draw toggled off and on.
+The integrated version creates the scratch objects during boot. These runs
+preceded isolation of the replay generator around asynchronous setup.
+Inputs and opening draw counts matched, but triangle counts varied and
+later actor paths diverged. Totals exclude boot, the lead-in, settling
+and outstanding work after the last return. A separate unmodified run
+took 18.01 s with a 1,896 ms peak gap. These results show work moving out
+of the opening frames. They do not establish a sustained speedup or
+explain a browser that never recovers.
+
+The first eligible bot match draws one body and each distinct active prop
+into a private 24×24 target. This requires software rendering with Low
+selected at boot and launch, and more than 500 ms left before the launch
+deadline. The loader polls a GPU fence
+with zero wait, yielding to page events between polls for up to five
+seconds within the existing launch deadline. Hardware, the range and
+benchmarks skip this step. The target is disposed immediately and the
+draw cannot repeat on a rematch. The integrated runs allowed 86 and
+135 page timer callbacks during setup. In a separate Chromium check with
+simulated pointer lock, Escape during the first graphics wait cancelled
+setup in 13 ms. The test saw one disposed target and one released fence.
+Retry activated in 176 ms with no extra preview, program or geometry.
+The first live render had 15 bots, 15 navigation agents and 148 draw calls.
+Time to activation excludes that render.
+
+#### First visit to the second view
+
+Use `timeline: true` in the Low GPU job. Run once at the default
+`moveAt: 4` and once with `moveAt: 6`. Zoom stays on updates 3 and 27.
+The first camera move shifts from 4 and 28 to 6 and 30. Compare
+`frames[i].pose` and `frames[i].visibility` in both windows.
+The destination stays the same, but the angle and zoom fraction on arrival
+differ. Both paced jobs used the same build, Low settings, seed and roster.
+
+| Event | Move at update 4 | Move at update 6 |
+| --- | ---: | ---: |
+| World pass at destination | 390 ms | 886 ms |
+| Same update on repeat | 87 ms | 140 ms |
+| New textures on first visit | 2 | 2 |
+| First update reporting results for the destination frame | 7 | 9 |
+| Gap entering that reporting update | 491 ms | 1,113 ms |
+
+The cost followed the first visit to visibility row 290. Neither run added
+programs. In the delayed run, the wait entering update 4 still took 2,266 ms
+and the page timer ran 92 times. Even before the camera moved, the same
+732 opening draws took 2.62 and 3.22 seconds. These timings vary substantially.
+
+A separate trace matched both new WebGL textures to the exterior air
+conditioning batch. Its transform and instance tables held just 256 and
+16 bytes. Skipping that world draw removed both allocations, but the world
+pass still took 564 ms versus 531 ms with the batch present. Both versions
+had a wait of at least 1.94 s entering update 4, before the draw.
+
+Substituting a plain light panel for two sign materials and two ember
+materials gave no clear benefit. Across updates 0–2 the world pass took
+2.106 and 2.101 s for 512 draws, including 15 substitutions in the trial.
+The longest callback gap rose from 2.17 to 2.52 s. The game keeps the
+original materials.
+
+#### Geometry and visibility
+
+The simplifier retains the source attributes and reduces the index. The
+rigid merge now copies only vertices referenced by that index. The shadow
+reduction still sees the original positions and bounds. Across nine batches
+from seven bot visual families, 101,561 vertex records fell to 58,245 and
+3,949,068 buffer bytes to 2,381,916. All 36,514 visible triangles retained
+their positions and shading attributes. The four merged shadow streams
+and 77 cache entries matched byte for byte. These counts exclude textures,
+individual unmerged pieces and the original models.
+
+Transparent level batches keep their original draw order. Before submission,
+each camera rejects a batch only when every piece misses the frustum. Across
+1,351 depot cells and seven route views, transparent draw counts fell from
+14,765 to 12,922 in the main view and from 10,972 to 3,790 in a narrow view.
+A separate frozen Chromium comparison on Low toggled this test on 17 meshes
+with 15 bots present. Total draws fell from 788 to 770 over five main views
+and from 126 to 88 over three zoom views. All 881,035 compared pixels matched
+across those eight targets and five final canvases. The east main view saved
+no draws. See `wall_depth.test.mjs`, `static_batch.mjs` and `merged_shadow.test.mjs`.
+
+The burned sedan uses the two index buffers already simplified for its
+shadow. Color draws retain the original positions, UVs, normals and
+materials. The reduction uses position error, so texture interpolation
+and edge pixels can still change. Each camera selects detail before Three
+collects the meshes, based on distance, projection and target height.
+A 12% margin prevents repeated switches near the threshold.
+
+In a separate Chromium check at 50 m and 73 m, each 243p world draw
+submitted 5,997 triangles. Switching immediately to a 256 px camera with
+a 10° angle submitted all 71,434. The 5 m view also used the full scan.
+The 13 camera checks retained the same collision and shadow geometry
+without running the simplifier again. See `car_lod.test.mjs` for the
+headless checks, including high resolution and independent camera history.
+
+The paced replay compared forced full detail to automatic selection in
+one build. The sedan appeared on 22 updates and kept both draws each
+time. Each appearance saved 65,437 triangles. Other world geometry also
+differed by 124 triangles on update 4 and 54 on update 28.
+
+| Low, same build | Full detail | Automatic |
+| --- | ---: | ---: |
+| World triangles on update 4 | 166,584 | 101,023 |
+| World triangles on update 28 | 166,578 | 101,087 |
+| World GPU time on update 4 | 590 ms | 542 ms |
+| World GPU time on update 28 | 101 ms | 111 ms |
+| Longest gap between callbacks | 1,441 ms | 1,589 ms |
+
+The first visit still costs much more than the repeat. The lower triangle
+count did not yield a consistent reduction in frame time.
+
 #### Changing the selected models
 
 A menu edit schedules shader preparation after 32 ms. It prepares both lighting states
@@ -641,7 +797,56 @@ selection. A cancelled download or one that finishes in play cannot publish an
 unprepared model. It can take another paused edit and a respawn to see the correct
 model. The normal startup still made 95 reductions in the same fixture.
 
+A server returning success and then stalling after 4 KiB of an optional
+model caused two consecutive 30 s Play timeouts. The shared background
+request now has a 15 s head start before bot preparation uses the available
+visuals. In a local HTTP replay, the first attempt reached roster assembly
+after 14.8 s and the second immediately. Both used the same pending response.
+Explicit player selections still wait for the requested model. If no bot
+choice is available, the loader also prepares the fallback primary's world
+shaders. The fallback needed three world shader signatures beyond its
+first-person variants. A fallback swap clears the previous hand anchors.
+
+#### Turning back in the office
+
+`node tools/qa/door_reversal_traversal.mjs` drives the real keyboard bindings,
+movement controller and crowd at 30 and 120 Hz. The player blocks the
+check-in door at (−1.55, 0, 38) for 2.5 seconds with two approaching bots on
+each side. The player walks out and optionally doubles back after 3.4 s.
+A fresh destination can send a bot straight back across the player.
+
+The crossing now keeps the player's temporary crowd slot through a close
+pass. It starts at 1.1 m and releases at 1.6 m on the new route. At the
+original destination a stopped player can still be in the way. Check the
+bot's next step as well as the last reported position. A larger fixed
+radius caused a new missed crossing at 100 Hz.
+
+Separate offline patrol sweeps used two start times for bot decisions, straight
+and reversing inputs, seed 777 plus 1, 2029 and 5213 and rates from 30 to
+120 Hz. Using one boundary for entering and leaving led to 282 temporary
+slot creations across 70 runs and a 30.54 s stall. Two boundaries and the
+next-step check brought these to 109 and 10.27 s. Minimum player clearance
+was 12 mm. Of the 720 fixed routes, 17 changed timing. The largest slowdown
+was from 3.84 to 4.61 s. The 95th percentile stayed at 5.36 s. Of 56
+additional input checks at the ground-floor and upstairs check-in
+openings, eight early and three late rightward exits had contact. These
+scripted starts concentrate traffic and cannot establish a match-wide rate.
+
 #### Repeated CPU work
+
+* Secondary and main cameras share bot transforms within a single update.
+  A reveal between draws refreshes the pose. Outside those draws, movement,
+  ray tests and paused cameras can recompute normally. With 15 bots and a
+  second camera on every frame, the second hierarchy traversal averaged
+  0.014 ms with reuse and 0.371 ms when recomputed over 1,080 timed updates
+  after 800 warmup ticks in a Node simulation. A separate Chromium replay
+  checked 36,934 world matrices across 293 repeated visits to bot roots.
+  Every element matched forced recomputation. That browser run verifies
+  transforms only. A single camera has no duplicate traversal to remove.
+  [The optional Control replay](../tools/README.md#replaying-actor-transforms)
+  includes the live camera schedule. Normal and forced runs averaged 0.007
+  and 0.318 ms per tick for extra passes over 1,200 measured ticks. A separate
+  verification checked 1,313 extra traversals including warm-up.
 
 * In two 47 s Depot Control simulations at 60 Hz with 15 bots, the first eight seconds were
   excluded from timing. Across 2,340 samples per version, median update plus actor matrix
