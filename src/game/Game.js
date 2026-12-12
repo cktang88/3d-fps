@@ -279,28 +279,38 @@ export class Game {
     return { ...WEAPONS[id].defaults, ...this.settings.loadout.attachments?.[id] };
   }
 
+  _matchesSlot(live, id) {
+    if (!live || live.id !== id) return false;
+    const selected = this._selectedAttachments(id);
+    return SLOTS.every(slot => (live.loadout[slot] ?? null) === (selected[slot] ?? null));
+  }
+
   hasCurrentLoadout() {
     const lo = this.settings.loadout;
-    return [lo.primary, lo.secondary].every((id, i) => {
-      const live = this.inventory?.[i];
-      if (!live || live.id !== id) return false;
-      const selected = this._selectedAttachments(id);
-      return SLOTS.every(slot => (live.loadout[slot] ?? null) === (selected[slot] ?? null));
-    });
+    return this._matchesSlot(this.inventory?.[0], lo.primary) && this._matchesSlot(this.inventory?.[1], lo.secondary);
   }
 
   buildLoadout() {
     const lo = this.settings.loadout;
-    const mk = (id) => {
+    const mk = (id, slot) => {
+      // Keep the rig and its live weapon together, including ammo and listeners.
+      const live = this.currentWeapon && this.inventory[slot];
+      if (this._matchesSlot(live, id)) return live;
+      if (live) this.viewmodel.invalidate(live.id);
       const w = new Weapon(id, this._selectedAttachments(id), this.player);
       this._wireWeapon(w);
       return w;
     };
-    this.inventory = [mk(lo.primary), mk(lo.secondary)];
+    this.inventory = [mk(lo.primary, 0), mk(lo.secondary, 1)];
     this.slot = 0;
+    // A real edit still returns to primary and cancels any pending slot swap.
+    // Editing the spare alone needn't interrupt an action on the live primary.
     this.currentWeapon = this.inventory[0];
-    this.viewmodel.setWeapon(this.currentWeapon);
-    this.currentWeapon.equip();
+    if (this.viewmodel.rig?.weapon !== this.currentWeapon || this.viewmodel.holstering) {
+      if (this.viewmodel.reloading) this.viewmodel.endReload();
+      this.viewmodel.setWeapon(this.currentWeapon);
+      this.currentWeapon.equip();
+    }
     // Clone the selected secondary's skeleton here so the first live switch
     // only attaches the cached rig. Both models are requested during loading.
     const secondary = this.inventory[1];
@@ -320,7 +330,6 @@ export class Game {
       // pair until another selection instead of retrying in a microtask loop.
       if (tok !== this._loadoutTok || !this.gunModels.has(need)) return false;
     }
-    for (const w of this.inventory || []) this.viewmodel.invalidate(w.id);
     this.buildLoadout();
     return true;
   }
