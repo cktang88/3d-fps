@@ -6,8 +6,9 @@ export const DEFAULT_BINDINGS = {
   left: ['KeyA'],
   right: ['KeyD'],
   jump: ['Space'],
-  sprint: ['ShiftLeft'],
-  crouch: ['KeyC', 'ControlLeft'],
+  sprint: ['ShiftLeft', 'ShiftRight'],
+  crouch: ['KeyC', 'ControlLeft', 'ControlRight'],
+  prone: ['KeyZ'],
   reload: ['KeyR'],
   interact: ['KeyF'],
   fireMode: ['KeyB'],
@@ -68,10 +69,30 @@ export class Input {
     addEventListener('blur', () => this.clear());
   }
 
-  lock() {
-    const p = this.element.requestPointerLock?.({ unadjustedMovement: true });
-    // Fall back when raw input isn't supported.
-    if (p && p.catch) p.catch(() => this.element.requestPointerLock());
+  async lock() {
+    if (!this.element.requestPointerLock) return false;
+    try {
+      await this._requestLock({ unadjustedMovement: true });
+    } catch {
+      // Fall back when raw input isn't supported. A denied retry leaves the menu usable.
+      try { await this._requestLock(); } catch { return false; }
+    }
+    return document.pointerLockElement === this.element;
+  }
+
+  _requestLock(options) {
+    const request = this.element.requestPointerLock(options);
+    if (request || document.pointerLockElement === this.element) return request;
+    // Older browsers return void and report the outcome only through events.
+    return new Promise((resolve) => {
+      const done = () => {
+        document.removeEventListener('pointerlockchange', done);
+        document.removeEventListener('pointerlockerror', done);
+        resolve();
+      };
+      document.addEventListener('pointerlockchange', done);
+      document.addEventListener('pointerlockerror', done);
+    });
   }
 
   unlock() { document.exitPointerLock?.(); }
@@ -89,6 +110,8 @@ export class Input {
   clear() {
     for (const c of this.down) this.released.add(c);
     this.down.clear();
+    this.pressed.clear();
+    this.mouseDX = this.mouseDY = this.wheel = 0;
   }
 
   is(action) { return this.bindings[action]?.some((c) => this.down.has(c)) ?? false; }

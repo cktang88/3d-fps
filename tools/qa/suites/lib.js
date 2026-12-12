@@ -42,7 +42,7 @@
   Q.releaseAll = () => { const i = G().input; i.down.clear(); i.pressed.clear(); };
   Q.place = (pos, yaw = 0, pitch = 0) => {
     const g = G(), p = g.player; if (!p.alive) g.spawnPlayer();
-    p.crouching = p.sliding = false; p.mantle = null;
+    p.crouching = p.sliding = p.prone = false; p.proneAmount = 0; p.mantle = null;
     p.position.set(pos[0], pos[1], pos[2]); p.velocity.set(0, 0, 0); p._syncBody(); p.yaw = yaw; p.pitch = pitch;
   };
   Q.god = (on = true) => { G().settings.godMode = on; };

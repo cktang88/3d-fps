@@ -26,13 +26,24 @@ export class FPCamera {
     this.shakeOffset = new THREE.Vector3();
     // Mocap-derived head motion layers (CamCurves): landing, slide, mantle.
     this.landCurve = null; // { t, amp }
-    this.slideT = -1; this.slideExitT = -1; this.slideSide = 1;
+    this.slideT = -1; this.slideExitT = -1; this.slideEndT = 0; this.slideSide = 1;
     this.curve = [0, 0, 0, 0, 0, 0]; // dx, dy, dz, pitch, yaw, roll (camera space, already scaled)
   }
 
   addTrauma(t) { this.trauma = Math.min(1, this.trauma + t); }
 
   addKick(pitch, yaw, roll) { this.kick.impulse(pitch, yaw, roll); }
+
+  resetForSpawn() {
+    this.kick.x.set(0, 0, 0);
+    this.kick.v.set(0, 0, 0);
+    this.dip.x = -1.2; // settle-in on deploy
+    this.dip.v = 0;
+    this.trauma = this.bobAmount = this.roll = 0;
+    this.slideT = this.slideExitT = -1;
+    this.landCurve = null;
+    this.fovCurrent = this.vfov(this.settings.fov, this.camera.aspect);
+  }
 
   land(fallSpeed) {
     this.dip.impulse(-Math.min(fallSpeed * 0.05, 0.7));
@@ -56,15 +67,15 @@ export class FPCamera {
       if (this.slideT < 0) { this.slideT = 0; this.slideSide = (player.moveIntent?.x ?? 0) >= 0 ? 1 : -1; }
       this.slideT += dt;
       this.slideExitT = -1;
-    } else if (this.slideT >= 0) { this.slideT = -1; this.slideExitT = 0; }
+    } else if (this.slideT >= 0) { this.slideEndT = this.slideT; this.slideT = -1; this.slideExitT = 0; }
     const ss = CAM_CURVES.Slide_Start;
-    const slidePose = (w) => {
-      const st = sampleCurve('Slide_Start', Math.min(1, Math.max(this.slideT, 0) / ss.dur), { detrend: false });
+    const slidePose = (time, w) => {
+      const st = sampleCurve('Slide_Start', Math.min(1, time / ss.dur), { detrend: false });
       const v = [st[0], 0, st[2], st[3], st[4] * this.slideSide, st[5] * this.slideSide];
-      if (this.slideT > ss.dur) { const lp = sampleCurve('Slide_Loop', (this.slideT - ss.dur) / CAM_CURVES.Slide_Loop.dur, { detrend: false, loop: true }); for (let j = 0; j < 6; j++) v[j] += lp[j]; }
+      if (time > ss.dur) { const lp = sampleCurve('Slide_Loop', (time - ss.dur) / CAM_CURVES.Slide_Loop.dur, { detrend: false, loop: true }); for (let j = 0; j < 6; j++) v[j] += lp[j]; }
       add(v, 0.1 * k, 0.14 * k, w);
     };
-    if (this.slideT >= 0) slidePose(1);
+    if (this.slideT >= 0) slidePose(this.slideT, 1);
     if (this.slideExitT >= 0) {
       // Ease the held slide pose out while the exit curve plays (detrended so it ends neutral).
       this.slideExitT += dt;
@@ -72,7 +83,7 @@ export class FPCamera {
       if (ue >= 1) this.slideExitT = -1;
       else {
         const hold = 1 - ue * ue * (3 - 2 * ue);
-        const save = this.slideT; this.slideT = 99; slidePose(hold); this.slideT = save;
+        slidePose(this.slideEndT, hold);
         const ex = sampleCurve('Slide_Exit', ue);
         add([ex[0], 0, ex[2], ex[3], ex[4] * this.slideSide, ex[5] * this.slideSide], 0.08 * k, 0.1 * k);
       }
@@ -104,8 +115,7 @@ export class FPCamera {
     const aiming = weapon?.adsT ?? 0;
     const target = clamp(sp / MOVE.walk, 0, 1.6) * (1 - aiming * 0.85) * (s.reduceMotion ? 0.3 : 1);
     this.bobAmount = damp(this.bobAmount, target, 8, dt);
-    const stride = player.sprinting ? 2.0 : player.crouching ? 1.1 : 1.6;
-    this.bobPhase += (sp / stride) * Math.PI * dt;
+    this.bobPhase = player.stepCycle * Math.PI;
     const amp = player.sprinting ? 2.0 : 1;
     const bobY = Math.abs(Math.sin(this.bobPhase)) * 0.022 * this.bobAmount * amp - 0.01 * this.bobAmount;
     const bobX = Math.cos(this.bobPhase) * 0.012 * this.bobAmount * amp;
@@ -138,6 +148,7 @@ export class FPCamera {
     const fwd = (this._fwd || (this._fwd = new THREE.Vector3())).set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
     eye.addScaledVector(right, cv[0]).addScaledVector(fwd, -cv[2]);
     eye.y += cv[1];
+    if (player.alive) player.constrainEye(eye);
     this.camera.position.copy(eye);
 
     this.euler.set(

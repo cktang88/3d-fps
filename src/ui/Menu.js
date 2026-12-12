@@ -92,8 +92,6 @@ export class Menu {
       const b = e.target.closest('.btn, .wbtn, .att');
       if (b && b !== this._hovered) { this._hovered = b; game.audio.ui('hover'); }
     });
-    this.clickToPlay = h('<div id="clicktoplay">CLICK TO PLAY</div>');
-    document.body.appendChild(this.clickToPlay);
     this.page = 'home';
     this.renderPage();
   }
@@ -115,16 +113,39 @@ export class Menu {
   close() { this.el.classList.remove('on'); }
   get isOpen() { return this.el.classList.contains('on'); }
 
+  async play(act) {
+    const g = this.game;
+    if (this.el.inert) return;
+    this.el.inert = true;
+    g.paused = true;
+    const status = this.el.querySelector('#menuSub');
+    try {
+      // Request mouse control within the button gesture, before awaiting any assets.
+      if (!await g.input.lock()) {
+        status.textContent = 'MOUSE LOCK FAILED · CLICK AGAIN TO RETRY';
+        return;
+      }
+      if (act !== 'resume') {
+        status.textContent = 'PREPARING MATCH…';
+        await g.startMatch(act);
+      }
+      // Esc can release the mouse while the match is still loading.
+      if (document.pointerLockElement !== g.canvas) { this.open(true); return; }
+      this.close();
+      g.paused = false;
+    } catch (error) {
+      g.input.unlock();
+      status.textContent = 'MATCH FAILED TO LOAD · TRY AGAIN';
+      console.error(error);
+    } finally {
+      this.el.inert = false;
+    }
+  }
+
   action(act) {
     const g = this.game;
-    if (act === 'tdm' || act === 'ffa') {
-      this.close();
-      g.startMatch(act);
-      g.paused = false;
-      g.input.lock();
-    } else if (act === 'resume') {
-      this.close(); g.paused = false; g.input.lock();
-    } else if (act === 'leave') {
+    if (NAV.some((entry) => entry.play && entry.act === act) || act === 'resume') return this.play(act);
+    if (act === 'leave') {
       g.started = false; g.hud.show(false); g.match.state = 'idle';
       this.open(false);
     } else if (['settings', 'controls', 'gunsmith', 'credits', 'home'].includes(act)) {
@@ -178,7 +199,7 @@ export class Menu {
     return `<div class="card"><h3>Controls</h3><div class="kgrid">
       <div>${k('W A S D', 'Move')}${k('Mouse', 'Look')}${k('LMB', 'Fire')}${k('RMB', 'Aim down sights')}
       ${k('Shift', 'Sprint · double-tap tactical sprint · hold breath when scoped')}${k('Space', 'Jump · vault · mantle')}
-      ${k('C', 'Crouch · while sprinting: slide')}${k('Alt', 'Slow walk (silent)')}${k('Q E', 'Lean left / right')}</div>
+      ${k('C / Ctrl', 'Crouch · Slide while sprinting')}${k('Z', 'Go prone / get up')}${k('Alt', 'Slow walk (silent)')}${k('Q E', 'Lean left / right')}</div>
       <div>${k('R', 'Reload (tactical keeps one chambered)')}${k('B', 'Fire mode')}${k('1 2', 'Primary / secondary (or wheel)')}
       ${k('V', 'Melee · backstab kills')}${k('G', 'Frag grenade · hold to cook')}${k('I', 'Inspect weapon')}${k('L', 'Toggle laser')}
       ${k('Tab', 'Scoreboard')}${k('Esc', 'Pause')}</div>

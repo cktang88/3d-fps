@@ -50,17 +50,13 @@ async function boot() {
 
   // Pointer lock handling: losing lock pauses (Esc).
   game.input.onLockChange = (locked) => {
-    menu.clickToPlay.style.display = 'none';
     if (!locked && game.started && game.match.state === 'live' && !menu.isOpen) {
       game.paused = true;
       menu.open(true);
     }
   };
-  canvas.addEventListener('click', () => {
-    if (game.started && !game.paused && !game.input.locked) game.input.lock();
-  });
   addEventListener('keydown', (e) => {
-    if (e.code === 'KeyT' && game.started && !game.player.alive) { game.paused = true; game.input.unlock(); menu.open(true, 'gunsmith'); }
+    if (e.code === 'KeyT' && game.started && !game.paused && !game.player.alive) { game.paused = true; game.input.unlock(); menu.open(true, 'gunsmith'); }
   });
   addEventListener('beforeunload', () => saveSettings(settings));
 

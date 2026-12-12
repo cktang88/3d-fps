@@ -1,12 +1,12 @@
 // (d) Movement regression: walk / sprint / crouch speeds, jump apex, slide, vault (low brick wall x=-34),
-// mantle (loading dock x=13 z=-24.5, moved 4 m east by level), stairs to the warehouse catwalk. Pure simulation.
+// mantle (loading dock x=13 z=-24.5, moved 4 m east by level), all authored stairs. Pure simulation.
 (() => {
   const g = window.__game, Q = window.__qa, p = g.player, out = { fails: [] };
   const fail = (m) => out.fails.push(m);
   Q.god(); Q.freezeBots(true); Q.releaseAll(); Q.loadout('m4', 'p226');
   out.startState = { alive: p.alive, crouching: p.crouching, mantle: !!p.mantle, weapon: g.currentWeapon.id, wstate: g.currentWeapon.state };
   if (!p.alive) g.spawnPlayer();
-  const settle = (pos, yaw) => { Q.releaseAll(); Q.place(pos, yaw, 0); Q.sim(0.6); p.spawnProtect = 0; };
+  const settle = (pos, yaw, dt) => { Q.releaseAll(); Q.place(pos, yaw, 0); Q.sim(0.6, dt); p.spawnProtect = 0; };
   // Walk trace (first test after a warm-page reuse showed 0.9 m/s once).
   settle([0, 0.1, 18], 0); Q.down('KeyW'); out.walkTrace = []; Q.sim(1.6, 1 / 30, (t) => { if (Math.round(t * 30) % 8 === 0) out.walkTrace.push([Q.r(t), Q.r(Q.hspeed()), Q.r(p.position.z), p.crouching, p.grounded, !!p.mantle]); }); Q.releaseAll();
   // Speeds in the open courtyard heading -Z from z=+18.
@@ -17,11 +17,27 @@
   if (Math.abs(out.walk - 4.6) > 0.5) fail(`walk speed ${out.walk} (expected ~4.6 * mobility)`);
   if (out.sprint < 6.0) fail(`sprint speed ${out.sprint} (expected ~6.8)`);
   if (out.crouch > 2.6) fail(`crouch speed ${out.crouch}`);
+  settle([0, 0.1, 18], 0); Q.tap('KeyZ'); Q.sim(0.6);
+  Q.down('KeyW'); Q.sim(1); Q.releaseAll();
+  out.prone = { crawl: Q.r(Q.hspeed()), eye: Q.r(p.eyeHeight.x), height: p.height, blend: p.proneAmount };
+  if (!p.prone || !p.crouching || p.proneAmount !== 1 || out.prone.eye !== 0.52 || out.prone.crawl < 0.7 || out.prone.crawl > 1.15) fail('prone pose or speed: ' + JSON.stringify(out.prone));
+  Q.tap('KeyC'); Q.sim(0.5);
+  if (p.prone || !p.crouching || p.height !== 1.2) fail('C from prone should rise only to crouch');
+  Q.tap('KeyZ'); Q.sim(0.5); Q.tap('Space'); Q.sim(0.5);
+  if (p.prone || p.crouching || p.height !== 1.8 || !p.grounded) fail('Space from prone should stand without also jumping');
   // Jump apex
   settle([0, 0.1, 18], 0); const y0 = p.position.y; let apex = y0, air = 0;
   Q.tap('Space'); Q.sim(1.4, 1 / 60, () => { apex = Math.max(apex, p.position.y); if (!p.grounded) air += 1 / 60; });
   out.jump = { apex: Q.r(apex - y0), airTime: Q.r(air), landedGrounded: p.grounded };
   if (Math.abs(apex - y0 - 1.05) > 0.25) fail(`jump apex ${Q.r(apex - y0)} (expected ~1.05)`);
+  // A short first step at 144 Hz used to register a landing and rearm jump.
+  const jumpDt = 1 / 144;
+  settle([-47, 0.05, 20], 0, jumpDt);
+  Q.tap('Space'); Q.sim(jumpDt, jumpDt);
+  const takeoff = p.lastJumpTime, airborne = !p.grounded && p.velocity.y > 0;
+  Q.sim(2 * jumpDt, jumpDt); Q.tap('Space'); Q.sim(1, jumpDt);
+  out.jump144 = { airborne, extraJump: p.lastJumpTime !== takeoff, landed: p.grounded };
+  if (!airborne || out.jump144.extraJump || !p.grounded) fail(`144 Hz jump with frame-3 re-press: ${JSON.stringify(out.jump144)}`);
   // Slide: sprint then crouch
   const stS = () => ({ p: Q.p(), v: Q.r(Q.hspeed()), gr: p.grounded, spr: p.sprinting, sl: p.sliding, cr: p.crouching, cd: Q.r(p.slideCooldown), lg: Q.r(p.time - p.lastGroundedTime) });
   // Same test at the west spawn lane (known-good in d_diag) vs the courtyard, to isolate surface effects.
@@ -49,6 +65,19 @@
   if (!mt.length) fail('no mantle/climb event at the loading dock');
   if (p.position.y < 1.0) fail(`not on the loading dock after mantle, y=${Q.r(p.position.y)}`);
   p.events.onMantle = origMantle; delete p.events._qaOrigMantle;
+  // Walk each flight at 120 Hz. Release W at the top so the player stays on short landings.
+  out.stairs120 = [];
+  for (const { name, start, dir, top } of g.level.stairsAudit) {
+    settle(start, Math.atan2(-dir[0], -dir[1]), 1 / 120); Q.down('KeyW');
+    let reachedAt = null;
+    Q.sim(3, 1 / 120, (t) => {
+      if (reachedAt === null && p.grounded && p.position.y >= top - 0.05) { reachedAt = Q.r(t); Q.releaseAll(); }
+    });
+    Q.releaseAll();
+    out.stairs120.push({ name, top, reachedAt, end: Q.p() });
+    if (reachedAt === null || !p.grounded || p.position.y < top - 0.05) fail(`120 Hz stairs ${name}: expected landing at y=${top}, end ${JSON.stringify(Q.p())}`);
+  }
+  if (!out.stairs120.length) fail('120 Hz stairs: no flights to test');
   // Stairs to the warehouse catwalk: steel stairs at x=-16.4 starting z~-33.5 rising north (-Z).
   settle([-16.4, 0.1, -31.0], 0); const trace = []; Q.down('KeyW');
   Q.sim(4.5, 1 / 30, (t) => { if (Math.round(t * 30) % 15 === 0) trace.push([Q.r(p.position.z, 1), Q.r(p.position.y, 2)]); });

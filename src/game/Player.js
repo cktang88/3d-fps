@@ -11,6 +11,8 @@ export const MOVE = {
   tacSprintDuration: 4,
   tacSprintRecharge: 6,
   crouch: 2.0,
+  crawl: 1.05,
+  crawlCycle: 0.86,
   groundAccel: 10,
   groundFriction: 6,
   stopSpeed: 2.5,
@@ -25,9 +27,11 @@ export const MOVE = {
   radius: 0.35,
   standHeight: 1.8,
   crouchHeight: 1.2,
+  proneHeight: 0.8,
   slideHeight: 1.0,
   eyeStand: 1.65,
   eyeCrouch: 1.1,
+  eyeProne: 0.52,
   eyeSlide: 0.9,
   stepHeight: 0.45,
   vaultMax: 1.28, // obstacles up to this height can be vaulted (if there's a drop behind)
@@ -36,6 +40,7 @@ export const MOVE = {
 };
 
 const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
+const WALKABLE_NORMAL_Y = Math.cos(50 * DEG);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _fwd = new THREE.Vector3(), _right = new THREE.Vector3();
 const _uf = new THREE.Vector3(), _ur = new THREE.Vector3(), _wish = new THREE.Vector3(), _vh = new THREE.Vector3(), _eye = new THREE.Vector3(), _ld = new THREE.Vector3(), _sl = new THREE.Vector3(), _sa = new THREE.Vector3(), _GRAV = new THREE.Vector3(0, -MOVE.gravity, 0);
 
@@ -63,8 +68,10 @@ export class Player {
     this.grounded = false;
     this.wasGrounded = false;
     this.airTime = 0;
-    this.lastGroundedTime = 0;
+    this.lastGroundedTime = -Infinity;
     this.crouching = false;
+    this.prone = false;
+    this.proneAmount = 0;
     this.sliding = false;
     this.slideTimer = 0;
     this.slideCooldown = 0;
@@ -77,8 +84,8 @@ export class Player {
     this.lean = 0; // -1..1
     this.leanSmoothed = 0;
     this.mantle = null; // active mantle/vault motion
-    this.stepDist = 0;
-    this.stepOffset = 0; // visual eye offset that smooths step-ups (m, <= 0)
+    this.stepCycle = 0;
+    this.stepOffset = 0; // visual eye offset that smooths stair transitions
     this.fallSpeed = 0;
     this.moveIntent = new THREE.Vector2();
     this.noise = 0; // how loud the player is for AI hearing (m radius)
@@ -92,6 +99,7 @@ export class Player {
     phys.tag(this.collider, { actor: this });
     phys.playerCollider = this.collider; // for the hang-forensics trace (Physics._trace)
     this.kcc = phys.world.createCharacterController(0.02);
+    this.kccContact = new R.CharacterCollision();
     this.kcc.setUp({ x: 0, y: 1, z: 0 });
     this.kcc.setMaxSlopeClimbAngle(50 * DEG);
     this.kcc.setMinSlopeSlideAngle(55 * DEG);
@@ -100,6 +108,7 @@ export class Player {
     this.kcc.setApplyImpulsesToDynamicBodies(true);
     this.kcc.setCharacterMass(80);
     this.standShape = new R.Capsule(hh, MOVE.radius);
+    this.crouchShape = new R.Capsule(MOVE.crouchHeight / 2 - MOVE.radius, MOVE.radius);
 
     this.events = { onLand: null, onStep: null, onJump: null, onMantle: null, onSlide: null };
   }
@@ -114,11 +123,21 @@ export class Player {
     this.yaw = yaw; this.pitch = 0;
     this.health = this.maxHealth;
     this.alive = true;
-    this.crouching = this.sliding = false;
+    this.grounded = this.wasGrounded = false;
+    this.lastGroundedTime = -Infinity;
+    this.airTime = 0;
+    this.lastJumpTime = this.lastSprintTap = -Infinity;
+    this.crouching = this.sliding = this.prone = false;
+    this.proneAmount = 0;
+    this.slideTimer = 0;
+    this.moveIntent.set(0, 0);
+    this.noise = 0;
     this.mantle = null;
     this.stepOffset = 0; this.lean = 0; this.tacSprint = false; this.sprinting = false; this.slideCooldown = 0;
+    this.stepCycle = 0;
     this.setHeight(MOVE.standHeight);
     this.eyeHeight.x = this.eyeHeight.target = MOVE.eyeStand;
+    this.eyeHeight.v = 0;
     this.spawnProtect = 1.5;
     this.tacSprintTime = MOVE.tacSprintDuration;
     this._syncBody();
@@ -160,17 +179,30 @@ export class Player {
     this.collider.setTranslation({ x: p.x, y: ty, z: p.z });
   }
 
-  canStand() {
-    const hh = (MOVE.standHeight - 2 * MOVE.radius) / 2;
-    const c = { x: this.position.x, y: this.position.y + MOVE.standHeight / 2 + 0.02, z: this.position.z };
+  canStand(height = MOVE.standHeight) {
+    const c = { x: this.position.x, y: this.position.y + height / 2 + 0.02, z: this.position.z };
+    const shape = height === MOVE.crouchHeight ? this.crouchShape : this.standShape;
     let blocked = false;
-    this.phys.world.intersectionsWithShape(c, { x: 0, y: 0, z: 0, w: 1 }, this.standShape, () => { blocked = true; return false; },
+    this.phys.world.intersectionsWithShape(c, { x: 0, y: 0, z: 0, w: 1 }, shape, () => { blocked = true; return false; },
       undefined, groups(0xffff, G.WORLD), this.collider);
     return !blocked;
   }
 
   forward(out = _fwd) { return out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
   right(out = _right) { return out.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); }
+
+  // After a crouch or prone input the physics capsule shrinks before the eye spring settles.
+  // Sweep from the nearest point on the capsule axis so camera bob and lean can't cross a wall.
+  constrainEye(eye) {
+    const p = this.position, r = 0.11;
+    const base = _eye.set(p.x, p.y + clamp(eye.y - p.y, MOVE.radius, this.height - MOVE.radius), p.z);
+    const d = _ld.subVectors(eye, base);
+    if (d.lengthSq() <= (MOVE.radius - r) ** 2) return;
+    const hit = this.phys.world.castShape(base, { x: 0, y: 0, z: 0, w: 1 }, d,
+      this._eyeShape ??= new this.R.Ball(r), 0, 1, true, this.R.QueryFilterFlags.EXCLUDE_SENSORS,
+      groups(0xffff, G.WORLD), this.collider);
+    if (hit) eye.copy(base).addScaledVector(d, hit.time_of_impact);
+  }
 
   look(dx, dy, sens) {
     // Source-style: degrees per count = sens * 0.022.
@@ -213,33 +245,49 @@ export class Player {
 
     // --- Crouch / slide ---
     const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+    const holdCrouch = this.game.settings.holdCrouch;
+    const nearGround = this.grounded || this.time - this.lastGroundedTime < 0.12;
+    if (this.sliding && !nearGround) this._endSlide();
+    // Z always toggles, even in hold-to-crouch mode. Consume the edge that gets us up
+    // so Space never jumps or mantles on the same frame and C never toggles twice.
+    const wasProne = this.prone;
+    if (cmd.pronePressed && !wasProne && this.grounded && !this.sliding) {
+      this.prone = this.crouching = true;
+    } else if (wasProne && (cmd.pronePressed || cmd.crouchPressed || cmd.jumpPressed || (cmd.sprintPressed && movingForward))) {
+      if (!cmd.crouchPressed && this.canStand()) this.prone = this.crouching = false;
+      else if (this.canStand(MOVE.crouchHeight)) this.prone = false;
+    }
+    this.proneAmount = clamp(this.proneAmount + (this.prone ? 1 : -1) * dt / 0.35, 0, 1);
+    const proneInput = wasProne || this.prone;
     // Slide: crouch while sprinting (tolerant of a 1-frame ground flicker / sprint-state lag).
-    const slideReady = (this.sprinting || (cmd.sprint && movingForward && !this.crouching))
-      && (this.grounded || this.time - this.lastGroundedTime < 0.12)
+    const slideReady = wantSprint && nearGround
       && horizSpeed > MOVE.sprint * 0.75 * (weapon?.mobility() ?? 1) && this.slideCooldown <= 0;
-    if (cmd.crouchPressed && slideReady) {
+    if (!proneInput && cmd.crouchPressed && slideReady) {
       this._startSlide(fwd);
-    } else if (cmd.crouchPressed && !this.sliding) {
+    } else if (holdCrouch && !this.sliding && cmd.crouchHeld) {
+      this.crouching = true;
+    } else if (!proneInput && !holdCrouch && cmd.crouchPressed && !this.sliding) {
       if (this.crouching) { if (this.canStand()) this.crouching = false; }
       else this.crouching = true;
     }
-    if (cmd.crouchHeld === false && this.game.settings.holdCrouch && this.crouching && !this.sliding && this.canStand()) {
+    const releaseCrouch = holdCrouch ? cmd.crouchHeld === false : cmd.sprint && movingForward;
+    if (!proneInput && releaseCrouch && this.crouching && !this.sliding && this.canStand()) {
       this.crouching = false;
     }
-    if (cmd.sprint && this.crouching && movingForward && !this.sliding && this.canStand()) this.crouching = false;
+    if (this.crouching) this.sprinting = this.tacSprint = false;
 
     // --- Jump / vault / mantle ---
     const coyote = this.time - this.lastGroundedTime < 0.15;
-    if (cmd.jumpPressed) {
+    if (!proneInput && cmd.jumpPressed) {
       if (this.tryMantle(true)) return;
-      if (this.sliding) {
+      if (this.sliding && nearGround) {
         this._endSlide();
         this._jump(1.0);
       } else if (this.grounded || coyote) {
-        if (this.crouching) { if (this.canStand()) this.crouching = false; }
+        if (this.crouching) { if (!(holdCrouch && cmd.crouchHeld) && this.canStand()) this.crouching = false; }
         else this._jump();
       }
-    } else if (!this.grounded && cmd.jumpHeld && movingForward && this.velocity.y < 2) {
+    } else if (!proneInput && !this.grounded && cmd.jumpHeld && movingForward && this.velocity.y < 2) {
       // Auto-mantle while airborne and holding jump toward a ledge (Apex / Titanfall feel).
       if (this.tryMantle(false)) return;
     }
@@ -248,6 +296,7 @@ export class Player {
     const weaponMob = weapon?.mobility() ?? 1;
     let maxSpeed;
     if (this.sliding) maxSpeed = 0;
+    else if (this.prone) maxSpeed = MOVE.crawl;
     else if (this.crouching) maxSpeed = MOVE.crouch;
     else if (this.sprinting) maxSpeed = this.tacSprint ? MOVE.tacSprint : MOVE.sprint;
     else if (cmd.walk) maxSpeed = MOVE.slowWalk;
@@ -262,7 +311,9 @@ export class Player {
       if (this.sliding) {
         this._updateSlide(dt, vh);
       } else {
-        this._friction(vh, MOVE.groundFriction, dt);
+        // Keep low-speed input (e.g. crouched aim) above the friction floor.
+        const stopSpeed = wish.lengthSq() > 0 ? Math.min(MOVE.stopSpeed, maxSpeed) : MOVE.stopSpeed;
+        this._friction(vh, MOVE.groundFriction, stopSpeed, dt);
         this._accelerate(vh, wish, maxSpeed, MOVE.groundAccel, dt);
       }
     } else {
@@ -275,14 +326,14 @@ export class Player {
     this.velocity.y -= MOVE.gravity * dt * 0.5;
 
     // --- Height (crouch / slide) ---
-    const targetH = this.sliding ? MOVE.slideHeight : this.crouching ? MOVE.crouchHeight : MOVE.standHeight;
+    const targetH = this.prone ? MOVE.proneHeight : this.sliding ? MOVE.slideHeight : this.crouching ? MOVE.crouchHeight : MOVE.standHeight;
     if (targetH !== this.height) this.setHeight(targetH);
-    this.eyeHeight.target = this.sliding ? MOVE.eyeSlide : this.crouching ? MOVE.eyeCrouch : MOVE.eyeStand;
+    this.eyeHeight.target = this.prone ? MOVE.eyeProne : this.sliding ? MOVE.eyeSlide : this.crouching ? MOVE.eyeCrouch : MOVE.eyeStand;
     this.eyeHeight.update(dt);
 
     // --- Lean (Q/E) with wall check ---
     let leanT = (cmd.leanRight ? 1 : 0) - (cmd.leanLeft ? 1 : 0);
-    if (this.sprinting || this.sliding) leanT = 0;
+    if (this.sprinting || this.sliding || this.prone) leanT = 0;
     if (leanT !== 0) {
       const eye = _eye.copy(this.position).setY(this.position.y + this.eyeHeight.x);
       const dir = this.right(_ld).multiplyScalar(Math.sign(leanT));
@@ -292,9 +343,9 @@ export class Player {
     this.lean = damp(this.lean, leanT, 10, dt);
 
     this.stepOffset = damp(this.stepOffset, 0, 16, dt);
-    this._move(dt);
+    const travel = this._move(dt);
     if (!this.grounded) this.velocity.y -= MOVE.gravity * dt * 0.5;
-    this._footsteps(dt);
+    this._footsteps(travel, dt);
 
     // Noise radius for AI hearing.
     const sp = Math.hypot(this.velocity.x, this.velocity.z);
@@ -311,10 +362,10 @@ export class Player {
     vh.addScaledVector(dir, accelSpeed);
   }
 
-  _friction(vh, friction, dt) {
+  _friction(vh, friction, stopSpeed, dt) {
     const speed = vh.length();
     if (speed < 0.01) { vh.set(0, 0, 0); return; }
-    const drop = Math.max(speed, MOVE.stopSpeed) * friction * dt;
+    const drop = Math.max(speed, stopSpeed) * friction * dt;
     vh.multiplyScalar(Math.max(speed - drop, 0) / speed);
   }
 
@@ -371,26 +422,43 @@ export class Player {
     const m = { x: mv.x, y: mv.y, z: mv.z };
     this.phys.traceKcc('mv', [desired.x, desired.y, desired.z], [m.x, m.y, m.z], this.kcc.computedGrounded());
     this.wasGrounded = this.grounded;
-    this.grounded = this.kcc.computedGrounded();
+    // For very small upward steps Rapier can still report the floor under the capsule.
+    this.grounded = this.velocity.y <= 0 && this.kcc.computedGrounded();
+
+    let vx = this.velocity.x, vz = this.velocity.z;
+    // The controller can lose a little travel against the floor at every tick. Only
+    // a non-walkable contact should remove horizontal velocity, and only into its normal.
+    for (let i = 0, n = this.kcc.numComputedCollisions(); i < n; i++) {
+      const contact = this.kcc.computedCollision(i, this.kccContact);
+      if (!contact || contact.normal1.y >= WALKABLE_NORMAL_Y) continue;
+      const { x, z } = contact.normal1;
+      const len = Math.hypot(x, z);
+      if (len < 0.001) continue;
+      const nx = x / len, nz = z / len;
+      const into = Math.min(0, vx * nx + vz * nz);
+      vx -= into * nx;
+      vz -= into * nz;
+    }
 
     // Manual step-up (Rapier's autostep is unreliable with capsules on box stairs):
     // if a grounded move was blocked horizontally, retry as up -> across -> down.
     const wantH = Math.hypot(desired.x, desired.z);
-    if ((this.grounded || this.wasGrounded) && this.velocity.y <= 0.5 && wantH > 1e-4 && Math.hypot(m.x, m.z) < wantH * 0.8) {
+    let stepped = false;
+    const blockedAtTread = m.y <= 1e-4 && wantH > 1e-4 && Math.hypot(m.x, m.z) < wantH * 0.8;
+    if (blockedAtTread && (this.grounded || this.wasGrounded) && this.velocity.y <= 0.5) {
       const st = this._tryStep(desired, m);
-      if (st) { m.x = st.x; m.y = st.y; m.z = st.z; this.grounded = true; }
+      if (st) { m.x = st.x; m.y = st.y; m.z = st.z; this.grounded = stepped = true; }
     }
 
     this.position.x += m.x; this.position.y += m.y; this.position.z += m.z;
     this._syncBody();
-
-    // Velocity correction from collisions: if we were blocked, absorb it.
-    if (dt > 0) {
-      const ax = m.x / dt, az = m.z / dt;
-      if (Math.abs(ax) < Math.abs(this.velocity.x) - 0.01) this.velocity.x = ax;
-      if (Math.abs(az) < Math.abs(this.velocity.z) - 0.01) this.velocity.z = az;
-      if (this.velocity.y > 0 && m.y < desired.y * 0.5) this.velocity.y = 0; // ceiling
+    const travel = Math.hypot(m.x, m.z);
+    if (this.grounded && this.wasGrounded && travel > 1e-4 && Math.abs(m.y) <= MOVE.stepHeight) {
+      this.stepOffset = clamp(this.stepOffset - m.y, -0.28, 0.28);
     }
+
+    if (!stepped) { this.velocity.x = vx; this.velocity.z = vz; }
+    if (this.velocity.y > 0 && m.y < desired.y * 0.5) this.velocity.y = 0; // ceiling
 
     if (this.grounded) {
       if (!this.wasGrounded) {
@@ -398,13 +466,16 @@ export class Player {
         this.events.onLand?.(fall, this.airTime);
         if (fall > 11) this.takeDamage(Math.round((fall - 11) * 9), null, { type: 'fall' });
       }
-      this.velocity.y = Math.max(this.velocity.y, -2);
+      // Each tick's downward sweep keeps ground contact. Carrying fall speed into the
+      // next sweep also pushes against ramps, which makes climbing depend on tick rate.
+      this.velocity.y = 0;
       this.lastGroundedTime = this.time;
       this.airTime = 0;
     } else {
       this.airTime += dt;
     }
     if (this.position.y < -50) this.takeDamage(1000, null, { type: 'fall' });
+    return travel;
   }
 
   /** Up/across/down step probe. Returns the total displacement or null if it doesn't help. */
@@ -438,26 +509,62 @@ export class Player {
     const gh = this.phys.raycast(_w, DOWN, 0.4, G.WORLD);
     if (gh && gh.normal.y < 0.7) return null;
     this.velocity.y = Math.min(this.velocity.y, 0);
-    this.stepOffset -= rise; // camera smooths the pop
     return { x: ax, y: rise, z: az };
   }
 
-  _footsteps(dt) {
-    if (!this.grounded || this.sliding) return;
-    const sp = Math.hypot(this.velocity.x, this.velocity.z);
-    if (sp < 0.5) { this.stepDist = Math.min(this.stepDist, 1.0); return; }
-    this.stepDist += sp * dt;
-    const stride = this.sprinting ? 2.0 : this.crouching ? 1.1 : 1.6;
-    if (this.stepDist >= stride) {
-      this.stepDist = 0;
+  _footsteps(travel, dt) {
+    if (!this.grounded || this.sliding || travel < (this.prone ? 0.05 : 0.5) * dt) return;
+    const stride = this.prone ? MOVE.crawlCycle * 0.5 : this.sprinting ? 2.0 : this.crouching ? 1.1 : 1.6;
+    const next = this.stepCycle + travel / stride;
+    if (Math.floor(next) > Math.floor(this.stepCycle)) {
       const hit = this.phys.raycast(_sl.copy(this.position).setY(this.position.y + 0.2), DOWN, 0.6, G.WORLD);
       const surface = hit?.data?.surface ?? 'concrete';
       const vol = this.sprinting ? 0.9 : this.crouching ? 0.25 : 0.55;
-      this.events.onStep?.(surface, vol);
+      if (!this.prone) this.events.onStep?.(surface, vol);
     }
+    this.stepCycle = next % 2;
   }
 
   // ---------------- Mantle / vault ----------------
+  // The lintel above an open window hides its sill from the normal top-down ledge
+  // probe. Sweep the tucked capsule up to the near edge, then through the whole
+  // opening. A blocked exit (or furniture on the approach) cancels the move.
+  _tryWindow(fwd) {
+    const p = this.position;
+    for (const w of this.game.level?.windows ?? []) {
+      if (!w.vaultable || p.y < w.y0 - 0.2 || p.y > w.y0 + w.sill + 0.1) continue;
+      const dx = p.x - w.x, dz = p.z - w.z;
+      const across = dx * w.nz - dz * w.nx;
+      if (Math.abs(across) > w.w * 0.5 - MOVE.radius - 0.08) continue;
+      const along = dx * w.nx + dz * w.nz, side = along < 0 ? 1 : -1;
+      if (Math.abs(along) > 1.3 || side * (fwd.x * w.nx + fwd.z * w.nz) < 0.65) continue;
+      const dir = new THREE.Vector3(side * w.nx, 0, side * w.nz);
+      const margin = w.thick / 2 + MOVE.radius + 0.025;
+      const peak = p.clone().addScaledVector(dir, Math.max(0, Math.abs(along) - margin));
+      peak.y = w.y0 + w.sill + 0.14;
+      const end = p.clone().addScaledVector(dir, Math.abs(along) + margin + 0.12).setY(peak.y);
+      const sweep = (a, b) => this.phys.world.castShape(
+        { x: a.x, y: a.y + MOVE.crouchHeight / 2, z: a.z }, { x: 0, y: 0, z: 0, w: 1 },
+        _v.subVectors(b, a), this.crouchShape, 0, 1, true, this.R.QueryFilterFlags.EXCLUDE_SENSORS,
+        groups(0xffff, G.WORLD), this.collider);
+      if (sweep(p, peak) || sweep(peak, end)) return false;
+      const speed = Math.hypot(this.velocity.x, this.velocity.z);
+      this.mantle = {
+        type: 'vault', window: true, t: 0, duration: clamp(0.51 - speed * 0.017, 0.38, 0.51),
+        start: p.clone(), peak, end, fwd: dir, ledgeY: w.y0 + w.sill,
+        crouchAfter: this.crouching && !this.sliding, exitSpeed: clamp(speed * 0.78, 2.8, 5.5),
+      };
+      this.sliding = this.sprinting = this.tacSprint = this.grounded = false;
+      this.lastGroundedTime = -Infinity;
+      this.velocity.set(0, 0, 0);
+      this.stepOffset = 0;
+      this.setHeight(MOVE.crouchHeight);
+      this.events.onMantle?.('vault', peak.y - p.y);
+      return true;
+    }
+    return null; // No window in reach. A blocked sweep above explicitly vetoes a ledge climb.
+  }
+
   /**
    * Probes the geometry in front of the player:
    *  1) a forward ray at knee/chest height must hit a wall close by,
@@ -467,6 +574,8 @@ export class Player {
    */
   tryMantle(fromJumpPress) {
     const fwd = this.forward(new THREE.Vector3());
+    const windowVault = this._tryWindow(fwd);
+    if (windowVault !== null) return windowVault;
     const R = 0.7;
     let wallDist = Infinity;
     for (const h of [0.55, 0.95, 1.4]) {
@@ -536,7 +645,15 @@ export class Player {
     const m = this.mantle;
     m.t += dt / m.duration;
     const t = Math.min(m.t, 1);
-    if (m.type === 'vault') {
+    if (m.window) {
+      // Follow the two tested segments. Release beyond the outside face so gravity
+      // handles the actual drop, including when leaving an upper floor.
+      if (t < 0.44) this.position.lerpVectors(m.start, m.peak, 1 - (1 - t / 0.44) ** 2);
+      else {
+        const u = (t - 0.44) / 0.56;
+        this.position.lerpVectors(m.peak, m.end, u * u * (2 - u));
+      }
+    } else if (m.type === 'vault') {
       // Up and over in an arc: horizontal linear, vertical bump peaking above ledge.
       const hor = smoothstep(t);
       const p = m.start.clone().lerp(m.end, hor);
@@ -555,16 +672,17 @@ export class Player {
         THREE.MathUtils.lerp(m.start.z, m.end.z, fwdT),
       );
     }
-    this.eyeHeight.target = m.type === 'mantle' ? MOVE.eyeCrouch : MOVE.eyeStand - 0.2;
+    this.eyeHeight.target = m.window ? 0.93 : m.type === 'mantle' ? MOVE.eyeCrouch : MOVE.eyeStand - 0.2;
     this.eyeHeight.update(dt);
     if (m.crouchAfter || m.type === 'mantle') this.setHeight(MOVE.crouchHeight);
     this._syncBody();
     if (m.t >= 1) {
       this.mantle = null;
-      this.crouching = m.crouchAfter;
+      this.crouching = m.crouchAfter || (m.window && !this.canStand());
       if (!this.crouching) this.setHeight(MOVE.standHeight);
       this.velocity.copy(m.fwd).multiplyScalar(m.exitSpeed);
       this.velocity.y = -1;
+      if (m.window) return;
       this.grounded = true;
       this.lastGroundedTime = this.time;
       this.events.onLand?.(2.5, 0.2);

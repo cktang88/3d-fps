@@ -305,9 +305,10 @@ export class Game {
     this.currentWeapon.equip();
     this.deathInfo = null;
     this.cook = null;
+    this._adsToggle = false;
     this.hud.prompt('');
     this.aimRecoil.reset();
-    this.fpcam.dip.x = -1.2; // settle-in on deploy
+    this.fpcam.resetForSpawn();
     this.hud.onSpawn?.();
   }
 
@@ -615,6 +616,7 @@ export class Game {
           p.pitch += Math.sin(this.time * 1.7) * amp * dt * 2.2;
         }
 
+        if (s.toggleAds && inp.justPressed('aim')) this._adsToggle = !this._adsToggle;
         // Movement command.
         const cmd = {
           moveX: (inp.is('right') ? 1 : 0) - (inp.is('left') ? 1 : 0),
@@ -623,6 +625,7 @@ export class Game {
           sprintPressed: inp.justPressed('sprint'),
           crouchPressed: inp.justPressed('crouch'),
           crouchHeld: inp.is('crouch'),
+          pronePressed: inp.justPressed('prone'),
           jumpPressed: inp.justPressed('jump'),
           jumpHeld: inp.is('jump'),
           aim: s.toggleAds ? this._adsToggle : inp.is('aim'),
@@ -630,8 +633,6 @@ export class Game {
           leanLeft: inp.is('leanLeft'),
           leanRight: inp.is('leanRight'),
         };
-        if (s.toggleAds && inp.justPressed('aim')) this._adsToggle = !this._adsToggle;
-        if (s.holdCrouch && inp.justReleased('crouch') && p.crouching && !p.sliding && p.canStand()) p.crouching = false;
         p.update(dt, cmd, w);
         p.regen(dt);
         if (p.health < 35) {
@@ -688,10 +689,14 @@ export class Game {
           const k = this.deathInfo.killer.head;
           const d = k.sub(this.renderer.camera.position);
           const ty = Math.atan2(-d.x, -d.z), tp = Math.atan2(d.y, Math.hypot(d.x, d.z));
-          p.yaw += (((ty - p.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 3);
+          const dy = THREE.MathUtils.euclideanModulo(ty - p.yaw + Math.PI, 2 * Math.PI) - Math.PI;
+          p.yaw += dy * Math.min(1, dt * 3);
           p.pitch += (tp - p.pitch) * Math.min(1, dt * 3);
         }
-        p.eyeHeight.target = 0.35; p.eyeHeight.update(dt);
+        if (!p.alive) {
+          p.eyeHeight.target = 0.35;
+          p.eyeHeight.update(dt);
+        }
       }
       if (inp.justPressed('scoreboard')) this.hud.scoreboard(true);
       if (inp.justReleased('scoreboard')) this.hud.scoreboard(false);
