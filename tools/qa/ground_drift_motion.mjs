@@ -35,6 +35,7 @@ for (const args of [[], [143], [145], [144, 29], [144, 31], [144, 30, 31.51], [1
 // player. One isolated hitch and one stuttering start both used to hop.
 const stutter = [1 / 120, 1 / 90, 1 / 144, 1 / 30, 0.05, 0.1];
 for (const [z, steps, wallYaw, wallX = 30.44] of [
+  [-34, [...Array(48).fill(1 / 240), 0.085]],
   [-34.201, [...Array(84).fill(1 / 240), 0.075]],
   [-34.2, stutter],
   [-34.2, stutter, 0],

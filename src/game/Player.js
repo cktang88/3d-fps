@@ -501,12 +501,13 @@ export class Player {
         && i === 0 && count <= 2 && contact.normal1.y >= WALKABLE_NORMAL_Y
         && contact.collider === this.game.level?.baseGround
         && Math.abs(this.position.y - SKIN_WIDTH) < 0.005) retryBase = contact.collider;
-      if (retryBase && (count === 1 || (i === 1 && highWall(contact, this.position.y, this.R)))) {
+      const baseOnly = count === 1 || (i === 1 && contact.collider === retryBase && contact.normal1.y >= WALKABLE_NORMAL_Y);
+      if (retryBase && (baseOnly || (i === 1 && highWall(contact, this.position.y, this.R)))) {
         this.kcc.computeColliderMovement(this.collider, { x: dx, y: 0, z: dz },
           this.R.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G.WORLD), c => c !== retryBase);
         const retry = this.kcc.computedMovement(this.kccProbe);
         const hits = this.kcc.numComputedCollisions();
-        const clear = count === 1 && !hits && retry.y === 0
+        const clear = baseOnly && !hits && retry.y === 0
           && (retry.x - dx) ** 2 + (retry.z - dz) ** 2 < 1e-6 ** 2;
         // A short move must stop against the same wall on both sweeps.
         // Keep the original contact intact if the retry fails.
