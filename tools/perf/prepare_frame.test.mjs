@@ -36,6 +36,9 @@ test('compile with world lighting, upload both player slots and defer unused bot
   const source = mesh('uniform', null), skin = new MeshStandardMaterial({ map });
   const actor = new Group().add(source);
   const prop = mesh('prop', optional);
+  const donor = new Texture({});
+  const reloadArms = new Group().add(mesh('donor', donor));
+  const primary = new Group().add(mesh('primary', map), reloadArms);
   const secondary = mesh('secondary', map);
   secondary.material.specularColorMap = specular;
   const uploads = [], log = [], scene = new Scene().add(mesh('floor', map));
@@ -60,7 +63,7 @@ test('compile with world lighting, upload both player slots and defer unused bot
   const g = {
     renderer: { renderer, camera, scene, composer: { inputBuffer: hdr },
       render(dt) { assert.equal(dt, 0); log.push('draw'); }, resetFrameTiming() { log.push('reset'); } },
-    viewmodel: { rigs: new Map([[1, { root: mesh('primary', map) }], [2, { root: secondary }]]) },
+    viewmodel: { reloadArms, rigs: new Map([[1, { root: primary }], [2, { root: secondary }]]) },
     gunModels: { src: { prop } }, materials: { applyIndoor(m) { assert.ok(m === skin); } },
     charTemplate: { scene: actor, materials: { enemy: { uniform: skin }, friendly: {} } },
   };
@@ -76,6 +79,8 @@ test('compile with world lighting, upload both player slots and defer unused bot
   prepareRoster(g);
   assert.deepEqual(uploads, [map, specular, optional]);
 
+  assert.ok(reloadArms.parent === primary && !uploads.includes(donor));
+  g.gunModels.armsPistol = {}; // A static fallback still needs the reload maps.
   renderer.shadowMap.enabled = true;
   const sun = new DirectionalLight(), hidden = new DirectionalLight(), otherLayer = new DirectionalLight();
   sun.castShadow = true;
@@ -98,7 +103,7 @@ test('compile with world lighting, upload both player slots and defer unused bot
     ['Mesh', DoubleSide, false], ['Mesh', DoubleSide, true], ['Mesh', BackSide, true],
   ].sort());
   assert.ok(bound[0] === prev && bound[1] === 2 && bound[2] === 3);
-  assert.deepEqual(uploads, [map, specular, optional, map, specular]);
+  assert.deepEqual(uploads, [map, specular, optional, map, donor, specular]);
   renderer.compileAsync = async (root, cam, world) => { if (!world) throw Error('bad program'); };
   await assert.rejects(prepareFrame(g, []), /bad program/);
   assert.ok(bound[0] === prev && bound[1] === 2 && bound[2] === 3);
