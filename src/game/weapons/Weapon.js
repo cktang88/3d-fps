@@ -97,9 +97,10 @@ export class Weapon {
 
   mobility() { return this.stats.mobility; }
   adsMoveMult() { return this.stats.adsMove ?? 0.55; }
-  blocksSprint() { return this.state === 'reload' && !this.stats.tube ? false : false; }
+  blocksSprint() { return this.burstLeft > 0 || this.time - this.lastShotTime < 0.15; }
 
   equip() {
+    this.sprintLock = this.sprintT = 0;
     this._setState('equip', this.stats.equip);
     this.burstLeft = 0;
     this.adsT = 0;

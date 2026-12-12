@@ -307,6 +307,7 @@ export class Game {
     this.deathInfo = null;
     this.cook = null;
     this._adsToggle = false;
+    this.input.sprintTap = false;
     this.hud.prompt('');
     this.aimRecoil.reset();
     this.fpcam.resetForSpawn();
@@ -573,12 +574,19 @@ export class Game {
   }
 
   switchSlot(i) {
-    if (i === this.slot || !this.inventory[i] || !this.player.alive || this.viewmodel.holstering) return;
+    if (!this.inventory[i] || !this.player.alive) return;
+    if (this.viewmodel.holstering) {
+      this.viewmodel.reverseHolster(i === this.slot);
+      return;
+    }
+    if (i === this.slot) return;
+    this.input.sprintTap = false;
     this.currentWeapon.cancelReload();
     if (this.currentWeapon.state === 'reload') this.currentWeapon._setState('idle');
     // Holster (lower-out) first, then swap; the new weapon's equip plays the draw.
     this.currentWeapon._setState('equip', 1); // no firing / ADS while lowering
-    this.viewmodel.holster(() => {
+    this.viewmodel.holster((cancelled) => {
+      if (cancelled) { this.currentWeapon._setState('idle'); return; }
       this.slot = i;
       this.currentWeapon = this.inventory[i];
       this.viewmodel.setWeapon(this.currentWeapon);
@@ -594,6 +602,8 @@ export class Game {
     this.frame++;
     const live = !this.paused && this.started;
     const m = inp.consumeMouse();
+    if (!live || !p.alive) inp.sprintTap = false;
+    if (inp.justReleased('scoreboard')) this.hud.scoreboard(false);
 
     if (live) {
       this.match.update(dt);
@@ -618,11 +628,16 @@ export class Game {
         }
 
         if (s.toggleAds && inp.justPressed('aim')) this._adsToggle = !this._adsToggle;
+        // An intentional tap must survive the sprint-out transition even when Shift
+        // stays down. Drop it on focus loss, a slot change or any unrelated action.
+        const pressed = inp.justPressed('fire'), firing = inp.is('fire');
+        if (w.state !== 'idle' || p.mantle || w.ammo <= 0 || !w.sprintLock) inp.sprintTap = false;
+        else if (pressed) inp.sprintTap = true;
         // Movement command.
         const cmd = {
           moveX: (inp.is('right') ? 1 : 0) - (inp.is('left') ? 1 : 0),
           moveY: (inp.is('forward') ? 1 : 0) - (inp.is('back') ? 1 : 0),
-          sprint: inp.is('sprint') && !(w.stats.overlay && w.adsT > 0.5),
+          sprint: inp.is('sprint') && !pressed && !firing && !inp.sprintTap && !(w.stats.overlay && w.adsT > 0.5),
           sprintPressed: inp.justPressed('sprint'),
           crouchPressed: inp.justPressed('crouch'),
           crouchHeld: inp.is('crouch'),
@@ -644,7 +659,7 @@ export class Game {
         // Weapon actions.
         if (inp.justPressed('slot1')) this.switchSlot(0);
         if (inp.justPressed('slot2')) this.switchSlot(1);
-        if (m.wheel) this.switchSlot((this.slot + (m.wheel > 0 ? 1 : 1)) % 2);
+        if (m.wheel) this.switchSlot(1 - this.slot);
         if (inp.justPressed('fireMode')) w.cycleMode();
         if (inp.justPressed('inspect')) w.inspect();
         if (inp.justPressed('laser') && w.stats.beam) { w.laserOn = !w.laserOn; this.audio.play('switch', { volume: 0.4 }); }
@@ -671,8 +686,10 @@ export class Game {
           }
         }
         if (inp.down.has('Mouse1') && inp.pressed.has('Mouse1') && w.stats.variable) w.toggleZoom();
+        const releaseTap = inp.sprintTap && w.sprintLock <= dt;
+        if (releaseTap || p.mantle || w.state !== 'idle') inp.sprintTap = false;
         const winput = {
-          fire: inp.is('fire'), firePressed: inp.justPressed('fire'), aim: cmd.aim && !p.mantle,
+          fire: firing, firePressed: pressed || (releaseTap && !p.mantle && w.state === 'idle'), aim: cmd.aim && !p.mantle,
           sprinting: p.sprinting || !!p.mantle, reloadPressed: inp.justPressed('reload'), mantling: !!p.mantle,
           canFire: !p.mantle && p.spawnProtect <= 1.3,
           crouched: p.crouching && !p.sliding, moveF: Math.hypot(p.velocity.x, p.velocity.z) / 4.6, airborne: !p.grounded,
@@ -703,8 +720,7 @@ export class Game {
           p.eyeHeight.update(dt);
         }
       }
-      if (inp.justPressed('scoreboard')) this.hud.scoreboard(true);
-      if (inp.justReleased('scoreboard')) this.hud.scoreboard(false);
+      if (inp.justPressed('scoreboard') && inp.is('scoreboard')) this.hud.scoreboard(true);
 
       // Bots & world simulation.
       for (const b of this.bots) b.update(dt);

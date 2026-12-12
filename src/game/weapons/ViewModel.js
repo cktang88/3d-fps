@@ -717,6 +717,10 @@ export class ViewModel {
 
   get holstering() { return !!this._holster; }
 
+  reverseHolster(reverse) {
+    if (this._holster) this._holster.reverse = reverse;
+  }
+
   setWeapon(weapon) {
     this._holster = null; this.holsterK = 0;
     const rig = this.getRig(weapon);
@@ -823,11 +827,16 @@ export class ViewModel {
     this.slideBlend = damp(this.slideBlend, p.sliding ? 1 : 0, 10, dt);
     this.mantleBlend = damp(this.mantleBlend, p.mantle ? 1 : 0, 12, dt);
     this.equipT = Math.min(1, this.equipT + dt / Math.max(0.2, s.equip));
-    if (this._holster) {
+    if (this._holster && !this.game.paused) {
       const hs = this._holster;
-      hs.t += dt;
-      this.holsterK = Math.min(1, hs.t / hs.dur);
-      if (hs.t >= hs.dur) { this._holster = null; hs.onDone(); this.holsterK = 0; if (this.rig !== rig) return; }
+      hs.t += hs.reverse ? -dt : dt;
+      this.holsterK = clamp(hs.t / hs.dur, 0, 1);
+      if (hs.reverse ? hs.t <= 0 : hs.t >= hs.dur) {
+        this._holster = null;
+        this.holsterK = 0;
+        hs.onDone(!!hs.reverse);
+        if (this.rig !== rig) return;
+      }
     }
     const reloading = w.state === 'reload';
     this.reloadBlend = damp(this.reloadBlend, reloading ? 1 : 0, 9, dt);
