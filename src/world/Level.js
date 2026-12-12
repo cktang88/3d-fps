@@ -3,6 +3,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { simplifiedGeometry, triCount } from '../render/Lod.js';
 import { GroundedSkybox } from 'three/addons/objects/GroundedSkybox.js';
 import { worldBox, worldUV } from './Geo.js';
+import { prepareStaticBatch } from './StaticBatch.js';
 import { DEG } from '../core/MathUtil.js';
 import { Materials, DECAL_ATLAS } from './Materials.js';
 import { orientHDR, clampedHDR, installAtmosphere, buildLightShafts, buildDust } from './LevelEnv.js';
@@ -1743,6 +1744,7 @@ export class Level {
 
   finalize() {
     const scene = this.game.renderer.scene;
+    this.staticBatches = [];
     for (const [mat, { geos }] of this.batches) {
       const castG = geos.filter((x) => x.cast !== false).map((x) => x.g);
       const noCastG = geos.filter((x) => x.cast === false).map((x) => x.g);
@@ -1789,11 +1791,29 @@ export class Level {
           mesh.name = 'lvl_' + (mat.name || 'mat') + '@' + key + (cast ? '' : '~');
           mesh.userData.chunk = key;
           if (mat.transparent) mesh.renderOrder = mat.name === 'glass' ? 3 : 1;
+          else if (mesh.renderOrder === 0 && mat.depthTest && mat.depthWrite && !mat.alphaTest && !mat.alphaMap && !mat.alphaHash && !mat.polygonOffset) {
+            // Draw local occluders first so the depth test rejects hidden parts of the large surfaces.
+            if (mat.name === 'ground') mesh.renderOrder = 4;
+            else if (mat.name === 'asphalt') mesh.renderOrder = 3;
+            else if (mat.name === 'concreteFloor' || mat.name === 'concreteDirty' || mat.name === 'paving') mesh.renderOrder = 2;
+            else if (key === 'G') mesh.renderOrder = 1;
+          }
           this.group.add(mesh);
+          if (!mat.transparent && !mat.displacementMap) {
+            this.staticBatches.push({ mesh, part });
+          }
         }
       }
     }
     scene.add(this.group);
+  }
+
+  /** Run once after shadow consolidation, before any geometry is uploaded. */
+  prepareDrawRanges() {
+    for (const { mesh, part } of this.staticBatches) {
+      if (!mesh.castShadow) prepareStaticBatch(mesh, part);
+    }
+    this.staticBatches.length = 0;
   }
 
   /** Environment: HDRI sky (grounded skybox), IBL, low golden sun with shadows, height fog, shafts. */

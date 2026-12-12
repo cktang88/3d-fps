@@ -92,6 +92,7 @@ export class Game {
     this.level.placeProps();
     this.level.setupEnvironment(hdr);
     consolidateStaticShadows(this.level.group); // perf: ~70 static shadow draws -> a handful
+    this.level.prepareDrawRanges();
     this.shadowCache.light = this.level.sun; this.shadowCache.invalidate();
     // Perf: precomputed visibility (render/Pvs.js, baked by tools/perf/bake_pvs.mjs).
     this.pvs = new Pvs(this);
