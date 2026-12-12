@@ -134,7 +134,7 @@ export class Bot {
     this.target = null;
     this.goal = 'patrol';
     this.goalTimer = this.strafeTimer = this.brakeTimer = this.peekTimer = 0;
-    this.repathTimer = this.stuckTimer = this._step = 0;
+    this.repathTimer = this.stuckTimer = this._doorTime = this._step = 0;
     this.previousPatrol = null;
     this.responding = false;
     this.controlRole = null;
@@ -552,6 +552,80 @@ export class Bot {
     this.game.throwGrenade(this, from, to);
   }
 
+  // Two bodies cannot pass a player centred in a narrow opening. Brake
+  // before the sill while they are there. The normal path resumes on exit.
+  _doorBlocked(player) {
+    const doors = this.game.level?.doors;
+    if (!player?.alive || !doors) return null;
+    const p = this.position, q = player.position;
+    const x = q.x - p.x, z = q.z - p.z;
+    if (Math.abs(p.y - q.y) > 0.4 || x * x + z * z > 4 ** 2) return null;
+    for (const d of doors) {
+      if (d.w > 1.7 || Math.abs(q.y - d.y0) > 0.35) continue;
+      const dx = q.x - d.x, dz = q.z - d.z;
+      if (Math.abs(dx * d.nx + dz * d.nz) > 0.55 || Math.abs(dx * d.nz - dz * d.nx) > d.w / 2) continue;
+      const side = (p.x - d.x) * d.nz - (p.z - d.z) * d.nx;
+      if (Math.abs(side) > d.w / 2 + 0.25) continue;
+      const depth = x * d.nx + z * d.nz;
+      const direction = Math.sign(depth);
+      // A path can turn in the doorway and end on its original side.
+      // Check the next corner and retain that choice while stopped.
+      // Detour leaves the previous coordinates in the buffer when empty.
+      const sameGoal = this._lastTarget?.distanceToSquared(this.moveTarget) < 0.01;
+      const hasCorner = sameGoal && this._moveMode === 'path' && this.agent.raw.ncorners > 0;
+      const goal = hasCorner ? this.agent.nextTargetInPath() : this.moveTarget;
+      const tx = goal.x - q.x, tz = goal.z - q.z;
+      const waiting = this._doorTime > 0 && sameGoal;
+      // Leave retreating and parallel routes alone. A target on the
+      // player's own footprint must wait even if it stops short of the sill.
+      if (!waiting && (tx * d.nx + tz * d.nz) * direction < 0.1 && tx * tx + tz * tz > 1) continue;
+      if (Math.abs(depth) < 1.75) return d;
+      // Stop the next actor with the leader, before crowd separation pushes
+      // the pair side by side into an opening only one of them can occupy.
+      for (const other of this.game.bots) {
+        if (!other.alive || other === this || other._moveMode !== 'idle') continue;
+        const b = other.position;
+        const ahead = ((b.x - p.x) * d.nx + (b.z - p.z) * d.nz) * direction;
+        if (ahead > 0 && ahead < Math.abs(depth) && Math.abs(b.y - p.y) < 0.4 && b.distanceToSquared(p) < 2 ** 2) return d;
+      }
+    }
+    return null;
+  }
+
+  // After a sustained hold, try another nearby opening on this floor.
+  // Prefer one in the same wall so a detour does not double back.
+  _alternateDoor(door) {
+    const p = this.position;
+    const side = Math.sign((p.x - door.x) * door.nx + (p.z - door.z) * door.nz);
+    let best = null, score = Infinity;
+    for (const d of this.game.level.doors) {
+      if (d === door || d.w > 1.7 || Math.abs(d.y0 - door.y0) > 0.35) continue;
+      const depth = ((d.x - door.x) * door.nx + (d.z - door.z) * door.nz) * side;
+      if (depth < -0.1) continue;
+      const distance = (p.x - d.x) ** 2 + (p.z - d.z) ** 2;
+      if (distance < 3 ** 2 || distance > 12 ** 2) continue;
+      const weight = distance + (depth > 0.1 ? 144 : 0);
+      if (weight >= score) continue;
+      const endpoint = _v.set(d.x, d.y0, d.z);
+      const query = this.game.nav.query;
+      if (!query.findNearestPoly(endpoint).nearestRef) continue;
+      const route = query.computePath(p, endpoint);
+      if (!route.success || route.path.some(a =>
+        ((a.x - door.x) * door.nx + (a.z - door.z) * door.nz) * side < -0.1)) continue;
+      best = d;
+      score = weight;
+    }
+    if (best) return this.game.nav.closest(_v.set(best.x, best.y0, best.z));
+    // Outside a building the exit may be around a corner. Step along the
+    // wall rather than repeatedly choosing the same doorway.
+    for (const offset of [6, -6, 3.5, -3.5]) {
+      const point = this.game.nav.closest(_v.set(p.x + offset * door.nz, p.y, p.z - offset * door.nx));
+      if (!point || Math.abs(point.y - p.y) > 0.35 || p.distanceToSquared(point) < 3 ** 2) continue;
+      if (this.game.physics.lineOfSight(this.eye, _w.copy(point).setY(point.y + 1.25))) return point;
+    }
+    return null;
+  }
+
   // Only steer through the flat deck when the route continues past the player.
   // Look ahead far enough to shift lanes before either hull reaches the crossing.
   _bridgeAvoidance(player) {
@@ -896,7 +970,8 @@ export class Bot {
         this.agent.radius = radius;
       }
       const avoidance = !desiredVel && this.moveTarget && (this._bridgeAvoidance(g.player) || this._stairAvoidance(g.player));
-      const waiting = avoidance === STOP;
+      const doorWait = !desiredVel && this.moveTarget && !avoidance && this._doorBlocked(g.player);
+      const waiting = avoidance === STOP || doorWait;
       if (avoidance && !waiting) desiredVel = avoidance;
       if (desiredVel) {
         this.agent.requestMoveVelocity({ x: desiredVel.x, y: 0, z: desiredVel.z });
@@ -931,7 +1006,14 @@ export class Bot {
       this.velocity.z += (av.z - this.velocity.z) * k;
       // Measure progress from a fixed point. At 120 Hz even a bot running at 3 m/s
       // advances only 2.5 cm per frame, and avoidance can jitter in place.
-      if ((this.goal === 'patrol' || this.goal === 'control') && this.moveTarget && !desiredVel) {
+      const routing = this.goal === 'patrol' || this.goal === 'control';
+      this._doorTime = doorWait && routing ? this._doorTime + dt : 0;
+      if (this._doorTime >= 4) {
+        const alternate = this._alternateDoor(doorWait);
+        if (alternate) this._startRoute(alternate);
+        this._doorTime = 0;
+      }
+      if (routing && this.moveTarget && !desiredVel && !doorWait) {
         this.stuckTimer += dt;
         if (this.position.distanceToSquared(this.patrolAnchor) >= 0.25 * 0.25) {
           this.patrolAnchor.copy(this.position);
