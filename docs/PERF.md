@@ -305,8 +305,8 @@ combining results. The two jobs above were `1797035223570_compare_fixedABRoster`
 
 ### Independent checks
 
-- `node tools/qa/prop_lod.mjs` checks the projected simplification error and seams. For all eligible
-  instances at 100 m, 31 batches reduce the total from 323,297 to 137,096 triangles. This is a distance
+- `node tools/qa/prop_lod.mjs` checks the projected simplification error, zoom behavior and indexing.
+  For 299 instances at 100 m, 31 batches reduce the total from 323,297 to 137,096 triangles. This is a distance
   fixture. Actual frames contain a mix of detail levels.
 - `perf_shadowrect.json` compares the cached shadow map to a full redraw at identical poses.
   Nine cases produced zero differing texels in 119,537,664 comparisons. On an earlier depot layout,
