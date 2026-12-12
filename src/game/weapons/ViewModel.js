@@ -493,6 +493,7 @@ export class ViewModel {
     if (fp) {
       // Skinned arms posed onto this exact gun offline (contact-solved); the support arm is IK-driven.
       rig.fp = new FPArms(fp, att.underbarrel === 'vgrip' && fp.vgripMount ? 'grip_vgrip' : null, tune.shoulderOffset);
+      if (modelKey === 'ak47') fitLongGrip(rig.fp, att);
       rig.vgripCarry = modelKey === 'm4a1' && rig.fp.variant === 'grip_vgrip';
       rig.fp.object.traverse((o) => { if (o.isMesh) o.material.envMapIntensity = 0.9; });
       root.add(rig.fp.object);
@@ -1163,7 +1164,6 @@ export class ViewModel {
       rig.fp.setFingers('L', this._flI, this._flC, this._flT);
       if (s.tube) applyShellGrip(rig, w);
       else poseCarryFingers(rig, (fl?.hold ?? 0) * (1 - (pose?.fade ?? 0)));
-      if (modelKey === 'ak47') fitLongGrip(rig.fp, att);
       fitSleeves(rig.fp, this.viewCam);
     }
 
