@@ -48,6 +48,27 @@ export function medalSvg(key, size = 64) {
 }
 
 const STREAK_UAV = 4;
+const MAP_SIZE = 360, MAP_RADIUS = 45, MAP_SCALE = MAP_SIZE / (2 * MAP_RADIUS);
+const ALLY = 1, ENEMY = 2, FIRING = 3;
+
+function marker(actor, game, uav) {
+  if (!actor.alive || actor === game.player) return 0;
+  if (game.mode.teams && actor.team === game.player.team) return ALLY;
+  const age = game.time - actor.lastFiredTime;
+  if (age >= 0 && age < 1.5 && !actor.weapon?.stats?.suppressed) return FIRING;
+  return uav ? ENEMY : 0;
+}
+
+// The floor and live marks share their world origin. CSS scales both with the
+// viewport, even when the HUD changes size between frames.
+function mapLayer(canvas, radius) {
+  canvas.width = canvas.height = Math.ceil(radius * MAP_SCALE) * 2;
+  const extent = canvas.width / MAP_SIZE * 100;
+  canvas.style.cssText = `position:absolute;left:50%;top:50%;width:${extent}%;height:${extent}%;transform:translate(-50%,-50%)`;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  return ctx;
+}
 
 export class HUD {
   constructor(game) {
@@ -58,7 +79,14 @@ export class HUD {
       <div id="flashbang"></div>
       <div id="scope"><div class="lens"></div><div class="h"></div><div class="v"></div><div class="mils"></div><div class="center"></div><div class="zoomlbl"></div><div class="breath"><i></i></div></div>
       <div id="damage"></div>
-      <div id="minimap"><canvas width="360" height="360"></canvas><div class="ring"></div><div class="north"></div><div class="uav">UAV</div></div>
+      <div id="minimap">
+        <div class="ground" style="position:absolute;inset:0;will-change:transform">
+          <canvas class="floor"></canvas><canvas class="marks"></canvas>
+        </div>
+        <div class="sweep" hidden style="position:absolute;inset:0;will-change:transform;background:conic-gradient(from 90deg,rgba(255,77,90,0),rgba(255,77,90,0.18) 9.5%,rgba(255,77,90,0) 10%)"></div>
+        <canvas class="view" width="${MAP_SIZE}" height="${MAP_SIZE}" style="position:absolute;inset:0"></canvas>
+        <div class="ring"></div><div class="north"></div><div class="uav">UAV</div>
+      </div>
       <div id="top">
         <div id="compass"><div class="strip"></div><div class="pings"></div><div class="caret"></div><div class="hdg">000</div></div>
         <div id="score">
@@ -115,7 +143,9 @@ export class HUD {
       objective: $('#objective', r), bearing: $('#objective .bearing', r), range: $('#objective b', r),
       sb: $('#scoreboard', r), death: $('#death', r), fps: $('#fps', r),
       compass: $('#compass .strip', r), pings: $('#compass .pings', r), hdg: $('#compass .hdg', r),
-      minimap: $('#minimap canvas', r), mmWrap: $('#minimap', r), north: $('#minimap .north', r),
+      minimap: $('#minimap .view', r), mmWrap: $('#minimap', r), north: $('#minimap .north', r),
+      ground: $('#minimap .ground', r), floor: $('#minimap .floor', r), marks: $('#minimap .marks', r),
+      sweep: $('#minimap .sweep', r),
       tally: $('#tally', r), tallyTotal: $('#tally .total', r), tallyLines: $('#tally .lines', r), tallyName: $('#tally .name', r),
       medals: $('#medals', r), ammoWarn: $('#ammoWarn', r),
     };
@@ -143,6 +173,7 @@ export class HUD {
     this.el.compass.innerHTML = strip;
     this.el.compass.style.setProperty('--tick', `${this.compassPxPerDeg * 5}px`);
     this.mm = this.el.minimap.getContext('2d');
+    this._prepareMinimap(game.level);
     this.hitT = 0;
     this.wedges = new Map();
     this.lastAmmoKey = '';
@@ -154,13 +185,13 @@ export class HUD {
     this.feedRows = []; this.bannerT = 0;
     this._cache = {};
     this._crossGap = -1;
-    this._mmFrame = 0;
     this.streak(0);
   }
 
   show(v) {
     this.root.classList.toggle('hidden', !v);
     if (!v) this.depotMap.hide();
+    this._mmTick = undefined;
   }
 
   resetFrameTiming() {
@@ -315,7 +346,7 @@ export class HUD {
 
     // Health with a trailing "ghost" chunk that shows the damage just taken.
     const hpv = Math.max(0, p.health);
-    this.ghostHp = hpv >= this.ghostHp ? hpv : Math.max(hpv, this.ghostHp - dt * (g.time - p.lastDamageTime > 0.5 ? 60 : 0));
+    this.ghostHp = hpv >= this.ghostHp ? hpv : Math.max(hpv, this.ghostHp - dt * (p.time - p.lastDamageTime > 0.5 ? 60 : 0));
     this._set(this.el.hp, 'hp', 'text', String(Math.ceil(hpv)));
     this._set(this.el.hfill, 'hf', 'transform', `scaleX(${(hpv / p.maxHealth).toFixed(3)})`);
     this._set(this.el.hghost, 'hg', 'transform', `scaleX(${(this.ghostHp / p.maxHealth).toFixed(3)})`);
@@ -439,7 +470,6 @@ export class HUD {
     const yawDeg = ((-p.yaw / DEG) % 360 + 360) % 360;
     this.el.compass.style.transform = `translateX(${(this.compassW / 2 - yawDeg * this.compassPxPerDeg).toFixed(1)}px)`;
     this._set(this.el.hdg, 'hd', 'text', String(Math.round(yawDeg) % 360).padStart(3, '0'));
-    this.el.north.style.transform = `rotate(${p.yaw.toFixed(3)}rad)`;
 
     // Score + timer.
     const mode = g.mode;
@@ -503,8 +533,7 @@ export class HUD {
     // Keep the scoreboard live while held.
     if (this.el.sb.classList.contains('on') && (this._sbT = (this._sbT || 0) - dt) <= 0) { this._sbT = 0.5; this.scoreboard(true); }
 
-    // Minimap at ~15 Hz wall-clock (it's a 2D canvas redraw; perf, docs/PERF.md).
-    if (nowMs - (this._mmT ?? -1e9) >= 66) { this._mmT = nowMs; this.drawMinimap(); }
+    if (!this.root.classList.contains('hidden')) this.drawMinimap();
   }
 
   // The marker shares the minimap's heading and stays visible through walls and outside its 45 m range.
@@ -523,33 +552,84 @@ export class HUD {
     this._set(range, 'obj', 'text', `${Math.round(Math.hypot(dx, dz))} m`);
   }
 
-  drawMinimap() {
-    const g = this.game, p = g.player, ctx = this.mm;
-    const S = 360, R = 45; // metres radius
-    const k = S / 2 / R;
-    ctx.clearRect(0, 0, S, S);
-    ctx.save();
-    ctx.translate(S / 2, S / 2);
-    ctx.rotate(p.yaw);
-    ctx.translate(-p.position.x * k, -p.position.z * k);
-    // Grid (10 m).
-    ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth = 1;
+  _prepareMinimap(level) {
+    const k = MAP_SCALE, edge = level.bounds + MAP_RADIUS + 1;
+    const ctx = mapLayer(this.el.floor, edge);
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
     ctx.beginPath();
-    const gx0 = Math.floor((p.position.x - 70) / 10) * 10, gz0 = Math.floor((p.position.z - 70) / 10) * 10;
-    for (let x = gx0; x < gx0 + 140; x += 10) { ctx.moveTo(x * k, (gz0) * k); ctx.lineTo(x * k, (gz0 + 140) * k); }
-    for (let z = gz0; z < gz0 + 140; z += 10) { ctx.moveTo(gx0 * k, z * k); ctx.lineTo((gx0 + 140) * k, z * k); }
-    ctx.stroke();
-    // Level footprint.
-    if (g.level?.minimapShapes) {
-      for (const s of g.level.minimapShapes) {
-        ctx.fillStyle = s.fill;
-        ctx.save();
-        ctx.translate(s.x * k, s.z * k);
-        ctx.rotate(-s.rot || 0);
-        ctx.fillRect(-s.w / 2 * k, -s.d / 2 * k, s.w * k, s.d * k);
-        ctx.restore();
-      }
+    for (let m = -Math.floor(edge / 10) * 10; m <= edge; m += 10) {
+      ctx.moveTo(m * k, -edge * k); ctx.lineTo(m * k, edge * k);
+      ctx.moveTo(-edge * k, m * k); ctx.lineTo(edge * k, m * k);
     }
+    ctx.stroke();
+    for (const s of level.minimapShapes) {
+      ctx.fillStyle = s.fill;
+      ctx.save();
+      ctx.translate(s.x * k, s.z * k);
+      ctx.rotate(-s.rot || 0);
+      // Keep thin walls legible through rotation and downsampling.
+      const w = Math.max(2, s.w * k), d = Math.max(2, s.d * k);
+      ctx.fillRect(-w / 2, -d / 2, w, d);
+      ctx.restore();
+    }
+    this._mmShapes = level.minimapShapes;
+    this._mmCount = this._mmShapes.length;
+    this._mmBounds = level.bounds;
+    // The largest marker is a 17 px pulse. Leave room at the map perimeter.
+    this._mmMarks = mapLayer(this.el.marks, level.bounds + 5);
+    this._mmKinds = [];
+    this._mmTick = undefined;
+  }
+
+  drawMinimap() {
+    const g = this.game, p = g.player, level = g.level;
+    if (level.minimapShapes !== this._mmShapes || level.minimapShapes.length !== this._mmCount || level.bounds !== this._mmBounds) {
+      this._prepareMinimap(level);
+    }
+    // The compositor moves the entire map every frame. No new floor pixels or
+    // marker positions are needed just because the player turned or moved.
+    const heading = `rotate(${p.yaw.toFixed(5)}rad)`, scale = -50 / MAP_RADIUS;
+    this._set(this.el.north, 'north', 'transform', heading);
+    this._set(this.el.ground, 'map', 'transform',
+      `${heading} translate(${(p.position.x * scale).toFixed(4)}%,${(p.position.z * scale).toFixed(4)}%)`);
+    const tick = Math.floor(g.time * 30 + 1e-6), uav = g.uavTime > 0;
+    const color = g.mode.control?.color;
+    // Sample motion at 30 Hz. Reveal and remove markers on the exact frame
+    // their visibility changes, even between motion samples.
+    const kinds = this._mmKinds;
+    let changed = kinds.length !== g.actors.length, moving = false;
+    if (changed) kinds.length = g.actors.length;
+    for (let i = 0; i < g.actors.length; i++) {
+      const kind = marker(g.actors[i], g, uav);
+      if (kinds[i] !== kind) { kinds[i] = kind; changed = true; }
+      if (kind) moving = true;
+    }
+    if (changed || color !== this._mmColor || (moving && this._mmTick !== tick)) {
+      this._drawMarks();
+      this._mmTick = tick;
+      this._mmColor = color;
+    }
+
+    if (uav !== this._mmUav) {
+      this.el.sweep.hidden = !uav;
+      this._mmUav = uav;
+    }
+    if (uav) {
+      const angle = (g.time * 2.2) % (Math.PI * 2) - 0.6;
+      this._set(this.el.sweep, 'sweep', 'transform', `rotate(${angle.toFixed(5)}rad)`);
+    }
+    const camera = g.renderer.camera;
+    const fov = 2 * Math.atan(Math.tan(camera.fov * DEG / 2) * camera.aspect);
+    if (this._mmFov === undefined || Math.abs(fov - this._mmFov) > 0.002) {
+      this._drawMapView(fov);
+      this._mmFov = fov;
+    }
+  }
+
+  _drawMarks() {
+    const g = this.game, ctx = this._mmMarks, k = MAP_SCALE;
+    const w = ctx.canvas.width;
+    ctx.clearRect(-w / 2, -w / 2, w, w);
     const control = g.mode.control;
     if (control) {
       ctx.save();
@@ -560,36 +640,29 @@ export class HUD {
       ctx.restore();
     }
     // Actors.
-    const uav = g.uavTime > 0;
-    for (const a of g.actors) {
-      if (!a.alive || a === p) continue;
-      const ally = g.mode.teams && a.team === p.team;
-      const firing = a.lastFiredTime !== undefined && g.time - a.lastFiredTime < 1.5 && !a.weapon?.stats.suppressed;
-      if (!(ally || firing || uav)) continue;
+    for (let i = 0; i < g.actors.length; i++) {
+      const kind = this._mmKinds[i];
+      if (!kind) continue;
+      const a = g.actors[i];
       const x = a.position.x * k, z = a.position.z * k;
-      if (ally) {
+      if (kind === ALLY) {
         ctx.save(); ctx.translate(x, z); ctx.rotate(-a.yaw);
         ctx.fillStyle = '#4cb5ff';
         ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 6); ctx.lineTo(0, 3); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill();
         ctx.restore();
       } else {
+        const firing = kind === FIRING;
         ctx.fillStyle = '#ff4d5a';
         ctx.beginPath(); ctx.arc(x, z, firing ? 7 : 6, 0, Math.PI * 2); ctx.fill();
         if (firing) { ctx.strokeStyle = 'rgba(255,77,90,0.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, z, 7 + (((g.time * 20) % 10 + 10) % 10), 0, Math.PI * 2); ctx.stroke(); }
       }
     }
-    ctx.restore();
-    // UAV sweep.
-    if (uav) {
-      const a = (g.time * 2.2) % (Math.PI * 2);
-      const grd = ctx.createConicGradient ? ctx.createConicGradient(a - 0.6, S / 2, S / 2) : null;
-      if (grd) {
-        grd.addColorStop(0, 'rgba(255,77,90,0)'); grd.addColorStop(0.095, 'rgba(255,77,90,0.18)'); grd.addColorStop(0.1, 'rgba(255,77,90,0)'); grd.addColorStop(1, 'rgba(255,77,90,0)');
-        ctx.fillStyle = grd; ctx.fillRect(0, 0, S, S);
-      }
-    }
+  }
+
+  _drawMapView(fov) {
+    const ctx = this.mm, S = MAP_SIZE;
+    ctx.clearRect(0, 0, S, S);
     // FOV cone.
-    const fov = 2 * Math.atan(Math.tan((g.renderer.camera.fov * DEG) / 2) * g.renderer.camera.aspect);
     const grd = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
     grd.addColorStop(0, 'rgba(255,255,255,0.16)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = grd;
