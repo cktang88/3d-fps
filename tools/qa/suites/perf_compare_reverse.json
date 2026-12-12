@@ -7,5 +7,5 @@
   "timeoutS": 300,
   "noExtend": true,
   "scriptFile": "tools/qa/suites/perf_compare.script.js",
-  "setup": "window.__compareReverse = true;"
+  "setup": "window.__compareReverse = true; window.__compareHistoricalProbe = true;"
 }

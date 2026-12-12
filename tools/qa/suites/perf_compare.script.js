@@ -6,6 +6,7 @@
 // One output-pixel read at the END of each batch drains submitted GL work, never per frame.
 (async () => {
   const width = 320, height = 180, dt = 1 / 60, count = 12, seed = 0x1534cde;
+  const historicalProbe = window.__compareHistoricalProbe === true;
   const runOrder = window.__compareReverse ? ['after', 'before'] : ['before', 'after'];
   const snapshots = { before: '../baseline-main/?compare=before', after: './?compare=after' };
   // Match the original depot's nearest exit, including the original tie break. New spawn-screen
@@ -101,6 +102,11 @@
       Object.assign(g.settings, { quality: 2, renderScale: 1, upscaling: 'off', qualityAuto: false,
         upscalingAuto: false, adaptiveQuality: false, adaptiveLevel: 0, dynamicRes: false,
         fxGodRays: true, fov: 100, godMode: true, botCount: 6 });
+      // Only the historical fixture opts into readbacks on software. This override
+      // belongs to the disposable iframe, outside the saved manual preset.
+      const presetProbe = R.computeFeatures().probe;
+      const forceProbe = historicalProbe && R.gpuInfo.software && presetProbe === 0;
+      if (forceProbe) R.bench.probe = 2;
       R.applySettings();
       if (!g._rigsReady) { await bounded(g.gunModels.loadRest(), label + ' assets', 60000); g._rigsReady = true; }
       let state = seed;
@@ -157,6 +163,7 @@
       checkSize();
       const result = {
         snapshot: w.location.pathname, entry: w.document.querySelector('script[type=module]').src.split('/').pop(),
+        presetProbe, forceProbe,
         gpu: R.gpuInfo.name, readyMs: Math.round(performance.now() - begin),
         settings: { dpr: w.devicePixelRatio, dimensions: getDimensions(), quality: R.features.name,
           upscaling: R.upscaling, fov: g.settings.fov, primary: g.settings.loadout.primary, bots: g.bots.length,
@@ -206,7 +213,7 @@
         }
         return programs;
       };
-      const vm = g.viewmodel, nativeRate = vm.probeEvery;
+      const vm = g.viewmodel, sampleRate = vm.probeEvery;
       const finishProbe = async () => {
         const t0 = performance.now();
         while (vm._probeBusy) {
@@ -222,19 +229,25 @@
       w.__qaSkipRender = false;
       await warm(views[1], 1);
       // Warm every probe orientation from each camera. Draining the canvas alone does not
-      // await the six asynchronous readbacks. Keep this accelerated cadence outside sampling.
-      check(nativeRate === 2 && !vm._probeBusy, label + ' unexpected initial probe state');
+      // await the lighting readback. Keep this accelerated cadence outside sampling.
+      const disabled = !historicalProbe && R.gpuInfo.software && presetProbe === 0;
+      check(sampleRate === (disabled ? 0 : 2) && R.features.probe === sampleRate && !vm._probeBusy,
+        label + ' unexpected initial probe state');
       result.warmPrograms = {};
-      vm.probeEvery = 1;
+      if (sampleRate) vm.probeEvery = 1;
       for (const view of [views[1], views[0]]) {
         vm.probeFace = vm._probeTick = vm.probeTimer = 0;
         const previousSH = vm.shTarget;
         result.warmPrograms[view.name] = await warm(view, 6);
         drain();
+        if (disabled) {
+          check(!vm._probeBusy && !vm.shTarget, label + ' unexpected probe activity ' + view.name);
+          continue;
+        }
         await finishProbe();
         check(vm.probeFace === 0 && vm.shTarget !== previousSH, label + ' incomplete probe warmup ' + view.name);
       }
-      vm.probeEvery = nativeRate;
+      vm.probeEvery = sampleRate;
       for (const view of views) {
         const settling = await warm(view, 2);
         drain();
@@ -333,7 +346,10 @@
       modelsAtSpawns: sides.every(b => b.modelRoots.length === 11 && same(b.modelRoots, b.spawns)),
       sameCamera: all.every(v => v.cameraStable) && views.every(v => same(before.views[v.name].camera, after.views[v.name].camera)),
       equalFrames: all.every(v => v.frames === count),
-      completeProbeCycle: sides.every(b => b.views.courtyard.probeFrames + b.views.sun.probeFrames >= 6),
+      completeProbeCycle: sides.every(b => {
+        const faces = b.views.courtyard.probeFrames + b.views.sun.probeFrames;
+        return b.settings.features.probe ? faces >= 6 : faces === 0;
+      }),
       oneRayUpdatePerFrame: all.every(v => v.rayInvocations.every(n => n === 1)),
       shadersStable: all.every(v => v.stablePrograms),
       completeGpuTimers: all.every(v => v.gpuMs !== null),
@@ -349,9 +365,10 @@
       drawsPerFrame: means('meanDraws'), trianglesPerFrame: means('meanTriangles'),
       drainedMsPerFrame: means('drainedMsPerFrame'), gpuMs: checks.completeGpuTimers ? means('gpuMs') : null
     };
-    return { runOrder, samplesBeforeAfter: measuredFrames, dt, countPerView: count, warmup: 'One prime render, six per view at one probe face per render, two settling renders before each sample. Native probe cadence starts fresh on the first measured frame.',
+    return { runOrder, samplesBeforeAfter: measuredFrames, dt, countPerView: count, historicalProbe,
+      warmup: 'One prime render, six per view (one face each if probes are enabled), two settling renders before each sample. Probe cadence starts fresh on the first measured frame.',
       checks, fails, bakes, budgetMs, timingComparable, totalsBeforeAfter: timingComparable ? totals : null, before, after,
-      caveat: 'Sequential software rendering on two equally weighted fixed cameras. Eleven bots posed once at fixed team spawn slots with original yaw, AI frozen. Includes one final GL read per batch. Small samples, probe cadence and browser caches can bias timings. No hardware FPS inference or isolation of individual changes.' };
+      caveat: 'Sequential rendering on two equally weighted fixed cameras. Eleven bots posed once at fixed team spawn slots with original yaw, AI frozen. Includes one final GL read per batch. Small samples, probe cadence and browser caches can bias timings. No hardware FPS inference or isolation of individual changes.' };
   } catch (error) {
     return { runOrder, fails: [error.message], timingComparable: false, totalsBeforeAfter: null,
       bakes, budgetMs, elapsedMs: Math.round(performance.now() - startedAt), countPerView: count };
