@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { G, Physics } from '../../src/core/Physics.js';
+import { Match } from '../../src/game/Match.js';
+
+test('visibility keeps the world mask and endpoint allowance without calculating impact normals', async t => {
+  const physics = await Physics.create();
+  t.after(() => physics.world.free());
+  const at = x => new Vector3(x, 1, 0);
+  const half = new Vector3(0.25, 1, 1);
+  physics.addStaticBox(at(1), half, null, {}, G.BOT);
+  physics.addStaticBox(at(3), half);
+  physics.step(1 / 60);
+  const normals = t.mock.method(physics.world, 'castRayAndGetNormal');
+  const origin = at(0);
+  assert(physics.lineOfSight(origin, origin));
+  assert(physics.lineOfSight(origin, at(2)));
+  assert(physics.lineOfSight(origin, at(2.78)));
+  assert(!physics.lineOfSight(origin, at(2.85)));
+  assert.equal(normals.mock.callCount(), 0);
+  assert.equal(physics.raycast(origin, new Vector3(1, 0, 0), 5).distance, 2.75);
+});
+
+test('spawn selection skips beaten pads and still evaluates ties with unchanged random draws', t => {
+  const pos = x => new Vector3(x, 0, 0);
+  const pads = [20, 25, 1, 40].map(x => ({ pos: pos(x), yaw: 0, lastUsed: -Infinity }));
+  const actors = [1, 2].map(x => ({ alive: true, position: pos(x), eye: pos(x) }));
+  const queries = [];
+  const game = {
+    mode: { teams: false }, level: { spawns: { ffa: pads } }, actors, time: 8,
+    physics: { lineOfSight(from, to) { queries.push(to.x); return to.x === 25; } },
+  };
+  const random = t.mock.method(Math, 'random', () => 0.5);
+  const result = new Match(game).pickSpawn({ isPlayer: true });
+  assert.equal(result.pos.x, 40);
+  assert.equal(random.mock.callCount(), 3 * pads.length);
+  assert.deepEqual(queries, [20, 20, 20, 20, 25, 40, 40, 40, 40]);
+});
