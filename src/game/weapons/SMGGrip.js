@@ -69,9 +69,12 @@ export function fitSMGGrip(rig, att) {
     if (old !== undefined) fp.mesh.morphTargetInfluences[old] = 0;
     pose = keys.vertical;
   } else if (att.underbarrel === 'agrip') pose = att.laser ? keys.angledLaser : keys.angled;
+  // Only the angled MP5 without the laser needs the earlier thumb turn
+  // and a flat cuff. Its lower palm would otherwise clip the model.
+  rig.lateThumbOpen = rig.stats.id === 'mp5' && pose !== keys.angled;
   let cuffRoll = 0;
   if (rig.stats.id === 'vss') cuffRoll = fp.variant ? 66 : 90;
-  else if (rig.stats.id === 'mp5' && !fp.variant && att.underbarrel !== 'agrip') cuffRoll = 80;
+  else if (rig.lateThumbOpen && !fp.variant) cuffRoll = 80;
   poseHand(fp, 'L', pose, cuffRoll);
 }
 

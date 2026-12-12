@@ -53,20 +53,23 @@ function checkSeam(rig, label, limit) {
   assert(worst < limit, label + ' corner changed ' + worst.toFixed(1) + ' degrees, limit ' + limit);
   console.log(label, faces, 'faces, max angle change', worst.toFixed(1), 'degrees');
 }
-// The thumb web can fold in half even when the cuff stays straight.
-function checkThumbBase(rig, label) {
+// The thumb web and adjacent palm can fold in half even when the cuff stays straight.
+function checkCompression(rig, label, includePalm = false) {
   const { mesh } = rig.fp;
   const { index, attributes: { position, skinIndex } } = mesh.geometry;
   const { bones, boneInverses } = mesh.skeleton;
   // The exported rest coordinates include the armature scale.
   const scale = new Vector3().setFromMatrixScale(boneInverses[bones.indexOf(rig.fp.ik.L.fo)]);
-  const thumb = i => bones[skinIndex.getX(i)].name === 'Bone_L020';
+  const inPatch = i => {
+    const name = bones[skinIndex.getX(i)].name;
+    return name === 'Bone_L020' || (includePalm && (name === 'Hand_L' || name === 'Bone_L016'));
+  };
   const a = new Vector3(), b = new Vector3();
   let count = 0, worst = 0;
   for (let i = 0; i < index.count; i += 3) {
     for (let j = 0; j < 3; j++) {
       const p = index.getX(i + j), q = index.getX(i + (j + 1) % 3);
-      if (!thumb(p) || !thumb(q)) continue;
+      if (!inPatch(p) || !inPatch(q)) continue;
       a.fromBufferAttribute(position, p).multiply(scale);
       b.fromBufferAttribute(position, q).multiply(scale);
       const rest = a.distanceTo(b);
@@ -75,8 +78,8 @@ function checkThumbBase(rig, label) {
       count++;
     }
   }
-  assert(count > 100 && worst > 0 && worst < 2, label + ' thumb edge compression ' + worst.toFixed(2));
-  console.log(label, 'thumb edge compression', worst.toFixed(2));
+  assert(count > (includePalm ? 1500 : 100) && worst > 0 && worst < 2, label + ' edge compression ' + worst.toFixed(2));
+  console.log(label, 'edge compression', worst.toFixed(2));
 }
 function inspect(slot, label, limit) {
   const w = equip(slot);
@@ -112,7 +115,7 @@ function inspect(slot, label, limit) {
       for (const tick of [78, 79, 80]) {
         advance(tick - Math.round(w.stateTime * 60));
         assert(w.state === 'reload' && Math.abs(w.stateTime * 60 - tick) < 0.01, label);
-        checkThumbBase(rig, label + ' tac ' + tick);
+        checkCompression(rig, label + ' tac ' + tick);
       }
     }
     for (let i = 0; i < 180 && w.state === 'reload'; i++) advance(1);
@@ -130,7 +133,7 @@ for (const [slot, w] of g.inventory.entries()) {
       inspect(slot, [w.id, variant, laser].filter(Boolean).join('/'), limit);
     }
   }
-  // The angled MP5 uses separate thumb timing but the same sleeve turn.
+  // The two angled MP5 poses differ at the palm and thumb.
   if (w.id !== 'mp5') continue;
   for (const laser of [undefined, 'laser']) {
     w.setLoadout({ ...base, underbarrel: 'agrip', laser });
@@ -152,6 +155,23 @@ for (const [slot, w] of g.inventory.entries()) {
       }
       advance(120);
       assert.equal(w.state, 'idle', label);
+    }
+    if (laser) {
+      // The returning palm fills the lower edge at 40°. Check the surrounding
+      // skin as well as the thumb so a fold cannot simply move across the seam.
+      const fov = g.settings.viewmodelFov;
+      g.settings.viewmodelFov = 40;
+      advance(85);
+      w.ammo = w.stats.mag - 2;
+      tap('KeyR');
+      advance(78);
+      for (let tick = 78; tick <= 85; tick++) {
+        advance(1);
+        assert(w.state === 'reload' && w.reloadType === 'tac' && Math.round(w.stateTime * 60) === tick, name);
+        checkCompression(view.rig, name + ' tac ' + tick, true);
+      }
+      g.settings.viewmodelFov = fov;
+      advance(120);
     }
   }
 }
