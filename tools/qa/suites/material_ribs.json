@@ -1,0 +1,35 @@
+{
+  "tag": "ribs",
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "match": "tdm",
+  "fresh": true,
+  "lofi": true,
+  "w": 640,
+  "h": 360,
+  "setup": "__qa.ribs = () => __game.renderer.renderer.properties.get(__game.materials.get('corrugated')).uniforms.uRibs.value; __qa.wallStats = () => ({ scene: __game.renderer.internalSize, cycles: __qa.ribs().toArray(), perf: __qa.perf(), camera: __game.renderer.camera.position.toArray() });",
+  "views": [
+    {
+      "name": "settle",
+      "shot": false,
+      "frames": 1,
+      "read": "__qa.ready().then(() => { __qa.god(); __qa.freezeBots(true); __qa.place([-8.6,0.1,-20.5],0.06,0.35); __qa.sim(4.2); return true; })"
+    },
+    {
+      "name": "bay_filtered",
+      "frames": 2,
+      "read": "(() => {const data = __qa.wallStats(); if(data.cycles[0] !== 15) throw Error('Warehouse rib filter missing'); return data;})()"
+    },
+    {
+      "name": "bay_unfiltered",
+      "eval": "__qa.ribs().x = 0;",
+      "frames": 2,
+      "read": "__qa.wallStats()"
+    },
+    {
+      "name": "bay_close",
+      "eval": "__qa.ribs().x = 15; __qa.place([-13.45,0.1,-25.25],0.03,0.32); __qa.sim(0.3);",
+      "frames": 2,
+      "read": "__qa.wallStats()"
+    }
+  ]
+}

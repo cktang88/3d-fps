@@ -50,6 +50,30 @@ const DEFS = {
   facadeB: { set: 'Facade020A', tint: 0xa89d92, sat: 0.8, normal: 1, surface: 'concrete', grime: 0.5, wet: 0.6, rmin: 0.2 },
 };
 
+// Measured repeats per UV tile (U, V) and effective roughness once the ridges
+// become subpixel. The latter includes the spread of the unresolved normals.
+const RIBS = {
+  corrugated_iron: [15, 0, 0.78],
+  RustyCorrugated: [61, 0, 0.95],
+  rusty_painted_metal: [8, 0, 0.85],
+  MetalWalkway013: [16, 32, 0.62],
+};
+
+// Measure before the grating's alpha test discards fragments. Keep full relief
+// above five pixels per rib and fade it out before the two-pixel sampling limit.
+const RIB_FOOTPRINT = /* glsl */`
+#ifdef USE_NORMALMAP_TANGENTSPACE
+  vec2 ribCycles = fwidth(vNormalMapUv) * uRibs.xy;
+  float ribFade = smoothstep(0.20, 0.46, max(ribCycles.x, ribCycles.y));
+#endif
+`;
+const RIB_FILTER = /* glsl */`
+#ifdef USE_NORMALMAP_TANGENTSPACE
+  normal = normalize(mix(normal, nonPerturbedNormal, ribFade));
+  roughnessFactor = mix(roughnessFactor, roughness * uRibs.z, ribFade);
+#endif
+`;
+
 /**
  * Decal atlas (public/assets/textures/DecalAtlas, built by the level art pass from CC0 sources + our own procedural
  * cells): pixel rects [x, y, w, h] in the 2048² atlas. All decals share ONE material → one draw call.
@@ -140,16 +164,21 @@ float indoorFactor(vec3 p) {
 }
 float uHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 // Expanding rain-ripple rings (returns xz normal offset).
-vec2 uRipple(vec2 p, float t) {
+vec2 uRipple(vec2 p, float t, float footprint) {
   vec2 acc = vec2(0.0);
   for (int k = 0; k < 2; k++) {
-    vec2 q = p * (k == 0 ? 2.3 : 3.7) + float(k) * 7.31;
+    float scale = k == 0 ? 2.3 : 3.7;
+    // Fade the wave before its phase changes by half a cycle per pixel.
+    float waveFilter = 1.0 - smoothstep(1.57, 3.14, footprint * scale * 55.0);
+    if (waveFilter <= 0.0) break;
+    vec2 q = p * scale + float(k) * 7.31;
     vec2 c = floor(q); vec2 f = fract(q);
     float h = uHash(c);
     vec2 o = vec2(uHash(c + 3.1), uHash(c + 7.7)) * 0.6 + 0.2;
     float ph = fract(t * 1.1 + h);
     vec2 d = f - o; float r = length(d);
-    float w = sin((r - ph * 0.45) * 55.0) * smoothstep(0.0, 0.08, ph * 0.45 - r + 0.08) * smoothstep(0.45, 0.0, r) * (1.0 - ph);
+    float w = sin((r - ph * 0.45) * 55.0) * smoothstep(0.0, 0.08, ph * 0.45 - r + 0.08)
+      * (1.0 - smoothstep(0.0, 0.45, r)) * (1.0 - ph) * waveFilter;
     acc += (r > 1e-4 ? d / r : vec2(0.0)) * w;
   }
   return acc;
@@ -185,14 +214,23 @@ if (uUnifyMode < 1.5) {
   float sx = aN.x > aN.z ? P.z : P.x;
   float streak = uUnifyMode > 0.5 ? 0.0 : texture2D(uNoise, vec2(sx * 0.11, P.y * 0.035 + n1.r * 0.08)).a;
   streak = smoothstep(0.42, 0.78, streak) * (1.0 - up) * uUni2.z;
-  float wet = wetK * clamp(up * 0.8 + streak * 0.75 + (1.0 - up) * (0.12 + 0.3 * smoothstep(0.6, 0.0, P.y)), 0.0, 1.0);
+  float baseWet = 0.12 + 0.3 * (1.0 - smoothstep(0.0, 0.6, P.y));
+  float wet = wetK * clamp(up * 0.8 + streak * 0.75 + (1.0 - up) * baseWet, 0.0, 1.0);
   wet *= mix(0.3, 1.0, smoothstep(0.3, 0.72, g));            // damp vs drying patches
   float pud = 0.0;
-  if (uUni.z > 0.0 && up > 0.5 && uUnifyMode < 0.5) {
-    float pf = texture2D(uNoise, P.xz * 0.0105 + 0.13).b * 0.75 + n1.r * 0.25 - P.y * 1.5;
-    float rim = smoothstep(0.46, 0.55, pf);
-    pud = smoothstep(0.55, 0.585, pf) * up * outside * uUni.z * uWet;
-    wet = max(wet, rim * up * outside * uWet);
+  float rippleFootprint = 0.0;
+  if (uUni.z > 0.0 && uUnifyMode < 0.5) {
+    // Derivatives need neighboring fragments, so evaluate them before branching on the puddle mask.
+    if (uRain > 0.0) {
+      vec2 dx = dFdx(P.xz), dy = dFdy(P.xz);
+      rippleFootprint = sqrt(max(dot(dx, dx), dot(dy, dy)));
+    }
+    if (up > 0.5) {
+      float pf = texture2D(uNoise, P.xz * 0.0105 + 0.13).b * 0.75 + n1.r * 0.25 - P.y * 1.5;
+      float rim = smoothstep(0.46, 0.55, pf);
+      pud = smoothstep(0.55, 0.585, pf) * up * outside * uUni.z * uWet;
+      wet = max(wet, rim * up * outside * uWet);
+    }
   }
   float porous = 1.0 - metalnessFactor * 0.7;
   diffuseColor.rgb *= mix(1.0, 0.58, wet * porous);
@@ -202,7 +240,10 @@ if (uUnifyMode < 1.5) {
     roughnessFactor = mix(roughnessFactor, 0.025, pud);
     metalnessFactor = mix(metalnessFactor, 0.0, pud);
     vec3 nUp = vec3(0.0, 1.0, 0.0);
-    if (uRain > 0.0) { vec2 rp = uRipple(P.xz, uTime) * uRain * 0.35; nUp = normalize(vec3(rp.x, 1.0, rp.y)); }
+    if (uRain > 0.0) {
+      vec2 rp = uRipple(P.xz, uTime, rippleFootprint) * uRain * 0.35;
+      nUp = normalize(vec3(rp.x, 1.0, rp.y));
+    }
     vec3 vUp = normalize((viewMatrix * vec4(nUp, 0.0)).xyz);
     normal = normalize(mix(normal, vUp, pud * 0.97));
   }
@@ -289,7 +330,7 @@ export class Materials {
         normalScale: new THREE.Vector2(d.normal, d.normal),
       });
       m.name = key;
-      this.applyUnify(m, { grime: d.grime, wet: d.wet, puddle: d.puddle ?? 0, rmin: d.rmin, sat: d.sat ?? 0.86, contact: 1, streaks: 1, paint: d.paint });
+      this.applyUnify(m, { grime: d.grime, wet: d.wet, puddle: d.puddle ?? 0, rmin: d.rmin, sat: d.sat ?? 0.86, contact: 1, streaks: 1, paint: d.paint, ribs: RIBS[d.set] });
       this.mats[key] = m;
       this.surfaceOf.set(m, d.surface);
     }
@@ -309,7 +350,7 @@ export class Materials {
       alphaTest: 0.5, side: THREE.DoubleSide, color: 0x8f8b84,
     });
     this.mats.grating.name = 'grating';
-    this.applyUnify(this.mats.grating, { grime: 0.3, wet: 0.2, rmin: 0.3, sat: 0.9, contact: 0, streaks: 0, alphaOK: true });
+    this.applyUnify(this.mats.grating, { grime: 0.3, wet: 0.2, rmin: 0.3, sat: 0.9, contact: 0, streaks: 0, alphaOK: true, ribs: RIBS.MetalWalkway013 });
     this.surfaceOf.set(this.mats.grating, 'metal');
     // Decal: rain/leak streaks on walls. Depth-tested, no depth write, polygon offset.
     const ls = alpha.Leaking003;
@@ -383,12 +424,19 @@ export class Materials {
     const uUni = { value: new THREE.Vector4(p.grime ?? 0.3, p.wet ?? 0.7, p.puddle ?? 0, p.rmin ?? 0.38) };
     const uUni2 = { value: new THREE.Vector4(p.sat ?? 0.86, p.contact ?? 1, p.streaks ?? 0.5, 0) };
     const uPaint = p.paint !== undefined ? { value: new THREE.Color(p.paint) } : null;
+    const uRibs = p.ribs && mat.normalMap ? { value: new THREE.Vector3(...p.ribs) } : null;
     const prev = mat.onBeforeCompile;
     const prevKey = mat.customProgramCacheKey?.bind(mat);
     mat.onBeforeCompile = (sh, r) => {
       prev?.call(mat, sh, r);
       Object.assign(sh.uniforms, Materials.unify, { uUni, uUni2 });
       if (uPaint) { sh.uniforms.uPaint = uPaint; sh.fragmentShader = 'uniform vec3 uPaint;\n' + sh.fragmentShader; }
+      if (uRibs) {
+        sh.uniforms.uRibs = uRibs;
+        sh.fragmentShader = 'uniform vec3 uRibs;\n' + sh.fragmentShader
+          .replace('#include <map_fragment>', RIB_FOOTPRINT + '#include <map_fragment>')
+          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + RIB_FILTER);
+      }
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>' + UNIFY_VERT_PARS)
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>' + UNIFY_VERT);
@@ -404,7 +452,7 @@ export class Materials {
             reflectedLight.indirectDiffuse += material.diffuseColor * uIndoorFillC;
           }`);
     };
-    mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|unify' + (uPaint ? 'P' : '');
+    mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|unify' + (uPaint ? 'P' : '') + (uRibs ? 'R' : '');
     mat.needsUpdate = true;
   }
 
