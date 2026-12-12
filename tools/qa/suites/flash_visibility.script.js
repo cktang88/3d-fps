@@ -33,18 +33,29 @@
         const lit = pixels();
         vm.flash.visible = false;
         const dark = pixels();
-        let hot = 0, center = 0;
+        let hot = 0, center = 0, litPixels = 0, colored = 0, red = 0;
         for (let i = 0; i < lit.length; i += 4) {
-          if (lit[i] < 235 || lit[i + 1] < 200 || lit[i + 2] < 150) continue;
-          const delta = lit[i] + lit[i + 1] + lit[i + 2] - dark[i] - dark[i + 1] - dark[i + 2];
-          if (delta < 180) continue;
+          const r = lit[i], green = lit[i + 1], b = lit[i + 2];
+          const delta = r + green + b - dark[i] - dark[i + 1] - dark[i + 2];
+          // Measure the fringe separately. Including the white core would
+          // hide a red halo. Amber and yellow have more green than red hues.
+          if (r - dark[i] > 45 && delta > 100) {
+            litPixels++;
+            if (r - b >= 35) {
+              colored++;
+              if (green - b < 0.4 * (r - b)) red++;
+            }
+          }
+          if (delta < 180 || r < 235 || green < 200 || b < 150) continue;
           hot++;
           const x = i / 4 % w - w / 2, y = Math.floor(i / 4 / w) - h / 2;
           if (Math.hypot(x, y) < h * 0.01) center++;
         }
         const fraction = hot / (w * h);
-        const row = { zoom, roll, hot, center, fraction };
-        if (fraction < 0.0008 || fraction > 0.025 || center) throw Error(JSON.stringify(row));
+        const coverage = litPixels / (w * h);
+        const row = { zoom, roll, hot, center, fraction, coverage, colored, red };
+        if (fraction < 0.0008 || fraction > 0.025 || center ||
+            coverage > (zoom ? 0.018 : 0.009) || red > 0.2 * colored) throw Error(JSON.stringify(row));
         results.push(row);
       }
     }
