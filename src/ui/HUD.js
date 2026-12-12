@@ -355,7 +355,7 @@ export class HUD {
       }
       // Low ammo / reload hint under the crosshair.
       let warn = '';
-      if (p.alive && w.state !== 'reload') {
+      if (p.alive && w.state !== 'reload' && w.state !== 'equip') {
         if (w.ammo === 0) warn = w.reserve > 0 ? 'RELOAD' : 'NO AMMO';
         else if (w.ammo / w.stats.mag <= 0.25 && w.stats.mag > 4) warn = w.reserve > 0 ? 'LOW AMMO' : 'LAST MAG';
       }
