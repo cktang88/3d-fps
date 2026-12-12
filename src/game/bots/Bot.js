@@ -142,7 +142,7 @@ export class Bot {
     this.holdUntil = this.reportUntil = 0;
     this._lastTarget = null;
     this._moveMode = null;
-    this._yieldDoor = null;
+    this._yieldDoor = this._doorLeader = null;
     this.moveTarget = null;
     this.coverPos = null;
     this.suppression = 0;
@@ -580,7 +580,8 @@ export class Bot {
       // Leave retreating and parallel routes alone. A target on the
       // player's own footprint must wait even if it stops short of the sill.
       if (!waiting && (tx * d.nx + tz * d.nz) * direction < 0.1 && tx * tx + tz * tz > 1) continue;
-      if (Math.abs(depth) < 1.75) return d;
+      this._doorLeader = this._queuedBehind(d);
+      if (this._doorLeader || Math.abs(depth) < 1.75) return d;
       // Stop the next actor with the leader, before crowd separation pushes
       // the pair side by side into an opening only one of them can occupy.
       for (const other of this.game.bots) {
@@ -593,12 +594,54 @@ export class Bot {
     return null;
   }
 
+  // With two crossing routes on each side, the rear actors would fill
+  // both passing lanes before the first pair could clear the sill.
+  _queuedBehind(d) {
+    if (this.game.bots.length < 4) return null;
+    const { x, z, nx, nz } = d, p = this.position, t = this.moveTarget;
+    const depth = (p.x - x) * nx + (p.z - z) * nz;
+    if (Math.abs(depth) < 1.35 || Math.abs(depth) > 3.5
+      || ((t.x - x) * nx + (t.z - z) * nz) * Math.sign(depth) > -0.6) return null;
+    let same = 0, opposite = 0, leader = null;
+    for (const peer of this.game.bots) {
+      const a = peer.position, goal = peer.moveTarget;
+      if (peer === this || !peer.alive || !peer.agent || !goal || Math.abs(a.y - p.y) > 0.4) continue;
+      const dist = (a.x - x) * nx + (a.z - z) * nz;
+      if (Math.abs(dist) < 0.65 || Math.abs(dist) > 3.5 || Math.abs((a.x - x) * nz - (a.z - z) * nx) > d.w / 2 + 0.3) continue;
+      if (((goal.x - x) * nx + (goal.z - z) * nz) * Math.sign(dist) > -0.6) continue;
+      if (dist * depth < 0) opposite++;
+      else {
+        same++;
+        if (Math.abs(dist) < Math.abs(depth) - 0.4) leader = peer;
+      }
+    }
+    return same === 1 && opposite === 2 ? leader : null;
+  }
+
   // Let the player walk out past a pair of opposing queues. Use opposite
   // sides of the sill so the two bots can resume without meeting head-on.
   _queueBesideDoor(d, release) {
     const p = this.position, t = this.moveTarget;
     const { x, z, nx, nz } = d;
     const depth = (p.x - x) * nx + (p.z - z) * nz;
+    const sign = -Math.sign(depth);
+    const side = (p.x - x) * nz - (p.z - z) * nx;
+    const speed = clamp(5 * ((release ? 1.15 : 0.83) * sign - side), -2.3, 2.3);
+    const leader = this._doorLeader;
+    if (leader) {
+      // Keep roughly one place free for the leader. Rejoin the path when
+      // they clear the doorway by a body width or either route changes.
+      if (release) {
+        const a = leader.position, goal = leader.moveTarget;
+        if (!leader.alive || !leader.agent || !goal || !this.game.bots.includes(leader)
+          || this.game.nav.crowd.getAgent(leader.agent.agentIndex) !== leader.agent
+          || Math.abs(a.y - p.y) > 0.4 || ((a.x - x) * nx + (a.z - z) * nz) * sign > 0.8
+          || ((goal.x - x) * nx + (goal.z - z) * nz) * sign < 0.6
+          || ((t.x - x) * nx + (t.z - z) * nz) * sign < 0.6) return null;
+      }
+      const toward = sign * clamp(3 * (Math.abs(depth) - 2.4), -1.5, 1.5);
+      return _v.set(nx * toward + nz * speed, 0, nz * toward - nx * speed);
+    }
     // Pick the longer queue once on release. Otherwise a follower can
     // overtake its yielding leader and block the other side of the sill.
     if (release && this._doorTime > 0) {
@@ -617,7 +660,6 @@ export class Bot {
       // yielding until the other bot clears the sill, with a short limit.
       if (crossing === 2) this._yieldUntil += 0.6;
     }
-    const sign = -Math.sign(depth);
     if (Math.abs(depth) < 0.65 || Math.abs(depth) > 1.9) return null;
     if (((t.x - x) * nx + (t.z - z) * nz) * sign < 0.6) return null;
     for (const other of this.game.bots) {
@@ -627,8 +669,6 @@ export class Bot {
       if (across < (release ? -0.4 : 0.65) || across > 1.9) continue;
       if (Math.abs((b.x - x) * nz - (b.z - z) * nx) > d.w / 2 + 0.25) continue;
       if (((goal.x - x) * nx + (goal.z - z) * nz) * sign > -0.6) continue;
-      const side = (p.x - x) * nz - (p.z - z) * nx;
-      const speed = clamp(5 * ((release ? 1.15 : 0.83) * sign - side), -2.3, 2.3);
       return _v.set(nz * speed, 0, -nx * speed);
     }
     return null;
@@ -1070,12 +1110,12 @@ export class Bot {
       if (doorWait) {
         desiredVel = this._queueBesideDoor(doorWait, false);
         this._yieldDoor = desiredVel ? doorWait : null;
-        this._yieldUntil = this.time + 1.2;
+        this._yieldUntil = this.time + (this._doorLeader ? 2 : 1.2);
       } else if (this._yieldDoor) {
         const step = !desiredVel && !avoidance && this.moveTarget && this.time < this._yieldUntil
           && this._queueBesideDoor(this._yieldDoor, true);
         if (step) desiredVel = step;
-        else this._yieldDoor = null;
+        else this._yieldDoor = this._doorLeader = null;
       }
       const waiting = avoidance === STOP || doorWait;
       if (avoidance && !waiting) desiredVel = avoidance;

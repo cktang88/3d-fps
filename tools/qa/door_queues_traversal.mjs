@@ -1,0 +1,108 @@
+// node tools/qa/door_queues_traversal.mjs
+// Two teammates on either side of a player in a one-person doorway.
+// Reproduce the simultaneous release and a walk through the waiting queue.
+import assert from 'node:assert/strict';
+import { setRandomSeed } from '@recast-navigation/core';
+import { Vector3 } from 'three';
+import { MOVE, Player } from '../../src/game/Player.js';
+import { Bot } from '../../src/game/bots/Bot.js';
+import { loadDepot } from './depot_fixture.mjs';
+
+const game = await loadDepot(), { nav, physics, level } = game;
+const player = game.player = new Player(game);
+Object.assign(game, { mode: { teams: true }, audio: { footstep() {} } });
+const doors = level.doors.filter(d => d.y0 === 0 && (
+  (d.x === -9.5 && d.z === 44) || (d.x === 10 && d.z === 42)));
+assert.equal(doors.length, 2);
+const rest = { moveX: 0, moveY: 0 }, walk = { moveX: 0, moveY: 1 };
+const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) - 2 * MOVE.radius;
+
+function check(d, sign, hz, mode) {
+  const dt = 1 / hz, dx = d.nx * sign, dz = d.nz * sign;
+  const at = n => new Vector3(d.x + n * dx, d.y0 + 0.05, d.z + n * dz);
+  const yaw = Math.atan2(-dx, -dz), label = [mode, d.x, d.z, sign, hz].join(' ');
+  let seed = 1;
+  setRandomSeed(seed);
+  Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  nav.resetCrowd();
+  game.time = 0;
+  player.spawn(at(0), yaw);
+  for (let i = 0; i < hz / 2; i++) { player.update(dt, rest); physics.step(dt); }
+  const start = player.position.clone();
+  const goals = [2.4, -2.4, 1.2, -1.2].map(n => nav.closest(at(n)));
+  const bots = game.bots = [-1.2, 1.2, -2.4, 2.4].map((n, i) => {
+    const p = nav.closest(at(n)), bot = new Bot(game, 0);
+    bot.agent = nav.addAgent(p);
+    bot.spawn(p, i % 2 ? yaw + Math.PI : yaw);
+    bot.thinkTimer = bot.perceiveTimer = Infinity;
+    bot.goal = 'investigate';
+    bot._startRoute(goals[i]);
+    return bot;
+  });
+  game.actors = [player, ...bots];
+  const [leader, , rear] = bots, arrived = bots.map(() => false);
+  const release = 2.5 * hz;
+  for (let frame = 0; frame < release + 7 * hz; frame++) {
+    const elapsed = (frame - release) * dt;
+    game.time = frame * dt;
+    if (elapsed >= 0 && mode !== 'walk') player.alive = false;
+    else player.update(dt, elapsed >= 0 && player.position.distanceTo(start) < 3 ? walk : rest);
+    if (frame === release) {
+      assert.equal(rear._doorLeader, leader, label + ' did not queue behind its own leader');
+      if (mode === 'removed') {
+        // Detour can reuse an index before the old bot leaves the roster.
+        nav.removeAgent(leader.agent);
+        const replacement = nav.addAgent(leader.position);
+        assert.equal(replacement.agentIndex, leader.agent.agentIndex);
+      }
+      if (mode === 'turn') leader._startRoute(nav.closest(at(-3)));
+      if (mode === 'retreat') rear._startRoute(nav.closest(at(-3)));
+      if (mode === 'respawn') {
+        rear.spawn(rear.position.clone(), yaw);
+        assert.equal(rear._doorLeader, null);
+        assert.equal(rear._yieldDoor, null);
+        return;
+      }
+    }
+    for (const [i, b] of bots.entries()) {
+      if (elapsed >= 0 && b === leader && (mode === 'removed' || mode === 'stopped')) {
+        if (mode === 'stopped') b.agent.requestMoveVelocity({ x: 0, y: 0, z: 0 });
+        continue;
+      }
+      b.update(dt);
+      if (player.alive) assert(gap(b.position, player.position) >= -0.005, label + ' player overlap');
+      if (elapsed < 0) {
+        const depth = (b.position.x - d.x) * dx + (b.position.z - d.z) * dz;
+        assert(depth * (i % 2 ? 1 : -1) > 0.65, label + ' entered occupied doorway');
+      }
+      if (mode === 'gone' || mode === 'walk') {
+        assert.equal(b.moveTarget, goals[i], label + ' changed destination');
+        if (b.position.distanceTo(goals[i]) < 0.45) arrived[i] = true;
+      }
+      for (let j = 0; j < i; j++) {
+        assert(gap(b.position, bots[j].position) >= -0.005, label + ' teammate overlap');
+      }
+    }
+    if (elapsed >= 0 && mode !== 'walk' && mode !== 'gone') {
+      if (mode !== 'stopped' || rear._moveMode === 'path') {
+        assert.equal(rear._moveMode, 'path', label + ' kept waiting for stale leader');
+        assert.equal(rear._doorLeader, null);
+        return;
+      }
+      assert(elapsed < 2.1, label + ' waited forever for a stationary leader');
+    }
+    if (arrived.every(Boolean)) return;
+    nav.update(dt);
+    physics.step(dt);
+  }
+  assert.fail(label + ' failed to resume ' + arrived);
+}
+
+const random = Math.random;
+try {
+  for (const d of doors) for (const hz of [30, 60, 120]) for (const sign of [-1, 1]) {
+    for (const mode of ['gone', 'walk']) check(d, sign, hz, mode);
+  }
+  for (const mode of ['removed', 'turn', 'retreat', 'respawn', 'stopped']) check(doors[0], 1, 60, mode);
+} finally { Math.random = random; }
+console.log('24 four-bot doorway replays and 5 queue transitions passed.');
