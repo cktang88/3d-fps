@@ -66,9 +66,11 @@ async function boot() {
   addEventListener('beforeunload', () => saveSettings(settings));
 
   let last = performance.now();
+  const timing = game.perf?.timing;
   // Browsers suspend rAF in hidden tabs. Treat the first frame back as a new clock origin.
   document.addEventListener('visibilitychange', () => {
     last = null;
+    timing?.reset();
     game.renderer.resetFrameTiming();
     game.hud.resetFrameTiming();
     game.adaptive.last = 0;
@@ -82,7 +84,12 @@ async function boot() {
     last = now;
     requestAnimationFrame(frame);
     // Never let one bad frame kill the loop; report each distinct error once.
-    try { game.update(dt); } catch (e) {
+    try {
+      timing?.begin();
+      game.update(dt);
+      timing?.finish();
+    } catch (e) {
+      timing?.reset();
       const key = e?.message;
       if (!frameErrors.has(key)) { frameErrors.add(key); console.error(e); }
       game.input.endFrame();

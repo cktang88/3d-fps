@@ -785,6 +785,7 @@ export class Game {
     this.audio.setMuffle(live || !this.started ? lowHealth * 0.55 : 0.75, dt);
     // QA harness hook: skip GPU work on frames that are only advancing the simulation.
     this.adaptive?.update(live);
+    this.perf?.timing.render();
     if (!window.__qaSkipRender) this.renderer.render(dt, lowHealth, this.viewmodel.holder.visible);
     inp.endFrame();
   }

@@ -1,0 +1,78 @@
+// node --test tools/perf/stalls.test.mjs
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { registerHooks } from 'node:module';
+import { Perf } from '../../src/render/Perf.js';
+import { inputFixture } from '../qa/input_fixture.mjs';
+
+test('live frame timings follow the preceding render and exclude interrupted intervals', async t => {
+  // Drive the real entry point and Game.update with a virtual clock and a stubbed GPU.
+  registerHooks({ load(url, ctx, next) {
+    if (url.endsWith('/src/ui/Menu.js')) return { format: 'module', shortCircuit: true, source: `
+      export class Menu { open() {} }
+      export function loadSettings() { return {}; }
+      export function saveSettings() {}
+    ` };
+    return next(url, ctx);
+  } });
+  const { g, equip } = await inputFixture(['m4']);
+  equip();
+  let now = 0, frame, updateMs = 4, renderMs = 6;
+  t.mock.method(performance, 'now', () => now);
+  globalThis.requestAnimationFrame = callback => { frame = callback; };
+  document.getElementById = () => ({ querySelector: () => ({}), remove() {} });
+  window.__qaSkipRender = false;
+  const info = g.renderer.renderer.info;
+  info.reset = () => {};
+  info.programs = [1, 2];
+  g.hud.resetFrameTiming = g.renderer.resetFrameTiming = () => {};
+  g.adaptive = { update() { now += updateMs; } };
+  g.renderer.internalSize = { w: 640, h: 360, scale: 1 };
+  g.renderer.render = () => {
+    now += renderMs;
+    if (renderMs === 40) {
+      info.programs.push(3);
+      g.renderer.internalSize = { w: 320, h: 180, scale: 0.5 };
+    }
+  };
+  t.mock.method(g.constructor.prototype, 'init', function () {
+    Object.assign(this, g);
+    this.perf = window.__perf = new Perf(this);
+  });
+  await import('../../src/main.js');
+  const { __game: game, __perf: perf } = window;
+  function tick(gap = 6) { now += gap; frame(now); }
+  tick(0);
+  updateMs = 12; renderMs = 40;
+  tick();
+  assert.deepEqual(perf.stalls, []);
+  updateMs = 4; renderMs = 6;
+  tick(8);
+  assert.deepEqual(perf.stalls, [{
+    frame: 2, atMs: 16, frameMs: 60, updateMs: 12, renderMs: 40, gapMs: 8,
+    renderScale: 0.5, resized: true, programs: 3, programDelta: 1,
+  }]);
+  tick(260);
+  assert.equal(perf.stalls[1].frameMs, 270, 'keep wall time beyond the 100 ms simulation cap');
+  assert.equal(perf.stalls[1].gapMs, 260);
+  assert.equal(perf.stalls[1].resized, false);
+  assert.equal(perf.stalls[1].programDelta, 0);
+
+  for (const [obj, key, value] of [[game, 'paused', true], [game, 'started', false],
+    [game, '_benchRunning', true], [window, '__qaFixedDt', 1 / 60], [window, '__qaSkipRender', true]]) {
+    const old = obj[key];
+    obj[key] = value; tick(300);
+    obj[key] = old; tick(300);
+    assert.equal(perf.stalls.length, 2, key + ' generated a false stall');
+  }
+  for (const hidden of [true, false]) {
+    document.hidden = hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+  tick(3000);
+  assert.equal(perf.stalls.length, 2, 'hidden tab generated a false stall');
+  const snapshot = perf.stalls;
+  for (let i = 0; i < 20; i++) tick(40);
+  assert.deepEqual(perf.stalls.map(s => s.frame), Array.from({ length: 16 }, (_, i) => game.frame - 16 + i));
+  assert.equal(snapshot.length, 2);
+});

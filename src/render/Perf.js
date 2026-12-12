@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FrameStalls } from './FrameStalls.js';
 
 /**
  * Perf instrumentation (owned by perf engineering; see docs/PERF.md).
@@ -7,6 +8,7 @@ import * as THREE from 'three';
  *   window.__perf.census()             -> scene census by owner (meshes, materials, lights, shadow casters, tris)
  *   window.__perf.top(n)               -> biggest geometries (tris x instances) and textures (texels)
  *   window.__perf.loadTimeline()       -> init phase marks + per-resource fetch timeline (Resource Timing)
+ *   window.__perf.stalls               -> last 16 live frames ≥50 ms, oldest first, with CPU and callback gap
  *
  * Owners are tagged at init time (Game.init calls perf.tag(scene, owner) after each phase), so census is
  * independent of file names in the minified build.
@@ -19,7 +21,10 @@ export class Perf {
     this._frame = null;
     this._waiters = [];
     this.lastFrame = null;
+    this.timing = new FrameStalls(game);
   }
+
+  get stalls() { return this.timing.records; }
 
   mark(label) { this.marks.push({ label, t: Math.round(performance.now()) }); }
 
