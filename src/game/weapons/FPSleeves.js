@@ -153,7 +153,7 @@ function constrainWrist(fp, side, view, sy) {
 
 // The gloves are independently animated. Solve from each fixed wrist back
 // towards the shoulder, leaving the hand controls and finger poses intact.
-function poseArm(fp, side, camera, weight) {
+function poseArm(fp, side, camera, weight, wideReach = 0) {
   const ik = fp.ik[side], top = ik.up.parent, view = camera.matrixWorldInverse;
   top.updateWorldMatrix(top.parent !== fp.ik.L.up.parent.parent, true);
   socket.setFromMatrixPosition(top.matrixWorld).applyMatrix4(view);
@@ -206,8 +206,12 @@ function poseArm(fp, side, camera, weight) {
   const height = (delta.y - sy * delta.z) / Math.sqrt(1 + sy * sy);
   const support = side === 'L';
   const lift = THREE.MathUtils.smoothstep(height, -0.08, support ? 0.09 : 0.18);
-  if (support) preferred.set(-0.76, -1, 1);
-  else preferred.set(0.55, -0.32, 1);
+  if (support) {
+    preferred.set(-0.76, -1, 1);
+    // On an ultrawide, carry the shoulder back towards the eye so the
+    // final rim correction doesn't have to lengthen the upper arm.
+    if (wideReach) preferred.lerp(axis.set(-0.40, 0, 1), wideReach);
+  } else preferred.set(0.55, -0.32, 1);
   reach.lerp(preferred.normalize(), lift * (support ? 0.94 : 0.84)).normalize();
   const cosFlex = reach.dot(direction);
   const limited = THREE.MathUtils.clamp(cosFlex, -0.58, 0.94);
@@ -216,6 +220,12 @@ function poseArm(fp, side, camera, weight) {
       .multiplyScalar(Math.sqrt(1 - limited * limited)).addScaledVector(direction, limited);
   }
   upperSwing.setFromUnitVectors(upper, reach);
+  if (wideReach) {
+    // Let the upper sleeve follow the raised glove around its own axis.
+    // The counter-rotation below keeps the forearm and fingers in place.
+    const roll = (fp.variant ? 65 : 125) * THREE.MathUtils.DEG2RAD;
+    upperSwing.premultiply(local.setFromAxisAngle(reach, -wideReach * roll));
+  }
 
   // Reassemble the chain from the wrist using rotations only. Swing the
   // shoulder and sleeve together, then remove that inherited swing at the elbow.
@@ -229,7 +239,7 @@ function poseArm(fp, side, camera, weight) {
   ik.fo.quaternion.premultiply(local.copy(basis).invert().multiply(upperSwing.invert()).multiply(foreSwing).multiply(basis));
 }
 
-export function fitSleeves(rig, camera, pose, weight) {
+export function fitSleeves(rig, camera, pose, weight, contact = 0) {
   const fp = rig.fp;
   // Support IK already resets the left arm each frame. The right arm rides
   // the presentation pose directly, so restore its authored transform here.
@@ -245,7 +255,10 @@ export function fitSleeves(rig, camera, pose, weight) {
     else pivot.copy(rig.aim.point);
     pivot.applyMatrix4(rig.root.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
   }
-  poseArm(fp, 'L', camera, weight);
+  const wideReach = contact > 0 && rig.stats.id === 'rpk'
+    ? THREE.MathUtils.smoothstep(1 / camera.projectionMatrix.elements[0], 1.25, 1.42) *
+      THREE.MathUtils.smoothstep(contact, 0, 0.80) : 0;
+  poseArm(fp, 'L', camera, weight, wideReach);
   poseArm(fp, 'R', camera, weight);
   fitSleeve(fp.ik.L, camera, 'L');
   fitSleeve(fp.ik.R, camera, 'R');

@@ -1384,7 +1384,7 @@ export class ViewModel {
       this._flC = damp(this._flC ?? 0, curl, 16, dt);
       this._flT = damp(this._flT ?? 0, fl?.thumb ?? rest?.[1] ?? 0, 16, dt);
       this._flI = damp(this._flI ?? 0, fl ? -0.6 * curl : curl, 16, dt);
-      const weight = 1 - (pose?.fade ?? 0);
+      const weight = 1 - (pose?.fade ?? 0), contact = (fl?.contact ?? 0) * weight;
       if (rig.sidearm) {
         // Let the damped fingers follow the palm all the way home. Otherwise
         // the fingertips keep sliding after the wrist has stopped.
@@ -1395,13 +1395,13 @@ export class ViewModel {
       } else rig.fp.setFingers('L', this._flI, this._flC, this._flT);
       if (s.tube) applyShellGrip(rig, w);
       else {
-        poseCarryFingers(rig, (fl?.hold ?? 0) * weight, (fl?.contact ?? 0) * weight);
-        if (s.id === 'rpk' && !rig.fp.variant) followRaisedPalm(rig.fp, (fl?.contact ?? 0) * weight);
+        poseCarryFingers(rig, (fl?.hold ?? 0) * weight, contact);
+        if (s.id === 'rpk' && !rig.fp.variant) followRaisedPalm(rig.fp, contact);
         if ((s.model === 'ak47' || rig.smgGrip) && fl?.hold > 0 && fl.hold < 1 && !fl.contact) {
           openLongThumb(rig.fp, fl.hold, weight);
         }
       }
-      fitSleeves(rig, this.viewCam, this._inspectPose, this._inspectWeight);
+      fitSleeves(rig, this.viewCam, this._inspectPose, this._inspectWeight, contact);
     }
 
     // ---- Muzzle flash ----

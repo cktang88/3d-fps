@@ -71,3 +71,40 @@ for (const [slot, id] of ids.entries()) {
 }
 console.log(count, 'poses. Peak wrist bend', bend.toFixed(1), 'degrees, lateral', deviation.toFixed(1),
   'degrees, visible elbow flexion', elbowFlex.toFixed(1), 'degrees, wrist gap', (gap * 1000).toFixed(3), 'mm.');
+
+// Wide views expose the left elbow during the reach and the return.
+// Keep the upper sleeve close to its authored length without showing
+// its open end, including when the widest setting changes the projection.
+camera.aspect = 21 / 9;
+camera.updateProjectionMatrix();
+g.settings.viewmodelFov = 70;
+const slot = ids.indexOf('rpk');
+for (const underbarrel of [undefined, 'vgrip']) {
+  const primary = g.inventory[slot];
+  primary.setLoadout({ ...primary.loadout, optic: 'holo', underbarrel });
+  const w = equip(slot), arm = view.rig.fp.ik.L;
+  g.fpcam.resetForSpawn();
+  for (let i = 0; i < 60; i++) g.update(1 / 60);
+  w.ammo = 0;
+  assert(w.reload());
+  const rest = arm.rest.find(r => r.b === arm.fo).p.length();
+  let visible = 0, peak = 0, edge = -Infinity;
+  for (let i = 1; i <= 360 && w.state === 'reload'; i++) {
+    g.update(1 / 60);
+    camera.updateMatrixWorld(true);
+    const e = pos(arm.fo).project(camera);
+    if (i >= 225 && i <= 235 && Math.max(Math.abs(e.x), Math.abs(e.y), Math.abs(e.z)) < 1) visible++;
+    peak = Math.max(peak, Math.abs(arm.fo.position.length() / rest - 1));
+    assert(pos(arm.end).distanceTo(pos(arm.hand)) < 0.0001, 'RPK detached wrist');
+    for (const vertex of arm.sleeve) {
+      const p = vertex.arm.clone().applyMatrix4(arm.up.matrixWorld);
+      if (vertex.weight) p.lerp(vertex.shoulder.clone().applyMatrix4(arm.up.parent.matrixWorld), vertex.weight);
+      p.applyMatrix4(camera.matrixWorldInverse);
+      edge = Math.max(edge, Math.min(p.x - p.z / camera.projectionMatrix.elements[0],
+        p.y - p.z / camera.projectionMatrix.elements[5]));
+    }
+  }
+  assert(visible >= 5 && Number.isFinite(edge) && camera.fov > 69.9 && w.state !== 'reload', 'missed the 21:9 return');
+  assert(edge < 0 && peak < 0.10, 'RPK upper sleeve opened or stretched ' + peak);
+  console.log('RPK 21:9', underbarrel || 'plain', 'max upper arm error', (peak * 100).toFixed(2) + '%');
+}
