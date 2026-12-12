@@ -5,6 +5,7 @@ import { FPArms, FP_K, FP_TUNE } from './FPRig.js';
 import { alignCarry, poseCarryFingers } from './CarryPose.js';
 import { alignContact } from './ContactPose.js';
 import { fitLongGrip, fitM24Grip, openLongThumb, prepareLongTransfer } from './LongGrip.js';
+import { fitSMGGrip, prepareSMGTransfer, returnToVerticalGrip } from './SMGGrip.js';
 import { fitSleeves } from './FPSleeves.js';
 import { applyShellGrip } from './ShellPose.js';
 import { composeDelta } from './FPAnims.js';
@@ -330,6 +331,7 @@ export class ViewModel {
     if (tune.gunTint) gun.traverse((o) => { if (o.isMesh && !o.material.userData.vmTinted) { o.material.userData.vmTinted = true; o.material.color.multiplyScalar(tune.gunTint); } });
 
     const rig = { root, gun, weapon, pose, poseKey, sidearm, scale, kind: pose.kind, stats: s, tune };
+    rig.smgGrip = !!fp && (modelKey === 'mp5a5' || modelKey === 'vss');
     rig.magazine = find(gun, 'Magazine');
     rig.spare = find(gun, 'SpareMagazine');
     if (rig.spare) rig.spare.visible = false;
@@ -413,7 +415,11 @@ export class ViewModel {
     } else if (att.underbarrel === 'vgrip' && !authoredForegrip) {
       const vg = GunModels.vgrip(); vg.scale.setScalar(attScale); vg.position.set(support.x, under + 0.004, support.z + 0.02); gun.add(vg);
     } else if (att.underbarrel === 'agrip') {
-      const ag = GunModels.agrip(); ag.scale.setScalar(attScale); ag.position.set(support.x, under + 0.004, support.z + 0.04); gun.add(ag);
+      const ag = GunModels.agrip(); ag.scale.setScalar(attScale);
+      // Centre the short mesh beneath the fitted palm, clear of the moving prop.
+      if (rig.smgGrip) ag.position.set(0, under + 0.01, support.z - 0.05);
+      else ag.position.set(support.x, under + 0.004, support.z + 0.04);
+      gun.add(ag);
     } else if (att.underbarrel === 'bipod') {
       const bz = support.z - 0.16 * attScale;
       const bp = GunModels.bipod(); bp.scale.setScalar(attScale); bp.position.set(0, undersideAt(gun, root, bz, 0.05) - 0.012, bz); gun.add(bp);
@@ -466,6 +472,7 @@ export class ViewModel {
       // Skinned arms posed onto this exact gun offline (contact-solved); the support arm is IK-driven.
       rig.fp = new FPArms(fp, att.underbarrel === 'vgrip' && fp.vgripMount ? 'grip_vgrip' : null, tune.shoulderOffset);
       if (modelKey === 'ak47') fitLongGrip(rig.fp, att);
+      else if (rig.smgGrip) fitSMGGrip(rig, att);
       else if (modelKey === 'm24') fitM24Grip(rig.fp);
       rig.vgripCarry = modelKey === 'm4a1' && rig.fp.variant === 'grip_vgrip';
       rig.fp.object.traverse((o) => { if (o.isMesh) o.material.envMapIntensity = 0.9; });
@@ -967,7 +974,9 @@ export class ViewModel {
       // Start the drop before the close-up glove reaches the lower edge.
       // Taper the extra motion back to zero as the regular arc catches up.
       const lead = tpl ? 0.2 * phase(t, [0.15, 0.4]) * (1 - t) ** 2 : 0;
-      const k = t * t + lead;
+      // These gloves are already low during the close-up. Start gently so
+      // a cancelled animation can finish leaving the frame over several ticks.
+      const k = tpl && rig.smgGrip ? t ** 3 * (0.5 + 0.5 * t) : t * t + lead;
       pos.y -= 0.3 * k; pos.x += 0.05 * k; pos.z += 0.04 * k;
       rot.x -= 0.75 * k; rot.z += 0.4 * k; rot.y += 0.15 * k;
     }
@@ -1130,7 +1139,9 @@ export class ViewModel {
       else {
         const weight = 1 - (pose?.fade ?? 0);
         poseCarryFingers(rig, (fl?.hold ?? 0) * weight, (fl?.contact ?? 0) * weight);
-        if (s.model === 'ak47' && fl?.hold > 0 && fl.hold < 1 && !fl.contact) openLongThumb(rig.fp, fl.hold, weight);
+        if ((s.model === 'ak47' || rig.smgGrip) && fl?.hold > 0 && fl.hold < 1 && !fl.contact) {
+          openLongThumb(rig.fp, fl.hold, weight);
+        }
       }
       fitSleeves(rig.fp, this.viewCam);
     }
@@ -1211,11 +1222,13 @@ export class ViewModel {
     }
     // Start turning the wrist before making contact and uncurl over the full
     // return, independent of the clip's much shorter positional handoff.
-    R.h.hold = phase(progress, [0, 0.105]) * (1 - phase(progress, [0.625, 0.80]));
-    if (rig.stats.model === 'ak47' && R.h.hold < 1) {
+    const grasp = rig.smgGrip ? 0.118 : 0.105;
+    R.h.hold = phase(progress, [0, grasp]) * (1 - phase(progress, [0.625, 0.80]));
+    if ((rig.stats.model === 'ak47' || rig.smgGrip) && R.h.hold < 1) {
       // The template reaches this mesh before the wrist finishes turning.
       R.h.w = R.h.hold;
-      prepareLongTransfer(rig, p, q, R.h.hold);
+      if (rig.smgGrip) prepareSMGTransfer(rig, p, q, R.h.hold);
+      else prepareLongTransfer(rig, p, q, R.h.hold);
     }
     alignCarry(rig, p, q, magRoot, R.m.q, R.h.w, R.h.hold);
     rig.magazine.position.copy(magRoot).applyMatrix4(parInv);
@@ -1291,7 +1304,9 @@ export class ViewModel {
     const tplU = act ? Math.min(u * TPL_SEAT / SEAT_E, TPL_SEAT) : u;
     const { p, q, h } = this._tplReload(rig, A, tplU);
     // Carrying a magazine: fingers close round it (template weight 1 = at the magazine well / pouch).
-    const carry = h.w;
+    // Fitted SMG grips blend directly between the two finger poses. Extra
+    // damped curl would persist after the palm has returned to its support.
+    const carry = rig.smgGrip ? 0 : h.w;
     const curl = (rig.vgripCarry ? 0.08 : 0.35) * carry;
     const thumb = (rig.vgripCarry ? 0.15 : 0.3) * carry;
     this._fingerL = { curl, thumb, hold: h.hold };
@@ -1301,6 +1316,7 @@ export class ViewModel {
       const ph = BOLT_PHASE[act];
       const reach = phase(u, ph.reach), pull = phase(u, ph.pull), snap = phase(u, ph.snap), back = phase(u, ph.back);
       if (reach > 0) contact = alignContact(rig, p, q, reach, pull, back, act === 'rack' && ch ? travel : 0, this.reloading?.fade);
+      if (contact && back && rig.stats.id === 'mp5' && rig.fp.variant) returnToVerticalGrip(rig, p, back);
       if (reach > 0 && !contact) {
         // Both reaches start at SEAT_E. The clip is already held on TPL_SEAT, so p is the
         // seated palm pose without sampling and applying the clip twice more.

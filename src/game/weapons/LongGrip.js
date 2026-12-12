@@ -55,7 +55,7 @@ function setJoint(joint, parent, orientation) {
   return orientation;
 }
 
-function poseHand(fp, side, { wrist, curl, thumb }) {
+export function poseHand(fp, side, { wrist, curl, thumb }) {
   const ik = fp.ik[side], fingers = fp.fingers[side];
   const left = side === 'L', sign = left ? 1 : -1;
   const basis = left && !fp.variant
