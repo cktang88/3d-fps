@@ -1001,6 +1001,7 @@ export class Character {
     this.magsDropped = [];
     this.handRelPos = new THREE.Vector3(); this.handRelQ = new THREE.Quaternion(); // gun relative to palm
     this._lodAcc = 0;
+    this._strideWarp = 0;
     this._animated = false;
     this._hbFrame = -1;
     this._hb = null;
@@ -1155,6 +1156,7 @@ export class Character {
     this.pivot.quaternion.identity();
     this.model.position.set(0, this.tpl.yOffset, 0);
     this._lodAcc = 1; // first update after spawn always samples a pose
+    this._strideWarp = 0;
     this._resetWeaponParent();
   }
 
@@ -1258,6 +1260,12 @@ export class Character {
       // of playing the run backwards (moonwalk).
       const runTarget = sp > 2.15 + (this.runMode ? -0.25 : 0.25) && relF < (this.runMode ? 125 : 105) * DEG;
       this.runMode = runTarget;
+      // The forward run stays active through a wide strafe. Never flip its
+      // playback while waiting to switch to the dedicated backpedal cycle.
+      if (!this.player && runTarget && this.backward) {
+        this.backward = false;
+        targetBody = moveYaw - Math.PI + stance;
+      }
       if (!this.runMode) {
         this.backward = false;
         targetBody = sp > 0.25 ? aimYaw + this.stanceYaw * 0.35 : this._idleBodyYaw(aimYaw + stance);
@@ -1275,7 +1283,14 @@ export class Character {
             if (this._alBack ? dF + 25 * DEG < dB : dB + 25 * DEG < dF) this._alBack = !this._alBack;
           }
           const al = this._alBack ? wrapPi(rel - Math.PI) : rel;
-          targetBody += clamp(al, -85 * DEG, 85 * DEG) * clamp((sp - 1.2) / 0.5, 0, 1);
+          const jogBlend = clamp((sp - 1.2) / 0.5, 0, 1);
+          // Fade out the idle hip bias as the feet line up with the jog.
+          let alignment = clamp(al, -85 * DEG, 85 * DEG);
+          if (!this.player && sp > 1.6) {
+            const square = clamp(al, -90 * DEG, 90 * DEG) - this.stanceYaw * 0.35;
+            alignment += (square - alignment) * smoothstep(clamp((sp - 1.6) / 0.1, 0, 1));
+          }
+          targetBody += alignment * jogBlend;
         }
       }
     }
@@ -1504,7 +1519,19 @@ export class Character {
     }
     if (wsum > 1e-3 && bot.groundContact !== false) {
       stride /= wsum;
-      this.gaitPhase += (travel / Math.max(0.3, stride)) * (this.backward ? -1 : 1);
+      const advance = travel / Math.max(0.3, stride);
+      if (!this.player && this.mocapActions.length) {
+        // Short backpedal and sideways clips cannot keep scaling up with
+        // travel speed. One cycle contains two footfalls.
+        const fast = this._moves.run?.F?.target ?? 0;
+        const rate = 2.1 + 0.3 * fast;
+        const phase = this.gaitPhase - this._strideWarp + Math.min(advance, dt * rate);
+        // A sprint lengthens the flight phase. Pass through the two foot
+        // plants at the original travel speed so the boots keep their grip.
+        const stretch = fast * clamp(sp / (rate * stride) - 1, 0, 0.65);
+        this._strideWarp = stretch ? stretch * Math.sin(4 * Math.PI * (phase - 0.14)) / (4 * Math.PI) : 0;
+        this.gaitPhase = phase + this._strideWarp;
+      } else this.gaitPhase += advance * (this.backward ? -1 : 1);
       this.gaitPhase -= Math.floor(this.gaitPhase);
     }
     // Weights glide toward their targets (no frame-to-frame pops), then renormalise the layer to 1.
@@ -1613,7 +1640,7 @@ export class Character {
     if (cw > 0.01) this._crouchLegs(cw);
     // Foot locking: planted feet stay put in the world (no skating), follow stairs/slopes, and re-step
     // when the body turns in place. Only while near the camera and in contact with the ground.
-    this._footLock(bot, slideWeight, walk + cw);
+    this._footLock(bot, slideWeight, walk + cw, runBlend);
     if (run > 0.001 && this._footLockOn && b.hips?.parent) {
       // The fast run's planted soles sit 26 and 13 mm high at the two support
       // phases. Settle vertically after IK so the lock timing and stride stay intact.
@@ -2018,7 +2045,7 @@ export class Character {
    * pelvis when a foot needs to reach lower. Standing still, a foot whose lock drifted too far from where
    * the pose wants it (turning in place, small shuffles) takes a procedural step instead of skating.
    */
-  _footLock(bot, slideWeight, walkWeight) {
+  _footLock(bot, slideWeight, walkWeight, runWeight) {
     const b = this.bones, FL = this._fl;
     const dt = Math.min(0.1, Math.max(1e-3, this._animDt || 1 / 60));
     const cam = bot.game?.renderer?.camera;
@@ -2239,6 +2266,12 @@ export class Character {
         f.tipLift = clamp(lift, f.tipLift - 0.45 * dt, f.tipLift + 0.85 * dt);
         fin.y += f.tipLift;
       } else f.tipLift = 0;
+      // The running boot pivots onto the rounded toe. At the steepest
+      // toe-off the visible sole still reaches 30 mm below the tip joint.
+      if (tip && runWeight > 0 && !surface) {
+        const tipY = fin.y - f.gy + tip.matrixWorld.elements[13] - foot.matrixWorld.elements[13];
+        fin.y += Math.max(0, 0.03 - tipY) * runWeight;
+      }
       if (!surface && jumpWeight > 0.01) {
         fin.y = Math.max(fin.y, f.gyT + soleHeight(foot, tip));
       }

@@ -551,3 +551,29 @@ assert(jog.tilt < run.tilt && run.tilt < 17 && sprint.tilt > 17 && sprint.tilt <
 assert(Math.abs(botPosture(2.65).tilt - botPosture(2.3).tilt) < 5, 'jog-to-run tilt discontinuity');
 const low = botPosture(0, 1), sneak = botPosture(1.4, 1);
 assert(low.tilt < 33 && sneak.height - low.height < 0.15, 'crouch rose too far on the first step');
+
+// Count complete cycles instead of assuming that foot speed is constant
+// during the flight and support parts of a sprint.
+function botCadence(x, z, yaw = 0) {
+  const ch = tpl.instance(0);
+  const bot = { alive: true, position: V(), velocity: V().set(x, 0, z), yaw: 0, pitch: 0, crouch: 0 };
+  ch.stanceYaw = -0.42;
+  ch.gaitPhase = 0.2;
+  ch.onSpawn(bot);
+  let cycles = 0;
+  for (let i = 0; i < 240; i++) {
+    bot.yaw = yaw * Math.min(1, i / 60);
+    bot.position.addScaledVector(bot.velocity, 1 / 60);
+    const phase = ch.gaitPhase;
+    ch.update(1 / 60, bot);
+    const advance = (ch.gaitPhase - phase + 1) % 1;
+    assert(advance < 0.1, 'gait reversed or jumped during a steady run');
+    if (i >= 60) cycles += advance;
+  }
+  return 2 * cycles / 3;
+}
+
+const retreat = botCadence(0, 3.2), dash = botCadence(0, -6.8);
+assert(retreat > 3 && retreat <= 4.3 && dash > retreat && dash < 5, 'bot step frequency');
+assert(Math.abs(botCadence(1.7, 0) - botCadence(-1.7, 0)) < 0.05, 'unequal lateral cadence');
+assert(botCadence(0, -3.8, 120 * Math.PI / 180) < 4.5, 'run-to-backpedal crossover');
