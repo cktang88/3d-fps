@@ -734,6 +734,8 @@ export class Game {
       this.nav.update(dt);
       this.ballistics.update(dt);
       this._updateGrenades(dt);
+      // Refresh the ring and HUD after movement and eliminations. Match.update already credited this tick.
+      if (this.mode.control && this.match.state === 'live') this.match.updateControl(0);
       this.uavTime = Math.max(0, this.uavTime - dt);
     }
     this.physics.step(dt);
