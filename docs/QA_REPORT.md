@@ -14,17 +14,49 @@ runner in [tools/README.md](../tools/README.md). Run one timing job at a time on
 
 | Priority | Next check | Evidence or completion criterion |
 | --- | --- | --- |
-| 1 | Reproduce the freeze on hardware | Save the in-game report and run `perf_first_use_medium.json` and `perf_first_use_gpu_medium.json` on integrated and discrete GPUs. Include first zoom, sprint, sleep and tab return. The [paced software Range checks](PERF.md#locating-the-range-delay) still had gaps of 1.32 and 1.80 s after update four. Separate slow presentation from a dropped callback or blocked main thread. The reported permanent freeze remains unconfirmed. |
-| 2 | Check wrist motion at gameplay resolution | The MP5 angled laser pose still creases on ticks 74–75. Verify the faster animation as well as the standard timing in Chromium and check the M24 cuff against the [verified poses](FP_FRAMING.md#wrist-and-cuff-follow-up). |
-| 3 | Reduce remaining contact on the bridge and upstairs | At seed 2029, x = 33.875, yaw π + 0.04, delay 1.1 s, sidestep +x for 0.62 m at 1.46 s. At 240 Hz the overlap reaches 56 mm with a one-tick spike to 18.98 m/s. Check short stops for delayed yielding. For seed 4533 upstairs at 60 Hz, forward on frames 0–42 and right on 31–39 still overlap by 6 mm for two ticks. Preserve the 70 [patrol controls](PERF.md#turning-back-in-the-office). |
-| 4 | Check angled movement across narrow gaps and drops | [Angled approaches](PERF.md#floor-and-step-contact-during-long-frames) at yaw −0.07 or +0.18 radians still produced 99 over-height crossings. Preserve 624 legal crossings, 186 maximum-height controls and 1,098 stacked-crate results. Reduce the 151 mm peak camera change at 30 Hz on the legal pallet. |
-| 5 | Help a team return to the Control point after losing contact | Test whether crowding delays the first returning bot on new mirrored seeds. Track failure to enter (41515, team 0 west) separately from late returns (43358, team 1 west). An earlier sprint trial reduced contested play from 25.65% to 19.62% across four matches. In a separate trial over 16 held-out seeds with both west assignments, preferring nearby destinations inside the point increased margins over 35 from 3/32 to 5/32 and reduced contested time from 24.45% to 23.64%. |
-| 6 | Separate texture, foreground and world costs | Repeat [first-use checks](PERF.md#locating-the-range-delay) at the first respawn, after preset changes, rapid edits, immediate Play and returns from shade. Check the active model as it enters view on updates 2–4. Keep the gallery canvas upload. The alternative matched all 11 mip levels but blocked JavaScript for 130 ms on readback. Record p95, p99, menu load and activation separately. |
-| 7 | Verify controls and recovery across browsers | Repeat the one-time Low retry in Firefox and Safari with both normal and blocked storage. Verify pointer input, local diagnostic downloads and focus changes. Chromium preserved settings after a forced graphics loss but fell back to ordinary pointer lock. |
-| 8 | Check readability and controls in actual mobile browsers | The ten-size HUD regression covers scoreboards and the zoom readout. Verify rotated safe areas and pause/resume with the browser bars open. At very small sizes some secondary stats are intentionally hidden. |
-| 9 | Check motion during camera turns on Low and Medium | On a lower-end GPU, compare rapid pans and strafing past moving opponents with the scope refreshed every frame. Record frame times. Turn 180° toward a moving bot at 20–35 m. Check the first two frames at both edges of a 32∶9 view at 120°, including sprint. At 10 m and 60 Hz, compare the first four frames of walking and running to a continuously visible bot. A flat-ground model test found up to 50 mm and 75 mm of first-frame sole-height error respectively. An offscreen leg solve corrected the first four frames but changed a collision in the Control replay. Test visual interpolation separately from simulation, including stairs and ledges. Preserve hand contact and shadow alignment. On tall screens, check the wrist at extreme pitch. |
-| 10 | Verify AO costs on physical GPUs | Use the [paired replay](PERF.md#paired-first-use-measurements) for GPU pass costs and repeat enough times for p95 and p99 waits. Discard disjoint and hidden samples. Separately run `perf_ao_output.json` at desktop resolution and exercise the first transparent writer after Low → High. Compare peak and settled allocations at fixed internal dimensions. See the [software checks](PERF.md#ambient-occlusion-buffers). |
-| 11 | Investigate a delayed prone exit on test floors | After landing, try going prone and then crouching on 20×1×20 and 7×1×20 half-extent boxes. A temporary floor overlap appeared intermittently with and without lean. A repeat on the 20 m fixture with a half-second pause in prone passed. Check input timing and whether it occurs on Depot before changing the movement controller. |
+| 1 | Identify the original match exception | If the panel returns in ordinary play, record the first stage and stack under **Error details**, the mode and whether Retry preserved play. Reproduce that exact path. [Injected failures](PERF.md#match-interruptions) explain possible loops but the original stack is still unknown. |
+| 2 | Reproduce the freeze on hardware | Compare [P10 and the slowest tenth](PERF.md#live-frame-pacing) at matched settings before and after zooming.  Save the in-game report and run `perf_first_use_medium.json` and `perf_first_use_gpu_medium.json` on integrated and discrete GPUs. Include first zoom, sprint, sleep and tab return. The [paced software Range checks](PERF.md#locating-the-range-delay) still had gaps of 1.32 and 1.80 s after update four. Separate slow presentation from a dropped callback or blocked main thread. The reported permanent freeze remains unconfirmed. |
+| 3 | Check wrist motion at gameplay resolution | The MP5 angled laser pose still creases on ticks 74–75. Verify the faster animation as well as the standard timing in Chromium and check the M24 cuff against the [verified poses](FP_FRAMING.md#wrist-and-cuff-follow-up). |
+| 4 | Reduce remaining contact on the bridge and upstairs | At seed 2029, x = 33.875, yaw π + 0.04, delay 1.1 s, sidestep +x for 0.62 m at 1.46 s. At 240 Hz the overlap reaches 56 mm with a one-tick spike to 18.98 m/s. Check short stops for delayed yielding. For seed 4533 upstairs at 60 Hz, forward on frames 0–42 and right on 31–39 still overlap by 6 mm for two ticks. Preserve the 70 [patrol controls](PERF.md#turning-back-in-the-office). |
+| 5 | Check angled movement across narrow gaps and drops | [Angled approaches](PERF.md#floor-and-step-contact-during-long-frames) at yaw −0.07 or +0.18 radians still produced 99 over-height crossings. Preserve 624 legal crossings, 186 maximum-height controls and 1,098 stacked-crate results. Reduce the 151 mm peak camera change at 30 Hz on the legal pallet. |
+| 6 | Help a team return to the Control point after losing contact | Test whether crowding delays the first returning bot on new mirrored seeds. Track failure to enter (41515, team 0 west) separately from late returns (43358, team 1 west). An earlier sprint trial reduced contested play from 25.65% to 19.62% across four matches. In a separate trial over 16 held-out seeds with both west assignments, preferring nearby destinations inside the point increased margins over 35 from 3/32 to 5/32 and reduced contested time from 24.45% to 23.64%. |
+| 7 | Separate texture, foreground and world costs | Repeat [first-use checks](PERF.md#locating-the-range-delay) at the first respawn, after preset changes, rapid edits, immediate Play and returns from shade. Check the active model as it enters view on updates 2–4. Keep the gallery canvas upload. The alternative matched all 11 mip levels but blocked JavaScript for 130 ms on readback. Record p95, p99, menu load and activation separately. |
+| 8 | Verify controls and recovery across browsers | Repeat the one-time Low retry in Firefox and Safari with both normal and blocked storage. Verify pointer input, local diagnostic downloads and focus changes. Chromium preserved settings after a forced graphics loss but fell back to ordinary pointer lock. |
+| 9 | Check readability and controls in actual mobile browsers | The ten-size HUD regression covers scoreboards and the zoom readout. Verify rotated safe areas and pause/resume with the browser bars open. At very small sizes some secondary stats are intentionally hidden. |
+| 10 | Check motion during camera turns on Low and Medium | On a lower-end GPU, compare rapid pans and strafing past moving opponents with the scope refreshed every frame. Record frame times. Turn 180° toward a moving bot at 20–35 m. Check the first two frames at both edges of a 32∶9 view at 120°, including sprint. At 10 m and 60 Hz, compare the first four frames of walking and running to a continuously visible bot. A flat-ground model test found up to 50 mm and 75 mm of first-frame sole-height error respectively. An offscreen leg solve corrected the first four frames but changed a collision in the Control replay. Test visual interpolation separately from simulation, including stairs and ledges. Preserve hand contact and shadow alignment. On tall screens, check the wrist at extreme pitch. |
+| 11 | Verify AO costs on physical GPUs | Use the [paired replay](PERF.md#paired-first-use-measurements) for GPU pass costs and repeat enough times for p95 and p99 waits. Discard disjoint and hidden samples. Separately run `perf_ao_output.json` at desktop resolution and exercise the first transparent writer after Low → High. Compare peak and settled allocations at fixed internal dimensions. See the [software checks](PERF.md#ambient-occlusion-buffers). |
+| 12 | Investigate a delayed prone exit on test floors | After landing, try going prone and then crouching on 20×1×20 and 7×1×20 half-extent boxes. A temporary floor overlap appeared intermittently with and without lean. A repeat on the 20 m fixture with a half-second pause in prone passed. Check input timing and whether it occurs on Depot before changing the movement controller. |
+
+### Zoom comparison
+
+These 1280×720 captures use the same position and camera direction in Depot on Medium.
+Compare the striped doorway in the glass with the crane outside it. The first three
+views keep the surrounding scene at 1×. The original 3.5× view keeps its 1.3×
+peripheral framing. Open each image for the full-resolution frame.
+
+| 1.5× | 2× |
+| --- | --- |
+| [![Depot at 1.5×](gameplay/lens-15.webp)](gameplay/lens-15.webp) | [![Depot at 2×](gameplay/lens-20.webp)](gameplay/lens-20.webp) |
+| **2.5×** | **3.5×** |
+| [![Depot at 2.5×](gameplay/lens-25.webp)](gameplay/lens-25.webp) | [![Depot at 3.5×](gameplay/lens-35.webp)](gameplay/lens-35.webp) |
+
+The old mouse gain used only the background projection. At a 1× ADS setting,
+switching to 3.5× divides the camera turn by 3.5. This keeps small movements
+near the centre consistent in screen pixels. The transition follows the same smooth
+curve as the lens image. The turn uses the current mouse sample directly.
+[ioquake3's zoom control](https://github.com/ioquake/ioq3/blob/master/code/cgame/cg_view.c#L542-L545)
+is an example of scaling turns with camera FOV. Ironline also measures the
+separate lens projection, including the parent mesh scale. Browser input requests
+[raw movement](https://developer.mozilla.org/en-US/docs/Web/API/Element/requestPointerLock)
+when available.
+
+Run `node tools/qa/lens_aim_motion.mjs` for both axes at 30, 60, 120 and 144 Hz.
+`node --test tools/qa/compact_optics.test.mjs` checks the projected lens, centre
+visibility, reticle alignment during movement and rig reuse across 27 new
+combinations and seven returns to 3.5×. The half-rate tests in
+`tools/perf/hidden_view.test.mjs` check that a sideways step still corrects
+the turn, and a larger turn refreshes the image. Reusing colour for one frame
+cannot reveal new geometry behind a nearby occluder.
 
 ### Checked on this revision
 

@@ -58,6 +58,10 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   by bots uses images up to 256 px on Low and 512 px on automatic Medium. Selecting a model restores
   its original detail for the rest of the session. When Settings shows the texture resolution notice,
   reload after the match to apply the new texture sizes. Reloading ends the current match.
+- **Settings → Video** shows P10 FPS for the last 600 live frames. **Save report** includes
+  the average time spent in each game stage during the slowest 10% of those frames.
+- If **Game interrupted** appears, expand **Error details** to see the first failed frame,
+  stage and stack trace. **Retry** attempts to preserve the match. Reloading ends it.
 - If the game stops responding, open **Settings → Video → Save report** after recovery or reload.
   The download contains local frame timings. A separate worker tries to save one snapshot of a 5-second
   interruption in the browser, including the last active phase. A browser-wide stall can prevent recording.
@@ -97,9 +101,13 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   drift profiles that move your real aim; nothing returns during a string, so you pull down. A single tap settles back
   to the point of aim, longer strings only partly. Spread bloom, stance and movement modifiers, bipod bracing.
   Bots use the same recoil and control it according to difficulty.
-- **Gunsmith** (menu, or T while dead): optics (iron sights, red dot, holographic, 3.5x picture-in-picture combat
-  scope, 8x sniper scope with 4x/8x zoom, glint and hold-breath), muzzle (suppressor, compensator, flash hider, brake),
-  long/short barrel, vertical/angled grip, bipod, extended/fast mags and tac laser. The performance panel compares
+- **Gunsmith** is available from the menu or with T while dead. All nine primaries support
+  [1.5×, 2× and 2.5× lens views](docs/QA_REPORT.md#zoom-comparison) with 1× peripheral vision.
+  The existing 3.5× and variable 4×/8× options remain available on compatible loadouts.
+  Other slots include iron sights, red dots, holographic sights, muzzle and barrel options,
+  grips, bipods and a laser. The variable scope supports hold-breath and glint.
+  Extended magazines add 20% to both reload times. Fast magazines reduce them by 25%.
+  The performance panel compares partial and empty reloads, aimed spread,
   ideal body hits and time to kill at 8, 25 and 50 m in the default fire mode. It includes burst pauses and
   assumes every shot lands. The range gives you a place to try the same setup against moving targets.
 - **First-person presentation**: per-weapon rigs (gloved arms skinned to each gun, built offline in Blender, see
@@ -167,7 +175,9 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
 ## Settings
 
 - **Mouse** sensitivity ranges from 0.2 to 24, with a separate 0.3–4× zoom multiplier.
-  New profiles start at 3.2. Existing profiles keep their settings. Invert Y, toggle ADS and hold to crouch are optional.
+  At a 1× multiplier, a small mouse movement covers the same distance near the centre
+  of the screen at every lens magnification. New profiles start at 3.2. Existing profiles
+  keep their settings. Invert Y, toggle ADS and hold to crouch are optional.
 - **Video**: field of view (70–120, default 100), viewmodel FOV, quality (Auto / Low / Medium / High / Ultra), upscaling
   (Off / FSR Quality / Balanced / Performance / Dynamic), sharpness (RCAS with FSR, CAS without), render-resolution
   readout, render scale (upscaling off), show FPS, dynamic resolution, adaptive quality, reduce camera motion,

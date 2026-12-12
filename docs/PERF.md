@@ -1,6 +1,81 @@
 # Performance (draw calls, triangles, load)
 
-Owner: perf engineering. Budget at the default **High** quality, typical view, 960x540, including shadows:
+## Live frame pacing
+
+In **Settings → Video**, P10 FPS is the FPS at the boundary of the slowest
+10% of completed live frame intervals. The game keeps up to 600 intervals in
+a ring and sorts a copy on demand. It starts reporting at ten samples. Pauses,
+failed frames, hidden tabs, benchmarks and QA fast-forward are excluded.
+The match average and peak still span the whole match.
+
+**Save report** includes `pacing.p10Fps`, `pacing.p90Ms` and `pacing.slowest10`.
+The last object reports throughput over the full slowest tenth, computed as
+1,000 divided by the mean interval in milliseconds. Its update stages, render
+submission and callback gap all refer to those same frames. The gap includes
+browser scheduling and waiting for presentation. It cannot isolate GPU time.
+
+### Depot replay
+
+Run `node tools/perf/actor_matrices.mjs --low --pacing` to time 1,200 updates
+after 900 warm-up ticks at 60 Hz. The Control fixture uses 15 bots, actor
+matrix traversals and a moving player with zoom transitions. It skips WebGL,
+HUD drawing, sound and most effects. Use `--verify` in a separate run to
+compare poses against forced matrix traversals. That extra work changes timings.
+
+In a paired comparison of the bot changes in `bff7b49`, the rest of the game
+was held at `c2a5984`. The two versions ran in alternating order (AB, BA, BA,
+AB) on this shared Linux host. Each value below is the median of four runs.
+
+| CPU update metric | Previous bot code | Revised bot code |
+| --- | ---: | ---: |
+| Median | 1.64 ms | 1.67 ms |
+| 90th percentile | 2.50 ms | 2.38 ms |
+| Mean of the slowest 120 updates | 6.99 ms | 6.40 ms |
+| Animation track evaluations per 1,200 ticks | 668,324 | 611,354 |
+
+The animation mixer now drops bot fades below 10⁻⁷ and skips exact duplicate
+quaternion restores. The simulation finished 13–1 in both versions. Shared-host
+timings varied considerably. Hardware FPS and GPU time remain unmeasured.
+
+With `--medium --pacing`, a matched run with the scheduling change disabled
+produced 56 simultaneous zoom and lighting draws. The revised schedule produced
+11, with 311 zoom draws in both runs and 139 versus 138 lighting faces within
+the fixed window. A separate sustained-zoom check over 2,101 updates kept
+1,041 zoom draws and 244 faces while moving all 238 overlapping faces off the
+zoom frames. Immediate lens refreshes during transitions can still coincide.
+Normal software rendering turns the lighting probe off. Particle culling
+separately checks each active camera, with regressions for stretched sparks,
+atlas warm-up and buffer uploads after skipped draws.
+
+## Match interruptions
+
+Three consecutive exceptions in the animation callback open **Game interrupted**.
+The first failed stage and stack are visible in **Error details**, even when a
+different error occurs during cleanup or resume. The stack stays local. The
+separate WebGL context-loss and startup-timeout screens still require a reload.
+
+One Chromium run of 4,920 updates with 502 shots and another of 3,600 updates
+with 398 shots, active audio and intermittent rendering completed without an
+exception. They did not reproduce the original player report.
+
+Controlled reproductions found several ways the old loop could persist.
+
+* A non-finite pointer sample contaminated the camera. Web Audio then rejected
+  its orientation on every update, including a zero-time resume. Invalid input
+  is now rejected at collection. A test bypassing that filter forced an invalid
+  pitch. Retry restored the same live match, ammo and shot count for the next
+  20 frames in Chromium with simulated pointer lock.
+* Removing an ammo indicator or disabling the refill animation could throw on
+  each HUD update. Both cases now complete without exceptions.
+* An exception partway through a timed event or contact could dispatch it again.
+  The event is now retired, the original exception remains observable and
+  pending range scores can settle.
+
+Run `node --test tools/perf/frame_{events,recovery}.test.mjs tools/qa/{hud_feedback.test,pointer_motion}.mjs` in Bash to check these paths.
+
+## Performance budgets
+
+The default **High** preset targets these limits in a typical 960×540 view, including shadows.
 
 | metric | budget |
 |---|---|
@@ -2278,7 +2353,7 @@ contact became damaging when the steady control was harmless.
   These samples use a different scenario from the opening turn replay.
 * In `node tools/perf/actor_matrices.mjs --low --verify`, 900 warm-up
   ticks preceded 1,200 measured ticks at 60 Hz. Three evaluates every
-  track with a positive action weight. Bot lower-body and aim fades now end
+  track with a positive action weight. In this earlier run, bot lower-body and aim fades ended
   below 10⁻²⁰ without stopping or restarting the actions. This reduced
   track evaluations from 902,340 to 773,586 (14.27%). The crouch
   regression checks immediate reactivation. In a separate comparison over 2,100 updates the largest
