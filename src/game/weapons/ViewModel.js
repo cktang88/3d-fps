@@ -1493,7 +1493,7 @@ export class ViewModel {
     const fade = this.reloading?.fade;
     if (fade) {
       if (!arm?.unwind) p.lerp(home, fade);
-      if (this.reloading.highExit) {
+      if (this.reloading.highExit && !arm?.unwind) {
         // Pass outside the prop and rejoin from below, as on the full return.
         const h = 1 - fade, arc = 4 * fade * h;
         const mm = 0.001 * (0.58 + 0.42 * smoothstep(this.reloading.highExit)) / rig.scale;

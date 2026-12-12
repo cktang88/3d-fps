@@ -70,7 +70,9 @@ export function alignContact(rig, p, q, reach, pull, back, travel, fade = 0) {
     target.copy(pose.offset);
     target.x -= 8 * (1 - pull) * mm;
   }
-  const unwind = back > 0 && rig.stats.id === 'rpk' && !rig.fp.variant;
+  // A switch can freeze the hand at the end of its stroke just before the
+  // return starts. Leave that hold on the same arc as the following frame.
+  const unwind = (back > 0 || (fade > 0 && pull === 1)) && rig.stats.id === 'rpk' && !rig.fp.variant;
   // Advance the complete return curve. A straight blend cuts through the model.
   if (unwind) back += (1 - back) * fade;
   p.lerp(target, reach).lerp(rig.fp.homeL.p, back);

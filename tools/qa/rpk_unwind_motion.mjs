@@ -30,8 +30,11 @@ function sample(rig) {
   return { twist, palm: hand.getWorldQuaternion(new Quaternion()) };
 }
 
-const cases = [60, 240].flatMap(hz => [0, 0.75, 0.765, 0.82].map(cancel => ({ hz, cancel })));
-cases.push({ hz: 60, cancel: 0.765, laser: 'laser' });
+// At 60 Hz, 0.745 lands on the last held frame. Check both sides of the
+// transition because a switch can freeze the hold or advance the return.
+const contacts = [0.745, 0.765];
+const cases = [60, 240].flatMap(hz => [0, 0.745, 0.75, 0.765, 0.82].map(cancel => ({ hz, cancel })));
+for (const cancel of contacts) cases.push({ hz: 60, cancel, laser: 'laser' });
 for (const { hz, cancel, laser } of cases) {
   const primary = g.inventory[0];
   primary.setLoadout({ ...primary.loadout, laser });
@@ -53,7 +56,7 @@ for (const { hz, cancel, laser } of cases) {
     assert.equal(g.slot, 0);
     const current = sample(rig);
     // A straight blend can keep the wrist attached but bury the glove.
-    if (cancel === 0.765 && hz === 60) {
+    if (hz === 60 && contacts.includes(cancel)) {
       overlap = Math.max(overlap, measureGlove(rig, surface(rig), ['L']).overlap);
     }
     peak = Math.max(peak, current.twist);
