@@ -47,8 +47,9 @@ for (let i = 0; i < lens.geometry.attributes.position.count; i++) {
   lens.getVertexPosition(i, p).applyMatrix4(lens.matrixWorld).project(camera);
   assert(Math.abs(p.x) < 1 && Math.abs(p.y) < 1, 'glass was cropped');
 }
-key('KeyD', true);
-for (let frame = 0; frame < 90; frame++) {
+for (let frame = 0; frame < 180; frame++) {
+  if (frame === 0) key('KeyA', true);
+  if (frame === 90) { key('KeyA', false); key('KeyD', true); }
   g.update(1 / 60);
   camera.updateMatrixWorld(true);
   for (let i = 0; i < rim.geometry.attributes.position.count; i++) {
