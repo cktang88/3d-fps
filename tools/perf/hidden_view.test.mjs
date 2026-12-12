@@ -1,7 +1,10 @@
 // node --test tools/perf/hidden_view.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DirectionalLight, Group, Matrix3, Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderTarget } from 'three';
+import {
+  BatchedMesh, BoxGeometry, DirectionalLight, Group, InstancedBufferGeometry, InstancedMesh, Matrix3, Matrix4, Mesh,
+  MeshBasicMaterial, Object3D, PerspectiveCamera, Points, Quaternion, Scene, Vector3, WebGLRenderTarget,
+} from 'three';
 import { ViewModel } from '../../src/game/weapons/ViewModel.js';
 
 globalThis.window = {};
@@ -240,13 +243,48 @@ test('one probe read covers six scissored faces in camera order', async () => {
   }
 });
 
+test('the scope skips only empty draws after per-camera culling', () => {
+  const { game, vm, frames } = fixture();
+  const r = game.renderer.renderer, calls = [];
+  const batch = new BatchedMesh(1, 24, 36, new MeshBasicMaterial());
+  const id = batch.addInstance(batch.addGeometry(new BoxGeometry()));
+  const instances = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial(), 1);
+  const particles = new Mesh(new InstancedBufferGeometry()), points = new Points();
+  const direct = r.renderBufferDirect = function (camera, scene, geometry, material, object) {
+    assert.equal(this, r);
+    calls.push(object.id);
+  };
+  r.render = (scene, camera) => {
+    if (camera !== vm.scopeCam) return;
+    const submit = (o, cam = camera) => {
+      o.onBeforeRender(r, scene, cam, o.geometry, o.material, null);
+      r.renderBufferDirect(cam, scene, o.geometry, o.material, o, null);
+    };
+    batch.setMatrixAt(id, new Matrix4().makeTranslation(10, 0, -5));
+    instances.count = particles.geometry.instanceCount = 0;
+    submit(batch); submit(instances); submit(particles); submit(points);
+    submit(instances, game.renderer.camera); // nested camera
+    r.setRenderTarget(null);
+    submit(particles); // nested target
+    r.setRenderTarget(vm.scopeRT);
+    batch.setMatrixAt(id, new Matrix4().makeTranslation(0, 0, -5));
+    instances.count = particles.geometry.instanceCount = 1;
+    submit(batch); submit(instances); submit(particles);
+  };
+  frames(1);
+  assert.deepEqual(calls, [points, instances, particles, batch, instances, particles].map(o => o.id));
+  assert.equal(r.renderBufferDirect, direct);
+});
+
 test('a failed lens draw restores shadows and invalidates stale pixels', () => {
   const { game, frames, vm } = fixture(1);
   const r = game.renderer.renderer, render = r.render;
   frames(1);
   r.shadowMap.autoUpdate = true;
-  r.render = () => { throw new Error('interrupted pass'); };
+  const direct = r.renderBufferDirect = () => { throw new Error('interrupted pass'); };
+  r.render = (scene, camera) => r.renderBufferDirect(camera, scene, {}, {}, {}, null);
   assert.throws(() => frames(1), /interrupted pass/);
+  assert.equal(r.renderBufferDirect, direct);
   assert.equal(r.shadowMap.autoUpdate, true);
   assert.equal(r.getRenderTarget(), null);
   assert.equal(vm._scopeFresh, false);

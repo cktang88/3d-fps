@@ -2105,17 +2105,30 @@ export class ViewModel {
         if (!window.__qaSkipRender && res > 0 && (!this._scopeFresh || (this._presented && refresh))) {
           const prevTarget = r2.getRenderTarget();
           // Reuse shadows from the last main pass. This frame’s main draw follows the scope.
-          const sa = r2.shadowMap.autoUpdate;
+          const sa = r2.shadowMap.autoUpdate, direct = r2.renderBufferDirect;
+          const scope = this.scopeCam, target = this.scopeRT;
           r2.shadowMap.autoUpdate = false;
           this._scopeFresh = false;
           try {
-            r2.setRenderTarget(this.scopeRT);
-            r2.render(g.renderer.scene, this.scopeCam);
+            r2.setRenderTarget(target);
+            // Three r186 culls batches in onBeforeRender but binds the program and
+            // textures even for an empty batch. Check the freshly culled count first.
+            r2.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
+              if (camera === scope && this.getRenderTarget() === target) {
+                const count = object.isBatchedMesh ? object._multiDrawCount
+                  : object.isInstancedMesh ? object.count
+                  : geometry.isInstancedBufferGeometry ? geometry.instanceCount : undefined;
+                if (count === 0) return;
+              }
+              return direct.call(this, camera, scene, geometry, material, object, group);
+            };
+            r2.render(g.renderer.scene, scope);
             this._scopeScale = scale;
             this._scopeOrientation.copy(this.scopeCam.quaternion);
             this._scopeOrigin.copy(this.scopeCam.position);
             this._scopeFresh = true;
           } finally {
+            r2.renderBufferDirect = direct;
             r2.shadowMap.autoUpdate = sa;
             r2.setRenderTarget(prevTarget);
           }
