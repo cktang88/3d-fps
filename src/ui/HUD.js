@@ -1,4 +1,5 @@
 import { DEG } from '../core/MathUtil.js';
+import { DepotMap } from './DepotMap.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
@@ -99,6 +100,7 @@ export class HUD {
       <div id="fps"></div>
     </div>`);
     document.body.appendChild(this.root);
+    this.depotMap = new DepotMap(this.root);
     const r = this.root;
     this.el = {
       cross: $('#crosshair', r), hit: $('#hitmarker', r), mag: $('#ammo .mag', r), reserve: $('#ammo .reserve', r),
@@ -156,7 +158,10 @@ export class HUD {
     this.streak(0);
   }
 
-  show(v) { this.root.classList.toggle('hidden', !v); }
+  show(v) {
+    this.root.classList.toggle('hidden', !v);
+    if (!v) this.depotMap.hide();
+  }
 
   /** Clear transient state at match start. */
   reset() {
@@ -284,6 +289,7 @@ export class HUD {
   // ---------------------------------------------------------------- per frame
   update(dt) {
     const g = this.game, p = g.player, w = g.currentWeapon;
+    this.depotMap.update(g);
     // FPS counter.
     // Wall-clock based so it reports the real frame rate even when the sim step is clamped.
     const nowMs = performance.now();

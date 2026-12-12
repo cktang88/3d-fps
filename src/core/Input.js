@@ -20,6 +20,7 @@ export const DEFAULT_BINDINGS = {
   slot2: ['Digit2'],
   slot3: ['Digit3'],
   inspect: ['KeyI'],
+  map: ['KeyM'],
   scoreboard: ['Tab'],
   gunsmith: ['KeyT'],
   laser: ['KeyL'],

@@ -1,0 +1,105 @@
+/* North stays up. The play area and the position overlays share one square. */
+#depotMap {
+  --panel-width: clamp(236px, 23vw, 328px);
+  --board-size: min(94vh, calc(100vw - var(--panel-width) - 52px), 1080px);
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgba(3, 10, 15, .87);
+  font: 600 clamp(14px, 1.15vw, 18px)/1.1 var(--font);
+  text-shadow: none;
+  pointer-events: none;
+}
+#depotMap .dm-board, #depotMap .dm-detail {
+  position: relative;
+  background: #0e1d26;
+  box-shadow: 0 0 0 1px #67838e;
+}
+#depotMap .dm-board { width: var(--board-size); height: var(--board-size); }
+#depotMap .dm-detail { aspect-ratio: 445 / 201; margin-top: 9px; }
+#depotMap .dm-chart { display: block; width: 100%; height: 100%; overflow: hidden; }
+#depotMap .dm-player, #depotMap .dm-upstairs {
+  position: absolute;
+  width: clamp(20px, 4.3vh, 40px);
+  filter: drop-shadow(0 2px 4px #000);
+  color: var(--gold);
+}
+#depotMap .dm-upstairs { width: 21px; }
+#depotMap .dm-arrow { display: block; width: 100%; color: var(--gold); }
+#depotMap .dm-zone {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #08161dbd, inset 0 0 0 1px #08161dbd;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+#depotMap .dm-info {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(12px, 2.5vh, 28px);
+  width: var(--panel-width);
+  padding: clamp(14px, 1.4vw, 24px);
+  background: #0e1d26;
+  clip-path: var(--cut);
+}
+#depotMap .dm-title { display: grid; gap: 5px; text-transform: uppercase; }
+#depotMap .dm-title strong { font: 700 clamp(26px, 2.3vw, 38px)/1 var(--font2); letter-spacing: .025em; }
+#depotMap .dm-title span { color: #aec7d2; letter-spacing: .13em; font-size: .9em; }
+#depotMap .dm-position, #depotMap .dm-control {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-transform: uppercase;
+}
+#depotMap .dm-position .dm-arrow { width: 24px; }
+#depotMap .dm-position b { color: var(--gold2); letter-spacing: .07em; white-space: pre; }
+#depotMap .dm-control { font-size: .92em; }
+#depotMap .dm-control i { width: 13px; height: 13px; border: 2px solid currentColor; border-radius: 50%; }
+#depotMap .dm-info b { margin-left: auto; }
+#depotMap .dm-key {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 12px 6px;
+  border-block: 1px solid var(--line);
+  padding-block: clamp(12px, 2vh, 22px);
+}
+#depotMap .dm-key span { display: flex; gap: 8px; align-items: center; }
+#depotMap .dm-key i { display: block; width: 18px; height: 9px; }
+#depotMap .dm-door { border-inline: 2px solid; background: linear-gradient(currentColor,currentColor) center / 100% 2px no-repeat; }
+#depotMap .dm-window { border-block: 2px solid #80ceff; }
+#depotMap .dm-key .dm-stairs { border: 1px solid; height: 17px; text-align: center; font-style: normal; font-size: 13px; }
+#depotMap .dm-deck { background: repeating-linear-gradient(135deg,#8ba5ae 0 2px,#45616d 2px 5px); }
+#depotMap .dm-key .dm-link { height: 0; border-top: 3px dotted #bfd4de; }
+#depotMap .dm-key .dm-spawn { border-radius: 50%; background: currentColor; width: 8px; height: 8px; margin-inline: 5px; }
+#depotMap .dm-office > div:first-child { display: flex; }
+#depotMap .dm-office b, #depotMap .dm-close { color: #aec7d2; }
+#depotMap .dm-close { text-align: center; }
+#depotMap kbd { margin: 0 3px; }
+@media (max-height: 560px) {
+  #depotMap .dm-info { gap: 10px; padding: 12px 15px; }
+  #depotMap .dm-key { padding-block: 10px; gap: 9px 6px; }
+}
+@media (max-height: 455px) {
+  #depotMap .dm-office { display: none; }
+}
+@media (max-width: 650px), (max-height: 310px) {
+  #depotMap { --board-size: min(95vw, calc(100vh - 66px)); flex-direction: column; gap: 8px; }
+  #depotMap .dm-info {
+    width: min(95vw, 540px);
+    padding: 6px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-evenly;
+  }
+  #depotMap .dm-title strong, #depotMap .dm-key, #depotMap .dm-office, #depotMap .dm-close,
+  #depotMap .dm-position span, #depotMap .dm-control span { display: none; }
+  #depotMap .dm-position, #depotMap .dm-control { gap: 5px; }
+  #depotMap .dm-title span { letter-spacing: 0; }
+}
+#depotMap[hidden], #depotMap [hidden] { display: none; }
