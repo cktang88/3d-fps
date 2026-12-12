@@ -188,7 +188,7 @@ export class GunModels {
   /**
    * Load weapon models. FP rigs (gun + posed gloved arms, tools/blender, docs/FP_FRAMING.md) replace the static gun
    * + rigidly mounted arms for the ids in models/fp/manifest.json. Only `priority` model keys (the player's loadout)
-   * are fetched here, before the menu; the rest stream in via loadRest() (Game awaits it before a match) or on demand
+   * are fetched here, before the menu; the rest stream in via loadRest() or on demand
    * via ensure() (gunsmith loadout changes).
    */
   async load(priority = null) {
@@ -241,8 +241,13 @@ export class GunModels {
     for (const a of [this.armsRifle, this.armsPistol, this.armsReload]) this._prepArms(a?.scene, false);
   }
 
-  /** Stream every remaining FP rig (idempotent; resolves when all are loaded). */
-  loadRest() { return (this._rest ||= Promise.all(this.manifest.map((k) => this.ensureOne(k)))); }
+  /** Stream all remaining rigs. Callers can wait for just the models they need. */
+  loadRest(required) {
+    // Queue match assets first. ensureOne shares the requests with background streaming.
+    const ready = required && this.ensure(required);
+    this._rest ??= Promise.all(this.manifest.map(k => this.ensureOne(k)));
+    return ready ?? this._rest;
+  }
 
   /** Make sure the rigs for these model keys are loaded. */
   ensure(keys) { return Promise.all(keys.filter((k) => this.manifest?.includes(k)).map((k) => this.ensureOne(k))); }

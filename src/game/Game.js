@@ -199,7 +199,7 @@ export class Game {
   }
 
   _prepareRigs() {
-    return this._rigsLoading ??= this.gunModels.loadRest()
+    return this._rigsLoading ??= this.gunModels.loadRest(Bot.modelKeys)
       .then(() => this.charTemplate.prepareBotModels(Bot.modelKeys))
       .then(() => { this._rigsReady = true; });
   }
@@ -318,17 +318,25 @@ export class Game {
   }
 
   async applyLoadoutChange() {
-    // A cached selection also supersedes any older selection still loading.
-    const tok = (this._loadoutTok = (this._loadoutTok || 0) + 1);
+    // Release Play if it was waiting on the previous choice. Its shared
+    // download continues in the background for subsequent selections.
+    this._loadoutRequest?.cancel();
+    this._loadoutRequest = null;
     // Returning to the live pair cancels a pending swap without rebuilding either slot.
     if (this.hasCurrentLoadout()) return false;
     const lo = this.settings.loadout;
     const need = [lo.primary, lo.secondary].map((id) => WEAPONS[id]?.model).filter(Boolean);
     if (!this.gunModels.has(need)) {
-      await this.gunModels.ensure(need);
-      // A failed asset request can resolve without a model. Keep the working
-      // pair until another selection instead of retrying in a microtask loop.
-      if (tok !== this._loadoutTok || !this.gunModels.has(need)) return false;
+      const request = this._loadoutRequest = {};
+      const cancelled = new Promise(resolve => { request.cancel = resolve; });
+      try {
+        request.ready = Promise.race([this.gunModels.ensure(need), cancelled]);
+        await request.ready;
+        // A failed download can resolve without a model. Keep the working pair until another selection.
+        if (request !== this._loadoutRequest || !this.gunModels.has(need)) return false;
+      } finally {
+        if (request === this._loadoutRequest) this._loadoutRequest = null;
+      }
     }
     this.buildLoadout();
     return true;
@@ -383,7 +391,10 @@ export class Game {
 
   // ------------------------------------------------------------------ match
   startMatch(modeKey) {
-    if (!this._rigsReady) return this._prepareRigs().then(() => this.startMatch(modeKey));
+    // A choice made in the menu may still be downloading once bot preparation
+    // completes. Apply it before spawning, without waiting for unused models.
+    const pending = this._rigsReady ? this._loadoutRequest?.ready : this._prepareRigs();
+    if (pending) return pending.then(() => this.startMatch(modeKey));
     // Effects in flight still point at the old roster. Never resume their
     // timers in the next round, including after leaving through the menu.
     if (this.ballistics?.bullets) this.ballistics.bullets.length = 0;

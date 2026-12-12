@@ -6,6 +6,7 @@ import { LoadingManager, Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GunModels } from '../../src/game/weapons/GunModels.js';
+import { Bot } from '../../src/game/bots/Bot.js';
 import { ViewModel } from '../../src/game/weapons/ViewModel.js';
 import { Weapon } from '../../src/game/weapons/Weapon.js';
 import { WEAPONS } from '../../src/game/weapons/WeaponDefs.js';
@@ -44,7 +45,7 @@ async function fixture(t, body = manifest, failures = []) {
       else assert(rig.leftArm && rig.rightArm && rig.arms.parent === rig.root, 'missing static arms for ' + id);
     }
   }
-  return { models, arms, calls, checkRigs };
+  return { g, models, arms, calls, checkRigs };
 }
 
 const priority = ['m4a1', 'p226'];
@@ -58,6 +59,67 @@ test('complete manifest skips both static arm downloads at startup and during st
   assert(models.has(ids));
   assert(!calls.some(k => k.startsWith('gun_') && k !== 'gun_optics'));
   assert.deepEqual(arms(), ['arms_reload']);
+});
+
+test('Play waits for bot models and the current choice, leaving unused downloads in the background', async t => {
+  const { g, models, calls } = await fixture(t);
+  await models.load(priority);
+  g.gunModels = models;
+  g.viewmodel = new ViewModel(g, models);
+  const lo = g.settings.loadout = { primary: 'm4', secondary: 'p226', attachments: {} };
+  g.hud.show = g.audio.click = () => {};
+  g.buildLoadout();
+  const bot = Promise.withResolvers(), optional = Promise.withResolvers();
+  const load = models.assets.model;
+  models.assets.model = async (key, path) => {
+    if (key === 'fp_ak47') await bot.promise;
+    if (key === 'fp_m1911') await optional.promise;
+    return load(key, path);
+  };
+  let prepared = 0;
+  g.charTemplate = { async prepareBotModels(keys) {
+    assert.deepEqual(keys, Bot.modelKeys);
+    assert.ok(models.has(keys));
+    prepared++;
+  } };
+  const starts = [];
+  g.match.start = () => starts.push(g.inventory[1].id);
+  const preparing = g._prepareRigs();
+  const first = g.startMatch('tdm');
+  await models.ensure(ids.filter(k => k !== 'ak47' && k !== 'm1911'));
+  assert.equal(prepared, 0);
+  bot.resolve();
+  await models.ensure(Bot.modelKeys);
+  await new Promise(setImmediate);
+  assert.deepEqual(starts, ['p226'], 'an unused model blocked Play');
+  await Promise.all([preparing, first]);
+  assert.ok(!models.has(['m1911']));
+
+  // Superseding a selection must release Play even with its download stalled.
+  lo.secondary = 'm1911';
+  const cancelled = g.applyLoadoutChange();
+  const waiting = g.startMatch('control');
+  await new Promise(setImmediate);
+  assert.equal(starts.length, 1);
+  lo.secondary = 'p226';
+  assert.equal(await g.applyLoadoutChange(), false);
+  await new Promise(setImmediate);
+  assert.deepEqual(starts, ['p226', 'p226'], 'Play kept waiting for the cancelled selection');
+  await waiting;
+  assert.equal(await cancelled, false);
+
+  lo.secondary = 'm1911';
+  const selected = g.applyLoadoutChange();
+  const next = g.startMatch('ffa');
+  await new Promise(setImmediate);
+  assert.equal(starts.length, 2, 'the selected model should apply before spawning');
+  optional.resolve();
+  assert.equal(await selected, true);
+  await Promise.all([next, models.loadRest()]);
+  assert.deepEqual(starts, ['p226', 'p226', 'm1911']);
+  assert.equal(prepared, 1);
+  assert.equal(calls.filter(k => k === 'fp_m1911').length, 1);
+  assert.ok(models.has(ids));
 });
 
 for (const [name, body, failed, poses] of [
