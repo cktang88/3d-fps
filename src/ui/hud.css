@@ -32,7 +32,8 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #hud.hidden { display: none; }
 
 /* ---------- Crosshair ---------- */
-#crosshair { --gap: 6px; position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: opacity 0.1s; }
+/* HUD.update fades opacity per frame. A CSS fade would trail the zoom animation. */
+#crosshair { --gap: 6px; position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
 #crosshair .l { position: absolute; background: var(--xh, #fff); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55); transition: transform 0.06s linear; }
 #crosshair .t, #crosshair .b { width: 2px; height: 9px; left: -1px; }
 #crosshair .lf, #crosshair .r { width: 9px; height: 2px; top: -1px; }

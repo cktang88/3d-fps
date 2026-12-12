@@ -258,21 +258,21 @@ export function reticleTex(type = 'dot', color = '#ff2a1a') {
   g.translate(S / 2, S / 2);
   g.fillStyle = color; g.strokeStyle = color;
   g.shadowColor = color; g.shadowBlur = 8;
-  // Designs fill the quad: the quad's angular size is set by the optic (ViewModel reticleAngle).
   if (type === 'dot') {
-    g.shadowBlur = 26;
-    g.beginPath(); g.arc(0, 0, 30, 0, Math.PI * 2); g.fill();
-    g.shadowBlur = 6; g.fillStyle = '#ffd0c8';
-    g.beginPath(); g.arc(0, 0, 11, 0, Math.PI * 2); g.fill();
+    g.shadowBlur = 12;
+    g.beginPath(); g.arc(0, 0, 22, 0, Math.PI * 2); g.fill();
+    g.shadowBlur = 3; g.fillStyle = '#ffb099';
+    g.beginPath(); g.arc(0, 0, 7, 0, Math.PI * 2); g.fill();
   } else if (type === 'holo') {
-    // EOTech-style ring + centre dot, ring ticks at the cardinal points. Thick strokes with a soft
-    // glow so the ring survives downsampling at 1080p and below.
-    g.shadowBlur = 10;
-    g.lineWidth = 11; g.beginPath(); g.arc(0, 0, 92, 0, Math.PI * 2); g.stroke();
-    g.beginPath(); g.arc(0, 0, 12, 0, Math.PI * 2); g.fill();
-    for (const a of [0, Math.PI / 2, Math.PI * 1.5]) {
-      g.save(); g.rotate(a); g.fillRect(-5, -118, 10, 26); g.restore();
+    // Two open arcs and a short lower accent frame a compact centre.
+    // Keep the strokes wide enough to survive the smallest render scale.
+    g.shadowBlur = 5;
+    g.lineWidth = 8; g.lineCap = 'round';
+    for (const a of [0, Math.PI]) {
+      g.beginPath(); g.arc(0, 0, 56, a - 0.93, a + 0.93); g.stroke();
     }
+    g.beginPath(); g.arc(0, 0, 56, 1.39, 1.75); g.stroke();
+    g.beginPath(); g.arc(0, 0, 8, 0, Math.PI * 2); g.fill();
   } else if (type === 'chevron') {
     g.lineWidth = 6;
     g.beginPath(); g.moveTo(-20, 20); g.lineTo(0, 0); g.lineTo(20, 20); g.stroke();

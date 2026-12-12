@@ -611,28 +611,30 @@ export class ViewModel {
     const point = toRoot(reticleAnchor);
     const info = { point, front: toRoot(frontAp), type: opticId, frontAp, rearAp, optic, scope: opticId === 'acog' };
     if (opticId === 'reddot' || opticId === 'holo') {
-      const tex = reticleTex(opticId === 'reddot' ? 'dot' : 'holo', '#ff2a1a');
-      const ret = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
-        // Normal blend with an HDR tint: stays a saturated, glowing red even over bright skies / walls
-        // (additive washes out to white there).
-        map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
-        color: new THREE.Color(2.6, 0.55, 0.45),
-      }));
-      ret.renderOrder = 30;
-      ret.frustumCulled = false;
-      this.viewCam.add(ret); // positioned in camera space each frame (collimated reticle)
-      ret.visible = false;
-      info.reticle = ret;
-      info.reticleAnchor = reticleAnchor;
-      // Angular size of the reticle (radians, full width of the texture quad).
-      info.reticleAngle = opticId === 'reddot' ? 0.028 : 0.075;
-      info.lensR = (opticId === 'reddot' ? 0.022 : 0.04) * osc;
-      // Lens glass tint.
-      const lens = new THREE.Mesh(new THREE.CircleGeometry(info.lensR * 0.8, 24), new THREE.MeshPhysicalMaterial({
+      // Opening extents in the artwork's local space. The parent already
+      // applies the model scale, including on the smaller view rigs.
+      const radius = opticId === 'reddot' ? 0.030 : 0.033;
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(radius, 24), new THREE.MeshPhysicalMaterial({
         color: 0x6688aa, metalness: 0, roughness: 0.02, transparent: true, opacity: 0.12, envMapIntensity: 2, depthWrite: false,
       }));
       lens.position.copy(frontAp.position);
       frontAp.parent.add(lens);
+      info.glass = lens;
+
+      // Use the very same silhouette for both layers. Opaque mesh and world
+      // depth still occlude the artwork, even during an interrupted zoom.
+      const ret = new THREE.Mesh(lens.geometry, new THREE.MeshBasicMaterial({
+        map: reticleTex(opticId === 'reddot' ? 'dot' : 'holo', '#ff2416'),
+        transparent: true, depthTest: true, depthWrite: false, toneMapped: false,
+        color: new THREE.Color(1.9, 0.34, 0.3),
+      }));
+      ret.renderOrder = 30;
+      ret.frustumCulled = false;
+      ret.visible = false;
+      this.viewCam.add(ret);
+      info.reticle = ret;
+      info.reticleAnchor = reticleAnchor;
+      info.reticleAngle = opticId === 'reddot' ? 0.028 : 0.075;
     } else if (opticId === 'acog') {
       // Picture-in-picture lens at the rear aperture.
       const r = (srcNode.userData.lensRadius ?? 0.034) * osc; // fills the eyepiece bore
@@ -1717,31 +1719,38 @@ export class ViewModel {
   _updateOptic(rig, ctx, dt) {
     const a = rig.aim;
     const w = ctx.weapon;
-    if (a.reticle && (w.adsT <= 0.35 || this.hidden)) {
+    const reveal = rig.sidearm ? 0.78 : 0.65;
+    if (a.reticle && (w.adsT <= reveal || this.hidden)) {
       a.reticle.visible = false;
       a.reticle.material.opacity = 0;
     } else if (a.reticle) {
-      // Collimated reticle: dot sits where the weapon's bore-parallel line from the anchor (to infinity)
-      // crosses the front lens, seen from the eye at the view-camera origin.
-      const anchor = a.reticleAnchor;
-      const frontAp = a.frontAp;
-      const anc = anchor.getWorldPosition(_v);
+      // Keep the mesh on the glass. Slide its texture instead, so the
+      // moving edges clip the artwork without a stencil or another pass.
+      const ret = a.reticle, map = ret.material.map;
+      const anchor = a.reticleAnchor.getWorldPosition(_v);
       const camInv = _m.copy(this.viewCam.matrixWorld).invert();
-      anc.applyMatrix4(camInv);
-      const fa = frontAp.getWorldPosition(_pv).applyMatrix4(camInv);
-      const fwd = _pole.set(0, 0, -1).applyQuaternion(rig.sightQ).applyQuaternion(rig.root.getWorldQuaternion(_q)).applyQuaternion(this.viewCam.getWorldQuaternion(_q2).invert()).normalize();
-      const dir = anc.addScaledVector(fwd, 200).normalize();
-      const denom = dir.dot(fwd);
-      const t = fa.dot(fwd) / denom;
-      const hit = dir.multiplyScalar(t);
-      const lensR = a.lensR * rig.scale;
-      const inside = hit.distanceTo(fa) < lensR * 0.95;
-      a.reticle.position.copy(hit);
-      a.reticle.quaternion.copy(rig.root.quaternion);
-      // Fixed angular size (collimated): independent of eye relief / lens distance.
-      a.reticle.scale.setScalar(a.reticleAngle * hit.length());
-      a.reticle.visible = inside;
-      a.reticle.material.opacity = clamp((w.adsT - 0.35) * 3, 0, 1);
+      anchor.applyMatrix4(camInv);
+      a.glass.updateWorldMatrix(true, false);
+      _m2.multiplyMatrices(camInv, a.glass.matrixWorld).decompose(ret.position, ret.quaternion, ret.scale);
+
+      const axis = _pole.copy(ret.position).sub(anchor).normalize();
+      const normal = _pv.set(0, 0, -1).applyQuaternion(ret.quaternion);
+      const dir = anchor.addScaledVector(axis, 200).normalize();
+      const hit = dir.multiplyScalar(ret.position.dot(normal) / dir.dot(normal));
+      const width = a.reticleAngle * Math.max(hit.length(), 1e-5);
+      const radius = ret.geometry.parameters.radius * ret.scale.x;
+      const shift = Math.hypot(hit.x, hit.y) / Math.max(-hit.z, 1e-5);
+      const offset = hit.sub(ret.position).applyQuaternion(_q.copy(ret.quaternion).invert());
+      const repeat = 2 * radius / width;
+      map.repeat.setScalar(repeat);
+      map.offset.set(0.5 - repeat / 2 - offset.x / width, 0.5 - repeat / 2 - offset.y / width);
+
+      // Ease in as the marker clears the edge. Keep it hidden while the
+      // whole view is still swinging back from an inspection.
+      const edge = smoothstep(clamp((1 - offset.length() / radius) / 0.7, 0, 1));
+      const settled = smoothstep(clamp((0.024 - shift) / 0.012, 0, 1));
+      ret.material.opacity = edge * settled * smoothstep(clamp((w.adsT - reveal) / (1 - reveal), 0, 1));
+      ret.visible = ret.material.opacity > 0.001;
     }
     if (a.lens) {
       // Picture-in-picture scope render.
@@ -1804,7 +1813,8 @@ export class ViewModel {
     const toRoot = _m.copy(rig.root.matrixWorld).invert();
     this.beam.position.copy(lp.clone().applyMatrix4(toRoot));
     this.beam.scale.set(1, 1, 2.5 / rig.scale);
-    // World laser dot along the bore.
+    // Show only one red marker while the camera overlay is visible.
+    if (rig.aim.reticle?.visible) return;
     const g = this.game;
     const cam = g.renderer.camera;
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion.clone().multiply(rig.root.quaternion)).normalize();
