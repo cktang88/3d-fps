@@ -145,10 +145,19 @@ export class Menu {
     inspect.querySelector('.desc').textContent = 'Resume · ' + w.stats.name;
   }
 
-  async _applyLoadoutChange() {
-    // A replacement may need to stream first, or a newer selection can win.
-    const applied = await this.game.applyLoadoutChange();
-    if (applied !== false && this.isOpen) this._updateInspectButton();
+  async _applyLoadoutChange(changed) {
+    const g = this.game;
+    g.audio.ui('click');
+    if (changed) saveSettings(this.s);
+    // The saved choice can differ from the live pair after a failed download.
+    else if (this._loadingSelection || g.hasCurrentLoadout()) return;
+    const request = this._loadingSelection = g.applyLoadoutChange();
+    try {
+      const applied = await request;
+      if (applied !== false && this.isOpen) this._updateInspectButton();
+    } finally {
+      if (this._loadingSelection === request) this._loadingSelection = null;
+    }
   }
 
   _enter() {
@@ -436,21 +445,26 @@ export class Menu {
       g.audio.ui('click'); saveSettings(s);
     }));
     m.querySelectorAll('[data-gs-weapon]').forEach((el) => el.addEventListener('click', () => {
-      const id = el.dataset.gsWeapon;
-      if (el.dataset.gsSlot === 'primary') s.loadout.primary = id; else s.loadout.secondary = id;
+      const id = el.dataset.gsWeapon, slot = el.dataset.gsSlot;
+      const changed = s.loadout[slot] !== id;
+      const browsing = this.gsWeapon !== id;
+      if (changed) s.loadout[slot] = id;
       this.gsWeapon = id;
-      saveSettings(s); g.audio.ui('click'); this._applyLoadoutChange(); this._rerender(`[data-gs-weapon="${id}"]`);
+      this._applyLoadoutChange(changed);
+      if (changed || browsing) this._rerender(`[data-gs-weapon="${id}"]`);
     }));
     m.querySelectorAll('[data-gs-att]').forEach((el) => el.addEventListener('click', () => {
       const cur = this.gsWeapon;
       const att = { ...(WEAPONS[cur].defaults || {}), ...(s.loadout.attachments[cur] || {}) };
       const slot = el.dataset.gsAtt, val = el.dataset.gsVal;
+      if ((att[slot] ?? '') === val) return this._applyLoadoutChange(false);
       if (val) att[slot] = val; else delete att[slot];
       // Store explicit nulls so removing a default attachment sticks.
       const store = { ...att };
       for (const sl of SLOTS) if (!(sl in store)) store[sl] = null;
       s.loadout.attachments[cur] = store;
-      saveSettings(s); g.audio.ui('click'); this._applyLoadoutChange(); this._rerender(`[data-gs-att="${slot}"][data-gs-val="${val}"]`);
+      this._applyLoadoutChange(true);
+      this._rerender(`[data-gs-att="${slot}"][data-gs-val="${val}"]`);
     }));
   }
 

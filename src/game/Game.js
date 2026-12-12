@@ -18,7 +18,7 @@ import { Ambience } from '../world/Ambience.js';
 import { Player } from './Player.js';
 import { FPCamera } from './FPCamera.js';
 import { Weapon } from './weapons/Weapon.js';
-import { WEAPONS } from './weapons/WeaponDefs.js';
+import { SLOTS, WEAPONS } from './weapons/WeaponDefs.js';
 import { GunModels } from './weapons/GunModels.js';
 import { ViewModel } from './weapons/ViewModel.js';
 import { Ballistics, applySpread } from './Ballistics.js';
@@ -274,11 +274,24 @@ export class Game {
     }
   }
 
+  _selectedAttachments(id) {
+    return { ...WEAPONS[id].defaults, ...this.settings.loadout.attachments?.[id] };
+  }
+
+  hasCurrentLoadout() {
+    const lo = this.settings.loadout;
+    return [lo.primary, lo.secondary].every((id, i) => {
+      const live = this.inventory?.[i];
+      if (!live || live.id !== id) return false;
+      const selected = this._selectedAttachments(id);
+      return SLOTS.every(slot => (live.loadout[slot] ?? null) === (selected[slot] ?? null));
+    });
+  }
+
   buildLoadout() {
     const lo = this.settings.loadout;
     const mk = (id) => {
-      const att = { ...(WEAPONS[id].defaults || {}), ...(lo.attachments?.[id] || {}) };
-      const w = new Weapon(id, att, this.player);
+      const w = new Weapon(id, this._selectedAttachments(id), this.player);
       this._wireWeapon(w);
       return w;
     };
@@ -296,6 +309,8 @@ export class Game {
   async applyLoadoutChange() {
     // A cached selection also supersedes any older selection still loading.
     const tok = (this._loadoutTok = (this._loadoutTok || 0) + 1);
+    // Returning to the live pair cancels a pending swap without rebuilding either slot.
+    if (this.hasCurrentLoadout()) return false;
     const lo = this.settings.loadout;
     const need = [lo.primary, lo.secondary].map((id) => WEAPONS[id]?.model).filter(Boolean);
     if (!this.gunModels.has(need)) {
