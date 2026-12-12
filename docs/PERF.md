@@ -480,6 +480,154 @@ The artificial delays and shader tracing were confined to test builds.
 Run `node --test tools/perf/{prepare_frame,match_wait}.test.mjs` to check
 the delayed and interrupted paths without relying on network timing.
 
+#### Late downloads in Range
+
+We held eight unselected model files (12,858,176 bytes) immediately
+before parsing, then released them together after the sixth of 30
+rendered callbacks in solo practice. The fresh 478×269 child page used
+manual Low and a 1/60 s time step in paced SwiftShader. The parent
+page had already loaded, so the test shared caches and the GPU. It
+simulates late arrivals, without measuring a cold network.
+
+In the original replay, parser entry took 38 ms. All eight models were
+available within 1.14 s. Preparing seven props for absent bots then
+spent 246 ms synchronously, including 88 ms on one prop. The longest
+gap in the capture preceded the release. A separate control held two
+unused models outside the roster and saw its longest gap before release
+as well.
+
+Optional body and prop reduction now stops at the next batch boundary
+during Range, including a pause. The menu or a request for a team match
+resumes at the same batch. No timer polls while waiting. Downloads,
+decoding and an explicit loadout edit can still run. Reproduce the
+cancellation and retry path with `node tools/perf/bot_warmup.test.mjs`.
+
+On the next browser replay, all eight models arrived. The first 30
+draw counts matched frame by frame. No preparation batch ran during
+practice, two pauses or three resumed draws. After leaving, all nine
+batches ran once. All seven props and nine shader programs were ready
+before the 15-bot roster spawned. The first team frame had 81 draws and
+no WebGL errors. Launch took 5.59 s, including 858 ms for geometry and
+4.65 s from roster creation to activation. The largest gap after release
+rose from 771 to 1,261 ms on the two builds. These single runs verify
+the placement of work and leave the cause of long waits open.
+
+#### Slicing roster assembly
+
+A cancellable launch from the menu builds both character models for each
+bot, then deploys the bots in their original order. The game checks a 4 ms
+budget between actors. A single actor can take longer. Once over budget,
+assembly yields to the next animation callback, with a 32 ms timer fallback
+if the browser stops delivering callbacks. Neither is a guaranteed deadline.
+The first callback to arrive cancels the other. The match clock stays stopped
+and the menu can cancel the partially built roster. Immediate restarts, the
+built-in benchmark and direct calls without a launch signal keep the synchronous
+path. Existing texture batches still run after assembly.
+
+Run `perf_roster_slices.json` on a fresh manual Low page. In four paced
+SwiftShader trials (478×269 viewport, 358×201 output), seed 11245 gave the
+same 15 loadouts and order for 15 creation and 15 deployment calls. Each
+burst measures the sum of elapsed times inside these calls, including any
+scheduling or garbage collection delays. The baseline calls were synchronous.
+The new fixture separates groups at the first timer or animation callback.
+
+| Control launch | Groups | Largest group | Sum of bot calls | Start to activation |
+| --- | ---: | ---: | ---: | ---: |
+| Synchronous | 1 | 96.3 ms | 96.3 ms | 3.73 s |
+| Synchronous repeat | 1 | 87.1 ms | 87.1 ms | 3.61 s |
+| Sliced | 14 | 11.6 ms | 88.0 ms | 3.89 s |
+| Sliced repeat | 15 | 7.5 ms | 76.1 ms | 4.06 s |
+
+There were 13 and 14 animation callbacks between the first and last groups
+in the sliced runs. This gave the page more opportunities to handle input
+but increased total launch time. All four runs spent over 3.5 s between
+the final bot call and activation. That interval includes graphics setup.
+
+A separate Chromium run triggered the launch controller from a timer,
+first with one bot and no navigation agents, then with 15 bots and one
+agent. Both attempts returned to idle with no bots. The next launch on
+the same page reached 15 live bots. The Node tests cover Escape handling,
+timeout, context replacement, stale callbacks and clearing partial rosters.
+
+A delayed menu edit can also finish after Resume or Inspect. The shared
+download continues, but the active pair stays in place. The next pause or
+end-of-match menu retries the saved choice. See `menu_resume_loadout.test.mjs`.
+
+#### First Range draw
+
+The game prepares the target panel's mapped basic shader on a detached
+mesh in the existing HDR compile. Three r186 includes the presence of
+a position attribute in its program key. A zero-length attribute works.
+Omitting it compiled a different variant and left the first-use delay
+in place. The canvas and actual geometry still load only on Range entry.
+
+For manual Low in paced SwiftShader, the first gallery draw took 234.2 ms
+including 230.8 ms in log queries. With the matching shader ready, two
+fresh pages took 0.5 ms each. One atlas upload still occurred in each
+run. The first update went from 321.8 ms to 67.2 and 111.8 ms. From
+Play through the sixth update and final fence, elapsed time was 2.95 s
+before and 3.08 and 3.05 s after. That span did not improve on Low.
+
+On Medium, two more programs first appeared when drawing foreground
+shadows. The world depth programs use different lights. The loading
+pass now compiles rigid and skinned depth materials with the foreground
+lights and both selected rigs' actual morph attributes. This skips
+configurations with foreground shadows off.
+
+| Software Medium | First update | Program and shader log queries in first update | Gap after fourth update | Play through sixth update and final fence |
+| --- | ---: | ---: | ---: | ---: |
+| Gallery ready, first run | 3,794 ms | 3,547 ms | 598 ms | 7.63 s |
+| Gallery ready, repeat | 3,209 ms | 3,066 ms | 1,583 ms | 9.00 s |
+| Gallery and shadows ready, first run | 176 ms | 0 ms | 3,522 ms | 5.92 s |
+| Gallery and shadows ready, repeat | 52 ms | 0 ms | 3,692 ms | 5.96 s |
+| Also prepare double-sided rigid parts | 76 ms | 0 ms | 3,522 ms | 5.77 s |
+
+These 478×269 tests waited for optional models and earlier GPU work
+before entering practice. Each ran six native callbacks at a 1/60 s
+simulation step. Medium submitted 115, 115, 115, 122, 123 and 124 calls
+each time. Ambient geometry varied slightly. The program count went
+from 142 to 144 before the change. With foreground shadows prepared,
+the next two runs started and ended with 145 programs. The final build
+also covers double-sided rigid models and held at 146. A shader query
+can wait behind earlier graphics work. The longer gap after update four remains
+a significant stall. These measurements exclude loading and do not
+record when the display presented a frame.
+
+Run `perf_range_first_draw.json` and `perf_range_first_draw_medium.json`
+with the shared runner. These shorter regressions start from a fresh
+menu without a GPU drain. They require the gallery and active foreground
+shadows to reuse the pre-launch programs without discovery calls.
+Changing presets or models after loading can still select a cold shader.
+
+#### Locating the Range delay
+
+`perf_range_queue_medium.json` waits for models and prior graphics work,
+then measures six updates at 1/60 s. The diagnostic submits a fence after
+update three, flushes and polls immediately with 8 ms retries. The default
+continues updating. For the comparison, set `window.__qa.gate = true` in a
+copy of the job. This withholds updates, input and drawing until JavaScript
+observes the fence. The game does not use this gate.
+
+| Paced SwiftShader, 478×269 | Time to observe fence | Gap 3 to 4 | Gap 4 to 5 | Play through final fence |
+| --- | ---: | ---: | ---: | ---: |
+| Continue | 3.25 s | 1.4 ms | 2,858 ms | 5.05 s |
+| Withhold | 3.97 s | 3,986 ms | 3.6 ms | 5.98 s |
+
+The programs held at 146, draw counts matched and the second run had 12
+fewer triangles per update. The fence time overlaps the other intervals.
+It includes scheduling and driver delays. A separate four-run comparison
+with per-draw instrumentation gave 5.56 and 5.61 s continuing, versus
+6.97 and 6.03 s withholding. Even before submitting the fourth update,
+the page sometimes waited more than four seconds. Waiting explicitly
+moved the delay earlier and increased total time in these runs.
+
+A bounds check on the first three updates found 75,367 of 578,451
+triangles outside the foreground camera using transformed local boxes
+with 1 mm clearance. It found no corresponding shadow rejects. These are
+potential savings. Check color and depth equality and timings before
+changing culling. This software test provides no hardware presentation
+timings or evidence of permanent context loss.
+
 #### Memory and first use
 
 Run `node --expose-gc tools/perf/profile_models.mjs` in a fresh process with Node 24.
@@ -509,6 +657,24 @@ Each fixed delay line now requests its delay plus 10 ms of headroom. In a 35-sec
 15-bot replay there were 814 delays. At 48 kHz, peak requested delay capacity per channel
 fell from 13.55 to 0.48 MiB. This estimate excludes browser allocation overhead.
 The replay retained the same source, routing and automation events.
+
+#### Interrupted audio
+
+A stopped Web Audio clock can still accept new scheduled sounds. During
+12 emissions on a frozen test clock, the core and ambience fixtures each
+scheduled 48 sources before the change and zero after. Transient effects
+are now dropped while the clock is stopped. That can include the click
+that unlocks audio. Paused action cues retain their delay while valid,
+and active ambient loops resume in place. A second gesture after five
+seconds can retry one still-pending unlock. Two outstanding native requests
+block further attempts until one settles. Gameplay never waits for them.
+
+In `perf_audio_suspend.json`, a muted Chromium menu scheduled no new sources
+across four batches during explicit suspension or the first 120 ms of
+resume. A fresh batch then started three buffers and two oscillators,
+and the test sample finished. The test measures new starts. It cannot
+establish audible playback, operating system interruption behavior or
+whether previously scheduled sounds are still synchronized.
 
 #### Rendering measurements
 
@@ -1018,8 +1184,12 @@ page restore. In paced Chromium on SwiftShader, an ordinary fixed tour
 recorded one frame at each of five views. Dispatching a synthetic resume
 during the next tour restored the original update function and settings
 and returned to the menu. Separate Node tests drop each callback and
-deliver it late. If both callbacks disappear without any lifecycle event,
-Escape can still cancel the tour.
+deliver it late. When both callbacks disappear on a visible page, fresh
+key or pointer input after five seconds requests a check behind the
+pending callbacks. If the game callback is still missing, the check
+restarts one loop. The interrupted tour releases its hooks. In the test
+a genuine 10,016 ms frame still counted as a sample. Recovery depends on
+the browser delivering new callbacks. Escape can still cancel the tour.
 
 Dynamic resolution keeps its 700 ms sampling window. When consecutive
 visible stalls over 250 ms cause a reduction, the renderer can now go
@@ -1033,8 +1203,14 @@ suspension and disabled dynamic resolution keep their previous behavior.
 #### Paired first-use measurements
 
 Run `perf_first_use_medium.json` and `perf_first_use_gpu_medium.json` on a
-single paced worker, without rebuilding between them. Then run
+single paced worker. Submit them back to back on a fresh runner.
+Snapshots expire after five minutes. Verify matching `build.stamp`,
+the intended device and a visible tab without context loss. Check
+`data.script.gpu.available` on the control before running the timed
+job. Pass the saved `tools/qa/results/<id>/result.json` files to
 `node tools/perf/first_use.mjs <control-result.json> <timer-result.json>`.
+This replay advances simulation by 1/15 s per callback. Test display
+sleep and tab switching separately.
 The callback span from 0 to 7 includes the wait entering 7 but excludes
 the work submitted at 7. The timer run contributes only GPU pass times.
 Peak gap covers all 48 waits on the control run, including the initial
@@ -1094,6 +1270,38 @@ any single upload caused a stall. Draw signatures matched within each
 triplet. The two pages differed by 66 instanced triangles and some
 submission order. These instrumented triplets are unsuitable for FPS
 or callback pacing comparisons.
+
+On snapshot 1797085520458, four fresh pages repeated this experiment
+with different first draws. All second and third passes drew the full
+scene. Times are GPU query results in ms on software Medium.
+
+| First pass | First | Second | Third |
+| --- | ---: | ---: | ---: |
+| Static geometry, including sky and wrecks | 1,074 | 575 | 988 |
+| Animated objects and effects | 214 | 1,860 | 374 |
+| No native draws | 7 | 1,180 | 528 |
+| Whole scene | 1,924 | 382 | 1,314 |
+
+The static group contained 151 submissions and 164,469 triangles. The
+animated group drew without the normal static depth buffer. The groups
+cannot be added together. Shadow restoration, ambient effects and
+repeat costs varied across pages.
+
+A follow-up on snapshot 1797086352355 separated 89 opaque level
+draws (106,736 triangles and eight distinct program keys) from the
+62 remaining static draws. With all 89, with one triangle per draw
+and with all 89 skipped, first-pass times were 1,484, 1,117 and
+800 ms. The next full pass took 579, 710 and 1,238 ms respectively.
+All three preview fences missed the deadline. Verify completion of
+the preview with a separate fence before repeating the experiment.
+
+A separate trial matched the depth attachment of the 24×24 actor
+preview to the floating-point composer target. Both versions submitted
+42 draws and 83,703 triangles. The first world pass cost 943 ms more
+than the repeat with the normal depth renderbuffer and 947 ms more with
+the floating-point texture. Both fences signaled. A separate run
+without GPU queries missed a five-second fence deadline on floating
+point. We kept the original renderbuffer.
 
 #### Bot allocation and draw collection
 
@@ -1177,6 +1385,33 @@ before each sweep found median young-generation growth of 21.9 and 2.1 MB.
 This measures short-lived allocations. It excludes mixer evaluation and
 does not measure retained memory. Both `actor_matrices.mjs --verify` and the same command with `--low`
 retained the original pose digest and 773,586 track evaluations at `9cf5415`.
+
+#### Bot skin uploads
+
+Run the [bot skin replay](../tools/README.md) with
+`node tools/qa/submit.mjs perf tools/qa/suites/perf_bot_skins.json`.
+The fresh 478×269 Medium page holds 15 animated bots in view over
+six renders. Across the main, shadow and scope passes we saw 540,
+90 and 120 skinned draws respectively. Three requested 213 skeleton
+updates. Previously, the shadow pass repeated 90 calculations and
+the main pass repeated 33. For the 33 skins already drawn in the
+scope, the shadow pass sent an identical texture again.
+
+| Work over six frames | Before | Reuse across passes |
+| --- | ---: | ---: |
+| Skeleton palette calculations | 213 | 90 |
+| Bone texture uploads | 123 | 90 |
+| Submitted bytes | 787,200 | 576,000 |
+| Identical uploads in the same frame, bytes | 211,200 | 0 |
+
+Each actor can now reuse a palette until its body transforms update,
+even when several cameras draw it. A reveal in the same tick starts
+a new traversal. Independent draws and hitbox updates bypass the cache.
+The replay checks each CPU palette, inverse bind and the last submitted
+image for the current texture. Both normal and rotating texture paths
+passed with the same counts on SwiftShader. These checks copy
+the submitted CPU arrays, so use the separate frame
+replays for timings. No physical Metal device was available.
 
 #### Ambient occlusion buffers
 
@@ -1322,6 +1557,13 @@ with full and trimmed ranges. All 153,600 pixels matched bit for bit.
 This covers those six images before lens compositing. See
 `tools/perf/sky_ranges.test.mjs` for the geometric check, including a
 transformed sky, the horizon, poles and interrupted draws.
+
+The main camera also uses this range check. With six frozen views at
+67.70° vertical FOV, Low and Medium each submitted 37,632 sky triangles
+instead of 54,144 (30.5% fewer). The entry view used 7,200 of 9,024.
+All 193,590 Low and 345,600 Medium HDR pixels matched the full draw in
+all four channels. Other triangle counts and draw counts matched.
+These paired readbacks check images. They do not measure frame pacing.
 
 #### First visible frame after a turn
 
@@ -1605,19 +1847,38 @@ remained 5.93 s. Of the completed routes, 124 took longer, by up to
 When a player starts stepping sideways into the passing lane, a nearby
 bot can now brake and reserve room for one crowd update. Opposite
 requests cancel the extra offset. The crowd never moves the player.
-In four animated 50 Hz replays at seed 2029, the 1.55 s sidestep left
-54 mm of body clearance and the 2.25 s reversal left 71 mm. Run
+After passing, a bot can reserve the player's physical radius behind it.
+An approaching bot takes priority. In mirrored 50 Hz replays at seed
+2029, the 1.55 s sidestep left 54 mm of body clearance and the 2.25 s
+reversal left 71 mm. At 1.68 s, a 28 mm overlap became 9 mm of clearance. Run
 `node tools/qa/bridge_contact_traversal.mjs` to check both directions
 and two 60 Hz controls from the far rail and on a diagonal.
 
 In broader movement replays an overlap over 5 mm counted once per route.
-The 108 seed 2029 cases at 50, 100 and 165 Hz fell from 16 overlaps to
-two, with the deepest going from 329 to 28 mm. In 132 held-out cases
-the count fell from 28 to 12. Among 96 nearby timings it fell from 52
-to 32. These sets can share schedules. The remaining contacts include
-walking into a bot already alongside the player. A separate set of 144
-diagonal and far-rail controls matched the earlier paths, including 66
-contacts. Steering still has limited room at the rails.
+The 108 seed 2029 cases at 50, 100 and 165 Hz went from 16 overlaps
+to two with braking, then to zero with the extra space after passing.
+In 132 held-out cases the count went from 28 to 12 to eight. Including
+408 other routes, the last change cut the count from 21 to 13 across
+648 routes without any new or deeper contacts. Among 96 nearby timings
+it fell from 32 to 25. These sets can share schedules.
+
+When a player crosses from the far rail, a bot can now start braking
+while there is room for the 80 ms forecast and two reaction ticks.
+A short step across the center line keeps the existing reservation
+until the bot switches sides. On 125 distinct combinations of tick
+and rate, contacts fell from 73 to 12. In two replays at seed 2029,
+the player faced +x at x = 33.95 and stepped 0.31 m. The worst retreat
+in 50 ms fell from 473 to 231 mm at 120 Hz (press at tick 177) and
+from 577 to 263 mm at 240 Hz (tick 356). The 648 earlier routes kept
+the same trajectories. Separate diagonal and far-rail checks fell
+from 66 contacts to 62 in 144 runs, and 20 Hz checks from 100 to 96
+in 208 runs.
+
+On another 216 angled starts, contacts fell from 90 to 11. Some
+previously clear routes took up to 1.51 s longer. Peak speed increased
+in 63 of 216 runs. Two 240 Hz approaches with 0.24 rad of extra yaw
+rose from 4.9 m/s to 8.04 and 8.35 m/s for one tick. Longer sidesteps can still displace a bot
+by 80 mm in one tick.
 
 #### Streaming live effects
 
@@ -1774,8 +2035,8 @@ by 50 and 100 ms ticks. Continue at 60 Hz through the climb.
 When that same downward sweep slides along a taller crate, the new
 step check rejects contact above the lifted feet, allowing 5 mm of
 compression at the step limit. It reuses the existing hit. Across
-1,098 approaches to 61 faces at nine distances with and without a
-delay, 24 paths changed. The 22 penetrations of the tested lower box
+1,098 approaches to 61 points on 21 faces of eight cuboids at nine
+distances with and without a delay, 24 paths changed. The 22 penetrations of the tested lower box
 cleared. On those 24 paths the worst camera hop fell from 524 to 65 mm.
 All 186 approaches to a 450 mm tread kept their previous pass or block
 result, including four climbs where prior contact penetrated the tread.
@@ -1787,9 +2048,56 @@ Comparing against a separate capsule clearance query on all 1,098 paths
 gave the same movements without adding a query. The three affected
 camera steps fell from 527, 205 and 516 mm to 7, 2 and 4 mm respectively.
 Minimum clearance across the tested lower and upper boxes was 19.85 mm.
-The largest remaining camera hop was 132 mm at the west stack. Steady
-and delayed walks still differ there. All 833 building traversal checks
-passed at 30, 60 and 120 Hz.
+
+On the west stack, the controller could pivot the player onto a corner
+464 mm above the floor after already stopping at its vertical face.
+On a head-on approach the player now keeps that earlier stop. Starting
+at (−27.713849, 0.05, 14.103507) with yaw −1.37079633, the delayed
+camera jump fell from 131.7 to 7.9 mm. The first guard changed six
+of 1,098 paths. Retaining the stop through consecutive hits on the
+same corner changed 11 more, without another contact lookup. The
+peak camera jump at (−9.677124, 0.05, 21.432489) fell from 117 to 8 mm.
+
+The manual step check could also treat a brief gap under the feet
+as extra reach. For a steep lip without support below the center,
+the check now accounts for up to one skin width of settling. This
+changed 14 paths. All 549 steady and delayed pairs now agree on
+upper and lower crate access. All 186 approaches to a 450 mm step
+and 272 oblique controls retained their earlier results. All 833
+building traversal checks passed at 30, 60 and 120 Hz.
+
+Ordinary movement kept the same query counts and camera hashes over
+168,483 updates. Staying blocked means additional collision work on
+subsequent attempts. In 73,566 updates against stacked crates the
+manual correction raised sweep counts from 120,285 to 120,509 and
+contact reads from 74,398 to 74,611. The largest remaining eye step
+over those 1,098 approaches was 100 mm. A separate sweep of 624
+approaches retained four disagreements on a legal 435 mm step, with
+a maximum eye drop of 120 mm on exit. For the +z approach in the
+[work queue](QA_REPORT.md#queue-in-priority-order), walk forward for
+one tick each at 120, 90, 144 and 30 Hz, then 50 ms, 100 ms and 28
+ticks at 60 Hz. At steady 60 Hz the rise on tick 14 is 7.825 mm,
+below the 20 mm cutoff before the first-contact check. Moving the
+check earlier without a guard allowed six climbs onto 464 mm boxes
+and added 11% more contact reads in the blocked test. That change
+was discarded.
+
+#### Landing late in a frame
+
+The velocity midway through a long frame can underestimate the speed
+at touchdown. The player now uses the swept drop and the average length
+of positive airborne ticks to account for when contact occurred.
+In `landing_phase_motion.mjs` a 4 m drop after 64 steps at 120 Hz and
+one 100 ms step now costs 14 HP, up from six. It matches 76 regular
+steps. A later delay after 74 steps still costs 15 HP. The 3 m and
+3.05 m controls stay harmless.
+
+Compared with matched steady drops, mean absolute damage differences
+fell from 0.92 to 0.40 HP over 683 vertical landings and from 0.44 to
+0.22 over 896 ledge exits. The largest remaining gap was four HP.
+In 38 and 22 cases respectively, a delayed landing now deals damage
+where the matched steady landing already did. No previously harmless
+contact became damaging when the steady control was harmless.
 
 #### Repeated CPU work
 
@@ -1818,6 +2126,21 @@ passed at 30, 60 and 120 Hz.
   reuse, 1,938,072 after reuse and 1,639,752 with static leaves. Main
   pose digest, 773,586 track evaluations and score matched. This is a
   34.1% reduction in that operation count only.
+* Between animation samples, moving bots reuse the body's local matrices
+  while still moving the root and updating world transforms. This cut
+  first-pass compositions again, from 1,639,752 to 796,983 (51.4%).
+  The same two verification runs matched forced updates. Nine live
+  Chromium Low Control frames also matched on 16,749 transform checks
+  and 945 inverse binds, including held and freshly sampled draws.
+* A separate Low replay timed first camera traversals with the thread
+  CPU clock. Each of 1,200 measured ticks after 900 warm-up ticks used
+  four samples per path in a rotating, balanced order. Median cost fell from
+  0.330 to 0.289 ms over 4,800 samples per path. The 95th percentile
+  fell from 0.836 to 0.819 ms. Elapsed times for full simulation
+  updates without WebGL were noisy.
+  Across four separate processes per version the median of per-run
+  p95 times rose from 3.66 to 4.37 ms. This test does not establish
+  an overall FPS improvement.
 * A forced debug pose now binds only on request. A 15-bot start creates
   840 animation actions and 19,440 interpolants, down from 870 and 21,420.
   Neither ordinary fall path nor respawning binds additional tracks.

@@ -112,6 +112,26 @@ Check `data.script` for the pass counts. On the optimized path,
 texture ring, add `"setup": "window.__qa.ring = true"` to a copy of
 the job. The verification copies buffers and is unsuitable for timing.
 
+For the first practice frame, run both
+`node tools/qa/submit.mjs perf tools/qa/suites/perf_range_first_draw.json`
+and `node tools/qa/submit.mjs perf tools/qa/suites/perf_range_first_draw_medium.json`.
+Each fresh page must report `data.script.checked`, one gallery draw and
+an empty query list. Medium must draw both rigid parts and the active
+arm into the foreground shadow map. Low skips those draws. The checks
+verify shader reuse and do not wait for the GPU to finish.
+
+To isolate graphics waits, submit `tools/qa/suites/perf_range_queue_medium.json`
+and a copy with `window.__qa.gate = true` in its setup string. Compare
+`data.script.frames`, `skips` and `timings.playThroughDrainMs` on the same
+paced backend. See [timing interpretation](../docs/PERF.md#locating-the-range-delay).
+
+For Control launch, submit `tools/qa/suites/perf_roster_slices.json`. Compare
+`maxBurstMs`, `rosterFrames`, `totalMs` and the ordered `bots` list. The
+signal enables menu-style assembly. For audio recovery use
+`tools/qa/suites/perf_audio_suspend.json` on its own fresh page. Both
+`suspended` and `resumed` should have zero new starts, followed by three
+buffers and two oscillators under `fresh`.
+
 For a physical GPU check, stop the software runner before starting
 `QA_BACKEND=native node tools/qa/runner.mjs` on a desktop with a display. This launches
 one headed worker with normal pacing. It leaves graphics selection to Chromium.
