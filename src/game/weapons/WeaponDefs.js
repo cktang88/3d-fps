@@ -20,7 +20,7 @@ const COMBAT_SCOPES = [...COMPACT_SCOPES, 'acog'];
 function combatScope(zoom, collimated = false) {
   return {
     slot: 'optic', name: `${zoom}x Combat Scope`, zoom, ads: 0.06, move: -0.02,
-    reticle: 'chevron', scope: true, housing: 'acog', collimated,
+    reticle: 'dot', scope: true, housing: 'acog', collimated,
   };
 }
 

@@ -127,7 +127,7 @@ test('compact lenses magnify only their own view and change scale when swapped',
       continue;
     }
     // The original 3.5× shares this housing and material. Its peripheral
-    // zoom and centered texture must survive a compact-to-original swap.
+    // zoom and projected centre must survive a compact-to-original swap.
     g.inventory[slot].setLoadout({ ...WEAPONS[id].defaults, optic: 'acog' });
     const original = equip(slot);
     settle();
@@ -138,7 +138,9 @@ test('compact lenses magnify only their own view and change scale when swapped',
     assert.equal(original.zoom(), 1.3);
     assert.equal(original.lensZoom(), 3.5);
     assert(Math.abs(camera.projectionMatrix.elements[5] / base - 1.3) < 0.001);
-    assert.equal(vm.rig.aim.lens.material.uniforms.collimation.value.z, 0);
+    const radius = projectedRadius(vm.rig, view, id);
+    assert(Math.abs(radius * submitted / base - 3.5) < 0.01);
+    checkCollimation(vm, original, radius, id + ' 3.5x');
     mouse(2, false);
     vm.invalidate(id);
   }

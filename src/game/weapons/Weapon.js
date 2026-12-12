@@ -1,5 +1,8 @@
 import { computeStats } from './WeaponDefs.js';
-import { clamp, DEG } from '../../core/MathUtil.js';
+import { clamp, DEG, smoothstep } from '../../core/MathUtil.js';
+
+// Keep input gain in phase with the lens as it fades in and out.
+export const lensBlend = ads => smoothstep(clamp((ads - 0.16) / 0.55, 0, 1));
 
 // Spread bloom tuning (shared by player and bots). Each shot adds spreadPerShot*GAIN (cap CAP x spreadMax).
 // Bloom only starts to recover DELAY s after the last shot, so a sustained string keeps blooming while a

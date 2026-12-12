@@ -23,7 +23,7 @@ import { Ambience } from '../world/Ambience.js';
 import { Player } from './Player.js';
 import { FPCamera } from './FPCamera.js';
 import { withPausedSleeves } from './weapons/FPSleeves.js';
-import { Weapon } from './weapons/Weapon.js';
+import { Weapon, lensBlend } from './weapons/Weapon.js';
 import { SLOTS, WEAPONS } from './weapons/WeaponDefs.js';
 import { GunModels } from './weapons/GunModels.js';
 import { ViewModel } from './weapons/ViewModel.js';
@@ -999,13 +999,16 @@ export class Game {
       this.match.update(dt);
       const w = this.currentWeapon;
       if (p.alive) {
-        // The displayed FOV already includes the zoom transition. Blend only the user's
-        // ADS multiplier, and keep normal turn speed when sprint widens the view.
+        // Match centre-screen travel per mouse count to the displayed view.
+        // A picture-in-picture lens has its own projection. Blend to its
+        // inverse magnification without filtering or delaying mouse input.
         const camera = this.renderer.camera;
         const hipFov = this.fpcam.hipFov; // Match the base projection of the displayed frame.
         // FPCamera stops updating the projection within 0.01° of its target.
         const zoomK = camera.fov < hipFov - 0.01 ? Math.tan(camera.fov * DEG / 2) / Math.tan(hipFov * DEG / 2) : 1;
-        const sens = s.sensitivity * zoomK * (1 + (s.adsSensMult - 1) * w.adsT);
+        const gain = w.stats.scope && !w.stats.overlay && w.adsT > 0.16
+          ? zoomK + (1 / w.lensZoom() - zoomK) * lensBlend(w.adsT) : zoomK;
+        const sens = s.sensitivity * gain * (1 + (s.adsSensMult - 1) * w.adsT);
         const pitchBefore = p.pitch, yawBefore = p.yaw;
         p.look(m.x, s.invertY ? -m.y : m.y, sens);
         // Player pulling against recoil reduces the part that would settle back by itself.

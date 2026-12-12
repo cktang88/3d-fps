@@ -175,6 +175,27 @@ test('half-rate motion maps the current view back to the last drawn lens', () =>
   }
 });
 
+test('half-rate lenses follow a turn while strafing and refresh beyond the image border', () => {
+  for (const quality of [0, 1]) {
+    const { game, frames, vm } = fixture(quality);
+    const history = vm.scopeLensMat.uniforms.historyFromCurrent.value;
+    frames(2);
+    const previous = vm.scopeCam.clone();
+    const camera = game.renderer.camera;
+    camera.position.x += 0.04;
+    camera.rotateY(0.06 / vm._scopeScale);
+    assert.equal(frames(1).scope, 0, 'small turns still reuse the intermediate frame');
+    const centre = new Vector3(0, 0, 1).applyMatrix3(history);
+    const oldRay = new Vector3(0, 0, -1).applyQuaternion(vm.scopeCam.quaternion)
+      .add(previous.position).project(previous);
+    assert(Math.abs(centre.x / centre.z - oldRay.x) < 1e-6, 'turn stuck on the old centre');
+    frames(1);
+    camera.rotateY(0.25 / vm._scopeScale);
+    assert.equal(frames(1).scope, 1, 'turn beyond safe reprojection must use a fresh image');
+    assert.equal(history.elements[8], 0);
+  }
+});
+
 test('switching quality redraws a resized lens before the first half-rate skip', () => {
   const { game, frames, vm } = fixture(0);
   assert.equal(frames(2).scope, 2);

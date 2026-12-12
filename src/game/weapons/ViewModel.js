@@ -6,6 +6,7 @@ import { keepOriginalMaps } from '../../render/BotTextures.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GunModels, POSES, RELOAD_PHASES, M, vmTune, VM_TUNE } from './GunModels.js';
 import { ATTACHMENTS } from './WeaponDefs.js';
+import { lensBlend } from './Weapon.js';
 import { FPArms, FP_K, FP_TUNE, alignEffectOrigin, measureEffectOrigin } from './FPRig.js';
 import { alignCarry, poseCarryFingers } from './CarryPose.js';
 import { alignContact } from './ContactPose.js';
@@ -344,7 +345,7 @@ export class ViewModel {
       uniforms: {
         ...this.flashUniforms, historyFromCurrent: { value: new THREE.Matrix3() },
         collimation: { value: new THREE.Vector3() }, map: { value: this.scopeRT.texture },
-        reticle: { value: reticleTex('chevron', '#ff3a20') }, fade: { value: 1 },
+        fade: { value: 1 },
         exposure: { value: 1 }, spill: { value: 0 },
       },
       vertexShader: `varying vec2 vUv, vGlint;
@@ -354,7 +355,7 @@ export class ViewModel {
           vGlint = reflect(normalize(view.xyz), normalize(normalMatrix * normal)).xy;
           gl_Position = projectionMatrix * view;
         }`,
-      fragmentShader: `uniform sampler2D map, reticle;
+      fragmentShader: `uniform sampler2D map;
         uniform mat3 historyFromCurrent;
         uniform vec3 collimation;
         uniform float fade, exposure, spill;
@@ -379,11 +380,18 @@ export class ViewModel {
             }
             vec3 scene = texture2D(map, uv).rgb * exposure;
             if (spill > 0.0) scene += vec3(1.0, 0.68, 0.22) * spill * lowerGlass(pane);
-            vec4 mark = texture2D(reticle, c * 0.8 + 0.5);
-            float line = min(abs(c.x) + step(-0.16, c.y), abs(c.y) + step(abs(c.x), 0.24));
-            float ink = 1.0 - smoothstep(0.003, 0.009, line);
-            scene = mix(scene * (1.0 - ink), mark.rgb * 1.4, mark.a);
-            if (collimation.z > 0.0) scene *= 1.0 - smoothstep(0.86, 1.0, length(c));
+            // Fine etched lines and a small illuminated centre. Keep the
+            // centre legible as resolution changes, without a HUD sprite.
+            float d = length(c);
+            float px = max(fwidth(c.x), fwidth(c.y));
+            float line = min(abs(c.x) + step(-0.13, c.y), abs(c.y) + step(abs(c.x), 0.13));
+            float ink = 1.0 - smoothstep(0.001, 0.005 + 0.65 * px, line);
+            scene *= 1.0 - 0.95 * ink;
+            float core = max(0.017, 0.85 * px);
+            float mark = 1.0 - smoothstep(core - 0.5 * px, core + 0.5 * px, d);
+            scene = mix(scene, vec3(2.8, 0.115, 0.025), mark);
+            scene += vec3(0.24, 0.008, 0.001) * (1.0 - smoothstep(0.0, 2.6 * core, d));
+            scene *= 1.0 - smoothstep(0.86, 1.0, d);
             col = mix(glass, scene, fade);
           }
           gl_FragColor = vec4(col * (1.0 - smoothstep(0.77, 1.0, r)), 1.0);
@@ -945,8 +953,12 @@ export class ViewModel {
     this.rise.reset(); this.push.reset(); this.drift.reset();
     this.zoomLift.reset();
     this.zoomPulse = 0;
+    const replacing = this.rig?.weapon !== weapon;
     const rig = this.getRig(weapon);
-    if (this.rig === rig) return;
+    if (this.rig === rig) {
+      if (replacing) this.equipT = 0;
+      return;
+    }
     if (this.rig) {
       this.holder.remove(this.rig.root);
       if (this.rig.aim.reticle) this.rig.aim.reticle.visible = false;
@@ -2183,7 +2195,7 @@ export class ViewModel {
         const camInv = _m.copy(this.viewCam.matrixWorld).invert();
         const lp = a.lens.getWorldPosition(_v).applyMatrix4(camInv);
         let r = a.lensRadius * rig.scale;
-        if (rig.stats.collimated) {
+        if (rig.stats.scope && collimation) {
           // Intersect the view-space optical axis through the eye with the
           // lens plane. Work in lens space so roll and tilt move the image
           // correctly even when the aperture is offset from the camera.
@@ -2230,7 +2242,10 @@ export class ViewModel {
         const scale = this.scopeCam.projectionMatrix.elements[5];
         const history = this.scopeLensMat.uniforms.historyFromCurrent.value;
         history.elements[8] = 0; // disabled for fresh draws
-        const refresh = every <= 1 || (this._scopeTick & 1) === 0 || Math.abs(this._scopeScale / scale - 1) > 0.05;
+        let refresh = every <= 1 || (this._scopeTick & 1) === 0 || Math.abs(this._scopeScale / scale - 1) > 0.05;
+        if (!refresh && this._scopeFresh && this._presented && scale > 0 && Number.isFinite(scale)) {
+          refresh = this._reprojectScope(history, scale);
+        }
         if (!window.__qaSkipRender && res > 0 && (!this._scopeFresh || (this._presented && refresh))) {
           const prevTarget = r2.getRenderTarget();
           // Reuse shadows from the last main pass. This frame’s main draw follows the scope.
@@ -2252,10 +2267,8 @@ export class ViewModel {
             r2.shadowMap.autoUpdate = sa;
             r2.setRenderTarget(prevTarget);
           }
-        } else if (this._scopeFresh && this._presented && scale > 0 && Number.isFinite(scale)) {
-          this._reprojectScope(history, scale);
         }
-        if (this._scopeFresh) this.scopeLensMat.uniforms.fade.value = smoothstep(clamp((w.adsT - 0.16) / 0.55, 0, 1));
+        if (this._scopeFresh) this.scopeLensMat.uniforms.fade.value = lensBlend(w.adsT);
       }
     }
   }
@@ -2265,25 +2278,19 @@ export class ViewModel {
     const q = _q.copy(this._scopeOrientation).invert().multiply(this.scopeCam.quaternion);
     const e = _m.makeRotationFromQuaternion(q).elements;
     const s = this._scopeScale, k = s / scale;
-    // One frame of color cannot show parallax or details outside its borders.
-    // Fade the correction between 1–2 cm travel or 0.15–0.2 radii of pan.
+    // A strafe moves the eye several centimetres each frame. Cancel the
+    // rotation component even then, or every other frame sticks in place.
+    // Large turns expose content outside the old image and need a redraw.
     const travel = this._scopeOrigin.distanceToSquared(this.scopeCam.position);
     const shift = s * s * (e[8] * e[8] + e[9] * e[9]);
-    const risk = Math.max((travel - 0.01 ** 2) / (0.02 ** 2 - 0.01 ** 2),
-      (shift - 0.15 ** 2) / (0.20 ** 2 - 0.15 ** 2));
-    const strength = 1 - smoothstep(clamp(risk, 0, 1));
-    if (strength > 0.01 && e[10] > 0.5 && s > 0 && Number.isFinite(s)) history.set(
+    if (shift > 0.15 ** 2 || e[10] <= 0.5) return true;
+    if (travel > 0.15 ** 2) return shift > 0.01 ** 2;
+    if (s > 0 && Number.isFinite(s)) history.set(
        k * e[0],      k * e[4],     -s * e[8],
        k * e[1],      k * e[5],     -s * e[9],
       -e[2] / scale, -e[6] / scale,  e[10]
     );
-    if (history.elements[8] && strength < 1) {
-      history.multiplyScalar(strength);
-      const h = history.elements;
-      h[0] += 1 - strength;
-      h[4] += 1 - strength;
-      h[8] += 1 - strength;
-    }
+    return false;
   }
 
   _updateLaser(rig, w, ctx) {
