@@ -157,21 +157,23 @@ for (const [slot, w] of g.inventory.entries()) {
       assert.equal(w.state, 'idle', label);
     }
     if (laser) {
-      // The returning palm fills the lower edge at 40°. Check the surrounding
-      // skin as well as the thumb so a fold cannot simply move across the seam.
+      // The thumb web folded at tick 77, just before the returning palm
+      // fills the lower edge at 40°. Include the skin on both sides of the seam.
       const fov = g.settings.viewmodelFov;
-      g.settings.viewmodelFov = 40;
-      advance(85);
-      w.ammo = w.stats.mag - 2;
-      tap('KeyR');
-      advance(78);
-      for (let tick = 78; tick <= 85; tick++) {
-        advance(1);
-        assert(w.state === 'reload' && w.reloadType === 'tac' && Math.round(w.stateTime * 60) === tick, name);
-        checkCompression(view.rig, name + ' tac ' + tick, true);
+      for (const angle of [40, 52, 70]) {
+        g.settings.viewmodelFov = angle;
+        advance(85);
+        w.ammo = w.stats.mag - 2;
+        tap('KeyR');
+        advance(77);
+        for (let tick = 77; tick <= 85; tick++) {
+          advance(1);
+          assert(w.state === 'reload' && w.reloadType === 'tac' && Math.round(w.stateTime * 60) === tick, name);
+          checkCompression(view.rig, name + ' ' + angle + '° tac ' + tick, true);
+        }
+        advance(120);
       }
       g.settings.viewmodelFov = fov;
-      advance(120);
     }
   }
 }

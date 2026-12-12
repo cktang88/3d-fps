@@ -60,6 +60,10 @@ const POSES = {
   },
 };
 
+// The angled laser pose turns the palm farther. Keep the thumb close
+// a little longer so the web doesn't fold as the hand rolls back.
+const mp5ThumbOpen = [0.65, 0.95], angledLaserThumbOpen = [0.75, 1];
+
 export function fitSMGGrip(rig, att) {
   const { fp } = rig;
   const keys = POSES[rig.stats.id];
@@ -71,10 +75,11 @@ export function fitSMGGrip(rig, att) {
   } else if (att.underbarrel === 'agrip') pose = att.laser ? keys.angledLaser : keys.angled;
   // Only the angled MP5 without the laser needs the earlier thumb turn
   // and a flat cuff. Its lower palm would otherwise clip the model.
-  rig.lateThumbOpen = rig.stats.id === 'mp5' && pose !== keys.angled;
+  const lateThumb = rig.stats.id === 'mp5' && pose !== keys.angled;
+  rig.thumbOpenWindow = lateThumb ? (pose === keys.angledLaser ? angledLaserThumbOpen : mp5ThumbOpen) : null;
   let cuffRoll = 0;
   if (rig.stats.id === 'vss') cuffRoll = fp.variant ? 66 : 90;
-  else if (rig.lateThumbOpen && !fp.variant) cuffRoll = 80;
+  else if (lateThumb && !fp.variant) cuffRoll = 80;
   poseHand(fp, 'L', pose, cuffRoll);
 }
 

@@ -178,10 +178,10 @@ export function prepareLongTransfer(rig, p, q, t) {
 
 const thumbAxis = new Vector3(-0.38, -0.32, 0.87).normalize();
 const thumbTurn = new Quaternion();
-const thumbOpen = [0.38, 0.70], mp5ThumbOpen = [0.65, 0.95];
+const thumbOpen = [0.38, 0.70];
 export function openLongThumb(rig, t, weight) {
   // Opening the thumb before the palm has turned can pinch the thumb web.
-  const interval = rig.lateThumbOpen ? mp5ThumbOpen : thumbOpen;
+  const interval = rig.thumbOpenWindow ?? thumbOpen;
   // The wrist already eases quadratically into contact. Undo that easing
   // for the thumb so its last few degrees of travel span multiple frames.
   const spread = 0.48 * phase(t, interval) * Math.min(1, Math.sqrt((1 - t) / 0.05));
