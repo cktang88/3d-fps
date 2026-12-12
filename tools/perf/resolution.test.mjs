@@ -8,8 +8,7 @@ registerHooks({ load: (url, ctx, next) => url.endsWith('.css')
   ? { source: '', format: 'module', shortCircuit: true } : next(url, ctx) });
 globalThis.window = {};
 globalThis.document = { hidden: false };
-const { Renderer } = await import('../../src/render/Renderer.js');
-const { N8AOPostPass } = await import('n8ao');
+const { Renderer, WorldAOPass } = await import('../../src/render/Renderer.js');
 const { FsrPass } = await import('../../src/render/Fsr.js');
 const { runBenchmark } = await import('../../src/render/Benchmark.js');
 const { GpuTimer } = await import('../../src/render/GpuTimer.js');
@@ -170,7 +169,7 @@ test('collapsed windows keep valid projections across startup, quality changes a
 
 test('one-pixel edges never submit a zero-sized ambient occlusion target', () => {
   const { engine: r } = fixture({ quality: 0, upscaling: 'off' });
-  const ao = r.aoPass = new N8AOPostPass(r.scene, r.camera, 1, 1);
+  const ao = r.aoPass = new WorldAOPass(r.scene, r.camera, 1, 1);
   r.composer.passes.splice(1, 0, ao);
   devicePixelRatio = 1;
   const check = enabled => {
@@ -501,7 +500,7 @@ test('Settings follows internal and output size changes only while visible', () 
   assert.equal(r.onResolutionChange, null);
 });
 
-test('manual Low releases dormant AO even after an adaptive feature cut', t => {
+for (const qualityAuto of [true, false]) test(`${qualityAuto ? 'Auto' : 'Manual'} Low releases dormant AO after an adaptive cut`, t => {
   const { engine: r } = fixture({ quality: 2, upscaling: 'performance', qualityAuto: true });
   const release = t.mock.method(r.aoPass, 'releaseTargets');
   const size = r.internalSize;
@@ -509,7 +508,7 @@ test('manual Low releases dormant AO even after an adaptive feature cut', t => {
   r.applySettings();
   assert.equal(r.aoPass.enabled, false);
   r.benchRunning = true;
-  Object.assign(r.settings, { quality: 0, qualityAuto: false, adaptiveLevel: 0 });
+  Object.assign(r.settings, { quality: 0, qualityAuto, adaptiveLevel: 0 });
   r.applySettings();
   assert.equal(release.mock.callCount(), 0);
   r.benchRunning = false;

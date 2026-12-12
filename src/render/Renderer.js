@@ -659,7 +659,7 @@ export class Renderer {
     const f = this.features = this.computeFeatures();
     // A manual upscaler can keep the same resolution on Low, so resize
     // alone may retain every AO buffer. Leave temporary feature cuts warm.
-    if (s.quality === 0 && s.qualityAuto === false && !f.ao && !this.benchRunning) this.aoPass.releaseTargets();
+    if (s.quality === 0 && !f.ao && !this.benchRunning) this.aoPass.releaseTargets();
     if (f.ao && previous?.ao !== f.ao) this.aoPass.setQualityMode(f.ao);
     if (f.ao && this.aoPass.configuration.halfRes !== !!f.aoHalf) this.aoPass.configuration.halfRes = !!f.aoHalf;
     const bloomOn = !!f.bloom && on('fxBloom');
