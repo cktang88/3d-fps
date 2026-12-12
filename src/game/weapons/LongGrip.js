@@ -139,13 +139,17 @@ export function fitLongGrip(fp, att) {
 // Rebuild from the bind rotations even if the return was interrupted.
 export function followRaisedPalm(fp, contact) {
   if (!fp.cuffPose && contact <= cuffInterval[0]) return;
+  turnSleeve(fp, phase(contact, cuffInterval));
+}
+
+export function turnSleeve(fp, k) {
+  if (!fp.cuffPose && !k) return;
   if (!fp.cuffPose) {
     const cuff = fp.ik.L.end.parent;
     fp.cuffPose = [cuff, cuff.parent, cuff.parent.parent].map((bone, i) => ({
       bone, rest: bone.quaternion.clone(), angle: [21, 29, 35][i] * RAD,
     }));
   }
-  const k = phase(contact, cuffInterval);
   if (k === fp.cuffWeight) return;
   fp.cuffWeight = k;
   for (const { bone, rest, angle } of fp.cuffPose) {

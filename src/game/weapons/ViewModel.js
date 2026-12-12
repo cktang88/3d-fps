@@ -6,7 +6,7 @@ import { GunModels, POSES, RELOAD_PHASES, M, vmTune, VM_TUNE } from './GunModels
 import { FPArms, FP_K, FP_TUNE } from './FPRig.js';
 import { alignCarry, poseCarryFingers } from './CarryPose.js';
 import { alignContact } from './ContactPose.js';
-import { fitLongGrip, fitM24Grip, followRaisedPalm, openLongThumb, prepareLongTransfer } from './LongGrip.js';
+import { fitLongGrip, fitM24Grip, followRaisedPalm, turnSleeve, openLongThumb, prepareLongTransfer } from './LongGrip.js';
 import { fitSMGGrip, prepareSMGTransfer, returnToVerticalGrip } from './SMGGrip.js';
 import { fitSleeves, prepareSleeves } from './FPSleeves.js';
 import { opticBase } from './OpticBase.js';
@@ -1398,8 +1398,14 @@ export class ViewModel {
       } else rig.fp.setFingers('L', this._flI, this._flC, this._flT);
       if (s.tube) applyShellGrip(rig, w);
       else {
-        poseCarryFingers(rig, (fl?.hold ?? 0) * weight, contact);
+        const hold = (fl?.hold ?? 0) * weight;
+        poseCarryFingers(rig, hold, contact);
         if (s.id === 'rpk' && !rig.fp.variant) followRaisedPalm(rig.fp, contact);
+        // The plain MP5 glove rolls inward during the transfer. Let the cloth
+        // follow both poses without moving the fitted hand or the elbow.
+        if (s.id === 'mp5' && !rig.fp.variant && s.att.underbarrel !== 'agrip') {
+          turnSleeve(rig.fp, 0.60 * (hold + contact));
+        }
         if ((s.model === 'ak47' || rig.smgGrip) && fl?.hold > 0 && fl.hold < 1 && !fl.contact) {
           openLongThumb(rig.fp, fl.hold, weight);
         }

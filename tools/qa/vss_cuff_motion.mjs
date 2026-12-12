@@ -28,11 +28,14 @@ function corners([a, b, c]) {
   return [ab.angleTo(bc), bc.angleTo(ca), ca.angleTo(ab)];
 }
 function check(rig, grid, label, limit) {
-  const { mesh } = rig.fp;
-  const { index, attributes: { position, skinIndex } } = mesh.geometry;
   const { gaps, overlap } = measureGlove(rig, grid, ['L']);
   const maxGap = rig.stats.id === 'vss' ? 4 : 3;
   assert(overlap < 1 && Math.max(...gaps) < maxGap, label + ' resting contact');
+  checkSeam(rig, label, limit);
+}
+function checkSeam(rig, label, limit) {
+  const { mesh } = rig.fp;
+  const { index, attributes: { position, skinIndex } } = mesh.geometry;
   // The export stores the dominant weight first. Sample faces crossing
   // from the little finger metacarpal onto the last forearm twist bone.
   const joint = i => mesh.skeleton.bones[skinIndex.getX(i)].name;
@@ -65,6 +68,25 @@ function inspect(slot, label, limit) {
   }
   for (let i = 0; i < 180 && w.state === 'inspect'; i++) advance(1);
   assert.equal(w.state, 'idle', label);
+  if (w.id !== 'mp5') return;
+  advance(35);
+  // The deepest fold appeared just as the hand rolled through the close-up.
+  // Sample both approaches, the handoff and the return to the original fit.
+  for (const mode of ['tac', 'empty']) {
+    w.ammo = mode === 'empty' ? 0 : w.stats.mag - 2;
+    tap('KeyR');
+    advance(1);
+    assert.equal(w.reloadType, mode);
+    for (const phase of mode === 'tac' ? [0.60, 0.63] : [0.56, 0.573, 0.586]) {
+      for (let i = 0; i < 180 && w.state === 'reload' && w.stateTime < phase * w.stateDur; i++) advance(1);
+      assert(w.state === 'reload' && Math.abs(w.stateTime / w.stateDur - phase) < 0.01, label);
+      checkSeam(rig, label + ' ' + mode + ' ' + phase, 35);
+    }
+    for (let i = 0; i < 180 && w.state === 'reload'; i++) advance(1);
+    assert.equal(w.state, 'idle', label);
+    advance(35);
+    checkSeam(rig, label + ' ' + mode + ' return', limit);
+  }
 }
 for (const [slot, w] of g.inventory.entries()) {
   const base = w.loadout;
