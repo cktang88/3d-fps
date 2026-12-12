@@ -65,14 +65,16 @@ const round = x => +x.toFixed(2);
 
 function summarize(samples, includeWorst = false) {
   const n = samples.length;
-  if (!n) return { frames: 0, ms: null, medianMs: null, p95: null, p99: null, maxMs: null,
+  if (!n) return { frames: 0, ms: null, medianMs: null, p10Fps: null, p90: null, p95: null, p99: null, maxMs: null,
     fps: null, cpuMs: null, calls: null, over50: 0, over250: 0, ...(includeWorst && { worstFrames: [] }) };
   const sorted = [...samples].sort((a, b) => a.ms - b.ms);
   const mean = key => samples.reduce((sum, s) => sum + s[key], 0) / n;
   const ms = mean('ms');
   const median = (sorted[Math.floor((n - 1) / 2)].ms + sorted[Math.floor(n / 2)].ms) / 2;
+  const p90 = sorted[n - Math.ceil(n / 10)].ms;
   return {
     frames: n, ms: round(ms), medianMs: round(median), p95: round(sorted[Math.floor(n * 0.95)].ms),
+    p90: round(p90), p10Fps: p90 > 0 && n >= 10 ? +(1000 / p90).toFixed(1) : null,
     p99: round(sorted[Math.floor(n * 0.99)].ms), maxMs: round(sorted.at(-1).ms),
     fps: ms ? +(1000 / ms).toFixed(1) : null, cpuMs: round(mean('cpuMs')), calls: Math.round(mean('calls')),
     over50: samples.filter(s => s.ms > 50).length, over250: samples.filter(s => s.ms > 250).length,
@@ -379,7 +381,8 @@ function report(out) {
     if (missing.length) notes.push('Missed ' + missing.map(v => v.name).join(', '));
     const delta = i && complete(base) && complete(r) ? ` · Δ ${(r.ms - base.ms).toFixed(2)} ms` : '';
     const summary = [`${r.fps ?? '–'} fps`, `${r.medianMs} ms median`, `${r.maxMs} ms max`];
-    lines.push(`${r.frames} frames · ${r.ms} ms mean${delta} · ${r.p95} ms p95 · ${r.p99} ms p99`,
+    if (r.p10Fps != null) summary.push(`${r.p10Fps} fps P10`);
+    lines.push(`${r.frames} frames · ${r.ms} ms mean${delta} · ${r.p90} ms p90 · ${r.p95} ms p95 · ${r.p99} ms p99`,
       `${r.over50} over 50 ms · ${r.over250} over 250 ms`);
     let gpu = 'GPU timing unavailable';
     if (e.timerQuery) {

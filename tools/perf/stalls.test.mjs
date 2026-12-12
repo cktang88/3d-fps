@@ -127,3 +127,44 @@ test('the match report snapshots software fallback without exposing a device nam
   timing.newMatch();
   assert.equal(timing.report().softwareRendererDetected, false);
 });
+
+test('pacing attributes the actual slowest tenth below 50 ms and expires old frames', t => {
+  const g = { started: true, frame: 0,
+    renderer: { renderer: { info: { render: {} } }, internalSize: {} } };
+  const timing = new FrameStalls(g);
+  globalThis.window = {};
+  globalThis.document = {};
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const frame = (bots, draw, gap) => {
+    g.frame++;
+    now += bots;
+    timing.stage('bots');
+    timing.render();
+    now += draw;
+    timing.finish();
+    now += gap;
+    timing.begin();
+  };
+  timing.begin();
+  frame(15, 12, 13);
+  frame(5, 13, 12);
+  for (let i = 0; i < 18; i++) frame(3, 2, 5);
+  const { pacing, recent } = timing.report();
+  assert.equal(recent.length, 0);
+  assert.equal(pacing.frames, 20);
+  assert.equal(pacing.slowFrames, 2);
+  assert.equal(pacing.p10Fps, 33.3);
+  assert.equal(pacing.p90Ms, 30);
+  assert.equal(pacing.slowest10.meanMs, 35);
+  assert.equal(pacing.slowest10.fps, 28.6);
+  assert.equal(pacing.slowest10.updateStagesMs.bots, 10);
+  assert.equal(pacing.slowest10.renderMs, 12.5);
+  assert.equal(pacing.slowest10.gapMs, 12.5);
+  for (let i = 0; i < 600; i++) frame(3, 2, 5);
+  assert.equal(timing.pacing().frames, 600);
+  assert.equal(timing.pacing().p10Fps, 100);
+  assert.equal(timing.pacing().slowest10.fps, 100);
+  timing.newMatch();
+  assert.equal(timing.pacing(), null);
+});

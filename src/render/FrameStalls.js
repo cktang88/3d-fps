@@ -1,6 +1,9 @@
 const LIMIT = 16;
 const LONG_FRAME_MS = 50;
 const ms = (t) => Math.round(t * 10) / 10;
+const WINDOW = 600;
+const STAGES = ['playerAndMatch', 'bots', 'navigation', 'worldPhysics',
+  'cameraAndVisibility', 'hands', 'effects', 'hudAndSettings'];
 
 function sendCounters(g, worker) {
   const { programs, memory, render } = g.renderer.renderer.info;
@@ -31,6 +34,9 @@ export class FrameStalls {
   constructor(game) {
     this.game = game;
     this.stages = {};
+    // Keep live pacing independent of the 50 ms stall threshold. Reuse
+    // these records across matches and sort only on a report request.
+    this.samples = Array.from({ length: WINDOW }, () => ({}));
     this.newMatch();
     // Keep the ordinary frame report usable if workers are unavailable.
     if (typeof Worker !== 'undefined') {
@@ -101,6 +107,25 @@ export class FrameStalls {
     this.watch.postMessage(g.frame * 8 + 4);
   }
 
+  pacing() {
+    const n = Math.min(WINDOW, this.frames);
+    if (n < 10) return null;
+    const count = Math.ceil(n / 10);
+    const slow = this.samples.slice(0, n).sort((a, b) => b.frameMs - a.frameMs).slice(0, count);
+    const mean = key => slow.reduce((total, s) => total + s[key], 0) / count;
+    const cutoff = slow.at(-1).frameMs;
+    const average = mean('frameMs');
+    return {
+      frames: n, slowFrames: count,
+      p10Fps: cutoff > 0 ? ms(1000 / cutoff) : null, p90Ms: ms(cutoff),
+      slowest10: {
+        fps: average > 0 ? ms(1000 / average) : null, meanMs: ms(average),
+        updateMs: ms(mean('updateMs')), renderMs: ms(mean('renderMs')), gapMs: ms(mean('gapMs')),
+        updateStagesMs: Object.fromEntries(STAGES.map(key => [key, ms(mean(key))])),
+      },
+    };
+  }
+
   // Capture game state now, before a later menu change or respawn. Export
   // only timing and rendering counters. Never serialize settings or inputs.
   report() {
@@ -108,6 +133,7 @@ export class FrameStalls {
       softwareRendererDetected: this.softwareRendererDetected,
       mode: this.mode, frames: this.frames, elapsedMs: ms(this.elapsed),
       meanMs: this.frames ? ms(this.elapsed / this.frames) : null,
+      pacing: this.pacing(),
       peakMs: this.frames ? ms(this.peak) : null,
       atLeast50ms: this.slow, atLeast250ms: this.severe,
       worst: this.worst, recent: this.records,
@@ -122,6 +148,12 @@ export class FrameStalls {
     const now = performance.now();
     if (this.end != null) {
       const duration = now - this.start;
+      const sample = this.samples[this.frames % WINDOW];
+      sample.frameMs = duration;
+      sample.updateMs = this.renderStart - this.start;
+      sample.renderMs = this.end - this.renderStart;
+      sample.gapMs = now - this.end;
+      for (let i = 0; i < STAGES.length; i++) sample[STAGES[i]] = this.stages[STAGES[i]] ?? 0;
       this.frames++;
       this.elapsed += duration;
       if (duration >= LONG_FRAME_MS) {

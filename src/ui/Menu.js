@@ -470,8 +470,10 @@ export class Menu {
     const response = timing.lastHang?.responseAfterMs;
     label.textContent = response ? 'Last stall' : timing.lastHang ? 'Unresponsive frame' : 'Match frame times';
     const gap = response ? `${(response / 1000).toFixed(1)}s gap` : '5s+ gap';
+    const pace = !timing.lastHang && timing.pacing?.();
     this.main.querySelector('#timingSummary').textContent = timing.lastHang ? phase + ' · ' + gap :
-      `${(timing.elapsed / timing.frames).toFixed(1)} ms avg · ${timing.peak.toFixed(1)} ms peak`;
+      `${(timing.elapsed / timing.frames).toFixed(1)} ms avg · ${timing.peak.toFixed(1)} ms peak` +
+      (pace?.p10Fps != null ? ` · ${pace.p10Fps} FPS P10` : '');
   }
 
   bindPage() {

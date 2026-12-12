@@ -246,6 +246,8 @@ test('median, strict stall counts, slowest views and clipboard reflect the same 
   const out = await run([16, 8, 250, 300, 5001, 50, 51, 90, 25, 20], { framesPerView: 2 });
   const [r] = out.steps;
   assert.equal(r.medianMs, 50.5);
+  assert.equal(r.p90, 5001);
+  assert.equal(r.p10Fps, 0.2);
   assert.equal(r.over50, 5);
   assert.equal(r.over250, 2);
   assert.equal(r.views[2].over250, 1);
@@ -264,6 +266,7 @@ test('median, strict stall counts, slowest views and clipboard reflect the same 
   assert.equal(copied, benchText(out));
   for (const text of [ui.innerHTML, copied]) {
     assert.match(text, /50\.5 ms median/);
+    assert.match(text, /0\.2 fps P10/);
     assert.match(text, /5 over 50 ms .*2 over 250 ms/);
     assert.match(text, /#5 warehouse\s+5001 \/ 2 \/ 4999 ms/);
     assert.match(text, /p99 is the longest/);
