@@ -65,11 +65,31 @@ const basis = new THREE.Quaternion(), local = new THREE.Quaternion(), rotation =
 const socket = new THREE.Vector3(), shoulder = new THREE.Vector3(), elbow = new THREE.Vector3(), wrist = new THREE.Vector3();
 const upper = new THREE.Vector3(), fore = new THREE.Vector3(), anchor = new THREE.Vector3();
 const axis = new THREE.Vector3(), pole = new THREE.Vector3(), reach = new THREE.Vector3(), direction = new THREE.Vector3();
-const wristLimit = 73 * THREE.MathUtils.DEG2RAD;
+const palm = new THREE.Vector3(), across = new THREE.Vector3(), normal = new THREE.Vector3();
+const preferred = new THREE.Vector3(), delta = new THREE.Vector3();
+
+// The hand is independently animated. Use the base of the three fingers
+// to separate side bend from flexion. A single cone would still let the
+// forearm fold sideways all the way across the back of a glove.
+function constrainWrist(fp, side, view) {
+  const fingers = fp.fingers[side];
+  const middle = fingers.others[0].b, pinky = fingers.others[6].b, index = fingers.index[0].b;
+  middle.updateWorldMatrix(true, false);
+  pinky.updateWorldMatrix(true, false);
+  index.updateWorldMatrix(true, false);
+  palm.setFromMatrixPosition(middle.matrixWorld).applyMatrix4(view).sub(wrist).normalize().negate();
+  across.setFromMatrixPosition(index.matrixWorld).sub(other.setFromMatrixPosition(pinky.matrixWorld)).transformDirection(view);
+  normal.crossVectors(palm, across).normalize();
+  across.crossVectors(normal, palm);
+  const bend = THREE.MathUtils.clamp(direction.dot(normal), -0.65, 0.65);
+  const lateral = THREE.MathUtils.clamp(direction.dot(across), -0.36, 0.36);
+  direction.copy(palm).multiplyScalar(Math.sqrt(1 - bend * bend - lateral * lateral))
+    .addScaledVector(normal, bend).addScaledVector(across, lateral);
+}
 
 // The gloves are independently animated. Solve from each fixed wrist back
 // towards the shoulder, leaving the hand controls and finger poses intact.
-function inspectArm(fp, side, camera, weight) {
+function poseArm(fp, side, camera, weight) {
   const ik = fp.ik[side], top = ik.up.parent, view = camera.matrixWorldInverse;
   top.updateWorldMatrix(true, true);
   socket.setFromMatrixPosition(top.matrixWorld).applyMatrix4(view);
@@ -80,37 +100,49 @@ function inspectArm(fp, side, camera, weight) {
   upper.subVectors(shoulder, elbow).normalize();
   fore.subVectors(elbow, wrist).normalize();
 
-  // Undo just the inspection pivot. Locomotion and camera sway still carry
-  // the shoulders. A wide view needs more room below the support sleeve.
-  const wide = side === 'L' ? Math.max(0, 1 / camera.projectionMatrix.elements[5] - 0.43) : 0;
-  anchor.copy(shoulder).sub(pivot).applyQuaternion(undo).add(pivot).sub(shift);
-  anchor.y -= (0.035 + 0.158 * wide) * weight;
-  anchor.z += (0.008 + 0.07 * wide) * weight;
+  if (weight > 0) {
+    // Undo just the inspection pivot. Locomotion and camera sway still carry
+    // the shoulders. A wide view needs more room below the support sleeve.
+    const wide = side === 'L' ? Math.max(0, 1 / camera.projectionMatrix.elements[5] - 0.43) : 0;
+    anchor.copy(shoulder).sub(pivot).applyQuaternion(undo).add(pivot).sub(shift);
+    anchor.y -= (0.035 + 0.158 * wide) * weight;
+    anchor.z += (0.008 + 0.07 * wide) * weight;
 
-  // Transport the authored bend plane to the new reach. Limit the initial
-  // two-bone solution to about 25–134 degrees, clear of full extension.
-  axis.subVectors(shoulder, wrist).normalize();
-  pole.copy(fore).addScaledVector(axis, -axis.dot(fore)).normalize();
-  reach.subVectors(anchor, wrist);
-  const sum = a * a + b * b;
-  const distance = THREE.MathUtils.clamp(reach.length(), Math.sqrt(sum - 1.4 * a * b), Math.sqrt(sum + 1.82 * a * b));
-  reach.normalize();
-  pole.applyQuaternion(local.setFromUnitVectors(axis, reach));
-  const cos = (distance * distance + b * b - a * a) / (2 * distance * b);
-  direction.copy(reach).multiplyScalar(cos).addScaledVector(pole, Math.sqrt(Math.max(0, 1 - cos * cos)));
-  direction.y -= (0.14 + 0.34 * wide) * weight;
-  direction.normalize();
+    // Transport the authored bend plane to the new reach. Limit the initial
+    // two-bone solution to about 25–134 degrees, clear of full extension.
+    axis.subVectors(shoulder, wrist).normalize();
+    pole.copy(fore).addScaledVector(axis, -axis.dot(fore)).normalize();
+    reach.subVectors(anchor, wrist);
+    const sum = a * a + b * b;
+    const distance = THREE.MathUtils.clamp(reach.length(), Math.sqrt(sum - 1.4 * a * b), Math.sqrt(sum + 1.82 * a * b));
+    reach.normalize();
+    pole.applyQuaternion(local.setFromUnitVectors(axis, reach));
+    const cos = (distance * distance + b * b - a * a) / (2 * distance * b);
+    direction.copy(reach).multiplyScalar(cos).addScaledVector(pole, Math.sqrt(Math.max(0, 1 - cos * cos)));
+    direction.y -= (0.14 + 0.34 * wide) * weight;
+    direction.normalize();
+    direction.lerp(fore, 1 - weight);
+  } else {
+    anchor.copy(shoulder);
+    direction.copy(fore);
+  }
 
-  // Use the middle knuckle to measure the actual palm direction. When the
-  // wrist would fold, bring the elbow around instead and let the shoulder follow.
-  const knuckle = fp.fingers[side].others[0].b;
-  knuckle.updateWorldMatrix(true, false);
-  const palm = other.setFromMatrixPosition(knuckle.matrixWorld).applyMatrix4(view).sub(wrist).normalize().negate();
-  const excess = direction.angleTo(palm) - wristLimit;
-  if (excess > 0) direction.addScaledVector(palm, weight * Math.sin(excess) / Math.sin(wristLimit)).normalize();
-  foreSwing.setFromUnitVectors(fore, direction).slerp(local.identity(), 1 - weight);
-  direction.multiplyScalar(b).add(wrist).sub(anchor).negate().normalize();
-  upperSwing.setFromUnitVectors(upper, direction).slerp(local.identity(), 1 - weight);
+  // Start from the authored reach, bias the elbow down and back. This
+  // also keeps the sleeve below the palm as the camera looks across it.
+  preferred.set(side === 'L' ? -0.36 : 0.28, -0.6, 0.86).normalize();
+  direction.lerp(preferred, 0.52 * (1 - weight)).normalize();
+  constrainWrist(fp, side, view);
+  foreSwing.setFromUnitVectors(fore, direction);
+  delta.copy(wrist).addScaledVector(direction, b);
+  // Move the shoulder with the elbow when the upper arm would fold.
+  reach.subVectors(anchor, delta).normalize();
+  const cosFlex = reach.dot(direction);
+  const limited = THREE.MathUtils.clamp(cosFlex, -0.58, 0.94);
+  if (limited !== cosFlex) {
+    reach.addScaledVector(direction, -cosFlex).normalize()
+      .multiplyScalar(Math.sqrt(1 - limited * limited)).addScaledVector(direction, limited);
+  }
+  upperSwing.setFromUnitVectors(upper, reach);
 
   // Reassemble the chain from the wrist using rotations only. Swing the
   // shoulder and sleeve together, then remove that inherited swing at the elbow.
@@ -137,9 +169,9 @@ export function fitSleeves(rig, camera, pose, weight) {
     else pivot.copy(rig.aim.point);
     rig.root.updateWorldMatrix(true, false);
     pivot.applyMatrix4(rig.root.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
-    inspectArm(fp, 'L', camera, weight);
-    inspectArm(fp, 'R', camera, weight);
   }
+  poseArm(fp, 'L', camera, weight);
+  poseArm(fp, 'R', camera, weight);
   fitSleeve(fp.mesh, fp.ik.L, camera, weight);
   fitSleeve(fp.mesh, fp.ik.R, camera, weight);
 }

@@ -1,0 +1,60 @@
+// Project the actual knuckles into the forearm plane, including poses
+// outside the two holds covered by inspect_arm_motion.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { Vector3 } from 'three';
+import { FPAnims } from '../../src/game/weapons/FPAnims.js';
+import { GunModels } from '../../src/game/weapons/GunModels.js';
+import { PRIMARY_LIST, SECONDARY_LIST } from '../../src/game/weapons/WeaponDefs.js';
+import { inputFixture } from './input_fixture.mjs';
+
+const ids = [...PRIMARY_LIST, ...SECONDARY_LIST];
+const { g, equip, key, mouse, move, tap } = await inputFixture(ids);
+const view = g.viewmodel, camera = view.viewCam;
+view.models.tplAnims = new FPAnims(JSON.parse(await readFile(
+  new URL('../../public/assets/anims/fp_rifle_anims.json', import.meta.url))));
+const models = new GunModels({});
+for (const [id, mesh] of Object.entries(view.models.src)) models._prepGun(id, mesh);
+const pos = bone => new Vector3().setFromMatrixPosition(bone.matrixWorld);
+const degrees = 180 / Math.PI;
+let count = 0, bend = 0, deviation = 0, elbowFlex = 0, gap = 0;
+for (const [slot, id] of ids.entries()) {
+  const w = equip(slot), fp = view.rig.fp;
+  g.fpcam.resetForSpawn();
+  function replay(frames, turning = false) {
+    for (let i = 0; i < frames; i++) {
+      if (turning) move(24, -6);
+      g.update(1 / 60);
+      camera.updateMatrixWorld(true);
+      for (const side of ['L', 'R']) {
+        const ik = fp.ik[side], fingers = fp.fingers[side];
+        const glove = pos(ik.hand), elbow = pos(ik.fo), fore = glove.clone().sub(elbow).normalize();
+        const middle = pos(fingers.others[0].b).sub(glove).normalize();
+        const across = pos(fingers.index[0].b).sub(pos(fingers.others[6].b));
+        across.addScaledVector(middle, -across.dot(middle)).normalize();
+        const label = id + ' ' + side + ' ' + w.state + ' frame ' + i;
+        gap = Math.max(gap, glove.distanceTo(pos(ik.end)));
+        bend = Math.max(bend, middle.angleTo(fore) * degrees);
+        deviation = Math.max(deviation, Math.abs(Math.asin(across.dot(fore))) * degrees);
+        assert(gap < 0.0001 && bend < 50 && deviation < 23, label + ' wrist lost alignment');
+        const projected = elbow.clone().project(camera);
+        if (Math.max(Math.abs(projected.x), Math.abs(projected.y), Math.abs(projected.z)) < 1) {
+          elbowFlex = Math.max(elbowFlex, fore.angleTo(elbow.sub(pos(ik.up))) * degrees);
+          assert(elbowFlex < 140, label + ' elbow folded');
+        }
+        count++;
+      }
+    }
+  }
+  replay(75);
+  key('KeyW', true); key('ShiftLeft', true); replay(45, true);
+  key('ShiftLeft', false); key('KeyW', false);
+  mouse(2, true); replay(42);
+  mouse(2, false); replay(36);
+  w.ammo = 0;
+  tap('KeyR'); replay(1);
+  assert.equal(w.state, 'reload');
+  replay(Math.ceil(60 * w.stateDur));
+}
+console.log(count, 'poses. Peak wrist bend', bend.toFixed(1), 'degrees, lateral', deviation.toFixed(1),
+  'degrees, visible elbow flexion', elbowFlex.toFixed(1), 'degrees, wrist gap', (gap * 1000).toFixed(3), 'mm.');
