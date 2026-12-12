@@ -1,0 +1,12 @@
+{
+  "tag": "rangeLookDownMedium",
+  "match": false, "fresh": true, "w": 478, "h": 269,
+  "bootSettings": {
+    "quality": 1, "qualityAuto": false, "adaptiveQuality": false, "adaptiveLevel": 0, "dynamicRes": false,
+    "upscaling": "off", "upscalingAuto": false, "renderScale": 1,
+    "loadout": { "primary": "m4", "secondary": "p226", "attachments": {} }, "botCount": 8
+  },
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "setup": "window.__qa.gate = true; window.__qa.rangeBody = 'live'; window.__qa.rangeLookDown = true",
+  "scriptFile": "tools/qa/suites/perf_range_queue.script.js"
+}
