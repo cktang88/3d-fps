@@ -534,12 +534,18 @@ export class Renderer {
   }
 
   resize() {
-    const w = innerWidth, h = innerHeight, s = this.settings;
+    const r = this.renderer, size = r.getSize(this._viewportSize ??= new THREE.Vector2());
+    // A collapsed viewport can report 0×0 during a preset change. Keep the
+    // previous aspect so an invalid projection cannot poison camera smoothing.
+    const sized = innerWidth > 0 && innerHeight > 0;
+    const w = sized ? innerWidth : Math.max(1, size.x);
+    const h = sized ? innerHeight : Math.max(1, size.y);
+    const s = this.settings;
     const q = THREE.MathUtils.clamp(s.quality | 0, 0, 3), fsrOn = this.upscaling !== 'off';
     const dpr = devicePixelRatio || 1;
     // Output (canvas) ratio: native (≤ 2) with FSR; the quality cap × render scale otherwise (as before).
-    const outPR = fsrOn ? Math.min(dpr, 2) : Math.min(dpr, PR_CAP[q]) * (s.renderScale ?? 1);
-    const r = this.renderer, size = r.getSize(this._viewportSize ??= new THREE.Vector2());
+    const ratio = fsrOn ? Math.min(dpr, 2) : Math.min(dpr, PR_CAP[q]) * (s.renderScale ?? 1);
+    const outPR = Math.max(ratio, 1 / w, 1 / h); // Keep at least one physical pixel per axis.
     // setPixelRatio calls setSize itself. Use a single canvas write for a real
     // viewport or DPR change and leave it untouched on internal scale steps.
     if (size.x !== w || size.y !== h || r.getPixelRatio() !== outPR) r.setDrawingBufferSize(w, h, outPR);

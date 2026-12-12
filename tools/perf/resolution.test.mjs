@@ -13,8 +13,8 @@ const { FsrPass } = await import('../../src/render/Fsr.js');
 const { AdaptiveQuality } = await import('../../src/render/Adaptive.js');
 
 // Exercise the production settings, routing, FSR and render targets without a GPU.
-function fixture(settings = {}) {
-  Object.assign(globalThis, { innerWidth: 1000, innerHeight: 600, devicePixelRatio: 1.5 });
+function fixture(settings = {}, width = 1000, height = 600) {
+  Object.assign(globalThis, { innerWidth: width, innerHeight: height, devicePixelRatio: 1.5 });
   const size = new Vector2(300, 150), writes = [], internal = [];
   let ratio = 1;
   const renderer = {
@@ -90,6 +90,31 @@ test('resize separates viewport, internal scale and same-size settings updates',
   assert.equal(r.fsrPass.viewmodel, null);
   assert.equal(r.sharpenPass.renderToScreen, true);
   assert.equal(writes.length, 3);
+});
+
+test('collapsed windows keep valid projections across startup, quality changes and restore', () => {
+  const { engine: r } = fixture({}, 0, 0);
+  const check = (aspect) => {
+    assert.ok(r.outputSize.w >= 1 && r.outputSize.h >= 1);
+    assert.ok(r.internalSize.w >= 1 && r.internalSize.h >= 1);
+    assert.equal(r.lens.uniforms.get('aspect').value, aspect);
+    for (const camera of [r.camera, r.viewCamera]) {
+      assert.equal(camera.aspect, aspect);
+      assert.ok(camera.projectionMatrix.elements.every(Number.isFinite));
+      assert.ok(camera.projectionMatrixInverse.elements.every(Number.isFinite));
+    }
+  };
+  check(300 / 150); // Initial canvas size before the viewport becomes available.
+  innerWidth = 1280;
+  innerHeight = 720;
+  r.resize();
+  Object.assign(r.settings, { upscaling: 'off', quality: 0, renderScale: 0.5 });
+  for (const [w, h] of [[0, 0], [0, 720], [1280, 0], [1, 1], [1024, 768]]) {
+    innerWidth = w;
+    innerHeight = h;
+    r.applySettings();
+    check(w && h ? w / h : 16 / 9);
+  }
 });
 
 test('direct world depth requires a separate HDR destination across resize, FSR and quality changes', t => {
