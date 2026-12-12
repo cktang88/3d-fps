@@ -11,6 +11,7 @@ globalThis.window = globalThis;
 const hooks = registerHooks({ load: (url, ctx, next) => url.endsWith('.css')
   ? { source: '', format: 'module', shortCircuit: true } : next(url, ctx) });
 const { Game } = await import('../../src/game/Game.js');
+const { runBenchmark } = await import('../../src/render/Benchmark.js');
 hooks.deregister();
 
 function fixture(t, count = 8, { create = 5, spawn = 5 } = {}) {
@@ -133,5 +134,25 @@ for (const stage of ['bot', 'agent']) {
     assert(g.started && g.match.state === 'live');
     assert.deepEqual([g.bots.length, agents.size, g.renderer.scene.children.length], [15, 15, 15]);
     assert.deepEqual(shown, [true]);
+  });
+}
+
+for (const cause of ['hidden', 'restored context', 'expired deadline']) {
+  test('a sliced launch cannot advance after ' + cause, async t => {
+    const { g, clock, frames, agents, shown } = fixture(t);
+    const { signal } = new AbortController();
+    const pending = g.startMatch('tdm', signal, 20);
+    assert.equal(g.match.state, 'preparing');
+    assert.equal(await runBenchmark(g), null);
+    assert.equal(g.match.state, 'preparing');
+    if (cause === 'hidden') document.hidden = true;
+    if (cause === 'restored context') g.renderer.renderer.info = {};
+    if (cause === 'expired deadline') clock.now = 20;
+    t.mock.timers.tick(32);
+    await assert.rejects(pending, { name: cause === 'expired deadline' ? 'TimeoutError' : 'AbortError' });
+    assert.equal(g.match.state, 'idle');
+    assert.equal(g.bots.length + agents.size + g.renderer.scene.children.length, 0);
+    assert.equal(frames.size + getEventListeners(signal, 'abort').length, 0);
+    assert.deepEqual(shown, []);
   });
 }
