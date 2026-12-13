@@ -1,4 +1,4 @@
-// Project the actual moving practice disc into the separate foreground camera.
+// Project the discs at every distance into the separate foreground camera.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Raycaster, Vector3 } from 'three';
@@ -17,8 +17,10 @@ g.level = { spawns: {} };
 g.match = new Match(g);
 const items = g.inventory.slice(), point = new Vector3(), ray = new Raycaster();
 for (const [slot, aspect, world, model] of [
+  [0, 16 / 9, 100, 52],
   [0, 4 / 3, 100, 52], [0, 1, 100, 52], [0, 4 / 3, 85, 40],
   [1, 1, 70, 40], [1, 4 / 3, 105, 40], [2, 1, 110, 52],
+  [0, 360 / 800, 100, 52], [0, 9 / 16, 70, 40],
 ]) {
   camera.aspect = view.aspect = aspect;
   camera.updateProjectionMatrix();
@@ -27,7 +29,8 @@ for (const [slot, aspect, world, model] of [
   g.settings.viewmodelFov = model;
   g.inventory = [items[slot]];
   g._beginMatch('range');
-  const target = g.match.gallery.targets.find(t => t.moving && t.home > p.position.x);
+  const { targets } = g.match.gallery;
+  const right = targets.find(t => t.moving && t.home > p.position.x);
   const solid = [];
   let farthest = 0;
   for (let i = 1; i <= 180; i++) {
@@ -39,8 +42,8 @@ for (const [slot, aspect, world, model] of [
       if (o.isMesh && o.material.visible && o.material.opacity >= 0.5) solid.push(o);
     });
     assert(solid.length > 0);
-    farthest = Math.max(farthest, target.center.x - target.home);
-    for (const [x, y] of [[0, 0], [0, -0.94], [0.65, -0.65], [0.99, 0]]) {
+    farthest = Math.max(farthest, right.center.x - right.home);
+    for (const target of targets) for (const [x, y] of [[0, 0], [0, -0.94], [-0.65, -0.65], [0.65, -0.65], [0.99, 0]]) {
       point.copy(target.center);
       point.x += target.radius * x;
       point.y += target.radius * y;
@@ -48,8 +51,8 @@ for (const [slot, aspect, world, model] of [
       assert(Math.max(Math.abs(point.x), Math.abs(point.y)) < 1, 'disc left viewport');
       ray.setFromCamera(point, view);
       assert(!ray.intersectObjects(solid, false).length,
-        items[slot].id + ' covered the moving disc at ' + aspect + ', ' + world + '°/' + model + '° frame ' + i);
+        items[slot].id + ' covered disc ' + target.id + ' at ' + aspect + ', ' + world + '°/' + model + '° frame ' + i);
     }
   }
-  assert(farthest > target.radius * 2, 'did not reach the outer end of the track');
+  assert(farthest > right.radius * 2, 'did not reach the outer end of the track');
 }

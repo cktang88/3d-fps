@@ -60,7 +60,7 @@ export class Match {
     const restartingRange = key === 'range' && !!mode.range;
     Object.assign(mode, { key, name: def.name, teams: def.teams, scoreLimit: def.scoreLimit, timeLeft: def.time, score: [0, 0], friendlyFire: false });
     if (key === 'range') {
-      this.gallery ??= new PracticeGallery(g.renderer.scene);
+      this.gallery ??= new PracticeGallery(g.renderer.scene, g.physics);
       mode.range = new PracticeSession(this.gallery, g.input);
     } else {
       this.gallery?.setActive(false);
@@ -214,7 +214,9 @@ export class Match {
   pickSpawn(actor) {
     if (this.game.mode.range) {
       actor.spawnTime = this.game.time;
-      return practiceSpawn(this.game);
+      const spawn = practiceSpawn(this.game);
+      this.gallery.setSpawn(spawn);
+      return spawn;
     }
     const g = this.game, { spawns } = g.level, { teams, control } = g.mode;
     const home = teams ? spawns[actor.team] : null;

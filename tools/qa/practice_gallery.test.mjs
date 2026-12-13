@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Raycaster, Scene, Vector3 } from 'three';
+import { applySpread } from '../../src/game/Ballistics.js';
 import { PracticeGallery, PRACTICE_SPAWN } from '../../src/game/PracticeGallery.js';
+import { Weapon } from '../../src/game/weapons/Weapon.js';
 
-test('practice gallery keeps contacts on the visible discs and reuses its atlas', () => {
+test('practice gallery keeps contacts on the visible discs and reuses its atlas', t => {
   const context = new Proxy({}, { get: (obj, key) => obj[key] ?? (() => {}) });
   globalThis.document = { createElement: () => ({ getContext: () => context }) };
   const scene = new Scene(), gallery = new PracticeGallery(scene);
@@ -19,6 +21,36 @@ test('practice gallery keeps contacts on the visible discs and reuses its atlas'
   assert.ok(middle.bullseye && !middle.moving);
   assert.equal(gallery.intersect(origin, forward, middle.distance - 0.01), null);
   assert.equal(gallery.intersect(origin, forward.clone().negate()), null);
+
+  // Moving sideways can line up two depths. The first disc along the
+  // segment wins even if the farther one came first in the mesh.
+  const near = targets.find(t => t.distance === 5);
+  const far = targets.find(t => t.distance === 20);
+  const offset = near.center.clone().lerp(far.center, -0.25);
+  const through = far.center.clone().sub(offset);
+  const first = gallery.intersect(offset, through);
+  assert.equal(first.id, near.id);
+  assert(first.bullseye && first.point.distanceTo(near.center) < 1e-4);
+  assert.equal(gallery.intersect(offset, through, first.distance - 0.01), null);
+  const between = near.center.clone().lerp(far.center, 0.75);
+  assert.equal(gallery.intersect(between, through).id, far.id);
+  for (const disc of targets) {
+    // Inside the face's bounding square, just outside its circular rim.
+    const corner = disc.center.clone().sub(origin);
+    corner.x += disc.radius * 0.72;
+    corner.y += disc.radius * 0.72;
+    assert.notEqual(gallery.intersect(origin, corner)?.id, disc.id);
+  }
+
+  // The same off-centre sample should register up close and miss the
+  // precision disc. Its larger backing must never count as a scoring hit.
+  const scoped = new Weapon('ak', { optic: 'acog' });
+  scoped.adsT = 1;
+  const random = t.mock.method(Math, 'random', () => 0.95);
+  const sample = d => gallery.intersect(origin, applySpread(d.center.clone().sub(origin).normalize(), scoped.currentSpread()));
+  assert.equal(sample(near)?.id, near.id);
+  assert.equal(sample(targets.find(d => d.distance === 50)), null);
+  random.mock.restore();
 
   const ray = new Raycaster();
   const moving = targets.find(t => t.moving);

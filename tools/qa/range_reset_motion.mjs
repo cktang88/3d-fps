@@ -7,6 +7,7 @@ import { init } from '@recast-navigation/core';
 import { Audio } from '../../src/core/Audio.js';
 import { Ballistics } from '../../src/game/Ballistics.js';
 import { Match } from '../../src/game/Match.js';
+import { PRACTICE_SPAWN } from '../../src/game/PracticeGallery.js';
 import { Navigation } from '../../src/game/bots/Navigation.js';
 import { inputFixture } from './input_fixture.mjs';
 
@@ -178,8 +179,10 @@ reset();
 assert(!mesh.parent);
 // Use the unzoomed projection at spawn, even after zooming or resizing.
 // A resize alone must never move the player.
-for (const [aspect, fov, z] of [[360 / 800, 100, -29], [9 / 16, 100, -32], [9 / 16, 70, -29],
-  [360 / 800, 120, -32], [16 / 9, 100, -32]]) {
+const startZ = PRACTICE_SPAWN.pos.z, backZ = startZ + 3;
+const labels = gallery.targets.map(t => gallery.uv.getX(t.label));
+for (const [aspect, fov, z] of [[360 / 800, 100, backZ], [9 / 16, 100, startZ], [9 / 16, 70, backZ],
+  [360 / 800, 120, startZ], [16 / 9, 100, startZ]]) {
   const oldZ = p.position.z;
   camera.aspect = g.renderer.viewCamera.aspect = aspect;
   camera.updateProjectionMatrix();
@@ -193,6 +196,9 @@ for (const [aspect, fov, z] of [[360 / 800, 100, -29], [9 / 16, 100, -32], [9 / 
   }
   reset();
   assert(Math.abs(p.position.z - z) < 0.01);
+  for (const t of gallery.targets) {
+    assert.equal(gallery.uv.getX(t.label) === labels[t.id], z === startZ, 'stale lane distance after reset');
+  }
   assert.equal(g.settings.fov, fov);
   if (fov === 100) {
     for (let i = 0; i < 60; i++) {
@@ -219,9 +225,9 @@ for (const fov of [70, 100]) {
   reset();
   const oldTime = gallery.time;
   resizeRange(390 / 844);
-  assert(gallery.time > oldTime && Math.abs(p.position.z + 32) < 0.01);
-  for (const z of [-32, -29]) {
-    if (z === -29) reset();
+  assert(gallery.time > oldTime && Math.abs(p.position.z - startZ) < 0.01);
+  for (const z of [startZ, backZ]) {
+    if (z === backZ) reset();
     assert(Math.abs(p.position.z - z) < 0.01);
     for (let i = 0; i < 120; i++) {
       gallery.update(0.05);
