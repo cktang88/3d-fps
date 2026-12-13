@@ -5,10 +5,9 @@ import { clamp, DEG, smoothstep } from '../../core/MathUtil.js';
 export const lensBlend = ads => smoothstep(clamp((ads - 0.16) / 0.55, 0, 1));
 
 // Spread bloom tuning (shared by player and bots). Each shot adds spreadPerShot*GAIN (cap CAP x spreadMax).
-// Bloom only starts to recover DELAY s after the last shot, so a sustained string keeps blooming while a
-// tap/burst rhythm (~0.2-0.3 s pause) resets it. Aimed fire forgives the first GRACE shots of a string and
-// keeps ADS of the rest; moving while aimed costs MOVE_ADS deg at full run.
-export const BLOOM = { GAIN: 1.0, CAP: 1.0, GRACE: 2, ADS: 0.4, DELAY: 0.1, MOVE_ADS: 0.6 };
+// Recovery starts after one capped shot interval plus DELAY. Every
+// follow-up inherits a share of the bloom left by the previous shot.
+export const BLOOM = { GAIN: 1.0, CAP: 1.0, ADS: 0.46, DELAY: 0.125, MOVE_ADS: 0.6 };
 
 // Recoil context modifiers (see docs/RECOIL_RESEARCH.md): hip fire kicks ~1.45x harder vertically and twice as
 // wide; crouching braces the shooter; a bipod only works braced (crouched); moving/airborne fire is wild.
@@ -325,10 +324,9 @@ export class Weapon {
 
   currentSpread(moveFactor = 0, airborne = false, crouched = false) {
     const s = this.stats;
-    // Grace delays extra bloom. Every shot still samples the profile's base cone.
     // A braced bipod (crouched) soaks most of the bloom: the LMG's job is sustained fire from a position.
     const bloom = Math.min(s.spreadMax * BLOOM.CAP, this.spread) * (crouched && s.braced ? 0.5 : 1);
-    const aimedBloom = Math.max(0, bloom - BLOOM.GRACE * s.spreadPerShot * BLOOM.GAIN) * BLOOM.ADS;
+    const aimedBloom = bloom * BLOOM.ADS;
     const hip = (this.laserOn ? s.hipSpread : s.hipSpreadOff) + bloom + moveFactor * 0.6 * 2.2 + (airborne ? 3 : 0);
     const ads = s.adsSpread + aimedBloom + moveFactor * BLOOM.MOVE_ADS + (airborne ? 2 : 0);
     return (hip + (ads - hip) * smoothstep(this.adsT)) * (crouched ? 0.8 : 1);

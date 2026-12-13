@@ -440,7 +440,7 @@ export class Menu {
         ${bar(st.tube ? 'Per shell' : 'Tac reload', st.tacReload || st.shellReload, base.tacReload || base.shellReload, 6, true, seconds)}
         ${st.tube ? '' : bar('Empty reload', st.emptyReload, base.emptyReload, 6, true, seconds)}
         ${bar(st.pellets > 1 ? 'Pellet spread' : 'Hip spread', st.hipSpread, base.hipSpread, 7, true, (x) => x.toFixed(1) + '°')}
-        ${bar('ADS spread', st.adsSpread, base.adsSpread, st.pellets > 1 ? 7 : 0.4, true, (x) => x.toFixed(2) + '°')}
+        ${bar('ADS spread', st.adsSpread, base.adsSpread, st.pellets > 1 ? 7 : 1, true, (x) => x.toFixed(2) + '°')}
       </div><div class="ttk">
         <div class="ttk-label"><span>Ideal body TTK · 100 HP · ${st.modes[0]}${st.pellets > 1 ? ' · all pellets' : ''}</span>
           ${st.modes.length > 1 ? `<span>Also ${st.modes.slice(1).join(' / ')}</span>` : ''}${st.suppressed ? '<span class="sup">Suppressed</span>' : ''}</div>

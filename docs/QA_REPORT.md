@@ -74,7 +74,17 @@ to check directional hits, interrupted reactions, pose continuity, limb movement
 wall clearance, and reuse after respawn. The same starting pose is sampled at 30, 60
 and 120 Hz. A separate stair replay includes 100 ms frames.
 
-**Opening shots.** In a seeded replay at 1920×1080 and 100° FOV, the share of aimed first shots
+**Standing AK at 3.5×.** In a seeded test with no grip, the first three shots hit a stationary
+bot 45.0%, 34.1% and 27.0% of the time at 50 m. At 12 m the same samples hit 100%, 100% and 99.1%.
+The angled and vertical grip options yielded 54.6% and 61.0% on the opening shot at 50 m.
+Each measurement used 4,096 samples, a fixed chest aim point and the shipped animated character.
+These figures isolate dispersion and projectile travel. Live shots also include aim movement.
+
+Run `node --test tools/qa/{dispersion,followup_timing,recoil_recovery,bot_head_bounds}.test.mjs`
+to check spread, partial recovery, scheduled shots within a 100 ms frame and the visible head
+silhouette at both levels of detail.
+
+**Earlier center-pixel test before the spread retune.** In a seeded replay at 1920×1080 and 100° FOV, the share of aimed first shots
 that rounded to the center pixel fell from 49.7% to 12.8% for the M4, 42.4% to 10.2% for the AK
 and 41.5% to 3.8% for the SCAR. The M24 and AWM had zero dispersion before the change. Their
 center shares fell from 100% to 5.7% and 2.7%. These are projected directions before camera sway

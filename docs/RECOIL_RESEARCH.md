@@ -93,14 +93,14 @@ bloom; moving +15%/+40% at a full run; airborne 1.5x; attachments via `vRecoil`/
 (the brake cancels 35% of the mean drift like an AKM slant brake, the compensator 15%). Suppressor -8%
 vertical, long barrel -4%, short barrel +8%/+6%.
 
-**Aim side** (`Recoil.js` `AimRecoil`, player):
-- each kick eases into the real aim over about 60 ms (no single-frame teleport);
-- no recovery while the string continues, so the player pulls down;
-- when the trigger pauses (>max(0.12 s, 1.2x the cyclic interval), capped at 0.3 s), a **single tap settles fully
-  back** to the point of aim (`AimRecoil.settleFrac` returns 1, so slow taps never walk the group up); for strings
-  the fraction slides from `recS` (2 shots) to `recL` (10+ shots) of the *uncompensated* climb, settling at 10/s.
-  Mouse pull-down consumes the recoverable part first, so compensating never overshoots. Tap and burst shooters get
-  most of their sight picture back; sprayers end up high and right.
+**Aim movement.** The game advances `AimRecoil` up to each scheduled shot and then through the
+rest of the frame. Two shots in one frame have separate aim directions. A new press cannot borrow
+time from the preceding frame. The kick reaches about 95% of its final value in 80 ms.
+
+Recovery starts after 1.35 shot intervals, clamped to 160–300 ms. The fraction of uncompensated
+motion that returns falls from `recS` for a tap to `recL` for ten or more shots. It eases back at
+7/s times the recovery modifier. Firing again pauses this return. Each mouse delta can cancel
+the older return first and then the new motion, spending each part of that delta only once.
 
 **Visual only:** the camera kick spring (`FPCamera.addKick`) and the viewmodel flip (`ViewModel.onFire`) follow
 the shot's direction but never change where bullets go. `Game._playerFire` now fires along the true aim
@@ -113,31 +113,28 @@ covers a larger area at greater distances. A centered hit is possible at any ran
 use the same cone and each pellet draws its own offset. The laser bonus applies once while switched on.
 
 Each shot captures the current spread before adding `spreadPerShot` to bloom, capped at `spreadMax`.
-Aimed fire ignores the first two increments of bloom and keeps 40% of the remainder. Recovery starts
-after one shot interval (capped at 150 ms) plus 100 ms. Only time beyond that delay counts toward
-recovery, even when the delay expires between frames. See `tools/qa/first_shot.test.mjs`.
+Aimed fire keeps 46% of each increment, starting with the second shot. Recovery starts after one
+shot interval (capped at 150 ms) plus 125 ms. The simulation counts only time past the boundary.
+The two grip options reduce starting ADS spread by 22% and 14% respectively. The zoom level
+does not change that angle.
+
+[EA’s Battlefield 6 update 1.3.3.0](https://www.ea.com/games/battlefield/battlefield-6/news/battlefield-6-game-update-1-3-3-0)
+reports a 14% average increase in dispersion growth with emphasis on the first follow-up.
+Ironline raises the aimed contribution from 40% to 46%, removes the two-shot grace period
+and sets the starting angles separately using [Depot hit tests](QA_REPORT.md#checked-on-this-revision).
+The update does not specify starting angles.
 
 **Bots** (`Bot._recoilComp`): bots get the same shot.pitch/yaw. The part they fail to control (1-recoilCtl
 vertical, 1-0.8·recoilCtl horizontal, plus misjudge noise that grows as skill drops) is a hidden muzzle offset
 that their target-tracking loop cannot see. Within a string it decays only at 0.6+9·ctl² per second, and
-after a pause of 0.2 s or more at 2+10·ctl per second. Muzzle offset after 10 ADS rounds (recoil only): AK recruit 1.9°
-(82 cm at 25 m), regular 0.6°, hardened 0.2°, veteran 0.05°. M4 recruit 1.5°, MP5 recruit 0.9°.
+after a pause of 0.2 s or more at 2+10·ctl per second.
 
-### Per-weapon profiles
+### Game profile data
 
-| Weapon | up | first | tail | drift h | wander wa/wp | jit | vj | settle recS→recL (2→10+ shots) | Character |
-|---|---|---|---|---|---|---|---|---|---|
-| M4A1 | 0.34 | 1.30 | 0.85 | +0.05 | 0.06 / 12 | 0.09 | 0.12 | 0.85→0.35 | Fast, smooth, gentle right drift; easy to learn |
-| AK-47 | 0.50 | 1.40 | 0.95 | +0.09 | 0.16 / 9 | 0.20 | 0.22 | 0.78→0.25 | Harsh jump, erratic horizontal, keeps climbing (brake tames the drift) |
-| SCAR-L | 0.36 | 1.20 | 0.85 | +0.04 | 0.05 / 14 | 0.07 | 0.10 | 0.88→0.38 | Clean, predictable; 3-round burst default |
-| MP5A5 | 0.20 | 1.10 | 0.80 | +0.03 | 0.05 / 10 | 0.07 | 0.10 | 0.92→0.45 | Soft roller-delayed push, settles fast |
-| VSS | 0.48 | 1.25 | 1.00 | +0.07 | 0.12 / 7 | 0.16 | 0.20 | 0.85→0.30 | Light gun, heavy bullet: bouncy, short wander period |
-| RPK-74 | 0.30 | 1.10 | 1.05 | +0.06 | 0.05 / 18 | 0.08 | 0.08 | 0.80→0.30 | Steady but heavy, keeps building; bipod when crouched |
-| M870 | 4.6 | - | - | +0.45 | - | 0.70 | 0.15 | 0.90 | Big shove per shell |
-| M24 | 3.0 | - | - | +0.20 | - | 0.25 | 0.10 | 0.93 | Bolt; returns near zero |
-| AWM | 4.0 | - | - | +0.25 | - | 0.30 | 0.10 | 0.93 | Bolt; heavy, brake + bipod |
-| P226 | 1.0 | 1.0 | 1.10 | +0.10 | 0.08 / 5 | 0.22 | 0.15 | 0.90→0.50 | Snappy 9 mm flip |
-| M1911 | 1.5 | 1.0 | 1.10 | +0.14 | 0.10 / 4 | 0.30 | 0.18 | 0.88→0.45 | Slower, bigger .45 push |
+[WeaponDefs.js](../src/game/weapons/WeaponDefs.js) contains the current per-profile values.
+Use `adsSpread` for the unaided base angle and `computeStats` for the selected loadout.
+The [fixed-aim replay](../tools/qa/dispersion.test.mjs) isolates spread. The
+[timing test](../tools/qa/followup_timing.test.mjs) checks actual aim motion during play.
 
 Tuning harness: `node tools/spray_sim.mjs` (headless, real Weapon/AimRecoil code; `--old <root>` for an older
 tree). In-engine QA: `tools/qa/suites/w_spray.json` (+ `w_spray.lib.js`).

@@ -97,9 +97,9 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   Fire modes auto / burst / semi / pump / bolt (per weapon), sprint-to-fire delay, **tactical vs empty reloads**
   (+1 in the chamber, reload cancel before the commit point), shell-by-shell shotgun loading, bolt cycling, inspect,
   melee (backstabs kill), cookable frag grenades.
-- **Recoil** (`Recoil.js`, research in [`docs/RECOIL_RESEARCH.md`](docs/RECOIL_RESEARCH.md)): per-weapon climb and
-  drift profiles that move your real aim; nothing returns during a string, so you pull down. A single tap settles back
-  to the point of aim, longer strings only partly. Spread bloom, stance and movement modifiers, bipod bracing.
+- **[Recoil and spread](docs/RECOIL_RESEARCH.md)** affect where shots land. Even a single tap leaves some
+  aim displacement. Follow-ups inherit the previous kick and the pattern widens from the second shot.
+  Grips tighten aimed groups. Changing magnification alone leaves the spread unchanged.
   Bots use the same recoil and control it according to difficulty.
 - **Gunsmith** is available from the menu or with T while dead. All nine primaries support
   [1.5×, 2× and 2.5× lens views](docs/QA_REPORT.md#zoom-comparison) with 1× peripheral vision.
