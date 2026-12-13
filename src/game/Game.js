@@ -832,14 +832,13 @@ export class Game {
     // shake, head-bob curves): the punch is felt, not a hidden aim offset.
     const cp = Math.cos(p.pitch);
     const fwd = new THREE.Vector3(-Math.sin(p.yaw) * cp, Math.sin(p.pitch), -Math.cos(p.yaw) * cp);
-    const moveF = Math.hypot(p.velocity.x, p.velocity.z) / 4.6;
-    const spread = shot.spread ?? w.currentSpread(moveF, !p.grounded, p.crouching);
+    const spread = shot.spread ?? w.currentSpread(Math.hypot(p.velocity.x, p.velocity.z) / 4.6, !p.grounded, p.crouching && !p.sliding);
     const muzzleW = this.viewmodel.worldPoint(this.viewmodel.rig.muzzle)?.sub(cam.position).add(origin) || origin;
     // Only wait on shots actually started. An exception during an immediate
     // contact can leave the rest of a batch unlaunched.
     const practice = this.mode.range?.begin(0);
     for (let i = 0; i < shot.pellets; i++) {
-      const d = applySpread(fwd, shot.pellets > 1 ? s.pelletSpread * (1 - w.adsT * 0.25) : spread);
+      const d = applySpread(fwd, spread);
       if (practice) practice.pending++;
       this.ballistics.fire(p, origin, d, s, { tracer: shot.pellets > 1 ? i < 2 : (w.shotIndex % 3 === 1), pellet: shot.pellets > 1, tracerFrom: muzzleW, practice });
     }
@@ -1122,8 +1121,7 @@ export class Game {
         const rec = this.aimRecoil.update(dt, w);
         p.pitch = clamp(p.pitch + rec.dp, -89 * DEG, 89 * DEG);
         p.yaw += rec.dy;
-        // Inactive weapon still ticks (for equip timers).
-        this.currentSpread = w.currentSpread(Math.hypot(p.velocity.x, p.velocity.z) / 4.6, !p.grounded, p.crouching);
+        this.currentSpread = w.currentSpread(winput.moveF, winput.airborne, winput.crouched);
       } else {
         this.respawnTimer -= dt;
         if (this.respawnTimer <= 0 && (inp.justPressed('jump') || inp.justPressed('fire') || this.respawnTimer < -(Game.RESPAWN_AUTO - Game.RESPAWN_MIN))) this.spawnPlayer();

@@ -1464,7 +1464,7 @@ export class Bot {
     const spread = shot.spread ?? w.currentSpread(Math.hypot(this.velocity.x, this.velocity.z) / 4.6, this.jumpY > 0, this.crouch > 0.5);
     const pellets = shot.pellets;
     for (let i = 0; i < pellets; i++) {
-      const d = applySpread(aimDir, pellets > 1 ? w.stats.pelletSpread * (1 - w.adsT * 0.3) : spread * 0.7);
+      const d = applySpread(aimDir, spread);
       g.ballistics.fire(this, eye, d, w.stats, { tracer: i === 0 && Math.random() < 0.5, pellet: pellets > 1, tracerFrom: muzzle });
     }
     g.effects.muzzleFlash(muzzle, aimDir, w.stats.pellets > 1 ? 1.4 : 1, w.stats.suppressed, w.stats.att?.muzzle);

@@ -69,7 +69,7 @@ test('an interrupted batch cannot block later range scores', () => {
     player: { alive: true, yaw: 0, pitch: 0, velocity: new Vector3() },
     renderer: { camera: {} }, viewmodel: { rig: {}, worldPoint: () => null },
     _actionOrigin: () => new Vector3(),
-    currentWeapon: { adsT: 0, stats: { velocity: 60, pelletSpread: 1 } },
+    currentWeapon: { adsT: 0, stats: { velocity: 60 } },
     physics: { raycast: () => ({ distance: 0.1, data: {}, point: new Vector3() }) },
     onBulletImpact() { throw fault; },
   });

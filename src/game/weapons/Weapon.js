@@ -48,6 +48,7 @@ export class Weapon {
     this.spread = 0; // additive bloom (deg)
     this.shotIndex = 0;
     this.lastShotTime = -9;
+    this.bloomRecoveryAt = 0;
     this.time = 0;
     this.reloadType = null;
     this.reloadCommitted = false;
@@ -178,6 +179,7 @@ export class Weapon {
     // Cooldown may go negative within a frame so sustained fire carries the remainder (rpm is
     // frame-rate independent); it is re-clamped to 0 whenever the trigger isn't driving fire.
     this.cooldown -= dt;
+    if (Math.abs(this.cooldown) < 1e-9) this.cooldown = 0;
     const s = this.stats;
     const shots = [];
 
@@ -193,7 +195,9 @@ export class Weapon {
 
     // Spread recovery: only once the string has paused (sustained fire keeps blooming).
     const interval = 60 / s.rpm;
-    if (this.time - this.lastShotTime > BLOOM.DELAY + Math.min(interval, 0.15)) this.spread = Math.max(0, this.spread - s.spreadRecovery * dt);
+    // The delay can expire halfway through a frame. Only credit the time after it.
+    const recovering = this.time - this.bloomRecoveryAt;
+    if (recovering > 0) this.spread = Math.max(0, this.spread - s.spreadRecovery * Math.min(recovering, dt));
     // Recoil pattern index recovers after a pause.
     if (this.time - this.lastShotTime > Math.min(0.6, Math.max(0.25, interval * 1.5)) / s.recoveryMul) this.shotIndex = Math.max(0, this.shotIndex - dt * 20);
 
@@ -235,7 +239,10 @@ export class Weapon {
     // A complete click can arrive between simulation frames. Its press still fires once.
     if (mode === 'auto') want = input.fire || input.firePressed;
     else if (mode === 'burst') {
-      if (input.firePressed && this.burstLeft === 0 && this.cooldown <= 0) this.burstLeft = s.burst;
+      if (input.firePressed && this.burstLeft === 0 && this.cooldown <= 0) {
+        this.burstLeft = s.burst;
+        this.cooldown = 0; // A fresh click starts now, without credit for the previous frame.
+      }
       want = this.burstLeft > 0;
     } else want = input.firePressed;
 
@@ -247,6 +254,9 @@ export class Weapon {
       // Carry at most one interval of leftover time (no banking across idle frames).
       const carry = Math.max(this.cooldown, -dt);
       if (mode === 'burst') {
+        // Credit sub-frame time since a scheduled round, keeping lastShotTime
+        // on the delivery frame for animation and bot event consumers.
+        this.bloomRecoveryAt += carry;
         this.burstLeft--;
         this.cooldown = carry + (this.burstLeft > 0 ? 60 / s.burstRpm : s.burstDelay + 60 / s.burstRpm);
       } else {
@@ -301,19 +311,15 @@ export class Weapon {
     }
   }
 
-  currentSpread(moveFactor, airborne, crouched) {
+  currentSpread(moveFactor = 0, airborne = false, crouched = false) {
     const s = this.stats;
-    // Bloom: the first couple of shots stay on target (taps/bursts reward discipline); sustained auto fire
-    // blooms well past the sight picture, even aimed. Movement hurts ADS accuracy too.
+    // Grace delays extra bloom. Every shot still samples the profile's base cone.
     // A braced bipod (crouched) soaks most of the bloom: the LMG's job is sustained fire from a position.
     const bloom = Math.min(s.spreadMax * BLOOM.CAP, this.spread) * (crouched && s.braced ? 0.5 : 1);
     const aimedBloom = Math.max(0, bloom - BLOOM.GRACE * s.spreadPerShot * BLOOM.GAIN) * BLOOM.ADS;
-    const hip = s.hipSpread + bloom + moveFactor * 0.6 * 2.2 + (airborne ? 3 : 0);
+    const hip = (this.laserOn ? s.hipSpread : s.hipSpreadOff) + bloom + moveFactor * 0.6 * 2.2 + (airborne ? 3 : 0);
     const ads = s.adsSpread + aimedBloom + moveFactor * BLOOM.MOVE_ADS + (airborne ? 2 : 0);
-    let sp = hip + (ads - hip) * Math.min(1, this.adsT / 0.6);
-    if (crouched) sp *= 0.8;
-    if (s.beam && this.laserOn && this.adsT < 0.5) sp *= 0.85;
-    return sp;
+    return (hip + (ads - hip) * smoothstep(this.adsT)) * (crouched ? 0.8 : 1);
   }
 
   /** Stance / ADS / attachment multipliers for the recoil of the next shot: { v, h }. */
@@ -344,11 +350,12 @@ export class Weapon {
 
   _fire() {
     const s = this.stats;
-    // Spread for this shot uses the bloom *before* it (first aimed shot of a string = sight picture).
+    // Capture pre-shot spread even when this update emits several shots.
     const ctx = this.ctx || {};
     const spread = this.currentSpread(ctx.moveF || 0, !!ctx.airborne, !!ctx.crouched);
     this.ammo--;
     this.lastShotTime = this.time;
+    this.bloomRecoveryAt = this.time + BLOOM.DELAY + Math.min(60 / s.rpm, 0.15);
     const idx = Math.floor(this.shotIndex);
     const [up, right] = Weapon.recoilShape(s.rc, idx, s.driftMul ?? 1);
     this.shotIndex += 1;
