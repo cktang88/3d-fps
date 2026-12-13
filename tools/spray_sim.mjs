@@ -35,10 +35,13 @@ class OldRecoil {
   }
 }
 class NewRecoil {
-  constructor() { this.r = new AimRecoil(); }
+  constructor() { this.r = new AimRecoil(); this.lastShot = -9; }
   add(p, y) { this.r.add(p, y); }
   look(dP, dY) { this.r.look(dP, dY); }
-  update(dt, w, aim) { const d = this.r.update(dt, w); aim.p += d.dp; aim.y += d.dy; }
+  update(dt, w, aim, age = 0) {
+    const d = this.r.update(dt, w, w.time - age - this.lastShot);
+    aim.p += d.dp; aim.y += d.dy;
+  }
 }
 
 function sampleSpread(spDeg) {
@@ -100,7 +103,14 @@ function runCase(id, kind, ctxExtra = {}) {
     held = fire;
     const before = w.ammo;
     const out = w.update(DT, { aim: ads, fire, firePressed: pressed, canFire: true, crouched: false, moveF: 0, airborne: false, ...ctxExtra });
+    let remaining = DT;
     for (const shot of out) {
+      if (!oldRoot) {
+        // Match Game.update when a scheduled shot falls between simulation ticks.
+        if (remaining > shot.age) rec.update(remaining - shot.age, w, aim, shot.age);
+        remaining = shot.age;
+        rec.lastShot = w.time - shot.age;
+      }
       const sp = oldRoot ? (w.shotIndex <= 1 && w.adsT > 0.9 ? 0 : w.currentSpread(0, false, false)) : shot.spread;
       // Historical comparisons tracked only the pattern center. Live profiles
       // emit a separate point per pellet while advancing recoil once per shot.
@@ -116,7 +126,7 @@ function runCase(id, kind, ctxExtra = {}) {
     }
     if (kind === 'burst3C' && mode === 'auto' && t < gapUntil) held = false;
     if (before !== w.ammo && kind === 'burst3C' && mode === 'auto' && phaseShots === 0) held = false;
-    rec.update(DT, w, aim);
+    if (remaining > 0) rec.update(remaining, w, aim);
     hist.push({ p: aim.p, y: aim.y });
   }
   // Let it settle 1.5 s with hands off: residual = how far the sights ended from the target.

@@ -49,6 +49,7 @@ export class Weapon {
     this.shotIndex = 0;
     this.lastShotTime = -9;
     this.bloomRecoveryAt = 0;
+    this.patternRecoveryAt = 0;
     this.time = 0;
     this.reloadType = null;
     this.reloadCommitted = false;
@@ -168,9 +169,9 @@ export class Weapon {
 
   /**
    * Per frame update.
-   * input: { fire (held), firePressed, aim, sprinting, reloadPressed, canFire,
+   * input: { fire (held), firePressed, fireReleased, aim, sprinting, reloadPressed, canFire,
    *          crouched, moveF (0..1+ speed / run speed), airborne }   (stance fields optional)
-   * Returns array of shots fired this frame: [{ pitch, yaw (rad, aim change; +yaw = left), spread (deg), ... }]
+   * Returns shots in time order: [{ pitch, yaw (rad, aim change; +yaw = left), spread (deg), age (s), ... }]
    */
   update(dt, input) {
     this.time += dt;
@@ -198,8 +199,14 @@ export class Weapon {
     // The delay can expire halfway through a frame. Only credit the time after it.
     const recovering = this.time - this.bloomRecoveryAt;
     if (recovering > 0) this.spread = Math.max(0, this.spread - s.spreadRecovery * Math.min(recovering, dt));
-    // Recoil pattern index recovers after a pause.
-    if (this.time - this.lastShotTime > Math.min(0.6, Math.max(0.25, interval * 1.5)) / s.recoveryMul) this.shotIndex = Math.max(0, this.shotIndex - dt * 20);
+    // Like spread, the pattern can begin recovering partway through a tick.
+    const patternTime = this.time - this.patternRecoveryAt;
+    if (patternTime > 0 && this.shotIndex > 0) {
+      this.shotIndex = Math.max(0, this.shotIndex - Math.min(dt, patternTime) * 20);
+      // _fire floors the index. Keep rounding noise from skipping a whole step.
+      const nearest = Math.round(this.shotIndex);
+      if (Math.abs(this.shotIndex - nearest) < 1e-9) this.shotIndex = nearest;
+    }
 
     // ---- State machine ----
     switch (this.state) {
@@ -237,8 +244,13 @@ export class Weapon {
     const mode = this.mode;
     let want = false;
     // A complete click can arrive between simulation frames. Its press still fires once.
-    if (mode === 'auto') want = input.fire || input.firePressed;
-    else if (mode === 'burst') {
+    if (mode === 'auto') {
+      want = input.fire || input.firePressed;
+      // Only a continuous hold can have a shot scheduled inside this tick.
+      // Bots report firePressed on every held frame. A mouse can release
+      // and press again in the same tick, even when it still reads held.
+      if (!this.triggerHeld || !input.fire || input.fireReleased) this.cooldown = Math.max(0, this.cooldown);
+    } else if (mode === 'burst') {
       if (input.firePressed && this.burstLeft === 0 && this.cooldown <= 0) {
         this.burstLeft = s.burst;
         this.cooldown = 0; // A fresh click starts now, without credit for the previous frame.
@@ -246,21 +258,21 @@ export class Weapon {
       want = this.burstLeft > 0;
     } else want = input.firePressed;
 
+    this.triggerHeld = mode === 'auto' && canShoot && !!input.fire;
     let fired = 0;
     while (canShoot && want && this.cooldown <= 0 && this.ammo > 0 && fired < 4) {
+      // lastShotTime stays on the delivery frame for animation and bot events.
       const shot = this._fire();
+      shot.age = mode === 'auto' || mode === 'burst' ? clamp(-this.cooldown, 0, dt) : 0;
+      this.bloomRecoveryAt -= shot.age;
+      this.patternRecoveryAt = this.time - shot.age + Math.min(0.6, Math.max(0.25, interval * 1.5)) / s.recoveryMul;
       shots.push(shot);
       fired++;
-      // Carry at most one interval of leftover time (no banking across idle frames).
-      const carry = Math.max(this.cooldown, -dt);
       if (mode === 'burst') {
-        // Credit sub-frame time since a scheduled round, keeping lastShotTime
-        // on the delivery frame for animation and bot event consumers.
-        this.bloomRecoveryAt += carry;
         this.burstLeft--;
-        this.cooldown = carry + (this.burstLeft > 0 ? 60 / s.burstRpm : s.burstDelay + 60 / s.burstRpm);
+        this.cooldown = 60 / s.burstRpm + (this.burstLeft > 0 ? 0 : s.burstDelay) - shot.age;
       } else {
-        this.cooldown = (mode === 'auto' && input.fire ? carry : 0) + 60 / s.rpm;
+        this.cooldown = interval - shot.age;
       }
       if (mode === 'bolt' && this.ammo > 0) { this.chambered = false; this._setState('bolt', s.boltTime); this.emit('bolt'); }
       if (mode === 'pump' && this.ammo > 0) { this.chambered = false; this._setState('pump', 60 / s.rpm); this.emit('pump'); }

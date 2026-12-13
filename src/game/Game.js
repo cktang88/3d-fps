@@ -865,8 +865,7 @@ export class Game {
     // World muzzle light (lights up the surroundings).
     if (!s.suppressed) this.effects.flashLight(muzzleW.clone().addScaledVector(fwd, 0.3), 18 * flashProfile(s.att.muzzle).light, 0.05, { worldOnly: true });
     if (!s.tube && !(s.modes[0] === 'bolt')) this._ejectShell(false, 0.012);
-    p.lastFiredTime = this.time;
-    this.player.lastFiredTime = this.time;
+    p.lastFiredTime = this.time - (shot.age ?? 0);
     this.alertBots(p, s.suppressed ? 18 : 80);
     // Muzzle smoke after sustained fire.
     if (w.shotIndex > 6 && Math.random() < 0.3) this.effects.smoke.spawn({ x: muzzleW.x, y: muzzleW.y, z: muzzleW.z, vy: 0.4, life: 1.5, size0: 0.05, size1: 0.35, alpha: 0.1, drag: 2, color: [0.9, 0.9, 0.9] });
@@ -1109,18 +1108,28 @@ export class Game {
         const releaseTap = inp.sprintTap && w.sprintLock <= dt;
         if (releaseTap || p.mantle || w.state !== 'idle') inp.sprintTap = false;
         const winput = {
-          fire: firing, firePressed: pressed || (releaseTap && !p.mantle && w.state === 'idle'), aim: cmd.aim && !p.mantle,
+          fire: firing, firePressed: pressed || (releaseTap && !p.mantle && w.state === 'idle'),
+          fireReleased: inp.justReleased('fire'), aim: cmd.aim && !p.mantle,
           sprinting: p.sprinting || !!p.mantle, reloadPressed: reload || pending === 'reload', mantling: !!p.mantle,
           canFire: !p.mantle && p.spawnProtect <= 1.3,
           crouched: p.crouching && !p.sliding, moveF: Math.hypot(p.velocity.x, p.velocity.z) / 4.6, airborne: !p.grounded,
         };
         const shots = w.update(dt, winput);
         if (shots.length) p.spawnProtect = 0;
-        for (const shot of shots) this._playerFire(shot);
-        // Recoil: ease kicks into the aim; after the string ends only part of the climb settles back.
-        const rec = this.aimRecoil.update(dt, w);
-        p.pitch = clamp(p.pitch + rec.dp, -89 * DEG, 89 * DEG);
-        p.yaw += rec.dy;
+        // Advance aim up to each scheduled shot, then through the rest of
+        // this frame. Even two shots delivered together have time between them.
+        let remaining = dt;
+        for (let i = 0; i <= shots.length; i++) {
+          const shot = shots[i], age = shot?.age ?? 0;
+          if (remaining > age) {
+            const elapsed = this.time - age - (p.lastFiredTime ?? -9);
+            const rec = this.aimRecoil.update(remaining - age, w, elapsed);
+            p.pitch = clamp(p.pitch + rec.dp, -89 * DEG, 89 * DEG);
+            p.yaw += rec.dy;
+          }
+          if (shot) this._playerFire(shot);
+          remaining = age;
+        }
         this.currentSpread = w.currentSpread(winput.moveF, winput.airborne, winput.crouched);
       } else {
         this.respawnTimer -= dt;

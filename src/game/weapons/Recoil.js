@@ -7,7 +7,12 @@
 // Pure logic (no THREE / DOM) so tools/spray_sim.mjs can drive it headless.
 
 const KICK_RATE = 38; // 1/s, ~95% of a kick lands within 80 ms
-const RETURN_RATE = 10; // 1/s, settle-back speed (scaled by stats.recoveryMul)
+const RETURN_RATE = 7; // 1/s, settle-back speed (scaled by stats.recoveryMul)
+
+// Signed portion of a mouse delta that cancels a pending return.
+function consumed(delta, pending) {
+  return delta * pending < 0 ? Math.sign(delta) * Math.min(Math.abs(delta), Math.abs(pending)) : 0;
+}
 
 export class AimRecoil {
   constructor() { this.reset(); }
@@ -28,25 +33,22 @@ export class AimRecoil {
 
   /** Player mouse movement this frame (radians). Pulling against the recoil uses up the recoverable part. */
   look(dP, dY) {
-    if (dP < 0) {
-      if (this.accP > 0) this.accP = Math.max(0, this.accP + dP);
-      if (this.retP > 0) this.retP = Math.max(0, this.retP + dP);
-    }
-    if (dY * this.accY < 0) this.accY = Math.sign(this.accY) * Math.max(0, Math.abs(this.accY) - Math.abs(dY));
-    if (dY * this.retY < 0) this.retY = Math.sign(this.retY) * Math.max(0, Math.abs(this.retY) - Math.abs(dY));
+    // A new tap can interrupt recovery. Spend the input only once, on
+    // the older pending return first, then on the current string.
+    const p = consumed(dP, this.retP), y = consumed(dY, this.retY);
+    this.retP += p; this.retY += y;
+    this.accP += consumed(dP - p, this.accP);
+    this.accY += consumed(dY - y, this.accY);
   }
 
   /** Fraction of a string's climb that settles back by itself, by string length. */
   static settleFrac(rc, n) {
-    // A single deliberate tap returns to the natural point of aim (real shooters do; slow taps shouldn't walk
-    // the group up). Bursts and strings keep the partial settle, so sustained fire still needs pull-down.
-    if (n <= 1) return 1;
     const t = Math.min(1, Math.max(0, (n - 1) / 9));
     return rc.recS + (rc.recL - rc.recS) * t;
   }
 
   /** Per-frame: returns the aim change {dp, dy} (radians) to add to the view. */
-  update(dt, w) {
+  update(dt, w, elapsed = w.time - w.lastShotTime) {
     const s = w.stats;
     let dp = 0, dy = 0;
     // Ease pending kick in.
@@ -58,14 +60,18 @@ export class AimRecoil {
     }
     // String ended (trigger paused a little longer than the cyclic interval)?
     const interval = 60 / (s.modes.includes('burst') && w.mode === 'burst' ? Math.max(s.rpm, s.burstRpm || 0) : s.rpm);
-    if (this.n > 0 && w.time - w.lastShotTime > Math.min(0.3, Math.max(0.12, interval * 1.2))) {
-      const f = Math.min(1, AimRecoil.settleFrac(s.rc, this.n) * Math.sqrt(s.recoveryMul ?? 1));
+    const recovering = elapsed - Math.min(0.3, Math.max(0.16, interval * 1.35));
+    let returnDt = dt;
+    if (this.n > 0) {
+      if (recovering <= 0) return { dp, dy };
+      returnDt = Math.min(dt, recovering);
+      const f = AimRecoil.settleFrac(s.rc, this.n);
       this.retP += this.accP * f; this.retY += this.accY * f;
       this.accP = this.accY = 0; this.n = 0;
     }
     // Settle back.
     if (this.retP || this.retY) {
-      const b = 1 - Math.exp(-RETURN_RATE * (s.recoveryMul ?? 1) * dt);
+      const b = 1 - Math.exp(-RETURN_RATE * (s.recoveryMul ?? 1) * returnDt);
       const rp = this.retP * b, ry = this.retY * b;
       dp -= rp; dy -= ry; this.retP -= rp; this.retY -= ry;
       if (Math.abs(this.retP) < 1e-5 && Math.abs(this.retY) < 1e-5) { this.retP = this.retY = 0; }
