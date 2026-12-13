@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { PerspectiveCamera, Vector3 } from 'three';
 import { characterTemplate } from './character_fixture.mjs';
 import { Ballistics } from '../../src/game/Ballistics.js';
 import { lodReady } from '../../src/render/Lod.js';
@@ -27,15 +27,16 @@ const eye = new Vector3(0, 1.67, 0);
 for (const rig of ['soldier_tac', 'soldier']) test(`${rig} head contacts follow the visible cap and face`, async () => {
   await lodReady;
   const tpl = await characterTemplate(rig);
+  const camera = new PerspectiveCamera(65, 16 / 9, 0.05, 200);
+  camera.position.copy(eye);
   for (const team of [0, 1]) {
     const ch = tpl.instance(team);
     ch.stanceYaw = -0.48;
     const actor = { position: new Vector3(), velocity: new Vector3(), center: new Vector3(),
-      alive: true, aimUp: true, getHitboxes: () => ch.hitboxes(actor) };
+      game: { renderer: { camera } }, alive: true, aimUp: true, getHitboxes: () => ch.hitboxes(actor) };
     const sim = new Ballistics({ actors: [actor], mode: {} });
     for (const distance of [25, 65]) {
-      ch._geoLod.set(distance > 25);
-      const vertices = headVertices(ch);
+      let vertices;
       const part = (x, y) => {
         const dir = new Vector3(x, y, -distance).normalize();
         return sim._hitActors({}, eye, dir, distance + 2)?.hitbox.part;
@@ -55,6 +56,8 @@ for (const rig of ['soldier_tac', 'soldier']) test(`${rig} head contacts follow 
           ch.update(1 / 60, actor);
         }
         const [head] = actor.getHitboxes();
+        assert.equal(ch._geoLod.low, distance > 25);
+        vertices ??= headVertices(ch);
         const p = new Vector3();
         let top = -Infinity, bottom = Infinity, left = Infinity, right = -Infinity;
         for (const [mesh, i] of vertices) {
@@ -68,8 +71,9 @@ for (const rig of ['soldier_tac', 'soldier']) test(`${rig} head contacts follow 
         const label = `${rig} team ${team} at ${distance} m yaw ${yaw}`;
         const crownX = head.b.x * distance / -head.b.z;
         const faceY = bottom + (top - bottom) * 0.6;
-        assert.notEqual(part(crownX, top + 0.012), 'head', label + ' above cap');
-        assert.equal(part(crownX, top - 0.015), 'head', label + ' inside cap');
+        const margin = yaw === 180 ? 0.004 : 0.012;
+        assert.notEqual(part(crownX, top + margin), 'head', label + ' above cap');
+        assert.equal(part(crownX, top - margin), 'head', label + ' inside cap');
         assert.equal(part((left + right) / 2, faceY), 'head', label + ' face centre');
         for (const x of [left - 0.012, right + 0.012]) {
           assert.notEqual(part(x, faceY), 'head', label + ' outside silhouette');
