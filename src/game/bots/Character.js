@@ -2881,10 +2881,11 @@ export class Character {
     if (this._hbFrame === this._frame && this._hb) return this._hb;
     this._hbFrame = this._frame;
     if (this._matrixFrame !== this._frame) { this.root.updateMatrixWorld(true); this._matrixFrame = this._frame; }
+    const tactical = this.tpl.scene !== this.tpl.gltf.scene;
     if (!this._hb) {
       const mk = (part, r, mult) => ({ part, a: new THREE.Vector3(), b: new THREE.Vector3(), r, mult });
       this._hb = [
-        mk('head', 0.13, 1.5), mk('torso', 0.21, 1), mk('torso', 0.19, 1),
+        mk('head', tactical ? 0.09 : 0.098, 1.5), mk('torso', 0.21, 1), mk('torso', 0.19, 1),
         mk('legs', 0.095, 0.85), mk('legs', 0.075, 0.85), mk('legs', 0.095, 0.85), mk('legs', 0.075, 0.85),
         mk('arms', 0.06, 0.85), mk('arms', 0.05, 0.85), mk('arms', 0.06, 0.85), mk('arms', 0.05, 0.85),
         mk('legs', 0.06, 0.85), mk('legs', 0.06, 0.85),
@@ -2893,10 +2894,13 @@ export class Character {
     const P = (bone, out) => out.setFromMatrixPosition(bone.matrixWorld);
     const hb = this._hb;
     const head = P(b.head, _v1), neck = P(b.neck, _v2), sp2 = P(b.spine2, _v3), hips = P(b.hips, _v4);
-    // Head: skull base → just under the crown (capsule radius reaches the top of the helmet).
-    if (b.headTop) P(b.headTop, _v5); else _v5.copy(head).y += 0.22;
-    hb[0].a.copy(head).lerp(_v5, 0.15);
-    hb[0].b.copy(head).lerp(_v5, 0.72);
+    // Fit the jaw and crown of each skinned head. The head-top marker already
+    // reaches the cap. Use unit bone axes so offsets stay in metres on both rigs.
+    const up = _v5.setFromMatrixColumn(b.head.matrixWorld, 1).normalize();
+    const forward = _v6.setFromMatrixColumn(b.head.matrixWorld, 2).normalize();
+    hb[0].a.copy(head).addScaledVector(up, tactical ? 0.045 : 0.067).addScaledVector(forward, tactical ? 0.05 : 0.03);
+    hb[0].b.copy(head).addScaledVector(up, tactical ? 0.125 : 0.14);
+    if (tactical) hb[0].b.addScaledVector(forward, -0.01);
     // Torso: pelvis → chest, chest → base of neck.
     hb[1].a.copy(hips).y += 0.02; hb[1].b.copy(sp2);
     hb[2].a.copy(sp2); hb[2].b.copy(neck).lerp(sp2, 0.25);

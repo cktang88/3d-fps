@@ -1,19 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { LoadingManager, Texture, Vector3 } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { CharacterTemplate } from '../../src/game/bots/Character.js';
+import { Vector3 } from 'three';
+import { characterTemplate } from './character_fixture.mjs';
 
-globalThis.self = globalThis;
-globalThis.createImageBitmap ??= async () => ({ width: 1, height: 1 });
-async function load(name) {
-  const data = await readFile(new URL(`../../public/assets/models/characters/${name}.glb`, import.meta.url));
-  const manager = new LoadingManager().addHandler(/\.webp$/i, { load: (_, done) => done(new Texture()) });
-  return new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).parseAsync(Uint8Array.from(data).buffer, '');
-}
-const template = new CharacterTemplate(await load('soldier'), null, await load('soldier_tac'));
+const template = await characterTemplate();
 const position = (rig, key) => new Vector3().setFromMatrixPosition(rig.bones[key].matrixWorld);
 const head = rig => position(rig, 'head').lerp(position(rig, 'headTop'), 0.43);
 
