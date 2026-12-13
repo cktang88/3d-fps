@@ -60,6 +60,20 @@ cannot reveal new geometry behind a nearby occluder.
 
 ### Checked on this revision
 
+**Bot reactions.** [Watch the fixed-camera replay](gameplay/bot-fall.mp4) in Depot. The first
+impact triggers a flinch. A second, fatal hit releases the animated pose into a 90 Hz
+simulation. The silent capture runs at 15 fps with the game updating at 60 Hz.
+
+The solver samples nearby static geometry once per fall and releases its contacts after
+settling. It uses the same sloping collision surface as player movement on stairs. Bodies
+can overlap each other and moving props. They don't obstruct navigation or block shots.
+The animation stops after 180 ms of quiet motion or 2.8 seconds, whichever comes first.
+
+Run `node --test tools/qa/bot_flinch.test.mjs tools/qa/fall_contacts.test.mjs tools/qa/character_motion.mjs`
+to check directional hits, interrupted reactions, pose continuity, limb movement, floor and
+wall clearance, and reuse after respawn. The same starting pose is sampled at 30, 60
+and 120 Hz. A separate stair replay includes 100 ms frames.
+
 **Opening shots.** In a seeded replay at 1920×1080 and 100° FOV, the share of aimed first shots
 that rounded to the center pixel fell from 49.7% to 12.8% for the M4, 42.4% to 10.2% for the AK
 and 41.5% to 3.8% for the SCAR. The M24 and AWM had zero dispersion before the change. Their

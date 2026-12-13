@@ -121,8 +121,10 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
 - **Bots** turn toward nearby shots, close passes, footsteps and downed teammates. Walls muffle sound.
   A bot can check the last area a teammate saw, but needs its own visual contact to track a player.
   Bots follow the navigation mesh, avoid crowds and can glance away while moving to an objective.
-  Animated soldiers use layered upper/lower-body animation, mocap
-  locomotion with foot locking, aim IK and procedural deaths. Four difficulties and team sizes from 1v1 to 8v8.
+  Foot locking and arm IK layer over motion-captured movement. Soldiers flinch in the direction
+  of impact. On a fatal hit, the ragdoll takes over from the
+  current pose and carries the bot's momentum into the fall. [Watch a hit and fall in Depot](docs/gameplay/bot-fall.mp4).
+  Four difficulties and team sizes from 1v1 to 8v8 are available.
 - The player starts each life with two grenades and each bot starts with one. Pausing preserves the remaining count.
 - **[Shooting Range](docs/screenshots/range.webp)** is an untimed solo session in the east loading bay.
   The three amber discs score 50 points for a hit or 100 for the center. The two moving cyan discs
