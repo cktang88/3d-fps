@@ -60,6 +60,16 @@ cannot reveal new geometry behind a nearby occluder.
 
 ### Checked on this revision
 
+**Opening shots.** In a seeded replay at 1920×1080 and 100° FOV, the share of aimed first shots
+that rounded to the center pixel fell from 49.7% to 12.8% for the M4, 42.4% to 10.2% for the AK
+and 41.5% to 3.8% for the SCAR. The M24 and AWM had zero dispersion before the change. Their
+center shares fell from 100% to 5.7% and 2.7%. These are projected directions before camera sway
+and travel, measured with 16,384 fresh shots per default loadout per view. The M870 hip crosshair
+gap now measures 70.5 px for a 70.48 px observed radius. The old gap was 14 px.
+
+`node --test tools/qa/first_shot.test.mjs` checks player and bot directions, independent pellets,
+stance transitions, optic choices, laser toggles and spread recovery at 30, 60, 90, 120 and 240 Hz.
+
 One Chromium corner replay on SwiftShader produced no first screenshot in 145 seconds
 after starting during the Node suite. In a fresh worker the same job finished in 45 seconds
 and the combined nine-view replay finished in 47 seconds. There was no trace from the first attempt

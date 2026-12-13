@@ -102,8 +102,13 @@ function runCase(id, kind, ctxExtra = {}) {
     const out = w.update(DT, { aim: ads, fire, firePressed: pressed, canFire: true, crouched: false, moveF: 0, airborne: false, ...ctxExtra });
     for (const shot of out) {
       const sp = oldRoot ? (w.shotIndex <= 1 && w.adsT > 0.9 ? 0 : w.currentSpread(0, false, false)) : shot.spread;
-      const [ox, oy] = sampleSpread(s.pellets > 1 ? 0 : sp);
-      hits.push([-aim.y / DEG + ox, aim.p / DEG + oy]); // [right, up] degrees
+      // Historical comparisons tracked only the pattern center. Live profiles
+      // emit a separate point per pellet while advancing recoil once per shot.
+      const points = oldRoot ? 1 : shot.pellets;
+      for (let i = 0; i < points; i++) {
+        const [ox, oy] = sampleSpread(oldRoot && s.pellets > 1 ? 0 : sp);
+        hits.push([-aim.y / DEG + ox, aim.p / DEG + oy]); // [right, up] degrees
+      }
       rec.add(shot.pitch, shot.yaw, aim);
       shots++; phaseShots++;
       if (kind === 'burst3C' && phaseShots >= 3) { phaseShots = 0; gapUntil = t + 0.35; held = false; if (mode === 'burst') gapUntil = t + 0.3; }
@@ -116,7 +121,7 @@ function runCase(id, kind, ctxExtra = {}) {
   }
   // Let it settle 1.5 s with hands off: residual = how far the sights ended from the target.
   for (let i = 0; i < 90; i++) { w.update(DT, { aim: ads, fire: false, firePressed: false, canFire: true }); rec.update(DT, w, aim); }
-  return { hits, residual: [-aim.y / DEG, aim.p / DEG] };
+  return { shots, hits, residual: [-aim.y / DEG, aim.p / DEG] };
 }
 
 // Stats on a wall at distance D (m): torso box 0.45 x 0.6 m centred on the aim point, head disc r = 0.1 m.
@@ -141,9 +146,9 @@ for (const id of ids) {
     if (kind === 'autoCrouchC' && !['m4', 'ak', 'rpk'].includes(id)) continue;
     const agg = { 10: [], 25: [], 50: [] }; let resid = [0, 0]; let n = 0; const sample = [];
     for (let r = 0; r < RUNS; r++) {
-      const { hits, residual } = kind === 'autoCrouchC' ? runCase(id, 'autoC', { crouched: true }) : runCase(id, kind);
+      const { shots, hits, residual } = kind === 'autoCrouchC' ? runCase(id, 'autoC', { crouched: true }) : runCase(id, kind);
       if (r === 0) sample.push(...hits);
-      n = hits.length; resid = [resid[0] + residual[0] / RUNS, resid[1] + residual[1] / RUNS];
+      n = shots; resid = [resid[0] + residual[0] / RUNS, resid[1] + residual[1] / RUNS];
       for (const D of [10, 25, 50]) agg[D].push(stats(hits, D));
     }
     const avg = (arr, k) => arr.reduce((a, s) => a + s[k], 0) / arr.length;

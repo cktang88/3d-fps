@@ -27,7 +27,7 @@ maps both onto code (`src/game/weapons/WeaponDefs.js` `rc`, `Weapon.js`, `Recoil
 | **Battlefield** | Recoil up/left/right per weapon + **first-shot recoil multiplier** (BF4 M240B 0.5 → 1.4) | n/a | Spread increase per shot; BF6 (2026) increased deviation after the first shot to **push burst fire at range** | n/a | n/a |
 
 Takeaways for us:
-1. **The first bullet is honest** (R6, CS2, BF). It goes where the sights are, with only base inaccuracy.
+1. **The first shot has a small random offset.** A rested opening shot samples the profile's base spread around the aim direction.
 2. **Recoil should be learnable but not a script.** It should be a deterministic per-weapon shape (CS2, R6) plus
    bounded randomness (Arma's ellipse, Insurgency's horizontal).
 3. **Separate recoil into a permanent part you compensate and a transient part that returns** (Arma
@@ -107,11 +107,15 @@ the shot's direction but never change where bullets go. `Game._playerFire` now f
 (`player.yaw/pitch`) instead of the camera quaternion, so the punch, shake and head-bob curves are felt rather
 than acting as a hidden aim offset.
 
-**Spread/bloom** (`Weapon.BLOOM`): each shot adds `spreadPerShot`. Bloom only begins to recover 0.1 s after the
-last shot, so sustained fire keeps blooming; previously it recovered *during* auto fire, so ADS auto was a
-laser. Aimed fire forgives the first 2 shots of a string and keeps 40% of the rest, capped at `spreadMax`.
-The spread for a shot uses the bloom *before* that shot, so the first aimed round is exactly the sight picture
-plus the weapon's base dispersion (honest), and movement still costs accuracy.
+**Spread and bloom.** Every projectile samples a slightly center-weighted disc around the current aim.
+The base angle varies by profile and narrows smoothly through the entire zoom transition. The same angle
+covers a larger area at greater distances. A centered hit is possible at any range. Both players and bots
+use the same cone and each pellet draws its own offset. The laser bonus applies once while switched on.
+
+Each shot captures the current spread before adding `spreadPerShot` to bloom, capped at `spreadMax`.
+Aimed fire ignores the first two increments of bloom and keeps 40% of the remainder. Recovery starts
+after one shot interval (capped at 150 ms) plus 100 ms. Only time beyond that delay counts toward
+recovery, even when the delay expires between frames. See `tools/qa/first_shot.test.mjs`.
 
 **Bots** (`Bot._recoilComp`): bots get the same shot.pitch/yaw. The part they fail to control (1-recoilCtl
 vertical, 1-0.8·recoilCtl horizontal, plus misjudge noise that grows as skill drops) is a hidden muzzle offset
