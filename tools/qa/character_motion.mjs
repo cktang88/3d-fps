@@ -12,6 +12,8 @@ import { inputFixture } from './input_fixture.mjs';
 import { MOVE } from '../../src/game/Player.js';
 import { PlayerBody } from '../../src/game/PlayerBody.js';
 import { BotOcclusion } from '../../src/render/Occlusion.js';
+import { Physics } from '../../src/core/Physics.js';
+import { Level } from '../../src/world/Level.js';
 
 globalThis.self = globalThis;
 globalThis.createImageBitmap ??= async () => ({ width: 1, height: 1 }); // no texture sampling
@@ -442,7 +444,7 @@ async function bodyReuse() {
     for (let i = 0; i < seconds / dt; i++) bot.update(dt);
   }
   spawn();
-  for (const mode of ['topple', 'clip']) {
+  for (const mode of ['ragdoll', 'topple', 'clip']) {
     const old = bot.model;
     assert(!bot.spareModel.root.parent);
     old.forceDeathMode = mode;
@@ -464,6 +466,94 @@ async function bodyReuse() {
 }
 
 await bodyReuse();
+
+// Drive the shipped rig through a fatal hit. Starting a new simulation from
+// the same source pose should give the same fall at every display refresh.
+function fall(hz, x, crouch = 0, speed = 0) {
+  const ch = tpl.instance(1);
+  const actor = { position: V(), velocity: V().set(0, 0, -speed), alive: true, yaw: 0, pitch: 0, crouch };
+  ch.stanceYaw = -0.42;
+  ch.gaitPhase = 0.3;
+  ch.onSpawn(actor);
+  for (let i = 0; i < 60; i++) {
+    actor.position.addScaledVector(actor.velocity, 1 / 60);
+    ch.update(1 / 60, actor);
+  }
+  const keys = ['hips', 'head', 'lFoot', 'rFoot', 'lToeEnd', 'rToeEnd', 'lHand', 'rHand', 'lFore', 'rLeg'];
+  const initial = keys.map(key => pos(ch, key));
+  const bounds = ch._skinBounds.map(s => s.mesh.boundingSphere);
+  actor.health = 0;
+  ch.onHit(actor, { dir: V().set(x, 0, 0), point: pos(ch, 'spine2'), part: 'torso' });
+  actor.alive = false;
+  ch.update(0, actor);
+  const death = ch.dying;
+  assert.equal(death.mode, 'ragdoll');
+  ch.update(0, actor);
+  assert.equal(ch.dying, death);
+  keys.forEach((key, i) => assert(pos(ch, key).distanceTo(initial[i]) < 1e-5, 'snap at ' + key));
+  const samples = [];
+  const knee = ch.bones.lLeg.quaternion.clone();
+  let flex = 0;
+  for (let i = 1; i <= 3 * hz; i++) {
+    ch.update(1 / hz, actor);
+    flex = Math.max(flex, knee.angleTo(ch.bones.lLeg.quaternion));
+    if (i % (hz / 10)) continue;
+    for (const key of keys) {
+      const p = pos(ch, key);
+      assert(p.y > -0.04 && p.y < 2, key + ' outside floor or ceiling at ' + i / hz + 's');
+      samples.push(p);
+    }
+  }
+  assert((samples[1].x - initial[1].x) * x > 0.025, 'upper body moved against the impact');
+  assert(flex > 0.25, 'rigid knee');
+  assert(death.still && !death.ragdoll && pos(ch, 'head').y < 0.38 && pos(ch, 'hips').y < 0.36);
+  const rest = pos(ch, 'head');
+  ch.update(0.1, { alive: false, position: V().set(50, 50, 50) });
+  assert(rest.equals(pos(ch, 'head')), 'settled pose drifted on body swap');
+  ch.onSpawn(actor);
+  ch._skinBounds.forEach((s, i) => assert.equal(s.mesh.boundingSphere, bounds[i]));
+  assert(!ch.lastHit && !ch.dying);
+  return samples;
+}
+
+for (const x of [-1, 1]) {
+  const baseline = fall(60, x);
+  for (const hz of [30, 120]) {
+    fall(hz, x).forEach((p, i) => assert(p.distanceTo(baseline[i]) < 1e-5, 'frame-dependent fall'));
+  }
+}
+fall(60, -1, 1);
+fall(60, 1, 0, 4);
+
+// A sideways fall on a stair flight must respect both the pitch of the
+// collision mesh and the adjacent wall, even with an occasional long frame.
+async function stairFall() {
+  const physics = await Physics.create();
+  const level = new Level({ physics }, { get: id => id, surface: () => 'metal' });
+  physics.addStaticBox(V().set(0, -0.5, 0), V().set(10, 0.5, 10));
+  physics.addStaticBox(V().set(0.68, 1, 0), V().set(0.1, 3, 6));
+  level.stairs('steel', 0, 0, 0, 4, 2, 4, 0, { open: true });
+  physics.step(1 / 60);
+  const ch = tpl.instance(1);
+  const actor = { game: { physics }, position: V().set(0, 1, 2), velocity: V(), alive: true, yaw: 0, pitch: 0, crouch: 0 };
+  ch.stanceYaw = -0.42;
+  ch.onSpawn(actor);
+  for (let i = 0; i < 60; i++) ch.update(1 / 60, actor);
+  actor.alive = false;
+  ch.onHit(actor, { dir: V().set(1, 0, 0) });
+  let furthest = 0;
+  for (let i = 0; i < 180; i++) {
+    ch.update(i % 33 ? 1 / 60 : 0.1, actor);
+    for (const key of ['hips', 'head', 'lHand', 'rHand', 'lFoot', 'rFoot', 'lLeg', 'rLeg']) {
+      const p = pos(ch, key);
+      assert(p.x < 0.58 && p.y >= p.z / 2, 'landmark outside wall or stair ramp ' + key);
+      furthest = Math.max(furthest, p.x);
+    }
+  }
+  assert(furthest > 0.45 && ch.dying.still && physics.nSimBodies === 0);
+  physics.world.free();
+}
+await stairFall();
 
 // Strafe across the run/backpedal boundary in both directions, including
 // across the yaw seam. The hips must turn through the front of the stance.

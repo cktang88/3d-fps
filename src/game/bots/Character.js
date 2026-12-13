@@ -9,6 +9,7 @@ import { WEAPONS } from '../weapons/WeaponDefs.js';
 import { alignEffectOrigin, measureEffectOrigin } from '../weapons/FPRig.js';
 import { POSES, RELOAD_PHASES } from '../weapons/GunModels.js';
 import { G } from '../../core/Physics.js';
+import { Ragdoll } from './Ragdoll.js';
 import { rigidLodTemplate, addMergedShadowProxy, simplifyObject, DistanceLod } from '../../render/Lod.js';
 
 /*
@@ -21,8 +22,7 @@ import { rigidLodTemplate, addMergedShadowProxy, simplifyObject, DistanceLod } f
  *   upper body  aim (standing / crouched) with reload + throw one-shots and an additive hit flinch.
  *   procedural  spine twist + pitch toward the aim, lean into turns, fire recoil, directional flinch,
  *               left hand IK onto the weapon's support grip, gun locked to the right palm along the aim.
- *   death       either the authored backward fall (yawed to match the hit) or a knee-buckle topple in
- *               the hit direction, with knockback, weapon drop, ground settling and a late sink.
+ *   death       pose-driven ragdoll, independent prop drop, ground settling and a late sink.
  *   LOD         distant / off-screen bots evaluate their skeleton at a reduced rate.
  */
 
@@ -529,9 +529,11 @@ export class CharacterTemplate {
       throw: splitClip(pick('throw'), true),
     };
     this.botThrow = botThrowClip(this.upper.throw, this.upper.aim);
-    // Additive flinch: the hit clip relative to its first frame, layered on the aim pose.
+    // The clip always folds forward. Keep its shoulder movement, but let
+    // the impact direction drive the spine and neck in world space.
     // (clone first: the GLTF loader shares keyframe arrays between clips, and makeClipAdditive edits in place)
     const hitUp = splitClip(pick('hit'), true).clone();
+    hitUp.tracks = hitUp.tracks.filter(t => /Shoulder/.test(t.name));
     this.hitAdd = THREE.AnimationUtils.makeClipAdditive(hitUp, 0);
     this.death = pick('death');
     this.downed = pick('downed', 'aim_crouch_idle');
@@ -699,6 +701,7 @@ const _ik = { a: V3(), b: V3(), c: V3(), t: V3(), ac: V3(), ab: V3(), acN: V3(),
 const UP = new THREE.Vector3(0, 1, 0), UP_NEG = new THREE.Vector3(0, -1, 0);
 const DEFAULT_MAG_GRAB = new THREE.Vector3(0, -0.12, -0.1);
 const smooth = (t) => t * t * (3 - 2 * t);
+const FLINCH_PEAK = 0.08, FLINCH_END = 0.33, FLINCH_RESET = 0.5;
 /**
  * Dead blending (D. Holden, 2023): on a discrete animation switch, keep extrapolating the last output
  * pose with decaying velocity and smoothstep-crossfade to the live pose. Needs only the current pose.
@@ -899,7 +902,7 @@ export class Character {
         if (!player && o.skeleton.update === THREE.Skeleton.prototype.update) bindBotSkin(o.skeleton, this.root);
         // Generous static bounds so off-screen bots are culled (incl. their shadow pass) without
         // re-skinning the bounds every frame.
-        o.boundingSphere.radius *= 2.2; // covers lying corpses / extended limbs
+        o.boundingSphere.radius *= 2.2; // cover extended limbs in the live pose
         o.frustumCulled = true;
       }
     });
@@ -916,8 +919,10 @@ export class Character {
     if (!player) {
       this.root._bodyPivot = this.pivot;
       skipBoneDraws(model);
+      this._skinBounds = [];
       const controlled = new Set(Object.values(this.bones));
       model.traverse(node => {
+        if (node.isSkinnedMesh) this._skinBounds.push({ mesh: node, live: node.boundingSphere, fallen: new THREE.Sphere() });
         if (node.children.length || !(node.isMesh || node.isBone) || !node.matrixAutoUpdate) return;
         if (controlled.has(node) || tpl.animatedNodes.has(node.name)) return;
         node.updateMatrix();
@@ -974,8 +979,10 @@ export class Character {
     this.lean = 0;
     this.fwdLean = 0;
     this.prevSpeed = 0;
-    this.hitJerk = 0;
-    this.hitAxis = new THREE.Vector3(1, 0, 0);
+    this.hitAge = Infinity;
+    this.hitBend = V3(); this.hitBendFrom = V3(); this.hitBendTo = V3();
+    this.hitNeck = V3(); this.hitNeckFrom = V3(); this.hitNeckTo = V3();
+    this.hitDrop = this.hitWeight = 0;
     this.fireKick = 0;
     this.kickRoll = 0;
     this.oneShot = null; // { name, t, dur, rate }
@@ -1125,6 +1132,10 @@ export class Character {
 
   // ---------------- events ----------------
   onSpawn(bot) {
+    if (this.dying?.mode === 'ragdoll') {
+      for (const { mesh, live } of this._skinBounds) mesh.boundingSphere = live;
+    }
+    this.lastHit = null;
     this.deadTime = 0; this._hidden = false;
     this.root._drawFrame = this.root._poseFrame = this.root._heldFrame = undefined;
     this._resetFootContacts();
@@ -1145,7 +1156,9 @@ export class Character {
     for (const [k, a] of Object.entries(this.upperActions)) { a.reset().play(); a.setEffectiveWeight(k === 'aim' ? 1 : 0); if (k === 'reload' || k === 'throw') a.timeScale = 0; }
     this.hitAction.stop(); this.hitAction.setEffectiveWeight(0);
     this.oneShot = null; this.oneShotW = 0;
-    this.hitJerk = 0; this.hitJerkS = 0; this.fireKick = 0;
+    this.hitAge = Infinity; this.hitWeight = this.hitDrop = 0;
+    this.hitBend.setScalar(0); this.hitNeck.setScalar(0);
+    this.fireKick = 0;
     this.dblend?.reset(); this._dbSig = undefined; this._procSaved = false;
     this.bodyYaw = bot ? bot.yaw + this.stanceYaw : 0;
     this.twist = 0; this.lean = 0; this.fwdLean = 0; this.yawRate = 0;
@@ -1174,16 +1187,40 @@ export class Character {
 
   onHit(bot, info) {
     this.lastHit = info || null;
-    this.hitJerk = Math.min(1.3, this.hitJerk + 0.9);
-    this.hitPart = info?.part || 'torso';
-    // a hit also knocks the weapon off the aim for a beat
-    this.rc.pitch.v += (Math.random() * 2 - 1) * 1.2; this.rc.yaw.v += (Math.random() * 2 - 1) * 1.8;
-    if (info?.dir) {
-      // Flinch away from the shooter: tilt about the axis perpendicular to the bullet.
-      _v1.set(info.dir.x, 0, info.dir.z);
-      if (_v1.lengthSq() > 1e-6) this.hitAxis.crossVectors(UP, _v1.normalize()).normalize();
+    // Damage is applied before this callback. Keep the final contact for
+    // the fall, and treat simultaneous contacts as one living reaction.
+    if (bot?.alive === false || bot?.health <= 0 || this.hitAge === 0) return;
+    const strength = this.hitAge < FLINCH_RESET ? 0.6 : 1;
+    const { dir, point, part } = info || {};
+    const axis = _v1.set(dir?.z ?? 0, 0, -(dir?.x ?? 0)); // up × travel
+    if (axis.lengthSq() > 1e-6) axis.normalize();
+    else axis.set(Math.cos(this.bodyYaw), 0, -Math.sin(this.bodyYaw));
+
+    // Start a fresh arc at the current pose. Even a reversal between
+    // consecutive hits should neither snap the torso nor stack rotations.
+    this.hitBendFrom.copy(this.hitBend);
+    this.hitNeckFrom.copy(this.hitNeck);
+    this.hitDropFrom = this.hitDrop;
+    const bend = part === 'legs' ? 6 : part === 'arms' || part === 'head' ? 8 : 11;
+    this.hitBendTo.copy(axis).multiplyScalar(bend * DEG * strength);
+    this.hitNeckTo.copy(axis).multiplyScalar((part === 'head' ? 9 : 2) * DEG * strength);
+    this.hitDropTo = part === 'legs' ? 0.055 * strength : 0;
+    if (part === 'arms' && point && bot?.position) {
+      const offset = _v2.subVectors(point, bot.position).dot(axis);
+      this.hitBendTo.y = -clamp(offset / 0.22, -1, 1) * 10 * DEG * strength;
     }
-    if (bot?.alive !== false) { this.hitAction.reset(); this.hitAction.play(); }
+    this.hitAge = 0;
+    this.hitAction.reset().play();
+  }
+
+  _updateFlinch(dt) {
+    this.hitAge += dt;
+    const attack = smooth(Math.min(1, this.hitAge / FLINCH_PEAK));
+    const recovery = 1 - smooth(clamp((this.hitAge - FLINCH_PEAK) / (FLINCH_END - FLINCH_PEAK), 0, 1));
+    this.hitBend.lerpVectors(this.hitBendFrom, this.hitBendTo, attack).multiplyScalar(recovery);
+    this.hitNeck.lerpVectors(this.hitNeckFrom, this.hitNeckTo, attack).multiplyScalar(recovery);
+    this.hitDrop = THREE.MathUtils.lerp(this.hitDropFrom, this.hitDropTo, attack) * recovery;
+    this.hitWeight = attack * recovery;
   }
 
   onThrow() { this.playUpper('throw', 1.15); }
@@ -1202,10 +1239,11 @@ export class Character {
     const root = this.root;
     this._frame++;
     root._poseFrame = root._heldFrame = undefined;
-    root.position.copy(bot.position);
     if (!bot.alive) { this._updateDead(dt, bot); return; }
+    root.position.copy(bot.position);
     root.position.y += bot.jumpY || 0;
-    if (this.hitPart === 'legs' && this.hitJerk > 0) root.position.y -= Math.sin(Math.min(1, this.hitJerk) * Math.PI * 0.5) * 0.07; // knee buckle
+    if (this.hitAge < FLINCH_RESET) this._updateFlinch(dt);
+    root.position.y -= this.hitDrop;
 
     // --- Body yaw (legs follow movement, upper body twists toward the aim) ---
     const v = bot.velocity;
@@ -1330,8 +1368,6 @@ export class Character {
     const turnLean = this.player ? 1 : 0.55 * (1 - 0.5 * bot.crouch);
     root.rotation.set(-this.fwdLean * gaitLean * turnLean, this.bodyYaw, this.lean * gaitLean * turnLean);
 
-    this.hitJerk = Math.max(0, this.hitJerk - dt * 4.5);
-    this.hitJerkS = damp(this.hitJerkS || 0, this.hitJerk, 28, dt); // flinch with a ~40 ms attack (no 1-frame spin)
     this.fireKick = Math.max(0, this.fireKick - dt * 12);
 
     // --- LOD: distant / off-screen bots animate at a reduced rate ---
@@ -1583,7 +1619,7 @@ export class Character {
     const sU = (wa + wc) > 1e-4 ? (1 - osw) / (wa + wc) : 1;
     ua.setEffectiveWeight(sampledWeight(wa * sU * upright, this.player));
     uc.setEffectiveWeight(sampledWeight(wc * sU * upright, this.player));
-    this.hitAction.setEffectiveWeight(clamp(this.hitJerk, 0, 1) * 0.8);
+    this.hitAction.setEffectiveWeight(this.hitWeight * 0.25);
     this.mixer.update(dt);
     this._animated = true;
     this._animDt = dt;
@@ -1669,8 +1705,7 @@ export class Character {
     if (this._spineOffset) b.spine.position.copy(this._spineOffset);
     for (let i = 0; i < 3; i++) {
       const bone = chain[i];
-      // World-space rotation for this bone's share: twist about up, pitch about aim-right, plus recoil
-      // (pitch back) and a directional flinch on the upper chest.
+      // Twist about up, pitch about aim-right, plus recoil.
       // Part of the aim pitch (the arms carry the rest), plus an aggressive forward lean when planted.
       let p = (pitch * 0.45 - this.leanIn - Character.CROUCH_LEAN * this.crouchMove) * share[i] * (1 - prone);
       if (i === 2) p += this.fireKick * 0.05;
@@ -1679,14 +1714,13 @@ export class Character {
       _q3.premultiply(_q4);
       // Balance over the legs before twisting toward the target, even while strafing.
       if (i === 0 && balance) _q3.multiply(_q4.setFromAxisAngle(_v3.setFromMatrixColumn(root.matrixWorld, 0), balance));
-      if (i >= 1 && this.hitJerkS > 1e-3) {
-        // Flinch by zone: torso hits fold the chest, arm hits spin the shoulders, head hits snap the neck (below).
-        const z = this.hitPart === 'arms' ? 0.08 : this.hitPart === 'legs' ? 0.06 : this.hitPart === 'head' ? 0.05 : 0.16;
-        _q4.setFromAxisAngle(this.hitAxis, this.hitJerkS * z * (i === 2 ? 1.2 : 0.8)); _q3.premultiply(_q4);
-        if (this.hitPart === 'arms' && i === 2) { _q4.setFromAxisAngle(UP, this.hitJerkS * 0.22 * (this.hitAxis.x > 0 ? 1 : -1)); _q3.premultiply(_q4); }
-      }
       if (i === 2 && this.fireKick > 0) { _q4.setFromAxisAngle(UP, this.kickRoll * this.fireKick * 0.03); _q3.premultiply(_q4); }
       this._rotateW(bone, _q3);
+    }
+    // Finish the aim twist first. Otherwise the next bone turns the
+    // impulse sideways when the bot is running across its line of sight.
+    if (this.hitAge < FLINCH_END) {
+      for (let i = 0; i < 3; i++) this._rotateW(chain[i], quatExp(_v4.copy(this.hitBend).multiplyScalar(share[i]), _q4));
     }
     // Chest yaw-rate guard in world space (what the eye reads): whatever the mix (clip blends, dead blending,
     // flinch, re-plants), the chest never spins faster than ~480°/s between consecutive full-rate frames.
@@ -1741,7 +1775,7 @@ export class Character {
         _q3.setFromUnitVectors(_v1, _v2); _q4.identity().slerp(_q3, share * k);
         this._rotateW(bone, _q4);
       }
-      if (this.hitPart === 'head' && this.hitJerkS > 1e-3) { this._refreshW(b.neck); _q4.setFromAxisAngle(this.hitAxis, this.hitJerkS * 0.45); this._rotateW(b.neck, _q4); }
+      if (this.hitAge < FLINCH_END) this._rotateW(b.neck, quatExp(this.hitNeck, _q4));
     }
     if (prone) {
       root.updateMatrixWorld(true);
@@ -2544,12 +2578,31 @@ export class Character {
 
   // ---------------- death ----------------
   _startDeath(bot) {
-    this._restoreProc(); this._hidden = false; // corpses never take the LOD path
+    this._hidden = false;
     const hit = this.lastHit;
     const dir = _v1.set(0, 0, 0);
     if (hit?.dir) dir.set(hit.dir.x, 0, hit.dir.z);
     if (dir.lengthSq() < 1e-6) dir.set(Math.sin(this.bodyYaw), 0, Math.cos(this.bodyYaw)); // fall backward
     dir.normalize();
+    if (!this.player && (!this.forceDeathMode || this.forceDeathMode === 'ragdoll')) {
+      // Take over the actual visible pose, including foot IK, flinch and jump
+      // height. The mixer is dormant until onSpawn resets the borrowed body.
+      this._procSaved = false;
+      this.oneShot = null;
+      if (this._lastX === undefined) this.root.position.copy(bot.position);
+      this.root.updateMatrixWorld(true);
+      // The ragdoll root follows the hips. Cover the full reach of either arm
+      // from that point, including the cap and merged shadow in every view.
+      const hips = wpos(this.bones.hips, _v2);
+      for (const { mesh, fallen } of this._skinBounds) {
+        mesh.boundingSphere = fallen.set(hips, 1.5).applyMatrix4(_m1.copy(mesh.matrixWorld).invert());
+      }
+      const d = this.dying = { mode: 'ragdoll', t: 0, lift: this.pivot.position.y, still: false, dir: dir.clone() };
+      d.ragdoll = new Ragdoll(this, bot, hit, d.dir);
+      this._dropProp(bot, d);
+      return;
+    }
+    this._restoreProc();
     const explosive = hit?.type === 'grenade' || hit?.type === 'explosion';
     const shotgun = hit?.weapon && /m870|shotgun/i.test(hit.weapon);
     const headshot = !!hit?.headshot;
@@ -2623,26 +2676,42 @@ export class Character {
     }
     this.hitAction.setEffectiveWeight(0);
 
-    // Weapon falls free.
+    this._dropProp(bot, d);
+  }
+
+  _dropProp(bot, d) {
     if (this.weaponObj) {
       const w = this.weaponObj;
       w.updateMatrixWorld(true);
       w.getWorldPosition(_v2); w.getWorldQuaternion(_q1);
       this.root.parent?.add(w);
       w.position.copy(_v2); w.quaternion.copy(_q1);
+      // A released prop keeps the character's travel. The impact on the
+      // body shouldn't launch a separate object up past the head.
+      const vel = new THREE.Vector3().copy(bot.velocity || _v3.set(0, 0, 0)).clampLength(0, 3.4);
+      vel.y = (bot.jumpY > 0 ? bot.jumpV || 0 : 0) - 0.3;
+      vel.addScaledVector(d.dir, 0.23);
       this.drop = {
-        vel: new THREE.Vector3(d.dir.x * 1.4 + (Math.random() - 0.5), 1.2 + Math.random(), d.dir.z * 1.4 + (Math.random() - 0.5)),
-        spin: new THREE.Vector3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 10),
+        vel, contacts: d.ragdoll?.contacts,
+        spin: new THREE.Vector3((Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 5),
         ground: bot.position.y + 0.035, rest: false,
       };
     }
   }
 
   _updateDead(dt, bot) {
-    if (this.deadTime === 0) this._startDeath(bot);
+    if (!this.dying) this._startDeath(bot);
     this.deadTime += dt;
     const d = this.dying, root = this.root;
     d.t += dt;
+    if (d.mode === 'ragdoll') {
+      if (d.ragdoll?.update(dt, root)) {
+        d.still = true;
+        d.ragdoll = null;
+      }
+      this._finishDeath(dt, d);
+      return;
+    }
     // Knockback slide.
     if (d.slideV > 0) {
       const step = Math.min(d.slideV * dt, d.maxSlide - d.slid);
@@ -2786,10 +2855,11 @@ export class Character {
       w.position.addScaledVector(dr.vel, dt);
       _q1.setFromEuler(_e2.set(dr.spin.x * dt, dr.spin.y * dt, dr.spin.z * dt));
       w.quaternion.multiply(_q1);
-      if (w.position.y <= dr.ground) {
-        w.position.y = dr.ground;
-        if (Math.abs(dr.vel.y) > 1.2) { dr.vel.y *= -0.25; dr.vel.x *= 0.5; dr.vel.z *= 0.5; dr.spin.multiplyScalar(0.4); }
-        else { dr.rest = true; dr.settle = 0; }
+      if (dr.contacts ? dr.contacts.resolve(w.position, 0.04) : w.position.y <= dr.ground) {
+        if (dr.contacts) dr.ground = w.position.y;
+        else w.position.y = dr.ground;
+        if (dr.vel.y < -2) { dr.vel.y *= -0.12; dr.vel.x *= 0.5; dr.vel.z *= 0.5; dr.spin.multiplyScalar(0.4); }
+        else { dr.rest = true; dr.settle = 0; dr.contacts = null; }
       }
     } else if (dr.settle < 1) {
       // Lay it on its side: keep heading, roll flat.
