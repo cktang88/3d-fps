@@ -20,6 +20,7 @@ npm run build    # static build in dist/
 
 The previews loop silently. The MP4s include stereo game audio. Both clips use scripted inputs
 in Chromium at 832×468 on Medium, with the simulation advancing at a fixed 30 Hz.
+The range clip shows the earlier layout. [See the new 5–50 m range](docs/screenshots/range.webp).
 Compare [Q/E leaning around cover](docs/FP_FRAMING.md#leaning-around-cover),
 [flash placement by attachment](docs/FP_FRAMING.md#flash-placement) and
 [shot feedback across five views](docs/FP_FRAMING.md#shot-feedback-in-motion).
@@ -126,8 +127,10 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   current pose and carries the bot's momentum into the fall. [Watch a hit and fall in Depot](docs/gameplay/bot-fall.mp4).
   Four difficulties and team sizes from 1v1 to 8v8 are available.
 - The player starts each life with two grenades and each bot starts with one. Pausing preserves the remaining count.
-- **[Shooting Range](docs/screenshots/range.webp)** is an untimed solo session in the east loading bay.
-  The three amber discs score 50 points for a hit or 100 for the center. The two moving cyan discs
+- **[Shooting Range](docs/screenshots/range.webp)** is an untimed solo session on the west road.
+  Eight targets share one view at **5, 10, 20 and 50 m**. The signs show depth from the starting
+  line. On narrow screens the line can move back 3 m and the signs update to match.
+  The six amber discs score 50 points for a hit or 100 for the center. The two moving cyan discs
   double those scores. Each shot scores once, even with multiple pellets. Reload from an unlimited
   reserve. Hold **Tab** for accuracy and streaks. Press **F** to restart at the firing line
   with a fresh loadout and a cleared score. On tall screens, the unzoomed range camera widens
