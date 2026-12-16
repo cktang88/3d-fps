@@ -170,10 +170,14 @@ function glacier(d) {
     cliffStrips(d,g,nx,ny);
     // Carry the windrows forward to the new stepped ice edge. Keep the
     // shallow foot of each drift against its collision face.
-    for (const [x,z,width] of [[7.1,-26.54,7.8],[16,-26.77,10],[23.3,-26.2,4.6],[28.9,-23.36,6.6]]) {
+    const outer=s<0 ? [[31.04,-23.26,2.32],[25.44,-30.34,8.88]]
+      : [[23.3,-26.2,4.6],[28.9,-23.36,6.6]];
+    for (const [x,z,width] of [[7.1,-26.54,7.8],[16,-26.77,10],...outer]) {
       snowBank(d,-width/2,width/2,0.77,0.42,x*s,z,0,0);
     }
   }
+  snowBank(d,-3.49,3.49,0.71,0.49,-29.88,-26.81,0,half);
+  snowBank(d,-3.79,3.79,0.52,0.4,-26.04,-22.32,0,-half-0.32);
 }
 
 class Winding extends THREE.Curve {

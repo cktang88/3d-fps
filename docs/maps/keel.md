@@ -16,9 +16,9 @@ run parallel to the ship.
 
 | Route | Length | Choices |
 | --- | ---: | --- |
-| Ice ridge | 107.3 m | Take the stairs up to the 3.4 m deck and weave between the two lift housings. The Ridge site sits below the deck. A third stair leads down to the west cut in the hull. |
+| Ice ridge | 118.1 m | From the west, follow the orange markers around the broken ice. The east stair has a clear approach. Cross the 3.4 m deck between the lift housings, or go underneath to score at Ridge. |
 | Rib yard | 91.9 m | Follow the two bends inside the hull. Each side has two cuts between the ribs. The cuts on the north side face solid plating to the south, so crossing the shipway takes a turn. |
-| Machine hall | 107.4 m | The covered sidings lead into the mill at either end. Pass the power cabinets on opposite sides of the winches, or turn through one of two loading bays toward the ship. |
+| Machine hall | 119.0 m | From the east, turn under the freight deck and around the transfer line. The west siding opens directly into the mill. Two loading bays lead back to the ship. |
 
 Lengths follow the west-to-east paths on the plan. Each team starts together in an
 open crew room. Two staggered rows of four face the exits. Beyond either door, turn
@@ -26,7 +26,13 @@ inward toward the ribs or outward for the ice ridge or mill. A steel screen and
 canopy shield each opening from the yard and the winch shelters.
 
 The nearest crane marks the end of the hull. Crossing from the ridge underpass
-to the machine hall takes you through all three Control sites.
+to the machine hall takes you through all three Control sites. Ridge is 2.6 m east
+of the centerline and Machine Hall is 2.6 m west of it.
+
+Across the eight starts in each room, the east team averages 54.1 m to Ridge
+and the west team 61.3 m. The west team averages 52.6 m to Machine Hall and the
+east team 61.2 m. Both teams average 43.1 m to Rib Yard. These distances follow
+the navigation mesh to each scoring center.
 
 ## References
 
@@ -74,7 +80,7 @@ over the west crew berths. Both are covered by regression tests. The ice boundar
 rises 12.2 m and the outer crew wall reaches 11 m.
 
 `node tools/qa/spawn_sightlines.mjs 0.5 2 keel` checks long views into both crew
-rooms. The half-meter scan tested 918,216 long views and 5,184 pairs of starting
+rooms. The half-meter scan tested 931,177 long views and 5,184 pairs of starting
 positions with jitter. All 16 starts were clear beyond 45 m in this scan.
 Round outcomes depend on the players and chosen mode.
 

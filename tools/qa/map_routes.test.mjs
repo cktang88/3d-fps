@@ -20,10 +20,10 @@ import { drawPlan } from './map_plan.mjs';
 // connecting line on the plan comes from the live Detour pathfinder.
 const maps = {
   caldera: { halfWidth: 42, halfDepth: 36, crossover: [[0, -21], [-9, -14], [0, -7.86], [0, 0], [10, 7.85], [0, 14], [0, 20]], lanes: [
-    ['North ravine', [-23, -21], [-16, -33], [0, -21], [16, -33], [23, -21]],
+    ['Cold Run', [-23, -21], [-16, -23], [0, -21], [16, -33], [23, -21]],
     ['High gallery', [-21, -10], [0, -10, 3.6], [21, -10]],
     ['Turbine hall', [-18, 0], [0, 0], [18, 0]],
-    ['Boiler tunnel', [-21, 20], [0, 20], [21, 20]],
+    ['Boiler tunnel', [-25, 20], [-17, 29], [0, 20], [21, 20]],
   ] },
   saffron: { halfWidth: 42, halfDepth: 31, crossover: [[0, -22, 2.8], [0, -13.1], [0, 0], [0, 21]], lanes: [
     ['Cistern walk', [-21, -23.6], [0, -22, 2.8], [22, -21]],
@@ -32,27 +32,28 @@ const maps = {
   ] },
   tideway: { halfWidth: 41, halfDepth: 26, crossover: [[0, -24], [0, -20], [0, -14], [3.1, -10], [0, 0], [-3.1, 10], [-3.8, 12.2], [-4, 17.8], [0, 18]], lanes: [
     ['Promenade', [-21, -20], [-9, -20, 3], [0, -18.45, 3], [9, -20, 3], [21, -20]],
-    ['Quayside', [-24, -15], [-12, -14], [0, -14], [12, -14], [24, -15]],
+    ['Quayside', [-20, -6.4], [-15.6, -10], [-12, -12.3], [0, -14], [12, -14], [18.9, -16.5], [22, -20.1], [27, -19.4]],
     ['Concourse', [-20, 5.9], [-11.7, -3.05], [0, 0], [11.7, 3.05], [20, -5.9]],
     ['Tram lane', [-23, 21], [-18, 24.2], [-5, 24.2], [0, 18], [10, 18], [23, 18]],
   ] },
-  orchard: { halfWidth: 33, halfDepth: 23, crossover: [[0, -13, 3], [0, 0], [-10.75, 6.5], [-10.75, 9.5], [0, 15]],
+  orchard: { halfWidth: 33, halfDepth: 32, crossover: [[0, -13, 3], [0, 0], [-10.75, 6.5], [-10.75, 9.5], [0, 15]],
     circuits: [
-      ['Outer estate', 145, [-21, -13], [0, -13, 3], [21, -13], [21.5, 0], [21.5, 12],
-        [18, 15], [0, 15], [-18, 15], [-21.5, 12], [-21.5, 0]],
+      ['Outer estate', 173, [-21, -13], [0, -13, 3], [21, -13], [21.5, 0], [21.5, 12],
+        [19, 17], [17, 24.5], [12, 28], [7, 25], [6.85, 18.2], [0, 15], [-18, 15], [-21.5, 12], [-21.5, 0]],
       ['Press court', 35, [0, -3.9], [2.1, -1.89], [5.4, 0.45], [5.3, 2.95], [1.4, 4.15],
         [-1.35, 5.5], [-2.71, 1.4], [-5, -0.6], [-3.4, -2.9]],
     ],
     lanes: [
-      ['Cellar loft', [-21, -13], [0, -13, 3], [21, -13]],
+      ['Cellar loft', [-21, -13], [-2, -13, 3], [21, -13]],
       ['Wine court', [-15.7, 1.73], [0, 0], [15.7, -1.73]],
-      ['Vine arbour', [-18, 15], [0, 15], [18, 15]],
+      ['Vine arbour', [-24, 14.6], [-18, 15], [-12, 15], [-8, 15], [-4, 15], [4.5, 15.7],
+        [6.85, 18.2], [7, 25], [12, 28], [17, 24.5], [19, 17]],
     ],
   },
-  keel: { halfWidth: 45, halfDepth: 34, crossover: [[0, -27], [0, -21], [1.6, -8.5], [0, 0], [-1.6, 8.5], [-8.4, 14], [-5, 21], [0, 22], [0, 29]], lanes: [
-    ['Ice ridge', [-24, -21], [-6, -23, 3.4], [0, -21, 3.4], [6, -19, 3.4], [24, -21]],
+  keel: { halfWidth: 45, halfDepth: 34, crossover: [[0, -27], [2.6, -21], [1.6, -8.5], [0, 0], [-1.6, 8.5], [-8.4, 14], [-5, 21], [-2.6, 22], [0, 29]], lanes: [
+    ['Ice ridge', [-27.6, -23], [-26.3, -28], [-22.2, -27.8], [-20.8, -21], [-6, -23, 3.4], [0, -21, 3.4], [6, -19, 3.4], [24, -21]],
     ['Rib yard', [-21, -5.9], [-10.8, -5.8], [0, 0], [10.8, 5.8], [21, 5.9]],
-    ['Machine hall', [-24, 22], [-10, 25], [0, 22], [9, 19.8], [24, 22]],
+    ['Machine hall', [-24, 22], [-10, 25], [-2.6, 22], [9, 19.8], [16.1, 22], [16.7, 28.2], [23.4, 28.2], [24, 22]],
   ] },
 };
 
@@ -263,9 +264,11 @@ function rotationChecks(t, game, sites) {
   let walks = 0;
   for (const [index, { name, center }] of sites.entries()) {
     selectSite(state, index, spawns);
+    const totals = [0, 0];
     for (const team of [0, 1]) {
       for (const [i, pad] of spawns[team].entries()) {
         const path = route(query, [pad.pos, center]);
+        totals[team] += length(path);
         if (!allStarts && pad !== state.preferred[team][0]) continue;
         walk(game, name + ' from ' + team + '/' + i, path);
         const p = game.player.position;
@@ -273,6 +276,8 @@ function rotationChecks(t, game, sites) {
         walks++;
       }
     }
+    const mean = totals.map((sum, side) => (sum / spawns[side].length).toFixed(1));
+    t.diagnostic(name + ' from west/east starts ' + mean.join('/') + ' m');
   }
   assert.equal(walks, (allStarts ? 16 : 2) * sites.length);
   t.diagnostic(walks + ' player walks to ' + sites.length + ' scoring areas');
@@ -336,7 +341,9 @@ for (const [id, map] of Object.entries(maps)) {
     assert(triangles.some(tri => tri.every(p => p.y > 1.5)), 'no reachable upper floor');
     const lanes = map.lanes.map(([name, ...via]) => {
       const stops = via.map(([x, z, y = 0]) => new Vector3(x, y, z));
-      const mid = stops[Math.floor(stops.length / 2)];
+      // Label a route at its scoring stop even when the site is off-centre.
+      const mid = stops.find(p => sites.some(site => p.equals(site.center)))
+        ?? stops.reduce((near, p) => Math.abs(p.x) < Math.abs(near.x) ? p : near);
       const pad = team => level.spawns[team].map(s => s.pos).sort((a, b) => Math.abs(a.z - mid.z) - Math.abs(b.z - mid.z))[0];
       const endpoints = [pad(0), ...stops, pad(1)];
       const path = route(query, endpoints);
@@ -391,7 +398,7 @@ for (const [id, map] of Object.entries(maps)) {
       jumpAtBoundary(game, new Vector3(-1.65, 3.055, -18), -22.3, -25.85);
     });
     if (id === 'orchard') await t.test('sprint jumps cannot mantle over the southern vineyard wall', () => {
-      jumpAtBoundary(game, new Vector3(8, 0.045, 19), 21, 23);
+      jumpAtBoundary(game, new Vector3(12, 0.045, 27), 30, 32);
       jumpAtBoundary(game, new Vector3(3, 0.695, 20), 21, 23);
     });
     if (id === 'keel') await t.test('chained jumps off the ice ridge stay inside the shipyard', () => {

@@ -48,7 +48,7 @@ const places = {
     ['East cypress', 'birds', 22.8,6,-20.2, 27,.112,1.07],
     ['Olive grove', 'birds', 4.77,4.5,-2.78, 22,.088,1],
     ['West trellis', 'insects', -16.78,1.4,19, 24,.095,.94],
-    ['East trellis', 'insects', 16.78,1.4,19, 24,.095,1.06],
+    ['East trellis', 'insects', 15.91,1.4,30.21, 24,.095,1.06],
     ['Vines', 'insects', 3,1.8,20, 16,.069,1],
   ],
   saffron: [

@@ -438,7 +438,9 @@ export function build(level) {
         pos: V(x*s,0,z), yaw: Math.atan2(s*(x-33), z-exit), jitter: 0.15,
       });
     }
-    for (const z of [-11, 11]) totem(s * 24, z, z > 0 ? 4 : 5, true, z > 0 ? 6 : 2);
+    totem(s * 24, 11, 4, true, 6);
+    if (s < 0) totem(-24, -11, 5, true, 2);
+    else totem(28.92, -14.85, 5, true, 2);
     for (const z of [-6, 6]) prop('car', s * 25.6, z, halfPi);
   }
   // Great hall. The sawtooth vault opens towards the sea. Rib pairs carry
@@ -485,21 +487,25 @@ export function build(level) {
   for (const s of sides) {
     // The clock rooms turn the player across the end of each hall.
     const transfer = 11.7 * s, entry = -5.9 * s;
+    const entries = [port(10 + entry, 3.46)];
+    if (s < 0) entries.push(port(3.6, 2.84, 3.15));
     level.wall(navy, s * 20, -10, s * 20, 10, 0, 6, 0.38,
-      [port(10 + entry, 3.46)], walls);
+      entries, walls);
     level.wall(ivory, transfer, -9.8, transfer, 9.8, 0, 4.82, 0.36,
       [port(9.8 + 3.05*s, 3, 3.12)], { ...walls, name: 'Ticket control' });
     shopfront(11.88*s,-9.8*s,6.65*s,8.52*s,s>0?'D':'E',s>0?aqua:pink);
-    shopfront(19.81*s,9.8*s,-3.64*s,-10.26*s,'A',s>0?pink:aqua);
+    if (s > 0) shopfront(19.81,9.8,-3.64,-10.26,'A',pink);
     shopfront(11.52*s,9.8*s,-7.2*s,-5.18*s,s>0?'B':'C',s>0?pink:aqua);
     slab(8.07*s, -8.605*s, 6.9, 2.4, 4.16, navy);
     slab(10.78*s,-6.34*s,1.48,2.13,4.24,navy);
-    // A single covered exit per platform. Opposite signs of the offset
-    // put a full concourse turn between the quay and the tram shelter.
+    // Opposite offsets put a full concourse turn between the quay and
+    // the tram shelter. The west ticket office only opens to the pier.
     const gate = -s * gateOffset;
     const neon = s > 0 ? pink : aqua;
+    const exits = [port(20 + gate, 2.8, 3.35)];
+    if (s < 0) exits.push(port(4.4, 2.8, 3.15));
     level.wall(ivory, -20, s * 10, 20, s * 10, 0, 5, 0.4,
-      [port(20 + gate, 2.8, 3.35)], { ...walls, name: s > 0 ? 'Tram link' : 'Quay' });
+      exits, { ...walls, name: s > 0 ? 'Tram link' : 'Quay' });
     slab(-1.42*s, 11.58*s, 0.44, 2.76, 3.74, navy);
     shade(gate, 11.61*s, 4.2, 2.82, 3.84);
     edge(neon, gate, 3.78, 13.04*s, 4.12, 0.071, 0.054);
@@ -518,15 +524,18 @@ export function build(level) {
     }
     edge(navy, 0, 5.06, s * 10, 40.96, 0.44, 1.04);
     edge(s > 0 ? pink : aqua, 0, 4.85, s * 10, 40.92, 0.064, 1.08);
-    // Baggage shutters inside the clock rooms, lit directories on the deck.
-    const shutter = 14.05*s;
-    sign(s > 0 ? 'D' : 'E', shutter, 4.24, s*9.788, 3.6, 0.9, face(-s));
-    edge(dark, shutter, 1.72, s*9.777, 3.99, 3.44, 0.06);
-    edge('corrugated', shutter, 1.74, s*9.742, 3.72, 3.16, 0.048);
-    edge(silver, shutter, 0.17, s*9.715, 3.74, 0.15, 0.049);
-    edge(neon, shutter, 3.45, s*9.729, 3.98, 0.062, 0.094);
+    // The east hall has a closed baggage shutter. On the west the
+    // corresponding service door opens from the ticket counter to Pier 06.
+    if (s > 0) {
+      sign('D',14.05,4.24,9.788,3.6,0.9,Math.PI);
+      edge(dark,14.05,1.72,9.777,3.99,3.44,0.06);
+      edge('corrugated',14.05,1.74,9.742,3.72,3.16,0.048);
+      edge(silver,14.05,0.17,9.715,3.74,0.15,0.049);
+      edge(neon,14.05,3.45,9.729,3.98,0.062,0.094);
+    }
     for (const k of sides) {
       for (const u of [7.9,12.98]) {
+        if (s < 0 && k < 0 && u > 10) continue;
         edge(navy, u*k, 2.19, 10.23*s, 2.89, 2.49, 0.11);
         sign(u < 10 ? 'metro' : 'ad'+(s>0 ? (k>0?2:0) : (k>0?3:1)),
           u*k, 2.17, 10.296*s, u < 10 ? 2.16 : 1.19, 2.17, face(s));
@@ -623,12 +632,94 @@ export function build(level) {
   }
   light(0, 3.38, 0, 0xffdb98, 44, 11);
 
+  // The old west ticket room cuts the corner behind the pier partition.
+  // Its back wall separates boarding passengers from the clock room.
+  slab(-16.66,-3.31,6.3,0.34,4.54,navy);
+  slab(-13.36,-6.47,0.3,6.66,4.54,navy);
+  slab(-12.545,-7.1,1.33,5.4,4.33,dark);
+  sign('A',-16.66,2.23,-3.126,4.34,1.1);
+  sign('E',-19.798,3.94,-6.4,3.32,0.83,halfPi);
+  sign('i',-20.202,3.94,-6.4,3.32,0.83,-halfPi);
+  sign('C',-15.6,4.24,-9.788,3.6,0.9);
+  sign('i',-15.6,3.95,-10.212,3.64,0.91,Math.PI);
+  edge(silver,-16.66,0.27,-3.108,6.24,0.51,0.096);
+  edge(aqua,-16.66,3.18,-3.116,6.24,0.064,0.071);
+  edge(silver,-16.66,5.48,-3.32,5.62,0.16,0.33);
+  edge(warm,-16.66,5.385,-3.203,5.34,0.052,0.056);
+  for (const t of sides) {
+    for (let i=-1;i<=1;i++) {
+      edge('wood',-16.66+2.61*t+0.158*i,1.88,-3.097,0.094,2.69,0.096);
+    }
+    edge(silver,-16.66+2.3*t,4.99,-3.32,0.058,0.91,0.061);
+    edge(dark,-15.6,3.4,-10+0.464*t,3.12,0.16,0.67);
+    edge(cool,-15.6,3.316,-10+0.625*t,2.84,0.032,0.13);
+    edge(dark,-20+0.455*t,3.4,-6.4,0.65,0.16,3.22);
+    edge(cool,-20+0.612*t,3.316,-6.4,0.13,0.032,2.83);
+  }
+  // Brass ticket windows with a shared timetable and card slots.
+  slab(-16.7,-4.12,4.1,1.28,1.1,'wood');
+  edge(dark,-16.7,1.13,-4.14,4.17,0.1,1.32);
+  edge(silver,-16.7,0.18,-4.784,4.11,0.31,0.084);
+  edge(aqua,-16.7,1.035,-4.776,4.06,0.051,0.054);
+  edge(dark,-16.7,2.86,-4.12,4.18,0.35,1.3);
+  edge(warm,-16.7,2.68,-4.64,3.91,0.036,0.11);
+  sign('i',-16.7,3.51,-3.493,3.78,0.94,Math.PI);
+  edge(tint,-16.7,1.923,-4.27,3.93,1.49,0.09);
+  for (let i=-1;i<=1;i++) pole(-16.7+1.965*i,-4.27,1.17,1.52,0.072,gold);
+  for (const t of sides) {
+    const x = -16.7+0.966*t;
+    edge(silver,x,1.37,-4.31,1.03,0.28,0.083);
+    edge(dark,x,1.354,-4.36,0.87,0.111,0.033);
+    sign('06',x,2.37,-4.327,1.44,0.36,Math.PI);
+    edge(coral,x,2.87,-4.777,0.15,0.16,0.06);
+  }
+  edge(dark,-13.535,2.07,-6.82,0.072,2.02,3.91);
+  sign('board',-13.582,2.07,-6.82,3.74,1.87,-halfPi);
+  light(-16.73,3.62,-6.47,0xffdbac,21,6);
+  const boarding = [[-20.32,-6.4],[-18.04,-6.4],[-15.6,-8.84],[-15.6,-10.52]];
+  marking(level,aqua,0.021,0.057,boarding,0.076);
+  marking(level,ivory,0.021,0.106,boarding,-0.058);
+
+  // The east baggage annex pushes arriving passengers out to the
+  // water's edge, then back towards the hall beside the footbridge.
+  slab(22.96,-13.93,5.92,7.46,4.51,navy);
+  edge(silver,22.96,4.53,-13.93,6.31,0.21,7.89);
+  edge(gold,22.96,4.32,-13.93,6.09,0.09,7.62);
+  edge(silver,22.96,0.21,-13.93,6.04,0.39,7.57);
+  // Corrugated cargo shutters meet the painted kerb. Steel tracks,
+  // rub strips and amber beacons mark the loading aperture on both ends.
+  for (const t of sides) {
+    const z = -13.93 + t*3.73;
+    edge(dark,22.96,1.87,z+t*0.037,4.55,3.43,0.115);
+    edge('corrugated',22.96,1.76,z+t*0.104,4.31,3.09,0.094);
+    edge(dark,22.96,0.23,z+t*0.169,4.37,0.28,0.112);
+    edge(gold,22.96,0.46,z+t*0.164,4.32,0.087,0.047);
+    sign(t>0?'D':'06',22.96,2.14,z+t*0.164,3.06,0.765,face(t));
+    edge(silver,22.96,3.46,z+t*0.24,4.54,0.243,0.53);
+    edge(warm,22.96,3.331,z+t*0.417,4.06,0.034,0.095);
+    for (const j of sides) {
+      const x = 22.96+j*2.212;
+      edge(silver,x,1.78,z+t*0.136,0.142,3.13,0.197);
+      edge(dark,x,0.87,z+t*0.222,0.184,1.43,0.154);
+      for (let i=0;i<3;i++) edge(gold,x,0.63+0.294*i,z+t*0.26,0.19,0.161,0.089);
+      pole(x,z+t*0.25,3.57,0.142,0.094,coral);
+    }
+    const x = 22.96+t*2.96;
+    edge(tint,x+0.038*t,2.25,-13.93,0.09,2.17,6.67);
+    edge(aqua,x+0.082*t,1.12,-13.93,0.083,0.08,6.92);
+    sign(t>0?'C':'1',x+t*0.094,2.25,-13.93,3.55,0.89,t*halfPi);
+    for (const j of sides) for (let i=0;i<4;i++) {
+      edge(silver,x+0.061*t,2.25,-13.93+j*(2.05+i*0.441),0.14,3.74,0.104);
+    }
+    light(22.96,3.09,z+t*0.73,0xffd49b,8.4,5.8);
+  }
+
   // Service bays project from the building and the opposite pier in
   // alternation. Each gives the next stretch of platform a blind corner.
   for (const s of sides) {
     for (const [x, start, end, height, neon] of [
-      [16.45, -14.58, -10.2, 3.76, aqua],
-      [8.9, -17.94, -13.38, 2.69, aqua],
+      s < 0 ? [18.35,-15.68,-10.2,3.76,aqua] : [17.1,-13.84,-10.2,3.76,aqua],
+      [8.9, -17.94, s<0?-13.38:-14.55, 2.69, aqua],
       s > 0 ? [15.32, 10.2, 17.86, 3.76, pink] : [19.16, 10.2, 20.08, 3.76, pink],
     ]) {
       const u = x*s, z = (start + end)/2, depth = end - start;
@@ -685,9 +776,11 @@ export function build(level) {
       edge(silver, x, 0.75, z, 0.55, 0.09, 0.55);
     }
     for (const z of [-23.8, -15.5]) {
-      slab(s * 21, z, 1.4, 2.8, 1.24, navy);
-      edge(gold, s * 21, 1.1, z, 1.42, 0.13, 2.82);
-      prop('jerrycan', s * 21.14, z, 0.1, { y: 1.24, mount: true });
+      if (s > 0 && z > -20) continue;
+      const x = s * (z > -20 ? 22.15 : 21);
+      slab(x, z, 1.4, 2.8, 1.24, navy);
+      edge(gold, x, 1.1, z, 1.42, 0.13, 2.82);
+      prop('jerrycan', x+s*0.14, z, 0.1, { y: 1.24, mount: true });
     }
   }
   // Central lift housing on the upper deck deflects the end-to-end view.
@@ -903,7 +996,7 @@ export function build(level) {
   bench(0, 15.24, 1);
   light(0, 2.36, 15.1, 0xff6b9b, 19, 6);
   for (const s of sides) {
-    for (const [x,z,y] of [[24,0],[23,18],[23,-18],[0,-14],[7,-20,3],[8,-20],[13,0],[0,18],[0,0]]) {
+    for (const [x,z,y] of [[24,0],[23,18],s<0?[16.5,-6.7]:[23,-20.4],[0,-14],[7,-20,3],[8,-20],[13,0],[0,18],[0,0]]) {
       level.patrolPoints.push(V(s * x, y || 0, z));
     }
   }

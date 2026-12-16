@@ -574,7 +574,7 @@ export function build(level) {
   }
   for (const [x,z,yaw,mat,y] of freightDecks) level.container(x,z,yaw,mat,y);
   fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white});
-  for (const [x,z,y=0] of [[-24,-21],[24,-21],[0,-21,3.4],[0,-21],[0,-14],[0,0],[-9,-6],[9,6],[21,5.9],
+  for (const [x,z,y=0] of [[-27.6,-23],[24,-21],[0,-21,3.4],[0,-21],[0,-14],[0,0],[-9,-6],[9,6],[21,5.9],
     [-21,-5.9],[0,11],[-15,22],[11,22],[0,22],[-26,4],[23,18]]) level.patrolPoints.push(V(x,y,z));
   dressKeel(level,hoists,plate);
   const cliff = level.group.children.find(m=>m.name==='detail-stone');

@@ -7,6 +7,7 @@ import { windMaterial } from './GardenWind.js';
 import { cask } from './OrchardCask.js';
 import { oliveBark, oliveTree } from './OrchardOlive.js';
 import { berry, fruitMaterial } from './OrchardFruit.js';
+import { cooperage } from './OrchardCooperage.js';
 import { estate } from './OrchardEstate.js';
 import { patina } from './OrchardPatina.js';
 import { masonry, glazing } from './OrchardMasonry.js';
@@ -593,7 +594,8 @@ export function build(l) {
   l.mesh('ground',new THREE.ShapeGeometry(vineyard).rotateX(-P/2),{worldUV:2,cast:false});
   for(const s of S){
     low(s*33.35,0,0.7,46,5.8,'concreteDirty',.30);
-    low(0,23.35*s,66,0.7,s>0?5.6:7.8,'concreteDirty',.28);
+    if(s<0)low(0,-23.35,66,.7,7.8,'concreteDirty',.28);
+    else low(-14.42,23.35,37.16,.7,5.6,'concreteDirty',.28);
     // The cut corners are planted above the retaining walls.
     for(const t of S) {
       b('concreteDirty',30.44*s,3,20.44*t,17.2,6,10.28,{rot:s*t*P/4});
@@ -703,12 +705,20 @@ export function build(l) {
 
     olive(s<0?-16.96:17.835,s<0?4.34:4.085);
     barrel(s*9.37,s<0?-.16:-1.38);
-    vine(16.78*s,19,4);
-    vine(9*s,15+1.77*s,6,2.43);
+    if(s<0) {
+      vine(-16.78,19,4);
+      vine(-9,13.23,6,2.43);
+      olive(-15,14);
+      barrel(-14.15,18.5);
+      barrel(-14.15,19.59);
+    } else {
+      vine(15.91,30.21,4);
+      vine(8.925,30.17,5,2.43);
+      olive(22.074,17.66);
+      barrel(16.942,18.14);
+      barrel(16.942,19.29);
+    }
     vine(3*s,20,5);
-    olive(15*s,14);
-    barrel(14.15*s,18.5);
-    barrel(14.15*s,19.59);
     olive(s<0?-4.32:3.991,s<0?2.38:-2.044);
     // Two flights and a bridge above a ground-level route to the cellars.
     l.stairs(stone,18*s,-13,-s*P/2,4,3,7);
@@ -734,7 +744,7 @@ export function build(l) {
     edge(metal,s*3.78,2.61,-14,0.045,0.31,0.045);
     lantern(s*3.78,2.31,-14);
     l.interiorLight(s*3.78,2.04,-14,0xffb467,18,8);
-    l.patrolPoints.push(v(17*s,0,-1),v(21*s,0,-13),v(21*s,0,12),v(6*s,3,-13),v(11*s,0,16));
+    l.patrolPoints.push(v(17*s,0,-1),v(21*s,0,-13),v(21*s,0,12),v(6*s,3,-13),v(11*s,0,s<0?16:11.656));
   }
   // The old hand press and the tasting counter are sheltered by a
   // canopy of vines. Keep the central flag approach clear on both sides.
@@ -791,18 +801,26 @@ export function build(l) {
   barrel(-1.39,18);
   const railHeights=[1.82,3.51,5.16];
   for(const s of S) {
-    for(const h of railHeights)edge('wood',s*10.24,h,22.91,20.48,0.126,0.114);
+    for(const h of railHeights) {
+      if(s<0)edge(wood,-10.24,h,22.91,20.48,.126,.114);
+      else {
+        edge(wood,2.01,h,22.91,4.02,.126,.114);
+        edge(wood,12.15,h,31.91,12.21,.126,.114);
+      }
+    }
     for(let j=0;j<7;j++) {
-      const x=s*(0.95+j*2.92);
-      edge(wood,x,2.81,22.87,0.22,5.62,0.21);
-      runner(detail,x,5.29,22.86,.23*s,2.58+.92*Math.cos(x),-.29,.209);
+      const yard=s>0 && j>=2;
+      const x=yard ? 6.78+2.65*(j-2) : s*(.95+j*(s>0?2.517:2.92));
+      const z=yard ? 31.87 : 22.87;
+      edge(wood,x,2.81,z,0.22,5.62,0.21);
+      runner(detail,x,5.29,z-.01,.23*s,2.58+.92*Math.cos(x),-.29,.209);
       for(const h of railHeights) {
         const turn=Math.cos(h*7+x*3.7);
-        leaf(x+.38*s,h+.113+turn*.37,22.91,3.36+.51*turn,2.15-.18*turn,(j+Math.floor(h))%2,.16+.19*turn);
-        leaf(x-.69*s,h-.17-turn*.32,22.128,1.98,1.73,(j+1)%2,.47+turn);
-        detail.rod([x,h-.88,22.82],[x-.66*s,h-.221,22.164],.055,0x725336,'wood',5,.024);
+        leaf(x+.38*s,h+.113+turn*.37,z+.04,3.36+.51*turn,2.15-.18*turn,(j+Math.floor(h))%2,.16+.19*turn);
+        leaf(x-.69*s,h-.17-turn*.32,z-.742,1.98,1.73,(j+1)%2,.47+turn);
+        detail.rod([x,h-.88,z-.05],[x-.66*s,h-.221,z-.706],.055,0x725336,'wood',5,.024);
       }
-      cypress(x,24.24+rand()*1.2,7.5+rand()*5);
+      cypress(x,z+1.37+rand()*1.2,7.5+rand()*5);
     }
     for(let j=1;j<=4;j++) {
       const hill=units[2].clone().scale(37,18+j*1.9,27)
@@ -828,7 +846,9 @@ export function build(l) {
   low(0,-20.5,11,5,8.79,'plasterWhite',.36);
   edge(slate,0,8.9,-20.5,11.78,0.58,5.7);
   for(const x of [-5,0,5])arch(x,-9.53,3);
-  estate(l,detail,{edge,window,lantern,sign,arch,low,leaf,cypress});
+  const masonryParts={edge,window,lantern,sign,arch,low,leaf,cypress};
+  estate(l,detail,masonryParts);
+  cooperage(l,detail,masonryParts);
   cellar(detail);
   galleryFloor(detail);
   valley(l);

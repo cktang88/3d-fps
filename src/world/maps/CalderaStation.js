@@ -1,4 +1,5 @@
 // Local finishes and fittings at the gallery and exposed cooling trench.
+import { coldPumps } from './CalderaBulkheads.js';
 import * as THREE from 'three';
 
 const sides = [-1,1], iron = 0x414547, zinc = 0xb2b1a6, blue = 0x34717a;
@@ -276,7 +277,7 @@ function coolingTrench(d,mark) {
       }
       l.blob(x,-25.84,2.8,1.75);
     }
-    for(const [j,dz] of [[14,-9.5],[17,0],[18.36,-9.5]]) {
+    for(const [j,dz] of coldPumps(s)) {
       const x = j*s;
       d.box(x-0.54,0.346,dz-25.78,2.532,0.11,0.22,0x888781);
       for(const k of sides) d.box(x-0.54+k*1.217,1.514,dz-25.761,0.092,2.316,0.194,0x747a76);

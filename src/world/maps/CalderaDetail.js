@@ -1,5 +1,6 @@
 // A separate visual layer over the cylinders used for collision and the
 // visibility bake. All low fittings sit on the existing 5.3 m square plinth.
+import { boilerOffset } from './CalderaBulkheads.js';
 import * as THREE from 'three';
 import { switchPosition } from './CalderaPrint.js';
 import { stationFittings, clerestory } from './CalderaStation.js';
@@ -789,16 +790,16 @@ function serviceAisles(d,mark) {
 function returnLine(d) {
   for(const s of sides) {
     for(const u of [4.33,9.39,15.67,20.02,26.37,28.33]) {
-      const x = u*s;
-      d.box(x,1.385,25.944,0.333,2.76,0.213,iron);
-      for(const y of [0.244,2.505]) d.box(x,y,25.653,0.176,0.119,0.662,zinc,'metal');
-      d.box(x,1.374,25.355,0.052,2.369,0.042,iron);
+      const x = u*s, dz = boilerOffset(x);
+      d.box(x,1.385,25.944+dz,0.333,2.76,0.213,iron);
+      for(const y of [0.244,2.505]) d.box(x,y,25.653+dz,0.176,0.119,0.662,zinc,'metal');
+      d.box(x,1.374,25.355+dz,0.052,2.369,0.042,iron);
     }
     for(const y of [0.64,1.35,2.06]) {
       for(const i of [0.76,4.33,9.39,15.67,20.02,26.37,28.33]) {
-        const x=i*s;
-        d.rod([x-0.086,y,25.65],[x+0.086,y,25.65],0.31,y>1?zinc:brass,'metal',10);
-        d.box(x,y,25.336,0.092,0.25,0.056,y>1?oxide:caution);
+        const x=i*s, dz = boilerOffset(x);
+        d.rod([x-0.086,y,25.65+dz],[x+0.086,y,25.65+dz],0.31,y>1?zinc:brass,'metal',10);
+        d.box(x,y,25.336+dz,0.092,0.25,0.056,y>1?oxide:caution);
       }
     }
     for(const z of [16.59,17.38,22.61,23.4]) {
@@ -815,15 +816,16 @@ function returnLine(d) {
       }
     }
     for(const x of [2*s,12*s,24*s]) {
+      const dz = boilerOffset(x);
       for(const t of sides) {
         const u=x+0.561*t;
-        d.pipe([[u,2.1,24.74],[u,2.74,24.74],[u+0.29*t,3.03,24.74],
-          [u+0.29*t,3.13,25.67],[u+0.29*t,3.41,26]],0.083,t>0?brass:iron,'metal',7,12);
-        d.box(u,2.28,24.74,0.245,0.157,0.235,joint);
-        d.box(x+t*0.822,1.119,23.82,0.12,2.32,0.137,oxide);
+        d.pipe([[u,2.1,24.74+dz],[u,2.74,24.74+dz],[u+0.29*t,3.03,24.74+dz],
+          [u+0.29*t,3.13,25.67+dz],[u+0.29*t,3.41,26+dz]],0.083,t>0?brass:iron,'metal',7,12);
+        d.box(u,2.28,24.74+dz,0.245,0.157,0.235,joint);
+        d.box(x+t*0.822,1.119,23.82+dz,0.12,2.32,0.137,oxide);
       }
-      d.box(x,2.27,24.455,1.896,0.075,1.293,zinc,'metal');
-      for(let i=0;i<2;i++) d.box(x,0.131+i*0.123,23.804,1.497,0.063,0.093,iron);
+      d.box(x,2.27,24.455+dz,1.896,0.075,1.293,zinc,'metal');
+      for(let i=0;i<2;i++) d.box(x,0.131+i*0.123,23.804+dz,1.497,0.063,0.093,iron);
     }
     // Vertical coolant manifolds in the outdoor aisle connect the top tanks
     // to the recessed filters. Preserve existing face labels and valves.

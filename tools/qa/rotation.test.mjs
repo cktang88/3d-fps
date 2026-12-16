@@ -36,6 +36,7 @@ for (const id of Object.keys(MAPS)) test(id + ' moves its only scoring ring and 
     assert(!c.contains(site.center.clone().add(pos(site.radius + 0.01, 0))));
     assert.equal(ring.position.y, site.center.y + 0.06);
     assert.equal(ring.position.z, site.center.z);
+    assert.equal(ring.position.x, site.center.x);
     assert(Math.abs(ring.geometry.parameters.outerRadius * ring.scale.x - site.radius) < 1e-8);
     for (const team of [0, 1]) {
       const preferred = c.preferred[team];

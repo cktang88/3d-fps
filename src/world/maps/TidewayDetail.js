@@ -662,7 +662,7 @@ function concourse(d, put) {
       }
     }
     // Add return edges and stand-off brackets to platform sign boxes.
-    for (const [x,y,w,t] of [[14.05*s,4.24,3.83,-s],
+    for (const [x,y,w,t] of [[s>0?14.05:-15.6,4.24,3.83,-s],
       [-gateOffset*s,4.16,4.67,1], [-gateOffset*s,4.16,4.67,-1]]) {
       const z=s*10+t*0.235;
       d.box(x,y-0.53,z,w-0.066,0.061,0.14,steel,'metal');

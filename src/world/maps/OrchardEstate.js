@@ -178,12 +178,11 @@ export function estate(l,d,parts) {
     vinePassage(l,s,parts);
     for(const t of sides) courtBay(l,s,t,parts);
     shoulder(l,s,parts);
-    // A return from the outer garden wall meets the eastern vine bed.
-    // The western one shelters the open end of the tasting canopy.
-    const wallX=s<0?-8.43:12.28;
-    const start=s<0?17.47:16.32;
-    low(wallX,(start+23.08)/2,1.18,23.08-start,3.82,'brick',.397);
-    for(let i=0;i<3;i++) leaf(wallX,3.896,start+.69+1.876*i,2.51,1.81,i%2,pi/2);
+    if(s<0) {
+      // The end wall shelters the open side of the tasting canopy.
+      low(-8.43,20.275,1.18,5.61,3.82,'brick',.397);
+      for(let i=0;i<3;i++) leaf(-8.43,3.896,18.16+1.876*i,2.51,1.81,i%2,pi/2);
+    }
     // The ends of the barrel store turn in behind the stone staircases.
     low(15.704*s,-20.98,3.46,4.296,3.376,'brick',.378);
     window(15.704*s,1.739,-18.823);

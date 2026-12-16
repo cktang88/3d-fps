@@ -5,9 +5,12 @@
 [Compare the current game, earlier frames and photographic targets](ORCHARD_REVIEW.md).
 [Open the reference images and prompts](ORCHARD_PHOTO.md) or [see the earlier surface pass](SURFACES.md#orchard).
 
-An outer walk circles the hilltop winery, climbing the stairs to the cellar
-loft in the north and winding between the grape rows in the south. The
-estate buildings enclose a smaller octagonal court around the hand press.
+The outer walk climbs to the cellar loft in the north. On the west side
+it runs past the tasting counter, while the east side follows the cart road
+around the cooperage. Two oak vats mark the turn at the far end of the
+yard. The winery buildings enclose a smaller octagonal court around the
+hand press.
+
 Each team starts together under a timber canopy in its own courtyard.
 Two carriage entrances lead around the garden walls. Green boards point to
 the cellar and red boards to the vines. In Control, each crossing has its
@@ -19,7 +22,17 @@ own capture zone.
 | --- | ---: | --- |
 | Cellar loft | 78.9 m | Climb either staircase to the 3 m gallery. A low vaulted passage connects the barrel store beneath it to the court. |
 | Wine court | 69.3 m | Round the staggered corners of the two wings and cross between the olive trees. The oak doors behind the press are closed. |
-| Vine arbour | 78.0 m | Follow the trellises past the tasting counter. Two vaulted passages lead back toward the court on either side of the press. |
+| Vine arbour | 96.0 m | Walk past the tasting counter, turn south at the grape rows and pass the oak vats. Follow the shaded loading arcade back to the gate. |
+
+The west vault opens beside the trellises. From the east courtyard, the
+inner route through the opposite vault saves about 10 m on the way to the
+arbour. The longer outside route enters the vines from the south and stays
+out of sight of the wine court.
+
+In Control, the west team has a 4.2 m shorter walk to the loft and the
+east team has a 3.8 m shorter walk to the arbour. Both teams start within
+34 m of the wine court on average. These distances follow the shortest
+walkable routes from the eight starting positions on each side.
 
 ## Design references
 

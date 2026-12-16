@@ -18,9 +18,9 @@ the trams. Both doors lead to the forecourt, where players can turn into the con
 
 | Route | Length | What to look for |
 | --- | ---: | --- |
-| Promenade | 89.8 m | Take either staircase to the upper deck. The lift housing divides the landing and gaps in the parapet let players drop to ground level. |
-| Quayside | 88.5 m | Weave between service bays on the terrace. The passage beneath the deck opens onto the quay at the lift. |
-| Concourse | 92.0 m | Follow the angled storefronts under each station clock. The ticket gates lead diagonally across the point, between the café and the ticket booth. |
+| Promenade | 90.7 m | Take either staircase to the upper deck. The lift housing divides the landing and gaps in the parapet let players drop to ground level. |
+| Quayside | 91.7 m | From the west, take the shortcut past the ticket windows and out to Pier 06. From the east, round the baggage building and turn inland beside the stairs. |
+| Concourse | 92.1 m | Follow the angled storefronts under each station clock. The ticket gates lead diagonally across the point, between the café and the ticket booth. |
 | Tram lane | 94.0 m | Pass behind the west tram, cross the tracks between the two cabs, then continue along the terminal side of the east tram. |
 
 Lengths come from the west-to-east paths on the plan. Two diagonals meet under the departure
@@ -28,6 +28,19 @@ board. The route through the clock rooms runs northwest to southeast across the 
 other diagonal connects the covered quay entrance to the tram stop. These gates sit 6.2 m
 apart along the east–west axis. Tall timetable cases behind the seats screen the approach to
 each one. The only other connections between the platforms are at the ends of the terminal.
+
+## Approaches to the rotating objectives
+
+The west ticket office opens onto the quay behind the first service bay. The east team
+has a shorter approach to the tram stop because it can stay on the platform side of the
+tracks. These distances average the routes from each team's eight starts to the center
+of each objective.
+
+| Objective | West | East |
+| --- | ---: | ---: |
+| Concourse | 45.3 m | 45.3 m |
+| Quayside | 43.6 m | 49.4 m |
+| Tram lane | 51.8 m | 45.6 m |
 
 ## References and decisions
 
@@ -58,7 +71,7 @@ The [detail layer](../../src/world/maps/TidewayDetail.js) batches 97,648 triangl
 ## Verification
 
 Run `node tools/qa/map_routes.test.mjs tideway --all-starts` for spawns, routes, doors, stairs and asset checks.
-The walkthrough crosses 10 doorways in both directions and checks 18 patrol positions.
+The walkthrough crosses 12 doorways in both directions and checks 18 patrol positions.
 It also walks from all 16 team starting positions to each of the three rotating objectives.
 The two ranks of four start within 5.3 m of each other, behind the solid section of wall
 between the exits. The 8.3 m windbreak keeps sprint jumps from clearing the edge of the deck.

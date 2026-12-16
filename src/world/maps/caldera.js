@@ -6,7 +6,7 @@ import { plantFinishes } from './CalderaStation.js';
 import { dressGenerators } from './CalderaDetail.js';
 import { fanBank } from '../FanBank.js';
 import { plantMarks } from './CalderaMaintenance.js';
-import { buildBulkheads } from './CalderaBulkheads.js';
+import { boilerOffset, buildBulkheads, coldPumps } from './CalderaBulkheads.js';
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const detail = { map: false, nav: false, collide: false, cast: false };
@@ -104,12 +104,40 @@ export function build(l) {
   l.bounds = 43;
   const doorway = 5.65;
   zone(0, 20, 60, 12, 5.6, [0.14,0.072,0.042]);
+  zone(-18.5,29.5,21,7,5.6,[0.14,0.072,0.042]);
+  zone(-15.825,-20.2,14.65,11.6,5.6,[0.131,0.181,0.216]);
   zone(0, 0, 60, 28, 12.5, [0.22,0.245,0.265]);
   box('concreteFloor', 0,-0.25,0,85,0.5,53,{ uv: 3.5, baseGround: true, map: false });
+  // On the boiler side the steam main detours seven metres to the south
+  // around the west pump block. Join the new floor at the old slab edge.
+  box('concreteFloor',-18.5,-0.25,29.875,21.8,0.5,6.75,{uv:3.5,map:false});
+  box(wall,-35.5,5,26.4,13,10,0.8);
+  box(wall,17,5,26.4,50,10,0.8);
+  box(wall,-18.5,5,33.4,22.6,10,0.8);
+  box('concreteDirty',-18.5,5.75,29.5,21,0.5,7,high);
+  for(const x of [-29.4,-7.6]) box(wall,x,5,29.9,0.8,10,6.2);
+  // A guard post at each change of direction catches all three returns.
+  for(const x of [-28.65,-8.35]) {
+    box(dark,x,1.318,25.699,0.804,2.636,0.85);
+    trim(red,x,2.393,25.677,0.853,0.273,0.903);
+    sign(8,x,2.4,25.211,P,0.73,0.176);
+  }
+  for(const x of [-26.9,-22.9,-18.5,-14.1,-10.1]) {
+    trim(steel,x,5.294,29.47,0.4,0.416,7.06);
+    trim(dark,x,5.029,29.335,0.348,0.14,3.11);
+    trim('light',x,4.935,29.33,0.284,0.089,2.73);
+    l.interiorLight(x,4.37,29.55,0xffad73,32,8);
+    for (const z of [27.25,31.82]) trim(steel,x,4.888,z,0.26,0.615,0.198);
+    for (const i of SIDES) trim(gold,x+0.423*i,0.013,29.464,0.495,0.019,0.095);
+  }
+  for (const z of [27.25,31.82]) {
+    cyl(red,v(-29,4.51,z),v(-8,4.51,z),0.267,14);
+    for(let x=-27;x<-8;x+=3) cyl(dark,v(x,4.51,z),v(x+0.218,4.51,z),0.35,12);
+    trim('paint',-18.5,0.012,z,20.989,0.012,0.12);
+  }
   for (const s of SIDES) {
     zone(s*36,0,12,52,7.2,[0.148,0.161,0.172]);
     box(wall,42.4*s,5,0,0.8,10,53);
-    if (s>0) box(wall,0,5,26.4,84,10,0.8);
     box('concrete',36*s,7.25,0,12,0.5,52,high);
     box('concrete',s*17.5,12.25,0,25,0.5,28,high);
     box('concrete',0,12.25,s*11,10,0.5,6,high);
@@ -387,7 +415,7 @@ export function build(l) {
     for (const x of [-14,0,14]) l.decalA('oil0',v(x,0.002,s*4.4),v(0,1,0),3.8,2.55,s);
     // Southern conduit. Full-height alternating baffles and open riser
     // links to the hall divide the corridor into three short encounters.
-    for (const X of [6.5,17.6]) {
+    for (const X of s < 0 ? [6.5] : [6.5,17.6]) {
       const z = X < 10 ? 20+s*2.23 : 20-s*2.23;
       box(wall,X*s,2.75,z,1.5,5.5,7.23);
       trim(red,X*s,2.03,z,1.65,1.07,7.29);
@@ -437,8 +465,9 @@ export function build(l) {
       trim(dark,x*s,5.12,20,0.4,0.38,11.6);
       trim('light',x*s,4.89,20,0.2,0.12,2.6);
       beam(steel,v(x*s,5,16.7),v(x*s,3.1,14.46),0.28,0.33);
-      beam(steel,v(x*s,5,23.3),v(x*s,3.1,25.8),0.28,0.33);
-      trim(dark,x*s,1.7,25.8,0.32,3.4,0.34);
+      const back = 25.8+boilerOffset(x*s);
+      beam(steel,v(x*s,5,back-2.5),v(x*s,3.1,back),0.28,0.33);
+      trim(dark,x*s,1.7,back,0.32,3.4,0.34);
       trim(red,x*s,0.015,20,0.15,0.02,11.4);
     }
     // Gland plates terminate overhead and floor mains against the outer wall.
@@ -453,11 +482,20 @@ export function build(l) {
       cyl(mat,v(0,4.51,z),v(s*30,4.51,z),0.31,14);
       for(let i=1;i<30;i+=3) cyl(dark,v(s*i,4.51,z),v(s*(i+0.2),4.51,z),0.39,12);
     }
-    for (const y of [0.64,1.35,2.06]) cyl(y>1?dark:red,v(0,y,25.65),v(s*30,y,25.65),0.26);
+    for (const y of [0.64,1.35,2.06]) {
+      const pipe = y>1?dark:red;
+      cyl(pipe,v(0,y,25.65),v(s<0?-8.299:30,y,25.65),0.26);
+      if(s<0) {
+        cyl(pipe,v(-30,y,25.65),v(-28.701,y,25.65),0.26);
+        cyl(pipe,v(-29.027,y,32.65),v(-7.973,y,32.65),0.26);
+        for(const x of [-28.65,-8.35]) cyl(pipe,v(x,y,26),v(x,y,32.73),0.26);
+      }
+    }
     for (const x of [2,12,24]) {
-      box('metalPainted',s*x,1.12,24.46,1.8,2.24,1.23);
-      sign(9,x*s,1.23,23.83,P,1.46,1.56,x===24?3:undefined);
-      trim(hot,x*s,2.1,23.82,1.52,0.043,0.05);
+      const dz = boilerOffset(s*x);
+      box('metalPainted',s*x,1.12,24.46+dz,1.8,2.24,1.23);
+      sign(9,x*s,1.23,23.83+dz,P,1.46,1.56,x===24?3:undefined);
+      trim(hot,x*s,2.1,23.82+dz,1.52,0.043,0.05);
     }
     for(const z of [18.25,21.75]) trim('paint',s*14.6,0.009,z,29.2,0.01,0.118);
     prop('generator',s*14,16.1,0);
@@ -553,7 +591,7 @@ export function build(l) {
     }
     // Recessed pump housings with louvers, cable inlet and a sealed
     // power cabinet below the main. Avoid adding protruding collision.
-    for (const [xx,dz] of [[14,-9.5],[17,0],[18.36,-9.5]]) {
+    for (const [xx,dz] of coldPumps(s)) {
       const x = s * xx;
       trim(dark, x, 1.65, dz-25.91, 3.76, 2.97, 0.15);
       trim(teal, x, 2.94, dz-25.81, 3.66, 0.29, 0.082);
@@ -628,9 +666,10 @@ export function build(l) {
       const yaw = Math.atan2(s*(row-35),z-Math.sign(z)*doorway);
       l.spawns[s<0?0:1].push({pos,yaw,jitter:0.14});
     }
-    for(const [x,z] of [[37,5.65],[37,-5.65],[31.6,-19],[31.6,19],[32,0],[25,13],[23,-21],[23,20],[18,0],[11,6],[21,20],[4,19],[9,-12.8],[1,6],[7,-6],[10,9.7],[5,11.2],[3,-10]]) l.patrolPoints.push(v(s*x,0,z));
+    for(const [x,z] of [[37,5.65],[37,-5.65],[31.6,-19],[31.6,19],[32,0],[25,13],[23,-21],[s<0?25:23,20],[18,0],[11,6],[s<0?14:21,20],[4,19],[9,-12.8],[1,6],[7,-6],[10,9.7],[5,11.2],[3,-10]]) l.patrolPoints.push(v(s*x,0,z));
   }
-  trim(dark,0,0.22,25.96,60,0.44,0.11);
+  trim(dark,11.034,0.22,25.96,37.932,0.44,0.11);
+  trim(dark,-18.5,0.22,32.96,21,0.44,0.11);
   // Keep the full overhead collider. The visible roof starts at the
   // inside face of the wall, leaving a single surface above the returns.
   box('concreteDirty',0,5.75,20,60,0.5,12,{...high,render:false});

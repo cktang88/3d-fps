@@ -20,24 +20,34 @@ the boiler. Turn inward behind either relay bank to reach the turbines.
 
 ## Four routes
 
-The two peaks at the top of the plan are bends in the cooling trench. Each
-wraps around a concrete pump house. Angled walls guide you around the
-generators. On the north side, two passages meet under the gallery.
-On the south side, two passages leave the hall and meet
-at the boiler entrance. The outer intakes connect the routes at both ends.
+From the west intake, take the blue door for the short service tunnel
+through the base of the ridge. From the east, the same blue route bends
+north around an outdoor pump house. The lower red route
+reverses that advantage. The east approach leads straight to the first
+boiler baffle. The west approach turns south behind a full-height pump
+housing and follows the steam pipes back toward the fans.
+
+Two cold passages meet under the gallery. On the other side of the hall
+two passages converge at the boiler entrance. The outer intakes connect
+the routes at both ends.
 
 | Crossing | Character | Connection |
 | --- | --- | --- |
-| Cold Run | Two open-air bends, a cooling main and staggered heat exchangers | Take either blue door and follow the wall to the central passage under the gallery. |
+| Cold Run | A covered service tunnel west of the trench and an open cliff walk to the east | Take either blue door and follow the wall to the central passage under the gallery. |
 | Gallery | A 3.6 m high metal deck with offset switchgear cabinets | Stairs at both ends lead back to the lower floor. |
 | Turbines | An eight-sided hall with a skylight and two cylindrical generators | The west and east entrances pass through covered relay rooms. |
-| Boiler | Low ducts, paired extractor fans and interlocking bulkheads | The central red door opens onto a fork. Each branch leads to a different side of the turbine hall. |
+| Boiler | A deep western return, low ducts and paired extractor fans | The central red door opens onto a fork. Each branch leads to a different side of the turbine hall. |
 
 Run `node tools/qa/map_routes.test.mjs --all-starts caldera` from the project
 root to walk all four routes in both directions, cross the six connecting
 doorways and four intake exits, and reach all three control areas from
 each of the 16 team starts.
 The test checks the upper gallery and the ground floor independently.
+
+The boiler control area sits 3.1 m east of the centre line. Including
+the central connections, the mean shortest walk to the boiler is 53.5 m
+from the west and 52.6 m from the east. The cold trench favours the west
+at 49.0 m against 50.4 m from the east.
 
 The earlier layout allowed a straight walk between all three control areas.
 In `node tools/qa/lane_access.mjs caldera`, 22 of 138 probes can still change

@@ -7,6 +7,11 @@ const dark = 'metalDark', steel = 'steel', wall = 'concreteWall';
 const overhead = { map: false, nav: false };
 const p = (x,y,z) => new Vector3(x,y,z);
 
+// The boiler main, cabinets and their fasteners all follow the same wall.
+export const boilerOffset = x => x < -8 && x > -29 ? 7 : 0;
+const eastPumps = [[14,-9.5],[17,0],[18.36,-9.5]];
+export const coldPumps = side => side < 0 ? [[17,0]] : eastPumps;
+
 export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
   const box = l.box.bind(l);
   // Wall centre line, with elbows and their service pipes on the same
@@ -90,9 +95,8 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
   // Seal above the rear duct, away from the gallery walking surface.
   box('corrugated',0,4.615,-12.65,24,2.87,1.9,overhead);
   box('concreteDirty',0,4.465,11,50.7,0.43,5.2,overhead);
-  // The west header encloses the previously open back of this switchgear.
-  // A plinth closes the shallow space beneath its wall connections.
-  box(dark,-23.947,1.097,25.528,1.934,2.194,0.946);
+  // The switchgear now backs onto the deep west return.
+  box(dark,-23.947,1.097,32.528,1.934,2.194,0.946);
 
   // Plated service chase with an illuminated recessed equipment bay.
   // One face follows the corridor and the other runs inside the hall.
@@ -115,33 +119,69 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
     trim('lightCool',x,2.297,face(0.268),1.846,0.084,0.074);
   }
 
-  for (const s of sides) {
-    // Each cooling circuit travels around a fin of solid concrete. Extend
-    // just the trapezoid inside the rock wall, flush with the old slab.
-    const floor = new Shape();
-    floor.moveTo(5.781*s,26.5).lineTo(11.88*s,36).lineTo(20.55*s,36)
-      .lineTo(26.345*s,26.5).closePath();
-    const pad = new ExtrudeGeometry(floor,{depth:0.5,bevelEnabled:false})
-      .rotateX(-Math.PI/2).translate(0,-0.5,0);
-    l.game.physics.addTrimesh(new Mesh(pad), {surface:'concrete'});
-    l.navGeos.push(pad);
-    l.mesh('concreteFloor',pad,{worldUV:3.5});
-    box(wall,2.96*s,5,-26.4,5.92,10,0.8);
-    box(wall,34.095*s,5,-26.4,15.81,10,0.8);
-    box(wall,16.215*s,5,-36,9.05,10,1);
-    cheek(5.46*s,-26,11.88*s,-36,10.17,teal,s,1);
-    cheek(20.55*s,-36,26.65*s,-26,10.23,teal,s,1);
-    box(wall,16.88*s,4.772,-28.031,9.98,9.544,4.062);
-    box(wall,14.51*s,3.061,-20.2,2.126,6.122,11.6);
-    trunk(16.88*s,-30.062,9.77,-1,teal);
-    sign(0,16.88*s,3.37,-30.078,Math.PI,3.6);
-    for(const x of [13.234,20.461]) {
-      trim(steel,x*s,4.56,-30.04,0.277,9.12,0.333);
-      trim(ice,x*s,2.56,-30.215,0.079,2.973,0.044);
-    }
-    l.patrolPoints.push(p(16*s,0,-33), p(10*s,0,-27.5));
-    l.interiorLight(16*s,3.36,-33.941,0xc1e9ff,49,9.6);
+  // Only the eastern pump house protrudes into the ravine. The open
+  // cliff walk and the service bore end at opposite sides of the trench.
+  const floor = new Shape();
+  floor.moveTo(5.781,26.5).lineTo(11.88,36).lineTo(20.55,36)
+    .lineTo(26.345,26.5).closePath();
+  const pad = new ExtrudeGeometry(floor,{depth:0.5,bevelEnabled:false})
+    .rotateX(-Math.PI/2).translate(0,-0.5,0);
+  l.game.physics.addTrimesh(new Mesh(pad), {surface:'concrete'});
+  l.navGeos.push(pad);
+  l.mesh('concreteFloor',pad,{worldUV:3.5});
+  box(wall,-18.04,5,-26.4,47.92,10,0.8);
+  box(wall,34.095,5,-26.4,15.81,10,0.8);
+  box(wall,16.215,5,-36,9.05,10,1);
+  cheek(5.46,-26,11.88,-36,10.17,teal,1,1);
+  cheek(20.55,-36,26.65,-26,10.23,teal,1,1);
+  box(wall,16.88,4.772,-28.031,9.98,9.544,4.062);
+  box(wall,14.51,3.061,-20.2,2.126,6.122,11.6);
+  trunk(16.88,-30.062,9.77,-1,teal);
+  sign(0,16.88,3.37,-30.078,Math.PI,3.6);
+  for(const x of [13.234,20.461]) {
+    trim(steel,x,4.56,-30.04,0.277,9.12,0.333);
+    trim(ice,x,2.56,-30.215,0.079,2.973,0.044);
+  }
+  l.patrolPoints.push(p(16,0,-33), p(10,0,-27.5));
+  l.interiorLight(16,3.36,-33.941,0xc1e9ff,49,9.6);
 
+  // At the western base of the ridge a low concrete roof spans the two
+  // exchangers. Leave a passage between the pump grille and this wall.
+  box(wall,-14.51,2.763,-17.55,2.126,5.526,6.3);
+  box('concreteDirty',-15.825,5.9,-20.2,14.65,0.8,11.6,overhead);
+  for (const x of [-22.95,-18.98,-13.85,-8.7]) {
+    trim(steel,x,5.27,-19.43,0.31,0.484,10.102);
+    trim(dark,x,4.968,-22.83,0.41,0.22,3.242);
+    trim('lightCool',x,4.833,-22.83,0.24,0.086,3.061);
+    l.interiorLight(x,4.191,-22.83,0xbfecff,30,8);
+  }
+  for (const x of [-23.187,-8.463]) {
+    trim(teal,x,5.763,-22.333,0.145,0.458,7.316);
+    sign(0,x+(x < -16 ? -0.087 : 0.087),5.784,-22.33,x < -16 ? -Math.PI/2 : Math.PI/2,3.418,0.624);
+  }
+  trim(dark,-14.51,0.31,-20.722,2.189,0.62,0.127);
+  trim(teal,-14.51,1.523,-20.734,2.174,0.814,0.144);
+  sign(8,-14.51,1.522,-20.816,Math.PI,1.88,0.215);
+  l.patrolPoints.push(p(-16,0,-23),p(-9.2,0,-21.6));
+
+  // A full-height boiler housing sends the west approach around the
+  // service side of the steam mains. The east boiler path stays short.
+  box(wall,-19.915,2.75,20.207,6.13,5.5,11.614);
+  trunk(-19.915,26.014,5.991,1,red);
+  sign(12,-19.915,3.287,26.032,0,3.8);
+  for(const a of sides) {
+    const face = -19.915+a*3.065;
+    trim(dark,face,0.244,20.193,0.149,0.488,11.651);
+    trim(red,face,1.44,20.215,0.118,0.91,11.55);
+    sign(2,face+a*0.078,2.962,21.372,a*Math.PI/2,3.666);
+    for (const z of [15.12,18.237,24.866]) {
+      trim(steel,face+a*0.035,2.075,z,0.23,4.15,0.32);
+      trim(hot,face+a*0.158,2.09,z,0.033,2.64,0.077);
+    }
+  }
+  l.patrolPoints.push(p(-26,0,28.5),p(-17,0,29),p(-11,0,27.5));
+
+  for (const s of sides) {
     // Short returns on the relay wall offset both exits from the hall.
     for (const a of sides) {
       const cx = 31.453*s;
@@ -229,11 +269,9 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
       trim(teal,u,3.392,-18.468,0.355,1.73,0.362);
       trim(ice,u+s*a*0.18,3.3,-18.471,0.043,1.418,0.093);
     }
-    // Deeper return headers grow from the outer boiler baffles. The
-    // existing cabinets and exposed fans stay on the approach faces.
-    const rz = s>0?16.72:23.684;
-    box('concreteDirty',20.671*s,2.75,rz,4.642,5.5,4.615);
-    trunk(20.686*s,rz+s*2.3075,4.441,s,red);
-    sign(12,20.686*s,3.293,rz+s*2.325,s>0?0:Math.PI,3.365);
   }
+  // The short approach on the east meets the original boiler baffle.
+  box('concreteDirty',20.671,2.75,16.72,4.642,5.5,4.615);
+  trunk(20.686,19.0275,4.441,1,red);
+  sign(12,20.686,3.293,19.045,0,3.365);
 }

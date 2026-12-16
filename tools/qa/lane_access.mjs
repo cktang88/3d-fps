@@ -131,6 +131,12 @@ for (const id of positionals.length ? positionals : Object.keys(layouts)) {
     for (let x = -span; x <= span; x++) {
       if (crossing(ground, x, strips[0].from, strips[1].to)) through.push(x);
     }
+    // Keep the central 24 m free of full cuts. A separate controller
+    // replay in map_routes.test.mjs verifies the intended turning links.
+    if (values.check) {
+      const middle = through.filter(x => Math.abs(x) <= 12);
+      assert.deepEqual(middle, [], id + ' has a direct crossing through the middle');
+    }
     result[id] = {
       area: ground.floor.reduce((a, b) => a + b, 0) * step * step,
       probes: 2 * (span * 2 + 1),
