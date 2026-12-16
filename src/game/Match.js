@@ -1,3 +1,4 @@
+import { spawnView } from './SpawnView.js';
 import * as THREE from 'three';
 import { rotationSites, selectSite, ROTATION_SECONDS } from './Rotation.js';
 import { MAPS } from '../world/Maps.js';
@@ -329,7 +330,7 @@ export class Match {
     if (bestRank > 0) consider(spawns.ffa, true);
     best.lastUsed = g.time;
     actor.spawnTime = g.time;
-    return { pos: bestPos, yaw: best.yaw };
+    return { pos: bestPos, yaw: actor.isPlayer ? spawnView(g.physics, bestPos, best.yaw) : best.yaw };
   }
 
   onKill(victim, killer, info) {
