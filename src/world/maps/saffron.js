@@ -148,8 +148,9 @@ function textiles(level) {
     // Atlas rows separate boards, awnings and rugs. Only the rugs over the
     // square hang free. Leave the rugs mounted against solid walls alone.
     bool shade = uv.y > .25 && uv.y < .5;
+    // Include the full folded edge (.018 m offset plus .037 m amplitude).
     bool hanging = uv.y > .5 && abs(position.x) < 13. &&
-      (abs(position.z - (${rugLines[0]})) < .05 || abs(position.z - ${rugLines[1]}) < .05);
+      (abs(position.z - (${rugLines[0]})) < .06 || abs(position.z - ${rugLines[1]}) < .06);
     if (shade || hanging) {
       float drop = hanging ? (1022. - 1024.*uv.y)/508. : (510. - 1024.*uv.y)/252.;
       float wave = 5.1*breezeTime - 2.8*position.x - 1.17*position.z - 2.4*drop;
@@ -517,7 +518,7 @@ export function build(level) {
   }
 
   const ticket=priceCards(level,ornaments), rind=citrus(level);
-  function stall(x, z, n, fruit = false, face = 1) {
+  function stall(x, z, n, { fruit = false, face = 1, rear = 1.28, width = 3.96 } = {}) {
     const w = 3.45;
     counter(ornaments,x,z,fruit);
     box('woodDark', x, 0.5, z, w, 1, 1.54, { uv: 1.3 });
@@ -529,8 +530,12 @@ export function build(level) {
       deco('wood', x, 2.87, z + 0.68 * s, 3.74, 0.14, 0.14);
       deco('wood', x, 0.32 + (s + 1) * 0.27, z, 3.56, 0.13, 1.65);
     }
-    fabric('shade', n, x, 3.02, z, 3.96, 2.56, 0, -PI / 2);
-    for (const s of sides) fabric('shade', n, x, 2.87, z + s * 1.28, 3.96, 0.31, s < 0 ? PI : 0);
+    // Keep the overhang over the open aisle. Beside masonry, shorten the
+    // opposite edge so the loose hem and tassels can move in a gust.
+    const front = 1.28;
+    fabric('shade', n, x, 3.02, z + (rear - front) / 2, width, rear + front, 0, -PI / 2);
+    fabric('shade', n, x, 2.87, z - front, width, 0.31, PI);
+    fabric('shade', n, x, 2.87, z + rear, width, 0.31);
     if (fruit) {
       for (let j = -1; j <= 1; j++) {
         const fx = x + j * 1.06;
@@ -695,13 +700,16 @@ export function build(level) {
     plinth('plasterWhite', 12.1 * s, 0, 0.57, 2.28, 4.81);
     fabric('board', 0, s * 12.405, 2.15, 0, 1.95, 0.49, s * PI / 2);
     planter(s * 18.72, -3.56, true);
-    stall(s * 18.55, s * .35, s < 0 ? 0 : 1, false);
+    stall(s * 18.55, s * .35, s < 0 ? 0 : 1);
     planter(s * 21.18, 4.83);
     for (const z of rugLines) {
       level.wire(v(13.7 * s, 7.05, z), v(0, 7.05, z), 1.25);
-      for (const k of [4, 8, 12]) {
+      // Leave the ends of each wire bare beside the upper flats and
+      // window boxes. Each textile still hangs from the curve of its wire.
+      const offsets = z < 0 ? [3.35, 7, 9.6] : [3, 6.35, 9.6];
+      for (const [i, k] of offsets.entries()) {
         const t = k / 13.7;
-        fabric('rug', (k / 4 + (s > 0 ? 1 : 0)) % 4, s * k, 6.48 - 5 * t * (1 - t), z, 0.73, 1.18);
+        fabric('rug', (i + (s > 0 ? 2 : 1)) % 4, s * k, 6.48 - 5 * t * (1 - t), z, 0.73, 1.18);
       }
     }
   }
@@ -719,8 +727,8 @@ export function build(level) {
   }
   ball('celadon', -2.6, 2.68, -1, 0.2, 0.2, 0.2);
   level.blob(-2.6, -1, 4.8, 4.8);
-  stall(6, -3.6, 2, true);
-  stall(-6.6, 4.8, 1, true, -1);
+  stall(6, -3.6, 2, { fruit: true });
+  stall(-6.6, 4.8, 1, { fruit: true, face: -1 });
   stall(-7, -5.85, 0);
   stall(6.5, 5.3, 3);
   planter(1.2, 6.4);
@@ -808,13 +816,15 @@ export function build(level) {
     lantern(7.8 * s, 3.99, lane, 0.72);
     level.interiorLight(7.8 * s, 3.07, lane, 0xffbd77, 24, 10);
     for (const f of sides) {
-      stall(7.8 * s, lane + f * 3.5, (f + s + 2) % 4, f === s, -f);
+      stall(7.8 * s, lane + f * 3.5, (f + s + 2) % 4, {
+        fruit: f === s, face: -f, rear: f > 0 ? 1.1 : 1.28,
+      });
       plank(level, 7.8 * s, 4.52, lane + f * 2.31, 7, 0.35, 0.28);
     }
 
-    stall(23.84 * s, 22.66, s + 1);
+    stall(23.84 * s, 22.66, s + 1, { width: s > 0 ? 3.78 : 3.96 });
     if (s > 0) stall(14.7, 20, 3);
-    else stall(-14.5, 27.16, 0);
+    else stall(-14.5, 27.16, 0, { rear: .9 });
     planter(s * 1.81, s < 0 ? 20 : 23.71);
   }
   deco('woodDark', 0, 5.65, 7.69, 18.28, 0.14, 0.17);
@@ -988,10 +998,14 @@ export function build(level) {
         window(34.2*s, 2.17, f*dz, yaw, false, Math.floor(dz));
       }
       mosaic(s*34.149, 0.65, f*11, 17.62, 0.48, yaw);
-      const end = f * 7.1;
-      mosaic(s*30.5, 0.85, end+f*0.041, 1.22, 0.79, f>0?0:PI, 0.41);
-      fabric('rug', s+1, s*30.5, 2.35, end+f*0.056, 0.84, 1.87, f>0?0:PI);
-      deco('woodDark', s*30.5, 3.28, end+f*0.065, 1.12, 0.112, 0.16);
+      // Only one end remains exposed after the pottery houses turn
+      // the corner. The opposite end meets a full-depth party wall.
+      if (f === s) {
+        const end = f * 7.1;
+        mosaic(s*30.5, 0.85, end+f*0.041, 1.22, 0.79, f>0?0:PI, 0.41);
+        fabric('rug', s+1, s*30.5, 2.35, end+f*0.056, 0.84, 1.87, f>0?0:PI);
+        deco('woodDark', s*30.5, 3.28, end+f*0.065, 1.12, 0.112, 0.16);
+      }
       const face = 29.85*s;
       mosaic(face-s*0.063, 0.66, f*24, 13.75, 0.56, yaw);
       deco('terracotta', face, 3.68, f*24, 0.28, 0.16, 13.98);
@@ -1042,14 +1056,18 @@ export function build(level) {
     deco('woodDark', shopFront, 3.42, -5.03, 6.94, 0.12, 0.12);
     fabric('board', 2, shopFront, 3.21, -4.95, 2.52, 0.63);
     // Outside of the row houses. All stock and ornament stay on the wall.
-    for (const z of [-12, 12]) {
+    for (const f of sides) {
       const face = s * 24.5;
-      mosaic(face + 0.055 * s, 0.96, z, 9.68, 0.59, s * PI / 2);
-      for (let k = -1; k <= 1; k++) {
-        const u = z + k * 2.5;
-        // Leave room for the wall-mounted air conditioner over the centre rug.
-        const rail = z < 0 && k === 0 ? 3.62 : 3.94;
-        fabric('rug', (k + 2 + s) % 4, face + 0.1 * s, (rail + 1.54) / 2, u, 1.16, rail - 1.55, s * PI / 2);
+      // The cross street meets these walls at 11.98 m. Keep the rail,
+      // fringe and tile course on the exposed side of that corner.
+      mosaic(face + .055 * s, .96, f * 14.4, 4.72, .59, s * PI / 2);
+      if (s === f) mosaic(face + .055 * s, .96, f * 8.53, 2.58, .59, s * PI / 2);
+      for (const [k, offset] of [8.58, 13.05, 15.24].entries()) {
+        if (k === 0 && s !== f) continue;
+        const u = f * offset;
+        // The northern storefront has two air conditioners over its rails.
+        const rail = f < 0 && k < 2 ? 3.52 : 3.94;
+        fabric('rug', (k + 1 + s) % 4, face + 0.1 * s, (rail + 1.54) / 2, u, 1.16, rail - 1.55, s * PI / 2);
         deco('woodDark', face + 0.1 * s, rail, u, 0.15, 0.14, 1.51);
       }
     }

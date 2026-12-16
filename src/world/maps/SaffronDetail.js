@@ -470,13 +470,17 @@ export function town(d, lineZ) {
   const pennants=[], flags=[], colors=[], faces=[];
   const palette=[0xdb7232,0xc63c42,0x167b83,0xefc778,0xefab3b].map(c=>new THREE.Color(c));
   for(const sign of sides) {
+    // The two cistern approaches turn at different houses. Span only
+    // the open street, from the actual corner to the facing facade.
     for(const [start,end] of [
-      [[sign*15,7.08,-6.5],[sign*21,6.71,7]],
-      [[sign*24.5,6.46,10.8],[sign*34.2,6.4,15.81]],
-      [[sign*24.5,7.07,-16],[sign*34.2,6.91,-9.5]],
-      [[sign*14.9,6.12,-17.5],[sign*22.1,5.91,-31]],
-      [[sign*19,6.58,17],[sign*26,6.32,31]],
+      [[sign < 0 ? -16.7 : 20.7,7.08,-6.5],[sign*21,6.71,7]],
+      [[sign*24.5,6.46,11.98],[sign*34.2,6.4,15.81]],
+      [[sign*24.5,7.07,-16],[sign*34.2,6.91,-13.4]],
+      sign < 0 ? [[-14.9,6.12,-17.5],[-19.95,5.91,-31]] : [[23.8,6.12,-17.5],[28.4,5.91,-31]],
+      [[sign*19,6.58,17],[sign*28.9,6.32,31]],
     ]) {
+      const span=Math.hypot(end[0]-start[0],end[2]-start[2]);
+      const tx=(end[2]-start[2])/span, tz=(start[0]-end[0])/span;
       const line=(t,b)=>[start[0]+(end[0]-start[0])*t,
         start[1]+(end[1]-start[1])*t-4*b*t*(1-t),start[2]+(end[2]-start[2])*t];
       d.pipe(Array.from({length:7},(_,i)=>line(i/6,0.85)),0.023,0x432b24,'wood',4,12);
@@ -484,7 +488,7 @@ export function town(d, lineZ) {
       for(let j=1;j<16;j++) {
         const k=flags.length/3, [x,y,z]=line(j/16,1.18);
         const length=.55+.12*cos(j);
-        pennants.push({x,y,z,length,phase:1.37*x+.63*z+.46*cos(j*4.1)});
+        pennants.push({x,y,z,tx,tz,length,phase:1.37*x+.63*z+.46*cos(j*4.1)});
         flags.push(...line((j-.34)/16,1.18),...line((j+.34)/16,1.18),
           x,y-length,z, x+.03,y-.39*length,z+.02);
         faces.push(k,k+1,k+3, k+1,k+2,k+3, k+2,k,k+3);
@@ -500,7 +504,7 @@ export function town(d, lineZ) {
   g.setIndex(faces);
   g.computeVertexNormals();
   g.computeBoundingSphere();
-  g.boundingSphere.radius+=.48;
+  g.boundingSphere.radius+=.6;
   const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({
     vertexColors:true,side:THREE.DoubleSide,flatShading:true,roughness:.89,
   }));
@@ -513,12 +517,14 @@ export function town(d, lineZ) {
     const speed=Math.max(.01,Math.hypot(wind.x,wind.z));
     const dx=wind.x/speed,dz=wind.z/speed,strength=Math.min(1,speed/3.7);
     for(let i=0;i<pennants.length;i++) {
-      const {x,y,z,length,phase}=pennants[i];
+      const {x,y,z,tx,tz,length,phase}=pennants[i];
       const wave=time*5.3-phase;
       const angle=strength*(.49+.29*sin(wave)+.118*sin(wave*1.82));
       const drag=length*sin(angle), curl=.062*strength*sin(wave+1.47);
       p.setXYZ(4*i+2,x+dx*drag,y-length*cos(angle),z+dz*drag);
-      p.setXYZ(4*i+3,x+dx*(drag*.36+curl),y-length*.39*cos(angle*.72),z+dz*(drag*.36+curl));
+      // Keep the fold inside the triangle along the cable. A sideways
+      // curl can billow without flipping the face in a crosswind.
+      p.setXYZ(4*i+3,x+dx*drag*.39+tx*curl,y-length*.39*cos(angle),z+dz*drag*.39+tz*curl);
     }
     p.needsUpdate=true;
   });

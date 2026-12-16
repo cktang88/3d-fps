@@ -6,9 +6,10 @@ import { consolidateStaticShadows } from '../../src/render/Lod.js';
 import { Pvs } from '../../src/render/Pvs.js';
 import { loadMap } from './depot_fixture.mjs';
 
+const game = await loadMap('saffron');
+test.after(() => game.physics.world.free());
+
 test('Saffron alley walls stay behind the rugs on both sides of visibility boundaries', async t => {
-  const game = await loadMap('saffron');
-  t.after(() => game.physics.world.free());
   const { level, renderer: { camera } } = game;
   consolidateStaticShadows(level.group);
   level.prepareDrawRanges();
@@ -37,6 +38,39 @@ test('Saffron alley walls stay behind the rugs on both sides of visibility bound
       const hit = ray.intersectObjects(scene, false)[0];
       assert.equal(hit.object.material.name, name);
       assert(hit.object.visible, hit.object.name + ' missing from cell ' + pvs.cell);
+    }
+  }
+});
+
+test('Saffron rug racks and moving pennants clear the market walls', () => {
+  const point = new Vector3();
+  const checkClear = () => game.physics.world.intersectionsWithPoint(point, collider => {
+    if (collider.shapeType() === 1) assert.fail('Cloth inside a wall at ' + point.toArray());
+    return true;
+  });
+  let checked = 0;
+  for (const mesh of game.level.group.children) {
+    if (mesh.material?.name !== 'saffronSilk') continue;
+    const { position, uv } = mesh.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      // The upper half of the textile atlas holds the rugs. Check every
+      // fold on the outer shop walls, including the two short end caps.
+      if (uv.getY(i) <= .5) continue;
+      point.fromBufferAttribute(position, i);
+      if (Math.abs(point.x) < 24 || Math.abs(point.z) > 17 || point.y > 4) continue;
+      checkClear();
+      checked++;
+    }
+  }
+  assert(checked > 0);
+  const { root, update } = game.level.motions.find(m => m.root.name === 'market-pennants');
+  const { position } = root.geometry.attributes;
+  const wind = new Vector3(3.6, 0, 1.4);
+  for (const time of [0, 34.63, 36.7, 94]) {
+    update(time, wind);
+    for (let i = 0; i < position.count; i++) {
+      point.fromBufferAttribute(position, i);
+      checkClear();
     }
   }
 });
