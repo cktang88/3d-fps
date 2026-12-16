@@ -1,6 +1,7 @@
 // Change uniforms and the existing shadow projection once, before match
 // activation. Reuse the filtered environment and all precipitation buffers.
 import { Color, Vector3 } from 'three';
+import { fitMapSun } from './MapSun.js';
 import { Materials } from './Materials.js';
 
 const times = {
@@ -44,6 +45,7 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
     const dir = level.sunDir.copy(local).applyAxisAngle(up, time.turn);
     level.sunDirVisual.copy(dir);
     sun.position.copy(dir).multiplyScalar(160);
+    fitMapSun(sun.shadow,dir,level.mapId);
     sun.color.setHex(time.sun).lerp(new Color(0xc6d9ff), cold ? 0.45 : 0.53 * sky.cloud);
     sun.intensity = time.energy * (1 - sky.cloud * 0.76) * (nightPort ? 0.68 : 1);
     hemi.intensity = 0.42 + 0.48 * sky.cloud;

@@ -1,5 +1,6 @@
 import { loadMapTextures } from './maps/MapTextures.js';
 import { ageSign } from './maps/Signage.js';
+import { fitMapSun } from './MapSun.js';
 import { matchConditions } from './Conditions.js';
 import { dressDepot } from './DepotDetail.js';
 import * as THREE from 'three';
@@ -1994,8 +1995,7 @@ export class Level {
     const q = g.settings.quality;
     const sms = [1024, 2048, 4096, 4096][q] ?? 4096; // keep in sync with Renderer.applySettings (perf)
     sun.shadow.mapSize.set(sms, sms);
-    const S = 84;
-    Object.assign(sun.shadow.camera, { left: -S, right: S, top: S * 0.62, bottom: -S * 0.62, near: 40, far: 340 });
+    fitMapSun(sun.shadow, sunDir, this.mapId);
     sun.shadow.bias = -0.00025;
     sun.shadow.normalBias = 0.045;
     sun.shadow.radius = 2.5;
