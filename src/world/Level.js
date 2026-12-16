@@ -1350,9 +1350,14 @@ export class Level {
       [51, -24, Math.PI / 2, true, false], [51, 24, Math.PI / 2, false, false],
       [35, 28, 0.12, false, false], [30, -28, -0.1, true, false],
     ];
+    this.freightDoors = [];
+    const place = (x,z,yaw,color,y,open) => {
+      this.container(x,z,yaw,color,y,open);
+      if (!open) this.freightDoors.push([x,y,z,yaw]);
+    };
     layout.forEach(([x, z, r, stacked, open], i) => {
-      this.container(x, z, r, pick(i), 0, open);
-      if (stacked) this.container(x + (rnd() - 0.5) * 0.2, z + (rnd() - 0.5) * 0.2, r + (rnd() - 0.5) * 0.04, pick(i + 2), 2.6, false);
+      place(x, z, r, pick(i), 0, open);
+      if (stacked) place(x + (rnd() - 0.5) * 0.2, z + (rnd() - 0.5) * 0.2, r + (rnd() - 0.5) * 0.04, pick(i + 2), 2.6, false);
     });
     // Yard dressing: pallets, tyres, barrels, lamp posts.
     this.pallets(29.5, 6.0, 0.2, 3); this.pallets(44.5, -3.5, 1.2, 6); this.pallets(37.5, 21.5, 0.4, 2);
@@ -1633,6 +1638,7 @@ export class Level {
       const zc = z + W / 2;
       if (skip.some(([a, b]) => zc >= a && zc <= b)) continue;
       const k = Math.round(z / W) % 2, dx = k ? 0.03 : -0.02;
+      this.spawnPanels.push([x + dx - face * 0.15, zc, -face]);
       this.box(k ? 'concrete' : 'concreteDirty', x + dx, H / 2 + 0.25, zc, 0.3, H - 0.5, W, { uv: 2.2, surface: 'concrete' });
       this.box('concreteDirty', x + dx, 0.25, zc, 1.0, 0.5, W, { uv: 2, surface: 'concrete', map: false });
       this.box('concrete', x + dx, H + 0.02, zc, 0.36, 0.08, W - 0.04, { uv: 1, map: false, collide: false, nav: false });
@@ -1651,6 +1657,7 @@ export class Level {
    */
   buildSpawnScreens() {
     // West (team 0, x = -53): wall at x = -50, 3 m gaps at z = -24, 0, 25.5; leave a 1.5 m turning lane behind each screen.
+    this.spawnPanels = [];
     const gW = [-24, 0, 25.5];
     this.tWalls(-50, -34.5, 34.5, gW.map((z) => [z - 1, z + 1]), 1);
     gW.forEach((z, i) => this.container(-46.65, z, Math.PI / 2 + (i - 1) * 0.04, ['containerGreen', 'containerTan', 'containerRed'][i], 0, false));
@@ -2072,7 +2079,7 @@ function INDOOR_VOLUMES() {
   const box = (chunk, a, b, fill) => { const bx = new THREE.Box3(a, b); bx.userData = { chunk, fill }; return bx; };
   const concrete = [0.064, 0.053, 0.041];
   return [
-    box('I0', V(-18, -1, -49), V(18, 9.1, -27), [0.035, 0.026, 0.017]),
+    box('I0', V(-18, -1, -49), V(18, 9.1, -27), [0.155, 0.125, 0.09]),
     box('I1', V(-14, -1, 32), V(10, 6.95, 44), [0.085, 0.074, 0.06]),
     box('I2', V(12, -1, -18.5), V(18, 3.1, -13.5), [0.02, 0.018, 0.016]),
     // Separate weather and light bounds leave the open yard between the two wings exposed.

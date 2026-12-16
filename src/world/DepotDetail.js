@@ -1,3 +1,5 @@
+import { dressApproaches } from './DepotApproaches.js';
+import { dressFreight } from './DepotFreight.js';
 import { ageSign } from './maps/Signage.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -372,7 +374,7 @@ export function dressDepot(level) {
     }
   }
   for(const x of [10.66,11.62]) {
-    box(orange,x,5.99,-38.35,0.3,0.68,7.33);
+    box(0xffb02c,x,5.99,-38.35,0.3,0.68,7.33);
     for(const y of [5.66,6.29]) box(yellow,x,y,-38.35,0.45,0.085,7.46);
     for(let i=0;i<9;i++) box(red,x,5.98,-41.77+0.86*i,0.356,0.55,0.048);
   }
@@ -411,11 +413,6 @@ export function dressDepot(level) {
     // Framing and luminous fluted glass above the receiving entrance.
     const x=18*s;
     box(ink,x,6.55,z,0.38,2.758,6.22);
-    for(let i=0;i<12;i++) {
-      const u=z-2.75+0.5*i;
-      for(let j=0;j<3;j++) box([0x98b8be,0xc4d0c8,0xa5bcc2,0x869ca5][(i*5+j*i)%4],
-        x,5.73+0.82*j,u,0.409,0.768,0.457,0,true);
-    }
     for(const h of [5.25,7.86]) box(steel,x,h,z,0.57,0.09,6.51);
     for(const k of sides) {
       const u=z+6.24*k;
@@ -585,10 +582,6 @@ export function dressDepot(level) {
       chip(0,z+k*1.407,22.89,0.047,0,chalk,0.048);
       for(let j=0;j<50;j++) {
         const x=-11.29+0.456*j;
-        const wander=0.22*Math.sin(0.184*x+z)+0.012*Math.cos(j*3.7);
-        const shade=[0x66554a,0x51483f,0x483e38,0x7a685c][(j*17)%4];
-        chip(x,z+0.773*k+wander,0.322+0.1*Math.cos(4.32*j),0.135+0.068*Math.cos(1.64*j),
-          -0.078*Math.cos(x*0.3),shade,0.046);
         const u=x+0.115*Math.sin(j*341);
         chip(u,z+k*1.307,0.074+0.044*Math.sin(1.38*j),0.089,0.23*j,0x705a46,0.052);
       }
@@ -613,6 +606,8 @@ export function dressDepot(level) {
       for(let i=-2;i<=2;i++) box(i%2?ink:yellow,u+0.106*k,1.26,z+i*0.207,0.032,0.134,0.185);
     }
   }
+  dressFreight(level,solid);
+  dressApproaches(level,solid,box);
   solid.finish();
   const map=new THREE.CanvasTexture(sheet);
   map.colorSpace=THREE.SRGBColorSpace;
