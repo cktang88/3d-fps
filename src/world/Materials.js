@@ -211,8 +211,19 @@ if (uUnifyMode < 1.5) {
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.56, 0.48), contact * 0.75);
   // indoor dust on up-facing surfaces
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.28, 0.25) * (0.7 + 0.6 * n2.g), up * ind * 0.22 * uUni2.y);
+  // A smaller scale of broken mineral deposits, runoff and abraded paint.
+  // Use one mip-filtered mask for both color and gloss so a stain shades as one surface.
+  float patina = 0.0;
+  if (uUnifyMode < 0.5 && uUni2.z > 0.0) {
+    vec4 grain = texture2D(uNoise, tp * vec2(0.51, 0.68) + n1.bg * 0.08);
+    float wash = (1.0 - up) * (0.16 + 0.84 * contact) * grain.a;
+    float broken = smoothstep(0.54, 0.83, n2.a * 0.32 + grain.g * 0.43 + wash * 0.41 + n1.r * 0.16);
+    patina = broken * uUni2.z;
+    diffuseColor.rgb *= (1.0 + (grain.g - 0.5) * gk * 0.37)
+      * mix(vec3(1.0), vec3(0.67,0.56,0.48), patina);
+  }
   // roughness band remap
-  roughnessFactor = mix(uUni.w, 1.0, roughnessFactor) * (0.93 + n2.g * 0.14);
+  roughnessFactor = mix(uUni.w, 1.0, roughnessFactor) * (0.93 + n2.g * 0.14) + 0.13 * patina;
   // 3. wetness
   float wetK = uWet * uUni.y * outside;
   float sx = aN.x > aN.z ? P.z : P.x;
@@ -255,8 +266,17 @@ if (uUnifyMode < 1.5) {
   uIndoorK = ind;
   // Motivated bounce fill inside buildings (sunlit floors / practicals bouncing back): a little more on
   // down-facing surfaces (ceilings, undersides) which only see the floor.
-  uIndoorFillC = uFillAcc * (1.0 + 0.6 * max(-N.y, 0.0));
+  uIndoorFillC = uFillAcc * (1.24 + 0.54 * max(-N.y, 0.0));
 }`;
+
+// Keep the modeled paint hue while retaining the scan's scuffs and grain.
+// All three maps use the same metric UVs. Three decodes the color scan to linear RGB.
+const TINT_SCAN = /* glsl */`
+#ifdef USE_MAP
+  float grainLuma = dot(texture2D(map, vMapUv).rgb, vec3(0.2126, 0.7152, 0.0722));
+  float reflectance = clamp(grainLuma / uUni2.w, 0.36, 1.65);
+  diffuseColor.rgb *= mix(1.0, reflectance, 0.64);
+#endif`;
 
 // Re-paint: replace the scan's (red) paint with uPaint while keeping rust/grime areas of the texture.
 const REPAINT_FRAG = /* glsl */`
@@ -422,12 +442,12 @@ export class Materials {
     if (mat.transparent && !p.alphaOK) return;
     mat.userData.unify = p;
     // Per-asset normalisation that is cheaper on the CPU: keep normal intensity in a common band.
-    if (mat.normalMap && mat.normalScale) {
+    if (mat.normalMap && mat.normalScale && !p.scanMean) {
       const s = THREE.MathUtils.clamp(Math.abs(mat.normalScale.x), 0.6, 2.0);
       mat.normalScale.set(s * Math.sign(mat.normalScale.x || 1), s * Math.sign(mat.normalScale.y || 1));
     }
     const uUni = { value: new THREE.Vector4(p.grime ?? 0.3, p.wet ?? 0.7, p.puddle ?? 0, p.rmin ?? 0.38) };
-    const uUni2 = { value: new THREE.Vector4(p.sat ?? 0.86, p.contact ?? 1, p.streaks ?? 0.5, 0) };
+    const uUni2 = { value: new THREE.Vector4(p.sat ?? 0.86, p.contact ?? 1, p.streaks ?? 0.5, p.scanMean ?? 0) };
     const uPaint = p.paint !== undefined ? { value: new THREE.Color(p.paint) } : null;
     const uRibs = p.ribs && mat.normalMap ? { value: new THREE.Vector3(...p.ribs) } : null;
     const prev = mat.onBeforeCompile;
@@ -447,7 +467,7 @@ export class Materials {
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>' + UNIFY_VERT);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>' + UNIFY_FRAG_PARS)
-        .replace('#include <map_fragment>', uPaint ? REPAINT_FRAG : '#include <map_fragment>')
+        .replace('#include <map_fragment>', uPaint ? REPAINT_FRAG : p.scanMean ? TINT_SCAN : '#include <map_fragment>')
         .replace('#include <emissivemap_fragment>', 'float uIndoorK = 0.0; vec3 uIndoorFillC = vec3(0.0);' + UNIFY_FRAG + '\n#include <emissivemap_fragment>')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
           {
@@ -455,9 +475,12 @@ export class Materials {
             reflectedLight.indirectDiffuse *= ik;
             reflectedLight.indirectSpecular *= mix(ik, 1.0, 0.2);
             reflectedLight.indirectDiffuse += material.diffuseColor * uIndoorFillC;
+            // Conductors have almost no diffuse response. Retain a little of the
+            // practical lights in their broad indoor reflections.
+            reflectedLight.indirectSpecular += material.specularColor * uIndoorFillC * (0.24 + 0.45 * material.roughness);
           }`);
     };
-    mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|unify' + (uPaint ? 'P' : '') + (uRibs ? 'R' : '');
+    mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|unify' + (uPaint ? 'P' : p.scanMean ? 'T' : '') + (uRibs ? 'R' : '');
     mat.needsUpdate = true;
   }
 

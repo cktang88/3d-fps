@@ -5,62 +5,101 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { prepareStaticBatch } from './StaticBatch.js';
 
 const surfaces = {
-  // Normal and roughness scans are reused from the base level.
-  metal: ['metalPainted', 0.72, 0.54, 0.26],
-  paint: ['metalPainted', 0.23, 0.73, 0.3],
-  stone: ['concreteDirty', 0, 0.96, 0.48],
-  wood: ['wood', 0, 0.87, 0.48],
+  // Scan, metalness, roughness multiplier, relief, mean linear luminance, dry roughness floor.
+  metal: ['metalDark', 0.74, 0.59, 0.81, 0.051, 0.21],
+  paint: ['containerRed', 0.19, 0.54, 0.46, 0.065, 0.24],
+  stone: ['concreteDirty', 0, 0.93, 0.87, 0.25, 0.49],
+  wood: ['wood', 0, 0.93, 1.14, 0.215, 0.35],
   glass: [null, 0.55, 0.13, 0],
   leaf: [null, 0, 0.88, 0],
 };
 const up = new THREE.Vector3(0, 1, 0);
 const vec = a => a.isVector3 ? a : new THREE.Vector3(...a);
 
-function finishMaterial(level, kind) {
+export function detailMaterial(level, kind) {
   if (kind === 'light') return new THREE.MeshBasicMaterial({ vertexColors: true });
-  const [scan, metalness, roughness, relief] = surfaces[kind];
+  const [scan, metalness, roughness, relief, mean, rmin] = surfaces[kind];
   const source = scan && level.mats.get(scan);
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true, metalness, roughness,
     side: kind === 'leaf' ? THREE.DoubleSide : THREE.FrontSide,
+    map: source?.map ?? null,
     normalMap: source?.normalMap ?? null, roughnessMap: source?.roughnessMap ?? null,
     normalScale: new THREE.Vector2(relief, relief),
   });
-  if (scan) level.mats.applyUnify(material, 'prop');
+  if (scan) level.mats.applyUnify(material, {
+    grime: 0.39, wet: 0.7, rmin, sat: 0.94, contact: 0.8, streaks: 0.59, scanMean: mean,
+  });
   return material;
 }
 
-// Stream into final buffers once. Indexed tubes and non-indexed bevels can
-// share a draw without expanding every face into three private vertices.
-function combine(parts) {
+// Each face projects onto its broadest plane. A single oblique projection
+// collapses triangles parallel to the projection ray. Per-vertex choices
+// interpolate across unrelated charts, so split only the shared seam vertices.
+function combine(parts, kind) {
   let vertices = 0, elements = 0;
   for (const { geometry: g } of parts) {
     vertices += g.attributes.position.count;
     elements += g.index?.count ?? g.attributes.position.count;
   }
-  const index = vertices < 65535 ? new Uint16Array(elements) : new Uint32Array(elements);
-  const position = new Float32Array(vertices * 3), normal = new Float32Array(vertices * 3);
-  const color = new Float32Array(vertices * 3), uv = new Float32Array(vertices * 2);
-  let base = 0, offset = 0;
+  const tile = { metal: 0.86, paint: 1.34, stone: 2.35, wood: 1.72 }[kind];
+  const charts = new Uint8Array(elements / 3);
+  const ids = new Uint32Array(vertices * 3);
+  let base = 0, offset = 0, count = 0;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   for (const part of parts) {
-    const { geometry: g, tint } = part;
+    const g = part.geometry, p = g.attributes.position;
     if (!g.attributes.normal) g.computeVertexNormals();
-    const { position: p, normal: n, color: c } = g.attributes;
     g.computeBoundingBox();
     part.boundingBox = g.boundingBox;
-    const count = g.index?.count ?? p.count;
-    part.index = { count };
-    for (let j = 0; j < count; j++) index[offset++] = base + (g.index ? g.index.getX(j) : j);
+    const n = g.index?.count ?? p.count;
+    part.index = { count: n };
+    for (let j = 0; j < n; j += 3) {
+      const i0 = g.index ? g.index.getX(j) : j;
+      const i1 = g.index ? g.index.getX(j+1) : j+1;
+      const i2 = g.index ? g.index.getX(j+2) : j+2;
+      let axis = 0;
+      if (tile) {
+        a.fromBufferAttribute(p, i0);
+        b.fromBufferAttribute(p, i1).sub(a);
+        c.fromBufferAttribute(p, i2).sub(a);
+        b.cross(c);
+        const x = Math.abs(b.x), y = Math.abs(b.y), z = Math.abs(b.z);
+        axis = y >= x && y >= z ? 1 : x > z ? 2 : 0;
+      }
+      charts[offset++] = axis;
+      const start = base + axis * vertices;
+      if (!ids[start+i0]) ids[start+i0] = ++count;
+      if (!ids[start+i1]) ids[start+i1] = ++count;
+      if (!ids[start+i2]) ids[start+i2] = ++count;
+    }
+    base += p.count;
+  }
+  const index = count < 65536 ? new Uint16Array(elements) : new Uint32Array(elements);
+  const position = new Float32Array(count * 3), normal = new Float32Array(count * 3);
+  const color = new Float32Array(count * 3), uv = new Float32Array(count * 2);
+  base = offset = 0;
+  for (const { geometry: g, tint, index: range } of parts) {
+    const { position: p, normal: n, color: col } = g.attributes;
+    for (let j = 0; j < range.count; j++) {
+      const axis = charts[Math.floor(offset / 3)];
+      index[offset++] = ids[axis * vertices + base + (g.index ? g.index.getX(j) : j)] - 1;
+    }
     for (let j = 0; j < p.count; j++, base++) {
-      const k = 3 * base, x = p.getX(j), y = p.getY(j), z = p.getZ(j);
-      position[k] = x; position[k+1] = y; position[k+2] = z;
-      normal[k] = n.getX(j); normal[k+1] = n.getY(j); normal[k+2] = n.getZ(j);
-      color[k] = tint.r * (c ? c.getX(j) : 1);
-      color[k+1] = tint.g * (c ? c.getY(j) : 1);
-      color[k+2] = tint.b * (c ? c.getZ(j) : 1);
-      // Continuous oblique UVs across seams on turned parts.
-      uv[2*base] = (x + 0.63*z) / 1.6;
-      uv[2*base+1] = (y - 0.74*z) / 1.6;
+      for (let axis = 0; axis < (tile ? 3 : 1); axis++) {
+        const v = ids[axis * vertices + base] - 1;
+        if (v < 0) continue;
+        const k = 3*v, x = p.getX(j), y = p.getY(j), z = p.getZ(j);
+        position[k] = x; position[k+1] = y; position[k+2] = z;
+        normal[k] = n.getX(j); normal[k+1] = n.getY(j); normal[k+2] = n.getZ(j);
+        color[k] = tint.r * (col ? col.getX(j) : 1);
+        color[k+1] = tint.g * (col ? col.getY(j) : 1);
+        color[k+2] = tint.b * (col ? col.getZ(j) : 1);
+        if (tile) {
+          uv[2*v] = (axis === 2 ? z : x) / tile;
+          uv[2*v+1] = (axis === 1 ? z : y) / tile;
+        }
+      }
     }
   }
   const merged = new THREE.BufferGeometry();
@@ -113,7 +152,7 @@ export class DetailLayer {
 
   finish() {
     for (const [kind, parts] of this.batches) {
-      const mesh = new THREE.Mesh(combine(parts), finishMaterial(this.level, kind));
+      const mesh = new THREE.Mesh(combine(parts, kind), detailMaterial(this.level, kind));
       mesh.name = mesh.material.name = 'detail-' + kind;
       mesh.matrixAutoUpdate = false;
       mesh.receiveShadow = kind !== 'light';
