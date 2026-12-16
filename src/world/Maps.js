@@ -6,7 +6,7 @@ export const MAPS = {
   saffron: { name: 'Saffron', district: 'Old town', zone: 'Fountain court', description: 'Wind between the gatehouses to the fountain or follow the bends of the silk market.', color: '#ffca64' },
   orchard: { name: 'Orchard', district: 'Vineyard', zone: 'Wine court', planScale: 16, description: 'Circle the estate by the loft and vines or enter the smaller court through the press gates.', color: '#b1dd73' },
   keel: { name: 'Keel', district: 'Arctic salvage', zone: 'Rib yard', planScale: 14, description: 'Pick a long run along the ridge, the ship or the mill. Watch for cuts through the hull.', color: '#9dd5ff' },
-  tideway: { name: 'Tideway', district: 'Ferry terminal', zone: 'Concourse', description: 'Cross the diagonal halls at the station clock or slip between the trams.', color: '#62e4ee' },
+  tideway: { name: 'Tideway', district: 'Ferry terminal', zone: 'Concourse', description: 'Cross the diagonal halls beneath the departures board or slip between the trams.', color: '#62e4ee' },
 };
 
 // Free-for-all needs a separate set of distributed, protected starts.

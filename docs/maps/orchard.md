@@ -13,7 +13,7 @@ hand press.
 
 Each team starts together under a timber canopy in its own courtyard.
 Two carriage entrances lead around the garden walls. Green boards point to
-the cellar and red boards to the vines. In Control, each crossing has its
+the cellar and red boards to the vines. In Rotating Control, each crossing has its
 own capture zone.
 
 ![Orchard routes around the wine court](orchard.svg)
@@ -29,7 +29,7 @@ inner route through the opposite vault saves about 10 m on the way to the
 arbour. The longer outside route enters the vines from the south and stays
 out of sight of the wine court.
 
-In Control, the west team has a 4.2 m shorter walk to the loft and the
+In Rotating Control, the west team has a 4.2 m shorter walk to the loft and the
 east team has a 3.8 m shorter walk to the arbour. Both teams start within
 34 m of the wine court on average. These distances follow the shortest
 walkable routes from the eight starting positions on each side.

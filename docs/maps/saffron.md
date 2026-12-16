@@ -14,7 +14,7 @@ fountain court. The upper windows above its double arches face the pottery alley
 
 | Route | Crossing | How to read the street |
 | --- | ---: | --- |
-| Cistern walk | 118.7 m | Turn around the bath house and climb 2.8 m. The keeper’s house at the east end bends the street the other way. At the midpoint the bell stair descends to a tiled porch. |
+| Cistern walk | 119.3 m | Turn around the bath house and climb 2.8 m. The keeper’s house at the east end bends the street the other way. At the midpoint the bell stair descends to a tiled porch. |
 | Fountain court | 111.7 m | The west gate turns north and the east gate turns south. Follow the lanterns under the upper flats, round the fruit stalls and take the double arches into the court. |
 | Silk souk | 116.0 m | The west arcade sits three metres south of the east arcade. Cross the palm court between them or turn under the dye house to reach the fountain. |
 
