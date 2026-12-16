@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surfaceNoise } from './SurfaceNoise.js';
 import { MAX_INDOOR_VOLUMES } from './LevelEnv.js';
 
 /**
@@ -94,33 +95,32 @@ export const DECAL_ATLAS = {
   },
 };
 
-/** Tileable 4-channel noise (R macro fbm, G detail fbm, B very low-freq puddle field, A streak noise). */
-function unifyNoiseTex(size = 512, seed = 7) {
-  const rnd = (() => { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
-  const P = 256, lat = new Float32Array(P * P);
-  for (let i = 0; i < lat.length; i++) lat[i] = rnd();
-  const fade = (t) => t * t * (3 - 2 * t);
-  // Periodic value noise: freq cells across the tile (integer) so the tile wraps seamlessly.
-  const vn = (x, y, fx, fy, off) => {
-    const xi = Math.floor(x), yi = Math.floor(y), tx = fade(x - xi), ty = fade(y - yi);
-    const L = (a, b) => lat[(((b % fy) + fy) % fy + off) % P * P + ((((a % fx) + fx) % fx) + off * 3) % P];
-    const a = L(xi, yi), b = L(xi + 1, yi), c = L(xi, yi + 1), d = L(xi + 1, yi + 1);
-    return a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
-  };
-  const fbm = (u, v, fx, fy, oct, off) => {
-    let f = 0, amp = 0.5, n = 0;
-    for (let o = 0; o < oct; o++) { const m = 1 << o; f += amp * vn(u * fx * m, v * fy * m, fx * m, fy * m, off + o * 17); n += amp; amp *= 0.5; }
-    return f / n;
-  };
-  const data = new Uint8Array(size * size * 4);
-  const st = (x) => Math.max(0, Math.min(255, Math.round(x * 255)));
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const u = x / size, v = y / size, i = (y * size + x) * 4;
-    const r = fbm(u, v, 4, 4, 5, 1), g = fbm(u, v, 16, 16, 4, 40), b = fbm(u, v, 2, 2, 5, 90), a = fbm(u, v, 48, 3, 3, 140);
-    // Contrast-stretch so thresholds behave predictably.
-    const k = (n, c) => 0.5 + (n - 0.5) * c;
-    data[i] = st(k(r, 1.9)); data[i + 1] = st(k(g, 1.9)); data[i + 2] = st(k(b, 2.1)); data[i + 3] = st(k(a, 2.2));
-  }
+// Build once in parallel with image decoding. A blocked or unresponsive
+// worker falls back to the same generator without leaving the menu waiting.
+function prepareNoise() {
+  if (Materials.unify.uNoise.value) return;
+  return new Promise(resolve => {
+    let worker, timer;
+    function finish(data) {
+      clearTimeout(timer);
+      worker?.terminate();
+      Materials.unify.uNoise.value ??= unifyNoiseTex(data);
+      resolve();
+    }
+    try {
+      worker = new Worker(new URL('./SurfaceNoiseWorker.js', import.meta.url), { type: 'module' });
+      worker.onmessage = event => finish(event.data);
+      worker.onerror = e => { e.preventDefault(); finish(); };
+      worker.onmessageerror = () => finish();
+      timer = setTimeout(finish, 2000);
+    } catch {
+      finish();
+    }
+  });
+}
+
+function unifyNoiseTex(data = surfaceNoise()) {
+  const size = 512;
   const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -234,7 +234,7 @@ if (uUnifyMode < 1.5) {
   wet *= mix(0.3, 1.0, smoothstep(0.3, 0.72, g));            // damp vs drying patches
   float pud = 0.0;
   float rippleFootprint = 0.0;
-  if (uUni.z > 0.0 && uUnifyMode < 0.5) {
+  if (uUni.z > 0.0 && uWet > 0.15 && uUnifyMode < 0.5) {
     // Derivatives need neighboring fragments, so evaluate them before branching on the puddle mask.
     if (uRain > 0.0) {
       vec2 dx = dFdx(P.xz), dy = dFdy(P.xz);
@@ -318,16 +318,18 @@ export class Materials {
   constructor(assets) {
     this.assets = assets;
     this.mats = {};
-    if (!Materials.unify.uNoise.value) Materials.unify.uNoise.value = unifyNoiseTex(512, 7);
-    this.noise = Materials.unify.uNoise.value;
+    if (typeof Worker === 'undefined') Materials.unify.uNoise.value ??= unifyNoiseTex();
     this.surfaceOf = new Map();
   }
+
+  get noise() { return Materials.unify.uNoise.value; }
 
   async load() {
     const sets = [...new Set(Object.values(DEFS).map((d) => d.set))];
     const alphaSets = ['Fence006', 'MetalWalkway013', 'Leaking003', 'DecalAtlas'];
     const alpha = {};
     await Promise.all([
+      prepareNoise(),
       ...sets.map((s) => this.assets.materialSet(s)),
       ...alphaSets.map(async (s) => {
         const [map, normalMap, roughnessMap] = await Promise.all([

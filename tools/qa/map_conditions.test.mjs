@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DirectionalLight, FogExp2, HemisphereLight, Mesh, Scene, Vector3, Vector4 } from 'three';
 import { chooseConditions, matchConditions } from '../../src/world/Conditions.js';
+import { Materials } from '../../src/world/Materials.js';
 import { Weather } from '../../src/world/ambience/Weather.js';
 
 test('random matches vary both conditions and recover from unrecognized saved settings', () => {
@@ -41,12 +42,16 @@ test('fixed conditions restore sky, reflected sky, directional shadows and preci
   const day = apply('day', 'clear');
   assert(day.y > dawn.y && !weather.rain.visible && !weather.splashes.visible);
   assert.equal(weather.rainAmount, 0);
+  const dry = Materials.unify.uWet.value;
+  assert(dry < 0.15);
   const density = scene.fog.density;
   apply('day', 'mist');
   assert(scene.fog.density > density);
+  assert(Materials.unify.uWet.value > dry && Materials.unify.uWet.value < 1);
   assert.equal(updates, 2);
   const dusk = apply('dusk', 'clear');
   assert(dusk.dot(dawn) < 0);
   assert.deepEqual(apply('dawn', 'rain'), dawn);
   assert(weather.splashes.visible);
+  assert.equal(Materials.unify.uWet.value, 1);
 });

@@ -1,6 +1,7 @@
 // Change uniforms and the existing shadow projection once, before match
 // activation. Reuse the filtered environment and all precipitation buffers.
 import { Color, Vector3 } from 'three';
+import { Materials } from './Materials.js';
 
 const times = {
   dawn: { elevation: 14, turn: 0.14, sun: 0xffbc86, sky: 0xffd2be, energy: 3.95, fill: 0.48 },
@@ -8,9 +9,9 @@ const times = {
   dusk: { elevation: 10, turn: 3.02, sun: 0xff9c65, sky: 0x96b4ef, energy: 2.7, fill: 0.39 },
 };
 const skies = {
-  clear: { cloud: 0, fog: 0.004, tint: 0x9ab8d5 },
-  mist: { cloud: 0.45, fog: 0.011, tint: 0xc5c9ca },
-  rain: { cloud: 0.83, fog: 0.008, tint: 0x8096b4 },
+  clear: { wet: 0.09, cloud: 0, fog: 0.004, tint: 0x9ab8d5 },
+  mist: { wet: 0.48, cloud: 0.45, fog: 0.011, tint: 0xc5c9ca },
+  rain: { wet: 1, cloud: 0.83, fog: 0.008, tint: 0x8096b4 },
 };
 
 export function chooseConditions(settings, previous, random = Math.random) {
@@ -28,6 +29,9 @@ export function chooseConditions(settings, previous, random = Math.random) {
 const up = new Vector3(0, 1, 0);
 export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
   const g = level.game, scene = g.renderer.scene, sun = level.sun;
+  // Match the preview precipitation in Ambience. The old permanent wet
+  // mask left mirror puddles in a dry vineyard even after rain stopped.
+  Materials.unify.uWet.value = level.isDepot || level.mapId === 'tideway' ? skies.rain.wet : skies.clear.wet;
   const shaftDirection = level.sunDir.clone();
   return () => {
     const current = chooseConditions(g.settings, level.conditions);
@@ -53,6 +57,7 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
     if (shafts) shafts.visible = shaftDirection.dot(dir) > 0.9 && sky.cloud < 0.7;
     if (dust) dust.material.uniforms.uLightDir.value.copy(dir).negate();
     g.renderer.setSun(dir, sun.color.clone().multiplyScalar(sun.intensity * 0.1 * (1 - sky.cloud)));
+    Materials.unify.uWet.value = sky.wet;
     g.ambience?.weather?.setPrecipitation(current.weather === 'rain');
     // A new azimuth invalidates the cached depth map, even if its size is unchanged.
     if (level.conditions?.time !== current.time) g.shadowCache?.invalidate();
