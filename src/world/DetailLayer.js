@@ -1,13 +1,5 @@
-// In your individual map module import { DetailLayer } from '../DetailLayer.js'.
-// Use const d = new DetailLayer(level). Call d.finish() once before returning from build.
-// Aim 40k-80k added triangles/map. Common static batches w/ built-in surface texture.
-// Kinds: 'metal', 'paint' (default), 'stone', 'wood', 'glass', 'light', 'leaf'.
-// d.add(geometry, color, kind = 'paint') takes world-space BufferGeometry + hex or Color.
-// d.box(x,y,z, w,h,depth, color, kind = 'paint', radius = 0, ry = 0, rx = 0, rz = 0)
-// d.rod([x,y,z], [x,y,z], radius, color, kind = 'metal', segments = 12, endRadius = radius)
-// d.pipe([[x,y,z], ...], radius, color, kind = 'metal', radialSegments = 8, steps = points.length * 3)
-// d.bolt(x, y, z, radius, color, nx = 0, ny = 0, nz = 1)
-// d.finish() // if running headless tests no layer meshes in nav or PVS
+// One static draw per finish, with shadow reception and per-camera culling.
+// All parts are placed in world space and merged once when the level loads.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { prepareStaticBatch } from './StaticBatch.js';

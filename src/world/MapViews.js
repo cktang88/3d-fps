@@ -1,6 +1,14 @@
 // Player feet followed by the look-at point. The first view on each map
 // faces the central landmark and doubles as the scoped benchmark view.
 export const views = {
+  orchard: [
+    ['chateau',-3,0,4,0,5,-16], ['loft',-6,3,-13,6,3.6,-13], ['arbour',-12,0,15,1,2,15],
+    ['press',2,0,8,4,2,5], ['harvest',-1,0,16,-3,1.31,18], ['entry',-31.48,0,7,-26.6,2,6.7],
+  ],
+  keel: [
+    ['ribs',-20,0,-7,0,5,0], ['ridge',-7,3.4,-20,8,6,-32], ['gantry',16,0,9,-4,5,-7],
+    ['hall',-13,0,21,4,3,22], ['winch',-1.5,0,21.75,-6,1.65,18], ['ice',23,0,-25,0,6,-18],
+  ],
   caldera: [
     ['turbines', -11,0,5, 1,3,0], ['gallery', 8,3.6,-10, -2,2,1],
     ['ravine', -22.5,0,-21, 0,2.7,-21], ['boiler', 13,0,21.2, 6.5,2.45,22.23],

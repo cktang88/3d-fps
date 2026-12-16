@@ -1,5 +1,6 @@
-// node tools/qa/spawn_sightlines.mjs [grid spacing in metres] [jitter subdivisions] [map ID]
-// Scan both teams' spawn pads from every navigable floor, including ramps and balconies.
+// node tools/qa/spawn_sightlines.mjs [grid spacing in metres] [jitter subdivisions] [map ID] [--ffa]
+// Scan team pads from every navigable floor, including ramps and balconies.
+// Add --ffa to scan the surrounding field for the free-for-all pads as well.
 import assert from 'node:assert/strict';
 import { floodFillPruneNavMesh, getNavMeshPositionsAndIndices } from '@recast-navigation/core';
 import { Vector3 } from 'three';
@@ -10,7 +11,7 @@ const step = Number(process.argv[2] ?? 1);
 const divisions = Number(process.argv[3] ?? 2);
 assert(step >= 0.1 && step <= 2 && Number.isInteger(divisions) && divisions > 0 && divisions % 2 === 0);
 const id = process.argv[4] ?? 'depot';
-const cutoff = { depot: 55, caldera: 42, saffron: 42, tideway: 41 }[id];
+const cutoff = { depot: 55, caldera: 42, saffron: 42, tideway: 41, orchard: 33, keel: 45 }[id];
 assert(Number.isFinite(cutoff), 'Unknown map ' + id);
 const { physics, level, nav } = await loadMap(id);
 if (!level.isDepot) {
@@ -106,6 +107,9 @@ function checkPair(name, a, b) {
     console.error(name + ' ' + first);
   }
 }
+for (const [i, west] of teams[0].entries()) {
+  for (const [j, east] of teams[1].entries()) checkPair(`West[${i}] ↔ East[${j}]`, west, east);
+}
 for (const [i, points] of ffa.entries()) {
   for (let j = 0; j < i; j++) checkPair(`FFA[${i}] ↔ FFA[${j}]`, points, ffa[j]);
   for (const team of [0, 1]) {
@@ -118,9 +122,12 @@ for (const [i, points] of ffa.entries()) {
     }
   }
 }
-console.log(`120 FFA pairs, ${mixed} eligible fallback pairs. ${pairChecks} jitter combinations in both directions, ${exposed} exposed pad pairs.`);
+console.log(`64 team pairs, 120 FFA pairs, ${mixed} eligible fallback pairs. ${pairChecks} jitter combinations in both directions, ${exposed} exposed pad pairs.`);
 
-for (const team of [0, 1]) for (const [index, pads] of teams[team].entries()) {
+const strips = [['West', teams[0]], ['East', teams[1]]];
+if (process.argv.includes('--ffa')) strips.push(['FFA', ffa]);
+const total = strips.reduce((n, [, pads]) => n + pads.length, 0);
+for (const [label, stripPads] of strips) for (const [index, pads] of stripPads.entries()) {
   const results = new Map();
   for (const pad of pads) {
     for (const source of points.values()) {
@@ -129,7 +136,7 @@ for (const team of [0, 1]) for (const [index, pads] of teams[team].entries()) {
       checks++;
       const stance = visible(source, pad);
       if (!stance) continue;
-      const strip = level.isDepot && (team ? source.x >= 51.5 : source.x <= -50);
+      const strip = level.isDepot && (pad.x > 0 ? source.x >= 51.5 : source.x <= -50);
       const side = source.y > 0.8 ? 'raised' : strip ? 'strip' : 'field';
       const key = side + ' ' + stance;
       const entry = results.get(key) ?? { n: 0, max: 0 };
@@ -141,8 +148,8 @@ for (const team of [0, 1]) for (const [index, pads] of teams[team].entries()) {
   if (!results.size) continue;
   failures++;
   for (const [key, { n, max, source, pad }] of results) {
-    console.error(`${team ? 'East' : 'West'}[${index}] ${key} ×${n}, up to ${Math.sqrt(max).toFixed(1)} m from (${fmt(source)}) into (${fmt(pad)})`);
+    console.error(`${label}[${index}] ${key} ×${n}, up to ${Math.sqrt(max).toFixed(1)} m from (${fmt(source)}) into (${fmt(pad)})`);
   }
 }
-console.log(`${id} · ${16 - failures}/16 pads clear beyond ${cutoff} m. ${checks} position pairs, ${offsets.length ** 2} offsets per pad, standing/crouched/prone.`);
+console.log(`${id} · ${total - failures}/${total} pads clear beyond ${cutoff} m. ${checks} position pairs, ${offsets.length ** 2} offsets per pad, standing/crouched/prone.`);
 if (failures || exposed) process.exitCode = 1;

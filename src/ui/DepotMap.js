@@ -2,6 +2,8 @@ import './depot-map.css';
 import { MAPS } from '../world/Maps.js';
 
 const plans = {
+  orchard: new URL('../../docs/maps/orchard.svg', import.meta.url).href,
+  keel: new URL('../../docs/maps/keel.svg', import.meta.url).href,
   caldera: new URL('../../docs/maps/caldera.svg', import.meta.url).href,
   saffron: new URL('../../docs/maps/saffron.svg', import.meta.url).href,
   tideway: new URL('../../docs/maps/tideway.svg', import.meta.url).href,

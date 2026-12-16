@@ -29,7 +29,7 @@ for (const [mapId, map] of Object.entries(MAPS)) test(map.name + ' home selectio
   const menu = Object.assign(Object.create(Menu.prototype), { game, s: structuredClone(DEFAULT_SETTINGS) });
   const html = menu.homeHtml();
   assert.equal(html.match(/aria-current="page"/g)?.length, 1);
-  assert.equal(html.match(/<a class="location"/g)?.length, 4);
+  assert.equal(html.match(/<a class="location"/g)?.length, Object.keys(MAPS).length);
   assert(html.includes(map.description));
   assert(html.split('aria-current="page"')[1].split('</a>')[0].includes(map.name));
   const preview = await readFile(new URL('../../public/assets/maps/' + mapId + '.webp', import.meta.url));

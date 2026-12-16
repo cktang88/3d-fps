@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { MAPS } from './Maps.js';
 import { build as caldera } from './maps/caldera.js';
 import { build as saffron } from './maps/saffron.js';
+import { build as keel } from './maps/keel.js';
+import { build as orchard } from './maps/orchard.js';
 import { build as tideway } from './maps/tideway.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { simplifiedGeometry, triCount } from '../render/Lod.js';
@@ -19,7 +21,7 @@ import { DEG } from '../core/MathUtil.js';
 import { Materials, DECAL_ATLAS } from './Materials.js';
 import { orientHDR, clampedHDR, installAtmosphere, buildLightShafts, buildDust } from './LevelEnv.js';
 
-const builders = { caldera, saffron, tideway };
+const builders = { caldera, saffron, tideway, orchard, keel };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
 
@@ -689,7 +691,7 @@ export class Level {
     this.mats.applyUnify(paint, { grime: 0.5, wet: 1, puddle: 1, rmin: 0.3, sat: 0.9, contact: 0, streaks: 0 });
 
     if (!this.isDepot) {
-      this.bounds = 44;
+      this.bounds = this.mapId === 'keel' ? 46 : 44;
       builders[this.mapId](this);
       this.finalize();
       return;

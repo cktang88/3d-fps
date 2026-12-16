@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1200" width="1536" height="1200" font-family="DejaVu Sans, sans-serif" role="img" aria-labelledby="title desc">
 <title id="title">Tideway · Ironline</title>
-<desc id="desc">North faces up. Colored routes connect opposing starts. Elevated routes have diagonal hatching. Gold marks the control zone.</desc>
+<desc id="desc">North faces up. Colored routes connect opposing starts. Elevated routes have diagonal hatching. Gold circles mark potential control sites.</desc>
 <defs>
 <pattern id="grid" x="0" y="16" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M0 64V0H64" fill="none" stroke="#a9d2e8" opacity=".18"/></pattern>
 <pattern id="upper" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M0 10L10 0" stroke="#bbe3f5" stroke-width="2" opacity=".32"/></pattern>
@@ -16,7 +16,9 @@
 <g transform="translate(1056 272) rotate(90.0)">
 <path d="M-12 8.0h24M-12 24.0h24M-12 40.0h24M-12 56.0h24M-12 72.0h24M-12 88.0h24M-12 104.0h24M-12 120.0h24" fill="none" stroke="#b5d8e5" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<circle cx="768" cy="592" r="96" fill="#ffd46e" fill-opacity=".07" stroke="#ffd46e" stroke-width="3" stroke-dasharray="9 6"/>
+<circle cx="768" cy="592" r="96" fill="none" stroke="#ffd46e" stroke-opacity=".72" stroke-width="3" stroke-dasharray="9 6"/>
+<circle cx="768" cy="368" r="64" fill="none" stroke="#ffd46e" stroke-opacity=".72" stroke-width="3" stroke-dasharray="9 6"/>
+<circle cx="768" cy="880" r="72" fill="none" stroke="#ffd46e" stroke-opacity=".72" stroke-width="3" stroke-dasharray="9 6"/>
 <path d="M768,208 768,235.8 768,270.5 768,272 768,273.6 768,308.2 768,368 770.5,424 773.8,495 774.4,508.8 772.8,529.1 768,592 754.8,647 748.3,673.6 748,675.2 731.9,742 731,745.6 726.4,764.8 713.6,800 710.4,812.8 710.4,822.4 710.4,851.2 710.4,864 716.8,867.2 734.6,871.6 768,880" fill="none" stroke="#eff5f4" stroke-width="4" stroke-dasharray="9 5"/>
 <path d="M144,217.6 230.4,255.7 252.8,265.6 262.6,291.2 278.4,332.8 307.2,336 309.4,334.9 332.2,323.2 416,280.2 432,272 486.4,272 619.7,272 624,272 680.8,281.8 727.2,289.8 768,296.8 771,296.3 809.7,289.6 912,272 928,272 1049.6,272 1104,272 1120,280.2 1203.8,323.2 1225.6,334.4 1228.8,336 1254.4,336 1266.2,307.2 1283.2,265.6 1306.1,255.5 1392,217.6" fill="none" stroke="#0c171e" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M144,217.6 230.4,255.7 252.8,265.6 262.6,291.2 278.4,332.8 307.2,336 309.4,334.9 332.2,323.2 416,280.2 432,272 486.4,272 619.7,272 624,272 680.8,281.8 727.2,289.8 768,296.8 771,296.3 809.7,289.6 912,272 928,272 1049.6,272 1104,272 1120,280.2 1203.8,323.2 1225.6,334.4 1228.8,336 1254.4,336 1266.2,307.2 1283.2,265.6 1306.1,255.5 1392,217.6" fill="none" stroke="#65e9dc" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>

@@ -1,22 +1,23 @@
 import { MAPS } from '../../src/world/Maps.js';
 
-// Fixed projection also used by the in-game map overlay. North is negative Z.
-const scale = 16;
-const x = p => +(768 + scale * p.x).toFixed(1);
-const y = p => +(592 + scale * p.z).toFixed(1);
-const points = path => 'M' + path.map(p => x(p) + ',' + y(p)).join(' ');
 const ink = '#0c171e', white = '#eff5f4', muted = '#acc2cc';
 const colors = ['#65e9dc', '#b9adff', '#ffd171', '#ff8b92'];
 
-export function drawPlan(game, triangles, lanes, crossover) {
-  const { name, district, color } = MAPS[game.mapId];
+export function drawPlan(game, triangles, lanes, crossover, sites) {
+  // Same projection as the in-game overlay, with a four-metre grid
+  // anchored at the origin. North is negative Z.
+  const { name, district, color, planScale: scale = 16 } = MAPS[game.mapId];
+  const x = p => +(768 + scale * p.x).toFixed(1);
+  const y = p => +(592 + scale * p.z).toFixed(1);
+  const points = path => 'M' + path.map(p => x(p) + ',' + y(p)).join(' ');
+  const grid = 4 * scale;
   const { spawns, footSurfaces } = game.level;
   const lines = [
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1200" width="1536" height="1200" font-family="DejaVu Sans, sans-serif" role="img" aria-labelledby="title desc">',
     '<title id="title">' + name + ' · Ironline</title>',
-    '<desc id="desc">North faces up. Colored routes connect opposing starts. Elevated routes have diagonal hatching. Gold marks the control zone.</desc>',
+    '<desc id="desc">North faces up. Colored routes connect opposing starts. Elevated routes have diagonal hatching. Gold circles mark potential control sites.</desc>',
     '<defs>',
-    '<pattern id="grid" x="0" y="16" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M0 64V0H64" fill="none" stroke="#a9d2e8" opacity=".18"/></pattern>',
+    `<pattern id="grid" x="${768 % grid}" y="${592 % grid}" width="${grid}" height="${grid}" patternUnits="userSpaceOnUse"><path d="M0 ${grid}V0H${grid}" fill="none" stroke="#a9d2e8" opacity=".18"/></pattern>`,
     '<pattern id="upper" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M0 10L10 0" stroke="#bbe3f5" stroke-width="2" opacity=".32"/></pattern>',
     '</defs>',
   ];
@@ -45,12 +46,14 @@ export function drawPlan(game, triangles, lanes, crossover) {
   path(elevated, 'url(#upper)');
   add('<rect x="64" y="80" width="1408" height="1024" fill="url(#grid)" stroke="#46616e"/>');
   for (const s of footSurfaces) {
-    const rungs = Array.from({ length: 8 }, (_, i) => `M-12 ${(s.run * (i + 0.5) * 2).toFixed(1)}h24`).join('');
+    const rungs = Array.from({ length: 8 }, (_, i) => `M-12 ${(s.run * (i + 0.5) * scale / 8).toFixed(1)}h24`).join('');
     add(`<g transform="translate(${x(s)} ${y(s)}) rotate(${(-Math.atan2(s.dx, s.dz) * 180 / Math.PI).toFixed(1)})">`);
     path(rungs, 'none', '#b5d8e5', 2.5);
     add('</g>');
   }
-  add('<circle cx="768" cy="592" r="96" fill="#ffd46e" fill-opacity=".07" stroke="#ffd46e" stroke-width="3" stroke-dasharray="9 6"/>');
+  for (const { center, radius } of sites) {
+    add(`<circle cx="${x(center)}" cy="${y(center)}" r="${radius * scale}" fill="none" stroke="#ffd46e" stroke-opacity=".72" stroke-width="3" stroke-dasharray="9 6"/>`);
+  }
   add(`<path d="${points(crossover)}" fill="none" stroke="${white}" stroke-width="4" stroke-dasharray="9 5"/>`);
   for (const [i, lane] of lanes.entries()) {
     const d = points(lane.path);
@@ -64,7 +67,7 @@ export function drawPlan(game, triangles, lanes, crossover) {
     for (const { pos } of spawns[side]) circle(x(pos), y(pos), 8, color);
   }
 
-  // Header and legend stay outside the 88 × 64 m drawing area.
+  // Header and legend stay outside the drawing area.
   path('M64 22v38', 'none', color, 6);
   label(82, 53, name.toUpperCase(), 36);
   label(316, 50, district.toUpperCase(), 19, muted, 500);
@@ -80,7 +83,7 @@ export function drawPlan(game, triangles, lanes, crossover) {
   path('M1028 30h26v26h-26Z', '#517588');
   path('M1028 30h26v26h-26Z', 'url(#upper)');
   label(1066, 50, 'Raised', 18);
-  path('M1200 48v8h160v-8M1280 56v-6', 'none', white, 2);
+  path(`M${1280 - scale * 5} 48v8h${scale * 10}v-8M1280 56v-6`, 'none', white, 2);
   label(1280, 40, '10 m', 17, white, 600, 'middle');
   path('M1416 58l12 -34 12 34 -12 -7Z', color);
   label(1450, 49, 'N', 21);

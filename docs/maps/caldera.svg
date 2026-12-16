@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1200" width="1536" height="1200" font-family="DejaVu Sans, sans-serif" role="img" aria-labelledby="title desc">
 <title id="title">Caldera · Ironline</title>
-<desc id="desc">North faces up. Colored routes connect opposing starts. Elevated routes have diagonal hatching. Gold marks the control zone.</desc>
+<desc id="desc">North faces up. Colored routes connect opposing starts. Elevated routes have diagonal hatching. Gold circles mark potential control sites.</desc>
 <defs>
 <pattern id="grid" x="0" y="16" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M0 64V0H64" fill="none" stroke="#a9d2e8" opacity=".18"/></pattern>
 <pattern id="upper" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M0 10L10 0" stroke="#bbe3f5" stroke-width="2" opacity=".32"/></pattern>
@@ -16,7 +16,9 @@
 <g transform="translate(1088 432) rotate(90.0)">
 <path d="M-12 8.0h24M-12 24.0h24M-12 40.0h24M-12 56.0h24M-12 72.0h24M-12 88.0h24M-12 104.0h24M-12 120.0h24" fill="none" stroke="#b5d8e5" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<circle cx="768" cy="592" r="96" fill="#ffd46e" fill-opacity=".07" stroke="#ffd46e" stroke-width="3" stroke-dasharray="9 6"/>
+<circle cx="768" cy="592" r="96" fill="none" stroke="#ffd46e" stroke-opacity=".72" stroke-width="3" stroke-dasharray="9 6"/>
+<circle cx="768" cy="256" r="72" fill="none" stroke="#ffd46e" stroke-opacity=".72" stroke-width="3" stroke-dasharray="9 6"/>
+<circle cx="768" cy="912" r="72" fill="none" stroke="#ffd46e" stroke-opacity=".72" stroke-width="3" stroke-dasharray="9 6"/>
 <path d="M768,256 768,283.2 768,289.6 768,355.2 768,368 768,380.8 768,445.7 768,542.5 768,592 768,643.2 768,745.8 768,816 768,823.4 768,843.5 768,912" fill="none" stroke="#eff5f4" stroke-width="4" stroke-dasharray="9 5"/>
 <path d="M118.4,263.2 198.4,265.6 220.8,262.4 275.2,214.4 291.2,211.2 304,214.4 400,256 463.4,246 466.5,245.5 562.2,230.4 643.2,217.6 700.8,217.6 768,256 838.4,237.2 944.5,208.9 1008,192 1068.8,188.8 1136,256 1235.2,214.4 1248,211.2 1264,214.4 1318.4,265.6 1344.6,265 1417.6,263.2" fill="none" stroke="#0c171e" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M118.4,263.2 198.4,265.6 220.8,262.4 275.2,214.4 291.2,211.2 304,214.4 400,256 463.4,246 466.5,245.5 562.2,230.4 643.2,217.6 700.8,217.6 768,256 838.4,237.2 944.5,208.9 1008,192 1068.8,188.8 1136,256 1235.2,214.4 1248,211.2 1264,214.4 1318.4,265.6 1344.6,265 1417.6,263.2" fill="none" stroke="#65e9dc" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>

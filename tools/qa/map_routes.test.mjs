@@ -1,5 +1,6 @@
 // Generate plans and check playability with node tools/qa/map_routes.test.mjs --write [mapId].
 // Normal test runs also check for stale navigation, visibility and diagram files.
+// Add --all-starts to replay the player controller from every home pad to every rotating site.
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -7,6 +8,7 @@ import { Vector3 } from 'three';
 import { floodFillPruneNavMesh, getNavMeshPositionsAndIndices } from '@recast-navigation/core';
 import { G, groups } from '../../src/core/Physics.js';
 import { Match } from '../../src/game/Match.js';
+import { rotationSites, selectSite } from '../../src/game/Rotation.js';
 import { MOVE, Player } from '../../src/game/Player.js';
 import { consolidateStaticShadows } from '../../src/render/Lod.js';
 import { PVS_GRID, pvsTargets } from '../../src/render/Pvs.js';
@@ -32,6 +34,16 @@ const maps = {
     ['Quayside', [-24, -15], [-12, -14], [0, -14], [12, -14], [24, -15]],
     ['Concourse', [-16, 0], [-10, 0], [0, 0], [10, 0], [16, 0]],
     ['Tram lane', [-23, 18], [-10, 18], [0, 18], [10, 18], [23, 18]],
+  ] },
+  orchard: { halfWidth: 33, halfDepth: 23, crossover: [[0, -13, 3], [0, 0], [0, 15]], lanes: [
+    ['Cellar loft', [-21, -13], [0, -13, 3], [21, -13]],
+    ['Wine court', [-15, 1], [0, 0], [15, 1]],
+    ['Vine arbour', [-18, 15], [0, 15], [18, 15]],
+  ] },
+  keel: { halfWidth: 45, halfDepth: 34, crossover: [[0, -30], [0, -21], [0, -10], [0, 0], [0, 12], [0, 22], [0, 30]], lanes: [
+    ['Ice ridge', [-24, -21], [-9, -21, 3.4], [0, -21, 3.4], [9, -21, 3.4], [24, -21]],
+    ['Rib yard', [-23, -8], [-10, -6], [0, 0], [9, 6], [24, 8]],
+    ['Machine hall', [-24, 22], [-12, 22], [0, 22], [12, 22], [24, 22]],
   ] },
 };
 
@@ -230,8 +242,68 @@ async function checkAssets({ nav, level, mapId }) {
   assert(pvs.cellRow.every(i => Number.isInteger(i) && i >= -1 && i < rows));
 }
 
+// Check every home pad reaches every site, including those on a different
+// storey from the main route at that x,z. Walk the preferred approach from
+// both teams and check the actual player's feet end on the scoring floor.
+function rotationChecks(t, game, sites) {
+  const { nav: { query }, level: { spawns } } = game;
+  const state = new Match(game).beginControl(true);
+  assert.deepEqual(state.sites, sites);
+  assert.equal(sites.length, 3);
+  let walks = 0;
+  for (const [index, { name, center }] of sites.entries()) {
+    selectSite(state, index, spawns);
+    for (const team of [0, 1]) {
+      for (const [i, pad] of spawns[team].entries()) {
+        const path = route(query, [pad.pos, center]);
+        if (!allStarts && pad !== state.preferred[team][0]) continue;
+        walk(game, name + ' from ' + team + '/' + i, path);
+        const p = game.player.position;
+        assert(state.contains(p), name + ' finished outside ring at ' + fmt(p));
+        walks++;
+      }
+    }
+  }
+  assert.equal(walks, (allStarts ? 16 : 2) * sites.length);
+  t.diagnostic(walks + ' player walks to ' + sites.length + ' scoring areas');
+}
+
+// Probe an exposed map boundary from an elevated approach, holding jump to
+// include auto-mantle. A successful landing must also let the player leave.
+function jumpAtBoundary(game, start, takeoff, edge) {
+  const player = game.player ??= new Player(game);
+  const sign = Math.sign(edge);
+  for (const sprintDoubleTap of [false, true]) {
+    player.spawn(start, sign > 0 ? Math.PI : 0);
+    let jumped = false;
+    for (let i = 0; i < 125; i++) {
+      const jumpPressed = !jumped && i >= 12 && player.position.z * sign >= takeoff * sign;
+      jumped ||= jumpPressed;
+      player.update(1 / 60, { moveX: 0, moveY: i >= 8 ? 1 : 0, sprint: true,
+        sprintPressed: i === 8, sprintDoubleTap, jumpPressed, jumpHeld: jumped });
+      game.physics.step(1 / 60);
+      assert(player.position.z * sign < Math.abs(edge) && player.position.y > -0.1,
+        'Escaped map at ' + fmt(player.position));
+    }
+    assert(jumped, 'Did not reach the edge from ' + fmt(start));
+    player.yaw += Math.PI;
+    for (let i = 0; i < 60; i++) {
+      player.update(1 / 60, { moveX: 0, moveY: 1 });
+      game.physics.step(1 / 60);
+    }
+    assert(player.grounded && player.position.z * sign < takeoff * sign,
+      'Trapped beside perimeter at ' + fmt(player.position));
+  }
+}
+
 const write = process.argv.includes('--write');
-const only = process.argv.find(key => Object.hasOwn(maps, key));
+const allStarts = process.argv.includes('--all-starts');
+const only = process.argv.find(key => key === 'depot' || Object.hasOwn(maps, key));
+if (!only || only === 'depot') test('depot rotating objectives from both teams', async t => {
+  const game = await loadMap('depot');
+  t.after(() => game.physics.world.free());
+  rotationChecks(t, game, rotationSites('depot'));
+});
 for (const [id, map] of Object.entries(maps)) {
   if (only && only !== id) continue;
   test(id + ' routes, spawns and overhead plan', async t => {
@@ -243,7 +315,8 @@ for (const [id, map] of Object.entries(maps)) {
     // on this test copy AFTER comparing the shipped binary.
     const control = new Match(game).beginControl();
     const center = control.center;
-    assert(center.equals(new Vector3()) && control.radius === 6, 'Control geometry differs from map overlay');
+    const sites = rotationSites(id);
+    assert(center.equals(sites[0].center), 'Control geometry differs from map overlay');
     floodFillPruneNavMesh(nav.navMesh, [nearest(query, center).nearestRef]);
     const [vertices, indices] = getNavMeshPositionsAndIndices(nav.navMesh, 0xffff);
     const triangles = [];
@@ -264,6 +337,7 @@ for (const [id, map] of Object.entries(maps)) {
       return { name, path, reverse, mid, metres };
     });
     await t.test('spawn clearance, coverage and routes to every lane', () => spawnChecks(game, triangles, map.halfWidth, lanes));
+    await t.test('rotating objectives from both teams', t => rotationChecks(t, game, sites));
     await t.test('full standing footprint and every staircase', t => {
       floorCoverage(t, game, map);
       for (const s of level.footSurfaces.filter(s => s.steps)) {
@@ -289,26 +363,49 @@ for (const [id, map] of Object.entries(maps)) {
       t.diagnostic(level.doors.length + ' doorways crossed both ways, ' + level.patrolPoints.length + ' patrol positions');
     });
     if (id === 'tideway') await t.test('a sprint jump from the promenade cannot escape onto the sea', () => {
+      jumpAtBoundary(game, new Vector3(-1.65, 3.055, -18), -22.3, -25.85);
+    });
+    if (id === 'orchard') await t.test('sprint jumps cannot mantle over the southern vineyard wall', () => {
+      jumpAtBoundary(game, new Vector3(8, 0.045, 19), 21, 23);
+      jumpAtBoundary(game, new Vector3(3, 0.695, 20), 21, 23);
+    });
+    if (id === 'keel') await t.test('chained jumps off the ice ridge stay inside the shipyard', () => {
       const player = game.player ??= new Player(game);
-      for (const sprintDoubleTap of [false, true]) {
-        player.spawn(new Vector3(-1.65, 3.055, -18), 0);
-        let jumped = false;
-        for (let i = 0; i < 125; i++) {
-          const jumpPressed = !jumped && player.position.z <= -22.3;
-          jumped ||= jumpPressed;
+      for (const side of [-1, 1]) {
+        player.spawn(new Vector3(side * 10, 3.45, -20), -side * 0.24);
+        let jumps = 0, launch = 0;
+        for (let i = 0; i < 240; i++) {
+          const z = player.position.z;
+          const jumpPressed = jumps === 0 && z <= -22.5 ||
+            jumps === 1 && player.grounded && i > launch + 7 && z < -29;
+          if (jumpPressed) { jumps++; launch = i; }
+          if (jumps === 1 && z < -27.4) player.yaw = 0;
           player.update(1 / 60, { moveX: 0, moveY: i >= 8 ? 1 : 0, sprint: true,
-            sprintPressed: i === 8, sprintDoubleTap, jumpPressed, jumpHeld: jumped });
+            sprintPressed: i === 8, sprintDoubleTap: true, jumpPressed, jumpHeld: jumps > 0 });
           game.physics.step(1 / 60);
-          assert(player.position.z > -25.85, 'Off the quay at ' + fmt(player.position));
+          assert(player.position.z > -33.56 && player.position.y > -0.1,
+            'Escaped over the ice at ' + fmt(player.position));
         }
-        assert(jumped, 'Did not reach the edge of the deck');
-        player.yaw = Math.PI;
-        for (let i = 0; i < 60; i++) {
-          player.update(1 / 60, { moveX: 0, moveY: 1 });
-          game.physics.step(1 / 60);
-        }
-        assert(player.grounded && player.position.z > -22, 'Trapped beside the seawall at ' + fmt(player.position));
+        assert(jumps, 'Failed to reach the end of the ridge');
       }
+    });
+    if (id === 'keel') await t.test('west machinery cannot be used to jump over the crew berths', () => {
+      const player = game.player ??= new Player(game);
+      player.spawn(new Vector3(-20, 0.055, 16), Math.PI / 2);
+      // Chain a jump from the machinery onto the berth divider, then try
+      // to mantle over the perimeter wall from the roof above the spawns.
+      let machinery = 0, roof = 0;
+      for (let i = 0; i < 340; i++) {
+        if (player.grounded && player.position.y >= 2.5) machinery ||= i + 8;
+        if (player.grounded && player.position.y >= 4.8 && player.position.x < -36) roof ||= i + 24;
+        const jumpPressed = i === 15 || i === machinery || i === roof;
+        player.update(1 / 60, { moveX: 0, moveY: i >= 8 ? 1 : 0, sprint: true,
+          sprintPressed: i === 8, sprintDoubleTap: true, jumpPressed, jumpHeld: i >= 15 });
+        game.physics.step(1 / 60);
+        assert(player.position.x > -44.48, 'Escaped western edge at ' + fmt(player.position));
+      }
+      assert(machinery, 'Failed to reach the machinery');
+      assert(!roof, 'Jumped onto the crew berth roof over the spawn pads');
     });
     for (const lane of lanes) await t.test(lane.name + ' player crossing in both directions', () => {
       walk(game, lane.name, lane.path);
@@ -323,7 +420,7 @@ for (const [id, map] of Object.entries(maps)) {
       walk(game, 'south to north', route(query, stops.reverse()));
     });
     const file = new URL('../../docs/maps/' + id + '.svg', import.meta.url);
-    const plan = drawPlan(game, triangles, lanes, crossover);
+    const plan = drawPlan(game, triangles, lanes, crossover, sites);
     if (write) await writeFile(file, plan);
     else assert(plan === await readFile(file, 'utf8'), 'Run node tools/qa/map_routes.test.mjs --write ' + id);
   });

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1200" width="1536" height="1200" font-family="DejaVu Sans, sans-serif" role="img" aria-labelledby="title desc">
 <title id="title">Saffron · Ironline</title>
-<desc id="desc">North faces up. Colored routes connect opposing starts. Elevated routes have diagonal hatching. Gold marks the control zone.</desc>
+<desc id="desc">North faces up. Colored routes connect opposing starts. Elevated routes have diagonal hatching. Gold circles mark potential control sites.</desc>
 <defs>
 <pattern id="grid" x="0" y="16" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M0 64V0H64" fill="none" stroke="#a9d2e8" opacity=".18"/></pattern>
 <pattern id="upper" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M0 10L10 0" stroke="#bbe3f5" stroke-width="2" opacity=".32"/></pattern>
@@ -19,7 +19,9 @@
 <g transform="translate(768 370.2) rotate(-180.0)">
 <path d="M-12 5.6h24M-12 16.9h24M-12 28.2h24M-12 39.5h24M-12 50.8h24M-12 62.0h24M-12 73.3h24M-12 84.6h24" fill="none" stroke="#b5d8e5" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<circle cx="768" cy="592" r="96" fill="#ffd46e" fill-opacity=".07" stroke="#ffd46e" stroke-width="3" stroke-dasharray="9 6"/>
+<circle cx="768" cy="592" r="96" fill="none" stroke="#ffd46e" stroke-opacity=".72" stroke-width="3" stroke-dasharray="9 6"/>
+<circle cx="768" cy="240" r="38.4" fill="none" stroke="#ffd46e" stroke-opacity=".72" stroke-width="3" stroke-dasharray="9 6"/>
+<circle cx="768" cy="928" r="72" fill="none" stroke="#ffd46e" stroke-opacity=".72" stroke-width="3" stroke-dasharray="9 6"/>
 <path d="M768,240 768,256 768,273.6 768,369.5 768,382.4 723.2,390.4 720,396.8 720,476.8 723.2,486.4 736,514.3 758.4,563.2 768,592 768,647.5 768,678.4 768,710.4 768,716.8 768,848 768,928" fill="none" stroke="#eff5f4" stroke-width="4" stroke-dasharray="9 5"/>
 <path d="M144,272 192,265.6 227.2,265.6 245.4,294.4 265.6,326.4 297.6,323.2 357.1,281.4 372.9,270.3 416,240 477.4,243.7 500.6,245.1 607.4,251.6 722.6,258.6 732.8,259.2 745.6,256 768,240 790.4,224 803.2,220.8 832,222.5 1033.6,234.8 1034.7,234.8 1120,240 1163,270.2 1171.3,276.1 1238.4,323.2 1270.4,326.4 1285,305 1312,265.6 1347.2,265.6 1392,272" fill="none" stroke="#0c171e" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M144,272 192,265.6 227.2,265.6 245.4,294.4 265.6,326.4 297.6,323.2 357.1,281.4 372.9,270.3 416,240 477.4,243.7 500.6,245.1 607.4,251.6 722.6,258.6 732.8,259.2 745.6,256 768,240 790.4,224 803.2,220.8 832,222.5 1033.6,234.8 1034.7,234.8 1120,240 1163,270.2 1171.3,276.1 1238.4,323.2 1270.4,326.4 1285,305 1312,265.6 1347.2,265.6 1392,272" fill="none" stroke="#65e9dc" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
