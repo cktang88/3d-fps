@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ageSign, signPanel } from './Signage.js';
 import { Materials } from '../Materials.js';
 import { DetailLayer } from '../DetailLayer.js';
 import { bellTower, carvedArch, counter, fanlight, fountain, fronds, produce, shrub, town, vine, lanternCage, water } from './SaffronDetail.js';
@@ -20,6 +21,14 @@ function textiles(level) {
     c.fillStyle = col;
     c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.fill();
   }
+  function star(x,y,r,col) {
+    c.fillStyle=col; c.beginPath();
+    for(let k=0;k<16;k++) {
+      const a=k*PI/8, radius=k%2?r*.56:r;
+      c.lineTo(x+Math.cos(a)*radius,y+Math.sin(a)*radius);
+    }
+    c.closePath(); c.fill();
+  }
   for (let n = 0; n < 4; n++) {
     const x = n * 256, hue = [wine, sea, ochre, ink][n];
     rect(x, 0, 256, 512, hue);
@@ -31,10 +40,16 @@ function textiles(level) {
       }
       for (let k = 0; k < 18; k++) jewel(x + 128 + sign * 108, 52 + k * 24, 6, ivory);
     }
-    for (const y of [112, 256, 400]) {
-      jewel(x + 128, y, 85, ivory); jewel(x + 128, y, 79, ink);
-      jewel(x + 128, y, 62, ochre); jewel(x + 128, y, 46, n === 1 ? wine : sea);
-      jewel(x + 128, y, 24, ivory); jewel(x + 128, y, 13, ink);
+    const centers=[[114,256,398],[108,256,404],[76,165,255,345,436],[112,256,400]][n];
+    for(const y of centers) {
+      const motif=n===0 || n===1 && y===256?star:jewel;
+      const r=n===2?45:n===1 && y!==256?45:84;
+      motif(x+128,y,r,ivory); motif(x+128,y,r*.92,ink);
+      motif(x+128,y,r*.74,ochre); motif(x+128,y,r*.55,n===1?wine:sea);
+      jewel(x+128,y,r*.28,ivory); jewel(x+128,y,r*.15,ink);
+      if(n===2) for(const s of sides) {
+        jewel(x+128+s*61,y,18,wine); jewel(x+128+s*61,y,9,ivory);
+      }
     }
     rect(x, 512, 256, 256, hue);
     for (let k = 0; k < 4; k++) rect(x + 64 * k + 4, 512, 22, 256, ivory);
@@ -60,12 +75,49 @@ function textiles(level) {
       rect(x+i*4,0,1,766,i%2?'#ffffe818':'#30151814');
       if (i%8===0) rect(x+i*4,513,2,243,'#36160035');
     }
-    const u = n % 2 * 512, y = 768 + Math.floor(n / 2) * 128;
-    rect(u, y, 512, 128, ivory); rect(u + 6, y + 6, 500, 116, ink); rect(u + 10, y + 10, 492, 108, hue);
-    c.fillStyle = n === 2 ? ink : ivory;
-    c.font = 'bold 65px Georgia, serif'; c.textAlign = 'center';
-    c.fillText(['MERCATO', 'CISTERNA', 'AGRUMI', 'SETERIA'][n], u + 256, y + 85, 442);
-    for (const side of sides) jewel(u + 256 + side * 225, y + 64, 13, n === 2 ? ink : ivory);
+    // Sun bleaching, thread wear and a different medallion on each loom.
+    const bleach=c.createLinearGradient(0,0,0,768);
+    bleach.addColorStop(0,'#15141845'); bleach.addColorStop(.72,'#e9c89736');
+    bleach.addColorStop(.98,'#e6d2a54b'); bleach.addColorStop(1,'#512b173a');
+    rect(x,0,256,768,bleach);
+    ageSign(c,x,0,256,768,443+n,'fabric');
+
+    const u=n%2*512, y=768+Math.floor(n/2)*128;
+    const color=[wine,sea,'#f5c978',ink][n], paint=n===2?ink:'#fff3cf';
+    c.save(); c.translate(u,y);
+    rect(0,0,512,128,'#4e3829'); rect(5,5,502,118,paint);
+    rect(8,8,496,112,color); rect(17,15,478,98,paint); rect(18,16,476,96,color);
+    for(const side of sides) {
+      c.save(); c.translate(256+side*204,64);
+      if(n===2) {
+        // Glazed citrus rounds with individually painted pips and two leaves.
+        c.fillStyle='#405337';
+        for(const s of sides) {
+          c.beginPath(); c.ellipse(10*s,-24,14,5,-s*.48,0,PI*2); c.fill();
+        }
+        c.fillStyle=ivory; c.beginPath(); c.arc(0,6,24,0,PI*2); c.fill();
+        c.strokeStyle='#9d4a1a'; c.lineWidth=2; c.stroke();
+        c.fillStyle='#d5671b';
+        for(let i=0;i<8;i++) {
+          c.beginPath(); c.moveTo(0,6);
+          c.arc(0,6,20,i*PI/4+.07,(i+1)*PI/4-.07); c.fill();
+        }
+      } else {
+        // Eight-point enamel rosettes repeat the motifs of the tile bands.
+        star(0,0,27,paint); star(0,0,23,color); star(0,0,17,paint);
+        jewel(0,0,11,n===1?ink:ochre);
+      }
+      c.restore();
+    }
+    c.font='bold 67px Georgia, serif'; c.textAlign='center';
+    const title=['MERCATO','CISTERNA','AGRUMI','SETERIA'][n];
+    c.fillStyle='#30170d98'; c.fillText(title,257,82,336);
+    c.fillStyle=paint; c.fillText(title,256,80,336);
+    c.font='bold 16px Georgia, serif';
+    c.fillText(['FRUTTA E VERDURA','RISERVA D’ACQUA','LIMONI   •   ARANCE','SETA E TESSUTI'][n],256,103,254);
+    for(const dx of [85,357]) rect(dx,96,70,1.5,paint);
+    ageSign(c,0,0,512,128,405+n);
+    c.restore();
   }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -76,7 +128,7 @@ function textiles(level) {
     const [u, t, width, height] = kind === 'board' ? [(n % 2) * 512, 768 + Math.floor(n / 2) * 128, 512, 128]
       : kind === 'rug' ? [n * 256, 0, 256, 512] : [n * 256, 512, 256, 256];
     const cols = kind === 'rug' ? 9 : kind === 'shade' ? h<0.36 ? 36 : 9 : 1;
-    const g = new THREE.PlaneGeometry(w, h, cols, kind === 'shade' && h>0.36 ? 6 : 1);
+    const g = kind==='board' ? signPanel(w,h) : new THREE.PlaneGeometry(w,h,cols,kind==='shade' && h>0.36 ? 6 : 1);
     const { uv, position } = g.attributes;
     for (let i = 0; i < uv.count; i++) {
       const a = uv.getX(i), b = uv.getY(i);

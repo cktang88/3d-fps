@@ -1,5 +1,6 @@
 // Orchard • slate towers and a working vineyard on a hillside.
 import * as THREE from 'three';
+import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer } from '../DetailLayer.js';
 import {
@@ -103,31 +104,79 @@ function plaques(l) {
   const cv=document.createElement('canvas');
   cv.width=512; cv.height=1280;
   const ctx=cv.getContext('2d');
-  const names=['←  CELLAR','CELLAR  →','←  VINES','VINES  →','ORCHARD','CAVE  •  1896','RÉSERVE','O','CUVÉE  •  12','DÉGUSTATION'];
+  const names=['CELLAR','CELLAR','VINES','VINES','ORCHARD','CAVE  •  1896','RÉSERVE','O','CUVÉE  •  12','DÉGUSTATION'];
+  const gold='#cb9f60', cream='#f6e8be', ink='#432722';
+  const letters=(label,x,y,size,w,color,style='bold')=>{
+    ctx.fillStyle=color; ctx.textAlign='center'; ctx.font=style+' '+size+'px Georgia, serif';
+    ctx.fillText(label,x,y,w);
+  };
+  const grapes=(x,y,r,color)=>{
+    ctx.fillStyle=color;
+    for(let j=0;j<3;j++) for(let i=0;i<3-j;i++) {
+      ctx.beginPath(); ctx.arc(x+(i-1+j/2)*r*2.25,y+r*2*j,r,0,Math.PI*2); ctx.fill();
+    }
+    for(const side of [-1,1]) {
+      ctx.beginPath(); ctx.ellipse(x+side*r*1.7,y-r*1.96,r*1.92,r*.79,side*.41,0,Math.PI*2); ctx.fill();
+    }
+  };
   names.forEach((label,i)=>{
     ctx.save(); ctx.translate(0,128*i);
-    ctx.fillStyle=i<2?'#1f513d':'#75223c'; ctx.fillRect(0,0,512,128);
-    ctx.strokeStyle='#edc070'; ctx.lineWidth=4; ctx.strokeRect(9,9,494,110);
-    ctx.fillStyle='#ffeba8'; ctx.textAlign='center'; ctx.font='bold 72px serif';
-    if (i===7) {
-      // The bottle stamp is wrapped around each shoulder.
-      ctx.fillStyle='#f2debc'; ctx.fillRect(0,0,512,128);
-      ctx.fillStyle='#703324'; ctx.fillRect(0,0,512,10); ctx.fillRect(0,115,512,13);
-      ctx.font='bold 34px serif';
-      ctx.fillText('O R C H A R D',256,45,410);
-      ctx.beginPath(); ctx.ellipse(256,72,108,27,0,0,P*2); ctx.fill();
-      ctx.fillStyle='#edc070'; ctx.font='italic 28px serif'; ctx.fillText('1896',256,83);
-      ctx.fillStyle='#343d27'; ctx.font='26px serif'; ctx.fillText('ESTATE  •  RESERVE',256,114,408);
-    } else ctx.fillText(label,256,88,444);
+    if (i===6 || i===7) {
+      // Use both halves of each small label cell for different bottlings.
+      // The barrel cards sit on wood. Only the bottle stamps wrap around glass.
+      for(let lot=0;lot<2;lot++) {
+        ctx.save(); ctx.translate(lot*256,0);
+        const stamp=lot?'#355441':'#773a2a';
+        ctx.fillStyle=lot?'#d1b785':'#e7d9b6'; ctx.fillRect(0,0,256,128);
+        ctx.strokeStyle=stamp; ctx.lineWidth=2; ctx.strokeRect(9,8,238,111);
+        if(i===7) {
+          letters('O R C H A R D',128,36,25,212,ink);
+          grapes(128,58,5,stamp);
+          letters(lot?'BLANC':'RÉSERVE',128,98,20,183,stamp);
+          letters('Domaine fondé en 1896',128,113,13,199,ink,'italic');
+        } else {
+          letters('O R C H A R D',128,31,18,207,ink);
+          letters(label,128,77,48,214,stamp);
+          letters(lot?'2019    •    LOT  21':'2017    •    LOT  08',128,105,20,207,ink);
+        }
+        ageSign(ctx,0,0,256,128,717+4*i+lot,i===7?'paper':'wood');
+        ctx.restore();
+      }
+      ctx.restore(); return;
+    }
+    ctx.fillStyle=i<2?'#2b5545':'#742d38'; ctx.fillRect(0,0,512,128);
+    ctx.strokeStyle=gold; ctx.lineWidth=2.6; ctx.strokeRect(13,13,486,102);
+    ctx.lineWidth=0.85; ctx.strokeRect(18,18,476,92);
+    const center=i<4 ? (i%2 ? 212 : 300) : 256;
+    if(i<4) {
+      // Draw the arrow explicitly so the direction and stroke survive
+      // font substitution. The longer tail points towards the caption.
+      ctx.save(); ctx.translate(i%2?438:74,64); ctx.scale(i%2?1:-1,1);
+      ctx.fillStyle=cream; ctx.beginPath(); ctx.moveTo(-42,-5);
+      for(const [u,v] of [[11,-5],[0,-28],[42,0],[0,28],[11,5],[-42,5]]) ctx.lineTo(u,v);
+      ctx.fill(); ctx.restore();
+    }
+    const wide=i===9, size=wide?63:73, width=i<4?325:i===4?352:440;
+    letters(label,center+1,82,size,width,'#291914');
+    letters(label,center,80,size,width,cream);
+    if(i===4) for(const x of [54,458]) grapes(x,54,6,gold);
+    const subtitle = i<2?'C H A I S':i<4?'V I G N E S':i===4?'É T A B L I   E N   1 8 9 6':
+      i===9?'V I N S   D U   D O M A I N E':'O R C H A R D';
+    letters(subtitle,center,102,16,328,'#e0be85');
+    ageSign(ctx,0,0,512,128,287+i,'wood');
     ctx.restore();
   });
-  const map=new THREE.CanvasTexture(cv);
-  map.colorSpace=THREE.SRGBColorSpace; map.anisotropy=4;
-  const mat=new THREE.MeshBasicMaterial({map}); mat.name='estate';
+  const mat=signMaterial(cv,'estate',0.18,0.76);
   return (id,x,y,z,r=0,w=2,h=w/4)=>{
-    const g=id===7 ? new THREE.CylinderGeometry(.066,.066,.121,9,1,true,-1.35,2.7) : new THREE.PlaneGeometry(w,h);
+    const small=id===7 || id===6;
+    const centerZ=id===6 ? z-Math.cos(r)*0.492 : z;
+    const lot=Number(Math.sin(x*7.15+centerZ*2.63)>0);
+    const g=id===7 ? new THREE.CylinderGeometry(.066,.066,.121,9,1,true,-1.35,2.7) : signPanel(w,h);
     const uv=g.attributes.uv;
-    for(let i=0;i<uv.count;i++)uv.setY(i,1-(id+0.99-0.98*uv.getY(i))/names.length);
+    for(let i=0;i<uv.count;i++) {
+      const u=uv.getX(i);
+      uv.setXY(i,small?(lot+0.01+u*0.98)/2:u,1-(id+0.99-0.98*uv.getY(i))/names.length);
+    }
     l.mesh(mat,g.rotateY(r).translate(x,y,z),trim);
   };
 }
@@ -483,7 +532,8 @@ export function build(l) {
   low(4,5,2.8,1.9,0.45,'brick');
   l.game.physics.addStaticBox(v(4,0.98,5),v(0.66,0.48,0.66),null,{surface:'wood'});
   c('planks',v(4,0.45,5),v(4,1.45,5),0.81,24);
-  for(const y of [0.54,1.28]) c(metal,v(4,y,5),v(4,y+0.084,5),0.84,24);
+  // Keep the flats between vertices clear of the outer stave corners at r=.835.
+  for(const y of [0.54,1.28]) c(metal,v(4,y,5),v(4,y+0.084,5),0.843,48);
   c(metal,v(4,1.42,5),v(4,3.47,5),0.14,12);
   // One continuous helical thread above the basket.
   const thread=Array.from({length:157},(_,j)=>v(4+.163*Math.sin(j*P/6),1.59+j*.0104,5+.163*Math.cos(j*P/6)));
