@@ -1,3 +1,4 @@
+import { loadMapTextures } from './maps/MapTextures.js';
 import { ageSign } from './maps/Signage.js';
 import { matchConditions } from './Conditions.js';
 import { dressDepot } from './DepotDetail.js';
@@ -582,9 +583,7 @@ export class Level {
 
   // ---------------------------------------------------------------- props
   async loadProps(assets) {
-    const valley = this.mapId === 'orchard' ? assets.texture('textures/Orchard/valley.webp',true,false) : null;
-    const branches = this.mapId === 'orchard' ? assets.texture('textures/Orchard/branches.webp',true,false) : null;
-    const enamel = this.mapId === 'tideway' ? assets.texture('textures/BlueMetalPlate/packed.webp', false) : null;
+    const textures = loadMapTextures(this, assets);
     this.props = {};
     await Promise.all(Object.entries(PROPS).map(async ([k, [path, o = {}]]) => {
       if (o.alias) return;
@@ -623,9 +622,7 @@ export class Level {
       this.props[k] = { parts, bb, size: bb.getSize(new THREE.Vector3()), center: bb.getCenter(new THREE.Vector3()), noShadow: !!o.noShadow };
       this.propInst[k] = [];
     }));
-    this.enamelScan = await enamel;
-    this.branchAtlas = await branches;
-    this.valleyAtlas = await valley;
+    await textures;
     // Aliases share geometry + materials (no second download) but get their own batch/flags.
     for (const [k, [, o = {}]] of Object.entries(PROPS)) {
       const src = o.alias && this.props[o.alias];
