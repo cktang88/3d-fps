@@ -1145,6 +1145,10 @@ export class Bot {
     if (sign > 0 && ahead > 0.7) {
       for (const b of this.game.bots) {
         if (b === this || !b.alive || !b.agent || !b.moveTarget || b.moveTarget.y >= s.y + s.rise / 2) continue;
+        // Local movement and waiting can leave a previous downstairs
+        // destination on the bot even though it is no longer descending.
+        if (b.goal === 'engage' || b.holdUntil > this.game.time
+          || (b.goal === 'patrol' && b.watch?.until > this.game.time)) continue;
         const bx = b.position.x - q.x, bz = b.position.z - q.z;
         const along = bx * s.dx + bz * s.dz;
         if (along > 1.1 || along < -ahead - 0.7 || Math.abs(bx * s.dz - bz * s.dx) > 1.25

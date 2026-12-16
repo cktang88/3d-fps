@@ -124,6 +124,34 @@ function run(hz, scenario) {
   console.log(label, 'passed');
 }
 
+// A peer can retain a downstairs destination while moving locally or
+// holding a position. Only an active descent should reserve the open lane.
+{
+  const local = [];
+  const upper = { alive: true, agent: {}, position: point(0, 4, 0), moveTarget: point(0, 0, -5) };
+  const lower = {
+    position: point(0, 3.3, -1.2), moveTarget: point(0, 4, 1), agent: {},
+    game: { time: 1, bots: [upper], nav: {
+      narrowStairAt: () => ({ x: 0, y: 0, z: -5, dx: 0, dz: 1, rise: 4 }),
+      steerLocally: agent => local.push(agent),
+    } },
+  };
+  const approach = () => Bot.prototype._stairAvoidance.call(lower, { alive: true, position: point(0.45, 4, 0) });
+  upper.goal = 'engage';
+  approach();
+  upper.goal = 'control';
+  upper.holdUntil = 2;
+  approach();
+  upper.holdUntil = 0;
+  upper.goal = 'patrol';
+  upper.watch = { until: 2 };
+  approach();
+  assert.equal(local.length, 0, 'stale destination reserved the landing');
+  upper.watch = null;
+  approach();
+  assert.deepEqual(local, [lower.agent, upper.agent]);
+}
+
 const random = Math.random;
 try {
   for (const hz of [30, 60, 120]) {
