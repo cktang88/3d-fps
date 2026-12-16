@@ -13,6 +13,8 @@ In the pre-round [map picker](layouts/picker.webp), choose **Layouts** to compar
 
 White shows floors reachable from the opening objective. Each map has a 10 m scale bar. Upper and lower floors share one projection, so a bridge can look like a junction. The linked plans show tested connections, including the stairs between levels.
 
+[See the same turns before and after the architectural repairs](JOINS.md).
+
 ## What the shape changes
 
 | Map | Where the routes diverge | Shared start | Farther along |

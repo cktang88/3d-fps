@@ -1,6 +1,6 @@
 # Keel · Arctic salvage yard
 
-[Player-height comparisons and prompts](KEEL_PHOTO.md) · [Independent review](PHOTO_REVIEW.md#keel)
+[Iceway before and after](JOINS.md#keel) · [Player-height comparisons and prompts](KEEL_PHOTO.md) · [Independent review](PHOTO_REVIEW.md#keel)
 
 [Compare the updated environment with the earlier build](SURFACES.md#keel).
 
