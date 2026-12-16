@@ -642,6 +642,7 @@ export function build(level) {
 
   // Streetcar exchange. A pair of stopped trams split the platform into
   // shorter crossings. Gantries span the tracks and support the overhead line.
+  const wipers = [];
   slab(0, 25.82, 82, 0.36, 6.35, 'concreteWall');
   edge(navy, 0, 1.52, 25.6, 82, 1.17, 0.1);
   edge(pink, 0, 2.14, 25.6, 82, 0.07, 0.1);
@@ -681,8 +682,7 @@ export function build(level) {
         edge(dark,end+0.127*k,0.83,z+t*0.93,0.042,0.282,0.58);
         edge(pink,end+0.125*k,2.98,z+t*1.242,0.075,0.166,0.163);
         const u=end+0.122*k;
-        beam(silver,V(u,1.32,z+0.32*t),V(u,1.94,z+0.7*t),0.036,0.038,trim);
-        beam(dark,V(u,1.68,z+0.57*t),V(u,2.43,z+0.98*t),0.057,0.058,trim);
+        wipers.push({ x:u, y:1.34, z:z+0.32*t, side:t });
         edge(silver,u,1.34,z+0.32*t,0.093,0.084,0.12);
       }
       sign('03', end + k * 0.065, 2.96, z, 2.18, 0.52, k * halfPi);
@@ -741,10 +741,6 @@ export function build(level) {
   }
   // Sea and city silhouettes use the same finishes as the playable pier.
   // Keep scenery beyond the glass free of collision and shadow submissions.
-  const sea = enamel('harbour', 0x17445e, 0.6, 0.26);
-  sea.normalMap = level.mats.get('ground').normalMap;
-  sea.normalScale.set(0.3, 0.12);
-  box(sea, 0, -1.3, -99, 290, 0.6, 146, { ...trim, uv: 6 });
   const hull = (finish, x, z, bottom, top, width, depth, scale) => {
     const g = new THREE.CylinderGeometry(1, scale, top - bottom, 24);
     g.scale(width / 2, 1, depth / 2).translate(x, (top + bottom) / 2, z);
@@ -823,5 +819,5 @@ export function build(level) {
     }
   }
   sign.finish();
-  tidewayDetail(level, benches);
+  tidewayDetail(level, benches, wipers);
 }

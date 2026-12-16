@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DetailLayer } from '../DetailLayer.js';
+import { DetailLayer, combineDetail, detailMaterial } from '../DetailLayer.js';
+import { fanBank } from '../FanBank.js';
 import { stationPaperwork } from './TidewayPrint.js';
 
 const silver = 0xb3c7cd, steel = 0x556a74, black = 0x111e29, ink = 0x08121c;
@@ -8,16 +9,36 @@ const cream = 0xf3e8cb, brass = 0xe4ac55, hot = 0xffefd0, blue = 0x176080;
 const orange = 0xf97628, mint = 0x88ffff;
 const sides = [-1, 1], halfPi = Math.PI / 2;
 const face = side => side > 0 ? 0 : Math.PI;
+const parkAngle = 0.544, stroke = 0.712, bladeStart = 0.427, bladeEnd = 1.267;
+
+// Keep the stationary beaded rain outside the actual sweep. Cut the arc
+// once in panel space so the drizzle shares the existing print atlas.
+function sweptGlass(w,h,side) {
+  const panel = new THREE.Shape();
+  panel.moveTo(-w/2,-h/2).lineTo(w/2,-h/2).lineTo(w/2,h/2).lineTo(-w/2,h/2).closePath();
+  const arc = new THREE.Path();
+  for (let i=0;i<22;i++) {
+    const r = i<=10 ? bladeStart : bladeEnd;
+    const angle = parkAngle - stroke*(i<=10 ? i : 21-i)/10;
+    const x = side*(0.595-0.32-r*Math.sin(angle)), y = 1.34-1.955+r*Math.cos(angle);
+    if (!i) arc.moveTo(x,y); else arc.lineTo(x,y);
+  }
+  panel.holes.push(arc);
+  const g = new THREE.ShapeGeometry(panel);
+  const { position,uv } = g.attributes;
+  for (let i=0;i<uv.count;i++) uv.setXY(i,0.5+position.getX(i)/w,0.5+position.getY(i)/h);
+  return g;
+}
 
 // Keep paper and stains on a single blended draw. The little sheets have
 // actual bends so the fold moves against the surface at grazing angles.
 function stationInserts(level) {
   const { sheet, cells } = stationPaperwork();
   const pieces = [];
-  const put = (id, x, y, z, w, h, yaw = 0, { pitch = 0, roll = 0, curl = 0, mirror = false, crop } = {}) => {
+  const put = (id, x, y, z, w, h, yaw = 0, { pitch = 0, roll = 0, curl = 0, mirror = false, crop, wipe } = {}) => {
     const [u, v, a, b] = cells[id];
     const [left, top, width, height] = crop || [0, 0, 1, 1];
-    const g = new THREE.PlaneGeometry(w, h, curl ? 6 : 1);
+    const g = wipe ? sweptGlass(w,h,wipe) : new THREE.PlaneGeometry(w, h, curl ? 6 : 1);
     const { position, uv } = g.attributes;
     for (let i = 0; i < uv.count; i++) {
       const t = uv.getX(i);
@@ -121,7 +142,7 @@ function tram(d, put, cx) {
     }
     d.box(pane+s*0.002,1.414,z,0.002,0.034,2.23,0x324b5b,'light');
     for (const k of sides) put('drizzle', end + s*0.075, 1.955, z + k*0.595, 1.136, 1.32,
-      s*halfPi, { mirror: k > 0 });
+      s*halfPi, { mirror: k > 0, wipe: k*s });
     // A numbered panel bridges the gap between the grille and wiper sill.
     d.box(end+s*0.019, 1.076, z, 0.102, 0.191, 0.462, steel, 'metal');
     put(number, end+s*0.074, 1.076, z, 0.38, 0.163, s*halfPi);
@@ -381,6 +402,105 @@ function cafe(d, put) {
   put('flysheets',-4.628,2.126,6.255,0.632,0.948,halfPi);
 }
 
+// Keep one surface draw. Only the strip between quay and hull needs metre
+// spacing, so the outermost row and columns stretch to the old sea bounds.
+function harbour(level) {
+  const water = new THREE.PlaneGeometry(96,14,96,14).rotateX(-halfPi).translate(0,0,-33);
+  const { position, normal, uv } = water.attributes;
+  const waves = new Float32Array(position.count*4);
+  const anchors = [];
+  for (let i=0; i<position.count; i++) {
+    let x = position.getX(i), z = position.getZ(i);
+    if (Math.abs(x)===48) x = Math.sign(x)*145;
+    if (z===-40) z = -172;
+    if (z===-30 && (Math.abs(x)===7 || Math.abs(x)===19)) anchors.push(i);
+    position.setXYZ(i,x,-1,z);
+    uv.setXY(i,x/6,-z/6);
+    // Precompute the two crossing wave trains, including their slopes.
+    const a = 0.8*x + 0.6*z, b = 0.44*x - 1.28*z;
+    waves[4*i] = Math.sin(a); waves[4*i+1] = Math.cos(a);
+    waves[4*i+2] = Math.sin(b); waves[4*i+3] = Math.cos(b);
+  }
+  position.setUsage(THREE.DynamicDrawUsage);
+  normal.setUsage(THREE.DynamicDrawUsage);
+  water.computeBoundingBox();
+  water.boundingBox.expandByScalar(0.25);
+  water.computeBoundingSphere();
+  water.boundingSphere.radius += 0.25;
+  const sea = new THREE.Mesh(water, new THREE.MeshStandardMaterial({
+    name:'harbour', color:0x17445e, metalness:0.6, roughness:0.22,
+    normalMap:level.mats.get('ground').normalMap, normalScale:new THREE.Vector2(0.3,0.12),
+  }));
+  sea.name = 'tideway-water';
+  sea.receiveShadow = true;
+  // The sea's enclosing sphere spans the entire terminal. Test the thin
+  // surface envelope instead, including the highest crest, for every view.
+  const bounds = new THREE.Box3();
+  sea.intersectsFrustum = view => view.intersectsBox(bounds.copy(water.boundingBox).applyMatrix4(sea.matrixWorld));
+  // The ferry's portholes aren't in the sky probe. Reflect the nearest
+  // lamp at its actual height and hull offset, without another camera.
+  // Keep the prop dirt shader off the open water.
+  sea.material.userData.noUnify = true;
+  sea.material.customProgramCacheKey = () => 'tideway-portholes';
+  sea.material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+      #include <emissivemap_fragment>
+      vec3 surface = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
+      vec3 bounce = transformDirectionByInverseViewMatrix(reflect(-vViewPosition, normal), viewMatrix);
+      vec2 hit = surface.xz + bounce.xz * ((2.09 - surface.y) / max(0.08, bounce.y));
+      float lampX = 2.2 * clamp(floor(hit.x / 2.2 + 0.5), -9.0, 9.0);
+      float lampZ = -39.0 + 6.37 * sqrt(1.0 - lampX * lampX / (25.5 * 25.5));
+      vec2 delta = (hit - vec2(lampX, lampZ)) * vec2(3.2, 1.6);
+      float glint = exp2(-dot(delta, delta)) * smoothstep(0.08, 0.23, bounce.y);
+      totalEmissiveRadiance += vec3(1.15, 0.66, 0.31) * glint;
+    `);
+  };
+
+  // Yellow special marks sit off the pier. A rubber rubbing strake runs
+  // around the float below the spar and its crossed daymark.
+  const d = new DetailLayer(level);
+  const yellow = 0xffbc18;
+  turn(d,0,0,0,[[0.19,-0.56],[0.56,-0.17],[0.585,0.27],[0.518,0.39],
+    [0.246,0.49],[0.123,0.77],[0.099,1.59],[0,1.59]],yellow,'paint');
+  turn(d,0,0,0,[[0.58,0.15],[0.609,0.17],[0.609,0.24],[0.58,0.26]],black,'paint');
+  turn(d,0,0,0,[[0.13,1.16],[0.126,1.31]],0xffe891,'paint');
+  for (const k of sides) d.box(0,1.79,0,0.092,0.696,0.085,yellow,'paint',0,0,0,k*Math.PI/4);
+  const marks = new THREE.InstancedMesh(combineDetail(d.batches.get('paint'),'paint'),
+    detailMaterial(level,'paint'),anchors.length);
+  marks.name = 'tideway-buoys';
+  marks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  marks.receiveShadow = true;
+  const up = new THREE.Vector3(0,1,0), slope = new THREE.Vector3(), buoy = new THREE.Object3D();
+  const update = (time, wind) => {
+    // Deep-water dispersion, omega² = g |k|. Gusts raise the shorter chop.
+    const chop = 0.038 + 0.009*(wind?.x ?? 0);
+    const s = 0.112*Math.sin(3.132*time), c = 0.112*Math.cos(3.132*time);
+    const u = chop*Math.sin(3.644*time), v = chop*Math.cos(3.644*time);
+    for (let i=0, j=0; i<position.count; i++, j+=4) {
+      const a = waves[j], b = waves[j+1], e = waves[j+2], f = waves[j+3];
+      position.setY(i,-1 + a*c - b*s + e*v - f*u);
+      const dx = b*c + a*s, dz = f*v + e*u;
+      normal.setXYZ(i,-0.8*dx-0.44*dz,1,-0.6*dx+1.28*dz);
+    }
+    position.needsUpdate = normal.needsUpdate = true;
+    for (let i=0;i<anchors.length;i++) {
+      buoy.position.fromBufferAttribute(position,anchors[i]);
+      slope.fromBufferAttribute(normal,anchors[i]).normalize();
+      buoy.quaternion.setFromUnitVectors(up,slope);
+      buoy.updateMatrix();
+      marks.setMatrixAt(i,buoy.matrix);
+    }
+    marks.instanceMatrix.needsUpdate = true;
+  };
+  update(0);
+  marks.computeBoundingSphere();
+  marks.boundingSphere.radius += 0.8;
+  const group = new THREE.Group();
+  group.name = 'tideway-harbour';
+  group.add(sea,marks);
+  level.addMotion(group,update);
+}
+
 // Davits, rescue boats and boarding fenders sit outside the windbreak.
 // The flattened hull and canopy share a keel axis but taper independently.
 function pier(d) {
@@ -435,19 +555,22 @@ function pier(d) {
 
 // Rounded extractor cassette, curved grille and pitched impeller vanes.
 // A single repeated assembly spans the upper panels of each ticket hall.
-function extractor(d,x,y,z,s) {
+function extractor(d,mounts,x,y,z,s) {
   d.box(x,y,z,0.22,1.21,2.88,steel,'metal',0.109);
   d.box(x+0.1*s,y,z,0.069,1.063,2.714,ink,'paint',0.03);
   const u = x+0.141*s;
   for(const k of sides) {
     const v = z+0.66*k;
-    for(let i=0; i<7; i++) {
-      const a = i * 2*Math.PI/7;
-      const geom = new THREE.BoxGeometry(0.058,0.344,0.138);
-      geom.rotateY(-0.42).translate(0,0.228,0).rotateX(a);
-      d.add(geom.translate(u,y,v),silver,'metal');
-    }
+    mounts.push(new THREE.Matrix4().makeRotationY(s*halfPi).setPosition(u+0.037*s,y,v));
     d.rod([u,y,v],[u+s*0.092,y,v],0.111,steel,'metal',12,0.086);
+    // The grille is fixed to the hub cap and the four mounting lugs.
+    // Its back edge clears the rotating vanes by more than a centimetre.
+    for (let i=0;i<4;i++) {
+      const a = (i+0.5)*halfPi, dy = Math.cos(a), dz = Math.sin(a);
+      d.box(u+0.096*s,y+dy*0.217,v+dz*0.217,0.019,0.434,0.022,steel,'metal',0,0,a);
+      d.rod([u-0.018*s,y+dy*0.433,v+dz*0.433],[u+0.096*s,y+dy*0.433,v+dz*0.433],
+        0.027,silver,'metal',6);
+    }
     for (const r of [0.21,0.332,0.433]) {
       // The inner bands are stamped steel. Only the thick outside lip
       // stands clear of the housing and needs a full turned profile.
@@ -667,7 +790,52 @@ function ticketMachine(d, put, s, z) {
   }
 }
 
-function terminal(d, put) {
+// Both clock pointers and intermittent wiper arms rotate in a vertical plane.
+// The same stepped strip works at both scales, one instance per pivot.
+function rotatingArms(level,wipers,hands) {
+  const d = new DetailLayer(level);
+  d.box(0,0.315,0,0.038,0.68,0.042,0xffffff);
+  d.box(0,(bladeStart+bladeEnd)/2,0,0.055,bladeEnd-bladeStart,0.063,0xabb5bf);
+  const g = combineDetail(d.batches.get('paint'),'paint');
+  const arms = new THREE.InstancedMesh(g,detailMaterial(level,'paint'),wipers.length+hands.length);
+  arms.name = 'tideway-wipers-and-clocks';
+  arms.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const color = new THREE.Color();
+  for (let i=0;i<arms.count;i++) arms.setColorAt(i,color.setHex(i<wipers.length?0x516270:0xff341a));
+  const pivot = new THREE.Object3D();
+  const update = time => {
+    const wet = (level.conditions?.weather ?? 'rain') === 'rain';
+    pivot.scale.setScalar(1);
+    for (let i=0;i<wipers.length;i++) {
+      const w = wipers[i];
+      // Opposed arms sweep together. Stop short of the centre mullion and
+      // park at the outer corners for the dwell and during dry weather.
+      const phase = (time + (w.x<0 ? 0.86 : 0)) % 2.9;
+      const sweep = wet && phase<1.72 ? 0.5-0.5*Math.cos(phase*Math.PI/0.86) : 0;
+      pivot.position.copy(w);
+      pivot.rotation.x = w.side*(parkAngle-stroke*sweep);
+      pivot.updateMatrix();
+      arms.setMatrixAt(i,pivot.matrix);
+    }
+    const second = Math.floor(time)+THREE.MathUtils.smoothstep(time%1,0.92,1);
+    pivot.scale.setScalar(0.406);
+    for (let i=0;i<hands.length;i++) {
+      const hand = hands[i];
+      pivot.position.copy(hand);
+      pivot.rotation.x = -hand.side*second*Math.PI/30;
+      pivot.updateMatrix();
+      arms.setMatrixAt(wipers.length+i,pivot.matrix);
+    }
+    arms.instanceMatrix.needsUpdate = true;
+  };
+  update(0);
+  arms.computeBoundingSphere();
+  arms.boundingSphere.radius += 1;
+  level.addMotion(arms,update);
+}
+
+function terminal(d, put, wipers) {
+  const mounts = [], hands = [];
   for (const s of sides) {
     for (const k of sides) ticketMachine(d, put, s, k*3.47);
     // Fluted kick panels and return strips around the staggered gates.
@@ -699,7 +867,7 @@ function terminal(d, put) {
     // The lateral entrances have distinct overhead plant rooms.
     for(const mid of [0,-15.45,15.45]) {
       const x = s*32.624;
-      extractor(d,x,4.487,mid,-s);
+      extractor(d,mounts,x,4.487,mid,-s);
       for(const k of sides) {
         d.pipe([[x,4.521,mid+1.4*k],[x,4.53,mid+2.04*k],[x,4.48,mid+2.44*k],
           [x,3.78,mid+2.44*k]],0.148,silver,'metal',9,10);
@@ -733,19 +901,23 @@ function terminal(d, put) {
         d.rod([ux+k*0.034,y,0],[ux+k*0.034,y+Math.cos(a)*r,-k*Math.sin(a)*r],0.031,black,'paint',6);
       }
       d.rod([ux,y,0],[ux+0.084*k,y,0],0.054,orange,'paint',10);
+      hands.push({ x:ux+0.078*k, y, z:0, side:k });
     }
   }
+  fanBank(d.level,'tideway-extractors',mounts,7,0.393,63);
+  rotatingArms(d.level,wipers,hands);
 }
 
-export function tidewayDetail(level, benches) {
+export function tidewayDetail(level, benches, wipers) {
   const d = new DetailLayer(level);
   const put = stationInserts(level);
   for(const s of sides) tram(d, put, 12.6*s);
   cafe(d, put);
   waitingAreas(d, put, benches);
+  harbour(level);
   pier(d);
   concourse(d);
-  terminal(d, put);
+  terminal(d, put, wipers);
   d.finish();
   put.finish();
 }
