@@ -87,6 +87,7 @@ export function combineDetail(parts, kind) {
   base = offset = 0;
   for (const { geometry: g, tint, index: range } of parts) {
     const { position: p, normal: n, color: col } = g.attributes;
+    const localUV = g.userData.detailUV && g.attributes.uv;
     for (let j = 0; j < range.count; j++) {
       const axis = charts ? charts[Math.floor(offset / 3)] : 0;
       index[offset++] = ids[axis * vertices + base + (g.index ? g.index.getX(j) : j)] - 1;
@@ -103,8 +104,8 @@ export function combineDetail(parts, kind) {
         color.setXYZ(v, tint.r * (col ? col.getX(j) : 1),
           tint.g * (col ? col.getY(j) : 1), tint.b * (col ? col.getZ(j) : 1));
         if (tile) {
-          uv[2*v] = (axis === 2 ? z : x) / tile;
-          uv[2*v+1] = (axis === 1 ? z : y) / tile;
+          uv[2*v] = localUV ? localUV.getX(j) : (axis === 2 ? z : x) / tile;
+          uv[2*v+1] = localUV ? localUV.getY(j) : (axis === 1 ? z : y) / tile;
         }
       }
     }

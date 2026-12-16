@@ -265,6 +265,7 @@ export function build(l) {
   glass.name='shutter';
   const pane=new THREE.MeshStandardMaterial({color:0x354552,roughness:.225,metalness:.67});
   pane.name='mat';
+  pane.envMapIntensity=1.6;
   let seed=338390679; // Estate layout seed after the legacy canvas atlas.
   const rand = () => (seed=seed*16807%2147483647)/2147483647;
   const leaf=foliage(l,detail), sign=plaques(l);
@@ -285,6 +286,7 @@ export function build(l) {
     l.mats.applyUnify(mat,{wet:0.1,grime:0.27,sat:1,contact:0.71,streaks:0.23});
   }
   masonry(l);
+  l.mats.get('planks').color.setHex(0xf7dfbe);
   flagWind(l,l.mats.get('burgundy'));
   flagWind(l,l.mats.get('brass'));
   function low(x,z,w,d,h,m='concreteDirty') {
@@ -601,6 +603,7 @@ export function build(l) {
     barrel(s*9.37,s*0.5);
     low(18*s,9.5,6,1.22,3.92,'plaster');
     window(18*s,1.91,10.12);
+    flowerBox(detail,18*s,1.91,10.12,0);
     arch(12.25*s,9.5);
     low(6.72*s,9.5,6.18,1.15,2.3,'brick');
     for(const t of S) cypress(6.72*s+t*1.74,9.5,4.66,2.35);
@@ -707,7 +710,7 @@ export function build(l) {
   arch(0,8.32);
   cellar(detail);
   galleryFloor(detail);
-  valley(detail);
+  valley(l);
   patina(l,detail,leaf);
   detail.finish();
   l.patrolPoints.push(v(0,0,0),v(0,0,15),v(0,3,-13));

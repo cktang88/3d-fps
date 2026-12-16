@@ -114,3 +114,22 @@ test('plain boxes keep independent transforms, standard winding and normals with
   assert.deepEqual(second.index.array, expected.index.array);
   assert.equal(second.attributes.uv, undefined);
 });
+
+test('authored UVs preserve plank grain without changing neighbouring projected parts', () => {
+  const group = new THREE.Group();
+  const d = new DetailLayer({ group, mats:{get:()=>({}),applyUnify(){}} });
+  const plank = new THREE.PlaneGeometry(4,1);
+  const authored = plank.attributes.uv;
+  for (let i=0;i<authored.count;i++) authored.setXY(i, .15*authored.getY(i), 2*authored.getX(i));
+  plank.userData.detailUV = true;
+  d.add(plank.rotateX(-Math.PI/2),0xffffff,'wood');
+  d.add(new THREE.PlaneGeometry(2,2).translate(7,3,0),0xffffff,'wood');
+  d.finish();
+  assert.equal(group.children.length,1);
+  const {position,uv} = group.children[0].geometry.attributes;
+  for(let i=0;i<position.count;i++) {
+    const x=position.getX(i), y=position.getY(i), z=position.getZ(i);
+    assert.ok(Math.abs(uv.getX(i)-(x>4 ? x/1.72 : .15*(.5-z)))<1e-5);
+    assert.ok(Math.abs(uv.getY(i)-(x>4 ? y/1.72 : 1+x*.5))<1e-5);
+  }
+});

@@ -1,6 +1,6 @@
 # Orchard photographic targets
 
-The three WebPs linked here are **AI-generated art direction references**. Each used a single eye-height game frame as input. The game renders the estate in 3D. Only the transparent botanical texture sheet ships with it.
+The four full-scene WebPs linked here are **AI-generated art direction references**. Each used a single eye-height game frame as input. The game renders the estate in 3D. Two separate generated assets ship with the game. The transparent botanical sheet covers bent, swaying shoots. An alpha-tested hillside panorama wraps around the outer edge of the world. Both load only on Orchard.
 
 ## Repeat the comparison
 
@@ -25,6 +25,18 @@ Input `westExit.png`.
 Input `grapevine-a.png` from the map life review.
 
 > Create a new realistic 16:9 location photograph of this exact same vineyard trellis view from a game, retaining the camera, scale of the trellis, background old brick wall, cypress trees, pennants, vines and close up viewpoint. Rebuild every surface as it would look in real life photographed with a sharp full-frame camera on location in southern France. In particular replace the cartoon balls with correctly scaled, small, densely hanging ripe purple wine grapes on branching stems with waxy bloom, subtle translucent red thin edges, color mottling. Replace the flat polygonal leaf cards with the real vine leaves of Vitis vinifera, with thin serrated lobed leaves, subsurface light through veins, varied leaf colors, believable woody canes and tendrils, imperfections, glimpses of sky. Natural material variations, chipped timber, natural shadows and bounce light, not oversaturated. Everything in focus from here to infinity. No humans, no HUD, no text overlays, no weapons. This is the photorealistic art direction reference for this camera.
+
+### [Loft](references/orchard/loft.webp)
+
+Input `loft.png`.
+
+> Photograph of the exact same view as this game screenshot, rebuilt as a real wine estate in southern France in late summer. Keep the 16:9 crop, eye height, camera orientation, paths, openings, scale, perspective and sunlight direction. Upper gallery with weathered wooden floorboards, old slatted painted shutters and flower boxes on the left, stone arches covered in long trailing vines to the right, four wine barrels, and a distant village nestled into terraced hills full of cypress and olive trees. Keep the number of barrels and a completely open path. Realistic field photography, bounced sunlight, rich shadow detail, stone and plaster with chipped edges and water stains, tactile detail throughout, deep focus, no HUD or humans or weapons. Aim for the real world counterpart to the screenshot, suitable as a photorealism target for environment artists.
+
+### [Hillside panorama](../../public/assets/textures/Orchard/valley.webp)
+
+Generated with transparency enabled using the loft target as input.
+
+> Create a wide, seamless 3:1 panoramic cutout environment texture of a DISTANT hillside in the south of France on an absolutely transparent background. It is to match the far background beyond the end of the wood floor of this reference image. ONLY distant terrain, trees, rooftops. No sky, no clouds, no foreground, no arches, no walkway, no barrels. Everything above the irregular serrated silhouette of distant hills is transparent. Realistic wide-angle photograph from the opposite hillside, background mountain ridges layered with forests and rocky outcrops along the top with 10 percent padding. A few tiny scattered clusters of golden ochre historic stone houses with terracotta roofs, one small campanile in the very center, amid sunlit terraced vineyards, cypress groves, fields and olive orchards extending all the way to the bottom edge and across the entire frame. Keep all terrain at least 500 meters away. Soft late summer midday light, natural tonal range, vivid green foliage, sharp realistic detail everywhere. Completely opaque across the lower 60 percent of the entire image. Mountain silhouettes must reach the left and right edges at equal heights. No foreground objects, people, or vehicles. Ultra wide horizontal format.
 
 ### [Botanical sheet](../../public/assets/textures/Orchard/branches.webp)
 

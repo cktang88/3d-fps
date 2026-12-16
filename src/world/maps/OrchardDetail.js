@@ -113,13 +113,19 @@ function oliveWood(d, path, base, end, seed, sides, steps) {
       const root=base>.25 ? .56*Math.exp(-12*t) : 0;
       const r=(end+(base-end)*(1-t))*(1+ripple+root);
       p.setXYZ(k,centre.x+r*(p.getX(k)-centre.x),centre.y+r*(p.getY(k)-centre.y),centre.z+r*(p.getZ(k)-centre.z));
-      const value=.93+1.8*ripple+.17*Math.cos(a*9+seed+2*t);
+      const value=.81+1.68*ripple+.24*Math.cos(a*9+seed+2*t);
       tint.push(value,value,value*.93);
     }
   }
+  // Close the end rings and overlap the daughter branch bases. At
+  // grazing angles an open tube exposes sky through a fork.
+  const index=Array.from(tube.index.array);
+  const top=steps*(sides+1);
+  for(let i=1;i<sides-1;i++) index.push(0,i,i+1,top,top+i+1,top+i);
+  tube.setIndex(index);
   tube.computeVertexNormals();
   tube.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
-  d.add(tube,0x877059,'wood');
+  d.add(tube,0x786a57,'wood');
 }
 
 // Three asymmetric primary limbs carry the crown. The smaller branches
@@ -129,10 +135,11 @@ export function rootstock(d,x,z) {
   oliveWood(d,[[x,.78,z],[x+.11,1.17,z-.04],[x+.008,1.57,z+.044],fork,[x+.16,2.14,z]],.292,.151,x,24,13);
   const elbows=[];
   for(let j=0;j<3;j++){
-    const a=j*2*pi/3, u=Math.sin(a), w=Math.cos(a);
-    const elbow=[x+.09+u*.76,2.62+.23*Math.sin(a+x),z+w*.76];
-    oliveWood(d,[fork,[x+.16+u*.25-w*.075,2.23,z+w*.25+u*.075],
-      [elbow[0]-.12*u,elbow[1]-.28,elbow[2]-.12*w],elbow],.158,.102,j+z,13,8);
+    const a=j*2*pi/3+.31*Math.sin(j*2.73+z), u=Math.sin(a), w=Math.cos(a);
+    const span=.69+.14*Math.cos(a-z);
+    const elbow=[x+.09+u*span,2.69+.22*Math.sin(a+x),z+w*span];
+    oliveWood(d,[fork,[x+.11+u*.19-w*.105,2.22,z+w*.19+u*.105],
+      [elbow[0]-.23*u,elbow[1]-.22,elbow[2]-.23*w],elbow],.158,.102,j+z,13,8);
     elbows.push(elbow);
   }
   for(let i=0;i<6;i++){
@@ -146,12 +153,12 @@ export function oliveBranches(d,elbows,tip,j) {
   const a=elbows[Math.round(j*2.4*3/(2*pi))%3];
   const b=[a[0]*.53+tip.x*.47+.16*Math.sin(j),a[1]*.63+tip.y*.37,a[2]*.63+tip.z*.37];
   const end=[tip.x,tip.y,tip.z];
-  oliveWood(d,[a,b,[tip.x-.11*Math.cos(j),tip.y-.31,tip.z-.15*Math.sin(j)],end],.096,.021,j,7,6);
+  const overlap=[a[0]-.061*(a[0]-tip.x),a[1]-.079,a[2]-.061*(a[2]-tip.z)];
+  oliveWood(d,[overlap,a,b,[tip.x-.11*Math.cos(j),tip.y-.31,tip.z-.15*Math.sin(j)],end],.103,.021,j,9,8);
   for(const s of sides){
     const vx=tip.x+.72*Math.sin(j*2.44)*s, vz=tip.z+.72*Math.cos(j*2.44)*s;
     const joint=[b[0]*.4+vx*.6,tip.y-.49,b[2]*.4+vz*.6];
-    d.rod(b,joint,.044,0x765236,'wood',5,.028);
-    d.rod(joint,[vx,tip.y-.15,vz],.028,0x795131,'wood',5,.011);
+    oliveWood(d,[b,joint,[vx,tip.y-.15,vz]],.043,.009,j+s,5,4);
   }
 }
 
@@ -374,8 +381,16 @@ export function flowerBox(d,x,y,z,rot) {
     const h=-.671+.098*Math.sin(k+2.341*i);
     const g=new THREE.IcosahedronGeometry(.155,0).scale(1,.85,1).rotateY(i*3).translate(...xyz(u,-.771,.305));
     d.add(g,i%2?0x486528:0x60792a,'leaf');
-    const head=new THREE.IcosahedronGeometry(.076+.023*Math.sin(k+i*1.831),0).translate(...xyz(u,h,.398));
-    d.add(head,i%3===0 ? 0xfabf81 : scarlet?0xd62b2e:0xfa7792,'leaf');
+    const bloom=i%3===0 ? 0xffdcaa : scarlet?0xdf2831:0xff6c95;
+    const stem=xyz(u,h,.398);
+    d.rod(xyz(u,-.795,.295),stem,.009,0x5d702b,'leaf',4,.005);
+    // Curved clusters of five little florets above the foliage.
+    for(let j=0;j<5;j++) {
+      const a=2.4*j+i*1.8;
+      const petals=new THREE.OctahedronGeometry(.039+.008*Math.sin(k+j));
+      petals.scale(1,.82,.85).rotateY(a).translate(...xyz(u+.052*Math.sin(a),h+.048*Math.cos(a),.398+.015*j));
+      d.add(petals,new THREE.Color(bloom).multiplyScalar(.6+.15*j),'leaf');
+    }
   }
 }
 
@@ -401,8 +416,29 @@ export function galleryFloor(d) {
   // Individual plank joints and staggered end grain visible on approach.
   for(let j=0;j<24;j++) {
     const z=-16.27+j*.284;
-    d.box(0,3.003,z,21.96,.012,.009,0x462112,'wood');
-    for(let k=-2;k<=1;k++) d.box(k*4.3+1.68*Math.sin(5.1*j),3.004,z+.14,.009,.01,.271,0x402919,'wood');
+    const edges=[-10.98];
+    for(let k=-2;k<=2;k++) edges.push(k*4.3+1.68*Math.sin(5.1*j));
+    edges.push(10.98);
+    for(let k=1;k<edges.length;k++) {
+      const a=edges[k-1], b=edges[k], center=(a+b)/2;
+      const age=.72+.21*Math.sin(k*12.37+j*23.24);
+      const plank=new THREE.PlaneGeometry(b-a-.012,.276,2,2);
+      // Run the long axis of the oak scan down each plank.
+      const tex=plank.attributes.uv;
+      for(let n=0;n<tex.count;n++) tex.setXY(n,j*.233+tex.getY(n)*.21,tex.getX(n)*(b-a)/1.65+.31*k);
+      plank.userData.detailUV=true;
+      const tint=[];
+      for(let n=0;n<9;n++){
+        const edge=n%3!==1 || n<3 || n>5;
+        const wear=age*(edge ? .72 : 1.05)*(.9+.1*Math.cos(n+j));
+        tint.push(wear,wear,wear);
+      }
+      plank.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
+      d.add(plank.rotateX(-pi/2).translate(center,3.009,z+.142),0xba9170,'wood');
+      if((k+j)%3===0) for(const s of sides) {
+        d.rod([a+.067,3.006,z+.14+s*.087],[a+.067,3.011,z+.14+s*.087],.012,iron,'metal',5);
+      }
+    }
   }
   for(const s of sides){
     d.box(10.82*s,3.009,-13,.28,.018,6.71,0x916138,'wood');
@@ -460,85 +496,39 @@ export function drainage(d) {
   }
 }
 
-// The playable yard hides the foot of the valley. Two separate ridgelines
-// give low and high views a different parallax against the distant sky.
-// Keep the visible mesh in short arcs for the existing tile culling.
-export function valley(d) {
-  const crest=(a,far)=>far
-    ? 43+9*Math.sin(4*a+.63)+5*Math.sin(11*a+1.39)+3*Math.sin(27*a)+1.49*Math.cos(74*a)
-    : 13+3.72*Math.cos(5*a-.62)+1.65*Math.sin(11*a-.33)+.66*Math.cos(23*a);
-  const radius=(a,far)=>far ? 176+16*Math.cos(5*a) : 76+7*Math.sin(4*a);
-  for(const far of [true,false]) {
-    const layers=far ? [0,.22,.41,.72,.91,1] : [0,.24,.58,.78,1];
-    const dark=new THREE.Color(far?0x526776:0x405531);
-    const pale=new THREE.Color(far?0x9fa494:0xa4a453);
-    const c=new THREE.Color();
-    for(let sector=0;sector<12;sector++){
-      const g=new THREE.BufferGeometry(), xyz=[], tint=[], faces=[];
-      for(let j=0;j<=16;j++){
-        const a=(sector+j/16)*pi/6;
-        const high=crest(a,far);
-        for(const [k,t] of layers.entries()) {
-          const u=Math.sin(t*pi);
-          const ridge=Math.sin(19*a+7*t)+.45*Math.cos(39*a+t*15);
-          const r=radius(a,far)-(far?56:25)*(1-t)+u*3*ridge;
-          const h=-4+(high+4)*t+u*ridge*(far?4.72:1.93);
-          xyz.push(Math.cos(a)*r,h,Math.sin(a)*r);
-          c.copy(dark).lerp(pale,THREE.MathUtils.clamp(.36*t+.25*ridge+.14*Math.sin(39*a),0,1));
-          tint.push(c.r,c.g,c.b);
-          if(j && k) {
-            const p=xyz.length/3-1, q=p-layers.length;
-            faces.push(q-1,p-1,q, q,p-1,p);
-          }
-        }
-      }
-      g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
-      g.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
-      g.setIndex(faces);
-      g.computeVertexNormals();
-      d.add(g,0xffffff,'stone');
+// The skyline is beyond all playable ground. Keep the village on the
+// eastern hillside, varying the scale and depth of the other terraces.
+// World space gives the near walls and trees parallax against the ridge.
+export function valley(level) {
+  const xyz=[], uv=[], indices=[];
+  const count=128, map=level.valleyAtlas;
+  for(let i=0;i<=count;i++){
+    const t=i/count, a=(t-.5)*2*pi-.13;
+    // A constant radius and height keep the horizon, roofs and window
+    // courses straight as the camera turns. The western crop uses the
+    // upper mountains only, above the village on the return.
+    const x=94*Math.cos(a), z=94*Math.sin(a);
+    const u=t<.3125 ? .5-1.6*t : t>.6875 ? .5+1.6*(1-t) : (t-.3125)/.375;
+    const west=THREE.MathUtils.smoothstep(Math.abs(t-.5),.21,.39);
+    const bottom=map ? .435*west:0;
+    const top=map ? .70:1;
+    xyz.push(x,-5,z, x,map ? 40.5-18*west : 21+Math.cos(a*33),z);
+    uv.push(u,bottom,u,top);
+    if(i) {
+      const k=i*2;
+      indices.push(k-2,k,k-1,k-1,k,k+1);
     }
   }
-  // Slender windbreaks on the near ridge. Tree roots and farmhouse
-  // foundations share the height function, with room for slope variation.
-  for(let i=0;i<38;i++) {
-    const a=i*2.4;
-    for(let j=0;j<3+i%4;j++){
-      const u=a+j*.026+.005*Math.cos(i+j*8);
-      const r=radius(u,false)-1.3+1.5*Math.cos(i+j*1.64);
-      const h=4.92+1.46*Math.sin(i*7+j*1.2)+j*.32;
-      const y=crest(u,false)-2.6;
-      const tree=new THREE.SphereGeometry(1,5,4);
-      const p=tree.attributes.position;
-      for(let k=0;k<p.count;k++){
-        const t=p.getY(k);
-        const w=(.74+.19*Math.cos(u+j))*(1-.33*t);
-        p.setXYZ(k,p.getX(k)*w+.135*t,y+(t+1)*h*.5-.46*Math.max(0,-t),p.getZ(k)*w);
-      }
-      tree.computeVertexNormals();
-      tree.translate(r*Math.cos(u),0,r*Math.sin(u));
-      d.add(tree,j%2 ? 0x3b592b : 0x263e23,'stone');
-    }
-  }
-  // Red tiled roofs and a square campanile in the eastern saddle.
-  const a=.067;
-  for(let i=-4;i<=4;i++){
-    const u=a+i*.068, r=radius(u,false)-3.1-2*Math.sin(4*i);
-    const x=r*Math.cos(u), z=r*Math.sin(u), y=crest(u,false)+1.4+.63*Math.cos(i*5);
-    const w=3.66+.72*Math.cos(i);
-    d.box(x,y-6,z,5.21,12,w,i%2 ? 0xc8a677 : 0xf0d6a3,'stone');
-    for(const s of sides) {
-      d.box(x+1.37*s,y+.54,z,3.09,.21,w+.41,0x94482e,'paint',0,0,-s*.39);
-      d.box(x-2.615,y-.946,z+.23*s*w,.067,1.31,.67,0x4b423a,'paint');
-    }
-    d.box(x+1.24,y+1.158,z-.84,.53,1.37,.48,0xba8259,'stone');
-    if(i!==0)continue;
-    const f=x-2.85;
-    d.box(f,y-1.25,z,2.838,15.38,2.838,0xdbc090,'stone');
-    for(const h of [3.67,6.21,8.8]) d.box(f,y+h,z,3.36,.25,3.36,0x8d623e,'paint');
-    for(const sx of sides)for(const sz of sides)
-      d.box(f+sx*1.24,y+7.56,z+sz*1.24,.39,2.41,.39,0xd9be88,'stone');
-    d.add(new THREE.ConeGeometry(2.63,3.54,4).rotateY(pi/4).translate(f,y+10.7,z),0x6e3421,'paint');
-    d.rod([f,y+12.31,z],[f,y+13.48,z],.074,brass,'metal',5);
-  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.setIndex(indices);
+  const mat = new THREE.MeshBasicMaterial({map:map ?? null, alphaTest:.43,side:THREE.FrontSide});
+  if(!map) mat.color.setHex(0x657451);
+  const horizon=new THREE.Mesh(g,mat);
+  horizon.name='estateHorizon';
+  horizon.matrixAutoUpdate=false;
+  horizon.renderOrder=5; // Let the opaque courtyard reject hidden sky pixels.
+  level.valleyLight = map ? mat.color : null;
+  level.group.add(horizon);
 }

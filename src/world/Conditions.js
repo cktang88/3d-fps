@@ -70,6 +70,7 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
       hemi.color.copy(skyFill);
       hemi.groundColor.copy(groundFill);
     }
+    level.valleyLight?.setHex(time.sky).multiplyScalar((current.time === 'day' ? 1.32 : .58) * (1 - sky.cloud*.56));
     if (shafts) shafts.visible = shaftDirection.dot(dir) > 0.9 && sky.cloud < 0.7;
     if (dust) dust.material.uniforms.uLightDir.value.copy(dir).negate();
     g.renderer.setSun(dir, sun.color.clone().multiplyScalar(sun.intensity * 0.1 * (1 - sky.cloud)));
