@@ -4,12 +4,14 @@ import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer } from '../DetailLayer.js';
 import { windMaterial } from './GardenWind.js';
+import { cask } from './OrchardCask.js';
+import { oliveBark, oliveTree } from './OrchardOlive.js';
 import { berry, fruitMaterial } from './OrchardFruit.js';
 import { patina } from './OrchardPatina.js';
-import { masonry } from './OrchardMasonry.js';
+import { masonry, glazing } from './OrchardMasonry.js';
 import {
   archTrim, cane, cellar, drainage, flowerBox, frame, galleryFloor,
-  oliveBranches, press, rootstock, runner, tasting, trellis, turret, understory, valley,
+  press, runner, tasting, trellis, turret, understory, valley,
 } from './OrchardDetail.js';
 
 const v = (x,y,z) => new THREE.Vector3(x,y,z);
@@ -122,7 +124,23 @@ function foliage(l, detail) {
       `reflectedLight.directDiffuse += material.diffuseColor * directLight.color * RECIPROCAL_PI
         * vec3(.86,.93,.55) * (.12 + .61 * max(0.,-dot(geometryNormal,directLight.direction)));
        RE_Direct( directLight,`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>',lights);
+    // Shade tight whorls beneath the crown, leaving sunlit fringe leaves
+    // silver. Work per vertex and let the folded surfaces interpolate it.
+    const canopy='varying vec3 vLeafTint;\n';
+    shader.vertexShader=canopy+shader.vertexShader.replace('#include <uv_vertex>', `
+      #include <uv_vertex>
+      vec2 margin=2.*fract(uv*2.)-1.;
+      float edgeLight=clamp(dot(margin,margin),0.,1.);
+      float shoot=.5+.5*sin(dot(position,vec3(4.61,3.33,1.7)));
+      float oldTree=step(uv.y,.5)*step(uv.x,.5);
+      float openSky=.51+.38*shoot+.21*edgeLight;
+      vec3 green=vec3(.92,1.14,.79)*openSky;
+      vec3 olive=mix(vec3(.3,.41,.26),vec3(1.04,1.12,.89),shoot*.58+edgeLight*.42);
+      vLeafTint=mix(green,olive,oldTree);
+    `);
+    shader.fragmentShader = canopy+shader.fragmentShader
+      .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= vLeafTint;')
+      .replace('#include <lights_fragment_begin>',lights);
   };
   windMaterial(l,leaves,'vineCanopy',`
     vec2 edge = 2.*fract(uv*2.) - 1.;
@@ -144,8 +162,8 @@ function foliage(l, detail) {
       const u = Math.cos(a)*r, t = Math.sin(a)*r;
       const phase = seed+q*5.71;
       const size = .93+.17*Math.sin(phase);
-      const width = size*(tree ? .53*w : spire ? .66*w : Math.min(close? .83:1.98,w*.66));
-      const height = size*(tree ? .63*h : spire ? .72*h : Math.min(close? .89:1.96,h*.91));
+      const width = size*(tree ? .476*w : spire ? .66*w : Math.min(close? .83:1.98,w*.66));
+      const height = size*(tree ? .55*h : spire ? .72*h : Math.min(close? .89:1.96,h*.91));
       const g = new THREE.PlaneGeometry(width,height, close?2:1, close?2:1);
       const {position:p,uv}=g.attributes;
       const tile = i<2 && Math.sin(a*3.43)>.5 ? 1-i : i;
@@ -169,7 +187,13 @@ function foliage(l, detail) {
         const k = 6 + Math.floor(col);
         const end = v().fromBufferAttribute(p,k).lerp(v().fromBufferAttribute(p,k+1),col%1);
         const start = v(x+(end.x-x)*.78,y,z);
-        if (start.distanceToSquared(end)>.001) detail.rod(start,end,.012,0x795532,'wood',5,.008);
+        const axis=end.clone().sub(start);
+        if(axis.lengthSq()>.001){
+          // Both ends are embedded. Only submit the outside of the stalk.
+          const stalk=new THREE.CylinderGeometry(.008,.012,axis.length(),4,1,true);
+          stalk.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),axis.normalize()));
+          detail.add(stalk.translate(...start.lerp(end,.5).toArray()),0x795532,'wood');
+        }
       }
       l.mesh(leaves,g,{cast:q%3===0});
     }
@@ -247,9 +271,10 @@ function plaques(l) {
   flagWind(l,mat);
   return (id,x,y,z,r=0,w=2,h=w/4,columns=0)=>{
     const small=id===7 || id===6;
-    const centerZ=id===6 ? z-Math.cos(r)*0.492 : z;
-    const lot=Number(Math.sin(x*7.15+centerZ*2.63)>0);
+
+    const lot=Number(Math.sin(x*7.15+z*2.63)>0);
     const g=columns ? new THREE.PlaneGeometry(w,h,columns)
+      : id===6 ? new THREE.CylinderGeometry(.487,.506,h,12,1,true,-.415,.83)
       : id===7 ? new THREE.CylinderGeometry(.066,.066,.121,9,1,true,-1.35,2.7) : signPanel(w,h);
     const uv=g.attributes.uv;
     for(let i=0;i<uv.count;i++) {
@@ -262,11 +287,9 @@ function plaques(l) {
 
 export function build(l) {
   const detail=new DetailLayer(l);
-  const glass=new THREE.MeshStandardMaterial({color:0x193b29,roughness:.145,metalness:.31});
+  const glass=glazing(l,true);
   glass.name='shutter';
-  const pane=new THREE.MeshStandardMaterial({color:0x354552,roughness:.225,metalness:.67});
-  pane.name='mat';
-  pane.envMapIntensity=1.6;
+  const pane=glazing(l);
   let seed=338390679; // Estate layout seed after the legacy canvas atlas.
   const rand = () => (seed=seed*16807%2147483647)/2147483647;
   const leaf=foliage(l,detail), sign=plaques(l);
@@ -287,6 +310,12 @@ export function build(l) {
     l.mats.applyUnify(mat,{wet:0.1,grime:0.27,sat:1,contact:0.71,streaks:0.23});
   }
   masonry(l);
+  if(l.timberColor) {
+    const timber=l.mats.get('wood');
+    timber.map=l.timberColor;
+    timber.normalMap=l.timberNormal;
+    timber.roughnessMap=l.timberRoughness;
+  }
   l.mats.get('planks').color.setHex(0xf7dfbe);
   flagWind(l,l.mats.get('burgundy'));
   flagWind(l,l.mats.get('brass'));
@@ -311,29 +340,29 @@ export function build(l) {
       leaf(x+0.17*Math.sin(j),base+(0.22+0.109*j)*h,z+0.12*Math.cos(2*j),w,w*1.37,3,j*0.85);
     }
   }
+  const bark=oliveBark(l);
   function olive(x,z) {
     low(x,z,2.25,2.25,0.76);
     l.game.physics.addStaticBox(v(x+0.08,1.6,z),v(0.17,0.85,0.17),null,{surface:'wood'});
-    const elbows=rootstock(detail,x,z);
+    const tips=[];
     for(let j=0;j<10;j++) {
       const a=j*2.4, r=0.55+rand()*1.26;
       const p=v(x+Math.sin(a)*r,4.44-r*0.5+rand(),z+Math.cos(a)*r);
-      oliveBranches(detail,elbows,p,j);
+      tips.push(p);
       leaf(p.x,p.y,p.z,2.67,1.92,2,a);
       for(const s of S)leaf(p.x+.64*s*Math.sin(j*2.44),p.y-.17,p.z+.64*s*Math.cos(j*2.44),1.74,1.32,2,a+s);
     }
+    oliveTree(l,bark,x,z,tips);
     for(let j=0;j<6;j++) leaf(x+0.66*Math.sin(j),0.9,z+0.66*Math.cos(j),0.9,0.68,1,j);
     l.blob(x,z,6,6);
   }
   function barrel(x,z,y=0,solid=true) {
-    const points=[[0.4,0],[0.44,0.08],[0.504,0.57],[0.44,1.08],[0.4,1.14]];
-    const g=new THREE.LatheGeometry(points.map(([u,h])=>new THREE.Vector2(u,h)),16).translate(x,y,z);
-    l.mesh('planks',g,{worldUV:1.3});
-    c('wood',v(x,y+1.076,z),v(x,y+1.135,z),0.424,16);
-    for(const [r,h] of points.slice(1,4)) c(metal,v(x,y+h-0.036,z),v(x,y+h+0.036,z),r+0.02,16,trim);
+    cask(detail,x,y,z);
     if(z!==-15.55 || Math.abs(x)===4) for(const s of S){
-      edge(wood,x,y+0.837,z+s*0.43,0.433,0.169,0.12);
-      sign(6,x,y+0.837,z+s*0.492,s>0?0:P,0.4,0.148);
+      const yaw=s>0?0:P;
+      const plaque=new THREE.CylinderGeometry(.482,.504,.171,12,1,true,-.445,.89);
+      detail.add(plaque.rotateY(yaw).translate(x,y+.837,z),0x502718,'wood');
+      sign(6,x,y+.837,z,yaw,.4,.148);
     }
     if (solid) {
       const body=new THREE.CylinderGeometry(0.46,0.46,1.13,10).translate(x,y+0.565,z);
@@ -341,19 +370,25 @@ export function build(l) {
     }
     l.blob(x,z,1.75,1.75,0,y+0.01);
   }
+  const counter=[];
   function bottle(x,z,y) {
     const profile=[[.046,0],[.06,.003],[.064,.014],[.064,.263],[.061,.283],[.05,.298],[.032,.311],[.023,.331],[.022,.395],[.027,.4],[.027,.415],[.019,.422],[0,.422]];
-    const bottle=new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),14);
+    const neck=.046*Math.sin(x*42+z);
+    const bottle=new THREE.LatheGeometry(profile.map(([r,h])=>new THREE.Vector2(r,h+neck*THREE.MathUtils.smoothstep(h,.28,.35))),14);
+    if(z>0)counter.push([x,z,.063]);
+    else l.blob(x,z,.225,.211,0,y+.005);
     l.mesh(glass,bottle.translate(x,y,z));
     const color= Math.sin(9*x)>0 ? 0xf4d09b : 0xf5e7be;
-    detail.rod([x,y+.083,z],[x,y+.212,z],.065,color,'paint',16);
+    const paper=new THREE.CylinderGeometry(.065,.065,.129,16,1,true);
+    detail.add(paper.translate(x,y+.1475,z),color,'paint');
     for(const s of S){
-      sign(7,x,y+.146,z,s>0?0:P);
+      sign(7,x,y+.146,z,(s>0?0:P)+.44*Math.sin(x*73+z*19));
       const h=y+.146+s*.057;
-      detail.rod([x,h,z],[x,h+.004,z],.066,0xb5883a,'metal',16);
+      const foil=new THREE.CylinderGeometry(.066,.066,.004,16,1,true);
+      detail.add(foil.translate(x,h+.002,z),0xb5883a,'metal');
     }
-    detail.rod([x,y+.353,z],[x,y+.403,z],.024,Math.cos(x*29)>0?0x701e2e:0xc69942,'metal');
-    c('burgundy',v(x,y+.402,z),v(x,y+.455,z),.028,12,trim);
+    detail.rod([x,y+.353+neck,z],[x,y+.403+neck,z],.024,Math.cos(x*29)>0?0x701e2e:0xc69942,'metal');
+    c('burgundy',v(x,y+.402+neck,z),v(x,y+.455+neck,z),.028,12,trim);
   }
   // A little of the powdery blue bloom rubs off the ripe skins. Project
   // each berry onto a 32 px swatch, darkening the side against the stalk.
@@ -384,37 +419,59 @@ export function build(l) {
   skins.generateMipmaps=true;
   skins.needsUpdate=true;
   const fruit=fruitMaterial(skins);
-  function cluster(x,h,z,s,phase) {
-    // Stagger the shoulders and trail off to a single fruit. This uses
-    // local phase offsets so it never advances the map's placement RNG.
-    const lean=Math.sin(phase), size=.91+.14*lean;
+  function cluster(x,h,z,s,phase,spur) {
+    // Grow several overlapping lobes off a curved rachis. Use a separate
+    // sequence here so berry count never changes the rest of the vineyard.
+    const lean=Math.sin(phase), size=.93+.11*lean;
     const variety=Math.cos(phase)>.91 ? 3 : Math.floor(1.49+1.47*Math.cos(phase*2.7));
-    const pos=[],normals=[],uv=[],indices=[],core=[],stems=[],petioles=[];
-    let angle=phase;
-    const tiers=[[7,.064],[11,.098],[11,.092],[9,.081],[8,.067],[6,.051],[4,.033],[1,0]];
-    for(let j=0;j<tiers.length;j++) {
-      const t=j/(tiers.length-1), [count,spread]=tiers[j];
-      const ax=x+.047+lean*t*.061, ay=h-t*(.317+.056*Math.cos(phase)), az=z+s*(.476+.014*t);
-      const ring=spread*size;
-      core.push([ax,ay+.02,az]);
-      // The spokes share their two attachment points on the central stalk.
+    const pos=[],normals=[],uv=[],indices=[],stems=[],petioles=[];
+    let seed=1+Math.floor(Math.abs(phase)*61307);
+    const jitter=()=>(seed=seed*16807%2147483647)/2147483647-.5;
+    const anchor=[x+.047,h+.02,z+s*.476];
+    const drop=.316+.043*Math.sin(phase*7.5);
+    const core=[anchor,[anchor[0]+lean*.027,h-.096,anchor[2]+.014*s],
+      [anchor[0]+lean*.045,h-.215,anchor[2]],[anchor[0]+lean*.044,h-drop,anchor[2]+.012*s]];
+    function lobe(start,end,width,count,angle) {
       const root=stems.length/3;
-      if(ring)stems.push(ax,ay+.016,az,ax,ay+.024,az);
-      for(let k=0;k<count;k++) {
-        angle+=2*P/count;
-        const a=angle+.07*Math.sin(17*angle+j), dx=Math.cos(a), dz=Math.sin(a);
-        const r=ring*(1+.128*Math.cos(3*a+phase+t*3)+.066*Math.sin(a*7-j));
-        const bx=ax+r*dx, by=ay+.014*Math.cos(a*4.7+j), bz=az+r*dz;
-        const radius=(.0308+.004*Math.sin(a*6.37+j)+.003*lean)*(1-.12*t*t);
-        if(ring) {
-          const tip=stems.length/3;
-          stems.push(bx,by,bz);
-          petioles.push(root,root+1,tip);
-        }
-        const tile=variety*4+Math.floor(2+1.99*Math.sin(7.35*a+j));
-        berry(pos,normals,uv,indices,bx,by,bz,radius*1.025,tile);
+      for(let j=0;j<4;j++) {
+        const t=j*.25, y=start[1]+(end[1]-start[1])*t;
+        const u=start[0]+(end[0]-start[0])*t, v=start[2]+(end[2]-start[2])*t;
+        stems.push(u,y,v,u,y+.005,v);
       }
-      angle+=2.4;
+      for(let i=0;i<count;i++) {
+        const t=(i+.5)/count;
+        const a=angle+i*2.3999632+.24*jitter();
+        const r=width*Math.sqrt(4*t*(1-t))*(1.23-.48*t+.16*jitter());
+        const bx=start[0]+(end[0]-start[0])*t+Math.cos(a)*r;
+        const by=start[1]+(end[1]-start[1])*t+.012*jitter();
+        const bz=start[2]+(end[2]-start[2])*t+Math.sin(a)*r;
+        const radius=(.0188+.0045*jitter())*(.62+.38*size);
+        const tone=variety<2 && jitter()>.41 ? 2 : variety;
+        const tile=tone*4+Math.floor(2+4*jitter());
+        berry(pos,normals,uv,indices,bx,by,bz,radius,tile);
+        // A fine tapered side stalk, each base just inside the bunch.
+        // Stalks in the dense centre are hidden by the inner fruit.
+        if(i%3!==0 && t>.14 && t<.92)continue;
+        const base=root+2*Math.floor(t*4);
+        petioles.push(base,base+1,stems.length/3);
+        stems.push(bx,by,bz);
+      }
+    }
+    lobe([anchor[0],h+.021,anchor[2]],core[3],.055*size,83,phase);
+    // Inner berries fill the rachis between the shoulders. Their stems
+    // would be completely occluded so keep these in the analytic batch.
+    for(let i=0;i<18;i++){
+      const t=(i+.5)/18;
+      berry(pos,normals,uv,indices,anchor[0]+.025*Math.cos(i*2.4)+lean*t*.04,
+        h-drop*.83*t,anchor[2]+.026*Math.sin(i*2.4),.018,variety*4+i%4);
+    }
+    for(let i=0;i<3;i++) {
+      const a=phase*.19+i*P*2/3+.21*jitter();
+      const dx=Math.cos(a)*size,dz=Math.sin(a)*size;
+      const fork=[anchor[0]+.081*dx,h+.004+.057*jitter(),anchor[2]+.081*dz];
+      const end=[anchor[0]+.067*dx,h-.132+.071*jitter(),anchor[2]+.067*dz];
+      detail.pipe([spur,fork,end],.0033,0x957638,'leaf',3,3);
+      lobe(fork,end,.035*size,20,a);
     }
     const bunch=new THREE.BufferGeometry();
     bunch.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
@@ -439,8 +496,8 @@ export function build(l) {
       leaf(xx,0.94,z,1.54,0.65,0,0.5,true);
       for (const s of S) {
         const h=height-0.39-rand()*0.2;
-        cane(detail,xx,z,height,s,h);
-        cluster(xx,h,z,s,xx*4.51+z*3.04+s*1.25);
+        const spur=cane(detail,xx,z,height,s,h);
+        cluster(xx,h,z,s,xx*4.51+z*3.04+s*1.25,spur);
       }
     }
   }
@@ -614,7 +671,8 @@ export function build(l) {
     for(const x of [0.68,3,5.35])edge(wood,s*x,1.35,-17.64,0.17,2.64,0.64);
     for(let j=0;j<15;j++){
       if(s<0 ? j===3 || j===4 || j===10 : j>7 && j<12) continue;
-      bottle(s*(.98+.288*j),-17.51+.047*Math.sin(j*9),1.69);
+      const offset=.039*Math.sin(s*7+j*19);
+      bottle(s*(.98+.288*j)+offset,-17.51+.086*Math.sin(j*9+s),1.694);
     }
     sign(s<0?5:8,s*3,1.292,-17.31,0,2.07,0.426);
     edge(wood,s*3,1.292,-17.47,2.24,0.54,0.29);
@@ -651,13 +709,15 @@ export function build(l) {
   }
   edge(wood,4,3.05,5,2.85,0.29,0.4);
   edge(wood,4,3.45,5,1.89,0.1,0.12,0.21);
-  low(-4,18,3.87,1.23,1.04,'wood');
+  b('wood',-4,.52,18,3.87,1.04,1.23,{uv:2.2});
+  edge('concreteWall',-4,.16,18,3.94,.32,1.30);
+  l.blob(-4,18,5.22,2.58);
   for(let j=0;j<12;j++){
     const oldZ=18+rand()*.66-.33;
     const x=j<6?-5.31+j*.159:-3.34+(j-6)*.112;
     bottle(x,j<6?Math.max(17.666,Math.min(18.30,oldZ)):18+(j%2?.296:-.16),1.12);
   }
-  tasting(detail);
+  tasting(detail,counter);
   press(detail);
   drainage(detail);
   barrel(-1.39,18);
@@ -684,7 +744,12 @@ export function build(l) {
       edge(wood,s*(1+j*2.04),8.56,-9.54,0.13,0.17,2.78);
       leaf(s*(1+j*2.04),8.67,-9.52,2.94,1.15,j%2);
     }
-    edge(wood,s*4.58,8.31,-9.53,9.22,0.32,0.41);
+    edge(wood,s*4.58,8.31,-9.53,9.22,0.34,0.41);
+    // Bear the end of the pergola on the outer capital above the stairs.
+    const brace=new THREE.CatmullRomCurve3([v(7.13*s,5.57,-9.53),v(7.23*s,7.0,-9.53),v(8.84*s,8.2,-9.53)]);
+    detail.add(new THREE.TubeGeometry(brace,10,.146,6),0x795136,'wood');
+    detail.box(7.13*s,5.87,-9.53,.44,.49,.39,0x7b5640,'wood',.021);
+    for(const h of [5.74,6.02])detail.box(7.13*s,h,-9.53,.47,.062,.415,0x624735,'metal');
   }
   b('wood',0,2.84,-13,22,0.32,7);
   low(0,-20.5,11,5,8.79,'plasterWhite');

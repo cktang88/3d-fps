@@ -23,7 +23,7 @@ function bunch(d,x,y,z,white) {
     const count = [6,8,7,5,3,1][row], r = [.064,.081,.067,.044,.027,0][row];
     for(let k=0;k<count;k++) {
       const a = 2*pi*k/count + row*1.397;
-      const berry = new THREE.SphereGeometry(.032,8,6)
+      const berry = new THREE.SphereGeometry(.032,7,5)
         .scale(1,1.14,1).rotateZ(Math.sin(a))
         .translate(x-.135+row*.056,y+.037+r*(1+Math.sin(a)),z+r*Math.cos(a));
       d.add(berry,hues[(k+row)%3],'paint');
@@ -31,7 +31,29 @@ function bunch(d,x,y,z,white) {
   }
 }
 
-export function tasting(d) {
+export function tasting(d,contacts) {
+  // Bake contact at the foot of each bottle and the shallow bronze dish
+  // into the slab. A bevel catches the light around the broken edge.
+  contacts.push([-3.9,18.05,.31]);
+  d.box(-4,1.031,18,4,.164,1.36,0xcbb088,'stone',.027);
+  const slab=new THREE.PlaneGeometry(3.95,1.31,80,24).rotateX(-pi/2).translate(-4,1.12,18);
+  const points=slab.attributes.position, tint=[];
+  for(let i=0;i<points.count;i++){
+    const x=points.getX(i),z=points.getZ(i);
+    let value=.94+.11*Math.cos(i*4.1);
+    for(const [u,w,r] of contacts){
+      const edge=Math.max(0,Math.hypot(u-x,w-z)-r*.8);
+      value*=1-.92*Math.exp(-edge*edge/.0027);
+    }
+    const rim=Math.min(1.975-Math.abs(x+4),.655-Math.abs(z-18));
+    if(rim<.028) {
+      points.setY(i,1.111+.0015*Math.cos(i*8.4));
+      value*=.71;
+    }
+    tint.push(value,value,value);
+  }
+  slab.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
+  d.add(slab,0xdac39f,'stone');
   // Hammered serving dish and a carved edge on the tasting counter.
   const x=-3.9, z=18.05;
   turned(d,x,1.122,z,[[0,0],[.31,.001],[.38,.04],[.41,.075],[.41,.085],[.39,.087],[.36,.056],[.293,.018],[0,.018]],0xb6803f,'metal',32);
@@ -95,70 +117,6 @@ export function archTrim(d,x,z,y) {
       d.box(x+k*2.13,y+.446,z+.362*s,.655,.104,.116,0xba9861,'stone');
       for(const t of sides)d.rod([x+k*2.13+.19*t,y+.46,z+.328*s],[x+k*2.13+.19*t,y+2.4,z+.328*s],.073,0xd9bb8c,'stone',8);
     }
-  }
-}
-
-// The outer rings twist around each branch as it grows. Fluting is
-// strongest in the old trunk, fading toward each thin terminal.
-function oliveWood(d, path, base, end, seed, sides, steps) {
-  const curve = new THREE.CatmullRomCurve3(path.map(a=>new THREE.Vector3(...a)));
-  const tube = new THREE.TubeGeometry(curve,steps,1,sides,false);
-  const p=tube.attributes.position, tint=[], centre=new THREE.Vector3();
-  for(let i=0;i<=steps;i++){
-    const t=i/steps;
-    curve.getPointAt(t,centre);
-    for(let j=0;j<=sides;j++){
-      const k=i*(sides+1)+j, a=j*2*pi/sides;
-      const ripple=Math.sin(a*3+seed+4.5*t)*.11+Math.cos(a*7+5*t)*.12;
-      const root=base>.25 ? .56*Math.exp(-12*t) : 0;
-      const r=(end+(base-end)*(1-t))*(1+ripple+root);
-      p.setXYZ(k,centre.x+r*(p.getX(k)-centre.x),centre.y+r*(p.getY(k)-centre.y),centre.z+r*(p.getZ(k)-centre.z));
-      const value=.81+1.68*ripple+.24*Math.cos(a*9+seed+2*t);
-      tint.push(value,value,value*.93);
-    }
-  }
-  // Close the end rings and overlap the daughter branch bases. At
-  // grazing angles an open tube exposes sky through a fork.
-  const index=Array.from(tube.index.array);
-  const top=steps*(sides+1);
-  for(let i=1;i<sides-1;i++) index.push(0,i,i+1,top,top+i+1,top+i);
-  tube.setIndex(index);
-  tube.computeVertexNormals();
-  tube.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
-  d.add(tube,0x786a57,'wood');
-}
-
-// Three asymmetric primary limbs carry the crown. The smaller branches
-// fork from the elbows of those limbs, rather than all meeting at the cut.
-export function rootstock(d,x,z) {
-  const fork=[x+.12,1.99,z+.015];
-  oliveWood(d,[[x,.78,z],[x+.11,1.17,z-.04],[x+.008,1.57,z+.044],fork,[x+.16,2.14,z]],.292,.151,x,24,13);
-  const elbows=[];
-  for(let j=0;j<3;j++){
-    const a=j*2*pi/3+.31*Math.sin(j*2.73+z), u=Math.sin(a), w=Math.cos(a);
-    const span=.69+.14*Math.cos(a-z);
-    const elbow=[x+.09+u*span,2.69+.22*Math.sin(a+x),z+w*span];
-    oliveWood(d,[fork,[x+.11+u*.19-w*.105,2.22,z+w*.19+u*.105],
-      [elbow[0]-.23*u,elbow[1]-.22,elbow[2]-.23*w],elbow],.158,.102,j+z,13,8);
-    elbows.push(elbow);
-  }
-  for(let i=0;i<6;i++){
-    const a=i*pi/3+x, u=Math.cos(a), w=Math.sin(a);
-    d.rod([x+.11*u,1.051,z+.11*w],[x+.67*u,.82,z+.67*w],.126,0x7a624d,'wood',6,.024);
-  }
-  return elbows;
-}
-
-export function oliveBranches(d,elbows,tip,j) {
-  const a=elbows[Math.round(j*2.4*3/(2*pi))%3];
-  const b=[a[0]*.53+tip.x*.47+.16*Math.sin(j),a[1]*.63+tip.y*.37,a[2]*.63+tip.z*.37];
-  const end=[tip.x,tip.y,tip.z];
-  const overlap=[a[0]-.061*(a[0]-tip.x),a[1]-.079,a[2]-.061*(a[2]-tip.z)];
-  oliveWood(d,[overlap,a,b,[tip.x-.11*Math.cos(j),tip.y-.31,tip.z-.15*Math.sin(j)],end],.103,.021,j,9,8);
-  for(const s of sides){
-    const vx=tip.x+.72*Math.sin(j*2.44)*s, vz=tip.z+.72*Math.cos(j*2.44)*s;
-    const joint=[b[0]*.4+vx*.6,tip.y-.49,b[2]*.4+vz*.6];
-    oliveWood(d,[b,joint,[vx,tip.y-.15,vz]],.043,.009,j+s,5,4);
   }
 }
 
@@ -228,7 +186,7 @@ export function cane(d,x,z,height,s,h) {
   const bud=[x+.22*s,height-.13+.11*a,z+.51*s];
   d.rod(fork,bud,.014,0x926f3e,'wood',5,.008);
   d.rod(bud,[x+s*.32,height+.026+.12*a,z+.46*s],.008,0xa6833a,'wood',4,.002);
-  d.pipe([fork,[x+.043-.034*a,(h+fork[1])*.5,z+s*.452],peduncle],.0095,0xa98c3d,'wood',4,3);
+  const stem=d.pipe([fork,[x+.043-.034*a,(h+fork[1])*.5,z+s*.452],peduncle],.0095,0xa98c3d,'wood',4,3);
   d.rod(elbow,[x+.29*s,height+.106,z+s*.31],.014,0x8f7036,'wood',4,.003);
   // A thin, tapering coil starts at the live spur, clear of the fruit.
   const curl=[elbow];
@@ -238,6 +196,7 @@ export function cane(d,x,z,height,s,h) {
       elbow[1]-.014*j+radius*Math.cos(angle),elbow[2]+.018*j*s]);
   }
   d.pipe(curl,.0033,0xae933e,'leaf',3,10);
+  return stem.parameters.path.getPointAt(2/3).toArray();
 }
 
 export function frame(d,x,y,z,rot) {

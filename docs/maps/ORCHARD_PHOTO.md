@@ -2,9 +2,43 @@
 
 The six full-scene WebPs linked here are **AI-generated art direction references**. Each used a single eye-height game frame as input. The game renders the estate in 3D. Two separate generated assets ship with the game. The transparent botanical sheet covers bent, swaying shoots. An alpha-tested hillside panorama wraps around the outer edge of the world. Both load only on Orchard.
 
+## Compare at player height
+
+The middle column uses the previous [review build](ORCHARD_REVIEW.md). The right column shows the revised game in Chromium. Open the images to see the contact points and texture scale.
+
+| View | Generated target | Previous game | Revised game |
+| --- | --- | --- | --- |
+| Olive forks | [![Olive forks Target](references/orchard/olive.webp)](references/orchard/olive.webp) | [![Olive forks Before](orchard/review/olive-after.webp)](orchard/review/olive-after.webp) | [![Olive forks Retake](orchard/photo/olive.webp)](orchard/photo/olive.webp) |
+| Fruit and stems | [![Fruit and stems Target](references/orchard/grapevine.webp)](references/orchard/grapevine.webp) | [![Fruit and stems Before](orchard/review/grapevine-after.webp)](orchard/review/grapevine-after.webp) | [![Fruit and stems Retake](orchard/photo/grapevine.webp)](orchard/photo/grapevine.webp) |
+| Tasting counter | [![Tasting counter Target](references/orchard/harvest.webp)](references/orchard/harvest.webp) | [![Tasting counter Before](orchard/review/harvest-initial.webp)](orchard/review/harvest-initial.webp) | [![Tasting counter Retake](orchard/photo/harvest.webp)](orchard/photo/harvest.webp) |
+| Walkway | [![Walkway Target](references/orchard/loft.webp)](references/orchard/loft.webp) | [![Walkway Before](orchard/review/loft-after.webp)](orchard/review/loft-after.webp) | [![Walkway Retake](orchard/photo/loft.webp)](orchard/photo/loft.webp) |
+| Vineyard approach | [![Vineyard approach Target](references/orchard/westExit.webp)](references/orchard/westExit.webp) | [![Vineyard approach Before](orchard/review/westExit-after.webp)](orchard/review/westExit-after.webp) | [![Vineyard approach Retake](orchard/photo/westExit.webp)](orchard/photo/westExit.webp) |
+| Cellar gate | [![Cellar gate Target](references/orchard/eastSpawn.webp)](references/orchard/eastSpawn.webp) | [![Cellar gate Before](orchard/review/eastSpawn-after.webp)](orchard/review/eastSpawn-after.webp) | [![Cellar gate Retake](orchard/photo/eastSpawn.webp)](orchard/photo/eastSpawn.webp) |
+
+The [west start](orchard/photo/westSpawn.webp), [trellis from behind](orchard/photo/vineReverse.webp), [arbour](orchard/photo/arbour.webp), [cellar](orchard/photo/cellar.webp) and [eastern stairs](orchard/photo/eastloft.webp) check the changes from other directions. See the [independent verdict](PHOTO_REVIEW.md#orchard).
+
+### What the first retake exposed
+
+* [Branch forks](orchard/photo/olive-first.webp) lost their flat cut ends but the left elbow had a sharp corner. The second model bends over more cross sections. A test follows every branch back to its parent and checks both normals at each wrap seam.
+* [Hanging fruit](orchard/photo/grapevine-first.webp) had an opening down the center. The second pass fills it with inner berries, varies the drop between clusters and shades the underside of the olive foliage.
+* [Bottles and casks](orchard/photo/harvest-first.webp) sat on an evenly lit slab. The bottles now pick up the sky and surrounding hills, the top is beveled with contact shading at the foot of each bottle, and each plaque follows the curve of its cask.
+
+The bark uses [Willow 02](https://polyhaven.com/a/bark_willow_02) by Charlotte Baglioni. The timber uses [Rough Wood](https://polyhaven.com/a/rough_wood) by Rob Tuytel. Both are CC0 from Poly Haven. The renderer loads sRGB color, linear OpenGL normals and linear roughness maps in parallel with the estate props.
+
 ## Repeat the comparison
 
-With the shared QA runner active, run `node tools/qa/orchard_compare.mjs`. Use optional shot names to retake a subset. This pins day, clear weather, camera, wind clock, Medium quality, output resolution and field of view. The job returns PNGs, draw counts, conditions and standing clearance in `tools/qa/results/<job>/`. The baseline used the environment from `e08460a`. Review it beside the new render and the target at native size. Evaluate silhouette, occlusion and attachment from a reverse angle before accepting new detail. Use the [map detail skill](../../.agents/skills/ironline-map-detail/SKILL.md) for the route, culling and budget checks.
+With the shared QA runner active, run the following commands. The first prints a job ID. The second takes two or more completed IDs. The camera uses clear daylight, Medium quality and 1088 × 612. The grove and vine cameras have their own fields of view.
+
+```sh
+node tools/qa/orchard_compare.mjs olive westExit eastSpawn vineReverse grapevine loft harvest eastloft cellar arbour westSpawn
+node tools/qa/check_photos.mjs 1797451699328_maps_orchardPhoto 1797452350959_maps_orchardPhoto
+node tools/qa/map_detail.mjs --profile orchard
+node tools/qa/map_routes.test.mjs --all-starts orchard
+```
+
+Use fresh IDs outside the original QA workspace. See the [map detail skill](../../.agents/skills/ironline-map-detail/SKILL.md) for matching and review criteria.
+
+The previous estate had 45 static meshes, 281,591 triangles and 14,592,828 bytes of geometry. The first build of the second revision reached 338,537 triangles. Cutting buried surfaces, reducing hidden stems and simplifying rivets brought it to 46 meshes, 309,319 triangles and 15,153,368 bytes. The 20-view culling test submitted 1,442,994 of 3,090,516 detail triangles. These are geometry counts. Hardware frame time needs a separate test.
 
 ## Image prompts
 

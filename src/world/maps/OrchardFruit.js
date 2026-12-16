@@ -3,9 +3,10 @@ import * as THREE from 'three';
 // Each fruit has four vertices spanning its bounding box. The normal
 // attribute stores the signed offset from the centre in metres, the UV
 // selects a swatch. Keep the true bounds for both PVS and CPU culling.
+const corners = [[-1,-1],[1,-1],[-1,1],[1,1]];
 export function berry(pos, offsets, uv, indices, x, y, z, radius, tile) {
   const start=pos.length/3;
-  for(const [s,t] of [[-1,-1],[1,-1],[-1,1],[1,1]]) {
+  for(const [s,t] of corners) {
     pos.push(x+s*radius,y+t*radius,z+s*radius);
     offsets.push(s*radius,t*radius,s*radius);
     uv.push((tile%4+.5)*.25,((tile>>2)+.5)*.25);

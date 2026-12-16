@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 // Reuse the estate's stone scan under the limewash. The same patch drives
 // colour and relief, so mortar joints stop at the broken edge of the render.
 // The weather pass already has world-scale runoff, contact and fine grain.
@@ -21,9 +23,10 @@ const limewash = /* glsl */`
     // Splash-back at the foot of the wall and narrow damp seams under
     // the coping gather olive growth. Dry lime flecks survive above it.
     float runoff = grain.a * 0.31 + n2.a * 0.25 + grain.g * 0.26 + grain.r * 0.18;
-    float foot = 1.0 - smoothstep(0.11, 0.57, P.y + 0.32 * (grain.r - 0.5));
-    float moss = smoothstep(0.64, 0.98, runoff + 0.43 * foot + 0.19 * pits) * (1.0 - up);
-    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.25,0.36,0.15), moss);
+    float waterline = P.y + .51*(grain.r-.5) + .38*(n2.g-.5) - .25*(n1.a-.5);
+    float foot = 1.0 - smoothstep(.02, .83, waterline);
+    float moss = smoothstep(0.64, 0.98, runoff + 0.32 * foot + 0.19 * pits) * (1.0 - up);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.39,0.47,0.24), moss);
     float salt = smoothstep(0.78, 0.95, 0.69 * grain.g + 0.34 * block.r + 0.24 * n2.r);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72,0.60,0.43), salt * 0.42 * smoothstep(0.48, 0.85, sampledDiffuseColor.g));
   #endif
@@ -57,4 +60,44 @@ export function masonry(l) {
       shader.fragmentShader = uniforms + shader.fragmentShader.replace('patina = broken * uUni2.z;', '$&' + limewash);
     };
   }
+}
+
+// The reflection travels across the panes as the eye moves. Reuse the
+// existing distant hills, including their live cloud and time-of-day tint.
+// Leave the sky to the environment probe where the silhouette runs out.
+export function glazing(level,bottle=false) {
+  const pane=new THREE.MeshStandardMaterial({color:0x243443,roughness:.138,metalness:.54});
+  pane.name='mat';
+  if(bottle) {
+    pane.color.setHex(0x173619);
+    pane.roughness=.079;
+    pane.metalness=.24;
+  }
+  pane.envMapIntensity=bottle?2.6:1.8;
+  if(!level.valleyAtlas) return pane;
+  pane.customProgramCacheKey=()=>bottle?'estate-flint-glass':'estate-panes';
+  pane.onBeforeCompile=shader=>{
+    shader.uniforms.estateValley={value:level.valleyAtlas};
+    shader.uniforms.estateSun={value:level.valleyLight};
+    shader.fragmentShader='uniform sampler2D estateValley; uniform vec3 estateSun;\n'+
+      shader.fragmentShader.replace('#include <opaque_fragment>', `
+        vec3 eyeDir = normalize(vViewPosition);
+        vec3 glint = transformDirectionByInverseViewMatrix(reflect(-eyeDir,normal),viewMatrix);
+        float azimuth = atan(glint.z,glint.x);
+        float elev = glint.y / max(length(glint.xz),.22);
+        float uvHeight = clamp(.25+.64*elev,.015,.99);
+        vec4 valley = texture2D(estateValley,vec2(.5+.5*sin(azimuth),uvHeight),.8);
+        float fresnel = pow(1.-clamp(dot(normal,eyeDir),0.,1.),4.);
+        float fade = smoothstep(-.78,-.29,elev)*(1.-smoothstep(.15,.5,elev));
+        vec3 mirrored = valley.rgb*estateSun*vec3(.33,.4,.47);
+        outgoingLight = mix(outgoingLight,mirrored,(.48+.28*fresnel)*valley.a*fade);
+        if (${bottle?'true':'false'}) {
+          float highSky = smoothstep(.025,.28,glint.y);
+          vec3 sky = mix(mirrored,estateSun*vec3(.43,.61,.85),highSky);
+          outgoingLight += sky*(.22+.56*fresnel)*smoothstep(-.2,.06,glint.y);
+        }
+        #include <opaque_fragment>
+      `);
+  };
+  return pane;
 }
