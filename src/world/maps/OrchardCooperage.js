@@ -72,7 +72,22 @@ export function cooperage(l,d,parts) {
   // Its door looks into a pocket with only one exit towards the arbour.
   low(14.68,11.725,3.14,4.87,5.12,'plaster',.411);
   low(12.52,18.615,7.56,9.11,5.21,'plasterWhite',.428);
-  for(const x of [10.92,14.12])window(x,2.16,14.052,pi);
+  // The loggia return covers the eastern bay. Its corner takes the
+  // downpipe from the gable, leaving one full shuttered opening.
+  window(10.92,2.16,14.052,pi);
+  for(let i=0;i<11;i++) {
+    const wide=i%2===0;
+    d.box(wide?13.266:13.357,.646+i*.416,wide?13.914:13.993,
+      wide?.404:.556,.407,wide?.471:.268,i%3?0xccad82:0xdab98d,'stone');
+  }
+  const outlet=[[13.174,5.112,13.536],[13.023,4.93,13.515],[12.987,4.63,13.566]];
+  d.pipe(outlet,.064,0x614436,'metal',8,5);
+  d.rod(outlet[2],[12.987,.358,13.566],.065,0x70503a,'metal',9);
+  d.pipe([[12.987,.39,13.566],[12.955,.264,13.566],[12.832,.165,13.566]],.073,0x4f3728,'metal',8,5);
+  for (const y of [.55,2.41,4.33]) {
+    d.box(13.076,y,13.566,.114,.067,.097,0x433729,'metal');
+    d.rod([12.987,y-.046,13.566],[12.987,y+.046,13.566],.079,0x403730,'metal',9);
+  }
   for(const z of [16.52,20.79])window(8.731,2.14,z,-pi/2);
   for(const z of [11.89,16.4,20.8])window(16.31,2.18,z,pi/2);
 

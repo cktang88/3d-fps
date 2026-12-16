@@ -8,6 +8,7 @@ import { cask } from './OrchardCask.js';
 import { oliveBark, oliveTree } from './OrchardOlive.js';
 import { berry, fruitMaterial } from './OrchardFruit.js';
 import { cooperage } from './OrchardCooperage.js';
+import { estateJoinery } from './OrchardJoinery.js';
 import { estate } from './OrchardEstate.js';
 import { patina } from './OrchardPatina.js';
 import { masonry, glazing } from './OrchardMasonry.js';
@@ -849,6 +850,7 @@ export function build(l) {
   const masonryParts={edge,window,lantern,sign,arch,low,leaf,cypress};
   estate(l,detail,masonryParts);
   cooperage(l,detail,masonryParts);
+  estateJoinery(detail,leaf);
   cellar(detail);
   galleryFloor(detail);
   valley(l);
