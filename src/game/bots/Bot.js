@@ -1138,8 +1138,30 @@ export class Bot {
     // Allow for small floor corrections without switching lanes every frame.
     if (Math.abs(side) < (this._moveMode === 'idle' ? 0.43 : 0.39)) return ahead > 0 ? STOP : null;
     // Move into the open lane before passing the player.
-    const shift = -Math.sign(side) * 0.36 - ((p.x - s.x) * s.dz - (p.z - s.z) * s.dx);
-    const forward = sign * 1.8 * Math.max(0, 1 - 2.5 * Math.abs(shift));
+    const lane = (p.x - s.x) * s.dz - (p.z - s.z) * s.dx;
+    // When both directions reach the occupied landing together, leave the
+    // free half to the descending bot. Wait on the player's side below
+    // the landing until that bot passes, keeping crowd separation active.
+    if (sign > 0 && ahead > 0.7) {
+      for (const b of this.game.bots) {
+        if (b === this || !b.alive || !b.agent || !b.moveTarget || b.moveTarget.y >= s.y + s.rise / 2) continue;
+        const bx = b.position.x - q.x, bz = b.position.z - q.z;
+        const along = bx * s.dx + bz * s.dz;
+        if (along > 1.1 || along < -ahead - 0.7 || Math.abs(bx * s.dz - bz * s.dx) > 1.25
+          || Math.abs(b.position.y - q.y) > 1.2) continue;
+        const up = clamp(4 * (ahead - 1.3), -1.2, 1.2);
+        const across = clamp(6 * (Math.sign(side) * 0.4 - lane), -1.8, 1.8);
+        this.game.nav.steerLocally(this.agent);
+        this.game.nav.steerLocally(b.agent);
+        return _v.set(s.dx * up + s.dz * across, 0, s.dz * up - s.dx * across);
+      }
+    }
+    const shift = -Math.sign(side) * 0.36 - lane;
+    // Arriving across a landing, the sidestep itself can run through the
+    // player. Leave room behind them until we reach the free half.
+    const forward = sign * (lane * side > 0
+      ? clamp(5 * (ahead - 0.9), -1.8, 0)
+      : 1.8 * Math.max(0, 1 - 2.5 * Math.abs(shift)));
     const lateral = clamp(5 * shift, -1.8, 1.8);
     return _v.set(s.dx * forward + s.dz * lateral, 0, s.dz * forward - s.dx * lateral);
   }

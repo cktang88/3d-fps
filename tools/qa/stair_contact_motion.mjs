@@ -16,6 +16,7 @@ const template = new CharacterTemplate(await assets.model('soldier', 'models/cha
 // continuous incline and cannot tell us whether the boot crosses a step.
 function faces(s) {
   const out = [], c = new Vector3();
+  const treads = new Set();
   for (const { geos } of level.batches.values()) for (const { g } of geos) {
     const box = g.boundingBox;
     if (!box) continue;
@@ -23,15 +24,24 @@ function faces(s) {
     const dx = c.x - s.x, dz = c.z - s.z;
     const distance = dx * s.dx + dz * s.dz;
     if (Math.abs(dx * s.dz - dz * s.dx) > 0.001 || distance < 0 || distance > s.run) continue;
-    const top = s.y + s.rise * distance / s.run;
-    if (s.steps && Math.abs(box.max.y - top - s.rise / s.steps / 2) > 0.001) continue;
-    if (!s.steps && (Math.abs(c.y - top) > 0.1 || box.max.x - box.min.x < 2)) continue;
+    // The last open tread stops short of the landing. Its bounding-box
+    // centre shifts, but the front lip and the step height stay fixed.
+    const step = Math.ceil(distance * s.steps / s.run);
+    if (s.steps) {
+      const length = Math.abs(s.dx) * (box.max.x - box.min.x) + Math.abs(s.dz) * (box.max.z - box.min.z);
+      const front = distance - length / 2 + s.lip;
+      if (step < 1 || Math.abs(front - (step - 1) * s.run / s.steps) > 0.001
+        || Math.abs(box.max.y - s.y - step * s.rise / s.steps) > 0.001) continue;
+    } else if (Math.abs(c.y - s.y - s.rise * distance / s.run) > 0.1 || box.max.x - box.min.x < 2) continue;
+    const count = out.length;
     const read = i => new Vector3().fromBufferAttribute(g.attributes.position, g.index.getX(i));
     for (let i = 0; i < g.index.count; i += 3) {
       const tri = new Triangle(read(i), read(i + 1), read(i + 2));
       if (tri.getNormal(c).y > 0.7) out.push(tri);
     }
+    if (s.steps && out.length - count >= 2) treads.add(step);
   }
+  assert.equal(treads.size, s.steps, 'missing tread at ' + [s.x, s.z]);
   assert(out.length >= 2 * (s.steps || 1), 'missing rendered faces');
   return out;
 }

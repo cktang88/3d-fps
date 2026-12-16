@@ -20,7 +20,10 @@ const template = new CharacterTemplate(await assets.model('soldier', 'models/cha
 template.camera = camera;
 const point = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 const stair = level.stairsAudit.find(s => s.top === 4 && !s.ramp);
-const stops = [point(...stair.start), point(-16.4, 4, -46.1)].map(p => nav.closest(p));
+const direct = [point(...stair.start), point(-16.4, 4, -46.1)].map(p => nav.closest(p));
+// Force the patrol turn independently of random destination selection.
+// Both bots reach the occupied landing from perpendicular approaches.
+const catwalk = [direct[0], nav.closest(point(-12, 4, -45.5))];
 const line = new Line3(), nearest = point();
 
 function checkSpace(a, b, label) {
@@ -32,9 +35,10 @@ function run(hz, scenario) {
   const label = scenario + ' at ' + hz + ' Hz', dt = 1 / hz;
   const aside = scenario === 'aside', enemy = scenario === 'enemy';
   const patrol = scenario === 'patrol' || scenario === 'turn', live = enemy || patrol;
+  const stops = scenario === 'catwalk' ? catwalk : direct;
   game.time = 0;
   nav.resetCrowd();
-  const offset = scenario === 'left' ? -0.45 : (scenario === 'right' || scenario === 'turn') ? 0.45 : 0;
+  const offset = scenario === 'left' ? -0.45 : ['right', 'turn', 'catwalk'].includes(scenario) ? 0.45 : 0;
   player.spawn(scenario === 'below' ? point(-16.4, 0.05, -45.25) : point(-16.4 + offset, 4.05, -45.25), 0);
   view.resetForSpawn();
   function step() {
@@ -127,6 +131,7 @@ try {
     run(hz, 'below');
     run(hz, 'left');
     run(hz, 'right');
+    run(hz, 'catwalk');
   }
   run(30, 'patrol');
   run(30, 'turn');
