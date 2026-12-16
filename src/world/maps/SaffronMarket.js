@@ -254,7 +254,7 @@ export function lanePlaques(level,d) {
 // Short, chipped courses emerge where the foot of the render has worn
 // away. Each patch has a ragged upper edge and tapers into the wall.
 export function exposedStone(d,x,z,yaw,span,floor,seed) {
-  const shades=[0x96765a,0x996548,0xc49c74,0xac8259,0xad8868];
+  const shades=[0xa07d62,0xba8868,0xc49c74,0xac8259,0xad8868];
   const count=Math.round(span/.38);
   for(let k=0;k<count;k++) {
     const rows=Math.round(1.62+1.44*cos(1.17*k+seed));
@@ -262,11 +262,13 @@ export function exposedStone(d,x,z,yaw,span,floor,seed) {
       const a=k*2.4+j*1.4+seed;
       const w=span/count*.493,h=.097;
       const pts=[],index=[];
-      // A sloped lip with broken corners casts a narrow mineral edge.
-      for(const r of [1,.84]) {
-        for(const [u,v] of [[-1,-.61],[-.68,-1],[.73,-1],[1,-.48],[1,.53],[.69,1],[-.64,1],[-1,.65]]) {
-          const top=j===rows-1 && v>0 ? .55+.46*sin(a+u*.41) : 1;
-          pts.push(w*u*r,h*v*r*top,r===1?-.013:.023+.013*cos(a+u));
+      // Keep the exposed brick within a few millimetres of the plaster.
+      // The outer edge blends into a thin ragged border of old mortar.
+      for(const r of [1,.94]) {
+        for(const [u,v] of [[-1,-.76],[-.86,-1],[.87,-1],[1,-.67],[1,.74],[.82,1],[-.79,1],[-1,.69]]) {
+          const top=j===rows-1 && v>0 ? .51+.48*sin(a+u*2.57) : 1;
+          const wear=.048*cos(a*2.71+u*2.12+v*3.44);
+          pts.push(w*u*(r+wear),h*v*(r+wear)*top,r===1?-.008:.002+.001*cos(a+u));
         }
       }
       for(let i=0;i<8;i++) {
@@ -279,7 +281,19 @@ export function exposedStone(d,x,z,yaw,span,floor,seed) {
       g.setIndex(index);
       g.computeVertexNormals();
       const u=(k+.5-count*.5)*span/count+(j%2 ? .105 : 0);
-      d.add(g.translate(u,floor+.103+j*.195,0).rotateY(yaw).translate(x,0,z),shades[(k+3*j)%5],'stone');
+      const y=floor+.103+j*.195;
+      if(span>1) {
+        const plaster=new THREE.Shape();
+        for(let i=0;i<8;i++) {
+          const gain=1.193+.153*cos(a*1.72+i*3);
+          const px=pts[i*3]*gain, py=pts[i*3+1]*gain;
+          if(i===0) plaster.moveTo(px,py);
+          else plaster.lineTo(px,py);
+        }
+        const mortar=new THREE.ShapeGeometry(plaster);
+        d.add(mortar.translate(u,y,-.0012).rotateY(yaw).translate(x,0,z),0x978673,'stone');
+      }
+      d.add(g.translate(u,y,0).rotateY(yaw).translate(x,0,z),shades[(k+3*j)%5],'stone');
     }
   }
 }

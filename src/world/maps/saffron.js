@@ -575,7 +575,8 @@ export function build(level) {
     for (const f of sides) {
       for (const j of sides) deco('limestone', s * 19 + j * 3.95, 0.37, 12 + f * 5, 3.1, 0.74, 0.12);
       // Keep plaster trim out of the open centre of the portal.
-      fabric('board', 3, s * 19, 5.18, 12 + f * 5.12, 3.32, 0.83, f < 0 ? PI : 0);
+      deco('woodDark', s * 19, 6.19, 12 + f * 5.065, 3.51, 0.945, 0.12);
+      fabric('board', 3, s * 19, 6.19, 12 + f * 5.14, 3.32, 0.83, f < 0 ? PI : 0);
       for (const j of sides) {
         const x = s * 19 + j * 3.95;
         window(x, 2.6, 12 + f * 5, f > 0 ? 0 : PI, false, j + 1);
@@ -727,9 +728,11 @@ export function build(level) {
   lantern(0, 4.23, 12, 1.29);
   arch(0, 26.8, 4, false, 'Weavers');
   for (const s of sides) box('plasterWhite', s * 5.4, 2.4, 26.8, 5.48, 4.8, 0.54);
-  deco('woodDark', 0, 4.81, 26.8, 3.58, 0.99, 0.74);
-  fabric('board', 3, 0, 4.81, 27.18, 3.42, 0.86);
-  fabric('board', 3, 0, 4.81, 26.42, 3.42, 0.86, PI);
+  // Extend the sign above the palms on two posts seated in the arch cap.
+  for(const s of sides) plank(level,s*1.43,5.398,26.8,.246,1.662,.28);
+  deco('woodDark', 0, 6.01, 26.8, 3.58, 0.99, 0.365);
+  plank(level,0,6.55,26.8,3.81,.135,.56);
+  for(const s of sides) fabric('board', 3, 0, 6.01, 26.8+s*.198, 3.42, .86, s<0?PI:0);
   for (const s of sides) for (const f of sides) {
     for (const [x, z, y = 0] of [[33, 11], [27, 9], [17, 4.4], [11, 10], [10.1, 5], [4.85, 1.4]]) {
       level.patrolPoints.push(v(s * x, y, f * z));
@@ -916,10 +919,7 @@ export function build(level) {
     for(const z of [8.89,15.11]) {
       window(lane, 2.21, z, yaw, false, 0);
       deco('terracotta', lane-0.23*s, 1.16, z, 0.28, 0.29, 1.47);
-      for (let j=-2;j<=2;j++) {
-        ball('olive', lane-0.26*s, 1.34, z+0.29*j, 0.15, 0.17+0.063*Math.cos(j*4), 0.21);
-        ball(j%2?'orange':'rose', lane-0.36*s, 1.48, z+0.29*j, 0.058, 0.06, 0.066, 0);
-      }
+      vine(ornaments,lane-.389*s,1.445,z,yaw,1.38,.62,s*z);
     }
     deco('woodDark', lane-0.07*s, 2.39, 12, 0.15, 0.86, 2.81);
     fabric('board', 2, lane-0.154*s, 2.39, 12, 2.65, 0.66, yaw);
@@ -960,10 +960,7 @@ export function build(level) {
       window(x, 2.51, -6.5, 0, false, 1 + j);
 
       deco('terracotta', x, 1.47, -6.11, 1.48, 0.32, 0.32);
-      for (let i = -2; i <= 2; i++) {
-        ball('olive', x + i * 0.28, 1.64, -6.08, 0.21, 0.17 + Math.abs(i) * 0.035, 0.15);
-        ball(i % 2 ? 'rose' : 'orange', x + i * 0.28, 1.81, -5.99, 0.074, 0.061, 0.077, 0);
-      }
+      vine(ornaments,x,1.762,-5.924,0,1.391,.71,x);
       beam('woodDark', v(x, 2.88, -6.48), v(x, 3.47, -5.27), 0.095, 0.102, trim);
     }
     fabric('shade', s > 0 ? 0 : 2, 19 * s, 3.71, -5.77, 8.23, 1.6, 0, -PI / 2 + 0.36);
