@@ -44,11 +44,20 @@ The first correction broke up the [evenly spaced bulges](keel/photo/ridge-second
 
 | View | Rounded ledges | First angular pass | Chipped ledges |
 | --- | --- | --- | --- |
-| Ridge | [![Ridge before fractures](keel/photo/ridge-filtered.webp)](keel/photo/ridge-filtered.webp) | [![Ridge with even stripes](keel/photo/ridge-planar.webp)](keel/photo/ridge-planar.webp) | [![Ridge after fractures](keel/photo/ridge-after.webp)](keel/photo/ridge-after.webp) |
-| North passage | [![North passage before fractures](keel/photo/northshore-filtered.webp)](keel/photo/northshore-filtered.webp) | [![Low overhang at ICEWAY](keel/photo/northshore-planar.webp)](keel/photo/northshore-planar.webp) | [![North passage after fractures](keel/photo/northshore-after.webp)](keel/photo/northshore-after.webp) |
+| Ridge | [![Ridge before fractures](keel/photo/ridge-filtered.webp)](keel/photo/ridge-filtered.webp) | [![Ridge with even stripes](keel/photo/ridge-planar.webp)](keel/photo/ridge-planar.webp) | [![Ridge after fractures](keel/photo/ridge-chipped.webp)](keel/photo/ridge-chipped.webp) |
+| North passage | [![North passage before fractures](keel/photo/northshore-filtered.webp)](keel/photo/northshore-filtered.webp) | [![Low overhang at ICEWAY](keel/photo/northshore-planar.webp)](keel/photo/northshore-planar.webp) | [![North passage after fractures](keel/photo/northshore-chipped.webp)](keel/photo/northshore-chipped.webp) |
 | Ridge in clay | [![Rounded clay profile](keel/photo/ridge-clay-third.webp)](keel/photo/ridge-clay-third.webp) | [![Smooth slabs in clay](keel/photo/ridge-clay-planar.webp)](keel/photo/ridge-clay-planar.webp) | [![Fractured clay profile](keel/photo/ridge-clay.webp)](keel/photo/ridge-clay.webp) |
 
-**Independent verdict.** The reviewer passed the visual improvements and requested further work for photographic parity. The new cable entries were visible from both starts. The final north passage frame shows the snowcap above ICEWAY again. At the ridge, the larger blocks have distinct edges but the surface still lacks the fine fractures in the target. On the shipway the meltwater catches the environment light but does not reflect individual girders as clearly as in the reference.
+### Ice and exposed rock
+
+The angular blocks still looked airbrushed. The next pass keeps the same mesh and draws two intersecting sets of thin fractures across the ice. The shader filters the lines at a distance and adds a little cyan light in the recesses to suggest light passing through the ice. In the middle column, notice the black and white stripes on the mountain behind the crane. The last pass breaks up the bands, lowers their contrast and varies the width of the fine cracks.
+
+| View | Chipped geometry | First surface pass | Revised surface |
+| --- | --- | --- | --- |
+| Ridge | [![Smooth ice at the ridge](keel/photo/ridge-chipped.webp)](keel/photo/ridge-chipped.webp) | [![Heavy bands on the mountain](keel/photo/ridge-banded.webp)](keel/photo/ridge-banded.webp) | [![Fine fractures and mountain rock](keel/photo/ridge-after.webp)](keel/photo/ridge-after.webp) |
+| North passage | [![Smooth overhang](keel/photo/northshore-chipped.webp)](keel/photo/northshore-chipped.webp) | [![Bright cracks of even width](keel/photo/northshore-banded.webp)](keel/photo/northshore-banded.webp) | [![Ice above the roof](keel/photo/northshore-after.webp)](keel/photo/northshore-after.webp) |
+
+**Independent verdict.** The reviewer passed the visual improvements and requested further work for photographic parity. The new cable entries were visible from both starts. The final north passage frame shows the snowcap above ICEWAY again. On the shipway the meltwater catches the environment light but does not reflect individual girders as clearly as in the reference.
 
 ## Capture and validation
 
@@ -58,6 +67,7 @@ The matched game frames use the shared runner with clear daylight, a fixed scene
 node tools/qa/map_photo.mjs keel westSpawn eastSpawn ribs ridge gantry ice northshore
 node tools/qa/map_photo.mjs keel ridge northshore westSpawn eastSpawn gantry --clay
 node tools/qa/map_photo.mjs keel ridge northshore --clay
+node tools/qa/map_photo.mjs keel ridge northshore
 node tools/qa/map_detail.mjs --profile keel
 node tools/qa/map_routes.test.mjs --all-starts keel
 node tools/qa/spawn_sightlines.mjs 0.5 2 keel --ffa
@@ -73,10 +83,12 @@ node --test tools/qa/{signage,detail_layer,material_wear,surface_noise,map_textu
 | Ice filtering | `1797453123777_maps_keelPhoto` | The shader computes gradients before selecting the ice face. Rechecked the ribs, ridge and north shore. |
 | Angular blocks | `1797453390932_maps_keelPhoto` | Checked the steeper crevasses in clay. The reviewer flagged the repeated snow bands and a low overhang above ICEWAY. |
 | Chipped ledges | `1797453585103_maps_keelPhoto` | Rechecked the ridge, north passage and clay silhouette after varying the shelves and raising the overhang. |
+| Ice surface | `1797453855981_maps_keelPhoto` | Compared the cliff finish from the ridge and from directly below the overhang. |
+| Rock and fractures | `1797454170878_maps_keelPhoto` | Rechecked the tilted rock layers above the cliff and the fine cracks in the ice. |
 
 The published captures came from snapshots `1797451309561`, `1797452117228`, `1797452708507`, `1797453131919`, `1797453469589` and `1797453662937`. Each reported a clean log and standing clearance at every selected camera. The camera checker matched seven views across the runs, including the six baseline pairs and the north passage added in the second retake.
 
-The route suite checked all 48 walks to objectives, 18 doorways in both directions, 16 patrol destinations and the stair landings. The shipping navigation and visibility hashes match. All 12 route checks and 12 geometry, texture and signage checks passed. At half-metre spacing the visibility scan checked 2,942,191 long views and 27,864 spawn combinations. All 32 starting pads were clear beyond 45 m.
+The route suite checked all 48 walks to objectives, 18 doorways in both directions, 16 patrol destinations and the stair landings. The shipping navigation and visibility hashes match. All 12 route checks and 13 geometry, texture and signage checks passed. At half-metre spacing the visibility scan checked 2,942,191 long views and 27,864 spawn combinations. All 32 starting pads were clear beyond 45 m.
 
 | Measured cost | Before | Revised |
 | --- | ---: | ---: |
@@ -91,7 +103,7 @@ The route suite checked all 48 walks to objectives, 18 doorways in both directio
 
 The extra mesh isolates the shipway finish from the concrete on distant slopes. The cold-weather effects reuse the shared noise texture. Exposed paint also uses the existing wear mask on Medium and higher. Low skips those samples. The three moving assemblies retain their original 9,520 triangles and 188,040 buffer bytes. These are geometry measurements. Hardware frame times were not measured.
 
-The final change to the cliffs added 272 triangles and reduced static buffer use by 23,520 bytes compared with the rounded version. The same 20 views submitted 5,450 fewer detail triangles.
+The final change to the cliff mesh added 272 triangles and reduced static buffer use by 23,520 bytes compared with the rounded version. The same 20 views submitted 5,450 fewer detail triangles. The revised ice surface adds one lookup of the shared noise texture on the ice wall and mountain slopes at Medium and higher.
 
 ## Exact image prompts
 

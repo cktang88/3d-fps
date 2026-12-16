@@ -95,16 +95,42 @@ export function frostFinish(mat, deck = false) {
     diffuseColor.rgb *= cold * (1.15 - hollow * 0.39);
     float dryFrost = mix(0.22 + 0.4 * drift.g, 0.91 - hollow * 0.33, iceTop);
     roughnessFactor = mix(roughnessFactor, dryFrost, 0.7);
-    // Snow catches the transverse fractures on the ice face. Up high,
-    // ragged rock strata break through snow on the steepest inclines.
-    float deposit = smoothstep(0.51,0.97,0.39*drift.g+0.61*crust.g+0.39*n.y);
-    if (abs(p.z)>31.5 && p.y>2.68) {
-      float slope = smoothstep(0.29,0.84,n.y+0.44*drift.r+0.46*crust.g);
-      float mountain = smoothstep(11.7,13.4,p.y);
-      vec3 blueIce = diffuseColor.rgb*vec3(0.95,1.24,1.33) + vec3(0.009,0.053,0.081)*(1.0-iceTop);
-      vec3 rock = diffuseColor.rgb * mix(vec3(0.11,0.16,0.22),vec3(1.0),slope);
+    // Fold two sets of stress lines across the wall. Filter each line
+    // against its pixel footprint before it can alias in the distance.
+    vec2 stress = vec2(.72*p.x+.45*p.z-.34*p.y, .36*p.x-.27*p.z+.86*p.y)
+      + drift.rg*.74 + crust.rb*.078;
+    vec2 footprint = max(fwidth(stress),vec2(.001));
+    float mountain = max(smoothstep(11.7,13.4,p.y),smoothstep(35.,40.,abs(p.z)));
+    if (abs(p.x)>47.) mountain = 1.;
+    vec2 strata = vec2(p.y+.23*p.x+.16*p.z, .39*p.x-.35*p.z-.16*p.y)
+      + .21*drift.rg + .49*mountain*crust.rg;
+    vec2 striaDx=dFdx(strata), striaDy=dFdy(strata);
+    if ((abs(p.z)>31.5 || abs(p.x)>47.) && p.y>2.68) {
+      // Compress the grain across the bedding planes. The streak channel
+      // follows the tilted strata and the finer green channel breaks the snow.
+      vec2 scale = mix(vec2(.56,.98),vec2(.145,.23),mountain);
+      vec4 flakes = textureGrad(uNoise, strata*scale, striaDx*scale, striaDy*scale);
+      float seam = flakes.a-.5;
+      float powder = smoothstep(.56,.83,.33*drift.g+.27*crust.g+.4*flakes.g+.36*n.y+.16*seam);
+      vec2 lineDist = abs(fract(stress)-.5);
+      vec2 width = vec2(.009,.006)*(.21+1.18*crust.gr);
+      vec2 lines = (1.-smoothstep(width*.24,width+footprint*.63,lineDist)) * width/(width+.37*footprint);
+      float fissure = dot(lines,smoothstep(vec2(.41),vec2(.77),crust.bg+.26*seam));
+      float channel = smoothstep(32.04,33.38,abs(p.z))*(1.-iceTop);
+      vec3 blueIce = diffuseColor.rgb*vec3(.89,1.17,1.32) + vec3(.005,.047,.075)*(1.-iceTop);
+      blueIce = mix(blueIce,vec3(.009,.229,.35),.55*channel);
+      blueIce *= .86+.31*seam+.59*(flakes.g-.5)+.25*crust.r;
+      blueIce = mix(blueIce,vec3(.79,.92,.99),clamp(powder*.92+fissure*.82,0.,1.));
+      // A small diffuse return keeps light in the blue walls of the deep
+      // splits even on their shaded side. Snow and exposed rock stay opaque.
+      totalEmissiveRadiance += (1.-mountain)*(vec3(.001,.048,.069)*channel*(1.-powder)
+        + vec3(.16,.25,.29)*fissure);
+      float slope = smoothstep(.46,.99,n.y+.29*drift.r+.54*crust.g+.14*seam+.49*(flakes.g-.5));
+      vec3 rock = mix(vec3(.11,.15,.194),vec3(.69,.77,.84),slope);
+      rock *= .77+.34*flakes.r+.18*seam;
       diffuseColor.rgb = mix(blueIce,rock,mountain);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.69,0.79,0.84), deposit*0.79);
+      normal = normalize(mix(normal,mat3(viewMatrix)*n,.71*mountain));
+      roughnessFactor = mix(roughnessFactor,.84,max(mountain,powder));
     }
     ${deck ? 'if (abs(p.y-3.409)<0.002 && n.y>0.9) { bool deck = true;\n'+thaw+'\n}' : ''}
   `);
