@@ -145,11 +145,13 @@ async function bootPage(page, job, buildInfo, result) {
   page.on('pageerror', (e) => sink.result?.logs.push('[pageerror] ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 3).join(' | ')));
   const t0 = Date.now();
   await page.goto(`http://localhost:${PORT}/${buildInfo.stamp}/${job.map ? '?map=' + encodeURIComponent(job.map) : ''}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => !!window.__game?.menu ||
+  // A shader timeout or lost WebGL context opens recovery without
+  // resolving the menu. Report it immediately instead of idling for 8 min.
+  await page.waitForFunction(() => !!window.__game?.menu || !!document.querySelector('#recovery-detail') ||
     document.querySelector('#loading .msg')?.textContent.startsWith('Failed to load:'), null,
   { timeout: 480000, polling: 100 });
   await page.evaluate(() => {
-    if (!window.__game?.menu) throw Error(document.querySelector('#loading .msg')?.textContent || 'Game boot failed');
+    if (!window.__game?.menu) throw Error(document.querySelector('#recovery-detail')?.textContent || document.querySelector('#loading .msg')?.textContent || 'Game boot failed');
     window.__qaSettings0 = structuredClone(window.__game.settings);
   });
   result.loadMs = Date.now() - t0;

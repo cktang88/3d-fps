@@ -126,6 +126,10 @@ export function clampedHDR(tex, maxV = 12, reduce = false) {
 export function installAtmosphere({ sunDir, sunColor, heightFalloff = 0.07, heightShare = 0.75, scatter = 0.9, indoor = [] }) {
   const v3 = (v) => `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})`;
   const c3 = (c) => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
+  // Move fog cutoffs a centimetre inside the wall. Reconstructing a fragment's
+  // world position can otherwise alternate between indoor and outdoor on one face.
+  const low = x => (x - 0.01).toFixed(2);
+  const high = x => (x + 0.01).toFixed(2);
   THREE.ShaderChunk.fog_pars_vertex = `#ifdef USE_FOG
   varying float vFogDepth; varying vec3 vFogWorld;
 #endif`;
@@ -156,7 +160,7 @@ export function installAtmosphere({ sunDir, sunColor, heightFalloff = 0.07, heig
       float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
     #endif
     vec3 fwp = cameraPosition + fw; float fin = 0.0;
-    ${indoor.map((b) => `fin = max(fin, step(${b.min.x.toFixed(2)}, fwp.x) * step(fwp.x, ${b.max.x.toFixed(2)}) * step(${b.min.z.toFixed(2)}, fwp.z) * step(fwp.z, ${b.max.z.toFixed(2)}) * step(fwp.y, ${b.max.y.toFixed(2)}));`).join('\n    ')}
+    ${indoor.map((b) => `fin = max(fin, step(${low(b.min.x)}, fwp.x) * step(fwp.x, ${high(b.max.x)}) * step(${low(b.min.z)}, fwp.z) * step(fwp.z, ${high(b.max.z)}) * step(fwp.y, ${high(b.max.y)}));`).join('\n    ')}
     fogFactor *= 1.0 - fin * 0.7; // interiors: much less haze
     #if defined(STANDARD) && NUM_DIR_LIGHTS > 0
       vec3 fogSun = (vec4(directionalLights[0].direction, 0.0) * viewMatrix).xyz;
