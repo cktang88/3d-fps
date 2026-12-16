@@ -1,6 +1,7 @@
 // A separate visual layer over the cylinders used for collision and the
 // visibility bake. All low fittings sit on the existing 5.3 m square plinth.
 import * as THREE from 'three';
+import { switchPosition } from './CalderaPrint.js';
 import { stationFittings, clerestory } from './CalderaStation.js';
 import { DetailLayer } from '../DetailLayer.js';
 import { fanBank } from '../FanBank.js';
@@ -122,6 +123,7 @@ export function dressGenerators(level, mark, sign) {
       // overhanging lamp hood and a gland plate for the incoming cables.
       const control = station(sign * pi / 2);
       const { box, bolt, pipe, print } = control;
+      switchCaps(d,control,side>0?3:0);
       box(0, 2, 2.47, 1.51, 1.9, 0.25, enamel, 0.042);
       box(0, 2.035, 2.598, 1.32, 1.46, 0.017, joint);
       box(0, 2.94, 2.543, 1.53, 0.066, 0.244, zinc, 0.018, 'metal');
@@ -224,6 +226,32 @@ export function dressGenerators(level, mark, sign) {
   returnLine(d);
   stationFittings(d,mark,sign);
   d.finish();
+}
+
+// The 1.21 × 1.34 m instrument door is 2.61 m from the shaft. Its
+// printed panel stands 9 mm proud of that face. Leave the label slots
+// clear above the tilting rockers and the raised rotary selector grips.
+function switchCaps(d,{point,angle,disk},id) {
+  for(let row=0; row<3; row++) for(let col=0; col<6; col++) {
+    const {u,v,state,depth} = switchPosition(id,row,col);
+    const x = (u-128)*1.21/252, y = 2.04+(167-v)*1.34/332, r = 2.619+depth;
+    if(row===2) {
+      disk(x,y,r-0.002,0.014,0.041,iron,'metal',10);
+      const tilt = (2-state)*0.55;
+      d.box(...point(x,y,r+0.022),0.027,0.067,0.029,joint,'paint',0,angle,0,tilt);
+      d.box(...point(x-0.018*Math.sin(tilt),y+0.018*Math.cos(tilt),r+0.037),
+        0.009,0.022,0.004,ivory,'paint',0,angle,0,tilt);
+    } else {
+      // Pivot just inside the bezel. Derive the lens seat from the
+      // rocker angle, keeping the raised edge on the pressed switch.
+      const a = state ? -0.285 : 0.285;
+      d.box(...point(x,y,r+0.009),0.086,0.074,0.031,0x293338,'paint',0,angle,a);
+      const lens = state===1?0xffad40:state===2?0x82eab0:0x6b7168;
+      d.box(...point(x,y+0.016*Math.cos(a)-0.016*Math.sin(a),
+        r+0.009+0.016*Math.sin(a)+0.016*Math.cos(a)),
+        0.061,0.017,0.004,lens,state===1||state===2?'light':'paint',0,angle,a);
+    }
+  }
 }
 
 // Recessed banks on the four cross-passages. Local positive u is the

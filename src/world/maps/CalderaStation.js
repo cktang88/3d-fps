@@ -83,7 +83,7 @@ function gallery(d,mark) {
       d.box(x,4.58,z,0.149,0.064,0.093,0xe3a32f);
       for(const k of sides) d.bolt(x+0.078*k,3.665,z-0.062*s,0.019,zinc,0,1,0);
       l.blob(x,z-s*0.065,0.63,0.29,0,3.638);
-      if(i%3!==0) mark('grease',[x,3.61,z-s*0.226],0.34,0.22,0,0,true);
+      if(i%3!==0) mark('grease',[x,3.61,z-s*0.113],0.293,0.275,0,0,true);
     }
     // Replace the plain sheet between the removable lids and the cabinets
     // with inset grating. The solid backing remains below the treads.
@@ -122,6 +122,20 @@ function hall(d,mark) {
       for(const k of sides) {
         d.box(x,9.255,k*13.318,0.37,2.16,0.174,iron);
         d.box(x,9.994,k*13.294,0.69,0.71,0.307,0x79543d);
+      }
+    }
+    // Sunlight used to fill the unframed openings above the two side
+    // passages. The slats sit between the top of each vestibule roof
+    // and the hall ceiling, with a clear view of sky through the gaps.
+    for(const end of sides) {
+      const z = end*13;
+      const u = 29.87*s;
+      for(const j of sides) d.box(u,9.687,z+j*1.498,0.435,4.73,0.251,iron);
+      for(const y of [7.49,11.886]) d.box(u,y,z,0.427,0.24,3.08,iron);
+      d.box(u-0.114*s,9.687,z,0.102,4.36,0.092,zinc,'metal');
+      for(let i=0; i<10; i++) {
+        d.box(u,7.811+0.416*i,z,0.438,0.087,2.91,
+          i%4?0x868d8c:0x696e71,'paint',0,0,0,s*0.39);
       }
     }
     // Twin steam lines hang from the neighbouring truss on a short

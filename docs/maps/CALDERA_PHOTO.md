@@ -36,9 +36,24 @@ In [the east start](caldera/photo/eastSpawn-trial.webp), the pipe ends cut into 
 
 In [the cooling trench](caldera/photo/ravine-trial.webp), the bright pavement ran right up to the chiller. The reviewer asked for stronger contact around the base and less glare on the far vents. The second pass added a dark mounting strip and grease, moved the lamps, broke up the water edges and softened the repeated wall stains. At the turbines, the floor joints now fade as they get smaller than a pixel.
 
+### Instrument review
+
+The second review flagged the [shallow switch faces](caldera/photo/drum-trial.webp), bright upper opening behind the fan and hard-to-read pressure gauges. The third pass added rocker caps with tilted indicator lenses and rotary grips aligned to the printed panel. The same coordinates drive the panel artwork and the controls. Louvers now span the opening over the vestibule roof. Wider tick marks and a darker dial rim help the pressure gauges read from the aisle.
+
+The reviewer could distinguish the raised controls even in the neutral pass and read the smaller gauges in daylight. Three differences from the photographic targets remain visible. Straight stains repeat across the concrete, the turbine vanes glow too brightly and the fan casts little shade on its base.
+
 ## Repeat the checks
 
-Run `node tools/qa/map_photo.mjs caldera` with the shared runner active. Add camera names to retake a subset. Use `--clay` to append a neutral pass of the first view. The eight original frames came from job `1797451309350_maps_calderaPhoto` at revision `f91fc3c`. Game captures use native 1088 × 612 on Medium in Chromium with SwiftShader.
+Run `node tools/qa/map_photo.mjs caldera` with the shared runner active. Add camera names to retake a subset. Use `--clay` to append a neutral pass of the first view. Game captures use native 1088 × 612 on Medium in Chromium with SwiftShader. The four jobs logged no errors. Every retake matched the original camera position and weather.
+
+| Capture | QA job | Build stamp | Frames used here |
+|---|---|---|---|
+| Original at `f91fc3c` | `1797451309350_maps_calderaPhoto` | `1797451309561` | All eight before views |
+| First pass | `1797451667540_maps_calderaPhoto` | `1797451961724` | East spawn and cooling trench trials |
+| Second pass | `1797452261778_maps_calderaPhoto` | `1797452544106` | Turbine hall, eastern chiller, generator trial and gallery geometry |
+| Third pass | `1797452851421_maps_calderaPhoto` | `1797452902804` | Both spawns, gallery, cooling trench, generator, boiler and generator geometry |
+
+The [gallery geometry inspection](caldera/photo/clay-after.webp) keeps the clipboard, cutouts and window material visible. The neutral pass replaces opaque standard materials. The [generator geometry inspection](caldera/photo/drum-clay.webp) shows the instrument faces and knobs projecting from the door.
 
 The offline visibility bake changed to `b5007075` with 107 targets. The shipped navigation binary `51dd9645` still matches the collision geometry. All 11 route checks passed, including 48 walks from the starts to the three rotating scoring areas. Players crossed all ten doors in both directions. The spawn check found no exposed pair among 25,920 jitter combinations, and all 32 pads passed the 42 m check across 13,648 sampled floor points.
 
@@ -54,12 +69,13 @@ node --test tools/qa/signage.test.mjs tools/qa/detail_layer.test.mjs tools/qa/ma
 | Static inventory | Before | Revised |
 |---|---:|---:|
 | Meshes | 76 | 81 |
-| Triangles | 225,393 | 243,397 |
-| Unique buffer bytes | 11,934,854 | 13,621,274 |
+| Triangles | 225,393 | 246,805 |
+| Unique buffer bytes | 11,934,854 | 13,855,562 |
 | Canvas pixels | 3,117,056 | 3,117,056 |
+| Draw calls across the eight camera views, min–max | 77–117 | 79–121 |
 | Detail batches | 3 | 3 |
-| Detail triangles | 85,222 | 100,906 |
-| Detail triangles submitted across 20 camera frustums | 975,828 | 1,302,718 |
+| Detail triangles | 85,222 | 104,314 |
+| Detail triangles submitted across 20 camera frustums | 975,828 | 1,350,010 |
 
 The three new WebPs total 433,922 bytes on disk. Each adds one color sampler to its own material. The floor grates reuse the existing walkway maps. The shader changes reuse the existing texture samples. The added task lamps use the existing light pool. There are no new render passes. These inventory and image checks do not measure GPU frame times.
 

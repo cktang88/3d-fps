@@ -15,6 +15,13 @@ const routes = [
   ['E','OUTFLOW','#e59056','EAST ACCESS'],
 ];
 
+// The projecting drum controls and printed rocker recesses use exactly
+// the same switch centres, throw and indexed pilot lamp states.
+export function switchPosition(id,row,col) {
+  const u = 35.5+37*col, v = 216+42*row, state = (id+col+row*3)%5;
+  return {u,v,state,depth:row===2?0.019:state?0.013:0.008};
+}
+
 export function calderaPrint() {
   const canvas = document.createElement('canvas');
   canvas.width = 1536; canvas.height = 1344;
@@ -190,7 +197,7 @@ export function calderaPrint() {
       ['A-1','A-2','B-1','B-2','LOCAL','REM'],
     ];
     for(let row=0;row<3;row++) for(let col=0;col<6;col++) {
-      const u=35.5+37*col, v=216+42*row, state=(id+col+row*3)%5;
+      const {u,v,state,depth}=switchPosition(id,row,col);
       const lamp=state===1?'#f8b14f':state===2?'#86d6aa':'#494e48';
       rim(u-16,v-24,32,39);
       // Printed legends slide into the holder above each rocker.
@@ -205,7 +212,7 @@ export function calderaPrint() {
         rect(u-8,v-7,16,6,lamp); rect(u-7.5,v-6.7,15,1.2,'#ffffed4b');
         for(let i=0;i<3;i++) rect(u-7,v+3+i*2,14,0.7,'#9d988c8c');
       }
-      raised(u-12,v-10.5,24,23.5,row===2?0.019:state?0.013:0.008);
+      raised(u-12,v-10.5,24,23.5,depth);
     }
     ageSign(c,0,0,256,336,127+id);
     c.restore();

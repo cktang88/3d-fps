@@ -148,7 +148,7 @@ export function build(l) {
       }
       trim(dark,35*s,4.71,zz,0.95,0.23,4.2);
       trim('lightCool',35*s,4.56,zz,0.4,0.063,1.73);
-      l.interiorLight(35.84*s,3.78,zz,s<0?0xb1e4ff:0xffb168,89,11);
+      l.interiorLight(35.91*s,3.27,zz,s<0?0xb1e4ff:0xffb168,48,10);
       l.decalA('oil1',v(34.1*s,0.013,zz),v(0,1,0),2.44,1.67);
       for(const offset of [-2.51,2.51]) {
         trim(steel,30.45*s,1.76,zz+offset,0.18,3.35,1.24);

@@ -40,17 +40,17 @@ export function plantMarks(level) {
   cell('gauge',0,0,352,352,()=>{
     c.translate(176,176);
     const rim = c.createRadialGradient(-15,20,76,0,0,176);
-    rim.addColorStop(0,'#fcf9df'); rim.addColorStop(0.78,'#ece4c7'); rim.addColorStop(1,'#857662');
+    rim.addColorStop(0,'#e7e1c6'); rim.addColorStop(0.78,'#c5bd9e'); rim.addColorStop(1,'#595443');
     rect(-176,-176,352,352,rim);
     c.textAlign='center';
     for(let j=0;j<=80;j++) {
       const a=(j/80-0.5)*Math.PI*1.5, x=Math.sin(a), y=-Math.cos(a);
       const major=j%10===0, minor=j%5===0, color=j>=65?red:ink;
-      const r=major?120:minor?130:139;
-      line(x*r,y*r,x*151,y*151,major?5:minor?3:2,color);
+      const r=major?114:minor?124:138;
+      line(x*r,y*r,x*151,y*151,major?10:minor?4.8:2.25,color);
       if (major) text(j/5,x*101,y*101+10,28,color,'bold sans-serif');
     }
-    c.beginPath(); c.arc(0,0,156,-0.098,0.785); c.lineWidth=7; c.strokeStyle=red; c.stroke();
+    c.beginPath(); c.arc(0,0,156,-0.098,0.785); c.lineWidth=12; c.strokeStyle=red; c.stroke();
     text('bar',0,-39,25);
     text('CALDERA',0,67,19,ink,'bold sans-serif');
     text('EN 837-1',0,90,13);
