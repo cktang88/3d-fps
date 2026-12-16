@@ -1,6 +1,7 @@
 // A separate visual layer over the cylinders used for collision and the
 // visibility bake. All low fittings sit on the existing 5.3 m square plinth.
 import * as THREE from 'three';
+import { stationFittings, clerestory } from './CalderaStation.js';
 import { DetailLayer } from '../DetailLayer.js';
 import { fanBank } from '../FanBank.js';
 
@@ -9,8 +10,36 @@ const iron = 0x394551, zinc = 0xc7cacc, joint = 0x161d25, ivory = 0xe6debd;
 const brass = 0xb17843, caution = 0xf2ad30, oxide = 0xd73b22;
 const sides = [-1, 1];
 
-export function dressGenerators(level, mark) {
-  const d = new DetailLayer(level);
+// Several hundred studs seat against opaque plates. Keep the visible
+// six-sided head and lip, omitting the cap buried inside each plate.
+const up = new THREE.Vector3(0,1,0);
+function studHead() {
+  const p=[], n=[], indices=[];
+  for(let i=0; i<6; i++) {
+    const a=i*pi/3, x=Math.sin(a), z=Math.cos(a);
+    p.push(x,-0.12,z, x,0.74,z, x,0.74,z);
+    n.push(x,0,z, x,0,z, 0,1,0);
+    const j=i*3, k=(j+3)%18;
+    indices.push(j,k,j+1, j+1,k,k+1);
+    if(i>0 && i<5) indices.push(2,j+2,k+2);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));
+  return g.setIndex(indices);
+}
+class StationDetail extends DetailLayer {
+  head = studHead();
+  bolt(x,y,z,r,color,nx=0,ny=0,nz=1) {
+    const axis=new THREE.Vector3(nx,ny,nz).normalize();
+    const q=new THREE.Quaternion().setFromUnitVectors(up,axis);
+    const g=this.head.clone().scale(r,r,r).applyQuaternion(q);
+    return this.add(g.translate(x,y,z),color,'metal');
+  }
+}
+
+export function dressGenerators(level, mark, sign) {
+  const d = new StationDetail(level);
   const coolers = [];
   for (const side of sides) {
     const x = side * 5, z = side * 2;
@@ -193,6 +222,7 @@ export function dressGenerators(level, mark) {
   relayBays(d,mark);
   serviceAisles(d,mark);
   returnLine(d);
+  stationFittings(d,mark,sign);
   d.finish();
 }
 
@@ -274,6 +304,10 @@ function coolingFan(d, { angle, point, box, disk, hoop, bolt, print }, enamel) {
   box(0, 0.908, 2.734, 1.23, 0.138, 0.487, iron);
   print('scrape',0.163,1.028,2.986,0.839,0.105);
   print('arrow',0,1.228,2.908,0.293,0.162);
+  // Oil gathers in the joint at the front foot and wicks out over
+  // the plinth. Keep the full decal within the diagonal concrete corner.
+  print('grease',0,0.8408,2.956,1.102,0.43,0,true);
+  box(0,0.848,2.74,1.248,0.02,0.539,joint);
   for (const s of sides) {
     box(s * 0.418, 1.644, 2.838, 0.121, 0.497, 0.122, zinc);
     bolt(s * 0.418, 1.291, 2.907, 0.05);
@@ -454,6 +488,7 @@ function bearingPad(d,{box,bolt,print},servicing) {
 // The clerestory sits above the service ducts and below the top chord.
 // The outer roof ends here. Diffusing glass follows each truss bay.
 function hallShell(d) {
+  const pane = clerestory(d.level);
   const cool = 0x317785, rust = 0x9f462e;
   for (const s of sides) {
     const tint = s < 0 ? cool : rust;
@@ -463,10 +498,9 @@ function hallShell(d) {
       d.box(x,y,13.56*s,w+0.21,1.795,0.155,joint);
       for (let j=0;j<8;j++) {
         const u=x+((j+0.5)/8-0.5)*w;
-        const shade=[0xc7dadd,0xb9cacc,0xe4e5dd,0xa7b8bd,0x9baeb1][(j*3+Math.abs(x))%5];
         const glass = new THREE.PlaneGeometry(w/8-0.055,1.555);
         if (s>0) glass.rotateY(pi);
-        d.add(glass.translate(u,y,13.439*s),shade,'light');
+        d.level.mesh(pane,glass.translate(u,y,13.439*s),{cast:false});
       }
       d.box(x,y-0.461,s*13.41,w,0.058,0.098,iron);
       for (const k of sides) d.box(x,y+k*0.846,s*13.4,w+0.19,0.124,0.41,zinc,'metal');
@@ -615,6 +649,12 @@ function serviceAisles(d,mark) {
       strip(0,edge+0.214*k,28.45,0.057,caution);
       if (k>0) for(let i=-9;i<=9;i++) strip(1.52*i,edge,0.041,1.65,joint,0,0.002);
     }
+    // The frames cast a narrow dark line between grating panels.
+    // Paint only the top of each slat over the solid trench backing.
+    for(let i=0;i<20;i++) {
+      const u=i*1.48*s;
+      for(let j=0;j<11;j++) strip(u+j*1.48*s/11,-22.11,j?0.023:0.05,0.66,j?0x818583:zinc,0,0.02);
+    }
     // Paired lift hatches on the two ends of the hot and cold service aisles.
     for(const z of [-18.15,20.78]) {
       const mx=26.7*s;
@@ -679,8 +719,8 @@ function serviceAisles(d,mark) {
       d.box(x,4.278,-8.407,0.248,0.126,0.003,ivory,'paint',0,0,0,0.097);
       mark('note',[x,4.278,-8.409],0.247,0.125,pi,-0.097);
     }
-    mark('scrape',[x-0.2,4.653,-8.3],0.867,0.069,pi,0,true);
-    mark('scrape',[x+0.11,4.62,-8.3355],0.63,0.064,pi);
+    mark('scrape',[x-0.2,4.6595,-8.3],0.42,0.018,pi,0,true);
+    mark('scrape',[x+0.11,4.62,-8.3395],0.43,0.018,pi);
   }
   // Coiled test lead on a bent rail hook. Secure the loose tail with
   // tape where it leaves the coil. The plug stays above the kickboard.

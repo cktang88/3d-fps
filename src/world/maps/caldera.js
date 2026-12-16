@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { signMaterial, signPanel } from './Signage.js';
 import { calderaPrint } from './CalderaPrint.js';
+import { plantFinishes } from './CalderaStation.js';
 import { dressGenerators } from './CalderaDetail.js';
 import { fanBank } from '../FanBank.js';
 import { plantMarks } from './CalderaMaintenance.js';
@@ -51,14 +52,14 @@ export function build(l) {
   hot.name = 'hot'; ice.name = 'ice';
   const dark = 'metalDark', steel = 'steel', wall = 'concreteWall';
   // Broken columnar basalt at the cut edge of the excavation.
-  const basalt = paint('basalt', 0x74787c, 'concreteDirty');
-  const formation = (x, z, y, width, depth, lean) => {
+  const { basalt, yellow } = plantFinishes(l);
+  const formation = (x, z, y, width, depth, lean, foot=0) => {
     const rock = new THREE.CylinderGeometry(width * 0.83, width, y, 6, 3).toNonIndexed();
     const a = rock.attributes.position;
     for(let i=0; i<a.count; i++) {
       const u=a.getX(i), h=a.getY(i)/y+0.5, t=a.getZ(i);
       const k=0.93 + 0.12*Math.cos(t+u*3+x+h*4);
-      a.setXYZ(i, x+u*k+lean*h, h*(y+Math.sin(x+u*0.5+t)*1.7)-0.3, z+t*depth*k/width);
+      a.setXYZ(i, x+u*k+lean*h, foot + h*(y+Math.sin(x+u*0.5+t)*1.7)-0.3, z+t*depth*k/width);
     }
     rock.computeVertexNormals();
     l.mesh(basalt,rock,{worldUV:3.2});
@@ -94,10 +95,10 @@ export function build(l) {
   l.doors = [];
   l.bounds = 43;
   zone(0, 20, 60, 12, 5.6, [0.14,0.072,0.042]);
-  zone(0, 0, 60, 28, 12.5, [0.088,0.108,0.127]);
+  zone(0, 0, 60, 28, 12.5, [0.22,0.245,0.265]);
   box('concreteFloor', 0,-0.25,0,85,0.5,53,{ uv: 3.5, baseGround: true, map: false });
   for (const s of SIDES) {
-    zone(s*36,0,12,52,7.2,[0.11,0.115,0.115]);
+    zone(s*36,0,12,52,7.2,[0.148,0.161,0.172]);
     box(wall,42.4*s,5,0,0.8,10,53);
     box(wall,0,5,26.4*s,84,10,0.8);
     box('concrete',36*s,7.25,0,12,0.5,52,high);
@@ -286,14 +287,21 @@ export function build(l) {
       // The rails sit right at the edge of the walkable slab. Detour
       // already erodes that edge. Preserve the air between the two bars.
       for (const y of [0.46,1.02]) {
-        beam(gold,v(s*20,y,z),v(s*12,y+3.6,z),0.075,0.075);
+        beam(yellow,v(s*20,y,z),v(s*12,y+3.6,z),0.075,0.075);
         const tilt = new THREE.Quaternion().setFromAxisAngle(v(0,0,1), -s*Math.atan2(3.6,8));
         l.game.physics.addStaticBox(v(16*s,1.8+y,z),v(Math.hypot(4,1.8),0.0375,0.0375),tilt,{surface:'metal'});
       }
-      for (let i=0;i<=8;i+=2) trim(dark,s*(20-i),i*0.45+0.51,z,0.105,1.08,0.105);
+      for (let i=0;i<=8;i+=2) trim(yellow,s*(20-i),i*0.45+0.51,z,0.105,1.08,0.105);
       trim(gold,s*6,3.54,z,12,0.19,0.2);
-      for (const y of [4.06,4.62]) box(gold,s*6,y,z,12,0.065,0.07,{ ...high, cast:false });
-      for (let x=0.75;x<12;x+=1.5) trim(dark,x*s,4.11,z,0.084,1.04,0.084);
+      for (const y of [4.06,4.62]) {
+        box(gold,s*6,y,z,12,0.065,0.07,{ ...high, render:false });
+        // Wrap the grip around the same collision line. The top of the
+        // tube comes just under the hooks on the service log.
+        const tube = cyl(yellow,v(0,y,z),v(s*12,y,z),y>4.1?0.039:0.034,10,detail);
+        const uv = tube.attributes.uv;
+        for(let j=0;j<uv.count;j++) uv.setXY(j,uv.getY(j)/1.34,uv.getX(j)*2+y*0.64);
+      }
+      for (let x=0.75;x<12;x+=1.5) box(yellow,x*s,4.11,z,0.084,1.04,0.084,{...detail,uv:0.74});
       trim('lightCool',6*s,3.15,z,2.4,0.06,0.2);
     }
     box('metalPainted',s*3,4.69,-10-0.67*s,2,2.18,1.72);
@@ -335,7 +343,7 @@ export function build(l) {
       sign(9,x+side*2.61,2.04,z,side*P/2,1.21,1.34);
     }
     l.blob(x,z,9,9,0,0.012,1);
-    l.interiorLight(x,5.3,z-s*3.2,0x94ebff,76,12);
+    l.interiorLight(x,5.41,z-s*4.48,0xc9e8ff,40,12);
     for(const y of [7.8,8.66]){
       cyl('rustPipe',v(x,y,z),v(x,y,s*14),0.35,16);
       for(let i=4;i<14;i+=2) cyl(steel,v(x,y,s*i),v(x,y,s*(i+0.18)),0.45,16);
@@ -390,7 +398,7 @@ export function build(l) {
               .rotateZ(edge*P/2-0.56).rotateY(P/2).translate(X*s+a*1.091,3.14,z);
             l.mesh(hot,edgeLamp,detail);
           }
-          l.interiorLight(X*s+a*2.35,3.43,z-1.31,0xffa752,42,7);
+          l.interiorLight(X*s+a*2.35,3.43,z-1.31,0xffb370,24,7);
         }
       }
       trim(hot,X*s,2.12,z-Math.sign(z-20)*3.66,1.34,0.062,0.08);
@@ -402,7 +410,7 @@ export function build(l) {
       }
     }
     for (const x of [3,12,23]) {
-      l.interiorLight(x*s,4.32,20,0xff955d,48,12);
+      l.interiorLight(x*s,4.32,20,0xffa373,33,12);
       trim(dark,x*s,5.12,20,0.4,0.38,11.6);
       trim('light',x*s,4.89,20,0.2,0.12,2.6);
       beam(steel,v(x*s,5,16.7),v(x*s,3.1,14.46),0.28,0.33);
@@ -486,6 +494,14 @@ export function build(l) {
       trim(steel,x,4.38,-25.48,0.4,0.34,0.91);
       l.decalA('leak'+k%4,v(x,3,-25.95),v(0,0,1),3.2,5.84);
     }
+    // Fractured shafts project in front of the retaining wall only
+    // above the cooling main and the cross-aisle racks.
+    for(let k=0;k<24;k++) {
+      const x = (k+0.54)*1.214*s;
+      const h = 5.1+2.25*Math.sin(1.77*x)**2;
+      const y = 5.93+0.55*Math.cos(x)+(Math.abs(Math.abs(x)-13)<2.72?2.14:0);
+      formation(x,-26.288,h,0.937,0.792+0.16*Math.sin(3*x),0.28*Math.cos(x),y);
+    }
     // Elevated return line over the ravine. The caged run carries insulated
     // silver pipes between the wall brackets and the main plant.
     const rack = s * 13;
@@ -540,7 +556,14 @@ export function build(l) {
       const mat = z < 0 ? teal : gold;
       trim(dark, 14.81 * s, 0.006, z, 29.6, 0.009, 0.71);
       for (const a of SIDES) trim(mat, 14.81 * s, 0.009, z + a * 0.406, 29.6, 0.008, 0.034);
-      for (let i = 0; i < 98; i++) trim(steel, (i + 0.5) * s * 0.3, 0.014, z, 0.235, 0.01, 0.62);
+      if(z<0) {
+        for(let i=0;i<20;i++) {
+          const g=new THREE.PlaneGeometry(1.442,0.639).rotateX(-P/2).translate(s*(i+0.5)*1.48,0.014,z);
+          l.mesh('grating',g,{worldUV:1.23,cast:false});
+          trim(steel,s*(i+0.5)*1.48,0.014,z+0.34,1.473,0.018,0.034);
+          trim(steel,s*(i+0.5)*1.48,0.014,z-0.34,1.473,0.018,0.034);
+        }
+      } else for (let i = 0; i < 98; i++) trim(steel, (i + 0.5) * s * 0.3, 0.014, z, 0.235, 0.01, 0.62);
     }
     for (const a of SIDES) {
       const x = 6.5 * s, z = 20 + s * 2.23;
@@ -608,5 +631,5 @@ export function build(l) {
   }
   l.patrolPoints.push(v(0,0,0),v(0,0,-21),v(0,0,20));
   fanBank(l, 'caldera-extractors', extractors, 8, 0.867, 35);
-  dressGenerators(l,mark);
+  dressGenerators(l,mark,sign);
 }
