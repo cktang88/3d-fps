@@ -8,7 +8,7 @@ test('a failed player body is attempted once and a replacement template can reco
   const warnings = t.mock.method(console, 'warn', () => {});
   const scene = new Scene(), frame = { frame: 0 };
   const game = {
-    settings: { quality: 2 }, started: true,
+    settings: { quality: 2 }, started: true, currentWeapon: {},
     renderer: { scene, camera: { position: new Vector3() }, renderer: { info: { render: frame } } },
     player: { alive: true, position: new Vector3(), velocity: new Vector3(), yaw: 0, grounded: true },
   };
@@ -19,7 +19,7 @@ test('a failed player body is attempted once and a replacement template can reco
   function tick(n) {
     for (let i = 0; i < n; i++) {
       frame.frame++;
-      view.update(1 / 60, {});
+      view.update(1 / 60, { weapon: game.currentWeapon, player: game.player });
     }
   }
 
@@ -62,4 +62,12 @@ test('a failed player body is attempted once and a replacement template can reco
   assert.equal(attempts, 2);
   assert.equal(scene.children.length, 1);
   assert.equal(rendered, frame.frame);
+
+  // Explore keeps the recovered body moving while the hand rig is idle.
+  game.currentWeapon = null;
+  const before = rendered;
+  tick(1);
+  assert.equal(rendered, before);
+  assert.equal(updates, 62);
+  assert.equal(root.visible, true);
 });
