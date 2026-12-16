@@ -172,15 +172,24 @@ export class PlaceAudio {
         gain.gain.value = 0;
         loop.connect(filter).connect(gain).connect(pan).connect(audio.sfx);
         loop.start(t, (i * .618034 % 1) * buffer.duration);
-        s.voice = { loop, filter, gain, pan, audible: false };
+        s.voice = { loop, filter, gain, pan, lastGain: 0, lastCutoff: s.cutoff, lastPan: s.pan };
       }
       const v = s.voice;
-      if (!s.gain && !v.audible) continue;
-      v.audible = s.gain > 0;
-      v.gain.gain.setTargetAtTime(s.gain, t, .095);
-      if (!v.audible) continue;
-      v.filter.frequency.setTargetAtTime(s.cutoff, t, .095);
-      v.pan.pan.setTargetAtTime(s.pan, t, .04);
+      // An existing automation curve converges on its own. Turning in
+      // place should only schedule stereo changes, and resting none.
+      if (s.gain !== v.lastGain) {
+        v.gain.gain.setTargetAtTime(s.gain, t, .095);
+        v.lastGain = s.gain;
+      }
+      if (!s.gain) continue;
+      if (s.cutoff !== v.lastCutoff) {
+        v.filter.frequency.setTargetAtTime(s.cutoff, t, .095);
+        v.lastCutoff = s.cutoff;
+      }
+      if (s.pan !== v.lastPan) {
+        v.pan.pan.setTargetAtTime(s.pan, t, .04);
+        v.lastPan = s.pan;
+      }
     }
   }
 }

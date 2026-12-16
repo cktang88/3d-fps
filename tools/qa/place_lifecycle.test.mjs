@@ -48,6 +48,9 @@ for (const id of Object.keys(MAPS)) test(id + ' lazily shares one audio buffer p
   await mix.load();
   assert.equal(paths.size, new Set(mix.sources.map(s => s.sample)).size);
   visit();
+  const idle = stats();
+  for (let i = 0; i < 24; i++) mix.update(.12);
+  assert.deepEqual(stats(), idle, 'idle voices should not queue more parameter events');
   visit();
   assert.equal(stats()[0], mix.sources.length);
   for (const s of mix.sources) {
