@@ -32,6 +32,7 @@ export class LightPool {
     this._m = new THREE.Matrix4();
     this._sph = new THREE.Sphere();
     this._p = new THREE.Vector3();
+    this._lastEye = camera.position.clone();
     this.enabled = true;
   }
 
@@ -62,7 +63,15 @@ export class LightPool {
     if (!this.enabled) return;
     // Amortised: re-select every 3rd frame; the copy/fade below runs every frame (flicker, muzzle flashes).
     this._tick = (this._tick || 0) + 1;
-    if (this._tick % 3 === 0 || this._lightChanged()) this._select();
+    // On respawn or a camera cut, retiring lamps from the previous room
+    // can occupy every slot and leave the new room dark for several frames.
+    // Four metres in one update is well beyond a normal movement step.
+    const cut = this.camera.position.distanceToSquared(this._lastEye) > 16;
+    this._lastEye.copy(this.camera.position);
+    if (cut) {
+      for (const s of this.slots) { s.src = null; s.fading = false; }
+    }
+    if (cut || this._tick % 3 === 0 || this._lightChanged()) this._select();
     this._apply(dt);
   }
 

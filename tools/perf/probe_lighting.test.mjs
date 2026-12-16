@@ -82,3 +82,27 @@ test('probe faces use the world light pool and shader keys while the glove follo
     for (const cam of [camera, ...vm.probeCams]) assert.equal(program(cam), key);
   }
 });
+
+test('camera cuts light the new room on its first frame without a dark gap', () => {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  const oldRoom = new THREE.PointLight(0xffbb00, 8, 6);
+  const newRoom = new THREE.PointLight(0xccccff, 11, 6);
+  oldRoom.position.set(0, 1, -2);
+  newRoom.position.set(30, 1, -2);
+  scene.add(oldRoom, newRoom);
+  const pool = new LightPool(scene, camera, 1);
+  pool.adopt();
+  pool.update(1 / 60);
+  const slot = pool.slots[0];
+  assert.equal(slot.src, oldRoom);
+  camera.position.x = 30;
+  camera.updateMatrixWorld();
+  pool.update(1 / 60);
+  assert.equal(slot.src, newRoom);
+  assert.equal(slot.light.intensity, newRoom.intensity);
+  assert.ok(slot.light.position.equals(newRoom.position));
+  camera.position.x = 60;
+  camera.updateMatrixWorld();
+  pool.update(1 / 60);
+  assert.equal(slot.light.intensity, 0);
+});
