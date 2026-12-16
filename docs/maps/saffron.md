@@ -4,24 +4,25 @@
 
 [Compare the updated environment with the earlier build](SURFACES.md#saffron).
 
-The bell tower locates the open court from the surrounding alleys. North of it, a tiled cistern
-walk rises 2.8 m over the town. South, a pair of cross passages connect the square to a covered
-market. The level is 84 × 62 m, with team starts in the east and west courtyards.
+Three winding streets cross an 84 × 62 m hillside market. Each follows a different series of
+S bends around projecting houses and into small plazas. The bell tower marks the central
+fountain court. The upper windows above its double arches face the pottery alleys.
 
 ![Saffron routes from the navigation mesh](saffron.svg)
 
 ## Why these routes play differently
 
-| Route | Crossing | Decision at the midpoint |
+| Route | Crossing | How to read the street |
 | --- | ---: | --- |
-| Cistern walk | 87.0 m | Stay high behind a low parapet, return to street level down the bell stair, or take the rear bypass beneath the skyline. |
-| Fountain court | 97.2 m | Enter through either arch. The fountain leaves room to circle, while tall textile stands alternate with waist-high produce counters. |
-| Silk souk | 84.9 m | Follow the lamp-lit arches past staggered stalls, cut into either shaded passage, or circle the back of the weavers’ court. |
+| Cistern walk | 87.6 m | Turn around the bath house and climb 2.8 m. The keeper’s house at the east end bends the street the other way. At the midpoint the bell stair descends to a tiled porch. |
+| Fountain court | 113.2 m | The west gate turns north and the east gate turns south. Follow the lanterns under the upper flats, round the fruit stalls and take the double arches into the court. |
+| Silk souk | 84.7 m | The west arcade sits three metres south of the east arcade. Cross the palm court between them or turn under the dye house to reach the fountain. |
 
-Lengths use a complete west-to-east route through each named landmark. The shortest crossing runs
-through the most enclosed spaces. The longer center route reaches the Control zone directly.
-Each spawn court has three offset exits. Additional walls inside the court break the view down
-its full length.
+Lengths are measured from one team courtyard to the other. Each has three exits. Away from
+these courtyards there are two places to change streets. The bell stair meets the square east
+of the tower, and the weaving room opens west of the fountain. The spice shops on either side
+have recessed entrances and a solid party wall between the counters. The weavers’ delivery
+court beyond the palms has a single entrance.
 
 ## References and decisions
 
@@ -58,7 +59,7 @@ its full length.
   mature fronds with narrow folded leaves around each crown. Smaller sprays break up the lower
   planting and vary the outline from planter to planter.
 
-The original [town generator](../../src/world/maps/saffron.js) and
+The [town generator](../../src/world/maps/saffron.js), [adjoining houses](../../src/world/maps/SaffronQuarter.js) and
 [detail meshes](../../src/world/maps/SaffronDetail.js) share the level’s surface scans.
 One atlas holds the patterns for the rugs, shade cloth and merchant signs. The small reliefs,
 earthenware and plants use six shared material batches. The game includes no downloaded
@@ -66,16 +67,14 @@ reference images or models from these projects.
 
 ## Checks
 
-Run `node tools/qa/map_routes.test.mjs saffron` to check the route diagram, the packaged navigation
-and visibility data, all three crossings in both directions, and clearance and visibility at the
-team and free-for-all starts. The first layout left an open view through the full length of the
-market. Two staggered textile stands break that line while keeping both routes around each stand
-walkable. The first art review also identified a bare north platform. A striped pergola, enamel
-tile bands and the CISTERNA sign now mark the bell stair.
+Run `node tools/qa/map_routes.test.mjs --all-starts saffron` to check both directions on
+every route, the two turns between streets, and walks from all 16 team starts to each of
+the three objectives. It also checks spawn clearance, sightlines, navigation, visibility
+data and the overhead plan.
 
 ## In-game views
 
-These player-height views were captured in Chromium at 1088 × 612 on Medium.
+These player-height views show the earlier layout, captured in Chromium at 1088 × 612 on Medium.
 Select a frame for the full image.
 
 | | |

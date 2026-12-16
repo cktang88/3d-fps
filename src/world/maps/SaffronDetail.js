@@ -1,4 +1,4 @@
-import { plank } from './SaffronMarket.js';
+import { plank, soukZ } from './SaffronMarket.js';
 import * as THREE from 'three';
 
 const pi = Math.PI, half = pi/2, sides = [-1, 1];
@@ -142,7 +142,7 @@ export function carvedArch(d,x,z,r,angle) {
     // the springing stones and keep the actual arch opening unobstructed.
     const u=x+cos(angle)*(r+0.33)*sign, w=z-sin(angle)*(r+0.33)*sign;
     for(const [height,width,thick,c] of [[0.36,0.76,0.11,umber],[0.463,0.69,0.1,ivory],
-      [2.30,0.72,0.11,ivory],[2.397,0.78,0.067,umber],[2.45,0.81,0.043,ivory]]) {
+      [2.30,0.72,0.11,ivory],[2.397,0.795,0.067,umber],[2.45,0.81,0.043,ivory]]) {
       d.box(u,height,w,width,thick,width,c,'stone');
     }
     const key = new THREE.CylinderGeometry(0.056,0.054,0.032,8);
@@ -390,7 +390,7 @@ export function lanternCage(d,x,y,z) {
 // The citrus merchant's faience seal marks one return from the silk souk.
 // Keep the opposite wall quiet so the two exits are easy to tell apart.
 function citrusSeal(d) {
-  const relief=(g,depth,color)=>d.add(g.rotateY(pi).translate(-4.17,1.85,-depth+26.53),color,'stone');
+  const relief=(g,depth,color)=>d.add(g.rotateY(pi).translate(4.17,1.85,-depth+26.53),color,'stone');
   const disk=(r,hue,depth)=>relief(new THREE.CircleGeometry(r,28),depth,hue);
   disk(0.896,0x9a553b,0.008);
   disk(0.862,ivory,0.013);
@@ -422,9 +422,9 @@ export function town(d, lineZ) {
   // masonry around both returns and pin timber shade brackets to the top.
   for(const s of sides) {
     for(const x of [s*4.3,s*11.3]) for(const f of sides) {
-      const z=21+f*3.78;
+      const z=soukZ(s)+f*3.78;
       courses(d,x+s*0.286,z,s*half,2.405,1.04);
-      courses(d,x,21+4.99*f,0,0.50,1.04);
+      courses(d,x,soukZ(s)+4.99*f,0,0.50,1.04);
       if(Math.abs(x)>10) {
         courses(d,x-s*0.286,z,-s*half,2.405,1.04);
         const tone=s*f<0 ? 0x29667a : 0x914535;
@@ -438,7 +438,7 @@ export function town(d, lineZ) {
       }
     }
     // End caps of the weavers' hall and the corner beside the bell stair.
-    for(const z of [21-4.99,21+4.99]) {
+    for(const z of [soukZ(s)-4.99,soukZ(s)+4.99]) {
       d.box(s*7.8,4.58,z,7.88,0.32,0.23,0x754027,'wood');
       d.box(s*7.8,4.375,z,7.92,0.093,0.27,brass,'metal');
       for(let i=-6;i<=6;i++) d.box(s*7.8+0.57*i,4.61,z,0.17,0.297,0.61,0x603426,'wood');

@@ -21,12 +21,15 @@ export function plank(level,x,y,z,w,h,depth) {
   level.mesh('wood',g.translate(x,y,z),{cast:false});
 }
 
+// The western weaving hall sits three metres downhill of the eastern one.
+export const soukZ = side => side < 0 ? 24 : 21;
+
 export function roofBeams(level,x) {
   for (let j=-10; j<=10; j++) {
-    plank(level,x+j*.31,4.68+.007*sin(j*12),21,.304,.074,9.8);
+    plank(level,x+j*.31,4.68+.007*sin(j*12),soukZ(x),.304,.074,9.8);
   }
   for (let j=-4; j<=4; j++) {
-    const z = 21 + j*1.13+.06;
+    const z = soukZ(x) + j*1.13+.06;
     if (Math.abs(j)===2) continue;
     plank(level,x,4.513,z,6.66,.294,.192);
   }
@@ -259,7 +262,7 @@ export function runoff(level) {
       const f=u>10?-side:side;
       for(const [w,z] of [[.275,2.23],[.28,3.78]]) {
         const h=1.06+1.069*cos(u*3+z+t)**2;
-        level.decalA(w<.28?'leak1':'leak3',v(side*u+w*f,4.69-h/2,21+t*z),v(f,0,0),
+        level.decalA(w<.28?'leak1':'leak3',v(side*u+w*f,4.69-h/2,soukZ(side)+t*z),v(f,0,0),
           w<.28?.586:2.39,h,0,{flip:t===1});
       }
     }

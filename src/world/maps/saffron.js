@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { plank, priceCards, citrus, exposedStone, lanePlaques, eaves, runoff, roofBeams,
+import { plank, soukZ, priceCards, citrus, exposedStone, lanePlaques, eaves, runoff, roofBeams,
   belfry, campanileDoor, fallbackPalm, palmCrown, petals, sconce } from './SaffronMarket.js';
+import { oldTown } from './SaffronQuarter.js';
 import { ageSign, signPanel } from './Signage.js';
 import { Materials } from '../Materials.js';
 import { DetailLayer } from '../DetailLayer.js';
@@ -618,35 +619,39 @@ export function build(level) {
     ornaments.box(wall+s*.197,4.265,-s*5.85,.389,.276,1.924,0x99482b,'stone');
     ornaments.box(wall+s*.197,4.419,-s*5.85,.424,.063,1.976,0xc9653a,'stone');
     vine(ornaments,wall+s*.407,4.527,-s*5.85,houseYaw,1.836,2.31,s*1.21);
-    // A wide cross passage cuts through the southern housing blocks.
+    // Twin merchant houses face the fruit market. Each doorway leads to a recessed shop.
     house(s * 19, -12, 11, 11, s > 0 ? 9 : 11.3, s + 1, 1, -s);
     house(s * 19, 12, 11, 10, 5.4, s + 3, -1, -s, 4.8);
     for (const j of sides) {
       box(s > 0 ? 'plasterGreen' : 'rose', s * 19 + j * 3.93, 2.4, 12, 3.14, 4.8, 10);
     }
-    for (const z of [7.28, 16.72]) arch(19 * s, z, 3.4, false, 'Spice passage', 'plaster');
-    // The soffit only needs to span the passage between the two archways.
+    for (const z of [7.28, 16.72]) arch(19 * s, z, 3.4, false, 'Spice shop', 'plaster');
+    // The shop loft bridges both recessed storefronts.
     level.rainShelter(box('plaster', 19 * s, 4.84, 12, 10.93, 0.12, 10, { ...above, render: false }));
     deco('plaster', 19 * s, 4.84, 12, 4.76, 0.12, 8.94);
-    lantern(19 * s, 3.8, 12, 0.96);
-    level.interiorLight(19 * s, 3.08, 12, 0xffcba1, 12, 8);
-    // Hand-painted shop fronts at the cross passages.
+    box('plaster', 19 * s, 2.39, 12, 4.72, 4.78, 3.5);
+    // Hand-painted shop fronts at the two doorways.
     for (const f of sides) {
       for (const j of sides) deco('limestone', s * 19 + j * 3.95, 0.36, 12 + f * 5.03, 3.14, 0.76, 0.12);
+      const z = 12 + 3.25 * f;
+      lantern(s * 19, 3.64, z, 1.14);
+      level.interiorLight(s * 19, 3, z, 0xffcba1, 9, 4);
+      window(s * 19, 2.18, 12 + f * 1.75, f > 0 ? 0 : PI, false, f + 2);
       // Keep plaster trim out of the open centre of the portal.
       deco('woodDark', s * 19, 6.19, 12 + f * 5.065, 3.51, 0.945, 0.12);
       fabric('board', 3, s * 19, 6.19, 12 + f * 5.14, 3.32, 0.83, f < 0 ? PI : 0);
       for (const j of sides) {
+        // The projecting houses at the bend cover one window bay.
+        if ((f < 0 && j === 1) || (f > 0 && s < 0 && j > 0)) continue;
         const x = s * 19 + j * 3.95;
         window(x, 2.6, 12 + f * 5, f > 0 ? 0 : PI, false, j + 1);
       }
     }
-    // A north/south alley runs along either side of the square.
+    // Stock beside the outer gates stays clear of the passage through the houses.
     for (const f of sides) {
-      const x = s * 26.6;
-      level.prop('aircon2', x - s * 2, -10 + f * 2, s * PI / 2, { mount: true, y: 3.88 });
-      level.prop('woodCrate', x - s * 1.4, f * 14, 0, { scale: 0.85 });
-      level.prop('trashCan', x - s * 1.36, f * 11);
+      level.prop('aircon2', s * 24.6, -10.75 + f * 2.75, s * PI / 2, { mount: true, y: 3.88 });
+      level.prop('woodCrate', s * 25.2, f * 14, 0, { scale: 0.85 });
+      level.prop('trashCan', s * 25.24, f * 16);
     }
     for (const z of [-3.6, 3.6]) {
       arch(12.1 * s, z, 3.6, true, 'Piazza arcade', 'plasterWhite');
@@ -657,9 +662,9 @@ export function build(level) {
     deco('woodDark', s * 11.77, 4.58, 0, 0.22, 0.16, 1.82);
     plinth('plasterWhite', 12.1 * s, 0, 0.57, 2.28, 4.81);
     fabric('board', 0, s * 12.405, 2.15, 0, 1.95, 0.49, s * PI / 2);
-    planter(s * 20.3, -3.1, true);
-    stall(s * 16.5, s * 1.5, s < 0 ? 0 : 1, false);
-    planter(s * 23.5, 3.45);
+    planter(s * 18.72, -3.56, true);
+    stall(s * 18.55, s * .35, s < 0 ? 0 : 1, false);
+    planter(s * 21.18, 4.83);
     for (const z of rugLines) {
       level.wire(v(13.7 * s, 7.05, z), v(0, 7.05, z), 1.25);
       for (const k of [4, 8, 12]) {
@@ -729,16 +734,16 @@ export function build(level) {
       deco('woodDark', px, 5.98, -22 + 0.53 * j, 0.21, 1.82, 0.21);
       deco('limestone', px, 5.25, -22 + 0.53 * j, 0.31, 0.33, 0.31);
     }
-    window(s * 2.6, 5.63, -9.7, s * PI / 2, false, 1);
-    for (const j of sides) {
-      window(s * 19 + 2.68 * j, 4.3, -17.5, PI, false, 0);
+
+    if (s > 0) for (const j of sides) {
+      if (j > 0) window(s * 19 + 2.68 * j, 4.3, -17.5, PI, false, 0);
       window(s * 19 + 2.68 * j, 7.38, -17.5, PI, j === s, 3);
       deco('woodDark', s * 19 + j * 5.19, 3.79, -17.54, 0.18, 7.62, 0.2);
     }
-    plinth('brick', s * 14, -27.66, 2.5, 3.82, 2.71);
-    planter(s * 22.4, -26.2, true);
-    plinth('plasterWhite', 7.6 * s, -13, 3.4, 1.25, 1.35);
-    level.prop('car', 25.5 * s, -25, 0.25 * s, { scale: 0.84 });
+
+    planter(s < 0 ? -21.45 : 22.4, -26.2, true);
+
+    level.prop('car', s < 0 ? -26.75 : 25.5, s < 0 ? -27.72 : -25, 0.25 * s, { scale: 0.84 });
   }
   for (const s of sides) {
     deco('woodDark', 0, 6.82, -22 + s * 0.53, 5.18, 0.17, 0.2);
@@ -752,55 +757,50 @@ export function build(level) {
   fabric('shade', 1, 0, 7.06, -22, 5.3, 2.69, 0, -PI / 2);
   lantern(0, 5.87, -22, 1.04);
   level.stairs('limestone', 0, -13.86, PI, 3.65, 2.8, 5.64, 0, { name: 'Bell stair' });
-  fabric('board', 1, 0, 2.51, -24.54, 3.8, 0.95, PI);
-  plinth('plasterGreen', 0, -29.53, 7.4, 2.88, 4);
-  // A broad shaded market running east to west, broken by two open light wells.
+  fabric('board', 1, 0, 5.3, -24.38, 3.8, 0.95);
+  deco('woodDark', 0, 5.3, -24.455, 3.95, 1.08, 0.11);
+  // Two weaving halls meet across an offset palm court.
   for (const s of sides) {
+    const lane = soukZ(s);
     for (const x of [s * 4.3, s * 11.3]) {
-      arch(x, 21, 3.8, true, 'Silk souk', 'ochre');
-      for (const f of sides) box('ochre', x, 2.4, 21 + f * 3.78, 0.56, 4.8, 2.44);
-      deco('terracotta', x, 4.85, 21, 0.96, 0.23, 10.26);
+      arch(x, lane, 3.8, true, 'Silk souk', 'ochre');
+      for (const f of sides) box('ochre', x, 2.4, lane + f * 3.78, 0.56, 4.8, 2.44);
+      deco('terracotta', x, 4.85, lane, 0.96, 0.23, 10.26);
     }
     for (const f of sides) {
-      exposedStone(ornaments,s*4.583,21+f*2.231,s*PI/2,.492,.497,s*f);
-      exposedStone(ornaments,s*11.017,21+f*2.231,-s*PI/2,.492,.497,1.3+s*f);
+      exposedStone(ornaments,s*4.583,lane+f*2.231,s*PI/2,.492,.497,s*f);
+      exposedStone(ornaments,s*11.017,lane+f*2.231,-s*PI/2,.492,.497,1.3+s*f);
     }
     roofBeams(level,s*7.8);
-    level.rainShelter(box('woodDark', 7.8 * s, 4.77, 21, 6.98, 0.15, 9.85, above));
-    lantern(7.8 * s, 3.99, 21, 0.72);
-    level.interiorLight(7.8 * s, 3.07, 21, 0xffbd77, 24, 10);
+    level.rainShelter(box('woodDark', 7.8 * s, 4.77, lane, 6.98, 0.15, 9.85, above));
+    lantern(7.8 * s, 3.99, lane, 0.72);
+    level.interiorLight(7.8 * s, 3.07, lane, 0xffbd77, 24, 10);
     for (const f of sides) {
-      stall(7.8 * s, 21 + f * 3.5, (f + s + 2) % 4, f === s, -f);
-      plank(level, 7.8 * s, 4.52, 21 + f * 2.31, 7, 0.35, 0.28);
+      stall(7.8 * s, lane + f * 3.5, (f + s + 2) % 4, f === s, -f);
+      plank(level, 7.8 * s, 4.52, lane + f * 2.31, 7, 0.35, 0.28);
     }
-    for (let i = 0; i < 3; i++) {
-      const x = s * (1.45 + i * 3);
-      fabric('shade', (i + 2) % 4, x, 5.68, 12, 2.84, 8.6, 0, -PI / 2);
-    }
-    plinth('plaster', s * 7.6, 10.77, 4.49, 1.08, 1.25);
-    plinth('plasterGreen', s * 18.6, 26.57, 6.6, 1.06, 1.92);
+
     stall(23.84 * s, 22.66, s + 1);
-    stall(14.7 * s, 21 + s * 0.38, s < 0 ? 0 : 3);
-    planter(s * 1.81, 23.71);
-    box('woodDark', s * 8.95, 2.85, 7.69, 0.18, 5.7, 0.18);
-    box('woodDark', s * 8.95, 2.85, 16.31, 0.18, 5.7, 0.18);
-    deco('woodDark', 0, 5.65, 12 + s * 4.31, 18.28, 0.14, 0.17);
+    if (s > 0) stall(14.7, 20, 3);
+    else stall(-14.5, 27.16, 0);
+    planter(s * 1.81, s < 0 ? 20 : 23.71);
   }
-  lantern(0, 4.23, 12, 1.29);
+  deco('woodDark', 0, 5.65, 7.69, 18.28, 0.14, 0.17);
   arch(0, 26.8, 4, false, 'Weavers');
-  for (const s of sides) box('plasterWhite', s * 5.4, 2.4, 26.8, 5.48, 4.8, 0.54);
+  box('plasterWhite', 5.4, 2.4, 26.8, 5.48, 4.8, .54);
+  box('plasterWhite', -3.34, 2.4, 26.8, 1.36, 4.8, .54);
   // Extend the sign above the palms on two posts seated in the arch cap.
   for(const s of sides) plank(level,s*1.43,5.398,26.8,.246,1.662,.28);
   deco('woodDark', 0, 6.01, 26.8, 3.58, 0.99, 0.365);
   plank(level,0,6.55,26.8,3.81,.135,.56);
   for(const s of sides) fabric('board', 3, 0, 6.01, 26.8+s*.198, 3.42, .86, s<0?PI:0);
   for (const s of sides) for (const f of sides) {
-    for (const [x, z, y = 0] of [[33, 11], [27, 9], [17, 4.4], [11, 10], [10.1, 5], [4.85, 1.4]]) {
+    for (const [x, z, y = 0] of [[28.15, 5.4], [18, 5.4], [10.1, 5], [4.85, 1.4]]) {
       level.patrolPoints.push(v(s * x, y, f * z));
     }
   }
   for (const s of sides) {
-    for (const [x, z, y = 0] of [[23, 0], [19, 12], [20, 21], [8, 21], [17, -22], [6.4, -22, 2.8], [6, -17], [2, 10.2], [7, -27]]) {
+    for (const [x, z, y = 0] of [[21, -2.4*s], [19, 9], [19, 15], [20, 21], [8, soukZ(s)], [17, -22], [6.4, -22, 2.8], [22, s < 0 ? -23 : -19], [1, 14]]) {
       level.patrolPoints.push(v(x * s, y, z));
     }
     for (const z of [-20, -15, -10, -5, 5, 10, 15, 20]) {
@@ -975,26 +975,6 @@ export function build(level) {
     }
     mosaic(29.825*s, 0.86, 0, 14.13, 0.59, yaw);
     for(const a of [-4.69, -1.56, 1.56, 4.69]) window(29.85*s, 2.29, a, yaw, false, a>0?1:0);
-    const lane = 13.5*s;
-    mosaic(lane-0.04*s, 0.61, 12, 9.74, 0.62, yaw);
-    for(const z of [8.89,15.11]) {
-      window(lane, 2.21, z, yaw, false, 0);
-      deco('terracotta', lane-0.25*s, 1.16, z, 0.28, 0.29, 1.47);
-      vine(ornaments,lane-.389*s,1.445,z,yaw,1.38,.62,s*z);
-    }
-    deco('woodDark', lane-0.07*s, 2.39, 12, 0.15, 0.86, 2.81);
-    fabric('board', 2, lane-0.154*s, 2.39, 12, 2.65, 0.66, yaw);
-    fabric('shade', s>0?2:1, lane-0.69*s, 3.59, 12, 9.83, 1.42, yaw, -PI/2+0.29);
-    deco('woodDark', lane-1.38*s, 3.4, 12, 0.14, 0.14, 9.87);
-    for(const z of [7.63,10.42,13.58,16.37]) {
-      beam('woodDark', v(lane,2.74,z), v(lane-1.36*s,3.39,z), 0.107,0.102,trim);
-    }
-    // The small sidewalls of the bell stair frame a tiled fountain frontage.
-    mosaic(s*2.652, 0.81, -9.7, 4.31, 0.71, s*PI/2, 0.36);
-    window(2.6*s, 2.64, -9.7, s*PI/2, false, 1);
-    mosaic(s*7.6, 0.69, -12.342, 3.3, 0.54, 0);
-    mosaic(s*7.6, 0.69, -13.657, 3.3, 0.54, PI);
-    mosaic(s*5.93, 1.28, -19.478, 7.68, 0.51, 0);
     for (let i=0;i<14;i++) {
       const z=-13.86-(i+0.5)*5.64/14;
       deco('terracotta', 1.73*s, (i+1)*0.2+0.005, z, 0.153, 0.014, 0.394);
@@ -1004,29 +984,26 @@ export function build(level) {
     mosaic(s * 6, 3.39, -19.968, 7.93, 0.42, PI);
     mosaic(s * 5, 3.39, -24.03, 9.98, 0.42, 0);
     mosaic(0, 0.021, s * 6.41, 21.76, 0.42, null);
-    mosaic(s * 9.3, 0.023, 12.21, 2.4, 8.04, null, 0.72);
-    // Textile racks under the souk shades have a runner inset in the stone.
-    mosaic(s * 7.6, 0.69, 11.33, 4.43, 0.47, 0);
-    mosaic(s * 7.6, 0.69, 10.21, 4.43, 0.47, PI);
     for (const j of sides) {
-      const x = s * 4.3, z = 21 + j * 3.78;
+      const x = s * 4.3, z = soukZ(s) + j * 3.78;
       mosaic(x - s * 0.298, 0.89, z, 2.33, 0.83, -s * PI / 2, 0.4);
       deco('limestone', x - s * 0.31, 1.37, z, 0.11, 0.13, 2.31);
       fabric('rug', (s + j + 2) % 4, x - s * 0.36, 2.94, z, 1.03, 2.18, -s * PI / 2);
       deco('woodDark', x - s * 0.36, 4.04, z, 0.13, 0.12, 1.36);
     }
     // Terracotta balconies and canvas over the shops facing the fountain court.
+    const shopFront = s < 0 ? -18.08 : 20.47;
     for (const j of sides) {
-      const x = 19 * s + j * 3.48;
+      const x = shopFront + j * 2.44;
       window(x, 2.51, -6.5, 0, false, 1 + j);
 
       deco('terracotta', x, 1.47, -6.11, 1.48, 0.32, 0.32);
       vine(ornaments,x,1.762,-5.924,0,1.391,.71,x);
       beam('woodDark', v(x, 2.88, -6.48), v(x, 3.47, -5.27), 0.095, 0.102, trim);
     }
-    fabric('shade', s > 0 ? 0 : 2, 19 * s, 3.71, -5.77, 8.23, 1.6, 0, -PI / 2 + 0.36);
-    deco('woodDark', 19 * s, 3.42, -5.03, 8.4, 0.12, 0.12);
-    fabric('board', 2, 19 * s, 3.21, -4.95, 2.52, 0.63);
+    fabric('shade', s > 0 ? 0 : 2, shopFront, 3.71, -5.77, 6.83, 1.6, 0, -PI / 2 + 0.36);
+    deco('woodDark', shopFront, 3.42, -5.03, 6.94, 0.12, 0.12);
+    fabric('board', 2, shopFront, 3.21, -4.95, 2.52, 0.63);
     // Outside of the row houses. All stock and ornament stay on the wall.
     for (const z of [-12, 12]) {
       const face = s * 24.5;
@@ -1039,16 +1016,12 @@ export function build(level) {
         deco('woodDark', face + 0.1 * s, rail, u, 0.15, 0.14, 1.51);
       }
     }
-    mosaic(s * 19, 1.06, -17.55, 10.32, 0.42, PI);
-    fabric('board', 1, 19 * s, 2.62, -17.649, 2.64, 0.66, PI);
-    deco('woodDark', 19 * s, 2.62, -17.57, 2.74, 0.75, 0.14);
-    for (const x of [2.12, 6.33, 10.1]) {
-      const roof = 4.78 + 1.29 * (x / 13.6) ** 2;
-      lantern(s * x, roof - 0.24, 11.92, 0.26);
-    }
+    const rear = s < 0 ? -21.42 : -17.5;
+    mosaic(s * 19, 1.06, rear - .05, s < 0 ? 2.5 : 10.32, .42, PI);
+    fabric('board', 1, 19 * s, 2.62, rear - .149, 2.64, .66, PI);
+    deco('woodDark', 19 * s, 2.62, rear - .07, 2.74, .75, .14);
   }
-  level.wire(v(-13.6, 6.07, 11.92), v(13.6, 6.07, 11.92), 1.29, 0.022);
-  mosaic(0, 0.02, 12.1, 4.08, 4.08, null, 1.36);
+  oldTown(level, ornaments, { arch, fabric, lantern, mosaic, window });
   // The gilded lip catches highlights above the overflow.
   water(level,Materials.unify.uTime);
   for(let i=0;i<14;i++) {
@@ -1066,10 +1039,10 @@ export function build(level) {
   town(ornaments,rugLines[1]);
   ornaments.finish();
   const pads = [
-    [20, -20.25, 105], [14, -2, 90], [-18, -28, -165], [-18, 15, 0],
-    [23, 25, 45], [28, -10, 150], [-9, -17, 165], [-33, 21, -15],
+    [20, -20.25, 105], [-14.65, -2, -90], [-18.4, -28.64, -165], [-18, 15, 0],
+    [23.7, 25.61, 45], [-26.89, -13.5, 150], [7.47, -12.92, 90], [-33, 21, -15],
     [34, 23, 15], [-28, 29, -60], [37, -8, 180], [39, 5, 45],
-    [-5, 13, -15], [-5, -29, 120], [-38, -5, -150], [-40, 10, -30],
+    [.88, 12.18, 90], [4.8, 29, -90], [-38, -5, -150], [-40, 10, -30],
   ];
   for (const [x, z, angle] of pads) level.spawns.ffa.push({ pos: v(x, 0, z), yaw: angle * PI / 180 });
 }

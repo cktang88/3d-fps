@@ -26,8 +26,8 @@ const maps = {
     ['Boiler tunnel', [-21, 20], [0, 20], [21, 20]],
   ] },
   saffron: { halfWidth: 42, halfDepth: 31, crossover: [[0, -22, 2.8], [0, -13.1], [0, 0], [0, 21]], lanes: [
-    ['Cistern walk', [-22, -22], [0, -22, 2.8], [22, -22]],
-    ['Fountain court', [-22, 0], [0, 0], [22, 0]],
+    ['Cistern walk', [-21, -23.6], [0, -22, 2.8], [22, -21]],
+    ['Fountain court', [-21, 2.4], [0, 0], [21, -2.4]],
     ['Silk souk', [-19, 21], [0, 21], [19, 21]],
   ] },
   tideway: { halfWidth: 41, halfDepth: 26, crossover: [[0, -24], [0, -20], [0, -14], [3.1, -10], [0, 0], [-3.1, 10], [-3.8, 12.2], [-4, 17.8], [0, 18]], lanes: [
