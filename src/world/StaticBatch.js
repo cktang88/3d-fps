@@ -21,9 +21,17 @@ function cullEmptyBatches(mesh, boxes) {
  * A tile's bounds cover each whole piece, including pieces extending far beyond the tile.
  */
 export function prepareStaticBatch(mesh, parts) {
+  // Vertex wind moves the silhouette past the authored tile. Keep the
+  // collision mesh and visibility bake in their original rest pose.
+  const wind = mesh.material.userData.windMargin || 0;
+  const margin = .001 + wind;
+  if (wind) {
+    mesh.geometry.computeBoundingSphere();
+    mesh.geometry.boundingSphere.radius += wind;
+  }
   // Never reorder blended triangles. Small batches also cost more to split than to submit.
   if (mesh.material.transparent || parts.length < 2 || mesh.geometry.index.count < 1500) {
-    cullEmptyBatches(mesh, parts.map((g) => g.boundingBox.clone().expandByScalar(0.001)));
+    cullEmptyBatches(mesh, parts.map((g) => g.boundingBox.clone().expandByScalar(margin)));
     return;
   }
   const tiles = new Map(), center = new THREE.Vector3();
@@ -42,7 +50,7 @@ export function prepareStaticBatch(mesh, parts) {
     offset += g.index.count;
   }
   const ordered = [...tiles.values()].sort((a, b) => a.z - b.z || a.x - b.x);
-  cullEmptyBatches(mesh, ordered.map((tile) => tile.box.expandByScalar(0.001)));
+  cullEmptyBatches(mesh, ordered.map((tile) => tile.box.expandByScalar(margin)));
   if (ordered.length < 2) return;
 
   // mergeGeometries concatenated each part's indices in insertion order.

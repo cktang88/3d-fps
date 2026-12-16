@@ -4,6 +4,11 @@ import { Materials } from '../Materials.js';
 // Orchard and Saffron keep their foliage and textiles in the original
 // material batches. The shared wind vector is updated in place by Ambience.
 export function windMaterial(level, material, name, motion) {
+  // Conservative displacement in metres at Ambience's peak 1.65 gust.
+  // The largest palm bend is 0.21 m horizontally and 0.18 m vertically.
+  material.userData.windMargin = {
+    palmFronds: .30, vineCanopy: .21, marketFabric: .68, estateFlags: 1.5,
+  }[name];
   const compile = material.onBeforeCompile;
   const key = material.customProgramCacheKey() + '|' + name;
   material.customProgramCacheKey = () => key;
