@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { frostFinish, saltFinish, shipwayFinish } from './KeelWeather.js';
 import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { dressKeel, sculpt } from './KeelDetail.js';
 
@@ -13,7 +14,7 @@ const steel = 'steel', dark = 'metalDark', warm = 'light', cool = 'lightCool';
 // Yard plates, hull numbers and inspection stickers share one draw per zone.
 function plates(level) {
   const c = document.createElement('canvas');
-  c.width = 1024; c.height = 1024;
+  c.width = 1024; c.height = 1152;
   const ctx = c.getContext('2d');
   const ink = '#1a303a', white = '#ebe7d6', orange = '#e7ac45';
   const fill = (m,x,y,w,h) => { ctx.fillStyle = m; ctx.fillRect(x,y,w,h); };
@@ -84,44 +85,43 @@ function plates(level) {
     ageSign(ctx,0,0,512,128,848+i,'salt');
     ctx.restore();
   });
+  // One extra row of square and half-width cells serves both berths.
+  for (const i of [0,1]) {
+    const x=i*128;
+    fill(i?'#1e5268':'#933e2b',x,1024,128,128);
+    text(white,i?'B':'A',x+24,1123,103,82);
+    text(white,i?'STBD':'PORT',x+39,1141,15,52,'monospace');
+    ageSign(ctx,x,1024,128,128,811+i,'salt');
+    const col=256+i*192;
+    fill('#e2dac5',col,1024,192,128);
+    text(ink,'MAINTENANCE NOTICE',col+9,1046,16,174);
+    fill(ink,col+9,1051,173,2);
+    text(ink,i?'ICEWAY 06    /    DECK':'MILL 08    /    MACHINE HALL',col+10,1068,12,171);
+    text(ink,i?'Heater cable   /   inspect':'Trap and valve   /   inspect',col+10,1089,11,158);
+    text(ink,i?'Clear drains   /   verify':'Steam return   /   test',col+10,1106,11,158);
+    fill('#842c20',col+9,1114,173,19);
+    text(white,'SHIFT  02    06:00 - 14:00',col+16,1128,13,154,'monospace');
+    ageSign(ctx,col,1024,192,128,814+i,'paper');
+  }
+  fill('#254f65',640,1024,128,128);
+  text(white,'FROST',656,1076,30,96);
+  text(white,'R  404',658,1119,37,94,'monospace');
+  ageSign(ctx,640,1024,128,128,721,'salt');
+  for(const i of [0,1]) {
+    fill(orange,768,1024+i*64,256,64);
+    text(ink,i?'ICEWAY  >':'<  STEAM  >',788,1071+i*64,43,215);
+    ageSign(ctx,768,1024+i*64,256,64,721+i,'salt');
+  }
   const atlas = signMaterial(c,'shipyard',0.22,0.66);
+  const extra=[[0,1024,128,128],[128,1024,128,128],[256,1024,192,128],[448,1024,192,128],
+    [640,1024,128,128],[768,1024,256,64],[768,1088,256,64]];
   return (id,x,y,z,w,a=0) => {
-    const g = signPanel(w,w/4), uv = g.attributes.uv;
-    for (let i=0;i<uv.count;i++) uv.setXY(i, ((id<8?0:512)+2+uv.getX(i)*508)/1024, 1-((id%8)*128+2+(1-uv.getY(i))*124)/1024);
+    const [u,v,width,height]=extra[id-16] ?? [id<8?0:512,(id%8)*128,512,128];
+    const g = signPanel(w,w*height/width), uv = g.attributes.uv;
+    for (let i=0;i<uv.count;i++) uv.setXY(i,(u+2+uv.getX(i)*(width-4))/c.width,
+      1-(v+2+(1-uv.getY(i))*(height-4))/c.height);
     level.mesh(atlas,g.rotateY(a).translate(x,y,z),trim);
   };
-}
-
-// Use the shared filtered noise field so snow, steep ice and melt channels
-// can change roughness independently without a new texture or screen pass.
-const frost = /* glsl */`
-{
-  vec3 p = vUWP;
-  vec3 n = normalize(vUWN);
-  // One continuous projection across the meeting of slope and cap.
-  vec2 st = p.xz + p.y * vec2(0.37, 0.91);
-  vec4 drift = texture2D(uNoise, st * vec2(0.044, 0.111));
-  vec4 crust = texture2D(uNoise, st * 0.43 + 0.09 * drift.rg);
-  float hollow = smoothstep(0.36, 0.72, 0.46 * drift.g + 0.26 * crust.g + 0.28 * drift.r);
-  float silt = smoothstep(0.63, 0.82, 0.62 * crust.g + 0.38 * drift.g);
-  float iceTop = smoothstep(0.47, 0.96, n.y + 0.28 * drift.r);
-  vec3 cold = mix(vec3(0.27, 0.48, 0.61), vec3(1.0), iceTop);
-  cold *= 1.12 - hollow * 0.35 - silt * 0.18;
-  diffuseColor.rgb *= cold;
-  float dryFrost = mix(0.29 + 0.4 * drift.g, 0.91 - hollow * 0.33, iceTop);
-  roughnessFactor = mix(roughnessFactor, dryFrost, 0.63);
-}
-`;
-
-function frostFinish(mat) {
-  const compile = mat.onBeforeCompile;
-  const key = mat.customProgramCacheKey();
-  mat.onBeforeCompile = function(shader, renderer) {
-    compile.call(this, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
-      'if (uUnifyMode < 0.5) ' + frost + '\n#include <emissivemap_fragment>');
-  };
-  mat.customProgramCacheKey = () => key + '|keel-frost';
 }
 
 export function build(level) {
@@ -141,8 +141,9 @@ export function build(level) {
     });
     level.mats.surfaceOf.set(mat, metalness ? 'metal' : 'dirt');
     level.mats.applyUnify(mat, { grime:0.49, wet:0.44, contact:0.92, streaks:0.8, rmin:0.23, sat:0.95,
-      paint: rusty ? color : undefined, ribs: rusty ? base.userData.unify?.ribs : undefined });
-    if (!enamel) frostFinish(mat);
+      wear: rusty || name==='hoist', paint: rusty ? color : undefined, ribs: rusty ? base.userData.unify?.ribs : undefined });
+    if (!enamel) frostFinish(mat,name==='snow');
+    else if (rusty || name==='hoist') saltFinish(mat);
     return mat;
   };
   const snow = paint('snow',0xe5f9ff,0,0.95,'concreteFloor');
@@ -288,7 +289,7 @@ export function build(level) {
 
   box(snow,0,-0.4,0,90,0.8,68,{baseGround:true, map:false,uv:3.5});
   // Crushed frost, rails and a dark shipway beneath the rib arches.
-  art('concreteDirty',0,0,0,42,0.014,16);
+  art(shipwayFinish(level),0,0,0,42,0.014,16);
   for (const s of sides) {
     art(steel,0,0.012,s*4.5,48,0.014,0.12);
     for (let i=-18;i<=18;i+=2) art('woodDark',i,0.01,s*4.5,0.16,0.014,1.3);
@@ -555,7 +556,9 @@ export function build(level) {
   }
   for (const [x,z,y=0] of [[-24,-21],[24,-21],[0,-21,3.4],[0,-21],[0,-14],[0,0],[-9,-6],[9,6],[19,9],
     [-23,-8],[0,11],[-15,22],[9,22],[0,22],[-26,4],[23,18]]) level.patrolPoints.push(V(x,y,z));
-  dressKeel(level,hoists);
+  dressKeel(level,hoists,plate);
   const cliff = level.group.children.find(m=>m.name==='detail-stone');
   if (cliff) frostFinish(cliff.material);
+  const fittings = level.group.children.find(m=>m.name==='detail-paint');
+  if (fittings) saltFinish(fittings.material);
 }

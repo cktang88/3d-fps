@@ -1,0 +1,270 @@
+import * as THREE from 'three';
+import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
+
+const sides = [-1,1], oxide = 0xa74630, amber = 0xe5a541, zinc = 0x82929d, iron = 0x28333b;
+const field = new ImprovedNoise();
+const variation = (x,z) => field.noise(x,z,0.331);
+
+// A wind-scoured crown, a blue shoulder and an irregular skirt. Bury
+// both ends in the support so there is no visible side seam at grazing angles.
+function drift(d,x,y,z,length,width,height,alongZ=false) {
+  const count = Math.max(4, Math.ceil(length*2.65)+1);
+  const g = new THREE.PlaneGeometry(1,1,count,3);
+  const p = g.attributes.position, colors = [];
+  for (let k=0;k<p.count;k++) {
+    const i=k%(count+1), row=Math.floor(k/(count+1));
+    const u=length*(i/count-0.5);
+    const ripple=variation(x+u*1.76,z+row*0.82);
+    const swell=variation(z-u*0.73,x+0.28);
+    const end=Math.min(i,count-i,2)*0.5;
+    const v=(row-1.5)*width/3*(0.61+0.49*end+0.34*ripple+0.41*swell);
+    const h=height*[0,1,0.68,0][row]*Math.min(end*1.45,1)*Math.max(0.17,1+0.77*ripple+0.8*swell);
+    p.setXYZ(k,x+(alongZ ? v : u),y+h-0.016,z+(alongZ ? -u : v));
+    const grain=0.87+ripple*0.37;
+    colors.push(grain*0.81,grain*0.96,grain*1.03);
+  }
+  g.computeVertexNormals();
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  d.add(g,0xffffff,'stone');
+}
+
+// Under the cap the short tapers form clusters where melt runs off.
+// One open pyramid per spike. The wide end always intersects the lip.
+function fringe(d,x,y,z,length,alongZ=false) {
+  const faces=[];
+  for(let u=-length/2;u<length/2;u+=0.094+0.041*Math.sin(u*57.41)) {
+    const n=variation(x+u*2.2,z+0.46);
+    if(n<0.015) continue;
+    const f=variation(z-u*5.37,x);
+    const a=x+(alongZ?0:u), b=z+(alongZ?u:0);
+    const r=0.018+0.011*f, h=0.061+0.167*n+0.13*f;
+    if(h<0.045) continue;
+    const corners=[[a-r,y,b-r],[a+r,y,b-r],[a+r,y,b+r],[a-r,y,b+r]];
+    for(let i=0;i<4;i++) faces.push(...corners[i],...corners[(i+1)%4],a+0.012*f,y-h,b);
+  }
+  if(!faces.length) return;
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(faces,3));
+  g.computeVertexNormals();
+  d.add(g,0xb6dcff,'stone');
+}
+
+// Twin lattice chords under a maintenance walk. The lights sit between
+// truss faces, with slack in the service lines at each junction.
+function gantry(d,x) {
+  d.box(x,10.99,0,1.46,0.13,22.16,iron,'metal');
+  for(const s of sides) {
+    const a=x+s*0.584;
+    d.box(a,9.83,0,0.19,0.16,21.59,oxide);
+    d.box(a,10.84,0,0.19,0.14,21.59,oxide);
+    for(let i=0;i<20;i++) {
+      const z=(i-9.5)*1.08;
+      d.box(a,10.335,z,0.127,1.49,0.116,oxide,'paint',0,0,i%2?0.82:-0.82);
+    }
+    const edge=x+s*0.672;
+    for(const y of [11.56,12.03]) d.box(edge,y,0,0.063,0.062,21.88,amber);
+    for(let k=-5;k<=5;k++) {
+      d.box(edge,11.52,k*2.18,0.069,1.09,0.069,amber);
+      if(k%2===0) d.box(a,10.32,k*2.18,0.148,1.07,0.139,iron);
+    }
+    d.box(edge,11.03,0,0.094,0.17,22.01,amber);
+    d.box(edge,11.13,0,0.104,0.039,22.01,0xe0eff4,'stone');
+    for (let i=0;i<3;i++) {
+      const z=(i-1)*5.65;
+      const drop=0.72+0.63*variation(x,z+s);
+      d.pipe([[a,9.87,z-2.83],[a,9.83-drop,z-1.22],[a,9.78-drop,z+0.55],[a,9.87,z+2.83]],0.028,iron,'metal',4,7);
+    }
+  }
+}
+
+// The clipped ends of the hull panels carry local disconnects. Their
+// looms curl back into the kick plate, clear of the walking surface.
+function switchbox(d,x,z,s) {
+  d.box(x,1.94,z,0.164,1.24,0.815,iron,'metal');
+  d.box(x+0.073*s,1.96,z,0.107,1.14,0.761,oxide,'paint',0.029);
+  d.box(x+0.13*s,1.87,z,0.028,0.39,0.59,zinc,'metal');
+  for(const t of sides) {
+    d.box(x+0.15*s,1.88,z+t*0.14,0.026,0.29,0.23,iron);
+    d.box(x+0.181*s,1.87,z+t*0.14,0.074,0.149,0.082,amber,'paint',0,0,t*0.35);
+  }
+  for(let i=-1;i<=1;i++) {
+    const b=z+i*0.196, end=b+s*0.141;
+    d.rod([x,1.4,b],[x,1.23,b],0.061,zinc,'metal',6);
+    d.pipe([[x,1.26,b],[x+0.043*s,0.88,b],[x+0.108*s,0.53+i*0.08,end],[x-0.087*s,0.36+i*0.06,end]],0.034,iron,'metal',4,7);
+  }
+}
+
+function ridge(d,s,t) {
+  const x=4.4*s,z=-21+t*3.67;
+  drift(d,x,4.52,z,6.31,0.42,0.084);
+  drift(d,x,3.412,z-0.14*t,6.57,0.73,0.113);
+  fringe(d,x,4.465,z-t*0.184,6.28);
+  // Protective cages surround the lower marker lamps.
+  for (const u of [2.36,6.44]) {
+    const a=s*u,b=z-0.215*t;
+    for(const h of [3.76,4.21]) {
+      d.rod([a,h,b],[a,h,b-0.045*t],0.084,iron,'paint',6);
+      d.rod([a,h,b-0.036*t],[a,h,b-0.09*t],0.064,0xffcb85,'light',6,0.049);
+      for(const v of sides) d.box(a,h+v*0.025,b-0.092*t,0.121,0.01,0.016,iron,'paint');
+      d.box(a,h,b-0.093*t,0.011,0.139,0.015,iron,'paint');
+    }
+  }
+}
+
+export function winterYard(d,plate) {
+  for(const s of sides) {
+    berth(d,plate,s);
+    stair(d,plate,s);
+    for(const i of [3.6,18]) gantry(d,i*s);
+    const x=3.6*s,z=-21-1.59*s;
+    drift(d,x,3.409,z,3.12,2.46,0.19);
+    drift(d,x,6.04,z,2.49,1.37,0.13);
+    drift(d,10.24*s,3.04,-1.28*s,7.45,1.101,0.14);
+    drift(d,6*s,4.04,-4.27*s,8.56,1.26,0.137,true);
+    switchbox(d,13.977*s,-1.28*s,s);
+    for(const t of sides) {
+      ridge(d,s,t);
+      const u=x+t*1.16;
+      fringe(d,x,6,z+t*0.685,2.49);
+      fringe(d,x+t*1.25,6,z,1.34,true);
+      d.box(u,4.69,z,0.062,2.58,1.382,oxide);
+      for(const y of [3.59,4.74,5.81]) d.bolt(u,y,z+t*0.688,0.034,zinc,0,0,t);
+      const a=10.24*s,b=-1.28*s+t*0.559;
+      drift(d,a,0.012,b,7.91,1.02,0.27);
+      fringe(d,a,3.022,b,7.37);
+      for(const k of sides) d.box(a+3.59*k,1.51,b,0.118,2.94,0.088,oxide);
+      // Snow deposited on both the sole plates and the ground around them.
+      for(const i of [3.6,8.4,13.2,18]) {
+        const v=i*s,q=t*8.5;
+        drift(d,v,0.011,q,2.62,2.41,0.357);
+        drift(d,v,0.342,q-0.59*t,1.31,0.37,0.141);
+        drift(d,v,3.876,q,1.04,1.29,0.156);
+        for(const y of [0.45,2.15,3.41]) {
+          // Rivets through the outer flange and the web.
+          d.bolt(v+s*0.477,y,q-0.49*t,0.038,0x967360,s,0,0);
+        }
+      }
+      // Slotted tie plates and spikes anchoring the transfer rails.
+      for(let i=2;i<=18;i+=2) {
+        const v=i*s,q=t*4.5;
+        d.box(v,0.022,q,0.204,0.016,0.524,0x62564b,'metal');
+        for (const k of sides) d.bolt(v,0.03,q+k*0.19,0.047,0x8b735e,0,1,0);
+      }
+      for(const q of [-13.5,13.5]) {
+        const v=s*33.84;
+        drift(d,v,0.01,q+2.59*t,4.37,0.92,0.215,true);
+        fringe(d,v,4.205,q+2.56*t,3.87,true);
+        // Bring the service conduit into the top of the vent box.
+        d.pipe([[v,2.95,q+t*1.81],[v+s*0.117,2.49,q+t*1.89],[v+s*0.155,1.61,q+t*1.96],[v,1.18,q+t*1.46]],0.037,iron,'metal',4,7);
+      }
+    }
+  }
+}
+
+// The two main crew exits share a service pipe. The port side supplies
+// steam and a drain reel. On the other berth a locked power distribution
+// box and a cable trunk feed the deck heaters.
+function berth(d,plate,s) {
+  const x=36.92*s,z=-13.5*s, yaw=s*Math.PI/2;
+  const left=z+3.56*s, right=z-3.03*s;
+  const color=s<0?oxide:0x326481;
+  // The gussets pick up both the overhead feed and the jamb at 2.05 m.
+  d.box(x,1.81,left+0.81*s,0.10,3.54,4.28,color);
+  for(let i=0;i<10;i++) d.box(x+s*0.061,1.81,left+s*(i*0.439-1.16),0.062,3.56,0.064,color);
+  d.box(x+s*0.05,0.28,left+0.81*s,0.161,0.55,4.29,iron);
+  plate(s<0?16:17,x+s*0.107,2.029,left,1.83,yaw);
+  plate(s<0?18:19,x+s*0.012,1.98,right,1.24,yaw);
+  for(const t of sides) {
+    d.box(x+s*0.019,2.38,right+0.55*t,0.035,0.104,0.27,0xa58d63,'paint',0,0,t*0.57);
+    drift(d,x+0.073*s,0,z+t*4.61,4.66,1.17,0.336,true);
+  }
+  const a=x+s*0.177;
+  d.rod([a,3.87,z+s*2.01],[a,3.87,z+s*6.91],0.237,zinc,'metal',10);
+  const feed=z+s*6.35;
+  d.rod([a,0,feed],[a,3.87,feed],0.159,zinc,'metal',10);
+  for(const y of [0.69,2.67,3.51]) {
+    d.box(x,y,feed,0.23,0.19,0.35,iron);
+    d.rod([a,y,feed],[a,y+0.108,feed],0.195,iron,'metal',8);
+  }
+  d.rod([a,3.87,z+s*6.87],[a,3.87,z+s*6.96],0.264,iron,'metal',10);
+  d.rod([a,2.06,feed],[a+s*0.346,2.06,feed],0.091,zinc,'metal',8);
+  d.add(new THREE.TorusGeometry(0.23,0.037,5,14).rotateY(yaw)
+    .translate(a+s*0.316,2.06,feed),oxide);
+  for(const angle of [0,Math.PI/2])
+    d.box(a+s*0.316,2.06,feed,0.041,0.47,0.038,oxide,'paint',0,0,angle);
+  for(const q of [2.18,2.49,4.1,4.23,5.62,6.17,6.58]) {
+    d.rod([a,3.87,z+s*q],[a,3.87,z+s*(q+0.075)],0.278,iron,'metal',10);
+    d.box(a-s*0.117,3.88,z+s*q,0.349,0.63,0.066,iron);
+  }
+  plate(s<0?21:22,a+s*0.241,3.862,left-0.28*s,1.22,yaw);
+  const reel=z+s*5.394;
+  d.box(x+s*0.135,1.75,reel,0.135,1.51,1.447,iron);
+  if(s<0) {
+    d.rod([a,1.77,reel],[a+0.22*s,1.77,reel],0.555,0x64291e,'paint',20);
+    for(let k=0;k<3;k++) {
+      const ring=new THREE.TorusGeometry(0.547,0.048,4,18);
+      d.add(ring.rotateY(yaw).translate(a+s*(0.037+k*0.083),1.77,reel),0xaa3121);
+    }
+    d.rod([a+0.215*s,1.77,reel],[a+0.274*s,1.77,reel],0.649,oxide,'paint',20);
+    d.rod([a+0.264*s,1.77,reel],[a+0.34*s,1.77,reel],0.19,zinc,'metal',10);
+    d.pipe([[a+s*0.151,1.78,reel+0.564],[a+s*0.279,1.05,reel+0.529],
+      [a+s*0.34,0.964,reel+0.056],[a+0.361*s,1.69,reel]],0.053,0x783323,'paint',6,14);
+  } else {
+    d.box(a+s*0.106,1.75,reel,0.196,1.33,1.35,0x788d96,'metal');
+    plate(13,a+s*0.213,1.99,reel,1.04,yaw);
+    for(let i=-1;i<=1;i++) {
+      d.box(a+s*0.216,1.44,reel+i*0.369,0.123,0.31,0.26,iron);
+      d.box(a+s*0.28,1.45,reel+i*0.369,0.132,0.194,0.131,amber,'paint',0,0,i*0.31);
+      d.rod([a,1.24,reel+i*0.313],[a,0,reel+i*0.313],0.079,iron,'metal',6);
+    }
+  }
+  const disconnect=right-s*1.307;
+  switchbox(d,x,disconnect,s);
+  d.rod([x,2.41,disconnect],[x,3.88,disconnect],0.058,zinc,'metal',6);
+  d.box(x,3.78,disconnect,0.246,0.42,0.28,iron);
+  d.pipe([[x,1.3,disconnect],[x+s*0.122,0.65,disconnect-s*0.357],
+    [x+s*0.149,0.82,disconnect-s*0.76],[x+s*0.131,3.65,disconnect-s*0.76],
+    [x,3.87,disconnect-s*1.04]],0.052,iron,'metal',6,14);
+}
+
+function stair(d,plate,s) {
+  // Oversleeve the existing rails. Each post shoe bites into the end
+  // of its tread without reducing the navigable stair width.
+  for(const t of sides) {
+    const z=-21+t*2.95;
+    d.rod([19.5*s,1,z],[11*s,4.4,z],0.057,amber,'paint',8);
+    d.rod([19.5*s,0.52,z],[11*s,3.92,z],0.034,amber,'paint',6);
+    for(let i=0;i<=6;i++) {
+      const x=s*(19.5-i*8.5/6),y=i*3.4/6;
+      d.rod([x,y,z],[x,y+1,z],0.053,amber,'paint',6);
+      d.box(x,y+0.013,z-t*0.051,0.19,0.239,0.223,iron,'paint');
+    }
+    for(let i=0;i<17;i+=3) {
+      const x=(19.22-i*0.5)*s;
+      const width=0.735+0.54*variation(x,z);
+      drift(d,x,0.2*(i+1),z-t*(0.06+width*0.5),0.41,width,0.097);
+    }
+  }
+  // The climbable shelf is shielded by insulated refrigeration panels.
+  // All vents and piping sit against the cladding, below the shelf edge.
+  const z=-26.77;
+  for(let k=0;k<5;k++) {
+    const x=(12+k*2)*s;
+    d.box(x,2.269,z,1.96,4.33,0.058,k%2?0x4d83a4:0x527b94);
+    d.box(x,1.85,z+0.035,2,0.068,0.04,zinc,'metal');
+    d.box(x+s*0.921,2.28,z+0.031,0.062,4.49,0.082,zinc,'metal');
+    for (const j of sides) d.bolt(x+s*j*0.811,1.85,z+0.053,0.037,zinc);
+    if (k===1 || k===3) continue;
+    for(const y of [1.14,3.26]) {
+      d.box(x,y,z+0.057,1.5,0.865,0.084,zinc,'metal');
+      d.box(x,y,z+0.108,1.408,0.785,0.038,iron);
+      for(let j=0;j<6;j++) d.box(x,y-0.32+0.124*j,z+0.135,1.352,0.042,0.087,0x5e7f8f,'paint',0,0,0.33);
+    }
+    drift(d,x,3.69,z+0.053,1.56,0.174,0.101);
+    fringe(d,x,3.689,z+0.079,1.45);
+    plate(20,x+s*0.41,2.33,z+0.03,0.47);
+  }
+  drift(d,16*s,0,z+0.14,10.14,1.02,0.51);
+  drift(d,16*s,4.601,z,10.07,0.44,0.156);
+  fringe(d,16*s,4.56,z+0.029,9.98);
+}

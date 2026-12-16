@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { winterYard } from './KeelShipyard.js';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { DetailLayer, combineDetail, detailMaterial } from '../DetailLayer.js';
 
@@ -111,7 +112,7 @@ function glacier(d) {
   // Folded strata run across vertical runoff near the foot of the ice cliff.
   // Keep the base within the plinth. Let the ice overhang only above the walk
   // and fade the overhang beside the two higher, accessible shelves.
-  const low = new THREE.Color(0x386889), high = new THREE.Color(0xf2f9fc);
+  const low = new THREE.Color(0x145675), high = new THREE.Color(0xf2f9fc);
   const col = new THREE.Color();
   for(const s of sides) {
     const nx=s<0 ? 336 : 136, ny=s<0 ? 35 : 17;
@@ -120,7 +121,8 @@ function glacier(d) {
     for(let i=0;i<pos.count;i++) {
       const x=pos.getX(i), f=pos.getY(i)+0.5;
       const ridge=noise.noise(x*0.15,21.5,s*3.14);
-      const y=2.64+f*(7.56+1.32*ridge+0.59*noise.noise(x*0.74,3.1,s*1.27));
+      const fault=noise.noise(x*0.52,3.1,s*1.27);
+      const y=2.64+f*(8.1+1.54*ridge+1.48*fault+0.47*noise.noise(x*1.47,1.52,s));
       // Inclined seams follow folds in the ice. Sample the seam at two
       // scales so a narrow blue cleft interrupts the broader fluted face.
       const u=x+0.25*y+0.83*ridge+0.37*noise.noise(x*0.41,y*0.53,s);
@@ -131,10 +133,12 @@ function glacier(d) {
       const cap=THREE.MathUtils.smoothstep(f+0.1*melt,0.8,0.985);
       const shelf=s<0 ? 1-THREE.MathUtils.smoothstep(Math.abs(Math.abs(x)-16),5,7) : 0;
       const room=THREE.MathUtils.smoothstep(y,2.74+4.5*shelf,4.7+4.5*shelf);
-      const depth=0.51+0.39*melt+0.41*cut-0.34*cleft+0.12*strat;
-      const z=33.42-room*THREE.MathUtils.clamp(depth,0.045,1.14);
+      // A fractured top lip, two stepped seracs and dark runoff seams.
+      const step=THREE.MathUtils.smoothstep(f+0.061*strat,0.535,0.603);
+      const depth=0.91+0.49*melt+1.18*cut-0.62*cleft+0.23*strat-0.49*step;
+      const z=33.42-room*THREE.MathUtils.clamp(depth,0.045,1.66);
       pos.setXYZ(i,-x*s,y,s*z);
-      const tone=0.4+melt*0.27+strat*0.36+0.65*cap+0.4*cut-0.32*cleft;
+      const tone=0.29+melt*0.39+strat*0.48+0.85*cap+0.72*cut-0.39*cleft;
       col.copy(low).lerp(high,THREE.MathUtils.clamp(tone,0,1));
       colors.push(col.r,col.g,col.b);
     }
@@ -164,7 +168,8 @@ class Winding extends THREE.Curve {
 function footpaths(d) {
   // Boot marks curve between access points, with interrupted heel and sole
   // prints. Keep the relief below the height of a tread.
-  for(const [x,z,angle,count] of [[-11,-15,0.13,31],[-16,-25.68,-1.54,47],[0,-9,0.12,27],[5,-26,-1.16,26]]) {
+  for(const [x,z,angle,count] of [[-11,-15,0.13,31],[-16,-25.68,-1.54,47],[0,-9,0.12,27],[5,-26,-1.16,26],
+    [-43.75,15.21,-1.362,14],[43.75,-15.21,Math.PI-1.362,14]]) {
     for(let i=0;i<count;i++) {
       const side=i%2 ? 1 : -1;
       const k=noise.noise(i*1.43,x*1.72,z*0.83);
@@ -562,6 +567,20 @@ function distantCranes(d) {
       const a=-7.5+k*1.4, top=k%2===0;
       beam([a,h+(top?0.72:-0.52)],[a+1.4,h+(top?-0.52:0.72)],0.14,ochre);
     }
+    // Service walk, window mullions and bracing above the trolley.
+    for(const t of sides) {
+      box(3.7,h+0.79,t*0.89,22.6,0.14,0.15,ochre);
+      box(3.7,h+1.72,t*0.89,22.6,0.065,0.065,ochre);
+      for(let i=0;i<12;i++) box(i*2-7.3,h+1.21,t*0.89,0.084,1.05,0.084,ochre);
+      beam([t*2.69,h-6,1.51],[0,h-1,1.12],0.18,navy);
+      beam([t*2.69,h-6,1.51],[0,h-1,-1.12],0.18,navy);
+      box(-5.3,h-0.71,1.77*t,4.09,1.27,0.08,0x648392);
+      for(let j=-2;j<=2;j++) box(-5.3+0.95*j,h-0.71,1.82*t,0.088,1.33,0.099,navy);
+      box(-5.3,h-1.57,t*1.91,4.48,0.18,0.57,ochre);
+    }
+    box(-5.3,h+1.19,0,3.14,2.4,2.35,0x98acb8);
+    box(-5.3,h+1.61,0,3.21,0.92,2.41,navy);
+    for(const u of [-6.41,-4.28]) beam([u,h+2.33],[u,h+4.35],0.061,navy);
     box(3.77,h-1.59,0,2.47,2.07,2.37,ox);
     box(3.77,h-1.44,0,2.56,1.03,2.45,navy);
     box(3.77,h-0.92,0,2.64,0.12,2.51,0xd9edf4);
@@ -581,9 +600,10 @@ function distantCranes(d) {
   });
 }
 
-export function dressKeel(level,hoists) {
+export function dressKeel(level,hoists,plate) {
   const d=new DetailLayer(level);
   glacier(d);
+  winterYard(d,plate);
   footpaths(d);
   drums(d);
   ribs(d);

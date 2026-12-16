@@ -1,0 +1,93 @@
+// Keel's cold-weather finishes use the same mip-filtered channels as the
+// shared weather pass. No per-frame updates, new textures or reflection pass.
+function finish(mat, key, code) {
+  const compile = mat.onBeforeCompile;
+  const base = mat.customProgramCacheKey();
+  mat.onBeforeCompile = function(shader, renderer) {
+    compile.call(this, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      'if (uUnifyMode < 0.5) {\n' + code + '\n}\n#include <emissivemap_fragment>');
+  };
+  mat.customProgramCacheKey = () => base + '|keel-' + key;
+}
+
+// The chipped margin of a rust patch catches more light than its centre.
+// Deposits cling to exposed caps and the lowest few centimetres of steel.
+export function saltFinish(mat) {
+  finish(mat, 'salt', /* glsl */`
+    vec3 p = vUWP;
+    vec3 n = abs(vUWN);
+    vec2 uv = n.y > 0.65 ? p.xz : vec2(n.x > n.z ? p.z : p.x, p.y);
+    vec4 wash = texture2D(uNoise, uv * vec2(0.31, 0.16));
+    vec4 grit = texture2D(uNoise, uv * 2.35 + wash.rg * 0.07);
+    float edge = wash.a * 0.24 + wash.g * 0.25 + grit.g * 0.51;
+    float chip = smoothstep(0.682, 0.764, edge);
+    float pit = smoothstep(0.714, 0.798, edge);
+    float bank = 1.0 - smoothstep(0.0, 0.32, p.z < -17.0 && p.y > 3.35 ? p.y-3.4 : p.y);
+    float salt = smoothstep(0.80, 0.94, 0.43*grit.g + 0.54*wash.g + 0.18*bank + 0.21*max(0.0,vUWN.y));
+    salt *= 1.0 - uIndoorK;
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.31,0.265,0.22), vec3(0.09,0.023,0.008),pit), chip);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.63,0.72,0.76), salt);
+    metalnessFactor = mix(metalnessFactor, 0.08, max(salt,pit));
+    roughnessFactor = mix(roughnessFactor, 0.76, max(salt,pit));
+  `);
+}
+
+// The deck and the shipway both thaw unevenly. Dark steel and concrete
+// show through sanded snow. Flatten the scanned relief only in the pools.
+const thaw = /* glsl */`
+  vec2 uv = vUWP.xz;
+  vec4 patches = texture2D(uNoise, uv * vec2(0.065,0.102));
+  vec4 grit = texture2D(uNoise, uv * 0.56 + patches.rg * 0.046);
+  float crown = patches.g*0.46 + patches.r*0.21 + grit.g*0.33;
+  float rim = deck ? smoothstep(2.5,3.8,abs(uv.y+21.0)) : smoothstep(6.0,8.0,abs(uv.y));
+  float bank = smoothstep(0.635,0.71,crown + rim*0.27 + (deck ? 0.062 : -0.08));
+  float pool = 1.0 - smoothstep(0.38,0.44,crown + rim*0.21);
+  float line = abs(abs(uv.y + (deck ? 21.0 : 0.0)) - (deck ? 2.52 : 6.96));
+  float stripe = (1.0-smoothstep(0.037,0.061,line)) * smoothstep(0.37,0.68,grit.r);
+  vec3 base = deck ? vec3(0.073,0.092,0.105) : diffuseColor.rgb * vec3(0.74,0.83,0.97);
+  base = mix(base, vec3(0.69,0.32,0.03), stripe);
+  base *= (0.68+0.61*grit.g)*(1.0-0.57*pool);
+  diffuseColor.rgb = mix(base, vec3(0.51,0.62,0.70)*(0.58+grit.r*0.67), bank);
+  roughnessFactor = mix(mix(0.58,0.073,pool),0.87,bank);
+  metalnessFactor = (deck ? 0.43 : 0.14) * (1.0 - max(pool,bank));
+  vec3 waterNormal = normalize((viewMatrix * vec4(0.,1.,0.,0.)).xyz);
+  normal = normalize(mix(normal, waterNormal, pool*0.943));
+`;
+
+export function shipwayFinish(level) {
+  // This slab is global. Leave the shared concrete, used on other maps
+  // and also on the distant cliffs, entirely unchanged.
+  const source = level.mats.get('concreteDirty');
+  const mat = source.clone();
+  mat.onBeforeCompile = source.onBeforeCompile;
+  mat.customProgramCacheKey = source.customProgramCacheKey;
+  finish(mat,'slipway','bool deck = false;\n' + thaw);
+  return mat;
+}
+
+export function frostFinish(mat, deck = false) {
+  finish(mat, deck ? 'snow' : 'frost', /* glsl */`
+    vec3 p = vUWP;
+    vec3 n = normalize(vUWN);
+    vec2 st = p.xz + p.y * vec2(0.37, 0.91);
+    if (abs(p.z) > 31.5 && p.y > 2.66) st = vec2(p.x + p.z*0.26, p.y + p.z*0.08);
+    vec4 drift = texture2D(uNoise, st * vec2(0.044, 0.111));
+    vec4 crust = texture2D(uNoise, st * 0.43 + 0.09 * drift.rg);
+    float hollow = smoothstep(0.36, 0.72, 0.46 * drift.g + 0.26 * crust.g + 0.28 * drift.r);
+    float iceTop = smoothstep(0.28, 0.92, n.y + 0.34 * drift.r);
+    vec3 cold = mix(vec3(0.26,0.6,0.77), vec3(1.0), iceTop);
+    diffuseColor.rgb *= cold * (1.15 - hollow * 0.39);
+    float dryFrost = mix(0.22 + 0.4 * drift.g, 0.91 - hollow * 0.33, iceTop);
+    roughnessFactor = mix(roughnessFactor, dryFrost, 0.7);
+    // Snow catches the transverse fractures on the ice face. Up high,
+    // ragged rock strata break through snow on the steepest inclines.
+    float deposit = smoothstep(0.51,0.97,0.39*drift.g+0.61*crust.g+0.39*n.y);
+    if (abs(p.z)>31.5 && p.y>2.68) {
+      float slope = smoothstep(0.29,0.84,n.y+0.44*drift.r+0.46*crust.g);
+      if (p.y>12.0) diffuseColor.rgb *= mix(vec3(0.11,0.16,0.22),vec3(1.0),slope);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.69,0.79,0.84), deposit*0.79);
+    }
+    ${deck ? 'if (abs(p.y-3.409)<0.002 && n.y>0.9) { bool deck = true;\n'+thaw+'\n}' : ''}
+  `);
+}
