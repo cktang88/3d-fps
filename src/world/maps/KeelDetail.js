@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
-import { DetailLayer } from '../DetailLayer.js';
+import { DetailLayer, combineDetail, detailMaterial } from '../DetailLayer.js';
 
 const half = Math.PI / 2, sides = [-1,1];
 const cold = 0xa4b7c1, rust = 0xad4130, ink = 0x22313a, gold = 0xffb336;
@@ -222,11 +222,49 @@ function footpaths(d) {
   }
 }
 
+// Rigid assemblies share one local mesh per mechanism. The sphere includes
+// the whole stroke, so the renderer never has to rebuild it during a swing.
+function movingGear(d, name, count, travel, pose) {
+  const g = combineDetail(d.batches.get('metal'), 'metal');
+  const gear = new THREE.InstancedMesh(g, detailMaterial(d.level, 'metal'), count);
+  gear.name = name;
+  gear.receiveShadow = true;
+  gear.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const pivot = new THREE.Object3D();
+  const update = (time, wind) => {
+    for (let i=0; i<count; i++) {
+      pose(pivot,i,time,wind);
+      pivot.updateMatrix();
+      gear.setMatrixAt(i,pivot.matrix);
+    }
+    gear.instanceMatrix.needsUpdate = true;
+  };
+  update(0);
+  gear.computeBoundingSphere();
+  gear.boundingSphere.radius += travel;
+  d.level.addMotion(gear,update);
+}
+
 function drums(d) {
-  const wire = new THREE.TubeGeometry(new Winding(),320,0.061,6);
+  const mill = [[-6,18],[5.2,25.82]];
+  const rotor = new DetailLayer(d.level);
+  // The drum turns between the two retaining collars, whose inner faces
+  // lie at -1.209 and +1.300 on the shaft.
+  rotor.add(new THREE.TubeGeometry(new Winding(),320,0.061,6)
+    .scale(0.85,1,1).translate(0.0455,0,0),0x87939d,'metal');
+  // The loose drums turn slowly in their fixed bearing housings. A yellow
+  // index stripe marks one spoke per flange so it reads past the cable.
+  for (const s of sides) for (let k=0;k<10;k++) {
+    const a=k*0.2*Math.PI;
+    rotor.box(1.763*s,Math.cos(a)*0.687,Math.sin(a)*0.687,0.078,0.45,0.084,k?cold:gold,'metal',0,0,a);
+  }
+  movingGear(rotor,'keel-mill-drums',mill.length,0,(p,i,t)=>{
+    p.position.set(mill[i][0],2.18,mill[i][1]);
+    p.rotation.x = i ? -t*0.48 : t*0.61;
+  });
   const yardWire = new THREE.TubeGeometry(new Winding(),220,0.061,4);
-  for (const [x,z] of [[-6,18],[5.2,25.82],[-27.5,-9.8],[27.5,9.8],[-24,-15.44],[24,-15.44]]) {
-    d.add((z>17 ? wire : yardWire).clone().translate(x,2.18,z),0x87939d,'metal');
+  for (const [x,z] of [...mill,[-27.5,-9.8],[27.5,9.8],[-24,-15.44],[24,-15.44]]) {
+    if (z<17) d.add(yardWire.clone().translate(x,2.18,z),0x87939d,'metal');
     for (const s of sides) {
       const u=x+1.62*s, v=x+2.12*s;
       const ring=(cx,y,cz,r,rr,tint)=>{
@@ -236,7 +274,7 @@ function drums(d) {
       ring(u,2.18,z,0.925,0.087,gold);
       ring(v+0.026*s,2.18,z,0.474,0.033,cold);
       ring(v+0.153*s,2.18,z,0.139,0.018,gold);
-      for (let k=0;k<10;k++) {
+      if (z<17) for (let k=0;k<10;k++) {
         const a=k*0.2*Math.PI;
         d.box(u+s*0.143,2.18+Math.cos(a)*0.687,z+Math.sin(a)*0.687,0.078,0.45,0.084,cold,'metal',0,0,a);
       }
@@ -295,16 +333,31 @@ function ribs(d) {
       }
       for(let j=-3;j<=3;j++)d.box(u,10.01,j*2.83,1.16,0.49,0.144,rust);
     }
-    const x=11.9*s, z=-7*s-1.6;
-    d.box(x,7.88,z,0.61,0.74,0.79,gold,'paint',0.077);
-    d.rod([x-0.34,7.88,z],[x+0.34,7.88,z],0.255,ink,'metal',12);
-    for(const t of sides) {
-      d.bolt(x+t*0.35,7.88,z,0.13,cold,t,0,0);
-      d.box(x,8.14,z+t*0.4,0.49,0.085,0.06,ink);
-    }
-    d.rod([x,7.72,z],[x,7.27,z],0.102,cold,'metal');
-    d.pipe([[x,7.36,z],[x,7.14,z],[x-0.24,6.9,z],[x-0.2,6.61,z],[x+0.16,6.6,z],[x+0.3,6.89,z]],0.086,gold,'paint',8,17);
   }
+}
+
+// Both falls, the sheave and the hook hang from the same boom tip. The
+// unloaded blocks swing at sqrt(g/L), with a small downwind deflection.
+function suspendedHooks(level, hoists) {
+  const d = new DetailLayer(level);
+  for (const s of sides) {
+    d.rod([0,0,s*0.27],[0,-11,0],0.042,ink,'metal',6);
+    d.bolt(0.35*s,-11.12,0,0.13,cold,s,0,0);
+    d.box(0,-10.86,s*0.4,0.49,0.085,0.06,ink,'metal');
+  }
+  d.box(0,-11.12,0,0.61,0.74,0.79,gold,'metal',0.077);
+  d.rod([-0.34,-11.12,0],[0.34,-11.12,0],0.255,ink,'metal',12);
+  d.rod([0,-11.28,0],[0,-11.73,0],0.102,cold);
+  d.pipe([[0,-11.64,0],[0,-11.86,0],[-0.24,-12.1,0],[-0.2,-12.39,0],
+    [0.16,-12.4,0],[0.3,-12.11,0]],0.086,gold,'metal',8,17);
+  movingGear(d,'keel-hook-blocks',hoists.length,1.6,(p,i,t,wind)=>{
+    p.position.copy(hoists[i]);
+    const length = p.position.y - 8;
+    p.scale.y = length / 11;
+    const swing = t * Math.sqrt(9.81 / length) + i*2.1;
+    p.rotation.z = 0.044*Math.sin(swing) + 0.003*(wind?.x ?? 0);
+    p.rotation.x = 0.017*Math.cos(swing) - 0.003*(wind?.z ?? 0);
+  });
 }
 
 function serviceDoors(d) {
@@ -489,7 +542,8 @@ function freight(d) {
 // fasteners or a second LOD. All suspended parts remain beyond the boundary.
 function distantCranes(d) {
   const navy=0x304357,ochre=0xe09128,ox=0xbb4425;
-  for(const [x,z,h,angle] of [[49,15,19,half],[21,-45,22,0],[-12,46,18,Math.PI]]) {
+  const cranes=[[49,15,19,half],[21,-45,22,0],[-12,46,18,Math.PI]];
+  for(const [x,z,h,angle] of cranes) {
     const c=Math.cos(angle),s=Math.sin(angle);
     const point=(u,y,v=0)=>[x+u*c+v*s,y,z-u*s+v*c];
     const beam=(a,b,w,color)=>d.rod(point(...a),point(...b),w,color,'paint',4);
@@ -511,19 +565,29 @@ function distantCranes(d) {
     box(3.77,h-1.59,0,2.47,2.07,2.37,ox);
     box(3.77,h-1.44,0,2.56,1.03,2.45,navy);
     box(3.77,h-0.92,0,2.64,0.12,2.51,0xd9edf4);
-    box(11.4,h-0.98,0,2.41,0.67,2.29,navy);
-    for(const t of sides) beam([11.4+t*0.79,h-1.2],[11.4+t*0.33,h-7.26],0.066,ink);
-    box(11.4,h-7.53,0,1.29,0.84,0.89,ochre);
     box(0,h+6.25,0,0.38,0.31,0.39,0xfe7354,'light');
   }
+  const trolley=new DetailLayer(d.level);
+  trolley.box(0,-0.98,0,2.41,0.67,2.29,navy,'metal');
+  for(const t of sides) trolley.rod([t*0.79,-1.2,0],[t*0.33,-5.16,0],0.066,ink,'metal',4);
+  trolley.box(0,-5.43,0,1.29,0.84,0.89,ochre,'metal');
+  // Crawl between the operator's cab and the end stop. The wire falls
+  // move with the carriage and stay vertical on the controlled traverse.
+  movingGear(trolley,'keel-quay-trolleys',cranes.length,6.4,(p,i,t)=>{
+    const crane=cranes[i];
+    const u=10.1+3.2*Math.sin(t*(0.28+0.04*i)+i*2.4);
+    p.rotation.y=crane[3];
+    p.position.set(crane[0]+u*Math.cos(crane[3]),crane[2],crane[1]-u*Math.sin(crane[3]));
+  });
 }
 
-export function dressKeel(level) {
+export function dressKeel(level,hoists) {
   const d=new DetailLayer(level);
   glacier(d);
   footpaths(d);
   drums(d);
   ribs(d);
+  suspendedHooks(level,hoists);
   serviceDoors(d);
   dockServices(d);
   freight(d);

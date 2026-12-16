@@ -199,12 +199,33 @@ export function build(level) {
     level.blob(x,z,w+1.65,d+1.65);
   }
   function winch(x,z,flip=1) {
-    solid(teal,x,z,4.4,1.5,2);
+    const mill = z>17;
+    // The indoor drums turn inside a recessed steel tray. Keep the solid
+    // case and drum proxies intact for traversal, cover and the minimap.
+    box(teal,x,0.75,z,4.4,1.5,2,{render:!mill});
     art(dark,x,0.2,z,4.5,0.34,2.1);
-    art(steel,x,1.5,z,4.6,0.17,2.14);
-    box(dark,x,2.15,z,3.2,1.19,1.18);
-    pipe(steel,V(x-2.1,2.18,z),V(x+2.1,2.18,z),0.68,16,trim);
-    for (let i=-10;i<=10;i++) pipe('cable',V(x+i*0.13,2.18,z),V(x+i*0.13+0.091,2.18,z),0.73,16,trim);
+    box(dark,x,2.15,z,3.2,1.19,1.18,{render:!mill});
+    if (mill) {
+      const casing = { ...trim, cast:true };
+      box(teal,x,0.52,z,4.4,1.04,2,casing);
+      box(dark,x,1.056,z,3.2,0.032,1.72,casing);
+      // 3.66 × 1.72 m opening, clearing the flange rims and rotating spokes.
+      for (const s of sides) {
+        box(teal,x+s*2.015,1.27,z,0.37,0.46,2,casing);
+        box(teal,x,1.27,z+s*0.93,3.66,0.46,0.14,casing);
+        art(steel,x+s*2.065,1.5,z,0.47,0.17,2.14);
+        art(steel,x,1.5,z+s*0.965,3.66,0.17,0.21);
+      }
+      pipe(steel,V(x-2.1,2.18,z),V(x+2.1,2.18,z),0.46,16,trim);
+      pipe(steel,V(x-1.48,2.18,z),V(x+1.48,2.18,z),0.675,32,trim);
+    } else {
+      art(steel,x,1.5,z,4.6,0.17,2.14);
+      pipe(steel,V(x-2.1,2.18,z),V(x+2.1,2.18,z),0.68,16,trim);
+    }
+    for (let i=-10;i<=10;i++) {
+      if (mill && Math.abs(i)<10) continue; // only the two end collars remain fixed
+      pipe('cable',V(x+i*0.13,2.18,z),V(x+i*0.13+0.091,2.18,z),0.73,16,trim);
+    }
     for (const s of sides) {
       const u = x+s*1.6;
       pipe(safety,V(u-0.12,2.18,z),V(u+0.12,2.18,z),0.96,20,trim);
@@ -232,11 +253,15 @@ export function build(level) {
     }
     level.blob(x,z,6.7,3.55);
   }
+  const hoists = [];
   function tower(x,z,h,s) {
     for (const t of sides) {
       const u=x+t*1.28;
       solid(safety,u,z,0.58,h,0.94);
       cover(dark,u,z,0.97,1.21,1.24);
+      // The fixed collar below the fourth cross brace marks the hook's
+      // working height and retains the original painted trim bounds.
+      art(safety,u,8.34,z,0.68,0.23,1.03);
       for (let k=1;k<h-1;k+=2.5) {
         art(dark,u,k,z,0.65,0.19,1);
         beam(safety,V(x+t*1.2,k,z),V(x-t*1.2,k+2.5,z),0.14,0.15);
@@ -257,8 +282,7 @@ export function build(level) {
       beam(safety,p.add(V(0,t*0.69,0)),q.add(V(0,-t*0.69,0)),0.11,0.13);
     }
     for (const t of sides) beam(oxide,V(x-5*s,h+1.58+t*0.69,z),end.clone().add(V(0,t*0.69,0)),0.18,0.13);
-    for (const t of sides) pipe(dark,end.clone().add(V(0,0,t*0.27)),end.clone().setY(8),0.042,6,trim);
-    art(safety,end.x,8,end.z,0.55,0.91,0.72);
+    hoists.push(end);
     art(warm,x,h+6.25,z,0.19,0.18,0.21);
   }
 
@@ -531,7 +555,7 @@ export function build(level) {
   }
   for (const [x,z,y=0] of [[-24,-21],[24,-21],[0,-21,3.4],[0,-21],[0,-14],[0,0],[-9,-6],[9,6],[19,9],
     [-23,-8],[0,11],[-15,22],[9,22],[0,22],[-26,4],[23,18]]) level.patrolPoints.push(V(x,y,z));
-  dressKeel(level);
+  dressKeel(level,hoists);
   const cliff = level.group.children.find(m=>m.name==='detail-stone');
   if (cliff) frostFinish(cliff.material);
 }
