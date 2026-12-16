@@ -11,7 +11,7 @@ import { MAX_INDOOR_VOLUMES } from './LevelEnv.js';
  *      so no asset reads as plastic or chalk;
  *   2. adds a shared world-space weathering layer: low-frequency grime / tint variation (anti-tiling),
  *      ground-contact dirt on vertical faces, dust on indoor up-facing surfaces;
- *   3. GLOBAL WETNESS (art direction: just after rain): darker albedo + low roughness on exposed up-facing
+ *   3. WEATHER-DRIVEN WETNESS: darker albedo + low roughness on exposed up-facing
  *      surfaces, rain streaks on walls, and mirror-like puddles collecting in low areas of ground surfaces
  *      (with optional animated rain ripples via `Materials.unify.uRain`);
  *   4. indoor IBL attenuation (fake large-scale occlusion inside building volumes, no wetness indoors).

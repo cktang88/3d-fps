@@ -79,7 +79,6 @@
       u.windDrift.value.set(0, 0, 0);
       u.time.value = 0;
       u.amount.value = u.flash.value = 1;
-      u.width.value = 0.3;
       u.vel.value.set(0, -9, 0);
       streak.frustumCulled = false;
       const instanced = streak.geometry.isInstancedBufferGeometry;
@@ -93,9 +92,23 @@
         for (let i = 0; i < (instanced ? 1 : 4); i++) seed.setXYZW(i, x, y, z, w);
         seed.needsUpdate = true;
       }
+      // First inspect the shipping streak. At 4 m a 28 mm droplet is
+      // subpixel in a 64px target. Zoom in and centre its shortened trail.
+      eye.zoom = 10;
+      eye.updateProjectionMatrix();
+      setSeed(0, 25.84 / 26, 0.9, 0.25);
+      const actual = draw();
+      check(actual.width >= 2 && actual.height > 4 * actual.width,
+        'near rain shape ' + JSON.stringify(actual));
+      eye.zoom = 1;
+      eye.updateProjectionMatrix();
+      // Enlarge both axes for coverage and wind tests, keeping the centre
+      // scanline inside the falling streak at all five test positions.
+      u.width.value = 0.3;
+      u.len.value = 3.0;
       setSeed(0, 25.5 / 26, 0.9, 0.25);
       const falling = draw();
-      check(falling.width >= 3 && falling.height > 1.5 * falling.width, 'rain streak');
+      check(falling.width >= 3 && falling.height > 1.5 * falling.width, 'rain streak ' + JSON.stringify(falling));
       u.windDrift.value.x = 1;
       const drifted = draw();
       check(drifted.lit >= 8 && Math.abs(drifted.cx - falling.cx - 10) < 2, 'rain drift');

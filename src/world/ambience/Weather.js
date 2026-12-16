@@ -187,7 +187,9 @@ export class Weather {
           vec3 side = cross(toCam, axis);
           side /= max(length(side), 1e-5);
           float w = width * (1.0 + d * 0.06);
-          vec3 wp = p - axis * position.y * len * sp + side * position.x * w;
+          // Shorten the exposure close to the lens and taper the trailing end.
+          float trail = len * sp * mix(0.24, 0.73, smoothstep(1.0, 11.0, d));
+          vec3 wp = p - axis * position.y * trail + side * position.x * w * (1.0 - 0.36 * position.y);
           vec4 mv = viewMatrix * vec4(wp, 1.0);
           gl_Position = projectionMatrix * mv;
           vUv = vec2(position.x + 0.5, position.y);
@@ -204,11 +206,11 @@ export class Weather {
           float along = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.6, 1.0, vUv.y));
           float a = across * along * vA * 0.6;
           float glint = pow(max(dot(vDir, sunDir), 0.0), 5.0);
-          vec3 col = lightCol * 0.8 + sunCol * glint * 2.4 + vec3(0.8, 0.85, 1.0) * flash * 2.0;
-          a *= 0.55 + glint * 1.6 + flash;
+          vec3 col = lightCol * 0.8 + sunCol * glint * 1.18 + vec3(0.8, 0.85, 1.0) * flash * 2.0;
+          a *= 0.48 + glint * 0.57 + flash * 0.76;
           a *= 1.0 - a_fog(vDepth) * 0.6;
           // Glints and lightning can combine to push alpha above one.
-          a = min(a, 0.55);
+          a = min(a, 0.31);
           if (a < 0.003) discard;
           gl_FragColor = vec4(col, a);
         }`,
