@@ -45,16 +45,19 @@ const reflections = /* glsl */`
     float side = -sign(ray.x);
     float h = (centre.x + side * .23 - p.x) / ray.x;
     vec2 uv = vec2(side * (centre.y - p.y - ray.y * h) / 1.34 + .5, (h - .325) / 2.51);
-    if (any(lessThan(uv, vec2(0.))) || any(greaterThan(uv, vec2(1.)))) return vec3(0.);
+    // A shallow film on the tiled side mixes light across the poster
+    // boundary. Keep the lookup inside its cell even in the penumbra.
+    vec2 bleed = centre.y > 0. ? vec2(.18,.13) : vec2(0.);
+    if (any(lessThan(uv, -bleed)) || any(greaterThan(uv, 1.+bleed))) return vec3(0.);
     // A wet paving joint scatters the reflected rectangular boundary.
-    vec2 edge = smoothstep(vec2(0.),vec2(.16,.12),min(uv,1.-uv));
+    vec2 edge = smoothstep(-bleed,vec2(.16,.12),min(uv,1.-uv));
     float coverage = edge.x*edge.y;
     vec4 cell = side > 0. ? front : back;
-    vec3 reflected = textureLod(stationSigns, cell.xy + uv * cell.zw, 3.5).rgb;
+    vec3 reflected = textureLod(stationSigns, cell.xy + clamp(uv,.025,.975) * cell.zw, 3.5).rgb;
     if (centre.y > 0.) {
       // Broad scatter from the backlit header across the rougher paving.
-      vec3 header = textureLod(stationSigns, cell.xy + vec2(.52,.79) * cell.zw, 6.).rgb;
-      return coverage * (reflected * 1.38 + header * 1.2);
+      vec3 header = textureLod(stationSigns, cell.xy + vec2(.62,.79) * cell.zw, 6.).rgb;
+      return coverage * (reflected * .83 + header * 1.45) * vec3(1.12,.84,.7);
     }
     return reflected * coverage;
   }
@@ -120,6 +123,9 @@ export function platform(level, key, sign) {
             glow += stripe(h,3.7,.22) * stripe(u,9.,2.) * vec3(.61,.58,.46);
           }
         } else if (deck.y > 10.) {
+          // On the sheltered side a smoother film joins the pools of
+          // reflected light. Exposed rail beds keep their rough breakup.
+          p = mix(deck, p, .6 + .4 * smoothstep(18.,20.,deck.y));
           float y = (19.94 - p.y) / max(.001, ray.y);
           float x = abs(p.x + ray.x * y);
           if (x > 4.9 && x < 20.3 && ray.y > 0.) {
@@ -141,9 +147,17 @@ export function platform(level, key, sign) {
           if (ray.y < 0. && abs(p.x + ray.x * canopy) < 20.) {
             glow += stripe(canopy, 4.85, .32) * vec3(1.,.04,.19);
             float door = abs(p.x + ray.x * canopy);
-            glow += stripe(canopy, 3.5, .65) * vec3(.34,.28,.24)
-              * (stripe(door,14.,2.2) + stripe(door,0.,2.8));
+            float entrance = stripe(door,14.,2.48) + stripe(door,0.,2.8);
+            float windowBay = stripe(door,7.25,2.48);
+            glow += vec3(.34,.23,.14) * (entrance * stripe(canopy,1.9,1.94)
+              + windowBay * stripe(canopy,2.4,1.35));
+            glow += vec3(1.45,1.06,.61) * stripe(canopy,3.63,.28)
+              * (stripe(door,14.,1.8) + stripe(door,7.25,1.74));
           }
+          // Pool of light at the thresholds, feathering into the cool
+          // pavement beside the cast channel and the concrete barrier.
+          float threshold = stripe(abs(deck.x),14.,3.55) + stripe(abs(deck.x),7.25,3.4);
+          glow += vec3(.39,.24,.13) * stripe(deck.y,10.67,4.19) * threshold;
           ${reflectAds(sign, tramAds)}
         } else {
           float height = (-33. - p.y) / min(-.001,ray.y);
@@ -163,6 +177,11 @@ export function platform(level, key, sign) {
         }
         float sheen = .06 + .98 * smoothstep(.38,.68,pits.b * .39 + fine.g * .41 + pits.a * .2);
         sheen *= .42 + .94 * fine.r;
+        if (!gate && deck.y > 10.) {
+          float film = 1. - smoothstep(18.,20.,deck.y);
+          sheen = mix(sheen,.4 + .28 * pits.b, .62 * film);
+          paving = mix(paving, .5 + .5 * paving, film);
+        }
         // Cool skylight in the shallow film, warm kick from practicals.
         glow += vec3(.073,.088,.119) * (gate ? .44 : .76);
         totalEmissiveRadiance += glow * sheen * paving * uWet * .54;

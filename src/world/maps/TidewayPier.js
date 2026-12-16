@@ -161,6 +161,18 @@ export function platformFittings(d, put) {
   for (let j=-8; j<=8; j++) {
     d.box(j*2.4,4.85,10,.102,.134,1.135,steel,'metal');
   }
+  // Hooded fluorescent cases return above the two arrivals doors and
+  // ticket windows. Their light washes over the frame beside each opening.
+  for (const s of sides) {
+    for (const bay of [7.25,14]) {
+      const x = s*bay;
+      d.box(x,3.694,10.367,3.04,.128,.378,dark);
+      d.box(x,3.629,10.486,2.874,.064,.096,steel,'metal');
+      d.box(x,3.61,10.447,2.796,.058,.187,new THREE.Color(0xffe0ae).multiplyScalar(2.8),'light');
+    }
+    d.level.interiorLight(11.55*s,3.15,11.62,0xffce97,9.8,6.4);
+    d.level.interiorLight(16.42*s,3.17,11.27,0xffdfb8,7.3,5.9);
+  }
   drain(d, put, 0, 13.84, 96);
   for (const s of sides) {
     drain(d, put, 14*s, -17.386, 16);

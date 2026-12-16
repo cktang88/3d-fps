@@ -30,9 +30,11 @@ The second [side view](tideway/photo/tram-second.webp) and [end view](tideway/ph
 
 The [next platform view](tideway/photo/tram-previous.webp) shows a softer edge to the poster reflection. The canopy still had a continuous band of pink light. In the [standing pier view](tideway/photo/ferryStep-previous.webp), the lit cabin windows had a uniform amber glow. The next revision fitted the canopy lamps with metal housings and end caps. Separate ceiling lights and curtains stand behind the ferry’s window frames. Inside each lit cabin, the light fades towards the seat backs and sill. Only the area near the windows is modelled.
 
-The [first pass with cabin interiors](tideway/photo/ferryStep-dim.webp) looked too dark through the glazed windbreak. The final pass raised the brightest ceiling lights and widened the reflected pools of gold on the planks.
+The [first pass with cabin interiors](tideway/photo/ferryStep-dim.webp) looked too dark through the glazed windbreak. A second lighting pass raised the brightest ceiling lights and widened the reflected pools of gold on the planks.
 
-The [independent reviewer](PHOTO_REVIEW.md#tideway) confirmed the entrance displays, improved ferry rails, corrected lines below the promenade, amber light below DUNE and both headlight reflections. The improvement passed review. The photographic comparison still needs work.
+The [platform below the new canopy](tideway/photo/tram-canopy.webp) still had a deep shadow at the ticket windows. Hooded warm lamps now sit over both openings on each side. The shader samples a softer reflection beneath the advertisements and gives the film of rain under the canopy a more continuous sheen. The rougher patches still break up reflections at the tracks.
+
+The [independent reviewer](PHOTO_REVIEW.md#tideway) confirmed the entrance displays, improved ferry rails, corrected lines below the promenade, amber light below DUNE and both headlight reflections. The warmer cabin lights kept their dark recesses in both ferry views. The last tram retake showed broad, softly broken reflections under JAZZ and DUNE and light across the station approach. The improvements passed review. Two differences remain clear on the platform. The station wall has a straight horizontal shadow boundary and the tram roof and door rails catch less light than in the reference. On the pier, the target shows brighter portholes through the wet glass, light catching every tread, a glossier handrail and longer gold reflections across the deck.
 
 ## Rendering and traversal
 
@@ -45,12 +47,12 @@ All 16 team starts passed the 41 m sightline check. None of the 27,864 combinati
 | Static inventory | Before | Revised |
 |---|---:|---:|
 | Level meshes | 73 | 73 |
-| Level triangles | 160,205 | 175,779 |
-| Unique buffer bytes | 8,602,332 | 9,904,780 |
+| Level triangles | 160,205 | 175,923 |
+| Unique buffer bytes | 8,602,332 | 9,914,380 |
 | Canvas pixels | 5,246,976 | 5,246,976 |
 | Detail batches | 5 | 5 |
-| Detail triangles | 85,976 | 100,568 |
-| Detail triangles submitted across 28 frustums | 1,146,030 | 1,373,652 |
+| Detail triangles | 85,976 | 100,712 |
+| Detail triangles submitted across 28 frustums | 1,146,030 | 1,376,004 |
 
 ### Repeat the checks
 
@@ -73,6 +75,7 @@ node --test tools/qa/signage.test.mjs tools/qa/detail_layer.test.mjs tools/qa/ma
 | Reflection filtering and edge falloff | `1797453123977_maps_tidewayPhoto` |
 | Cabin windows and tram canopy | `1797453392178_maps_tidewayPhoto` |
 | Cabin light and deck reflections | `1797453650318_maps_tidewayPhoto` |
+| Tram platform lighting | `1797453874989_maps_tidewayPhoto` |
 
 To check the captures locally, run `node tools/qa/check_photos.mjs` followed by the job IDs above in order. Seven standing views repeat from the original baseline. The reverse tram angle repeats from the first revision. The standing approach to the pier was added in the second revision. Draw counts stayed constant across the nine repeated standing views. The inspection camera at the plinth is excluded throughout.
 
