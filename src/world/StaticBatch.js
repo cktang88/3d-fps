@@ -7,6 +7,9 @@ const identity = new THREE.Matrix4();
 // A merged batch's bounding sphere can cover most of the map even with all its pieces out of view.
 // Reject empty draws before constructing the render list. Transformed batches keep Three's test.
 function cullEmptyBatches(mesh, boxes) {
+  // PVS can protect close surfaces without treating distant parts of
+  // the same material as one continuous building.
+  mesh.userData.drawBounds = boxes;
   mesh.intersectsFrustum = function (view) {
     if (!view.intersectsObject(this)) return false;
     if (!this.matrixWorld.equals(identity)) return true;

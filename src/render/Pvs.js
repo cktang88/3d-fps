@@ -49,6 +49,46 @@ export function pvsTargets(level) {
   return { targets, hash: fnv(sig) };
 }
 
+// A few dozen samples across a merged material can miss a whole wall.
+// At load time, keep each batch visible in and just around its actual
+// pieces. Never extend that guarantee across the gaps between buildings.
+function keepNearbyChunks(targets, grid, cellRow, bin, rowBytes) {
+  const { x0, z0, nx, ny, nz, size, storey } = grid;
+  const reach = 6;
+  const rows = new Uint8Array(bin.length + cellRow.length * rowBytes);
+  for (let i = 0; i < bin.length; i++) rows[i] = bin.charCodeAt(i);
+  const baked = bin.length / rowBytes;
+  let count = baked;
+  for (let i = 0; i < targets.length; i++) {
+    const t = targets[i];
+    if (t.kind !== 'chunk') continue;
+    const byte = i >> 3, mask = 1 << (i & 7);
+    for (const { min, max } of t.mesh.userData.drawBounds ?? []) {
+      const left = Math.max(0, Math.floor((min.x - x0 - reach) / size));
+      const right = Math.min(nx - 1, Math.floor((max.x - x0 + reach) / size));
+      const front = Math.max(0, Math.floor((min.z - z0 - reach) / size));
+      const back = Math.min(nz - 1, Math.floor((max.z - z0 + reach) / size));
+      const bottom = Math.max(0, Math.floor(min.y / storey) - 1);
+      const top = Math.min(ny - 1, Math.floor(max.y / storey) + 1);
+      for (let y = bottom; y <= top; y++) for (let z = front; z <= back; z++) {
+        const base = (y * nz + z) * nx;
+        for (let cell = base + left; cell <= base + right; cell++) {
+          const row = cellRow[cell];
+          if (row < 0 || (rows[row * rowBytes + byte] & mask)) continue;
+          // Baked rows are shared. Copy a changed cell's row just once,
+          // leaving unrelated cells and the per-frame delta path intact.
+          if (row < baked) {
+            rows.copyWithin(count * rowBytes, row * rowBytes, (row + 1) * rowBytes);
+            cellRow[cell] = count++;
+          }
+          rows[cellRow[cell] * rowBytes + byte] |= mask;
+        }
+      }
+    }
+  }
+  return rows.subarray(0, count * rowBytes);
+}
+
 export class Pvs {
   constructor(game) {
     this.game = game;
@@ -91,9 +131,8 @@ export class Pvs {
     this.targets = targets;
     this.grid = data.grid;
     this.rowBytes = rowBytes;
-    this.rows = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) this.rows[i] = bin.charCodeAt(i);
     this.cellRow = Int32Array.from(data.cellRow); // -1 = no data (all visible)
+    this.rows = keepNearbyChunks(targets, this.grid, this.cellRow, bin, rowBytes);
     this._byKey = new Map();
     targets.forEach((t, i) => { if (t.kind === 'chunk') { const k = t.mesh.userData.chunk; (this._byKey.get(k) || this._byKey.set(k, []).get(k)).push(i); } });
     this.enabled = true;
