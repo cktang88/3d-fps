@@ -8,7 +8,7 @@ const iron = 0x394551, zinc = 0xc7cacc, joint = 0x161d25, ivory = 0xe6debd;
 const brass = 0xb17843, caution = 0xf2ad30, oxide = 0xd73b22;
 const sides = [-1, 1];
 
-export function dressGenerators(level) {
+export function dressGenerators(level, mark) {
   const d = new DetailLayer(level);
   for (const side of sides) {
     const x = side * 5, z = side * 2;
@@ -30,7 +30,8 @@ export function dressGenerators(level) {
       const bolt = (u, y, r, radius = 0.028) => d.bolt(...point(u, y, r), radius, zinc, s, 0, c);
       const pipe = (points, radius, color, kind = 'metal') =>
         d.pipe(points.map(p => point(...p)), radius, color, kind, 7, points.length * 2);
-      return { point, box, disk, hoop, bolt, pipe };
+      const print = (key,u,y,r,w,h,spin=0,flat=false) => mark(key,point(u,y,r),w,h,a,spin,flat);
+      return { angle: a, point, box, disk, hoop, bolt, pipe, print };
     }
 
     // Split steel cooling jacket with rolled bands and pinned radial ribs.
@@ -89,19 +90,33 @@ export function dressGenerators(level) {
       // Enclose the old indicator plate with a gasket, door hinges,
       // overhanging lamp hood and a gland plate for the incoming cables.
       const control = station(sign * pi / 2);
-      const { box, bolt, pipe } = control;
+      const { box, bolt, pipe, print } = control;
       box(0, 2, 2.47, 1.51, 1.9, 0.25, enamel, 0.042);
       box(0, 2.035, 2.598, 1.32, 1.46, 0.017, joint);
       box(0, 2.94, 2.543, 1.53, 0.066, 0.244, zinc, 0.018, 'metal');
       box(0, 2.89, 2.628, 1.14, 0.028, 0.047, 0xffdfa7, 0, 'light');
       for (const u of sides) {
         box(u * 0.688, 2, 2.618, 0.091, 1.81, 0.061, iron);
-        for (const y of [1.29, 2.05, 2.71]) bolt(u * 0.688, y, 2.657);
+        for (const y of [1.29, 2.05, 2.71]) {
+          bolt(u * 0.688, y, 2.648);
+          print('runoff',u*0.688,y-0.096,2.6486,0.09,0.19);
+        }
         box(u * 0.48, 1.196, 2.609, 0.296, 0.087, 0.03, caution);
       }
+      // Door hardware sits on the two projecting jambs, clear of the
+      // indicator legends. The copper pull turns back into its end feet.
+      print('plate'+Number(side>0),0,1.197,2.601,0.536,0.135);
+      for (const y of [1.57,2.42]) {
+        box(-0.715,y,2.649,0.103,0.205,0.044,zinc,0,'metal');
+        d.rod(control.point(-0.761,y-0.11,2.67),control.point(-0.761,y+0.11,2.67),0.029,iron,'metal',8);
+        box(0.684,y,2.672,0.094,0.129,0.058,iron);
+        print('scrape',-0.712,y,2.671,0.073,0.131,0.07);
+      }
+      pipe([[0.68,1.57,2.67],[0.68,1.57,2.76],[0.68,1.64,2.785],
+        [0.68,2.35,2.785],[0.68,2.42,2.76],[0.68,2.42,2.67]],0.024,brass);
       for (let j = 0; j < 4; j++) {
         const u = j * 0.08 - 0.12;
-        pipe([[u, 2.22, 2.59], [u, 2.55, 2.332], [u, 3.14, 2.415],
+        pipe([[u, 2.22, 2.525], [u, 2.55, 2.332], [u, 3.14, 2.415],
           [u + 0.06, 3.27, 2.405], [u + 0.21, 3.4, 2.396], [u + 0.21, 3.81, 2.32]],
           0.03, j === 2 ? oxide : joint, 'paint');
       }
@@ -111,20 +126,35 @@ export function dressGenerators(level) {
       for (const j of sides) {
         face.box(j * 1.46, 2.91, 2.18, 0.113, 0.77, 0.65, iron);
         face.box(j * 1.614, 2.91, 2.49, 0.078, 0.94, 0.17, zinc);
-        for (const y of [2.55, 3.27]) face.bolt(j * 1.61, y, 2.584);
+        for (const y of [2.55, 3.27]) face.bolt(j * 1.61, y, 2.574);
       }
       face.box(0, 3.427, 2.49, 3.33, 0.088, 0.265, enamel, 0.018);
       face.box(0, 3.462, 2.625, 3.25, 0.018, 0.012, stripe);
       // Floor-level service grille below the painted unit number.
       face.box(0, 1.776, 2.423, 1.22, 0.823, 0.2, iron, 0.042);
       face.box(0, 1.776, 2.529, 1.08, 0.684, 0.032, joint);
-      for (let n = 0; n < 6; n++) face.box(0, 1.53 + 0.1 * n, 2.55, 1.032, 0.043, 0.057, zinc);
+      for (let n = 0; n < 6; n++) {
+        const h=1.53+0.1*n;
+        face.box(0,h,2.55,1.032,0.043,0.057,n===1?0x858984:zinc,0,'metal');
+        if ((n+sign)%3===0) face.print('scrape',n===1?0.25:-0.145,h,2.579,0.48,0.042);
+      }
+      for (const k of sides) {
+        face.box(k*0.565,1.77,2.547,0.053,0.73,0.063,iron);
+        for (const h of [1.51,2.05]) face.bolt(k*0.565,h,2.578,0.022);
+        face.print('runoff',k*0.566,1.94,2.579,0.05,0.2);
+      }
+      face.box(0,2.302,2.435,0.591,0.184,0.201,iron);
+      face.print('plate'+Number(side>0),0,2.302,2.536,0.553,0.141);
+      for(const k of sides) face.bolt(k*0.277,2.302,2.536,0.012);
       for (const j of sides) {
         face.box(j * 1.92, 0.428, 2.666, 0.147, 0.758, 0.065, iron);
-        for (const y of [0.2, 0.635]) face.bolt(j * 1.92, y, 2.714, 0.043);
+        for (const y of [0.2, 0.635]) face.bolt(j * 1.92, y, 2.698, 0.043);
+        face.print('runoff',j*1.92,0.362,2.6987,0.14,0.514);
       }
-      coolingFan(d, station(sign * pi / 2 + pi / 4), enamel);
-      manifold(d, station(sign * pi / 2 - pi / 4), enamel);
+      const fan=station(sign*pi/2+pi/4), feed=station(sign*pi/2-pi/4);
+      coolingFan(d,fan,enamel);
+      manifold(d,feed,enamel,side>0 && sign<0);
+      bearingPad(d,control,side>0 && sign<0);
     }
   }
   // Cable ladders beneath the gallery and on the two switching walls.
@@ -140,7 +170,7 @@ export function dressGenerators(level) {
     for (const side of sides) {
       const u = -10 + side*1.45;
       d.box(11.776*s,1.31,u,0.093,1.33,0.078,brass,'metal');
-      for (const y of [0.79,1.82]) d.bolt(11.72*s,y,u,0.042,zinc,-s,0,0);
+      for (const y of [0.79,1.82]) d.bolt(11.73*s,y,u,0.042,zinc,-s,0,0);
     }
     for (const zz of [-19,-7,7,19]) for (const a of sides) {
       const u = zz + a*2.64;
@@ -157,29 +187,103 @@ export function dressGenerators(level) {
     }
   }
   hallShell(d);
-  serviceAisles(d);
+  relayBays(d,mark);
+  serviceAisles(d,mark);
   returnLine(d);
   d.finish();
 }
 
+// Recessed banks on the four cross-passages. Local positive u is the
+// viewer's right on both sides of the plant. Faces align with the original
+// switchboard, the underlying painted door and the valve spine respectively.
+function relayBays(d, mark) {
+  for (const s of sides) {
+    const yaw=-s*pi/2;
+    const box=(x,y,z,depth,h,w,c)=>d.box(s*x,y,z,depth,h,w,c);
+    const print=(name,x,y,z,w,h,spin=0)=>mark(name,[x*s,y,z],w,h,yaw,spin);
+    // The landing jamb carries the conduit down between the two displays.
+    box(11.836,1.25,-10,0.13,1.34,0.116,iron);
+    for (const k of sides) {
+      const z=-10+k*0.78;
+      if (k===s) print('scrape',11.825,1.85,z-0.232,0.638,0.061);
+      for (const y of [0.75,1.67]) {
+        box(11.787,y,-10+k*0.102,0.09,0.188,0.084,zinc);
+        d.bolt(11.742*s,y,-10+k*0.102,0.019,iron,-s,0,0);
+      }
+      d.pipe([[11.81*s,1.88,-10+k*0.03],[11.716*s,1.76,-10+k*0.023],
+        [11.698*s,1.43,-10+k*0.034],[11.718*s,0.794,-10+k*0.024],[11.902*s,0.59,-10+k*0.034]],
+        0.02,k===s?brass:joint,'metal',6,9);
+    }
+    for (const z of [-19,-7,7,19]) {
+      const board=z+s*1.05;
+      for (const k of sides) {
+        const u=board+s*k*0.779;
+        box(29.313,1.73,u,0.068,1.786,0.083,iron);
+        for (const y of [0.928,2.51]) {
+          d.bolt(29.28*s,y,u,0.024,zinc,-s,0,0);
+          print('runoff',29.278,y-0.035,u,0.078,0.085);
+        }
+        const pipe=z+k*2.64;
+        box(29.284,0.893,pipe,0.068,0.133,0.39,iron);
+        print('arrow',29.249,0.893,pipe,0.205,0.118);
+        print('runoff',29.309,0.535,pipe,0.673,0.667);
+        mark('grease',[28.993*s,0.001,pipe],0.671,0.739,yaw,0,true);
+      }
+      if (z*s>0) print('scrape',29.341,2.574,board+0.209,0.774,0.114);
+      if (z>13) {
+        box(29.303,0.895,board,0.084,0.167,0.711,iron);
+        print('hot',29.26,0.895,board,0.619,0.147);
+      }
+    }
+  }
+
+  // The east chiller has one removed louver. Thick leads end in the
+  // gland bar. The smaller insulated conductors terminate in crimp shoes.
+  const z=-20.05;
+  d.box(29.302,1.748,z,0.088,1.65,1.501,joint);
+  for (const y of [1.106,1.593,2.378]) d.box(29.222,y,z,0.103,0.105,1.46,zinc,'metal');
+  for (const k of sides) d.box(29.244,1.736,z+k*0.735,0.244,1.77,0.065,iron);
+  for (let i=0;i<8;i++) {
+    const a=z-0.58+i*0.165;
+    const b=z-0.197+i*0.057;
+    const tint=[0x6b8884,0x983e28,0xb08850,0x384856][i%4];
+    d.pipe([[29.211,2.395,b],[29.13,2.191,b],[29.09-i*0.007,1.956,a],
+      [29.174,1.755,a],[29.189,1.587,a]],0.023,tint,'paint',6,9);
+    d.box(29.168,1.571,a,0.167,0.238,0.117,ivory);
+    d.bolt(29.085,1.571,a,0.024,iron,-1,0,0);
+    d.rod([29.178,1.478,a],[29.178,1.121,a],0.033,joint,'paint',6);
+    d.rod([29.178,1.229,a],[29.178,1.297,a],0.037,tint,'paint',6);
+  }
+  // A folded filter cover over one side of the open enclosure.
+  d.box(29.032,1.777,z-0.52,0.09,1.71,0.47,0x365960);
+  for (const y of [1.213,2.381]) d.box(29.097,y,z-0.73,0.113,0.157,0.076,zinc,'metal');
+  for (let i=0;i<7;i++) d.box(28.963,1.254+i*0.117,z-0.52,0.058,0.046,0.393,iron);
+  mark('scrape',[28.986,2.177,z-0.52],0.439,0.231,-pi/2,-0.226);
+  mark('runoff',[28.986,2.258,z-0.618],0.23,0.655,-pi/2);
+}
+
 // Diagonal corners have room for a bearing housing, service hatch and
 // seven swept vanes behind a welded wire guard.
-function coolingFan(d, { point, box, disk, hoop, bolt }, enamel) {
+function coolingFan(d, { point, box, disk, hoop, bolt, print }, enamel) {
   box(0, 1.86, 2.584, 1.076, 1.971, 0.432, enamel, 0.067);
   box(0, 1.177, 2.64, 1.21, 0.43, 0.535, iron, 0.031);
   box(0, 1.028, 2.739, 1.27, 0.11, 0.493, zinc);
+  box(0, 0.908, 2.734, 1.23, 0.138, 0.487, iron);
+  print('scrape',0.163,1.028,2.986,0.839,0.105);
+  print('arrow',0,1.228,2.908,0.293,0.162);
   for (const s of sides) {
     box(s * 0.418, 1.644, 2.838, 0.121, 0.497, 0.122, zinc);
-    bolt(s * 0.418, 1.291, 2.917, 0.05);
+    bolt(s * 0.418, 1.291, 2.907, 0.05);
+    print('runoff',s*0.418,1.203,2.908,0.237,0.224);
     box(s * 0.445, 2.91, 2.541, 0.12, 0.311, 0.26, iron);
-    bolt(s * 0.445, 3.012, 2.671, 0.041);
+    bolt(s * 0.445, 3.012, 2.67, 0.041);
   }
   const h = 2.263;
   disk(0, h, 2.58, 0.342, 0.626, zinc, 'metal', 32);
   disk(0, h, 2.923, 0.041, 0.518, joint, 'paint', 32);
   for (let i = 0; i < 12; i++) {
     const a = i * pi / 6;
-    bolt(Math.cos(a) * 0.572, h + Math.sin(a) * 0.572, 2.93, 0.033);
+    bolt(Math.cos(a) * 0.572, h + Math.sin(a) * 0.572, 2.921, 0.033);
   }
   for (let i = 0; i < 7; i++) {
     const a = i * pi * 2 / 7;
@@ -191,7 +295,7 @@ function coolingFan(d, { point, box, disk, hoop, bolt }, enamel) {
     d.add(blade, 0x9ba7a9, 'metal');
   }
   disk(0, h, 2.966, 0.111, 0.135, caution, 'paint');
-  bolt(0, h, 3.086, 0.047);
+  bolt(0, h, 3.077, 0.047);
   for (const r of [0.232, 0.36, 0.49]) hoop(0, h, 3.076, r, 0.013, iron);
   for (let k = 0; k < 3; k++) {
     const dx = 0.483 * Math.cos(k * pi / 3), dy = 0.483 * Math.sin(k * pi / 3);
@@ -203,45 +307,153 @@ function coolingFan(d, { point, box, disk, hoop, bolt }, enamel) {
   }
 }
 
-function manifold(d, { point, box, disk, hoop, bolt, pipe }, enamel) {
+function manifold(d, station, enamel, servicing) {
+  const { point, box, disk, hoop, bolt, pipe, print, angle } = station;
   // Split risers feed the top bearing. The two slim copper tubes return
   // beneath the cut-off wheel, with common supports at the wall.
   for (const s of sides) {
     const u = s * 0.322;
-    pipe([[u, 0.852, 2.666],[u, 2.572, 2.666],[u, 3.361, 2.667],
+    pipe([[u, 0.835, 2.666],[u, 2.572, 2.666],[u, 3.361, 2.667],
       [u, 3.66, 2.691],[u, 3.967, 2.68],[u, 4.18, 2.544],[u, 4.212, 2.212]],
       0.143, s < 0 ? brass : zinc);
     for (const y of [1.09, 1.169, 2.99, 3.069]) {
       d.rod(point(u, y, 2.666), point(u, y + 0.061, 2.666), 0.21, iron, 'paint');
     }
     for (const y of [1.237, 3.136]) for (let k = 0; k < 6; k++) {
-      d.bolt(...point(u + 0.177 * Math.cos(k*pi/3), y, 2.666 + 0.177 * Math.sin(k*pi/3)), 0.025, zinc, 0, 1, 0);
+      d.bolt(...point(u + 0.177 * Math.cos(k*pi/3), y-0.008, 2.666 + 0.177 * Math.sin(k*pi/3)), 0.025, zinc, 0, 1, 0);
     }
+    // Packing and flanged sockets embed in the plinth. The drips land
+    // at the perimeter, outside the two anchor pads.
+    d.rod(point(u,0.837,2.666),point(u,0.897,2.666),0.221,iron,'paint',12);
+    d.rod(point(u,0.892,2.666),point(u,0.964,2.666),0.172,s<0?0x83603b:0x8f8d7b,'metal',10,0.151);
+    print('grease',u,0.8403,2.745,0.525,0.651,s*0.06,true);
+    for (const k of sides) d.bolt(...point(u+0.13*k,0.895,2.804),0.024,brass,0,1,0);
     const x = s * 0.065;
-    pipe([[x, 0.88, 2.81],[x, 1.24, 2.81],[x, 1.49, 2.898],
+    d.rod(point(x,0.839,2.81),point(x,0.924,2.81),0.064,brass,'metal',6);
+    d.rod(point(x,0.923,2.81),point(x,0.942,2.81),0.059,joint,'paint',8);
+    pipe([[x, 0.837, 2.81],[x, 1.24, 2.81],[x, 1.49, 2.898],
       [x, 1.642, 2.913],[x, 1.775, 2.863]], 0.041, brass);
   }
   for (const y of [1.45, 2.771, 3.564]) {
     box(0, y, 2.578, 1.052, 0.174, 0.499, enamel, 0.033);
-    for (const s of sides) bolt(s*0.43, y, 2.835);
+    for (const s of sides) {
+      bolt(s*0.43, y, 2.827);
+      print('runoff',s*0.43,y-0.021,2.828,0.116,0.065);
+    }
+    if (y<2) print('scrape',-0.225,y+0.014,2.828,0.338,0.079);
   }
+  print('hot',0,2.771,2.828,0.41,0.097);
   box(0, 1.917, 2.651, 0.914, 0.411, 0.464, iron, 0.08);
+  for (const s of sides) {
+    bolt(s*0.352,1.917,2.882,0.049);
+    // Stay on the flat seat, inside the housing's 80 mm corner radius.
+    print('runoff',s*0.347,1.869,2.8835,0.059,0.142);
+  }
   disk(0,1.917,2.846,0.16,0.21,brass);
-  disk(0,1.917,2.98,0.24,0.068,zinc);
-  hoop(0,1.917,3.141,0.317,0.039,oxide,'paint');
+  disk(0,1.917,3.004,0.038,0.139,iron);
+  disk(0,1.917,3.04,0.14,0.068,zinc);
+  disk(0,1.917,3.177,0.027,0.084,0x75311e,'paint');
+  disk(0,1.917,3.203,0.013,0.059,zinc);
+  bolt(0,1.917,3.215,0.046);
+  disk(0,1.917,3.247,0.005,0.021,joint,'paint',8);
+  // Rubbed-through enamel follows the grip around the handwheel. Tint the
+  // actual curved surface, including the back, so it holds up in profile.
+  const rim = new THREE.TorusGeometry(0.317,0.039,8,44);
+  const colors = [], c = new THREE.Color(), edge=new THREE.Color(0xb69f85);
+  for (let j=0;j<=8;j++) for(let i=0;i<=44;i++) {
+    const a=(i%44)*pi/22, b=(j%8)*pi/4;
+    const wear = Math.cos(2*a+0.5)+0.71*Math.cos(5*a-1.5)+0.72*Math.sin(b);
+    const fleck = Math.sin((i%44)*62.54+(j%8)*85.35);
+    c.set(oxide).multiplyScalar(0.82+fleck*0.19).lerp(edge,THREE.MathUtils.clamp(wear+fleck*0.78-1.22,0,1));
+    colors.push(c.r,c.g,c.b);
+  }
+  rim.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  d.add(rim.rotateY(angle).translate(...point(0,1.917,3.141)),0xffffff);
   for (let k = 0; k < 3; k++) {
     const r = 0.305, dx = Math.cos(k*pi/3)*r, dy = Math.sin(k*pi/3)*r;
     d.rod(point(-dx,1.917-dy,3.141), point(dx,1.917+dy,3.141), 0.022, oxide, 'paint', 6);
   }
-  disk(0,2.449,2.401,0.435,0.205,iron);
-  disk(0,2.449,2.839,0.042,0.183,ivory,'paint');
+  disk(0,2.449,2.398,0.446,0.205,iron,'metal',24);
+  disk(0,2.449,2.84,0.041,0.183,ivory,'paint',32);
+  print('gauge',0,2.449,2.8814,0.332,0.332);
   hoop(0,2.449,2.883,0.176,0.022,zinc);
-  for (let i = 0; i < 13; i++) {
-    const a = (i - 6) * pi / 8, dx = Math.sin(a), dy = Math.cos(a);
-    d.rod(point(0.118*dx,2.449+0.118*dy,2.892),point(0.148*dx,2.449+0.148*dy,2.892),0.008,iron,'paint',4);
+  const reading = servicing?10.6:8.3+1.2*Math.sin(angle);
+  const a=(reading/16-0.5)*1.5*pi, u=Math.sin(a), v=Math.cos(a);
+  d.rod(point(-0.038*u,2.449-0.038*v,2.895),point(0.138*u,2.449+0.138*v,2.895),0.011,oxide,'paint',5,0.003);
+  disk(0,2.449,2.88,0.022,0.023,joint);
+  bolt(0,2.449,2.901,0.013);
+  if (servicing) repairKit(d,station);
+}
+
+function repairKit(d, { angle, point, disk, pipe, box, print }) {
+  // The card hangs from a tie around the rim. Derive the hole position
+  // from its tilted centre. The tie comes forward of the painted grip.
+  const tilt=-0.131, u=0.327, h=1.656;
+  const pin=u-0.102*Math.sin(tilt), top=h+0.102*Math.cos(tilt);
+  d.box(...point(u,h,3.198),0.158,0.277,0.004,ivory,'paint',0,angle,0,tilt);
+  print('ticket',u,h,3.2004,0.157,0.276,tilt);
+  disk(pin,top,3.198,0.006,0.016,brass,'metal',10);
+  disk(pin,top,3.203,0.004,0.009,joint,'paint',8);
+  pipe([[pin,top,3.195],[0.323,1.804,3.118],[0.276,1.853,3.097],
+    [0.259,1.845,3.14],[0.27,1.824,3.19],[pin,top,3.209]],0.005,zinc);
+
+  // A shallow parts pan sits within the diagonal corner of the plinth.
+  // One oil-stained wipe drapes over the rolled front lip.
+  const r=3.186;
+  box(0,0.846,r,0.546,0.014,0.342,0x676b67,0,'metal');
+  for (const s of sides) {
+    box(s*0.267,0.871,r,0.012,0.044,0.348,zinc,0,'metal');
+    box(0,0.871,r+s*0.17,0.528,0.044,0.012,iron);
   }
-  d.rod(point(-0.033,2.419,2.899),point(0.096,2.537,2.899),0.013,oxide,'paint',5);
-  bolt(0,2.449,2.9,0.024);
+  print('grease',0.091,0.8532,r,0.309,0.27,0,true);
+  print('scrape',0.048,0.873,r+0.1762,0.366,0.036);
+  for (const [x,z,s] of [[0.155,-0.067,0.035],[0.07,0.067,0.038],[0.194,0.094,0.026]]) {
+    const p=point(x,0.853,r+z);
+    d.rod(p,point(x,0.853+s*0.74,r+z),s,z<0?brass:zinc,'metal',6);
+    d.add(new THREE.CircleGeometry(s*0.54,10).rotateX(-pi/2)
+      .translate(...point(x,0.854+s*0.74,r+z)),joint);
+  }
+  const ring=new THREE.TorusGeometry(0.059,0.006,5,20).rotateX(-pi/2);
+  d.add(ring.translate(...point(0.041,0.859,r-0.052)),joint);
+  const cloth=new THREE.PlaneGeometry(0.232,0.365,16,18).rotateX(-pi/2);
+  const p=cloth.attributes.position, colors=[];
+  for(let i=0;i<p.count;i++) {
+    const x=p.getX(i), z=p.getZ(i)+3.264+0.013*Math.cos(x*41);
+    const roll=Math.sin(42*x+0.72*Math.cos(z*24));
+    const pleat=Math.sin(x*52-z*28);
+    const over=Math.exp(-((z-3.356)**2)/0.00128);
+    const drop=THREE.MathUtils.smoothstep(z,3.367,3.43);
+    const fold=(0.012+0.008*roll+0.004*pleat)*(1-drop*0.84);
+    const y=0.853-0.013*drop+0.048*over+fold;
+    p.setXYZ(i,...point(x-0.124+0.009*Math.sin(22*z),y,z));
+    const oil=0.47*Math.exp(-((z-3.215)**2+(x+0.039)**2)*308);
+    const edge=Math.abs(x)>0.106 ? 0.6 : 1;
+    colors.push(edge*(0.74-oil),edge*(0.72-oil),edge*(0.68-oil));
+  }
+  cloth.computeVertexNormals();
+  cloth.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  d.add(cloth,0x6b9a9b);
+}
+
+function bearingPad(d,{box,bolt,print},servicing) {
+  // Old impact strip and anchor plates lie against the actual 5.3 m
+  // concrete face. Oil has run off the work corner and into the joint.
+  box(0,0.76,2.661,5.286,0.129,0.024,0x686154,0,'metal');
+  print('scrape',servicing?-1.82:0.85,0.761,2.674,1.455,0.12);
+  for (const s of sides) {
+    const u=s*1.12;
+    box(u,0.427,2.668,0.167,0.716,0.038,iron);
+    for (const h of [0.152,0.692]) bolt(u,h,2.686,0.034);
+    print('runoff',u,0.519,2.688,0.161,0.355);
+    print('runoff',u+s*0.126,0.427,2.651,0.323,0.543);
+  }
+  if (servicing) {
+    print('runoff',-2.115,0.373,2.651,0.818,0.672);
+    print('runoff',-2.24,0.517,2.651,0.247,0.373);
+    print('grease',-2.22,0.8408,2.249,0.67,0.737,0,true);
+    print('grease',-2.157,0.001,2.995,0.948,0.64,0,true);
+    d.level.decalA('oil1',new THREE.Vector3(1.52,0,-0.35),new THREE.Vector3(0,1,0),1.63,0.964,-0.327,{lift:0.002});
+  }
 }
 
 // The clerestory sits above the service ducts and below the top chord.
@@ -313,7 +525,7 @@ function hallShell(d) {
 
 // Project small floor inlays on one face only. The deck underneath stays
 // walkable, so there are no tiny raised steps at crossings.
-function serviceAisles(d) {
+function serviceAisles(d,mark) {
   // Emit four vertices per mark directly. Local batches avoid building a
   // separate PlaneGeometry for every screw, chipped edge and tread slot.
   const tiles = new Map(), shade = new THREE.Color();
@@ -457,15 +669,38 @@ function serviceAisles(d) {
       const u=x+0.104*k;
       d.pipe([[u,4.559,-8.23],[u,4.68,-8.23],[u,4.681,-8.38],[u,4.509,-8.38]],0.014,zinc,'metal',5,9);
     }
-    d.box(x,4.329,-8.38,0.373,0.491,0.026,brass);
-    d.box(x,4.331,-8.397,0.321,0.44,0.012,ivory);
-    d.box(x,4.556,-8.408,0.147,0.043,0.032,iron,'metal');
-    d.box(x,4.499,-8.406,0.255,0.031,0.009,oxide);
-    for(let i=0;i<7;i++) {
-      d.box(x,4.415-0.041*i,-8.405,0.267,0.006,0.007,iron);
-      if(i<4) d.box(x+0.108,4.427-0.041*i,-8.412,0.025,0.009,0.012,0x346879,'paint',0,0,0,-0.46);
+    d.box(x,4.329,-8.38,0.373,0.491,0.026,brass,'paint',0.008);
+    d.box(x,4.328,-8.396,0.323,0.442,0.007,ivory,'paint',0,0,0,0.049);
+    d.box(x,4.331,-8.402,0.321,0.44,0.006,ivory);
+    mark('log',[x,4.331,-8.4053],0.321,0.44,pi);
+    d.box(x,4.546,-8.414,0.144,0.045,0.02,iron,'metal');
+    d.rod([x-0.084,4.541,-8.424],[x+0.084,4.541,-8.424],0.01,zinc,'metal',8);
+    for (const s of sides) d.bolt(x+0.052*s,4.555,-8.425,0.008,brass,0,0,-1);
+    // Pencil retained by a sprung clip, and a dog-eared carbon copy.
+    d.rod([x-0.17,4.273,-8.405],[x-0.17,4.451,-8.405],0.008,caution,'paint',6);
+    d.rod([x-0.17,4.273,-8.405],[x-0.17,4.251,-8.405],0.008,ivory,'paint',6,0.001);
+    d.box(x-0.17,4.4,-8.407,0.027,0.026,0.029,iron,'metal');
+    if (x<0) {
+      d.box(x,4.278,-8.407,0.248,0.126,0.003,ivory,'paint',0,0,0,0.097);
+      mark('note',[x,4.278,-8.409],0.247,0.125,pi,-0.097);
     }
+    mark('scrape',[x-0.2,4.653,-8.3],0.867,0.069,pi,0,true);
+    mark('scrape',[x+0.11,4.62,-8.3355],0.63,0.064,pi);
   }
+  // Coiled test lead on a bent rail hook. Secure the loose tail with
+  // tape where it leaves the coil. The plug stays above the kickboard.
+  const x=6.296;
+  d.pipe([[x,4.548,-8.246],[x,4.674,-8.246],[x,4.674,-8.361],[x,4.52,-8.413],
+    [x,4.52,-8.492],[x,4.562,-8.51]],0.013,zinc,'metal',6,14);
+  for (let j=-1;j<=1;j++) {
+    const g=new THREE.TorusGeometry(0.173+j*0.008,0.012,5,24).scale(1,1.42,1);
+    d.add(g.rotateZ(0.062*j).translate(x,4.302-j*0.011,-8.45-j*0.023),joint);
+  }
+  d.box(x+0.171,4.3,-8.45,0.049,0.04,0.079,caution);
+  d.pipe([[x+0.17,4.31,-8.465],[x+0.186,4.172,-8.48],[x+0.157,4.063,-8.488],
+    [x+0.106,3.973,-8.482]],0.011,joint,'paint',6,9);
+  d.rod([x+0.108,3.98,-8.482],[x+0.082,3.914,-8.482],0.028,oxide,'paint',8);
+  d.rod([x+0.083,3.918,-8.482],[x+0.075,3.896,-8.482],0.022,iron,'metal',8);
 }
 
 // The red tunnel carries the return line. Collars break up uninterrupted

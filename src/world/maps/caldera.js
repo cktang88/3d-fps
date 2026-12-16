@@ -1,6 +1,9 @@
 // Caldera • twin flash-steam generators cut into a basalt mountainside.
 import * as THREE from 'three';
+import { signMaterial, signPanel } from './Signage.js';
+import { calderaPrint } from './CalderaPrint.js';
 import { dressGenerators } from './CalderaDetail.js';
+import { plantMarks } from './CalderaMaintenance.js';
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const detail = { map: false, nav: false, collide: false, cast: false };
@@ -9,98 +12,30 @@ const P = Math.PI, SIDES = [-1, 1];
 
 // Single atlas for the illuminated wayfinding panels, switchboards and hazard bands.
 function labels(l) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024; canvas.height = 1024;
-  const ctx = canvas.getContext('2d');
-  const entries = [
-    ['A', 'COLD RUN', '#6ce6ff'], ['B', 'TURBINES', '#ffb84b'], ['C', 'BOILER', '#ff6133'],
-    ['↑', 'GALLERY', '#ffd95a'], ['1', 'FLASH UNIT', '#ffc451'], ['2', 'FLASH UNIT', '#ffc451'],
-    ['W', 'INTAKE', '#93e4ff'], ['E', 'OUTFLOW', '#ff9448'],
-  ];
-  entries.forEach(([id, caption, ink], i) => {
-    const y = 128 * i;
-    ctx.fillStyle = '#141f29'; ctx.fillRect(0, y, 512, 128);
-    ctx.fillStyle = ink; ctx.fillRect(6, y + 6, 109, 116);
-    ctx.fillRect(127, y + 102, 370, 5);
-    ctx.fillStyle = '#15212a'; ctx.font = 'bold 94px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(id, 60, y + 98);
-    ctx.fillStyle = '#f3f1df'; ctx.font = 'bold 64px sans-serif';
-    ctx.fillText(caption, 310, y + 86, 355);
-  });
-  ctx.fillStyle = '#181e23'; ctx.fillRect(512, 0, 512, 1024);
-  for (let i = 0; i < 8; i++) {
-    ctx.fillStyle = '#e69a18'; ctx.beginPath();
-    const x = i * 64 + 512;
-    ctx.moveTo(x, 64); ctx.lineTo(x + 26, 0); ctx.lineTo(x + 60, 0); ctx.lineTo(x + 34, 64);
-    ctx.fill();
-  }
-  // Four cabinet inserts share one texture. A panel pair always has
-  // distinct inserts, including the two sides of the gallery staircase.
-  for (const [id, title] of ['SYNCHRO', 'FEED WATER', 'LUBE OIL', 'EXCITER'].entries()) {
-    ctx.save();
-    ctx.translate(512 + (id % 2) * 256, 76 + Math.floor(id / 2) * 336);
-    ctx.fillStyle = ['#353e47','#254855','#624a37','#434645'][id];
-    ctx.fillRect(4,4,248,328);
-    ctx.fillStyle = '#c8c8b3'; ctx.font = 'bold 17px monospace';
-    ctx.fillText(title + '   /   0' + (id+1),128,32);
-    if (id % 2) {
-      // Distribution diagram with indicators on each relay.
-      ctx.fillStyle = '#102528'; ctx.fillRect(17,48,222,134);
-      for (let i=0;i<4;i++) {
-        const x=47+i*54;
-        ctx.fillStyle = '#86c29c';
-        ctx.fillRect(x,89,2,54);
-        if(i<3) ctx.fillRect(x,89,54,2);
-        ctx.fillRect(x-8,136,18,12);
-        ctx.fillStyle = i===id?'#f9c46b':'#72ecbb'; ctx.fillRect(x-6,101,14,15);
-      }
-      ctx.fillStyle='#8ad1ac'; ctx.fillRect(127,65,2,25); ctx.fillRect(116,59,24,9);
-    } else {
-      for (const x of [72,184]) {
-        ctx.fillStyle='#151d25'; ctx.fillRect(x-52,54,104,109);
-        ctx.fillStyle='#dcdaca'; ctx.fillRect(x-44,62,88,78);
-        for(let j=0;j<9;j++) {
-          ctx.fillStyle=j>6?'#b33416':'#27313b';
-          ctx.fillRect(x+j*9-37,75+Math.abs(j-4)*2,3,9);
-        }
-        ctx.strokeStyle='#331914'; ctx.lineWidth=3;
-        ctx.beginPath(); ctx.moveTo(x,136); ctx.lineTo(x+(x<100?13:-18),82); ctx.stroke();
-      }
-    }
-    for (let j=0;j<3;j++) for (let i=0;i<6;i++) {
-      const x=20+i*37,y=193+j*42;
-      ctx.fillStyle='#10181e'; ctx.fillRect(x,y,31,38);
-      ctx.fillStyle='#929c91'; ctx.fillRect(x+4,y+4,23,7);
-      const on=(id+i+j*3)%5;
-      ctx.fillStyle=on===1?'#ecb141':on===2?'#64dfba':'#475461';
-      ctx.fillRect(x+8,y+15,16,17);
-      ctx.fillStyle='#182129';ctx.fillRect(x+7,y+(on?25:18),18,4);
-    }
-    ctx.restore();
-  }
-  for (const [i,name] of ['CHILLER  /  04','SWITCHGEAR  /  02','CONDENSATE  /  07'].entries()) {
-    ctx.fillStyle='#46535a';ctx.fillRect(514,750+90*i,508,84);
-    ctx.fillStyle='#ecdfbf';ctx.font='bold 38px monospace';
-    ctx.fillText(name,768,806+90*i,464);
-  }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-  const mat = new THREE.MeshBasicMaterial({ map }); mat.name = 'calderaPanels';
-  return (id, x, y, z, ry = 0, w = 3.2, h = w / 4, insert = (z > 0 ? 2 : 0) + Number(x > 0)) => {
-    const g = new THREE.PlaneGeometry(w, h);
+  const { canvas, cells, instruments } = calderaPrint();
+  const mat = signMaterial(canvas, 'calderaPanels', 0.32);
+  return (id, x, y, z, ry = 0, w = 3.2, h = w / 4, insert) => {
+    // Keep paired inserts distinct. Alternate the banks beyond the turbine
+    // hall so the same instrument never fills a row of service cabinets.
+    const bank = (z > 0 ? 2 : 0) + Number(x > 0);
+    const alternate = Math.abs(z) > 12 ? Math.round((Math.abs(x) + Math.abs(z)) / 4) : 0;
+    const instrument = id === 9 ? instruments[insert ?? (bank + alternate) % 4] : null;
+    const [u, v, width, height] = instrument ? instrument.cell : cells[id];
+    const pad = instrument ? 4 : 2;
+    const g = id === 8 ? new THREE.PlaneGeometry(w,h) : signPanel(w,h,instrument?.reliefs);
     const uv = g.attributes.uv;
-    const [u0, v0, dv] = id >= 10 ? [512,750+90*(id-10),84] :
-      id === 9 ? [512+(insert%2)*256,76+Math.floor(insert/2)*336,336] : id === 8 ? [512, 0, 64] : [0, id * 128, 128];
-    for (let j = 0; j < 4; j++) uv.setXY(j, (u0 + 2 + (id === 9 ? 252 : 508) * uv.getX(j)) / 1024,
-      1 - (v0 + 2 + (dv - 4) * (1 - uv.getY(j))) / 1024);
-    l.mesh(mat, g.rotateY(ry).translate(x, y, z), detail);
+    for (let j = 0; j < uv.count; j++) {
+      uv.setXY(j, (u + pad + (width - 2*pad) * uv.getX(j)) / canvas.width,
+        1 - (v + pad + (height - 2*pad) * (1 - uv.getY(j))) / canvas.height);
+    }
+    l.mesh(mat, g.rotateY(ry).translate(x,y,z), detail);
   };
 }
 
 export function build(l) {
   const box = l.box.bind(l), cyl = l.cyl.bind(l), beam = l.beam.bind(l), prop = l.prop.bind(l);
   const trim = (mat, x, y, z, w, h, d, rot = 0) => box(mat, x,y,z,w,h,d,{ ...detail, rot });
-  const sign = labels(l);
+  const sign = labels(l), mark = plantMarks(l);
   const paint = (name, color, base='metalPainted') => {
     const mat = l.mats.get(base).clone();
     delete mat.userData.unify;
@@ -141,8 +76,12 @@ export function build(l) {
     cyl(gold,point(0.21),point(0.29),0.058,8,detail);
     cyl(steel,point(0.049,0.03),point(0.049,0.51),0.035,8,detail);
     cyl(dark,point(0,0.51),point(0.153,0.51),0.143,16,detail);
-    cyl('paint',point(0.15,0.51),point(0.16,0.51),0.115,16,detail);
-    beam(red,point(0.165,0.51),point(0.165,0.568,-0.061),0.018,0.02,detail);
+    // Paint only the lip. A painted cap has its own polygon offset and
+    // could obscure the numbers on the dial when viewed obliquely.
+    cyl('paint',point(0.151,0.51),point(0.16,0.51),0.115,24,{...detail,open:true});
+    mark('gauge',point(0.1535,0.51).toArray(),0.229,0.229,facing*P/2);
+    beam(red,point(0.166,0.51),point(0.166,0.58,-0.061),0.009,0.008,detail);
+    cyl(steel,point(0.152,0.51),point(0.173,0.51),0.012,8,detail);
   };
   const zone = (x, z, w, d, h, fill) => {
     const b = new THREE.Box3(v(x-w/2,-1,z-d/2), v(x+w/2,h,z+d/2));
@@ -235,7 +174,11 @@ export function build(l) {
         valve(29.32*s,1.31,u,-s);
         trim(line,s*29.393,1.73,zz+a*1.05,0.102,1.89,1.68);
         if (a===s) sign(9,s*29.32,1.74,zz+a*1.05,inward,1.42,1.51);
-        else for(let i=0;i<12;i++) trim(steel,s*29.295,1.07+i*0.12,zz+a*1.05,0.13,0.067,1.51);
+        // The east chiller is missing one louver. Its service bay and
+        // exposed terminal rails are built with the relay fittings.
+        else if (!(s>0 && zz===-19)) {
+          for(let i=0;i<12;i++) trim(steel,s*29.295,1.07+i*0.12,zz+a*1.05,0.13,0.067,1.51);
+        }
         for(let i=0;i<2;i++) {
           const zc = zz+a*(3.27+i*0.29);
           cyl(i===0?steel:line,v(s*29.46,0,zc),v(s*29.46,4.77,zc),0.105,10,detail);
@@ -385,7 +328,7 @@ export function build(l) {
     for(const side of SIDES){
       trim(dark,x,2.91,z+side*2.5,3.2,0.93,0.13);
       sign(s<0?4:5,x,2.91,z+side*2.57,side>0?0:P,3.1);
-      sign(8,x,0.48,z+side*2.66,4.9,0.22);
+      sign(8,x,0.48,z+side*2.651,side>0?0:P,3.57,0.178);
       trim(dark,x+side*2.51,2.02,z,0.18,1.8,1.4);
       sign(9,x+side*2.61,2.04,z,side*P/2,1.21,1.34);
     }
@@ -483,7 +426,7 @@ export function build(l) {
     for (const y of [0.64,1.35,2.06]) cyl(y>1?dark:red,v(0,y,25.65),v(s*30,y,25.65),0.26);
     for (const x of [2,12,24]) {
       box('metalPainted',s*x,1.12,24.46,1.8,2.24,1.23);
-      sign(9,x*s,1.23,23.83,P,1.46,1.56);
+      sign(9,x*s,1.23,23.83,P,1.46,1.56,x===24?3:undefined);
       trim(hot,x*s,2.1,23.82,1.52,0.043,0.05);
     }
     for(const z of [18.25,21.75]) trim('paint',s*14.6,0.009,z,29.2,0.01,0.118);
@@ -663,5 +606,5 @@ export function build(l) {
     l.spawns.ffa.push({pos:v(x,0,z),yaw:angle*P/180});
   }
   l.patrolPoints.push(v(0,0,0),v(0,0,-21),v(0,0,20));
-  dressGenerators(l);
+  dressGenerators(l,mark);
 }

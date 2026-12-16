@@ -14,15 +14,19 @@ import { Fires } from '../../src/world/ambience/Fires.js';
 // deterministic clutter, wreck colliders and nav proxies are the same as in Game.init.
 export const loadDepot = () => loadMap('depot');
 
-export async function loadMap(mapId) {
-  globalThis.self = globalThis;
-  globalThis.createImageBitmap = async () => ({ width: 1024, height: 1024 });
+export function canvasDocument() {
   const ctx = new Proxy({
     createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     createRadialGradient: () => ({ addColorStop() {} }),
     createLinearGradient: () => ({ addColorStop() {} }),
   }, { get: (obj, key) => obj[key] ?? (() => {}) });
-  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  return { createElement: () => ({ getContext: () => ctx }) };
+}
+
+export async function loadMap(mapId) {
+  globalThis.self = globalThis;
+  globalThis.createImageBitmap = async () => ({ width: 1024, height: 1024 });
+  globalThis.document = canvasDocument();
   const assets = new Assets({ capabilities: { getMaxAnisotropy: () => 1 } });
   assets.tex.loadAsync = async () => new THREE.Texture({ width: 1024, height: 1024 });
   assets.gltf.loadAsync = async (path) => {
