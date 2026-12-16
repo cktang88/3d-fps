@@ -27,7 +27,9 @@ for (const map of maps.length ? maps : Object.keys(views)) {
       dynamicRes: false, upscaling: 'off', upscalingAuto: false },
     setup: '__game.menu.close()',
     views: selected.map(view => ({
-      ...cameraPose(view), frames: 2,
+      // Allow a full light reselection (3 ticks), fade (120 ms) and
+      // replacement after teleporting. Only the last tick renders.
+      ...cameraPose(view), frames: 8,
       read: '[__game.mapId,__game.renderer.camera.position.toArray(),__game.renderer.lastFrameCalls]',
     })),
     script: `(async () => {

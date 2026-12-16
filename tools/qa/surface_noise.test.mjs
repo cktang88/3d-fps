@@ -9,3 +9,39 @@ test('surface masks match the original weathering, paint, ripple and puddle byte
   assert.equal(createHash('sha256').update(pixels).digest('hex'),
     'ea735f5b9f603825f29773404f2d7b9fc6f84d608735938103787bcab6fcb6ba');
 });
+
+test('a blocked worker still binds the full surface mask and keeps scan channels aligned', async t => {
+  const { Materials } = await import('../../src/world/Materials.js');
+  const { Texture } = await import('three');
+  const worker = Object.getOwnPropertyDescriptor(globalThis, 'Worker');
+  const oldNoise = Materials.unify.uNoise.value;
+  Materials.unify.uNoise.value = null;
+  t.after(() => {
+    if (worker) Object.defineProperty(globalThis, 'Worker', worker);
+    else delete globalThis.Worker;
+    Materials.unify.uNoise.value?.dispose();
+    Materials.unify.uNoise.value = oldNoise;
+  });
+  let attempted = false;
+  globalThis.Worker = class {
+    constructor() { attempted = true; throw new Error('Blocked by policy'); }
+  };
+  const library = new Materials({
+    materialsets: {},
+    texture: () => new Texture(),
+    materialSet(name) {
+      this.materialsets[name] = {
+        map: new Texture({ width: 1024, height: 512 }),
+        normalMap: new Texture(), roughnessMap: new Texture(),
+      };
+    },
+  });
+  await library.load();
+  assert(attempted);
+  const texture = Materials.unify.uNoise.value;
+  assert.deepEqual(texture.image.data, surfaceNoise());
+  const material = library.get('concrete');
+  for (const channel of ['map', 'normalMap', 'roughnessMap']) {
+    assert.deepEqual(material[channel].repeat.toArray(), [1, 2]);
+  }
+});
