@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { MAPS } from './Maps.js';
+import { build as caldera } from './maps/caldera.js';
+import { build as saffron } from './maps/saffron.js';
+import { build as tideway } from './maps/tideway.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { simplifiedGeometry, triCount } from '../render/Lod.js';
 import { propBatch } from '../render/PropLod.js';
@@ -13,6 +17,7 @@ import { DEG } from '../core/MathUtil.js';
 import { Materials, DECAL_ATLAS } from './Materials.js';
 import { orientHDR, clampedHDR, installAtmosphere, buildLightShafts, buildDust } from './LevelEnv.js';
 
+const builders = { caldera, saffron, tideway };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
 
@@ -77,7 +82,10 @@ export class Level {
   constructor(game, materials) {
     this.game = game;
     this.mats = materials;
-    this.name = 'Ironline Depot';
+    this.mapId = Object.hasOwn(builders, game.mapId) ? game.mapId : 'depot';
+    this.isDepot = this.mapId === 'depot';
+    this.name = MAPS[this.mapId].name;
+    this.doors = [];
     this.group = new THREE.Group();
     this.batches = new Map(); // material -> { geos: [{g, cast}] }
     this.navGeos = [];
@@ -87,7 +95,7 @@ export class Level {
     this.patrolPoints = [];
     this.dynamicProps = [];
     this.interiorLights = [];
-    this.indoorVolumes = INDOOR_VOLUMES();
+    this.indoorVolumes = this.isDepot ? INDOOR_VOLUMES() : [];
     this.rainShelters = [];
     this.propInst = {};
     this.shaftOpenings = [];
@@ -554,6 +562,7 @@ export class Level {
 
   // ---------------------------------------------------------------- props
   async loadProps(assets) {
+    const enamel = this.mapId === 'tideway' ? assets.texture('textures/BlueMetalPlate/packed.webp', false) : null;
     this.props = {};
     await Promise.all(Object.entries(PROPS).map(async ([k, [path, o = {}]]) => {
       if (o.alias) return;
@@ -592,6 +601,7 @@ export class Level {
       this.props[k] = { parts, bb, size: bb.getSize(new THREE.Vector3()), center: bb.getCenter(new THREE.Vector3()), noShadow: !!o.noShadow };
       this.propInst[k] = [];
     }));
+    this.enamelScan = await enamel;
     // Aliases share geometry + materials (no second download) but get their own batch/flags.
     for (const [k, [, o = {}]] of Object.entries(PROPS)) {
       const src = o.alias && this.props[o.alias];
@@ -675,6 +685,13 @@ export class Level {
     paint.name = 'paint';
     this.mats.mats.paint = paint;
     this.mats.applyUnify(paint, { grime: 0.5, wet: 1, puddle: 1, rmin: 0.3, sat: 0.9, contact: 0, streaks: 0 });
+
+    if (!this.isDepot) {
+      this.bounds = 44;
+      builders[this.mapId](this);
+      this.finalize();
+      return;
+    }
 
     // ---------- Ground ----------
     this.box('ground', 0, -0.25, 0, 300, 0.5, 300, { uv: 3.2, map: false, baseGround: true });
@@ -1681,6 +1698,7 @@ export class Level {
   }
 
   placeProps() {
+    if (!this.isDepot) return this.finalizeProps();
     const P = (k, x, z, r = 0, o) => this.prop(k, x, z, r, o);
     // Jersey barriers along road.
     const barr = [[-6, -1, 0.1], [-1, -1.5, 0], [8, 9.5, 0.05], [14, 9, -0.1], [-16, 10, 0.4], [22, -4, 1.57], [22, 4, 1.57], [-25.4, 7.0, 1.6]];
@@ -1840,6 +1858,7 @@ export class Level {
     // pours through the warehouse's south windows).
     const targetPhi = Math.atan2(0.89, -0.45);
     const info = orientHDR(hdr, targetPhi);
+    const daylight = this.mapId === 'saffron', dusk = this.mapId === 'tideway', mountain = this.mapId === 'caldera';
     this.hdrInfo = info;
     // IBL from a sun-clamped copy (the sun is a real shadowed light; leaving it in the IBL leaks light indoors).
     const pmrem = new THREE.PMREMGenerator(r);
@@ -1849,13 +1868,15 @@ export class Level {
     const env = pmrem.fromEquirectangular(iblSrc).texture;
     iblSrc.dispose(); pmrem.dispose();
     scene.environment = env;
-    scene.environmentIntensity = 0.42;
+    scene.environmentIntensity = daylight ? 0.60 : dusk ? 0.32 : mountain ? 0.52 : 0.42;
     // Grounded skybox: HDR projected onto a dome so its field horizon reads as real ground.
     const sky = new GroundedSkybox(hdr, 14, 600, 48);
     sky.position.y = 14 - 0.05;
     sky.material.depthWrite = false;
     sky.renderOrder = -1;
     sky.material.fog = false;
+    if (dusk) sky.material.color.setRGB(0.15, 0.29, 0.55);
+    if (daylight) sky.material.color.setRGB(1.2, 1.42, 1.7);
     // Storm grade on the sky: brooding, cooler upper sky; the warm band at the horizon and the glow around the
     // sun stay bright, so the eye goes to the light breaking through.
     {
@@ -1874,7 +1895,7 @@ export class Level {
               float storm = smoothstep(0.02, 0.5, el) * (1.0 - sunK);
               float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
               vec3 grey = l * vec3(0.78, 0.84, 0.95);
-              diffuseColor.rgb = mix(diffuseColor.rgb, grey, storm * 0.6) * mix(1.0, 0.5, storm);
+              diffuseColor.rgb = mix(diffuseColor.rgb, grey, storm * ${daylight ? '0.12' : '0.6'}) * mix(1.0, ${daylight ? '1.25' : '0.5'}, storm);
               diffuseColor.rgb *= 1.0 + sunK * 0.35;
               // The projected ground of the HDRI: darker, damp.
               diffuseColor.rgb *= mix(1.0, 0.62, smoothstep(0.0, -0.05, el));
@@ -1886,12 +1907,15 @@ export class Level {
     scene.add(sky);
     scene.background = new THREE.Color(0x40444a);
     // Sun light: same azimuth as the HDRI sun, raised a little so shadows are long but the yard isn't black.
-    const el = Math.max(info.el, 14 * DEG);
+    const el = Math.max(info.el, (daylight ? 47 : mountain ? 35 : 14) * DEG);
     const sunDir = V(Math.cos(info.phi) * Math.cos(el), Math.sin(el), Math.sin(info.phi) * Math.cos(el)).normalize();
     this.sunDir = sunDir;
     this.sunDirVisual = info.dir.clone();
     const sunCol = new THREE.Color(1.0, 0.68, 0.42);
     const sun = new THREE.DirectionalLight(sunCol, 3.8);
+    if (daylight) { sun.color.setRGB(1, 0.83, 0.62); sun.intensity = 4.2; }
+    if (dusk) { sun.color.setRGB(0.61, 0.73, 1); sun.intensity = 1.45; }
+    if (mountain) { sun.color.setRGB(0.86, 0.91, 1); sun.intensity = 3.1; }
     sun.position.copy(sunDir).multiplyScalar(160);
     sun.target.position.set(0, 0, 0);
     sun.castShadow = true;
@@ -1908,22 +1932,25 @@ export class Level {
     this.sun = sun;
     // Cool sky fill from above (IBL does most of it), warm bounce from the ground.
     const hemi = new THREE.HemisphereLight(0x8fa2bd, 0x4a3a2c, 0.18);
+    if (!this.isDepot) hemi.intensity = dusk ? 0.5 : 0.62;
     scene.add(hemi);
     // Height fog coloured from the HDRI horizon, glowing toward the sun.
     // Fog: the HDRI horizon, darkened and cooled (storm haze), glowing warm toward the sun.
     const fogCol = info.horizon.clone().multiplyScalar(0.42).lerp(new THREE.Color(0.2, 0.24, 0.3), 0.45);
     const scatterCol = info.sunHorizon.clone().sub(info.horizon).multiplyScalar(0.32);
     scatterCol.r = Math.max(scatterCol.r, 0.25); scatterCol.g = Math.max(scatterCol.g, 0.14); scatterCol.b = Math.max(scatterCol.b, 0.05);
+    if (dusk) { fogCol.setRGB(0.11, 0.19, 0.33); scatterCol.setRGB(0.05, 0.08, 0.11); }
+    if (daylight) fogCol.setRGB(0.68, 0.72, 0.76);
     installAtmosphere({ sunDir: info.dir, sunColor: scatterCol, heightFalloff: 0.06, heightShare: 0.7, scatter: 1.0, indoor: this.indoorVolumes });
     scene.fog = new THREE.FogExp2(fogCol, 0.0031);
-    g.renderer.setSun?.(info.dir, new THREE.Color(1.0, 0.7, 0.42));
+    g.renderer.setSun?.(info.dir, this.isDepot ? new THREE.Color(1.0, 0.7, 0.42) : sun.color.clone().multiplyScalar(dusk ? 0.08 : 0.32));
     // Fake volumetric shafts through the warehouse's south windows + the main door, with dust motes.
-    this.shaftOpenings.push({ center: V(-9, 2.4, -27), w: 5.6, h: 4.6, normal: V(0, 0, 1), length: 14 });
-    const shafts = buildLightShafts(this.shaftOpenings, sunDir, new THREE.Color(1.0, 0.72, 0.45), { length: 24, intensity: 0.22 });
-    this.group.add(shafts);
+    if (this.isDepot) this.shaftOpenings.push({ center: V(-9, 2.4, -27), w: 5.6, h: 4.6, normal: V(0, 0, 1), length: 14 });
+    const shafts = this.shaftOpenings.length && buildLightShafts(this.shaftOpenings, sunDir, new THREE.Color(1.0, 0.72, 0.45), { length: 24, intensity: 0.22 });
+    if (shafts) this.group.add(shafts);
     const whBox = new THREE.Box3(V(-17, 0.5, -44), V(17, 7.5, -28));
-    const dust = buildDust([whBox, whBox, new THREE.Box3(V(-13.5, 0.4, 36), V(9.5, 2.9, 43.6)), new THREE.Box3(V(-13.5, 3.8, 36), V(9.5, 6.4, 43.6))], 1100, new THREE.Color(1.0, 0.8, 0.6).multiplyScalar(0.55), sunDir);
-    this.group.add(dust);
+    const dust = this.isDepot && buildDust([whBox, whBox, new THREE.Box3(V(-13.5, 0.4, 36), V(9.5, 2.9, 43.6)), new THREE.Box3(V(-13.5, 3.8, 36), V(9.5, 6.4, 43.6))], 1100, new THREE.Color(1.0, 0.8, 0.6).multiplyScalar(0.55), sunDir);
+    if (dust) this.group.add(dust);
     // Per-frame animation driven from the sky's render callback (always drawn).
     const t0 = performance.now();
     const trimSky = prepareSkyRanges(sky);
@@ -1935,8 +1962,8 @@ export class Level {
       const t = (performance.now() - t0) / 1000;
       Materials.unify.uTime.value = t;
       Materials.unify.uRain.value = Math.min(1, this.game.ambience?.weather?.rainAmount ?? 0);
-      shafts.material.uniforms.uTime.value = t;
-      dust.material.uniforms.uTime.value = t;
+      if (shafts) shafts.material.uniforms.uTime.value = t;
+      if (dust) dust.material.uniforms.uTime.value = t;
       for (const f of this.flicker) {
         const k = Math.sin(t * 13.0 + f.base) > 0.93 || (Math.sin(t * 0.7 + f.base) > 0.97 && Math.sin(t * 41) > 0) ? 0.08 : 1;
         f.light.intensity = f.base * k;
@@ -1958,7 +1985,7 @@ export class Level {
   }
 
   chunkAt(p) {
-    for (const box of this.indoorVolumes) if (box.containsPoint(p)) return box.userData.chunk;
+    for (const box of this.indoorVolumes) if (box.containsPoint(p)) return box.userData?.chunk ?? 'I';
     return 'E';
   }
 

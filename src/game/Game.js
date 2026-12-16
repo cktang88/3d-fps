@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mapIdFrom } from '../world/Maps.js';
 import { bootCompile } from '../render/BootCompile.js';
 import { requestForegroundDetail } from '../render/ForegroundDetail.js';
 import { Renderer } from '../render/Renderer.js';
@@ -49,6 +50,7 @@ export class Game {
   constructor(canvas, settings) {
     this.canvas = canvas;
     this.settings = settings;
+    this.mapId = mapIdFrom(globalThis.location?.search);
     this.time = 0;
     this.actors = [];
     this.bots = [];
@@ -121,7 +123,7 @@ export class Game {
     this.shadowCache.light = this.level.sun; this.shadowCache.invalidate();
     // Perf: precomputed visibility (render/Pvs.js, baked by tools/perf/bake_pvs.mjs).
     this.pvs = new Pvs(this);
-    await this.pvs.load();
+    await this.pvs.load(this.level.isDepot ? undefined : './assets/pvs/' + this.mapId + '.json');
     this.renderer.viewScene.environment = this.renderer.scene.environment;
     this.renderer.viewScene.environmentIntensity = 0.9;
     this.perf.tag(this.renderer.scene, 'level'); this.perf.mark('level built');

@@ -208,7 +208,7 @@ test('hiding during compilation restores play before a late shader result or rej
 
 // The first update starts the clock. Each subsequent callback closes one
 // supplied interval, including the last one after sampling has stopped.
-function benchmarkFixture(t) {
+function benchmarkFixture(t, mapId) {
   let now = 0;
   t.mock.method(performance, 'now', () => now);
   const buttons = { '[data-bcopy]': {}, '[data-bclose]': {} };
@@ -221,7 +221,7 @@ function benchmarkFixture(t) {
       window: () => ({ frames: intervals.length, disjoint: 0, total: 1.25, ms: { world: 1.25 }, ...gpu }),
     };
     const g = {
-      started: true, paused: true, update() { now += 2; }, input: { down: new Set() },
+      mapId, started: true, paused: true, update() { now += 2; }, input: { down: new Set() },
       settings: { quality: 2, loadout: { primary: 'scar' } },
       renderer: {
         renderer: { getContext: () => ({ getExtension: () => null }), compileAsync() {}, info: { render: { calls: 7 } } },
@@ -425,3 +425,14 @@ test('a visible wake or a lost callback releases a running tour and its hooks', 
     assert.equal(getEventListeners(window, 'pageshow').length, 0);
   }
 });
+
+for (const [id, first] of [['caldera', 'gallery'], ['saffron', 'stalls'], ['tideway', 'ferry']]) {
+  test(id + ' benchmark uses local camera positions and reports the right map', async t => {
+    const { run } = benchmarkFixture(t, id);
+    const out = await run([72, 15, 14, 13, 12], { framesPerView: 1 });
+    assert.equal(out.env.map, id);
+    assert.equal(out.steps[0].views[0].name, first);
+    assert.equal(out.steps[0].views.at(-1).name, 'scope');
+    assert(benchText(out).includes('Map · ' + id));
+  });
+}

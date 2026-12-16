@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MAPS } from '../world/Maps.js';
 import { WEAPONS } from './weapons/WeaponDefs.js';
 import { PracticeGallery, practiceSpawn } from './PracticeGallery.js';
 import { PracticeSession } from './PracticeSession.js';
@@ -59,6 +60,8 @@ export class Match {
     const mode = g.mode;
     const restartingRange = key === 'range' && !!mode.range;
     Object.assign(mode, { key, name: def.name, teams: def.teams, scoreLimit: def.scoreLimit, timeLeft: def.time, score: [0, 0], friendlyFire: false });
+    const map = MAPS[g.mapId] ?? MAPS.depot;
+    if (key === 'control' && map !== MAPS.depot) mode.name = map.name.toUpperCase() + ' CONTROL';
     if (key === 'range') {
       this.gallery ??= new PracticeGallery(g.renderer.scene, g.physics);
       mode.range = new PracticeSession(this.gallery, g.input);
@@ -105,9 +108,9 @@ export class Match {
     }
     const perTeam = g.bots.filter((b) => b.team === 1).length;
     let rules = `FIRST TO ${def.scoreLimit} KILLS · EVERY OPERATOR FOR THEMSELVES`;
-    if (mode.control) rules = `HOLD THE COURTYARD · FIRST TO ${def.scoreLimit} SECONDS`;
+    if (mode.control) rules = `HOLD THE ${map.zone.toUpperCase()} · FIRST TO ${def.scoreLimit} SECONDS`;
     else if (def.teams) rules = `${perTeam}v${perTeam} · FIRST TO ${def.scoreLimit} KILLS`;
-    g.hud.banner(def.name, rules, 3.5);
+    g.hud.banner(mode.name, rules, 3.5);
   }
 
   update(dt) {
@@ -132,7 +135,8 @@ export class Match {
   }
 
   beginControl() {
-    const center = new THREE.Vector3(0, 0, 4), radius = 7;
+    const depot = !this.game.mapId || this.game.mapId === 'depot';
+    const center = new THREE.Vector3(0, 0, depot ? 4 : 0), radius = depot ? 7 : 6;
     if (!this.controlRing) {
       // A flat ground stripe projects to less than one pixel on approach. Lift
       // alternating short sections of its outer edge, keeping the rim at the scoring

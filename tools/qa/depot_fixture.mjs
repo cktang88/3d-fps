@@ -12,7 +12,9 @@ import { Fires } from '../../src/world/ambience/Fires.js';
 
 // Only texture pixels are stubbed. Load the shipped meshes so model bounds, prop transforms,
 // deterministic clutter, wreck colliders and nav proxies are the same as in Game.init.
-export async function loadDepot() {
+export const loadDepot = () => loadMap('depot');
+
+export async function loadMap(mapId) {
   globalThis.self = globalThis;
   globalThis.createImageBitmap = async () => ({ width: 1024, height: 1024 });
   const ctx = new Proxy({
@@ -34,13 +36,15 @@ export async function loadDepot() {
     return loaded;
   };
   const renderer = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera() };
-  const game = { assets, renderer, physics: await Physics.create(), settings: {} };
+  const game = { mapId, assets, renderer, physics: await Physics.create(), settings: {} };
   const materials = game.materials = new Materials(assets);
   const level = game.level = new Level(game, materials);
   await Promise.all([level.loadProps(assets), materials.load(), lodReady, init()]);
   level.build();
   level.placeProps();
-  await new Fires({ game, scene: renderer.scene, quality: 2, unify: (m) => materials.applyUnify(m, 'prop') }).load();
+  if (mapId === 'depot') {
+    await new Fires({ game, scene: renderer.scene, quality: 2, unify: (m) => materials.applyUnify(m, 'prop') }).load();
+  }
   game.nav = new Navigation(level);
   game.nav.build();
   game.physics.step(1 / 60);

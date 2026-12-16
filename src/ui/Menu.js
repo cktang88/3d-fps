@@ -1,3 +1,4 @@
+import { MAPS, mapURL } from '../world/Maps.js';
 import { WEAPONS, ATTACHMENTS, SLOTS, PRIMARY_LIST, SECONDARY_LIST, computeStats, bodyTTK } from '../game/weapons/WeaponDefs.js';
 import { DIFFICULTY } from '../game/bots/Bot.js';
 import { MEDALS, medalSvg } from './HUD.js';
@@ -91,15 +92,22 @@ export class Menu {
   constructor(game) {
     this.game = game;
     this.s = game.settings;
+    const map = MAPS[game.mapId] ?? MAPS.depot;
+    const links = NAV.map(item => {
+      if (map === MAPS.depot) return item;
+      if (item.act === 'control') return { ...item, label: 'Control', sub: 'Hold the ' + map.zone.toLowerCase() + ' · 45s' };
+      if (item.act === 'range') return { ...item, sub: 'Load Ironline Depot for practice' };
+      return item;
+    });
     this.el = h(`<div class="menu" id="menu" tabindex="-1">
       <div class="bgfx"></div>
       <div class="side">
         <div class="logo"><div class="mark"><i></i><i></i><i></i></div><div class="word">IRONLINE<small>TACTICAL SHOOTER</small></div></div>
-        <div class="sub" id="menuSub">IRONLINE DEPOT · SELECT MODE</div>
+        <div class="sub" id="menuSub">${map.name.toUpperCase()} · SELECT MODE</div>
         <nav>
           <button class="btn resume primary" data-act="resume" style="display:none"><span class="lbl">Resume</span><span class="desc">Back to the fight</span></button>
           <button class="btn inspect" data-act="inspect" style="display:none"><span class="idx"><kbd>I</kbd></span><span class="lbl">Inspect weapon</span><span class="desc"></span></button>
-          ${NAV.map((n, i) => `<button class="btn ${n.play ? 'play' : ''}" data-act="${n.act}" style="--i:${i}"><span class="idx">0${i + 1}</span><span class="lbl">${n.label}</span><span class="desc">${n.sub}</span></button>`).join('')}
+          ${links.map((n, i) => `<button class="btn ${n.play ? 'play' : ''}" data-act="${n.act}" style="--i:${i}"><span class="idx">0${i + 1}</span><span class="lbl">${n.label}</span><span class="desc">${n.sub}</span></button>`).join('')}
           <button class="btn leave" data-act="leave" style="display:none"><span class="lbl">Leave Match</span><span class="desc">Return to main menu</span></button>
         </nav>
         <div class="profile" id="menuProfile"></div>
@@ -145,7 +153,7 @@ export class Menu {
     this._updateInspectButton();
     this.el.querySelector('[data-act=leave]').style.display = paused ? '' : 'none';
     this.el.querySelectorAll('.btn.play').forEach((b) => (b.style.display = paused ? 'none' : ''));
-    this.el.querySelector('#menuSub').textContent = paused ? `PAUSED · ${this.game.mode.name}` : 'IRONLINE DEPOT · SELECT MODE';
+    this.el.querySelector('#menuSub').textContent = paused ? `PAUSED · ${this.game.mode.name}` : (MAPS[this.game?.mapId] ?? MAPS.depot).name.toUpperCase() + ' · SELECT MODE';
     this.renderPage();
     this._enter();
   }
@@ -260,6 +268,14 @@ export class Menu {
 
   action(act) {
     const g = this.game;
+    if (act === 'range' && g.level?.isDepot === false) {
+      // The west-road gallery only exists on Depot. The destination needs
+      // another click to acquire pointer lock in the new document.
+      const target = new URL(mapURL('depot'));
+      target.hash = 'range';
+      location.assign(target);
+      return;
+    }
     if (NAV.some((entry) => entry.play && entry.act === act) || act === 'resume' || act === 'inspect') return this.play(act);
     if (act === 'leave') {
       g.started = false; g.hud.show(false); g.match.abandon();
@@ -293,6 +309,19 @@ export class Menu {
   }
 
   // ---------------------------------------------------------------- pages
+  mapCards() {
+    if (this.paused) return '';
+    const active = this.game?.mapId ?? 'depot';
+    return `<section class="card locations"><h3>Map <span>Choose a location to load</span></h3>
+      <div class="locations-grid">${Object.entries(MAPS).map(([id, info]) => {
+        const selected = id === active;
+        return `<a class="location" style="--tint:${info.color}" ${selected ? 'aria-current="page"' : 'href="' + esc(mapURL(id)) + '"'}>
+          <img src="./assets/maps/${id}.webp" alt="" width="384" height="216">
+          <span>${info.district}</span><strong>${info.name}</strong>
+        </a>`;
+      }).join('')}</div></section>`;
+  }
+
   homeHtml() {
     const range = this.paused && this.game.mode?.range;
     const lo = this.s.loadout;
@@ -303,10 +332,11 @@ export class Menu {
       return `<div class="wcard" data-act="gunsmith"><div class="slotlbl">${slotLabel}</div><div class="wn">${esc(def.name)}</div><div class="wc">${esc(def.cls)}</div><div class="atts">${list || '<span class="dim">No attachments</span>'}</div></div>`;
     };
     const d = DIFFICULTY[this.s.botDifficulty]?.label ?? '';
-    return `<div class="card hero"><h3>Loadout</h3><div class="loadout">${wcard(lo.primary, 'PRIMARY')}${wcard(lo.secondary, 'SECONDARY')}
+    const map = MAPS[this.game?.mapId] ?? MAPS.depot;
+    return `${this.mapCards()}<div class="card hero"><h3>Loadout</h3><div class="loadout">${wcard(lo.primary, 'PRIMARY')}${wcard(lo.secondary, 'SECONDARY')}
         <div class="wcard eq"><div class="slotlbl">LETHAL</div><div class="wn">Frag ×2</div><div class="wc">Hold G to cook · 3.2s fuse</div>${range ? '' : '<div class="atts"><span>Killstreak · UAV at 4</span></div>'}</div></div></div>
       <div class="card"><h3>Briefing</h3><div class="brief">
-        <div><b>Ironline Depot</b><span>Hold <kbd>M</kbd> for the route map. In the east yard, cross the bridge or take the paths underneath.</span></div>
+        <div><b>${map.name}</b><span>Hold <kbd>M</kbd> for the route map. ${map.description}</span></div>
         ${range
           ? `<div><b>Shooting Range</b><span>Hits score 50 points or 100 for a bullseye. Moving targets double the score. Hold <kbd>Tab</kbd> for stats or press <kbd>${esc(range.resetKey)}</kbd> to restart.</span></div>`
           : `<div><b>Bots · ${esc(d)}</b><span>Team modes are ${this.s.botCount}v${this.s.botCount}. Bots react to gunfire and footsteps, flank and take cover.</span></div>`}

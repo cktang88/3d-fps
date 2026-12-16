@@ -1,4 +1,11 @@
 import './depot-map.css';
+import { MAPS } from '../world/Maps.js';
+
+const plans = {
+  caldera: new URL('../../docs/maps/caldera.svg', import.meta.url).href,
+  saffron: new URL('../../docs/maps/saffron.svg', import.meta.url).href,
+  tideway: new URL('../../docs/maps/tideway.svg', import.meta.url).href,
+};
 
 // The generated sheet has a 116 m square at (72, 142), 8 units per metre, and a
 // separate upper-floor detail. Crop the same cached asset for both panels.
@@ -23,21 +30,23 @@ function marker(el, x, z, yaw) {
 export class DepotMap {
   constructor(hud) { this.hud = hud; }
 
-  mount() {
+  mount(id = 'depot') {
+    const plan = plans[id], map = MAPS[id];
     const root = this.root = document.createElement('section');
     root.id = 'depotMap';
-    root.setAttribute('aria-label', 'Ironline Depot route map');
+    root.setAttribute('aria-label', map.name + ' route map');
+    if (plan) root.className = 'district';
     root.innerHTML = `
       <div class="dm-board">
-        ${chart('72 142 928 928')}
+        ${plan ? `<img class="dm-chart" alt="" src="${plan}">` : chart('72 142 928 928')}
         <div class="dm-zone"></div>
         <div class="dm-player">${arrow}</div>
       </div>
       <div class="dm-info">
-        <div class="dm-title"><strong>Ironline Depot</strong><span>↑ North up</span></div>
+        <div class="dm-title"><strong>${map.name}</strong><span>↑ North up</span></div>
         <div class="dm-position">${arrow}<span>You</span><b></b></div>
-        <div class="dm-control"><i></i><span>Courtyard</span><b></b></div>
-        <div class="dm-key">
+        <div class="dm-control"><i></i><span>${map.zone}</span><b></b></div>
+        ${plan ? `<div class="dm-note">${map.description}</div>` : `<div class="dm-key">
           <span><i class="dm-door"></i>Door</span>
           <span><i class="dm-window"></i>Vault window</span>
           <span><i class="dm-stairs">↑</i>Stairs</span>
@@ -56,6 +65,7 @@ export class DepotMap {
           <div>Office upper floor <b>+3.4 m</b></div>
           <div class="dm-detail">${chart('1093 835 445 201')}<div class="dm-upstairs">${arrow}</div></div>
         </div>
+        `}
         <div class="dm-close">Release <kbd>M</kbd> to close</div>
       </div>`;
     const find = (selector) => root.querySelector(selector);
@@ -75,18 +85,22 @@ export class DepotMap {
   update(g) {
     if (!g.input.is('map') || !g.started || g.paused || !g.player.alive ||
       g.match.state !== 'live' || g.input.is('scoreboard')) return this.hide();
-    if (!this.root) this.mount();
+    if (!this.root) this.mount(g.mapId);
     if (this.root.hidden) this.root.hidden = false;
     const { position: p, yaw } = g.player;
-    const width = 2 * g.level.bounds;
-    marker(this.player, 0.5 + p.x / width, 0.5 + p.z / width, yaw);
+    // New plans include their own legend. Match the 16 px/m projection
+    // in tools/qa/map_plan.mjs, accounting for the 8 px vertical offset.
+    const width = this.upstairs ? 2 * g.level.bounds : 1536 / 16;
+    const depth = this.upstairs ? width : 1200 / 16;
+    const origin = this.upstairs ? 0.5 : 592 / 1200;
+    marker(this.player, 0.5 + p.x / width, origin + p.z / depth, yaw);
     const degrees = (Math.round(-yaw * 180 / Math.PI) % 360 + 360) % 360;
     const bearing = directions[Math.round(degrees / 45) % 8] + '  ' + String(degrees).padStart(3, '0') + '°';
     if (this.heading.textContent !== bearing) this.heading.textContent = bearing;
 
     // Match the office inset in tools/qa/depot_map.mjs. Keep the main marker visible upstairs.
-    const above = p.y >= 3 && p.x >= -14 && p.x <= 10 && p.z >= 32 && p.z <= 44;
-    if (this.upstairs.hidden === above) this.upstairs.hidden = !above;
+    const above = this.upstairs && p.y >= 3 && p.x >= -14 && p.x <= 10 && p.z >= 32 && p.z <= 44;
+    if (this.upstairs && this.upstairs.hidden === above) this.upstairs.hidden = !above;
     if (above) marker(this.upstairs, (1344 + 14.4 * p.x - 1093) / 445, (389.25 + 14.4 * p.z - 835) / 201, yaw);
 
     const c = g.mode.control;
@@ -96,7 +110,7 @@ export class DepotMap {
       this.lastControl = c;
       this.lastColor = c.color;
       this.zone.style.left = percent(0.5 + c.center.x / width);
-      this.zone.style.top = percent(0.5 + c.center.z / width);
+      this.zone.style.top = percent(origin + c.center.z / depth);
       this.zone.style.width = percent(2 * c.radius / width);
       this.control.style.color = this.zone.style.color = c.color;
     }

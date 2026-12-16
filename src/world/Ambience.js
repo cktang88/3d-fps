@@ -29,6 +29,13 @@ export class Ambience {
     this.light = { ambient: new THREE.Color(0.5, 0.5, 0.5), sun: new THREE.Color(1, 0.8, 0.6), sunDir: new THREE.Vector3(0, 1, 0) };
     this._updateLight();
     this.audio = new AmbAudio(game.audio);
+    // Wreck colliders, smoke origins and the flyover belong to Depot.
+    // Tideway retains the shower and distant thunder above its docks.
+    if (game.level?.isDepot === false) {
+      if (game.mapId === 'tideway') this.weather = new Weather(this);
+      this.enabled = true;
+      return;
+    }
     this.battle = new DistantBattle(this);
     this.fires = new Fires(this);
     this.weather = new Weather(this);
@@ -37,6 +44,7 @@ export class Ambience {
   }
 
   async init() {
+    if (!this.fires) return;
     const A = this.game.assets;
     const [wisp, expl, flame] = await Promise.all([
       A.texture('ambience/vfx/wispysmoke02_8x8.webp', true, false),
@@ -107,6 +115,11 @@ export class Ambience {
     // Amortised simulation: fires tick at full rate only when one is near (<40 m) or in view, otherwise
     // every 3rd frame; the battle's big sorted smoke system ticks every 2nd frame (see DistantBattle).
     this._frame = (this._frame ?? 0) + 1;
+    if (!this.fires) {
+      this.weather?.update(dt, ctx);
+      this.audio.update(dt, { fireDist: Infinity, rain: this.weather?.rainAmount ?? 0, indoor: this.game.level.isIndoors(this.camera.position) });
+      return;
+    }
     this.battle.update(dt, ctx);
     this._fDt = (this._fDt ?? 0) + dt;
     if (this._fireHot() || this._frame % 3 === 0) { this.fires.update(this._fDt, this._ctx(this._fDt)); this._fDt = 0; }

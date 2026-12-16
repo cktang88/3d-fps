@@ -1,16 +1,25 @@
-// node tools/qa/spawn_sightlines.mjs [grid spacing in metres] [jitter subdivisions]
+// node tools/qa/spawn_sightlines.mjs [grid spacing in metres] [jitter subdivisions] [map ID]
 // Scan both teams' spawn pads from every navigable floor, including ramps and balconies.
 import assert from 'node:assert/strict';
-import { getNavMeshPositionsAndIndices } from '@recast-navigation/core';
+import { floodFillPruneNavMesh, getNavMeshPositionsAndIndices } from '@recast-navigation/core';
 import { Vector3 } from 'three';
 import { MOVE } from '../../src/game/Player.js';
-import { loadDepot } from './depot_fixture.mjs';
+import { loadMap } from './depot_fixture.mjs';
 
 const step = Number(process.argv[2] ?? 1);
 const divisions = Number(process.argv[3] ?? 2);
 assert(step >= 0.1 && step <= 2 && Number.isInteger(divisions) && divisions > 0 && divisions % 2 === 0);
-const { physics, level, nav } = await loadDepot();
-const [vertices, indices] = getNavMeshPositionsAndIndices(nav.navMesh);
+const id = process.argv[4] ?? 'depot';
+const cutoff = { depot: 55, caldera: 42, saffron: 42, tideway: 41 }[id];
+assert(Number.isFinite(cutoff), 'Unknown map ' + id);
+const { physics, level, nav } = await loadMap(id);
+if (!level.isDepot) {
+  // Exclude disconnected scenic terrain beyond the playable boundary.
+  const center = nav.query.findNearestPoly(new Vector3());
+  assert(center.nearestRef);
+  floodFillPruneNavMesh(nav.navMesh, [center.nearestRef]);
+}
+const [vertices, indices] = getNavMeshPositionsAndIndices(nav.navMesh, level.isDepot ? undefined : 0xffff);
 const vertex = (i) => new Vector3().fromArray(vertices, indices[i] * 3);
 const points = new Map();
 function add(x, y, z) {
@@ -40,7 +49,7 @@ for (let i = 0; i < indices.length; i += 3) {
   if (!sampled) add((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, (a.z + b.z + c.z) / 3);
 }
 const raised = [...points.values()].filter((p) => p.y > 0.8).length;
-assert(raised && points.size > 2000 && level.spawns[0].length === 8 && level.spawns[1].length === 8);
+assert(raised && points.size > (level.isDepot ? 2000 : 500) && level.spawns[0].length === 8 && level.spawns[1].length === 8);
 console.log(`Nav ${nav.inputHash()}. ${points.size} floor points at ${step} m spacing, including ${raised} raised.`);
 
 const heights = { stand: MOVE.eyeStand, crouch: MOVE.eyeCrouch, prone: MOVE.eyeProne };
@@ -116,11 +125,12 @@ for (const team of [0, 1]) for (const [index, pads] of teams[team].entries()) {
   for (const pad of pads) {
     for (const source of points.values()) {
       const d2 = source.distanceToSquared(pad);
-      if (d2 <= 55 ** 2) continue;
+      if (d2 <= cutoff ** 2) continue;
       checks++;
       const stance = visible(source, pad);
       if (!stance) continue;
-      const side = source.y > 0.8 ? 'raised' : (team ? source.x >= 51.5 : source.x <= -50) ? 'strip' : 'field';
+      const strip = level.isDepot && (team ? source.x >= 51.5 : source.x <= -50);
+      const side = source.y > 0.8 ? 'raised' : strip ? 'strip' : 'field';
       const key = side + ' ' + stance;
       const entry = results.get(key) ?? { n: 0, max: 0 };
       entry.n++;
@@ -134,5 +144,5 @@ for (const team of [0, 1]) for (const [index, pads] of teams[team].entries()) {
     console.error(`${team ? 'East' : 'West'}[${index}] ${key} ×${n}, up to ${Math.sqrt(max).toFixed(1)} m from (${fmt(source)}) into (${fmt(pad)})`);
   }
 }
-console.log(`${16 - failures}/16 pads clear beyond 55 m. ${checks} position pairs, ${offsets.length ** 2} offsets per pad, standing/crouched/prone.`);
+console.log(`${id} · ${16 - failures}/16 pads clear beyond ${cutoff} m. ${checks} position pairs, ${offsets.length ** 2} offsets per pad, standing/crouched/prone.`);
 if (failures || exposed) process.exitCode = 1;

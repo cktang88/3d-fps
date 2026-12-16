@@ -1,3 +1,4 @@
+import { views as mapViews, cameraPose } from '../world/MapViews.js';
 import { QUALITY_PRESETS } from './Renderer.js';
 
 /**
@@ -13,7 +14,7 @@ import { QUALITY_PRESETS } from './Renderer.js';
  * Results: an on-screen table with "Copy results" (plain-text table for pasting into a bug report).
  */
 
-const VIEWS = [
+const DEPOT_VIEWS = [
   { name: 'courtyard', pos: [0, 0, 20], yaw: 0.3, pitch: 0.02 },
   { name: 'sun', pos: [2, 0, -8], yaw: 2.68, pitch: 0.06 },
   { name: 'warehouse', pos: [13, 0, -35], yaw: 1.57, pitch: 0.12 },
@@ -63,10 +64,10 @@ function overlay() {
 
 const round = x => +x.toFixed(2);
 
-function summarize(samples, includeWorst = false) {
+function summarize(samples, tour) {
   const n = samples.length;
   if (!n) return { frames: 0, ms: null, medianMs: null, p10Fps: null, p90: null, p95: null, p99: null, maxMs: null,
-    fps: null, cpuMs: null, calls: null, over50: 0, over250: 0, ...(includeWorst && { worstFrames: [] }) };
+    fps: null, cpuMs: null, calls: null, over50: 0, over250: 0, ...(tour && { worstFrames: [] }) };
   const sorted = [...samples].sort((a, b) => a.ms - b.ms);
   const mean = key => samples.reduce((sum, s) => sum + s[key], 0) / n;
   const ms = mean('ms');
@@ -78,8 +79,8 @@ function summarize(samples, includeWorst = false) {
     p99: round(sorted[Math.floor(n * 0.99)].ms), maxMs: round(sorted.at(-1).ms),
     fps: ms ? +(1000 / ms).toFixed(1) : null, cpuMs: round(mean('cpuMs')), calls: Math.round(mean('calls')),
     over50: samples.filter(s => s.ms > 50).length, over250: samples.filter(s => s.ms > 250).length,
-    ...(includeWorst && { worstFrames: sorted.slice(-3).reverse().map(s => ({
-      frame: s.frame, view: VIEWS[s.vi].name, ms: round(s.ms), cpuMs: round(s.cpuMs), gapMs: round(s.gapMs),
+    ...(tour && { worstFrames: sorted.slice(-3).reverse().map(s => ({
+      frame: s.frame, view: tour[s.vi].name, ms: round(s.ms), cpuMs: round(s.cpuMs), gapMs: round(s.gapMs),
     })) }),
   };
 }
@@ -112,7 +113,11 @@ export async function runBenchmark(g, opts = {}) {
   if (fixed && (!Number.isSafeInteger(framesPerView) || framesPerView < 1 || !Number.isSafeInteger(warmup) || warmup < 0)) {
     throw new RangeError('Expected a positive integer framesPerView and a nonnegative integer warmupFramesPerView');
   }
-  const stride = fixed ? warmup + framesPerView : 0, totalFrames = stride * VIEWS.length;
+  const shots = mapViews[g.mapId];
+  const tour = shots ? [
+    ...shots.slice(1, 5).map(cameraPose), { ...cameraPose(shots[0]), name: 'scope', ads: true },
+  ] : DEPOT_VIEWS;
+  const stride = fixed ? warmup + framesPerView : 0, totalFrames = stride * tour.length;
   g._benchRunning = true;
   const R = g.renderer, rr = R.renderer, s = g.settings, menu = g.menu;
   const timer = R.gpuTimer, wasTiming = timer.enabled, wasSkipping = window.__qaSkipRender;
@@ -222,11 +227,11 @@ export async function runBenchmark(g, opts = {}) {
         record = measuring && tourFrame < totalFrames && index >= 0;
         if (measuring && tourFrame < totalFrames) tourFrame++;
       } else {
-        const t = ((now - tourT0) % stepMs) / stepMs * VIEWS.length;
+        const t = ((now - tourT0) % stepMs) / stepMs * tour.length;
         vi = Math.floor(t);
         lt = t - vi;
       }
-      const v = VIEWS[vi], p = g.player;
+      const v = tour[vi], p = g.player;
       if (p) {
         if (!p.alive) g.spawnPlayer();
         p.crouching = p.sliding = false; p.mantle = null;
@@ -261,6 +266,7 @@ export async function runBenchmark(g, opts = {}) {
 
     const gl = rr.getContext();
     out.env = {
+      map: g.mapId ?? 'depot',
       gpu: R.gpuInfo?.name, tier: R.gpuInfo?.tier, dpr: devicePixelRatio, ua: navigator.userAgent,
       quality: QUALITY_PRESETS[s.quality]?.name, upscaling: R.upscaling, internal: size(R.internalSize),
       output: size(R.outputSize), timerQuery: timer.available, parallelCompile: !!gl.getExtension('KHR_parallel_shader_compile'),
@@ -305,8 +311,8 @@ export async function runBenchmark(g, opts = {}) {
       const internal = sampledInternal ?? size(R.internalSize);
       if (st === BENCH_STEPS[0]) out.env.internal = internal; // Dynamic resolution has settled by now.
       out.steps.push({
-        name: st.name, ...summarize(samples, true),
-        views: VIEWS.map(({ name }, i) => ({ name, ...summarize(samples.filter(s => s.vi === i)) })),
+        name: st.name, ...summarize(samples, tour),
+        views: tour.map(({ name }, i) => ({ name, ...summarize(samples.filter(s => s.vi === i)) })),
         gpuValid, gpuPending: timer.pending.length,
         gpuMs: gpuValid ? gw.total : null, gpuPasses: gpuValid ? gw.ms : null, gpuFrames: gw.frames, gpuDisjoint: gw.disjoint,
         programs: rr.info.programs?.length ?? 0, newPrograms: (rr.info.programs?.length ?? 0) - prog0,
@@ -360,6 +366,7 @@ function report(out) {
   const { env: e, steps } = out, base = steps[0];
   const warnings = out.error ? [out.error] : [];
   const info = [];
+  if (e.map) info.push('Map · ' + e.map);
   if (e.output) {
     info.push(`${e.gpu || 'Unknown GPU'} · Tier ${e.tier ?? 'unknown'} · DPR ${e.dpr}`,
       `${e.quality} · Upscaling ${e.upscaling || 'off'} · ${e.internal} → ${e.output} · Adaptive level ${e.adaptiveLevel}`,

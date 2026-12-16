@@ -11,7 +11,8 @@ export class Navigation {
     const nav = new Navigation(level);
     // Perf: load the baked navmesh (tools/perf/bake_nav.mjs) when the nav input geometry hash matches;
     // otherwise build at boot as before.
-    if (!(await nav.loadBaked())) nav.build();
+    const url = level.isDepot === false ? './assets/nav/' + level.mapId : undefined;
+    if (!(await nav.loadBaked(url))) nav.build();
     return nav;
   }
 

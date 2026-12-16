@@ -1,3 +1,4 @@
+import { MAPS } from '../world/Maps.js';
 import { DEG } from '../core/MathUtil.js';
 import { DepotMap } from './DepotMap.js';
 
@@ -146,7 +147,7 @@ export class HUD {
             <path class="bearing" fill="currentColor" d="M10 2.5 15.5 15 10 12.5 4.5 15Z"/>
             <path class="point" fill="currentColor" d="M10 4 16 10 10 16 4 10Z"/>
           </svg>
-          <span>Courtyard</span><b></b>
+          <span>${(MAPS[game.mapId] ?? MAPS.depot).zone}</span><b></b>
         </div>
       </div>
       <div id="killfeed"></div>

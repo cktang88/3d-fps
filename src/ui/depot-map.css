@@ -110,3 +110,14 @@
   #depotMap .dm-title { display: none; }
 }
 #depotMap[hidden], #depotMap [hidden] { display: none; }
+
+#depotMap.district .dm-board {
+  width: min(calc(94vh * 1.28), calc(100vw - var(--panel-width) - 52px), 1300px);
+  aspect-ratio: 1536 / 1200;
+  height: auto;
+}
+#depotMap .dm-note { color: #c1d7df; line-height: 1.4; }
+@media (max-width: 650px), (max-height: 310px) {
+  #depotMap.district .dm-board { width: min(95vw, calc((100vh - 66px) * 1.28)); }
+  #depotMap .dm-note { display: none; }
+}

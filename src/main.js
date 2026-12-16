@@ -3,6 +3,7 @@ import '@fontsource/rajdhani/600.css';
 import '@fontsource/rajdhani/700.css';
 import '@fontsource/barlow-condensed/600.css';
 import './ui/hud.css';
+import { MAPS, mapIdFrom } from './world/Maps.js';
 import { Game } from './game/Game.js';
 import { BootCompileTimeout } from './render/BootCompile.js';
 import { FrameRecovery } from './render/FrameRecovery.js';
@@ -13,10 +14,11 @@ const canvas = document.getElementById('game');
 const loading = document.getElementById('loading');
 const bar = loading.querySelector('.bar i');
 const msg = loading.querySelector('.msg');
+const map = MAPS[mapIdFrom(globalThis.location?.search)];
 const TIPS = [
-  'Hold M to check the three lanes and upper floors on the depot map.',
-  'In Depot Control, the clock stops while both teams are in the courtyard ring.',
-  'Take the east yard ramps to cross above the containers, or slip underneath.',
+  'Hold M to check the routes through ' + map.name + '.',
+  'The Control clock stops while both teams are in the ring.',
+  map.description,
   'Press Z to go prone. Press C to rise to a crouch.',
   'Move toward an open window and press Space to vault the sill.',
   'Double-tap Shift to tactical sprint, then press C to slide.',
@@ -61,6 +63,11 @@ async function boot() {
   const menu = new Menu(game);
   game.menu = menu;
   menu.open(false);
+  if (globalThis.location?.hash === '#range' && game.level.isDepot) {
+    menu.el.querySelector('[data-act=range]').focus();
+    menu.el.querySelector('#menuSub').textContent = 'RANGE READY · CLICK SHOOTING RANGE';
+    history.replaceState(null, '', location.pathname + location.search);
+  }
 
   game.onMatchEnd = (result) => {
     game.paused = true;

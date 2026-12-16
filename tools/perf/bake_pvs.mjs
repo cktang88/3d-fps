@@ -4,6 +4,7 @@
 //   node tools/perf/bake_pvs.mjs --offline [--jobs 2]    local Node workers, no browser or runner
 //   node tools/perf/bake_pvs.mjs --offline --check       small worker smoke test, no file written
 import fs from 'node:fs';
+import { map, stem } from './bake_map.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
@@ -13,10 +14,10 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const total = grid.nx * grid.nz * grid.ny;
 
 async function bakeChunk(cells) {
-  const { loadDepot } = await import('../qa/depot_fixture.mjs');
+  const { loadMap } = await import('../qa/depot_fixture.mjs');
   const { consolidateStaticShadows } = await import('../../src/render/Lod.js');
   const start = performance.now();
-  const game = await loadDepot();
+  const game = await loadMap(map);
   consolidateStaticShadows(game.level.group);
   game.level.prepareDrawRanges();
   const { hash, targets } = pvsTargets(game.level);
@@ -38,7 +39,7 @@ async function offline(cells, nJobs) {
     const jobs = Array.from({ length: nJobs }, (_, j) => {
       // Interleave cells to spread expensive ground-floor and cheap upper-storey cells evenly.
       const part = cells.filter((_, i) => i % nJobs === j);
-      const worker = new Worker(new URL(import.meta.url), { workerData: part });
+      const worker = new Worker(new URL(import.meta.url), { workerData: part, argv: ['--map', map] });
       workers.push(worker);
       return new Promise((resolve, reject) => {
         worker.on('message', (message) => {
@@ -65,7 +66,7 @@ async function queued(cells, nJobs) {
     const part = cells.filter((c) => c % nJobs === j);
     const id = `${stamp}_perf_pvsbake${j}`;
     const job = {
-      id, owner: 'perf', match: false, w: 320, h: 180, fresh: j === 0,
+      id, owner: 'perf', map, match: false, w: 320, h: 180, fresh: j === 0,
       script: `(()=>{const L=window.__pvsLib,g=window.__game;const {hash}=L.pvsTargets(g.level);const t0=performance.now();const r=L.bakePvsCells(g,${JSON.stringify(part)});return {hash,targets:r.targets,out:r.out,ms:performance.now()-t0};})()`,
     };
     fs.writeFileSync(path.join(REQ, id + '.json.tmp'), JSON.stringify(job));
@@ -135,7 +136,7 @@ async function main() {
     if (!uniq.has(k)) { uniq.set(k, rows.length); rows.push(row); }
     cellRow.push(uniq.get(k));
   }
-  const outFile = path.join(ROOT, 'public/assets/pvs/level.json');
+  const outFile = path.join(ROOT, 'public/assets/pvs', stem + '.json');
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   const tmp = outFile + '.' + process.pid + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify({ version: 1, hash, targets, grid, rows: Buffer.concat(rows).toString('base64'), cellRow }));
