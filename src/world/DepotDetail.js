@@ -1,13 +1,22 @@
 import { ageSign } from './maps/Signage.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DetailLayer } from './DetailLayer.js';
+import { DetailLayer, detailMaterial } from './DetailLayer.js';
 import { prepareStaticBatch } from './StaticBatch.js';
+import { worldBox } from './Geo.js';
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const dark = 0x344049, steel = 0x8e9795, orange = 0xe99742, teal = 0x33767a;
 const yellow = 0xe4b454, red = 0xad462e, chalk = 0xe1d7bb;
+const ink = 0x19262b;
 const sides = [-1, 1], pi = Math.PI;
+
+function tint(g, color) {
+  const shade = new THREE.Color(color);
+  const colors = new Float32Array(g.attributes.position.count * 3);
+  for (let i = 0; i < colors.length; i += 3) shade.toArray(colors, i);
+  return g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+}
 
 // Only the freight skid affects navigation. Keep its trim, wall fixtures,
 // floor inlays and services out of the collision, nav and PVS inputs.
@@ -15,11 +24,7 @@ export function dressDepot(level) {
   const solid = new DetailLayer(level), illuminated = [];
   function finish(g, color, lit = false) {
     if (!lit) return solid.add(g, color);
-    const { position } = g.attributes;
-    const shade = new THREE.Color(color);
-    const colors = new Float32Array(position.count * 3);
-    for (let i = 0; i < colors.length; i += 3) shade.toArray(colors, i);
-    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    tint(g, color);
     if (lit === true) {
       // White patch of the signage atlas, tinted by vertex color.
       const uv = g.attributes.uv;
@@ -279,7 +284,6 @@ export function dressDepot(level) {
   }
   // Pack local paperwork, a shift monitor and aisle markers in the blank
   // foot of the existing signage atlas. Leave the white light swatch clear.
-  const ink = 0x19262b;
   function print(u,v,w,h,word,color,sz) {
     c.fillStyle=color;
     c.font='bold '+sz+'px sans-serif';
@@ -374,15 +378,7 @@ export function dressDepot(level) {
   }
   box(ink,11.14,5.47,-37.28,1.68,0.32,1.47);
   member(steel,v(10.44,5.28,-37.28),v(11.83,5.28,-37.28),0.214);
-  for(const s of sides) {
-    const x=11.14+s*0.38;
-    member(ink,v(x,5.28,-37.46),v(x,4.18,-37.29),0.028);
-    member(ink,v(x,5.28,-37.1),v(x,4.18,-37.27),0.028);
-    box(yellow,x,4.21,-37.28,0.23,0.4,0.36);
-  }
-  box(orange,11.14,4.18,-37.28,1.15,0.29,0.38);
-  finish(new THREE.TorusGeometry(0.17,0.048,6,16,pi*1.54).rotateZ(pi*0.48)
-    .rotateY(-pi/2).translate(11.14,3.861,-37.28),steel);
+  warehouseMotion(level, solid);
   // Warm aisle markers contrast with the cooler light from the upper panes.
   for(let i=0;i<6;i++) {
     const x=-8+8*(i%3), z=i<3?-38.5:-32;
@@ -628,4 +624,83 @@ export function dressDepot(level) {
   for (const part of illuminated) part.computeBoundingBox();
   prepareStaticBatch(mesh, illuminated);
   level.group.add(mesh);
+}
+
+function warehouseMotion(level, solid) {
+  // Project the scan in the part's own frame, so it turns with the hardware.
+  // Keep the same texel density on a narrow strap as on the full blade.
+  const metal = detailMaterial(level, 'metal'), tile = 0.86;
+  function plate(w, h, d, x, y, z) {
+    return worldBox(w,h,d,tile,{ offset: {x,y,z} }).deleteAttribute('uv1').translate(x,y,z);
+  }
+  function cylinder(r, h, segments, base = r) {
+    const g = new THREE.CylinderGeometry(r,base,h,segments);
+    const uv = g.attributes.uv;
+    const wall = (segments + 1) * 2;
+    for (let i = 0; i < uv.count; i++) {
+      const w = i < wall ? pi*(r+base) : 2*r;
+      uv.setXY(i, uv.getX(i)*w/tile, uv.getY(i)*(i < wall ? h : w)/tile);
+    }
+    return g;
+  }
+  // The cables, block and hook swing around the drum axis as one part.
+  // Measure the pendulum to the heavy block, 1.10 m below the drum.
+  const fall = 1.1, rig = [];
+  for (const x of [-0.38, 0.38]) {
+    for (const s of sides) {
+      const rope = cylinder(0.028, Math.hypot(fall, 0.17), 6);
+      rig.push(tint(rope.rotateX(s * Math.atan2(0.17, fall)).translate(x, -fall/2, s*0.095), ink));
+    }
+    rig.push(tint(plate(0.23,0.4,0.36,x,-fall+0.03,0), yellow));
+    rig.push(tint(cylinder(0.081,0.399,12).rotateX(pi/2).translate(x,-fall,0), dark));
+    rig.push(tint(cylinder(0.054,0.43,6).rotateX(pi/2).translate(x,-fall,0), steel));
+  }
+  rig.push(tint(plate(1.15,0.29,0.38,0,-fall,0), orange));
+  rig.push(tint(cylinder(0.115,0.083,12).translate(0,-fall-0.176,0), dark));
+  rig.push(tint(new THREE.TorusGeometry(0.17,0.048,6,16,pi*1.54).rotateZ(pi*0.48)
+    .rotateY(-pi/2).translate(0,-fall-0.319,0), steel));
+  const hook = new THREE.Mesh(mergeGeometries(rig), metal);
+  hook.name = 'depot-hoist';
+  hook.receiveShadow = true;
+  hook.position.set(11.14, 5.28, -37.28);
+  const omega = Math.sqrt(9.81 / fall);
+  level.addMotion(hook, (time, wind) => {
+    hook.rotation.x = (0.053 + 0.014 * wind.z) * Math.sin(time * omega);
+  });
+
+  // The slow ceiling fans hang from the lower truss chords. The 4.8 m
+  // sweeps stay south of the bridge crane, below the lights and above B.
+  const z = -31.2, height = 6.25;
+  for (const x of [-9, 9]) {
+    solid.box(x,7.31,z,0.31,0.09,0.41,dark);
+    solid.rod([x,6.53,z],[x,7.3,z],0.064,steel);
+    for (const s of sides) solid.rod([x,6.6,z],[x,7.37,z+s*0.63],0.018,ink,'paint',5);
+    solid.rod([x,6.31,z],[x,6.59,z],0.23,teal,'paint',16,0.18);
+    solid.rod([x,6.5,z],[x,6.55,z],0.21,orange,'paint',16);
+  }
+  const rotor = [tint(cylinder(0.32,0.19,16,0.284),dark),
+    tint(cylinder(0.183,0.047,12).translate(0,-0.11,0),orange),
+    tint(cylinder(0.078,0.038,6).translate(0,-0.146,0),steel)];
+  for (let i = 0; i < 6; i++) {
+    // Pitched blades, retaining straps and upturned high-visibility tips.
+    const blade = plate(2.14,0.054,0.255,1.32,0,0);
+    const strap = plate(0.23,0.09,0.27,0.35,0,0);
+    const tip = plate(0.055,0.19,0.285,2.38,0.045,0);
+    for (const [part, color] of [[blade,0xd8d9c9],[strap,steel],[tip,yellow]]) {
+      rotor.push(tint(part.rotateX(0.19).rotateY(i*pi/3), color));
+    }
+  }
+  const fans = new THREE.InstancedMesh(mergeGeometries(rotor), metal, 2);
+  fans.name = 'depot-ceiling-fans';
+  fans.receiveShadow = true;
+  fans.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const spin = new THREE.Matrix4();
+  function turn(time) {
+    fans.setMatrixAt(0, spin.makeRotationY(29*pi/30*time).setPosition(-9,height,z));
+    fans.setMatrixAt(1, spin.makeRotationY(34*pi/30*time+0.57).setPosition(9,height,z));
+    fans.instanceMatrix.needsUpdate = true;
+  }
+  turn(0);
+  fans.computeBoundingSphere();
+  level.addMotion(fans, turn);
 }
