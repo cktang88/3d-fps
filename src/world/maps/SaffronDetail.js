@@ -100,7 +100,6 @@ export function fronds(d,x,z,h) {
     const y=0.94+j*(h-1.1)/segments, r=0.185-j*0.005;
     d.rod([x,y,z],[x,y+0.084,z],r,j%2?0x8a6040:0x795234,'wood',8,r+0.029);
   }
-  if(!d.level.saffronPalm) spray(d,x,h-0.07,z,23,1.07,0.93,x+z);
 }
 
 export function carvedArch(d,x,z,r,angle) {

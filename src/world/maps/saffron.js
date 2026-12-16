@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { plank, priceCards, citrus, exposedStone, lanePlaques, eaves, runoff, roofBeams,
-  belfry, campanileDoor, palmCrown, petals, sconce } from './SaffronMarket.js';
+  belfry, campanileDoor, fallbackPalm, palmCrown, petals, sconce } from './SaffronMarket.js';
 import { ageSign, signPanel } from './Signage.js';
 import { Materials } from '../Materials.js';
 import { DetailLayer } from '../DetailLayer.js';
@@ -291,10 +291,11 @@ export function build(level) {
       m.normalScale.set(1,1);
     }
   }
-  const palm=level.saffronPalm ? new THREE.MeshStandardMaterial({
-    name:'datePalm',map:level.saffronPalm,alphaTest:.42,side:THREE.DoubleSide,roughness:.86,
-    emissive:0x354328,emissiveMap:level.saffronPalm,emissiveIntensity:1.4,
-  }) : level.mats.get('olive');
+  const palmMap=level.saffronPalm ?? fallbackPalm();
+  const palm=new THREE.MeshStandardMaterial({
+    name:'datePalm',map:palmMap,alphaTest:.42,side:THREE.DoubleSide,roughness:.86,
+    emissive:0x354328,emissiveMap:palmMap,emissiveIntensity:1.4,
+  });
   windMaterial(level,palm,'palmFronds',`
     // Bend the cutout along its midrib, keeping the stem pinned.
     if (position.y > 1.95) {
@@ -440,7 +441,7 @@ export function build(level) {
     fronds(ornaments,x,z,h);
     cyl('woodDark', v(x, 0.8, z), v(x, h, z), 0.18, 9, { r2: 0.12 });
     box('woodDark', x, (0.83 + h) / 2, z, 0.26, h - 0.83, 0.26, { nav: false, map: false });
-    if(level.saffronPalm) palmCrown(level,palm,x,h,z,wide);
+    palmCrown(level,palm,x,h,z,wide);
     for (let i = 0; i < 6; i++) ball('wood', x + 0.14 * Math.cos(i), h - 0.13, z + 0.14 * Math.sin(i), 0.13, 0.18, 0.12, 0);
     for (let i = 0; i < (wide ? 7 : 3); i++) {
       const u = x - w / 2 + 0.24 + i * 0.5, size = 0.16 + 0.24 * Math.abs(Math.cos(i * 2.51 + x));

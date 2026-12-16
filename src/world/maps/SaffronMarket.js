@@ -85,6 +85,32 @@ export function campanileDoor(level,d) {
   d.box(0,2.882,-7.062,2.35,.113,.387,0xfad7a6,'stone');
 }
 
+// Keep the same frond mesh and wind shader if palm.webp cannot decode.
+// Trace each leaflet back to a point on the central rib, then taper the tips.
+export function fallbackPalm() {
+  const width=128, height=48, pixels=new Uint8Array(width*height*4);
+  for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
+    const u=(x+.5)/width, v=(y+.5)/height*2-1;
+    const reach=Math.abs(v), root=u-.19*reach;
+    const length=.96*sin(PI*Math.max(0,root));
+    const phase=root*18+(v>0 ? .27 : 0);
+    const rib=reach<.033;
+    const leaflet=reach<length && phase%1<.76-.36*reach;
+    const i=4*(y*width+x);
+    pixels[i]=rib?139:76+33*reach;
+    pixels[i+1]=rib?148:107+32*reach;
+    pixels[i+2]=rib?62:37+17*reach;
+    pixels[i+3]=rib||leaflet ? 255 : 0;
+  }
+  const map=new THREE.DataTexture(pixels,width,height);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.generateMipmaps=true;
+  map.minFilter=THREE.LinearMipmapLinearFilter;
+  map.magFilter=THREE.LinearFilter;
+  map.needsUpdate=true;
+  return map;
+}
+
 // One bowed midrib, two folded half blades. The atlas leaf runs from
 // stem (u=0) to tip (u=1), which also controls wind travel.
 export function palmCrown(level,mat,x,y,z,wide) {
