@@ -46,6 +46,7 @@ for (const id of maps) {
   console.log(id, { batches: seen.size, triangles, vertices, bytes, zeroNormals });
   if (profile) {
     inventory(id, level.group);
+    checkMotion(id, level);
     checkDraws(id, batches);
   }
   physics.world.free();
@@ -129,4 +130,60 @@ function inventory(id, group) {
     }
   });
   console.log(id, 'level', { meshes, triangles, bufferBytes, canvasPixels });
+}
+
+// Exercise all the geometry outside the static visibility bake. Check what
+// Three culls in mesh space, including each instance after its own transform.
+function checkMotion(id, level) {
+  const meshes = [], buffers = new Set();
+  let triangles = 0;
+  for (const {root} of level.motions) root.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const g = mesh.geometry;
+    assert(!Array.isArray(mesh.material) && !mesh.castShadow, mesh.name + ' adds extra passes');
+    meshes.push(mesh);
+    triangles += (g.index ?? g.attributes.position).count / 3 * (mesh.count ?? 1);
+    for (const a of [...Object.values(g.attributes),g.index,mesh.instanceMatrix,mesh.instanceColor])
+      if (a) buffers.add(a.array);
+    if (mesh.isInstancedMesh) assert(mesh.boundingSphere, mesh.name);
+    else if (!g.boundingSphere) g.computeBoundingSphere();
+  });
+  // Orchard displaces existing vertices in its material shaders.
+  assert.equal(meshes.length, {depot:2, caldera:2, saffron:1, orchard:0, keel:3, tideway:4}[id], id);
+  const point = new THREE.Vector3(), matrix = new THREE.Matrix4(), wind = new THREE.Vector3();
+  function seek(t) {
+    wind.set(2.2,0,.9).multiplyScalar(1 + .6*Math.sin(t));
+    for (const {root, update} of level.motions) {
+      update(t,wind);
+      root.updateMatrixWorld();
+    }
+  }
+  function state(mesh) {
+    return [...mesh.matrixWorld.elements, ...(mesh.instanceMatrix?.array ?? mesh.geometry.attributes.position.array)];
+  }
+  seek(.4);
+  const initial = meshes.map(state), moved = new Set();
+  for (let frame = 0; frame < 32; frame++) {
+    seek(.53 + frame*1.27);
+    for (const [i,mesh] of meshes.entries()) {
+      if (!moved.has(mesh) && state(mesh).some((v,k) => v !== initial[i][k])) moved.add(mesh);
+      const {position} = mesh.geometry.attributes;
+      const sphere = mesh.boundingSphere ?? mesh.geometry.boundingSphere;
+      for (let j = 0; j < (mesh.count ?? 1); j++) {
+        if (mesh.isInstancedMesh) mesh.getMatrixAt(j,matrix);
+        for (let k = 0; k < position.count; k++) {
+          point.fromBufferAttribute(position,k);
+          if (mesh.isInstancedMesh) point.applyMatrix4(matrix);
+          assert(point.distanceTo(sphere.center) <= sphere.radius + 1e-4, mesh.name + ' outside culling bounds');
+        }
+      }
+    }
+  }
+  seek(.4);
+  for (const [i,mesh] of meshes.entries()) {
+    assert(moved.has(mesh), mesh.name + ' never moved');
+    assert.deepEqual(state(mesh), initial[i], mesh.name + ' drifted on replay');
+  }
+  const bufferBytes = [...buffers].reduce((sum, a) => sum + a.byteLength, 0);
+  console.log(id, 'motion', { meshes: meshes.length, triangles, bufferBytes });
 }
