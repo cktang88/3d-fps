@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Frustum, Matrix4, PerspectiveCamera, Vector3 } from 'three';
+import { Frustum, Matrix4, PerspectiveCamera, ShaderLib, Vector3 } from 'three';
 import { loadMap } from './depot_fixture.mjs';
 
 test('Tideway moving parts stay on their mounts', async t => {
-  const { level } = await loadMap('tideway');
+  const { level, physics } = await loadMap('tideway');
+  t.after(() => physics.world.free());
   const motion = name => level.motions.find(m => m.root.name === 'tideway-' + name);
   const matrix = new Matrix4(), point = new Vector3(), pivot = new Vector3();
   const { root: arms, update } = motion('wipers-and-clocks');
@@ -39,6 +40,26 @@ test('Tideway moving parts stay on their mounts', async t => {
       }
     }
     assert(sweep.every(distance => distance > 0.6));
+  });
+
+  await t.test('the droplet layer uses the same clock and weather as all eight blades', () => {
+    const glass = level.group.getObjectByName('tideway-paper');
+    const { position, glass: type } = glass.geometry.attributes;
+    let corners = 0;
+    for (let i=0; i<type.count; i++) {
+      if (Math.abs(type.getX(i)) !== 2) continue;
+      assert.equal(type.getX(i), 2 * Math.sign(position.getX(i)));
+      corners++;
+    }
+    assert.equal(corners, 8 * 4);
+    const shader = { ...ShaderLib.standard, uniforms:{} };
+    glass.material.onBeforeCompile(shader);
+    assert.match(shader.fragmentShader, /phase - last/);
+    for (const weather of ['rain','clear','mist','rain']) {
+      level.conditions = { weather };
+      update(1.23);
+      assert.equal(shader.uniforms.wipeTime.value, weather === 'rain' ? 1.23 : -1);
+    }
   });
 
   await t.test('both faces of the two clocks advance clockwise by one second', () => {

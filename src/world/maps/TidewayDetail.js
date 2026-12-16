@@ -11,23 +11,37 @@ const sides = [-1, 1], halfPi = Math.PI / 2;
 const face = side => side > 0 ? 0 : Math.PI;
 const parkAngle = 0.544, stroke = 0.712, bladeStart = 0.427, bladeEnd = 1.267;
 
-// Keep the stationary beaded rain outside the actual sweep. Cut the arc
-// once in panel space so the drizzle shares the existing print atlas.
-function sweptGlass(w,h,side) {
-  const panel = new THREE.Shape();
-  panel.moveTo(-w/2,-h/2).lineTo(w/2,-h/2).lineTo(w/2,h/2).lineTo(-w/2,h/2).closePath();
-  const arc = new THREE.Path();
-  for (let i=0;i<22;i++) {
-    const r = i<=10 ? bladeStart : bladeEnd;
-    const angle = parkAngle - stroke*(i<=10 ? i : 21-i)/10;
-    const x = side*(0.595-0.32-r*Math.sin(angle)), y = 1.34-1.955+r*Math.cos(angle);
-    if (!i) arc.moveTo(x,y); else arc.lineTo(x,y);
-  }
-  panel.holes.push(arc);
-  const g = new THREE.ShapeGeometry(panel);
-  const { position,uv } = g.attributes;
-  for (let i=0;i<uv.count;i++) uv.setXY(i,0.5+position.getX(i)/w,0.5+position.getY(i)/h);
-  return g;
+// One atlas draw handles signs, side glass and windshields. For a point
+// within a blade's reach, invert its cosine stroke to find the last pass
+// in either direction. Rain builds back up during the dwell at the stop.
+function tramGlass(material, clock) {
+  material.customProgramCacheKey = () => 'tideway-glass';
+  material.onBeforeCompile = shader => {
+    shader.uniforms.wipeTime = clock;
+    shader.vertexShader = 'attribute float glass; varying vec3 pane;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        pane = vec3(abs(position.z - 21.5) - .32, position.y - 1.34, glass);
+      `);
+    shader.fragmentShader = 'uniform float wipeTime; varying vec3 pane;\n' + shader.fragmentShader
+      .replace('#include <map_fragment>', `
+        #include <map_fragment>
+        if (pane.z != 0.) {
+          if (wipeTime < 0.) discard;
+          float r = length(pane.xy);
+          if (abs(pane.z) > 1.5 && r >= ${bladeStart} && r <= ${bladeEnd}) {
+            float reach = (${parkAngle} - atan(pane.x, pane.y)) / ${stroke};
+            if (reach >= 0. && reach <= 1.) {
+              float outbound = acos(1. - 2. * reach) * (.86 / PI);
+              float phase = mod(wipeTime + (pane.z < 0. ? .86 : 0.), 2.9);
+              float inbound = 1.72 - outbound;
+              float last = phase >= inbound ? inbound : phase >= outbound ? outbound : inbound - 2.9;
+              diffuseColor.a *= .68 * smoothstep(.04, 1.6, phase - last);
+            }
+          }
+        }
+      `);
+  };
 }
 
 // Keep paper and stains on a single blended draw. The little sheets have
@@ -35,11 +49,14 @@ function sweptGlass(w,h,side) {
 function stationInserts(level) {
   const { sheet, cells } = stationPaperwork();
   const pieces = [];
+  const clock = { value: -1 };
   const put = (id, x, y, z, w, h, yaw = 0, { pitch = 0, roll = 0, curl = 0, mirror = false, crop, wipe } = {}) => {
     const [u, v, a, b] = cells[id];
     const [left, top, width, height] = crop || [0, 0, 1, 1];
-    const g = wipe ? sweptGlass(w,h,wipe) : new THREE.PlaneGeometry(w, h, curl ? 6 : 1);
+    const g = new THREE.PlaneGeometry(w, h, curl ? 6 : 1);
     const { position, uv } = g.attributes;
+    const glass = wipe ? Math.sign(x)*2 : id === 'drizzle' ? 1 : 0;
+    g.setAttribute('glass', new THREE.Int8BufferAttribute(new Int8Array(position.count).fill(glass),1));
     for (let i = 0; i < uv.count; i++) {
       const t = uv.getX(i);
       if (curl) position.setZ(i, curl * (t * 2 - 1) ** 2);
@@ -49,6 +66,7 @@ function stationInserts(level) {
     if (curl) g.computeVertexNormals();
     pieces.push(g.rotateZ(roll).rotateX(pitch).rotateY(yaw).translate(x, y, z));
   };
+  put.clock = clock;
   put.flat = (id, x, y, z, w, h, yaw = 0, curl = 0) => put(id, x, y, z, w, h, yaw, { pitch: -halfPi, curl });
   put.finish = () => {
     const map = new THREE.CanvasTexture(sheet);
@@ -58,6 +76,7 @@ function stationInserts(level) {
       name: 'tidewayPaper', map, emissiveMap: map, emissive: 0x656565,
       roughness: 0.85, transparent: true, depthWrite: false,
     });
+    tramGlass(material,clock);
     const batch = new THREE.Mesh(mergeGeometries(pieces), material);
     batch.name = 'tideway-paper';
     batch.receiveShadow = true;
@@ -142,7 +161,7 @@ function tram(d, put, cx) {
     }
     d.box(pane+s*0.002,1.414,z,0.002,0.034,2.23,0x324b5b,'light');
     for (const k of sides) put('drizzle', end + s*0.075, 1.955, z + k*0.595, 1.136, 1.32,
-      s*halfPi, { mirror: k > 0, wipe: k*s });
+      s*halfPi, { mirror: k > 0, wipe:true });
     // A numbered panel bridges the gap between the grille and wiper sill.
     d.box(end+s*0.019, 1.076, z, 0.102, 0.191, 0.462, steel, 'metal');
     put(number, end+s*0.074, 1.076, z, 0.38, 0.163, s*halfPi);
@@ -792,7 +811,7 @@ function ticketMachine(d, put, s, z) {
 
 // Both clock pointers and intermittent wiper arms rotate in a vertical plane.
 // The same stepped strip works at both scales, one instance per pivot.
-function rotatingArms(level,wipers,hands) {
+function rotatingArms(level,wipers,hands,clock) {
   const d = new DetailLayer(level);
   d.box(0,0.315,0,0.038,0.68,0.042,0xffffff);
   d.box(0,(bladeStart+bladeEnd)/2,0,0.055,bladeEnd-bladeStart,0.063,0xabb5bf);
@@ -805,6 +824,7 @@ function rotatingArms(level,wipers,hands) {
   const pivot = new THREE.Object3D();
   const update = time => {
     const wet = (level.conditions?.weather ?? 'rain') === 'rain';
+    clock.value = wet ? time : -1;
     pivot.scale.setScalar(1);
     for (let i=0;i<wipers.length;i++) {
       const w = wipers[i];
@@ -905,7 +925,7 @@ function terminal(d, put, wipers) {
     }
   }
   fanBank(d.level,'tideway-extractors',mounts,7,0.393,63);
-  rotatingArms(d.level,wipers,hands);
+  rotatingArms(d.level,wipers,hands,put.clock);
 }
 
 export function tidewayDetail(level, benches, wipers) {
