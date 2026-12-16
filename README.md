@@ -49,6 +49,8 @@ The [independent six-map review](docs/maps/DETAIL_REVIEW.md) covers layout, clos
 Compare [the first builds, new renders and clay views](docs/maps/MODELING.md#before-and-after), [early bot playtests](docs/maps/PLAYTEST.md)
 and [paired matches with swapped sides](docs/maps/rotation.md#paired-opening-review).
 
+Reuse the [map detail skill](.agents/skills/ironline-map-detail/SKILL.md) and [builder and reviewer prompts](docs/maps/DETAIL_PROMPTS.md) for new environments.
+
 ## Match conditions
 
 **Settings → Conditions** lets you set time and weather independently. Random changes the

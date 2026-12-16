@@ -81,6 +81,8 @@ surfaces, shadows, effects and hardware.
 
 ## Repeating the checks
 
+Use the [builder and independent review prompts](DETAIL_PROMPTS.md) to repeat the process on another map.
+
 Run the shared [Chromium runner](../../tools/README.md) and use these commands from the project root.
 
 ```sh
