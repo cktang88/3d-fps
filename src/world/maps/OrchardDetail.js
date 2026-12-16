@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const pi = Math.PI, sides = [-1,1];
 const brass = 0xbb8640, iron = 0x3c3632, oak = 0x824120;
@@ -97,54 +98,139 @@ export function archTrim(d,x,z,y) {
   }
 }
 
-// Branch tips fork at different heights. Each side limb starts on the main
-// axis and ends in the existing cutout crown, so the bark meets the leaves.
-export function oliveBranches(d,x,z,tip,j) {
-  const dx=tip.x-x, dz=tip.z-z;
-  const a=[x+.1,1.91,z], b=[x+.16+dx*.49,tip.y*.705,z+dz*.44];
+// The outer rings twist around each branch as it grows. Fluting is
+// strongest in the old trunk, fading toward each thin terminal.
+function oliveWood(d, path, base, end, seed, sides, steps) {
+  const curve = new THREE.CatmullRomCurve3(path.map(a=>new THREE.Vector3(...a)));
+  const tube = new THREE.TubeGeometry(curve,steps,1,sides,false);
+  const p=tube.attributes.position, tint=[], centre=new THREE.Vector3();
+  for(let i=0;i<=steps;i++){
+    const t=i/steps;
+    curve.getPointAt(t,centre);
+    for(let j=0;j<=sides;j++){
+      const k=i*(sides+1)+j, a=j*2*pi/sides;
+      const ripple=Math.sin(a*3+seed+4.5*t)*.11+Math.cos(a*7+5*t)*.12;
+      const root=base>.25 ? .56*Math.exp(-12*t) : 0;
+      const r=(end+(base-end)*(1-t))*(1+ripple+root);
+      p.setXYZ(k,centre.x+r*(p.getX(k)-centre.x),centre.y+r*(p.getY(k)-centre.y),centre.z+r*(p.getZ(k)-centre.z));
+      const value=.93+1.8*ripple+.17*Math.cos(a*9+seed+2*t);
+      tint.push(value,value,value*.93);
+    }
+  }
+  tube.computeVertexNormals();
+  tube.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
+  d.add(tube,0x877059,'wood');
+}
+
+// Three asymmetric primary limbs carry the crown. The smaller branches
+// fork from the elbows of those limbs, rather than all meeting at the cut.
+export function rootstock(d,x,z) {
+  const fork=[x+.12,1.99,z+.015];
+  oliveWood(d,[[x,.78,z],[x+.11,1.17,z-.04],[x+.008,1.57,z+.044],fork,[x+.16,2.14,z]],.292,.151,x,24,13);
+  const elbows=[];
+  for(let j=0;j<3;j++){
+    const a=j*2*pi/3, u=Math.sin(a), w=Math.cos(a);
+    const elbow=[x+.09+u*.76,2.62+.23*Math.sin(a+x),z+w*.76];
+    oliveWood(d,[fork,[x+.16+u*.25-w*.075,2.23,z+w*.25+u*.075],
+      [elbow[0]-.12*u,elbow[1]-.28,elbow[2]-.12*w],elbow],.158,.102,j+z,13,8);
+    elbows.push(elbow);
+  }
+  for(let i=0;i<6;i++){
+    const a=i*pi/3+x, u=Math.cos(a), w=Math.sin(a);
+    d.rod([x+.11*u,1.051,z+.11*w],[x+.67*u,.82,z+.67*w],.126,0x7a624d,'wood',6,.024);
+  }
+  return elbows;
+}
+
+export function oliveBranches(d,elbows,tip,j) {
+  const a=elbows[Math.round(j*2.4*3/(2*pi))%3];
+  const b=[a[0]*.53+tip.x*.47+.16*Math.sin(j),a[1]*.63+tip.y*.37,a[2]*.63+tip.z*.37];
   const end=[tip.x,tip.y,tip.z];
-  d.pipe([a,b,[x+dx*.9,tip.y-.65,z+dz*.71],end],.064,0x5c4935,'wood',5,5);
+  oliveWood(d,[a,b,[tip.x-.11*Math.cos(j),tip.y-.31,tip.z-.15*Math.sin(j)],end],.096,.021,j,7,6);
   for(const s of sides){
     const vx=tip.x+.72*Math.sin(j*2.44)*s, vz=tip.z+.72*Math.cos(j*2.44)*s;
-    // Each terminal forks toward the bright outer edge of its crown.
-    const joint=[b[0]*.4+vx*.6,tip.y-.59,b[2]*.4+vz*.6];
-    d.rod(b,joint,.051,0x765236,'wood',5,.032);
-    d.rod(joint,[vx,tip.y-.15,vz],.032,0x795131,'wood',5,.011);
-    if(j%3===0) runner(d,vx,tip.y-.15,vz,.563*s,.536+.26*Math.cos(j),.45,.092);
+    const joint=[b[0]*.4+vx*.6,tip.y-.49,b[2]*.4+vz*.6];
+    d.rod(b,joint,.044,0x765236,'wood',5,.028);
+    d.rod(joint,[vx,tip.y-.15,vz],.028,0x795131,'wood',5,.011);
+  }
+}
+
+// A split rail is pinned to each upright. Chamfered edges catch light
+// above the rows, with checks along the grain on both exposed faces.
+export function trellis(d,x,z,n,height) {
+  for(const s of sides) {
+    const end=x+s*(n/2-.17);
+    d.box(end,(height+.66)/2,z,.156,height-.62,.162,0x846340,'wood',.012);
+    const y=height-.42+s*.36, len=n+.28;
+    // Project the same wood scan lengthwise. A pine rail cut across
+    // the grain would show vertical fibres all along its front face.
+    const rail=new RoundedBoxGeometry(len,.114,.188,1,.011);
+    const {position,normal,uv}=rail.attributes;
+    for(let i=0;i<position.count;i++){
+      const top=Math.abs(normal.getY(i))>.7, end=Math.abs(normal.getX(i))>.7;
+      const across=top?position.getZ(i):position.getY(i);
+      const along=end?position.getZ(i):position.getX(i);
+      uv.setXY(i,across/.37+s*z,along/1.82+x);
+    }
+    d.level.mesh('wood',rail.translate(x,y,z),{cast:false});
+    for(const side of sides) {
+      const face=z+side*.094;
+      for(const t of sides){
+        const pin=x+t*(n/2-.17);
+        d.bolt(pin,y,face,.023,0x49301f,0,0,side);
+        d.bolt(pin,y,face+.014*side,.012,0xba8458,0,0,side);
+      }
+      // Tapered patches follow the long grain, with pale edge wear.
+      const checks=[], tints=[];
+      for(let i=0;i<n*7;i++){
+        const a=i*3.47+x+z*s, k=.063+.045*Math.cos(a*1.19);
+        const ox=x+(i+.5)/7-n*.5, oy=y+(i%3?.036*Math.sin(a):.044);
+        const tint=new THREE.Color(i%3?0x452e1a:0xbf9f76);
+        const depth=face+side*.0008;
+        checks.push(ox+k*side,oy,depth,ox,oy+.0027,depth,ox-k*side,oy+.002*Math.sin(7*a),depth);
+        for(let j=0;j<3;j++)tints.push(tint.r,tint.g,tint.b);
+      }
+      const wear=new THREE.BufferGeometry();
+      wear.setAttribute('position',new THREE.Float32BufferAttribute(checks,3));
+      wear.setAttribute('color',new THREE.Float32BufferAttribute(tints,3));
+      d.add(wear,0xffffff,'wood');
+    }
   }
 }
 
 export function cane(d,x,z,height,s,h) {
-  // The curling tendril and the fruit stem meet beneath the top rail.
-  const curl=[];
-  for(let j=0;j<13;j++){
-    const a=j*.91;
-    curl.push([x+.13+.088*Math.sin(a),height-.028*j,z+s*(.076+.026*j+.063*Math.cos(a))]);
-  }
-  d.pipe(curl,.0065,0x705d24,'wood',4,14);
-  d.pipe([[x+.14,height,z],[x+.022,height-.216,z+.397*s],[x,h,z+.42*s]],.016,0x55431e,'wood',5,5);
-}
-
-// Each cypress carries a variable set of bent sprays rather than a smooth
-// cone. No transparent sorting or per-needle meshes on the horizon.
-export function cypressTips(d,x,z,h,y) {
-  const p=[], colors=[];
-  const seed=x*31+z*3;
-  for(let j=0;j<110;j++){
-    const a=j*2.4+seed,t=.08+.85*j/110, r=h*(.142-.087*t)*(.9+.16*Math.sin(j*4+seed));
-    const vx=Math.cos(a),vz=Math.sin(a);
-    const xx=x+r*vx,zz=z+r*vz,yy=y+t*h;
-    const tint=new THREE.Color([0x4c6125,0x657533,0x334f24,0x466126][j%4]).multiplyScalar(.67+.44*t);
-    const w=.19*r;
-    for(const side of sides){
-      p.push(x+.5*r*vx,yy,z+.5*r*vz,xx-w*side*vz,yy+.044*h,zz+w*side*vx,xx+.18*vx,yy+.097*h,zz+.18*vz);
-      for(const m of [.35,.78,1.3])colors.push(tint.r*m,tint.g*m,tint.b*m);
+  const a=Math.sin(x*7+z*.9), joint=[x+.16,height-.15,z];
+  if(s<0) {
+    const trunk=[[x,.64,z],[x+.085*a,.93,z+.046],[x+.13,height-.63,z-.044*a],
+      [x+.08,height-.31,z+.036],joint,[x+.21,height-.06,z]];
+    // Cut shallow, twisting furrows directly into the stock.
+    const bark=d.pipe(trunk,.061,0x855d39,'wood',9,8);
+    const {position,normal,uv}=bark.attributes;
+    for(let i=0;i<position.count;i++) {
+      const ridge=.011*Math.cos(6*pi*uv.getY(i)+4*uv.getX(i)+a);
+      position.setXYZ(i,position.getX(i)+normal.getX(i)*ridge,
+        position.getY(i)+normal.getY(i)*ridge,position.getZ(i)+normal.getZ(i)*ridge);
     }
+    bark.computeVertexNormals();
   }
-  const g=new THREE.BufferGeometry();
-  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
-  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-  d.add(g,0xffffff,'leaf');
+  const elbow=[x+.11*a,height-.13,z+s*.294];
+  const fork=[x+.08,height-.195+.032*a,z+s*.448];
+  const peduncle=[x+.047,h+.02,z+s*.476];
+  d.rod(joint,elbow,.023,0x765131,'wood',5,.017);
+  d.rod(elbow,fork,.018,0x805636,'wood',5,.014);
+  const bud=[x+.22*s,height-.13+.11*a,z+.51*s];
+  d.rod(fork,bud,.014,0x926f3e,'wood',5,.008);
+  d.rod(bud,[x+s*.32,height+.026+.12*a,z+.46*s],.008,0xa6833a,'wood',4,.002);
+  d.pipe([fork,[x+.043-.034*a,(h+fork[1])*.5,z+s*.452],peduncle],.0095,0xa98c3d,'wood',4,3);
+  d.rod(elbow,[x+.29*s,height+.106,z+s*.31],.014,0x8f7036,'wood',4,.003);
+  // A thin, tapering coil starts at the live spur, clear of the fruit.
+  const curl=[elbow];
+  for(let j=0;j<11;j++){
+    const angle=j*1.06+a, radius=.047-.003*j;
+    curl.push([elbow[0]-.033*s*j+radius*Math.sin(angle),
+      elbow[1]-.014*j+radius*Math.cos(angle),elbow[2]+.018*j*s]);
+  }
+  d.pipe(curl,.0033,0xae933e,'leaf',3,10);
 }
 
 export function frame(d,x,y,z,rot) {
@@ -270,25 +356,6 @@ export function cellar(d) {
   }
   d.box(0,8.711,-17.531,11.46,.192,.301,0x503727,'wood');
   for(let i=-8;i<=8;i++)d.box(i*.672,8.45,-17.711,.18,.44,.648,0x78452b,'wood',0,0,-.32);
-}
-
-// An irregular flare buries the cylinder foot beneath the soil. Narrow
-// vertical ribs follow the leaning trunk up to the main branch union.
-export function rootstock(d,x,z) {
-  const g=new THREE.CylinderGeometry(1,1,1,21,7,true);
-  const p=g.attributes.position;
-  for(let i=0;i<p.count;i++) {
-    const t=p.getY(i)+.5, a=Math.atan2(p.getZ(i),p.getX(i));
-    const ridge=(1+Math.sin(a*7+2*t+z))*.5;
-    const r=.258-.117*t+(.247*Math.exp(-8*t)+.061)*ridge+Math.max(0,t-.73)*.423;
-    p.setXYZ(i,x+.166*t+Math.cos(a)*r,.835+t*1.564,z+Math.sin(a)*r);
-  }
-  g.computeVertexNormals();
-  d.add(g,0x614831,'wood');
-  for(let i=0;i<6;i++){
-    const a=i*pi/3+x, u=Math.cos(a), w=Math.sin(a);
-    d.rod([x+.11*u,1.051,z+.11*w],[x+.67*u,.82,z+.67*w],.126,0x57442f,'wood',6,.024);
-  }
 }
 
 export function flowerBox(d,x,y,z,rot) {

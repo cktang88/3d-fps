@@ -4,9 +4,11 @@ import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer } from '../DetailLayer.js';
 import { windMaterial } from './GardenWind.js';
+import { patina } from './OrchardPatina.js';
+import { masonry } from './OrchardMasonry.js';
 import {
-  archTrim, cane, cellar, cypressTips, drainage, flowerBox, frame, galleryFloor,
-  oliveBranches, press, rootstock, runner, tasting, turret, understory, valley,
+  archTrim, cane, cellar, drainage, flowerBox, frame, galleryFloor,
+  oliveBranches, press, rootstock, runner, tasting, trellis, turret, understory, valley,
 } from './OrchardDetail.js';
 
 const v = (x,y,z) => new THREE.Vector3(x,y,z);
@@ -43,7 +45,9 @@ function flagWind(l, material) {
 
 // Layer leafy cutouts in the trellises and olive trees. A single local
 // atlas avoids a mesh per leaf and keeps the branches visible at arm's length.
-function foliage(l, rand) {
+function fallbackBranches() {
+  let seed=153;
+  const rand=()=>(seed=seed*16807%2147483647)/2147483647;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1024;
   const c = canvas.getContext('2d');
@@ -98,11 +102,28 @@ function foliage(l, rand) {
   }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy=4;
-  const leaves = new THREE.MeshStandardMaterial({map,side:THREE.DoubleSide,alphaTest:0.39,roughness:0.9});
+  return map;
+}
+
+// The four quadrants hold two grape shoots, olive and cypress. Keep the
+// branch mesh identical in offline visibility bakes and in the browser.
+function foliage(l, detail) {
+  const map = l.branchAtlas || fallbackBranches();
+  const leaves = new THREE.MeshStandardMaterial({
+    map, side:THREE.DoubleSide, alphaTest:.36, roughness:.83,
+  });
   leaves.name = 'vineCanopy';
+  // Small leaves transmit sunlight even with the waxy front facing away.
+  // Use shadowed incident light so the underside still responds to clouds,
+  // masonry and other sprays. Vary chlorophyll between adjacent shoots.
+  leaves.onBeforeCompile = shader => {
+    const lights = THREE.ShaderChunk.lights_fragment_begin.replace(/RE_Direct\( directLight,/g,
+      `reflectedLight.directDiffuse += material.diffuseColor * directLight.color * RECIPROCAL_PI
+        * vec3(.86,.93,.55) * (.12 + .61 * max(0.,-dot(geometryNormal,directLight.direction)));
+       RE_Direct( directLight,`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>',lights);
+  };
   windMaterial(l,leaves,'vineCanopy',`
-    // The middle of each atlas cell sits on the branch. Give the outer
-    // blades a quicker flutter on top of the wind crossing the whole row.
     vec2 edge = 2.*fract(uv*2.) - 1.;
     float flex = smoothstep(.3,3.8,position.y)*.6 + .4*dot(edge,edge)*.5;
     float gust = sin(2.35*breezeTime - dot(position.xz,vec2(.94,.39)) + .42*position.y);
@@ -110,30 +131,46 @@ function foliage(l, rand) {
     bend.xz = wind*flex*(.028*gust + .009*flutter);
     bend.y = strength*flex*(.043*flutter + .018*gust);
   `);
-  return (x,y,z,w,h,i=0, angle=0) => {
-    for (let q=0;q<(i===3?2:3);q++){
-      // Keep the outer corners for the same baked silhouette. Offset the
-      // midrib on nearby clusters so leaves catch light from the sides.
-      const close=Math.abs(x)<28 && Math.abs(z)<22.95 && y<9;
-      const subdivide=close && i!==3;
-      const g = new THREE.PlaneGeometry(w,h,subdivide ? 3:1,subdivide ? 2:1);
-      const p=g.attributes.position;
-      const phase=x*11.17+y*3.39+z*9.19+q*.86;
-      if(subdivide) {
-        for(let j=0;j<p.count;j++) {
-          const u=p.getX(j)/w, t=p.getY(j)/h;
-          p.setZ(j,(1-4*u*u)*w*(.114+.096*Math.cos(phase+t*5+u*2)));
-        }
-        g.computeVertexNormals();
+  return (x,y,z,w,h,i=0, angle=0, cane=false) => {
+    const tree = i===2, spire = i===3;
+    const close = Math.abs(x)<28 && Math.abs(z)<22.95 && y<9;
+    const count = spire ? 8 : tree ? 7 : close ? Math.min(16,Math.ceil(4+w*h*4)) : 7;
+    const seed = x*11.17+y*3.39+z*9.19+angle;
+    for (let q=0;q<count;q++) {
+      // Whorls around the local cane. Grow outward from its centre,
+      // with off-axis tips, asymmetric curl and gaps between branches.
+      const a = q*2.39996+seed, r = Math.sqrt(q/count);
+      const u = Math.cos(a)*r, t = Math.sin(a)*r;
+      const phase = seed+q*5.71;
+      const size = .93+.17*Math.sin(phase);
+      const width = size*(tree ? .53*w : spire ? .66*w : Math.min(close? .83:1.98,w*.66));
+      const height = size*(tree ? .63*h : spire ? .72*h : Math.min(close? .89:1.96,h*.91));
+      const g = new THREE.PlaneGeometry(width,height, close?2:1, close?2:1);
+      const {position:p,uv}=g.attributes;
+      const tile = i<2 && Math.sin(a*3.43)>.5 ? 1-i : i;
+      for (let j=0;j<p.count;j++) {
+        const s=uv.getX(j), v=uv.getY(j);
+        p.setZ(j,width*(s*(1-s)*(.36+.28*Math.cos(phase+v*4)) + (v-.45)*(s-.48)*.46));
+        const tx = Math.sin(phase)>0 ? 1-s : s;
+        uv.setXY(j, (tile%2+.006+.988*tx)*.5, (1-Math.floor(tile/2)+.006+.988*v)*.5);
       }
-      const uv=g.attributes.uv;
-      for (let j=0;j<uv.count;j++) uv.setXY(j,(i%2+(Math.sin(phase)>0?1-uv.getX(j):uv.getX(j)))/2,(1-Math.floor(i/2)+uv.getY(j))/2);
-      // Vary the third card's slope with the local branch. Horizontal
-      // undersides read as straight shelves when seen from the path.
-      const tilt=close ? .24+.19*Math.sin(x*.37+z+y):1.24;
-      const twist = subdivide ? .82*Math.sin(phase) : 0;
-      g.rotateZ(twist*.5).rotateX(q===2?tilt:.1+twist*.38).rotateY(angle+q*P/2+(close && q===2 ? .72:0)+twist).translate(x,y,z);
-      l.mesh(leaves,g,{cast:q===0});
+      g.computeVertexNormals();
+      const spin = spire ? -.31*u : tree ? -1.45*u : -1.76*u + (q%3===1 ? P : .54*t);
+      const depth = Math.sin(phase*3.43)*(tree ? w*.24 : .17);
+      g.rotateZ(spin).rotateX(.14+.67*Math.cos(a*3.76))
+        .rotateY(spire ? a : 1.18*Math.sin(phase)+q%2*.6)
+        .translate(w*u*.39,h*t*.37,depth).rotateY(angle).translate(x,y,z);
+      if (cane && close) {
+        // Sample the folded surface at the base of the photographed stem.
+        // Connect that particular shoot to its rail even after mirroring.
+        const stem = tile===0 ? .40:.28;
+        const col = (Math.sin(phase)>0 ? 1-stem : stem)*2;
+        const k = 6 + Math.floor(col);
+        const end = v().fromBufferAttribute(p,k).lerp(v().fromBufferAttribute(p,k+1),col%1);
+        const start = v(x+(end.x-x)*.78,y,z);
+        if (start.distanceToSquared(end)>.001) detail.rod(start,end,.012,0x795532,'wood',5,.008);
+      }
+      l.mesh(leaves,g,{cast:q%3===0});
     }
   };
 }
@@ -228,13 +265,12 @@ export function build(l) {
   glass.name='shutter';
   const pane=new THREE.MeshStandardMaterial({color:0x354552,roughness:.225,metalness:.67});
   pane.name='mat';
-  let seed=153;
+  let seed=338390679; // Estate layout seed after the legacy canvas atlas.
   const rand = () => (seed=seed*16807%2147483647)/2147483647;
-  const leaf=foliage(l,rand), sign=plaques(l);
+  const leaf=foliage(l,detail), sign=plaques(l);
   const b=l.box.bind(l), c=l.cyl.bind(l);
   const edge=(m,x,y,z,w,h,d,r=0)=>b(m,x,y,z,w,h,d,{...trim,rot:r});
-  // The vineyard has 720 grapes alone. Weld the unit templates once,
-  // before projection replaces their seam UVs, then copy the indexed mesh.
+  // Weld the unit templates before projection replaces their seam UVs.
   const units = [0,1,2].map(i=>mergeVertices(new THREE.IcosahedronGeometry(1,i).deleteAttribute('uv')));
   const sphere=(mat,x,y,z,w,h=w,d=w,n=0)=>l.mesh(mat,units[n].clone().scale(w,h,d).translate(x,y,z),{worldUV:1,cast:false});
   const stone='chalk', slate='slate', wood='woodDark', metal='metalDark', green='ivy';
@@ -248,6 +284,7 @@ export function build(l) {
     l.mats.mats[name]=mat; l.mats.surfaceOf.set(mat,l.mats.surface(src));
     l.mats.applyUnify(mat,{wet:0.1,grime:0.27,sat:1,contact:0.71,streaks:0.23});
   }
+  masonry(l);
   flagWind(l,l.mats.get('burgundy'));
   flagWind(l,l.mats.get('brass'));
   function low(x,z,w,d,h,m='concreteDirty') {
@@ -264,9 +301,8 @@ export function build(l) {
     }
   }
   function cypress(x,z,h,base=0) {
-    cypressTips(detail,x,z,h,base);
     c(wood,v(x,base,z),v(x,base+h*0.65,z),0.15,7,{r2:0.07});
-    sphere(green,x,base+0.53*h,z,0.081*h,0.425*h,0.075*h,1);
+    sphere(green,x,base+0.53*h,z,0.061*h,0.395*h,0.06*h,1);
     for(let j=0;j<7;j++) {
       const w=(0.33-0.024*j)*h;
       leaf(x+0.17*Math.sin(j),base+(0.22+0.109*j)*h,z+0.12*Math.cos(2*j),w,w*1.37,3,j*0.85);
@@ -275,13 +311,11 @@ export function build(l) {
   function olive(x,z) {
     low(x,z,2.25,2.25,0.76);
     l.game.physics.addStaticBox(v(x+0.08,1.6,z),v(0.17,0.85,0.17),null,{surface:'wood'});
-    rootstock(detail,x,z);
-    c(wood,v(x,0.76,z),v(x+0.17,2.5,z),0.26,9,{r2:0.13});
+    const elbows=rootstock(detail,x,z);
     for(let j=0;j<10;j++) {
       const a=j*2.4, r=0.55+rand()*1.26;
       const p=v(x+Math.sin(a)*r,4.44-r*0.5+rand(),z+Math.cos(a)*r);
-      c(wood,v(x+0.13,1.92,z),p,0.11,6,{r2:0.036});
-      oliveBranches(detail,x,z,p,j);
+      oliveBranches(detail,elbows,p,j);
       leaf(p.x,p.y,p.z,2.67,1.92,2,a);
       for(const s of S)leaf(p.x+.64*s*Math.sin(j*2.44),p.y-.17,p.z+.64*s*Math.cos(j*2.44),1.74,1.32,2,a+s);
     }
@@ -318,74 +352,110 @@ export function build(l) {
     detail.rod([x,y+.353,z],[x,y+.403,z],.024,Math.cos(x*29)>0?0x701e2e:0xc69942,'metal');
     c('burgundy',v(x,y+.402,z),v(x,y+.455,z),.028,12,trim);
   }
-  // All bunches share one small skin atlas. Select ripeness for the
-  // whole shoot and a neighbouring tint for each individual berry.
-  const skins=new THREE.DataTexture(new Uint8Array([
-    53,31,56,255, 70,39,67,255, 88,45,79,255, 110,55,76,255,
-    100,68,83,255, 136,86,89,255, 137,146,63,255, 172,169,87,255
-  ]),1,8);
+  // A little of the powdery blue bloom rubs off the ripe skins. Project
+  // each berry onto a 32 px swatch, darkening the side against the stalk.
+  const pigment=[
+    [58,53,76],[72,61,83],[66,63,88],[94,71,83],
+    [65,59,79],[90,53,73],[83,72,94],[110,64,78],
+    [84,51,70],[113,62,68],[90,48,65],[134,75,77],
+    [144,149,70],[165,164,75],[128,145,64],[171,164,97],
+  ];
+  const skin=new Uint8ClampedArray(128*128*4);
+  for(let i=0;i<skin.length/4;i++){
+    const x=i%128,y=i>>7,u=x%32,v=y%32;
+    const tile=(x>>5)+4*(y>>5), rgb=pigment[tile];
+    const noise=Math.sin(i*31.713)*43758.545;
+    const grain=noise-Math.floor(noise);
+    const bloom=6+28*grain*grain+7*Math.cos(y*.32+2*Math.sin(.37*x))*Math.sin(.4*y-.29*x);
+    // Tiny brown blossom scars at different positions on the outer skins.
+    const scar=(u-16-6*Math.sin(tile*9))**2+(v-20-4*Math.cos(tile*7))**2;
+    const light=.56+.023*v-.001*(u-16)**2;
+    for(let k=0;k<3;k++)skin[4*i+k]=scar<1.4 ? 59-11*k :
+      rgb[k]*light+(1+.11*k)*bloom+(scar<3.5?28:0);
+    skin[4*i+3]=255;
+  }
+  const skins=new THREE.DataTexture(new Uint8Array(skin.buffer),128,128);
   skins.colorSpace=THREE.SRGBColorSpace;
+  skins.minFilter=THREE.LinearMipmapLinearFilter;
+  skins.magFilter=THREE.LinearFilter;
+  skins.generateMipmaps=true;
   skins.needsUpdate=true;
   const fruit=l.mats.get('berry');
   fruit.color.setHex(0xffffff);
   fruit.map=skins;
-  fruit.roughness=.59;
-  fruit.normalScale.set(.078,.078);
+  fruit.roughness=.34;
+  fruit.normalMap=fruit.roughnessMap=null;
+  const grape=mergeVertices(new THREE.OctahedronGeometry(1,1).deleteAttribute('uv'));
+  function cluster(x,h,z,s,phase) {
+    // Stagger the shoulders and trail off to a single fruit. This uses
+    // local phase offsets so it never advances the map's placement RNG.
+    const lean=Math.sin(phase), size=.91+.14*lean;
+    const variety=Math.cos(phase)>.91 ? 3 : Math.floor(1.49+1.47*Math.cos(phase*2.7));
+    const pos=[],normals=[],uv=[],indices=[],core=[],stems=[],petioles=[];
+    const unit=grape.attributes.position, faces=grape.index.array;
+    let angle=phase;
+    const tiers=[[7,.064],[11,.098],[11,.092],[9,.081],[8,.067],[6,.051],[4,.033],[1,0]];
+    for(let j=0;j<tiers.length;j++) {
+      const t=j/(tiers.length-1), [count,spread]=tiers[j];
+      const ax=x+.047+lean*t*.061, ay=h-t*(.317+.056*Math.cos(phase)), az=z+s*(.476+.014*t);
+      const ring=spread*size;
+      core.push([ax,ay+.02,az]);
+      // The spokes share their two attachment points on the central stalk.
+      const root=stems.length/3;
+      if(ring)stems.push(ax,ay+.016,az,ax,ay+.024,az);
+      for(let k=0;k<count;k++) {
+        angle+=2*P/count;
+        const a=angle+.07*Math.sin(17*angle+j), dx=Math.cos(a), dz=Math.sin(a);
+        const r=ring*(1+.128*Math.cos(3*a+phase+t*3)+.066*Math.sin(a*7-j));
+        const bx=ax+r*dx, by=ay+.014*Math.cos(a*4.7+j), bz=az+r*dz;
+        const radius=(.0308+.004*Math.sin(a*6.37+j)+.003*lean)*(1-.12*t*t);
+        if(ring) {
+          const tip=stems.length/3;
+          stems.push(bx,by,bz);
+          petioles.push(root,root+1,tip);
+        }
+        // Keep the whole bunch in a single indexed part. A different
+        // longitude faces out on every grape to break up the silhouette.
+        const tile=variety*4+Math.floor(2+1.99*Math.sin(7.35*a+j));
+        const pitch=angle*1.43, pitchSin=Math.sin(pitch), pitchCos=Math.cos(pitch);
+        const base=pos.length/3;
+        for(let i=0;i<unit.count;i++){
+          const rx=unit.getX(i)*pitchCos-unit.getY(i)*pitchSin, rz=unit.getZ(i);
+          const ny=unit.getX(i)*pitchSin+unit.getY(i)*pitchCos;
+          const nx=rx*dx-rz*dz, nz=rz*dx+rx*dz;
+          pos.push(bx+radius*nx,by+radius*ny*1.075,bz+radius*nz);
+          normals.push(nx,ny,nz);
+          uv.push(((tile%4)+.5+.39*unit.getZ(i))/4, ((tile>>2)+.5+.31*ny+.23*rx)/4);
+        }
+        for(const f of faces) indices.push(base+f);
+      }
+      angle+=2.4;
+    }
+    const bunch=new THREE.BufferGeometry();
+    bunch.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    bunch.setAttribute('normal',new THREE.Int16BufferAttribute(normals.map(n=>Math.round(n*32767)),3,true));
+    bunch.setAttribute('uv',new THREE.Uint16BufferAttribute(uv.map(t=>Math.round(t*65535)),2,true));
+    bunch.setIndex(indices);
+    l.mesh('berry',bunch,{cast:false});
+    const stem=new THREE.BufferGeometry();
+    stem.setAttribute('position',new THREE.Float32BufferAttribute(stems,3));
+    stem.setIndex(petioles);
+    detail.add(stem,0xa4883e,'leaf');
+    detail.pipe(core,.0065,0x886f2d,'leaf',3,6);
+  }
   function vine(x,z,n,height=2.24) {
     low(x,z,n,1.02,0.65);
     understory(detail,x,z,n);
-    for(const s of S) {
-      edge(wood,x+s*(n/2-0.17),height/2,z,0.17,height,0.17);
-      edge('wood',x,height-0.42+s*0.36,z,n+0.28,0.088,0.12);
-    }
+    trellis(detail,x,z,n,height);
     for(let j=0;j<n;j++){
       const xx=x-n/2+j+0.5;
-      c(wood,v(xx,0.61,z),v(xx+0.26,height-0.12,z),0.046,5);
       const sway=Math.sin(xx*9.1+z*1.1);
-      leaf(xx,height-.14+.16*sway,z,1.86+.34*sway,1.05-.21*sway,j%2,.2+.43*sway);
-      leaf(xx,0.98,z,1.54,0.84,0,0.5);
+      leaf(xx,height-.10+.16*sway,z,1.86+.34*sway,.94-.21*sway,j%2,.2+.43*sway,true);
+      leaf(xx,0.94,z,1.54,0.65,0,0.5,true);
       for (const s of S) {
-        runner(detail,xx+.17,height-.116,z,.39*s,.114+.21*Math.cos(xx*5),.49*s,.135);
         const h=height-0.39-rand()*0.2;
         cane(detail,xx,z,height,s,h);
-        const seed=xx*4.51+z*3.04+s*1.25;
-        const lean=Math.sin(seed), ramp=Math.cos(seed);
-        const pigment=ramp>.74 ? 6 : 1+Math.round(1.53*(1+ramp));
-        const count=13+Math.round(2*lean);
-        // The core follows the lean of the bunch. Give each berry its
-        // own petiole even where the adjacent skins do not touch.
-        const core=[[xx,h+.004,z+.414*s]], stems=[], faces=[];
-        for(let k=0;k<count;k++) {
-          const t=k/(count-1);
-          const r=.091*(1-t*t), a=k*2.4+seed;
-          const radius=.052+.007*(Math.sin(k*7.636+seed)+lean);
-          const ax=xx+.02+lean*t*t*.084+.035*t, az=z+s*(.44+t*.028);
-          const bx=ax+r*Math.cos(a), by=h-t*(.276+.046*ramp), bz=az+r*Math.sin(a);
-          const ay=by+.023;
-          core.push([ax,ay,az]);
-          if(r>radius*.68) {
-            const u=.006*Math.sin(a), w=.006*Math.cos(a), i=stems.length/3;
-            stems.push(ax-u,ay,az+w, ax+u,ay,az-w, bx,by,bz,
-              ax,ay-.006,az, ax,ay+.006,az, bx,by,bz);
-            faces.push(i,i+1,i+2, i+3,i+4,i+5);
-          }
-          // The pale skin catches the sky along its entire outline.
-          // Give these berries a finer silhouette while sharing the batch.
-          const g=units[pigment===6 ? 2 : 1].clone().scale(radius,1.09*radius,radius).translate(bx,by,bz);
-          const row=pigment+(Math.sin(5*k+seed)>.12?1:0);
-          const uv=new Float32Array(2*g.attributes.position.count);
-          for(let m=0;m<uv.length;m+=2){
-            uv[m]=g.attributes.position.getX(m/2);
-            uv[m+1]=(row+.5+g.attributes.position.getY(m/2)-by)/8;
-          }
-          g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
-          l.mesh('berry',g,{cast:false});
-        }
-        const stem=new THREE.BufferGeometry();
-        stem.setAttribute('position',new THREE.Float32BufferAttribute(stems,3));
-        stem.setIndex(faces);
-        detail.add(stem,0x67592c,'leaf');
-        detail.pipe(core,.009,0x594522,'leaf',3,5);
+        cluster(xx,h,z,s,xx*4.51+z*3.04+s*1.25);
       }
     }
   }
@@ -638,6 +708,7 @@ export function build(l) {
   cellar(detail);
   galleryFloor(detail);
   valley(detail);
+  patina(l,detail,leaf);
   detail.finish();
   l.patrolPoints.push(v(0,0,0),v(0,0,15),v(0,3,-13));
 }

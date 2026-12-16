@@ -582,6 +582,7 @@ export class Level {
 
   // ---------------------------------------------------------------- props
   async loadProps(assets) {
+    const branches = this.mapId === 'orchard' ? assets.texture('textures/Orchard/branches.webp',true,false) : null;
     const enamel = this.mapId === 'tideway' ? assets.texture('textures/BlueMetalPlate/packed.webp', false) : null;
     this.props = {};
     await Promise.all(Object.entries(PROPS).map(async ([k, [path, o = {}]]) => {
@@ -622,6 +623,7 @@ export class Level {
       this.propInst[k] = [];
     }));
     this.enamelScan = await enamel;
+    this.branchAtlas = await branches;
     // Aliases share geometry + materials (no second download) but get their own batch/flags.
     for (const [k, [, o = {}]] of Object.entries(PROPS)) {
       const src = o.alias && this.props[o.alias];
