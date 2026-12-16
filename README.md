@@ -181,6 +181,7 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   penetration through wood / plaster / thin metal, tracers, near-miss whiz and suppression.
 - **Effects**: muzzle flashes with dynamic light, surface-specific impacts (sparks, dust, chips, blood), bullet-hole
   decals with normal maps, physical brass, explosions and smoke (Unity Labs flipbooks).
+- **Squad voices** follow nearby speakers in team modes. Hits, sightings, objective changes and encouragement share one 19–30 second cooldown. Toggle them in Settings → Audio. [Hear the stereo comparison](docs/spatial.mp3) or [review the measurements](docs/SPATIAL_REVIEW.md).
 - **Bots** turn toward nearby shots, close passes, footsteps and downed teammates. Walls muffle sound.
   A bot can check the last area a teammate saw, but needs its own visual contact to track a player.
   In team modes, bots can [split an investigation, take a side route or check behind a teammate](docs/maps/teamwork.md).
@@ -295,6 +296,8 @@ contract), [`QA_REPORT`](docs/QA_REPORT.md), [`RECOIL_RESEARCH`](docs/RECOIL_RES
 and [`ASSET_SOURCES`](docs/ASSET_SOURCES.md) (historical research).
 
 ## Credits & licences
+
+[Squad recordings and edits](docs/VOICE_SOURCES.md) include [Radio Soldier](https://freesound.org/people/SoundBiterSFX/sounds/730464/) by VoiceBosch (SoundBiter) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and CC0 recordings from Kenney, Jeffrey M. Smith and Engie201. Lines are excerpted and levelled.
 
 Code is original except where noted:
 

@@ -16,6 +16,7 @@ import { Pvs } from '../render/Pvs.js';
 import { AdaptiveQuality } from '../render/Adaptive.js';
 import { Physics, G } from '../core/Physics.js';
 import { Input } from '../core/Input.js';
+import { SquadCalls } from './SquadCalls.js';
 import { Audio } from '../core/Audio.js';
 import { Assets } from '../core/Assets.js';
 import { Materials } from '../world/Materials.js';
@@ -86,6 +87,7 @@ export class Game {
     this.perf.mark('renderer');
     this.input = new Input(this.canvas);
     this.audio = new Audio(s.volume);
+    this.squadCalls = new SquadCalls(this);
     this.physics = await Physics.create();
     this.audio.lineOfSight = (from, to) => this.physics.lineOfSight(from, to);
     this.perf.mark('physics');
@@ -569,6 +571,7 @@ export class Game {
         this.perf?.timing.newMatch();
         this.match.state = 'live';
         this.started = true;
+        this.squadCalls?.start();
       };
       if (!uploads) return activate();
       this.match.state = 'preparing';
@@ -981,6 +984,7 @@ export class Game {
       const r = this.renderer;
       if (!this._pausedFrame) {
         this.audio.pausePendingActions?.();
+        this.squadCalls?.stop();
         this.hud.update(0);
         this.audio.setMuffle(0.75, 0);
         this.adaptive?.update(false);
@@ -1196,6 +1200,7 @@ export class Game {
       // Refresh the ring and HUD after movement and eliminations. Match.update already credited this tick.
       if (this.mode.control && this.match.state === 'live') this.match.updateControl(0);
       this.audio.updatePendingActions?.();
+      this.squadCalls?.update();
       this.uavTime = Math.max(0, this.uavTime - dt);
     }
     this.physics.step(dt);

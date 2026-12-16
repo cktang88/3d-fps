@@ -12,7 +12,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 export const DEFAULT_SETTINGS = {
   timeOfDay: 'random', weather: 'random',
   sensitivity: 3.2, adsSensMult: 1.0, invertY: false, fov: 100, viewmodelFov: 52, quality: 2, renderScale: 1,
-  volume: 0.8, fpsCounter: true, dynamicRes: true, crosshairColor: '#ffffff', holdCrouch: false, toggleAds: false, reduceMotion: false,
+  volume: 0.8, squadCalls: true, fpsCounter: true, dynamicRes: true, crosshairColor: '#ffffff', holdCrouch: false, toggleAds: false, reduceMotion: false,
   botDifficulty: 'regular', botCount: 6, godMode: false,
   qualityAuto: true, // perf: first boot picks Medium on weak GPUs (Renderer.autoQuality); false once the player picks
   // Render: FSR 1 upscaling ('off' | 'quality' | 'balanced' | 'performance' | 'dynamic'), picked by GPU tier until the
@@ -49,7 +49,7 @@ export function loadSettings() {
       if (typeof merged.botDifficulty !== 'string' || !Object.hasOwn(DIFFICULTY, merged.botDifficulty)) {
         merged.botDifficulty = DEFAULT_SETTINGS.botDifficulty;
       }
-      for (const key of ['invertY', 'toggleAds', 'holdCrouch']) {
+      for (const key of ['invertY', 'toggleAds', 'holdCrouch', 'squadCalls']) {
         if (typeof merged[key] !== 'boolean') merged[key] = DEFAULT_SETTINGS[key];
       }
       if (!['random','clear','mist','rain'].includes(merged.weather)) merged.weather = 'random';
@@ -445,6 +445,7 @@ export class Menu {
       ${c('Bot motion capture', '100STYLE (Mason, Starke, Komura) — CC BY 4.0 · Quaternius UAL 1 & 2 — CC0')}
       ${c('Gunshots & foley', 'The Free Firearm Sound Library — CC0')}
       ${c('Impacts, footsteps, UI & explosion sounds', 'Kenney (Impact, Interface, Sci-Fi Sounds) — CC0')}
+      ${c('Squad voices', 'Radio Soldier excerpts by VoiceBosch (SoundBiter), edited and levelled — CC BY 4.0 · Kenney, Jeffrey M. Smith and Engie201 — CC0')}
       ${c('Textures, props, HDRI, decals', 'ambientCG & Poly Haven — CC0')}
       ${c('Upscaling', 'AMD FidelityFX FSR 1 (EASU/RCAS) — MIT')}
       ${c('Fonts', 'Rajdhani, Barlow Condensed — SIL OFL')}
@@ -488,7 +489,7 @@ export class Menu {
       </template>
       <label>Crosshair colour</label><div class="swatches">${['#ffffff', '#7dff6a', '#3fe0ff', '#ffd23f', '#ff4df0'].map((c) => `<button class="${s.crosshairColor === c ? 'on' : ''}" data-color="${c}" style="--c:${c}"></button>`).join('')}</div><span></span>
     </div></div>
-    <div class="card"><h3>Audio</h3><div class="opts">${range('volume', 'Master volume', 0, 1, 0.01, (v) => Math.round(v * 100))}</div></div>
+    <div class="card"><h3>Audio</h3><div class="opts">${range('volume', 'Master volume', 0, 1, 0.01, (v) => Math.round(v * 100))}${check('squadCalls', 'Squad voices')}</div></div>
     <div class="card"><h3>Match</h3><div class="opts">
       ${sel('botDifficulty', 'Bot difficulty', Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label]))}
       ${range('botCount', 'Team size', 1, 8, 1)}

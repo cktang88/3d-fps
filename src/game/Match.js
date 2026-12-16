@@ -250,6 +250,7 @@ export class Match {
     // Never show a cancelled roster on the next menu redraw.
     if (this.state === 'preparing') this._clearRoster();
     this.game.audio?.cancelPendingActions?.();
+    this.game.squadCalls?.stop();
     this.gallery?.setActive(false);
     this.game.mode.range = null;
     this.state = 'idle';
@@ -414,6 +415,7 @@ export class Match {
     if (this.state !== 'live') return;
     this.state = 'ended';
     this.game.audio?.cancelPendingActions?.();
+    this.game.squadCalls?.stop();
     if (this.controlRing) this.controlRing.visible = false;
     const g = this.game, mode = g.mode;
     let won;
