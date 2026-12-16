@@ -27,6 +27,14 @@ Compare [Q/E leaning around cover](docs/FP_FRAMING.md#leaning-around-cover),
 
 ## Maps
 
+Choose **Explore**, pick any of the six maps and click **Explore** to walk around solo.
+If you're switching locations, click **Load map** first. The new page keeps Explore selected.
+The [live minimap and compass](docs/screenshots/explore.webp) track your movement.
+Hold **M** for the full route map, press **F** to return to the entrance, or press **Esc**
+to [switch maps or resume](docs/screenshots/explore-pause.webp).
+You can sprint, jump, crouch, go prone, lean and vault without taking fall damage.
+There are no weapons, bots, objectives or time limits, and your career stats stay unchanged.
+
 Choose **Team Deathmatch**, **Free-for-All**, **Control** or **[Rotating Control](docs/maps/rotation.md)**.
 [Pick one of six maps](docs/maps/wear/round-picker.webp) before the round or rematch.
 For the current location, click **Start round**. For another location, click **Load map**.
@@ -252,7 +260,7 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
 | I | Inspect the current model or end inspection. You can also choose **Inspect weapon** from the pause menu to resume and inspect. |
 | L | Toggle laser (with the Tac Laser fitted) |
 | M | Current map and objective status (hold) |
-| F | Reset the shooting range and return to the start |
+| F | Return to the entrance in Explore or reset the shooting range |
 | Tab | Scoreboard or range stats (hold) |
 | Esc | Pause menu |
 | T | Gunsmith (while dead) |
