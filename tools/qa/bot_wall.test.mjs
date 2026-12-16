@@ -13,7 +13,7 @@ const v = (...args) => new Vector3(...args);
 const tpl = await characterTemplate();
 tpl.gunModels = { src: {} };
 
-async function actor(t, id, team = 1, yaw = 0, height = 3) {
+async function actor(t, id, team = 1, yaw = 0, height = 3, left = -8) {
   const stats = WEAPONS[id], { model } = stats;
   if (!tpl.gunModels.src[model]) {
     const bytes = await readFile(new URL('../../public/assets/models/fp/' + model + '.glb', import.meta.url));
@@ -24,9 +24,9 @@ async function actor(t, id, team = 1, yaw = 0, height = 3) {
   const physics = await Physics.create();
   t.after(() => physics.world.free());
   const q = new Quaternion().setFromAxisAngle(v(0, 1, 0), yaw);
-  const normal = v(0, 0, 1).applyQuaternion(q);
+  const normal = v(0, 0, 1).applyQuaternion(q), along = v(1, 0, 0).applyQuaternion(q);
   physics.addStaticBox(v(0, -0.2, 0), v(8, 0.2, 8));
-  physics.addStaticBox(v(0, height / 2, -0.025).applyQuaternion(q), v(8, height / 2, 0.025), q);
+  physics.addStaticBox(v(left + 8, height / 2, -0.025).applyQuaternion(q), v(8, height / 2, 0.025), q);
   physics.step(1 / 60);
   const bot = {
     game: { physics }, weapon: { id, stats, state: 'idle', stateTime: 0, stateDur: 1 },
@@ -54,7 +54,7 @@ async function actor(t, id, team = 1, yaw = 0, height = 3) {
         const points = o.geometry.attributes.position;
         for (let j = 0; j < points.count; j++) {
           vertex.fromBufferAttribute(points, j).applyMatrix4(o.matrixWorld);
-          if (vertex.y <= height) clearance = Math.min(clearance, normal.dot(vertex));
+          if (vertex.y <= height && vertex.dot(along) >= left) clearance = Math.min(clearance, normal.dot(vertex));
           floor = Math.min(floor, vertex.y);
         }
       });
@@ -109,10 +109,10 @@ test('cover below the prop stays clear until the actor ducks', async t => {
   bot.position.z = 0.35;
   run(36);
   assert.equal(ch.wallLower, 0);
-  run(42, i => bot.crouch = Math.min(1, i / 15));
+  assert(run(42, i => bot.crouch = Math.min(1, i / 15)) < 0.15);
   assert(ch.wallBlocked && ch.wallLower > 0.8);
   checkHands(ch);
-  run(52, i => bot.crouch = Math.max(0, 1 - i / 15));
+  assert(run(52, i => bot.crouch = Math.max(0, 1 - i / 15)) < 0.15);
   assert.equal(ch.wallLower, 0);
 });
 
@@ -138,4 +138,18 @@ test('low-rate holds, reveal, quick reversals and spawn reuse', async t => {
   ch.onSpawn(bot);
   run(1);
   assert(!ch.wallBlocked && !ch.wallLower);
+});
+
+test('stepping across a jamb anticipates contact, including through a throw', async t => {
+  const { ch, bot, run } = await actor(t, 'm4', 1, 0, 3, 0);
+  bot.position.set(-0.68, 0, 0.35);
+  run(36);
+  bot.velocity.x = 2;
+  assert(run(30, () => bot.position.x += 2 / 60) < 0.18);
+  bot.velocity.x = 0;
+  run(30);
+  checkHands(ch);
+  ch.onThrow();
+  run(72);
+  assert(ch.wallBlocked);
 });

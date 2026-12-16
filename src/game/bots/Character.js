@@ -1942,7 +1942,7 @@ export class Character {
         }
       }
     }
-    this.wallPose?.apply(bot.game?.physics?.world, root, b.rArm, wrap, _v1, _q1, aimYaw, dt);
+    this.wallPose?.apply(bot, root, b.rArm, wrap, _v1, _q1, dt);
     // A throw frees the left hand. Keep the other hand attached if its
     // captured offset had to move to clear a nearby surface.
     const rightW = Math.min(1, ikW + this.wallLower * 2);
@@ -2017,7 +2017,6 @@ export class Character {
     const knuckles = wpos(mid, _v2).sub(wpos(hand, _v3));
     const line = wpos(fore, _v3).sub(palm).normalize().negate();
     const excess = knuckles.angleTo(line) - 31 * DEG;
-
     const axis = _v4.crossVectors(knuckles, line).normalize();
     _q2.setFromAxisAngle(axis, Math.max(0, excess) * weight);
     wquat(hand, _q3).premultiply(_q2);
