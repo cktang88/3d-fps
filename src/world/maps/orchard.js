@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer } from '../DetailLayer.js';
+import { windMaterial } from './GardenWind.js';
 import {
   archTrim, cane, cellar, cypressTips, drainage, flowerBox, frame, galleryFloor,
   oliveBranches, press, rootstock, runner, tasting, turret, understory, valley,
@@ -11,6 +12,34 @@ import {
 const v = (x,y,z) => new THREE.Vector3(x,y,z);
 const S = [-1,1], P = Math.PI;
 const trim = { nav:false, map:false, collide:false, cast:false };
+
+// The four flags have three finishes. Give the cloth, borders and lettering
+// matching columns so they bend together without the print cutting through.
+const towers = [[13,-5.4,8.4],[8,-20.4,13.6]];
+const flagWidth = 1.61, flagRise = 6.13, flagColumns = 14;
+function flagWind(l, material) {
+  windMaterial(l,material,'estateFlags',`
+    float pole = 0.;
+    ${towers.map(([x,z,h])=>`
+      if (abs(position.y - ${h+flagRise}) < .47 && abs(position.z - (${z})) < .05)
+        pole = sign(position.x) * ${x}.;
+    `).join('')}
+    if (pole != 0.) {
+      float u = clamp((position.x - pole - .005) / ${flagWidth}, 0., 1.);
+      float phase = 6.4*u - 5.8*breezeTime + pole;
+      float flutter = sin(phase) + .23*sin(phase*2.1);
+      float yaw = atan(wind.y,wind.x) + .14*sin(breezeTime*2.3-pole);
+      vec2 along = vec2(cos(yaw),sin(yaw)), across = vec2(-along.y,along.x);
+      // Droop in the lulls. A raised ripple travels away from the mast.
+      float reach = u * (1.38 + .12*strength);
+      bend.xz = along*reach + across*(.123*u*strength*flutter) - vec2(${flagWidth}*u,0.);
+      bend.y = u*u*(.084*strength*flutter - .31 + .19*strength);
+      float slope = .123*strength*(flutter+6.4*u*(cos(phase)+.483*cos(phase*2.1)));
+      vec2 tangent = normalize(along*(1.38+.12*strength) + across*slope);
+      objectNormal.xz = mat2(tangent,vec2(-tangent.y,tangent.x))*objectNormal.xz;
+    }
+  `);
+}
 
 // Layer leafy cutouts in the trellises and olive trees. A single local
 // atlas avoids a mesh per leaf and keeps the branches visible at arm's length.
@@ -71,6 +100,16 @@ function foliage(l, rand) {
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy=4;
   const leaves = new THREE.MeshStandardMaterial({map,side:THREE.DoubleSide,alphaTest:0.39,roughness:0.9});
   leaves.name = 'vineCanopy';
+  windMaterial(l,leaves,'vineCanopy',`
+    // The middle of each atlas cell sits on the branch. Give the outer
+    // blades a quicker flutter on top of the wind crossing the whole row.
+    vec2 edge = 2.*fract(uv*2.) - 1.;
+    float flex = smoothstep(.3,3.8,position.y)*.6 + .4*dot(edge,edge)*.5;
+    float gust = sin(2.35*breezeTime - dot(position.xz,vec2(.94,.39)) + .42*position.y);
+    float flutter = sin(6.8*breezeTime - dot(position,vec3(1.73,2.02,1.41)));
+    bend.xz = wind*flex*(.028*gust + .009*flutter);
+    bend.y = strength*flex*(.043*flutter + .018*gust);
+  `);
   return (x,y,z,w,h,i=0, angle=0) => {
     for (let q=0;q<(i===3?2:3);q++){
       // Keep the outer corners for the same baked silhouette. Offset the
@@ -167,11 +206,13 @@ function plaques(l) {
     ctx.restore();
   });
   const mat=signMaterial(cv,'estate',0.18,0.76);
-  return (id,x,y,z,r=0,w=2,h=w/4)=>{
+  flagWind(l,mat);
+  return (id,x,y,z,r=0,w=2,h=w/4,columns=0)=>{
     const small=id===7 || id===6;
     const centerZ=id===6 ? z-Math.cos(r)*0.492 : z;
     const lot=Number(Math.sin(x*7.15+centerZ*2.63)>0);
-    const g=id===7 ? new THREE.CylinderGeometry(.066,.066,.121,9,1,true,-1.35,2.7) : signPanel(w,h);
+    const g=columns ? new THREE.PlaneGeometry(w,h,columns)
+      : id===7 ? new THREE.CylinderGeometry(.066,.066,.121,9,1,true,-1.35,2.7) : signPanel(w,h);
     const uv=g.attributes.uv;
     for(let i=0;i<uv.count;i++) {
       const u=uv.getX(i);
@@ -207,6 +248,8 @@ export function build(l) {
     l.mats.mats[name]=mat; l.mats.surfaceOf.set(mat,l.mats.surface(src));
     l.mats.applyUnify(mat,{wet:0.1,grime:0.27,sat:1,contact:0.71,streaks:0.23});
   }
+  flagWind(l,l.mats.get('burgundy'));
+  flagWind(l,l.mats.get('brass'));
   function low(x,z,w,d,h,m='concreteDirty') {
     b(m,x,h/2,z,w,h,d,{uv:2.2});
     edge(stone,x,h,z,w+0.13,0.16,d+0.13);
@@ -375,10 +418,12 @@ export function build(l) {
     l.mesh(slate,roof,{worldUV:1.88});
     c('brass',v(x,h+4.9,z),v(x,h+6.64,z),0.055,8);
     sphere('brass',x,h+5.26,z,0.29);
-    edge('burgundy',x+0.81,h+6.13,z,1.61,0.92,0.048);
+    const panel=(mat,dy,height,depth)=>l.mesh(mat,
+      new THREE.BoxGeometry(flagWidth,height,depth,flagColumns).translate(x+.81,h+flagRise+dy,z),trim);
+    panel('burgundy',0,.92,.048);
     for(const s of S) {
-      edge('brass',x+0.81,h+6.13+s*0.354,z,1.61,0.063,0.064);
-      sign(4,x+0.81,h+6.13,z+s*0.026,s>0?0:P,1.36,0.42);
+      panel('brass',s*.354,.063,.064);
+      sign(4,x+.81,h+flagRise,z+s*.035,s>0?0:P,flagWidth*(1-2/flagColumns),.42,flagColumns-2);
     }
   }
   function arch(x,z,y=0) {
@@ -480,8 +525,7 @@ export function build(l) {
         leaf(s*23.45,3.85+.162*shift,z+k*1.206,1.92+.23*shift,1.5+.46*shift,k%2?0:1,1.38+.47*shift);
       }
     }
-    tower(13*s,-5.4,8.4);
-    tower(8*s,-20.4,13.6);
+    for (const [x,z,h] of towers) tower(x*s,z,h);
     olive(16.7*s,4.3);
     low(8*s,1.8*s,4,1.28,1.32,'brick');
     barrel(s*9.37,s*0.5);
