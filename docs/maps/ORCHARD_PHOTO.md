@@ -25,7 +25,9 @@ The [west start](orchard/photo/westSpawn.webp), [trellis from behind](orchard/ph
 
 The [second counter pass](orchard/photo/harvest-second.webp) left the same blue stripe on every bottle, including those in the cellar. The revised glass distinguishes the shelf opening from sky seen through an overhead vine frame. Sprays over the bar cast into the existing sun shadow. Compare the shade at [the end of the arbour](orchard/photo/arbourend.webp). The [second trellis pass](orchard/photo/grapevine-second.webp) also exposed repeated diagonal rows. The final placement varies shoulder count, spacing and bunch length.
 
-The bark uses [Willow 02](https://polyhaven.com/a/bark_willow_02) by Charlotte Baglioni. The timber uses [Rough Wood](https://polyhaven.com/a/rough_wood) by Rob Tuytel. Both are CC0 from Poly Haven. The renderer loads sRGB color, linear OpenGL normals and linear roughness maps in parallel with the estate props.
+The [third fruit pass](orchard/photo/grapevine-third.webp) lacked the soft sheen on dark grape skins. The close-up now shows a broad sky reflection and variation in wax coverage. The [third gate pass](orchard/photo/eastSpawn-third.webp) left the cellar sign in open light. Vines on the new overhead rail break that light across the wall.
+
+The bark uses [Willow 02](https://polyhaven.com/a/bark_willow_02) by Charlotte Baglioni. The timber uses [Rough Wood](https://polyhaven.com/a/rough_wood) by Rob Tuytel. Both are CC0 from Poly Haven. The renderer loads sRGB color, linear OpenGL normals and linear roughness maps in parallel with the estate props. Automatic Medium uses 512² normals and roughness where bitmap resizing is available, saving about 16 MiB including mipmaps compared with the four 1024² textures on manual Medium.
 
 ## Repeat the comparison
 
@@ -33,14 +35,14 @@ With the shared QA runner active, run the following commands. The first prints a
 
 ```sh
 node tools/qa/orchard_compare.mjs olive westExit eastSpawn vineReverse grapevine loft harvest eastloft cellar arbour westSpawn arbourend
-node tools/qa/check_photos.mjs 1797451699328_maps_orchardPhoto 1797452350959_maps_orchardPhoto 1797452857594_maps_orchardPhoto
+node tools/qa/check_photos.mjs 1797451699328_maps_orchardPhoto 1797452350959_maps_orchardPhoto 1797452857594_maps_orchardPhoto 1797453420933_maps_orchardPhoto
 node tools/qa/map_detail.mjs --profile orchard
 node tools/qa/map_routes.test.mjs --all-starts orchard
 ```
 
 Use fresh IDs outside the original QA workspace. See the [map detail skill](../../.agents/skills/ironline-map-detail/SKILL.md) for matching and review criteria.
 
-The previous estate had 45 static meshes, 281,591 triangles and 14,592,828 bytes of geometry. The first build of the second revision reached 338,537 triangles. Cutting buried surfaces, reducing hidden stems and simplifying rivets brought it to 46 meshes, 310,047 triangles and 15,184,808 bytes with the canopy. The 20-view culling test submitted 1,441,670 of 3,086,436 detail triangles. These are geometry counts. Hardware frame time needs a separate test.
+The previous estate had 45 static meshes, 281,591 triangles and 14,592,828 bytes of geometry. The first build of the second revision reached 338,537 triangles. Cutting buried surfaces, reducing hidden stems and simplifying rivets brought it to 47 meshes, 312,431 triangles and 15,308,136 bytes with the canopy. The 20-view culling test submitted 1,445,910 of 3,094,436 detail triangles. These are geometry counts. Hardware frame time needs a separate test.
 
 ## Image prompts
 

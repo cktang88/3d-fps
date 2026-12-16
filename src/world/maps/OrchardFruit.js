@@ -17,7 +17,7 @@ export function berry(pos, offsets, uv, indices, x, y, z, radius, tile) {
 // Solve the near surface on the eye ray. The shader writes sphere depth
 // so a stem or neighbouring grape can emerge part way through the outline.
 export function fruitMaterial(map) {
-  const mat = new THREE.MeshStandardMaterial({map,roughness:.39});
+  const mat = new THREE.MeshStandardMaterial({map,roughness:.275,envMapIntensity:1.75});
   mat.name='berry';
   mat.customProgramCacheKey = () => 'orchard-fruit';
   mat.onBeforeCompile = shader => {
@@ -57,7 +57,26 @@ export function fruitMaterial(map) {
         diffuseColor.rgb *= .91+.17*worldN.y;
         #endif
       `)
-      .replace('#include <normal_fragment_maps>', 'normal = fruitNormal; nonPerturbedNormal = fruitNormal;');
+      .replace('#include <normal_fragment_maps>', `
+        normal = fruitNormal;
+        nonPerturbedNormal = fruitNormal;
+        // Bloom is rougher than the polished flesh beneath. Let the
+        // swatch and highlights follow the same world-space meridian.
+        #ifdef USE_MAP
+        roughnessFactor = clamp(.192+.99*diffuseColor.b,.21,.42);
+        #endif
+      `)
+      .replace('#include <opaque_fragment>', `
+        // Small berries catch a broad upper-sky reflection. Bend it
+        // around the true surface so it moves as the observer walks by.
+        vec3 reflection = transformDirectionByInverseViewMatrix(reflect(ray,fruitNormal),viewMatrix);
+        float sheen = smoothstep(.53,.96,reflection.y);
+        float facing = clamp(-dot(fruitNormal,ray),0.,1.);
+        float fill = clamp(3.*reflectedLight.indirectDiffuse.b/max(.001,diffuseColor.b),0.,1.);
+        float wax = (.028 + .045*(1.-facing)*(1.-facing))*fill;
+        outgoingLight += vec3(.72,.85,1.) * sheen * wax * (1. - .77*roughnessFactor);
+        #include <opaque_fragment>
+      `);
   };
   return mat;
 }

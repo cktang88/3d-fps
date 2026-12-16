@@ -624,6 +624,21 @@ export function build(l) {
     window(s*27,2.08,0,s*P/2);
     for(const z of [-6.6,6.6]) {
       const north=z<0;
+      // A shallow vine awning hangs from the lantern piers. Stagger the
+      // sprays so gaps in the leaves break the shadow across the stone.
+      for(const side of S) {
+        const u=z+side*1.98;
+        l.beam(wood,v(s*23.68,3.51,u),v(s*25.25,3.51,u),.107,.121);
+        l.beam(wood,v(s*23.82,2.83,u),v(s*24.79,3.51,u),.091,.089);
+      }
+      l.beam(wood,v(s*25.1,3.605,z-2.14),v(s*25.1,3.605,z+2.14),.086,.105);
+      for(let j=-2;j<=2;j++) {
+        const u=z+.799*j;
+        const turn=Math.sin(7.2*z+j*4.41);
+        l.beam('cable',v(s*23.7,3.69,u),v(s*25.11,3.663,u),.014,.014);
+        detail.rod([s*23.73,3.75,u],[s*25.18,3.68,u+.16*turn],.021,0x795538,'wood',5,.008);
+        leaf(24.84*s,3.714,u+.16*turn,1.25+.29*turn,.93+.21*turn,j%2===0?0:1,1.38+turn*.23,false,true);
+      }
       sign((north?0:2)+(north!==(s<0)?1:0),s*23.827,1.95,z,s*P/2,3.1);
       edge(wood,s*23.78,1.95,z,0.076,0.91,3.26);
       for(const k of S){
