@@ -124,7 +124,34 @@ function ridge(d,s,t) {
   }
 }
 
+// An insulated feed follows the stakes around the blind bend. Black
+// rubber boots protect the cable where it enters the lamp standards.
+function iceway(d) {
+  const posts=[-27.92,-23.11];
+  for (const x of posts) {
+    for (const y of [1.85,2.68]) d.box(x,y,-30.249,0.205,0.119,0.232,iron,'metal');
+    d.box(x,3.18,-30.27,0.313,0.086,0.328,oxide);
+    d.box(x,3.24,-30.27,0.32,0.062,0.34,0xe2eff8,'stone');
+    for (const y of [2.04,2.46]) d.bolt(x,y,-30.129,0.042,zinc);
+  }
+  for (const x of [-23.78,-23.45]) for (const s of sides)
+    d.box(x,2.25+s*0.119,-30.115+0.004*s,0.087,0.334,0.036,amber,'paint',0,0,0,s*0.69);
+  d.box(-25.52,2.657,-30.24,4.72,0.052,0.29,0xf6fbff,'stone');
+  const lead=[];
+  for (const z of [-23.78,-26.67,-29.84]) {
+    d.rod([-30,1.12,z],[-29.636,1.12,z],0.068,zinc,'metal',6);
+    d.box(-29.686,1.12,z,0.097,0.228,0.169,oxide);
+    d.box(-29.638,1.12,z,0.036,0.124,0.111,amber);
+    if (lead.length) lead.push([-29.686,0.84,z+1.46]);
+    lead.push([-29.686,1.12,z]);
+  }
+  lead.push([-29.35,1.06,-30.083],[-28.66,0.88,-30.15],[-27.92,1.06,-30.244]);
+  d.pipe(lead,0.032,amber,'paint',6,28);
+}
+
 export function winterYard(d,plate) {
+  iceway(d);
+  transferHeat(d);
   for(const s of sides) {
     berth(d,plate,s);
     stair(d,plate,s);
@@ -174,10 +201,74 @@ export function winterYard(d,plate) {
   }
 }
 
+// The return line sits in a recessed heater cabinet beside the rear
+// landing. Continue the wall columns across the ceiling as deck joists.
+function transferHeat(d) {
+  const blue=0x225165;
+  for (const x of [15.52,17.39,22.97,25.76]) {
+    d.box(x,4.811,27.27,0.152,0.232,5.55,zinc,'metal');
+    d.box(x,4.68,27.27,0.294,0.067,5.59,iron,'metal');
+    d.box(x,4.49,29.61,0.203,0.157,0.83,iron,'metal',0,0,0.62);
+  }
+  // Carrier on the side of the equipment island. The unit on the far
+  // wall is fed by the pair of insulated risers above the hall doorway.
+  d.box(19.74,0.22,25.64,3.042,0.42,0.148,iron,'metal');
+  d.box(19.74,4.39,25.67,3.072,0.293,0.177,blue);
+  for(const z of [25.42,26]) {
+    d.rod([14.17,3.51,z],[14.33,3.51,z],0.264,iron,'metal',10);
+    d.rod([14.256,3.51,z],[14.365,3.51,z],0.222,zinc,'metal',10);
+  }
+  const mid=27.16;
+  d.box(14.223,1.78,mid,0.156,2.73,3.02,blue);
+  d.box(14.301,1.76,mid,0.071,2.34,2.66,iron,'metal');
+  d.box(14.318,3.106,mid,0.18,0.16,3.047,oxide);
+  for (const z of [25.82,28.5]) {
+    d.box(14.347,1.78,z,0.153,2.39,0.142,oxide);
+    for (const y of [0.8,1.78,2.76]) d.bolt(14.422,y,z,0.048,zinc,1,0,0);
+  }
+  for (const y of [0.83,2.69]) {
+    d.rod([14.39,y,25.96],[14.39,y,28.36],0.121,zinc,'metal',8);
+    for (const z of [26.07,28.19])
+      d.rod([14.39,y,z],[14.39,y,z+0.105],0.157,iron,'metal',8);
+  }
+  for (let i=0;i<13;i++) {
+    const z=26.27+i*0.147;
+    d.rod([14.388,0.86,z],[14.388,2.65,z],0.066,0x8e8574,'metal',6);
+  }
+  for(const y of [1.23,2.34]) d.box(14.467,y,mid,0.084,0.064,2.74,iron,'metal');
+  // Keep the blind end of the cabinet visible from the tight turn.
+  d.box(14.34,3.976,27.79,0.284,0.155,1.74,blue);
+  d.box(14.414,3.891,27.79,0.203,0.075,1.51,0xffdbac,'light');
+}
+
+// The steam header meets the air handler on the other side of the
+// standpipe. Seat the shutter blades inside a bolted two-piece frame.
+function airHandler(d,s) {
+  const x=36.92*s,z=2.43*s;
+  const blue=0x2c586c;
+  d.box(x,1.81,z,0.128,3.57,3.65,blue);
+  d.box(x+s*0.082,0.28,z,0.166,0.554,3.7,iron);
+  d.box(x+s*0.079,2.21,z,0.117,2.05,2.74,iron,'metal');
+  for (const t of sides) {
+    d.box(x+s*0.124,1.79,z+1.45*t,0.12,3.49,0.13,zinc,'metal');
+    d.box(x+s*0.115,2.21+t*1.1,z,0.147,0.14,2.89,zinc,'metal');
+    for (const y of [0.69,1.68,2.73,3.47]) d.bolt(x+s*0.183,y,z+1.45*t,0.046,iron,s,0,0);
+  }
+  for(let i=0;i<9;i++) d.box(x+s*0.159,1.34+0.216*i,z,
+    0.138,0.095,2.638,0x637b84,'metal',0,0,0,s*0.46);
+  d.box(x+s*0.243,2.21,z,0.074,2.066,0.11,blue);
+  const a=x+s*0.177;
+  d.pipe([[a,3.87,s*0.51],[a,3.87,s*1.22],[a,3.87,s*2.15],
+    [a,3.76,s*2.35],[a,3.51,z]],0.18,zinc,'metal',10,12);
+  d.box(x+s*0.118,3.5,z,0.531,0.215,0.712,iron,'metal');
+  for(const k of [0.88,1.93]) d.rod([a,3.87,k*s],[a,3.87,(k+0.12)*s],0.219,iron,'metal',8);
+}
+
 // The two main crew exits share a service pipe. The port side supplies
 // steam and a drain reel. On the other berth a locked power distribution
 // box and a cable trunk feed the deck heaters.
 function berth(d,plate,s) {
+  airHandler(d,s);
   const x=36.92*s,z=berthGates[s<0?1:0], yaw=s*Math.PI/2;
   const left=z+3.56*s, right=z-3.03*s;
   const color=s<0?oxide:0x326481;

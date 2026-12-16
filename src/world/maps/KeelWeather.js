@@ -1,12 +1,35 @@
 // Keel's cold-weather finishes use the same mip-filtered channels as the
 // shared weather pass. No per-frame updates, new textures or reflection pass.
-function finish(mat, key, code) {
+function finish(mat, key, code, ice = false) {
   const compile = mat.onBeforeCompile;
   const base = mat.customProgramCacheKey();
   mat.onBeforeCompile = function(shader, renderer) {
     compile.call(this, shader, renderer);
+    // MeshStandardMaterial uses the scene's filtered sky and a GGX lobe.
+    // Derive the normal-incidence reflectance from the same IOR as the ray.
+    const patch = ice ? `float keelFilm = 0.;
+      bool keelIce = uUnifyMode < 1.5 && (${ice});
+      if (uUnifyMode < 1.5) { ${glacier} }`
+      : `if (uUnifyMode < .5) { ${code} }`;
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
-      'if (uUnifyMode < 0.5) {\n' + code + '\n}\n#include <emissivemap_fragment>');
+      patch + '\n#include <emissivemap_fragment>');
+    if (ice) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+        if (keelIce) {
+          material.specularColor = vec3(mix(.018,.0204,keelFilm));
+          material.specularColorBlended = material.specularColor;
+        }`);
+      // The PMREM source clamps the bright sky for indoor lighting.
+      // Recover contrast on polished patches using the same filtered
+      // reflection. Keep the directional highlight in the shadow pass.
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        if (keelIce) {
+          float facing = clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+          reflectedLight.indirectSpecular *= 1. + 2.35 * keelFilm * smoothstep(.03,.49,facing);
+        }`);
+    }
   };
   mat.customProgramCacheKey = () => base + '|keel-' + key;
 }
@@ -67,12 +90,146 @@ export function shipwayFinish(level) {
   return mat;
 }
 
+// Ice remains opaque to the depth buffer. Refract into a pair of internal
+// layers rather than sampling objects on the other side of a solid cliff.
+// Both the collision shell and the hand-shaped crust share world coordinates.
+const glacier = /* glsl */`
+    vec3 p = vUWP;
+    vec3 n = normalize(vUWN);
+    vec3 eye = normalize(cameraPosition - p);
+    vec3 dx = dFdx(p), dy = dFdy(p);
+    bool fullIce = uUnifyMode < .5;
+    // Tilt the bedding across whole blocks. The crossed projections avoid
+    // planar streaks along the side walls of the ice passage.
+    vec2 bed = vec2(p.x * .72 + p.z * .59 + p.y * .16, p.y + .145*p.x - .18*p.z);
+    vec2 grain = vec2(p.z*.81 - p.x*.69 + .084*p.y, p.y*.89 + .24*p.z + .1*p.x);
+    vec4 mass = texture2D(uNoise, bed*vec2(.064,.095));
+    vec4 sheet = texture2D(uNoise, grain*vec2(.105,.072) + .036*mass.rb);
+    vec2 fold = vec2(bed.x - .34*p.y, bed.y*.56) + .115*(sheet.bg-.5);
+    vec4 cuts = texture2D(uNoise,fold*.28);
+    vec4 skin = fullIce ? texture2D(uNoise,grain*.59 + .029*mass.rg + .044*cuts.rg) : sheet;
+    // A stress fracture has a dark core and a thin aerated lip. Use
+    // a signed, non-periodic contour, not a line grid or albedo stamp.
+    float band = bed.y + .73*mass.b + .23*sheet.r + .072*cuts.g;
+    // Faults radiate through the cut at different inclinations. Keep
+    // their axes straight over metres, with small chips at the edges.
+    float fault = .224*fold.x+.23*mass.b+.043*sheet.r+.016*cuts.g;
+    float crossCut = .319*grain.x+.137*p.y+.146*sheet.r+.019*skin.r;
+    vec2 faults = fract(vec2(fault,crossCut)+.023*abs(cuts.rb-.5))-.5;
+    float side = abs(faults.x)<abs(faults.y) ? faults.x : faults.y;
+    float split = abs(side);
+    float width = max(.0008,fwidth(split));
+    float mask = smoothstep(.43,.76,sheet.b+.12*mass.g+.11*(cuts.b-.5));
+    float core = (1.-smoothstep(.0006,.0038+width,split))*mask*(.009/(.009+width));
+    float lip = (1.-smoothstep(.001,.006+width,split))*mask
+      *smoothstep(-width,width,side)*(.008/(.008+width));
+    vec2 strata = vec2(band*.062,grain.x*.022);
+    vec4 silt = fullIce ? texture2D(uNoise,strata) : vec4(0.);
+    float layer = smoothstep(.78,.96,silt.a)*smoothstep(.47,.80,sheet.r);
+    float pocket = smoothstep(.32,.77,mass.g*.73 + sheet.r*.38);
+    float foot = 1.-smoothstep(.0,.07+.29*cuts.g+.15*mass.b,p.y);
+    float frost = smoothstep(.34,.85,n.y + .31*mass.r + .14*sheet.g + .57*foot);
+    // Meltwater drains in short, irregular vertical channels. Reflect
+    // the sky from the small ripples, even on the otherwise flat faces.
+    float runoff = .16*skin.a+.38*skin.g+.28*cuts.g+.18*sheet.r;
+    float film = smoothstep(.45,.70,runoff+.115*uWet)*(1.-frost)*(1.-core);
+    float height = .056*sheet.r + .031*mass.g + .014*cuts.r + .007*skin.g
+      + .00085*skin.a;
+    // Surface gradient in metres. Suppress the old gravel relief entirely
+    // on clear ice. Keep a little fine grain on wind-packed snow.
+    vec3 sx = cross(dy,n), sy = cross(n,dx);
+    float det = dot(dx,sx);
+    vec3 grad = sign(det)*(dFdx(height)*sx+dFdy(height)*sy)/max(abs(det),1e-9);
+    vec3 facet = normalize(n-grad*min(1.,.42/max(.001,length(grad))));
+    vec3 iceNormal = normalize(mix(mat3(viewMatrix)*facet,normal,.010+.095*frost));
+
+    // Index of refraction for visible light through ice. The internal
+    // layers move at different rates when the observer steps sideways.
+    vec3 ray = refract(-eye,facet,1./1.31);
+    float thickness = .17 + 1.18*pocket + .49*(1.-mass.b);
+    vec4 bubbles = sheet;
+    float veil = .5;
+    if (fullIce && keelIce) {
+      // Use the surface footprint for both layers. Implicit gradients
+      // would differentiate a ray that already depends on derivatives.
+      mat3x2 deep = mat3x2(.73,.19, .62,0., -.19,1.)*.134;
+      vec3 inside = p + ray * thickness;
+      bubbles = textureGrad(uNoise,deep*inside.xzy+.026*sheet.rg,deep*dx.xzy,deep*dy.xzy);
+      mat3x2 ribs = mat3x2(.145*.13,.4*.06, .13,0., -.18*.13,.7*.06);
+      vec3 shallow = p + .085*ray;
+      veil = textureGrad(uNoise,ribs*shallow+.012*sheet.rb,ribs*dx,ribs*dy).a;
+    }
+    float milk = .53*bubbles.r+.16*sheet.b+.31*mass.r+.095*(veil-.5);
+    float scatter = smoothstep(.14,.83,milk+.14*lip);
+    float density = mix(.78,1.48,1.-scatter);
+    // Selective absorption through the blue interior, followed by broad
+    // scattering from air inclusions and the soft chalk-white outer crust.
+    // Approximate absorption at 650, 550 and 450 nm (Warren & Brandt,
+    // 2008), with extra extinction from sediment. Multiple scattering
+    // extends the optical path beyond the sampled slab thickness.
+    vec3 absorption = vec3(.276,.0523,.00258);
+    vec3 attenuation = exp(-(absorption*4.8+vec3(.18))*thickness*density);
+    vec3 mineral = mix(vec3(.016,.108,.165), vec3(.61,.93,.96), attenuation);
+    vec3 baseIce = mix(mineral,vec3(.83,.95,.98),.58*scatter);
+    float cavity = 1.;
+    #ifdef USE_COLOR
+      // The sculpted faces store crevasse depth in the vertex tint.
+      cavity = .49+.51*smoothstep(.035,.75,vColor.r);
+    #endif
+    baseIce *= cavity*(.85+.20*sheet.g+.085*skin.g);
+    baseIce = mix(baseIce,vec3(.78,.91,.96),.28*lip);
+    baseIce *= (1.-.73*core)*(1.-.39*layer);
+    vec3 snow = vec3(.81,.91,.99)*(.81+.28*skin.r);
+    // Finish all derivatives and implicit mip choices before selecting
+    // the surface. A single fragment quad can straddle the snow line.
+    if (keelIce) {
+      keelFilm = film;
+      diffuseColor.rgb = mix(baseIce*(1.-.24*film),snow,frost);
+      metalnessFactor = 0.;
+      float polish = .107+.084*skin.r+min(.09,2.*max(length(dx),length(dy)));
+      roughnessFactor = mix(mix(.21+.23*cuts.r,polish,film),.81,frost);
+      normal = iceNormal;
+      // Approximate single scattering through the irregular lip. The sun
+      // direction, intensity, sky fill and weather all follow the round.
+      float sky = .29;
+      #ifdef USE_ENVMAP
+        sky = envMapIntensity;
+      #endif
+      vec3 lightIn = vec3(.27,.39,.48)*sky;
+      #if NUM_DIR_LIGHTS > 0
+        vec3 sun = directionalLights[0].direction;
+        float wrap = max(.0,(dot(iceNormal,sun)+.57)/1.57);
+        float forward = pow(max(0.,dot(mat3(viewMatrix)*ray,sun)),5.);
+        lightIn += directionalLights[0].color*(.032*wrap+.116*forward);
+      #endif
+      float rim = pow(1.-clamp(dot(eye,facet),0.,1.),3.);
+      totalEmissiveRadiance += lightIn*attenuation*(.31+.39*scatter+.28*rim)
+        *(1.-frost)*cavity*(1.-core);
+    } else if (abs(p.z)>34. || abs(p.x)>45. || p.y>12.4) {
+      float cap = smoothstep(.48,1.06,n.y+.28*mass.r+.48*skin.g);
+      diffuseColor.rgb = mix(vec3(.11,.15,.19),vec3(.69,.77,.84),cap)*(.72+.51*sheet.r);
+      roughnessFactor = .84;
+      normal = normalize(mix(normal,mat3(viewMatrix)*n,.71));
+    }
+`;
+
 export function frostFinish(mat, deck = false) {
-  finish(mat, deck ? 'snow' : 'frost', /* glsl */`
+  const shell = mat.name === 'glacier';
+  const nearIce = shell
+    ? 'abs(vUWP.z) < 34.15 && abs(vUWP.x) < 45. && vUWP.y < 12.4'
+    : `(abs(vUWP.z) > 31.5 && vUWP.y > 2.6)
+      || (vUWP.y > .01 && (vUWP.z < -24.85 ||
+         (vUWP.z < -16. && abs(vUWP.x) > 20.2 && abs(vUWP.x) < 33.)))`;
+  if (!deck) {
+    finish(mat, shell ? 'ice' : 'frost', '', nearIce);
+    return;
+  }
+  finish(mat, 'snow', /* glsl */`
     vec3 p = vUWP;
     vec3 n = normalize(vUWN);
     vec2 st = p.xz + p.y * vec2(0.37, 0.91);
-    if (abs(p.z) > 31.5 && p.y > 2.66) st = vec2(p.x + p.z*0.26, p.y + p.z*0.08);
+    bool cliff = abs(p.z) > 31.5 && p.y > 2.66;
+    if (cliff) st = vec2(p.x + p.z*0.26, p.y + p.z*0.08);
     vec4 drift = texture2D(uNoise, st * vec2(0.044, 0.111));
     vec4 crust = texture2D(uNoise, st * 0.43 + 0.09 * drift.rg);
     // At the glacier's side walls and overhangs, a front projection
@@ -81,7 +238,7 @@ export function frostFinish(mat, deck = false) {
     // into glacier and deck samples. Both can straddle a material edge.
     vec3 iceDx=dFdx(p), iceDy=dFdy(p);
     vec2 driftDx=.09*dFdx(drift.rg), driftDy=.09*dFdy(drift.rg);
-    if (abs(p.z)>31.5 && p.y>2.68 && p.y<12.5) {
+    if (cliff && p.y<12.5) {
       vec3 w = n*n;
       w *= w;
       w /= dot(w, vec3(1.0));
@@ -105,7 +262,7 @@ export function frostFinish(mat, deck = false) {
     vec2 strata = vec2(p.y+.23*p.x+.16*p.z, .39*p.x-.35*p.z-.16*p.y)
       + .21*drift.rg + .49*mountain*crust.rg;
     vec2 striaDx=dFdx(strata), striaDy=dFdy(strata);
-    if ((abs(p.z)>31.5 || abs(p.x)>47.) && p.y>2.68) {
+    if (cliff || (abs(p.x)>47. && p.y>2.68)) {
       // Compress the grain across the bedding planes. The streak channel
       // follows the tilted strata and the finer green channel breaks the snow.
       vec2 scale = mix(vec2(.56,.98),vec2(.145,.23),mountain);
@@ -132,6 +289,9 @@ export function frostFinish(mat, deck = false) {
       normal = normalize(mix(normal,mat3(viewMatrix)*n,.71*mountain));
       roughnessFactor = mix(roughnessFactor,.84,max(mountain,powder));
     }
-    ${deck ? 'if (abs(p.y-3.409)<0.002 && n.y>0.9) { bool deck = true;\n'+thaw+'\n}' : ''}
+    if (abs(p.y-3.409)<0.002 && n.y>0.9) {
+      bool deck = true;
+      ${thaw}
+    }
   `);
 }

@@ -23,6 +23,22 @@ export const freightDecks=[
   [-6.8,-29.36,-0.25,'containerTan',5.66],[6.8,-29.36,0.25,'containerTan',5.66],
 ];
 
+// The exposed edges run clockwise from the edge facing the yard.
+// The same dimensions locate the collision core and the ice along the cut.
+export const iceCuts=[
+  [
+    [-31.04,-28.41,2.32,7.15,10.3,0,'FR'],
+    [-25.44,-31.95,8.88,6.24,3.22,0,'FR'],
+    [-24.58,-21.84,3.08,4.61,7.64,-0.32,'FRBL'],
+    [-23.33,-20.52,2.2,3.51,4.5,0,'RB'],
+  ],[
+    [23.3,-29.88,4.6,5.46,7.36,0,'FL'],
+    [28.9,-28.46,6.6,6.74,10.2,0,'FL'],
+  ],
+];
+export const reeferShelf=s=>[7.1*s,-30.05,7.8,5.66,7.02,0,'FRL'];
+export const iceSpur=[0,-30.88,6.4,7.9,5.36,0,'FRL'];
+
 // A fracture cuts back into the brow above head height. Keep the
 // foot close to the collider and the top flat beneath the reefer skids.
 function iceFoot(level,ice,x,z,w,h,d,rot=0) {
@@ -85,12 +101,9 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
 
     // The west ice shelf has broken away. The detached floe leaves a
     // winding passage between the stair and the sheer face of the cliff.
-    iceFoot(level,ice,7.1*s,-30.05,7.8,5.66,7.02);
+    iceFoot(level,ice,...reeferShelf(s));
+    for (const cut of iceCuts[s<0 ? 0 : 1]) iceFoot(level,ice,...cut);
     if (s<0) {
-      iceFoot(level,ice,-31.04,-28.41,2.32,7.15,10.3);
-      iceFoot(level,ice,-25.44,-31.95,8.88,6.24,3.22);
-      iceFoot(level,ice,-24.58,-21.84,3.08,4.61,7.64,-0.32);
-      iceFoot(level,ice,-23.33,-20.52,2.2,3.51,4.5);
       // Two orange range poles mark the pass in falling snow.
       for (const x of [-27.92,-23.11]) {
         art(oxide,x,1.49,-30.27,0.16,2.98,0.19);
@@ -99,9 +112,6 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
       }
       art(dark,-25.52,2.25,-30.25,4.88,0.78,0.25);
       plate(5,-25.52,2.25,-30.102,2.79);
-    } else {
-      iceFoot(level,ice,23.3,-29.88,4.6,5.46,7.36);
-      iceFoot(level,ice,28.9,-28.46,6.6,6.74,10.2);
     }
     for (const t of sides) {
       box(teal,38.34*s,3.54,28.58*t,12.28,7.08,9.96);
@@ -218,5 +228,5 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     }
   }
   box('corrugated',-3,3.92,31.88,34.4,7.84,3.36);
-  iceFoot(level,ice,0,-30.88,6.4,7.9,5.36);
+  iceFoot(level,ice,...iceSpur);
 }

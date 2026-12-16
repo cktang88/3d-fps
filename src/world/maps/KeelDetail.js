@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { berthGates, freightDecks, screenDepth, screenZ } from './KeelLanes.js';
+import { berthGates, freightDecks, iceCuts, iceSpur, reeferShelf, screenDepth, screenZ } from './KeelLanes.js';
 import { winterYard } from './KeelShipyard.js';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { DetailLayer, combineDetail, detailMaterial } from '../DetailLayer.js';
@@ -109,13 +109,141 @@ function snowBank(d, from, to, width, height, x, z, y, angle) {
   d.add(g,0xffffff,'stone');
 }
 
+// Striated ice at the base of the calving face. Follow the shallow cut
+// at shoulder height, then let each fractured slab lean out independently.
+// The last two rows carry the crust back over the edge into the ice.
+function iceCrust(d,x,z,w,h,depth,yaw,edges) {
+  const corners=[[-1,1],[1,1],[1,-1],[-1,-1]];
+  const slate=new THREE.Color(0x1c5773), frost=new THREE.Color(0xebf8ff);
+  const tint=new THREE.Color(), ledge=Math.abs(x)>0 && Math.abs(x)<20;
+  const rows=ledge ? 8 : 10;
+  const section=[0,0.044,0.127,0.29,0.5,0.71,0.873,0.956,1];
+  for (const edge of edges) {
+    const i='FRBL'.indexOf(edge);
+    const [a,b]=corners[i], [c,e]=corners[(i+1)%4];
+    const length=a===c ? depth : w;
+    const cuts=Math.max(1,Math.round(length/(ledge ? 2.5 : 1.94))), n=cuts*8;
+    // Omit the buried portion of the shared faces between the spur,
+    // refrigerated freight decks and the two lower machine shelves.
+    const end=edge==='L' || edge==='R';
+    const first=end && x===0 ? 6 : ledge && end && x*a>0 && Math.abs(x)<11 ? 5 : 0;
+    const g=new THREE.PlaneGeometry(1,1,n,rows+2-first), p=g.attributes.position;
+    const colors=[];
+    for (let j=rows+2;j>=first;j--) {
+      const f=Math.min(j/rows,1);
+      // Give adjacent fractures independent widths and inclinations. A
+      // few die away just above the ground, where the flow closes them.
+      const seam=m=>m===0 || m===cuts ? m : m+THREE.MathUtils.clamp(
+        0.31*Math.sin(3.86*m+x)+(f-0.5)*0.86*Math.cos(4.51*m+z),-0.421,0.421);
+      for (let k=0;k<=n;k++) {
+        // Concentrate columns near the joints, where the ice splinters.
+        const block=Math.min(cuts-1,Math.floor(k/8));
+        const r=k-8*block;
+        const t=THREE.MathUtils.lerp(seam(block),seam(block+1),section[r])/cuts;
+        const u=THREE.MathUtils.lerp(a,c,t), v=THREE.MathUtils.lerp(b,e,t);
+        const px=x+u*w/2, pz=z+v*depth/2;
+        const edgeIndex=block+(r>4?1:0);
+        const joint=edgeIndex===0 || edgeIndex===cuts ? 1 :
+          THREE.MathUtils.smoothstep(f,0,0.6)+0.91+0.66*Math.cos(x+3.2*edgeIndex);
+        const split=Math.min(1,joint)*(r===0 || r===8 ? 1 : r===1 || r===7 ? 0.55 : 0);
+        const ridges=noise.noise(px*0.53,pz*0.53,0.6);
+        const chip=noise.noise(px*1.4,f*5.8,pz*1.4);
+        // The grain follows angled strata through the fault. On the
+        // two landings keep a thin wind lip underneath the freight.
+        const lean=Math.sin(3.73*block+z);
+        const apex=0.49+0.24*lean;
+        const tooth=Math.min(section[r]/apex,(1-section[r])/(1-apex));
+        const crest=0.38+0.62*ridges+0.37*chip-0.32*split
+          +tooth*(0.67+0.48*Math.sin(7.5*block+x));
+        const crown=ledge ? 0.059+0.15*crest : Math.max(-0.03,crest);
+        let y=f*(h+crown)-0.043;
+        const vein=noise.noise(px*0.22,2.31*y+0.41*ridges,pz*0.39);
+        const reach=THREE.MathUtils.smoothstep(y,z<-31 ? 3.08 : 2.02,h-0.36);
+        const anchor=z<-31 ? 0.069 : 0.119;
+        const foot=0.086*(1-THREE.MathUtils.smoothstep(y,0,0.82));
+        const shoulder=reach*(ledge ? 0.34 : 1);
+        let bulge=anchor+foot+shoulder*(0.34+0.29*ridges)
+          +(0.09+0.28*shoulder)*(chip+0.57*vein-0.82*split)
+          +0.41*shoulder*lean*tooth;
+        // Keep the valleys in front of the positive Z deflection of
+        // iceFoot. Ease into the limit so the faults retain their shape.
+        if (v===1) {
+          const clearance=0.048+0.145*THREE.MathUtils.smoothstep(y,1.9,4);
+          bulge=0.5*(bulge+clearance+Math.hypot(bulge-clearance,0.042));
+        }
+        if (j>rows) {
+          bulge=j===rows+1 ? -0.16 : -0.48;
+          y=j===rows+1 ? h+Math.max(0.11,crown+0.03) : h-0.13;
+        }
+        if ((k===0 && !edges.includes('FRBL'[(i+3)%4])) ||
+            (k===n && !edges.includes('FRBL'[(i+1)%4]))) {
+          bulge=j>rows ? -0.19*(j-rows+1) : -0.18;
+          y=Math.min(y,h-0.1);
+        }
+        // Both faces use the same sample at a corner. Roll the lip
+        // inward on both axes to leave no visible edge on the return.
+        const dx=u*(a===c ? 1 : Math.abs(u)**5);
+        const dz=v*(b===e ? 1 : Math.abs(v)**5);
+        p.setXYZ(k+(rows+2-j)*(n+1),px+bulge*dx,y,pz+bulge*dz);
+        const tone=0.5+0.28*f+0.45*vein+0.54*chip-0.42*split+(j>=rows ? 0.24 : 0);
+        tint.copy(slate).lerp(frost,THREE.MathUtils.clamp(tone,0,1));
+        colors.push(tint.r,tint.g,tint.b);
+      }
+    }
+    if (yaw) g.translate(-x,0,-z).rotateY(yaw).translate(x,0,z);
+    g.computeVertexNormals();
+    g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    d.add(g,0xffffff,'stone');
+  }
+}
+
+// Drifted tops of the climbable refrigeration ledges. A small curl of
+// snow along the steel lip falls back to the landing, then rises again
+// into the run-out at the foot of the glacier behind it.
+function frostShelf(d,side) {
+  const n=34;
+  const rows=[[-26.99,-0.17],[-26.65,0.02],[-26.89,0.087],[-27.32,0.032],
+    [-28.7,0.021],[-30.45,0.017],[-32.18,0.046],[-32.97,0.27],[-33.83,0.75]];
+  const g=new THREE.PlaneGeometry(1,1,n,rows.length-1);
+  const p=g.attributes.position, colors=[];
+  for (let j=rows.length-1;j>=0;j--) {
+    const [z,height]=rows[j];
+    for (let i=0;i<=n;i++) {
+      const x=16*side-5.07+10.14*i/n;
+      const wind=noise.noise(x*0.414,z*0.33,0.87);
+      const grain=noise.noise(x*2.41,z*1.35,0.06);
+      const slope=THREE.MathUtils.smoothstep(-z,31,33.4);
+      const lip=j<3 ? 1 : 0;
+      const v=z+wind*(0.09+0.135*lip+0.33*slope);
+      const up=height+(0.04+0.173*lip+0.64*slope)*(wind+0.4*grain);
+      const edge=i===0 || i===n;
+      const y=edge ? 4.47 : 4.601+up;
+      const light=0.73+0.17*grain+0.29*wind-0.33*slope;
+      p.setXYZ(i+(rows.length-1-j)*(n+1),x,y,v);
+      colors.push(light*0.87,light*1.1,light*1.22);
+    }
+  }
+  g.computeVertexNormals();
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  d.add(g,0xffffff,'stone');
+}
+
 function glacier(d) {
   // Folded strata run across vertical runoff near the foot of the ice cliff.
   // Keep the base within the plinth. Let the ice overhang only above the walk
   // and fade the overhang beside the two higher, accessible shelves.
   const low = new THREE.Color(0x145675), high = new THREE.Color(0xf2f9fc);
   const col = new THREE.Color();
+  iceCrust(d,...iceSpur);
+  snowBank(d,-3.32,3.32,0.82,0.63,0,-28.2,0,0);
+  // Only the west shelf has a bare end, where the Iceway doglegs
+  // past the sign. The other sides all meet solid ice.
+  iceCrust(d,-16,-28.56,10,4.56,3.58,0,'L');
+  snowBank(d,-1.87,1.82,0.8,0.51,-21,-28.56,0,-half);
   for(const s of sides) {
+    for (const cut of iceCuts[s<0 ? 0 : 1]) iceCrust(d,...cut);
+    iceCrust(d,...reeferShelf(s));
+    frostShelf(d,s);
     // Each fracture runs along a column of the grid. Pack three narrow
     // columns along each side of a split and spread the remaining samples
     // over the broad planes between them. Blocks share the valley floor.
@@ -123,11 +251,12 @@ function glacier(d) {
     const seam=(b,f)=>b===0||b===24 ? b*3.75-45
       : b*3.75-45+.82*Math.sin(4.07*b+s)+(.52-f)*1.45*Math.cos(b*2.33+s);
     const first=.375, second=.6875, lipWidth=1/ny, baseRise=11.72;
-    const g=new THREE.PlaneGeometry(90,1,nx,ny);
+    const g=new THREE.PlaneGeometry(90,1,nx,ny+2);
     const pos=g.attributes.position, colors=[];
     for(let i=0;i<pos.count;i++) {
       const colIndex=i%(nx+1), block=Math.min(23,Math.floor(colIndex/span));
-      const k=colIndex-block*span, f=1-Math.floor(i/(nx+1))/ny;
+      const k=colIndex-block*span, row=Math.floor(i/(nx+1))-2;
+      const f=1-Math.max(0,row)/ny;
       const edge=Math.min(k,span-k);
       const r=edge===0 ? 0 : edge===1 ? .023 : edge===2 ? .055 : .086+.414*(edge-3)/(span/2-3);
       const t=k>span/2 ? 1-r : r;
@@ -145,11 +274,19 @@ function glacier(d) {
         ? lower+.016+(upper-lower-.016)*(f-first-lipWidth)/(second-first-lipWidth)
         : upper+.016+(.984-upper)*(f-second-lipWidth)/(1-second-lipWidth);
       const chip=noise.noise(sampleX*1.84,.91,s*3.47);
-      const rise=baseRise+1.24*ridge+.59*fault+.44*slab*(t-.5)-.64*split+.83*chip;
-      const y=2.64+h*rise;
+      const rise=Math.max(10,baseRise+1.24*ridge+.59*fault+.44*slab*(t-.5)-.64*split+.83*chip);
+      // Ragged seracs over a common shoulder. Offset the peaks toward
+      // one edge of each slab and let the occasional split reach all the
+      // way through the ridge, leaving a much lower saddle between spires.
+      const summit=0.5+0.29*slab;
+      const crest=Math.max(0,Math.min(t/summit,(1-t)/(1-summit)));
+      const tooth=crest*(1.42+1.16*fault+0.59*ridge)
+        +0.68*Math.max(0,Math.cos(8.5*t+fault))*Math.sin(t*Math.PI);
+      const lift=tooth*THREE.MathUtils.smoothstep(f,0.69,1);
+      let y=2.64+h*rise+lift;
       // Lean each fracture by its actual elevation. Using the row number
       // folds the narrow triangles back over one another at chipped edges.
-      const x=columnAt(h*rise/baseRise);
+      const x=columnAt(h*rise/baseRise)+0.135*lift*slab;
       const melt=noise.noise(x*1.74,y*1.13,s*1.24);
       const strat=noise.noise(x*.24,y*2.12+ridge,s*1.78);
       const shelf=s<0 ? 1-THREE.MathUtils.smoothstep(Math.abs(Math.abs(x)-16),5,7) : 0;
@@ -158,7 +295,16 @@ function glacier(d) {
       // two neighbouring faces are sheared almost flush with each other.
       const tier=f<=first ? 1.39 : f<=second ? .92+.29*slab : .49-.22*fault;
       const depth=tier+.12*slab+.24*(t-.5)*fault+.41*melt+.18*strat-.52*Math.abs(chip);
-      const z=33.42-room*THREE.MathUtils.clamp(depth*(1-.94*split),.025,1.66);
+      let z=33.42-room*THREE.MathUtils.clamp(depth*(1-.94*split),.025,1.66);
+      // Carry snow over the crest. The return hides the straight cap of
+      // the perimeter wall at the low points between the ice spires.
+      if (row===-1) {
+        z=33.84+0.47*ridge;
+        y+=0.24+0.46*chip;
+      } else if (row===-2) {
+        z=35.84+0.39*chip;
+        y-=1.1+0.54*lift;
+      }
       pos.setXYZ(i,-x*s,y,s*z);
       const lip=f===first+lipWidth || f===second+lipWidth || f===1;
       const tone=.57+.51*melt+.38*strat+.08*fault+(lip ? .16 : 0)-.47*split;
@@ -167,7 +313,7 @@ function glacier(d) {
     }
     g.computeVertexNormals();
     g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-    cliffStrips(d,g,nx,ny);
+    cliffStrips(d,g,nx,ny+2);
     // Carry the windrows forward to the new stepped ice edge. Keep the
     // shallow foot of each drift against its collision face.
     const outer=s<0 ? [[31.04,-23.26,2.32],[25.44,-30.34,8.88]]
@@ -176,8 +322,9 @@ function glacier(d) {
       snowBank(d,-width/2,width/2,0.77,0.42,x*s,z,0,0);
     }
   }
-  snowBank(d,-3.49,3.49,0.71,0.49,-29.88,-26.81,0,half);
+  snowBank(d,-3.45,3.49,0.71,0.49,-29.88,-26.81,0,half);
   snowBank(d,-3.79,3.79,0.52,0.4,-26.04,-22.32,0,-half-0.32);
+  snowBank(d,-1.67,1.67,0.86,0.49,-23.38,-25.47,0,Math.PI-0.32);
 }
 
 class Winding extends THREE.Curve {
@@ -238,6 +385,9 @@ function footpaths(d) {
       for(const z of berthGates) drift(36.73*s,z+t*2.44,1.22,0.96,0.13);
     }
   }
+  drift(-29.88,-23.26,0.94,1.08,0.39);
+  drift(-24.84,-25.95,0.87,0.69,0.33);
+  drift(-27.15,-18.75,0.89,0.93,0.38);
   // Shallow drifts around the pads and stair feet.
   for(const [x,z] of [[4.2,-17.32],[-4.2,-17.32],[9.9,-24.68],[-9.9,-24.68],
     [15.2,-26.85],[-15.2,-26.85],[18.2,-18.13],[-18.2,-18.13]]) {
