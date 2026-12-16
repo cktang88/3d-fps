@@ -1,0 +1,10 @@
+{
+  "tag": "placeAudio",
+  "map": "tideway",
+  "match": false,
+  "w": 768,
+  "h": 432,
+  "bootSettings": { "quality": 1, "qualityAuto": false, "dynamicRes": false },
+  "views": [{ "name": "ready", "frames": 2, "shot": false }],
+  "scriptFile": "tools/qa/suites/places.script.js"
+}
