@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Document } from '@gltf-transform/core';
+import { Document, Primitive } from '@gltf-transform/core';
+import { KHRMaterialsTransmission } from '@gltf-transform/extensions';
 import { BufferGeometry, Float32BufferAttribute } from 'three';
 import { lodReady } from '../../src/render/Lod.js';
 import { removeFoldedFaces } from '../../src/render/PropLod.js';
 import { cleanPrimitive } from './clean_prop_faces.mjs';
 
-function triangles(xyz,twoSided=true) {
-  const doc=new Document();
+function triangles(xyz,twoSided=true,doc=new Document()) {
   const attr=(type,array)=>doc.createAccessor().setType(type).setArray(array);
   return doc.createPrimitive()
     .setMaterial(doc.createMaterial().setDoubleSided(twoSided))
@@ -22,6 +22,40 @@ test('only a two-sided sheet can discard a coincident back face',()=>{
   assert.equal(cleanPrimitive(triangles([...face,...back],false)).after,2);
   assert.equal(cleanPrimitive(triangles([...face, 2,0,0, 2,2,0, 0,2,0])).changed,0);
   assert.equal(cleanPrimitive(triangles([...face,...back.map((x,i)=>i%3===2?.0005:x)])).changed,0);
+});
+
+test('reject unsupported geometry before modifying any triangles',()=>{
+  const doc=new Document(),p=triangles([...face,...back],true,doc);
+  const joints=doc.createAccessor().setType('VEC4').setArray(new Uint16Array(24));
+  for(const unsupported of [
+    p.clone().setIndices(null),p.clone().setAttribute('POSITION',null),
+    p.clone().setMode(Primitive.Mode.TRIANGLE_STRIP),
+    p.clone().addTarget(doc.createPrimitiveTarget()),
+    p.clone().setAttribute('JOINTS_0',joints),
+    p.clone().setIndices(p.getIndices().clone().setArray(Uint16Array.of(0,1,2,3))),
+  ])assert.throws(()=>cleanPrimitive(unsupported),/indexed static triangles/);
+  const invalid=p.clone().setIndices(p.getIndices().clone().setArray(Uint16Array.of(0,1,6)));
+  assert.throws(()=>cleanPrimitive(invalid),/index out of range/);
+  const shortUV=doc.createAccessor().setType('VEC2').setArray(new Float32Array(4));
+  assert.throws(()=>cleanPrimitive(p.clone().setAttribute('TEXCOORD_0',shortUV)),/Mismatched vertex count/);
+  assert.equal(p.getIndices().getCount(),6);
+});
+
+test('preserve cutouts, blends and glass even when the opaque primitive shares their buffers',()=>{
+  const doc=new Document(),opaque=triangles([...face,1,0,0,3,0,0,1,2,0],true,doc);
+  const transmission=doc.createExtension(KHRMaterialsTransmission).createTransmission().setTransmissionFactor(1);
+  const layers=[
+    doc.createMaterial().setAlphaMode('MASK'),doc.createMaterial().setAlphaMode('BLEND'),
+    doc.createMaterial().setExtension('KHR_materials_transmission',transmission),
+  ].map(m=>opaque.clone().setMaterial(m));
+  const original=opaque.getIndices().getArray().slice();
+  assert.equal(cleanPrimitive(opaque).changed,1);
+  assert.ok(opaque.getAttribute('POSITION').getCount()>6);
+  for(const layer of layers){
+    assert.equal(cleanPrimitive(layer).changed,0);
+    assert.deepEqual(layer.getIndices().getArray(),original);
+    for(const a of layer.listAttributes())assert.equal(a.getCount(),6);
+  }
 });
 
 test('partial clipping retains the full union, vertex winding and UVs',()=>{

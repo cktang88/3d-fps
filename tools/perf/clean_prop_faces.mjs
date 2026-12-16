@@ -2,7 +2,7 @@
 // node tools/perf/clean_prop_faces.mjs [--write] [prop directory ...]
 // A double-sided material already renders the back. Scans can include
 // another copy with reversed winding or slightly different tessellation.
-import { NodeIO, PropertyType } from '@gltf-transform/core';
+import { NodeIO, Primitive, PropertyType } from '@gltf-transform/core';
 import { dedup } from '@gltf-transform/functions';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { Vector3, Box3 } from 'three';
@@ -48,21 +48,27 @@ function subtract(poly,clip) {
 }
 
 export function cleanPrimitive(primitive) {
-  const index=primitive.getIndices(),attr=primitive.getAttribute('POSITION');
-  if(!index||!attr||primitive.getMode()!==4||primitive.listTargets().length)
-    throw Error('Expected indexed static triangles');
+  // A cutout, translucent layer or glass pane can expose the face behind it.
   const mat=primitive.getMaterial();
   if(mat && (mat.getAlphaMode()!=='OPAQUE'||mat.getExtension('KHR_materials_transmission')))
     return {changed:0};
+  const index=primitive.getIndices(),attr=primitive.getAttribute('POSITION');
+  const semantics=primitive.listSemantics();
+  if(index?.getType()!=='SCALAR'||attr?.getType()!=='VEC3'||
+    primitive.getMode()!==Primitive.Mode.TRIANGLES||index.getCount()%3||
+    primitive.listTargets().length||semantics.some(key=>/^(JOINTS|WEIGHTS)_/.test(key)))
+    throw Error('Expected indexed static triangles');
   const twoSided=mat?.getDoubleSided();
-  const attributes=primitive.listSemantics().map(key=>{
+  const attributes=semantics.map(key=>{
     const a=primitive.getAttribute(key);
     if(!(a.getArray() instanceof Float32Array))throw Error('Expected float '+key);
+    if(a.getCount()!==attr.getCount())throw Error('Mismatched vertex count for '+key);
     return {key,a,values:Array.from(a.getArray())};
   });
   const faces=[];
   for(let i=0;i<index.getCount();i+=3){
     const ids=[0,1,2].map(j=>index.getScalar(i+j));
+    if(ids.some(id=>!Number.isInteger(id)||id<0||id>=attr.getCount()))throw Error('Vertex index out of range');
     const pts=ids.map(id=>new Vector3().fromArray(attr.getElement(id,[])));
     const normal=new Vector3().subVectors(pts[1],pts[0]).cross(new Vector3().subVectors(pts[2],pts[0])).normalize();
     faces.push({ids,pts,normal,box:new Box3().setFromPoints(pts).expandByScalar(EPS)});
@@ -106,8 +112,11 @@ export function cleanPrimitive(primitive) {
   }
   if(changed) {
     if(vertices>65535)throw Error('16-bit vertex budget exceeded');
-    index.setArray(new Uint16Array(out));
-    for(const {a,values} of attributes)a.setArray(Float32Array.from(values));
+    // Another primitive, including a skipped glass layer, may share these accessors.
+    const writable=a=>a.listParents().some(p=>p!==primitive&&p.propertyType!==PropertyType.ROOT)?a.clone():a;
+    primitive.setIndices(writable(index).setArray(new Uint16Array(out)));
+    if(vertices>attr.getCount())for(const {key,a,values} of attributes)
+      primitive.setAttribute(key,writable(a).setArray(Float32Array.from(values)));
   }
   return {changed,before:faces.length,after:out.length/3};
 }
