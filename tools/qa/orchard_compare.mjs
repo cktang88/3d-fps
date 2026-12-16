@@ -7,6 +7,7 @@ const poses = [
   ['eastSpawn',31.48,0,-7, 25,1.9,-6.1],
   ['westExit', -25.3,0,11.8, -16.4,2.1,12.8],
   ['grapevine', -9,0,14.8, -8.5,2.1,13.3,72],
+  ['vineReverse',-10.8,0,11.8,-8.4,1.75,13.23,78],
   ['olive', -2.53,0,5.8, -4.77,3.5,2.78,78],
   ...[...views.orchard,...inspection.orchard].filter(v=>['arbour','chateau','loft','harvest','eastloft','cellar','arbourend'].includes(v[0])),
 ];

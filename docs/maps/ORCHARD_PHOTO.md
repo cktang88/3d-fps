@@ -1,12 +1,24 @@
 # Orchard photographic targets
 
-The four full-scene WebPs linked here are **AI-generated art direction references**. Each used a single eye-height game frame as input. The game renders the estate in 3D. Two separate generated assets ship with the game. The transparent botanical sheet covers bent, swaying shoots. An alpha-tested hillside panorama wraps around the outer edge of the world. Both load only on Orchard.
+The six full-scene WebPs linked here are **AI-generated art direction references**. Each used a single eye-height game frame as input. The game renders the estate in 3D. Two separate generated assets ship with the game. The transparent botanical sheet covers bent, swaying shoots. An alpha-tested hillside panorama wraps around the outer edge of the world. Both load only on Orchard.
 
 ## Repeat the comparison
 
 With the shared QA runner active, run `node tools/qa/orchard_compare.mjs`. Use optional shot names to retake a subset. This pins day, clear weather, camera, wind clock, Medium quality, output resolution and field of view. The job returns PNGs, draw counts, conditions and standing clearance in `tools/qa/results/<job>/`. The baseline used the environment from `e08460a`. Review it beside the new render and the target at native size. Evaluate silhouette, occlusion and attachment from a reverse angle before accepting new detail. Use the [map detail skill](../../.agents/skills/ironline-map-detail/SKILL.md) for the route, culling and budget checks.
 
 ## Image prompts
+
+### [Under the olive](references/orchard/olive.webp)
+
+Input [olive.png](orchard/review/olive-after.webp) from the preceding review.
+
+> Turn this exact frame into a credible full colour photograph captured in the late afternoon on a working Mediterranean vineyard, standing underneath an ancient cultivated olive. Preserve the camera projection, placement of branches, natural sky, stone arch, window proportions, roof and all lines of sight. Show a genuine old olive with sculptural, gnarled twisting fluted corky grey-brown bark, weathered branch crotches, irregular organic growth, sunlit silver olive leaves with dark green interiors, and natural dappled shade on imperfect limestone. Make the glass believable. Real lens exposure and natural shadows, no people or text, no added props, no beauty filter. Landscape same aspect ratio.
+
+### [Tasting counter](references/orchard/harvest.webp)
+
+Input [harvest.png](orchard/review/harvest-initial.webp).
+
+> Use this input game frame to create a completely lifelike location photograph of the same tasting counter at a family vineyard in Provence. Retain exact camera and composition, 16:9, left oak barrel, hanging vines and grapes, wine bottles, DÉGUSTATION sign, table and background. Real workaday materials seen up close, worn edges in limestone and rough wood, iron hoops, bottle glass reflecting high sky and trees, readable distinct paper labels, little flecks and fallen leaves, natural contact shadows, realistic variation in foliage, light through the canopy. Late summer afternoon. No new people, no studio lights, no watermark, deep focus documentary landscape photo.
 
 ### [Cellar gate](references/orchard/eastSpawn.webp)
 
