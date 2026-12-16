@@ -837,7 +837,7 @@ export class Level {
     this.powerLine(poles);
   }
 
-  /** Chain-link panel (alpha-tested) with world-scaled uvs + thin collider-free (bullets pass). */
+  /** Chain-link panel (single-pass alpha blending) with world-scaled uvs + thin collider-free (bullets pass). */
   fencePanel(g, w, h) {
     const uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 1.6, uv.getY(i) * h / 1.6);
@@ -1916,7 +1916,8 @@ export class Level {
           merged.computeBoundingSphere();
           const mesh = new THREE.Mesh(merged, mat);
           mesh.castShadow = cast && !mat.transparent;
-          mesh.receiveShadow = !mat.transparent || mat === this.mats.get('leakDecal') || mat === this.mats.get('decals');
+          mesh.receiveShadow = !mat.transparent || mat === this.mats.get('chainlink')
+            || mat === this.mats.get('leakDecal') || mat === this.mats.get('decals');
           mesh.matrixAutoUpdate = false;
           mesh.updateMatrix();
           mesh.name = 'lvl_' + (mat.name || 'mat') + '@' + key + (cast ? '' : '~');

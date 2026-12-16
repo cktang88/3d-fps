@@ -385,11 +385,13 @@ export class Materials {
       this.mats[key] = m;
       this.surfaceOf.set(m, d.surface);
     }
-    // Chain-link fence (alpha tested, double sided).
+    // Fence006's thin wires average to ~8% alpha in distant mips. Blend that
+    // coverage in one pass per panel, discarding only fully clear texels.
     const fs = alpha.Fence006;
     this.mats.chainlink = new THREE.MeshStandardMaterial({
       map: fs.map, normalMap: fs.normalMap, roughnessMap: fs.roughnessMap, metalness: 0.85, roughness: 0.8,
-      alphaTest: 0.45, side: THREE.DoubleSide, color: 0xa8a49c,
+      transparent: true, depthWrite: false, alphaTest: 1 / 255,
+      side: THREE.DoubleSide, forceSinglePass: true, color: 0xa8a49c,
     });
     this.mats.chainlink.name = 'chainlink';
     this.applyUnify(this.mats.chainlink, { grime: 0.2, wet: 0.5, rmin: 0.3, sat: 0.9, contact: 0.4, streaks: 0, alphaOK: true });
