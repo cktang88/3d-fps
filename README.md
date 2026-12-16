@@ -62,7 +62,8 @@ selected conditions at the next competitive match. Pause to check the current co
 
 The same player camera faces Saffron’s fountain in each capture. The sun direction,
 shadows, sky, reflected light, precipitation and distance haze change together.
-The six maps share one HDR panorama. The lighting profiles reuse its filtered texture.
+Saffron and Orchard use a clear skyline. The industrial locations use a sunset panorama.
+Each map loads one HDR and reuses its filtered texture for reflections.
 
 ## Depot Control
 
@@ -349,6 +350,7 @@ rig, the legacy arms still load at boot):
 - [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate) by Rob Tuytel for Poly Haven, CC0.
   Tideway uses the [Super Shot packed texture](https://github.com/cktang88/super-shot/blob/f311312f3ef49bd9c01f3293ad11dccc538d7304/docs/textures.md)
   in `textures/BlueMetalPlate/packed.webp`.
+- [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest, Poly Haven, CC0 (`hdr/kloofendal_48d_partly_cloudy_puresky_2k.hdr`).
 - HDRI: Poly Haven "Bambanani Sunset" (Dimitrios Savva, Jarod Guest) — CC0 (`hdr/bambanani_sunset_2k.hdr`).
 - Props (`models/props/`): Poly Haven — CC0: old_military_crate, concrete_road_barrier(_02), Barrel_01/02, barrel_03,
   ammo_box, cardboard_box_01, old_tyre, exterior_aircon_unit, street_lamp_01, security_light, utility_box_01/02,

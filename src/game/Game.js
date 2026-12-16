@@ -19,7 +19,7 @@ import { Input } from '../core/Input.js';
 import { Audio } from '../core/Audio.js';
 import { Assets } from '../core/Assets.js';
 import { Materials } from '../world/Materials.js';
-import { Level, LEVEL_HDRI } from '../world/Level.js';
+import { Level, levelHDRI } from '../world/Level.js';
 import { Ambience } from '../world/Ambience.js';
 import { Player } from './Player.js';
 import { FPCamera } from './FPCamera.js';
@@ -102,7 +102,7 @@ export class Game {
     this.gunModels = new GunModels(this.assets);
     const prepareDetail = s.quality === 0 ? requestForegroundDetail() : null;
     const visuals = Promise.all([
-      this.assets.hdri(LEVEL_HDRI),
+      this.assets.hdri(levelHDRI(this.level.mapId)),
       this.materials.load(),
       this.level.loadProps(this.assets),
       // FP rigs: only the player's loadout before the menu; the rest stream in after init (see below).

@@ -31,7 +31,13 @@ const rnd = () => ((_seed = (_seed * 16807) % 2147483647) / 2147483647);
 const rand = (a, b) => a + rnd() * (b - a);
 
 /** HDRI used for sky + IBL (Poly Haven, CC0). Game.js loads it and passes it to setupEnvironment. */
-export const LEVEL_HDRI = 'hdr/bambanani_sunset_2k.hdr';
+// Keep industrial pylons out of the market and vineyard skyline. Only the
+// selected panorama is fetched, and it also supplies the specular probe.
+export function levelHDRI(mapId) {
+  return mapId === 'saffron' || mapId === 'orchard'
+    ? 'hdr/kloofendal_48d_partly_cloudy_puresky_2k.hdr'
+    : 'hdr/bambanani_sunset_2k.hdr';
+}
 
 /**
  * Prop catalogue (Poly Haven CC0 and the original bay shutter, .glb with WebP textures). One BatchedMesh per
@@ -674,7 +680,8 @@ export class Level {
     this.mats.mats.cable = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.6, metalness: 0.2 });
     this.mats.mats.cable.name = 'cable';
     this.mats.mats.blob = blobMaterial(0.62);
-    this.mats.mats.blobSoft = blobMaterial(0.38);
+    const soft = this.mats.mats.blobSoft = this.mats.mats.blob.clone();
+    soft.opacity = 0.38;
     this.mats.mats.rackBeam = this.mats.get('metalPainted').clone();
     this.mats.mats.rackBeam.color.set(0xd06a28);
     this.mats.mats.rackBeam.name = 'rackBeam';
@@ -1900,7 +1907,7 @@ export class Level {
               // Keep the photographed horizon intact. Compress the original
               // solar highlight before adding a broad glow at the new sun.
               vec3 d = normalize(vSkyDir);
-              vec3 hdr = texture2D(map, vMapUv).rgb;
+              vec3 hdr = min(texture2D(map, vMapUv).rgb, vec3(48.0));
               float facing = clamp(dot(d, uSkyParams.xyz), 0.0, 1.0);
               float sunK = pow(facing, 6.0);
               if (uSkyParams.w >= 0.0) {
@@ -1918,7 +1925,7 @@ export class Level {
               diffuseColor.rgb = mix(diffuseColor.rgb, grey, storm * ${daylight ? '0.12' : '0.6'}) * mix(1.0, ${daylight ? '1.25' : '0.5'}, storm);
               diffuseColor.rgb *= 1.0 + sunK * 0.35;
               // The projected ground of the HDRI: darker, damp.
-              diffuseColor.rgb *= mix(1.0, 0.62, smoothstep(0.0, -0.05, el));
+              diffuseColor.rgb *= mix(1.0, 0.62, (1.0 - smoothstep(-0.05, 0.0, el)));
             }`);
       };
       sky.material.needsUpdate = true;
@@ -2038,7 +2045,9 @@ function blobMaterial(opacity) {
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   const t = new THREE.CanvasTexture(c);
   const m = new THREE.MeshBasicMaterial({
-    color: 0x080604, alphaMap: t, transparent: true, opacity, depthWrite: false,
+    // The falloff lives in alpha. alphaMap would sample green, which
+    // stays white across the entire gradient until its last texel.
+    color: 0x080604, map: t, transparent: true, opacity, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
   m.name = 'blob';
