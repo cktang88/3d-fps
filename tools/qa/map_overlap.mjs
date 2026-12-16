@@ -4,7 +4,7 @@
 // Clip triangles in a dominant-axis projection. Shared edges have zero area.
 import { pathToFileURL } from 'node:url';
 import { views } from '../../src/world/MapViews.js';
-import { inspection } from './map_inspection.mjs';
+import { inspection, joins } from './map_inspection.mjs';
 import { Ray, Box3, Vector3, Matrix4, FrontSide, DoubleSide, BackSide } from 'three';
 import { loadMap } from './depot_fixture.mjs';
 import { PracticeGallery, PRACTICE_SPAWN } from '../../src/game/PracticeGallery.js';
@@ -103,6 +103,8 @@ function cameras(level, id, extended) {
       eyes.set('start' + team + '-' + index, pad.pos.clone().add(new Vector3(0, 1.67, 0)));
   }
   if (extended) {
+    for (const [name, x, y, z] of joins[id])
+      eyes.set('join-' + name, new Vector3(x, y + 1.67, z));
     for (const [i, p] of level.patrolPoints.entries())
       eyes.set('patrol' + i, new Vector3(p.x, p.y + 1.67, p.z));
     for (const [i, d] of level.doors.entries())
