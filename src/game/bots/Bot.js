@@ -3,6 +3,7 @@ import { MOVE } from '../Player.js';
 import { Weapon } from '../weapons/Weapon.js';
 import { WEAPONS } from '../weapons/WeaponDefs.js';
 import { applySpread } from '../Ballistics.js';
+import { canSee, reportObscured } from './Sight.js';
 import { assist, coveredReport, nearReport, rearCheck } from './Squad.js';
 import { G } from '../../core/Physics.js';
 import { clamp, damp, DEG, rand, randSign } from '../../core/MathUtil.js';
@@ -106,6 +107,9 @@ export class Bot {
     this.lossUntil = this.checkAfter = 0;
     this.watch = null;
     this.grenades = 1;
+    this.smokes = 1;
+    this.lastSmokeAt = -Infinity;
+    this.throwUntil = 0;
     this.jumpY = 0; this.jumpV = 0;
     this.time = 0;
     this.damageLog = new Map();
@@ -160,6 +164,8 @@ export class Bot {
     this.suppression = 0;
     this.crouch = 0;
     this.grenades = 1;
+    this.smokes = 1;
+    this.throwUntil = 0;
     this.damageLog.clear();
     if (Math.random() < 0.3) this.pickLoadout();
     this.weapon.refill();
@@ -204,10 +210,10 @@ export class Bot {
         const head = a instanceof Bot ? a._headAt(_head) : a.head;
         if (a.isPlayer && a.lean) {
           // At a corner the player can be visible with the torso still behind cover.
-          const bodyVisible = g.physics.lineOfSight(eye, center);
-          visible = bodyVisible || g.physics.lineOfSight(eye, head);
+          const bodyVisible = canSee(g, eye, center);
+          visible = bodyVisible || canSee(g, eye, head);
           peekOnly = visible && !bodyVisible;
-        } else visible = g.physics.lineOfSight(eye, head) || g.physics.lineOfSight(eye, center);
+        } else visible = canSee(g, eye, head) || canSee(g, eye, center);
       }
       if (visible) {
         if (!rec) { rec = this._newRec(a.position); this.memory.set(a, rec); }
@@ -319,9 +325,9 @@ export class Bot {
     const weight = kind === 'step' ? 1.5 : kind === 'handling' ? 1 : kind === 'movement' ? 2 : d < 28 ? 3 : 2;
     if (g.time < rec?.listenAfter && weight <= rec.listenWeight) return;
     if (rec?.visible) {
-      if (rec.lastTime === g.time) return;
+      if (rec.lastTime === g.time && !reportObscured(g, this, rec.lastVisualPos)) return;
       const eye = this.eye;
-      if (g.physics.lineOfSight(eye, actor.head) || g.physics.lineOfSight(eye, actor.center)) return;
+      if (canSee(g, eye, actor.head) || canSee(g, eye, actor.center)) return;
       this._loseSight(actor, rec);
     }
     // A wall muffles distant events. Only test occlusion once per sound
@@ -464,7 +470,7 @@ export class Bot {
     for (const b of g.bots) {
       if (b === this || !b.alive || b.team !== this.team || !b.target?.alive || b.position.distanceToSquared(this.position) > 24 ** 2) continue;
       const rec = b.memory.get(b.target);
-      if (!rec?.spotted || rec.heard || g.time - rec.lastTime >= 1.2) continue;
+      if (!rec?.spotted || rec.heard || g.time - rec.lastTime >= 1.2 || reportObscured(g, b, rec.lastPos)) continue;
       // One volunteer per area. Other patrols keep their existing routes.
       if (!coveredReport(this, rec.lastPos)) return rec.lastPos;
     }
@@ -511,6 +517,7 @@ export class Bot {
     const lead = visible && role === 'capture' && this._leadControl(control);
     if (role !== this.controlRole && this.goal === 'control') this.moveTarget = null;
     this.controlRole = role;
+    this._considerSmoke();
     const scores = {
       patrol: 0.2,
       control: lead ? 0.92 : role && !visible ? (role === 'capture' ? 0.72 : 0.4) : 0,
@@ -518,7 +525,7 @@ export class Bot {
       investigate: rec && !visible ? 0.6 : 0,
       cover: (visible || this.suppression > 0.5) && (hp < 0.5 || (w.state === 'reload' && visible)) ? 0.95 : 0,
       reload: !visible && w.ammo < w.stats.mag * 0.4 && w.reserve > 0 ? 0.7 : 0,
-      grenade: rec?.spotted && !rec.heard && !visible && this.grenades > 0 && w.state !== 'reload' && this.game.time - rec.lastTime < 3 && rec.lastPos.distanceTo(this.position) < 28 && rec.lastPos.distanceTo(this.position) > 8 ? 0.65 : 0,
+      grenade: this.game.time >= this.throwUntil && rec?.spotted && !rec.heard && !visible && this.grenades > 0 && w.state !== 'reload' && this.game.time - rec.lastTime < 3 && rec.lastPos.distanceTo(this.position) < 28 && rec.lastPos.distanceTo(this.position) > 8 ? 0.65 : 0,
     };
     // Capture always outranks the one-use action. Check eligibility before
     // the current goal gets its bonus, then keep the route during the animation.
@@ -592,10 +599,30 @@ export class Bot {
     return best;
   }
 
+  _considerSmoke() {
+    const g = this.game;
+    if (!this.smokes || !g.throwSmoke || this.spawnProtect > 0 || g.time < this.throwUntil
+      || this.weapon.state !== 'idle' || g.time - this.lastHitTime > 1.5
+      || (this.health > 55 && this.suppression < 0.55)) return;
+    // One response per squad, even if several nearby bots take damage
+    // together. Keep this timestamp across respawns to avoid an immediate repeat.
+    if (g.mode.teams && g.bots.some(b => b.team === this.team && g.time - b.lastSmokeAt < 10)) return;
+    const from = this.eye;
+    const to = from.clone();
+    to.x -= Math.sin(this.yaw) * 4;
+    to.z -= Math.cos(this.yaw) * 4;
+    if (!canSee(g, from, to)) return;
+    to.y = this.position.y;
+    if (!g.throwSmoke(this, from, to)) return;
+    this.lastSmokeAt = g.time;
+    this.throwUntil = g.time + 0.8;
+  }
+
   throwGrenade() {
     const rec = this.target && this.memory.get(this.target);
     if (!rec || this.grenades <= 0) return;
     this.grenades--;
+    this.throwUntil = this.game.time + 0.8;
     const from = this.eye;
     const to = rec.lastPos.clone();
     this.model?.onThrow?.(this);
@@ -1139,7 +1166,7 @@ export class Bot {
     // A cached sighting can go stale between the staggered perception ticks.
     // Recheck only the selected contact while tracking a moving player.
     if (rec?.visible && rec.spotted && rec.lastTime < g.time && this.target.alive) {
-      if (!g.physics.lineOfSight(eye, this.target.head) && !g.physics.lineOfSight(eye, this.target.center)) {
+      if (!canSee(g, eye, this.target.head) && !canSee(g, eye, this.target.center)) {
         this._loseSight(this.target, rec);
       }
     }
@@ -1354,9 +1381,10 @@ export class Bot {
 
     // ---- Weapon ----
     const w = this.weapon;
+    if (g.time < this.throwUntil) wantFire = wantAim = false;
     const winput = {
       fire: wantFire, firePressed: wantFire && (w.mode !== 'auto' ? (this.time - (this._lastPress ?? 0) > 60 / w.stats.rpm + 0.08 + Math.random() * 0.12) : true),
-      aim: wantAim, sprinting: false, reloadPressed: false, canFire: this.spawnProtect <= 1.3,
+      aim: wantAim, sprinting: false, reloadPressed: false, canFire: this.spawnProtect <= 1.3 && g.time >= this.throwUntil,
       crouched: this.crouch > 0.5, moveF: Math.hypot(this.velocity.x, this.velocity.z) / 4.6, airborne: this.jumpY > 0,
     };
     if (winput.firePressed) this._lastPress = this.time;

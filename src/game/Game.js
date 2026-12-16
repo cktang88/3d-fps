@@ -33,6 +33,7 @@ import { Bot } from './bots/Bot.js';
 import { notifyAllyLoss } from './bots/Witness.js';
 import { CharacterTemplate } from './bots/Character.js';
 import { Navigation } from './bots/Navigation.js';
+import { SmokeClouds } from './Smoke.js';
 import { Match } from './Match.js';
 import { HUD } from '../ui/HUD.js';
 import { DEG, clamp, rand } from '../core/MathUtil.js';
@@ -55,7 +56,11 @@ export class Game {
     this.actors = [];
     this.bots = [];
     this.grenades = 2;
+    this.smokes = 1;
     this.grenadeObjs = [];
+    this.smoke = new SmokeClouds(this);
+    this._smokeGeometry = new THREE.CylinderGeometry(0.045, 0.045, 0.12, 10);
+    this._smokeMaterial = new THREE.MeshStandardMaterial({ color: 0x92a7ab, roughness: 0.55, metalness: 0.4 });
     this._pendingShells = [];
     this._rosterWaiters = 0;
     // Only the transform is per instance. Reuse the GPU buffers and material across rounds.
@@ -515,6 +520,7 @@ export class Game {
     if (this.ballistics?.bullets) this.ballistics.bullets.length = 0;
     for (const { mesh } of this.grenadeObjs) mesh.removeFromParent();
     this.grenadeObjs.length = 0;
+    this.smoke?.clear();
     this._pendingShells.length = 0;
     this.effects?.reset?.();
     // Check synchronous work too. A deadline timer cannot run during assembly.
@@ -544,6 +550,7 @@ export class Game {
         return prepareRoster(this, signal, deadline);
       };
       const uploads = watchPreparation(this, 'rosterSetup', () => {
+        if (!this._benchRunning && modeKey !== 'range') this.level?.beginConditions?.();
         const pending = this.match.start(modeKey, schedule);
         return pending?.then ? pending.then(() => watchPreparation(this, 'rosterSetup', upload)) : upload();
       });
@@ -578,6 +585,7 @@ export class Game {
     for (const w of this.inventory) w.resetForSpawn();
     this.breath = 1;
     this.grenades = 2;
+    this.smokes = 1;
     this.slot = 0;
     this.currentWeapon = this.inventory[0];
     if (this.viewmodel.reloading) this.viewmodel.endReload();
@@ -713,7 +721,15 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ grenades
-  throwGrenade(owner, from, to, fuse = 3.2) {
+  throwSmoke(owner, from, to = null) {
+    const inventory = owner === this.player ? this : owner;
+    if (!(inventory.smokes > 0)) return false;
+    this.throwGrenade(owner, from, to, 1.55, true);
+    inventory.smokes--;
+    return true;
+  }
+
+  throwGrenade(owner, from, to, fuse = 3.2, smoke = false) {
     const dir = to ? to.clone().sub(from) : null;
     let vel;
     if (owner === this.player) {
@@ -727,17 +743,19 @@ export class Game {
       const h = new THREE.Vector3(dir.x, 0, dir.z).normalize();
       vel = h.multiplyScalar(Math.cos(ang) * Math.min(v, 22)).add(new THREE.Vector3(0, Math.sin(ang) * Math.min(v, 22), 0));
     }
-    const mesh = new THREE.Mesh(this._grenadeGeometry, this._grenadeMaterial);
+    const mesh = smoke ? new THREE.Mesh(this._smokeGeometry, this._smokeMaterial)
+      : new THREE.Mesh(this._grenadeGeometry, this._grenadeMaterial);
     mesh.scale.set(1, 1.3, 1);
     mesh.castShadow = true;
     mesh.position.copy(from);
     this.renderer.scene.add(mesh);
-    this.grenadeObjs.push({ mesh, vel, owner, fuse, bounces: 0 });
+    this.grenadeObjs.push({ mesh, vel, owner, fuse, smoke, bounces: 0 });
     this.audio.click('cloth', owner === this.player ? null : from, 0.8);
     owner.model?.playUpper?.('throw');
   }
 
   _updateGrenades(dt) {
+    this.smoke?.update(dt);
     for (let i = this.grenadeObjs.length - 1; i >= 0; i--) {
       const g = this.grenadeObjs[i];
       g.fuse -= dt;
@@ -759,7 +777,8 @@ export class Game {
         // must never replay the explosion on the next frame or on Retry.
         this.grenadeObjs.splice(i, 1);
         this.renderer.scene.remove(g.mesh);
-        this.explode(g.mesh.position.clone(), g.owner);
+        if (g.smoke) this.smoke.add(g.mesh.position);
+        else this.explode(g.mesh.position.clone(), g.owner);
       }
     }
   }
@@ -1071,7 +1090,7 @@ export class Game {
           inp.returnAction = clicked ? 'fire' : 'reload';
         }
         if (inp.justPressed('fireMode')) w.cycleMode();
-        const interrupt = inp.justPressed('melee') || inp.justPressed('grenade') || this.cook != null;
+        const interrupt = inp.justPressed('melee') || inp.justPressed('grenade') || inp.justPressed('smoke') || this.cook != null;
         if (interrupt) w.cancelInspect();
         if (inp.inspectWeapon) {
           if (inp.inspectWeapon !== w || interrupt || pressed || firing || reload || pending ||
@@ -1085,6 +1104,15 @@ export class Game {
         if (inp.justPressed('melee') && w.melee()) p.spawnProtect = 0;
         // Contact follows the live animation clock, so a pause freezes it and a switch cancels it.
         if (w.state === 'melee' && w.stateTime < 0.16 && w.stateTime + dt >= 0.16) this._meleeHit();
+        const smoke = inp.justPressed('smoke') && this.smokes > 0 && this.cook == null &&
+          !inp.justPressed('grenade') && w.state === 'idle' && !p.mantle;
+        if (smoke) {
+          const from = this._actionOrigin();
+          from.y -= 0.1;
+          this.throwSmoke(p, from);
+          this.viewmodel.releaseThrow();
+          p.spawnProtect = 0;
+        }
         // Frag: press pulls the pin, holding cooks it, release throws (fuse keeps counting).
         if (inp.justPressed('grenade') && this.grenades > 0 && w.state !== 'melee' && this.cook == null) {
           this.cook = 0;
@@ -1113,7 +1141,7 @@ export class Game {
           fire: firing, firePressed: pressed || (releaseTap && !p.mantle && w.state === 'idle'),
           fireReleased: inp.justReleased('fire'), aim: cmd.aim && !p.mantle,
           sprinting: p.sprinting || !!p.mantle, reloadPressed: reload || pending === 'reload', mantling: !!p.mantle,
-          canFire: !p.mantle && p.spawnProtect <= 1.3,
+          canFire: !smoke && !p.mantle && p.spawnProtect <= 1.3,
           crouched: p.crouching && !p.sliding, moveF: Math.hypot(p.velocity.x, p.velocity.z) / 4.6, airborne: !p.grounded,
         };
         const shots = w.update(dt, winput);

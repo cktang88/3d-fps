@@ -14,6 +14,7 @@ export const DEFAULT_BINDINGS = {
   fireMode: ['KeyB'],
   melee: ['KeyV'],
   grenade: ['KeyG'],
+  smoke: ['KeyH'],
   leanLeft: ['KeyQ'],
   leanRight: ['KeyE'],
   slot1: ['Digit1'],

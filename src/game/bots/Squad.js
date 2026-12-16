@@ -1,3 +1,4 @@
+import { canSee, reportObscured } from './Sight.js';
 import { Line3, Vector3 } from 'three';
 
 // A squad assignment owns a snapshot of a location, never an opponent.
@@ -46,7 +47,7 @@ function flank(bot, ally, report) {
     if (d > 22 || !reachable(bot, point, Math.min(26, d + 8), report)) continue;
     eye.copy(point).y += 1.5;
     check.copy(report).y += 1.3;
-    const clear = g.physics.lineOfSight(eye, check);
+    const clear = canSee(g, eye, check);
     const score = bot._spacing(point, 6) - bot.lossPenalty(point) - d * 0.6 + (clear ? 6 : 0);
     if (score > bestScore) { best = point; bestScore = score; }
   }
@@ -60,7 +61,7 @@ function flank(bot, ally, report) {
 function guard(bot, ally, quick = false) {
   const g = bot.game;
   const p = bot.position, q = ally.position;
-  if (!g.physics.lineOfSight(bot.eye, ally.center)) return null;
+  if (!canSee(g, bot.eye, ally.center)) return null;
   let point = p.clone();
   if (!quick && p.distanceToSquared(q) > 5 ** 2) {
     const near = check.subVectors(p, q).setLength(3).add(q);
@@ -74,7 +75,7 @@ function guard(bot, ally, quick = false) {
     check.copy(eye);
     check.x += Math.sin(ally.yaw + offset) * 5;
     check.z += Math.cos(ally.yaw + offset) * 5;
-    if (g.physics.lineOfSight(eye, check)) {
+    if (canSee(g, eye, check)) {
       return { role: 'guard', ally, point, look: check.clone(), until: g.time + 4 };
     }
   }
@@ -114,6 +115,7 @@ function sharedArea(bot, ally, personal) {
   const rec = ally.memory?.get(ally.target);
   if (!rec || !ally.target?.alive || (personal?.heard && now < bot.attention.at)) return null;
   if (rec.spotted && rec.visible && !rec.heard && rec.lastVisualPos && now - rec.lastVisualTime < 0.4
+      && !reportObscured(bot.game, ally, rec.lastVisualPos)
       && (!personal || nearReport(personal.lastPos, rec.lastVisualPos))) return rec.lastVisualPos;
   if (personal?.heard && rec.heard && now >= ally.attention.at
       && ally.goal === 'investigate' && now - Math.min(personal.lastTime, rec.lastTime) < 1.5

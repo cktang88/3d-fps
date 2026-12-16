@@ -1,0 +1,126 @@
+import * as THREE from 'three';
+
+const RADIUS = 3.35, LIFE = 10;
+const smooth = THREE.MathUtils.smoothstep;
+
+// Five depth-tested slices give the cloud a dense centre even as the camera
+// moves through it. Share the existing particle atlas and batch all five
+// slices into a single draw. No depth texture, framebuffer or particle churn.
+function volume(atlas) {
+  const geometry = new THREE.InstancedBufferGeometry();
+  const quad = new THREE.PlaneGeometry(2, 2);
+  geometry.setIndex(quad.index);
+  geometry.setAttribute('position', quad.attributes.position);
+  geometry.instanceCount = 5;
+  const material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { atlas: { value: atlas }, age: { value: 0 }, density: { value: 0 } },
+    vertexShader: `
+      varying vec3 p;
+      varying vec2 tile;
+      void main() {
+        float i = float(gl_InstanceID);
+        tile = vec2(mod(i,4.),floor(i/4.));
+        p = vec3(position.xy * 1.16, (i - 2.) * .385);
+        vec4 center = modelViewMatrix[3];
+        center.xyz += p * length(modelMatrix[0].xyz);
+        gl_Position = projectionMatrix * center;
+      }`,
+    fragmentShader: `
+      uniform sampler2D atlas;
+      uniform float age, density;
+      varying vec3 p;
+      varying vec2 tile;
+      void main() {
+        float d = dot(p,p);
+        if (d > 1.34) discard;
+        vec2 flow = p.xy * .29 - vec2(.01,.022)*age;
+        float a = texture2D(atlas,(tile + vec2(.55,.61) + flow)*.25).a;
+        float b = texture2D(atlas,(tile + vec2(.5,2.45) + p.yx*.36 - flow*.16)*.25).a;
+        float body = 1. - smoothstep(.32,1.34,d + .48*(.28-a-b));
+        float light = .28 + .16*p.y + .08*p.z + .105*a + .08*b;
+        gl_FragColor = vec4(vec3(.96, .98, 1.) * light, density * body * .94);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.2);
+  mesh.renderOrder = 11;
+  return mesh;
+}
+
+export class SmokeClouds {
+  constructor(game) {
+    this.game = game;
+    this.clouds = [];
+    this.pool = [];
+  }
+
+  add(point) {
+    const atlas = this.game.effects?.smokeTex;
+    const mesh = atlas && (this.pool.pop() || volume(atlas));
+    if (mesh) {
+      mesh.position.copy(point);
+      mesh.scale.setScalar(0.05);
+      mesh.material.uniforms.density.value = 0;
+      this.game.renderer.scene.add(mesh);
+    }
+    this.clouds.push({ mesh, center: point.clone(), base: point.y, age: 0, radius: 0, density: 0 });
+  }
+
+  _remove(i) {
+    const { mesh } = this.clouds[i];
+    if (mesh) {
+      mesh.removeFromParent();
+      this.pool.push(mesh);
+    }
+    this.clouds.splice(i, 1);
+  }
+
+  clear() {
+    while (this.clouds.length) this._remove(this.clouds.length - 1);
+  }
+
+  update(dt) {
+    for (let i = this.clouds.length - 1; i >= 0; --i) {
+      const c = this.clouds[i];
+      c.age += dt;
+      if (c.age >= LIFE) {
+        this._remove(i);
+        continue;
+      }
+      const bloom = smooth(c.age, 0, 1.45);
+      c.radius = .24 + (RADIUS - .24) * bloom;
+      c.center.y = c.base + 1.05 * bloom + .03 * c.age;
+      c.density = smooth(c.age, 0, .5) * (1 - smooth(c.age, LIFE - 2, LIFE));
+      if (c.mesh) {
+        c.mesh.position.copy(c.center);
+        c.mesh.scale.setScalar(c.radius);
+        c.mesh.material.uniforms.age.value = c.age;
+        c.mesh.material.uniforms.density.value = c.density;
+      }
+    }
+  }
+
+  // Clip the ray chord to the actual segment. A cloud behind the target
+  // doesn't hide it, and people within touching distance can see each other.
+  blocks(from, to) {
+    if (!this.clouds.length) return false;
+    const x = to.x - from.x, y = to.y - from.y, z = to.z - from.z;
+    const len = Math.sqrt(x*x + y*y + z*z);
+    if (len < .7) return false;
+    let opacity = 0;
+    for (const c of this.clouds) {
+      const u = c.center.x - from.x, v = c.center.y - from.y, w = c.center.z - from.z;
+      const t = (u*x + v*y + w*z) / len;
+      const r = c.radius * .9;
+      const h2 = r*r - (u*u + v*v + w*w - t*t);
+      if (h2 <= 0) continue;
+      const half = Math.sqrt(h2);
+      const through = Math.min(len, t + half) - Math.max(0, t - half);
+      if (through > 0) opacity += Math.min(1, through / 2) * c.density;
+      if (opacity > .62) return true;
+    }
+    return false;
+  }
+}
