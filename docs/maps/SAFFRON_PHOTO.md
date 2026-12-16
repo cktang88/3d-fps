@@ -26,7 +26,7 @@ The [arcade trial](saffron/photo/arcade-first.webp) showed the top of the piles,
 
 ## What changed after the second retake
 
-The [silk market](saffron/photo/souk-second.webp) and [cross street](saffron/photo/alley-second.webp) showed palm leaves obscuring the SETERIA lettering. The third pass raises both signboards on timber supports and replaces the round green shapes in the window boxes with trailing shoots. The [second fruit stand view](saffron/photo/stalls-second.webp) still showed a seam in the rind. Both sides now meet on the same texels, and the exposed ends of each fruit stand have more segments. A check on the game geometry found no collapsed texture coordinates across 48,704 citrus triangles.
+The [silk market](saffron/photo/souk-second.webp) and [cross street](saffron/photo/alley-second.webp) showed palm leaves obscuring the SETERIA lettering. The third pass raises both signboards on timber supports and replaces the round green shapes in the window boxes with trailing shoots. The [second fruit stand view](saffron/photo/stalls-second.webp) still showed a seam in the rind. Both sides now meet on the same texels, and the exposed ends of each fruit stand have more segments. At that point, the texture check found no collapsed coordinates across 48,704 citrus triangles.
 
 The [second clay view](saffron/photo/clay-second.webp) exposed how far the brick patches stood out from the render. On the short wall the brick faces now project 5–7 mm from the plaster with an irregular edge of mortar, compared with 14–40 mm previously.
 
@@ -34,11 +34,17 @@ The [second clay view](saffron/photo/clay-second.webp) exposed how far the brick
 
 The [close view of the stall](saffron/photo/stalls-third.webp) showed triangular leaves folded like paper. The fourth pass curves each pair back over the rind, varies the roll along the edges and gives the centre vein a lighter tint. The leaves still share the existing vegetation draw. In the [western lane](saffron/photo/westSpawn-third.webp), long straight lines separated the plaster from the masonry. The new mortar border follows the changing height of the chipped edge across each brick.
 
+## What changed after the fourth retake
+
+The [fourth fruit stand view](saffron/photo/stalls-fourth.webp) revealed flat sides on the oranges behind the lemons. The fifth pass uses more segments on the exposed upper layers and calculates smooth normals directly from the fruit profile. In the [previous arcade](saffron/photo/arcade-fourth.webp) the awnings hung in even scallops with identical tassels. The seams now gather unevenly. Loose cords hang in bunches of one to three and the rug fringes vary in spacing, length and direction.
+
+This change adds 8,024 fruit triangles and saves 5,138 cloth triangles. Geometry buffer size fell by 156,700 bytes. The final texture check covered all 56,728 citrus triangles.
+
 ## Remaining differences from the photographs
 
-The [independent review](PHOTO_REVIEW.md#saffron) passed the fourth revision for visual improvement and called for further work to match the photographs.
+The [independent review](PHOTO_REVIEW.md#saffron) passed the fifth revision for visual improvement and called for further work to match the photographs.
 
-In the western lane, the wear follows regular courses of masonry. The reference has deeper, more irregular gaps where plaster has fallen away. In the arcade, the roof boards are lighter and the rugs hang straighter than in the target. The awning scallops and rug fringe still repeat at regular intervals. At the fruit stand, the nearest orange has visible facets and a faint line crosses the closest lemon. The raised SETERIA sign clears the palms in the silk market. In the cross street, a pennant and a palm tip still overlap the lettering.
+In the western lane, the wear follows regular courses of masonry. The reference has deeper, more irregular gaps where plaster has fallen away. In the arcade, the roof boards are lighter and the rugs hang straighter than in the target. The courtyard beyond the arch looks hazy. It lacks the reference’s bright reflections on wet cobbles. The fruit has a matte finish, the leaves are uniformly dark and a faint line still crosses the closest lemon. The raised SETERIA sign clears the palms in the silk market. In the cross street, a pennant and a palm tip still overlap the lettering.
 
 ## Other approaches
 
@@ -56,13 +62,13 @@ With the [shared runner](../../tools/README.md#shared-qa-runner-use-this-instead
 
 ```sh
 node tools/qa/map_photo.mjs saffron --default westSpawn eastSpawn tower stalls arcade souk alley terrace towerrear --clay
-node tools/qa/check_photos.mjs 1797451498411_maps_saffronPhoto 1797451641208_maps_saffronPhoto 1797452108816_maps_saffronPhoto 1797452655715_maps_saffronPhoto 1797453409097_maps_saffronPhoto
+node tools/qa/check_photos.mjs 1797451498411_maps_saffronPhoto 1797451641208_maps_saffronPhoto 1797452108816_maps_saffronPhoto 1797452655715_maps_saffronPhoto 1797453409097_maps_saffronPhoto 1797453806320_maps_saffronPhoto
 node tools/qa/map_routes.test.mjs --all-starts saffron
 node tools/qa/map_detail.mjs --profile saffron
 node --test tools/qa/saffron_palm.test.mjs tools/qa/signage.test.mjs tools/qa/detail_layer.test.mjs tools/qa/material_wear.test.mjs tools/qa/surface_noise.test.mjs
 ```
 
-The before job `1797451498411_maps_saffronPhoto` used the map from `f91fc3c`. The first retake was `1797451641208_maps_saffronPhoto`. The second retake was `1797452108816_maps_saffronPhoto`. The third, `1797452655715_maps_saffronPhoto`, repeated the seven affected views and the clay check. The fourth, `1797453409097_maps_saffronPhoto`, repeated the fruit stand, western lane and arcade. Terrace and tower rear use the second retake. The other views use the third. Eight poses have matching original shots. The tower rear check starts with the first retake.
+The before job `1797451498411_maps_saffronPhoto` used the map from `f91fc3c`. The first retake was `1797451641208_maps_saffronPhoto`. The second retake was `1797452108816_maps_saffronPhoto`. The third, `1797452655715_maps_saffronPhoto`, repeated the seven affected views and the clay check. The fourth, `1797453409097_maps_saffronPhoto`, repeated the fruit stand, western lane and arcade. The fifth, `1797453806320_maps_saffronPhoto`, repeated the fruit stand and arcade. The gallery uses the latest frame at each camera. The terrace and tower rear come from the second retake. The tower, silk market, cross street, eastern lane and clay view come from the third. Eight poses have matching original shots. The tower rear check starts with the first retake.
 
 The captures used 1088 × 612 native Medium in Chromium with SwiftShader, 95° horizontal field of view, the default map lighting and a reset ambience clock. The shared [sunlight update](../../src/world/MapSun.js) also fits the shadow map to the town. Software captures establish visibility and framing. Hardware frame times remain unmeasured.
 
@@ -73,8 +79,8 @@ All 10 route checks passed, including 48 walks from the 16 team starts to three 
 | Inventory | Before | Revised |
 | --- | ---: | ---: |
 | Level meshes | 49 | 56 |
-| Level triangles | 294,197 | 315,321 |
-| Geometry buffer bytes | 17,199,998 | 16,587,926 |
+| Level triangles | 294,197 | 318,207 |
+| Geometry buffer bytes | 17,199,998 | 16,431,226 |
 | Canvas pixels | 1,347,584 | 1,611,008 |
 | Shared detail batches | 6 | 6 |
 | Detail triangles | 99,877 | 100,997 |

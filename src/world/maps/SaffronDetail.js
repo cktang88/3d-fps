@@ -69,12 +69,14 @@ export function produce(level,d,rind,x,y,z,fruit,index) {
   const a=index*2.399+x+z, lemon=fruit<0;
   // Keep the interior layer inexpensive. Exposed citrus along the crate
   // edges needs a smooth contour when walking up to either face.
-  const exposed=index>=32 || (index<20 && (index<4 || index>=16 || index%4===0 || index%4===3));
+  const raised=index>=20, cap=index>=32, rim=index<4 || index>=16;
   const column=index<20 ? index%4 : (index-20)%3;
   const end=(lemon && column===0) || (fruit===1 && column===(index<20 ? 3 : 2));
-  const sections=end?15:exposed?12:8, rows=end?10:exposed?7:5;
+  const sections=end||cap ? 16 : raised ? 14 : rim ? 10 : 8;
+  const rows=end||cap ? 10 : raised ? 8 : rim ? 6 : 5;
   const g=new THREE.SphereGeometry(1,sections,rows);
-  const {position:p,uv}=g.attributes;
+  const {position:p,normal,uv}=g.attributes;
+  const n=new THREE.Vector3();
   const scale=1+.063*cos(a), tall=(lemon ? .118 : .104)*scale;
   const tilt=.57*cos(a*3.7);
   const fold=Math.floor(sections/2)/sections;
@@ -82,30 +84,21 @@ export function produce(level,d,rind,x,y,z,fruit,index) {
     const u=p.getX(j),v=p.getY(j),w=p.getZ(j);
     const bulge=lemon ? .93-.118*v*v : 1;
     const r=.103*scale*bulge;
-    const h=(v+(lemon ? .027 : -.078)*v**11)*tall;
+    const pole=lemon ? .027 : -.078;
+    const h=(v+pole*v**11)*tall;
     p.setXYZ(j,u*r,h,w*r);
+    // Differentiate the turned profile. Shared longitudes and poles
+    // receive identical normals even where the texture chart splits.
+    const dr=lemon ? -.236*v*.103*scale : 0;
+    const dh=(1+11*pole*v**10)*tall;
+    n.set(u*dh,v*r-(1-v*v)*dr,w*dh).normalize();
+    normal.setXYZ(j,n.x,n.y,n.z);
     // Fold the two hemispheres onto the same patch of rind. The ends
     // of the longitude seam now sample exactly the same texels.
     const s=uv.getX(j);
     const longitude=Math.abs(v)===1 ? .5 : s<fold ? 1-s/fold : (s-fold)/(1-fold);
     uv.setXY(j,(index%3+.1+.8*longitude)/3,(fruit+1+.064+.87*uv.getY(j))/3);
   }
-  g.computeVertexNormals();
-  // SphereGeometry duplicates the UV seam. Rejoin its shading normals
-  // after shaping the fruit so neither pole shows a crease up close.
-  const normal = g.attributes.normal;
-  const a0=new THREE.Vector3(), a1=new THREE.Vector3();
-  for(let row=0;row<=rows;row++) {
-    const i=row*(sections+1);
-    if(row===0 || row===rows) {
-      for(let j=0;j<=sections;j++) normal.setXYZ(i+j,0,row===0?1:-1,0);
-      continue;
-    }
-    a0.fromBufferAttribute(normal,i).add(a1.fromBufferAttribute(normal,i+sections)).normalize();
-    normal.setXYZ(i,a0.x,a0.y,a0.z);
-    normal.setXYZ(i+sections,a0.x,a0.y,a0.z);
-  }
-  // Keep the sphere's continuous longitude UVs across the shoulders.
   level.mesh(rind,g.rotateZ(tilt).translate(x,y,z));
   if(index>=20 && index%3!==2) {
     citrusLeaves(d,x-tall*sin(tilt)*.91,y+tall*cos(tilt)*.91,z,a);

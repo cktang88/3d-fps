@@ -130,7 +130,7 @@ function textiles(level) {
   const cloth = new THREE.MeshStandardMaterial({ map, roughness: 0.92, side: THREE.DoubleSide });
   cloth.name = 'saffronSilk';
   // Sample a single ivory thread on the bottom row for the tiny tassels.
-  // Their end caps receive the same motion as the fabric, even facing up.
+  // Both ends receive the same motion as the fabric, even when tilted.
   const tasselU=15/1024, tasselV=258/1024;
   windMaterial(level,cloth,'marketFabric',`
     // Atlas rows separate boards, awnings and rugs. Only the rugs over the
@@ -158,7 +158,9 @@ function textiles(level) {
   return function fabric(kind, n, x, y, z, w, h, yaw = 0, pitch = 0) {
     const [u, t, width, height] = kind === 'board' ? [(n % 2) * 512, 768 + Math.floor(n / 2) * 128, 512, 128]
       : kind === 'rug' ? [n * 256, 0, 256, 512] : [n * 256, 512, 256, 256];
-    const cols = kind === 'rug' ? 9 : kind === 'shade' ? h<0.36 ? 36 : 9 : 1;
+    const phase=x*2.63+z*.91+n*1.347;
+    const scallops=7+Math.floor(1.45*(1+Math.sin(phase)));
+    const cols = kind === 'rug' ? 9 : kind === 'shade' ? h<0.36 ? 4*scallops : 9 : 1;
     const onLine = kind==='rug' && rugLines.includes(z);
     const rows = kind==='shade' ? (h>0.36 ? 6 : 2) : onLine ? 5 : kind==='rug' ? 3 : 1;
     const g = kind==='board' ? signPanel(w,h) : new THREE.PlaneGeometry(w,h,cols,rows);
@@ -169,9 +171,14 @@ function textiles(level) {
         if(h>0.36) position.setZ(i,-0.18*Math.sin(b*PI)*(0.84+0.16*Math.sin(a*PI*6))+
           0.027*Math.sin(a*PI*9)*Math.sin(b*PI));
         else {
-          // Scalloped edge on the narrow overhang, attached along its full top.
-          position.setZ(i,0.022*Math.sin(a*PI*18)*(1-b));
-          position.setY(i,position.getY(i)-0.103*(1-b)*Math.abs(Math.sin(9*a*PI)));
+          // Uneven gathered seams. Pin the upper hem to the roof and
+          // let the lower edge sag a little more between the supports.
+          const fold=a*scallops, wave=Math.sin(phase+fold*2.6);
+          const depth=.074+.033*wave+.016*Math.sin(fold*4.13+phase);
+          const drape=.035*Math.sin(PI*a)+.022*Math.sin(phase+fold*1.28);
+          position.setX(i,position.getX(i)+.089*(1-b)*Math.sin(PI*a)*wave);
+          position.setZ(i,(1-b)*(.033*Math.sin(fold*PI*2+phase)+.028*wave));
+          position.setY(i,position.getY(i)-(1-b)*(drape+depth*Math.abs(Math.sin(PI*fold))));
         }
       } else if(kind === 'rug') {
         position.setZ(i,0.018+0.037*(1-b)*Math.cos(a*PI*6+0.96*b+n+x));
@@ -190,14 +197,19 @@ function textiles(level) {
     // out of the free-swinging cables and align both sides of each rack.
     if(kind==='rug' && !onLine) {
       const points=[],coords=[],idx=[];
-      for(let j=0;j<27;j++) {
-        const k=(cols+1)*rows+Math.floor(j/3);
-        const t=(j%3+.5)/3;
+      const threads=23+Math.floor(3.75*(1+Math.sin(phase)));
+      for(let j=0;j<threads;j++) {
+        const knot=phase+j*2.413;
+        const at=(j+.5+.22*Math.sin(knot))*cols/threads;
+        const k=(cols+1)*rows+Math.floor(at);
+        const t=at-Math.floor(at);
         const u=position.getX(k)*(1-t)+position.getX(k+1)*t;
         const v=position.getY(k)*(1-t)+position.getY(k+1)*t;
         const r=position.getZ(k)*(1-t)+position.getZ(k+1)*t;
-        const drift=.017*Math.cos(2.93*j+x),len=.117+.031*Math.sin(j*2.1+x);
-        for(const [offset,down] of [[-.011,0],[.011,0],[drift-.007,1],[drift+.007,1]]) {
+        const drift=.016*Math.cos(knot*.34)+.008*Math.cos(knot);
+        const len=.09+.02*Math.sin(knot)+.026*Math.sin(knot*.37)+.018*Math.cos(phase);
+        const thick=.009+.003*Math.sin(knot*1.48);
+        for(const [offset,down] of [[-thick,0],[thick,0],[drift-.005,1],[drift+.005,1]]) {
           points.push(u+Math.cos(yaw)*offset,v-down*len,r-Math.sin(yaw)*offset);
           coords.push(.013,.064);
         }
@@ -212,14 +224,22 @@ function textiles(level) {
       level.mesh(cloth,fringe,{cast:false});
     }
     if (kind==='shade' && h<.36) {
-      // Take the attachment directly from the scalloped edge on either face.
-      for (let j=2;j<cols;j+=2) {
-        const i=rows*(cols+1)+j, length=.099+.019*Math.sin(j*2.17);
-        const fringe=new THREE.CylinderGeometry(.014,.027,length,4);
-        fringe.translate(position.getX(i),position.getY(i)-length*.5,position.getZ(i));
-        const tex=fringe.attributes.uv;
-        for (let k=0;k<tex.count;k++) tex.setXY(k,tasselU,tasselV);
-        level.mesh(cloth,fringe);
+      // Loose cords fall in small bunches from the gathered seams.
+      // Share the valance's wind anchor. Open ends save the unseen caps.
+      for(let j=1;j<scallops;j++) {
+        const knot=phase+j*2.41;
+        const count=1+Math.floor(1.49*(1+Math.sin(knot)));
+        const i=rows*(cols+1)+4*j;
+        for(let k=0;k<count;k++) {
+          const length=.079+.025*Math.sin(knot+k*1.83)+.018*Math.cos(j*3.27);
+          const lean=.19*Math.sin(knot*.7)+.265*(k-(count-1)/2);
+          const cord=new THREE.CylinderGeometry(.005,.013,length,4,1,true);
+          cord.translate(0,-length*.5,0).rotateZ(lean);
+          cord.translate(position.getX(i),position.getY(i),position.getZ(i));
+          const tex=cord.attributes.uv;
+          for(let p=0;p<tex.count;p++) tex.setXY(p,tasselU,tasselV);
+          level.mesh(cloth,cord);
+        }
       }
     }
   };
