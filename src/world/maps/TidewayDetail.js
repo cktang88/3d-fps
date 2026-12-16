@@ -613,6 +613,133 @@ function extractor(d,mounts,x,y,z,s) {
   }
 }
 
+function ticketOffice(d, put) {
+  // Continue the counter hood up to a flush enamel sign carrier.
+  const x = -16.7;
+  d.box(x,3.55,-4.075,4.12,1.036,1.348,black);
+  d.box(x,4.083,-4.086,4.23,0.067,1.418,brass,'metal');
+  d.box(x,3.047,-4.758,4.17,0.046,0.07,brass,'metal');
+  for (const s of sides) {
+    d.box(x+s*1.984,3.55,-4.745,0.091,0.97,0.063,steel,'metal');
+    // Oak pilasters turn the ticket counter into the side walls.
+    const end = x+s*2.594;
+    d.box(end,2.24,-3.514,0.951,4.44,0.092,ink);
+    for(let i=-2;i<=2;i++) d.box(end+i*0.171,2.251,-3.573,0.129,4.01,0.063,
+      i%2 ? 0xa65c34 : 0xc78653,'wood');
+    d.box(end,0.15,-3.563,0.953,0.264,0.119,steel,'metal');
+    // Pass-through trays and card readers below the two windows.
+    const c = x+s*0.966;
+    d.box(c,1.193,-4.522,1.029,0.044,0.392,silver,'metal');
+    d.box(c,1.212,-4.518,0.897,0.023,0.325,black);
+    d.box(c+0.674*s,1.203,-4.61,0.206,0.065,0.215,ink);
+    put.flat('tap',c+0.674*s,1.239,-4.61,0.189,0.189,Math.PI);
+  }
+  // A short soffit frames the roof trusses without sealing the room.
+  d.box(-16.66,4.509,-4.172,6.377,0.143,1.959,steel,'metal');
+  d.box(-16.66,4.427,-5.02,6.23,0.065,0.077,hot,'light');
+  // End the return before the Pier 06 lightbox and its jamb.
+  d.box(-13.779,4.497,-7.218,0.702,0.151,4.14,steel,'metal');
+  d.box(-13.895,4.407,-7.218,0.103,0.057,3.94,hot,'light');
+  d.box(-13.566,0.21,-7.161,0.138,0.377,5.214,steel,'metal');
+  d.box(-13.574,0.419,-7.151,0.159,0.044,5.235,brass,'metal');
+  for (const s of sides) {
+    d.box(-13.563,2.073,-6.82+s*2.011,0.129,2.127,0.089,steel,'metal');
+    d.box(-13.56,2.073+s*1.05,-6.82,0.135,0.061,3.919,steel,'metal');
+  }
+}
+
+function entranceCases(d, put) {
+  for (const s of sides) {
+    // The platform windbreak is a two-sided route map. A lit bullnose
+    // is visible even when approaching edge-on from the quay stairs.
+    const x = -1.42*s, z = 11.55*s, accent = s < 0 ? mint : 0xff5486;
+    d.box(x,0.284,z,0.531,0.537,2.739,steel,'metal');
+    d.box(x,0.565,z,0.544,0.038,2.747,brass,'metal');
+    d.box(x,3.467,z,0.545,0.555,2.743,black);
+    d.box(x,1.862,12.919*s,0.503,3.713,0.131,steel,'metal');
+    d.box(x,2.032,12.981*s,0.269,2.791,0.051,ink);
+    d.box(x,2.032,13.013*s,0.097,2.596,0.029,accent,'light');
+    for (const t of sides) {
+      const u = x+t*0.229;
+      d.box(u,1.924,z,0.065,2.227,2.227,black);
+      d.box(u,3.186,z,0.15,0.055,2.411,accent,'light');
+      d.box(x,1.927,z+1.195*t,0.575,2.669,0.095,silver,'metal');
+      put('spray',x+t*0.27,0.283,z,2.612,0.499,t*halfPi,{mirror:s===t});
+    }
+
+    // A common sill and lintel connect the doors and departures display
+    // on the long face of each forecourt.
+    d.box(s*20.212,2.12,0,0.077,s < 0 ? 2.289 : 1.249,4.364,steel,'metal');
+    d.box(s*20.214,5.291,0,0.152,0.236,19.931,steel,'metal');
+    d.box(s*20.214,5.154,0,0.121,0.047,19.891,black);
+    for (const [start, end] of (s < 0
+      ? [[-9.98,-7.92],[-4.88,4.07],[7.73,9.98]]
+      : [[-9.98,-7.73],[-4.07,9.98]])) {
+      const mid = (start+end)/2, w = end-start;
+      d.box(s*20.205,0.259,mid,0.096,0.492,w,steel,'metal');
+      d.box(s*20.212,0.533,mid,0.106,0.046,w,brass,'metal');
+      for (const t of sides) {
+        const post = mid+t*(w/2-0.209);
+        d.box(s*20.227,1.971,post,0.148,2.847,0.283,black);
+        d.box(s*20.303,2.012,post,0.031,2.575,0.074,post < 0 ? mint : 0xff5486,'light');
+      }
+    }
+    for (const t of sides) {
+      const u = t*2.768;
+      for (let j=-1;j<=1;j++) d.box(s*20.216,2.843,u+j*0.153,0.115,4.593,0.095,0xb47847,'wood');
+    }
+  }
+}
+
+function departureLobbies(d, put) {
+  for (const s of sides) {
+    // Finish the backdrop behind the lobby route diagrams. A clerestory
+    // and paired rails separate the corrugated dado from the roof.
+    d.box(40.557*s,4.009,0,0.098,2.286,24.99,0x234359,'glass');
+    for (const h of [2.923,4.943]) d.box(40.508*s,h,0,0.103,0.136,24.97,steel,'metal');
+    for (let z=-12;z<=12;z+=2) d.box(40.506*s,3.942,z,0.098,1.91,0.074,black);
+    // The brass-edged kick plates wrap the central sign and finish at
+    // the door guards. A shallow light tray caps the lettering.
+    d.box(33.272*s,0.328,0,0.069,0.614,12.621,steel,'metal');
+    d.box(33.288*s,0.646,0,0.082,0.044,12.63,brass,'metal');
+    d.box(33.278*s,0.764,0,0.057,0.164,4.783,ink);
+    d.box(33.347*s,3.219,0,0.227,0.094,4.733,black);
+    d.box(33.41*s,3.165,0,0.082,0.029,4.285,hot,'light');
+    for (const t of sides) {
+      const z = 3.11*t;
+      d.box(33.269*s,2.741,z,0.062,4.096,0.974,ink);
+      for (let i=-2;i<=2;i++) d.box(33.306*s,2.749,z+i*0.184,0.077,4.135,0.131,
+        i%2 ? 0xb06d44 : 0xc48956,'wood');
+      d.box(33.281*s,4.75,4.365*t,0.079,0.226,4.02,steel,'metal');
+      put('spray',33.311*s,0.326,4.354*t,3.712,0.567,s*halfPi,{mirror:s===t});
+    }
+  }
+}
+
+function clockHalls(d, put) {
+  // A divided transom beneath the west hall lamp caps the back wall
+  // of the ticket office. Keep the station roof visible above it.
+  d.box(-16.66,4.982,-3.31,4.55,0.859,0.093,0x315169,'glass');
+  d.box(-16.66,4.535,-3.28,6.26,0.093,0.398,steel,'metal');
+  for (let i=-1;i<=1;i++) d.box(-16.66+i*1.157,4.986,-3.284,0.065,0.878,0.095,brass,'metal');
+  // East baggage shutter. The rail, caution plate and split seals mark
+  // this as a service bay, distinct from the illuminated arrivals arch.
+  d.box(14.05,1.817,9.705,0.096,3.12,0.084,steel,'metal');
+  d.box(14.05,1.208,9.693,3.721,0.158,0.075,brass,'metal');
+  d.box(14.05,1.847,9.658,1.086,0.593,0.071,black);
+  put('clear',14.05,1.847,9.616,1.004,0.502,Math.PI);
+  for (const s of sides) {
+    d.box(14.05+s*1.899,1.746,9.715,0.098,3.364,0.134,silver,'metal');
+    // Brass corner posts close the saw cut where each angled storefront
+    // meets the plaster. Recess the poster beside the reader.
+    d.box(11.919*s,2.55,-1.278*s,0.153,4.36,0.146,steel,'metal');
+    d.box(11.942*s,2.226,-1.203*s,0.069,3.22,0.038,brass,'metal');
+    d.box(11.914*s,2.368,-0.08*s,0.099,1.579,1.103,steel,'metal');
+    d.box(11.962*s,2.368,-0.08*s,0.038,1.531,1.055,ink);
+    put('flysheets',11.986*s,2.368,-0.08*s,0.978,1.463,s*halfPi);
+  }
+}
+
 // A brass relief of the harbour current wraps the check-in counters.
 // The ceiling baffles and slatted kick panels use flat-sided extrusions.
 function concourse(d, put) {
@@ -948,6 +1075,10 @@ export function tidewayDetail(level, benches, wipers) {
   pier(d);
   pierFittings(d,put);
   platformFittings(d,put);
+  ticketOffice(d,put);
+  entranceCases(d,put);
+  departureLobbies(d,put);
+  clockHalls(d,put);
   concourse(d, put);
   terminal(d, put, wipers);
   d.finish();

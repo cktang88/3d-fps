@@ -418,7 +418,7 @@ export function build(level) {
       sign(k<0?'C':'03',32.635*s,2.25,22*k,4.59,1.15,-s*halfPi);
     }
     sign('T',33.27*s,2.1,0,3.8,0.95,s*halfPi);
-    edge(neon,33.27*s,0.76,0,0.05,0.12,6.4);
+    edge(neon,33.315*s,0.76,0,0.054,0.084,4.72);
     for (let i=-2;i<=2;i++) {
       edge(silver,36.85*s,5.024,i*3,7.53,0.21,0.26);
       edge(cool,36.85*s,4.906,i*3,5.55,0.039,0.152);
@@ -510,7 +510,12 @@ export function build(level) {
     shade(gate, 11.61*s, 4.2, 2.82, 3.84);
     edge(neon, gate, 3.78, 13.04*s, 4.12, 0.071, 0.054);
     edge(cool, gate, 3.72, 11.55*s, 1.95, 0.055, 0.24);
-    for (const t of sides) beam(silver, V(gate+t*1.83, 2.87, 10.2*s), V(gate+t*1.83, 3.75, 12.78*s), 0.12, 0.14);
+    // The timetable case carries one side of the canopy. The opposite
+    // corner is cantilevered from the terminal on a steel stay.
+    beam(silver, V(gate-s*1.83, 2.87, 10.2*s), V(gate-s*1.83, 3.75, 12.78*s), 0.12, 0.14);
+    for (const t of sides) sign('metro', -1.42*s+t*0.271, 1.924, 11.55*s, 2.06, 2.06, t*halfPi);
+    // Forecourt information panels between the terminal doors.
+    sign(s < 0 ? 'board' : '03', 20.262*s, 2.12, 0, 4.18, s < 0 ? 2.09 : 1.04, s*halfPi);
     for (const t of sides) {
       const y = s === 1 ? 'D' : 'E';
       sign(y, s * 20 + t * 0.204, 4.43, entry, 4.38, 1.1, t * halfPi);
@@ -638,10 +643,10 @@ export function build(level) {
   slab(-13.36,-6.47,0.3,6.66,4.54,navy);
   slab(-12.545,-7.1,1.33,5.4,4.33,dark);
   sign('A',-16.66,2.23,-3.126,4.34,1.1);
-  sign('E',-19.798,3.94,-6.4,3.32,0.83,halfPi);
-  sign('i',-20.202,3.94,-6.4,3.32,0.83,-halfPi);
+  sign('E',-19.798,4.15,-6.4,3.32,0.83,halfPi);
+  sign('i',-20.202,4.15,-6.4,3.32,0.83,-halfPi);
   sign('C',-15.6,4.24,-9.788,3.6,0.9);
-  sign('i',-15.6,3.95,-10.212,3.64,0.91,Math.PI);
+  sign('i',-15.6,4.18,-10.212,3.64,0.91,Math.PI);
   edge(silver,-16.66,0.27,-3.108,6.24,0.51,0.096);
   edge(aqua,-16.66,3.18,-3.116,6.24,0.064,0.071);
   edge(silver,-16.66,5.48,-3.32,5.62,0.16,0.33);
@@ -663,7 +668,9 @@ export function build(level) {
   edge(aqua,-16.7,1.035,-4.776,4.06,0.051,0.054);
   edge(dark,-16.7,2.86,-4.12,4.18,0.35,1.3);
   edge(warm,-16.7,2.68,-4.64,3.91,0.036,0.11);
-  sign('i',-16.7,3.51,-3.493,3.78,0.94,Math.PI);
+  // Mount the lightbox on the leading edge of the hood. At the back
+  // wall its lettering would be hidden from anyone at the counter.
+  sign('i',-16.7,3.55,-4.765,3.78,0.94,Math.PI);
   edge(tint,-16.7,1.923,-4.27,3.93,1.49,0.09);
   for (let i=-1;i<=1;i++) pole(-16.7+1.965*i,-4.27,1.17,1.52,0.072,gold);
   for (const t of sides) {
