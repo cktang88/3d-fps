@@ -2,6 +2,7 @@
 // All parts are placed in world space and merged once when the level loads.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { prepareStaticBatch } from './StaticBatch.js';
 
 const surfaces = {
@@ -76,8 +77,12 @@ function combine(parts, kind) {
     base += p.count;
   }
   const index = count < 65536 ? new Uint16Array(elements) : new Uint32Array(elements);
-  const position = new Float32Array(count * 3), normal = new Float32Array(count * 3);
-  const color = new Float32Array(count * 3), uv = new Float32Array(count * 2);
+  const position = new Float32Array(count * 3), normal = new Int16Array(count * 3);
+  // Signed normalized shorts keep bevel normals smooth. Half floats
+  // retain linear dark tones and HDR tints. Keep positions and tiled UVs
+  // full precision to avoid snapping small parts at the map edges.
+  const color = new THREE.Float16BufferAttribute(count * 3, 3);
+  const uv = tile ? new Float32Array(count * 2) : null;
   base = offset = 0;
   for (const { geometry: g, tint, index: range } of parts) {
     const { position: p, normal: n, color: col } = g.attributes;
@@ -91,10 +96,11 @@ function combine(parts, kind) {
         if (v < 0) continue;
         const k = 3*v, x = p.getX(j), y = p.getY(j), z = p.getZ(j);
         position[k] = x; position[k+1] = y; position[k+2] = z;
-        normal[k] = n.getX(j); normal[k+1] = n.getY(j); normal[k+2] = n.getZ(j);
-        color[k] = tint.r * (col ? col.getX(j) : 1);
-        color[k+1] = tint.g * (col ? col.getY(j) : 1);
-        color[k+2] = tint.b * (col ? col.getZ(j) : 1);
+        normal[k] = Math.round(n.getX(j) * 32767);
+        normal[k+1] = Math.round(n.getY(j) * 32767);
+        normal[k+2] = Math.round(n.getZ(j) * 32767);
+        color.setXYZ(v, tint.r * (col ? col.getX(j) : 1),
+          tint.g * (col ? col.getY(j) : 1), tint.b * (col ? col.getZ(j) : 1));
         if (tile) {
           uv[2*v] = (axis === 2 ? z : x) / tile;
           uv[2*v+1] = (axis === 1 ? z : y) / tile;
@@ -103,11 +109,37 @@ function combine(parts, kind) {
     }
   }
   const merged = new THREE.BufferGeometry();
-  for (const [key, a] of Object.entries({ position, normal, color, uv })) {
-    merged.setAttribute(key, new THREE.BufferAttribute(a, key === 'uv' ? 2 : 3));
-  }
+  merged.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normal, 3, true));
+  merged.setAttribute('color', color);
+  if (uv) merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   merged.setIndex(new THREE.BufferAttribute(index, 1));
   return merged;
+}
+
+// All one-segment bevels have identical normals and topology. Size the
+// inset core along each axis and offset along the shared unit normals.
+// Discard the template's UV seams before welding, the material adds its own.
+let bevelTemplate;
+function bevelBox(w, h, depth, radius) {
+  if (!bevelTemplate) {
+    const unit = new RoundedBoxGeometry(2, 2, 2, 1, 0.5);
+    unit.deleteAttribute('uv');
+    bevelTemplate = mergeVertices(unit);
+  }
+  const r = Math.min(w/2, h/2, depth/2, radius);
+  const { position, normal } = bevelTemplate.attributes;
+  const g = new THREE.BufferGeometry();
+  const p = position.clone();
+  for (let i = 0; i < p.count; i++) {
+    p.setXYZ(i, Math.sign(p.getX(i)) * (w/2-r) + r * normal.getX(i),
+      Math.sign(p.getY(i)) * (h/2-r) + r * normal.getY(i),
+      Math.sign(p.getZ(i)) * (depth/2-r) + r * normal.getZ(i));
+  }
+  g.setIndex(bevelTemplate.index);
+  g.setAttribute('position', p);
+  g.setAttribute('normal', normal.clone());
+  return g;
 }
 
 export class DetailLayer {
@@ -124,7 +156,7 @@ export class DetailLayer {
   }
 
   box(x, y, z, w, h, depth, color, kind = 'paint', radius = 0, ry = 0, rx = 0, rz = 0) {
-    const g = radius > 0 ? new RoundedBoxGeometry(w,h,depth,1,radius) : new THREE.BoxGeometry(w,h,depth);
+    const g = radius > 0 ? bevelBox(w,h,depth,radius) : new THREE.BoxGeometry(w,h,depth);
     if (rz) g.rotateZ(rz);
     if (rx) g.rotateX(rx);
     if (ry) g.rotateY(ry);
@@ -136,6 +168,13 @@ export class DetailLayer {
     if (axis.lengthSq() < 1e-12) return;
     const center = start.clone().addScaledVector(axis, 0.5);
     const g = new THREE.CylinderGeometry(endRadius, radius, axis.length(), segments);
+    // CylinderGeometry gives each end triangle a separate center for its
+    // UVs. Projected caps can share one center and still keep a hard rim.
+    for (const group of g.groups) {
+      if (group.materialIndex === 0) continue;
+      const center = g.index.getX(group.start + 2);
+      for (let i = group.start + 5; i < group.start + group.count; i += 3) g.index.setX(i, center);
+    }
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, axis.normalize()));
     return this.add(g.translate(center.x,center.y,center.z), color, kind);
   }

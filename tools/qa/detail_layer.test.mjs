@@ -76,3 +76,26 @@ test('material finishes share aligned color, normal and roughness scans with ind
   }
   assert.equal(scales.size, 4);
 });
+
+test('indexed bevels and compact caps retain every original corner and normal', async () => {
+  const { RoundedBoxGeometry } = await import('three/addons/geometries/RoundedBoxGeometry.js');
+  const group = new THREE.Group();
+  const d = new DetailLayer({group, mats:{ get: () => ({}), applyUnify() {} }});
+  const box = d.box(0,0,0, 1,2,3, 0xffffff,'metal',0.14);
+  const rod = d.rod([0,-1,0], [0,1,0], 0.15, 0xffffff,'metal', 8, 0.08);
+  for (const [part, ref] of [[box,new RoundedBoxGeometry(1,2,3,1,0.14)],
+    [rod,new THREE.CylinderGeometry(0.08,0.15,2,8)]]) {
+    const original = ref.index ? ref.toNonIndexed() : ref;
+    assert.equal(part.index.count, original.attributes.position.count);
+    for (const key of ['position','normal']) {
+      const expected = original.attributes[key].array;
+      const actual = part.toNonIndexed().attributes[key].array;
+      assert(actual.every((n,i) => Math.abs(n-expected[i]) < 1e-6));
+    }
+  }
+  d.finish();
+  const g = group.children[0].geometry;
+  assert(g.attributes.normal.normalized);
+  assert(g.attributes.color.isFloat16BufferAttribute);
+  assert(g.attributes.position.count < 200);
+});
