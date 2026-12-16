@@ -7,7 +7,7 @@ const zinc = 0x89918e, graphite = 0x293238, rust = 0x995037, yellow = 0xe4af48;
 
 // The west repair shed shares a wall with the warehouse siding. On the
 // opposite diagonal, a parcels shed opens onto the office and rear fire lane.
-export function buildDepotWorks(level, layer, light, plate) {
+export function buildDepotWorks(level, layer, light, plate, inset) {
   const box = level.box.bind(level);
   const mark = level.decalA.bind(level);
   const steel = (x, y, z, w, h, d, tint) => layer.box(x, y, z, w, h, d, tint);
@@ -97,6 +97,62 @@ export function buildDepotWorks(level, layer, light, plate) {
     for (const side of [-1, 1])
       mark('tape', at(x + side * 0.265, 1.63, divider - dir * (depth / 2 - 0.32)),
         at(side, 0, 0), 2.86, 0.23, Math.PI / 2);
+    // Use the existing roof trusses as the uprights for an open service
+    // frame. The high gaps stay open above the cast partition and tool room.
+    const edge = x-dir*0.265;
+    const place = (u,y,out) => [edge-dir*out,y,divider+dir*u];
+    const panel = (u,y,out,w,height,thick,color) =>
+      steel(...place(u,y,out),thick,height,w,color);
+    const top = h-0.218;
+    for(const cross of [z,z+dir*d*0.33]) {
+      steel(x,(top+3.37)/2,cross,0.222,top-3.37,0.192,graphite);
+      steel(x,3.518,cross,0.432,0.163,0.393,zinc);
+      steel(x,top-0.352,cross,0.308,0.372,0.255,accent);
+    }
+    // Drop both overhead conduits into riser boxes at the partition ends.
+    // Keep the feeds clear of the shed glazing and the striped reveal.
+    const run = depth/2-0.127;
+    for(const y of [3.576,3.783])
+      layer.rod(place(-run,y,-0.265),place(run,y,-0.265),0.079,y>3.6?zinc:accent,'paint',8);
+    for(const k of [-1,1]) {
+      panel(k*run,3.651,-0.265,0.213,0.523,0.562,graphite);
+      panel(k*run,3.894,-0.265,0.236,0.067,0.596,zinc);
+      panel(k*run,3.161,0.053,0.142,0.658,0.187,graphite);
+      const u=k*(depth/2-0.773);
+      panel(u,1.722,0.018,0.13,3.364,0.128,graphite);
+      panel(u,0.357,0.067,0.194,0.624,0.152,zinc);
+      panel(u,2.917,0.047,0.297,0.244,0.141,zinc);
+      for(const y of [0.46,2.944]) layer.bolt(...place(u,y,y>1?0.117:0.14),0.045,graphite,-dir,0,0);
+    }
+    // A low rub rail with a folded bumper, brackets and the two raceways
+    // feeding the backlit wayfinding panel. Leave the original stencil clear.
+    panel(0,0.226,0.026,depth-0.012,0.381,0.162,graphite);
+    panel(0,0.794,0.013,depth-0.041,0.606,0.037,accent);
+    panel(0,1.137,0.045,depth-0.073,0.105,0.154,graphite);
+    panel(0,1.162,0.125,depth-0.082,0.069,0.026,zinc);
+    for(const y of [2.913,3.028])
+      layer.rod(place(-run,y,0.069),place(run,y,0.069),0.033,zinc,'metal',6);
+    panel(-0.597,2.844,0.165,4.183,0.165,0.347,graphite);
+    light(0xffe3aa,...place(-0.613,2.733,0.235),0.121,0.066,3.327,0,true);
+    for (const u of [-2.417,1.223]) panel(u,2.977,0.08,0.123,0.375,0.198,zinc);
+    const board = repair ? 2.32 : 1.987;
+    panel(board,1.941,0.071,1.012,0.964,0.164,graphite);
+    if(repair) {
+      // Vented starter cabinet with the drop conduit and reset button.
+      panel(board,1.949,0.168,0.926,0.876,0.056,0x617874);
+      for(let i=0;i<5;i++) panel(board,2.038+0.058*i,0.206,0.684,0.031,0.069,graphite);
+      inset(...place(board,1.722,0.205),0.312,0.299,562,808,104,101,-Math.PI/2);
+      for(const k of [-1,1]) {
+        layer.rod(place(board+k*0.327,1.726,0.189),place(board+k*0.327,1.726,0.226),
+          0.062,k<0?rust:yellow,'paint',10);
+        layer.rod(place(board+k*0.204,2.389,0.098),place(board+k*0.204,2.91,0.098),0.036,zinc,'metal',7);
+      }
+    } else {
+      inset(...place(board,2.08,0.159),0.871,0.467,0,808,396,212,Math.PI/2);
+      for(const k of [-1,0,1])
+        inset(...place(board+k*0.242,1.651,0.162),0.208,0.29,401,808,154,212,Math.PI/2);
+    }
+
     const roof = box('corrugated', x, h + 0.12, z, w + 1.36, 0.24, d + 0.96, overhead);
     level.rainShelter(roof);
     box('concreteFloor', x, 0.018, z, w - 0.34, 0.036, d, trim);
@@ -193,6 +249,24 @@ export function buildDepotWorks(level, layer, light, plate) {
   // alley jogs behind the warehouse to its rear door and the radio mast.
   works(-48.8, -32.8, -57.8, -52.35, 7.6, 'brick', 1, 3);
   works(-37.8, -33.1, -52.35, -49.45, 4.5, 'corrugated', 1);
+  // The short corrugated annex butts into the brick receiving shed.
+  // A folded corner closes the joint. The condenser draws air through
+  // the west end and exhausts up the back wall behind the roof flashing.
+  const annex = -37.8, centre = -50.9;
+  steel(annex,2.244,-52.218,0.214,4.468,0.293,graphite);
+  steel(annex,2.272,-49.466,0.182,4.54,0.162,zinc);
+  steel(annex-0.053,2.073,centre,0.153,2.332,2.139,graphite);
+  for (let i=0;i<11;i++) {
+    layer.box(annex-0.145,1.182+i*0.174,centre,0.107,0.121,1.944,
+      i===1?rust:i%3===2?0x768483:zinc,'paint',0,0,0,-0.397);
+  }
+  steel(annex-0.113,3.253,centre,0.298,0.128,2.236,rust);
+  plate(7,annex-0.064,3.682,centre,1.705,-Math.PI/2);
+  for(const z of [-51.531,-50.272]) {
+    steel(annex-0.024,0.778,z,0.143,0.462,0.135,zinc);
+    steel(annex-0.052,0.579,z,0.201,0.182,0.341,graphite);
+  }
+
   works(-21.8, -3.8, -57.8, -53.2, 5.7, 'corrugated', 1, 8);
   works(4.4, 21.25, -57.8, -52.9, 6.9, 'concreteWall', 1);
   works(32.4, 43.25, -57.8, -48.4, 8.4, 'corrugated', 1, 9);
@@ -220,8 +294,17 @@ export function buildDepotWorks(level, layer, light, plate) {
     const u = (x0 + x1) / 2, width = x1 - x0;
     box('concreteDirty', u, height / 2, z, width, height, 0.46);
     box('metalDark', u, height, z, width + 0.12, 0.15, 0.57, trim);
+    steel(u,0.29,z,width-0.036,0.574,0.594,graphite);
+    steel(u,0.637,z,width-0.041,0.108,0.547,rust);
+    for(const k of [-1,1]) {
+      const x=u+k*(width/2-0.728);
+      steel(x,height/2,z,0.16,height-0.023,0.612,zinc);
+      steel(x,0.459,z,0.269,0.851,0.699,graphite);
+    }
     for (const side of [-1, 1]) {
       steel(x1 - 0.2, height / 2, z + side * 0.23, 0.26, height - 0.05, 0.077, yellow);
+      steel(u,height-0.432,z+side*0.294,width-1.081,0.143,0.151,graphite);
+      light(0xffde9a,u,height-0.528,z+side*0.335,1.862,0.051,0.09,0,true);
       mark('stZone', at(u, 1.56, z + side * 0.23), at(0, 0, side), 2.37, 0.739);
     }
   }

@@ -611,9 +611,9 @@ export function dressDepot(level) {
       for(let i=-2;i<=2;i++) box(i%2?ink:yellow,u+0.106*k,1.26,z+i*0.207,0.032,0.134,0.185);
     }
   }
-  buildDepotWorks(level, solid, box, plate);
+  buildDepotWorks(level, solid, box, plate, inset);
   dressFreight(level,solid);
-  dressApproaches(level,solid,box);
+  dressApproaches(level,solid,box,plate,inset);
   solid.finish();
   const map=new THREE.CanvasTexture(sheet);
   map.colorSpace=THREE.SRGBColorSpace;
