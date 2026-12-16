@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { loadDepot } from './depot_fixture.mjs';
 import { consolidateStaticShadows, lodErrors } from '../../src/render/Lod.js';
-import { propLevels } from '../../src/render/PropLod.js';
+import { propLevels, removeFoldedFaces } from '../../src/render/PropLod.js';
 
 const { level, renderer: { scene } } = await loadDepot();
 const casters = consolidateStaticShadows(level.group);
@@ -24,12 +24,17 @@ let full = 0, far = 0, reduced = 0, instances = 0, maxPixels = 0;
 for (const [b, batch] of level.propBatches.entries()) {
   const { geo, mat } = parts[b];
   assert.equal(batch.material, mat, batch.name);
-  const levels = propLevels(geo);
+  const levels = propLevels(geo, mat);
   const span = Math.max(...geo.boundingBox.getSize(new THREE.Vector3()).toArray());
   const triangles = id => batch.getGeometryRangeAt(id).indexCount / 3;
   for (const [id, { geo: mesh, error }] of levels.entries()) {
     const { vertexStart, vertexCount, indexStart, indexCount } = batch.getGeometryRangeAt(id);
     assert.equal(indexCount, mesh.index.count, batch.name);
+    if (mat.side === THREE.DoubleSide && (id || mesh.userData.lodOf)) {
+      const index = mesh.index;
+      removeFoldedFaces(mesh);
+      assert.equal(mesh.index, index, batch.name + ' still has folded faces at LOD ' + id);
+    }
     if (!id) continue;
     // A single surviving reduction can be either budget. With both, the first is the finer one.
     const cap = id === 1 && levels.length === 3 ? Math.min(0.010, span * 0.012) : Math.min(0.024, span * 0.030);

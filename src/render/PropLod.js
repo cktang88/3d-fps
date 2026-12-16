@@ -54,7 +54,7 @@ function compact(src, indices) {
   return geo;
 }
 
-export function propLevels(full) {
+export function propLevels(full, material) {
   const levels = [{ geo: full, error: 0 }];
   const { position, normal, uv } = full.attributes;
   if (!normal || !uv || triCount(full) < 120 || full.groups.length > 1) return levels;
@@ -69,11 +69,47 @@ export function propLevels(full) {
   }
   try {
     const reduced = cachedPropIndices(full.index.array, positions, attrs, reduce);
-    for (const { index, error } of reduced) levels.push({ geo: compact(full, index), error });
+    for (const { index, error } of reduced) {
+      const geo = compact(full, index);
+      // Do this after the cache lookup so prior cached reductions are safe.
+      if (material?.side === THREE.DoubleSide) removeFoldedFaces(geo);
+      levels.push({ geo, error });
+    }
   } catch (e) {
     lodErrors.push(String(e?.message || e).slice(0, 200));
   }
   return levels;
+}
+
+// Collapsing the two sides of a thin board can leave reversed copies
+// with different UV indices. On a double-sided scan the first face covers
+// both directions. Keep its vertices intact, including UV and normal splits.
+export function removeFoldedFaces(geo) {
+  const p=geo.attributes.position, src=geo.index.array;
+  if(geo.groups.length||p.count>65535)return;
+  const coords=new Float32Array(p.count*3);
+  for(let i=0;i<p.count;i++){
+    coords[i*3]=p.getX(i);coords[i*3+1]=p.getY(i);coords[i*3+2]=p.getZ(i);
+  }
+  const remap=meshopt.generatePositionRemap(coords,3);
+  const seen=new Set();
+  let result=null,end=0;
+  for(let i=0;i<src.length;i+=3){
+    const a=remap[src[i]],b=remap[src[i+1]],c=remap[src[i+2]];
+    const lo=Math.min(a,b,c),hi=Math.max(a,b,c);
+    // Three 16-bit indices pack exactly into a JS number.
+    const key=(lo*65536+(a+b+c-lo-hi))*65536+hi;
+    if(seen.has(key)){
+      result??=src.slice();
+      continue;
+    }
+    seen.add(key);
+    if(result){
+      result[end]=src[i];result[end+1]=src[i+1];result[end+2]=src[i+2];
+    }
+    end+=3;
+  }
+  if(result)geo.setIndex(new THREE.BufferAttribute(result.subarray(0,end),1));
 }
 
 // The depot's static instance IDs are dense. When PVS hides every instance,
@@ -86,7 +122,10 @@ function intersectsPropBatch(frustum) {
 
 /** Select against the actual render camera, including the narrower, separate scope camera. */
 export function propBatch(full, material, matrices, casts) {
-  const levels = propLevels(full);
+  // Only derived meshes can acquire folds here. Original scans are cleaned
+  // offline. Do this once per batch, never on an instance or a camera change.
+  if (full.userData.lodOf && material.side === THREE.DoubleSide) removeFoldedFaces(full);
+  const levels = propLevels(full, material);
   const vertices = levels.reduce((n, l) => n + l.geo.attributes.position.count, 0);
   const indices = levels.reduce((n, l) => n + l.geo.index.count, 0);
   const bm = new THREE.BatchedMesh(matrices.length, vertices, indices, material);
