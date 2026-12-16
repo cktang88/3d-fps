@@ -4,6 +4,7 @@ import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer } from '../DetailLayer.js';
 import { windMaterial } from './GardenWind.js';
+import { berry, fruitMaterial } from './OrchardFruit.js';
 import { patina } from './OrchardPatina.js';
 import { masonry } from './OrchardMasonry.js';
 import {
@@ -277,7 +278,7 @@ export function build(l) {
   const stone='chalk', slate='slate', wood='woodDark', metal='metalDark', green='ivy';
   for (const [name,base,col] of [
     [stone,'concrete',0xffe1ab],[slate,'tiles',0x395068],[green,'wornPlaster',0x386322],
-    ['moss','ground',0x88ac3b],['berry','plasterWhite',0x681e53],['shutter','wood',0x337660],
+    ['moss','ground',0x88ac3b],['shutter','wood',0x337660],
     ['burgundy','plasterWhite',0xa42a42],['brass','metalPainted',0xe9aa36],
   ]) {
     const src=l.mats.get(base), mat=src.clone();
@@ -382,19 +383,13 @@ export function build(l) {
   skins.magFilter=THREE.LinearFilter;
   skins.generateMipmaps=true;
   skins.needsUpdate=true;
-  const fruit=l.mats.get('berry');
-  fruit.color.setHex(0xffffff);
-  fruit.map=skins;
-  fruit.roughness=.34;
-  fruit.normalMap=fruit.roughnessMap=null;
-  const grape=mergeVertices(new THREE.OctahedronGeometry(1,1).deleteAttribute('uv'));
+  const fruit=fruitMaterial(skins);
   function cluster(x,h,z,s,phase) {
     // Stagger the shoulders and trail off to a single fruit. This uses
     // local phase offsets so it never advances the map's placement RNG.
     const lean=Math.sin(phase), size=.91+.14*lean;
     const variety=Math.cos(phase)>.91 ? 3 : Math.floor(1.49+1.47*Math.cos(phase*2.7));
     const pos=[],normals=[],uv=[],indices=[],core=[],stems=[],petioles=[];
-    const unit=grape.attributes.position, faces=grape.index.array;
     let angle=phase;
     const tiers=[[7,.064],[11,.098],[11,.092],[9,.081],[8,.067],[6,.051],[4,.033],[1,0]];
     for(let j=0;j<tiers.length;j++) {
@@ -416,29 +411,17 @@ export function build(l) {
           stems.push(bx,by,bz);
           petioles.push(root,root+1,tip);
         }
-        // Keep the whole bunch in a single indexed part. A different
-        // longitude faces out on every grape to break up the silhouette.
         const tile=variety*4+Math.floor(2+1.99*Math.sin(7.35*a+j));
-        const pitch=angle*1.43, pitchSin=Math.sin(pitch), pitchCos=Math.cos(pitch);
-        const base=pos.length/3;
-        for(let i=0;i<unit.count;i++){
-          const rx=unit.getX(i)*pitchCos-unit.getY(i)*pitchSin, rz=unit.getZ(i);
-          const ny=unit.getX(i)*pitchSin+unit.getY(i)*pitchCos;
-          const nx=rx*dx-rz*dz, nz=rz*dx+rx*dz;
-          pos.push(bx+radius*nx,by+radius*ny*1.075,bz+radius*nz);
-          normals.push(nx,ny,nz);
-          uv.push(((tile%4)+.5+.39*unit.getZ(i))/4, ((tile>>2)+.5+.31*ny+.23*rx)/4);
-        }
-        for(const f of faces) indices.push(base+f);
+        berry(pos,normals,uv,indices,bx,by,bz,radius*1.025,tile);
       }
       angle+=2.4;
     }
     const bunch=new THREE.BufferGeometry();
     bunch.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-    bunch.setAttribute('normal',new THREE.Int16BufferAttribute(normals.map(n=>Math.round(n*32767)),3,true));
+    bunch.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
     bunch.setAttribute('uv',new THREE.Uint16BufferAttribute(uv.map(t=>Math.round(t*65535)),2,true));
     bunch.setIndex(indices);
-    l.mesh('berry',bunch,{cast:false});
+    l.mesh(fruit,bunch,{cast:false});
     const stem=new THREE.BufferGeometry();
     stem.setAttribute('position',new THREE.Float32BufferAttribute(stems,3));
     stem.setIndex(petioles);

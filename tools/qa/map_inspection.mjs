@@ -16,6 +16,15 @@ export function clayView(view) {
     const clay = new Map();
     level.group.traverse(m => {
       if (!m.isMesh || !m.material?.isMeshStandardMaterial || m.material.transparent || m.material.alphaTest) return;
+      // The Orchard fruit shader supplies the sphere geometry as well as
+      // its colour. Preserve its depth and normals in the neutral pass.
+      if (m.material.name === 'berry') {
+        m.material.map = null;
+        m.material.color.setHex(0xc9bcae);
+        m.material.roughness = .88;
+        m.material.needsUpdate = true;
+        return;
+      }
       const side = m.material.side;
       if (!clay.has(side)) clay.set(side, new Standard({color: 0xc9bcae, roughness: 0.88, side}));
       m.material = clay.get(side);
