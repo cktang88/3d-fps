@@ -306,7 +306,7 @@ export function build(level) {
     }
     // Keep the sheer above a chained mantle from the highest freight roof.
     // Keep the collision shell intact. The ice fits between the side walls
-    // and laps over the ends of the crew partitions on the outside.
+    // and laps over the locked sheds beyond the two crew rooms.
     box(ice,0,6.1,s*33.78,90,12.2,0.44,{render:false});
     box(ice,0,6.1,s*33.79,88.96,12.2,0.46,{...trim,cast:true});
     for (let i=-7;i<=7;i++) {
@@ -321,26 +321,57 @@ export function build(level) {
       art(snow,i*6.4,12.21,-33.77,6.4,0.19,0.61);
     }
     solid('facadeB',44.74*s,0,0.52,11,68);
-    // Split the crew berths into sheltered slings with portals to both sides.
-    for (const z of [-17.3,-7,7,17.3]) {
-      cover(teal,42*s,z,5.48,4.86,0.79);
-      for (const t of sides) plate(4+(s-1)/2,42*s,2,z+t*0.414,3.27,face(t));
+    // One dry assembly room per crew. The whole floor stays open, with
+    // the trusses, lights and supply lines carried by the outside walls.
+    const crew = new THREE.Box3().setFromCenterAndSize(V(s*40.6,2.2,0),V(8,6.4,24.4));
+    crew.userData = {chunk:s<0?'I1':'I2',fill:[0.125,0.143,0.16]};
+    level.indoorVolumes.push(crew);
+    level.wall('corrugated',36.6*s,-34,36.6*s,34,0,8.5,0.57,berthGates.map(z=>opening(z+34,3.84)),
+      { name:'Crew room', doorFrame:safety });
+    level.rainShelter(box('corrugated',40.68*s,5.32,0,7.64,0.25,24.38,upper));
+    art('concreteFloor',40.68*s,0,0,7.58,0.018,24.36);
+    art(teal,44.45*s,1.07,0,0.145,2.18,24.32);
+    art(white,44.41*s,2.13,0,0.157,0.17,24.28);
+    art(dark,44.39*s,0.17,0,0.19,0.33,24.39);
+    plate(s<0?3:4,44.36*s,1.37,0,3.47,-s*half);
+    for (let i=-2;i<=2;i++) {
+      const z=i*4.83;
+      art(steel,40.68*s,4.97,z,7.65,0.5,0.17);
+      art(dark,40.68*s,4.71,z,7.66,0.085,0.32);
+      art(steel,44.32*s,2.32,z+1.97,0.21,4.67,0.14);
+      art(teal,40.79*s,4.59,z,3.61,0.21,0.41);
+      art(i===0?cool:warm,40.79*s,4.47,z,3.44,0.076,0.32);
     }
-    const gates=berthGates;
-    level.wall('corrugated',36.6*s,-34,36.6*s,34,0,8.5,0.57,gates.map(z=>opening(z+34,3.84)),
-      { name:'Crew berths', doorFrame:safety });
-    for (const z of gates) {
-      const x = s*33, q=screenZ(z);
-      cover(oxide,x,q,1.6,4.2,screenDepth(z));
-      plate(z<0?5:z>0?7:6,x+s*0.82,1.96,q,3.02,s*half);
-      plate(z===0?0:z<0?1:8,x-s*0.82,2.41,q,2.83,-s*half);
+    light(41*s,4.24,0,0xa4dfff,39,9);
+    for (const z of berthGates) {
+      const x=s*33, q=screenZ(z);
+      // Join the blast screen to the door header. The return shields the
+      // open floor from a player climbing the opposite winch shelter.
+      cover(oxide,x,q,1.6,4.84,screenDepth);
+      level.rainShelter(box('corrugated',35.02*s,4.94,q,2.64,0.22,screenDepth+0.15,upper));
+      art(snow,35.02*s,5.071,q,2.68,0.079,screenDepth+0.2);
+      for (const t of sides) {
+        art(steel,35.04*s,4.69,q+t*5.84,2.58,0.31,0.16);
+        art(warm,35.04*s,4.77,q+t*3.29,0.2,0.15,2.76);
+      }
+      plate(z<0?5:7,x+s*0.82,1.96,q,3.02,s*half);
+      plate(z<0?1:8,x-s*0.82,2.41,q,2.83,-s*half);
       for (let j=-2;j<=2;j++) art(dark,x-s*0.826,0.87+j*0.103,q,0.04,0.054,2.72);
-      art(steel,40.6*s,4.48,z,7.81,0.29,0.36);
-      level.rainShelter(box('corrugated',40.6*s,4.92,z,7.9,0.23,6,upper));
-      light(39*s,3.9,z,0xff803c,23,8);
+      plate(6,x+s*0.82,2.05,Math.sign(z)*6.59,2.16,s*half);
+      plate(z<0?5:7,37.16*s,4.19,z,2.41,s*half);
+      for (const t of sides) {
+        art(safety,38.03*s,0.012,z+1.82*t,2.26,0.005,0.11);
+        for (let i=0;i<4;i++)
+          art(white,(37.37+i*0.63)*s,0.013,z+t*1.55,0.34,0.006,0.084);
+      }
+      light(39*s,3.9,z,0xffb262,36,8);
     }
-    for (const z of [-21.66,-19.5,-14.6,-11,11,14.6,19.5,21.66]) {
-      level.spawns[s>0?1:0].push({pos:V(s*43.1,0,z),yaw:Math.atan2(5.4*s,z-gates.reduce((a,b)=>Math.abs(b-z)<Math.abs(a-z)?b:a))});
+    // Stagger the rear row so each teammate sees a doorway past the front row.
+    for (const [x,inner,outer] of [[40.16,0.88,2.48],[42.4,1.48,3.08]]) {
+      for (const z of [-outer,-inner,inner,outer]) {
+        const gate=berthGates[z<0?0:1];
+        level.spawns[s>0?1:0].push({pos:V(s*x,0,z),yaw:Math.atan2(s*(x-36.6),z-gate),jitter:0.15});
+      }
     }
   }
   // A grounded hull opens in two offset cuts. One side of the missing
@@ -543,16 +574,6 @@ export function build(level) {
   }
   for (const [x,z,yaw,mat,y] of freightDecks) level.container(x,z,yaw,mat,y);
   fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white});
-  for (const s of sides) {
-    for (const z of [-21,-11,5,15,21]) {
-      const gate = berthGates.reduce((a,b)=>Math.abs(b-z)<Math.abs(a-z)?b:a);
-      level.spawns.ffa.push({pos:V(43.1*s,0,z),yaw:Math.atan2(s*6.5,z-gate)});
-    }
-    level.spawns.ffa.push({pos:V(34.96*s,0,2.54),yaw:Math.PI});
-  }
-  for (const [x,z] of [[-9.5,5],[-3.5,6],[8,-6.5],[-17.65,27.8]]) {
-    level.spawns.ffa.push({pos:V(x,0,z),yaw:Math.atan2(x,z)});
-  }
   for (const [x,z,y=0] of [[-24,-21],[24,-21],[0,-21,3.4],[0,-21],[0,-14],[0,0],[-9,-6],[9,6],[21,5.9],
     [-21,-5.9],[0,11],[-15,22],[11,22],[0,22],[-26,4],[23,18]]) level.patrolPoints.push(V(x,y,z));
   dressKeel(level,hoists,plate);

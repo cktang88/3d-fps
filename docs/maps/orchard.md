@@ -8,16 +8,18 @@
 An outer walk circles the hilltop winery, climbing the stairs to the cellar
 loft in the north and winding between the grape rows in the south. The
 estate buildings enclose a smaller octagonal court around the hand press.
-From either entrance, green boards point to the cellar and red boards to
-the vines. In Control, each crossing has its own capture zone.
+Each team starts together under a timber canopy in its own courtyard.
+Two carriage entrances lead around the garden walls. Green boards point to
+the cellar and red boards to the vines. In Control, each crossing has its
+own capture zone.
 
 ![Orchard routes around the wine court](orchard.svg)
 
 | Crossing | Tested route | How it plays |
 | --- | ---: | --- |
-| Cellar loft | 67.1 m | Climb either staircase to the 3 m gallery. A low vaulted passage connects the barrel store beneath it to the court. |
+| Cellar loft | 78.9 m | Climb either staircase to the 3 m gallery. A low vaulted passage connects the barrel store beneath it to the court. |
 | Wine court | 69.3 m | Round the staggered corners of the two wings and cross between the olive trees. The oak doors behind the press are closed. |
-| Vine arbour | 66.6 m | Follow the trellises past the tasting counter. Two vaulted carriage entrances lead back toward the court on either side of the press. |
+| Vine arbour | 78.0 m | Follow the trellises past the tasting counter. Two vaulted passages lead back toward the court on either side of the press. |
 
 ## Design references
 
@@ -39,7 +41,7 @@ the vines. In Control, each crossing has its own capture zone.
 The first vineyard wall could be cleared by a sprint jump followed by an
 automatic mantle. A taller planted boundary closes that exit. Run
 `node tools/qa/map_routes.test.mjs orchard --all-starts` to replay the
-jump, cross all three routes and five doorways in both directions, and walk
+jump, cross all three routes and nine doorways in both directions, and walk
 from every home pad to each capture zone. The plan above comes from that
 same test.
 
@@ -62,7 +64,8 @@ same test.
 
 ## In-game views
 
-These player-height views were captured in Chromium at 1088 × 612 on Medium.
+These earlier views show the original winery before the new gates and
+team courtyards. They were captured in Chromium at 1088 × 612 on Medium.
 Select a frame for the full image.
 
 | | |

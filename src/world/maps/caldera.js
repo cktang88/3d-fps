@@ -102,6 +102,7 @@ export function build(l) {
   l.indoorVolumes = [];
   l.doors = [];
   l.bounds = 43;
+  const doorway = 5.65;
   zone(0, 20, 60, 12, 5.6, [0.14,0.072,0.042]);
   zone(0, 0, 60, 28, 12.5, [0.22,0.245,0.265]);
   box('concreteFloor', 0,-0.25,0,85,0.5,53,{ uv: 3.5, baseGround: true, map: false });
@@ -136,32 +137,51 @@ export function build(l) {
       trim(dark,k,0.26,z,3.12,0.48,0.92);
       l.decalA('leak'+Math.abs(k)%4,v(k,3.1,z-s*0.43),v(0,0,-s),2,5.8);
     }
-    // Four turns out of each team vestibule. A staggered double wall
-    // separates the starting pads from long lines through the turbine hall.
-    for (const [lo, hi] of [[-26,-21],[-17,-9],[-5,5],[9,17],[21,26]]) {
-      const x = 35*s, zc = (lo+hi)/2;
-      box(wall,x,3.5,zc,0.75,7,hi-lo);
-      // End both strips inside the jambs so their caps cannot share
-      // the concrete reveals. The end bays run up to the exterior wall.
-      const start = lo === -26 ? lo-0.02 : lo+0.08, end = hi === 26 ? hi+0.02 : hi-0.08;
-      trim(dark,x,0.3,(start+end)/2,0.84,0.6,end-start);
-      trim(s<0 ? teal : red,x,1.58,(start+end)/2,0.8,0.34,end-start);
-      sign(s<0?6:7,x+0.42*s,3.05,zc,s*P/2);
+    // One unpartitioned intake room per team. Both exits open into the
+    // protected side of the relay bank. The outer service runs turn back
+    // behind the equipment before reaching the north and south routes.
+    const half = 1.55, room = 8.13;
+    const intake = s<0 ? teal : red;
+    const x = 35*s;
+    box(wall,x,3.5,0,0.75,7,2*(doorway-half));
+    trim(dark,x,0.3,0,0.84,0.6,8.04);
+    trim(intake,x,1.58,0,0.8,0.34,8.06);
+    // Louvered fresh-air intake above the station sign and switchboard.
+    trim(steel,35.415*s,3.8,0,0.147,1.419,3.84);
+    trim(dark,35.502*s,3.8,0,0.094,1.224,3.592);
+    for(let i=-4;i<=4;i++) trim(steel,35.561*s,3.8+i*0.129,0,0.103,0.06,3.478);
+    sign(s<0?6:7,35.404*s,2.497,0,s*P/2,3.69,0.86);
+    valve(35.43*s,1.31,2.73,s);
+    sign(9,35.43*s,1.57,-2.73,s*P/2,0.92,1.34);
+    l.decalA('leak2',v(35.39*s,3.5,2.87),v(s,0,0),1.82,6.86);
+    for(const a of SIDES) {
+      const z = a*doorway;
+      box(wall,37.44*s,3.5,a*(26+room)/2,9.12,7,26-room);
+      box(wall,x,3.5,a*(room+doorway+half)/2,0.75,7,room-doorway-half);
+      box(wall,x,5.385,z,0.75,3.23,half*2,high);
+      l.doors.push({name:'Intake',x,z,nx:s,nz:0,y0:0,top:3.73,w:2*half});
+      trim('metalPainted',x,0.007,z,1.48,0.012,2*half);
+      for(const i of SIDES) {
+        const u=z+i*half;
+        trim(dark,x,1.98,u,0.97,3.96,0.21);
+        trim(s<0?ice:hot,35.5*s,2.1,u,0.045,3.17,0.057);
+        trim(gold,x,0.232,u,1,0.464,0.24);
+        trim(steel,x,0.49,u,1,0.052,0.24);
+        trim('paint',35.82*s,0.024,z+i*1.18,4.1,0.016,0.074);
+      }
+      trim(dark,x,4.191,z,0.98,0.916,3.43);
+      trim('lightCool',x,3.705,z,0.4,0.063,1.73);
+      sign(a<0 ? 0 : 2,35.51*s,4.19,z,s*P/2,3.15);
+      l.interiorLight(35.91*s,3.27,z,s<0?0xb1e4ff:0xffb168,48,10);
+      l.decalA('oil1',v(34.1*s,0.013,z),v(0,1,0),2.44,1.67);
+      l.fluoroLamp(37.6*s,z,0,6.8);
+      l.interiorLight(37.6*s,5.6,z,0xd8efff,43,11);
+      trim(dark,38.53*s,0.28,a*8.108,6.123,0.56,0.112);
+      trim(steel,37.74*s,3.38,a*8.092,0.207,6.76,0.156);
+      trim(intake,36.572*s,1.421,a*8.106,2.016,0.782,0.095);
+      sign(8,36.572*s,1.452,a*8.049,a>0?P:0,1.878,0.19);
     }
     for (const zz of [-19,-7,7,19]) {
-      // Recessed threshold and lit reveals so routes can be read at spawn.
-      trim('metalPainted',35*s,0.007,zz,1.48,0.012,3.98);
-      for(const i of SIDES) {
-        trim(dark,35*s,2.49,zz+i*2,0.97,3.98,0.21);
-        trim(s<0?ice:hot,35.5*s,2.1,zz+i*2,0.045,3.17,0.057);
-        trim(gold,35*s,0.232,zz+i*2,1,0.464,0.24);
-        trim(steel,35*s,0.49,zz+i*2,1,0.052,0.24);
-        trim('paint',34.87*s,0.024,zz+i*1.38,4.1,0.016,0.074);
-      }
-      trim(dark,35*s,4.71,zz,0.95,0.23,4.2);
-      trim('lightCool',35*s,4.56,zz,0.4,0.063,1.73);
-      l.interiorLight(35.91*s,3.27,zz,s<0?0xb1e4ff:0xffb168,48,10);
-      l.decalA('oil1',v(34.1*s,0.013,zz),v(0,1,0),2.44,1.67);
       for(const offset of [-2.51,2.51]) {
         trim(steel,30.45*s,1.76,zz+offset,0.18,3.35,1.24);
         trim(dark,30.55*s,1.76,zz+offset,0.09,3.18,1.09);
@@ -206,26 +226,20 @@ export function build(l) {
       l.blob(s*29.36,zz,2.51,8.28);
 
       for (const a of SIDES) trim(gold,30*s,2.9,zz+a*4,0.95,5.8,0.23);
-      sign(zz < -13 ? 0 : zz > 13 ? 2 : 1,35.51*s,4.87,zz,s*P/2);
-      trim(dark,35*s,4.87,zz,0.98,1.01,4.17);
       for (const j of SIDES) for (let i=0; i<2; i++) {
         const g = chevron.clone().rotateY(-j*P/2).translate(30.52*s,1.77,zz+(0.47+i*0.5)*j);
         l.mesh(s<0 ? ice : hot,g,detail);
       }
-      l.fluoroLamp(37.6*s,zz,0,6.8);
-      l.interiorLight(37.6*s,5.6,zz,0xd8efff,43,11);
     }
     for (const zz of [-24,-13,0,13,24]) {
       trim(dark,s*30,6.8,zz,0.9,0.4,zz===0?5.3:3.7);
       trim('lightCool',s*30,6.57,zz,0.2,0.12,1.5);
     }
-    for (const zz of [-21,-9,9,21]) {
+    for (const zz of [-6,4.2]) {
       trim(steel,s*41.9,3.5,zz,0.3,7,0.46);
       prop('utilityBox',41.9*s,zz+1.1,-s*P/2,{mount:true,y:2.3});
     }
-    for (const y of [4.22,4.65,5.08]) cyl(y>5 ? gold:steel,v(41.62*s,y,-26),v(41.62*s,y,26),0.18);
-    for (const zz of [-13,13]) box('concreteDirty',39.75*s,2,zz,4.5,4,0.4);
-    box('concreteDirty',38.68*s,3.5,0,6.64,7,0.56);
+    for (const y of [4.22,4.65,5.08]) cyl(y>5 ? gold:steel,v(41.62*s,y,-room),v(41.62*s,y,room),0.18);
     // Tall shoulders define a smaller chamber at either end of the hall.
     for (const side of SIDES) {
       const zz=side*4.2;
@@ -603,35 +617,18 @@ export function build(l) {
       l.decalA('leak2', v(x + a * 0.758, 4.09, z + 1.57), v(a, 0, 0), 0.93, 2.43);
       l.blob(x + a * 0.9, z, 2.28, 8.36);
     }
-    // Deep recesses between pairs of starts shield adjacent FFA spawns.
-    for (const z of [-19,-7,7,19]) {
-      box('concreteDirty',39.75*s,2.6,z,4.5,5.2,0.82);
-      trim(dark,39.75*s,0.33,z,4.61,0.67,0.93);
-      trim(steel,37.47*s,2.62,z,0.17,5.24,0.96);
-      trim(s<0?teal:red,39.75*s,1.43,z,4.52,0.27,0.86);
-      trim(s<0?ice:hot,37.35*s,2.4,z,0.08,2.1,0.06);
-      for (const i of SIDES) {
-        const hasReturn = s>0 && z===7*i;
-        sign(8,(hasReturn?38.48:38.86)*s,0.38,z+i*0.474,i>0?0:P,hasReturn?0.83:1.59,0.15);
-        l.decalA('leak1',v(38.43*s,2.44,z+i*0.41),v(0,0,i),1.07,4.72);
-        l.decalA('sign1',v(38.4*s,2.17,z+i*0.41),v(0,0,i),0.69,0.69);
-        trim(steel,37.91*s,2.62,z+i*0.43,0.15,5.24,0.11);
-      }
+    // A shallow stagger keeps the outer shoulders out of the diagonal
+    // from the stairwell, even at the corners of the spawn jitter square.
+    // The penultimate west position is the fixed Explore entry.
+    for (const [row,z] of [
+      [38.44,-3.1],[38.44,-1.46],[38.44,1.46],[38.44,3.1],
+      [41.28,-2.42],[40.44,-0.84],[40.44,0.84],[41.28,2.42],
+    ]) {
+      const pos = v(s*row,0,z);
+      const yaw = Math.atan2(s*(row-35),z-Math.sign(z)*doorway);
+      l.spawns[s<0?0:1].push({pos,yaw,jitter:0.14});
     }
-    for (const z of [-13,0,13]) {
-      valve(35.43*s,1.31,z+1.85,s);
-      l.decalA('leak2',v(35.39*s,3.5,z+1.41),v(s,0,0),2.82,6.86);
-      sign(9,35.41*s,2.02,z-1.96,s*P/2,0.64,0.73);
-    }
-    for(const z of [-20.55,-16,-10,-4,4,10,16,20.55]) {
-      const pos = v(s*40.6,0,z);
-      const yaw = Math.atan2(s*4,z-Math.sign(z)*(Math.abs(z)>13?19:7));
-      l.spawns[s===-1?0:1].push({pos,yaw});
-      // Each free-for-all pad has an independent sightline check, including the start jitter.
-      const shared = s < 0 ? [-20.55,-16,-10,-4,16,20.55] : [-20.55,-16,-4,16,20.55];
-      if (shared.includes(z)) l.spawns.ffa.push({pos:pos.clone(),yaw});
-    }
-    for(const [x,z] of [[37,7],[37,-7],[37,-19],[37,19],[32,0],[25,13],[23,-21],[23,20],[18,0],[11,6],[21,20],[4,19],[9,-12.8],[1,6],[7,-6],[10,9.7],[5,11.2],[3,-10]]) l.patrolPoints.push(v(s*x,0,z));
+    for(const [x,z] of [[37,5.65],[37,-5.65],[31.6,-19],[31.6,19],[32,0],[25,13],[23,-21],[23,20],[18,0],[11,6],[21,20],[4,19],[9,-12.8],[1,6],[7,-6],[10,9.7],[5,11.2],[3,-10]]) l.patrolPoints.push(v(s*x,0,z));
   }
   trim(dark,0,0.22,25.96,60,0.44,0.11);
   // Keep the full overhead collider. The visible roof starts at the
@@ -641,14 +638,6 @@ export function build(l) {
   for (let i=-11;i<=11;i++) {
     const x=i*4.3, h=14+12*Math.sin(i*0.47+1)**2;
     formation(x,-41,h,4.3,3.2,0.72*Math.sin(i));
-  }
-  // Five additional FFA sites face away from the protective slab into
-  // the lane or cross-passage. The other eleven share the intake vestibules.
-  // At the east cabinet, the outer corners of a full spawn square expose
-  // the player through the crossing all the way to the cold run.
-  for (const [x,z,angle,jitter] of [[-27,-2,4], [25.1,22.3,29,0.25], [31.5,8,-165],
-    [-31.5,9,166], [27.5,-1,4]]) {
-    l.spawns.ffa.push({pos:v(x,0,z),yaw:angle*P/180,jitter});
   }
   l.patrolPoints.push(v(0,0,0),v(0,0,-21),v(0,0,20));
   buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold });

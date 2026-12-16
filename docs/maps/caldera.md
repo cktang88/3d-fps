@@ -11,12 +11,19 @@ outdoor heat exchangers, yellow the turbine hall, red the low boiler tunnel.
 
 ![Caldera routes from both intakes](caldera.svg)
 
+## Team rooms
+
+Each team starts together in a sheltered intake room. The eight positions
+form two staggered rows of four. You face the nearer of two exits.
+The blue sign points toward the cooling trench and the red sign toward
+the boiler. Turn inward behind either relay bank to reach the turbines.
+
 ## Four routes
 
 The two peaks at the top of the plan are bends in the cooling trench. Each
 wraps around a concrete pump house. Angled walls guide you around the
-generators. On the north side, two passages meet
-under the gallery. On the south side, two passages leave the hall and meet
+generators. On the north side, two passages meet under the gallery.
+On the south side, two passages leave the hall and meet
 at the boiler entrance. The outer intakes connect the routes at both ends.
 
 | Crossing | Character | Connection |
@@ -28,11 +35,12 @@ at the boiler entrance. The outer intakes connect the routes at both ends.
 
 Run `node tools/qa/map_routes.test.mjs --all-starts caldera` from the project
 root to walk all four routes in both directions, cross the six connecting
-doorways and reach all three control areas from each of the 16 team starts.
+doorways and four intake exits, and reach all three control areas from
+each of the 16 team starts.
 The test checks the upper gallery and the ground floor independently.
 
 The earlier layout allowed a straight walk between all three control areas.
-In `node tools/qa/lane_access.mjs caldera`, 21 of 138 probes can still change
+In `node tools/qa/lane_access.mjs caldera`, 22 of 138 probes can still change
 lanes while moving at most two metres to either side, down from 89. All
 remaining short links are at the outer intakes.
 

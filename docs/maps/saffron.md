@@ -14,12 +14,16 @@ fountain court. The upper windows above its double arches face the pottery alley
 
 | Route | Crossing | How to read the street |
 | --- | ---: | --- |
-| Cistern walk | 87.6 m | Turn around the bath house and climb 2.8 m. The keeper’s house at the east end bends the street the other way. At the midpoint the bell stair descends to a tiled porch. |
-| Fountain court | 113.2 m | The west gate turns north and the east gate turns south. Follow the lanterns under the upper flats, round the fruit stalls and take the double arches into the court. |
-| Silk souk | 84.7 m | The west arcade sits three metres south of the east arcade. Cross the palm court between them or turn under the dye house to reach the fountain. |
+| Cistern walk | 118.7 m | Turn around the bath house and climb 2.8 m. The keeper’s house at the east end bends the street the other way. At the midpoint the bell stair descends to a tiled porch. |
+| Fountain court | 111.7 m | The west gate turns north and the east gate turns south. Follow the lanterns under the upper flats, round the fruit stalls and take the double arches into the court. |
+| Silk souk | 116.0 m | The west arcade sits three metres south of the east arcade. Cross the palm court between them or turn under the dye house to reach the fountain. |
 
-Lengths are measured from one team courtyard to the other. Each has three exits. Away from
-these courtyards there are two places to change streets. The bell stair meets the square east
+Lengths are measured from one team courtyard to the other. Each team starts together under
+a timber roof in two rows of four. The middle arch leads into the pottery lane. Signs above
+the side arches point to the cistern and the market. Each side street turns behind a house
+before joining the rest of town.
+
+Beyond the courtyards there are two places to change streets. The bell stair meets the square east
 of the tower, and the weaving room opens west of the fountain. The spice shops on either side
 have recessed entrances and a solid party wall between the counters. The weavers’ delivery
 court beyond the palms has a single entrance.

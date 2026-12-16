@@ -167,8 +167,9 @@ function spawnChecks(game, triangles, halfWidth, lanes) {
   const height = MOVE.standHeight;
   const rotation = { x: 0, y: 0, z: 0, w: 1 }, down = { x: 0, y: -1, z: 0 };
   const pads = [];
-  for (const team of [0, 1, 'ffa']) {
-    assert.equal(spawns[team].length, team === 'ffa' ? 16 : 8);
+  assert.equal(spawns.ffa.length, 0);
+  for (const team of [0, 1]) {
+    assert.equal(spawns[team].length, 8);
     for (const [i, { pos }] of spawns[team].entries()) {
       const radius = spawnJitter(spawns[team][i]);
       const offsets = [-radius, 0, radius];
@@ -198,15 +199,14 @@ function spawnChecks(game, triangles, halfWidth, lanes) {
   }
   // Both ends of an opening sightline can be jittered. Check all nine
   // sample points against each other, including the 5 cm eye-to-head
-  // offset and the FFA fallback candidates eligible in Match.pickSpawn.
+  // offset. These maps only have shared team starts.
   const head = new Vector3();
   const visible = (u, v) => {
     head.copy(v).y += 0.05;
     return ph.lineOfSight(head, u);
   };
   for (const [i, a] of pads.entries()) for (const b of pads.slice(i + 1)) {
-    if (a.team === b.team && a.team !== 'ffa') continue;
-    if (a.team !== 'ffa' && b.team === 'ffa' && spawns[a.team].some(s => s.pos.distanceTo(b.pos) < 14)) continue;
+    if (a.team === b.team) continue;
     if (a.eyes.some(u => b.eyes.some(v => ph.lineOfSight(u, v) || visible(u, v) || visible(v, u)))) {
       errors.push(a.tag + ' sees ' + b.tag);
     }
@@ -219,7 +219,7 @@ function spawnChecks(game, triangles, halfWidth, lanes) {
   });
   points.push(...vertices.values());
   const eye = new Vector3();
-  for (const pad of pads.filter(p => p.team !== 'ffa')) {
+  for (const pad of pads) {
     let far = halfWidth, source;
     for (const p of points) {
       eye.copy(p).y += MOVE.eyeStand;
@@ -343,7 +343,11 @@ for (const [id, map] of Object.entries(maps)) {
       const reverse = route(query, endpoints.reverse());
       const metres = length(path);
       t.diagnostic(name + ' ' + metres.toFixed(1) + ' m');
-      assert(Math.max(metres, length(reverse)) < map.halfWidth * 3, name + ' excessive detour');
+      // Outer routes now begin at a shared team room. Bound the actual
+      // crossing separately from the walk to the two lane entrances.
+      const approach = pad(0).distanceTo(stops[0]) + pad(1).distanceTo(stops.at(-1));
+      assert(length(route(query, stops)) < map.halfWidth * 3, name + ' excessive crossing');
+      assert(Math.max(metres, length(reverse)) < map.halfWidth * 2.5 + 1.5 * approach, name + ' excessive detour');
       return { name, path, reverse, mid, metres };
     });
     for (const [name, limit, ...via] of map.circuits ?? []) {

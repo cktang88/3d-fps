@@ -187,7 +187,7 @@ function footpaths(d) {
   // Boot marks curve between access points, with interrupted heel and sole
   // prints. Keep the relief below the height of a tread.
   for(const [x,z,angle,count] of [[-11,-15,0.13,31],[-16,-25.68,-1.54,32],[0,-9,0.12,27],[5,-26,-1.16,26],
-    [-43.75,15.21,-1.362,14],[43.75,-15.21,Math.PI-1.362,14]]) {
+    [-35.82,7.41,-1.362,14],[35.82,-7.41,Math.PI-1.362,14]]) {
     for(let i=0;i<count;i++) {
       const side=i%2 ? 1 : -1;
       const k=noise.noise(i*1.43,x*1.72,z*0.83);
@@ -445,7 +445,7 @@ function dockServices(d) {
       }
       d.box(u,3.54,screen,0.22,0.27,1.45,ink);
       d.box(u+0.116*s,3.5,screen,0.05,0.15,1.27,0xffc57e,'light');
-      d.box(u,0.2,screen,0.14,0.28,screenDepth(z)-0.46,navy);
+      d.box(u,0.2,screen,0.14,0.28,screenDepth-0.46,navy);
     }
     // Frame the underpass with overhead service pipes clamped to the deck.
     for (const t of sides) {

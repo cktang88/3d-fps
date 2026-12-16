@@ -142,16 +142,15 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
     l.patrolPoints.push(p(16*s,0,-33), p(10*s,0,-27.5));
     l.interiorLight(16*s,3.36,-33.941,0xc1e9ff,49,9.6);
 
-    // The intake is split into two doglegs. Keep the return at the
-    // partition clear of the free-for-all pad facing the relay panels.
+    // Short returns on the relay wall offset both exits from the hall.
     for (const a of sides) {
-      const cx = (a<0 ? 31.453 : 33.699)*s;
-      const z = a*3.89;
+      const cx = 31.453*s;
+      const z = a*3.13;
       box(wall,cx,3.5,z,2.285,7,1.13);
       trim(dark,cx,0.312,z,2.38,0.624,1.218);
       trim(s<0?teal:red,cx,1.524,z,2.333,0.498,1.176);
-      trim(steel,cx-a*1.115*s,1.759,z,0.19,3.418,1.237);
-      trim(s<0?ice:hot,cx-a*1.224*s,1.744,z,0.043,1.891,0.114);
+      trim(steel,cx+1.115*s,1.759,z,0.19,3.418,1.237);
+      trim(s<0?ice:hot,cx+1.224*s,1.744,z,0.043,1.891,0.114);
     }
 
     // The block between the stairwell and the turbine passage runs all

@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { eaves, exposedStone, plank } from './SaffronMarket.js';
-import { vine } from './SaffronDetail.js';
+import { vine, waterShelf } from './SaffronDetail.js';
 
 const sides = [-1, 1], back = Math.PI;
 const trim = { collide: false, nav: false, map: false, cast: false };
@@ -82,6 +82,7 @@ export function oldTown(level, ornaments, { arch, fabric, lantern, mosaic, windo
   level.interiorLight(5.62, 3.1, -12.68, 0xffc998, 18, 7);
   mosaic(5.35, .77, -14.465, 6.6, .65, 0);
   window(3.82, 2.4, -14.48, 0, false, 2);
+  waterShelf(ornaments, 6.6, 1.35, -14.48);
   fabric('board', 1, 6.6, 2.45, -14.39, 2.6, .65);
   plank(level, 6.6, 2.45, -14.45, 2.71, .77, .081);
   mosaic(6.59, .013, -11.07, 2.64, 5.96, null, .68);

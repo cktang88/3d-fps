@@ -27,7 +27,7 @@ function roofMember(level, material, x, peak, eave, run, width, depth) {
 
 // Paired vertices at each turn form one continuous painted strip. Every
 // segment shares its end with the next, including at the chevron tips.
-function marking(level, material, y, width, points) {
+function marking(level, material, y, width, points, offset = 0) {
   const vertices = [], index = [];
   let prev;
   for (let i = 0; i < points.length; i++) {
@@ -35,8 +35,8 @@ function marking(level, material, y, width, points) {
     const next = i+1 < points.length
       ? new THREE.Vector2(points[i+1][1]-z, x-points[i+1][0]).normalize() : prev;
     const join = next.clone().add(prev ?? next).normalize();
-    join.multiplyScalar(width / (2*join.dot(next)));
-    vertices.push(x+join.x,y,z+join.y, x-join.x,y,z-join.y);
+    join.multiplyScalar(1 / join.dot(next));
+    for (const d of [offset + width/2, offset - width/2]) vertices.push(x+join.x*d,y,z+join.y*d);
     const j = i*2;
     if (i) index.push(j-2,j-1,j, j,j-1,j+1);
     prev = next;
@@ -329,12 +329,12 @@ export function build(level) {
   edge(gold, 0, 0.013, -25.1, 82, 0.009, 0.11);
   for (const s of sides) {
     const neon = s > 0 ? aqua : pink;
-    // Two sets of staggered ticket gates per hall. The stagger keeps long
-    // views from the high crossing out of the eight starting positions.
+    // One open lobby per team. Recessing both exits at the wings of
+    // the same wall keeps the assembly floor out of the long views.
     slab(s * 40.8, 0, 0.4, 52, 6, towers[0]);
     const outer = s * 33;
     level.wall(navy, outer, -26, outer, 26, 0, 5.2, 0.5,
-      [port(4, 3.8), port(17, 4), port(35, 4), port(48, 3.8)],
+      [port(17, 4), port(35, 4)],
       { name: 'Gate hall', trim: silver, doorFrame: ivory });
     // Concourse maps on the long stretch between exits, with a pair of
     // ticket dispensers on each side. The coloured sill leads to the door.
@@ -363,6 +363,7 @@ export function build(level) {
       sign('metro',desk-s*0.081,1.82,u,2.31,2.31,-s*halfPi);
       edge(dark,desk-s*0.22,3.32,u,0.64,0.17,2.87);
       edge(cool,desk-s*0.23,3.22,u,0.24,0.043,2.58);
+      if (u) continue;
       edge(silver,outer+s*0.253,2.1,u,0.025,1.11,3.98);
       for(const t of sides) {
         edge(silver,outer+s*0.28,2.42,u+t*2.42,0.09,4.71,0.09);
@@ -390,42 +391,40 @@ export function build(level) {
       }
     }
     shade(s * 36.8, 0, 8.3, 52, 5.25);
-    for (const z of [-22, -9, 9, 22]) {
-      const back = s * 29.6, mid = Math.abs(z) === 9 ? Math.sign(z) * 8.75 : Math.sign(z) * 21.25;
-      const d = Math.abs(z) === 9 ? 10.5 : 9.5;
-      slab(back, mid, 1.12, d, 4.4, 'concreteWall');
-      edge(navy, back, 2.12, mid, 1.14, 3.2, d + 0.02);
-      edge(neon, back, 3.23, mid, 1.16, 0.075, d + 0.06);
-      edge(silver, back, 4.38, mid, 1.28, 0.17, d + 0.12);
-      // Stainless trim and a ticket validator flank the illuminated ad.
-      edge(silver,back+s*0.56,1.64,z,0.034,2.77,1.52);
-      edge(silver,back-s*0.56,2.05,mid,0.034,1.18,4.16);
-      edge(silver,back-s*0.591,1.15,mid,0.107,0.086,d-0.26);
-      for (const k of sides) {
-        const u=mid+k*3.12;
-        edge(silver,back,2.16,u,1.26,4.21,0.087);
-        edge(ivory,back-0.61*s,1.92,u,0.111,2.37,1.32);
-        sign(k===1?'ad3':'ad2',back-0.678*s,1.92,u,1.15,2.22,-s*halfPi);
-        edge(dark,back+0.628*s,1.44,u,0.197,1.79,0.79);
-        edge(silver,back+0.689*s,1.44,u,0.142,1.63,0.677);
-        sign('metro',back+0.762*s,1.8,u,0.58,0.58,s*halfPi);
-        edge(neon,back+0.766*s,1.34,u,0.043,0.061,0.42);
-        edge(dark,back+0.766*s,1.09,u,0.053,0.161,0.51);
-        for (const t of sides) edge(silver,back,2.03,u+t*0.81,1.23,4.02,0.079);
-        edge(neon,back+s*0.619,1.64,z+k*0.784,0.063,2.71,0.039);
-        edge(neon,back-s*0.631,2.05,mid+k*2.22,0.066,1.37,0.057);
+    // Solid service wings replace the outer waiting bays. The route
+    // lines turn out through the two doors, leaving teammates in view.
+    for (const k of sides) {
+      const z = 9*k, accent = k < 0 ? aqua : pink;
+      slab(s*36.925,19.12*k,7.35,13.24,5.15,navy);
+      edge(silver,s*36.94,0.19,12.469*k,7.31,0.36,0.092);
+      edge(accent,s*36.94,3.48,12.458*k,7.31,0.078,0.11);
+      edge(dark,s*36.94,1.88,12.466*k,5.36,2.69,0.101);
+      sign(k<0?'board':'metro',s*36.94,1.91,12.409*k,k<0?4.93:2.44,2.43,face(-k));
+      for (const t of sides) {
+        edge(silver,s*36.94+t*2.77,2.31,12.455*k,0.107,4.55,0.155);
+        sign(k<0?'C':'B',s*(33+t*0.278),4.3,z,3.7,0.92,s*t*halfPi);
       }
-      edge(silver,back+s*0.694,3.15,z,0.47,0.129,1.92);
-      edge(cool,back+s*0.718,3.078,z,0.24,0.033,1.72);
-      for(let i=0;i<4;i++) edge(silver,back-s*0.6,0.68+0.11*i,mid,0.098,0.053,3.71);
-      sign(s === 1 ? 'D' : 'E', back - s * 0.58, 2.05, mid, 4, 1, -s * halfPi);
-      sign(z < 0 ? 'C' : 'B', outer + s * 0.27, 4.3, z, 3.7, 0.92, s * halfPi);
-      sign('ad' + ((z < 0 ? 0 : 1) + (s > 0 ? 2 : 0)), back + s * 0.58, 1.64, z, 1.33, 2.59, s * halfPi);
-      edge(neon, s * 36.8, 5.1, z, 7.4, 0.08, 0.07);
-      for (const k of sides) edge(silver, s * 36.8, 5.08, z + 1.15 * k, 7.65, 0.18, 0.12);
-      light(s * 36.5, 3.7, z, s === 1 ? 0x61eaff : 0xff759e, 15, 9);
+      // Taper away from the assembly floor beside the ticket displays.
+      const route = [[36.75*s,3.27*k],[36.75*s,5.86*k],[34.3*s,z],[32.52*s,z]];
+      marking(level,accent,0.024,0.065,route);
+      marking(level,ivory,0.024,0.111,route,0.146*s*k);
+      edge(accent,s*36.8,5.1,z,7.4,0.08,0.07);
+      for (const t of sides) edge(silver,s*36.8,5.08,z+1.15*t,7.65,0.18,0.12);
+      light(s*36.5,3.7,z,k<0?0x61eaff:0xff759e,15,9);
+      // A flush fascia above each approach keeps the waterfront and
+      // streetcar numbers visible beyond the open forecourt.
+      edge(navy,32.708*s,2.15,22*k,0.134,3.79,5.25);
+      edge(accent,32.63*s,3.91,22*k,0.074,0.078,5.08);
+      sign(k<0?'C':'03',32.635*s,2.25,22*k,4.59,1.15,-s*halfPi);
     }
-    for (let z = -24; z <= 24; z += 4) {
+    sign('T',33.27*s,2.1,0,3.8,0.95,s*halfPi);
+    edge(neon,33.27*s,0.76,0,0.05,0.12,6.4);
+    for (let i=-2;i<=2;i++) {
+      edge(silver,36.85*s,5.024,i*3,7.53,0.21,0.26);
+      edge(cool,36.85*s,4.906,i*3,5.55,0.039,0.152);
+    }
+    light(36.85*s,3.75,0,0xffe3b5,18,8);
+    for (let z = -12; z <= 12; z += 4) {
       edge(neon, s * 40.51, 2.8, z, 0.075, 0.07, 3.9);
       edge('corrugated', s * 40.55, 1.4, z, 0.07, 2.72, 3.9);
       if (z % 8 === 0) {
@@ -433,28 +432,11 @@ export function build(level) {
         sign('metro', s * 40.425, 1.38, z, 2.18, 2.18, -s * halfPi);
       }
     }
-    for (const z of [-14.9, 0, 14.9]) {
-      prop('trashCan', s * 33.85, z + 1);
-      prop('trashbag', s * 33.75, z + 0.26);
-      sign('T', s * 33.27, 2.1, Math.sign(z) * 15.45, 3.8, 0.95, s * halfPi);
-      edge(neon, s * 33.27, 0.76, z, 0.05, 0.12, 6.4);
-    }
-    // Baggage lockers divide the waiting halls into four reception bays.
-    for (const z of [-15.5, -5, 5, 15.5]) {
-      slab(s * 37.76, z, 5.6, 0.72, 2.8, navy);
-      edge(silver, s * 37.76, 2.79, z, 5.64, 0.13, 0.79);
-      for (let i = 0; i < 9; i++) {
-        const x = s * (35.29 + i * 0.61);
-        for (const y of [0.72, 2.06]) {
-          edge('metalPainted', x, y, z, 0.58, 1.27, 0.76);
-          edge(dark, x + 0.18, y, z, 0.12, 0.21, 0.79);
-          edge(neon, x + 0.18, y + 0.06, z, 0.073, 0.03, 0.8);
-        }
-      }
-    }
-    for (const z of [-23.4, -11, -7, -2, 2, 7, 11, 23.4]) {
-      const exit = Math.sign(z) * (Math.abs(z) > 15 ? 22 : 9);
-      level.spawns[s === 1 ? 1 : 0].push({ pos: V((Math.abs(z) > 15 ? 39 : 37) * s, 0, z), yaw: Math.atan2(s * 4, z - exit) });
+    for (const x of [35.9,37.65]) for (const z of [-2.46,-0.82,0.82,2.46]) {
+      const exit = Math.sign(z)*9;
+      level.spawns[s === 1 ? 1 : 0].push({
+        pos: V(x*s,0,z), yaw: Math.atan2(s*(x-33), z-exit), jitter: 0.15,
+      });
     }
     for (const z of [-11, 11]) totem(s * 24, z, z > 0 ? 4 : 5, true, z > 0 ? 6 : 2);
     for (const z of [-6, 6]) prop('car', s * 25.6, z, halfPi);
@@ -609,10 +591,6 @@ export function build(level) {
     totem(14.2 * s, 2.1 * s, s > 0 ? 2 : 5, true, s > 0 ? 5 : 6);
     bench(14 * s, 4 * s, s);
     prop('wetSign', s * 16.87, s * 2.8);
-    for (const d of [-1, 1]) {
-      edge(gold, s * 14, 0.016, 6.5 * d, 0.1, 0.008, 7.1);
-      edge(gold, s * 14.3, 0.016, 6.5 * d, 0.045, 0.008, 7.1);
-    }
     // Seat backs on the point are sheltered by tall timetable cases.
     // Their returns force a bend, even across the two offset openings.
     bench(s * 1.8, s * 4.85, -s);
@@ -627,10 +605,15 @@ export function build(level) {
       sign('metro', -1.03*s, 1.78, z+t*0.044, 1.68, 1.68, face(t));
       for (const y of [1.07,1.23,1.39,1.55]) edge(silver, 1.62*s, y, z+t*0.045, 3.1, 0.051, 0.054);
     }
-    edge(aqua, 0, 0.015, s * 3.42, 39, 0.005, 0.034);
-    edge(ivory, 0, 0.015, s * 3.33, 39, 0.005, 0.076);
     light(s * 12, 4.06, 0, 0x9be6ff, 46, 13);
   }
+  // The inlaid guide follows each clock room's diagonal, clears the
+  // advertising stands and threads both gates under the departure board.
+  const east = [[6.2,1.48],[9.3,3.05],[12.21,3.05],[12.94,2.32],[12.94,0.45],
+    [18.25,-5.9],[20.19,-5.9]];
+  const guide = [...east.map(([x,z]) => [-x,-z]).reverse(), ...east];
+  marking(level,aqua,0.021,0.052,guide,0.061);
+  marking(level,ivory,0.021,0.084,guide,-0.052);
   box(dark, 0, 4.93, 0, 0.54, 2.71, 5.46, high);
   for (const s of sides) {
     sign('board', 0.285 * s, 4.93, 0, 5.2, 2.51, halfPi * s);
@@ -920,15 +903,9 @@ export function build(level) {
   bench(0, 15.24, 1);
   light(0, 2.36, 15.1, 0xff6b9b, 19, 6);
   for (const s of sides) {
-    for (const z of [-22, -9, 0, 9, 22]) {
-      level.spawns.ffa.push({ pos: V(39 * s, 0, z), yaw: s * halfPi });
-    }
     for (const [x,z,y] of [[24,0],[23,18],[23,-18],[0,-14],[7,-20,3],[8,-20],[13,0],[0,18],[0,0]]) {
       level.patrolPoints.push(V(s * x, y || 0, z));
     }
-  }
-  for (const [x, z] of [[-6, -16.7], [27, 22], [14.36, 6.85], [-27, 22], [-3, 18], [-14, -24]]) {
-    level.spawns.ffa.push({ pos: V(x, 0, z), yaw: Math.atan2(x, z) });
   }
   // Sea and city silhouettes use the same finishes as the playable pier.
   // Keep scenery beyond the glass free of collision and shadow submissions.

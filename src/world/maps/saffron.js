@@ -574,26 +574,43 @@ export function build(level) {
       const h = 7 + (i + 3) % 4;
       house(45 * s, (i - 2.5) * 10.5, 6, 10.5, h, i + 2, 0, -s);
     }
-    // Protected spawn courtyards. Three offset gate pairs feed the perimeter alleys.
+    // Both teams gather under a timber loggia. No columns divide the
+    // standing area. The centre door opens onto the pottery lane, while
+    // the two side gates turn behind the houses on the outer streets.
     for (const f of sides) {
       house(35 * s, f * 11, 1.6, 18, 7.6, f + 2, f, -s);
       plinth('plaster', 38.1 * s, f * 28, 7.8, 6, 4.8);
-      plinth('plasterWhite', 39.82 * s, f * 2.9, 4.36, 0.7, 2.65);
-      plinth('plaster', 37.6 * s, f * 12.5, 3.6, 0.92, 2.45);
       plinth('rose', 30.5 * s, f * 24, 1.3, 13.97, 3.75);
       planter(30.5 * s, 13 * f);
+      const gate = 9.2 * f, yaw = f < 0 ? 0 : PI;
+      arch(39.9 * s, gate, 2.88, false, f < 0 ? 'Cistern gate' : 'Market gate');
+      box('ochre', 36.8 * s, 2.4, gate, 2, 4.8, .64);
+      box('plasterWhite', 38.9 * s, 5.52, gate, 6.2, 1.44, .62, above);
+      deco('terracotta', 38.9 * s, 6.27, gate, 6.27, .16, 1.15);
+      eaves(ornaments, 38.9 * s, 6.25, gate - f * .43, 6.19, yaw);
+      exposedStone(ornaments, 36.78 * s, gate - f * .325, yaw, 1.52, .14, f * 1.53);
+      window(36.79 * s, 2.33, gate - f * .32, yaw, false, f + 1);
+      const z = 15.25 * f;
+      box('rose', 40.16 * s, 2.85, z, 3.68, 5.7, 4.5);
+      deco('terracotta', 40.16 * s, 5.73, z, 3.88, .16, 4.87);
+      window(40.16 * s, 2.51, 13 * f, yaw, false, f + 2);
+      window(38.32 * s, 2.25, z, -s * PI / 2, false, f + 2);
+      deco('terracotta', 40.16 * s, 1.37, 12.8 * f, 1.89, .32, .37);
+      vine(ornaments, 40.16 * s, 1.69, 12.6 * f, yaw, 1.8, .94, f * s);
+    }
+    arch(35.5 * s, 0, 2.68, true, 'Pottery gate', 'ochre');
+    box('ochre', 35 * s, 5.89, 0, 1.6, 2.18, 4, above);
+    deco('terracotta', 35 * s, 7.02, 0, 2.1, .18, 4);
+    level.rainShelter(box('wood', 38.9 * s, 5.12, 0, 6.2, .23, 10, above));
+    for (let i = -2; i <= 2; i++) plank(level, 38.9 * s, 4.91, 2.37 * i, 6.22, .26, .195);
+    for (const f of sides) {
+      const z = 4.74 * f;
+      lantern(39.5 * s, 3.84, z, 1.15);
+      level.interiorLight(39.5 * s, 3.1, z, 0xffd9a9, 13, 9);
     }
     plinth('plasterWhite', 30.5 * s, 0, 1.3, 14.2, 3.65);
     fabric('board', 0, 31.18 * s, 2.25, 0, 3.25, 0.82, s * PI / 2);
-    // Dress the outward face of each shop, leaving the opening to the
-    // square on the right. The lamp is above standing head height.
-    const signYaw=s===1?PI:0, houseYaw=s*PI/2;
-    eaves(ornaments,s*39.82,2.579,-s*3.25,4.1,signYaw);
-    exposedStone(ornaments,s*39.82,-s*3.254,signYaw,3.96,.207,s*1.53);
-    level.decalA('crack',v(s*38.41,1.253,-s*3.25),v(0,0,-s),1.124,.863,.89*s);
-    for(const [u,drop] of [[41.447,1.36],[40.51,.42],[39.63,.51],[38.83,1.09]]) {
-      vine(ornaments,s*u,2.91,-s*3.49,signYaw,1.13,drop,u*s);
-    }
+    const houseYaw=s*PI/2;
     const wall=s*35.8;
     exposedStone(ornaments,wall+s*.005,-s*7.449,houseYaw,2.67,.766,s*2.41);
     level.decalA('leak2',v(wall,1.23,-s*7.64),v(s,0,0),1.69,.498);
@@ -803,10 +820,14 @@ export function build(level) {
     for (const [x, z, y = 0] of [[21, -2.4*s], [19, 9], [19, 15], [20, 21], [8, soukZ(s)], [17, -22], [6.4, -22, 2.8], [22, s < 0 ? -23 : -19], [1, 14]]) {
       level.patrolPoints.push(v(x * s, y, z));
     }
-    for (const z of [-20, -15, -10, -5, 5, 10, 15, 20]) {
-      const dz = (Math.abs(z) > 11 ? 22.5 * Math.sign(z) : 0) - z;
-      const x = Math.abs(z) === 10 ? 37.52 : 39;
-      level.spawns[s === -1 ? 0 : 1].push({ pos: v(s * x, 0, z), yaw: Math.atan2(s * (x - 35), -dz) });
+    // The outside pairs look through the side arches. The middle pairs
+    // share a view into the covered pottery lane, including Explore.
+    for (const x of [40.5, 38.8]) for (const z of [-2.46, 2.46, -.82, .82]) {
+      const side = Math.abs(z) > 2;
+      const tx = side ? 39.9 : 35.5, tz = side ? Math.sign(z) * 9.2 : 0;
+      level.spawns[s < 0 ? 0 : 1].push({
+        pos: v(s * x, 0, z), yaw: Math.atan2(s * (x - tx), z - tz), jitter: .16,
+      });
     }
   }
   // Four districts use the same ceramic material. The fountain keeps
@@ -1038,11 +1059,4 @@ export function build(level) {
   bellTower(ornaments);
   town(ornaments,rugLines[1]);
   ornaments.finish();
-  const pads = [
-    [20, -20.25, 105], [-14.65, -2, -90], [-18.4, -28.64, -165], [-18, 15, 0],
-    [23.7, 25.61, 45], [-26.89, -13.5, 150], [7.47, -12.92, 90], [-33, 21, -15],
-    [34, 23, 15], [-28, 29, -60], [37, -8, 180], [39, 5, 45],
-    [.88, 12.18, 90], [4.8, 29, -90], [-38, -5, -150], [-40, 10, -30],
-  ];
-  for (const [x, z, angle] of pads) level.spawns.ffa.push({ pos: v(x, 0, z), yaw: angle * PI / 180 });
 }

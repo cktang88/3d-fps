@@ -3,9 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { views, cameraPose } from '../../src/world/MapViews.js';
 import { inspection } from './map_inspection.mjs';
 const poses = [
-  ['westSpawn', -31.48,0,7, -26.6,2,6.7],
-  ['eastSpawn',31.48,0,-7, 25,1.9,-6.1],
-  ['westExit', -25.3,0,11.8, -16.4,2.1,12.8],
+  ['westSpawn',-31.78,0,2.55,-26.66,2,5.37],
+  ['eastSpawn',31.78,0,-2.55,26.66,2,-5.37],
+  ['teamCourt',-31.87,0,-6.86,-29.52,2,3.66],
+  ['westExit',-25.02,0,14.65,-16.4,2.1,12.8],
   ['grapevine', -9,0,14.8, -8.5,2.1,13.3,72],
   ['vineReverse',-10.8,0,11.8,-8.4,1.75,13.23,78],
   ['olive', -2.53,0,5.8, -4.77,3.5,2.78,78],

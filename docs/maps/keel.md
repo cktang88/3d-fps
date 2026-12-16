@@ -7,8 +7,8 @@
 An icebreaker is being dismantled in a frozen dry dock. Its exposed red ribs frame the
 central yard. The raised deck lies north against the ice and the repair hall sits south,
 slightly west of center. The outer walls enclose a 90 × 68 m yard. Ice and closed
-service buildings narrow the playable area to 47 m at the ends. Three long routes
-run parallel to the ship between the crew berths.
+service buildings narrow the yard to 47 m beside the crew rooms. Three long routes
+run parallel to the ship.
 
 ![Keel crossings traced on the navigation mesh](keel.svg)
 
@@ -16,14 +16,17 @@ run parallel to the ship between the crew berths.
 
 | Route | Length | Choices |
 | --- | ---: | --- |
-| Ice ridge | 92.9 m | Take the stairs up to the 3.4 m deck and weave between the two lift housings. The Ridge site sits below the deck. A third stair leads down to the west cut in the hull. |
-| Rib yard | 101.9 m | Follow the two bends inside the hull. Each side has two cuts between the ribs. The cuts on the north side face solid plating to the south, so crossing the shipway takes a turn. |
-| Machine hall | 94.0 m | The covered sidings lead into the mill at either end. Pass the power cabinets on opposite sides of the winches, or turn through one of two loading bays toward the ship. |
+| Ice ridge | 107.3 m | Take the stairs up to the 3.4 m deck and weave between the two lift housings. The Ridge site sits below the deck. A third stair leads down to the west cut in the hull. |
+| Rib yard | 91.9 m | Follow the two bends inside the hull. Each side has two cuts between the ribs. The cuts on the north side face solid plating to the south, so crossing the shipway takes a turn. |
+| Machine hall | 107.4 m | The covered sidings lead into the mill at either end. Pass the power cabinets on opposite sides of the winches, or turn through one of two loading bays toward the ship. |
 
-Lengths follow the west-to-east lines on the plan. The west and east crew berths each have
-five gates. Staggered screens outside the gates keep the first turn short. The two cranes
-are offset so the nearer crane marks the entrance on that side of the hull. The long
-crossing from the ridge underpass to the machine hall goes through all three Control sites.
+Lengths follow the west-to-east paths on the plan. Each team starts together in an
+open crew room. Two staggered rows of four face the exits. Beyond either door, turn
+inward toward the ribs or outward for the ice ridge or mill. A steel screen and
+canopy shield each opening from the yard and the winch shelters.
+
+The nearest crane marks the end of the hull. Crossing from the ridge underpass
+to the machine hall takes you through all three Control sites.
 
 ## References
 
@@ -65,14 +68,14 @@ weathered metal scan. Three public three.js examples informed the construction.
 ## Checks
 
 Run `node tools/qa/map_routes.test.mjs keel` to check the shipping bakes and walk the
-routes. Tests cross 20 doorways both ways and check 16 patrol destinations. Early
+routes. Tests cross 14 doorways both ways and check 16 patrol destinations. Early
 playtests found two ways to jump outside the yard, one via an ice shelf and another
 over the west crew berths. Both are covered by regression tests. The ice boundary now
 rises 12.2 m and the outer crew wall reaches 11 m.
 
-`node tools/qa/spawn_sightlines.mjs 0.5 2 keel --ffa` checks long views into the team and FFA starts
-and pairs of spawn positions with jitter. The half-meter scan tested 2,033,707 long
-views and 27,864 spawn combinations. All 32 pads were clear beyond 45 m in this scan. These checks measure access and visibility.
+`node tools/qa/spawn_sightlines.mjs 0.5 2 keel` checks long views into both crew
+rooms. The half-meter scan tested 918,216 long views and 5,184 pairs of starting
+positions with jitter. All 16 starts were clear beyond 45 m in this scan.
 Round outcomes depend on the players and chosen mode.
 
 ## In-game views

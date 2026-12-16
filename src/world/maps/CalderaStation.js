@@ -320,7 +320,7 @@ function coolingTrench(d,mark) {
 function vestibules(d,mark,sign) {
   for(const s of sides) for(const end of sides) {
     const x = s*39.47, yaw = end<0?Math.PI:0;
-    const at = (u,h,r) => [x + end*u,h,end*(7.41+r)];
+    const at = (u,h,r) => [x + end*u,h,end*(-8.13+r)];
     const box = (u,h,r,w,height,z,color,round=0) =>
       d.box(...at(u,h,r),w,height,z,color,'paint',round,yaw);
     const panel = (id,u,y,r,w,h) => sign(id,...at(u,y,r),yaw,w,h,1);

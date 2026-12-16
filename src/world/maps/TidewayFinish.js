@@ -122,7 +122,7 @@ export function platform(level, key, sign) {
           float u = abs(p.y + ray.y * h);
           vec3 route = p.x > 0. ? vec3(.07,.82,.87) : vec3(.77,.12,.29);
           if (abs(p.x) > 33.3) {
-            glow += stripe(h,.76,.16) * stripe(u,15.45,3.2) * route;
+            glow += stripe(h,.76,.16) * stripe(u,0.,3.2) * route;
             glow += stripe(h,2.,.66) * stripe(u,6.23,.64) * vec3(.39,.51,.44);
             glow += stripe(h,3.7,.22) * stripe(u,9.,2.) * vec3(.61,.58,.46);
           }

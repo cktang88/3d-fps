@@ -92,7 +92,7 @@ const samples = pad => {
 };
 const teams = [0, 1].map((team) => level.spawns[team].map(samples));
 const ffa = level.spawns.ffa.map(samples);
-assert.equal(ffa.length, 16);
+assert.equal(ffa.length, level.isDepot ? 16 : 0);
 
 // Spawn-to-spawn checks have no range cutoff. Swapping positions changes which
 // endpoint gets the extra 5 cm of head height, so trace both directions.
@@ -126,7 +126,7 @@ for (const [i, points] of ffa.entries()) {
     }
   }
 }
-console.log(`64 team pairs, 120 FFA pairs, ${mixed} eligible fallback pairs. ${pairChecks} jitter combinations in both directions, ${exposed} exposed pad pairs.`);
+console.log(`64 team pairs, ${ffa.length * (ffa.length - 1) / 2} FFA pairs, ${mixed} eligible fallback pairs. ${pairChecks} jitter combinations in both directions, ${exposed} exposed pad pairs.`);
 
 const strips = [['West', teams[0]], ['East', teams[1]]];
 if (process.argv.includes('--ffa')) strips.push(['FFA', ffa]);

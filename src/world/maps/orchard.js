@@ -616,44 +616,57 @@ export function build(l) {
       window(x,4.75,-22.97);
       leaf(x,7.63,-22.99,3.91,1.86,0);
     }
-    // Entry courts under the tall hedges.
-    for(const z of [-8.4,-5.6,-2.8,0,2.8,5.6,8.4]) {
-      low(s*30.98,z,4.04,0.5,3.42,'plaster');
-      edge('wood',30.98*s,0.56,z,4.08,1.1,0.532);
-      edge(wood,30.98*s,1.13,z,4.13,0.129,0.59);
-      for(let k=0;k<3;k++)edge(stone,(29.17+k*1.6)*s,1.79,z,0.23,3.25,0.65);
-      edge(wood,30.98*s,2.87,z,4.12,0.19,0.625);
-      for(let k=0;k<3;k++)leaf(s*(29.51+k*1.23),3.45,z,1.86,1.28,k%2,0.21);
-      const k=z>0?1:-1;
-      sign(4,30*s,2.02,z+k*.319,k>0?0:P,1.167,.46);
-      detail.box(30*s,2.02,z+k*.268,1.254,.545,.097,0x76442d,'wood',.021);
-      for(const a of S)detail.bolt(30*s+.601*a,2.022,z+k*.319,.015,0xbe9540,0,0,k);
-      detail.box(30*s,2.583,z-k*.41,.075,.088,.336,0x403532,'metal');
-      detail.box(30*s,2.316,z-k*.532,.152,.36,.173,0xffce81,'light');
-      for(const a of S){
-        detail.box(30*s,2.316+.192*a,z-k*.532,.252,.061,.224,0x463835,'metal',.015);
-        for(const t of S)detail.box(30*s+.083*a,2.316,z-k*.532+.091*t,.018,.36,.018,0x463835,'metal');
+    // Everyone starts under one timber roof, with a clear floor between
+    // the two rows. Aim each start through the nearer carriage entrance.
+    for(const z of [-2.55,-.85,.85,2.55]) {
+      for(const x of [31.78,30.04]) {
+        const yaw=Math.atan2(s*(x-26.66), z-Math.sign(z)*5.37);
+        l.spawns[s<0?0:1].push({pos:v(s*x,0,z), yaw, jitter:.15});
       }
     }
-    for(const z of [-9.8,-7,-4.2,-1.4,1.4,4.2,7,9.8]) {
-      const pos=v(31.48*s,0,z), yaw=s*P/2;
-      l.spawns[s<0?0:1].push({pos,yaw});
-      l.spawns.ffa.push({pos:pos.clone(),yaw});
+    // The eave stops short of the garden wall. Daylight falls across
+    // both exits and their route boards, leaving the rear in shade.
+    const roof=b('planks',30.79*s,4.36,0,4.51,.18,17.78,{nav:false,map:false});
+    l.rainShelter(roof);
+    edge(slate,30.79*s,4.53,0,4.73,.17,17.82);
+    for(const x of [28.81,32.83])edge(wood,s*x,3.947,0,.216,.312,17.74);
+    for(let k=-4;k<=4;k++){
+      edge(wood,s*30.726,4.16,k*2.01,4.64,.244,.203);
+      l.beam(wood,v(s*32.94,3.12,k*2.01),v(s*31.86,4.13,k*2.01),.154,.17);
+      if(k%2===0)leaf(s*28.524,4.55,k*2.01,4.56,1.82,0,1.34);
     }
-    for(const z of [-11.19,11.19])low(s*30.4,z,3.66,0.29,3.69);
-    for(const z of [-7.92,-4,0,4,7.92]) {
-      for(const h of [2.5,3.54])leaf(s*32.8,h,z,4.94,2.64,0,1.3);
-      edge('wood',31.68*s,3.27,z,3.82,0.19,0.22);
+    for(const k of [-1,0,1]) {
+      const z=k*5.27;
+      window(s*32.992,1.97,z,-s*P/2);
+      leaf(s*32.72,3.622,z+1.47,2.22,1.47,0,1.51);
     }
-    low(26.66*s,0,0.67,8,4.19,'plaster');
-    low(23.45*s,-6.6,0.67,8.7,3.7);
-    low(23.45*s,6.6,0.67,8.7,3.7);
-    for(const z of [-10,10])low(26.66*s,z,0.67,4.7,4.19,'plaster');
-    for(const z of [-6,6,0]){
-      cypress(s*26.66,z===0?0:z*1.47,5.4,4.15);
-      for(const k of S) edge(wood,26.66*s,3.81,z+k*(z===0?1.78:2.24),0.86,0.32,0.27);
-    }
+    low(26.66*s,0,.67,7.4,4.19,'plaster');
     window(s*27,2.08,0,s*P/2);
+    edge(wood,s*27.057,3.67,0,.144,.607,2.36);
+    sign(4,s*27.136,3.67,0,s*P/2,2.24,.534);
+    for(const t of S) {
+      // The return projects toward the lane to screen even a diagonal
+      // from the opposite outermost start. The second turn opens onto
+      // the cellar stairs or vineyard and the shared central passage.
+      low(s*23.45,t*7.765,.67,11.03,3.7);
+      low(s*26.47,t*9.735,1.05,5.23,4.19,'plaster');
+      low(s*29.968,t*13.44,6.084,9.28,5.35,'plasterWhite',.361);
+      window(s*30.1,2.13,t*8.791,t>0?P:0);
+      b(wood,s*26.66,3.526,t*5.41,.728,.532,3.42,{nav:false,map:false});
+      l.doors.push({name:'Carriage entrance',x:s*26.66,z:t*5.41,nx:s,nz:0,w:3.42,y0:0,top:3.26});
+      edge(stone,s*26.66,3.91,t*5.41,.872,.249,3.536);
+      for(const z of [3.62,7.2]) {
+        edge(stone,s*26.66,1.73,t*z,.817,3.46,.274);
+        for(const h of [.183,3.23])edge('concreteWall',s*26.66,h,t*z,.969,.263,.379);
+      }
+      for(const x of [28.81,32.83]) {
+        l.beam(wood,v(s*x,3.022,t*8.85),v(s*x,3.933,t*7.853),.202,.222);
+      }
+      for(const z of [1.78,8.76])edge(wood,s*26.66,3.81,t*z,1.083,.32,.27);
+      cypress(s*26.66,8.82*t,5.4,4.15);
+      for(let k=0;k<3;k++)leaf(s*26.95,4.15,t*(3.65+k*.75),1.96,1.17,0,1.47);
+    }
+    cypress(s*26.66,0,5.4,4.15);
     for(const z of [-6.6,6.6]) {
       const north=z<0;
       // A shallow vine awning hangs from the lantern piers. Stagger the
@@ -723,9 +736,6 @@ export function build(l) {
     l.interiorLight(s*3.78,2.04,-14,0xffb467,18,8);
     l.patrolPoints.push(v(17*s,0,-1),v(21*s,0,-13),v(21*s,0,12),v(6*s,3,-13),v(11*s,0,16));
   }
-  l.spawns.ffa[2]={pos:v(-17,0,-6),yaw:-P/2};
-  l.spawns.ffa[10]={pos:v(17,0,-6),yaw:P/2};
-  l.spawns.ffa[5]={pos:v(0,0,7),yaw:P};
   // The old hand press and the tasting counter are sheltered by a
   // canopy of vines. Keep the central flag approach clear on both sides.
   low(4,5,2.8,1.9,0.45,'brick');

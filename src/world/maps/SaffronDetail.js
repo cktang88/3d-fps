@@ -172,6 +172,18 @@ function jug(d,x,y,z,size,color) {
   turn(d,x,y,z,[[0.191*size,0.183*size],[0.185*size,0.218*size]],ivory);
 }
 
+// The brackets, board and pitchers all follow the cistern wall.
+export function waterShelf(d,x,y,z) {
+  d.box(x,y-.055,z+.19,1.99,.11,.42,0x754027,'wood');
+  for (const side of sides) {
+    const u=x+side*.69;
+    d.rod([u,y-.42,z],[u,y-.115,z+.32],.051,iron,'metal',6);
+    d.box(u,y-.14,z+.18,.078,.076,.39,iron,'metal');
+  }
+  for (let i=0;i<3;i++)
+    jug(d,x+(i-1)*.627,y,z+.204,.65+.17*i,[lapis,0xa2482d,0xc08855][i]);
+}
+
 export function counter(d,x,z,fruit) {
   for(const k of sides) {
     const face=z+k*0.786;
@@ -247,13 +259,6 @@ export function fountain(d, mosaic) {
   turn(d,x,1,z,[[0.849,0.959],[0.948,1.029],[0.944,1.078],[0.921,1.115]],lapis,'paint',20);
   turn(d,x,2.12,z,[[0.298,0],[0.276,0.124],[0.158,0.171],[0.13,0.342],[0.18,0.381]],brass,'metal');
   turn(d,x,2.79,z,[[0.152,0],[0.074,0.104],[0.105,0.143],[0.005,0.28]],brass,'metal');
-  for(const k of sides) {
-    // Narrow vases displayed safely on existing masonry counters.
-    for(let i=0;i<3;i++) {
-      jug(d,k*(6.25+i*0.552),1.353,-13,0.65+0.17*(i%3),[lapis,0xa2482d,0xc08855,lapis][i]);
-      jug(d,k*(6.17+i*0.71),1.253,10.77,0.89+0.14*sin(i),[0xcd845b,lapis,0xdb9b5d,0x357c79][i]);
-    }
-  }
 }
 
 function dome(d) {

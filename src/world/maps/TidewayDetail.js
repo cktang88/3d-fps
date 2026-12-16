@@ -653,11 +653,13 @@ function concourse(d, put) {
       d.box(s*0.295,4.91,z,0.062,2.66,0.091,silver,'metal');
       for(let i=-3;i<=3;i++) d.bolt(s*0.329,4.91+i*0.392,z,0.029,brass,s,0,0);
     }
-    // Floor expansion joints and a continuous metal sill outline the central route.
-    for (const z of [3.245,3.52]) inlay(0,0.0165,s*z,39.45,0.029,brass,'metal');
-    for(let i=-9;i<=9;i++) {
-      inlay(i*2,0.0195,s*3.39,0.027,0.28,steel,'metal');
-      inlay(i*2+0.103,0.0195,s*3.39,0.027,0.28,steel,'metal');
+    // Ribbed thresholds sit below the illuminated guide at each doorway.
+    for (const [x,z] of [[11.7,3.05],[19.54,-5.9]]) {
+      for (const k of sides) inlay(s*x+k*0.18,0.0145,s*z,0.031,2.82,brass,'metal');
+      for (let i=-4;i<=4;i++) {
+        inlay(s*x,0.016,s*z+i*0.31,0.31,0.027,steel,'metal');
+        inlay(s*x,0.016,s*z+i*0.31+0.078,0.31,0.027,steel,'metal');
+      }
     }
     // Add return edges and stand-off brackets to platform sign boxes.
     for (const [x,y,w,t] of [[14.05*s,4.24,3.83,-s],
@@ -892,32 +894,6 @@ function terminal(d, put, wipers) {
   const mounts = [], hands = [];
   for (const s of sides) {
     for (const k of sides) ticketMachine(d, put, s, k*3.47);
-    // Fluted kick panels and return strips around the staggered gates.
-    for(const z of [-21.25,-8.75,8.75,21.25]) {
-      // A bolted channel and the accumulated runoff mark the underside
-      // of each sign. Keep the return outside the illuminated artwork.
-      const yaw = -s*halfPi;
-      for (const k of sides) {
-        const y = 2.05 + 0.557*k;
-        d.box(28.994*s,y,z,0.108,0.084,4.152,steel,'metal');
-        put('spray',28.936*s,y,z,4.118,0.076,yaw,{ mirror: k < 0 });
-        d.box(28.994*s,2.05,z+k*2.043,0.108,1.03,0.069,steel,'metal');
-        for (const h of [1.617,2.485]) d.bolt(28.94*s,h,z+k*2.043,0.023,silver,-s,0,0);
-      }
-      put('spray',29.026*s,2.921,z,4.109,0.551,yaw,{ mirror: z < 0, crop: [0,0,1,0.35] });
-      put('spray',29.026*s,1.322,z,4.109,0.241,yaw,{ mirror: s < 0, crop: [0.06,0.45,0.93,0.55] });
-      if (z > 0) put('inspect',29.022*s,1.368,z-s*1.683,0.334,0.121,yaw,{ roll: -0.079 });
-      for(let i=-9;i<=9;i++) {
-        channel(d,s*29.003,0.408,z+0.455*i,0.071,0.697,0.087,-s*halfPi);
-      }
-      for(const k of sides) {
-        const u = z+k*2.356;
-        d.rod([s*28.964,1.325,u],[s*28.964,3.88,u],0.038,silver,'metal',7);
-        d.rod([s*28.964,3.26,u],[s*28.964,3.49,u],0.057,brass,'metal',8);
-      }
-      d.box(s*28.99,0.123,z,0.11,0.135,8.36,silver,'metal');
-      d.box(s*28.99,3.702,z,0.14,0.083,8.36,silver,'metal');
-    }
     // The lateral entrances have distinct overhead plant rooms.
     for(const mid of [0,-15.45,15.45]) {
       const x = s*32.624;

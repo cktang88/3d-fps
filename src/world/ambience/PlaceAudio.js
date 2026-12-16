@@ -14,10 +14,10 @@ const places = {
     ['Boiler west inner', 'fan', -5.24,3.14,17.77, 13,.124,.76],
     ['Boiler east inner', 'fan', 5.24,3.14,22.23, 13,.124,.78],
     ['Cold run pump west', 'generator', -17.55,1.7,-25.56, 21,.123,1.10],
-    ['Cold run pump east', 'generator', 16.45,1.7,-25.56, 21,.123,1.04],
+    ['Cold run pump east', 'generator', 17.81,1.7,-35.06, 21,.123,1.04],
     ['Gallery switchgear', 'fan', 4.12,4.7,-10.67, 11,.067,1.24],
-    ['Intake west', 'fan', -35.5,3.8,0, 16,.072,1.15],
-    ['Intake east', 'fan', 35.5,3.8,0, 16,.072,1.10],
+    ['Intake west', 'fan', -35.63,3.8,0, 16,.072,1.15],
+    ['Intake east', 'fan', 35.63,3.8,0, 16,.072,1.10],
   ],
   // Project harbour sound onto the inner face of the glass windbreak.
   tideway: [
@@ -54,9 +54,9 @@ const places = {
   saffron: [
     ['Fountain', 'fountain', -2.6,2.92,-1, 21,.182,1],
     ['West air conditioner', 'fan', -24.74,4.18,-8, 11,.086,1.09],
-    ['East air conditioner', 'fan', 24.74,4.18,-12, 11,.086,1.18],
-    ['West shops', 'market', -19,3.1,12, 18,.074,.97],
-    ['East shops', 'market', 19,3.1,12, 18,.074,1.02],
+    ['East air conditioner', 'fan', 24.74,4.18,-13.5, 11,.086,1.18],
+    ['West shops', 'market', -19,3.1,15.1, 18,.074,.97],
+    ['East shops', 'market', 19,3.1,15.1, 18,.074,1.02],
     ['Silk souk', 'market', -.4,2.6,23.8, 18,.094,1],
     ['West garden', 'birds', -22.4,4.6,-26.2, 29,.111,1.08],
     ['East garden', 'birds', 22.4,4.6,-26.2, 29,.109,.96],

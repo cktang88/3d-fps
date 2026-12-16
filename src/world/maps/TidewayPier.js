@@ -185,8 +185,8 @@ export function platformFittings(d, put) {
       d.box(x, 0.873, z, 3.95, 0.046, 0.129, zinc, 'metal');
       d.box(x, 0.086, z, 3.91, 0.142, 0.061, steel, 'metal');
       // Inboard stainless splash guards at the gate hall entrances.
-      for (const [centre, w] of [[9*k, 4], [22*k, 3.8]]) {
-        const wall=33.25*s;
+      {
+        const centre=9*k, w=4, wall=33.25*s;
         d.box(33*s, 0.007, centre, 0.93, 0.014, w, dark, 'metal');
         for (let j=-3; j<=3; j++) d.box(33*s+j*0.116, 0.015, centre, 0.014, 0.007, w-0.03, steel);
         for (const t of sides) {

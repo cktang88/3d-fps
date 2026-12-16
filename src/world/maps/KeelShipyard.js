@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
-import { deckHousing, screenZ } from './KeelLanes.js';
+import { berthGates, deckHousing, screenZ } from './KeelLanes.js';
 
 const sides = [-1,1], oxide = 0xa74630, amber = 0xe5a541, zinc = 0x82929d, iron = 0x28333b;
 const field = new ImprovedNoise();
@@ -163,10 +163,10 @@ export function winterYard(d,plate) {
         d.box(v,0.022,q,0.204,0.016,0.524,0x62564b,'metal');
         for (const k of sides) d.bolt(v,0.03,q+k*0.19,0.047,0x8b735e,0,1,0);
       }
-      for(const z of [-13.5,13.5]) {
+      for(const z of berthGates) {
         const v=s*33.84,q=screenZ(z);
         drift(d,v,0.01,q+1.64*t,2.9,0.92,0.215,true);
-        fringe(d,v,4.205,q+1.64*t,2.73,true);
+        fringe(d,v,4.685,q+5.84*t,0.17,true);
         // Bring the service conduit into the top of the vent box.
         d.pipe([[v,2.95,q+t*1.81],[v+s*0.117,2.49,q+t*1.89],[v+s*0.155,1.61,q+t*1.96],[v,1.18,q+t*1.46]],0.037,iron,'metal',4,7);
       }
@@ -178,7 +178,7 @@ export function winterYard(d,plate) {
 // steam and a drain reel. On the other berth a locked power distribution
 // box and a cable trunk feed the deck heaters.
 function berth(d,plate,s) {
-  const x=36.92*s,z=-13.5*s, yaw=s*Math.PI/2;
+  const x=36.92*s,z=berthGates[s<0?1:0], yaw=s*Math.PI/2;
   const left=z+3.56*s, right=z-3.03*s;
   const color=s<0?oxide:0x326481;
   // The gussets pick up both the overhead feed and the jamb at 2.05 m.

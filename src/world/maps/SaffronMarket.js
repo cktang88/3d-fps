@@ -269,8 +269,7 @@ export function runoff(level) {
   }
 }
 
-// Two small painted tiles on the short screen walls guide players out
-// of their starting alleys. Both turns lead through the open side.
+// Painted tiles above the side gates name the street behind each arch.
 export function lanePlaques(level,d) {
   const canvas=document.createElement('canvas');
   canvas.width=512;
@@ -279,7 +278,8 @@ export function lanePlaques(level,d) {
   for(const side of sides) {
     const ink=side<0?'#283e6c':'#fef2c8',field=side<0?'#ffedbd':'#24555d';
     c.save();
-    c.translate(0,side<0?0:192);
+    // The north gate uses the top half of the canvas for CISTERNA.
+    c.translate(0,side>0?0:192);
     c.fillStyle='#664c37'; c.fillRect(0,0,512,192);
     c.fillStyle=ink; c.fillRect(6,6,500,180);
     c.fillStyle=field; c.fillRect(12,12,488,168);
@@ -287,7 +287,7 @@ export function lanePlaques(level,d) {
     c.fillStyle=ink; c.font='bold 72px Georgia,serif'; c.textAlign='center';
     c.fillText(side<0?'MERCATO':'CISTERNA',215,136,324);
     c.beginPath();
-    for(const [x,y] of [[393,104],[438,104],[438,89],[468,113],[438,137],[438,122],[393,122]]) c.lineTo(x,y);
+    for(const [x,y] of [[419,145],[419,100],[404,100],[428,70],[452,100],[437,100],[437,145]]) c.lineTo(x,y);
     c.fill();
     for(const s of sides) {
       c.fillStyle='#547838';
@@ -300,15 +300,15 @@ export function lanePlaques(level,d) {
     c.restore();
   }
   const mat=signMaterial(canvas,'laneTile',.17,.52);
-  for(const s of sides) {
-    const x=s*40.04,z=-s*3.32,y=1.685;
-    const yaw=s===1?PI:0;
-    d.box(x,y,z+s*.044,2.165,.828,.077,0x965d33,'stone',0,yaw);
+  for (const s of sides) for (const f of sides) {
+    const x=s*39.9,z=f*8.818,y=5.48;
+    const yaw=f<0?0:PI;
+    d.box(x,y,z+f*.044,2.165,.828,.077,0x965d33,'stone',0,yaw);
     const g=signPanel(2.1,.788);
     const uv=g.attributes.uv;
-    for(let i=0;i<uv.count;i++) uv.setY(i,(uv.getY(i)*.98+.01+(s<0?1:0))/2);
+    for(let i=0;i<uv.count;i++) uv.setY(i,(uv.getY(i)*.98+.01+(f<0?1:0))/2);
     level.mesh(mat,g.rotateY(yaw).translate(x,y,z),{cast:false});
-    for(const h of sides) for(const k of sides) d.bolt(x+k*.957,y+h*.314,z-s*.008,.029,0x705342,0,0,-s);
+    for(const h of sides) for(const k of sides) d.bolt(x+k*.957,y+h*.314,z-f*.008,.029,0x705342,0,0,-f);
   }
 }
 
@@ -342,7 +342,9 @@ export function exposedStone(d,x,z,yaw,span,floor,seed) {
         path.lineTo(width,-h*.71);
         for(const [t,v] of edge) {
           const chip=.08*sin(a+t*31.81)+.085*cos(a*2-t*21);
-          path.lineTo(width*t,h*(v+(layer ? -.09 : rim ? .23+chip : .02)));
+          // An irregular rim can meet the staggered bottom of the next course.
+          const height=Math.min(.985,v+(layer ? -.09 : rim ? .23+chip : .02));
+          path.lineTo(width*t,h*height);
         }
         path.lineTo(-width,-h*.58);
         const shape=new THREE.ShapeGeometry(path);
@@ -371,7 +373,7 @@ export function sconce(d,wall,z,side) {
 export function petals(d,side) {
   for (let j=0;j<43;j++) {
     const t=j*2.4+side;
-    const u=39.85+1.69*cos(t),v=3.335+.956*sin(t*8.16)**4;
+    const u=40.16+1.22*cos(t),v=12.55-.956*sin(t*8.16)**4;
     const r=.016+.024*sin(t*1.39)**2;
     const g=new THREE.CircleGeometry(r,5);
     const p=g.attributes.position;

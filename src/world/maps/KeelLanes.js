@@ -10,11 +10,11 @@ const steel='steel',dark='metalDark';
 // handles, vents, snow skirts and covers against the same shell.
 export const deckHousing=s=>({z:-21-0.96*s,depth:2.58});
 
-export const berthGates=[-21.1,-13.5,0,13.5,21.1];
-// Offset the blast screens towards the keel. The resulting dogleg
-// protects the crew pads from views down either length of the shipyard.
-export const screenZ=z=>Math.sign(z)*(Math.abs(z)<16?12.24:20.6);
-export const screenDepth=z=>z===0?9.1:Math.abs(z)<16?7.46:5.86;
+// The exits open either side of the team. Outside, two long steel
+// screens shelter the whole room while keeping both end runs open.
+export const berthGates=[-6.4,6.4];
+export const screenZ=z=>Math.sign(z)*10.96;
+export const screenDepth=12.36;
 
 // The refrigerated freight now rides above the lanes, on the glacier
 // and on the flat roof over the mill's locked service annexes.
@@ -88,10 +88,11 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     iceFoot(level,ice,28.9*s,-28.46,6.6,6.74,10.2);
     for (const t of sides) {
       box(teal,38.34*s,3.54,28.58*t,12.28,7.08,9.96);
-      for (const x of [38.14,41.02,43.9]) art(steel,x*s,3.46,23.54*t,0.17,6.96,0.22);
-      art(dark,40.68*s,0.31,23.56*t,7.65,0.63,0.175);
-      art(white,40.68*s,3.24,23.57*t,7.66,0.32,0.13);
-      plate(s>0?4:3,42.46*s,1.98,23.574*t,2.46,face(-t));
+      box(teal,40.68*s,3.31,17.9*t,7.6,6.62,11.4);
+      for (const x of [38.14,41.02,43.9]) art(steel,x*s,2.68,12.14*t,0.17,5.3,0.22);
+      art(dark,40.68*s,0.31,12.16*t,7.65,0.63,0.175);
+      art(white,40.68*s,3.24,12.17*t,7.66,0.32,0.13);
+      plate(s>0?4:3,42.46*s,1.98,12.174*t,2.46,face(-t));
     }
     box(teal,24.5*s,2.02,-18.03,9.4,4.04,0.46);
 

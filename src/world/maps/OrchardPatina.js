@@ -16,10 +16,16 @@ function patch(d, kind, points, colors, faces) {
   d.add(g, 0xffffff, kind);
 }
 
-// The original lamp already has glazing and four bars. Colour the exposed
+// Lamps on either side of the courtyard shutters. Shade the exposed
 // panes from a bright warm core out to the soot-darkened corners.
 function lamp(d, x, z, face) {
   const at = (y, depth) => [x, y, z + face * depth];
+  d.box(...at(2.583,.41),.075,.088,.336,iron,'metal');
+  d.box(...at(2.316,.532),.152,.36,.173,0xffce81,'light');
+  for(const a of sides){
+    d.box(...at(2.316+.192*a,.532),.252,.061,.224,0x463835,'metal',.015);
+    for(const t of sides)d.box(x+.083*a,2.316,z+face*.532+.091*t,.018,.36,.018,iron,'metal');
+  }
   d.box(...at(2.278, .267), .125, .73, .037, iron, 'metal');
   for (const y of [1.95, 2.61]) d.bolt(...at(y, .286), .015, rubbed, 0, 0, face);
   d.box(...at(2.08, .414), .045, .031, .284, iron, 'metal');
@@ -41,86 +47,6 @@ function lamp(d, x, z, face) {
     const yaw = side ? side * Math.PI / 2 : face > 0 ? 0 : Math.PI;
     panel.rotateY(yaw).translate(x + .078 * side, 2.316, center + (side ? 0 : face * .089));
     d.add(panel, 0xffffff, 'light');
-  }
-}
-
-function partition(l, d, leaf, s, z, rand) {
-  const x = s * 30, k = z > 0 ? 1 : -1;
-  lamp(d, x, z, -k);
-  const normal = v(0, 0, k);
-  l.decalA('leak2', v(x + s * .42, 1.66, z + k * .25), normal, .58, .94, 0, { lift:.006 });
-  l.decalA('leak1', v(x, 1.98, z - k * .25), normal.negate(), .49, 1.39, 0, { lift:.006 });
-  for (const a of sides) for (const b of sides) {
-    // Match the 12-pixel inset of the painted washers on the 512 × 128 plate.
-    d.bolt(x + a * .556, 2.02 + b * .19, z + k * .318, .019, 0x927359, 0, 0, k);
-  }
-  for (const face of sides) {
-    const pos = [], tint = [], indices = [];
-    function mark(u, h, depth, w, height, color) {
-      const j = pos.length / 3, z0 = z + face * depth;
-      const c = new THREE.Color(color);
-      pos.push(u, h, z0, u + w * face, h, z0,
-        u + w * face, h + height, z0, u, h + height - Math.min(.006, height * .42), z0);
-      for (const m of [.43, .63, 1, .84]) tint.push(c.r * m, c.g * m, c.b * m);
-      indices.push(j,j+1,j+2, j,j+2,j+3);
-    }
-    // Follow the grain in short splits. The pale, freshly exposed core
-    // trails into older dark chips below the edge and at the ends.
-    const chips = [];
-    function split(u, h, depth, span, phase) {
-      const count = 2 + Math.floor(phase * 3);
-      for (let i = 0; i < count; i++) {
-        const a = phase * 53 + i * 2.4, f = Math.cos(a), q = Math.sin(a * 2.6);
-        const x = u + f * span, y = h - (q+1) * .006;
-        const w = span * (.24 + .43 * Math.abs(q)), t = .004 + .014 * (1-f*f);
-        // Leave exposed timber between chips on the same surface.
-        const left = Math.min(x, x+w*face), right = left+w;
-        if (chips.some(c => c.left < right && c.right > left && c.top > y-.003 && c.bottom < y+t)) continue;
-        chips.push({ left, right, bottom:y-.003, top:y+t });
-        const c = new THREE.Color(i%3 === 0 ? 0xb7a48a : i%2 ? 0x977353 : 0x73583c);
-        const j = pos.length / 3, z0 = z + face * depth;
-        pos.push(x, y, z0, x + w*face, y + .003*q, z0, x + face*.18*w, y + t, z0);
-        for (const m of [.19, .47, .98]) tint.push(c.r * m, c.g * m, c.b * m);
-        indices.push(j,j+1,j+2);
-      }
-    }
-    // Recess the joints between vertical oak boards and break up the
-    // exposed handrail edge where hands and crates rub through the stain.
-    for (let i = 0; i < 2; i++) {
-      const bay = s * (29.97 + 1.6 * i);
-      for (let j = 0; j < 8; j++)
-        mark(bay + face * (j - 4) * .172, .018, .268, .165, 1.06, j % 3 ? 0x77533a : 0x674531);
-      for (let j = 0; j < 7; j++) {
-        const center = bay + (rand() - .5) * 1.16;
-        const span = .022 + rand()*.055, phase = rand();
-        split(center, 1.177, .296, span, phase);
-        split(center + .054, 1.157 - .068 * phase, .296, span * .48, phase * .78);
-      }
-    }
-    if (face === k) {
-      for (let i = 0; i < 11; i++) {
-        const u = x + (rand() - .5) * 1.05;
-        const span = .016 + rand() * .034, phase = rand();
-        split(u, 1.77, .317, span, phase);
-        split(u - .039, 2.271, .317, span*.84, 1-phase);
-      }
-    }
-    patch(d, 'wood', pos, tint, indices);
-  }
-  // Shoots arch over the sign from the hedge, keeping the legend clear.
-  const tip = x + .085 * Math.sin(z);
-  d.pipe([[x - .51*s,3.4,z], [x - .58*s,3.04,z + .34*k],
-    [tip,2.826,z + .414*k], [x + .47*s,2.745,z + .427*k]], .023, 0x614126, 'wood', 4, 6);
-  for (const a of sides) leaf(tip + a * .33, 2.872 + .09 * a, z + .43 * k, 1.1, .92, 0, 0);
-  if (Math.abs(z) === 5.6) {
-    const end = x - s * .22, depth = z + .45 * k;
-    d.rod([tip,2.826,z+.414*k], [end,2.445,depth], .012, 0x735429, 'wood', 4, .007);
-    for (let j = 0; j < 8; j++) {
-      const r = .068 - j*.007;
-      const berry = new THREE.IcosahedronGeometry(.035 - j*.001);
-      berry.translate(end + r*Math.cos(j*2.4), 2.552 - .019*j, depth + r*Math.sin(j*2.4));
-      d.add(berry, [0x947031,0x657238,0x602e34][j%3], 'leaf');
-    }
   }
 }
 
@@ -170,7 +96,7 @@ function masonry(d, s, z, along, rand) {
 }
 
 function hitch(l, d, s, t) {
-  // The outer returns start at |z| = 7.65, just off the entry sightline.
+  // Hitching rings at the outer turns of the carriage entrance.
   const z = t * 8.04;
   d.box(s * 27.007, 1.507, z, .036, .218, .14, iron, 'metal');
   for (const a of sides) d.bolt(s * 27.025, 1.51 + .071*a, z, .017, rubbed, s, 0, 0);
@@ -218,9 +144,8 @@ export function patina(l, detail, leaf) {
   let seed = 6721;
   const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   for (const s of sides) {
-    for (const z of [-8.4,-5.6,-2.8,0,2.8,5.6,8.4])
-      partition(l, detail, leaf, s, z, rand);
     for (const t of sides) {
+      for (const x of [28.24,31.96]) lamp(detail, s*x, t*9.05, -t);
       hitch(l, detail, s, t);
       masonry(detail, s, t * 1.29, t, rand);
       masonry(detail, s, t * 8.03, t, rand);

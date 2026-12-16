@@ -28,7 +28,6 @@ export function drawPlan(game, triangles, lanes, crossover, sites) {
     add(`<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round"/>`);
   const circle = (x, y, r, fill, stroke = ink, width = 2) =>
     add(`<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${width}"/>`);
-  const diamond = (x, y) => path(`M${x} ${y - 14}l14 14 -14 14 -14 -14Z`, 'none', white, 2.5);
   const marker = (x, y, index) => {
     circle(x, y, 17, colors[index], ink, 3);
     label(x, y + 7, 'ABCD'[index], 20, ink, 700, 'middle');
@@ -61,7 +60,6 @@ export function drawPlan(game, triangles, lanes, crossover, sites) {
     path(d, 'none', colors[i], 5);
   }
   for (const [i, lane] of lanes.entries()) marker(x(lane.mid), y(lane.mid), i);
-  for (const { pos } of spawns.ffa) diamond(x(pos), y(pos));
   const teamColors = ['#6aaaff', '#ff6b66'];
   for (const [side, color] of teamColors.entries()) {
     for (const { pos } of spawns[side]) circle(x(pos), y(pos), 8, color);
@@ -76,8 +74,6 @@ export function drawPlan(game, triangles, lanes, crossover, sites) {
   circle(626, 43, 9, teamColors[0]);
   circle(650, 43, 9, teamColors[1]);
   label(669, 50, 'Teams', 18);
-  diamond(786, 43);
-  label(810, 50, 'FFA', 18);
   circle(892, 43, 12, 'none', '#ffd46e', 3);
   label(914, 50, 'Control', 18);
   path('M1028 30h26v26h-26Z', '#517588');

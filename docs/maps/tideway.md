@@ -10,14 +10,18 @@ playable area is 82 × 52 m. The ship, skyline and cranes sit outside the playab
 
 ![Tideway crossings traced on the navigation mesh](tideway.svg)
 
+Each team starts together inside its own ticket lobby. All eight players face one of
+two doorways. Follow the cyan floor stripe for the waterfront or the pink stripe for
+the trams. Both doors lead to the forecourt, where players can turn into the concourse.
+
 ## The four crossings
 
 | Route | Length | What to look for |
 | --- | ---: | --- |
-| Promenade | 88.3 m | Take either staircase to the upper deck. The lift housing divides the landing and gaps in the parapet let players drop to ground level. |
-| Quayside | 84.1 m | Weave between service bays on the terrace. The passage beneath the deck opens onto the quay at the lift. |
-| Concourse | 98.3 m | Follow the angled storefronts under each station clock. The ticket gates lead diagonally across the point, between the café and the ticket booth. |
-| Tram lane | 92.0 m | Pass behind the west tram, cross the tracks between the two cabs, then continue along the terminal side of the east tram. |
+| Promenade | 89.8 m | Take either staircase to the upper deck. The lift housing divides the landing and gaps in the parapet let players drop to ground level. |
+| Quayside | 88.5 m | Weave between service bays on the terrace. The passage beneath the deck opens onto the quay at the lift. |
+| Concourse | 92.0 m | Follow the angled storefronts under each station clock. The ticket gates lead diagonally across the point, between the café and the ticket booth. |
+| Tram lane | 94.0 m | Pass behind the west tram, cross the tracks between the two cabs, then continue along the terminal side of the east tram. |
 
 Lengths come from the west-to-east paths on the plan. Two diagonals meet under the departure
 board. The route through the clock rooms runs northwest to southeast across the point. The
@@ -49,16 +53,16 @@ gantries, shelter, kiosks, benches and cup details are built from geometry at le
 - The [Three.js lathe implementation](https://github.com/mrdoob/three.js/blob/dev/src/geometries/LatheGeometry.js) revolves a profile around a vertical axis. I drew separate sections for the café pendants, grinder and stacked cups. Stretching the hull and canopy profiles along the pier gives each rescue boat a shallow keel and a broad bow.
 - The [rounded box implementation](https://github.com/mrdoob/three.js/blob/dev/examples/jsm/geometries/RoundedBoxGeometry.js) limits the edge radius to fit the shortest dimension. I reserved those extra faces for visible turns such as the tram crowns, espresso machine and overhead extractor casings.
 
-The [detail layer](../../src/world/maps/TidewayDetail.js) batches 102,128 triangles by finish into five meshes. The clocks, extractor blades, conduit clips, lifeboats and café fittings use the existing navigation and collision layout. The digital departure board and analog clocks both show 19:42.
+The [detail layer](../../src/world/maps/TidewayDetail.js) batches 97,648 triangles by finish into five meshes. The clocks, extractor blades, conduit clips, lifeboats and café fittings use the existing navigation and collision layout. The digital departure board and analog clocks both show 19:42.
 
 ## Verification
 
 Run `node tools/qa/map_routes.test.mjs tideway --all-starts` for spawns, routes, doors, stairs and asset checks.
-The walkthrough crosses 14 doorways in both directions and checks 18 patrol positions.
+The walkthrough crosses 10 doorways in both directions and checks 18 patrol positions.
 It also walks from all 16 team starting positions to each of the three rotating objectives.
-The first pass exposed diagonal views into the outer gates and a jump over the glass from
-the deck. The current layout extends the locker banks, shifts the outside starting positions
-and raises the visible windbreak to 8.3 m. Run `node tools/qa/map_views.mjs tideway` against
+The two ranks of four start within 5.3 m of each other, behind the solid section of wall
+between the exits. The 8.3 m windbreak keeps sprint jumps from clearing the edge of the deck.
+Run `node tools/qa/map_views.mjs tideway` against
 the shared Chromium runner for the concourse, ferry, upper walk, tram, kiosk and underpass.
 
 In the original 1088 × 612 Medium review (capture `1797404731600_maps_tideway`), the six static
