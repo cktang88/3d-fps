@@ -57,7 +57,10 @@ The [earlier six-map review](docs/maps/DETAIL_REVIEW.md) covers layout, close-up
 Compare [the first builds, new renders and clay views](docs/maps/MODELING.md#before-and-after), [early bot playtests](docs/maps/PLAYTEST.md)
 and [paired matches with swapped sides](docs/maps/rotation.md#paired-opening-review).
 
-Reuse the [map detail skill](.agents/skills/ironline-map-detail/SKILL.md) and [builder and reviewer prompts](docs/maps/DETAIL_PROMPTS.md) for new environments.
+See [graphics prompts and versioned skills](docs/maps/GRAPHICS_PROMPTS.md) for copyable examples and the original review messages.
+Use [`$ironline-map-detail`](.agents/skills/ironline-map-detail/SKILL.md) for geometry and routes,
+[`$ironline-surface-finish`](.agents/skills/ironline-surface-finish/SKILL.md) for materials, signage and camera color,
+and the [builder and reviewer briefs](docs/maps/DETAIL_PROMPTS.md) for new environments.
 
 ## Match conditions
 

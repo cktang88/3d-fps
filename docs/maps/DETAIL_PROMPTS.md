@@ -4,6 +4,8 @@ These prompts reconstruct the workflow behind the [six-map review](DETAIL_REVIEW
 They summarize the steps in reusable briefs. The [modeling notes](MODELING.md)
 include the original references, before-and-after renders and mesh measurements.
 
+See [verbatim review prompts, skill versions and worked graphics examples](GRAPHICS_PROMPTS.md) for the later surface pass.
+
 ## Quick start
 
 In Codex, open this checkout and invoke the [repository skill](../../.agents/skills/ironline-map-detail/SKILL.md).
