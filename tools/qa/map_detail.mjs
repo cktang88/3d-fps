@@ -44,7 +44,10 @@ for (const id of maps) {
   assert(seen.size, 'No detail meshes on ' + id);
   assert.equal(zeroNormals, 0, id + ' degenerate normals');
   console.log(id, { batches: seen.size, triangles, vertices, bytes, zeroNormals });
-  if (profile) checkDraws(id, batches);
+  if (profile) {
+    inventory(id, level.group);
+    checkDraws(id, batches);
+  }
   physics.world.free();
 }
 
@@ -102,4 +105,28 @@ function checkDraws(id, batches) {
     }
   }
   console.log(id, locations.length * cameras.length, 'views', { before, submitted, checked });
+}
+
+// Count the entire static level, including printed signs outside DetailLayer.
+// Count shared buffers once. These totals precede culling and instance expansion.
+function inventory(id, group) {
+  const arrays = new Set(), canvases = new Set();
+  let meshes = 0, triangles = 0, bufferBytes = 0, canvasPixels = 0;
+  group.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const { geometry, material } = mesh;
+    meshes++;
+    triangles += (geometry.index ?? geometry.attributes.position).count / 3;
+    for (const attr of [...Object.values(geometry.attributes), geometry.index]) {
+      if (!attr || arrays.has(attr.array)) continue;
+      arrays.add(attr.array);
+      bufferBytes += attr.array.byteLength;
+    }
+    for (const mat of Array.isArray(material) ? material : [material]) {
+      if (!mat.map?.isCanvasTexture || canvases.has(mat.map)) continue;
+      canvases.add(mat.map);
+      canvasPixels += mat.map.image.width * mat.map.image.height;
+    }
+  });
+  console.log(id, 'level', { meshes, triangles, bufferBytes, canvasPixels });
 }

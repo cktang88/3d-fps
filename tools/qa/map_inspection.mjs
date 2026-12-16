@@ -7,3 +7,19 @@ caldera:[['backhall',-8.6,0,7,-15,2.1,13],['undergallery',3.6,0,-7,11,2.3,-13],[
 saffron:[['northback',19,0,-21.6,27,2,-24],['towerrear',8,0,-8,2,2.4,-14],['eastcourt',27,0,9,33,2,8],['marketrear',0,0,12.3,-8,2.2,15]],
 tideway:[['lifeboats',-4,3,-21.3,-10.3,4.3,-33.85],['tramdoors',8.8,0,17.62,9.2,1.52,20.05],['clock',9,0,1.2,15,3.3,0],['coffee',-7.75,0,3.62,-8.37,1.72,6.1],['eastlink',26,0,0,33,2.1,2],['outertram',0,0,20.8,12,1.8,23],['piergate',24.8,0,-19.6,32,2,-22],['westgate',-36.6,0,9.4,-28,2,12]]
 };
+
+// Run last, after the regular views. Keep the original pose and field of view.
+export function clayView(view) {
+  const neutral = `{
+    const level = __game.level;
+    const Standard = level.mats.get('metalPainted').constructor;
+    const clay = new Map();
+    level.group.traverse(m => {
+      if (!m.isMesh || !m.material?.isMeshStandardMaterial || m.material.transparent || m.material.alphaTest) return;
+      const side = m.material.side;
+      if (!clay.has(side)) clay.set(side, new Standard({color: 0xc9bcae, roughness: 0.88, side}));
+      m.material = clay.get(side);
+    });
+  }`;
+  return { ...view, name: 'clay', eval: (view.eval ?? '') + ';' + neutral };
+}

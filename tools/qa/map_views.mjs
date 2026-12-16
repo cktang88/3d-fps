@@ -2,7 +2,7 @@
 // live Control round with the same scene and the normal player camera.
 import { execFileSync } from 'node:child_process';
 import { views, cameraPose } from '../../src/world/MapViews.js';
-import { inspection } from './map_inspection.mjs';
+import { clayView, inspection } from './map_inspection.mjs';
 // Inspect a combination of landmarks and off-axis areas. The clay frame
 // repeats one camera with neutral opaque surfaces under the same lights.
 const closeups = {
@@ -45,22 +45,7 @@ for (const map of maps.length ? maps : Object.keys(views)) {
       return { map: g.mapId, nav: g.nav.baked, pvs: g.pvs.enabled, samples };
     })()`,
   };
-  if (clay) {
-    job.views.push({
-      ...job.views[0], name: 'clay',
-      eval: `{
-        const level = __game.level;
-        const Standard = level.mats.get('metalPainted').constructor;
-        const clay = new Map();
-        level.group.traverse(m => {
-          if (!m.isMesh || !m.material?.isMeshStandardMaterial || m.material.transparent || m.material.alphaTest) return;
-          const side = m.material.side;
-          if (!clay.has(side)) clay.set(side, new Standard({color: 0xc9bcae, roughness: 0.88, side}));
-          m.material = clay.get(side);
-        });
-      }`,
-    });
-  }
+  if (clay) job.views.push(clayView(job.views[0]));
   const only = process.argv.find(arg => arg.startsWith('--only='))?.slice(7).split(',');
   if (only) {
     job.views = job.views.filter(v => only.includes(v.name));
