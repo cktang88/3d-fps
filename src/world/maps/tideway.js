@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tidewayDetail } from './TidewayDetail.js';
 import { platformPrint, travelPrints } from './TidewayPrint.js';
@@ -33,34 +34,82 @@ function makeSigns(level) {
     ['E', 'WEST HALL', rose], ['T', 'TIDEWAY', mint], ['06', 'BOARDING', sand], ['1', 'QUAY', mint],
     ['M', 'MOON CAFE', rose], ['i', 'TICKETS', mint], ['03', 'NIGHT LINE', rose], ['W', 'WESTPORT', sand],
   ].forEach(([id, title, col], i) => tile(id, (i % 4) * 512, Math.floor(i / 4) * 128, 512, 128, () => {
-    rect(8, 8, 109, 112, col); type(id, 24, 97, 91, ink, 80);
-    type(title, 140, 85, 62, '#ecfafe', 346);
-    rect(141, 104, 338, 4, col);
+    // Individually secured light boxes. A rebated black gasket surrounds
+    // the colored ID; the thin silver reveal remains visible under the lip.
+    rect(0,0,512,128,'#394451'); rect(5,5,502,118,'#7e827b');
+    rect(7,7,498,114,'#0e1518'); rect(10,10,492,108,'#162937');
+    rect(16,15,103,98,col); rect(121,12,3,104,'#060d16');
+    ctx.textAlign='center'; type(id,67,96,89,ink,89); ctx.textAlign='left';
+    type(title,139,80,64,'#eef0e8',348);
+    rect(140,89,346,2.5,col);
+    const caption = ['Ferry terminal','Streetcar interchange','Ferry departures','East concourse',
+      'West concourse','Passenger terminal','Ferry departures','Waterfront',
+      'Coffee & pastries','Fares & information','Old Port   /   Junction','Passenger terminal'][i];
+    ctx.font='14px Arial, sans-serif'; ctx.fillStyle='#c3cfd3'; ctx.fillText(caption,140,108,228);
+    if(id!=='T') type('TIDEWAY',419,108,12.5,col,66);
+    // The tram destination is behind a dot matrix. All other route legends
+    // use uninterrupted vinyl lettering for reading from across the hall.
+    if(id==='03') {
+      for(let u=137;u<490;u+=3) rect(u,21,0.72,64,'#06101e99');
+      for(let v=22;v<86;v+=3) rect(136,v,353,0.72,'#06101e99');
+    }
+    ageSign(ctx,0,0,512,128,713+i,'lightbox');
   }));
   tile('board', 0, 384, 1024, 512, () => {
-    type('DEPARTURES', 29, 68, 52, '#f6fbff'); type('19:42', 801, 68, 54, mint);
-    rect(24, 87, 976, 5, mint);
+    type('DEPARTURES', 28, 62, 49, '#edf3eb'); type('19:42', 825, 62, 49, mint);
+    rect(24,76,976,3,mint);
+    for(const [title,x] of [['TIME',39],['DESTINATION',218],['PIER',666],['STATUS',771]])
+      type(title,x,101,17,'#b0c7c8');
+    // Every flap pivots about the same horizontal spindle. The recess
+    // under the hinge casts a fine shadow across the type.
+    const flap = (s,x,y,w,col) => {
+      rect(x,y,w,55,'#0a1318');
+      rect(x+1,y+1,w-2,28,'#374951'); rect(x+1,y+29,w-2,25,'#21323c');
+      rect(x+1,y+1,w-2,1,'#8a908c');
+      type(s,x+10,y+41,w<200?38:34,col,w-20);
+      rect(x,y+27,w,2,'#10141799');
+      for(const dx of [0,w-4]) rect(x+dx,y+25,4,6,'#828581');
+    };
     ['Lumen Island', 'Westport', 'Dune Pier', 'Petrel Bay', 'Bay Central', 'North Light'].forEach((place, i) => {
-      const y = 114 + i * 64;
-      rect(24, y, 976, 57, i % 2 ? '#132e43' : '#1e4158');
-      type(['19:50', '20:05', '20:15', '21:10', '21:30', '22:20'][i], 45, y + 42, 38, sand);
-      type(place.toUpperCase(), 225, y + 42, 38, '#ebf9fc');
-      type('0' + (6 - i), 671, y + 42, 38, mint);
-      type(i === 0 ? 'BOARDING' : i === 1 ? 'DELAYED' : 'ON TIME', 780, y + 41, 30, [mint, rose][i] || '#e2f3ee');
+      const y = 111 + i * 64;
+      flap(['19:50', '20:05', '20:15', '21:10', '21:30', '22:20'][i],29,y,160,sand);
+      flap(place.toUpperCase(),208,y,424,'#f3f1e5');
+      flap('0'+(6-i),654,y,83,mint);
+      flap(i===0?'BOARDING':i===1?'DELAYED':'ON TIME',760,y,237,[mint,rose][i]||'#e2f3ee');
     });
   });
   tile('menu', 1024, 384, 512, 512, () => {
-    type('AFTER HOURS', 26, 75, 54, rose);
-    ['Flat white    3.5', 'Cold brew    4.0', 'Matcha         3.5', 'Custard         2.5', 'Choux           2.5'].forEach((a, i) => {
-      rect(24, 110 + i * 77, 450, 2, rose); type(a, 30, 165 + i * 77, 46, '#fff2d2');
+    rect(12,12,488,488,'#20272b');
+    ctx.strokeStyle='#cc9e74'; ctx.lineWidth=2; ctx.strokeRect(22,22,468,468);
+    ctx.fillStyle='#ffe0aa'; ctx.font='italic 30px Georgia, serif';
+    ctx.fillText('Moon Cafe',45,69);
+    type('AFTER HOURS',221,68,30,'#eba184',246);
+    rect(44,86,423,2,'#cc9e74');
+    ['Flat white','Cold brew','Matcha','Custard','Choux'].forEach((item,i)=>{
+      const y=145+i*67;
+      ctx.font='bold 47px Georgia, serif'; ctx.fillStyle='#fff0cd'; ctx.fillText(item,45,y,274);
+      for(let x=321;x<364;x+=8) rect(x,y-3,3,3,'#ccb597');
+      ctx.fillStyle='#e8c499'; ctx.font='42px Georgia, serif';
+      ctx.fillText(['3.50','4.00','3.50','2.50','2.50'][i],382,y,84);
     });
+    rect(45,434,424,2,'#cc9e74');
+    ctx.font='italic 20px Georgia, serif'; ctx.fillStyle='#e8c499';
+    ctx.fillText('Counter service until the last sailing',52,468,408);
   });
   tile('metro', 1536, 384, 512, 512, () => {
-    type('LINK   /   03', 24, 76, 58, mint);
+    rect(15,15,482,482,'#e3e3d9');
+    rect(15,15,482,77,'#1f3c4a');
+    type('LINK   /   03',35,72,52,'#ecf0e8');
+    type('NIGHT LINE',336,67,26,'#fac0ce',141);
+    rect(67,135,12,310,'#b33f66');
     ['Old Port', 'East Bank', 'Pier 06', 'Palace', 'Victoria', 'Junction'].forEach((place, i) => {
-      const y = 125 + i * 62;
-      rect(50, y, 8, 62, rose); rect(40, y, 28, 28, i === 2 ? sand : 'white');
-      type(place.toUpperCase(), 96, y + 26, 38, i === 2 ? sand : '#f2f2f2');
+      const y=136+i*62, interchange=i===2;
+      if(interchange) rect(101,y-27,380,53,'#e1ac57');
+      ctx.beginPath(); ctx.arc(73,y,interchange?17:12,0,Math.PI*2);
+      ctx.fillStyle=interchange?'#e1ac57':'#fefcee'; ctx.fill();
+      ctx.strokeStyle='#263c49'; ctx.lineWidth=5; ctx.stroke();
+      type(place,120,y+14,39,ink,246);
+      if(interchange) type('FERRY',372,y+9,23,ink,95);
     });
   });
   for (let i = 0; i < 4; i++) tile('ad' + i, i * 512, 896, i===1 ? 256 : 512, i===1 ? 512 : 1024, () => {
@@ -117,20 +166,19 @@ function makeSigns(level) {
   for (const id of ['board','ad0','ad1','ad2','ad3','ad4','ad5','ad6','menu','metro']) {
     const [x,y,w,h] = cells[id];
     const g = ctx.createRadialGradient(x+w*0.45,y+h*0.33,16,x+w/2,y+h/2,h*0.81);
-    g.addColorStop(0,'#defff71a'); g.addColorStop(1,'#09142773');
+    g.addColorStop(0,'#defff70f'); g.addColorStop(1,id.startsWith('ad')?'#09142773':'#09142719');
     rect(x,y,w,h,g);
-    for(let j=1;j<h;j+=4) rect(x,y+j,w,1,'#15162231');
+    if(id.startsWith('ad')) for(let j=1;j<h;j+=4) rect(x,y+j,w,1,'#15162231');
+    ageSign(ctx,x,y,w,h,133+x+17*y,id==='menu'?'enamel':'glass');
   }
   platformPrint(ctx,tile,rect,type);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const mat = new THREE.MeshBasicMaterial({ map, name: 'tidewayDisplays', toneMapped: false });
+  const mat = signMaterial(canvas, 'tidewayDisplays', 0.64, 0.49);
   const inserts = [];
   const sign = (id, x, y, z, w, h, yaw = 0, floor = false) => {
     const [u, v, width, height] = cells[id];
-    const g = new THREE.PlaneGeometry(w, h);
+    const g = v === 1920 ? new THREE.PlaneGeometry(w,h) : signPanel(w,h);
     const uv = g.attributes.uv;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < uv.count; i++) {
       uv.setXY(i, (u + 3 + (width - 6) * uv.getX(i)) / canvas.width,
         1 - (v + 3 + (height - 6) * (1 - uv.getY(i))) / canvas.height);
     }
@@ -204,7 +252,9 @@ export function build(level) {
       z + (orientX ? 0 : s * 0.23), 1.34, 2.51, orientX ? s * halfPi : face(s));
     level.blob(x, z, w + 0.72, d + 0.72);
   }
+  const benches = [];
   function bench(x, z, dir) {
+    benches.push({ x, z, dir });
     slab(x, z, 3.2, 0.84, 0.52, silver);
     box(navy, x, 0.77, z - dir * 0.37, 3.2, 0.55, 0.13);
     for (let i = -2; i <= 2; i++) {
@@ -249,7 +299,8 @@ export function build(level) {
         const z = u+k*(u===0?3.47:2.6);
         edge(ivory,desk,1.68,z,0.16,2.46,1.28);
         edge(navy,desk-0.076*s,1.66,z,0.11,2.29,1.16);
-        sign(k>0?(u>0?'ad4':'ad1'):(u<0?'ad5':u>0?'ad0':'ad6'),desk-0.142*s,1.92,z,0.85,1.67,-s*halfPi);
+        // The center pair get physical card readers in TidewayDetail.
+        if (u) sign(k>0?(u>0?'ad4':'ad1'):(u<0?'ad5':'ad0'),desk-0.142*s,1.92,z,0.85,1.67,-s*halfPi);
         edge(gold,desk-0.141*s,0.87,z,0.057,0.185,0.92);
         edge(dark,desk-0.182*s,0.87,z,0.037,0.081,0.72);
         edge(neon,desk-0.097*s,2.91,z,0.19,0.04,1.17);
@@ -772,5 +823,5 @@ export function build(level) {
     }
   }
   sign.finish();
-  tidewayDetail(level);
+  tidewayDetail(level, benches);
 }

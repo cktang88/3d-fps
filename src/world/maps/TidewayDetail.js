@@ -1,10 +1,51 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer } from '../DetailLayer.js';
+import { stationPaperwork } from './TidewayPrint.js';
 
 const silver = 0xb3c7cd, steel = 0x556a74, black = 0x111e29, ink = 0x08121c;
 const cream = 0xf3e8cb, brass = 0xe4ac55, hot = 0xffefd0, blue = 0x176080;
 const orange = 0xf97628, mint = 0x88ffff;
 const sides = [-1, 1], halfPi = Math.PI / 2;
+const face = side => side > 0 ? 0 : Math.PI;
+
+// Keep paper and stains on a single blended draw. The little sheets have
+// actual bends so the fold moves against the surface at grazing angles.
+function stationInserts(level) {
+  const { sheet, cells } = stationPaperwork();
+  const pieces = [];
+  const put = (id, x, y, z, w, h, yaw = 0, { pitch = 0, roll = 0, curl = 0, mirror = false, crop } = {}) => {
+    const [u, v, a, b] = cells[id];
+    const [left, top, width, height] = crop || [0, 0, 1, 1];
+    const g = new THREE.PlaneGeometry(w, h, curl ? 6 : 1);
+    const { position, uv } = g.attributes;
+    for (let i = 0; i < uv.count; i++) {
+      const t = uv.getX(i);
+      if (curl) position.setZ(i, curl * (t * 2 - 1) ** 2);
+      uv.setXY(i, (u + 3 + (left + (mirror ? 1-t : t)*width) * (a - 6)) / sheet.width,
+        1 - (v + 3 + (top + (1 - uv.getY(i))*height) * (b - 6)) / sheet.height);
+    }
+    if (curl) g.computeVertexNormals();
+    pieces.push(g.rotateZ(roll).rotateX(pitch).rotateY(yaw).translate(x, y, z));
+  };
+  put.flat = (id, x, y, z, w, h, yaw = 0, curl = 0) => put(id, x, y, z, w, h, yaw, { pitch: -halfPi, curl });
+  put.finish = () => {
+    const map = new THREE.CanvasTexture(sheet);
+    map.anisotropy = 8;
+    map.colorSpace = THREE.SRGBColorSpace;
+    const material = new THREE.MeshStandardMaterial({
+      name: 'tidewayPaper', map, emissiveMap: map, emissive: 0x656565,
+      roughness: 0.85, transparent: true, depthWrite: false,
+    });
+    const batch = new THREE.Mesh(mergeGeometries(pieces), material);
+    batch.name = 'tideway-paper';
+    batch.receiveShadow = true;
+    batch.renderOrder = 2;
+    batch.matrixAutoUpdate = false;
+    level.group.add(batch);
+  };
+  return put;
+}
 
 // Cross-sections run from the foot to the rim, in local metres.
 function turn(d, x, y, z, profile, color, kind = 'metal', segments = 16, aspect = 1) {
@@ -27,8 +68,19 @@ function panel(d, x, y, z, w, h, r, color, kind, side) {
   d.add(g.translate(x,y,z), color, kind);
 }
 
-function tram(d, cx) {
+// A folded strip has a front, two returns and one visible end. Discard
+// the buried back and far cap before the batch allocates its UV charts.
+// Keep DetailLayer's shared BoxGeometry template untouched.
+function channel(d, x, y, z, w, h, depth, yaw, overhead = false) {
+  const g = d.box(x, y, z, w, h, depth, steel, 'metal', 0, yaw);
+  const ix = g.index.array;
+  const cap = overhead ? 18 : 12;
+  g.setIndex([...ix.slice(0,12), ...ix.slice(cap,cap+6), ...ix.slice(24,30)]);
+}
+
+function tram(d, put, cx) {
   const z = 21.5;
+  const number = cx > 0 ? 'unit0' : 'unit1';
   // Crown and side gutters wrap over the existing car body.
   d.box(cx, 3.27, z, 15.52, 0.32, 3.08, cream, 'paint', 0.155);
   for (const s of sides) {
@@ -68,6 +120,13 @@ function tram(d, cx) {
         0.002,0.026,0.043,j===0?0xd56a54:0x509e9b,'light');
     }
     d.box(pane+s*0.002,1.414,z,0.002,0.034,2.23,0x324b5b,'light');
+    for (const k of sides) put('drizzle', end + s*0.075, 1.955, z + k*0.595, 1.136, 1.32,
+      s*halfPi, { mirror: k > 0 });
+    // A numbered panel bridges the gap between the grille and wiper sill.
+    d.box(end+s*0.019, 1.076, z, 0.102, 0.191, 0.462, steel, 'metal');
+    put(number, end+s*0.074, 1.076, z, 0.38, 0.163, s*halfPi);
+    put('inspect', end+s*0.078, 1.355, z+s*0.967, 0.242, 0.091, s*halfPi, { roll: -0.052 });
+    put('spray', end+s*0.18, 0.392, z, 2.61, 0.217, s*halfPi, { mirror: s > 0 });
     // Nickel rings and recessed lenses around each pair of corner lamps.
     d.box(end + s * 0.055, 3.265, z, 0.28, 0.118, 2.7, steel, 'metal', 0.05);
     for (const k of sides) {
@@ -83,7 +142,7 @@ function tram(d, cx) {
     d.box(ac,3.76,z,2.58,0.26,2.36,silver,'metal',0.11);
     for (const k of sides) {
       d.box(ac,3.69,z+k*1.185,2.24,0.21,0.035,black);
-      for (let j=-7; j<=7; j++) d.box(ac+j*0.14,3.69,z+k*1.215,0.061,0.19,0.059,steel,'metal',0,0.32);
+      for (let j=-7; j<=7; j++) channel(d,ac+j*0.14,3.69,z+k*1.215,0.061,0.19,0.059,face(k)+0.32,true);
       const insulator = cx + s * 1.3;
       d.rod([insulator,3.69,z+k*0.6],[insulator,4.06,z+k*0.6],0.064,black);
       for (let i=0;i<4;i++) d.rod([insulator,3.8+0.06*i,z+k*0.6],
@@ -94,12 +153,26 @@ function tram(d, cx) {
     const near = z + s*1.54;
     for (const h of [1.277, 2.59]) d.box(cx,h,near,15.25,0.043,0.034,silver,'metal');
     for (const k of sides) {
+      // The painted lower body stops 95 mm short of the door and wheel
+      // reliefs. Keep the salt line behind their silhouettes on both sides.
+      for (const offset of [1.535, 6.138]) {
+        put('spray', cx+k*offset, 0.771, near-s*0.091, 3.063, 0.897, face(s), { mirror: s === k });
+      }
+      const hatch = cx + k*2.565;
+      d.box(hatch, 0.87, near-s*0.086, 0.685, 0.428, 0.023, 0x461c2a, 'paint');
+      d.box(hatch, 0.87, near-s*0.071, 0.657, 0.402, 0.018, 0xbf2950, 'paint');
+      put('spray', hatch, 0.87, near-s*0.059, 0.651, 0.391, face(s), { mirror: k < 0 });
+      put('inspect', hatch-k*0.128, 0.792, near-s*0.055, 0.248, 0.093, face(s), { roll: 0.025*k });
+      d.box(hatch, 1.005, near-s*0.048, 0.182, 0.044, 0.041, ink, 'metal');
+      d.box(hatch, 1.014, near-s*0.022, 0.165, 0.015, 0.025, silver, 'metal');
+      put(number, cx+k*4.876, 0.904, near-s*0.085, 0.391, 0.225, face(s));
       for (let i=0; i<5; i++) {
         const x = cx + k*(0.77 + i*1.52);
         const door = i === 2;
         // A real mullion, grab rail and suspended hand straps stand proud of
         // the painted seats. The seal covers the edge of the metal shell.
         panel(d,x,1.95,near+s*0.009,1.4,1.28,0.148,ink,'paint',s);
+        put('drizzle', x, 1.95, near+s*0.021, 1.243, 1.096, face(s), { mirror: (i % 2 === 1) === (k > 0) });
         d.box(x,2.373,near+s*0.032,1.31,0.036,0.027,silver,'metal');
         d.box(x,2.502,near+s*0.043,1.03,0.026,0.014,i%3===0?0xf1c691:0xc5e2f3,'light');
         if (!door) {
@@ -115,21 +188,41 @@ function tram(d, cx) {
           // Edge highlights and dark seat reveals in front of the printed cloth.
           for(const dx of [-0.407,0,0.407]) {
             d.box(x+dx,1.696,near+s*0.024,0.36,0.019,0.012,i%3===1?0xb06a68:0x6f97a0,'light');
-            d.box(x+dx+0.19,1.552,near+s*0.024,0.015,0.289,0.013,black,'metal');
+            d.box(x+dx+0.19,1.552,near+s*0.024,0.015,0.289,0.013,black,'paint');
           }
           d.box(x,1.53,near+s*0.034,1.37,0.038,0.031,steel,'metal');
           continue;
         }
         for (const t of sides) {
           d.box(x+t*0.338,0.82,near+s*0.006,0.638,0.84,0.064,blue,'paint',0.028);
+          put('spray', x+t*0.338, 0.82, near+s*0.041, 0.61, 0.806, face(s),
+            { mirror: t > 0, crop: t === k ? [0,0.07,0.62,0.93] : undefined });
           d.box(x+t*0.338,0.81,near+s*0.05,0.51,0.33,0.04,black);
           for (let j=0;j<4;j++) d.box(x+t*0.338,0.7+j*0.073,near+s*0.076,0.46,0.037,0.045,steel,'metal',0,0,0.25*s);
           const u = x + t * 0.14;
+          // Both handle bosses bite into a plate fixed across the glazing
+          // bead. A rubbed patch of nickel shows through on the grip.
+          d.box(u, 1.365, near+s*0.039, 0.121, 0.471, 0.037, steel, 'metal');
+          put('spray', u, 1.365, near+s*0.061, 0.114, 0.459, face(s));
+          for (const y of [1.206, 1.493]) {
+            d.rod([u,y,near+s*0.042], [u,y,near+s*0.083], 0.047, brass, 'metal', 10, 0.037);
+          }
           d.pipe([[u,1.2,near],[u,1.24,near+s*0.1],[u,1.46,near+s*0.1],[u,1.5,near]],0.024,brass,'metal',6,9);
+          d.rod([u,1.299,near+s*0.111],[u,1.407,near+s*0.111],0.025,0xffdda1,'metal',9);
+          for (const y of [0.534,1.127]) d.bolt(x+t*0.587,y,near+s*0.039,0.023,silver,0,0,s);
         }
+        const button = x + s*0.392;
+        for (const [depth, radius, tint, kind] of [[0.066,0.104,ink,'paint'],[0.073,0.082,0x82d79e,'light'],[0.084,0.064,steel,'metal']]) {
+          d.rod([button,1.109,near+s*0.032],[button,1.109,near+s*depth],radius,tint,kind,16);
+        }
+        put('open', button, 1.106, near+s*0.087, 0.108, 0.055, face(s));
+        put('clear', x-s*0.399, 1.109, near+s*0.047, 0.32, 0.163, face(s));
+        put('inspect', x-s*0.432, 1.485, near+s*0.028, 0.219, 0.082, face(s), { roll: 0.038*k });
         d.box(x,1.46,near+s*0.061,0.061,2.3,0.052,brass,'metal');
         d.box(x,0.276,near+s*0.028,1.41,0.091,0.13,silver,'metal');
         d.box(x,0.323,near+s*0.043,1.36,0.016,0.11,brass);
+        put('edge', x, 0.276, near+s*0.096, 1.372, 0.078, face(s));
+        put.flat('spray', x, 0.334, near+s*0.045, 1.341, 0.102, face(s));
         for (const t of sides) {
           d.box(x+t*0.692,1.46,near+s*0.023,0.051,2.39,0.055,silver,'metal');
           d.box(x+t*0.693,1.3,near+s*0.059,0.033,0.27,0.028,0xfc9b44,'light');
@@ -139,8 +232,18 @@ function tram(d, cx) {
       for (const off of [1.91,5.39]) {
         const x = cx + k*off;
         for (const [depth,radius,color] of [[0,0.32,ink],[0.032,0.237,steel],[0.054,0.141,black],[0.071,0.088,silver]]) {
-          d.rod([x,0.328,near+s*(depth-0.15)],[x,0.328,near+s*depth],radius,color,'metal',14);
+          d.rod([x,0.328,near+s*(depth-0.15)],[x,0.328,near+s*depth],radius,color,
+            color===ink || color===black ? 'paint' : 'metal',14);
         }
+        const arch = new THREE.RingGeometry(0.329, 0.392, 14, 1, 0, Math.PI);
+        d.add(arch.rotateY(face(s)).translate(x,0.328,near+s*0.006), 0x4c4242, 'metal');
+        for (let j = 0; j < 6; j++) {
+          const a = j * Math.PI / 3;
+          const lug = new THREE.CircleGeometry(0.032, 6);
+          d.add(lug.rotateY(face(s)).translate(x+Math.sin(a)*0.18,0.328+Math.cos(a)*0.18,
+            near+s*0.035),0x171b20,'metal');
+        }
+        put.flat('shadow', x, 0.006, near, 1.12, 0.505);
       }
       const vent = cx+k*6.59;
       d.box(vent,0.804,near,1.58,0.544,0.084,ink,'paint',0.04);
@@ -150,13 +253,17 @@ function tram(d, cx) {
   d.rod([cx,5.66,z-0.72],[cx,5.66,z+0.72],0.05,brass);
 }
 
-function cafe(d) {
+function cafe(d, put) {
   const x = -7.3, z = 6.32;
   // Oak tambour frontage and a bullnose countertop with brass edge banding.
   for (let i=-25; i<=25; i++) d.box(x+i*0.104,0.53,z-1.08,0.078,0.66,0.055,
     [0xaa6b3f,0x865238,0xc8874d,0x915332][(i+25)%4],'wood');
   d.box(x,0.148,z-1.07,5.38,0.137,0.094,brass,'metal');
   d.box(x,1.157,z-1.13,5.41,0.064,0.108,brass,'metal',0.028);
+  for (const s of sides) {
+    put('spray', x+s*1.337, 0.147, z-1.121, 2.667, 0.127, Math.PI, { mirror: s < 0 });
+    put('spray', x+s*1.337, 1.155, z-1.187, 2.667, 0.045, Math.PI, { mirror: s > 0 });
+  }
   for (const k of sides) {
     const u = x+k*1.59, v=z-0.67;
     d.rod([u,2.772,v],[u,3.15,v],0.015,black);
@@ -176,6 +283,9 @@ function cafe(d) {
     const u = a+t*0.167;
     d.rod([u,1.48,z-0.459],[u,1.55,z-0.459],0.068,steel);
     d.rod([u,1.507,z-0.465],[u+t*0.073,1.505,z-0.676],0.021,ink);
+    d.rod([u,1.474,z-0.459],[u,1.49,z-0.459],0.071,brass);
+    for (const side of sides) d.rod([u+side*0.026,1.48,z-0.465],
+      [u+side*0.03,1.447,z-0.482],0.011,silver,'metal',8);
     for(let j=-1;j<=1;j++) d.rod([u+j*0.075,1.65,z-0.465],[u+j*0.075,1.65,z-0.48],
       0.022,j===0?mint:black,j===0?'light':'paint',8);
     for(let j=0;j<3;j++) turn(d,u,1.826+j*0.067,z,
@@ -183,6 +293,22 @@ function cafe(d) {
   }
   d.pipe([[a+0.365,1.63,z-0.431],[a+0.44,1.58,z-0.53],[a+0.45,1.44,z-0.56],
     [a+0.49,1.39,z-0.65]],0.013,silver);
+  d.rod([a+0.488,1.4,z-0.64],[a+0.501,1.377,z-0.661],0.018,steel,'metal',8,0.009);
+  put('spray', a, 1.664, z-0.471, 0.732, 0.209, Math.PI);
+  put('roast', a-0.254, 1.236, z-0.643, 0.124, 0.043, Math.PI);
+  // A demitasse under the second group and a little pressure gauge.
+  const cup = a+0.167;
+  turn(d,cup,1.322,z-0.49,[[0.041,0],[0.052,0.039],[0.06,0.09],[0.052,0.09],[0.047,0.068]],cream,'paint',14);
+  d.rod([cup,1.386,z-0.49],[cup,1.396,z-0.49],0.05,0x5f2915,'paint',14);
+  d.add(new THREE.TorusGeometry(0.027,0.007,5,10).translate(cup+0.059,1.372,z-0.49), cream);
+  d.rod([a,1.675,z-0.45],[a,1.675,z-0.485],0.066,steel,'metal',18);
+  d.rod([a,1.675,z-0.483],[a,1.675,z-0.491],0.054,cream,'paint',18);
+  d.box(a-0.012,1.687,z-0.495,0.005,0.056,0.004,0xab3723,'paint',0,0,0,0.81);
+  for (let j = -4; j <= 4; j++) {
+    const r = j * 0.47;
+    d.box(a+Math.sin(r)*0.042,1.675+Math.cos(r)*0.042,z-0.495,
+      0.003,0.009,0.004,ink,'paint',0,0,0,-r);
+  }
   const grinder = x+1.86;
   turn(d,grinder,1.505,z,[[0.151,0],[0.168,0.04],[0.13,0.13],[0.13,0.237],[0.149,0.25],[0.149,0.289],[0,0.289]],brass);
   turn(d,grinder,1.783,z,[[0.067,0],[0.159,0.156],[0.156,0.32],[0.141,0.352],[0,0.352]],0x542818,'glass');
@@ -205,11 +331,54 @@ function cafe(d) {
   d.box(x,3.085,z,4.677,0.032,1.814,0x482a22,'wood');
   for(const v of [-0.81,0.49]) d.box(x,3.063,z+v,4.425,0.021,0.042,0xffbd8c,'light');
   // A low tray of pastries keeps the menu readable from either approach.
+  put.flat('shadow',x+0.157,1.182,z-0.62,1.363,0.87);
+  put.flat('shadow',a,1.182,z-0.173,1.331,1.468);
   d.box(x+0.157,1.217,z-0.62,0.805,0.068,0.461,0xc78a46,'wood',0.03);
   for(const u of [-0.08,0.15,0.38]) for(const v of [-0.72,-0.522]) {
-    d.add(new THREE.TorusGeometry(0.066,0.037,7,16).rotateX(halfPi).translate(x+u,1.284,z+v),0xbf6c2d);
-    d.add(new THREE.TorusGeometry(0.066,0.032,6,16).rotateX(halfPi).translate(x+u,1.305,z+v),u<0?cream:u>0.3?0xdc758c:0x562b21);
+    const dx = x+u+Math.sin(u*31+v*12)*0.012;
+    const glaze = new THREE.TorusGeometry(0.066,0.032,6,16).rotateX(halfPi);
+    const p = glaze.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const a = Math.atan2(p.getX(i), p.getZ(i));
+      p.setY(i,p.getY(i)+Math.sin(a*4+u*23)*0.004-Math.cos(a*9+v*21)*0.004);
+    }
+    glaze.computeVertexNormals();
+    put.flat('shadow',dx,1.253,z+v,0.26,0.253);
+    d.add(new THREE.TorusGeometry(0.066,0.037,7,16).rotateX(halfPi).translate(dx,1.284,z+v),0xbf6c2d);
+    d.add(glaze.translate(dx,1.305,z+v),u<0?cream:u>0.3?0xdc758c:0x562b21);
   }
+  for (let j = 0; j < 15; j++) {
+    const a = j*2.431, r = 0.0024 + 0.003*Math.sin(j*42)**2;
+    const dx = Math.cos(a)*0.108*Math.sin(j*8.433), dz = Math.sin(a*0.61)*0.084;
+    const crumb = new THREE.IcosahedronGeometry(r,0).scale(1.46,0.78,1).rotateY(a);
+    d.add(crumb.translate(x-0.381+dx,1.18+r*0.5,z-0.844+dz),j%3?0xbe874f:0xd9b882);
+  }
+  // The sleeve artwork wraps around the cup taper. The six positions
+  // match the two trays of to-go drinks in the map builder.
+  for (const t of sides) for (let i = 0; i < 3; i++) {
+    const u = x + t*0.91 + i*0.185, v = z-0.65 + i%2*0.14;
+    const yaw = Math.PI + Math.sin(i*3.82+t)*0.49, r = 0.061 + 0.018*0.077/(0.148+0.03*i);
+    put.flat('shadow', u,1.182,v,0.247,0.237);
+    put('roast',u+r*Math.sin(yaw),1.258,v+r*Math.cos(yaw),0.096,0.042,yaw,{ pitch: 0.1, curl: -0.02 });
+  }
+  put.flat('spill',-8.146,1.183,5.481,0.432,0.272,0.134);
+  put.flat('spill',-6.343,1.183,5.661,0.401,0.299,0.914);
+  put.flat('slip',-7.835,1.185,5.414,0.101,0.205,Math.PI+0.307,0.009);
+  // Customer display, angled foot, strain relief and cord passing through
+  // a grommet behind the terminal.
+  const tx = -8.538, tz = 5.491, yaw = Math.PI - 0.285, pitch = -0.27;
+  put.flat('shadow',tx,1.182,tz,0.481,0.384);
+  d.box(tx,1.197,tz,0.258,0.034,0.205,black,'paint',0.016,yaw);
+  d.box(tx,1.32,tz+0.024,0.069,0.233,0.076,steel,'metal',0,yaw,0.209);
+  d.box(tx,1.477,tz,0.344,0.268,0.064,ink,'paint',0.026,yaw,pitch);
+  put('order',tx+0.035*Math.sin(yaw),1.477-0.036*Math.sin(pitch),tz+0.035*Math.cos(yaw),
+    0.303,0.227,yaw,{ pitch });
+  d.pipe([[tx,1.414,tz+0.044],[tx+0.065,1.282,tz+0.107],[tx+0.055,1.19,tz+0.149],
+    [tx-0.129,1.189,tz+0.281],[tx-0.159,1.179,tz+0.427]],0.007,ink,'paint',5,10);
+  d.rod([tx-0.159,1.18,tz+0.427],[tx-0.159,1.19,tz+0.427],0.029,steel);
+  for (const [i, a] of [0.46,0.359].entries()) d.box(-8.889+i*0.039,1.184,5.371,
+    0.185,0.006,0.013,0xe3b678,'wood',0,a);
+  put('flysheets',-4.628,2.126,6.255,0.632,0.948,halfPi);
 }
 
 // Davits, rescue boats and boarding fenders sit outside the windbreak.
@@ -385,12 +554,139 @@ function concourse(d) {
   }
 }
 
-function terminal(d) {
+function waitingAreas(d, put, benches) {
+  for (const { x, z, dir } of benches) {
+    const yaw = face(dir);
+    const exterior = Math.abs(z) > 10;
+    const back = z - dir*0.279;
+    put('spray', x,0.277,z+dir*0.424,3.067,0.472,yaw,{ mirror: x < 0 });
+    put.flat('shadow',x,exterior?0.01:0.015,z+dir*0.225,4.331,1.334,yaw);
+    for (const s of sides) {
+      const a = x+s*1.559;
+      // Continuous arm rail plugs into the steel cheek at both ends.
+      d.pipe([[a,0.77,z-dir*0.331],[a,0.884,z-dir*0.29],[a,0.896,z+dir*0.237],
+        [a,0.869,z+dir*0.318],[a,0.766,z+dir*0.339]],0.029,silver,'metal',6,8);
+      d.box(a,0.793,z+dir*0.33,0.081,0.031,0.089,black);
+    }
+    for (let i = -2; i <= 2; i++) {
+      const u = x+i*0.63;
+      // Retain some newly replaced planks among the older split veneers.
+      if ((i+Math.round(x))%3) {
+        const crop = [[0.45,0.04,0.49,0.68],[0.17,0.08,0.75,0.92],[0.08,0,0.92,1],
+          [0.29,0.01,0.69,0.69],[0,0.52,0.69,0.48]][i+2];
+        put('spray',u,0.83,back,0.594,0.452,yaw,{ mirror: i < 0, crop });
+        put('spray',u,0.602,z+dir*0.241,0.593,0.212,yaw,{ pitch:-halfPi, crop });
+      }
+      for (const side of sides) {
+        const screw = new THREE.CircleGeometry(0.018,8);
+        const y = 0.984 + side*0.006;
+        d.add(screw.rotateY(yaw).translate(u+side*0.229,y,back+dir*0.004),silver,'metal');
+      }
+      channel(d,u,0.574,z+dir*0.35,0.593,0.027,0.018,yaw);
+    }
+  }
+  // One passenger has left a worn weekender and a folded evening paper.
+  const x = 6.924, z = 14.731;
+  put.flat('shadow',x,0.603,z,0.88,0.61);
+  d.box(x,0.774,z,0.562,0.348,0.347,0x85664b,'paint',0.086);
+  d.box(x,0.941,z,0.403,0.022,0.027,black);
+  d.box(x+0.167,0.959,z,0.051,0.021,0.034,brass,'metal');
+  d.box(x+0.024,0.756,z+0.166,0.249,0.188,0.058,0x6f4b38,'paint',0.027);
+  d.box(x+0.024,0.792,z+0.19,0.225,0.019,0.019,black);
+  d.box(x-0.063,0.782,z+0.202,0.016,0.039,0.01,brass,'metal',0,0,0,-0.305);
+  put('claim',x+0.049,0.736,z+0.198,0.132,0.038,0,{roll:-0.048});
+  for (const k of sides) {
+    const u = x+k*0.164;
+    d.box(u,0.773,z,0.047,0.357,0.357,0x392822,'paint',0.021);
+    d.box(u,0.859,z+0.18,0.058,0.048,0.018,brass,'metal');
+    d.box(u,0.861,z+0.19,0.045,0.018,0.011,0x42362a);
+    const v = z+k*0.126;
+    d.pipe([[x-0.16,0.921,v],[x-0.124,1.039,v],[x-0.027,1.085,v-k*0.039],
+      [x+0.115,1.058,v],[x+0.16,0.919,v]],0.014,0x34201a,'paint',6,11);
+  }
+  put.flat('shadow',7.592,0.604,z,0.778,0.577);
+  d.box(7.591,0.607,z,0.486,0.014,0.389,0xb0a48e,'paint',0,-0.156);
+  put.flat('paper',7.59,0.635,z,0.487,0.399,-0.162,-0.019);
+  put.flat('slip',8.244,0.606,14.813,0.089,0.181,0.531,0.006);
+  put.flat('shadow',8.476,0.603,14.647,0.289,0.271);
+  turn(d,8.476,0.6,14.647,[[0.052,0],[0.075,0.176],[0.079,0.185],[0.069,0.185],[0.063,0.131]],cream,'paint',14);
+  d.rod([8.476,0.727,14.647],[8.476,0.739,14.647],0.065,0x452218,'paint',12);
+  turn(d,8.476,0.6,14.647,[[0.06,0.041],[0.071,0.122]],0xa82d3c,'paint',14);
+  put('roast',8.476,0.683,14.717,0.086,0.035,0,{curl:-0.014,pitch:0.125});
+  put.flat('spill',8.398,0.601,14.625,0.397,0.238,-0.277);
+  // Scraps gather against shelter bases and at the ends of the queues.
+  // Place each cluster on the local walking surface, including the tile lip.
+  for (const [u,v,y,angle] of [[5.524,15.143,0.006,0.693],[-11.927,18.428,0.006,-0.373],
+    [-1.223,15.955,0.006,1.782],[12.79,4.582,0.016,0.4],[-7.785,4.828,0.016,2.612],
+    [-3.19,-4.304,0.016,-0.643],[31.91,2.472,0.006,1.511],[-30.836,-4.527,0.006,-1.279],
+    [4.762,-12.91,0.013,-0.399],[-1.344,-20.568,0.013,1.122]]) {
+    put.flat('shadow',u,y,v,0.438,0.292,angle);
+    put.flat('slip',u,y+0.003,v,0.102,0.222,angle,0.014);
+    put.flat('slip',u+0.217,y+0.004,v-0.107,0.082,0.146,angle-0.812,0.008);
+    if (angle > 0) put.flat('paper',u-0.255,y+0.003,v+0.156,0.34,0.25,angle+0.114,0.009);
+  }
+}
+
+function ticketMachine(d, put, s, z) {
+  // The display and reader share the printed face's 384 x 640 grid.
+  // Looking out from the machine, local +Z always points at the customer.
+  const yaw = -s*halfPi, x = s*32.427;
+  const right = u => z+s*(u-192)*1.02/384;
+  const up = v => 1.9-(v-320)*1.7/640;
+  const part = (u, v, depth, w, h, length, color, kind = 'metal') =>
+    d.box(x-s*depth,up(v),right(u),length,h,w,color,kind);
+  part(192,320,-0.063,1.081,1.774,0.126,steel);
+  put('fare',x-s*0.003,1.9,z,1.02,1.7,yaw);
+  part(192,177,0.039,1.05,0.034,0.113,silver);
+  part(192,184,0.051,0.948,0.011,0.036,0xffe5bb,'light');
+  for (const side of sides) {
+    part(144+side*122,333,0.011,0.024,0.47,0.029,ink);
+    part(144,333+side*89,0.01,0.671,0.022,0.028,black);
+    part(192+side*195,325,0.006,0.029,1.759,0.059,silver);
+    d.bolt(x-s*0.037,1.082,z+s*side*0.517,0.014,brass,-s,0,0);
+  }
+  part(322,300,0.016,0.219,0.029,0.04,black);
+  part(322,301,0.043,0.173,0.007,0.023,0x7dd598,'light');
+  part(296,512,0.024,0.287,0.278,0.053,steel);
+  part(296,512,0.054,0.259,0.25,0.048,black,'paint');
+  part(296,468,0.08,0.149,0.012,0.008,0x6bffd1,'light');
+  put('tap',x-s*0.081,up(512),right(296),0.185,0.185,yaw);
+  part(207,512,0.019,0.071,0.145,0.05,silver);
+  part(207,512,0.041,0.011,0.111,0.015,ink);
+  // Recessed ticket return and worn stainless lip beneath the panel.
+  d.box(x+s*0.014,0.88,z,0.201,0.211,0.917,0x795334,'metal');
+  d.box(x-s*0.086,0.878,z,0.037,0.144,0.807,black);
+  d.box(x-s*0.113,0.834,z,0.099,0.057,0.824,silver,'metal');
+  put('spray',x-s*0.166,0.834,z,0.809,0.052,yaw,{ mirror: z > 0 });
+  put('spray',s*32.531,0.641,z,1.118,0.24,yaw,{ mirror: s < 0 });
+  put.flat('shadow',s*32.391,0.005,z,1.452,0.756,yaw);
+  if (z > 0 && s > 0) {
+    put('repair',s*32.744,1.659,4.792,0.593,0.593,yaw,{ roll: -0.061, curl: 0.009 });
+    put('edge',x-s*0.052,up(512),right(206),0.068,0.031,yaw,{ roll: -0.132 });
+    put('flysheets',s*32.526,1.583,2.025,0.736,1.106,yaw,{ roll: 0.052 });
+  }
+}
+
+function terminal(d, put) {
   for (const s of sides) {
+    for (const k of sides) ticketMachine(d, put, s, k*3.47);
     // Fluted kick panels and return strips around the staggered gates.
     for(const z of [-21.25,-8.75,8.75,21.25]) {
+      // A bolted channel and the accumulated runoff mark the underside
+      // of each sign. Keep the return outside the illuminated artwork.
+      const yaw = -s*halfPi;
+      for (const k of sides) {
+        const y = 2.05 + 0.557*k;
+        d.box(28.994*s,y,z,0.108,0.084,4.152,steel,'metal');
+        put('spray',28.936*s,y,z,4.118,0.076,yaw,{ mirror: k < 0 });
+        d.box(28.994*s,2.05,z+k*2.043,0.108,1.06,0.069,steel,'metal');
+        for (const h of [1.617,2.485]) d.bolt(28.94*s,h,z+k*2.043,0.023,silver,-s,0,0);
+      }
+      put('spray',29.026*s,2.921,z,4.109,0.551,yaw,{ mirror: z < 0, crop: [0,0,1,0.35] });
+      put('spray',29.026*s,1.322,z,4.109,0.241,yaw,{ mirror: s < 0, crop: [0.06,0.45,0.93,0.55] });
+      if (z > 0) put('inspect',29.022*s,1.368,z-s*1.683,0.334,0.121,yaw,{ roll: -0.079 });
       for(let i=-9;i<=9;i++) {
-        d.box(s*29.003,0.408,z+0.455*i,0.087,0.697,0.071,steel,'metal');
+        channel(d,s*29.003,0.408,z+0.455*i,0.071,0.697,0.087,-s*halfPi);
       }
       for(const k of sides) {
         const u = z+k*2.356;
@@ -441,12 +737,15 @@ function terminal(d) {
   }
 }
 
-export function tidewayDetail(level) {
+export function tidewayDetail(level, benches) {
   const d = new DetailLayer(level);
-  for(const s of sides) tram(d, 12.6*s);
-  cafe(d);
+  const put = stationInserts(level);
+  for(const s of sides) tram(d, put, 12.6*s);
+  cafe(d, put);
+  waitingAreas(d, put, benches);
   pier(d);
   concourse(d);
-  terminal(d);
+  terminal(d, put);
   d.finish();
+  put.finish();
 }
