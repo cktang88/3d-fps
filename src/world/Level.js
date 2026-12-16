@@ -1,3 +1,4 @@
+import { matchConditions } from './Conditions.js';
 import { dressDepot } from './DepotDetail.js';
 import * as THREE from 'three';
 import { MAPS } from './Maps.js';
@@ -1860,7 +1861,8 @@ export class Level {
     // pours through the warehouse's south windows).
     const targetPhi = Math.atan2(0.89, -0.45);
     const info = orientHDR(hdr, targetPhi);
-    const daylight = this.mapId === 'saffron', dusk = this.mapId === 'tideway', mountain = this.mapId === 'caldera';
+    const arctic = this.mapId === 'keel';
+    const daylight = this.mapId === 'saffron' || this.mapId === 'orchard', dusk = this.mapId === 'tideway', mountain = this.mapId === 'caldera';
     this.hdrInfo = info;
     // IBL from a sun-clamped copy (the sun is a real shadowed light; leaving it in the IBL leaks light indoors).
     const pmrem = new THREE.PMREMGenerator(r);
@@ -1877,22 +1879,36 @@ export class Level {
     sky.material.depthWrite = false;
     sky.renderOrder = -1;
     sky.material.fog = false;
+    if (arctic) sky.material.color.setRGB(0.65, 0.94, 1.45);
     if (dusk) sky.material.color.setRGB(0.15, 0.29, 0.55);
     if (daylight) sky.material.color.setRGB(1.2, 1.42, 1.7);
+    const skyParams = { value: new THREE.Vector4(info.dir.x, info.dir.y, info.dir.z, -1) };
     // Storm grade on the sky: brooding, cooler upper sky; the warm band at the horizon and the glow around the
     // sun stay bright, so the eye goes to the light breaking through.
     {
-      const sd = info.dir;
       sky.material.onBeforeCompile = (sh) => {
+        sh.uniforms.uSkyParams = skyParams;
         sh.vertexShader = sh.vertexShader
           .replace('#include <common>', '#include <common>\nvarying vec3 vSkyDir;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkyDir = normalize(position);');
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vSkyDir;')
-          .replace('#include <map_fragment>', `#include <map_fragment>
+          .replace('#include <common>', '#include <common>\nvarying vec3 vSkyDir; uniform vec4 uSkyParams;')
+          .replace('#include <map_fragment>', `
             {
+              // Keep the photographed horizon intact. Compress the original
+              // solar highlight before adding a broad glow at the new sun.
               vec3 d = normalize(vSkyDir);
-              float sunK = pow(max(dot(d, vec3(${sd.x.toFixed(4)}, ${sd.y.toFixed(4)}, ${sd.z.toFixed(4)})), 0.0), 6.0);
+              vec3 hdr = texture2D(map, vMapUv).rgb;
+              float facing = clamp(dot(d, uSkyParams.xyz), 0.0, 1.0);
+              float sunK = pow(facing, 6.0);
+              if (uSkyParams.w >= 0.0) {
+                float lum = dot(hdr, vec3(0.2126, 0.7152, 0.0722));
+                vec3 cloud = vec3(0.74, 0.84, 1.0) * (0.23 + lum / (lum + 0.85));
+                hdr /= 1.0 + 0.19 * lum;
+                vec3 glow = vec3(1.0, 0.89, 0.7) * (0.84 * pow(facing, 54.0) + 3.2 * pow(facing, 1100.0));
+                hdr = mix(hdr + glow, cloud, uSkyParams.w);
+              }
+              diffuseColor.rgb *= hdr;
               float el = d.y;
               float storm = smoothstep(0.02, 0.5, el) * (1.0 - sunK);
               float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -1917,6 +1933,7 @@ export class Level {
     const sun = new THREE.DirectionalLight(sunCol, 3.8);
     if (daylight) { sun.color.setRGB(1, 0.83, 0.62); sun.intensity = 4.2; }
     if (dusk) { sun.color.setRGB(0.61, 0.73, 1); sun.intensity = 1.45; }
+    if (arctic) { sun.color.setRGB(0.88, 0.91, 1); sun.intensity = 3.2; }
     if (mountain) { sun.color.setRGB(0.86, 0.91, 1); sun.intensity = 3.1; }
     sun.position.copy(sunDir).multiplyScalar(160);
     sun.target.position.set(0, 0, 0);
@@ -1942,9 +1959,10 @@ export class Level {
     const scatterCol = info.sunHorizon.clone().sub(info.horizon).multiplyScalar(0.32);
     scatterCol.r = Math.max(scatterCol.r, 0.25); scatterCol.g = Math.max(scatterCol.g, 0.14); scatterCol.b = Math.max(scatterCol.b, 0.05);
     if (dusk) { fogCol.setRGB(0.11, 0.19, 0.33); scatterCol.setRGB(0.05, 0.08, 0.11); }
+    if (arctic) fogCol.setRGB(0.58, 0.76, 0.92);
     if (daylight) fogCol.setRGB(0.68, 0.72, 0.76);
     installAtmosphere({ sunDir: info.dir, sunColor: scatterCol, heightFalloff: 0.06, heightShare: 0.7, scatter: 1.0, indoor: this.indoorVolumes });
-    scene.fog = new THREE.FogExp2(fogCol, 0.0031);
+    scene.fog = new THREE.FogExp2(fogCol, arctic ? 0.009 : this.isDepot ? 0.0031 : 0.006);
     g.renderer.setSun?.(info.dir, this.isDepot ? new THREE.Color(1.0, 0.7, 0.42) : sun.color.clone().multiplyScalar(dusk ? 0.08 : 0.32));
     // Fake volumetric shafts through the warehouse's south windows + the main door, with dust motes.
     if (this.isDepot) this.shaftOpenings.push({ center: V(-9, 2.4, -27), w: 5.6, h: 4.6, normal: V(0, 0, 1), length: 14 });
@@ -1953,6 +1971,7 @@ export class Level {
     const whBox = new THREE.Box3(V(-17, 0.5, -44), V(17, 7.5, -28));
     const dust = this.isDepot && buildDust([whBox, whBox, new THREE.Box3(V(-13.5, 0.4, 36), V(9.5, 2.9, 43.6)), new THREE.Box3(V(-13.5, 3.8, 36), V(9.5, 6.4, 43.6))], 1100, new THREE.Color(1.0, 0.8, 0.6).multiplyScalar(0.55), sunDir);
     if (dust) this.group.add(dust);
+    this.beginConditions = matchConditions(this, info, hemi, shafts, dust, skyParams);
     // Per-frame animation driven from the sky's render callback (always drawn).
     const t0 = performance.now();
     const trimSky = prepareSkyRanges(sky);

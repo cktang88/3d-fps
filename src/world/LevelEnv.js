@@ -158,7 +158,12 @@ export function installAtmosphere({ sunDir, sunColor, heightFalloff = 0.07, heig
     vec3 fwp = cameraPosition + fw; float fin = 0.0;
     ${indoor.map((b) => `fin = max(fin, step(${b.min.x.toFixed(2)}, fwp.x) * step(fwp.x, ${b.max.x.toFixed(2)}) * step(${b.min.z.toFixed(2)}, fwp.z) * step(fwp.z, ${b.max.z.toFixed(2)}) * step(fwp.y, ${b.max.y.toFixed(2)}));`).join('\n    ')}
     fogFactor *= 1.0 - fin * 0.7; // interiors: much less haze
-    float sunAmt = pow(max(dot(fdir, ${v3(sunDir)}), 0.0), 6.0) * (1.0 - fin);
+    #if defined(STANDARD) && NUM_DIR_LIGHTS > 0
+      vec3 fogSun = (vec4(directionalLights[0].direction, 0.0) * viewMatrix).xyz;
+    #else
+      vec3 fogSun = ${v3(sunDir)};
+    #endif
+    float sunAmt = pow(max(dot(fdir, fogSun), 0.0), 6.0) * (1.0 - fin);
     vec3 fcol = fogColor + ${c3(sunColor)} * sunAmt * ${scatter.toFixed(3)};
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fcol, fogFactor);
   }

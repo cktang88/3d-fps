@@ -1,0 +1,61 @@
+// Change uniforms and the existing shadow projection once, before match
+// activation. Reuse the filtered environment and all precipitation buffers.
+import { Color, Vector3 } from 'three';
+
+const times = {
+  dawn: { elevation: 14, turn: 0.14, sun: 0xffbc86, sky: 0xffd2be, energy: 3.95, fill: 0.48 },
+  day:  { elevation: 51, turn: 1.39, sun: 0xfff1da, sky: 0xe3f0ff, energy: 3.4, fill: 0.63 },
+  dusk: { elevation: 10, turn: 3.02, sun: 0xff9c65, sky: 0x96b4ef, energy: 2.7, fill: 0.39 },
+};
+const skies = {
+  clear: { cloud: 0, fog: 0.004, tint: 0x9ab8d5 },
+  mist: { cloud: 0.45, fog: 0.011, tint: 0xc5c9ca },
+  rain: { cloud: 0.83, fog: 0.008, tint: 0x8096b4 },
+};
+
+export function chooseConditions(settings, previous, random = Math.random) {
+  const choose = (options, key, last) => {
+    if (Object.hasOwn(options, key)) return key;
+    const choices = Object.keys(options).filter(option => option !== last);
+    return choices[Math.floor(random() * choices.length)];
+  };
+  return {
+    time: choose(times, settings.timeOfDay, previous?.time),
+    weather: choose(skies, settings.weather, previous?.weather),
+  };
+}
+
+const up = new Vector3(0, 1, 0);
+export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
+  const g = level.game, scene = g.renderer.scene, sun = level.sun;
+  const shaftDirection = level.sunDir.clone();
+  return () => {
+    const current = chooseConditions(g.settings, level.conditions);
+    const time = times[current.time], sky = skies[current.weather];
+    const nightPort = level.mapId === 'tideway';
+    const cold = level.mapId === 'keel';
+    const elevation = (time.elevation - (cold ? 4 : 0)) * Math.PI / 180;
+    const local = new Vector3(Math.cos(info.phi) * Math.cos(elevation), Math.sin(elevation), Math.sin(info.phi) * Math.cos(elevation));
+    const dir = level.sunDir.copy(local).applyAxisAngle(up, time.turn);
+    level.sunDirVisual.copy(dir);
+    sun.position.copy(dir).multiplyScalar(160);
+    sun.color.setHex(time.sun).lerp(new Color(0xc6d9ff), cold ? 0.45 : 0.53 * sky.cloud);
+    sun.intensity = time.energy * (1 - sky.cloud * 0.76) * (nightPort ? 0.68 : 1);
+    hemi.intensity = 0.42 + 0.48 * sky.cloud;
+    scene.environmentIntensity = time.fill * (nightPort ? 0.78 : 1);
+    scene.environmentRotation.y = level.sky.rotation.y = time.turn;
+    const vm = g.renderer.viewScene;
+    if (vm) vm.environmentRotation.y = time.turn;
+    level.sky.material.color.setHex(time.sky).multiplyScalar((nightPort ? 0.65 : 1.16) * (1 - sky.cloud * 0.46));
+    skyParams.value.set(local.x, local.y, local.z, sky.cloud);
+    scene.fog.density = sky.fog + (cold ? 0.002 : 0);
+    scene.fog.color.setHex(sky.tint).lerp(new Color(time.sky), 0.32).multiplyScalar(current.time === 'dusk' ? 0.55 : 1);
+    if (shafts) shafts.visible = shaftDirection.dot(dir) > 0.9 && sky.cloud < 0.7;
+    if (dust) dust.material.uniforms.uLightDir.value.copy(dir).negate();
+    g.renderer.setSun(dir, sun.color.clone().multiplyScalar(sun.intensity * 0.1 * (1 - sky.cloud)));
+    g.ambience?.weather?.setPrecipitation(current.weather === 'rain');
+    // A new azimuth invalidates the cached depth map, even if its size is unchanged.
+    if (level.conditions?.time !== current.time) g.shadowCache?.invalidate();
+    level.conditions = current;
+  };
+}

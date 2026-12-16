@@ -10,6 +10,7 @@ const h = (html) => { const t = document.createElement('template'); t.innerHTML 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export const DEFAULT_SETTINGS = {
+  timeOfDay: 'random', weather: 'random',
   sensitivity: 3.2, adsSensMult: 1.0, invertY: false, fov: 100, viewmodelFov: 52, quality: 2, renderScale: 1,
   volume: 0.8, fpsCounter: true, dynamicRes: true, crosshairColor: '#ffffff', holdCrouch: false, toggleAds: false, reduceMotion: false,
   botDifficulty: 'regular', botCount: 6, godMode: false,
@@ -51,6 +52,8 @@ export function loadSettings() {
       for (const key of ['invertY', 'toggleAds', 'holdCrouch']) {
         if (typeof merged[key] !== 'boolean') merged[key] = DEFAULT_SETTINGS[key];
       }
+      if (!['random','clear','mist','rain'].includes(merged.weather)) merged.weather = 'random';
+      if (!['random','dawn','day','dusk'].includes(merged.timeOfDay)) merged.timeOfDay = 'random';
       if (!PRIMARY_LIST.includes(merged.loadout.primary)) merged.loadout.primary = DEFAULT_SETTINGS.loadout.primary;
       if (!SECONDARY_LIST.includes(merged.loadout.secondary)) merged.loadout.secondary = DEFAULT_SETTINGS.loadout.secondary;
       // A missing map needs its own writable object. Individual slots can intentionally be null.
@@ -154,7 +157,9 @@ export class Menu {
     this._updateInspectButton();
     this.el.querySelector('[data-act=leave]').style.display = paused ? '' : 'none';
     this.el.querySelectorAll('.btn.play').forEach((b) => (b.style.display = paused ? 'none' : ''));
-    this.el.querySelector('#menuSub').textContent = paused ? `PAUSED · ${this.game.mode.name}` : (MAPS[this.game?.mapId] ?? MAPS.depot).name.toUpperCase() + ' · SELECT MODE';
+    const conditions = this.game.level?.conditions;
+    const sky = conditions ? (' · ' + conditions.time + ' · ' + conditions.weather).toUpperCase() : '';
+    this.el.querySelector('#menuSub').textContent = paused ? `PAUSED · ${this.game.mode.name}${sky}` : (MAPS[this.game?.mapId] ?? MAPS.depot).name.toUpperCase() + ' · SELECT MODE';
     this.renderPage();
     this._enter();
   }
@@ -390,6 +395,10 @@ export class Menu {
     return `<div class="card"><h3>Mouse</h3><div class="opts">
       ${range('sensitivity', 'Sensitivity', 0.2, 24, 0.05)}${range('adsSensMult', 'ADS sens multiplier', 0.3, 4, 0.05)}
       ${check('invertY', 'Invert Y')}${check('toggleAds', 'Toggle ADS')}${check('holdCrouch', 'Hold to crouch')}
+    </div></div>
+    <div class="card"><h3>Conditions <span>Next match</span></h3><div class="opts">
+      ${sel('timeOfDay', 'Time', [['random','Random'],['dawn','Dawn'],['day','Day'],['dusk','Dusk']])}
+      ${sel('weather', 'Weather', [['random','Random'],['clear','Clear'],['mist','Mist'],['rain','Rain']])}
     </div></div>
     <div class="card"><h3>Video</h3><div class="opts">
       ${range('fov', 'World FOV (16:9 horizontal)', 70, 120, 1)}${range('viewmodelFov', 'Viewmodel FOV (vertical)', 40, 70, 1)}

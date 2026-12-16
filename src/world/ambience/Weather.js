@@ -125,6 +125,18 @@ export class Weather {
     this.nextStrike = rand(9, 16);
   }
 
+  setPrecipitation(wet) {
+    this.dry = !wet;
+    this.rain.visible = wet;
+    this.splashes.visible = wet && PARTICLES[this.quality].splashes > 0;
+    this.rainAmount = this._rainTarget = wet ? 0.65 : 0;
+    if (!wet) {
+      this.flash.pulses.length = 0;
+      this.bolt.visible = false;
+      this.lDir.intensity = this.lHemi.intensity = this.flashLevel = 0;
+    }
+  }
+
   _syncQuality() {
     const q = THREE.MathUtils.clamp((this.game.settings?.quality ?? this.amb.quality ?? 2) | 0, 0, PARTICLES.length - 1);
     if (q === this.quality) return;
@@ -134,7 +146,7 @@ export class Weather {
     setParticleCount(this.motes.geometry, counts.motes);
     setParticleCount(this.embers.geometry, counts.embers);
     setParticleCount(this.splashes.geometry, counts.splashes);
-    this.splashes.visible = counts.splashes > 0;
+    this.splashes.visible = !this.dry && counts.splashes > 0;
   }
 
   _buildRain(count) {
@@ -411,7 +423,7 @@ export class Weather {
     this.time += dt;
     const t = this.time, cam = ctx.camera.position, L = ctx.light;
     // Drizzle comes and goes.
-    if ((this._rainT -= dt) <= 0) { this._rainT = rand(25, 60); this._rainTarget = Math.random() < 0.25 ? rand(0.05, 0.2) : rand(0.4, 0.9); }
+    if (!this.dry && (this._rainT -= dt) <= 0) { this._rainT = rand(25, 60); this._rainTarget = Math.random() < 0.25 ? rand(0.05, 0.2) : rand(0.4, 0.9); }
     this.rainAmount += (this._rainTarget - this.rainAmount) * Math.min(1, dt * 0.15);
     const ru = this.rainMat.uniforms;
     ru.time.value = t; ru.camPos.value.copy(cam); ru.amount.value = this.rainAmount;
@@ -432,7 +444,7 @@ export class Weather {
       syncFog(this.splashMat, this.scene);
     }
     // Lightning.
-    if ((this.nextStrike -= dt) <= 0) { this.strike(); this.nextStrike = rand(16, 42); }
+    if (!this.dry && (this.nextStrike -= dt) <= 0) { this.strike(); this.nextStrike = rand(16, 42); }
     const f = this.flash;
     f.t += dt;
     let k = 0;

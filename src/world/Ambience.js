@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AmbParticles } from './ambience/AmbParticles.js';
 import { AmbAudio } from './ambience/AmbAudio.js';
 import { DistantBattle } from './ambience/DistantBattle.js';
 import { Fires } from './ambience/Fires.js';
@@ -32,7 +33,9 @@ export class Ambience {
     // Wreck colliders, smoke origins and the flyover belong to Depot.
     // Tideway retains the shower and distant thunder above its docks.
     if (game.level?.isDepot === false) {
-      if (game.mapId === 'tideway') this.weather = new Weather(this);
+      this.weather = new Weather(this);
+      this.weather.setPrecipitation(game.mapId === 'tideway');
+      this.weather.embers.visible = false;
       this.enabled = true;
       return;
     }
@@ -44,8 +47,23 @@ export class Ambience {
   }
 
   async init() {
-    if (!this.fires) return;
     const A = this.game.assets;
+    if (!this.fires) {
+      // Fan exhaust and ferry stacks share one instanced, lit smoke atlas.
+      this.vents = {
+        caldera: [[7.7,3.14,22.23,1], [-7.7,3.14,17.77,-1], [3.2,5.9,2,-1], [-3.2,5.9,-2,1]],
+        tideway: [[-9,12.95,-39,0], [-5.2,12.95,-39,0]],
+      }[this.game.mapId];
+      if (!this.vents) return;
+      const texture = await A.texture('ambience/vfx/wispysmoke02_8x8.webp', true, false);
+      if (!texture) return;
+      this.vapour = new AmbParticles(this.scene, { max: 64, texture, lit: true, sort: true });
+      this.vapour.setAtlas(texture, 8, true);
+      this.ventTimer = 0;
+      this._updateLight();
+      for (let i = 0; i < 18; i++) this._exhaust(this._ctx(0.18));
+      return;
+    }
     const [wisp, expl, flame] = await Promise.all([
       A.texture('ambience/vfx/wispysmoke02_8x8.webp', true, false),
       A.texture('ambience/vfx/explosion01_5x5.webp', true, false),
@@ -68,6 +86,23 @@ export class Ambience {
     const mats = this.game.level?.mats ?? this.game.materials;
     if (!m || !mats) return;
     for (const x of Array.isArray(m) ? m : [m]) { mats.applyUnify?.(x); }
+  }
+
+  _exhaust(ctx) {
+    this.ventTimer -= ctx.dt;
+    if (this.ventTimer <= 0) {
+      this.ventTimer += 0.22 / ctx.particleScale;
+      for (const [x, y, z, direction] of this.vents) {
+        const fan = direction !== 0;
+        this.vapour.spawn({
+          x, y, z, vx: direction * 0.9, vy: fan ? 0.55 : 1.5, life: fan ? 2.1 : 6,
+          size0: fan ? 0.55 : 1.5, size1: fan ? 2.1 : 5.6, alpha: fan ? 0.26 : 0.42,
+          color: fan ? [0.88, 0.93, 1] : [0.26, 0.29, 0.36], fadeIn: 0.16,
+          drag: 0.15, wind: fan ? 0.06 : 0.86, turb: 0.13, rotV: 0.12,
+        });
+      }
+    }
+    this.vapour.update(ctx.dt, ctx.wind, ctx.camera, this.scene, ctx.light);
   }
 
   _updateLight() {
@@ -116,6 +151,7 @@ export class Ambience {
     // every 3rd frame; the battle's big sorted smoke system ticks every 2nd frame (see DistantBattle).
     this._frame = (this._frame ?? 0) + 1;
     if (!this.fires) {
+      if (this.vapour) this._exhaust(ctx);
       this.weather?.update(dt, ctx);
       this.audio.update(dt, { fireDist: Infinity, rain: this.weather?.rainAmount ?? 0, indoor: this.game.level.isIndoors(this.camera.position) });
       return;
