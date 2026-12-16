@@ -4,30 +4,24 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { G, groups } from '../../src/core/Physics.js';
 import { Bot } from '../../src/game/bots/Bot.js';
+import { spawnJitter } from '../../src/game/SpawnView.js';
 import { loadDepot } from './depot_fixture.mjs';
+import { depotStreets } from './depot_streets.mjs';
 
 const rates = process.argv.includes('--full') ? [30, 60, 120, 144, 240] : [60];
 const game = await loadDepot();
 const { level, nav, physics } = game;
 Object.assign(game, { time: 0, player: { position: new Vector3() }, mode: { teams: true }, actors: [], audio: { footstep() {} } });
 
-// Match depot_map.mjs. Vary the starting pad only, as in Match.pickSpawn.
-const lanes = [
-  ['Warehouse', 0, [[-18, -34], [0, -36], [18, -36]]],
-  ['Courtyard', 3, [[0, 0]]],
-  ['Office', 7, [[-14, 35.5], [0, 40], [10, 42]]],
-];
-const offsets = [-0.75, 0, 0.75];
 const torso = new physics.R.Capsule(0.34, 0.29);
 const center = new Vector3(), rotation = { x: 0, y: 0, z: 0, w: 1 };
 const world = groups(0xffff, G.WORLD);
 let frames = 0, runs = 0;
 
-function traverse([name, pad, via], team, dx, dz, hz) {
+function traverse({ name, spawn: pad, via, limit }, team, dx, dz, hz) {
   const label = `${name} from ${team ? 'east' : 'west'} offset (${dx}, ${dz}) at ${hz} Hz`;
   const start = level.spawns[team][pad], end = level.spawns[1 - team][pad];
-  const stops = via.map(([x, z]) => new Vector3(x, 0, z));
-  if (team) stops.reverse();
+  const stops = team ? via.toReversed() : via.slice();
   stops.unshift(start.pos.clone().add(new Vector3(dx, 0.05, dz)));
   stops.push(end.pos);
   const points = stops.map(stop => {
@@ -67,7 +61,7 @@ function traverse([name, pad, via], team, dx, dz, hz) {
       if (bot.position.distanceTo(points[next]) < 0.45) next++;
     }
     assert.equal(next, points.length, `${label} stalled at ${bot.position.toArray()}`);
-    assert(distance <= 140, `${label} detoured ${distance.toFixed(1)} m`);
+    assert(distance <= limit, `${label} detoured ${distance.toFixed(1)} m`);
     runs++;
   } finally { nav.removeAgent(bot.agent); }
 }
@@ -77,7 +71,9 @@ try {
   for (const hz of rates) {
     let seed = 777;
     Math.random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
-    for (const lane of lanes) for (const team of [0, 1]) {
+    for (const lane of depotStreets) for (const team of [0, 1]) {
+      const r = spawnJitter(level.spawns[team][lane.spawn]);
+      const offsets = [-r, 0, r];
       for (const dx of offsets) for (const dz of offsets) traverse(lane, team, dx, dz, hz);
     }
   }

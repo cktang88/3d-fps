@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { getNavMeshPositionsAndIndices } from '@recast-navigation/core';
 import { loadDepot } from './depot_fixture.mjs';
+import { approachLimit, depotStreets, streetLimit } from './depot_streets.mjs';
 
 const { level, nav } = await loadDepot();
 const { query } = nav;
@@ -64,16 +65,16 @@ function bothWays(stops, limit) {
   return forward;
 }
 
-const lanes = [
-  { id: 'A', name: 'Warehouse', color: '#ffc75a', spawn: 0, target: point(0, -36), via: [point(-18, -34), point(18, -36)] },
-  { id: 'B', name: 'Courtyard', color: '#52e4bd', spawn: 3, target: point(0, 0) },
-  { id: 'C', name: 'Office', color: '#ff87a0', spawn: 7, target: point(0, 40), via: [point(-14, 35.5), point(10, 42)] },
-];
+const lanes = depotStreets.map((lane, i) => ({ ...lane, color: ['#ffc75a', '#52e4bd', '#ff87a0'][i],
+  target: lane.via[Math.floor(lane.via.length / 2)] }));
 for (const lane of lanes) {
-  // 70 m permits a short bend around cover but rejects going around an entire spawn screen.
+  // Measure the back street independently to catch blocked side exits.
   lane.sides = [0, 1].map((team) => {
     const start = level.spawns[team][lane.spawn].pos;
-    return bothWays([start, lane.via?.[team], lane.target].filter(Boolean), 70);
+    if (lane.via.length === 1) return bothWays([start, lane.target], streetLimit);
+    const [gate, door] = team ? lane.via.toReversed() : lane.via;
+    const approach = bothWays([start, gate], approachLimit);
+    return [...approach, ...bothWays([gate, door, lane.target], streetLimit).slice(1)];
   });
   lane.path = [...lane.sides[0], ...lane.sides[1].slice(0, -1).reverse()];
   const [west, east] = lane.sides.map(length);
@@ -85,7 +86,7 @@ for (const lane of lanes) {
 for (const team of [0, 1]) bothWays([level.spawns[team][4].pos, lanes[1].target], 70);
 const exits = [[0, -24, -38], [0, 0, -38], [0, 25.5, -40], [1, -7.5, 43], [1, 9, 41]];
 const exitDistances = exits.map(([team, z, end]) => {
-  const x = level.spawns[team][0].pos.x;
+  const x = team ? 55 : -53;
   const ends = [point(x, z), point(end, z)];
   const outward = route(ends, 28), inward = route([...ends].reverse(), 28);
   for (const path of [outward, inward]) {
@@ -257,10 +258,10 @@ for (const s of level.minimapShapes) {
 }
 add(`<path d="${terrain.raised.join('')}" fill="url(#hatch)"/>`);
 for (const team of [0, 1]) {
-  const strip = level.spawns[team].map(({ pos }) => xy(pos));
-  const [x, y] = strip[0];
-  rect(x - 14, y - 20, 28, strip.at(-1)[1] - y + 40, '#8daab9', 'fill-opacity=".2" stroke="#92b0bb" stroke-dasharray="5 5" rx="13"');
-  for (const [u, v] of strip) dot(u, v, 5, paper);
+  const pads = level.spawns[team].map(({ pos }) => xy(pos));
+  const xs = pads.map(p => p[0]), ys = pads.map(p => p[1]);
+  const x = Math.min(...xs), y = Math.min(...ys);
+  rect(x - 8, y - 8, Math.max(...xs) - x + 16, Math.max(...ys) - y + 16, '#8daab9', 'fill-opacity=".2" stroke="#92b0bb" stroke-dasharray="5 5" rx="7"');
 }
 add('<g stroke-linecap="round" stroke-linejoin="round">');
 for (const { path } of crossovers) {
@@ -270,7 +271,11 @@ for (const { path } of crossovers) {
 for (const lane of lanes) {
   line(poly(lane.path), ink, 11);
   line(poly(lane.path), lane.color, 6);
-  for (const side of lane.sides) dot(...xy(side[0]), 8.5, ink, lane.color, 4);
+}
+for (const team of [0, 1]) for (const [i, { pos }] of level.spawns[team].entries()) {
+  const lane = lanes.find(l => l.spawn === i);
+  if (lane) dot(...xy(pos), 4.9, ink, lane.color, 2.5);
+  else dot(...xy(pos), 3.7, paper, ink, 1.25);
 }
 for (const { stops } of crossovers) for (const p of stops) dot(...xy(p), 4, ink, paper, 2);
 // The continuous upper deck passes over the ground route to the courtyard.

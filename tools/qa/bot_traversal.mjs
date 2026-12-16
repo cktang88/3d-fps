@@ -5,6 +5,7 @@ import { Vector3 } from 'three';
 import { G, groups } from '../../src/core/Physics.js';
 import { Bot } from '../../src/game/bots/Bot.js';
 import { loadDepot } from './depot_fixture.mjs';
+import { depotStreets } from './depot_streets.mjs';
 
 const rates = process.argv.length > 2 ? process.argv.slice(2).map(Number) : [30, 60, 120];
 assert(rates.every((n) => Number.isInteger(n) && n >= 20 && n <= 500), 'Expected 20–500 Hz');
@@ -34,9 +35,8 @@ function bothWays(name, stops, limit) {
 }
 // Same three through-routes as depot_map.mjs. The bot must reach each waypoint.
 const [west, east] = [level.spawns[0], level.spawns[1]];
-bothWays('Warehouse', [west[0].pos, V(-18, 0, -34), V(0, 0, -36), V(18, 0, -36), east[0].pos], 140);
-bothWays('Courtyard', [west[3].pos, V(0, 0, 0), east[3].pos], 140);
-bothWays('Office', [west[7].pos, V(-14, 0, 35.5), V(0, 0, 40), V(10, 0, 42), east[7].pos], 140);
+for (const { name, spawn, via, limit } of depotStreets)
+  bothWays(name, [west[spawn].pos, ...via, east[spawn].pos], limit);
 // Turn through the staggered passages and rejoin each street from its back aisle.
 bothWays('West crossover', [V(-24, 0, -34), V(-24, 0, -3.5), V(-24, 0, 34.9)], 90);
 bothWays('West warehouse siding', [V(-48, 0, -46), V(-30, 0, -45), V(-26, 0, -34)], 43);

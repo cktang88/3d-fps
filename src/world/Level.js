@@ -835,6 +835,8 @@ export class Level {
     const poles = [];
     for (let z = -50; z <= 50; z += 20) poles.push(V(-56.2, 0, z));
     this.powerLine(poles);
+    // The routes to both outer streets now pass these pole bases.
+    for (const p of poles) this.navGeos.push(new THREE.BoxGeometry(0.26, 2, 0.26).translate(p.x, 1, p.z));
   }
 
   /** Chain-link panel (single-pass alpha blending) with world-scaled uvs + thin collider-free (bullets pass). */
@@ -1409,6 +1411,8 @@ export class Level {
     // Yard dressing: pallets, tyres, barrels, lamp posts.
     this.pallets(29.5, 6.0, 0.2, 3); this.pallets(44.5, -3.5, 1.2, 6); this.pallets(37.5, 21.5, 0.4, 2);
     this.tyres(30.4, -4.5, 4); this.tyres(31.1, -5.1, 2); this.tyres(52.5, 6.5, 5); this.tyres(44.2, 25.2, 3);
+    // The south exit from the east team bay turns around this stack.
+    this.navGeos.push(new THREE.BoxGeometry(0.6, 0.8, 0.6).translate(52.5, 0.4, 6.5));
     this.prop('wheelRim', 31.0, -3.6, 0.3, { rx: Math.PI / 2, nav: false, collide: false });
     this.lampPost(37.8, -26.5, Math.PI); this.lampPost(55.6, 2.5, -Math.PI / 2);
     this.radioMast(52.5, -52.5, 30);
@@ -1718,12 +1722,12 @@ export class Level {
    * also break the 116 m sightline straight down the main road. Verified with tools/qa/suites/level_audit.
    */
   buildSpawnScreens() {
-    // West (team 0, x = -53): wall at x = -50, 3 m gaps at z = -24, 0, 25.5; leave a 1.5 m turning lane behind each screen.
+    // West (team 0): wall at x = -50, 3 m gaps at z = -24, 0, 25.5; leave a 1.5 m turning lane behind each screen.
     this.spawnPanels = [];
     const gW = [-24, 0, 25.5];
     this.tWalls(-50, -34.5, 34.5, gW.map((z) => [z - 1, z + 1]), 1);
     gW.forEach((z, i) => this.container(-46.65, z, Math.PI / 2 + (i - 1) * 0.04, ['containerGreen', 'containerTan', 'containerRed'][i], 0, false));
-    // East (team 1, x = 55): wall at x = 51.5 (the stacked yard containers at z = ±24 close their stretch), gaps at
+    // East (team 1): wall at x = 51.5 (the stacked yard containers at z = ±24 close their stretch), gaps at
     // z = -7.5, 9 and the south/north ends; keep the same turning clearance as the west side.
     this.tWalls(51.5, -34.5, 34.5, [[-27.4, -20.6], [20.6, 27.4], [-8.3, -6.7], [8.2, 9.8]], -1);
     this.container(48.15, -7.5, Math.PI / 2 + 0.03, 'containerBlue', 0, false);
@@ -1854,15 +1858,16 @@ export class Level {
   }
 
   defineSpawns() {
-    // Team spawns sit behind the blast-wall screens (buildSpawnScreens): face the nearest exit gap, not the wall.
-    const face = (p, gx, gaps) => { const gz = gaps.reduce((a, b) => (Math.abs(b - p.z) < Math.abs(a - p.z) ? b : a)); return Math.atan2(-(gx - p.x), -(gz - p.z)); };
-    for (let i = 0; i < 8; i++) {
-      const a = V(-53, 0, -30 + i * 8.5), b = V(55, 0, -30 + i * 8.5);
-      // Look along the barrier towards the opening, including at the edges of the spawn area.
-      const turn = { 1: 90, 3: 102, 4: 78, 7: 135 }[i];
-      const yaw = turn ? turn * DEG : face(a, -50, [-36, -24, 0, 25.5, 36]);
-      this.spawns[0].push({ pos: a, yaw });
-      this.spawns[1].push({ pos: b, yaw: i === 4 ? 165 * DEG : face(b, 51.5, [-36, -7.5, 9, 36]) });
+    // Keep the west group inside both partitions. Leave the middle space
+    // for players turning towards either of the flanking streets.
+    for (const z of [-1.5, 0, 1.5]) for (const x of [-54.4, -52.9, -51.4]) {
+      if (z === 0 && x === -52.9) continue;
+      this.spawns[0].push({ pos: V(x, 0, z), yaw: Math.atan2(x + 50, z), jitter: 0.15 });
+    }
+    // The east group forms two ranks between the lamp post and screen.
+    for (const z of [-3.25, -1.75, -0.25, 1.25]) for (const x of [54.75, 53.25]) {
+      const exit = z < -1 ? -7.5 : 9;
+      this.spawns[1].push({ pos: V(x, 0, z), yaw: Math.atan2(x - 51.5, z - exit), jitter: 0.15 });
     }
     // Keep FFA starts apart and behind cover, including the full jitter square.
     // Optional third coordinate faces a clear aisle when looking toward the middle would face a wall.

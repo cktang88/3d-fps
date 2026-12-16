@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { G, groups } from '../../src/core/Physics.js';
+import { spawnJitter } from '../../src/game/SpawnView.js';
 import { Match } from '../../src/game/Match.js';
 import { MOVE, Player } from '../../src/game/Player.js';
 import { Bot } from '../../src/game/bots/Bot.js';
@@ -12,13 +13,14 @@ const { physics, nav, level: { spawns } } = game;
 const all = Object.values(spawns).flat();
 assert.deepEqual([spawns[0].length, spawns[1].length, spawns.ffa.length], [8, 8, 16]);
 
-// Sweeping the standing capsule over the entire ±0.75 m square gives a rounded cuboid.
+// Sweeping the standing capsule over the entire jitter square gives a rounded cuboid.
 // Query signed distances because Rapier also reports objects close to the boundary.
-const jitter = 0.75, height = MOVE.standHeight;
-const hull = new physics.R.RoundCuboid(jitter, height / 2 - MOVE.radius, jitter, MOVE.radius);
+const height = MOVE.standHeight;
 const rotation = { x: 0, y: 0, z: 0, w: 1 }, down = { x: 0, y: -1, z: 0 };
 let samples = 0;
-for (const { pos } of all) {
+for (const pad of all) {
+  const { pos } = pad, jitter = spawnJitter(pad);
+  const hull = new physics.R.RoundCuboid(jitter, height / 2 - MOVE.radius, jitter, MOVE.radius);
   const center = pos.clone().setY(pos.y + 0.05 + height / 2);
   let blocked;
   physics.world.intersectionsWithShape(center, rotation, hull, (other) => {
@@ -26,9 +28,9 @@ for (const { pos } of all) {
     return !blocked;
   }, undefined, groups(0xffff, G.WORLD));
   assert(!blocked, `Spawn (${pos.x}, ${pos.z}) overlaps ${JSON.stringify(blocked)}`);
-  // Ground support, including the edges and corners, on a 5 cm grid.
+  // Ground support, including the edges and corners, at most 5 cm apart.
   for (let ix = -15; ix <= 15; ix++) for (let iz = -15; iz <= 15; iz++) {
-    const start = new THREE.Vector3(pos.x + ix * 0.05, pos.y + 0.18, pos.z + iz * 0.05);
+    const start = new THREE.Vector3(pos.x + ix * jitter / 15, pos.y + 0.18, pos.z + iz * jitter / 15);
     const hit = physics.raycast(start, down, 0.35, G.WORLD);
     assert(hit && Math.abs(hit.point.y - pos.y) < 0.045 && hit.normal.y > 0.9, `Uneven spawn floor at (${start.x}, ${start.z})`);
     samples++;
@@ -46,7 +48,7 @@ function deploy() {
   const spawn = match.pickSpawn(player);
   player.spawn(spawn.pos, spawn.yaw);
   const p = player.position;
-  assert(all.some(({ pos }) => Math.max(Math.abs(pos.x - p.x), Math.abs(pos.z - p.z)) <= jitter),
+  assert(all.some(pad => Math.max(Math.abs(pad.pos.x - p.x), Math.abs(pad.pos.z - p.z)) <= spawnJitter(pad)),
     'Spawn exceeded jitter bounds');
   for (const actor of game.bots) {
     const distance = Math.hypot(p.x - actor.position.x, p.z - actor.position.z);

@@ -80,7 +80,20 @@ export function buildDepotWorks(level, layer, light, plate) {
     for (let j = 0; j < 9; j++) steel(work, 1.01 + j * 0.207, face - dir * 0.08,
       span - 0.77, 0.183, 0.048, j === 1 ? accent : zinc);
     steel(work, 0.82, face, span - 0.32, 0.12, 0.38, accent);
-    mark('st07', at(x - dir * 0.265, 1.92, divider), at(-dir, 0, 0), 2.8, 1.225);
+    mark(repair ? 'st07' : 'leak2', at(x - dir * 0.265, 1.92, divider), at(-dir, 0, 0), 2.8, 1.225);
+    if (!repair) plate(5, x + 0.325, 1.92, divider, 2.52, Math.PI / 2);
+    // Both doors face the divider. Paint chevrons towards the clear end
+    // so the turn is visible before stepping through either entrance.
+    for (const side of [-1, 1]) {
+      for (const step of [0, 0.54]) {
+        const offset = side === -dir ? 1.56 + step : depth / 2 - 1.58 + step;
+        const g = new THREE.PlaneGeometry(0.21, 0.92, 1, 2);
+        const p = g.attributes.position;
+        for (let i = 2; i <= 3; i++) p.setX(i, p.getX(i) + 0.32 * side * dir);
+        g.rotateY(side * Math.PI / 2).translate(x + side * 0.28, 1.92, divider - dir * offset);
+        layer.add(g, yellow);
+      }
+    }
     for (const side of [-1, 1])
       mark('tape', at(x + side * 0.265, 1.63, divider - dir * (depth / 2 - 0.32)),
         at(side, 0, 0), 2.86, 0.23, Math.PI / 2);

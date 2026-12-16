@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { Navigation } from '../../src/game/bots/Navigation.js';
+import { spawnJitter } from '../../src/game/SpawnView.js';
 import { consolidateStaticShadows } from '../../src/render/Lod.js';
 import { PVS_GRID, Pvs, bakePvsCells, pvsTargets } from '../../src/render/Pvs.js';
 import { loadDepot } from './depot_fixture.mjs';
@@ -50,9 +51,10 @@ test('shipped navigation connects every spawn to all three lanes and reaches upp
     courtyard: nearest('courtyard', { x: 0, y: 0, z: 0 }),
     office: nearest('office ground floor', { x: 0, y: 0, z: 40 }),
   };
-  const offsets = [-0.75, 0, 0.75];
   let routes = 0;
-  for (const team of [0, 1, 'ffa']) for (const [i, { pos }] of level.spawns[team].entries()) {
+  for (const team of [0, 1, 'ffa']) for (const [i, pad] of level.spawns[team].entries()) {
+    const { pos } = pad, r = spawnJitter(pad);
+    const offsets = [-r, 0, r];
     for (const dx of offsets) for (const dz of offsets) {
       const label = `spawn ${team}/${i} offset (${dx}, ${dz})`;
       const spawn = nearest(label, { x: pos.x + dx, y: pos.y + 0.05, z: pos.z + dz });
