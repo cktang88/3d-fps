@@ -10,6 +10,20 @@ Run `npm test` and `npm run build` from the project root. The Node suite checks 
 Rapier movement, navigation, visibility and rendering invariants. The Chromium suites use the shared
 runner in [tools/README.md](../tools/README.md). Run one timing job at a time on an otherwise idle machine.
 
+### Replaying map checks
+
+The [independent review](maps/REVIEW.md) covers routes, close-ups and overhead plans.
+The [bot playtest](maps/PLAYTEST.md) tests crowded crossings and Control openings.
+Run the commands below from the project root, substituting the map ID when needed.
+
+```sh
+node tools/perf/bake_nav.mjs --offline --map caldera
+node tools/perf/bake_pvs.mjs --offline --map caldera --jobs 2
+node tools/qa/map_routes.test.mjs --write caldera
+node tools/qa/spawn_sightlines.mjs 1 2 caldera
+node tools/qa/map_views.mjs caldera   # requires the shared Chromium runner
+```
+
 ### Queue in priority order
 
 | Priority | Next check | Evidence or completion criterion |
@@ -19,7 +33,7 @@ runner in [tools/README.md](../tools/README.md). Run one timing job at a time on
 | 3 | Check wrist motion at gameplay resolution | The MP5 angled laser pose still creases on ticks 74–75. Verify the faster animation as well as the standard timing in Chromium and check the M24 cuff against the [verified poses](FP_FRAMING.md#wrist-and-cuff-follow-up). |
 | 4 | Reduce remaining contact on the bridge and upstairs | At seed 2029, x = 33.875, yaw π + 0.04, delay 1.1 s, sidestep +x for 0.62 m at 1.46 s. At 240 Hz the overlap reaches 56 mm with a one-tick spike to 18.98 m/s. Check short stops for delayed yielding. For seed 4533 upstairs at 60 Hz, forward on frames 0–42 and right on 31–39 still overlap by 6 mm for two ticks. Preserve the 70 [patrol controls](PERF.md#turning-back-in-the-office). |
 | 5 | Check angled movement across narrow gaps and drops | [Angled approaches](PERF.md#floor-and-step-contact-during-long-frames) at yaw −0.07 or +0.18 radians still produced 99 over-height crossings. Preserve 624 legal crossings, 186 maximum-height controls and 1,098 stacked-crate results. Reduce the 151 mm peak camera change at 30 Hz on the legal pallet. |
-| 6 | Help a team return to the Control point after losing contact | Test whether crowding delays the first returning bot on new mirrored seeds. Track failure to enter (41515, team 0 west) separately from late returns (43358, team 1 west). An earlier sprint trial reduced contested play from 25.65% to 19.62% across four matches. In a separate trial over 16 held-out seeds with both west assignments, preferring nearby destinations inside the point increased margins over 35 from 3/32 to 5/32 and reduced contested time from 24.45% to 23.64%. |
+| 6 | Help a team return to the Control point after losing contact | Test whether crowding delays the first returning bot on new mirrored seeds. Compare swapped starts at the fountain court and track long gaps between returns to the turbine hall. Track failure to enter (41515, team 0 west) separately from late returns (43358, team 1 west). An earlier sprint trial reduced contested play from 25.65% to 19.62% across four matches. In a separate trial over 16 held-out seeds with both west assignments, preferring nearby destinations inside the point increased margins over 35 from 3/32 to 5/32 and reduced contested time from 24.45% to 23.64%. |
 | 7 | Separate texture, foreground and world costs | Repeat [first-use checks](PERF.md#locating-the-range-delay) at the first respawn, after preset changes, rapid edits, immediate Play and returns from shade. Check the active model as it enters view on updates 2–4. Keep the gallery canvas upload. The alternative matched all 11 mip levels but blocked JavaScript for 130 ms on readback. Record p95, p99, menu load and activation separately. |
 | 8 | Verify controls and recovery across browsers | Repeat the one-time Low retry in Firefox and Safari with both normal and blocked storage. Verify pointer input, local diagnostic downloads and focus changes. Chromium preserved settings after a forced graphics loss but fell back to ordinary pointer lock. |
 | 9 | Check readability and controls in actual mobile browsers | The ten-size HUD regression covers scoreboards and the zoom readout. Verify rotated safe areas and pause/resume with the browser bars open. At very small sizes some secondary stats are intentionally hidden. |

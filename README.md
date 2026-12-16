@@ -25,6 +25,22 @@ Compare [Q/E leaning around cover](docs/FP_FRAMING.md#leaning-around-cover),
 [flash placement by attachment](docs/FP_FRAMING.md#flash-placement) and
 [shot feedback across five views](docs/FP_FRAMING.md#shot-feedback-in-motion).
 
+## Maps
+
+Choose a location on the main menu, then start **Team Deathmatch**, **Free-for-All** or **Control**.
+Switching locations reloads the page so only one map occupies GPU memory at a time.
+Hold **M** during a match to see your position, heading, raised routes and objective.
+The shooting range is on Ironline Depot.
+
+| [Caldera](docs/maps/caldera.md) | [Saffron](docs/maps/saffron.md) | [Tideway](docs/maps/tideway.md) |
+| --- | --- | --- |
+| [![Turbine gallery](docs/maps/caldera/gallery.webp)](docs/maps/caldera.md) | [![Market arcade](docs/maps/saffron/arcade.webp)](docs/maps/saffron.md) | [![Pier stairs](docs/maps/tideway/ferry.webp)](docs/maps/tideway.md) |
+| Cross above the turbines or wind through the boiler tunnel. | Follow the bell tower to the fountain, or cut through the market. | Climb the ferry promenade or slip below it to the terminal. |
+| [Power station plan](docs/maps/caldera.svg) | [Old town plan](docs/maps/saffron.svg) | [Ferry terminal plan](docs/maps/tideway.svg) |
+
+Each map page includes six in-game views and design references. The [independent review](docs/maps/REVIEW.md)
+covers layout, detail and player movement. The [bot playtest](docs/maps/PLAYTEST.md) covers traffic and Control openings.
+
 ## Depot Control
 
 ![Depot crane hall, courtyard, southern entrance and western ruins](docs/screenshots/depot-views.webp)
@@ -121,6 +137,7 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   decals with normal maps, physical brass, explosions and smoke (Unity Labs flipbooks).
 - **Bots** turn toward nearby shots, close passes, footsteps and downed teammates. Walls muffle sound.
   A bot can check the last area a teammate saw, but needs its own visual contact to track a player.
+  In team modes, bots can [split an investigation, take a side route or check behind a teammate](docs/maps/teamwork.md).
   Bots follow the navigation mesh, avoid crowds and can glance away while moving to an objective.
   Foot locking and arm IK layer over motion-captured movement. Soldiers flinch in the direction
   of impact. On a fatal hit, the ragdoll takes over from the
@@ -135,8 +152,8 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   reserve. Hold **Tab** for accuracy and streaks. Press **F** to restart at the firing line
   with a fresh loadout and a cleared score. On tall screens, the unzoomed range camera widens
   to fit both tracks without changing your field-of-view setting. Choose **Esc → Leave Match** to exit.
-- Competitive modes include Team Deathmatch (first to 50), Free-For-All (first to 25), and Depot Control (first team to hold the
-  courtyard for 45 uncontested seconds). Line-of-sight-aware spawns, kill feed, score tally, medals, UAV killstreak
+- Competitive modes include Team Deathmatch (first to 50), Free-For-All (first to 25), and Control (first team to hold the
+  marked zone for 45 uncontested seconds). Line-of-sight-aware spawns, kill feed, score tally, medals, UAV killstreak
   at 4, scoreboard, XP and levels, and an end-of-match summary.
 - **HUD**: ammo / fire mode, health bar with streak pips, stamina, compass with pings, rotating minimap (UAV reveals
   enemies), dynamic crosshair (colour selectable), hitmarkers, damage direction arcs, grenade cook timer, scope overlay
@@ -171,7 +188,7 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
 | G | Frag grenade (hold to cook, release to throw) |
 | I | Inspect the current model or end inspection. You can also choose **Inspect weapon** from the pause menu to resume and inspect. |
 | L | Toggle laser (with the Tac Laser fitted) |
-| M | Depot map and objective status (hold) |
+| M | Current map and objective status (hold) |
 | F | Reset the shooting range and return to the start |
 | Tab | Scoreboard or range stats (hold) |
 | Esc | Pause menu |
@@ -203,7 +220,7 @@ src/render/             Renderer (presets, post stack, dynamic res), Fsr (FSR 1 
                         tracers, decals, brass), ProcTex (procedural textures), Perf (window.__perf instrumentation),
                         Benchmark, Adaptive (adaptive quality), GpuTimer, UploadRing (opt-in Apple/Metal mitigation),
                         Pvs, ShadowCache, Lod, LightPool, Occlusion (bot occlusion culling)
-src/world/              Level (Ironline Depot), LevelEnv (HDRI, IBL, height fog, light shafts, dust),
+src/world/              Level, maps/ (location builders), LevelEnv (HDRI, IBL, height fog, light shafts, dust),
                         Materials (PBR library + shared "unify" pass), Geo (world-UV boxes), Ambience +
                         ambience/ (DistantBattle, Fires, Weather, Flyover, AmbAudio, AmbParticles, flame, glsl)
 src/game/               Game (loop, firing, grenades), Player (movement controller), PlayerBody (full-body
@@ -299,6 +316,9 @@ rig, the legacy arms still load at boot):
 
 **World**:
 
+- [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate) by Rob Tuytel for Poly Haven, CC0.
+  Tideway uses the [Super Shot packed texture](https://github.com/cktang88/super-shot/blob/f311312f3ef49bd9c01f3293ad11dccc538d7304/docs/textures.md)
+  in `textures/BlueMetalPlate/packed.webp`.
 - HDRI: Poly Haven "Bambanani Sunset" (Dimitrios Savva, Jarod Guest) — CC0 (`hdr/bambanani_sunset_2k.hdr`).
 - Props (`models/props/`): Poly Haven — CC0: old_military_crate, concrete_road_barrier(_02), Barrel_01/02, barrel_03,
   ammo_box, cardboard_box_01, old_tyre, exterior_aircon_unit, street_lamp_01, security_light, utility_box_01/02,
