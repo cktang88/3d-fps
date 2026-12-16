@@ -1,7 +1,11 @@
 // Orchard • slate towers and a working vineyard on a hillside.
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer } from '../DetailLayer.js';
-import { archTrim, cane, cypressTips, frame, oliveBranches, press, tasting } from './OrchardDetail.js';
+import {
+  archTrim, cane, cellar, cypressTips, drainage, flowerBox, frame, galleryFloor,
+  oliveBranches, press, rootstock, runner, tasting, turret, understory, valley,
+} from './OrchardDetail.js';
 
 const v = (x,y,z) => new THREE.Vector3(x,y,z);
 const S = [-1,1], P = Math.PI;
@@ -18,12 +22,24 @@ function foliage(l, rand) {
     c.save(); c.translate(128+256*(i%2),128+256*Math.floor(i/2));
     const autumn = i===1;
     for (let j=0; j<380; j++) {
-      const a = j*2.39996, r = 107*Math.sqrt(rand());
+      // A torn crown edge leaves gaps between radial sprays even when
+      // three folded cutouts overlap. Preserve the atlas gutter at mip zero.
+      const a=j*2.39996;
+      const radius = i<2 ? 84+13*Math.sin(7*a+i)+10*Math.sin(3*a-i)+6*Math.cos(14*a) : 103;
+      const r=radius*Math.sqrt(rand());
       const x=r*Math.cos(a), y=r*Math.sin(a);
+      // Tie the fringe to interior shoots. Draw under the blades so a
+      // narrow stem survives gaps in the alpha mask at grazing angles.
+      if (i<2 && r>49) {
+        c.save(); c.globalCompositeOperation='destination-over';
+        c.strokeStyle=autumn?'#72512a':'#535221'; c.lineWidth=1.14;
+        c.beginPath(); c.moveTo(x*.41-y*.09,y*.41+x*.09);
+        c.quadraticCurveTo(x*.83,y*.75,x,y); c.stroke(); c.restore();
+      }
       c.save(); c.translate(x,y); c.rotate(a+rand());
-      const hue = autumn ? 52+rand()*23 : (i===3?93:71)+rand()*22;
+      const hue = autumn ? 39+rand()*40 : (i===3?93:72)+rand()*30;
       const light = 13+rand()*11+16*j/380-y*.079;
-      const w=10+rand()*9, t=i===2?3:6+rand()*4;
+      const w=(i<2?5.3:10)+rand()*(i<2?6.3:9), t=i===2?3:(i<2?3.4:6)+rand()*4;
       c.scale(w/18,t/9);
       const color=(bias)=>'hsl('+hue+','+(i===2?24:47)+'%,'+(light+bias)+'%)';
       for(const s of S){
@@ -40,7 +56,7 @@ function foliage(l, rand) {
         }
         c.closePath(); c.fill();
       }
-      c.strokeStyle='#e3e7ac85'; c.lineWidth=.62;
+      c.strokeStyle='#d9e79840'; c.lineWidth=.47;
       c.beginPath();c.moveTo(-19,0);c.lineTo(15,0);
       if(i<2)for(const s of S)for(let k=0;k<3;k++){
         c.moveTo(-12+7*k,0); c.lineTo(-6+8*k,s*(9-2*k));
@@ -52,18 +68,31 @@ function foliage(l, rand) {
   }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy=4;
-  const leaves = new THREE.MeshStandardMaterial({map,side:THREE.DoubleSide,alphaTest:0.33,roughness:0.9});
+  const leaves = new THREE.MeshStandardMaterial({map,side:THREE.DoubleSide,alphaTest:0.39,roughness:0.9});
   leaves.name = 'vineCanopy';
   return (x,y,z,w,h,i=0, angle=0) => {
     for (let q=0;q<(i===3?2:3);q++){
-      const g = new THREE.PlaneGeometry(w,h);
+      // Keep the outer corners for the same baked silhouette. Offset the
+      // midrib on nearby clusters so leaves catch light from the sides.
+      const close=Math.abs(x)<28 && Math.abs(z)<22.95 && y<9;
+      const subdivide=close && i!==3;
+      const g = new THREE.PlaneGeometry(w,h,subdivide ? 3:1,subdivide ? 2:1);
+      const p=g.attributes.position;
+      const phase=x*11.17+y*3.39+z*9.19+q*.86;
+      if(subdivide) {
+        for(let j=0;j<p.count;j++) {
+          const u=p.getX(j)/w, t=p.getY(j)/h;
+          p.setZ(j,(1-4*u*u)*w*(.114+.096*Math.cos(phase+t*5+u*2)));
+        }
+        g.computeVertexNormals();
+      }
       const uv=g.attributes.uv;
-      for (let j=0;j<4;j++) uv.setXY(j,(i%2+uv.getX(j))/2,(1-Math.floor(i/2)+uv.getY(j))/2);
+      for (let j=0;j<uv.count;j++) uv.setXY(j,(i%2+(Math.sin(phase)>0?1-uv.getX(j):uv.getX(j)))/2,(1-Math.floor(i/2)+uv.getY(j))/2);
       // Vary the third card's slope with the local branch. Horizontal
       // undersides read as straight shelves when seen from the path.
-      const close=Math.abs(x)<28 && Math.abs(z)<22.95 && y<8;
       const tilt=close ? .24+.19*Math.sin(x*.37+z+y):1.24;
-      g.rotateX(q===2?tilt:.1).rotateY(angle+q*P/2+(close && q===2 ? .72:0)).translate(x,y,z);
+      const twist = subdivide ? .82*Math.sin(phase) : 0;
+      g.rotateZ(twist*.5).rotateX(q===2?tilt:.1+twist*.38).rotateY(angle+q*P/2+(close && q===2 ? .72:0)+twist).translate(x,y,z);
       l.mesh(leaves,g,{cast:q===0});
     }
   };
@@ -72,9 +101,9 @@ function foliage(l, rand) {
 // Painted direction boards and the estate marque share one texture.
 function plaques(l) {
   const cv=document.createElement('canvas');
-  cv.width=512; cv.height=1024;
+  cv.width=512; cv.height=1280;
   const ctx=cv.getContext('2d');
-  const names=['←  CELLAR','CELLAR  →','←  VINES','VINES  →','ORCHARD','CAVE  •  1896','RÉSERVE','O'];
+  const names=['←  CELLAR','CELLAR  →','←  VINES','VINES  →','ORCHARD','CAVE  •  1896','RÉSERVE','O','CUVÉE  •  12','DÉGUSTATION'];
   names.forEach((label,i)=>{
     ctx.save(); ctx.translate(0,128*i);
     ctx.fillStyle=i<2?'#1f513d':'#75223c'; ctx.fillRect(0,0,512,128);
@@ -83,11 +112,12 @@ function plaques(l) {
     if (i===7) {
       // The bottle stamp is wrapped around each shoulder.
       ctx.fillStyle='#f2debc'; ctx.fillRect(0,0,512,128);
-      ctx.fillStyle='#703324'; ctx.font='bold 34px serif';
+      ctx.fillStyle='#703324'; ctx.fillRect(0,0,512,10); ctx.fillRect(0,115,512,13);
+      ctx.font='bold 34px serif';
       ctx.fillText('O R C H A R D',256,45,410);
-      ctx.beginPath(); ctx.ellipse(256,72,82,20,0,0,P*2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(256,72,108,27,0,0,P*2); ctx.fill();
       ctx.fillStyle='#edc070'; ctx.font='italic 28px serif'; ctx.fillText('1896',256,83);
-      ctx.fillStyle='#343d27'; ctx.font='26px serif'; ctx.fillText('ESTATE  •  RESERVE',256,119,408);
+      ctx.fillStyle='#343d27'; ctx.font='26px serif'; ctx.fillText('ESTATE  •  RESERVE',256,114,408);
     } else ctx.fillText(label,256,88,444);
     ctx.restore();
   });
@@ -97,7 +127,7 @@ function plaques(l) {
   return (id,x,y,z,r=0,w=2,h=w/4)=>{
     const g=id===7 ? new THREE.CylinderGeometry(.066,.066,.121,9,1,true,-1.35,2.7) : new THREE.PlaneGeometry(w,h);
     const uv=g.attributes.uv;
-    for(let i=0;i<uv.count;i++)uv.setY(i,1-(id+0.99-0.98*uv.getY(i))/8);
+    for(let i=0;i<uv.count;i++)uv.setY(i,1-(id+0.99-0.98*uv.getY(i))/names.length);
     l.mesh(mat,g.rotateY(r).translate(x,y,z),trim);
   };
 }
@@ -113,7 +143,10 @@ export function build(l) {
   const leaf=foliage(l,rand), sign=plaques(l);
   const b=l.box.bind(l), c=l.cyl.bind(l);
   const edge=(m,x,y,z,w,h,d,r=0)=>b(m,x,y,z,w,h,d,{...trim,rot:r});
-  const sphere=(mat,x,y,z,w,h=w,d=w,n=0)=>l.mesh(mat,new THREE.IcosahedronGeometry(1,n).scale(w,h,d).translate(x,y,z),{worldUV:1,cast:false});
+  // The vineyard has 720 grapes alone. Weld the unit templates once,
+  // before projection replaces their seam UVs, then copy the indexed mesh.
+  const units = [0,1,2].map(i=>mergeVertices(new THREE.IcosahedronGeometry(1,i).deleteAttribute('uv')));
+  const sphere=(mat,x,y,z,w,h=w,d=w,n=0)=>l.mesh(mat,units[n].clone().scale(w,h,d).translate(x,y,z),{worldUV:1,cast:false});
   const stone='chalk', slate='slate', wood='woodDark', metal='metalDark', green='ivy';
   for (const [name,base,col] of [
     [stone,'concrete',0xffe1ab],[slate,'tiles',0x395068],[green,'wornPlaster',0x386322],
@@ -150,6 +183,7 @@ export function build(l) {
   function olive(x,z) {
     low(x,z,2.25,2.25,0.76);
     l.game.physics.addStaticBox(v(x+0.08,1.6,z),v(0.17,0.85,0.17),null,{surface:'wood'});
+    rootstock(detail,x,z);
     c(wood,v(x,0.76,z),v(x+0.17,2.5,z),0.26,9,{r2:0.13});
     for(let j=0;j<10;j++) {
       const a=j*2.4, r=0.55+rand()*1.26;
@@ -192,8 +226,22 @@ export function build(l) {
     detail.rod([x,y+.353,z],[x,y+.403,z],.024,Math.cos(x*29)>0?0x701e2e:0xc69942,'metal');
     c('burgundy',v(x,y+.402,z),v(x,y+.455,z),.028,12,trim);
   }
+  // All bunches share one small skin atlas. Select ripeness for the
+  // whole shoot and a neighbouring tint for each individual berry.
+  const skins=new THREE.DataTexture(new Uint8Array([
+    53,31,56,255, 70,39,67,255, 88,45,79,255, 110,55,76,255,
+    100,68,83,255, 136,86,89,255, 137,146,63,255, 172,169,87,255
+  ]),1,8);
+  skins.colorSpace=THREE.SRGBColorSpace;
+  skins.needsUpdate=true;
+  const fruit=l.mats.get('berry');
+  fruit.color.setHex(0xffffff);
+  fruit.map=skins;
+  fruit.roughness=.59;
+  fruit.normalScale.set(.078,.078);
   function vine(x,z,n,height=2.24) {
     low(x,z,n,1.02,0.65);
+    understory(detail,x,z,n);
     for(const s of S) {
       edge(wood,x+s*(n/2-0.17),height/2,z,0.17,height,0.17);
       edge('wood',x,height-0.42+s*0.36,z,n+0.28,0.088,0.12);
@@ -201,16 +249,51 @@ export function build(l) {
     for(let j=0;j<n;j++){
       const xx=x-n/2+j+0.5;
       c(wood,v(xx,0.61,z),v(xx+0.26,height-0.12,z),0.046,5);
-      leaf(xx,height-0.14,z,1.97,1.14,j%2,0.2);
+      const sway=Math.sin(xx*9.1+z*1.1);
+      leaf(xx,height-.14+.16*sway,z,1.86+.34*sway,1.05-.21*sway,j%2,.2+.43*sway);
       leaf(xx,0.98,z,1.54,0.84,0,0.5);
       for (const s of S) {
-        cane(detail,xx,z,height,s);
+        runner(detail,xx+.17,height-.116,z,.39*s,.114+.21*Math.cos(xx*5),.49*s,.135);
         const h=height-0.39-rand()*0.2;
-        c(wood,v(xx,h+0.17,z),v(xx,h,z+0.42*s),0.018,4);
-        for(let k=0;k<12;k++) {
-          const r=(12-k)*0.009;
-          sphere('berry',xx+r*Math.cos(k*2.4),h-k*0.026,z+s*0.44+r*Math.sin(k*2.4),0.062,0.062,0.062,1);
+        cane(detail,xx,z,height,s,h);
+        const seed=xx*4.51+z*3.04+s*1.25;
+        const lean=Math.sin(seed), ramp=Math.cos(seed);
+        const pigment=ramp>.74 ? 6 : 1+Math.round(1.53*(1+ramp));
+        const count=13+Math.round(2*lean);
+        // The core follows the lean of the bunch. Give each berry its
+        // own petiole even where the adjacent skins do not touch.
+        const core=[[xx,h+.004,z+.414*s]], stems=[], faces=[];
+        for(let k=0;k<count;k++) {
+          const t=k/(count-1);
+          const r=.091*(1-t*t), a=k*2.4+seed;
+          const radius=.052+.007*(Math.sin(k*7.636+seed)+lean);
+          const ax=xx+.02+lean*t*t*.084+.035*t, az=z+s*(.44+t*.028);
+          const bx=ax+r*Math.cos(a), by=h-t*(.276+.046*ramp), bz=az+r*Math.sin(a);
+          const ay=by+.023;
+          core.push([ax,ay,az]);
+          if(r>radius*.68) {
+            const u=.006*Math.sin(a), w=.006*Math.cos(a), i=stems.length/3;
+            stems.push(ax-u,ay,az+w, ax+u,ay,az-w, bx,by,bz,
+              ax,ay-.006,az, ax,ay+.006,az, bx,by,bz);
+            faces.push(i,i+1,i+2, i+3,i+4,i+5);
+          }
+          // The pale skin catches the sky along its entire outline.
+          // Give these berries a finer silhouette while sharing the batch.
+          const g=units[pigment===6 ? 2 : 1].clone().scale(radius,1.09*radius,radius).translate(bx,by,bz);
+          const row=pigment+(Math.sin(5*k+seed)>.12?1:0);
+          const uv=new Float32Array(2*g.attributes.position.count);
+          for(let m=0;m<uv.length;m+=2){
+            uv[m]=g.attributes.position.getX(m/2);
+            uv[m+1]=(row+.5+g.attributes.position.getY(m/2)-by)/8;
+          }
+          g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+          l.mesh('berry',g,{cast:false});
         }
+        const stem=new THREE.BufferGeometry();
+        stem.setAttribute('position',new THREE.Float32BufferAttribute(stems,3));
+        stem.setIndex(faces);
+        detail.add(stem,0x67592c,'leaf');
+        detail.pipe(core,.009,0x594522,'leaf',3,5);
       }
     }
   }
@@ -218,6 +301,7 @@ export function build(l) {
     const part=(m,u,h,t,w,a,d)=>edge(m,x+u*Math.cos(rot)+t*Math.sin(rot),y+h,z+t*Math.cos(rot)-u*Math.sin(rot),w,a,d,rot);
     part(stone,0,0,0.02,1.54,2.14,0.18);
     frame(detail,x,y,z,rot);
+    if (y>3 && y<6 && Math.sin(x*2.71+z*1.23)>.05) flowerBox(detail,x,y,z,rot);
     part(pane,0,0,0.132,1.2,1.87,0.08);
     for(let k=-1;k<=1;k++)part(stone,0,k*0.52,0.18,1.23,0.05,0.065);
     part(stone,0,0,0.18,0.05,1.86,0.065);
@@ -229,6 +313,7 @@ export function build(l) {
   }
   function tower(x,z,h) {
     low(x,z,5,5,h,'plasterWhite');
+    turret(detail,x,z,h);
     for(const s of S) {
       for(const y of [2.35,5.55,8.75,11.95]) if(y<h-1.2){
         window(x,y,z+s*2.51,s>0?0:P);
@@ -382,7 +467,7 @@ export function build(l) {
       if(s<0 ? j===3 || j===4 || j===10 : j>7 && j<12) continue;
       bottle(s*(.98+.288*j),-17.51+.047*Math.sin(j*9),1.69);
     }
-    sign(5,s*3,1.292,-17.31,0,2.07,0.426);
+    sign(s<0?5:8,s*3,1.292,-17.31,0,2.07,0.426);
     edge(wood,s*3,1.292,-17.47,2.24,0.54,0.29);
     l.decalA('leak1',v(s*2.7,1.44,-17.99),v(0,0,1),5.24,2.56);
     edge(metal,s*3.78,2.61,-14,0.045,0.31,0.045);
@@ -412,7 +497,7 @@ export function build(l) {
     sign(4,4,0.944,5+0.908*s,s>0?0:P,0.96,0.329);
     edge(wood,4,0.944,5+0.85*s,1.064,0.408,0.108);
     edge(wood,-4,.742,18+.649*s,2.36,.451,.087);
-    sign(5,-4,.742,18+.697*s,s>0?0:P,2.27,.394);
+    sign(9,-4,.742,18+.697*s,s>0?0:P,2.27,.394);
   }
   edge(wood,4,3.05,5,2.85,0.29,0.4);
   edge(wood,4,3.45,5,1.89,0.1,0.12,0.21);
@@ -424,19 +509,24 @@ export function build(l) {
   }
   tasting(detail);
   press(detail);
+  drainage(detail);
   barrel(-1.39,18);
   for(const s of S) {
     for(let j=0;j<7;j++) {
       const x=s*(0.95+j*2.92);
       edge(wood,x,2.81,22.87,0.22,5.62,0.21);
+      runner(detail,x,5.29,22.86,.23*s,2.58+.92*Math.cos(x),-.29,.209);
       for(const h of [1.82,3.51,5.16]) {
         edge('wood',x+0.52*s,h,22.91,2.98,0.126,0.114);
-        leaf(x+0.42*s,h+0.19,22.91,3.56,2.38,j%2,0.18);
+        const turn=Math.cos(h*7+x*3.7);
+        leaf(x+.38*s,h+.113+turn*.37,22.91,3.36+.51*turn,2.15-.18*turn,(j+Math.floor(h))%2,.16+.19*turn);
+        leaf(x-.69*s,h-.17-turn*.32,22.128,1.98,1.73,(j+1)%2,.47+turn);
+        detail.rod([x,h-.88,22.82],[x-.66*s,h-.221,22.164],.055,0x725336,'wood',5,.024);
       }
       cypress(x,24.24+rand()*1.2,7.5+rand()*5);
     }
     for(let j=1;j<=4;j++) {
-      const hill=new THREE.IcosahedronGeometry(1,2).scale(37,18+j*1.9,27)
+      const hill=units[2].clone().scale(37,18+j*1.9,27)
         .translate(s*(j*17-11),-11,56+j*4);
       l.mesh(j%2?'moss':green,hill,{worldUV:7,cast:false});
     }
@@ -451,6 +541,9 @@ export function build(l) {
   edge(slate,0,8.9,-20.5,11.78,0.58,5.7);
   for(const x of [-5,0,5])arch(x,-9.53,3);
   arch(0,8.32);
+  cellar(detail);
+  galleryFloor(detail);
+  valley(detail);
   detail.finish();
   l.patrolPoints.push(v(0,0,0),v(0,0,15),v(0,3,-13));
 }
