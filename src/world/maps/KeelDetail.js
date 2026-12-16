@@ -132,13 +132,20 @@ function glacier(d) {
       const cleft=1-THREE.MathUtils.smoothstep(cut,0.02,0.23);
       const cap=THREE.MathUtils.smoothstep(f+0.1*melt,0.8,0.985);
       const shelf=s<0 ? 1-THREE.MathUtils.smoothstep(Math.abs(Math.abs(x)-16),5,7) : 0;
-      const room=THREE.MathUtils.smoothstep(y,2.74+4.5*shelf,4.7+4.5*shelf);
-      // A fractured top lip, two stepped seracs and dark runoff seams.
-      const step=THREE.MathUtils.smoothstep(f+0.061*strat,0.535,0.603);
-      const depth=0.91+0.49*melt+1.18*cut-0.62*cleft+0.23*strat-0.49*step;
+      // The foot of each ice block starts at a different height above
+      // the path. Keep the same clearance over both climbable shelves.
+      const slab=noise.noise(x*0.29,2.16,s*1.43);
+      const room=THREE.MathUtils.smoothstep(y,2.74+4.5*shelf,4.78+4.5*shelf+2.17*slab);
+      // Faults cross two stepped tiers. Vary their tilt along the wall
+      // so the exposed lip of one block sits in shadow behind the next.
+      const split=1-THREE.MathUtils.smoothstep(Math.abs(Math.sin(u*0.94+fault)),0.08,0.39);
+      const lower=0.43+0.32*slab+0.04*strat, upper=0.73-0.26*fault+0.05*melt;
+      const ledge=0.49*THREE.MathUtils.smoothstep(f,lower,lower+0.039)
+        +0.44*THREE.MathUtils.smoothstep(f,upper,upper+0.032);
+      const depth=1.39+0.38*melt+0.59*cut-0.59*cleft+0.21*strat-ledge-0.74*split;
       const z=33.42-room*THREE.MathUtils.clamp(depth,0.045,1.66);
       pos.setXYZ(i,-x*s,y,s*z);
-      const tone=0.29+melt*0.39+strat*0.48+0.85*cap+0.72*cut-0.39*cleft;
+      const tone=0.49+melt*0.29+strat*0.41+0.81*cap+0.66*cut-0.24*cleft-0.41*split;
       col.copy(low).lerp(high,THREE.MathUtils.clamp(tone,0,1));
       colors.push(col.r,col.g,col.b);
     }

@@ -74,6 +74,16 @@ export function frostFinish(mat, deck = false) {
     if (abs(p.z) > 31.5 && p.y > 2.66) st = vec2(p.x + p.z*0.26, p.y + p.z*0.08);
     vec4 drift = texture2D(uNoise, st * vec2(0.044, 0.111));
     vec4 crust = texture2D(uNoise, st * 0.43 + 0.09 * drift.rg);
+    // At the glacier's side walls and overhangs, a front projection
+    // stretches into long scratches. Blend the three physical planes here.
+    if (abs(p.z)>31.5 && p.y>2.68 && p.y<12.5) {
+      vec3 w = n*n;
+      w *= w;
+      w /= dot(w, vec3(1.0));
+      vec4 across = texture2D(uNoise, p.zy*0.43+0.09*drift.rg);
+      vec4 above = texture2D(uNoise, p.xz*0.43+0.09*drift.rg);
+      crust = w.x*across + w.y*above + w.z*crust;
+    }
     float hollow = smoothstep(0.36, 0.72, 0.46 * drift.g + 0.26 * crust.g + 0.28 * drift.r);
     float iceTop = smoothstep(0.28, 0.92, n.y + 0.34 * drift.r);
     vec3 cold = mix(vec3(0.26,0.6,0.77), vec3(1.0), iceTop);
@@ -85,7 +95,10 @@ export function frostFinish(mat, deck = false) {
     float deposit = smoothstep(0.51,0.97,0.39*drift.g+0.61*crust.g+0.39*n.y);
     if (abs(p.z)>31.5 && p.y>2.68) {
       float slope = smoothstep(0.29,0.84,n.y+0.44*drift.r+0.46*crust.g);
-      if (p.y>12.0) diffuseColor.rgb *= mix(vec3(0.11,0.16,0.22),vec3(1.0),slope);
+      float mountain = smoothstep(11.7,13.4,p.y);
+      vec3 blueIce = diffuseColor.rgb*vec3(0.95,1.24,1.33) + vec3(0.009,0.053,0.081)*(1.0-iceTop);
+      vec3 rock = diffuseColor.rgb * mix(vec3(0.11,0.16,0.22),vec3(1.0),slope);
+      diffuseColor.rgb = mix(blueIce,rock,mountain);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.69,0.79,0.84), deposit*0.79);
     }
     ${deck ? 'if (abs(p.y-3.409)<0.002 && n.y>0.9) { bool deck = true;\n'+thaw+'\n}' : ''}

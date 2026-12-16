@@ -79,7 +79,7 @@ function gantry(d,x) {
 
 // The clipped ends of the hull panels carry local disconnects. Their
 // looms curl back into the kick plate, clear of the walking surface.
-function switchbox(d,x,z,s) {
+function switchbox(d,x,z,s,glands=false) {
   d.box(x,1.94,z,0.164,1.24,0.815,iron,'metal');
   d.box(x+0.073*s,1.96,z,0.107,1.14,0.761,oxide,'paint',0.029);
   d.box(x+0.13*s,1.87,z,0.028,0.39,0.59,zinc,'metal');
@@ -87,10 +87,22 @@ function switchbox(d,x,z,s) {
     d.box(x+0.15*s,1.88,z+t*0.14,0.026,0.29,0.23,iron);
     d.box(x+0.181*s,1.87,z+t*0.14,0.074,0.149,0.082,amber,'paint',0,0,t*0.35);
   }
+  // A plate marks the cable entry on the berth wall. The tails must
+  // turn normal to the wall before they pass through their brass glands.
+  if(glands) d.box(x,0.397,z+s*0.141,0.108,0.339,0.811,zinc,'metal');
   for(let i=-1;i<=1;i++) {
     const b=z+i*0.196, end=b+s*0.141;
     d.rod([x,1.4,b],[x,1.23,b],0.061,zinc,'metal',6);
-    d.pipe([[x,1.26,b],[x+0.043*s,0.88,b],[x+0.108*s,0.53+i*0.08,end],[x-0.087*s,0.36+i*0.06,end]],0.034,iron,'metal',4,7);
+    if (glands) {
+      const y=0.405+i*0.064;
+      d.rod([x,y,end],[x+s*0.111,y,end],0.077,iron,'metal',6);
+      d.rod([x+s*0.071,y,end],[x+s*0.115,y,end],0.056,amber,'paint',6);
+      d.pipe([[x,1.26,b],[x+0.07*s,0.88,b],[x+0.22*s,0.53+i*0.08,end],
+        [x+0.154*s,y,end],[x+0.01*s,y,end]],0.034,iron,'metal',4,9);
+    } else {
+      d.pipe([[x,1.26,b],[x+0.043*s,0.88,b],[x+0.108*s,0.53+i*0.08,end],
+        [x-0.087*s,0.36+i*0.06,end]],0.034,iron,'metal',4,7);
+    }
   }
 }
 
@@ -219,7 +231,7 @@ function berth(d,plate,s) {
     }
   }
   const disconnect=right-s*1.307;
-  switchbox(d,x,disconnect,s);
+  switchbox(d,x,disconnect,s,true);
   d.rod([x,2.41,disconnect],[x,3.88,disconnect],0.058,zinc,'metal',6);
   d.box(x,3.78,disconnect,0.246,0.42,0.28,iron);
   d.pipe([[x,1.3,disconnect],[x+s*0.122,0.65,disconnect-s*0.357],

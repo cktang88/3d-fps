@@ -19,7 +19,7 @@ Each photographic target began with one frame from the game. The targets are AI-
 
 **Port and starboard.** The red port wall carries a steam line and hose reel. The blue starboard station feeds the deck heaters. Each has a shift notice for its own service area and an interrupted trail of boot marks through the gate. Compare the clearance around MILL and ICEWAY on the walls ahead.
 
-**Stair.** The yellow handrail follows the existing stair pitch. The shoes bolt into the ends of the treads. Look past them to the bank of snow, staggered louvres and frost along the panel joints on the right.
+**Stair.** The yellow handrail follows the existing stair pitch. Each post sits in a shoe at the end of a tread. Look past them to the bank of snow, staggered louvres and frost along the panel joints on the right.
 
 ### Other approaches
 
@@ -30,14 +30,29 @@ Each photographic target began with one frame from the game. The targets are AI-
 
 [Inspect the glacier from the north passage](keel/photo/northshore-after.webp).
 
+## What the review changed
+
+The first retake exposed a shader compile error and wires obscuring two names. After those fixes, the second review identified a series of equally tall, rounded ridges in the ice and three cables that appeared to hang loose below the berth cabinet. The next model uses two stepped ledges with different slopes, deep vertical splits, and a blend of three surface projections on the steepest ice. At the berths the cables turn into three brass fittings on a common mounting plate.
+
+| Second retake | Third retake |
+| --- | --- |
+| [![Rounded shelf](keel/photo/ridge-second.webp)](keel/photo/ridge-second.webp) | [![Split shelf](keel/photo/ridge-after.webp)](keel/photo/ridge-after.webp) |
+| [![Bare wall entries](keel/photo/westSpawn-second.webp)](keel/photo/westSpawn-second.webp) | [![Gland plate](keel/photo/westSpawn-after.webp)](keel/photo/westSpawn-after.webp) |
+
+[Check the ridge in clay](keel/photo/ridge-clay.webp) to separate silhouette changes from weathering. The neutral material replaces opaque meshes. Decals and transparent materials retain their original finish.
+
+**Independent verdict.** The reviewer passed the visual improvements and requested further work for photographic parity. The new cable entries were visible from both starts. The brighter ice has more breaks, though the lobes still look rounder than the angular blocks in the target. On the shipway the meltwater catches the environment light but does not reflect individual girders as clearly as in the reference.
+
 ## Capture and validation
 
 The matched game frames use the shared runner with clear daylight, a fixed scenery clock, 95° field of view, Medium quality, native 1088 × 612 output and SwiftShader. The earlier game build used Keel's environment from `f91fc3c`. To repeat the comparison with a running QA worker, use the following commands.
 
 ```sh
 node tools/qa/map_photo.mjs keel westSpawn eastSpawn ribs ridge gantry ice northshore
+node tools/qa/map_photo.mjs keel ridge northshore westSpawn eastSpawn gantry --clay
 node tools/qa/map_detail.mjs --profile keel
 node tools/qa/map_routes.test.mjs --all-starts keel
+node tools/qa/spawn_sightlines.mjs 0.5 2 keel --ffa
 node --test tools/qa/{signage,detail_layer,material_wear,surface_noise,map_textures}.test.mjs
 ```
 
@@ -45,20 +60,23 @@ node --test tools/qa/{signage,detail_layer,material_wear,surface_noise,map_textu
 | --- | --- | --- |
 | Baseline | `1797451309428_maps_keelPhoto` | The trusses read as single beams, and the two crew gates shared the same bare walls. |
 | First retake | `1797451521226_maps_keelPhoto` | Rejected. A reserved GLSL name prevented the deck and pavement from rendering. The wiring crossed both gate signs. Elongated snow streaks marked the backdrop. |
-| Second retake | `1797451762939_maps_keelPhoto` | The shader now uses `waterNormal`. The cables follow the side clips. Steep ice uses a separate projection, and the icicles are thinner and vary in length. |
+| Second retake | `1797451762939_maps_keelPhoto` | The shader now uses `waterNormal`. The cables follow the side clips. Steep ice uses a separate projection, and the icicles are thinner and vary in length. This run supplied `ribs` and `ice`. |
+| Third retake | `1797452466012_maps_keelPhoto` | Rechecked the berth cables from both sides and the cliff from three angles. This run supplied the other revised frames and the clay view. |
 
-The route suite checked all 48 walks to objectives, 18 doorways in both directions, 16 patrol destinations and the stair landings. The shipping navigation and visibility hashes match. All 12 route checks and 12 geometry, texture and signage checks passed.
+The published captures came from snapshots `1797451309561`, `1797452117228` and `1797452708507`. Each reported a clean log and standing clearance at every selected camera. Camera positions, clear daylight and output sizes match across all six comparison pairs.
+
+The route suite checked all 48 walks to objectives, 18 doorways in both directions, 16 patrol destinations and the stair landings. The shipping navigation and visibility hashes match. All 12 route checks and 12 geometry, texture and signage checks passed. At half-metre spacing the visibility scan checked 2,942,191 long views and 27,864 spawn combinations. All 32 starting pads were clear beyond 45 m.
 
 | Measured cost | Before | Revised |
 | --- | ---: | ---: |
 | Static meshes | 83 | 84 |
-| Static triangles | 191,410 | 221,520 |
-| Static buffer bytes | 8,695,756 | 10,544,128 |
+| Static triangles | 191,410 | 221,928 |
+| Static buffer bytes | 8,695,756 | 10,625,104 |
 | Sign and other canvas pixels | 1,052,672 | 1,183,744 |
 | Detail batches | 4 | 4 |
-| Detail triangles | 95,008 | 124,884 |
-| Detail buffer bytes | 3,973,312 | 5,805,304 |
-| Detail triangles submitted over 20 test views | 1,006,702 | 1,405,066 |
+| Detail triangles | 95,008 | 125,292 |
+| Detail buffer bytes | 3,973,312 | 5,886,280 |
+| Detail triangles submitted over 20 test views | 1,006,702 | 1,409,614 |
 
 The extra mesh isolates the shipway finish from the concrete on distant slopes. The cold-weather effects reuse the shared noise texture. Exposed paint also uses the existing wear mask on Medium and higher. Low skips those samples. The three moving assemblies retain their original 9,520 triangles and 188,040 buffer bytes. These are geometry measurements. Hardware frame times were not measured.
 
