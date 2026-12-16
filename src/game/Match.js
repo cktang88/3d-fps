@@ -8,6 +8,7 @@ import { PracticeSession } from './PracticeSession.js';
 
 export const MODES = {
   range: { key: 'range', name: 'SHOOTING RANGE', teams: false, scoreLimit: 0, time: 0 },
+  explore: { key: 'explore', name: 'EXPLORE', teams: false, scoreLimit: 0, time: 0 },
   tdm: { key: 'tdm', name: 'TEAM DEATHMATCH', teams: true, scoreLimit: 50, time: 600, teamSize: 6 },
   ffa: { key: 'ffa', name: 'FREE FOR ALL', teams: false, scoreLimit: 25, time: 600, players: 8 },
   rotation: { key: 'rotation', name: 'ROTATING CONTROL', teams: true, scoreLimit: 100, time: 360 },
@@ -83,7 +84,7 @@ export class Match {
     if (def.teams) {
       for (let i = 0; i < count - 1; i++) { g.addBot(0); yield; }
       for (let i = 0; i < count; i++) { g.addBot(1); yield; }
-    } else if (!mode.range) {
+    } else if (key === 'ffa') {
       for (let i = 0; i < count + 1; i++) { g.addBot(10 + i); yield; } // unique teams
     }
     // A rematch starts with clean spawn history, even if the last round ended within seconds.
@@ -104,6 +105,10 @@ export class Match {
     g.matchStats = g.constructor.freshStats();
     g.uavTime = 0;
     g.hud.reset?.();
+    if (key === 'explore') {
+      g.hud.banner('');
+      return;
+    }
     if (mode.range) {
       if (restartingRange) g.hud.banner('');
       else g.hud.banner(def.name, `MOVING TARGETS 2×  ·  TAB STATS  ·  ${mode.range.resetKey} RESET`, 3.5);
@@ -120,6 +125,7 @@ export class Match {
   update(dt) {
     if (this.state !== 'live') return;
     const g = this.game, mode = g.mode;
+    if (mode.key === 'explore') return;
     if (mode.range) {
       mode.range.gallery.update(dt);
       const weapon = g.currentWeapon;
@@ -253,6 +259,10 @@ export class Match {
     this.game.squadCalls?.stop();
     this.gallery?.setActive(false);
     this.game.mode.range = null;
+    if (this.game.mode.key === 'explore') {
+      delete this.game.mode.key;
+      if (this.game.inventory?.[0]) this.game.currentWeapon = this.game.inventory[0];
+    }
     this.state = 'idle';
     if (this.controlRing) this.controlRing.visible = false;
   }
@@ -267,6 +277,15 @@ export class Match {
       return spawn;
     }
     const g = this.game, { spawns } = g.level, { teams, control } = g.mode;
+    if (g.mode.key === 'explore') {
+      // The second bay from the south on the west side opens onto a
+      // clear route on every map. Keep its centre free of spawn jitter.
+      const pad = spawns[0].at(-2) ?? spawns[0][0];
+      const pos = pad.pos.clone();
+      pos.y += 0.05;
+      actor.spawnTime = g.time;
+      return { pos, yaw: spawnView(g.physics, pos, pad.yaw) };
+    }
     const home = teams ? spawns[actor.team] : null;
     const preferred = control?.preferred?.[actor.team];
     const enemyBase = teams ? spawns[1 - actor.team] : null;
@@ -336,7 +355,7 @@ export class Match {
 
   onKill(victim, killer, info) {
     const g = this.game, mode = g.mode, hud = g.hud;
-    if (mode.range) return;
+    if (mode.range || mode.key === 'explore') return;
     victim.stats.deaths++;
     const weaponName = info.weapon ? (WEAPONS[info.weapon]?.name ?? info.weapon) : info.type === 'grenade' ? 'FRAG' : info.type === 'melee' ? 'MELEE' : info.type === 'fall' ? 'FALL' : '';
     const victimStreak = victim._streak || 0;
@@ -412,7 +431,7 @@ export class Match {
   }
 
   end() {
-    if (this.state !== 'live') return;
+    if (this.state !== 'live' || this.game.mode.key === 'explore') return;
     this.state = 'ended';
     this.game.audio?.cancelPendingActions?.();
     this.game.squadCalls?.stop();

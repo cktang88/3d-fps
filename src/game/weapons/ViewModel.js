@@ -1104,7 +1104,8 @@ export class ViewModel {
       if (bodyEnabled) this.body.update(dt);
       else this.body.ch.root.visible = false; // keep the rig cached for a live preset change
     }
-    if (!this.rig) return;
+    // Unarmed exploration still animates the player's legs and shadow.
+    if (!this.rig || !ctx.weapon) return;
     this._presented = this.game.renderer.renderer.info.render.frame !== this._offFrame; // see _updateLighting
     this.time += dt;
     this._updateRig(dt, ctx);

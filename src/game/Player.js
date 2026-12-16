@@ -1004,7 +1004,7 @@ export class Player {
 
   // ---------------- Combat ----------------
   takeDamage(amount, attacker, info = {}) {
-    if (!this.alive) return 0;
+    if (!this.alive || this.game.mode?.key === 'explore') return 0;
     if (this.spawnProtect > 0 && info.type !== 'fall') return 0;
     if (this.game.settings.godMode && info.type !== 'fall') return 0;
     this.health -= amount;

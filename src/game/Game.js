@@ -44,6 +44,27 @@ const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p22
 const SLOT_ACTIONS = ['slot1', 'slot2'];
 const STATIC_MENU_PAGES = new Set(['settings', 'controls', 'gunsmith', 'credits']);
 
+const needsBots = key => key !== 'range' && key !== 'explore';
+
+function movementCommand(inp, allowSprint, aim) {
+  return {
+    moveX: (inp.is('right') ? 1 : 0) - (inp.is('left') ? 1 : 0),
+    moveY: (inp.is('forward') ? 1 : 0) - (inp.is('back') ? 1 : 0),
+    sprint: inp.is('sprint') && allowSprint,
+    sprintPressed: inp.justPressed('sprint'),
+    sprintDoubleTap: inp.sprintDoubleTap,
+    crouchPressed: inp.justPressed('crouch'),
+    crouchHeld: inp.is('crouch'),
+    pronePressed: inp.justPressed('prone'),
+    jumpPressed: inp.justPressed('jump'),
+    jumpHeld: inp.is('jump'),
+    aim,
+    walk: inp.down.has('AltLeft'),
+    leanLeft: inp.is('leanLeft'),
+    leanRight: inp.is('leanRight'),
+  };
+}
+
 export class Game {
   static RESPAWN_MIN = 1.6;
   static RESPAWN_AUTO = 4.5;
@@ -239,11 +260,11 @@ export class Game {
 
   _prepareRigs() {
     if (!this._rigsLoading) {
-      // Only optional preparation can yield to Range. A real roster request
+      // Only optional preparation can yield to a solo session. A real roster request
       // also takes precedence when launched directly from a running session.
       const pending = this._deferredRigs;
       this._deferredRigs = null;
-      const defer = () => this.started && this.mode.range && !this._rosterWaiters;
+      const defer = () => this.started && (this.mode.range || this.mode.key === 'explore') && !this._rosterWaiters;
       this._rigsLoading = Promise.resolve()
         .then(() => pending ? undefined : this.gunModels.loadRest(Bot.modelKeys))
         .then(() => this.charTemplate.prepareBotModels(Bot.modelKeys, defer, pending))
@@ -482,7 +503,7 @@ export class Game {
       signal?.addEventListener('abort', abort, { once: true });
     });
     try {
-      if (modeKey !== 'range') {
+      if (needsBots(modeKey)) {
         if (!this._rigsReady) {
           this._rosterWaiters++;
           try {
@@ -513,7 +534,7 @@ export class Game {
   startMatch(modeKey, signal, deadline = performance.now() + 30000) {
     signal?.throwIfAborted();
     if (this.match.state === 'preparing') throw new DOMException('Match already preparing', 'InvalidStateError');
-    const needsRoster = modeKey !== 'range' && (!this._rigsReady || this.pendingPropKeys?.length);
+    const needsRoster = needsBots(modeKey) && (!this._rigsReady || this.pendingPropKeys?.length);
     if (needsRoster || this._loadoutRequest) return this._startWhenReady(modeKey, signal, deadline);
     return this._beginMatch(modeKey, signal, deadline);
   }
@@ -547,7 +568,7 @@ export class Game {
     try {
       // Only a cancellable menu launch can yield during actor construction.
       // The benchmark and direct simulation calls use synchronous assembly.
-      const schedule = signal && modeKey !== 'range' && this.paused && !this.started && !this._benchRunning
+      const schedule = signal && needsBots(modeKey) && this.paused && !this.started && !this._benchRunning
         ? steps => assembleRoster(this, steps, signal, deadline) : undefined;
       const upload = () => {
         check();
@@ -589,13 +610,20 @@ export class Game {
     this.player.spawn(sp.pos, sp.yaw);
     for (const w of this.inventory) w.resetForSpawn();
     this.breath = 1;
-    this.grenades = 2;
-    this.smokes = 1;
+    const explore = this.mode.key === 'explore';
+    this.grenades = explore ? 0 : 2;
+    this.smokes = explore ? 0 : 1;
     this.slot = 0;
-    this.currentWeapon = this.inventory[0];
+    this.currentWeapon = explore ? null : this.inventory[0];
     if (this.viewmodel.reloading) this.viewmodel.endReload();
-    this.viewmodel.setWeapon(this.currentWeapon, true);
-    this.currentWeapon.equip();
+    // Reset interrupted actions on the cached primary, including a pending
+    // swap or scope. Explore never equips it or presents a foreground pass.
+    this.viewmodel.setWeapon(this.inventory[0], true);
+    if (explore) {
+      this.viewmodel.holder.visible = false;
+      this.viewmodel.laserDot.visible = false;
+      this.player.spawnProtect = 0;
+    } else this.currentWeapon.equip();
     this.deathInfo = null;
     this.cook = null;
     this._adsToggle = false;
@@ -934,7 +962,7 @@ export class Game {
   }
 
   switchSlot(i) {
-    if (!this.inventory[i] || !this.player.alive) return;
+    if (!this.currentWeapon || !this.inventory[i] || !this.player.alive) return;
     if (i !== this.slot) this.input.returnAction = this.input.inspectWeapon = null;
     if (this.viewmodel.holstering) {
       this.viewmodel.reverseHolster(i === this.slot);
@@ -994,7 +1022,7 @@ export class Game {
       // and an explicit performance capture needs a fresh rendered frame.
       if (!window.__qaSkipRender && (this._pauseSize !== r.internalSize || this.perf?._waiters?.length)) {
         if (timing) timing.phase = 'render';
-        if (this.mode.range) this.fpcam.resizeWorld(this.mode.range.minHalfWidth, true);
+        if (this.mode.range || this.mode.key === 'explore') this.fpcam.resizeWorld(this.mode.range?.minHalfWidth, true);
         this.fpcam.updateViewProjection(this.currentWeapon);
         withPausedSleeves(this.viewmodel.rig, r.viewCamera, () => {
           r.render(0, p.alive ? clamp(1 - p.health / 40, 0, 1) : 0.6, this.viewmodel.holder.visible);
@@ -1024,7 +1052,17 @@ export class Game {
       }
       this.match.update(dt);
       const w = this.currentWeapon;
-      if (p.alive) {
+      const explore = this.mode.key === 'explore';
+      if (explore) {
+        // Walk with the normal collision, stance, jump and mantle controller.
+        // Inputs for a held item must have no effect on movement or zoom.
+        if (inp.justPressed('interact') || p.position.y < -50) {
+          this.spawnPlayer();
+          p.settleSpawn();
+        }
+        p.look(m.x, s.invertY ? -m.y : m.y, s.sensitivity);
+        p.update(dt, movementCommand(inp, true, false), null);
+      } else if (p.alive) {
         // Match centre-screen travel per mouse count to the displayed view.
         // A picture-in-picture lens has its own projection. Blend to its
         // inverse magnification without filtering or delaying mouse input.
@@ -1065,22 +1103,8 @@ export class Game {
         if (w.state !== 'idle' || p.mantle || w.ammo <= 0 || !w.sprintLock) inp.sprintTap = false;
         else if (pressed) inp.sprintTap = true;
         // Movement command.
-        const cmd = {
-          moveX: (inp.is('right') ? 1 : 0) - (inp.is('left') ? 1 : 0),
-          moveY: (inp.is('forward') ? 1 : 0) - (inp.is('back') ? 1 : 0),
-          sprint: inp.is('sprint') && !pressed && !firing && !inp.sprintTap && !(w.stats.overlay && w.adsT > 0.5),
-          sprintPressed: inp.justPressed('sprint'),
-          sprintDoubleTap: inp.sprintDoubleTap,
-          crouchPressed: inp.justPressed('crouch'),
-          crouchHeld: inp.is('crouch'),
-          pronePressed: inp.justPressed('prone'),
-          jumpPressed: inp.justPressed('jump'),
-          jumpHeld: inp.is('jump'),
-          aim: s.toggleAds ? this._adsToggle : inp.is('aim'),
-          walk: inp.down.has('AltLeft'),
-          leanLeft: inp.is('leanLeft'),
-          leanRight: inp.is('leanRight'),
-        };
+        const allowSprint = !pressed && !firing && !inp.sprintTap && !(w.stats.overlay && w.adsT > 0.5);
+        const cmd = movementCommand(inp, allowSprint, s.toggleAds ? this._adsToggle : inp.is('aim'));
         p.update(dt, cmd, w);
         p.regen(dt);
         if (p.health < 35) {
@@ -1187,21 +1211,23 @@ export class Game {
           p.eyeHeight.update(dt);
         }
       }
-      if (inp.justPressed('scoreboard') && inp.is('scoreboard')) this.hud.scoreboard(true);
+      if (!explore && inp.justPressed('scoreboard') && inp.is('scoreboard')) this.hud.scoreboard(true);
 
       // Bots & world simulation.
       timing?.stage('playerAndMatch');
       for (const b of this.bots) b.update(dt);
       timing?.stage('bots');
-      if (!this.mode.range) this.nav.update(dt);
+      if (!this.mode.range && !explore) this.nav.update(dt);
       timing?.stage('navigation');
-      this.ballistics.update(dt);
-      this._updateGrenades(dt);
-      // Refresh the ring and HUD after movement and eliminations. Match.update already credited this tick.
-      if (this.mode.control && this.match.state === 'live') this.match.updateControl(0);
-      this.audio.updatePendingActions?.();
-      this.squadCalls?.update();
-      this.uavTime = Math.max(0, this.uavTime - dt);
+      if (!explore) {
+        this.ballistics.update(dt);
+        this._updateGrenades(dt);
+        // Refresh the ring and HUD after movement and eliminations. Match.update already credited this tick.
+        if (this.mode.control && this.match.state === 'live') this.match.updateControl(0);
+        this.audio.updatePendingActions?.();
+        this.squadCalls?.update();
+        this.uavTime = Math.max(0, this.uavTime - dt);
+      }
     }
     this.physics.step(dt);
     timing?.stage('worldPhysics');
@@ -1220,7 +1246,7 @@ export class Game {
     if (scene) scene._botDrawFrame = this.frame;
     try { this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: m, fpcam: this.fpcam }); }
     finally { if (scene) scene._botDrawFrame = undefined; }
-    this.viewmodel.holder.visible = p.alive && this.started;
+    this.viewmodel.holder.visible = !!this.currentWeapon && p.alive && this.started;
     timing?.stage('hands');
     if (timing) timing.phase = 'audio listener';
     this.audio.updateListener(this.renderer.camera);
