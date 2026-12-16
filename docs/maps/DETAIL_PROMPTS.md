@@ -55,6 +55,23 @@ Append the relevant example to the builder brief. Each links to working game cod
 | [Keel](../../src/world/maps/KeelDetail.js) · `winch`, `ridge`, `northshore` | Wind a cable around the drum. Subdivide ice in world space, share edge vertices and taper displacement at seams. Narrow the relief above accessible shelves. Check the skyline for detached triangles. See `Winding`, `sculpt` and `glacier`. |
 | [Depot](../../src/world/DepotDetail.js) · `rear`, `eastcourt`, `warehouse` | Give the lane a clear use through loading bays, drainage and distinct destination signs. Place substantial cargo in [Level.js](../../src/world/Level.js) with collision. Verify direct contact and the walking routes around it. |
 
+## Signs and surface wear
+
+Use a [real photograph and an in-game frame](WEAR_REVIEW.md) for each area.
+Start the shared runner, then use `node tools/qa/map_wear.mjs --clay --only=manifold,switchpanel,apron,drum caldera`.
+For Tideway, try `node tools/qa/map_wear.mjs --only=oblique,boarding,platformseat,tramwear,hall tideway`.
+
+```text
+At 64° horizontal FOV, follow each screw, seal, wire or handle to its support.
+At 100°, check the sign still guides the player. Identify one repeated scratch,
+invented contact shadow or implausibly clean joint. Explain what would mark
+that particular surface. Place runoff under the joint, chips at exposed edges
+and smudges near controls. Preserve clear lettering. Compare duplicates in
+the same frame, including mirrored pairs. Verify timetables against clocks
+and work orders against nearby equipment. Give the independent judge both
+angles, the original reference and a clay frame with its retained decals noted.
+```
+
 ## Independent review
 
 Give this to a reviewer who did not build the scene.

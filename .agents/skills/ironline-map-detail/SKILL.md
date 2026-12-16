@@ -23,6 +23,8 @@ For a review-only request, skip editing and follow [the independent review brief
 - Put walkable, blocking and climbable shapes in the map's physical geometry. Never make a large visible obstacle that a player can pass through. Preserve door clearance and test the space above steps and jump landings.
 - Compare [measured costs](../../../docs/maps/SURFACES.md#rendering-cost) before and after. Spend segments on visible curves. Cut hidden surfaces or duplicate fittings if the cost rises without a visible gain. Use triangle counts to track cost and rendered views to judge quality.
 
+For signage and working surfaces, use the [wear inspection brief](../../../docs/maps/DETAIL_PROMPTS.md#signs-and-surface-wear). Pair a close view with the normal approach. Check which parts of the assembly would actually be touched, rained on or serviced. Check repeated props side by side.
+
 ## Verify and hand off
 
 Run the applicable [capture and route checks](../../../docs/maps/DETAIL_PROMPTS.md#capture-and-check). Inspect the images themselves, including a clay comparison where available. Check the runner log and job snapshot. Retake any frame that predates the edit.

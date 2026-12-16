@@ -46,7 +46,10 @@ The shooting range is on Ironline Depot.
 | Climb to the cellar loft or cut through the trellises beneath the château. | Cross the salvage yard through a stripped ship or loop beneath the ice ridge. | Take the yard bridge, enter the crane hall or cross behind Dispatch. |
 | [Vineyard plan](docs/maps/orchard.svg) | [Shipyard plan](docs/maps/keel.svg) | [Depot plan](docs/depot-routes.svg) |
 
-Compare [34 before-and-after views](docs/maps/SURFACES.md) and [measured rendering costs](docs/maps/SURFACES.md#rendering-cost).
+Inspect [26 before-and-after pairs and their rendering costs](docs/maps/WEAR.md) across the six maps.
+The [close-up review](docs/maps/WEAR_REVIEW.md) compares the results with real locations and Escape from Tarkov.
+
+The earlier surface pass includes [34 before-and-after views](docs/maps/SURFACES.md) and [measured rendering costs](docs/maps/SURFACES.md#rendering-cost).
 The [independent art review](docs/maps/ART_REVIEW.md) compares the results with
 [23 publisher images](docs/maps/references/README.md) from Counter-Strike, Valorant and Modern Warfare III.
 

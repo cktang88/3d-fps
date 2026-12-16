@@ -12,8 +12,10 @@ runner in [tools/README.md](../tools/README.md). Run one timing job at a time on
 
 ### Replaying map checks
 
-The [latest gallery and measurements](maps/SURFACES.md) cover all six maps. The
-[independent comparison](maps/ART_REVIEW.md) includes the revised close-ups and remaining issues.
+The [signs and wear gallery](maps/WEAR.md) covers six maps and the pre-round picker.
+Read the [zoomed inspection](maps/WEAR_REVIEW.md) for the original defects and retake decisions.
+The earlier [surface gallery](maps/SURFACES.md) and
+[independent comparison](maps/ART_REVIEW.md) cover the earlier close-ups and remaining issues.
 The [earlier six-map review](maps/DETAIL_REVIEW.md) covers routes, close-ups and overhead plans.
 See the [modeling checks](maps/MODELING.md) and [rotation trials](maps/rotation.md) for replay details.
 The [bot playtest](maps/PLAYTEST.md) tests crowded crossings and Control openings.
@@ -29,6 +31,8 @@ node tools/qa/rotation_matches.mjs --swap
 node tools/qa/map_detail.mjs --profile
 node tools/qa/map_views.mjs --review --clay caldera   # requires the shared Chromium runner
 node tools/qa/map_conditions.mjs
+node tools/qa/map_wear.mjs --clay --only=manifold,flash,apron caldera
+node tools/qa/submit.mjs menus tools/qa/suites/round_picker.json
 ```
 
 ### Queue in priority order
@@ -47,7 +51,7 @@ node tools/qa/map_conditions.mjs
 | 10 | Check motion during camera turns on Low and Medium | On a lower-end GPU, compare rapid pans and strafing past moving opponents with the scope refreshed every frame. Record frame times. Turn 180° toward a moving bot at 20–35 m. Check the first two frames at both edges of a 32∶9 view at 120°, including sprint. At 10 m and 60 Hz, compare the first four frames of walking and running to a continuously visible bot. A flat-ground model test found up to 50 mm and 75 mm of first-frame sole-height error respectively. An offscreen leg solve corrected the first four frames but changed a collision in the Control replay. Test visual interpolation separately from simulation, including stairs and ledges. Preserve hand contact and shadow alignment. On tall screens, check the wrist at extreme pitch. |
 | 11 | Verify AO costs on physical GPUs | Use the [paired replay](PERF.md#paired-first-use-measurements) for GPU pass costs and repeat enough times for p95 and p99 waits. Discard disjoint and hidden samples. Separately run `perf_ao_output.json` at desktop resolution and exercise the first transparent writer after Low → High. Compare peak and settled allocations at fixed internal dimensions. See the [software checks](PERF.md#ambient-occlusion-buffers). |
 | 12 | Investigate a delayed prone exit on test floors | After landing, try going prone and then crouching on 20×1×20 and 7×1×20 half-extent boxes. A temporary floor overlap appeared intermittently with and without lean. A repeat on the 20 m fixture with a half-second pause in prone passed. Check input timing and whether it occurs on Depot before changing the movement controller. |
-| 13 | Recheck visual depth during movement | Repeat the [reference comparisons](maps/ART_REVIEW.md) as walks, especially the forest edge, dim warehouse racks and the terminal hall. Record first-presentation cost, memory, p95 and p99 on hardware with matching settings. Keep the [34 camera pairs](maps/SURFACES.md) as still-image controls. |
+| 13 | Recheck visual depth during movement | Compare the [signs and wear](maps/WEAR.md) during turns on Low and Medium. Check Caldera panel text, terminal glare and paper edges as mip levels change. Repeat the [reference comparisons](maps/ART_REVIEW.md) as walks, especially the forest edge, dim warehouse racks and the terminal hall. Record first-presentation cost, memory, p95 and p99 on hardware with matching settings. Keep the [34 camera pairs](maps/SURFACES.md) as still-image controls. |
 
 ### Zoom comparison
 
