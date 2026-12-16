@@ -3,6 +3,7 @@ import { MOVE } from '../Player.js';
 import { Weapon } from '../weapons/Weapon.js';
 import { WEAPONS } from '../weapons/WeaponDefs.js';
 import { applySpread } from '../Ballistics.js';
+import { assist, coveredReport, nearReport, rearCheck } from './Squad.js';
 import { G } from '../../core/Physics.js';
 import { clamp, damp, DEG, rand, randSign } from '../../core/MathUtil.js';
 
@@ -34,8 +35,6 @@ const STOP = new THREE.Vector3();
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _f = new THREE.Vector3(), _e = new THREE.Vector3();
 const wrapYaw = (angle) => THREE.MathUtils.euclideanModulo(angle + Math.PI, 2 * Math.PI) - Math.PI;
 
-// Reports above or below a solid floor belong to different patrols.
-const nearReport = (p, report) => Math.abs(p.y - report.y) <= 1.5 && p.distanceToSquared(report) < 15 ** 2;
 // Borrow these only for synchronous calculations. Public position getters
 // still return independent vectors, including for actors outside the bot class.
 const _center = new THREE.Vector3(), _head = new THREE.Vector3(), _look = new THREE.Vector3();
@@ -101,7 +100,11 @@ export class Bot {
     this.responding = false;
     this.controlRole = null;
     this.contestTime = this.searchUntil = 0;
-    this.holdUntil = this.reportUntil = 0;
+    this.holdUntil = this.reportUntil = this.assistAfter = 0;
+    this.assignment = null;
+    this.lossPoint = new THREE.Vector3();
+    this.lossUntil = this.checkAfter = 0;
+    this.watch = null;
     this.grenades = 1;
     this.jumpY = 0; this.jumpV = 0;
     this.time = 0;
@@ -145,7 +148,10 @@ export class Bot {
     this.responding = false;
     this.controlRole = null;
     this.contestTime = this.searchUntil = 0;
-    this.holdUntil = this.reportUntil = 0;
+    this.holdUntil = this.reportUntil = this.assistAfter = 0;
+    this.assignment = null;
+    this.lossUntil = this.checkAfter = 0;
+    this.watch = null;
     this._lastTarget = null;
     this._moveMode = null;
     this._passDoor = this._rearDoor = this._doorExit = this._yieldDoor = this._doorLeader = null;
@@ -295,6 +301,11 @@ export class Bot {
 
   noticeLoss(pos, report, witnessed) {
     if (!this.alive) return;
+    // Remember the site of the loss only if personally witnessed.
+    if (witnessed) {
+      this.lossPoint.copy(pos);
+      this.lossUntil = this.game.time + 10;
+    }
     // A nearby cry draws attention to the teammate, never to an unseen killer.
     this._notice(report || pos, null, report ? 3.5 : witnessed ? 2.5 : 2, 'loss');
   }
@@ -411,6 +422,11 @@ export class Bot {
     return true;
   }
 
+  lossPenalty(point) {
+    if (this.game.time >= this.lossUntil || Math.abs(point.y - this.lossPoint.y) > 1.5) return 0;
+    return Math.max(0, 8 - point.distanceTo(this.lossPoint));
+  }
+
   _spacing(point, radius) {
     let nearest = radius * radius;
     if (!this.game.mode.teams) return radius;
@@ -434,7 +450,7 @@ export class Bot {
       const p = nav.closest(_v.set(Math.sin(a) * radius, 0, Math.cos(a) * radius).add(control.center));
       if (!p || Math.abs(p.y - control.center.y) > 1.2 || control.contains(p) !== capture) continue;
       const d = p.distanceTo(this.position);
-      const s = this._spacing(p, 6) - d * 0.12 - (d < 2 ? 4 : 0) + Math.random();
+      const s = this._spacing(p, 6) - this.lossPenalty(p) - d * 0.12 - (d < 2 ? 4 : 0) + Math.random();
       if (s > score) { best = p; score = s; }
     }
     return best ?? nav.closest(control.center);
@@ -450,9 +466,7 @@ export class Bot {
       const rec = b.memory.get(b.target);
       if (!rec?.spotted || rec.heard || g.time - rec.lastTime >= 1.2) continue;
       // One volunteer per area. Other patrols keep their existing routes.
-      const assigned = g.bots.some((a) => a !== this && a.alive && a.team === this.team && a.goal === 'patrol'
-        && a.responding && a.moveTarget && nearReport(a.moveTarget, rec.lastPos));
-      if (!assigned) return rec.lastPos;
+      if (!coveredReport(this, rec.lastPos)) return rec.lastPos;
     }
     return null;
   }
@@ -470,7 +484,7 @@ export class Bot {
       if (d < 8) continue;
       const interest = -Math.abs(d - 30) * 0.12 - p.length() * 0.065;
       const backtrack = this.previousPatrol?.distanceToSquared(p) < 6 ** 2;
-      const s = interest + this._spacing(p, 9) * 0.55 + Math.random() * 4 - (backtrack ? 6 : 0);
+      const s = interest - this.lossPenalty(p) + this._spacing(p, 9) * 0.55 + Math.random() * 4 - (backtrack ? 6 : 0);
       if (s > score) { best = p; score = s; }
     }
     const point = best && g.nav?.closest(best);
@@ -514,6 +528,21 @@ export class Bot {
     if (!lead && scores[this.goal] !== undefined) scores[this.goal] += 0.1;
     let best = 'patrol', bs = -1;
     for (const k in scores) if (scores[k] > bs) { bs = scores[k]; best = k; }
+    // Only free patrols, support players and investigations in the
+    // same area can divert. A personal sighting always takes precedence.
+    if (!visible && role !== 'capture' && (best === 'patrol' || best === 'control' || best === 'investigate')) {
+      const task = this.assignment;
+      if (task && this.moveTarget === task.point && task.ally.alive && this.game.mode.teams
+        && this.game.time < task.until && (!rec || (task.focus && nearReport(rec.lastPos, task.focus)))) return;
+      const plan = assist(this, rec);
+      if (plan) {
+        this.setGoal('assist');
+        this.assignment = plan;
+        this._startRoute(plan.point);
+        this.reportUntil = plan.until + 2;
+        return;
+      }
+    }
     if (best !== this.goal) this.setGoal(best);
     if (useOnRoute && this.goal === 'control') this.throwGrenade();
     if (this.goal === 'patrol') {
@@ -522,11 +551,18 @@ export class Bot {
       if (point) {
         this._startRoute(point, true);
         this.reportUntil = this.game.time + rand(5, 8);
-      }
+        this.watch = null;
+      } else if (!this.watch) this.watch = rearCheck(this);
     }
   }
 
   setGoal(goal) {
+    this.watch = null;
+    if (this.assignment) {
+      this.assignment = null;
+      this.holdUntil = 0;
+      this.moveTarget = null;
+    }
     this.goal = goal;
     this.responding = false;
     this.contestTime = 0;
@@ -1119,7 +1155,29 @@ export class Bot {
     let desiredVel = null; // direct velocity (strafe) when set
     const runSpeed = 3.3 * this.weapon.stats.mobility; // combat run (mocap run cycles are authored ~1.9–2.6 m/s; keep cadence human)
     switch (this.goal) {
+      case 'assist': {
+        const task = this.assignment;
+        if (!task?.ally.alive || this.moveTarget !== task.point || g.time >= task.until ||
+          (task.role === 'guard' && task.ally.position.distanceToSquared(task.point) > 9 ** 2)) {
+          this.setGoal('patrol');
+          this.thinkTimer = 0;
+          break;
+        }
+        if (this.position.distanceToSquared(task.point) < 1) {
+          if (!this.holdUntil) this.holdUntil = g.time + (task.role === 'guard' ? 2 : 1.25);
+          desiredVel = STOP;
+          lookAt = task.look;
+          if (g.time >= this.holdUntil) { this.setGoal('patrol'); this.thinkTimer = 0; }
+        }
+        break;
+      }
       case 'patrol': {
+        if (this.watch && g.mode.teams && this.watch.ally.alive && g.time < this.watch.until && g.time >= cue.until && !rec) {
+          desiredVel = STOP;
+          lookAt = this.watch.look;
+          break;
+        }
+        this.watch = null;
         if (!this.moveTarget || this.position.distanceTo(this.moveTarget) < (this.responding ? 1 : 2)
           || this.goalTimer > (this.responding ? 25 : 17)) {
           this._startRoute(this._patrolPoint());
@@ -1133,7 +1191,7 @@ export class Bot {
         // container. Use the public objective state and a fixed map location.
         const unseenContest = control.status === 'contested' && !visible;
         this.contestTime = unseenContest && control.contains(this.position) ? this.contestTime + dt : 0;
-        if (this.contestTime >= 5) {
+        if (this.contestTime >= 5 && g.level.isDepot !== false) {
           this.contestTime = 0;
           const covered = g.bots.some((b) => b.alive && b.team === this.team
             && (b.searchUntil > g.time || (b.goal === 'control' && b.moveTarget === CONTROL_CONTAINER)));
@@ -1389,7 +1447,7 @@ export class Bot {
       this.velocity.z += (av.z - this.velocity.z) * k;
       // Measure progress from a fixed point. At 120 Hz even a bot running at 3 m/s
       // advances only 2.5 cm per frame, and avoidance can jitter in place.
-      const routing = this.goal === 'patrol' || this.goal === 'control';
+      const routing = this.goal === 'patrol' || this.goal === 'control' || this.goal === 'assist';
       this._doorTime = doorWait ? this._doorTime + dt : 0;
       if (routing && this._doorTime >= 4) {
         const alternate = this._alternateDoor(doorWait);
