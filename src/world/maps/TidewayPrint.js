@@ -57,7 +57,9 @@ export function platformPrint(ctx, tile, rect, type) {
       rect(x,y,0.95,random()*3,'#10273988');
       rect(x,y,0.75,0.8,'#f3fffd91');
     }
-    wash(0,0,128,128,['#08192bc0','#13324221','#15344540','#10223588']);
+    // Fluorescent spill on the headlining fades above the seat backs.
+    wash(0,0,128,128,['#e7bd7436','#eed09328','#15344526','#10223570']);
+    wash(0,6,128,28,['#ffdb9133','#fffbe480','#ffdb9111','#ffdb9100']);
   });
   tile('step',640,1920,384,128,()=>{
     rect(0,0,384,128,'#b69a52');
@@ -433,6 +435,16 @@ export function stationPaperwork() {
     rect(0, 0, 128, 64, '#f8cb53');
     label('OPEN', 10, 43, 36, navy, 107);
     grit(128, 64, 410);
+  });
+  // Beside the contact shadow there is room for one drainage cover.
+  cell('drain', 96, 896, 32, 96, () => {
+    wash(0,0,32,96,['#374142','#b1a491','#665e51','#a3a198','#29302d'],true);
+    for(let i=0;i<15;i++) {
+      rect(7,4+i*6,19,5,'#cabaa0');
+      rect(6,4+i*6,19,4,'#0a1116');
+      rect(14,4+i*6,2,5,'#4c4b45');
+    }
+    grit(32,96,116);
   });
   return { sheet, cells };
 }

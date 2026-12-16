@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tidewayDetail } from './TidewayDetail.js';
+import { officeWindows, platform, quayAds, tramAds } from './TidewayFinish.js';
 import { platformPrint, travelPrints } from './TidewayPrint.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -189,6 +190,8 @@ function makeSigns(level) {
     if (v === 1920) inserts.push(g);
     else level.mesh(mat, g, trim);
   };
+  sign.map = mat.map;
+  sign.cells = cells;
   sign.finish = () => {
     const mesh = new THREE.Mesh(mergeGeometries(inserts), mat);
     mesh.name = 'tideway-prints';
@@ -203,7 +206,10 @@ export function build(level) {
   const prop = level.prop.bind(level), light = level.interiorLight.bind(level);
   const edge = (m, x, y, z, w, h, d) => box(m, x, y, z, w, h, d, trim);
   const sign = makeSigns(level);
-  const dark = 'metalDark', silver = 'steel', warm = 'light', cool = 'lightCool';
+  const dark = 'metalDark', silver = 'steel', cool = 'lightCool';
+  // Soft amber room light keeps the blinds legible against the lit cabin.
+  const warm = level.mats.get('light').clone();
+  warm.emissiveIntensity = 2.1;
   const enamel = (name, color, metalness = 0.3, roughness = 0.38) => {
     const m = new THREE.MeshStandardMaterial({ name, color, metalness, roughness,
       normalMap: level.mats.get('metalPainted').normalMap, normalScale: new THREE.Vector2(0.24, 0.24) });
@@ -252,6 +258,7 @@ export function build(level) {
       z + (orientX ? 0 : s * 0.23), 1.34, 2.51, orientX ? s * halfPi : face(s));
     level.blob(x, z, w + 0.72, d + 0.72);
   }
+  const billboard = ([x,z,front,back]) => totem(x,z,front,true,back);
   const benches = [];
   function bench(x, z, dir) {
     benches.push({ x, z, dir });
@@ -265,9 +272,11 @@ export function build(level) {
     level.blob(x, z, 4.4, 1.65);
   }
 
-  box('asphalt', 0, -0.37, 0, 82, 0.74, 52, { uv: 4, baseGround: true, map: false });
-  edge('concreteFloor', 0, 0, 0, 57, 0.016, 26);
-  edge('planks', 0, 0, -21.5, 57, 0.015, 9);
+  box(platform(level,'asphalt',sign), 0, -0.37, 0, 82, 0.74, 52, { uv: 4, baseGround: true, map: false });
+  edge(platform(level,'concreteFloor',sign), 0, 0, 0, 57, 0.016, 26);
+  edge(platform(level,'planks',sign), 0, 0, -21.5, 57, 0.015, 9);
+  const towers = ['facadeA', 'facadeB'].map(key => officeWindows(level, key));
+
   // Seaward parapet and glazed windbreak. Continuous collision follows
   // the glass, including behind the upper landing.
   slab(0, -25.85, 82, 0.3, 1.01);
@@ -282,7 +291,7 @@ export function build(level) {
     const neon = s > 0 ? aqua : pink;
     // Two sets of staggered ticket gates per hall. The stagger keeps long
     // views from the high crossing out of the eight starting positions.
-    slab(s * 40.8, 0, 0.4, 52, 6, 'facadeA');
+    slab(s * 40.8, 0, 0.4, 52, 6, towers[0]);
     const outer = s * 33;
     level.wall(navy, outer, -26, outer, 26, 0, 5.2, 0.5,
       [port(4, 3.8), port(17, 4), port(35, 4), port(48, 3.8)],
@@ -318,6 +327,26 @@ export function build(level) {
       for(const t of sides) {
         edge(silver,outer+s*0.28,2.42,u+t*2.42,0.09,4.71,0.09);
         edge(neon,outer+s*0.31,2.11,u+t*2.14,0.06,1.13,0.056);
+      }
+    }
+    for (const k of sides) {
+      // The approach plates on the pier side display ferry times. At
+      // the opposite entrance the same case carries the tram route.
+      const front = s*33.366, z = k*6.23;
+      const width = 1.04, height = 1.16;
+      edge(silver, s*33.298, 1.816, z, 0.134, height+0.113, width+0.113);
+      edge(dark, s*33.354, 1.816, z, 0.046, height+0.048, width+0.048);
+      if (k < 0) {
+        sign('board', front+s*0.014, 1.998, z, width, 0.718, s*halfPi);
+        sign('06', front+s*0.014, 1.427, z, width, 0.293, s*halfPi);
+      } else {
+        sign('metro', front+s*0.014, 1.816, z, width, height, s*halfPi);
+      }
+      edge(dark, front, 1.905+height/2, z, 0.274, 0.085, width+0.164);
+      edge(cool, front+s*0.088, 1.857+height/2, z, 0.083, 0.017, width-0.083);
+      light(34.1*s, 2.7, z, 0xffedd4, 4.8, 4.2);
+      for (let i = 0; i < 5; i++) {
+        sign('step', 33.62*s, 0.012, 9*k + (i-2)*0.78, 0.78, 0.26, s*halfPi, true);
       }
     }
     shade(s * 36.8, 0, 8.3, 52, 5.25);
@@ -515,9 +544,10 @@ export function build(level) {
       edge(gold, x, 4.06, z, 6.91, 0.06, 0.2);
       sign('06', x, 3.52, z + s * 0.107, 3.4, 0.85, face(s));
     }
-    totem(s * 12.1, -15.85, s > 0 ? 5 : 4, true, s > 0 ? 6 : 5);
+    const [landing, pierGate] = quayAds(s);
+    billboard(landing);
     bench(s * 5, -12.12, -1);
-    totem(s * 5, -14.3, s === 1 ? 3 : 1, true);
+    billboard(pierGate);
     pylons(s * 2, -20 - s, 2.71, 1.14, 1.4, aqua);
     light(s * 5.6, 2.4, -20, 0x72ddff, 17, 7);
     for (const x of [s * 7, s * 16, s * 23]) {
@@ -605,9 +635,21 @@ export function build(level) {
       }
     }
     // Alternating safety studs and anti-slip strips continue up to the stair nosings.
-    for (const z of [-18.86, -21.14]) {
-      edge(gold, 4.99 * s, 0.011, z, 9.89, 0.008, 0.104);
-      for (let i = 0; i < 15; i++) {
+    for (const t of sides) {
+      const z = -20 - 1.14*t;
+      // Give the staggered QUAY pillars a 15 cm margin on all three sides.
+      // At the pinch the two lines still enclose a 1.29 m walking lane.
+      const bends = s === t;
+      const start = bends ? 3.72 : 0.045;
+      edge(gold, (9.935+start)*0.5*s, 0.011, z, 9.935-start, 0.008, 0.104);
+      if (bends) {
+        const points = [[0.045,z],[0.28,z],[1.26,-20-0.15*t],[2.74,-20-0.15*t],[3.72,z]];
+        for (let i=1; i<points.length; i++) {
+          const [a,b]=points[i-1], [c,d]=points[i];
+          beam(gold, V(a*s,0.011,b), V(c*s,0.011,d), 0.104, 0.008, trim);
+        }
+      }
+      for (let i = bends ? 6 : 0; i < 15; i++) {
         edge(i % 3 ? dark : aqua, s * (0.43 + i * 0.64), 0.017, z, 0.126, 0.008, 0.07);
       }
     }
@@ -711,8 +753,7 @@ export function build(level) {
       beam(silver, V(u, 4.1, 24.9), V(u, 5.8, 20.2), 0.1, 0.1);
     }
     edge(dark, 0, 5.71, z + s * 0.3, 58, 0.023, 0.023);
-    totem(s * 13, 18.28, s > 0 ? 4 : 2, true, 5);
-    totem(s * 9.55, 15.5, s > 0 ? 1 : 0, true);
+    tramAds(s).forEach(billboard);
     bench(s * 7.58, 14.7, 1);
     prop('barrier', s * 17.3, 16.05, halfPi);
     prop('trashCan', s * 5.2, 14.64);
@@ -805,7 +846,7 @@ export function build(level) {
   }
   for (let i = -10; i <= 10; i++) {
     const h = 11 + ((30 + i) * 17 % 23), x = i * 10, z = 36 + ((21 + i) * 7 % 11);
-    const facade = i % 3 ? 'facadeA' : 'facadeB';
+    const facade = towers[i % 3 ? 0 : 1];
     box(facade, x, h / 2, z, 10, h, 15, { ...trim, uv: 8 });
     edge(navy, x, h, z, 10.5, 0.6, 15.5);
     for (let j = 7; j < h; j += 4) {

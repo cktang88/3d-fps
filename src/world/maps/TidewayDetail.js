@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer, combineDetail, detailMaterial } from '../DetailLayer.js';
 import { fanBank } from '../FanBank.js';
 import { stationPaperwork } from './TidewayPrint.js';
+import { pierFittings, platformFittings } from './TidewayPier.js';
 
 const silver = 0xb3c7cd, steel = 0x556a74, black = 0x111e29, ink = 0x08121c;
 const cream = 0xf3e8cb, brass = 0xe4ac55, hot = 0xffefd0, blue = 0x176080;
@@ -214,8 +215,17 @@ function tram(d, put, cx) {
         panel(d,x,1.95,near+s*0.009,1.4,1.28,0.148,ink,'paint',s);
         put('drizzle', x, 1.95, near+s*0.021, 1.243, 1.096, face(s), { mirror: (i % 2 === 1) === (k > 0) });
         d.box(x,2.373,near+s*0.032,1.31,0.036,0.027,silver,'metal');
-        d.box(x,2.502,near+s*0.043,1.03,0.026,0.014,i%3===0?0xf1c691:0xc5e2f3,'light');
+        d.box(x,2.502,near+s*0.043,1.03,0.041,0.014,i%3===0?0xfad29f:0xffefcb,'light');
+        d.box(x-0.73*k,1.944,near-0.04*s,0.058,1.261,0.227,black,'metal');
+        d.box(x-.73*k,1.944,near+.078*s,.017,1.225,.012,steel,'metal');
+        d.box(x-.73*k,3,near-.073*s,.014,.493,.027,steel,'metal');
         if (!door) {
+          d.box(x,1.056,near-0.09*s,1.45,0.025,0.021,steel,'metal');
+          // Seat the amber side marker in the lower body below each hatch.
+          if (i === 1) {
+            d.rod([hatch,0.438,near-0.106*s],[hatch,0.438,near-0.034*s],0.076,ink,'paint',9);
+            d.rod([hatch,0.438,near-0.036*s],[hatch,0.438,near-0.023*s],0.058,0xffa549,'light',9);
+          }
           for(const offset of [-0.27,0.21]) {
             const h=x+offset;
             d.box(h,2.286,near+s*0.047,0.031,0.183,0.018,0xc9af84,'light');
@@ -936,6 +946,8 @@ export function tidewayDetail(level, benches, wipers) {
   waitingAreas(d, put, benches);
   harbour(level);
   pier(d);
+  pierFittings(d,put);
+  platformFittings(d,put);
   concourse(d);
   terminal(d, put, wipers);
   d.finish();
