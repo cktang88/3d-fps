@@ -1,0 +1,9 @@
+{
+  "tag": "squadCalls",
+  "match": "tdm", "fresh": true, "w": 478, "h": 269,
+  "bootSettings": {
+    "quality": 0, "qualityAuto": false, "adaptiveQuality": false, "dynamicRes": false,
+    "upscaling": "off", "upscalingAuto": false, "botCount": 2, "squadCalls": true, "volume": 0
+  },
+  "scriptFile": "tools/qa/suites/squad_calls.script.js"
+}
