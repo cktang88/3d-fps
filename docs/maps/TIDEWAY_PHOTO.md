@@ -28,7 +28,7 @@ The next revision reduced the brightest room lights, broke up the reflections an
 
 The second [side view](tideway/photo/tram-second.webp) and [end view](tideway/photo/outertram-second.webp) left the tram interior dim and the lights barely visible on the ground. A third revision increased the light from the ceiling strips, sampled the bright header of each poster to soften its reflection and gave the headlights a warm pool on the wet paving. Check the [view facing the cab](tideway/photo/outertram.webp) for the result.
 
-The [independent reviewer](PHOTO_REVIEW.md#tideway) confirmed the entrance displays, improved ferry rails, corrected lines below the promenade, amber light below DUNE and both headlight reflections. The improvement passed review. The photographic comparison still needs work. The reflected poster ends in a sharper rectangle than in the reference, and the pink roof light has a uniform glow along its full length.
+The [independent reviewer](PHOTO_REVIEW.md#tideway) confirmed the entrance displays, improved ferry rails, corrected lines below the promenade, amber light below DUNE and both headlight reflections. The improvement passed review. The photographic comparison still needs work. The final shader softens the edges of the poster reflection. Cabin windows and the pink roof light still glow more uniformly than in the reference.
 
 ## Rendering and traversal
 
@@ -66,6 +66,7 @@ node --test tools/qa/signage.test.mjs tools/qa/detail_layer.test.mjs tools/qa/ma
 | First revision | `1797451616181_maps_tidewayPhoto` |
 | Second revision | `1797452027239_maps_tidewayPhoto` |
 | Tram lighting and underpass | `1797452643101_maps_tidewayPhoto` |
+| Reflection filtering and edge falloff | `1797453123977_maps_tidewayPhoto` |
 
 To check the captures locally, run `node tools/qa/check_photos.mjs` followed by the job IDs above in order. Seven standing views repeat from the original baseline. The reverse tram angle repeats from the first revision. The standing approach to the pier was added in the second revision. Draw counts stayed constant across the eight repeated views.
 

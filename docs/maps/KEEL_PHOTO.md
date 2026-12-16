@@ -60,10 +60,11 @@ node --test tools/qa/{signage,detail_layer,material_wear,surface_noise,map_textu
 | --- | --- | --- |
 | Baseline | `1797451309428_maps_keelPhoto` | The trusses read as single beams, and the two crew gates shared the same bare walls. |
 | First retake | `1797451521226_maps_keelPhoto` | Rejected. A reserved GLSL name prevented the deck and pavement from rendering. The wiring crossed both gate signs. Elongated snow streaks marked the backdrop. |
-| Second retake | `1797451762939_maps_keelPhoto` | The shader now uses `waterNormal`. The cables follow the side clips. Steep ice uses a separate projection, and the icicles are thinner and vary in length. This run supplied `ribs` and `ice`. |
-| Third retake | `1797452466012_maps_keelPhoto` | Rechecked the berth cables from both sides and the cliff from three angles. This run supplied the other revised frames and the clay view. |
+| Second retake | `1797451762939_maps_keelPhoto` | The shader now uses `waterNormal`. The cables follow the side clips. Steep ice uses a separate projection, and the icicles are thinner and vary in length. This run supplied `ice`. |
+| Third retake | `1797452466012_maps_keelPhoto` | Rechecked the berth cables from both sides and the cliff from three angles. This run supplied the revised starts, gantry and clay view. |
+| Ice filtering | `1797453123777_maps_keelPhoto` | The shader computes gradients before selecting the ice face. Rechecked the ribs, ridge and north shore. |
 
-The published captures came from snapshots `1797451309561`, `1797452117228` and `1797452708507`. Each reported a clean log and standing clearance at every selected camera. Camera positions, clear daylight and output sizes match across all six comparison pairs.
+The published captures came from snapshots `1797451309561`, `1797452117228`, `1797452708507` and `1797453131919`. Each reported a clean log and standing clearance at every selected camera. Camera positions, clear daylight and output sizes match across all six comparison pairs.
 
 The route suite checked all 48 walks to objectives, 18 doorways in both directions, 16 patrol destinations and the stair landings. The shipping navigation and visibility hashes match. All 12 route checks and 12 geometry, texture and signage checks passed. At half-metre spacing the visibility scan checked 2,942,191 long views and 27,864 spawn combinations. All 32 starting pads were clear beyond 45 m.
 

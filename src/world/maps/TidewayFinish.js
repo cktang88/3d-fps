@@ -46,14 +46,17 @@ const reflections = /* glsl */`
     float h = (centre.x + side * .23 - p.x) / ray.x;
     vec2 uv = vec2(side * (centre.y - p.y - ray.y * h) / 1.34 + .5, (h - .325) / 2.51);
     if (any(lessThan(uv, vec2(0.))) || any(greaterThan(uv, vec2(1.)))) return vec3(0.);
+    // A wet paving joint scatters the reflected rectangular boundary.
+    vec2 edge = smoothstep(vec2(0.),vec2(.16,.12),min(uv,1.-uv));
+    float coverage = edge.x*edge.y;
     vec4 cell = side > 0. ? front : back;
     vec3 reflected = textureLod(stationSigns, cell.xy + uv * cell.zw, 3.5).rgb;
     if (centre.y > 0.) {
       // Broad scatter from the backlit header across the rougher paving.
       vec3 header = textureLod(stationSigns, cell.xy + vec2(.52,.79) * cell.zw, 6.).rgb;
-      return reflected * 1.38 + header * 1.2;
+      return coverage * (reflected * 1.38 + header * 1.2);
     }
-    return reflected;
+    return reflected * coverage;
   }
   float stripe(float y, float height, float width) {
     return 1. - smoothstep(width * .28, width, abs(y - height));
@@ -91,6 +94,9 @@ export function platform(level, key, sign) {
     vec2 filterWidth = clamp(fwidth(joint), .002, .15);
     vec2 mask = smoothstep(vec2(0.), filterWidth + .009, gap);
     vec4 pits = texture2D(uNoise, deck * .36);
+    // Compute the mip footprint before fragments diverge at the deck edge.
+    vec2 rippleUv = deck.yx * vec2(2.3, 1.25);
+    vec2 rippleDx = dFdx(rippleUv), rippleDy = dFdy(rippleUv);
     bool gate = abs(deck.x) > 30. && abs(deck.x) < 40.;
     if ((gate || (abs(deck.x) < 29. && abs(deck.y) >= 10.)) && vUWN.y > .8 && uUnifyMode < 1.5) {
       float paving = (gate || deck.y > 13.) ? min(mask.x, mask.y) : 1.;
@@ -100,7 +106,7 @@ export function platform(level, key, sign) {
         vec2 ray = -eye / max(cameraPosition.y, .15);
         // Break long highlights at two scales, with finer streaks
         // across the viewer's reflection and darker seams in the paving.
-        vec3 fine = texture2D(uNoise, deck.yx * vec2(2.3, 1.25)).rga;
+        vec3 fine = textureGrad(uNoise, rippleUv, rippleDx, rippleDy).rga;
         vec2 jitter = pits.ga * .42 + fine.gb * .84 - .63;
         vec2 p = deck + jitter * (.28 + .054 * length(ray));
         vec3 glow = vec3(0.);

@@ -37,8 +37,9 @@ export function saltFinish(mat) {
 // show through sanded snow. Flatten the scanned relief only in the pools.
 const thaw = /* glsl */`
   vec2 uv = vUWP.xz;
-  vec4 patches = texture2D(uNoise, uv * vec2(0.065,0.102));
-  vec4 grit = texture2D(uNoise, uv * 0.56 + patches.rg * 0.046);
+  vec2 spread = vec2(.065,.102);
+  vec4 patches = textureGrad(uNoise, uv * spread, iceDx.xz*spread, iceDy.xz*spread);
+  vec4 grit = textureGrad(uNoise, uv*.56+patches.rg*.046, iceDx.xz*.56, iceDy.xz*.56);
   float crown = patches.g*0.46 + patches.r*0.21 + grit.g*0.33;
   float rim = deck ? smoothstep(2.5,3.8,abs(uv.y+21.0)) : smoothstep(6.0,8.0,abs(uv.y));
   float bank = smoothstep(0.635,0.71,crown + rim*0.27 + (deck ? 0.062 : -0.08));
@@ -62,7 +63,7 @@ export function shipwayFinish(level) {
   const mat = source.clone();
   mat.onBeforeCompile = source.onBeforeCompile;
   mat.customProgramCacheKey = source.customProgramCacheKey;
-  finish(mat,'slipway','bool deck = false;\n' + thaw);
+  finish(mat,'slipway','vec3 iceDx=dFdx(vUWP), iceDy=dFdy(vUWP); bool deck = false;\n' + thaw);
   return mat;
 }
 
@@ -76,12 +77,16 @@ export function frostFinish(mat, deck = false) {
     vec4 crust = texture2D(uNoise, st * 0.43 + 0.09 * drift.rg);
     // At the glacier's side walls and overhangs, a front projection
     // stretches into long scratches. Blend the three physical planes here.
+    // Evaluate screen derivatives for the whole quad before branching
+    // into glacier and deck samples. Both can straddle a material edge.
+    vec3 iceDx=dFdx(p), iceDy=dFdy(p);
+    vec2 driftDx=.09*dFdx(drift.rg), driftDy=.09*dFdy(drift.rg);
     if (abs(p.z)>31.5 && p.y>2.68 && p.y<12.5) {
       vec3 w = n*n;
       w *= w;
       w /= dot(w, vec3(1.0));
-      vec4 across = texture2D(uNoise, p.zy*0.43+0.09*drift.rg);
-      vec4 above = texture2D(uNoise, p.xz*0.43+0.09*drift.rg);
+      vec4 across = textureGrad(uNoise, p.zy*.43+.09*drift.rg, iceDx.zy*.43+driftDx, iceDy.zy*.43+driftDy);
+      vec4 above = textureGrad(uNoise, p.xz*.43+.09*drift.rg, iceDx.xz*.43+driftDx, iceDy.xz*.43+driftDy);
       crust = w.x*across + w.y*above + w.z*crust;
     }
     float hollow = smoothstep(0.36, 0.72, 0.46 * drift.g + 0.26 * crust.g + 0.28 * drift.r);
