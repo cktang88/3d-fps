@@ -1,0 +1,599 @@
+import * as THREE from 'three';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const trim = { nav: false, collide: false, map: false, cast: false };
+const high = { nav: false, map: false };
+const sides = [-1, 1];
+const halfPi = Math.PI / 2;
+const ink = '#071c30', mint = '#4bf4ed', rose = '#ff609d', sand = '#ffbf56';
+
+// All passenger information, from validation screens to the split-flap board,
+// shares one texture. The last two rows are north- and south-facing adverts.
+function makeSigns(level) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 2048;
+  const ctx = canvas.getContext('2d'), cells = {};
+  const rect = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+  const type = (label, x, y, size, col, maxWidth = 480) => {
+    ctx.font = 'bold ' + size + 'px sans-serif';
+    ctx.fillStyle = col; ctx.fillText(label, x, y, maxWidth);
+  };
+  function tile(id, x, y, w, h, graphic) {
+    cells[id] = [x, y, w, h];
+    ctx.save(); ctx.translate(x, y); rect(0, 0, w, h, ink); graphic(); ctx.restore();
+  }
+  [
+    ['A', 'ARRIVALS', mint], ['B', 'TRAM LINK', rose], ['C', 'PIER 06', sand], ['D', 'EAST HALL', mint],
+    ['E', 'WEST HALL', rose], ['T', 'TIDEWAY', mint], ['06', 'BOARDING', sand], ['1', 'QUAY', mint],
+    ['M', 'MOON CAFE', rose], ['i', 'TICKETS', mint], ['03', 'NIGHT LINE', rose], ['W', 'WESTPORT', sand],
+  ].forEach(([id, title, col], i) => tile(id, (i % 4) * 512, Math.floor(i / 4) * 128, 512, 128, () => {
+    rect(8, 8, 109, 112, col); type(id, 24, 97, 91, ink, 80);
+    type(title, 140, 85, 62, '#ecfafe', 346);
+    rect(141, 104, 338, 4, col);
+  }));
+  tile('board', 0, 384, 1024, 512, () => {
+    type('DEPARTURES', 29, 68, 52, '#f6fbff'); type('19:42', 801, 68, 54, mint);
+    rect(24, 87, 976, 5, mint);
+    ['Lumen Island', 'Westport', 'Dune Pier', 'Petrel Bay', 'Bay Central', 'North Light'].forEach((place, i) => {
+      const y = 114 + i * 64;
+      rect(24, y, 976, 57, i % 2 ? '#132e43' : '#1e4158');
+      type(['19:50', '20:05', '20:15', '21:10', '21:30', '22:20'][i], 45, y + 42, 38, sand);
+      type(place.toUpperCase(), 225, y + 42, 38, '#ebf9fc');
+      type('0' + (6 - i), 671, y + 42, 38, mint);
+      type(i === 0 ? 'BOARDING' : i === 1 ? 'DELAYED' : 'ON TIME', 780, y + 41, 30, [mint, rose][i] || '#e2f3ee');
+    });
+  });
+  tile('menu', 1024, 384, 512, 512, () => {
+    type('AFTER HOURS', 26, 75, 54, rose);
+    ['Flat white    3.5', 'Cold brew    4.0', 'Matcha         3.5', 'Custard         2.5', 'Choux           2.5'].forEach((a, i) => {
+      rect(24, 110 + i * 77, 450, 2, rose); type(a, 30, 165 + i * 77, 46, '#fff2d2');
+    });
+  });
+  tile('metro', 1536, 384, 512, 512, () => {
+    type('LINK   /   03', 24, 76, 58, mint);
+    ['Old Port', 'East Bank', 'Pier 06', 'Palace', 'Victoria', 'Junction'].forEach((place, i) => {
+      const y = 125 + i * 62;
+      rect(50, y, 8, 62, rose); rect(40, y, 28, 28, i === 2 ? sand : 'white');
+      type(place.toUpperCase(), 96, y + 26, 38, i === 2 ? sand : '#f2f2f2');
+    });
+  });
+  for (let i = 0; i < 4; i++) tile('ad' + i, i * 512, 896, 512, 1024, () => {
+    const col = [rose, sand, mint, '#f07253'][i];
+    rect(0, 0, 512, 1024, col);
+    type('T  /  TIDEWAY   •   0' + (i + 1), 37, 67, 28, ink);
+    if (i === 1) {
+      type('DUNE', 33, 206, 153, ink, 445);
+      type('Beach pass', 39, 268, 52, ink);
+      ctx.fillStyle = '#ff6644'; ctx.beginPath(); ctx.arc(251, 511, 200, 0, 2 * Math.PI); ctx.fill();
+      for (let j = 0; j < 4; j++) {
+        ctx.beginPath(); ctx.moveTo(0, 545 + j * 71);
+        ctx.quadraticCurveTo(130 + j * 82, 368 + j * 106, 512, 546 + j * 74);
+        ctx.lineTo(512, 1024); ctx.lineTo(0, 1024);
+        ctx.fillStyle = ['#fbacc1', '#ad3155', '#5b1d4a', ink][j]; ctx.fill();
+      }
+      type('TWO RIDES   /   ONE FARE', 44, 955, 29, sand);
+      return;
+    }
+    if (i === 2) {
+      rect(0, 0, 512, 1024, '#082631');
+      type('FERRY    •    PLATFORM', 30, 95, 34, mint);
+      type('06', 18, 353, 296, '#f3fffd');
+      rect(32, 421, 442, 3, mint); rect(32, 674, 442, 3, mint);
+      type('LUMEN', 34, 515, 80, 'white'); type('ISLAND', 34, 615, 80, 'white');
+      type('19:50', 30, 847, 146, sand); type('BOARDING', 35, 943, 58, mint);
+      return;
+    }
+    if (i === 3) {
+      rect(0, 0, 512, 1024, '#143751');
+      type('03', 30, 242, 220, rose); type('NIGHT LINE', 33, 337, 76, 'white', 450);
+      rect(58, 424, 14, 475, rose);
+      ['Old Port', 'East Bank', 'Pier 06', 'Palace', 'Victoria', 'Junction'].forEach((place, k) => {
+        const y = 410 + k * 95;
+        rect(47, y, 36, 36, k === 2 ? sand : 'white');
+        type(place.toUpperCase(), 112, y + 37, 48, k === 2 ? sand : '#f2f2f2', 354);
+      });
+      return;
+    }
+    type('MOON', 29, 218, 145, ink, 445);
+    type('Late sailing', 41, 291, 56, ink);
+    ctx.fillStyle = '#fff4c4'; ctx.beginPath(); ctx.arc(i % 2 ? 315 : 197, 541, 142, 0, 2 * Math.PI); ctx.fill();
+    for (let j = 0; j < 4; j++) {
+      ctx.beginPath(); ctx.moveTo(0, 540 + j * 80);
+      ctx.bezierCurveTo(200, 680 + j * 80, 370, 395 + j * 80, 512, 542 + j * 80);
+      ctx.lineTo(512, 1024); ctx.lineTo(0, 1024);
+      ctx.fillStyle = ['#338fa8', '#13577a', '#0c374c', ink][j]; ctx.fill();
+    }
+    type('FERRY   /   TRAM   /   CITY', 44, 965, 29, col);
+  });
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const mat = new THREE.MeshBasicMaterial({ map, name: 'tidewayDisplays', toneMapped: false });
+  return (id, x, y, z, w, h, yaw = 0) => {
+    const [u, v, width, height] = cells[id];
+    const g = new THREE.PlaneGeometry(w, h);
+    const uv = g.attributes.uv;
+    for (let i = 0; i < 4; i++) {
+      uv.setXY(i, (u + 3 + (width - 6) * uv.getX(i)) / canvas.width,
+        1 - (v + 3 + (height - 6) * (1 - uv.getY(i))) / canvas.height);
+    }
+    g.rotateY(yaw).translate(x, y, z);
+    level.mesh(mat, g, trim);
+  };
+}
+
+export function build(level) {
+  const box = level.box.bind(level), beam = level.beam.bind(level), cyl = level.cyl.bind(level);
+  const prop = level.prop.bind(level), light = level.interiorLight.bind(level);
+  const edge = (m, x, y, z, w, h, d) => box(m, x, y, z, w, h, d, trim);
+  const sign = makeSigns(level);
+  const dark = 'metalDark', silver = 'steel', warm = 'light', cool = 'lightCool';
+  const enamel = (name, color, metalness = 0.3, roughness = 0.38) => {
+    const m = new THREE.MeshStandardMaterial({ name, color, metalness, roughness,
+      normalMap: level.mats.get('metalPainted').normalMap, normalScale: new THREE.Vector2(0.24, 0.24) });
+    // One linear-RGB lookup carries Super Shot's 2.5 m steel scan.
+    // Reuse its green channel for specular breakup. Keep tinted glass smooth.
+    if (level.enamelScan && name !== 'reflective') {
+      m.map = level.enamelScan;
+      m.customProgramCacheKey = () => 'tideway-enamel-v1';
+      m.onBeforeCompile = shader => {
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <map_fragment>', `
+            vec3 wear = texture2D(map, vMapUv * 0.8).rgb - 0.502;
+            diffuseColor.rgb *= clamp(1.0 + 1.05 * wear.r + 0.25 * wear.b, 0.65, 1.35);`)
+          .replace('#include <roughnessmap_fragment>', `
+            float roughnessFactor = clamp(roughness + wear.g * 0.86, 0.15, 0.92);`);
+      };
+    }
+    level.mats.surfaceOf.set(m, 'metal');
+    return m;
+  };
+  const navy = enamel('navy', 0x123a51), ivory = enamel('porcelain', 0xe6eef0);
+  const gold = enamel('safetyOrange', 0xfba727), coral = enamel('linkRed', 0xed266b);
+  const tint = enamel('reflective', 0x204457, 0.82, 0.09);
+  function glow(name, emissive) {
+    const m = new THREE.MeshStandardMaterial({ name, color: 0, emissive, emissiveIntensity: 3.2 });
+    m.userData.noUnify = true;
+    return m;
+  }
+  const aqua = glow('tidewave', 0x0cf6ff), pink = glow('link', 0xff1d70);
+  const slab = (x, z, w, d, h, m = 'concreteWall') => box(m, x, h / 2, z, w, h, d);
+  const pole = (x, z, bottom, height, r, m = silver) => cyl(m, V(x, bottom, z), V(x, bottom + height, z), r, 10, trim);
+  const shade = (x, z, w, d, y) => level.rainShelter(box(navy, x, y, z, w, 0.2, d, high));
+  const port = (at, w) => ({ at, w, y0: 0, y1: 3.65 });
+  const face = side => side === 1 ? 0 : Math.PI;
+  const pylons = (x, z, y, width, depth, paint) => {
+    slab(x, z, width, depth, y, navy);
+    edge(silver, x, 0.25, z, width + 0.05, 0.5, depth + 0.05);
+    edge(paint, x, y * 0.68, z, width + 0.04, 0.095, depth + 0.04);
+  };
+  function totem(x, z, i, orientX = false) {
+    const w = orientX ? 0.45 : 1.54, d = orientX ? 1.54 : 0.45;
+    slab(x, z, w, d, 2.95, dark);
+    edge(i % 2 ? pink : aqua, x, 2.95, z, w, 0.045, d);
+    edge(silver, x, 0.12, z, w + 0.06, 0.24, d + 0.06);
+    for (const s of sides) sign('ad' + (s > 0 ? i : (i + 1) % 4), x + (orientX ? s * 0.23 : 0), 1.58,
+      z + (orientX ? 0 : s * 0.23), 1.34, 2.51, orientX ? s * halfPi : face(s));
+    level.blob(x, z, w + 0.72, d + 0.72);
+  }
+  function bench(x, z, dir) {
+    slab(x, z, 3.2, 0.84, 0.52, silver);
+    box(navy, x, 0.77, z - dir * 0.37, 3.2, 0.55, 0.13);
+    for (let i = -2; i <= 2; i++) {
+      edge('wood', x + i * 0.63, 0.56, z, 0.6, 0.08, 0.7);
+      edge('wood', x + i * 0.63, 0.83, z - dir * 0.304, 0.6, 0.46, 0.045);
+    }
+    for (const s of sides) edge(silver, x + 1.56 * s, 0.65, z, 0.07, 0.29, 0.84);
+    level.blob(x, z, 4.4, 1.65);
+  }
+
+  box('asphalt', 0, -0.37, 0, 82, 0.74, 52, { uv: 4, baseGround: true, map: false });
+  edge('concreteFloor', 0, 0, 0, 57, 0.016, 26);
+  edge('planks', 0, 0, -21.5, 57, 0.015, 9);
+  // Seaward parapet and glazed windbreak. Continuous collision follows
+  // the glass, including behind the upper landing.
+  slab(0, -25.85, 82, 0.3, 1.01);
+  box('glass', 0, 4.65, -25.85, 82, 7.3, 0.06, { cast: false });
+  for (let x = -40; x <= 40; x += 2) {
+    edge(silver, x, 4.6, -25.85, 0.09, 7.49, 0.12);
+    if (x % 8 === 0) edge(aqua, x, 1.05, -25.65, 1, 0.05, 0.05);
+  }
+  for (const height of [3.7, 8.3]) edge(silver, 0, height, -25.85, 82, 0.08, 0.15);
+  edge(gold, 0, 0.013, -25.1, 82, 0.009, 0.11);
+  for (const s of sides) {
+    const neon = s > 0 ? aqua : pink;
+    // Two sets of staggered ticket gates per hall. The stagger keeps long
+    // views from the high crossing out of the eight starting positions.
+    slab(s * 40.8, 0, 0.4, 52, 6, 'facadeA');
+    const outer = s * 33;
+    level.wall(navy, outer, -26, outer, 26, 0, 5.2, 0.5,
+      [port(4, 3.8), port(17, 4), port(35, 4), port(48, 3.8)],
+      { name: 'Gate hall', trim: silver, doorFrame: ivory });
+    shade(s * 36.8, 0, 8.3, 52, 5.25);
+    for (const z of [-22, -9, 9, 22]) {
+      const back = s * 29.6, mid = Math.abs(z) === 9 ? Math.sign(z) * 8.75 : Math.sign(z) * 21.25;
+      const d = Math.abs(z) === 9 ? 10.5 : 9.5;
+      slab(back, mid, 1.12, d, 4.4, 'concreteWall');
+      edge(navy, back, 2.12, mid, 1.14, 3.2, d + 0.02);
+      edge(neon, back, 3.23, mid, 1.16, 0.075, d + 0.06);
+      edge(silver, back, 4.38, mid, 1.28, 0.17, d + 0.12);
+      sign(s === 1 ? 'D' : 'E', back - s * 0.58, 2.05, mid, 4, 1, -s * halfPi);
+      sign(z < 0 ? 'C' : 'B', outer + s * 0.27, 4.3, z, 3.7, 0.92, s * halfPi);
+      sign('ad' + ((z < 0 ? 0 : 1) + (s > 0 ? 2 : 0)), back + s * 0.58, 1.64, z, 1.33, 2.59, s * halfPi);
+      edge(neon, s * 36.8, 5.1, z, 7.4, 0.08, 0.07);
+      for (const k of sides) edge(silver, s * 36.8, 5.08, z + 1.15 * k, 7.65, 0.18, 0.12);
+      light(s * 36.5, 3.7, z, s === 1 ? 0x61eaff : 0xff759e, 15, 9);
+    }
+    for (let z = -24; z <= 24; z += 4) {
+      edge(neon, s * 40.51, 2.8, z, 0.075, 0.07, 3.9);
+      edge('corrugated', s * 40.55, 1.4, z, 0.07, 2.72, 3.9);
+      if (z % 8 === 0) {
+        edge(navy, s * 40.49, 1.35, z, 0.08, 2.46, 2.47);
+        sign('metro', s * 40.425, 1.38, z, 2.18, 2.18, -s * halfPi);
+      }
+    }
+    for (const z of [-14.9, 0, 14.9]) {
+      prop('trashCan', s * 33.85, z + 1);
+      prop('trashbag', s * 33.75, z + 0.26);
+      sign('T', s * 33.27, 2.1, z, 3.8, 0.95, s * halfPi);
+      edge(neon, s * 33.26, 0.76, z, 0.05, 0.12, 6.4);
+    }
+    // Baggage lockers divide the waiting halls into four reception bays.
+    for (const z of [-15.5, -5, 5, 15.5]) {
+      slab(s * 37.76, z, 5.6, 0.72, 2.8, navy);
+      edge(silver, s * 37.76, 2.79, z, 5.64, 0.13, 0.79);
+      for (let i = 0; i < 9; i++) {
+        const x = s * (35.29 + i * 0.61);
+        for (const y of [0.72, 2.06]) {
+          edge('metalPainted', x, y, z, 0.58, 1.27, 0.76);
+          edge(dark, x + 0.18, y, z, 0.12, 0.21, 0.79);
+          edge(neon, x + 0.18, y + 0.06, z, 0.073, 0.03, 0.8);
+        }
+      }
+    }
+    for (const z of [-23.4, -11, -7, -2, 2, 7, 11, 23.4]) {
+      const exit = Math.sign(z) * (Math.abs(z) > 15 ? 22 : 9);
+      level.spawns[s === 1 ? 1 : 0].push({ pos: V((Math.abs(z) > 15 ? 39 : 37) * s, 0, z), yaw: Math.atan2(s * 4, z - exit) });
+    }
+    for (const z of [-11, 11]) totem(s * 24, z, s > 0 ? 3 : 1, true);
+    for (const z of [-6, 6]) prop('car', s * 25.6, z, halfPi);
+  }
+  // Great hall. The sawtooth vault opens towards the sea. Rib pairs carry
+  // the suspended boards, leaving the arrivals floor and its exits clear.
+  const hall = new THREE.Box3(V(-20, -1, -10), V(20, 7.65, 10));
+  hall.userData = { chunk: 'I0', fill: [0.118, 0.143, 0.17] };
+  level.indoorVolumes.push(hall);
+  edge('tiles', 0, 0.002, 0, 40, 0.018, 20);
+  const walls = { trim: dark, doorFrame: silver, name: 'Arrivals' };
+  for (const s of sides) {
+    level.wall(navy, s * 20, -10, s * 20, 10, 0, 6, 0.38,
+      [port(3.25, 3.7), port(10, 5.8), port(16.75, 3.7)], walls);
+    level.wall(ivory, -20, s * 10, 20, s * 10, 0, 5, 0.4, [
+      port(6, 4.8), port(20, 5.9), port(34, 4.8),
+      ...[12.75, 27.25].map(at => ({ at, w: 5, y0: 0.96, y1: 3.56 })),
+    ], { ...walls, glass: 'none' });
+    for (const t of sides) {
+      const y = s === 1 ? 'D' : 'E';
+      sign(y, s * 20 + t * 0.204, 4.65, 0, 5.36, 1.34, t * halfPi);
+      sign(t * s === 1 ? 'T' : s > 0 ? 'B' : 'C', 0, 4.36, s * 10 + t * 0.212, 4.45, 1.08, face(t));
+      if (t === 1) edge(s === 1 ? aqua : pink, s * 19.9, 5.6, 0, 0.64, 0.08, 20);
+    }
+    for (const x of [-18, -11, -4, 4, 11, 18]) {
+      edge(navy, x, 2.5, s * 10, 0.54, 5.1, 0.55);
+      edge(s > 0 ? pink : aqua, x, 2.4, s * 10, 0.57, 3.68, 0.13);
+    }
+    edge(navy, 0, 5.06, s * 10, 41, 0.44, 1.04);
+    edge(s > 0 ? pink : aqua, 0, 4.85, s * 10, 41, 0.064, 1.08);
+    for (const x of [-14, 14]) for (const t of sides) {
+      sign(t === s ? 'A' : s > 0 ? 'B' : 'C', x, 4.24, s * 10 + t * 0.212, 3.6, 0.9, face(t));
+    }
+    const roof = level.beam(navy, V(0, 7.75, 0), V(0, 5.35, s * 10.75), 41, 0.18);
+    level.rainShelter(roof);
+    for (let i = 0; i < 10; i++) edge(i % 3 === 0 ? cool : silver, 0, 7.45 - i * 0.223, s * (0.4 + i), 40, 0.08, 0.07);
+    for (let x = -20; x <= 20; x += 4) {
+      beam(ivory, V(x, 7.34, 0), V(x, 5.05, s * 10.32), 0.22, 0.47);
+      beam(silver, V(x, 6.03, 0), V(x, 5.04, s * 10), 0.12, 0.18);
+      for (let i = 0; i < 5; i++) beam(silver, V(x, 6 - i * 0.19, s * (i * 2)), V(x, 6.9 - i * 0.42, s * (i * 2 + 1)), 0.065, 0.065);
+    }
+    // Two separated check-in islands interrupt the end-to-end view.
+    const u = s * 6.3, v = -s * 2.25;
+    pylons(u, v, 6.2, 1.4, 2.56, aqua);
+    for (const side of sides) sign(s > 0 ? 'ad2' : 'ad3', u + 0.715 * side, 1.93, v, 1.68, 3.08, side * halfPi);
+    for (const dx of [1.6, 2.88]) {
+      const x = u + dx * s;
+      slab(x, v, 1.25, 1.3, 1.1, ivory);
+      edge(dark, x, 1.12, v, 1.26, 0.08, 1.36);
+      pole(x, v, 1.12, 0.24, 0.06);
+      edge(dark, x, 1.47, v, 0.57, 0.35, 0.08);
+      sign('06', x, 1.47, v + 0.046 * s, 0.53, 0.15, face(s));
+    }
+    totem(s * 10.2, -0.38 * s, s > 0 ? 2 : 0, true);
+    edge(aqua, u + 2.2 * s, 0.86, v, 2.63, 0.06, 1.34);
+    // An independent ticket booth and coffee stand. Counters are open
+    // on both flanks. A low sill behind the kiosk leads straight to the pier.
+    const x = -s * 7.3, z = 6.32 * s, accent = s > 0 ? pink : aqua;
+    slab(x, z, 5.36, 2.1, 1.12, 'wood');
+    edge(dark, x, 1.12, z, 5.45, 0.12, 2.26);
+    edge(accent, x, 0.92, z, 5.4, 0.048, 2.12);
+    for (const t of sides) {
+      box(navy, x + 2.49 * t, 2.16, z, 0.35, 2.1, 2.07);
+      edge(silver, x + 1.87 * t, 1.34, z, 0.67, 0.34, 0.73);
+      if (s > 0) {
+        const cupX = x + t * 0.91, cupZ = z - s * 0.65;
+        for (let i = 0; i < 3; i++) {
+          const a = cupX + i * 0.185, b = cupZ + (i % 2) * 0.14, h = 0.148 + 0.03 * i;
+          cyl(ivory, V(a, 1.18, b), V(a, 1.18 + h, b), 0.054, 12, { ...trim, r2: 0.072 });
+          pole(a, b, 1.215, 0.084, 0.068, i % 2 ? navy : coral);
+          pole(a, b, 1.18 + h, 0.019, 0.077, ivory);
+          pole(a, b, 1.199 + h, 0.014, 0.067, silver);
+        }
+      } else {
+        edge(dark, x + t, 1.37, z - s * 0.56, 0.65, 0.38, 0.31);
+        sign('06', x + t, 1.44, z - s * 0.72, 0.57, 0.15, face(-s));
+      }
+      sign(s > 0 ? 'M' : 'i', x, 3.62, z + t * 1.23, 3.56, 0.86, face(t));
+    }
+    box(dark, x, 3.62, z, 5.8, 0.92, 2.44, high);
+    edge(accent, x, 3.14, z, 5.84, 0.065, 2.48);
+    box(navy, x, 2.26, z + s * 0.82, 3.8, 2.14, 0.16);
+    sign(s > 0 ? 'menu' : 'metro', x - 0.94, 2.16, z + s * 0.73, 1.65, 1.65, face(-s));
+    sign(s > 0 ? 'ad0' : 'ad2', x + 0.94, 2.16, z + s * 0.73, 0.85, 1.65, face(-s));
+    light(x, 2.74, z - 1.24 * s, s > 0 ? 0xff698f : 0x48ffff, 14, 6);
+    totem(14.2 * s, 2.1 * s, s > 0 ? 2 : 1, true);
+    bench(14 * s, 4 * s, s);
+    prop('wetSign', s * 17.45, s * 3.92);
+    for (const d of [-1, 1]) {
+      edge(gold, s * 14, 0.016, 6.5 * d, 0.1, 0.008, 7.1);
+      edge(gold, s * 14.3, 0.016, 6.5 * d, 0.045, 0.008, 7.1);
+      sign(s === 1 ? 'D' : 'E', s * 19.78, 4.42, 6.5 * d, 3.8, 0.94, -s * halfPi);
+    }
+    bench(s * 1.8, s * 4.85, -s);
+    edge(aqua, 0, 0.015, s * 3.42, 39, 0.005, 0.034);
+    edge(ivory, 0, 0.015, s * 3.33, 39, 0.005, 0.076);
+    light(s * 12, 4.06, 0, 0x9be6ff, 46, 13);
+  }
+  box(dark, 0, 4.93, 0, 0.54, 2.71, 5.46, high);
+  for (const s of sides) {
+    sign('board', 0.285 * s, 4.93, 0, 5.2, 2.51, halfPi * s);
+    pole(0, 2 * s, 6, 1.3, 0.085);
+    edge(aqua, 0, 4.93, 2.73 * s, 0.28, 2.62, 0.06);
+    edge(aqua, 0, 4.93 + 1.35 * s, 0, 0.58, 0.04, 5.52);
+  }
+  light(0, 3.38, 0, 0xffdb98, 44, 11);
+
+  // Accessible gantry. Two independently navigable paths below the deck,
+  // one against the sea wall and one on the terminal side.
+  level.rainShelter(box(silver, 0, 2.86, -20, 20, 0.28, 5.5));
+  for (const s of sides) {
+    level.stairs('metalPainted', 18 * s, -20, -halfPi * s, 4.2, 3, 8, 0, { rail: true, name: 'Promenade' });
+    for (const z of [-21.8, -18.2]) {
+      pylons(s * 8.9, z, 2.76, 0.5, 0.5, aqua);
+      pylons(s * 3.48, z, 2.76, 0.5, 0.5, aqua);
+      if (s === 1) edge(gold, 0, 2.99, z, 19.7, 0.06, 0.16);
+    }
+    const z = -20 + 2.68 * s;
+    edge(navy, 0, 2.74, z, 20, 0.5, 0.17);
+    edge(aqua, 0, 2.68, z + 0.097 * s, 20.05, 0.057, 0.035);
+    for (const x of [-6, 6]) {
+      box(navy, x, 3.52, z, 6.9, 1.06, 0.18);
+      edge(gold, x, 4.06, z, 6.91, 0.06, 0.2);
+      sign('06', x, 3.52, z + s * 0.107, 3.4, 0.85, face(s));
+    }
+    totem(s * 12.1, -15.85, s > 0 ? 2 : 0, true);
+    bench(s * 5, -12.12, -1);
+    totem(s * 5, -14.3, s === 1 ? 3 : 1, true);
+    pylons(s * 2, -20 - s, 2.71, 1.14, 1.4, aqua);
+    light(s * 5.6, 2.4, -20, 0x72ddff, 17, 7);
+    for (const x of [s * 7, s * 16, s * 23]) {
+      const z = -24.8;
+      pole(x, z, 0, 1.1, 0.27, gold);
+      pole(x, z, 1.09, 0.1, 0.34, dark);
+      slab(x, z, 0.43, 0.43, 1.1, gold);
+      edge(silver, x, 0.75, z, 0.55, 0.09, 0.55);
+    }
+    for (const z of [-23.8, -15.5]) {
+      slab(s * 21, z, 1.4, 2.8, 1.24, navy);
+      edge(gold, s * 21, 1.1, z, 1.42, 0.13, 2.82);
+      prop('jerrycan', s * 21.14, z, 0.1, { y: 1.24, mount: true });
+    }
+  }
+  // Central lift housing on the upper deck deflects the end-to-end view.
+  box(navy, 0, 4.25, -20, 2.5, 2.54, 1.32);
+  edge(aqua, 0, 5.5, -20, 2.6, 0.12, 1.4);
+  for (const s of sides) sign('C', 0, 4.5, -20 + 0.68 * s, 2.42, 0.67, face(s));
+
+  // Exposed utilities, bay numbers and cast-in safety lights make the
+  // alternative route underneath the crossing legible in deep shadow.
+  for (let i = -4; i <= 4; i++) {
+    edge(silver, i * 2.25, 2.66, -20, 0.12, 0.17, 5.4);
+    if (!(i % 2)) {
+      edge(dark, i * 2.25, 2.54, -20, 0.54, 0.11, 1.79);
+      edge(cool, i * 2.25, 2.46, -20, 0.38, 0.055, 1.54);
+    }
+  }
+  for (const s of sides) {
+    const z = -20 - s, x = 2 * s;
+    for (const t of sides) {
+      const px = x + t * 0.584;
+      edge(silver, px, 1.09, z, 0.06, 1.1, 0.93);
+      edge(dark, px + t * 0.04, 1.09, z, 0.026, 1, 0.83);
+      for (let j = 0; j < 6; j++) edge(silver, px + t * 0.061, 0.69 + j * 0.075, z, 0.03, 0.034, 0.69);
+      sign('1', px + t * 0.06, 1.4, z, 0.73, 0.18, t * halfPi);
+      edge(gold, x, 1.17, z + t * 0.71, 0.14, 1.26, 0.04);
+      edge(silver, s * 1.27, 4.26, -20 + 0.59 * t, 0.084, 2.4, 0.08);
+      edge(silver, s * 0.74, 4.29, -20 + t * 0.681, 0.076, 2.4, 0.057);
+    }
+    sign('metro', s * 1.272, 4.55, -20, 1.03, 1.03, s * halfPi);
+    for (let j = 0; j < 5; j++) edge(silver, s * 1.26, 3.36 + j * 0.102, -20, 0.055, 0.058, 1.02);
+    for (const height of [2.53, 2.4]) cyl(height > 2.5 ? gold : silver,
+      V(-9.85, height, -20 + s * 1.46), V(9.85, height, -20 + s * 1.46), 0.048, 8, trim);
+    for (const t of sides) {
+      for (let i = 0; i < 15; i++) {
+        const bx = (18 - i * 8 / 15) * s, top = 0.2 * (i + 1);
+        edge(i % 3 ? gold : aqua, bx, top - 0.035, -20 + t * 1.52, 0.034, 0.05, 0.95);
+        edge(silver, bx - 0.02 * s, top + 0.006, -20 + t * 1.05, 0.09, 0.012, 2.1);
+      }
+      edge(silver, 6 * s, 3.13, -20 + t * 2.68, 6.88, 0.05, 0.215);
+      edge(aqua, 6 * s, 3.96, -20 + t * 2.68, 6.86, 0.046, 0.197);
+      for (let j = -3; j <= 3; j++) edge(silver, 6 * s + j, 3.52, -20 + t * 2.68, 0.059, 1.03, 0.194);
+      sign('06', 6 * s, 3.52, -20 + t * 2.57, 2.82, 0.67, face(-t));
+    }
+    light(s * 2.5, 2.12, -20 + s, 0x9fe5ff, 21, 6);
+    light(s * 15, 3.93, -20, 0xa3e9ff, 28, 9);
+  }
+
+  // Streetcar exchange. A pair of stopped trams split the platform into
+  // shorter crossings. Gantries span the tracks and support the overhead line.
+  slab(0, 25.82, 82, 0.36, 6.35, 'concreteWall');
+  edge(navy, 0, 1.52, 25.6, 82, 1.17, 0.1);
+  edge(pink, 0, 2.14, 25.6, 82, 0.07, 0.1);
+  for (let x = -36; x <= 36; x += 6) {
+    sign(x % 12 === 0 ? '03' : 'B', x, 1.55, 25.53, 3.68, 0.92, Math.PI);
+    edge(navy, x, 4.12, 25.6, 4.18, 0.39, 0.55);
+    edge(cool, x, 3.88, 25.47, 3.81, 0.09, 0.33);
+  }
+  for (const s of sides) {
+    if (s === -1) for (const z of [20.78, 22.22]) edge(silver, 0, 0.001, z, 58, 0.024, 0.1);
+    if (s === -1) for (let x = -26; x <= 26; x += 2) edge(gold, x, 0.002, 19.67, 1.34, 0.012, 0.13);
+    const x = s * 12.6, z = 21.5;
+    slab(x, z, 15.4, 2.8, 3.33, navy);
+    edge(coral, x, 0.77, z, 15.44, 0.91, 2.89);
+    edge(ivory, x, 3, z, 15.42, 0.64, 2.92);
+    edge(pink, x, 2.72, z, 15.46, 0.068, 2.97);
+    edge(dark, x, 3.52, z, 12.2, 0.45, 2.16);
+    for (const k of sides) {
+      const end = x + k * 7.74;
+      edge(tint, end, 1.96, z, 0.1, 1.42, 2.47);
+      sign('03', end + k * 0.065, 2.96, z, 2.18, 0.52, k * halfPi);
+      for (const t of sides) {
+        edge(warm, end, 0.86, z + t * 0.91, 0.12, 0.18, 0.39);
+        const d = z + t * 1.48;
+        sign('03', x, 0.78, d + t * 0.01, 2.1, 0.54, face(t));
+        for (let i = 0; i < 5; i++) {
+          const u = x + k * (0.77 + 1.52 * i);
+          if (i === 2) edge(dark, u, 1.47, d, 1.4, 2.41, 0.11);
+          edge(tint, u, 1.95, d, 1.32, 1.2, 0.12);
+          edge(silver, u, 1.36, d, 1.32, 0.05, 0.14);
+          if (i === 2) edge(gold, u, 1.5, d, 0.083, 2.34, 0.16);
+        }
+        beam(dark, V(x, 3.7, z + 0.3 * t), V(x + k * 1.38, 4.7, z + 0.3 * t), 0.068, 0.068);
+        beam(dark, V(x + k * 1.38, 4.7, z + 0.3 * t), V(x, 5.7, z + 0.3 * t), 0.068, 0.068);
+      }
+    }
+    for (const u of [s * 23, s * 4]) {
+      pylons(u, 24.9, 6.12, 0.33, 0.31, pink);
+      edge(silver, u, 5.91, 22.1, 0.19, 0.24, 6.12);
+      beam(silver, V(u, 4.1, 24.9), V(u, 5.8, 20.2), 0.1, 0.1);
+    }
+    edge(dark, 0, 5.71, z + s * 0.3, 58, 0.023, 0.023);
+    totem(s * 13, 18.28, s > 0 ? 0 : 2, true);
+    totem(s * 9.55, 15.5, s > 0 ? 1 : 0, true);
+    bench(s * 7.58, 14.7, 1);
+    prop('barrier', s * 17.3, 16.05, halfPi);
+    prop('trashCan', s * 5.2, 14.64);
+    prop('trashbag', s * 5.8, 14.56);
+    light(s * 10, 3.1, 18.8, 0xff2976, 32, 8);
+    for (const dx of [-3, 3]) pylons(dx, 15.1 + s * 1.46, 3.5, 0.16, 0.18, pink);
+    box('glass', 2.1 * s, 1.57, 15.1, 0.07, 3.13, 2.55, { cast: false });
+    edge(silver, s * 2.1, 1.18, 15.1, 0.09, 0.09, 2.58);
+    edge(pink, 0, 3.45, 15.1 + 1.76 * s, 6.85, 0.08, 0.05);
+    sign('B', 0, 2.91, 15.1 + 1.49 * s, 2.67, 0.68, face(s));
+  }
+  shade(0, 15.1, 6.88, 3.52, 3.55);
+  box(navy, 0, 2.92, 15.1, 2.78, 0.89, 2.94, high);
+  bench(0, 15.24, 1);
+  light(0, 2.36, 15.1, 0xff6b9b, 19, 6);
+  for (const s of sides) {
+    for (const z of [-22, -9, 0, 9, 22]) {
+      level.spawns.ffa.push({ pos: V(39 * s, 0, z), yaw: s * halfPi });
+    }
+    for (const [x,z,y] of [[24,0],[23,18],[23,-18],[0,-14],[7,-20,3],[8,-20],[13,0],[0,18],[0,0]]) {
+      level.patrolPoints.push(V(s * x, y || 0, z));
+    }
+  }
+  for (const [x, z] of [[-6, -17], [27, 22], [17, 6], [-27, 22], [-3, 18], [-14, -24]]) {
+    level.spawns.ffa.push({ pos: V(x, 0, z), yaw: Math.atan2(x, z) });
+  }
+  // Sea and city silhouettes use the same finishes as the playable pier.
+  // Keep scenery beyond the glass free of collision and shadow submissions.
+  const sea = enamel('harbour', 0x17445e, 0.6, 0.26);
+  sea.normalMap = level.mats.get('ground').normalMap;
+  sea.normalScale.set(0.3, 0.12);
+  box(sea, 0, -1.3, -99, 290, 0.6, 146, { ...trim, uv: 6 });
+  const hull = (finish, x, z, bottom, top, width, depth, scale) => {
+    const g = new THREE.CylinderGeometry(1, scale, top - bottom, 24);
+    g.scale(width / 2, 1, depth / 2).translate(x, (top + bottom) / 2, z);
+    level.mesh(finish, g, trim);
+  };
+  hull(coral, 0, -39, -1.6, 0.16, 49, 11.9, 0.92);
+  hull(navy, 0, -39, 0.16, 2.76, 51, 12.6, 0.96);
+  hull(gold, 0, -39, 2.76, 2.92, 51, 12.6, 1);
+  for (let i = -9; i <= 9; i++) {
+    const x = i * 2.2, z = -39 + 6.37 * Math.sqrt(1 - (x / 25.5) ** 2);
+    cyl(dark, V(x, 2.09, z - 0.8), V(x, 2.09, z), 0.26, 12, trim);
+    cyl(warm, V(x, 2.09, z), V(x, 2.09, z + 0.02), 0.17, 12, trim);
+  }
+  for (const [x, y, w, d] of [[0, 2.9, 36, 8.5], [2, 5.76, 28, 7.55], [8, 8.63, 9, 8]]) {
+    edge(ivory, x, y + 1.4, -39, w, 2.88, d);
+    edge(navy, x, y + 2.14, -39, w + 0.04, 1.18, d + 0.08);
+    edge(ivory, x, y + 2.8, -39, w + 1.4, 0.22, d + 0.86);
+    edge(aqua, x, y + 2.64, -39, w + 1.3, 0.12, d + 0.84);
+    const count = Math.floor(w / 1.45);
+    for (let i = 0; i < count; i++) {
+      const u = x + (i + 0.5 - count / 2) * 1.45, z = -39 + d / 2;
+      edge(i % 4 === 1 ? tint : warm, u, y + 2.07, z, 1.21, 0.78, 0.14);
+      edge(ivory, u, y + 2.07, z + 0.11, 0.045, 0.8, 0.05);
+      pole(u, z + 0.26, y + 2.9, 0.89, 0.034);
+    }
+    for (const t of sides) {
+      for (const height of [3.28, 3.78]) edge(silver, x, y + height, -39 + t * (d / 2 + 0.26), w, 0.048, 0.048);
+      edge(tint, x + t * w / 2, y + 2.07, -39, 0.17, 0.79, d - 0.8);
+      for (let i = -2; i <= 2; i++) edge(ivory, x + t * w / 2, y + 2.07, -39 + i * 1.2, 0.21, 0.81, 0.14);
+    }
+  }
+  for (const x of [-9, -5.2]) {
+    hull(coral, x, -39, 8.6, 12, 3.35, 3.7, 1);
+    hull(dark, x, -39, 12, 12.94, 3.5, 3.8, 1);
+    hull(ivory, x, -39, 11.15, 11.6, 3.4, 3.76, 1);
+  }
+  sign('T', 0, 3.7, -34.72, 5.2, 1.25);
+  for (const x of [-23, 22]) {
+    const shore = V(Math.sign(x) * 27, 0.4, -26.4);
+    cyl('wood', V(x, 2.87, -36.8), shore, 0.094, 8, trim);
+    pole(shore.x, shore.z, -1, 1.61, 0.39, gold);
+  }
+  pole(7, -39, 18.4, 0.24, 0.15, pink);
+  pole(7, -39, 11.5, 6.96, 0.132, ivory);
+  for (let i = 0; i < 3; i++) {
+    edge(ivory, 7, 13 + i * 1.54, -39, 4.4 - i, 0.11, 0.13);
+
+  }
+  level.wire(V(-11, 8.65, -39), V(7, 16, -39), 1.44, 0.035);
+  for (const s of sides) {
+    for (let i = 0; i < 6; i++) {
+      const x = s * (34 + 9 * i), z = -51 - 8 * (i % 3);
+      pole(x, z, -1, 10, 0.66, navy);
+      const a = V(x, 8, z), b = V(x + 5 * s, 21, z + 3), c = V(x + 13 * s, 9, z + 8);
+      beam(gold, a, b, 0.66, 0.66, trim);
+      beam(dark, a, c, 0.45, 0.45, trim);
+      beam(gold, b, c, 0.38, 0.38, trim);
+      pole(b.x, b.z, 21, 0.28, 0.16, pink);
+      cyl(dark, c, c.clone().setY(2), 0.048, 6, trim);
+      for (let j = 0; j < 4; j++) edge(navy, x + s * j * 2, 0.1, z, 2, 2.2, 9);
+    }
+  }
+  for (let i = -10; i <= 10; i++) {
+    const h = 11 + ((30 + i) * 17 % 23), x = i * 10, z = 36 + ((21 + i) * 7 % 11);
+    const facade = i % 3 ? 'facadeA' : 'facadeB';
+    box(facade, x, h / 2, z, 10, h, 15, { ...trim, uv: 8 });
+    edge(navy, x, h, z, 10.5, 0.6, 15.5);
+    for (let j = 7; j < h; j += 4) {
+      edge(tint, x, j, z - 7.63, 9.8, 1.8, 0.31);
+      for (const t of sides) edge((j + i * t) % 3 ? ivory : warm, x + 3.1 * t, j, z - 7.8, 1.21, 1.15, 0.17);
+    }
+    for (const s of sides) {
+      box(facade, s * 52, h * 0.26, x, 14, h * 0.56, 10.2, { ...trim, uv: 7 });
+      edge((s * i) % 3 ? aqua : pink, s * 44.92, h * 0.36, x, 0.21, 0.12, 10);
+      box(facade, x, h / 2, -95 + s * 6, 10, h, 13.8, { ...trim, uv: 8 });
+    }
+  }
+}
