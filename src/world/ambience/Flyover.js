@@ -225,7 +225,18 @@ export class Flyover {
     }
   }
 
+  stop(immediate = false) {
+    this.active?.voice?.stop(immediate);
+    this.heli.group.visible = false;
+    for (const j of this.jets) j.group.visible = false;
+    this.active = null;
+  }
+
   update(dt, ctx) {
+    if (this.amb.game?.mode?.key === 'explore') {
+      if (this.active) this.stop(true);
+      return;
+    }
     this.time += dt;
     if (!this.active) {
       if ((this.nextHeli -= dt) <= 0) { this.start('heli'); this.nextHeli = rand(110, 170); }
@@ -268,11 +279,6 @@ export class Flyover {
         j.burner.material.opacity = 0.75 + 0.25 * Math.random();
       });
     }
-    if (A.u >= 1) {
-      A.voice?.stop();
-      this.heli.group.visible = false;
-      for (const j of this.jets) j.group.visible = false;
-      this.active = null;
-    }
+    if (A.u >= 1) this.stop();
   }
 }

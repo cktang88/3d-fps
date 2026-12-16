@@ -12,6 +12,8 @@ export class AmbAudio {
   constructor(audio) {
     this.audio = audio;
     this.ready = false;
+    this._battleSources = new Set();
+    this._battleEnded = event => this._battleSources.delete(event.currentTarget);
   }
 
   _init() {
@@ -80,6 +82,19 @@ export class AmbAudio {
     return g;
   }
 
+  // A burst can already be scheduled several seconds ahead when the
+  // player leaves the menu. Keep thunder and the environmental loops live.
+  _battleSource(source) {
+    this._battleSources.add(source);
+    source.onended = this._battleEnded;
+    return source;
+  }
+
+  cancelBattle() {
+    for (const source of this._battleSources) source.stop();
+    this._battleSources.clear();
+  }
+
   /** Distant explosion / artillery: arrives dist/343 s later, low-passed by distance. size ~ 0.5..2 */
   boom(pos, size = 1) {
     if (!this._init()) return;
@@ -92,19 +107,20 @@ export class AmbAudio {
     const out = this._chain(t, pan, vol, 0.55);
     const dur = 2.2 + size * 1.4;
     // Body: brown-noise rumble with a soft attack (distance smears the transient).
-    const n = this._src(this.brown, t, dur + 0.2);
+    const n = this._battleSource(this._src(this.brown, t, dur + 0.2));
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.03 + dist / 6000);
     g.gain.exponentialRampToValueAtTime(vol * 0.25, t + 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     n.connect(lp).connect(g).connect(out);
     out.gain.value = 1;
     // Sub thump.
-    const o = ctx.createOscillator(); o.frequency.setValueAtTime(58 * (1.2 - size * 0.15), t); o.frequency.exponentialRampToValueAtTime(28, t + 0.7);
+    const o = this._battleSource(ctx.createOscillator());
+    o.frequency.setValueAtTime(58 * (1.2 - size * 0.15), t); o.frequency.exponentialRampToValueAtTime(28, t + 0.7);
     const og = ctx.createGain(); og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(vol * 0.9, t + 0.02); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
     o.connect(og).connect(out); o.start(t); o.stop(t + 1);
     // Rolling echoes off the terrain.
     for (let k = 1; k <= 2; k++) {
-      const e = this._src(this.brown, t + 0.35 * k + Math.random() * 0.3, 1.6);
+      const e = this._battleSource(this._src(this.brown, t + 0.35 * k + Math.random() * 0.3, 1.6));
       const eg = ctx.createGain(); const te = t + 0.35 * k;
       eg.gain.setValueAtTime(0.0001, te); eg.gain.exponentialRampToValueAtTime(vol * 0.3 / k, te + 0.12); eg.gain.exponentialRampToValueAtTime(0.0001, te + 1.5);
       const elp = ctx.createBiquadFilter(); elp.type = 'lowpass'; elp.frequency.value = 220;
@@ -125,7 +141,7 @@ export class AmbAudio {
     let t = t0;
     for (let i = 0; i < shots; i++) {
       t += (1 / rate) * (0.7 + Math.random() * 0.6);
-      const s = this._src(this.noise, t, 0.09);
+      const s = this._battleSource(this._src(this.noise, t, 0.09));
       const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * (0.6 + Math.random() * 0.5), t + 0.004);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
       s.connect(g).connect(lp);
@@ -257,10 +273,10 @@ export class AmbAudio {
       air.frequency.setTargetAtTime(THREE.MathUtils.clamp(14000 - dist * 22, 500, 12000), ct, 0.1);
       pan.pan.setTargetAtTime(p, ct, 0.08);
     };
-    v.stop = () => {
+    v.stop = (immediate = false) => {
       const ct = self.ctx.currentTime;
       // On a frozen clock a fade would start only after the flight is gone.
-      const fade = self.audio.running;
+      const fade = !immediate && self.audio.running;
       if (fade) gain.gain.setTargetAtTime(0, ct, 0.4);
       for (const s of nodes) s.stop(fade ? ct + 2 : ct);
     };

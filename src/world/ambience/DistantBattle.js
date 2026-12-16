@@ -264,8 +264,22 @@ export class DistantBattle {
     if (warm) this.smoke.update(dt, ctx.wind, null, null, null);
   }
 
-  update(dt, ctx) {
-    this.time += dt;
+  clearEvents() {
+    this.queue.length = 0; // Includes pressure waves that shake the camera.
+    for (const particles of [this.flashes, this.tracers, this.fireballs, this.blasts]) particles.count = 0;
+    for (const flare of this.flares) {
+      flare.g.visible = false;
+      this._freeFlares.push(flare);
+    }
+    this.flares.length = 0;
+    for (let i = 0; i < SLOTS; i++) {
+      if (this.slots[i].persist) continue;
+      this.slots[i].used = false;
+      this.glowA[i].w = 0;
+    }
+  }
+
+  _events(dt) {
     const t = this.time;
     for (let i = this.queue.length - 1; i >= 0; i--) if (this.queue[i].t <= t) { const q = this.queue[i]; this.queue.splice(i, 1); q.fn(); }
 
@@ -275,6 +289,18 @@ export class DistantBattle {
     if ((this.next.flare -= dt) <= 0) { if (this._freeFlares.length) this.launchFlare(); this.next.flare = rand(14, 32); }
     if ((this.next.big -= dt) <= 0) { this.bigExplosion(); this.next.big = rand(45, 95); }
     if ((this.next.crackle -= dt) <= 0) { this.amb.audio.crackle(this._at(this._frontAz(), rand(250, 450), 0), (rand(3, 14)) | 0, rand(6, 12)); this.next.crackle = rand(0.8, 3.5); }
+  }
+
+  update(dt, ctx) {
+    this.time += dt;
+    const t = this.time;
+    const exploring = this.game.mode?.key === 'explore';
+    if (exploring && !this.exploring) {
+      this.clearEvents();
+      this.amb.audio.cancelBattle();
+    }
+    this.exploring = exploring;
+    if (!exploring) this._events(dt);
 
     // Glow slots: transient decay; persistent fire glows flicker.
     for (let i = 0; i < SLOTS; i++) {
