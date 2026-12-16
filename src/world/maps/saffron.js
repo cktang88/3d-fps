@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { Materials } from '../Materials.js';
 import { DetailLayer } from '../DetailLayer.js';
-import { bellTower, carvedArch, counter, fanlight, fountain, fronds, produce, shrub } from './SaffronDetail.js';
+import { bellTower, carvedArch, counter, fanlight, fountain, fronds, produce, shrub, town, vine, lanternCage, water } from './SaffronDetail.js';
 
 // A hillside market town. North is the raised cistern walk, south the covered silk souk.
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -99,12 +100,36 @@ function textiles(level) {
   };
 }
 
+// A fine, gently mottled cuticle for plant surfaces. Reserve the sharp
+// mineral flecks of the plaster scan for the architecture.
+function cuticle() {
+  const texels = new Uint8Array(128 * 128 * 4);
+  let seed = 73913;
+  for(let i=0;i<128;i++) for(let j=0;j<128;j++) {
+    seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+    const u=2*PI*i/128,v=2*PI*j/128, k=(j*128+i)*4;
+    const wax=208+4*Math.cos(u*3+Math.sin(v)*2)+6*Math.sin(v*2+u);
+    const spot=(seed>>>24)/255;
+    const tone=wax+11*(spot-0.5)-(spot>0.973 ? 23 : 0);
+    texels[k]=tone; texels[k+1]=tone; texels[k+2]=tone; texels[k+3]=255;
+  }
+  const texture=new THREE.DataTexture(texels,128,128);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+  texture.generateMipmaps=true;
+  texture.minFilter=THREE.LinearMipmapLinearFilter;
+  texture.magFilter=THREE.LinearFilter;
+  texture.needsUpdate=true;
+  return texture;
+}
+
 export function build(level) {
   const box = level.box.bind(level), cyl = level.cyl.bind(level), beam = level.beam.bind(level);
   const fabric = textiles(level);
   const ornaments = new DetailLayer(level);
+  const peel = cuticle();
   for (const [name, parent, color] of [
-    ['ochre', 'plaster', 0xf9ac45], ['rose', 'plaster', 0xe28060], ['limestone', 'concrete', 0xffecb4],
+    ['ochre', 'wornPlaster', 0xffc77f], ['rose', 'wornPlaster', 0xf39d7b], ['limestone', 'concrete', 0xffecb4],
     ['azure', 'wood', 0x268691], ['terracotta', 'plaster', 0xc35734], ['celadon', 'tiles', 0x22a6ab],
     ['olive', 'plaster', 0x628535], ['orange', 'plasterWhite', 0xff9400],
   ]) {
@@ -112,11 +137,16 @@ export function build(level) {
     m.name = name;
     delete m.userData.unify;
     m.color.setHex(color);
-    // Soft rind and leaves retain a little surface relief in the near field.
-    if (name === 'olive' || name === 'orange') m.normalScale?.multiplyScalar(0.27);
     level.mats.mats[name] = m;
     level.mats.surfaceOf.set(m, level.mats.surface(level.mats.get(parent)));
-    level.mats.applyUnify(m, { grime: 0.25, wet: 0.16, sat: 1, contact: 0.7, streaks: 0.25 });
+    const wall = name === 'ochre' || name === 'rose';
+    level.mats.applyUnify(m, { grime: wall?0.91:0.25, wet: wall?0.5:0.16, sat: 1, contact: wall?1:0.7, streaks: wall?1:0.25 });
+    // Apply the softer rind after applyUnify has normalized the shared scan.
+    if (name==='olive' || name==='orange' || name==='terracotta') {
+      if(name!=='terracotta') m.map=peel;
+      m.normalScale?.set(0.044,0.044);
+      m.roughness=0.71;
+    }
   }
   const deco = (m, x, y, z, w, h, d) => box(m, x, y, z, w, h, d, trim);
   const ball = (m, x, y, z, a, b, c, seed = 1) => level.mesh(m, new THREE.IcosahedronGeometry(1, seed)
@@ -143,6 +173,25 @@ export function build(level) {
     for (let j = -3; j <= 3; j++) part(paint, 0, j * 0.24, 0.196, 1.15, 0.07, 0.05);
     part('limestone', 0, 1.06, 0.15, 1.67, 0.13, 0.33, true);
     part('terracotta', 0, -1.02, 0.13, 1.62, 0.14, 0.35, true);
+    // Break up the identical shutters with angled slats, a weathered
+    // keeper and a cast iron balcony box anchored to the lower rail.
+    const side=(n%2===0)?1:-1;
+    if(Math.abs(x)<36 && Math.abs(z)<30) {
+      const edge=(u,t,a,b,h,depth,material,kind='metal',tilt=0)=>
+        ornaments.box(x+cos*u+sin*a,y+t,z+cos*a-sin*u,b,h,depth,material,kind,0,yaw,tilt);
+      for (const v of [-0.67,0.67]) edge(0,v,0.222,1.13,0.069,0.046,0x573825);
+      edge(0.076*side,-0.09,0.247,0.193,0.111,0.061,0xb78343);
+      if (y<3.5 || n%3===1) {
+        for(let j=-2;j<=2;j++) edge(0,j*0.238+0.086,0.216,1.079,0.125,0.038,
+          n%3===1?0x74503b:n%2?0x547374:0x3f7468,'wood',-0.46);
+      }
+      if(!balcony && y>3.6 && n%3!==1 && Math.abs(x)>4) {
+        edge(0,-0.93,0.446,1.32,0.312,0.32,0xa85131,'stone');
+        edge(0,-0.78,0.446,1.36,0.05,0.36,0xbd7241,'stone');
+        for(const v of [-0.43,0.43]) edge(v,-1.13,0.374,0.071,0.087,0.46,0x513a31);
+        vine(ornaments,x+sin*0.61,y-0.68,z+cos*0.61,yaw,1.21,0.79,x-z);
+      }
+    }
     if (!balcony) return;
     part('limestone', 0, -1.23, 0.58, 2.46, 0.23, 1.17, true);
     for (const side of sides) {
@@ -151,6 +200,9 @@ export function build(level) {
     }
     for (let k = -5; k <= 5; k++) part('metalDark', k * 0.22, -0.66, 1.1, 0.052, 0.96, 0.052);
     part('woodDark', 0, -0.18, 1.1, 2.36, 0.095, 0.105);
+    if (Math.abs(x)<36 && Math.abs(z)<30) {
+      vine(ornaments,x+sin*1.143+cos*side*0.868,y-0.105,z+cos*1.143-sin*side*0.868,yaw,0.53,1.15,x+z);
+    }
     fabric('rug', n % 4, x + sin * 1.21, y - 1.05, z + cos * 1.21, 1.06, 1.84, yaw);
   }
 
@@ -213,6 +265,7 @@ export function build(level) {
   }
 
   function lantern(x, y, z, reach) {
+    lanternCage(ornaments,x,y,z);
     cyl('metalDark', v(x, y, z), v(x, y + reach, z), 0.021, 6);
     cyl('metalDark', v(x, y - 0.13, z), v(x, y + 0.08, z), 0.28, 8, { r2: 0.08 });
     cyl('light', v(x, y - 0.5, z), v(x, y - 0.13, z), 0.13, 8, { r2: 0.19, cast: false });
@@ -230,23 +283,47 @@ export function build(level) {
     // and splayed tips break up the silhouette when seen against the sky.
     for (let i = 0; i < 14; i++) {
       const a = 2.4 * i + x + z, lift = 0.23 + 1.24 * i / 13;
-      const len = (2.48 - 0.059 * i) * (wide ? 1.16 : 0.93);
+      // The western souk palm has a tighter, wind-combed crown. Keep the
+      // movement proxy and the tall perimeter palms unchanged.
+      const taper = z>22 && x<0 ? 0.8+0.15*Math.cos(a) : 1;
+      const len = (2.48 - 0.059 * i) * (wide ? 1.16 : 0.93) * taper;
       const rib = t => v(t * len, (lift + 1.83) * t - 2.57 * t * t, 0);
-      const pts = [];
-      function triangle(p, q, r) {
-        pts.push(...p.toArray(), ...q.toArray(), ...r.toArray(), ...r.toArray(), ...q.toArray(), ...p.toArray());
-      }
-      for (let j = 0; j < 10; j++) {
-        const t = j / 10, width = 0.36 * Math.sin(0.32 + 2.83 * t);
-        for (const sign of sides) {
-          const tip = rib(t + 0.18).add(v(0, -width * 0.58, sign * width));
-          const back = rib(t + 0.10).add(v(0, -width * 0.37, sign * width * 0.89));
-          triangle(rib(t), rib(t + 0.106), tip);
-          triangle(rib(t), tip, back);
+      const pts = [], faces = [];
+      // Each long frond carries 17 pairs of shorter blades. They share
+      // their roots along the midrib, but curl and droop independently.
+      // Separate the reverse face so opposite shading normals never cancel.
+      for(const sign of sides) {
+        const strips=[];
+        let first=pts.length/3;
+        for(let j=0;j<10;j++) {
+          const t=j/10, width=0.36*Math.sin(0.32+2.83*t);
+          const split=j>0 && j<8;
+          for(let k=0;k<=(split?1:0);k++) {
+            const start=t+0.05*k;
+            const phase=Math.sin(j*7.38+i*1.45+sign*1.37+x*0.29);
+            const curl=k ? width*(0.77+0.19*phase) : width;
+            const forward=k ? 0.206+0.042*phase : 0.18;
+            const root=rib(start);
+            const tip=rib(t+forward).add(v(0,-curl*(k ? 0.97+0.32*phase : 0.58),sign*curl));
+            const ridge=root.clone().lerp(tip,0.54);
+            ridge.y+=curl*(0.133+0.068*phase);
+            for(const p of [root,ridge,tip]) pts.push(p.x,p.y,p.z);
+            const b=pts.length/3-3;
+            strips.push(b,b+3,b+1,b+1,b+3,b+2);
+          }
+        }
+        const end=rib(1.005);
+        pts.push(end.x,end.y,end.z);
+        const stride=pts.length/3-first;
+        for(let j=first*3;j<(first+stride)*3;j++) pts.push(pts[j]);
+        for(let j=0;j<strips.length;j+=3) {
+          const a=strips[j],b=strips[j+1],c=strips[j+2];
+          faces.push(a,b,c,c+stride,b+stride,a+stride);
         }
       }
       const leaf = new THREE.BufferGeometry();
       leaf.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      leaf.setIndex(faces);
       leaf.computeVertexNormals();
       leaf.rotateY(a).translate(x, h, z);
       level.mesh('olive', leaf, { worldUV: 1.4 });
@@ -508,46 +585,137 @@ export function build(level) {
       level.spawns[s === -1 ? 0 : 1].push({ pos: v(s * x, 0, z), yaw: Math.atan2(s * (x - 35), -dz) });
     }
   }
-  // The same glazed citrus-star motif carries through from the weavers'
-  // court to the cistern walk, around the fountain and onto the shops.
-  const panel = document.createElement('canvas');
-  panel.width = panel.height = 256;
-  const brush = panel.getContext('2d');
-  brush.fillStyle = '#183948';
-  brush.fillRect(0, 0, 256, 256);
-  brush.fillStyle = '#fbe1a3';
-  brush.fillRect(3, 3, 250, 250);
-  brush.fillStyle = '#127479';
-  brush.fillRect(12, 12, 232, 232);
-  brush.translate(128, 128);
-  for (let i = 0; i < 8; i++) {
-    brush.rotate(PI / 4);
-    for (const [radius, col] of [[1, '#ffeab5'], [0.73, '#15394a'], [0.45, '#ed9526']]) {
-      brush.fillStyle = col;
-      brush.beginPath();
-      brush.moveTo(0, -70 - 39 * radius);
-      brush.lineTo(23 * radius, -66);
-      brush.lineTo(0, -66 + 46 * radius);
-      brush.lineTo(-23 * radius, -66);
-      brush.fill();
+  // Four districts use the same ceramic material. The fountain keeps
+  // the citrus star, textile shops have a shuttle motif, the northern
+  // cistern has wave bands and the pottery lane carries olive sprigs.
+  const panel=document.createElement('canvas');
+  panel.width=384;
+  panel.height=768;
+  const brush=panel.getContext('2d');
+  const disk=(x,y,r,c)=>{
+    brush.fillStyle=c;
+    brush.beginPath(); brush.arc(x,y,r,0,2*PI); brush.fill();
+  };
+  for(let j=0;j<4;j++) for(let i=0;i<2;i++) {
+    brush.save();
+    brush.scale(0.75,0.75);
+    brush.translate(i*256,j*256);
+    brush.fillStyle='#47382f';
+    brush.fillRect(0,0,256,256);
+    brush.fillStyle='#e8cd97';
+    brush.fillRect(4,4,248,248);
+    brush.fillStyle=[['#125c6c','#d4b17a'],['#9e4930','#7b402c'],
+      ['#254566','#375774'],['#c3b484','#d4bd8e']][j][i];
+    brush.fillRect(12,12,232,232);
+    brush.translate(128,128);
+    if (j===0) {
+      for (let k=0;k<(i?4:8);k++) {
+        brush.rotate(i?PI/2:PI/4);
+        for (const [radius,col] of [[1,'#ffeab5'],[0.73,'#15394a'],[0.45,i?'#1c6d74':'#ed9526']]) {
+          brush.fillStyle=col;
+          brush.beginPath();
+          brush.moveTo(0,-70-39*radius);
+          brush.lineTo(23*radius,-66);
+          brush.lineTo(0,-66+46*radius);
+          brush.lineTo(-23*radius,-66);
+          brush.fill();
+        }
+      }
+      disk(0,0,32,'#fff4c7');
+      disk(0,0,26,'#15394a');
+      disk(0,0,18,'#f6ae24');
+      if(i) for(let k=0;k<4;k++) {
+        brush.rotate(PI/2);
+        for(const [radius,color] of [[82,'#2b5260'],[72,'#36817c']]) {
+          brush.fillStyle=color;
+          brush.beginPath(); brush.arc(114,114,radius,PI,1.5*PI); brush.lineTo(114,114); brush.fill();
+        }
+      }
+    } else if (j===1) {
+      brush.rotate(PI/4);
+      for(const [r,color] of [[78,'#deb97b'],[68,'#914630'],[42,'#d18644'],[30,'#f0d39a']]) {
+        brush.fillStyle=color;
+        brush.fillRect(-r,-r,2*r,2*r);
+      }
+      for(let k=0;k<4;k++) {
+        brush.rotate(PI/2);
+        brush.fillStyle='#c19362';
+        brush.fillRect(-105,30,210,6);
+        disk(105,30,7,'#f8e2a4');
+      }
+    } else if (j===2) {
+      for(let k=-1;k<=1;k++) {
+        brush.strokeStyle=k?'#b3c4b6':'#d9af65';
+        brush.lineWidth=k?7:11;
+        brush.beginPath();
+        brush.moveTo(-115,42*k);
+        brush.bezierCurveTo(-42,108+42*k,42,-108+42*k,115,42*k);
+        brush.stroke();
+      }
+      disk(-54,-46,19,'#d5b06c');
+      disk(54,46,19,'#acc0ac');
+    } else {
+      brush.rotate(i?PI:0);
+      brush.strokeStyle='#6a5d38';
+      brush.lineWidth=6;
+      brush.beginPath(); brush.moveTo(-71,94); brush.lineTo(65,-79); brush.stroke();
+      for(let k=-2;k<3;k++) {
+        const sign=k%2?1:-1;
+        brush.fillStyle=sign===1?'#4a6240':'#728047';
+        brush.beginPath();
+        brush.ellipse(27*k+27*sign,-33*k+21*sign,45,14,sign===1?0.1:1.34,0,2*PI);
+        brush.fill();
+      }
+      disk(-47,-48,13,'#764628');
+      disk(62,49,14,'#805434');
     }
+    brush.restore();
   }
-  for (const [r, col] of [[32, '#fff4c7'], [26, '#15394a'], [18, '#f6ae24']]) {
-    brush.fillStyle = col;
-    brush.beginPath(); brush.arc(0, 0, r, 0, 2 * PI); brush.fill();
+  // Relief and roughness use one repeat per painted tile.
+  const texels=new Uint8Array(128*128*4);
+  const gloss=new Uint8Array(128*128*4);
+  const lip=t=>t*0.12+Math.sign(t)*Math.max(0,1-Math.abs(Math.abs(t)-60)/3.5)*53;
+  for(let i=0;i<128;i++) for(let j=0;j<128;j++) {
+    const a=i-63.5,b=j-63.5,o=4*(j*128+i);
+    texels[o]=128+lip(a)+Math.sin(0.3*i+0.6*j)*3;
+    texels[o+1]=128+lip(b)+Math.sin(0.69*j+0.22*i)*4;
+    texels[o+2]=255;
+    texels[o+3]=255;
+    // A rough grout joint surrounds every glazed tile. Three.js samples
+    // the green channel of the untagged (linear) roughness texture.
+    gloss[o+1]=Math.max(Math.abs(a),Math.abs(b))>60 ? 217 : 87 + 11*Math.sin(i+j*0.71);
+  }
+  const relief=new THREE.DataTexture(texels,128,128);
+  const roughness=new THREE.DataTexture(gloss,128,128);
+  for(const texture of [relief,roughness]) {
+    texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+    texture.repeat.set(2,4);
+    texture.generateMipmaps=true;
+    texture.minFilter=THREE.LinearMipmapLinearFilter;
+    texture.magFilter=THREE.LinearFilter;
+    texture.needsUpdate=true;
   }
   const map = new THREE.CanvasTexture(panel);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  const ceramic = new THREE.MeshStandardMaterial({ name: 'maiolica', map, roughness: 0.47 });
+  const ceramic = new THREE.MeshStandardMaterial({ name: 'maiolica', map, normalMap:relief, roughnessMap:roughness });
+  level.mats.applyUnify(ceramic, { grime: 0.34, wet: 0.82, rmin: 0.22, sat: 0.96, contact: 0.66, streaks: 0.32 });
   function mosaic(x, y, z, w, h, yaw, unit = h) {
-    const g = new THREE.PlaneGeometry(w, h);
-    const { uv } = g.attributes;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.round(w / unit), uv.getY(i) * Math.round(h / unit));
-    if (yaw === null) g.rotateX(-PI / 2);
-    else g.rotateY(yaw);
-    level.mesh(ceramic, g.translate(x, y, z), trim);
+    const pattern=Math.abs(x)>25 ? (x>0?3:1) : z<=-12 ? 2 : z>10 ? 1 : 0;
+    const rows=Math.max(1,Math.round(h/unit)),cols=Math.max(1,Math.round(w/unit));
+    for(let row=0;row<rows;row++) {
+      const g = new THREE.PlaneGeometry(w,h/rows);
+      const {uv}=g.attributes;
+      for(let i=0;i<uv.count;i++) {
+        // Two inset texels prevent neighboring patterns bleeding at grazing angles.
+        uv.setXY(i,(uv.getX(i)*cols+row%2)/2,1-(pattern+0.99-0.98*uv.getY(i))/4);
+      }
+      g.translate(0,h*((row+0.5)/rows-0.5),0);
+      if (yaw===null) g.rotateX(-PI/2);
+      else g.rotateY(yaw);
+      level.mesh(ceramic,g.translate(x,y,z),trim);
+    }
   }
 
   for (const s of sides) {
@@ -661,18 +829,21 @@ export function build(level) {
   }
   level.wire(v(-13.6, 6.07, 11.92), v(13.6, 6.07, 11.92), 1.29, 0.022);
   mosaic(0, 0.02, 12.1, 4.08, 4.08, null, 1.36);
-  // Four streams into the lower basin and a gilded rim.
-  for (let i = 0; i < 4; i++) {
-    const a = i * PI / 2 + PI / 8, points = [];
-    for (let j = 0; j <= 6; j++) {
-      const d = j / 6;
-      points.push(v(-2.6 + Math.cos(a) * (0.78 + d * 0.35), 2.154 - 1.17 * d * d, -1 + Math.sin(a) * (0.78 + d * 0.35)));
+  // The gilded lip catches highlights above the overflow.
+  water(level,Materials.unify.uTime);
+  for(let i=0;i<14;i++) {
+    const z=-13.86-i*5.64/14, top=(i+1)*0.2;
+    // Dark band across the riser, with worn ceramic insets at both returns.
+    ornaments.box(0,top-0.043,z,3.648,0.056,0.043,0x975337,'stone');
+    for(const side of sides) {
+      ornaments.box(side*1.826,top-0.091,z-0.197,0.041,0.16,0.392,0xc67947,'stone');
+      if(i>=2) mosaic(side*1.834,top-0.316,z-0.197,0.378,0.227,side*PI/2,0.205);
     }
-    level.mesh('celadon', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 9, 0.023, 5, false), trim);
   }
   level.mesh('ochre', new THREE.TorusGeometry(0.82, 0.025, 5, 24).rotateX(PI / 2).translate(-2.6, 2.155, -1), trim);
   fountain(ornaments,mosaic);
   bellTower(ornaments);
+  town(ornaments);
   ornaments.finish();
   const pads = [
     [20, -20.25, 105], [14, -2, 90], [-18, -28, -165], [-18, 15, 0],

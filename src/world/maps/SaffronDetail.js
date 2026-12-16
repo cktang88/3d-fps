@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const pi = Math.PI, sides = [-1, 1];
+const pi = Math.PI, half = pi/2, sides = [-1, 1];
 const brass = 0xcc9542, ivory = 0xffdfaf, umber = 0xa36641, lapis = 0x225b71, iron = 0x504137;
 const foliage = [0x74972c, 0x5d8531, 0xa7b63f, 0x415a2a, 0x568144];
 const { sin, cos } = Math;
@@ -57,7 +57,8 @@ export function produce(level, d, x, y, z, fruit, index) {
     normal.setXYZ(i,a0.x,a0.y,a0.z);
     normal.setXYZ(i+sections,a0.x,a0.y,a0.z);
   }
-  level.mesh(pear?'olive':tomato?'terracotta':'orange',g,{worldUV:0.93});
+  // Keep the sphere's continuous longitude UVs across the shoulders.
+  level.mesh(pear?'olive':tomato?'terracotta':'orange',g);
   if(index%2 || tomato) {
     const tx = x+(pear?0.019*sin(a):0);
     spray(d,tx,y+tall*(tomato?0.82:0.927),z,tomato?5:2,tomato?0.056:0.065,0.028,a);
@@ -77,8 +78,8 @@ export function shrub(level,d,x,z,h) {
   crown.computeVertexNormals();
   level.mesh('olive',crown,{worldUV:1.43});
   const phase=x*3+z;
-  spray(d,x,0.88,z,12,0.304,0.84*h,phase);
-  for(const t of sides) spray(d,x+t*0.099,0.897+h*0.53,z,6,0.163,0.435*h,phase+t);
+  spray(d,x,0.88,z,11,0.304,0.84*h,phase);
+  for(const t of sides) spray(d,x+t*0.099,0.897+h*0.53,z,5,0.163,0.435*h,phase+t);
 }
 
 export function fronds(d,x,z,h) {
@@ -114,6 +115,12 @@ export function carvedArch(d,x,z,r,angle) {
 // Lathe profiles produce stepped lips, rolled handles and hollow necks.
 function turn(d,x,y,z,profile,color,kind='stone',n=12) {
   const g = new THREE.LatheGeometry(profile.map(([r,h])=>new THREE.Vector2(r,h)),n);
+  // A lathe winding down to its axis generates one collapsed triangle
+  // per sector at the pole. Keep only the non-degenerate fan faces.
+  if(profile.at(-1)[0]===0) {
+    const stride=(profile.length-1)*6;
+    g.setIndex(new THREE.BufferAttribute(g.index.array.filter((_,i)=>i%stride<stride-3),1));
+  }
   d.add(g.translate(x,y,z),color,kind);
 }
 
@@ -154,6 +161,24 @@ export function counter(d,x,z,fruit) {
 
 export function fountain(d, mosaic) {
   const x=-2.6,z=-1;
+  // A paved sunburst around the basin. Each ray is a single inset with a
+  // darker, smaller lozenge. Radial courses mark the edge of the wet apron.
+  for(const [inner,outer,color] of [[1.42,1.66,0x92744e],[1.66,1.74,lapis],[1.74,2.78,0xd6bc91],
+    [2.78,2.88,lapis],[2.88,3.01,0xcf9462]]) {
+    const ring=new THREE.RingGeometry(inner,outer,64);
+    d.add(ring.rotateX(-pi/2).translate(x,0.018,z),color,'stone');
+  }
+  for(let i=0;i<32;i++) {
+    const a=pi*i/16;
+    for(const [scale,tint] of [[1,i%2?0x8f4429:lapis],[0.58,i%2?0xeeb452:0x7ec0a5]]) {
+      const g=new THREE.BufferGeometry();
+      const length=(i%2?0.315:0.49)*scale,w=0.194*scale;
+      g.setAttribute('position',new THREE.Float32BufferAttribute([0,0,-length,-w,0,0,0,0,length,w,0,0],3));
+      g.setIndex([0,1,2,2,3,0]);
+      g.computeVertexNormals();
+      d.add(g.translate(0,0.031-0.008*scale,2.26).rotateY(a).translate(x,0,z),tint,'stone');
+    }
+  }
   for (let j=0;j<8;j++) {
     const a=pi/8+j*pi/4;
     for (const [height,r] of [[0.352,1.368],[0.647,1.41]]) {
@@ -162,11 +187,11 @@ export function fountain(d, mosaic) {
     d.box(x+sin(a)*1.47,0.891,z+cos(a)*1.47,1.19,0.051,0.026,brass,'metal',0,a);
     // Raised jets and graduated ripples centred on their point of impact.
     if (j%2===0) {
-      const u=x+cos(a)*1.13,w=z+sin(a)*1.13;
+      const u=x+cos(a)*1.184,w=z+sin(a)*1.184;
       for (const r of [0.052,0.099,0.128]) {
         d.add(new THREE.TorusGeometry(r,0.007,3,11).rotateX(pi/2).translate(u,1.023,w),0x92e6cd,'glass');
       }
-      d.rod([x+cos(a)*0.76,2.151,z+sin(a)*0.76],[x+cos(a)*0.879,2.151,z+sin(a)*0.879],
+      d.rod([x+cos(a)*0.76,2.151,z+sin(a)*0.76],[x+cos(a)*0.936,2.183,z+sin(a)*0.936],
         0.064,brass,'metal',8,0.047);
     }
   }
@@ -176,7 +201,6 @@ export function fountain(d, mosaic) {
   turn(d,x,1,z,[[0.849,0.959],[0.948,1.029],[0.944,1.078],[0.921,1.115]],lapis,'paint',20);
   turn(d,x,2.12,z,[[0.298,0],[0.276,0.124],[0.158,0.171],[0.13,0.342],[0.18,0.381]],brass,'metal');
   turn(d,x,2.79,z,[[0.152,0],[0.074,0.104],[0.105,0.143],[0.005,0.28]],brass,'metal');
-  d.rod([x,0.995,z],[x,1.016,z],1.364,0x4cbbb2,'glass',8);
   for(const k of sides) {
     // Narrow vases displayed safely on existing masonry counters.
     for(let i=0;i<3;i++) {
@@ -249,4 +273,274 @@ export function bellTower(d) {
       d.add(g.rotateZ(pi/2).translate(s*30.5,3.651,j*0.253),j%3?0xb55833:0xb96c43,'stone');
     }
   }
+}
+
+// Bougainvillea hanging from a sun-facing rail. The shoots shorten at the
+// sides of each bunch. Folded bracts catch light on different planes from
+// the leaves, even where a cluster is silhouetted against the white stucco.
+export function vine(d,x,y,z,yaw,width,drop,seed) {
+  const points=[], colors=[], indices=[];
+  const c=new THREE.Color();
+  const leaf=(u,v,w,r,a,color)=>{
+    const i=points.length/3;
+    const dx=cos(a)*r, dy=sin(a)*r;
+    points.push(u,v,w, u+dx*0.45-dy*0.37,v+dy*0.45+dx*0.37,w+r*0.24,
+      u+dx,v+dy,w+r*0.42, u+dx*0.42+dy*0.4,v+dy*0.42-dx*0.4,w+r*0.1);
+    indices.push(i,i+1,i+2,i+2,i+3,i);
+    c.setHex(color);
+    for(const shade of [0.48,0.79,1,0.97]) colors.push(c.r*shade,c.g*shade,c.b*shade);
+  };
+  const stems=Math.round(width*5);
+  for(let k=0;k<stems;k++) {
+    const a=seed+k*2.4;
+    const root=width*((k+0.5)/stems-0.5);
+    const n=Math.ceil(drop*(5+3*cos(a)+1.5*sin(k*1.41)))+3;
+    for(let i=0;i<n;i++) {
+      const b=i*2.39+a, r=0.19-0.086*i/n;
+      const u=root+0.08*sin(b*0.43), v=0.08-0.085*i, w=0.043*sin(b);
+      for(const sign of sides) leaf(u,v,w,r,sign*1.29+b,foliage[(k+i*3)%5]);
+      if (cos(a+0.86*i)>-0.25) {
+        for(let j=0;j<3;j++) leaf(u,v,w+0.075,r*0.58,b+2.094*j,[0xa93052,0xf25479,0xff8196][(j+k)%3]);
+      }
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  d.add(g.rotateY(yaw).translate(x,y,z),0xffffff,'leaf');
+}
+
+// Courses of hand-cut stone on the arch piers. Vary the block lengths
+// around the corner and leave the old ochre mortar visible between them.
+function courses(d,x,z,yaw,width,height) {
+  const ca=cos(yaw),sa=sin(yaw);
+  const count=Math.round(height/0.295);
+  const blocks=Math.ceil(width/0.67);
+  const tones=[0xc38e5d,0xe5bb86,0xb88961,0xe7c294,0xd3a670];
+  for(let i=0;i<count;i++) {
+    const joint=i%2===0 && blocks>1 ? 0.5 : 0;
+    for(let j=0;j<blocks+joint;j++) {
+      const lo=Math.max(0,j-joint),hi=Math.min(blocks,j+1-joint);
+      const u=((lo+hi)*0.5/blocks-0.5)*width;
+      const depth=0.058+0.013*sin(x+i*3.21+j);
+      d.box(x+ca*u,0.025+(i+0.5)*height/count,z-sa*u,width*(hi-lo)/blocks-0.015,
+        height/count-0.016,depth,tones[(i*2+j*3)%5],'stone',0,yaw);
+    }
+  }
+}
+
+export function lanternCage(d,x,y,z) {
+  for(const v of [-0.133,-0.481]) {
+    d.add(new THREE.TorusGeometry(v<-0.4?0.149:0.204,0.021,3,8)
+      .rotateX(pi/2).translate(x,y+v,z),brass,'metal');
+  }
+  for(let i=0;i<6;i++) {
+    const a=i*pi/3;
+    d.box(x+sin(a)*0.178,y-0.307,z+cos(a)*0.178,0.031,0.384,0.044,iron,'metal',0,a,0.165);
+  }
+}
+
+// The citrus merchant's faience seal marks one return from the silk souk.
+// Keep the opposite wall quiet so the two exits are easy to tell apart.
+function citrusSeal(d) {
+  const relief=(g,depth,color)=>d.add(g.rotateY(pi).translate(-4.17,1.85,-depth+26.53),color,'stone');
+  const disk=(r,hue,depth)=>relief(new THREE.CircleGeometry(r,28),depth,hue);
+  disk(0.896,0x9a553b,0.008);
+  disk(0.862,ivory,0.013);
+  disk(0.804,lapis,0.018);
+  for(let i=0;i<20;i++) {
+    relief(new THREE.CircleGeometry(0.049,4).translate(0,0.732,0).rotateZ(pi*i/10),0.024,i%2?ivory:brass);
+  }
+  relief(new THREE.CircleGeometry(0.416,24).translate(0,-0.153,0),0.032,0xe57922);
+  relief(new THREE.CircleGeometry(0.336,24).translate(-0.049,-0.103,0),0.038,0xf5a32d);
+  relief(new THREE.CircleGeometry(0.096,11).scale(1,0.43,1).rotateZ(0.54).translate(-0.216,0.068,0),0.044,ivory);
+  for(const t of sides) {
+    const leaf=new THREE.Shape().moveTo(0,0);
+    leaf.quadraticCurveTo(0.19,0.27,0.496,0.091);
+    leaf.quadraticCurveTo(0.27,-0.139,0,0);
+    relief(new THREE.ShapeGeometry(leaf,6).rotateZ(t===1?0.26:2.46).translate(0,0.258,0),
+      0.048,t===1?0x95ad56:0xc3c969);
+  }
+}
+
+export function town(d) {
+  citrusSeal(d);
+  // The two hanging fabric lines meet over the south awning. A braced
+  // upright carries their tension down to the existing header beam.
+  d.box(0,6.37,7.69,0.133,1.52,0.133,0x6d4425,'wood');
+  for(const s of sides) d.rod([0.59*s,5.69,7.69],[0,6.32,7.69],0.047,0x654028,'wood',4);
+  // The tall spine of each arcade used to be one large face. Wrap the
+  // masonry around both returns and pin timber shade brackets to the top.
+  for(const s of sides) {
+    for(const x of [s*4.3,s*11.3]) for(const f of sides) {
+      const z=21+f*3.78;
+      courses(d,x+s*0.286,z,s*half,2.405,1.04);
+      courses(d,x,21+4.99*f,0,0.54,1.04);
+      if(Math.abs(x)>10) {
+        courses(d,x-s*0.286,z,-s*half,2.405,1.04);
+        const tone=s*f<0 ? 0x29667a : 0x914535;
+        d.box(x+s*0.311,2.89,z,0.09,1.77,1.59,0x4d3023,'wood');
+        d.box(x+s*0.371,2.89,z,0.066,1.65,1.45,tone,'paint');
+        for(let i=-5;i<=5;i++) d.box(x+s*0.416,2.89+i*0.129,z,0.095,0.061,1.32,
+          i%2 ? tone : 0xa77441,'wood',0,0,0,s*0.43);
+        d.box(x+s*0.47,1.952,z,0.472,0.09,1.8,ivory,'stone');
+        d.box(x+s*0.48,2.11,z,0.318,0.24,1.41,0xab5332,'stone');
+        vine(d,x+s*0.65,2.32,z,s*half,1.32,0.72,x+z);
+      }
+    }
+    // End caps of the weavers' hall and the corner beside the bell stair.
+    for(const z of [21-4.99,21+4.99]) {
+      d.box(s*7.8,4.58,z,7.88,0.32,0.23,0x754027,'wood');
+      d.box(s*7.8,4.375,z,7.92,0.093,0.27,brass,'metal');
+      for(let i=-6;i<=6;i++) d.box(s*7.8+0.57*i,4.61,z,0.17,0.297,0.61,0x603426,'wood');
+    }
+    for(const f of sides) {
+      const x=2.606*s,z=-9.7+f*2.28;
+      for(let i=0;i<17;i++) {
+        const a=i%2===0?0.415:0.62;
+        d.box(x+s*(0.04-a/2),0.37+0.601*i,z+f*(0.27-a/2),a,0.578,a,
+          i%3===0?0xd69e67:0xeec58e,'stone');
+      }
+    }
+    // A street drain follows the corners of the shops, the brass collars
+    // share the same centreline as the vertical pipe and its bent outlet.
+    for(const [x,z,h] of [[s*13.5,-7.18,8.49],[s*13.5,7.42,9.42],[s*34.2,6.25,7.23],
+      [s*34.2,-6.25,7.23],[s*29.85,-27.12,3.68],[s*29.85,27.12,3.68]]) {
+      const u=x-s*0.103;
+      d.pipe([[x,h,z],[u,h-0.16,z],[u,h-0.41,z],[u,0.48,z],[u,0.28,z],[u-0.068*s,0.18,z]],
+        0.069,0x6f6257,'metal',8,10);
+      for(const y of [0.49,1.87,h-0.4]) d.rod([u,y,z],[u,y+0.067,z],0.091,brass,'metal',8);
+    }
+  }
+  // Cross the side streets with separate service and festival lines.
+  for(const sign of sides) {
+    for(const [start,end] of [
+      [[sign*15,7.08,-6.5],[sign*21,6.71,7]],
+      [[sign*24.5,6.46,10.8],[sign*34.2,6.4,15.81]],
+      [[sign*24.5,7.07,-16],[sign*34.2,6.91,-9.5]],
+      [[sign*14.9,6.12,-17.5],[sign*22.1,5.91,-31]],
+      [[sign*19,6.58,17],[sign*26,6.32,31]],
+    ]) {
+      const line=(t,b)=>[start[0]+(end[0]-start[0])*t,
+        start[1]+(end[1]-start[1])*t-4*b*t*(1-t),start[2]+(end[2]-start[2])*t];
+      d.pipe(Array.from({length:7},(_,i)=>line(i/6,0.85)),0.023,0x432b24,'wood',4,12);
+      d.pipe(Array.from({length:7},(_,i)=>line(i/6,1.18)),0.017,0x362725,'wood',4,12);
+      const flags=[], palette=[0xdb7232,0xc63c42,0x167b83,0xefc778,0xefab3b];
+      for(let j=1;j<16;j++) {
+        const a=line((j-0.34)/16,1.18),b=line((j+0.34)/16,1.18),p=line(j/16,1.18);
+        const m=[p[0]+0.031,p[1]-0.23,p[2]+0.048];
+        p[1]-=0.52+0.13*cos(j); p[0]+=0.2+0.09*cos(j*2); p[2]+=0.083;
+        flags.push(...a,...b,...m,...b,...p,...m,...p,...a,...m);
+      }
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(flags,3));
+      const colors=[];
+      for(let j=1;j<16;j++) {
+        const color=new THREE.Color(palette[j%5]);
+        for(let i=0;i<9;i++) colors.push(color.r,color.g,color.b);
+      }
+      g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      g.computeVertexNormals();
+      d.add(g,0xffffff,'leaf');
+    }
+  }
+}
+
+// One transparent surface for the lower pool, four jets and their spray.
+// The flow coordinate travels with the falling water. The stream accelerates
+// on the way down so its cross section narrows towards the pool.
+export function water(level,clock) {
+  const positions=[], uvs=[], indices=[];
+  const vertex=(r,h,a,u,t)=>{
+    positions.push(-2.6+r*cos(a),h,-1+r*sin(a));
+    uvs.push(u,t);
+  };
+  const bottom=1.017;
+  for(let j=0;j<8;j++) {
+    const a=pi*j/4;
+    vertex(1.365,bottom,a,0,-1);
+    if(j>1) indices.push(0,j,j-1);
+  }
+  for(let j=0;j<4;j++) {
+    const a=pi/8+pi*j/2;
+    let first=positions.length/3;
+    const sides=8;
+    for(let i=0;i<=16;i++) {
+      const t=i/16;
+      const r=0.928+0.256*t;
+      const y=2.183+t*(0.82-2.014*t);
+      const radius=0.035/(1+t*0.96);
+      // Smooth section rotation at the crest. The physical bend radius
+      // there is only 16 mm, tighter than the jet on its inside edge.
+      const slope=Math.atan2(0.82-4.028*t,0.59);
+      for(let k=0;k<sides;k++) {
+        const c=2*pi*k/sides;
+        const radial=r-radius*cos(c)*sin(slope), tangent=radius*sin(c);
+        positions.push(-2.6+radial*cos(a)-tangent*sin(a),y+radius*cos(c)*cos(slope),-1+radial*sin(a)+tangent*cos(a));
+        uvs.push(j,t);
+        if(i>0) {
+          const p=first+(i-1)*sides+k,q=first+(i-1)*sides+(k+1)%sides;
+          indices.push(p,q,p+sides, q,q+sides,p+sides);
+        }
+      }
+    }
+    // Each tiny splash has one phase offset and shares the stream material.
+    for(let k=0;k<18;k++) {
+      const f=k*2.4+j, phase=(k*0.618+j*0.2)%1;
+      const r=1.184+0.117*cos(f), b=a+0.11*sin(f);
+      const h=bottom+0.055+0.068*sin(f*2);
+      first=positions.length/3;
+      vertex(r,h+0.023,b,phase,2);
+      vertex(r,h-0.021,b,phase,2);
+      for(let n=0;n<4;n++) {
+        vertex(r+0.013*cos(n*half),h,b+0.012*sin(n*half),phase,2);
+        const p=first+2+n,q=first+2+(n+1)%4;
+        indices.push(first,q,p, first+1,p,q);
+      }
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  const material=new THREE.MeshStandardMaterial({
+    name:'fountainWater',transparent:true,depthWrite:false,roughness:0.12,metalness:0.07,
+    color:0xbee4ec,emissive:0x24414b
+  });
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.waterTime=clock;
+    const flow='uniform float waterTime; varying vec2 vFlow; varying vec2 vPool;\n';
+    shader.vertexShader=flow+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vFlow=uv;
+      // Rotate so the four impacts sit at the positive and negative axes.
+      vPool=mat2(0.92388,-0.38268,0.38268,0.92388)*(position.xz+vec2(2.6,1.));
+      if (uv.y>1.) {
+        float t=fract(waterTime*2.6+uv.x);
+        transformed.y+=0.14*(4.*t*(1.-t)-0.53);
+      }`);
+    shader.fragmentShader=flow+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      if(vFlow.y<0.) {
+        vec2 p=abs(vPool);
+        float r=length(vec2(max(p.x,p.y)-1.184,min(p.x,p.y)));
+        float wave=sin(63.*r-waterTime*11.);
+        float foam=(0.62+0.38*wave)*exp(-r*6.);
+        diffuseColor.rgb=mix(vec3(0.04,0.28,0.29),vec3(1.44),foam);
+        diffuseColor.a=0.78;
+      } else {
+        float phase=vFlow.y*76.-waterTime*19.+vFlow.x*7.;
+        float wave=sin(phase)+0.45*sin(phase*1.61);
+        diffuseColor.a=vFlow.y>1.?0.85:clamp(0.68+0.32*wave,0.21,0.95);
+        diffuseColor.rgb*=1.4+0.57*wave;
+      }`);
+  };
+  const mesh=new THREE.Mesh(g,material);
+  mesh.name='fountain-water';
+  mesh.matrixAutoUpdate=false;
+  mesh.renderOrder=3;
+  level.group.add(mesh);
 }
