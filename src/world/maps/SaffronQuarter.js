@@ -1,10 +1,105 @@
 import { Vector3 } from 'three';
 import { eaves, exposedStone, plank } from './SaffronMarket.js';
-import { vine, waterShelf } from './SaffronDetail.js';
+import { fanlight, vine, waterShelf } from './SaffronDetail.js';
 
 const sides = [-1, 1], back = Math.PI;
 const trim = { collide: false, nav: false, map: false, cast: false };
 const above = { nav: false, map: false };
+const sandstone = 0xe6bf8e, ochre = 0xaf7040, walnut = 0x69371f;
+
+// The sign, tiled dado and shutters share a wall plane. Local u runs
+// left to right as seen from the alley, positive depth towards the viewer.
+function potteryLane(level, d, s, { fabric, lantern, mosaic }) {
+  const yaw = s * back / 2;
+  function frontage(face, left, right) {
+    const mid = (left + right) / 2, width = right - left;
+    const course = (u, y, w, h, depth, color, kind = 'stone') =>
+      d.box(s * (face + depth / 2 - .01), y, -s * u, depth + .02, h, w, color, kind);
+    course(mid, .526, width, .51, .063, 0x836448);
+    course(mid, .14, width + .026, .28, .097, 0x73543d);
+    course(mid, .821, width + .04, .094, .111, sandstone);
+    mosaic(s * (face + .072), .53, -s * mid, width - .03, .46, yaw);
+    return course;
+  }
+
+  // A hanging light picks out the open end of each return. Keep the
+  // timber arm and diagonal stay above the head of the adjoining shutter.
+  function bracket(face, u, y) {
+    const z = -s * u;
+    d.box(s * (face + .32), y, z, .82, .133, .123, walnut, 'wood');
+    d.rod([s * face, y - .54, z], [s * (face + .48), y - .055, z], .053, walnut, 'wood', 5);
+    lantern(s * (face + .59), y - .31, z, .31);
+    level.interiorLight(s * (face + .75), y - .83, z, 0xffca87, 9, 5.4);
+  }
+
+  // On the first bend the low wall from the loggia ends against a
+  // taller house. Anchor the market board to a timber frame below the cap.
+  const sign = frontage(31.15, -7.04, 1.96);
+  sign(0, 2.25, 3.53, 1.03, .02, walnut, 'wood');
+  for (const t of sides) {
+    sign(1.755 * t, 2.24, .142, 2.71, .122, walnut, 'wood');
+    sign(1.755 * t, 1.02, .213, .29, .167, sandstone);
+    sign(0, 2.25 + t * .49, 3.71, .095, .143, ochre, 'wood');
+  }
+  sign(-2.53, 3.34, 9.03, .166, .157, sandstone);
+  sign(-2.53, 3.46, 9.05, .074, .206, 0xad5030);
+  for (const u of [-5.58, -3.97]) {
+    fabric('rug', u < -5 ? 1 : 2, 31.28 * s, 2.012, -s * u, 1.24, 2.12, yaw);
+    sign(u, 3.075, 1.49, .136, .185, walnut, 'wood');
+  }
+  bracket(31.15, -2.52, 3.17);
+
+  // The opposite artisan's window faces the turn under the loft.
+  const shop = frontage(26.85, -6.32, .59);
+  shop(-3.16, 1.13, 1.8, .094, .265, sandstone);
+  shop(-3.16, 3.56, 1.94, .129, .37, walnut, 'wood');
+  for (const u of [-2.24, -4.08]) shop(u, 2.31, .16, 2.46, .119, sandstone);
+
+  // A tiled return and a fanlight distinguish the final shutter from
+  // the open arches. The lantern is on the corner facing the fountain.
+  const pier = frontage(16.49, -.09, s < 0 ? 6.94 : 6.44);
+  fanlight(d, s * 16.49, 2.23, -s * 2.77, yaw);
+  pier(2.77, 1.1, 1.91, .159, .329, sandstone);
+  for (const u of [1.85, 3.69]) {
+    pier(u, 2.206, .163, 2.27, .142, sandstone);
+    pier(u, 3.282, .224, .21, .201, ochre);
+    pier(u, 1.012, .222, .294, .197, ochre);
+  }
+  fabric('rug', s < 0 ? 2 : 0, s * 16.629, 2.302, -s * 5.123, 1.48, 2.41, yaw);
+  pier(5.123, 3.53, 1.87, .152, .197, walnut, 'wood');
+  for (let j = 0; j < 9; j++) {
+    const width = j % 2 ? .354 : .525;
+    pier(width / 2 - .105, 1.091 + j * .451, width, .438, .092, j % 2 ? 0xcb9563 : sandstone);
+  }
+  bracket(16.49, .92, 3.598);
+}
+
+function gateTrim(d, s, roof) {
+  // Carry the name tiles over both the side arch and the narrow window
+  // bay. The slender jamb below lands on the existing impost and base.
+  for (const f of sides) {
+    const z = 9.2 * f, x = 38.9 * s;
+    d.box(x, 4.826, z, 6.18, .178, .798, sandstone, 'stone');
+    d.box(x, 4.953, z, 6.19, .079, .876, ochre, 'stone');
+    for (const [y, h] of [[1.383, 1.743], [3.709, 2.061]]) {
+      d.box(37.831 * s, y, z, .215, h, .722, sandstone, 'stone');
+    }
+    d.box(40.16 * s, .232, 13 * f, 3.623, .464, .17, 0x8d5a40, 'stone');
+    d.box(40.16 * s, .494, 13 * f, 3.642, .089, .222, sandstone, 'stone');
+  }
+
+  // The upper flats project over both arches. Land a continuous timber
+  // beam on the piers and step the stone string course out over the beam.
+  d.box(11.696 * s, 4.893, .25, .69, .251, 13.45, walnut, 'wood');
+  d.box(11.631 * s, 5.089, .25, .728, .155, 13.47, sandstone, 'stone');
+  d.box(11.59 * s, roof - .276, .25, .512, .226, 13.46, sandstone, 'stone');
+  for (const z of [-5.73, -1.47, 1.47, 5.73]) {
+    d.box(11.687 * s, 4.626, z, .691, .29, .448, ochre, 'wood');
+    d.box(11.815 * s, 4.381, z, .49, .217, .337, walnut, 'wood');
+    d.box(11.948 * s, 3.452, z, .557, 1.636, .29, sandstone, 'stone');
+  }
+  eaves(d, s * 11.6, roof + .017, .25, 13.39, -s * back / 2);
+}
 
 // The streets follow the outside faces of these adjoining plots. The lower
 // storey is divided separately wherever a lane runs under an occupied loft.
@@ -196,6 +291,8 @@ export function oldTown(level, ornaments, { arch, fabric, lantern, mosaic, windo
     block('plasterWhite', s * 11.71, s * 13.5, -8.08, -6.06, 4.8);
     block('plasterWhite', s * 11.71, s * 13.5, 6.06, 8, 4.8);
     const roof = s < 0 ? 8.73 : 9.41;
+    gateTrim(ornaments, s, roof);
+    potteryLane(level, ornaments, s, { fabric, lantern, mosaic });
     level.rainShelter(block(s < 0 ? 'plasterGreen' : 'rose', 11.6 * s, 13.5 * s, -6.5, 7, roof, 4.9));
     box('terracotta', s * 12.55, roof + .09, .25, 2.26, .18, 13.5, trim);
     for (const z of [-4.85, -.5, 4.33]) {

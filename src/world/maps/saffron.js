@@ -16,6 +16,17 @@ const main = ['ochre', 'plasterWhite', 'rose', 'plaster', 'plasterGreen'];
 // Set the south line out from the awning header so the lower edges can swing.
 const rugLines = [-7.7, 7.08];
 
+// Wall-mounted window trim has its local -Z face buried in the render or
+// shutter. Three's BoxGeometry puts that quad and its four vertices last.
+function omitBacking(g) {
+  const back = g.groups.at(-1), count = g.index.getX(back.start);
+  g.setIndex(new THREE.BufferAttribute(g.index.array.subarray(0, back.start), 1));
+  for (const [key, a] of Object.entries(g.attributes)) {
+    g.setAttribute(key, new THREE.BufferAttribute(a.array.subarray(0, count * a.itemSize), a.itemSize));
+  }
+  g.clearGroups();
+}
+
 // A shared fabric atlas for hanging rugs, merchants' boards and stretched shade cloth.
 function textiles(level) {
   const canvas = document.createElement('canvas');
@@ -345,16 +356,17 @@ export function build(level) {
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
     if (Math.abs(x)>33 && y<3) fanlight(ornaments,x,y,z,yaw);
     function part(mat, u, h, r, w, a, d, cast = false) {
-      box(mat, x + cos * u + sin * r, y + h, z + cos * r - sin * u, w, a, d, { ...trim, rot: yaw, cast });
+      return box(mat, x + cos * u + sin * r, y + h, z + cos * r - sin * u, w, a, d, { ...trim, rot: yaw, cast });
     }
+    const inset = (...args) => omitBacking(part(...args));
     const paint = n % 3 === 1 ? 'woodDark' : 'azure';
-    part('limestone', 0, 0, 0.04, 1.48, 2.12, 0.12);
-    part('black', 0, 0, 0.115, 1.21, 1.93, 0.05);
-    part(paint, 0, 0, 0.15, 1.14, 1.82, 0.06);
+    inset('limestone', 0, 0, 0.04, 1.48, 2.12, 0.12);
+    inset('black', 0, 0, 0.115, 1.21, 1.93, 0.05);
+    inset(paint, 0, 0, 0.15, 1.14, 1.82, 0.06);
     part('woodDark', 0, 0, 0.176, 0.06, 1.89, 0.05);
-    for (let j = -3; j <= 3; j++) part(paint, 0, j * 0.24, 0.196, 1.15, 0.07, 0.05);
-    part('limestone', 0, 1.06, 0.15, 1.67, 0.13, 0.33, true);
-    part(Math.abs(x)===35.8?'limestone':'terracotta', 0, -1.02, 0.13, 1.62, 0.14, 0.35, true);
+    for (let j = -3; j <= 3; j++) inset(paint, 0, j * 0.24, 0.196, 1.138, 0.07, 0.05);
+    inset('limestone', 0, 1.06, 0.15, 1.67, 0.13, 0.33, true);
+    inset(Math.abs(x)===35.8?'limestone':'terracotta', 0, -1.02, 0.13, 1.62, 0.14, 0.35, true);
     // Break up the identical shutters with angled slats, a weathered
     // keeper and a cast iron balcony box anchored to the lower rail.
     const side=(n%2===0)?1:-1;
