@@ -19,8 +19,8 @@ import { drawPlan } from './map_plan.mjs';
 // Authored waypoints [x, z, elevation] give each route an identity. Every
 // connecting line on the plan comes from the live Detour pathfinder.
 const maps = {
-  caldera: { halfWidth: 42, halfDepth: 26, crossover: [[0, -21], [0, -14], [0, 0], [0, 14], [0, 20]], lanes: [
-    ['North ravine', [-23, -21], [0, -21], [23, -21]],
+  caldera: { halfWidth: 42, halfDepth: 36, crossover: [[0, -21], [-9, -14], [0, -7.86], [0, 0], [10, 7.85], [0, 14], [0, 20]], lanes: [
+    ['North ravine', [-23, -21], [-16, -33], [0, -21], [16, -33], [23, -21]],
     ['High gallery', [-21, -10], [0, -10, 3.6], [21, -10]],
     ['Turbine hall', [-18, 0], [0, 0], [18, 0]],
     ['Boiler tunnel', [-21, 20], [0, 20], [21, 20]],

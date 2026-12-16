@@ -6,6 +6,7 @@ import { plantFinishes } from './CalderaStation.js';
 import { dressGenerators } from './CalderaDetail.js';
 import { fanBank } from '../FanBank.js';
 import { plantMarks } from './CalderaMaintenance.js';
+import { buildBulkheads } from './CalderaBulkheads.js';
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const detail = { map: false, nav: false, collide: false, cast: false };
@@ -107,15 +108,16 @@ export function build(l) {
   for (const s of SIDES) {
     zone(s*36,0,12,52,7.2,[0.148,0.161,0.172]);
     box(wall,42.4*s,5,0,0.8,10,53);
-    box(wall,0,5,26.4*s,84,10,0.8);
+    if (s>0) box(wall,0,5,26.4,84,10,0.8);
     box('concrete',36*s,7.25,0,12,0.5,52,high);
     box('concrete',s*17.5,12.25,0,25,0.5,28,high);
     box('concrete',0,12.25,s*11,10,0.5,6,high);
-    // Gated flank links with an angled shoulder below the lintel.
+    // The cold circuit enters under the gallery from opposite ends. The
+    // low boiler passage has one central exit into the return manifold.
     const z = s*14, tint = s < 0 ? teal : red;
     let from = -30;
-    for (const x of [-23,-9,0,9,23]) {
-      const half = x === 0 ? 1.7 : 2.15;
+    for (const x of s < 0 ? [-9,9] : [0]) {
+      const half = 1.62;
       box(wall,(from+x-half)/2,6,z,x-half-from,12,0.8,{uv:3.1});
       box(wall,x,8,z,2*half,8,0.8,high);
       l.doors.push({name:s < 0 ? 'Cold Run' : 'Boiler', x, z, nx:0,nz:s,y0:0,top:3.8,w:2*half});
@@ -222,7 +224,8 @@ export function build(l) {
       prop('utilityBox',41.9*s,zz+1.1,-s*P/2,{mount:true,y:2.3});
     }
     for (const y of [4.22,4.65,5.08]) cyl(y>5 ? gold:steel,v(41.62*s,y,-26),v(41.62*s,y,26),0.18);
-    for (const zz of [-13,0,13]) box('concreteDirty',39.75*s,2,zz,4.5,4,0.4);
+    for (const zz of [-13,13]) box('concreteDirty',39.75*s,2,zz,4.5,4,0.4);
+    box('concreteDirty',38.68*s,3.5,0,6.64,7,0.56);
     // Tall shoulders define a smaller chamber at either end of the hall.
     for (const side of SIDES) {
       const zz=side*4.2;
@@ -232,8 +235,8 @@ export function build(l) {
       trim('light',16*s,3.47,zz-side*2.15,0.76,0.09,0.11);
       prop('utilityBox2',16.69*s,zz,s*P/2,{mount:true,y:1.45});
     }
-    box(wall,16*s,9,0,1.25,6,4.25,high);
-    for(const side of SIDES) sign(1,16*s+0.64*side,6.88,0,side*P/2,3.85);
+    box(wall,16*s,7.8,0,1.25,8.4,4.25,high);
+    for(const side of SIDES) sign(1,16*s+0.64*side,4.27,0,side*P/2,3.85);
     // Lateral approach baffle isolates the two turbine entrances.
     box('concreteDirty',24*s,1.85,0,2.7,3.7,5.3);
     trim(dark,24*s,3.78,0,2.84,0.2,5.45);
@@ -242,18 +245,13 @@ export function build(l) {
       sign(11,24*s+side*1.36,2.5,0,side*P/2);
       sign(8,24*s+side*1.36,0.53,0,side*P/2,3.8,0.22);
     }
-    prop('generator',20*s,5.55,0.18*s);
-    prop('barrel2',20.45*s,7.22,0);
-    prop('barrel1',19.58*s,7.2,0);
+    prop('generator',20*s,5.21,0.04*s);
+    prop('barrel2',21.34*s,5.46,0);
+    prop('barrel1',18.73*s,5.41,0);
     prop('wetSign',22*s,2.63,0.3);
     prop('cardboard',24*s,-3.17,0.4);
     prop('barrel3',25*s,-3.48,0);
     l.interiorLight(s*21,5,-1,0xffd7a3,80,15);
-    for (const zz of [-6,7]) {
-      l.wire(v(s*16,7,zz),v(s*30,6,zz),1);
-      trim(dark,23*s,7.1,zz,14,0.25,0.48);
-      trim('lightCool',23*s,6.95,zz,2.22,0.08,0.29);
-    }
   }
   // North gallery is a loop over the cold-run connections.
   box('metalPainted',0,3.39,-10,24,0.42,3.4);
@@ -505,10 +503,10 @@ export function build(l) {
     for(let k=0;k<7;k++) {
       const x=s*(2+k*4.34);
       const y=12+6*Math.cos(x*0.83);
-      formation(x,-28.25,y,2.86,1.95,Math.sin(k));
-      formation(x-1.15,-28.83,y*1.09,1.24,2.49,Math.sin(x)*0.87);
+      formation(x,-38.25,y,2.86,1.95,Math.sin(k));
+      formation(x-1.15,-38.83,y*1.09,1.24,2.49,Math.sin(x)*0.87);
       trim(steel,x,4.38,-25.48,0.4,0.34,0.91);
-      l.decalA('leak'+k%4,v(x,3,-25.95),v(0,0,1),3.2,5.84);
+      if (k!==1 && k!==2 && k!==5) l.decalA('leak'+k%4,v(x,3,-25.95),v(0,0,1),3.2,5.84);
     }
     // Fractured shafts project in front of the retaining wall only
     // above the cooling main and the cross-aisle racks.
@@ -519,7 +517,7 @@ export function build(l) {
       // Step the western foot at the centre seam. The mirrored columns
       // otherwise share a flat underside just in front of the wall.
       const step = k===0 && s<0 ? 0.32 : 0;
-      formation(x,-26.288,h-step,0.937,0.792+0.16*Math.sin(3*x),0.28*Math.cos(x),y+step);
+      formation(x,-35.911,h-step,0.937,0.792+0.16*Math.sin(3*x),0.28*Math.cos(x),y+step);
     }
     // Elevated return line over the ravine. The caged run carries insulated
     // silver pipes between the wall brackets and the main plant.
@@ -541,17 +539,17 @@ export function build(l) {
     }
     // Recessed pump housings with louvers, cable inlet and a sealed
     // power cabinet below the main. Avoid adding protruding collision.
-    for (const xx of [9, 17, 24]) {
+    for (const [xx,dz] of [[14,-9.5],[17,0],[18.36,-9.5]]) {
       const x = s * xx;
-      trim(dark, x, 1.65, -25.91, 3.76, 2.97, 0.15);
-      trim(teal, x, 2.94, -25.81, 3.66, 0.29, 0.082);
-      for (let i = 0; i < 10; i++) trim(steel, x - 0.55, 0.58 + 0.22 * i, -25.78, 2.36, 0.07, 0.14);
-      trim(steel, x + 1.23, 1.41, -25.77, 0.92, 1.93, 0.21);
-      sign(9, x + 1.23, 1.63, -25.65, 0, 0.74, 1.13);
-      sign(8, x + 1.23, 0.72, -25.65, 0, 0.82, 0.12);
-      trim(ice, x - 0.55, 2.91, -25.746, 1.8, 0.048, 0.046);
-      l.blob(x, -25.64, 5.1, 1.99);
-      l.decalA('crack', v(x, 0.011, -24.91), v(0, 1, 0), 2.69, 1.13, s * 0.13);
+      trim(dark, x, 1.65, dz-25.91, 3.76, 2.97, 0.15);
+      trim(teal, x, 2.94, dz-25.81, 3.66, 0.29, 0.082);
+      for (let i = 0; i < 10; i++) trim(steel, x - 0.55, 0.58 + 0.22 * i, dz-25.78, 2.36, 0.07, 0.14);
+      trim(steel, x + 1.23, 1.41, dz-25.77, 0.92, 1.93, 0.21);
+      sign(9, x + 1.23, 1.63, dz-25.65, 0, 0.74, 1.13);
+      sign(8, x + 1.23, 0.72, dz-25.65, 0, 0.82, 0.12);
+      trim(ice, x - 0.55, 2.91, dz-25.746, 1.8, 0.048, 0.046);
+      l.blob(x, dz-25.64, 5.1, 1.99);
+      l.decalA('crack', v(x, 0.011, dz-24.91), v(0, 1, 0), 2.69, 1.13, s * 0.13);
     }
     for (const x of [6 * s, 17 * s]) {
       const z = x === 6 * s ? -19.2 + 2 * s : -21 - 2 * s;
@@ -633,7 +631,7 @@ export function build(l) {
       const shared = s < 0 ? [-20.55,-16,-10,-4,16,20.55] : [-20.55,-16,-4,16,20.55];
       if (shared.includes(z)) l.spawns.ffa.push({pos:pos.clone(),yaw});
     }
-    for(const [x,z] of [[37,7],[37,-7],[37,-19],[37,19],[32,0],[25,13],[23,-21],[23,20],[18,0],[11,6],[21,20],[4,19],[9,-12.8],[1,6],[7,-6]]) l.patrolPoints.push(v(s*x,0,z));
+    for(const [x,z] of [[37,7],[37,-7],[37,-19],[37,19],[32,0],[25,13],[23,-21],[23,20],[18,0],[11,6],[21,20],[4,19],[9,-12.8],[1,6],[7,-6],[10,9.7],[5,11.2],[3,-10]]) l.patrolPoints.push(v(s*x,0,z));
   }
   trim(dark,0,0.22,25.96,60,0.44,0.11);
   // Keep the full overhead collider. The visible roof starts at the
@@ -642,7 +640,7 @@ export function build(l) {
   box('concreteDirty',0,5.75,20.2,60,0.5,11.6,{...high,collide:false});
   for (let i=-11;i<=11;i++) {
     const x=i*4.3, h=14+12*Math.sin(i*0.47+1)**2;
-    formation(x,-31,h,4.3,3.2,0.72*Math.sin(i));
+    formation(x,-41,h,4.3,3.2,0.72*Math.sin(i));
   }
   // Five additional FFA sites face away from the protective slab into
   // the lane or cross-passage. The other eleven share the intake vestibules.
@@ -653,6 +651,7 @@ export function build(l) {
     l.spawns.ffa.push({pos:v(x,0,z),yaw:angle*P/180,jitter});
   }
   l.patrolPoints.push(v(0,0,0),v(0,0,-21),v(0,0,20));
+  buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold });
   fanBank(l, 'caldera-extractors', extractors, 8, 0.867, 35);
   dressGenerators(l,mark,sign);
 }

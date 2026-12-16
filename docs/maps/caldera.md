@@ -13,27 +13,28 @@ outdoor heat exchangers, yellow the turbine hall, red the low boiler tunnel.
 
 ## Four routes
 
+The two peaks at the top of the plan are bends in the cooling trench. Each
+wraps around a concrete pump house. Angled walls guide you around the
+generators. On the north side, two passages meet
+under the gallery. On the south side, two passages leave the hall and meet
+at the boiler entrance. The outer intakes connect the routes at both ends.
+
 | Crossing | Character | Connection |
 | --- | --- | --- |
-| Cold Run | Open sky, damp stone, a long cooling main and staggered heat exchangers | Five passages lead beneath the gallery into the hall. |
+| Cold Run | Two open-air bends, a cooling main and staggered heat exchangers | Take either blue door and follow the wall to the central passage under the gallery. |
 | Gallery | A 3.6 m high metal deck with offset switchgear cabinets | Stairs at both ends lead back to the lower floor. |
-| Turbines | A tall central rotunda between two cylindrical landmarks | The crossing divides around the machinery and rejoins by the control zone. |
-| Boiler | Low ducts, paired extractor fans and interlocking bulkheads | The short bends open back into the hall at multiple points. |
+| Turbines | An eight-sided hall with a skylight and two cylindrical generators | The west and east entrances pass through covered relay rooms. |
+| Boiler | Low ducts, paired extractor fans and interlocking bulkheads | The central red door opens onto a fork. Each branch leads to a different side of the turbine hall. |
 
-An early traversal exposed a clear line along the full boiler tunnel. Extending
-the bulkheads past the centerline makes the turns matter. A second check found
-eight team starts visible from across the map. Longer intake partitions and
-adjusted corner starts removed those lines in the navigation probe. The live
-player test crosses all four routes in both directions and checks the ten
-hall doors. Run `node tools/qa/map_routes.test.mjs caldera` from the project root.
+Run `node tools/qa/map_routes.test.mjs --all-starts caldera` from the project
+root to walk all four routes in both directions, cross the six connecting
+doorways and reach all three control areas from each of the 16 team starts.
+The test checks the upper gallery and the ground floor independently.
 
-A further scan found two Free-for-All starts visible at 58.8 m and 43.7 m
-after random placement. Both starts moved half a metre. The start beside
-the east cabinet now varies by up to 25 cm per axis. Others retain 75 cm.
-Run `node tools/qa/spawn_sightlines.mjs 0.5 2 caldera --ffa` to scan all
-32 starts. The half-metre grid covered 13,648 floor points and found no
-lines beyond 42 m to the sampled positions. The separate pair check found
-no direct sightline between opposing starts at any distance.
+The earlier layout allowed a straight walk between all three control areas.
+In `node tools/qa/lane_access.mjs caldera`, 21 of 138 probes can still change
+lanes while moving at most two metres to either side, down from 89. All
+remaining short links are at the outer intakes.
 
 ## Design references
 

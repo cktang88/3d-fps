@@ -1,6 +1,6 @@
 // Half extents of walkable ground, before the wall and roof margin.
 // The depot and range share a larger exterior shadow volume.
-const grounds = { orchard:[33,23], keel:[45,34], caldera:[42,26], tideway:[41,26], saffron:[42,31] };
+const grounds = { orchard:[33,23], keel:[45,34], caldera:[42,36], tideway:[41,26], saffron:[42,31] };
 
 // Fit the existing texture to the receivers in the light's coordinate
 // frame. The camera stays fixed throughout a round, so the cached depth

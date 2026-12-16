@@ -713,8 +713,8 @@ function serviceAisles(d,mark) {
         strip(mx,z+t*0.627,1.938,0.081,z<0?teal:caution);
       }
     }
-    for(const t of [-23,-9,0,9,23]) {
-      const width=t===0?3.18:4.066;
+    for(const t of s<0 ? [-9,9] : [0]) {
+      const width=3.056;
       strip(t,13.88*s,width,1.093,joint,0,0.003);
       for(let i=0;i<7;i++) strip(t+(i-3)*width/7,13.88*s,width/7-0.04,1.015,iron);
       for(const k of sides) {

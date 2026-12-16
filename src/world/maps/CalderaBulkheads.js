@@ -1,0 +1,240 @@
+// Pressure boundaries of the station. All distances in metres. The return
+// manifold has its own low roof. The gallery deck covers the cold passage.
+import { ExtrudeGeometry, Mesh, Shape, Vector3 } from 'three';
+
+const sides = [-1, 1];
+const dark = 'metalDark', steel = 'steel', wall = 'concreteWall';
+const overhead = { map: false, nav: false };
+const p = (x,y,z) => new Vector3(x,y,z);
+
+export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
+  const box = l.box.bind(l);
+  // Wall centre line, with elbows and their service pipes on the same
+  // bearing. Both dimensions are horizontal. Positive n faces into the aisle.
+  function cheek(ax,az,bx,bz,h,color,n,thick=0.9) {
+    const length=Math.hypot(bx-ax,bz-az), yaw=Math.atan2(az-bz,bx-ax);
+    const sn=Math.sin(yaw), cs=Math.cos(yaw), x=(ax+bx)/2, z=(az+bz)/2;
+    box(wall,x,h/2,z,length,h,thick,{ rot:yaw, uv:3.15 });
+    const point=(u,y,d) => p(x+cs*u+sn*n*(d+thick/2), y, z-sn*u+cs*n*(d+thick/2));
+    const face=(m,u,y,d,w,height,depth)=>trim(m,...point(u,y,d).toArray(),w,height,depth,yaw);
+    face(dark,0,0.239,0.02,length-0.02,0.478,0.116);
+    face(color,0,1.43,0.013,length-0.035,0.636,0.102);
+    face(steel,0,1.815,0.02,length-0.048,0.059,0.096);
+    const count=Math.ceil(length/3.5);
+    for(let k=0;k<count;k++) {
+      const u=length*((k+0.5)/count-0.5);
+      face(steel,u,1.511,0.08,0.144,3.022,0.157);
+      face(dark,u,2.488,0.132,0.324,0.218,0.317);
+      face(color===teal?ice:hot,u,2.48,0.295,0.185,0.081,0.058);
+    }
+    if(h>5) for(const y of [3.23,3.712]) {
+      l.cyl(y<3.5?color:steel,point(-length/2,y,0.19),point(length/2,y,0.19),0.173,12);
+      for (const a of sides) face(dark,a*(length/2-0.257),y,0.162,0.212,0.431,0.472);
+    }
+  }
+  // Cast the infill behind an inclined pressure face. Each segment ends
+  // inside the angled box so collision, occlusion and the visible face
+  // agree at the corners. A hollow triangle would trap standing probes.
+  function fork(ax,az,bx,bz,back,h,color,facing) {
+    cheek(ax,az,bx,bz,h,color,Math.sign(bx-ax)*facing);
+    const count = Math.ceil(Math.abs(bz-az)/0.61);
+    const width = (bx-ax)/count;
+    for(let i=0;i<count;i++) {
+      const z = az+(bz-az)*(i+0.5)/count;
+      if ((z-back)*facing<=0.08) continue;
+      box(wall,ax+width*(i+0.5),(h-0.085)/2,(back+z)/2,
+        Math.abs(width),h-0.085,Math.abs(z-back));
+    }
+  }
+  // A continuous retaining wall with the raised leaves captured above
+  // the opening. Clearance and door probes follow the actual jambs.
+  function pressureWall(z, extent, depth, height, openings, color, lamp, route) {
+    const half = 1.57, top = 2.69;
+    let start = -extent;
+    for (const x of openings) {
+      box(wall, (start+x-half)/2, height/2, z, x-half-start, height, depth);
+      box(dark, x, (height+top)/2, z, 2*half, height-top, depth, overhead);
+      start = x+half;
+      l.doors.push({ name: 'Turbine lock', x, z, nx: 0, nz: 1, y0: 0, top, w: 2*half });
+      for (const a of sides) {
+        // Stepped outer frame, gasket, retaining shoes and interior ribs.
+        const u = x+a*(half+0.19);
+        trim(dark, u, 1.57, z, 0.45, 3.14, depth+0.24);
+        trim(color, u, 1.58, z, 0.295, 3.11, depth+0.336);
+        trim(steel, u, 0.21, z, 0.48, 0.42, depth+0.389);
+        trim(steel, x+1.55*a, 1.33, z, 0.107, 2.66, 0.31);
+        const face = d => z+a*(depth/2+d);
+        trim(steel, x, 2.933, face(0.099), 4.03, 0.542, 0.293);
+        trim(dark, x, 2.948, face(0.259), 3.49, 0.458, 0.072);
+        trim(lamp, x, 2.627, face(0.133), 1.71, 0.074, 0.127);
+        const yaw = a > 0 ? 0 : Math.PI;
+        sign(a === Math.sign(z) ? 1 : route, x, 2.949, face(0.302), yaw, 1.95, 0.426);
+        for (const b of sides) {
+          const edge = x+b*(half+0.19);
+          trim(lamp, edge, 1.793, face(0.18), 0.066, 1.31, 0.041);
+          sign(8, edge, 0.701, face(0.177), yaw, 0.289, 0.28);
+          trim(gold, edge, 2.54, face(0.192), 0.36, 0.094, 0.092);
+          l.beam(steel,p(x+b*1.077,2.66,face(0.065)),p(x+b*1.563,2.208,face(0.065)),0.12,0.217);
+          trim(steel, x+1.319*b, 2.947, face(0.312), 0.432, 0.134, 0.049);
+        }
+      }
+      l.interiorLight(x,2.364,z, z<0 ? 0xb8ecff : 0xffd3a1,17,6.5);
+    }
+    box(wall, (start+extent)/2, height/2, z, extent-start, height, depth);
+  }
+
+  // Under the gallery the two cold doors at x = ±9 feed one opening.
+  // On the opposite side of the plant, the double turn works in reverse.
+  pressureWall(-7.86,12,0.96,3.54,[0],teal,ice,0);
+  pressureWall(7.85,15.16,1.1,5.48,[-10,10],red,hot,2);
+  // Seal above the rear duct, away from the gallery walking surface.
+  box('corrugated',0,4.615,-12.65,24,2.87,1.9,overhead);
+  box('concreteDirty',0,4.465,11,50.7,0.43,5.2,overhead);
+  // The west header encloses the previously open back of this switchgear.
+  // A plinth closes the shallow space beneath its wall connections.
+  box(dark,-23.947,1.097,25.528,1.934,2.194,0.946);
+
+  // Plated service chase with an illuminated recessed equipment bay.
+  // One face follows the corridor and the other runs inside the hall.
+  function trunk(x,z,width,facing,color) {
+    const face = d => z+facing*d;
+    trim(dark,x,0.288,face(0.023),width-0.04,0.576,0.128);
+    trim(color,x,1.211,face(0.019),width-0.07,1.31,0.106);
+    trim(steel,x,1.896,face(0.027),width-0.09,0.072,0.124);
+    trim(dark,x,1.357,face(0.084),2.48,1.409,0.11);
+    trim('corrugated',x,1.383,face(0.143),2.267,1.181,0.057);
+    for(let i=-3;i<=3;i++) {
+      trim(steel,x,1.352+0.139*i,face(0.194),2.149,0.066,0.096);
+    }
+    for (const a of sides) {
+      const u=x+a*(width*0.5-0.235);
+      trim(dark,u,1.517,face(0.094),0.21,3.034,0.173);
+      trim(steel,u,1.533,face(0.184),0.103,2.981,0.048);
+    }
+    trim(dark,x,2.38,face(0.099),2.21,0.226,0.337);
+    trim('lightCool',x,2.297,face(0.268),1.846,0.084,0.074);
+  }
+
+  for (const s of sides) {
+    // Each cooling circuit travels around a fin of solid concrete. Extend
+    // just the trapezoid inside the rock wall, flush with the old slab.
+    const floor = new Shape();
+    floor.moveTo(5.781*s,26.5).lineTo(11.88*s,36).lineTo(20.55*s,36)
+      .lineTo(26.345*s,26.5).closePath();
+    const pad = new ExtrudeGeometry(floor,{depth:0.5,bevelEnabled:false})
+      .rotateX(-Math.PI/2).translate(0,-0.5,0);
+    l.game.physics.addTrimesh(new Mesh(pad), {surface:'concrete'});
+    l.navGeos.push(pad);
+    l.mesh('concreteFloor',pad,{worldUV:3.5});
+    box(wall,2.96*s,5,-26.4,5.92,10,0.8);
+    box(wall,34.095*s,5,-26.4,15.81,10,0.8);
+    box(wall,16.215*s,5,-36,9.05,10,1);
+    cheek(5.46*s,-26,11.88*s,-36,10.17,teal,s,1);
+    cheek(20.55*s,-36,26.65*s,-26,10.23,teal,s,1);
+    box(wall,16.88*s,4.772,-28.031,9.98,9.544,4.062);
+    box(wall,14.51*s,3.061,-20.2,2.126,6.122,11.6);
+    trunk(16.88*s,-30.062,9.77,-1,teal);
+    sign(0,16.88*s,3.37,-30.078,Math.PI,3.6);
+    for(const x of [13.234,20.461]) {
+      trim(steel,x*s,4.56,-30.04,0.277,9.12,0.333);
+      trim(ice,x*s,2.56,-30.215,0.079,2.973,0.044);
+    }
+    l.patrolPoints.push(p(16*s,0,-33), p(10*s,0,-27.5));
+    l.interiorLight(16*s,3.36,-33.941,0xc1e9ff,49,9.6);
+
+    // The intake is split into two doglegs. Keep the return at the
+    // partition clear of the free-for-all pad facing the relay panels.
+    for (const a of sides) {
+      const cx = (a<0 ? 31.453 : 33.699)*s;
+      const z = a*3.89;
+      box(wall,cx,3.5,z,2.285,7,1.13);
+      trim(dark,cx,0.312,z,2.38,0.624,1.218);
+      trim(s<0?teal:red,cx,1.524,z,2.333,0.498,1.176);
+      trim(steel,cx-a*1.115*s,1.759,z,0.19,3.418,1.237);
+      trim(s<0?ice:hot,cx-a*1.224*s,1.744,z,0.043,1.891,0.114);
+    }
+
+    // The block between the stairwell and the turbine passage runs all
+    // the way back to the intake court. The opposite block carries steam.
+    box(wall,18.675*s,6,-7.25,13.35,12,2.02);
+    box(wall,20.255*s,6,7.246,10.19,12,2.308);
+    box('concreteDirty',20.98*s,5.42,-0.074,8.74,0.52,12.332,overhead);
+    box('corrugated',24*s,4.479,0,2.62,1.454,5.17,overhead);
+    for (const a of sides) {
+      const z=4.37*a;
+      l.wire(p(16*s,5.16,z),p(25.35*s,5.16,z),0.41);
+      trim(dark,20.949*s,5.021,z,8.76,0.372,0.46);
+      trim('lightCool',20.913*s,4.809,z,2.446,0.088,0.21);
+      const left=a<0;
+      const face=left?-6.24:6.092;
+      trunk(20.94*s,face,7.44,-a,left?teal:red);
+      trim(steel,25.313*s,2.319,a*7.274,0.209,4.638,1.944);
+      trim(left?teal:red,25.419*s,1.573,a*7.274,0.064,1.238,1.693);
+      sign(8,25.472*s,1.714,a*7.274,s*Math.PI/2,1.543,0.177);
+    }
+    // Six radial faces fan out from the twin generators. Below the deck
+    // the cold circuit converges; beyond the hall the paired hot chutes
+    // split around a central riser and meet at the boiler door.
+    fork(9.1*s,-7.72,15.72*s,-2.85,-7.46,5.58,teal,1);
+    fork(12.35*s,7.47,15.68*s,3.15,7.41,5.44,red,-1);
+    fork(0,-11.33,6.91*s,-13.88,-13.6,3.18,teal,1);
+    fork(2.32*s,-8.07,11.98*s,-10.92,-8.34,3.18,teal,-1);
+    fork(0,10.98,8.08*s,8.18,8.4,4.25,red,1);
+    fork(2.19*s,13.89,12.86*s,10.7,13.6,4.25,red,-1);
+    trunk(5.525*s,-7.38,6.36,1,teal);
+    trunk(4.117*s,7.3,7.891,-1,red);
+    trunk(22.535*s,-8.26,5.021,-1,teal);
+    sign(3,22.54*s,3.33,-8.275,Math.PI,3.549);
+
+    // The low pipeway turns outboard around the boiler-side cabinets.
+    box('concreteDirty',21.97*s,2.125,12.226,2.54,4.25,2.748);
+    trunk(s*21.97,10.852,2.54,-1,red);
+    for(const a of sides) {
+      const u=s*21.97+1.27*a;
+      trim(steel,u,2.06,12.226,0.142,4.12,2.57);
+      trim(dark,u+a*0.066,1.317,12.226,0.091,2.371,2.097);
+      sign(12,u+a*0.121,2.116,12.226,a*Math.PI/2,1.832);
+      sign(8,u+a*0.122,0.574,12.226,a*Math.PI/2,1.921,0.238);
+    }
+    for(const x of [2.21,10,17.8,24.182]) {
+      const u=x*s;
+      trim(steel,u,4.057,11,0.268,0.437,5.22);
+      trim('light',u,3.808,10.893,0.193,0.085,1.925);
+      l.interiorLight(u,3.316,10.924,0xffcd9b,19,7.1);
+    }
+
+    // Back each condenser into a solid riser cabinet. Alternating which
+    // bank is embedded forces a winding route along the open-air trench.
+    for(const [offset,z,bank] of [[6,-19.2+2*s,s],[17,-21-2*s,-s]]) {
+      const x = offset*s;
+      const start = z+bank*1.593;
+      const end = bank>0 ? -14.4 : -26;
+      const depth = Math.abs(end-start);
+      const center = (start+end)/2;
+      box('concreteDirty',x,2.69,center,2.742,5.38,depth);
+      trim(steel,x,5.446,center,2.963,0.17,depth+0.097);
+      for(const a of sides) {
+        trim(teal,x+a*1.355,1.802,center,0.112,1.4,depth-0.06);
+        trim(dark,x+a*1.376,0.364,center,0.127,0.728,depth-0.045);
+      }
+    }
+    // Large inlet casings narrow the forecourts before the first turn.
+    const edge = s<0 ? 18.45 : 20.27;
+    const x = s*(edge+24.71)/2;
+    box(wall,x,3.192,-16.64,24.71-edge,6.384,4.48);
+    trunk(x,-18.88,24.58-edge,-1,teal);
+    sign(10,x,3.689,-18.895,Math.PI,3.247);
+    for(const a of sides) {
+      const u = s*(a>0?24.71:edge);
+      trim(dark,u,3.181,-18.472,0.276,6.363,0.47);
+      trim(teal,u,3.392,-18.468,0.355,1.73,0.362);
+      trim(ice,u+s*a*0.18,3.3,-18.471,0.043,1.418,0.093);
+    }
+    // Deeper return headers grow from the outer boiler baffles. The
+    // existing cabinets and exposed fans stay on the approach faces.
+    const rz = s>0?16.72:23.684;
+    box('concreteDirty',20.671*s,2.75,rz,4.642,5.5,4.615);
+    trunk(20.686*s,rz+s*2.3075,4.441,s,red);
+    sign(12,20.686*s,3.293,rz+s*2.325,s>0?0:Math.PI,3.365);
+  }
+}
