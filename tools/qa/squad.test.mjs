@@ -90,14 +90,27 @@ test('one guard covers the open rear of a vulnerable ally, then yields to person
 });
 
 test('support regroups with a separated ally and releases the assignment on loss, respawn or contest', () => {
-  for (const reason of ['loss', 'respawn', 'contest']) {
+  for (const reason of ['loss', 'loss on decision tick', 'respawn', 'contest']) {
     const g = team(), [ally, helper] = g.bots;
     ally.position.x = -20;
     ally.suppression = 0.6;
     helper.think();
     assert.equal(helper.assignment?.role, 'guard');
     assert(Math.abs(helper.moveTarget.distanceTo(ally.position) - 3) < 0.001);
-    if (reason === 'loss') { ally.alive = false; tick(helper); }
+    if (reason.startsWith('loss')) {
+      // Spawn staggers decisions. A decision tick can start the next patrol
+      // immediately, while an intervening movement tick only drops the task.
+      const rethink = reason === 'loss on decision tick';
+      helper.thinkTimer = rethink ? 0 : 2 * dt;
+      ally.alive = false;
+      tick(helper);
+      assert.equal(helper.goal, 'patrol');
+      assert.equal(helper.assignment, null);
+      if (rethink) {
+        assert.deepEqual(helper.moveTarget, g.level.patrolPoints[0]);
+        continue;
+      }
+    }
     if (reason === 'respawn') helper.spawn(at(1, 2), 0);
     if (reason === 'contest') {
       g.mode.control = { status: 'contested' };
