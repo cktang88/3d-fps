@@ -10,6 +10,7 @@ import { alignEffectOrigin, measureEffectOrigin } from '../weapons/FPRig.js';
 import { POSES, RELOAD_PHASES } from '../weapons/GunModels.js';
 import { G } from '../../core/Physics.js';
 import { Ragdoll } from './Ragdoll.js';
+import { WallPose } from './WallPose.js';
 import { rigidLodTemplate, addMergedShadowProxy, simplifyObject, DistanceLod } from '../../render/Lod.js';
 
 /*
@@ -1046,6 +1047,9 @@ export class Character {
   }
 
   // ---------------- weapon in hand ----------------
+  get wallLower() { return this.wallPose?.amount ?? 0; }
+  get wallBlocked() { return this.wallPose?.blocked ?? false; }
+
   attachWeapon(bot) {
     const { id, stats } = bot.weapon, props = this.tpl.botProps;
     // While an optional model is missing, borrow an already prepared visual and its pose.
@@ -1053,7 +1057,7 @@ export class Character {
     const src = props ? prop?.src : this.tpl.gunModels.src[stats.model];
     if (this.weaponId === id && this._propSource === src && this.weaponObj) { this._resetWeaponParent(); return; }
     if (this.weaponObj) this.weaponObj.parent?.remove(this.weaponObj);
-    this.weaponObj = null; this.muzzleObj = null;
+    this.weaponObj = null; this.muzzleObj = null; this.wallPose = null;
     this.mag = this.magHome = this.magGrabLocal = null;
     this.weaponId = id;
     this.handOff = null; this._settle = 0;
@@ -1112,6 +1116,7 @@ export class Character {
     this.muzzleObj = socket || new THREE.Object3D();
     if (!socket) wrap.add(this.muzzleObj);
     this.muzzleObj.position.copy(this.muzzleObj.parent.worldToLocal(mz));
+    if (!this.player) this.wallPose = new WallPose(this.mag ? bb.expandByObject(this.mag) : bb);
     this.root.add(wrap);
     this._resetWeaponParent();
   }
@@ -1137,6 +1142,7 @@ export class Character {
     }
     this.lastHit = null;
     this.deadTime = 0; this._hidden = false;
+    this.wallPose?.reset();
     this.root._drawFrame = this.root._poseFrame = this.root._heldFrame = undefined;
     this._resetFootContacts();
     this.dying = null;
@@ -1384,12 +1390,14 @@ export class Character {
     const wasHidden = this._hidden;
     const interval = this._lodInterval(bot);
     if (this._hidden && !wasHidden) {
+      this.wallPose?.reset();
       // Hidden poses skip IK. Their old planted feet and blend velocities are no longer valid
       // when the bot returns, potentially several metres from its last visible position.
       this._resetFootContacts();
       this.dblend?.reset();
     }
-    if (this._lodAcc < interval && !(wasHidden && !this._hidden)) {
+    if (this._lodAcc < interval && !(wasHidden && !this._hidden)
+        && (this._hidden || !this.wallPose?.needsPose(bot.game?.physics?.world, this.root, this.weaponObj))) {
       if (drawn) this.root._heldFrame = bot.game?.frame;
       this._matrixFrame = -1; // lazy refresh by the renderer or hitboxes
       return;
@@ -1902,8 +1910,9 @@ export class Character {
       wpos(b.rHand, _v2);
       _q3.copy(_q2).multiply(this.handRelQ);
       _v4.copy(this.handRelPos).applyQuaternion(_q2).add(_v2);
-      _q1.slerp(_q3, osw);
-      _v1.lerp(_v4, osw);
+      const follow = osw * (1 - this.wallLower);
+      _q1.slerp(_q3, follow);
+      _v1.lerp(_v4, follow);
     }
     wquat(root, _q2).invert();
     wrap.quaternion.copy(_q2).multiply(_q1);
@@ -1912,13 +1921,12 @@ export class Character {
     wrap.updateWorldMatrix(false, false);
 
     const ikW = 1 - osw;
-    if (ikW <= 0.01) return;
     if (!this._reach && b.lArm && b.lFore && b.lHand) { wpos(b.lArm, _v2); wpos(b.lFore, _v3); this._reach = _v2.distanceTo(_v3); wpos(b.lHand, _v2); this._reach += _v3.distanceTo(_v2); }
     // Reach guard: when even the rearmost handguard grip is beyond the support arm (run-carry arm swing,
     // long guns), slide the whole weapon toward the support shoulder by the deficit so the hand never
     // floats off the gun.
     // While reloading, the magazine well must be reachable instead (long guns canted for the reload).
-    if (this._reach && b.lArm) {
+    if (ikW > 0.01 && this._reach && b.lArm) {
       for (let pass = 0; pass < 2; pass++) {
         const wgt = pass === 0 ? 1 - rw : rw;
         if (wgt < 0.02) continue;
@@ -1934,6 +1942,11 @@ export class Character {
         }
       }
     }
+    this.wallPose?.apply(bot.game?.physics?.world, root, b.rArm, wrap, _v1, _q1, aimYaw, dt);
+    // A throw frees the left hand. Keep the other hand attached if its
+    // captured offset had to move to clear a nearby surface.
+    const rightW = Math.min(1, ikW + this.wallLower * 2);
+    if (rightW <= 0.01) return;
     _v5.set(Math.cos(aimYaw), 0, -Math.sin(aimYaw)); // aim right
     // --- right hand on the pistol grip (bolt-action: runs the bolt) ---
     _v4.set(0, 0, 0);
@@ -1941,18 +1954,21 @@ export class Character {
     _v4.applyMatrix4(wrap.matrixWorld);
     (this._rTarget ||= new THREE.Vector3()).copy(_v4);
     this._palmTarget(b.rHand, b.rMid, _v4);
-    this._clavicleReach(b.rSh, b.rArm, b.rFore, b.rHand, _v4, ikW);
-    this._twoBoneIK(b.rArm, b.rFore, b.rHand, _v4, ikW);
-    this._pole(b.rArm, b.rFore, b.rHand, _v6.copy(_v5).multiplyScalar(0.55).add(UP_NEG), 0.75 * ikW);
+    this._clavicleReach(b.rSh, b.rArm, b.rFore, b.rHand, _v4, rightW);
+    this._twoBoneIK(b.rArm, b.rFore, b.rHand, _v4, rightW);
+    this._pole(b.rArm, b.rFore, b.rHand, _v6.copy(_v5).multiplyScalar(0.55).add(UP_NEG), 0.75 * rightW);
     if (this.handOff) {
-      this._lockHand(b.rHand, this.handOff.r, _q1, ikW * (w.state === 'bolt' ? 0.3 : 1));
+      this._lockHand(b.rHand, this.handOff.r, _q1, rightW * (w.state === 'bolt' ? 0.3 : 1));
       // re-seat the palm (rotating the wrist moved it)
-      _v4.copy(this._rTarget); this._palmTarget(b.rHand, b.rMid, _v4); this._twoBoneIK(b.rArm, b.rFore, b.rHand, _v4, ikW);
+      _v4.copy(this._rTarget); this._palmTarget(b.rHand, b.rMid, _v4); this._twoBoneIK(b.rArm, b.rFore, b.rHand, _v4, rightW);
     }
-    // Keep the hand's grip orientation glued to the gun (captured relative to the weapon while settled).
+    const fold = smoothstep(clamp(this.wallLower / 0.45, 0, 1)) * rightW;
+    if (fold) this._relaxWrist(b.rArm, b.rFore, b.rHand, b.rMid, this._rTarget, fold);
+    if (ikW <= 0.01) return;
     // --- left hand: handguard / pump / magazine path ---
     if (b.lArm && b.lFore && b.lHand) {
       _v4.copy(this.gripLocal);
+      _v4.y += Math.max(0, this.boreY - 0.05 - _v4.y) * fold;
       // Support hand slides back along the handguard until it is within comfortable reach
       // (bodies and guns differ; a straight, locked arm reads as robotic).
       wpos(b.lArm, _v2);
@@ -1974,9 +1990,10 @@ export class Character {
         this._lockHand(b.lHand, this.handOff.l, _q1, ikW * (1 - rw));
         _v4.copy(this.lGripWorld); this._palmTarget(b.lHand, b.lMid, _v4); this._twoBoneIK(b.lArm, b.lFore, b.lHand, _v4, ikW);
       }
+      if (fold) this._relaxWrist(b.lArm, b.lFore, b.lHand, b.lMid, this.lGripWorld, fold * ikW);
     }
     // Capture the hands' grip orientation relative to the gun once, from a settled hold.
-    if (!this.handOff && osw < 0.001 && rw < 0.01 && this._settle > 0.4) {
+    if (!this.handOff && !this.wallLower && osw < 0.001 && rw < 0.01 && this._settle > 0.4) {
       _q2.copy(_q1).invert();
       this.handOff = { r: _q2.clone().multiply(wquat(b.rHand, _q3)), l: _q2.clone().multiply(wquat(b.lHand, _q3)) };
     }
@@ -1989,6 +2006,25 @@ export class Character {
       this.handRelPos.subVectors(_v1, _v2).applyQuaternion(_q3);
     }
     return rw;
+  }
+
+  // A grip rotation captured at shoulder height can fold the hand back
+  // over the forearm as the elbows drop. Ease the knuckles toward the
+  // elbow-to-palm line, then solve for the new wrist with the palm pinned.
+  _relaxWrist(arm, fore, hand, mid, palm, weight) {
+    if (!mid || weight < 0.001) return;
+    this._refreshW(mid);
+    const knuckles = wpos(mid, _v2).sub(wpos(hand, _v3));
+    const line = wpos(fore, _v3).sub(palm).normalize().negate();
+    const excess = knuckles.angleTo(line) - 31 * DEG;
+
+    const axis = _v4.crossVectors(knuckles, line).normalize();
+    _q2.setFromAxisAngle(axis, Math.max(0, excess) * weight);
+    wquat(hand, _q3).premultiply(_q2);
+    _v4.copy(palm).addScaledVector(knuckles.applyQuaternion(_q2), -0.5);
+    this._twoBoneIK(arm, fore, hand, _v4, 1, true);
+    hand.quaternion.copy(wquat(fore, _q2).invert().multiply(_q3));
+    this._refreshW(hand);
   }
 
   /** Set a hand's world rotation to gun·offset (blended), keeping the fingers' authored grip. */
@@ -2546,7 +2582,7 @@ export class Character {
   }
 
   /** Analytic two-bone IK (after D. Holden), blended by weight. Allocation-free. */
-  _twoBoneIK(A, B, C, target, weight) {
+  _twoBoneIK(A, B, C, target, weight, pin = false) {
     const a = wpos(A, _ik.a), b = wpos(B, _ik.b), c = wpos(C, _ik.c);
     const t = _ik.t.copy(c).lerp(target, weight);
     const lab = b.distanceTo(a), lcb = c.distanceTo(b);
@@ -2570,7 +2606,7 @@ export class Character {
     else _ik.r2.identity();
     // A locked foot needs the bend in the original leg plane, followed by
     // the swing toward the anchor. Local rotations apply right to left.
-    if (C === this.bones.lFoot || C === this.bones.rFoot) A.quaternion.multiply(_ik.r2).multiply(_ik.r0);
+    if (pin || C === this.bones.lFoot || C === this.bones.rFoot) A.quaternion.multiply(_ik.r2).multiply(_ik.r0);
     else A.quaternion.multiply(_ik.r0).multiply(_ik.r2);
     B.quaternion.multiply(_ik.r1);
     this._refreshLimb(A, B, C);
