@@ -199,7 +199,7 @@ function openings(upper) {
 
 add(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="1160" viewBox="0 0 1600 1160" role="img" aria-labelledby="title desc">
 <title id="title">Ironline Depot walking routes</title>
-<desc id="desc">North is up. Three paths connect the west and east spawns via the warehouse, crane courtyard and office. Dotted crossovers join the lanes. Two ramps lead up to the bridge in the east yard. The office upper floor is drawn separately.</desc>
+<desc id="desc">North is up. The warehouse route turns through the west repair shed. The courtyard route passes under the east yard bridge. The office route bends through Parcels on the east. Dotted crossovers join these three streets. The office upper floor is drawn separately.</desc>
 <style>
 text {font-family: 'DejaVu Sans',Arial,sans-serif}
 .place {paint-order:stroke;stroke:#162831;stroke-width:5;stroke-linejoin:round;letter-spacing:1px}
@@ -296,6 +296,7 @@ line('M152 237V277M665 410H684L694 398H734', '#bbd1d5', 1.5);
 label(-44, -47.5, 'TOWER  +4.2 m');
 label(-26.5, -47, 'WEST SIDING', 14);
 label(33, -47, 'EAST SIDING', 14);
+label(-39.5, -29.5, 'REPAIR', 13);
 label(0, -42.4, 'CATWALK  +4.0 m', 14);
 label(33.5, -25.3, 'DOCK  +1.2 m');
 label(11.4, -19.8, 'PUMP HOUSE', 14);
@@ -303,6 +304,7 @@ label(-39, 9.5, 'RUINS');
 label(-1.5, 13, 'CRANE HALL', 14);
 label(ramps[0].start[0], ramps[0].start[2] - 3, `BRIDGE  +${ramps[0].top} m`, 14);
 label(36.5, 18.7, 'CONTAINERS');
+label(30.7, 33.3, 'PARCELS', 14);
 label(-28, 47, 'WEST ALLEY', 14);
 label(21.5, 47, 'EAST ALLEY', 14);
 add('</g>');

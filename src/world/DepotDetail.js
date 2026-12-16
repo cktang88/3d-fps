@@ -1,3 +1,4 @@
+import { buildDepotWorks } from './DepotWorks.js';
 import { dressApproaches } from './DepotApproaches.js';
 import { dressFreight } from './DepotFreight.js';
 import { ageSign } from './maps/Signage.js';
@@ -20,7 +21,7 @@ function tint(g, color) {
   return g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 }
 
-// Only the freight skid affects navigation. Keep its trim, wall fixtures,
+// The freight skid and workshop buildings affect navigation. Keep trim,
 // floor inlays and services out of the collision, nav and PVS inputs.
 export function dressDepot(level) {
   const solid = new DetailLayer(level), illuminated = [];
@@ -610,6 +611,7 @@ export function dressDepot(level) {
       for(let i=-2;i<=2;i++) box(i%2?ink:yellow,u+0.106*k,1.26,z+i*0.207,0.032,0.134,0.185);
     }
   }
+  buildDepotWorks(level, solid, box, plate);
   dressFreight(level,solid);
   dressApproaches(level,solid,box);
   solid.finish();

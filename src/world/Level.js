@@ -1626,6 +1626,9 @@ export class Level {
     this.prop('car', 17.6, 31.0, 1.4);
     this.pallets(-1.5, -24.4, 0.3, 2); this.pallets(12.6, -22.0, 1.3, 3);
     this.tyres(-17.6, 2.0, 3);
+    // The west court now feeds the road from the south. Steer arriving
+    // crowds around the three-tyre stack on this diagonal.
+    this.navGeos.push(new THREE.BoxGeometry(0.6, 0.48, 0.6).translate(-17.6, 0.24, 2));
     this.prop('trashbag', 11.1, 29.6, 0.2, { nav: false }); this.prop('trashbag', 10.6, 30.2, 2.1, { nav: false });
     // Chain-link fence separating the courtyard from the container yard (gaps at the road + north).
     this.fence(V(22.5, 0, 11.5), V(22.5, 0, 30));
@@ -1827,7 +1830,7 @@ export class Level {
     const barr = [[-6, -1, 0.1], [-1, -1.5, 0], [8, 9.5, 0.05], [14, 9, -0.1], [-16, 10, 0.4], [22, -4, 1.57], [22, 4, 1.57], [-25.4, 7.0, 1.6]];
     for (const [x, z, r] of barr) P(rnd() < 0.5 ? 'barrier' : 'barrier2', x, z, r);
     // Crate clusters.
-    const crates = [[-2, -20.6], [3, 20.72], [-17, -30], [-15, -26], [12, -44], [12, -42.7], [-6, 30], [29, 4], [37, 22], [45, -26], [-36, -8], [-44, 26], [20, 30], [-24, -40], [5, -28]];
+    const crates = [[-2, -20.6], [3, 20.72], [-17, -30], [-15, -26], [12, -44], [12, -42.7], [-6, 30], [29, 4], [37, 22], [45, -26], [-36, -8], [-44, 26], [20, 33.1], [-24, -40], [5, -28]];
     for (const [x, z] of crates) {
       P('crate', x, z, rand(0, 0.4));
       if (rnd() < 0.4) P('crate', x + rand(-0.1, 0.1), z, rand(0, 0.3), { y: 0.3 });

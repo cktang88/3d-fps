@@ -1,7 +1,7 @@
 // A map URL owns one physics world and one GPU scene. Switching locations
 // releases the previous scene, including its workers and cached buffers.
 export const MAPS = {
-  depot: { name: 'Ironline Depot', district: 'Rail yard', zone: 'Courtyard', description: 'Cross the yard bridge or slip through the sidings beneath it.', color: '#e8b46b' },
+  depot: { name: 'Ironline Depot', district: 'Rail yard', zone: 'Courtyard', description: 'Cut through Repair and Parcels or take the long way around the rail yards.', color: '#e8b46b' },
   caldera: { name: 'Caldera', district: 'Power station', zone: 'Turbine hall', planScale: 14, description: 'Follow the twin bends of the ravine or take the forks beneath the turbine gallery.', color: '#ff8054' },
   saffron: { name: 'Saffron', district: 'Old town', zone: 'Fountain court', description: 'Wind between the gatehouses to the fountain or follow the bends of the silk market.', color: '#ffca64' },
   orchard: { name: 'Orchard', district: 'Vineyard', zone: 'Wine court', planScale: 20, description: 'Circle the estate by the loft and vines or enter the smaller court through the press gates.', color: '#b1dd73' },
