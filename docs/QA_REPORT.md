@@ -12,6 +12,18 @@ runner in [tools/README.md](../tools/README.md). Run one timing job at a time on
 
 ### Replaying map checks
 
+The [sound and movement guide](maps/AMBIENCE.md) links to the [listening stops](maps/PLACE_AUDIO_REVIEW.md)
+and [paired motion captures](maps/MOTION_REVIEW.md). The offline stereo check needs Chromium.
+Rebuilding the MP3s also needs FFmpeg. Use the shared runner for the last two commands below.
+
+```sh
+node --test tools/qa/{fan_bank,garden_motion,harbour_motion,place_audio,place_lifecycle}.test.mjs
+node tools/qa/place_tour.mjs --audit
+node tools/qa/place_tour.mjs tideway
+node tools/qa/map_life.mjs
+node tools/qa/submit.mjs sound tools/qa/suites/places.json
+```
+
 The [signs and wear gallery](maps/WEAR.md) covers six maps and the pre-round picker.
 Read the [zoomed inspection](maps/WEAR_REVIEW.md) for the original defects and retake decisions.
 The earlier [surface gallery](maps/SURFACES.md) and

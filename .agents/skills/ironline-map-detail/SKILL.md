@@ -23,6 +23,8 @@ For a review-only request, skip editing and follow [the independent review brief
 - Put walkable, blocking and climbable shapes in the map's physical geometry. Never make a large visible obstacle that a player can pass through. Preserve door clearance and test the space above steps and jump landings.
 - Compare [measured costs](../../../docs/maps/SURFACES.md#rendering-cost) before and after. Spend segments on visible curves. Cut hidden surfaces or duplicate fittings if the cost rises without a visible gain. Use triangle counts to track cost and rendered views to judge quality.
 
+For moving objects and location sound, follow the [motion and listening brief](../../../docs/maps/GRAPHICS_PROMPTS.md#location-sound-and-moving-scenery). Use the existing scenery clock and wind. Compare a fixed pivot with the moving part from two angles, and check the sound from both sides of the nearest wall. Run the [position, stereo and motion checks](../../../docs/QA_REPORT.md#replaying-map-checks) before publishing.
+
 For signage and working surfaces, use the [wear inspection brief](../../../docs/maps/DETAIL_PROMPTS.md#signs-and-surface-wear). Pair a close view with the normal approach. Check which parts of the assembly would actually be touched, rained on or serviced. Check repeated props side by side.
 
 ## Verify and hand off

@@ -54,6 +54,37 @@ samplers, passes and texture memory. Record which paths you actually ran.
 
 For modeling techniques on the other maps, see the [six-map builder briefs](DETAIL_PROMPTS.md#choose-a-modeling-technique). The [technique references](SURFACES.md#technique-references) explain how Super Shot, Tokyo Platform, Living Trees, Shader Skills and GLSL Studies informed the work.
 
+### Location sound and moving scenery
+
+These are reusable reconstructions of the location pass. See [the implementation notes](AMBIENCE.md) for geometry counts, listening examples and the source links used by the builders.
+
+```text
+Use $ironline-map-detail. Walk the map at standing eye height. Identify what
+makes a sound here, where it is mounted and what should still be heard at
+the next doorway. Start with a real recording or a reference of a working
+mechanism. Save the source URL and check the license before importing media.
+Put each emitter on an exposed face. Leave quiet routes between landmarks.
+
+Keep the mount fixed. Spin a rotor around its shaft, pin a flag along its
+edge, or tilt a buoy to match the surface at its anchor. Use the shared
+ambient clock and wind. Test clear weather and rain. Keep moving parts out
+of static visibility and navigation bakes. Measure the cost in draws and
+bytes, then replay the original camera and the objective walks.
+```
+
+```text
+Independently check all six maps against physical references. Visit each
+landmark and its approaches, including cover and upper floors. Check floor
+support and standing clearance. Turn 180 degrees. Check that channels swap,
+the level stays stable and a wall actually softens the direct path.
+Listen for an unexpected dominant sound or an unreachable emitter.
+
+Compare two in-game frames from each identical pose. Inspect pivots,
+clearances, shadow, cable tension and attachment points. Look at the back
+of the mechanism too. Record a specific failing location and how to repeat
+it. Verify each fix in a fresh build. State what the captures cannot prove.
+```
+
 ## Verbatim audit and planning prompts
 
 The first three prompts were used for read-only checks. The next four produced implementation plans. To assign a build, replace the read-only or planning instruction with the intended edit, allowed files and the [verification steps](#replay-the-checks).

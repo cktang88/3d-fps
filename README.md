@@ -70,6 +70,9 @@ listen for the change in the ferry engine as you go under the pier.
 In a match, turn your back to the ferry, then walk toward the trams.
 The sound follows the berth and fades behind you as the platform comes into earshot.
 
+[Compare moving parts from the same camera](docs/maps/MOTION_REVIEW.md)
+and [see how each map reacts to the weather](docs/maps/AMBIENCE.md).
+
 ## Match conditions
 
 **Settings → Conditions** lets you set time and weather independently. Random changes the
