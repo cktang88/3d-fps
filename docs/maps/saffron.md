@@ -1,0 +1,66 @@
+# Saffron · Old town
+
+The bell tower locates the open court from the surrounding alleys. North of it, a tiled cistern
+walk rises 2.8 m over the town. South, a pair of cross passages connect the square to a covered
+market. The level is 84 × 62 m, with team starts in the east and west courtyards.
+
+![Saffron routes from the navigation mesh](saffron.svg)
+
+## Why these routes play differently
+
+| Route | Crossing | Decision at the midpoint |
+| --- | ---: | --- |
+| Cistern walk | 87.0 m | Stay high behind a low parapet, return to street level down the bell stair, or take the rear bypass beneath the skyline. |
+| Fountain court | 97.2 m | Enter through either arch. The fountain leaves room to circle, while tall textile stands alternate with waist-high produce counters. |
+| Silk souk | 84.9 m | Follow the lamp-lit arches past staggered stalls, cut into either shaded passage, or circle the back of the weavers’ court. |
+
+Lengths use a complete west-to-east route through each named landmark. The shortest crossing runs
+through the most enclosed spaces. The longer center route reaches the Control zone directly.
+Each spawn court has three offset exits. Additional walls inside the court break the view down
+its full length.
+
+## References and decisions
+
+- [Valve’s Dust II remaster](https://www.counter-strike.net/dust2/) discusses keeping character
+  silhouettes legible, clearing corners and bringing daylight into tunnels. Compare the
+  [courtyard](https://cdn.akamai.steamstatic.com/apps/csgo/images/dust2/small_screens/shot10b.jpg)
+  with the [street approach](https://cdn.akamai.steamstatic.com/apps/csgo/images/dust2/small_screens/shot21b.jpg).
+  In Saffron the strongest ornaments sit on upper storeys. Skylight gaps separate the two covered
+  halls, and each walkable arch uses the curved underside of its visible mesh for collision.
+- [Riot’s map gallery](https://playvalorant.com/en-us/maps/) describes Pearl’s compact center and
+  longer wings, Ascent’s open contest for space and Split’s change of level. The raised
+  route sits on the north side to free up the fountain loop and let the south use a closer
+  series of turns.
+- Riot used a tower and a basilica to orient players in
+  [The Birth of Ascent](https://playvalorant.com/en-us/news/dev/the-birth-of-ascent/).
+  [The Creation of Split](https://playvalorant.com/en-us/news/dev/the-creation-of-split/)
+  describes an early tower that drew too much action away from the objectives. Saffron’s bell
+  chamber is purely a landmark. The stair connects to the lower, exposed cistern walk.
+- [Valve’s Nuke redesign](https://www.counter-strike.net/reintroducing_nuke) explains the effect of
+  routes between floors and the area visible from an upper platform. The bell stair is a third way
+  off the walk. The tower interrupts the direct view from its landing into the square.
+
+The facade ornaments, market stalls, woven patterns, shop lettering and palm fronds are generated
+in [saffron.js](../../src/world/maps/saffron.js). They share the existing scene materials and a
+single procedural textile atlas. The links above are design references. No reference images are
+distributed with the game.
+
+## Checks
+
+Run `node tools/qa/map_routes.test.mjs saffron` to check the route diagram, the packaged navigation
+and visibility data, all three crossings in both directions, and clearance and visibility at the
+team and free-for-all starts. The first layout left an open view through the full length of the
+market. Two staggered textile stands break that line while keeping both routes around each stand
+walkable. The first art review also identified a bare north platform. A striped pergola, enamel
+tile bands and the CISTERNA sign now mark the bell stair.
+
+## In-game views
+
+These are player-height views captured in Chromium at 1088 × 612 on Medium.
+Select a frame for the full image.
+
+| | |
+| --- | --- |
+| [![Market arcade](saffron/arcade.webp)](saffron/arcade.webp) Market arcade | [![Bell tower](saffron/tower.webp)](saffron/tower.webp) Bell tower |
+| [![Fountain court](saffron/stalls.webp)](saffron/stalls.webp) Fountain court | [![Market entrance](saffron/souk.webp)](saffron/souk.webp) Market entrance |
+| [![Cistern terrace](saffron/terrace.webp)](saffron/terrace.webp) Cistern terrace | [![West alley](saffron/alley.webp)](saffron/alley.webp) West alley |
