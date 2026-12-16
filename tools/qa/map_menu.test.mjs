@@ -24,7 +24,7 @@ test('map links round-trip from a subdirectory, preserving unrelated route and l
   for (const bad of ['__proto__', 'constructor', 'x', '../../', '']) assert.equal(mapIdFrom('?map=' + bad), 'depot');
 });
 
-test('every competitive mode waits for map confirmation on first play and replay', () => {
+test('competitive modes and Explore wait for map confirmation on first play and replay', () => {
   let picker;
   const launches = [];
   const menu = Object.assign(Object.create(Menu.prototype), {
@@ -35,7 +35,7 @@ test('every competitive mode waits for map confirmation on first play and replay
     },
     play: mode => launches.push(mode),
   });
-  for (const page of ['home', 'end']) for (const mode of ['tdm', 'control', 'rotation', 'ffa']) {
+  for (const page of ['home', 'end']) for (const mode of ['tdm', 'control', 'rotation', 'ffa', 'explore']) {
     menu.page = page;
     menu.action(mode);
     assert.equal(picker.dataset.mode, mode);
@@ -52,6 +52,89 @@ test('every competitive mode waits for map confirmation on first play and replay
   for (const action of ['range', 'resume', 'inspect']) menu.action(action);
   assert.equal(picker, null);
   assert.deepEqual(launches, ['range', 'resume', 'inspect']);
+});
+
+function menuFixture(game) {
+  const classes = new Set(), nodes = new Map();
+  const el = {
+    classList: {
+      add: key => classes.add(key), remove: key => classes.delete(key), contains: key => classes.has(key),
+      toggle: (key, on) => on ? classes.add(key) : classes.delete(key),
+    },
+    querySelector(key) {
+      if (!nodes.has(key)) nodes.set(key, { style: {} });
+      return nodes.get(key);
+    },
+    querySelectorAll: () => [],
+  };
+  return Object.assign(Object.create(Menu.prototype), {
+    game, s: structuredClone(DEFAULT_SETTINGS), el, inspectButton: el.querySelector('[data-act=inspect]'),
+    main: { dataset: {}, classList: el.classList }, bindPage() {}, _enter() {},
+  });
+}
+
+test('Explore map changes preserve the mode only until leaving Explore', t => {
+  t.after(() => { delete globalThis.location; });
+  const base = 'https://example.org/game/build/?lang=en#play';
+  const targets = [];
+  for (const mapId of Object.keys(MAPS)) {
+    globalThis.location = { href: mapURL(mapId, base), assign: url => targets.push(url.href) };
+    const game = { mapId, hud: { show() {} } };
+    const menu = menuFixture(game);
+    menu.play = () => assert.fail('started the old scene');
+    const others = Object.keys(MAPS).filter(id => id !== mapId);
+    const urls = others.map(id => {
+      const url = new URL(mapURL(id, base));
+      url.searchParams.set('round', 'explore');
+      return url.href;
+    });
+    for (const id of others) menu.startRound('explore', id);
+    assert.deepEqual(targets.splice(0), urls);
+
+    game.started = true;
+    game.mode = { key: 'explore', name: 'EXPLORE' };
+    game.match = new Match(game);
+    game.match.state = 'live';
+    menu.open(true);
+    assert(menu.el.classList.contains('exploring'));
+    assert.equal(menu.el.querySelector('[data-act=leave] .lbl').textContent, 'Leave Explore');
+    assert.doesNotMatch(menu.main.innerHTML, /data-act="gunsmith"/);
+    const links = () => [...menu.main.innerHTML.matchAll(/href="([^"]+)"/g)].map(m => m[1].replaceAll('&amp;', '&'));
+    assert.deepEqual(links(), urls);
+    menu.action('gunsmith');
+    assert.equal(menu.page, 'home');
+    menu.action('leave');
+    assert.equal(game.started, false);
+    assert.equal(game.match.state, 'idle');
+    assert(!menu.paused && !menu.el.classList.contains('exploring'));
+    assert.equal(menu.el.querySelector('[data-act=leave] .lbl').textContent, 'Leave Match');
+    assert.match(menu.main.innerHTML, /data-act="gunsmith"/);
+    assert.deepEqual(links(), others.map(id => mapURL(id, base)));
+    assert.deepEqual(menu.s.career, DEFAULT_SETTINGS.career);
+  }
+});
+
+for (const delay of [0, 900]) test(`leaving results after ${delay}ms cancels delayed level-up effects`, t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const player = { stats: { score: 1000, kills: 0, deaths: 0, assists: 0 } };
+  const menu = menuFixture({
+    player, actors: [player], mode: { name: 'FFA' }, matchStats: { medals: {} }, renderer: {},
+    hud: { scoreboard() {}, show() {} }, audio: { ui: () => assert.fail('late level-up sound') },
+  });
+  const gain = { style: {}, isConnected: true };
+  menu.main.querySelector = key => key === '.xpbar .gain' ? gain : null;
+  menu.showEnd('VICTORY');
+  t.mock.timers.tick(delay);
+  menu.close();
+  if (delay) {
+    gain.isConnected = false;
+    menu.game.mode = { key: 'explore', name: 'EXPLORE' };
+    menu.open(true);
+  }
+  t.mock.timers.tick(2000);
+  assert.equal(gain.style.width, delay ? '100%' : undefined);
+  assert.equal(menu.s.career.matches, 1);
+  assert.equal(menu.s.career.xp, 1500);
 });
 
 test('changing maps carries the mode and saves the current setup without starting the old scene', t => {

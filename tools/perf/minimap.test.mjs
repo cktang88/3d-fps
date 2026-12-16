@@ -8,6 +8,8 @@ registerHooks({ load(url, ctx, next) {
   return next(url, ctx);
 } });
 const { HUD } = await import('../../src/ui/HUD.js');
+const { DepotMap } = await import('../../src/ui/DepotMap.js');
+const { MAPS } = await import('../../src/world/Maps.js');
 
 function canvas() {
   const ctx = {
@@ -113,6 +115,60 @@ test('the floor, objective and view invalidate independently', () => {
   game.level.minimapShapes.push(shape);
   hud.drawMinimap();
   assert.deepEqual(floor.colors, ['#abc', '#def', '#def', '#abc']);
+});
+
+test('Explore keeps the minimap and held route map live on every map and restores the HUD on exit', () => {
+  function element() {
+    const classes = new Set();
+    return { style: {}, classList: {
+      contains: key => classes.has(key), remove: key => classes.delete(key),
+      toggle: (key, on) => on ? classes.add(key) : classes.delete(key),
+    } };
+  }
+  for (const mapId of Object.keys(MAPS)) {
+    const { hud, game, player, el } = fixture();
+    const held = new Set(['scoreboard']);
+    Object.assign(game, {
+      mapId, currentWeapon: null, actors: [player], mode: { key: 'explore' },
+      match: { state: 'live' }, started: true, input: { is: key => held.has(key) },
+    });
+    const root = element();
+    const depotMap = Object.assign(new DepotMap(root), {
+      root: { hidden: true }, heading: element(), player: element(),
+      control: element(), zone: element(), upstairs: mapId === 'depot' ? element() : null,
+    });
+    Object.assign(hud, { root, depotMap, _cwOk: true, compassW: 440, compassPxPerDeg: 3.2 });
+    Object.assign(el, { compass: element(), hdg: element(), inspect: element(), sb: element(), mmWrap: element() });
+    el.mmWrap.classList.toggle('uavon', true);
+    hud.show(true);
+    hud.scoreboard(true);
+    hud.update(0);
+    assert(root.classList.contains('explore'));
+    assert(!el.mmWrap.classList.contains('uavon'));
+    assert(!el.sb.classList.contains('on'));
+    const initial = el.ground.style.transform;
+    player.position.x = 6;
+    player.yaw = -Math.PI / 2;
+    held.add('map');
+    hud.update(1 / 60);
+    assert.notEqual(el.ground.style.transform, initial);
+    assert.equal(el.hdg.textContent, '090');
+    assert.equal(depotMap.root.hidden, false);
+    assert.equal(depotMap.heading.textContent, 'E  090°');
+    assert(parseFloat(depotMap.player.style.left) > 50);
+    held.delete('map');
+    hud.update(0);
+    assert(depotMap.root.hidden);
+    held.add('map');
+    hud.update(0);
+    hud.show(false);
+    assert(depotMap.root.hidden);
+    game.mode = { key: 'tdm' };
+    hud.show(true);
+    assert(!root.classList.contains('explore'));
+    depotMap.update(game);
+    assert(depotMap.root.hidden, 'Tab takes priority again in a round');
+  }
 });
 
 test('the damage trail follows player time and freezes during pause', () => {

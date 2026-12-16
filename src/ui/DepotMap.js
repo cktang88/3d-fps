@@ -89,7 +89,7 @@ export class DepotMap {
 
   update(g) {
     if (!g.input.is('map') || !g.started || g.paused || !g.player.alive ||
-      g.match.state !== 'live' || g.input.is('scoreboard')) return this.hide();
+      g.match.state !== 'live' || (g.mode.key !== 'explore' && g.input.is('scoreboard'))) return this.hide();
     if (!this.root) this.mount(g.mapId);
     if (this.root.hidden) this.root.hidden = false;
     const { position: p, yaw } = g.player;

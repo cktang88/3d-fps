@@ -164,6 +164,16 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #minimap.uavon { box-shadow: 0 0 0 1px rgba(255, 77, 90, 0.6), 0 0 18px rgba(255, 77, 90, 0.25); }
 #minimap.uavon .uav { opacity: 1; animation: pulse 1s infinite; }
 
+/* Only navigation stays on screen in Explore. */
+#hud.explore > :not(#minimap, #top, #depotMap, #fps),
+#hud.explore #score, #hud.explore #objective, #mapHint { display: none; }
+#hud.explore #mapHint {
+  display: block; padding: 4px 12px; background: var(--panel); clip-path: var(--cut-s);
+  font: 700 12px var(--font); letter-spacing: .09em; text-transform: uppercase;
+}
+#mapHint kbd { margin-inline: 2px; color: var(--gold2); }
+#hud.explore:has(#depotMap:not([hidden])) #top { visibility: hidden; }
+
 /* ---------- Top: compass + score ---------- */
 #top { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; }
 #compass { position: relative; width: 440px; height: 30px; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
@@ -496,6 +506,8 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 
 .menu .foot { margin-top: 12px; display: flex; gap: 18px; font: 600 11px var(--font); letter-spacing: 0.16em; color: var(--faint); text-transform: uppercase; }
 .menu .foot kbd { font-size: 10px; line-height: 15px; }
+.menu.exploring :is([data-act=gunsmith], .profile, .foot, .idx) { display: none; }
+.menu.exploring .btn { grid-template-columns: 0 1fr; }
 
 .menu .main { flex: 1; padding: 6vh 3.5vw 7vh 1vw; }
 .menu .main > * { max-width: 900px; }
@@ -656,11 +668,15 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 /* Scoreboard open: hide the feed so it never sits on the panel. */
 #hud.sbon #killfeed, #hud.sbon #tally, #hud.sbon #medals { opacity: 0; }
 
-/* Leave room for all four Play rows above the profile on short laptop screens. */
-@media (min-width: 1001px) and (min-height: 641px) and (max-height: 780px) {
+/* Keep all six modes above the profile on short laptop screens. */
+@media (min-width: 1001px) and (min-height: 641px) and (max-height: 900px) {
   .menu:not(.paused) .side { padding-block: 3vh 2vh; }
   .menu:not(.paused) .sub { margin-block: 2vh 1.4vh; }
-  .menu:not(.paused) .btn { padding-block: clamp(3px, 5vh - 30px, 8px); }
+  .menu:not(.paused) .btn { padding-block: clamp(3px, 5vh - 34px, 8px); }
+  .menu:not(.paused) .btn.play .lbl { font-size: clamp(21px, 4vh - 5px, 26px); }
+}
+@media (max-height: 580px) {
+  .menu:not(.paused) .btn { padding-block: 3px; }
 }
 
 /* Compact layout for short / small viewports (e.g. 960x540). */

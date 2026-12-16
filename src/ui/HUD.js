@@ -136,6 +136,7 @@ export class HUD {
       </div>
       <div id="top">
         <div id="compass"><div class="strip"></div><div class="pings"></div><div class="caret"></div><div class="hdg">000</div></div>
+        <div id="mapHint">Hold <kbd>M</kbd> for route map</div>
         <div id="score">
           <div class="side a"><div class="lbl">FRIENDLY</div><div class="num">0</div><div class="prog"><i></i></div></div>
           <div class="mid"><div class="timer">10:00</div><div class="goal" role="status"></div><div class="reset"><kbd>F</kbd>RESET</div></div>
@@ -236,6 +237,12 @@ export class HUD {
   }
 
   show(v) {
+    const explore = v && this.game.mode.key === 'explore';
+    this.root.classList.toggle('explore', explore);
+    if (explore) {
+      this.scoreboard(false);
+      this.el.mmWrap.classList.remove('uavon');
+    }
     this.root.classList.toggle('hidden', !v);
     if (!v) this.depotMap.hide();
     this._mmTick = undefined;
@@ -507,12 +514,20 @@ export class HUD {
 
   // ---------------------------------------------------------------- per frame
   update(dt) {
-    const g = this.game, p = g.player, w = g.currentWeapon;
-    const mode = g.mode, range = mode.range;
+    const g = this.game, p = g.player, mode = g.mode;
     this.depotMap.update(g);
+
+    // Navigation also runs in Explore, which has no loadout or match stats.
+    if (!this._cwOk) { const cw = $('#compass', this.root).clientWidth; if (cw) { this.compassW = cw; this._cwOk = true; } }
+    const yawDeg = ((-p.yaw / DEG) % 360 + 360) % 360;
+    this.el.compass.style.transform = `translateX(${(this.compassW / 2 - yawDeg * this.compassPxPerDeg).toFixed(1)}px)`;
+    this._set(this.el.hdg, 'hd', 'text', String(Math.round(yawDeg) % 360).padStart(3, '0'));
+    if (!this.root.classList.contains('hidden')) this.drawMinimap();
+    this._updateFps(performance.now());
+    if (mode.key === 'explore') return;
+
+    const w = g.currentWeapon, range = mode.range;
     this._updateInspectHint(dt);
-    const nowMs = performance.now();
-    this._updateFps(nowMs);
 
     // Health with a trailing "ghost" chunk that shows the damage just taken.
     const hpv = Math.max(0, p.health);
@@ -605,12 +620,6 @@ export class HUD {
 
     this._updateScope();
 
-    // Compass + heading.
-    if (!this._cwOk) { const cw = $('#compass', this.root).clientWidth; if (cw) { this.compassW = cw; this._cwOk = true; } }
-    const yawDeg = ((-p.yaw / DEG) % 360 + 360) % 360;
-    this.el.compass.style.transform = `translateX(${(this.compassW / 2 - yawDeg * this.compassPxPerDeg).toFixed(1)}px)`;
-    this._set(this.el.hdg, 'hd', 'text', String(Math.round(yawDeg) % 360).padStart(3, '0'));
-
     // Score + timer.
     let a, b;
     this.root.classList.toggle('range', !!range);
@@ -678,8 +687,6 @@ export class HUD {
 
     // Keep the scoreboard live while held.
     if (this.el.sb.classList.contains('on') && (this._sbT = (this._sbT || 0) - dt) <= 0) { this._sbT = 0.5; this.scoreboard(true); }
-
-    if (!this.root.classList.contains('hidden')) this.drawMinimap();
   }
 
   // The marker shares the minimap's heading and stays visible through walls and outside its 45 m range.
@@ -827,6 +834,7 @@ export class HUD {
   }
 
   scoreboard(on) {
+    if (this.game.mode.key === 'explore') on = false;
     const sb = this.el.sb;
     sb.classList.toggle('on', on);
     this.root.classList.toggle('sbon', on);

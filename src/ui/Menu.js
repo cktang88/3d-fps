@@ -85,6 +85,7 @@ const NAV = [
   { act: 'rotation', label: 'Rotating Control', sub: 'Zone moves every 45s · first to 100s', play: true },
   { act: 'ffa', label: 'Free For All', sub: 'Every operator for themselves', play: true },
   { act: 'range', label: 'Shooting Range', sub: 'Moving targets · ∞ ammo', play: true },
+  { act: 'explore', label: 'Explore', sub: 'Walk any map · no bots or timer', play: true },
   { act: 'gunsmith', label: 'Gunsmith', sub: 'Loadout & attachments' },
   { act: 'settings', label: 'Settings', sub: 'Mouse · video · audio · bots' },
   { act: 'controls', label: 'Controls', sub: 'Keys & field notes' },
@@ -92,6 +93,14 @@ const NAV = [
 ];
 
 const roundMode = act => NAV.find(item => item.play && item.act !== 'range' && item.act === act);
+const roundURL = (id, mode) => {
+  const href = mapURL(id);
+  // mapURL can also return a relative link when rendering without a document.
+  if (!globalThis.location?.href) return href + (href.includes('?') ? '&' : '?') + 'round=' + mode;
+  const target = new URL(href);
+  target.searchParams.set('round', mode);
+  return target;
+};
 const mapPreview = (id, info) => `
   <img src="./assets/maps/${id}.webp" alt="" width="384" height="216">
   <span>${info.district}</span><strong>${info.name}</strong>`;
@@ -115,7 +124,7 @@ export class Menu {
         <nav>
           <button class="btn resume primary" data-act="resume" style="display:none"><span class="lbl">Resume</span><span class="desc">Back to the fight</span></button>
           <button class="btn inspect" data-act="inspect" style="display:none"><span class="idx"><kbd>I</kbd></span><span class="lbl">Inspect weapon</span><span class="desc"></span></button>
-          ${links.map((n, i) => `<button class="btn ${n.play ? 'play' : ''}" data-act="${n.act}" style="--i:${i}"><span class="idx">0${i + 1}</span><span class="lbl">${n.label}</span><span class="desc">${n.sub}</span></button>`).join('')}
+          ${links.map((n, i) => `<button class="btn ${n.play ? 'play' : ''}" data-act="${n.act}" style="--i:${i}"><span class="idx">${String(i + 1).padStart(2, '0')}</span><span class="lbl">${n.label}</span><span class="desc">${n.sub}</span></button>`).join('')}
           <button class="btn leave" data-act="leave" style="display:none"><span class="lbl">Leave Match</span><span class="desc">Return to main menu</span></button>
         </nav>
         <div class="profile" id="menuProfile"></div>
@@ -152,12 +161,20 @@ export class Menu {
     this.renderPage();
   }
 
+  get exploring() { return this.paused && this.game?.mode?.key === 'explore'; }
+
   open(paused = false, page = 'home') {
     this.paused = paused;
-    this.page = page;
+    const exploring = this.exploring;
+    this.page = exploring && page === 'gunsmith' ? 'home' : page;
     this.el.classList.add('on');
     this.el.classList.toggle('paused', paused);
+    this.el.classList.toggle('exploring', exploring);
     this.el.querySelector('[data-act=resume]').style.display = paused ? '' : 'none';
+    this.el.querySelector('[data-act=resume] .desc').textContent = exploring ? 'Continue exploring' : 'Back to the fight';
+    this.el.querySelector('[data-act=leave] .lbl').textContent = exploring ? 'Leave Explore' : 'Leave Match';
+    this.el.querySelector('[data-act=settings] .desc').textContent = exploring ? 'Mouse · video · audio' : 'Mouse · video · audio · bots';
+    this.el.querySelector('[data-act=controls] .desc').textContent = exploring ? 'Movement & navigation' : 'Keys & field notes';
     this._updateInspectButton();
     this.el.querySelector('[data-act=leave]').style.display = paused ? '' : 'none';
     this.el.querySelectorAll('.btn.play').forEach((b) => (b.style.display = paused ? 'none' : ''));
@@ -171,7 +188,7 @@ export class Menu {
   _updateInspectButton() {
     const inspect = this.inspectButton;
     const { currentWeapon: w, player, viewmodel, input, cook } = this.game;
-    const available = this.paused && player?.alive && w && !viewmodel?.holstering && cook == null;
+    const available = this.paused && !this.exploring && player?.alive && w && !viewmodel?.holstering && cook == null;
     inspect.style.display = available ? '' : 'none';
     if (!available) return;
     const stop = w.state === 'inspect' || input.inspectWeapon === w;
@@ -231,7 +248,7 @@ export class Menu {
       }
       const resuming = act === 'resume' || act === 'inspect';
       if (!resuming) {
-        status.textContent = 'PREPARING MATCH · ESC TO CANCEL';
+        status.textContent = act === 'explore' ? 'PREPARING MAP · ESC TO CANCEL' : 'PREPARING MATCH · ESC TO CANCEL';
         launch = new AbortController();
         const { signal } = launch;
         const check = () => {
@@ -265,7 +282,7 @@ export class Menu {
       if (error?.name === 'AbortError') status.textContent = 'CANCELLED · SELECT MODE';
       else if (error?.name === 'TimeoutError') status.textContent = 'STILL LOADING · CLICK TO RETRY';
       else {
-        status.textContent = 'MATCH FAILED TO LOAD · TRY AGAIN';
+        status.textContent = act === 'explore' ? 'MAP FAILED TO LOAD · TRY AGAIN' : 'MATCH FAILED TO LOAD · TRY AGAIN';
         console.error(error);
       }
     } finally {
@@ -278,6 +295,7 @@ export class Menu {
 
   action(act) {
     const g = this.game;
+    if (this.exploring && (act === 'gunsmith' || act === 'inspect')) return;
     if (roundMode(act)) return this.chooseMap(act);
     if (act === 'start-round' || act === 'back') {
       const picker = this.el.querySelector('.map-picker[open]');
@@ -327,7 +345,7 @@ export class Menu {
       picker.querySelector('.map-summary strong').textContent = map.name;
       picker.querySelector('.map-summary span').textContent = act === 'control'
         ? 'Hold the ' + map.zone.toLowerCase() + ' for 45 seconds.' : map.description;
-      confirm.textContent = id === active ? 'Start round' : 'Load map';
+      confirm.textContent = id !== active ? 'Load map' : act === 'explore' ? 'Explore' : 'Start round';
     };
     picker.addEventListener('change', update);
     picker.addEventListener('keydown', event => {
@@ -353,9 +371,7 @@ export class Menu {
     // A new scene needs a new document and a fresh pointer-lock gesture.
     // Carry the chosen mode through that load, never a request to auto-play.
     saveSettings(this.s);
-    const target = new URL(mapURL(id));
-    target.searchParams.set('round', act);
-    location.assign(target);
+    location.assign(roundURL(id, act));
   }
 
   renderPage() {
@@ -371,6 +387,7 @@ export class Menu {
   }
 
   renderProfile() {
+    if (this.exploring) return;
     const c = this.s.career;
     const L = levelInfo(c.xp);
     this.el.querySelector('#menuProfile').innerHTML = `
@@ -382,18 +399,26 @@ export class Menu {
 
   // ---------------------------------------------------------------- pages
   mapCards() {
-    if (this.paused) return '';
+    if (this.paused && !this.exploring) return '';
     const active = this.game?.mapId ?? 'depot';
-    return `<section class="card locations"><h3>Map <span>Choose a location to load</span></h3>
+    return `<section class="card locations"><h3>${this.exploring ? 'Switch map' : 'Map'} <span>Choose a location to load</span></h3>
       <div class="locations-grid">${Object.entries(MAPS).map(([id, info]) => {
         const selected = id === active;
-        return `<a class="location" style="--tint:${info.color}" ${selected ? 'aria-current="page"' : 'href="' + esc(mapURL(id)) + '"'}>
+        const target = this.exploring ? roundURL(id, 'explore') : mapURL(id);
+        return `<a class="location" style="--tint:${info.color}" ${selected ? 'aria-current="page"' : 'href="' + esc(target) + '"'}>
           ${mapPreview(id, info)}
         </a>`;
       }).join('')}</div></section>`;
   }
 
   homeHtml() {
+    const map = MAPS[this.game?.mapId] ?? MAPS.depot;
+    if (this.exploring) return `${this.mapCards()}
+      <div class="card"><h3>Exploring ${map.name}</h3><div class="brief">
+        <div><b>${map.district}</b><span>${map.description}</span></div>
+        <div><b>Route map</b><span>Hold <kbd>M</kbd> to see your position and the routes through ${map.name}.</span></div>
+        <div><b>Return to entry</b><span>Press <kbd>F</kbd> to go back to your starting point.</span></div>
+      </div></div>`;
     const range = this.paused && this.game.mode?.range;
     const lo = this.s.loadout;
     const wcard = (id, slotLabel) => {
@@ -403,7 +428,6 @@ export class Menu {
       return `<div class="wcard" data-act="gunsmith"><div class="slotlbl">${slotLabel}</div><div class="wn">${esc(def.name)}</div><div class="wc">${esc(def.cls)}</div><div class="atts">${list || '<span class="dim">No attachments</span>'}</div></div>`;
     };
     const d = DIFFICULTY[this.s.botDifficulty]?.label ?? '';
-    const map = MAPS[this.game?.mapId] ?? MAPS.depot;
     return `${this.mapCards()}<div class="card hero"><h3>Loadout</h3><div class="loadout">${wcard(lo.primary, 'PRIMARY')}${wcard(lo.secondary, 'SECONDARY')}
         <div class="wcard eq"><div class="slotlbl">GRENADES</div><div class="wn">Frag ×2 · Smoke ×1</div><div class="wc">Hold G to cook · H for smoke</div>${range ? '' : '<div class="atts"><span>Killstreak · UAV at 4</span></div>'}</div></div></div>
       <div class="card"><h3>Briefing</h3><div class="brief">
@@ -417,6 +441,12 @@ export class Menu {
 
   controlsHtml() {
     const k = (key, label) => `<div class="krow"><span class="keys">${key.split(' ').map((x) => x === '/' ? 'or' : `<kbd>${x}</kbd>`).join('')}</span><span>${label}</span></div>`;
+    if (this.exploring) return `<div class="card"><h3>Controls</h3><div class="kgrid">
+      <div>${k('W A S D', 'Move')}${k('Mouse', 'Look')}${k('Shift', 'Sprint · double-tap to sprint faster')}
+      ${k('Space', 'Jump · vault · mantle')}${k('C / Ctrl', 'Crouch · slide while sprinting')}${k('Z', 'Go prone / get up')}</div>
+      <div>${k('L-Alt', 'Walk')}${k('Q E', 'Hold to lean left / right')}${k('M', 'Hold for the route map')}
+      ${k('F', 'Return to entry')}${k('Esc', 'Pause')}</div>
+    </div></div>`;
     return `<div class="card"><h3>Controls</h3><div class="kgrid">
       <div>${k('W A S D', 'Move')}${k('Mouse', 'Look')}${k('LMB', 'Fire')}${k('RMB', 'Aim down sights')}
       ${k('Shift', 'Sprint · double-tap tactical sprint · hold breath when scoped')}${k('Space', 'Jump · vault · mantle')}
@@ -455,30 +485,31 @@ export class Menu {
 
   settingsHtml() {
     const s = this.s;
+    const exploring = this.exploring;
     const range = (key, label, min, max, step, fmt = (v) => v) => `<label>${label}</label><div class="rng"><input type="range" data-set="${key}" aria-label="${label}" min="${min}" max="${max}" step="${step}" value="${s[key]}" style="--p:${((s[key] - min) / (max - min)) * 100}%"></div><span class="val" data-val="${key}">${fmt(s[key])}</span>`;
     const check = (key, label, hint = '') => `<label>${label}</label><label class="tog"><input type="checkbox" data-set="${key}" aria-label="${label}" ${s[key] ? 'checked' : ''}><i></i>${hint && `<span>${hint}</span>`}</label><span></span>`;
     const sel = (key, label, opts, value = s[key]) => `<label>${label}</label><div class="seg">${opts.map(([v, t]) => `<button class="${String(value) === String(v) ? 'on' : ''}" data-seg="${key}" data-v="${v}">${t}</button>`).join('')}</div><span></span>`;
     return `<div class="card"><h3>Mouse</h3><div class="opts">
-      ${range('sensitivity', 'Sensitivity', 0.2, 24, 0.05)}${range('adsSensMult', 'ADS sens multiplier', 0.3, 4, 0.05)}
-      ${check('invertY', 'Invert Y')}${check('toggleAds', 'Toggle ADS')}${check('holdCrouch', 'Hold to crouch')}
+      ${range('sensitivity', 'Sensitivity', 0.2, 24, 0.05)}${exploring ? '' : range('adsSensMult', 'ADS sens multiplier', 0.3, 4, 0.05)}
+      ${check('invertY', 'Invert Y')}${exploring ? '' : check('toggleAds', 'Toggle ADS')}${check('holdCrouch', 'Hold to crouch')}
     </div></div>
-    <div class="card"><h3>Conditions <span>Next match</span></h3><div class="opts">
+    <div class="card"><h3>Conditions <span>${exploring ? 'Next visit' : 'Next match'}</span></h3><div class="opts">
       ${sel('timeOfDay', 'Time', [['random','Random'],['dawn','Dawn'],['day','Day'],['dusk','Dusk']])}
       ${sel('weather', 'Weather', [['random','Random'],['clear','Clear'],['mist','Mist'],['rain','Rain']])}
     </div></div>
     <div class="card"><h3>Video</h3><div class="opts">
-      ${range('fov', 'World FOV (16:9 horizontal)', 70, 120, 1)}${range('viewmodelFov', 'Viewmodel FOV (vertical)', 40, 70, 1)}
+      ${range('fov', 'World FOV (16:9 horizontal)', 70, 120, 1)}${exploring ? '' : range('viewmodelFov', 'Viewmodel FOV (vertical)', 40, 70, 1)}
       ${sel('quality', 'Quality', [['auto', 'Auto'], ...QUALITY_NAMES.map((name, i) => [i, name])], s.qualityAuto === false ? s.quality : 'auto')}
       ${temporaryGraphics(s)
         ? '<span style="grid-column:1/-1;color:var(--dim);font-size:14px">Temporary graphics. Quality and upscaling reset when you reload.</span>'
-        : '<span data-texture-notice hidden style="grid-column:1/-1;color:var(--dim);font-size:14px">Reload after the match to apply the new texture resolution.</span>'}
+        : '<span data-texture-notice hidden style="grid-column:1/-1;color:var(--dim);font-size:14px">Reload to apply the new texture resolution.</span>'}
       ${sel('upscaling', 'Upscaling (FSR 1)', [['off', 'Off'], ['quality', 'Quality'], ['balanced', 'Balanced'], ['performance', 'Performance'], ['dynamic', 'Dynamic']])}
       ${range('sharpness', 'Sharpness', 0, 1, 0.05, (v) => Math.round(v * 100) + '%')}
       <label>Render resolution</label><span class="val resinfo" data-resinfo>${this.resInfo()}</span><span></span>
       ${range('renderScale', 'Render scale (FSR&nbsp;off&nbsp;only)', 0.5, 1, 0.05, (v) => Math.round(v * 100) + '%')}
       ${check('fpsCounter', 'Show FPS')}${check('dynamicRes', 'Dynamic resolution', 'On for Dynamic')}${check('adaptiveQuality', 'Adaptive quality', 'Requires Auto')}${check('reduceMotion', 'Reduce camera motion')}
       <label>Graphics benchmark</label><div class="seg">${this.game.started
-        ? '<button data-bench disabled style="pointer-events:none">Available between matches</button>'
+        ? `<button data-bench disabled style="pointer-events:none">${exploring ? 'Available from the main menu' : 'Available between matches'}</button>`
         : '<button data-bench>Run graphics benchmark</button>'}</div><span></span>
       <template id="timingControls">
         <label id="timingLabel"></label>
@@ -487,14 +518,14 @@ export class Menu {
           <span id="timingSummary" role="status"></span>
         </div>
       </template>
-      <label>Crosshair colour</label><div class="swatches">${['#ffffff', '#7dff6a', '#3fe0ff', '#ffd23f', '#ff4df0'].map((c) => `<button class="${s.crosshairColor === c ? 'on' : ''}" data-color="${c}" style="--c:${c}"></button>`).join('')}</div><span></span>
+      ${exploring ? '' : `<label>Crosshair colour</label><div class="swatches">${['#ffffff', '#7dff6a', '#3fe0ff', '#ffd23f', '#ff4df0'].map((c) => `<button class="${s.crosshairColor === c ? 'on' : ''}" data-color="${c}" style="--c:${c}"></button>`).join('')}</div><span></span>`}
     </div></div>
-    <div class="card"><h3>Audio</h3><div class="opts">${range('volume', 'Master volume', 0, 1, 0.01, (v) => Math.round(v * 100))}${check('squadCalls', 'Squad voices')}</div></div>
-    <div class="card"><h3>Match</h3><div class="opts">
+    <div class="card"><h3>Audio</h3><div class="opts">${range('volume', 'Master volume', 0, 1, 0.01, (v) => Math.round(v * 100))}${exploring ? '' : check('squadCalls', 'Squad voices')}</div></div>
+    ${exploring ? '' : `<div class="card"><h3>Match</h3><div class="opts">
       ${sel('botDifficulty', 'Bot difficulty', Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label]))}
       ${range('botCount', 'Team size', 1, 8, 1)}
       ${check('godMode', 'Practice: invulnerable')}
-    </div></div>`;
+    </div></div>`}`;
   }
 
   gunsmithHtml() {
@@ -578,7 +609,7 @@ export class Menu {
       render: 'Rendering', waitingForFrame: 'Waiting for frame', loadoutCompile: 'Preparing loadout',
       shaderUniforms: 'Reading shader data', rosterSetup: 'Preparing match' }[timing.lastHang?.phase] || 'Game loop';
     const response = timing.lastHang?.responseAfterMs;
-    label.textContent = response ? 'Last stall' : timing.lastHang ? 'Unresponsive frame' : 'Match frame times';
+    label.textContent = response ? 'Last stall' : timing.lastHang ? 'Unresponsive frame' : this.exploring ? 'Frame times' : 'Match frame times';
     const gap = response ? `${(response / 1000).toFixed(1)}s gap` : '5s+ gap';
     const pace = timing.pacing?.();
     const info = timing.lastHang ? phase + ' · ' + gap :
@@ -769,9 +800,11 @@ export class Menu {
     const startF = before.frac, levels = after.lvl - before.lvl;
     gain.style.left = `${startF * 100}%`;
     setTimeout(() => {
+      if (!this.isOpen || !gain.isConnected) return;
       if (levels === 0) { gain.style.width = `${(after.frac - startF) * 100}%`; return; }
       gain.style.width = `${(1 - startF) * 100}%`;
       setTimeout(() => {
+        if (!this.isOpen || !gain.isConnected) return;
         lvEl.textContent = after.lvl; lvEl.parentElement.classList.add('up');
         this.game.audio.ui('streak');
         gain.style.transition = 'none'; gain.style.left = '0'; gain.style.width = '0';
