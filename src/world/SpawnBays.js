@@ -60,7 +60,7 @@ export function buildSpawnBays(level) {
   for (const [left, right, z, open, lane] of RETURNS) {
     const x = (left + right) / 2, w = right - left;
     level.box('concreteDirty', x, 1.8, z, w, 3.6, 0.34, { uv: 2.5 });
-    level.box('concrete', x, 3.61, z, w, 0.08, 0.42, trim);
+    level.box('concrete', x, 3.61, z, w + 0.08, 0.08, 0.42, trim);
     const end = x + open * (w / 2 - 0.17);
     for (const face of [1, -1]) {
       const wallZ = z + 0.17 * face;

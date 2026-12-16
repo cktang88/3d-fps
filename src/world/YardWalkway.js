@@ -109,7 +109,7 @@ export function buildYardWalkway(level) {
     box('rackBeam', cx, top + height, 0, 0.15, 0.08, 2 * landing, trim);
     for (const end of [-1, 1]) {
       box('steel', cx, top + 1.15, end * 1.65, 0.16, 2.3, 0.16);
-      box('metalDark', cx, top + height / 2, end * (landing - 0.06), 0.16, height, 0.12, trim);
+      box('metalDark', cx, top + height / 2, end * (landing - 0.09), 0.16, height - 0.04, 0.12, trim);
     }
   }
   box('containerBlue', x + edge, top + 1.495, -3.765, 0.12, 0.81, 4.07);
@@ -118,7 +118,7 @@ export function buildYardWalkway(level) {
   const canopy = box('corrugated', x, top + 2.37, 0, width + 0.24, 0.14, 3.7);
   level.rainShelter(canopy);
   for (const end of [-1, 1]) {
-    box('rackBeam', x, top + 2.29, end * 1.65, width, 0.14, 0.16, trim);
+    box('rackBeam', x, top + 2.29, end * 1.65, width + 0.08, 0.14, 0.2, trim);
     const face = x - edge + 0.08;
     level.beam('metalPainted', new THREE.Vector3(face, top + 0.14, end * 1.73),
       new THREE.Vector3(face, top + 2.13, end * 5.68), 0.05, 0.14);
@@ -131,5 +131,5 @@ export function buildYardWalkway(level) {
   // Stack-end windbreak leaves a turning aisle at the north foot.
   box('corrugated', 36, 2.15, -13.67, 4.2, 4.3, 0.12);
   for (const cx of [33.9, 36, 38.1]) box('steel', cx, 2.15, -13.67, 0.17, 4.3, 0.17, trim);
-  box('rackBeam', 36, 4.3, -13.67, 4.36, 0.12, 0.17, trim);
+  box('rackBeam', 36, 4.3, -13.67, 4.36, 0.12, 0.21, trim);
 }

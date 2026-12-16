@@ -65,14 +65,15 @@ export function dressApproaches(level,layer,box) {
   // Shape the ribs as single faces rather than hundreds of boxes.
   for (const [x,z] of [[-51.34,9.095],[-51.36,3.383],[52.989,-10.697],
     [52.948,-1.324],[53.255,11.22],[-51.264,-13.706]]) {
-    box(dark,x,.008,z,.603,.014,.506);
+    const y=level.groundTop(x,z);
+    box(dark,x,y+.006,z,.603,.014,.506);
     for (const k of sides) {
-      box(iron,x,.017,z+k*.229,.588,.012,.039);
-      box(iron,x+k*.277,.017,z,.042,.012,.428);
+      box(iron,x,y+.017,z+k*.229,.588,.012,.039);
+      box(iron,x+k*.277,y+.017,z,.042,.012,.419);
     }
     for(let i=0;i<8;i++) {
       layer.add(new THREE.PlaneGeometry(.032,.418).rotateX(-Math.PI/2)
-        .translate(x-.231+i*.066,.022,z),i%3===0?0x84664e:0x71746a);
+        .translate(x-.231+i*.066,y+.022,z),i%3===0?0x84664e:0x71746a);
     }
     level.groundDecal('crack',x,z,1.638,.953,z*.62);
   }
@@ -80,6 +81,6 @@ export function dressApproaches(level,layer,box) {
     [52.2,57.398,8.861],[-56.94,-50.81,-15.42]]) {
     for(let x=a+.3;x<b-.2;x+=.69)
       layer.add(new THREE.PlaneGeometry(.46+.063*Math.sin(x*19),.105)
-        .rotateX(-Math.PI/2).translate(x,.009,z),0xddac53);
+        .rotateX(-Math.PI/2).translate(x,level.groundTop(x,z)+.009,z),0xddac53);
   }
 }

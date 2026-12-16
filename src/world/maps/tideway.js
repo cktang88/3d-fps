@@ -12,6 +12,42 @@ const sides = [-1, 1];
 const halfPi = Math.PI / 2;
 const ink = '#071c30', mint = '#4bf4ed', rose = '#ff609d', sand = '#ffbf56';
 
+// Join matching roof slopes on the vertical ridge plane. Square-cut beams
+// would overlap at the bottom of the ridge and open a gap at the top.
+function roofMember(level, material, x, peak, eave, run, width, depth) {
+  const g = new THREE.BoxGeometry(width, depth * Math.hypot(1, (eave-peak)/run), Math.abs(run));
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const z = p.getZ(i) + run/2;
+    p.setXYZ(i, x+p.getX(i), p.getY(i) + (Math.abs(z) < 0.001 ? peak : eave), z);
+  }
+  g.computeVertexNormals();
+  return level.mesh(material, g, { worldUV: 1 });
+}
+
+// Paired vertices at each turn form one continuous painted strip. Every
+// segment shares its end with the next, including at the chevron tips.
+function marking(level, material, y, width, points) {
+  const vertices = [], index = [];
+  let prev;
+  for (let i = 0; i < points.length; i++) {
+    const [x,z] = points[i];
+    const next = i+1 < points.length
+      ? new THREE.Vector2(points[i+1][1]-z, x-points[i+1][0]).normalize() : prev;
+    const join = next.clone().add(prev ?? next).normalize();
+    join.multiplyScalar(width / (2*join.dot(next)));
+    vertices.push(x+join.x,y,z+join.y, x-join.x,y,z-join.y);
+    const j = i*2;
+    if (i) index.push(j-2,j-1,j, j,j-1,j+1);
+    prev = next;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(vertices,3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  level.mesh(material, g, { ...trim, worldUV: 1 });
+}
+
 // All passenger information, from validation screens to the split-flap board,
 // shares one texture. The last two rows are north- and south-facing adverts.
 function makeSigns(level) {
@@ -252,7 +288,7 @@ export function build(level) {
   function totem(x, z, i, orientX = false, reverse = (i + 1) % 4) {
     const w = orientX ? 0.45 : 1.54, d = orientX ? 1.54 : 0.45;
     slab(x, z, w, d, 2.95, dark);
-    edge(i % 2 ? pink : aqua, x, 2.95, z, w, 0.045, d);
+    edge(i % 2 ? pink : aqua, x, 2.95, z, w + 0.024, 0.045, d + 0.024);
     edge(silver, x, 0.12, z, w + 0.06, 0.24, d + 0.06);
     for (const s of sides) sign('ad' + (s > 0 ? i : reverse), x + (orientX ? s * 0.23 : 0), 1.58,
       z + (orientX ? 0 : s * 0.23), 1.34, 2.51, orientX ? s * halfPi : face(s));
@@ -263,18 +299,22 @@ export function build(level) {
   function bench(x, z, dir) {
     benches.push({ x, z, dir });
     slab(x, z, 3.2, 0.84, 0.52, silver);
-    box(navy, x, 0.77, z - dir * 0.37, 3.2, 0.55, 0.13);
+    // Keep the backrest collider embedded in the seat. The upholstery
+    // starts on its top edge so the two end faces meet without overlap.
+    const back = z - dir * 0.37;
+    box(navy, x, 0.77, back, 3.2, 0.55, 0.13, { render: false });
+    box(navy, x, 0.7825, back, 3.2, 0.525, 0.13, { nav: false, collide: false, map: false });
     for (let i = -2; i <= 2; i++) {
       edge('wood', x + i * 0.63, 0.56, z, 0.6, 0.08, 0.7);
       edge('wood', x + i * 0.63, 0.83, z - dir * 0.304, 0.6, 0.46, 0.045);
     }
-    for (const s of sides) edge(silver, x + 1.56 * s, 0.65, z, 0.07, 0.29, 0.84);
+    for (const s of sides) edge(silver, x + 1.56 * s, 0.65, z, 0.07, 0.29, 0.86);
     level.blob(x, z, 4.4, 1.65);
   }
 
   box(platform(level,'asphalt',sign), 0, -0.37, 0, 82, 0.74, 52, { uv: 4, baseGround: true, map: false });
   edge(platform(level,'concreteFloor',sign), 0, 0, 0, 57, 0.016, 26);
-  edge(platform(level,'planks',sign), 0, 0, -21.5, 57, 0.015, 9);
+  edge(platform(level,'planks',sign), 0, 0, -21.4, 57, 0.015, 8.8);
   const towers = ['facadeA', 'facadeB'].map(key => officeWindows(level, key));
 
   // Seaward parapet and glazed windbreak. Continuous collision follows
@@ -397,7 +437,7 @@ export function build(level) {
       prop('trashCan', s * 33.85, z + 1);
       prop('trashbag', s * 33.75, z + 0.26);
       sign('T', s * 33.27, 2.1, Math.sign(z) * 15.45, 3.8, 0.95, s * halfPi);
-      edge(neon, s * 33.26, 0.76, z, 0.05, 0.12, 6.4);
+      edge(neon, s * 33.27, 0.76, z, 0.05, 0.12, 6.4);
     }
     // Baggage lockers divide the waiting halls into four reception bays.
     for (const z of [-15.5, -5, 5, 15.5]) {
@@ -424,7 +464,7 @@ export function build(level) {
   const hall = new THREE.Box3(V(-20, -1, -10), V(20, 7.65, 10));
   hall.userData = { chunk: 'I0', fill: [0.118, 0.143, 0.17] };
   level.indoorVolumes.push(hall);
-  edge('tiles', 0, 0.002, 0, 40, 0.018, 20);
+  edge('tiles', 0, 0.002, 0, 39.96, 0.018, 19.96);
   const walls = { trim: dark, doorFrame: silver, name: 'Arrivals' };
   for (const s of sides) {
     level.wall(navy, s * 20, -10, s * 20, 10, 0, 6, 0.38,
@@ -436,30 +476,31 @@ export function build(level) {
     for (const t of sides) {
       const y = s === 1 ? 'D' : 'E';
       sign(y, s * 20 + t * 0.204, 4.65, 0, 5.36, 1.34, t * halfPi);
-      sign(t * s === 1 ? 'T' : s > 0 ? 'B' : 'C', 0, 4.36, s * 10 + t * 0.212, 4.45, 1.08, face(t));
-      if (t === 1) edge(s === 1 ? aqua : pink, s * 19.9, 5.6, 0, 0.64, 0.08, 20);
+      sign(t * s === 1 ? 'T' : s > 0 ? 'B' : 'C', 0, 4.29, s * 10 + t * 0.212, 4.45, 0.98, face(t));
+      if (t === 1) edge(s === 1 ? aqua : pink, s * 19.9, 5.6, 0, 0.64, 0.08, 19.96);
     }
     for (const x of [-18, -11, -4, 4, 11, 18]) {
       edge(navy, x, 2.5, s * 10, 0.54, 5.1, 0.55);
       edge(s > 0 ? pink : aqua, x, 2.4, s * 10, 0.57, 3.68, 0.13);
     }
-    edge(navy, 0, 5.06, s * 10, 41, 0.44, 1.04);
-    edge(s > 0 ? pink : aqua, 0, 4.85, s * 10, 41, 0.064, 1.08);
+    edge(navy, 0, 5.06, s * 10, 40.96, 0.44, 1.04);
+    edge(s > 0 ? pink : aqua, 0, 4.85, s * 10, 40.92, 0.064, 1.08);
     for (const x of [-14, 14]) for (const t of sides) {
       sign(t === s ? 'A' : s > 0 ? 'B' : 'C', x, 4.24, s * 10 + t * 0.212, 3.6, 0.9, face(t));
     }
-    const roof = level.beam(navy, V(0, 7.75, 0), V(0, 5.35, s * 10.75), 41, 0.18);
+    const roof = roofMember(level, navy, 0, 7.75, 5.35, s * 10.75, 41, 0.18);
     level.rainShelter(roof);
     for (let i = 0; i < 10; i++) edge(i % 3 === 0 ? cool : silver, 0, 7.45 - i * 0.223, s * (0.4 + i), 40, 0.08, 0.07);
     for (let x = -20; x <= 20; x += 4) {
-      beam(ivory, V(x, 7.34, 0), V(x, 5.05, s * 10.32), 0.22, 0.47);
-      beam(silver, V(x, 6.03, 0), V(x, 5.04, s * 10), 0.12, 0.18);
-      for (let i = 0; i < 5; i++) beam(silver, V(x, 6 - i * 0.19, s * (i * 2)), V(x, 6.9 - i * 0.42, s * (i * 2 + 1)), 0.065, 0.065);
+      roofMember(level, ivory, x, 7.34, 5.05, s * 10.32, 0.22, 0.47);
+      roofMember(level, silver, x, 6.03, 5.04, s * 10, 0.12, 0.18);
+      roofMember(level, silver, x, 6, 6.9, s, 0.065, 0.065);
+      for (let i = 1; i < 5; i++) beam(silver, V(x, 6 - i * 0.19, s * (i * 2)), V(x, 6.9 - i * 0.42, s * (i * 2 + 1)), 0.065, 0.065);
     }
     // Two separated check-in islands interrupt the end-to-end view.
     const u = s * 6.3, v = -s * 2.25;
     pylons(u, v, 6.2, 1.4, 2.56, aqua);
-    for (const side of sides) sign(s > 0 ? 'ad2' : 'ad3', u + 0.715 * side, 1.93, v, 1.68, 3.08, side * halfPi);
+    for (const side of sides) sign(s > 0 ? 'ad2' : 'ad3', u + 0.715 * side, 2.02, v, 1.68, 2.88, side * halfPi);
     for (const dx of [1.6, 2.88]) {
       const x = u + dx * s;
       slab(x, v, 1.25, 1.3, 1.1, ivory);
@@ -530,14 +571,15 @@ export function build(level) {
   // one against the sea wall and one on the terminal side.
   level.rainShelter(box(silver, 0, 2.86, -20, 20, 0.28, 5.5));
   for (const s of sides) {
-    level.stairs('metalPainted', 18 * s, -20, -halfPi * s, 4.2, 3, 8, 0, { rail: true, name: 'Promenade' });
+    // TidewayPier supplies the complete rail assembly, including both runs.
+    level.stairs('metalPainted', 18 * s, -20, -halfPi * s, 4.2, 3, 8, 0, { name: 'Promenade' });
     for (const z of [-21.8, -18.2]) {
       pylons(s * 8.9, z, 2.76, 0.5, 0.5, aqua);
       pylons(s * 3.48, z, 2.76, 0.5, 0.5, aqua);
       if (s === 1) edge(gold, 0, 2.99, z, 19.7, 0.06, 0.16);
     }
     const z = -20 + 2.68 * s;
-    edge(navy, 0, 2.74, z, 20, 0.5, 0.17);
+    edge(navy, 0, 2.74, z, 20.04, 0.5, 0.17);
     edge(aqua, 0, 2.68, z + 0.097 * s, 20.05, 0.057, 0.035);
     for (const x of [-6, 6]) {
       box(navy, x, 3.52, z, 6.9, 1.06, 0.18);
@@ -554,7 +596,8 @@ export function build(level) {
       const z = -24.8;
       pole(x, z, 0, 1.1, 0.27, gold);
       pole(x, z, 1.09, 0.1, 0.34, dark);
-      slab(x, z, 0.43, 0.43, 1.1, gold);
+      // The round post above supplies the skin of this collision proxy.
+      box(gold, x, 0.55, z, 0.43, 1.1, 0.43, { render: false });
       edge(silver, x, 0.75, z, 0.55, 0.09, 0.55);
     }
     for (const z of [-23.8, -15.5]) {
@@ -628,10 +671,11 @@ export function build(level) {
         sign('metro', front + dir * 0.067, 1.31, z, 0.81, 0.81, dir * halfPi);
         sign('C', front + dir * 0.069, 0.811, z, 0.81, 0.18, dir * halfPi);
       }
-      const end = x + (dir < 0 ? 0.25 : -0.25);
       for (const y of [0.39, 0.57]) edge(gold, x, y, z, 0.59, 0.064, 0.6);
+      // Seat each brace in its own side of the 50 cm post and carry the
+      // upper end just inside the deck soffit at 2.72 m.
       for (const j of sides) {
-        beam(silver, V(end, 2.03, z), V(x + j * 0.94, 2.66, z), 0.092, 0.092, trim);
+        beam(silver, V(x + j * 0.21, 2.03, z), V(x + j * 0.94, 2.76, z), 0.092, 0.092, trim);
       }
     }
     // Alternating safety studs and anti-slip strips continue up to the stair nosings.
@@ -640,22 +684,16 @@ export function build(level) {
       // Give the staggered QUAY pillars a 15 cm margin on all three sides.
       // At the pinch the two lines still enclose a 1.29 m walking lane.
       const bends = s === t;
-      const start = bends ? 3.72 : 0.045;
-      edge(gold, (9.935+start)*0.5*s, 0.011, z, 9.935-start, 0.008, 0.104);
-      if (bends) {
-        const points = [[0.045,z],[0.28,z],[1.26,-20-0.15*t],[2.74,-20-0.15*t],[3.72,z]];
-        for (let i=1; i<points.length; i++) {
-          const [a,b]=points[i-1], [c,d]=points[i];
-          beam(gold, V(a*s,0.011,b), V(c*s,0.011,d), 0.104, 0.008, trim);
-        }
-      }
+      const turn = -20-0.15*t;
+      const path = bends ? [[0.28*s,z],[1.26*s,turn],[2.74*s,turn],[3.72*s,z]] : [];
+      marking(level, gold, 0.015, 0.104, [[0.045*s,z], ...path, [9.935*s,z]]);
       for (let i = bends ? 6 : 0; i < 15; i++) {
         edge(i % 3 ? dark : aqua, s * (0.43 + i * 0.64), 0.017, z, 0.126, 0.008, 0.07);
       }
     }
     for (const i of [0, 1, 2]) {
       const x = (4.54 + i * 0.36) * s;
-      for (const t of sides) beam(ivory, V(x + 0.31 * s, 0.014, -20), V(x, 0.014, -20 + 0.36 * t), 0.115, 0.008, trim);
+      marking(level, ivory, 0.018, 0.115, [[x,-20.36],[x+0.31*s,-20],[x,-19.64]]);
     }
     for (const x of [s * 6.75, s * 2.25]) {
       edge(silver, x, 2.45, -20, 0.11, 0.32, 2.3);
@@ -704,6 +742,7 @@ export function build(level) {
     edge(ivory, x, 3, z, 15.42, 0.64, 2.92);
     edge(pink, x, 2.72, z, 15.46, 0.068, 2.97);
     edge(dark, x, 3.52, z, 12.2, 0.45, 2.16);
+    for (const t of sides) sign('03', x, 0.78, z + t * 1.49, 2.1, 0.54, face(t));
     for (const k of sides) {
       const end = x + k * 7.74;
       edge(tint, end, 1.96, z, 0.1, 1.42, 2.47);
@@ -731,12 +770,11 @@ export function build(level) {
       for (const t of sides) {
         edge(warm, end+0.146*k, 0.83, z + t * 0.93, 0.12, 0.18, 0.39);
         const d = z + t * 1.48;
-        sign('03', x, 0.78, d + t * 0.01, 2.1, 0.54, face(t));
         for (let i = 0; i < 5; i++) {
           const u = x + k * (0.77 + 1.52 * i);
           if (i === 2) edge(dark, u, 1.47, d, 1.4, 2.41, 0.11);
           edge(tint, u, 1.95, d, 1.32, 1.2, 0.12);
-          edge(silver, u, 1.36, d, 1.32, 0.05, 0.14);
+          edge(silver, u, 1.36, d, 1.35, 0.05, 0.14);
           sign('car'+i, u, 1.95, d+t*0.077, 1.242, 1.095, face(t));
           if (i===1) sign('priority',u+0.31*k,1.641,d+t*0.098,0.327,0.162,face(t));
           if (i === 2) edge(gold, u, 1.5, d, 0.083, 2.34, 0.16);
@@ -853,10 +891,12 @@ export function build(level) {
       edge(tint, x, j, z - 7.63, 9.8, 1.8, 0.31);
       for (const t of sides) edge((j + i * t) % 3 ? ivory : warm, x + 3.1 * t, j, z - 7.8, 1.21, 1.15, 0.17);
     }
-    for (const s of sides) {
-      box(facade, s * 52, h * 0.26, x, 14, h * 0.56, 10.2, { ...trim, uv: 7 });
-      edge((s * i) % 3 ? aqua : pink, s * 44.92, h * 0.36, x, 0.21, 0.12, 10);
-      box(facade, x, h / 2, -95 + s * 6, 10, h, 13.8, { ...trim, uv: 8 });
+    // A single seaward block replaces two overlapping halves. The flanking
+    // buildings stop short of the quayside cranes and the rear tower row.
+    box(facade, x, h / 2, -95, 10, h, 25.8, { ...trim, uv: 8 });
+    if (x >= -40 && x <= 20) for (const s of sides) {
+      box(facade, s * 52, h * 0.26, x, 14, h * 0.56, 10, { ...trim, uv: 7 });
+      edge((s * i) % 3 ? aqua : pink, s * 44.92, h * 0.36, x, 0.21, 0.12, 9.96);
     }
   }
   sign.finish();

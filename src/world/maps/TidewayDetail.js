@@ -153,7 +153,7 @@ function tram(d, put, cx) {
     // reflections. Offset these strips just behind the wiper hardware.
     const pane = end+s*0.067;
     for(const k of sides){
-      d.box(pane,1.584,z+k*0.58,0.002,0.316,0.442,0x0e1925,'light');
+      d.box(pane,1.577,z+k*0.58,0.002,0.302,0.442,0x0e1925,'light');
       d.box(pane,1.803,z+k*0.58,0.002,0.147,0.373,0x233544,'light');
       d.box(pane,1.883,z+k*0.58,0.002,0.013,0.336,0x667788,'light');
       d.box(pane,1.49,z+k*0.999,0.002,0.048,0.343,0x667591,'light',0,0,0.137*k);
@@ -262,8 +262,8 @@ function tram(d, put, cx) {
           for (const y of [0.534,1.127]) d.bolt(x+t*0.587,y,near+s*0.039,0.023,silver,0,0,s);
         }
         const button = x + s*0.392;
-        for (const [depth, radius, tint, kind] of [[0.066,0.104,ink,'paint'],[0.073,0.082,0x82d79e,'light'],[0.084,0.064,steel,'metal']]) {
-          d.rod([button,1.109,near+s*0.032],[button,1.109,near+s*depth],radius,tint,kind,16);
+        for (const [start, depth, radius, tint, kind] of [[0.032,0.066,0.104,ink,'paint'],[0.066,0.073,0.082,0x82d79e,'light'],[0.073,0.084,0.064,steel,'metal']]) {
+          d.rod([button,1.109,near+s*start],[button,1.109,near+s*depth],radius,tint,kind,16);
         }
         put('open', button, 1.106, near+s*0.087, 0.108, 0.055, face(s));
         put('clear', x-s*0.399, 1.109, near+s*0.047, 0.32, 0.163, face(s));
@@ -353,7 +353,7 @@ function cafe(d, put) {
   d.add(new THREE.TorusGeometry(0.027,0.007,5,10).translate(cup+0.059,1.372,z-0.49), cream);
   d.rod([a,1.675,z-0.45],[a,1.675,z-0.485],0.066,steel,'metal',18);
   d.rod([a,1.675,z-0.483],[a,1.675,z-0.491],0.054,cream,'paint',18);
-  d.box(a-0.012,1.687,z-0.495,0.005,0.056,0.004,0xab3723,'paint',0,0,0,0.81);
+  d.box(a-0.012,1.687,z-0.499,0.005,0.056,0.004,0xab3723,'paint',0,0,0,0.81);
   for (let j = -4; j <= 4; j++) {
     const r = j * 0.47;
     d.box(a+Math.sin(r)*0.042,1.675+Math.cos(r)*0.042,z-0.495,
@@ -426,7 +426,7 @@ function cafe(d, put) {
   d.pipe([[tx,1.414,tz+0.044],[tx+0.065,1.282,tz+0.107],[tx+0.055,1.19,tz+0.149],
     [tx-0.129,1.189,tz+0.281],[tx-0.159,1.179,tz+0.427]],0.007,ink,'paint',5,10);
   d.rod([tx-0.159,1.18,tz+0.427],[tx-0.159,1.19,tz+0.427],0.029,steel);
-  for (const [i, a] of [0.46,0.359].entries()) d.box(-8.889+i*0.039,1.184,5.371,
+  for (const [i, a] of [0.46,0.359].entries()) d.box(-8.889+i*0.071,1.184,5.371,
     0.185,0.006,0.013,0xe3b678,'wood',0,a);
   put('flysheets',-4.628,2.126,6.255,0.632,0.948,halfPi);
 }
@@ -569,7 +569,7 @@ function pier(d) {
     for (let j=-4;j<=4;j++) {
       const u = j * 2.23;
       d.box(u,2.409,-20+s*1.176,0.081,0.077,0.85,steel,'metal');
-      d.box(u,2.55,-20+s*1.55,0.081,0.33,0.079,steel,'metal');
+      d.box(u,2.58125,-20+s*1.55,0.081,0.2675,0.079,steel,'metal');
       d.bolt(u,2.356,-20+s*1.55,0.045,brass,0,-1,0);
     }
   }
@@ -596,7 +596,8 @@ function extractor(d,mounts,x,y,z,s) {
     // Its back edge clears the rotating vanes by more than a centimetre.
     for (let i=0;i<4;i++) {
       const a = (i+0.5)*halfPi, dy = Math.cos(a), dz = Math.sin(a);
-      d.box(u+0.096*s,y+dy*0.217,v+dz*0.217,0.019,0.434,0.022,steel,'metal',0,0,a);
+      // Start on the hub rim so the four spokes leave its centre clear.
+      d.box(u+0.096*s,y+dy*0.252,v+dz*0.252,0.019,0.364,0.022,steel,'metal',0,0,a);
       d.rod([u-0.018*s,y+dy*0.433,v+dz*0.433],[u+0.096*s,y+dy*0.433,v+dz*0.433],
         0.027,silver,'metal',6);
     }
@@ -627,13 +628,13 @@ function concourse(d) {
         const x=u+s*(1.08+0.211*j);
         const h=0.14+0.087*Math.sin(j*0.8)+0.135;
         d.box(x,0.416+h*0.5,near,0.106,h,0.034,j%2?0x218795:0x3399a8,'paint');
-        d.box(x,0.416+h,near,0.106,0.028,0.039,brass,'metal');
+        d.box(x,0.43+h,near,0.106,0.028,0.039,brass,'metal');
       }
-      // Capped grooves frame the illuminated pylon posters.
+      // The lower rail sits on the steel plinth, clear of the printed panel.
       const side=u+t*0.733;
       for(const k of sides) {
-        d.box(side,1.93,v+k*0.877,0.076,3.15,0.055,silver,'metal');
-        d.box(side,1.93+k*1.572,v,0.076,0.066,1.796,silver,'metal');
+        d.box(side,2.02,v+k*0.877,0.076,2.908,0.055,silver,'metal');
+        d.box(side,2.02+k*1.487,v,0.076,0.066,1.809,silver,'metal');
       }
       for(let j=-3;j<=3;j++) d.box(side,5.087,v+j*0.292,0.116,1.512,0.064,0xb67648,'wood');
     }
@@ -643,7 +644,7 @@ function concourse(d) {
       const x=j*2;
       for(let i=0;i<4;i++) d.box(x+0.115*i,5.36,s*4.73,0.063,0.226,1.14,
         i%2?0xb07849:0x895437,'wood');
-      d.box(x+0.164,5.478,s*4.73,0.49,0.042,1.14,black);
+      d.box(x+0.164,5.494,s*4.73,0.49,0.042,1.14,black);
       if(!(j%2)) d.box(x+0.166,5.247,s*4.73,0.44,0.041,0.075,0xffd3a6,'light');
     }
     for (const z of [4.24,5.08]) d.box(0,5.54,s*z,39.88,0.117,0.085,steel,'metal');
@@ -659,10 +660,10 @@ function concourse(d) {
     }
     // Add return edges and stand-off brackets to platform sign boxes.
     for(const x of [-14,0,14]) {
-      const w=x?3.83:4.67, y=x?4.24:4.36, h=x?1.06:1.22;
+      const w=x?3.83:4.67, y=x?4.24:4.29, h=1.06;
       for(const t of sides) {
         const z=s*10+t*0.235;
-        d.box(x,y-h*0.5,z,w,0.061,0.14,steel,'metal');
+        d.box(x,y-h*0.5,z,w-0.066,0.061,0.14,steel,'metal');
         d.box(x-w*0.5,y,z,0.066,h,0.14,steel,'metal');
         d.box(x+w*0.5,y,z,0.066,h,0.14,steel,'metal');
       }
@@ -877,7 +878,7 @@ function terminal(d, put, wipers) {
         const y = 2.05 + 0.557*k;
         d.box(28.994*s,y,z,0.108,0.084,4.152,steel,'metal');
         put('spray',28.936*s,y,z,4.118,0.076,yaw,{ mirror: k < 0 });
-        d.box(28.994*s,2.05,z+k*2.043,0.108,1.06,0.069,steel,'metal');
+        d.box(28.994*s,2.05,z+k*2.043,0.108,1.03,0.069,steel,'metal');
         for (const h of [1.617,2.485]) d.bolt(28.94*s,h,z+k*2.043,0.023,silver,-s,0,0);
       }
       put('spray',29.026*s,2.921,z,4.109,0.551,yaw,{ mirror: z < 0, crop: [0,0,1,0.35] });
@@ -927,8 +928,8 @@ function terminal(d, put, wipers) {
         const a=i*Math.PI/6;
         d.box(ux+k*0.01,y+Math.cos(a)*0.518,Math.sin(a)*0.518,0.015,0.118,0.052,ink,'paint',0,0,a);
       }
-      for(const [a,r] of [[42*Math.PI/30,0.434],[7.7*Math.PI/6,0.3]]) {
-        d.rod([ux+k*0.034,y,0],[ux+k*0.034,y+Math.cos(a)*r,-k*Math.sin(a)*r],0.031,black,'paint',6);
+      for(const [a,r,depth] of [[42*Math.PI/30,0.434,0.05],[7.7*Math.PI/6,0.3,0.017]]) {
+        d.rod([ux+k*depth,y,0],[ux+k*depth,y+Math.cos(a)*r,-k*Math.sin(a)*r],0.016,black,'paint',6);
       }
       d.rod([ux,y,0],[ux+0.084*k,y,0],0.054,orange,'paint',10);
       hands.push({ x:ux+0.078*k, y, z:0, side:k });

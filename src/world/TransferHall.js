@@ -11,10 +11,12 @@ export function buildTransferHall(level) {
   const box = level.box.bind(level);
   const mark = level.decalA.bind(level);
   const beam = level.beam.bind(level);
-  const concrete = (x, z, w, d, h) => {
+  const concrete = (x, z, w, d, h, pier = false) => {
     box('concreteWall', x, h / 2, z, w, h, d, { uv: 3.2 });
-    box('concreteDirty', x, 0.37, z, w + 0.05, 0.74, d + 0.05, trim);
-    box('concrete', x, h, z, w + 0.1, 0.16, d + 0.1, trim);
+    // The pier caps and plinths project past the adjoining wall courses.
+    const base = pier ? 0.74 : 0.72;
+    box('concreteDirty', x, base / 2, z, w + 0.05, base, d + 0.05, trim);
+    box('concrete', x, h, z, w + 0.1, pier ? 0.16 : 0.13, d + 0.1, trim);
     level.blob(x, z, w + 1.5, d + 1.5, 0, 0.013, 0.7);
   };
   for (const end of [-1, 1]) {
@@ -73,7 +75,7 @@ export function buildTransferHall(level) {
       concrete(x, mid, 0.42, Math.abs(z - inner), 4.85);
       box('corrugated', x, 6.9, mid, 0.24, 4.1, Math.abs(z - inner), overhead);
       for (const zz of [inner, z]) {
-        concrete(x, zz, 0.9, 0.9, 5.45);
+        concrete(x, zz, 0.9, 0.9, 5.45, true);
         box('metalDark', x, 7.2, zz, 0.58, 3.6, 0.58, steel);
         box('rackBeam', x, 5.59, zz, 0.97, 0.24, 0.97, trim);
         mark('tape', v(x + 0.45 * side, 1.65, zz), n, 2.75, 0.32, Math.PI / 2);
@@ -91,13 +93,13 @@ export function buildTransferHall(level) {
     const x = 15 * side;
     level.doors.push({ name: 'Crane portal', x, z: 3.75, nx: side, nz: 0, y0: 0, top: 4.7, w: 14.6 });
     box('metalDark', x, 7.86, 3.75, 0.66, 0.62, 15.5, overhead);
-    box('rackBeam', x, 8.2, 3.75, 0.72, 0.15, 15.5, trim);
+    box('rackBeam', x, 8.2, 3.75, 0.72, 0.15, 15.6, trim);
     for (const base of [-4, 11.5]) {
       box('metalPainted', x, 10.83, base, 0.87, 3.85, 0.87, steel);
       beam('steel', v(x, 11.6, base), v(x, 9.15, base < 0 ? -8.1 : 15.6), 0.24, 0.29);
     }
     box('metalDark', x, 12.88, 4.8, 0.88, 0.58, 29.2, overhead);
-    box('rackBeam', x, 13.22, 4.8, 0.98, 0.12, 29.2, trim);
+    box('rackBeam', x, 13.22, 4.8, 0.98, 0.12, 29.3, trim);
     const z = 4.8 + side * 1.22;
     for (const y of [13.7, 15.65]) {
       box('rackBeam', 0, y, z, 31.9, 0.43, 0.46, overhead);
@@ -115,8 +117,8 @@ export function buildTransferHall(level) {
   box('rackBeam', -7.5, 12.2, 4.8, 2.35, 2.5, 2.2, overhead);
   box('black', -7.5, 12.47, 4.8, 2.39, 1.29, 2.24, trim);
   for (const x of [-8.57, -7.5, -6.43]) box('metalDark', x, 12.47, 4.8, 0.1, 1.35, 2.29, trim);
-  for (const z of [4.28, 5.32]) {
-    level.cyl('cable', v(-5.35, 13.4, z), v(-5.35, 8.32, 4.8), 0.054, 6);
+  for (const side of [-1, 1]) {
+    level.cyl('cable', v(-5.35, 13.4, 4.8 + side * 0.52), v(-5.35, 8.32, 4.8 + side * 0.12), 0.054, 6);
   }
   box('rackBeam', -5.35, 8.23, 4.8, 0.48, 0.53, 1.2, steel);
   for (const side of [-1, 1]) mark('tape', v(-5.35 + 0.24 * side, 8.23, 4.8), v(side, 0, 0), 1.1, 0.42);

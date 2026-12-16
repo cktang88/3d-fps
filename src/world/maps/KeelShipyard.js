@@ -59,7 +59,7 @@ function gantry(d,x) {
     d.box(a,10.84,0,0.19,0.14,21.59,oxide);
     for(let i=0;i<20;i++) {
       const z=(i-9.5)*1.08;
-      d.box(a,10.335,z,0.127,1.49,0.116,oxide,'paint',0,0,i%2?0.82:-0.82);
+      d.box(a,10.335,z,0.127,1.36,0.116,oxide,'paint',0,0,i%2?0.82:-0.82);
     }
     const edge=x+s*0.672;
     for(const y of [11.56,12.03]) d.box(edge,y,0,0.063,0.062,21.88,amber);
@@ -68,7 +68,7 @@ function gantry(d,x) {
       if(k%2===0) d.box(a,10.32,k*2.18,0.148,1.07,0.139,iron);
     }
     d.box(edge,11.03,0,0.094,0.17,22.01,amber);
-    d.box(edge,11.13,0,0.104,0.039,22.01,0xe0eff4,'stone');
+    d.box(edge,11.13,0,0.112,0.039,22.04,0xe0eff4,'stone');
     for (let i=0;i<3;i++) {
       const z=(i-1)*5.65;
       const drop=0.72+0.63*variation(x,z+s);
@@ -202,8 +202,8 @@ function berth(d,plate,s) {
   d.rod([a,2.06,feed],[a+s*0.346,2.06,feed],0.091,zinc,'metal',8);
   d.add(new THREE.TorusGeometry(0.23,0.037,5,14).rotateY(yaw)
     .translate(a+s*0.316,2.06,feed),oxide);
-  for(const angle of [0,Math.PI/2])
-    d.box(a+s*0.316,2.06,feed,0.041,0.47,0.038,oxide,'paint',0,0,angle);
+  d.box(a+s*0.316,2.06,feed,0.041,0.47,0.038,oxide);
+  d.box(a+s*0.316,2.06,feed,0.056,0.038,0.47,oxide);
   for(const q of [2.18,2.49,4.1,4.23,5.62,6.17,6.58]) {
     d.rod([a,3.87,z+s*q],[a,3.87,z+s*(q+0.075)],0.278,iron,'metal',10);
     d.box(a-s*0.117,3.88,z+s*q,0.349,0.63,0.066,iron);
@@ -240,7 +240,7 @@ function berth(d,plate,s) {
 }
 
 function stair(d,plate,s) {
-  // Oversleeve the existing rails. Each post shoe bites into the end
+  // These are the only rails. Each post shoe bites into the end
   // of its tread without reducing the navigable stair width.
   for(const t of sides) {
     const z=-21+t*2.95;
@@ -249,7 +249,8 @@ function stair(d,plate,s) {
     for(let i=0;i<=6;i++) {
       const x=s*(19.5-i*8.5/6),y=i*3.4/6;
       d.rod([x,y,z],[x,y+1,z],0.053,amber,'paint',6);
-      d.box(x,y+0.013,z-t*0.051,0.19,0.239,0.223,iron,'paint');
+      const tread=Math.min(17,1+Math.floor(i*17/6))*0.2;
+      d.box(x,tread-0.065,z-t*0.051,0.19,0.24,0.223,iron,'paint');
     }
     for(let i=0;i<17;i+=3) {
       const x=(19.22-i*0.5)*s;

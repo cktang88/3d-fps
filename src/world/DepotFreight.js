@@ -221,7 +221,7 @@ function services(level,layer) {
     const x=11.14+k*.48;
     legend(x+k*.156,6,-40.495,.786,.295,k*right,1);
     legend(x+k*.156,6,-36.166,.778,.295,k*right,2);
-    box(x,6.33,-38.35,.46,.045,7.46,zinc);
+    box(x,6.33,-38.35,.46,.045,7.4,zinc);
     for (let i=0;i<5;i++) {
       const a=-41.62+i*.668;
       pipe([[x,5.658,a],[x,5.29,a+.074],[x,5.08+.104*Math.sin(i*1.45),a+.334],
@@ -230,7 +230,7 @@ function services(level,layer) {
     }
     const side=11.14+k*.79;
     layer.rod([side,5.28,-37.28],[side+k*.13,5.28,-37.28],.285,zinc,'paint',12);
-    layer.rod([side,5.28,-37.28],[side+k*.172,5.28,-37.28],.166,grey,'paint',10);
+    layer.rod([side+k*.13,5.28,-37.28],[side+k*.172,5.28,-37.28],.166,grey,'paint',10);
     box(side,5.456,-37.616,.22,.41,.32,0x819397);
     // Tubular services below the south clerestory. A 5 m header
     // carries both drops over the raised shutter on the west side.

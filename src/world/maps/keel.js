@@ -191,12 +191,12 @@ export function build(level) {
       level.mesh(mat,sculpt(g,z<0 && Math.abs(x)<48 ? (i===2 ? 6 : 3) : 2,3.95,i),{worldUV:9,cast:false});
     }
   }
-  function cover(m,x,z,w,h,d) {
+  function cover(m,x,z,w,h,d,foot=0.28) {
     solid(m,x,z,w,h,d);
     art(snow,x,h,z,w+0.09,0.08,d+0.08);
-    art(dark,x,0.14,z,w+0.04,0.28,d+0.04);
+    art(dark,x,foot/2-0.01,z,w+0.04,foot+0.02,d+0.04);
     art(safety,x,h-0.27,z,w+0.036,0.09,d+0.036);
-    for (const s of sides) art(steel,x+w*0.4*s,h/2,z,0.09,h,d+0.07);
+    for (const s of sides) art(steel,x+w*0.4*s,h/2,z,0.09,h-0.04,d+0.07);
     level.blob(x,z,w+1.65,d+1.65);
   }
   function winch(x,z,flip=1) {
@@ -214,8 +214,9 @@ export function build(level) {
       for (const s of sides) {
         box(teal,x+s*2.015,1.27,z,0.37,0.46,2,casing);
         box(teal,x,1.27,z+s*0.93,3.66,0.46,0.14,casing);
-        art(steel,x+s*2.065,1.5,z,0.47,0.17,2.14);
-        art(steel,x,1.5,z+s*0.965,3.66,0.17,0.21);
+        // Return the steel lip over the inner faces without touching the spokes.
+        art(steel,x+s*2.06,1.5,z,0.48,0.17,2.14);
+        art(steel,x,1.5,z+s*0.955,3.64,0.17,0.23);
       }
       pipe(steel,V(x-2.1,2.18,z),V(x+2.1,2.18,z),0.46,16,trim);
       pipe(steel,V(x-1.48,2.18,z),V(x+1.48,2.18,z),0.675,32,trim);
@@ -265,7 +266,9 @@ export function build(level) {
       art(safety,u,8.34,z,0.68,0.23,1.03);
       for (let k=1;k<h-1;k+=2.5) {
         art(dark,u,k,z,0.65,0.19,1);
-        beam(safety,V(x+t*1.2,k,z),V(x-t*1.2,k+2.5,z),0.14,0.15);
+        // Opposing diagonals mount on opposite sides of each upright.
+        const faceZ=z+t*0.11;
+        beam(safety,V(x+t*1.2,k,faceZ),V(x-t*1.2,k+2.5,faceZ),0.14,0.15);
       }
     }
     box(oxide,x,h,z,4.2,2.74,3.68,upper);
@@ -280,7 +283,7 @@ export function build(level) {
     for (const t of sides) for (let k=0;k<=10;k++) {
       const p = V(x-5*s,h+1.58,z).lerp(end,k/11);
       const q = V(x-5*s,h+1.58,z).lerp(end,(k+1)/11);
-      beam(safety,p.add(V(0,t*0.69,0)),q.add(V(0,-t*0.69,0)),0.11,0.13);
+      beam(safety,p.add(V(0,t*0.69,t*0.065)),q.add(V(0,-t*0.69,t*0.065)),0.11,0.13);
     }
     for (const t of sides) beam(oxide,V(x-5*s,h+1.58+t*0.69,z),end.clone().add(V(0,t*0.69,0)),0.18,0.13);
     hoists.push(end);
@@ -291,7 +294,8 @@ export function build(level) {
   // Crushed frost, rails and a dark shipway beneath the rib arches.
   art(shipwayFinish(level),0,0,0,42,0.014,16);
   for (const s of sides) {
-    art(steel,0,0.012,s*4.5,48,0.014,0.12);
+    // Seat the outer six metres beyond the last sleeper in the snow.
+    art(steel,0,0.020,s*4.5,48,0.046,0.12);
     for (let i=-18;i<=18;i+=2) art('woodDark',i,0.01,s*4.5,0.16,0.014,1.3);
     for (let i=-7;i<=7;i++) {
       const x=i*11;
@@ -300,7 +304,10 @@ export function build(level) {
       peak(71*s,x,h,i+15);
     }
     // The north sheer must stay above a second jump off the ice shelves.
-    solid(ice,0,s*33.78,90,8.7,0.44);
+    // Keep the collision shell intact. The ice fits between the side walls
+    // and laps over the ends of the crew partitions on the outside.
+    box(ice,0,4.35,s*33.78,90,8.7,0.44,{render:false});
+    box(ice,0,4.35,s*33.79,88.96,8.7,0.46,{...trim,cast:true});
     for (let i=-7;i<=7;i++) {
       const h = 8+3*Math.sin(i*4.8);
       berg(i*6.4,-1,41.5*s,7.8,h,5.8,i+7);
@@ -334,7 +341,6 @@ export function build(level) {
       plate(z<0?5:z>0?7:6,x+s*0.82,1.96,z,3.02,s*half);
       plate(z===0?0:z<0?1:8,x-s*0.82,2.41,z,2.83,-s*half);
       for (let j=-2;j<=2;j++) art(dark,x-s*0.826,0.87+j*0.103,z,0.04,0.054,2.72);
-      art(warm,x+s*0.84,3.49,z,0.09,0.17,1.12);
       art(steel,40.6*s,4.48,z,7.81,0.29,0.36);
       level.rainShelter(box('corrugated',40.6*s,4.92,z,7.9,0.23,6,upper));
       light(39*s,3.9,z,0xff803c,23,8);
@@ -350,16 +356,14 @@ export function build(level) {
       const x = i*s;
       for (const t of sides) {
         const z = 8.5*t;
-        cover(oxide,x,z,0.91,3.8,1.11);
+        // The rib's own sole plate, flanges and cap replace the cover trim.
+        solid(oxide,x,z,0.91,3.8,1.11);
+        level.blob(x,z,2.56,2.76);
         const a=V(x,3.64,z), b=V(x,7.52,10.38*t), c=V(x,10.86,10.88*t);
         beam(oxide,a,b,0.75,0.8); beam(oxide,b,c,0.75,0.8);
         beam(steel,V(x,3.45,z-t*0.48),V(x,7.17,9.79*t),0.83,0.13);
         art(white,x,10.65,10.9*t,0.94,0.49,0.98);
         for (const y of [1,2.34,3.6]) art(dark,x,y,z,1.02,0.15,1.21);
-        if (s===t) {
-          art('containerRed',x,6.88,9.94*t,4.83,6.4,0.33);
-          for (let k=0;k<4;k++) art(steel,x,k*1.42+4.55,9.74*t,4.86,0.085,0.13);
-        }
       }
       if (i===3.6 || i===18) {
         art(oxide,x,10.55,0,0.84,0.61,22);
@@ -369,12 +373,15 @@ export function build(level) {
         }
       }
     }
+    // One continuous sheet and four stringers across the four rib bays.
+    art('containerRed',10.8*s,6.88,9.94*s,19.2,6.4,0.33);
+    for (let k=0;k<4;k++) art(steel,10.8*s,k*1.42+4.55,9.74*s,19.1,0.085,0.13);
     art(oxide,11*s,10.54,10.78*s,15.3,0.56,0.86);
     art(snow,11*s,10.87,10.78*s,15.37,0.1,0.91);
-    plate(s>0?0:1,10.78*s,8,9.725*s,7.36,face(-s));
+    plate(s>0?0:1,10.78*s,8,9.65*s,7.36,face(-s));
     for (const t of sides) level.wire(V(s*3.6,10.12,t*7.2),V(s*18,10.12,t*7.2),1.88,0.047);
     // Cropped armor panels make a diagonal gateway into the hull.
-    cover('containerRed',6*s,-4.27*s,1.2,4,8.45);
+    cover('containerRed',6*s,-4.27*s,1.2,4,8.45,0.32);
     cover(oxide,10.24*s,-1.28*s,7.4,3,1.06);
     for (const t of sides) {
       const z=-1.28*s+t*0.55;
@@ -407,9 +414,10 @@ export function build(level) {
   // The ridge is the remains of the upper deck. A third staircase reaches
   // it from behind the rib, shortening the return to the yard.
   level.rainShelter(box(teal,0,3.2,-21,22,0.4,7.8));
-  art(snow,0,3.4,-21,22,0.018,7.8);
+  art(snow,0,3.4,-21,21.94,0.018,7.74);
+  for (const t of sides) art(steel,0,2.99,-21+t*3.67,21.66,0.22,0.38);
   for (const s of sides) {
-    level.stairs('metalPainted',19.5*s,-21,-s*half,5.8,3.4,8.5,0,{rail:true,name:'Top deck'});
+    level.stairs('metalPainted',19.5*s,-21,-s*half,5.8,3.4,8.5,0,{name:'Top deck'});
     for (const t of sides) {
       const z=-21+t*3.67;
       for (const x of [4.2,9.9]) {
@@ -418,15 +426,14 @@ export function build(level) {
       }
       box(teal,s*4.4,3.94,z,6.2,1.08,0.34);
       art(safety,s*4.4,4.46,z,6.32,0.13,0.38);
+      for (const j of [2.36,6.44]) art(steel,s*j,3.95,z,0.145,1,0.407);
       for (const a of sides) {
         plate(s>0?5:11,4.4*s,4.005,z+0.184*a,2.68,face(a));
         level.decalA('tape',V(4.4*s,3.57,z+0.186*a),V(0,0,a),5.68,0.16);
         for (const j of [2.36,6.44]) {
-          art(steel,s*j,3.95,z,0.145,1,0.407);
           for (const y of [3.76,4.21]) pipe(brass,V(j*s,y,z+0.2*a),V(j*s,y,z+0.23*a),0.058,6,trim);
         }
       }
-      art(steel,s*5.4,2.99,z,10.86,0.22,0.38);
     }
     for (let i=0;i<17;i++) {
       const x=(19.5-i*0.5)*s, y=0.2*i+0.154;
@@ -459,7 +466,7 @@ export function build(level) {
   hall.userData = {chunk:'I0',fill:[0.135,0.11,0.086]};
   level.indoorVolumes.push(hall);
   const options = {doorFrame:safety,trim:steel,name:'Mill'};
-  art('concreteFloor',-3,0,22,34,0.017,16);
+  art('concreteFloor',-3,0,22,33.8,0.017,15.8);
   box('corrugated',-3,8,22,35,0.27,17,upper);
   art(snow,-3,8.16,22,35.1,0.12,17.1);
   for (const s of sides) {
@@ -478,7 +485,7 @@ export function build(level) {
       } else plate(s>0?7:10,x+0.22*t,5.42,22,4.96,t*half);
       plate(s>0?14:1,0,5.39,z+t*0.22,6,face(t));
     }
-    art(white,-3,6.71,z,34,0.67,0.49);
+    art(white,-3,6.71,z,33.8,0.67,0.49);
     for (const k of [-18,-12.3,-5,4.93,12.28]) {
       art(oxide,k,3.97,z,0.52,8,0.68);
       art(safety,k,1.3,z,0.57,0.23,0.71);
@@ -497,7 +504,7 @@ export function build(level) {
     art(warm,x,5.67,z,2.42,0.09,0.5);
   }
   for (const x of [-10.4,4.8]) {
-    art(safety,x,6.94,22,0.48,0.86,16);
+    art(safety,x,6.94,22,0.48,0.86,15.8);
     art(safety,x,6.56,22,0.79,0.13,16);
     for (let i=0;i<6;i++) art(dark,x,6.94,15+i*2.63,0.49,0.69,0.23);
     box(dark,x,5.78,22,2.15,1.2,1.79,upper);

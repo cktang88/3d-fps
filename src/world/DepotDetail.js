@@ -110,7 +110,7 @@ export function dressDepot(level) {
     box(dark,x,3.28,z+s*2.57,4.72,0.18,0.14);
     for (const k of sides) {
       const u=x+k*2.05;
-      box(dark,u,2.89,z+s*0.22,0.16,1.27,0.2);
+      box(dark,u,2.89,z+s*0.22,0.16,1.23,0.2);
       member(steel,v(u,2.4,z+s*0.25),v(u,3.34,z+s*2.42),0.12,true);
       box(orange,u,3.28,z+s*1.42,0.17,0.17,2.37);
       box(0xffc578,u,3.21,z+s*2.656,0.44,0.07,0.05,0,true);
@@ -167,7 +167,7 @@ export function dressDepot(level) {
     for(const y of [0.1,h-0.09]) box(dark,x,y,z,w+0.006,0.14,d+0.026);
     for(const s of sides) {
       for(const t of sides) {
-        box(dark,x+s*(w/2-0.106),h/2,z+t*(d/2-0.08),0.214,h,0.205);
+        box(dark,x+s*(w/2-0.106),h/2,z+t*(d/2-0.08),0.214,h+0.026,0.205);
         box(orange,x+s*(w/2-0.106),0.29,z+t*(d/2-0.08),0.219,0.27,0.216);
         const u=x+s*w*0.286;
         box(teal,u,h/2,z+t*(d/2+0.013),0.103,h,0.045);
@@ -193,7 +193,7 @@ export function dressDepot(level) {
       box(dark,x,5.49,50.9+6.2*k,1.42,0.31,0.72);
       for (let j=0;j<7;j++) member(dark,v(x+0.28*k,5.93,44.6+j*2),v(x+0.28*k,5.93,44.73+j*2),0.256);
     }
-    box(dark,x,5.12,57.6,1.01,3.44,0.39);
+    box(dark,x,5.12,57.6,1.01,3.51,0.39);
     box(orange,x,5.54,50.98,0.18,0.19,13.78);
     box(0xffc88a,x,5.42,50.98,0.14,0.08,1.43,0,true);
   }
@@ -229,7 +229,7 @@ export function dressDepot(level) {
       const u=x+6*(i-2);
       box(dark,u,3.49,-57.59,0.23,3.91,0.22);
       box(dark,u,4.06,-57.26,0.24,0.24,1.12);
-      member(steel,v(u,3.15,-57.6),v(u,4.06,-56.73),0.13,true);
+      member(steel,v(u,3.15,-57.6),v(u,4.06,-56.73),0.15,true);
       box(orange,u,4.28,-57.1,0.13,0.6,0.84);
       box(0xffbc72,u,3.91,-56.84,0.22,0.16,0.27,0,true);
       if (i%2===1) {
@@ -418,7 +418,10 @@ export function dressDepot(level) {
       const u=z+6.24*k;
       box(teal,17.782*s,1.025,u,0.094,2.024,6.88);
       box(yellow,17.699*s,2.058,u,0.075,0.08,6.91);
-      for(const t of sides) member(steel,v(17.71*s,2.1,u+2.91*t),v(17.71*s,5.84,u-2.91*t),0.093,true);
+      for(const t of sides) {
+        const braceX=(17.71+0.047*t)*s;
+        member(steel,v(braceX,2.1,u+2.91*t),v(braceX,5.84,u-2.91*t),0.093,true);
+      }
     }
   }
   // Each tape stripe ends in a stop bar and loading edge. The 4 cm
@@ -459,7 +462,7 @@ export function dressDepot(level) {
     for(let j=0;j<6;j++) box(ink,x,4.08+j*0.07,44.395,0.413,0.033,0.051);
     box(0xffb264,x,4.62,44.4,0.218,0.074,0.031,0,true);
   }
-  for(const y of [6.53,6.69]) member(ink,v(-14,y,44.192),v(10,y,44.192),0.052);
+  for(const y of [6.53,6.69]) member(ink,v(-13.94,y,44.192),v(9.94,y,44.192),0.052);
   // Weathered grain elevators beyond the western boundary. One long belt
   // gallery runs between the head houses. The two risers break the skyline
   // at different heights from Receiving and the wet lane behind Dispatch.
@@ -501,7 +504,8 @@ export function dressDepot(level) {
   box(red,railX,19.98,8,1.21,0.53,82);
   for(let i=0;i<41;i++) {
     const a=-33+2*i;
-    member(steel,v(railX+0.66,i%2?21.1:19.41,a),v(railX+0.66,i%2?19.41:21.1,a+2),0.153,true);
+    const x=railX+(i%2?0.66:0.57);
+    member(steel,v(x,i%2?21.1:19.41,a),v(x,i%2?19.41:21.1,a+2),0.153,true);
   }
   for(const z of [-19,4,30]) {
     for(const s of sides) member(dark,v(railX,0,z+s*2.54),v(railX,19.48,z+s*0.77),0.403,true);
@@ -599,7 +603,7 @@ export function dressDepot(level) {
         box(red,u,0.238,t,0.154,0.072,0.155);
       }
       for(const side of sides) {
-        const a=u+0.075*k;
+        const a=u+(0.075+side*0.0155)*k;
         member(orange,v(a,0.49,z+0.515*side),v(a,1.226,z-0.512*side),0.031,true);
       }
       box(steel,u+0.061*k,1.262,z,0.072,0.181,1.21);

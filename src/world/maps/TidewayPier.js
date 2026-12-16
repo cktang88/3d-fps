@@ -22,7 +22,7 @@ function stairs(d, put, s, t) {
     }
     g.computeVertexNormals();
     d.add(g, i === 1 ? 0x445a66 : 0x384e5e);
-    d.box((start+end)/2, i+0.53, z+0.017*t, 2.86, 0.077, 0.042, steel, 'metal', 0, 0, 0, -s*Math.atan(3/8));
+    d.box((start+end)/2, i+0.53, z+0.017*t, Math.hypot(end-start,1), 0.077, 0.042, steel, 'metal', 0, 0, 0, -s*Math.atan(3/8));
     if (i) {
       d.box(start, i/2, z + 0.016*t, 0.063, i, 0.034, steel, 'metal');
       put('spray', (start+end)/2, i/2, z+0.007*t, 2.64, i, face(t),
@@ -82,12 +82,12 @@ function ferry(d, put) {
   // the two long decks of lit cabins. The bridge sits proud of the deck.
   for (const [x, y, w, z] of [[0, 2.9, 36, -34.75], [2, 5.76, 28, -35.225], [8, 8.63, 9, -35]]) {
     const n = Math.floor(w/1.45);
-    d.box(x, y+1.6, z+0.09, w, 0.073, 0.21, steel, 'metal');
+    d.box(x, y+1.6, z+0.09, w+0.08, 0.073, 0.21, steel, 'metal');
     d.box(x, y+2.62, z+0.44, w+1.42, 0.105, 0.083, steel, 'metal');
     for (let i=0; i<n; i++) {
       const u = x+(i+0.5-n/2)*1.45;
       const blind = 0.06 + 0.22 * ((7*i+n)%5) / 4;
-      d.box(u, y+2.47-blind/2, z+0.09, 1.23, blind, 0.016, (i%3===1 ? dark : 0x957459));
+      d.box(u, y+2.46-blind/2, z+0.09, 1.23, blind, 0.016, (i%3===1 ? dark : 0x957459));
       if (i%4 === 1) continue;
       cabin(d, u, y, z, i+n);
       d.box(u+0.31, y+1.805, z+0.09, 0.245, 0.26, 0.021, dark);
@@ -97,7 +97,7 @@ function ferry(d, put) {
   for (const s of sides) {
     const x=8+s*4.5;
     d.box(x, 10.7, -35.08, 0.24, 1.27, 0.6, ivory);
-    d.box(x, 11.55, -35.4, 0.24, 1.07, 0.21, ivory);
+    d.box(x, 11.55, -35.4, 0.2, 1.07, 0.21, ivory);
     // Ribbed intake above the davit, companion door and exposed conduit.
     const u=2+s*11.4;
     d.box(u, 6.68, -35.13, 2.14, 1.31, 0.21, dark);
@@ -184,7 +184,7 @@ export function platformFittings(d, put) {
       put('spray', x, 4.219, z, 4.99, 1.18, face(s), {mirror:k!==s, crop:[0, 0, 0.94, 0.62]});
       for (const dx of [-1.25, 0, 1.25]) d.box(x+dx, 0.452, z, 0.019, 0.883, 0.013, steel);
       d.box(x, 0.873, z, 5.1, 0.046, 0.129, zinc, 'metal');
-      d.box(x, 0.086, z, 5, 0.142, 0.061, steel, 'metal');
+      d.box(x, 0.086, z, 4.98, 0.142, 0.061, steel, 'metal');
       // Inboard stainless splash guards at the gate hall entrances.
       for (const [centre, w] of [[9*k, 4], [22*k, 3.8]]) {
         const wall=33.25*s;

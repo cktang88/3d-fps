@@ -302,22 +302,34 @@ export class Level {
     }
     const at = (s, off = 0) => V(x1 + dir.x * s + nrm.x * off, 0, z1 + dir.z * s + nrm.z * off);
     if (opt.wainscot) {
-      // Painted lower band + skirting, slightly proud of both faces (institutional interior finish).
-      const wh = hs.filter((h) => h.y0 <= y0 + 0.05).map((h) => ({ ...h, y1: y0 + 2 }));
-      const o2 = { collide: false, nav: false, map: false, uv: 1.5 };
-      this.wall(opt.wainscot, x1, z1, x2, z2, y0, 1.05, thick + 0.016, wh, o2);
-      this.wall('woodDark', x1, z1, x2, z2, y0, 0.1, thick + 0.03, wh, { ...o2, uv: 1 });
-      this.wall('woodDark', x1, z1, x2, z2, y0 + 1.05, 0.03, thick + 0.03, wh, { ...o2, uv: 1 });
+      // Clad just the faces. A second solid wall all the way through the
+      // plaster would also repaint the door reveals and exposed ends.
+      const o = { collide: false, nav: false, map: false, rot };
+      for (const [start, end, base] of segs) {
+        if (base !== y0 || end - start <= 0.02) continue;
+        for (const side of [-1, 1]) {
+          const band = (mat, bottom, h, depth, uv) => {
+            const p = at((start + end) / 2, side * (thick + depth - 0.002) / 2);
+            this.box(mat, p.x, y0 + bottom + h / 2, p.z, end - start - 0.02, h, depth + 0.002, { ...o, uv });
+          };
+          band(opt.wainscot, 0.1, 0.95, 0.008, 1.5);
+          band('woodDark', 0, 0.1, 0.015, 1);
+          band('woodDark', 1.05, 0.03, 0.015, 1);
+        }
+      }
     }
     for (const hl of hs) {
       const c = at(hl.at);
       const isWin = hl.y0 > y0 + 0.1;
       // Doorway registry for the level audit (tools/qa/suites/level_audit.script.js).
       if (!isWin && opt.collide !== false && !opt.noWall) (this.doors ||= []).push({ name: opt.name ?? (typeof mat === 'string' ? mat : mat.name), x: c.x, z: c.z, nx: nrm.x, nz: nrm.z, y0, top: hl.y1 - y0, w: hl.w });
-      // Lintel / sill trim.
+      // Keep the trim clear of the exposed faces in the reveal. A framed
+      // door already has a header, so only its upper lip needs a cap.
+      const cw = 0.1;
       if (opt.trim) {
-        if (isWin) this.box(opt.trim, c.x, hl.y0 - 0.04, c.z, hl.w + 0.2, 0.08, thick + 0.12, { rot, map: false, nav: false, collide: false });
-        if (hl.y1 < y0 + height - 0.05) this.box(opt.trim, c.x, hl.y1 + 0.06, c.z, hl.w + 0.2, 0.12, thick + 0.06, { rot, map: false, nav: false, collide: false });
+        const inset = !isWin && opt.doorFrame ? cw : 0.012;
+        if (isWin) this.box(opt.trim, c.x, hl.y0 - 0.052, c.z, hl.w + 0.2, 0.08, thick + 0.12, { rot, map: false, nav: false, collide: false });
+        if (hl.y1 < y0 + height - 0.05) this.box(opt.trim, c.x, hl.y1 + (0.12 + inset) / 2, c.z, hl.w + 0.2, 0.12 - inset, thick + 0.06, { rot, map: false, nav: false, collide: false });
       }
       // Window frames + glass (full, broken, or none).
       if (isWin && opt.glass) {
@@ -336,8 +348,11 @@ export class Level {
             sill: hl.y0 - y0, top: hl.y1 - y0, w: hl.w, thick, glass: mode, vaultable });
         }
         if (mode === 'full' && hl.w > 2) { // mullions on wide industrial windows
-          for (const f of [-1 / 6, 1 / 6, 0.5]) { const p = at(hl.at + f * hl.w * (f === 0.5 ? 0 : 1)); if (f !== 0.5) this.box(fm, p.x, ym, p.z, 0.04, hh, fd * 0.8, o); }
-          this.box(fm, c.x, ym, c.z, hl.w - 2 * fw, 0.04, fd * 0.8, o);
+          for (const f of [-1 / 6, 1 / 6]) {
+            const p = at(hl.at + f * hl.w);
+            this.box(fm, p.x, ym, p.z, 0.04, hh - 2 * fw, fd * 0.8, o);
+          }
+          this.box(fm, c.x, ym, c.z, hl.w - 2 * fw, 0.04, fd * 0.65, o);
         }
         if (mode === 'full') this.box('glass', c.x, ym, c.z, hl.w - 2 * fw, hh - 2 * fw, 0.012, { ...o, cast: false });
         else if (mode === 'broken') this.shards(c, dir, nrm, hl.w - 2 * fw, hh - 2 * fw, ym, vaultable);
@@ -345,10 +360,10 @@ export class Level {
       }
       // Door casing (architrave) on both faces.
       if (!isWin && opt.doorFrame) {
-        const fm = opt.doorFrame, cw = 0.1, ct = 0.035;
+        const fm = opt.doorFrame, ct = 0.035;
         for (const side of [-1, 1]) {
           const off = side * (thick / 2 + ct / 2);
-          for (const s of [-1, 1]) { const p = at(hl.at + s * (hl.w / 2 + cw / 2), off); this.box(fm, p.x, (y0 + hl.y1 + cw) / 2, p.z, cw, hl.y1 - y0 + cw, ct, { rot, map: false, nav: false, collide: false, uv: 1 }); }
+          for (const s of [-1, 1]) { const p = at(hl.at + s * (hl.w / 2 + cw / 2), off); this.box(fm, p.x, (y0 + hl.y1) / 2, p.z, cw, hl.y1 - y0, ct, { rot, map: false, nav: false, collide: false, uv: 1 }); }
           const p = at(hl.at, off); this.box(fm, p.x, hl.y1 + cw / 2, p.z, hl.w + 2 * cw, cw, ct, { rot, map: false, nav: false, collide: false, uv: 1 });
         }
       }
@@ -404,7 +419,12 @@ export class Level {
       if (!opt.open) {
         this.box(mat, c.x, (yBase + top) / 2, c.z, width, top - yBase, sr, { rot: dirAngle, uv: 1, map: i === steps - 1, collide: false, nav: false });
       } else {
-        this.box(opt.tread ?? mat, c.x, top - 0.03, c.z, width - 0.06, 0.06, sr + 0.04, { rot: dirAngle, uv: 1, map: false, collide: false, nav: false });
+        // The last tread ends at the landing. Only the lower treads
+        // overhang on both sides.
+        const last = i === steps - 1;
+        const setback = opt.tread === 'grating' ? 0.006 : 0;
+        if (last) c.addScaledVector(fwd, -(0.02 + setback) / 2);
+        this.box(opt.tread ?? mat, c.x, top - 0.03, c.z, width - 0.06, 0.06, sr + (last ? 0.02 - setback : 0.04), { rot: dirAngle, uv: 1, map: false, collide: false, nav: false });
       }
     }
     // Shape a solid masonry wedge or a thin slab that leaves clearance under open stairs.
@@ -435,7 +455,8 @@ export class Level {
         this.cyl('steel', top0.clone().add(V(0, -0.48, 0)), top1.clone().add(V(0, -0.48, 0)), 0.016, 6);
         for (let i = 0; i <= 3; i++) {
           const t = i / 3; const p = base.clone().addScaledVector(fwd, run * t).add(V(0, rise * t, 0));
-          this.cyl('steel', p, p.clone().add(V(0, 1.0, 0)), 0.02, 6);
+          const foot = opt.open ? p.clone().add(V(0, -0.035, 0)) : p;
+          this.cyl('steel', foot, p.clone().add(V(0, 1.0, 0)), 0.02, 6);
         }
       }
     }
@@ -447,14 +468,15 @@ export class Level {
     const c = Math.cos(rot), s = Math.sin(rot);
     const local = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
     const nc = { rot, collide: false, nav: false, map: false, uv: 1 };
-    // Long side walls (inset between the corner posts).
+    // Rails meet the posts and stand proud of the floor and roof panels.
+    const post = 0.18, corner = 0.08 + post / 2, railLength = L - 2 * corner;
     for (const side of [-1, 1]) {
       const [cx, cz] = local(0, side * (W / 2 - t / 2));
       this.box(m, cx, y + H / 2, cz, L - 0.2, H - 0.2, t, { rot, uv: 2.6, surface: 'metal', map: false });
       // Top + bottom side rails.
       const [rx, rz] = local(0, side * (W / 2 - 0.06));
-      this.box('metalDark', rx, y + H - 0.08, rz, L - 0.1, 0.16, 0.14, nc);
-      this.box('metalDark', rx, y + 0.08, rz, L - 0.1, 0.16, 0.14, nc);
+      this.box('metalDark', rx, y + H - 0.1, rz, railLength, 0.18, 0.14, nc);
+      this.box('metalDark', rx, y + 0.1, rz, railLength, 0.18, 0.14, nc);
     }
     // Roof + floor.
     const [rx, rz] = local(0, 0);
@@ -463,9 +485,11 @@ export class Level {
     // components project a world XZ offset onto the long side.
     if (open) this.rainShelter(roof, Math.abs(c * s) > 1e-6 ? new THREE.Vector4(c, -s, L / 2, W / 2) : null);
     this.box('woodDark', rx, y + 0.08, rz, L - 0.1, 0.16, W - 0.1, { rot, uv: 2, map: false });
-    // Closed end.
+    // Keep the full end collider, but stop the skin under the roof and
+    // between the posts so the end and roof don't draw the same edge.
     const [ex, ez] = local(-L / 2 + t / 2, 0);
-    this.box(m, ex, y + H / 2, ez, t, H, W, { rot, uv: 2.6, surface: 'metal', map: false });
+    this.box(m, ex, y + H / 2, ez, t, H, W, { rot, surface: 'metal', map: false, render: false });
+    this.box(m, ex, y + (H - t + 0.02) / 2, ez, t, H - t - 0.02, W - 2 * corner, { ...nc, uv: 2.6 });
     // Door end: either open doors swung out, or closed doors with locking bars.
     const [fx, fz] = local(L / 2 - t / 2, 0);
     if (!open) {
@@ -492,9 +516,9 @@ export class Level {
     // Corner posts + castings.
     for (const lx of [-L / 2 + 0.08, L / 2 - 0.08]) for (const lz of [-W / 2 + 0.08, W / 2 - 0.08]) {
       const [cx, cz] = local(lx, lz);
-      this.box('metalDark', cx, y + H / 2, cz, 0.16, H, 0.16, nc);
-      this.box('metalDark', cx, y + H - 0.09, cz, 0.18, 0.18, 0.18, nc);
-      this.box('metalDark', cx, y + 0.09, cz, 0.18, 0.18, 0.18, nc);
+      this.box('metalDark', cx, y + H / 2, cz, post, H - 0.35, post, nc);
+      this.box('metalDark', cx, y + H - 0.085, cz, 0.2, 0.18, 0.2, nc);
+      this.box('metalDark', cx, y + 0.085, cz, 0.2, 0.18, 0.2, nc);
     }
     if (y < 0.1) this.blob(x, z, L + 1.2, W + 1.2, rot);
     this.minimapShapes.push({ x, z, w: L, d: W, rot, fill: y > 0 ? 'rgba(170,120,100,0.0)' : 'rgba(190,150,120,0.55)' });
@@ -720,8 +744,15 @@ export class Level {
     // ---------- Ground ----------
     this.box('ground', 0, -0.25, 0, 300, 0.5, 300, { uv: 3.2, map: false, baseGround: true });
     // Main road E–W and N–S service road + kerbs.
-    this.box('asphalt', 0, 0.01, 4, B * 2, 0.02, 9, { uv: 5, collide: false, map: false });
-    this.box('asphalt', -24, 0.012, -6, 8, 0.02, 30, { uv: 5, collide: false, map: false });
+    // Navigation uses the full strips. End the visible pavement at the
+    // crossing and yard edges instead of stacking road surfaces 2 mm apart.
+    const road = { uv: 5, collide: false, map: false };
+    this.box('asphalt', 0, 0.01, 4, B * 2, 0.02, 9, { ...road, render: false });
+    this.box('asphalt', -24, 0.012, -6, 8, 0.02, 30, { ...road, render: false });
+    for (const [a, b] of [[-B, -28], [-20, 20], [54, B]]) {
+      this.box('asphalt', (a + b) / 2, 0.01, 4, b - a, 0.02, 9, { ...road, nav: false });
+    }
+    this.box('asphalt', -24, 0.01, -6, 8, 0.02, 30, { ...road, nav: false });
     for (const zz of [-0.55, 8.55]) this.box('concrete', 0, 0.06, zz, B * 2 - 1, 0.12, 0.2, { uv: 1, map: false, collide: false, nav: false });
     // Road markings (worn).
     for (let x = -B + 3; x < B - 4; x += 6) this.roadPaint(x, x + 3, 4, 0.14);
@@ -892,17 +923,23 @@ export class Level {
       { at: 3, w: 3, y0: 6, y1: 7.6 }, { at: 16, w: 3, y0: 6, y1: 7.6 }, { at: 21, w: 3, y0: 6, y1: 7.6 }, { at: 32, w: 3, y0: 6, y1: 7.6 },
     ];
     this.wall(wm, x0, z1, x1, z1, 0, H, t, southHoles, { ...wo, shaft: -1, doorFrame: 'metalDark' });
-    this.wall(wm, x1, z0, x0, z0, 0, H, t, [...winRow(36), { at: 10.5, w: 1.9, y0: 0, y1: 2.6 }], { ...wo, doorFrame: 'metalDark' });
+    const northHoles = [...winRow(36), { at: 10.5, w: 1.9, y0: 0, y1: 2.6 }];
+    this.wall(wm, x1, z0, x0, z0, 0, H, t, northHoles, { ...wo, doorFrame: 'metalDark' });
     const westHoles = [{ at: 15, w: 3, y0: 0, y1: 2.8 }, { at: 5, w: 3, y0: 6, y1: 7.6 }];
     const eastHoles = [{ at: 9, w: 4, y0: 0, y1: 3.6 }, { at: 16, w: 3, y0: 6, y1: 7.6 }];
     this.wall(wm, x0, z0, x0, z1, 0, H, t, westHoles, { ...wo, doorFrame: 'metalDark' });
     this.wall(wm, x1, z1, x1, z0, 0, H, t, eastHoles, { ...wo, doorFrame: 'metalDark' });
     // Concrete plinth around the base (outside), broken at door openings.
     const pl = { collide: false, nav: false, map: false };
-    this.wall('concrete', x0 - 0.2, z1 + 0.22, x1 + 0.2, z1 + 0.22, 0, 0.6, 0.15, [{ at: 9.2, w: 6, y0: 0, y1: 5 }, { at: 26.2, w: 3.2, y0: 0, y1: 3 }], pl);
-    this.wall('concrete', x1 + 0.2, z0 - 0.22, x0 - 0.2, z0 - 0.22, 0, 0.6, 0.15, [{ at: 10.7, w: 1.9, y0: 0, y1: 2.6 }], pl);
-    this.wall('concrete', x0 - 0.22, z0 - 0.2, x0 - 0.22, z1 + 0.2, 0, 0.6, 0.15, [{ at: 15.2, w: 3, y0: 0, y1: 2.8 }], pl);
-    this.wall('concrete', x1 + 0.22, z1 + 0.2, x1 + 0.22, z0 - 0.2, 0, 0.6, 0.15, [{ at: 9.2, w: 4, y0: 0, y1: 3.6 }], pl);
+    // Return the plinth to the outside of the casing. Front and back
+    // courses run through the corners, the side courses butt against them.
+    const plinth = (ax, az, bx, bz, offset, doors) =>
+      this.wall('concrete', ax, az, bx, bz, 0, 0.6, 0.15,
+        doors.filter(h => h.y0 === 0).map(h => ({ ...h, at: h.at + offset, w: h.w + 0.2 })), pl);
+    plinth(x0 - 0.295, z1 + 0.22, x1 + 0.295, z1 + 0.22, 0.295, southHoles);
+    plinth(x1 + 0.295, z0 - 0.22, x0 - 0.295, z0 - 0.22, 0.295, northHoles);
+    plinth(x0 - 0.22, z0 - 0.145, x0 - 0.22, z1 + 0.145, 0.145, westHoles);
+    plinth(x1 + 0.22, z1 + 0.145, x1 + 0.22, z0 - 0.145, 0.145, eastHoles);
     // The roll-up shutter shares the existing lintel and jambs. Its lower seal marks the 3.58 m clearance.
     if (!this.prop('bayShutter', -9, z1, 0, { y: 3.58, mount: true })) {
       // Keep the silhouette if the model could not load.
@@ -935,7 +972,10 @@ export class Level {
     this.box('steel', -9, 5.35, z1 - 0.4, 6.6, 0.4, 0.35, { map: false, nav: false });   // main door header
     this.box('steel', 8, 3.3, z1 - 0.4, 3.8, 0.4, 0.35, { map: false, nav: false });    // second door header
     for (const hx of [-12.3, -5.7]) this.box('steel', hx, 2.7, z1 - 0.4, 0.25, 5.4, 0.3, { map: false, nav: true });
-    for (const hx of [6.1, 9.9]) this.box('steel', hx, 1.75, z1 - 0.4, 0.25, 3.5, 0.3, { map: false, nav: true });
+    for (const hx of [6.1, 9.9]) {
+      this.box('steel', hx, 1.75, z1 - 0.4, 0.25, 3.5, 0.3, { map: false, render: false });
+      this.box('steel', hx, 1.65, z1 - 0.4, 0.25, 3.3, 0.3, pl);
+    }
     this.box('steel', 9, (H + 3.5) / 2, z1 - 0.4, 0.35, H - 3.5, 0.35, { map: false, nav: false });  // column stub above header
     this.box('steel', -9, (H + 5.55) / 2, z1 - 0.4, 0.35, H - 5.55, 0.35, { map: false, nav: false });
     // Longitudinal purlins.
@@ -945,15 +985,18 @@ export class Level {
     const cy = 4;
     this.box('grating', 0, cy - 0.03, z0 + 2.2, 35.4, 0.06, 4, { uv: 1.2, map: false });
     // Collision/nav for the deck is the grating box above; add frame members.
-    for (const zz of [z0 + 0.25, z0 + 4.15]) this.box('steel', 0, cy - 0.15, zz, 35.4, 0.24, 0.1, { map: false, nav: false, collide: false });
-    for (let x = x0 + 1; x < x1; x += 2.5) this.box('steel', x, cy - 0.12, z0 + 2.2, 0.08, 0.16, 3.9, { map: false, nav: false, collide: false });
+    for (const zz of [z0 + 0.25, z0 + 4.15]) this.box('steel', 0, cy - 0.155, zz, 35.36, 0.24, 0.08, { map: false, nav: false, collide: false });
+    for (let x = x0 + 1; x < x1; x += 2.5) this.box('steel', x, cy - 0.13, z0 + 2.2, 0.08, 0.16, 3.9, { map: false, nav: false, collide: false });
     // Railing: posts, top + mid rail, kick plate.
-    for (let x = -15.2; x <= x1 - 0.3; x += 2.5) this.box('steel', x, cy + 0.5, z0 + 4.15, 0.06, 1.0, 0.06, { map: false, nav: false, collide: false });
+    for (let x = -15.2; x <= x1 - 0.3; x += 2.5) this.box('steel', x, cy + 0.475, z0 + 4.15, 0.06, 0.99, 0.06, { map: false, nav: false, collide: false });
     this.box('steel', 1.25, cy + 1.0, z0 + 4.15, 32.9, 0.06, 0.06, { map: false, nav: false });
     this.box('steel', 1.25, cy + 0.5, z0 + 4.15, 32.9, 0.05, 0.05, { map: false, nav: false, collide: false });
     this.box('steel', 1.25, cy + 0.08, z0 + 4.15, 32.9, 0.14, 0.02, { map: false, nav: false, collide: false });
     this.game.physics.addStaticBox(V(1.25, cy + 0.55, z0 + 4.15), V(16.45, 0.55, 0.03), null, { surface: 'metal' });
-    for (let x = x0 + 4; x < x1; x += 8) this.box('steel', x, cy / 2, z0 + 4, 0.25, cy, 0.25, { map: false });
+    for (let x = x0 + 4; x < x1; x += 8) {
+      this.box('steel', x, cy / 2, z0 + 4, 0.25, cy, 0.25, { map: false, render: false });
+      this.box('steel', x, (cy - 0.04) / 2, z0 + 4, 0.25, cy - 0.04, 0.25, pl);
+    }
     // West stair, marked at both the aisle approach and the grating landing.
     const stairX = -16.4, stairLanding = z0 + 4.2, stairRun = 7.2;
     const stairFoot = stairLanding + stairRun;
@@ -1054,7 +1097,7 @@ export class Level {
       m.name = 'exitSign'; m.userData.noUnify = true;
       this.mats.mats.exitSign = m;
     }
-    const dep = wallT + 0.07;
+    const dep = wallT + 0.1;
     this.box('metalDark', x, y, z, 0.42, 0.18, dep, { rot: ry, map: false, nav: false, collide: false, cast: false });
     const g = new THREE.PlaneGeometry(0.38, 0.14);
     for (const side of [1, -1]) {
@@ -1116,8 +1159,8 @@ export class Level {
     this.wall('brick', x1, z0, x1, z1, F * 2 + 0.3, 0.9, t);
     this.box('concrete', -2, F * 2 + 1.25, z0, 24.5, 0.1, 0.42, { map: false, nav: false, collide: false });
     this.box('concrete', -2, F * 2 + 1.25, z1, 24.5, 0.1, 0.42, { map: false, nav: false, collide: false });
-    this.box('concrete', x0, F * 2 + 1.25, 38, 0.42, 0.1, 12.4, { map: false, nav: false, collide: false });
-    this.box('concrete', x1, F * 2 + 1.25, 38, 0.42, 0.1, 12.4, { map: false, nav: false, collide: false });
+    this.box('concrete', x0, F * 2 + 1.25, 38, 0.42, 0.1, 11.58, { map: false, nav: false, collide: false });
+    this.box('concrete', x1, F * 2 + 1.25, 38, 0.42, 0.1, 11.58, { map: false, nav: false, collide: false });
     // Floor band between storeys (detail).
     this.box('concrete', -2, F, z0 - 0.02, 24.6, 0.25, 0.42, { map: false, nav: false, collide: false });
     this.box('concrete', -2, F, z1 + 0.02, 24.6, 0.25, 0.42, { map: false, nav: false, collide: false });
@@ -1143,7 +1186,7 @@ export class Level {
     this.stairs('concrete', 8, 33.1, 0, 2.2, F, 7.1, 0, { approach: 0.5, rail: true });
     this.box('steel', 6.78, F + 0.08, 36.2, 0.12, 0.16, 8, detail);
     for (const h of [0.56, 1.02]) this.box('steel', 6.78, F + h, 36.2, 0.065, 0.055, 8, detail);
-    for (let i = 0; i <= 6; i++) this.box('steel', 6.78, F + 0.58, 32.25 + i * 1.32, 0.06, 0.88, 0.06, detail);
+    for (let i = 0; i <= 6; i++) this.box('steel', 6.78, F + 0.58, 32.25 + i * 1.315, 0.06, 0.88, 0.06, detail);
     this.game.physics.addStaticBox(V(6.78, F + 0.525, 36.2), V(0.06, 0.525, 4), null, { surface: 'metal' });
     // Match the solid railing so Detour steers around its end when turning off the stairs.
     this.navGeos.push(new THREE.BoxGeometry(0.12, 1.05, 8).translate(6.78, F + 0.525, 36.2));
@@ -1325,7 +1368,7 @@ export class Level {
     this.prop('aircon', -4.5, z1 + 0.42, 0, { y: F + 1.0, mount: true });
     for (const x of [-4.77, -4.23]) {
       this.box('steel', x, F + 1.04, z1 + 0.17, 0.075, 0.42, 0.045, detail);
-      this.box('steel', x, F + 0.975, z1 + 0.37, 0.075, 0.055, 0.4, detail);
+      this.box('steel', x, F + 0.975, z1 + 0.37, 0.095, 0.055, 0.4, detail);
     }
     this.cyl('steel', V(-11, 2 * F + 0.3, 40), V(-11, 2 * F + 1.6, 40), 0.18, 12);
     this.prop('wallLamp', -3.6, z0 - 0.17, Math.PI, { y: 2.05, mount: true });
@@ -1406,12 +1449,20 @@ export class Level {
       const wo = { trim: 'concrete', glass: 'none', frame: 'woodDark', doorFrame: 'woodDark' };
       this.wall('plaster', x0, z0, x1, z0, 0, H, t, [{ at: w * 0.3, w: 1.45, y0: 0.9, y1: 2.45 }, { at: w * 0.7, w: 1.2, y0: 0, y1: 2.3 }], { ...wo, glass: 'broken' });
       this.wall('plaster', x1, z1, x0, z1, 0, H, t, [{ at: w * 0.5, w: 1.45, y0: 0.9, y1: 2.45 }], wo);
-      this.wall('plaster', x0, z1, x0, z0, 0, H, t, [{ at: d * 0.5, w: 1.2, y0: 0, y1: 2.3 }], wo);
+      // Butt the side walls against the north and south courses. Keep
+      // the original collision at the corners and along the broken edges.
+      const cap = { map: false, nav: false, collide: false };
+      const door = { at: d / 2, w: 1.2, y0: 0, y1: 2.3 };
+      this.wall('plaster', x0, z1, x0, z0, 0, H, t, [door], { ...wo, render: false });
+      this.wall('plaster', x0, z1 - t / 2, x0, z0 + t / 2, 0, H, t, [{ ...door, at: (d - t) / 2 }], cap);
       // East wall partly collapsed: stepped, ragged top.
       this.box('plaster', x1, 0.6, cz - d * 0.3, t, 1.2, d * 0.4);
-      this.box('plaster', x1, 1.0, cz - d * 0.45, t, 0.8, d * 0.12, { map: false, nav: false });
-      this.box('plaster', x1, H / 2, cz + d * 0.3, t, H, d * 0.4);
-      this.box('plaster', x1, H - 0.4, cz + d * 0.05, t, 0.8, d * 0.12, { map: false });
+      this.box('plaster', x1, 1.0, cz - d * 0.45, t, 0.8, d * 0.12, { map: false, nav: false, render: false });
+      this.box('plaster', x1, 1.3, cz - d * 0.45, t, 0.2, d * 0.12, cap);
+      this.box('plaster', x1, H / 2, cz + d * 0.3, t, H, d * 0.4, { render: false });
+      this.box('plaster', x1, H / 2, cz + d * 0.3 - t / 4, t, H, d * 0.4 - t / 2, cap);
+      this.box('plaster', x1, H - 0.4, cz + d * 0.05, t, 0.8, d * 0.12, { map: false, render: false });
+      this.box('plaster', x1, H - 0.4, cz + d * 0.045, t, 0.8, d * 0.11, cap);
       // Exposed brick where plaster spalled.
       this.box('brick', x1 + 0.02, 1.4, cz + d * 0.3, t, 0.8, d * 0.25, { map: false, nav: false, collide: false });
       // Rubble sits in the lee of the two east wall fragments. Keep the cross aisle
@@ -1449,7 +1500,10 @@ export class Level {
     this.box('concreteWall', -38, 0.55, 26, 0.4, 1.1, 5);
     // Guard tower (platform 4.2 m) at (-48, -40).
     const tx = -48, tz = -40, ty = 4.2;
-    for (const [dx, dz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) this.box('woodDark', tx + dx, ty / 2, tz + dz, 0.3, ty, 0.3, { map: false });
+    for (const dz of [-1.6, 1.6]) for (const dx of [-1.6, 1.6]) {
+      this.box('woodDark', tx + dx, ty / 2, tz + dz, 0.3, ty, 0.3, { map: false, render: false });
+      this.box('woodDark', tx + dx, (ty - 0.2) / 2, tz + dz, 0.3, ty - 0.2, 0.3, { map: false, nav: false, collide: false });
+    }
     for (const s of [-1, 1]) {
       this.beam('woodDark', V(tx - 1.6, 0.4, tz + s * 1.6), V(tx + 1.6, ty - 0.4, tz + s * 1.6), 0.1, 0.14);
       this.beam('woodDark', V(tx + s * 1.6, 0.4, tz - 1.6), V(tx + s * 1.6, ty - 0.4, tz + 1.6), 0.1, 0.14);
@@ -1473,8 +1527,8 @@ export class Level {
   buildTowerTop(tx, tz, ty) {
     const nc = { map: false, nav: false, collide: false, uv: 1 };
     this.box('planks', tx, ty - 0.1, tz, 3.8, 0.2, 3.8, { uv: 1.8, map: true });
-    for (const dz of [-1.5, -0.5, 0.5, 1.5]) this.box('woodDark', tx, ty - 0.29, tz + dz, 3.7, 0.18, 0.1, nc);   // joists
-    for (const s of [-1, 1]) this.box('woodDark', tx + s * 1.86, ty - 0.12, tz, 0.08, 0.24, 3.9, nc);         // rim boards
+    for (const dz of [-1.4, -0.5, 0.5, 1.4]) this.box('woodDark', tx, ty - 0.29, tz + dz, 3.7, 0.18, 0.1, nc);   // joists
+    for (const s of [-1, 1]) this.box('woodDark', tx + s * 1.94, ty - 0.12, tz, 0.08, 0.24, 3.9, nc);         // rim boards
     // Corner + mid posts carrying the roof.
     const posts = [[-1.85, -1.85], [1.85, -1.85], [-1.85, 1.85], [1.85, 1.85]];
     for (const [dx, dz] of posts) { const ph = dz > 0 ? 2.87 : 2.6; this.box('woodDark', tx + dx, ty + ph / 2, tz + dz, 0.13, ph, 0.13, { map: false, nav: false, uv: 1 }); }
@@ -1502,8 +1556,8 @@ export class Level {
       }
       // Timber rails on the posts (top + mid) and a diagonal brace.
       const rIn = edge.clone().addScaledVector(sd.n, -0.02);
-      this.box('woodDark', rIn.x, ty + 1.02, rIn.z, sd.len + 0.1, 0.1, 0.07, { ...nc, rot: sd.rot });
-      this.box('woodDark', rIn.x, ty + 0.62, rIn.z, sd.len, 0.07, 0.05, { ...nc, rot: sd.rot });
+      this.box('woodDark', rIn.x, ty + 1.02, rIn.z, sd.len - 0.13, 0.1, 0.07, { ...nc, rot: sd.rot });
+      this.box('woodDark', rIn.x, ty + 0.62, rIn.z, sd.len - 0.13, 0.07, 0.05, { ...nc, rot: sd.rot });
       const a = rIn.clone().addScaledVector(along, -1.75).add(V(0, ty + 0.05, 0)), b = rIn.clone().addScaledVector(along, -0.1).add(V(0, ty + 0.98, 0));
       this.beam('woodDark', a.addScaledVector(sd.n, -0.06), b.addScaledVector(sd.n, -0.06), 0.06, 0.09);
     });
@@ -1514,7 +1568,7 @@ export class Level {
     for (const dx of [-1.85, 0, 1.85]) this.beam('woodDark', V(tx + dx, ty + 2.967, tz + 2.15), V(tx + dx, ty + 2.493, tz - 2.15), 0.09, 0.14);
     const roof = this.sheet('rustSheet', V(tx, ty + 2.82, tz), 4.6, 4.7, 0.03, 0, Math.PI / 2 - 0.11, 0, 1.4);
     this.rainShelter(roof);
-    this.box('woodDark', tx, ty + 2.52, tz - 2.33, 4.6, 0.12, 0.05, nc);
+    this.box('woodDark', tx, ty + 2.52, tz - 2.33, 4.64, 0.12, 0.05, nc);
     // Dressing on the deck: ammo cans, a jerrycan, stencil on the north sheet, hazard sign on the stair post.
     this.prop('ammo', tx - 1.1, tz - 1.05, 0.3, { y: ty, nav: false, collide: false, blob: false });
     this.prop('ammo', tx - 0.75, tz - 1.1, 0.1, { y: ty, nav: false, collide: false, blob: false });
@@ -1535,7 +1589,8 @@ export class Level {
     this.sandbags(20, -2, Math.PI / 2, 3);
     // Concrete planters / low walls.
     this.box('concrete', 0, 0.45, -22, 10, 0.9, 0.6);
-    this.box('concrete', -9, 0.45, 27, 0.6, 0.9, 4);
+    this.box('concrete', -9, 0.45, 27, 0.6, 0.9, 4, { render: false });
+    this.box('concrete', -9, 0.465, 27, 0.6, 0.87, 4, { collide: false, nav: false, map: false });
     this.box('concrete', 14, 0.45, 28, 6, 0.9, 0.6);
     // Pump house at (15, -16).
     const px = 15, pz = -16;
@@ -1551,7 +1606,7 @@ export class Level {
     // Loading dock.
     // (Moved 4 m east: at x = 9 it sat in front of the warehouse's second door, leaving a 0.85 m trench.)
     this.box('concrete', 13, 0.6, -24.5, 6, 1.2, 3);
-    this.box('metalDark', 13, 1.18, -23.0, 6, 0.06, 0.08, { map: false, nav: false, collide: false });
+    this.box('metalDark', 13, 1.18, -23.0, 5.94, 0.06, 0.08, { map: false, nav: false, collide: false });
     for (const xx of [10.8, 15.2]) this.box('black', xx, 0.75, -22.95, 0.5, 0.45, 0.12, { map: false, nav: false, collide: false });
     this.stairs('concrete', 17.8, -24.5, -Math.PI / 2, 3, 1.2, 1.8);
     this.groundDecal('tape', 18.05, -24.5, 2.9, 0.18, Math.PI / 2);
@@ -1625,7 +1680,7 @@ export class Level {
     const pts2 = []; for (let z = -110; z <= 110; z += 30) pts2.push(V(72, 0, z));
     this.powerLine(pts2, 10, { noCollide: true, transformers: false });
     // Earth berms hiding the ground seam beyond the walls.
-    for (const [x, z, w, d] of [[0, -66, 140, 6], [0, 66, 140, 6], [-66, 0, 6, 140], [66, 0, 6, 140]]) this.box('ground', x, 0.2, z, w, 0.8, d, { ...o, uv: 4 });
+    for (const [x, z, w, d] of [[0, -66, 140, 6], [0, 66, 140, 6], [-66, 0, 6, 126], [66, 0, 6, 126]]) this.box('ground', x, 0.2, z, w, 0.8, d, { ...o, uv: 4 });
   }
 
   /**

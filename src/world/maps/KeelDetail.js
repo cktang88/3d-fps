@@ -121,7 +121,7 @@ function glacier(d) {
     const span=s<0 ? 14 : 9, nx=24*span, ny=s<0 ? 32 : 16;
     const seam=(b,f)=>b===0||b===24 ? b*3.75-45
       : b*3.75-45+.82*Math.sin(4.07*b+s)+(.52-f)*1.45*Math.cos(b*2.33+s);
-    const first=.375, second=.6875, lipWidth=1/ny;
+    const first=.375, second=.6875, lipWidth=1/ny, baseRise=8.22;
     const g=new THREE.PlaneGeometry(90,1,nx,ny);
     const pos=g.attributes.position, colors=[];
     for(let i=0;i<pos.count;i++) {
@@ -130,8 +130,9 @@ function glacier(d) {
       const edge=Math.min(k,span-k);
       const r=edge===0 ? 0 : edge===1 ? .023 : edge===2 ? .055 : .086+.414*(edge-3)/(span/2-3);
       const t=k>span/2 ? 1-r : r;
-      const x=THREE.MathUtils.lerp(seam(block,f),seam(block+1,f),t);
-      const ridge=noise.noise(x*.15,21.5,s*3.14);
+      const columnAt=height=>THREE.MathUtils.lerp(seam(block,height),seam(block+1,height),t);
+      const sampleX=columnAt(f);
+      const ridge=noise.noise(sampleX*.15,21.5,s*3.14);
       const slab=Math.sin(2.43*block+s);
       const fault=Math.cos(block*4.1+s);
       const split=edge===0 ? 1 : edge===1 ? .81 : edge===2 ? .14 : 0;
@@ -142,9 +143,12 @@ function glacier(d) {
       const h=f<=first ? f*lower/first : f<=second
         ? lower+.016+(upper-lower-.016)*(f-first-lipWidth)/(second-first-lipWidth)
         : upper+.016+(.984-upper)*(f-second-lipWidth)/(1-second-lipWidth);
-      const chip=noise.noise(x*1.84,.91,s*3.47);
-      const rise=8.22+1.24*ridge+.59*fault+.44*slab*(t-.5)-.64*split+.83*chip;
+      const chip=noise.noise(sampleX*1.84,.91,s*3.47);
+      const rise=baseRise+1.24*ridge+.59*fault+.44*slab*(t-.5)-.64*split+.83*chip;
       const y=2.64+h*rise;
+      // Lean each fracture by its actual elevation. Using the row number
+      // folds the narrow triangles back over one another at chipped edges.
+      const x=columnAt(h*rise/baseRise);
       const melt=noise.noise(x*1.74,y*1.13,s*1.24);
       const strat=noise.noise(x*.24,y*2.12+ridge,s*1.78);
       const shelf=s<0 ? 1-THREE.MathUtils.smoothstep(Math.abs(Math.abs(x)-16),5,7) : 0;
@@ -186,7 +190,7 @@ class Winding extends THREE.Curve {
 function footpaths(d) {
   // Boot marks curve between access points, with interrupted heel and sole
   // prints. Keep the relief below the height of a tread.
-  for(const [x,z,angle,count] of [[-11,-15,0.13,31],[-16,-25.68,-1.54,47],[0,-9,0.12,27],[5,-26,-1.16,26],
+  for(const [x,z,angle,count] of [[-11,-15,0.13,31],[-16,-25.68,-1.54,32],[0,-9,0.12,27],[5,-26,-1.16,26],
     [-43.75,15.21,-1.362,14],[43.75,-15.21,Math.PI-1.362,14]]) {
     for(let i=0;i<count;i++) {
       const side=i%2 ? 1 : -1;
@@ -226,10 +230,10 @@ function footpaths(d) {
     d.add(g,0xedf5f8,'stone');
   }
   for(const s of sides) {
+    drift(17.43*s,-27.02,3.48,0.88,0.17);
     for(const t of sides) {
       drift(4.14*s,-21+t*3.62,2.24,0.79,0.15);
       drift(19.62*s,-21+t*2.55,1.9,0.87,0.13);
-      drift(17.43*s,-27.02,3.48,0.88,0.17);
       drift(-3+s*17.09,22+t*4.32,0.91,2.16,0.18);
       for(const z of [-27,-13.5,0,13.5,27]) drift(36.73*s,z+t*2.44,1.22,0.96,0.13);
     }
@@ -303,9 +307,9 @@ function drums(d) {
       }
       for (const t of sides) {
         const q=z+0.836*t;
-        d.box(v,1,q,0.26,1.35,0.21,ink,'metal',0.037);
-        d.bolt(v+s*0.13,1.39,q,0.058,cold,s,0,0);
-        d.bolt(v+s*0.13,0.56,q,0.058,cold,s,0,0);
+        d.box(v,1,q,0.3,1.35,0.21,ink,'metal',0.037);
+        d.bolt(v+s*0.15,1.39,q,0.058,cold,s,0,0);
+        d.bolt(v+s*0.15,0.56,q,0.058,cold,s,0,0);
       }
       d.box(x+s*1.99,1.89,z,0.32,0.56,1.33,rust,'paint',0.056);
       d.box(x+s*1.99,1.6,z,0.436,0.12,1.48,cold,'metal',0.027);
@@ -326,7 +330,7 @@ function ribs(d) {
       const x=i*s;
       for(const j of sides) {
         const u=x+0.405*j;
-        d.box(u,1.99,z,0.143,3.62,1.22,0xd45c40,'paint');
+        d.box(u,1.97,z,0.16,3.58,1.25,0xd45c40,'paint');
         d.box(u,0.26,z,0.247,0.39,1.35,ink,'metal');
         for(const y of [1,2.34,3.56]) {
           d.box(x+0.51*j,y,z,0.068,0.24,0.47,0x69828d,'metal');
@@ -336,16 +340,16 @@ function ribs(d) {
       d.box(x,0.18,z,1.34,0.33,1.46,0x414d52,'metal');
       d.box(x,3.82,z,1.02,0.12,1.31,gold);
       d.rod([x+0.42*s,3.83,z],[x+0.42*s,7.52,t*10.38],0.078,ink,'metal',6);
-      d.rod([x+0.42*s,7.52,t*10.38],[x+0.42*s,10.76,t*10.88],0.078,ink,'metal',6);
+      d.rod([x+0.42*s,7.52,t*10.38],[x+0.42*s,10.76,t*10.88],0.064,ink,'metal',6);
     }
   }
   for(const s of sides) {
     // Suspended cable trays bridge the open rib ends above the shipway.
     for (const i of [3.6,18]) {
       const u=s*i;
+      d.box(u,10.89,0,0.89,0.14,18.82,gold);
       for(const t of sides) {
         d.box(u+t*0.49,10.36,0,0.11,0.31,21.77,ink,'metal');
-        d.box(u,10.89,t*4.7,0.89,0.14,9.42,gold);
         d.box(u,9.99,t*4,0.72,0.23,1.83,ink);
         d.box(u,9.86,t*4,0.58,0.08,1.66,0xffdf9b,'light');
         d.box(u,10.23,t*4,0.38,0.61,1.26,ink);
@@ -386,10 +390,10 @@ function suspendedHooks(level, hoists) {
 function serviceDoors(d) {
   for(const s of sides) {
     const x=-3+17*s;
+    d.box(x,4.67,22,1.09,0.115,5.91,0x135372,'paint');
     for (const side of sides) {
       const f=x+0.24*side;
       d.box(f,4.32,22,0.38,0.26,5.56,0x959faa,'metal');
-      d.box(f,4.67,22,0.61,0.115,5.91,0x135372,'paint');
       for(const t of sides) {
         const q=22+2.67*t;
         d.box(f,2.12,q,0.36,4.23,0.27,ink,'metal');
@@ -431,12 +435,12 @@ function dockServices(d) {
       d.box(x-s*0.04,3.85,z,0.42,0.07,2.72,0xffddb3,'light');
       for (const t of sides) {
         const q=z+2.05*t;
-        d.box(x,1.97,q,0.44,3.94,0.26,navy);
+        d.box(x,1.97,q,0.44,3.94,0.22,navy);
         d.box(x,0.74,q,0.48,1.43,0.32,gold);
         for (const y of [0.53,0.93]) d.box(x,y,q,0.5,0.16,0.34,ink);
         d.box(u,1.95,z+t*1.95,0.15,3.64,0.16,navy);
         d.box(u,2.99,z+t*1.17,0.19,0.12,1.52,zinc,'metal');
-        d.box(u,0.69,z+t*1.24,0.15,0.18,1.36,ink);
+        d.box(u,0.69,z+t*1.24,0.13,0.18,1.36,ink);
         d.box(u,0.69,z+t*1.24,0.17,0.067,1.33,gold);
         d.box(u,1.05,z+t*1.21,0.13,0.5,0.58,zinc,'metal');
         d.box(u+s*0.075,1.05,z+t*1.21,0.04,0.39,0.47,ink);
@@ -515,7 +519,7 @@ function dockServices(d) {
       const a=-3+7.5*s;
       d.box(a,7.43,v,15,0.13,0.22,navy);
       d.box(a,6.4,v,15,0.13,0.22,cold,'metal');
-      for (let j=0;j<12;j++) d.box(-3+s*(0.63+j*1.25),6.92,v,0.105,1.64,0.13,zinc,'metal',0,0,0,(j%2?1:-1)*0.89);
+      for (let j=0;j<12;j++) d.box(-3+s*(0.63+j*1.25),6.92,v,0.105,1.5,0.13,zinc,'metal',0,0,0,(j%2?1:-1)*0.89);
       d.box(a,6.27,v,5.13,0.16,0.27,ink);
       d.box(a,6.16,v,4.86,0.09,0.24,0xbce1ff,'light');
     }
@@ -547,7 +551,7 @@ function freight(d) {
     plate(-1.52,1.43,1.31*side,1.54,1.41,0.09,ink);
     for(const t of sides) {
       for(const y of [1.11,1.49])
-        plate(-1.52+0.287*t,y,1.366*side,0.707,0.146,0.036,y===1.11?gold:0xe2f2e9,'paint',-t*0.51);
+        plate(-1.52+0.35*t,y,1.366*side,0.707,0.146,0.036,y===1.11?gold:0xe2f2e9,'paint',-t*0.51);
       plate(-1.52,1.43+t*0.63,1.365*side,1.42,0.069,0.036,cold,'metal');
     }
     plate(1.46,1.38,1.32*side,1.65,1.32,0.14,ink);
