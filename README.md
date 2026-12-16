@@ -53,7 +53,7 @@ The earlier surface pass includes [34 before-and-after views](docs/maps/SURFACES
 The [independent art review](docs/maps/ART_REVIEW.md) compares the results with
 [23 publisher images](docs/maps/references/README.md) from Counter-Strike, Valorant and Modern Warfare III.
 
-The six images above are game captures. The [independent review](docs/maps/PHOTO_REVIEW.md) compares views from the player’s perspective with 24 AI-generated photographic targets and records remaining differences. Each gallery includes the source views, retakes and exact image prompts.
+The six images above are game captures. The [independent review](docs/maps/PHOTO_REVIEW.md) compares views from the player’s perspective with 24 AI-generated photographic targets and records remaining differences. Each gallery includes the source views, retakes and exact image prompts. The [surface audit](docs/maps/OVERLAP.md) covers depth conflicts, texture flicker and lighting changes across all six maps.
 
 With the dev server running, open [the comparison viewer](docs/maps/compare.html) at `/docs/maps/compare.html`. Drag across a frame to compare the earlier and revised game. Select **Show AI target** to compare the same location against its reference.
 
@@ -395,7 +395,8 @@ rig, the legacy arms still load at boot):
   rusted_wheel_rim_01, WetFloorSign_01, barrel_stove (simplified, WebP via gltf-transform). The two air conditioner
   finishes share geometry data. Also shipped but not currently placed: rollershutter_door, street_lamp_02.
 - The warehouse Bay 07 shutter (`models/props/bay_shutter/bay_shutter.glb`) uses original geometry and procedural
-  enamel, zinc, rust and rubber maps. Rebuild it with `blender -b --factory-startup -P tools/blender/build_bay_shutter.py`.
+  enamel, zinc, rust and rubber maps. Rebuild it with `blender -b --factory-startup -P tools/blender/build_bay_shutter.py`
+  followed by `node tools/perf/clean_prop_faces.mjs --write bay_shutter`.
 - Surface textures (`textures/`), all CC0, re-encoded to WebP (AO baked into colour where present):
   ambientCG (https://ambientcg.com) Asphalt031, Bricks097, Concrete034, Concrete047A, Concrete048, Fabric083,
   Facade018A, Facade020A, Fence006, Ground110, Leaking003, Metal046B, Metal055A, Metal063, MetalWalkway013,
