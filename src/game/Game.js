@@ -604,6 +604,10 @@ export class Game {
 
   spawnPlayer() {
     const sp = this.match.pickSpawn(this.player);
+    if (!sp) {
+      this.respawnTimer = 0.25 - (Game.RESPAWN_AUTO - Game.RESPAWN_MIN);
+      return;
+    }
     this._pendingShells.length = 0;
     this.audio?.cancelPendingActions?.();
     this.renderer.damagePulse = this.renderer.ads = 0;
@@ -659,6 +663,7 @@ export class Game {
 
   spawnBot(bot) {
     const sp = this.match.pickSpawn(bot);
+    if (!sp) { bot.respawnTimer = 0.25; return; }
     const p = this.nav.closest(sp.pos) ?? sp.pos;
     if (!bot.agent) bot.agent = this.nav.addAgent(p);
     bot.spawn(p, sp.yaw);

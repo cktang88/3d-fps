@@ -31,12 +31,13 @@ test('competitive modes and Explore wait for map confirmation on first play and 
     game: { mapId: 'keel' },
     el: { querySelector: () => picker },
     chooseMap(mode) {
-      picker = { dataset: { mode }, close() { picker = null; }, querySelector: () => ({ value: 'keel' }) };
+      picker = { dataset: { mode }, close() { picker = null; }, querySelector: () => ({ value: this.game.mapId }) };
     },
     play: mode => launches.push(mode),
   });
   for (const page of ['home', 'end']) for (const mode of ['tdm', 'control', 'rotation', 'ffa', 'explore']) {
     menu.page = page;
+    menu.game.mapId = mode === 'ffa' ? 'depot' : 'keel';
     menu.action(mode);
     assert.equal(picker.dataset.mode, mode);
     menu.action('back');
@@ -48,6 +49,9 @@ test('competitive modes and Explore wait for map confirmation on first play and 
     menu.action('start-round'); // A second submit can't start another match.
     assert.deepEqual(launches.splice(0), [mode]);
   }
+  menu.game.mapId = 'keel';
+  menu.startRound('ffa', 'keel');
+  assert.deepEqual(launches, []);
   menu.game.level = { isDepot: true };
   for (const action of ['range', 'resume', 'inspect']) menu.action(action);
   assert.equal(picker, null);

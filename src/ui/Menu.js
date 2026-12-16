@@ -1,4 +1,5 @@
-import { MAPS, mapURL } from '../world/Maps.js';
+import { FFA_MIN_DISTANCE } from '../game/SpawnView.js';
+import { MAPS, mapURL, supportsRound } from '../world/Maps.js';
 import { WEAPONS, ATTACHMENTS, SLOTS, PRIMARY_LIST, SECONDARY_LIST, computeStats, bodyTTK } from '../game/weapons/WeaponDefs.js';
 import { DIFFICULTY } from '../game/bots/Bot.js';
 import { MEDALS, medalSvg } from './HUD.js';
@@ -83,7 +84,7 @@ const NAV = [
   { act: 'tdm', label: 'Team Deathmatch', sub: 'Two squads · first to 50', play: true },
   { act: 'control', label: 'Control', sub: 'Hold one zone · 45s to win', play: true },
   { act: 'rotation', label: 'Rotating Control', sub: 'Zone moves every 45s · first to 100s', play: true },
-  { act: 'ffa', label: 'Free For All', sub: 'Every operator for themselves', play: true },
+  { act: 'ffa', label: 'Free For All', sub: 'Ironline Depot · Solo', play: true },
   { act: 'range', label: 'Shooting Range', sub: 'Moving targets · ∞ ammo', play: true },
   { act: 'explore', label: 'Explore', sub: 'Walk any map · no bots or timer', play: true },
   { act: 'gunsmith', label: 'Gunsmith', sub: 'Loadout & attachments' },
@@ -326,14 +327,16 @@ export class Menu {
     const mode = roundMode(act);
     if (!mode || this.paused || this.el.inert) return false;
     const active = this.game.mapId ?? 'depot';
+    const choices = Object.entries(MAPS).filter(([id]) => supportsRound(id, act));
+    const selected = supportsRound(active, act) ? active : choices[0][0];
     const picker = h(`<dialog class="map-picker" data-mode="${act}" aria-labelledby="picker-title">
       <header>
         <h2 id="picker-title">Choose map</h2><span>${mode.label}</span>
         <button type="button" class="layout-toggle" aria-pressed="false" title="Compare walkable space from above">Layouts</button>
       </header>
-      <div class="locations-grid" role="radiogroup" aria-label="Map">${Object.entries(MAPS).map(([id, info]) => `
+      <div class="locations-grid" role="radiogroup" aria-label="Map">${choices.map(([id, info]) => `
         <label class="location" style="--tint:${info.color}">
-          <input type="radio" name="map" value="${id}" ${active === id ? 'checked' : ''}>
+          <input type="radio" name="map" value="${id}" ${selected === id ? 'checked' : ''}>
           ${mapPreview(id, info)}
         </label>`).join('')}</div>
       <div class="map-summary" aria-live="polite"><strong></strong><span></span></div>
@@ -357,7 +360,8 @@ export class Menu {
       const id = picker.querySelector(':checked').value, map = MAPS[id];
       picker.querySelector('.map-summary strong').textContent = map.name;
       picker.querySelector('.map-summary span').textContent = act === 'control'
-        ? 'Hold the ' + map.zone.toLowerCase() + ' for 45 seconds.' : map.description;
+        ? 'Hold the ' + map.zone.toLowerCase() + ' for 45 seconds.'
+        : act === 'ffa' ? `Random solo starts at least ${FFA_MIN_DISTANCE} m from other players.` : map.description;
       confirm.textContent = id !== active ? 'Load map' : act === 'explore' ? 'Explore' : 'Start round';
     };
     picker.addEventListener('change', update);
@@ -379,7 +383,7 @@ export class Menu {
   }
 
   startRound(act, id) {
-    if (!roundMode(act) || !Object.hasOwn(MAPS, id) || this.paused) return;
+    if (!roundMode(act) || !supportsRound(id, act) || this.paused) return;
     if (id === (this.game.mapId ?? 'depot')) return this.play(act);
     // A new scene needs a new document and a fresh pointer-lock gesture.
     // Carry the chosen mode through that load, never a request to auto-play.

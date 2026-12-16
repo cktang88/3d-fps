@@ -5,6 +5,7 @@ import { registerHooks } from 'node:module';
 import { Group, PerspectiveCamera } from 'three';
 import { G, groups } from '../../src/core/Physics.js';
 import { FPCamera } from '../../src/game/FPCamera.js';
+import { FFA_MIN_DISTANCE } from '../../src/game/SpawnView.js';
 import { Match } from '../../src/game/Match.js';
 import { MOVE, Player } from '../../src/game/Player.js';
 import { Weapon } from '../../src/game/weapons/Weapon.js';
@@ -41,6 +42,7 @@ function checkNeighbors(actor, position, head, chest, phase) {
     const fail = (reason) => {
       throw Error(`${label} ${phase} at (${format(position)}) ${reason} actor at (${format(other.position)})`);
     };
+    if (game.mode.key === 'ffa' && distance < FFA_MIN_DISTANCE) fail('too close to');
     if (distance < 0.8) fail('overlaps');
     if (game.mode.teams && actor.team === other.team) continue;
     const eye = other.isPlayer ? other.eyePosition : other.eye;

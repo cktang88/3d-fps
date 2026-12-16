@@ -1,5 +1,7 @@
 import { Vector3 } from 'three';
 
+export const FFA_MIN_DISTANCE = 12;
+
 // A narrow alcove may protect only part of the normal spawn square.
 export const spawnJitter = pad => pad.jitter ?? 0.75;
 

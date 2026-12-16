@@ -856,6 +856,9 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   border: 1px solid var(--line); border-top: 3px solid var(--gold); background: #10161c;
   color: var(--fg); scrollbar-width: thin; box-shadow: 0 18px 72px #0009;
 }
+.map-picker[data-mode=ffa] { width: min(94vw, 530px); }
+.map-picker[data-mode=ffa] .locations-grid { grid-template-columns: 1fr; }
+.map-picker[data-mode=ffa] .location { min-height: clamp(128px, 32vh, 230px); }
 .map-picker::backdrop { background: rgba(4, 7, 10, .82); }
 .map-picker header, .map-picker footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .map-picker header { flex-wrap: wrap; margin-bottom: 16px; text-transform: uppercase; }

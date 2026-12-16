@@ -1,7 +1,7 @@
-import { spawnJitter, spawnView } from './SpawnView.js';
+import { spawnJitter, spawnView, FFA_MIN_DISTANCE } from './SpawnView.js';
 import * as THREE from 'three';
 import { rotationSites, selectSite, ROTATION_SECONDS } from './Rotation.js';
-import { MAPS } from '../world/Maps.js';
+import { MAPS, supportsRound } from '../world/Maps.js';
 import { WEAPONS } from './weapons/WeaponDefs.js';
 import { PracticeGallery, practiceSpawn } from './PracticeGallery.js';
 import { PracticeSession } from './PracticeSession.js';
@@ -61,6 +61,9 @@ export class Match {
 
   *_assemble(key) {
     const g = this.game, def = MODES[key];
+    if (key === 'ffa' && !supportsRound(g.mapId ?? 'depot', key)) {
+      throw new RangeError('Free For All requires a map with solo starts');
+    }
     const mode = g.mode;
     const restartingRange = key === 'range' && !!mode.range;
     Object.assign(mode, { key, name: def.name, teams: def.teams, scoreLimit: def.scoreLimit, timeLeft: def.time, score: [0, 0], friendlyFire: false });
@@ -278,14 +281,14 @@ export class Match {
     }
     const g = this.game, { spawns } = g.level, { teams, control } = g.mode;
     if (g.mode.key === 'explore') {
-      // The second bay from the south on the west side opens onto a
-      // clear route on every map. Keep its centre free of spawn jitter.
+      // Start in the shared west room with no jitter.
       const pad = spawns[0].at(-2) ?? spawns[0][0];
       const pos = pad.pos.clone();
       pos.y += 0.05;
       actor.spawnTime = g.time;
       return { pos, yaw: spawnView(g.physics, pos, pad.yaw) };
     }
+    const solo = g.mode.key === 'ffa';
     const home = teams ? spawns[actor.team] : null;
     const preferred = control?.preferred?.[actor.team];
     const enemyBase = teams ? spawns[1 - actor.team] : null;
@@ -308,6 +311,8 @@ export class Match {
         chest.copy(at).y += 1.08;
         let score = Math.random() * 4, occupied = false, seen = 0, close = false;
         for (const a of live) {
+          // Check the real spawn point, including jitter and nav projection.
+          if (solo && a.position.distanceToSquared(at) < FFA_MIN_DISTANCE ** 2) continue pad;
           if (!occupied && Math.abs(a.position.y - sp.pos.y) < 1.8) {
             const dx = Math.max(0, Math.abs(a.position.x - sp.pos.x) - jitter);
             const dz = Math.max(0, Math.abs(a.position.z - sp.pos.z) - jitter);
@@ -325,7 +330,7 @@ export class Match {
           if (g.physics.lineOfSight(from, eye) || g.physics.lineOfSight(from, chest)) seen++;
           if (d < 12) close = true;
           if (seen * 2 + Number(close) > bestRank) continue pad;
-          score += Math.min(d, 50) * 0.5 - (d < 12 ? 120 : d < 25 ? 25 : 0);
+          if (!solo) score += Math.min(d, 50) * 0.5 - (d < 12 ? 120 : d < 25 ? 25 : 0);
         }
         for (const c of this.combat) {
           const d = c.pos.distanceTo(at);
@@ -347,7 +352,10 @@ export class Match {
     // unseen, free home pad outranks an unsafe choice in that group.
     if (preferred) consider(preferred);
     if (home && bestRank > 0) consider(preferred ? home.filter(p => !preferred.includes(p)) : home);
-    if (bestRank > 0) consider(spawns.ffa, true);
+    if (bestRank > 0 && spawns.ffa?.length) consider(spawns.ffa, true);
+    // Solo players wait if every pad is inside another player's exclusion
+    // radius. Never relax the distance to force a contested respawn.
+    if (!best) return null;
     best.lastUsed = g.time;
     actor.spawnTime = g.time;
     return { pos: bestPos, yaw: actor.isPlayer ? spawnView(g.physics, bestPos, best.yaw) : best.yaw };
