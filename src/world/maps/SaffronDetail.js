@@ -144,10 +144,6 @@ export function counter(d,x,z,fruit) {
     }
     for(let i=-6;i<=6;i++) d.box(x+i*0.25,0.58,face,0.229,0.65,0.043,i%2?0xa46539:0x895133,'wood');
     d.box(x,0.975,face,3.42,0.057,0.095,brass,'metal');
-    for(let i=-8;i<=8;i++) {
-      const u=x+i*0.224;
-      d.rod([u,2.73,z+1.28*k],[u,2.61+0.026*sin(i),z+1.28*k],0.014,ivory,'leaf',4,0.027);
-    }
   }
   if(fruit) {
     for(let j=-1;j<=1;j++) {
@@ -161,6 +157,11 @@ export function counter(d,x,z,fruit) {
 
 export function fountain(d, mosaic) {
   const x=-2.6,z=-1;
+  // Return the limestone coping down inside the octagon, past the water
+  // line at 1.017 m. The four impacts stay inside its narrowest section.
+  turn(d,x,.965,z,[[1.562,0],[1.562,.058],[1.541,.078],[1.443,.078],
+    [1.419,.068],[1.419,0]],ivory,'stone',8);
+  turn(d,x,.965,z,[[1.564,.025],[1.564,.037]],brass,'metal',8);
   // A paved sunburst around the basin. Each ray is a single inset with a
   // darker, smaller lozenge. Radial courses mark the edge of the wet apron.
   for(const [inner,outer,color] of [[1.42,1.66,0x92744e],[1.66,1.74,lapis],[1.74,2.78,0xd6bc91],
@@ -188,7 +189,7 @@ export function fountain(d, mosaic) {
     // Raised jets and graduated ripples centred on their point of impact.
     if (j%2===0) {
       const u=x+cos(a)*1.184,w=z+sin(a)*1.184;
-      for (const r of [0.052,0.099,0.128]) {
+      for (const r of [0.052,0.089,0.116]) {
         d.add(new THREE.TorusGeometry(r,0.007,3,11).rotateX(pi/2).translate(u,1.023,w),0x92e6cd,'glass');
       }
       d.rod([x+cos(a)*0.76,2.151,z+sin(a)*0.76],[x+cos(a)*0.936,2.183,z+sin(a)*0.936],
@@ -365,12 +366,14 @@ function citrusSeal(d) {
   }
 }
 
-export function town(d) {
+export function town(d, lineZ) {
   citrusSeal(d);
   // The two hanging fabric lines meet over the south awning. A braced
   // upright carries their tension down to the existing header beam.
   d.box(0,6.37,7.69,0.133,1.52,0.133,0x6d4425,'wood');
   for(const s of sides) d.rod([0.59*s,5.69,7.69],[0,6.32,7.69],0.047,0x654028,'wood',4);
+  d.rod([0,7.05,7.69],[0,7.05,lineZ],.067,0x6d4425,'wood',6);
+  d.rod([0,6.48,7.69],[0,7.05,lineZ],.041,0x654028,'wood',4);
   // The tall spine of each arcade used to be one large face. Wrap the
   // masonry around both returns and pin timber shade brackets to the top.
   for(const s of sides) {
@@ -415,6 +418,8 @@ export function town(d) {
     }
   }
   // Cross the side streets with separate service and festival lines.
+  const pennants=[], flags=[], colors=[], faces=[];
+  const palette=[0xdb7232,0xc63c42,0x167b83,0xefc778,0xefab3b].map(c=>new THREE.Color(c));
   for(const sign of sides) {
     for(const [start,end] of [
       [[sign*15,7.08,-6.5],[sign*21,6.71,7]],
@@ -427,25 +432,47 @@ export function town(d) {
         start[1]+(end[1]-start[1])*t-4*b*t*(1-t),start[2]+(end[2]-start[2])*t];
       d.pipe(Array.from({length:7},(_,i)=>line(i/6,0.85)),0.023,0x432b24,'wood',4,12);
       d.pipe(Array.from({length:7},(_,i)=>line(i/6,1.18)),0.017,0x362725,'wood',4,12);
-      const flags=[], palette=[0xdb7232,0xc63c42,0x167b83,0xefc778,0xefab3b];
       for(let j=1;j<16;j++) {
-        const a=line((j-0.34)/16,1.18),b=line((j+0.34)/16,1.18),p=line(j/16,1.18);
-        const m=[p[0]+0.031,p[1]-0.23,p[2]+0.048];
-        p[1]-=0.52+0.13*cos(j); p[0]+=0.2+0.09*cos(j*2); p[2]+=0.083;
-        flags.push(...a,...b,...m,...b,...p,...m,...p,...a,...m);
+        const k=flags.length/3, [x,y,z]=line(j/16,1.18);
+        const length=.55+.12*cos(j);
+        pennants.push({x,y,z,length,phase:1.37*x+.63*z+.46*cos(j*4.1)});
+        flags.push(...line((j-.34)/16,1.18),...line((j+.34)/16,1.18),
+          x,y-length,z, x+.03,y-.39*length,z+.02);
+        faces.push(k,k+1,k+3, k+1,k+2,k+3, k+2,k,k+3);
+        const color=palette[j%5];
+        for(let i=0;i<4;i++) colors.push(color.r,color.g,color.b);
       }
-      const g=new THREE.BufferGeometry();
-      g.setAttribute('position',new THREE.Float32BufferAttribute(flags,3));
-      const colors=[];
-      for(let j=1;j<16;j++) {
-        const color=new THREE.Color(palette[j%5]);
-        for(let i=0;i<9;i++) colors.push(color.r,color.g,color.b);
-      }
-      g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-      g.computeVertexNormals();
-      d.add(g,0xffffff,'leaf');
     }
   }
+  const g=new THREE.BufferGeometry();
+  const p=new THREE.Float32BufferAttribute(flags,3).setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('position',p);
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  g.setIndex(faces);
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  g.boundingSphere.radius+=.48;
+  const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({
+    vertexColors:true,side:THREE.DoubleSide,flatShading:true,roughness:.89,
+  }));
+  mesh.name='market-pennants';
+  mesh.receiveShadow=true;
+  mesh.matrixAutoUpdate=false;
+  d.level.addMotion(mesh,(time,wind)=>{
+    // Each cable pins two corners. The free tip swings through an arc of
+    // fixed length, lagging the upper fold as a gust passes down the line.
+    const speed=Math.max(.01,Math.hypot(wind.x,wind.z));
+    const dx=wind.x/speed,dz=wind.z/speed,strength=Math.min(1,speed/3.7);
+    for(let i=0;i<pennants.length;i++) {
+      const {x,y,z,length,phase}=pennants[i];
+      const wave=time*5.3-phase;
+      const angle=strength*(.49+.29*sin(wave)+.118*sin(wave*1.82));
+      const drag=length*sin(angle), curl=.062*strength*sin(wave+1.47);
+      p.setXYZ(4*i+2,x+dx*drag,y-length*cos(angle),z+dz*drag);
+      p.setXYZ(4*i+3,x+dx*(drag*.36+curl),y-length*.39*cos(angle*.72),z+dz*(drag*.36+curl));
+    }
+    p.needsUpdate=true;
+  });
 }
 
 // One transparent surface for the lower pool, four jets and their spray.
@@ -460,7 +487,7 @@ export function water(level,clock) {
   const bottom=1.017;
   for(let j=0;j<8;j++) {
     const a=pi*j/4;
-    vertex(1.365,bottom,a,0,-1);
+    vertex(1.425,bottom,a,0,-1);
     if(j>1) indices.push(0,j,j-1);
   }
   for(let j=0;j<4;j++) {

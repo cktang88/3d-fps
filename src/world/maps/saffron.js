@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ageSign, signPanel } from './Signage.js';
 import { Materials } from '../Materials.js';
 import { DetailLayer } from '../DetailLayer.js';
+import { windMaterial } from './GardenWind.js';
 import { bellTower, carvedArch, counter, fanlight, fountain, fronds, produce, shrub, town, vine, lanternCage, water } from './SaffronDetail.js';
 
 // A hillside market town. North is the raised cistern walk, south the covered silk souk.
@@ -9,6 +10,8 @@ const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const PI = Math.PI, sides = [-1, 1], trim = { collide: false, nav: false, map: false, cast: false };
 const detail = { ...trim, cast: true }, above = { nav: false, map: false };
 const main = ['ochre', 'plasterWhite', 'rose', 'plaster', 'plasterGreen'];
+// Set the south line out from the awning header so the lower edges can swing.
+const rugLines = [-7.7, 7.08];
 
 // A shared fabric atlas for hanging rugs, merchants' boards and stretched shade cloth.
 function textiles(level) {
@@ -124,11 +127,39 @@ function textiles(level) {
   map.anisotropy = 4;
   const cloth = new THREE.MeshStandardMaterial({ map, roughness: 0.92, side: THREE.DoubleSide });
   cloth.name = 'saffronSilk';
+  // Sample a single ivory thread on the bottom row for the tiny tassels.
+  // Their end caps receive the same motion as the fabric, even facing up.
+  const tasselU=15/1024, tasselV=258/1024;
+  windMaterial(level,cloth,'marketFabric',`
+    // Atlas rows separate boards, awnings and rugs. Only the rugs over the
+    // square hang free. Leave the rugs mounted against solid walls alone.
+    bool shade = uv.y > .25 && uv.y < .5;
+    bool hanging = uv.y > .5 && abs(position.x) < 13. &&
+      (abs(position.z - (${rugLines[0]})) < .05 || abs(position.z - ${rugLines[1]}) < .05);
+    if (shade || hanging) {
+      float drop = hanging ? (1022. - 1024.*uv.y)/508. : (510. - 1024.*uv.y)/252.;
+      float wave = 5.1*breezeTime - 2.8*position.x - 1.17*position.z - 2.4*drop;
+      float ripple = sin(wave) + .31*sin(wave*1.83 + position.y);
+      if (abs(normal.y) > .7 && uv != vec2(${tasselU},${tasselV})) {
+        // A light lift between the two fixed edges of the stretched roof.
+        bend.y = .029*strength*sin(3.141593*drop)*ripple;
+      } else {
+        float swing = sin(3.1*breezeTime - .92*position.x - position.z);
+        float flex = strength*drop*(hanging ? 1. : .53);
+        bend.x = .031*flex*swing;
+        bend.z = flex*(.075*wind.y + .084*swing + .071*drop*ripple);
+        bend.y = bend.z*bend.z*(hanging ? .42 : 1.35);
+        objectNormal.y += normal.z*bend.z*(hanging ? .85 : 3.);
+      }
+    }
+  `);
   return function fabric(kind, n, x, y, z, w, h, yaw = 0, pitch = 0) {
     const [u, t, width, height] = kind === 'board' ? [(n % 2) * 512, 768 + Math.floor(n / 2) * 128, 512, 128]
       : kind === 'rug' ? [n * 256, 0, 256, 512] : [n * 256, 512, 256, 256];
     const cols = kind === 'rug' ? 9 : kind === 'shade' ? h<0.36 ? 36 : 9 : 1;
-    const g = kind==='board' ? signPanel(w,h) : new THREE.PlaneGeometry(w,h,cols,kind==='shade' && h>0.36 ? 6 : 1);
+    const onLine = kind==='rug' && rugLines.includes(z);
+    const rows = kind==='shade' ? (h>0.36 ? 6 : 2) : onLine ? 5 : 1;
+    const g = kind==='board' ? signPanel(w,h) : new THREE.PlaneGeometry(w,h,cols,rows);
     const { uv, position } = g.attributes;
     for (let i = 0; i < uv.count; i++) {
       const a = uv.getX(i), b = uv.getY(i);
@@ -143,12 +174,27 @@ function textiles(level) {
       } else if(kind === 'rug') {
         position.setZ(i,0.012+0.021*(1-b)*Math.cos(a*PI*6+0.26*b+n));
         position.setY(i,position.getY(i)+0.013*(1-b)*Math.sin(a*PI*6+n));
+        if (onLine) {
+          const t=Math.abs(x+position.getX(i))/13.7;
+          position.setY(i,position.getY(i)+b*(7.05-5*t*(1-t)-y-h/2));
+        }
       }
       uv.setXY(i, (u + 2 + uv.getX(i) * (width - 4)) / 1024, 1 - (t + 2 + (1 - uv.getY(i)) * (height - 4)) / 1024);
     }
     g.computeVertexNormals();
     g.rotateX(pitch).rotateY(yaw).translate(x, y, z);
     level.mesh(cloth, g);
+    if (kind==='shade' && h<.36) {
+      // Take the attachment directly from the scalloped edge on either face.
+      for (let j=2;j<cols;j+=2) {
+        const i=rows*(cols+1)+j, length=.099+.019*Math.sin(j*2.17);
+        const fringe=new THREE.CylinderGeometry(.014,.027,length,4);
+        fringe.translate(position.getX(i),position.getY(i)-length*.5,position.getZ(i));
+        const tex=fringe.attributes.uv;
+        for (let k=0;k<tex.count;k++) tex.setXY(k,tasselU,tasselV);
+        level.mesh(cloth,fringe);
+      }
+    }
   };
 }
 
@@ -200,6 +246,17 @@ export function build(level) {
       m.roughness=0.71;
     }
   }
+  windMaterial(level,level.mats.get('olive'),'palmFronds',`
+    // Other users of this finish are fruit and low shrubs. Frond UVs run
+    // from the midrib base to the tapered tip, including both reverse faces.
+    if (position.y > 1.95) {
+      float flex = uv.x*uv.x;
+      float gust = sin(2.55*breezeTime - dot(position.xz,vec2(.92,.41)));
+      float flutter = sin(6.4*breezeTime - 4.*uv.x + 5.*uv.y + position.z);
+      bend.xz = flex*wind*(.039*gust + .014*flutter);
+      bend.y = strength*flex*(.094*gust + .043*flutter);
+    }
+  `);
   const deco = (m, x, y, z, w, h, d) => box(m, x, y, z, w, h, d, trim);
   const ball = (m, x, y, z, a, b, c, seed = 1) => level.mesh(m, new THREE.IcosahedronGeometry(1, seed)
     .scale(a, b, c).translate(x, y, z), { worldUV: 1.3, cast: seed > 0 });
@@ -375,10 +432,13 @@ export function build(level) {
       }
       const leaf = new THREE.BufferGeometry();
       leaf.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      const uv = new THREE.Float32BufferAttribute(new Float32Array(2*pts.length/3),2);
+      for (let j=0; j<uv.count; j++) uv.setXY(j,pts[3*j]/len,pts[3*j+2]);
+      leaf.setAttribute('uv',uv);
       leaf.setIndex(faces);
       leaf.computeVertexNormals();
       leaf.rotateY(a).translate(x, h, z);
-      level.mesh('olive', leaf, { worldUV: 1.4 });
+      level.mesh('olive', leaf);
     }
     for (let i = 0; i < 6; i++) ball('wood', x + 0.14 * Math.cos(i), h - 0.13, z + 0.14 * Math.sin(i), 0.13, 0.18, 0.12, 0);
     for (let i = 0; i < (wide ? 7 : 3); i++) {
@@ -499,7 +559,7 @@ export function build(level) {
     planter(s * 20.3, -3.1, true);
     stall(s * 16.5, s * 1.5, s < 0 ? 0 : 1, false);
     planter(s * 23.5, 3.45);
-    for (const z of [-7.7, 7.7]) {
+    for (const z of rugLines) {
       level.wire(v(13.7 * s, 7.05, z), v(0, 7.05, z), 1.25);
       for (const k of [4, 8, 12]) {
         const t = k / 13.7;
@@ -895,7 +955,7 @@ export function build(level) {
   level.mesh('ochre', new THREE.TorusGeometry(0.82, 0.025, 5, 24).rotateX(PI / 2).translate(-2.6, 2.155, -1), trim);
   fountain(ornaments,mosaic);
   bellTower(ornaments);
-  town(ornaments);
+  town(ornaments,rugLines[1]);
   ornaments.finish();
   const pads = [
     [20, -20.25, 105], [14, -2, 90], [-18, -28, -165], [-18, 15, 0],
