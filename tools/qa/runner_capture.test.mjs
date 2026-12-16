@@ -122,3 +122,36 @@ test('menu views wait for Play before posing, simulating or capturing the first 
     }
   }
 });
+
+test('retakes rebuild immediately after a source edit and never reuse failed builds', async () => {
+  const source = runner.match(/^async function freshBuild\([\s\S]+?^}/m)[0];
+  let clock = 1000, editedAt = 0, fail = false, builds = 0;
+  const ctx = createContext({
+    Date: { now: () => clock }, log() {},
+    sourcesChangedSince: stamp => editedAt > stamp,
+    build() {
+      builds++;
+      const stamp = String(clock);
+      clock += 500;
+      return { stamp, ok: !fail, ms: 500 };
+    },
+  });
+  const fresh = runInContext('let buildInfo=null, buildAt=0, building=null; (' + source + ')', ctx);
+  const [a,b] = await Promise.all([fresh(),fresh()]);
+  assert.equal(a,b);
+  assert.equal(builds,1);
+  editedAt = clock - 200;
+  const c = await fresh();
+  assert.notEqual(a,c);
+  assert.equal(c,await fresh());
+  clock += 1000;
+  editedAt = clock;
+  fail = true;
+  assert.equal((await fresh()).ok,false);
+  fail = false;
+  assert.equal((await fresh()).ok,true);
+  assert.equal(builds,4);
+  clock += 300001;
+  await fresh();
+  assert.equal(builds,5);
+});

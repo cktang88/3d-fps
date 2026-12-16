@@ -305,12 +305,11 @@ function sourcesChangedSince(t) {
   return false;
 }
 async function freshBuild() {
-  // One build serves every job claimed within the next 20 s.
+  // Only a successful snapshot from unchanged inputs can serve a retake.
   const age = Date.now() - buildAt;
   let changed = false;
   try { changed = sourcesChangedSince(buildAt); } catch { changed = true; }
-  // Reuse within 20 s, or while sources are unchanged — but never serve a snapshot older than 5 min.
-  if (buildInfo && (age < 20000 || (!changed && age < 300000))) return buildInfo;
+  if (buildInfo?.ok && !changed && age < 300000) return buildInfo;
   if (!building) {
     // NB: build() is synchronous, so clear `building` only after the promise is stored and settled —
     // clearing it inside the async body (as before) left a resolved promise cached forever (stale snapshots).
@@ -319,7 +318,9 @@ async function freshBuild() {
       log('building snapshot…');
       const b = build();
       log(b.ok ? `build ok ${b.ms}ms` : 'BUILD FAILED');
-      buildInfo = b; buildAt = Date.now();
+      // The bundle may already have read a file edited during compilation.
+      // Compare to the start time so that edit invalidates the next job.
+      buildInfo = b; buildAt = Number(b.stamp);
       return b;
     })().finally(() => { building = null; });
   }
