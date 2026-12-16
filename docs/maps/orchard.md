@@ -1,6 +1,7 @@
 # Orchard
 
-[Compare the updated environment with the earlier build](SURFACES.md#orchard).
+[Compare the current game, earlier frames and photographic targets](ORCHARD_REVIEW.md).
+[Open the reference images and prompts](ORCHARD_PHOTO.md) or [see the earlier surface pass](SURFACES.md#orchard).
 
 An old hilltop winery with twin slate towers, a working press and vines
 trained along the southern wall. The chateau marks north. From the

@@ -12,6 +12,11 @@ runner in [tools/README.md](../tools/README.md). Run one timing job at a time on
 
 ### Replaying map checks
 
+The [Orchard camera review](maps/ORCHARD_REVIEW.md) checks the entry courts, gallery, paths and trellises.
+Use [the same camera settings](maps/ORCHARD_PHOTO.md) for new comparisons. The [wall replays](WALL_REVIEW.md)
+and [stereo measurements](SPATIAL_REVIEW.md) cover nearby cover, moving speakers and blocked audio.
+For in-match voice playback run `node tools/qa/submit.mjs squad tools/qa/suites/squad_calls.json` with the shared runner.
+
 The [sound and movement guide](maps/AMBIENCE.md) links to the [listening stops](maps/PLACE_AUDIO_REVIEW.md)
 and [paired motion captures](maps/MOTION_REVIEW.md). The offline stereo check needs Chromium.
 Rebuilding the MP3s also needs FFmpeg. Use the shared runner for the last two commands below.
@@ -64,6 +69,7 @@ node tools/qa/submit.mjs menus tools/qa/suites/round_picker.json
 | 11 | Verify AO costs on physical GPUs | Use the [paired replay](PERF.md#paired-first-use-measurements) for GPU pass costs and repeat enough times for p95 and p99 waits. Discard disjoint and hidden samples. Separately run `perf_ao_output.json` at desktop resolution and exercise the first transparent writer after Low → High. Compare peak and settled allocations at fixed internal dimensions. See the [software checks](PERF.md#ambient-occlusion-buffers). |
 | 12 | Investigate a delayed prone exit on test floors | After landing, try going prone and then crouching on 20×1×20 and 7×1×20 half-extent boxes. A temporary floor overlap appeared intermittently with and without lean. A repeat on the 20 m fixture with a half-second pause in prone passed. Check input timing and whether it occurs on Depot before changing the movement controller. |
 | 13 | Recheck visual depth during movement | Compare the [signs and wear](maps/WEAR.md) during turns on Low and Medium. Check Caldera panel text, terminal glare and paper edges as mip levels change. Repeat the [reference comparisons](maps/ART_REVIEW.md) as walks, especially the forest edge, dim warehouse racks and the terminal hall. Record first-presentation cost, memory, p95 and p99 on hardware with matching settings. Keep the [34 camera pairs](maps/SURFACES.md) as still-image controls. |
+| 14 | Compare Orchard in motion with the [photo targets](maps/ORCHARD_PHOTO.md) | Check fork silhouettes, repeated barrels and leaf shadows in a slow approach from both ends of the loft and trellises. Compare automatic Medium, manual Medium and Low on physical GPUs. Log GPU time and memory alongside triangle counts, especially for overlapping fruit and foliage. |
 
 ### Zoom comparison
 

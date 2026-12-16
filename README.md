@@ -53,6 +53,10 @@ The earlier surface pass includes [34 before-and-after views](docs/maps/SURFACES
 The [independent art review](docs/maps/ART_REVIEW.md) compares the results with
 [23 publisher images](docs/maps/references/README.md) from Counter-Strike, Valorant and Modern Warfare III.
 
+[Compare Orchard at player height](docs/maps/ORCHARD_REVIEW.md) with the
+[generated references and exact image prompts](docs/maps/ORCHARD_PHOTO.md).
+The gallery includes both spawns, the raised walkway and the vines up close.
+
 The [earlier six-map review](docs/maps/DETAIL_REVIEW.md) covers layout, close-ups and player movement.
 Compare [the first builds, new renders and clay views](docs/maps/MODELING.md#before-and-after), [early bot playtests](docs/maps/PLAYTEST.md)
 and [paired matches with swapped sides](docs/maps/rotation.md#paired-opening-review).
@@ -63,6 +67,9 @@ Use [`$ironline-map-detail`](.agents/skills/ironline-map-detail/SKILL.md) for ge
 and the [builder and reviewer briefs](docs/maps/DETAIL_PROMPTS.md) for new environments.
 
 ## Sound and movement
+
+[Watch the wall-clearance comparisons](docs/WALL_REVIEW.md) for the player and bots.
+At a close wall the model lowers. Turning clear restores held aim.
 
 [Listen to all six maps in stereo](docs/maps/PLACE_AUDIO_REVIEW.md#stereo-tours).
 Each clip changes location every four seconds. On [Tideway](docs/maps/life/tideway.mp3),
