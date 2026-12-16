@@ -412,7 +412,10 @@ export function build(l) {
     const light=.56+.023*v-.001*(u-16)**2;
     for(let k=0;k<3;k++)skin[4*i+k]=scar<1.4 ? 59-11*k :
       rgb[k]*light+(1+.11*k)*bloom+(scar<3.5?28:0);
-    skin[4*i+3]=255;
+    // Store rubbed patches in the otherwise unused alpha channel. The
+    // lobes survive minification while the finest specks average away.
+    const rubbed=Math.sin(x*.31+y*.43+tile)+.62*Math.sin(y*.23-x*.51);
+    skin[4*i+3]=scar<3.5 ? 0 : 107+78*rubbed+97*(grain-.42);
   }
   const skins=new THREE.DataTexture(new Uint8Array(skin.buffer),128,128);
   skins.colorSpace=THREE.SRGBColorSpace;

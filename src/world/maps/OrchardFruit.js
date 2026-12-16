@@ -53,8 +53,11 @@ export function fruitMaterial(map) {
         vec4 front = texture2D(map,vMapUv+.107*worldN.xy);
         vec4 side = texture2D(map,vMapUv+.107*worldN.zy);
         float weight = worldN.x*worldN.x / max(dot(worldN.xz,worldN.xz),.001);
-        diffuseColor *= mix(front,side,weight);
-        diffuseColor.rgb *= .91+.17*worldN.y;
+        vec4 skin = mix(front,side,weight);
+        diffuseColor.rgb *= skin.rgb * (.91+.17*worldN.y);
+        float bloom = skin.a;
+        vec3 powder = mix(vec3(.051,.067,.121), vec3(.083,.079,.041),step(.75,vMapUv.y));
+        diffuseColor.rgb += powder * bloom*bloom;
         #endif
       `)
       .replace('#include <normal_fragment_maps>', `
@@ -63,7 +66,7 @@ export function fruitMaterial(map) {
         // Bloom is rougher than the polished flesh beneath. Let the
         // swatch and highlights follow the same world-space meridian.
         #ifdef USE_MAP
-        roughnessFactor = clamp(.192+.99*diffuseColor.b,.21,.42);
+        roughnessFactor = .167+.29*bloom;
         #endif
       `)
       .replace('#include <opaque_fragment>', `

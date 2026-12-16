@@ -29,6 +29,8 @@ The [third fruit pass](orchard/photo/grapevine-third.webp) lacked the soft sheen
 
 The [fourth pass](orchard/photo/eastSpawn-fourth.webp) still had very little contrast on the sunlit plaster. A [rejected attempt](orchard/photo/eastSpawn-rejected.webp) turned fine runoff into vertical black streaks. The revised finish draws from the grain of the stone and concentrates moss near damp paving. Clear midday sunlight is stronger and passes through the leaves. Changing the weather restores the regular sky and stone bounce. All twelve views above were captured again for this correction.
 
+The [sixth fruit pass](orchard/photo/grapevine-sixth.webp) still showed an even finish on each berry. The two final trellis views use the spare alpha channel of the skin atlas to vary the dusty bloom and reveal glossier rubbed patches. The front and reverse views recorded 75 and 72 draw calls. The shaded horizontal beam still lacks the bright patches visible on the target.
+
 The bark uses [Willow 02](https://polyhaven.com/a/bark_willow_02) by Charlotte Baglioni. The timber uses [Rough Wood](https://polyhaven.com/a/rough_wood) by Rob Tuytel. Both are CC0 from Poly Haven. The renderer loads sRGB color, linear OpenGL normals and linear roughness maps in parallel with the estate props. Automatic Medium uses 512² normals and roughness where bitmap resizing is available, saving about 16 MiB including mipmaps compared with the four 1024² textures on manual Medium.
 
 ## Repeat the comparison
@@ -37,7 +39,7 @@ With the shared QA runner active, run the following commands. The first prints a
 
 ```sh
 node tools/qa/orchard_compare.mjs olive westExit eastSpawn vineReverse grapevine loft harvest eastloft cellar arbour westSpawn arbourend
-node tools/qa/check_photos.mjs 1797451699328_maps_orchardPhoto 1797452350959_maps_orchardPhoto 1797452857594_maps_orchardPhoto 1797453420933_maps_orchardPhoto 1797453854031_maps_orchardPhoto
+node tools/qa/check_photos.mjs 1797451699328_maps_orchardPhoto 1797452350959_maps_orchardPhoto 1797452857594_maps_orchardPhoto 1797453420933_maps_orchardPhoto 1797453854031_maps_orchardPhoto 1797454115239_maps_orchardPhoto
 node tools/qa/map_detail.mjs --profile orchard
 node tools/qa/map_routes.test.mjs --all-starts orchard
 ```
