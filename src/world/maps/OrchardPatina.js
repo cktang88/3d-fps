@@ -66,14 +66,19 @@ function partition(l, d, leaf, s, z, rand) {
     }
     // Follow the grain in short splits. The pale, freshly exposed core
     // trails into older dark chips below the edge and at the ends.
+    const chips = [];
     function split(u, h, depth, span, phase) {
       const count = 2 + Math.floor(phase * 3);
       for (let i = 0; i < count; i++) {
         const a = phase * 53 + i * 2.4, f = Math.cos(a), q = Math.sin(a * 2.6);
         const x = u + f * span, y = h - (q+1) * .006;
         const w = span * (.24 + .43 * Math.abs(q)), t = .004 + .014 * (1-f*f);
+        // Leave exposed timber between chips on the same surface.
+        const left = Math.min(x, x+w*face), right = left+w;
+        if (chips.some(c => c.left < right && c.right > left && c.top > y-.003 && c.bottom < y+t)) continue;
+        chips.push({ left, right, bottom:y-.003, top:y+t });
         const c = new THREE.Color(i%3 === 0 ? 0xb7a48a : i%2 ? 0x977353 : 0x73583c);
-        const j = pos.length / 3, z0 = z + face * (depth + i * .00014);
+        const j = pos.length / 3, z0 = z + face * depth;
         pos.push(x, y, z0, x + w*face, y + .003*q, z0, x + face*.18*w, y + t, z0);
         for (const m of [.19, .47, .98]) tint.push(c.r * m, c.g * m, c.b * m);
         indices.push(j,j+1,j+2);

@@ -277,7 +277,7 @@ function plaques(l) {
     const lot=Number(Math.sin(x*7.15+z*2.63)>0);
     const g=columns ? new THREE.PlaneGeometry(w,h,columns)
       : id===6 ? new THREE.CylinderGeometry(.487,.506,h,12,1,true,-.415,.83)
-      : id===7 ? new THREE.CylinderGeometry(.066,.066,.121,9,1,true,-1.35,2.7) : signPanel(w,h);
+      : id===7 ? new THREE.CylinderGeometry(.067,.067,.11,9,1,true,-1.35,2.7) : signPanel(w,h);
     const uv=g.attributes.uv;
     for(let i=0;i<uv.count;i++) {
       const u=uv.getX(i);
@@ -321,10 +321,10 @@ export function build(l) {
   l.mats.get('planks').color.setHex(0xf7dfbe);
   flagWind(l,l.mats.get('burgundy'));
   flagWind(l,l.mats.get('brass'));
-  function low(x,z,w,d,h,m='concreteDirty') {
+  function low(x,z,w,d,h,m='concreteDirty',plinth=.32) {
     b(m,x,h/2,z,w,h,d,{uv:2.2});
     edge(stone,x,h,z,w+0.13,0.16,d+0.13);
-    edge('concreteWall',x,0.16,z,w+0.07,0.32,d+0.07);
+    edge('concreteWall',x,plinth/2,z,w+0.07,plinth,d+0.07);
     l.blob(x,z,w+1.35,d+1.35);
   }
   function lantern(x,y,z) {
@@ -381,13 +381,15 @@ export function build(l) {
     else l.blob(x,z,.225,.211,0,y+.005);
     l.mesh(glass,bottle.translate(x,y,z));
     const color= Math.sin(9*x)>0 ? 0xf4d09b : 0xf5e7be;
-    const paper=new THREE.CylinderGeometry(.065,.065,.129,16,1,true);
+    // Even the flats of the paper clear the glass. The gold rules meet
+    // the printed edges without passing through the curved lettering.
+    const paper=new THREE.CylinderGeometry(.066,.066,.129,16,1,true);
     detail.add(paper.translate(x,y+.1475,z),color,'paint');
     for(const s of S){
       sign(7,x,y+.146,z,(s>0?0:P)+.44*Math.sin(x*73+z*19));
       const h=y+.146+s*.057;
-      const foil=new THREE.CylinderGeometry(.066,.066,.004,16,1,true);
-      detail.add(foil.translate(x,h+.002,z),0xb5883a,'metal');
+      const foil=new THREE.CylinderGeometry(.067,.067,.004,16,1,true);
+      detail.add(foil.translate(x,h,z),0xb5883a,'metal');
     }
     detail.rod([x,y+.353+neck,z],[x,y+.403+neck,z],.024,Math.cos(x*29)>0?0x701e2e:0xc69942,'metal');
     c('burgundy',v(x,y+.402+neck,z),v(x,y+.455+neck,z),.028,12,trim);
@@ -514,7 +516,8 @@ export function build(l) {
     if (y>3 && y<6 && Math.sin(x*2.71+z*1.23)>.05) flowerBox(detail,x,y,z,rot);
     part(pane,0,0,0.132,1.2,1.87,0.08);
     for(let k=-1;k<=1;k++)part(stone,0,k*0.52,0.18,1.23,0.05,0.065);
-    part(stone,0,0,0.18,0.05,1.86,0.065);
+    // The vertical mullion projects beyond the crossing glazing bars.
+    part(stone,0,0,0.18,0.05,1.86,0.09);
     for(const s of S){
       part(stone,0,s*1.12,0.17,1.73,0.16,0.41);
       part('shutter',s*1.058,0,0.065,0.55,1.9,0.11);
@@ -526,51 +529,72 @@ export function build(l) {
     turret(detail,x,z,h);
     for(const s of S) {
       for(const y of [2.35,5.55,8.75,11.95]) if(y<h-1.2){
-        window(x,y,z+s*2.51,s>0?0:P);
-        window(x+s*2.51,y,z,P*s/2);
+        // The taller pair abut the rear wall and the chateau roof.
+        if(z>-18 || s>0 || y>9.2) window(x,y,z+s*2.51,s>0?0:P);
+        if(z>-18 || x*s>0 || y>9.2) window(x+s*2.51,y,z,P*s/2);
       }
-      for(const k of S) edge(stone,x+s*2.34,h/2,z+k*2.34,0.49,h,0.49);
+      for(const k of S) edge(stone,x+s*2.34,(h-.32)/2,z+k*2.34,0.49,h-.32,0.49);
     }
     edge(stone,x,h-0.32,z,5.65,0.27,5.65);
     const roof=new THREE.CylinderGeometry(0.64,4.21,4.96,4).rotateY(P/4).translate(x,h+2.48,z);
     l.mesh(slate,roof,{worldUV:1.88});
     c('brass',v(x,h+4.9,z),v(x,h+6.64,z),0.055,8);
     sphere('brass',x,h+5.26,z,0.29);
-    const panel=(mat,dy,height,depth)=>l.mesh(mat,
-      new THREE.BoxGeometry(flagWidth,height,depth,flagColumns).translate(x+.81,h+flagRise+dy,z),trim);
-    panel('burgundy',0,.92,.048);
+    l.mesh('burgundy',new THREE.BoxGeometry(flagWidth,.92,.048,flagColumns)
+      .translate(x+.81,h+flagRise,z),trim);
     for(const s of S) {
-      panel('brass',s*.354,.063,.064);
+      // Stitch the trim to the two faces without duplicate end caps.
+      for(const t of S) l.mesh('brass',new THREE.PlaneGeometry(flagWidth,.063,flagColumns)
+        .rotateY(t>0?0:P).translate(x+.81,h+flagRise+s*.354,z+t*.032),trim);
       sign(4,x+.81,h+flagRise,z+s*.035,s>0?0:P,flagWidth*(1-2/flagColumns),.42,flagColumns-2);
     }
   }
   function arch(x,z,y=0) {
     archTrim(detail,x,z,y);
     for(const s of S) {
-      b(stone,x+s*2.13,y+1.38,z,0.58,2.76,0.72);
+      // The upper piers start inside their plinths above the parapet.
+      b(stone,x+s*2.13,y+1.38,z,0.58,2.76,0.72,{render:y===0});
+      if(y>0) b(stone,x+s*2.13,y+1.44,z,.58,2.64,.72,{...trim,cast:true});
       for(const h of [0.21,2.62])edge('concreteWall',x+s*2.13,y+h,z,0.72,0.29,0.86);
     }
     for(let i=0;i<15;i++){
-      const a=(i+0.5)*P/15;
-      const g=new THREE.BoxGeometry(i===7?0.78:0.58,0.44,0.78)
-        .translate(2.13,0,0).rotateZ(a).translate(x,y+2.67,z);
+      // Adjacent stones share a radial joint. Keep the original rectangular
+      // collision proxy, including the deeper central keystone.
+      const g=new THREE.BoxGeometry(i===7?0.78:0.58,0.44,0.78);
+      const proxy=g.clone().translate(2.13,0,0).rotateZ((i+.5)*P/15).translate(x,y+2.67,z);
+      const p=g.attributes.position;
+      for(let j=0;j<p.count;j++) {
+        const a=(i+(p.getY(j)>0?1:0))*P/15;
+        const r=(2.13+p.getX(j))/Math.cos(P/30);
+        p.setXYZ(j,x+r*Math.cos(a),y+2.67+r*Math.sin(a),z+p.getZ(j));
+      }
+      g.computeVertexNormals();
       l.mesh(i%2?stone:'plasterWhite',g,{worldUV:1.1});
-      l.game.physics.addTrimesh(new THREE.Mesh(g),{surface:'concrete'});
+      l.game.physics.addTrimesh(new THREE.Mesh(proxy),{surface:'concrete'});
     }
     if (y===0) l.doors.push({name:'Orchard arch',x,z,nx:0,nz:1,w:3.68,y0:y,top:2.67});
   }
   l.bounds=34;
   l.indoorVolumes=[]; l.doors=[];
-  b('paving',0,-0.25,0,67,0.5,47,{map:false,baseGround:true,uv:3});
-  edge('ground',0,0.003,15,45,0.005,15.4);
+  // One continuous collider under two adjoining surfaces. The soil
+  // and the opening in the paving use the exact same boundary.
+  b('paving',0,-0.25,0,67,0.5,47,{map:false,baseGround:true,render:false});
+  const patch=(x,z0,z1)=>new THREE.Shape([
+    new THREE.Vector2(-x,-z0),new THREE.Vector2(x,-z0),
+    new THREE.Vector2(x,-z1),new THREE.Vector2(-x,-z1),
+  ]);
+  const paving=patch(33.5,-23.5,23.5), vineyard=patch(22.5,7.3,22.7);
+  paving.holes.push(vineyard);
+  l.mesh('paving',new THREE.ShapeGeometry(paving).rotateX(-P/2),{worldUV:3});
+  l.mesh('ground',new THREE.ShapeGeometry(vineyard).rotateX(-P/2),{worldUV:2,cast:false});
   for(const s of S){
-    low(s*33.35,0,0.7,46,5.8);
-    low(0,23.35*s,66,0.7,s>0?5.6:7.8);
+    low(s*33.35,0,0.7,46,5.8,'concreteDirty',.30);
+    low(0,23.35*s,66,0.7,s>0?5.6:7.8,'concreteDirty',.28);
     // The cut corners are planted above the retaining walls.
     for(const t of S) {
       b('concreteDirty',30.44*s,3,20.44*t,17.2,6,10.28,{rot:s*t*P/4});
       const angle=s*t*P/4;
-      for(const h of [0.43,4.29,5.78])edge(stone,s*26.78,h,t*16.78,17.2,0.21,0.22,angle);
+      for(const h of [0.43,4.29,5.78])edge(stone,s*26.78,h,t*16.78,17.14,0.21,0.22,angle);
       for(let i=-3;i<=3;i++){
         const x=s*(26.76+1.81*i), z=t*(16.76-1.81*i);
         edge(stone,x,3,z,0.34,6.08,0.29,angle);
@@ -581,17 +605,17 @@ export function build(l) {
       for(let i=0;i<4;i++)cypress(s*(23+3*i),t*(23-3*i),6.5+rand()*4);
     }
     // Rear wall of the old cellar buildings visible from the stair landings.
+    edge(stone,s*15.72,2.94,-22.98,10.28,0.28,0.51);
+    edge(stone,s*15.72,6.58,-22.98,10.28,0.27,0.37);
     for(let i=0;i<3;i++){
       const x=s*(12.3+i*3.42);
       window(x,4.75,-22.97);
-      edge(stone,x,2.94,-22.98,3.44,0.28,0.51);
-      edge(stone,x,6.58,-22.98,3.44,0.27,0.37);
       leaf(x,7.63,-22.99,3.91,1.86,0);
     }
     // Entry courts under the tall hedges.
     for(const z of [-8.4,-5.6,-2.8,0,2.8,5.6,8.4]) {
       low(s*30.98,z,4.04,0.5,3.42,'plaster');
-      edge('wood',30.98*s,0.56,z,4.11,1.1,0.532);
+      edge('wood',30.98*s,0.56,z,4.08,1.1,0.532);
       edge(wood,30.98*s,1.13,z,4.13,0.129,0.59);
       for(let k=0;k<3;k++)edge(stone,(29.17+k*1.6)*s,1.79,z,0.23,3.25,0.65);
       edge(wood,30.98*s,2.87,z,4.12,0.19,0.625);
@@ -646,7 +670,7 @@ export function build(l) {
       sign((north?0:2)+(north!==(s<0)?1:0),s*23.827,1.95,z,s*P/2,3.1);
       edge(wood,s*23.78,1.95,z,0.076,0.91,3.26);
       for(const k of S){
-        edge(stone,s*23.79,1.87,z+k*1.98,0.19,3.66,0.38);
+        edge(stone,s*23.79,1.85,z+k*1.98,0.19,3.62,0.38);
         edge(metal,s*24,2.44,z+k*1.98,0.52,0.12,0.155);
         lantern(s*24.14,2.19,z+k*1.98);
       }
@@ -680,8 +704,6 @@ export function build(l) {
     for(const z of [-16.48,-9.52]){
       low(s*7.8,z,1.13,1,2.75);
       b(stone,s*5.5,3.43,z,11,0.86,0.32);
-      edge('concreteWall',s*5.5,3.91,z,11,0.16,0.46);
-      edge('wood',s*5.5,2.61,z,11,0.2,0.47);
     }
     barrel(s*4.3,-14.53,3);
     barrel(s*5.32,-14.61,3);
@@ -691,7 +713,7 @@ export function build(l) {
     for(const h of [0.36,1,1.64])edge(wood,s*3,h,-17.62,4.74,0.108,0.74);
     for(const x of [0.68,3,5.35])edge(wood,s*x,1.35,-17.64,0.17,2.64,0.64);
     for(let j=0;j<15;j++){
-      if(s<0 ? j===3 || j===4 || j===10 : j>7 && j<12) continue;
+      if(j===7 || (s<0 ? j===3 || j===4 || j===10 : j>7 && j<12)) continue;
       const offset=.039*Math.sin(s*7+j*19);
       bottle(s*(.98+.288*j)+offset,-17.51+.086*Math.sin(j*9+s),1.694);
     }
@@ -759,13 +781,14 @@ export function build(l) {
   press(detail);
   drainage(detail);
   barrel(-1.39,18);
+  const railHeights=[1.82,3.51,5.16];
   for(const s of S) {
+    for(const h of railHeights)edge('wood',s*10.24,h,22.91,20.48,0.126,0.114);
     for(let j=0;j<7;j++) {
       const x=s*(0.95+j*2.92);
       edge(wood,x,2.81,22.87,0.22,5.62,0.21);
       runner(detail,x,5.29,22.86,.23*s,2.58+.92*Math.cos(x),-.29,.209);
-      for(const h of [1.82,3.51,5.16]) {
-        edge('wood',x+0.52*s,h,22.91,2.98,0.126,0.114);
+      for(const h of railHeights) {
         const turn=Math.cos(h*7+x*3.7);
         leaf(x+.38*s,h+.113+turn*.37,22.91,3.36+.51*turn,2.15-.18*turn,(j+Math.floor(h))%2,.16+.19*turn);
         leaf(x-.69*s,h-.17-turn*.32,22.128,1.98,1.73,(j+1)%2,.47+turn);
@@ -775,22 +798,26 @@ export function build(l) {
     }
     for(let j=1;j<=4;j++) {
       const hill=units[2].clone().scale(37,18+j*1.9,27)
-        .translate(s*(j*17-11),-11,56+j*4);
+        .translate(s*(j*17-11),-11+s*.45,56+j*4);
       l.mesh(j%2?'moss':green,hill,{worldUV:7,cast:false});
     }
     for(let j=0;j<5;j++) {
       edge(wood,s*(1+j*2.04),8.56,-9.54,0.13,0.17,2.78);
       leaf(s*(1+j*2.04),8.67,-9.52,2.94,1.15,j%2);
     }
-    edge(wood,s*4.58,8.31,-9.53,9.22,0.34,0.41);
     // Bear the end of the pergola on the outer capital above the stairs.
     const brace=new THREE.CatmullRomCurve3([v(7.13*s,5.57,-9.53),v(7.23*s,7.0,-9.53),v(8.84*s,8.2,-9.53)]);
     detail.add(new THREE.TubeGeometry(brace,10,.146,6),0x795136,'wood');
     detail.box(7.13*s,5.87,-9.53,.44,.49,.39,0x7b5640,'wood',.021);
     for(const h of [5.74,6.02])detail.box(7.13*s,h,-9.53,.47,.062,.415,0x624735,'metal');
   }
+  edge(wood,0,8.31,-9.53,18.38,0.34,0.41);
+  for(const z of [-16.48,-9.52]){
+    edge('concreteWall',0,3.91,z,22.08,0.16,0.46);
+    edge('wood',0,2.61,z,22.08,0.2,0.47);
+  }
   b('wood',0,2.84,-13,22,0.32,7);
-  low(0,-20.5,11,5,8.79,'plasterWhite');
+  low(0,-20.5,11,5,8.79,'plasterWhite',.36);
   edge(slate,0,8.9,-20.5,11.78,0.58,5.7);
   for(const x of [-5,0,5])arch(x,-9.53,3);
   arch(0,8.32);

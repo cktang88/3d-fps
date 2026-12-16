@@ -63,7 +63,7 @@ export function tasting(d,contacts) {
   for (const s of sides) {
     d.box(-4,1.01,18+s*.641,3.88,.072,.042,oak,'wood',.012);
     d.box(-4,.317,18+s*.639,3.979,.048,.082,brass,'metal');
-    d.box(-4+s*1.968,.317,18,.043,.048,1.278,brass,'metal');
+    d.box(-4+s*1.968,.317,18,.043,.048,1.196,brass,'metal');
     for(let i=0;i<4;i++)d.box(-5.85+i*1.23,.67,18+s*.619,.074,.667,.063,0x50321c,'wood');
   }
 }
@@ -269,9 +269,9 @@ export function cellar(d) {
     }
   }
   for(const s of sides){
-    const x=s*7.81;
+    const x=s*7.8;
     for(const z of [-9.52,-16.48]) {
-      for(const [h,w] of [[.14,1.28],[.32,1.22],[2.24,1.23],[2.41,1.38]])
+      for(const [h,w] of [[.14,1.28],[.32,1.25],[2.24,1.23],[2.41,1.38]])
         d.box(x,h,z,w,.122,w-.13,0xa09170,'stone');
       for(const t of sides)
         d.box(x+t*.443,1.29,z,.16,1.81,1.065,0xc4b089,'stone');
@@ -281,7 +281,8 @@ export function cellar(d) {
     d.box(3*s,1.261,-17.891,4.6,2.395,.128,0x311809,'wood');
     for(let j=0;j<7;j++){
       const u=s*(1.064+j*.635);
-      for(const k of sides) d.box(u,.68,-17.59,.051,.807,.52,0x876042,'wood',0,0,0,k*.792);
+      // Recess the second diagonal where the two dividers cross.
+      for(const k of sides) d.box(u,.68,-17.59,.051,.807,k>0?.52:.49,0x876042,'wood',0,0,0,k*.792);
       if(j===2 || j===5)continue;
       for(const k of sides){
         const xx=u+.181*k;
@@ -331,8 +332,8 @@ export function flowerBox(d,x,y,z,rot) {
   d.box(...xyz(0,-.946,.293),1.28,.206,.27,0x98472b,'stone',0,rot);
   d.box(...xyz(0,-.85,.293),1.338,.064,.289,0xca6636,'stone',0,rot);
   for(const s of sides) {
-    d.box(...xyz(s*.511,-.983,.429),.057,.279,.052,iron,'metal',0,rot);
-    d.box(...xyz(s*.511,-1.118,.296),.057,.052,.312,iron,'metal',0,rot);
+    d.box(...xyz(s*.511,-.968,.429),.057,.248,.052,iron,'metal',0,rot);
+    d.box(...xyz(s*.511,-1.118,.299),.057,.052,.312,iron,'metal',0,rot);
   }
   const k=x*3+y+z*4;
   for(let i=0;i<8;i++) {
@@ -362,10 +363,11 @@ export function turret(d,x,z,h) {
       d.box(x+s*(2.616-w*.5),.52+i*.72,z+t*(2.606-a*.5),w,.315,a, i%3?0xc49260:0xe4bd7a,'stone');
     }
     d.rod([x+s*3,h,z+t*3],[x+s*.451,h+4.96,z+t*.451],.068,0x635339,'metal',6,.041);
-    for(const u of [-1.8,-.9,0,.9,1.8]) {
-      d.box(x+s*2.661,h-.58,z+u,.371,.284,.154,0xab773e,'wood',0,0,0,s*.35);
-      d.box(x+u,h-.58,z+t*2.661,.154,.284,.371,0xab773e,'wood',0,0,-t*.35);
-    }
+  }
+  // One set of brackets per face, independent of the corner stones.
+  for(const s of sides) for(const u of [-1.8,-.9,0,.9,1.8]) {
+    d.box(x+s*2.661,h-.58,z+u,.371,.284,.154,0xab773e,'wood',0,0,0,s*.35);
+    d.box(x+u,h-.58,z+s*2.661,.154,.284,.371,0xab773e,'wood',0,0,-s*.35);
   }
   d.box(x,h-.088,z,5.913,.114,5.913,0x694835,'wood');
   d.box(x,h+4.925,z,.962,.19,.962,0xb88846,'metal');
@@ -400,8 +402,8 @@ export function galleryFloor(d) {
     }
   }
   for(const s of sides){
-    d.box(10.82*s,3.009,-13,.28,.018,6.71,0x916138,'wood');
-    d.box(10.671*s,3.016,-13,.032,.013,6.71,brass,'metal');
+    d.box(10.82*s,3.009,-13,.28,.018,6.64,0x916138,'wood');
+    d.box(10.671*s,3.016,-13,.032,.013,6.64,brass,'metal');
   }
 }
 
