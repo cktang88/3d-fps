@@ -1,3 +1,4 @@
+import { plank } from './SaffronMarket.js';
 import * as THREE from 'three';
 
 const pi = Math.PI, half = pi/2, sides = [-1, 1];
@@ -26,21 +27,24 @@ function spray(d, x, y, z, count, spread, rise, phase) {
   d.add(g, foliage[Math.abs(Math.floor(phase*17))%foliage.length], 'leaf');
 }
 
-// Distinguish pears, oranges and ribbed tomatoes by their profiles,
-// with pressure dimples at the stem and slight variations within each tray.
-export function produce(level, d, x, y, z, fruit, index) {
-  const a = index*2.399+x+z;
-  const pear = fruit<0, tomato = fruit>0;
-  const sections=pear?12:tomato?9:10, rows=tomato?6:7;
-  const g = new THREE.SphereGeometry(1, sections, rows);
-  const p = g.attributes.position;
-  const tall = (pear?0.134:tomato?0.093:0.11)*(1+0.045*cos(a));
+// Lemons taper toward both poles. Flatten the orange stem cavity a little.
+export function produce(level,d,rind,x,y,z,fruit,index) {
+  const a=index*2.399+x+z, lemon=fruit<0;
+  // Keep the interior layer inexpensive. Exposed citrus along the crate
+  // edges needs a smooth contour when walking up to either face.
+  const exposed=index>=32 || (index<20 && (index<4 || index>=16 || index%4===0 || index%4===3));
+  const sections=exposed?12:8, rows=exposed?7:5;
+  const g=new THREE.SphereGeometry(1,sections,rows);
+  const {position:p,uv}=g.attributes;
+  const scale=1+.063*cos(a), tall=(lemon ? .118 : .104)*scale;
+  const tilt=.57*cos(a*3.7);
   for (let j=0;j<p.count;j++) {
-    const u=p.getX(j), v=p.getY(j), w=p.getZ(j);
-    const bulge = pear ? 0.91-0.36*v : tomato ? 1+0.055*cos(5*Math.atan2(u,w)+a) : 1;
-    const r = (0.107+0.003*sin(a))*bulge;
-    const h = (v-(tomato?0.18:0.057)*Math.max(v,0)**12)*tall;
-    p.setXYZ(j,x+u*r+(pear?0.019*sin(a)*v:0),y+h,z+w*r);
+    const u=p.getX(j),v=p.getY(j),w=p.getZ(j);
+    const bulge=lemon ? .93-.118*v*v : 1;
+    const r=.103*scale*bulge;
+    const h=(v+(lemon ? .027 : -.078)*v**11)*tall;
+    p.setXYZ(j,u*r,h,w*r);
+    uv.setXY(j,(index%3+.1+.8*uv.getX(j))/3,(fruit+1+.064+.87*uv.getY(j))/3);
   }
   g.computeVertexNormals();
   // SphereGeometry duplicates the UV seam. Rejoin its shading normals
@@ -58,17 +62,16 @@ export function produce(level, d, x, y, z, fruit, index) {
     normal.setXYZ(i+sections,a0.x,a0.y,a0.z);
   }
   // Keep the sphere's continuous longitude UVs across the shoulders.
-  level.mesh(pear?'olive':tomato?'terracotta':'orange',g);
-  if(index%2 || tomato) {
-    const tx = x+(pear?0.019*sin(a):0);
-    spray(d,tx,y+tall*(tomato?0.82:0.927),z,tomato?5:2,tomato?0.056:0.065,0.028,a);
+  level.mesh(rind,g.rotateZ(tilt).translate(x,y,z));
+  if(index>=20 && index%3!==2) {
+    spray(d,x-tall*sin(tilt)*.91,y+tall*cos(tilt)*.91,z,3,.201,.09,a);
   }
 }
 
 // Woody centre remains in shade beneath the leaves. The greener outer
 // whorl droops over the edge of the planter and carries the blossoms.
 export function shrub(level,d,x,z,h) {
-  const crown = new THREE.IcosahedronGeometry(1,1);
+  const crown = new THREE.IcosahedronGeometry(1,0);
   const p = crown.attributes.position;
   for(let j=0;j<p.count;j++) {
     const a=p.getX(j), b=p.getY(j), c=p.getZ(j);
@@ -90,7 +93,7 @@ export function fronds(d,x,z,h) {
     const y=0.94+j*(h-1.1)/segments, r=0.185-j*0.005;
     d.rod([x,y,z],[x,y+0.084,z],r,j%2?0x8a6040:0x795234,'wood',8,r+0.029);
   }
-  spray(d,x,h-0.07,z,23,1.07,0.93,x+z);
+  if(!d.level.saffronPalm) spray(d,x,h-0.07,z,23,1.07,0.93,x+z);
 }
 
 export function carvedArch(d,x,z,r,angle) {
@@ -142,14 +145,19 @@ export function counter(d,x,z,fruit) {
       d.rod([u,2.29,z+k*0.69],[u-j*0.53,2.855,z+k*0.69],0.052,0x8c5830,'wood',6);
       d.box(u,1.12,z+k*0.68,0.153,0.13,0.151,iron,'metal');
     }
-    for(let i=-6;i<=6;i++) d.box(x+i*0.25,0.58,face,0.229,0.65,0.043,i%2?0xa46539:0x895133,'wood');
+    for(let i=-6;i<=6;i++) plank(d.level,x+i*.25,.522,face,.243,.836,.043+.012*sin(i*8+x));
+    for(const y of [.134,.922]) plank(d.level,x,y,z+k*.815,3.39,.079,.045);
     d.box(x,0.975,face,3.42,0.057,0.095,brass,'metal');
   }
   if(fruit) {
     for(let j=-1;j<=1;j++) {
       for (const k of sides) {
-        d.box(x+j*1.06,1.19,z+k*0.617,0.99,0.135,0.062,0xb37540,'wood');
-        d.box(x+j*1.06+k*0.479,1.19,z,0.055,0.135,1.19,0xc38a53,'wood');
+        for(const y of [1.144,1.249]) {
+          const u=x+j*1.06;
+          plank(d.level,u,y,z+k*.617,1.009,.087,.062);
+          plank(d.level,u+k*.479,y,z,.055,.087,1.19);
+          for(const t of sides) d.bolt(u+t*.457,y,z+k*.647,.014,0x4b382c,0,0,k);
+        }
       }
     }
   }
@@ -276,41 +284,40 @@ export function bellTower(d) {
   }
 }
 
-// Bougainvillea hanging from a sun-facing rail. The shoots shorten at the
-// sides of each bunch. Folded bracts catch light on different planes from
-// the leaves, even where a cluster is silhouetted against the white stucco.
+// Each shoot bends out over its planter lip, then hangs down. Stems
+// fork from the rail into the dark centre of each flowering spray.
 export function vine(d,x,y,z,yaw,width,drop,seed) {
-  const points=[], colors=[], indices=[];
-  const c=new THREE.Color();
-  const leaf=(u,v,w,r,a,color)=>{
-    const i=points.length/3;
-    const dx=cos(a)*r, dy=sin(a)*r;
-    points.push(u,v,w, u+dx*0.45-dy*0.37,v+dy*0.45+dx*0.37,w+r*0.24,
-      u+dx,v+dy,w+r*0.42, u+dx*0.42+dy*0.4,v+dy*0.42-dx*0.4,w+r*0.1);
-    indices.push(i,i+1,i+2,i+2,i+3,i);
-    c.setHex(color);
-    for(const shade of [0.48,0.79,1,0.97]) colors.push(c.r*shade,c.g*shade,c.b*shade);
-  };
-  const stems=Math.round(width*5);
-  for(let k=0;k<stems;k++) {
-    const a=seed+k*2.4;
-    const root=width*((k+0.5)/stems-0.5);
-    const n=Math.ceil(drop*(5+3*cos(a)+1.5*sin(k*1.41)))+3;
-    for(let i=0;i<n;i++) {
-      const b=i*2.39+a, r=0.19-0.086*i/n;
-      const u=root+0.08*sin(b*0.43), v=0.08-0.085*i, w=0.043*sin(b);
-      for(const sign of sides) leaf(u,v,w,r,sign*1.29+b,foliage[(k+i*3)%5]);
-      if (cos(a+0.86*i)>-0.25) {
-        for(let j=0;j<3;j++) leaf(u,v,w+0.075,r*0.58,b+2.094*j,[0xa93052,0xf25479,0xff8196][(j+k)%3]);
-      }
-    }
+  const atlas=d.level.saffronFlowers;
+  if(!atlas) {
+    spray(d,x,y,z,11,width*.42,drop*.29,seed);
+    return;
   }
-  const g=new THREE.BufferGeometry();
-  g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
-  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-  g.setIndex(indices);
-  g.computeVertexNormals();
-  d.add(g.rotateY(yaw).translate(x,y,z),0xffffff,'leaf');
+  const mat=d.floweringVine ??= new THREE.MeshStandardMaterial({
+    name:'bougainvillea',map:atlas,side:THREE.DoubleSide,roughness:.85,alphaTest:.42,
+  });
+  const count=Math.ceil(width*3.45);
+  for(let j=0;j<count;j++) {
+    const phase=seed+j*2.4;
+    const start=width*((j+.5)/count-.5);
+    const cell=Math.abs(Math.floor(seed*17+j*7))%4;
+    const g=new THREE.PlaneGeometry(1,1,4,4);
+    const {position:p,uv}=g.attributes;
+    const reach=.31+drop*(.44+.48*cos(phase)**2);
+    const size=Math.min(.88,.49+.24*reach+.095*sin(1.72*phase));
+    for(let i=0;i<p.count;i++) {
+      const u=uv.getX(i),v=1-uv.getY(i),w=u-.5;
+      const lift=.16*sin(4.26*v)+v*.07;
+      const curl=.091*cos(phase)*cos(w*6+v*4);
+      p.setXYZ(i,start+size*w+.129*v*sin(phase),-.084+lift-reach*v, .025+.113*sin(v*2.4)+curl);
+      uv.setXY(i,(cell%2+.018+u*.964)/2,1-(Math.floor(cell/2)+.014+v*.972)/2);
+    }
+    g.computeVertexNormals();
+    g.rotateY(yaw).translate(x,y,z);
+    const root=[x+cos(yaw)*start-sin(yaw)*.153,y-.116,z-sin(yaw)*start-cos(yaw)*.153];
+    const branch=[p.getX(2),p.getY(2),p.getZ(2)];
+    d.rod(root,branch,.018,0x65492f,'wood',4,.012);
+    d.level.mesh(mat,g);
+  }
 }
 
 // Courses of hand-cut stone on the arch piers. Vary the block lengths

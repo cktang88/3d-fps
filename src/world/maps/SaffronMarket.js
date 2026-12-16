@@ -1,0 +1,314 @@
+import * as THREE from 'three';
+import { ageSign, signMaterial, signPanel } from './Signage.js';
+
+const sides = [-1,1];
+const { PI, sin, cos } = Math;
+
+// A longitudinal chart for sawn timber. Keep the grain parallel to the
+// longest edge on the posts as well as on the horizontal ceiling boards.
+export function plank(level,x,y,z,w,h,depth) {
+  const g = new THREE.BoxGeometry(w,h,depth);
+  const {position:p, uv, normal:n} = g.attributes;
+  const length = Math.max(w,h,depth);
+  for (let i=0; i<p.count; i++) {
+    const end = n.getX(i) ? w : n.getY(i) ? h : depth;
+    const along = length === end ? .22 : 1.38;
+    const u = n.getX(i) ? p.getZ(i) : p.getX(i);
+    const v = n.getY(i) ? p.getZ(i) : p.getY(i);
+    const flip = end !== length && (n.getY(i) ? depth : h) === length;
+    uv.setXY(i,(flip?v:u)/along + x*.37, (flip?u:v)/.74 + y*1.46 + z*.57);
+  }
+  level.mesh('wood',g.translate(x,y,z),{cast:false});
+}
+
+export function roofBeams(level,x) {
+  for (let j=-10; j<=10; j++) {
+    plank(level,x+j*.31,4.68+.007*sin(j*12),21,.304,.074,9.8);
+  }
+  for (let j=-4; j<=4; j++) {
+    const z = 21 + j*1.13+.06;
+    if (Math.abs(j)===2) continue;
+    plank(level,x,4.513,z,6.66,.294,.192);
+  }
+}
+
+// Tapered hollow bronze casting, lip and clapper. The forward edge
+// clears the stone course even when looking up from fountain height.
+export function belfry(d) {
+  const z = -8.74;
+  d.box(0,13.93,z,3.77,.36,.41,0x865434,'wood');
+  for (const s of sides) {
+    d.box(s*1.774,13.937,-9.7,.313,.337,4.21,0x67482e,'wood');
+    d.box(s*1.48,13.73,z,.16,.53,.59,0x765233,'metal');
+    d.box(0,14.07,-9.7+s*1.11,4.2,.21,.23,0x67482e,'wood');
+  }
+  const profile = [[.86,12.74],[.98,12.76],[.96,12.83],[.87,12.9],
+    [.75,13.1],[.61,13.56],[.53,13.63],[.24,13.71],[.17,13.82]];
+  const turn = (shape,c) => d.add(new THREE.LatheGeometry(shape.map(([r,y])=>new THREE.Vector2(r,y)),20)
+    .translate(0,0,z),c,'metal');
+  turn(profile,0x98794a);
+  d.add(new THREE.CircleGeometry(.62,16).rotateX(PI/2).translate(0,13.55,z),0x483022,'metal');
+  turn([[.57,13.55],[.68,13.1],[.86,12.74]],0x392d22);
+  for (const [r,y] of [[.969,12.8],[.865,12.93],[.645,13.52]]) {
+    turn([[r,y-.031],[r+.019,y],[r-.01,y+.037]],0xd9ab63);
+  }
+  d.rod([0,12.59,z],[0,13.84,z],.074,0x764526);
+  d.add(new THREE.SphereGeometry(.165,8,6).translate(0,12.61,z),0xb98a5b,'metal');
+}
+
+export function campanileDoor(level,d) {
+  // Front face of the original door blank is at -7.095.
+  for (const side of sides) {
+    const x=side*.412;
+    for (let i=-2;i<=2;i++) plank(level,x+i*.156,1.292,-7.077,.151,2.49,.092);
+    for (const y of [.14,1.27,2.44]) {
+      plank(level,x,y,-7.019,.81,.149,.058);
+      for(const t of sides) d.bolt(x+t*.32,y,-6.995,.036,0xb88739);
+    }
+    for(const t of sides) plank(level,x+t*.346,1.293,-7.011,.083,2.52,.054);
+    const boss=(r,thick,y,c) => d.add(new THREE.TorusGeometry(r,thick,4,16)
+      .translate(x,y,-6.982),c,'metal');
+    boss(.241,.024,1.847,0x593622);
+    boss(.079,.021,1.847,0xb27839);
+    for(let i=0;i<12;i++) {
+      const a=i*PI/6;
+      d.box(x+.151*sin(a),1.847+.151*cos(a),-7.006,.041,.147,.062,0xac6d35,'wood',0,0,0,-a);
+    }
+    d.bolt(x,1.847,-7.012,.058,0xd19b52);
+    d.bolt(x,1.27,-6.997,.074,0x66472e);
+    boss(.096,.023,1.161,0xb4894b);
+    for(let i=0;i<5;i++) d.box(side*.959,.272+i*.497,-7.058,.234,.479,.216,
+      i%2 ? 0xefcca4 : 0xe0b686,'stone');
+  }
+  d.box(0,.049,-7.052,2.18,.095,.349,0xc4a281,'stone');
+  d.box(0,2.666,-7.076,2.198,.325,.304,0xe4b885,'stone');
+  d.box(0,2.882,-7.062,2.35,.113,.387,0xfad7a6,'stone');
+}
+
+// One bowed midrib, two folded half blades. The atlas leaf runs from
+// stem (u=0) to tip (u=1), which also controls wind travel.
+export function palmCrown(level,mat,x,y,z,wide) {
+  const n=22, steps=9;
+  for(let i=0;i<n;i++) {
+    const a=i*2.4+x+z, t=i/n;
+    const len=(2.58-1.78*t*t)*(wide?1.14:.96)*(1+.075*sin(a));
+    const lift=.13+2.62*t+.29*sin(5*a);
+    const g=new THREE.PlaneGeometry(1,1,steps,2);
+    const {position,uv}=g.attributes;
+    for(let j=0;j<position.count;j++) {
+      const u=uv.getX(j), v=2*uv.getY(j)-1;
+      const width=.36*(1-.22*t);
+      const curl=.17+.077*cos(a+u*3);
+      const h=lift*u+(1.35-2.21*u)*u - Math.abs(v)*curl + v*.087*cos(3*a+2*u);
+      position.setXYZ(j,u*len,h,-v*width+.118*u*u*sin(a));
+    }
+    g.computeVertexNormals();
+    level.mesh(mat,g.rotateY(a).translate(x,y,z));
+  }
+}
+
+// Reuse one small card sheet for every counter. The stake goes through the
+// upper rail of the wooden tray, behind the face of each ticket.
+export function priceCards(level,d) {
+  const canvas=document.createElement('canvas');
+  canvas.width=576;
+  canvas.height=116;
+  const c=canvas.getContext('2d');
+  for(let i=0;i<3;i++) {
+    c.save();
+    c.translate(i*192,0);
+    c.fillStyle=['#f4d895','#ffeecc','#ffdeaa'][i];
+    c.fillRect(0,0,192,116);
+    c.fillStyle='#4b2b23';
+    c.font='bold italic 41px Georgia,serif';
+    c.textAlign='center';
+    c.fillText(['Limoni','Arance','Tarocchi'][i],96,49,174);
+    c.font='italic 36px Georgia,serif';
+    c.fillText(['2,80','2,30','3,10'][i]+' / kg',96,94);
+    c.restore();
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=4;
+  const card=new THREE.MeshStandardMaterial({name:'prices',map,roughness:.9});
+  return (x,z,f,j) => {
+    const y=1.53+.041*sin(x), angle=.094*cos(x*3);
+    const u=x-.171*cos(x*z), w=z+f*.633;
+    d.box(u,(y+1.144)/2,w,.047,y-1.144,.024,0x88643b,'wood');
+    const g=new THREE.BoxGeometry(.353,.217,.009);
+    const uv=g.attributes.uv;
+    for(let k=0;k<uv.count;k++) uv.setX(k,(j+1+.02+uv.getX(k)*.96)/3);
+    level.mesh(card,g.rotateZ(angle).rotateY(f<0?PI:0).translate(u,y,w+.016*f),{cast:false});
+  };
+}
+
+// Pack three varieties and three shades of ripeness in a single rind texture.
+// Darken the underside that rests against the other fruit in the crate.
+export function citrus() {
+  const texels=new Uint8Array(384*384*4);
+  const palette=[
+    [0xffd416,0xf5db1e,0xffe238],
+    [0xff9211,0xffa624,0xff7912],
+    [0xff6413,0xff7e13,0xe94911],
+  ];
+  let seed=119997;
+  for(let y=0;y<384;y++) for(let x=0;x<384;x++) {
+    const color=palette[Math.floor(y/128)][Math.floor(x/128)];
+    seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+    const rand=(seed>>>24)/255;
+    const mottling=sin(x*.078+cos(y*.16))*cos(y*.13)*.073;
+    const light=.68+.32*Math.min(1,y%128/79)+mottling+.066*(rand-.5)-(rand>.987 ? .117 : 0);
+    const i=4*(y*384+x);
+    for(let k=0;k<3;k++) texels[i+k]=Math.min(255,(color>>>(16-k*8)&255)*light);
+    texels[i+3]=255;
+  }
+  const map=new THREE.DataTexture(texels,384,384);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.generateMipmaps=true;
+  map.minFilter=THREE.LinearMipmapLinearFilter;
+  map.magFilter=THREE.LinearFilter;
+  map.needsUpdate=true;
+  return new THREE.MeshStandardMaterial({map,name:'citrus',roughness:.39});
+}
+
+// Barrel tiles project beyond the old flat coping. A broken terracotta
+// silhouette catches the last strip of sunlight above the balconies.
+export function eaves(d,x,y,z,width,yaw) {
+  const span=width-.134;
+  const count=Math.ceil(span/.269);
+  const radius=span/count*.523;
+  // The lower return buries both edges of each tile, even from below.
+  const course=new THREE.BoxGeometry(span,.106,.694);
+  d.add(course.translate(0,.077,.032).rotateY(yaw).translate(x,y,z),0x884632,'stone');
+  for(let i=0;i<count;i++) {
+    const u=span*((i+.5)/count-.5);
+    const g=new THREE.CylinderGeometry(radius,radius,.711,4,1,true,0,PI);
+    g.rotateZ(PI/2).rotateY(-PI/2).rotateX(.076).translate(u,.088+.008*cos(u*13),.058);
+    d.add(g.rotateY(yaw).translate(x,y,z),[0xbf693e,0xb2542a,0xca7853,0x9d432a][i%4],'stone');
+  }
+}
+
+// Rain follows the overhangs and gathers behind the projecting capitals.
+// Stay within the solid faces so no decal spans a doorway.
+export function runoff(level) {
+  const v=(x,y,z)=>new THREE.Vector3(x,y,z);
+  for(const side of sides) {
+    const x=side*.86;
+    level.decalA('leak2',v(x,6.28,-7.2),v(0,0,1),.82,2.32,0,{flip:side===1});
+    level.decalA('leak1',v(side*1.83,9.01,-7.2),v(0,0,1),.86,2.69);
+    level.decalA('crack',v(side*1.616,2.4,-7.2),v(0,0,1),1.08,.713,side*.79);
+    for(const u of [4.3,11.3]) for(const t of sides) {
+      const f=u>10?-side:side;
+      for(const [w,z] of [[.275,2.23],[.28,3.78]]) {
+        const h=1.06+1.069*cos(u*3+z+t)**2;
+        level.decalA(w<.28?'leak1':'leak3',v(side*u+w*f,4.69-h/2,21+t*z),v(f,0,0),
+          w<.28?.586:2.39,h,0,{flip:t===1});
+      }
+    }
+  }
+}
+
+// Two small painted tiles on the short screen walls guide players out
+// of their starting alleys. Both turns lead through the open side.
+export function lanePlaques(level,d) {
+  const canvas=document.createElement('canvas');
+  canvas.width=512;
+  canvas.height=384;
+  const c=canvas.getContext('2d');
+  for(const side of sides) {
+    const ink=side<0?'#283e6c':'#fef2c8',field=side<0?'#ffedbd':'#24555d';
+    c.save();
+    c.translate(0,side<0?0:192);
+    c.fillStyle='#664c37'; c.fillRect(0,0,512,192);
+    c.fillStyle=ink; c.fillRect(6,6,500,180);
+    c.fillStyle=field; c.fillRect(12,12,488,168);
+    c.strokeStyle='#c89340'; c.lineWidth=3; c.strokeRect(19,19,474,154);
+    c.fillStyle=ink; c.font='bold 72px Georgia,serif'; c.textAlign='center';
+    c.fillText(side<0?'MERCATO':'CISTERNA',215,136,324);
+    c.beginPath();
+    for(const [x,y] of [[393,104],[438,104],[438,89],[468,113],[438,137],[438,122],[393,122]]) c.lineTo(x,y);
+    c.fill();
+    for(const s of sides) {
+      c.fillStyle='#547838';
+      c.beginPath(); c.ellipse(245+s*38,41,22,9,s*.4,0,PI*2); c.fill();
+      c.fillStyle=side<0?'#edaa25':'#91cfce';
+      c.beginPath(); c.ellipse(245+s*17,52,14,19,-s*.4,0,PI*2); c.fill();
+      c.fillStyle='#fff3c9'; c.beginPath(); c.arc(242+s*17,47,4,0,PI*2); c.fill();
+    }
+    ageSign(c,0,0,512,192,733+side);
+    c.restore();
+  }
+  const mat=signMaterial(canvas,'laneTile',.17,.52);
+  for(const s of sides) {
+    const x=s*40.04,z=-s*3.32,y=1.685;
+    const yaw=s===1?PI:0;
+    d.box(x,y,z+s*.044,2.165,.828,.077,0x965d33,'stone',0,yaw);
+    const g=signPanel(2.1,.788);
+    const uv=g.attributes.uv;
+    for(let i=0;i<uv.count;i++) uv.setY(i,(uv.getY(i)*.98+.01+(s<0?1:0))/2);
+    level.mesh(mat,g.rotateY(yaw).translate(x,y,z),{cast:false});
+    for(const h of sides) for(const k of sides) d.bolt(x+k*.957,y+h*.314,z-s*.008,.029,0x705342,0,0,-s);
+  }
+}
+
+// Short, chipped courses emerge where the foot of the render has worn
+// away. Each patch has a ragged upper edge and tapers into the wall.
+export function exposedStone(d,x,z,yaw,span,floor,seed) {
+  const shades=[0x96765a,0x996548,0xc49c74,0xac8259,0xad8868];
+  const count=Math.round(span/.38);
+  for(let k=0;k<count;k++) {
+    const rows=Math.round(1.62+1.44*cos(1.17*k+seed));
+    for(let j=0;j<rows;j++) {
+      const a=k*2.4+j*1.4+seed;
+      const w=span/count*.493,h=.097;
+      const pts=[],index=[];
+      // A sloped lip with broken corners casts a narrow mineral edge.
+      for(const r of [1,.84]) {
+        for(const [u,v] of [[-1,-.61],[-.68,-1],[.73,-1],[1,-.48],[1,.53],[.69,1],[-.64,1],[-1,.65]]) {
+          const top=j===rows-1 && v>0 ? .55+.46*sin(a+u*.41) : 1;
+          pts.push(w*u*r,h*v*r*top,r===1?-.013:.023+.013*cos(a+u));
+        }
+      }
+      for(let i=0;i<8;i++) {
+        const v=(i+1)%8;
+        index.push(i,v,v+8,v+8,i+8,i);
+        if(i>0 && i<7) index.push(8,i+8,v+8);
+      }
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+      g.setIndex(index);
+      g.computeVertexNormals();
+      const u=(k+.5-count*.5)*span/count+(j%2 ? .105 : 0);
+      d.add(g.translate(u,floor+.103+j*.195,0).rotateY(yaw).translate(x,0,z),shades[(k+3*j)%5],'stone');
+    }
+  }
+}
+
+// A scroll under the lamp arm and a little cast-iron escutcheon hold
+// the fitting to the plaster. The hooks leave the aisle below them open.
+export function sconce(d,wall,z,side) {
+  const iron=0x493327;
+  d.box(wall+side*.018,3.289,z,.063,.625,.161,iron,'metal');
+  for(const y of [3.056,3.525]) d.bolt(wall+.047*side,y,z,.037,0xad7843,side,0,0);
+  for(const [x,y,r] of [[.166,3.398,.106],[.369,3.433,.059],[.57,3.435,.055]]) {
+    d.add(new THREE.TorusGeometry(r,.015,4,12).translate(wall+x*side,y,z),iron,'metal');
+  }
+  d.rod([wall+side*.587,3.212,z],[wall+side*.587,3.539,z],.033,iron,'metal',6);
+}
+
+// Only the edges below the two flowering walls collect fallen bracts.
+// The centre of the cobbled lane stays clear.
+export function petals(d,side) {
+  for (let j=0;j<43;j++) {
+    const t=j*2.4+side;
+    const u=39.85+1.69*cos(t),v=3.335+.956*sin(t*8.16)**4;
+    const r=.016+.024*sin(t*1.39)**2;
+    const g=new THREE.CircleGeometry(r,5);
+    const p=g.attributes.position;
+    p.setZ(2,.011);
+    p.setZ(3,.004);
+    g.computeVertexNormals();
+    g.scale(1,.617,1).rotateZ(t).rotateX(-PI/2).translate(u*side,.009+j*.00007,-v*side);
+    d.add(g,[0xa53258,0xc05178,0xcb5972,0x91603a][j%4],'leaf');
+  }
+}

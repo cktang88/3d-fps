@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { plank, priceCards, citrus, exposedStone, lanePlaques, eaves, runoff, roofBeams,
+  belfry, campanileDoor, palmCrown, petals, sconce } from './SaffronMarket.js';
 import { ageSign, signPanel } from './Signage.js';
 import { Materials } from '../Materials.js';
 import { DetailLayer } from '../DetailLayer.js';
@@ -158,7 +160,7 @@ function textiles(level) {
       : kind === 'rug' ? [n * 256, 0, 256, 512] : [n * 256, 512, 256, 256];
     const cols = kind === 'rug' ? 9 : kind === 'shade' ? h<0.36 ? 36 : 9 : 1;
     const onLine = kind==='rug' && rugLines.includes(z);
-    const rows = kind==='shade' ? (h>0.36 ? 6 : 2) : onLine ? 5 : 1;
+    const rows = kind==='shade' ? (h>0.36 ? 6 : 2) : onLine ? 5 : kind==='rug' ? 3 : 1;
     const g = kind==='board' ? signPanel(w,h) : new THREE.PlaneGeometry(w,h,cols,rows);
     const { uv, position } = g.attributes;
     for (let i = 0; i < uv.count; i++) {
@@ -169,10 +171,10 @@ function textiles(level) {
         else {
           // Scalloped edge on the narrow overhang, attached along its full top.
           position.setZ(i,0.022*Math.sin(a*PI*18)*(1-b));
-          position.setY(i,position.getY(i)-0.061*(1-b)*Math.abs(Math.sin(9*a*PI)));
+          position.setY(i,position.getY(i)-0.103*(1-b)*Math.abs(Math.sin(9*a*PI)));
         }
       } else if(kind === 'rug') {
-        position.setZ(i,0.012+0.021*(1-b)*Math.cos(a*PI*6+0.26*b+n));
+        position.setZ(i,0.018+0.037*(1-b)*Math.cos(a*PI*6+0.96*b+n+x));
         position.setY(i,position.getY(i)+0.013*(1-b)*Math.sin(a*PI*6+n));
         if (onLine) {
           const t=Math.abs(x+position.getX(i))/13.7;
@@ -184,6 +186,31 @@ function textiles(level) {
     g.computeVertexNormals();
     g.rotateX(pitch).rotateY(yaw).translate(x, y, z);
     level.mesh(cloth, g);
+    // Split warp ends hang from the actual folded bottom edge. Keep them
+    // out of the free-swinging cables and align both sides of each rack.
+    if(kind==='rug' && !onLine) {
+      const points=[],coords=[],idx=[];
+      for(let j=0;j<27;j++) {
+        const k=(cols+1)*rows+Math.floor(j/3);
+        const t=(j%3+.5)/3;
+        const u=position.getX(k)*(1-t)+position.getX(k+1)*t;
+        const v=position.getY(k)*(1-t)+position.getY(k+1)*t;
+        const r=position.getZ(k)*(1-t)+position.getZ(k+1)*t;
+        const drift=.017*Math.cos(2.93*j+x),len=.117+.031*Math.sin(j*2.1+x);
+        for(const [offset,down] of [[-.011,0],[.011,0],[drift-.007,1],[drift+.007,1]]) {
+          points.push(u+Math.cos(yaw)*offset,v-down*len,r-Math.sin(yaw)*offset);
+          coords.push(.013,.064);
+        }
+        const i=4*j;
+        idx.push(i,i+2,i+1,i+1,i+2,i+3);
+      }
+      const fringe=new THREE.BufferGeometry();
+      fringe.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+      fringe.setAttribute('uv',new THREE.Float32BufferAttribute(coords,2));
+      fringe.setIndex(idx);
+      fringe.computeVertexNormals();
+      level.mesh(cloth,fringe,{cast:false});
+    }
     if (kind==='shade' && h<.36) {
       // Take the attachment directly from the scalloped edge on either face.
       for (let j=2;j<cols;j+=2) {
@@ -246,9 +273,30 @@ export function build(level) {
       m.roughness=0.71;
     }
   }
-  windMaterial(level,level.mats.get('olive'),'palmFronds',`
-    // Other users of this finish are fruit and low shrubs. Frond UVs run
-    // from the midrib base to the tapered tip, including both reverse faces.
+  if (level.saffronTimber) {
+    const timber=level.mats.get('wood');
+    timber.map=level.saffronTimber;
+    timber.color.setHex(0xf3e3d2);
+    timber.normalMap=level.saffronTimberNormal ?? null;
+    timber.roughnessMap=level.saffronTimberRoughness ?? null;
+    timber.normalScale.set(.88,.88);
+  }
+  if (level.saffronPlaster) {
+    for (const [key,tint] of [['ochre',0xd99c5e],['rose',0xd76d52]]) {
+      const m=level.mats.get(key);
+      m.map=level.saffronPlaster;
+      m.color.setHex(tint);
+      m.normalMap=level.saffronPlasterNormal ?? null;
+      m.roughnessMap=level.saffronPlasterRoughness ?? null;
+      m.normalScale.set(1,1);
+    }
+  }
+  const palm=level.saffronPalm ? new THREE.MeshStandardMaterial({
+    name:'datePalm',map:level.saffronPalm,alphaTest:.42,side:THREE.DoubleSide,roughness:.86,
+    emissive:0x354328,emissiveMap:level.saffronPalm,emissiveIntensity:1.4,
+  }) : level.mats.get('olive');
+  windMaterial(level,palm,'palmFronds',`
+    // Bend the cutout along its midrib, keeping the stem pinned.
     if (position.y > 1.95) {
       float flex = uv.x*uv.x;
       float gust = sin(2.55*breezeTime - dot(position.xz,vec2(.92,.41)));
@@ -281,7 +329,7 @@ export function build(level) {
     part('woodDark', 0, 0, 0.19, 0.06, 1.89, 0.05);
     for (let j = -3; j <= 3; j++) part(paint, 0, j * 0.24, 0.196, 1.15, 0.07, 0.05);
     part('limestone', 0, 1.06, 0.15, 1.67, 0.13, 0.33, true);
-    part('terracotta', 0, -1.02, 0.13, 1.62, 0.14, 0.35, true);
+    part(Math.abs(x)===35.8?'limestone':'terracotta', 0, -1.02, 0.13, 1.62, 0.14, 0.35, true);
     // Break up the identical shutters with angled slats, a weathered
     // keeper and a cast iron balcony box anchored to the lower rail.
     const side=(n%2===0)?1:-1;
@@ -325,6 +373,10 @@ export function build(level) {
     }
     deco('limestone', x, base + h - 0.31, z, w + 0.24, 0.3, d + 0.24);
     box('terracotta', x, base + h, z, w + 0.6, 0.19, d + 0.6, detail);
+    if(Math.abs(x)===19 || Math.abs(x)===35) {
+      eaves(ornaments,x,base+h,z+front*d/2,w,front===1?0:PI);
+      eaves(ornaments,x+side*w/2,base+h,z,d,side*PI/2);
+    }
     const nx = Math.floor(w / 3), nz = Math.floor(d / 3.5);
     for (let i = 0; i < nx; i++) {
       window(x + w * ((i + 0.5) / nx - 0.5), base + h - 2.12, z + front * d / 2, front > 0 ? 0 : PI, (n + i) % 3 === 0 && h + base > 7, n + i);
@@ -332,7 +384,7 @@ export function build(level) {
     for (let i = 0; i < nz; i++) {
       window(x + side * w / 2, base + h - 2.12, z + d * ((i + 0.5) / nz - 0.5), side * PI / 2, i === 1 && h + base > 7, n + i + 2);
     }
-    if (h > 7) {
+    if (h > 7 && x!==0) {
       const cx = x + 0.23 * w, cz = z + 0.15 * d;
       deco('plasterWhite', cx, base + h + 0.7, cz, 0.8, 1.4, 0.86);
       deco('terracotta', cx, base + h + 1.42, cz, 1, 0.14, 1.06);
@@ -388,58 +440,7 @@ export function build(level) {
     fronds(ornaments,x,z,h);
     cyl('woodDark', v(x, 0.8, z), v(x, h, z), 0.18, 9, { r2: 0.12 });
     box('woodDark', x, (0.83 + h) / 2, z, 0.26, h - 0.83, 0.26, { nav: false, map: false });
-    // Each frond has a rib and paired tapered leaflets. Their decreasing pitch
-    // and splayed tips break up the silhouette when seen against the sky.
-    for (let i = 0; i < 14; i++) {
-      const a = 2.4 * i + x + z, lift = 0.23 + 1.24 * i / 13;
-      // The western souk palm has a tighter, wind-combed crown. Keep the
-      // movement proxy and the tall perimeter palms unchanged.
-      const taper = z>22 && x<0 ? 0.8+0.15*Math.cos(a) : 1;
-      const len = (2.48 - 0.059 * i) * (wide ? 1.16 : 0.93) * taper;
-      const rib = t => v(t * len, (lift + 1.83) * t - 2.57 * t * t, 0);
-      const pts = [], faces = [];
-      // Each long frond carries 17 pairs of shorter blades. They share
-      // their roots along the midrib, but curl and droop independently.
-      // Separate the reverse face so opposite shading normals never cancel.
-      for(const sign of sides) {
-        const strips=[];
-        let first=pts.length/3;
-        for(let j=0;j<10;j++) {
-          const t=j/10, width=0.36*Math.sin(0.32+2.83*t);
-          const split=j>0 && j<8;
-          for(let k=0;k<=(split?1:0);k++) {
-            const start=t+0.05*k;
-            const phase=Math.sin(j*7.38+i*1.45+sign*1.37+x*0.29);
-            const curl=k ? width*(0.77+0.19*phase) : width;
-            const forward=k ? 0.206+0.042*phase : 0.18;
-            const root=rib(start);
-            const tip=rib(t+forward).add(v(0,-curl*(k ? 0.97+0.32*phase : 0.58),sign*curl));
-            const ridge=root.clone().lerp(tip,0.54);
-            ridge.y+=curl*(0.133+0.068*phase);
-            for(const p of [root,ridge,tip]) pts.push(p.x,p.y,p.z);
-            const b=pts.length/3-3;
-            strips.push(b,b+3,b+1,b+1,b+3,b+2);
-          }
-        }
-        const end=rib(1.005);
-        pts.push(end.x,end.y,end.z);
-        const stride=pts.length/3-first;
-        for(let j=first*3;j<(first+stride)*3;j++) pts.push(pts[j]);
-        for(let j=0;j<strips.length;j+=3) {
-          const a=strips[j],b=strips[j+1],c=strips[j+2];
-          faces.push(a,b,c,c+stride,b+stride,a+stride);
-        }
-      }
-      const leaf = new THREE.BufferGeometry();
-      leaf.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      const uv = new THREE.Float32BufferAttribute(new Float32Array(2*pts.length/3),2);
-      for (let j=0; j<uv.count; j++) uv.setXY(j,pts[3*j]/len,pts[3*j+2]);
-      leaf.setAttribute('uv',uv);
-      leaf.setIndex(faces);
-      leaf.computeVertexNormals();
-      leaf.rotateY(a).translate(x, h, z);
-      level.mesh('olive', leaf);
-    }
+    if(level.saffronPalm) palmCrown(level,palm,x,h,z,wide);
     for (let i = 0; i < 6; i++) ball('wood', x + 0.14 * Math.cos(i), h - 0.13, z + 0.14 * Math.sin(i), 0.13, 0.18, 0.12, 0);
     for (let i = 0; i < (wide ? 7 : 3); i++) {
       const u = x - w / 2 + 0.24 + i * 0.5, size = 0.16 + 0.24 * Math.abs(Math.cos(i * 2.51 + x));
@@ -457,13 +458,14 @@ export function build(level) {
     }
   }
 
+  const ticket=priceCards(level,ornaments), rind=citrus();
   function stall(x, z, n, fruit = false, face = 1) {
     const w = 3.45;
     counter(ornaments,x,z,fruit);
     box('woodDark', x, 0.5, z, w, 1, 1.54, { uv: 1.3 });
     level.blob(x, z, 4.45, 2.56);
     for (const s of sides) for (const f of sides) {
-      deco('wood', x + 1.64 * s, 1.48, z + 0.68 * f, 0.11, 2.96, 0.11);
+      plank(level, x + 1.64 * s, 1.48, z + 0.68 * f, 0.11, 2.96, 0.11);
     }
     for (const s of sides) {
       deco('wood', x, 2.87, z + 0.68 * s, 3.74, 0.14, 0.14);
@@ -475,12 +477,17 @@ export function build(level) {
       for (let j = -1; j <= 1; j++) {
         const fx = x + j * 1.06;
         deco('wood', fx, 1.072, z, 1.02, 0.166, 1.32);
-        for (let k = 0; k < 22; k++) {
-          const dx = k < 20 ? (k % 4 - 1.5) * 0.22 : (k === 20 ? -0.21 : 0.2);
-          const dz = k < 20 ? (Math.floor(k / 4) - 2) * 0.23 : 0;
-          const lift = j<0 ? 0.12 : j>0 ? 0.084 : 0.104;
-          produce(level, ornaments, fx+dx+0.005*Math.cos(k), 1.148+lift+(k<20?0:0.145),
-            z+dz+(k<20?0.006*Math.sin(k*11):0.114),j,k);
+        ticket(fx,z,face,j);
+        // Seat the upper layer in the gaps. Leave a few low places where
+        // customers have taken fruit from the front of the crate.
+        for (let k=0;k<34;k++) {
+          const raised=k>=20, cap=k>=32;
+          if(raised && k<32 && Math.sin(k*1.7+fx)<-.66) continue;
+          const dx=cap ? (k-32.5)*.22 : raised ? ((k-20)%3-1)*.221 : (k%4-1.5)*.22;
+          const dz=cap ? 0 : raised ? (Math.floor((k-20)/3)-1.5)*.225 : (Math.floor(k/4)-2)*.222;
+          produce(level,ornaments,rind,fx+dx+.013*Math.cos(k*2+fx),
+            1.249+(cap ? .256 : raised ? .132 : 0)+.009*Math.sin(k*3.3+fx),
+            z+dz+.013*Math.sin(k*11+fx),j,k);
         }
       }
       fabric('board', 2, x, 0.62, z + 0.821 * face, 1.72, 0.43, face < 0 ? PI : 0);
@@ -520,6 +527,40 @@ export function build(level) {
     }
     plinth('plasterWhite', 30.5 * s, 0, 1.3, 14.2, 3.65);
     fabric('board', 0, 31.18 * s, 2.25, 0, 3.25, 0.82, s * PI / 2);
+    // Dress the outward face of each shop, leaving the opening to the
+    // square on the right. The lamp is above standing head height.
+    const signYaw=s===1?PI:0, houseYaw=s*PI/2;
+    eaves(ornaments,s*39.82,2.579,-s*3.25,4.1,signYaw);
+    exposedStone(ornaments,s*39.82,-s*3.254,signYaw,3.96,.207,s*1.53);
+    level.decalA('crack',v(s*38.41,1.253,-s*3.25),v(0,0,-s),1.124,.863,.89*s);
+    for(const [u,drop] of [[41.447,1.36],[40.51,.42],[39.63,.51],[38.83,1.09]]) {
+      vine(ornaments,s*u,2.91,-s*3.49,signYaw,1.13,drop,u*s);
+    }
+    const wall=s*35.8;
+    exposedStone(ornaments,wall+s*.005,-s*7.449,houseYaw,2.67,.766,s*2.41);
+    level.decalA('leak2',v(wall,1.23,-s*7.64),v(s,0,0),1.69,.498);
+    for(const dz of [3.32,7.64]) window(wall,2.53,-s*dz,houseYaw,false,s>0?0:1);
+    const pipe=wall+.117*s,pz=-s*6.211;
+    ornaments.rod([pipe,.38,pz],[pipe,7.1,pz],.064,0x976041,'metal',10);
+    ornaments.pipe([[pipe,7.082,pz],[pipe,7.21,pz],[wall,7.36,pz]],.064,0x976041,'metal',10,5);
+    ornaments.pipe([[pipe,.398,pz],[pipe,.297,pz],[pipe+.086*s,.208,pz],[pipe+.193*s,.181,pz]],
+      .064,0x976041,'metal',10,7);
+    ornaments.rod([pipe+.177*s,.185,pz],[pipe+.201*s,.179,pz],.074,0xc48b5c,'metal',10);
+    ornaments.rod([pipe+.199*s,.179,pz],[pipe+.207*s,.177,pz],.055,0x2f2519,'metal',10);
+    level.blob(pipe+.197*s,pz,.76,.48);
+    for(const y of [.57,1.413,3.16,5.85,7]) {
+      ornaments.rod([pipe,y,pz],[pipe,y+.058,pz],.081,0xc58b53,'metal',9);
+      ornaments.box(pipe-s*.075,y+.029,pz,.113,.056,.177,0x765842,'metal');
+    }
+    const hookZ=-s*5.33;
+    sconce(ornaments,wall,hookZ,s);
+    petals(ornaments,s);
+    plank(level,wall+s*.316,3.533,hookZ,.72,.087,.089);
+    ornaments.rod([wall,3.021,hookZ],[wall+s*.416,3.523,hookZ],.033,0x40342e,'metal',5);
+    lantern(wall+s*.587,3.216,hookZ,.326);
+    ornaments.box(wall+s*.197,4.265,-s*5.85,.389,.276,1.924,0x99482b,'stone');
+    ornaments.box(wall+s*.197,4.419,-s*5.85,.424,.063,1.976,0xc9653a,'stone');
+    vine(ornaments,wall+s*.407,4.527,-s*5.85,houseYaw,1.836,2.31,s*1.21);
     // A wide cross passage cuts through the southern housing blocks.
     house(s * 19, -12, 11, 11, s > 0 ? 9 : 11.3, s + 1, 1, -s);
     house(s * 19, 12, 11, 10, 5.4, s + 3, -1, -s, 4.8);
@@ -595,9 +636,11 @@ export function build(level) {
   }
   deco('woodDark', 0, 14.38, -9.7, 4.55, 0.46, 4.55);
   deco('limestone', 0, 14.75, -9.7, 5.1, 0.31, 5.1);
-  cyl('metalDark', v(0, 11.96, -9.7), v(0, 13.54, -9.7), 1.17, 14, { r2: 0.52 });
-  cyl('metalDark', v(0, 13.54, -9.7), v(0, 14.24, -9.7), 0.16);
-  ball('metalDark', 0, 11.85, -9.7, 0.22, 0.29, 0.22);
+  deco('woodDark',0,1.29,-7.16,1.7,2.56,.13);
+  lanePlaques(level,ornaments);
+  runoff(level);
+  belfry(ornaments);
+  campanileDoor(level,ornaments);
   level.mesh('celadon', new THREE.SphereGeometry(2.24, 22, 10, 0, 2 * PI, 0, PI / 2)
     .scale(1, 1.32, 1).translate(0, 14.86, -9.7), { worldUV: 3 });
   cyl('orange', v(0, 17.8, -9.7), v(0, 19.14, -9.7), 0.11, 8, { r2: 0.03 });
@@ -656,12 +699,17 @@ export function build(level) {
       for (const f of sides) box('ochre', x, 2.4, 21 + f * 3.78, 0.56, 4.8, 2.44);
       deco('terracotta', x, 4.85, 21, 0.96, 0.23, 10.26);
     }
+    for (const f of sides) {
+      exposedStone(ornaments,s*4.583,21+f*2.231,s*PI/2,.492,.497,s*f);
+      exposedStone(ornaments,s*11.017,21+f*2.231,-s*PI/2,.492,.497,1.3+s*f);
+    }
+    roofBeams(level,s*7.8);
     level.rainShelter(box('woodDark', 7.8 * s, 4.77, 21, 6.98, 0.15, 9.85, above));
     lantern(7.8 * s, 3.99, 21, 0.72);
     level.interiorLight(7.8 * s, 3.07, 21, 0xffbd77, 24, 10);
     for (const f of sides) {
       stall(7.8 * s, 21 + f * 3.5, (f + s + 2) % 4, f === s, -f);
-      deco('woodDark', 7.8 * s, 4.52, 21 + f * 2.31, 7, 0.35, 0.28);
+      plank(level, 7.8 * s, 4.52, 21 + f * 2.31, 7, 0.35, 0.28);
     }
     for (let i = 0; i < 3; i++) {
       const x = s * (1.45 + i * 3);
