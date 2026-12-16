@@ -236,7 +236,11 @@ export class Level {
     const r = DECAL_ATLAS.rects[key];
     if (!r) return null;
     const S = DECAL_ATLAS.size, e = 1.5;
-    const u0 = (r[0] + e) / S, u1 = (r[0] + r[2] - e) / S, v1 = 1 - (r[1] + e) / S, v0 = 1 - (r[1] + r[3] - e) / S;
+    // The crack has transparent margins above and below. Leave half a texel at
+    // the 64px mip so bilinear filtering stays clear of scorch and tape.
+    const insetY = key === 'crack' ? S / (2 * 64) : e;
+    const u0 = (r[0] + e) / S, u1 = (r[0] + r[2] - e) / S;
+    const v1 = 1 - (r[1] + insetY) / S, v0 = 1 - (r[1] + r[3] - insetY) / S;
     const g = new THREE.PlaneGeometry(w, h);
     const uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) {
