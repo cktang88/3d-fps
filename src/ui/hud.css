@@ -124,7 +124,8 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #ammo .gr { display: inline-flex; gap: 4px; }
 .ic { display: inline-block; vertical-align: -2px; }
 .ic.frag { width: 11px; height: 14px; background: var(--fg); clip-path: polygon(30% 0, 70% 0, 70% 18%, 92% 30%, 100% 60%, 85% 92%, 50% 100%, 15% 92%, 0 60%, 8% 30%, 30% 18%); }
-.ic.frag.spent { opacity: 0.2; }
+.ic.smoke { background: #97d7e1; width: 10px; height: 14px; margin-left: 3px; clip-path: polygon(25% 0,75% 0,75% 21%,100% 21%,100% 92%,90% 100%,10% 100%,0 92%,0 21%,25% 21%); }
+.ic.smoke.spent, .ic.frag.spent { opacity: 0.2; }
 .ic.knife { width: 16px; height: 8px; background: var(--fg); clip-path: polygon(0 40%, 55% 40%, 100% 0, 85% 100%, 0 100%); margin-right: 4px; }
 
 /* ---------- Bottom-left health ---------- */
@@ -513,7 +514,8 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 .wcard::after, .wbtn::after { content: ''; position: absolute; right: 0; top: 0; border: 5px solid transparent; border-top-color: var(--faint); border-right-color: var(--faint); transition: border-color 0.15s; }
 .wcard:hover::after, .wbtn.sel::after { border-top-color: var(--gold); border-right-color: var(--gold); }
 .wcard:hover { background: rgba(255, 200, 61, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 200, 61, 0.55); }
-.wcard.eq { cursor: default; }
+.wcard.eq { cursor: default; container-type: inline-size; }
+.wcard.eq .wn { font-size: clamp(18px, 11cqw, 31px); }
 .wcard .slotlbl { font: 700 10px var(--font); letter-spacing: 0.3em; color: var(--gold); }
 .wcard .wn { font: 600 32px/1.05 var(--font2); letter-spacing: 0.04em; margin-top: 4px; }
 .wcard .wc { font: 600 12px var(--font); letter-spacing: 0.18em; color: var(--faint); text-transform: uppercase; }

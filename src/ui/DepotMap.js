@@ -66,6 +66,7 @@ export class DepotMap {
           <div class="dm-detail">${chart('1093 835 445 201')}<div class="dm-upstairs">${arrow}</div></div>
         </div>
         `}
+        <div class="dm-next" hidden></div>
         <div class="dm-close">Release <kbd>M</kbd> to close</div>
       </div>`;
     const find = (selector) => root.querySelector(selector);
@@ -73,6 +74,8 @@ export class DepotMap {
     this.heading = find('.dm-position b');
     this.upstairs = find('.dm-upstairs');
     this.control = find('.dm-control');
+    this.note = find('.dm-next');
+    this.zoneName = find('.dm-control span');
     this.status = find('.dm-control b');
     this.zone = find('.dm-zone');
     this.hud.appendChild(root);
@@ -88,10 +91,11 @@ export class DepotMap {
     if (!this.root) this.mount(g.mapId);
     if (this.root.hidden) this.root.hidden = false;
     const { position: p, yaw } = g.player;
-    // New plans include their own legend. Match the 16 px/m projection
+    // Match the scale of each generated plan
     // in tools/qa/map_plan.mjs, accounting for the 8 px vertical offset.
-    const width = this.upstairs ? 2 * g.level.bounds : 1536 / 16;
-    const depth = this.upstairs ? width : 1200 / 16;
+    const scale = MAPS[g.mapId]?.planScale ?? 16;
+    const width = this.upstairs ? 2 * g.level.bounds : 1536 / scale;
+    const depth = this.upstairs ? width : 1200 / scale;
     const origin = this.upstairs ? 0.5 : 592 / 1200;
     marker(this.player, 0.5 + p.x / width, origin + p.z / depth, yaw);
     const degrees = (Math.round(-yaw * 180 / Math.PI) % 360 + 360) % 360;
@@ -105,8 +109,13 @@ export class DepotMap {
 
     const c = g.mode.control;
     if (this.control.hidden === !!c) this.control.hidden = this.zone.hidden = !c;
-    if (!c) return;
-    if (this.lastControl !== c || this.lastColor !== c.color) {
+    if (!c) {
+      if (this.note) this.note.hidden = true;
+      return;
+    }
+    if (this.lastControl !== c || this.lastColor !== c.color || this.lastSite !== c.site) {
+      this.lastSite = c.site;
+      if (this.zoneName) this.zoneName.textContent = c.site ?? (MAPS[g.mapId] ?? MAPS.depot).zone;
       this.lastControl = c;
       this.lastColor = c.color;
       this.zone.style.left = percent(0.5 + c.center.x / width);
@@ -114,7 +123,12 @@ export class DepotMap {
       this.zone.style.width = percent(2 * c.radius / width);
       this.control.style.color = this.zone.style.color = c.color;
     }
-    const range = Math.round(Math.hypot(p.x - c.center.x, p.z - c.center.z));
+    const range = Math.round(Math.hypot(p.x - c.center.x, p.z - c.center.z, c.site ? p.y - c.center.y : 0));
+    if (this.note && c.nextSite) {
+      const text = 'Next · ' + c.nextSite + ' in ' + Math.ceil(c.remaining) + 's';
+      if (this.note.textContent !== text) this.note.textContent = text;
+    }
+    if (this.note) this.note.hidden = !c.nextSite;
     const status = c.status + ' · ' + (c.contains(p) ? 'inside' : range + ' m');
     if (this.status.textContent !== status) this.status.textContent = status;
   }

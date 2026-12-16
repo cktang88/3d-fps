@@ -79,6 +79,7 @@ const QUALITY_NAMES = ['Low', 'Medium', 'High', 'Ultra'];
 const NAV = [
   { act: 'tdm', label: 'Team Deathmatch', sub: 'Two squads · first to 50', play: true },
   { act: 'control', label: 'Depot Control', sub: 'Hold the courtyard · 45s to win', play: true },
+  { act: 'rotation', label: 'Rotating Control', sub: 'Zone moves every 45s · first to 100s', play: true },
   { act: 'ffa', label: 'Free For All', sub: 'Every operator for themselves', play: true },
   { act: 'range', label: 'Shooting Range', sub: 'Moving targets · ∞ ammo', play: true },
   { act: 'gunsmith', label: 'Gunsmith', sub: 'Loadout & attachments' },
@@ -334,7 +335,7 @@ export class Menu {
     const d = DIFFICULTY[this.s.botDifficulty]?.label ?? '';
     const map = MAPS[this.game?.mapId] ?? MAPS.depot;
     return `${this.mapCards()}<div class="card hero"><h3>Loadout</h3><div class="loadout">${wcard(lo.primary, 'PRIMARY')}${wcard(lo.secondary, 'SECONDARY')}
-        <div class="wcard eq"><div class="slotlbl">LETHAL</div><div class="wn">Frag ×2</div><div class="wc">Hold G to cook · 3.2s fuse</div>${range ? '' : '<div class="atts"><span>Killstreak · UAV at 4</span></div>'}</div></div></div>
+        <div class="wcard eq"><div class="slotlbl">GRENADES</div><div class="wn">Frag ×2 · Smoke ×1</div><div class="wc">Hold G to cook · H for smoke</div>${range ? '' : '<div class="atts"><span>Killstreak · UAV at 4</span></div>'}</div></div></div>
       <div class="card"><h3>Briefing</h3><div class="brief">
         <div><b>${map.name}</b><span>Hold <kbd>M</kbd> for the route map. ${map.description}</span></div>
         ${range
@@ -351,7 +352,7 @@ export class Menu {
       ${k('Shift', 'Sprint · double-tap tactical sprint · hold breath when scoped')}${k('Space', 'Jump · vault · mantle')}
       ${k('C / Ctrl', 'Crouch · Slide while sprinting')}${k('Z', 'Go prone / get up')}${k('L-Alt', 'Walk quietly')}${k('Q E', 'Hold to lean left / right')}</div>
       <div>${k('R', 'Reload (tactical keeps one chambered)')}${k('B', 'Fire mode')}${k('1 2', 'Primary / secondary (or wheel)')}
-      ${k('V', 'Melee · backstab kills')}${k('G', 'Frag grenade · hold to cook')}${k('I', 'Inspect weapon · tap again to lower')}${k('L', 'Toggle laser')}
+      ${k('V', 'Melee · backstab kills')}${k('G', 'Frag grenade · hold to cook')}${k('H', 'Smoke grenade')}${k('I', 'Inspect weapon · tap again to lower')}${k('L', 'Toggle laser')}
       ${k('M', 'Hold for the route map')}${k('Tab', 'Scoreboard or range stats')}
       ${k('F', 'Restart shooting range')}${k('T', 'Gunsmith while dead')}${k('Esc', 'Pause')}</div>
     </div></div>

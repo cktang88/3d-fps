@@ -194,7 +194,7 @@ export class HUD {
       scoreA: $('#score .a .num', r), scoreB: $('#score .b .num', r), lblA: $('#score .a .lbl', r), lblB: $('#score .b .lbl', r),
       progA: $('#score .a .prog i', r), progB: $('#score .b .prog i', r), timer: $('#score .timer', r), goal: $('#score .goal', r),
       resetKey: $('#score .reset kbd', r),
-      objective: $('#objective', r), bearing: $('#objective .bearing', r), range: $('#objective b', r),
+      objective: $('#objective', r), site: $('#objective span', r), bearing: $('#objective .bearing', r), range: $('#objective b', r),
       sb: $('#scoreboard', r), death: $('#death', r), fps: $('#fps', r),
       compass: $('#compass .strip', r), pings: $('#compass .pings', r), hdg: $('#compass .hdg', r),
       minimap: $('#minimap .view', r), mmWrap: $('#minimap', r), north: $('#minimap .north', r),
@@ -455,7 +455,7 @@ export class HUD {
     this._set(this.el.breath, 'br', 'transform', `scaleX(${(breath ?? 1).toFixed(3)})`);
   }
 
-  _updateAmmo(w, grenades, range) {
+  _updateAmmo(w, grenades, range, smokes) {
     const { ammo, mode, stats } = w;
     const { mag, bullets } = this.el;
     const cap = stats.mag;
@@ -466,9 +466,11 @@ export class HUD {
       const pips = mode === 'auto' ? 3 : mode === 'burst' ? 2 : 1;
       this.el.mode.innerHTML = `${mode.toUpperCase()}<span class="pips">${'<b></b>'.repeat(pips)}</span>`;
     }
-    if (this._grenades !== grenades) {
+    if (this._grenades !== grenades || this._smokes !== smokes) {
+      this._smokes = smokes;
       this._grenades = grenades;
-      this.el.grenades.innerHTML = '<b class="ic frag"></b>'.repeat(grenades) + '<b class="ic frag spent"></b>'.repeat(Math.max(0, 2 - grenades));
+      this.el.grenades.innerHTML = '<b class="ic frag"></b>'.repeat(grenades) + '<b class="ic frag spent"></b>'.repeat(Math.max(0, 2 - grenades))
+        + (smokes == null ? '' : '<b title="H · Smoke" class="ic smoke' + (smokes ? '' : ' spent') + '"></b>');
     }
     const prev = this._prevAmmo;
     if (prev === ammo && this._ammoCap === cap && this._prevWid === w.id) return;
@@ -531,7 +533,7 @@ export class HUD {
 
     // Ammo.
     if (w) {
-      this._updateAmmo(w, g.grenades, range);
+      this._updateAmmo(w, g.grenades, range, g.smokes);
       // Low ammo / reload hint under the crosshair.
       let warn = '';
       if (p.alive && w.state !== 'inspect' && w.state !== 'reload' && w.state !== 'equip') {
@@ -682,7 +684,11 @@ export class HUD {
 
   // The marker shares the minimap's heading and stays visible through walls and outside its 45 m range.
   updateObjective(control, p) {
-    const { objective, bearing, range } = this.el;
+    const { objective, bearing, range, site } = this.el;
+    const dy = control.center.y - p.position.y;
+    const elevation = dy > 1.2 ? ' ↑' : dy < -1.2 ? ' ↓' : '';
+    const title = control.site ? control.site + elevation + ' · ' + Math.ceil(control.remaining) + 's' : (MAPS[this.game?.mapId] ?? MAPS.depot).zone;
+    if (site && site.textContent !== title) site.textContent = title;
     const inside = control.contains(p.position);
     objective.classList.toggle('inside', inside);
     this._set(objective, 'obj', '--zone', control.color);
@@ -693,7 +699,7 @@ export class HUD {
     const dx = control.center.x - p.position.x, dz = control.center.z - p.position.z;
     const heading = Math.round((Math.atan2(dx, -dz) + p.yaw) / DEG);
     this._set(bearing, 'obj', 'transform', `rotate(${heading}deg)`);
-    this._set(range, 'obj', 'text', `${Math.round(Math.hypot(dx, dz))} m`);
+    this._set(range, 'obj', 'text', `${Math.round(Math.hypot(dx, dz, control.site ? dy : 0))} m`);
   }
 
   _prepareMinimap(level) {
