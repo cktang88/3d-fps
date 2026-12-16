@@ -4,6 +4,56 @@ import * as THREE from 'three';
 const sides = [-1,1], iron = 0x414547, zinc = 0xb2b1a6, blue = 0x34717a;
 const v = (x,y,z) => new THREE.Vector3(x,y,z);
 
+// The five high windows on each wall are at z = ±13.44. Reflect the eye
+// ray in the concrete, then intersect it with the window plane and roof
+// opening. Blur both footprints with the existing floor scan and wear.
+const hallLight = /* glsl */`
+  if (abs(P.x) < 29.5 && abs(P.z) < 13.4) {
+    vec2 ray = (P.xz-cameraPosition.xz) / max(cameraPosition.y-P.y,0.18);
+    vec2 scatter = vec2(abrasion,n2.a-0.5)*0.86 + (vec4(normal,0.0)*viewMatrix).xz*0.35;
+    vec2 roof = abs(P.xz + 12.4*ray + scatter*1.9);
+    float skylight = (1.0-smoothstep(3.1,7.4,roof.x))*(1.0-smoothstep(5.6,10.3,roof.y));
+    float height = (13.44-sign(ray.y)*P.z) / max(abs(ray.y),0.05);
+    float u = abs(P.x + height*ray.x + scatter.x*1.7);
+    float edge = min(min(u,abs(u-10.0))-3.225,abs(u-21.0)-4.0);
+    float pane = (1.0-smoothstep(-1.2,1.1,edge))
+      * (1.0-smoothstep(0.36,2.6,abs(height-9.315+scatter.y)));
+    // Scuffing polishes small islands in the concrete. Break the reflected
+    // sky at saw cuts and fade under the deck on the north wall.
+    float rubbed = smoothstep(0.21,0.74,0.51*n2.g+0.49*n1.r+abrasion*0.52);
+    float gloss = (0.26+rubbed*0.74)*(1.0-chip)*smoothstep(-8.7,-7.1,P.z);
+    roughnessFactor *= 1.0-0.35*gloss;
+    diffuseColor.rgb *= 1.0-0.22*gloss;
+    totalEmissiveRadiance += vec3(0.68,0.83,1.0)*(pane*0.24+skylight*0.19)
+      * gloss*(1.0-0.54*uWet);
+  }
+`;
+
+// Hands polish the crown and expose the steel just below it. Follow the
+// tube normal and the original chipped paint map around the grip.
+function gripWear(yellow) {
+  const compile = yellow.onBeforeCompile;
+  const key = yellow.customProgramCacheKey() + '|grip';
+  yellow.customProgramCacheKey = () => key;
+  yellow.onBeforeCompile = (sh,r) => {
+    compile.call(yellow,sh,r);
+    sh.fragmentShader = sh.fragmentShader.replace('float wash =', `
+      float grip = smoothstep(0.25,0.90,N.y);
+      float rub = smoothstep(0.39,0.69,0.55*grain.g+0.45*n2.g);
+      float bare = 1.0-smoothstep(0.018,0.18,abs(N.y-0.65+0.17*(grain.r-0.5)));
+      bare *= smoothstep(0.28,0.72,rub+0.51*(0.45-lum));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12,0.079,0.038), bare);
+      metalnessFactor = mix(metalnessFactor,0.8,bare);
+      roughnessFactor *= 1.0-0.68*max(grip,bare);
+      vec3 eye = normalize(cameraPosition-P);
+      float glint = max(0.0,dot(N,normalize(eye+vec3(0.0,1.02,0.0))));
+      float crown = smoothstep(0.88,1.0,N.y);
+      totalEmissiveRadiance += (0.46+0.54*rub)*(1.0-bare)*
+        (vec3(0.41,0.23,0.048)*grip + vec3(0.53,0.42,0.22)*(crown+pow(glint,32.0)));
+      float wash =`);
+  };
+}
+
 export function plantFinishes(l) {
   const basalt = new THREE.MeshStandardMaterial({
     map:l.basaltAtlas, color:l.basaltAtlas ? 0xffffff : 0x565853, roughness:0.89,
@@ -15,12 +65,13 @@ export function plantFinishes(l) {
   });
   yellow.name = 'safetyRail';
   l.mats.applyUnify(yellow, {grime:0.17,wet:0.43,rmin:0.18,sat:1,wear:true});
+  gripWear(yellow);
 
   // Condensate sits in shallow patches around the trench even between
   // showers. Reuse the world noise and wet reflection path on Medium+.
   const floor = l.mats.get('concreteFloor');
   const compile = floor.onBeforeCompile;
-  const key = floor.customProgramCacheKey() + '|condensate';
+  const key = floor.customProgramCacheKey() + '|condensate|highWindows';
   floor.customProgramCacheKey = () => key;
   floor.onBeforeCompile = (sh,r) => {
     compile.call(floor,sh,r);
@@ -44,6 +95,7 @@ export function plantFinishes(l) {
         float chip = max(seam.x,seam.y) * (0.49 + abrasion*0.46);
         diffuseColor.rgb *= (1.0-chip) * (0.83 + 0.29*n2.g);
         roughnessFactor *= (0.81 + 0.19*n1.r);
+        ${hallLight}
       }
       float porous =`);
   };

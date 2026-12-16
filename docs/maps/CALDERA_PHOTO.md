@@ -44,11 +44,19 @@ The reviewer could distinguish the raised controls even in the neutral pass and 
 
 The fourth pass lowered the local fill light and gradually darkened the recessed edge of each vane. A darker steel finish keeps the support brackets visible under the fan. The fan feet and rail bolts now cast soft contact shadows using the existing shadow texture.
 
-The reviewer could now pick out the fan bolts from either side of the turbine hall and the darker edges of the blue vanes from the gallery. The target still shows wider pools of window light on the concrete, warmer highlights along the rails and more equipment between the turbines.
+The reviewer could now pick out the fan bolts from either side of the turbine hall and the darker edges of the blue vanes from the gallery. The next comparison focused on the pools of window light on the concrete and the warm highlights along the rails.
+
+### Window light and rail wear
+
+In the [fourth gallery view](caldera/photo/gallery-fourth.webp) the upper grip looked as matte as the posts. The fifth pass dulls the exposed steel just below the polished crown. The reflected highlight moves around each tube as the camera turns.
+
+The [fourth turbine view](caldera/photo/turbines-fourth.webp) shows the same concrete from floor level. The fifth pass traces the reflected sightline from the concrete to the five high windows on each wall and the roof opening. The existing roughness and wear patterns break up the light. This approximation handles fixed openings and omits reflections of equipment and players.
+
+The reviewer saw broken reflections across the red lines from both angles and a highlight along both gallery grips. The walls behind the drums still look matte. In the target, the pipes near the ceiling pick up blue from the sky and bright reflections at the clamps.
 
 ## Repeat the checks
 
-Run `node tools/qa/map_photo.mjs caldera` with the shared runner active. Add camera names to retake a subset. Use `--clay` to append a neutral pass of the first view. Game captures use native 1088 × 612 on Medium in Chromium with SwiftShader. The five jobs logged no errors. Every retake matched the original camera position and weather.
+Run `node tools/qa/map_photo.mjs caldera` with the shared runner active. Add camera names to retake a subset. Use `--clay` to append a neutral pass of the first view. Game captures use native 1088 × 612 on Medium in Chromium with SwiftShader. The six jobs below logged no errors. Every retake matched the original camera position and weather.
 
 | Capture | QA job | Build stamp | Frames used here |
 |---|---|---|---|
@@ -56,7 +64,8 @@ Run `node tools/qa/map_photo.mjs caldera` with the shared runner active. Add cam
 | First pass | `1797451667540_maps_calderaPhoto` | `1797451961724` | East spawn and cooling trench trials |
 | Second pass | `1797452261778_maps_calderaPhoto` | `1797452544106` | Eastern chiller, generator trial and gallery geometry |
 | Third pass | `1797452851421_maps_calderaPhoto` | `1797452902804` | Both spawns, cooling trench, boiler and generator geometry |
-| Fourth pass | `1797453368121_maps_calderaPhoto` | `1797453368478` | Generator, gallery and turbine hall |
+| Fourth pass | `1797453368121_maps_calderaPhoto` | `1797453368478` | Generator and the earlier gallery and turbine hall views |
+| Fifth pass | `1797453835079_maps_calderaPhoto` | `1797453891096` | Gallery and turbine hall |
 
 The [gallery geometry inspection](caldera/photo/clay-after.webp) keeps the clipboard, cutouts and window material visible. The neutral pass replaces opaque standard materials. The [generator geometry inspection](caldera/photo/drum-clay.webp) shows the instrument faces and knobs projecting from the door.
 
@@ -82,7 +91,7 @@ node --test tools/qa/signage.test.mjs tools/qa/detail_layer.test.mjs tools/qa/ma
 | Detail triangles | 85,222 | 104,314 |
 | Detail triangles submitted across 20 camera frustums | 975,828 | 1,350,010 |
 
-The fourth pass added 160 triangles to the existing shadow batch. Its three retakes preceded the new visibility bake, so the draw counts above use the last eight views with current visibility data.
+The fourth pass added 160 triangles to the existing shadow batch. Its three retakes preceded the new visibility bake. After that bake, the gallery used 88 draw calls and the turbine hall used 121. The counts held across the shader update, comparing the previous build `1797453771795` in job `1797453793232_maps_calderaPhoto` with the fifth pass.
 
 The three new WebPs total 433,922 bytes on disk. Each adds one color sampler to its own material. The floor grates reuse the existing walkway maps. The shader changes reuse the existing texture samples. The added task lamps use the existing light pool. There are no new render passes. These inventory and image checks do not measure GPU frame times.
 
