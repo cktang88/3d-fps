@@ -40,22 +40,27 @@ In [the cooling trench](caldera/photo/ravine-trial.webp), the bright pavement ra
 
 The second review flagged the [shallow switch faces](caldera/photo/drum-trial.webp), bright upper opening behind the fan and hard-to-read pressure gauges. The third pass added rocker caps with tilted indicator lenses and rotary grips aligned to the printed panel. The same coordinates drive the panel artwork and the controls. Louvers now span the opening over the vestibule roof. Wider tick marks and a darker dial rim help the pressure gauges read from the aisle.
 
-The reviewer could distinguish the raised controls even in the neutral pass and read the smaller gauges in daylight. Three differences from the photographic targets remain visible. Straight stains repeat across the concrete, the turbine vanes glow too brightly and the fan casts little shade on its base.
+The reviewer could distinguish the raised controls even in the neutral pass and read the smaller gauges in daylight. The next review focused on glare from the turbine vanes and the faint shadows under the fan base and gallery bolts.
+
+The fourth pass lowered the local fill light and gradually darkened the recessed edge of each vane. A darker steel finish keeps the support brackets visible under the fan. The fan feet and rail bolts now cast soft contact shadows using the existing shadow texture.
+
+The reviewer could now pick out the fan bolts from either side of the turbine hall and the darker edges of the blue vanes from the gallery. The target still shows wider pools of window light on the concrete, warmer highlights along the rails and more equipment between the turbines.
 
 ## Repeat the checks
 
-Run `node tools/qa/map_photo.mjs caldera` with the shared runner active. Add camera names to retake a subset. Use `--clay` to append a neutral pass of the first view. Game captures use native 1088 × 612 on Medium in Chromium with SwiftShader. The four jobs logged no errors. Every retake matched the original camera position and weather.
+Run `node tools/qa/map_photo.mjs caldera` with the shared runner active. Add camera names to retake a subset. Use `--clay` to append a neutral pass of the first view. Game captures use native 1088 × 612 on Medium in Chromium with SwiftShader. The five jobs logged no errors. Every retake matched the original camera position and weather.
 
 | Capture | QA job | Build stamp | Frames used here |
 |---|---|---|---|
 | Original at `f91fc3c` | `1797451309350_maps_calderaPhoto` | `1797451309561` | All eight before views |
 | First pass | `1797451667540_maps_calderaPhoto` | `1797451961724` | East spawn and cooling trench trials |
-| Second pass | `1797452261778_maps_calderaPhoto` | `1797452544106` | Turbine hall, eastern chiller, generator trial and gallery geometry |
-| Third pass | `1797452851421_maps_calderaPhoto` | `1797452902804` | Both spawns, gallery, cooling trench, generator, boiler and generator geometry |
+| Second pass | `1797452261778_maps_calderaPhoto` | `1797452544106` | Eastern chiller, generator trial and gallery geometry |
+| Third pass | `1797452851421_maps_calderaPhoto` | `1797452902804` | Both spawns, cooling trench, boiler and generator geometry |
+| Fourth pass | `1797453368121_maps_calderaPhoto` | `1797453368478` | Generator, gallery and turbine hall |
 
 The [gallery geometry inspection](caldera/photo/clay-after.webp) keeps the clipboard, cutouts and window material visible. The neutral pass replaces opaque standard materials. The [generator geometry inspection](caldera/photo/drum-clay.webp) shows the instrument faces and knobs projecting from the door.
 
-The offline visibility bake changed to `b5007075` with 107 targets. The shipped navigation binary `51dd9645` still matches the collision geometry. All 11 route checks passed, including 48 walks from the starts to the three rotating scoring areas. Players crossed all ten doors in both directions. The spawn check found no exposed pair among 25,920 jitter combinations, and all 32 pads passed the 42 m check across 13,648 sampled floor points.
+The offline visibility bake changed to `aad16560` with 107 targets. The shipped navigation binary `51dd9645` still matches the collision geometry. All 11 route checks passed, including 48 walks from the starts to the three rotating scoring areas. Players crossed all ten doors in both directions. The spawn check found no exposed pair among 25,920 jitter combinations, and all 32 pads passed the 42 m check across 13,648 sampled floor points.
 
 ```sh
 node tools/qa/map_routes.test.mjs --all-starts caldera
@@ -69,13 +74,15 @@ node --test tools/qa/signage.test.mjs tools/qa/detail_layer.test.mjs tools/qa/ma
 | Static inventory | Before | Revised |
 |---|---:|---:|
 | Meshes | 76 | 81 |
-| Triangles | 225,393 | 246,805 |
-| Unique buffer bytes | 11,934,854 | 13,855,562 |
+| Triangles | 225,393 | 246,965 |
+| Unique buffer bytes | 11,934,854 | 13,866,762 |
 | Canvas pixels | 3,117,056 | 3,117,056 |
-| Draw calls across the eight camera views, min–max | 77–117 | 79–121 |
+| Draw calls across eight views before the fourth pass, min–max | 77–117 | 79–121 |
 | Detail batches | 3 | 3 |
 | Detail triangles | 85,222 | 104,314 |
 | Detail triangles submitted across 20 camera frustums | 975,828 | 1,350,010 |
+
+The fourth pass added 160 triangles to the existing shadow batch. Its three retakes preceded the new visibility bake, so the draw counts above use the last eight views with current visibility data.
 
 The three new WebPs total 433,922 bytes on disk. Each adds one color sampler to its own material. The floor grates reuse the existing walkway maps. The shader changes reuse the existing texture samples. The added task lamps use the existing light pool. There are no new render passes. These inventory and image checks do not measure GPU frame times.
 

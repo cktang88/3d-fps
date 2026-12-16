@@ -82,6 +82,14 @@ export function dressGenerators(level, mark, sign) {
     for (let i = 0; i < 11; i++) {
       const y = 4.13 + i * 0.149;
       const g = new THREE.CylinderGeometry(2.235, 2.337, 0.102, 48, 1, true);
+      // The projecting lip above shades the recessed edge of each vane.
+      const pos = g.attributes.position;
+      const ao = new THREE.Float32BufferAttribute(new Float32Array(pos.count*3),3);
+      for(let j=0;j<pos.count;j++) {
+        const light = pos.getY(j)>0 ? 0.29 : 0.89;
+        ao.setXYZ(j,light,light,light);
+      }
+      g.setAttribute('color',ao);
       d.add(g.translate(x, y, z), i % 4 ? enamel : stripe, 'paint');
     }
     for (const y of [1.16, 3.63, 6.04]) sleeve(y > 5 ? 2.48 : 2.394, y, 0.081, zinc);
@@ -328,7 +336,7 @@ function relayBays(d, mark) {
 function coolingFan(d, { angle, point, box, disk, hoop, bolt, print }, enamel) {
   box(0, 1.86, 2.584, 1.076, 1.971, 0.432, enamel, 0.067);
   box(0, 1.177, 2.64, 1.21, 0.43, 0.535, iron, 0.031);
-  box(0, 1.028, 2.739, 1.27, 0.11, 0.493, zinc);
+  box(0, 1.028, 2.739, 1.27, 0.11, 0.493, 0x888d8d);
   box(0, 0.908, 2.734, 1.23, 0.138, 0.487, iron);
   print('scrape',0.163,1.028,2.986,0.839,0.105);
   print('arrow',0,1.228,2.908,0.293,0.162);
@@ -337,14 +345,20 @@ function coolingFan(d, { angle, point, box, disk, hoop, bolt, print }, enamel) {
   print('grease',0,0.8408,2.956,1.102,0.43,0,true);
   box(0,0.848,2.74,1.248,0.02,0.539,joint);
   for (const s of sides) {
-    box(s * 0.418, 1.644, 2.838, 0.121, 0.497, 0.122, zinc);
+    // Split the contact shadow around the diagonal foot. Both lobes
+    // stop at the edge of the plinth, clear of the walkway below.
+    const [x,y,z] = point(s*0.24,0.843,2.97);
+    d.level.blob(x,z,0.71,0.35,angle,y);
+    const [sx,,sz] = point(s*0.611,y,2.722);
+    d.level.blob(sx,sz,0.226,0.578,angle,y);
+    box(s * 0.418, 1.644, 2.838, 0.121, 0.497, 0.122, 0x8a9094);
     bolt(s * 0.418, 1.291, 2.907, 0.05);
     print('runoff',s*0.418,1.203,2.908,0.237,0.224);
     box(s * 0.445, 2.91, 2.541, 0.12, 0.311, 0.26, iron);
     bolt(s * 0.445, 3.012, 2.67, 0.041);
   }
   const h = 2.263;
-  disk(0, h, 2.58, 0.342, 0.626, zinc, 'metal', 32);
+  disk(0, h, 2.58, 0.342, 0.626, 0x959a9d, 'metal', 32);
   disk(0, h, 2.923, 0.041, 0.518, joint, 'paint', 32);
   for (let i = 0; i < 12; i++) {
     const a = i * pi / 6;

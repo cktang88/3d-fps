@@ -81,7 +81,11 @@ function gallery(d,mark) {
       d.box(x,3.648,z,0.212,0.034,0.192,iron,'metal');
       d.box(x,3.691,z,0.117,0.066,0.114,0x826244);
       d.box(x,4.58,z,0.149,0.064,0.093,0xe3a32f);
-      for(const k of sides) d.bolt(x+0.078*k,3.665,z-0.062*s,0.019,zinc,0,1,0);
+      for(const k of sides) {
+        const bx = x+0.075*k, bz = z-0.058*s;
+        d.bolt(bx,3.665,bz,0.019,0x95958c,0,1,0);
+        l.blob(bx,bz,0.062,0.073,0,3.666);
+      }
       l.blob(x,z-s*0.065,0.63,0.29,0,3.638);
       if(i%3!==0) mark('grease',[x,3.61,z-s*0.113],0.293,0.275,0,0,true);
     }

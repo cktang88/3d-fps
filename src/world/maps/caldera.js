@@ -343,7 +343,7 @@ export function build(l) {
       sign(9,x+side*2.61,2.04,z,side*P/2,1.21,1.34);
     }
     l.blob(x,z,9,9,0,0.012,1);
-    l.interiorLight(x,5.41,z-s*4.48,0xc9e8ff,40,12);
+    l.interiorLight(x,5.41,z-s*4.48,0xc9e8ff,26,12);
     for(const y of [7.8,8.66]){
       cyl('rustPipe',v(x,y,z),v(x,y,s*14),0.35,16);
       for(let i=4;i<14;i+=2) cyl(steel,v(x,y,s*i),v(x,y,s*(i+0.18)),0.45,16);
