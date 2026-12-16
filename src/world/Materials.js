@@ -190,7 +190,10 @@ vec2 uRipple(vec2 p, float t, float footprint) {
 const UNIFY_FRAG = /* glsl */`
 if (uUnifyMode < 1.5) {
   vec3 P = vUWP; vec3 N = normalize(vUWN); vec3 aN = abs(N);
-  vec2 tp = aN.y > 0.5 ? P.xz : (aN.x > aN.z ? P.zy : P.xy);
+  // A world normal at 45 degrees can wobble by a few ulps after the
+  // camera transform. Resolve ties consistently for every weather layer.
+  bool projectSide = aN.x > aN.z + 0.0001;
+  vec2 tp = aN.y > 0.5001 ? P.xz : (projectSide ? P.zy : P.xy);
   vec4 n1 = texture2D(uNoise, tp * 0.021);
   vec4 n2 = texture2D(uNoise, tp * 0.083 + 0.37);
   float g = n1.r * 0.65 + n2.g * 0.35;
@@ -246,7 +249,7 @@ if (uUnifyMode < 1.5) {
   #endif
   // 3. wetness
   float wetK = uWet * uUni.y * outside;
-  float sx = aN.x > aN.z ? P.z : P.x;
+  float sx = projectSide ? P.z : P.x;
   float streak = uUnifyMode > 0.5 ? 0.0 : texture2D(uNoise, vec2(sx * 0.11, P.y * 0.035 + n1.r * 0.08)).a;
   streak = smoothstep(0.42, 0.78, streak) * (1.0 - up) * uUni2.z;
   float baseWet = 0.12 + 0.3 * (1.0 - smoothstep(0.0, 0.6, P.y));
