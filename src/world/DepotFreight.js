@@ -331,8 +331,7 @@ function rackChannels(layer) {
 // The wheel paths carry fine grit into the low spots on the receiving
 // apron. Reuse the existing weather noise, including its Medium+ guard,
 // so that exposed patches break up both the colour and the reflections.
-function apronFinish(level) {
-  const mat=level.mats.get('ground');
+function apronFinish(mat) {
   const compile=mat.onBeforeCompile;
   const cache=mat.customProgramCacheKey()+'|depotApron';
   mat.customProgramCacheKey=()=>cache;
@@ -340,12 +339,58 @@ function apronFinish(level) {
     compile.call(mat,shader,renderer);
     shader.fragmentShader=shader.fragmentShader.replace('float rim = smoothstep(0.46, 0.55, pf);',`
       float apron = smoothstep(16.0,22.0,P.x)*(1.0-smoothstep(-28.0,-24.0,P.z));
+      float lane = smoothstep(51.2,52.0,P.x)*(1.0-smoothstep(57.7,58.2,P.x))
+        * (1.0-smoothstep(10.5,11.9,abs(P.z+9.0))) * (1.0-smoothstep(.03,.09,P.y));
+      // The concrete overlay sits 28 mm above bare ground. Ignore that
+      // small height bias in the puddle mask where the materials meet.
+      pf += lane * P.y * 1.5;
       float grit = clamp(.57*n2.r+.43*n2.g,0.0,1.0);
-      float raised = smoothstep(.48,.64,grit)*apron;
-      pf += apron*(.42*(.5-n2.a)+.31*(.5-n2.g))-.18*raised;
-      wet *= 1.0-.43*raised;
-      diffuseColor.rgb *= 1.0+.44*raised;
+      float raised = smoothstep(.48,.64,grit)*(apron+lane);
+      // The offset footings end on either side of a 3 m gap. Water
+      // collects outboard of the gravel seam, away from the concrete.
+      float footing = smoothstep(1.33,1.63,abs(P.z+7.5));
+      float edge = lane*footing*(1.0-smoothstep(51.99,52.54+.26*(n2.g-.5),P.x));
+      pf += (apron+lane)*(.42*(.5-n2.a)+.31*(.5-n2.g))-.18*raised;
+      pf -= .52*edge + lane*(.076+.29*(n2.r-.5));
+      wet *= 1.0-.43*raised-.32*edge;
+      roughnessFactor = mix(roughnessFactor, .89, edge);
+      diffuseColor.rgb *= (1.0+.44*raised)*(1.0-.64*edge);
       float rim = smoothstep(0.46, 0.55, pf);`);
+  };
+}
+
+// At the low preview sun angle the upper window beams reach the far
+// wall. Add the broader indirect return from the south doors and high
+// glazing to the concrete, fading the response under the pallet racks.
+// The light colour and strength follow match conditions.
+function hallFloor(level) {
+  const mat=level.mats.get('concreteFloor');
+  const compile=mat.onBeforeCompile;
+  const cache=mat.customProgramCacheKey()+'|depotHallFloor';
+  mat.customProgramCacheKey=()=>cache;
+  mat.onBeforeCompile=(shader,renderer)=>{
+    compile.call(mat,shader,renderer);
+    shader.fragmentShader=shader.fragmentShader.replace('uIndoorK = ind;',`
+      #if NUM_DIR_LIGHTS > 0
+        if (uUnifyMode < .5 && P.z < -27.0 && ind > .0 && up > .5) {
+          float depthIn = -27.0-P.z;
+          float door = min(abs(P.x-8.0)/1.6,abs(P.x+9.0)/3.0);
+          float opening = 1.0-smoothstep(.3,1.4+.23*depthIn,door);
+          // Clerestory centres projected onto the floor of the aisle.
+          vec4 dx = abs(vec4(P.x)-vec4(-15.0,-2.0,3.0,14.0));
+          float bay = min(min(dx.x,dx.y),min(dx.z,dx.w));
+          float paneGain = 1.0-smoothstep(.0,3.7,bay);
+          float nearRack = min(abs(P.z+32.0),abs(P.z+38.5));
+          float shelf = 1.0-smoothstep(.45,1.1,nearRack);
+          shelf *= 1.0-smoothstep(2.82,3.49,min(abs(P.x),abs(abs(P.x)-8.0)));
+          float skylight = opening*(1.0-smoothstep(.0,8.6,depthIn))
+            + paneGain*.53*(1.0-smoothstep(.0,7.8,abs(depthIn-5.2)));
+          float bounce = skylight*(1.0-.85*shelf)*ind*up;
+          uFillAcc += directionalLights[0].color*bounce*vec3(.205,.214,.235);
+          roughnessFactor = mix(roughnessFactor,.38,bounce*.5);
+        }
+      #endif
+      uIndoorK = ind;`);
   };
 }
 
@@ -354,5 +399,6 @@ export function dressFreight(level,layer) {
   services(level,layer);
   crossings(level);
   rackChannels(layer);
-  apronFinish(level);
+  for (const surface of ['ground','concreteDirty','asphalt']) apronFinish(level.mats.get(surface));
+  hallFloor(level);
 }

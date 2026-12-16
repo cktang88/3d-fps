@@ -29,13 +29,17 @@ The two game columns use identical cameras, the default low sun and rain, a 95°
 
 **Approaches.** The west target showed a service line running along the precast wall, with a lamp below it and stains below the lifting points. Both approaches now have clipped service runs, hooded lamps, fixing plates, storm drains and worn kerb markings. The conduit stops at each opening. The fixtures stay over the existing concrete plinth. The route arrows and physical geometry are unchanged.
 
+**Floor and curb.** In the [east approach](depot/photo/eastSpawn-second.webp) a broad white reflection ran directly into the concrete. In the [crane hall](depot/photo/warehouse-second.webp) little light reached the floor between racks. A third pass interrupts standing water at the actual footings and leaves a 3 m opening between them. A visible material seam at the east start prompted one further retake. The finish now spans the underlying ground, concrete pad and road. The 28 mm offset at the concrete edge no longer interrupts the puddle mask. At the preview sun angle, light from the high windows reaches the far wall first. A softer approximation of indirect light falls onto the floor from the south doors and clerestory, fading beneath racks and following the sun colour and intensity.
+
 ## Repeat the checks
 
-Use the [shared QA runner](../../tools/README.md#shared-qa-runner-use-this-instead-of-launching-your-own-browser) for the two capture commands. The other checks run locally.
+Use the [shared QA runner](../../tools/README.md#shared-qa-runner-use-this-instead-of-launching-your-own-browser) for the capture commands. The other checks run locally.
 
 ```sh
 node tools/qa/map_photo.mjs depot --default
 node tools/qa/map_photo.mjs depot warehouse eastcourt westSpawn eastSpawn southeast --default --clay
+node tools/qa/map_photo.mjs depot warehouse eastSpawn --default
+node tools/qa/map_photo.mjs depot eastSpawn --default
 
 node tools/qa/map_detail.mjs --profile depot
 node --test tools/qa/depot_bakes.mjs
@@ -47,7 +51,7 @@ node tools/qa/depot_map.mjs --check
 node --test tools/qa/signage.test.mjs tools/qa/detail_layer.test.mjs tools/qa/material_wear.test.mjs tools/qa/surface_noise.test.mjs
 ```
 
-The original Depot environment from `f91fc3c` was captured in `1797451498202_maps_depotPhoto`. The first retake was `1797451580256_maps_depotPhoto`. The revised frames are from `1797451777050_maps_depotPhoto`. [The neutral warehouse frame](depot/photo/warehouse-clay.webp) retains the glazing, lighting and floor decals.
+The original Depot environment from `f91fc3c` was captured in `1797451498202_maps_depotPhoto`. The first retake was `1797451580256_maps_depotPhoto`. The second pass used `1797451777050_maps_depotPhoto`. The floor and curb retake used `1797452519851_maps_depotPhoto` for `warehouse` and `eastSpawn`. The final `eastSpawn` check used `1797452945482_maps_depotPhoto`. [The neutral warehouse frame](depot/photo/warehouse-clay.webp) retains the glazing, lighting and floor decals.
 
 The shipped navigation hash `6f811b41` and visibility hash `81cf361a` still match. All 864 spawn-to-lane paths and four bake tests passed. The 60 Hz traversal run passed 309 checks, including 33 doors and six stair or ramp round trips. The full lane run passed 270 crossings between 30 and 240 Hz. All 32 spawn volumes were clear across 30,752 ground samples. All 11 material and sign tests passed.
 
@@ -63,7 +67,9 @@ The shipped navigation hash `6f811b41` and visibility hash `81cf361a` still matc
 | Detail triangles | 33,556 | 49,080 |
 | Detail triangles submitted across 20 frustums | 287,160 | 448,052 |
 
-The 660,268-byte freight WebP loads only on Depot. Two materials share it. The printed codes and warnings use a 512 × 512 canvas. Each of the three new draws samples one of those sheets. The receiving apron reuses the weather shader’s noise samples. No render pass was added. Both moving meshes retain their original 1,220 triangles. The checks used SwiftShader at Medium quality. Hardware frame times remain unmeasured.
+The 660,268-byte freight WebP loads only on Depot. Two materials share it. The printed codes and warnings use a 512 × 512 canvas. Each of the three new draws samples one of those sheets. The receiving apron and east approach reuse the weather shader’s noise samples. The floor uses the existing directional light. Both material additions run on Medium and higher. No render pass was added. Both moving meshes retain their original 1,220 triangles. The checks used SwiftShader at Medium quality. Hardware frame times remain unmeasured.
+
+Frame draw counts in the five matched views changed from 170 to 172 in the warehouse, 202 to 205 at Receiving, 150 to 155 at the west start, 197 to 199 at the east start and 209 to 212 in the container yard. All five standing-clearance checks passed.
 
 ## Reference prompts
 
