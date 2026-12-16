@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
+import { deckHousing, screenZ } from './KeelLanes.js';
 
 const sides = [-1,1], oxide = 0xa74630, amber = 0xe5a541, zinc = 0x82929d, iron = 0x28333b;
 const field = new ImprovedNoise();
@@ -128,19 +129,19 @@ export function winterYard(d,plate) {
     berth(d,plate,s);
     stair(d,plate,s);
     for(const i of [3.6,18]) gantry(d,i*s);
-    const x=3.6*s,z=-21-1.59*s;
-    drift(d,x,3.409,z,3.12,2.46,0.19);
-    drift(d,x,6.04,z,2.49,1.37,0.13);
+    const x=3.6*s,{z,depth}=deckHousing(s);
+    drift(d,x,3.409,z,3.12,depth+1.12,0.19);
+    drift(d,x,6.04,z,2.49,depth+0.03,0.13);
     drift(d,10.24*s,3.04,-1.28*s,7.45,1.101,0.14);
     drift(d,6*s,4.04,-4.27*s,8.56,1.26,0.137,true);
     switchbox(d,13.977*s,-1.28*s,s);
     for(const t of sides) {
       ridge(d,s,t);
       const u=x+t*1.16;
-      fringe(d,x,6,z+t*0.685,2.49);
-      fringe(d,x+t*1.25,6,z,1.34,true);
-      d.box(u,4.69,z,0.062,2.58,1.382,oxide);
-      for(const y of [3.59,4.74,5.81]) d.bolt(u,y,z+t*0.688,0.034,zinc,0,0,t);
+      fringe(d,x,6,z+t*(depth/2+0.015),2.49);
+      fringe(d,x+t*1.25,6,z,depth,true);
+      d.box(u,4.69,z,0.062,2.58,depth+0.042,oxide);
+      for(const y of [3.59,4.74,5.81]) d.bolt(u,y,z+t*(depth/2+0.018),0.034,zinc,0,0,t);
       const a=10.24*s,b=-1.28*s+t*0.559;
       drift(d,a,0.012,b,7.91,1.02,0.27);
       fringe(d,a,3.022,b,7.37);
@@ -162,10 +163,10 @@ export function winterYard(d,plate) {
         d.box(v,0.022,q,0.204,0.016,0.524,0x62564b,'metal');
         for (const k of sides) d.bolt(v,0.03,q+k*0.19,0.047,0x8b735e,0,1,0);
       }
-      for(const q of [-13.5,13.5]) {
-        const v=s*33.84;
-        drift(d,v,0.01,q+2.59*t,4.37,0.92,0.215,true);
-        fringe(d,v,4.205,q+2.56*t,3.87,true);
+      for(const z of [-13.5,13.5]) {
+        const v=s*33.84,q=screenZ(z);
+        drift(d,v,0.01,q+1.64*t,2.9,0.92,0.215,true);
+        fringe(d,v,4.205,q+1.64*t,2.73,true);
         // Bring the service conduit into the top of the vent box.
         d.pipe([[v,2.95,q+t*1.81],[v+s*0.117,2.49,q+t*1.89],[v+s*0.155,1.61,q+t*1.96],[v,1.18,q+t*1.46]],0.037,iron,'metal',4,7);
       }

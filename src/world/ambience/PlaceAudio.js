@@ -67,7 +67,7 @@ const places = {
     ['Mill drive west', 'fan', -6,2.48,18.87, 15,.138,.76],
     ['Mill drive east', 'fan', 5.2,2.48,24.95, 15,.132,.83],
     ['West cliffs', 'gulls', -24,9,-28, 37,.09,.95],
-    ['East cliffs', 'gulls', 24,8,-28, 37,.085,1.03],
+    ['East cliffs', 'gulls', 24,8,-25.3, 37,.085,1.03],
   ],
 };
 

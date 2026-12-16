@@ -6,7 +6,9 @@
 
 An icebreaker is being dismantled in a frozen dry dock. Its exposed red ribs frame the
 central yard. The raised deck lies north against the ice and the repair hall sits south,
-slightly west of center. The yard measures 90 × 68 m between its outer walls.
+slightly west of center. The outer walls enclose a 90 × 68 m yard. Ice and closed
+service buildings narrow the playable area to 47 m at the ends. Three long routes
+run parallel to the ship between the crew berths.
 
 ![Keel crossings traced on the navigation mesh](keel.svg)
 
@@ -14,9 +16,9 @@ slightly west of center. The yard measures 90 × 68 m between its outer walls.
 
 | Route | Length | Choices |
 | --- | ---: | --- |
-| Ice ridge | 93.7 m | Take the wide stairs up to the 3.4 m deck, pass beneath it to reach the Ridge site, or go around the ice shelves. A third stair at the west rib leads directly down to the shipway. |
-| Rib yard | 103.3 m | The two surviving sections of hull form opposite bends. Cross the open slipway at the point, duck behind the low trestles or take a side opening to leave the hull early. |
-| Machine hall | 92.3 m | Follow the floor markings between the winches, loop through the work bays, or go outside along the south wall. Both long walls have three open doors and a low window. |
+| Ice ridge | 92.9 m | Take the stairs up to the 3.4 m deck and weave between the two lift housings. The Ridge site sits below the deck. A third stair leads down to the west cut in the hull. |
+| Rib yard | 101.9 m | Follow the two bends inside the hull. Each side has two cuts between the ribs. The cuts on the north side face solid plating to the south, so crossing the shipway takes a turn. |
+| Machine hall | 94.0 m | The covered sidings lead into the mill at either end. Pass the power cabinets on opposite sides of the winches, or turn through one of two loading bays toward the ship. |
 
 Lengths follow the west-to-east lines on the plan. The west and east crew berths each have
 five gates. Staggered screens outside the gates keep the first turn short. The two cranes
@@ -63,13 +65,13 @@ weathered metal scan. Three public three.js examples informed the construction.
 ## Checks
 
 Run `node tools/qa/map_routes.test.mjs keel` to check the shipping bakes and walk the
-routes. Tests cross 18 doorways both ways and check 16 patrol destinations. Early
+routes. Tests cross 20 doorways both ways and check 16 patrol destinations. Early
 playtests found two ways to jump outside the yard, one via an ice shelf and another
 over the west crew berths. Both are covered by regression tests. The ice boundary now
-rises 8.7 m and the outer crew wall reaches 11 m.
+rises 12.2 m and the outer crew wall reaches 11 m.
 
 `node tools/qa/spawn_sightlines.mjs 0.5 2 keel --ffa` checks long views into the team and FFA starts
-and pairs of spawn positions with jitter. The half-meter scan tested 2,942,191 long
+and pairs of spawn positions with jitter. The half-meter scan tested 2,033,707 long
 views and 27,864 spawn combinations. All 32 pads were clear beyond 45 m in this scan. These checks measure access and visibility.
 Round outcomes depend on the players and chosen mode.
 

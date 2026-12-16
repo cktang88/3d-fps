@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { frostFinish, saltFinish, shipwayFinish } from './KeelWeather.js';
 import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { dressKeel, sculpt } from './KeelDetail.js';
+import { berthGates, deckHousing, fitDryDock, freightDecks, screenDepth, screenZ } from './KeelLanes.js';
 
 const V = (x,y,z) => new THREE.Vector3(x,y,z);
 const trim = { collide: false, map: false, nav: false, cast: false };
@@ -303,11 +304,11 @@ export function build(level) {
       peak(x,s*(65+3*(i%3)),h*1.35,i+11);
       peak(71*s,x,h,i+15);
     }
-    // The north sheer must stay above a second jump off the ice shelves.
+    // Keep the sheer above a chained mantle from the highest freight roof.
     // Keep the collision shell intact. The ice fits between the side walls
     // and laps over the ends of the crew partitions on the outside.
-    box(ice,0,4.35,s*33.78,90,8.7,0.44,{render:false});
-    box(ice,0,4.35,s*33.79,88.96,8.7,0.46,{...trim,cast:true});
+    box(ice,0,6.1,s*33.78,90,12.2,0.44,{render:false});
+    box(ice,0,6.1,s*33.79,88.96,12.2,0.46,{...trim,cast:true});
     for (let i=-7;i<=7;i++) {
       const h = 8+3*Math.sin(i*4.8);
       berg(i*6.4,-1,41.5*s,7.8,h,5.8,i+7);
@@ -317,35 +318,28 @@ export function build(level) {
         const edge = u => V(u,y+0.32*Math.sin(u*2+k),-33.566);
         beam(k===1 ? white : snow,edge(n),edge(n+6.4),0.064,0.03+0.06*Math.cos(i+3*k)**2,trim);
       }
-      art(snow,i*6.4,8.71,-33.77,6.4,0.19,0.61);
-    }
-    for (let i=-9;i<=9;i++) {
-      const u=4.8*i;
-      art(white,u,1.32,33.54*s,4.6,2.7,0.2);
-      art(teal,u,0.4,33.41*s,4.7,0.75,0.15);
-      art(snow,u,2.69,33.54*s,4.7,0.085,0.38);
-      if (i%3===0) plate(s>0?7:5,u,1.7,s*33.413,2.45,face(-s));
+      art(snow,i*6.4,12.21,-33.77,6.4,0.19,0.61);
     }
     solid('facadeB',44.74*s,0,0.52,11,68);
     // Split the crew berths into sheltered slings with portals to both sides.
-    for (const z of [-20,-7,7,20]) {
+    for (const z of [-17.3,-7,7,17.3]) {
       cover(teal,42*s,z,5.48,4.86,0.79);
       for (const t of sides) plate(4+(s-1)/2,42*s,2,z+t*0.414,3.27,face(t));
     }
-    const gates=[-27,-13.5,0,13.5,27];
+    const gates=berthGates;
     level.wall('corrugated',36.6*s,-34,36.6*s,34,0,8.5,0.57,gates.map(z=>opening(z+34,3.84)),
       { name:'Crew berths', doorFrame:safety });
     for (const z of gates) {
-      const x = s*33;
-      cover(oxide,x,z,1.6,4.2,z===0?9.1:9.44);
-      plate(z<0?5:z>0?7:6,x+s*0.82,1.96,z,3.02,s*half);
-      plate(z===0?0:z<0?1:8,x-s*0.82,2.41,z,2.83,-s*half);
-      for (let j=-2;j<=2;j++) art(dark,x-s*0.826,0.87+j*0.103,z,0.04,0.054,2.72);
+      const x = s*33, q=screenZ(z);
+      cover(oxide,x,q,1.6,4.2,screenDepth(z));
+      plate(z<0?5:z>0?7:6,x+s*0.82,1.96,q,3.02,s*half);
+      plate(z===0?0:z<0?1:8,x-s*0.82,2.41,q,2.83,-s*half);
+      for (let j=-2;j<=2;j++) art(dark,x-s*0.826,0.87+j*0.103,q,0.04,0.054,2.72);
       art(steel,40.6*s,4.48,z,7.81,0.29,0.36);
       level.rainShelter(box('corrugated',40.6*s,4.92,z,7.9,0.23,6,upper));
       light(39*s,3.9,z,0xff803c,23,8);
     }
-    for (const z of [-25,-22.5,-15,-11,11,15,22.5,25]) {
+    for (const z of [-21.66,-19.5,-14.6,-11,11,14.6,19.5,21.66]) {
       level.spawns[s>0?1:0].push({pos:V(s*43.1,0,z),yaw:Math.atan2(5.4*s,z-gates.reduce((a,b)=>Math.abs(b-z)<Math.abs(a-z)?b:a))});
     }
   }
@@ -405,10 +399,10 @@ export function build(level) {
     level.container(23*s,2.4*s,-0.34,'containerBlue');
     winch(27.5*s,9.8*s);
     for (const t of sides) {
-      prop('barrel2',27*s,18*t);
-      prop('propane',27*s,19.21*t);
-      prop('barrel3',28*s,18.65*t);
-      prop('barrier2',25*s,26*t,0.45*t);
+      const x=t<0?28.62:27, z=t<0?-15.94:18;
+      prop('barrel2',x*s,z);
+      prop('propane',x*s,z+1.21);
+      prop('barrel3',(x+t)*s,z+0.65);
     }
   }
   // The ridge is the remains of the upper deck. A third staircase reaches
@@ -444,17 +438,16 @@ export function build(level) {
       art(steel,(1.08+1.13*k)*s,3.415,-21,0.037,0.017,7.6);
       if (k%2===0) level.decalA('patch',V((1.08+1.13*k)*s,3.413,-21),V(0,1,0),2,4,0.23*k);
     }
-    const z=-21-1.59*s;
-    box(oxide,s*3.6,4.69,z,2.45,2.56,1.34);
-    art(snow,s*3.6,6,z,2.53,0.09,1.39);
+    const {z,depth}=deckHousing(s);
+    box(oxide,s*3.6,4.69,z,2.45,2.56,depth);
+    art(snow,s*3.6,6,z,2.53,0.09,depth+0.05);
     for (const t of sides) {
-      plate(15,s*3.6,5.17,z+0.697*t,2,face(t));
-      for (let k=0;k<6;k++) art(dark,s*3.6,3.97+0.12*k,z+0.683*t,1.88,0.046,0.04);
+      plate(15,s*3.6,5.17,z+(depth/2+0.027)*t,2,face(t));
+      for (let k=0;k<6;k++) art(dark,s*3.6,3.97+0.12*k,z+(depth/2+0.013)*t,1.88,0.046,0.04);
     }
     light(6*s,2.56,-21,0xffb24c,32,8);
     cover(ice,16*s,-29.9,10,4.56,6.26);
     for (let j=0;j<4;j++) berg((13.3+j*1.8)*s,7.25,-35.91,1.4,2+j*0.54,1.59,j);
-    level.container(s*6.8,-29.36,0.25*s,'containerTan');
     winch(24*s,-15.44);
   }
   level.stairs('metalPainted',-9.12,-10.6,Math.PI,3,3.4,6.5,0,{rail:true,name:'Rib stair'});
@@ -472,9 +465,8 @@ export function build(level) {
   for (const s of sides) {
     const x=-3+17*s, z=22+8*s;
     level.wall('corrugated',x,14,x,30,0,8,0.4,[opening(8,5.1)],options);
-    level.wall('containerBlue',-20,z,14,z,0,8,0.4,[
-      opening(5,4.6),{at:11.6,w:4.5,y0:0.92,y1:3.64},opening(20,5.15),opening(29.2,4.3)
-    ],{...options,glass:'none'});
+    const bays=s<0 ? [opening(11.6,4.16),opening(27.2,3.5)] : [];
+    level.wall('containerBlue',-20,z,14,z,0,8,0.4,bays,options);
     for (const t of sides) {
       // From the eastern opening the western trolley lies across the
       // opposite door. Keep the two boards to either side of the pulley.
@@ -549,20 +541,20 @@ export function build(level) {
     prop('barrel1',x+1.91,z);
     prop('jerrycan',x+1.79,z-0.86);
   }
-  level.container(20,25.6,-0.55,'containerRed');
-  level.container(-23.7,27.26,0.53,'containerWhite');
+  for (const [x,z,yaw,mat,y] of freightDecks) level.container(x,z,yaw,mat,y);
+  fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white});
   for (const s of sides) {
-    for (const z of [-25,-11,5,15,25]) {
-      const gate = Math.round(z/13.5)*13.5;
+    for (const z of [-21,-11,5,15,21]) {
+      const gate = berthGates.reduce((a,b)=>Math.abs(b-z)<Math.abs(a-z)?b:a);
       level.spawns.ffa.push({pos:V(43.1*s,0,z),yaw:Math.atan2(s*6.5,z-gate)});
     }
     level.spawns.ffa.push({pos:V(34.96*s,0,2.54),yaw:Math.PI});
   }
-  for (const [x,z] of [[-9.5,5],[-3.5,6],[8,-6.5],[-21.5,29]]) {
+  for (const [x,z] of [[-9.5,5],[-3.5,6],[8,-6.5],[-17.65,27.8]]) {
     level.spawns.ffa.push({pos:V(x,0,z),yaw:Math.atan2(x,z)});
   }
-  for (const [x,z,y=0] of [[-24,-21],[24,-21],[0,-21,3.4],[0,-21],[0,-14],[0,0],[-9,-6],[9,6],[19,9],
-    [-23,-8],[0,11],[-15,22],[9,22],[0,22],[-26,4],[23,18]]) level.patrolPoints.push(V(x,y,z));
+  for (const [x,z,y=0] of [[-24,-21],[24,-21],[0,-21,3.4],[0,-21],[0,-14],[0,0],[-9,-6],[9,6],[21,5.9],
+    [-21,-5.9],[0,11],[-15,22],[11,22],[0,22],[-26,4],[23,18]]) level.patrolPoints.push(V(x,y,z));
   dressKeel(level,hoists,plate);
   const cliff = level.group.children.find(m=>m.name==='detail-stone');
   if (cliff) frostFinish(cliff.material);

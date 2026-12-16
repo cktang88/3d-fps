@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { berthGates, freightDecks, screenDepth, screenZ } from './KeelLanes.js';
 import { winterYard } from './KeelShipyard.js';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { DetailLayer, combineDetail, detailMaterial } from '../DetailLayer.js';
@@ -121,7 +122,7 @@ function glacier(d) {
     const span=s<0 ? 14 : 9, nx=24*span, ny=s<0 ? 32 : 16;
     const seam=(b,f)=>b===0||b===24 ? b*3.75-45
       : b*3.75-45+.82*Math.sin(4.07*b+s)+(.52-f)*1.45*Math.cos(b*2.33+s);
-    const first=.375, second=.6875, lipWidth=1/ny, baseRise=8.22;
+    const first=.375, second=.6875, lipWidth=1/ny, baseRise=11.72;
     const g=new THREE.PlaneGeometry(90,1,nx,ny);
     const pos=g.attributes.position, colors=[];
     for(let i=0;i<pos.count;i++) {
@@ -167,16 +168,11 @@ function glacier(d) {
     g.computeVertexNormals();
     g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
     cliffStrips(d,g,nx,ny);
-    const angle=s<0?0:Math.PI;
-    for(let u=-45;u<45;u+=9) {
-      // Keep deep banks against the plinth. At player radius from the
-      // wall the fringe is shallow enough to leave boots visible.
-      snowBank(d,u,u+9,0.73,0.49,0,s*33.4,0,angle);
-      snowBank(d,u,u+9,0.46,0.64,0,s*33.43,2.73,angle);
+    // Carry the windrows forward to the new stepped ice edge. Keep the
+    // shallow foot of each drift against its collision face.
+    for (const [x,z,width] of [[7.1,-26.54,7.8],[16,-26.77,10],[23.3,-26.2,4.6],[28.9,-23.36,6.6]]) {
+      snowBank(d,-width/2,width/2,0.77,0.42,x*s,z,0,0);
     }
-    // A narrow windrow runs along the facing of each climbable shelf.
-    snowBank(d,-5,5,0.77,0.42,16*s,-26.77,0,0);
-    snowBank(d,-3.12,3.12,0.51,0.32,11*s,-29.9,0,-s*half);
   }
 }
 
@@ -235,7 +231,7 @@ function footpaths(d) {
       drift(4.14*s,-21+t*3.62,2.24,0.79,0.15);
       drift(19.62*s,-21+t*2.55,1.9,0.87,0.13);
       drift(-3+s*17.09,22+t*4.32,0.91,2.16,0.18);
-      for(const z of [-27,-13.5,0,13.5,27]) drift(36.73*s,z+t*2.44,1.22,0.96,0.13);
+      for(const z of berthGates) drift(36.73*s,z+t*2.44,1.22,0.96,0.13);
     }
   }
   // Shallow drifts around the pads and stair feet.
@@ -405,7 +401,7 @@ function serviceDoors(d) {
       d.pipe([[f,0.1,18.6],[f,4.88,18.6],[f,5.97,18.6],[f,6.23,19.6],[f,6.23,29.7]],0.08,cold,'metal',8,14);
       d.box(f,1.54,18.58,0.28,0.68,0.53,0x5e757f,'metal',0.043);
     }
-    for(const z of [-27,-13.5,0,13.5,27]) {
+    for(const z of berthGates) {
       const f=36.2*s;
       d.box(f,4.4,z,0.5,0.32,4.48,ink,'metal');
       d.box(f,4.64,z,1.18,0.116,4.88,0xc3d1d4);
@@ -427,10 +423,10 @@ function dockServices(d) {
   for (const s of sides) {
     const x=36.98*s;
     d.rod([x,3.88,-33],[x,3.88,33],0.12,cold,'metal',7);
-    for (const z of [-27,-13.5,0,13.5,27]) {
+    for (const z of berthGates) {
       // Frames on the berth side of each doorway and cable drops to a
       // junction box on the outside blast screen.
-      const u=33.84*s;
+      const u=33.84*s,screen=screenZ(z);
       d.box(x,4.15,z,0.32,0.58,4.44,navy,'paint');
       d.box(x-s*0.04,3.85,z,0.42,0.07,2.72,0xffddb3,'light');
       for (const t of sides) {
@@ -438,29 +434,18 @@ function dockServices(d) {
         d.box(x,1.97,q,0.44,3.94,0.22,navy);
         d.box(x,0.74,q,0.48,1.43,0.32,gold);
         for (const y of [0.53,0.93]) d.box(x,y,q,0.5,0.16,0.34,ink);
-        d.box(u,1.95,z+t*1.95,0.15,3.64,0.16,navy);
-        d.box(u,2.99,z+t*1.17,0.19,0.12,1.52,zinc,'metal');
-        d.box(u,0.69,z+t*1.24,0.13,0.18,1.36,ink);
-        d.box(u,0.69,z+t*1.24,0.17,0.067,1.33,gold);
-        d.box(u,1.05,z+t*1.21,0.13,0.5,0.58,zinc,'metal');
-        d.box(u+s*0.075,1.05,z+t*1.21,0.04,0.39,0.47,ink);
-        for(const y of [0.96,1.06,1.16]) d.box(u+s*0.106,y,z+t*1.21,0.044,0.03,0.45,cold);
-        d.box(u,2.48,z+t*1.7,0.11,1.09,0.085,gold);
+        d.box(u,1.95,screen+t*1.95,0.15,3.64,0.16,navy);
+        d.box(u,2.99,screen+t*1.17,0.19,0.12,1.52,zinc,'metal');
+        d.box(u,0.69,screen+t*1.24,0.13,0.18,1.36,ink);
+        d.box(u,0.69,screen+t*1.24,0.17,0.067,1.33,gold);
+        d.box(u,1.05,screen+t*1.21,0.13,0.5,0.58,zinc,'metal');
+        d.box(u+s*0.075,1.05,screen+t*1.21,0.04,0.39,0.47,ink);
+        for(const y of [0.96,1.06,1.16]) d.box(u+s*0.106,y,screen+t*1.21,0.044,0.03,0.45,cold);
+        d.box(u,2.48,screen+t*1.7,0.11,1.09,0.085,gold);
       }
-      d.box(u,3.54,z,0.22,0.27,1.45,ink);
-      d.box(u+0.116*s,3.5,z,0.05,0.15,1.27,0xffc57e,'light');
-      d.box(u,0.2,z,0.14,0.28,8.64,navy);
-    }
-    // Snow shelter posts and lap joints break up the runs of sheet steel.
-    for(let i=-8;i<=8;i++) {
-      const a=i*4.8;
-      d.box(a+2.39,1.36,33.38*s,0.13,2.74,0.34,navy);
-      d.box(a+2.39,1.87,33.34*s,0.16,0.36,0.47,gold);
-      d.box(a+2.39,0.33,33.29*s,0.28,0.69,0.45,ink);
-      if(i%3===0)continue;
-      d.box(a,1.81,33.42*s,3.58,0.91,0.095,navy);
-      for(let k=0;k<4;k++) d.box(a,1.54+k*0.18,33.32*s,3.43,0.102,0.19,zinc,'metal',0,0,s*0.31);
-      d.box(a,2.42,33.31*s,3.98,0.14,0.26,0xd1dbe0,'paint');
+      d.box(u,3.54,screen,0.22,0.27,1.45,ink);
+      d.box(u+0.116*s,3.5,screen,0.05,0.15,1.27,0xffc57e,'light');
+      d.box(u,0.2,screen,0.14,0.28,screenDepth(z)-0.46,navy);
     }
     // Frame the underpass with overhead service pipes clamped to the deck.
     for (const t of sides) {
@@ -529,10 +514,10 @@ function dockServices(d) {
 // Reinforced refrigerated freight. The stamped ribs, reflective corners,
 // cooling grilles and company chevrons mount against the 6.06 m shell.
 function freight(d) {
-  for(const [x,z,a] of [[20,25.6,-0.55],[-23.7,27.26,0.53],[-6.8,-29.36,-0.25],[6.8,-29.36,0.25]]) {
+  for(const [x,z,a,,base] of freightDecks) {
     const c=Math.cos(a), s=Math.sin(a);
     const plate=(u,y,v,w,h,t,color,kind='paint',angle=0)=>{
-      d.box(x+u*c+v*s,y,z-u*s+v*c,w,h,t,color,kind,0,a,0,angle);
+      d.box(x+u*c+v*s,base+y,z-u*s+v*c,w,h,t,color,kind,0,a,0,angle);
     };
     const tint=z<0?0x596875:x<0?0x527489:0xb7482f;
     plate(0,2.60,0,6.12,0.088,2.52,0xd0e4eb,'stone');

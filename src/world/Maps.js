@@ -5,7 +5,7 @@ export const MAPS = {
   caldera: { name: 'Caldera', district: 'Power station', zone: 'Turbine hall', planScale: 14, description: 'Follow the twin bends of the ravine or take the forks beneath the turbine gallery.', color: '#ff8054' },
   saffron: { name: 'Saffron', district: 'Old town', zone: 'Fountain court', description: 'Wind between the gatehouses to the fountain or follow the bends of the silk market.', color: '#ffca64' },
   orchard: { name: 'Orchard', district: 'Vineyard', zone: 'Wine court', planScale: 20, description: 'Circle the estate by the loft and vines or enter the smaller court through the press gates.', color: '#b1dd73' },
-  keel: { name: 'Keel', district: 'Arctic salvage', zone: 'Rib yard', planScale: 14, description: 'Find the stripped hull between the ice ridge and the salvage sheds.', color: '#9dd5ff' },
+  keel: { name: 'Keel', district: 'Arctic salvage', zone: 'Rib yard', planScale: 14, description: 'Pick a long run along the ridge, the ship or the mill. Watch for cuts through the hull.', color: '#9dd5ff' },
   tideway: { name: 'Tideway', district: 'Ferry terminal', zone: 'Concourse', description: 'Cross the diagonal halls at the station clock or slip between the trams.', color: '#62e4ee' },
 };
 
