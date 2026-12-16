@@ -28,7 +28,11 @@ The next revision reduced the brightest room lights, broke up the reflections an
 
 The second [side view](tideway/photo/tram-second.webp) and [end view](tideway/photo/outertram-second.webp) left the tram interior dim and the lights barely visible on the ground. A third revision increased the light from the ceiling strips, sampled the bright header of each poster to soften its reflection and gave the headlights a warm pool on the wet paving. Check the [view facing the cab](tideway/photo/outertram.webp) for the result.
 
-The [independent reviewer](PHOTO_REVIEW.md#tideway) confirmed the entrance displays, improved ferry rails, corrected lines below the promenade, amber light below DUNE and both headlight reflections. The improvement passed review. The photographic comparison still needs work. The final shader softens the edges of the poster reflection. Cabin windows and the pink roof light still glow more uniformly than in the reference.
+The [next platform view](tideway/photo/tram-previous.webp) shows a softer edge to the poster reflection. The canopy still had a continuous band of pink light. In the [standing pier view](tideway/photo/ferryStep-previous.webp), the lit cabin windows had a uniform amber glow. The next revision fitted the canopy lamps with metal housings and end caps. Separate ceiling lights and curtains stand behind the ferry’s window frames. Inside each lit cabin, the light fades towards the seat backs and sill. Only the area near the windows is modelled.
+
+The [first pass with cabin interiors](tideway/photo/ferryStep-dim.webp) looked too dark through the glazed windbreak. The final pass raised the brightest ceiling lights and widened the reflected pools of gold on the planks.
+
+The [independent reviewer](PHOTO_REVIEW.md#tideway) confirmed the entrance displays, improved ferry rails, corrected lines below the promenade, amber light below DUNE and both headlight reflections. The improvement passed review. The photographic comparison still needs work.
 
 ## Rendering and traversal
 
@@ -41,12 +45,12 @@ All 16 team starts passed the 41 m sightline check. None of the 27,864 combinati
 | Static inventory | Before | Revised |
 |---|---:|---:|
 | Level meshes | 73 | 73 |
-| Level triangles | 160,205 | 174,915 |
-| Unique buffer bytes | 8,602,332 | 9,871,732 |
+| Level triangles | 160,205 | 175,779 |
+| Unique buffer bytes | 8,602,332 | 9,904,780 |
 | Canvas pixels | 5,246,976 | 5,246,976 |
 | Detail batches | 5 | 5 |
-| Detail triangles | 85,976 | 99,704 |
-| Detail triangles submitted across 28 frustums | 1,146,030 | 1,367,236 |
+| Detail triangles | 85,976 | 100,568 |
+| Detail triangles submitted across 28 frustums | 1,146,030 | 1,373,652 |
 
 ### Repeat the checks
 
@@ -67,8 +71,10 @@ node --test tools/qa/signage.test.mjs tools/qa/detail_layer.test.mjs tools/qa/ma
 | Second revision | `1797452027239_maps_tidewayPhoto` |
 | Tram lighting and underpass | `1797452643101_maps_tidewayPhoto` |
 | Reflection filtering and edge falloff | `1797453123977_maps_tidewayPhoto` |
+| Cabin windows and tram canopy | `1797453392178_maps_tidewayPhoto` |
+| Cabin light and deck reflections | `1797453650318_maps_tidewayPhoto` |
 
-To check the captures locally, run `node tools/qa/check_photos.mjs` followed by the job IDs above in order. Seven standing views repeat from the original baseline. The reverse tram angle repeats from the first revision. The standing approach to the pier was added in the second revision. Draw counts stayed constant across the eight repeated views.
+To check the captures locally, run `node tools/qa/check_photos.mjs` followed by the job IDs above in order. Seven standing views repeat from the original baseline. The reverse tram angle repeats from the first revision. The standing approach to the pier was added in the second revision. Draw counts stayed constant across the nine repeated standing views. The inspection camera at the plinth is excluded throughout.
 
 ## Reference prompts
 

@@ -153,9 +153,9 @@ export function platform(level, key, sign) {
           float port = abs(fract(hullX / 2.2 + .5) - .5);
           float cabin = abs(fract(hullX / 1.45) - .5);
           float clearDeck = 1. - stripe(deck.x,0.,11.) * stripe(deck.y,-20.,3.1);
-          glow += clearDeck * stripe(hullX,0.,23.) * vec3(1.,.51,.14) * stripe(port,0.,.2) * stripe(height,2.09,.42);
+          glow += clearDeck * stripe(hullX,0.,23.) * vec3(1.85,.88,.23) * stripe(port,0.,.24) * stripe(height,2.09,.51);
           glow += clearDeck * stripe(hullX,0.,18.) * stripe(cabin,0.,.45)
-            * vec3(.58,.34,.19) * (stripe(height,5.,.67) + stripe(height,7.83,.6));
+            * vec3(1.12,.56,.19) * (stripe(height,5.,.79) + stripe(height,7.83,.69));
           ${reflectAds(sign, quayAds)}
           float tread = (18. - abs(p.x)) / min(-.001, ray.x * sign(p.x));
           float offset = abs(p.y + 20. + ray.y * tread);

@@ -55,6 +55,28 @@ function stairs(d, put, s, t) {
   }
 }
 
+// Behind the outer mullions, a narrow ceiling lamp lights the partition
+// above a dark bench. Its reflection dims at the jambs and below the seat.
+function cabin(d, x, y, z, i) {
+  const ceiling = new THREE.Color([0xffce80, 0xb6cbd6, 0xf9ac66, 0xffdda3, 0xfbbd79][i%5]);
+  const pane = new THREE.PlaneGeometry(1.21, 0.78, 3, 3);
+  const color = [];
+  const side = i%2 ? 1 : -1;
+  // Retain the warmer cabin lamps through both the ship and pier glazing.
+  const output = i%5 === 1 ? 1.37 : i%3 === 0 ? 2.4 : 3.7;
+  for (const row of [.74, 1, .48, .095]) {
+    for (const col of [.23, side > 0 ? .58 : 1, side < 0 ? .58 : 1, .29]) {
+      color.push(...ceiling.clone().multiplyScalar(row * col * output).toArray());
+    }
+  }
+  pane.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  d.add(pane.translate(x, y+2.07, z+.076), 0xffffff, 'light');
+  d.add(new THREE.PlaneGeometry(.334, .062).translate(x+.27*side, y+2.237, z+.082),
+    new THREE.Color(0xfff2bc).multiplyScalar(output*1.5), 'light');
+  if (i%3) d.add(new THREE.PlaneGeometry(.176,.626)
+    .translate(x-.47*side, y+2.021, z+.083), 0x584444);
+}
+
 function ferry(d, put) {
   // Window sills, a deep coaming and lowered blinds cast distinct breaks in
   // the two long decks of lit cabins. The bridge sits proud of the deck.
@@ -64,11 +86,11 @@ function ferry(d, put) {
     d.box(x, y+2.62, z+0.44, w+1.42, 0.105, 0.083, steel, 'metal');
     for (let i=0; i<n; i++) {
       const u = x+(i+0.5-n/2)*1.45;
-      const blind = 0.065 + 0.19 * ((7*i+n)%5) / 4;
-      d.box(u, y+2.47-blind/2, z+0.078, 1.23, blind, 0.016, (i%3===1 ? dark : 0x957459));
+      const blind = 0.06 + 0.22 * ((7*i+n)%5) / 4;
+      d.box(u, y+2.47-blind/2, z+0.09, 1.23, blind, 0.016, (i%3===1 ? dark : 0x957459));
       if (i%4 === 1) continue;
-      d.box(u+0.31, y+1.78, z+0.09, 0.245, 0.21, 0.021, dark);
-      if (i%3 === 1) d.box(u-0.48, y+2.07, z+0.08, 0.214, 0.79, 0.015, steel);
+      cabin(d, u, y, z, i+n);
+      d.box(u+0.31, y+1.805, z+0.09, 0.245, 0.26, 0.021, dark);
     }
     put('spray', x, y+0.67, z+0.015, w, 1.29, 0, {mirror:n%2===1});
   }
@@ -132,6 +154,13 @@ function drain(d, put, x, z, count) {
 }
 
 export function platformFittings(d, put) {
+  // Narrow aluminium canopies shade each bank of tram lights. The end
+  // caps interrupt the pink diffuser at the replaceable tube joints.
+  d.box(0,4.883,10.528,41,.036,.108,steel,'metal');
+  d.box(0,4.814,10.525,41,.019,.078,dark,'metal');
+  for (let j=-8; j<=8; j++) {
+    d.box(j*2.4,4.85,10,.102,.134,1.135,steel,'metal');
+  }
   drain(d, put, 0, 13.84, 96);
   for (const s of sides) {
     drain(d, put, 14*s, -17.386, 16);
