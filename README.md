@@ -380,6 +380,7 @@ rig, the legacy arms still load at boot):
 **World**:
 
 - [Bark Willow 02](https://polyhaven.com/a/bark_willow_02) by Charlotte Baglioni for Poly Haven, CC0. Orchard uses the 1K diffuse, OpenGL normal and roughness maps, converted to WebP.
+- [Rough Wood](https://polyhaven.com/a/rough_wood) by Rob Tuytel for Poly Haven, CC0. The gallery, casks and trellises use the 1K colour, OpenGL normal and roughness maps, converted to WebP.
 - [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate) by Rob Tuytel for Poly Haven, CC0.
   Tideway uses the [Super Shot packed texture](https://github.com/cktang88/super-shot/blob/f311312f3ef49bd9c01f3293ad11dccc538d7304/docs/textures.md)
   in `textures/BlueMetalPlate/packed.webp`.

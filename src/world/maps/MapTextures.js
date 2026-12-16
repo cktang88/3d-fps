@@ -10,8 +10,13 @@ const textures = {
   },
   saffron: {
     saffronPalm:['Saffron/palm'],
+    saffronFlowers:['Saffron/flowers'],
     saffronPlaster:['Saffron/plaster',true,true],
     saffronTimber:['Saffron/timber',true,true],
+    saffronTimberNormal:['Saffron/timber_normal',false,true],
+    saffronTimberRoughness:['Saffron/timber_roughness',false,true],
+    saffronPlasterNormal:['Saffron/plaster_normal',false,true],
+    saffronPlasterRoughness:['Saffron/plaster_roughness',false,true],
   },
   orchard: {
     valleyAtlas:['Orchard/valley'],
@@ -19,6 +24,9 @@ const textures = {
     barkColor:['Orchard/bark',true,true],
     barkNormal:['Orchard/normal',false,true],
     barkRoughness:['Orchard/roughness',false,true],
+    timberColor:['Orchard/timber',true,true],
+    timberNormal:['Orchard/timber_normal',false,true],
+    timberRoughness:['Orchard/timber_roughness',false,true],
   },
 };
 
