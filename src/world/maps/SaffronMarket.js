@@ -287,39 +287,34 @@ export function exposedStone(d,x,z,yaw,span,floor,seed) {
     for(let j=0;j<rows;j++) {
       const a=k*2.4+j*1.4+seed;
       const w=span/count*.493,h=.097;
-      const pts=[],index=[];
-      // Keep the exposed brick within a few millimetres of the plaster.
-      // The outer edge blends into a thin ragged border of old mortar.
-      for(const r of [1,.94]) {
-        for(const [u,v] of [[-1,-.76],[-.86,-1],[.87,-1],[1,-.67],[1,.74],[.82,1],[-.79,1],[-1,.69]]) {
-          const top=j===rows-1 && v>0 ? .51+.48*sin(a+u*2.57) : 1;
-          const wear=.048*cos(a*2.71+u*2.12+v*3.44);
-          pts.push(w*u*(r+wear),h*v*(r+wear)*top,r===1?-.008:.002+.001*cos(a+u));
-        }
-      }
-      for(let i=0;i<8;i++) {
-        const v=(i+1)%8;
-        index.push(i,v,v+8,v+8,i+8,i);
-        if(i>0 && i<7) index.push(8,i+8,v+8);
-      }
-      const g=new THREE.BufferGeometry();
-      g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
-      g.setIndex(index);
-      g.computeVertexNormals();
       const u=(k+.5-count*.5)*span/count+(j%2 ? .105 : 0);
       const y=floor+.103+j*.195;
-      if(span>1) {
-        const plaster=new THREE.Shape();
-        for(let i=0;i<8;i++) {
-          const gain=1.193+.153*cos(a*1.72+i*3);
-          const px=pts[i*3]*gain, py=pts[i*3+1]*gain;
-          if(i===0) plaster.moveTo(px,py);
-          else plaster.lineTo(px,py);
-        }
-        const mortar=new THREE.ShapeGeometry(plaster);
-        d.add(mortar.translate(u,y,-.0012).rotateY(yaw).translate(x,0,z),0x978673,'stone');
+      const rim=j===rows-1, n=span>1 ? 12 : 4;
+      // A thin border of broken plaster runs beyond the last exposed
+      // course. Follow the same fractures with the darker mortar below.
+      const edge=[];
+      for(let i=0;i<=n;i++) {
+        const t=i/n, q=a*4.19+i*2.41;
+        const v=rim ? .36+.52*sin(a+t*5.8)+.23*sin(q)+.15*cos(q*4.8) : .94+.041*sin(q);
+        edge.push([.98-1.96*t,v]);
       }
-      d.add(g.translate(u,y,0).rotateY(yaw).translate(x,0,z),shades[(k+3*j)%5],'stone');
+      for(const layer of [0,1]) {
+        const path=new THREE.Shape();
+        const width=w*(layer ? .94 : 1.06);
+        path.moveTo(-width*.92,-h*.9);
+        path.lineTo(-.35*width,-h);
+        path.lineTo(.75*width,-h*.92);
+        path.lineTo(width,-h*.71);
+        for(const [t,v] of edge) {
+          const chip=.08*sin(a+t*31.81)+.085*cos(a*2-t*21);
+          path.lineTo(width*t,h*(v+(layer ? -.09 : rim ? .23+chip : .04)));
+        }
+        path.lineTo(-width,-h*.58);
+        const shape=new THREE.ShapeGeometry(path);
+        const tint=layer ? shades[(k+3*j)%5] : 0x93816a;
+        const depth=layer ? .002+.001*cos(a) : -.0012;
+        d.add(shape.translate(u,y,depth).rotateY(yaw).translate(x,0,z),tint,'stone');
+      }
     }
   }
 }

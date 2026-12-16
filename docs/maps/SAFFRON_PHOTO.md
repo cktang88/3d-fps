@@ -30,11 +30,15 @@ The [silk market](saffron/photo/souk-second.webp) and [cross street](saffron/pho
 
 The [second clay view](saffron/photo/clay-second.webp) exposed how far the brick patches stood out from the render. On the short wall the brick faces now project 5–7 mm from the plaster with an irregular edge of mortar, compared with 14–40 mm previously.
 
+## What changed after the third retake
+
+The [close view of the stall](saffron/photo/stalls-third.webp) showed triangular leaves folded like paper. The fourth pass curves each pair back over the rind, varies the roll along the edges and gives the centre vein a lighter tint. The leaves still share the existing vegetation draw. In the [western lane](saffron/photo/westSpawn-third.webp), long straight lines separated the plaster from the masonry. The new mortar border follows the changing height of the chipped edge across each brick.
+
 ## Remaining differences from the photographs
 
-The [independent review](PHOTO_REVIEW.md#saffron) passed the third revision for visual improvement and called for further work to match the photographs.
+The [independent review](PHOTO_REVIEW.md#saffron) passed the fourth revision for visual improvement and called for further work to match the photographs.
 
-In the western lane, the wear follows regular courses of masonry. The reference has deeper, more irregular gaps where plaster has fallen away. In the arcade, the roof boards are lighter and the rugs hang straighter than in the target. Shadows under the rug fringe remain shallow. At the fruit stand, the leaves have sharp folds and a faint line is still visible across the closest lemon. The raised SETERIA sign clears the palms in the silk market. In the cross street, a pennant and a palm tip still overlap the lettering.
+In the western lane, the wear follows regular courses of masonry. The reference has deeper, more irregular gaps where plaster has fallen away. In the arcade, the roof boards are lighter and the rugs hang straighter than in the target. The awning scallops and rug fringe still repeat at regular intervals. At the fruit stand, the nearest orange has visible facets and a faint line crosses the closest lemon. The raised SETERIA sign clears the palms in the silk market. In the cross street, a pennant and a palm tip still overlap the lettering.
 
 ## Other approaches
 
@@ -52,29 +56,29 @@ With the [shared runner](../../tools/README.md#shared-qa-runner-use-this-instead
 
 ```sh
 node tools/qa/map_photo.mjs saffron --default westSpawn eastSpawn tower stalls arcade souk alley terrace towerrear --clay
-node tools/qa/check_photos.mjs 1797451498411_maps_saffronPhoto 1797451641208_maps_saffronPhoto 1797452108816_maps_saffronPhoto 1797452655715_maps_saffronPhoto
+node tools/qa/check_photos.mjs 1797451498411_maps_saffronPhoto 1797451641208_maps_saffronPhoto 1797452108816_maps_saffronPhoto 1797452655715_maps_saffronPhoto 1797453409097_maps_saffronPhoto
 node tools/qa/map_routes.test.mjs --all-starts saffron
 node tools/qa/map_detail.mjs --profile saffron
-node --test tools/qa/signage.test.mjs tools/qa/detail_layer.test.mjs tools/qa/material_wear.test.mjs tools/qa/surface_noise.test.mjs
+node --test tools/qa/saffron_palm.test.mjs tools/qa/signage.test.mjs tools/qa/detail_layer.test.mjs tools/qa/material_wear.test.mjs tools/qa/surface_noise.test.mjs
 ```
 
-The before job `1797451498411_maps_saffronPhoto` used the map from `f91fc3c`. The first retake was `1797451641208_maps_saffronPhoto`. The second retake was `1797452108816_maps_saffronPhoto`. The third, `1797452655715_maps_saffronPhoto`, repeated the seven affected views and the clay check. Terrace and tower rear use the second retake. Eight poses have matching original shots. The tower rear check starts with the first retake.
+The before job `1797451498411_maps_saffronPhoto` used the map from `f91fc3c`. The first retake was `1797451641208_maps_saffronPhoto`. The second retake was `1797452108816_maps_saffronPhoto`. The third, `1797452655715_maps_saffronPhoto`, repeated the seven affected views and the clay check. The fourth, `1797453409097_maps_saffronPhoto`, repeated the fruit stand, western lane and arcade. Terrace and tower rear use the second retake. The other views use the third. Eight poses have matching original shots. The tower rear check starts with the first retake.
 
 The captures used 1088 × 612 native Medium in Chromium with SwiftShader, 95° horizontal field of view, the default map lighting and a reset ambience clock. The shared [sunlight update](../../src/world/MapSun.js) also fits the shadow map to the town. Software captures establish visibility and framing. Hardware frame times remain unmeasured.
 
-All 10 route checks passed, including 48 walks from the 16 team starts to three sites, 13 doorways in both directions and the shipped navigation data. I rebuilt the [visibility table](../../public/assets/pvs/saffron.json) using `node tools/perf/bake_pvs.mjs --offline --map saffron --jobs 2`. It covers 57 targets with hash `640837c7`. The detail check verified 20 camera projections and found no dropped visible triangles or invalid normals. The 11 surface and geometry tests passed.
+All 10 route checks passed, including 48 walks from the 16 team starts to three sites, 13 doorways in both directions and the shipped navigation data. I rebuilt the [visibility table](../../public/assets/pvs/saffron.json) using `node tools/perf/bake_pvs.mjs --offline --map saffron --jobs 2`. It covers 57 targets with hash `640837c7`. The detail check verified 20 camera projections and found no dropped visible triangles or invalid normals. The 11 surface and geometry tests passed. A separate [fallback test](../../tools/qa/saffron_palm.test.mjs) verified that a missing palm texture preserves the visibility hash. If decoding fails, the palm uses a generated 128 × 48 cutout on the same mesh.
 
 ### Rendering cost
 
 | Inventory | Before | Revised |
 | --- | ---: | ---: |
 | Level meshes | 49 | 56 |
-| Level triangles | 294,197 | 313,545 |
-| Geometry buffer bytes | 17,199,998 | 16,548,782 |
+| Level triangles | 294,197 | 315,321 |
+| Geometry buffer bytes | 17,199,998 | 16,587,926 |
 | Canvas pixels | 1,347,584 | 1,611,008 |
 | Shared detail batches | 6 | 6 |
-| Detail triangles | 99,877 | 99,221 |
-| Detail triangles submitted across 20 projections | 880,066 | 933,478 |
+| Detail triangles | 99,877 | 100,997 |
+| Detail triangles submitted across 20 projections | 880,066 | 946,966 |
 | Draw calls per frame across the eight original views | 65–80 | 71–86 |
 
 The western lane increased from 80 to 86 draw calls. The tower went from 74 to 81, and the arcade from 71 to 78.

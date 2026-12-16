@@ -27,6 +27,43 @@ function spray(d, x, y, z, count, spread, rise, phase) {
   d.add(g, foliage[Math.abs(Math.floor(phase*17))%foliage.length], 'leaf');
 }
 
+// Paired citrus leaves cup the stem and bend back down over the peel.
+// Shade the rib a little lighter than the rolled edge of each leaf.
+function citrusLeaves(d,x,y,z,phase) {
+  const points=[], colors=[], indices=[];
+  for(const side of sides) {
+    const a=phase+side*1.24;
+    const length=.13+.034*sin(a*2.43);
+    const base=points.length/3;
+    points.push(x,y,z);
+    colors.push(.49,.55,.42);
+    for(let i=1;i<=4;i++) {
+      const t=i/5, arch=sin(t*pi);
+      const along=t*length;
+      const height=t*(.034+.027*cos(a))+.046*arch;
+      for(const s of [-1,0,1]) {
+        const u=.024*s*arch+.009*sin(a)*t*t;
+        const roll=.009*arch*s*(sin(a+t*2)-s*.56);
+        points.push(x+sin(a)*along+cos(a)*u,y+height+roll,z+cos(a)*along-sin(a)*u);
+        if(s) colors.push(.56+.22*t,.66+.11*s,.67);
+        else colors.push(1.39,1.21,.83);
+      }
+      const k=base+(i-1)*3+1;
+      if(i===1) indices.push(base,k,k+1,base,k+1,k+2);
+      else for(let j=k;j<=k+1;j++) indices.push(j-3,j,j+1,j-3,j+1,j-2);
+    }
+    const tip=points.length/3;
+    points.push(x+sin(a)*length+.009*sin(a)*cos(a),y+.034+.027*cos(a),z+cos(a)*length-.009*sin(a)**2);
+    colors.push(1.21,1.07,.86);
+    indices.push(tip-3,tip,tip-2,tip-2,tip,tip-1);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  g.setIndex(indices);
+  d.add(g,sin(phase)>.2 ? 0x679132 : 0x48742f,'leaf');
+}
+
 // Lemons taper toward both poles. Flatten the orange stem cavity a little.
 export function produce(level,d,rind,x,y,z,fruit,index) {
   const a=index*2.399+x+z, lemon=fruit<0;
@@ -71,7 +108,7 @@ export function produce(level,d,rind,x,y,z,fruit,index) {
   // Keep the sphere's continuous longitude UVs across the shoulders.
   level.mesh(rind,g.rotateZ(tilt).translate(x,y,z));
   if(index>=20 && index%3!==2) {
-    spray(d,x-tall*sin(tilt)*.91,y+tall*cos(tilt)*.91,z,3,.201,.09,a);
+    citrusLeaves(d,x-tall*sin(tilt)*.91,y+tall*cos(tilt)*.91,z,a);
   }
 }
 
