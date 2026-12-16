@@ -60,10 +60,18 @@ async function boot() {
   }
   if (recovery.blocked) return;
   loading.remove();
+  // Consume the pending mode before building any of the home page's map links.
+  const round = new URLSearchParams(globalThis.location?.search).get('round');
+  if (round) {
+    const url = new URL(location.href);
+    url.searchParams.delete('round');
+    history.replaceState(history.state, '', url);
+  }
   const menu = new Menu(game);
   game.menu = menu;
   menu.open(false);
-  if (globalThis.location?.hash === '#range' && game.level.isDepot) {
+  if (round) menu.chooseMap(round, true);
+  else if (globalThis.location?.hash === '#range' && game.level.isDepot) {
     menu.el.querySelector('[data-act=range]').focus();
     menu.el.querySelector('#menuSub').textContent = 'RANGE READY · CLICK SHOOTING RANGE';
     history.replaceState(null, '', location.pathname + location.search);

@@ -81,7 +81,7 @@ const QUALITY_NAMES = ['Low', 'Medium', 'High', 'Ultra'];
 
 const NAV = [
   { act: 'tdm', label: 'Team Deathmatch', sub: 'Two squads · first to 50', play: true },
-  { act: 'control', label: 'Depot Control', sub: 'Hold the courtyard · 45s to win', play: true },
+  { act: 'control', label: 'Control', sub: 'Hold one zone · 45s to win', play: true },
   { act: 'rotation', label: 'Rotating Control', sub: 'Zone moves every 45s · first to 100s', play: true },
   { act: 'ffa', label: 'Free For All', sub: 'Every operator for themselves', play: true },
   { act: 'range', label: 'Shooting Range', sub: 'Moving targets · ∞ ammo', play: true },
@@ -91,6 +91,11 @@ const NAV = [
   { act: 'credits', label: 'Credits', sub: 'Assets & licences' },
 ];
 
+const roundMode = act => NAV.find(item => item.play && item.act !== 'range' && item.act === act);
+const mapPreview = (id, info) => `
+  <img src="./assets/maps/${id}.webp" alt="" width="384" height="216">
+  <span>${info.district}</span><strong>${info.name}</strong>`;
+
 /** All non-HUD screens: main menu, settings, controls, gunsmith, pause, end of match. */
 export class Menu {
   constructor(game) {
@@ -99,7 +104,6 @@ export class Menu {
     const map = MAPS[game.mapId] ?? MAPS.depot;
     const links = NAV.map(item => {
       if (map === MAPS.depot) return item;
-      if (item.act === 'control') return { ...item, label: 'Control', sub: 'Hold the ' + map.zone.toLowerCase() + ' · 45s' };
       if (item.act === 'range') return { ...item, sub: 'Load Ironline Depot for practice' };
       return item;
     });
@@ -141,7 +145,7 @@ export class Menu {
       this.action(b.dataset.act);
     });
     this.el.addEventListener('pointerover', (e) => {
-      const b = e.target.closest('.btn, .wbtn, .att');
+      const b = e.target.closest('.btn, .wbtn, .att, .map-picker .location');
       if (b && b !== this._hovered) { this._hovered = b; game.audio.ui('hover'); }
     });
     this.page = 'home';
@@ -274,6 +278,14 @@ export class Menu {
 
   action(act) {
     const g = this.game;
+    if (roundMode(act)) return this.chooseMap(act);
+    if (act === 'start-round' || act === 'back') {
+      const picker = this.el.querySelector('.map-picker[open]');
+      if (!picker) return;
+      picker.close();
+      if (act === 'start-round') return this.startRound(picker.dataset.mode, picker.querySelector(':checked').value);
+      return;
+    }
     if (act === 'range' && g.level?.isDepot === false) {
       // The west-road gallery only exists on Depot. The destination needs
       // another click to acquire pointer lock in the new document.
@@ -282,7 +294,7 @@ export class Menu {
       location.assign(target);
       return;
     }
-    if (NAV.some((entry) => entry.play && entry.act === act) || act === 'resume' || act === 'inspect') return this.play(act);
+    if (act === 'range' || act === 'resume' || act === 'inspect') return this.play(act);
     if (act === 'leave') {
       g.started = false; g.hud.show(false); g.match.abandon();
       this.open(false);
@@ -290,6 +302,60 @@ export class Menu {
       this.page = this.page === act && act !== 'home' ? 'home' : act;
       this.renderPage();
     }
+  }
+
+  chooseMap(act, ready = false) {
+    const mode = roundMode(act);
+    if (!mode || this.paused || this.el.inert) return false;
+    const active = this.game.mapId ?? 'depot';
+    const picker = h(`<dialog class="map-picker" data-mode="${act}" aria-labelledby="picker-title">
+      <header><h2 id="picker-title">Choose map</h2><span>${mode.label}</span></header>
+      <div class="locations-grid" role="radiogroup" aria-label="Map">${Object.entries(MAPS).map(([id, info]) => `
+        <label class="location" style="--tint:${info.color}">
+          <input type="radio" name="map" value="${id}" ${active === id ? 'checked' : ''}>
+          ${mapPreview(id, info)}
+        </label>`).join('')}</div>
+      <div class="map-summary" aria-live="polite"><strong></strong><span></span></div>
+      <footer>
+        <button data-act="back"><kbd>Esc</kbd>Back</button>
+        <button data-act="start-round" ${ready ? 'autofocus' : ''}></button>
+      </footer>
+    </dialog>`);
+    const confirm = picker.querySelector('[data-act=start-round]');
+    const update = () => {
+      const id = picker.querySelector(':checked').value, map = MAPS[id];
+      picker.querySelector('.map-summary strong').textContent = map.name;
+      picker.querySelector('.map-summary span').textContent = act === 'control'
+        ? 'Hold the ' + map.zone.toLowerCase() + ' for 45 seconds.' : map.description;
+      confirm.textContent = id === active ? 'Start round' : 'Load map';
+    };
+    picker.addEventListener('change', update);
+    picker.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && event.target.matches('input')) {
+        event.preventDefault();
+        if (!event.repeat) confirm.click();
+      }
+    });
+    picker.addEventListener('close', () => picker.remove(), { once: true });
+    update();
+    // Native modal focus and Escape restore the previous page, including
+    // a completed round's scoreboard, without rerunning its XP award.
+    this.el.querySelector(`[data-act="${act}"]`).focus();
+    this.el.appendChild(picker);
+    picker.showModal();
+    if (!ready) picker.querySelector(':checked').focus();
+    return true;
+  }
+
+  startRound(act, id) {
+    if (!roundMode(act) || !Object.hasOwn(MAPS, id) || this.paused) return;
+    if (id === (this.game.mapId ?? 'depot')) return this.play(act);
+    // A new scene needs a new document and a fresh pointer-lock gesture.
+    // Carry the chosen mode through that load, never a request to auto-play.
+    saveSettings(this.s);
+    const target = new URL(mapURL(id));
+    target.searchParams.set('round', act);
+    location.assign(target);
   }
 
   renderPage() {
@@ -322,8 +388,7 @@ export class Menu {
       <div class="locations-grid">${Object.entries(MAPS).map(([id, info]) => {
         const selected = id === active;
         return `<a class="location" style="--tint:${info.color}" ${selected ? 'aria-current="page"' : 'href="' + esc(mapURL(id)) + '"'}>
-          <img src="./assets/maps/${id}.webp" alt="" width="384" height="216">
-          <span>${info.district}</span><strong>${info.name}</strong>
+          ${mapPreview(id, info)}
         </a>`;
       }).join('')}</div></section>`;
   }

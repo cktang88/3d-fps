@@ -8,7 +8,7 @@ import { Match } from '../../src/game/Match.js';
 globalThis.window = {};
 const hook = registerHooks({ load: (url, ctx, next) => url.endsWith('.css')
   ? { source: '', format: 'module', shortCircuit: true } : next(url, ctx) });
-const { Menu, DEFAULT_SETTINGS } = await import('../../src/ui/Menu.js');
+const { Menu, DEFAULT_SETTINGS, loadSettings } = await import('../../src/ui/Menu.js');
 hook.deregister();
 
 test('map links round-trip from a subdirectory, preserving unrelated route and launch options', () => {
@@ -22,6 +22,69 @@ test('map links round-trip from a subdirectory, preserving unrelated route and l
     assert.equal(url.searchParams.has('map'), id !== 'depot');
   }
   for (const bad of ['__proto__', 'constructor', 'x', '../../', '']) assert.equal(mapIdFrom('?map=' + bad), 'depot');
+});
+
+test('every competitive mode waits for map confirmation on first play and replay', () => {
+  let picker;
+  const launches = [];
+  const menu = Object.assign(Object.create(Menu.prototype), {
+    game: { mapId: 'keel' },
+    el: { querySelector: () => picker },
+    chooseMap(mode) {
+      picker = { dataset: { mode }, close() { picker = null; }, querySelector: () => ({ value: 'keel' }) };
+    },
+    play: mode => launches.push(mode),
+  });
+  for (const page of ['home', 'end']) for (const mode of ['tdm', 'control', 'rotation', 'ffa']) {
+    menu.page = page;
+    menu.action(mode);
+    assert.equal(picker.dataset.mode, mode);
+    menu.action('back');
+    assert.equal(picker, null);
+    assert.equal(menu.page, page);
+    assert.deepEqual(launches, []);
+    menu.action(mode);
+    menu.action('start-round');
+    menu.action('start-round'); // A second submit can't start another match.
+    assert.deepEqual(launches.splice(0), [mode]);
+  }
+  menu.game.level = { isDepot: true };
+  for (const action of ['range', 'resume', 'inspect']) menu.action(action);
+  assert.equal(picker, null);
+  assert.deepEqual(launches, ['range', 'resume', 'inspect']);
+});
+
+test('changing maps carries the mode and saves the current setup without starting the old scene', t => {
+  const saved = new Map(), targets = [];
+  t.after(() => { delete globalThis.localStorage; delete globalThis.location; });
+  globalThis.localStorage = { setItem: (key, value) => saved.set(key, value), getItem: key => saved.get(key) };
+  globalThis.location = { href: 'https://example.org/game/?lang=en&map=keel#play', assign: url => targets.push(url) };
+  const s = structuredClone(DEFAULT_SETTINGS);
+  s.loadout.primary = 'ak';
+  s.botCount = 4;
+  s.weather = 'mist';
+  s.career.matches = 3;
+  const menu = Object.assign(Object.create(Menu.prototype), {
+    s, game: { mapId: 'keel' }, play: () => assert.fail('started before loading the new map'),
+  });
+  for (const id of ['depot', 'orchard']) {
+    menu.startRound('rotation', id);
+    const [target] = targets.splice(0);
+    assert.equal(mapIdFrom(target.search), id);
+    assert.equal(target.searchParams.get('round'), 'rotation');
+    assert.equal(target.searchParams.get('lang'), 'en');
+    assert.equal(target.hash, '#play');
+    assert.deepEqual(loadSettings(), s);
+  }
+  for (const action of ['range', 'resume', 'constructor', 'settings']) {
+    assert.equal(menu.chooseMap(action, true), false);
+    menu.startRound(action, 'depot');
+  }
+  menu.startRound('tdm', '__proto__');
+  menu.paused = true;
+  assert.equal(menu.chooseMap('ffa'), false);
+  menu.startRound('ffa', 'depot');
+  assert.deepEqual(targets, []);
 });
 
 for (const [mapId, map] of Object.entries(MAPS)) test(map.name + ' home selection, preview and control ring', async () => {

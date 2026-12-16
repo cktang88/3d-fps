@@ -304,7 +304,7 @@ assert(!gallery.active && !g.mode.range && !g.started);
 press('KeyF');
 assert(!gallery.active);
 g._rigsReady = true;
-await menu.action('tdm');
+await menu.startRound('tdm', 'depot'); // Confirmed map, after leaving practice.
 // Keep the regular match deterministic while the player draws.
 g.bots[0].update = noop;
 ready();
