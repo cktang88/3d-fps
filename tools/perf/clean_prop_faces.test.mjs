@@ -24,6 +24,20 @@ test('only a two-sided sheet can discard a coincident back face',()=>{
   assert.equal(cleanPrimitive(triangles([...face,...back.map((x,i)=>i%3===2?.0005:x)])).changed,0);
 });
 
+test('clip shallow reverse folds only along a shared edge, in either triangle order',()=>{
+  const panel=[0,0,0, 1,0,0, 0,.12,0];
+  const fold=[1,0,0, 0,0,0, 0,.025,.000025];
+  assert.equal(cleanPrimitive(triangles([...panel,...fold])).after,1);
+  const reverse=triangles([...fold,...panel]);
+  assert.equal(cleanPrimitive(reverse).changed,1);
+  assert.equal(cleanPrimitive(reverse).changed,0);
+  assert.equal(cleanPrimitive(triangles([...panel,...fold],false)).changed,0);
+  const gap=fold.map((v,i)=>i%3===2?.000025:v);
+  assert.equal(cleanPrimitive(triangles([...panel,...gap])).changed,0);
+  const bevel=[1,0,0, 0,0,0, 0,.002,.000025];
+  assert.equal(cleanPrimitive(triangles([...panel,...bevel])).changed,0);
+});
+
 test('reject unsupported geometry before modifying any triangles',()=>{
   const doc=new Document(),p=triangles([...face,...back],true,doc);
   const joints=doc.createAccessor().setType('VEC4').setArray(new Uint16Array(24));

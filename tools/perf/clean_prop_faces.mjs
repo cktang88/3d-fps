@@ -15,6 +15,19 @@ const dot=(p,a,b,normal)=>new Vector3().subVectors(b,a).cross(new Vector3().subV
 const EPS=5e-6; // metres
 const MIN=1e-8; // twice area, m²
 
+function coincident(a,b,twoSided) {
+  const cosine=a.normal.dot(b.normal);
+  if((twoSided?Math.abs(cosine):cosine)<.999999)return false;
+  const nearPlane=(tri,plane,tolerance)=>tri.pts.every(p=>
+    Math.abs(plane.normal.dot(p)-plane.normal.dot(plane.pts[0]))<=tolerance);
+  if(Math.abs(cosine)>=.9999999&&nearPlane(a,b,EPS))return true;
+  // The crate scan folds back along a shared edge. The shorter flap
+  // diverges by up to 28 µm while the longer triangle extends past it.
+  // Keep the tighter threshold for separate sheets and genuine bevels.
+  return twoSided&&cosine<0&&a.pts.filter(p=>b.pts.some(q=>p.equals(q))).length===2&&
+    (nearPlane(a,b,30e-6)||nearPlane(b,a,30e-6));
+}
+
 function interpolate(p,q,t){
   return {position:p.position.clone().lerp(q.position,t),weights:p.weights.clone().lerp(q.weights,t)};
 }
@@ -81,9 +94,7 @@ export function cleanPrimitive(primitive) {
     for(const prev of faces) {
       if(prev===face||!parts.length)break;
       if(!prev.box.intersectsBox(face.box))continue;
-      const cosine=prev.normal.dot(face.normal);
-      if((twoSided?Math.abs(cosine):cosine)<.9999999)continue;
-      if(face.pts.some(p=>Math.abs(prev.normal.dot(p)-prev.normal.dot(prev.pts[0]))>EPS))continue;
+      if(!coincident(face,prev,twoSided))continue;
       parts=parts.flatMap(p=>subtract(p,prev));
     }
     if(parts[0]!==start)changed++;
@@ -125,7 +136,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
   const io=new NodeIO().registerExtensions(ALL_EXTENSIONS);
   const selected=process.argv.slice(2).filter(s=>s!=='--write');
   const props=['exterior_aircon_unit','portable_generator','covered_car','bay_shutter',
-    'hanging_industrial_lamp','old_military_crate','street_lamp_01'];
+    'hanging_industrial_lamp','old_military_crate','street_lamp_01','modular_industrial_pipes_01'];
   for(const key of selected.length?selected:props) {
     const path=resolve('public/assets/models/props',key,key+'.glb');
     const doc=await io.read(path);
