@@ -1,6 +1,6 @@
 // Rebuild the stereo examples with Chromium's OfflineAudioContext and FFmpeg.
 // Three four-second listening positions per map, no global wind or game effects.
-// node tools/qa/place_tour.mjs [mapId ...]
+// node tools/qa/place_tour.mjs [--audit] [mapId ...]
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -8,18 +8,18 @@ import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { Vector3, Euler } from 'three';
 import { createPlaceMix } from '../../src/world/ambience/PlaceAudio.js';
-import { views, cameraPose } from '../../src/world/MapViews.js';
+import { cameraPose } from '../../src/world/MapViews.js';
 import { MOVE } from '../../src/game/Player.js';
-import { inspection } from './map_inspection.mjs';
+import { listeningPositions } from './place_views.mjs';
 import { loadMap } from './depot_fixture.mjs';
 
 const tours = {
   depot: ['warehouse', 'officedesk', 'southeast'],
   caldera: ['drum', 'ravine', 'boiler'],
   tideway: ['walk', 'underpass', 'tramdoors'],
-  keel: ['ice', ['westPower',-14,0,4,-13,2,7], 'winch'],
+  keel: ['ice', 'westPower', 'winch'],
   orchard: ['eastloft', 'pressfront', 'arbourend'],
-  saffron: ['stalls', ['westShop',-19,0,12,-16,2,11], 'northback'],
+  saffron: ['stalls', 'westShop', 'northback'],
 };
 
 // Replay the real physics queries at each stop. The node fixture loads the
@@ -28,9 +28,9 @@ async function stops(mapId) {
   const { level, physics } = await loadMap(mapId);
   const sources = createPlaceMix(mapId);
   try {
-    const cameras = [...(views[mapId] ?? []), ...inspection[mapId]];
-    return tours[mapId].map(view => {
-      const pose = Array.isArray(view) ? view : cameras.find(c => c[0] === view);
+    const cameras = listeningPositions(mapId);
+    const tour = audit ? cameras : tours[mapId].map(name => cameras.find(c => c[0] === name));
+    return tour.map(pose => {
       const { name, pos, pitch, yaw } = cameraPose(pose);
       const eye = new Vector3(...pos);
       eye.y += MOVE.eyeStand;
@@ -45,26 +45,64 @@ async function stops(mapId) {
   } finally { physics.world.free(); }
 }
 
-async function render({ mapId, stops }) {
+async function render({ mapId, stops, audit }) {
   const { Audio } = await import('/src/core/Audio.js');
   const { PlaceAudio } = await import('/src/world/ambience/PlaceAudio.js');
-  const sampleRate = 32000;
   const audio = new Audio();
-  const ctx = audio.ctx = new OfflineAudioContext(2, 12 * sampleRate, sampleRate);
-  // Offline rendering pauses its clock while the next listener is installed.
   Object.defineProperty(audio, 'running', { value: true });
-  audio.sfx = ctx.createGain();
-  audio.sfx.connect(ctx.destination);
   let at;
   const level = {
     mapId, rainShelters: [], conditions: { time:'day', weather:'clear' },
     isIndoors: p => p === audio.listener.pos ? at.inside : at.rooms[indices.get(p)],
   };
   const physics = { lineOfSight: (_, p) => at.clear[indices.get(p)] };
-  const places = new PlaceAudio({ level, audio, physics });
-  const indices = new Map(places.sources.map((s,i) => [s.pos,i]));
-  await places.load();
-  if (places.sources.some(s => !audio.has('place_' + s.sample))) throw Error('Missing recording on ' + mapId);
+  // Reuse decoded mono buffers but start each audition with fresh voices.
+  const bank = new PlaceAudio({ level, audio, physics });
+  await bank.load();
+  if (bank.sources.some(s => audio.buffers.get('place_' + s.sample)?.[0]?.numberOfChannels !== 1))
+    throw Error('Expected a mono recording on ' + mapId);
+  let indices;
+  function mixer(seconds, sampleRate) {
+    const ctx = audio.ctx = new OfflineAudioContext(2, seconds * sampleRate, sampleRate);
+    audio.sfx = ctx.createGain();
+    audio.sfx.connect(ctx.destination);
+    const places = new PlaceAudio({ level, audio, physics });
+    indices = new Map(places.sources.map((s,i) => [s.pos,i]));
+    return { ctx, places };
+  }
+  if (audit) {
+    const db = power => power ? 10 * Math.log10(power) : -180;
+    const rate = 44100;
+    async function measure(reverse) {
+      const { ctx, places } = mixer(8.5, rate);
+      audio.listener.pos.fromArray(at.eye);
+      const fwd = audio.listener.fwd.fromArray(at.fwd);
+      if (reverse) fwd.set(-fwd.x, fwd.y, -fwd.z);
+      places.update(.1);
+      const out = await ctx.startRendering();
+      const a = out.getChannelData(0), b = out.getChannelData(1);
+      let left = 0, right = 0, peak = 0;
+      for (let i = rate / 2; i < a.length; i++) {
+        left += a[i]**2;
+        right += b[i]**2;
+        peak = Math.max(peak, Math.abs(a[i]), Math.abs(b[i]));
+      }
+      if (!(peak < 1) || (!peak && places.sources.some(s => s.gain > 0)))
+        throw Error('Invalid audio peak at ' + at.name);
+      return { left: db(left/(8*rate)), right: db(right/(8*rate)),
+        level: db((left+right)/(16*rate)), peak: db(peak**2) };
+    }
+    const results = [];
+    for (at of stops) {
+      const a = await measure(false), b = await measure(true);
+      const swap = Math.max(Math.abs(a.left - b.right), Math.abs(a.right - b.left));
+      if (swap > .001) throw Error('Incorrect stereo reversal at ' + at.name);
+      results.push({ name: at.name, ...a, swap });
+    }
+    return results;
+  }
+  const sampleRate = 32000;
+  const { ctx, places } = mixer(12, sampleRate);
   function install(i) {
     at = stops[i];
     audio.listener.pos.fromArray(at.eye);
@@ -94,7 +132,8 @@ async function render({ mapId, stops }) {
   return { data: btoa(binary), rms: levels.map(x => 10 * Math.log10(x / (4*sampleRate))) };
 }
 
-const ids = process.argv.slice(2);
+const audit = process.argv.includes('--audit');
+const ids = process.argv.slice(2).filter(arg => arg !== '--audit');
 const executablePath = process.env.QA_CHROMIUM || ['/opt/pw-browsers/chromium','/usr/bin/chromium'].find(existsSync);
 const browser = await chromium.launch({ executablePath });
 try {
@@ -115,7 +154,13 @@ try {
   for (const mapId of ids.length ? ids : Object.keys(tours)) {
     assert(Object.hasOwn(tours,mapId));
     const poses = await stops(mapId);
-    const { data, rms } = await page.evaluate(render, { mapId, stops: poses });
+    const result = await page.evaluate(render, { mapId, stops: poses, audit });
+    if (audit) {
+      assert.equal(result.length, poses.length);
+      for (const r of result) console.log(mapId, r.name, 'level', r.level.toFixed(1), 'peak', r.peak.toFixed(1), 'swap', r.swap);
+      continue;
+    }
+    const { data, rms } = result;
     assert(rms.length === 6 && rms.every(x => Number.isFinite(x) && x > -60));
     execFileSync('ffmpeg',['-loglevel','error','-y','-f','s16le','-ar','32000','-ac','2','-i','pipe:0',
       '-af','afade=t=out:st=11.75:d=0.25','-c:a','libmp3lame','-b:a','96k','docs/maps/life/'+mapId+'.mp3'],
