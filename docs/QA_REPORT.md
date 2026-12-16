@@ -12,7 +12,8 @@ runner in [tools/README.md](../tools/README.md). Run one timing job at a time on
 
 ### Replaying map checks
 
-The [independent review](maps/REVIEW.md) covers routes, close-ups and overhead plans.
+The [six-map review](maps/DETAIL_REVIEW.md) covers routes, close-ups and overhead plans.
+See the [modeling checks](maps/MODELING.md) and [rotation trials](maps/rotation.md) for replay details.
 The [bot playtest](maps/PLAYTEST.md) tests crowded crossings and Control openings.
 Run the commands below from the project root, substituting the map ID when needed.
 
@@ -21,7 +22,11 @@ node tools/perf/bake_nav.mjs --offline --map caldera
 node tools/perf/bake_pvs.mjs --offline --map caldera --jobs 2
 node tools/qa/map_routes.test.mjs --write caldera
 node tools/qa/spawn_sightlines.mjs 1 2 caldera
-node tools/qa/map_views.mjs caldera   # requires the shared Chromium runner
+node tools/qa/map_routes.test.mjs --all-starts
+node tools/qa/rotation_matches.mjs --swap
+node tools/qa/map_detail.mjs
+node tools/qa/map_views.mjs --review --clay caldera   # requires the shared Chromium runner
+node tools/qa/map_conditions.mjs
 ```
 
 ### Queue in priority order

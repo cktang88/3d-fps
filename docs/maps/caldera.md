@@ -40,9 +40,24 @@ hall doors. Run `node tools/qa/map_routes.test.mjs caldera` from the project roo
 The geometry, route plan and graphics are original. The small props and surface
 textures use the existing [Ironline asset library](../ASSET_SOURCES.md).
 
+## Machinery references
+
+The [steam turbine generator photograph](https://commons.wikimedia.org/wiki/File:Modern_Steam_Turbine_Generator.jpg)
+shows the scale of the casing beside a person, the rows of exposed fasteners
+and the ribs around its bearing housing. Caldera uses those details on its
+vertical drums. Each housing sits on a concrete plinth with inspection
+grilles, a cut-off wheel, a pressure dial and separate copper return lines.
+
+The Three.js [spline example](https://threejs.org/examples/webgl_geometry_extrude_splines.html)
+and [extruded shapes example](https://threejs.org/examples/webgl_geometry_extrude_shapes.html)
+show how to sweep a section along a curve and bevel edges. The generator
+risers and cable bundles use short swept sections. Rounded edges catch
+the gallery lights on the switch cabinets. All three material batches share
+the existing static scene and leave the collision surfaces unchanged.
+
 ## In-game views
 
-These are player-height views captured in Chromium at 1088 × 612 on Medium.
+These player-height views were captured in Chromium at 1088 × 612 on Medium.
 Select a frame for the full image.
 
 | | |
@@ -50,3 +65,14 @@ Select a frame for the full image.
 | [![High gallery](caldera/gallery.webp)](caldera/gallery.webp) High gallery | [![Turbine hall](caldera/turbines.webp)](caldera/turbines.webp) Turbine hall |
 | [![West entrance](caldera/entry.webp)](caldera/entry.webp) West entrance | [![Basalt ravine](caldera/ravine.webp)](caldera/ravine.webp) Basalt ravine |
 | [![Boiler tunnel](caldera/boiler.webp)](caldera/boiler.webp) Boiler tunnel | [![Generator drum](caldera/drum.webp)](caldera/drum.webp) Generator drum |
+| [![Heat exchangers](caldera/eastcold.webp)](caldera/eastcold.webp) Heat exchangers | [![West boiler bend](caldera/westboiler.webp)](caldera/westboiler.webp) West boiler bend |
+| [![Gallery underside](caldera/undergallery.webp)](caldera/undergallery.webp) Gallery underside | [![South passage](caldera/backhall.webp)](caldera/backhall.webp) South passage |
+
+### Checking the geometry
+
+The second frame uses neutral clay shading on opaque level meshes. See
+[how to repeat this comparison](MODELING.md).
+
+| | |
+| --- | --- |
+| [![In game](caldera/drum.webp)](caldera/drum.webp) In game | [![Geometry inspection](caldera/clay.webp)](caldera/clay.webp) Geometry inspection |

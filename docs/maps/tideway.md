@@ -38,6 +38,14 @@ opening views short.
 The signs share one original canvas texture. The screens, tram bodies, passenger ship,
 gantries, shelter, kiosks, benches and cup details are built from geometry at level load.
 
+## Procedural modeling references
+
+- The [Three.js shapes example](https://threejs.org/examples/#webgl_geometry_shapes) and its [source](https://github.com/mrdoob/three.js/blob/dev/examples/webgl_geometry_shapes.html) show how quadratic corners close a flat outline. The streetcars use two such outlines per side window for the rubber seal and tinted pane. A graded strip behind the existing wipers suggests the station lights reflected in the cab.
+- The [Three.js lathe implementation](https://github.com/mrdoob/three.js/blob/dev/src/geometries/LatheGeometry.js) revolves a profile around a vertical axis. I drew separate sections for the café pendants, grinder and stacked cups. Stretching the hull and canopy profiles along the pier gives each rescue boat a shallow keel and a broad bow.
+- The [rounded box implementation](https://github.com/mrdoob/three.js/blob/dev/examples/jsm/geometries/RoundedBoxGeometry.js) limits the edge radius to fit the shortest dimension. I reserved those extra faces for visible turns such as the tram crowns, espresso machine and overhead extractor casings.
+
+The [detail layer](../../src/world/maps/TidewayDetail.js) batches 62,332 triangles by finish into five meshes. The clocks, extractor blades, conduit clips, lifeboats and café fittings use the existing navigation and collision layout. The digital departure board and analog clocks both show 19:42.
+
 ## Verification
 
 Run `node tools/qa/map_routes.test.mjs tideway` for spawns, routes, doors, stairs and asset checks.
@@ -59,7 +67,7 @@ Tideway loads this texture.
 
 ## In-game views
 
-These are player-height views captured in Chromium at 1088 × 612 on Medium.
+These player-height views were captured in Chromium at 1088 × 612 on Medium.
 Select a frame for the full image.
 
 | | |
@@ -67,3 +75,15 @@ Select a frame for the full image.
 | [![Pier stairs](tideway/ferry.webp)](tideway/ferry.webp) Pier stairs | [![Departures hall](tideway/hall.webp)](tideway/hall.webp) Departures hall |
 | [![Upper promenade](tideway/walk.webp)](tideway/walk.webp) Upper promenade | [![Tram street](tideway/tram.webp)](tideway/tram.webp) Tram street |
 | [![Concourse café](tideway/kiosk.webp)](tideway/kiosk.webp) Concourse café | [![Lower promenade](tideway/underpass.webp)](tideway/underpass.webp) Lower promenade |
+| [![Coffee counter](tideway/coffee.webp)](tideway/coffee.webp) Coffee counter | [![Tram platform](tideway/tramdoors.webp)](tideway/tramdoors.webp) Tram platform |
+| [![East hall](tideway/eastlink.webp)](tideway/eastlink.webp) East hall | [![Tram cab](tideway/outertram.webp)](tideway/outertram.webp) Tram cab |
+| [![Terminal clock](tideway/clock.webp)](tideway/clock.webp) Terminal clock | [![Upper pier](tideway/lifeboats.webp)](tideway/lifeboats.webp) Upper pier |
+
+### Checking the geometry
+
+The second frame uses neutral clay shading on opaque level meshes. See
+[how to repeat this comparison](MODELING.md).
+
+| | |
+| --- | --- |
+| [![In game](tideway/kiosk.webp)](tideway/kiosk.webp) In game | [![Geometry inspection](tideway/clay.webp)](tideway/clay.webp) Geometry inspection |

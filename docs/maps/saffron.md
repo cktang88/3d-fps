@@ -40,10 +40,25 @@ its full length.
   routes between floors and the area visible from an upper platform. The bell stair is a third way
   off the walk. The tower interrupts the direct view from its landing into the square.
 
-The facade ornaments, market stalls, woven patterns, shop lettering and palm fronds are generated
-in [saffron.js](../../src/world/maps/saffron.js). They share the existing scene materials and a
-single procedural textile atlas. The links above are design references. No reference images are
-distributed with the game.
+## Procedural modelling references
+
+- The [Three.js lathe example](https://github.com/mrdoob/three.js/blob/dev/src/geometries/LatheGeometry.js)
+  shows how a radial profile produces a turned form. The workshop jugs have an outer profile,
+  a rolled rim and an inner wall. The same technique shapes the limestone bowl and brass rings
+  above the octagonal fountain.
+- The [Three.js spline editor](https://github.com/mrdoob/three.js/blob/dev/examples/webgl_geometry_spline_editor.html)
+  demonstrates Catmull–Rom curves. The jug handles follow three points between the neck and shoulder.
+  The water streams use points sampled from a falling arc and terminate at concentric ripples.
+- [EZ-Tree’s procedural tree generator](https://github.com/dgreenheck/ez-tree/blob/main/src/lib/tree.js)
+  separates branches from foliage and controls their detail independently. The palms use broad
+  mature fronds with narrow folded leaves around each crown. Smaller sprays break up the lower
+  planting and vary the outline from planter to planter.
+
+The original [town generator](../../src/world/maps/saffron.js) and
+[detail meshes](../../src/world/maps/SaffronDetail.js) share the level’s surface scans.
+One atlas holds the patterns for the rugs, shade cloth and merchant signs. The small reliefs,
+earthenware and plants use six shared material batches. The game includes no downloaded
+reference images or models from these projects.
 
 ## Checks
 
@@ -56,11 +71,21 @@ tile bands and the CISTERNA sign now mark the bell stair.
 
 ## In-game views
 
-These are player-height views captured in Chromium at 1088 × 612 on Medium.
+These player-height views were captured in Chromium at 1088 × 612 on Medium.
 Select a frame for the full image.
 
 | | |
 | --- | --- |
 | [![Market arcade](saffron/arcade.webp)](saffron/arcade.webp) Market arcade | [![Bell tower](saffron/tower.webp)](saffron/tower.webp) Bell tower |
 | [![Fountain court](saffron/stalls.webp)](saffron/stalls.webp) Fountain court | [![Market entrance](saffron/souk.webp)](saffron/souk.webp) Market entrance |
-| [![Cistern terrace](saffron/terrace.webp)](saffron/terrace.webp) Cistern terrace | [![West alley](saffron/alley.webp)](saffron/alley.webp) West alley |
+| [![Cistern terrace](saffron/terrace.webp)](saffron/terrace.webp) Cistern terrace | [![Eastern shops](saffron/eastcourt.webp)](saffron/eastcourt.webp) Eastern shops |
+| [![North court](saffron/northback.webp)](saffron/northback.webp) North court | [![Bell stair](saffron/towerrear.webp)](saffron/towerrear.webp) Bell stair |
+
+### Checking the geometry
+
+The second frame uses neutral clay shading on opaque level meshes. See
+[how to repeat this comparison](MODELING.md).
+
+| | |
+| --- | --- |
+| [![In game](saffron/stalls.webp)](saffron/stalls.webp) In game | [![Geometry inspection](saffron/clay.webp)](saffron/clay.webp) Geometry inspection |

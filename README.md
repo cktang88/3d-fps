@@ -27,7 +27,8 @@ Compare [Q/E leaning around cover](docs/FP_FRAMING.md#leaning-around-cover),
 
 ## Maps
 
-Choose a location on the main menu, then start **Team Deathmatch**, **Free-for-All** or **Control**.
+Choose a location on the main menu, then start **Team Deathmatch**, **Free-for-All**,
+**Control** or **[Rotating Control](docs/maps/rotation.md)**.
 Switching locations reloads the page so only one map occupies GPU memory at a time.
 Hold **M** during a match to see your position, heading, raised routes and objective.
 The shooting range is on Ironline Depot.
@@ -38,8 +39,28 @@ The shooting range is on Ironline Depot.
 | Cross above the turbines or wind through the boiler tunnel. | Follow the bell tower to the fountain, or cut through the market. | Climb the ferry promenade or slip below it to the terminal. |
 | [Power station plan](docs/maps/caldera.svg) | [Old town plan](docs/maps/saffron.svg) | [Ferry terminal plan](docs/maps/tideway.svg) |
 
-Each map page includes six in-game views and design references. The [independent review](docs/maps/REVIEW.md)
-covers layout, detail and player movement. The [bot playtest](docs/maps/PLAYTEST.md) covers traffic and Control openings.
+| [Orchard](docs/maps/orchard.md) | [Keel](docs/maps/keel.md) | [Ironline Depot](docs/depot-routes.svg) |
+| --- | --- | --- |
+| [![Estate](docs/maps/orchard/chateau.webp)](docs/maps/orchard.md) | [![Arctic salvage](docs/maps/keel/ribs.webp)](docs/maps/keel.md) | [![Depot](docs/screenshots/depot-views.webp)](docs/depot-routes.svg) |
+| Climb to the cellar loft or cut through the trellises beneath the château. | Cross the salvage yard through a stripped ship or loop beneath the ice ridge. | Take the yard bridge, enter the crane hall or cross behind Dispatch. |
+| [Vineyard plan](docs/maps/orchard.svg) | [Shipyard plan](docs/maps/keel.svg) | [Depot plan](docs/depot-routes.svg) |
+
+The [independent six-map review](docs/maps/DETAIL_REVIEW.md) covers layout, close-ups and player movement.
+Compare [the first builds, new renders and clay views](docs/maps/MODELING.md#before-and-after), [early bot playtests](docs/maps/PLAYTEST.md)
+and [paired matches with swapped sides](docs/maps/rotation.md#paired-opening-review).
+
+## Match conditions
+
+**Settings → Conditions** lets you set time and weather independently. Random changes the
+selected conditions at the next competitive match. Pause to check the current combination.
+
+| Clear dawn | Misty day | Rain at dusk |
+| --- | --- | --- |
+| ![Saffron at dawn](docs/maps/conditions/dawn.webp) | ![Saffron with mist](docs/maps/conditions/day.webp) | ![Saffron at dusk](docs/maps/conditions/dusk.webp) |
+
+The same player camera faces Saffron’s fountain in each capture. The sun direction,
+shadows, sky, reflected light, precipitation and distance haze change together.
+The six maps share one HDR panorama. The lighting profiles reuse its filtered texture.
 
 ## Depot Control
 
@@ -143,7 +164,10 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   of impact. On a fatal hit, the ragdoll takes over from the
   current pose and carries the bot's momentum into the fall. [Watch a hit and fall in Depot](docs/gameplay/bot-fall.mp4).
   Four difficulties and team sizes from 1v1 to 8v8 are available.
-- The player starts each life with two grenades and each bot starts with one. Pausing preserves the remaining count.
+- **Grenades** reset on respawn. The player gets two frags and one smoke. Each bot gets one of each.
+  [Smoke](docs/maps/conditions/cover.webp) obscures sight in both directions and
+  [clears](docs/maps/conditions/clear.webp) after ten seconds. Bots can still hear nearby activity.
+  Squadmates stagger their smoke use.
 - **[Shooting Range](docs/screenshots/range.webp)** is an untimed solo session on the west road.
   Eight targets share one view at **5, 10, 20 and 50 m**. The signs show depth from the starting
   line. On narrow screens the line can move back 3 m and the signs update to match.
@@ -155,6 +179,9 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
 - Competitive modes include Team Deathmatch (first to 50), Free-For-All (first to 25), and Control (first team to hold the
   marked zone for 45 uncontested seconds). Line-of-sight-aware spawns, kill feed, score tally, medals, UAV killstreak
   at 4, scoreboard, XP and levels, and an end-of-match summary.
+- **[Rotating Control](docs/maps/rotation.md)** moves the zone every 45 seconds.
+  Earn 100 uncontested seconds to win, or lead after six minutes. Hold **M** to
+  [see the next site and countdown](docs/maps/conditions/chart.webp).
 - **HUD**: ammo / fire mode, health bar with streak pips, stamina, compass with pings, rotating minimap (UAV reveals
   enemies), dynamic crosshair (colour selectable), hitmarkers, damage direction arcs, grenade cook timer, scope overlay
   with breath bar, death card with killer health and killer cam, optional FPS counter (shows internal render scale).
@@ -186,6 +213,7 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
 | 1 / 2 / mouse wheel | Primary / secondary |
 | V | Melee |
 | G | Frag grenade (hold to cook, release to throw) |
+| H | Throw smoke |
 | I | Inspect the current model or end inspection. You can also choose **Inspect weapon** from the pause menu to resume and inspect. |
 | L | Toggle laser (with the Tac Laser fitted) |
 | M | Current map and objective status (hold) |
