@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AmbParticles } from './ambience/AmbParticles.js';
+import { PlaceAudio } from './ambience/PlaceAudio.js';
 import { AmbAudio } from './ambience/AmbAudio.js';
 import { DistantBattle } from './ambience/DistantBattle.js';
 import { Fires } from './ambience/Fires.js';
@@ -31,6 +32,7 @@ export class Ambience {
     this.light = { ambient: new THREE.Color(0.5, 0.5, 0.5), sun: new THREE.Color(1, 0.8, 0.6), sunDir: new THREE.Vector3(0, 1, 0) };
     this._updateLight();
     this.audio = new AmbAudio(game.audio);
+    this.places = new PlaceAudio(game);
     // Wreck colliders, smoke origins and the flyover belong to Depot.
     // Tideway retains the shower and distant thunder above its docks.
     if (game.level?.isDepot === false) {
@@ -48,6 +50,9 @@ export class Ambience {
   }
 
   async init() {
+    // Decode only the selected map's field recordings. Late decodes fade
+    // in on the next listener update without holding up navigation or play.
+    this.places.load().catch(error => console.warn('Place audio unavailable', error));
     const A = this.game.assets;
     if (!this.fires) {
       // Fan exhaust and ferry stacks share one instanced, lit smoke atlas.
@@ -147,6 +152,7 @@ export class Ambience {
     const head = Math.sin(t * 0.05) * 0.25;
     this.wind.copy(this.windBase).applyAxisAngle(this.up, head).multiplyScalar(gust);
     for (const motion of this.game.level.motions) motion.update(t, this.wind);
+    this.places.update(dt);
     this._updateLight();
     const ctx = this._ctx(dt);
     // Amortised simulation: fires tick at full rate only when one is near (<40 m) or in view, otherwise
@@ -155,7 +161,7 @@ export class Ambience {
     if (!this.fires) {
       if (this.vapour) this._exhaust(ctx);
       this.weather?.update(dt, ctx);
-      this.audio.update(dt, { fireDist: Infinity, rain: this.weather?.rainAmount ?? 0, indoor: this.game.level.isIndoors(this.camera.position) });
+      this.audio.update(dt, { fireDist: Infinity, rain: this.weather?.rainAmount ?? 0, indoor: this.places.sheltered });
       return;
     }
     this.battle.update(dt, ctx);
@@ -167,7 +173,7 @@ export class Ambience {
     const nf = this.fires.nearest(cam);
     this.audio.update(dt, {
       fireDist: nf.dist, firePos: nf.site?.lightPos, rain: this.weather.rainAmount,
-      indoor: this.game.level?.isIndoors?.(cam) ?? false,
+      indoor: this.places.sheltered,
     });
   }
 }

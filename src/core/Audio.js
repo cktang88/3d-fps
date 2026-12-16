@@ -490,6 +490,7 @@ export class Audio {
     const n = ctx.createBufferSource(); n.buffer = this._noise; n.loop = true;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380;
     const g = ctx.createGain(); g.gain.value = 0.05;
+    this.windGain = g.gain;
     const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07;
     const lg = ctx.createGain(); lg.gain.value = 160;
     lfo.connect(lg).connect(lp.frequency);
