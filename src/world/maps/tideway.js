@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tidewayDetail } from './TidewayDetail.js';
+import { platformPrint, travelPrints } from './TidewayPrint.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const trim = { nav: false, collide: false, map: false, cast: false };
@@ -21,7 +23,10 @@ function makeSigns(level) {
   };
   function tile(id, x, y, w, h, graphic) {
     cells[id] = [x, y, w, h];
-    ctx.save(); ctx.translate(x, y); rect(0, 0, w, h, ink); graphic(); ctx.restore();
+    ctx.save(); ctx.translate(x, y);
+    // Oblique reflections and worn paint must never spill into a neighbour.
+    ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
+    rect(0, 0, w, h, ink); graphic(); ctx.restore();
   }
   [
     ['A', 'ARRIVALS', mint], ['B', 'TRAM LINK', rose], ['C', 'PIER 06', sand], ['D', 'EAST HALL', mint],
@@ -58,7 +63,8 @@ function makeSigns(level) {
       type(place.toUpperCase(), 96, y + 26, 38, i === 2 ? sand : '#f2f2f2');
     });
   });
-  for (let i = 0; i < 4; i++) tile('ad' + i, i * 512, 896, 512, 1024, () => {
+  for (let i = 0; i < 4; i++) tile('ad' + i, i * 512, 896, i===1 ? 256 : 512, i===1 ? 512 : 1024, () => {
+    if (i===1) ctx.scale(0.5,0.5);
     const col = [rose, sand, mint, '#f07253'][i];
     rect(0, 0, 512, 1024, col);
     type('T  /  TIDEWAY   •   0' + (i + 1), 37, 67, 28, ink);
@@ -106,10 +112,21 @@ function makeSigns(level) {
     }
     type('FERRY   /   TRAM   /   CITY', 44, 965, 29, col);
   });
+  travelPrints(ctx,tile,rect,type);
+  // Screen lattice and edge falloff distinguish glass panels from enamel.
+  for (const id of ['board','ad0','ad1','ad2','ad3','ad4','ad5','ad6','menu','metro']) {
+    const [x,y,w,h] = cells[id];
+    const g = ctx.createRadialGradient(x+w*0.45,y+h*0.33,16,x+w/2,y+h/2,h*0.81);
+    g.addColorStop(0,'#defff71a'); g.addColorStop(1,'#09142773');
+    rect(x,y,w,h,g);
+    for(let j=1;j<h;j+=4) rect(x,y+j,w,1,'#15162231');
+  }
+  platformPrint(ctx,tile,rect,type);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const mat = new THREE.MeshBasicMaterial({ map, name: 'tidewayDisplays', toneMapped: false });
-  return (id, x, y, z, w, h, yaw = 0) => {
+  const inserts = [];
+  const sign = (id, x, y, z, w, h, yaw = 0, floor = false) => {
     const [u, v, width, height] = cells[id];
     const g = new THREE.PlaneGeometry(w, h);
     const uv = g.attributes.uv;
@@ -117,9 +134,20 @@ function makeSigns(level) {
       uv.setXY(i, (u + 3 + (width - 6) * uv.getX(i)) / canvas.width,
         1 - (v + 3 + (height - 6) * (1 - uv.getY(i))) / canvas.height);
     }
+    if (floor) g.rotateX(-halfPi);
     g.rotateY(yaw).translate(x, y, z);
-    level.mesh(mat, g, trim);
+    // These non-occluding inserts share the station atlas. Merge once
+    // outside the structural batches so the deck stays independently culled.
+    if (v === 1920) inserts.push(g);
+    else level.mesh(mat, g, trim);
   };
+  sign.finish = () => {
+    const mesh = new THREE.Mesh(mergeGeometries(inserts), mat);
+    mesh.name = 'tideway-prints';
+    mesh.matrixAutoUpdate = false;
+    level.group.add(mesh);
+  };
+  return sign;
 }
 
 export function build(level) {
@@ -167,12 +195,12 @@ export function build(level) {
     edge(silver, x, 0.25, z, width + 0.05, 0.5, depth + 0.05);
     edge(paint, x, y * 0.68, z, width + 0.04, 0.095, depth + 0.04);
   };
-  function totem(x, z, i, orientX = false) {
+  function totem(x, z, i, orientX = false, reverse = (i + 1) % 4) {
     const w = orientX ? 0.45 : 1.54, d = orientX ? 1.54 : 0.45;
     slab(x, z, w, d, 2.95, dark);
     edge(i % 2 ? pink : aqua, x, 2.95, z, w, 0.045, d);
     edge(silver, x, 0.12, z, w + 0.06, 0.24, d + 0.06);
-    for (const s of sides) sign('ad' + (s > 0 ? i : (i + 1) % 4), x + (orientX ? s * 0.23 : 0), 1.58,
+    for (const s of sides) sign('ad' + (s > 0 ? i : reverse), x + (orientX ? s * 0.23 : 0), 1.58,
       z + (orientX ? 0 : s * 0.23), 1.34, 2.51, orientX ? s * halfPi : face(s));
     level.blob(x, z, w + 0.72, d + 0.72);
   }
@@ -221,7 +249,7 @@ export function build(level) {
         const z = u+k*(u===0?3.47:2.6);
         edge(ivory,desk,1.68,z,0.16,2.46,1.28);
         edge(navy,desk-0.076*s,1.66,z,0.11,2.29,1.16);
-        sign(k>0?'ad1':'ad0',desk-0.142*s,1.92,z,0.85,1.67,-s*halfPi);
+        sign(k>0?(u>0?'ad4':'ad1'):(u<0?'ad5':u>0?'ad0':'ad6'),desk-0.142*s,1.92,z,0.85,1.67,-s*halfPi);
         edge(gold,desk-0.141*s,0.87,z,0.057,0.185,0.92);
         edge(dark,desk-0.182*s,0.87,z,0.037,0.081,0.72);
         edge(neon,desk-0.097*s,2.91,z,0.19,0.04,1.17);
@@ -308,7 +336,7 @@ export function build(level) {
       const exit = Math.sign(z) * (Math.abs(z) > 15 ? 22 : 9);
       level.spawns[s === 1 ? 1 : 0].push({ pos: V((Math.abs(z) > 15 ? 39 : 37) * s, 0, z), yaw: Math.atan2(s * 4, z - exit) });
     }
-    for (const z of [-11, 11]) totem(s * 24, z, s > 0 ? 3 : 1, true);
+    for (const z of [-11, 11]) totem(s * 24, z, z > 0 ? 4 : 5, true, z > 0 ? 6 : 2);
     for (const z of [-6, 6]) prop('car', s * 25.6, z, halfPi);
   }
   // Great hall. The sawtooth vault opens towards the sea. Rib pairs carry
@@ -360,7 +388,7 @@ export function build(level) {
       edge(dark, x, 1.47, v, 0.57, 0.35, 0.08);
       sign('06', x, 1.47, v + 0.046 * s, 0.53, 0.15, face(s));
     }
-    totem(s * 10.2, -0.38 * s, s > 0 ? 2 : 0, true);
+    totem(s * 10.2, -0.38 * s, s > 0 ? 4 : 0, true, s > 0 ? 6 : 1);
     edge(aqua, u + 2.2 * s, 0.86, v, 2.63, 0.06, 1.34);
     // An independent ticket booth and coffee stand. Counters are open
     // on both flanks. A low sill behind the kiosk leads straight to the pier.
@@ -394,8 +422,9 @@ export function build(level) {
     box(navy, x, 2.26, z + s * 0.82, 3.8, 2.14, 0.16);
     sign(s > 0 ? 'menu' : 'metro', x - 0.94, 2.16, z + s * 0.73, 1.65, 1.65, face(-s));
     sign(s > 0 ? 'ad0' : 'ad2', x + 0.94, 2.16, z + s * 0.73, 0.85, 1.65, face(-s));
-    light(x, 2.74, z - 1.24 * s, s > 0 ? 0xff698f : 0x48ffff, 14, 6);
-    totem(14.2 * s, 2.1 * s, s > 0 ? 2 : 1, true);
+    if (s > 0) for (const t of sides) sign('bean', -5.6+t*0.161, 2.422, 6.772, 0.213, 0.107, Math.PI);
+    light(x, 2.74, z - 1.24 * s, s > 0 ? 0xffac83 : 0x48ffff, 23, 6);
+    totem(14.2 * s, 2.1 * s, s > 0 ? 2 : 5, true, s > 0 ? 5 : 6);
     bench(14 * s, 4 * s, s);
     prop('wetSign', s * 17.45, s * 3.92);
     for (const d of [-1, 1]) {
@@ -435,7 +464,7 @@ export function build(level) {
       edge(gold, x, 4.06, z, 6.91, 0.06, 0.2);
       sign('06', x, 3.52, z + s * 0.107, 3.4, 0.85, face(s));
     }
-    totem(s * 12.1, -15.85, s > 0 ? 2 : 0, true);
+    totem(s * 12.1, -15.85, s > 0 ? 5 : 4, true, s > 0 ? 6 : 5);
     bench(s * 5, -12.12, -1);
     totem(s * 5, -14.3, s === 1 ? 3 : 1, true);
     pylons(s * 2, -20 - s, 2.71, 1.14, 1.4, aqua);
@@ -566,7 +595,9 @@ export function build(level) {
   edge(navy, 0, 1.52, 25.6, 82, 1.17, 0.1);
   edge(pink, 0, 2.14, 25.6, 82, 0.07, 0.1);
   for (let x = -36; x <= 36; x += 6) {
-    sign(x % 12 === 0 ? '03' : 'B', x, 1.55, 25.53, 3.68, 0.92, Math.PI);
+    // Clear the near gantry posts when viewed from the crossing at x=0.
+    const inset = Math.abs(x) === 6;
+    sign(x % 12 === 0 ? '03' : 'B', inset ? x*1.096 : x, 1.55, 25.53, inset ? 3.24 : 3.68, 0.92, Math.PI);
     edge(navy, x, 4.12, 25.6, 4.18, 0.39, 0.55);
     edge(cool, x, 3.88, 25.47, 3.81, 0.09, 0.33);
   }
@@ -613,19 +644,23 @@ export function build(level) {
           if (i === 2) edge(dark, u, 1.47, d, 1.4, 2.41, 0.11);
           edge(tint, u, 1.95, d, 1.32, 1.2, 0.12);
           edge(silver, u, 1.36, d, 1.32, 0.05, 0.14);
+          sign('car'+i, u, 1.95, d+t*0.077, 1.242, 1.095, face(t));
+          if (i===1) sign('priority',u+0.31*k,1.641,d+t*0.098,0.327,0.162,face(t));
           if (i === 2) edge(gold, u, 1.5, d, 0.083, 2.34, 0.16);
         }
         beam(dark, V(x, 3.7, z + 0.3 * t), V(x + k * 1.38, 4.7, z + 0.3 * t), 0.068, 0.068);
         beam(dark, V(x + k * 1.38, 4.7, z + 0.3 * t), V(x, 5.7, z + 0.3 * t), 0.068, 0.068);
       }
     }
+    for (let i = 0; i < 20; i++) sign('step',x+(i-9.5)*0.78,0.013,19.36,0.78,0.26,Math.PI,true);
+    for (const k of sides) sign('queue',x+k*3.81,0.014,18.91,1.22,0.305,Math.PI,true);
     for (const u of [s * 23, s * 4]) {
       pylons(u, 24.9, 6.12, 0.33, 0.31, pink);
       edge(silver, u, 5.91, 22.1, 0.19, 0.24, 6.12);
       beam(silver, V(u, 4.1, 24.9), V(u, 5.8, 20.2), 0.1, 0.1);
     }
     edge(dark, 0, 5.71, z + s * 0.3, 58, 0.023, 0.023);
-    totem(s * 13, 18.28, s > 0 ? 0 : 2, true);
+    totem(s * 13, 18.28, s > 0 ? 4 : 2, true, 5);
     totem(s * 9.55, 15.5, s > 0 ? 1 : 0, true);
     bench(s * 7.58, 14.7, 1);
     prop('barrier', s * 17.3, 16.05, halfPi);
@@ -736,5 +771,6 @@ export function build(level) {
       box(facade, x, h / 2, -95 + s * 6, 10, h, 13.8, { ...trim, uv: 8 });
     }
   }
+  sign.finish();
   tidewayDetail(level);
 }

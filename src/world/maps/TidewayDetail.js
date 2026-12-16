@@ -37,15 +37,37 @@ function tram(d, cx) {
     // Grade the upper sky reflection to the dark dashboard line.
     const screen = new THREE.PlaneGeometry(2.363,1.345,2,4);
     const tint = [];
-    for(const color of [0x345061,0x243b4b,0x162735,0x0c1523,0x1e3041]) {
+    for(const color of [0x4c7381,0x7196a3,0x425769,0x26374a,0x273445]) {
       for(let i=0;i<3;i++) tint.push(...new THREE.Color(color).toArray());
     }
     screen.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
     d.add(screen.rotateY(s*halfPi).translate(end+s*0.056,1.955,z),0xffffff,'light');
     for (const k of sides) {
+      // Shallow cabin bulkhead and glazed divider seen through the
+      // windscreen. Keep back trim clear of the foreground wiper sweep.
+      const back=end+s*0.057;
+      d.box(back,2.126,z+k*0.361,0.001,0.617,0.463,0x233b50,'light');
+      d.box(back+s*0.001,2.139,z+k*0.361,0.001,0.508,0.376,0x446278,'light');
+      d.box(back+s*0.002,2.247,z+k*0.361,0.001,0.209,0.317,0x162939,'light');
+      d.box(back+s*0.003,2.276,z+k*0.361,0.001,0.029,0.253,0xffcd8d,'light');
+      d.box(back+s*0.002,2.159,z+k*0.618,0.001,0.661,0.028,0xf8c98a,'light');
+      d.box(back+s*0.007,2.077,z+k*0.889,0.003,0.949,0.062,0x8cabb2,'light',0,0,k*0.374);
+      d.box(back+s*0.007,2.107,z+k*0.791,0.003,0.883,0.021,0x6c8e9d,'light',0,0,k*0.374);
       d.box(end+s*0.061,2.472,z+k*0.56,0.005,0.043,0.764,0x6c8d96,'light',0,0,0.152*k);
       d.box(end+s*0.061,2.408,z+k*0.56,0.005,0.015,0.764,0x536975,'light',0,0,0.152*k);
     }
+    // Cab instruments and seat silhouettes appear behind the windscreen
+    // reflections. Offset these strips just behind the wiper hardware.
+    const pane = end+s*0.067;
+    for(const k of sides){
+      d.box(pane,1.584,z+k*0.58,0.002,0.316,0.442,0x0e1925,'light');
+      d.box(pane,1.803,z+k*0.58,0.002,0.147,0.373,0x233544,'light');
+      d.box(pane,1.883,z+k*0.58,0.002,0.013,0.336,0x667788,'light');
+      d.box(pane,1.49,z+k*0.999,0.002,0.048,0.343,0x667591,'light',0,0,0.137*k);
+      for(let j=0;j<4;j++) d.box(pane+s*0.003,1.39,z+k*(0.236+0.074*j),
+        0.002,0.026,0.043,j===0?0xd56a54:0x509e9b,'light');
+    }
+    d.box(pane+s*0.002,1.414,z,0.002,0.034,2.23,0x324b5b,'light');
     // Nickel rings and recessed lenses around each pair of corner lamps.
     d.box(end + s * 0.055, 3.265, z, 0.28, 0.118, 2.7, steel, 'metal', 0.05);
     for (const k of sides) {
@@ -75,21 +97,43 @@ function tram(d, cx) {
       for (let i=0; i<5; i++) {
         const x = cx + k*(0.77 + i*1.52);
         const door = i === 2;
-        const glass = i === 4 ? 0x3d7288 : i%2 ? 0x243f57 : 0x315668;
-        panel(d,x,1.95,near+s*0.015,1.4,1.28,0.148,ink,'paint',s);
-        panel(d,x,1.95,near+s*0.021,1.281,1.165,0.115,glass,'glass',s);
-        d.box(x,2.282,near+s*0.032,1.28,0.041,0.023,steel,'metal');
-        d.box(x,2.47,near+s*0.026,1.14,0.027,0.01,0x7397a1,'glass');
-        if (!door) continue;
+        // A real mullion, grab rail and suspended hand straps stand proud of
+        // the painted seats. The seal covers the edge of the metal shell.
+        panel(d,x,1.95,near+s*0.009,1.4,1.28,0.148,ink,'paint',s);
+        d.box(x,2.373,near+s*0.032,1.31,0.036,0.027,silver,'metal');
+        d.box(x,2.502,near+s*0.043,1.03,0.026,0.014,i%3===0?0xf1c691:0xc5e2f3,'light');
+        if (!door) {
+          for(const offset of [-0.27,0.21]) {
+            const h=x+offset;
+            d.box(h,2.286,near+s*0.047,0.031,0.183,0.018,0xc9af84,'light');
+            // The car body hides the back. A punched strap keeps its
+            // projected width and avoids 32 triangles per handle.
+            const grip = new THREE.RingGeometry(0.054,0.078,20);
+            if (s < 0) grip.rotateY(Math.PI);
+            d.add(grip.translate(h,2.141,near+s*0.047),0xeec480,'light');
+          }
+          // Edge highlights and dark seat reveals in front of the printed cloth.
+          for(const dx of [-0.407,0,0.407]) {
+            d.box(x+dx,1.696,near+s*0.024,0.36,0.019,0.012,i%3===1?0xb06a68:0x6f97a0,'light');
+            d.box(x+dx+0.19,1.552,near+s*0.024,0.015,0.289,0.013,black,'metal');
+          }
+          d.box(x,1.53,near+s*0.034,1.37,0.038,0.031,steel,'metal');
+          continue;
+        }
         for (const t of sides) {
           d.box(x+t*0.338,0.82,near+s*0.006,0.638,0.84,0.064,blue,'paint',0.028);
-          d.box(x+t*0.338,0.81,near+s*0.05,0.51,0.33,0.04,black,'paint',0.018);
+          d.box(x+t*0.338,0.81,near+s*0.05,0.51,0.33,0.04,black);
           for (let j=0;j<4;j++) d.box(x+t*0.338,0.7+j*0.073,near+s*0.076,0.46,0.037,0.045,steel,'metal',0,0,0.25*s);
           const u = x + t * 0.14;
-          d.pipe([[u,1.2,near],[u,1.24,near+s*0.1],[u,1.46,near+s*0.1],[u,1.5,near]],0.024,brass);
+          d.pipe([[u,1.2,near],[u,1.24,near+s*0.1],[u,1.46,near+s*0.1],[u,1.5,near]],0.024,brass,'metal',6,9);
         }
         d.box(x,1.46,near+s*0.061,0.061,2.3,0.052,brass,'metal');
         d.box(x,0.276,near+s*0.028,1.41,0.091,0.13,silver,'metal');
+        d.box(x,0.323,near+s*0.043,1.36,0.016,0.11,brass);
+        for (const t of sides) {
+          d.box(x+t*0.692,1.46,near+s*0.023,0.051,2.39,0.055,silver,'metal');
+          d.box(x+t*0.693,1.3,near+s*0.059,0.033,0.27,0.028,0xfc9b44,'light');
+        }
       }
       // A shallow wheel relief keeps the edge of the existing platform clear.
       for (const off of [1.91,5.39]) {
@@ -144,6 +188,22 @@ function cafe(d) {
   turn(d,grinder,1.783,z,[[0.067,0],[0.159,0.156],[0.156,0.32],[0.141,0.352],[0,0.352]],0x542818,'glass');
   d.rod([grinder,2.131,z],[grinder,2.165,z],0.154,black);
   d.rod([grinder,1.669,z-0.095],[grinder,1.6,z-0.334],0.044,steel);
+  // Coffee tins nest under the worktop light. The printed fronts share
+  // the passenger information atlas. Shelf edges return to the back wall.
+  for (const y of [2.239,2.681]) {
+    d.box(-5.6,y,6.932,0.671,0.048,0.369,0x7f442e,'wood');
+    d.box(-5.6,y-0.032,6.819,0.606,0.017,0.062,0xffca84,'light');
+    for(const t of sides) {
+      const u=-5.6+t*0.161;
+      d.box(u,y+0.181,6.91,0.277,0.317,0.267,t>0?0x874831:0x344559,'paint',0.019);
+      d.box(u,y+0.33,6.91,0.287,0.043,0.28,brass,'metal',0.015);
+    }
+  }
+  for(const u of [-9.91,-4.907]) {
+    for(let i=0;i<5;i++) d.box(u+0.046*i,2.163,5.253,0.035,1.875,0.063,0xa86c44,'wood');
+  }
+  d.box(x,3.085,z,4.677,0.032,1.814,0x482a22,'wood');
+  for(const v of [-0.81,0.49]) d.box(x,3.063,z+v,4.425,0.021,0.042,0xffbd8c,'light');
   // A low tray of pastries keeps the menu readable from either approach.
   d.box(x+0.157,1.217,z-0.62,0.805,0.068,0.461,0xc78a46,'wood',0.03);
   for(const u of [-0.08,0.15,0.38]) for(const v of [-0.72,-0.522]) {
@@ -220,10 +280,108 @@ function extractor(d,x,y,z,s) {
     }
     d.rod([u,y,v],[u+s*0.092,y,v],0.111,steel,'metal',12,0.086);
     for (const r of [0.21,0.332,0.433]) {
-      const g = new THREE.TorusGeometry(r,r>0.4?0.032:0.014,5,18);
-      d.add(g.rotateY(halfPi).translate(u+0.096*s,y,v),r>0.4?silver:steel,'metal');
+      // The inner bands are stamped steel. Only the thick outside lip
+      // stands clear of the housing and needs a full turned profile.
+      const g = r>0.4 ? new THREE.TorusGeometry(r,0.032,5,18)
+        : new THREE.RingGeometry(r-0.014,r+0.014,18);
+      d.add(g.rotateY(s*halfPi).translate(u+0.096*s,y,v),r>0.4?silver:steel,'metal');
     }
     for(const dy of [-0.41,0.41]) d.bolt(u,y+dy,v+Math.sign(dy)*0.422,0.038,brass,s,0,0);
+  }
+}
+
+// A brass relief of the harbour current wraps the check-in counters.
+// The ceiling baffles and slatted kick panels use flat-sided extrusions.
+function concourse(d) {
+  // At player height only the top face of an inlaid strip is visible.
+  // Discard the other five faces before the shared UV and material pass.
+  const inlay = (x,y,z,w,depth,color,kind='paint') =>
+    d.add(new THREE.PlaneGeometry(w,depth).rotateX(-halfPi).translate(x,y,z),color,kind);
+  for(const s of sides) {
+    const u=6.3*s,v=-s*2.25;
+    for(const t of sides) {
+      const near=v+t*0.675;
+      d.box(u+s*2.24,0.21,near,2.57,0.36,0.075,black,'paint');
+      for(let j=0;j<12;j++){
+        const x=u+s*(1.08+0.211*j);
+        const h=0.14+0.087*Math.sin(j*0.8)+0.135;
+        d.box(x,0.416+h*0.5,near,0.106,h,0.034,j%2?0x218795:0x3399a8,'paint');
+        d.box(x,0.416+h,near,0.106,0.028,0.039,brass,'metal');
+      }
+      // Capped grooves frame the illuminated pylon posters.
+      const side=u+t*0.733;
+      for(const k of sides) {
+        d.box(side,1.93,v+k*0.877,0.076,3.15,0.055,silver,'metal');
+        d.box(side,1.93+k*1.572,v,0.076,0.066,1.796,silver,'metal');
+      }
+      for(let j=-3;j<=3;j++) d.box(side,5.087,v+j*0.292,0.116,1.512,0.064,0xb67648,'wood');
+    }
+    // Split-flap board enclosures, overhead service spine and a line of
+    // recessed downlights follow the trusses on either side of the hall.
+    for(let j=-9;j<=9;j++) {
+      const x=j*2;
+      for(let i=0;i<4;i++) d.box(x+0.115*i,5.36,s*4.73,0.063,0.226,1.14,
+        i%2?0xb07849:0x895437,'wood');
+      d.box(x+0.164,5.478,s*4.73,0.49,0.042,1.14,black);
+      if(!(j%2)) d.box(x+0.166,5.247,s*4.73,0.44,0.041,0.075,0xffd3a6,'light');
+    }
+    for (const z of [4.24,5.08]) d.box(0,5.54,s*z,39.88,0.117,0.085,steel,'metal');
+    for(const z of [-2.683,2.683]) {
+      d.box(s*0.295,4.91,z,0.062,2.66,0.091,silver,'metal');
+      for(let i=-3;i<=3;i++) d.bolt(s*0.329,4.91+i*0.392,z,0.029,brass,s,0,0);
+    }
+    // Floor expansion joints and a continuous metal sill outline the central route.
+    for (const z of [3.245,3.52]) inlay(0,0.0165,s*z,39.45,0.029,brass,'metal');
+    for(let i=-9;i<=9;i++) {
+      inlay(i*2,0.0195,s*3.39,0.027,0.28,steel,'metal');
+      inlay(i*2+0.103,0.0195,s*3.39,0.027,0.28,steel,'metal');
+    }
+    // Add return edges and stand-off brackets to platform sign boxes.
+    for(const x of [-14,0,14]) {
+      const w=x?3.83:4.67, y=x?4.24:4.36, h=x?1.06:1.22;
+      for(const t of sides) {
+        const z=s*10+t*0.235;
+        d.box(x,y-h*0.5,z,w,0.061,0.14,steel,'metal');
+        d.box(x-w*0.5,y,z,0.066,h,0.14,steel,'metal');
+        d.box(x+w*0.5,y,z,0.066,h,0.14,steel,'metal');
+      }
+    }
+    // The entry doors are framed with fluted timber panels, leaving the
+    // centre of the ticket map and the self-service kiosks unobstructed.
+    for(const t of sides) {
+      for(let i=0;i<10;i++) {
+        d.box(s*32.606,1.87,t*(1.291+i*0.129),0.148,2.546,0.088,i%2?0xa76138:0xbf8959,'wood');
+      }
+      for (const h of [0.571,3.159]) d.box(s*32.565,h,t*1.875,0.222,0.066,1.32,brass,'metal');
+      const tx=s*31.16,tz=t*3.47;
+      for(const q of sides) {
+        inlay(tx,0.013,tz+q*0.69,2.35,0.039,brass,'metal');
+        inlay(tx,0.0145,tz+q*0.618,2.35,0.063,0xc49155);
+      }
+      for(let j=0;j<7;j++) {
+        inlay(tx+s*(0.92-j*0.184),0.017,tz,0.084,1.11,steel,'metal');
+      }
+      for(let j=0;j<4;j++) {
+        inlay(tx-1.21*s,0.0195,tz+0.27*(j-1.5),0.073,0.139,mint,'light');
+      }
+      // Upper deck access panels and recessed rail brackets.
+      for (const delta of [0,1]) {
+        const px=s*(4.26+3.618*delta),pz=-20+2.226*t;
+        for(const offset of [-0.217,0.217]) inlay(px,3.0155,pz+t*offset,3.434,0.032,steel,'metal');
+        for(let i=-7;i<=7;i++) inlay(px+i*0.23,3.024,pz,0.168,0.371,black);
+        for(let i=-2;i<=2;i++) inlay(px+i*0.61,3.031,pz,0.091,0.089,
+          i===0?mint:brass,i===0?'light':'metal');
+      }
+    }
+    // Directional service pipes and ribbing above the tram street.
+    for (const y of [4.65,4.94]) d.rod([0,y,25.399],[40.7*s,y,25.399],0.1,steel,'metal',9);
+    for (let j=0;j<7;j++) {
+      const x=s*(j*6+3);
+      d.box(x,3.235,25.502,0.297,6.32,0.283,silver,'metal');
+      d.box(x,1.31,25.368,0.348,2.56,0.184,black,'paint');
+      d.box(x,2.035,25.252,0.368,0.102,0.066,0xff5683,'light');
+      for (const y of [4.65,4.94]) d.rod([x-0.061,y,25.399],[x+0.061,y,25.399],0.14,brass,'metal',9);
+    }
   }
 }
 
@@ -288,6 +446,7 @@ export function tidewayDetail(level) {
   for(const s of sides) tram(d, 12.6*s);
   cafe(d);
   pier(d);
+  concourse(d);
   terminal(d);
   d.finish();
 }
