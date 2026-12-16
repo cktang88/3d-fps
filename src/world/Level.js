@@ -1,3 +1,4 @@
+import { dressDepot } from './DepotDetail.js';
 import * as THREE from 'three';
 import { MAPS } from './Maps.js';
 import { build as caldera } from './maps/caldera.js';
@@ -720,6 +721,7 @@ export class Level {
     buildYardWalkway(this);
     buildTransferHall(this);
     buildSidings(this);
+    dressDepot(this);
     this.defineSpawns();
     this.finalize();
   }
