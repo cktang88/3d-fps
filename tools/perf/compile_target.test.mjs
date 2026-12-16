@@ -7,7 +7,7 @@ import { WebGLLights } from 'three/src/renderers/webgl/WebGLLights.js';
 import { WebGLPrograms } from 'three/src/renderers/webgl/WebGLPrograms.js';
 import { inputFixture } from '../qa/input_fixture.mjs';
 
-test('startup warms world, sun rays, flash and both cached models for sun and shade in HDR', async () => {
+test('startup warms world, smoke, sun rays, flash and both cached models for sun and shade in HDR', async () => {
   const { g, equip } = await inputFixture(['m4', 'p226']);
   const { Renderer } = await import('../../src/render/Renderer.js');
   equip();
@@ -23,6 +23,8 @@ test('startup warms world, sun rays, flash and both cached models for sun and sh
   sun.position.z = -10;
   R.godRays = new GodRaysEffect(R.camera, sun, { samples: 32 });
   R.compileGodRays = Renderer.prototype.compileGodRays;
+  g.effects.smokeTex = new THREE.Texture();
+  const smokeKeys = [];
   const uploads = [], warmed = new Map(), shade = new Map(), rays = [], shadows = [];
   let target = null, face = 0, mip = 0;
   Object.assign(rr, {
@@ -39,6 +41,12 @@ test('startup warms world, sun rays, flash and both cached models for sun and sh
         assert.ok(vmSun.castShadow && targetScene === R.viewScene && camera === R.viewCamera);
         assert.ok(!scene.parent && scene.children.every(o => o.material.map.image === null));
         shadows.push(new Set(programsFor(scene, camera, targetScene).values()));
+        return;
+      }
+      if (scene === g.smoke.pool[0]) {
+        assert.ok(camera === R.camera && targetScene === R.scene && !scene.parent);
+        assert.equal(scene.material.uniforms.atlas.value, g.effects.smokeTex);
+        smokeKeys.push(programsFor(scene, camera, targetScene).get(scene.material));
         return;
       }
       if (scene !== R.scene && scene !== R.viewScene && scene !== secondary) {
@@ -114,6 +122,13 @@ test('startup warms world, sun rays, flash and both cached models for sun and sh
     'canvas programs must be distinct from HDR programs');
   rr.setRenderTarget(R.composer.inputBuffer);
   assert.deepEqual(programsFor(R.scene, R.camera), warmed.get(R.scene));
+  assert.equal(smokeKeys.length, 1);
+  g.smoke.add(new THREE.Vector3(0, 0, -8));
+  const cloud = g.smoke.clouds[0].mesh;
+  assert.ok(smokeKeys[0]);
+  assert.equal(programsFor(R.scene, R.camera).get(cloud.material), smokeKeys[0],
+    'the first live cloud must reuse the world HDR program compiled at startup');
+  g.smoke.clear();
   // Rebuild the PCF depth materials for the actual rigid model and the
   // two selected skins. Only one of these skins uses corrective morphs.
   assert.equal(shadows.length, 1);

@@ -217,6 +217,7 @@ export class Game {
       flash.initTextures(rr);
       if (!await bootCompile(rr, () => {
         rr.compile(R.scene, R.camera);
+        this.smoke.prepare(rr, R.camera, R.scene);
         warmView();
         R.compileGodRays();
       }, current)) return false;

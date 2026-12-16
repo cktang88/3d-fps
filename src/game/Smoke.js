@@ -37,8 +37,14 @@ function volume(atlas) {
         vec2 flow = p.xy * .29 - vec2(.01,.022)*age;
         float a = texture2D(atlas,(tile + vec2(.55,.61) + flow)*.25).a;
         float b = texture2D(atlas,(tile + vec2(.5,2.45) + p.yx*.36 - flow*.16)*.25).a;
-        float body = 1. - smoothstep(.32,1.34,d + .48*(.28-a-b));
-        float light = .28 + .16*p.y + .08*p.z + .105*a + .08*b;
+        // The atlas red channel contains fractal noise. Sample a shared
+        // patch across layers so the outer billows retain their silhouette.
+        vec2 drift = p.xy * .24 - vec2(.009,.018)*age;
+        float noise = texture2D(atlas,(vec2(2.56,1.61)+drift)*.25).r;
+        float billow = clamp((noise - .78)*2.2,-.24,.24);
+        float edge = d + .42*(.30-a-b) - billow;
+        float body = (1. - smoothstep(.32,1.15,edge)) * (1. - smoothstep(1.08,1.34,d));
+        float light = .28 + .16*p.y + .08*p.z + .105*a + .08*b + .36*billow;
         gl_FragColor = vec4(vec3(.96, .98, 1.) * light, density * body * .94);
         #include <colorspace_fragment>
       }`,
@@ -54,6 +60,13 @@ export class SmokeClouds {
     this.game = game;
     this.clouds = [];
     this.pool = [];
+  }
+
+  // Compile into the same HDR target as the world during boot and retain
+  // the material for the first throw. No shader link on the gameplay path.
+  prepare(renderer, camera, scene) {
+    if (!this.pool.length) this.pool.push(volume(this.game.effects.smokeTex));
+    renderer.compile(this.pool[0], camera, scene);
   }
 
   add(point) {

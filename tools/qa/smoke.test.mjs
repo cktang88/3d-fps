@@ -31,8 +31,12 @@ test('visibility uses the dense part of each finite cloud in both directions', (
 test('expired and cleared clouds return their render resources', () => {
   const scene = new Scene();
   const smoke = new SmokeClouds({ renderer: { scene }, effects: { smokeTex: new Texture() } });
+  let prepared;
+  smoke.prepare({ compile: mesh => { prepared = mesh; } }, {}, scene);
+  assert.equal(scene.children.length, 0);
   smoke.add(v(0, 0, 0));
   const original = scene.children[0];
+  assert.equal(original, prepared);
   smoke.update(2);
   assert(original.scale.x > 3);
   smoke.update(9);
