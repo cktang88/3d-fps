@@ -22,6 +22,7 @@ import { Spring, Spring3, damp, clamp, DEG, smoothstep, easeInOutSine, rand } fr
 import { reticleTex, glowTex } from '../../render/ProcTex.js';
 import { FlashBurst } from '../../render/FlashBurst.js';
 import { Impulse } from './Impulse.js';
+import { WallClearance, measureReach } from './WallClearance.js';
 import { PlayerBody } from '../PlayerBody.js';
 
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -202,6 +203,8 @@ export class ViewModel {
     this.sprintBlend = 0;
     this.sprintCarry = new Spring(18 * 18);
     this.sprintLift = new Spring(20 * 20);
+    this.wall = new WallClearance(game.physics);
+    this.wallBlend = 0;
     this.reloadBlend = 0;
     this.equipT = 1;
     this.inspectT = 0;
@@ -679,6 +682,7 @@ export class ViewModel {
     rig.adsRot = new THREE.Euler().setFromQuaternion(qAds);
     const relief = a.overlay ? 0.3 : a.lens ? (tune.scopeRelief ?? 0.12) : a.reticle ? (tune.dotRelief ?? 0.3) : (tune.ironRelief ?? 0.26);
     rig.ads = a.point.clone().multiplyScalar(scale).applyQuaternion(qAds).negate().add(new THREE.Vector3(0, 0, -relief));
+    rig.wall = measureReach(rig);
     if (fp) cullRigidParts(gun);
     rig.phases = RELOAD_PHASES[sidearm ? 'sidearm' : pose.kind === 'long' ? 'long' : 'rifle'];
     rig.clipStem = { m4a1: 'm4a1', ak74: 'ak74', scarl: 'scarl', mp5a5: 'mp5a5', vss: 'vss', m24: 'm24', awm: 'awm', p226: 'p226', m1911: 'm1911' }[poseKey];
@@ -931,6 +935,13 @@ export class ViewModel {
   get holstering() { return !!this._holster; }
   get returningToSlot() { return !!this._holster?.reverse; }
 
+  get wallBlocked() { return this.wall.blocked; }
+  get wallDistance() { return this.wall.distance; }
+
+  checkWall(player) {
+    return !!this.rig && this.wall.check(player, this.rig.wall.reach);
+  }
+
   reverseHolster(reverse) {
     if (this._holster) this._holster.reverse = reverse;
   }
@@ -938,6 +949,8 @@ export class ViewModel {
   setWeapon(weapon, spawning = false) {
     // A respawn can reuse this very rig before a throw or flash has faded.
     if (spawning) {
+      this.wall.reset();
+      this.wallBlend = 0;
       this.throwPhase = null;
       this.throwU = this.throwK = this._throwBlend = 0;
       this.reloadBlend = this.slideT = this.equipT = 0;
@@ -1099,6 +1112,7 @@ export class ViewModel {
 
   _updateRig(dt, ctx) {
     const rig = this.rig;
+    rig.root.scale.setScalar(rig.scale);
     const w = ctx.weapon, p = ctx.player;
     const s = rig.stats;
     // Authored camera-space animation for the rifle family. Sidearms use their own pose keys.
@@ -1112,6 +1126,8 @@ export class ViewModel {
     // Blends.
     this.adsBlend = w.adsT;
     const adsE = easeInOutSine(this.adsBlend);
+    this.wallBlend = this.wall.update(dt);
+    const lower = this.wallBlend * (1 - adsE);
     // Keep velocity through short presses and reversals. Settle back sooner on quicker draws.
     const sprint = p.sprinting && w.state !== 'reload';
     this.sprintCarry.target = sprint ? 1 : 0;
@@ -1178,11 +1194,6 @@ export class ViewModel {
     // Idle breathing.
     const breath = tpl ? 0 : Math.sin(this.time * 1.6) * 0.0015 * (1 - adsE * 0.7);
     const breathR = tpl ? 0 : Math.sin(this.time * 0.8) * 0.004 * (1 - adsE * 0.8);
-
-    // Near plane pushes out while aiming so the stock / receiver right under the cheek never
-    // fills the bottom of the sight picture (it is physically there, but reads as clutter).
-    const near = 0.01 + ((rig.aim.type === 'irons' && rig.tune.adsNear) || 0.06) * adsE - 0.01 * adsE;
-    if (Math.abs(this.viewCam.near - near) > 1e-4) { this.viewCam.near = near; this.viewCam.updateProjectionMatrix(); }
 
     // ---- Root pose ----
     // hipPush (FP_TUNE): scales the hip pose about the eye. The gun keeps its place on screen but sits further out,
@@ -1324,7 +1335,7 @@ export class ViewModel {
     // One weight transfer per stride and a small compression just after each footfall.
     // The template Run clip has a seam. Use the continuous footstep phase for all rigs,
     // keeping the arms together and letting reduced motion and airborne damping scale the gait.
-    const carry = sb * (1 - adsE);
+    const carry = sb * (1 - adsE) * (1 - 0.9 * lower);
     if (carry > 0.0001) {
       const sp = (rig.sidearm ? window.__vmPistolSprint : window.__vmRunAdj) || rig.tune.sprintPose || FP_TUNE.default.sprintPose;
       // Limit projected travel on close scopes. Use the resting depth so this cannot
@@ -1459,6 +1470,24 @@ export class ViewModel {
       this._pivotDelta(rig, _k);
     }
 
+    // Lower both hands as one. Swing the front down and inward while
+    // keeping the rear silhouette in the bottom of the frame. Fade the
+    // gesture for actions that already swing the model out of the way.
+    if (lower > 0) {
+      const action = Math.max(this._inspectWeight, this.reloadBlend, this.mantleBlend, this.throwK || 0, this.holsterK || 0, 1 - this.equipT);
+      const k = lower * (1 - 0.8 * action);
+      const anchor = _pv.copy(rig.aim.point).multiplyScalar(rig.scale).applyQuaternion(rig.root.quaternion).add(rig.root.position);
+      const depth = Math.max(0.12, -anchor.z);
+      const halfHeight = depth / this.viewCam.projectionMatrix.elements[5];
+      _k[0] = (Math.min(0.105, halfHeight * this.viewCam.aspect * 0.45) - anchor.x) * 80 * k;
+      _k[1] = Math.min(0, -halfHeight * (rig.sidearm ? 0.6 : 0.46) - anchor.y) * 90 * k;
+      _k[2] = 3.2 * k;
+      _k[3] = (rig.sidearm ? -29 : -20) * k;
+      _k[4] = (rig.sidearm ? 14 : 25) * k;
+      _k[5] = (rig.sidearm ? 17 : 39) * k;
+      this._pivotDelta(rig, _k, rig.aim.point);
+    }
+
     // Slide / bolt carrier.
     if (rig.charging && w.state !== 'bolt') {
       this.slideT = Math.max(0, (this.slideT || 0) - dt);
@@ -1487,7 +1516,7 @@ export class ViewModel {
     // ---- Fingers: trigger finger indexed along the frame while sprinting / reloading / inspecting / switching;
     // the support hand closes on a carried magazine and opens for the palm slap.
     if (rig.fp?.setFingers) {
-      const idx = Math.max(sb * (1 - adsE), reloading && !s.tube ? smoothstep(this.reloadBlend) : 0, this.inspK || 0, this.holsterK || 0, 1 - smoothstep(clamp(this.equipT * 1.4, 0, 1)));
+      const idx = Math.max(lower, sb * (1 - adsE), reloading && !s.tube ? smoothstep(this.reloadBlend) : 0, this.inspK || 0, this.holsterK || 0, 1 - smoothstep(clamp(this.equipT * 1.4, 0, 1)));
       this._idxK = damp(this._idxK ?? 0, idx, 14, dt);
       const rth = window.__vmThumbR ?? rig.tune.thumbR ?? 0; // firing-hand thumb tuck (pistols: keep it below the slide)
       rig.fp.setFingers('R', (rig.sidearm ? 0.08 : 0.23) * this._idxK, 0, rth);
@@ -1528,6 +1557,19 @@ export class ViewModel {
     // ---- Muzzle flash ----
     this.hidden = !!(rig.aim.overlay && w.adsT > 0.92);
     this.flash.update(dt, rig.muzzle, adsE, this.hidden, this.game.settings.reduceMotion);
+
+    // Preserve the apparent near plane and the flash's camera-space fill
+    // when the foreground needs less depth in a tight corner.
+    const depth = this.game.started && p.alive ? this.wall.fit(this.game.renderer.camera, rig) : 1;
+    if (depth < 1 && this.flash.visible) {
+      this.flash.fill.position.multiplyScalar(depth);
+      this.flash.fill.intensity *= depth * depth;
+    }
+    const near = 0.01 + ((rig.aim.type === 'irons' && rig.tune.adsNear) || 0.06) * adsE - 0.01 * adsE;
+    if (Math.abs(this.viewCam.near - near * depth) > 1e-4) {
+      this.viewCam.near = near * depth;
+      this.viewCam.updateProjectionMatrix();
+    }
 
     // ---- Optic reticle / scope ----
     this._updateOptic(rig, ctx, dt);
@@ -2195,7 +2237,7 @@ export class ViewModel {
         // Lens angular radius on screen (view camera), as a fraction of the half screen height.
         const camInv = _m.copy(this.viewCam.matrixWorld).invert();
         const lp = a.lens.getWorldPosition(_v).applyMatrix4(camInv);
-        let r = a.lensRadius * rig.scale;
+        let r = a.lensRadius * rig.root.scale.x;
         if (rig.stats.scope && collimation) {
           // Intersect the view-space optical axis through the eye with the
           // lens plane. Work in lens space so roll and tilt move the image
@@ -2295,7 +2337,7 @@ export class ViewModel {
   }
 
   _updateLaser(rig, w, ctx) {
-    const on = rig.laser && w.laserOn && w.state !== 'inspect' && this.game.started && ctx.player.alive && !this.hidden && this.sprintBlend < 0.5;
+    const on = rig.laser && w.laserOn && w.state !== 'inspect' && this.game.started && ctx.player.alive && !this.hidden && this.sprintBlend < 0.5 && !this.wallBlocked;
     this.beam.visible = !!on;
     this.laserDot.visible = false;
     if (!on) return;

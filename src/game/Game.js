@@ -1139,9 +1139,12 @@ export class Game {
         if (inp.pressed.has('Mouse1') && w.stats.variable) w.toggleZoom();
         const releaseTap = inp.sprintTap && w.sprintLock <= dt;
         if (releaseTap || p.mantle || w.state !== 'idle') inp.sprintTap = false;
+        // Inspect clearance after movement, even when zoom is not held.
+        // Keep the toggle intact so aiming returns as we step away.
+        const atWall = this.viewmodel.checkWall?.(p);
         const winput = {
           fire: firing, firePressed: pressed || (releaseTap && !p.mantle && w.state === 'idle'),
-          fireReleased: inp.justReleased('fire'), aim: cmd.aim && !p.mantle,
+          fireReleased: inp.justReleased('fire'), aim: cmd.aim && !p.mantle && !atWall,
           sprinting: p.sprinting || !!p.mantle, reloadPressed: reload || pending === 'reload', mantling: !!p.mantle,
           canFire: !smoke && !p.mantle && p.spawnProtect <= 1.3,
           crouched: p.crouching && !p.sliding, moveF: Math.hypot(p.velocity.x, p.velocity.z) / 4.6, airborne: !p.grounded,
