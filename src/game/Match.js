@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { rotationSites, selectSite, ROTATION_SECONDS } from './Rotation.js';
 import { MAPS } from '../world/Maps.js';
 import { WEAPONS } from './weapons/WeaponDefs.js';
 import { PracticeGallery, practiceSpawn } from './PracticeGallery.js';
@@ -8,6 +9,7 @@ export const MODES = {
   range: { key: 'range', name: 'SHOOTING RANGE', teams: false, scoreLimit: 0, time: 0 },
   tdm: { key: 'tdm', name: 'TEAM DEATHMATCH', teams: true, scoreLimit: 50, time: 600, teamSize: 6 },
   ffa: { key: 'ffa', name: 'FREE FOR ALL', teams: false, scoreLimit: 25, time: 600, players: 8 },
+  rotation: { key: 'rotation', name: 'ROTATING CONTROL', teams: true, scoreLimit: 100, time: 360 },
   control: { key: 'control', name: 'DEPOT CONTROL', teams: true, scoreLimit: 45, time: 300 },
 };
 
@@ -69,7 +71,7 @@ export class Match {
       this.gallery?.setActive(false);
       mode.range = null;
     }
-    mode.control = key === 'control' ? this.beginControl() : null;
+    mode.control = key === 'control' || key === 'rotation' ? this.beginControl(key === 'rotation') : null;
     if (!mode.control && this.controlRing) this.controlRing.visible = false;
     this._clearRoster();
     yield;
@@ -108,7 +110,8 @@ export class Match {
     }
     const perTeam = g.bots.filter((b) => b.team === 1).length;
     let rules = `FIRST TO ${def.scoreLimit} KILLS · EVERY OPERATOR FOR THEMSELVES`;
-    if (mode.control) rules = `HOLD THE ${map.zone.toUpperCase()} · FIRST TO ${def.scoreLimit} SECONDS`;
+    if (mode.control?.sites) rules = `${mode.control.site.toUpperCase()} · MOVES EVERY ${ROTATION_SECONDS}s · FIRST TO ${def.scoreLimit}s`;
+    else if (mode.control) rules = `HOLD THE ${map.zone.toUpperCase()} · FIRST TO ${def.scoreLimit} SECONDS`;
     else if (def.teams) rules = `${perTeam}v${perTeam} · FIRST TO ${def.scoreLimit} KILLS`;
     g.hud.banner(mode.name, rules, 3.5);
   }
@@ -122,6 +125,7 @@ export class Match {
       weapon.reserve = weapon.stats.reserve;
       return;
     }
+    if (mode.control?.sites) dt = Math.min(dt, Math.max(0, mode.timeLeft));
     mode.timeLeft -= dt;
     if (mode.control) this.updateControl(dt);
     // Bot respawns.
@@ -134,7 +138,7 @@ export class Match {
     if (mode.timeLeft <= 0 || (mode.control && mode.score.some((s) => s >= mode.scoreLimit))) this.end();
   }
 
-  beginControl() {
+  beginControl(rotating = false) {
     const depot = !this.game.mapId || this.game.mapId === 'depot';
     const center = new THREE.Vector3(0, 0, depot ? 4 : 0), radius = depot ? 7 : 6;
     if (!this.controlRing) {
@@ -156,19 +160,57 @@ export class Match {
       this.controlRing.rotation.x = -Math.PI / 2;
       this.game.renderer.scene.add(this.controlRing);
     }
-    this.controlRing.position.copy(center).setY(0.06);
-    this.controlRing.material.color.set(CONTROL_COLORS.open);
-    this.controlRing.visible = true;
-    return {
+    const control = {
       center, radius, time: [0, 0], enteredTeams: 0, status: 'open', color: CONTROL_COLORS.open,
       contains(position) {
-        const dx = position.x - center.x, dz = position.z - center.z;
-        return Math.abs(position.y - center.y) <= 1.2 && dx * dx + dz * dz <= radius * radius;
+        const dx = position.x - this.center.x, dz = position.z - this.center.z;
+        return Math.abs(position.y - this.center.y) <= 1.2 && dx * dx + dz * dz <= this.radius * this.radius;
       },
     };
+    if (rotating) {
+      control.sites = rotationSites(this.game.mapId);
+      selectSite(control, 0, this.game.level.spawns);
+    }
+    this._placeRing(control);
+    return control;
+  }
+
+  _placeRing(control) {
+    const ring = this.controlRing;
+    const scale = control.radius / ring.geometry.parameters.outerRadius;
+    ring.scale.set(scale, scale, 1);
+    ring.position.copy(control.center);
+    ring.position.y += 0.06;
+    ring.material.color.set(control.color);
+    ring.visible = true;
   }
 
   updateControl(dt) {
+    const { mode, bots, level, hud } = this.game;
+    const control = mode.control;
+    if (control.sites && dt > 0) {
+      // Divide a frame at the boundary. Holding the previous site must
+      // never grant points for time on the next one, even at low frame rates.
+      while (dt + 1e-8 >= control.remaining) {
+        const elapsed = Math.min(dt, control.remaining);
+        this._scoreControl(elapsed);
+        if (mode.score.some(s => s >= mode.scoreLimit) || (mode.timeLeft <= 1e-8 && dt === elapsed)) return;
+        dt -= elapsed;
+        selectSite(control, (control.index + 1) % control.sites.length, level.spawns);
+        this._placeRing(control);
+        for (const bot of bots) {
+          if (bot.goal !== 'control') continue;
+          bot.moveTarget = bot.controlRole = null;
+          bot.searchUntil = bot.contestTime = bot.holdUntil = bot.thinkTimer = 0;
+        }
+        hud.banner('ZONE MOVED', control.site.toUpperCase(), 2);
+      }
+      control.remaining -= dt;
+    }
+    this._scoreControl(dt);
+  }
+
+  _scoreControl(dt) {
     const { actors, mode, player } = this.game, control = mode.control;
     let present = 0;
     for (const actor of actors) {
@@ -224,6 +266,7 @@ export class Match {
     }
     const g = this.game, { spawns } = g.level, { teams, control } = g.mode;
     const home = teams ? spawns[actor.team] : null;
+    const preferred = control?.preferred?.[actor.team];
     const enemyBase = teams ? spawns[1 - actor.team] : null;
     this.combat = this.combat.filter(c => g.time - c.t < 10);
     const live = g.actors.filter(a => a.alive && a !== actor);
@@ -231,12 +274,12 @@ export class Match {
     const jitter = 0.75;
     let best, bestPos, bestRank = Infinity, bestScore = -Infinity;
 
-    const consider = (pads) => {
+    const consider = (pads, alternate = false) => {
       // Rank only gets worse as more actors are checked. Skip remaining
       // sight lines as soon as this pad cannot tie the current best.
       pad: for (const sp of pads) {
         if (control && sp.pos.distanceToSquared(control.center) < (control.radius + 2) ** 2) continue;
-        if (enemyBase && pads !== home && enemyBase.some(e => e.pos.distanceToSquared(sp.pos) < 14 ** 2)) continue;
+        if (enemyBase && alternate && enemyBase.some(e => e.pos.distanceToSquared(sp.pos) < 14 ** 2)) continue;
         // Test the position that will actually be used, including lateral jitter and nav projection.
         const pos = sp.pos.clone().add(new THREE.Vector3((Math.random() * 2 - 1) * jitter, 0.05, (Math.random() * 2 - 1) * jitter));
         const at = actor.isPlayer ? pos : g.nav?.closest(pos) ?? pos;
@@ -270,6 +313,7 @@ export class Match {
         if (g.time - sp.lastUsed < 5) score -= 30;
         // When every pad is contested, prefer the fewest observers on a free pad.
         const rank = (occupied ? (live.length + 1) * 2 : 0) + seen * 2 + Number(close);
+        if (preferred && alternate && rank !== 0) continue;
         if (rank < bestRank || (rank === bestRank && score > bestScore)) {
           bestRank = rank;
           bestScore = score;
@@ -278,8 +322,11 @@ export class Match {
         }
       }
     };
-    if (home) consider(home);
-    if (bestRank > 0) consider(spawns.ffa);
+    // A rotation changes which protected pads get first refusal. Any
+    // unseen, free home pad outranks an unsafe choice in that group.
+    if (preferred) consider(preferred);
+    if (home && bestRank > 0) consider(preferred ? home.filter(p => !preferred.includes(p)) : home);
+    if (bestRank > 0) consider(spawns.ffa, true);
     best.lastUsed = g.time;
     actor.spawnTime = g.time;
     return { pos: bestPos, yaw: best.yaw };
