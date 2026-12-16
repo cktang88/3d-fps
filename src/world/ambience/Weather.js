@@ -151,12 +151,15 @@ export class Weather {
 
   _buildRain(count) {
     const geo = weatherQuads(count, false, this._expand);
+    // Finer drizzle in the backlit Depot yard. Preserve the particle
+    // count and seed sequence across levels and graphics presets.
+    const depot = this.game.level?.isDepot;
     this.rainMat = new THREE.ShaderMaterial({
       uniforms: {
         camPos: { value: new THREE.Vector3() }, boxSize: { value: new THREE.Vector3(40, 26, 40) }, time: { value: 0 },
         ...this.rainMask,
         windDrift: { value: this.windDrift },
-        vel: { value: new THREE.Vector3(1.5, -9, 0.6) }, amount: { value: 0.6 }, len: { value: 1.0 }, width: { value: 0.028 },
+        vel: { value: new THREE.Vector3(1.5, -9, 0.6) }, amount: { value: 0.6 }, len: { value: depot ? 0.53 : 1.0 }, width: { value: depot ? 0.013 : 0.028 },
         lightCol: { value: new THREE.Color(0.6, 0.6, 0.6) }, sunCol: { value: new THREE.Color(1, 0.8, 0.5) }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
         flash: { value: 0 },
         fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogScale: { value: 1 },

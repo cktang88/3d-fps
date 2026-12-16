@@ -33,6 +33,10 @@ The two game columns use identical cameras, the default low sun and rain, a 95°
 
 **Cartons.** On the right of the [third warehouse view](depot/photo/warehouse-third.webp), three cartons had the same label and diagonal crease. Opposite corners of each pallet now show the other side of the scanned box. The paper varies between a full print, upright arrows and an address label. The [reverse angle](depot/photo/cartons.webp) shows the same stock at closer range. All boxes still share one scan.
 
+**Window light and rain.** Compare the [previous aisle](depot/photo/warehouse-earlier.webp) and [pallet slats](depot/photo/cartons-earlier.webp). On stretches of concrete polished by traffic, the floor now reflects both end windows and the doors below them. The reflection shifts with the camera and breaks at the saw cuts. The [first reflection](depot/photo/warehouse-glare.webp) looked painted on. The revised highlight follows the bumps and fine wear on the concrete scan. It approximates the openings and does not reflect moving objects. A brighter timber finish makes the slats and feet easier to distinguish. Long bright streaks crossed the container doors in the [previous Receiving view](depot/photo/eastcourt-earlier.webp). Depot now uses 53% of the former streak length and 46% of the width, with the same particle count.
+
+**Remaining differences.** The load in the target has glossy film and tensioned straps. The cartons in the aisle still show bare paper. The blue reflection of the pylon on the west approach also covers too much pavement.
+
 ## Repeat the checks
 
 Use the [shared QA runner](../../tools/README.md#shared-qa-runner-use-this-instead-of-launching-your-own-browser) for the capture commands. The other checks run locally.
@@ -43,6 +47,8 @@ node tools/qa/map_photo.mjs depot warehouse eastcourt westSpawn eastSpawn southe
 node tools/qa/map_photo.mjs depot warehouse eastSpawn --default
 node tools/qa/map_photo.mjs depot eastSpawn --default
 node tools/qa/map_photo.mjs depot warehouse cartons --default
+node tools/qa/map_photo.mjs depot westSpawn eastSpawn southeast --default
+node tools/qa/map_photo.mjs depot warehouse cartons eastcourt --default
 
 node tools/qa/map_detail.mjs --profile depot
 node --test tools/qa/depot_bakes.mjs
@@ -51,12 +57,25 @@ node tools/qa/depot_lanes.mjs --full
 node tools/qa/spawn_clearance.mjs
 node tools/qa/depot_space.mjs
 node tools/qa/depot_map.mjs --check
+node --test tools/perf/weather_quality.test.mjs tools/qa/map_conditions.test.mjs
 node --test tools/qa/signage.test.mjs tools/qa/detail_layer.test.mjs tools/qa/material_wear.test.mjs tools/qa/surface_noise.test.mjs
 ```
 
-The original Depot environment from `f91fc3c` was captured in `1797451498202_maps_depotPhoto`. The first retake was `1797451580256_maps_depotPhoto`. The second pass used `1797451777050_maps_depotPhoto`. The floor and curb retake used `1797452519851_maps_depotPhoto` for `warehouse` and `eastSpawn`. The final `eastSpawn` check used `1797452945482_maps_depotPhoto`. The final warehouse view and the closer look from the east used `1797453401227_maps_depotPhoto`. [The neutral warehouse frame](depot/photo/warehouse-clay.webp) retains the glazing, lighting and floor decals.
+| Capture | Shared QA job |
+|---|---|
+| Original Depot at `f91fc3c` | `1797451498202_maps_depotPhoto` |
+| Hoist, crates and container hardware | `1797451580256_maps_depotPhoto` |
+| Blue channels and lettering | `1797451777050_maps_depotPhoto` |
+| Floor and curb | `1797452519851_maps_depotPhoto` |
+| East approach drainage | `1797452945482_maps_depotPhoto` |
+| Carton labels and creases | `1797453401227_maps_depotPhoto` |
+| First window reflections and finer rain | `1797453808054_maps_depotPhoto` |
+| Revised `westSpawn`, `eastSpawn` and `southeast` | `1797453901542_maps_depotPhoto` |
+| Revised `warehouse`, `cartons` and `eastcourt` | `1797454011229_maps_depotPhoto` |
 
-The shipped navigation hash `6f811b41` and visibility hash `81cf361a` still match. All 864 spawn-to-lane paths and four bake tests passed. The 60 Hz traversal run passed 309 checks, including 33 doors and six stair or ramp round trips. The full lane run passed 270 crossings between 30 and 240 Hz. All 32 spawn volumes were clear across 30,752 ground samples. All 11 material and sign tests passed.
+Run `node tools/qa/check_photos.mjs` with the job IDs in capture order. The nine repeated standing views include the two office cameras and the rear yard. [The neutral warehouse frame](depot/photo/warehouse-clay.webp) retains the glazing, lighting and floor decals.
+
+The shipped navigation hash `6f811b41` and visibility hash `81cf361a` still match. All 864 spawn-to-lane paths and four bake tests passed. The 60 Hz traversal run passed 309 checks, including 33 doors and six stair or ramp round trips. The full lane run passed 270 crossings between 30 and 240 Hz. All 32 spawn volumes were clear across 30,752 ground samples. All 11 material and sign tests passed along with seven weather and condition tests.
 
 ### Rendering cost
 
@@ -72,7 +91,7 @@ The shipped navigation hash `6f811b41` and visibility hash `81cf361a` still matc
 
 The 660,268-byte freight WebP loads only on Depot. Two materials share it. The printed codes and warnings use a 512 × 512 canvas. Each of the three new draws samples one of those sheets. The receiving apron and east approach reuse the weather shader’s noise samples. The floor uses the existing directional light. Both material additions run on Medium and higher. No render pass was added. Both moving meshes retain their original 1,220 triangles. The checks used SwiftShader at Medium quality. Hardware frame times remain unmeasured.
 
-Frame draw counts in the five matched views changed from 170 to 172 in the warehouse, 202 to 205 at Receiving, 150 to 155 at the west start, 197 to 199 at the east start and 209 to 212 in the container yard. The carton changes added no triangles, buffers or warehouse draws. Both the five matched views and the new reverse angle passed standing clearance.
+Frame draw counts in the five matched views changed from 170 to 172 in the warehouse, 202 to 206 at Receiving, 150 to 153 at the west start, 197 to 199 at the east start and 209 to 210 in the container yard. The carton and lighting changes added no triangles or geometry buffers. The two reflection checks had 172 draws in the aisle and 223 at the carton stack. All six published comparisons passed standing clearance.
 
 ## Reference prompts
 

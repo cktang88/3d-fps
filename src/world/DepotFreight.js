@@ -392,7 +392,12 @@ function hallFloor(level) {
   mat.customProgramCacheKey=()=>cache;
   mat.onBeforeCompile=(shader,renderer)=>{
     compile.call(mat,shader,renderer);
-    shader.fragmentShader=shader.fragmentShader.replace('uIndoorK = ind;',`
+    // Retain the filtered fine wear channels already used for patina.
+    shader.fragmentShader=shader.fragmentShader
+      .replace('float patina =', 'vec2 scuffs = vec2(.5); float patina =')
+      .replace('float wash =', 'scuffs = grain.ag; float wash =')
+      .replace('uIndoorK = ind;',`
+      vec2 footprint = min(fwidth(P.xz),vec2(.15));
       #if NUM_DIR_LIGHTS > 0
         if (uUnifyMode < .5 && P.z < -27.0 && ind > .0 && up > .5) {
           float depthIn = -27.0-P.z;
@@ -406,12 +411,62 @@ function hallFloor(level) {
           float shelf = 1.0-smoothstep(.45,1.1,nearRack);
           shelf *= 1.0-smoothstep(2.82,3.49,min(abs(P.x),abs(abs(P.x)-8.0)));
           float skylight = opening*(1.0-smoothstep(.0,8.6,depthIn))
-            + paneGain*.53*(1.0-smoothstep(.0,7.8,abs(depthIn-5.2)));
-          float bounce = skylight*(1.0-.85*shelf)*ind*up;
-          uFillAcc += directionalLights[0].color*bounce*vec3(.205,.214,.235);
-          roughnessFactor = mix(roughnessFactor,.38,bounce*.5);
+            + paneGain*.71*(1.0-smoothstep(.0,7.8,abs(depthIn-5.2)));
+          float clearFloor = (1.0-.93*shelf)*ind*up;
+
+          // Traffic darkens and polishes patches of concrete between
+          // rough saw cuts. Fade the 12 mm edges under minification.
+          vec2 cut = abs(fract(P.xz/vec2(3.3,3.55)+.5)-.5)*vec2(3.3,3.55);
+          vec2 width = vec2(.012)+.61*footprint;
+          vec2 seam = .012/width*(1.0-smoothstep(vec2(.0),width,cut));
+          float joint = max(seam.x,seam.y);
+          float polish = smoothstep(.32,.69,n2.g*.31+n2.a*.27+scuffs.y*.42);
+          diffuseColor.rgb *= mix(vec3(1.),vec3(.64,.81,1.08)*
+            (1.08-.46*polish)*(1.0-.66*joint),ind);
+          roughnessFactor = mix(roughnessFactor,.34,polish*clearFloor);
+          vec3 sun = directionalLights[0].color;
+          uFillAcc += sun*clearFloor*skylight*vec3(.32,.34,.39);
+
+          // Reflect the high east/west panes and the two aisle doors in
+          // the trowelled finish. Trace each reflected ray to the wall.
+          vec3 ray = P-cameraPosition;
+          ray.y = -ray.y;
+          float face = sign(ray.x);
+          float hit = max(0.,18.-face*P.x)/max(.01,abs(ray.x));
+          vec2 wall = P.zy+hit*ray.zy;
+          // Scatter reflections with the scan normal and the grazed areas.
+          vec2 slope = (vec4(normal,0.)*viewMatrix).xz;
+          vec2 ripple = n2.rg-.5+(scuffs-.5)*vec2(2.35,2.14)+slope*3.1;
+          vec2 frame = wall+vec2(35.+face,-6.55)+ripple;
+          vec2 pane = 1.-smoothstep(vec2(2.25,.63),vec2(3.55,1.76),abs(frame));
+          vec2 portal = 1.-smoothstep(vec2(1.1,1.),vec2(2.4,2.6),abs(frame+vec2(.0,4.89)));
+          float spill = .67*pane.x*pane.y+portal.x*portal.y;
+          // The low sun hits the opposite wall before it hits the floor.
+          // The visible bright patch is a reflection of the sky beyond.
+          float gloss = .19 + .86*smoothstep(.32,.72,scuffs.x+.4*slope.x);
+          float sheen = (.07+.93*polish)*gloss*(1.-joint)*clearFloor;
+          totalEmissiveRadiance += sun*vec3(.13,.177,.24)*sheen*spill;
         }
       #endif
+      uIndoorK = ind;`);
+  };
+}
+
+// Lift only the sawn lumber on the two rack rows. Preserve the deeper
+// pockets under loads and the contrast between slats and support blocks.
+function rackTimber(mat) {
+  const compile=mat.onBeforeCompile;
+  const cache=mat.customProgramCacheKey()+'|depotTimber';
+  mat.customProgramCacheKey=()=>cache;
+  mat.onBeforeCompile=(shader,renderer)=>{
+    compile.call(mat,shader,renderer);
+    shader.fragmentShader=shader.fragmentShader.replace('uIndoorK = ind;',`
+      if (abs(P.x)<11.1 && P.y<2.6 && min(abs(P.z+32.),abs(P.z+38.5))<.71) {
+        float face = max(abs(N.z),abs(N.x)*.74);
+        float board = (.074+n2.g*.139)*(1.0-patina);
+        diffuseColor.rgb = diffuseColor.rgb*1.48 + vec3(1.,.79,.54)*board*(.35+.65*face);
+        uFillAcc += vec3(.16,.145,.13)*face;
+      }
       uIndoorK = ind;`);
   };
 }
@@ -422,5 +477,6 @@ export function dressFreight(level,layer) {
   crossings(level);
   rackChannels(layer);
   for (const surface of ['ground','concreteDirty','asphalt']) apronFinish(level.mats.get(surface));
+  for (const surface of ['planks','woodDark']) rackTimber(level.mats.get(surface));
   hallFloor(level);
 }
