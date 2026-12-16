@@ -32,16 +32,23 @@ Each photographic target began with one frame from the game. The targets are AI-
 
 ## What the review changed
 
-The first retake exposed a shader compile error and wires obscuring two names. After those fixes, the second review identified a series of equally tall, rounded ridges in the ice and three cables that appeared to hang loose below the berth cabinet. The next model uses two stepped ledges with different slopes, deep vertical splits, and a blend of three surface projections on the steepest ice. At the berths the cables turn into three brass fittings on a common mounting plate.
+The first retake exposed a shader compile error and wires obscuring two names. After those fixes, the second review identified equally tall, rounded ridges in the ice and three cables that appeared to hang loose below the berth cabinet. The third pass stepped the ledges back at different heights. At the berths the cables turn into three brass fittings on a common mounting plate.
 
 | Second retake | Third retake |
 | --- | --- |
-| [![Rounded shelf](keel/photo/ridge-second.webp)](keel/photo/ridge-second.webp) | [![Split shelf](keel/photo/ridge-after.webp)](keel/photo/ridge-after.webp) |
 | [![Bare wall entries](keel/photo/westSpawn-second.webp)](keel/photo/westSpawn-second.webp) | [![Gland plate](keel/photo/westSpawn-after.webp)](keel/photo/westSpawn-after.webp) |
 
-[Check the ridge in clay](keel/photo/ridge-clay.webp) to separate silhouette changes from weathering. The neutral material replaces opaque meshes. Decals and transparent materials retain their original finish.
+### Breaking up the ice
 
-**Independent verdict.** The reviewer passed the visual improvements and requested further work for photographic parity. The new cable entries were visible from both starts. The brighter ice has more breaks, though the lobes still look rounder than the angular blocks in the target. On the shipway the meltwater catches the environment light but does not reflect individual girders as clearly as in the reference.
+The first correction broke up the [evenly spaced bulges](keel/photo/ridge-second.webp), but the profile still looked rounded in clay. Dividing each cliff into 24 blocks made the crevasses deeper. That pass left two straight white stripes on almost every block and hid the snowcap above ICEWAY. The final pass varied the depth of the ledges, chipped the crests and raised the overhang by 42 cm above the passage. Compare the ridge in clay to see the outline without the blue ice and snow finish.
+
+| View | Rounded ledges | First angular pass | Chipped ledges |
+| --- | --- | --- | --- |
+| Ridge | [![Ridge before fractures](keel/photo/ridge-filtered.webp)](keel/photo/ridge-filtered.webp) | [![Ridge with even stripes](keel/photo/ridge-planar.webp)](keel/photo/ridge-planar.webp) | [![Ridge after fractures](keel/photo/ridge-after.webp)](keel/photo/ridge-after.webp) |
+| North passage | [![North passage before fractures](keel/photo/northshore-filtered.webp)](keel/photo/northshore-filtered.webp) | [![Low overhang at ICEWAY](keel/photo/northshore-planar.webp)](keel/photo/northshore-planar.webp) | [![North passage after fractures](keel/photo/northshore-after.webp)](keel/photo/northshore-after.webp) |
+| Ridge in clay | [![Rounded clay profile](keel/photo/ridge-clay-third.webp)](keel/photo/ridge-clay-third.webp) | [![Smooth slabs in clay](keel/photo/ridge-clay-planar.webp)](keel/photo/ridge-clay-planar.webp) | [![Fractured clay profile](keel/photo/ridge-clay.webp)](keel/photo/ridge-clay.webp) |
+
+**Independent verdict.** The reviewer passed the visual improvements and requested further work for photographic parity. The new cable entries were visible from both starts. The final north passage frame shows the snowcap above ICEWAY again. At the ridge, the larger blocks have distinct edges but the surface still lacks the fine fractures in the target. On the shipway the meltwater catches the environment light but does not reflect individual girders as clearly as in the reference.
 
 ## Capture and validation
 
@@ -50,6 +57,7 @@ The matched game frames use the shared runner with clear daylight, a fixed scene
 ```sh
 node tools/qa/map_photo.mjs keel westSpawn eastSpawn ribs ridge gantry ice northshore
 node tools/qa/map_photo.mjs keel ridge northshore westSpawn eastSpawn gantry --clay
+node tools/qa/map_photo.mjs keel ridge northshore --clay
 node tools/qa/map_detail.mjs --profile keel
 node tools/qa/map_routes.test.mjs --all-starts keel
 node tools/qa/spawn_sightlines.mjs 0.5 2 keel --ffa
@@ -63,23 +71,27 @@ node --test tools/qa/{signage,detail_layer,material_wear,surface_noise,map_textu
 | Second retake | `1797451762939_maps_keelPhoto` | The shader now uses `waterNormal`. The cables follow the side clips. Steep ice uses a separate projection, and the icicles are thinner and vary in length. This run supplied `ice`. |
 | Third retake | `1797452466012_maps_keelPhoto` | Rechecked the berth cables from both sides and the cliff from three angles. This run supplied the revised starts, gantry and clay view. |
 | Ice filtering | `1797453123777_maps_keelPhoto` | The shader computes gradients before selecting the ice face. Rechecked the ribs, ridge and north shore. |
+| Angular blocks | `1797453390932_maps_keelPhoto` | Checked the steeper crevasses in clay. The reviewer flagged the repeated snow bands and a low overhang above ICEWAY. |
+| Chipped ledges | `1797453585103_maps_keelPhoto` | Rechecked the ridge, north passage and clay silhouette after varying the shelves and raising the overhang. |
 
-The published captures came from snapshots `1797451309561`, `1797452117228`, `1797452708507` and `1797453131919`. Each reported a clean log and standing clearance at every selected camera. Camera positions, clear daylight and output sizes match across all six comparison pairs.
+The published captures came from snapshots `1797451309561`, `1797452117228`, `1797452708507`, `1797453131919`, `1797453469589` and `1797453662937`. Each reported a clean log and standing clearance at every selected camera. The camera checker matched seven views across the runs, including the six baseline pairs and the north passage added in the second retake.
 
 The route suite checked all 48 walks to objectives, 18 doorways in both directions, 16 patrol destinations and the stair landings. The shipping navigation and visibility hashes match. All 12 route checks and 12 geometry, texture and signage checks passed. At half-metre spacing the visibility scan checked 2,942,191 long views and 27,864 spawn combinations. All 32 starting pads were clear beyond 45 m.
 
 | Measured cost | Before | Revised |
 | --- | ---: | ---: |
 | Static meshes | 83 | 84 |
-| Static triangles | 191,410 | 221,928 |
-| Static buffer bytes | 8,695,756 | 10,625,104 |
+| Static triangles | 191,410 | 222,200 |
+| Static buffer bytes | 8,695,756 | 10,601,584 |
 | Sign and other canvas pixels | 1,052,672 | 1,183,744 |
 | Detail batches | 4 | 4 |
-| Detail triangles | 95,008 | 125,292 |
-| Detail buffer bytes | 3,973,312 | 5,886,280 |
-| Detail triangles submitted over 20 test views | 1,006,702 | 1,409,614 |
+| Detail triangles | 95,008 | 125,564 |
+| Detail buffer bytes | 3,973,312 | 5,862,760 |
+| Detail triangles submitted over 20 test views | 1,006,702 | 1,404,164 |
 
 The extra mesh isolates the shipway finish from the concrete on distant slopes. The cold-weather effects reuse the shared noise texture. Exposed paint also uses the existing wear mask on Medium and higher. Low skips those samples. The three moving assemblies retain their original 9,520 triangles and 188,040 buffer bytes. These are geometry measurements. Hardware frame times were not measured.
+
+The final change to the cliffs added 272 triangles and reduced static buffer use by 23,520 bytes compared with the rounded version. The same 20 views submitted 5,450 fewer detail triangles.
 
 ## Exact image prompts
 

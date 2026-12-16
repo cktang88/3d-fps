@@ -115,37 +115,48 @@ function glacier(d) {
   const low = new THREE.Color(0x145675), high = new THREE.Color(0xf2f9fc);
   const col = new THREE.Color();
   for(const s of sides) {
-    const nx=s<0 ? 336 : 136, ny=s<0 ? 35 : 17;
+    // Each fracture runs along a column of the grid. Pack three narrow
+    // columns along each side of a split and spread the remaining samples
+    // over the broad planes between them. Blocks share the valley floor.
+    const span=s<0 ? 14 : 9, nx=24*span, ny=s<0 ? 32 : 16;
+    const seam=(b,f)=>b===0||b===24 ? b*3.75-45
+      : b*3.75-45+.82*Math.sin(4.07*b+s)+(.52-f)*1.45*Math.cos(b*2.33+s);
+    const first=.375, second=.6875, lipWidth=1/ny;
     const g=new THREE.PlaneGeometry(90,1,nx,ny);
     const pos=g.attributes.position, colors=[];
     for(let i=0;i<pos.count;i++) {
-      const x=pos.getX(i), f=pos.getY(i)+0.5;
-      const ridge=noise.noise(x*0.15,21.5,s*3.14);
-      const fault=noise.noise(x*0.52,3.1,s*1.27);
-      const y=2.64+f*(8.1+1.54*ridge+1.48*fault+0.47*noise.noise(x*1.47,1.52,s));
-      // Inclined seams follow folds in the ice. Sample the seam at two
-      // scales so a narrow blue cleft interrupts the broader fluted face.
-      const u=x+0.25*y+0.83*ridge+0.37*noise.noise(x*0.41,y*0.53,s);
-      const melt=noise.noise(u*1.31,y*0.19,s*1.24);
-      const strat=noise.noise(x*0.19,y*2.1+ridge*2,s*1.78);
-      const cut=Math.abs(noise.noise(u*0.38,y*0.125,s*3.23));
-      const cleft=1-THREE.MathUtils.smoothstep(cut,0.02,0.23);
-      const cap=THREE.MathUtils.smoothstep(f+0.1*melt,0.8,0.985);
+      const colIndex=i%(nx+1), block=Math.min(23,Math.floor(colIndex/span));
+      const k=colIndex-block*span, f=1-Math.floor(i/(nx+1))/ny;
+      const edge=Math.min(k,span-k);
+      const r=edge===0 ? 0 : edge===1 ? .023 : edge===2 ? .055 : .086+.414*(edge-3)/(span/2-3);
+      const t=k>span/2 ? 1-r : r;
+      const x=THREE.MathUtils.lerp(seam(block,f),seam(block+1,f),t);
+      const ridge=noise.noise(x*.15,21.5,s*3.14);
+      const slab=Math.sin(2.43*block+s);
+      const fault=Math.cos(block*4.1+s);
+      const split=edge===0 ? 1 : edge===1 ? .81 : edge===2 ? .14 : 0;
+      // Tilt each shelf independently and compress the two rows at its
+      // lip into a short horizontal return. Sink the crest at the faults.
+      const lower=.39+.097*slab+.089*(t-.5)*fault;
+      const upper=.71+.074*fault-.101*(t-.5)*slab;
+      const h=f<=first ? f*lower/first : f<=second
+        ? lower+.016+(upper-lower-.016)*(f-first-lipWidth)/(second-first-lipWidth)
+        : upper+.016+(.984-upper)*(f-second-lipWidth)/(1-second-lipWidth);
+      const chip=noise.noise(x*1.84,.91,s*3.47);
+      const rise=8.22+1.24*ridge+.59*fault+.44*slab*(t-.5)-.64*split+.83*chip;
+      const y=2.64+h*rise;
+      const melt=noise.noise(x*1.74,y*1.13,s*1.24);
+      const strat=noise.noise(x*.24,y*2.12+ridge,s*1.78);
       const shelf=s<0 ? 1-THREE.MathUtils.smoothstep(Math.abs(Math.abs(x)-16),5,7) : 0;
-      // The foot of each ice block starts at a different height above
-      // the path. Keep the same clearance over both climbable shelves.
-      const slab=noise.noise(x*0.29,2.16,s*1.43);
-      const room=THREE.MathUtils.smoothstep(y,2.74+4.5*shelf,4.78+4.5*shelf+2.17*slab);
-      // Faults cross two stepped tiers. Vary their tilt along the wall
-      // so the exposed lip of one block sits in shadow behind the next.
-      const split=1-THREE.MathUtils.smoothstep(Math.abs(Math.sin(u*0.94+fault)),0.08,0.39);
-      const lower=0.43+0.32*slab+0.04*strat, upper=0.73-0.26*fault+0.05*melt;
-      const ledge=0.49*THREE.MathUtils.smoothstep(f,lower,lower+0.039)
-        +0.44*THREE.MathUtils.smoothstep(f,upper,upper+0.032);
-      const depth=1.39+0.38*melt+0.59*cut-0.59*cleft+0.21*strat-ledge-0.74*split;
-      const z=33.42-room*THREE.MathUtils.clamp(depth,0.045,1.66);
+      const room=THREE.MathUtils.clamp((y-3.16-4.08*shelf)/(1.18+.41*slab+.74*chip),0,1);
+      // Narrow splinters cross the ledges. Break the snow line where
+      // two neighbouring faces are sheared almost flush with each other.
+      const tier=f<=first ? 1.39 : f<=second ? .92+.29*slab : .49-.22*fault;
+      const depth=tier+.12*slab+.24*(t-.5)*fault+.41*melt+.18*strat-.52*Math.abs(chip);
+      const z=33.42-room*THREE.MathUtils.clamp(depth*(1-.94*split),.025,1.66);
       pos.setXYZ(i,-x*s,y,s*z);
-      const tone=0.49+melt*0.29+strat*0.41+0.81*cap+0.66*cut-0.24*cleft-0.41*split;
+      const lip=f===first+lipWidth || f===second+lipWidth || f===1;
+      const tone=.57+.51*melt+.38*strat+.08*fault+(lip ? .16 : 0)-.47*split;
       col.copy(low).lerp(high,THREE.MathUtils.clamp(tone,0,1));
       colors.push(col.r,col.g,col.b);
     }
