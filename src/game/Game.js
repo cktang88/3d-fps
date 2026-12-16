@@ -281,7 +281,7 @@ export class Game {
       jobs.push(a.load('step_concrete', `./assets/audio/steps/footstep_concrete_00${i}.ogg`));
       jobs.push(a.load('step_wood', `./assets/audio/steps/footstep_wood_00${i}.ogg`));
       jobs.push(a.load('step_dirt', `./assets/audio/steps/footstep_grass_00${i}.ogg`));
-      jobs.push(a.load('step_metal', `./assets/audio/steps/footstep_carpet_00${i}.ogg`));
+      jobs.push(a.load('step_metal', `./assets/audio/steps/footstep_metal_00${i}.ogg`));
       jobs.push(a.load('imp_metal', `./assets/audio/impacts/impact_metal_light_00${i}.ogg`));
       jobs.push(a.load('imp_wood', `./assets/audio/impacts/impact_wood_light_00${i}.ogg`));
       jobs.push(a.load('imp_concrete', `./assets/audio/impacts/impact_generic_light_00${i}.ogg`));
