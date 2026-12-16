@@ -96,3 +96,14 @@ The second frame uses neutral clay shading on opaque level meshes. See
 | | |
 | --- | --- |
 | [![In game](saffron/stalls.webp)](saffron/stalls.webp) In game | [![Geometry inspection](saffron/clay.webp)](saffron/clay.webp) Geometry inspection |
+
+## Market walls
+
+In the west alley, crossing the edge of a visibility cell used to hide the whole plaster wall behind the shutter. The east alley had the same problem behind the hanging rugs. Each pair below uses the same camera position before and after the repair.
+
+| Before at `21699ef` | After |
+| --- | --- |
+| ![West shutter suspended in the alley](saffron/west-wall-before.webp) | ![West shutter and rugs on complete walls](saffron/west-wall-after.webp) |
+| ![Rugs and lamps in front of a missing wall](saffron/east-wall-before.webp) | ![Rugs and lamps on the red wall](saffron/east-wall-after.webp) |
+
+The renderer now checks these facades against the camera’s view without hiding entire streets based on a few sample points. The [regression test](../../tools/qa/saffron_visibility.test.mjs) crosses four cell boundaries in both directions and checks that the nearest wall or tile surface stays visible.
