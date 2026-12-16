@@ -38,7 +38,7 @@ function wrapCarton(prop,k) {
   const mesh = new THREE.Mesh(prop.parts[0].geo,prop.parts[0].mat);
   const ray = new THREE.Raycaster();
   ray.ray.direction.set(0,0,-k);
-  const g = panel(.296,.264,[.508,.508,.484,.484],new THREE.Color(white),4)
+  const g = panel(.296,.264,[0,0,1,1],new THREE.Color(white),4)
     .rotateY(k<0?halfTurn:0).translate(0,.157,0);
   const p = g.attributes.position;
   for (let i=0;i<p.count;i++) {
@@ -48,6 +48,23 @@ function wrapCarton(prop,k) {
     p.setZ(i, hit.point.z+k*.0045);
   }
   g.computeVertexNormals();
+  return g;
+}
+
+// Keep labels upright and sample three different folds of the packing
+// paper. The full print, arrows and address each have a different finish.
+function printedWrap(wrap,style) {
+  const [x,y,w,h,colour] = [
+    [.508,.508,.484,.484,0xffe7c6],
+    [.508,.533,.303,.425,0xb3bcad],
+    [.637,.571,.355,.394,0xfffcf4],
+  ][style];
+  const g=wrap.clone(), {uv,color}=g.attributes;
+  const tint=new THREE.Color(colour).multiplyScalar(style===2 ? 1.28 : 1);
+  for (let i=0;i<uv.count;i++) {
+    uv.setXY(i,x+w*uv.getX(i),1-y-h*(1-uv.getY(i)));
+    color.setXYZ(i,tint.r,tint.g,tint.b);
+  }
   return g;
 }
 
@@ -104,13 +121,18 @@ function freightSkins(level, layer) {
       part.mat=part.mat.clone();
       part.mat.color.multiplyScalar(carton ? 1.38 : 2.35);
     }
+    // Turn two opposite parcels on each four-box pallet around the
+    // scanned bounds centre, preserving the footprint of the whole stack.
+    const turn=new THREE.Matrix4().makeRotationY(halfTurn)
+      .setPosition(prop.center.x*2,0,prop.center.z*2);
     for (const [i,m] of level.propInst[key].entries()) {
       if (m.elements[14]>-27) continue;
+      if (carton && (i%4===1 || i%4===2)) m.multiply(turn);
       const top=bb.max.y;
       for (const k of sides) {
         const wrap=wraps[k<0 ? 0 : 1];
         const tint=new THREE.Color(i%3===2?0xffefdb:0xf2f4ef).multiplyScalar(1.35);
-        if (wrap && i%3!==0) panels.push(wrap.clone().applyMatrix4(m));
+        if (wrap && i%3!==0) panels.push(printedWrap(wrap,Math.floor(i*2/3)%3).applyMatrix4(m));
         if (map && !carton && (i+k)%3!==0) {
           // Printed labels sit on the tapered side panels, inset from
           // both the bounding box and the thicker lid and bottom rails.

@@ -15,6 +15,7 @@ if(!routes[map]) throw Error('Expected a map id');
 const names=args.filter(k=>!k.startsWith('--'));
 const cameras=[...(views[map]??[]),...inspection[map]];
 if(map==='tideway')cameras.push(['ferryStep',-19.55,0,-15,0,5,-37]);
+if(map==='depot')cameras.push(['cartons',3.5,0,-33.9,1.75,1.77,-32]);
 const sequence=(names.length?names:['westSpawn','eastSpawn',...routes[map]]).map(name=>{
   const pose=cameras.find(v=>v[0]===name);
   const team=['westSpawn','eastSpawn'].indexOf(name);
