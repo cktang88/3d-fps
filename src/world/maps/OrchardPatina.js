@@ -64,18 +64,41 @@ function partition(l, d, leaf, s, z, rand) {
       for (const m of [.43, .63, 1, .84]) tint.push(c.r * m, c.g * m, c.b * m);
       indices.push(j,j+1,j+2, j,j+2,j+3);
     }
+    // Follow the grain in short splits. The pale, freshly exposed core
+    // trails into older dark chips below the edge and at the ends.
+    function split(u, h, depth, span, phase) {
+      const count = 2 + Math.floor(phase * 3);
+      for (let i = 0; i < count; i++) {
+        const a = phase * 53 + i * 2.4, f = Math.cos(a), q = Math.sin(a * 2.6);
+        const x = u + f * span, y = h - (q+1) * .006;
+        const w = span * (.24 + .43 * Math.abs(q)), t = .004 + .014 * (1-f*f);
+        const c = new THREE.Color(i%3 === 0 ? 0xb7a48a : i%2 ? 0x977353 : 0x73583c);
+        const j = pos.length / 3, z0 = z + face * (depth + i * .00014);
+        pos.push(x, y, z0, x + w*face, y + .003*q, z0, x + face*.18*w, y + t, z0);
+        for (const m of [.19, .47, .98]) tint.push(c.r * m, c.g * m, c.b * m);
+        indices.push(j,j+1,j+2);
+      }
+    }
     // Recess the joints between vertical oak boards and break up the
     // exposed handrail edge where hands and crates rub through the stain.
     for (let i = 0; i < 2; i++) {
       const bay = s * (29.97 + 1.6 * i);
       for (let j = 0; j < 8; j++)
         mark(bay + face * (j - 4) * .172, .018, .268, .165, 1.06, j % 3 ? 0x77533a : 0x674531);
-      for (let j = 0; j < 7; j++)
-        mark(bay + (rand() - .5) * 1.28, 1.177 + rand() * .009, .298, .017 + rand() ** 2 * .1, .006, 0xc2a380);
+      for (let j = 0; j < 7; j++) {
+        const center = bay + (rand() - .5) * 1.16;
+        const span = .022 + rand()*.055, phase = rand();
+        split(center, 1.177, .296, span, phase);
+        split(center + .054, 1.157 - .068 * phase, .296, span * .48, phase * .78);
+      }
     }
     if (face === k) {
-      for (let i = 0; i < 11; i++)
-        mark(x + (rand() - .5) * 1.1, 1.756 + rand() * .012, .319, .012 + rand() * .042, .008, 0xd6b078);
+      for (let i = 0; i < 11; i++) {
+        const u = x + (rand() - .5) * 1.05;
+        const span = .016 + rand() * .034, phase = rand();
+        split(u, 1.77, .317, span, phase);
+        split(u - .039, 2.271, .317, span*.84, 1-phase);
+      }
     }
     patch(d, 'wood', pos, tint, indices);
   }
@@ -101,31 +124,41 @@ function partition(l, d, leaf, s, z, rand) {
 function masonry(d, s, z, along, rand) {
   const pos = [], tint = [], index = [];
   const x = 26.995;
+  const outline = [[-.48,-.29],[-.39,-.49],[.42,-.48],[.51,-.27],
+    [.48,.37],[.35,.49],[-.3,.48],[-.49,.26]];
   for (let row = 0; row < 5; row++) {
     const n = [2, 4, 4, 2, 1][row];
     const h = .59 + .174 * row;
-    let u = z + along * (.16 + rand() * .14 + row * .13);
+    let u = z + along * (.13 + rand() * .19 + [.14,0,.33,.37,.63][row]);
     for (let i = 0; i < n; i++) {
       const width = .23 + rand() * .19;
       const j = pos.length / 3;
       const center = u + along * width / 2;
-      const color = new THREE.Color([0xc99b64,0xc7a579,0xaa855f,0xbda583][Math.floor(rand() * 4)]);
-      const outline = [[-.48,-.29],[-.39,-.49],[.42,-.48],[.51,-.27],
-        [.48,.37],[.35,.49],[-.3,.48],[-.49,.26]];
+      const color = new THREE.Color([0xb4936c,0xbca287,0xb38d68,0xb4a28e][Math.floor(rand() * 4)]);
       for (const [du, dy] of outline) {
-        const a = width * (du + (rand() - .5) * .065);
-        const b = .174 * (dy + (rand() - .5) * .09);
-        for (const [r, depth, shade] of [[1,.004,.25],[.87,.013,.77 + rand() * .3]]) {
+        // Limewash covers part of the stones on the perimeter. Break the
+        // outline there, leaving only a thin seam at internal joints.
+        const outer = (du * s * along > 0 ? i === 0 : i === n-1) ||
+          (dy < 0 ? row === 0 : row >= 3);
+        const erode = outer ? .44 : .075;
+        const radius = 1.035 - erode * rand();
+        const a = width * du * radius;
+        const b = .174 * dy * (radius + (rand() - .5) * .087);
+        const fleck = rand();
+        const shade = outer ? .58 + .39 * fleck : .38 + .23 * fleck;
+        for (const [r, depth, value] of [[1,.002,shade],[.82,.006,.69 + fleck * .34]]) {
           pos.push(s * (x + depth), h + b*r, center - s * a*r);
-          tint.push(color.r * shade, color.g * shade, color.b * shade);
+          tint.push(color.r * value, color.g * value, color.b * value);
         }
       }
+      const middle = pos.length / 3;
+      pos.push(s * (x + .008), h, center);
+      tint.push(color.r*.87, color.g*.87, color.b*.87);
       for (let a = 0; a < 8; a++) {
         const p = j + a*2, q = j + ((a+1)%8)*2;
-        index.push(p,q,q+1, p,q+1,p+1);
-        if (a > 0 && a < 7) index.push(j+1,p+1,q+1);
+        index.push(p,q,q+1, p,q+1,p+1, middle,p+1,q+1);
       }
-      u += along * (width + .008);
+      u += along * width;
     }
   }
   patch(d, 'stone', pos, tint, index);
@@ -167,7 +200,7 @@ function planter(d, leaf, s, z, rand) {
     leaf(s*24.055,1.18 - fall*.39, (u+end)*.5, .45, fall + .32, 0, side);
     for (let i = 0; i < 4; i++) {
       const bloom = new THREE.OctahedronGeometry(.046 + rand()*.029);
-      bloom.scale(1,.8,1).rotateY(i).translate(s*24.018, 1.355 + rand()*.113, u + i*.072 - .103);
+      bloom.scale(1,.8,1).rotateY(i).translate(s*24.116, 1.395 + rand()*.094, u + i*.072 - .103);
       d.add(bloom, cream ? (i%2 ? 0xffefca : 0xe1d6a7) : (i%2 ? 0xdc5253 : 0xfba287), 'leaf');
     }
   }

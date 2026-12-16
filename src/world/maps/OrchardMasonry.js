@@ -13,19 +13,19 @@ const limewash = /* glsl */`
     float rim = (1.0 - smoothstep(0.008, 0.055, abs(scar))) * (1.0 - up);
     vec3 lime = diffuseColor.rgb * mix(vec3(0.65,0.54,0.41), vec3(1.15,1.11,1.04), grain.r);
     float sandstone = dot(block, vec3(0.52,0.42,0.06));
-    vec3 stone = vec3(1.10,0.79,0.52) * (sandstone + 0.032) * (0.78 + 0.51 * n2.r);
-    diffuseColor.rgb = mix(lime, stone, exposed) * (1.0 - 0.34 * rim);
+    vec3 stone = vec3(0.92,0.73,0.56) * (sandstone + 0.025) * (0.69 + 0.43 * n2.r);
+    diffuseColor.rgb = mix(lime, stone, exposed * 0.91) * (1.0 - 0.32 * rim - 0.22 * contact);
     normal = normalize(mix(normal, tbn * relief, exposed));
     roughnessFactor += 0.09 * rim + 0.06 * exposed;
 
     // Splash-back at the foot of the wall and narrow damp seams under
     // the coping gather olive growth. Dry lime flecks survive above it.
-    float runoff = grain.a * 0.46 + n2.a * 0.29 + grain.g * 0.25;
+    float runoff = grain.a * 0.31 + n2.a * 0.25 + grain.g * 0.26 + grain.r * 0.18;
     float foot = 1.0 - smoothstep(0.11, 0.57, P.y + 0.32 * (grain.r - 0.5));
     float moss = smoothstep(0.64, 0.98, runoff + 0.43 * foot + 0.19 * pits) * (1.0 - up);
     diffuseColor.rgb *= mix(vec3(1.0), vec3(0.25,0.36,0.15), moss);
     float salt = smoothstep(0.78, 0.95, 0.69 * grain.g + 0.34 * block.r + 0.24 * n2.r);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72,0.60,0.43), salt * 0.64);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72,0.60,0.43), salt * 0.42 * smoothstep(0.48, 0.85, sampledDiffuseColor.g));
   #endif
 `;
 
@@ -33,14 +33,14 @@ export function masonry(l) {
   const paving = l.mats.get('paving');
   // Keep the PBR sets aligned. Tints also carry the palette on Low, which
   // skips the chipped finish and both of its extra texture reads.
-  paving.color.setHex(0xcbb798);
-  l.mats.get('ground').color.setHex(0xe0bf95);
+  paving.color.setHex(0xb6ad9e);
+  l.mats.get('ground').color.setHex(0xd3bcaa);
   for (const [key, tint, coat] of [
-    ['plaster', 0xe5c39c, 0.70],
-    ['plasterWhite', 0xf2d9af, 0.61],
-    ['concreteDirty', 0xffe1bc, 0.68],
-    ['concreteWall', 0xd6bc94, 0.41],
-    ['chalk', 0xffe7c0, 0.79],
+    ['plaster', 0xd9bf9f, 0.74],
+    ['plasterWhite', 0xeed7b3, 0.65],
+    ['concreteDirty', 0xfce5cc, 0.74],
+    ['concreteWall', 0xd6bc94, 0.46],
+    ['chalk', 0xffe7c0, 0.84],
   ]) {
     const mat = l.mats.get(key);
     mat.color.setHex(tint);
