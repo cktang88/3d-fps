@@ -191,7 +191,8 @@ export function counter(d,x,z,fruit) {
         for(const y of [1.144,1.249]) {
           const u=x+j*1.06;
           plank(d.level,u,y,z+k*.617,1.009,.087,.062);
-          plank(d.level,u+k*.479,y,z,.055,.087,1.19);
+          // Butt the sides between the two 62 mm end slats.
+          plank(d.level,u+k*.479,y,z,.055,.087,2*.617-.062);
           for(const t of sides) d.bolt(u+t*.457,y,z+k*.647,.014,0x4b382c,0,0,k);
         }
       }
@@ -263,8 +264,8 @@ function dome(d) {
   }
   for(const k of sides) for(const y of [10.41,10.89,14.18]) {
     const r = y>12?2.23:2.543;
-    d.box(0,y,-9.7+k*r,2*r+0.18,0.102,0.197,ivory,'stone');
-    d.box(k*(r+0.074),y,-9.7,0.197,0.102,2*r,ivory,'stone');
+    d.box(0,y,-9.7+k*r,2*(r+0.074)+0.197,0.102,0.197,ivory,'stone');
+    d.box(k*(r+0.074),y,-9.7,0.197,0.102,2*r-0.197,ivory,'stone');
   }
 }
 
@@ -276,7 +277,7 @@ export function fanlight(d,x,y,z,yaw) {
   face(new THREE.TorusGeometry(r+0.038,0.082,5,14,pi).translate(0,0,0.085),ivory);
   for(let i=1;i<6;i++) {
     const a=i*pi/6;
-    face(new THREE.BoxGeometry(r,0.034,0.046).translate(r*0.5,0,0.079).rotateZ(a),brass,'metal');
+    face(new THREE.BoxGeometry(r-0.09,0.034,0.046).translate((r+0.09)*0.5,0,0.079).rotateZ(a),brass,'metal');
   }
   face(new THREE.BoxGeometry(0.171,0.216,0.201).translate(0,r+0.036,0.073),umber);
   face(new THREE.CircleGeometry(0.155,8,0,pi).translate(0,0,0.112),brass,'metal');
@@ -303,7 +304,7 @@ export function bellTower(d) {
     for (let j=-6;j<=6;j++) {
       for (const y of [10.23,13.99]) {
         d.box(j*0.37,y,-9.7+s*(y>12?2.2:2.51),0.149,0.257,0.273,ivory,'stone');
-        d.box((y>12?2.2:2.55)*s,y,-9.7+j*0.37,0.273,0.257,0.149,ivory,'stone');
+        if(y<12 || Math.abs(j)<6) d.box((y>12?2.2:2.55)*s,y,-9.7+j*0.37,0.273,0.257,0.149,ivory,'stone');
       }
     }
     for(const t of sides) {
@@ -314,7 +315,7 @@ export function bellTower(d) {
     }
     // Hand-laid barrel tiles cap the long courtyard walls.
     for (let j=-27;j<=27;j++) {
-      const g = new THREE.CylinderGeometry(0.142,0.142,1.53,10,1,false,0,pi);
+      const g = new THREE.CylinderGeometry(0.126,0.126,1.53,10,1,false,0,pi);
       d.add(g.rotateZ(pi/2).translate(s*30.5,3.651,j*0.253),j%3?0xb55833:0xb96c43,'stone');
     }
   }
@@ -423,7 +424,7 @@ export function town(d, lineZ) {
     for(const x of [s*4.3,s*11.3]) for(const f of sides) {
       const z=21+f*3.78;
       courses(d,x+s*0.286,z,s*half,2.405,1.04);
-      courses(d,x,21+4.99*f,0,0.54,1.04);
+      courses(d,x,21+4.99*f,0,0.50,1.04);
       if(Math.abs(x)>10) {
         courses(d,x-s*0.286,z,-s*half,2.405,1.04);
         const tone=s*f<0 ? 0x29667a : 0x914535;

@@ -65,7 +65,7 @@ export function campanileDoor(level,d) {
       plank(level,x,y,-7.019,.81,.149,.058);
       for(const t of sides) d.bolt(x+t*.32,y,-6.995,.036,0xb88739);
     }
-    for(const t of sides) plank(level,x+t*.346,1.293,-7.011,.083,2.52,.054);
+    for(const t of sides) plank(level,x+t*.36,1.293,-7.004,.083,2.52,.054);
     const boss=(r,thick,y,c) => d.add(new THREE.TorusGeometry(r,thick,4,16)
       .translate(x,y,-6.982),c,'metal');
     boss(.241,.024,1.847,0x593622);
@@ -332,14 +332,14 @@ export function exposedStone(d,x,z,yaw,span,floor,seed) {
       }
       for(const layer of [0,1]) {
         const path=new THREE.Shape();
-        const width=w*(layer ? .94 : 1.06);
+        const width=w*(layer ? .94 : 1);
         path.moveTo(-width*.92,-h*.9);
         path.lineTo(-.35*width,-h);
         path.lineTo(.75*width,-h*.92);
         path.lineTo(width,-h*.71);
         for(const [t,v] of edge) {
           const chip=.08*sin(a+t*31.81)+.085*cos(a*2-t*21);
-          path.lineTo(width*t,h*(v+(layer ? -.09 : rim ? .23+chip : .04)));
+          path.lineTo(width*t,h*(v+(layer ? -.09 : rim ? .23+chip : .02)));
         }
         path.lineTo(-width,-h*.58);
         const shape=new THREE.ShapeGeometry(path);

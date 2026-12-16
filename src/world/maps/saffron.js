@@ -330,9 +330,12 @@ export function build(level) {
   const ball = (m, x, y, z, a, b, c, seed = 1) => level.mesh(m, new THREE.IcosahedronGeometry(1, seed)
     .scale(a, b, c).translate(x, y, z), { worldUV: 1.3, cast: seed > 0 });
   const plinth = (m, x, z, w, d, h) => {
-    box(m, x, h / 2, z, w, h, d);
-    deco('limestone', x, h - 0.065, z, w + 0.12, 0.14, d + 0.12);
-    deco('concreteDirty', x, 0.11, z, w + 0.06, 0.22, d + 0.06);
+    // Keep the full solid for navigation. Only the middle course is visible
+    // between the footing and cap, including when seen from the high walk.
+    box(m, x, h / 2, z, w, h, d, { render: false });
+    box(m, x, h / 2 + 0.04, z, w, h - 0.34, d, detail);
+    box('limestone', x, h - 0.065, z, w + 0.12, 0.14, d + 0.12, detail);
+    deco('concreteDirty', x, 0.10, z, w + 0.06, 0.24, d + 0.06);
     level.blob(x, z, w + 1, d + 1);
   };
 
@@ -347,7 +350,7 @@ export function build(level) {
     part('limestone', 0, 0, 0.04, 1.48, 2.12, 0.12);
     part('black', 0, 0, 0.115, 1.21, 1.93, 0.05);
     part(paint, 0, 0, 0.15, 1.14, 1.82, 0.06);
-    part('woodDark', 0, 0, 0.19, 0.06, 1.89, 0.05);
+    part('woodDark', 0, 0, 0.176, 0.06, 1.89, 0.05);
     for (let j = -3; j <= 3; j++) part(paint, 0, j * 0.24, 0.196, 1.15, 0.07, 0.05);
     part('limestone', 0, 1.06, 0.15, 1.67, 0.13, 0.33, true);
     part(Math.abs(x)===35.8?'limestone':'terracotta', 0, -1.02, 0.13, 1.62, 0.14, 0.35, true);
@@ -374,7 +377,7 @@ export function build(level) {
     part('limestone', 0, -1.23, 0.58, 2.46, 0.23, 1.17, true);
     for (const side of sides) {
       part('woodDark', side * 1.12, -0.18, 0.62, 0.09, 0.085, 1.08);
-      part('woodDark', side * 0.86, -1.46, 0.36, 0.18, 0.34, 0.72);
+      part('woodDark', side * 0.86, -1.46, 0.34, 0.18, 0.34, 0.76);
     }
     for (let k = -5; k <= 5; k++) part('metalDark', k * 0.22, -0.66, 1.1, 0.052, 0.96, 0.052);
     part('woodDark', 0, -0.18, 1.1, 2.36, 0.095, 0.105);
@@ -384,21 +387,29 @@ export function build(level) {
     fabric('rug', n % 4, x + sin * 1.21, y - 1.05, z + cos * 1.21, 1.06, 1.84, yaw);
   }
 
+  function skirting(x, z, w, d, base = 0) {
+    const bottom = base ? 0.02 : -0.03;
+    deco('concreteDirty', x, base + (0.7 + bottom) / 2, z, w + 0.055, 0.7 - bottom, d + 0.055);
+    deco('limestone', x, base + 0.75, z, w + 0.08, 0.11, d + 0.08);
+  }
   function house(x, z, w, d, h, n, front = 1, side = 1, base = 0) {
     const mat = main[n % main.length];
     box(mat, x, base + h / 2, z, w, h, d, { uv: 3.3 });
-    deco('concreteDirty', x, base + 0.35, z, w + 0.055, 0.7, d + 0.055);
-    deco('limestone', x, base + 0.75, z, w + 0.08, 0.11, d + 0.08);
+    // A zero facing denotes a party wall. The row shares one skirting
+    // course, and fittings stay clear of the adjoining house.
+    if (front && side) skirting(x, z, w, d, base);
     for (const s of sides) for (const f of sides) {
-      deco('limestone', x + (w / 2 - 0.15) * s, base + h / 2, z + (d / 2 - 0.15) * f, 0.37, h, 0.37);
+      deco('limestone', x + (w / 2 - (side ? 0.15 : 0.225)) * s, base + h / 2 + 0.24,
+        z + (d / 2 - (front ? 0.15 : 0.2)) * f, 0.37, h - 0.96, 0.37);
     }
     deco('limestone', x, base + h - 0.31, z, w + 0.24, 0.3, d + 0.24);
     box('terracotta', x, base + h, z, w + 0.6, 0.19, d + 0.6, detail);
     if(Math.abs(x)===19 || Math.abs(x)===35) {
       eaves(ornaments,x,base+h,z+front*d/2,w,front===1?0:PI);
-      eaves(ornaments,x+side*w/2,base+h,z,d,side*PI/2);
+      // Butt the side course against the back edge of the front course.
+      eaves(ornaments,x+side*w/2,base+h,z-front*.125,d-.25,side*PI/2);
     }
-    const nx = Math.floor(w / 3), nz = Math.floor(d / 3.5);
+    const nx = front ? Math.floor(w / 3) : 0, nz = side ? Math.floor(d / 3.5) : 0;
     for (let i = 0; i < nx; i++) {
       window(x + w * ((i + 0.5) / nx - 0.5), base + h - 2.12, z + front * d / 2, front > 0 ? 0 : PI, (n + i) % 3 === 0 && h + base > 7, n + i);
     }
@@ -409,9 +420,11 @@ export function build(level) {
       const cx = x + 0.23 * w, cz = z + 0.15 * d;
       deco('plasterWhite', cx, base + h + 0.7, cz, 0.8, 1.4, 0.86);
       deco('terracotta', cx, base + h + 1.42, cz, 1, 0.14, 1.06);
+      // The four end houses back directly onto the high corner plinths.
+      if (!front || Math.abs(x) === 36.75) return;
       const face = front * (d / 2 + 0.04);
       box('woodDark', x, base + 1.29, z + face, 1.7, 2.56, 0.13, trim);
-      for (const s of sides) deco('limestone', x + s * 0.93, base + 1.36, z + face, 0.16, 2.72, 0.18);
+      for (const s of sides) deco('limestone', x + s * 0.93, base + 1.37, z + face, 0.16, 2.70, 0.18);
       box('limestone', x, base + 2.7, z + face, 2.22, 0.24, 0.42, detail);
       for (const s of sides) for (const y of [0.65, 1.8]) {
         deco('wood', x + s * 0.39, base + y, z + face + front * 0.08, 0.66, 0.88, 0.06);
@@ -434,8 +447,16 @@ export function build(level) {
     const n = 13;
     for (let i = 0; i < n; i++) {
       const a = PI * (i + 0.5) / n, t = i === 6 ? 0.42 : 0.27;
-      const b = new THREE.BoxGeometry(t, (r + 0.12) * PI / n, 0.7);
-      b.translate(r + t / 2, 0, 0).rotateZ(a).translate(0, spring + floor, 0).rotateY(angle).translate(x, 0, z);
+      // Wedge-shaped stones meet along radial joints. Rectangular blocks
+      // crossed on the inner curve, putting both colours on the same face.
+      const b = new THREE.BoxGeometry(t, 1, 0.7);
+      const p = b.attributes.position;
+      for (let j = 0; j < p.count; j++) {
+        const radius = r + t / 2 + p.getX(j);
+        p.setXY(j, radius, Math.sign(p.getY(j)) * (radius * Math.tan(PI / (2 * n)) - 0.005));
+      }
+      b.computeVertexNormals();
+      b.rotateZ(a).translate(0, spring + floor, 0).rotateY(angle).translate(x, 0, z);
       level.mesh(i % 2 === 0 ? 'limestone' : 'plaster', b, { worldUV: 1 });
     }
     for (const s of sides) {
@@ -460,7 +481,7 @@ export function build(level) {
     const h = wide ? 4.2 : 2.9;
     fronds(ornaments,x,z,h);
     cyl('woodDark', v(x, 0.8, z), v(x, h, z), 0.18, 9, { r2: 0.12 });
-    box('woodDark', x, (0.83 + h) / 2, z, 0.26, h - 0.83, 0.26, { nav: false, map: false });
+    box('woodDark', x, (0.83 + h) / 2, z, 0.26, h - 0.83, 0.26, { render: false, nav: false, map: false });
     palmCrown(level,palm,x,h,z,wide);
     for (let i = 0; i < 6; i++) ball('wood', x + 0.14 * Math.cos(i), h - 0.13, z + 0.14 * Math.sin(i), 0.13, 0.18, 0.12, 0);
     for (let i = 0; i < (wide ? 7 : 3); i++) {
@@ -486,11 +507,11 @@ export function build(level) {
     box('woodDark', x, 0.5, z, w, 1, 1.54, { uv: 1.3 });
     level.blob(x, z, 4.45, 2.56);
     for (const s of sides) for (const f of sides) {
-      plank(level, x + 1.64 * s, 1.48, z + 0.68 * f, 0.11, 2.96, 0.11);
+      plank(level, x + 1.64 * s, 1.97, z + 0.68 * f, 0.11, 1.98, 0.11);
     }
     for (const s of sides) {
       deco('wood', x, 2.87, z + 0.68 * s, 3.74, 0.14, 0.14);
-      deco('wood', x, 0.32 + (s + 1) * 0.27, z, 3.56, 0.13, 1.61);
+      deco('wood', x, 0.32 + (s + 1) * 0.27, z, 3.56, 0.13, 1.65);
     }
     fabric('shade', n, x, 3.02, z, 3.96, 2.56, 0, -PI / 2);
     for (const s of sides) fabric('shade', n, x, 2.87, z + s * 1.28, 3.96, 0.31, s < 0 ? PI : 0);
@@ -511,7 +532,7 @@ export function build(level) {
             z+dz+.013*Math.sin(k*11+fx),j,k);
         }
       }
-      fabric('board', 2, x, 0.62, z + 0.821 * face, 1.72, 0.43, face < 0 ? PI : 0);
+      fabric('board', 2, x, 0.62, z + 0.839 * face, 1.72, 0.43, face < 0 ? PI : 0);
     } else {
       box('wood', x, 1.7, z, w - 0.15, 1.4, 1.26);
       for (let j = -1; j <= 1; j++) {
@@ -521,21 +542,36 @@ export function build(level) {
     }
   }
 
-  box('paving', 0, -0.25, 0, 120, 0.5, 120, { baseGround: true, map: false, uv: 2.8 });
-  deco('limestone', 0, 0.002, 0, 24, 0.004, 16);
-  deco('tiles', 0, 0.006, 0, 23, 0.004, 15);
+  // Lay the court and its borders edge to edge on the same ground plane.
+  // The original uninterrupted slab still provides collision and navigation.
+  box('paving', 0, -0.25, 0, 120, 0.5, 120, { baseGround: true, map: false, render: false });
+  function paving(mat, x, z, w, d) {
+    const g = new THREE.PlaneGeometry(w, d).rotateX(-PI / 2).translate(x, 0, z);
+    level.mesh(mat, g, { worldUV: mat === 'paving' ? 2.8 : 2, cast: false });
+  }
+  function border(mat, w, d, innerW, innerD) {
+    for (const s of sides) {
+      paving(mat, s * (w + innerW) / 4, 0, (w - innerW) / 2, d);
+      paving(mat, 0, s * (d + innerD) / 4, innerW, (d - innerD) / 2);
+    }
+  }
+  border('paving', 120, 120, 24, 16);
+  border('limestone', 24, 16, 23, 15);
+  border('tiles', 23, 15, 22.18, 14.18);
+  border('celadon', 22.18, 14.18, 21.82, 13.82);
+  paving('tiles', 0, 0, 21.82, 13.82);
   for (const s of sides) {
-    deco('celadon', 11 * s, 0.01, 0, 0.18, 0.004, 14);
-    deco('celadon', 0, 0.01, 7 * s, 22.18, 0.004, 0.18);
     // Row houses form a solid boundary, with setback skyline beyond them.
+    skirting(0, 34 * s, 83.76, 6);
+    skirting(45 * s, 0, 6, 63);
     for (let i = 0; i < 8; i++) {
       const x = -36.75 + 10.5 * i, h = 7.2 + (i * 7 + s + 2) % 5;
-      house(x, 34 * s, 10.5, 6, h, i + s + 1, -s, s);
-      deco(main[(i + 3) % 5], x + s, h / 2 + 1, 42 * s, 10.53, h + 6, 8);
+      house(x, 34 * s, 10.5, 6, h, i + s + 1, -s, 0);
+      deco(main[(i + 3) % 5], x + s, h / 2 + 1, 42 * s, 10.5, h + 6, 8);
     }
     for (let i = 0; i < 6; i++) {
       const h = 7 + (i + 3) % 4;
-      house(45 * s, (i - 2.5) * 10.5, 6, 10.5, h, i + 2, -s, -s);
+      house(45 * s, (i - 2.5) * 10.5, 6, 10.5, h, i + 2, 0, -s);
     }
     // Protected spawn courtyards. Three offset gate pairs feed the perimeter alleys.
     for (const f of sides) {
@@ -589,12 +625,14 @@ export function build(level) {
       box(s > 0 ? 'plasterGreen' : 'rose', s * 19 + j * 3.93, 2.4, 12, 3.14, 4.8, 10);
     }
     for (const z of [7.28, 16.72]) arch(19 * s, z, 3.4, false, 'Spice passage', 'plaster');
-    level.rainShelter(box('plaster', 19 * s, 4.84, 12, 10.93, 0.12, 10, above));
+    // The soffit only needs to span the passage between the two archways.
+    level.rainShelter(box('plaster', 19 * s, 4.84, 12, 10.93, 0.12, 10, { ...above, render: false }));
+    deco('plaster', 19 * s, 4.84, 12, 4.76, 0.12, 8.94);
     lantern(19 * s, 3.8, 12, 0.96);
     level.interiorLight(19 * s, 3.08, 12, 0xffcba1, 12, 8);
     // Hand-painted shop fronts at the cross passages.
     for (const f of sides) {
-      for (const j of sides) deco('limestone', s * 19 + j * 3.95, 0.37, 12 + f * 5, 3.1, 0.74, 0.12);
+      for (const j of sides) deco('limestone', s * 19 + j * 3.95, 0.36, 12 + f * 5.03, 3.14, 0.76, 0.12);
       // Keep plaster trim out of the open centre of the portal.
       deco('woodDark', s * 19, 6.19, 12 + f * 5.065, 3.51, 0.945, 0.12);
       fabric('board', 3, s * 19, 6.19, 12 + f * 5.14, 3.32, 0.83, f < 0 ? PI : 0);
@@ -670,18 +708,19 @@ export function build(level) {
 
   // Cistern walk. A stair at either end and a third descending to the tower.
   box('brick', 0, 1.4, -22, 20, 2.8, 5);
+  // A continuous rear parapet cap and tile band wrap over both end faces.
+  deco('celadon', 0, 3.46, -24.28, 20.06, 0.21, 0.47);
+  deco('limestone', 0, 3.69, -24.28, 20.09, 0.09, 0.51);
   for (const s of sides) {
     level.stairs('limestone', s * 17, -22, -s * PI / 2, 5, 2.8, 7, 0, { name: 'Cistern' });
     box('plaster', 6 * s, 3.27, -19.72, 8, 0.94, 0.42);
-    deco('terracotta', 6 * s, 3.74, -19.72, 8, 0.11, 0.49);
+    deco('terracotta', 6 * s, 3.74, -19.72, 8.09, 0.11, 0.49);
     box('plaster', 5 * s, 3.26, -24.28, 10, 0.92, 0.42);
     box('plaster', 2.2 * s, 3.91, -22, 0.7, 2.22, 1.26);
     deco('limestone', 2.2 * s, 5.06, -22, 0.89, 0.19, 1.38);
     // The cistern parapets carry a continuous tile course and a pair of
     // shaded recesses around the central descent.
-    deco('celadon', s * 6, 3.46, -19.72, 8, 0.21, 0.47);
-    deco('celadon', s * 5, 3.46, -24.28, 10, 0.21, 0.47);
-    deco('limestone', s * 5, 3.69, -24.28, 10, 0.09, 0.51);
+    deco('celadon', s * 6, 3.46, -19.72, 8.06, 0.21, 0.47);
     const px = s * 2.2;
     deco('celadon', px, 3.05, -22, 0.79, 0.49, 1.36);
     deco('celadon', px, 4.92, -22, 0.79, 0.15, 1.36);
@@ -694,7 +733,7 @@ export function build(level) {
     for (const j of sides) {
       window(s * 19 + 2.68 * j, 4.3, -17.5, PI, false, 0);
       window(s * 19 + 2.68 * j, 7.38, -17.5, PI, j === s, 3);
-      deco('woodDark', s * 19 + j * 5.19, 3.8, -17.54, 0.18, 7.6, 0.2);
+      deco('woodDark', s * 19 + j * 5.19, 3.79, -17.54, 0.18, 7.62, 0.2);
     }
     plinth('brick', s * 14, -27.66, 2.5, 3.82, 2.71);
     planter(s * 22.4, -26.2, true);
@@ -707,8 +746,9 @@ export function build(level) {
     fabric('board', 1, 0, 6.55, -22 + s * 0.68, 2.86, 0.72, s < 0 ? PI : 0);
   }
   for (const x of [-1.47, 1.47]) window(x, 6.85, -12.2, PI, false, 2);
-  fabric('rug', 0, 0, 4.46, -12.38, 1.75, 3.48, PI);
-  deco('woodDark', 0, 6.21, -12.33, 2.16, 0.15, 0.32);
+  // Keep both ends of the rug rail below the two rear window sills.
+  fabric('rug', 0, 0, 3.8, -12.38, 1.75, 3.48, PI);
+  deco('woodDark', 0, 5.55, -12.33, 2.16, 0.15, 0.32);
   fabric('shade', 1, 0, 7.06, -22, 5.3, 2.69, 0, -PI / 2);
   lantern(0, 5.87, -22, 1.04);
   level.stairs('limestone', 0, -13.86, PI, 3.65, 2.8, 5.64, 0, { name: 'Bell stair' });
@@ -939,7 +979,7 @@ export function build(level) {
     mosaic(lane-0.04*s, 0.61, 12, 9.74, 0.62, yaw);
     for(const z of [8.89,15.11]) {
       window(lane, 2.21, z, yaw, false, 0);
-      deco('terracotta', lane-0.23*s, 1.16, z, 0.28, 0.29, 1.47);
+      deco('terracotta', lane-0.25*s, 1.16, z, 0.28, 0.29, 1.47);
       vine(ornaments,lane-.389*s,1.445,z,yaw,1.38,.62,s*z);
     }
     deco('woodDark', lane-0.07*s, 2.39, 12, 0.15, 0.86, 2.81);
@@ -990,11 +1030,13 @@ export function build(level) {
     // Outside of the row houses. All stock and ornament stay on the wall.
     for (const z of [-12, 12]) {
       const face = s * 24.5;
-      mosaic(face + 0.03 * s, 0.96, z, 9.68, 0.59, s * PI / 2);
+      mosaic(face + 0.055 * s, 0.96, z, 9.68, 0.59, s * PI / 2);
       for (let k = -1; k <= 1; k++) {
         const u = z + k * 2.5;
-        fabric('rug', (k + 2 + s) % 4, face + 0.1 * s, 2.74, u, 1.16, 2.39, s * PI / 2);
-        deco('woodDark', face + 0.1 * s, 3.94, u, 0.15, 0.14, 1.51);
+        // Leave room for the wall-mounted air conditioner over the centre rug.
+        const rail = z < 0 && k === 0 ? 3.62 : 3.94;
+        fabric('rug', (k + 2 + s) % 4, face + 0.1 * s, (rail + 1.54) / 2, u, 1.16, rail - 1.55, s * PI / 2);
+        deco('woodDark', face + 0.1 * s, rail, u, 0.15, 0.14, 1.51);
       }
     }
     mosaic(s * 19, 1.06, -17.55, 10.32, 0.42, PI);
