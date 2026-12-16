@@ -11,6 +11,7 @@ import { build as tideway } from './maps/tideway.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { simplifiedGeometry, triCount } from '../render/Lod.js';
 import { propBatch } from '../render/PropLod.js';
+import { spinAircon } from './Aircon.js';
 import { GroundedSkybox } from 'three/addons/objects/GroundedSkybox.js';
 import { worldBox, worldUV } from './Geo.js';
 import { buildSpawnBays } from './SpawnBays.js';
@@ -150,7 +151,7 @@ export class Level {
     const rot = opt.rot ?? 0;
     const mtx = new THREE.Matrix4().makeRotationY(rot).setPosition(cx, cy, cz);
     g.applyMatrix4(mtx);
-    this._push(m, g, opt.cast !== false);
+    if (opt.render !== false) this._push(m, g, opt.cast !== false);
     if (opt.collide !== false) {
       const q = new THREE.Quaternion().setFromAxisAngle(UP, rot);
       const collider = this.game.physics.addStaticBox(V(cx, cy, cz), V(w / 2, h / 2, d / 2), q, { surface: opt.surface ?? this.mats.surface(m) });
@@ -679,6 +680,7 @@ export class Level {
         this.group.add(bm);
         this.propBatches.push(bm);
         this.mats.applyUnify(part.mat, 'prop');
+        if (k === 'aircon' || k === 'aircon2') spinAircon(part.mat);
       }
     }
   }
@@ -2030,7 +2032,7 @@ export class Level {
       // even if the previous draw was interrupted before onAfterRender.
       if (camera && (camera === g.renderer.camera || camera === g.viewmodel?.scopeCam)) trimSky(camera);
       else sky.geometry.setDrawRange(0, Infinity);
-      const t = (performance.now() - t0) / 1000;
+      const t = this.game.ambience?.time ?? (performance.now() - t0) / 1000;
       Materials.unify.uTime.value = t;
       Materials.unify.uRain.value = Math.min(1, this.game.ambience?.weather?.rainAmount ?? 0);
       if (shafts) shafts.material.uniforms.uTime.value = t;
