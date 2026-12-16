@@ -224,6 +224,26 @@ if (uUnifyMode < 1.5) {
   }
   // roughness band remap
   roughnessFactor = mix(uUni.w, 1.0, roughnessFactor) * (0.93 + n2.g * 0.14) + 0.13 * patina;
+  #ifdef IRON_WEAR
+    // Fittings accumulate exposed edges and pitting in separate patches.
+    // Different wall planes sample different parts of the same sheet. Keep
+    // the pattern stationary in the world and filter away subpixel chips.
+    if (uUnifyMode < 0.5) {
+      vec2 wearUV = tp * 0.73 + n1.rb * 0.28 + n2.rg * 0.07 + vec2(tp.y, -tp.x) * 0.13;
+      vec3 marks = texture2D(uWear, wearUV).rgb;
+      float useBand = 1.0 - smoothstep(0.32, 1.05, abs(P.y - 1.06));
+      float disturbance = smoothstep(0.24, 0.83, n2.g * 0.68 + n1.r * 0.32);
+      float weight = min(1.0, 0.09 + disturbance * 0.76 + max(contact, useBand) * 0.25);
+      float oxide = marks.r * weight;
+      float exposed = marks.g * weight;
+      float residue = marks.b * weight;
+      diffuseColor.rgb *= 1.0 - residue * vec3(0.48,0.62,0.71);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.061,0.029,0.013), oxide);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36,0.34,0.30), exposed);
+      metalnessFactor = mix(metalnessFactor * (1.0 - 0.7 * oxide), 0.88, exposed);
+      roughnessFactor = mix(roughnessFactor + residue*0.25 + oxide*0.21, 0.29, exposed);
+    }
+  #endif
   // 3. wetness
   float wetK = uWet * uUni.y * outside;
   float sx = aN.x > aN.z ? P.z : P.x;
@@ -328,7 +348,8 @@ export class Materials {
     const sets = [...new Set(Object.values(DEFS).map((d) => d.set))];
     const alphaSets = ['Fence006', 'MetalWalkway013', 'Leaking003', 'DecalAtlas'];
     const alpha = {};
-    await Promise.all([
+    const [wear] = await Promise.all([
+      this.assets.texture('textures/wear.webp', false),
       prepareNoise(),
       ...sets.map((s) => this.assets.materialSet(s)),
       ...alphaSets.map(async (s) => {
@@ -340,6 +361,7 @@ export class Materials {
         alpha[s] = { map, normalMap, roughnessMap };
       }),
     ]);
+    this.wear = wear;
     // Non-square scans cover a non-square physical area: keep texels square under world-space UVs.
     for (const name of sets) {
       const set = this.assets.materialsets[name];
@@ -356,7 +378,7 @@ export class Materials {
         normalScale: new THREE.Vector2(d.normal, d.normal),
       });
       m.name = key;
-      this.applyUnify(m, { grime: d.grime, wet: d.wet, puddle: d.puddle ?? 0, rmin: d.rmin, sat: d.sat ?? 0.86, contact: 1, streaks: 1, paint: d.paint, ribs: RIBS[d.set] });
+      this.applyUnify(m, { wear: d.surface === 'metal', grime: d.grime, wet: d.wet, puddle: d.puddle ?? 0, rmin: d.rmin, sat: d.sat ?? 0.86, contact: 1, streaks: 1, paint: d.paint, ribs: RIBS[d.set] });
       this.mats[key] = m;
       this.surfaceOf.set(m, d.surface);
     }
@@ -450,6 +472,7 @@ export class Materials {
     }
     const uUni = { value: new THREE.Vector4(p.grime ?? 0.3, p.wet ?? 0.7, p.puddle ?? 0, p.rmin ?? 0.38) };
     const uUni2 = { value: new THREE.Vector4(p.sat ?? 0.86, p.contact ?? 1, p.streaks ?? 0.5, p.scanMean ?? 0) };
+    const wear = p.wear && this.wear;
     const uPaint = p.paint !== undefined ? { value: new THREE.Color(p.paint) } : null;
     const uRibs = p.ribs && mat.normalMap ? { value: new THREE.Vector3(...p.ribs) } : null;
     const prev = mat.onBeforeCompile;
@@ -457,6 +480,10 @@ export class Materials {
     mat.onBeforeCompile = (sh, r) => {
       prev?.call(mat, sh, r);
       Object.assign(sh.uniforms, Materials.unify, { uUni, uUni2 });
+      if (wear) {
+        sh.uniforms.uWear = { value: wear };
+        sh.fragmentShader = '#define IRON_WEAR\nuniform sampler2D uWear;\n' + sh.fragmentShader;
+      }
       if (uPaint) { sh.uniforms.uPaint = uPaint; sh.fragmentShader = 'uniform vec3 uPaint;\n' + sh.fragmentShader; }
       if (uRibs) {
         sh.uniforms.uRibs = uRibs;
@@ -482,7 +509,7 @@ export class Materials {
             reflectedLight.indirectSpecular += material.specularColor * uIndoorFillC * (0.24 + 0.45 * material.roughness);
           }`);
     };
-    mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|unify' + (uPaint ? 'P' : p.scanMean ? 'T' : '') + (uRibs ? 'R' : '');
+    mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|unify' + (uPaint ? 'P' : p.scanMean ? 'T' : '') + (uRibs ? 'R' : '') + (wear ? 'W' : '');
     mat.needsUpdate = true;
   }
 

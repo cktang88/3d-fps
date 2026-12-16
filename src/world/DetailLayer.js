@@ -29,6 +29,7 @@ export function detailMaterial(level, kind) {
     normalScale: new THREE.Vector2(relief, relief),
   });
   if (scan) level.mats.applyUnify(material, {
+    wear: kind === 'metal' || kind === 'paint',
     grime: 0.39, wet: 0.7, rmin, sat: 0.94, contact: 0.8, streaks: 0.59, scanMean: mean,
   });
   return material;
