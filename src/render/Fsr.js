@@ -1,3 +1,4 @@
+import { cameraGrade } from './CameraGrade.js';
 import * as THREE from 'three';
 import { Pass } from 'postprocessing';
 
@@ -177,20 +178,7 @@ vec3 aces(vec3 color) {
   color = RRTAndODTFit(color);
   return clamp(outM * color, 0.0, 1.0);
 }
-// Same maths as Renderer's GradeEffect (keep in sync).
-vec3 grade(vec3 c0) {
-  vec3 c = max(c0 * exposure, 0.0);
-  c = pow(c, vec3(1.0 / 2.2));
-  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c += shadowTint * (1.0 - smoothstep(0.0, 0.55, l)) + highTint * smoothstep(0.4, 1.0, l);
-  c = c * gain + lift * (1.0 - c);
-  c = pow(max(c, 0.0), 1.0 / gammaV);
-  vec3 s = c * c * (3.0 - 2.0 * c);
-  c = mix(c, s, contrast);
-  float l2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = mix(vec3(l2), c, saturation);
-  return pow(clamp(c, 0.0, 1.0), vec3(2.2));
-}
+${cameraGrade}
 
 #define FSR_RCAS_LIMIT (0.25 - (1.0 / 16.0))
 void main() {

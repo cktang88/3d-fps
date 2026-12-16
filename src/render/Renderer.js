@@ -1,3 +1,4 @@
+import { cameraGrade } from './CameraGrade.js';
 import * as THREE from 'three';
 import {
   EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, SMAAPreset, ToneMappingEffect,
@@ -39,36 +40,26 @@ class SharpenEffect extends Effect {
   }
 }
 
-/** Final colour grade (the "glue"): split toning, lift/gamma/gain, filmic contrast, saturation. Runs after tonemapping.
- * Keep in sync with grade() in render/Fsr.js (output-res viewmodel composite). */
+/** Final display-space grade, shared with the full-resolution composite. */
 class GradeEffect extends Effect {
   constructor() {
     super('GradeEffect', /* glsl */`
       uniform vec3 lift; uniform vec3 gammaV; uniform vec3 gain;
       uniform vec3 shadowTint; uniform vec3 highTint;
       uniform float contrast; uniform float saturation; uniform float exposure;
+      ${cameraGrade}
       void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-        vec3 c = max(inputColor.rgb * exposure, 0.0);
-        c = pow(c, vec3(1.0 / 2.2));                       // grade in display space
-        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c += shadowTint * (1.0 - smoothstep(0.0, 0.55, l)) + highTint * smoothstep(0.4, 1.0, l);
-        c = c * gain + lift * (1.0 - c);
-        c = pow(max(c, 0.0), 1.0 / gammaV);
-        vec3 s = c * c * (3.0 - 2.0 * c);                  // filmic S-curve
-        c = mix(c, s, contrast);
-        float l2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = mix(vec3(l2), c, saturation);
-        outputColor = vec4(pow(clamp(c, 0.0, 1.0), vec3(2.2)), inputColor.a);
+        outputColor = vec4(grade(inputColor.rgb), inputColor.a);
       }`, {
       blendFunction: BlendFunction.NORMAL,
       uniforms: new Map([
-        ['lift', new THREE.Uniform(new THREE.Vector3(0.012, 0.018, 0.026))],
+        ['lift', new THREE.Uniform(new THREE.Vector3(0.014, 0.016, 0.018))],
         ['gammaV', new THREE.Uniform(new THREE.Vector3(1.0, 1.0, 1.0))],
-        ['gain', new THREE.Uniform(new THREE.Vector3(1.03, 1.0, 0.95))],
-        ['shadowTint', new THREE.Uniform(new THREE.Vector3(-0.012, 0.004, 0.016))],
-        ['highTint', new THREE.Uniform(new THREE.Vector3(0.022, 0.008, -0.018))],
-        ['contrast', new THREE.Uniform(0.3)],
-        ['saturation', new THREE.Uniform(0.92)],
+        ['gain', new THREE.Uniform(new THREE.Vector3(1.012, 1.0, 0.978))],
+        ['shadowTint', new THREE.Uniform(new THREE.Vector3(-0.004, 0.001, 0.006))],
+        ['highTint', new THREE.Uniform(new THREE.Vector3(0.009, 0.004, -0.006))],
+        ['contrast', new THREE.Uniform(0.245)],
+        ['saturation', new THREE.Uniform(0.83)],
         ['exposure', new THREE.Uniform(0.9)],
       ]),
     });
@@ -497,7 +488,7 @@ export class Renderer {
     // ---- HDR stage
     this.bloom = new BloomEffect({
       // Tight bloom (level art A/B, job *_level_veil): the wide 0.82 radius laid a milky veil over distant silhouettes.
-      intensity: 0.42, luminanceThreshold: 1.15, luminanceSmoothing: 0.35, mipmapBlur: true, radius: 0.62, levels: 7,
+      intensity: 0.33, luminanceThreshold: 1.25, luminanceSmoothing: 0.35, mipmapBlur: true, radius: 0.62, levels: 7,
     });
     // Sun proxy for god rays (never added to the visible scene; positioned at "infinity" each frame).
     this.sunSource = new THREE.Mesh(
@@ -932,7 +923,7 @@ export class Renderer {
     const adsT = this.camera.fov < 60 ? 1 : 0;
     this.ads += (adsT - this.ads) * Math.min(1, dt * 8);
     this.vignette.darkness = 0.3 + this.ads * 0.12 + lowHealth * 0.35 + this.damagePulse * 0.25;
-    this.grade.uniforms.get('saturation').value = 0.92 - lowHealth * 0.55;
+    this.grade.uniforms.get('saturation').value = 0.83 - lowHealth * 0.49;
     this._updateSun();
     // Refresh world shadows once per frame in the world pass. With autoUpdate every
     // renderer.render(scene) re-rendered them — N8AO's two transparency passes and the PiP scope included.
