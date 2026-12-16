@@ -15,6 +15,12 @@ const doors = level.doors.filter(d => d.w <= 1.7 && d.x >= -14 && d.x <= 10 && d
 assert(doors.length >= 14 && doors.some(d => d.y0 > 0));
 const rest = { moveX: 0, moveY: 0 }, walk = { moveX: 0, moveY: 1 };
 
+function officeDoor(x, z) {
+  const door = doors.find(d => d.y0 === 0 && Math.hypot(d.x - x, d.z - z) < 0.01);
+  assert(door, `Missing office door at ${x}, ${z}`);
+  return door;
+}
+
 function check(d, sign, hz, mode, assignInOrder = false) {
   const dx = d.nx * sign, dz = d.nz * sign, yaw = Math.atan2(-dx, -dz);
   const at = z => new Vector3(d.x + dx * z, d.y0, d.z + dz * z);
@@ -34,9 +40,11 @@ function check(d, sign, hz, mode, assignInOrder = false) {
   const ends = third ? [2.4, -1.2, 1.2] : opposite ? [1.2, -1.2] : queue ? [1.5, 0.45]
     : [mode === 'target' ? 0 : mode === 'retreat' ? -2.4 : 1.2];
   const goals = ends.map(z => nav.closest(at(z)));
-  // The agent needs one update to discover the corner through this door.
-  // Its final destination is a second opening on the same wall.
-  if (mode === 'corner') goals[0] = nav.closest(new Vector3(-2.4, d.y0, 32));
+  // The second door is on the same wall in both cases. The first corner
+  // tells the agent whether it needs to cross the occupied sill.
+  const nextDoor = mode === 'corner' ? officeDoor(-4, 41.15)
+    : mode === 'parallel' ? officeDoor(-2.4, 32) : null;
+  if (nextDoor) goals[0] = nav.closest(new Vector3(nextDoor.x, nextDoor.y0, nextDoor.z));
   const bots = game.bots = goals.map((target, i) => {
     const oncoming = opposite && i === 1;
     const p = nav.closest(at(oncoming ? 1.2 : i ? -2.4 : -1.2));
@@ -50,16 +58,26 @@ function check(d, sign, hz, mode, assignInOrder = false) {
   });
   game.actors = [player, ...bots];
   const arrival = bots.map(() => false), release = 2.5;
-  for (let i = 0; i < hz * (mode === 'corner' ? 9 : blocked ? 6 : 1.5); i++) {
+  for (let i = 0; i < hz * (nextDoor ? 9 : blocked ? 6 : 1.5); i++) {
     const t = game.time = i * dt;
     // Isolate a simultaneous release, then repeat with the player walking out.
     if ((third || mode === 'opposite') && t >= release) player.alive = false;
     else if (blocked) player.update(dt, t >= release && player.position.distanceTo(start) < 2.1 ? walk : rest);
     for (const [j, b] of bots.entries()) {
       if (assignInOrder && i === 0) b.moveTarget = goals[j];
+      if (nextDoor && i === 1) {
+        assert(b.agent.raw.ncorners > 0, label + ' missing first corner');
+        const c = b.agent.nextTargetInPath();
+        const depth = (c.x - d.x) * dx + (c.z - d.z) * dz;
+        const lateral = Math.abs((c.x - d.x) * dz - (c.z - d.z) * dx);
+        if (blocked) assert(depth > 0.1 && lateral < d.w / 2, label + ' path missed the occupied door');
+        else assert(depth < 0 && lateral > d.w / 2, label + ' expected a path along the wall');
+      }
       b.update(dt);
+      if (nextDoor && i === 0) assert.equal(b._moveMode, 'path', label + ' failed to request a route');
+      if ((blocked || nextDoor) && player.alive)
+        assert(b.position.distanceTo(player.position) >= 2 * MOVE.radius - 0.005, label + ' player overlap');
       if (blocked) {
-        if (player.alive) assert(b.position.distanceTo(player.position) >= 2 * MOVE.radius - 0.005, label + ' player overlap');
         if (t < release) {
           assert.equal(b.moveTarget, goals[j], label + ' abandoned route while waiting');
           if (opposite) {
@@ -133,10 +151,10 @@ try {
     check(doors[0], 1, hz, mode);
     count++;
   }
-  const corner = doors.find(d => d.y0 === 0 && d.z === 32 && Math.abs(d.x - 5.7) < 0.01);
   for (const hz of [30, 60, 120]) {
-    check(corner, 1, hz, 'corner');
-    count++;
+    check(officeDoor(-4, 35.25), -1, hz, 'corner');
+    check(officeDoor(5.7, 32), 1, hz, 'parallel');
+    count += 2;
   }
   for (const goal of ['patrol', 'control']) {
     for (const sign of [-1, 1]) {
