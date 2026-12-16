@@ -1,11 +1,14 @@
 // Offline layout comparison, in metres. Run on both revisions with the same
 // probe positions. Uses only surfaces reachable from the main control point.
 // node tools/qa/lane_access.mjs [--floors /tmp/layout] [--json /tmp/lanes.json] [map ...]
+// --write refreshes picker thumbnails. --check verifies them after geometry changes.
 // --floors writes raw portable graymaps. White is reachable ground.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
+import sharp from 'sharp';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { getNavMeshPositionsAndIndices, floodFillPruneNavMesh } from '@recast-navigation/core';
 import { rotationSites } from '../../src/game/Rotation.js';
 import { loadMap } from './depot_fixture.mjs';
@@ -79,10 +82,28 @@ function crossing({floor, size, bound}, x, from, to) {
   return false;
 }
 
+// Keep the picker independent of Three.js and the level loader. The PNG
+// contains just the occupied pixels of the projected walkable surface.
+async function thumbnail(id, {floor, size}, write) {
+  const path = fileURLToPath(new URL('../../public/assets/maps/' + id + '-floor.png', import.meta.url));
+  const raw = {width: size, height: size, channels: 1};
+  const pixels = floor.map(v => v * 255);
+  const image = sharp(pixels, {raw}).trim({ threshold: 1, lineArt: true }).greyscale();
+  if (write) return image.png().toFile(path);
+  const decode = img => img.greyscale().raw().toBuffer({ resolveWithObject: true });
+  const current = await decode(image), saved = await decode(sharp(path));
+  assert(current.info.width === saved.info.width && current.info.height === saved.info.height &&
+    current.data.equals(saved.data), 'Stale layout, run node tools/qa/lane_access.mjs --write ' + id);
+}
+
 const { positionals, values } = parseArgs({
-  options: { floors: { type: 'string' }, json: { type: 'string' } },
+  options: {
+    floors: { type: 'string' }, json: { type: 'string' },
+    write: { type: 'boolean' }, check: { type: 'boolean' },
+  },
   allowPositionals: true,
 });
+assert(!(values.check && values.write), 'Use either --check or --write');
 if (values.floors) await mkdir(values.floors, { recursive: true });
 const result = {};
 for (const id of positionals.length ? positionals : Object.keys(layouts)) {
@@ -91,6 +112,7 @@ for (const id of positionals.length ? positionals : Object.keys(layouts)) {
   const {nav, physics, level} = await loadMap(id);
   try {
     const ground = project(nav, rotationSites(id)[0].center, Math.max(60, level.bounds));
+    if (values.write || values.check) await thumbnail(id, ground, values.write);
     if (values.floors) {
       const header = Buffer.from(`P5\n${ground.size} ${ground.size}\n255\n`);
       const pixels = ground.floor.map(v => v * 255);

@@ -880,6 +880,15 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   cursor: pointer; font: 700 16px/1.2 var(--font); letter-spacing: .12em; text-transform: uppercase;
 }
 .map-picker button:hover { background: #ffffff12; }
+.map-picker .layout-toggle { padding: 7px 12px; font-size: 13px; }
+.map-picker .layout-toggle[aria-pressed=true] { color: var(--gold); border-color: currentColor; }
+.map-picker.show-layouts .location { align-items: center; padding: 5px; background: #1a242c; }
+.map-picker.show-layouts .location::before, .map-picker.show-layouts .location span { display: none; }
+.map-picker.show-layouts .location img {
+  top: 7px; height: calc(100% - 35px); object-fit: contain; mix-blend-mode: screen; opacity: .88;
+}
+.map-picker.show-layouts .location strong { font-size: 16px; color: var(--tint); }
+.map-picker.show-layouts .location:has(:checked)::after { content: '✓'; }
 .map-picker [data-act=start-round] { min-width: min(200px, 45vw); background: var(--gold); color: #091018; }
 .map-picker [data-act=start-round]:hover { background: var(--gold2); }
 @media (max-width: 570px) and (min-height: 421px), (max-width: 449px) {

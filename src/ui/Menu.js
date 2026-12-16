@@ -327,7 +327,10 @@ export class Menu {
     if (!mode || this.paused || this.el.inert) return false;
     const active = this.game.mapId ?? 'depot';
     const picker = h(`<dialog class="map-picker" data-mode="${act}" aria-labelledby="picker-title">
-      <header><h2 id="picker-title">Choose map</h2><span>${mode.label}</span></header>
+      <header>
+        <h2 id="picker-title">Choose map</h2><span>${mode.label}</span>
+        <button type="button" class="layout-toggle" aria-pressed="false" title="Compare walkable space from above">Layouts</button>
+      </header>
       <div class="locations-grid" role="radiogroup" aria-label="Map">${Object.entries(MAPS).map(([id, info]) => `
         <label class="location" style="--tint:${info.color}">
           <input type="radio" name="map" value="${id}" ${active === id ? 'checked' : ''}>
@@ -339,6 +342,16 @@ export class Menu {
         <button data-act="start-round" ${ready ? 'autofocus' : ''}></button>
       </footer>
     </dialog>`);
+    // Reuse the radio cards so changing the view preserves the selection.
+    const toggle = picker.querySelector('.layout-toggle');
+    toggle.addEventListener('click', () => {
+      const showing = picker.classList.toggle('show-layouts');
+      toggle.setAttribute('aria-pressed', String(showing));
+      for (const card of picker.querySelectorAll('.location')) {
+        const id = card.querySelector('input').value;
+        card.querySelector('img').src = './assets/maps/' + id + (showing ? '-floor.png' : '.webp');
+      }
+    });
     const confirm = picker.querySelector('[data-act=start-round]');
     const update = () => {
       const id = picker.querySelector(':checked').value, map = MAPS[id];
