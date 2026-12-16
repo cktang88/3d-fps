@@ -222,9 +222,11 @@ export function dressGenerators(level, mark, sign) {
         d.box(29.286*s,2.04,u+offset,0.086,3.74,0.069,zz<0?0x328297:brass);
       }
       for(let k=0;k<3;k++) {
-        const t = zz + (0.949+0.084*k)*a;
-        d.pipe([[29.398*s,2.646,t],[29.32*s,2.84,t],[29.36*s,2.96,t+0.43*a],
-          [29.39*s,3.13,t+0.81*a],[29.46*s,3.72,t+0.81*a]],0.033,k===0?brass:joint,'metal',6,8);
+        // Fan the leads out below the sign. The innermost lead runs
+        // highest so its bend clears the two neighbouring sockets.
+        const t = zz + (0.949+0.084*k)*a, y = 2.925-0.082*k;
+        d.pipe([[29.398*s,2.646,t],[29.32*s,y-0.065,t],[29.32*s,y,t+0.07*a],
+          [29.34*s,y,t+0.49*a],[29.47*s,y,t+0.71*a]],0.033,k===0?brass:joint,'metal',6,8);
       }
     }
   }
@@ -473,8 +475,8 @@ function repairKit(d, { angle, point, disk, pipe, box, print }) {
   const r=3.186;
   box(0,0.846,r,0.546,0.014,0.342,0x676b67,0,'metal');
   for (const s of sides) {
-    box(s*0.267,0.871,r,0.012,0.044,0.348,zinc,0,'metal');
-    box(0,0.871,r+s*0.17,0.528,0.044,0.012,iron);
+    box(s*0.267,0.873,r,0.012,0.04,0.348,zinc,0,'metal');
+    box(0,0.873,r+s*0.17,0.522,0.04,0.012,iron);
   }
   print('grease',0.091,0.8532,r,0.309,0.27,0,true);
   print('scrape',0.048,0.873,r+0.1762,0.366,0.036);
@@ -513,9 +515,9 @@ function bearingPad(d,{box,bolt,print},servicing) {
   print('scrape',servicing?-1.82:0.85,0.761,2.674,1.455,0.12);
   for (const s of sides) {
     const u=s*1.12;
-    box(u,0.427,2.668,0.167,0.716,0.038,iron);
-    for (const h of [0.152,0.692]) bolt(u,h,2.686,0.034);
-    print('runoff',u,0.519,2.688,0.161,0.355);
+    box(u,0.378,2.668,0.167,0.618,0.038,iron);
+    for (const h of [0.152,0.62]) bolt(u,h,2.686,0.034);
+    print('runoff',u,0.447,2.688,0.161,0.355);
     print('runoff',u+s*0.126,0.427,2.651,0.323,0.543);
   }
   if (servicing) {
@@ -695,7 +697,9 @@ function serviceAisles(d,mark) {
     // Paint only the top of each slat over the solid trench backing.
     for(let i=0;i<20;i++) {
       const u=i*1.48*s;
-      for(let j=0;j<11;j++) strip(u+j*1.48*s/11,-22.11,j?0.023:0.05,0.66,j?0x818583:zinc,0,0.02);
+      // Both halves of the trench share one centre frame.
+      for(let j=(s<0 && i===0 ? 1 : 0);j<11;j++)
+        strip(u+j*1.48*s/11,-22.11,j?0.023:0.05,0.66,j?0x818583:zinc,0,0.02);
     }
     // Paired lift hatches on the two ends of the hot and cold service aisles.
     for(const z of [-18.15,20.78]) {
@@ -756,7 +760,7 @@ function serviceAisles(d,mark) {
     // Pencil retained by a sprung clip, and a dog-eared carbon copy.
     d.rod([x-0.17,4.273,-8.405],[x-0.17,4.451,-8.405],0.008,caution,'paint',6);
     d.rod([x-0.17,4.273,-8.405],[x-0.17,4.251,-8.405],0.008,ivory,'paint',6,0.001);
-    d.box(x-0.17,4.4,-8.407,0.027,0.026,0.029,iron,'metal');
+    d.box(x-0.17,4.4,-8.407,0.027,0.026,0.036,iron,'metal');
     if (x<0) {
       d.box(x,4.278,-8.407,0.248,0.126,0.003,ivory,'paint',0,0,0,0.097);
       mark('note',[x,4.278,-8.409],0.247,0.125,pi,-0.097);

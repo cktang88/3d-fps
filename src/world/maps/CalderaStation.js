@@ -169,7 +169,7 @@ function hall(d,mark) {
   for (const s of sides) {
     // Roof light grid at the opening. Rolled steel flanges catch
     // backlight along both sides of each truss.
-    d.box(4.96*s,12.23,0,0.17,0.54,16.12,zinc,'metal');
+    d.box(4.96*s,12.25,0,0.17,0.58,16.12,zinc,'metal');
     d.box(1.76*s,12.4,0,0.097,0.19,16,iron);
     for(let i=1;i<=4;i++) d.box(0,12.44,s*1.91*i,10,0.143,0.088,iron);
     for(const x of [5.9*s,14*s,26.5*s]) {
@@ -373,10 +373,12 @@ function vestibules(d,mark,sign) {
       }
       for(let i=-2;i<=2;i++) {
         const u = i*0.109;
-        const y = 0.681+end*u*0.451;
-        d.pipe([at(u,0.866,0.112), at(u,y+0.124,0.112), at(u+end*0.086,y,0.112),
-          at(0.647*end,y,0.112),at(1.27*end,y,0.112),at(corner+u*0.331,y,0.112),
-          at(corner+u*0.331,0.814,0.112)],0.022,i===2 ? 0x984830:iron,'paint',5,11);
+        // The lowest wire enters the far socket. Reversing socket order
+        // keeps the parallel leads apart as they bend up into the box.
+        const y = 0.627+end*u*0.47, socket = corner-u*0.47;
+        d.pipe([at(u,0.846,0.112),at(u,y+0.083,0.112),at(u+end*0.078,y,0.112),
+          at(0.647*end,y,0.112),at(1.27*end,y,0.112),at(socket-end*0.078,y,0.112),
+          at(socket,y+0.083,0.112),at(socket,0.846,0.112)],0.022,i===2 ? 0x984830:iron,'paint',5,16);
         box(u,0.808,0.104,0.085,0.09,0.095,zinc);
       }
       for(const offset of [0.524,1.18]) {

@@ -50,6 +50,12 @@ export function build(l) {
   const led = color => new THREE.MeshStandardMaterial({ color: 0x040406, emissive: color, emissiveIntensity: 4 });
   const hot = led(0xff4b0c), ice = led(0x2cceff);
   hot.name = 'hot'; ice.name = 'ice';
+  // A continuous lens with a mitred point avoids overlapping the two
+  // illuminated strokes at the tip of each vestibule arrow.
+  const lens = new THREE.Shape();
+  lens.moveTo(-0.075,0.38).lineTo(0.075,0.38).lineTo(0.435,0)
+    .lineTo(0.075,-0.38).lineTo(-0.075,-0.38).lineTo(0.285,0).closePath();
+  const chevron = new THREE.ExtrudeGeometry(lens,{depth:0.085,bevelEnabled:false}).translate(0,0,-0.0425);
   const dark = 'metalDark', steel = 'steel', wall = 'concreteWall';
   // Broken columnar basalt at the cut edge of the excavation.
   const { basalt, yellow } = plantFinishes(l);
@@ -74,7 +80,8 @@ export function build(l) {
     l.mesh(red,wheel.rotateY(P/2).translate(x+facing*0.24,y,z),detail);
     for(let i=0;i<3;i++) {
       const a = i*P/3;
-      cyl(red,point(0.24),point(0.24,0.25*Math.sin(a),0.25*Math.cos(a)),0.027,6,detail);
+      const spoke = r => point(0.24,r*Math.sin(a),r*Math.cos(a));
+      cyl(red,spoke(0.04),spoke(0.25),0.027,6,detail);
     }
     cyl(gold,point(0.21),point(0.29),0.058,8,detail);
     cyl(steel,point(0.049,0.03),point(0.049,0.51),0.035,8,detail);
@@ -132,17 +139,20 @@ export function build(l) {
     for (const [lo, hi] of [[-26,-21],[-17,-9],[-5,5],[9,17],[21,26]]) {
       const x = 35*s, zc = (lo+hi)/2;
       box(wall,x,3.5,zc,0.75,7,hi-lo);
-      trim(dark,x,0.3,zc,0.84,0.6,hi-lo);
-      trim(s<0 ? teal : red,x,1.58,zc,0.8,0.34,hi-lo);
+      // End both strips inside the jambs so their caps cannot share
+      // the concrete reveals. The end bays run up to the exterior wall.
+      const start = lo === -26 ? lo-0.02 : lo+0.08, end = hi === 26 ? hi+0.02 : hi-0.08;
+      trim(dark,x,0.3,(start+end)/2,0.84,0.6,end-start);
+      trim(s<0 ? teal : red,x,1.58,(start+end)/2,0.8,0.34,end-start);
       sign(s<0?6:7,x+0.42*s,3.05,zc,s*P/2);
     }
     for (const zz of [-19,-7,7,19]) {
       // Recessed threshold and lit reveals so routes can be read at spawn.
       trim('metalPainted',35*s,0.007,zz,1.48,0.012,3.98);
       for(const i of SIDES) {
-        trim(dark,35*s,2.36,zz+i*2,0.97,4.72,0.21);
+        trim(dark,35*s,2.49,zz+i*2,0.97,3.98,0.21);
         trim(s<0?ice:hot,35.5*s,2.1,zz+i*2,0.045,3.17,0.057);
-        trim(gold,35*s,0.24,zz+i*2,1,0.48,0.24);
+        trim(gold,35*s,0.232,zz+i*2,1,0.464,0.24);
         trim(steel,35*s,0.49,zz+i*2,1,0.052,0.24);
         trim('paint',34.87*s,0.024,zz+i*1.38,4.1,0.016,0.074);
       }
@@ -189,18 +199,16 @@ export function build(l) {
         }
       }
       trim(dark,s*29.51,4.59,zz,0.27,0.75,7.63);
-      trim(line,s*29.355,4.59,zz,0.054,0.18,7.63);
+      trim(line,s*29.355,4.59,zz,0.054,0.18,7.54);
       trim(lamp,s*29.32,4.34,zz,0.08,0.075,2.66);
       l.blob(s*29.36,zz,2.51,8.28);
 
       for (const a of SIDES) trim(gold,30*s,2.9,zz+a*4,0.95,5.8,0.23);
       sign(zz < -13 ? 0 : zz > 13 ? 2 : 1,35.51*s,4.87,zz,s*P/2);
       trim(dark,35*s,4.87,zz,0.98,1.01,4.17);
-      for (const j of SIDES) for (const k of SIDES) {
-        // Twin sets of chevrons mark the two turns at the end of the vestibule.
-        for (let i=0; i<2; i++) beam(s<0 ? ice : hot,
-          v(30.52*s,1.77+0.38*k,zz+(0.47+i*0.5)*j),
-          v(30.52*s,1.77,zz+(0.83+i*0.5)*j),0.085,0.11,detail);
+      for (const j of SIDES) for (let i=0; i<2; i++) {
+        const g = chevron.clone().rotateY(-j*P/2).translate(30.52*s,1.77,zz+(0.47+i*0.5)*j);
+        l.mesh(s<0 ? ice : hot,g,detail);
       }
       l.fluoroLamp(37.6*s,zz,0,6.8);
       l.interiorLight(37.6*s,5.6,zz,0xd8efff,43,11);
@@ -273,16 +281,18 @@ export function build(l) {
         trim(s>0?red:teal,x+1.43*k,1.76,z-0.23*s,0.15,2.21,0.118);
         trim(light,x+1.43*k,1.76,z-0.3*s,0.061,1.31,0.041);
         sign(9,x+0.66*k,1.76,z-0.22*s,s>0?P:0,1.17,1.81,(s>0?2:0)+Number(k>0));
-        const u = x+2.1*k;
+        // Run the pipes beside the truss columns at x = ±14.
+        const u = x+2.54*k;
         cyl(steel,v(u,0,z),v(u,6.06,z),0.108,10,detail);
         for(const y of [0.22,2.81,4.68]) trim(dark,u,y,z,0.34,0.16,0.32);
         trim('paint',x+2.24*k,0.012,11.51*s,0.12,0.012,3.01);
       }
       for(let i=0;i<8;i++) trim(gold,x-1.83+i*0.52,0.013,12.33*s,0.17,0.012,1.16,0.51);
-      trim(dark,x,5.99,z,4.64,0.48,0.44);
+      trim(dark,x,5.99,z,5.46,0.48,0.44);
     }
     l.stairs('metalDark',20*s,-10,-s*P/2,3.4,3.6,8);
-    sign(3,s*17.8,3.4,-13.56,0,2.68);
+    // Above the switchboard, between its two service pipes.
+    sign(3,s*16,4.43,-13.56,0,2.68);
     for (const z of [-8.3,-11.7]) {
       // The rails sit right at the edge of the walkable slab. Detour
       // already erodes that edge. Preserve the air between the two bars.
@@ -292,7 +302,7 @@ export function build(l) {
         l.game.physics.addStaticBox(v(16*s,1.8+y,z),v(Math.hypot(4,1.8),0.0375,0.0375),tilt,{surface:'metal'});
       }
       for (let i=0;i<=8;i+=2) trim(yellow,s*(20-i),i*0.45+0.51,z,0.105,1.08,0.105);
-      trim(gold,s*6,3.54,z,12,0.19,0.2);
+      trim(gold,s*6.025,3.54,z,12.05,0.19,0.2);
       for (const y of [4.06,4.62]) {
         box(gold,s*6,y,z,12,0.065,0.07,{ ...high, render:false });
         // Wrap the grip around the same collision line. The top of the
@@ -338,7 +348,7 @@ export function build(l) {
     for(const side of SIDES){
       trim(dark,x,2.91,z+side*2.5,3.2,0.93,0.13);
       sign(s<0?4:5,x,2.91,z+side*2.57,side>0?0:P,3.1);
-      sign(8,x,0.48,z+side*2.651,side>0?0:P,3.57,0.178);
+      sign(8,x,0.48,z+side*2.659,side>0?0:P,3.57,0.178);
       trim(dark,x+side*2.51,2.02,z,0.18,1.8,1.4);
       sign(9,x+side*2.61,2.04,z,side*P/2,1.21,1.34);
     }
@@ -346,16 +356,17 @@ export function build(l) {
     l.interiorLight(x,5.41,z-s*4.48,0xc9e8ff,26,12);
     for(const y of [7.8,8.66]){
       cyl('rustPipe',v(x,y,z),v(x,y,s*14),0.35,16);
-      for(let i=4;i<14;i+=2) cyl(steel,v(x,y,s*i),v(x,y,s*(i+0.18)),0.45,16);
+      for(let i=4;i<14;i+=2) cyl(steel,v(x,y,s*i),v(x,y,s*(i+0.18)),0.41,16);
     }
     // Orange gantries frame the opening to the sky.
     for(const k of [5.9,14,26.5]){
       const xx=k*s;
       trim(steel,xx,11.4,0,0.48,0.25,28);
       trim(gold,xx,10.06,0,0.44,0.28,28);
-      for(let j=-14;j<14;j+=2) beam(gold,v(xx,j%4?11.38:10.1,j),v(xx,j%4?10.1:11.38,j+2),0.16,0.16);
+      // Brace ends sit inside the chords, shy of the next diagonal.
+      for(let j=-14;j<14;j+=2) beam(gold,v(xx,j%4?11.35:10.13,j+0.065),v(xx,j%4?10.13:11.35,j+1.935),0.16,0.16);
       for(const a of SIDES) {
-        trim(steel,xx,5,a*13.51,0.48,10,0.25);
+        trim(steel,xx,5,a*13.5,0.48,10,0.23);
         beam(steel,v(xx,7.75,13.51*a),v(xx,10.06,10.6*a),0.29,0.31);
         trim('lightCool',xx,9.87,6*a,0.21,0.1,4);
       }
@@ -370,14 +381,14 @@ export function build(l) {
       trim(red,X*s,2.03,z,1.65,1.07,7.29);
       trim(dark,X*s,0.3,z,1.75,0.6,7.32);
       for (const a of SIDES) {
-        sign(8,X*s+a*0.835,1.69,z,a*P/2,5,0.19);
+        sign(8,X*s+a*0.835,1.69,z-0.07,a*P/2,3.87,0.19);
         if (X>10) sign(12,X*s+a*0.77,3.42,z,a*P/2,2.8);
         else {
           // Two extraction fans at the turn. Ducts feed their drums into
           // the overhead red steam lines, with guard cages over the rotors.
           const point = (depth, dy=0, dz=0) => v(X*s+a*depth, 3.14+dy, z+dz);
           cyl(dark,point(0.75),point(0.94),1.14,32);
-          cyl(steel,point(0.72,1.08),point(0.72,2.36),0.34,14);
+          cyl(steel,point(0.72,1.08),point(0.72,2.39),0.34,14);
           extractors.push(new THREE.Matrix4().makeRotationY(a*P/2).setPosition(point(1.03)));
           cyl(red,point(0.93),point(1.12),0.27,14);
           for(const radius of [0.57,0.96,1.09]) {
@@ -448,7 +459,7 @@ export function build(l) {
       box('corrugated',x,2.25,z,2.82,2.86,3.3);
       for(const a of SIDES){
         trim(teal,x,2.29,z+a*1.63,2.9,2.96,0.24);
-        trim(dark,x+a*1.4,2.28,z,0.2,2.96,0.19);
+        trim(dark,x+a*1.4,2.29,z,0.2,2.92,0.19);
         trim(ice,x+a*1.46,2.97,z,0.16,0.05,2.94);
         sign(8,x+a*1.54,0.5,z,a*P/2,3.33,0.22);
       }
@@ -462,7 +473,7 @@ export function build(l) {
       prop('aircon',x,z,0,{mount:true,y:3.92});
       l.blob(x,z,5.5,6.15);
     }
-    for (const z of [-16.1,-24]) trim(teal,s*14.9,0.022,z,29.8,0.014,0.135);
+    for (const z of [-16.1,-24]) trim(teal,s*14.58,0.022,z,29.16,0.014,0.135);
     cyl(teal,v(0,4.95,-25.48),v(s*30,4.95,-25.48),0.39,20);
     for(let i=1;i<30;i+=3) cyl(steel,v(i*s,4.95,-25.48),v((i+0.13)*s,4.95,-25.48),0.51,12);
     for (const i of [5,13,21,28]) {
@@ -473,13 +484,18 @@ export function build(l) {
       trim(ice,x,4.14,-25.24,0.14,0.04,0.72);
       trim(teal,x,1,-25.7,0.54,0.29,0.15);
       sign(8,x,0.75,-25.642,0,0.49,0.089);
-      sign(10,x,6.01,-25.652,0,2.3);
+      // The upper bracket is partly buried in the rock and pipe rack.
+      // Mount the plate on the exposed upright below the cable run.
+      sign(10,x,2.29,-25.652,0,2.16);
       l.blob(x,-25.88,3.7,3);
     }
-    for(const j of [-0.09,0.09]) {
-      l.wire(v(5*s+j,3.87,-25.77),v(13*s+j,3.87,-25.77),0.84+j);
-      l.wire(v(13*s+j,3.87,-25.77),v(21*s+j,3.87,-25.77),0.66+j);
-      l.wire(v(21*s+j,3.87,-25.77),v(28*s+j,3.87,-25.77),0.93+j);
+    for(const j of SIDES) {
+      // Separate the two cable runs in depth and terminate each span
+      // on its own side of the bracket, in front of the feed boxes.
+      const socket = x => v(x*s,3.87,-25.692+j*0.022);
+      l.wire(socket(5.1),socket(12.9),0.84+j*0.09);
+      l.wire(socket(13.1),socket(20.9),0.66+j*0.09);
+      l.wire(socket(21.1),socket(27.9),0.93+j*0.09);
     }
     prop('barrier',s*12,-20.4,P/2);
     prop('barrel2',s*12.85,-19.7,0);
@@ -514,9 +530,9 @@ export function build(l) {
       for (const y of [6.43, 7.54]) trim(steel, x, y, -20, 0.17, 0.16, 11.4);
       for (let k = 0; k < 9; k++) {
         const z = -25.6 + k * 1.24;
-        beam(teal, v(x, k % 2 ? 7.5 : 6.44, z), v(x, k % 2 ? 6.44 : 7.5, z + 1.24), 0.13, 0.13, detail);
+        beam(teal, v(x, k % 2 ? 7.54 : 6.43, z+0.06), v(x, k % 2 ? 6.43 : 7.54, z + 1.18), 0.13, 0.13, detail);
       }
-      cyl(steel, v(rack + a * 0.48, 7, -26), v(rack + a * 0.48, 7, -14.4), 0.39, 12, detail);
+      cyl(steel, v(rack + a * 0.48, 7, -25.76), v(rack + a * 0.48, 7, -14.64), 0.39, 12, {...detail,open:true});
       trim(ice, x, 6.32, -20, 0.078, 0.065, 1.78);
       sign(10, x + a * 0.11, 6.99, -20, a * P / 2, 3.18);
     }
@@ -545,7 +561,7 @@ export function build(l) {
         }
         for (const j of SIDES) {
           const u = x + 1.48 * j;
-          trim(steel, u, 2.2, z + 1.21 * a, 0.095, 2.68, 0.14);
+          trim(steel, u, 2.2, z + 1.21 * a, 0.07, 2.68, 0.14);
           trim(teal, u, 2.24, z + 0.87 * a, 0.1, 0.2, 0.49);
           for (const h of [1.17, 2.78]) cyl(gold, v(u, h, z + 1.21 * a), v(u + j * 0.093, h, z + 1.21 * a), 0.055, 8, detail);
         }
@@ -590,14 +606,15 @@ export function build(l) {
     for (const z of [-19,-7,7,19]) {
       box('concreteDirty',39.75*s,2.6,z,4.5,5.2,0.82);
       trim(dark,39.75*s,0.33,z,4.61,0.67,0.93);
-      trim(steel,37.47*s,2.62,z,0.17,5.24,0.93);
+      trim(steel,37.47*s,2.62,z,0.17,5.24,0.96);
       trim(s<0?teal:red,39.75*s,1.43,z,4.52,0.27,0.86);
       trim(s<0?ice:hot,37.35*s,2.4,z,0.08,2.1,0.06);
       for (const i of SIDES) {
-        sign(8,38.34*s,0.49,z+i*0.47,i>0?0:P,1.59,0.15);
+        const hasReturn = s>0 && z===7*i;
+        sign(8,(hasReturn?38.48:38.86)*s,0.38,z+i*0.474,i>0?0:P,hasReturn?0.83:1.59,0.15);
         l.decalA('leak1',v(38.43*s,2.44,z+i*0.41),v(0,0,i),1.07,4.72);
         l.decalA('sign1',v(38.4*s,2.17,z+i*0.41),v(0,0,i),0.69,0.69);
-        trim(steel,37.91*s,2.6,z+i*0.43,0.15,5.2,0.11);
+        trim(steel,37.91*s,2.62,z+i*0.43,0.15,5.24,0.11);
       }
     }
     for (const z of [-13,0,13]) {
@@ -616,7 +633,10 @@ export function build(l) {
     for(const [x,z] of [[37,7],[37,-7],[37,-19],[37,19],[32,0],[25,13],[23,-21],[23,20],[18,0],[11,6],[21,20],[4,19],[9,-12.8],[1,6],[7,-6]]) l.patrolPoints.push(v(s*x,0,z));
   }
   trim(dark,0,0.22,25.96,60,0.44,0.11);
-  box('concreteDirty',0,5.75,20,60,0.5,12,high);
+  // Keep the full overhead collider. The visible roof starts at the
+  // inside face of the wall, leaving a single surface above the returns.
+  box('concreteDirty',0,5.75,20,60,0.5,12,{...high,render:false});
+  box('concreteDirty',0,5.75,20.2,60,0.5,11.6,{...high,collide:false});
   for (let i=-11;i<=11;i++) {
     const x=i*4.3, h=14+12*Math.sin(i*0.47+1)**2;
     formation(x,-31,h,4.3,3.2,0.72*Math.sin(i));
