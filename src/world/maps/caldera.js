@@ -1,5 +1,6 @@
 // Caldera • twin flash-steam generators cut into a basalt mountainside.
 import * as THREE from 'three';
+import { dressGenerators } from './CalderaDetail.js';
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const detail = { map: false, nav: false, collide: false, cast: false };
@@ -33,21 +34,64 @@ function labels(l) {
     ctx.moveTo(x, 64); ctx.lineTo(x + 26, 0); ctx.lineTo(x + 60, 0); ctx.lineTo(x + 34, 64);
     ctx.fill();
   }
-  for (let i = 0; i < 12; i++) {
-    const y = 84 + i * 34;
-    for (let j = 0; j < 14; j++) {
-      ctx.fillStyle = j < 2 ? ['#5cc5e3','#e97d43','#ece292'][(i + j) % 3] : '#475461';
-      ctx.fillRect(536 + 33 * j, y, 22, 12);
+  // Four cabinet inserts share one texture. A panel pair always has
+  // distinct inserts, including the two sides of the gallery staircase.
+  for (const [id, title] of ['SYNCHRO', 'FEED WATER', 'LUBE OIL', 'EXCITER'].entries()) {
+    ctx.save();
+    ctx.translate(512 + (id % 2) * 256, 76 + Math.floor(id / 2) * 336);
+    ctx.fillStyle = ['#353e47','#254855','#624a37','#434645'][id];
+    ctx.fillRect(4,4,248,328);
+    ctx.fillStyle = '#c8c8b3'; ctx.font = 'bold 17px monospace';
+    ctx.fillText(title + '   /   0' + (id+1),128,32);
+    if (id % 2) {
+      // Distribution diagram with indicators on each relay.
+      ctx.fillStyle = '#102528'; ctx.fillRect(17,48,222,134);
+      for (let i=0;i<4;i++) {
+        const x=47+i*54;
+        ctx.fillStyle = '#86c29c';
+        ctx.fillRect(x,89,2,54);
+        if(i<3) ctx.fillRect(x,89,54,2);
+        ctx.fillRect(x-8,136,18,12);
+        ctx.fillStyle = i===id?'#f9c46b':'#72ecbb'; ctx.fillRect(x-6,101,14,15);
+      }
+      ctx.fillStyle='#8ad1ac'; ctx.fillRect(127,65,2,25); ctx.fillRect(116,59,24,9);
+    } else {
+      for (const x of [72,184]) {
+        ctx.fillStyle='#151d25'; ctx.fillRect(x-52,54,104,109);
+        ctx.fillStyle='#dcdaca'; ctx.fillRect(x-44,62,88,78);
+        for(let j=0;j<9;j++) {
+          ctx.fillStyle=j>6?'#b33416':'#27313b';
+          ctx.fillRect(x+j*9-37,75+Math.abs(j-4)*2,3,9);
+        }
+        ctx.strokeStyle='#331914'; ctx.lineWidth=3;
+        ctx.beginPath(); ctx.moveTo(x,136); ctx.lineTo(x+(x<100?13:-18),82); ctx.stroke();
+      }
     }
+    for (let j=0;j<3;j++) for (let i=0;i<6;i++) {
+      const x=20+i*37,y=193+j*42;
+      ctx.fillStyle='#10181e'; ctx.fillRect(x,y,31,38);
+      ctx.fillStyle='#929c91'; ctx.fillRect(x+4,y+4,23,7);
+      const on=(id+i+j*3)%5;
+      ctx.fillStyle=on===1?'#ecb141':on===2?'#64dfba':'#475461';
+      ctx.fillRect(x+8,y+15,16,17);
+      ctx.fillStyle='#182129';ctx.fillRect(x+7,y+(on?25:18),18,4);
+    }
+    ctx.restore();
+  }
+  for (const [i,name] of ['CHILLER  /  04','SWITCHGEAR  /  02','CONDENSATE  /  07'].entries()) {
+    ctx.fillStyle='#46535a';ctx.fillRect(514,750+90*i,508,84);
+    ctx.fillStyle='#ecdfbf';ctx.font='bold 38px monospace';
+    ctx.fillText(name,768,806+90*i,464);
   }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   const mat = new THREE.MeshBasicMaterial({ map }); mat.name = 'calderaPanels';
-  return (id, x, y, z, ry = 0, w = 3.2, h = w / 4) => {
+  return (id, x, y, z, ry = 0, w = 3.2, h = w / 4, insert = (z > 0 ? 2 : 0) + Number(x > 0)) => {
     const g = new THREE.PlaneGeometry(w, h);
     const uv = g.attributes.uv;
-    const [u0, v0, dv] = id === 9 ? [512, 72, 420] : id === 8 ? [512, 0, 64] : [0, id * 128, 128];
-    for (let j = 0; j < 4; j++) uv.setXY(j, (u0 + 2 + 508 * uv.getX(j)) / 1024,
+    const [u0, v0, dv] = id >= 10 ? [512,750+90*(id-10),84] :
+      id === 9 ? [512+(insert%2)*256,76+Math.floor(insert/2)*336,336] : id === 8 ? [512, 0, 64] : [0, id * 128, 128];
+    for (let j = 0; j < 4; j++) uv.setXY(j, (u0 + 2 + (id === 9 ? 252 : 508) * uv.getX(j)) / 1024,
       1 - (v0 + 2 + (dv - 4) * (1 - uv.getY(j))) / 1024);
     l.mesh(mat, g.rotateY(ry).translate(x, y, z), detail);
   };
@@ -167,13 +211,42 @@ export function build(l) {
       for(const offset of [-2.51,2.51]) {
         trim(steel,30.45*s,1.76,zz+offset,0.18,3.35,1.24);
         trim(dark,30.55*s,1.76,zz+offset,0.09,3.18,1.09);
-        sign(9,30.61*s,2.21,zz+offset,s*P/2,0.93,1.13);
+        sign(9,30.61*s,2.21,zz+offset,s*P/2,0.93,1.13,(zz>0?2:0)+Number(offset>0));
         for(let k=0;k<5;k++) trim(steel,30.61*s,0.46+k*0.1,zz+offset,0.09,0.058,0.84);
       }
       sign(8,30.47*s,0.61,zz,s*P/2,3.41,0.26);
       l.interiorLight(s*32,3.04,zz,0xffdbad,23,8);
       box(wall,s*30,6,zz,0.8,12,8.8);
       trim('corrugated',30*s,2.8,zz,0.9,5.6,7.7);
+      // The inbound face is a relay room. A pair of conduits, isolation
+      // wheels and handles tie the wayfinding to the plant infrastructure.
+      const inward = -s * P / 2;
+      const line = zz < -13 ? teal : zz > 13 ? red : gold;
+      const lamp = zz < 0 ? ice : hot;
+      trim(dark, s*29.51, 2.15, zz, 0.12, 3.94, 4.12);
+      trim(line, s*29.43, 3.99, zz, 0.09, 0.19, 4.16);
+      sign(zz < -13 ? 10 : zz > 13 ? 12 : 11,s*29.425,3.42,zz,inward,3.35);
+      sign(8,s*29.422,0.47,zz,inward,3.84,0.18);
+      for (const a of SIDES) {
+        const u = zz + 2.64*a;
+        trim(steel,s*29.48,2.18,u,0.19,4.33,0.89);
+        trim(dark,s*29.355,2.18,u,0.09,4,0.73);
+        trim(lamp,s*29.29,3.19,u,0.055,1.7,0.089);
+        valve(29.32*s,1.31,u,-s);
+        trim(line,s*29.393,1.73,zz+a*1.05,0.102,1.89,1.68);
+        if (a===s) sign(9,s*29.32,1.74,zz+a*1.05,inward,1.42,1.51);
+        else for(let i=0;i<12;i++) trim(steel,s*29.295,1.07+i*0.12,zz+a*1.05,0.13,0.067,1.51);
+        for(let i=0;i<2;i++) {
+          const zc = zz+a*(3.27+i*0.29);
+          cyl(i===0?steel:line,v(s*29.46,0,zc),v(s*29.46,4.77,zc),0.105,10,detail);
+          for (const h of [0.51,2.1,3.99]) trim(dark,s*29.43,h,zc,0.35,0.098,0.29);
+        }
+      }
+      trim(dark,s*29.51,4.59,zz,0.27,0.75,7.63);
+      trim(line,s*29.355,4.59,zz,0.054,0.18,7.63);
+      trim(lamp,s*29.32,4.34,zz,0.08,0.075,2.66);
+      l.blob(s*29.36,zz,2.51,8.28);
+
       for (const a of SIDES) trim(gold,30*s,2.9,zz+a*4,0.95,5.8,0.23);
       sign(zz < -13 ? 0 : zz > 13 ? 2 : 1,35.51*s,4.87,zz,s*P/2);
       trim(dark,35*s,4.87,zz,0.98,1.01,4.17);
@@ -212,7 +285,7 @@ export function build(l) {
     trim(dark,24*s,3.78,0,2.84,0.2,5.45);
     trim(teal,24*s,1.34,0,2.84,0.34,5.4);
     for (const side of SIDES) {
-      sign(1,24*s+side*1.36,2.5,0,side*P/2);
+      sign(11,24*s+side*1.36,2.5,0,side*P/2);
       sign(8,24*s+side*1.36,0.53,0,side*P/2,3.8,0.22);
     }
     prop('generator',20*s,5.55,0.18*s);
@@ -231,6 +304,37 @@ export function build(l) {
   // North gallery is a loop over the cold-run connections.
   box('metalPainted',0,3.39,-10,24,0.42,3.4);
   for (const s of SIDES) {
+    // Cable access under the landing, with a warning band following the pitch.
+    trim(steel,s*11.97,1.52,-10,0.16,2.87,3.27);
+    trim(teal,s*11.87,2.39,-10,0.07,0.87,3.22);
+    sign(3,s*11.821,2.38,-10,-s*P/2,2.76);
+    sign(8,s*11.87,0.31,-10,-s*P/2,3.17,0.19);
+    for(const a of SIDES) {
+      trim(dark,s*11.87,1.25,-10+a*0.78,0.088,1.28,1.43);
+      sign(9,s*11.81,1.25,-10+a*0.78,-s*P/2,1.25,1.14,a>0?2:1);
+      const z=-10+1.78*a;
+      beam(gold,v(s*12,3.28,z),v(s*19.24,0.05,z),0.103,0.115,detail);
+      trim(steel,s*13.33,0.98,z,2.48,1.89,0.15);
+      for (let j=0;j<9;j++) trim(dark,s*13.33,0.39+j*0.14,z,1.98,0.071,0.22);
+      trim(ice,s*13.33,1.76,z,1.68,0.032,0.18);
+    }
+    for(const a of SIDES) {
+      const x=16*a, z=13.52*s, light=s>0?hot:ice;
+      trim(steel,x,2.05,z,3.54,3.55,0.23);
+      trim(dark,x,2.14,z-0.14*s,3.29,3.19,0.092);
+      sign(s>0?12:10,x,3.21,z-0.22*s,s>0?P:0,2.64);
+      for (const k of SIDES) {
+        trim(s>0?red:teal,x+1.43*k,1.76,z-0.23*s,0.15,2.21,0.118);
+        trim(light,x+1.43*k,1.76,z-0.3*s,0.061,1.31,0.041);
+        sign(9,x+0.66*k,1.76,z-0.22*s,s>0?P:0,1.17,1.81,(s>0?2:0)+Number(k>0));
+        const u = x+2.1*k;
+        cyl(steel,v(u,0,z),v(u,6.06,z),0.108,10,detail);
+        for(const y of [0.22,2.81,4.68]) trim(dark,u,y,z,0.34,0.16,0.32);
+        trim('paint',x+2.24*k,0.012,11.51*s,0.12,0.012,3.01);
+      }
+      for(let i=0;i<8;i++) trim(gold,x-1.83+i*0.52,0.013,12.33*s,0.17,0.012,1.16,0.51);
+      trim(dark,x,5.99,z,4.64,0.48,0.44);
+    }
     l.stairs('metalDark',20*s,-10,-s*P/2,3.4,3.6,8);
     sign(3,s*17.8,3.4,-13.56,0,2.68);
     for (const z of [-8.3,-11.7]) {
@@ -314,7 +418,7 @@ export function build(l) {
       trim(dark,X*s,0.3,z,1.75,0.6,7.32);
       for (const a of SIDES) {
         sign(8,X*s+a*0.835,1.69,z,a*P/2,5,0.19);
-        if (X>10) sign(2,X*s+a*0.77,3.42,z,a*P/2,2.8);
+        if (X>10) sign(12,X*s+a*0.77,3.42,z,a*P/2,2.8);
         else {
           // Two extraction fans at the turn. Ducts feed their drums into
           // the overhead red steam lines, with guard cages over the rotors.
@@ -364,6 +468,13 @@ export function build(l) {
       trim(dark,x*s,1.7,25.8,0.32,3.4,0.34);
       trim(red,x*s,0.015,20,0.15,0.02,11.4);
     }
+    // Gland plates terminate overhead and floor mains against the outer wall.
+    for(const z of [17,23]) {
+      trim(dark,29.77*s,4.53,z,0.51,1.13,1.78);
+      trim(red,29.79*s,4.88,z,0.41,0.14,1.92);
+      trim(steel,29.8*s,4.93,z,0.28,1.16,0.35);
+    }
+    trim(dark,29.78*s,1.34,25.76,0.82,2.69,0.47);
     for(const z of [16.6,17.38,22.6,23.4]) {
       const mat=z<20?red:steel;
       cyl(mat,v(0,4.51,z),v(s*30,4.51,z),0.31,14);
@@ -395,7 +506,7 @@ export function build(l) {
       for(const side of SIDES) {
         sign(9,x,2.09,z+1.76*side,side>0?0:P,0.84,1.09);
         trim(steel,x,2.09,z+1.747*side,0.96,1.24,0.02);
-        sign(0,x,3.18,z+1.76*side,side>0?0:P,2.2);
+        sign(10,x,3.18,z+1.76*side,side>0?0:P,2.2);
         valve(x+1.51*side,1.66,z,side);
       }
       prop('aircon',x,z,0,{mount:true,y:3.92});
@@ -412,7 +523,7 @@ export function build(l) {
       trim(ice,x,4.14,-25.24,0.14,0.04,0.72);
       trim(teal,x,1,-25.7,0.54,0.29,0.15);
       sign(8,x,0.75,-25.642,0,0.49,0.089);
-      sign(0,x,6.01,-25.652,0,2.3);
+      sign(10,x,6.01,-25.652,0,2.3);
       l.blob(x,-25.88,3.7,3);
     }
     for(const j of [-0.09,0.09]) {
@@ -432,6 +543,83 @@ export function build(l) {
       formation(x-1.15,-28.83,y*1.09,1.24,2.49,Math.sin(x)*0.87);
       trim(steel,x,4.38,-25.48,0.4,0.34,0.91);
       l.decalA('leak'+k%4,v(x,3,-25.95),v(0,0,1),3.2,5.84);
+    }
+    // Elevated return line over the ravine. The caged run carries insulated
+    // silver pipes between the wall brackets and the main plant.
+    const rack = s * 13;
+    for (const z of [-25.76, -14.64]) {
+      trim(dark, rack, 6.78, z, 3.38, 1.54, 0.48);
+      trim(teal, rack, 6.36, z, 3.49, 0.19, 0.5);
+    }
+    for (const a of SIDES) {
+      const x = rack + a * 1.29;
+      for (const y of [6.43, 7.54]) trim(steel, x, y, -20, 0.17, 0.16, 11.4);
+      for (let k = 0; k < 9; k++) {
+        const z = -25.6 + k * 1.24;
+        beam(teal, v(x, k % 2 ? 7.5 : 6.44, z), v(x, k % 2 ? 6.44 : 7.5, z + 1.24), 0.13, 0.13, detail);
+      }
+      cyl(steel, v(rack + a * 0.48, 7, -26), v(rack + a * 0.48, 7, -14.4), 0.39, 12, detail);
+      trim(ice, x, 6.32, -20, 0.078, 0.065, 1.78);
+      sign(10, x + a * 0.11, 6.99, -20, a * P / 2, 3.18);
+    }
+    // Recessed pump housings with louvers, cable inlet and a sealed
+    // power cabinet below the main. Avoid adding protruding collision.
+    for (const xx of [9, 17, 24]) {
+      const x = s * xx;
+      trim(dark, x, 1.65, -25.91, 3.76, 2.97, 0.15);
+      trim(teal, x, 2.94, -25.81, 3.66, 0.29, 0.082);
+      for (let i = 0; i < 10; i++) trim(steel, x - 0.55, 0.58 + 0.22 * i, -25.78, 2.36, 0.07, 0.14);
+      trim(steel, x + 1.23, 1.41, -25.77, 0.92, 1.93, 0.21);
+      sign(9, x + 1.23, 1.63, -25.65, 0, 0.74, 1.13);
+      sign(8, x + 1.23, 0.72, -25.65, 0, 0.82, 0.12);
+      trim(ice, x - 0.55, 2.91, -25.746, 1.8, 0.048, 0.046);
+      l.blob(x, -25.64, 5.1, 1.99);
+      l.decalA('crack', v(x, 0.011, -24.91), v(0, 1, 0), 2.69, 1.13, s * 0.13);
+    }
+    for (const x of [6 * s, 17 * s]) {
+      const z = x === 6 * s ? -19.2 + 2 * s : -21 - 2 * s;
+      // Two screened relief outlets, each with a rain cap and cooling fins.
+      for (const a of SIDES) {
+        const cx = x + a * 0.88;
+        cyl(dark, v(cx, 3.83, z), v(cx, 4.7, z), 0.32, 12, detail);
+        for (const y of [4.07, 4.42, 4.57, 4.72]) {
+          cyl(y < 4.2 ? teal : steel, v(cx, y, z), v(cx, y + 0.064, z), 0.41, 12, detail);
+        }
+        for (const j of SIDES) {
+          const u = x + 1.48 * j;
+          trim(steel, u, 2.2, z + 1.21 * a, 0.095, 2.68, 0.14);
+          trim(teal, u, 2.24, z + 0.87 * a, 0.1, 0.2, 0.49);
+          for (const h of [1.17, 2.78]) cyl(gold, v(u, h, z + 1.21 * a), v(u + j * 0.093, h, z + 1.21 * a), 0.055, 8, detail);
+        }
+      }
+    }
+    // Service trench lids run between the hot and cold pipe banks.
+    for (const z of [-22.11, 19.48]) {
+      const mat = z < 0 ? teal : gold;
+      trim(dark, 14.81 * s, 0.006, z, 29.6, 0.009, 0.71);
+      for (const a of SIDES) trim(mat, 14.81 * s, 0.009, z + a * 0.406, 29.6, 0.008, 0.034);
+      for (let i = 0; i < 98; i++) trim(steel, (i + 0.5) * s * 0.3, 0.014, z, 0.235, 0.01, 0.62);
+    }
+    for (const a of SIDES) {
+      const x = 6.5 * s, z = 20 + s * 2.23;
+      const px = x + a * 0.88;
+      sign(12, px, 3.15, z + 2.4, a * P / 2, 1.83);
+      for (const dy of [0.91, 1.23]) {
+        cyl(steel, v(px, dy, z - 1.64), v(px, dy, z + 1.8), 0.066, 8, detail);
+        for (const dz of [-1.48, -0.62, 0.7, 1.54]) {
+          cyl(gold, v(px, dy, z + dz), v(px, dy, z + dz + 0.09), 0.083, 8, detail);
+        }
+      }
+      for (const dz of [-1.48, 1.54]) trim(dark, px, 1.06, z + dz, 0.19, 0.64, 0.1);
+      // Orange maintenance lights behind the rotor cage.
+      for (let i = 0; i < 12; i++) {
+        const angle = i * P / 6;
+        const arc = new THREE.TorusGeometry(0.84, 0.022, 4, 5, 0.34);
+        arc.rotateZ(angle).rotateY(P / 2).translate(x + a * 0.964, 3.14, z);
+        l.mesh(hot, arc, detail);
+      }
+      l.decalA('leak2', v(x + a * 0.758, 4.09, z + 1.57), v(a, 0, 0), 0.93, 2.43);
+      l.blob(x + a * 0.9, z, 2.28, 8.36);
     }
     // Deep recesses between pairs of starts shield adjacent FFA spawns.
     for (const z of [-19,-7,7,19]) {
@@ -475,4 +663,5 @@ export function build(l) {
     l.spawns.ffa.push({pos:v(x,0,z),yaw:angle*P/180});
   }
   l.patrolPoints.push(v(0,0,0),v(0,0,-21),v(0,0,20));
+  dressGenerators(l);
 }
