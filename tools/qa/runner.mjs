@@ -144,7 +144,7 @@ async function bootPage(page, job, buildInfo, result) {
   await seedPage(page, job);
   page.on('pageerror', (e) => sink.result?.logs.push('[pageerror] ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 3).join(' | ')));
   const t0 = Date.now();
-  await page.goto(`http://localhost:${PORT}/${buildInfo.stamp}/`, { waitUntil: 'load' });
+  await page.goto(`http://localhost:${PORT}/${buildInfo.stamp}/${job.map ? '?map=' + encodeURIComponent(job.map) : ''}`, { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__game?.menu ||
     document.querySelector('#loading .msg')?.textContent.startsWith('Failed to load:'), null,
   { timeout: 480000, polling: 100 });

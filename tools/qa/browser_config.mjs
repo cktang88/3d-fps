@@ -18,7 +18,7 @@ export function browserConfig(env, hasXvfb) {
 
 // A profile owns a fresh context from preboot through teardown. A normal job
 // must never inherit its cached assets, renderer resources or persisted settings.
-export const needsFreshPage = job => !!(job.fresh || job.lofi || job.bootSettings);
+export const needsFreshPage = job => !!(job.map || job.fresh || job.lofi || job.bootSettings);
 
 export async function seedPage(page, job) {
   if (!job.lofi && !job.bootSettings) return;

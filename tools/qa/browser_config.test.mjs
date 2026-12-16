@@ -24,6 +24,7 @@ test('the Low profile owns its context and seeds settings before the game loads'
   const low = JSON.parse(await readFile(new URL('./suites/perf_first_use_low.json', import.meta.url)));
   assert.equal(needsFreshPage(low), true);
   assert.equal(needsFreshPage({ lofi: true }), true);
+  assert.equal(needsFreshPage({ map: "saffron" }), true);
   assert.equal(needsFreshPage({ fresh: true }), true);
   assert.equal(needsFreshPage({}), false);
   const init = async job => {
