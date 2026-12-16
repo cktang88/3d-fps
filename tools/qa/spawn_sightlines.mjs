@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { floodFillPruneNavMesh, getNavMeshPositionsAndIndices } from '@recast-navigation/core';
 import { Vector3 } from 'three';
+import { spawnJitter } from '../../src/game/SpawnView.js';
 import { MOVE } from '../../src/game/Player.js';
 import { loadMap } from './depot_fixture.mjs';
 
@@ -55,7 +56,7 @@ console.log(`Nav ${nav.inputHash()}. ${points.size} floor points at ${step} m sp
 
 const heights = { stand: MOVE.eyeStand, crouch: MOVE.eyeCrouch, prone: MOVE.eyeProne };
 const poses = Object.entries(heights);
-const offsets = Array.from({ length: divisions + 1 }, (_, i) => 1.5 * i / divisions - 0.75);
+const offsets = Array.from({ length: divisions + 1 }, (_, i) => 2 * i / divisions - 1);
 const eye = new Vector3(), head = new Vector3(), direction = new Vector3();
 const bases = new Map();
 let checks = 0, failures = 0;
@@ -84,8 +85,11 @@ function visible(source, pad) {
 }
 
 const fmt = (p) => p.toArray().map((v) => +v.toFixed(2)).join(',');
-const samples = ({ pos }) => offsets.flatMap((dx) => offsets.map((dz) =>
-  new Vector3(pos.x + dx, pos.y + 0.05, pos.z + dz)));
+const samples = pad => {
+  const { pos } = pad, r = spawnJitter(pad);
+  return offsets.flatMap(dx => offsets.map(dz =>
+    new Vector3(pos.x + dx * r, pos.y + 0.05, pos.z + dz * r)));
+};
 const teams = [0, 1].map((team) => level.spawns[team].map(samples));
 const ffa = level.spawns.ffa.map(samples);
 assert.equal(ffa.length, 16);

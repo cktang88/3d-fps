@@ -1,6 +1,6 @@
 # Caldera
 
-[Compare the updated environment with the earlier build](SURFACES.md#caldera).
+[Inspect cabinet details and maintenance wear](WEAR.md#caldera) · [Earlier surface pass](SURFACES.md#caldera)
 
 A flash-steam power station carved into a ridge of columnar basalt. The paired
 generators are the visual anchor. A break in the mountain roof lights their
@@ -24,6 +24,14 @@ eight team starts visible from across the map. Longer intake partitions and
 adjusted corner starts removed those lines in the navigation probe. The live
 player test crosses all four routes in both directions and checks the ten
 hall doors. Run `node tools/qa/map_routes.test.mjs caldera` from the project root.
+
+A further scan found two Free-for-All starts visible at 58.8 m and 43.7 m
+after random placement. Both starts moved half a metre. The start beside
+the east cabinet now varies by up to 25 cm per axis. Others retain 75 cm.
+Run `node tools/qa/spawn_sightlines.mjs 0.5 2 caldera --ffa` to scan all
+32 starts. The half-metre grid covered 13,648 floor points and found no
+lines beyond 42 m to the sampled positions. The separate pair check found
+no direct sightline between opposing starts at any distance.
 
 ## Design references
 

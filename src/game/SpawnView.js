@@ -1,5 +1,8 @@
 import { Vector3 } from 'three';
 
+// A narrow alcove may protect only part of the normal spawn square.
+export const spawnJitter = pad => pad.jitter ?? 0.75;
+
 // Offsetting a spawn within a protected bay can put the player beside a
 // partition. Preserve authored yaw when it opens onto a path. Otherwise
 // prefer the smallest turn that clears the view and both shoulders.

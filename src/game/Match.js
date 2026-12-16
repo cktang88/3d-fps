@@ -1,4 +1,4 @@
-import { spawnView } from './SpawnView.js';
+import { spawnJitter, spawnView } from './SpawnView.js';
 import * as THREE from 'three';
 import { rotationSites, selectSite, ROTATION_SECONDS } from './Rotation.js';
 import { MAPS } from '../world/Maps.js';
@@ -272,7 +272,6 @@ export class Match {
     this.combat = this.combat.filter(c => g.time - c.t < 10);
     const live = g.actors.filter(a => a.alive && a !== actor);
     const eye = new THREE.Vector3(), chest = new THREE.Vector3();
-    const jitter = 0.75;
     let best, bestPos, bestRank = Infinity, bestScore = -Infinity;
 
     const consider = (pads, alternate = false) => {
@@ -282,6 +281,7 @@ export class Match {
         if (control && sp.pos.distanceToSquared(control.center) < (control.radius + 2) ** 2) continue;
         if (enemyBase && alternate && enemyBase.some(e => e.pos.distanceToSquared(sp.pos) < 14 ** 2)) continue;
         // Test the position that will actually be used, including lateral jitter and nav projection.
+        const jitter = spawnJitter(sp);
         const pos = sp.pos.clone().add(new THREE.Vector3((Math.random() * 2 - 1) * jitter, 0.05, (Math.random() * 2 - 1) * jitter));
         const at = actor.isPlayer ? pos : g.nav?.closest(pos) ?? pos;
         eye.copy(at).y += 1.7;

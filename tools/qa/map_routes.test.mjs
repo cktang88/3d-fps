@@ -7,6 +7,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { floodFillPruneNavMesh, getNavMeshPositionsAndIndices } from '@recast-navigation/core';
 import { G, groups } from '../../src/core/Physics.js';
+import { spawnJitter } from '../../src/game/SpawnView.js';
 import { Match } from '../../src/game/Match.js';
 import { rotationSites, selectSite } from '../../src/game/Rotation.js';
 import { MOVE, Player } from '../../src/game/Player.js';
@@ -49,7 +50,6 @@ const maps = {
 
 const fmt = p => [p.x, p.y, p.z].map(x => +x.toFixed(2)).join(',');
 const length = path => path.reduce((n, p, i) => n + (i ? p.distanceTo(path[i - 1]) : 0), 0);
-const offsets = [-0.75, 0, 0.75];
 
 function nearest(query, p) {
   const n = query.findNearestPoly(p, { halfExtents: { x: 0.5, y: 0.6, z: 0.5 } });
@@ -157,12 +157,14 @@ function spawnChecks(game, triangles, halfWidth, lanes) {
   const { physics: ph, nav: { query }, level: { spawns } } = game;
   const errors = [];
   const height = MOVE.standHeight;
-  const hull = new ph.R.RoundCuboid(0.75, height / 2 - MOVE.radius, 0.75, MOVE.radius);
   const rotation = { x: 0, y: 0, z: 0, w: 1 }, down = { x: 0, y: -1, z: 0 };
   const pads = [];
   for (const team of [0, 1, 'ffa']) {
     assert.equal(spawns[team].length, team === 'ffa' ? 16 : 8);
     for (const [i, { pos }] of spawns[team].entries()) {
+      const radius = spawnJitter(spawns[team][i]);
+      const offsets = [-radius, 0, radius];
+      const hull = new ph.R.RoundCuboid(radius, height / 2 - MOVE.radius, radius, MOVE.radius);
       const tag = team + '/' + i + ' [' + fmt(pos) + ']';
       const center = pos.clone().setY(pos.y + 0.05 + height / 2);
       ph.world.intersectionsWithShape(center, rotation, hull, other => {

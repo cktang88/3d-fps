@@ -601,9 +601,11 @@ export function build(l) {
   }
   // Five additional FFA sites face away from the protective slab into
   // the lane or cross-passage. The other eleven share the intake vestibules.
-  for (const [x,z,angle] of [[-27.5,-2,4], [25.5,22,29], [31.5,8,-165],
+  // At the east cabinet, the outer corners of a full spawn square expose
+  // the player through the crossing all the way to the cold run.
+  for (const [x,z,angle,jitter] of [[-27,-2,4], [25.1,22.3,29,0.25], [31.5,8,-165],
     [-31.5,9,166], [27.5,-1,4]]) {
-    l.spawns.ffa.push({pos:v(x,0,z),yaw:angle*P/180});
+    l.spawns.ffa.push({pos:v(x,0,z),yaw:angle*P/180,jitter});
   }
   l.patrolPoints.push(v(0,0,0),v(0,0,-21),v(0,0,20));
   dressGenerators(l,mark);
