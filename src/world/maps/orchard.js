@@ -150,7 +150,7 @@ function foliage(l, detail) {
     bend.xz = wind*flex*(.028*gust + .009*flutter);
     bend.y = strength*flex*(.043*flutter + .018*gust);
   `);
-  return (x,y,z,w,h,i=0, angle=0, cane=false) => {
+  return (x,y,z,w,h,i=0, angle=0, cane=false, canopy=false) => {
     const tree = i===2, spire = i===3;
     const close = Math.abs(x)<28 && Math.abs(z)<22.95 && y<9;
     const count = spire ? 8 : tree ? 7 : close ? Math.min(16,Math.ceil(4+w*h*4)) : 7;
@@ -178,6 +178,7 @@ function foliage(l, detail) {
       const depth = Math.sin(phase*3.43)*(tree ? w*.24 : .17);
       g.rotateZ(spin).rotateX(.14+.67*Math.cos(a*3.76))
         .rotateY(spire ? a : 1.18*Math.sin(phase)+q%2*.6)
+        .rotateX(canopy?-1.23:0)
         .translate(w*u*.39,h*t*.37,depth).rotateY(angle).translate(x,y,z);
       if (cane && close) {
         // Sample the folded surface at the base of the photographed stem.
@@ -195,7 +196,7 @@ function foliage(l, detail) {
           detail.add(stalk.translate(...start.lerp(end,.5).toArray()),0x795532,'wood');
         }
       }
-      l.mesh(leaves,g,{cast:q%3===0});
+      l.mesh(leaves,g,{cast:canopy || q%3===0});
     }
   };
 }
@@ -422,7 +423,7 @@ export function build(l) {
   function cluster(x,h,z,s,phase,spur) {
     // Grow several overlapping lobes off a curved rachis. Use a separate
     // sequence here so berry count never changes the rest of the vineyard.
-    const lean=Math.sin(phase), size=.93+.11*lean;
+    const lean=Math.sin(phase), size=.93+.13*lean;
     const variety=Math.cos(phase)>.91 ? 3 : Math.floor(1.49+1.47*Math.cos(phase*2.7));
     const pos=[],normals=[],uv=[],indices=[],stems=[],petioles=[];
     let seed=1+Math.floor(Math.abs(phase)*61307);
@@ -440,7 +441,7 @@ export function build(l) {
       }
       for(let i=0;i<count;i++) {
         const t=(i+.5)/count;
-        const a=angle+i*2.3999632+.24*jitter();
+        const a=angle+i*2.3999632+.37*jitter()+.53*Math.sin(t*9+phase);
         const r=width*Math.sqrt(4*t*(1-t))*(1.23-.48*t+.16*jitter());
         const bx=start[0]+(end[0]-start[0])*t+Math.cos(a)*r;
         const by=start[1]+(end[1]-start[1])*t+.012*jitter();
@@ -465,8 +466,9 @@ export function build(l) {
       berry(pos,normals,uv,indices,anchor[0]+.025*Math.cos(i*2.4)+lean*t*.04,
         h-drop*.83*t,anchor[2]+.026*Math.sin(i*2.4),.018,variety*4+i%4);
     }
-    for(let i=0;i<3;i++) {
-      const a=phase*.19+i*P*2/3+.21*jitter();
+    const shoulders=lean<-.44 ? 2 : 3;
+    for(let i=0;i<shoulders;i++) {
+      const a=phase*.19+i*P*2/shoulders+.26*jitter();
       const dx=Math.cos(a)*size,dz=Math.sin(a)*size;
       const fork=[anchor[0]+.081*dx,h+.004+.057*jitter(),anchor[2]+.081*dz];
       const end=[anchor[0]+.067*dx,h-.132+.071*jitter(),anchor[2]+.067*dz];
@@ -716,6 +718,23 @@ export function build(l) {
     const oldZ=18+rand()*.66-.33;
     const x=j<6?-5.31+j*.159:-3.34+(j-6)*.112;
     bottle(x,j<6?Math.max(17.666,Math.min(18.30,oldZ)):18+(j%2?.296:-.16),1.12);
+  }
+  // Extend vines on tensioned wires from the existing wall posts. The
+  // sprays cast into the cached shadow map, so gaps follow the actual sun.
+  for(const u of [-6.79,-3.87,-.95]) {
+    l.beam(wood,v(u,3.81,22.87),v(u,3.81,17.79),.14,.16);
+    l.beam(metal,v(u,5.35,22.87),v(u,3.81,17.96),.017,.017);
+    detail.box(u,3.8,22.71,.225,.339,.2,0x504032,'metal');
+  }
+  for(let k=0;k<5;k++) {
+    const z=18.08+k*.96;
+    l.beam(k===0?wood:metal,v(-6.94,3.92,z),v(-.80,3.92,z),k===0?.119:.015,k===0?.119:.015);
+    for(let j=0;j<6;j++) {
+      if(Math.sin(k*3.4+j*1.7)<-.48)continue;
+      const u=-6.35+j*.982;
+      leaf(u,3.963,z,1.42,1.02,(j+k)%2,.33*Math.sin(u+k),false,true);
+      detail.rod([u-.522,3.929,z],[u+.55,3.96,z+.035],.014,0x836339,'wood',4,.009);
+    }
   }
   tasting(detail,counter);
   press(detail);

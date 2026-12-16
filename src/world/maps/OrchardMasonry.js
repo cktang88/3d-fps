@@ -73,7 +73,7 @@ export function glazing(level,bottle=false) {
     pane.roughness=.079;
     pane.metalness=.24;
   }
-  pane.envMapIntensity=bottle?2.6:1.8;
+  pane.envMapIntensity=bottle?1.4:1.8;
   if(!level.valleyAtlas) return pane;
   pane.customProgramCacheKey=()=>bottle?'estate-flint-glass':'estate-panes';
   pane.onBeforeCompile=shader=>{
@@ -90,11 +90,20 @@ export function glazing(level,bottle=false) {
         float fresnel = pow(1.-clamp(dot(normal,eyeDir),0.,1.),4.);
         float fade = smoothstep(-.78,-.29,elev)*(1.-smoothstep(.15,.5,elev));
         vec3 mirrored = valley.rgb*estateSun*vec3(.33,.4,.47);
-        outgoingLight = mix(outgoingLight,mirrored,(.48+.28*fresnel)*valley.a*fade);
         if (${bottle?'true':'false'}) {
-          float highSky = smoothstep(.025,.28,glint.y);
-          vec3 sky = mix(mirrored,estateSun*vec3(.43,.61,.85),highSky);
-          outgoingLight += sky*(.22+.56*fresnel)*smoothstep(-.2,.06,glint.y);
+          // Indoor shelves face the door to the south. Outdoors, look
+          // through the open bays between the timber frames above the bar.
+          vec3 world = cameraPosition - (vec4(vViewPosition,0.) * viewMatrix).xyz;
+          vec2 opening = world.xz + glint.xz * (3.84-world.y)/max(glint.y,.08);
+          float bay = abs(fract((opening.x+.95)/2.92)-.5);
+          float highSky = smoothstep(.025,.37,glint.y);
+          float gap = (1.-smoothstep(.23,.48,bay))*smoothstep(.18,.61,glint.y);
+          float skyline = smoothstep(.53,.8,glint.z)*(1.-smoothstep(.02,.38,glint.y));
+          float access = world.z<0. ? .035+.41*skyline : .14+.74*gap;
+          vec3 sky = mix(mirrored,estateSun*vec3(.40,.56,.72),highSky);
+          outgoingLight += sky*(.11+.29*fresnel)*access*smoothstep(-.2,.06,glint.y);
+        } else {
+          outgoingLight = mix(outgoingLight,mirrored,(.48+.28*fresnel)*valley.a*fade);
         }
         #include <opaque_fragment>
       `);

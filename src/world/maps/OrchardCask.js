@@ -25,10 +25,10 @@ export function cask(d,x,y,z) {
   const face=head.attributes.uv;
   for(let i=0;i<face.count;i++)face.setXY(i,face.getX(i)*.76+phase,face.getY(i)*.76+phase*.7);
   d.add(head.rotateX(-Math.PI/2).rotateY(phase).translate(x,y+1.102,z),0xb58a5e,'wood');
-  const local=(u,v)=>[x+Math.cos(phase)*u+Math.sin(phase)*v,y+1.103,z-Math.sin(phase)*u+Math.cos(phase)*v];
+  const local=(u,v)=>[x+Math.cos(phase)*u+Math.sin(phase)*v,y+1.104,z-Math.sin(phase)*u+Math.cos(phase)*v];
   for(let i=-3;i<=3;i++) {
     const u=i*.108+.017, end=Math.sqrt(.389**2-u*u);
-    const joint=new THREE.PlaneGeometry(.006,2*end).rotateX(-Math.PI/2).rotateY(phase);
+    const joint=new THREE.PlaneGeometry(.008,2*end).rotateX(-Math.PI/2).rotateY(phase);
     d.add(joint.translate(...local(u,0)),0x543220,'wood');
   }
   const plug=local(.178,.085);
