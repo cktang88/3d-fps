@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { tidewayDetail } from './TidewayDetail.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const trim = { nav: false, collide: false, map: false, cast: false };
@@ -208,6 +209,38 @@ export function build(level) {
     level.wall(navy, outer, -26, outer, 26, 0, 5.2, 0.5,
       [port(4, 3.8), port(17, 4), port(35, 4), port(48, 3.8)],
       { name: 'Gate hall', trim: silver, doorFrame: ivory });
+    // Concourse maps on the long stretch between exits, with a pair of
+    // ticket dispensers on each side. The coloured sill leads to the door.
+    const desk = outer - s * 0.335;
+    for(const u of [0, -15.45, 15.45]) {
+      const span = u===0 ? 13.74 : 8.83;
+      edge(silver,desk,0.31,u,0.18,0.56,span);
+      edge(neon,desk,3.35,u,0.18,0.084,span);
+      edge(navy,desk,3.7,u,0.24,0.48,span);
+      for(const k of sides) {
+        const z = u+k*(u===0?3.47:2.6);
+        edge(ivory,desk,1.68,z,0.16,2.46,1.28);
+        edge(navy,desk-0.076*s,1.66,z,0.11,2.29,1.16);
+        sign(k>0?'ad1':'ad0',desk-0.142*s,1.92,z,0.85,1.67,-s*halfPi);
+        edge(gold,desk-0.141*s,0.87,z,0.057,0.185,0.92);
+        edge(dark,desk-0.182*s,0.87,z,0.037,0.081,0.72);
+        edge(neon,desk-0.097*s,2.91,z,0.19,0.04,1.17);
+        for(const j of sides) edge(silver,desk,2.43,z+j*0.83,0.11,4.84,0.074);
+        const end=u+k*(span/2-0.66);
+        edge(neon,desk,1.75,end,0.146,2.69,0.065);
+        edge(silver,desk,1.77,end-k*0.14,0.126,3.09,0.17);
+        edge(gold,outer-s*1.32,0.009,end,1.45,0.012,0.097);
+      }
+      edge(ivory,desk,1.82,u,0.144,2.41,2.42);
+      sign('metro',desk-s*0.081,1.82,u,2.31,2.31,-s*halfPi);
+      edge(dark,desk-s*0.22,3.32,u,0.64,0.17,2.87);
+      edge(cool,desk-s*0.23,3.22,u,0.24,0.043,2.58);
+      edge(silver,outer+s*0.253,2.1,u,0.025,1.11,3.98);
+      for(const t of sides) {
+        edge(silver,outer+s*0.28,2.42,u+t*2.42,0.09,4.71,0.09);
+        edge(neon,outer+s*0.31,2.11,u+t*2.14,0.06,1.13,0.056);
+      }
+    }
     shade(s * 36.8, 0, 8.3, 52, 5.25);
     for (const z of [-22, -9, 9, 22]) {
       const back = s * 29.6, mid = Math.abs(z) === 9 ? Math.sign(z) * 8.75 : Math.sign(z) * 21.25;
@@ -216,6 +249,27 @@ export function build(level) {
       edge(navy, back, 2.12, mid, 1.14, 3.2, d + 0.02);
       edge(neon, back, 3.23, mid, 1.16, 0.075, d + 0.06);
       edge(silver, back, 4.38, mid, 1.28, 0.17, d + 0.12);
+      // Stainless trim and a ticket validator flank the illuminated ad.
+      edge(silver,back+s*0.56,1.64,z,0.034,2.77,1.52);
+      edge(silver,back-s*0.56,2.05,mid,0.034,1.18,4.16);
+      edge(silver,back-s*0.591,1.15,mid,0.107,0.086,d-0.26);
+      for (const k of sides) {
+        const u=mid+k*3.12;
+        edge(silver,back,2.16,u,1.26,4.21,0.087);
+        edge(ivory,back-0.61*s,1.92,u,0.111,2.37,1.32);
+        sign(k===1?'ad3':'ad2',back-0.678*s,1.92,u,1.15,2.22,-s*halfPi);
+        edge(dark,back+0.628*s,1.44,u,0.197,1.79,0.79);
+        edge(silver,back+0.689*s,1.44,u,0.142,1.63,0.677);
+        sign('metro',back+0.762*s,1.8,u,0.58,0.58,s*halfPi);
+        edge(neon,back+0.766*s,1.34,u,0.043,0.061,0.42);
+        edge(dark,back+0.766*s,1.09,u,0.053,0.161,0.51);
+        for (const t of sides) edge(silver,back,2.03,u+t*0.81,1.23,4.02,0.079);
+        edge(neon,back+s*0.619,1.64,z+k*0.784,0.063,2.71,0.039);
+        edge(neon,back-s*0.631,2.05,mid+k*2.22,0.066,1.37,0.057);
+      }
+      edge(silver,back+s*0.694,3.15,z,0.47,0.129,1.92);
+      edge(cool,back+s*0.718,3.078,z,0.24,0.033,1.72);
+      for(let i=0;i<4;i++) edge(silver,back-s*0.6,0.68+0.11*i,mid,0.098,0.053,3.71);
       sign(s === 1 ? 'D' : 'E', back - s * 0.58, 2.05, mid, 4, 1, -s * halfPi);
       sign(z < 0 ? 'C' : 'B', outer + s * 0.27, 4.3, z, 3.7, 0.92, s * halfPi);
       sign('ad' + ((z < 0 ? 0 : 1) + (s > 0 ? 2 : 0)), back + s * 0.58, 1.64, z, 1.33, 2.59, s * halfPi);
@@ -234,7 +288,7 @@ export function build(level) {
     for (const z of [-14.9, 0, 14.9]) {
       prop('trashCan', s * 33.85, z + 1);
       prop('trashbag', s * 33.75, z + 0.26);
-      sign('T', s * 33.27, 2.1, z, 3.8, 0.95, s * halfPi);
+      sign('T', s * 33.27, 2.1, Math.sign(z) * 15.45, 3.8, 0.95, s * halfPi);
       edge(neon, s * 33.26, 0.76, z, 0.05, 0.12, 6.4);
     }
     // Baggage lockers divide the waiting halls into four reception bays.
@@ -322,7 +376,10 @@ export function build(level) {
         for (let i = 0; i < 3; i++) {
           const a = cupX + i * 0.185, b = cupZ + (i % 2) * 0.14, h = 0.148 + 0.03 * i;
           cyl(ivory, V(a, 1.18, b), V(a, 1.18 + h, b), 0.054, 12, { ...trim, r2: 0.072 });
-          pole(a, b, 1.215, 0.084, 0.068, i % 2 ? navy : coral);
+          // Keep the printed sleeve 3 mm outside the paper at both edges.
+          const sleeve = dy => 0.057 + 0.018 * dy / h;
+          cyl(i % 2 ? navy : coral, V(a, 1.215, b), V(a, 1.299, b), sleeve(0.035), 12,
+            { ...trim, r2: sleeve(0.119), open: true });
           pole(a, b, 1.18 + h, 0.019, 0.077, ivory);
           pole(a, b, 1.199 + h, 0.014, 0.067, silver);
         }
@@ -441,6 +498,68 @@ export function build(level) {
     light(s * 15, 3.93, -20, 0xa3e9ff, 28, 9);
   }
 
+  // The lower passage doubles as a coastal safety station. Float rings,
+  // wall hooks and chart cabinets are mounted flush against the piers.
+  for (const s of sides) {
+    for (const x of [-8.9, -3.48, 3.48, 8.9]) {
+      const z = -20 + s * 1.8;
+      const dir = Math.sign(x);
+      const front = x + dir * 0.32;
+      edge(navy, front, 1.25, z, 0.11, 1.14, 0.91);
+      if (s < 0) {
+        for (let i = 0; i < 8; i++) {
+          const hoop = new THREE.TorusGeometry(0.33, 0.081, 6, 6, Math.PI / 4);
+          hoop.rotateZ(i * Math.PI / 4).rotateY(halfPi).translate(front + dir * 0.12, 1.24, z);
+          level.mesh(i % 2 ? ivory : coral, hoop, trim);
+        }
+        edge(silver, front + dir * 0.1, 1.7, z, 0.21, 0.06, 0.21);
+        edge(cool, front + dir * 0.065, 1.78, z, 0.03, 0.032, 0.52);
+      } else {
+        sign('metro', front + dir * 0.067, 1.31, z, 0.81, 0.81, dir * halfPi);
+        sign('C', front + dir * 0.069, 0.811, z, 0.81, 0.18, dir * halfPi);
+      }
+      const end = x + (dir < 0 ? 0.25 : -0.25);
+      for (const y of [0.39, 0.57]) edge(gold, x, y, z, 0.59, 0.064, 0.6);
+      for (const j of sides) {
+        beam(silver, V(end, 2.03, z), V(x + j * 0.94, 2.66, z), 0.092, 0.092, trim);
+      }
+    }
+    // Alternating safety studs and anti-slip strips continue up to the stair nosings.
+    for (const z of [-18.86, -21.14]) {
+      edge(gold, 4.99 * s, 0.011, z, 9.89, 0.008, 0.104);
+      for (let i = 0; i < 15; i++) {
+        edge(i % 3 ? dark : aqua, s * (0.43 + i * 0.64), 0.017, z, 0.126, 0.008, 0.07);
+      }
+    }
+    for (const i of [0, 1, 2]) {
+      const x = (4.54 + i * 0.36) * s;
+      for (const t of sides) beam(ivory, V(x + 0.31 * s, 0.014, -20), V(x, 0.014, -20 + 0.36 * t), 0.115, 0.008, trim);
+    }
+    for (const x of [s * 6.75, s * 2.25]) {
+      edge(silver, x, 2.45, -20, 0.11, 0.32, 2.3);
+      edge(navy, x, 2.321, -20, 0.14, 0.29, 1.54);
+      for (const t of sides) sign('C', x + 0.078 * t, 2.33, -20, 1.36, 0.25, t * halfPi);
+    }
+    // On the promenade, scuffed nonslip treads and handrail returns flank the lift.
+    for (const t of sides) {
+      for (let j = 0; j < 8; j++) edge(dark, (9.7 - j * 0.16) * s, 3.005, -20 + t * 0.58, 0.081, 0.009, 1.08);
+      cyl(silver, V(s * 2.6, 3.85, -20 + t * 2.49), V(s * 9.39, 3.85, -20 + t * 2.49), 0.041, 8, trim);
+      for (const u of [3, 6, 9]) edge(silver, s * u, 3.85, -20 + t * 2.58, 0.08, 0.08, 0.23);
+    }
+    // Add a lit route pattern and door controls on the streetcars.
+    for (const t of sides) {
+      const z = 21.5 + 1.48 * t;
+      for (const k of sides) {
+        edge(ivory, 12.6 * s + k * 3.72, 0.45, z, 4.25, 0.041, 0.033);
+        for (let i = 0; i < 5; i++) {
+          const x = 12.6 * s + k * (1.92 + i * 0.97);
+          cyl(i === 2 ? pink : ivory, V(x, 0.45, z), V(x, 0.45, z + 0.04 * t), 0.082, 10, trim);
+        }
+        edge(warm, 12.6 * s + k * 3.9, 2.64, z + t * 0.053, 1.37, 0.037, 0.062);
+      }
+    }
+  }
+
   // Streetcar exchange. A pair of stopped trams split the platform into
   // shorter crossings. Gantries span the tracks and support the overhead line.
   slab(0, 25.82, 82, 0.36, 6.35, 'concreteWall');
@@ -463,9 +582,30 @@ export function build(level) {
     for (const k of sides) {
       const end = x + k * 7.74;
       edge(tint, end, 1.96, z, 0.1, 1.42, 2.47);
+      // Recessed split windscreen with twin wipers, marker lamps and a
+      // central coupler pocket. Chrome surrounds pick up the platform lights.
+      edge(silver,end+0.067*k,1.23,z,0.121,0.102,2.58);
+      edge(ivory,end+0.059*k,1.99,z,0.071,1.43,0.053);
+      edge(dark,end+0.077*k,0.39,z,0.192,0.23,2.62);
+      edge(silver,end+0.16*k,0.379,z,0.096,0.081,2.56);
+      edge(dark,end+0.081*k,0.69,z,0.168,0.56,0.93);
+      for(let i=0;i<4;i++) edge(silver,end+0.167*k,0.57+0.088*i,z,0.04,0.033,0.81);
+      edge(silver,end+0.17*k,0.29,z,0.194,0.278,0.57);
+      edge(dark,end+0.226*k,0.29,z,0.166,0.152,0.38);
+      for(const t of sides) {
+        edge(ivory,end+0.076*k,1.98,z+t*1.22,0.105,1.47,0.104);
+        edge(coral,end+0.072*k,1.98,z+t*1.33,0.092,1.48,0.115);
+        edge(silver,end+0.053*k,0.83,z+t*0.93,0.139,0.35,0.626);
+        edge(dark,end+0.127*k,0.83,z+t*0.93,0.042,0.282,0.58);
+        edge(pink,end+0.125*k,2.98,z+t*1.242,0.075,0.166,0.163);
+        const u=end+0.122*k;
+        beam(silver,V(u,1.32,z+0.32*t),V(u,1.94,z+0.7*t),0.036,0.038,trim);
+        beam(dark,V(u,1.68,z+0.57*t),V(u,2.43,z+0.98*t),0.057,0.058,trim);
+        edge(silver,u,1.34,z+0.32*t,0.093,0.084,0.12);
+      }
       sign('03', end + k * 0.065, 2.96, z, 2.18, 0.52, k * halfPi);
       for (const t of sides) {
-        edge(warm, end, 0.86, z + t * 0.91, 0.12, 0.18, 0.39);
+        edge(warm, end+0.146*k, 0.83, z + t * 0.93, 0.12, 0.18, 0.39);
         const d = z + t * 1.48;
         sign('03', x, 0.78, d + t * 0.01, 2.1, 0.54, face(t));
         for (let i = 0; i < 5; i++) {
@@ -596,4 +736,5 @@ export function build(level) {
       box(facade, x, h / 2, -95 + s * 6, 10, h, 13.8, { ...trim, uv: 8 });
     }
   }
+  tidewayDetail(level);
 }
