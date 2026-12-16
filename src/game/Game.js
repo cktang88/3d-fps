@@ -87,6 +87,7 @@ export class Game {
     this.input = new Input(this.canvas);
     this.audio = new Audio(s.volume);
     this.physics = await Physics.create();
+    this.audio.lineOfSight = (from, to) => this.physics.lineOfSight(from, to);
     this.perf.mark('physics');
     this.assets = new Assets(this.renderer.renderer, s);
     // Reserve the last portion of the bar for CPU work and shader preparation.

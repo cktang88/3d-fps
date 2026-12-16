@@ -148,6 +148,7 @@ export class Bot {
     this.goal = 'patrol';
     this.goalTimer = this.strafeTimer = this.brakeTimer = this.peekTimer = 0;
     this.repathTimer = this.stuckTimer = this._doorTime = this._step = 0;
+    this._stepSide = 1;
     this.previousPatrol = null;
     this.responding = false;
     this.controlRole = null;
@@ -1395,6 +1396,7 @@ export class Bot {
     for (const s of shots) this._shoot(s);
 
     // ---- Move ----
+    const fromX = this.position.x, fromZ = this.position.z;
     this.crouch = damp(this.crouch, crouchT, 8, dt);
     if (this.agent) {
       let maxSpeed = this.goal === 'engage' ? 3.2 : this.goal === 'cover' ? 3.8 : runSpeed;
@@ -1513,18 +1515,32 @@ export class Bot {
       this.jumpY += this.jumpV * dt;
       if (this.jumpY <= 0) { this.jumpY = 0; this.jumpV = 0; }
     }
-    // Use the same footfall event for the player mix and nearby listeners.
-    const sp = Math.hypot(this.velocity.x, this.velocity.z);
-    if (sp > 0.6 && this.jumpY === 0) {
-      this._step = (this._step || 0) + sp * dt;
-      if (this._step > 1.7) {
-        this._step = 0;
-        if (!this.crouching && sp > 1) g.alertBots?.(this, sp > 4 ? 16 : 8, 'step');
-        const d = this.position.distanceTo(g.player.position);
-        if (d < 30) g.audio.footstep(this.position.clone().setY(this.position.y + 0.1), g.level.surfaceAt?.(this.position) ?? 'concrete', sp > 4 ? 0.9 : 0.5);
-      }
-    }
+    this._footfalls(dt, this.position.x - fromX, this.position.z - fromZ);
     this.model?.update(dt, this);
+  }
+
+  // Measure ground travel even outside the camera frustum. Smoothed crowd
+  // velocity can persist against a closed corner after the boots have stopped.
+  _footfalls(dt, dx, dz) {
+    if (dt <= 0 || this.jumpY > 0) return;
+    const distance = Math.hypot(dx, dz);
+    if (distance < .45 * dt || distance > 1) return;
+    const speed = Math.min(distance / dt, 7);
+    const run = clamp((speed - 1.8) / 3.8, 0, 1);
+    const stride = this.crouching ? .62 : .78 + .65 * run;
+    this._step += Math.min(distance / stride, 4.8 * dt);
+    if (this._step < 1) return;
+    this._step -= 1;
+    this._stepSide *= -1;
+    const g = this.game;
+    if (!this.crouching && speed > 1) g.alertBots?.(this, speed > 4 ? 16 : 8, 'step');
+    if (this.position.distanceToSquared(g.player.position) >= 30 ** 2) return;
+    const boot = this.position.clone();
+    boot.x += .09 * this._stepSide * Math.cos(this.yaw);
+    boot.z -= .09 * this._stepSide * Math.sin(this.yaw);
+    const surface = g.level.surfaceAt?.(boot) ?? 'concrete';
+    boot.y += .1;
+    g.audio.footstep(boot, surface, this.crouching ? .24 : .5 + .4 * run);
   }
 
   _aimPoint(rec) {
