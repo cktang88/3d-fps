@@ -2,6 +2,7 @@
 // visibility bake. All low fittings sit on the existing 5.3 m square plinth.
 import * as THREE from 'three';
 import { DetailLayer } from '../DetailLayer.js';
+import { fanBank } from '../FanBank.js';
 
 const pi = Math.PI;
 const iron = 0x394551, zinc = 0xc7cacc, joint = 0x161d25, ivory = 0xe6debd;
@@ -10,6 +11,7 @@ const sides = [-1, 1];
 
 export function dressGenerators(level, mark) {
   const d = new DetailLayer(level);
+  const coolers = [];
   for (const side of sides) {
     const x = side * 5, z = side * 2;
     const enamel = side < 0 ? 0x509b9b : 0x5088a9;
@@ -152,11 +154,12 @@ export function dressGenerators(level, mark) {
         face.print('runoff',j*1.92,0.362,2.6987,0.14,0.514);
       }
       const fan=station(sign*pi/2+pi/4), feed=station(sign*pi/2-pi/4);
-      coolingFan(d,fan,enamel);
+      coolers.push(coolingFan(d,fan,enamel));
       manifold(d,feed,enamel,side>0 && sign<0);
       bearingPad(d,control,side>0 && sign<0);
     }
   }
+  fanBank(level, 'caldera-cooling', coolers, 7, 0.453, 73);
   // Cable ladders beneath the gallery and on the two switching walls.
   // Keep the centre clear beneath the deck for the long work lights.
   for (const s of sides) {
@@ -264,7 +267,7 @@ function relayBays(d, mark) {
 
 // Diagonal corners have room for a bearing housing, service hatch and
 // seven swept vanes behind a welded wire guard.
-function coolingFan(d, { point, box, disk, hoop, bolt, print }, enamel) {
+function coolingFan(d, { angle, point, box, disk, hoop, bolt, print }, enamel) {
   box(0, 1.86, 2.584, 1.076, 1.971, 0.432, enamel, 0.067);
   box(0, 1.177, 2.64, 1.21, 0.43, 0.535, iron, 0.031);
   box(0, 1.028, 2.739, 1.27, 0.11, 0.493, zinc);
@@ -285,15 +288,6 @@ function coolingFan(d, { point, box, disk, hoop, bolt, print }, enamel) {
     const a = i * pi / 6;
     bolt(Math.cos(a) * 0.572, h + Math.sin(a) * 0.572, 2.921, 0.033);
   }
-  for (let i = 0; i < 7; i++) {
-    const a = i * pi * 2 / 7;
-    const at = (r, angle, depth) => point(Math.cos(angle) * r, h + Math.sin(angle) * r, depth);
-    const positions = [at(0.1,a,2.987), at(0.487,a+0.21,3.036), at(0.448,a+0.78,2.991), at(0.1,a+0.52,2.976)];
-    const blade = new THREE.BufferGeometry();
-    blade.setAttribute('position', new THREE.Float32BufferAttribute(positions.flat(), 3));
-    blade.setIndex([0,1,2,0,2,3]);
-    d.add(blade, 0x9ba7a9, 'metal');
-  }
   disk(0, h, 2.966, 0.111, 0.135, caution, 'paint');
   bolt(0, h, 3.077, 0.047);
   for (const r of [0.232, 0.36, 0.49]) hoop(0, h, 3.076, r, 0.013, iron);
@@ -305,6 +299,7 @@ function coolingFan(d, { point, box, disk, hoop, bolt, print }, enamel) {
     d.rod(point(s * 0.49, h, 2.903), point(s * 0.49, h, 3.093), 0.023, zinc);
     d.rod(point(s * 0.23, 1.44, 2.823), point(s * 0.23, 1.635, 2.823), 0.068, brass);
   }
+  return new THREE.Matrix4().makeRotationY(angle).setPosition(...point(0, h, 3.008));
 }
 
 function manifold(d, station, enamel, servicing) {

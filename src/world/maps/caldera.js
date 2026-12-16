@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { signMaterial, signPanel } from './Signage.js';
 import { calderaPrint } from './CalderaPrint.js';
 import { dressGenerators } from './CalderaDetail.js';
+import { fanBank } from '../FanBank.js';
 import { plantMarks } from './CalderaMaintenance.js';
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -36,6 +37,7 @@ export function build(l) {
   const box = l.box.bind(l), cyl = l.cyl.bind(l), beam = l.beam.bind(l), prop = l.prop.bind(l);
   const trim = (mat, x, y, z, w, h, d, rot = 0) => box(mat, x,y,z,w,h,d,{ ...detail, rot });
   const sign = labels(l), mark = plantMarks(l);
+  const extractors = [];
   const paint = (name, color, base='metalPainted') => {
     const mat = l.mats.get(base).clone();
     delete mat.userData.unify;
@@ -368,10 +370,7 @@ export function build(l) {
           const point = (depth, dy=0, dz=0) => v(X*s+a*depth, 3.14+dy, z+dz);
           cyl(dark,point(0.75),point(0.94),1.14,32);
           cyl(steel,point(0.72,1.08),point(0.72,2.36),0.34,14);
-          for(let i=0;i<8;i++) {
-            const r=i*P/4;
-            beam('metalPainted',point(0.97),point(0.97,0.92*Math.sin(r),0.92*Math.cos(r)),0.18,0.17);
-          }
+          extractors.push(new THREE.Matrix4().makeRotationY(a*P/2).setPosition(point(1.03)));
           cyl(red,point(0.93),point(1.12),0.27,14);
           for(const radius of [0.57,0.96,1.09]) {
             const hoop = new THREE.TorusGeometry(radius,radius>1?0.065:0.026,6,30);
@@ -554,10 +553,10 @@ export function build(l) {
         }
       }
       for (const dz of [-1.48, 1.54]) trim(dark, px, 1.06, z + dz, 0.19, 0.64, 0.1);
-      // Orange maintenance lights behind the rotor cage.
+      // Keep the light ring outside the moving tips to avoid a strobe.
       for (let i = 0; i < 12; i++) {
         const angle = i * P / 6;
-        const arc = new THREE.TorusGeometry(0.84, 0.022, 4, 5, 0.34);
+        const arc = new THREE.TorusGeometry(0.903, 0.022, 4, 5, 0.34);
         arc.rotateZ(angle).rotateY(P / 2).translate(x + a * 0.964, 3.14, z);
         l.mesh(hot, arc, detail);
       }
@@ -608,5 +607,6 @@ export function build(l) {
     l.spawns.ffa.push({pos:v(x,0,z),yaw:angle*P/180,jitter});
   }
   l.patrolPoints.push(v(0,0,0),v(0,0,-21),v(0,0,20));
+  fanBank(l, 'caldera-extractors', extractors, 8, 0.867, 35);
   dressGenerators(l,mark);
 }
