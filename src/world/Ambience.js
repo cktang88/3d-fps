@@ -27,6 +27,7 @@ export class Ambience {
     this.time = 0;
     this.windBase = new THREE.Vector3(2.2, 0, 0.9);
     this.wind = this.windBase.clone();
+    this.up = new THREE.Vector3(0, 1, 0);
     this.light = { ambient: new THREE.Color(0.5, 0.5, 0.5), sun: new THREE.Color(1, 0.8, 0.6), sunDir: new THREE.Vector3(0, 1, 0) };
     this._updateLight();
     this.audio = new AmbAudio(game.audio);
@@ -144,7 +145,8 @@ export class Ambience {
     // Gusty wind: slow heading wander + gust envelope.
     const gust = 1 + 0.35 * Math.sin(t * 0.21) + 0.2 * Math.sin(t * 0.73 + 1.3) + 0.1 * Math.sin(t * 1.9);
     const head = Math.sin(t * 0.05) * 0.25;
-    this.wind.copy(this.windBase).applyAxisAngle(new THREE.Vector3(0, 1, 0), head).multiplyScalar(gust);
+    this.wind.copy(this.windBase).applyAxisAngle(this.up, head).multiplyScalar(gust);
+    for (const motion of this.game.level.motions) motion.update(t, this.wind);
     this._updateLight();
     const ctx = this._ctx(dt);
     // Amortised simulation: fires tick at full rate only when one is near (<40 m) or in view, otherwise

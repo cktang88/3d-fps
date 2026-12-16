@@ -38,7 +38,7 @@ export function detailMaterial(level, kind) {
 // Each face projects onto its broadest plane. A single oblique projection
 // collapses triangles parallel to the projection ray. Per-vertex choices
 // interpolate across unrelated charts, so split only the shared seam vertices.
-function combine(parts, kind) {
+export function combineDetail(parts, kind) {
   let vertices = 0, elements = 0;
   for (const { geometry: g } of parts) {
     vertices += g.attributes.position.count;
@@ -205,7 +205,7 @@ export class DetailLayer {
 
   finish() {
     for (const [kind, parts] of this.batches) {
-      const mesh = new THREE.Mesh(combine(parts, kind), detailMaterial(this.level, kind));
+      const mesh = new THREE.Mesh(combineDetail(parts, kind), detailMaterial(this.level, kind));
       mesh.name = mesh.material.name = 'detail-' + kind;
       mesh.matrixAutoUpdate = false;
       mesh.receiveShadow = kind !== 'light';

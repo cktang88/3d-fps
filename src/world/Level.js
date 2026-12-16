@@ -105,6 +105,7 @@ export class Level {
     this.spawns = { 0: [], 1: [], ffa: [] };
     this.patrolPoints = [];
     this.dynamicProps = [];
+    this.motions = [];
     this.interiorLights = [];
     this.indoorVolumes = this.isDepot ? INDOOR_VOLUMES() : [];
     this.rainShelters = [];
@@ -114,6 +115,13 @@ export class Level {
     this.flicker = [];
     this.bounds = 58;
     _seed = 20240611;
+  }
+
+  // Moving scenery lives outside the baked level group. It must not be
+  // merged into static shadow proxies, visibility cells or navigation.
+  addMotion(root, update) {
+    this.game.renderer.scene.add(root);
+    this.motions.push({ root, update });
   }
 
   // ---------------------------------------------------------------- primitives
