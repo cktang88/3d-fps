@@ -27,9 +27,10 @@ Compare [Q/E leaning around cover](docs/FP_FRAMING.md#leaning-around-cover),
 
 ## Maps
 
-Choose a location on the main menu, then start **Team Deathmatch**, **Free-for-All**,
-**Control** or **[Rotating Control](docs/maps/rotation.md)**.
-Switching locations reloads the page so only one map occupies GPU memory at a time.
+Choose **Team Deathmatch**, **Free-for-All**, **Control** or **[Rotating Control](docs/maps/rotation.md)**.
+[Pick one of six maps](docs/maps/wear/round-picker.webp) before the round or rematch.
+For the current location, click **Start round**. For another location, click **Load map**.
+The page reloads with your mode selected. Click **Start round** to capture the mouse.
 Hold **M** during a match to see your position, heading, raised routes and objective.
 The shooting range is on Ironline Depot.
 

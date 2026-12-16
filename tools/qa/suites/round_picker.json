@@ -1,0 +1,39 @@
+{
+  "tag": "roundPicker",
+  "map": "depot",
+  "match": false,
+  "w": 1280,
+  "h": 720,
+  "bootSettings": {
+    "quality": 1,
+    "qualityAuto": false,
+    "dynamicRes": false,
+    "upscaling": "quality",
+    "upscalingAuto": false,
+    "fpsCounter": false,
+    "fsrViewmodel": "output"
+  },
+  "views": [
+    {
+      "name": "picker",
+      "frames": 8,
+      "eval": "document.querySelector('[data-act=control]').click();document.querySelector('.map-picker input[value=tideway]').click()",
+      "read": "(() => {const d=document.querySelector('.map-picker[open]'), sizes=Array.from(d.querySelectorAll('img'), i=>i.naturalWidth); if (sizes.length!==6 || sizes.some(n=>n!==384) || d.dataset.mode!=='control' || d.querySelector(':checked').value!=='tideway' || d.querySelector('[data-act=start-round]').textContent!=='Load map') throw Error('Map selection or thumbnails failed'); return [d.dataset.mode, d.querySelector('.map-summary').textContent,sizes];})()"
+    },
+    {
+      "name": "start",
+      "frames": 5,
+      "shot": false,
+      "eval": "document.querySelector('.map-picker input[value=depot]').click()",
+      "read": "(() => {const d=document.querySelector('.map-picker[open]'); if (d.querySelector(':checked').value!=='depot' || d.querySelector('[data-act=start-round]').textContent!=='Start round') throw Error('Loaded map unavailable'); return d.querySelector('.map-summary').textContent;})()"
+    },
+    {
+      "name": "cancel",
+      "frames": 3,
+      "shot": false,
+      "eval": "document.querySelector('.map-picker [data-act=back]').click()",
+      "read": "[!document.querySelector('.map-picker[open]'),__game.menu.isOpen,__game.started]"
+    }
+  ],
+  "scriptFile": "tools/qa/suites/round_picker.script.js"
+}
