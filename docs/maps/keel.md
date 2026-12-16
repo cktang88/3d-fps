@@ -1,5 +1,7 @@
 # Keel · Arctic salvage yard
 
+[Compare the updated environment with the earlier build](SURFACES.md#keel).
+
 An icebreaker is being dismantled in a frozen dry dock. Its exposed red ribs frame the
 central yard. The raised deck lies north against the ice and the repair hall sits south,
 slightly west of center. The yard measures 90 × 68 m between its outer walls.

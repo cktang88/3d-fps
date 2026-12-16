@@ -1,5 +1,7 @@
 # Tideway · Ferry terminal
 
+[Compare the updated environment with the earlier build](SURFACES.md#tideway).
+
 A late sailing boards in the rain. The ferry and gantry cranes mark the north shore, the two
 stopped trams mark the south, and the split-flap board hangs above the Control zone. The
 playable area is 82 × 52 m. The ship, skyline and cranes sit outside the playable boundary.

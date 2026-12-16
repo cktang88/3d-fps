@@ -10,7 +10,7 @@ For a review-only request, skip editing and follow [the independent review brief
 
 ## Choose the view before touching the mesh
 
-1. Read the map's page in `docs/maps/`, its overhead plan and the [previous review](../../../docs/maps/DETAIL_REVIEW.md). Depot uses `docs/depot-routes.svg`.
+1. Read the map's page in `docs/maps/`, its overhead plan and the [previous review](../../../docs/maps/ART_REVIEW.md). Depot uses `docs/depot-routes.svg`.
 2. Pick a close approach, a side or rear view, and a route where the object must read at a distance. Use player height. Identify the missing shape, physical contact or route cue in each frame.
 3. Capture the original before editing. Use the same pose, settings, light and weather for the retake. See [the command examples](../../../docs/maps/DETAIL_PROMPTS.md#capture-and-check).
 
@@ -18,9 +18,10 @@ For a review-only request, skip editing and follow [the independent review brief
 
 - Start in `src/world/maps/<map>.js` and its `<Map>Detail.js`. Depot uses `src/world/Level.js` and `src/world/DepotDetail.js`. Look up the parent dimensions, axes, collision and walking surface. Units are metres, Y is up.
 - Choose one recognizable silhouette and define a local origin. Derive mounts, trim and fittings from the same dimensions. Check the underside, back and joins before adding texture. Use the [map examples](../../../docs/maps/DETAIL_PROMPTS.md#choose-a-modeling-technique) to select a profile, sweep, bevel or displaced surface.
-- For decorative parts in the five expansion maps, reuse the existing [DetailLayer](../../../src/world/DetailLayer.js). Feed world-space geometry into its existing batches. Finish once per layer. Use shared finishes and vertex colors. Keep generation deterministic and outside the frame loop.
+- For decorative parts on all six maps, reuse the existing [DetailLayer](../../../src/world/DetailLayer.js). Feed world-space geometry into its existing batches. Finish once per layer. Use shared finishes and vertex colors. Keep generation deterministic and outside the frame loop.
+- Choose a finish by its real surface. Reuse its color, roughness and normal scans with matching scale and orientation. Check the relief on bevels and near-parallel faces under grazing light. Compare sheltered and exposed patches in rain. Keep signage on its own legible atlas.
 - Put walkable, blocking and climbable shapes in the map's physical geometry. Never make a large visible obstacle that a player can pass through. Preserve door clearance and test the space above steps and jump landings.
-- Compare [measured costs](../../../docs/maps/MODELING.md#runtime-cost) before and after. Spend segments on visible curves. Cut hidden surfaces or duplicate fittings if the cost rises without a visible gain. Use triangle counts to track cost and rendered views to judge quality.
+- Compare [measured costs](../../../docs/maps/SURFACES.md#rendering-cost) before and after. Spend segments on visible curves. Cut hidden surfaces or duplicate fittings if the cost rises without a visible gain. Use triangle counts to track cost and rendered views to judge quality.
 
 ## Verify and hand off
 

@@ -1,5 +1,7 @@
 # Saffron · Old town
 
+[Compare the updated environment with the earlier build](SURFACES.md#saffron).
+
 The bell tower locates the open court from the surrounding alleys. North of it, a tiled cistern
 walk rises 2.8 m over the town. South, a pair of cross passages connect the square to a covered
 market. The level is 84 × 62 m, with team starts in the east and west courtyards.

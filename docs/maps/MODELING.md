@@ -1,5 +1,7 @@
 # Modeling and inspecting the environments
 
+This page records the first close-up pass. See [the latest comparisons](SURFACES.md) for all six maps.
+
 The close-up pass concentrates geometry where players actually approach it. The five
 new maps use Three.js meshes built in metres. The screenshots below come from the game.
 The clay views keep the same camera and lights and replace opaque standard materials
@@ -65,7 +67,8 @@ for the main, scope and probe cameras. Small fittings receive shadows and use th
 collision surfaces behind them. The large loading pallet behind Depot's office has its own
 collision and both Depot bakes have been updated.
 
-The table counts the new detail meshes after merging, before camera culling. The
+The table records the original modeling pass at `06ce86e`. See [the current measurements](SURFACES.md#rendering-cost) for all six maps.
+It counts the original detail meshes after merging, before camera culling. The
 last column includes positions, normals, colors, UVs and index data. These numbers
 exclude other geometry, textures, driver allocations and temporary build memory.
 A match loads only the selected location. Frame time also depends on visible

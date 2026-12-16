@@ -1,5 +1,7 @@
 # Orchard
 
+[Compare the updated environment with the earlier build](SURFACES.md#orchard).
+
 An old hilltop winery with twin slate towers, a working press and vines
 trained along the southern wall. The chateau marks north. From the
 entry courts, green boards point to the cellar and red boards to the vines.

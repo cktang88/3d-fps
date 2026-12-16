@@ -35,17 +35,21 @@ The shooting range is on Ironline Depot.
 
 | [Caldera](docs/maps/caldera.md) | [Saffron](docs/maps/saffron.md) | [Tideway](docs/maps/tideway.md) |
 | --- | --- | --- |
-| [![Turbine gallery](docs/maps/caldera/gallery.webp)](docs/maps/caldera.md) | [![Market arcade](docs/maps/saffron/arcade.webp)](docs/maps/saffron.md) | [![Pier stairs](docs/maps/tideway/ferry.webp)](docs/maps/tideway.md) |
+| [![Turbine gallery](docs/maps/surfaces/caldera-gallery.webp)](docs/maps/caldera.md) | [![Market arcade](docs/maps/surfaces/saffron-arcade.webp)](docs/maps/saffron.md) | [![Pier stairs](docs/maps/surfaces/tideway-ferry.webp)](docs/maps/tideway.md) |
 | Cross above the turbines or wind through the boiler tunnel. | Follow the bell tower to the fountain, or cut through the market. | Climb the ferry promenade or slip below it to the terminal. |
 | [Power station plan](docs/maps/caldera.svg) | [Old town plan](docs/maps/saffron.svg) | [Ferry terminal plan](docs/maps/tideway.svg) |
 
 | [Orchard](docs/maps/orchard.md) | [Keel](docs/maps/keel.md) | [Ironline Depot](docs/depot-routes.svg) |
 | --- | --- | --- |
-| [![Estate](docs/maps/orchard/chateau.webp)](docs/maps/orchard.md) | [![Arctic salvage](docs/maps/keel/ribs.webp)](docs/maps/keel.md) | [![Depot](docs/screenshots/depot-views.webp)](docs/depot-routes.svg) |
+| [![Estate](docs/maps/surfaces/orchard-chateau.webp)](docs/maps/orchard.md) | [![Arctic salvage](docs/maps/surfaces/keel-ribs.webp)](docs/maps/keel.md) | [![Depot](docs/maps/surfaces/depot-eastcourt.webp)](docs/depot-routes.svg) |
 | Climb to the cellar loft or cut through the trellises beneath the château. | Cross the salvage yard through a stripped ship or loop beneath the ice ridge. | Take the yard bridge, enter the crane hall or cross behind Dispatch. |
 | [Vineyard plan](docs/maps/orchard.svg) | [Shipyard plan](docs/maps/keel.svg) | [Depot plan](docs/depot-routes.svg) |
 
-The [independent six-map review](docs/maps/DETAIL_REVIEW.md) covers layout, close-ups and player movement.
+Compare [34 before-and-after views](docs/maps/SURFACES.md) and [measured rendering costs](docs/maps/SURFACES.md#rendering-cost).
+The [independent art review](docs/maps/ART_REVIEW.md) compares the results with
+[23 publisher images](docs/maps/references/README.md) from Counter-Strike, Valorant and Modern Warfare III.
+
+The [earlier six-map review](docs/maps/DETAIL_REVIEW.md) covers layout, close-ups and player movement.
 Compare [the first builds, new renders and clay views](docs/maps/MODELING.md#before-and-after), [early bot playtests](docs/maps/PLAYTEST.md)
 and [paired matches with swapped sides](docs/maps/rotation.md#paired-opening-review).
 

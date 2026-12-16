@@ -1,5 +1,7 @@
 # Caldera
 
+[Compare the updated environment with the earlier build](SURFACES.md#caldera).
+
 A flash-steam power station carved into a ridge of columnar basalt. The paired
 generators are the visual anchor. A break in the mountain roof lights their
 upper drums. Each leads to a different part of the station. Blue marks the

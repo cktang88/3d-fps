@@ -75,6 +75,30 @@ caveats separate. Do not edit the builder's files. After a fix, inspect the
 new job and an adjacent view before changing the verdict.
 ```
 
+## Surface and lighting review
+
+```text
+Pick one landmark, a nearby wall, and an approach the player can actually
+take. Compare a view under grazing light to the publisher reference linked
+for that map. State which view wins for material depth, continuous joins,
+and the visibility of the route. Include evidence for each decision.
+
+Use metre-scale UVs and aligned roughness and normal scans. Inspect exposed
+edges, ground contact and the reverse of the prop. Watch for flat-looking
+glass, mineral grain on fruit, repeated prints and water that looks solid.
+For a vegetation pass inspect where each stem meets both leaf and fruit.
+Compare the same place in rain and clear weather. Flag a change of light
+or camera between captures. Keep the original alongside the retake.
+
+Profile the same geometry with both implementations. Report packed bytes,
+submitted triangles, batches and every incorrectly rejected face. Track
+non-detail meshes and new textures separately. Give frame timings only
+if actually measured and name the renderer and device used.
+```
+
+See the [reference images](references/README.md), [paired gallery](SURFACES.md)
+and [review](ART_REVIEW.md) for examples.
+
 ## Capture and check
 
 Use Node 24 from the repo root. Reuse the [shared runner](../../tools/README.md#shared-qa-runner-use-this-instead-of-launching-your-own-browser).
@@ -83,7 +107,7 @@ The following Tideway example captures the same three views as the quick start.
 
 ```sh
 node tools/qa/map_views.mjs --review --clay --only=kiosk,coffee,eastlink,clay tideway
-node tools/qa/map_detail.mjs tideway
+node tools/qa/map_detail.mjs --profile tideway
 node --test tools/qa/detail_layer.test.mjs
 node tools/qa/map_routes.test.mjs --all-starts tideway
 ```
@@ -93,13 +117,14 @@ check errors and logs, then open the PNGs. Repeat the command after editing. Com
 the two job IDs. The clay frame repeats the **first review camera** before filtering.
 For Tideway this is `kiosk`. Keep that camera and `clay` in the selection for a matched
 pair. Clay preserves material sidedness, transparent surfaces and cutouts.
-Use [map_views.mjs](../../tools/qa/map_views.mjs) for the review lists and additional
-cameras. Use `node tools/qa/map_views.mjs --full --only=ridge,northshore keel` for views outside the review list.
+Use [map_views.mjs](../../tools/qa/map_views.mjs) for the review lists and
+[map_inspection.mjs](../../tools/qa/map_inspection.mjs) for additional cameras. Use `node tools/qa/map_views.mjs --full --only=ridge,northshore keel` for views outside the review list.
 
-Depot has its own geometry and checks. Use these instead of the expansion mesh audit.
+Depot also has its own geometry and checks. Include these alongside the shared mesh audit.
 
 ```sh
 node tools/qa/map_views.mjs --detail depot
+node tools/qa/map_detail.mjs --profile depot
 node tools/qa/building_traversal.mjs 60
 node --test tools/qa/depot_bakes.mjs
 node tools/qa/depot_map.mjs --check
