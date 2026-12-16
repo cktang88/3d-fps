@@ -1,5 +1,24 @@
 import * as THREE from 'three';
 
+// Inverse distance reference and rolloff, distance where the air filter
+// reaches 9 kHz, cutoff through geometry (Hz) and maximum reverb send.
+const spatial = {
+  shot: { ref: 2, rolloff: .65, air: 24, wall: 1650, reverb: .45, localReverb: .5 },
+  step: { ref: 1.6, rolloff: .65, air: 13, wall: 1300, reverb: .12, localReverb: .1 },
+  voice: { ref: 2.5, rolloff: .7, air: 18, wall: 2300, reverb: .16 },
+};
+
+function place(pan, p, time) {
+  if (!pan.positionX) return pan.setPosition(p.x, p.y, p.z);
+  if (time === undefined) {
+    pan.positionX.value = p.x; pan.positionY.value = p.y; pan.positionZ.value = p.z;
+  } else {
+    pan.positionX.setTargetAtTime(p.x, time, .012);
+    pan.positionY.setTargetAtTime(p.y, time, .012);
+    pan.positionZ.setTargetAtTime(p.z, time, .012);
+  }
+}
+
 /**
  * WebAudio engine. Supports loaded samples (with random pitch/variants) and a layered
  * procedural synthesiser used for guns / foley when no sample exists. Gun sounds follow the
@@ -15,6 +34,11 @@ export class Audio {
     this._pendingActions = new Map();
     this._heldActions = [];
     this._actionEnded = e => this._pendingActions.delete(e.currentTarget);
+    this._moving = new Map();
+    this._motionEnded = e => this._moving.delete(e.currentTarget);
+    this._hrtf = Array.from({ length: 12 }, () => ({ until: 0, pos: new THREE.Vector3() }));
+    this._right = new THREE.Vector3(1, 0, 0);
+    this._offset = new THREE.Vector3();
     this.listener = { pos: new THREE.Vector3(), fwd: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0) };
     this.volume = volume;
     this._noise = null;
@@ -143,67 +167,167 @@ export class Audio {
 
   updateListener(camera) {
     if (!this.running) return;
-    camera.getWorldPosition(this.listener.pos);
-    camera.getWorldDirection(this.listener.fwd);
-    const L = this.ctx.listener, p = this.listener.pos, f = this.listener.fwd;
+    const L = this.ctx.listener, { pos: p, fwd: f, up } = this.listener;
+    const t = this.ctx.currentTime;
+    camera.getWorldPosition(p);
+    // Camera forward is local -Z. Use the same world matrix for up so that
+    // lean, roll and steep pitch all give the panner the correct ear axis.
+    f.setFromMatrixColumn(camera.matrixWorld, 2).normalize().negate();
+    up.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+    this._right.crossVectors(f, up).normalize();
     if (L.positionX) {
-      const t = this.ctx.currentTime;
       L.positionX.setValueAtTime(p.x, t); L.positionY.setValueAtTime(p.y, t); L.positionZ.setValueAtTime(p.z, t);
       L.forwardX.setValueAtTime(f.x, t); L.forwardY.setValueAtTime(f.y, t); L.forwardZ.setValueAtTime(f.z, t);
-      L.upX.setValueAtTime(0, t); L.upY.setValueAtTime(1, t); L.upZ.setValueAtTime(0, t);
+      L.upX.setValueAtTime(up.x, t); L.upY.setValueAtTime(up.y, t); L.upZ.setValueAtTime(up.z, t);
     } else {
       L.setPosition(p.x, p.y, p.z);
-      L.setOrientation(f.x, f.y, f.z, 0, 1, 0);
+      L.setOrientation(f.x, f.y, f.z, up.x, up.y, up.z);
     }
+    for (const voice of this._moving.values()) {
+      const next = voice.follow();
+      if (!next) continue;
+      if (!voice.slot?.pos.equals(next)) {
+        place(voice.pan, next, t);
+        voice.slot?.pos.copy(next);
+      }
+      if (t >= voice.cue.refresh) this._updateAcoustics(voice.cue, next, t);
+    }
+    for (const slot of this._hrtf) {
+      if (!slot.focus) continue;
+      if (slot.until <= t) slot.focus = null;
+      else this._focus(slot, t);
+    }
+  }
+
+  // Reserve three slots for footfalls and one for calls during busy exchanges.
+  // Overflow still gets distance, delay and world-space equal-power panning.
+  _hrtfSlot(kind, duration) {
+    const t = this.ctx.currentTime;
+    const limit = kind === 'voice' ? 12 : kind === 'step' ? 11 : 8;
+    for (let i = 0; i < limit; i++) {
+      const slot = this._hrtf[i];
+      if (slot.until > t) continue;
+      slot.until = t + duration + .03;
+      slot.focus = null;
+      return slot;
+    }
+    return null;
+  }
+
+  // A modest left/right bias before the binaural filters helps bass-heavy
+  // sounds on speakers. Track the same ear axis as the filters on head turns.
+  _focus(slot, t) {
+    const offset = this._offset.subVectors(slot.pos, this.listener.pos);
+    const side = .27 * offset.dot(this._right) / Math.max(.25, offset.length());
+    if (t === undefined) slot.focus.pan.value = side;
+    else if (Math.abs(side - slot.side) < .005) return;
+    else slot.focus.pan.setTargetAtTime(side, t, .012);
+    slot.side = side;
+  }
+
+  // One geometry check per transient, or 10 Hz for a moving speaker. The
+  // panner continuously handles distance, including while the listener moves.
+  _updateAcoustics(cue, pos, t) {
+    const { kind, input, volume, lp, send, reverb } = cue;
+    const profile = spatial[kind];
+    const listener = this.listener.pos;
+    const d = pos.distanceTo(listener);
+    const blocked = d > .1 && this.lineOfSight?.(listener, pos) === false;
+    const edge = kind === 'step' ? 1 - THREE.MathUtils.smoothstep(d, 17, 30) : 1;
+    const gain = volume * edge * (blocked ? .48 : 1);
+    const air = 18000 / (1 + (d / profile.air) ** 2);
+    const cutoff = Math.max(900, blocked ? Math.min(air, profile.wall) : air);
+    const wet = reverb * (.4 + .6 * Math.min(1, d / profile.air));
+    if (t === undefined) {
+      input.gain.value = gain;
+      lp.frequency.value = cutoff;
+      if (send) send.gain.value = wet;
+    } else {
+      input.gain.setTargetAtTime(gain, t, .035);
+      lp.frequency.setTargetAtTime(cutoff, t, .035);
+      if (send) send.gain.setTargetAtTime(wet, t, .035);
+    }
+    cue.refresh = this.ctx.currentTime + .1;
   }
 
   // Output node chain for a sound at a world position (null => 2D / first person).
   _out(pos, gain = 1, opts = {}) {
     const ctx = this.ctx;
     const g = ctx.createGain();
-    g.gain.value = gain;
-    let node = g;
+    const profile = spatial[opts.kind];
+    const reverb = opts.reverb ?? (pos ? profile?.reverb : profile?.localReverb) ?? .35;
+    let node = g, lp, send, slot;
     if (pos) {
+      // Fold stereo recordings to a point without changing the sample
+      // buffers that are shared with first-person sounds.
+      g.channelCount = 1;
+      g.channelCountMode = 'explicit';
       const dist = pos.distanceTo(this.listener.pos);
-      const pan = ctx.createPanner();
-      pan.panningModel = 'HRTF';
-      pan.distanceModel = 'inverse';
-      pan.refDistance = opts.ref ?? 4;
-      pan.rolloffFactor = opts.rolloff ?? 1.1;
-      pan.maxDistance = 400;
-      pan.positionX.value = pos.x; pan.positionY.value = pos.y; pan.positionZ.value = pos.z;
-      // Air absorption: far sounds lose highs.
-      const lp = ctx.createBiquadFilter();
+      lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = THREE.MathUtils.clamp(18000 - dist * 160, 900, 18000);
-      g.connect(lp).connect(pan);
-      node = pan;
+      if (!profile) lp.frequency.value = THREE.MathUtils.clamp(18000 - dist * 160, 900, 18000);
+      node = g.connect(lp);
+      // Pan on arrival. Even a sound already in flight must follow a head turn.
       const delay = Math.min(dist / 343, 1.9);
       if (delay > 0.02) {
         // This voice's delay is fixed. Leave a little room for rounding
         // without reserving two seconds of delay line for every sound.
         const d = ctx.createDelay(delay + 0.01);
         d.delayTime.value = delay;
-        pan.connect(d);
-        node = d;
+        node = node.connect(d);
       }
+      slot = this._hrtfSlot(opts.kind, delay + (opts.duration ?? .45));
+      if (profile && slot && ctx.createStereoPanner) {
+        slot.focus = ctx.createStereoPanner();
+        slot.pos.copy(pos);
+        this._focus(slot);
+        node = node.connect(slot.focus);
+      }
+      const pan = ctx.createPanner();
+      pan.panningModel = slot ? 'HRTF' : 'equalpower';
+      pan.distanceModel = 'inverse';
+      pan.refDistance = opts.ref ?? profile?.ref ?? 4;
+      pan.rolloffFactor = opts.rolloff ?? profile?.rolloff ?? 1.1;
+      pan.maxDistance = 400;
+      place(pan, pos);
+      node = node.connect(pan);
     }
     node.connect(this.sfx);
-    if (opts.reverb !== 0) {
-      const rs = ctx.createGain();
-      rs.gain.value = opts.reverb ?? 0.35;
-      node.connect(rs).connect(this.reverb);
+    if (reverb) {
+      send = ctx.createGain();
+      node.connect(send).connect(this.reverb);
+    }
+    if (pos && profile) {
+      const cue = { kind: opts.kind, input: g, volume: gain, lp, send, reverb };
+      this._updateAcoustics(cue, pos);
+      if (opts.moving) Object.assign(opts.moving, { cue, pan: node, slot });
+    } else {
+      g.gain.value = gain;
+      if (send) send.gain.value = reverb;
     }
     return g;
   }
 
-  play(name, { pos = null, volume = 1, pitch = 1, pitchVar = 0.06, reverb, ref, rolloff, when = 0, actionActive = null } = {}) {
+  // For a moving voice, follow() returns the current world position or null
+  // to hold the last position. One-shots always stay where they began.
+  play(name, {
+    pos = null, volume = 1, pitch = 1, pitchVar = 0.06, reverb, ref, rolloff,
+    when = 0, actionActive = null, kind, follow,
+  } = {}) {
     if (!this.running) return null;
     const list = this.buffers.get(name);
     if (!list) return null;
     const buffer = list[(Math.random() * list.length) | 0];
     const rate = pitch * (1 + (Math.random() * 2 - 1) * pitchVar);
-    return this._playSample(buffer, rate, this._out(pos, volume, { reverb, ref, rolloff }), when, actionActive);
+    const moving = pos && kind === 'voice' && follow ? { follow } : null;
+    const duration = when + buffer.duration / rate;
+    const out = this._out(pos, volume, { reverb, ref, rolloff, kind, duration, moving });
+    const src = this._playSample(buffer, rate, out, when, actionActive);
+    if (moving) {
+      this._moving.set(src, moving);
+      src.addEventListener('ended', this._motionEnded, { once: true });
+    }
+    return src;
   }
 
   _playSample(buffer, rate, output, when, actionActive) {
@@ -306,8 +430,11 @@ export class Audio {
     if (!this.running) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     const sup = profile.suppressed;
-    const out = this._out(pos, (profile.volume ?? 1) * (sup ? 0.35 : 1), {
-      reverb: sup ? 0.12 : 0.5, ref: sup ? 2 : 6, rolloff: sup ? 1.6 : 0.9,
+    const volume = (profile.volume ?? 1) * (sup ? .35 : 1);
+    // Keep headroom for close sounds and the louder low-frequency profiles.
+    const trim = pos ? .52 / Math.sqrt(Math.max(1, profile.body ?? 1)) : 1;
+    const out = this._out(pos, volume * trim, {
+      kind: 'shot', reverb: sup ? .12 : undefined, rolloff: sup ? 1.6 : undefined,
     });
     const v = 1 + (Math.random() - 0.5) * 0.08;
 
@@ -373,9 +500,10 @@ export class Audio {
 
   footstep(pos, surface = 'concrete', vol = 1) {
     if (!this.running) return;
-    if (this.has('step_' + surface)) return this.play('step_' + surface, { pos, volume: vol, reverb: 0.1, ref: 2 });
+    if (pos && pos.distanceTo(this.listener.pos) >= 30) return;
+    if (this.has('step_' + surface)) return this.play('step_' + surface, { pos, volume: vol, kind: 'step' });
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
-    const out = this._out(pos, vol * 0.5, { reverb: 0.08, ref: 2 });
+    const out = this._out(pos, vol * 0.5, { reverb: .08, kind: 'step', duration: .17 });
     const f = { concrete: 900, metal: 2400, wood: 500, dirt: 350, gravel: 1500 }[surface] || 900;
     const n = this._noiseSrc(t, 0.12);
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * (0.8 + Math.random() * 0.4); bp.Q.value = surface === 'metal' ? 5 : 1.2;
@@ -473,7 +601,7 @@ export class Audio {
     // Sampled crunch + low-frequency boom, with the synth layer as a long tail.
     this.play('expl_crunch', { pos, volume: 1.6, pitch: 0.8, pitchVar: 0.08, reverb: 0.7, ref: 12, rolloff: 0.6 });
     this.play('expl_low', { pos, volume: 1.8, pitch: 0.9, pitchVar: 0.05, reverb: 0.5, ref: 14, rolloff: 0.5 });
-    const out = this._out(pos, this.has('expl_crunch') ? 1.1 : 2.2, { reverb: 0.8, ref: 10, rolloff: 0.7 });
+    const out = this._out(pos, this.has('expl_crunch') ? 1.1 : 2.2, { reverb: 0.8, ref: 10, rolloff: 0.7, duration: 1.85 });
     const n = this._noiseSrc(t, 1.8);
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
     lp.frequency.setValueAtTime(6000, t); lp.frequency.exponentialRampToValueAtTime(120, t + 1.6);
