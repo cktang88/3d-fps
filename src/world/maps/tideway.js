@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tidewayDetail } from './TidewayDetail.js';
-import { officeWindows, platform, quayAds, tramAds } from './TidewayFinish.js';
+import { gateOffset, officeWindows, platform, platformPosts, quayAds, tramAds } from './TidewayFinish.js';
 import { platformPrint, travelPrints } from './TidewayPrint.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -278,7 +278,7 @@ export function build(level) {
   const slab = (x, z, w, d, h, m = 'concreteWall') => box(m, x, h / 2, z, w, h, d);
   const pole = (x, z, bottom, height, r, m = silver) => cyl(m, V(x, bottom, z), V(x, bottom + height, z), r, 10, trim);
   const shade = (x, z, w, d, y) => level.rainShelter(box(navy, x, y, z, w, 0.2, d, high));
-  const port = (at, w) => ({ at, w, y0: 0, y1: 3.65 });
+  const port = (at, w, y1 = 3.65) => ({ at, w, y0: 0, y1 });
   const face = side => side === 1 ? 0 : Math.PI;
   const pylons = (x, z, y, width, depth, paint) => {
     slab(x, z, width, depth, y, navy);
@@ -466,27 +466,89 @@ export function build(level) {
   level.indoorVolumes.push(hall);
   edge('tiles', 0, 0.002, 0, 39.96, 0.018, 19.96);
   const walls = { trim: dark, doorFrame: silver, name: 'Arrivals' };
+  // Canted shopfronts frame the diagonal through the interchange. A
+  // continuous wall carries the visible face and the collision normal.
+  // Fill the space behind it so neither a spawn nor a bot can use it.
+  function shopfront(x, z, dx, dz, label, neon) {
+    const width = Math.hypot(dx,dz), rot = Math.atan2(dz,dx);
+    const u = x+dx/2, v = z+dz/2, side = Math.sign(dx*dz);
+    const normal = (offset) => [u+Math.sin(rot)*offset*side, v+Math.cos(rot)*offset*side];
+    const [cx,cz] = normal(-0.16);
+    box(navy, cx, 2.27, cz, width, 4.54, 0.33, { rot });
+    const count = Math.ceil(Math.abs(dx)/0.74);
+    for (let i=0;i<count;i++) {
+      const depth = dz * (1-(i+1)/count);
+      if (!depth) break;
+      box(navy, x+(i+0.5)*dx/count, 2.15, z+depth/2, Math.abs(dx)/count,
+        4.3, Math.abs(depth), { render:false });
+    }
+    const band = (material, y, h, w, offset) => {
+      const [a,b] = normal(offset);
+      box(material, a,y,b,w,h,0.054,{...trim,rot});
+    };
+    band(silver,0.25,0.48,width-0.14,0.029);
+    band(tint,1.99,2.48,width-0.57,0.025);
+    band(neon,3.29,0.083,width-0.19,0.05);
+    band(silver,4.42,0.18,width-0.04,0.026);
+    const [a,b] = normal(0.065);
+    sign(label,a,2.19,b,4.34,1.1,rot+(side<0?Math.PI:0));
+    for (const k of sides) {
+      const dist = k*(width/2-0.59);
+      for (let i=-1;i<=1;i++) {
+        const d = dist + 0.137*i;
+        box('wood',a+Math.cos(rot)*d,1.87,b-Math.sin(rot)*d,0.081,2.72,0.082,{...trim,rot});
+      }
+    }
+  }
   for (const s of sides) {
+    // The clock rooms turn the player across the end of each hall.
+    const transfer = 11.7 * s, entry = -5.9 * s;
     level.wall(navy, s * 20, -10, s * 20, 10, 0, 6, 0.38,
-      [port(3.25, 3.7), port(10, 5.8), port(16.75, 3.7)], walls);
-    level.wall(ivory, -20, s * 10, 20, s * 10, 0, 5, 0.4, [
-      port(6, 4.8), port(20, 5.9), port(34, 4.8),
-      ...[12.75, 27.25].map(at => ({ at, w: 5, y0: 0.96, y1: 3.56 })),
-    ], { ...walls, glass: 'none' });
+      [port(10 + entry, 3.46)], walls);
+    level.wall(ivory, transfer, -9.8, transfer, 9.8, 0, 4.82, 0.36,
+      [port(9.8 + 3.05*s, 3, 3.12)], { ...walls, name: 'Ticket control' });
+    shopfront(11.88*s,-9.8*s,6.65*s,8.52*s,s>0?'D':'E',s>0?aqua:pink);
+    shopfront(19.81*s,9.8*s,-3.64*s,-10.26*s,'A',s>0?pink:aqua);
+    shopfront(11.52*s,9.8*s,-7.2*s,-5.18*s,s>0?'B':'C',s>0?pink:aqua);
+    slab(8.07*s, -8.605*s, 6.9, 2.4, 4.16, navy);
+    slab(10.78*s,-6.34*s,1.48,2.13,4.24,navy);
+    // A single covered exit per platform. Opposite signs of the offset
+    // put a full concourse turn between the quay and the tram shelter.
+    const gate = -s * gateOffset;
+    const neon = s > 0 ? pink : aqua;
+    level.wall(ivory, -20, s * 10, 20, s * 10, 0, 5, 0.4,
+      [port(20 + gate, 2.8, 3.35)], { ...walls, name: s > 0 ? 'Tram link' : 'Quay' });
+    slab(-1.42*s, 11.58*s, 0.44, 2.76, 3.74, navy);
+    shade(gate, 11.61*s, 4.2, 2.82, 3.84);
+    edge(neon, gate, 3.78, 13.04*s, 4.12, 0.071, 0.054);
+    edge(cool, gate, 3.72, 11.55*s, 1.95, 0.055, 0.24);
+    for (const t of sides) beam(silver, V(gate+t*1.83, 2.87, 10.2*s), V(gate+t*1.83, 3.75, 12.78*s), 0.12, 0.14);
     for (const t of sides) {
       const y = s === 1 ? 'D' : 'E';
-      sign(y, s * 20 + t * 0.204, 4.65, 0, 5.36, 1.34, t * halfPi);
-      sign(t * s === 1 ? 'T' : s > 0 ? 'B' : 'C', 0, 4.29, s * 10 + t * 0.212, 4.45, 0.98, face(t));
+      sign(y, s * 20 + t * 0.204, 4.43, entry, 4.38, 1.1, t * halfPi);
+      sign(t * s === 1 ? 'T' : s > 0 ? 'B' : 'C', gate, 4.16, s * 10 + t * 0.212, 4.45, 0.98, face(t));
+      sign(t === s ? 'A' : y, transfer+t*0.201, 3.86, 3.05*s, 3.59, 0.91, t*halfPi);
       if (t === 1) edge(s === 1 ? aqua : pink, s * 19.9, 5.6, 0, 0.64, 0.08, 19.96);
     }
-    for (const x of [-18, -11, -4, 4, 11, 18]) {
+    for (const x of platformPosts) {
       edge(navy, x, 2.5, s * 10, 0.54, 5.1, 0.55);
-      edge(s > 0 ? pink : aqua, x, 2.4, s * 10, 0.57, 3.68, 0.13);
+      edge(neon, x, 2.91, s * 10, 0.093, 3.68, 0.58);
     }
     edge(navy, 0, 5.06, s * 10, 40.96, 0.44, 1.04);
     edge(s > 0 ? pink : aqua, 0, 4.85, s * 10, 40.92, 0.064, 1.08);
-    for (const x of [-14, 14]) for (const t of sides) {
-      sign(t === s ? 'A' : s > 0 ? 'B' : 'C', x, 4.24, s * 10 + t * 0.212, 3.6, 0.9, face(t));
+    // Baggage shutters inside the clock rooms, lit directories on the deck.
+    const shutter = 14.05*s;
+    sign(s > 0 ? 'D' : 'E', shutter, 4.24, s*9.788, 3.6, 0.9, face(-s));
+    edge(dark, shutter, 1.72, s*9.777, 3.99, 3.44, 0.06);
+    edge('corrugated', shutter, 1.74, s*9.742, 3.72, 3.16, 0.048);
+    edge(silver, shutter, 0.17, s*9.715, 3.74, 0.15, 0.049);
+    edge(neon, shutter, 3.45, s*9.729, 3.98, 0.062, 0.094);
+    for (const k of sides) {
+      for (const u of [7.9,12.98]) {
+        edge(navy, u*k, 2.19, 10.23*s, 2.89, 2.49, 0.11);
+        sign(u < 10 ? 'metro' : 'ad'+(s>0 ? (k>0?2:0) : (k>0?3:1)),
+          u*k, 2.17, 10.296*s, u < 10 ? 2.16 : 1.19, 2.17, face(s));
+      }
     }
     const roof = roofMember(level, navy, 0, 7.75, 5.35, s * 10.75, 41, 0.18);
     level.rainShelter(roof);
@@ -511,8 +573,7 @@ export function build(level) {
     }
     totem(s * 10.2, -0.38 * s, s > 0 ? 4 : 0, true, s > 0 ? 6 : 1);
     edge(aqua, u + 2.2 * s, 0.86, v, 2.63, 0.06, 1.34);
-    // An independent ticket booth and coffee stand. Counters are open
-    // on both flanks. A low sill behind the kiosk leads straight to the pier.
+    // The platform entrance runs beside the kiosk.
     const x = -s * 7.3, z = 6.32 * s, accent = s > 0 ? pink : aqua;
     slab(x, z, 5.36, 2.1, 1.12, 'wood');
     edge(dark, x, 1.12, z, 5.45, 0.12, 2.26);
@@ -536,7 +597,7 @@ export function build(level) {
         edge(dark, x + t, 1.37, z - s * 0.56, 0.65, 0.38, 0.31);
         sign('06', x + t, 1.44, z - s * 0.72, 0.57, 0.15, face(-s));
       }
-      sign(s > 0 ? 'M' : 'i', x, 3.62, z + t * 1.23, 3.56, 0.86, face(t));
+      if (t === -s) sign(s > 0 ? 'M' : 'i', x, 3.62, z + t * 1.23, 3.56, 0.86, face(t));
     }
     box(dark, x, 3.62, z, 5.8, 0.92, 2.44, high);
     edge(accent, x, 3.14, z, 5.84, 0.065, 2.48);
@@ -547,13 +608,25 @@ export function build(level) {
     light(x, 2.74, z - 1.24 * s, s > 0 ? 0xffac83 : 0x48ffff, 23, 6);
     totem(14.2 * s, 2.1 * s, s > 0 ? 2 : 5, true, s > 0 ? 5 : 6);
     bench(14 * s, 4 * s, s);
-    prop('wetSign', s * 17.45, s * 3.92);
+    prop('wetSign', s * 16.87, s * 2.8);
     for (const d of [-1, 1]) {
       edge(gold, s * 14, 0.016, 6.5 * d, 0.1, 0.008, 7.1);
       edge(gold, s * 14.3, 0.016, 6.5 * d, 0.045, 0.008, 7.1);
-      sign(s === 1 ? 'D' : 'E', s * 19.78, 4.42, 6.5 * d, 3.8, 0.94, -s * halfPi);
     }
+    // Seat backs on the point are sheltered by tall timetable cases.
+    // Their returns force a bend, even across the two offset openings.
     bench(s * 1.8, s * 4.85, -s);
+    const caseX = 0.54*s, caseZ = 5.56*s;
+    slab(caseX, caseZ, 5.94, 0.55, 3.12, navy);
+    edge(silver, caseX, 3.12, caseZ, 6.02, 0.102, 0.65);
+    edge(neon, caseX, 2.96, caseZ, 6, 0.088, 0.62);
+    for (const t of sides) {
+      const z = caseZ + t*0.302;
+      edge(dark, caseX, 1.79, z, 5.55, 1.92, 0.078);
+      sign(s > 0 ? 'B' : 'C', 1.62*s, 2.15, z+t*0.044, 3.12, 0.78, face(t));
+      sign('metro', -1.03*s, 1.78, z+t*0.044, 1.68, 1.68, face(t));
+      for (const y of [1.07,1.23,1.39,1.55]) edge(silver, 1.62*s, y, z+t*0.045, 3.1, 0.051, 0.054);
+    }
     edge(aqua, 0, 0.015, s * 3.42, 39, 0.005, 0.034);
     edge(ivory, 0, 0.015, s * 3.33, 39, 0.005, 0.076);
     light(s * 12, 4.06, 0, 0x9be6ff, 46, 13);
@@ -566,6 +639,34 @@ export function build(level) {
     edge(aqua, 0, 4.93 + 1.35 * s, 0, 0.58, 0.04, 5.52);
   }
   light(0, 3.38, 0, 0xffdb98, 44, 11);
+
+  // Service bays project from the building and the opposite pier in
+  // alternation. Each gives the next stretch of platform a blind corner.
+  for (const s of sides) {
+    for (const [x, start, end, height, neon] of [
+      [16.45, -14.58, -10.2, 3.76, aqua],
+      [8.9, -17.94, -13.38, 2.69, aqua],
+      s > 0 ? [15.32, 10.2, 17.86, 3.76, pink] : [19.16, 10.2, 20.08, 3.76, pink],
+    ]) {
+      const u = x*s, z = (start + end)/2, depth = end - start;
+      slab(u, z, 1.32, depth, height, navy);
+      edge(silver, u, height, z, 1.46, 0.115, depth+0.06);
+      edge(neon, u, height-0.19, z, 1.37, 0.082, depth+0.028);
+      edge(silver, u, 0.19, z, 1.4, 0.36, depth+0.036);
+      for (const t of sides) {
+        edge(dark, u+t*0.678, 1.405, z, 0.064, 1.89, depth-0.59);
+        edge(tint, u+t*0.714, 1.504, z, 0.043, 1.45, depth-0.9);
+        sign(z>0?'B':'1',u+t*0.747,1.54,z,2.91,0.74,t*halfPi);
+      }
+    }
+    // Fixed bay doors close the gaps under the deck between the piers.
+    // The walk underneath now opens toward the quay at the lift alone.
+    slab(s*6.19, -18.2, 4.92, 0.37, 2.72, dark);
+    for (const t of sides) {
+      edge('corrugated', s*6.19, 1.29, -18.2+t*0.193, 4.7, 2.33, 0.058);
+      edge(aqua, s*6.19, 2.36, -18.2+t*0.225, 4.67, 0.056, 0.05);
+    }
+  }
 
   // Accessible gantry. Two independently navigable paths below the deck,
   // one against the sea wall and one on the terminal side.
@@ -723,6 +824,17 @@ export function build(level) {
   // Streetcar exchange. A pair of stopped trams split the platform into
   // shorter crossings. Gantries span the tracks and support the overhead line.
   const wipers = [];
+  // At the west car passengers pass behind the tram. The east car
+  // backs onto a plant room so the route must swap sides at the stop.
+  slab(12.6, 24.27, 15.16, 2.74, 3.16, dark);
+  edge(silver, 12.6, 3.17, 24.31, 15.36, 0.19, 2.71);
+  for (const t of sides) {
+    const x = 12.6+t*7.593;
+    edge('corrugated', x, 1.55, 24.29, 0.081, 2.77, 2.25);
+    edge(navy, x+t*0.038, 1.76, 24.29, 0.066, 0.82, 2.11);
+    sign('03', x+t*0.076, 1.76, 24.29, 1.99, 0.51, t*halfPi);
+    edge(pink, x+t*0.042, 2.89, 24.29, 0.084, 0.091, 2.33);
+  }
   slab(0, 25.82, 82, 0.36, 6.35, 'concreteWall');
   edge(navy, 0, 1.52, 25.6, 82, 1.17, 0.1);
   edge(pink, 0, 2.14, 25.6, 82, 0.07, 0.1);
@@ -815,7 +927,7 @@ export function build(level) {
       level.patrolPoints.push(V(s * x, y || 0, z));
     }
   }
-  for (const [x, z] of [[-6, -17], [27, 22], [17, 6], [-27, 22], [-3, 18], [-14, -24]]) {
+  for (const [x, z] of [[-6, -16.7], [27, 22], [14.36, 6.85], [-27, 22], [-3, 18], [-14, -24]]) {
     level.spawns.ffa.push({ pos: V(x, 0, z), yaw: Math.atan2(x, z) });
   }
   // Sea and city silhouettes use the same finishes as the playable pier.

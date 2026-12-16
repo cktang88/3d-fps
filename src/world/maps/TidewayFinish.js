@@ -1,3 +1,7 @@
+// Shared by the gate openings, sign surrounds, pier fittings and wet deck.
+export const gateOffset = 3.1;
+export const platformPosts = [-18, -11, -5.55, 0.6, 5.55, 11, 18];
+
 // Preserve the source scans, contact dirt and shared precipitation uniforms.
 // Only Tideway's copies use the station lights and occupied office floors.
 function finish(level, key, suffix, code, functions = '', uniforms = {}) {
@@ -73,7 +77,7 @@ export function quayAds(s) {
 }
 
 export function tramAds(s) {
-  return [[s*13,18.28,s>0?4:2,5], [s*9.55,15.5,s>0?1:0,s>0?2:1]];
+  return [[s*12.7,18.28,s>0?4:2,5], [s*9.55,15.5,s>0?1:0,s>0?2:1]];
 }
 
 function reflectAds(sign, placements) {
@@ -147,16 +151,16 @@ export function platform(level, key, sign) {
           if (ray.y < 0. && abs(p.x + ray.x * canopy) < 20.) {
             glow += stripe(canopy, 4.85, .32) * vec3(1.,.04,.19);
             float door = abs(p.x + ray.x * canopy);
-            float entrance = stripe(door,14.,2.48) + stripe(door,0.,2.8);
-            float windowBay = stripe(door,7.25,2.48);
+            float entrance = stripe(p.x + ray.x * canopy,-${gateOffset.toFixed(2)},1.4);
+            float windowBay = stripe(door,7.9,1.45);
             glow += vec3(.34,.23,.14) * (entrance * stripe(canopy,1.9,1.94)
               + windowBay * stripe(canopy,2.4,1.35));
             glow += vec3(1.45,1.06,.61) * stripe(canopy,3.63,.28)
-              * (stripe(door,14.,1.8) + stripe(door,7.25,1.74));
+              * (stripe(door,12.98,1.18) + stripe(door,7.9,1.74));
           }
           // Pool of light at the thresholds, feathering into the cool
           // pavement beside the cast channel and the concrete barrier.
-          float threshold = stripe(abs(deck.x),14.,3.55) + stripe(abs(deck.x),7.25,3.4);
+          float threshold = stripe(abs(deck.x),12.98,2.61) + stripe(abs(deck.x),7.9,3.4);
           glow += vec3(.39,.24,.13) * stripe(deck.y,10.67,4.19) * threshold;
           ${reflectAds(sign, tramAds)}
         } else {

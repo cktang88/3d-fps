@@ -6,7 +6,7 @@ export const MAPS = {
   saffron: { name: 'Saffron', district: 'Old town', zone: 'Fountain court', description: 'Cross the fountain court, take the high terrace or wind through the covered market.', color: '#ffca64' },
   orchard: { name: 'Orchard', district: 'Vineyard', zone: 'Wine court', planScale: 20, description: 'Circle the estate by the loft and vines or enter the smaller court through the press gates.', color: '#b1dd73' },
   keel: { name: 'Keel', district: 'Arctic salvage', zone: 'Rib yard', planScale: 14, description: 'Find the stripped hull between the ice ridge and the salvage sheds.', color: '#9dd5ff' },
-  tideway: { name: 'Tideway', district: 'Ferry terminal', zone: 'Concourse', description: 'The promenade overlooks the waterfront. The tram lane skirts the terminal.', color: '#62e4ee' },
+  tideway: { name: 'Tideway', district: 'Ferry terminal', zone: 'Concourse', description: 'Cross the diagonal halls at the station clock or slip between the trams.', color: '#62e4ee' },
 };
 
 export const mapIdFrom = search => {

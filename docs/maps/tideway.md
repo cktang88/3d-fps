@@ -12,17 +12,18 @@ playable area is 82 × 52 m. The ship, skyline and cranes sit outside the playab
 
 ## The four crossings
 
-| Route | Length | Choice at the midpoint |
+| Route | Length | What to look for |
 | --- | ---: | --- |
-| Promenade | 88.2 m | Take either staircase to the upper deck. The lift housing divides the landing and gaps in the parapet let players drop to ground level. |
-| Quayside | 81.9 m | Follow the open terrace or cut through the covered space under the promenade. The terminal offers three doors and two low windows on this side. |
-| Concourse | 88.0 m | Pass the coffee stand and ticket booth to reach the point. Staggered counter islands break the view between the end doors. |
-| Tram lane | 86.2 m | Cross the glass shelter, take the platform beside the terminal or use the gap between the trams to reach the outer walkway. |
+| Promenade | 88.3 m | Take either staircase to the upper deck. The lift housing divides the landing and gaps in the parapet let players drop to ground level. |
+| Quayside | 84.1 m | Weave between service bays on the terrace. The passage beneath the deck opens onto the quay at the lift. |
+| Concourse | 98.3 m | Follow the angled storefronts under each station clock. The ticket gates lead diagonally across the point, between the café and the ticket booth. |
+| Tram lane | 92.0 m | Pass behind the west tram, cross the tracks between the two cabs, then continue along the terminal side of the east tram. |
 
-Lengths come from the west-to-east paths on the plan. The upper and lower paths share a footprint
-along the water. The crossover beneath the deck continues through the center of the concourse
-to the tram stop. The ends of the halls have staggered gates and banks of lockers to keep the
-opening views short.
+Lengths come from the west-to-east paths on the plan. Two diagonals meet under the departure
+board. The route through the clock rooms runs northwest to southeast across the point. The
+other diagonal connects the covered quay entrance to the tram stop. These gates sit 6.2 m
+apart along the east–west axis. Tall timetable cases behind the seats screen the approach to
+each one. The only other connections between the platforms are at the ends of the terminal.
 
 ## References and decisions
 
@@ -48,18 +49,19 @@ gantries, shelter, kiosks, benches and cup details are built from geometry at le
 - The [Three.js lathe implementation](https://github.com/mrdoob/three.js/blob/dev/src/geometries/LatheGeometry.js) revolves a profile around a vertical axis. I drew separate sections for the café pendants, grinder and stacked cups. Stretching the hull and canopy profiles along the pier gives each rescue boat a shallow keel and a broad bow.
 - The [rounded box implementation](https://github.com/mrdoob/three.js/blob/dev/examples/jsm/geometries/RoundedBoxGeometry.js) limits the edge radius to fit the shortest dimension. I reserved those extra faces for visible turns such as the tram crowns, espresso machine and overhead extractor casings.
 
-The [detail layer](../../src/world/maps/TidewayDetail.js) batches 62,332 triangles by finish into five meshes. The clocks, extractor blades, conduit clips, lifeboats and café fittings use the existing navigation and collision layout. The digital departure board and analog clocks both show 19:42.
+The [detail layer](../../src/world/maps/TidewayDetail.js) batches 102,128 triangles by finish into five meshes. The clocks, extractor blades, conduit clips, lifeboats and café fittings use the existing navigation and collision layout. The digital departure board and analog clocks both show 19:42.
 
 ## Verification
 
-Run `node tools/qa/map_routes.test.mjs tideway` for spawns, routes, doors, stairs and asset checks.
-The walkthrough crosses 20 doorways in both directions and checks 18 patrol positions.
+Run `node tools/qa/map_routes.test.mjs tideway --all-starts` for spawns, routes, doors, stairs and asset checks.
+The walkthrough crosses 14 doorways in both directions and checks 18 patrol positions.
+It also walks from all 16 team starting positions to each of the three rotating objectives.
 The first pass exposed diagonal views into the outer gates and a jump over the glass from
 the deck. The current layout extends the locker banks, shifts the outside starting positions
 and raises the visible windbreak to 8.3 m. Run `node tools/qa/map_views.mjs tideway` against
 the shared Chromium runner for the concourse, ferry, upper walk, tram, kiosk and underpass.
 
-In the 1088 × 612 Medium review (capture `1797404731600_maps_tideway`), the six static
+In the original 1088 × 612 Medium review (capture `1797404731600_maps_tideway`), the six static
 views used 77–109 draws. The subsequent Control round loaded both bakes. At the 15-second
 sample both teams had reached the point. A single scripted round checks access and does
 not establish team balance.
@@ -71,7 +73,8 @@ Tideway loads this texture.
 
 ## In-game views
 
-These player-height views were captured in Chromium at 1088 × 612 on Medium.
+These player-height views show the original terminal before the diagonal interchange.
+They were captured in Chromium at 1088 × 612 on Medium.
 Select a frame for the full image.
 
 | | |

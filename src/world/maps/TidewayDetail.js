@@ -4,6 +4,7 @@ import { DetailLayer, combineDetail, detailMaterial } from '../DetailLayer.js';
 import { fanBank } from '../FanBank.js';
 import { stationPaperwork } from './TidewayPrint.js';
 import { pierFittings, platformFittings } from './TidewayPier.js';
+import { gateOffset } from './TidewayFinish.js';
 
 const silver = 0xb3c7cd, steel = 0x556a74, black = 0x111e29, ink = 0x08121c;
 const cream = 0xf3e8cb, brass = 0xe4ac55, hot = 0xffefd0, blue = 0x176080;
@@ -614,7 +615,7 @@ function extractor(d,mounts,x,y,z,s) {
 
 // A brass relief of the harbour current wraps the check-in counters.
 // The ceiling baffles and slatted kick panels use flat-sided extrusions.
-function concourse(d) {
+function concourse(d, put) {
   // At player height only the top face of an inlaid strip is visible.
   // Discard the other five faces before the shared UV and material pass.
   const inlay = (x,y,z,w,depth,color,kind='paint') =>
@@ -659,14 +660,36 @@ function concourse(d) {
       inlay(i*2+0.103,0.0195,s*3.39,0.027,0.28,steel,'metal');
     }
     // Add return edges and stand-off brackets to platform sign boxes.
-    for(const x of [-14,0,14]) {
-      const w=x?3.83:4.67, y=x?4.24:4.29, h=1.06;
-      for(const t of sides) {
-        const z=s*10+t*0.235;
-        d.box(x,y-h*0.5,z,w-0.066,0.061,0.14,steel,'metal');
-        d.box(x-w*0.5,y,z,0.066,h,0.14,steel,'metal');
-        d.box(x+w*0.5,y,z,0.066,h,0.14,steel,'metal');
+    for (const [x,y,w,t] of [[14.05*s,4.24,3.83,-s],
+      [-gateOffset*s,4.16,4.67,1], [-gateOffset*s,4.16,4.67,-1]]) {
+      const z=s*10+t*0.235;
+      d.box(x,y-0.53,z,w-0.066,0.061,0.14,steel,'metal');
+      for (const k of sides) d.box(x+k*w/2,y,z,0.066,1.06,0.14,steel,'metal');
+    }
+    // A clerestory rail, timber jambs and card readers give both sides
+    // of ticket control a finished edge.
+    const wall = 11.7*s;
+    d.box(wall,4.8,0,0.54,0.18,19.58,steel,'metal');
+    for (const t of sides) {
+      const x = wall + 0.205*t;
+      d.box(x,4.549,0,0.072,0.066,19.5,s<0 ? 0xff3c77 : mint,'light');
+      for (const [center, span] of [[-7.04,5.24], [-1.48,5.67], [7.19,4.92]]) {
+        const z = center*s;
+        d.box(x,0.44,z,0.081,0.84,span,ink);
+        d.box(x,0.124,z,0.107,0.21,span+0.01,steel,'metal');
+        d.box(x,0.882,z,0.086,0.045,span+0.012,brass,'metal');
+        for (const k of sides) {
+          const jamb = z + k*(span/2-0.18);
+          for (let j=-1;j<=1;j++) d.box(x,2.665,jamb+j*0.109,0.087,3.49,0.074,0x995a37,'wood');
+        }
       }
+      d.box(x,3.289,3.05*s,0.123,0.064,3.2,steel,'metal');
+      d.box(x+t*0.046,3.236,3.05*s,0.036,0.048,2.91,hot,'light');
+      const reader = s*0.77;
+      d.box(x,1.38,reader,0.131,0.62,0.44,steel,'metal');
+      d.box(x+t*0.077,1.38,reader,0.04,0.543,0.374,black);
+      put('tap', x+t*0.1,1.428,reader,0.314,0.314,t*halfPi);
+      d.box(x+t*0.103,1.188,reader,0.024,0.032,0.228,mint,'light');
     }
     // The entry doors are framed with fluted timber panels, leaving the
     // centre of the ticket map and the self-service kiosks unobstructed.
@@ -949,7 +972,7 @@ export function tidewayDetail(level, benches, wipers) {
   pier(d);
   pierFittings(d,put);
   platformFittings(d,put);
-  concourse(d);
+  concourse(d, put);
   terminal(d, put, wipers);
   d.finish();
   put.finish();

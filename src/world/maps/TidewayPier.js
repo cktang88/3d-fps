@@ -1,7 +1,7 @@
 // Stainless hardware at the promenade and passenger deck. World space,
 // metres. The stair ramp and handrail centre lines belong to Level.stairs.
 import * as THREE from 'three';
-import { quayAds, tramAds } from './TidewayFinish.js';
+import { platformPosts, quayAds, tramAds } from './TidewayFinish.js';
 
 const zinc = 0xb2c3c6, dark = 0x152431, steel = 0x728897, ivory = 0xebecdf;
 const sides = [-1, 1];
@@ -161,30 +161,29 @@ export function platformFittings(d, put) {
   for (let j=-8; j<=8; j++) {
     d.box(j*2.4,4.85,10,.102,.134,1.135,steel,'metal');
   }
-  // Hooded fluorescent cases return above the two arrivals doors and
-  // ticket windows. Their light washes over the frame beside each opening.
+  // Hooded fluorescent cases light the wall maps and advertising bays.
   for (const s of sides) {
-    for (const bay of [7.25,14]) {
+    for (const bay of [7.9,12.98]) {
       const x = s*bay;
       d.box(x,3.694,10.367,3.04,.128,.378,dark);
       d.box(x,3.629,10.486,2.874,.064,.096,steel,'metal');
       d.box(x,3.61,10.447,2.796,.058,.187,new THREE.Color(0xffe0ae).multiplyScalar(2.8),'light');
     }
     d.level.interiorLight(11.55*s,3.15,11.62,0xffce97,9.8,6.4);
-    d.level.interiorLight(16.42*s,3.17,11.27,0xffdfb8,7.3,5.9);
+    d.level.interiorLight(17.46*s,3.17,11.27,0xffdfb8,7.3,5.9);
   }
   drain(d, put, 0, 13.84, 96);
   for (const s of sides) {
     drain(d, put, 14*s, -17.386, 16);
     for (const k of sides) {
-      // Platform-facing steel window boards. Rust runs from the returns,
+      // Platform-facing steel splash guards. Rust runs from the returns,
       // while the middle catches lighter abrasion from passengers' bags.
-      const x = k*7.25, z = 10.21*s;
-      put('spray', x, 0.446, z, 4.99, 0.876, face(s), {mirror:k===s});
-      put('spray', x, 4.219, z, 4.99, 1.18, face(s), {mirror:k!==s, crop:[0, 0, 0.94, 0.62]});
+      const x = k*7.9, z = 10.21*s;
+      put('spray', x, 0.446, z, 3.88, 0.876, face(s), {mirror:k===s});
+      put('spray', x, 4.219, z, 3.88, 1.18, face(s), {mirror:k!==s, crop:[0, 0, 0.94, 0.62]});
       for (const dx of [-1.25, 0, 1.25]) d.box(x+dx, 0.452, z, 0.019, 0.883, 0.013, steel);
-      d.box(x, 0.873, z, 5.1, 0.046, 0.129, zinc, 'metal');
-      d.box(x, 0.086, z, 4.98, 0.142, 0.061, steel, 'metal');
+      d.box(x, 0.873, z, 3.95, 0.046, 0.129, zinc, 'metal');
+      d.box(x, 0.086, z, 3.91, 0.142, 0.061, steel, 'metal');
       // Inboard stainless splash guards at the gate hall entrances.
       for (const [centre, w] of [[9*k, 4], [22*k, 3.8]]) {
         const wall=33.25*s;
@@ -212,7 +211,7 @@ export function platformFittings(d, put) {
         d.box(reader+s*0.015, 0.559, u, 0.043, 1.01, 0.068, steel, 'metal');
       }
     }
-    for (const u of [-18, -11, -4, 4, 11, 18]) {
+    for (const u of platformPosts) {
       d.box(u, 0.474, 10.278*s, 0.578, 0.924, 0.039, steel, 'metal');
       put('spray', u, 0.474, 10.302*s, 0.565, 0.912, face(s), {mirror:u<0});
     }
