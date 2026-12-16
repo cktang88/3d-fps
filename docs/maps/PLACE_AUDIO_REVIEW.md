@@ -98,7 +98,8 @@ and the other sounds playing during a round.
   or guarantee that every sound is audible in a busy round.
 
 Run `node --test tools/qa/place_audio.test.mjs tools/qa/place_lifecycle.test.mjs`
-for the geometry, mix, shelter and playback checks. To rebuild the 18-stop
+for the geometry, mix, shelter and playback checks. Run `node tools/qa/place_tour.mjs --audit`
+to repeat all 164 stereo renders and log the levels and reversal errors. To rebuild the 18-stop
 tour subset with Chromium and FFmpeg, run `node tools/qa/place_tour.mjs`.
 The tours use continuous playback at 32 kHz, so their loop phases and
 measurement windows differ from the independent renders.
