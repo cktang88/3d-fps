@@ -62,6 +62,14 @@ Use [`$ironline-map-detail`](.agents/skills/ironline-map-detail/SKILL.md) for ge
 [`$ironline-surface-finish`](.agents/skills/ironline-surface-finish/SKILL.md) for materials, signage and camera color,
 and the [builder and reviewer briefs](docs/maps/DETAIL_PROMPTS.md) for new environments.
 
+## Sound and movement
+
+[Listen to all six maps in stereo](docs/maps/PLACE_AUDIO_REVIEW.md#stereo-tours).
+Each clip changes location every four seconds. On [Tideway](docs/maps/life/tideway.mp3),
+listen for the change in the ferry engine as you go under the pier.
+In a match, turn your back to the ferry, then walk toward the trams.
+The sound follows the berth and fades behind you as the platform comes into earshot.
+
 ## Match conditions
 
 **Settings → Conditions** lets you set time and weather independently. Random changes the
@@ -264,7 +272,7 @@ src/render/             Renderer (presets, post stack, dynamic res), Fsr (FSR 1 
                         Pvs, ShadowCache, Lod, LightPool, Occlusion (bot occlusion culling)
 src/world/              Level, maps/ (location builders), LevelEnv (HDRI, IBL, height fog, light shafts, dust),
                         Materials (PBR library + shared "unify" pass), Geo (world-UV boxes), Ambience +
-                        ambience/ (DistantBattle, Fires, Weather, Flyover, AmbAudio, AmbParticles, flame, glsl)
+                        ambience/ (DistantBattle, Fires, Weather, Flyover, AmbAudio, PlaceAudio, AmbParticles, flame, glsl)
 src/game/               Game (loop, firing, grenades), Player (movement controller), PlayerBody (full-body
                         awareness), FPCamera, CamCurves (baked camera motion), Ballistics, Match (modes, spawns, medals)
 src/game/weapons/       WeaponDefs (weapons + attachments + stats), Weapon (state machine), Recoil (aim recoil),
@@ -387,6 +395,8 @@ rig, the legacy arms still load at boot):
   WispySmoke02, Flame03 — CC0; Poly Haven rusty_metal_04 — CC0.
 
 **Audio** (`audio/`):
+
+- [Ten location recordings](docs/maps/PLACE_AUDIO_SOURCES.md) from Freesound, edited for continuous looping and stereo positioning. CC0.
 
 - Gunshots & firearm foley: The Free Firearm Sound Library — CC0
   (https://github.com/buddingmonkey/FreeFirearmsSFXLibrary), plus edits from operation-steel-tide.
