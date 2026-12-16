@@ -99,3 +99,18 @@ test('indexed bevels and compact caps retain every original corner and normal', 
   assert(g.attributes.color.isFloat16BufferAttribute);
   assert(g.attributes.position.count < 200);
 });
+
+test('plain boxes keep independent transforms, standard winding and normals without unused UVs', () => {
+  const d = new DetailLayer({});
+  const make = () => d.box(1.7, -3.2, 0.53, 0.33, 1.1, 7, 0xffffff, 'paint', 0, 0.6, 0.2, 1.8);
+  const first = make();
+  first.rotateX(1).translate(20, 20, 20);
+  const second = make();
+  const expected = new THREE.BoxGeometry(0.33, 1.1, 7)
+    .rotateZ(1.8).rotateX(0.2).rotateY(0.6).translate(1.7, -3.2, 0.53);
+  for (const key of ['position', 'normal']) {
+    assert.deepEqual(second.attributes[key].array, expected.attributes[key].array);
+  }
+  assert.deepEqual(second.index.array, expected.index.array);
+  assert.equal(second.attributes.uv, undefined);
+});

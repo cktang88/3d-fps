@@ -44,8 +44,8 @@ function combine(parts, kind) {
     elements += g.index?.count ?? g.attributes.position.count;
   }
   const tile = { metal: 0.86, paint: 1.34, stone: 2.35, wood: 1.72 }[kind];
-  const charts = new Uint8Array(elements / 3);
-  const ids = new Uint32Array(vertices * 3);
+  const charts = tile ? new Uint8Array(elements / 3) : null;
+  const ids = new Uint32Array(vertices * (tile ? 3 : 1));
   let base = 0, offset = 0, count = 0;
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   for (const part of parts) {
@@ -67,8 +67,8 @@ function combine(parts, kind) {
         b.cross(c);
         const x = Math.abs(b.x), y = Math.abs(b.y), z = Math.abs(b.z);
         axis = y >= x && y >= z ? 1 : x > z ? 2 : 0;
+        charts[offset++] = axis;
       }
-      charts[offset++] = axis;
       const start = base + axis * vertices;
       if (!ids[start+i0]) ids[start+i0] = ++count;
       if (!ids[start+i1]) ids[start+i1] = ++count;
@@ -87,7 +87,7 @@ function combine(parts, kind) {
   for (const { geometry: g, tint, index: range } of parts) {
     const { position: p, normal: n, color: col } = g.attributes;
     for (let j = 0; j < range.count; j++) {
-      const axis = charts[Math.floor(offset / 3)];
+      const axis = charts ? charts[Math.floor(offset / 3)] : 0;
       index[offset++] = ids[axis * vertices + base + (g.index ? g.index.getX(j) : j)] - 1;
     }
     for (let j = 0; j < p.count; j++, base++) {
@@ -142,6 +142,19 @@ function bevelBox(w, h, depth, radius) {
   return g;
 }
 
+// The projected scans replace BoxGeometry UVs. Reuse the 12 triangles,
+// leaving each box its own positions and normals for subsequent transforms.
+let boxTemplate;
+function plainBox(w, h, depth) {
+  boxTemplate ??= new THREE.BoxGeometry();
+  const g = new THREE.BufferGeometry(), p = boxTemplate.attributes.position.clone();
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i)*w, p.getY(i)*h, p.getZ(i)*depth);
+  g.setIndex(boxTemplate.index);
+  g.setAttribute('position', p);
+  g.setAttribute('normal', boxTemplate.attributes.normal.clone());
+  return g;
+}
+
 export class DetailLayer {
   constructor(level) {
     this.level = level;
@@ -156,7 +169,7 @@ export class DetailLayer {
   }
 
   box(x, y, z, w, h, depth, color, kind = 'paint', radius = 0, ry = 0, rx = 0, rz = 0) {
-    const g = radius > 0 ? bevelBox(w,h,depth,radius) : new THREE.BoxGeometry(w,h,depth);
+    const g = radius > 0 ? bevelBox(w,h,depth,radius) : plainBox(w,h,depth);
     if (rz) g.rotateZ(rz);
     if (rx) g.rotateX(rx);
     if (ry) g.rotateY(ry);
