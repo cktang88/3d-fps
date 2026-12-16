@@ -33,6 +33,7 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
   // mask left mirror puddles in a dry vineyard even after rain stopped.
   Materials.unify.uWet.value = level.isDepot || level.mapId === 'tideway' ? skies.rain.wet : skies.clear.wet;
   const shaftDirection = level.sunDir.clone();
+  const skyFill = hemi.color.clone(), groundFill = hemi.groundColor.clone();
   return () => {
     const current = chooseConditions(g.settings, level.conditions);
     const time = times[current.time], sky = skies[current.weather];
@@ -54,6 +55,21 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
     skyParams.value.set(local.x, local.y, local.z, sky.cloud);
     scene.fog.density = sky.fog + (cold ? 0.002 : 0);
     scene.fog.color.setHex(sky.tint).lerp(new Color(time.sky), 0.32).multiplyScalar(current.time === 'dusk' ? 0.55 : 1);
+    if (level.mapId === 'orchard' && current.time === 'day' && current.weather === 'clear') {
+      // The sky panorama has no vineyard floor. Return warm light from
+      // the pale stone lanes into the shaded gates and under the vines.
+      // Retain the blue image-based fill and the existing shadow direction.
+      hemi.color.setHex(0xffe8ce);
+      hemi.groundColor.setHex(0xffc27d);
+      hemi.intensity = 1.25;
+      sun.color.setHex(0xffe5c1);
+      sun.intensity = 5.3;
+      level.sky.material.color.setRGB(1.12, 1.47, 1.92);
+      scene.fog.color.setHex(0xe0d6c4);
+    } else {
+      hemi.color.copy(skyFill);
+      hemi.groundColor.copy(groundFill);
+    }
     if (shafts) shafts.visible = shaftDirection.dot(dir) > 0.9 && sky.cloud < 0.7;
     if (dust) dust.material.uniforms.uLightDir.value.copy(dir).negate();
     g.renderer.setSun(dir, sun.color.clone().multiplyScalar(sun.intensity * 0.1 * (1 - sky.cloud)));
