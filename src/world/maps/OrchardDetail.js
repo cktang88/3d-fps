@@ -447,7 +447,7 @@ export function understory(d,x,z,n) {
 // cast top sits above the paving, so feet do not step through a grate.
 export function drainage(d) {
   for(const s of sides){
-    for(let i=0;i<7;i++) {
+    for(let i=0;i<(s<0?7:5);i++) {
       const x=4+s*(i+.5)*.475;
       d.box(x,.006,6.215,.472,.009,.247,0x322b25,'metal');
       for(const a of sides) d.box(x,.012,6.215+.118*a,.466,.018,.02,0x665443,'metal');

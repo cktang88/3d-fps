@@ -7,6 +7,7 @@ import { windMaterial } from './GardenWind.js';
 import { cask } from './OrchardCask.js';
 import { oliveBark, oliveTree } from './OrchardOlive.js';
 import { berry, fruitMaterial } from './OrchardFruit.js';
+import { estate } from './OrchardEstate.js';
 import { patina } from './OrchardPatina.js';
 import { masonry, glazing } from './OrchardMasonry.js';
 import {
@@ -529,9 +530,12 @@ export function build(l) {
     turret(detail,x,z,h);
     for(const s of S) {
       for(const y of [2.35,5.55,8.75,11.95]) if(y<h-1.2){
-        // The taller pair abut the rear wall and the chateau roof.
-        if(z>-18 || s>0 || y>9.2) window(x,y,z+s*2.51,s>0?0:P);
-        if(z>-18 || x*s>0 || y>9.2) window(x+s*2.51,y,z,P*s/2);
+        // Keep shutters clear of the chateau and the west court return.
+        if(z>-18 || s>0 || y>9.2) {
+          const shift=z>-18 && x<0 && s>0 && y<3 ? .93 : 0;
+          window(x+shift,y,z+s*2.51,s>0?0:P);
+        }
+        if(x*s>0 || y>9.2) window(x+s*2.51,y,z,P*s/2);
       }
       for(const k of S) edge(stone,x+s*2.34,(h-.32)/2,z+k*2.34,0.49,h-.32,0.49);
     }
@@ -549,7 +553,7 @@ export function build(l) {
       sign(4,x+.81,h+flagRise,z+s*.035,s>0?0:P,flagWidth*(1-2/flagColumns),.42,flagColumns-2);
     }
   }
-  function arch(x,z,y=0) {
+  function arch(x,z,y=0,open=true) {
     archTrim(detail,x,z,y);
     for(const s of S) {
       // The upper piers start inside their plinths above the parapet.
@@ -572,7 +576,7 @@ export function build(l) {
       l.mesh(i%2?stone:'plasterWhite',g,{worldUV:1.1});
       l.game.physics.addTrimesh(new THREE.Mesh(proxy),{surface:'concrete'});
     }
-    if (y===0) l.doors.push({name:'Orchard arch',x,z,nx:0,nz:1,w:3.68,y0:y,top:2.67});
+    if (y===0 && open) l.doors.push({name:'Orchard arch',x,z,nx:0,nz:1,w:3.68,y0:y,top:2.67});
   }
   l.bounds=34;
   l.indoorVolumes=[]; l.doors=[];
@@ -683,22 +687,16 @@ export function build(l) {
       }
     }
     for (const [x,z,h] of towers) tower(x*s,z,h);
-    olive(16.7*s,4.3);
-    low(8*s,1.8*s,4,1.28,1.32,'brick');
-    barrel(s*9.37,s*0.5);
-    low(18*s,9.5,6,1.22,3.92,'plaster');
-    window(18*s,1.91,10.12);
-    flowerBox(detail,18*s,1.91,10.12,0);
-    arch(12.25*s,9.5);
-    low(6.72*s,9.5,6.18,1.15,2.3,'brick');
-    for(const t of S) cypress(6.72*s+t*1.74,9.5,4.66,2.35);
+
+    olive(s<0?-16.96:17.835,s<0?4.34:4.085);
+    barrel(s*9.37,s<0?-.16:-1.38);
     vine(16.78*s,19,4);
     vine(9*s,15+1.77*s,6,2.43);
     vine(3*s,20,5);
     olive(15*s,14);
     barrel(14.15*s,18.5);
     barrel(14.15*s,19.59);
-    olive(4.77*s,-2.78*s);
+    olive(s<0?-4.32:3.991,s<0?2.38:-2.044);
     // Two flights and a bridge above a ground-level route to the cellars.
     l.stairs(stone,18*s,-13,-s*P/2,4,3,7);
     for(const z of [-16.48,-9.52]){
@@ -820,7 +818,7 @@ export function build(l) {
   low(0,-20.5,11,5,8.79,'plasterWhite',.36);
   edge(slate,0,8.9,-20.5,11.78,0.58,5.7);
   for(const x of [-5,0,5])arch(x,-9.53,3);
-  arch(0,8.32);
+  estate(l,detail,{edge,window,lantern,sign,arch,low,leaf,cypress});
   cellar(detail);
   galleryFloor(detail);
   valley(l);

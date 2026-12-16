@@ -36,11 +36,19 @@ const maps = {
     ['Concourse', [-16, 0], [-10, 0], [0, 0], [10, 0], [16, 0]],
     ['Tram lane', [-23, 18], [-10, 18], [0, 18], [10, 18], [23, 18]],
   ] },
-  orchard: { halfWidth: 33, halfDepth: 23, crossover: [[0, -13, 3], [0, 0], [0, 15]], lanes: [
-    ['Cellar loft', [-21, -13], [0, -13, 3], [21, -13]],
-    ['Wine court', [-15, 1], [0, 0], [15, 1]],
-    ['Vine arbour', [-18, 15], [0, 15], [18, 15]],
-  ] },
+  orchard: { halfWidth: 33, halfDepth: 23, crossover: [[0, -13, 3], [0, 0], [-10.75, 6.5], [-10.75, 9.5], [0, 15]],
+    circuits: [
+      ['Outer estate', 145, [-21, -13], [0, -13, 3], [21, -13], [21.5, 0], [21.5, 12],
+        [18, 15], [0, 15], [-18, 15], [-21.5, 12], [-21.5, 0]],
+      ['Press court', 35, [0, -3.9], [2.1, -1.89], [5.4, 0.45], [5.3, 2.95], [1.4, 4.15],
+        [-1.35, 5.5], [-2.71, 1.4], [-5, -0.6], [-3.4, -2.9]],
+    ],
+    lanes: [
+      ['Cellar loft', [-21, -13], [0, -13, 3], [21, -13]],
+      ['Wine court', [-15.7, 1.73], [0, 0], [15.7, -1.73]],
+      ['Vine arbour', [-18, 15], [0, 15], [18, 15]],
+    ],
+  },
   keel: { halfWidth: 45, halfDepth: 34, crossover: [[0, -30], [0, -21], [0, -10], [0, 0], [0, 12], [0, 22], [0, 30]], lanes: [
     ['Ice ridge', [-24, -21], [-9, -21, 3.4], [0, -21, 3.4], [9, -21, 3.4], [24, -21]],
     ['Rib yard', [-23, -8], [-10, -6], [0, 0], [9, 6], [24, 8]],
@@ -338,6 +346,17 @@ for (const [id, map] of Object.entries(maps)) {
       assert(Math.max(metres, length(reverse)) < map.halfWidth * 3, name + ' excessive detour');
       return { name, path, reverse, mid, metres };
     });
+    for (const [name, limit, ...via] of map.circuits ?? []) {
+      await t.test(name + ' loop in both directions', () => {
+        const stops = via.map(([x, z, y = 0]) => new Vector3(x, y, z));
+        stops.push(stops[0]);
+        for (const order of [stops, stops.toReversed()]) {
+          const path = route(query, order);
+          assert(length(path) < limit, name + ' detours outside the loop');
+          walk(game, name, path);
+        }
+      });
+    }
     await t.test('spawn clearance, coverage and routes to every lane', () => spawnChecks(game, triangles, map.halfWidth, lanes));
     await t.test('rotating objectives from both teams', t => rotationChecks(t, game, sites));
     await t.test('full standing footprint and every staircase', t => {
