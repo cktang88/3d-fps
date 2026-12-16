@@ -34,3 +34,11 @@ Run the applicable [capture and route checks](../../../docs/maps/DETAIL_PROMPTS.
 When independent review is requested, hand off the plan, captures, test results and changed paths using the review brief. Keep the verdict pending until a separate reviewer has checked the final version. Reproduce each blocker at its reported camera, correct it and repeat both that view and an adjacent one.
 
 Report the before and after views, measured cost changes, traversal results, reviewer verdict and remaining limitations. Distinguish software-rendered image checks from hardware frame timings. Keep temporary jobs in the ignored QA directories. Publish selected frames and update the map page when a gallery is part of the task.
+
+## Compare against a photographic target
+
+1. Start the shared QA runner. Use `node tools/qa/map_photo.mjs keel` for both spawns and six common approaches. Add `--default` for preview lighting on Depot, Tideway and Saffron. For the original Orchard angles use `node tools/qa/orchard_compare.mjs`. Pin the weather preset, resolution, field of view and camera for every retake. Add an opposite angle and an overhead route check.
+2. Inspect the actual PNG before generating a reference. Ask for a photograph with the same crop, scale, architecture, sky direction and openings. Save the target and exact prompt in the map gallery. Keep the original frame too. Distinguish source frames, generated targets and runtime assets in captions.
+3. Give an independent reviewer all three images at native size. Request exact objects, locations and defects. Check material scale, reflected sky, contact, silhouette, uneven wear and what changes at the reverse angle. Repeat at the affected cameras after revising the geometry or shader.
+4. Run `node tools/qa/check_photos.mjs <baseline-id> <retake-id> [more-ids]` before counting matched views. Exclude inaccessible angles from player coverage. The tool only checks metadata. The reviewer judges the images. Preserve an unresolved verdict when it still looks synthetic.
+5. Verify `node tools/qa/map_detail.mjs --profile <map>`, the route checks above and current visibility bakes. Report total buffer cost separately from visible draws and hardware frame times.

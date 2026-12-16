@@ -1,4 +1,4 @@
-// node tools/qa/map_photo.mjs keel [westSpawn winch ...] [--clay]
+// node tools/qa/map_photo.mjs keel [westSpawn winch ...] [--clay] [--default]
 import {execFileSync} from 'node:child_process';
 import {views,cameraPose} from '../../src/world/MapViews.js';
 import {clayView,inspection} from './map_inspection.mjs';
@@ -8,12 +8,13 @@ const routes={
   caldera:['turbines','gallery','boiler','drum','ravine','eastcold'],
   saffron:['tower','stalls','arcade','souk','alley','terrace'],
   keel:['ribs','ridge','gantry','hall','winch','ice'],
-  tideway:['hall','walk','tram','kiosk','ferry','underpass'],
+  tideway:['hall','walk','tram','kiosk','ferryStep','underpass'],
   orchard:['chateau','loft','arbour','press','harvest','cellar']
 };
 if(!routes[map]) throw Error('Expected a map id');
 const names=args.filter(k=>!k.startsWith('--'));
 const cameras=[...(views[map]??[]),...inspection[map]];
+if(map==='tideway')cameras.push(['ferryStep',-19.55,0,-15,0,5,-37]);
 const sequence=(names.length?names:['westSpawn','eastSpawn',...routes[map]]).map(name=>{
   const pose=cameras.find(v=>v[0]===name);
   const team=['westSpawn','eastSpawn'].indexOf(name);
