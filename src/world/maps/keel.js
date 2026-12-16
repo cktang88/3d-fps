@@ -38,6 +38,38 @@ function plates(level) {
   };
 }
 
+// Use the shared filtered noise field so snow, steep ice and melt channels
+// can change roughness independently without a new texture or screen pass.
+const frost = /* glsl */`
+{
+  vec3 p = vUWP;
+  vec3 n = normalize(vUWN);
+  // One continuous projection across the meeting of slope and cap.
+  vec2 st = p.xz + p.y * vec2(0.37, 0.91);
+  vec4 drift = texture2D(uNoise, st * vec2(0.044, 0.111));
+  vec4 crust = texture2D(uNoise, st * 0.43 + 0.09 * drift.rg);
+  float hollow = smoothstep(0.36, 0.72, 0.46 * drift.g + 0.26 * crust.g + 0.28 * drift.r);
+  float silt = smoothstep(0.63, 0.82, 0.62 * crust.g + 0.38 * drift.g);
+  float iceTop = smoothstep(0.47, 0.96, n.y + 0.28 * drift.r);
+  vec3 cold = mix(vec3(0.27, 0.48, 0.61), vec3(1.0), iceTop);
+  cold *= 1.12 - hollow * 0.35 - silt * 0.18;
+  diffuseColor.rgb *= cold;
+  float dryFrost = mix(0.29 + 0.4 * drift.g, 0.91 - hollow * 0.33, iceTop);
+  roughnessFactor = mix(roughnessFactor, dryFrost, 0.63);
+}
+`;
+
+function frostFinish(mat) {
+  const compile = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = function(shader, renderer) {
+    compile.call(this, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      'if (uUnifyMode < 0.5) ' + frost + '\n#include <emissivemap_fragment>');
+  };
+  mat.customProgramCacheKey = () => key + '|keel-frost';
+}
+
 export function build(level) {
   const plate = plates(level), box = level.box.bind(level), beam = level.beam.bind(level);
   const prop = level.prop.bind(level), pipe = level.cyl.bind(level), light = level.interiorLight.bind(level);
@@ -45,15 +77,18 @@ export function build(level) {
   const solid = (m,x,z,w,h,d) => box(m,x,h/2,z,w,h,d);
   const opening = (at,w) => ({ at,w,y0:0,y1:4.2 });
   const paint = (name,color,metalness=0.22,roughness=0.6,source='steel') => {
-    const base = level.mats.get(source);
+    const rusty = name === 'oxide' || name === 'polar';
+    const base = level.mats.get(rusty ? 'containerRed' : source);
     const enamel = source === 'steel';
     const mat = new THREE.MeshStandardMaterial({
-      name, color: new THREE.Color(color).multiplyScalar(enamel ? 1.91 : 1),
+      name, color: rusty ? new THREE.Color(0xfffcf7) : new THREE.Color(color).multiplyScalar(enamel ? 1.91 : 1),
       map: enamel ? base.map : null, normalMap: base.normalMap,
-      roughnessMap: base.roughnessMap, roughness, metalness,
+      roughnessMap: base.roughnessMap, roughness, metalness, normalScale: new THREE.Vector2(1.25,1.25),
     });
     level.mats.surfaceOf.set(mat, metalness ? 'metal' : 'dirt');
-    level.mats.applyUnify(mat, { grime:0.49, wet:0.44, contact:0.92, streaks:0.8, rmin:0.23, sat:0.95 });
+    level.mats.applyUnify(mat, { grime:0.49, wet:0.44, contact:0.92, streaks:0.8, rmin:0.23, sat:0.95,
+      paint: rusty ? color : undefined, ribs: rusty ? base.userData.unify?.ribs : undefined });
+    if (!enamel) frostFinish(mat);
     return mat;
   };
   const snow = paint('snow',0xe5f9ff,0,0.95,'concreteFloor');
@@ -94,7 +129,7 @@ export function build(level) {
       }
       ring=next;
     }
-    for (const [i,mat] of ['concreteDirty',ice,snow].entries()) {
+    for (const [i,mat] of [z<0&&Math.abs(x)<48?ice:'concreteDirty',ice,snow].entries()) {
       const g=new THREE.BufferGeometry();
       g.setAttribute('position',new THREE.Float32BufferAttribute(faces[i],3));
       g.computeVertexNormals();
@@ -305,7 +340,7 @@ export function build(level) {
       box(teal,s*4.4,3.94,z,6.2,1.08,0.34);
       art(safety,s*4.4,4.46,z,6.32,0.13,0.38);
       for (const a of sides) {
-        plate(s>0?5:11,4.4*s,3.94,z+0.184*a,2.94,face(a));
+        plate(s>0?5:11,4.4*s,4.005,z+0.184*a,2.68,face(a));
         level.decalA('tape',V(4.4*s,3.57,z+0.186*a),V(0,0,a),5.68,0.16);
         for (const j of [2.36,6.44]) {
           art(steel,s*j,3.95,z,0.145,1,0.407);
@@ -355,7 +390,13 @@ export function build(level) {
       opening(5,4.6),{at:11.6,w:4.5,y0:0.92,y1:3.64},opening(20,5.15),opening(29.2,4.3)
     ],{...options,glass:'none'});
     for (const t of sides) {
-      plate(s>0?7:10,x+0.22*t,5.18,22,5.2,t*half);
+      // From the eastern opening the western trolley lies across the
+      // opposite door. Keep the two boards to either side of the pulley.
+      const westInside = s < 0 && t > 0;
+      if (westInside) {
+        plate(10,x+0.22,5.42,19.31,4.52,half);
+        plate(14,x+0.22,5.42,24.69,4.52,half);
+      } else plate(s>0?7:10,x+0.22*t,5.42,22,4.96,t*half);
       plate(s>0?14:1,0,5.39,z+t*0.22,6,face(t));
     }
     art(white,-3,6.71,z,34,0.67,0.49);
@@ -437,4 +478,6 @@ export function build(level) {
   for (const [x,z,y=0] of [[-24,-21],[24,-21],[0,-21,3.4],[0,-21],[0,-14],[0,0],[-9,-6],[9,6],[19,9],
     [-23,-8],[0,11],[-15,22],[9,22],[0,22],[-26,4],[23,18]]) level.patrolPoints.push(V(x,y,z));
   dressKeel(level);
+  const cliff = level.group.children.find(m=>m.name==='detail-stone');
+  if (cliff) frostFinish(cliff.material);
 }
