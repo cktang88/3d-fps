@@ -150,7 +150,11 @@ export class Assets {
       }
       t ??= await this.tex.loadAsync(BASE + path);
       if (this.textureBudget) {
-        const limit = path.endsWith('/ColorA.webp') ? this.textureBudget.detail : this.textureBudget.scenery;
+        // Orchard's four auxiliary bark and timber maps can use lower
+        // resolution than their color scans on memory-limited presets.
+        const estateData = !srgb && path.startsWith('textures/Orchard/');
+        const limit = estateData ? 512 :
+          path.endsWith('/ColorA.webp') ? this.textureBudget.detail : this.textureBudget.scenery;
         await fitTexture(t, limit);
       }
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;

@@ -21,3 +21,30 @@ test('local textures stay on their own map, and data channels stay linear', asyn
     if (mapId === 'tideway') assert.deepEqual(level.enamelScan,{srgb:false,repeat:true});
   }
 });
+
+test('Auto Medium halves the four estate data maps without losing color resolution', async t => {
+  const {Assets} = await import('../../src/core/Assets.js');
+  const {Texture} = await import('three');
+  const saved=Object.getOwnPropertyDescriptor(globalThis,'createImageBitmap');
+  let closed=0;
+  globalThis.createImageBitmap=async (_,opts)=>({width:opts.resizeWidth,height:opts.resizeHeight});
+  t.after(()=>{
+    if(saved)Object.defineProperty(globalThis,'createImageBitmap',saved);
+    else delete globalThis.createImageBitmap;
+  });
+  for(const [quality,qualityAuto,expected] of [[1,true,512],[1,false,1024],[2,true,1024]]){
+    const level={mapId:'orchard'};
+    const assets=new Assets({capabilities:{getMaxAnisotropy:()=>4}}, {quality,qualityAuto});
+    const full=()=>({width:1024,height:1024,close(){closed++;}});
+    if(assets.bitmaps)assets.bitmaps.loadAsync=async ()=>full();
+    assets.tex.loadAsync=async ()=>new Texture(full());
+    await loadMapTextures(level,assets);
+    for(const key of ['barkNormal','barkRoughness','timberNormal','timberRoughness']){
+      assert.equal(level[key].image.width,expected);
+      assert.equal(level[key].image.height,expected);
+    }
+    for(const key of ['barkColor','timberColor','branchAtlas','valleyAtlas'])
+      assert.equal(level[key].image.width,1024);
+  }
+  assert.equal(closed,4);
+});
