@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { DetailLayer } from '../DetailLayer.js';
+import { bellTower, carvedArch, counter, fanlight, fountain, fronds, produce, shrub } from './SaffronDetail.js';
 
 // A hillside market town. North is the raised cistern walk, south the covered silk souk.
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -38,6 +40,25 @@ function textiles(level) {
     rect(x, 740, 256, 6, hue);
     rect(x, 750, 256, 3, hue);
     for (let j = 0; j < 768; j += 4) rect(x, j, 256, 1, '#00000022');
+    // Alternating selvedge stitches and small linked knots give the woven
+    // panels their own patterns in addition to the large diamonds.
+    for (let i=0;i<18;i++) {
+      const y = 34+26*i;
+      for (const side of sides) {
+        const u = x+128+side*80;
+        jewel(u,y,8,i%2?ivory:ochre);
+        jewel(u,y,4,n===0?wine:ink);
+      }
+    }
+    for (let y=0;y<765;y+=3) {
+      const u=x+((y*23+n*13)%249);
+      rect(u,y,7,1,'#fff7b72f');
+      if (y%2===0) rect(x+((y*43)%237),y,19,1,'#00081c28');
+    }
+    for (let i=0;i<64;i++) {
+      rect(x+i*4,0,1,766,i%2?'#ffffe818':'#30151814');
+      if (i%8===0) rect(x+i*4,513,2,243,'#36160035');
+    }
     const u = n % 2 * 512, y = 768 + Math.floor(n / 2) * 128;
     rect(u, y, 512, 128, ivory); rect(u + 6, y + 6, 500, 116, ink); rect(u + 10, y + 10, 492, 108, hue);
     c.fillStyle = n === 2 ? ink : ivory;
@@ -53,10 +74,23 @@ function textiles(level) {
   return function fabric(kind, n, x, y, z, w, h, yaw = 0, pitch = 0) {
     const [u, t, width, height] = kind === 'board' ? [(n % 2) * 512, 768 + Math.floor(n / 2) * 128, 512, 128]
       : kind === 'rug' ? [n * 256, 0, 256, 512] : [n * 256, 512, 256, 256];
-    const g = new THREE.PlaneGeometry(w, h, 1, kind === 'shade' ? 8 : 1);
+    const cols = kind === 'rug' ? 9 : kind === 'shade' ? h<0.36 ? 36 : 9 : 1;
+    const g = new THREE.PlaneGeometry(w, h, cols, kind === 'shade' && h>0.36 ? 6 : 1);
     const { uv, position } = g.attributes;
     for (let i = 0; i < uv.count; i++) {
-      if (kind === 'shade') position.setZ(i, -Math.sin(uv.getY(i) * PI) * 0.18);
+      const a = uv.getX(i), b = uv.getY(i);
+      if (kind === 'shade') {
+        if(h>0.36) position.setZ(i,-0.18*Math.sin(b*PI)*(0.84+0.16*Math.sin(a*PI*6))+
+          0.027*Math.sin(a*PI*9)*Math.sin(b*PI));
+        else {
+          // Scalloped edge on the narrow overhang, attached along its full top.
+          position.setZ(i,0.022*Math.sin(a*PI*18)*(1-b));
+          position.setY(i,position.getY(i)-0.061*(1-b)*Math.abs(Math.sin(9*a*PI)));
+        }
+      } else if(kind === 'rug') {
+        position.setZ(i,0.012+0.021*(1-b)*Math.cos(a*PI*6+0.26*b+n));
+        position.setY(i,position.getY(i)+0.013*(1-b)*Math.sin(a*PI*6+n));
+      }
       uv.setXY(i, (u + 2 + uv.getX(i) * (width - 4)) / 1024, 1 - (t + 2 + (1 - uv.getY(i)) * (height - 4)) / 1024);
     }
     g.computeVertexNormals();
@@ -68,6 +102,7 @@ function textiles(level) {
 export function build(level) {
   const box = level.box.bind(level), cyl = level.cyl.bind(level), beam = level.beam.bind(level);
   const fabric = textiles(level);
+  const ornaments = new DetailLayer(level);
   for (const [name, parent, color] of [
     ['ochre', 'plaster', 0xf9ac45], ['rose', 'plaster', 0xe28060], ['limestone', 'concrete', 0xffecb4],
     ['azure', 'wood', 0x268691], ['terracotta', 'plaster', 0xc35734], ['celadon', 'tiles', 0x22a6ab],
@@ -77,6 +112,8 @@ export function build(level) {
     m.name = name;
     delete m.userData.unify;
     m.color.setHex(color);
+    // Soft rind and leaves retain a little surface relief in the near field.
+    if (name === 'olive' || name === 'orange') m.normalScale?.multiplyScalar(0.27);
     level.mats.mats[name] = m;
     level.mats.surfaceOf.set(m, level.mats.surface(level.mats.get(parent)));
     level.mats.applyUnify(m, { grime: 0.25, wet: 0.16, sat: 1, contact: 0.7, streaks: 0.25 });
@@ -94,6 +131,7 @@ export function build(level) {
   // Oriented facade details. Shutters are recessed against a dark reveal, with raised louvres.
   function window(x, y, z, yaw, balcony, n) {
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
+    if (Math.abs(x)>33 && y<3) fanlight(ornaments,x,y,z,yaw);
     function part(mat, u, h, r, w, a, d, cast = false) {
       box(mat, x + cos * u + sin * r, y + h, z + cos * r - sin * u, w, a, d, { ...trim, rot: yaw, cast });
     }
@@ -151,6 +189,7 @@ export function build(level) {
   function arch(x, z, width, axis, name, wall = 'plasterWhite', floor = 0) {
     const top = 4.8, spring = 2.57, r = width / 2;
     const angle = axis ? PI / 2 : 0;
+    carvedArch(ornaments,x,z,r,angle);
     const shape = new THREE.Shape();
     shape.moveTo(-r, spring); shape.absarc(0, spring, r, PI, 0, true);
     shape.lineTo(r, top); shape.lineTo(-r, top); shape.closePath();
@@ -184,6 +223,7 @@ export function build(level) {
     plinth('celadon', x, z, w, 1.42, 0.82);
     deco('woodDark', x, 0.835, z, w - 0.22, 0.028, 1.2);
     const h = wide ? 4.2 : 2.9;
+    fronds(ornaments,x,z,h);
     cyl('woodDark', v(x, 0.8, z), v(x, h, z), 0.18, 9, { r2: 0.12 });
     box('woodDark', x, (0.83 + h) / 2, z, 0.26, h - 0.83, 0.26, { nav: false, map: false });
     // Each frond has a rib and paired tapered leaflets. Their decreasing pitch
@@ -216,14 +256,21 @@ export function build(level) {
       const u = x - w / 2 + 0.24 + i * 0.5, size = 0.16 + 0.24 * Math.abs(Math.cos(i * 2.51 + x));
       for (const s of sides) {
         const t = z + s * 0.27;
-        ball('olive', u, 0.88, t, 0.29, size, 0.31);
-        for (const j of sides) ball(i % 3 ? 'rose' : 'orange', u + j * 0.1, 0.86 + size, t + s * 0.11, 0.069, 0.075, 0.07, 0);
+        shrub(level,ornaments,u,t,size);
+        for (const j of sides) {
+          const col = i%3 ? 'rose' : 'orange';
+          const bud = u+j*0.134, tip = 0.841+size+0.052*j;
+          ornaments.rod([u+j*0.06,0.87,t], [bud,tip,t+s*0.11], 0.008, 0x44622c, 'leaf', 4);
+          for (const d of sides) ball(col, bud+d*0.035, tip, t+s*0.11, 0.053, 0.04, 0.079, 0);
+          ball('limestone', bud, tip+0.032, t+s*0.113, 0.037, 0.029, 0.04, 0);
+        }
       }
     }
   }
 
   function stall(x, z, n, fruit = false, face = 1) {
     const w = 3.45;
+    counter(ornaments,x,z,fruit);
     box('woodDark', x, 0.5, z, w, 1, 1.54, { uv: 1.3 });
     level.blob(x, z, 4.45, 2.56);
     for (const s of sides) for (const f of sides) {
@@ -238,18 +285,20 @@ export function build(level) {
     if (fruit) {
       for (let j = -1; j <= 1; j++) {
         const fx = x + j * 1.06;
-        deco('wood', fx, 1.08, z, 1.02, 0.19, 1.32);
+        deco('wood', fx, 1.072, z, 1.02, 0.166, 1.32);
         for (let k = 0; k < 22; k++) {
           const dx = k < 20 ? (k % 4 - 1.5) * 0.22 : (k === 20 ? -0.21 : 0.2);
           const dz = k < 20 ? (Math.floor(k / 4) - 2) * 0.23 : 0;
-          ball(['olive', 'orange', 'terracotta'][j + 1], fx + dx, k < 20 ? 1.23 : 1.38, z + dz, 0.113, 0.12, 0.11, 1);
+          const lift = j<0 ? 0.12 : j>0 ? 0.084 : 0.104;
+          produce(level, ornaments, fx+dx+0.005*Math.cos(k), 1.148+lift+(k<20?0:0.145),
+            z+dz+(k<20?0.006*Math.sin(k*11):0.114),j,k);
         }
       }
       fabric('board', 2, x, 0.62, z + 0.821 * face, 1.72, 0.43, face < 0 ? PI : 0);
     } else {
       box('wood', x, 1.7, z, w - 0.15, 1.4, 1.26);
       for (let j = -1; j <= 1; j++) {
-        for (const s of sides) fabric('rug', (j + n + 4) % 4, x + j, 1.55, z + s * 0.83, 0.96, 2.18, s < 0 ? PI : 0);
+        for (const s of sides) fabric('rug', (j + n + 4) % 4, x + j, 1.55, z + s * 0.866, 0.96, 2.18, s < 0 ? PI : 0);
         for (let k = 0; k < 3; k++) cyl(['rose', 'azure', 'ochre'][k], v(x + j + (k - 1) * 0.24, 2.47, z - 0.76), v(x + j + (k - 1) * 0.24, 2.47, z + 0.76), 0.112, 9, { cast: false });
       }
     }
@@ -400,6 +449,7 @@ export function build(level) {
   }
   for (const s of sides) {
     deco('woodDark', 0, 6.82, -22 + s * 0.53, 5.18, 0.17, 0.2);
+    deco('woodDark', 0, 6.55, -22 + s * 0.596, 3.01, 0.85, 0.14);
     fabric('board', 1, 0, 6.55, -22 + s * 0.68, 2.86, 0.72, s < 0 ? PI : 0);
   }
   for (const x of [-1.47, 1.47]) window(x, 6.85, -12.2, PI, false, 2);
@@ -458,6 +508,172 @@ export function build(level) {
       level.spawns[s === -1 ? 0 : 1].push({ pos: v(s * x, 0, z), yaw: Math.atan2(s * (x - 35), -dz) });
     }
   }
+  // The same glazed citrus-star motif carries through from the weavers'
+  // court to the cistern walk, around the fountain and onto the shops.
+  const panel = document.createElement('canvas');
+  panel.width = panel.height = 256;
+  const brush = panel.getContext('2d');
+  brush.fillStyle = '#183948';
+  brush.fillRect(0, 0, 256, 256);
+  brush.fillStyle = '#fbe1a3';
+  brush.fillRect(3, 3, 250, 250);
+  brush.fillStyle = '#127479';
+  brush.fillRect(12, 12, 232, 232);
+  brush.translate(128, 128);
+  for (let i = 0; i < 8; i++) {
+    brush.rotate(PI / 4);
+    for (const [radius, col] of [[1, '#ffeab5'], [0.73, '#15394a'], [0.45, '#ed9526']]) {
+      brush.fillStyle = col;
+      brush.beginPath();
+      brush.moveTo(0, -70 - 39 * radius);
+      brush.lineTo(23 * radius, -66);
+      brush.lineTo(0, -66 + 46 * radius);
+      brush.lineTo(-23 * radius, -66);
+      brush.fill();
+    }
+  }
+  for (const [r, col] of [[32, '#fff4c7'], [26, '#15394a'], [18, '#f6ae24']]) {
+    brush.fillStyle = col;
+    brush.beginPath(); brush.arc(0, 0, r, 0, 2 * PI); brush.fill();
+  }
+  const map = new THREE.CanvasTexture(panel);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const ceramic = new THREE.MeshStandardMaterial({ name: 'maiolica', map, roughness: 0.47 });
+  function mosaic(x, y, z, w, h, yaw, unit = h) {
+    const g = new THREE.PlaneGeometry(w, h);
+    const { uv } = g.attributes;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.round(w / unit), uv.getY(i) * Math.round(h / unit));
+    if (yaw === null) g.rotateX(-PI / 2);
+    else g.rotateY(yaw);
+    level.mesh(ceramic, g.translate(x, y, z), trim);
+  }
+
+  for (const s of sides) {
+    // Back lanes double as a pottery quarter. Recessed shutters sit
+    // above the tiled skirt. Lamps on timber brackets mark each bend.
+    const yaw = -s * PI / 2;
+    for (const f of sides) {
+      for (const dz of [3.45, 8.69, 13.94, 18.08]) {
+        window(34.2*s, 2.17, f*dz, yaw, false, Math.floor(dz));
+      }
+      mosaic(s*34.149, 0.65, f*11, 17.62, 0.48, yaw);
+      const end = f * 7.1;
+      mosaic(s*30.5, 0.85, end+f*0.041, 1.22, 0.79, f>0?0:PI, 0.41);
+      fabric('rug', s+1, s*30.5, 2.35, end+f*0.056, 0.84, 1.87, f>0?0:PI);
+      deco('woodDark', s*30.5, 3.28, end+f*0.065, 1.12, 0.112, 0.16);
+      const face = 29.85*s;
+      mosaic(face-s*0.063, 0.66, f*24, 13.75, 0.56, yaw);
+      deco('terracotta', face, 3.68, f*24, 0.28, 0.16, 13.98);
+      for (let i=0; i<4; i++) {
+        const a=f*(18.85+i*3.36);
+        if(i%2===0) window(face, 2.21, a, yaw, false, i);
+        else {
+          deco('woodDark', face, 3.18, a, 0.24, 0.17, 1.38);
+          fabric('rug', (i+s+1)%4, face-0.12*s, 2.1, a, 1.22, 2.13, yaw);
+        }
+        if(i!==3) {
+          const u = a+1.66*f;
+          deco('limestone', face, 1.82, u, 0.21, 3.47, 0.24);
+          deco('woodDark', face-0.34*s, 3.23, u, 0.86, 0.1, 0.11);
+          lantern(face-0.66*s, 2.86, u, 0.36);
+        }
+      }
+    }
+    mosaic(29.825*s, 0.86, 0, 14.13, 0.59, yaw);
+    for(const a of [-4.69, -1.56, 1.56, 4.69]) window(29.85*s, 2.29, a, yaw, false, a>0?1:0);
+    const lane = 13.5*s;
+    mosaic(lane-0.04*s, 0.61, 12, 9.74, 0.62, yaw);
+    for(const z of [8.89,15.11]) {
+      window(lane, 2.21, z, yaw, false, 0);
+      deco('terracotta', lane-0.23*s, 1.16, z, 0.28, 0.29, 1.47);
+      for (let j=-2;j<=2;j++) {
+        ball('olive', lane-0.26*s, 1.34, z+0.29*j, 0.15, 0.17+0.063*Math.cos(j*4), 0.21);
+        ball(j%2?'orange':'rose', lane-0.36*s, 1.48, z+0.29*j, 0.058, 0.06, 0.066, 0);
+      }
+    }
+    deco('woodDark', lane-0.07*s, 2.39, 12, 0.15, 0.86, 2.81);
+    fabric('board', 2, lane-0.154*s, 2.39, 12, 2.65, 0.66, yaw);
+    fabric('shade', s>0?2:1, lane-0.69*s, 3.59, 12, 9.83, 1.42, yaw, -PI/2+0.29);
+    deco('woodDark', lane-1.38*s, 3.4, 12, 0.14, 0.14, 9.87);
+    for(const z of [7.63,10.42,13.58,16.37]) {
+      beam('woodDark', v(lane,2.74,z), v(lane-1.36*s,3.39,z), 0.107,0.102,trim);
+    }
+    // The small sidewalls of the bell stair frame a tiled fountain frontage.
+    mosaic(s*2.652, 0.81, -9.7, 4.31, 0.71, s*PI/2, 0.36);
+    window(2.6*s, 2.64, -9.7, s*PI/2, false, 1);
+    mosaic(s*7.6, 0.69, -12.342, 3.3, 0.54, 0);
+    mosaic(s*7.6, 0.69, -13.657, 3.3, 0.54, PI);
+    mosaic(s*5.93, 1.28, -19.478, 7.68, 0.51, 0);
+    for (let i=0;i<14;i++) {
+      const z=-13.86-(i+0.5)*5.64/14;
+      deco('terracotta', 1.73*s, (i+1)*0.2+0.005, z, 0.153, 0.014, 0.394);
+    }
+    mosaic(s * 5.07, 2.81, -20.32, 9.81, 0.44, null);
+    mosaic(s * 5.07, 2.81, -23.62, 9.81, 0.44, null);
+    mosaic(s * 6, 3.39, -19.968, 7.93, 0.42, PI);
+    mosaic(s * 5, 3.39, -24.03, 9.98, 0.42, 0);
+    mosaic(0, 0.021, s * 6.41, 21.76, 0.42, null);
+    mosaic(s * 9.3, 0.023, 12.21, 2.4, 8.04, null, 0.72);
+    // Textile racks under the souk shades have a runner inset in the stone.
+    mosaic(s * 7.6, 0.69, 11.33, 4.43, 0.47, 0);
+    mosaic(s * 7.6, 0.69, 10.21, 4.43, 0.47, PI);
+    for (const j of sides) {
+      const x = s * 4.3, z = 21 + j * 3.78;
+      mosaic(x - s * 0.298, 0.89, z, 2.33, 0.83, -s * PI / 2, 0.4);
+      deco('limestone', x - s * 0.31, 1.37, z, 0.11, 0.13, 2.31);
+      fabric('rug', (s + j + 2) % 4, x - s * 0.36, 2.94, z, 1.03, 2.18, -s * PI / 2);
+      deco('woodDark', x - s * 0.36, 4.04, z, 0.13, 0.12, 1.36);
+    }
+    // Terracotta balconies and canvas over the shops facing the fountain court.
+    for (const j of sides) {
+      const x = 19 * s + j * 3.48;
+      window(x, 2.51, -6.5, 0, false, 1 + j);
+
+      deco('terracotta', x, 1.47, -6.11, 1.48, 0.32, 0.32);
+      for (let i = -2; i <= 2; i++) {
+        ball('olive', x + i * 0.28, 1.64, -6.08, 0.21, 0.17 + Math.abs(i) * 0.035, 0.15);
+        ball(i % 2 ? 'rose' : 'orange', x + i * 0.28, 1.81, -5.99, 0.074, 0.061, 0.077, 0);
+      }
+      beam('woodDark', v(x, 2.88, -6.48), v(x, 3.47, -5.27), 0.095, 0.102, trim);
+    }
+    fabric('shade', s > 0 ? 0 : 2, 19 * s, 3.71, -5.77, 8.23, 1.6, 0, -PI / 2 + 0.36);
+    deco('woodDark', 19 * s, 3.42, -5.03, 8.4, 0.12, 0.12);
+    fabric('board', 2, 19 * s, 3.21, -4.95, 2.52, 0.63);
+    // Outside of the row houses. All stock and ornament stay on the wall.
+    for (const z of [-12, 12]) {
+      const face = s * 24.5;
+      mosaic(face + 0.03 * s, 0.96, z, 9.68, 0.59, s * PI / 2);
+      for (let k = -1; k <= 1; k++) {
+        const u = z + k * 2.5;
+        fabric('rug', (k + 2 + s) % 4, face + 0.1 * s, 2.74, u, 1.16, 2.39, s * PI / 2);
+        deco('woodDark', face + 0.1 * s, 3.94, u, 0.15, 0.14, 1.51);
+      }
+    }
+    mosaic(s * 19, 1.06, -17.55, 10.32, 0.42, PI);
+    fabric('board', 1, 19 * s, 2.62, -17.649, 2.64, 0.66, PI);
+    deco('woodDark', 19 * s, 2.62, -17.57, 2.74, 0.75, 0.14);
+    for (const x of [2.12, 6.33, 10.1]) {
+      const roof = 4.78 + 1.29 * (x / 13.6) ** 2;
+      lantern(s * x, roof - 0.24, 11.92, 0.26);
+    }
+  }
+  level.wire(v(-13.6, 6.07, 11.92), v(13.6, 6.07, 11.92), 1.29, 0.022);
+  mosaic(0, 0.02, 12.1, 4.08, 4.08, null, 1.36);
+  // Four streams into the lower basin and a gilded rim.
+  for (let i = 0; i < 4; i++) {
+    const a = i * PI / 2 + PI / 8, points = [];
+    for (let j = 0; j <= 6; j++) {
+      const d = j / 6;
+      points.push(v(-2.6 + Math.cos(a) * (0.78 + d * 0.35), 2.154 - 1.17 * d * d, -1 + Math.sin(a) * (0.78 + d * 0.35)));
+    }
+    level.mesh('celadon', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 9, 0.023, 5, false), trim);
+  }
+  level.mesh('ochre', new THREE.TorusGeometry(0.82, 0.025, 5, 24).rotateX(PI / 2).translate(-2.6, 2.155, -1), trim);
+  fountain(ornaments,mosaic);
+  bellTower(ornaments);
+  ornaments.finish();
   const pads = [
     [20, -20.25, 105], [14, -2, 90], [-18, -28, -165], [-18, 15, 0],
     [23, 25, 45], [28, -10, 150], [-9, -17, 165], [-33, 21, -15],
