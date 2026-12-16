@@ -63,9 +63,9 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
       // Retain the blue image-based fill and the existing shadow direction.
       hemi.color.setHex(0xffe8ce);
       hemi.groundColor.setHex(0xffc27d);
-      hemi.intensity = 1.25;
+      hemi.intensity = 1.05;
       sun.color.setHex(0xffe5c1);
-      sun.intensity = 5.3;
+      sun.intensity = 6.55;
       level.sky.material.color.setRGB(1.12, 1.47, 1.92);
       scene.fog.color.setHex(0xe0d6c4);
     } else {

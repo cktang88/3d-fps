@@ -122,7 +122,8 @@ function foliage(l, detail) {
   leaves.onBeforeCompile = shader => {
     const lights = THREE.ShaderChunk.lights_fragment_begin.replace(/RE_Direct\( directLight,/g,
       `reflectedLight.directDiffuse += material.diffuseColor * directLight.color * RECIPROCAL_PI
-        * vec3(.86,.93,.55) * (.12 + .61 * max(0.,-dot(geometryNormal,directLight.direction)));
+        * vec3(1.,1.04,.42) * (.16 + .89 * max(0.,-dot(geometryNormal,directLight.direction))
+          + .56 * pow(max(0.,-dot(geometryViewDir,directLight.direction)),4.));
        RE_Direct( directLight,`);
     // Shade tight whorls beneath the crown, leaving sunlit fringe leaves
     // silver. Work per vertex and let the folded surfaces interpolate it.
@@ -134,7 +135,7 @@ function foliage(l, detail) {
       float shoot=.5+.5*sin(dot(position,vec3(4.61,3.33,1.7)));
       float oldTree=step(uv.y,.5)*step(uv.x,.5);
       float openSky=.51+.38*shoot+.21*edgeLight;
-      vec3 green=vec3(.92,1.14,.79)*openSky;
+      vec3 green=vec3(1.11,1.29,.72)*openSky;
       vec3 olive=mix(vec3(.3,.41,.26),vec3(1.04,1.12,.89),shoot*.58+edgeLight*.42);
       vLeafTint=mix(green,olive,oldTree);
     `);

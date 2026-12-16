@@ -70,11 +70,11 @@ export function fruitMaterial(map) {
         // Small berries catch a broad upper-sky reflection. Bend it
         // around the true surface so it moves as the observer walks by.
         vec3 reflection = transformDirectionByInverseViewMatrix(reflect(ray,fruitNormal),viewMatrix);
-        float sheen = smoothstep(.53,.96,reflection.y);
+        float sheen = smoothstep(.28,.92,reflection.y);
         float facing = clamp(-dot(fruitNormal,ray),0.,1.);
         float fill = clamp(3.*reflectedLight.indirectDiffuse.b/max(.001,diffuseColor.b),0.,1.);
-        float wax = (.028 + .045*(1.-facing)*(1.-facing))*fill;
-        outgoingLight += vec3(.72,.85,1.) * sheen * wax * (1. - .77*roughnessFactor);
+        float wax = (.064 + .063*(1.-facing)*(1.-facing))*fill;
+        outgoingLight += vec3(.56,.77,1.) * sheen * wax * (1. - .77*roughnessFactor);
         #include <opaque_fragment>
       `);
   };

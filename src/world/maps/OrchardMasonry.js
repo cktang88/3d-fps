@@ -17,7 +17,15 @@ const limewash = /* glsl */`
     float sandstone = dot(block, vec3(0.52,0.42,0.06));
     vec3 stone = vec3(0.92,0.73,0.56) * (sandstone + 0.025) * (0.69 + 0.43 * n2.r);
     diffuseColor.rgb = mix(lime, stone, exposed * 0.91) * (1.0 - 0.32 * rim - 0.22 * contact);
-    normal = normalize(mix(normal, tbn * relief, exposed));
+    // Flaking lime lets the stone relief show through before the whole
+    // coat falls away. Streak the porous wash with the filtered stone
+    // grain, preserving the scale of the larger joints under the surface.
+    float thin = smoothstep(-.13, .01, scar) * (1.0 - up);
+    float stain = smoothstep(.44,.75, .46*grain.g + .28*n2.g + .26*grain.r + .16*pits);
+    diffuseColor.rgb *= mix(vec3(1.), vec3(.49,.47,.45),
+      max(thin*.61,stain) * (1. - up));
+    vec3 rockNormal = normalize(tbn * vec3(relief.xy * 1.38, relief.z));
+    normal = normalize(mix(normal, rockNormal, max(exposed,thin*.62)));
     roughnessFactor += 0.09 * rim + 0.06 * exposed;
 
     // Splash-back at the foot of the wall and narrow damp seams under
@@ -25,7 +33,7 @@ const limewash = /* glsl */`
     float runoff = grain.a * 0.31 + n2.a * 0.25 + grain.g * 0.26 + grain.r * 0.18;
     float waterline = P.y + .51*(grain.r-.5) + .38*(n2.g-.5) - .25*(n1.a-.5);
     float foot = 1.0 - smoothstep(.02, .83, waterline);
-    float moss = smoothstep(0.64, 0.98, runoff + 0.32 * foot + 0.19 * pits) * (1.0 - up);
+    float moss = smoothstep(0.64, 0.98, runoff + 0.32 * foot + 0.19 * pits) * max(foot, .14) * (1.0 - up);
     diffuseColor.rgb *= mix(vec3(1.0), vec3(0.39,0.47,0.24), moss);
     float salt = smoothstep(0.78, 0.95, 0.69 * grain.g + 0.34 * block.r + 0.24 * n2.r);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72,0.60,0.43), salt * 0.42 * smoothstep(0.48, 0.85, sampledDiffuseColor.g));
