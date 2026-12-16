@@ -170,7 +170,7 @@ export function priceCards(level,d) {
 
 // Pack three varieties and three shades of ripeness in a single rind texture.
 // Darken the underside that rests against the other fruit in the crate.
-export function citrus() {
+export function citrus(level) {
   const texels=new Uint8Array(384*384*4);
   const palette=[
     [0xffd416,0xf5db1e,0xffe238],
@@ -186,7 +186,8 @@ export function citrus() {
     const light=.68+.32*Math.min(1,y%128/79)+mottling+.066*(rand-.5)-(rand>.987 ? .117 : 0);
     const i=4*(y*384+x);
     for(let k=0;k<3;k++) texels[i+k]=Math.min(255,(color>>>(16-k*8)&255)*light);
-    texels[i+3]=255;
+    // Waxy patches between dimples share the same sample as the peel.
+    texels[i+3]=Math.round(135+460*mottling+98*(rand-.5)+(rand>.987 ? 28 : 0));
   }
   const map=new THREE.DataTexture(texels,384,384);
   map.colorSpace=THREE.SRGBColorSpace;
@@ -194,7 +195,38 @@ export function citrus() {
   map.minFilter=THREE.LinearMipmapLinearFilter;
   map.magFilter=THREE.LinearFilter;
   map.needsUpdate=true;
-  return new THREE.MeshStandardMaterial({map,name:'citrus',roughness:.39});
+  const rind=new THREE.MeshStandardMaterial({map,name:'citrus',roughness:.255,envMapIntensity:1.44});
+  // The prop shader switches between planar grime projections at |Ny|=.5.
+  // Keep indoor bounce and grade, but use the curved peel UVs for all
+  // variation. A planar mask leaves a straight line across each lemon.
+  level.mats.applyUnify(rind,{grime:0,wet:0,rmin:0,contact:0,streaks:0,sat:1});
+  const compile=rind.onBeforeCompile;
+  const key=rind.customProgramCacheKey()+'|saffronRind';
+  rind.customProgramCacheKey=()=>key;
+  rind.onBeforeCompile=(shader,renderer)=>{
+    compile.call(rind,shader,renderer);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <lights_physical_fragment>',`
+        #ifdef USE_MAP
+          diffuseColor.a = 1.;
+          float rindGrain = sampledDiffuseColor.a - .5;
+          roughnessFactor = clamp(roughness + .37*rindGrain - .07*uWet*(1.-uIndoorK), .14, .43);
+        #endif
+        #include <lights_physical_fragment>
+      `)
+      .replace('#include <opaque_fragment>',`
+        #ifdef USE_MAP
+          // A broad skylight reflection follows the curved shoulders.
+          vec3 eye = normalize(vViewPosition);
+          vec3 skyRay = transformDirectionByInverseViewMatrix(reflect(-eye,normal),viewMatrix);
+          float skylight = smoothstep(.44,.97,skyRay.y);
+          float fill = clamp(3.*reflectedLight.indirectDiffuse.r/max(.01,diffuseColor.r),0.,1.);
+          outgoingLight += vec3(.68,.82,1.) * skylight * fill * (.067-.065*rindGrain);
+        #endif
+        #include <opaque_fragment>
+      `);
+  };
+  return rind;
 }
 
 // Barrel tiles project beyond the old flat coping. A broken terracotta

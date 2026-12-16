@@ -40,11 +40,17 @@ The [fourth fruit stand view](saffron/photo/stalls-fourth.webp) revealed flat si
 
 This change adds 8,024 fruit triangles and saves 5,138 cloth triangles. Geometry buffer size fell by 156,700 bytes. The final texture check covered all 56,728 citrus triangles.
 
+## What changed after the fifth retake
+
+A faint line still crossed the lower right lemon in the [fifth fruit stand view](saffron/photo/stalls-fifth.webp). At that point the prop shader switched which side of the world it sampled for grime. Tracing rays through the fruit placed the line where the upward component of the surface normal crossed 0.5001. The [geometry check](../../tools/qa/saffron_citrus.test.mjs) confirmed that the normals and texture coordinates meet across the seam and both poles for every variety and position in a crate.
+
+The sixth pass keeps the indoor lighting and removes the planar dirt projection from the rind. Gloss varies with the pores in the peel. The existing colour texture stores this variation in its alpha channel, so the shader can use the same sample for colour and roughness.
+
 ## Remaining differences from the photographs
 
-The [independent review](PHOTO_REVIEW.md#saffron) passed the fifth revision for visual improvement and called for further work to match the photographs.
+The [independent review](PHOTO_REVIEW.md#saffron) passed the sixth revision for visual improvement and called for further work to match the photographs.
 
-In the western lane, the wear follows regular courses of masonry. The reference has deeper, more irregular gaps where plaster has fallen away. In the arcade, the roof boards are lighter and the rugs hang straighter than in the target. The courtyard beyond the arch looks hazy. It lacks the reference’s bright reflections on wet cobbles. The fruit has a matte finish, the leaves are uniformly dark and a faint line still crosses the closest lemon. The raised SETERIA sign clears the palms in the silk market. In the cross street, a pennant and a palm tip still overlap the lettering.
+In the western lane, the wear follows regular courses of masonry. The reference has deeper, more irregular gaps where plaster has fallen away. In the arcade, the roof boards are lighter and the rugs hang straighter than in the target. The courtyard beyond the arch looks hazy. It lacks the reference’s bright reflections on wet cobbles. The seam on the lit lemon is gone. Bright highlights now pick out the fruit against the stall, though some of the contours remain angular up close. The raised SETERIA sign clears the palms in the silk market. In the cross street, a pennant and a palm tip still overlap the lettering.
 
 ## Other approaches
 
@@ -62,17 +68,17 @@ With the [shared runner](../../tools/README.md#shared-qa-runner-use-this-instead
 
 ```sh
 node tools/qa/map_photo.mjs saffron --default westSpawn eastSpawn tower stalls arcade souk alley terrace towerrear --clay
-node tools/qa/check_photos.mjs 1797451498411_maps_saffronPhoto 1797451641208_maps_saffronPhoto 1797452108816_maps_saffronPhoto 1797452655715_maps_saffronPhoto 1797453409097_maps_saffronPhoto 1797453806320_maps_saffronPhoto
+node tools/qa/check_photos.mjs 1797451498411_maps_saffronPhoto 1797451641208_maps_saffronPhoto 1797452108816_maps_saffronPhoto 1797452655715_maps_saffronPhoto 1797453409097_maps_saffronPhoto 1797453806320_maps_saffronPhoto 1797454106607_maps_saffronPhoto
 node tools/qa/map_routes.test.mjs --all-starts saffron
 node tools/qa/map_detail.mjs --profile saffron
-node --test tools/qa/saffron_palm.test.mjs tools/qa/signage.test.mjs tools/qa/detail_layer.test.mjs tools/qa/material_wear.test.mjs tools/qa/surface_noise.test.mjs
+node --test tools/qa/saffron_citrus.test.mjs tools/qa/saffron_palm.test.mjs tools/qa/signage.test.mjs tools/qa/detail_layer.test.mjs tools/qa/material_wear.test.mjs tools/qa/surface_noise.test.mjs
 ```
 
-The before job `1797451498411_maps_saffronPhoto` used the map from `f91fc3c`. The first retake was `1797451641208_maps_saffronPhoto`. The second retake was `1797452108816_maps_saffronPhoto`. The third, `1797452655715_maps_saffronPhoto`, repeated the seven affected views and the clay check. The fourth, `1797453409097_maps_saffronPhoto`, repeated the fruit stand, western lane and arcade. The fifth, `1797453806320_maps_saffronPhoto`, repeated the fruit stand and arcade. The gallery uses the latest frame at each camera. The terrace and tower rear come from the second retake. The tower, silk market, cross street, eastern lane and clay view come from the third. Eight poses have matching original shots. The tower rear check starts with the first retake.
+The before job `1797451498411_maps_saffronPhoto` used the map from `f91fc3c`. The first retake was `1797451641208_maps_saffronPhoto`. The second retake was `1797452108816_maps_saffronPhoto`. The third, `1797452655715_maps_saffronPhoto`, repeated the seven affected views and the clay check. The fourth, `1797453409097_maps_saffronPhoto`, repeated the fruit stand, western lane and arcade. The fifth and sixth retakes, `1797453806320_maps_saffronPhoto` and `1797454106607_maps_saffronPhoto`, repeated the fruit stand and arcade. The gallery uses the latest frame at each camera. The terrace and tower rear come from the second retake. The tower, silk market, cross street, eastern lane and clay view come from the third. Eight poses have matching original shots. The tower rear check starts with the first retake.
 
 The captures used 1088 × 612 native Medium in Chromium with SwiftShader, 95° horizontal field of view, the default map lighting and a reset ambience clock. The shared [sunlight update](../../src/world/MapSun.js) also fits the shadow map to the town. Software captures establish visibility and framing. Hardware frame times remain unmeasured.
 
-All 10 route checks passed, including 48 walks from the 16 team starts to three sites, 13 doorways in both directions and the shipped navigation data. I rebuilt the [visibility table](../../public/assets/pvs/saffron.json) using `node tools/perf/bake_pvs.mjs --offline --map saffron --jobs 2`. It covers 57 targets with hash `640837c7`. The detail check verified 20 camera projections and found no dropped visible triangles or invalid normals. The 11 surface and geometry tests passed. A separate [fallback test](../../tools/qa/saffron_palm.test.mjs) verified that a missing palm texture preserves the visibility hash. If decoding fails, the palm uses a generated 128 × 48 cutout on the same mesh.
+All 10 route checks passed, including 48 walks from the 16 team starts to three sites, 13 doorways in both directions and the shipped navigation data. I rebuilt the [visibility table](../../public/assets/pvs/saffron.json) using `node tools/perf/bake_pvs.mjs --offline --map saffron --jobs 2`. It covers 57 targets with hash `640837c7`. The detail check verified 20 camera projections and found no dropped visible triangles or invalid normals. The 11 surface and geometry tests passed. Both citrus tests passed. A separate [fallback test](../../tools/qa/saffron_palm.test.mjs) verified that a missing palm texture preserves the visibility hash. If decoding fails, the palm uses a generated 128 × 48 cutout on the same mesh.
 
 ### Rendering cost
 

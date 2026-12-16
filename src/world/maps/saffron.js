@@ -479,7 +479,7 @@ export function build(level) {
     }
   }
 
-  const ticket=priceCards(level,ornaments), rind=citrus();
+  const ticket=priceCards(level,ornaments), rind=citrus(level);
   function stall(x, z, n, fruit = false, face = 1) {
     const w = 3.45;
     counter(ornaments,x,z,fruit);
