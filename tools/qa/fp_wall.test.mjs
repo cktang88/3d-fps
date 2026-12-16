@@ -18,6 +18,8 @@ for (const [id, mesh] of Object.entries(vm.models.src)) models._prepGun(id, mesh
 
 const wall = -1.8;
 ph.addStaticBox(new Vector3(0, 1.5, wall - 0.005), new Vector3(3, 1.5, 0.005));
+const jamb = 8, halfWidth = 0.29;
+ph.addStaticBox(new Vector3(jamb, 1.5, wall - 0.2), new Vector3(halfWidth, 1.5, 0.2));
 // A post just right of centre misses a thin ray. The other lane should
 // ignore both a trigger volume and another character's collision group.
 ph.addStaticBox(new Vector3(5.115, 1.5, -0.49), new Vector3(0.045, 1.5, 0.04));
@@ -35,7 +37,7 @@ const place = (x, z) => {
 };
 
 // Check actual mesh vertices, independently of the point used by the sweep.
-function checkModel(id) {
+function checkModel(id, atJamb = false) {
   vm.viewCam.updateMatrixWorld(true);
   const world = new Matrix4().multiplyMatrices(camera.matrixWorld, vm.viewCam.matrixWorldInverse);
   const transform = new Matrix4(), vertex = new Vector3();
@@ -45,7 +47,7 @@ function checkModel(id) {
     transform.multiplyMatrices(world, mesh.matrixWorld);
     for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
       mesh.getVertexPosition(i, vertex).applyMatrix4(transform);
-      gap = Math.min(gap, vertex.z - wall);
+      if (!atJamb || Math.abs(vertex.x - jamb) <= halfWidth) gap = Math.min(gap, vertex.z - wall);
       if (!visible) {
         vertex.applyMatrix4(camera.matrixWorldInverse).applyMatrix4(vm.viewCam.projectionMatrix);
         visible = Math.abs(vertex.x) < 1 && Math.abs(vertex.y) < 1 && Math.abs(vertex.z) < 1;
@@ -116,6 +118,18 @@ for (let i = 1; i <= 60; i++) {
   g.update(1 / 60);
   if (i >= 40 && i <= 50) checkModel('glancing turn ' + i);
 }
+
+// The far end clears the opening first while sliding left past a narrow post.
+place(jamb, wall + 0.37);
+p.yaw = 0;
+p.pitch = -0.06;
+step(1);
+key('KeyA', true);
+for (let i = 0; i < 18; i++) {
+  g.update(1 / 60);
+  checkModel('passing the jamb ' + i, true);
+}
+assert.ok(p.position.x < jamb - halfWidth && !vm.wallBlocked);
 
 const m4 = equip(ids.indexOf('m4'));
 place(5, 0);

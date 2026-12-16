@@ -28,6 +28,7 @@ export class WallClearance {
 
   reset() {
     this.distance = Infinity;
+    this.depth = 1;
     this.blocked = false;
     this.lower.target = this.lower.x = this.lower.v = 0;
   }
@@ -76,14 +77,18 @@ export class WallClearance {
   // face at a corner. Fit the actual animated foreground into the remaining
   // depth along its own path. Scaling about the eye preserves every projected
   // point, so an instantaneous limit can't cause a visible pose jump.
-  fit(camera, rig) {
+  fit(camera, rig, dt) {
     const { root, wall } = rig;
-    let k = this._limit(camera, root, wall.tip, 1);
+    // When strafing through a doorway the animated front can clear the
+    // edge before the hands. Keep the original probe's limit until the
+    // eye passes the jamb, then release it over the return animation.
+    const room = clamp((this.distance - 0.05) / wall.reach, 0.05, 1);
+    let k = this._limit(camera, root, wall.tip, Math.min(room, this.depth + dt * 5));
     // With the hands rolled in, the lower edge can protrude on the
     // opposite side from the tip while turning past a door frame.
     if (this.lower.x > 0) k = this._limit(camera, root, wall.underside, k);
+    this.depth = k = Math.max(0.05, k);
     if (k === 1) return 1;
-    k = Math.max(0.05, k);
     root.position.multiplyScalar(k);
     root.scale.multiplyScalar(k);
     return k;

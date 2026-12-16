@@ -1560,7 +1560,7 @@ export class ViewModel {
 
     // Preserve the apparent near plane and the flash's camera-space fill
     // when the foreground needs less depth in a tight corner.
-    const depth = this.game.started && p.alive ? this.wall.fit(this.game.renderer.camera, rig) : 1;
+    const depth = this.game.started && p.alive ? this.wall.fit(this.game.renderer.camera, rig, dt) : 1;
     if (depth < 1 && this.flash.visible) {
       this.flash.fill.position.multiplyScalar(depth);
       this.flash.fill.intensity *= depth * depth;
