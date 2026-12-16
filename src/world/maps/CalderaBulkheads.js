@@ -173,7 +173,7 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
     const face = -19.915+a*3.065;
     trim(dark,face,0.244,20.193,0.149,0.488,11.651);
     trim(red,face,1.44,20.215,0.118,0.91,11.55);
-    sign(2,face+a*0.078,2.962,21.372,a*Math.PI/2,3.666);
+    sign(2,face+a*0.142,2.962,21.372,a*Math.PI/2,3.666);
     for (const z of [15.12,18.237,24.866]) {
       trim(steel,face+a*0.035,2.075,z,0.23,4.15,0.32);
       trim(hot,face+a*0.158,2.09,z,0.033,2.64,0.077);

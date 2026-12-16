@@ -178,9 +178,11 @@ export function build(l) {
     trim(steel,35.415*s,3.8,0,0.147,1.419,3.84);
     trim(dark,35.502*s,3.8,0,0.094,1.224,3.592);
     for(let i=-4;i<=4;i++) trim(steel,35.561*s,3.8+i*0.129,0,0.103,0.06,3.478);
-    sign(s<0?6:7,35.404*s,2.497,0,s*P/2,3.69,0.86);
+    // The isolator bolts into the supply pipe beside the intake grille.
+    // Both instruments sit proud of the folded steel service panels.
+    sign(s<0?6:7,35.508*s,2.497,0,s*P/2,3.69,0.86);
     valve(35.43*s,1.31,2.73,s);
-    sign(9,35.43*s,1.57,-2.73,s*P/2,0.92,1.34);
+    sign(9,35.574*s,1.57,-2.73,s*P/2,0.92,1.34);
     l.decalA('leak2',v(35.39*s,3.5,2.87),v(s,0,0),1.82,6.86);
     for(const a of SIDES) {
       const z = a*doorway;
@@ -273,12 +275,12 @@ export function build(l) {
       const zz=side*4.2;
       box(wall,16*s,6,zz,1.25,12,4.15);
       trim(dark,16*s,0.48,zz,1.46,0.96,4.36);
-      trim(gold,16*s,3.5,zz,1.38,0.8,4.3);
-      trim('light',16*s,3.47,zz-side*2.15,0.76,0.09,0.11);
+      trim(gold,16*s,3.2,zz,1.38,0.372,3.78);
+      trim('light',16.823*s,3.47,1.966*side,0.079,0.09,0.266);
       prop('utilityBox2',16.69*s,zz,s*P/2,{mount:true,y:1.45});
     }
     box(wall,16*s,7.8,0,1.25,8.4,4.25,high);
-    for(const side of SIDES) sign(1,16*s+0.64*side,4.27,0,side*P/2,3.85);
+    for(const side of SIDES) sign(1,16*s+0.77*side,4.27,0,side*P/2,3.85);
     // Lateral approach baffle isolates the two turbine entrances.
     box('concreteDirty',24*s,1.85,0,2.7,3.7,5.3);
     trim(dark,24*s,3.78,0,2.84,0.2,5.45);
@@ -466,7 +468,11 @@ export function build(l) {
       trim('light',x*s,4.89,20,0.2,0.12,2.6);
       beam(steel,v(x*s,5,16.7),v(x*s,3.1,14.46),0.28,0.33);
       const back = 25.8+boilerOffset(x*s);
-      beam(steel,v(x*s,5,back-2.5),v(x*s,3.1,back),0.28,0.33);
+      // The return gallery has its own ceiling ribs seven metres south.
+      // Keep its knee braces beside the overhead mains, clear of the
+      // conduit glands on the switch cabinets.
+      if (back < 30) beam(steel,v(x*s,5,back-2.5),v(x*s,3.1,back),0.28,0.33);
+      else beam(steel,v(x*s,5.302,back-2.5),v(x*s,5.302,back+0.097),0.28,0.405);
       trim(dark,x*s,1.7,back,0.32,3.4,0.34);
       trim(red,x*s,0.015,20,0.15,0.02,11.4);
     }

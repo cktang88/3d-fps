@@ -4,6 +4,7 @@ import { boilerOffset } from './CalderaBulkheads.js';
 import * as THREE from 'three';
 import { switchPosition } from './CalderaPrint.js';
 import { stationFittings, clerestory } from './CalderaStation.js';
+import { stationJunctions } from './CalderaPortals.js';
 import { DetailLayer } from '../DetailLayer.js';
 import { fanBank } from '../FanBank.js';
 
@@ -236,6 +237,7 @@ export function dressGenerators(level, mark, sign) {
   serviceAisles(d,mark);
   returnLine(d);
   stationFittings(d,mark,sign);
+  stationJunctions(d);
   d.finish();
 }
 
