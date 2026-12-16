@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { deploymentRoute } from './Deployment.js';
 import { MOVE } from '../Player.js';
 import { Weapon } from '../weapons/Weapon.js';
 import { WEAPONS } from '../weapons/WeaponDefs.js';
@@ -133,6 +134,7 @@ export class Bot {
 
   spawn(pos, yaw) {
     this.position.copy(pos);
+    this.deployment = deploymentRoute(this);
     this.yaw = this.aimYaw = wrapYaw(yaw);
     this.pitch = this.aimPitch = 0;
     this._rcP = this._rcY = 0;
@@ -145,7 +147,9 @@ export class Bot {
     this.lastHitTime = -9;
     this.lastFiredTime = undefined;
     this.target = null;
-    this.goal = 'patrol';
+    // A timed first think should not send the opening group on an
+    // unrelated patrol before it has a chance to take the assigned route.
+    this.goal = this.game.mode?.control ? 'control' : 'patrol';
     this.goalTimer = this.strafeTimer = this.brakeTimer = this.peekTimer = 0;
     this.repathTimer = this.stuckTimer = this._doorTime = this._step = 0;
     this._stepSide = 1;
@@ -500,6 +504,8 @@ export class Bot {
   }
 
   _startRoute(point, responding = false) {
+    // A report, diversion or fresh patrol supersedes the initial route.
+    this.deployment = null;
     if (this.goal === 'patrol' && this.moveTarget) this.previousPatrol = this.moveTarget;
     this.responding = responding;
     this.moveTarget = point;
@@ -571,6 +577,7 @@ export class Bot {
       this.holdUntil = 0;
       this.moveTarget = null;
     }
+    if (goal !== 'control' && goal !== 'patrol') this.deployment = null;
     this.goal = goal;
     this.responding = false;
     this.contestTime = 0;
@@ -1208,13 +1215,25 @@ export class Bot {
         this.watch = null;
         if (!this.moveTarget || this.position.distanceTo(this.moveTarget) < (this.responding ? 1 : 2)
           || this.goalTimer > (this.responding ? 25 : 17)) {
-          this._startRoute(this._patrolPoint());
+          this._startRoute(!g.mode.control && this.deployment ? this.deployment.point : this._patrolPoint());
         }
         break;
       }
       case 'control': {
         const control = g.mode.control;
         if (!control) { this.setGoal('patrol'); break; }
+        this.controlRole ??= this._controlRole(control);
+        // Never hold at a lane entrance. Hand off to the active scoring
+        // area as soon as we clear it, or immediately if the site changes.
+        if (this.deployment) {
+          const { point, site } = this.deployment;
+          if (site !== (control.index ?? 0) || this.position.distanceToSquared(point) < 4 || this.goalTimer > 13) {
+            this.deployment = this.moveTarget = null;
+          } else if (!this.moveTarget) {
+            this.moveTarget = point;
+            this.patrolAnchor.copy(this.position);
+          }
+        }
         // After a sustained contest without contact, one occupant checks the
         // container. Use the public objective state and a fixed map location.
         const unseenContest = control.status === 'contested' && !visible;
@@ -1497,7 +1516,7 @@ export class Bot {
             && this.position.distanceToSquared(g.player.position) < 1.6 ** 2) {
             this.previousPatrol = this.moveTarget;
           }
-          this.moveTarget = null;
+          this.deployment = this.moveTarget = null;
           // A player can stay on the only exit. Continue patrolling the deck
           // after the usual timeout instead of repeatedly picking ground routes.
           if (waiting && this.goal === 'patrol' && this.position.y >= g.player.position.y - 0.2) {

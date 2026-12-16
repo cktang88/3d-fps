@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { FFA_MIN_DISTANCE, spawnJitter, spawnView } from '../../src/game/SpawnView.js';
+import { deploymentRoute } from '../../src/game/bots/Deployment.js';
 import { Match } from '../../src/game/Match.js';
 import { MAPS } from '../../src/world/Maps.js';
 import { loadMap } from './depot_fixture.mjs';
@@ -14,6 +15,30 @@ for (const id of Object.keys(MAPS)) test(id + ' spawns face a clear opening afte
   for (const side of [0, 1]) {
     const starts = level.spawns[side];
     assert.equal(starts.length, 8);
+    game.bots = starts.map(pad => ({ team: side, position: pad.pos, stats: { deaths: 0 }, game }));
+    game.mode = { key: 'tdm', teams: true };
+    const routes = game.bots.map(deploymentRoute);
+    assert.equal(new Set(routes.slice(0, 3).map(r => r.lane)).size, 3);
+    for (const route of routes) {
+      assert.equal(Math.sign(route.point.x), side ? 1 : -1);
+      const z = route.point.z;
+      assert(route.lane === 0 ? Math.abs(z) < 11 : route.lane === 1 ? z < -5 : z > 10);
+    }
+    const third = game.bots[2];
+    third.stats.deaths++;
+    assert.notEqual(deploymentRoute(third).lane, routes[2].lane);
+    assert.equal(deploymentRoute({ ...third }), null, 'unrostered actor');
+    game.mode = { key: 'rotation', teams: true };
+    for (const index of [0, 1, 2]) {
+      game.mode.control = { index };
+      const [lead, second, alternate] = game.bots.map(deploymentRoute);
+      assert(!lead && !second);
+      assert.equal(alternate.site, index);
+      assert.notEqual(alternate.lane, index);
+      third.position = new Vector3(-27, 0, 53.5);
+      assert.equal(deploymentRoute(third), null, 'fallback spawn outside the home room');
+      third.position = starts[2].pos;
+    }
     for (const [i, a] of starts.entries()) for (const b of starts.slice(i + 1)) {
       const gap = a.pos.distanceTo(b.pos);
       const margin = Math.SQRT2 * (spawnJitter(a) + spawnJitter(b));
