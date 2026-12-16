@@ -11,7 +11,9 @@ Hold the marked zone alone to earn one point per second. Scoring pauses while bo
 | Orchard | Wine court | Cellar loft upstairs | Vine arbour |
 | Keel | Rib yard | Below the ridge | Machine hall |
 
-The order repeats. Moving the site changes which four of each team's eight protected starts get priority. An occupied, visible or closely approached group gives way to the other home pads. Only when every home option is unsafe can a clear fallback pad qualify. The regular spawn checks still apply to the actual jittered position. Cooldowns persist through a move.
+The order repeats. Each team shares one home room. When the site moves, the nearest four of the room’s eight starting spots get priority. If those spots are occupied, visible or too close to opponents, the other four come into play. Depot can use a clear fallback elsewhere if the whole room is unsafe. The spawn checks use the final position after random variation. Cooldowns persist through a move.
+
+The first pair of bots heads straight for the marked area. Other bots can enter from a neighbouring lane. See [route lengths from both sides](LANES.md) for the tradeoffs at each site.
 
 Bots abandon expired zone routes and keep their own contact memory. The scoring ring follows the surface height so the bypass below the loft and the deck above the ridge remain separate. The timer divides a frame that crosses a move between the two sites, preserving fractional progress.
 
@@ -26,6 +28,10 @@ Bots abandon expired zone routes and keep their own contact memory. The scoring 
 - During development all 18 zones saw scoring in 4v4 play. In separate no-contact tests, all 288 trips from the 16 team starts per site reached the scoring volume within 35 seconds. Simultaneous arrivals sometimes queued for about three seconds near Cistern walk, Tram lane and Vine arbour. One side missed Vine arbour entirely in an early combat run. On the revised Orchard both sides entered and scored at all three sites. These short samples measure reachability and scoring. They leave full-match side balance open.
 
 ## Paired opening review
+
+The [shared-start results](LANES.md#one-circuit-with-the-sides-exchanged) cover the current layouts. Every objective scored, though one side missed a full rotation at Dispatch, Boiler tunnel, Silk souk and Fountain court.
+
+### Before the shared starts and new routes
 
 With smoke active, regular 4v4 bots played one full 135-second circuit from each side using seed 39478. Both sides entered all 18 zones on both runs. Scores below are **west / east** at the end of the first circuit. Each column uses a different team on the west side.
 

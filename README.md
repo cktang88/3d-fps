@@ -35,8 +35,11 @@ to [switch maps or resume](docs/screenshots/explore-pause.webp).
 You can sprint, jump, crouch, go prone, lean and vault without taking fall damage.
 There are no weapons, bots, objectives or time limits, and your career stats stay unchanged.
 
-Choose **Team Deathmatch**, **Free-for-All**, **Control** or **[Rotating Control](docs/maps/rotation.md)**.
-[Pick one of six maps](docs/maps/wear/round-picker.webp) before the round or rematch.
+Choose **Team Deathmatch**, **Control** or **[Rotating Control](docs/maps/rotation.md)** on any of the six maps.
+Teams start together and bots take different routes out of the room.
+**Free-for-All** is exclusive to Ironline Depot, where solo starts keep at least 12 metres from live players.
+Select **Layouts** in the [map picker](docs/maps/layouts/picker.webp) to
+[compare the paths on all six maps](docs/maps/LANES.md) before a round or rematch.
 For the current location, click **Start round**. For another location, click **Load map**.
 The page reloads with your mode selected. Click **Start round** to capture the mouse.
 Hold **M** during a match to see your position, heading, raised routes and objective.
@@ -219,7 +222,7 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   reserve. Hold **Tab** for accuracy and streaks. Press **F** to restart at the firing line
   with a fresh loadout and a cleared score. On tall screens, the unzoomed range camera widens
   to fit both tracks without changing your field-of-view setting. Choose **Esc → Leave Match** to exit.
-- Competitive modes include Team Deathmatch (first to 50), Free-For-All (first to 25), and Control (first team to hold the
+- Competitive modes include Team Deathmatch (first to 50), Free-for-All (Depot only, first to 25), and Control (first team to hold the
   marked zone for 45 uncontested seconds). Line-of-sight-aware spawns, kill feed, score tally, medals, UAV killstreak
   at 4, scoreboard, XP and levels, and an end-of-match summary.
 - **[Rotating Control](docs/maps/rotation.md)** moves the zone every 45 seconds.
