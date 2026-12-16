@@ -23,6 +23,9 @@ export function pvsTargets(level) {
   const chunks = [];
   for (const o of level.group.children) {
     if (!o.isMesh || !/^lvl_/.test(o.name) || !o.userData.chunk || o.userData.chunk === 'G') continue;
+    // A city-wide facade batch can have visible walls in every lane.
+    // Leave it to the per-tile frustum test instead of hiding it as a unit.
+    if (o.material.userData.pvsGlobal) continue;
     if (o.castShadow) continue; // its own shadow must never depend on camera visibility
     chunks.push(o);
   }

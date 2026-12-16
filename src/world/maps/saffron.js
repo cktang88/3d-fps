@@ -305,6 +305,9 @@ export function build(level) {
       m.roughness=0.71;
     }
   }
+  // These exterior batches span unrelated streets. Sampling the combined
+  // bounds missed entire walls at the pottery and rug market turns.
+  for (const name of main) level.mats.get(name).userData.pvsGlobal = true;
   if (level.saffronTimber) {
     const timber=level.mats.get('wood');
     timber.map=level.saffronTimber;
@@ -957,6 +960,7 @@ export function build(level) {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const ceramic = new THREE.MeshStandardMaterial({ name: 'maiolica', map, normalMap:relief, roughnessMap:roughness });
+  ceramic.userData.pvsGlobal = true;
   level.mats.applyUnify(ceramic, { grime: 0.34, wet: 0.82, rmin: 0.22, sat: 0.96, contact: 0.66, streaks: 0.32 });
   function mosaic(x, y, z, w, h, yaw, unit = h) {
     const pattern=Math.abs(x)>25 ? (x>0?3:1) : z<=-12 ? 2 : z>10 ? 1 : 0;
