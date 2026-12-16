@@ -190,9 +190,23 @@ export class Input {
     this.mouseDX = this.mouseDY = this.wheel = 0;
   }
 
-  is(action) { return this.bindings[action]?.some((c) => this.down.has(c)) ?? false; }
-  justPressed(action) { return this.bindings[action]?.some((c) => this.pressed.has(c)) ?? false; }
-  justReleased(action) { return this.bindings[action]?.some((c) => this.released.has(c)) ?? false; }
+  _matches(action, keys) {
+    return this.bindings[action]?.some(code => {
+      if (!keys.has(code)) return false;
+      // H was unassigned before smoke was added. Respect any older binding
+      // that already claimed it, including custom fire and movement keys.
+      if (action === 'smoke' && code === 'KeyH') {
+        for (const other in this.bindings) {
+          if (other !== action && this.bindings[other]?.includes(code)) return false;
+        }
+      }
+      return true;
+    }) ?? false;
+  }
+
+  is(action) { return this._matches(action, this.down); }
+  justPressed(action) { return this._matches(action, this.pressed); }
+  justReleased(action) { return this._matches(action, this.released); }
 
   lastPressedIndex(actions) {
     let last = -1;

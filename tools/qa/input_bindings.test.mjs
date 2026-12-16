@@ -30,6 +30,7 @@ test('bound crouch and walk chords cancel browser defaults only in active gamepl
   assert(!key('KeyX', ctrl), 'unbound shortcut');
   input.bindings.left = ['KeyH'];
   assert(key('KeyH', ctrl) && input.is('left'));
+  assert(!input.is('smoke') && !input.justPressed('smoke'));
   assert(!key('KeyA', ctrl), 'old binding');
   assert(wheel());
   assert.equal(input.consumeMouse().wheel, -1);

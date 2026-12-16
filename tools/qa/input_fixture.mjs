@@ -59,7 +59,7 @@ export async function inputFixture(ids) {
     hud: { update: noop, scoreboard: (show) => { events.scoreboard = show; } },
     ballistics: { update: noop, fire: () => events.actions++ }, _ejectShell: noop,
     effects: { update: noop, flashLight: noop, smoke: { spawn: noop } },
-    audio: { click: noop, updateListener: noop, setMuffle: noop, has: () => false, gunshot: noop },
+    audio: { click: noop, impact: noop, updateListener: noop, setMuffle: noop, has: () => false, gunshot: noop },
   });
   input.onLockChange = (locked) => { g.paused = !locked; };
   function lock(locked) {
