@@ -1,5 +1,7 @@
 # Tideway · Ferry terminal
 
+[Player-height comparisons and prompts](TIDEWAY_PHOTO.md) · [Independent review](PHOTO_REVIEW.md#tideway)
+
 [Compare the updated environment with the earlier build](SURFACES.md#tideway).
 
 A late sailing boards in the rain. The ferry and gantry cranes mark the north shore, the two

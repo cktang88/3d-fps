@@ -15,7 +15,7 @@ The middle column uses the previous [review build](ORCHARD_REVIEW.md). The right
 | Vineyard approach | [![Vineyard approach Target](references/orchard/westExit.webp)](references/orchard/westExit.webp) | [![Vineyard approach Before](orchard/review/westExit-after.webp)](orchard/review/westExit-after.webp) | [![Vineyard approach Retake](orchard/photo/westExit.webp)](orchard/photo/westExit.webp) |
 | Cellar gate | [![Cellar gate Target](references/orchard/eastSpawn.webp)](references/orchard/eastSpawn.webp) | [![Cellar gate Before](orchard/review/eastSpawn-after.webp)](orchard/review/eastSpawn-after.webp) | [![Cellar gate Retake](orchard/photo/eastSpawn.webp)](orchard/photo/eastSpawn.webp) |
 
-The [west start](orchard/photo/westSpawn.webp), [trellis from behind](orchard/photo/vineReverse.webp), [arbour](orchard/photo/arbour.webp), [cellar](orchard/photo/cellar.webp) and [eastern stairs](orchard/photo/eastloft.webp) check the changes from other directions. See the [independent verdict](PHOTO_REVIEW.md#orchard).
+The [west start](orchard/photo/westSpawn.webp), [trellis from behind](orchard/photo/vineReverse.webp), [arbour](orchard/photo/arbour.webp), cellar ([before](orchard/photo/cellar-before.webp) and [after](orchard/photo/cellar.webp)) and [eastern stairs](orchard/photo/eastloft.webp) check the changes from other directions. See the [independent verdict](PHOTO_REVIEW.md#orchard).
 
 ### What the first retake exposed
 

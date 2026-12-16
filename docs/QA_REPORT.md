@@ -10,9 +10,45 @@ Run `npm test` and `npm run build` from the project root. The Node suite checks 
 Rapier movement, navigation, visibility and rendering invariants. The Chromium suites use the shared
 runner in [tools/README.md](../tools/README.md). Run one timing job at a time on an otherwise idle machine.
 
+### Visual review across six maps
+
+The [camera review](maps/PHOTO_REVIEW.md) separates improvements visible in the game from the photographic benchmark. The galleries use 1088 × 612 Chromium captures at Medium quality. The independent reviewer compared both starts and close or reverse angles. Open [the split viewer](maps/compare.html) through the local development server for 24 locations. The left side switches between the previous game and a labeled AI reference. Use the [map detail skill](../.agents/skills/ironline-map-detail/SKILL.md) for repeat captures and the camera checks below with the local job IDs.
+
+```sh
+node tools/qa/map_photo.mjs tideway --default
+node tools/qa/check_photos.mjs BASELINE_ID RETAKE_ID
+node tools/qa/map_detail.mjs --profile
+node tools/qa/map_routes.test.mjs --all-starts
+node tools/qa/depot_bakes.mjs
+```
+
+These totals cover static geometry before culling. Buffer bytes exclude decoded images and GPU render targets. The profiles run one map at a time. SwiftShader capture time is unsuitable for estimating device FPS.
+
+| Map | Baseline triangles at f91fc3c | Revised triangles | Revised buffer bytes | Static meshes |
+| --- | ---: | ---: | ---: | ---: |
+| [Caldera](maps/CALDERA_PHOTO.md) | 225,393 | 246,965 | 13,866,762 | 81 |
+| [Depot](maps/DEPOT_PHOTO.md) | 242,131 | 260,619 | 14,204,546 | 159 |
+| [Keel](maps/KEEL_PHOTO.md) | 191,410 | 222,200 | 10,601,584 | 84 |
+| [Orchard](maps/ORCHARD_PHOTO.md) | 281,591 | 312,431 | 15,308,136 | 47 |
+| [Saffron](maps/SAFFRON_PHOTO.md) | 294,197 | 318,207 | 16,431,226 | 56 |
+| [Tideway](maps/TIDEWAY_PHOTO.md) | 160,205 | 175,923 | 9,914,380 | 73 |
+
+Across 54 matched views with standing clearance, the median increase was 1.5 draw calls. Each comparison uses the earliest usable capture of that view and its latest retake. Some reverse angles were added during review. These counts mix geometry, shadows and visibility changes. They do not measure pixel cost.
+
+| Map | Pairs | Minimum change | Median change | Maximum change |
+| --- | ---: | ---: | ---: | ---: |
+| Caldera | 8 | +1 | +4.5 | +11 |
+| Depot | 9 | 0 | +2 | +4 |
+| Keel | 7 | -2 | +1 | +3 |
+| Orchard | 12 | -1 | +2 | +3 |
+| Saffron | 9 | +1 | +7 | +7 |
+| Tideway | 9 | 0 | 0 | 0 |
+
+The largest increase was the close view of Caldera’s intake drum, from 114 to 125 calls. Recheck that view and Saffron’s market on hardware before changing automatic quality thresholds. All 16 team starts passed the [Tideway sightline checks](maps/TIDEWAY_PHOTO.md). Six pre-existing free-for-all starts remain visible from some parts of the field beyond 41 m.
+
 ### Replaying map checks
 
-The [Orchard camera review](maps/ORCHARD_REVIEW.md) checks the entry courts, gallery, paths and trellises.
+The [earlier Orchard camera review](maps/ORCHARD_REVIEW.md) checks the entry courts, gallery, paths and trellises.
 Use [the same camera settings](maps/ORCHARD_PHOTO.md) for new comparisons. The [wall replays](WALL_REVIEW.md)
 and [stereo measurements](SPATIAL_REVIEW.md) cover nearby cover, moving speakers and blocked audio.
 For in-match voice playback run `node tools/qa/submit.mjs squad tools/qa/suites/squad_calls.json` with the shared runner.
@@ -69,7 +105,7 @@ node tools/qa/submit.mjs menus tools/qa/suites/round_picker.json
 | 11 | Verify AO costs on physical GPUs | Use the [paired replay](PERF.md#paired-first-use-measurements) for GPU pass costs and repeat enough times for p95 and p99 waits. Discard disjoint and hidden samples. Separately run `perf_ao_output.json` at desktop resolution and exercise the first transparent writer after Low → High. Compare peak and settled allocations at fixed internal dimensions. See the [software checks](PERF.md#ambient-occlusion-buffers). |
 | 12 | Investigate a delayed prone exit on test floors | After landing, try going prone and then crouching on 20×1×20 and 7×1×20 half-extent boxes. A temporary floor overlap appeared intermittently with and without lean. A repeat on the 20 m fixture with a half-second pause in prone passed. Check input timing and whether it occurs on Depot before changing the movement controller. |
 | 13 | Recheck visual depth during movement | Compare the [signs and wear](maps/WEAR.md) during turns on Low and Medium. Check Caldera panel text, terminal glare and paper edges as mip levels change. Repeat the [reference comparisons](maps/ART_REVIEW.md) as walks, especially the forest edge, dim warehouse racks and the terminal hall. Record first-presentation cost, memory, p95 and p99 on hardware with matching settings. Keep the [34 camera pairs](maps/SURFACES.md) as still-image controls. |
-| 14 | Compare Orchard in motion with the [photo targets](maps/ORCHARD_PHOTO.md) | Check fork silhouettes, repeated barrels and leaf shadows in a slow approach from both ends of the loft and trellises. Compare automatic Medium, manual Medium and Low on physical GPUs. Log GPU time and memory alongside triangle counts, especially for overlapping fruit and foliage. |
+| 14 | Compare every map in motion against its [photographic targets](maps/PHOTO_REVIEW.md) | Check the remaining differences listed by camera from the reverse side. Record a moving Low and Medium comparison and measure timing on hardware with the same weather and shader warmup. |
 
 ### Zoom comparison
 
@@ -203,7 +239,7 @@ to link the delay to a specific operation. Keep the hardware freeze investigatio
 | Dock edge | All 928 supported approach steps achieved at least 80% of requested travel. The only loss over 5% was 0.286 mm during sprint acceleration, 3 m before the edge. All four landings retained full health. | Face west at (13, 1.25, −24.5). After 72 idle ticks, walk slowly or sprint off the dock. Test constant 240 Hz and alternating 4.00 and 4.333 ms updates. |
 | Delayed exits | Across 2,592 delayed departures the mean absolute difference from steady damage fell from 0.659 to 0.388 HP. A 3.4 m drop at 240 Hz after a 100 ms delay now costs 3 HP, down from 6, versus 1 HP at steady speed. Delayed 3.1 m health losses fell from 78 to nine. No case in this departure sweep cost more health, though 15 at 30 Hz moved farther below the reference, by up to 4 HP. Landing times were unchanged. | `node tools/qa/drop_motion.mjs`, `ledge_motion.mjs` |
 | Ledge exits | In 756 synthetic exits, 69 supported ticks used less than 80% of the expected horizontal distance before the correction and zero did afterwards. Two ticks at 240 Hz still traveled 81% and 91%. Earlier departures changed landing damage by one or two points on eight exits and up to three in four delayed jumps. | `ledge_motion.mjs`, `building_traversal.mjs` |
-| Navigation | All 864 routes from 32 pads at nine offsets reached the selected lane. Moving bots completed 270 lane crossings in both directions. No torso penetration over 1 mm in 1,283,174 sampled frames. The generated map uses the 2,162 navigation triangles in bake `43905c69`. | `node --test tools/qa/depot_bakes.mjs`, `node tools/qa/depot_map.mjs --check`, `node tools/qa/depot_lanes.mjs --full` |
+| Navigation | All 864 routes from 32 pads at nine offsets reached the selected lane. Moving bots completed 270 lane crossings in both directions. No torso penetration over 1 mm in 1,283,174 sampled frames. The generated map uses the 2,171 navigation triangles in bake `6f811b41`. | `node --test tools/qa/depot_bakes.mjs`, `node tools/qa/depot_map.mjs --check`, `node tools/qa/depot_lanes.mjs --full` |
 | Spawn visibility | No direct visibility in 11,861,003 sampled floor-to-team-pad pairs beyond 55 m and 205,000 offset combinations for free-for-all and fallback pairs. The grid includes raised floors and three stances. Shorter distances and unsampled angles remain outside the check. | `node tools/qa/spawn_sightlines.mjs 0.5 4` |
 | Respawns | 216 seeded waves produced 2,556 clear deployments across all three modes. The nearest other actor was 5.01 m away. | `node tools/qa/spawn_waves.mjs --full` |
 | Controls | Mouse sensitivity extends to 24 and the separate zoom multiplier to 4×. Existing profiles keep their values. The checks exercise brief clicks, sprint exits, aim, focus loss, slide reversal and standing clearance. | `sprint_input.mjs`, `stance_clearance.mjs`, `aim_motion.mjs`, `pointer_motion.mjs` |
@@ -283,7 +319,7 @@ The two crossovers measure 70.0 m and 76.9 m. The bridge route over both ramps m
 Run `node tools/qa/depot_space.mjs` on both layouts with the same script. On the quarter-metre grid,
 the largest circle that fits on the ground navigation mesh fell from about 12.6 m radius at `23e0741`
 to 8.0 m. Walkable ground more than 5 m from a physical obstacle fell from about 1,906 of 11,027 m² to
-634 of 10,638 m². The sample includes fences in the 0.75–1.72 m height band. It measures spacing only.
+586 of 10,619 m². The sample includes fences in the 0.75–1.72 m height band. It measures spacing only.
 The separate visibility test checks spawn exposure.
 
 ### Design references

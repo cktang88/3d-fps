@@ -36,13 +36,13 @@ The shooting range is on Ironline Depot.
 
 | [Caldera](docs/maps/caldera.md) | [Saffron](docs/maps/saffron.md) | [Tideway](docs/maps/tideway.md) |
 | --- | --- | --- |
-| [![Turbine gallery](docs/maps/surfaces/caldera-gallery.webp)](docs/maps/caldera.md) | [![Market arcade](docs/maps/surfaces/saffron-arcade.webp)](docs/maps/saffron.md) | [![Pier stairs](docs/maps/surfaces/tideway-ferry.webp)](docs/maps/tideway.md) |
+| [![Turbine gallery](docs/maps/caldera/photo/gallery-after.webp)](docs/maps/caldera.md) | [![Market arcade](docs/maps/saffron/photo/arcade-after.webp)](docs/maps/saffron.md) | [![Tram platform](docs/maps/tideway/photo/tram-after.webp)](docs/maps/tideway.md) |
 | Cross above the turbines or wind through the boiler tunnel. | Follow the bell tower to the fountain, or cut through the market. | Climb the ferry promenade or slip below it to the terminal. |
 | [Power station plan](docs/maps/caldera.svg) | [Old town plan](docs/maps/saffron.svg) | [Ferry terminal plan](docs/maps/tideway.svg) |
 
 | [Orchard](docs/maps/orchard.md) | [Keel](docs/maps/keel.md) | [Ironline Depot](docs/depot-routes.svg) |
 | --- | --- | --- |
-| [![Estate](docs/maps/surfaces/orchard-chateau.webp)](docs/maps/orchard.md) | [![Arctic salvage](docs/maps/surfaces/keel-ribs.webp)](docs/maps/keel.md) | [![Depot](docs/maps/surfaces/depot-eastcourt.webp)](docs/depot-routes.svg) |
+| [![Estate](docs/maps/orchard/photo/westExit.webp)](docs/maps/orchard.md) | [![Arctic salvage](docs/maps/keel/photo/ribs-after.webp)](docs/maps/keel.md) | [![Depot warehouse](docs/maps/depot/photo/warehouse-after.webp)](docs/depot-routes.svg) |
 | Climb to the cellar loft or cut through the trellises beneath the château. | Cross the salvage yard through a stripped ship or loop beneath the ice ridge. | Take the yard bridge, enter the crane hall or cross behind Dispatch. |
 | [Vineyard plan](docs/maps/orchard.svg) | [Shipyard plan](docs/maps/keel.svg) | [Depot plan](docs/depot-routes.svg) |
 
@@ -53,9 +53,11 @@ The earlier surface pass includes [34 before-and-after views](docs/maps/SURFACES
 The [independent art review](docs/maps/ART_REVIEW.md) compares the results with
 [23 publisher images](docs/maps/references/README.md) from Counter-Strike, Valorant and Modern Warfare III.
 
-[Compare Orchard at player height](docs/maps/ORCHARD_REVIEW.md) with the
-[generated references and exact image prompts](docs/maps/ORCHARD_PHOTO.md).
-The gallery includes both spawns, the raised walkway and the vines up close.
+The six images above are game captures. The [independent review](docs/maps/PHOTO_REVIEW.md) compares views from the player’s perspective with 24 AI-generated photographic targets and records remaining differences. Each gallery includes the source views, retakes and exact image prompts.
+
+With the dev server running, open [the comparison viewer](docs/maps/compare.html) at `/docs/maps/compare.html`. Drag across a frame to compare the earlier and revised game. Select **Show AI target** to compare the same location against its reference.
+
+[Caldera](docs/maps/CALDERA_PHOTO.md) · [Saffron](docs/maps/SAFFRON_PHOTO.md) · [Tideway](docs/maps/TIDEWAY_PHOTO.md) · [Orchard](docs/maps/ORCHARD_PHOTO.md) · [Keel](docs/maps/KEEL_PHOTO.md) · [Depot](docs/maps/DEPOT_PHOTO.md)
 
 The [earlier six-map review](docs/maps/DETAIL_REVIEW.md) covers layout, close-ups and player movement.
 Compare [the first builds, new renders and clay views](docs/maps/MODELING.md#before-and-after), [early bot playtests](docs/maps/PLAYTEST.md)

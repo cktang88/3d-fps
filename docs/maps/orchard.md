@@ -1,5 +1,7 @@
 # Orchard
 
+[Player-height comparisons and prompts](ORCHARD_PHOTO.md) · [Independent review](PHOTO_REVIEW.md#orchard)
+
 [Compare the current game, earlier frames and photographic targets](ORCHARD_REVIEW.md).
 [Open the reference images and prompts](ORCHARD_PHOTO.md) or [see the earlier surface pass](SURFACES.md#orchard).
 

@@ -1,5 +1,7 @@
 # Saffron · Old town
 
+[Player-height comparisons and prompts](SAFFRON_PHOTO.md) · [Independent review](PHOTO_REVIEW.md#saffron)
+
 [Compare the updated environment with the earlier build](SURFACES.md#saffron).
 
 The bell tower locates the open court from the surrounding alleys. North of it, a tiled cistern

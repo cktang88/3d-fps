@@ -1,5 +1,7 @@
 # Caldera
 
+[Player-height comparisons and prompts](CALDERA_PHOTO.md) · [Independent review](PHOTO_REVIEW.md#caldera)
+
 [Inspect cabinet details and maintenance wear](WEAR.md#caldera) · [Earlier surface pass](SURFACES.md#caldera)
 
 A flash-steam power station carved into a ridge of columnar basalt. The paired

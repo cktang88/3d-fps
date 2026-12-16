@@ -9,6 +9,47 @@ Open the checkout in Codex and paste a prompt below. The two skills are tracked 
 
 **Provenance.** The [original review messages](#original-review-messages) below survive verbatim. The initial builder messages were unavailable. The [builder examples](#builder-examples) are reconstructions. The [audit and planning prompts](#verbatim-audit-and-planning-prompts) are the exact text sent to reviewers while preparing this guide. Those checks used the shipped artwork. The surface skill was extracted from the finished work.
 
+## Photographic comparisons
+
+The six galleries preserve the image prompts with their game frames and generated targets. The [review](PHOTO_REVIEW.md) records which details still look synthetic. To check a revision locally, open [the comparison viewer](compare.html) at `/docs/maps/compare.html` on the development server. The slider starts on two game frames. **Show AI target** switches the left frame to the generated reference. Match the earlier and revised game cameras with the [capture workflow](../../.agents/skills/ironline-map-detail/SKILL.md).
+
+| Gallery and prompts | What to inspect |
+| --- | --- |
+| [Orchard](ORCHARD_PHOTO.md#image-prompts) | Compare the vineyard approach and cellar gate. Inspect the fruit from behind the trellis, including where the stalk meets the stem. |
+| [Caldera](CALDERA_PHOTO.md#reference-prompts) | Trace the high windows into the reflections on the hall floor. Inspect the pipe connections from the other side. |
+| [Depot](DEPOT_PHOTO.md#reference-prompts) | Check carton corners and the slats under each load. Follow the shine on the floor across the open door. |
+| [Keel](KEEL_PHOTO.md#exact-image-prompts) | Check the cliff silhouette in clay. Look for repeating horizontal bands under the crane in the shaded view. |
+| [Saffron](SAFFRON_PHOTO.md#image-prompts-and-sources) | Look for seams around the nearest citrus fruit, then compare the distant fringe and hems against the neighboring stalls. |
+| [Tideway](TIDEWAY_PHOTO.md#reference-prompts) | Check the light inside the ferry from a walkable step, then follow the station posters into the wet tiles from both ends of the tram. |
+
+### Selected revision prompts
+
+These are verbatim excerpts from the late art and review assignments. The gallery links above hold the separate prompts used to generate the images.
+
+**Orchard review**
+
+> Orchard fifth lighting pass 1797453771596, 8 angles. Please evaluate changes to daylight on masonry and foliage once available, especially whether it brings us closer to the targets.
+
+**Caldera**
+
+> Please tackle high window reflections falling on floors and highlight wear on yellow rails per critic, using an efficient static method.
+
+**Depot**
+
+> Please tackle the strongest differences against warehouse target, in particular improve bright high window light fall over the overly flat brown floor and pallet slats in a performant way. Also address outsize bright rain if doable, respecting shared effect on other maps.
+
+**Keel**
+
+> Please target the airbrushed ice and mountain surface with more realistic striations, bright small fractures and cyan ice scattering depth. Avoid extra geometry.
+
+**Saffron**
+
+> Please diagnose and fix visible lemon line, any UV seam/normal issues and matte rind using existing texture samples.
+
+**Tideway**
+
+> On tram shot, window light on creased platform under the ads is very broken vs amber reflections in target and station feels underlit, especially right side under neon and windows. Please make a last pass to match that mood and improve the overly uniform flat shadow on right. No outdoor sky change.
+
 ## Builder examples
 
 These new examples turn the implementation into requests for another pass. For an existing map, give the builder a known weak spot. Start from the [independent review](WEAR_REVIEW.md#retakes) and keep the before image.
