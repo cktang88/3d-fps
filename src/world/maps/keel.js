@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { dressKeel, sculpt } from './KeelDetail.js';
 
 const V = (x,y,z) => new THREE.Vector3(x,y,z);
@@ -14,26 +15,79 @@ function plates(level) {
   const c = document.createElement('canvas');
   c.width = 1024; c.height = 1024;
   const ctx = c.getContext('2d');
-  const ink = '#102932', white = '#ebf8f9', orange = '#ff9b25';
+  const ink = '#1a303a', white = '#ebe7d6', orange = '#e7ac45';
   const fill = (m,x,y,w,h) => { ctx.fillStyle = m; ctx.fillRect(x,y,w,h); };
-  const text = (m,str,x,y,size,w) => {
-    ctx.fillStyle = m; ctx.font = 'bold ' + size + 'px sans-serif'; ctx.fillText(str,x,y,w);
+  const text = (m,str,x,y,size,w,face='Arial, sans-serif') => {
+    ctx.fillStyle=m; ctx.font='bold '+size+'px '+face; ctx.fillText(str,x,y,w);
   };
-  ['KEEL','RIGGING','CUT','PORT','STBD','ICEWAY','RIBS','MILL','SHEAR','HAUL','STOP','DANGER','FUEL','POWER','DRY BAY','LIFT'].forEach((name,i) => {
-    const y = (i % 8) * 128, x = i < 8 ? 0 : 512;
-    const base = i >= 10 && i < 14 ? orange : ink, fg = base === ink ? white : ink;
-    fill(base,x,y,512,128); fill(fg,x+6,y+6,500,116); fill(base,x+9,y+9,494,110);
-    text(fg,name,x+27,y+95,92,326);
-    fill(fg,x+374,y+18,119,92);
-    text(base,('0'+(i+1)).slice(-2),x+383,y+95,84,100);
-    for (let j=0;j<4;j++) fill(orange,x+29+j*37,y+103,23,5);
+  const signs = [
+    ['KEEL','MARINE SALVAGE'],['RIGGING','CRANE OPERATIONS'],['CUT','HULL SECTION'],
+    ['PORT','CREW BERTH'],['STBD','CREW BERTH'],['ICEWAY','UPPER DECK'],['RIBS','SHIPWAY'],
+    ['MILL','MACHINE HALL'],['SHEAR','HULL SECTION'],['HAUL','MOORING WINCH'],
+    ['STOP','CHECK OVERHEAD CLEARANCE'],['DANGER','KEEP CLEAR OF SUSPENDED LOADS'],
+    ['FUEL','DIESEL STORAGE'],['POWER','ELECTRICAL EQUIPMENT'],['DRY BAY','REPAIR BERTH'],['LIFT','DECK HOIST'],
+  ];
+  signs.forEach(([name,caption],i) => {
+    const y=(i%8)*128, x=i<8?0:512, no=String(i+1).padStart(2,'0');
+    ctx.save(); ctx.translate(x,y);
+    fill(ink,0,0,512,128);
+    if (i>=10 && i<=13) {
+      // Hazard symbols and statutory wording occupy the same yellow
+      // panels as before. Move inventory numbers to the small asset line.
+      fill(orange,5,5,502,118); fill(ink,117,15,2,98);
+      ctx.fillStyle = ink;
+      ctx.beginPath(); ctx.moveTo(62,17); ctx.lineTo(108,100); ctx.lineTo(16,100); ctx.fill();
+      ctx.fillStyle=orange;
+      ctx.beginPath(); ctx.moveTo(62,30); ctx.lineTo(97,94); ctx.lineTo(27,94); ctx.fill();
+      if (i===12) {
+        // Flame rising from the baseline of the pictogram.
+        ctx.fillStyle=ink; ctx.beginPath(); ctx.moveTo(53,83);
+        ctx.bezierCurveTo(39,71,60,61,58,49);
+        ctx.bezierCurveTo(68,54,62,63,68,65);
+        ctx.bezierCurveTo(72,62,72,59,71,55);
+        ctx.bezierCurveTo(85,74,78,80,70,83);
+        ctx.bezierCurveTo(71,77,66,74,63,68);
+        ctx.bezierCurveTo(62,76,54,78,58,83); ctx.fill();
+        fill(ink,43,85,39,3);
+      } else if(i===13) {
+        ctx.fillStyle=ink; ctx.beginPath(); ctx.moveTo(61,46);
+        for(const [u,v] of [[71,46],[63,63],[75,63],[54,89],[60,69],[50,69]]) ctx.lineTo(u,v);
+        ctx.fill();
+      } else text(ink,'!',54,88,53,17);
+      text(ink,name,133,83,79,i===12?205:332);
+      fill(ink,132,91,354,22); text(white,caption,139,108,16,276);
+      text(orange,'YD-'+no,427,108,13,54,'monospace');
+      if(i===12) {
+        fill('#9f3d23',346,23,135,58);
+        text(white,'NO OPEN',357,48,21,114);
+        text(white,'FLAMES',358,72,24,114);
+      }
+    } else if(i===9) {
+      // Manufacturer's plate, separate from the yard wayfinding system.
+      fill('#b2b1a5',5,5,502,118); fill(ink,8,8,496,112);
+      text(white,name,27,83,80,210); text(orange,caption,28,106,19,199);
+      fill('#c8c5b3',243,16,244,96);
+      ['TYPE','LINE PULL','DRUM SPEED','MODEL'].forEach((key,k)=>{
+        const v=17+k*24;
+        fill(ink,243,v-1,244,1); fill(ink,353,v,1,24);
+        text(ink,key,250,v+17,13,96);
+        text(ink,[no,'160 kN','18 rpm','KS-74068'][k],365,v+18,17,109,'monospace');
+      });
+    } else {
+      fill(white,9,9,494,110); fill(ink,12,12,488,104);
+      text(white,name,29,86,85,325);
+      text('#dfbc83',caption,31,107,15,290,'monospace');
+      fill(white,368,14,130,100);
+      text(ink,no,382,89,76,99,'monospace');
+      text(ink,'DOCK YARD',395,107,13,76);
+    }
+    ageSign(ctx,0,0,512,128,848+i,'salt');
+    ctx.restore();
   });
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const atlas = new THREE.MeshBasicMaterial({ map, name:'shipyard' });
+  const atlas = signMaterial(c,'shipyard',0.22,0.66);
   return (id,x,y,z,w,a=0) => {
-    const g = new THREE.PlaneGeometry(w,w/4), uv = g.attributes.uv;
-    for (let i=0;i<4;i++) uv.setXY(i, ((id<8?0:512)+2+uv.getX(i)*508)/1024, 1-((id%8)*128+2+(1-uv.getY(i))*124)/1024);
+    const g = signPanel(w,w/4), uv = g.attributes.uv;
+    for (let i=0;i<uv.count;i++) uv.setXY(i, ((id<8?0:512)+2+uv.getX(i)*508)/1024, 1-((id%8)*128+2+(1-uv.getY(i))*124)/1024);
     level.mesh(atlas,g.rotateY(a).translate(x,y,z),trim);
   };
 }
@@ -459,7 +513,7 @@ export function build(level) {
   level.rack(-13,26.94);
   for (const [x,z] of [[-16,18.67],[-4.4,25.63],[10.92,18.37],[17.62,17],[-25.3,16]]) {
     cover(oxide,x,z,2.36,2.6,1.62);
-    plate(12,x,1.6,z+0.822,1.97);
+    plate(12,x,1.6,z+0.822,1.74);
     prop('barrel1',x+1.91,z);
     prop('jerrycan',x+1.79,z-0.86);
   }
