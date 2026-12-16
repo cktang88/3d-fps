@@ -1,3 +1,4 @@
+import { ageSign } from './maps/Signage.js';
 import { matchConditions } from './Conditions.js';
 import { dressDepot } from './DepotDetail.js';
 import * as THREE from 'three';
@@ -1215,22 +1216,54 @@ export class Level {
       ctx.fillStyle = i < 4 ? '#efa64f' : '#83c4c7'; ctx.fillRect(u + 8, v + 8, 100, 96);
       ctx.font = 'bold 62px sans-serif';
       ctx.fillStyle = '#202830'; ctx.fillText((i < 4 ? '0' : '1') + (i % 4 + 1), u + 15, v + 58);
-      ctx.fillStyle = '#f6eedb'; ctx.fillText(name, u + 130, v + 58, 356);
+      ctx.fillStyle = '#f6eedb'; ctx.fillText(name, u + 130, v + 53, 356);
+      ctx.fillStyle = i < 4 ? '#efa64f' : '#83c4c7';
+      ctx.fillRect(u + 130, v + 88, 350, 2);
+      ageSign(ctx,u,v,512,112,605+i);
     });
     ctx.fillStyle = '#dad4b7'; ctx.fillRect(6, 454, 1012, 436);
-    ctx.fillStyle = '#253b44'; ctx.font = 'bold 43px sans-serif';
-    ctx.fillText('IRONLINE    /    YARD PLAN', 40, 505);
-    for (let i = 0; i < 5; i++) {
-      const y = 580 + 57 * i;
-      ctx.fillStyle = i === 2 ? '#bb4b30' : '#496068';
-      ctx.fillRect(40, y, 940, 12);
-      for (const start of [105, 440, 720]) {
-        ctx.fillRect(start + 35 * i, y - 8, 28, 28);
-        if (i === 4) continue;
-        ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 8;
-        ctx.beginPath(); ctx.moveTo(start + 35 * i, y + 6); ctx.lineTo(start + 35 * i + 90, y + 63); ctx.stroke();
+    // The dispatcher diagram shares its paper and frame with the upstairs
+    // copy. Keep the clean type under the folds, grease pencil and tape.
+    ctx.fillStyle = '#27393a'; ctx.fillRect(24,470,976,57);
+    ctx.fillStyle = '#e9dfbd'; ctx.font = 'bold 34px sans-serif';
+    ctx.fillText('NORTH YARD   /   TRACK DIAGRAM', 40, 501);
+    ctx.font = 'bold 18px monospace';
+    ctx.fillText('NY–14    REV  06', 800, 501);
+    for (let i=0;i<26;i++) {
+      ctx.fillStyle = i%5 ? '#41361c15' : '#41361c26';
+      ctx.fillRect(30+38*i,540,1,273);
+    }
+    for (const [i,name] of ['ARRIVAL','SERVICE','TRANSFER','DISPATCH','SIDING'].entries()) {
+      const y=573+51*i;
+      ctx.font='bold 18px monospace';
+      ctx.fillStyle = i === 2 ? '#a53820' : '#354449';
+      ctx.fillText(name,30,y,100); ctx.fillRect(132,y-3,836,6);
+      ctx.strokeStyle=ctx.fillStyle; ctx.lineWidth=4;
+      for(const [j,start] of [164,422,766].entries()) {
+        const left = start + 31*i;
+        ctx.fillRect(left-7,y-8,15,16);
+        ctx.fillText(String((j+1)*100+i+1),left-43,y-18);
+        if (i === 4 || i === j) continue;
+        ctx.beginPath(); ctx.moveTo(left,y); ctx.lineTo(left+66,y+51); ctx.stroke();
       }
     }
+    ctx.fillStyle='#534638'; ctx.fillRect(29,817,955,2);
+    ctx.font='bold 16px monospace';
+    ctx.fillText('TRACK OFFICE    •    SHEET 1 / 2        NOT TO SCALE',38,852);
+    ctx.strokeStyle='#873827'; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.ellipse(467,666,59,44,-0.24,0,2*Math.PI); ctx.stroke();
+    ctx.save(); ctx.translate(786,744); ctx.rotate(-0.12);
+    ctx.fillStyle='#bdae6d'; ctx.fillRect(4,5,155,113);
+    ctx.fillStyle='#e7d382'; ctx.fillRect(0,0,155,113);
+    ctx.fillStyle='#f2eac0ad'; ctx.fillRect(38,-12,74,22);
+    ctx.fillStyle='#372f24'; ctx.font='italic 22px serif';
+    ctx.fillText('Check 203',14,34); ctx.fillText('before 06:10',14,63);
+    ctx.fillText('– N.C.',67,91); ctx.restore();
+    for(const x of [354,671]) {
+      ctx.fillStyle='#241b1430'; ctx.fillRect(x,454,3,436);
+      ctx.fillStyle='#ffffe453'; ctx.fillRect(x+3,454,2,436);
+    }
+    ageSign(ctx,6,454,1012,436,345,'paper');
     const signs = new THREE.CanvasTexture(atlas);
     signs.colorSpace = THREE.SRGBColorSpace;
     signs.anisotropy = 4;

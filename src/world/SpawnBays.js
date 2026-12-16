@@ -1,3 +1,4 @@
+import { ageSign } from './maps/Signage.js';
 import * as THREE from 'three';
 
 // [left edge, right edge, z, which end is open, route]. Stagger the returns so the
@@ -39,8 +40,10 @@ function laneSigns() {
       ctx.lineTo(x + 446 + d * 37, y + 64);
       ctx.lineTo(x + 446, y + 101);
       ctx.stroke();
-      ctx.fillStyle = '#868d86';
-      for (const u of [7, 505]) for (const v of [8, 120]) ctx.fillRect(x + u - 2, y + v - 2, 4, 4);
+      ctx.fillStyle = '#acaaa1';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText('NORTH  YARD    /    PEDESTRIAN ROUTE', x+130, y+106, 252);
+      ageSign(ctx, x, y, 512, 128, i*2 + side + 21, 'salt');
     }
   }
   const map = new THREE.CanvasTexture(sheet);

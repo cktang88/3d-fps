@@ -1,3 +1,4 @@
+import { ageSign } from './maps/Signage.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer } from './DetailLayer.js';
@@ -42,17 +43,31 @@ export function dressDepot(level) {
   const c = sheet.getContext('2d');
   c.fillStyle = '#fff'; c.fillRect(0,0,1024,1024);
   for (let id = 0; id < signs.length; id++) {
-    const accent = ['#ffb944','#58b9bc','#f28146'][id % 3];
+    const accent = ['#ecb257','#77b6b3','#d88355'][id % 3];
     const x = id % 2 * 512, y = Math.floor(id / 2) * 160;
-    c.fillStyle = '#111d24'; c.fillRect(x,y,512,160);
-    c.fillStyle = accent; c.fillRect(x+10,y+10,492,6);
-    c.fillRect(x+10,y+21,7,129);
-    c.fillStyle = '#f6e8c8'; c.font = 'bold 67px sans-serif';
-    c.fillText(signs[id], x+33, y+99, 447);
-    c.fillStyle = accent; c.font = 'bold 20px sans-serif';
-    c.fillText('I R O N L I N E    /    L O G I S T I C S',x+34,y+135,364);
-    for (let j=0;j<5;j++) c.fillRect(x+416+15*j,y+118,8,18);
+    c.fillStyle = id === 8 ? '#712e1c' : '#19252a'; c.fillRect(x,y,512,160);
+    c.fillStyle = accent; c.fillRect(x+22,y+13,468,4);
+    c.fillRect(x+15,y+25,5,107);
+    c.font = 'bold 17px sans-serif';
+    c.fillText(['FREIGHT  /  INBOUND','OFFICE  /  LEVEL 01','WORKSHOP  /  EAST','FREIGHT  /  WEST',
+      'YARD  /  CROSSING','OUTBOUND  /  SORT','PLATFORM  /  EAST','TRACK  /  ACCESS',
+      'LOADING  /  NO PARKING','SUBSTATION  /  EAST'][id],x+32,y+39,335);
+    c.fillStyle = '#eee3c8'; c.font = 'bold 65px sans-serif';
+    c.fillText(signs[id],x+29,y+105,451);
+    c.fillStyle = '#bcb39b'; c.fillRect(x+31,y+116,451,1);
+    c.font = 'bold 14px monospace';
+    c.fillText('IRONLINE   •   NORTH YARD      /      NY–0'+(31+id),x+32,y+137,342);
+    for (let j=0;j<37;j++) c.fillRect(x+383+2.7*j,y+123,1+((j*17+id)%5)*0.31,16);
+    ageSign(c,x,y,512,160,701+id,id===1?'enamel':'salt');
   }
+  // Dedicated switch legend in the spare atlas column. Keep (963,1004)
+  // white for all the illuminated trim sharing this texture.
+  c.fillStyle='#d8c99f'; c.fillRect(894,808,124,157);
+  c.fillStyle='#292c26'; c.fillRect(897,811,118,35);
+  print(914,811,85,33,'ROLL-UP','#eddfb7',21);
+  for (const [i,word] of ['OPEN','HOLD','CLOSE'].entries())
+    print(945,848+35*i,67,30,word,'#352c22',18);
+  ageSign(c,894,808,124,157,33);
   function plate(id,x,y,z,width,yaw = 0) {
     const h = width * 0.3125;
     box(dark, x, y, z, width+0.1, h+0.1, 0.096, yaw);
@@ -61,6 +76,10 @@ export function dressDepot(level) {
     for (let j=0;j<4;j++) uv.setXY(j,(id%2*512+3+506*uv.getX(j))/1024,
       1-(Math.floor(id/2)*160+157-154*uv.getY(j))/1024);
     finish(g.rotateY(yaw).translate(x+Math.sin(yaw)*0.056,y,z+Math.cos(yaw)*0.056),0xffffff,'plate');
+    // Folded edge and a run-off lip break up the box outline at grazing angles.
+    const nx = Math.sin(yaw), nz = Math.cos(yaw);
+    box(steel,x+0.06*nx,y+h/2+0.024,z+0.06*nz,width+0.15,0.021,0.15,yaw);
+    box(0x695241,x+0.05*nx,y-h/2-0.015,z+0.05*nz,width+0.04,0.023,0.04,yaw);
   }
   // Thin ribbed storm drains with a painted setback. Recess strips run
   // through the yard on both sides of the warehouse.
@@ -95,7 +114,12 @@ export function dressDepot(level) {
   // Gate motors and roof services facing the office yard.
   for (const [x,id] of [[-17,8],[-5,2],[7,7],[19,5]]) {
     box(dark,x,1.87,57.67,5.01,3.68,0.19);
-    for (let j=0;j<14;j++) box(j===5 ? orange : steel,x,0.17+j*0.208,57.549,4.71,0.17,0.082);
+    for (let j=0;j<14;j++) {
+      // A few replaced slats have a colder finish. The lowest runs are
+      // darker where runoff collects under the lip of each sliding joint.
+      const tone = j < 2 ? 0x646257 : (j+id)%7 === 3 ? 0x9ca3a2 : (j%3 === 1 ? 0x858c89 : steel);
+      box(j===5 ? orange : tone,x,0.17+j*0.208,57.549,4.71,0.17,0.082);
+    }
     box(teal,x,3.93,56.36,5.62,0.15,3.1);
     box(dark,x,3.77,54.84,5.64,0.23,0.15);
     plate(id,x,3.52,54.73,2.41,pi);
@@ -107,8 +131,24 @@ export function dressDepot(level) {
       box(chalk,u,0.009,55.21,0.12,0.012,4.24);
     }
     hatch(x,53.86,4,1.42);
-    box(red,x+1.82,1.76,57.45,0.29,0.51,0.14);
-    box(0xfc5439,x+1.82,1.83,57.37,0.13,0.08,0.024,0,true);
+    // The fixed post carries the operator and cable. The slats behind
+    // can travel up to the drum without dragging the switch assembly.
+    const post = x+2.46;
+    box(dark,post,1.54,57.383,0.15,0.39,0.104);
+    box(0x282b29,post,1.54,57.317,0.27,0.49,0.05);
+    solid.box(post,1.54,57.23,0.245,0.415,0.137,0x963d24,'paint',0.021);
+    inset(post,1.54,57.158,0.219,0.294,894,808,124,157,pi);
+    for (let i=0;i<3;i++) {
+      const u=post+0.059, y=1.586-i*0.065;
+      solid.rod([u,y,57.162],[u,y,57.138],0.029,steel,'metal',12);
+      solid.rod([u,y,57.14],[u,y,57.122],0.021,[0x327863,0xcd4225,0x322f28][i],'paint',12);
+    }
+    solid.pipe([[post,1.742,57.24],[post,1.82,57.24],[post,1.94,57.302],
+      [post,2.44,57.302],[post,2.57,57.322],[post,2.6,57.46]],0.021,0x827460,'metal',7,13);
+    box(steel,post,1.766,57.24,0.09,0.042,0.072);
+    for (const h of [2.09,2.4]) {
+      box(steel,post,h,57.352,0.09,0.042,0.17);
+    }
   }
   // An offset freight skid breaks up the long rear yard. Two independent
   // load colliders let the player look over the low end. The setback along
@@ -261,10 +301,17 @@ export function dressDepot(level) {
     c.fillRect(414,848+j*13,14+(j*31)%91,3);
   }
   for(let j=0;j<42;j++) c.fillRect(415+j*2.9,972,1+j%2,29);
+  c.save();
+  c.translate(476,920); c.rotate(-0.17);
+  c.strokeStyle='#813323'; c.lineWidth=3; c.strokeRect(-48,-19,96,33);
+  print(-44,-20,88,33,'CLEARED','#973c27',20);
+  c.restore();
+  ageSign(c,401,808,154,212,430,'paper');
   for(let j=0;j<6;j++) {
     const u=562+(j%3)*108, w=808+Math.floor(j/3)*105;
     c.fillStyle=j<3?'#d88634':'#2e7181'; c.fillRect(u,w,104,101);
     print(u+10,w+7,84,81,(j<3?'A':'B')+(1+j%3),'#fff2cd',65);
+    ageSign(c,u,w,104,101,940+j);
   }
   function inset(x,y,z,w,h,u,v,du,dv,yaw=0,pitch=0) {
     const g = new THREE.PlaneGeometry(w,h), uv=g.attributes.uv;
