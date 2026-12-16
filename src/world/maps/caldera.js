@@ -516,7 +516,10 @@ export function build(l) {
       const x = (k+0.54)*1.214*s;
       const h = 5.1+2.25*Math.sin(1.77*x)**2;
       const y = 5.93+0.55*Math.cos(x)+(Math.abs(Math.abs(x)-13)<2.72?2.14:0);
-      formation(x,-26.288,h,0.937,0.792+0.16*Math.sin(3*x),0.28*Math.cos(x),y);
+      // Step the western foot at the centre seam. The mirrored columns
+      // otherwise share a flat underside just in front of the wall.
+      const step = k===0 && s<0 ? 0.32 : 0;
+      formation(x,-26.288,h-step,0.937,0.792+0.16*Math.sin(3*x),0.28*Math.cos(x),y+step);
     }
     // Elevated return line over the ravine. The caged run carries insulated
     // silver pipes between the wall brackets and the main plant.

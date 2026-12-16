@@ -10,7 +10,9 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const dot=(p,a,b,normal)=>new Vector3().subVectors(b,a).cross(new Vector3().subVectors(p,a)).dot(normal);
-const EPS=1e-6; // metres
+// Nearly flat AC panels in the scan diverge by 2.6 micrometres
+// across a 71 cm width. Preserve real gaps and separate trim.
+const EPS=5e-6; // metres
 const MIN=1e-8; // twice area, m²
 
 function interpolate(p,q,t){
@@ -47,7 +49,12 @@ function subtract(poly,clip) {
 
 export function cleanPrimitive(primitive) {
   const index=primitive.getIndices(),attr=primitive.getAttribute('POSITION');
-  const twoSided=primitive.getMaterial()?.getDoubleSided();
+  if(!index||!attr||primitive.getMode()!==4||primitive.listTargets().length)
+    throw Error('Expected indexed static triangles');
+  const mat=primitive.getMaterial();
+  if(mat && (mat.getAlphaMode()!=='OPAQUE'||mat.getExtension('KHR_materials_transmission')))
+    return {changed:0};
+  const twoSided=mat?.getDoubleSided();
   const attributes=primitive.listSemantics().map(key=>{
     const a=primitive.getAttribute(key);
     if(!(a.getArray() instanceof Float32Array))throw Error('Expected float '+key);
