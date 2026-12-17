@@ -675,7 +675,7 @@ function hull(d) {
   for (let a = -30.6; a < 21; a += 1.75) {
     if ((a > -19.2 && a < -8.6) || Math.abs(a - 16.5) < 0.9) continue;
     const y = 1.95, b = halfBreadth(a, y) + 0.006, yaw = hullYaw(a, y), k = Math.round(a * 4);
-    const lit = hash(k, 81) < 0.42;
+    const lit = hash(k, 81) < 0.56;
     d.add(new THREE.CircleGeometry(0.19, 14).rotateY(yaw).translate(a, y, ZC + b),
       lit ? glow(kelvin(2900 + 900 * hash(k, 82)), 0.45 + 0.55 * hash(k, 83)) : 0x07090b, lit ? 'light' : 'glass');
     d.add(new THREE.TorusGeometry(0.215, 0.035, 5, 16).rotateY(yaw).translate(a, y, ZC + b + 0.012), 0x1b1e21, 'metal');
@@ -1660,7 +1660,11 @@ function yokohamaFender(d, x) {
     nodes.push(row);
   }
   for (let j = 0; j + 1 < nodes.length; j++) for (const a of nodes[j]) for (const b of nodes[j + 1]) {
-    if (a.distanceTo(b) < 1.15) d.rod(a, b, 0.018, 0x4a4f4f, 'metal', 4);
+    // Chain from rim to rim, so it does not cross the tyres' holes.
+    if (a.distanceTo(b) < 1.15) {
+      const t = b.clone().sub(a).normalize().multiplyScalar(0.4);
+      d.rod(a.clone().add(t), b.clone().sub(t), 0.018, 0x4a4f4f, 'metal', 4);
+    }
   }
   // End hubs, swivels and the mooring chains to the cope face.
   for (const k of sides) {
@@ -1866,6 +1870,21 @@ function quayRailing(d) {
   }
 }
 
+// Spare line coiled down on the cope: a flat Flemish spiral (one layer)
+// or a stacked coil of mooring line, each layer laid the other way, its
+// tail led off across the stone. Render only: under 0.25 m high.
+function ropeCoil(d, x, z, r, rIn, rOut, layers, tail, seed) {
+  const per = 30, n = Math.max(2, Math.floor((rOut - rIn) / (2 * r + 0.003))) * per, pts = [];
+  for (let L = 0; L < layers; L++) for (let t = L ? 1 : 0; t <= n; t++) {
+    const f = t / n, rad = rIn + (rOut - rIn) * (L % 2 ? 1 - f : f), a = (L * n + t) / per * tau + seed;
+    const lift = L ? 1.75 * r * (L - 1 + Math.min(1, f / 0.1)) : 0;
+    pts.push([x + rad * Math.cos(a), copeTop + r + lift + 0.004 * (hash(t + 97 * L, seed * 10) - 0.5), z + rad * Math.sin(a)]);
+  }
+  const end = pts.at(-1);
+  pts.push([lerp(end[0], tail[0], 0.45), copeTop + r + 0.4 * (end[1] - copeTop - r), lerp(end[2], tail[1], 0.45)], [tail[0], copeTop + r, tail[1]]);
+  d.pipe(pts, r, ropeDirty.getHex(), 'rubber', 6, pts.length * 2);
+}
+
 // Black hazard stripes at 45 degrees over a painted band, w by h in the
 // band's own (u, v) metres; place maps them to world space and n is the
 // face normal. Each stripe is cut to the band, so none overhangs its edge.
@@ -1973,8 +1992,8 @@ const COPE_GLSL = /* glsl */`
   // Wear: scuffs drawn out along the edge where lines and boots run, not
   // blotches; the paint thins before it goes, so the stone shows softly.
   float scuffs = texture2D(uNoise, cP.xz * vec2(.35, 4.) + .5).r;
-  float worn = smoothstep(.6, .8, cw.g * .5 + cn.b * .22 + scuffs * .28 + .16 * (1. - smoothstep(0., .06, toSea)));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .34, .02) * (.8 + .25 * cn.r), band * (1. - .85 * worn));
+  float worn = smoothstep(.56, .8, scuffs * .55 + cw.g * .2 + cn.b * .1 + .2 * (1. - smoothstep(0., .06, toSea)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .34, .02) * (.8 + .25 * cn.r) * (1. - .3 * worn), band * (1. - .75 * worn));
   roughnessFactor = mix(roughnessFactor, .26, band * (1. - worn));
   vec2 cdx = dFdx(cP.xz), cdy = dFdy(cP.xz);
   vec2 cq = cP.xz * .45 + .57;
@@ -2084,6 +2103,10 @@ function berth(d, put) {
   const shore = { bow: [39.2, copeTop, bollardZ], stern: [-39.4, copeTop, bollardZ], fwd: [30.5, copeTop, bollardZ], aft: [-31.5, copeTop, bollardZ] };
   for (const [x, , z] of Object.values(shore)) teeBollard(d, x, copeTop, z, 1.25, 0, 'black');
   for (const x of quayBollards) teeBollard(d, x, copeTop, bollardZ, 1.1, 0, 'black');
+  // A heaving line flemished down by the midships bollard and a spare
+  // mooring line coiled between the aft breast bollards.
+  ropeCoil(d, 7.35, -26.4, 0.024, 0.05, 0.36, 1, [6.55, -26.35], 0.7);
+  ropeCoil(d, -21, -26.45, 0.032, 0.16, 0.42, 3, [-20.2, -26.95], 2.1);
 
   // Breasting dolphins: concrete caps on steel piles with a cone fender
   // and a steel frontal panel bearing on the ship's side.
@@ -3436,9 +3459,8 @@ function facadeMaterial(level, weather, joints) {
   m.onBeforeCompile = (shader, renderer) => {
     unify.call(m, shader, renderer);
     // The baked lamp light is a 1 m grid: the soffit and the wall face fall
-    // between cells in the hall and cells on the quay, and the hall's lamps
-    // leaked out across the soffit and fascia as hard-edged wedges. Read the
-    // quay's air at least 0.8 m out from the wall instead.
+    // between cells in the hall and cells on the quay, so the hall's lamps
+    // leaked out onto them. Read the quay's air at least 0.8 m out instead.
     shader.fragmentShader = shader.fragmentShader.replace('bakeIrradiance(vUWP,', `bakeIrradiance(vec3(vUWP.xy, min(vUWP.z, ${(TW.face - 0.8).toFixed(2)})),`);
     Object.assign(shader.uniforms, { uWeather: { value: weather }, uJoint });
     shader.fragmentShader = 'uniform sampler2D uWeather; uniform float uJoint[16];\n' + LINES_GLSL + shader.fragmentShader

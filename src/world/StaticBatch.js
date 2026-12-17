@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
+import { lodStats, simplifierReady } from '../render/Lod.js';
 
 const frustum = new THREE.Frustum();
 const clip = new THREE.Matrix4();
@@ -14,6 +16,14 @@ const MIN_SCREEN = 0.0056;
 // Drawing a short hidden gap costs less than starting another draw.
 const MERGE_GAP = 3000;
 const MAX_RUNS = 24;
+// Detail batches also keep, after their own indices, each tile simplified to
+// LOD_ERROR metres (absolute). The simplified tile draws instead of the full
+// one where that error covers under LOD_SCREEN of half the viewport height:
+// half a pixel at 1080p, from 25 m at the default 80 degree field of view.
+const LOD_ERROR = 0.02;
+const LOD_SCREEN = 0.00095;
+let modes = new Uint8Array(256);
+const far = [], nearGaps = [], farGaps = [];
 const sizeBin = (box) => {
   const s = Math.max(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z);
   let bin = 0;
@@ -40,7 +50,7 @@ function cullEmptyBatches(mesh, boxes) {
  * vertex buffer (including the samples used for the PVS bake) and shadow proxies untouched.
  * A tile's bounds cover each whole piece, including pieces extending far beyond the tile.
  */
-export function prepareStaticBatch(mesh, parts) {
+export function prepareStaticBatch(mesh, parts, { lod = false } = {}) {
   // Vertex wind moves the silhouette past the authored tile. Keep the
   // collision mesh and visibility bake in their original rest pose.
   const wind = mesh.material.userData.windMargin || 0;
@@ -98,6 +108,7 @@ export function prepareStaticBatch(mesh, parts) {
   // visible ones. A renderer wrapped with drawBatchRuns (render/BatchDraws.js)
   // instead draws only visible runs and skips pieces too small to see.
   const runs = [];
+  if (lod) addFarLod(mesh, ranges);
   mesh.userData.batchRanges = ranges;
   mesh.userData.drawRuns = (camera) => visibleRuns(mesh, camera, ranges, runs);
 }
@@ -105,6 +116,8 @@ export function prepareStaticBatch(mesh, parts) {
 /**
  * Index runs [start, count, ...] of the tiles a camera can see, leaving out
  * bins whose pieces would be under MIN_SCREEN at the tile's nearest point.
+ * Tiles far enough for their simplified copy draw it, after all full-detail
+ * runs. A run never bridges a tile drawn in the other form, so none draws twice.
  */
 export function visibleRuns(mesh, camera, ranges, out = []) {
   clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld);
@@ -112,35 +125,113 @@ export function visibleRuns(mesh, camera, ranges, out = []) {
   // A piece of size s covers s / (d * tan(fov / 2)) of half the viewport height.
   const reach = camera.isPerspectiveCamera
     ? camera.zoom / (MIN_SCREEN * Math.tan(THREE.MathUtils.DEG2RAD * camera.fov / 2)) : Infinity;
+  const near = camera.isPerspectiveCamera
+    ? camera.zoom * LOD_ERROR / (LOD_SCREEN * Math.tan(THREE.MathUtils.DEG2RAD * camera.fov / 2)) : Infinity;
   eye.setFromMatrixPosition(camera.matrixWorld);
   if (!mesh.matrixWorld.equals(identity)) eye.applyMatrix4(inverse.copy(mesh.matrixWorld).invert());
-  out.length = 0;
-  let start = -1, end = -1;
+  if (modes.length < ranges.length) modes = new Uint8Array(ranges.length * 2);
+  // 0 hidden, 1 full detail, 2 simplified copy.
   for (let i = 0; i < ranges.length; i++) {
-    const r = ranges[i];
-    if (r.size < Infinity && r.box.distanceToPoint(eye) > r.size * reach) continue;
-    if (!frustum.intersectsBox(r.box)) continue;
-    if (end >= 0 && r.start - end <= MERGE_GAP) { end = r.end; continue; }
-    if (end >= 0) out.push(start, end - start);
-    start = r.start;
-    end = r.end;
+    const r = ranges[i], d = r.box.distanceToPoint(eye);
+    modes[i] = (r.size < Infinity && d > r.size * reach) || !frustum.intersectsBox(r.box) ? 0
+      : r.lodEnd !== undefined && d > near ? 2 : 1;
   }
-  if (end >= 0) out.push(start, end - start);
-  // Close the smallest gaps until the draw count is bounded.
-  while (out.length > 2 * MAX_RUNS) {
-    let best = 2, gap = Infinity;
-    for (let i = 2; i < out.length; i += 2) {
-      const g = out[i] - (out[i - 2] + out[i - 1]);
-      if (g < gap) { gap = g; best = i; }
-    }
-    out[best - 1] = out[best] + out[best + 1] - out[best - 2];
-    out.splice(best, 2);
-  }
+  // Close the smallest gaps until the draw count is bounded. Bridging a
+  // hidden tile in both regions is harmless: it is out of view or too small.
+  collectRuns(ranges, 1, out, nearGaps);
+  collectRuns(ranges, 2, far, farGaps);
+  closeGaps(far, farGaps, MAX_RUNS >> 2);
+  closeGaps(out, nearGaps, MAX_RUNS - far.length / 2);
+  for (let i = 0; i < far.length; i++) out.push(far[i]);
   return out;
 }
 
+// Runs of the tiles drawn in `mode`, merged across short gaps. Tiles keep the
+// same order in both index regions, so a gap holds exactly the tiles between
+// its runs; `blocked` marks gaps holding a tile drawn in the other form.
+function collectRuns(ranges, mode, list, blocked) {
+  list.length = 0;
+  blocked.length = 0;
+  let start = -1, end = -1, other = false;
+  for (let i = 0; i < ranges.length; i++) {
+    const r = ranges[i];
+    if (modes[i] !== mode) {
+      if (modes[i]) other = true;
+      continue;
+    }
+    const s = mode === 2 ? r.lodStart : r.start, e = mode === 2 ? r.lodEnd : r.end;
+    if (e === s) continue;
+    if (end >= 0 && (s === end || (!other && s - end <= MERGE_GAP))) { end = e; continue; }
+    if (end >= 0) { list.push(start, end - start); blocked.push(other); }
+    start = s; end = e; other = false;
+  }
+  if (end >= 0) list.push(start, end - start);
+}
+
+function closeGaps(list, blocked, max) {
+  while (list.length > 2 * Math.max(1, max)) {
+    let best = -1, gap = Infinity;
+    for (let i = 2; i < list.length; i += 2) {
+      const g = list[i] - (list[i - 2] + list[i - 1]);
+      if (g < gap && !blocked[i / 2 - 1]) { gap = g; best = i; }
+    }
+    if (best < 0) return;
+    list[best - 1] = list[best] + list[best + 1] - list[best - 2];
+    list.splice(best, 2);
+    blocked.splice(best / 2 - 1, 1);
+  }
+}
+
+// Simplify every tile once at load (meshopt, absolute error, small parts
+// pruned) and append the results to the index buffer, in tile order. The
+// vertex buffer and the tiles' own runs are unchanged.
+function addFarLod(mesh, ranges) {
+  if (!simplifierReady()) return;
+  const t0 = performance.now();
+  const geometry = mesh.geometry, src = geometry.index.array, pos = geometry.attributes.position;
+  const remap = new Int32Array(pos.count).fill(-1);
+  const lists = [];
+  let total = 0;
+  for (const r of ranges) {
+    const n = r.end - r.start;
+    // Every tile gets a far copy, so near and far tiles never interleave
+    // within a region; one that barely simplifies keeps its own indices.
+    if (n < 300) { lists.push(src.slice(r.start, r.end)); total += n; continue; }
+    const back = [], local = new Uint32Array(n), xyz = [];
+    for (let i = 0; i < n; i++) {
+      const v = src[r.start + i];
+      let k = remap[v];
+      if (k < 0) {
+        k = remap[v] = back.length;
+        back.push(v);
+        xyz.push(pos.getX(v), pos.getY(v), pos.getZ(v));
+      }
+      local[i] = k;
+    }
+    for (const v of back) remap[v] = -1;
+    let res;
+    try { [res] = MeshoptSimplifier.simplify(local, new Float32Array(xyz), 3, 0, LOD_ERROR, ['ErrorAbsolute', 'Prune']); } catch { res = null; }
+    if (res && res.length <= n * 0.85) for (let i = 0; i < res.length; i++) res[i] = back[res[i]];
+    else res = src.slice(r.start, r.end);
+    lists.push(res);
+    total += res.length;
+  }
+  lodStats.ms += performance.now() - t0;
+  const main = src.length, merged = new src.constructor(main + total);
+  merged.set(src);
+  let at = main;
+  for (let i = 0; i < ranges.length; i++) {
+    merged.set(lists[i], at);
+    ranges[i].lodStart = at;
+    ranges[i].lodEnd = at += lists[i].length;
+  }
+  geometry.setIndex(new THREE.BufferAttribute(merged, 1));
+  geometry.setDrawRange(0, main);
+  mesh.userData.mainCount = main;
+}
+
 function resetRange() {
-  this.geometry.setDrawRange(0, Infinity);
+  this.geometry.setDrawRange(0, this.userData.mainCount ?? Infinity);
 }
 
 function trimRange(mesh, geometry, camera, ranges) {

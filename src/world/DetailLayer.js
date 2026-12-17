@@ -334,7 +334,7 @@ export class DetailLayer {
       mesh.name = mesh.material.name = 'detail-' + kind;
       mesh.matrixAutoUpdate = false;
       mesh.receiveShadow = kind !== 'light';
-      prepareStaticBatch(mesh, parts);
+      prepareStaticBatch(mesh, parts, { lod: true });
       this.level.group.add(mesh);
     }
     this.batches.clear();

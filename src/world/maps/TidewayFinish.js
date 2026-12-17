@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { FORECOURT_CARS, PARKING } from './TidewayCars.js';
 
 // Shared by the gate openings, sign surrounds, pier fittings and wet deck.
@@ -419,6 +420,9 @@ export function hallFloor(level, key, route) {
     // ribs average to a third steel and the studs to a seventh.
     vec2 tacQ = hallTacFieldAt(vUWP.xz);
     vec2 tac = tacQ.x < 1e2 ? vec2(1e3) : hallTacPath(vUWP.xz);
+    // The ribs run along the path, so across it they are resolved by the
+    // footprint across the path, not the long one up the view.
+    vec2 tacW = clamp(fwidth(tac), vec2(1e-4), vec2(1.));
     float wA = max(px, 1e-4), farT = smoothstep(.004, .02, px), fine = min(1., .003 / wA) * (1. - farT);
     float tacArea = 0., steel = 0., tacLine = 0.;
     if (tacQ.x < 1e2) {
@@ -433,20 +437,21 @@ export function hallFloor(level, key, route) {
     } else if (abs(tac.x) < .16) {
       tacArea = clamp((.15 + wA * .5 - abs(tac.x)) / wA, 0., 1.);
       float along = fract(tac.y / .3) * .3, toEnd = min(along, .3 - along);
-      float rib = 0.;
+      float rib = 0., wX = tacW.x, wY = max(tacW.y, wX), farX = smoothstep(.008, .025, wX);
+      float ribEnd = mix(clamp((toEnd - .015 + wY * .5) / wY, 0., 1.), .9, smoothstep(.01, .03, wY));
       for (int b = 0; b < 4; b++) {
         float e = abs(tac.x - (float(b) - 1.5) * .075);
-        rib += clamp((.0125 + wA * .5 - e) / wA, 0., 1.) * clamp((toEnd - .015 + wA * .5) / wA, 0., 1.);
+        rib += clamp((.0125 + wX * .5 - e) / wX, 0., 1.) * ribEnd;
         tacLine = max(tacLine, clamp((.0012 + wA * .5 - abs(e - .0135)) / wA, 0., 1.) * step(.014, toEnd) * fine);
       }
-      steel = mix(min(rib, 1.), .33, farT);
+      steel = mix(min(rib, 1.), .33, farX);
       // Tile joints across the path.
       tacLine = max(tacLine, clamp((.0012 + wA * .5 - toEnd) / wA, 0., 1.) * fine);
     }
     steel *= tacArea;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .072, .075), tacArea);
     roughnessFactor = mix(roughnessFactor, .5, tacArea);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.3, .305, .31), steel);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.38, .385, .39), steel);
     roughnessFactor = mix(roughnessFactor, .45, steel);
     metalnessFactor = mix(metalnessFactor, .6, steel);
     diffuseColor.rgb *= 1. - .7 * tacLine * tacArea;
@@ -1011,7 +1016,7 @@ export function platform(level, key, sign) {
   // forecourt and left the other dry. The deck lays its own water.
   const pu = level.mats.get(key).userData.unify ?? {};
   const uUni = { value: [pu.grime ?? .3, pu.wet ?? .7, 0, pu.rmin ?? .38] };
-  return finish(level, key, 'platform', /* glsl */`
+  const m = finish(level, key, 'platform', /* glsl */`
     vec2 deck = vUWP.xz;
     vec2 deckDx = dFdx(deck), deckDy = dFdy(deck), deckFw = abs(deckDx) + abs(deckDy);
     float px = max(deckFw.x, deckFw.y);
@@ -1431,6 +1436,9 @@ export function platform(level, key, sign) {
       vec2 tilt = ripple.xy + wind;
       normal = normalize(mix(normal, (viewMatrix * vec4(normalize(vec3(tilt.x, 1., tilt.y)), 0.)).xyz, pool));
       poolK = pool;
+      // Lamp highlights drag into streaks toward the eye on the wet film
+      // (deckStreakGGX); iron tops keep a round one.
+      deckStreak = 1. + 2.6 * wetK * (1. - lidK);
       gateK = gate ? 1. : 0.;
       if (uWet > .15 && uUnifyMode < .5 && !gate && (deck.y > 10. || deck.y < -10.)) {
         // Lit things the probes cannot place, reflected by water's Fresnel
@@ -1516,7 +1524,7 @@ export function platform(level, key, sign) {
         totalEmissiveRadiance += glow * fres * wetK;
       }
     }
-  `, '#define PROBE_STREAK_FILM\n' + oilGlsl + stopGlsl + roadGlsl + rainGlsl + reflections, { stationSigns: { value: sign.map }, uUni }, /* glsl */`
+  `, '#define PROBE_STREAK_FILM\nfloat deckStreak = 1.0;\n' + oilGlsl + stopGlsl + roadGlsl + rainGlsl + reflections, { stationSigns: { value: sign.map }, uUni }, /* glsl */`
     // The probes see a brighter street than the night one. Looking along
     // the road their mirror image held the track pale, so at grazing angles
     // it is held back by up to 60%; looking down into a pool it is kept.
@@ -1543,4 +1551,44 @@ export function platform(level, key, sign) {
     float feet = step(5.05, carX) * step(carX, 20.15) * smoothstep(18.9, 19.5, vUWP.z) * step(vUWP.z, 23.6) * step(vUWP.y, .4);
     reflectedLight.directSpecular *= 1. - .9 * feet;
   `);
+  // The lamps' own highlights (LightPool) on the wet deck: an anisotropic
+  // lobe whose long axis lies along the view, so each lamp draws a streak
+  // down the paving toward the eye, as in the Dundee and Albert Dock
+  // references. The film's ripples and grain tilt its facets far more
+  // along the view than across it.
+  const compile = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    compile(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', streakChunk());
+  };
+  return m;
+}
+
+let streakSrc = null;
+function streakChunk() {
+  if (streakSrc) return streakSrc;
+  const src = THREE.ShaderChunk.lights_physical_pars_fragment;
+  const call = 'vec3 specularBRDF = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );';
+  const at = src.indexOf('void RE_Direct_Physical(');
+  if (!src.includes(call) || at < 0) return (streakSrc = '#include <lights_physical_pars_fragment>');
+  // Burley's anisotropic GGX with alpha stretched by deckStreak along T,
+  // the view projected on the surface; it keeps its energy, so a longer
+  // streak is a dimmer one.
+  const fn = `
+vec3 deckStreakGGX( const in vec3 L, const in vec3 V, const in vec3 N, const in PhysicalMaterial material ) {
+  vec3 T = V - N * dot( N, V );
+  float tl = length( T );
+  if ( deckStreak <= 1.01 || tl < 1e-3 ) return BRDF_GGX( L, V, N, material );
+  T /= tl;
+  vec3 B = cross( N, T ), H = normalize( L + V );
+  float alpha = pow2( material.roughness ), aT = min( 1.0, alpha * deckStreak );
+  float dotNL = saturate( dot( N, L ) ), dotNV = saturate( dot( N, V ) ), dotNH = saturate( dot( N, H ) ), dotVH = saturate( dot( V, H ) );
+  vec3 F = F_Schlick( material.specularColorBlended, material.specularF90, dotVH );
+  float a2 = aT * alpha;
+  vec3 v = vec3( alpha * dot( T, H ), aT * dot( B, H ), a2 * dotNH );
+  float w2 = a2 / max( dot( v, v ), 1e-12 );
+  return F * ( V_GGX_SmithCorrelated( alpha, dotNL, dotNV ) * RECIPROCAL_PI * a2 * pow2( w2 ) );
+}
+`;
+  return (streakSrc = src.slice(0, at) + fn + src.slice(at).replace(call, call.replace('BRDF_GGX(', 'deckStreakGGX(')));
 }

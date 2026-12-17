@@ -214,7 +214,11 @@ vec4 probeRadianceCube(vec3 R, float roughness, vec3 wn) {
   // at grazing angles, and still water keeps a single sharp image.
   float streak = smoothstep(0.75, 0.95, wn.y) * (1.0 - smoothstep(0.3, 0.55, roughness)) * step(0.5, uProbeOn);
   if (streak <= 0.0) return vec4(probeBlend(vPrbW, R, roughness, g, 1.0, nrm), 1.0);
-  float r = roughness * mix(1.0, 0.55, streak), a = 0.9 * roughness * roughness * streak * (1.0 - R.y * R.y);
+  // Even a puddle's rain rings stretch what it shows along the view, and a
+  // capture cannot hold a mirror-sharp image of things far from its centre
+  // (they smear into blocks). Pools read the probe no sharper than 0.08
+  // and always streak a little.
+  float r = max(roughness * mix(1.0, 0.55, streak), 0.08 * streak), a = (0.9 * roughness * roughness + 0.03) * streak * (1.0 - R.y * R.y);
 #elif defined(PROBE_STREAK)
   float streak = smoothstep(0.75, 0.95, wn.y) * (1.0 - smoothstep(0.12, 0.45, roughness)) * step(0.5, uProbeOn);
   if (streak <= 0.0) return vec4(probeBlend(vPrbW, R, roughness, g, 1.0, nrm), 1.0);

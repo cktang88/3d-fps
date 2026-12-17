@@ -27,14 +27,18 @@ test('static batches draw every visible tile run and fewer triangles than one sp
 
   const views = [camera(80, -35.9, 0.8, 270), camera(80, 0, 0, 0), camera(80, -12.6, 17.5, 90), camera(12, -12.6, 17.5, 90)];
   for (const cam of views) {
-    let runs = 0, drawn = 0, span = 0;
+    let runs = 0, drawn = 0, span = 0, lod = 0;
     for (const mesh of meshes) {
-      const g = mesh.geometry, count = g.index.count;
+      const g = mesh.geometry, count = g.index.count, main = mesh.userData.mainCount ?? count;
       const list = [...mesh.userData.drawRuns(cam)];
       for (let i = 0; i < list.length; i += 2) {
         const [start, n] = [list[i], list[i + 1]];
         assert(start % 3 === 0 && n % 3 === 0 && n > 0 && start + n <= count, 'Invalid run in ' + mesh.name);
-        if (i) assert(start > list[i - 2] + list[i - 1], 'Overlapping or touching runs in ' + mesh.name);
+        // Full-detail runs come first; simplified copies only touch them at the region boundary.
+        const prev = i ? list[i - 2] + list[i - 1] : -1;
+        if (i) assert(start > prev || (start === main && prev === main), 'Overlapping or touching runs in ' + mesh.name);
+        assert(start + n <= main || start >= main, 'Run crosses into the simplified copies in ' + mesh.name);
+        if (start >= main) lod += n / 3;
         drawn += n / 3;
       }
       runs += list.length / 2;
@@ -43,10 +47,13 @@ test('static batches draw every visible tile run and fewer triangles than one sp
       clip.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(mesh.matrixWorld);
       view.setFromProjectionMatrix(clip);
       eye.setFromMatrixPosition(cam.matrixWorld);
+      const covers = (a, b) => { for (let i = 0; i < list.length; i += 2) if (a >= list[i] && b <= list[i] + list[i + 1]) return true; return false; };
+      const touches = (a, b) => { for (let i = 0; i < list.length; i += 2) if (a < list[i] + list[i + 1] && b > list[i]) return true; return false; };
       for (const r of mesh.userData.batchRanges) {
         if (!view.intersectsBox(r.box) || r.box.distanceToPoint(eye) > r.size * reach(cam)) continue;
-        let inside = false;
-        for (let i = 0; i < list.length; i += 2) inside ||= r.start >= list[i] && r.end <= list[i] + list[i + 1];
+        // No visible tile ever draws both in full and as its simplified copy.
+        if (r.lodEnd > r.lodStart) assert(!(touches(r.start, r.end) && touches(r.lodStart, r.lodEnd)), `Tile ${r.start}-${r.end} drawn twice in ${mesh.name}`);
+        const inside = covers(r.start, r.end) || (r.lodStart !== undefined && covers(r.lodStart, r.lodEnd));
         assert(inside, `Visible tile ${r.start}-${r.end} not drawn in ${mesh.name}`);
       }
       // The single trimmed range the old path drew.
@@ -55,7 +62,7 @@ test('static batches draw every visible tile run and fewer triangles than one sp
       mesh.onAfterRender();
     }
     assert(drawn < span, `Runs drew ${drawn} triangles, the span ${span}`);
-    t.diagnostic(`fov ${cam.fov}: ${Math.round(span / 1000)}k → ${Math.round(drawn / 1000)}k triangles in ${runs} runs`);
+    t.diagnostic(`fov ${cam.fov}: ${Math.round(span / 1000)}k → ${Math.round(drawn / 1000)}k triangles (${Math.round(lod / 1000)}k simplified) in ${runs} runs`);
   }
 });
 

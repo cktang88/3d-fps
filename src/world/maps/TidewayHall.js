@@ -1323,7 +1323,7 @@ function newsagent(d, level, P) {
   part(run, 0.24, 0.22, 0, 2.77, -0.08, 0x8c9296, 'stainless');
   part(run, 0.05, 0.035, 0, 2.63, 0.02, 0x8c9296, 'stainless');
   part(step - 0.06, 0.005, 0.2, bay(doorBay), 0.0025, 0.02, 0xb9bec2, 'stainless');
-  // Ceiling over the triangle, with two warm light lines.
+  // Ceiling over the triangle, with two cool-white (4000 K) light lines.
   const A = new THREE.Vector3(11.52, 2.9, 9.8);
   const B = new THREE.Vector3(-width / 2, 2.9, 0).applyMatrix4(m), C = new THREE.Vector3(width / 2, 2.9, 0).applyMatrix4(m);
   const ceiling = new THREE.BufferGeometry().setFromPoints([B, A, C]);
@@ -1331,7 +1331,7 @@ function newsagent(d, level, P) {
   if (ceiling.attributes.normal.getY(0) > 0) ceiling.setFromPoints([C, A, B]).computeVertexNormals();
   d.add(ceiling, 0xe2e0da, 'laminate');
   for (const [x0, x1, z] of [[6.4, 10.9, 9.0], [9.2, 11.0, 7.0]]) {
-    box(x1 - x0, 0.012, 0.08, (x0 + x1) / 2, 2.885, z, glow(0xfff0da, 3.2), 'light');
+    box(x1 - x0, 0.012, 0.08, (x0 + x1) / 2, 2.885, z, glow(0xf6f8ff, 3.2), 'light');
   }
   // Wall shelving: oak back, white shelves, an LED strip under each shelf
   // lip and a face of stock on each shelf. Along x on the tram-side wall,
@@ -1346,7 +1346,7 @@ function newsagent(d, level, P) {
     rows.forEach((y, r) => {
       B2(len, 0.022, 0.36, mid, y, 0.18, 0xeeece6, 'laminate');
       B2(len, 0.04, 0.012, mid, y - 0.005, 0.365, 0x2a2d30, 'laminate');
-      B2(len - 0.04, 0.006, 0.012, mid, y - 0.03, 0.35, glow(0xffe4bf, 5), 'light');
+      B2(len - 0.04, 0.006, 0.012, mid, y - 0.03, 0.35, glow(0xfff4e6, 5), 'light');
       if (r === rows.length - 1) return;
       // Each shelf its own stock, started at its own place along the row.
       const g = goodsRow(uvPlane(len - 0.04, 0.27, 1.2, 0.27), stock[r], ((seed + r) * 0.618) % 1);
@@ -3436,43 +3436,53 @@ function hallPatterns(level) {
     }
     for (let i = 0; i < 14; i++) { c.fillStyle = 'rgba(60,34,14,0.12)'; c.fillRect((i * 151) % 512, (i * 89) % 512, 40 + (i * 13) % 50, 2); }
   });
-  // A chiller's face: five glass shelves of bottles and cans, each shelf
+  // A chiller's face: five glass shelves packed with facings of bottles
+  // (a second rank showing behind) and cans stacked two high, each shelf
   // lit from its front lip, price strips along the edges.
   const drinks = canvasSheet(512, 512, true, (c) => {
     const r = seeded(7311), pick = a => a[Math.floor(r() * a.length)];
     const back = c.createLinearGradient(0, 0, 512, 0);
-    back.addColorStop(0, '#cfd9df'); back.addColorStop(0.5, '#eef4f7'); back.addColorStop(1, '#cfd9df');
+    back.addColorStop(0, '#7f8b92'); back.addColorStop(0.5, '#b4c0c6'); back.addColorStop(1, '#7f8b92');
     c.fillStyle = back; c.fillRect(0, 0, 512, 512);
-    const kinds = [['#e9f2f6', '#1f6fb2', 'water'], ['#2b1a10', '#c8202a', 'cola'], ['#f0c419', '#1f8a4c', 'lemon'], ['#e2672b', '#ffffff', 'orange'],
-      ['#c8202a', '#ffffff', 'can'], ['#1f5fb8', '#c0c4c8', 'can'], ['#1b1d20', '#f2c14e', 'can'], ['#7fc6a4', '#ffffff', 'tea'], ['#f4f1ea', '#7a3d9a', 'milk']];
+    const kinds = [['#d6e6ef', '#1f6fb2', 'water'], ['#2b1a10', '#c8202a', 'cola'], ['#f0c419', '#1f8a4c', 'lemon'], ['#e2672b', '#ffffff', 'orange'],
+      ['#c8202a', '#ffffff', 'can'], ['#1f5fb8', '#c0c4c8', 'can'], ['#1b1d20', '#f2c14e', 'can'], ['#7fc6a4', '#ffffff', 'tea'], ['#f4f1ea', '#7a3d9a', 'milk'],
+      ['#e9e4d8', '#c8202a', 'can'], ['#8a1c44', '#f2c14e', 'cola']];
+    const bottle = (x, base, w, h, col, label, kind) => {
+      c.fillStyle = kind === 'water' ? 'rgba(190,215,232,0.9)' : col;
+      c.fillRect(x + 1, base - h + 22, w - 2, h - 22);
+      c.beginPath(); c.moveTo(x + 1, base - h + 22); c.lineTo(x + 9, base - h + 8); c.lineTo(x + w - 9, base - h + 8); c.lineTo(x + w - 1, base - h + 22); c.fill();
+      c.fillStyle = kind === 'water' ? '#1f6fb2' : label; c.fillRect(x + 9, base - h, w - 18, 8);
+      c.fillStyle = label; c.fillRect(x + 1, base - 46, w - 2, 22);
+      c.fillStyle = kind === 'milk' ? '#7a3d9a' : col; c.fillRect(x + 4, base - 39, w - 8, 3);
+      c.fillStyle = 'rgba(255,255,255,0.4)'; c.fillRect(x + 4, base - h + 24, 3, h - 28);
+    };
+    const can = (x, base, w, h, col, label) => {
+      c.fillStyle = col; c.fillRect(x, base - h, w, h);
+      c.fillStyle = label; c.fillRect(x, base - h + 13, w, 9);
+      c.fillStyle = '#b9bec2'; c.fillRect(x + 1, base - h, w - 2, 3);
+      c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(x + 3, base - h + 3, 3, h - 6);
+      c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(x + w - 4, base - h, 4, h);
+    };
     for (let s = 0; s < 5; s++) {
       const y0 = s * 102.4, base = y0 + 96;
-      const glow = c.createLinearGradient(0, y0, 0, base);
-      glow.addColorStop(0, 'rgba(255,255,255,0.5)'); glow.addColorStop(0.3, 'rgba(255,255,255,0)'); c.fillStyle = glow; c.fillRect(0, y0, 512, base - y0);
-      let x = 4;
-      while (x < 500) {
-        const [col, label, kind] = pick(kinds), n = 2 + Math.floor(r() * 3);
-        for (let k = 0; k < n && x < 500; k++) {
+      let x = 1;
+      while (x < 511) {
+        const [col, label, kind] = pick(kinds), n = 2 + Math.floor(r() * 4);
+        for (let k = 0; k < n && x < 511; k++) {
+          const w = 26;
           if (kind === 'can') {
-            const w = 20, h = 36;
-            c.fillStyle = col; c.fillRect(x, base - h, w, h);
-            c.fillStyle = label; c.fillRect(x, base - h + 12, w, 8);
-            c.fillStyle = '#b9bec2'; c.fillRect(x + 1, base - h - 2, w - 2, 3);
-            c.fillStyle = 'rgba(255,255,255,0.4)'; c.fillRect(x + 3, base - h + 2, 3, h - 4);
-            x += w + 2;
+            for (const t of [0, 1]) can(x, base - t * 39, w, 38, col, label);
           } else {
-            const w = 22, h = 66;
-            c.fillStyle = kind === 'water' ? 'rgba(200,225,240,0.85)' : col;
-            c.fillRect(x + 2, base - h + 16, w - 4, h - 16);
-            c.beginPath(); c.moveTo(x + 2, base - h + 16); c.lineTo(x + 8, base - h + 6); c.lineTo(x + w - 8, base - h + 6); c.lineTo(x + w - 2, base - h + 16); c.fill();
-            c.fillStyle = kind === 'water' ? '#1f6fb2' : label; c.fillRect(x + 8, base - h, w - 16, 7);
-            c.fillStyle = label; c.fillRect(x + 2, base - 38, w - 4, 18);
-            c.fillStyle = 'rgba(255,255,255,0.45)'; c.fillRect(x + 4, base - h + 18, 3, h - 22);
-            x += w + 1;
+            const h = kind === 'milk' ? 70 : kind === 'water' ? 80 : 76;
+            bottle(x, base - 5, w, h, col, label, kind);
+            c.fillStyle = 'rgba(10,14,18,0.55)'; c.fillRect(x, base - 5 - h, w, h);
+            bottle(x, base, w, h, col, label, kind);
           }
+          x += w + 1;
         }
-        x += 4;
       }
+      const glow = c.createLinearGradient(0, y0, 0, base);
+      glow.addColorStop(0, 'rgba(255,255,255,0.35)'); glow.addColorStop(0.25, 'rgba(255,255,255,0)'); c.fillStyle = glow; c.fillRect(0, y0, 512, base - y0);
       // Glass shelf, its lit front lip and the price strip.
       c.fillStyle = '#8f9aa0'; c.fillRect(0, base, 512, 3);
       c.fillStyle = '#fffbe8'; c.fillRect(0, base + 3, 512, 3);
@@ -3498,7 +3508,7 @@ function hallPatterns(level) {
     ceiling: indoor(new THREE.MeshStandardMaterial({ map: tiles, color: 0x3b4043, metalness: 0.3, roughness: 0.6 }), 0.4),
     goods: indoor(new THREE.MeshStandardMaterial({ map: goods, roughness: 0.55 }), 0.3),
     oak: indoor(new THREE.MeshStandardMaterial({ map: oak, roughness: 0.42 }), 0.3),
-    drinks: indoor(new THREE.MeshStandardMaterial({ map: drinks, emissive: 0xffffff, emissiveMap: drinks, emissiveIntensity: 1.4, roughness: 0.4 }), 0.3),
+    drinks: indoor(new THREE.MeshStandardMaterial({ map: drinks, emissive: 0xffffff, emissiveMap: drinks, emissiveIntensity: 1.15, roughness: 0.4 }), 0.3),
     lists: new Map(),
   };
   P.make = indoor;

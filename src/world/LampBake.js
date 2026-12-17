@@ -67,7 +67,7 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
     if (!(L > 0)) continue;
     let rmax = Math.min(reach, Math.sqrt(L / eps));
     if (v.kind === 'point' && v.distance > 0) rmax = Math.min(rmax, v.distance);
-    const p = v.p, nn = v.n, r2 = v.r * v.r;
+    const p = v.p, nn = v.n, r2 = v.r * v.r, down = v.kind === 'point' && !!v.light.userData.down;
     const i0 = Math.max(0, Math.ceil((p.x - rmax - min[0]) / cell[0])), i1 = Math.min(nx - 1, Math.floor((p.x + rmax - min[0]) / cell[0]));
     const j0 = Math.max(0, Math.ceil((p.y - rmax - min[1]) / cell[1])), j1 = Math.min(ny - 1, Math.floor((p.y + rmax - min[1]) / cell[1]));
     const k0 = Math.max(0, Math.ceil((p.z - rmax - min[2]) / cell[2])), k1 = Math.min(nz - 1, Math.floor((p.z + rmax - min[2]) / cell[2]));
@@ -86,6 +86,10 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
           let s;
           if (v.kind === 'point') {
             s = 1 / Math.max(Math.pow(d, v.decay), 0.01);
+            // A downlight's fill (light.userData.down): only the half-space
+            // below, a cosine lobe with half the omni flux, so the soffit or
+            // ceiling round the fitting stays unlit.
+            if (down) { if (dy <= 0) continue; s *= 2 * dy / d; }
             if (v.distance > 0) { const q = Math.max(0, 1 - (d / v.distance) ** 4); s *= q * q; }
           } else {
             // Lambertian emitter: intensity falls with the cosine off its normal.

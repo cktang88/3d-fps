@@ -462,7 +462,7 @@ export function build(level) {
     // Solid service wings replace the outer waiting bays. The route
     // lines turn out through the two doors, leaving teammates in view.
     for (const k of sides) {
-      const z = 9*k, accent = k < 0 ? aqua : pink;
+      const z = 9*k;
       slab(s*36.925,19.12*k,7.35,13.24,5.15,navy);
       edge(satin,s*36.94,0.19,12.469*k,7.31,0.36,0.092);
       edge(satin,s*36.94,3.48,12.458*k,7.31,0.078,0.11);
@@ -478,11 +478,10 @@ export function build(level) {
         const id = t > 0 ? (k < 0 ? 'C' : 'B') : s < 0 ? 'L' : 'T';
         (level.hallSigns ??= []).push([id,s*(33+t*0.278),4.3,z,3.7,0.92,s*t*halfPi]);
       }
-      // Taper away from the assembly floor beside the ticket displays.
-      // The lines stop at the corner of the entrance mat.
-      const route = [[36.75*s,3.27*k],[36.75*s,5.86*k],[35.7*s,7.2*k]];
-      marking(level,accent,0.0245,0.065,route);
-      marking(level,ivory,0.0245,0.111,route,0.146*s*k);
+      // The guidance path from the assembly floor to the entrance mat
+      // (36.75, 3.27) - (36.75, 5.86) - (35.7, 7.2) is inlaid in the floor
+      // finish: ribbed tiles ending in blister fields (HALL_TACTILE in
+      // TidewayFinish), no longer two painted lines.
       edge(satin,s*36.8,5.1,z,7.4,0.08,0.07);
       for (const t of sides) edge(satin,s*36.8,5.08,z+1.15*t,7.65,0.18,0.12);
       light(s*36.5,3.7,z,k<0?0xdcecff:0xffe2c8,15,9);
@@ -903,7 +902,10 @@ export function build(level) {
     for (const j of sides) for (let i=0;i<4;i++) {
       edge(silver,x+0.061*t,2.25,-13.93+j*(2.05+i*0.441),0.14,3.74,0.104);
     }
-    light(22.96,3.09,z+t*0.73,0xffd49b,8.4,5.8);
+    // The canopy's downlights' fill, baked downward only (LampBake
+    // userData.down) and clear of the shutter, so neither the soffit nor
+    // the shutter burns out.
+    light(22.96,3.1,z+t*0.95,0xffd49b,3.6,5.8).userData.down = true;
   }
 
   // Service bays project from the building and the opposite pier in
