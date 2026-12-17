@@ -1757,7 +1757,7 @@ const COPE_GLSL = /* glsl */`
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .042, .024), weed * .75);
   roughnessFactor = mix(roughnessFactor, .18, weed * .5);
   vec2 cdx = dFdx(cP.xz), cdy = dFdy(cP.xz);
-  float lie = texture2D(uNoise, cP.xz * vec2(.35, .8) + .57).b * .7 + cn.a * .3;
+  float lie = texture2D(uNoise, cP.xz * vec2(.5, .62) + .57).b * .7 + cn.a * .3;
   float lieW = fwidth(lie) + .01;
   float pool = smoothstep(.6 - lieW, .6 + lieW, lie) * cUp * smoothstep(.15, .5, uWet) * step(.06, toSea);
   vec2 crp = uRain > 0. ? uRipple(cP.xz, uTime, sqrt(max(dot(cdx, cdx), dot(cdy, cdy)))) * uRain * .35 : vec2(0.);
