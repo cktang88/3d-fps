@@ -208,16 +208,16 @@ function sprinklers(d) {
 }
 
 // Pendent sprinkler head: reducing tee, threaded body, two frame arms, a
-// glass bulb and a slotted deflector.
+// glass bulb and a slotted deflector. Six sides read as round at 6 m.
 function head(x, y, z) {
   const out = [];
-  out.push({ kind: 'red', g: lathe([[0, -0.05], [0.012, -0.05], [0.014, -0.02], [0.024, -0.012], [0.024, 0]], 8).translate(x, y + 0.01, z) });
-  out.push({ kind: 'frame', g: lathe([[0, -0.026], [0.008, -0.026], [0.0135, -0.024], [0.0135, -0.016], [0.011, -0.014], [0.011, 0], [0, 0]], 8).translate(x, y - 0.04, z) });
+  out.push({ kind: 'red', g: lathe([[0, -0.05], [0.012, -0.05], [0.014, -0.02], [0.024, -0.012], [0.024, 0]], 6).translate(x, y + 0.01, z) });
+  out.push({ kind: 'frame', g: lathe([[0, -0.026], [0.008, -0.026], [0.0135, -0.024], [0.0135, -0.016], [0.011, -0.014], [0.011, 0], [0, 0]], 6).translate(x, y - 0.04, z) });
   for (const k of sides) {
     out.push({ kind: 'frame', g: new THREE.BoxGeometry(0.004, 0.024, 0.005).translate(x + k * 0.008, y - 0.077, z) });
   }
-  out.push({ kind: 'frame', g: lathe([[0, -0.004], [0.018, -0.004], [0.019, -0.002], [0.018, 0], [0, 0]], 10).translate(x, y - 0.088, z) });
-  out.push({ kind: 'bulb', g: new THREE.CylinderGeometry(0.0028, 0.0028, 0.018, 5).translate(x, y - 0.076, z) });
+  out.push({ kind: 'frame', g: lathe([[0, -0.004], [0.018, -0.004], [0.019, -0.002], [0.018, 0], [0, 0]], 6).translate(x, y - 0.088, z) });
+  out.push({ kind: 'bulb', g: new THREE.CylinderGeometry(0.0028, 0.0028, 0.018, 4).translate(x, y - 0.076, z) });
   return out;
 }
 
@@ -240,7 +240,7 @@ function trunking(d) {
           }
           d.rod([cx - step / 2 + 0.3, y + 0.068, z], [cx - step / 2 + 0.3, roofUnder(z) - 0.015, z], 0.0018, alu, 'metal', 3);
         }
-        for (const k of [a, b]) d.box(k, y + 0.028, z, 0.012, 0.068, 0.081, anodised, 'laminate', 0.003);
+        for (const k of [a, b]) d.box(k, y + 0.028, z, 0.012, 0.068, 0.081, anodised, 'laminate');
       }
     }
   }
@@ -1150,10 +1150,10 @@ function benches(d, P) {
   const pan = panGeometry();
   for (const [x, z, dir] of hallBenches) {
     const zb = z - dir * 0.02;
-    d.box(x, 0.4, zb, 3.12, 0.05, 0.1, powderDark, 'powder', 0.006);
+    d.box(x, 0.4, zb, 3.12, 0.05, 0.1, powderDark, 'powder');
     for (const k of [-1.3, 1.3]) {
-      d.box(x + k, 0.2, zb, 0.08, 0.35, 0.04, powderDark, 'powder', 0.006);
-      d.box(x + k, 0.035, zb, 0.07, 0.035, 0.62, powderDark, 'powder', 0.006);
+      d.box(x + k, 0.2, zb, 0.08, 0.35, 0.04, powderDark, 'powder');
+      d.box(x + k, 0.035, zb, 0.07, 0.035, 0.62, powderDark, 'powder');
       for (const e of sides) d.add(new THREE.CylinderGeometry(0.02, 0.02, 0.016, 12).translate(x + k, 0.008, zb + e * 0.29), rubber, 'laminate');
     }
     for (let i = -2; i <= 2; i++) {
@@ -1183,11 +1183,11 @@ function totems(d) {
   for (const [x, z] of hallTotems) {
     d.box(x, 1.525, z, 0.45, 2.85, 1.54, 0x2b3034, 'powder', 0.012);
     d.box(x, 0.05, z, 0.41, 0.1, 1.5, 0x111315, 'powder');
-    d.box(x, 2.955, z, 0.46, 0.012, 1.55, 0x26292c, 'powder', 0.003);
+    d.box(x, 2.955, z, 0.46, 0.012, 1.55, 0x26292c, 'powder');
     for (const k of sides) {
       for (const e of sides) {
-        d.box(x + k * 0.232, 1.58 + e * 1.268, z, 0.025, 0.025, 1.39, 0x26292c, 'powder', 0.003);
-        d.box(x + k * 0.232, 1.58, z + e * 0.682, 0.025, 2.56, 0.025, 0x26292c, 'powder', 0.003);
+        d.box(x + k * 0.232, 1.58 + e * 1.268, z, 0.025, 0.025, 1.39, 0x26292c, 'powder');
+        d.box(x + k * 0.232, 1.58, z + e * 0.682, 0.025, 2.56, 0.025, 0x26292c, 'powder');
       }
     }
   }
@@ -1210,8 +1210,8 @@ function checkinDesks(d, P) {
     d.box(x, 1.085, v, 1.29, 0.03, 1.34, 0xe6e6e2, 'laminate', 0.006);
     d.box(x, 1.47, v + s * 0.012, 0.56, 0.36, 0.06, 0x1a1c1e, 'laminate', 0.008);
     d.box(x, 1.2, v - s * 0.03, 0.06, 0.2, 0.04, powderDark, 'powder');
-    d.box(x, 1.105, v - s * 0.03, 0.22, 0.01, 0.16, powderDark, 'powder', 0.003);
-    d.box(x + 0.32, 1.108, v - s * 0.35, 0.44, 0.016, 0.15, 0x1a1c1e, 'laminate', 0.004);
+    d.box(x, 1.105, v - s * 0.03, 0.22, 0.01, 0.16, powderDark, 'powder');
+    d.box(x + 0.32, 1.108, v - s * 0.35, 0.44, 0.016, 0.15, 0x1a1c1e, 'laminate');
   }
 }
 
@@ -1242,8 +1242,8 @@ function ticketCounters(d) {
       d.box(cx, 1.38, zs, 0.52, 0.32, 0.04, 0x1a1c1e, 'laminate', 0.006);
       d.add(new THREE.PlaneGeometry(0.49, 0.29).rotateY(face > 0 ? Math.PI : 0).translate(cx, 1.38, zs - face * 0.021), glow(0x9fb8d0, 0.7), 'light');
       d.box(cx, 1.23, zs - face * 0.02, 0.05, 0.1, 0.03, powderDark, 'powder');
-      d.box(cx, 1.185, zs - face * 0.02, 0.2, 0.01, 0.14, powderDark, 'powder', 0.003);
-      d.box(cx, 1.188, zs - face * 0.24, 0.42, 0.015, 0.14, 0x1a1c1e, 'laminate', 0.004);
+      d.box(cx, 1.185, zs - face * 0.02, 0.2, 0.01, 0.14, powderDark, 'powder');
+      d.box(cx, 1.188, zs - face * 0.24, 0.42, 0.015, 0.14, 0x1a1c1e, 'laminate');
       d.box(cx + 0.36, 1.2, zs - face * 0.2, 0.16, 0.04, 0.2, 0x2a2d30, 'laminate', 0.006);
     }
     if (desks.length) d.box(x, glowY, z - face * (depth / 2 - 0.15), w - 0.4, 0.008, 0.08, glow(0xffd2a0, 1.4), 'light');
@@ -1273,7 +1273,20 @@ function lobbyFinish(d) {
       const z = -12.5 + (i + 0.5) * 25 / 21;
       for (const [y, h] of [[3.395, 1.15], [4.555, 1.15]]) {
         const tone = new THREE.Color(0xcfd2d0).multiplyScalar(0.98 + 0.04 * Math.abs(Math.sin(i * 7.1 + y)));
-        d.box(wx - s * 0.008, y, z, 0.012, h - 0.008, 25 / 21 - 0.008, tone, 'powder', 0.002);
+        d.box(wx - s * 0.008, y, z, 0.012, h - 0.008, 25 / 21 - 0.008, tone, 'powder');
+      }
+    }
+    // The end walls take the same panels around the departure board,
+    // between the stainless skirting, mid rail and pilasters.
+    for (const k of sides) {
+      const wz = 12.5 * k;
+      for (const [a, b, y0, y1] of [[33.25, 34.11, 0.37, 3.44], [39.77, 40.6, 0.37, 3.44], [33.25, 40.6, 3.52, 5.15]]) {
+        const n = Math.max(1, Math.round((b - a) / 1.2)), step = (b - a) / n, ym = (y0 + y1) / 2;
+        d.add(new THREE.PlaneGeometry(b - a, y1 - y0).rotateY(k > 0 ? Math.PI : 0).translate(s * (a + b) / 2, ym, wz - k * 0.002), gap, 'powder');
+        for (let i = 0; i < n; i++) {
+          const tone = new THREE.Color(0xcfd2d0).multiplyScalar(0.98 + 0.04 * Math.abs(Math.sin(i * 5.3 + a + k)));
+          d.box(s * (a + (i + 0.5) * step), ym, wz - k * 0.008, step - 0.008, y1 - y0 - 0.008, 0.012, tone, 'powder');
+        }
       }
     }
     // Ceiling: 30 x 100 mm baffles at 100 mm under a black plenum, their
@@ -1282,7 +1295,7 @@ function lobbyFinish(d) {
     const keep = z => [-6, -3, 0, 3, 6].every(c => Math.abs(z - c) > 0.2) && [-10.15, -9, -7.85, 7.85, 9, 10.15].every(c => Math.abs(z - c) > 0.12);
     for (let z = -12.45; z <= 12.45; z += 0.1) {
       if (!keep(z)) continue;
-      for (const [a, b] of [[33.3, 37], [37, 40.55]]) d.box(s * (a + b) / 2, 4.97, z, b - a, 0.1, 0.03, 0x2a2d30, 'powder');
+      d.box(s * 36.925, 4.97, z, 7.25, 0.1, 0.03, 0x2a2d30, 'powder');
     }
   }
 }
@@ -1322,7 +1335,8 @@ function lobbies(d, put) {
 
 // The station titles, redrawn for indoor lightboxes. Indoors they are
 // maintained: a clean diffuser face in a 25 mm anodised return frame with
-// 3 mm radii and concealed fixings, as on the reference terminals.
+// concealed fixings, as on the reference terminals. A 3 mm radius would be
+// sub-pixel at reading distance, so the frame is a plain box.
 const ink = '#071c30', mint = '#4bf4ed', rose = '#ff609d', sand = '#ffbf56';
 const titles = {
   A: ['ARRIVALS', mint, 'Ferry terminal'], B: ['TRAM LINK', rose, 'Streetcar interchange'],
@@ -1368,7 +1382,7 @@ function lightboxes(level, d) {
     // The frame returns to the old insert's back box and stands 6 mm
     // proud; the diffuser sits 3.5 mm in front of the frame's face.
     const back = Math.min(0.048, h * 0.09), mid = (0.006 - back) / 2;
-    d.box(x + nx * mid, y, z + nz * mid, w, h, 0.006 + back, 0x26292c, 'stainless', 0.003, yaw);
+    d.box(x + nx * mid, y, z + nz * mid, w, h, 0.006 + back, 0x26292c, 'stainless', 0, yaw);
     const g = new THREE.PlaneGeometry(w - 2 * lip, h - 2 * lip), uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) {
       uv.setXY(i, (cx + 3 + 506 * uv.getX(i)) / canvas.width, 1 - (cy + 3 + 122 * (1 - uv.getY(i))) / canvas.height);

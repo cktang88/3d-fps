@@ -126,7 +126,8 @@ function channel(d, x, y, z, w, h, depth, yaw, overhead = false) {
 // a little natural variation, facing local +z turned by yaw.
 function flutes(d, x, y, z, width, h, yaw) {
   const n = Math.floor(width / 0.036);
-  const stave = new THREE.CylinderGeometry(0.015,0.015,h,8,1,false,-halfPi,Math.PI).scale(1,1,1.2);
+  // Open ends: the caps sit against a sill or above eye level.
+  const stave = new THREE.CylinderGeometry(0.015,0.015,h,6,1,true,-halfPi,Math.PI).scale(1,1,1.2);
   for (let i = 0; i < n; i++) {
     const tone = new THREE.Color(0xb08458).multiplyScalar(0.96+0.08*Math.abs(Math.sin((x+z)*7.1+i*12.9898)));
     d.add(stave.clone().translate((i-(n-1)/2)*0.036,0,0).rotateY(yaw).translate(x,y,z),tone,'wood');
@@ -137,7 +138,7 @@ function cafe(d, put) {
   const x = -7.3, z = 6.32;
   // Oak tambour frontage: D-section staves 30 x 18 mm with 6 mm gaps, one
   // tone with a little natural variation. Counter body and top: TidewayHall.
-  const stave = new THREE.CylinderGeometry(0.015,0.015,0.97,8,1,false,-halfPi,Math.PI).scale(1,1,1.2);
+  const stave = new THREE.CylinderGeometry(0.015,0.015,0.97,6,1,true,-halfPi,Math.PI).scale(1,1,1.2);
   for (let i=-74; i<=74; i++) {
     const tone = new THREE.Color(0xb08458).multiplyScalar(0.96+0.08*Math.abs(Math.sin(i*12.9898)));
     d.add(stave.clone().rotateY(Math.PI).translate(x+i*0.036,0.635,z-1.05),tone,'wood');

@@ -57,8 +57,8 @@ function stairs(d, put, s, t) {
 
 export function pierFittings(d, put) {
   for (const s of sides) for (const t of sides) stairs(d, put, s, t);
-  // Socket plates bite into the concrete coping. Drizzle and dried salt
-  // sit between the stiles. Crop the drip map differently on each pane.
+  // Socket plates bite into the concrete coping. Drizzle sits between the
+  // stiles. Crop the drip map differently on each pane.
   d.box(0, 1.025, -25.769, 80, 0.07, 0.196, zinc, 'metal');
   for (let i=-13; i<=13; i++) {
     const x=i*2;
@@ -70,7 +70,6 @@ export function pierFittings(d, put) {
     const crop = [0, 0.035*(i+15)% 0.27, 0.97, 0.66];
     put('drizzle', x+1, 2.38, -25.814, 1.906, 2.57, 0, {crop, mirror:i%2===0});
     put('drizzle', x+1, 6, -25.814, 1.906, 4.48, 0, {mirror:i%3===0});
-    put('spray', x+1, 0.48, -25.692, 2, 0.95, 0, {mirror:i%2===0, crop:[0.03, 0.09, 0.67, 0.91]});
   }
 }
 

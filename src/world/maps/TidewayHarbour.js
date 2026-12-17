@@ -120,7 +120,7 @@ let linkTemplate;
 const linkTemplates = {};
 function chain(d, p, q, sag, pitch = 0.075, color = galv, coarse = false) {
   const link = linkTemplates[coarse] ??= (() => {
-    const g = new THREE.TorusGeometry(0.03, 0.008, coarse ? 4 : 5, coarse ? 6 : 8).scale(1.6, 1, 1);
+    const g = new THREE.TorusGeometry(0.03, 0.008, coarse ? 3 : 4, 6).scale(1.6, 1, 1);
     g.deleteAttribute('uv');
     return g;
   })();
@@ -973,7 +973,7 @@ function teeBollard(d, x, y, z, scale = 1, yaw = 0, finish = 'yellow', stem = 1,
     const [rr, yy] = [[0.14, -drop], [(0.14 + r) / 2, -drop / 2], [r - 0.01, 0], [r, 0.02], [r, 0.05],
       [r - 0.006, 0.064], [r - 0.02, 0.07], [0.55 * r, 0.073], [0, 0.075]][j];
     out[0] = rr * s * Math.cos(theta); out[1] = rimY + yy * s; out[2] = rr * s * Math.sin(theta);
-  }, ([px, py, pz], c, i, j) => {
+  }, ([px, , pz], c, i, j) => {
     c.copy(paint);
     const tip = smooth(0.2, 0.34, Math.hypot(px, pz) / s);
     if (j < 3) c.lerp(rust, (yellow ? 0.55 : 0.35) * (0.5 + 0.5 * hash(i, j + 9)));
@@ -1011,19 +1011,26 @@ function lampPost(d, x, y, z, height = 5) {
   lathe(d, x, top + 0.46, z, [[0.2, 0], [0.22, 0.03], [0.12, 0.15], [0.06, 0.2], [0.07, 0.23], [0.02, 0.32], [0, 0.34]], iron, 'paint', 10);
 }
 
-// Lifebuoy cabinet: a red moulded box open to the quay, with the ring,
-// its heaving line and a pictogram plate.
+// Lifebuoy cabinet: a red moulded housing with rounded edges, open to the
+// quay. The ring hangs on a stainless hook 0.12 m off the back with its
+// grab line festooned round it, and the heaving line hangs coiled in the
+// ring's eye.
 function lifebuoyCabinet(d, x, y, z, yaw = 0, post = true) {
   const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
   const place = g => { g.deleteAttribute?.('uv'); return g.applyMatrix4(m); };
   if (post) d.add(place(new THREE.CylinderGeometry(0.04, 0.04, 0.85, 8).translate(0, 0.42, -0.08)), galv, 'metal');
-  const shell = 0xc8261c;
-  d.add(place(new THREE.BoxGeometry(0.82, 0.05, 0.26).translate(0, 0.87, 0)), shell, 'enamel');
-  d.add(place(new THREE.BoxGeometry(0.82, 0.05, 0.26).translate(0, 1.7, 0)), shell, 'enamel');
-  for (const k of sides) d.add(place(new THREE.BoxGeometry(0.05, 0.88, 0.26).translate(k * 0.385, 1.285, 0)), shell, 'enamel');
-  d.add(place(new THREE.BoxGeometry(0.72, 0.78, 0.02).translate(0, 1.285, -0.12)), 0x6e1410, 'enamel');
-  // The ring: orange with four white reflective bands.
-  const ring = new THREE.TorusGeometry(0.29, 0.058, 8, 32);
+  const shell = 0xc0281e, back = -0.12, cy = 1.29, R = 0.29;
+  for (const [u, v, w, h] of [[0, 0.87, 0.84, 0.05], [0, 1.72, 0.84, 0.05], [-0.395, 1.295, 0.05, 0.9], [0.395, 1.295, 0.05, 0.9]]) {
+    place(d.box(u, v, 0, w, h, 0.28, shell, 'enamel', 0.025));
+  }
+  place(d.box(0, 1.295, back, 0.74, 0.8, 0.02, 0x8a1d16, 'enamel'));
+  // Hook: a backing plate, a 16 mm stainless pin with an upturned end.
+  const hy = cy + R - 0.05, zr = back + 0.075;
+  place(d.box(0, hy, back + 0.012, 0.08, 0.1, 0.006, 0xb9bec2, 'stainless'));
+  place(d.rod([0, hy, back + 0.01], [0, hy, back + 0.12], 0.008, 0xc4c9cd, 'stainless', 6));
+  place(d.rod([0, hy, back + 0.12], [0, hy + 0.035, back + 0.125], 0.008, 0xc4c9cd, 'stainless', 6));
+  // The ring: orange with four white reflective bands, resting on the pin.
+  const ring = new THREE.TorusGeometry(R, 0.05, 8, 32);
   const col = [], p = ring.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const a = Math.atan2(p.getY(i), p.getX(i));
@@ -1032,9 +1039,25 @@ function lifebuoyCabinet(d, x, y, z, yaw = 0, post = true) {
     col.push(c.r, c.g, c.b);
   }
   ring.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  d.add(place(ring.translate(0, 1.29, 0.0)), 0xffffff, 'laminate');
-  d.add(place(new THREE.TorusGeometry(0.1, 0.012, 4, 12).scale(1, 1.6, 1).translate(0, 1.29, -0.07)), 0xe8d9b0, 'laminate');
-  d.add(place(new THREE.BoxGeometry(0.36, 0.24, 0.01).translate(0, 1.88, -0.02)), 0x1d7a46, 'enamel');
+  d.add(place(ring.translate(0, cy, zr)), 0xffffff, 'laminate');
+  // Grab line, seized to the ring at the white bands and drooping between.
+  const grab = [];
+  for (let k = 0; k <= 48; k++) {
+    const a = k / 48 * tau, bulge = Math.abs(Math.cos(2 * a));
+    const r = R + 0.052 + 0.03 * bulge;
+    grab.push([r * Math.cos(a), cy + r * Math.sin(a) - 0.025 * bulge, zr]);
+  }
+  place(d.pipe(grab, 0.005, 0xe6e2d6, 'laminate', 3, 48));
+  // Heaving line: four loose turns hanging from the pin, its tail tied to the ring.
+  const coil = [];
+  for (let t = 0; t <= 4; t += 1 / 18) {
+    const a = t * tau, k = Math.floor(t), w = 0.07 * (1 + 0.07 * k), h = 0.13 * (1 + 0.05 * k);
+    coil.push([w * Math.sin(a), hy - 0.012 - h * (1 - Math.cos(a)), zr + 0.035 + 0.004 * t]);
+  }
+  coil.push([0.05, hy - 0.2, zr + 0.06], [0.14, cy - R + 0.06, zr + 0.04], [0.12, cy - R - 0.03, zr]);
+  place(d.pipe(coil, 0.006, 0xe8c34a, 'laminate', 4, 96));
+  // Pictogram plate above.
+  place(d.box(0, 1.88, -0.02, 0.36, 0.24, 0.01, 0x1d7a46, 'enamel'));
   d.add(place(new THREE.RingGeometry(0.055, 0.085, 14).translate(0, 1.88, -0.013)), 0xf4f4ef, 'enamel');
 }
 
@@ -1080,7 +1103,7 @@ function quayLadder(d, x, yTop, z, out = -1, depth = 3.2, far = false) {
       pts.push(V(x + k * 0.22, yTop + 0.85 + 0.2 * Math.sin(t), z - out * 0.14 + out * 0.2 * Math.cos(t)));
     }
     pts.push(V(x + k * 0.22, yTop + 0.85, z - out * 0.34), V(x + k * 0.22, yTop, z - out * 0.34));
-    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.1), far ? 14 : 40, 0.021, far ? 4 : 8);
+    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.1), far ? 14 : 28, 0.021, far ? 4 : 6);
     g.deleteAttribute('uv');
     const p = g.attributes.position, col = [];
     for (let i = 0; i < p.count; i++) {
@@ -1095,6 +1118,53 @@ function quayLadder(d, x, yTop, z, out = -1, depth = 3.2, far = false) {
 
 const ledge = { z0: -25.98, z1: -27.3, x: 41 };
 const dolphins = [-13, 13].map(x => ({ x, z: -30.55, top: 1.8 }));
+
+// Mooring hawser from a ship fairlead to the eye splice round a bollard
+// stem. It hangs in a catenary (sag about L squared over 200) and, within
+// 3 m of the bollard, shows its three twisted strands; colour darkens with
+// dirt towards the quay. Returns a point along the line, 0 at the ship.
+function hawser(d, p, [bx, by, bz, bs], r0 = 0.034) {
+  const eyeY = by + 0.22 * bs, re = 0.135 * bs + r0;
+  const a = V(...p), toShip = V(a.x - bx, 0, a.z - bz).normalize();
+  const e = V(bx, eyeY, bz).addScaledVector(toShip, re);
+  const len = a.distanceTo(e), sag = len * len / 200;
+  const at = t => a.clone().lerp(e, t).add(V(0, -sag * 4 * t * (1 - t), 0));
+  const clean = linear(0xd8d2c0), dirty = linear(0x8b8576);
+  const ts = [];
+  for (let u = 0; u < len; ) { ts.push(u / len); u += len - u > 3 ? 0.25 : 0.05; }
+  ts.push(1);
+  const radial = 6, pos = [], nrm = [], col = [], index = [];
+  const T = V(0, 0, 0), N = V(0, 0, 0), B = V(0, 0, 0), q = V(0, 0, 0);
+  ts.forEach((t, i) => {
+    T.copy(at(Math.min(1, t + 0.002))).sub(at(Math.max(0, t - 0.002))).normalize();
+    N.crossVectors(T, UP).normalize(); B.crossVectors(N, T);
+    const s = t * len, near = smooth(len - 3, len - 2.6, s);
+    const c = clean.clone().lerp(dirty, smooth(len - 1.5, len, s) * 0.85 + 0.1 * hash(i, 3));
+    const centre = at(t);
+    for (let k = 0; k <= radial; k++) {
+      const th = k / radial * tau, r = r0 * (1 + 0.12 * near * Math.cos(3 * th - tau * s / 0.2));
+      q.copy(N).multiplyScalar(Math.cos(th)).addScaledVector(B, Math.sin(th));
+      pos.push(centre.x + q.x * r, centre.y + q.y * r, centre.z + q.z * r);
+      nrm.push(q.x, q.y, q.z);
+      col.push(c.r, c.g, c.b);
+    }
+    if (i) for (let k = 0; k < radial; k++) {
+      const o = (i - 1) * (radial + 1) + k, n = o + radial + 1;
+      index.push(o, n, o + 1, o + 1, n, n + 1);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(index);
+  d.add(g, 0xffffff, 'rubber');
+  // The eye wraps the stem under the horns.
+  const eye = new THREE.TorusGeometry(re, r0 * 0.9, 6, 20).rotateX(halfPi).translate(bx, eyeY, bz);
+  eye.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: eye.attributes.position.count }, () => [dirty.r, dirty.g, dirty.b]).flat(), 3));
+  d.add(eye, 0xffffff, 'rubber');
+  return at;
+}
 
 function berth(d, put) {
   // Precast coping units on the outer ledge, chamfered at the sea edge
@@ -1188,18 +1258,17 @@ function berth(d, put) {
   // Mooring lines: polyester ropes from the fairleads to the bollards,
   // with eye splices over the bollards and rat guards near the ship.
   const fair = (a, y) => [a, y, ZC + halfBreadth(a, y - 0.2) - 0.05];
+  const onShore = ([x, , z]) => [x, 0.12, z, 1.25];
   const lines = [
-    [fair(33.2, sheer(33.2) + 0.12), shore.bow, 0x2c5a92, 0.12],
-    [fair(29.4, sheer(29.4) + 0.12), shore.fwd, 0xe2dfd4, 0.1],
-    [[21, 2.55, ZC + halfBreadth(21, 2.55) + 0.05], [13.6, 2.12, -30.9], 0x2c5a92, 0.05],
-    [[-25.5, 2.55, ZC + halfBreadth(-25.5, 2.55) + 0.05], [-12.4, 2.12, -30.9], 0xd2742a, 0.05],
-    [fair(-31.6, sheer(-31.6) + 0.12), shore.aft, 0xe2dfd4, 0.1],
-    [fair(-35.6, sheer(-35.6) + 0.12), shore.stern, 0x2c5a92, 0.12],
+    [fair(33.2, sheer(33.2) + 0.12), onShore(shore.bow)],
+    [fair(29.4, sheer(29.4) + 0.12), onShore(shore.fwd)],
+    [[21, 2.55, ZC + halfBreadth(21, 2.55) + 0.05], [13.6, 1.8, -30.9, 1.3]],
+    [[-25.5, 2.55, ZC + halfBreadth(-25.5, 2.55) + 0.05], [-12.4, 1.8, -30.9, 1.3]],
+    [fair(-31.6, sheer(-31.6) + 0.12), onShore(shore.aft)],
+    [fair(-35.6, sheer(-35.6) + 0.12), onShore(shore.stern)],
   ];
-  for (const [p, target, color, sag] of lines) {
-    const at = rope(d, p, target, sag, 0.034, color, 'laminate', 6, 22);
-    // Eye splice over the bollard head.
-    d.add(new THREE.TorusGeometry(0.2, 0.03, 5, 14).rotateX(halfPi).translate(target[0], target[1] - 0.05, target[2]), color, 'laminate');
+  for (const [p, bollard] of lines) {
+    const at = hawser(d, p, bollard);
     // Rat guard: a galvanised cone and disc clamped on the line.
     const c = at(0.18), dir = at(0.2).sub(at(0.16)).normalize();
     const q2 = new THREE.Quaternion().setFromUnitVectors(UP, dir);
@@ -1274,26 +1343,24 @@ function quayInside(d, put) {
       coil.push([x + 0.62 * s + r * Math.cos(a), 0.022, -24.55 + r * Math.sin(a)]);
     }
     coil.push([x + 0.3 * s, 0.25, -24.66], [x + 0.08 * s, 0.7, -24.7]);
-    d.pipe(coil, 0.02, 0x2c5a92, 'laminate', 4, 90);
+    d.pipe(coil, 0.02, 0x2c5a92, 'laminate', 4, 64);
   }
   // Slot drain along the parapet foot, flush with the deck.
   d.box(0, 0.008, -25.58, 80, 0.016, 0.16, 0x2a3034, 'metal');
   d.box(0, 0.017, -25.58, 80, 0.004, 0.03, 0x0a0c0d, 'metal');
   for (let x = -39; x < 40; x += 1) d.box(x, 0.0185, -25.58, 0.02, 0.003, 0.16, 0x4a5256, 'metal');
-  // Lifebuoy cabinets set flush into the parapet's inner face.
-  for (const x of [-27, -12.5, 12.5, 27]) {
-    d.box(x, 0.56, -25.695, 0.82, 0.86, 0.015, 0xc8261c, 'enamel');
-    d.box(x, 0.56, -25.688, 0.7, 0.74, 0.004, 0x241010, 'enamel');
-    const ring = new THREE.TorusGeometry(0.27, 0.05, 6, 24).scale(1, 1, 0.35);
-    const col = [], p = ring.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const a = Math.atan2(p.getY(i), p.getX(i));
-      const c = linear(Math.abs(((a / halfPi) % 1 + 1) % 1 - 0.5) < 0.12 ? 0xf2f2ee : 0xf26214);
-      col.push(c.r, c.g, c.b);
-    }
-    ring.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    d.add(ring.translate(x, 0.56, -25.672), 0xffffff, 'laminate');
+  // Precast coping on the parapet: 0.38 x 0.12 with eased arrises, 2 m
+  // units jointed between the posts, and a drip groove under each overhang.
+  d.box(0, 0.955, -25.85, 81.2, 0.12, 0.38, 0x9a9c97, 'stone', 0.015);
+  for (let x = -39; x < 40; x += 2) d.box(x, 0.955, -25.85, 0.012, 0.122, 0.384, 0x4b4d4b, 'stone');
+  for (const z of [-26.025, -25.675]) d.box(0, 0.8935, z, 81.2, 0.004, 0.008, 0x262826, 'stone');
+  // Glazing: a 50 x 20 mm pressure cap on the sea face of each mullion,
+  // black EPDM gaskets where the glass meets it, and along the transoms.
+  for (let x = -40; x <= 40; x += 2) {
+    d.box(x, 4.65, -25.92, 0.05, 7.3, 0.02, 0x2e3639, 'powder');
+    for (const k of sides) d.box(x + k * 0.033, 4.65, -25.85, 0.006, 7.3, 0.075, 0x0c0d0d, 'rubber');
   }
+  for (const y of [3.7, 8.3]) for (const k of sides) d.box(0, y + k * 0.043, -25.85, 81.2, 0.006, 0.075, 0x0c0d0d, 'rubber');
   // Ladder cable tray along the soffit on the sea side, and berth signs on
   // brackets from the mullions, both well above head height.
   for (const z of [-22.35]) {
@@ -1332,7 +1399,7 @@ function lattice(d, p, q, w0, w1, color, chordR = 0.07, braceR = 0.035, up = UP)
     return p.clone().addScaledVector(axis, t).addScaledVector(side, (i === 1 || i === 2 ? 1 : -1) * w).addScaledVector(norm, (i > 1 ? 1 : -1) * w);
   };
   for (let i = 0; i < 4; i++) strut(d, corner(i, 0), corner(i, len), chordR, color, 4);
-  const bays = Math.max(2, Math.round(len / (Math.max(w0, w1) * 1.1)));
+  const bays = Math.max(2, Math.round(len / (Math.max(w0, w1) * 1.5)));
   for (let j = 0; j < bays; j++) {
     const t0 = j * len / bays, t1 = (j + 1) * len / bays;
     for (let f = 0; f < 4; f++) {
@@ -1482,7 +1549,8 @@ function farQuay(d, lights) {
   for (const s of sides) {
     d.box(s * 45.2, -1.2, -37.5, 0.5, 3.6, 22, 0x4c5150, 'stone');
     d.box(s * 45.0, 0.3, -37.5, 0.4, 0.3, 22, 0x9a9f9e, 'stone', 0.05);
-    for (const z of [-30, -38, -46]) cylinderFender(d, s * 44.95, -0.6, z, 1.5, 0.6, 0);
+    // Vertical rubber strips on the wall, seen only from across the basin.
+    for (let z = -29; z > -47; z -= 4) d.add(rubberize(new THREE.BoxGeometry(0.25, 1.5, 0.3).translate(s * 44.83, -0.45, z), -1.2, 0.3), 0xffffff, 'rubber');
   }
 }
 
@@ -1525,10 +1593,9 @@ function roofs(d, lights) {
   const plant = 0x5a5f61, dark = 0x1e2224;
   for (const b of skyline) {
     const [x, , z, w, , dp] = b.tiers.at(-1), y = b.top, s = b.seed;
-    // Parapet upstand with a metal coping.
+    // Parapet upstand.
     for (const [px, pz, pw, pd] of [[x, z - dp / 2 + 0.12, w, 0.25], [x, z + dp / 2 - 0.12, w, 0.25], [x - w / 2 + 0.12, z, 0.25, dp], [x + w / 2 - 0.12, z, 0.25, dp]]) {
       d.box(px, y + 0.45, pz, pw, 0.9, pd, dark, 'stone');
-      d.box(px, y + 0.92, pz, pw + 0.06, 0.05, pd + 0.06, 0x8a9296, 'metal');
     }
     // Setback ledges carry a coping too.
     for (const [tx, ty, tz, tw, th, td] of b.tiers.slice(0, -1)) d.box(tx, ty + th / 2 + 0.05, tz, tw + 0.2, 0.1, td + 0.2, 0x6d7478, 'metal');
@@ -1536,20 +1603,20 @@ function roofs(d, lights) {
     d.box(x + (hash(s, 1) - 0.5) * w * 0.4, y + 1.6, z + (hash(s, 2) - 0.5) * dp * 0.3, 2.6, 3.2, 3.4, 0x2c3134, 'stone');
     const cx = x - w * 0.2, cz = z + dp * 0.18;
     d.box(cx, y + 0.8, cz, 2.2, 1.4, 4.2, plant, 'metal');
-    for (let k = 0; k < 3; k++) d.add(new THREE.CircleGeometry(0.55, 10).rotateX(-halfPi).translate(cx, y + 1.52, cz - 1.35 + k * 1.35), 0x15181a, 'metal');
+    for (let k = 0; k < 3; k++) d.add(new THREE.CircleGeometry(0.55, 8).rotateX(-halfPi).translate(cx, y + 1.52, cz - 1.35 + k * 1.35), 0x15181a, 'metal');
     if (hash(s, 3) > 0.45) {
       const tx = x + w * 0.22, tz = z - dp * 0.22;
-      for (const [u, v] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) d.rod([tx + u, y, tz + v], [tx + u, y + 2.2, tz + v], 0.06, plant, 'metal', 4);
-      lathe(d, tx, y + 2.2, tz, [[1.1, 0], [1.1, 2.4], [0.9, 2.7], [0, 2.8]], 0x3c4245, 'metal', 12);
+      for (const [u, v] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) d.rod([tx + u, y, tz + v], [tx + u, y + 2.2, tz + v], 0.06, plant, 'metal', 3);
+      lathe(d, tx, y + 2.2, tz, [[1.1, 0], [1.1, 2.4], [0.9, 2.7], [0, 2.8]], 0x3c4245, 'metal', 8);
     }
     // Masts with red aviation lights on the taller towers, white strobes on the tallest.
     if (y > 26) {
       const mx = x + w * 0.3, mz = z + dp * 0.3, mh = 4 + 6 * hash(s, 4);
       d.rod([mx, y, mz], [mx, y + mh, mz], 0.08, 0x3a3f42, 'metal', 5, 0.04);
-      d.add(new THREE.SphereGeometry(0.22, 6, 4).translate(mx, y + mh + 0.1, mz), glow(0xff2414, 9), 'light');
+      d.add(new THREE.OctahedronGeometry(0.22).translate(mx, y + mh + 0.1, mz), glow(0xff2414, 9), 'light');
       lights.push({ p: V(mx, y + mh + 0.1, mz), color: 0xff2414, k: 0.4 });
       for (const [u, v] of [[-w / 2, -dp / 2], [w / 2, -dp / 2]]) {
-        d.add(new THREE.SphereGeometry(0.16, 6, 4).translate(x + u, y + 1.05, z + v), glow(0xff2414, 6), 'light');
+        d.add(new THREE.OctahedronGeometry(0.16).translate(x + u, y + 1.05, z + v), glow(0xff2414, 6), 'light');
       }
     }
     // A lit crown band on some towers.
@@ -1560,6 +1627,42 @@ function roofs(d, lights) {
 }
 
 // ---------------------------------------------------------------- glass
+
+// The seaward parapet: grey precast concrete (the warm wall scan read as
+// timber). Water sheds off the glass shoe at each post and runs down the
+// inner face, and the foot stays wet where the deck drains against it.
+export function parapetMaterial(level) {
+  const src = level.mats.get('concreteWall'), m = src.clone();
+  m.name = 'parapet'; m.color.setHex(0x8f918d); m.roughness = 0.8;
+  delete m.userData.unify;
+  level.mats.mats.parapet = m; level.mats.surfaceOf.set(m, level.mats.surface(src));
+  level.mats.applyUnify(m, { grime: 0.2, wet: 0.9, rmin: 0.4, sat: 0.3, contact: 0.25, streaks: 0.3 });
+  const unify = m.onBeforeCompile, key = m.customProgramCacheKey;
+  m.customProgramCacheKey = () => key.call(m) + '|tideway-parapet';
+  m.onBeforeCompile = (shader, renderer) => {
+    unify.call(m, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', /* glsl */`
+      {
+        vec3 pp = vUWP; float face = smoothstep(.5, .9, abs(vUWN.z));
+        float post = floor(pp.x * .5 + .5), dx = pp.x - 2. * post;
+        float h = fract(sin(post * 12.9898) * 43758.5453);
+        // Two runs per post, widening and fading as they reach the deck.
+        float runs = 0.;
+        for (int k = 0; k < 2; k++) {
+          float off = (k == 0 ? -.07 : .09) + .05 * (h - .5) + .008 * sin(pp.y * 21. + post * 3.1 + float(k));
+          float w = .012 + .025 * (1. - pp.y);
+          runs = max(runs, (1. - smoothstep(w * .4, w, abs(dx - off))) * smoothstep(.0, .5, pp.y) * (k == 0 ? 1. : .6 + .4 * h));
+        }
+        runs *= face * smoothstep(1.02, .9, pp.y);
+        float foot = (1. - smoothstep(.1, .14, pp.y + .015 * sin(pp.x * 7.3))) * face;
+        float wetK = max(runs, foot);
+        diffuseColor.rgb *= 1. - .32 * wetK;
+        roughnessFactor = mix(roughnessFactor, .28, wetK * (.5 + .5 * uRain));
+      }
+      #include <lights_physical_fragment>`);
+  };
+  return m;
+}
 
 // The windbreak: clear laminated glass with fresnel reflection, a faint
 // green edge tint, and rain running down it in wandering rivulets.

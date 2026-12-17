@@ -57,6 +57,9 @@ export function detailMaterial(level, kind) {
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, metalness, roughness,
       normalMap: kind === 'stainless' ? brushedNormal() : null, normalScale: new THREE.Vector2(relief, relief) });
     level.mats.applyUnify(material, { grime: 0.03, wet: 0.15, rmin: roughness * 0.8, sat: 1, contact: 0.3, streaks: 0 });
+    // The shared pass lifts every normal map to at least 0.6; the brushed
+    // grain must stay a faint sheen.
+    material.normalScale.set(relief, relief);
     return material;
   }
   if (kind === 'rubber') {

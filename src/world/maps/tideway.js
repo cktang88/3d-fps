@@ -5,7 +5,7 @@ import { tidewayDetail } from './TidewayDetail.js';
 import { streetcar } from './TidewayTram.js';
 import { streetLayers, tramStreet } from './TidewayStreet.js';
 import { hallDetail } from './TidewayHall.js';
-import { harbourDetail, skyline, windbreakGlass } from './TidewayHarbour.js';
+import { harbourDetail, parapetMaterial, skyline, windbreakGlass } from './TidewayHarbour.js';
 import { gateOffset, hallFloor, officeWindows, platform, platformPosts, quayAds, tramAds } from './TidewayFinish.js';
 import { platformPrint, travelPrints } from './TidewayPrint.js';
 
@@ -386,13 +386,16 @@ export function build(level) {
 
   // Seaward parapet and glazed windbreak. Continuous collision follows
   // the glass, including behind the upper landing.
-  slab(0, -25.85, 82, 0.3, 1.01);
+  slab(0, -25.85, 82, 0.3, 1.01, parapetMaterial(level));
   box(windbreakGlass(level), 0, 4.65, -25.85, 82, 7.3, 0.06, { cast: false });
   // Powder-coated aluminium framing: the scanned steel read as rusty timber.
+  // 60 x 120 mm mullions; caps and gaskets are in the harbour detail.
   const mullion = enamel('mullion', 0x2e3639, 0.55, 0.32, 0.4);
+  // The waist-height guide bars sit below the eye line, so keep them soft.
+  const railGlow = glow('tidewaveRail', 0xdcebff, 1.2);
   for (let x = -40; x <= 40; x += 2) {
-    edge(mullion, x, 4.6, -25.85, 0.09, 7.49, 0.12);
-    if (x % 8 === 0) edge(aqua, x, 1.05, -25.65, 1, 0.05, 0.05);
+    edge(mullion, x, 4.6, -25.85, 0.06, 7.49, 0.12);
+    if (x % 8 === 0) edge(railGlow, x, 1.05, -25.65, 1, 0.05, 0.05);
   }
   for (const height of [3.7, 8.3]) edge(mullion, 0, height, -25.85, 82, 0.08, 0.15);
   edge(gold, 0, 0.013, -25.1, 82, 0.009, 0.11);
@@ -405,6 +408,8 @@ export function build(level) {
     const satin = level.mats.mats.hallSatin ??= new THREE.MeshStandardMaterial({
       name: 'hallSatin', color: 0x8d9397, metalness: 1, roughness: 0.3 });
     level.mats.surfaceOf.set(satin, 'metal');
+    // Indoor fill and damped sky reflections, as on the detail stainless.
+    level.mats.applyUnify(satin, { grime: 0.03, wet: 0.15, rmin: 0.24, sat: 1, contact: 0.3, streaks: 0 });
     const outer = s * 33;
     level.wall(navy, outer, -26, outer, 26, 0, 5.2, 0.5,
       [port(17, 4), port(35, 4)],
@@ -542,13 +547,14 @@ export function build(level) {
   const walls = { trim: dark, doorFrame: silver, name: 'Arrivals' };
   // Clean dark grey powder coat for the hall furniture, without the
   // outdoor steel scan. Navy is kept for sign carriers only.
-  const graphite = new THREE.MeshStandardMaterial({ name: 'graphite', color: 0x2b3034, metalness: 0, roughness: 0.5,
-    normalMap: level.mats.get('metalPainted').normalMap, normalScale: new THREE.Vector2(0.05, 0.05) });
+  const graphite = new THREE.MeshStandardMaterial({ name: 'graphite', color: 0x2b3034, metalness: 0, roughness: 0.5 });
   level.mats.surfaceOf.set(graphite, 'metal');
   // Indoor stainless (from the lobbies) and a clean white structural paint.
   const satin = level.mats.get('hallSatin');
   const trussPaint = new THREE.MeshStandardMaterial({ name: 'trussPaint', color: 0xe4e6e3, metalness: 0, roughness: 0.6 });
   level.mats.surfaceOf.set(trussPaint, 'metal');
+  // Indoor fill and damped sky reflections, as on the detail powder coat.
+  for (const m of [graphite, trussPaint]) level.mats.applyUnify(m, { grime: 0.03, wet: 0.15, rmin: 0.4, sat: 1, contact: 0.3, streaks: 0 });
   // Indoor lightboxes get a clean face and anodised frame (TidewayHall).
   const lightbox = (...a) => (level.hallSigns ??= []).push(a);
   // The team lobbies are indoor rooms too, floored in the same terrazzo.

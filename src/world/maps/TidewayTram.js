@@ -535,16 +535,73 @@ export function streetcar(level, d, put, lit, { cx, open, number, lead }) {
   return wipers;
 }
 
+// ---- Painted lettering ----
+// Stroke glyphs on a 4 x 6 grid (cap height 6), drawn as flat ribbons laid
+// straight on the paint. Fleet numbers match the stencilled codes.
+const FLEET = { unit0: '2741', unit1: '2716' };
+const arc = (cx, cy, rx, ry, a0, a1, steps) => Array.from({ length: steps + 1 }, (_, i) => {
+  const a = (a0 + (a1 - a0) * i / steps) * Math.PI / 180;
+  return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
+});
+const GLYPHS = {
+  0: [arc(2, 3, 1.55, 2.65, 90, 450, 16)],
+  1: [[[1.0, 4.7], [2.3, 5.7], [2.3, 0.3]]],
+  2: [[...arc(2, 4.25, 1.5, 1.45, 160, -20, 7), [0.5, 0.3], [3.6, 0.3]]],
+  3: [[...arc(2, 4.45, 1.35, 1.25, 150, -90, 7), ...arc(2, 1.65, 1.6, 1.45, 90, -150, 8)]],
+  4: [[[2.9, 0.3], [2.9, 5.7], [0.4, 1.9], [3.8, 1.9]]],
+  6: [[[3.2, 5.3], [2.3, 5.7], [1.3, 5.4], [0.6, 4.2], [0.45, 2.2], ...arc(2, 1.75, 1.55, 1.45, 180, 540, 12)]],
+  7: [[[0.4, 5.7], [3.6, 5.7], [1.6, 0.3]]],
+  E: [[[3.5, 5.7], [0.5, 5.7], [0.5, 0.3], [3.5, 0.3]], [[0.5, 3], [3, 3]]],
+  G: [[...arc(2, 3, 1.6, 2.65, 45, 360, 14), [2.2, 3]]],
+  H: [[[0.5, 0.3], [0.5, 5.7]], [[3.5, 0.3], [3.5, 5.7]], [[0.5, 3], [3.5, 3]]],
+  I: [[[2, 0.3], [2, 5.7]]],
+  L: [[[0.5, 5.7], [0.5, 0.3], [3.5, 0.3]]],
+  N: [[[0.5, 0.3], [0.5, 5.7], [3.5, 0.3], [3.5, 5.7]]],
+  T: [[[0.3, 5.7], [3.7, 5.7]], [[2, 5.7], [2, 0.3]]],
+  // Access symbol, 6 units square: head, back, seat, leg and the wheel.
+  wheelchair: [arc(2.7, 5.25, 0.42, 0.42, 0, 360, 8), [[2.55, 4.4], [2.4, 2.7], [4.0, 2.7], [4.7, 0.9], [5.3, 0.9]],
+    [[2.5, 3.7], [3.7, 3.7]], arc(2.4, 2.0, 1.55, 1.55, 105, 395, 14)],
+};
+// Ribbon along a polyline with mitred joins, mapped by `place(x, y)`.
+function ribbon(line, half, place, pos, idx) {
+  const n = line.length, base = pos.length / 3;
+  for (let i = 0; i < n; i++) {
+    const p = line[i], a = line[Math.max(0, i - 1)], b = line[Math.min(n - 1, i + 1)];
+    let tx = b[0] - a[0], ty = b[1] - a[1];
+    const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
+    // Mitre length from the turn at this vertex, capped at sharp corners.
+    const ia = i > 0 ? Math.hypot(p[0] - a[0], p[1] - a[1]) : 0, ib = i < n - 1 ? Math.hypot(b[0] - p[0], b[1] - p[1]) : 0;
+    let m = 1;
+    if (ia && ib) {
+      const dx0 = (p[0] - a[0]) / ia, dy0 = (p[1] - a[1]) / ia;
+      m = Math.min(2, 1 / Math.max(0.5, Math.abs(dx0 * tx + dy0 * ty)));
+    }
+    pos.push(...place(p[0] - ty * half * m, p[1] + tx * half * m), ...place(p[0] + ty * half * m, p[1] - tx * half * m));
+  }
+  for (let i = 0; i + 1 < n; i++) { const a = base + 2 * i; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+}
+// Lay out text, or a list of glyph names, centred on (0, 0) in glyph
+// units, 5 units to a character.
+function lettering(text, place, weight = 0.42) {
+  const pos = [], idx = [], glyphs = Array.isArray(text) ? text : [...text];
+  const width = glyphs.length * 5 - 1;
+  glyphs.forEach((ch, i) => {
+    for (const line of GLYPHS[ch] ?? []) ribbon(line, weight, (x, y) => place(x + i * 5 - width / 2, y - 3), pos, idx);
+  });
+  return surface(pos, idx);
+}
+
 // ---- Body shell: side skins with their openings, skirt, roof ----
 function bodyShell(c) {
   const { d, X, Z } = c, bottom = FOOT + TURN;
-  const corners = [[-PILLAR, bottom, 0]];
+  // The front edge follows the seam with the nose, row for row.
+  const edge = [...NOSE_ROWS.filter(y => y >= bottom - 1e-9), ROOF.top].map(y => [seamAt(y), y]), end = edge[0][0];
+  const corners = [[-end, bottom, 0]];
   for (const ub of BOGIES) corners.push([ub - FAIR, bottom, 0], [ub - FAIR, FAIR_TOP, 0.08], [ub + FAIR, FAIR_TOP, 0.08], [ub + FAIR, bottom, 0]);
-  corners.push([PILLAR, bottom, 0], [PILLAR, TRAM.sill, 0], [pillarAt(ROOF.top), ROOF.top, 0],
-    [-pillarAt(ROOF.top), ROOF.top, 0], [-PILLAR, TRAM.sill, 0]);
+  corners.push(...edge.map(([u, y]) => [u, y, 0]), ...edge.slice(1).reverse().map(([u, y]) => [-u, y, 0]));
   const outline = roundPoly(corners.map(p => p.slice(0, 2)), corners.map(p => p[2]));
   const cuts = [0.18, 0.26, 0.4, 0.55, WAIST, WAIST + 0.025, TRAM.head + 0.03];
-  const runs = [[-PILLAR, BOGIES[0] - FAIR], [BOGIES[0] + FAIR, BOGIES[1] - FAIR], [BOGIES[1] + FAIR, PILLAR]];
+  const runs = [[-end, BOGIES[0] - FAIR], [BOGIES[0] + FAIR, BOGIES[1] - FAIR], [BOGIES[1] + FAIR, end]];
   for (const t of sides) {
     const holes = openings(c, t).map(o => o.poly);
     d.add(face(sheet(slice(outline, holes, [], cuts), sideMap(c, t), livery), V(0, 0, t)), 0xffffff, 'enamel');
@@ -771,7 +828,18 @@ function bodyMarks(c, t) {
     d.add(turned([[0, 0], [0.03, 0], [0.032, 0.006], [0, 0.01]], 12, [X(u), 0.58, Z + t * HW], [X(u), 0.58, Z + t * 2]),
       glow(0xffa040, 1.6), 'light');
   }
-  for (const k of sides) put(number, X(k * 6.55), 0.86, Z + t * (HW + 0.004), 0.36, 0.16, yaw);
+  // Fleet number painted 0.11 m high clear of the open end leaf, and the
+  // night-line decal under each cab side window.
+  const on = sideMap(c, t, 0.0008), out = V(0, 0, t);
+  for (const k of sides) {
+    const s = 0.11 / 6, s2 = 0.05 / 6;
+    d.add(face(lettering(FLEET[number] ?? '', (x, y) => on(k * 6.86 + t * x * s, 0.86 + y * s)), out), 0xe6e2d6, 'enamel');
+    d.add(face(lettering('03 NIGHT LINE', (x, y) => on(k * 6.6 + t * x * s2, 1.06 + y * s2), 0.5), out), 0xe6e2d6, 'enamel');
+  }
+  // Access sign by the middle door: white symbol on a blue square.
+  const ua = t * 0.95, s3 = 0.11 / 6;
+  d.box(X(ua), 0.98, Z + t * (HW + 0.001), 0.15, 0.15, 0.002, 0x1f5fbf, 'enamel');
+  d.add(face(lettering(['wheelchair'], (x, y) => on(ua + t * (x - 0.6) * s3, 0.98 + y * s3), 0.55), out), 0xf2f2ee, 'enamel');
   // A side destination display behind the glass by the middle door.
   const y = 2.33, v = sideAt(y);
   d.box(X(-1.55), y, Z + t * (v - 0.075), 1.0, 0.2, 0.02, black, 'enamel');
@@ -779,71 +847,138 @@ function bodyMarks(c, t) {
 }
 
 // ---- Cab ends: lofted nose, wrapped windscreen and brow ----
+// Heights of the plan rows below the glass. The side skin uses the same
+// rows for its front edge, so the seam between them closes exactly.
+const NOSE_ROWS = [FOOT, 0.09, 0.105, 0.12, 0.135, 0.2, 0.26, 0.3, 0.34, 0.38, 0.42, 0.46, 0.5, 0.545, 0.575, 0.605,
+  0.617, 0.623, 0.66, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0, 1.05, WAIST, WAIST + 0.025, 1.16, 1.2];
+const noseRows = (a, b) => NOSE_ROWS.filter(y => y >= a - 1e-9 && y <= b + 1e-9);
+// Lamp pod layout per side, outward from the centre: v, radius, role.
+const LAMPS = [[0.69, 0.045, 'high'], [0.875, 0.058, 'main'], [1.02, 0.05, 'tail']];
+const POD = { v0: 0.57, v1: 1.1, y0: 0.785, y1: 0.945, lift: 0.04 };
+
 function cabEnd(c, k) {
   const { d, level, put, lit, X, Z, lead, number } = c;
-  const F = TRAM.floor, C = TRAM.ceiling, inner = HW - WALL, outer = k === lead;
-  const ang = k > 0 ? halfPi : -halfPi;
+  const outer = k === lead, ang = k > 0 ? halfPi : -halfPi;
   const centre = V(X(k * 6.4), 1.6, Z), outward = m => m.clone().sub(centre);
   const at = (u, y, v) => [X(k * u), y, Z + v];
-  const zone = (ys, from = 0, to = -1) => {
-    const plans = ys.map(planRow), n = plans[0].length, last = to < 0 ? n + to : to;
-    return face(grid(ys.length, last - from + 1, (i, j) => at(plans[i][from + j][0], ys[i], plans[i][from + j][1])), outward);
-  };
-  const ys = (a, b) => ROOF.pts.map(p => p[1]).filter(y => y > a + 1e-3 && y < b - 1e-3);
   const n = planRow(1).length;
-  d.add(zone([FOOT, 0.09, 0.105, 0.12, 0.135, 0.2, 0.26]), grime(skirt, 0.12), 'enamel');
-  d.add(zone([0.26, 0.3, 0.34, 0.38, 0.42, 0.46, 0.5, 0.54, 0.58, 0.62]), grime(maroon, 0.5), 'enamel');
-  d.add(zone([0.62, 0.66, 0.72, 0.8, 0.9, 1.0, WAIST]), maroon, 'enamel');
+  // A point on the nose from its plan, lifted along the surface normal.
+  const onNose = (y, [u, v], lift = 0) => {
+    if (!lift) return at(u, y, v);
+    const m = noseNormal(y, v);
+    return at(u + m.x * lift, y + m.y * lift, v + m.z * lift);
+  };
+  const zone = (ys, from = 0, to = n - 1, lift = 0) => {
+    const plans = ys.map(planRow);
+    return face(grid(ys.length, to - from + 1, (i, j) => onNose(ys[i], plans[i][from + j], lift)), outward);
+  };
+  // A step between the surface and a lifted or sunk band, along one row.
+  const step = (y, from, to, lift, want) => {
+    const plan = planRow(y);
+    return face(grid(2, to - from + 1, (i, j) => onNose(y, plan[from + j], i ? lift : 0)), want);
+  };
+  const nose = (y, v, lift = 0) => onNose(y, [noseU(y, v), v], lift);
+  const normal = (y, v) => { const m = noseNormal(y, v); return V(k * m.x, m.y, m.z); };
+  const ys = (a, b) => ROOF.pts.map(p => p[1]).filter(y => y > a + 1e-3 && y < b - 1e-3);
+
+  d.add(zone(noseRows(FOOT, 0.26)), grime(skirt, 0.12), 'enamel');
+  // Bumper moulding: a rubber lower lip, the panel with the coupler hatch,
+  // the ribbed anticlimber sunk 30 mm, and a 6 mm shut line along the top
+  // that turns down the seam at each side.
+  d.add(zone(noseRows(0.26, 0.34)), rubber, 'leaf');
+  d.add(zone(noseRows(0.34, 0.545)), grime(maroon, 0.45), 'enamel');
+  const mid = planRow(0.575), p0 = mid.findIndex(p => Math.abs(p[1]) <= 0.8), p1 = n - 1 - p0, deep = -0.03;
+  const pocket = [0.545, 0.575, 0.605];
+  d.add(zone(pocket, 0, p0), grime(maroon, 0.5), 'enamel');
+  d.add(zone(pocket, p1, n - 1), grime(maroon, 0.5), 'enamel');
+  d.add(zone(pocket, p0, p1, deep), 0x1c1f22, 'paint');
+  d.add(step(0.605, p0, p1, deep, V(0, -1, 0)), 0x1c1f22, 'paint');
+  d.add(step(0.545, p0, p1, deep, V(0, 1, 0)), 0x1c1f22, 'paint');
+  for (const [col, want] of [[p0, V(0, 0, 1)], [p1, V(0, 0, -1)]]) {
+    const g = grid(2, 2, (i, j) => onNose(pocket[i * 2], planRow(pocket[i * 2])[col], j ? deep : 0));
+    d.add(face(g, want), 0x1c1f22, 'paint');
+  }
+  for (const y of [0.557, 0.575, 0.593]) {
+    const path = [];
+    for (let v = -0.78; v <= 0.781; v += 0.06) path.push([V(...nose(y, v, deep)), V(0, 1, 0), normal(y, v)]);
+    d.add(sweep(path, [[-0.006, 0], [0.006, 0], [0.004, 0.009], [-0.004, 0.009]], { shut: true }), 0x2a2e31, 'paint');
+  }
+  d.add(zone([0.605, 0.617]), grime(maroon, 0.55), 'enamel');
+  d.add(zone([0.617, 0.623], 0, n - 1, -0.004), black, 'enamel');
+  d.add(step(0.617, 0, n - 1, -0.004, V(0, 1, 0)), black, 'enamel');
+  d.add(step(0.623, 0, n - 1, -0.004, V(0, -1, 0)), black, 'enamel');
+  for (const t of sides) {
+    const on = sideMap(c, t, 0.0005), seam = noseRows(0.26, 0.62).map(y => [k * (seamAt(y) - 0.004), y]);
+    d.add(sweep(seam.map(([u, y]) => [V(...on(u, y)), V(1, 0, 0), sideNormal(y, t)]), [[-0.003, 0], [0.003, 0]], { towards: [0, 1] }), black, 'enamel');
+  }
+  // Coupler hatch: shut line, two quarter-turn latches and a tow eye.
+  const hatch = ccwLoop(roundPoly([[-0.21, 0.344], [0.21, 0.344], [0.21, 0.54], [-0.21, 0.54]], 0.03, 3));
+  d.add(sweep(stations(hatch, (v, y) => nose(y, v, 0.0006), (v, y) => normal(y, v)), [[-0.003, 0], [0.003, 0]], { loop: true, towards: [0, 1] }), black, 'enamel');
+  for (const v of [-0.16, 0.16]) {
+    const p = nose(0.505, v, 0), m = normal(0.505, v);
+    d.add(turned([[0, 0], [0.014, 0], [0.014, 0.003], [0.011, 0.005], [0, 0.005]], 12, p, [p[0] + m.x, p[1] + m.y, p[2] + m.z]), 0xc4cacc, 'stainless');
+    const q = nose(0.505, v, 0.0055);
+    d.box(q[0], q[1], q[2], 0.004, 0.02, 0.004, 0x15181b, 'paint');
+  }
+  const eye = nose(0.385, 0, 0.012);
+  d.add(new THREE.TorusGeometry(0.03, 0.007, 6, 16).rotateX(halfPi).translate(...eye), 0xc4cacc, 'stainless');
+
+  d.add(zone(noseRows(0.623, WAIST)), maroon, 'enamel');
   d.add(zone([WAIST, WAIST + 0.025]), pinstripe, 'enamel');
   d.add(zone([WAIST + 0.025, 1.16, 1.2]), black, 'enamel');
   // Windscreen: one curved pane from pillar to pillar, black frit at the
-  // pillars and along the head where the display shows through.
+  // pillars, along the head where the display shows through, and along the
+  // foot where the wiper spindles come through.
   const glassRows = [1.2, 1.45, 1.7, 1.95, 2.2, 2.45, 2.62, ...ys(2.62, GLASS_TOP), GLASS_TOP];
   level.mesh(paneGlass(level, SCREEN_GLASS), zone(glassRows, 1, n - 2), { cast: false });
   d.add(inflate(zone(glassRows, 0, 1), 0.002), black, 'enamel');
   d.add(inflate(zone(glassRows, n - 2, n - 1), 0.002), black, 'enamel');
   d.add(inflate(zone([2.86, 2.875, GLASS_TOP]), 0.002), black, 'enamel');
-  d.add(inflate(zone([1.2, 1.225, 1.25]), 0.002), black, 'enamel');
+  d.add(inflate(zone([1.2, 1.29, 1.38]), 0.002), black, 'enamel');
   d.add(zone([GLASS_TOP, ...ys(GLASS_TOP, ROOF.crown), ROOF.crown]), ivory, 'enamel');
   d.add(zone([ROOF.crown, ...ys(ROOF.crown, TRAM.roof), TRAM.roof]), roofGrey, 'enamel');
 
-  // Anything fixed to the nose follows its surface.
-  const nose = (y, v, lift = 0) => { const u = noseU(y, v), m = noseNormal(y, v); return [X(k * (u + m.x * lift)), y + m.y * lift, Z + v + m.z * lift]; };
-  const normal = (y, v) => { const m = noseNormal(y, v); return V(k * m.x, m.y, m.z); };
-  const badge = (outline, lift, color, kind = 'enamel', step = 0.05) => {
+  const badge = (outline, lift, color, kind = 'enamel', step = 0.05, holes = []) => {
     const vs = outline.map(p => p[0]), hs = outline.map(p => p[1]), xs = [], yy = [];
     for (let v = Math.min(...vs) + step; v < Math.max(...vs); v += step) xs.push(v);
     for (let y = Math.min(...hs) + step; y < Math.max(...hs); y += step) yy.push(y);
     const on = (v, y) => nose(y, v, lift);
-    d.add(face(sheet(slice(outline, [], xs, yy), on), outward), color, kind);
+    d.add(face(sheet(slice(outline, holes, xs, yy), on), outward), color, kind);
     const st = stations(ccwLoop(outline), on, (v, y) => normal(y, v));
     d.add(sweep(st, [[0, 0], [0, -lift - 0.003]], { loop: true, towards: [-1, 0] }), color, kind);
   };
-  const lamp = (y, v, r, lens, lensKind) => {
-    const p = nose(y, v, 0.006), m = normal(y, v), q = [p[0] + m.x, p[1] + m.y, p[2] + m.z];
-    // Chrome bezel and reflector bowl round a domed lens.
-    d.add(turned([[r * 1.22, 0], [r * 1.24, 0.008], [r * 1.12, 0.014], [r, 0.012], [r * 0.7, 0.006], [r * 0.45, 0.003]], 14, p, q, true), chrome, 'metal');
-    d.add(turned([[0, 0.009], [r * 0.42, 0.007], [r * 0.48, 0.003]], 16, p, q, true), lens, lensKind);
-  };
-  // Bumper: ribbed steel anticlimber across the nose, coupler flap below.
-  const anti = roundPoly([[-0.8, 0.43], [0.8, 0.43], [0.8, 0.535], [-0.8, 0.535]], 0.03, 3);
-  badge(anti, 0.012, 0x1c1f22, 'metal', 0.1);
-  for (const y of [0.455, 0.483, 0.511]) {
-    const path = [];
-    for (let v = -0.77; v <= 0.771; v += 0.07) path.push([V(...nose(y, v, 0.012)), V(0, 1, 0), normal(y, v)]);
-    d.add(sweep(path, [[-0.007, -0.002], [0.007, -0.002], [0.005, 0.006], [-0.005, 0.006]], { shut: true }), 0x2a2e31, 'metal');
-  }
-  const flap = roundPoly([[-0.3, 0.13], [0.3, 0.13], [0.3, 0.25], [-0.3, 0.25]], 0.035, 3);
-  d.add(sweep(stations(flap, (v, y) => nose(y, v, 0.001), (v, y) => normal(y, v)), [[-0.004, -0.003], [0.004, -0.003], [0.004, 0.002], [-0.004, 0.002]], { loop: true, shut: true }), 0x111315, 'enamel');
-  d.rod(nose(0.24, -0.26, 0.004), nose(0.24, 0.26, 0.004), 0.008, 0x3a3f43, 'metal', 8);
-  // Lamp clusters: smoked pods carrying the main and high-beam lamps,
-  // a tail lamp round the corner and an indicator above.
+  // Lamp pods: a black housing 40 mm proud of the nose, each lamp a
+  // parabolic reflector 35 mm deep in a stainless bezel with its LED lens
+  // at 0.85 r, all under one smoked domed cover; a running-light strip
+  // below. Lamp openings are drawn true round on the curved corner.
+  const lampColour = role => role === 'tail'
+    ? (outer ? [0x3a1010, 'enamel'] : [glow(0xff1a1a, 4), 'light'])
+    : (outer ? [glow(role === 'main' ? 0xfff1d8 : 0xfff6e8, role === 'main' ? 5 : 3), 'light'] : [0x2a2622, 'enamel']);
   for (const t of sides) {
-    const pod = ccwLoop(roundPoly([[t * 0.54, 0.785], [t * 1.08, 0.785], [t * 1.08, 0.945], [t * 0.54, 0.945]], 0.06, 3));
-    badge(pod, 0.005, 0x0d0f11, 'glass', 0.05);
-    lamp(0.865, t * 0.88, 0.058, outer ? glow(0xfff1d8, 5) : 0x2a2622, outer ? 'light' : 'enamel');
-    lamp(0.865, t * 0.69, 0.045, outer ? glow(0xfff6e8, 3) : 0x2a2622, outer ? 'light' : 'enamel');
-    lamp(0.865, t * 1.02, 0.032, outer ? 0x3a1010 : glow(0xff1a1a, 2.6), outer ? 'enamel' : 'light');
+    const yc = (POD.y0 + POD.y1) / 2, L = POD.lift;
+    const pod = ccwLoop(roundPoly([[t * POD.v0, POD.y0], [t * POD.v1, POD.y0], [t * POD.v1, POD.y1], [t * POD.v0, POD.y1]], 0.06, 3));
+    const holes = LAMPS.map(([v, r]) => {
+      const sq = Math.abs(noseNormal(yc, t * v).x), ring = [];
+      for (let i = 0; i < 16; i++) { const q = i / 16 * Math.PI * 2; ring.push([t * v + r * 1.12 * Math.cos(q) * sq, yc + r * 1.12 * Math.sin(q)]); }
+      return ring;
+    });
+    badge(pod, L, 0x0b0d0f, 'paint', 0.05, holes);
+    for (const [v, r, role] of LAMPS) {
+      const p = nose(yc, t * v, L), m = normal(yc, t * v), q = [p[0] + m.x, p[1] + m.y, p[2] + m.z];
+      d.add(turned([[r * 1.12, 0], [r * 1.15, 0.003], [r * 1.06, 0.005], [r, 0.001]], 20, p, q, true), 0xd4d9db, 'stainless');
+      d.add(turned([[r, 0], [r * 0.86, -0.009], [r * 0.66, -0.02], [r * 0.42, -0.03], [r * 0.25, -0.035]], 20, p, q, true), 0xd4d9db, 'stainless');
+      const [lens, kind] = lampColour(role);
+      d.add(turned([[0, -0.006], [r * 0.5, -0.0072], [r * 0.85, -0.0098]], 20, p, q, true), lens, kind);
+    }
+    // Smoked cover: 5 mm off the housing at its edge, domed 10 mm more.
+    const hw = (POD.v1 - POD.v0) / 2, hh = (POD.y1 - POD.y0) / 2, vc = t * (POD.v0 + POD.v1) / 2;
+    const dome = (v, y) => nose(y, v, L + 0.005 + 0.01 * Math.max(0, 1 - ((v - vc) / hw) ** 2) * Math.max(0, 1 - ((y - yc) / hh) ** 2));
+    const xs = [], yy = [];
+    for (let v = -hw + 0.06; v < hw; v += 0.06) xs.push(vc + v);
+    for (let y = POD.y0 + 0.04; y < POD.y1; y += 0.04) yy.push(y);
+    level.mesh(paneGlass(level, 0x15181b), face(sheet(slice(pod, [], xs, yy), dome), outward), { cast: false });
+    badge(ccwLoop(roundPoly([[t * 0.7, 0.752], [t * 0.9, 0.752], [t * 0.9, 0.772], [t * 0.7, 0.772]], 0.008, 2)), 0.004,
+      outer ? glow(0xf4f7ff, 3) : 0x23262a, outer ? 'light' : 'enamel', 0.1);
     badge(ccwLoop(roundPoly([[t * 0.98, 0.975], [t * 1.1, 0.975], [t * 1.1, 1.01], [t * 0.98, 1.01]], 0.012, 2)), 0.004, glow(0xffa040, 0.5), 'light', 0.04);
     // Roof marker lamps at the brow corners.
     const pm = nose(2.97, t * 0.7, 0.004), nm = normal(2.97, t * 0.7);
@@ -853,9 +988,11 @@ function cabEnd(c, k) {
   const ph = nose(3.0, 0, 0.004), nh = normal(3.0, 0);
   d.add(turned([[0, 0], [0.05, 0], [0.05, 0.012], [0, 0.018]], 16, ph, [ph[0] + nh.x, ph[1] + nh.y, ph[2] + nh.z]),
     outer ? glow(0xfff3dc, 3) : 0x2b2b2b, outer ? 'light' : 'enamel');
-  put(number, X(k * (noseU(0.71, 0) + 0.004)), 0.71, Z, 0.32, 0.14, ang);
+  // Fleet number painted on the nose, 0.11 m high, read from the front.
+  const s = 0.11 / 6;
+  d.add(face(lettering(FLEET[number] ?? '', (x, y) => nose(0.705 + y * s, -k * x * s, 0.0008)), outward), 0xe6e2d6, 'enamel');
   // Black underframe set in under the nose.
-  d.box(X(k * 6.95), 0.05, Z, 0.6, 0.07, 2.2, 0x07080a, 'metal');
+  d.box(X(k * 6.92), 0.05, Z, 0.55, 0.07, 2.0, 0x07080a, 'paint');
   // Destination display behind the head of the windscreen.
   const ud = noseU(2.87, 0) - 0.04;
   d.box(X(k * (ud - 0.04)), 2.74, Z, 0.04, 0.3, 1.7, 0x050607, 'enamel');
@@ -868,15 +1005,20 @@ function cabEnd(c, k) {
     d.box(tip[0], 2.24, tip[2], 0.09, 0.26, 0.15, 0x16191c, 'enamel', 0.04);
     d.box(tip[0] - k * 0.047, 2.24, tip[2], 0.006, 0.22, 0.12, 0x5d6a72, 'glass');
   }
-  // Wipers park beside the pillars; the droplet layer sits on each half.
+  // The droplet layer is one flat card per half, laid on the chord of the
+  // curved glass across the swept area. The blades sweep a flat plane just
+  // clear of the glass at the centre line; a spindle boss on the foot frit
+  // carries each pivot out to that plane.
   const wipers = [];
   for (const t of sides) {
-    put('drizzle', X(k * (noseU(1.85, 0.56) + 0.016)), 1.85, Z + t * 0.56, 1.08, 1.24, ang, { mirror: t > 0, wipe: true, pitch: -RAKE });
-    const u = noseU(WIPER.y, 0.55) + 0.035 + 0.012 * (t > 0);
+    const y = 1.85, va = 0.03, vb = 0.98, ua = noseU(y, va), ub = noseU(y, vb), yaw = Math.atan2(ua - ub, vb - va);
+    put('drizzle', X(k * ((ua + ub) / 2 + 0.012)), y, Z + t * (va + vb) / 2, (vb - va) / Math.cos(yaw), 1.24, ang - k * t * yaw,
+      { mirror: t > 0, wipe: true, pitch: -RAKE });
+    const u = frontAt(WIPER.y) + 0.02 + 0.012 * (t > 0);
     wipers.push({ x: X(k * u), y: WIPER.y, z: Z + WIPER.z * t, side: t, tilt: k * RAKE });
-    // Wiper motor spindle housing on the sill.
-    const p = nose(1.24, t * WIPER.z, 0.004), m = normal(1.24, t * WIPER.z);
-    d.add(turned([[0, 0], [0.028, 0], [0.024, 0.02], [0, 0.024]], 12, p, [p[0] + m.x, p[1] + m.y, p[2] + m.z]), 0x15181b, 'enamel');
+    const us = noseU(WIPER.y, WIPER.z), reach = u - us;
+    const p = at(us - 0.01, WIPER.y, t * WIPER.z);
+    d.add(turned([[0, 0], [0.022, 0], [0.022, reach - 0.002], [0.016, reach + 0.008], [0, reach + 0.008]], 12, p, [p[0] + k, p[1], p[2]]), 0x15181b, 'enamel');
   }
   cabInterior(c, k);
   put.flat('shadow', X(k * (TRAM.half - 0.5)), 0.006, Z, 2.4, 0.9);
