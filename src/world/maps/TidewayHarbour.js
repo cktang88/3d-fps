@@ -1,6 +1,1556 @@
 import * as THREE from 'three';
+import { Materials } from '../Materials.js';
 
 // Sculpted visual detail for the quay, promenade, ferry, cranes, sea and
 // skyline. Everything here is visual only: it goes into the shared detail
 // layer `d` (one draw per finish), never into colliders.
-export function harbourDetail(level, d, put) {}
+//
+// References: Viking Line Amorella and Mariella at Helsinki and Stockholm
+// (hull, superstructure, davits, funnel), Trelleborg tee bollards and
+// chain-hung cylindrical fenders, Stothert & Pitt level-luffing dock cranes,
+// Victoria Harbour at night (dark water, stretched reflections, towers).
+
+const sides = [-1, 1], halfPi = Math.PI / 2, tau = Math.PI * 2;
+const clamp01 = t => Math.min(1, Math.max(0, t));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (e0, e1, x) => { const t = clamp01((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
+// Integer hash in [0,1): stable placement of lit windows, rust and wear.
+const hash = (i, k = 0) => {
+  let h = Math.imul(i | 0, 374761393) + Math.imul(k | 0, 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const UP = V(0, 1, 0);
+const linear = hex => new THREE.Color(hex);
+const glow = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
+
+const hullBlack = 0x17191b, bootRed = 0x84231b, shipWhite = 0xe6e9e3, seam = 0xc4c8c3;
+const frameDark = 0x24292d, deckGrey = 0x5d6568, steel = 0x556a74, zinc = 0xb2c3c6;
+const rubber = 0x141516, lifeOrange = 0xf06a1c, coral = 0xed266b, ivory = 0xe6eef0;
+const concrete = 0x8b8f8f, castIron = 0x1b1c1d, galv = 0x9aa5a8, craneRed = 0xa83c1e;
+const craneGrey = 0xb9b6aa, warmLamp = 0xffd49b;
+
+// ---------------------------------------------------------------- helpers
+
+// A (cols x rows) quad sheet. `at(u, v, out, i, j)` writes a point; the
+// winding gives +u x +v as the outward side. Optional per-vertex colour.
+function sheet(cols, rows, at, paint) {
+  const n = (cols + 1) * (rows + 1), pos = new Float32Array(n * 3);
+  const col = paint ? new Float32Array(n * 3) : null;
+  const p = [0, 0, 0], c = new THREE.Color();
+  for (let j = 0, k = 0; j <= rows; j++) for (let i = 0; i <= cols; i++, k++) {
+    at(i / cols, j / rows, p, i, j);
+    pos[3*k] = p[0]; pos[3*k+1] = p[1]; pos[3*k+2] = p[2];
+    if (col) { paint(p, c, i, j); col[3*k] = c.r; col[3*k+1] = c.g; col[3*k+2] = c.b; }
+  }
+  const index = [];
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const a = j * (cols + 1) + i, b = a + 1, e = a + cols + 1, f = e + 1;
+    index.push(a, b, e, b, f, e);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  if (col) g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+// Box-section member between two points, like a rolled or fabricated beam.
+function bar(d, p, q, w, h, color, kind = 'paint', roll = 0) {
+  const a = p.isVector3 ? p.clone() : V(...p), b = q.isVector3 ? q.clone() : V(...q);
+  const dir = b.clone().sub(a), len = dir.length();
+  if (len < 1e-6) return null;
+  dir.normalize();
+  const g = new THREE.BoxGeometry(w, h, len);
+  if (roll) g.rotateZ(roll);
+  const ref = Math.abs(dir.y) > 0.95 ? V(1, 0, 0) : UP;
+  const x = V(0, 0, 0).crossVectors(ref, dir).normalize(), y = V(0, 0, 0).crossVectors(dir, x);
+  g.applyMatrix4(new THREE.Matrix4().makeBasis(x, y, dir).setPosition(a.add(b).multiplyScalar(0.5)));
+  g.deleteAttribute('uv');
+  return d.add(g, color, kind);
+}
+
+// Profile of revolution, cross-sections from foot to rim in local metres.
+function lathe(d, x, y, z, profile, color, kind = 'metal', segments = 16, sx = 1, sz = 1) {
+  const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), segments);
+  g.deleteAttribute('uv');
+  return d.add(g.scale(sx, 1, sz).translate(x, y, z), color, kind);
+}
+
+function roundRect(w, h, r, path = new THREE.Shape()) {
+  const a = w / 2, b = h / 2;
+  r = Math.min(r, a, b);
+  path.moveTo(-a + r, -b);
+  path.lineTo(a - r, -b); path.quadraticCurveTo(a, -b, a, -b + r);
+  path.lineTo(a, b - r); path.quadraticCurveTo(a, b, a - r, b);
+  path.lineTo(-a + r, b); path.quadraticCurveTo(-a, b, -a, b - r);
+  path.lineTo(-a, -b + r); path.quadraticCurveTo(-a, -b, -a + r, -b);
+  return path;
+}
+
+// Catenary rope or cable between two points.
+function rope(d, p, q, sag, radius, color, kind = 'laminate', radial = 6, steps = 18) {
+  const a = V(...p), b = V(...q), pts = [];
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    pts.push(a.clone().lerp(b, t).add(V(0, -sag * 4 * t * (1 - t), 0)));
+  }
+  const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), steps, radius, radial);
+  g.deleteAttribute('uv');
+  d.add(g, color, kind);
+  return t => pts[0].clone().lerp(pts[8], t).add(V(0, -sag * 4 * t * (1 - t), 0));
+}
+
+// Short-link chain. Alternate links turn a quarter so the strand reads as
+// chain, not rope, even at a few metres.
+let linkTemplate;
+function chain(d, p, q, sag, pitch = 0.11, color = galv) {
+  linkTemplate ??= (() => {
+    const g = new THREE.TorusGeometry(0.034, 0.0085, 3, 6).scale(1.55, 1, 1);
+    g.deleteAttribute('uv');
+    return g;
+  })();
+  const a = V(...p), b = V(...q);
+  const at = t => a.clone().lerp(b, t).add(V(0, -sag * 4 * t * (1 - t), 0));
+  const len = a.distanceTo(b) * (1 + 2.6 * (sag / Math.max(a.distanceTo(b), 0.01)) ** 2);
+  const count = Math.max(2, Math.round(len / pitch));
+  const m = new THREE.Matrix4(), dir = V(0, 0, 0), side = V(0, 0, 0), up = V(0, 0, 0);
+  for (let i = 0; i < count; i++) {
+    const t0 = i / count, t1 = (i + 1) / count, c = at((t0 + t1) / 2);
+    dir.copy(at(t1)).sub(at(t0)).normalize();
+    side.crossVectors(dir, UP).normalize();
+    up.crossVectors(side, dir);
+    if (i % 2) m.makeBasis(dir, side, up.negate());
+    else m.makeBasis(dir, up, side);
+    m.setPosition(c);
+    d.add(linkTemplate.clone().applyMatrix4(m), color, 'metal');
+  }
+}
+
+// Flat painted lettering: each glyph is a set of strokes on a unit-high
+// grid. Strokes become thin quads laid onto a surface by `onto(u, v)`.
+const glyphs = {
+  T: [0.7, [[0, 1], [0.7, 1]], [[0.35, 1], [0.35, 0]]],
+  I: [0, [[0, 0], [0, 1]]],
+  D: [0.72, [[0, 0], [0, 1], [0.3, 1], ...Array.from({ length: 9 }, (_, k) => {
+    const t = halfPi - k * Math.PI / 8;
+    return [0.3 + 0.42 * Math.cos(t), 0.5 + 0.5 * Math.sin(t)];
+  }), [0.3, 0], [0, 0]]],
+  E: [0.58, [[0.58, 1], [0, 1], [0, 0], [0.58, 0]], [[0, 0.5], [0.48, 0.5]]],
+  W: [0.94, [[0, 1], [0.23, 0], [0.47, 0.72], [0.71, 0], [0.94, 1]]],
+  A: [0.72, [[0, 0], [0.36, 1], [0.72, 0]], [[0.14, 0.36], [0.58, 0.36]]],
+  Y: [0.7, [[0, 1], [0.35, 0.48], [0.7, 1]], [[0.35, 0.48], [0.35, 0]]],
+  S: [0.62, [[0.6, 0.86], [0.48, 0.97], [0.3, 1], [0.11, 0.94], [0.03, 0.78], [0.1, 0.61], [0.32, 0.51],
+    [0.53, 0.42], [0.62, 0.24], [0.55, 0.07], [0.33, 0], [0.13, 0.03], [0, 0.15]]],
+  R: [0.62, [[0, 0], [0, 1], [0.38, 1], [0.56, 0.93], [0.61, 0.76], [0.56, 0.6], [0.38, 0.53], [0, 0.53]],
+    [[0.32, 0.53], [0.62, 0]]],
+  O: [0.72, Array.from({ length: 17 }, (_, k) => [0.36 + 0.36 * Math.sin(k * tau / 16), 0.5 + 0.5 * Math.cos(k * tau / 16)])],
+  L: [0.52, [[0, 1], [0, 0], [0.52, 0]]],
+  P: [0.6, [[0, 0], [0, 1], [0.38, 1], [0.56, 0.93], [0.61, 0.76], [0.56, 0.6], [0.38, 0.53], [0, 0.53]]],
+  N: [0.68, [[0, 0], [0, 1], [0.68, 0], [0.68, 1]]],
+  0: [0.56, Array.from({ length: 17 }, (_, k) => [0.28 + 0.28 * Math.sin(k * tau / 16), 0.5 + 0.5 * Math.cos(k * tau / 16)])],
+  6: [0.58, [[0.52, 0.92], [0.36, 1], [0.16, 0.94], [0.04, 0.7], [0, 0.36], [0.08, 0.1], [0.29, 0], [0.5, 0.08], [0.58, 0.3],
+    [0.5, 0.52], [0.29, 0.6], [0.1, 0.52], [0.01, 0.36]]],
+  ' ': [0.35],
+};
+
+function letters(d, text, height, stroke, color, onto, kind = 'enamel', gap = 0.3) {
+  let width = 0;
+  for (const ch of text) width += (glyphs[ch][0] + gap) * height;
+  width -= gap * height;
+  let cursor = -width / 2;
+  const half = stroke / 2;
+  for (const ch of text) {
+    const [w, ...strokes] = glyphs[ch];
+    for (const line of strokes) {
+      for (let k = 0; k + 1 < line.length; k++) {
+        const [x0, y0] = line[k], [x1, y1] = line[k + 1];
+        const u0 = cursor + (x0 + 0) * height + half, v0 = y0 * height, u1 = cursor + x1 * height + half, v1 = y1 * height;
+        const len = Math.hypot(u1 - u0, v1 - v0), tx = (u1 - u0) / len, ty = (v1 - v0) / len;
+        // Square caps overlap the next stroke so joints stay solid.
+        const ex = tx * half, ey = ty * half, nx = -ty * half, ny = tx * half;
+        const quad = [[u0 - ex + nx, v0 - ey + ny], [u0 - ex - nx, v0 - ey - ny], [u1 + ex - nx, v1 + ey - ny], [u1 + ex + nx, v1 + ey + ny]];
+        const pos = [];
+        for (const [u, v] of quad) pos.push(...onto(u, v));
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setIndex([0, 1, 2, 0, 2, 3]);
+        g.computeVertexNormals();
+        d.add(g, color, kind);
+      }
+    }
+    cursor += (w + gap) * height;
+  }
+}
+
+// ---------------------------------------------------------------- the ferry
+// A 76 m ro-pax lies starboard side to the quay, bow to the east. Only the
+// quay-facing half of the hull is lofted; the far side is never in view.
+export const SHIP = { zc: -39.6, half: 7.1, wl: -1, deckA: 4.93, deckB: 7.65, porthole: 2.6 };
+const ZC = SHIP.zc, HB = SHIP.half, WL = SHIP.wl, KEEL = -4.2, BOOT = -0.25;
+const sheer = a => 3.6 + 1.75 * smooth(4, 38.6, a) ** 1.6 + 0.4 * smooth(-24, -37, a);
+// The stem rakes forward above the waterline and tucks into a bulb below.
+const stemA = y => y >= WL ? 35 + 0.42 * (y - WL) : 35 - 1.4 * ((WL - y) / 3.2) ** 2;
+const sternA = y => y >= WL ? -37 + 0.1 * (y - WL) : -37 + 3.4 * ((WL - y) / 3.2) ** 1.5;
+// Fine entry at the waterline, fuller (flared) sections higher up, and a
+// stern that cuts up below the water towards the propellers.
+function halfBreadth(a, y) {
+  const deep = clamp01((WL - y) / 3.2);
+  const entry = 22 - 9 * smooth(WL, 5.5, y) + 7 * deep;
+  const t = clamp01((stemA(y) - a) / entry);
+  const bow = (1 - (1 - t) ** 2.4) ** 0.62;
+  const s = clamp01((a - sternA(y)) / (8 + 6 * deep));
+  return HB * bow * (1 - (0.1 + 0.4 * deep) * (1 - s) ** 2);
+}
+// Columns stay at fixed stations along the parallel body so frames line
+// up vertically; only the end bays stretch to follow the stem and stern.
+const COLS = 360;
+function station(i, y) {
+  const a = -37 + i * 0.2;
+  if (a < -29) return lerp(sternA(y), -29, (a + 37) / 8);
+  if (a > 24) return lerp(24, stemA(y), (a - 24) / 11);
+  return a;
+}
+// Frames every 0.8 m pull the shell plating in slightly between strakes
+// ("hungry horse"), which shows in grazing light along the parallel body.
+const strakes = [BOOT, 0.85, 2.05];
+function dish(a, y, top) {
+  const seams = [...strakes, top];
+  let k = 0;
+  while (k < seams.length - 2 && y > seams[k + 1]) k++;
+  const plate = Math.sin(Math.PI * clamp01((y - seams[k]) / (seams[k + 1] - seams[k])));
+  return 0.011 * (0.5 - 0.5 * Math.cos(tau * a / 0.8)) * plate * smooth(-29, -26, a) * smooth(23, 20, a);
+}
+// Yaw that turns a +z facing plate onto the side shell at (a, y).
+const hullYaw = (a, y) => Math.atan2(-(halfBreadth(a + 0.1, y) - halfBreadth(a - 0.1, y)) / 0.2, 1);
+
+function hull(d) {
+  const black = linear(hullBlack), red = linear(bootRed), rust = linear(0x5a2a17), grime = linear(0x2e2b22);
+  const scrape = linear(0x5b5a55);
+  const scuppers = Array.from({ length: 15 }, (_, k) => -31 + k * 4.1 + 1.3 * hash(k, 3));
+  // Topsides from the boot-top to the sheer.
+  d.add(sheet(COLS, 16, (u, v, out, i) => {
+    let y = lerp(BOOT, sheer(-37 + i * 0.2), v);
+    for (let k = 0; k < 3; k++) y = lerp(BOOT, sheer(station(i, y)), v);
+    const a = station(i, y), top = sheer(a);
+    out[0] = a; out[1] = y; out[2] = ZC + halfBreadth(a, y) - dish(a, y, top);
+  }, ([a, y], c) => {
+    c.copy(black).multiplyScalar(0.92 + 0.16 * hash(Math.round(a * 1.25), 7));
+    // Rust weeps from the deck scuppers and the fender contact points.
+    for (const s of scuppers) {
+      const w = 1 - Math.abs(a - s) / 0.16;
+      if (w > 0 && y < 3.4) c.lerp(rust, 0.5 * w * Math.exp(-(3.4 - y) / 1.6));
+    }
+    for (const s of [-13, 13]) {
+      const w = clamp01(1 - Math.abs(a - s) / 1.6) * clamp01(1 - Math.abs(y - 1.5) / 1.2);
+      if (w > 0) c.lerp(hash(Math.round(a * 7), Math.round(y * 9)) > 0.45 ? scrape : rust, 0.55 * w);
+    }
+    c.lerp(grime, 0.55 * smooth(0.35, BOOT, y));
+  }), 0xffffff, 'enamel');
+  // Bottom from the keel line round the bilge to the boot-top.
+  const R = 1.2, yb = KEEL + R;
+  const rows = [[KEEL, 0], [KEEL, 1], [yb - R * Math.cos(Math.PI / 6), 2], [yb - R * Math.cos(Math.PI / 3), 3],
+    [yb, 4], [-2.3, 4], [-1.7, 4], [-1.3, 4], [-1, 4], [-0.65, 4], [BOOT, 4]];
+  d.add(sheet(COLS / 2, rows.length - 1, (u, v, out, i, j) => {
+    const [y, type] = rows[j], a = station(i * 2, y);
+    const flat = Math.max(0, halfBreadth(a, yb) - R);
+    const theta = [0, 0, Math.PI / 6, Math.PI / 3][type] ?? halfPi;
+    const b = type === 0 ? 0 : type < 4 ? flat + R * Math.sin(theta) : halfBreadth(a, y);
+    out[0] = a; out[1] = y; out[2] = ZC + b;
+  }, ([, y], c) => c.copy(red).multiplyScalar(y > -1.05 ? 1 : 0.7)), 0xffffff, 'enamel');
+  // Transom: a flat plate from the centreline to the side shell.
+  const transom = [...rows.slice(4).map(r => r[0]), ...Array.from({ length: 8 }, (_, k) => lerp(0.3, sheer(-37), k / 7))];
+  d.add(sheet(1, transom.length - 1, (u, v, out, i, j) => {
+    const y = transom[j], a = sternA(y);
+    out[0] = a; out[1] = y; out[2] = ZC + u * halfBreadth(a, y);
+  }, ([, y], c) => c.copy(y < BOOT ? red : black)), 0xffffff, 'enamel');
+  // Stern door, closed: a heavy plate framed by hinges and locking cleats.
+  const sx = sternA(1.6) - 0.03;
+  for (const [b, w] of [[2.4, 0.07], [-2.4, 0.07]]) d.box(sx, 2.2, ZC + b, 0.06, 3.6, w, 0x2a2d2f, 'metal');
+  d.box(sx, 0.42, ZC, 0.06, 0.07, 4.8, 0x2a2d2f, 'metal');
+  for (let k = -3; k <= 3; k++) d.rod([sx - 0.05, 0.42, ZC + k * 0.7 - 0.15], [sx - 0.05, 0.42, ZC + k * 0.7 + 0.15], 0.07, steel, 'metal', 8);
+
+  // Sheer: a rounded gunwale bar caps the bulwark along its whole length.
+  const sheerPts = [];
+  for (let a = -36.6; a <= 37.4; a += 1.85) {
+    const y = sheer(a) + 0.02;
+    sheerPts.push([a, y, ZC + halfBreadth(a, y - 0.05) - 0.02]);
+  }
+  sheerPts.push([stemA(sheer(38)), sheer(38) + 0.02, ZC + 0.02]);
+  d.pipe(sheerPts, 0.055, shipWhite, 'enamel', 6, sheerPts.length * 4);
+  // Half-round steel belting at two heights, faired into the shell at the ends.
+  for (const [y, r, a0, a1] of [[0.48, 0.085, -33.5, 29], [3.12, 0.07, -34.5, 25]]) {
+    const pts = [];
+    for (let a = a0; a <= a1 + 0.01; a += (a1 - a0) / 24) {
+      const end = Math.min(a - a0, a1 - a) < 0.5 ? 0.13 : 0;
+      pts.push([a, y, ZC + halfBreadth(a, y) + r * 0.35 - end]);
+    }
+    d.pipe(pts, r, 0x1e2022, 'enamel', 8, 72);
+  }
+  // Painted name amidships and the ship's name at the bow.
+  const onHull = off => (u, v) => {
+    const a = u, y = v;
+    return [a, y, ZC + halfBreadth(a, y) + off];
+  };
+  letters(d, 'TIDEWAY', 1.45, 0.26, 0xeef0ea, (u, v) => onHull(0.012)(u - 6, v + 0.75));
+  letters(d, 'STELLA NORD', 0.42, 0.075, 0xeef0ea, (u, v) => onHull(0.012)(u + 27.5, v + 3.45));
+  letters(d, 'STELLA NORD', 0.34, 0.06, 0xeef0ea, (u, v) => [sternA(2.6) - 0.012, v + 2.55, ZC + u], 'enamel');
+  // Bow thruster warning: a white disc with a cross, above the boot-top.
+  for (const a of [31.4, -33.2]) {
+    const b = halfBreadth(a, 0.55) + 0.012;
+    const yaw = hullYaw(a, 0.55);
+    d.add(new THREE.RingGeometry(0.36, 0.46, 20).rotateY(yaw).translate(a, 0.55, ZC + b), 0xeef0ea, 'enamel');
+    for (const k of sides) d.box(a, 0.55, ZC + b, 0.62, 0.07, 0.006, 0xeef0ea, 'enamel', 0, yaw, 0, k * Math.PI / 4);
+  }
+  // Load line mark amidships.
+  {
+    const a = 0.6, b = halfBreadth(a, 0.2) + 0.01;
+    d.add(new THREE.RingGeometry(0.2, 0.235, 18).translate(a, 0.16, ZC + b), 0xeef0ea, 'enamel');
+    d.box(a, 0.16, ZC + b, 0.62, 0.035, 0.006, 0xeef0ea, 'enamel');
+    d.box(a + 0.65, 0.36, ZC + b, 0.035, 0.58, 0.006, 0xeef0ea, 'enamel');
+    for (const y of [0.1, 0.24, 0.38, 0.52]) d.box(a + 0.83, y, ZC + b, 0.32, 0.03, 0.006, 0xeef0ea, 'enamel');
+  }
+  // Anchor in its pocket under the flare, with the hawse lip.
+  {
+    const a = 31.3, y = 3.05, b = halfBreadth(a, y);
+    const yaw = hullYaw(a, y);
+    d.add(new THREE.CircleGeometry(0.62, 18).scale(1.2, 1, 1).rotateY(yaw).translate(a, y, ZC + b + 0.01), 0x08090a, 'metal');
+    d.add(new THREE.TorusGeometry(0.62, 0.05, 5, 18).scale(1.2, 1, 1).rotateY(yaw).translate(a, y, ZC + b + 0.02), 0x202224, 'enamel');
+    d.box(a, y - 0.1, ZC + b + 0.12, 0.16, 1.0, 0.14, 0x222426, 'metal', 0.03, yaw);
+    for (const k of sides) d.box(a + k * 0.28, y - 0.6, ZC + b + 0.12, 0.62, 0.22, 0.2, 0x222426, 'metal', 0.05, yaw, 0, k * 0.5);
+    // Rust bleeds down from the hawse.
+    for (const k of [-0.2, 0, 0.25]) {
+      const g = new THREE.PlaneGeometry(0.09, 1.6, 1, 2);
+      g.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2], 3));
+      g.rotateY(hullYaw(a + k, y - 1.35)).translate(a + k, y - 1.35, ZC + halfBreadth(a + k, y - 1.35) + 0.013);
+      d.add(g, 0x4a2414, 'enamel');
+    }
+  }
+  // Side shell mooring openings and a pilot door with its hinges.
+  for (const a of [21, -25.5]) {
+    const b = halfBreadth(a, 2.55) + 0.01;
+    d.add(new THREE.CircleGeometry(0.33, 16).scale(1.5, 1, 1).translate(a, 2.55, ZC + b), 0x060708, 'metal');
+    d.add(new THREE.TorusGeometry(0.33, 0.06, 6, 18).scale(1.5, 1, 1).translate(a, 2.55, ZC + b + 0.02), 0x2b2e30, 'metal');
+  }
+  {
+    const a = 16.5, b = halfBreadth(a, 1.6) + 0.01, outline = roundRect(1.12, 1.82, 0.2);
+    outline.holes.push(roundRect(1.0, 1.7, 0.15, new THREE.Path()));
+    const frame = new THREE.ExtrudeGeometry(outline, { depth: 0.025, bevelEnabled: false, curveSegments: 3 });
+    frame.deleteAttribute('uv');
+    d.add(frame.rotateY(hullYaw(a, 1.6)).translate(a, 1.6, ZC + b), 0x26292b, 'enamel');
+    for (const y of [1.0, 2.2]) d.box(a - 0.6, y, ZC + b + 0.03, 0.09, 0.2, 0.05, 0x26292b, 'metal');
+  }
+  // Lit portholes along the crew deck in the hull.
+  for (let i = -9; i <= 9; i++) {
+    const a = i * 2.2, y = SHIP.porthole, b = halfBreadth(a, y);
+    d.add(new THREE.TorusGeometry(0.2, 0.04, 6, 16).translate(a, y, ZC + b + 0.015), 0x3a3e40, 'metal');
+    const on = (i * 5 + 11) % 7 < 4;
+    d.add(new THREE.CircleGeometry(0.17, 14).translate(a, y, ZC + b + 0.008),
+      on ? glow(i % 3 ? 0xffc27a : 0xcfe0ff, 1.3 + 0.6 * hash(i, 41)) : 0x0b0f12, on ? 'light' : 'glass');
+  }
+}
+
+// ---------------------------------------------------------------- superstructure
+
+// Deck house plan: rounded front (ellipse), radiused aft corners.
+function plan(a0, a1, w, front, aft = 0.6) {
+  const s = new THREE.Shape();
+  s.moveTo(a0 + aft, -w);
+  if (front > 0) {
+    s.lineTo(a1 - front, -w);
+    s.absellipse(a1 - front, 0, front, w, -halfPi, halfPi, false);
+  } else {
+    s.lineTo(a1 - aft, -w); s.quadraticCurveTo(a1, -w, a1, -w + aft);
+    s.lineTo(a1, w - aft); s.quadraticCurveTo(a1, w, a1 - aft, w);
+  }
+  s.lineTo(a0 + aft, w); s.quadraticCurveTo(a0, w, a0, w - aft);
+  s.lineTo(a0, -w + aft); s.quadraticCurveTo(a0, -w, a0 + aft, -w);
+  return s;
+}
+
+function house(d, a0, a1, w, y0, y1, front, color = shipWhite, aft = 0.6) {
+  const bevel = 0.04;
+  const g = new THREE.ExtrudeGeometry(plan(a0, a1, w, front, aft), {
+    depth: y1 - y0 - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel,
+    bevelSegments: 1, curveSegments: front > 0 ? 18 : 3,
+  });
+  g.deleteAttribute('uv');
+  g.rotateX(halfPi).translate(0, y1 - bevel, ZC);
+  return d.add(g, color, 'enamel');
+}
+
+// The deck edge plating stands proud of the house front as a drip band.
+function deckEdge(d, a0, a1, w, y, front, color = shipWhite) {
+  const g = new THREE.ExtrudeGeometry(plan(a0 - 0.08, a1 + 0.08, w + 0.08, front > 0 ? front + 0.08 : 0, 0.66), {
+    depth: 0.2, bevelEnabled: false, curveSegments: front > 0 ? 18 : 3,
+  });
+  g.deleteAttribute('uv');
+  g.rotateX(halfPi).translate(0, y + 0.02, ZC);
+  d.add(g, color, 'enamel');
+}
+
+// Window template cache: an extruded frame ring and its glazing.
+const windowCache = new Map();
+function windowParts(w, h, r) {
+  const key = [w, h, r].join();
+  if (!windowCache.has(key)) {
+    const ring = roundRect(w + 0.14, h + 0.14, r + 0.07);
+    ring.holes.push(roundRect(w, h, r, new THREE.Path()));
+    const frame = new THREE.ExtrudeGeometry(ring, { depth: 0.045, bevelEnabled: false, curveSegments: 3 });
+    frame.deleteAttribute('uv');
+    const pane = new THREE.ShapeGeometry(roundRect(w, h, r), 3);
+    pane.deleteAttribute('uv');
+    windowCache.set(key, { frame, pane });
+  }
+  return windowCache.get(key);
+}
+
+// One ship window: frame, glazing and (when lit) curtains and a ceiling
+// glow that falls off towards the sill. `state` 0 dark, 1 warm, 2 cool.
+// Which cabins are lit: 0 dark, 1 warm lamp, 2 cool screen light. The sea
+// shader reads the same rows so the reflections match the windows.
+const cabinState = (i, key, dark, cool) => {
+  const seed = hash(i, key);
+  return seed < dark ? 0 : seed < cool ? 2 : 1;
+};
+const cabinGlow = (state, seed) => state ? glow(state === 1 ? (seed > 0.5 ? 0xffc98a : 0xffb877) : 0xcfe0ff, (state === 1 ? 1.5 : 1.2) + 1.1 * seed) : null;
+const doors = [-17.4, -2.2, 12.4];
+const cabinRows = [
+  // y, half height, first a, pitch, count, half width, hash keys, dark and cool cut-offs
+  { y: SHIP.deckA, hh: 0.37, a0: -29.4, pitch: 1.9, n: 26, hw: 0.5, key: 101, dark: 0.36, cool: 0.5, skip: a => doors.some(x => Math.abs(x - a) < 0.9) },
+  { y: SHIP.deckB, hh: 0.66, a0: -25.1, pitch: 2.5, n: 18, hw: 1.0, key: 201, dark: 0.12, cool: 0.24, first: 1 },
+  { y: 10.35, hh: 0.45, a0: -25, pitch: 2.25, n: 15, hw: 0.575, key: 501, dark: 0.4, cool: 0.55 },
+];
+
+// Window rows on the berth side for the sea shader: centre heights, spacing
+// and the glow of every pane, portholes first.
+export function shipRows() {
+  const rows = [{ y: SHIP.porthole, hh: 0.17, a0: -19.8, pitch: 2.2, hw: 0.17, lit: [] }];
+  for (let i = -9; i <= 9; i++) rows[0].lit.push((i * 5 + 11) % 7 < 4 ? glow(i % 3 ? 0xffc27a : 0xcfe0ff, 1.3 + 0.6 * hash(i, 41)) : null);
+  for (const r of cabinRows) {
+    const lit = [];
+    for (let j = 0; j < r.n; j++) {
+      const i = j + (r.first ?? 0), a = r.a0 + j * r.pitch;
+      lit.push(r.skip?.(a) ? null : cabinGlow(cabinState(i, r.key, r.dark, r.cool), hash(i, r.key + 1)));
+    }
+    rows.push({ ...r, lit });
+  }
+  return rows;
+}
+
+function shipWindow(d, x, y, z, yaw, w, h, r, state, seed, tilt = 0) {
+  const { frame, pane } = windowParts(w, h, r);
+  const m = new THREE.Matrix4().makeRotationY(yaw).multiply(new THREE.Matrix4().makeRotationX(tilt)).setPosition(x, y, z);
+  d.add(frame.clone().applyMatrix4(m), frameDark, 'enamel');
+  const glass = pane.clone();
+  if (state) {
+    const base = cabinGlow(state, seed);
+    const p = glass.attributes.position, col = [];
+    for (let i = 0; i < p.count; i++) {
+      const v = (p.getY(i) + h / 2) / h, u = Math.abs(p.getX(i)) / (w / 2);
+      const c = base.clone().multiplyScalar((0.32 + 0.68 * v ** 1.6) * (1 - 0.35 * u * u));
+      col.push(c.r, c.g, c.b);
+    }
+    glass.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    d.add(glass.applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.01))), 0xffffff, 'light');
+    // Drawn curtains at the jambs, and a lowered blind on some.
+    if (seed > 0.25) {
+      const cw = w * (0.12 + 0.2 * hash(seed * 1e4, 2)), tone = [0x6b4c3a, 0x3d4a5a, 0x8a7a62, 0x5a3438][Math.floor(seed * 40) % 4];
+      for (const k of sides) {
+        const g = new THREE.PlaneGeometry(cw, h * 0.96).translate(k * (w / 2 - cw / 2 - 0.01), 0, 0.022);
+        d.add(g.applyMatrix4(m), tone, 'laminate');
+      }
+    }
+    if (seed < 0.4) {
+      const bh = h * (0.15 + 0.5 * hash(seed * 1e4, 5));
+      d.add(new THREE.PlaneGeometry(w * 0.98, bh).translate(0, h / 2 - bh / 2, 0.024).applyMatrix4(m), 0xb8ad98, 'laminate');
+    }
+  } else {
+    d.add(glass.applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.012))), 0x0c1216, 'glass');
+  }
+}
+
+// Weathertight steel door: radiused leaf, coaming, dogs and a small light.
+function shipDoor(d, x, y, z, yaw = 0) {
+  const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
+  const leaf = new THREE.ExtrudeGeometry(roundRect(0.78, 1.82, 0.16), { depth: 0.035, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 1, curveSegments: 3 });
+  leaf.deleteAttribute('uv');
+  d.add(leaf.translate(0, 0.95, 0).applyMatrix4(m), 0xdfe2dc, 'enamel');
+  for (const [u, v] of [[-0.3, 0.35], [-0.3, 1.55], [0.32, 0.4], [0.32, 0.95], [0.32, 1.5]]) {
+    d.add(new THREE.BoxGeometry(0.1, 0.03, 0.03).translate(u, v, 0.06).applyMatrix4(m), 0x3c4246, 'metal');
+  }
+  d.add(new THREE.CircleGeometry(0.11, 12).translate(0, 1.42, 0.05).applyMatrix4(m), 0x0c1216, 'glass');
+  d.add(new THREE.BoxGeometry(0.14, 0.09, 0.08).translate(0, 2.0, 0.05).applyMatrix4(m), glow(warmLamp, 3.2), 'light');
+}
+
+// Stanchion rails with three courses, following deck-edge points.
+function railing(d, pts, height = 1.05, color = shipWhite, spacing = 1.45, kind = 'enamel', welds = false) {
+  const path = pts.map(p => V(...p));
+  for (let k = 0; k + 1 < path.length; k++) {
+    const a = path[k], b = path[k + 1], len = a.distanceTo(b), n = Math.max(1, Math.round(len / spacing));
+    for (let i = 0; i <= n; i++) {
+      if (i === n && k + 2 < path.length) continue;
+      const p = a.clone().lerp(b, i / n);
+      d.rod(p, p.clone().setY(p.y + height), 0.021, color, kind, 5);
+      if (welds) for (const h of [0.45, 0.85, height]) d.add(new THREE.SphereGeometry(0.03, 5, 3).translate(p.x, p.y + h, p.z), color, kind);
+    }
+    for (const [h, r] of [[0.42, 0.013], [0.78, 0.013], [height, 0.026]]) {
+      d.rod(a.clone().setY(a.y + h), b.clone().setY(b.y + h), r, color, kind, h === height ? 7 : 5);
+    }
+  }
+}
+
+function lifeboat(d, x, y, z) {
+  const hull = [[0, 0], [0.315, 0.063], [0.81, 0.303], [1.155, 0.749], [1.26, 1.09], [1.226, 1.214], [1.05, 1.23], [0, 1.256]];
+  const canopy = [[1.185, 0], [1.037, 0.265], [0.935, 0.794], [0.779, 1.184], [0.45, 1.349], [0, 1.395]];
+  lathe(d, x, y, z, hull, lifeOrange, 'enamel', 32, 2.94);
+  lathe(d, x, y + 1.03, z, [[1.266, 0], [1.302, 0.081], [1.295, 0.229], [1.17, 0.278]], 0x161616, 'enamel', 32, 2.94);
+  lathe(d, x, y + 1.26, z, canopy, lifeOrange, 'enamel', 32, 2.9);
+  // Coxswain's cupola, hatches and the release hooks fore and aft.
+  lathe(d, x - 1.9, y + 2.55, z, [[0.42, 0], [0.4, 0.22], [0.28, 0.36], [0, 0.4]], lifeOrange, 'enamel', 14);
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * tau;
+    d.box(x - 1.9 + 0.36 * Math.cos(a), y + 2.72, z + 0.36 * Math.sin(a), 0.16, 0.1, 0.03, 0x101418, 'glass', 0, -a + halfPi);
+  }
+  for (const k of sides) {
+    lathe(d, x + k * 2.75, y + 2.45, z, [[0.07, 0], [0.07, 0.32], [0.11, 0.34], [0.0, 0.4]], 0x2d3134, 'metal', 8);
+    d.add(new THREE.TorusGeometry(0.1, 0.025, 5, 10, Math.PI * 1.4).rotateY(halfPi).translate(x + k * 2.75, y + 2.88, z), 0x2d3134, 'metal');
+  }
+  for (let i = -2; i <= 2; i++) {
+    const u = x + i * 1.12, r = 0.95, v = z + r * Math.sqrt(1 - (i * 1.12 / (r * 2.9)) ** 2);
+    const m = new THREE.Matrix4().makeRotationX(-0.2).setPosition(u, y + 1.86, v + 0.02);
+    d.add(new THREE.ShapeGeometry(roundRect(0.82, 0.48, 0.12), 2).applyMatrix4(m), 0xf3e8cb, 'enamel');
+    d.add(new THREE.ShapeGeometry(roundRect(0.7, 0.38, 0.09), 2).applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.012))), 0x0b0f12, 'glass');
+  }
+  // Grab line looped along the gunwale.
+  const line = [];
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16, u = (t - 0.5) * 6.4, r = 1.3 * Math.sqrt(Math.max(0, 1 - (u / 3.78) ** 2));
+    line.push([x + u, y + 0.85 - 0.12 * Math.abs(Math.sin(t * Math.PI * 8)), z + r + 0.02]);
+  }
+  d.pipe(line, 0.014, 0xd9d4c4, 'laminate', 4, 48);
+}
+
+// Gravity davit: a deck plate and inclined track against the house wall,
+// an arm that rises and turns outboard over the boat, and the falls.
+function davit(d, a, hookY, boatB) {
+  const z = b => ZC + b, white = 0xe0e2dc;
+  d.box(a, 9.05, z(5.95), 0.34, 0.1, 1.45, 0xd6d8d2, 'enamel');
+  bar(d, [a, 9.1, z(5.3)], [a, 9.85, z(6.25)], 0.2, 0.24, white, 'enamel');
+  d.pipe([[a, 9.35, z(5.42)], [a, 11.1, z(5.47)], [a, 12.5, z(5.85)], [a, 12.95, z(boatB + 0.05)]], 0.11, white, 'enamel', 8, 20);
+  d.rod([a - 0.13, 12.95, z(boatB + 0.08)], [a + 0.13, 12.95, z(boatB + 0.08)], 0.16, 0x8f979a, 'metal', 12);
+  for (const k of [-0.06, 0.06]) d.rod([a + k, 12.86, z(boatB + 0.1)], [a + k, hookY, z(boatB)], 0.012, 0x6c7477, 'metal', 4);
+  // Winch drum on the house wall at the foot of the arm.
+  d.rod([a - 0.32, 9.55, z(5.36)], [a + 0.32, 9.55, z(5.36)], 0.17, 0x4d565b, 'metal', 10);
+}
+
+function liferafts(d, a0, count, y, b) {
+  for (let i = 0; i < count; i++) {
+    const a = a0 + i * 1.2;
+    // Inclined cradle with a hydrostatic release strap.
+    bar(d, [a - 0.45, y + 0.05, ZC + b - 0.55], [a - 0.45, y + 0.3, ZC + b + 0.45], 0.06, 0.08, 0x7b8487, 'metal');
+    bar(d, [a + 0.45, y + 0.05, ZC + b - 0.55], [a + 0.45, y + 0.3, ZC + b + 0.45], 0.06, 0.08, 0x7b8487, 'metal');
+    const c = V(a, y + 0.55, ZC + b);
+    lathe(d, 0, 0, 0, [[0, -0.78], [0.2, -0.76], [0.3, -0.68], [0.33, -0.5], [0.33, -0.03], [0.35, -0.02], [0.35, 0.02], [0.33, 0.03], [0.33, 0.5], [0.3, 0.68], [0.2, 0.76], [0, 0.78]], 0xf2f2ec, 'enamel', 14)
+      .rotateZ(halfPi).translate(c.x, c.y, c.z);
+    d.add(new THREE.TorusGeometry(0.335, 0.012, 4, 14).rotateY(halfPi).translate(c.x - 0.36, c.y, c.z), 0xd8b22a, 'laminate');
+    d.add(new THREE.TorusGeometry(0.335, 0.012, 4, 14).rotateY(halfPi).translate(c.x + 0.36, c.y, c.z), 0xd8b22a, 'laminate');
+  }
+}
+
+function funnel(d) {
+  const ac = y => -20.2 - 0.19 * (y - 11.7), n = 2.6;
+  const at = (theta, y, grow = 0) => {
+    const c = Math.cos(theta), s = Math.sin(theta), taper = 1 - 0.07 * (y - 11.7) / 6.3;
+    return [ac(y) + (3.3 * taper + grow) * Math.sign(c) * Math.abs(c) ** (2 / n), y, ZC + (1.65 * taper + grow) * Math.sign(s) * Math.abs(s) ** (2 / n)];
+  };
+  // Bands: coral body, ivory company band, coral, black top.
+  for (const [y0, y1, color] of [[11.7, 15.1, coral], [15.1, 15.72, ivory], [15.72, 17.25, coral], [17.25, 18.0, 0x121314]]) {
+    d.add(sheet(40, 2, (u, v, out) => out.splice(0, 3, ...at(-u * tau, lerp(y0, y1, v)))), color, 'enamel');
+  }
+  // Rolled rim and the top plate with uptakes and their rain caps.
+  d.add(sheet(40, 1, (u, v, out) => out.splice(0, 3, ...at(-u * tau, 18.0 + v * 0.02, 0.05 * Math.sin(v * Math.PI)))), 0x121314, 'enamel');
+  const top = new THREE.ShapeGeometry(new THREE.Shape(Array.from({ length: 40 }, (_, k) => {
+    const [x, , z] = at(k / 40 * tau, 17.9);
+    return new THREE.Vector2(x, -(z - ZC));
+  })));
+  top.rotateX(-halfPi).translate(0, 17.9, ZC);
+  d.add(top, 0x0e0f10, 'metal');
+  for (const [u, r, h] of [[-1.1, 0.42, 1.0], [0.4, 0.36, 0.8], [1.5, 0.26, 0.6]]) {
+    const x = ac(17.9) + u;
+    lathe(d, x, 17.85, ZC + 0.2, [[r, 0], [r, h], [r + 0.06, h], [r + 0.06, h + 0.08], [r - 0.03, h + 0.08], [r - 0.03, h - 0.1]], 0x2a2a2a, 'metal', 14);
+  }
+  // Louvred intake on the funnel casing.
+  for (let k = 0; k < 7; k++) {
+    const y = 12.4 + k * 0.17, [x, , z] = at(halfPi, y);
+    d.box(x + 0.3, y, z + 0.03, 1.9, 0.05, 0.1, 0xc81e5a, 'enamel', 0, 0, 0.5);
+  }
+  // Company mark on the ivory band: a mint roundel with a T.
+  const [, , zf] = at(halfPi, 16.4);
+  d.add(new THREE.CircleGeometry(0.5, 20).translate(ac(16.4) + 0.4, 16.45, zf + 0.04), 0x3ec9c1, 'enamel');
+  letters(d, 'T', 0.58, 0.14, 0xf2f6f2, (u, v) => [ac(16.4) + 0.4 + u, 16.16 + v, zf + 0.05]);
+  // Access ladder up the aft edge.
+  const back = at(Math.PI, 12)[0] - 0.12;
+  for (const k of [-0.22, 0.22]) d.rod([back + 0.04, 11.75, ZC + k], [back - 1.12, 17.95, ZC + k], 0.022, 0x9aa3a6, 'metal', 5);
+  for (let i = 0; i < 18; i++) {
+    const y = 12.0 + i * 0.33;
+    d.rod([back - 0.19 * (y - 11.7), y, ZC - 0.22], [back - 0.19 * (y - 11.7), y, ZC + 0.22], 0.012, 0x9aa3a6, 'metal', 4);
+  }
+}
+
+function mast(d) {
+  const x = 13.4, zc = ZC;
+  d.rod([x, 14.4, zc], [x, 21.8, zc], 0.17, shipWhite, 'enamel', 10, 0.075);
+  for (const k of sides) bar(d, [x - 1.4, 14.42, zc + k * 0.9], [x, 18.4, zc], 0.08, 0.08, shipWhite, 'enamel');
+  // Radar platforms with slotted-array scanners and their turning units.
+  for (const [y, len, yaw] of [[16.9, 4.4, 0.55], [19.3, 3.0, -0.4]]) {
+    d.box(x + 0.5, y, zc, 1.6, 0.08, 1.5, shipWhite, 'enamel');
+    lathe(d, x + 0.5, y + 0.04, zc, [[0.3, 0], [0.3, 0.32], [0.2, 0.4], [0, 0.42]], 0x2c3134, 'enamel', 12);
+    d.box(x + 0.5, y + 0.52, zc, len, 0.28, 0.12, 0xdfe2de, 'enamel', 0.04, yaw);
+    railing(d, [[x - 0.3, y + 0.04, zc - 0.75], [x - 0.3, y + 0.04, zc + 0.75], [x + 1.3, y + 0.04, zc + 0.75]], 0.9, shipWhite, 0.75);
+  }
+  // Yard with signal halyards and the navigation lights.
+  d.rod([x, 20.6, zc - 1.8], [x, 20.6, zc + 1.8], 0.05, shipWhite, 'enamel', 6);
+  for (const k of [-1.6, 1.6]) rope(d, [x, 20.6, zc + k], [x - 3.5, 14.45, zc + k * 1.3], 0.15, 0.006, 0x8e8f86, 'laminate', 3, 8);
+  d.add(new THREE.SphereGeometry(0.11, 8, 6).translate(x, 21.95, zc), glow(0xfff4dc, 9), 'light');
+  d.add(new THREE.SphereGeometry(0.09, 8, 6).translate(x, 20.85, zc + 1.6), glow(0xfff4dc, 7), 'light');
+  // Whip aerials and a satellite dome on the bridge top.
+  for (const [u, w] of [[9, -4.6], [16.6, 4.2], [8.2, 3.1]]) d.rod([u, 14.4, zc + w], [u, 18.6, zc + w], 0.03, 0xd9dcd7, 'enamel', 5, 0.012);
+  lathe(d, 9.4, 14.4, zc - 3, [[0.5, 0], [0.42, 0.35], [0.62, 0.42], [0.62, 0.5], [0, 0.52]], shipWhite, 'enamel', 14);
+  d.add(new THREE.SphereGeometry(0.66, 16, 10, 0, tau, 0, Math.PI * 0.6).translate(9.4, 14.85, zc - 3), 0xf1f2ef, 'enamel');
+}
+
+function superstructure(d, put) {
+  // Five deck houses stepping back towards the bridge.
+  const blocks = [
+    [-31, 23.5, 7.0, 3.6, 6.3, 4.5], [-29, 22, 7.0, 6.3, 9.0, 4.2], [-26, 9, 5.2, 9.0, 11.7, 0],
+    [9, 20.5, 7.0, 9.0, 11.7, 3.8], [7, 19.5, 6.2, 11.7, 14.4, 2.6], [-9, 7, 4.6, 11.7, 14.05, 0],
+  ];
+  for (const [a0, a1, w, y0, y1, front] of blocks) {
+    house(d, a0, a1, w, y0, y1, front);
+    deckEdge(d, a0, a1, w, y1, front);
+  }
+  // A dark bulkhead line where each deck house meets the deck below.
+  for (const [a0, a1, w, y0, , front] of blocks) {
+    if (y0 < 4) continue;
+    const g = new THREE.ExtrudeGeometry(plan(a0 - 0.01, a1 + 0.01, w + 0.05, front > 0 ? front + 0.05 : 0, 0.62), { depth: 0.05, bevelEnabled: false, curveSegments: front > 0 ? 18 : 3 });
+    g.deleteAttribute('uv');
+    d.add(g.rotateX(halfPi).translate(0, y0 + 0.08, ZC), 0x8d948f, 'enamel');
+  }
+  // Vertical plate butts between the window bays.
+  for (const [a0, a1, y0, y1, pitch] of [[-30.4, 18.6, 3.7, 6.1, 2.4], [-28.4, 17.5, 6.35, 8.85, 2.5]]) {
+    for (let a = a0; a < a1; a += pitch) d.box(a, (y0 + y1) / 2, ZC + 7.045, 0.014, y1 - y0, 0.006, seam, 'enamel');
+  }
+  // Deck A: cabin windows.
+  for (let i = 0; i < 26; i++) {
+    const a = -29.4 + i * 1.9;
+    if (doors.some(x => Math.abs(x - a) < 0.9)) continue;
+    shipWindow(d, a, SHIP.deckA, ZC + 7.04, 0, 1.0, 0.74, 0.14, cabinState(i, 101, 0.36, 0.5), hash(i, 102));
+    if (hash(i, 103) > 0.55) stain(d, a + 0.35 * (hash(i, 104) - 0.5), SHIP.deckA - 0.46, ZC + 7.046, 0.07, 0.5 + 0.9 * hash(i, 105));
+  }
+  for (const a of doors) shipDoor(d, a, 3.62, ZC + 7.04);
+  // Deck B: panoramic lounge windows.
+  for (let i = 1; i < 19; i++) {
+    const a = -27.6 + i * 2.5;
+    shipWindow(d, a, SHIP.deckB, ZC + 7.04, 0, 2.0, 1.32, 0.2, cabinState(i, 201, 0.12, 0.24), hash(i, 202));
+    if (hash(i, 203) > 0.6) stain(d, a - 0.9 + 1.8 * hash(i, 204), SHIP.deckB - 0.75, ZC + 7.046, 0.06, 0.6 + 0.8 * hash(i, 205));
+  }
+  // Forward lounge: windows wrap round the rounded front of deck B and C.
+  for (const [a1, w, front, y, n, ww, hh] of [[22, 7.0, 4.2, SHIP.deckB, 7, 1.5, 1.3], [20.5, 7.0, 3.8, 10.35, 7, 1.35, 1.2]]) {
+    for (let k = 0; k < n; k++) {
+      const phi = -1.25 + k * 2.5 / (n - 1);
+      const a = a1 - front + front * Math.cos(phi), b = w * Math.sin(phi);
+      if (b < -2) continue;
+      const nx = Math.cos(phi) / front, nz = Math.sin(phi) / w;
+      shipWindow(d, a + nx * 0.03 / Math.hypot(nx, nz), y, ZC + b + nz * 0.03 / Math.hypot(nx, nz), Math.atan2(nx, nz), ww, hh, 0.18, hash(k, 301 + y | 0) < 0.2 ? 0 : 1, hash(k, 302));
+    }
+  }
+  for (let i = 0; i < 3; i++) shipWindow(d, 10.2 + i * 2.3, 10.35, ZC + 7.04, 0, 1.6, 1.2, 0.18, 1, hash(i, 401));
+  // Boat deck house behind the lifeboats.
+  for (let i = 0; i < 15; i++) {
+    shipWindow(d, -25 + i * 2.25, 10.35, ZC + 5.24, 0, 1.15, 0.9, 0.14, cabinState(i, 501, 0.4, 0.55), hash(i, 502));
+  }
+  for (const a of [-23.9, 7.6]) shipDoor(d, a, 9.02, ZC + 5.24);
+  // Officers' deck behind the bridge.
+  for (let i = 0; i < 8; i++) shipWindow(d, -7.6 + i * 1.85, 12.95, ZC + 4.64, 0, 0.8, 0.66, 0.12, hash(i, 601) < 0.5 ? 0 : 1, hash(i, 602));
+  // Wheelhouse: dark raked windows and two instrument glows. Bridges stay
+  // dark at night so the watch keeps its night vision.
+  for (let k = 0; k < 7; k++) {
+    const phi = -1.2 + k * 0.4, front = 2.6, w = 6.2;
+    const a = 19.5 - front + front * Math.cos(phi), b = w * Math.sin(phi);
+    if (b < -2.6) continue;
+    const nx = Math.cos(phi) / front, nz = Math.sin(phi) / w, l = Math.hypot(nx, nz);
+    shipWindow(d, a + 0.04 * nx / l, 13.2, ZC + b + 0.04 * nz / l, Math.atan2(nx, nz), 1.25, 1.15, 0.08, 0, 0, 0.2);
+  }
+  for (let i = 0; i < 4; i++) shipWindow(d, 8.4 + i * 1.6, 13.2, ZC + 6.24, 0, 1.25, 1.1, 0.08, 0, 0);
+  d.box(18.2, 12.62, ZC + 3.2, 0.6, 0.03, 0.4, glow(0x6dff9a, 0.5), 'light');
+  d.box(18.0, 12.6, ZC + 1.2, 0.4, 0.03, 0.3, glow(0xff9a40, 0.45), 'light');
+  // Enclosed starboard bridge wing, carried on knees over the side.
+  house(d, 15.6, 19.0, 0.86, 11.75, 14.38, 0, shipWhite, 0.3).translate(0, 0, 7.04);
+  for (const a of [16.2, 18.4]) bar(d, [a, 11.75, ZC + 6.3], [a, 10.2, ZC + 7.0], 0.12, 0.3, shipWhite, 'enamel');
+  for (let i = 0; i < 2; i++) shipWindow(d, 16.5 + i * 1.65, 13.2, ZC + 7.94, 0, 1.3, 1.1, 0.08, 0, 0);
+  shipWindow(d, 19.03, 13.2, ZC + 7.04, halfPi, 1.2, 1.1, 0.08, 0, 0);
+  // Starboard sidelight in its screened box on the wing.
+  d.box(18.6, 14.62, ZC + 7.7, 0.45, 0.4, 0.08, 0x141618, 'metal');
+  d.add(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 10).translate(18.6, 14.62, ZC + 7.81), glow(0x30ff7a, 7), 'light');
+  // Rails along the open boat deck between the boats and round the tops.
+  const boats = [-19.8, -11.4, -3, 5.4];
+  railing(d, [[-26, 9.0, ZC + 6.95], [-23.8, 9.0, ZC + 6.95]]);
+  railing(d, [[-30.9, 6.3, ZC + 7.0], [-30.9, 6.3, ZC - 7.0]]);
+  railing(d, [[-28.9, 9.0, ZC + 7.0], [-28.9, 9.0, ZC - 7.0]]);
+  railing(d, [[-25.9, 11.7, ZC - 5.1], [-25.9, 11.7, ZC + 5.1], [-9.2, 11.7, ZC + 5.1]]);
+  railing(d, [[7.4, 14.4, ZC + 6.1], [17.0, 14.4, ZC + 6.1]], 1.0);
+  railing(d, [[-8.8, 14.05, ZC + 4.5], [6.8, 14.05, ZC + 4.5]], 1.0);
+  railing(d, [[-36.4, sheer(-36.4), ZC + 6.2], [-31.2, sheer(-31.2), ZC + 6.95]], 1.0);
+  // Lifeboats in their gravity davits, outboard of the boat deck.
+  for (const a of boats) {
+    lifeboat(d, a, 9.55, ZC + 6.55);
+    for (const k of sides) davit(d, a + k * 2.75, 12.42, 6.55);
+    // Gripe straps hold each boat against its chocks.
+    for (const k of [-1.3, 1.3]) d.pipe([[a + k, 12.3, ZC + 5.6], [a + k, 11.9, ZC + 6.6], [a + k, 10.6, ZC + 7.85], [a + k, 9.6, ZC + 7.4]], 0.02, 0x3a3f44, 'laminate', 4, 12);
+  }
+  liferafts(d, -25.6, 3, 9.0, 6.25);
+  liferafts(d, 10.0, 4, 11.7, 6.6);
+  // Marine evacuation chute container on the aft deck.
+  d.box(-30.0, 7.55, ZC + 5.6, 1.6, 2.4, 2.0, 0xf0f0ea, 'enamel', 0.06);
+  d.box(-30.0, 8.2, ZC + 6.62, 1.2, 0.3, 0.03, 0xd22a1e, 'enamel');
+  // Deck floodlights under the boat deck overhang.
+  for (const a of [-23, -15.6, -7.2, 1.2, 8.3]) {
+    d.box(a, 8.86, ZC + 6.75, 0.36, 0.1, 0.24, 0x3a3f42, 'metal');
+    d.box(a, 8.8, ZC + 6.75, 0.3, 0.02, 0.18, glow(0xfff0d0, 4.5), 'light');
+  }
+  funnel(d);
+  mast(d);
+  // Foremast with the anchor light, and the stern light.
+  d.rod([34.2, sheer(34.2), ZC], [34.2, 11.8, ZC], 0.11, shipWhite, 'enamel', 8, 0.06);
+  d.add(new THREE.SphereGeometry(0.1, 8, 6).translate(34.2, 11.95, ZC), glow(0xfff4dc, 8), 'light');
+  d.rod([-36.2, sheer(-36.2), ZC + 1.5], [-36.2, sheer(-36.2) + 2.4, ZC + 1.5], 0.06, shipWhite, 'enamel', 6);
+  d.add(new THREE.SphereGeometry(0.09, 8, 6).translate(-36.2, sheer(-36.2) + 2.5, ZC + 1.5), glow(0xfff4dc, 7), 'light');
+  // Fairleads on the bulwark for the head and stern lines.
+  for (const a of [33.2, 29.4, -35.6, -31.6]) {
+    const y = sheer(a) + 0.12, b = halfBreadth(a, y - 0.12);
+    d.add(new THREE.TorusGeometry(0.2, 0.07, 6, 12).scale(1.4, 1, 1).translate(a, y, ZC + b - 0.05), 0x2a2e31, 'metal');
+  }
+}
+
+// A thin grey run below a window or scupper, fading into the paint.
+function stain(d, x, y, z, w, len) {
+  const g = new THREE.PlaneGeometry(w, len, 1, 2);
+  g.setAttribute('color', new THREE.Float32BufferAttribute([0.72, 0.72, 0.7, 0.72, 0.72, 0.7, 0.86, 0.86, 0.84, 0.86, 0.86, 0.84, 1, 1, 1, 1, 1, 1], 3));
+  d.add(g.translate(x, y - len / 2, z), shipWhite, 'enamel');
+}
+
+export function ferry(d, put) {
+  hull(d);
+  superstructure(d, put);
+}
+
+// ---------------------------------------------------------------- the berth
+
+// Cast tee bollard after the Trelleborg pattern: bolted base plate, a
+// filleted stem and a crowned two-horned head. Rust gathers under the
+// horns and round the bolts. `yaw` turns the horns along the line pull.
+function teeBollard(d, x, y, z, scale = 1, yaw = 0, kind = 'paint', stem = 1) {
+  const s = scale, iron = linear(castIron), rust = linear(0x4b2414), lift = 0.3 * (stem - 1);
+  // Teardrop base plate with its bolts.
+  const plate = new THREE.Shape();
+  plate.absarc(0, 0, 0.3 * s, 0, tau, false);
+  const base = new THREE.ExtrudeGeometry(plate, { depth: 0.045 * s, bevelEnabled: true, bevelThickness: 0.012 * s, bevelSize: 0.012 * s, bevelSegments: 1, curveSegments: 18 });
+  base.deleteAttribute('uv');
+  d.add(base.rotateX(-halfPi).translate(x, y + 0.012 * s, z), castIron, kind);
+  for (let k = 0; k < 6; k++) {
+    const a = yaw + (k + 0.5) * tau / 6;
+    lathe(d, x + 0.22 * s * Math.cos(a), y + 0.06 * s, z + 0.22 * s * Math.sin(a), [[0.035 * s, 0], [0.035 * s, 0.025 * s], [0.02 * s, 0.035 * s], [0, 0.036 * s]], 0x2a2420, kind, 6);
+  }
+  // Stem with a cast fillet into the plate.
+  lathe(d, x, y + 0.06 * s, z, [[0.2, 0], [0.165, 0.02], [0.145, 0.06], [0.138, 0.12], [0.135, 0.3 + lift], [0.142, 0.33 + lift]].map(([r, h]) => [r * s, h * s]), castIron, kind, 18);
+  // Head: a lofted section whose plan stretches into two horns.
+  const profile = [[0.55, 0.3], [0.82, 0.325], [0.97, 0.36], [1.0, 0.4], [0.97, 0.445], [0.86, 0.475], [0.55, 0.493], [0, 0.5]];
+  const head = sheet(28, profile.length - 1, (u, v, out, i, j) => {
+    const theta = -u * tau, [k, h] = profile[j];
+    const r = (0.16 + 0.19 * Math.abs(Math.cos(theta)) ** 1.6) * k * s;
+    out[0] = x + r * Math.cos(theta + yaw); out[1] = y + 0.06 * s + (h + lift) * s; out[2] = z + r * Math.sin(theta + yaw);
+  }, ([px, py, pz], c, i, j) => {
+    const under = j < 2 ? 0.5 : 0;
+    c.copy(iron).lerp(rust, under + 0.3 * hash(i, j + 9));
+  });
+  d.add(head, 0xffffff, kind);
+}
+
+// Galvanised post with a ball top and a cast eye for the chain.
+function chainPost(d, x, y, z, h = 0.95) {
+  lathe(d, x, y, z, [[0.09, 0], [0.09, 0.02], [0.05, 0.04], [0.045, 0.06], [0.045, h - 0.02], [0.05, h], [0.035, h + 0.02]], galv, 'metal', 10);
+  d.add(new THREE.SphereGeometry(0.055, 10, 6).translate(x, y + h + 0.05, z), galv, 'metal');
+  d.add(new THREE.TorusGeometry(0.035, 0.01, 4, 8).translate(x, y + h - 0.1, z), galv, 'metal');
+}
+
+// Harbour lantern: a cast base, fluted collar, tapering shaft, gallery,
+// glazed lantern (lit) and a ventilated cap with a finial.
+function lampPost(d, x, y, z, height = 5) {
+  const iron = 0x24302c, h = height - 0.75;
+  lathe(d, x, y, z, [[0.2, 0], [0.2, 0.06], [0.17, 0.1], [0.17, 0.32], [0.13, 0.38], [0.125, 0.55], [0.15, 0.58], [0.15, 0.64], [0.11, 0.7],
+    [0.085, h - 0.1], [0.1, h - 0.06], [0.1, h], [0.06, h + 0.04]], iron, 'paint', 14);
+  // Flutes on the collar.
+  for (let k = 0; k < 8; k++) {
+    const a = k * tau / 8;
+    d.box(x + 0.172 * Math.cos(a), y + 0.21, z + 0.172 * Math.sin(a), 0.02, 0.2, 0.02, iron, 'paint', 0.006, -a);
+  }
+  const top = y + h + 0.04;
+  lathe(d, x, top, z, [[0.06, 0], [0.16, 0.05], [0.19, 0.07], [0.19, 0.1], [0.17, 0.11]], iron, 'paint', 14);
+  lathe(d, x, top + 0.11, z, [[0.13, 0], [0.16, 0.36], [0, 0.36]], glow(warmLamp, 4.2), 'light', 12);
+  for (let k = 0; k < 4; k++) {
+    const a = k * tau / 4 + Math.PI / 4;
+    d.rod([x + 0.14 * Math.cos(a), top + 0.1, z + 0.14 * Math.sin(a)], [x + 0.165 * Math.cos(a), top + 0.47, z + 0.165 * Math.sin(a)], 0.012, iron, 'paint', 4);
+  }
+  lathe(d, x, top + 0.46, z, [[0.2, 0], [0.22, 0.03], [0.12, 0.15], [0.06, 0.2], [0.07, 0.23], [0.02, 0.32], [0, 0.34]], iron, 'paint', 14);
+}
+
+// Lifebuoy cabinet: a red moulded box open to the quay, with the ring,
+// its heaving line and a pictogram plate.
+function lifebuoyCabinet(d, x, y, z, yaw = 0, post = true) {
+  const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
+  const place = g => { g.deleteAttribute?.('uv'); return g.applyMatrix4(m); };
+  if (post) d.add(place(new THREE.CylinderGeometry(0.04, 0.04, 0.85, 8).translate(0, 0.42, -0.08)), galv, 'metal');
+  const shell = 0xc8261c;
+  d.add(place(new THREE.BoxGeometry(0.82, 0.05, 0.26).translate(0, 0.87, 0)), shell, 'enamel');
+  d.add(place(new THREE.BoxGeometry(0.82, 0.05, 0.26).translate(0, 1.7, 0)), shell, 'enamel');
+  for (const k of sides) d.add(place(new THREE.BoxGeometry(0.05, 0.88, 0.26).translate(k * 0.385, 1.285, 0)), shell, 'enamel');
+  d.add(place(new THREE.BoxGeometry(0.72, 0.78, 0.02).translate(0, 1.285, -0.12)), 0x6e1410, 'enamel');
+  // The ring: orange with four white reflective bands.
+  const ring = new THREE.TorusGeometry(0.29, 0.058, 8, 32);
+  const col = [], p = ring.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const a = Math.atan2(p.getY(i), p.getX(i));
+    const white = Math.abs(((a / halfPi) % 1 + 1) % 1 - 0.5) < 0.12;
+    const c = linear(white ? 0xf2f2ee : 0xf26214);
+    col.push(c.r, c.g, c.b);
+  }
+  ring.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  d.add(place(ring.translate(0, 1.29, 0.0)), 0xffffff, 'laminate');
+  d.add(place(new THREE.TorusGeometry(0.1, 0.012, 4, 12).scale(1, 1.6, 1).translate(0, 1.29, -0.07)), 0xe8d9b0, 'laminate');
+  d.add(place(new THREE.BoxGeometry(0.36, 0.24, 0.01).translate(0, 1.88, -0.02)), 0x1d7a46, 'enamel');
+  d.add(place(new THREE.RingGeometry(0.055, 0.085, 14).translate(0, 1.88, -0.013)), 0xf4f4ef, 'enamel');
+}
+
+// Cylindrical rubber fender hung on two chains from eye plates.
+function cylinderFender(d, x, y, z, len = 1.8, od = 0.7, out = -1) {
+  const g = new THREE.LatheGeometry([[od * 0.25, 0], [od * 0.5, 0], [od * 0.5, len], [od * 0.25, len]].map(([r, h]) => new THREE.Vector2(r, h)), 20);
+  g.deleteAttribute('uv');
+  d.add(g.rotateZ(-halfPi).translate(x - len / 2, y, z + out * od * 0.5), rubber, 'metal');
+  d.rod([x - len / 2 - 0.12, y, z + out * od * 0.5], [x + len / 2 + 0.12, y, z + out * od * 0.5], 0.04, galv, 'metal', 6);
+  for (const k of sides) {
+    const ex = x + k * (len / 2 + 0.08);
+    d.box(ex, y + 0.75, z + out * 0.01, 0.16, 0.16, 0.03, galv, 'metal');
+    chain(d, [ex, y + 0.72, z + out * 0.05], [ex, y + 0.02, z + out * od * 0.5], 0.02, 0.1);
+  }
+}
+
+// Recessed quay ladder with yellow grab hoops above the coping.
+function quayLadder(d, x, yTop, z, out = -1, depth = 3.2) {
+  for (const k of sides) {
+    d.box(x + k * 0.22, yTop - depth / 2, z + out * 0.06, 0.06, depth, 0.016, galv, 'metal');
+    d.pipe([[x + k * 0.22, yTop - 0.02, z + out * 0.06], [x + k * 0.22, yTop + 0.75, z + out * 0.02], [x + k * 0.26, yTop + 1.02, z - out * 0.12],
+      [x + k * 0.26, yTop + 0.75, z - out * 0.3], [x + k * 0.26, yTop + 0.02, z - out * 0.34]], 0.024, 0xe2b324, 'paint', 6, 20);
+  }
+  for (let y = yTop - 0.3; y > yTop - depth; y -= 0.3) d.rod([x - 0.22, y, z + out * 0.06], [x + 0.22, y, z + out * 0.06], 0.017, galv, 'metal', 5);
+}
+
+const ledge = { z0: -25.98, z1: -27.3, x: 41 };
+const dolphins = [-13, 13].map(x => ({ x, z: -30.55, top: 1.8 }));
+
+function berth(d, put) {
+  // Precast coping units on the outer ledge, chamfered at the sea edge
+  // and joined with dark sealant.
+  const profile = new THREE.Shape([[-ledge.z0, 0], [-ledge.z1 - 0.1, 0], [-ledge.z1, -0.1], [-ledge.z1, -0.62], [-ledge.z0, -0.62]].map(([u, v]) => new THREE.Vector2(u, v)));
+  for (let x = -ledge.x; x < ledge.x - 0.01; x += 2.5) {
+    const len = Math.min(2.5, ledge.x - x) - 0.012;
+    const g = new THREE.ExtrudeGeometry(profile, { depth: len, bevelEnabled: false });
+    g.deleteAttribute('uv');
+    d.add(g.rotateY(halfPi).translate(x + 0.006, 0, 0), 0x8e9393, 'stone');
+    d.box(x, -0.06, (ledge.z0 + ledge.z1) / 2, 0.012, 0.1, 1.3, 0x1c1f20, 'stone');
+  }
+  // Galvanised nosing angle along the chamfer.
+  d.rod([-ledge.x, -0.05, ledge.z1 - 0.03], [ledge.x, -0.05, ledge.z1 - 0.03], 0.03, galv, 'metal', 6);
+  // Quay wall below with the tidal stain, weed line and wet sheen.
+  d.add(sheet(82, 6, (u, v, out) => {
+    out[0] = lerp(ledge.x, -ledge.x, u); out[1] = [-3.4, -1.6, -1.25, -0.95, -0.78, -0.68, -0.62][Math.round(v * 6)]; out[2] = ledge.z1;
+  }, ([x, y], c, i) => {
+    const streak = 0.85 + 0.3 * hash(i, 77);
+    c.setRGB(0.32, 0.33, 0.32).multiplyScalar(streak * (y > -0.7 ? 1 : y > -0.97 ? 0.6 : 0.3));
+    if (y < -0.75 && y > -1.3) c.lerp(linear(0x1c2617), 0.6);
+  }), 0xffffff, 'stone');
+  // D-fenders along the coping face between the ladders.
+  const ladders = [-38, -27, -3, 3, 27, 38];
+  const dShape = new THREE.Shape();
+  dShape.moveTo(0, -0.12); dShape.lineTo(0.06, -0.12); dShape.absarc(0.06, 0, 0.12, -halfPi, halfPi, false); dShape.lineTo(0, 0.12); dShape.lineTo(0, -0.12);
+  const runs = [-ledge.x + 0.6, ...ladders.flatMap(x => [x - 0.7, x + 0.7]), ledge.x - 0.6];
+  for (let k = 0; k < runs.length; k += 2) {
+    const [x0, x1] = [runs[k], runs[k + 1]];
+    if (x1 - x0 < 1) continue;
+    const g = new THREE.ExtrudeGeometry(dShape, { depth: x1 - x0, bevelEnabled: false, curveSegments: 8 });
+    g.deleteAttribute('uv');
+    d.add(g.rotateY(halfPi).translate(x0, -0.34, ledge.z1), rubber, 'metal');
+  }
+  for (const x of ladders) quayLadder(d, x, 0, ledge.z1);
+  for (let x = -36; x <= 36; x += 9) if (!ladders.some(l => Math.abs(l - x) < 2) && !dolphins.some(f => Math.abs(f.x - x) < 2.5)) cylinderFender(d, x, -0.82, ledge.z1);
+  // Safety chain on posts along the edge in front of the promenade.
+  const posts = [];
+  for (let x = -24; x <= 24.01; x += 2.4) posts.push(x);
+  const clear = x => !dolphins.some(f => Math.abs(f.x - x) < 2.2);
+  posts.forEach((x, k) => {
+    if (!clear(x)) return;
+    chainPost(d, x, 0, ledge.z1 + 0.22);
+    const next = posts[k + 1];
+    if (next !== undefined && clear(next) && !ladders.some(l => l > x && l < next)) chain(d, [x, 0.86, ledge.z1 + 0.22], [next, 0.86, ledge.z1 + 0.22], 0.14, 0.13);
+  });
+  // Lanterns, lifebuoys and mooring bollards on the ledge.
+  for (const x of [-34, -22, -10, 10, 22, 34]) lampPost(d, x, 0, -26.75, 5.2);
+  for (const x of [-30, -6, 18]) lifebuoyCabinet(d, x, 0, -26.62, 0);
+  // Each shore bollard records where the eye of its line sits on the stem.
+  const shore = { bow: [39.2, 0.5, -26.72], stern: [-39.4, 0.5, -26.72], fwd: [30.5, 0.5, -26.72], aft: [-31.5, 0.5, -26.72] };
+  for (const [x, , z] of Object.values(shore)) {
+    d.box(x, 0.06, z, 0.9, 0.12, 0.9, 0x7c8180, 'stone', 0.03);
+    teeBollard(d, x, 0.12, z, 1.25, 0);
+  }
+
+  // Breasting dolphins: concrete caps on steel piles with a cone fender
+  // and a steel frontal panel bearing on the ship's side.
+  for (const f of dolphins) {
+    d.box(f.x, f.top - 0.55, f.z, 3.2, 1.1, 2.6, 0x8a8f8e, 'stone', 0.05);
+    for (const [u, w] of [[-1.15, -0.85], [1.15, -0.85], [-1.15, 0.85], [1.15, 0.85]]) {
+      d.rod([f.x + u, f.top - 1.1, f.z + w], [f.x + u, -4, f.z + w], 0.4, 0x2b2622, 'paint', 14);
+      // Weed and rust band at the waterline.
+      d.rod([f.x + u, -1.35, f.z + w], [f.x + u, -0.55, f.z + w], 0.412, 0x1b2116, 'stone', 14);
+    }
+    const face = f.z - 1.3;
+    lathe(d, 0, 0, 0, [[0.55, 0], [0.62, 0.04], [0.45, 0.42], [0.38, 0.5], [0.0, 0.5]], rubber, 'metal', 18).rotateX(-halfPi).translate(f.x, 0.9, face);
+    d.box(f.x, 0.9, face - 0.57, 2.3, 2.0, 0.14, 0x2a2f33, 'paint', 0.02);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) d.box(f.x - 0.75 + i * 0.75, 0.42 + j * 0.95, face - 0.66, 0.62, 0.8, 0.05, 0x1c1e20, 'laminate', 0.01);
+    for (const k of sides) chain(d, [f.x + k * 1.0, f.top - 0.3, face], [f.x + k * 1.05, 1.75, face - 0.52], 0.03, 0.11);
+    teeBollard(d, f.x + 0.6, f.top, f.z - 0.35, 1.3, halfPi);
+    // Catwalk from the ledge: two channel stringers, grating and rails.
+    const z0 = ledge.z1 + 0.05, z1 = f.z + 1.3, x = f.x - 0.9;
+    for (const k of sides) bar(d, [x + k * 0.45, f.top - 0.12, z0], [x + k * 0.45, f.top - 0.12, z1], 0.08, 0.2, 0x3b4246, 'paint');
+    d.box(x, f.top - 0.02, (z0 + z1) / 2, 0.86, 0.03, z0 - z1, 0x50585c, 'metal');
+    for (let z = z0 - 0.2; z > z1; z -= 0.3) d.box(x, f.top, z, 0.86, 0.012, 0.02, 0x6b7478, 'metal');
+    for (const k of sides) railing(d, [[x + k * 0.45, f.top, z0], [x + k * 0.45, f.top, z1 - 0.9]], 1.05, 0xd8b52c, 1.2, 'paint', true);
+    // Landing over the ledge, steps down to it and a trestle underneath.
+    d.box(x + 0.28, f.top - 0.02, z0 + 0.45, 1.45, 0.04, 0.95, 0x50585c, 'metal');
+    for (let i = 0; i < 6; i++) d.box(x + 1.15 + i * 0.28, f.top - 0.3 - i * 0.29, z0 + 0.55, 0.26, 0.03, 0.8, 0x50585c, 'metal');
+    for (const k of sides) bar(d, [x + 0.75, f.top - 0.1, z0 + 0.55 + k * 0.4], [x + 2.6, -0.05, z0 + 0.55 + k * 0.4], 0.06, 0.18, 0x3b4246, 'paint');
+    for (const k of sides) bar(d, [x + k * 0.45, f.top - 0.2, z0 - 0.3], [x + k * 0.45, 0, z0 - 0.3], 0.1, 0.1, 0x3b4246, 'paint');
+    lifebuoyCabinet(d, f.x - 1.3, f.top, f.z - 0.3, halfPi, true);
+  }
+
+  // Mooring lines: polyester ropes from the fairleads to the bollards,
+  // with eye splices over the bollards and rat guards near the ship.
+  const fair = (a, y) => [a, y, ZC + halfBreadth(a, y - 0.2) - 0.05];
+  const lines = [
+    [fair(33.2, sheer(33.2) + 0.12), shore.bow, 0x2c5a92, 0.12],
+    [fair(29.4, sheer(29.4) + 0.12), shore.fwd, 0xe2dfd4, 0.1],
+    [[21, 2.55, ZC + halfBreadth(21, 2.55) + 0.05], [13.6, 2.12, -30.9], 0x2c5a92, 0.05],
+    [[-25.5, 2.55, ZC + halfBreadth(-25.5, 2.55) + 0.05], [-12.4, 2.12, -30.9], 0xd2742a, 0.05],
+    [fair(-31.6, sheer(-31.6) + 0.12), shore.aft, 0xe2dfd4, 0.1],
+    [fair(-35.6, sheer(-35.6) + 0.12), shore.stern, 0x2c5a92, 0.12],
+  ];
+  for (const [p, target, color, sag] of lines) {
+    const at = rope(d, p, target, sag, 0.034, color, 'laminate', 6, 22);
+    // Eye splice over the bollard head.
+    d.add(new THREE.TorusGeometry(0.2, 0.03, 5, 14).rotateX(halfPi).translate(target[0], target[1] - 0.05, target[2]), color, 'laminate');
+    // Rat guard: a galvanised cone and disc clamped on the line.
+    const c = at(0.18), dir = at(0.2).sub(at(0.16)).normalize();
+    const q2 = new THREE.Quaternion().setFromUnitVectors(UP, dir);
+    const guard = new THREE.CylinderGeometry(0.04, 0.42, 0.28, 14, 1, true);
+    guard.deleteAttribute('uv');
+    d.add(guard.applyQuaternion(q2).translate(c.x, c.y, c.z), 0xb7bdbd, 'metal');
+  }
+
+  // Passenger gangway from the aft side door to the west building, on a
+  // trestle tower standing in the water.
+  const door = V(-27.2, 6.3, ZC + 7.12), tower = V(-36.6, 6.6, -29.9), wall = V(-45.1, 6.6, -29.6);
+  gangway(d, door, V(tower.x + 1.25, 6.6, tower.z));
+  gangway(d, V(tower.x - 1.25, 6.6, tower.z), wall);
+  d.box(tower.x, 7.95, tower.z, 2.7, 2.9, 2.7, 0xb5bbbb, 'enamel', 0.04);
+  for (const [u, w] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]]) d.rod([tower.x + u, 6.5, tower.z + w], [tower.x + u, -3.5, tower.z + w], 0.17, 0x4a5356, 'paint', 10);
+  for (let y = -0.6; y < 6; y += 2.2) {
+    for (const k of sides) {
+      bar(d, [tower.x - 1.1, y, tower.z + k * 1.1], [tower.x + 1.1, y + 2.1, tower.z + k * 1.1], 0.08, 0.08, 0x4a5356, 'paint');
+      bar(d, [tower.x + k * 1.1, y, tower.z - 1.1], [tower.x + k * 1.1, y + 2.1, tower.z + 1.1], 0.08, 0.08, 0x4a5356, 'paint');
+    }
+  }
+  // Bellows at the ship's door.
+  for (let k = 0; k < 6; k++) bar(d, [door.x - 0.4 - k * 0.12, 6.25, door.z + 0.02 + k * 0.05], [door.x - 0.4 - k * 0.12, 9.15, door.z + 0.02 + k * 0.05], 2.5, 0.05, 0x161718, 'laminate');
+  void put;
+}
+
+// Enclosed gangway tube: ribbed cladding, a lit window band on the quay
+// side, a crowned roof and a lattice girder underneath.
+function gangway(d, p, q) {
+  const dir = q.clone().sub(p).setY(0).normalize(), len = p.distanceTo(q);
+  const side = V(0, 0, 0).crossVectors(dir, UP).normalize();
+  const out = side.z > 0 ? side : side.clone().negate();
+  const at = (t, o, y) => p.clone().lerp(q, t).addScaledVector(out, o).setY(lerp(p.y, q.y, t) + y);
+  bar(d, at(0, 0, 1.45), at(1, 0, 1.45), 2.3, 2.7, 0xc9cfcf, 'enamel');
+  bar(d, at(0, 0, 2.85), at(1, 0, 2.85), 2.45, 0.14, 0xb4baba, 'enamel');
+  const n = Math.max(1, Math.round(len / 1.4));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n, c = at(t, 1.16, 1.55), yaw = Math.atan2(out.x, out.z);
+    const g = new THREE.PlaneGeometry(len / n - 0.22, 0.85, 1, 2);
+    const col = [];
+    for (let k = 0; k < g.attributes.position.count; k++) {
+      const v = (g.attributes.position.getY(k) + 0.425) / 0.85, c2 = glow(0xe8f1ff, 1.1 + 1.2 * v);
+      col.push(c2.r, c2.g, c2.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    d.add(g.rotateY(yaw).translate(c.x, c.y, c.z), 0xffffff, 'light');
+    const m = at(i / n, 1.17, 1.45);
+    bar(d, m.clone().setY(m.y - 1.3), m.clone().setY(m.y + 1.3), 0.08, 0.06, 0x8d9595, 'enamel');
+  }
+  for (const y of [0.98, 2.02]) bar(d, at(0, 1.18, y), at(1, 1.18, y), 0.04, 0.08, 0x8d9595, 'enamel');
+  for (let i = 0; i <= n * 2; i++) {
+    const t = i / (n * 2);
+    bar(d, at(t, 1.16, -0.05), at(Math.min(1, t + 0.5 / n), 1.16, -0.75), 0.07, 0.07, 0x50595c, 'paint');
+  }
+  bar(d, at(0, 1.16, -0.78), at(1, 1.16, -0.78), 0.1, 0.12, 0x50595c, 'paint');
+}
+
+// ---------------------------------------------------------------- quay inside
+
+function quayInside(d, put) {
+  // The old quay posts become cast tee bollards on chamfered plinths.
+  // The plinth sits inside the existing collision proxy.
+  for (const s of sides) for (const x of [s * 7, s * 16, s * 23]) {
+    d.box(x, 0.225, -24.8, 0.5, 0.45, 0.5, 0x8d9190, 'stone', 0.035);
+    d.box(x, 0.452, -24.8, 0.42, 0.01, 0.42, 0x6d7171, 'stone');
+    teeBollard(d, x, 0.455, -24.8, 0.72, 0, 'paint', 2.1);
+    // A spare line hangs from the head and lies coiled on the deck.
+    d.add(new THREE.TorusGeometry(0.13, 0.02, 5, 14).rotateX(1.25).translate(x, 0.86, -24.7), 0x2c5a92, 'laminate');
+    const coil = [];
+    for (let t = 0; t <= 1; t += 1 / 60) {
+      const a = t * 4.6 * tau, r = 0.09 + 0.2 * t;
+      coil.push([x + 0.62 * s + r * Math.cos(a), 0.022, -24.55 + r * Math.sin(a)]);
+    }
+    coil.push([x + 0.3 * s, 0.25, -24.66], [x + 0.08 * s, 0.7, -24.7]);
+    d.pipe(coil, 0.02, 0x2c5a92, 'laminate', 5, 200);
+  }
+  // Slot drain along the parapet foot, flush with the deck.
+  for (let x = -40; x < 40; x += 1) {
+    d.box(x + 0.5, 0.008, -25.58, 0.98, 0.016, 0.16, 0x2a3034, 'metal');
+    d.box(x + 0.5, 0.017, -25.58, 0.96, 0.004, 0.03, 0x0a0c0d, 'metal');
+  }
+  // Lifebuoy cabinets set flush into the parapet's inner face.
+  for (const x of [-27, -12.5, 12.5, 27]) {
+    d.box(x, 0.56, -25.695, 0.82, 0.86, 0.015, 0xc8261c, 'enamel');
+    d.box(x, 0.56, -25.688, 0.7, 0.74, 0.004, 0x241010, 'enamel');
+    const ring = new THREE.TorusGeometry(0.27, 0.05, 6, 24).scale(1, 1, 0.35);
+    const col = [], p = ring.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const a = Math.atan2(p.getY(i), p.getX(i));
+      const c = linear(Math.abs(((a / halfPi) % 1 + 1) % 1 - 0.5) < 0.12 ? 0xf2f2ee : 0xf26214);
+      col.push(c.r, c.g, c.b);
+    }
+    ring.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    d.add(ring.translate(x, 0.56, -25.672), 0xffffff, 'laminate');
+  }
+  // Ladder cable tray along the soffit on the sea side, and berth signs on
+  // brackets from the mullions, both well above head height.
+  for (const z of [-22.35]) {
+    for (const k of sides) d.box(0, 2.52, z + k * 0.15, 19.6, 0.06, 0.012, 0x9aa3a6, 'metal');
+    for (let x = -9.6; x <= 9.6; x += 0.3) d.box(x, 2.495, z, 0.025, 0.012, 0.3, 0x9aa3a6, 'metal');
+    for (let x = -9; x <= 9; x += 1.5) d.box(x, 2.62, z, 0.03, 0.2, 0.36, 0x6c767a, 'metal');
+    for (const [y, c] of [[2.53, 0x1d1f20], [2.545, 0x2a2b2c], [2.54, 0x3b2f22]]) d.rod([-9.6, y, z - 0.08 + (c & 7) * 0.02], [9.6, y, z - 0.08 + (c & 7) * 0.02], 0.018, c, 'laminate', 6);
+  }
+  for (const x of [-30, -20, 20, 30]) {
+    d.box(x, 3.55, -25.72, 0.06, 0.06, 0.3, galv, 'metal');
+    d.box(x, 3.25, -25.6, 0.03, 0.6, 0.03, galv, 'metal');
+    d.box(x, 3.0, -25.6, 0.7, 0.42, 0.04, 0x0d2233, 'enamel', 0.01);
+    d.box(x, 2.84, -25.578, 0.6, 0.03, 0.004, 0xf2c14a, 'enamel');
+    letters(d, '06', 0.22, 0.04, 0xf1f3ee, (u, v) => [x + u, 2.9 + v, -25.577]);
+  }
+}
+
+// ---------------------------------------------------------------- the far quay and cranes
+
+// Tapering lattice boom: four chords with alternating diagonals on every
+// face and solid end frames.
+function lattice(d, p, q, w0, w1, color, chordR = 0.07, braceR = 0.035, up = UP) {
+  const axis = q.clone().sub(p), len = axis.length();
+  axis.normalize();
+  const side = V(0, 0, 0).crossVectors(axis, up).normalize(), norm = V(0, 0, 0).crossVectors(side, axis).normalize();
+  const corner = (i, t) => {
+    const w = lerp(w0, w1, t / len) / 2;
+    return p.clone().addScaledVector(axis, t).addScaledVector(side, (i === 1 || i === 2 ? 1 : -1) * w).addScaledVector(norm, (i > 1 ? 1 : -1) * w);
+  };
+  for (let i = 0; i < 4; i++) d.rod(corner(i, 0), corner(i, len), chordR, color, 'paint', 5);
+  const bays = Math.max(2, Math.round(len / (Math.max(w0, w1) * 1.1)));
+  for (let j = 0; j < bays; j++) {
+    const t0 = j * len / bays, t1 = (j + 1) * len / bays;
+    for (let f = 0; f < 4; f++) {
+      const a = f, b = (f + 1) % 4;
+      d.rod(corner(j % 2 ? a : b, t0), corner(j % 2 ? b : a, t1), braceR, color, 'paint', 4);
+      d.rod(corner(a, t1), corner(b, t1), braceR * 0.9, color, 'paint', 4);
+    }
+  }
+  return corner;
+}
+
+// Level-luffing portal crane on rails: portal legs and bogies, slewing
+// house with cab, A-frame, lattice jib, ropes, hook block and lights.
+function portalCrane(d, x, z, slew, luff, seed) {
+  const red = craneRed, grey = craneGrey, y0 = 0.6;
+  const rot = (u, w) => [x + u * Math.cos(slew) - w * Math.sin(slew), z + u * Math.sin(slew) + w * Math.cos(slew)];
+  const P = (u, y, w) => { const [px, pz] = rot(u, w); return V(px, y, pz); };
+  // Portal: four raking legs, top girders, bracing and travelling bogies.
+  const feet = [[-4.4, -5.25], [4.4, -5.25], [-4.4, 5.25], [4.4, 5.25]];
+  for (const [u, w] of feet) {
+    bar(d, [x + u, y0 + 0.9, z + w], [x + u * 0.55, 9.2, z + w * 0.5], 0.8, 0.8, red);
+    d.box(x + u, y0 + 0.45, z + w, 2.6, 0.7, 0.9, 0x2d3133, 'paint', 0.04);
+    for (const k of sides) d.rod([x + u + k * 0.85, y0 + 0.3, z + w - 0.5], [x + u + k * 0.85, y0 + 0.3, z + w + 0.5], 0.32, 0x1a1c1d, 'metal', 10);
+  }
+  for (const [a, b] of [[0, 1], [2, 3], [0, 2], [1, 3]]) {
+    const [ua, wa] = feet[a], [ub, wb] = feet[b];
+    bar(d, [x + ua * 0.55, 9.2, z + wa * 0.5], [x + ub * 0.55, 9.2, z + wb * 0.5], 0.9, 1.0, red);
+    bar(d, [x + ua * 0.8, 5.4, z + wa * 0.78], [x + ub * 0.8, 5.4, z + wb * 0.78], 0.25, 0.3, red);
+  }
+  lathe(d, x, 9.7, z, [[3.0, 0], [3.0, 0.5], [2.6, 0.6], [0, 0.6]], 0x2d3133, 'paint', 20);
+  // Access ladder with hoops up one portal leg.
+  const [lu, lw] = feet[0];
+  for (const k of sides) d.rod([x + lu + 0.6 + k * 0.2, y0, z + lw - 0.6], [x + lu * 0.55 + 0.6 + k * 0.2, 9.2, z + lw * 0.5 - 0.6], 0.025, grey, 'paint', 4);
+  // Slewing house with cab, ribbed cladding and a walkway.
+  const hy = 10.3, hc = P(-1.0, hy + 2.1, 0);
+  const houseG = new THREE.BoxGeometry(7.4, 4.2, 4.8);
+  houseG.deleteAttribute('uv');
+  d.add(houseG.rotateY(-slew).translate(hc.x, hc.y, hc.z), grey, 'paint');
+  for (let k = -6; k <= 6; k++) for (const s of sides) {
+    const p0 = P(-1.0 + k * 0.55, hy + 2.1, s * 2.43);
+    d.box(p0.x, p0.y, p0.z, 0.06, 4.0, 0.06, 0xa9a69b, 'paint', 0, -slew);
+  }
+  const roofC = P(-1.0, hy + 4.28, 0);
+  d.box(roofC.x, roofC.y, roofC.z, 7.8, 0.16, 5.2, 0x8f8c84, 'paint', 0.03, -slew);
+  const louvre = P(-3.8, hy + 2.6, 2.42);
+  d.box(louvre.x, louvre.y, louvre.z, 1.6, 1.2, 0.05, 0x343638, 'metal', 0, -slew);
+  const cab = P(3.25, hy + 1.6, 1.6);
+  d.box(cab.x, cab.y, cab.z, 2.0, 2.4, 1.9, grey, 'paint', 0.05, -slew);
+  const glass = P(4.27, hy + 1.9, 1.6);
+  d.box(glass.x, glass.y, glass.z, 0.05, 1.3, 1.6, glow(0xffcf8f, 1.6 + seed), 'light', 0, -slew);
+  const side = P(3.25, hy + 1.9, 2.56);
+  d.box(side.x, side.y, side.z, 1.6, 1.2, 0.05, glow(0xffcf8f, 1.2 + seed), 'light', 0, -slew);
+  for (let k = 0; k < 4; k++) {
+    const p0 = P(4.29, hy + 1.9, 1.6 - 0.75 + k * 0.5);
+    d.box(p0.x, p0.y, p0.z, 0.07, 1.35, 0.05, 0x202224, 'metal', 0, -slew);
+  }
+  railing(d, [P(-4.6, hy - 0.05, -2.7), P(-4.6, hy - 0.05, 2.7), P(2.6, hy - 0.05, 2.7)].map(v => [v.x, v.y, v.z]), 1.0, 0xe0b52a, 1.4, 'paint');
+  // Counterweight on the tail.
+  const cw = P(-5.4, hy + 0.8, 0);
+  d.box(cw.x, cw.y, cw.z, 1.8, 2.2, 3.6, 0x3a3d3f, 'paint', 0.05, -slew);
+  // A-frame with the luffing sheaves at the apex.
+  const apex = P(-2.2, 24.5, 0);
+  for (const s of sides) {
+    bar(d, P(-4.2, hy + 4.3, s * 2.2), apex.clone().add(V(0, 0, 0)).addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), s * 0.5), 0.55, 0.55, red);
+    bar(d, P(1.2, hy + 4.3, s * 2.2), apex.clone().addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), s * 0.5), 0.45, 0.45, red);
+  }
+  d.rod(apex.clone().addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), -0.8), apex.clone().addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), 0.8), 0.45, 0x2d3133, 'metal', 14);
+  // Main jib (lattice) and the jib head with its sheaves.
+  const foot = P(2.6, hy + 2.6, 0);
+  const jibDir = V(Math.cos(slew) * Math.cos(luff), Math.sin(luff), Math.sin(slew) * Math.cos(luff));
+  const head = foot.clone().addScaledVector(jibDir, 27);
+  lattice(d, foot, head, 1.5, 0.8, red, 0.075, 0.035);
+  const nose = head.clone().addScaledVector(V(Math.cos(slew), 0, Math.sin(slew)), 3.2).setY(head.y - 0.6);
+  bar(d, head, nose, 0.7, 0.9, red);
+  for (const s of sides) d.rod(nose.clone().addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), s * 0.25 - 0.1), nose.clone().addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), s * 0.25 + 0.1), 0.42, 0x2d3133, 'metal', 12);
+  // Luffing ropes from the apex to the jib, and the hoist falls.
+  const tie = foot.clone().addScaledVector(jibDir, 17);
+  for (const s of sides) d.rod(apex.clone().addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), s * 0.35), tie.clone().addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), s * 0.35), 0.03, 0x2a2a2a, 'metal', 4);
+  const hookY = nose.y - 6 - 9 * seed;
+  for (const s of sides) d.rod(nose.clone().add(V(0, -0.2, 0)).addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), s * 0.12), V(nose.x, hookY + 1.1, nose.z).addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), s * 0.12), 0.028, 0x2a2a2a, 'metal', 4);
+  lathe(d, nose.x, hookY, nose.z, [[0.1, -0.2], [0.35, 0], [0.42, 0.5], [0.3, 1.1], [0.1, 1.2]], 0xd2a21c, 'paint', 12);
+  d.add(new THREE.TorusGeometry(0.22, 0.07, 6, 12, Math.PI * 1.5).rotateY(slew).translate(nose.x, hookY - 0.42, nose.z), 0x2d3133, 'metal');
+  // Red obstruction lights and the jib floodlights.
+  for (const p of [apex.clone().setY(apex.y + 0.6), nose.clone().setY(nose.y + 0.7)]) d.add(new THREE.SphereGeometry(0.2, 8, 6).translate(p.x, p.y, p.z), glow(0xff2a18, 10), 'light');
+  for (const t of [0.35, 0.7]) {
+    const p = foot.clone().addScaledVector(jibDir, 27 * t).add(V(0, -0.8, 0));
+    d.box(p.x, p.y, p.z, 0.5, 0.18, 0.4, glow(0xfff1cf, 7), 'light', 0, -slew);
+  }
+  for (const [u, w] of [[-2.3, -2.8], [2.3, 2.8]]) d.box(x + u, 9.9, z + w, 0.45, 0.2, 0.35, glow(0xfff1cf, 6), 'light');
+  return [apex.clone().setY(apex.y + 0.6), nose.clone().setY(nose.y + 0.7)];
+}
+
+function farQuay(d, lights) {
+  // Cargo piers either side of the basin; their faces look back at the terminal.
+  for (const s of sides) {
+    const x0 = s * 28, x1 = s * 112, xc = (x0 + x1) / 2, w = Math.abs(x1 - x0);
+    d.box(xc, 0.25, -65, w, 0.7, 33, 0x6f7473, 'stone');
+    // Coping with a chamfer, the quay face and its tidal band.
+    d.box(xc, 0.55, -48.75, w, 0.3, 0.5, 0x9a9f9e, 'stone', 0.06);
+    d.add(sheet(40, 3, (u, v, out) => {
+      out[0] = lerp(x0, x1, s > 0 ? u : 1 - u); out[1] = [-3, -1.25, -0.6, 0.4][Math.round(v * 3)]; out[2] = -48.5;
+    }, ([, y], c, i) => c.setRGB(0.3, 0.31, 0.3).multiplyScalar((y > -0.65 ? 1 : 0.45) * (0.85 + 0.3 * hash(i, 5)))), 0xffffff, 'stone');
+    d.box(s * 28.25, -1.2, -65, 0.5, 3.6, 33, 0x4c5150, 'stone');
+    // Cell fenders with steel panels, and ladders between them.
+    for (let k = 0; k < 7; k++) {
+      const fx = s * (32 + k * 12);
+      lathe(d, 0, 0, 0, [[0.45, 0], [0.6, 0.05], [0.6, 0.8], [0.45, 0.85]], rubber, 'metal', 14).rotateX(halfPi).translate(fx, -0.4, -48.5);
+      d.box(fx, -0.4, -47.55, 1.6, 2.2, 0.16, 0x1e2124, 'paint', 0.02);
+      quayLadder(d, fx + s * 5, 0.7, -48.5, 1, 3.3);
+      teeBollard(d, fx + s * 2.5, 0.6, -49.2, 1.6, 0);
+    }
+    // Crane rails, containers and a high-mast floodlight.
+    for (const zr of [-50.75, -61.25]) d.box(xc, 0.62, zr, w, 0.05, 0.18, 0x55585a, 'metal');
+    // Parked jibs point inland or along the quay, away from the ferry.
+    const out = s > 0 ? 0 : Math.PI;
+    const slews = [-halfPi + s * 0.3, out + s * 0.15, -halfPi - s * 0.4, out - s * 0.2];
+    for (let k = 0; k < 4; k++) {
+      for (const p of portalCrane(d, s * (34 + k * 13.5), -56, slews[k], 0.98 + 0.22 * hash(k, s + 7), hash(k, s + 3))) lights.push({ p, color: 0xff2a18, k: 1.4 });
+    }
+    // City waterfront wall closing the basin between the cargo piers.
+    if (s > 0) {
+      d.box(0, 0.25, -85, 56, 0.7, 7, 0x6f7473, 'stone');
+      d.box(0, 0.55, -81.55, 56, 0.3, 0.5, 0x9a9f9e, 'stone', 0.06);
+      d.box(0, -1.2, -81.4, 56, 3.6, 0.3, 0x3e4342, 'stone');
+    }
+    const palette = [0x2c5f8a, 0xa8321e, 0xd8d6cf, 0x2f6b3a, 0x8a5a22, 0x414a52, 0xb2862a];
+    for (let k = 0; k < 14; k++) {
+      const cx = s * (36 + (k % 7) * 8.4), cz = -68 - Math.floor(k / 7) * 3.1;
+      for (let h = 0; h < 1 + (k * 7 + 3) % 3; h++) {
+        const color = palette[(k * 5 + h * 3 + (s > 0 ? 2 : 0)) % palette.length];
+        d.box(cx, 0.6 + 1.3 + h * 2.6, cz, 6.06, 2.59, 2.44, color, 'paint', 0.03);
+        for (const e of sides) d.box(cx + e * 3.04, 0.6 + 1.3 + h * 2.6, cz, 0.04, 2.4, 2.2, 0x2a2b2c, 'metal');
+      }
+    }
+    const mx = s * 96, mz = -60;
+    lattice(d, V(mx, 0.6, mz), V(mx, 30, mz), 1.8, 0.9, 0x8d9497, 0.09, 0.04, V(1, 0, 0));
+    d.box(mx, 30.2, mz, 2.6, 0.3, 2.6, 0x5b6164, 'metal');
+    for (let k = 0; k < 6; k++) {
+      const a = k * tau / 6;
+      d.box(mx + 1.1 * Math.cos(a), 29.8, mz + 1.1 * Math.sin(a), 0.55, 0.35, 0.3, glow(0xffd9a0, 8), 'light', 0, -a);
+    }
+    lights.push({ p: V(mx, 29.8, mz + 1.1), color: 0xffd9a0, k: 6 });
+  }
+  // Side quays along the basin under the flanking buildings.
+  for (const s of sides) {
+    d.box(s * 45.2, -1.2, -37.5, 0.5, 3.6, 22, 0x4c5150, 'stone');
+    d.box(s * 45.0, 0.3, -37.5, 0.4, 0.3, 22, 0x9a9f9e, 'stone', 0.05);
+    for (const z of [-30, -38, -46]) cylinderFender(d, s * 44.95, -0.6, z, 1.5, 0.6, 0);
+  }
+}
+
+// ---------------------------------------------------------------- skyline
+
+// Night towers: podiums, setback shafts and crowns, varied in footprint
+// and height. `tiers` stack upward; each is [width, depth, height].
+export const skyline = (() => {
+  const out = [];
+  const tower = (x, z, w, dpt, h, seed, kind) => {
+    const tiers = [];
+    let bw = w, bd = dpt, rest = h, y = 0;
+    const steps = h > 34 ? 3 : h > 20 ? 2 : 1;
+    for (let k = 0; k < steps; k++) {
+      const th = k + 1 === steps ? rest : rest * (0.45 + 0.2 * hash(seed, k));
+      tiers.push([x, y + th / 2, z, bw, th, bd]);
+      y += th; rest -= th;
+      bw *= 0.72 + 0.14 * hash(seed, k + 11); bd *= 0.7 + 0.16 * hash(seed, k + 21);
+    }
+    out.push({ tiers, top: y, x, z, w: tiers.at(-1)[3], d: tiers.at(-1)[5], seed, kind });
+  };
+  // Seaward city across the harbour, two rows for depth.
+  for (let k = 0; k < 24; k++) {
+    const x = -112 + k * 9.6 + 2.4 * hash(k, 1), w = 7 + 6 * hash(k, 2);
+    tower(x, -92 - 6 * hash(k, 3), w, 14 + 8 * hash(k, 4), 12 + 26 * hash(k, 5) ** 1.6, k, k % 3 ? 0 : 1);
+  }
+  for (let k = 0; k < 11; k++) {
+    const x = -95 + k * 19 + 6 * hash(k, 31);
+    tower(x, -122 - 10 * hash(k, 32), 12 + 8 * hash(k, 33), 14 + 6 * hash(k, 34), 34 + 34 * hash(k, 35), 100 + k, k % 2);
+  }
+  // City behind the tram street.
+  for (let i = -10; i <= 10; i++) {
+    const h = 11 + ((30 + i) * 17 % 23), x = i * 10, z = 36 + ((21 + i) * 7 % 11);
+    tower(x, z, 8 + 3 * hash(i, 41), 14 + 2 * hash(i, 42), h + 6 * hash(i, 43), 200 + i, i % 3 ? 0 : 1);
+  }
+  return out;
+})();
+
+function roofs(d, lights) {
+  const plant = 0x5a5f61, dark = 0x1e2224;
+  for (const b of skyline) {
+    const [x, , z, w, , dp] = b.tiers.at(-1), y = b.top, s = b.seed;
+    // Parapet upstand with a metal coping.
+    for (const [px, pz, pw, pd] of [[x, z - dp / 2 + 0.12, w, 0.25], [x, z + dp / 2 - 0.12, w, 0.25], [x - w / 2 + 0.12, z, 0.25, dp], [x + w / 2 - 0.12, z, 0.25, dp]]) {
+      d.box(px, y + 0.45, pz, pw, 0.9, pd, dark, 'stone');
+      d.box(px, y + 0.92, pz, pw + 0.06, 0.05, pd + 0.06, 0x8a9296, 'metal');
+    }
+    // Setback ledges carry a coping too.
+    for (const [tx, ty, tz, tw, th, td] of b.tiers.slice(0, -1)) d.box(tx, ty + th / 2 + 0.05, tz, tw + 0.2, 0.1, td + 0.2, 0x6d7478, 'metal');
+    // Lift overrun, chillers with fan discs, a water tank on legs.
+    d.box(x + (hash(s, 1) - 0.5) * w * 0.4, y + 1.6, z + (hash(s, 2) - 0.5) * dp * 0.3, 2.6, 3.2, 3.4, 0x2c3134, 'stone');
+    const cx = x - w * 0.2, cz = z + dp * 0.18;
+    d.box(cx, y + 0.8, cz, 2.2, 1.4, 4.2, plant, 'metal');
+    for (let k = 0; k < 3; k++) d.add(new THREE.CircleGeometry(0.55, 10).rotateX(-halfPi).translate(cx, y + 1.52, cz - 1.35 + k * 1.35), 0x15181a, 'metal');
+    if (hash(s, 3) > 0.45) {
+      const tx = x + w * 0.22, tz = z - dp * 0.22;
+      for (const [u, v] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) d.rod([tx + u, y, tz + v], [tx + u, y + 2.2, tz + v], 0.06, plant, 'metal', 4);
+      lathe(d, tx, y + 2.2, tz, [[1.1, 0], [1.1, 2.4], [0.9, 2.7], [0, 2.8]], 0x3c4245, 'metal', 12);
+    }
+    // Masts with red aviation lights on the taller towers, white strobes on the tallest.
+    if (y > 26) {
+      const mx = x + w * 0.3, mz = z + dp * 0.3, mh = 4 + 6 * hash(s, 4);
+      d.rod([mx, y, mz], [mx, y + mh, mz], 0.08, 0x3a3f42, 'metal', 5, 0.04);
+      d.add(new THREE.SphereGeometry(0.22, 6, 4).translate(mx, y + mh + 0.1, mz), glow(0xff2414, 9), 'light');
+      lights.push({ p: V(mx, y + mh + 0.1, mz), color: 0xff2414, k: 1.2 });
+      for (const [u, v] of [[-w / 2, -dp / 2], [w / 2, -dp / 2]]) {
+        d.add(new THREE.SphereGeometry(0.16, 6, 4).translate(x + u, y + 1.05, z + v), glow(0xff2414, 6), 'light');
+      }
+    }
+    // A lit crown band on some towers.
+    if (b.kind && y > 30) {
+      d.box(x, y - 0.6, z - dp / 2 - 0.05, w * 0.9, 0.18, 0.05, glow(0xdfefff, 2.2), 'light');
+    }
+  }
+}
+
+// ---------------------------------------------------------------- glass
+
+// The windbreak: clear laminated glass with fresnel reflection, a faint
+// green edge tint, and rain running down it in wandering rivulets.
+export function windbreakGlass(level) {
+  const m = new THREE.MeshPhysicalMaterial({
+    name: 'windbreakGlass', color: 0x1f2c30, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.1,
+    envMapIntensity: 1.5, depthWrite: false, side: THREE.DoubleSide,
+  });
+  m.userData.noUnify = true;
+  level.mats.surfaceOf.set(m, 'glass');
+  m.customProgramCacheKey = () => 'tideway-windbreak';
+  m.onBeforeCompile = shader => {
+    shader.uniforms.uTime = Materials.unify.uTime;
+    shader.uniforms.uRain = Materials.unify.uRain;
+    shader.vertexShader = 'varying vec3 vGlassWorld;\n' + shader.vertexShader.replace('#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\n vGlassWorld = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    shader.fragmentShader = /* glsl */`
+      varying vec3 vGlassWorld;
+      uniform float uTime; uniform float uRain;
+      float gHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+      // Rivulets: each 7 cm column may carry a thin wandering stream with
+      // beads sliding down it. Fades out before it would alias.
+      float rivulets(vec2 p, float footprint) {
+        float fade = 1. - smoothstep(.004, .012, footprint);
+        if (fade <= 0.) return 0.;
+        float col = floor(p.x / .07);
+        float h = gHash(vec2(col, 3.1));
+        if (h < .55) return 0.;
+        float x = p.x - (col + .5) * .07 - .018 * sin(p.y * (3. + 4. * h) + h * 20.) - .008 * sin(p.y * 17. + h * 7.);
+        float line = 1. - smoothstep(.0008, .0024, abs(x));
+        float bead = fract(p.y * (1.2 + h) + uTime * (.35 + .5 * h) + h * 9.);
+        line *= .45 + .9 * smoothstep(.82, .97, bead);
+        return line * fade * smoothstep(.62, .75, h + .1 * sin(p.y * .7 + h * 30.));
+      }
+      ` + shader.fragmentShader
+      .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
+        vec3 gEye = normalize(cameraPosition - vGlassWorld);
+        float gFacing = abs(gEye.z);
+        // Fresnel: glass seen edge-on turns mirror-like and greener.
+        float gFres = .04 + .96 * pow(1. - gFacing, 5.);
+        float gFoot = length(fwidth(vGlassWorld.xy));
+        float gWater = rivulets(vGlassWorld.xy, gFoot) * clamp(uRain * 1.5 + .25, 0., 1.);
+        // Sparse droplets cling everywhere.
+        vec2 gCell = floor(vGlassWorld.xy / .025);
+        vec2 gIn = fract(vGlassWorld.xy / .025) - .5;
+        float gDrop = step(.86, gHash(gCell)) * (1. - smoothstep(.12, .28, length(gIn))) * (1. - smoothstep(.003, .009, gFoot));
+        diffuseColor.a = clamp(diffuseColor.a + .55 * gFres + .35 * gWater + .25 * gDrop, 0., .9);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12, .2, .19), .6 * gFres);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += vec3(.05, .06, .065) * (gWater + .6 * gDrop);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, .02, gWater);`);
+  };
+  return m;
+}
+
+// ---------------------------------------------------------------- sea
+
+// Night harbour water is nearly black: what you see is what it reflects.
+// Rather than render a mirror camera, the shader traces the reflected ray
+// against the ferry's berth side and the fronts of the far towers, and adds
+// every fixed lamp as a glint. Wave slopes too fine for a pixel widen the
+// glint lobe, so distant lamps smear into the long streaks of a real harbour.
+const SEA_GLSL = /* glsl */`
+  varying vec3 vSea;
+  uniform sampler2D uSeaData; uniform int uSeaLights; uniform int uSeaTowers;
+  uniform float uTime; uniform float uRain;
+  float sHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  vec4 seaTexel(int x, int y) { return texelFetch(uSeaData, ivec2(x, y), 0); }
+
+  // The ferry's berth side, stepped like its deck houses.
+  float shipTop(float a, float y) {
+    if (a < -37. + .1 * max(y + 1., 0.) || a > 35. + .42 * max(y + 1., 0.)) return -9.;
+    float sheer = 3.6 + 1.75 * pow(smoothstep(4., 38.6, a), 1.6) + .4 * smoothstep(-24., -37., a);
+    if (a < -31. || a > 23.5) return sheer;
+    if (a < -29. || a > 22.) return 6.3;
+    if (a < -26. || a > 20.5) return 9.;
+    if (a < -9. || a > 19.5) return 11.7;
+    return 14.4;
+  }
+  vec3 shipSide(vec3 h, float blur) {
+    float a = h.x, y = h.y;
+    float sheer = 3.6 + 1.75 * pow(smoothstep(4., 38.6, a), 1.6) + .4 * smoothstep(-24., -37., a);
+    vec3 c = y < -.25 ? vec3(.035, .006, .004) : y < sheer - .2 ? vec3(.005, .0055, .006) : vec3(.045, .047, .046);
+    for (int i = 0; i < 4; i++) {
+      vec4 r = seaTexel(i, 2), q = seaTexel(i, 3);
+      float j = floor((a - r.z) / r.w + .5);
+      if (j < 0. || j >= q.x) continue;
+      vec2 off = abs(vec2(a - r.z - j * r.w, y - r.x));
+      vec2 m = 1. - smoothstep(vec2(q.z, r.y) - blur, vec2(q.z, r.y) + blur, off);
+      c += seaTexel(int(q.y + j), 4).rgb * m.x * m.y;
+    }
+    return c;
+  }
+  // The lit office windows, as the facade shader draws them.
+  vec3 officeGlow(vec3 f, float blur) {
+    vec2 bay = vec2(f.x + f.z, f.y) / vec2(1.08, 2.64);
+    vec2 pane = fract(bay), tower = floor(f.xz * .01) * 17.;
+    float tenancy = sHash(vec2(floor(bay.x / 5.), floor(bay.y)) + tower);
+    float occupied = sHash(floor(bay) + tower);
+    float on = min(step(.72, tenancy) * step(.3, occupied) + step(.965, occupied), 1.);
+    vec2 open = 1. - smoothstep(vec2(.36, .3) - blur, vec2(.36, .3) + blur, abs(pane - .5));
+    vec3 tint = fract(tenancy * 37.) < .7 ? vec3(1., .7, .4) : vec3(.72, .84, 1.);
+    return step(3., f.y) * on * open.x * open.y * (.3 + .7 * fract(occupied * 53.)) * (.18 + .5 * pane.y) * tint + vec3(.004);
+  }
+  // Wind chop: wave trains from the south-west, each dropped (and its slope
+  // variance handed to the glint lobe) once it is shorter than a few pixels.
+  vec2 seaChop(vec2 p, float foot, out float lost) {
+    vec2 s = vec2(0.);
+    lost = 0.;
+    for (int k = 0; k < 7; k++) {
+      float fk = float(k), len = 2.8 * pow(.64, fk), kw = 6.2832 / len;
+      float ang = .6 + 1.1 * sin(fk * 2.3);
+      vec2 dir = vec2(cos(ang), sin(ang));
+      float keep = 1. - smoothstep(.12, .3, foot / len);
+      float ph = kw * dot(dir, p) - sqrt(9.81 * kw) * uTime + fk * 1.7;
+      s += dir * cos(ph) * .07 * keep;
+      lost += .07 * .07 * .5 * (1. - keep);
+    }
+    return s;
+  }
+  // Raindrop rings in two layers of jittered cells.
+  vec2 seaRain(vec2 p, float foot) {
+    vec2 acc = vec2(0.);
+    for (int k = 0; k < 2; k++) {
+      float cell = k == 0 ? .42 : .29;
+      float fade = 1. - smoothstep(.04, .1, foot / cell);
+      if (fade <= 0.) break;
+      vec2 q = p / cell + float(k) * 7.31, c = floor(q), f = fract(q) - .5;
+      float h = sHash(c);
+      vec2 dv = f - (vec2(sHash(c + 1.7), sHash(c + 4.3)) - .5) * .4;
+      float life = fract(uTime * (.9 + .4 * h) + h * 7.), d = length(dv);
+      float w = (d - life * .45) * 28.;
+      acc += dv / max(d, 1e-3) * sin(w) * exp(-w * w * .08) * (1. - life) * (1. - life) * fade;
+    }
+    return acc * .35;
+  }
+`;
+
+export function seaMaterial(level, base) {
+  const W = 128, data = new Float32Array(W * 6 * 4);
+  const texel = (x, y, v) => data.set(v, (y * W + x) * 4);
+  const lights = (level.harbourLights ?? []).slice(0, W);
+  lights.forEach(({ p, color, k }, i) => {
+    const c = linear(color);
+    texel(i, 0, [p.x, p.y, p.z, k]);
+    texel(i, 1, [c.r, c.g, c.b, 0]);
+  });
+  let offset = 0;
+  shipRows().forEach((r, i) => {
+    texel(i, 2, [r.y, r.hh, r.a0, r.pitch]);
+    texel(i, 3, [r.lit.length, offset, r.hw, 0]);
+    r.lit.forEach((c, j) => c && texel(offset + j, 4, [c.r, c.g, c.b, 1]));
+    offset += r.lit.length;
+  });
+  const fronts = skyline.filter(b => b.z < -80);
+  fronts.forEach((b, i) => {
+    const [x, , z, w, , dpt] = b.tiers[0];
+    texel(i, 5, [x, w / 2, b.top, z + dpt / 2]);
+  });
+  const table = new THREE.DataTexture(data, W, 6, THREE.RGBAFormat, THREE.FloatType);
+  table.needsUpdate = true;
+
+  const m = new THREE.MeshStandardMaterial({ name: 'harbour', color: 0x05080c, metalness: 0, roughness: 0.15, ...base });
+  m.userData.noUnify = true;
+  m.customProgramCacheKey = () => 'tideway-sea';
+  m.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, {
+      uTime: Materials.unify.uTime, uRain: Materials.unify.uRain, uSeaData: { value: table },
+      uSeaLights: { value: lights.length }, uSeaTowers: { value: fronts.length },
+    });
+    shader.vertexShader = 'varying vec3 vSea;\n' + shader.vertexShader.replace('#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\n vSea = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    shader.fragmentShader = SEA_GLSL + shader.fragmentShader
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        vec3 sP = vSea, sV = normalize(cameraPosition - vSea);
+        float sFoot = length(fwidth(vSea.xz)), sLost;
+        vec2 sSlope = seaChop(sP.xz, sFoot, sLost) + seaRain(sP.xz, sFoot) * uRain;
+        vec3 sN = normalize(inverseTransformDirection(normal, viewMatrix) + vec3(-sSlope.x, 0., -sSlope.y));
+        normal = normalize((viewMatrix * vec4(sN, 0.)).xyz);
+        float sA2 = .0016 + sLost;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(.15 + 1.5 * sLost, .15, .32);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        // Fixed lamps as glints. The ferry hides those beyond it from the
+        // water on the quay side.
+        for (int i = 0; i < ${W}; i++) {
+          if (i >= uSeaLights) break;
+          vec4 l = seaTexel(i, 0);
+          if (sP.z > -32.5 && l.z < -32.6) {
+            vec3 q = mix(sP, l.xyz, (-32.55 - sP.z) / (l.z - sP.z));
+            if (q.y < shipTop(q.x, q.y)) continue;
+          }
+          vec3 L = l.xyz - sP;
+          float dist2 = dot(L, L);
+          L *= inversesqrt(dist2);
+          vec3 H = normalize(L + sV);
+          float c2 = max(dot(sN, H), 1e-3);
+          c2 *= c2;
+          float D = exp((c2 - 1.) / (c2 * sA2)) / (3.1416 * sA2 * c2 * c2);
+          float F = .02 + .98 * pow(1. - max(dot(sV, H), 0.), 5.);
+          totalEmissiveRadiance += seaTexel(i, 1).rgb * l.w * 60. * D * F / (4. * max(dot(sN, sV), .05) * dist2);
+        }`)
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+        // What the reflected ray meets: the ferry first, then the towers.
+        vec3 sR = reflect(-sV, sN);
+        sR.y = max(sR.y, .01);
+        if (sR.z < -.01) {
+          float t = (-32.55 - sP.z) / sR.z;
+          vec3 h = sP + sR * t;
+          float top = shipTop(h.x, h.y), soft = .02 + .03 * t;
+          if (sP.z > -32.55 && h.y < top + soft) {
+            radiance = mix(radiance, shipSide(h, soft), 1. - smoothstep(top - soft, top + soft, h.y));
+          } else {
+            float best = 1e5;
+            vec3 hit;
+            for (int i = 0; i < 64; i++) {
+              if (i >= uSeaTowers) break;
+              vec4 b = seaTexel(i, 5);
+              float s = (b.w - sP.z) / sR.z;
+              vec3 g = sP + sR * s;
+              if (s > 0. && s < best && abs(g.x - b.x) < b.y && g.y < b.z) { best = s; hit = g; }
+            }
+            if (best < 1e5) radiance = officeGlow(hit, min(.5, .004 * best));
+          }
+        }`);
+  };
+  return m;
+}
+
+export function harbourDetail(level, d, put) {
+  const lights = [];
+  ferry(d, put);
+  berth(d, put);
+  quayInside(d, put);
+  farQuay(d, lights);
+  roofs(d, lights);
+  // Quay lamps, the ferry's deck floodlights and masthead lights.
+  for (const x of [-34, -22, -10, 10, 22, 34]) lights.push({ p: V(x, 4.75, -26.75), color: warmLamp, k: 3 });
+  for (const a of [-23, -15.6, -7.2, 1.2, 8.3]) lights.push({ p: V(a, 8.8, ZC + 6.75), color: 0xfff0d0, k: 1.6 });
+  lights.push({ p: V(13.4, 21.95, ZC), color: 0xfff4dc, k: 2 }, { p: V(13.4, 20.85, ZC + 1.6), color: 0xfff4dc, k: 1.5 });
+  // The sea shader reflects these fixed lights as stretched glints.
+  level.harbourLights = lights;
+}

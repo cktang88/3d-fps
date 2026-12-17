@@ -66,6 +66,19 @@ export function hallFloor(level, key) {
     float jit = uHash(cell + 3.1);
     diffuseColor.rgb *= (.965 + .07 * jit) * mix(.7, 1., joint);
     roughnessFactor = mix(.6, .26 + .1 * jit, joint);
+    // Movement joints: a dark sealant bead between stainless edge angles,
+    // along the hall axis and across it in line with the platform posts.
+    vec2 mjd = vec2(min(abs(abs(vUWP.x) - 5.55), abs(abs(vUWP.x) - 15.6)), abs(vUWP.z));
+    vec2 mjw = fwidth(vUWP.xz);
+    vec2 bead = 1. - smoothstep(vec2(.005), .005 + mjw, mjd);
+    vec2 angle = (1. - smoothstep(vec2(.011), .011 + mjw, mjd)) - bead;
+    float seal = max(bead.x, bead.y), lip = max(angle.x, angle.y);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.045, .047, .05), seal);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .57, .58), lip);
+    roughnessFactor = mix(roughnessFactor, .75, seal);
+    roughnessFactor = mix(roughnessFactor, .22, lip);
+    metalnessFactor = mix(metalnessFactor, .9, lip);
+    joint *= 1. - seal;
     if (uUnifyMode < .5 && abs(vUWP.x) < 20. && abs(vUWP.z) < 10. && vUWN.y > .8) {
       vec2 p = vUWP.xz;
       float lift = max(cameraPosition.y - vUWP.y, .2);
@@ -76,9 +89,9 @@ export function hallFloor(level, key) {
       vec2 hit = p + ray * 4.55;
       float rail = band(abs(abs(hit.x) - 11.7), .205, blur) * band(hit.y, 0., 9.75);
       glow += rail * (hit.x < 0. ? vec3(1.,.86,.72) : vec3(.86,.92,1.));
-      // Light bands along both long edges of the hall.
-      vec2 edge = p + ray * 4.85;
-      glow += .55 * band(abs(edge.y), 10., .54 + blur) * band(edge.x, 0., 20.4) * vec3(.95,.93,.9);
+      // Wall-washers under the fascias along both long edges of the hall.
+      vec2 edge = p + ray * 4.76;
+      glow += .4 * band(abs(edge.y), 9.62, .06 + blur) * band(edge.x, 0., 19.8) * (edge.y < 0. ? vec3(.86,.92,1.) : vec3(1.,.86,.72));
       float facing = inversesqrt(1. + dot(ray, ray));
       float fres = .05 + .95 * pow(1. - facing, 5.);
       totalEmissiveRadiance += glow * joint * (.035 + .7 * fres);

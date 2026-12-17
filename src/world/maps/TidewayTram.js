@@ -1,13 +1,13 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WIPER } from './TidewayDetail.js';
 
 // Two stopped single-section low-floor streetcars. Proportions follow the
 // Pragoimex VarioLF: 15.1 m long, 2.5 m wide, 3.06 m to the body roof,
 // a 0.30 m floor above the rail, three 1.3 m double doors a side
-// and a driving cab at each end. Skirts hide the bogies 70 mm above the
-// rail. Passengers can board through the open doors. The seats and cab
-// bulkheads give cover, and the windows are open to sight and fire but too
-// shallow to climb through.
+// and a driving cab at each end. Passengers can board through the open
+// doors. The seats and cab bulkheads give cover, and the windows are open
+// to sight and fire but too shallow to climb through.
 export const TRAM = {
   z: 21.5, half: 7.55, width: 2.5, floor: 0.3, sill: 1.15, transom: 2.05, head: 2.5,
   doorTop: 2.41, ceiling: 2.62, roof: 3.06, cab: 6.05, doors: [-5.3, 0, 5.3], door: 1.3,
@@ -15,12 +15,361 @@ export const TRAM = {
 // Carriage bays between the doors, as car-local [start, end] along the body.
 const BAYS = [[-4.65, -0.65], [0.65, 4.65]];
 const sides = [-1, 1], halfPi = Math.PI / 2;
-const RAKE = 0.12, RAKE_TAN = Math.tan(RAKE);
 
-const maroon = 0x8e1527, ivory = 0xe6e2d6, roofGrey = 0xb4b9bb, skirt = 0x2a2d31;
+// ---- Body form ----
+// The visible body is sculpted from its cross-section: vertical below the
+// waist, leaning in 3.5 degrees above it, a 0.2 m cantrail radius and a 4 m
+// roof crown. The skirt stops 75 mm above the rail with a 60 mm turn-under.
+// Each cab front is lofted from plan curves: a shallow bow with 0.3 m corner
+// radii, a windscreen raked 9 degrees that wraps round the corners, and a
+// brow that domes down from the crown.
+const HW = TRAM.width / 2, LEAN = Math.tan(3.5 * Math.PI / 180), WAIST = 1.1;
+const FOOT = 0.075, TURN = 0.06, WALL = 0.06;
+const RAKE_TAN = 0.16, RAKE = Math.atan(RAKE_TAN);
+const PILLAR = 7.12, BOW = 18, NOSE_TOP = 1.15, GLASS_TOP = 2.89;
+// Bogies sit under the outer seat bays: 0.55 m resilient wheels on a
+// 1.04 m wheelbase, behind fairings with arched cut-outs.
+const BOGIES = [-3.7, 3.7], AXLE = 0.52, WHEEL = 0.28, ARCH = 0.31, FAIR = 0.92, FAIR_TOP = 0.8;
+// Centre-line profile of the nose below the windscreen: the skirt, a bumper
+// swelling 5 cm at 0.48 m and the lamp band.
+const NOSE = [[0.075, 7.405], [0.1, 7.46], [0.135, 7.485], [0.2, 7.495], [0.26, 7.5], [0.31, 7.515],
+  [0.36, 7.535], [0.42, 7.548], [0.48, 7.552], [0.54, 7.545], [0.58, 7.53], [0.62, 7.512],
+  [0.66, 7.505], [0.8, 7.503], [1.0, 7.499], [NOSE_TOP, 7.495]];
+
+const maroon = 0x8e1527, ivory = 0xe6e2d6, roofGrey = 0xa7adb0, skirt = 0x2a2d31;
 const black = 0x0b0e11, rubber = 0x15181b, steel = 0x7d8a90, chrome = 0xb7c4c9;
 const pinstripe = 0xff4d86, seatBlue = 0x2c3f66, shell = 0x9aa0a4, panel = 0xd8dbd7;
 const ceilingWhite = 0xe2e3de, floorGrey = 0x34393e, yellow = 0xf0bd2c;
+const frame = 0x1b1f23, lining = 0xc6c9c3, dirt = 0x3b2c24, alu = 0xa9b2b6, darkGrey = 0x2e3338;
+
+const sideAt = y => y <= WAIST ? HW : HW - (y - WAIST) * LEAN;
+const pillarAt = y => PILLAR - Math.max(0, y - TRAM.sill) * RAKE_TAN;
+
+// Cantrail arc tangent to the leaning side and to the crown, solved once.
+const ROOF = (() => {
+  const rc = 0.2, Rr = 4, phi = Math.atan(LEAN);
+  const n = [Math.cos(phi), Math.sin(phi)], dir = [-Math.sin(phi), Math.cos(phi)];
+  const cc = [0, TRAM.roof - Rr];
+  const A = [HW - n[0] * rc - cc[0], WAIST - n[1] * rc - cc[1]];
+  const ad = A[0] * dir[0] + A[1] * dir[1];
+  const s = -ad + Math.sqrt(ad * ad - (A[0] ** 2 + A[1] ** 2) + (Rr - rc) ** 2);
+  const ca = [HW + dir[0] * s - n[0] * rc, WAIST + dir[1] * s - n[1] * rc];
+  const beta = Math.atan2(ca[1] - cc[1], ca[0] - cc[0]);
+  // Half contour (v, y) from the cantrail tangent over to the crown.
+  const pts = [];
+  for (let i = 0; i <= 6; i++) { const a = phi + (beta - phi) * i / 6; pts.push([ca[0] + rc * Math.cos(a), ca[1] + rc * Math.sin(a)]); }
+  for (let i = 1; i <= 8; i++) { const a = beta + (halfPi - beta) * i / 8; pts.push([cc[0] + Rr * Math.cos(a), cc[1] + Rr * Math.sin(a)]); }
+  pts[pts.length - 1] = [0, TRAM.roof];
+  return { pts, top: pts[0][1], crown: pts[6][1], rc, Rr, ca, cc };
+})();
+
+// Half-width of the body at height y, from the skirt foot to the crown.
+function halfWidth(y) {
+  if (y < FOOT + TURN) return HW - TURN + Math.sqrt(Math.max(0, TURN ** 2 - (FOOT + TURN - y) ** 2));
+  if (y <= ROOF.top) return sideAt(y);
+  if (y <= ROOF.crown) return ROOF.ca[0] + Math.sqrt(Math.max(0, ROOF.rc ** 2 - (y - ROOF.ca[1]) ** 2));
+  return Math.sqrt(Math.max(0, ROOF.Rr ** 2 - (y - ROOF.cc[1]) ** 2));
+}
+
+// Monotone cubic through [y, u] pairs.
+function spline(pts, y) {
+  let i = 0;
+  while (i < pts.length - 2 && y > pts[i + 1][0]) i++;
+  const slope = j => { const p = pts[Math.max(0, j - 1)], q = pts[Math.min(pts.length - 1, j + 1)]; return (q[1] - p[1]) / (q[0] - p[0]); };
+  const [y0, a] = pts[i], [y1, b] = pts[i + 1], h = y1 - y0, s = Math.min(1, Math.max(0, (y - y0) / h));
+  const m0 = slope(i) * h, m1 = slope(i + 1) * h;
+  return (2 * s ** 3 - 3 * s * s + 1) * a + (s ** 3 - 2 * s * s + s) * m0 + (-2 * s ** 3 + 3 * s * s) * b + (s ** 3 - s * s) * m1;
+}
+
+// Front of the car on its centre line: nose, raked windscreen, then a
+// quadratic brow that meets the crown at the pillar line.
+function frontAt(y) {
+  if (y <= NOSE_TOP) return spline(NOSE, y);
+  const u0 = NOSE[NOSE.length - 1][1];
+  if (y <= GLASS_TOP) return u0 - (y - NOSE_TOP) * RAKE_TAN;
+  const a = u0 - (GLASS_TOP - NOSE_TOP) * RAKE_TAN, b = a - (TRAM.roof - GLASS_TOP) * RAKE_TAN, e = pillarAt(TRAM.roof);
+  const s = 1 - Math.sqrt(Math.max(0, (TRAM.roof - y) / (TRAM.roof - GLASS_TOP)));
+  return (1 - s) ** 2 * a + 2 * s * (1 - s) * b + s * s * e;
+}
+
+// Plan curve of the cab end at height y, as [u, v] from the side to the
+// centre line: the straight side, a corner fillet, then the shallow bow.
+const FILLET = 8, BOW_STEPS = 6;
+function planCurve(y) {
+  const w = halfWidth(y), uS = pillarAt(y), uf = frontAt(y);
+  const r0 = 0.3 - 0.03 * smooth(1.0, 1.3, y);
+  const rc = Math.max(1e-4, Math.min(r0, 0.92 * w, 0.9 * (uf - uS - w * w / (2 * BOW))));
+  const bc = uf - BOW, fv = w - rc;
+  const fu = bc + Math.sqrt(Math.max(0, (BOW - rc) ** 2 - fv * fv));
+  const tb = Math.atan2(fv, fu - bc);
+  const half = [[uS, w]];
+  for (let i = 0; i <= FILLET; i++) { const a = halfPi - (halfPi - tb) * i / FILLET; half.push([fu + rc * Math.cos(a), fv + rc * Math.sin(a)]); }
+  for (let i = 1; i <= BOW_STEPS; i++) { const a = tb * (1 - i / BOW_STEPS); half.push([bc + BOW * Math.cos(a), BOW * Math.sin(a)]); }
+  return half;
+}
+const planRow = y => { const h = planCurve(y); return [...h.map(([u, v]) => [u, -v]), ...h.slice(0, -1).reverse()]; };
+
+// Position along the car of the cab surface at height y and offset v.
+function noseU(y, v) {
+  const h = planCurve(y), a = Math.abs(v);
+  for (let i = h.length - 1; i > 0; i--) {
+    const [u0, v0] = h[i], [u1, v1] = h[i - 1];
+    if (a <= v1 + 1e-9) return u0 + (u1 - u0) * (a - v0) / Math.max(1e-9, v1 - v0);
+  }
+  return h[0][0];
+}
+// Outward normal of the cab surface u = f(y, v), for the +u end.
+function noseNormal(y, v) {
+  const e = 0.003;
+  return new THREE.Vector3(1, -(noseU(y + e, v) - noseU(y - e, v)) / (2 * e),
+    -(noseU(y, v + e) - noseU(y, v - e)) / (2 * e)).normalize();
+}
+
+// ---- Geometry kit ----
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const tints = new Map();
+const col = hex => { if (!tints.has(hex)) tints.set(hex, new THREE.Color(hex)); return tints.get(hex); };
+const glow = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
+function smooth(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+// Road dirt darkens paint towards the rail.
+const grime = (hex, y) => col(hex).clone().lerp(col(dirt), 0.55 * (1 - smooth(0.08, 0.62, y)));
+const livery = (u, y, cy) => cy < 0.26 ? grime(skirt, y) : cy < WAIST ? grime(maroon, y)
+  : cy < WAIST + 0.025 ? col(pinstripe) : cy < TRAM.head + 0.03 ? col(black) : col(ivory);
+
+function surface(pos, idx, colors) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  if (colors) g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.setIndex(idx ?? Array.from({ length: pos.length / 3 }, (_, i) => i));
+  g.computeVertexNormals();
+  return g;
+}
+
+// Reverse the winding when most of the area faces away from `want`, a
+// direction or a function of a triangle's centre and first vertex.
+function face(g, want) {
+  const p = g.attributes.position, ix = g.index.array;
+  const a = V(), b = V(), c = V(), m = V();
+  let score = 0;
+  for (let i = 0; i < ix.length; i += 3) {
+    a.fromBufferAttribute(p, ix[i]); b.fromBufferAttribute(p, ix[i + 1]); c.fromBufferAttribute(p, ix[i + 2]);
+    m.copy(a).add(b).add(c).divideScalar(3);
+    b.sub(a); c.sub(a); b.cross(c);
+    score += b.dot(typeof want === 'function' ? want(m, ix[i]) : want);
+  }
+  if (score < 0) {
+    for (let i = 0; i < ix.length; i += 3) { const s = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = s; }
+    g.index.needsUpdate = true;
+    g.computeVertexNormals();
+  }
+  return g;
+}
+
+function inflate(g, dist) {
+  const p = g.attributes.position, n = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + n.getX(i) * dist, p.getY(i) + n.getY(i) * dist, p.getZ(i) + n.getZ(i) * dist);
+  g.computeVertexNormals();
+  return g;
+}
+
+// A quad grid through rows x cols points.
+function grid(rows, cols, at) {
+  const pos = [], idx = [];
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) pos.push(...at(i, j));
+  for (let i = 0; i + 1 < rows; i++) for (let j = 0; j + 1 < cols; j++) {
+    const a = i * cols + j, b = a + 1, c = a + cols, e = c + 1;
+    idx.push(a, b, e, a, e, c);
+  }
+  return surface(pos, idx);
+}
+
+// Slats of a grille: a front face and both cheeks per slat, open behind.
+function louvres(xs, y0, y1, z, t, w = 0.018, depth = 0.006) {
+  const pos = [], idx = [];
+  for (const x of xs) {
+    const k = pos.length / 3, zf = z - t * depth;
+    for (const [px, pz] of [[x - w / 2, z], [x - w / 2, zf], [x + w / 2, zf], [x + w / 2, z]]) pos.push(px, y0, pz, px, y1, pz);
+    for (let j = 0; j < 3; j++) { const a = k + 2 * j; idx.push(a, a + 2, a + 3, a, a + 3, a + 1); }
+  }
+  return surface(pos, idx);
+}
+
+// Sweep a cross-section along a path. Each station is [point, across, out]
+// and each profile point is [across, out] in metres. A shut profile faces
+// away from its own centre, an open one along `towards`.
+function sweep(path, profile, { loop = false, shut = false, towards = [0, 1] } = {}) {
+  const pos = [], idx = [], m = profile.length, n = path.length;
+  const mid = profile.reduce((s, [a, b]) => [s[0] + a / m, s[1] + b / m], [0, 0]);
+  for (const [p, s, o] of path) for (const [a, b] of profile) {
+    pos.push(p.x + s.x * a + o.x * b, p.y + s.y * a + o.y * b, p.z + s.z * a + o.z * b);
+  }
+  for (let i = 0; i < (loop ? n : n - 1); i++) for (let j = 0; j < (shut ? m : m - 1); j++) {
+    const i2 = (i + 1) % n, j2 = (j + 1) % m;
+    idx.push(i * m + j, i2 * m + j, i2 * m + j2, i * m + j, i2 * m + j2, i * m + j2);
+  }
+  const g = surface(pos, idx);
+  return face(g, (c, vi) => {
+    const [p, s, o] = path[Math.floor(vi / m)];
+    if (shut) return c.clone().sub(p).addScaledVector(s, -mid[0]).addScaledVector(o, -mid[1]);
+    return s.clone().multiplyScalar(towards[0]).addScaledVector(o, towards[1]);
+  });
+}
+
+// Round the corners of a polygon; radii per corner or one for all.
+function roundPoly(pts, radii, seg = 4) {
+  const n = pts.length, out = [];
+  const push = q => { const l = out[out.length - 1]; if (!l || Math.hypot(l[0] - q[0], l[1] - q[1]) > 1e-6) out.push(q); };
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], r = Array.isArray(radii) ? radii[i] : radii;
+    if (!r) { push(p); continue; }
+    const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n];
+    let ax = a[0] - p[0], ay = a[1] - p[1], bx = b[0] - p[0], by = b[1] - p[1];
+    const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+    ax /= la; ay /= la; bx /= lb; by /= lb;
+    const half = Math.acos(Math.max(-1, Math.min(1, ax * bx + ay * by))) / 2;
+    const t = Math.min(r / Math.tan(half), la / 2, lb / 2), rr = t * Math.tan(half);
+    let mx = ax + bx, my = ay + by;
+    const lm = Math.hypot(mx, my); mx /= lm; my /= lm;
+    const cx = p[0] + mx * rr / Math.sin(half), cy = p[1] + my * rr / Math.sin(half);
+    const s0 = Math.atan2(p[1] + ay * t - cy, p[0] + ax * t - cx);
+    let ds = Math.atan2(p[1] + by * t - cy, p[0] + bx * t - cx) - s0;
+    while (ds > Math.PI) ds -= 2 * Math.PI;
+    while (ds < -Math.PI) ds += 2 * Math.PI;
+    for (let k = 0; k <= seg; k++) push([cx + rr * Math.cos(s0 + ds * k / seg), cy + rr * Math.sin(s0 + ds * k / seg)]);
+  }
+  const f = out[0], l = out[out.length - 1];
+  if (Math.hypot(f[0] - l[0], f[1] - l[1]) < 1e-6) out.pop();
+  return out;
+}
+
+// Stations along a counter-clockwise outline drawn on a mapped surface:
+// `across` points into the outline, `out` is the surface normal.
+function stations(pts, map, normal, loop = true) {
+  const n = pts.length;
+  return pts.map((p, i) => {
+    const q = pts[loop ? (i + 1) % n : Math.min(n - 1, i + 1)], r = pts[loop ? (i + n - 1) % n : Math.max(0, i - 1)];
+    let tx = q[0] - r[0], ty = q[1] - r[1];
+    const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
+    const P = V(...map(p[0], p[1]));
+    const A = V(...map(p[0] - ty * 0.01, p[1] + tx * 0.01)).sub(P).normalize();
+    return [P, A, normal(p[0], p[1])];
+  });
+}
+
+function clip(poly, axis, val, above) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    const pin = above ? p[axis] >= val : p[axis] <= val, qin = above ? q[axis] >= val : q[axis] <= val;
+    if (pin) out.push(p);
+    if (pin !== qin) { const s = (val - p[axis]) / (q[axis] - p[axis]); out.push([p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s]); }
+  }
+  return out;
+}
+
+// Triangulate an outline with holes, then cut the triangles on grid lines
+// so a curved or kinked mapping has vertices where it bends.
+function slice(outline, holes = [], xs = [], ys = []) {
+  const v2 = p => new THREE.Vector2(p[0], p[1]);
+  const contour = outline.map(v2), hs = holes.map(h => h.map(v2));
+  const faces = THREE.ShapeUtils.triangulateShape(contour, hs);
+  const all = [...contour, ...hs.flat()];
+  const GX = [-Infinity, ...xs, Infinity], GY = [-Infinity, ...ys, Infinity];
+  const tris = [];
+  for (const f of faces) {
+    const tri = f.map(i => [all[i].x, all[i].y]);
+    const x0 = Math.min(tri[0][0], tri[1][0], tri[2][0]), x1 = Math.max(tri[0][0], tri[1][0], tri[2][0]);
+    const y0 = Math.min(tri[0][1], tri[1][1], tri[2][1]), y1 = Math.max(tri[0][1], tri[1][1], tri[2][1]);
+    for (let i = 0; i + 1 < GX.length; i++) {
+      if (GX[i + 1] <= x0 || GX[i] >= x1) continue;
+      for (let j = 0; j + 1 < GY.length; j++) {
+        if (GY[j + 1] <= y0 || GY[j] >= y1) continue;
+        let poly = tri;
+        if (GX[i] > x0) poly = clip(poly, 0, GX[i], true);
+        if (GX[i + 1] < x1) poly = clip(poly, 0, GX[i + 1], false);
+        if (GY[j] > y0) poly = clip(poly, 1, GY[j], true);
+        if (GY[j + 1] < y1) poly = clip(poly, 1, GY[j + 1], false);
+        for (let k = 1; k + 1 < poly.length; k++) tris.push([poly[0], poly[k], poly[k + 1]]);
+      }
+    }
+  }
+  return tris;
+}
+
+// Map 2D triangles onto a surface, coloured per vertex by band.
+function sheet(tris, map, colorAt) {
+  const pos = [], colors = colorAt ? [] : null;
+  for (const tri of tris) {
+    const cy = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
+    for (const [u, y] of tri) {
+      pos.push(...map(u, y));
+      if (colors) { const c = colorAt(u, y, cy); colors.push(c.r, c.g, c.b); }
+    }
+  }
+  return surface(pos, null, colors);
+}
+
+// Turn a profile [[radius, height], ...] about the axis from a towards b.
+// Closed profiles face away from their own centre, open ones away from the axis.
+function turned(profile, seg, a, b, axial = false) {
+  const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(Math.max(r, 1e-5), h)), seg);
+  g.deleteAttribute('uv');
+  const A = V(...a), dir = V(...b).sub(A).normalize();
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), dir));
+  g.translate(A.x, A.y, A.z);
+  const [f, l] = [profile[0], profile[profile.length - 1]];
+  const shut = Math.hypot(f[0] - l[0], f[1] - l[1]) < 1e-6 || (f[0] < 1e-4 && l[0] < 1e-4);
+  const rc = profile.reduce((s, p) => s + p[0], 0) / profile.length, hc = profile.reduce((s, p) => s + p[1], 0) / profile.length;
+  return face(g, m => {
+    if (axial) return dir;
+    const along = m.clone().sub(A).dot(dir), radial = m.clone().sub(A).addScaledVector(dir, -along);
+    if (!shut) return radial;
+    return m.clone().sub(A).addScaledVector(dir, -hc).addScaledVector(radial.normalize(), -rc);
+  });
+}
+
+// Smooth shading for bevelled extrusions.
+function smoothed(g) {
+  g.deleteAttribute('uv');
+  g.deleteAttribute('normal');
+  const m = mergeVertices(g, 1e-4);
+  m.computeVertexNormals();
+  return m;
+}
+
+// ---- Shared openings in the side skin, in (u, y) ----
+const SILL = TRAM.sill + 0.012, HEAD = TRAM.head - 0.012;
+function aperture(u0, u1, cab) {
+  if (!cab) return roundPoly([[u0 + 0.012, SILL], [u1 - 0.012, SILL], [u1 - 0.012, HEAD], [u0 + 0.012, HEAD]], 0.07);
+  // The cab side light follows the windscreen rake at its leading edge.
+  const k = Math.sign(u0 + u1), fore = y => k * (pillarAt(y) - 0.075), aft = k > 0 ? u0 + 0.012 : u1 - 0.012;
+  return roundPoly(k > 0 ? [[aft, SILL], [fore(SILL), SILL], [fore(HEAD), HEAD], [aft, HEAD]]
+    : [[fore(SILL), SILL], [aft, SILL], [aft, HEAD], [fore(HEAD), HEAD]], 0.06);
+}
+const doorHole = dc => roundPoly([[dc - 0.645, 0.29], [dc + 0.645, 0.29], [dc + 0.645, TRAM.doorTop],
+  [dc - 0.645, TRAM.doorTop]], [0, 0, 0.09, 0.09]);
+function openings(c, t) {
+  const list = [];
+  for (const [u0, u1, side, cab] of c.windows) if (side === t) list.push({ cab: !!cab, poly: aperture(u0, u1, cab) });
+  for (const dc of TRAM.doors) list.push({ door: dc, poly: doorHole(dc) });
+  return list;
+}
+// Left and right ends of a polygon's cut at height y.
+function spanAt(poly, y) {
+  const hits = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    if ((p[1] - y) * (q[1] - y) <= 0 && p[1] !== q[1]) hits.push(p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]));
+  }
+  return [Math.min(...hits), Math.max(...hits)];
+}
+
+const sideNormal = (y, t) => y < WAIST ? V(0, 0, t) : V(0, LEAN, t).normalize();
+const sideUp = (y, t) => y < WAIST ? V(0, 1, 0) : V(0, 1, -t * LEAN).normalize();
+const sideMap = (c, t, a = 0) => (u, y) => {
+  const n = sideNormal(y, t);
+  return [c.X(u), y + n.y * a, c.Z + t * sideAt(y) + n.z * a];
+};
 
 export function streetcar(level, d, put, lit, { cx, open, number, lead }) {
   const { z: Z, half, width, floor: F, sill: S, head: H, ceiling: C, roof: R } = TRAM;
@@ -33,10 +382,6 @@ export function streetcar(level, d, put, lit, { cx, open, number, lead }) {
     { render: false, map: false, surface, nav });
   const skin = t => Z + t * (W - wall / 2);
   const span = (u0, u1, y0, y1, t, thick = wall) => solid(u0, u1, y0, y1, skin(t) - thick / 2, skin(t) + thick / 2);
-  // Visual helpers in car-local coordinates. u runs along the car.
-  const box = (u, y, z, l, h, w, color, kind = 'enamel', r = 0) => d.box(X(u), y, z, l, h, w, color, kind, r);
-  const glass = (u, y, z, l, h, yaw) => level.mesh('glass',
-    new THREE.PlaneGeometry(l, h).rotateY(yaw).translate(X(u), y, z), { cast: false });
 
   // ---- Structure: floor, roof, side walls, cab ends ----
   solid(-TRAM.cab, TRAM.cab, 0.07, F, Z - W, Z + W);
@@ -110,249 +455,21 @@ export function streetcar(level, d, put, lit, { cx, open, number, lead }) {
     }
   });
 
-  // ---- Exterior skin ----
-  const out = t => Z + t * (W + 0.004), inside = t => Z + t * (inner - 0.004);
+  // ---- Visual body, all sculpted and merged through the detail layer ----
+  const c = { level, d, put, lit, Z, X, open, number, lead, windows, seats };
+  bodyShell(c);
   for (const t of sides) {
-    const doorsOpen = open.includes(t);
-    // Lower body between openings, pinstripe and skirt.
-    const lower = [[-half + 0.18, -5.95], ...BAYS, [5.95, half - 0.18]];
-    for (const [a, b] of lower) {
-      box((a + b) / 2, (0.2 + S) / 2, out(t), b - a, S - 0.2, 0.012, maroon);
-      box((a + b) / 2, S - 0.012, out(t) + t * 0.004, b - a, 0.026, 0.006, pinstripe);
-    }
-    box(0, 0.135, out(t) - t * 0.01, 2 * half - 0.5, 0.13, 0.012, skirt);
-    // Window band: black glazing surround and the upper ivory cantrail.
-    box(0, (H + C) / 2 + 0.03, out(t), 2 * half - 0.36, C - H + 0.06, 0.012, ivory);
-    // Black window posts between the openings, lined grey on the inside.
-    const cuts = [...TRAM.doors.map(c => [c - 0.65, c + 0.65]),
-      ...windows.filter(w => w[2] === t).map(([u0, u1]) => [u0, u1])].sort((p, q) => p[0] - q[0]);
-    let from = -half + 0.18;
-    for (const [u0, u1] of [...cuts, [half - 0.18, half]]) {
-      if (u0 - from > 0.01) {
-        box((from + u0) / 2, (S + H) / 2, out(t) - t * 0.002, u0 - from, H - S, 0.01, black);
-        box((from + u0) / 2, (S + H) / 2, inside(t), u0 - from, H - S, 0.006, panel, 'laminate');
-      }
-      from = Math.max(from, u1);
-    }
-    box(0, R - 0.02, out(t), 2 * half - 0.4, 0.05, 0.016, roofGrey);
-    for (const c of TRAM.doors) {
-      // Door portals: yellow nosing at the step, rubber edges, an amber
-      // indicator above and the outside push button.
-      box(c, F - 0.015, out(t) + t * 0.008, 1.3, 0.03, 0.05, yellow);
-      box(c, 0.2, out(t), 1.3, 0.26, 0.012, skirt);
-      box(c, TRAM.doorTop + 0.07, out(t) + t * 0.006, 1.34, 0.12, 0.014, black);
-      box(c, TRAM.doorTop + 0.07, out(t) + t * 0.012, 0.12, 0.04, 0.01,
-        doorsOpen ? new THREE.Color(0xffa43a).multiplyScalar(2.2) : 0x3a2a14, doorsOpen ? 'light' : 'enamel');
-      const leaf = (u, offset) => {
-        // A red kick panel and a tall glazed light in a black frame.
-        const zz = out(t) + t * offset, top = TRAM.doorTop;
-        box(u, (F + 1.0) / 2, zz, 0.62, 1.0 - F, 0.04, maroon);
-        box(u, 1.03, zz, 0.62, 0.06, 0.04, black);
-        box(u, top - 0.04, zz, 0.62, 0.08, 0.04, black);
-        for (const e of sides) box(u + e * 0.285, (1.0 + top) / 2, zz, 0.05, top - 1.0, 0.04, black);
-        glass(u, (1.06 + top - 0.08) / 2, zz, 0.52, top - 1.14, t > 0 ? 0 : Math.PI);
-        box(u, 1.1, zz + t * 0.03, 0.42, 0.025, 0.02, chrome, 'metal');
-      };
-      for (const k of sides) {
-        if (doorsOpen) {
-          // Sliding plug leaves stand out from the body beside the opening.
-          leaf(c + k * 0.98, 0.07);
-          box(c + k * 0.98, TRAM.doorTop + 0.02, out(t) + t * 0.05, 0.3, 0.03, 0.06, steel, 'metal');
-        } else leaf(c + k * 0.32, 0.0);
-        box(c + k * 0.66, (F + TRAM.doorTop) / 2, out(t) + t * 0.006, 0.03, TRAM.doorTop - F, 0.02, rubber);
-      }
-      if (doorsOpen) {
-        const button = c + 0.75;
-        d.rod([X(button), 1.1, out(t)], [X(button), 1.1, out(t) + t * 0.02], 0.04, 0x1d2328, 'enamel', 12);
-        d.rod([X(button), 1.1, out(t) + t * 0.02], [X(button), 1.1, out(t) + t * 0.026], 0.028,
-          new THREE.Color(0x52ff8a).multiplyScalar(1.4), 'light', 12);
-      }
-    }
-    // Amber side markers and the fleet number at each end.
-    for (const u of [-6.7, -2.65, 2.65, 6.7]) {
-      box(u, 0.58, out(t) + t * 0.008, 0.12, 0.05, 0.012, new THREE.Color(0xffa040).multiplyScalar(1.6), 'light');
-    }
-    for (const k of sides) put(number, X(k * 6.55), 0.86, out(t) + t * 0.012, 0.36, 0.16, t > 0 ? 0 : Math.PI);
-    // A side destination display behind the glass by the middle door.
-    box(-1.55, 2.33, Z + t * (W - 0.04), 1.0, 0.2, 0.02, black);
-    lit('dest', X(-1.55), 2.33, Z + t * (W - 0.028), 0.9, 0.16, t > 0 ? 0 : Math.PI);
-    // Road dirt darkens the skirt line.
-    box(0, 0.27, out(t) + t * 0.004, 2 * half - 0.4, 0.14, 0.006, 0x4a2a26);
+    for (const o of openings(c, t)) if (o.door === undefined) glazing(c, t, o.poly, o.cab);
+    for (const dc of TRAM.doors) doorway(c, t, dc, open.includes(t));
+    for (const ub of BOGIES) fairing(c, t, ub);
+    bodyMarks(c, t);
   }
-  // Glazing for every saloon and cab window, with the hopper bar.
-  for (const [u0, u1, t] of windows) {
-    const u = (u0 + u1) / 2, l = u1 - u0;
-    glass(u, (S + H) / 2, Z + t * (W - 0.035), l, H - S, t > 0 ? 0 : Math.PI);
-    box(u, TRAM.transom, Z + t * (W - 0.03), l, 0.07, 0.07, black);
-    box(u, S + 0.02, Z + t * (W - 0.03), l, 0.04, 0.09, rubber);
-    box(u, H - 0.015, Z + t * (W - 0.03), l, 0.03, 0.075, rubber);
-    for (const e of [u0 + 0.015, u1 - 0.015]) box(e, (S + H) / 2, Z + t * (W - 0.03), 0.03, H - S, 0.075, rubber);
-  }
-
-  // ---- Roof: rounded shell, equipment pods and the raised pantograph ----
-  box(0, R - 0.19, Z, 2 * half - 0.3, 0.38, width + 0.01, roofGrey, 'enamel', 0.14);
-  for (const u of [-3.7, 3.7]) {
-    box(u, R + 0.17, Z, 1.9, 0.34, 1.6, chrome, 'metal', 0.12);
-    for (let j = -5; j <= 5; j++) box(u + j * 0.15, R + 0.2, Z + 0.81, 0.05, 0.2, 0.02, 0x40484d, 'metal');
-  }
-  box(-1.45, R + 0.16, Z, 1.5, 0.32, 1.3, 0x3d4347, 'metal', 0.05);
-  for (let j = -4; j <= 4; j++) box(-1.45 + j * 0.15, R + 0.33, Z, 0.06, 0.02, 1.2, 0x23282b, 'metal');
-  pantograph(d, X(1.1), R, Z);
-  for (const t of sides) {
-    // Gutters along the cantrail drip onto the window band.
-    box(0, R - 0.05, Z + t * (W + 0.02), 2 * half - 0.6, 0.04, 0.04, 0x5d666b, 'metal');
-  }
-
-  // ---- Cabs ----
+  for (const ub of BOGIES) bogie(c, ub);
+  roofEquipment(c);
   const wipers = [];
-  for (const k of sides) {
-    const end = k * half, ang = k > 0 ? halfPi : -halfPi;
-    const outer = k === lead;
-    // Rounded nose with the coupler flap, anticlimber and a black lamp band.
-    box(end - k * 0.2, (0.07 + S + 0.05) / 2, Z, 0.4, S + 0.02, width - 0.04, maroon, 'enamel', 0.16);
-    box(end - k * 0.02, 0.45, Z, 0.08, 0.6, 0.62, 0x6c1522, 'enamel', 0.03);
-    box(end - k * 0.03, 0.73, Z, 0.07, 0.1, width - 0.4, rubber, 'enamel', 0.03);
-    box(end - k * 0.05, 0.9, Z, 0.05, 0.26, width - 0.3, black, 'enamel', 0.03);
-    box(end - k * 0.06, S - 0.012, Z, 0.06, 0.026, width - 0.2, pinstripe);
-    box(end - k * 0.26, 0.135, Z, 0.4, 0.13, width - 0.2, skirt);
-    for (const t of sides) {
-      const zz = Z + t * 0.82;
-      // Main lamp, with the tail lamp beside it. A stopped car shows white
-      // at its leading end and red at the other.
-      d.rod([X(end - k * 0.07), 0.9, zz], [X(end + k * 0.01), 0.9, zz], 0.085, chrome, 'metal', 16);
-      d.rod([X(end + k * 0.01), 0.9, zz], [X(end + k * 0.02), 0.9, zz], 0.068,
-        outer ? new THREE.Color(0xfff1d8).multiplyScalar(4) : 0x2a2622, outer ? 'light' : 'enamel', 16);
-      d.rod([X(end - k * 0.05), 0.9, Z + t * 1.02], [X(end + k * 0.02), 0.9, Z + t * 1.02], 0.05,
-        outer ? 0x3a1010 : new THREE.Color(0xff1a1a).multiplyScalar(2.6), outer ? 'enamel' : 'light', 12);
-      // Indicator and marker lamps.
-      box(end - k * 0.02, 1.04, Z + t * 1.0, 0.04, 0.05, 0.1, new THREE.Color(0xffa040).multiplyScalar(0.5), 'light');
-      box(end - k * 0.12, R - 0.08, Z + t * 1.04, 0.05, 0.05, 0.1,
-        outer ? new THREE.Color(0xffe6c0).multiplyScalar(2.5) : new THREE.Color(0xff2020).multiplyScalar(2.2), 'light');
-      // Camera pod on a short arm in place of a mirror.
-      d.rod([X(end - k * 0.35), 2.35, Z + t * W], [X(end - k * 0.35), 2.35, Z + t * (W + 0.2)], 0.018, black, 'metal', 8);
-      box(end - k * 0.33, 2.33, Z + t * (W + 0.24), 0.16, 0.12, 0.09, 0x1d2126, 'enamel', 0.02);
-    }
-    // Windscreen: one pane in a black surround, wipers parked at the foot,
-    // destination display and the high centre lamp above.
-    // The windscreen leans back 7 degrees from the sill, under a projecting
-    // brow that carries the destination display.
-    const pane = end - k * 0.1, base = S + 0.08, lean = y => k * RAKE_TAN * (y - base);
-    // A-pillars, sill and the header that carries the destination display.
-    for (const t of sides) d.box(X(pane - k * 0.01 - lean((S + 2.64) / 2)), (S + 2.64) / 2, Z + t * 1.18,
-      0.09, (2.64 - S) / Math.cos(RAKE), 0.14, black, 'enamel', 0, 0, 0, k * RAKE);
-    box(pane - k * 0.01, S + 0.04, Z, 0.09, 0.08, width - 0.06, black);
-    box(pane - k * 0.01 - lean(2.56), 2.56, Z, 0.09, 0.16, width - 0.06, black);
-    level.mesh('glass', new THREE.PlaneGeometry(2.22, 1.26 / Math.cos(RAKE)).rotateX(-RAKE).rotateY(ang)
-      .translate(X(pane + k * 0.012 - lean(1.85)), 1.85, Z), { cast: false });
-    for (const t of sides) {
-      put('drizzle', X(pane + k * 0.016 - lean(1.85)), 1.85, Z + t * 0.56, 1.08, 1.24, ang, { mirror: t > 0, wipe: true, pitch: -RAKE });
-      wipers.push({ x: X(pane + k * (0.05 + 0.012 * (t > 0)) - lean(WIPER.y)), y: WIPER.y, z: Z + WIPER.z * t, side: t, tilt: k * RAKE });
-    }
-    // Rounded front corners: full-height radiused posts in the body colours.
-    // The corner posts carry the livery bands: maroon, black glazing, ivory.
-    for (const t of sides) {
-      const cz = Z + t * (W - 0.1), cx = end - k * 0.11;
-      d.rod([X(cx), 0.2, cz], [X(cx), S, cz], 0.1, maroon, 'enamel', 16);
-      d.rod([X(cx), S, cz], [X(cx), H, cz], 0.1, black, 'enamel', 16);
-      d.rod([X(cx), H, cz], [X(cx), R - 0.04, cz], 0.1, ivory, 'enamel', 16);
-    }
-    box(end - k * 0.13, 2.79, Z, 0.08, 0.32, width - 0.12, black);
-    lit('dest', X(end - k * 0.088), 2.79, Z, 1.86, 0.3, ang);
-    box(end - k * 0.13, R - 0.06, Z, 0.06, 0.07, 0.14,
-      outer ? new THREE.Color(0xfff3dc).multiplyScalar(3) : 0x2b2b2b, outer ? 'light' : 'enamel');
-    put(number, X(end + k * 0.01), 0.6, Z + 0.62, 0.32, 0.14, ang);
-    // Cab interior seen through the windscreen: console, screens and seat.
-    const back = k * TRAM.cab;
-    box(end - k * 0.45, 1.05, Z, 0.5, 0.28, width - 0.3, 0x1e2329, 'enamel');
-    box(end - k * 0.42, 1.24, Z, 0.42, 0.06, width - 0.4, 0x2c333a, 'enamel');
-    // Driver displays: dim, mostly dark UI in black bezels.
-    for (const t of [-0.45, 0, 0.45]) {
-      box(end - k * 0.465, 1.33, Z + t, 0.035, 0.18, 0.28, 0x111417, 'enamel', 0.01);
-      box(end - k * 0.485, 1.33, Z + t, 0.01, 0.13, 0.23,
-        new THREE.Color(t ? 0x2f5a74 : 0x3f6e58).multiplyScalar(0.55), 'light');
-    }
-    box(back + k * 0.55, F + 0.5, Z, 0.5, 0.12, 0.5, 0x15191d, 'enamel', 0.03);
-    box(back + k * 0.33, F + 0.95, Z, 0.08, 0.8, 0.48, 0x15191d, 'enamel', 0.03);
-    box(end - k * 0.22, C - 0.12, Z, 0.25, 0.04, width - 0.4, 0x202529, 'enamel');
-    // Bulkhead: pale panel on the saloon side, a door and a glazed light.
-    for (const [y0, y1, z0, z1] of [[F, 1.5, -inner, inner], [2.2, C, -inner, inner], [1.5, 2.2, -inner, -0.8], [1.5, 2.2, 0.1, inner]]) {
-      box(back - k * 0.035, (y0 + y1) / 2, Z + (z0 + z1) / 2, 0.01, y1 - y0, z1 - z0, panel, 'laminate');
-      box(back + k * 0.035, (y0 + y1) / 2, Z + (z0 + z1) / 2, 0.01, y1 - y0, z1 - z0, 0x3b4248, 'enamel');
-    }
-    for (const y of [1.5, 2.2]) box(back, y, Z - 0.35, 0.08, 0.04, 0.94, black);
-    for (const z of [-0.8, 0.1]) box(back, 1.85, Z + z, 0.08, 0.74, 0.04, black);
-    box(back - k * 0.042, (F + 2.1) / 2, Z + 0.55, 0.012, 2.1 - F, 0.7, 0x9aa2a8, 'laminate');
-    glass(back - k * 0.05, 1.85, Z - 0.35, 0.9, 0.7, -ang);
-    box(back - k * 0.045, 1.22, Z + 0.3, 0.02, 0.04, 0.08, chrome, 'metal');
-    // Underbody shadow at the nose.
-    put.flat('shadow', X(end - k * 0.5), 0.006, Z, 2.4, 0.9);
-  }
-
-  // ---- Saloon interior ----
-  // Speckled vinyl, yellow door thresholds and the pale lining.
-  box(0, F + 0.003, Z, 2 * TRAM.cab, 0.006, 2 * inner, floorGrey, 'stone');
-  for (const c of TRAM.doors) for (const t of sides) box(c, F + 0.008, Z + t * (inner - 0.05), 1.3, 0.006, 0.09, yellow);
-  for (const t of sides) {
-    box(0, (F + S) / 2, inside(t), 2 * TRAM.cab, S - F, 0.006, panel, 'laminate');
-    box(0, (H + C) / 2, inside(t), 2 * TRAM.cab, C - H, 0.006, panel, 'laminate');
-    // Ceiling coves: continuous light lines and advert frames over the glass.
-    box(0, C - 0.03, Z + t * (inner - 0.3), 2 * TRAM.cab - 0.3, 0.025, 0.11,
-      new THREE.Color(0xfff4e2).multiplyScalar(2.2), 'light');
-    for (const [a, b] of BAYS) for (const f of [0.25, 0.75]) {
-      const u = a + (b - a) * f;
-      box(u, H + 0.06, Z + t * (inner - 0.03), 1.4, 0.1, 0.012, 0xbfc5c8);
-      put(f < 0.5 ? 'fare' : 'flysheets', X(u), H + 0.06, Z + t * (inner - 0.04), 1.3, 0.085, t > 0 ? Math.PI : 0,
-        { crop: [0, 0.4, 1, 0.2] });
-    }
-  }
-  box(0, C - 0.004, Z, 2 * TRAM.cab, 0.008, 2 * inner, ceilingWhite, 'laminate');
-  // Grab rails over the aisle and stanchions at every seat bay and door.
-  for (const t of sides) {
-    const zz = Z + t * 0.5;
-    d.rod([X(-5.9), F + 1.92, zz], [X(5.9), F + 1.92, zz], 0.017, chrome, 'metal', 8);
-    for (let u = -5.4; u <= 5.4; u += 1.8) d.rod([X(u), F + 1.92, zz], [X(u), C, zz], 0.01, chrome, 'metal', 6);
-  }
-  const pole = (u, zz) => {
-    d.rod([X(u), F, zz], [X(u), C, zz], 0.017, yellow, 'enamel', 10);
-    d.rod([X(u), 1.5, zz], [X(u), 1.58, zz], 0.026, 0xc8102e, 'enamel', 10);
-  };
-  for (const { start, z0, z1, t } of seats) {
-    const edge = t > 0 ? z0 - 0.04 : z1 + 0.04;
-    pole(start + 0.04, edge);
-    pole(start + 1.62, edge);
-    for (const [s0, s1, facing] of [[start + 0.08, start + 0.53, 1], [start + 1.13, start + 1.58, -1]]) {
-      // Moulded shell on a wall cantilever and a slim leg, with a
-      // moquette cushion and a backrest raked 8 degrees.
-      const u = (s0 + s1) / 2, l = s1 - s0, zc = (z0 + z1) / 2, w = z1 - z0;
-      const wallSide = t > 0 ? z1 : z0;
-      box(u, F + 0.2, zc, 0.05, 0.4, 0.05, 0x3a3f44, 'metal');
-      box(u, F + 0.36, (zc + wallSide) / 2, 0.08, 0.06, w / 2, 0x3a3f44, 'metal');
-      box(u, F + 0.39, zc, l, 0.035, w - 0.02, shell, 'laminate', 0.015);
-      box(u, F + 0.44, zc, l - 0.03, 0.07, w - 0.05, seatBlue, 'laminate', 0.03);
-      const back = facing > 0 ? s0 + 0.01 : s1 - 0.01;
-      d.box(X(back - facing * 0.04), F + 0.76, zc, 0.06, 0.6, w - 0.05, seatBlue, 'laminate', 0.03, 0, 0, facing * 0.14);
-      d.box(X(back - facing * 0.075), F + 0.76, zc, 0.025, 0.64, w - 0.02, shell, 'laminate', 0.01, 0, 0, facing * 0.14);
-      d.rod([X(back - facing * 0.09), F + 1.09, zc - w / 2 + 0.1], [X(back - facing * 0.09), F + 1.09, zc + w / 2 - 0.1], 0.014, chrome, 'metal', 8);
-    }
-  }
-  for (const c of TRAM.doors) for (const t of sides) {
-    // Stanchions beside each opening with a validator and stop button.
-    for (const k of sides) {
-      const u = c + k * 0.75, zz = Z + t * (inner - 0.32);
-      pole(u, zz);
-      if (k > 0) {
-        box(u, 1.38, zz - t * 0.07, 0.15, 0.24, 0.1, 0xe8c22a, 'enamel', 0.02);
-        box(u + 0.001, 1.43, zz - t * 0.125, 0.1, 0.08, 0.004, new THREE.Color(0x5fd0ff).multiplyScalar(1.2), 'light');
-      }
-    }
-  }
-  // Passenger information screens hang over the middle door.
-  for (const f of sides) {
-    box(0, C - 0.2, Z + f * 0.02, 0.62, 0.2, 0.04, 0x15191d);
-    box(0, C - 0.2, Z + f * 0.043, 0.56, 0.15, 0.004, new THREE.Color(0xffb347).multiplyScalar(0.7), 'light');
-  }
-  d.rod([X(-0.25), C - 0.1, Z], [X(-0.25), C, Z], 0.008, chrome, 'metal', 6);
-  d.rod([X(0.25), C - 0.1, Z], [X(0.25), C, Z], 0.008, chrome, 'metal', 6);
+  for (const k of sides) wipers.push(...cabEnd(c, k));
+  saloon(c);
+  seating(c);
   level.interiorLight(X(-2.6), C - 0.25, Z, 0xfff1dd, 4.2, 6);
   level.interiorLight(X(2.6), C - 0.25, Z, 0xfff1dd, 4.2, 6);
   // Contact shadow under the body.
@@ -360,28 +477,726 @@ export function streetcar(level, d, put, lit, { cx, open, number, lead }) {
   return wipers;
 }
 
-// A single-arm pantograph raised to the contact wire at 5.71 m: a frame on
-// four insulators, the lower arm and push rod, the upper arm and a pan head
-// with carbon strip and horns.
+// ---- Body shell: side skins with their openings, skirt, roof ----
+function bodyShell(c) {
+  const { d, X, Z } = c, bottom = FOOT + TURN;
+  const corners = [[-PILLAR, bottom, 0]];
+  for (const ub of BOGIES) corners.push([ub - FAIR, bottom, 0], [ub - FAIR, FAIR_TOP, 0.08], [ub + FAIR, FAIR_TOP, 0.08], [ub + FAIR, bottom, 0]);
+  corners.push([PILLAR, bottom, 0], [PILLAR, TRAM.sill, 0], [pillarAt(ROOF.top), ROOF.top, 0],
+    [-pillarAt(ROOF.top), ROOF.top, 0], [-PILLAR, TRAM.sill, 0]);
+  const outline = roundPoly(corners.map(p => p.slice(0, 2)), corners.map(p => p[2]));
+  const cuts = [0.18, 0.26, 0.4, 0.55, WAIST, WAIST + 0.025, TRAM.head + 0.03];
+  const runs = [[-PILLAR, BOGIES[0] - FAIR], [BOGIES[0] + FAIR, BOGIES[1] - FAIR], [BOGIES[1] + FAIR, PILLAR]];
+  for (const t of sides) {
+    const holes = openings(c, t).map(o => o.poly);
+    d.add(face(sheet(slice(outline, holes, [], cuts), sideMap(c, t), livery), V(0, 0, t)), 0xffffff, 'enamel');
+    for (const [a, b] of runs) {
+      // Turned-under skirt foot, and a black underframe set in behind the gap.
+      const g = grid(6, 2, (i, j) => {
+        const th = -halfPi + halfPi * i / 5;
+        return [X(j ? b : a), bottom + TURN * Math.sin(th), Z + t * (HW - TURN + TURN * Math.cos(th))];
+      });
+      d.add(face(g, m => V(0, m.y - bottom, m.z - Z - t * (HW - TURN))), grime(skirt, 0.1), 'enamel');
+      d.box(X((a + b) / 2), 0.055, Z + t * (HW - 0.13), b - a - 0.04, 0.08, 0.012, 0x07080a, 'metal');
+    }
+  }
+  // Roof: the cantrails stay in the ivory band, the crown is grey.
+  const P = ROOF.pts, last = P.length - 1;
+  const run = (i0, i1, t) => grid(i1 - i0 + 1, 2, (i, j) => {
+    const [v, y] = P[i0 + i];
+    return [X((j ? 1 : -1) * pillarAt(y)), y, Z + t * v];
+  });
+  const radial = m => V(0, m.y - ROOF.cc[1], m.z - Z);
+  for (const t of sides) {
+    d.add(face(run(0, 6, t), radial), ivory, 'enamel');
+    d.add(face(run(6, last, t), radial), roofGrey, 'enamel');
+    // Rain gutter on the cantrail, and the drip strip over the window band.
+    const [v, y] = P[6];
+    const path = [-6.75, 6.75].map(u => [V(X(u), y, Z + t * v), V(0, 0, t), V(0, 1, 0)]);
+    d.add(sweep(path, [[-0.006, -0.006], [0.024, -0.006], [0.03, 0.02], [0.024, 0.024], [0.019, 0.004], [-0.006, 0.004]], { shut: true }), 0x5d666b, 'metal');
+    const yd = TRAM.head + 0.035;
+    const drip = [-6.7, 6.7].map(u => [V(X(u), yd, Z + t * sideAt(yd)), sideUp(yd, t), sideNormal(yd, t)]);
+    d.add(sweep(drip, [[-0.008, -0.002], [0.006, -0.002], [0.006, 0.012], [-0.004, 0.016]], { shut: true }), black, 'enamel');
+  }
+  // Roof panel seams: raised lap joints across the crown.
+  for (const u of [-5.2, -2.6, 0, 2.6, 5.2]) {
+    const path = [];
+    for (let i = 6; i <= last; i++) path.push(P[i]);
+    for (let i = last - 1; i >= 6; i--) path.push([-P[i][0], P[i][1]]);
+    const st = path.map(([v, y]) => [V(X(u), y, Z + v), V(1, 0, 0), V(0, y - ROOF.cc[1], v).normalize()]);
+    d.add(sweep(st, [[-0.02, -0.002], [0.02, -0.002], [0.016, 0.005], [-0.016, 0.005]], { shut: true }), roofGrey, 'enamel');
+  }
+}
+
+// ---- Glazing: returns, gaskets, glass, transom, hopper and inner frame ----
+const GASKET = [[-0.004, -0.012], [0.012, -0.012], [0.017, -0.017], [0.017, -0.027], [0.012, -0.031], [-0.004, -0.031]];
+const TRANSOM = [[-0.03, -0.008], [0.03, -0.008], [0.034, -0.014], [0.034, -0.05], [0.03, -0.055], [-0.03, -0.055], [-0.034, -0.05], [-0.034, -0.014]];
+const INNER_FRAME = [[-0.05, -0.057], [0.004, -0.057], [0.012, -0.064], [0.004, -0.072], [-0.05, -0.07]];
+function glazing(c, t, poly, cab) {
+  const { d, level } = c, nrm = (u, y) => sideNormal(y, t), on = sideMap(c, t);
+  const st = stations(poly, on, nrm);
+  // Black return from the skin to the glass, then a rubber gasket whose
+  // bead stands proud of the glass.
+  d.add(sweep(st, [[0, 0.001], [0, -0.028]], { loop: true, towards: [1, 0] }), frame, 'enamel');
+  d.add(sweep(st, GASKET, { loop: true, shut: true }), rubber, 'enamel');
+  // Lower light and upper light either side of the transom.
+  const T = TRAM.transom, mid = tri => (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
+  const panes = slice(poly, [], [], [T - 0.03, T + 0.03]).filter(tri => Math.abs(mid(tri) - T) > 0.03);
+  level.mesh('glass', sheet(panes, sideMap(c, t, -0.022)), { cast: false });
+  const [ua, ub] = spanAt(poly, T);
+  d.add(sweep([ua, ub].map(u => [V(...on(u, T)), sideUp(T, t), sideNormal(T, t)]), TRANSOM, { shut: true }), frame, 'metal');
+  if (!cab) {
+    // The upper light is a top-hung hopper in its own slim frame.
+    const hop = roundPoly([[ua + 0.02, T + 0.036], [ub - 0.02, T + 0.036], [ub - 0.02, HEAD - 0.025], [ua + 0.02, HEAD - 0.025]], 0.04, 3);
+    d.add(sweep(stations(hop, on, nrm), [[0, -0.016], [0.022, -0.016], [0.022, -0.042], [0, -0.042]], { loop: true, shut: true }), frame, 'metal');
+    // Latch on the hopper's lower rail.
+    d.box(c.X((ua + ub) / 2), T + 0.05, c.Z + t * (sideAt(T + 0.05) - 0.05), 0.09, 0.02, 0.025, alu, 'metal');
+  }
+  // Lining return inside and a moulded frame standing off the lining.
+  d.add(sweep(st, [[0, -0.03], [0, -WALL - 0.002]], { loop: true, towards: [1, 0] }), lining, 'laminate');
+  d.add(sweep(st, INNER_FRAME, { loop: true, shut: true }), 0xe2e4df, 'laminate');
+}
+
+// ---- Doorways: portal returns, threshold, plug leaves and seals ----
+function doorway(c, t, dc, opened) {
+  const { d, level, X, Z } = c, F = TRAM.floor, top = TRAM.doorTop, nrm = (u, y) => sideNormal(y, t);
+  const hole = doorHole(dc);
+  const portal = [...hole.slice(1), hole[0]];
+  d.add(sweep(stations(portal, sideMap(c, t), nrm, false), [[0, 0.001], [0, -WALL - 0.006]], { towards: [1, 0] }), darkGrey, 'enamel');
+  // Aluminium threshold with a yellow nosing and LED step lights low in
+  // both reveals.
+  d.box(X(dc), F - 0.008, Z + t * (HW - 0.032), 1.29, 0.016, 0.07, 0x8d969a, 'metal');
+  d.box(X(dc), F - 0.005, Z + t * (HW + 0.002), 1.29, 0.014, 0.022, yellow, 'enamel');
+  for (let i = -12; i <= 12; i++) d.box(X(dc + i * 0.05), F + 0.0005, Z + t * (HW - 0.035), 0.012, 0.003, 0.05, 0x6f777b, 'metal');
+  for (const s of sides) {
+    d.box(X(dc + s * 0.641), F + 0.07, Z + t * (HW - 0.03), 0.008, 0.05, 0.03, glow(0xf4f7ff, opened ? 2.4 : 0.5), 'light');
+  }
+  // Door-open lamp and the outside push button.
+  const yl = top + 0.06;
+  d.box(X(dc), yl, Z + t * (sideAt(yl) + 0.004), 0.16, 0.05, 0.012, 0x15181b, 'enamel');
+  d.box(X(dc), yl, Z + t * (sideAt(yl) + 0.011), 0.1, 0.028, 0.006, opened ? glow(0xffa43a, 2.2) : 0x3a2a14, opened ? 'light' : 'enamel');
+  const pb = dc + 0.76, pn = sideNormal(1.1, t);
+  d.add(turned([[0, 0], [0.04, 0], [0.042, 0.012], [0.036, 0.02], [0, 0.02]], 16, [X(pb), 1.1, Z + t * HW], [X(pb) + pn.x, 1.1 + pn.y, Z + t * HW + pn.z]), 0x1d2328, 'enamel');
+  d.add(turned([[0, 0.018], [0.024, 0.018], [0.026, 0.024], [0, 0.026]], 16, [X(pb), 1.1, Z + t * HW], [X(pb), 1.1, Z + t * (HW + 1)], true), opened ? glow(0x52ff8a, 1.4) : 0x1f5a34, opened ? 'light' : 'enamel');
+  // Plug leaves: flush in the opening when shut, swung out and slid along
+  // the body when open. Each leaf follows the tumblehome.
+  for (const s of sides) leaf(c, t, opened ? dc + s * 0.98 : dc + s * 0.3225, opened ? 0.075 : 0, -s, opened);
+  if (opened) {
+    // Door rails and the swing arms that carry the leaves out.
+    for (const s of sides) {
+      const u = dc + s * 0.98, y = top + 0.03;
+      d.box(X(u), y, Z + t * (sideAt(y) + 0.045), 0.62, 0.035, 0.05, steel, 'metal', 0.01);
+      d.rod([X(dc + s * 0.62), y, Z + t * sideAt(y)], [X(dc + s * 0.75), y, Z + t * (sideAt(y) + 0.06)], 0.012, darkGrey, 'metal', 8);
+    }
+  }
+}
+
+// One door leaf; `seal` is the direction of its closing edge along u.
+function leaf(c, t, uc, lift, seal, opened) {
+  const { d, level } = c, F = TRAM.floor, top = TRAM.doorTop, nrm = (u, y) => sideNormal(y, t), depth = 0.045;
+  const a = uc - 0.318, b = uc + 0.318;
+  const outline = roundPoly([[a, F + 0.012], [b, F + 0.012], [b, top - 0.01], [a, top - 0.01]], [0.02, 0.02, 0.035, 0.035], 3);
+  const light = roundPoly([[uc - 0.25, 0.68], [uc + 0.25, 0.68], [uc + 0.25, top - 0.11], [uc - 0.25, top - 0.11]], 0.05, 3);
+  const cuts = [0.4, WAIST, 0.64];
+  const paint = (u, y, cy) => cy < 0.64 ? grime(maroon, y + 0.25) : col(0x23282d);
+  d.add(face(sheet(slice(outline, [light], [], cuts), sideMap(c, t, lift), paint), V(0, 0, t)), 0xffffff, 'enamel');
+  d.add(face(sheet(slice(outline, [light], [], cuts), sideMap(c, t, lift - depth)), V(0, 0, -t)), 0x9aa2a8, 'laminate');
+  d.add(sweep(stations(outline, sideMap(c, t, lift), nrm), [[0, 0], [0, -depth]], { loop: true, towards: [-1, 0] }), 0x23282d, 'enamel');
+  d.add(sweep(stations(light, sideMap(c, t, lift), nrm), [[0, 0], [0, -depth]], { loop: true, towards: [1, 0] }), 0x23282d, 'enamel');
+  d.add(sweep(stations(light, sideMap(c, t, lift), nrm), [[-0.004, 0.003], [0.01, 0.003], [0.014, -0.004], [0.014, -0.02], [-0.004, -0.02]], { loop: true, shut: true }), rubber, 'enamel');
+  level.mesh('glass', sheet(slice(light), sideMap(c, t, lift - 0.022)), { cast: false });
+  // Soft rubber nosing along the closing edge.
+  const ue = seal > 0 ? b : a, on = sideMap(c, t, lift - 0.022);
+  const edge = [F + 0.03, WAIST, top - 0.03].map(y => [V(...on(ue, y)), V(seal, 0, 0), sideNormal(y, t)]);
+  const bulb = Array.from({ length: 8 }, (_, i) => { const q = i / 8 * Math.PI * 2; return [0.008 + 0.014 * Math.cos(q), 0.012 * Math.sin(q)]; });
+  d.add(sweep(edge, bulb, { shut: true }), rubber, 'enamel');
+  // Inside grab bar on stand-offs.
+  const inside = sideMap(c, t, lift - depth - 0.035), ug = uc + seal * 0.2;
+  d.rod(inside(ug, 0.95), inside(ug, 1.6), 0.014, chrome, 'metal', 8);
+  for (const y of [0.98, 1.57]) d.rod(inside(ug, y), sideMap(c, t, lift - depth)(ug, y), 0.009, chrome, 'metal', 6);
+}
+
+// ---- Bogie fairings: hinged skirt panels with wheel arches ----
+function fairing(c, t, ub) {
+  const { d, X, Z } = c, wy = WHEEL, low = FOOT + 0.015, nrm = (u, y) => sideNormal(y, t);
+  const pts = [[ub - FAIR + 0.006, low, 0]];
+  const arches = [];
+  for (const ua of [ub - AXLE, ub + AXLE]) {
+    const arch = [[ua - ARCH, low]];
+    for (let i = 0; i <= 12; i++) { const q = Math.PI * (1 - i / 12); arch.push([ua + ARCH * Math.cos(q), wy + ARCH * Math.sin(q)]); }
+    arch.push([ua + ARCH, low]);
+    arches.push(arch);
+    for (const p of arch) pts.push([...p, 0]);
+  }
+  pts.push([ub + FAIR - 0.006, low, 0], [ub + FAIR - 0.006, FAIR_TOP - 0.006, 0.075], [ub - FAIR + 0.006, FAIR_TOP - 0.006, 0.075]);
+  const outline = roundPoly(pts.map(p => p.slice(0, 2)), pts.map(p => p[2]));
+  const lift = 0.02, on = sideMap(c, t, lift);
+  const paint = (u, y, cy) => cy < 0.26 ? grime(skirt, y) : grime(maroon, y);
+  d.add(face(sheet(slice(outline, [], [], [0.18, 0.26, 0.4, 0.55]), on, paint), V(0, 0, t)), 0xffffff, 'enamel');
+  d.add(sweep(stations(outline, on, nrm), [[0, 0], [0, -lift - 0.004]], { loop: true, towards: [-1, 0] }), grime(maroon, 0.45), 'enamel');
+  // Rubber edging round each arch.
+  const ring = Array.from({ length: 6 }, (_, i) => { const q = i / 6 * Math.PI * 2; return [-0.002 + 0.009 * Math.cos(q), 0.002 + 0.009 * Math.sin(q)]; });
+  for (const arch of arches) d.add(sweep(stations(arch.map(p => [p[0], p[1]]).reverse(), on, nrm, false), ring, { shut: true }), rubber, 'enamel');
+  // Quarter-turn latches and the hinge along the top edge.
+  for (const s of sides) {
+    const u = ub + s * (FAIR - 0.08), y = FAIR_TOP - 0.09, p = on(u, y), n = sideNormal(y, t);
+    d.add(turned([[0, 0], [0.02, 0], [0.022, 0.004], [0.016, 0.007], [0, 0.007]], 14, p, [p[0] + n.x, p[1] + n.y, p[2] + n.z]), 0x9aa2a6, 'metal');
+    d.box(p[0], p[1], p[2] + t * 0.007, 0.026, 0.005, 0.004, 0x202326, 'metal');
+  }
+  const yh = FAIR_TOP - 0.012;
+  d.rod(on(ub - FAIR + 0.05, yh), on(ub + FAIR - 0.05, yh), 0.007, grime(maroon, 0.7), 'enamel', 8);
+}
+
+// ---- Running gear behind the fairings ----
+const WHEEL_DISC = [[0, 0.14], [0.075, 0.14], [0.09, 0.125], [0.13, 0.1], [0.215, 0.095], [0.225, 0.105], [0.225, 0.03], [0.13, 0.035], [0.09, 0.02], [0.075, 0], [0, 0]];
+const TYRE = [[0.222, 0.108], [0.262, 0.108], [0.272, 0.098], [0.278, 0.03], [0.283, 0.024], [0.3, 0.012], [0.302, 0.004], [0.296, 0], [0.222, 0], [0.222, 0.108]];
+function bogie(c, ub) {
+  const { d, X, Z } = c, wy = WHEEL;
+  for (const t of sides) {
+    // Dark wheel well behind the arches, so the saloon is never seen through it.
+    const zi = Z + t * 0.6, zo = Z + t * (HW + 0.01), x0 = X(ub - FAIR + 0.01), x1 = X(ub + FAIR - 0.01), y1 = TRAM.floor + 0.3;
+    const quad = (pts, want) => d.add(face(surface(pts.flat(), [0, 1, 2, 0, 2, 3]), want), 0x0e1012, 'metal');
+    quad([[x0, 0, zi], [x1, 0, zi], [x1, y1, zi], [x0, y1, zi]], V(0, 0, t));
+    quad([[x0, y1, zi], [x1, y1, zi], [x1, y1, zo], [x0, y1, zo]], V(0, -1, 0));
+    quad([[x0, 0, zi], [x0, y1, zi], [x0, y1, zo], [x0, 0, zo]], V(1, 0, 0));
+    quad([[x1, 0, zi], [x1, y1, zi], [x1, y1, zo], [x1, 0, zo]], V(-1, 0, 0));
+    for (const ua of [ub - AXLE, ub + AXLE]) {
+      const a = [X(ua), wy, Z + t * 0.655], b = [X(ua), wy, Z + t * 0.8];
+      d.add(turned(WHEEL_DISC, 12, a, b), 0x2b2f33, 'metal');
+      d.add(turned(TYRE, 14, a, b), 0x9aa3a7, 'metal');
+      // Outboard axle box with a bolted end cover.
+      const box0 = [X(ua), wy, Z + t * 0.84], box1 = [X(ua), wy, Z + t * 0.97];
+      d.add(turned([[0, 0], [0.085, 0], [0.085, 0.1], [0.072, 0.125], [0, 0.125]], 16, box0, box1), 0x30353a, 'metal');
+      for (let i = 0; i < 6; i++) {
+        const q = i * Math.PI / 3;
+        d.bolt(X(ua + Math.cos(q) * 0.05), wy + Math.sin(q) * 0.05, Z + t * 0.963, 0.008, 0x9aa2a6, 0, 0, t);
+      }
+      // Rubber-metal chevron springs between the axle box and the frame.
+      for (let i = 0; i < 5; i++) {
+        d.box(X(ua), wy + 0.1 + i * 0.026, Z + t * 0.905, 0.2 - i * 0.008, 0.02, 0.12,
+          i % 2 ? 0x17191b : 0x596066, i % 2 ? 'enamel' : 'metal');
+      }
+    }
+    // Side frame over both axle boxes, and the magnetic track brake hung
+    // between the wheels just above the rail.
+    d.box(X(ub), wy + 0.27, Z + t * 0.905, 2 * AXLE + 0.34, 0.09, 0.13, 0x26292d, 'metal', 0.02);
+    d.box(X(ub), 0.05, Z + t * 0.72, 0.4, 0.06, 0.1, 0x1d2023, 'metal');
+    for (const s of sides) d.rod([X(ub + s * 0.14), 0.08, Z + t * 0.72], [X(ub + s * 0.14), wy + 0.22, Z + t * 0.84], 0.012, 0x4a5257, 'metal', 6);
+    // Sand hose aimed at the rail ahead of the outer wheel.
+    const us = ub - AXLE - ARCH + 0.05;
+    d.pipe([[X(us + 0.02), 0.5, Z + t * 0.84], [X(us + 0.04), 0.25, Z + t * 0.76], [X(us + 0.09), 0.05, Z + t * 0.72]], 0.013, 0x15171a, 'enamel', 6, 8);
+  }
+}
+
+// ---- Markings on the side ----
+function bodyMarks(c, t) {
+  const { d, put, lit, X, Z, number } = c;
+  const yaw = t > 0 ? 0 : Math.PI;
+  // Amber side markers and the fleet number at each end.
+  for (const u of [-6.7, -2.6, 2.6, 6.7]) {
+    d.add(turned([[0, 0], [0.03, 0], [0.032, 0.006], [0, 0.01]], 12, [X(u), 0.58, Z + t * HW], [X(u), 0.58, Z + t * 2]),
+      glow(0xffa040, 1.6), 'light');
+  }
+  for (const k of sides) put(number, X(k * 6.55), 0.86, Z + t * (HW + 0.004), 0.36, 0.16, yaw);
+  // A side destination display behind the glass by the middle door.
+  const y = 2.33, v = sideAt(y);
+  d.box(X(-1.55), y, Z + t * (v - 0.075), 1.0, 0.2, 0.02, black, 'enamel');
+  lit('dest', X(-1.55), y, Z + t * (v - 0.062), 0.9, 0.16, yaw);
+}
+
+// ---- Cab ends: lofted nose, wrapped windscreen and brow ----
+function cabEnd(c, k) {
+  const { d, level, put, lit, X, Z, lead, number } = c;
+  const F = TRAM.floor, C = TRAM.ceiling, inner = HW - WALL, outer = k === lead;
+  const ang = k > 0 ? halfPi : -halfPi;
+  const centre = V(X(k * 6.4), 1.6, Z), outward = m => m.clone().sub(centre);
+  const at = (u, y, v) => [X(k * u), y, Z + v];
+  const zone = (ys, from = 0, to = -1) => {
+    const plans = ys.map(planRow), n = plans[0].length, last = to < 0 ? n + to : to;
+    return face(grid(ys.length, last - from + 1, (i, j) => at(plans[i][from + j][0], ys[i], plans[i][from + j][1])), outward);
+  };
+  const ys = (a, b) => ROOF.pts.map(p => p[1]).filter(y => y > a + 1e-3 && y < b - 1e-3);
+  const n = planRow(1).length;
+  d.add(zone([FOOT, 0.09, 0.105, 0.12, 0.135, 0.2, 0.26]), grime(skirt, 0.12), 'enamel');
+  d.add(zone([0.26, 0.3, 0.34, 0.38, 0.42, 0.46, 0.5, 0.54, 0.58, 0.62]), grime(maroon, 0.5), 'enamel');
+  d.add(zone([0.62, 0.66, 0.72, 0.8, 0.9, 1.0, WAIST]), maroon, 'enamel');
+  d.add(zone([WAIST, WAIST + 0.025]), pinstripe, 'enamel');
+  d.add(zone([WAIST + 0.025, 1.16, 1.2]), black, 'enamel');
+  // Windscreen: one curved pane from pillar to pillar, black frit at the
+  // pillars and along the head where the display shows through.
+  const glassRows = [1.2, 1.45, 1.7, 1.95, 2.2, 2.45, 2.62, ...ys(2.62, GLASS_TOP), GLASS_TOP];
+  level.mesh('glass', zone(glassRows, 1, n - 2), { cast: false });
+  d.add(inflate(zone(glassRows, 0, 1), 0.002), black, 'enamel');
+  d.add(inflate(zone(glassRows, n - 2, n - 1), 0.002), black, 'enamel');
+  d.add(inflate(zone([2.86, 2.875, GLASS_TOP]), 0.002), black, 'enamel');
+  d.add(inflate(zone([1.2, 1.225, 1.25]), 0.002), black, 'enamel');
+  d.add(zone([GLASS_TOP, ...ys(GLASS_TOP, ROOF.crown), ROOF.crown]), ivory, 'enamel');
+  d.add(zone([ROOF.crown, ...ys(ROOF.crown, TRAM.roof), TRAM.roof]), roofGrey, 'enamel');
+
+  // Anything fixed to the nose follows its surface.
+  const nose = (y, v, lift = 0) => { const u = noseU(y, v), m = noseNormal(y, v); return [X(k * (u + m.x * lift)), y + m.y * lift, Z + v + m.z * lift]; };
+  const normal = (y, v) => { const m = noseNormal(y, v); return V(k * m.x, m.y, m.z); };
+  const badge = (outline, lift, color, kind = 'enamel', step = 0.05) => {
+    const vs = outline.map(p => p[0]), hs = outline.map(p => p[1]), xs = [], yy = [];
+    for (let v = Math.min(...vs) + step; v < Math.max(...vs); v += step) xs.push(v);
+    for (let y = Math.min(...hs) + step; y < Math.max(...hs); y += step) yy.push(y);
+    const on = (v, y) => nose(y, v, lift);
+    d.add(face(sheet(slice(outline, [], xs, yy), on), outward), color, kind);
+    const st = stations(ccwLoop(outline), on, (v, y) => normal(y, v));
+    d.add(sweep(st, [[0, 0], [0, -lift - 0.003]], { loop: true, towards: [-1, 0] }), color, kind);
+  };
+  const lamp = (y, v, r, lens, lensKind) => {
+    const p = nose(y, v, 0.006), m = normal(y, v), q = [p[0] + m.x, p[1] + m.y, p[2] + m.z];
+    // Chrome bezel and reflector bowl round a domed lens.
+    d.add(turned([[r * 1.22, 0], [r * 1.24, 0.008], [r * 1.12, 0.014], [r, 0.012], [r * 0.7, 0.006], [r * 0.45, 0.003]], 14, p, q, true), chrome, 'metal');
+    d.add(turned([[0, 0.009], [r * 0.42, 0.007], [r * 0.48, 0.003]], 16, p, q, true), lens, lensKind);
+  };
+  // Bumper: ribbed steel anticlimber across the nose, coupler flap below.
+  const anti = roundPoly([[-0.8, 0.43], [0.8, 0.43], [0.8, 0.535], [-0.8, 0.535]], 0.03, 3);
+  badge(anti, 0.012, 0x1c1f22, 'metal', 0.1);
+  for (const y of [0.455, 0.483, 0.511]) {
+    const path = [];
+    for (let v = -0.77; v <= 0.771; v += 0.07) path.push([V(...nose(y, v, 0.012)), V(0, 1, 0), normal(y, v)]);
+    d.add(sweep(path, [[-0.007, -0.002], [0.007, -0.002], [0.005, 0.006], [-0.005, 0.006]], { shut: true }), 0x2a2e31, 'metal');
+  }
+  const flap = roundPoly([[-0.3, 0.13], [0.3, 0.13], [0.3, 0.25], [-0.3, 0.25]], 0.035, 3);
+  d.add(sweep(stations(flap, (v, y) => nose(y, v, 0.001), (v, y) => normal(y, v)), [[-0.004, -0.003], [0.004, -0.003], [0.004, 0.002], [-0.004, 0.002]], { loop: true, shut: true }), 0x111315, 'enamel');
+  d.rod(nose(0.24, -0.26, 0.004), nose(0.24, 0.26, 0.004), 0.008, 0x3a3f43, 'metal', 8);
+  // Lamp clusters: smoked pods carrying the main and high-beam lamps,
+  // a tail lamp round the corner and an indicator above.
+  for (const t of sides) {
+    const pod = ccwLoop(roundPoly([[t * 0.54, 0.785], [t * 1.08, 0.785], [t * 1.08, 0.945], [t * 0.54, 0.945]], 0.06, 3));
+    badge(pod, 0.005, 0x0d0f11, 'glass', 0.05);
+    lamp(0.865, t * 0.88, 0.058, outer ? glow(0xfff1d8, 5) : 0x2a2622, outer ? 'light' : 'enamel');
+    lamp(0.865, t * 0.69, 0.045, outer ? glow(0xfff6e8, 3) : 0x2a2622, outer ? 'light' : 'enamel');
+    lamp(0.865, t * 1.02, 0.032, outer ? 0x3a1010 : glow(0xff1a1a, 2.6), outer ? 'enamel' : 'light');
+    badge(ccwLoop(roundPoly([[t * 0.98, 0.975], [t * 1.1, 0.975], [t * 1.1, 1.01], [t * 0.98, 1.01]], 0.012, 2)), 0.004, glow(0xffa040, 0.5), 'light', 0.04);
+    // Roof marker lamps at the brow corners.
+    const pm = nose(2.97, t * 0.7, 0.004), nm = normal(2.97, t * 0.7);
+    d.add(turned([[0, 0], [0.03, 0], [0.032, 0.01], [0, 0.016]], 12, pm, [pm[0] + nm.x, pm[1] + nm.y, pm[2] + nm.z]),
+      outer ? glow(0xffe6c0, 2.5) : glow(0xff2020, 2.2), 'light');
+  }
+  const ph = nose(3.0, 0, 0.004), nh = normal(3.0, 0);
+  d.add(turned([[0, 0], [0.05, 0], [0.05, 0.012], [0, 0.018]], 16, ph, [ph[0] + nh.x, ph[1] + nh.y, ph[2] + nh.z]),
+    outer ? glow(0xfff3dc, 3) : 0x2b2b2b, outer ? 'light' : 'enamel');
+  put(number, X(k * (noseU(0.71, 0) + 0.004)), 0.71, Z, 0.32, 0.14, ang);
+  // Black underframe set in under the nose.
+  d.box(X(k * 6.95), 0.05, Z, 0.6, 0.07, 2.2, 0x07080a, 'metal');
+  // Destination display behind the head of the windscreen.
+  const ud = noseU(2.87, 0) - 0.04;
+  d.box(X(k * (ud - 0.04)), 2.74, Z, 0.04, 0.3, 1.9, 0x050607, 'enamel');
+  lit('dest', X(k * ud), 2.74, Z, 1.6, 0.26, ang);
+  // Mirrors on swan-neck arms at the pillars.
+  for (const t of sides) {
+    const ua = pillarAt(2.28) - 0.14, base = [X(k * ua), 2.28, Z + t * sideAt(2.28)];
+    const tip = [X(k * (ua + 0.05)), 2.3, Z + t * (sideAt(2.28) + 0.28)];
+    d.pipe([base, [X(k * (ua - 0.02)), 2.34, Z + t * (sideAt(2.28) + 0.1)], [X(k * (ua + 0.02)), 2.34, Z + t * (sideAt(2.28) + 0.22)], tip], 0.016, black, 'enamel', 8, 10);
+    d.box(tip[0], 2.24, tip[2], 0.09, 0.26, 0.15, 0x16191c, 'enamel', 0.04);
+    d.box(tip[0] - k * 0.047, 2.24, tip[2], 0.006, 0.22, 0.12, 0x5d6a72, 'glass');
+  }
+  // Wipers park beside the pillars; the droplet layer sits on each half.
+  const wipers = [];
+  for (const t of sides) {
+    put('drizzle', X(k * (noseU(1.85, 0.56) + 0.016)), 1.85, Z + t * 0.56, 1.08, 1.24, ang, { mirror: t > 0, wipe: true, pitch: -RAKE });
+    const u = noseU(WIPER.y, 0.55) + 0.035 + 0.012 * (t > 0);
+    wipers.push({ x: X(k * u), y: WIPER.y, z: Z + WIPER.z * t, side: t, tilt: k * RAKE });
+    // Wiper motor spindle housing on the sill.
+    const p = nose(1.24, t * WIPER.z, 0.004), m = normal(1.24, t * WIPER.z);
+    d.add(turned([[0, 0], [0.028, 0], [0.024, 0.02], [0, 0.024]], 12, p, [p[0] + m.x, p[1] + m.y, p[2] + m.z]), 0x15181b, 'enamel');
+  }
+  cabInterior(c, k);
+  put.flat('shadow', X(k * (TRAM.half - 0.5)), 0.006, Z, 2.4, 0.9);
+  return wipers;
+}
+const ccwLoop = pts => {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; }
+  return a < 0 ? pts.slice().reverse() : pts;
+};
+
+// Driver's desk, displays, controller, seat and the bulkhead behind.
+function cabInterior(c, k) {
+  const { d, level, X, Z } = c, F = TRAM.floor, C = TRAM.ceiling, inner = HW - WALL, end = k * TRAM.half;
+  const back = k * TRAM.cab;
+  const desk = new THREE.Shape([[6.6, 0.95], [7.3, 0.95], [7.36, 1.12], [7.3, 1.19], [7.05, 1.17], [6.72, 1.07]]
+    .map(([u, y]) => new THREE.Vector2(X(k * u), y)));
+  const g = new THREE.ExtrudeGeometry(desk, { depth: 2.0, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2, curveSegments: 1 });
+  d.add(g.translate(0, 0, Z - 1.0), 0x1e2329, 'enamel');
+  // Driver displays: dim, mostly dark UI in black bezels.
+  for (const v of [-0.45, 0, 0.45]) {
+    d.box(X(end - k * 0.465), 1.33, Z + v, 0.035, 0.18, 0.28, 0x111417, 'enamel');
+    d.box(X(end - k * 0.485), 1.33, Z + v, 0.01, 0.13, 0.23, glow(v ? 0x2f5a74 : 0x3f6e58, 0.55), 'light');
+  }
+  // Master controller on the left of the desk.
+  const mc = [X(k * 6.95), 1.18, Z - 0.62];
+  d.rod(mc, [mc[0] - k * 0.04, 1.3, mc[2]], 0.012, 0x2c3238, 'metal', 8);
+  d.add(turned([[0, 0], [0.03, 0.01], [0.032, 0.03], [0.02, 0.05], [0, 0.055]], 12, [mc[0] - k * 0.04, 1.29, mc[2]], [mc[0] - k * 0.04, 2, mc[2]]), 0x0f1113, 'enamel');
+  // Cab floor, ceiling, side linings and the sun blind cassette.
+  d.box(X(k * 6.75), 0.43, Z, 1.3, 0.02, 2.3, 0x23282c, 'stone');
+  d.box(X(k * 6.7), C - 0.02, Z, 1.2, 0.03, 2.25, 0x202529, 'enamel');
+  d.rod([X(k * (noseU(2.58, 0) - 0.07)), 2.58, Z - 0.95], [X(k * (noseU(2.58, 0) - 0.07)), 2.58, Z + 0.95], 0.025, 0x15181b, 'enamel', 10);
+  for (const t of sides) {
+    const outline = roundPoly([[k * 6.06, 0.43], [k * (pillarAt(0.43) - 0.06), 0.43], [k * (pillarAt(2.52) - 0.06), 2.52], [k * 6.06, 2.52]], 0);
+    const win = c.windows.filter(w => w[2] === t && w[3] && Math.sign(w[0]) === k).map(w => aperture(w[0], w[1], true));
+    d.add(face(sheet(slice(ccwLoop(outline), win, [], [WAIST]), sideMap(c, t, -WALL)), V(0, 0, -t)), 0x3b4248, 'enamel');
+  }
+  // Driver's seat on a pedestal, facing the windscreen.
+  const kit = seatParts();
+  const m = new THREE.Matrix4().makeRotationY(k > 0 ? 0 : Math.PI).setPosition(X(back + k * 0.18), 0.45, Z - 0.05);
+  d.add(kit.shell.clone().applyMatrix4(m), 0x15191d, 'laminate');
+  d.add(kit.cushion.clone().applyMatrix4(m), 0x22272c, 'leaf');
+  d.add(kit.back.clone().applyMatrix4(m), 0x22272c, 'leaf');
+  d.box(X(back + k * 0.42), 0.62, Z - 0.05, 0.14, 0.38, 0.14, 0x2c3238, 'metal', 0.02);
+  d.box(X(back + k * 0.2), 1.48, Z - 0.05, 0.1, 0.18, 0.3, 0x15191d, 'laminate', 0.04);
+  // Bulkhead: pale panel on the saloon side, a door and a glazed light.
+  for (const [y0, y1, z0, z1] of [[F, 1.5, -inner, inner], [2.2, C, -inner, inner], [1.5, 2.2, -inner, -0.8], [1.5, 2.2, 0.1, inner]]) {
+    d.box(X(back - k * 0.035), (y0 + y1) / 2, Z + (z0 + z1) / 2, 0.01, y1 - y0, z1 - z0, panel, 'laminate');
+    d.box(X(back + k * 0.035), (y0 + y1) / 2, Z + (z0 + z1) / 2, 0.01, y1 - y0, z1 - z0, 0x3b4248, 'enamel');
+  }
+  for (const y of [1.5, 2.2]) d.box(X(back), y, Z - 0.35, 0.08, 0.04, 0.94, black, 'enamel');
+  for (const z of [-0.8, 0.1]) d.box(X(back), 1.85, Z + z, 0.08, 0.74, 0.04, black, 'enamel');
+  d.box(X(back - k * 0.042), (F + 2.1) / 2, Z + 0.55, 0.012, 2.1 - F, 0.7, 0x9aa2a8, 'laminate');
+  level.mesh('glass', new THREE.PlaneGeometry(0.9, 0.7).rotateY(k > 0 ? -halfPi : halfPi).translate(X(back - k * 0.05), 1.85, Z - 0.35), { cast: false });
+  d.box(X(back - k * 0.045), 1.22, Z + 0.3, 0.02, 0.04, 0.08, chrome, 'metal');
+  // Network map in an aluminium frame on the saloon face.
+  c.put('flysheets', X(back - k * 0.044), 1.0, Z - 0.42, 0.5, 0.62, k > 0 ? -halfPi : halfPi);
+  for (const [y, v, h, w] of [[0.68, -0.42, 0.02, 0.54], [1.32, -0.42, 0.02, 0.54], [1.0, -0.69, 0.66, 0.02], [1.0, -0.15, 0.66, 0.02]]) {
+    d.box(X(back - k * 0.046), y, Z + v, 0.012, h, w, alu, 'metal');
+  }
+}
+
+// ---- Roof equipment ----
+function roofEquipment(c) {
+  const { d, X, Z } = c;
+  for (const ub of BOGIES) hvac(c, ub);
+  resistors(c, -1.45);
+  pantograph(d, X(1.1), TRAM.roof, Z);
+  // Cab coolers: low faired units over each cab.
+  for (const k of sides) {
+    const sec = new THREE.Shape(roundPoly([[-0.5, 0], [0.5, 0], [0.42, 0.16], [-0.42, 0.16]], [0.01, 0.01, 0.06, 0.06]).map(p => new THREE.Vector2(...p)));
+    const g = new THREE.ExtrudeGeometry(sec, { depth: 0.72, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.02, bevelSegments: 2, curveSegments: 1 });
+    d.add(g.rotateY(halfPi).translate(X(k * 6.15) - 0.36, TRAM.roof - 0.025, Z), 0xd9dad3, 'enamel');
+    for (let i = -5; i <= 5; i++) d.box(X(k * 6.15 + i * 0.055), TRAM.roof + 0.15, Z, 0.022, 0.006, 0.6, 0x2a2f33, 'metal');
+  }
+  // Roof cable from the pantograph to the equipment, on stand-off insulators.
+  const y = TRAM.roof + 0.08;
+  d.pipe([[X(0.5), y, Z + 0.3], [X(-0.2), y, Z + 0.42], [X(-0.7), y, Z + 0.42]], 0.016, 0x0f1012, 'enamel', 8, 16);
+  for (const u of [0.3, -0.4]) d.add(turned(INSULATOR.map(([r, h]) => [r * 0.6, h * 0.4]), 10, [X(u), TRAM.roof - 0.01, Z + 0.38], [X(u), TRAM.roof + 1, Z + 0.38]), 0xb9bcb3, 'enamel');
+}
+
+// Air-conditioning unit: rounded housing, louvred condenser sides, two
+// fan guards, bolted lid and lifting eyes.
+function hvac(c, ub) {
+  const { d, X, Z } = c, base = TRAM.roof + 0.05, h = 0.3, len = 1.9, half = 0.8;
+  for (const s of sides) for (const v of [-0.6, 0.6]) d.box(X(ub + s * 0.82), base - 0.035, Z + v, 0.14, 0.09, 0.12, 0x3d4448, 'metal');
+  const sec = new THREE.Shape(roundPoly([[-half, 0], [half, 0], [half - 0.06, h], [-half + 0.06, h]], [0.02, 0.02, 0.07, 0.07]).map(p => new THREE.Vector2(...p)));
+  const g = new THREE.ExtrudeGeometry(sec, { depth: len - 0.06, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2, curveSegments: 1 });
+  d.add(g.rotateY(halfPi).translate(X(ub) - (len - 0.06) / 2, base, Z), 0xcfd2cd, 'enamel');
+  const top = base + h + 0.03, sideV = y => half + 0.03 - 0.06 * (y - base) / h;
+  for (const t of sides) for (const s of sides) {
+    // Louvre panel: recessed dark backing, framed, with angled slats.
+    const u = ub + s * 0.47, y0 = base + 0.06, y1 = base + 0.25;
+    d.box(X(u), (y0 + y1) / 2, Z + t * (sideV((y0 + y1) / 2) + 0.002), 0.76, y1 - y0 + 0.02, 0.006, 0x101315, 'metal', 0, 0, t * 0.2);
+    for (let i = 0; i < 9; i++) {
+      const y = y0 + 0.01 + i * 0.021;
+      d.box(X(u), y, Z + t * (sideV(y) + 0.012), 0.74, 0.004, 0.03, 0x9aa3a7, 'metal', 0, 0, t * 0.75);
+    }
+    for (const yy of [y0 - 0.005, y1 + 0.005]) d.box(X(u), yy, Z + t * (sideV(yy) + 0.012), 0.78, 0.012, 0.024, 0xb7bdb9, 'metal');
+    for (const e of sides) d.box(X(u + e * 0.385), (y0 + y1) / 2, Z + t * (sideV((y0 + y1) / 2) + 0.012), 0.012, y1 - y0 + 0.02, 0.024, 0xb7bdb9, 'metal', 0, 0, t * 0.2);
+  }
+  for (const s of sides) {
+    // Condenser fan: dark throat, shroud ring, wire guard and blades.
+    const x = X(ub + s * 0.48), r = 0.25;
+    d.rod([x, top - 0.004, Z], [x, top + 0.002, Z], r, 0x111315, 'metal', 28);
+    d.add(new THREE.TorusGeometry(r + 0.012, 0.016, 5, 24).rotateX(halfPi).translate(x, top + 0.008, Z), 0xb9bfbb, 'metal');
+    for (const rr of [0.07, 0.14, 0.21]) d.add(new THREE.TorusGeometry(rr, 0.0035, 3, 20).rotateX(halfPi).translate(x, top + 0.03, Z), 0x3a4044, 'metal');
+    for (let i = 0; i < 8; i++) {
+      const q = i * Math.PI / 4;
+      d.rod([x, top + 0.03, Z], [x + Math.cos(q) * r, top + 0.012, Z + Math.sin(q) * r], 0.0035, 0x3a4044, 'metal', 4);
+    }
+    for (let i = 0; i < 5; i++) d.box(x, top + 0.006, Z, 0.36, 0.004, 0.07, 0x2b3034, 'metal', 0, i * Math.PI * 2 / 5, 0, 0.25);
+    d.add(turned([[0, 0.04], [0.035, 0.035], [0.04, 0.01], [0.04, 0]], 12, [x, top, Z], [x, top + 1, Z]), 0x30363a, 'metal');
+  }
+  // Lid fasteners along both edges and across the joint, lifting eyes.
+  for (let i = 0; i <= 9; i++) for (const t of sides) d.bolt(X(ub - 0.85 + i * 0.19), top - 0.028, Z + t * 0.7, 0.009, 0x8a9296, 0, 1, 0);
+  d.box(X(ub), top - 0.029, Z, 0.006, 0.004, 1.5, 0x2a2f33, 'metal');
+  for (const s of sides) for (const t of sides) {
+    d.add(new THREE.TorusGeometry(0.022, 0.006, 4, 8).translate(X(ub + s * 0.86), top - 0.005, Z + t * 0.66), 0x7c858a, 'metal');
+  }
+}
+
+// Braking resistor: an open steel cage over stacked grid fins.
+function resistors(c, u0) {
+  const { d, X, Z } = c, base = TRAM.roof + 0.04, h = 0.3, lu = 0.75, lv = 0.65, dark = 0x2f3437, mesh = 0x5d666b;
+  for (const s of sides) for (const t of sides) {
+    d.add(turned(INSULATOR.map(([r, hh]) => [r * 0.7, hh * 0.25]), 10, [X(u0 + s * (lu - 0.08)), TRAM.roof - 0.01, Z + t * (lv - 0.08)],
+      [X(u0 + s * (lu - 0.08)), TRAM.roof + 1, Z + t * (lv - 0.08)]), 0xb9bcb3, 'enamel');
+    d.box(X(u0 + s * lu), base + h / 2, Z + t * lv, 0.04, h, 0.04, dark, 'metal');
+  }
+  for (const y of [base, base + h]) for (const t of sides) {
+    d.box(X(u0), y, Z + t * lv, 2 * lu, 0.035, 0.04, dark, 'metal');
+    d.box(X(u0 + t * lu), y, Z, 0.04, 0.035, 2 * lv, dark, 'metal');
+  }
+  for (let i = 0; i < 11; i++) d.box(X(u0 - lu + 0.13 + i * 0.124), base + 0.14, Z, 0.01, 0.2, 2 * lv - 0.12, 0x4b3f37, 'metal');
+  for (let i = 0; i <= 12; i++) d.rod([X(u0 - lu), base + h + 0.02, Z - lv + i * lv / 6], [X(u0 + lu), base + h + 0.02, Z - lv + i * lv / 6], 0.004, mesh, 'metal', 4);
+  for (let i = 0; i <= 10; i++) d.rod([X(u0 - lu + i * lu / 5), base + h + 0.026, Z - lv], [X(u0 - lu + i * lu / 5), base + h + 0.026, Z + lv], 0.004, mesh, 'metal', 4);
+  for (const t of sides) for (let i = 0; i <= 14; i++) {
+    const x = X(u0 - lu + i * lu / 7);
+    d.rod([x, base, Z + t * (lv + 0.012)], [x, base + h, Z + t * (lv + 0.012)], 0.0035, mesh, 'metal', 4);
+  }
+}
+
+// Shedded insulator profile, 0.2 m tall.
+const INSULATOR = [[0.05, 0], [0.05, 0.02], [0.03, 0.03], [0.03, 0.045], [0.066, 0.055], [0.032, 0.07], [0.03, 0.085],
+  [0.062, 0.095], [0.032, 0.11], [0.03, 0.125], [0.056, 0.135], [0.032, 0.15], [0.03, 0.17], [0.045, 0.18], [0.045, 0.2]];
+
+// A single-arm pantograph raised to the contact wire at 5.71 m: a base
+// frame on four shedded insulators, the drive cylinder, a tapered lower arm
+// with its guide rod, the knee, a twin-tube upper arm and a pan head with two
+// carbon strips, spring boxes and horns.
 function pantograph(d, x, roof, z) {
   const base = roof + 0.2, dark = 0x23292d, arm = 0x6b7378;
   for (const dx of [-0.45, 0.45]) for (const dz of [-0.42, 0.42]) {
-    d.rod([x + dx, roof, z + dz], [x + dx, base, z + dz], 0.045, 0x8a6f4c, 'enamel', 10, 0.04);
+    d.add(turned(INSULATOR, 14, [x + dx, roof, z + dz], [x + dx, roof + 1, z + dz]), 0xb9bcb3, 'enamel');
   }
-  d.box(x, base + 0.03, z, 1.1, 0.06, 0.95, dark, 'metal');
+  for (const dz of [-0.42, 0.42]) d.rod([x - 0.55, base + 0.03, z + dz], [x + 0.55, base + 0.03, z + dz], 0.03, dark, 'metal', 8);
+  for (const dx of [-0.45, 0.45]) d.rod([x + dx, base + 0.03, z - 0.45], [x + dx, base + 0.03, z + 0.45], 0.03, dark, 'metal', 8);
   const hinge = [x - 0.55, base + 0.12, z], knee = [x + 0.95, base + 1.25, z], head = [x - 0.1, 5.62, z];
-  for (const dz of [-0.22, 0.22]) {
-    d.rod([hinge[0], hinge[1], z + dz], [knee[0], knee[1], z + dz * 0.15], 0.032, arm, 'metal', 8);
+  // Drive: a cylinder and spring pack pushing the lower arm up.
+  d.add(turned([[0.045, 0], [0.045, 0.32], [0.03, 0.34], [0, 0.34]], 12, [x - 0.2, base + 0.07, z + 0.16], [x - 0.48, base + 0.16, z + 0.16]), 0x4a5257, 'metal');
+  d.rod([x - 0.48, base + 0.16, z + 0.16], [x - 0.42, base + 0.24, z + 0.1], 0.012, arm, 'metal', 6);
+  d.box(x - 0.55, base + 0.12, z, 0.16, 0.12, 0.3, dark, 'metal', 0.02);
+  d.rod([hinge[0], hinge[1], z - 0.17], [hinge[0], hinge[1], z + 0.17], 0.04, 0x4a5257, 'metal', 12);
+  d.rod(hinge, knee, 0.045, arm, 'metal', 10, 0.026);
+  d.rod([hinge[0] + 0.15, hinge[1] - 0.05, z + 0.06], [knee[0] - 0.12, knee[1] - 0.04, z + 0.06], 0.012, arm, 'metal', 6);
+  d.rod([knee[0], knee[1], z - 0.09], [knee[0], knee[1], z + 0.09], 0.042, dark, 'metal', 12);
+  // Upper arm: two tubes spreading from the knee to the head, braced.
+  const tube = dz => [head[0] + 0.05, head[1] - 0.1, z + dz];
+  for (const s of sides) d.rod([knee[0], knee[1], z + s * 0.05], tube(s * 0.3), 0.02, arm, 'metal', 8);
+  for (const f of [0.35, 0.7]) {
+    const a = [knee[0] + (tube(0)[0] - knee[0]) * f, knee[1] + (tube(0)[1] - knee[1]) * f];
+    d.rod([a[0], a[1], z - (0.05 + 0.25 * f)], [a[0], a[1], z + (0.05 + 0.25 * f)], 0.009, arm, 'metal', 6);
   }
-  d.rod([hinge[0] + 0.15, hinge[1] - 0.05, z], [knee[0] - 0.12, knee[1] - 0.04, z], 0.012, arm, 'metal', 6);
-  d.rod(knee, head, 0.026, arm, 'metal', 8);
-  d.rod([knee[0], knee[1], z], [head[0] + 0.15, head[1] - 0.2, z + 0.3], 0.01, arm, 'metal', 6);
-  d.rod([knee[0], knee[1], z], [head[0] + 0.15, head[1] - 0.2, z - 0.3], 0.01, arm, 'metal', 6);
-  d.box(head[0], head[1], z, 0.12, 0.05, 1.5, dark, 'metal');
-  d.box(head[0], head[1] + 0.045, z, 0.05, 0.04, 1.2, 0x2a2a2a, 'enamel');
+  d.rod([knee[0] - 0.05, knee[1] + 0.05, z], [head[0] + 0.12, head[1] - 0.16, z], 0.008, arm, 'metal', 6);
+  // Pan head: cross tube, two carbon strips on aluminium carriers, spring
+  // boxes at the ends and horns curving down.
+  d.rod([head[0], head[1] - 0.1, z - 0.32], [head[0], head[1] - 0.1, z + 0.32], 0.018, dark, 'metal', 8);
+  for (const dx of [-0.09, 0.09]) {
+    d.box(head[0] + dx, head[1], z, 0.06, 0.035, 1.3, 0xb9c0c3, 'metal', 0.008);
+    d.box(head[0] + dx, head[1] + 0.03, z, 0.035, 0.025, 1.04, 0x1c1c1e, 'enamel', 0.006);
+  }
+  for (const s of sides) {
+    d.box(head[0], head[1] - 0.04, z + s * 0.36, 0.24, 0.06, 0.08, dark, 'metal', 0.015);
+    d.rod([head[0], head[1] - 0.1, z + s * 0.32], [head[0], head[1] - 0.04, z + s * 0.36], 0.012, arm, 'metal', 6);
+    for (const dx of [-0.09, 0.09]) {
+      d.pipe([[head[0] + dx, head[1], z + s * 0.64], [head[0] + dx, head[1] - 0.01, z + s * 0.78],
+        [head[0] + dx, head[1] - 0.07, z + s * 0.9], [head[0] + dx, head[1] - 0.17, z + s * 0.95]], 0.011, 0xb9c0c3, 'metal', 6, 10);
+    }
+  }
+}
+
+// ---- Saloon: linings, ceiling, lighting, rails, stanchions, fittings ----
+function saloon(c) {
+  const { d, put, X, Z, windows } = c, F = TRAM.floor, C = TRAM.ceiling, cab = TRAM.cab, inner = HW - WALL;
+  const top = 2.52;
+  // Side linings with the window and door openings.
+  const corners = [[-cab + 0.04, F, 0]];
+  for (const dc of TRAM.doors) corners.push([dc - 0.645, F, 0], [dc - 0.645, TRAM.doorTop, 0.09], [dc + 0.645, TRAM.doorTop, 0.09], [dc + 0.645, F, 0]);
+  corners.push([cab - 0.04, F, 0], [cab - 0.04, top, 0], [-cab + 0.04, top, 0]);
+  const outline = roundPoly(corners.map(p => p.slice(0, 2)), corners.map(p => p[2]));
+  const tones = (u, y, cy) => cy < F + 0.14 ? col(0x4c5257) : cy < TRAM.sill ? col(lining) : col(0xd5d8d2);
   for (const t of sides) {
-    d.pipe([[head[0], head[1], z + t * 0.75], [head[0], head[1] - 0.04, z + t * 0.9],
-      [head[0], head[1] - 0.16, z + t * 0.98]], 0.012, arm, 'metal', 6, 6);
+    const holes = windows.filter(w => w[2] === t && !w[3]).map(w => aperture(w[0], w[1], false));
+    d.add(face(sheet(slice(outline, holes, [], [F + 0.14, WAIST, TRAM.sill]), sideMap(c, t, -WALL), tones), V(0, 0, -t)), 0xffffff, 'laminate');
+    // Heater grilles in the kick band between the doors.
+    for (const [a, b] of BAYS) {
+      const n = Math.floor((b - a - 0.25) / 0.05), v = inner - 0.002;
+      d.box(X((a + b) / 2), F + 0.07, Z + t * (v + 0.004), n * 0.05 + 0.03, 0.1, 0.002, 0x0d0f10, 'metal');
+      d.add(face(louvres(Array.from({ length: n }, (_, i) => X(a + 0.15 + i * 0.05)), F + 0.03, F + 0.11, Z + t * v, t), V(0, 0, -t)), 0x1b1e21, 'metal');
+    }
+    // Door drive covers over each opening.
+    for (const dc of TRAM.doors) {
+      d.box(X(dc), 2.5, Z + t * (sideAt(2.5) - WALL - 0.06), 1.4, 0.16, 0.12, 0xcfd2cd, 'laminate', 0.03);
+      d.box(X(dc), 2.45, Z + t * (sideAt(2.45) - WALL - 0.121), 0.12, 0.03, 0.004, glow(0xffa43a, c.open.includes(t) ? 1.8 : 0.2), 'light');
+    }
   }
-  d.rod([x - 0.3, base + 0.06, z], [x - 0.55, base + 0.12, z], 0.05, 0x4a5257, 'metal', 10);
+  // Ceiling: an inclined advert cove above the windows, then a near-flat
+  // panel with a slight crown.
+  const sec = [[sideAt(top) - WALL, top], [1.04, 2.548], [0.96, 2.59], [0.92, 2.598], [0.5, 2.606], [0, 2.61]];
+  const full = [...sec, ...sec.slice(0, -1).reverse().map(([v, y]) => [-v, y])];
+  d.add(face(grid(full.length, 2, (i, j) => [X(j ? cab - 0.02 : -cab + 0.02), full[i][1], Z + full[i][0]]), V(0, -1, 0)), ceilingWhite, 'laminate');
+  for (const t of sides) {
+    // Adverts in aluminium frames on the cove.
+    for (const [a, b] of BAYS) for (const f of [0.25, 0.75]) {
+      const u = a + (b - a) * f;
+      put(f < 0.5 ? 'fare' : 'flysheets', X(u), 2.566, Z + t * 1.022, 1.3, 0.12, t > 0 ? Math.PI : 0, { pitch: 1.05, crop: [0, 0.35, 1, 0.3] });
+      for (const [y, v] of [[2.532, 1.068], [2.598, 0.975]]) d.rod([X(u - 0.67), y, Z + t * v], [X(u + 0.67), y, Z + t * v], 0.006, alu, 'metal', 6);
+    }
+    // Light diffusers in modules along both sides of the ceiling.
+    for (let u = -5.75; u < 5.7; u += 1.17) {
+      d.box(X(u + 0.575), 2.598, Z + t * 0.66, 1.12, 0.018, 0.15, alu, 'metal');
+      d.box(X(u + 0.575), 2.585, Z + t * 0.66, 1.08, 0.014, 0.11, glow(0xfff4e2, 2.2), 'light');
+    }
+    // Linear slot diffuser for the air, either side of the centre line.
+    for (const [a, b] of [[-5.6, -0.4], [0.4, 5.6]]) {
+      d.box(X((a + b) / 2), 2.604, Z + t * 0.07, b - a, 0.01, 0.03, alu, 'metal');
+      d.box(X((a + b) / 2), 2.603, Z + t * 0.05, b - a, 0.012, 0.012, 0x101214, 'metal');
+    }
+  }
+  // Return-air grilles by the cab bulkheads.
+  for (const k of sides) for (let i = -6; i <= 6; i++) d.box(X(k * (cab - 0.3)), 2.6, Z + i * 0.04, 0.3, 0.012, 0.014, 0x2a2e31, 'metal');
+  // Passenger information screens over the middle door and both bays.
+  for (const u of [-2.65, 0, 2.65]) {
+    d.box(X(u), C - 0.2, Z, 0.66, 0.24, 0.07, 0x15191d, 'enamel', 0.025);
+    for (const f of sides) d.box(X(u), C - 0.2, Z + f * 0.036, 0.56, 0.15, 0.004, glow(0xffb347, 0.7), 'light');
+    for (const s of sides) {
+      d.rod([X(u + s * 0.22), C - 0.08, Z], [X(u + s * 0.22), 2.61, Z], 0.008, chrome, 'metal', 6);
+      d.add(turned([[0, 0], [0.025, 0], [0.025, 0.006], [0, 0.008]], 10, [X(u + s * 0.22), 2.61, Z], [X(u + s * 0.22), 0, Z]), chrome, 'metal');
+    }
+  }
+  // Grab rails over the aisle edges, turning up into the ceiling at both
+  // ends, hung on drop rods with ceiling rosettes.
+  const rail = 2.22;
+  for (const t of sides) {
+    const v = t * 0.5;
+    d.rod([X(-5.55), rail, Z + v], [X(5.55), rail, Z + v], 0.017, chrome, 'metal', 8);
+    for (const k of sides) d.pipe([[X(k * 5.55), rail, Z + v], [X(k * 5.75), rail + 0.04, Z + v], [X(k * 5.85), rail + 0.2, Z + v], [X(k * 5.87), 2.61, Z + v]], 0.017, chrome, 'metal', 8, 10);
+    for (let u = -4.5; u <= 4.51; u += 1.8) {
+      d.rod([X(u), rail, Z + v], [X(u), 2.6, Z + v], 0.01, chrome, 'metal', 6);
+      d.add(turned([[0, 0], [0.028, 0], [0.028, 0.006], [0.012, 0.012], [0, 0.012]], 10, [X(u), 2.606, Z + v], [X(u), 0, Z + v]), chrome, 'metal');
+      d.rod([X(u), rail - 0.03, Z + v], [X(u), rail + 0.03, Z + v], 0.021, 0x8e979b, 'metal', 8);
+    }
+    // Hanging handles on straps in the door zones.
+    for (const dc of TRAM.doors) for (const du of [-0.45, -0.15, 0.15, 0.45]) {
+      const u = dc + du;
+      d.box(X(u), rail - 0.11, Z + v, 0.026, 0.2, 0.004, 0x2b3a5a, 'laminate');
+      d.add(new THREE.TorusGeometry(0.055, 0.009, 4, 12).translate(X(u), rail - 0.255, Z + v), 0xe3e5e0, 'laminate');
+      d.rod([X(u), rail - 0.02, Z + v - 0.02], [X(u), rail - 0.02, Z + v + 0.02], 0.022, 0x2b3a5a, 'laminate', 8);
+    }
+  }
+  // Stanchions. Those at the seat bays rise from a floor rosette and bend
+  // inward to tee into the aisle rail; those by the doors run floor to
+  // ceiling and carry the stop buttons and validators.
+  const rosette = (x, z, y = F) => d.add(turned([[0, 0.022], [0.034, 0.012], [0.042, 0.004], [0.042, 0]], 8, [x, y, z], [x, y + 1, z]), chrome, 'metal');
+  for (const { start, z0, z1, t } of c.seats) for (const u of [start + 0.04, start + 1.62]) {
+    const e = (t > 0 ? z0 : z1) - Z - t * 0.04, x = X(u);
+    d.rod([x, F, Z + e], [x, 1.86, Z + e], 0.017, yellow, 'enamel', 8);
+    d.pipe([[x, 1.86, Z + e], [x, 1.98, Z + e - t * 0.004], [x, 2.08, Z + e - t * 0.04], [x, 2.16, Z + t * 0.53], [x, rail, Z + t * 0.505]], 0.017, yellow, 'enamel', 8, 10);
+    rosette(x, Z + e);
+    d.rod([x, rail - 0.025, Z + t * 0.5], [x, rail + 0.025, Z + t * 0.5], 0.023, 0x8e979b, 'metal', 8);
+    stopButton(d, x, 1.5, Z + e, -t);
+  }
+  for (const dc of TRAM.doors) for (const t of sides) for (const k of sides) {
+    const u = dc + k * 0.75, zz = Z + t * (inner - 0.32), x = X(u);
+    d.rod([x, F, zz], [x, 2.61, zz], 0.017, yellow, 'enamel', 8);
+    rosette(x, zz);
+    d.add(turned([[0, 0], [0.034, 0], [0.034, 0.006], [0, 0.01]], 8, [x, 2.61, zz], [x, 0, zz]), chrome, 'metal');
+    stopButton(d, x, 1.42, zz, -t);
+    if (k > 0) validator(d, x, zz, -t);
+  }
+  floor(c);
+}
+
+// Red stop button in a yellow clamp housing on a stanchion.
+function stopButton(d, x, y, z, toward) {
+  d.box(x, y, z, 0.06, 0.1, 0.06, yellow, 'enamel');
+  d.add(turned([[0, 0], [0.022, 0], [0.024, 0.008], [0.016, 0.014], [0, 0.015]], 8, [x, y + 0.005, z + toward * 0.03], [x, y + 0.005, z + toward]), 0xc8102e, 'enamel');
+}
+
+// Card validator: rounded yellow case, lit screen and reader target.
+function validator(d, x, z, toward) {
+  const y = 1.3, zz = z + toward * 0.075;
+  d.box(x, y, zz, 0.16, 0.28, 0.1, 0xe8c22a, 'enamel', 0.025);
+  d.box(x, y + 0.07, zz + toward * 0.051, 0.1, 0.07, 0.004, glow(0x5fd0ff, 1.2), 'light');
+  d.add(new THREE.TorusGeometry(0.032, 0.005, 4, 14).translate(x, y - 0.05, zz + toward * 0.052), 0x1d2328, 'enamel');
+  d.box(x, y - 0.05, zz + toward * 0.051, 0.03, 0.03, 0.003, glow(0x9fffb0, 0.8), 'light');
+  for (const dy of [-0.08, 0.08]) d.box(x, y + dy, z + toward * 0.01, 0.05, 0.03, 0.05, 0x2c3238, 'metal');
+}
+
+// Speckled vinyl with welded seams, ribbed rubber in the door zones,
+// yellow thresholds and wheel-arch podiums under the bogie seats.
+function floor(c) {
+  const { d, X, Z } = c, F = TRAM.floor, cab = TRAM.cab, inner = HW - WALL;
+  d.box(X(0), F + 0.003, Z, 2 * cab, 0.006, 2 * inner, floorGrey, 'stone');
+  for (const t of sides) {
+    d.box(X(0), F + 0.0065, Z + t * 0.665, 2 * cab - 0.1, 0.001, 0.004, 0x1a1d20, 'stone');
+    d.box(X(0), F + 0.0065, Z + t * (inner - 0.04), 2 * cab - 0.1, 0.001, 0.07, 0x24282c, 'stone');
+  }
+  for (const u of [-2.6, 2.6]) d.box(X(u), F + 0.0065, Z, 0.004, 0.001, 2 * inner - 0.1, 0x1a1d20, 'stone');
+  for (const dc of TRAM.doors) for (const t of sides) {
+    d.box(X(dc), F + 0.008, Z + t * (inner - 0.05), 1.3, 0.006, 0.09, yellow, 'enamel');
+    for (let i = -13; i <= 13; i++) d.box(X(dc + i * 0.045), F + 0.0075, Z + t * (inner - 0.37), 0.012, 0.004, 0.5, 0x1d2124, 'stone');
+  }
+}
+
+// ---- Seats: moulded shells with moquette pads ----
+let seatKit;
+function seatParts() {
+  if (seatKit) return seatKit;
+  // Side profile of the shell: a rolled front lip, a dished pan, the lumbar
+  // curve and a backrest raked 8 degrees, all as one 12 mm moulding.
+  const spine = new THREE.SplineCurve([[0.515, 0.395], [0.47, 0.418], [0.3, 0.41], [0.13, 0.405], [0.07, 0.43],
+    [0.05, 0.53], [0.035, 0.78], [0.02, 0.98], [0.042, 1.02]].map(p => new THREE.Vector2(...p))).getSpacedPoints(14);
+  const strip = (pts, a, b) => {
+    const left = [], right = [];
+    pts.forEach((p, i) => {
+      const q = pts[Math.min(i + 1, pts.length - 1)], r = pts[Math.max(i - 1, 0)];
+      const tx = q.x - r.x, ty = q.y - r.y, l = Math.hypot(tx, ty), nx = -ty / l, ny = tx / l;
+      left.push(new THREE.Vector2(p.x + nx * a, p.y + ny * a));
+      right.push(new THREE.Vector2(p.x + nx * b, p.y + ny * b));
+    });
+    return new THREE.Shape([...left, ...right.reverse()]);
+  };
+  const extrude = (shape, w, bevel) => {
+    const g = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelSegments: 1, curveSegments: 1 });
+    g.translate(0, 0, -w / 2);
+    // Wrap the backrest round the sitter and dish the pan.
+    const p = g.attributes.position, hw = w / 2 + bevel;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), s = p.getZ(i) / hw;
+      p.setX(i, x + 0.035 * s * s * smooth(0.45, 0.7, y));
+      if (y < 0.47 && x > 0.1) p.setY(i, y - 0.008 * (1 - s * s));
+    }
+    return smoothed(g);
+  };
+  const pan = spine.filter(p => p.x > 0.09 && p.y < 0.43);
+  const rest = spine.filter(p => p.y > 0.5 && p.y < 0.97);
+  const handle = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.04, 0.97, -0.16], [0.03, 1.06, -0.13], [0.025, 1.085, 0],
+    [0.03, 1.06, 0.13], [0.04, 0.97, 0.16]].map(p => V(...p))), 10, 0.012, 5);
+  handle.deleteAttribute('uv');
+  seatKit = {
+    shell: extrude(strip(spine, -0.006, 0.006), 0.43, 0.008),
+    cushion: extrude(strip(pan, -0.052, -0.004), 0.39, 0.014),
+    back: extrude(strip(rest, -0.034, -0.004), 0.38, 0.012),
+    handle,
+  };
+  return seatKit;
+}
+
+function seating(c) {
+  const { d, X, Z } = c, F = TRAM.floor, inner = HW - WALL, kit = seatParts();
+  for (const { start, z0, z1, t } of c.seats) {
+    const zc = (z0 + z1) / 2, bogieBay = BOGIES.some(ub => Math.abs(start + 0.83 - ub) < 0.1);
+    for (const [s0, s1, facing] of [[start + 0.08, start + 0.53, 1], [start + 1.13, start + 1.58, -1]]) {
+      const backU = facing > 0 ? start : start + 1.66;
+      const m = new THREE.Matrix4().makeRotationY(facing > 0 ? 0 : Math.PI).setPosition(X(backU), F, zc);
+      d.add(kit.shell.clone().applyMatrix4(m), shell, 'laminate');
+      d.add(kit.cushion.clone().applyMatrix4(m), seatBlue, 'leaf');
+      d.add(kit.back.clone().applyMatrix4(m), seatBlue, 'leaf');
+      d.add(kit.handle.clone().applyMatrix4(m), 0x7d8489, 'laminate');
+      const u = (s0 + s1) / 2;
+      if (bogieBay) {
+        // The seat stands on the wheel-arch podium over the bogie.
+        const a = s0 - 0.04, b = s1 + 0.05, v0 = 0.63, v1 = inner;
+        d.box(X((a + b) / 2), (F + 0.6) / 2, Z + t * (v0 + v1) / 2, b - a, 0.6 - F, v1 - v0, 0x8d9398, 'laminate', 0.03);
+        for (let i = 0; i < 5; i++) d.box(X(a + 0.1 + i * (b - a - 0.2) / 4), F + 0.16, Z + t * (v0 - 0.002), 0.05, 0.12, 0.004, 0x2a2e31, 'metal');
+        d.box(X(u), 0.65, Z + t * (v0 + v1) / 2, 0.28, 0.1, 0.3, 0x3a3f44, 'metal');
+      } else {
+        // Wall cantilever: a pressed bracket and a raking strut.
+        d.box(X(u), F + 0.37, Z + t * (inner - 0.16), 0.06, 0.05, 0.32, 0x3a3f44, 'metal');
+        d.rod([X(u), F + 0.35, Z + t * (inner - 0.28)], [X(u), F + 0.08, Z + t * (inner - 0.01)], 0.014, 0x3a3f44, 'metal', 8);
+        d.box(X(u), F + 0.2, Z + t * (inner - 0.004), 0.12, 0.42, 0.008, 0x3a3f44, 'metal');
+      }
+    }
+  }
 }

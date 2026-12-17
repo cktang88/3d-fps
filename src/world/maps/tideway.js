@@ -5,7 +5,7 @@ import { tidewayDetail } from './TidewayDetail.js';
 import { streetcar } from './TidewayTram.js';
 import { streetLayers, tramStreet } from './TidewayStreet.js';
 import { hallDetail } from './TidewayHall.js';
-import { harbourDetail } from './TidewayHarbour.js';
+import { harbourDetail, skyline, windbreakGlass } from './TidewayHarbour.js';
 import { gateOffset, hallFloor, officeWindows, platform, platformPosts, quayAds, tramAds } from './TidewayFinish.js';
 import { platformPrint, travelPrints } from './TidewayPrint.js';
 
@@ -387,7 +387,7 @@ export function build(level) {
   // Seaward parapet and glazed windbreak. Continuous collision follows
   // the glass, including behind the upper landing.
   slab(0, -25.85, 82, 0.3, 1.01);
-  box('glass', 0, 4.65, -25.85, 82, 7.3, 0.06, { cast: false });
+  box(windbreakGlass(level), 0, 4.65, -25.85, 82, 7.3, 0.06, { cast: false });
   for (let x = -40; x <= 40; x += 2) {
     edge(silver, x, 4.6, -25.85, 0.09, 7.49, 0.12);
     if (x % 8 === 0) edge(aqua, x, 1.05, -25.65, 1, 0.05, 0.05);
@@ -395,7 +395,6 @@ export function build(level) {
   for (const height of [3.7, 8.3]) edge(silver, 0, height, -25.85, 82, 0.08, 0.15);
   edge(gold, 0, 0.013, -25.1, 82, 0.009, 0.11);
   for (const s of sides) {
-    const neon = s > 0 ? aqua : pink;
     // One open lobby per team. Recessing both exits at the wings of
     // the same wall keeps the assembly floor out of the long views.
     slab(s * 40.8, 0, 0.4, 52, 6, towers[0]);
@@ -409,8 +408,9 @@ export function build(level) {
     // The bay at z = 15.45 now lies behind the end terrace on the tram street.
     for(const u of [0, -15.45]) {
       const span = u===0 ? 13.74 : 8.83;
+      // Bare light strips became stainless trims; lighting is housed in TidewayHall.
       edge(silver,desk,0.31,u,0.18,0.56,span);
-      edge(neon,desk,3.35,u,0.18,0.084,span);
+      edge(silver,desk,3.35,u,0.18,0.084,span);
       edge(navy,desk,3.7,u,0.24,0.48,span);
       for(const k of sides) {
         const z = u+k*(u===0?3.47:2.6);
@@ -420,10 +420,10 @@ export function build(level) {
         if (u) sign(k>0?(u>0?'ad4':'ad1'):(u<0?'ad5':'ad0'),desk-0.142*s,1.92,z,0.85,1.67,-s*halfPi);
         edge(gold,desk-0.141*s,0.87,z,0.057,0.185,0.92);
         edge(dark,desk-0.182*s,0.87,z,0.037,0.081,0.72);
-        edge(neon,desk-0.097*s,2.91,z,0.19,0.04,1.17);
+        edge(silver,desk-0.097*s,2.91,z,0.19,0.04,1.17);
         for(const j of sides) edge(silver,desk,2.43,z+j*0.83,0.11,4.84,0.074);
         const end=u+k*(span/2-0.66);
-        edge(neon,desk,1.75,end,0.146,2.69,0.065);
+        edge(dark,desk,1.75,end,0.146,2.69,0.065);
         edge(silver,desk,1.77,end-k*0.14,0.126,3.09,0.17);
         edge(gold,outer-s*1.32,0.009,end,1.45,0.012,0.097);
       }
@@ -435,7 +435,7 @@ export function build(level) {
       edge(silver,outer+s*0.253,2.1,u,0.025,1.11,3.98);
       for(const t of sides) {
         edge(silver,outer+s*0.28,2.42,u+t*2.42,0.09,4.71,0.09);
-        edge(neon,outer+s*0.31,2.11,u+t*2.14,0.06,1.13,0.056);
+        edge(dark,outer+s*0.31,2.11,u+t*2.14,0.06,1.13,0.056);
       }
     }
     for (const k of sides) {
@@ -465,7 +465,7 @@ export function build(level) {
       const z = 9*k, accent = k < 0 ? aqua : pink;
       slab(s*36.925,19.12*k,7.35,13.24,5.15,navy);
       edge(silver,s*36.94,0.19,12.469*k,7.31,0.36,0.092);
-      edge(accent,s*36.94,3.48,12.458*k,7.31,0.078,0.11);
+      edge(silver,s*36.94,3.48,12.458*k,7.31,0.078,0.11);
       edge(dark,s*36.94,1.88,12.466*k,5.36,2.69,0.101);
       sign(k<0?'board':'metro',s*36.94,1.91,12.409*k,k<0?4.93:2.44,2.43,face(-k));
       for (const t of sides) {
@@ -476,7 +476,7 @@ export function build(level) {
       const route = [[36.75*s,3.27*k],[36.75*s,5.86*k],[34.3*s,z],[32.52*s,z]];
       marking(level,accent,0.024,0.065,route);
       marking(level,ivory,0.024,0.111,route,0.146*s*k);
-      edge(accent,s*36.8,5.1,z,7.4,0.08,0.07);
+      edge(silver,s*36.8,5.1,z,7.4,0.08,0.07);
       for (const t of sides) edge(silver,s*36.8,5.08,z+1.15*t,7.65,0.18,0.12);
       light(s*36.5,3.7,z,k<0?0xdcecff:0xffe2c8,15,9);
       // A flush fascia above each approach keeps the waterfront and
@@ -484,19 +484,19 @@ export function build(level) {
       // The street end is dressed as a terrace by TidewayStreet.
       if (k < 0) {
         edge(navy,32.708*s,2.15,22*k,0.134,3.79,5.25);
-        edge(accent,32.63*s,3.91,22*k,0.074,0.078,5.08);
+        edge(silver,32.63*s,3.91,22*k,0.074,0.078,5.08);
         sign('C',32.635*s,2.25,22*k,4.59,1.15,-s*halfPi);
       }
     }
     sign('T',33.27*s,2.1,0,3.8,0.95,s*halfPi);
-    edge(neon,33.315*s,0.76,0,0.054,0.084,4.72);
+    edge(silver,33.315*s,0.76,0,0.054,0.084,4.72);
     for (let i=-2;i<=2;i++) {
       edge(silver,36.85*s,5.024,i*3,7.53,0.21,0.26);
       edge(cool,36.85*s,4.906,i*3,5.55,0.039,0.152);
     }
     light(36.85*s,3.75,0,0xffe3b5,18,8);
     for (let z = -12; z <= 12; z += 4) {
-      edge(neon, s * 40.51, 2.8, z, 0.075, 0.07, 3.9);
+      edge(silver, s * 40.51, 2.8, z, 0.075, 0.07, 3.9);
       edge('corrugated', s * 40.55, 1.4, z, 0.07, 2.72, 3.9);
       if (z % 8 === 0) {
         edge(navy, s * 40.49, 1.35, z, 0.08, 2.46, 2.47);
@@ -531,10 +531,13 @@ export function build(level) {
   })();
   edge(terrazzo, 0, 0.002, 0, 39.96, 0.018, 19.96);
   const walls = { trim: dark, doorFrame: silver, name: 'Arrivals' };
+  // Clean dark grey powder coat for the hall furniture. Navy is kept for
+  // sign carriers only.
+  const graphite = enamel('graphite', 0x2b3034, 0.3, 0.42, 0.35);
   // Canted shopfronts frame the diagonal through the interchange. A
   // continuous wall carries the visible face and the collision normal.
   // Fill the space behind it so neither a spawn nor a bot can use it.
-  function shopfront(x, z, dx, dz, label, neon) {
+  function shopfront(x, z, dx, dz, label) {
     const width = Math.hypot(dx,dz), rot = Math.atan2(dz,dx);
     const u = x+dx/2, v = z+dz/2, side = Math.sign(dx*dz);
     const normal = (offset) => [u+Math.sin(rot)*offset*side, v+Math.cos(rot)*offset*side];
@@ -551,19 +554,12 @@ export function build(level) {
       const [a,b] = normal(offset);
       box(material, a,y,b,w,h,0.054,{...trim,rot});
     };
-    band(silver,0.25,0.48,width-0.14,0.029);
-    band(tint,1.99,2.48,width-0.57,0.025);
-    band(neon,3.29,0.083,width-0.19,0.05);
+    // A shop unit: skirting, storefront glazing over a closed grille
+    // (TidewayHall), the navy fascia as its sign band, and a stainless cap.
+    band(silver,0.05,0.1,width-0.04,0.029);
     band(silver,4.42,0.18,width-0.04,0.026);
     const [a,b] = normal(0.065);
-    sign(label,a,2.19,b,4.34,1.1,rot+(side<0?Math.PI:0));
-    for (const k of sides) {
-      const dist = k*(width/2-0.59);
-      for (let i=-1;i<=1;i++) {
-        const d = dist + 0.137*i;
-        box('wood',a+Math.cos(rot)*d,1.87,b-Math.sin(rot)*d,0.081,2.72,0.082,{...trim,rot});
-      }
-    }
+    sign(label,a,3.55,b,4.34,1.1,rot+(side<0?Math.PI:0));
   }
   for (const s of sides) {
     // The clock rooms turn the player across the end of each hall.
@@ -574,23 +570,21 @@ export function build(level) {
       entries, walls);
     level.wall(ivory, transfer, -9.8, transfer, 9.8, 0, 4.82, 0.36,
       [port(9.8 + 3.05*s, 3, 3.12)], { ...walls, name: 'Ticket control' });
-    shopfront(11.88*s,-9.8*s,6.65*s,8.52*s,s>0?'D':'E',s>0?aqua:pink);
-    if (s > 0) shopfront(19.81,9.8,-3.64,-10.26,'A',pink);
-    shopfront(11.52*s,9.8*s,-7.2*s,-5.18*s,s>0?'B':'C',s>0?pink:aqua);
+    shopfront(11.88*s,-9.8*s,6.65*s,8.52*s,s>0?'D':'E');
+    if (s > 0) shopfront(19.81,9.8,-3.64,-10.26,'A');
+    shopfront(11.52*s,9.8*s,-7.2*s,-5.18*s,s>0?'B':'C');
     slab(8.07*s, -8.605*s, 6.9, 2.4, 4.16, navy);
     slab(10.78*s,-6.34*s,1.48,2.13,4.24,navy);
     // Opposite offsets put a full concourse turn between the quay and
     // the tram shelter. The west ticket office only opens to the pier.
     const gate = -s * gateOffset;
-    const neon = s > 0 ? pink : aqua;
     const exits = [port(20 + gate, 2.8, 3.35)];
     if (s < 0) exits.push(port(4.4, 2.8, 3.15));
     level.wall(ivory, -20, s * 10, 20, s * 10, 0, 5, 0.4,
       exits, { ...walls, name: s > 0 ? 'Tram link' : 'Quay' });
     slab(-1.42*s, 11.58*s, 0.44, 2.76, 3.74, navy);
     shade(gate, 11.61*s, 4.2, 2.82, 3.84);
-    edge(neon, gate, 3.78, 13.04*s, 4.12, 0.071, 0.054);
-    edge(cool, gate, 3.72, 11.55*s, 1.95, 0.055, 0.24);
+    // Canopy fascia and downlights are dressed in TidewayHall.
     // The timetable case carries one side of the canopy. The opposite
     // corner is cantilevered from the terminal on a steel stay.
     beam(silver, V(gate-s*1.83, 2.87, 10.2*s), V(gate-s*1.83, 3.75, 12.78*s), 0.12, 0.14);
@@ -602,14 +596,11 @@ export function build(level) {
       sign(y, s * 20 + t * 0.204, 4.43, entry, 4.38, 1.1, t * halfPi);
       sign(t * s === 1 ? 'T' : s > 0 ? 'B' : 'C', gate, 4.16, s * 10 + t * 0.212, 4.45, 0.98, face(t));
       sign(t === s ? 'A' : y, transfer+t*0.201, 3.86, 3.05*s, 3.59, 0.91, t*halfPi);
-      if (t === 1) edge(s === 1 ? aqua : pink, s * 19.9, 5.6, 0, 0.64, 0.08, 19.96);
     }
-    for (const x of platformPosts) {
-      edge(navy, x, 2.5, s * 10, 0.54, 5.1, 0.55);
-      edge(neon, x, 2.91, s * 10, 0.093, 3.68, 0.58);
-    }
+    // Navy post casings carry the sign band; stainless angles in TidewayHall.
+    for (const x of platformPosts) edge(navy, x, 2.5, s * 10, 0.54, 5.1, 0.55);
+    // The fascia's wall-washers are housed fittings (TidewayHall).
     edge(navy, 0, 5.06, s * 10, 40.96, 0.44, 1.04);
-    edge(s > 0 ? pink : aqua, 0, 4.85, s * 10, 40.92, 0.064, 1.08);
     // The east hall has a closed baggage shutter. On the west the
     // corresponding service door opens from the ticket counter to Pier 06.
     if (s > 0) {
@@ -617,7 +608,6 @@ export function build(level) {
       edge(dark,14.05,1.72,9.777,3.99,3.44,0.06);
       edge('corrugated',14.05,1.74,9.742,3.72,3.16,0.048);
       edge(silver,14.05,0.17,9.715,3.74,0.15,0.049);
-      edge(neon,14.05,3.45,9.729,3.98,0.062,0.094);
     }
     for (const k of sides) {
       for (const u of [7.9,12.98]) {
@@ -629,7 +619,8 @@ export function build(level) {
     }
     const roof = roofMember(level, navy, 0, 7.75, 5.35, s * 10.75, 41, 0.18);
     level.rainShelter(roof);
-    for (let i = 0; i < 10; i++) edge(i % 3 === 0 ? cool : silver, 0, 7.45 - i * 0.223, s * (0.4 + i), 40, 0.08, 0.07);
+    // Purlins only; the hall lighting hangs in trunking (TidewayHall).
+    for (let i = 0; i < 10; i++) edge(silver, 0, 7.45 - i * 0.223, s * (0.4 + i), 40, 0.08, 0.07);
     for (let x = -20; x <= 20; x += 4) {
       roofMember(level, ivory, x, 7.34, 5.05, s * 10.32, 0.22, 0.47);
       roofMember(level, silver, x, 6.03, 5.04, s * 10, 0.12, 0.18);
@@ -639,7 +630,7 @@ export function build(level) {
     // Two separated check-in islands interrupt the end-to-end view.
     const u = s * 6.3, v = -s * 2.25;
     pylons(u, v, 6.2, 1.4, 2.56);
-    for (const side of sides) sign(s > 0 ? 'ad2' : 'ad3', u + 0.715 * side, 2.02, v, 1.68, 2.88, side * halfPi);
+    // Portrait departure screens replace the printed posters (TidewayHall).
     for (const dx of [1.6, 2.88]) {
       const x = u + dx * s;
       slab(x, v, 1.25, 1.3, 1.1, ivory);
@@ -649,14 +640,14 @@ export function build(level) {
       sign('06', x, 1.47, v + 0.046 * s, 0.53, 0.15, face(s));
     }
     totem(s * 10.2, -0.38 * s, s > 0 ? 4 : 0, true, s > 0 ? 6 : 1);
-    edge(aquaLow, u + 2.2 * s, 0.86, v, 2.63, 0.06, 1.34);
+    edge(silver, u + 2.2 * s, 0.86, v, 2.63, 0.06, 1.34);
     // The platform entrance runs beside the kiosk.
-    const x = -s * 7.3, z = 6.32 * s, accent = s > 0 ? pink : aqua;
+    const x = -s * 7.3, z = 6.32 * s;
     slab(x, z, 5.36, 2.1, 1.12, 'wood');
     edge(dark, x, 1.12, z, 5.45, 0.12, 2.26);
-    edge(accent, x, 0.92, z, 5.4, 0.048, 2.12);
+    edge(silver, x, 0.92, z, 5.4, 0.048, 2.12);
     for (const t of sides) {
-      box(navy, x + 2.49 * t, 2.16, z, 0.35, 2.1, 2.07);
+      box(graphite, x + 2.49 * t, 2.16, z, 0.35, 2.1, 2.07);
       edge(silver, x + 1.87 * t, 1.34, z, 0.67, 0.34, 0.73);
       if (s > 0) {
         const cupX = x + t * 0.91, cupZ = z - s * 0.65;
@@ -676,8 +667,8 @@ export function build(level) {
       }
       if (t === -s) sign(s > 0 ? 'M' : 'i', x, 3.62, z + t * 1.23, 3.56, 0.86, face(t));
     }
-    box(dark, x, 3.62, z, 5.8, 0.92, 2.44, high);
-    edge(accent, x, 3.14, z, 5.84, 0.065, 2.48);
+    box(graphite, x, 3.62, z, 5.8, 0.92, 2.44, high);
+    edge(silver, x, 3.14, z, 5.84, 0.065, 2.48);
     box(navy, x, 2.26, z + s * 0.82, 3.8, 2.14, 0.16);
     sign(s > 0 ? 'menu' : 'metro', x - 0.94, 2.16, z + s * 0.73, 1.65, 1.65, face(-s));
     sign(s > 0 ? 'ad0' : 'ad2', x + 0.94, 2.16, z + s * 0.73, 0.85, 1.65, face(-s));
@@ -690,12 +681,11 @@ export function build(level) {
     // Their returns force a bend, even across the two offset openings.
     bench(s * 1.8, s * 4.85, -s);
     const caseX = 0.54*s, caseZ = 5.56*s;
-    slab(caseX, caseZ, 5.94, 0.55, 3.12, navy);
+    slab(caseX, caseZ, 5.94, 0.55, 3.12, graphite);
     edge(silver, caseX, 3.12, caseZ, 6.02, 0.102, 0.65);
-    edge(neon, caseX, 2.96, caseZ, 6, 0.088, 0.62);
     for (const t of sides) {
       const z = caseZ + t*0.302;
-      edge(dark, caseX, 1.79, z, 5.55, 1.92, 0.078);
+      edge(graphite, caseX, 1.79, z, 5.55, 1.92, 0.078);
       sign(s > 0 ? 'B' : 'C', 1.62*s, 2.15, z+t*0.044, 3.12, 0.78, face(t));
       sign('metro', -1.03*s, 1.78, z+t*0.044, 1.68, 1.68, face(t));
       for (const y of [1.07,1.23,1.39,1.55]) edge(silver, 1.62*s, y, z+t*0.045, 3.1, 0.051, 0.054);
@@ -728,38 +718,23 @@ export function build(level) {
   sign('C',-15.6,4.24,-9.788,3.6,0.9);
   sign('i',-15.6,4.18,-10.212,3.64,0.91,Math.PI);
   edge(silver,-16.66,0.27,-3.108,6.24,0.51,0.096);
-  edge(aqua,-16.66,3.18,-3.116,6.24,0.064,0.071);
   edge(silver,-16.66,5.48,-3.32,5.62,0.16,0.33);
-  edge(warm,-16.66,5.385,-3.203,5.34,0.052,0.056);
   for (const t of sides) {
     for (let i=-1;i<=1;i++) {
       edge('wood',-16.66+2.61*t+0.158*i,1.88,-3.097,0.094,2.69,0.096);
     }
     edge(silver,-16.66+2.3*t,4.99,-3.32,0.058,0.91,0.061);
-    edge(dark,-15.6,3.4,-10+0.464*t,3.12,0.16,0.67);
-    edge(cool,-15.6,3.316,-10+0.625*t,2.84,0.032,0.13);
-    edge(dark,-20+0.455*t,3.4,-6.4,0.65,0.16,3.22);
-    edge(cool,-20+0.612*t,3.316,-6.4,0.13,0.032,2.83);
   }
-  // Brass ticket windows with a shared timetable and card slots.
+  // Two ticket windows behind a glass screen (TidewayHall), with a shared
+  // timetable and card slots.
   slab(-16.7,-4.12,4.1,1.28,1.1,'wood');
   edge(dark,-16.7,1.13,-4.14,4.17,0.1,1.32);
   edge(silver,-16.7,0.18,-4.784,4.11,0.31,0.084);
-  edge(aqua,-16.7,1.035,-4.776,4.06,0.051,0.054);
-  edge(dark,-16.7,2.86,-4.12,4.18,0.35,1.3);
-  edge(warm,-16.7,2.68,-4.64,3.91,0.036,0.11);
+  edge(graphite,-16.7,2.86,-4.12,4.18,0.35,1.3);
   // Mount the lightbox on the leading edge of the hood. At the back
   // wall its lettering would be hidden from anyone at the counter.
   sign('i',-16.7,3.55,-4.765,3.78,0.94,Math.PI);
-  edge(tint,-16.7,1.923,-4.27,3.93,1.49,0.09);
-  for (let i=-1;i<=1;i++) pole(-16.7+1.965*i,-4.27,1.17,1.52,0.072,gold);
-  for (const t of sides) {
-    const x = -16.7+0.966*t;
-    edge(silver,x,1.37,-4.31,1.03,0.28,0.083);
-    edge(dark,x,1.354,-4.36,0.87,0.111,0.033);
-    sign('06',x,2.37,-4.327,1.44,0.36,Math.PI);
-    edge(coral,x,2.87,-4.777,0.15,0.16,0.06);
-  }
+  for (const t of sides) sign('06',-16.7+0.966*t,2.37,-4.327,1.44,0.36,Math.PI);
   edge(dark,-13.535,2.07,-6.82,0.072,2.02,3.91);
   sign('board',-13.582,2.07,-6.82,3.74,1.87,-halfPi);
   light(-16.73,3.62,-6.47,0xffdbac,21,6);
@@ -855,12 +830,8 @@ export function build(level) {
     pylons(s * 2, -20 - s, 2.71, 1.14, 1.4);
     light(s * 5.6, 2.4, -20, 0xdfeeff, 17, 7);
     for (const x of [s * 7, s * 16, s * 23]) {
-      const z = -24.8;
-      pole(x, z, 0, 1.1, 0.27, gold);
-      pole(x, z, 1.09, 0.1, 0.34, dark);
-      // The round post above supplies the skin of this collision proxy.
-      box(gold, x, 0.55, z, 0.43, 1.1, 0.43, { render: false });
-      edge(silver, x, 0.75, z, 0.55, 0.09, 0.55);
+      // TidewayHarbour sculpts the plinth and cast bollard over this proxy.
+      box(gold, x, 0.55, -24.8, 0.43, 1.1, 0.43, { render: false });
     }
     for (const z of [-23.8, -15.5]) {
       if (s > 0 && z > -20) continue;
@@ -1008,95 +979,17 @@ export function build(level) {
       level.patrolPoints.push(V(s * x, y || 0, z));
     }
   }
-  // Sea and city silhouettes use the same finishes as the playable pier.
-  // Keep scenery beyond the glass free of collision and shadow submissions.
-  const hull = (finish, x, z, bottom, top, width, depth, scale) => {
-    const g = new THREE.CylinderGeometry(1, scale, top - bottom, 24);
-    g.scale(width / 2, 1, depth / 2).translate(x, (top + bottom) / 2, z);
-    level.mesh(finish, g, trim);
-  };
-  hull(coral, 0, -39, -1.6, 0.16, 49, 11.9, 0.92);
-  hull(navy, 0, -39, 0.16, 2.76, 51, 12.6, 0.96);
-  hull(gold, 0, -39, 2.76, 2.92, 51, 12.6, 1);
-  for (let i = -9; i <= 9; i++) {
-    const x = i * 2.2, z = -39 + 6.37 * Math.sqrt(1 - (x / 25.5) ** 2);
-    cyl(dark, V(x, 2.09, z - 0.8), V(x, 2.09, z), 0.26, 12, trim);
-    cyl(warm, V(x, 2.09, z), V(x, 2.09, z + 0.02), 0.17, 12, trim);
-  }
-  for (const [x, y, w, d] of [[0, 2.9, 36, 8.5], [2, 5.76, 28, 7.55], [8, 8.63, 9, 8]]) {
-    edge(ivory, x, y + 1.4, -39, w, 2.88, d);
-    edge(navy, x, y + 2.14, -39, w + 0.04, 1.18, d + 0.08);
-    edge(ivory, x, y + 2.8, -39, w + 1.4, 0.22, d + 0.86);
-    edge(navy, x, y + 2.64, -39, w + 1.3, 0.12, d + 0.84);
-    const count = Math.floor(w / 1.45);
-    for (let i = 0; i < count; i++) {
-      const u = x + (i + 0.5 - count / 2) * 1.45, z = -39 + d / 2;
-      edge(i % 4 === 1 ? tint : warm, u, y + 2.07, z, 1.21, 0.78, 0.14);
-      edge(ivory, u, y + 2.07, z + 0.11, 0.045, 0.8, 0.05);
-      pole(u, z + 0.26, y + 2.9, 0.89, 0.034);
-    }
-    for (const t of sides) {
-      for (const height of [3.28, 3.78]) edge(silver, x, y + height, -39 + t * (d / 2 + 0.26), w, 0.048, 0.048);
-      edge(tint, x + t * w / 2, y + 2.07, -39, 0.17, 0.79, d - 0.8);
-      for (let i = -2; i <= 2; i++) edge(ivory, x + t * w / 2, y + 2.07, -39 + i * 1.2, 0.21, 0.81, 0.14);
-    }
-  }
-  for (const x of [-9, -5.2]) {
-    hull(coral, x, -39, 8.6, 12, 3.35, 3.7, 1);
-    hull(dark, x, -39, 12, 12.94, 3.5, 3.8, 1);
-    hull(ivory, x, -39, 11.15, 11.6, 3.4, 3.76, 1);
-  }
-  sign('T', 0, 3.7, -34.72, 5.2, 1.25);
-  for (const x of [-23, 22]) {
-    const shore = V(Math.sign(x) * 27, 0.4, -26.4);
-    cyl('wood', V(x, 2.87, -36.8), shore, 0.094, 8, trim);
-    pole(shore.x, shore.z, -1, 1.61, 0.39, gold);
-  }
-  pole(7, -39, 18.4, 0.24, 0.15, beacon);
-  pole(7, -39, 11.5, 6.96, 0.132, ivory);
-  for (let i = 0; i < 3; i++) {
-    edge(ivory, 7, 13 + i * 1.54, -39, 4.4 - i, 0.11, 0.13);
-
-  }
-  level.wire(V(-11, 8.65, -39), V(7, 16, -39), 1.44, 0.035);
-  // Crane jibs are open lattice trusses, drawn with the detail layer.
+  // The ferry, cranes and roof plant are sculpted in TidewayHarbour. Here
+  // only the tower masses go in, so the facade shader can light their
+  // windows; scenery beyond the glass has no collision or shadows.
   const trusses = [];
-  for (const s of sides) {
-    for (let i = 0; i < 6; i++) {
-      const x = s * (34 + 9 * i), z = -51 - 8 * (i % 3);
-      pole(x, z, -1, 10, 0.66, navy);
-      const a = V(x, 8, z), b = V(x + 5 * s, 21, z + 3), c = V(x + 13 * s, 9, z + 8);
-      trusses.push([a, b, 0.66], [b, c, 0.42]);
-      beam(dark, a, c, 0.45, 0.45, trim);
-      pole(b.x, b.z, 21, 0.28, 0.16, beacon);
-      cyl(dark, c, c.clone().setY(2), 0.048, 6, trim);
-      for (let j = 0; j < 4; j++) edge(navy, x + s * j * 2, 0.1, z, 2, 2.2, 9);
-    }
+  for (const b of skyline) {
+    for (const [x, y, z, w, h, depth] of b.tiers) box(towers[b.kind], x, y, z, w, h, depth, { ...trim, uv: 8 });
   }
-  const towerGlass = new THREE.MeshStandardMaterial({ name: 'towerGlass', color: 0x0b1013, metalness: 0.3, roughness: 0.45 });
-  for (let i = -10; i <= 10; i++) {
-    const h = 11 + ((30 + i) * 17 % 23), x = i * 10, z = 36 + ((21 + i) * 7 % 11);
-    const facade = towers[i % 3 ? 0 : 1];
-    box(facade, x, h / 2, z, 10, h, 15, { ...trim, uv: 8 });
-    edge(dark, x, h, z, 10.3, 0.5, 15.3);
-    // Roof plant, lift overruns and the odd mast with its red obstruction
-    // light break up the flat tops of the skyline.
-    const r = (((30 + i * 13) % 7) + 7) % 7;
-    edge('concreteWall', x + (r - 3) * 0.7, h + 1.3, z + 2, 3.2 + r * 0.3, 2.2, 4);
-    if (r % 2) edge(dark, x - 2.5, h + 0.8, z - 3, 2.2, 1.1, 2.2);
-    if (h > 28) {
-      pole(x + 2.5, z + 3, h + 2.4, 5 + r, 0.07, dark);
-      pole(x + 2.5, z + 3, h + 7.4 + r, 0.3, 0.12, beacon);
-    }
-    // Dark ribbon glazing on alternate towers; the lit windows come from
-    // the facade shader on every face.
-    if (i % 2) for (let j = 7; j < h; j += 4) edge(towerGlass, x, j, z - 7.6, 9.8, 1.4, 0.25);
-    // A single seaward block replaces two overlapping halves. The flanking
-    // buildings stop short of the quayside cranes and the rear tower row.
-    box(facade, x, h / 2, -95, 10, h, 25.8, { ...trim, uv: 8 });
-    if (x >= -40 && x <= 20) for (const s of sides) {
-      box(facade, s * 52, h * 0.26, x, 14, h * 0.56, 10, { ...trim, uv: 7 });
-    }
+  // Low blocks flank the quay and stop short of the cargo piers.
+  for (let x = -40; x <= 20; x += 10) {
+    const i = x / 10, h = 11 + ((30 + i) * 17 % 23);
+    for (const s of sides) box(towers[i % 3 ? 0 : 1], s * 52, h * 0.26, x, 14, h * 0.56, 10, { ...trim, uv: 7 });
   }
   sign.finish();
   // The west car opens on both sides to the platform and the footway behind
