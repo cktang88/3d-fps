@@ -678,9 +678,12 @@ function baggageAnnex(d) {
     const y0 = 0.37, y1 = 3.3, sh = y1 - y0, nl = Math.round(sh / 0.077), pitch = sh / nl;
     // Galvanised grey, each lath a shade apart: road grime splashed up the
     // bottom laths, soot under the box, rust run up from the bottom rail.
-    const lath = new THREE.PlaneGeometry(4.29, sh, 40, nl * 6), lp = lath.attributes.position, lc = [];
-    const rust = [[-1.62, 0.7], [-0.55, 0.4], [0.38, 0.9], [1.71, 0.55]].map(([u, k]) => [u + fi * 0.13, k]);
+    // Columns only where the rust runs: its edges and middle.
+    const rust = [[-1.62, 0.7], [-0.55, 0.4], [0.38, 0.9], [1.71, 0.55]].map(([u, k]) => [u + (fi % 2) * 0.17, k]);
+    const cols = [-2.145, ...rust.flatMap(([u]) => [u - 0.12, u, u + 0.12]), 2.145];
+    const lath = new THREE.PlaneGeometry(4.29, sh, cols.length - 1, nl * 6), lp = lath.attributes.position, lc = [];
     for (let i = 0; i < lp.count; i++) {
+      lp.setX(i, cols[i % cols.length]);
       const u = lp.getX(i), h = lp.getY(i) + sh / 2, t = ((h / pitch) % 1 + 1) % 1;
       lp.setZ(i, 0.009 * Math.sin(Math.PI * t) ** 0.6 - 0.003);
       let g = (0.84 + 0.16 * rnd(fi * 57 + Math.floor(h / pitch), 7)) * (1 - 0.42 * Math.max(0, 1 - h / 0.7) ** 1.5);

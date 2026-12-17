@@ -139,7 +139,15 @@ const vertexShader = /* glsl */`
       // Further off, multiple scattering spreads the glow into the haze.
       float grow = 1.0 + d / 40.0;
       float R = uRadius * 1.15 * grow * aTint.a;
+      // Close by, the glow is an angle round the glass (scatter in the eye's
+      // own path), not metres of lit mist: a lamp overhead would spread a
+      // disc metres wide across the soffit it hangs from, and the soffit
+      // would cut it into hard wedges.
+      R = min(R, d * 0.32);
       float pull = min(uPull, max(0.0, d - 1.0) * 0.5);
+      // Near lamps' sprites sit well out in front, clear of the walls and
+      // soffits round them; the scale below keeps their size on screen.
+      pull = max(pull, d * 0.55 * (1.0 - smoothstep(6.0, 14.0, d)));
       // Camera straight under or over the lamp: any sideways axis will do.
       vec3 side = cross(vec3(0.0, 1.0, 0.0), f);
       float ls = length(side);
@@ -163,7 +171,10 @@ const vertexShader = /* glsl */`
       float t = 0.5 + 0.5 * position.y;
       wp = G + fh * min(0.6, lh * 0.3) + right * position.x * 2.4 + vec3(0.0, t * 0.5, 0.0);
       vUv = vec2(position.x, t);
-      k *= exp(-uFog * uFog * d * d);
+      // Only a far pool's spray: close to, the flat band and its cuts into
+      // the kerbs read as hard bands across the paving (the near splashes
+      // are Weather's).
+      k *= exp(-uFog * uFog * d * d) * smoothstep(5.0, 10.0, lh);
       vR = 1.0;
     } else {
       // Cone of lit rain under a lamp head: a sprite turning round the
@@ -176,7 +187,10 @@ const vertexShader = /* glsl */`
       wp = P + fh * min(0.3, d * 0.3) + right * position.x * mix(0.15, 0.75 * H, t) * 1.05 - vec3(0.0, t * H, 0.0);
       vUv = vec2(position.x, t);
       float T = exp(-uFog * uFog * d * d);
-      k *= T;
+      // Under the lamp or beside its cone the card swings over the camera
+      // and the walls round it cut it into wedges: it fades out within
+      // about the cone's width (Weather's lit drops carry the near rain).
+      k *= T * smoothstep(0.6, 1.4, lh / max(0.75 * H, 0.5));
       vR = H;
     }
     vCol = max(aTint.rgb * k, vec3(0.0));
