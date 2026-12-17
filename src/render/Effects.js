@@ -516,6 +516,18 @@ export class Effects {
       }
       return;
     }
+    if (surface === 'shield') {
+      // A spawn-protected body turns the round aside: a pale flash and a few
+      // cold sparks, with no blood or decal.
+      this.flashes.spawn({ x: p.x + n.x * 0.05, y: p.y + n.y * 0.05, z: p.z + n.z * 0.05, life: 0.06, size0: 0.22, size1: 0.1, color: [1.6, 2.2, 3] });
+      for (let i = 0; i < 4; i++) {
+        this.sparks.spawn({
+          x: p.x, y: p.y, z: p.z, vx: n.x * 2 + rand(-1.2, 1.2), vy: rand(0.2, 1.6), vz: n.z * 2 + rand(-1.2, 1.2),
+          life: rand(0.08, 0.18), size0: 0.008, alpha: 1, color: [1.6, 2.4, 3.6], gravity: 4, drag: 3,
+        });
+      }
+      return;
+    }
     const decal = this.decals[surface] || this.decals.concrete;
     if (surface !== 'glass' && surface !== 'dirt' && surface !== 'water' && surface !== 'foliage' && surface !== 'fabric') decal.add(p, n);
     else if (surface === 'dirt') this.decals.concrete.add(p, n, 0.05);

@@ -8,6 +8,7 @@ import { canSee, reportObscured } from './Sight.js';
 import { assist, coveredReport, nearReport, rearCheck } from './Squad.js';
 import { G } from '../../core/Physics.js';
 import { clamp, damp, DEG, rand, randSign } from '../../core/MathUtil.js';
+import { SPAWN_PROTECT, isProtected, mayFire } from '../SpawnProtect.js';
 
 // Difficulty table (spec §6).
 export const DIFFICULTY = {
@@ -175,7 +176,7 @@ export class Bot {
     if (Math.random() < 0.3) this.pickLoadout();
     this.weapon.refill();
     this.weapon.equip();
-    this.spawnProtect = 1.5;
+    this.spawnProtect = SPAWN_PROTECT;
     this.velocity.set(0, 0, 0);
     this.jumpY = 0; this.jumpV = 0;
     this.trackTime = 0;
@@ -396,6 +397,8 @@ export class Bot {
       if (this.lastAttacker === a) s += 2;
       s -= (this.game.time - rec.lastTime) * 0.5;
       if (rec.visible && rec.spotted && rec.sawInjury) s += 1;
+      // A fresh spawn can't be hurt yet. Turn to anyone who can.
+      if (isProtected(a)) s -= 6;
       if (s > bestScore) { bestScore = s; best = a; }
     }
     if (this.target !== best) {
@@ -634,7 +637,6 @@ export class Bot {
     const from = this.eye;
     const to = rec.lastPos.clone();
     this.model?.onThrow?.(this);
-    this.spawnProtect = 0;
     this.game.throwGrenade(this, from, to);
   }
 
@@ -1392,7 +1394,8 @@ export class Bot {
       const pitchErr = Math.abs(fp - this.aimPitch);
       const dist = this.target.position.distanceTo(this.position);
       const tol = Math.max(2.5 * DEG, Math.atan(0.6 / dist));
-      if (yawErr < tol && pitchErr < tol && this.trackTime > 0.05) {
+      // Keep tracking a spawn-protected target, but save the magazine until it can be hurt.
+      if (yawErr < tol && pitchErr < tol && this.trackTime > 0.05 && !isProtected(this.target)) {
         // Burst discipline at range.
         if (dist > 16 && this.weapon.mode === 'auto') {
           if (this.burstPause > 0) this.burstPause -= dt;
@@ -1430,14 +1433,13 @@ export class Bot {
     if (g.time < this.throwUntil) wantFire = wantAim = false;
     const winput = {
       fire: wantFire, firePressed: wantFire && (w.mode !== 'auto' ? (this.time - (this._lastPress ?? 0) > 60 / w.stats.rpm + 0.08 + Math.random() * 0.12) : true),
-      aim: wantAim, sprinting: false, reloadPressed: false, canFire: this.spawnProtect <= 1.3 && g.time >= this.throwUntil,
+      aim: wantAim, sprinting: false, reloadPressed: false, canFire: mayFire(this) && g.time >= this.throwUntil,
       crouched: this.crouch > 0.5, moveF: Math.hypot(this.velocity.x, this.velocity.z) / 4.6, airborne: this.jumpY > 0,
     };
     if (winput.firePressed) this._lastPress = this.time;
     if (w.ammo === 0 && w.state === 'idle') w.reload();
     if (!visible && w.ammo < w.stats.mag * 0.25 && w.state === 'idle') w.reload();
     const shots = w.update(dt, winput);
-    if (shots.length) this.spawnProtect = 0;
     for (const s of shots) this._shoot(s);
 
     // ---- Move ----
@@ -1621,7 +1623,7 @@ export class Bot {
   }
 
   takeDamage(amount, attacker, info = {}) {
-    if (!this.alive || this.spawnProtect > 0 || !(amount > 0)) return 0;
+    if (!this.alive || isProtected(this) || !(amount > 0)) return 0;
     this.health -= amount;
     if (attacker) this.damageLog.set(attacker, (this.damageLog.get(attacker) || 0) + amount);
     // The owner gets score credit. A delayed explosion tells the listener

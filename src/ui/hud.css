@@ -53,6 +53,11 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #hitmarker .d { transform: rotate(315deg) translateY(-12px); }
 #hitmarker.head i { background: var(--gold); }
 #hitmarker.kill i { background: var(--enemy); width: 3px; height: 14px; top: -7px; left: -1.5px; }
+/* A hit on a spawn-protected enemy: hollow pale-blue ticks, no damage dealt. */
+#hitmarker.shield i { background: transparent; border: 1px solid #a8d8ff; width: 2px; height: 8px; top: -4px; box-shadow: none; }
+#protect { position: absolute; left: 50%; top: calc(50% + 74px); transform: translateX(-50%); opacity: 0; transition: opacity 0.25s; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
+#protect span { font: 700 11px var(--font); letter-spacing: 0.22em; color: #a8d8ff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+#protect i { display: block; width: 120px; height: 3px; background: #a8d8ff; transform-origin: left center; box-shadow: 0 0 4px rgba(0, 0, 0, 0.7); }
 
 #ammoWarn { position: absolute; left: 50%; top: calc(50% + 46px); transform: translateX(-50%); font: 700 14px var(--font); letter-spacing: 0.22em; color: var(--gold); opacity: 0.9; }
 #ammoWarn.hot { color: var(--enemy); animation: pulse 0.9s ease-in-out infinite; }
@@ -283,7 +288,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #spawnfade { position: absolute; inset: 0; background: #05070a; opacity: 0; }
 #spawnfade.go { animation: spawnFade 0.55s ease-out; }
 @keyframes spawnFade { 0% { opacity: 1; } 100% { opacity: 0; } }
-#hud.dead #ammo, #hud.dead #ammoWarn, #hud.dead #tally { opacity: 0.0; transition: opacity 0.3s; }
+#hud.dead #ammo, #hud.dead #ammoWarn, #hud.dead #protect, #hud.dead #tally { opacity: 0.0; transition: opacity 0.3s; }
 
 /* ---------- Death ---------- */
 #death { position: absolute; left: 50%; bottom: 15%; transform: translateX(-50%); text-align: center; display: none; width: 420px; }

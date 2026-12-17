@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { G, groups } from '../core/Physics.js';
 import { clamp, damp, DEG, Spring, smoothstep, easeOutCubic } from '../core/MathUtil.js';
+import { SPAWN_PROTECT, isProtected } from './SpawnProtect.js';
 
 // Movement tuning (see docs/DESIGN.md). Units: metres, seconds.
 export const MOVE = {
@@ -160,7 +161,7 @@ export class Player {
     this.setHeight(MOVE.standHeight);
     this.eyeHeight.x = this.eyeHeight.target = MOVE.eyeStand;
     this.eyeHeight.v = 0;
-    this.spawnProtect = 1.5;
+    this.spawnProtect = SPAWN_PROTECT;
     this.tacSprintTime = MOVE.tacSprintDuration;
     this._syncBody();
   }
@@ -1005,7 +1006,7 @@ export class Player {
   // ---------------- Combat ----------------
   takeDamage(amount, attacker, info = {}) {
     if (!this.alive || this.game.mode?.key === 'explore') return 0;
-    if (this.spawnProtect > 0 && info.type !== 'fall') return 0;
+    if (isProtected(this) && info.type !== 'fall') return 0;
     if (this.game.settings.godMode && info.type !== 'fall') return 0;
     this.health -= amount;
     this.lastDamageTime = this.time;

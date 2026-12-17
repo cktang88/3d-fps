@@ -569,6 +569,9 @@ export class Audio {
     } else if (type === 'headkill') {
       this.ui('kill');
       tone(4100, 0.0, 0.2, 0.08, 'sine'); tone(6150, 0.01, 0.16, 0.035, 'sine');
+    } else if (type === 'shield') {
+      // A hit on a spawn-protected enemy: a dull, damped knock, nothing like a confirm.
+      tone(520, 0, 0.09, 0.1, 'triangle'); tone(780, 0.008, 0.07, 0.04, 'sine');
     } else if (type === 'medal') { if (!smp('ui_medal', 0.28, 1, 0.01)) tone(1600, 0, 0.12, 0.12, 'triangle'); }
     else if (type === 'streak') { if (!smp('ui_streak', 0.4, 1, 0)) tone(900, 0, 0.3, 0.15, 'triangle'); }
     else if (type === 'click') { if (!smp('ui_click', 0.5, 1, 0.04)) tone(1400, 0, 0.03, 0.1, 'square'); }

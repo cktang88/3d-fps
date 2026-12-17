@@ -39,6 +39,7 @@ import { Match } from './Match.js';
 import { HUD } from '../ui/HUD.js';
 import { DEG, clamp, rand } from '../core/MathUtil.js';
 import { AimRecoil } from './weapons/Recoil.js';
+import { isProtected, mayFire } from './SpawnProtect.js';
 
 const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun'];
 const SLOT_ACTIONS = ['slot1', 'slot2'];
@@ -693,6 +694,13 @@ export class Game {
     if (!actor.alive) return;
     if (this.mode.teams && attacker && actor !== attacker && attacker.team === actor.team && !this.mode.friendlyFire) return;
     const dealt = actor.takeDamage(dmg, attacker, info);
+    if (attacker === this.player && !(dealt > 0) && actor !== this.player && isProtected(actor)) {
+      // The hit landed on a fresh spawn. Say so once per frame, without a hit's score or sound.
+      if (this._lastShieldFrame !== this.frame) this.audio.ui('shield');
+      this._lastShieldFrame = this.frame;
+      this.hud.hitmarker('shield');
+      return;
+    }
     if (attacker === this.player && dealt > 0 && actor !== this.player) {
       const kill = !actor.alive;
       const ms = this.matchStats;
@@ -1136,7 +1144,7 @@ export class Game {
           }
         }
         if (inp.justPressed('laser') && w.stats.beam) { w.laserOn = !w.laserOn; this.audio.play('switch', { volume: 0.4 }); }
-        if (inp.justPressed('melee') && w.melee()) p.spawnProtect = 0;
+        if (inp.justPressed('melee')) w.melee();
         // Contact follows the live animation clock, so a pause freezes it and a switch cancels it.
         if (w.state === 'melee' && w.stateTime < 0.16 && w.stateTime + dt >= 0.16) this._meleeHit();
         const smoke = inp.justPressed('smoke') && this.smokes > 0 && this.cook == null &&
@@ -1146,7 +1154,6 @@ export class Game {
           from.y -= 0.1;
           this.throwSmoke(p, from);
           this.viewmodel.releaseThrow();
-          p.spawnProtect = 0;
         }
         // Frag: press pulls the pin, holding cooks it, release throws (fuse keeps counting).
         if (inp.justPressed('grenade') && this.grenades > 0 && w.state !== 'melee' && this.cook == null) {
@@ -1158,7 +1165,6 @@ export class Game {
           const left = Game.FUSE - this.cook;
           if (!inp.is('grenade') || left <= 0.05) {
             this.grenades--;
-            p.spawnProtect = 0;
             const from = this._actionOrigin();
             from.y -= 0.1;
             this.throwGrenade(p, from, null, Math.max(0.05, left));
@@ -1179,11 +1185,10 @@ export class Game {
           fire: firing, firePressed: pressed || (releaseTap && !p.mantle && w.state === 'idle'),
           fireReleased: inp.justReleased('fire'), aim: cmd.aim && !p.mantle && !atWall,
           sprinting: p.sprinting || !!p.mantle, reloadPressed: reload || pending === 'reload', mantling: !!p.mantle,
-          canFire: !smoke && !p.mantle && p.spawnProtect <= 1.3,
+          canFire: !smoke && !p.mantle && mayFire(p),
           crouched: p.crouching && !p.sliding, moveF: Math.hypot(p.velocity.x, p.velocity.z) / 4.6, airborne: !p.grounded,
         };
         const shots = w.update(dt, winput);
-        if (shots.length) p.spawnProtect = 0;
         // Advance aim up to each scheduled shot, then through the rest of
         // this frame. Even two shots delivered together have time between them.
         let remaining = dt;
