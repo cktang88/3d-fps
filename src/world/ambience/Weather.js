@@ -3,6 +3,8 @@ import { FOG, syncFog } from './glsl.js';
 import { rand } from '../../core/MathUtil.js';
 import { MAX_INDOOR_VOLUMES as MAXBOX } from '../LevelEnv.js';
 import { rainLamps, physicsReady } from '../../render/LampHalos.js';
+import { rainGlassUniforms } from '../../render/RainGlass.js';
+import { bakeActive, bakeUniforms } from '../LampBake.js';
 import { G } from '../../core/Physics.js';
 
 // lampRain and drips exist only on night maps with lamps (LampHalos.js).
@@ -101,6 +103,15 @@ const LAMP_GLSL = /* glsl */`
     }
     return lit;
   }
+  // Every lamp, sign and lit window through the lamp bake (LampBake.js). A
+  // drop mirrors and bends the light round it, so it shows about the light
+  // falling on it over pi: lit under a canopy, all but black against the sky.
+  #ifdef RAIN_BAKE
+    uniform highp sampler3D uBakeA; uniform vec3 uBakeScale; uniform vec3 uBakeOffset; uniform float uBakeGain;
+    vec3 bakeLight(vec3 p) { return texture(uBakeA, p * uBakeScale + uBakeOffset).rgb * (uBakeGain * 0.32); }
+  #else
+    vec3 bakeLight(vec3 p) { return vec3(0.0); }
+  #endif
 `;
 const lampUniforms = () => ({
   lampPos: { value: Array.from({ length: LAMP_SLOTS }, () => new THREE.Vector4()) },
@@ -242,6 +253,8 @@ export class Weather {
     this._lampAt = new THREE.Vector3(1e9, 0, 0);
     if (this.lamps) {
       this.lampU = lampUniforms();
+      this.lampDefines = { LAMPS: 1 };
+      if (bakeActive()) { Object.assign(this.lampU, bakeUniforms); this.lampDefines.RAIN_BAKE = 1; }
       this.slots = Array.from({ length: LAMP_SLOTS }, () => ({ lamp: null, fade: 0 }));
       this._want = [];
       // The ground under the rain and the drip points need rays, which see
@@ -312,7 +325,7 @@ export class Weather {
         fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogScale: { value: 1 },
         ...(this.lamps ? { ...this.lampU, pxAngle: this.pxAngle } : {}),
       },
-      defines: this.lamps ? { LAMPS: 1 } : {},
+      defines: this.lamps ? this.lampDefines : {},
       vertexShader: /* glsl */`
         attribute vec4 iSeed;
         uniform vec3 vel; uniform vec3 windDrift; uniform float amount; uniform float len; uniform float width;
@@ -364,7 +377,7 @@ export class Weather {
           vA = smoothstep(0.8, 2.5, d) * (1.0 - smoothstep(boxSize.x * 0.32, boxSize.x * 0.5, radius));
           vDir = -toCam;
           #ifdef LAMPS
-          vLit = lampLight(p, -toCam, 0.1) * ${LAMP_RAIN.toFixed(2)};
+          vLit = lampLight(p, -toCam, 0.1) * ${LAMP_RAIN.toFixed(2)} + bakeLight(p);
           #endif
         }`,
       fragmentShader: /* glsl */`
@@ -486,7 +499,7 @@ export class Weather {
         fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogScale: { value: 1 },
         ...(this.lamps ? { ...this.lampU, ...this.groundU } : {}),
       },
-      defines: this.lamps ? { LAMPS: 1 } : {},
+      defines: this.lamps ? this.lampDefines : {},
       vertexShader: /* glsl */`
         attribute vec4 iSeed;
         uniform float amount;
@@ -522,7 +535,7 @@ export class Weather {
           vUv = vec2(position.x + 0.5, position.y); vPh = ph / 0.35; vDepth = -mv.z;
           vA = 1.0 - smoothstep(5.0, 9.0, radius);
           #ifdef LAMPS
-          vLit = lampLight(p + vec3(0.0, 0.05, 0.0), vec3(0.0), 0.5) * ${LAMP_SPLASH.toFixed(2)};
+          vLit = lampLight(p + vec3(0.0, 0.05, 0.0), vec3(0.0), 0.5) * ${LAMP_SPLASH.toFixed(2)} + bakeLight(p + vec3(0.0, 0.05, 0.0));
           #endif
         }`,
       fragmentShader: /* glsl */`
@@ -731,10 +744,11 @@ export class Weather {
           gl_Position = projectionMatrix * mv;
           vUv = vec2(position.x + 0.5, position.y);
           vDepth = -mv.z;
-          vec3 lit = vec3(0.01) + lampLight(p, normalize(p - cameraPosition), 0.25) * ${LAMP_DRIP.toFixed(2)};
+          vec3 lit = vec3(0.004) + bakeLight(p) + lampLight(p, normalize(p - cameraPosition), 0.25) * ${LAMP_DRIP.toFixed(2)};
           vCol = min(lit * energy * smoothstep(0.6, 1.5, d), vec3(64.0));
         }`,
       fragmentShader: this.lampRainMat.fragmentShader,
+      defines: this.lampDefines,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });
     this.drips = new THREE.Mesh(geo, this.dripMat);
@@ -890,6 +904,8 @@ export class Weather {
     // Drizzle comes and goes.
     if (!this.dry && (this._rainT -= dt) <= 0) { this._rainT = rand(25, 60); this._rainTarget = Math.random() < 0.25 ? rand(0.05, 0.2) : rand(0.4, 0.9); }
     this.rainAmount += (this._rainTarget - this.rainAmount) * Math.min(1, dt * 0.15);
+    rainGlassUniforms.uGlassRain.value = this.dry ? 0 : Math.min(1, 0.3 + this.rainAmount);
+    rainGlassUniforms.uGlassTime.value = t;
     if (this.lamps && !this._rayed) this._afterStep();
     if (this.lamps) {
       const cut = this._lampAt.distanceToSquared(cam) > 9;

@@ -155,7 +155,8 @@ function indoors(d) {
 
 function cafe(d, put) {
   d = indoors(d);
-  const x = -7.3, z = 6.32;
+  // The café's lamps run at 2700 K, warmer than the 4000 K hall.
+  const x = -7.3, z = 6.32, warm = 0xffb066;
   // Oak tambour frontage: D-section staves 30 x 18 mm with 6 mm gaps.
   // Counter body and top: TidewayHall.
   flutes(d, x, 0.635, z - 1.05, 5.37, 0.97, Math.PI);
@@ -164,8 +165,8 @@ function cafe(d, put) {
     d.rod([u,2.772,v],[u,3.15,v],0.015,black);
     turn(d,u,2.492,v,[[0.24,0],[0.249,0.023],[0.224,0.056],[0.161,0.132],
       [0.095,0.163],[0.056,0.192],[0.056,0.254],[0.036,0.285],[0,0.285]],brass,'metal',40);
-    d.rod([u,2.477,v],[u,2.497,v],0.232,hot,'light',18);
-    d.add(new THREE.SphereGeometry(0.08,12,6).translate(u,2.495,v), hot, 'light');
+    d.rod([u,2.477,v],[u,2.497,v],0.232,warm,'light',18);
+    d.add(new THREE.SphereGeometry(0.08,12,6).translate(u,2.495,v), warm, 'light');
   }
   // Two-group espresso machine. The enamel shell is one bevelled extrusion
   // of its side profile: a recess for the cups under a rounded brow that
@@ -249,7 +250,7 @@ function cafe(d, put) {
     for(let i=0;i<5;i++) d.box(u+0.046*i,2.163,5.253,0.035,1.875,0.063,0xa86c44,'wood');
   }
   d.box(x,3.085,z,4.677,0.032,1.814,0x482a22,'wood');
-  for(const v of [-0.81,0.49]) d.box(x,3.063,z+v,4.425,0.021,0.042,0xffbd8c,'light');
+  for(const v of [-0.81,0.49]) d.box(x,3.063,z+v,4.425,0.021,0.042,warm,'light');
   // A low tray of pastries keeps the menu readable from either approach.
   put.flat('shadow',x+0.157,1.182,z-0.62,1.363,0.87);
   put.flat('shadow',a,1.182,z-0.173,1.331,1.468);

@@ -945,7 +945,8 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
       else if (finish === 'black') batch.paint.push(world(g), BLACK);
       else if (finish === 'drl') (car.lit ? batch.glow.push(world(g), new THREE.Color(1.15, 1.12, 1.05)) : d.add(world(g), DRL, 'laminate'));
       else if (finish === 'tail') (car.lit ? batch.tailLit : batch.tail).push(world(g), 0x7a0b0b);
-      else if (finish === 'guide') (car.lit ? batch.glow.push(world(g), new THREE.Color(1.5, 0.07, 0.04)) : d.add(world(g), 0x6a0d0d, 'laminate'));
+      // Unlit, the light guide shows as a frosted pale red line.
+      else if (finish === 'guide') (car.lit ? batch.glow.push(world(g), new THREE.Color(1.5, 0.07, 0.04)) : d.add(world(g), 0xc8504a, 'laminate'));
       else d.add(world(g), color, finish);
     }
     for (const [kind, g, color] of wheelSet(st, shape, car.steer, car.rim)) d.add(g.applyMatrix4(M), color, kind);

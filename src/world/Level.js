@@ -26,6 +26,7 @@ import { DEG } from '../core/MathUtil.js';
 import { Materials, DECAL_ATLAS, applyGlassSpecular } from './Materials.js';
 import { orientHDR, clampedHDR, installAtmosphere, buildLightShafts, buildDust } from './LevelEnv.js';
 import { applyProbes, probeUniforms, setupProbes } from '../render/SceneProbes.js';
+import { rainGlass } from '../render/RainGlass.js';
 import { bakeIrradianceAt, bakeLamps, bakeUniforms, clearBake } from './LampBake.js';
 
 const builders = { caldera, saffron, tideway, orchard, keel };
@@ -2025,13 +2026,17 @@ export class Level {
     // Baked lamp light and scene probes (LampBake.js, render/SceneProbes.js):
     // both before any program compiles, which then carries their code.
     if (this.lampBake) this.lampBakeInfo = bakeLamps(this, this.lampBake); else clearBake();
-    this.lighting = { probes: probeUniforms, bake: bakeUniforms }; // QA handles
+    this.lighting = { probes: probeUniforms, bake: bakeUniforms, rainGlass }; // QA handles
     // A probe in a room (the hall, a lobby, a tram) follows the room's lamps:
-    // its light is scaled by the bake against the bake at the probe.
+    // its light is scaled by the bake here against the room's typical bake,
+    // the median over its box (the probe point itself can sit by a lamp).
     const rooms = [...this.indoorVolumes, ...(this.clearAir ?? [])];
     for (const d of this.lampBake ? this.probes ?? [] : []) {
-      d.bakeLum ??= bakeIrradianceAt(...d.pos) * bakeUniforms.uBakeGain.value;
       d.norm ??= rooms.some(b => b.containsPoint(new THREE.Vector3(...d.pos))) ? 1 : 0;
+      if (!d.norm || d.bakeLum !== undefined) continue;
+      const s = [], at = (i, k) => d.min[k] + 0.5 + (d.max[k] - d.min[k] - 1) * i / 5;
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) for (let k = 0; k < 6; k++) s.push(bakeIrradianceAt(at(i, 0), at(j, 1), at(k, 2)));
+      d.bakeLum = s.sort((a, b) => a - b)[s.length >> 1] * bakeUniforms.uBakeGain.value;
     }
     setupProbes(this.probes, 256);
     // Re-orient the HDRI so the low sun sits in the south-south-west (rakes across the courtyard and

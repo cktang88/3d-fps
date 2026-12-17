@@ -121,7 +121,12 @@ was written for this engine and runs before the first frame.
   of the sky. The two saloon probes count only while the camera is inside a tram, so
   the cars' paint outside still reflects the street. On glossy floors facing up, the
   lookup takes three taps spread vertically, which stretches each lamp into the
-  streak that wet tarmac gives.
+  streak that wet tarmac gives. A probe holds the light at one point, the same
+  across its room. In the hall, the lobbies and the trams, its diffuse light and
+  its rough reflections are scaled by the bake at the surface against the room's
+  median bake (0.3 to 1.5 times), so corners and the space between fittings fall
+  darker. This is a lightmap-normalised probe. The street and harbour probes keep
+  their capture.
 - **Soft lamp highlights** ([Materials.js](../../src/world/Materials.js)). The live
   copies of the baked lamps carry their fitting's size. The shader widens the
   roughness by that size over distance, the sphere-light approximation from
@@ -135,13 +140,60 @@ was written for this engine and runs before the first frame.
   incident-light meter would. It adapts within a clamped range. Stepping from the hall
   into the street darkens the view for a moment and then settles; looking at a lamp
   does not. The same meter thins the fog inside the hall, lobbies and trams, where
-  there is no rain haze. Outdoors, the sky carries the warm glow that low cloud
-  takes from a lit city.
+  there is no rain haze. A move of more than 1.5 m in one frame counts as a cut, and
+  the exposure and fog snap to it.
+- **Tone curve** ([Level.js](../../src/world/Level.js), the grade in
+  [CameraGrade.js](../../src/render/CameraGrade.js)). After ACES, the night grade
+  lifts its gamma to 1.18, and the meter's base exposure drops from 1.3 to 1.1 to
+  keep the mid-tones. This works as a film toe: shadows a stop below the mid-tones
+  keep detail, black stays black, and lamps roll off before they clip.
+- **Sky and haze** ([Level.js](../../src/world/Level.js) `NIGHT_SKY`,
+  [Conditions.js](../../src/world/Conditions.js) `NIGHT`). The sky is a low cloud
+  deck, domain-warped noise drifting slowly. The city lights its base orange from
+  below, brightest over the town and near the horizon, with lighter rims where the
+  cloud thins. The fog colour is the lamp light scattered in wet air, paler and
+  cooler than the cloud, so far blocks fade back in layers. The hemisphere fill is
+  skyglow at a few per cent of the lamps' irradiance (0.6).
 
 [LampHalos.js](../../src/render/LampHalos.js) adds the glow that rain and haze give
-outdoor lamps: a scattered halo round each lamp head and a cone of lit rain beneath it.
-The rain streaks nearest to the eight closest lamps catch their colour. The
-lighting work borrows ideas from the AstraLex shader pack (wet specular, soft lamp
+outdoor lamps: a scattered halo round each lamp head, a cone of lit rain beneath
+it, and a low band of splash spray over its pool. A lamp inside a still-air room
+(`level.clearAir`: the tram saloons and the hall) has no halo, since there is no
+mist there to glow.
+
+Rain at night ([Weather.js](../../src/world/ambience/Weather.js)) follows night
+photographs (pakutaso, `refs/atmos/`):
+
+- A drop is lit by the lamp bake where it falls: about the light on it over π. Rain
+  shows under canopies, by lit windows and in lamp light, and is almost black
+  against the sky, so looking up no longer shows streaks radiating like stars.
+- Each drop is a 1/50 s streak a few millimetres wide, in varied sizes. It is never
+  drawn thinner than a pixel. A widened streak keeps its energy, so distant rain
+  thins to a haze instead of long white lines.
+- The eight lamps nearest the view hold slots. Each lights a cloud of short streaks
+  round its head, brightest when it stands behind the drops, and crowns of splashes
+  in its pool. Slots fade in and out over 0.35 s, so the drops never jump.
+- Drips fall from canopy edges: the shelters' edges below 4.6 m and the level's
+  `dripLines` (`[x0, z0, x1, z1, y]`). Each point lets a drop go every second or
+  two. It falls under gravity and splashes where it lands.
+- Splashes land on a half-metre height map of the ground, so they sit on the
+  platform and pavement.
+
+Rays only hit colliders after the first physics step, so the lamp tests, the
+ground map and the drip points are built on the first frame.
+
+Overhead wires use [WireAA.js](../../src/render/WireAA.js), the phone-wire
+technique from Persson (Humus): a wire is never drawn thinner than 0.8 pixels, and
+its opacity falls by the ratio it was widened by. A far wire stays a continuous
+faint line and does not break into dashes. The DetailLayer `wire` finish applies it.
+
+[RainGlass.js](../../src/render/RainGlass.js) puts beads of rain and a few running
+drops on a glass material: `rainGlass(material)`, or `rainGlass(material, { drops,
+runs })` to scale them. Each bead bends the pane's reflections. Beads smaller than
+a pixel only roughen the pane a little. Weather sets the amount, so the glass is
+clean when the rain stops.
+
+The lighting work borrows ideas from the AstraLex shader pack (wet specular, soft lamp
 glow and the low-contrast night grade), not its code.
 
 ## Procedural modeling references

@@ -1917,32 +1917,58 @@ function gangway(d, p, q) {
 
 // ---------------------------------------------------------------- quay inside
 
-// Shore service pillar: a stainless cabinet on a plinth plate with
-// lockable doors, a vent, sockets for the ferry's shore power and water
-// behind a flap, and a lamp that shows the supply is live. It fills the
-// old bollard's collision proxy (0.43 x 1.1 m) exactly.
+// Shore service pillar, in the gangway cabinets' dark grey powder coat:
+// a concrete plinth with a hazard-striped kick, a hinged front door with
+// its lock and rubber gasket, a warning label, vent louvres, two shore
+// power sockets under spring covers on the seaward side, a water outlet,
+// a status lamp, and grime splashed up the foot. It fills the old
+// bollard's collision proxy (0.43 x 1.1 m) exactly.
 function servicePillar(d, x, z, seed) {
-  const w = 0.43, h = 1.1, face = z + w / 2;
-  d.box(x, 0.01, z, w + 0.04, 0.02, w + 0.04, 0x5b6062, 'metal');
-  d.box(x, 0.02 + (h - 0.06) / 2, z, w, h - 0.06, w, 0xb7bdbe, 'stainless', 0.01);
-  d.box(x, h - 0.02, z, w + 0.02, 0.04, w + 0.02, 0xa4aaab, 'stainless', 0.01);
-  // Door seams, hinges and the lock on the quay face.
-  for (const k of sides) d.box(x + k * 0.19, 0.56, face + 0.001, 0.006, 0.92, 0.002, 0x2a2d2e, 'metal');
-  d.box(x, 1.02, face + 0.001, 0.38, 0.006, 0.002, 0x2a2d2e, 'metal');
-  d.box(x, 0.1, face + 0.001, 0.38, 0.006, 0.002, 0x2a2d2e, 'metal');
-  d.box(x + 0.15, 0.62, face + 0.008, 0.03, 0.07, 0.014, 0x1b1c1d, 'metal');
-  for (const y of [0.3, 0.85]) d.box(x - 0.2, y, face - 0.01, 0.012, 0.08, 0.02, 0x5c6163, 'metal');
-  // Vent louvres and the supply flap with its yellow warning label.
-  for (let i = 0; i < 5; i++) d.box(x, 0.2 + i * 0.03, face + 0.004, 0.24, 0.008, 0.008, 0x6f7577, 'metal', 0, 0, -0.5);
-  d.box(x - 0.04, 0.74, face + 0.006, 0.22, 0.16, 0.01, 0x9aa1a2, 'stainless', 0.01);
-  d.box(x - 0.04, 0.88, face + 0.003, 0.1, 0.06, 0.002, 0xf2c118, 'enamel');
-  d.box(x - 0.04, 0.88, face + 0.0045, 0.02, 0.035, 0.001, 0x111111, 'enamel', 0, 0, 0, 0.35);
+  const w = 0.43, h = 1.1, face = z + w / 2, grey = 0x46525a;
+  d.box(x, 0.04, z, w + 0.02, 0.08, w + 0.02, 0x77797a, 'stone', 0.008);
+  for (const n of [[0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0]]) {
+    const off = w / 2 + 0.0115, ux = n[2], uz = -n[0];
+    d.box(x + n[0] * (off - 0.001), 0.04, z + n[2] * (off - 0.001), Math.abs(n[2]) * (w + 0.02) + 0.002, 0.07, Math.abs(n[0]) * (w + 0.02) + 0.002, 0xd8ab22, 'powder');
+    hazardStripes(d, w + 0.02, 0.07, (u, v) => [x + n[0] * off + ux * (u - (w + 0.02) / 2), 0.005 + v, z + n[2] * off + uz * (u - (w + 0.02) / 2)], n, 0.08);
+  }
+  d.box(x, 0.08 + (h - 0.12) / 2, z, w, h - 0.12, w, grey, 'powder', 0.008);
+  d.box(x, h - 0.02, z, w + 0.03, 0.04, w + 0.03, 0x3a454c, 'powder', 0.01);
+  for (const k of sides) for (const j of sides) d.bolt(x + k * 0.2, 0.082, z + j * 0.2, 0.01, 0x8d9497, 0, 1, 0);
+  // Front door: a panel 6 mm proud inside a black gasket, two hinges, a
+  // quarter-turn lock with a key flap.
+  d.box(x, 0.56, face + 0.002, 0.39, 0.86, 0.004, 0x16181a, 'rubber');
+  d.box(x, 0.56, face + 0.006, 0.374, 0.844, 0.006, new THREE.Color(grey).multiplyScalar(1.06), 'powder', 0.004);
+  for (const y of [0.3, 0.85]) d.rod([x - 0.2, y - 0.04, face + 0.006], [x - 0.2, y + 0.04, face + 0.006], 0.009, 0x8d9497, 'metal', 6);
+  d.rod([x + 0.15, 0.62, face + 0.009], [x + 0.15, 0.62, face + 0.022], 0.018, 0xb9c0c3, 'stainless', 12);
+  d.box(x + 0.15, 0.62, face + 0.024, 0.008, 0.026, 0.004, 0x1b1c1d, 'metal');
+  // Warning label: a yellow triangle, black border and a flash.
+  const tri = r => new THREE.ShapeGeometry(new THREE.Shape([0, 1, 2].map(i => new THREE.Vector2(r * Math.sin(i * tau / 3), r * Math.cos(i * tau / 3)))));
+  d.add(tri(0.055).translate(x - 0.06, 0.9, face + 0.0095), 0x141414, 'enamel');
+  d.add(tri(0.042).translate(x - 0.06, 0.898, face + 0.0098), 0xf2c118, 'enamel');
+  d.box(x - 0.06, 0.894, face + 0.0101, 0.008, 0.034, 0.001, 0x141414, 'enamel', 0, 0, 0, 0.45);
+  d.box(x + 0.04, 0.9, face + 0.0095, 0.12, 0.05, 0.001, 0xe6e6de, 'enamel');
+  for (let i = 0; i < 3; i++) d.box(x + 0.02 + i * 0.02, 0.9, face + 0.0101, 0.014, 0.008, 0.001, 0x2a2c2e, 'enamel');
+  // Vent louvres low on the door.
+  for (let i = 0; i < 5; i++) d.box(x, 0.2 + i * 0.03, face + 0.011, 0.24, 0.008, 0.008, 0x2a3036, 'powder', 0, 0, -0.5);
+  // Shore power sockets on the seaward face under hinged covers, and a
+  // water outlet with its cap.
+  const back = z - w / 2;
+  for (const [dx, hex] of [[-0.09, 0xf2c118], [0.09, 0x2e6fd0]]) {
+    d.box(x + dx, 0.64, back - 0.006, 0.12, 0.12, 0.012, 0x2a3036, 'powder', 0.01);
+    d.rod([x + dx, 0.64, back - 0.01], [x + dx, 0.64, back - 0.034], 0.04, hex, 'enamel', 14);
+    d.box(x + dx, 0.69, back - 0.038, 0.09, 0.024, 0.01, hex, 'enamel', 0.004, 0, 0.5);
+  }
+  d.rod([x, 0.36, back - 0.004], [x, 0.36, back - 0.04], 0.022, 0x9aa1a5, 'metal', 10);
+  d.rod([x, 0.36, back - 0.04], [x, 0.36, back - 0.048], 0.028, 0x1f5fb0, 'enamel', 10);
   // Status lamp: green on the live pillars.
   const live = hash(seed, 71) > 0.3;
-  d.rod([x + 0.12, h - 0.06, face], [x + 0.12, h - 0.06, face + 0.02], 0.022, 0x1d1f20, 'metal', 10);
-  d.rod([x + 0.12, h - 0.06, face + 0.02], [x + 0.12, h - 0.06, face + 0.024], 0.016, live ? glow(0x4cff7a, 2.2) : 0x1b2a1e, live ? 'light' : 'glass', 10);
-  // Scuffed and streaked at the foot.
-  d.box(x, 0.06, face + 0.0015, w - 0.02, 0.08, 0.002, 0x6c6a62, 'stone');
+  d.rod([x + 0.12, h - 0.08, face], [x + 0.12, h - 0.08, face + 0.02], 0.022, 0x1d1f20, 'metal', 10);
+  d.rod([x + 0.12, h - 0.08, face + 0.02], [x + 0.12, h - 0.08, face + 0.024], 0.016, live ? glow(0x4cff7a, 2.2) : 0x1b2a1e, live ? 'light' : 'glass', 10);
+  // Splash grime up the foot of each face.
+  for (const n of [[0, 0, 1], [1, 0, 0], [-1, 0, 0]]) {
+    const off = w / 2 + (n[2] ? 0.0098 : 0.0065);
+    d.box(x + n[0] * off, 0.13, z + n[2] * off, Math.abs(n[2]) * (w - 0.02) + 0.001, 0.1, Math.abs(n[0]) * (w - 0.02) + 0.001, 0x2b2f30, 'powder');
+  }
 }
 
 function quayInside(d, put) {
@@ -3504,9 +3530,8 @@ function soffitLight(d) {
 
 // The quay entrance: an aluminium fascia and gutter round the canopy slab,
 // a slatted soffit with six downlights, a portal frame round the opening
-// with the sliding doors' operator housing and sensor, and security
-// bollards lowered flush with the paving (standing posts would block the
-// quay, so they are shown retracted).
+// with the sliding doors' operator housing and sensor, and four in-ground
+// uplighters flush with the paving in front of it.
 function entrance(d) {
   const x = gateOffset, z0 = -13.02, z1 = TW.face, alu = 0xa9b0b3, side0 = z0 - 0.045, side1 = TW.face - 0.13;
   d.box(x, 3.86, z0 - 0.025, 4.3, 0.38, 0.05, alu, 'glass');
@@ -3525,12 +3550,38 @@ function entrance(d) {
   // The canopy stay's wall plate, whose bolts weep rust down the concrete.
   d.box(x + 1.83, 2.87, TW.face - 0.01, 0.2, 0.3, 0.02, 0x4a4f53, 'metal');
   for (const u of sides) for (const v of sides) d.bolt(x + 1.83 + u * 0.065, 2.87 + v * 0.1, TW.face - 0.02, 0.012, 0x6d7275, 0, 0, -1);
+  // In-ground uplighters in front of the canopy, washing its fascia: a
+  // dark recess ring, a stainless bezel 4 mm proud, a toughened lens set
+  // just below it and the lamp's bright core under the glass. Each throws
+  // a faint shaft up through the rain.
+  const beam = [], tint = [];
   for (const dx of [-1.8, -0.6, 0.6, 1.8]) {
     const p = x + dx, z = -13.55;
-    d.rod([p, 0, z], [p, 0.008, z], 0.175, 0x17191a, 'rubber', 24);
-    d.rod([p, 0, z], [p, 0.011, z], 0.152, glow(0xffa634, 1.6), 'light', 24);
-    d.rod([p, 0, z], [p, 0.016, z], 0.14, 0x9ea4a6, 'stainless', 24);
+    d.rod([p, -0.002, z], [p, 0.002, z], 0.115, 0x0b0c0d, 'rubber', 24);
+    d.add(new THREE.RingGeometry(0.078, 0.104, 28).rotateX(-halfPi).translate(p, 0.004, z), 0xb9c0c3, 'stainless');
+    d.rod([p, 0.001, z], [p, 0.0042, z], 0.104, 0x9ea4a6, 'stainless', 28);
+    d.add(new THREE.CircleGeometry(0.078, 28).rotateX(-halfPi).translate(p, 0.0045, z), 0x1d2a30, 'glass');
+    d.add(new THREE.CircleGeometry(0.03, 16).rotateX(-halfPi).translate(p, 0.0047, z), glow(0xfff1dc, 7), 'light');
+    d.add(new THREE.RingGeometry(0.03, 0.06, 20).rotateX(-halfPi).translate(p, 0.0046, z), glow(0xffe8c8, 1.4), 'light');
+    // The shaft: an open cone, brightest at the lens and gone by the fascia.
+    const g = new THREE.CylinderGeometry(0.34, 0.06, 3.6, 14, 6, true).translate(p, 1.8, z - 0.18).toNonIndexed();
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const k = 0.03 * (1 - pos.getY(i) / 3.6) ** 1.6;
+      tint.push(k, k * 0.96, k * 0.88);
+    }
+    beam.push(g);
+    d.level.interiorLight(p, 0.6, z - 0.15, 0xfff1dc, 1.6, 4);
   }
+  const g = mergeGeometries(beam);
+  g.deleteAttribute('normal'); g.deleteAttribute('uv');
+  g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  m.userData.noUnify = true;
+  const mesh = new THREE.Mesh(g, m);
+  mesh.name = 'tideway-uplight-beams';
+  mesh.renderOrder = 2;
+  d.level.group.add(mesh);
 }
 
 // A cast downpipe from a rainwater head under the sill flashing (fed

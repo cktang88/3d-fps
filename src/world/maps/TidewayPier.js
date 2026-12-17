@@ -363,7 +363,211 @@ function corrugatedSheet(d, x, y, z, w, h, nz, color = 0x3f4b55) {
   }
 }
 
+// The east baggage annex (tideway.js): a 5.92 by 7.46 m block, 4.51 high,
+// centred on (22.96, -13.93), with cargo shutters in both ends and a sign
+// and fins on both long sides. It is clad as a small terminal outbuilding:
+// a precast plinth with a galvanised drip flashing, fibre-cement rainscreen
+// panels in 1.2 m bays with open joints and riveted corners, corner trims,
+// two glazed bays behind the fins on each long side, powder-coated laths
+// in the shutter frames, and a flat entrance canopy at each end on tie
+// rods with downlights. All of it within 5 cm of the walls below 2.1 m.
+const ANNEX = { x: 22.96, z: -13.93, hx: 2.96, hz: 3.73, top: 4.42 };
+function annexFace(n) {
+  const along = n[0] !== 0, half = along ? ANNEX.hx : ANNEX.hz, len = along ? 2 * ANNEX.hz : 2 * ANNEX.hx;
+  // World point at u along the face (right as seen from outside), height y,
+  // off metres out from the wall.
+  const at = (u, y, off) => [ANNEX.x + n[0] * (half + off) + n[2] * u, y, ANNEX.z + n[2] * (half + off) - n[0] * u];
+  const box = (d, u, y, off, w, h, t, color, kind, r = 0) => {
+    const [x, , z] = at(u, y, off);
+    d.box(x, y, z, along ? t : w, h, along ? w : t, color, kind, r);
+  };
+  return { n, half, len, at, box };
+}
+// Rainscreen panels over a rectangle of a face, in bays near 1.2 by 0.95 m
+// with 14 mm open joints and a rivet at each corner.
+function cladPanels(d, f, u0, u1, y0, y1, seed) {
+  const cols = Math.max(1, Math.round((u1 - u0) / 1.2)), rows = Math.max(1, Math.round((y1 - y0) / 0.95));
+  const pw = (u1 - u0) / cols, ph = (y1 - y0) / rows;
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+    const u = u0 + (i + 0.5) * pw, y = y0 + (j + 0.5) * ph, k = seed * 97 + i * 13 + j;
+    const tone = new THREE.Color(0x56616a).multiplyScalar(0.92 + 0.14 * rnd(k, 1));
+    f.box(d, u, y, 0.009, pw - 0.014, ph - 0.014, 0.012, tone, 'powder');
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      d.bolt(...f.at(u + a * (pw / 2 - 0.04), y + b * (ph / 2 - 0.04), 0.016), 0.006, 0x8d9497, ...f.n);
+    }
+    // Rain streaks from the lower rivets on some panels.
+    if (rnd(k, 2) > 0.6) facePatch(d, streak((rnd(k, 3) > 0.5 ? 1 : -1) * (pw / 2 - 0.04), y - ph / 2 + 0.035, 0.02, 0.1 + 0.25 * rnd(k, 4)).map(([a, v]) => [a + u, v]),
+      [ANNEX.x, ANNEX.z], f.n, f.half + 0.0156, 0x3c4349);
+  }
+}
+function baggageAnnex(d) {
+  const faces = [[-1, 0, 0], [1, 0, 0], [0, 0, 1], [0, 0, -1]].map(annexFace);
+  faces.forEach((f, fi) => {
+    const L = f.len / 2, side = f.n[0] !== 0;
+    // Precast plinth and the drip flashing over it.
+    f.box(d, 0, 0.225, 0.02, f.len + 0.04, 0.45, 0.04, 0x6f716e, 'stone');
+    f.box(d, 0, 0.47, 0.03, f.len + 0.06, 0.03, 0.05, 0x8c9396, 'metal');
+    // A flashing under the coping and one aluminium angle on each corner.
+    f.box(d, 0, ANNEX.top - 0.01, 0.025, f.len, 0.03, 0.03, 0x2a2f33, 'metal');
+    for (const e of [-1, 1]) f.box(d, e * (L - 0.03), (0.5 + ANNEX.top) / 2, 0.02, 0.06, ANNEX.top - 0.5, 0.04, 0x9aa1a5, 'metal');
+    if (side) {
+      // Long sides: cladding round two glazed bays behind the fins and a
+      // clad middle bay for the sign.
+      cladPanels(d, f, -L + 0.03, L - 0.03, 0.5, 0.95, fi * 5);
+      cladPanels(d, f, -L + 0.03, L - 0.03, 3.55, ANNEX.top - 0.03, fi * 5 + 1);
+      cladPanels(d, f, -1.93, 1.93, 0.95, 3.55, fi * 5 + 2);
+      for (const e of [-1, 1]) {
+        cladPanels(d, f, e > 0 ? 3.45 : -L + 0.03, e > 0 ? L - 0.03 : -3.45, 0.95, 3.55, fi * 5 + 3 + (e > 0));
+        const c = e * 2.69, w = 1.52;
+        // Dark glass in two lights with a transom, set in an aluminium frame,
+        // a pressed sill flashing and a head flashing.
+        f.box(d, c, 2.25, 0.004, w, 2.6, 0.008, 0x17242c, 'glass');
+        for (const y of [0.97, 2.25, 3.53]) f.box(d, c, y, 0.02, w + 0.02, 0.05, 0.04, 0x9aa1a5, 'metal');
+        for (const du of [-w / 2, 0, w / 2]) f.box(d, c + du, 2.25, 0.02, 0.05, 2.6, 0.04, 0x9aa1a5, 'metal');
+        f.box(d, c, 0.93, 0.035, w + 0.1, 0.025, 0.07, 0x8c9396, 'metal');
+        f.box(d, c, 3.57, 0.03, w + 0.06, 0.02, 0.06, 0x8c9396, 'metal');
+        // A dim baggage hall behind the glass: the ceiling line and the top
+        // of a belt, seen through the lower light.
+        f.box(d, c, 3.3, 0.009, w - 0.1, 0.02, 0.002, new THREE.Color(0xfff0d8).multiplyScalar(0.6), 'light');
+      }
+      // Stand-off pins behind the sign, which sits 0.1 m out.
+      for (const du of [-1.55, 1.55]) for (const y of [1.95, 2.55]) {
+        d.rod(f.at(du, y, 0.015), f.at(du, y, 0.095), 0.014, 0xb9c0c3, 'stainless', 8);
+      }
+      return;
+    }
+    // Ends: cladding beside and above the shutter frame.
+    for (const e of [-1, 1]) cladPanels(d, f, e > 0 ? 2.28 : -L + 0.03, e > 0 ? L - 0.03 : -2.28, 0.5, 3.585, fi * 5 + (e > 0));
+    cladPanels(d, f, -L + 0.03, L - 0.03, 3.585, ANNEX.top - 0.03, fi * 5 + 2);
+    // Shutter: 77 mm laths in the frame, a bottom rail with its seal and a
+    // locking box.
+    const y0 = 0.37, y1 = 3.3, nl = Math.round((y1 - y0) / 0.077);
+    for (let i = 0; i < nl; i++) {
+      const tone = new THREE.Color(0xb3b8ba).multiplyScalar(0.94 + 0.08 * rnd(i + fi * 50, 5));
+      f.box(d, 0, y0 + (i + 0.5) * (y1 - y0) / nl, 0.13, 4.29, (y1 - y0) / nl - 0.007, 0.02, tone, 'powder');
+    }
+    f.box(d, 0, y0 - 0.02, 0.14, 4.3, 0.05, 0.04, 0x5b6166, 'metal');
+    f.box(d, 0, y0 - 0.05, 0.145, 4.28, 0.015, 0.03, 0x151617, 'rubber');
+    f.box(d, 0.9, 0.62, 0.15, 0.16, 0.18, 0.04, 0x3a3f42, 'metal', 0.01);
+    d.rod(f.at(0.9, 0.62, 0.17), f.at(0.9, 0.62, 0.185), 0.022, 0xb9c0c3, 'stainless', 10);
+    // Entrance canopy: a flat steel deck on two tie rods, an aluminium
+    // fascia with its gutter, a soffit with three downlights. The forecourt
+    // end projects 1.5 m, the quay end 1.1 m.
+    const D = fi === 2 ? 1.5 : 1.1, w = 4.84;
+    f.box(d, 0, 3.69, D / 2, w, 0.12, D, 0xc9ccce, 'powder');
+    f.box(d, 0, 3.72, D - 0.03, w + 0.06, 0.24, 0.06, 0x8f979b, 'metal');
+    for (const e of [-1, 1]) f.box(d, e * (w / 2 + 0.01), 3.72, D / 2, 0.04, 0.24, D, 0x8f979b, 'metal');
+    f.box(d, 0, 3.6, D - 0.03, w + 0.06, 0.012, 0.07, 0x5b6166, 'metal');
+    f.box(d, 0, 3.86, 0.02, w, 0.06, 0.04, 0x8c9396, 'metal');
+    for (const e of [-1, 1]) {
+      d.rod(f.at(e * 2.1, 3.84, D - 0.1), f.at(e * 2.1, 4.3, 0.02), 0.018, 0xb9c0c3, 'stainless', 8);
+      f.box(d, e * 2.1, 4.3, 0.012, 0.12, 0.16, 0.024, 0x8c9396, 'metal');
+      // Amber beacons on the shutter jambs, under the canopy.
+      d.rod(f.at(e * 2.212, 3.36, 0.24), f.at(e * 2.212, 3.48, 0.24), 0.055, new THREE.Color(0xffa21a).multiplyScalar(1.1), 'light', 10);
+      d.rod(f.at(e * 2.212, 3.48, 0.24), f.at(e * 2.212, 3.52, 0.24), 0.06, 0x2a2d30, 'metal', 10);
+    }
+    for (const u of [-1.6, 0, 1.6]) {
+      const [x, , z] = f.at(u, 3.625, D * 0.55);
+      d.add(new THREE.CylinderGeometry(0.075, 0.075, 0.012, 14).translate(x, 3.623, z), new THREE.Color(0xffe2b8).multiplyScalar(3.2), 'light');
+      d.add(new THREE.CylinderGeometry(0.095, 0.095, 0.01, 14).translate(x, 3.628, z), 0xb9c0c3, 'stainless');
+    }
+    // Sign pins behind the name board over the canopy.
+    for (const du of [-0.85, 0.85]) for (const y of [3.93, 4.27]) d.rod(f.at(du, y, 0.012), f.at(du, y, 0.085), 0.012, 0xb9c0c3, 'stainless', 8);
+    // Rain runs off the canopy's front edge, outer side first.
+    const [ax, , az] = f.at(-w / 2, 3.6, D), [bx, , bz] = f.at(w / 2, 3.6, D);
+    (d.level.dripLines ??= []).push([ax, az, bx, bz, 3.6]);
+  });
+}
+
+// The west gate totem's place (x -5, z -14.3; 0.45 by 1.54 m, 2.95 high)
+// holds a harbour wayfinding monolith and a litter bin. The monolith is
+// pale precast on a granite plinth with a lit harbour map on the side that
+// faces the walkway, a help point on the back and lit "i" heads; the bin
+// fills the north end of the footprint, so the collider still reads.
+const lit = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
+function wayfindingMonolith(d) {
+  const x = -5, zc = -14.3, y = stopFloor(x, zc), z0 = zc - 0.77, z1 = zc + 0.23, zm = (z0 + z1) / 2, L = z1 - z0;
+  d.box(x, y + 0.09, zm, 0.47, 0.18, L + 0.02, 0x2b2d2e, 'stone', 0.01);
+  d.box(x, y + 1.565, zm, 0.43, 2.77, L - 0.02, 0x9a968c, 'stone', 0.015);
+  d.box(x, y + 2.965, zm, 0.45, 0.03, L, 0x8c9396, 'metal');
+  for (const f of [1, -1]) {
+    const fx = x + f * 0.215;
+    // Lit head with the "i" on both broad faces.
+    d.box(fx + f * 0.004, y + 2.72, zm, 0.008, 0.26, L - 0.12, lit(0x1f6e74, 1.1), 'light');
+    d.box(fx + f * 0.009, y + 2.72, zm - f * (L / 2 - 0.2), 0.004, 0.18, 0.18, lit(0xf2f6f2, 1.6), 'light');
+    d.box(fx + f * 0.011, y + 2.745, zm - f * (L / 2 - 0.2), 0.004, 0.09, 0.03, lit(0x1f6e74, 1.1), 'light');
+    d.box(fx + f * 0.011, y + 2.685, zm - f * (L / 2 - 0.2), 0.004, 0.022, 0.03, lit(0x1f6e74, 1.1), 'light');
+    for (let i = 0; i < 3; i++) d.box(fx + f * 0.009, y + 2.74 - i * 0.05, zm + f * 0.08, 0.004, 0.022, 0.42 - 0.1 * i, lit(0xf2f6f2, 1.3), 'light');
+  }
+  // The map on the walkway side (+x): water, the city and quays in pale
+  // stone, the ferry routes, a red you-are-here and a legend column.
+  const mx = x + 0.219, my = y + 1.62, mw = L - 0.16, mh = 1.4, u = v => zm - v;
+  d.box(mx, my, zm, 0.01, mh + 0.06, mw + 0.06, 0x8c9396, 'metal');
+  d.box(mx + 0.006, my, zm, 0.004, mh, mw, lit(0x1b4a63, 0.9), 'light');
+  const land = (a, b, c, e, hex = 0xe4dcc6, k = 0.95) => d.box(mx + 0.009, my + (c + e) / 2, u((a + b) / 2), 0.003, e - c, b - a, lit(hex, k), 'light');
+  land(-mw / 2, mw / 2, -mh / 2, -0.25);
+  land(-0.2, 0.08, -0.25, 0.22);
+  land(0.18, 0.3, -0.25, 0.1);
+  land(-mw / 2, -0.3, 0.35, 0.5, 0xd8cfb6, 0.85);
+  land(0.12, mw / 2, 0.5, mh / 2, 0xd8cfb6, 0.85);
+  for (let i = 0; i < 6; i++) land(-mw / 2 + 0.06 + i * 0.13, -mw / 2 + 0.15 + i * 0.13, -mh / 2 + 0.08, -0.3, 0xcfc4a8, 0.9);
+  for (let i = 0; i < 7; i++) land(-0.06 + 0.04 * (i % 2), -0.02 + 0.04 * (i % 2), -0.2 + i * 0.09, -0.15 + i * 0.09, 0x7fe3dc, 1.4);
+  for (let i = 0; i < 5; i++) land(0.12 + i * 0.07, 0.15 + i * 0.07, 0.25 + i * 0.05, 0.28 + i * 0.05, 0x7fe3dc, 1.4);
+  d.add(new THREE.CircleGeometry(0.03, 14).rotateY(Math.PI / 2).translate(mx + 0.012, my - 0.2, u(-0.06)), lit(0xff3a2a, 2.4), 'light');
+  d.add(new THREE.RingGeometry(0.04, 0.05, 16).rotateY(Math.PI / 2).translate(mx + 0.012, my - 0.2, u(-0.06)), lit(0xff3a2a, 1.6), 'light');
+  for (let i = 0; i < 8; i++) d.box(mx + 0.011, my + 0.55 - i * 0.075, u(mw / 2 - 0.12), 0.003, 0.022, 0.12 + 0.06 * rnd(i, 3), 0x1a2228, 'laminate');
+  // Help point on the back (-x): a stainless plate with a speaker grille,
+  // a green call button and a red one, and its lit label.
+  const hx = x - 0.219, hy = y + 1.45;
+  d.box(hx - 0.006, hy, zm, 0.012, 0.8, 0.42, 0xb9c0c3, 'stainless', 0.01);
+  d.box(hx - 0.013, hy + 0.32, zm, 0.004, 0.09, 0.36, lit(0x1f9a5a, 1.3), 'light');
+  for (let i = 0; i < 3; i++) d.box(hx - 0.0155, hy + 0.32, zm - 0.12 + i * 0.1, 0.002, 0.03, 0.07, lit(0xf2f6f2, 1.5), 'light');
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) d.box(hx - 0.0125, hy + 0.12 - i * 0.035, zm - 0.07 + j * 0.035, 0.002, 0.012, 0.012, 0x1a1c1e, 'laminate');
+  for (const [dz, hex] of [[-0.08, 0x2fd06a], [0.08, 0xe0281c]]) {
+    d.rod([hx - 0.012, hy - 0.16, zm + dz], [hx - 0.03, hy - 0.16, zm + dz], 0.035, 0x9aa1a5, 'stainless', 14);
+    d.rod([hx - 0.03, hy - 0.16, zm + dz], [hx - 0.038, hy - 0.16, zm + dz], 0.026, lit(hex, 1.6), 'light', 14);
+  }
+  d.level.interiorLight(x + 0.9, y + 1.5, zm, 0xdfeeff, 1.2, 3);
+  // Stainless litter bin in the rest of the footprint, on its own post.
+  const bz = (z1 + zc + 0.77) / 2;
+  d.rod([x, y, bz], [x, y + 0.92, bz], 0.205, 0x9ea6aa, 'stainless', 18);
+  d.rod([x, y + 0.92, bz], [x, y + 0.97, bz], 0.215, 0x3a3f42, 'metal', 18);
+  d.add(new THREE.CircleGeometry(0.17, 16).rotateX(-Math.PI / 2).translate(x, y + 0.972, bz), 0x0c0d0e, 'rubber');
+  d.box(x + 0.205, y + 0.62, bz, 0.004, 0.12, 0.16, 0x2b6a44, 'enamel');
+}
+
+// Two Sheffield stands by the east map case with a bicycle locked to one.
+// Every part is a 48 mm tube or thinner, open to walk through like the
+// railings.
+function bikeStands(d) {
+  const zA = -10.45, zB = -11.2, steel = 0x9aa1a5;
+  for (const x of [11.3, 12.1]) {
+    const pts = [[x, 0, zA], [x, 0.68, zA], [x, 0.78, zA - 0.1], [x, 0.8, zA - 0.375], [x, 0.78, zB + 0.1], [x, 0.68, zB], [x, 0, zB]];
+    d.pipe(pts, 0.024, steel, 'stainless', 8, 24);
+    for (const z of [zA, zB]) d.rod([x, 0, z], [x, 0.012, z], 0.04, 0x6c7377, 'metal', 10);
+  }
+  // The bicycle: two wheels, a diamond frame, saddle, bars and a D-lock.
+  const bx = 11.42, rear = -10.62, front = -11.66, r = 0.34, black = 0x1a1c1e, frame = 0x2c5e7a;
+  for (const z of [rear, front]) {
+    d.add(new THREE.TorusGeometry(r, 0.016, 6, 28).rotateY(Math.PI / 2).translate(bx, r, z), black, 'rubber');
+    d.add(new THREE.TorusGeometry(r - 0.025, 0.007, 4, 28).rotateY(Math.PI / 2).translate(bx, r, z), 0x8d9497, 'metal');
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 8;
+      d.rod([bx, r + Math.sin(a) * (r - 0.03), z + Math.cos(a) * (r - 0.03)], [bx, r - Math.sin(a) * (r - 0.03), z - Math.cos(a) * (r - 0.03)], 0.0015, 0xb9c0c3, 'metal', 3);
+    }
+  }
+  const bb = [bx, 0.3, rear - 0.42], seat = [bx, 0.82, rear - 0.2], head = [bx, 0.86, front + 0.22], hub = [bx, r, rear], fhub = [bx, r, front];
+  for (const [a, b] of [[bb, seat], [bb, head], [seat, head], [bb, hub], [seat, hub], [head, fhub]]) d.rod(a, b, 0.017, frame, 'enamel', 6);
+  d.box(bx, 0.88, rear - 0.17, 0.12, 0.05, 0.26, black, 'rubber', 0.02);
+  d.rod([bx, 0.86, front + 0.22], [bx, 1.0, front + 0.26], 0.016, 0x8d9497, 'metal', 6);
+  d.rod([bx - 0.27, 1.0, front + 0.28], [bx + 0.27, 1.0, front + 0.28], 0.013, black, 'rubber', 6);
+  d.pipe([[11.3, 0.5, rear - 0.05], [11.36, 0.42, rear - 0.12], [11.44, 0.45, rear - 0.12], [11.44, 0.56, rear - 0.05]], 0.012, 0xd8a21c, 'enamel', 6, 10);
+}
+
 export function pierFittings(d, put) {
+  wayfindingMonolith(d);
+  bikeStands(d);
+  baggageAnnex(d);
   for (const s of sides) for (const t of sides) corrugatedSheet(d, s * 6.19, 1.29, -18.2 + t * 0.233, 4.7, 2.33, t);
   quayDeck(d);
   let cab = 0;
@@ -461,7 +665,8 @@ export function platformFittings(d, put) {
       d.box(u, 0.474, 10.278*s, 0.578, 0.924, 0.039, steel, 'metal');
       put('spray', u, 0.474, 10.302*s, 0.565, 0.912, face(s), {mirror:u<0});
     }
-    for (const [x, z] of [...tramAds(s), ...quayAds(s)]) {
+    // The west gate totem is the wayfinding monolith, with its own trim.
+    for (const [x, z] of [...tramAds(s), ...quayAds(s).filter((_, i) => s > 0 || i === 0)]) {
       // Totems on the raised tram platform stand on its floor.
       const y = stopFloor(x, z);
       for (const f of sides) {

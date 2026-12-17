@@ -92,8 +92,22 @@ export function officeWindows(level, key) {
 // also leave crisp analytic streaks in a soft haze, drawn out towards the
 // viewer as on a polished station floor (refs/hall/r7dl). Footprints of the
 // furniture and the wall lines (TidewayHall) darken the floor along their
-// bases and dull the reflections there.
-const HALL_FEET = 64;
+// bases and dull the reflections there. A negative strength gives a tight
+// contact shadow only (bench leg feet, table pedestals).
+const HALL_FEET = 80;
+// Light pools under the fittings that throw one, [x, z, half width x, half
+// width z, linear rgb]: the café's 2700 K pendants, the ticket counters'
+// 3500 K downlights, the board's soffit light, and the help desk and
+// charging tables. The lamp bake's 1 m grid is too coarse to draw a pool,
+// so each is a soft decal of the same light, shaded under the furniture.
+const K2700 = [1, 0.66, 0.34], K3000 = [1, 0.74, 0.48], K3500 = [1, 0.8, 0.6], K4000 = [1, 0.86, 0.71];
+const pool = (x, z, rx, rz, c, e) => [x, z, rx, rz, c.map(v => v * e)];
+const HALL_POOLS = [
+  pool(0, 0, 0.8, 2.8, K4000, 0.25),
+  pool(-8.9, 4.8, 0.95, 0.75, K2700, 0.6), pool(-5.7, 4.8, 0.95, 0.75, K2700, 0.6), pool(-7.3, 4.6, 2.6, 1.2, K2700, 0.2),
+  pool(7.3, -4.75, 2.5, 0.8, K3500, 0.3), pool(-16.7, -5.4, 1.8, 0.7, K3500, 0.3),
+  pool(8.54, -1.05, 1.4, 0.7, K4000, 0.3), pool(-8.54, 2.25, 1.7, 1.1, K3000, 0.25),
+];
 // [share, linear colour] for each chip family, and the binder between them.
 const HALL_CHIPS = [
   [0.24, [0.6, 0.585, 0.54]], // white Carrara
@@ -165,14 +179,25 @@ export function hallFloor(level, key, route) {
     // the walls the same falloff is the grey dust line the mops leave.
     // Walls, islands, cases and counters also get a 250 mm charcoal border
     // band, poured against them and closed by its own strip.
-    float hallContact = 0., border = 1e3;
+    // Every footprint also gets a tight dark line at its base, where the
+    // floor sees almost no sky of the room.
+    float hallContact = 0., hallTight = 0., border = 1e3;
     for (int i = 0; i < ${HALL_FEET}; i++) {
       vec4 b = uFoot[i];
       vec2 e = abs(vUWP.xz - b.xy) - b.zw;
       float d = length(max(e, 0.)) + min(max(e.x, e.y), 0.);
-      float k = uFootK[i >> 2][i & 3], o = 1. - smoothstep(-.03, .4, d);
+      float k = uFootK[i >> 2][i & 3], reach = k < 0. ? .12 : .4;
+      k = abs(k);
+      float o = 1. - smoothstep(-.03, reach, d);
       hallContact = max(hallContact, k * o * sqrt(o));
+      hallTight = max(hallTight, k * (1. - smoothstep(-.01, .06, d)));
       if (k > .85 || abs(k - .55) < .02) border = min(border, d);
+    }
+    // Light pools under the fittings (HALL_POOLS), added after the lights.
+    vec3 hallPool = vec3(0.);
+    for (int i = 0; i < ${HALL_POOLS.length}; i++) {
+      vec2 q = (vUWP.xz - hallPools[i].xy) / hallPools[i].zw;
+      hallPool += hallPoolC[i] * exp(-2.2 * dot(q, q));
     }
     // Chips on a 4.5 mm Voronoi grid, 3-5 mm across. Each chip keeps its
     // own gap to the next, so sizes vary. Where a pixel covers several chips
@@ -261,7 +286,7 @@ export function hallFloor(level, key, route) {
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .52, .53), bar);
     roughnessFactor = mix(roughnessFactor, .25, bar);
     metalnessFactor = mix(metalnessFactor, .8, bar);
-    diffuseColor.rgb *= 1. - .45 * hallContact * (.8 + .4 * cloud);
+    diffuseColor.rgb *= (1. - .45 * hallContact * (.8 + .4 * cloud)) * (1. - .3 * hallTight);
     roughnessFactor = mix(roughnessFactor, .5, .6 * hallContact);
     // Rain walked in from outside: prints of four walkers per door at a
     // 0.72 m stride over a thin film across the first metre. The mats take
@@ -353,6 +378,8 @@ export function hallFloor(level, key, route) {
   `, /* glsl */`
     uniform vec4 uFoot[${HALL_FEET}];
     uniform vec4 uFootK[${HALL_FEET / 4}];
+    const vec4 hallPools[${HALL_POOLS.length}] = vec4[${HALL_POOLS.length}](${HALL_POOLS.map(p => `vec4(${p.slice(0, 4).map(v => v.toFixed(2)).join(', ')})`).join(', ')});
+    const vec3 hallPoolC[${HALL_POOLS.length}] = vec3[${HALL_POOLS.length}](${HALL_POOLS.map(p => glslVec(p[4])).join(', ')});
     const vec4 hallDoors[${HALL_DOORS.length}] = vec4[${HALL_DOORS.length}](${HALL_DOORS.map(([x, z, nx, nz]) => `vec4(${[x, z, nx, nz].map(v => v.toFixed(2)).join(', ')})`).join(', ')});
     const float hallDoorW[${HALL_DOORS.length}] = float[${HALL_DOORS.length}](${HALL_DOORS.map(e => e[4].toFixed(2)).join(', ')});
     float band(float y, float centre, float width) {
@@ -423,6 +450,7 @@ export function hallFloor(level, key, route) {
       return best;
     }
   `, uniforms, /* glsl */`
+    reflectedLight.indirectDiffuse += material.diffuseColor * hallPool * (1. - .8 * hallContact);
     reflectedLight.indirectSpecular *= 1. - .85 * hallContact;
     // Overhead lights are hidden from the floor under a bench or desk. The
     // point lamps that stand in for the linear fittings would leave round
@@ -628,12 +656,12 @@ const BAY_SPAN = (Math.max(...PARKING.bays.map(Math.abs)) + .15).toFixed(2);
 // The outdoor deck: tram road, raised stop, footway, forecourts, quay and
 // the gantry top, under one wet rule. Rain darkens every surface and
 // leaves a film whose roughness runs from about 0.34 on the crowns to 0.16
-// in the hollows; water stands as still pools with rain rings in the hollows, joints, ruts
-// and by the drains. The scene probes and the lamps' own highlights give
-// the reflections. Only lit things the probes place badly (the tram
-// saloons and lamps, the totem posters, the ferry) are added here, blurred
-// by the same film. References: Market Street, Manchester, in rain;
-// Dundee and the Albert Dock at night.
+// in the hollows; water stands as still pools with rain rings in the
+// hollows, joints, ruts and by the drains. The scene probes and the
+// lamps' own highlights give the reflections. Only lit things the probes
+// place badly (the tram saloons and lamps, the totem posters, the ferry)
+// are added here, blurred by the same film. References: Market Street,
+// Manchester, in rain; Dundee and the Albert Dock at night.
 export function platform(level, key, sign) {
   // The shared pass's puddles follow a 95 m noise: they glazed one
   // forecourt and left the other dry. The deck lays its own water.
@@ -651,8 +679,8 @@ export function platform(level, key, sign) {
     // The water table: a 6.7 m noise with shores wandering on a 0.2 m one.
     // It, the rain rings and the normal's footprint are read before the
     // surfaces branch.
-    float lie = textureGrad(uNoise, deck * .15 + .41, deckDx * .15, deckDy * .15).b * .8
-      + textureGrad(uNoise, deck * .3 + .13, deckDx * .3, deckDy * .3).g * .2;
+    float lie = textureGrad(uNoise, deck * .15 + .41, deckDx * .15, deckDy * .15).b * .86
+      + textureGrad(uNoise, deck * .3 + .13, deckDx * .3, deckDy * .3).g * .14;
     float lieW = fwidth(lie) + .004;
     vec2 ripple = uRain > 0. ? uRipple(deck, uTime, sqrt(max(dot(deckDx, deckDx), dot(deckDy, deckDy)))) * uRain * .35 : vec2(0.);
     vec3 dn = fwidth(normal);

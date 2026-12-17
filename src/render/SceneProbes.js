@@ -239,6 +239,8 @@ export function applyProbes(mat) {
   const prevKey = mat.customProgramCacheKey?.bind(mat);
   mat.onBeforeCompile = (sh, r) => {
     prev?.call(mat, sh, r);
+    // A copy whose hook calls its source's can arrive with the probes in.
+    if (sh.vertexShader.includes('varying vec3 vPrbW;')) return;
     Object.assign(sh.uniforms, probeUniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>' + PROBE_VERT_PARS)

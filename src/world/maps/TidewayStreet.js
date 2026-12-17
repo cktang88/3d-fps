@@ -2182,17 +2182,25 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       y += h;
     }
     for (const [a, c, k] of [[x0, atm - 0.5, 0], [atm + 0.5, x1, 1]]) shutter(W, 'shutter' + k, a, c, FOOT, 2.86, zg + 0.06);
-    // The cash machine in its recess: a hooded screen, keypad and slots.
-    const az = 0.05, ac = (oy0 + oy1) / 2;
+    // The cash machine in its recess: a brushed steel surround, a hooded
+    // screen, a keypad between privacy cheeks, a card reader with its lit
+    // throat, the receipt slot and the cash shutter in a steel bezel.
+    const az = 0.05, ac = (oy0 + oy1) / 2, steel = 0xa4aaae, slot = 0x0b0c0d, go = hdr(0x46f08c, 1.4);
     W.box(atm, ac, az - 0.01, 2 * half, oy1 - oy0, 0.02, 0x2b3036, 'enamel');
+    W.frame(prof([0, 0], [0, 0.022], [-0.035, 0.022], [-0.035, 0]), atm, ac, 2 * half, oy1 - oy0, az + 0.012, steel, 'stainless');
     W.card(lit, 'atm', atm, 1.47, az + 0.003, 0.44, 0.44);
-    W.box(atm, 1.72, az + 0.05, 0.6, 0.02, 0.1, 0x1d2024, 'enamel');
-    for (const e of sides) W.box(atm + e * 0.29, 1.47, az + 0.05, 0.02, 0.5, 0.1, 0x1d2024, 'enamel');
+    W.box(atm, 1.72, az + 0.05, 0.6, 0.02, 0.1, 0x1d2024, 'enamel', 0.006);
+    for (const e of sides) W.box(atm + e * 0.29, 1.47, az + 0.05, 0.02, 0.5, 0.1, 0x1d2024, 'enamel', 0.006);
     W.box(atm, 1.705, az + 0.09, 0.5, 0.008, 0.02, hdr(0xdfefff, 1.4), 'light');
-    W.box(atm, 1.15, az + 0.04, 0.5, 0.03, 0.08, 0x1d2024, 'enamel');
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) W.box(atm - 0.06 + j * 0.05, 1.06 - i * 0.04, az + 0.006, 0.038, 0.03, 0.012, 0xb7bdc2, 'metal');
-    W.box(atm + 0.18, 1.04, az + 0.01, 0.1, 0.03, 0.02, 0x111315, 'enamel');
-    W.box(atm, 0.9, az + 0.01, 0.3, 0.03, 0.02, 0x111315, 'enamel');
+    W.box(atm, 1.15, az + 0.04, 0.5, 0.03, 0.08, steel, 'stainless', 0.008);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) W.box(atm - 0.06 + j * 0.05, 1.06 - i * 0.04, az + 0.006, 0.038, 0.03, 0.012, 0xb7bdc2, 'metal', 0.004);
+    for (const x of [-0.105, 0.085]) W.box(atm + x, 1.0, az + 0.03, 0.008, 0.16, 0.05, steel, 'stainless', 0.003);
+    W.box(atm + 0.18, 1.04, az + 0.022, 0.11, 0.055, 0.045, 0x1a1c1e, 'powder', 0.012);
+    W.box(atm + 0.18, 1.04, az + 0.046, 0.08, 0.007, 0.004, go, 'light');
+    W.box(atm - 0.2, 1.04, az + 0.006, 0.1, 0.014, 0.012, slot, 'enamel', 0.003);
+    W.box(atm, 0.9, az + 0.012, 0.36, 0.075, 0.024, steel, 'stainless', 0.01);
+    W.box(atm, 0.9, az + 0.025, 0.3, 0.026, 0.004, slot, 'enamel');
+    W.box(atm, 0.947, az + 0.004, 0.07, 0.006, 0.004, go, 'light');
     // Green cross on its bracket.
     const bx = x1 - 0.5;
     W.rod([bx, 3.3, 0.1], [bx, 3.3, 0.95], 0.025, 0x2b2f33, 'metal', 8);
@@ -3228,10 +3236,11 @@ export function tramStop(level, d, { paving, forecourt, line, edgeUnits }) {
   {
     // The platform edge line: one continuous 50 mm band of yellow
     // thermoplastic along each run, following the falls and stopping
-    // either side of the crossing. It wears to the chippings in places.
-    const paint = new THREE.MeshStandardMaterial({ name: 'tideway-edge-line', color: 0xf5c518, roughness: 0.5 });
-    level.mats.applyUnify(paint, { grime: 0.12, wet: 0.6, rmin: 0.35, sat: 1, contact: 0, streaks: 0 });
-    const runs = sides.map(s => sheet(steps(s * (crossing + 0.1), s * 26, 104), [19.645, 19.695], (u, z) => stopFloor(u, z) + 0.006));
+    // either side of the crossing. Columns run west to east on both sides
+    // so the sheet faces up (a reversed run would face down and be culled).
+    const paint = new THREE.MeshStandardMaterial({ name: 'tideway-edge-line', color: 0xffd21a, roughness: 0.5 });
+    level.mats.applyUnify(paint, { grime: 0.06, wet: 0.35, rmin: 0.35, sat: 1, contact: 0, streaks: 0 });
+    const runs = sides.map(s => sheet(steps(s * (crossing + 0.1), s * 26, 104).sort((a, b) => a - b), [19.645, 19.695], (u, z) => stopFloor(u, z) + 0.006));
     level.mesh(paint, mergeGeometries(runs), { cast: false });
   }
 }
