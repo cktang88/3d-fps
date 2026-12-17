@@ -438,6 +438,57 @@ function quayDeck(d) {
     const x = (rnd(i, 7) - 0.5) * 20, z = -25.2 + 2.5 * rnd(i, 8) + (rnd(i, 9) < 0.5 ? 0 : 5.5);
     floorPatch(d, chip(x, z, 0.008 + 0.01 * rnd(i, 10), 1, i + 400), top + 0.0006, 0x55575a);
   }
+  deckEdge(d);
+}
+
+// Where the asphalt meets the timber (z -17, the planks 7.5 mm proud of
+// it): a precast edge beam 180 mm wide cast flush with the deck, and a
+// galvanised steel angle 65 mm over the boards' ends, screwed down every
+// 450 mm and worn bright where the walking lines cross it, dull and rusting
+// elsewhere. A black sealant line runs between the two. Grit and leaf dirt
+// washed along the asphalt lie in a ragged band against the beam, and rust
+// bleeds from the odd screw onto the concrete. It stops short of the
+// service bays, the annex and the cabinet that stand across the line.
+function deckEdge(d) {
+  const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const z = -17, yd = 0.0075, galv = new THREE.Color(0x8e979a), dull = new THREE.Color(0x60686b), rusty = new THREE.Color(0x5e3a22);
+  const skip = [[-28.5, -28.5], [-9.66, -8.14], [8.14, 9.66], [-22.95, -21.35], [19.9, 26.05], [28.5, 28.5]].sort((a, b) => a[0] - b[0]);
+  const runs = [];
+  for (let i = 0; i + 1 < skip.length; i++) if (skip[i + 1][0] - skip[i][1] > 0.2) runs.push([skip[i][1], skip[i + 1][0]]);
+  // Walking lines across the joint: the arcade's openings and the stairs.
+  const trodden = x => Math.max(...[-12.6, -5.2, 0, 5.2, 12.6].map(c => 1 - smooth(0.6, 2.2, Math.abs(x - c))));
+  let k = 0;
+  for (const [a, b] of runs) {
+    // Beam z -16.996..-16.816, top 7.2 mm over the asphalt; the sealant on
+    // its back edge; the angle's flat over the board ends and its upstand.
+    d.box((a + b) / 2, -0.0024, z + 0.094, b - a, 0.0192, 0.18, 0x8f8d87, 'stone');
+    d.box((a + b) / 2, 0.0074, z + 0.009, b - a, 0.0004, 0.01, 0x0c0d0e, 'rubber');
+    // The angle in lengths of about 0.9 m, each its own state of wear.
+    const n = Math.max(1, Math.round((b - a) / 0.9)), L = (b - a) / n;
+    for (let i = 0; i < n; i++, k++) {
+      const x = a + (i + 0.5) * L, wear = trodden(x);
+      const c = dull.clone().lerp(rusty, 0.55 * smooth(0.55, 1, rnd(k, 3)) * (1 - wear)).lerp(galv, 0.25 + 0.65 * wear);
+      d.box(x, 0.0093, z - 0.0305, L - 0.004, 0.0028, 0.069, c, 'metal');
+      d.box(x, 0.0056, z + 0.0025, L - 0.004, 0.0102, 0.003, c, 'metal');
+      for (let u = -L / 2 + 0.22; u < L / 2; u += 0.45) {
+        const sx = x + u;
+        d.add(new THREE.CircleGeometry(0.0065, 6).rotateX(-Math.PI / 2).translate(sx, 0.0109, z - 0.035), 0x9aa1a4, 'metal');
+        if (rnd(k * 7 + Math.round(u * 10), 4) > 0.82) floorPatch(d, chip(sx + 0.01, z + 0.06, 0.025 + 0.02 * rnd(k, 5), 1.3, k * 13 + 700), 0.0079, 0x5a3420);
+      }
+    }
+    // Grit against the beam: a ragged dark band of patches with pale
+    // chippings and the odd leaf in it, thickest away from the walking lines.
+    for (let x = a + 0.1; x < b - 0.1; x += 0.13) {
+      k++;
+      const thick = (1 - 0.8 * trodden(x)) * (0.5 + 0.5 * rnd(k, 6));
+      if (thick < 0.25) continue;
+      floorPatch(d, chip(x, z + 0.215 + 0.02 * rnd(k, 7), 0.05 + 0.06 * thick, 0.45, k + 900), 0.0006, new THREE.Color(0x24221f).multiplyScalar(0.8 + 0.4 * rnd(k, 8)));
+      for (let j = 0; j < 3; j++) if (rnd(k, 10 + j) < thick) {
+        floorPatch(d, chip(x + 0.1 * (rnd(k, 13 + j) - 0.5), z + 0.205 + 0.05 * rnd(k, 16 + j), 0.006 + 0.008 * rnd(k, 19 + j), 1, k * 3 + j + 1300), 0.0012, j ? 0x8a857a : 0x5c5248);
+      }
+      if (rnd(k, 22) > 0.93) floorPatch(d, chip(x, z + 0.25, 0.035, 0.5, k + 1700), 0.0013, 0x4a3518);
+    }
+  }
 }
 
 // Gangway control cabinets over the three navy blocks on the quay (1.4 by

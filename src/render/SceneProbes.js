@@ -86,11 +86,11 @@ const PROBE_VERT = /* glsl */`
   vPrbW = (modelMatrix * pw).xyz;
 }`;
 
-function probeGlsl(L) {
+// The atlas lookup shared by lit materials and the screen-space pass:
+// probeSample(cell, dir, roughness), with the cube-UV helpers in scope.
+function atlasGlsl(L) {
   const f = (v) => Number(v).toFixed(1);
   return /* glsl */`
-varying vec3 vPrbW;
-#if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
 #define PROBE_MAX_MIP ${f(L.maxMip)}
 uniform sampler2D uProbeAtlas;
 uniform float uProbeOn; uniform int uProbeCount; uniform float uProbeGain; uniform float uProbeDiffuse;
@@ -117,7 +117,15 @@ vec3 probeSample(vec2 cell, vec3 dir, float roughness) {
   vec3 c0 = probeBilinear(cell, dir, mipInt);
   if (mipF == 0.0) return c0;
   return mix(c0, probeBilinear(cell, dir, mipInt + 1.0), mipF);
+}`;
 }
+
+function probeGlsl(L) {
+  const f = (v) => Number(v).toFixed(1);
+  return /* glsl */`
+varying vec3 vPrbW;
+#if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
+${atlasGlsl(L)}
 float probeWeight(int i, vec3 P) {
   vec3 d = min(P - uProbeMin[i], uProbeMax[i] - P);
   if (min(min(d.x, d.y), d.z) <= 0.0) return 0.0;
@@ -241,6 +249,100 @@ vec4 probeRadianceCube(vec3 R, float roughness, vec3 wn) {
 float probeCoverAt(vec3 P) { return 0.0; }
 #endif
 `;
+}
+
+/**
+ * GLSL for a fullscreen pass (Ssr.js): `vec3 probeEstimate(vec3 P, vec3 R,
+ * float roughness)`, the box-projected probe radiance a surface at world P
+ * reflects along R, as a lit material reads it (without the bake's
+ * normalisation). `cam` names a vec3 uniform holding the camera position,
+ * for interior probes; bind probeUniforms to the material. A stub returning
+ * black when the map declares no probes.
+ */
+export function probeEstimateGlsl(cam = 'cameraPosition') {
+  const L = layout;
+  if (!L) return 'vec3 probeEstimate(vec3 P, vec3 R, float roughness) { return vec3(0.0); }';
+  return /* glsl */`
+#define ENVMAP_TYPE_CUBE_UV
+#define CUBEUV_TEXEL_WIDTH 1.0
+#define CUBEUV_TEXEL_HEIGHT 1.0
+#define CUBEUV_MAX_MIP 8.0
+#include <cube_uv_reflection_fragment>
+${atlasGlsl(L)}
+float probeWeightEst(int i, vec3 P) {
+  vec3 d = min(P - uProbeMin[i], uProbeMax[i] - P);
+  if (min(min(d.x, d.y), d.z) <= 0.0) return 0.0;
+  if (uProbeParam[i].w < 0.0) {
+    vec3 c = min(${cam} - uProbeMin[i], uProbeMax[i] - ${cam});
+    if (min(min(c.x, c.y), c.z) <= 0.0) return 0.0;
+  }
+  vec3 a = smoothstep(0.0, ${FADE.toFixed(2)}, d);
+  return a.x * a.y * a.z;
+}
+vec3 probeEstimate(vec3 P, vec3 R, float roughness) {
+  vec3 acc = vec3(0.0);
+  if (uProbeOn < 0.5) return acc;
+  for (int i = 0; i < ${MAX_PROBES}; i++) {
+    if (i >= uProbeCount) break;
+    float w = probeWeightEst(i, P);
+    if (w <= 0.0) continue;
+    vec3 Rs = R + vec3(R.x < 0.0 ? -1e-5 : 1e-5, R.y < 0.0 ? -1e-5 : 1e-5, R.z < 0.0 ? -1e-5 : 1e-5);
+    vec3 t = max((uProbeMax[i] - P) / Rs, (uProbeMin[i] - P) / Rs);
+    vec3 dir = normalize(P + R * max(min(min(t.x, t.y), t.z), 0.0) - uProbePos[i]);
+    dir = normalize(mix(dir, R, smoothstep(0.55, 1.0, roughness)));
+    vec4 prm = uProbeParam[i];
+    if (prm.z > 0.5) dir.x = -dir.x;
+    acc = mix(acc, probeSample(prm.xy, dir, roughness) * (uProbeGain * abs(prm.w)), w);
+  }
+  return acc;
+}`;
+}
+
+/**
+ * Glass that mirrors its surroundings (shop windows, curtain walls, doors):
+ * a Fresnel reflection (Schlick, F0 0.04 by default, strong at grazing
+ * angles) of the nearest probe, box-projected, taken from the probe on the
+ * viewer's side of the pane, so the hall face of a curtain wall shows the
+ * lit hall and its street face the street. It replaces the material's own
+ * environment reflection and is divided by the pane's alpha (blending
+ * scales it back), like Materials.applyGlassSpecular, which it stands in
+ * for. Opts: f0, strength (scales the reflection), side (metres the lookup
+ * is pushed towards the viewer, default 0.35). Call before the level's
+ * programs compile; harmless on a map without probes (plain envmap then).
+ *   probeGlass(level.mats.get('glass').clone(), { strength: 1.2 })
+ */
+export function probeGlass(mat, { f0 = 0.04, strength = 1, side = 0.35 } = {}) {
+  if (!mat || mat.userData.probeGlass) return mat;
+  if (!(mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial)) return mat;
+  // Apply the alpha compensation here unless applyGlassSpecular already has.
+  const compensate = !mat.userData.glassSpec;
+  mat.userData.probeGlass = true;
+  mat.userData.glassSpec = true;
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey?.bind(mat);
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.call(mat, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+    #if defined(IRON_PROBE)
+    {
+      vec3 gV = normalize(cameraPosition - vPrbW);
+      vec3 gN = inverseTransformDirection(normal, viewMatrix);
+      if (dot(gN, gV) < 0.0) gN = -gN;
+      float gCos = clamp(dot(gN, gV), 0.0, 1.0), gR = material.roughness;
+      vec3 gRw = reflect(-gV, gN);
+      // Schlick with the roughness cap at grazing (rough glass stays milder).
+      float gF = ${f0.toFixed(3)} + (max(1.0 - gR, ${f0.toFixed(3)}) - ${f0.toFixed(3)}) * pow(1.0 - gCos, 5.0);
+      vec3 gEnv = textureCubeUV(envMap, envMapRotation * gRw, gR).rgb * envMapIntensity;
+      gEnv = probeBlend(vPrbW + gN * ${side.toFixed(2)}, gRw, gR, gEnv, envMapIntensity, vec2(0.0));
+      reflectedLight.indirectSpecular = gEnv * gF * ${strength.toFixed(3)};
+    }
+    #endif`)
+      .replace('vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;',
+        'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance; vec3 glassSpecP = totalSpecular;')
+      .replace('#include <opaque_fragment>', `${compensate ? 'outgoingLight += glassSpecP * ( 1.0 / max( diffuseColor.a, 0.08 ) - 1.0 );' : ''}\n#include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + `|probeGlass${f0}${strength}${side}${compensate ? 'c' : ''}`;
+  mat.needsUpdate = true;
+  return mat;
 }
 
 let patchedChunk = null;

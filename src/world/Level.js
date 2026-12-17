@@ -54,20 +54,25 @@ const NIGHT_SKY = `
               // stands (uSkyExp cancels the camera's exposure).
               float town = smoothstep(-0.8, 0.8, d.z);
               vec3 hor = vec3(0.043, 0.0296, 0.024) * (0.95 + 0.1 * town);
-              vec3 zen = vec3(0.0171, 0.0138, 0.0132);
-              vec3 glow = mix(hor, zen, pow(smoothstep(0.0, 0.85, h), 0.8));
-              // The cloud base, a plane half a kilometre up, drifting: masses
-              // a few hundred metres across with ragged edges. Thick cloud
-              // sends more of the street light back down; thinner patches are
-              // a little darker, never black.
-              vec2 cp = d.xz / (h + 0.04) + vec2(uTime * 0.006, uTime * 0.0025);
-              vec2 warp = vec2(texture2D(uNoise, cp * 0.02).b, texture2D(uNoise, cp * 0.02 + 0.37).b) - 0.5;
-              vec2 q = cp + warp * 0.8;
-              float n = texture2D(uNoise, q * 0.12).r * 0.65 + texture2D(uNoise, q * 0.05 + 0.3).g * 0.35;
-              float c = smoothstep(0.32, 0.68, n);
-              // Near the horizon the cloud foreshortens into the haze.
-              float amp = smoothstep(0.02, 0.15, h);
-              vec3 col = glow * (1.0 + amp * (0.5 * c - 0.25)) * mix(vec3(0.95, 0.98, 1.03), vec3(1.04, 1.0, 0.96), c);
+              vec3 zen = vec3(0.0165, 0.0134, 0.013);
+              vec3 glow = mix(hor, zen, pow(smoothstep(0.0, 0.85, h), 0.75));
+              // Broken stratus about 600 m up, seen from below: cloud masses a
+              // few hundred metres to a kilometre across with ragged, warped
+              // edges, drifting on the wind (cp in km on the deck). Where the
+              // cloud is thick it sends the street light back down orange-grey;
+              // in the breaks the dimmer, cooler sky above shows through.
+              vec2 cp = d.xz / (h + 0.035) * 0.6 + vec2(uTime, uTime * 0.45) * 0.004;
+              vec2 warp = vec2(texture2D(uNoise, cp * 0.09 + 0.13).b, texture2D(uNoise, cp * 0.09 + 0.61).b) - 0.5;
+              vec2 q = cp + warp * 1.4;
+              float mass = texture2D(uNoise, q * 0.26).r;
+              float rag = texture2D(uNoise, q * 1.1 + 0.31).g;
+              float n = mass * 0.72 + rag * 0.28;
+              float cover = smoothstep(0.4, 0.6, n);
+              float thick = smoothstep(0.5, 0.78, n);
+              // Near the horizon the deck foreshortens into the haze.
+              float amp = smoothstep(0.025, 0.2, h);
+              vec3 deck = mix(vec3(0.6, 0.63, 0.7), vec3(1.02, 0.98, 0.93) * (0.9 + 0.5 * thick), cover);
+              vec3 col = glow * mix(vec3(0.95), deck * 1.08, amp);
               col = mix(col, hor * 0.85, 1.0 - smoothstep(-0.04, 0.01, el));
               diffuseColor.rgb = col * uSkyExp;
             }`;
@@ -2244,12 +2249,14 @@ export class Level {
         const dt = Math.min(0.25, (now - t) / 1000);
         ex.value = cut ? target : ex.value + (target - ex.value) * (1 - Math.exp(-dt / (target < ex.value ? 0.4 : 0.8)));
         // The cloud deck and the haze hold one brightness all round the map:
-        // the sky mostly cancels the meter, so the harbour sky seen from the
+        // the sky cancels the meter fully, so the harbour sky seen from the
         // lit quay matches the one over the tram street.
-        skyExp.value = Math.pow(NIGHT_SKY_EXPOSURE / Math.max(ex.value, 0.05), 0.8);
+        skyExp.value = NIGHT_SKY_EXPOSURE / Math.max(ex.value, 0.05);
         // The outdoor fill from the cloud deck (SceneProbes probeSkyFill)
-        // follows the sky, so walls lit by it alone hold their level too.
-        probeUniforms.uProbeSky.value.setRGB(...NIGHT.skyFill).multiplyScalar(skyExp.value);
+        // follows the sky only in part: where the meter stops down for a
+        // lamp's pool, the unlit walls round it fall darker, as in a night
+        // photograph, instead of holding one flat level everywhere.
+        probeUniforms.uProbeSky.value.setRGB(...NIGHT.skyFill).multiplyScalar(Math.pow(skyExp.value, 0.4));
         if (fog?.isFogExp2) {
           const want = room ? NIGHT.fog * 0.3 : NIGHT.fog;
           fog.density = cut ? want : fog.density + (want - fog.density) * (1 - Math.exp(-dt / 0.5));

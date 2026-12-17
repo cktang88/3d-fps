@@ -9,6 +9,7 @@ import { DepthType, N8AOPostPass } from 'n8ao';
 import { FsrPass, PRESET_UPSCALING } from './Fsr.js';
 import { drawBatchRuns, skipEmptyBatches } from './BatchDraws.js';
 import { GpuTimer } from './GpuTimer.js';
+import { SsrPass, ssrAlphaLock, ssrUniforms, ssrWanted } from './Ssr.js';
 import { uploadRing } from './UploadRing.js';
 import { wireUniforms } from './WireAA.js';
 
@@ -148,19 +149,19 @@ function lensDirtTexture(w = 1024, h = 576) {
  * ---------------------------------------------------------------------------------------------- */
 export const QUALITY_PRESETS = [
   { // Low: genuinely cheap. One-tap PCF, no AO / god rays / probe / viewmodel shadow, 2 point lights, lite materials.
-    name: 'Low', ao: null, aoHalf: true, godRays: 0, bloom: true, bloomLevels: 4, lens: true, shadow: 1024, pcfLite: true,
+    name: 'Low', ao: null, aoHalf: true, ssr: 0, godRays: 0, bloom: true, bloomLevels: 4, lens: true, shadow: 1024, pcfLite: true,
     probe: 0, vmShadow: 0, lights: 2, unify: 'lite', pip: 256, pipEvery: 2, smaa: true, particles: true, fog: true,
   },
   { // Medium (default on Apple / integrated GPUs).
-    name: 'Medium', ao: 'Low', aoHalf: true, godRays: 32, bloom: true, bloomLevels: 5, lens: true, shadow: 2048, pcfLite: false,
+    name: 'Medium', ao: 'Low', aoHalf: true, ssr: 1, godRays: 32, bloom: true, bloomLevels: 5, lens: true, shadow: 2048, pcfLite: false,
     probe: 4, vmShadow: 512, lights: 4, unify: 'full', pip: 384, pipEvery: 2, smaa: true, particles: true, fog: true,
   },
   {
-    name: 'High', ao: 'Medium', aoHalf: true, godRays: 48, bloom: true, bloomLevels: 7, lens: true, shadow: 4096, pcfLite: false,
+    name: 'High', ao: 'Medium', aoHalf: true, ssr: 2, godRays: 48, bloom: true, bloomLevels: 7, lens: true, shadow: 4096, pcfLite: false,
     probe: 2, vmShadow: 1024, lights: 6, unify: 'full', pip: 512, pipEvery: 1, smaa: true, particles: true, fog: true,
   },
   {
-    name: 'Ultra', ao: 'High', aoHalf: false, godRays: 48, bloom: true, bloomLevels: 7, lens: true, shadow: 4096, pcfLite: false,
+    name: 'Ultra', ao: 'High', aoHalf: false, ssr: 3, godRays: 48, bloom: true, bloomLevels: 7, lens: true, shadow: 4096, pcfLite: false,
     probe: 2, vmShadow: 1024, lights: 8, unify: 'full', pip: 768, pipEvery: 1, smaa: true, particles: true, fog: true,
   },
 ];
@@ -182,7 +183,7 @@ export function frameSampleMs(sampler, now, ms) {
 
 /** Adaptive quality: cumulative step-downs, in order (src/render/Adaptive.js). */
 export const ADAPTIVE_STEPS = [
-  { label: 'ambient occlusion off', apply: () => ({ ao: null }) },
+  { label: 'ambient occlusion and screen reflections off', apply: () => ({ ao: null, ssr: 0 }) },
   { label: 'god rays off', apply: () => ({ godRays: 0 }) },
   { label: 'smaller shadow map', apply: (f) => ({ shadow: Math.max(1024, f.shadow / 2), pcfLite: true }) },
   { label: 'viewmodel light probe off', apply: () => ({ probe: 0, vmShadow: 0 }) },
@@ -497,6 +498,14 @@ export class Renderer {
     this.aoPass.setQualityMode('Medium');
     this.composer.addPass(this.aoPass);
 
+    // Screen-space reflections on opted-in surfaces (Ssr.js), in linear HDR
+    // ahead of bloom. Off until a map opts a material in. While the world
+    // pass draws, blended draws leave the target's alpha (the reflection mask).
+    this.ssrPass = new SsrPass(this.camera, this.scene);
+    this.ssrPass.enabled = false;
+    this.composer.addPass(this.ssrPass);
+    ssrAlphaLock(r, (t) => t === this.composer.inputBuffer);
+
     this.viewPass = new ViewModelPass(this.viewScene, this.viewCamera);
 
     // ---- HDR stage
@@ -572,7 +581,7 @@ export class Renderer {
   _installGpuTimer() {
     const t = this.gpuTimer, r = this.renderer;
     if (!t.available) return;
-    const names = new Map([[this.worldPass, 'world'], [this.aoPass, 'ao_n8ao'], [this.hdrPass, 'hdr_godrays_bloom_lens'], [this.viewPass, 'viewmodel'],
+    const names = new Map([[this.worldPass, 'world'], [this.aoPass, 'ao_n8ao'], [this.ssrPass, 'ssr'], [this.hdrPass, 'hdr_godrays_bloom_lens'], [this.viewPass, 'viewmodel'],
       [this.gradePass, 'grade_tonemap'], [this.aaPass, 'smaa'], [this.sharpenPass, 'cas'], [this.fsrPass, 'fsr_easu_rcas']]);
     for (const [p, label] of names) {
       const orig = p.render.bind(p);
@@ -619,12 +628,14 @@ export class Renderer {
   /**
    * Rainy night (Tideway): only lamp glass and tubes bloom (they sit well over
    * 1 in scene radiance, lit walls below it), in a tight glow round each, so
-   * no veil spreads over the dark.
+   * no veil spreads over the dark. The threshold sits over the halos'
+   * glow too (LampHalos.js): bloom on top of a halo doubled it into a disc
+   * that washed out the signs round the lamp.
    */
   nightBloom() {
-    this.bloom.luminanceMaterial.threshold = 1.0;
-    this.bloom.intensity = 0.35;
-    this.bloom.mipmapBlurPass.radius = 0.5;
+    this.bloom.luminanceMaterial.threshold = 1.6;
+    this.bloom.intensity = 0.3;
+    this.bloom.mipmapBlurPass.radius = 0.45;
   }
 
   /**
@@ -636,7 +647,7 @@ export class Renderer {
    * are unchanged. nightToe(null) restores plain ACES (other maps).
    */
   nightToe(opts = {}) {
-    const { gain = 1.5, knee = 0.004, black = 0.00325 } = opts ?? {};
+    const { gain = 1.1, knee = 0.004, black = 0.00325 } = opts ?? {};
     const f = (v) => v.toFixed(5), c = '(max(texel, vec3(0.0)) * (toneMappingExposure / 0.6))';
     const want = opts === null ? 'ACESFilmicToneMapping(texel)'
       : `ACESFilmicToneMapping(max(texel, vec3(0.0)) + (vec3(${f(black)}) + ${f(gain * knee)} * ${c} / (${c} + vec3(${f(knee)}))) * (0.6 / toneMappingExposure))`;
@@ -701,6 +712,8 @@ export class Renderer {
     if (s.quality === 0 && !f.ao && !this.benchRunning) this.aoPass.releaseTargets();
     if (f.ao && previous?.ao !== f.ao) this.aoPass.setQualityMode(f.ao);
     if (f.ao && this.aoPass.configuration.halfRes !== !!f.aoHalf) this.aoPass.configuration.halfRes = !!f.aoHalf;
+    if (f.ssr > 0) this.ssrPass.setLevel(f.ssr);
+    this.ssrPass.enabled = f.ssr > 0 && ssrWanted();
     const bloomOn = !!f.bloom && on('fxBloom');
     this._setEffectActive(this.bloom, bloomOn);
     if (bloomOn && this.bloom.mipmapBlurPass.levels !== f.bloomLevels) this.bloom.mipmapBlurPass.levels = f.bloomLevels;
@@ -820,10 +833,12 @@ export class Renderer {
     // With AO off, HDR draws into the other buffer. The view then writes there
     // or into its own FSR target, so both passes can sample world depth directly.
     // AO or a skipped HDR swap can put a depth reader back on the world target.
-    const direct = !this.aoPass.enabled && this.hdrPass.enabled && this.hdrPass.needsSwap
+    // Reflections read depth before HDR and swap the buffers: keep the blit then.
+    const direct = !this.aoPass.enabled && !this.ssrPass.enabled && this.hdrPass.enabled && this.hdrPass.needsSwap
       && !inputBuffer.samples && !!inputBuffer.depthTexture;
     const depth = direct ? inputBuffer.depthTexture : depthRenderTarget.depthTexture;
     this.worldPass.needsDepthBlit = !direct;
+    if (this.ssrPass.getDepthTexture() !== depth) this.ssrPass.setDepthTexture(depth);
     if (this.hdrPass.getDepthTexture() !== depth) this.hdrPass.setDepthTexture(depth);
     if (this.viewPass.getDepthTexture() !== depth) this.viewPass.setDepthTexture(depth);
   }
@@ -1002,7 +1017,13 @@ export class Renderer {
     if (this._batchesReady && this.composer.inputBuffer) {
       this.renderer.renderBufferDirect = skipEmptyBatches(direct, this.scene, this.camera, this.composer.inputBuffer);
     }
+    // Reflections start once the map opts a surface in; the opted-in
+    // materials write their mask only during this frame's world pass.
+    const ssrOn = this.features.ssr > 0 && ssrWanted() && world.enabled;
+    if (this.ssrPass.enabled !== ssrOn) { this.ssrPass.enabled = ssrOn; this._route(); }
+    ssrUniforms.uSsrOn.value = ssrOn ? 1 : 0;
     try { this.composer.render(dt); } finally {
+      ssrUniforms.uSsrOn.value = 0;
       this.renderer.renderBufferDirect = direct;
       if (reuse) ao.reuseWorld = false;
       this.viewPass.screen.visible = false;

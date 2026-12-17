@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ssrSurface } from '../../render/Ssr.js';
 import { FORECOURT_CARS, PARKING } from './TidewayCars.js';
 
 // Shared by the gate openings, sign surrounds, pier fittings and wet deck.
@@ -188,46 +189,24 @@ const HALL_LANES = [
   [-3.1, 9.6, -3.2, 5], [-3.2, 5, -1.2, 0.6], [-19.6, -6.4, -15.6, -9.6],
   [33.4, 9, 36.2, 3.2], [33.4, -9, 36.2, -3.2], [-33.4, 9, -36.2, 3.2], [-33.4, -9, -36.2, -3.2],
 ];
-// The lobbies' guidance runs [[x, z], ...], from the assembly floor to the
-// corner of each entrance mat.
-const HALL_TACTILE = [-1, 1].flatMap(s => [-1, 1].map(k => [[36.75 * s, 3.27 * k], [36.75 * s, 5.86 * k], [35.7 * s, 7.2 * k]]));
-// The hall's own run follows the guided route but stops short of the mats
-// inside the pier doors (they start 17.29 m out).
-const HALL_TAC_X = 17;
-function tacClip(route) {
-  const out = [];
-  route.forEach((p, i) => {
-    const inside = Math.abs(p[0]) <= HALL_TAC_X, q = route[i - 1];
-    if (q && inside !== Math.abs(q[0]) <= HALL_TAC_X) {
-      const X = Math.sign(inside ? q[0] : p[0]) * HALL_TAC_X, t = (X - q[0]) / (p[0] - q[0]);
-      out.push([X, q[1] + t * (p[1] - q[1])]);
-    }
-    if (inside) out.push(p);
-  });
-  return out;
-}
-// Segments of every guidance path: [ax, az, bx, bz], the mitre normals at
-// both ends [nax, naz, nbx, nbz] (a bend is cut on its bisector, so the ribs
-// meet without a gap or a rounded end) and the run from the path's start.
-// Each path starts and ends in a 600 mm decision field [cx, cz, dx, dz].
-function tacData(route) {
-  const segs = [], fields = [];
-  for (const pts of [tacClip(route), ...HALL_TACTILE]) {
-    const dirs = pts.slice(1).map((b, i) => {
-      const dx = b[0] - pts[i][0], dz = b[1] - pts[i][1], l = Math.hypot(dx, dz);
-      return [dx / l, dz / l, l];
-    });
-    const mitre = (u, v) => { const x = u[0] + v[0], z = u[1] + v[1], n = Math.hypot(x, z); return [x / n, z / n]; };
-    let run = 0;
-    dirs.forEach(([dx, dz, l], i) => {
-      const nA = i ? mitre(dirs[i - 1], [dx, dz]) : [dx, dz], nB = i < dirs.length - 1 ? mitre([dx, dz], dirs[i + 1]) : [dx, dz];
-      segs.push({ ab: [...pts[i], ...pts[i + 1]], n: [...nA, ...nB], run });
-      run += l;
-    });
-    const a = pts[0], b = pts.at(-1), d0 = dirs[0], d1 = dirs.at(-1);
-    fields.push([a[0] + 0.3 * d0[0], a[1] + 0.3 * d0[1], d0[0], d0[1]], [b[0] - 0.3 * d1[0], b[1] - 0.3 * d1[1], d1[0], d1[1]]);
-  }
-  return { segs, fields };
+// The guidance paths [[x, z], ...]. TidewayHall (tactilePaths) builds them
+// as raised stainless ribs on charcoal tiles, with a 400 mm blister square
+// at every turn and end. In the hall they lead to staffed points: from the
+// west doors' mat through the clock room to the information desk's low
+// counter, from the quay doors to its main counter, and from the east
+// doors' mat to the help desk's wait line. In each lobby they run from the
+// assembly floor to the corner of the entrance mat.
+export const HALL_TACTILE = [
+  [[-17.09, 5.9], [-12.94, -0.6], [-12.94, -3.05], [-6.4, -3.05], [-3.0, -4.75]],
+  [[3.1, -9.0], [3.1, -4.75], [1.0, -4.75]],
+  [[17.09, -5.9], [12.94, 0.6], [12.94, 3.05], [9.6, 3.05], [8.54, -0.35]],
+  ...[-1, 1].flatMap(s => [-1, 1].map(k => [[36.75 * s, 3.27 * k], [36.75 * s, 5.86 * k], [35.7 * s, 7.2 * k]])),
+];
+// The floor shader no longer paints the guidance paths: they are geometry
+// with real relief (TidewayHall tactilePaths). One segment and one field
+// far off the map keep its arrays non-empty.
+function tacData() {
+  return { segs: [{ ab: [999, 999, 1000, 999], n: [1, 0, 1, 0], run: 0 }], fields: [[999, 999, 1, 0]] };
 }
 // Outside doors: inner face centre x, z, the inward direction and the clear
 // width. Rain comes in on shoes and dries out over the first 5 m.
@@ -500,6 +479,12 @@ export function hallFloor(level, key, route) {
     // Each bay was ground a fraction out of level, so reflections step
     // slightly at the strips.
     if (vUWN.y > .8) normal = normalize((viewMatrix * vec4(hallHash(cell, 11u) - .5, 220., hallHash(cell, 12u) - .5, 0.)).xyz);
+    // Screen-space reflections (Ssr.js): the glazing, columns, benches and
+    // shopfronts, soft on the polish (0.18-0.25, rougher in the walked
+    // lanes and from pour to pour), sharp in wet prints, none on the
+    // tactile path, the joints or under furniture.
+    ssrK = vUWN.y > .8 ? joint * (1. - .9 * hallContact) * (1. - tacArea) * (1. - steel) * (1. - .7 * sill) : 0.;
+    ssrRough = mix(mix(.18, .25, wear) + .04 * (cloud - .5), .06, hallWet);
     bool inHall = abs(vUWP.x) < 20. && abs(vUWP.z) < 10.;
     // The line lights' images, added to the probe's reflection at the end.
     vec3 hallGlow = vec3(0.);
@@ -763,7 +748,8 @@ export function hallFloor(level, key, route) {
   // replaces stays a single tap; set before the material first compiles
   // (SceneProbes reads it there).
   m.userData.probeStreak = false;
-  return m;
+  // Reflections only where the floor sets ssrK (its up-facing polish).
+  return ssrSurface(m, { strength: 0 });
 }
 
 // Analytic reflections. A ray direction is in horizontal metres per metre
@@ -1442,6 +1428,11 @@ export function platform(level, key, sign) {
       // (deckStreakGGX); iron tops keep a round one.
       deckStreak = 1. + 2.6 * wetK * (1. - lidK);
       gateK = gate ? 1. : 0.;
+      // Screen-space reflections (Ssr.js) of what the probes cannot place:
+      // shopfronts, lamps, the trams and people, blurred by this film's
+      // roughness and drawn out along the view on the pass's side. Iron
+      // tops and covered paving give back less.
+      ssrK = wetK * (1. - .5 * lidK) * (1. - .35 * cover);
       if (uWet > .15 && uUnifyMode < .5 && !gate && (deck.y > 10. || deck.y < -10.)) {
         // Lit things the probes cannot place, reflected by water's Fresnel
         // and blurred by this film's lobe (as the probe's mip).
@@ -1523,7 +1514,8 @@ export function platform(level, key, sign) {
           float tb = max(tread, 0.);
           glow += vec3(.7,.8,.9) * soft(tread - .16, .08, tb * along * lobe + .01) * soft(abs(p.y + 20. + ray.y * tread) - 1.52, .36, tb * across * lobe + .02);
         }
-        totalEmissiveRadiance += glow * fres * wetK;
+        // Where the screen pass runs it draws what is on screen itself.
+        totalEmissiveRadiance += glow * fres * wetK * (1. - .5 * uSsrOn);
       }
     }
   `, '#define PROBE_STREAK_FILM\nfloat deckStreak = 1.0;\n' + oilGlsl + stopGlsl + roadGlsl + rainGlsl + reflections, { stationSigns: { value: sign.map }, uUni }, /* glsl */`
@@ -1565,7 +1557,8 @@ export function platform(level, key, sign) {
     compile(sh, r);
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', streakChunk());
   };
-  return m;
+  // Opt in with no strength by default: only the wet deck sets ssrK.
+  return ssrSurface(m, { strength: 0 });
 }
 
 let streakSrc = null;

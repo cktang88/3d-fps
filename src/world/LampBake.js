@@ -54,18 +54,23 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
   let evals = 0;
   // Outdoor lamp heads (glass facing down over 2.5 m, outside the halls and
   // the still air of a tram saloon) have optics that throw their light
-  // down: a cos³ beam with the same flux as the bare glass, so each lamp
-  // leaves a pool on the wet ground beneath it instead of a flat wash.
+  // down: a cos^n beam, so each lamp leaves a pool on the wet ground beneath
+  // it, with dark ground between the pools, instead of a flat wash. A
+  // street lantern's beam is cos^5; a flood high on a mast (over 8 m) is
+  // tighter, cos^12, and lands where it is aimed. (n + 1) / 2 keeps the
+  // bare glass's flux; POOL puts a little more of it on the ground, as the
+  // optics do (the flat fills, Conditions NIGHT, are low to match).
   const still = level.clearAir ?? [];
   const beam = (v) => v.kind === 'surface' && v.indoor < 0 && v.n && v.n.y < -0.7 && v.p.y > 2.5 && !still.some(b => b.containsPoint(v.p));
+  const POOL = 1.3;
   for (const v of vpls) {
-    const focus = beam(v);
+    const focus = beam(v), nExp = focus ? (v.p.y > 8 ? 12 : 5) : 1, fGain = focus ? (nExp + 1) / 2 * POOL : 1;
     // Emissive levels are set for how a lamp looks; a real lamp outshines a
     // lit wall by far more. surfaceGain restores the light it throws.
     const k = v.kind === 'surface' ? surfaceGain : 1;
     const r = v.rgb[0] * k, g = v.rgb[1] * k, b = v.rgb[2] * k, L = lum(r, g, b);
     if (!(L > 0)) continue;
-    let rmax = Math.min(reach, Math.sqrt(L / eps));
+    let rmax = Math.min(reach, Math.sqrt(L * fGain / eps));
     if (v.kind === 'point' && v.distance > 0) rmax = Math.min(rmax, v.distance);
     const p = v.p, nn = v.n, r2 = v.r * v.r, down = v.kind === 'point' && !!v.light.userData.down;
     const i0 = Math.max(0, Math.ceil((p.x - rmax - min[0]) / cell[0])), i1 = Math.min(nx - 1, Math.floor((p.x + rmax - min[0]) / cell[0]));
@@ -95,7 +100,7 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
             // Lambertian emitter: intensity falls with the cosine off its normal.
             const ce = nn ? -(nn.x * dx + nn.y * dy + nn.z * dz) / d : 1;
             if (ce <= 0) continue;
-            s = (focus ? 2 * ce * ce * ce : ce) / (d2 + r2);
+            s = (focus ? fGain * Math.pow(ce, nExp) : ce) / (d2 + r2);
           }
           evals++;
           const er = r * s, eg = g * s, eb = b * s, el = lum(er, eg, eb) * 0.5 / d;

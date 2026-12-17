@@ -88,7 +88,7 @@ export function extractEmitters(level, { cell = 0.6, lampMin = 1.5, lampCell = 0
           const key = `${Math.floor(p.x / cell)},${Math.floor(p.y / cell)},${Math.floor(p.z / cell)},${ax}`;
           const size = Math.sqrt(area) * 0.5;
           add(bins, key, p, _n, [r * area, gg * area, bb * area], size);
-          if (L >= lampMin) add(lampBins, `${Math.floor(p.x / lampCell)},${Math.floor(p.y / lampCell)},${Math.floor(p.z / lampCell)}`, p, null, [r * area, gg * area, bb * area], size);
+          if (L >= lampMin) add(lampBins, `${Math.floor(p.x / lampCell)},${Math.floor(p.y / lampCell)},${Math.floor(p.z / lampCell)}`, p, _n, [r * area, gg * area, bb * area], size);
         }
       }
     }
@@ -108,7 +108,9 @@ export function extractEmitters(level, { cell = 0.6, lampMin = 1.5, lampCell = 0
   for (const b of lampBins.values()) {
     const p = b.p.divideScalar(b.w);
     const L = lum(...b.rgb);
-    lamps.push({ pos: p, color: new THREE.Color(b.rgb[0] / L, b.rgb[1] / L, b.rgb[2] / L), power: L, size: b.min.distanceTo(b.max), indoor: indoorOf(p) >= 0 });
+    // The glass's mean facing, luminance-weighted (unnormalised): which way
+    // the lamp throws its light. Near zero for a closed lantern (omni).
+    lamps.push({ pos: p, color: new THREE.Color(b.rgb[0] / L, b.rgb[1] / L, b.rgb[2] / L), power: L, size: b.min.distanceTo(b.max), indoor: indoorOf(p) >= 0, facing: b.n.clone().divideScalar(b.w) });
   }
   return { vpls, lamps };
 }

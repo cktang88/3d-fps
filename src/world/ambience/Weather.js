@@ -89,7 +89,10 @@ const wrap = ({ inMin, inRect } = {}) => /* glsl */`
 // Each lights a drop by power / (1 + d²/4), and most strongly when it
 // stands behind the drop. A night photo shows rain mostly there: short
 // streaks thick in a lamp's light, splashes in its pool, drips off canopies.
-const LAMP_SLOTS = 8, LAMP_RAIN = 1.2, LAMP_SPLASH = 0.6, LAMP_CLOUD = 3.0, LAMP_DRIP = 2.0, RAIN_GLINT = 3.0, RAIN_SHOW = 2.5;
+// Rain shows where a lamp lights it (LAMP_RAIN, LAMP_CLOUD, RAIN_GLINT: bright
+// in the beams and halos) and next to nothing in the dark (the bake's
+// all-round share in bakeLight is small).
+const LAMP_SLOTS = 8, LAMP_RAIN = 1.8, LAMP_SPLASH = 0.6, LAMP_CLOUD = 4.0, LAMP_DRIP = 2.0, RAIN_GLINT = 4.0, RAIN_SHOW = 2.5;
 const LAMP_GLSL = /* glsl */`
   uniform vec4 lampPos[${LAMP_SLOTS}]; uniform vec3 lampCol[${LAMP_SLOTS}];
   vec3 lampLight(vec3 p, vec3 view, float iso) {
@@ -117,7 +120,7 @@ const LAMP_GLSL = /* glsl */`
       vec3 a = texture(uBakeA, q).rgb, b = texture(uBakeB, q).rgb;
       float l = max(dot(a, vec3(0.2126, 0.7152, 0.0722)), 1e-4), bl = length(b);
       float fwd = bl > 1e-5 ? max(dot(b / bl, view), 0.0) : 0.0;
-      return a * (uBakeGain * (0.32 + ${RAIN_GLINT.toFixed(2)} * min(bl / l, 1.0) * fwd * fwd * fwd));
+      return a * (uBakeGain * (0.16 + ${RAIN_GLINT.toFixed(2)} * min(bl / l, 1.0) * fwd * fwd * fwd));
     }
   #else
     vec3 bakeLight(vec3 p, vec3 view) { return vec3(0.0); }
@@ -469,8 +472,9 @@ export class Weather {
             return;
           }
           #ifdef LAMPS
-          // Under a roof, a canopy or a tram no rain falls.
-          if (p.y < roofAt(p.xz) - 0.05) {
+          // Under a roof, a canopy or a tram no rain falls. Within a pace of
+          // the lens a drop is a blur, not a streak: none drawn there.
+          if (p.y < roofAt(p.xz) - 0.05 || d < 1.5) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             return;
           }
@@ -514,7 +518,7 @@ export class Weather {
           vUv = vec2(position.x + 0.5, position.y);
           vDepth = -mv.z;
           #ifdef LAMPS
-          vA = smoothstep(0.8, 2.5, d) * (1.0 - smoothstep(boxSize.x * 0.38, boxSize.x * 0.5, radius));
+          vA = smoothstep(1.5, 3.0, d) * (1.0 - smoothstep(boxSize.x * 0.38, boxSize.x * 0.5, radius));
           #else
           vA = smoothstep(0.8, 2.5, d) * (1.0 - smoothstep(boxSize.x * 0.32, boxSize.x * 0.5, radius));
           #endif
@@ -537,12 +541,12 @@ export class Weather {
           #ifdef LAMPS
           // Night: unlit drops are all but invisible against the dark; the
           // lamps and lightning show them.
-          vec3 col = min(vec3(0.012, 0.011, 0.01) + vLit + vec3(0.8, 0.85, 1.0) * flash * 2.0, vec3(64.0));
+          vec3 col = min(vec3(0.004, 0.0037, 0.0034) + vLit + vec3(0.8, 0.85, 1.0) * flash * 2.0, vec3(64.0));
           a *= vEnergy * (1.0 - a_fog(vDepth) * 0.6);
-          // A streak is a faint trace (a quarter at most) of the light the
+          // A streak is a faint trace (a third at most) of the light the
           // drop catches: next to nothing against the dark, bright only by
           // the lamps and lit windows that light it.
-          a = min(a, 0.25);
+          a = min(a, 0.35);
           if (!(a * max(col.r, max(col.g, col.b)) >= 0.0002)) discard;
           gl_FragColor = vec4(col, a);
           #else
@@ -784,7 +788,7 @@ export class Weather {
           if (p.y < groundAt(p.xz) - 0.02 || indoor(p + vec3(0.0, splash ? 0.4 : 0.0, 0.0)) > 0.5) return;
           if (!splash && p.y < roofAt(p.xz) - 0.05) return;
           float d = distance(p, cameraPosition);
-          if (d < 0.7) return;
+          if (d < 1.5) return;
           vec3 view = (p - cameraPosition) / d;
           // Its own lamp: strongest when the lamp stands behind the drop
           // (forward scatter), and mostly under the lamp head.
@@ -819,7 +823,7 @@ export class Weather {
           gl_Position = projectionMatrix * mv;
           vUv = vec2(position.x + 0.5, position.y);
           vDepth = -mv.z;
-          vCol = min(lit * energy * edge * smoothstep(0.7, 2.0, d), vec3(64.0));
+          vCol = min(lit * energy * edge * smoothstep(1.5, 3.0, d), vec3(64.0));
         }`,
       fragmentShader: /* glsl */`
         ${FOG}
@@ -883,7 +887,10 @@ export class Weather {
             // a drop every few hundredths of a second, drawn whole from the
             // lip to the ground; the fragment shader places the drops.
             vec3 top = p;
-            if (length(cameraPosition.xz - top.xz) < 0.5) return;
+            // Close by, a strand drawn whole from lip to ground is a hair on
+            // the lens: none within two metres, faint out to four.
+            float near = length(cameraPosition.xz - top.xz);
+            if (near < 2.0) return;
             vec3 toCam = normalize(cameraPosition - top + vec3(0.0, H * 0.5, 0.0));
             vec3 side = cross(toCam, vec3(0.0, -1.0, 0.0));
             side /= max(length(side), 1e-5);
@@ -891,7 +898,7 @@ export class Weather {
             p.y -= fall;
             d = max(distance(p, cameraPosition), 0.61);
             float w0 = 0.005, w = max(w0, d * pxAngle);
-            energy = w0 / w * 1.6 * (1.0 - smoothstep(0.55, 0.9, abs(toCam.y)));
+            energy = w0 / w * 1.6 * (1.0 - smoothstep(0.55, 0.9, abs(toCam.y))) * smoothstep(2.0, 4.0, near);
             float gap = 0.08 + 0.12 * h2;
             vStr = vec3(fall, mod(time + h * 17.0, gap * 512.0) / gap, gap);
             wp = p + side * position.x * w;
@@ -903,8 +910,9 @@ export class Weather {
             side /= max(length(side), 1e-5);
             float px = d * pxAngle;
             float w0 = 0.004, l0 = max(0.02, 9.81 * tc * 0.033);
-            float w = max(w0, px), len = max(l0, px * 2.0);
-            energy = w0 / w * l0 / len * 1.6;
+            // Never longer than 25 pixels: a near drop is a dash, not a scratch.
+            float w = max(w0, px), len = clamp(l0, px * 2.0, px * 25.0);
+            energy = w0 / w * min(1.0, l0 / len) * 1.6;
             energy *= 1.0 - smoothstep(0.55, 0.9, abs(toCam.y));
             wp = p + vec3(0.0, position.y * len, 0.0) + side * position.x * w;
           } else if (tc < tf + 0.16) {
@@ -918,13 +926,13 @@ export class Weather {
             wp = p + right * position.x * S * 1.6 + vec3(0.0, position.y * S * (1.0 - ph) * 1.4, 0.0);
             vSplash = 1.0 + ph;
           } else return;
-          if (d < 0.6) return;
+          if (d < 1.5) return;
           vec4 mv = viewMatrix * vec4(wp, 1.0);
           gl_Position = projectionMatrix * mv;
           vUv = vec2(position.x + 0.5, position.y);
           vDepth = -mv.z;
           vec3 lit = vec3(0.004) + bakeLight(p, normalize(p - cameraPosition)) + lampLight(p, normalize(p - cameraPosition), 0.25) * ${LAMP_DRIP.toFixed(2)};
-          vCol = min(lit * energy * smoothstep(0.6, 1.5, d), vec3(64.0));
+          vCol = min(lit * energy * smoothstep(1.5, 3.0, d), vec3(64.0));
         }`,
       fragmentShader: /* glsl */`
         ${FOG}

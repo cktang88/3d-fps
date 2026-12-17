@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { HALL_LAMP, gateOffset, platformPosts, trunkingPieces } from './TidewayFinish.js';
+import { HALL_LAMP, HALL_TACTILE, gateOffset, platformPosts, trunkingPieces } from './TidewayFinish.js';
 import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { drawAreaMap, drawKeypad, drawLineMap, drawPoster, drawReader, drawTicketScreen, marksFor } from './TidewayArtwork.js';
 import { rainGlass } from '../../render/RainGlass.js';
@@ -1863,7 +1863,7 @@ function lobbyServices(d) {
 // [x, y, z, yaw, kind]
 const litter = [[35.1, 0, -6.05, 0.7, 'cup'], [-33.68, 0.483, -5.13, 1.75, 'paper'], [13.1, 0, 4.85, 0.3, 'paper'],
   [-2.35, 0, -3.95, 2.6, 'cup'], [-15.4, 0, -5.5, 1.1, 'paper'], [1.17, 0.489, 4.87, 2.9, 'paper'],
-  [-2.43, 0.489, -4.87, 0.4, 'standing'], [-1.86, 0.489, -4.84, 1.9, 'standing'], [14.0, 0.489, 4.03, 0, 'standing']];
+  [-0.47, 0.489, -7.77, 0.4, 'standing'], [0.1, 0.489, -7.73, 1.9, 'standing'], [14.0, 0.489, 4.03, 0, 'standing']];
 
 // A trodden paper cup on its side: a 0.3 mm wall crumpled along creases and
 // flattened to about half its height, with a rolled lip at the mouth, a
@@ -1986,7 +1986,7 @@ function litterBits(d, P) {
 // Luggage trolleys nested along the walls by two entrances, and two left
 // where their last users let go: against a timetable case and in the east
 // lobby by the bins. [x, z, yaw, count]
-const trolleyBays = [[6.1, -9.42, 0, 3], [-19.43, 7.95, -halfPi, 2], [0.35, -4.9, -0.05, 1], [33.95, 4.15, -halfPi, 1]];
+const trolleyBays = [[6.1, -9.42, 0, 3], [-19.43, 7.95, -halfPi, 2], [-5.65, -6.75, 0.35, 1], [33.95, 4.15, -halfPi, 1]];
 
 function trolleys(d) {
   for (const [x0, z0, yaw, n] of trolleyBays) {
@@ -2038,6 +2038,8 @@ export const hallClips = [
   clipPlace(afterHoursAt.scrubber, [-0.83, -0.61, -0.54, 0.54]),
   clipPlace(afterHoursAt.cage, [-0.36, 0.36, -0.4, 0.4]),
   ...trolleyBays.filter(([, , , n]) => n === 1).map(([x, z, yaw]) => clipPlace([x, z, yaw], trolleyFoot)),
+  // The information desk's chairs (infoDesk, declared below).
+  ...[[-1.55, -6.17], [1.05, -6.19]].map(([x, z]) => clipPlace([x, z, 0], [-0.31, 0.31, -0.31, 0.31])),
 ];
 function afterHours(d) {
   const local = ([x, z, yaw], y = 0) => new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
@@ -3529,11 +3531,14 @@ function hallPatterns(level) {
 // The last field lists seats replaced by a table with a charging pad: the
 // west hall and lobby are laid out differently from the east.
 const hallBenches = [
-  ...sides.flatMap(s => [[14 * s, 4 * s, s > 0 ? 0 : Math.PI, 5, s > 0 ? [] : [2]],
-    [1.8 * s, 4.85 * s, s > 0 ? Math.PI : 0, 5, s > 0 ? [] : [4]]]),
-  // The quay lounge: a row with its back to the glazed screen, facing the
-  // curtain wall and the berth.
-  [-1.4, -6.32, Math.PI, 5, [0]],
+  ...sides.map(s => [14 * s, 4 * s, s > 0 ? 0 : Math.PI, 5, s > 0 ? [] : [2]]),
+  // Against the tram half's case; the quay half's is the information desk,
+  // with its queue in front.
+  [1.8, 4.85, Math.PI, 5, []],
+  // The quay lounge: two rows behind the information desk's chairs, facing
+  // the curtain wall and the berth.
+  [-3.55, -7.75, Math.PI, 5, [0]],
+  [-0.15, -7.75, Math.PI, 5, [4]],
   // Each team lobby: three seats against the gate wall, facing the room.
   ...sides.map(s => [33.7 * s, -4.5, s * halfPi, 3, s > 0 ? [] : [0]]),
 ];
@@ -4514,47 +4519,120 @@ function caseCladding(d) {
   }
 }
 
-// The quay half's timetable case is a glazed screen round the lounge at the
-// curtain wall, as the gate lounges of Helsinki T2 are screened off
-// (refs_judge/wt2): a laminate-lined base 1.05 m high with a stainless cap,
-// 12 mm toughened glass in three panels between 50 mm stainless posts to
-// 2.6 m with a handrail cap, and a two-way sign (tideway.js) hung over the
-// middle. The colliders (tideway.js) keep the case's footprint.
-const lounge = { x: -0.54, z: -5.56, hw: 2.97, hd: 0.275, base: 1.05, top: 2.6, panels: 3, sign: 3.06 };
-function loungeScreen(d, level) {
-  const { x, z, hw, hd, base, top, panels, sign } = lounge;
-  const glass = level.mats.get('glass'), bay = 2 * hw / panels;
-  d.box(x, 0.049, z, 2 * hw - 0.04, 0.098, 2 * hd - 0.06, 0x161819, 'powder');
-  // Laminate panels on 6 mm shadow gaps over a dark core, ends in
-  // anodised returns, a stainless skirting line and the top cap.
-  d.box(x, (0.098 + base - 0.03) / 2, z, 2 * hw - 0.02, base - 0.128, 2 * hd - 0.03, gap, 'laminate');
-  const n = 5, pw = 2 * hw / n;
-  for (const k of sides) {
-    for (let i = 0; i < n; i++) {
-      const tint = new THREE.Color(hpl).multiplyScalar(0.97 + 0.06 * Math.abs(Math.sin(i * 12.9898 + k * 3.1)));
-      d.box(x - hw + (i + 0.5) * pw, (0.098 + base - 0.03) / 2, z + k * (hd - 0.008), pw - 0.006, base - 0.128, 0.016, tint, 'laminate');
-    }
-    d.box(x + k * (hw - 0.006), (0.098 + base - 0.03) / 2, z, 0.012, base - 0.128, 2 * hd - 0.02, anodised, 'laminate');
-    d.box(x, 0.14, z + k * (hd + 0.001), 2 * hw - 0.02, 0.012, 0.004, stainless, 'glass');
+// The quay half's timetable case is the hall's staffed information desk,
+// on the walk from the concourse to the quay doors and Pier 06. After the
+// desks of Helsinki T2 and the travel centres at UK termini: a white
+// solid-surface counter at 1100 mm with an oak nosing, a 1 m section at
+// 760 mm with knee space at its west end for wheelchair users (the
+// guidance path ends at it), and a 12 mm glass screen to 2.2 m with a
+// transaction gap, a speech grille and the loop sign. Behind it the staff
+// side: two agents' monitors, phone, papers and counter-height chairs; a
+// customer display faces the concourse through the glass and a leaflet
+// rack hangs on the counter front. Overhead a dark canopy on four rods
+// carries the Information lightboxes and the downlights over the counter.
+// tideway.js stands the colliders on the old case footprint (the counter
+// and the screen) and hangs the two-way sign just north of the canopy.
+export const infoDesk = { x: -0.54, z: -5.56, hw: 2.97, hd: 0.275, top: 1.1, low: [-3.51, -2.51, 0.76], glass: 2.2,
+  canopy: { y: 3.32, h: 0.3, depth: 1.3 }, sign: [-3.96, 4.02], chairs: [[-1.55, -6.17, 0.25], [1.05, -6.19, -0.45]] };
+function infoDeskBody(d, level, quad, svc) {
+  const { x, z, hw, hd, top, low: [lx0, lx1, ly], glass: gy, canopy, sign, chairs } = infoDesk;
+  const zf = z + hd, zb = z - hd, mx0 = lx1, mx1 = x + hw, mw = mx1 - mx0, mcx = (mx0 + mx1) / 2;
+  const solid = 0xe9e8e3, oak = 0xa8805a, dark = 0x16181a;
+  // Plinth set back 60 mm under both sections.
+  d.box(x, 0.05, z, 2 * hw - 0.12, 0.1, 2 * hd - 0.12, 0x0e0f10, 'powder');
+  // Main counter: the body, three solid-surface front panels on 8 mm
+  // reveals, a 30 mm top with a 40 mm oak nosing to the customer side.
+  d.box(mcx, 0.6, z, mw - 0.02, 1.0, 2 * hd - 0.04, 0xd7d9d8, 'laminate');
+  d.box(mcx, 0.58, zf - 0.006, mw - 0.02, 0.96, 0.004, dark, 'powder');
+  for (let i = 0; i < 3; i++) {
+    const pw = mw / 3, cx = mx0 + (i + 0.5) * pw;
+    d.box(cx, 0.585, zf - 0.002, pw - 0.008, 0.95, 0.012, new THREE.Color(solid).multiplyScalar(0.985 + 0.015 * i), 'laminate', 0.003);
   }
-  d.box(x, base - 0.015, z, 2 * hw + 0.03, 0.03, 2 * hd + 0.03, stainless, 'glass', 0.006);
-  // Glass shoe on the cap, posts, panes and the handrail cap.
-  d.box(x, base + 0.02, z, 2 * hw, 0.04, 0.05, stainless, 'glass');
-  const H = top - base - 0.07, ym = base + 0.04 + H / 2;
-  level.mesh(glass, new THREE.PlaneGeometry(2 * hw - 0.02, H).translate(x, ym, z), { cast: false });
-  for (let i = 0; i <= panels; i++) d.box(x - hw + i * bay + (i === 0 ? 0.025 : i === panels ? -0.025 : 0), (base + top) / 2, z, 0.05, top - base, 0.05, stainless, 'glass');
-  d.box(x, top - 0.015, z, 2 * hw + 0.02, 0.03, 0.07, stainless, 'glass', 0.008);
-  // Frosted logos and dashes on the glass at the Approved Document K
-  // heights, clear of the posts.
-  const posts = Array.from({ length: panels + 1 }, (_, i) => [-hw + i * bay - 0.05, -hw + i * bay + 0.05]);
-  marksFor(level).pane(new THREE.Matrix4().makeTranslation(x, 0, z), 0, 2 * hw - 0.1, { skip: posts });
-  // The sign's case between its two faces, its top cap and hangers.
-  d.box(x, sign, z, 2.64, 0.33, 0.04, 0x26292c, 'stainless');
-  d.box(x, sign + 0.175, z, 2.66, 0.02, 0.12, alu, 'glass');
-  for (const k of sides) {
-    const px = x + k * 1.05;
-    d.rod([px, sign + 0.185, z], [px, roofUnder(z) - 0.01, z], 0.006, alu, 'glass', 6);
+  // A light line in the toe recess washes the floor in front.
+  d.box(mcx, 0.098, zf - 0.07, mw - 0.1, 0.006, 0.02, glow(0xfff1dc, 1.2), 'light');
+  d.box(mcx, top - 0.015, z - 0.01, mw + 0.02, 0.03, 2 * hd + 0.03, solid, 'laminate', 0.006);
+  d.add(new THREE.CylinderGeometry(0.02, 0.02, mw + 0.02, 12).rotateZ(halfPi).translate(mcx, top - 0.012, zf + 0.022), oak, 'laminate');
+  // Accessible section: a 760 mm worktop over a 300 mm knee space, its
+  // modesty panel set back, and a dark recess behind the knees.
+  const lcx = (lx0 + lx1) / 2, lw = lx1 - lx0;
+  d.box(lcx, (0.1 + ly - 0.03) / 2, z - 0.15, lw - 0.02, ly - 0.13, 2 * hd - 0.34, 0xd7d9d8, 'laminate');
+  d.box(lcx, (0.1 + ly - 0.03) / 2, zf - 0.3, lw - 0.03, ly - 0.13, 0.004, dark, 'powder');
+  for (const e of [lx0 + 0.02, lx1 - 0.02]) d.box(e, ly / 2, zf - 0.15, 0.03, ly, 0.3, solid, 'laminate', 0.004);
+  d.box(lcx, ly - 0.015, z, lw, 0.03, 2 * hd + 0.03, solid, 'laminate', 0.006);
+  d.add(new THREE.CylinderGeometry(0.02, 0.02, lw, 12).rotateZ(halfPi).translate(lcx, ly - 0.012, zf + 0.022), oak, 'laminate');
+  // The wheelchair symbol on the low front, white on blue.
+  d.box(lcx, ly - 0.09, zf + 0.004, 0.12, 0.12, 0.003, 0x1a5aa8, 'laminate');
+  // The screen: glass in a stainless shoe on the counter centreline, a
+  // 60 mm transaction gap over the oak, posts at the ends and the step.
+  const glassMat = level.mats.get('glass');
+  const panes = [[mx0, mx1, top + 0.06], [lx0, lx1, ly + 0.06]];
+  for (const [a, b, y0] of panes) {
+    level.mesh(glassMat, new THREE.PlaneGeometry(b - a - 0.05, gy - y0).translate((a + b) / 2, (y0 + gy) / 2, z), { cast: false });
+    d.box((a + b) / 2, y0 - 0.06 + 0.012, z, b - a, 0.024, 0.05, stainless, 'glass');
+    d.box((a + b) / 2, gy + 0.012, z, b - a, 0.024, 0.04, stainless, 'glass', 0.004);
   }
+  for (const [px, y0] of [[lx0 + 0.02, ly], [lx1, ly], [mx1 - 0.02, top]]) d.box(px, (y0 + gy + 0.024) / 2, z, 0.04, gy + 0.024 - y0, 0.04, stainless, 'glass');
+  // Speech grilles, "Speak here" and the hearing loop on the glass.
+  for (const cx of [mcx - 1.1, mcx + 0.9, lcx]) {
+    const y = cx === lcx ? ly + 0.42 : top + 0.42;
+    d.add(new THREE.RingGeometry(0.045, 0.06, 20).translate(cx, y, zf - hd + 0.008), stainless, 'stainless');
+    d.add(new THREE.CircleGeometry(0.045, 20).translate(cx, y, zf - hd + 0.007), 0x2a2d30, 'powder');
+    quad('speak', 0.16, 0.06, faceMatrix(cx, y + 0.11, zf - hd + 0.007, 0), { lit: false });
+    quad('loop', 0.08, 0.08, faceMatrix(cx + 0.14, y, zf - hd + 0.007, 0), { lit: false });
+  }
+  // Customer display behind the glass, facing the concourse.
+  const cd = faceMatrix(mcx + 0.15, 0, z - 0.06, 0);
+  d.add(new THREE.BoxGeometry(0.33, 0.56, 0.035).translate(0, 1.47, -0.018).applyMatrix4(cd), 0x1a1c1e, 'laminate');
+  d.add(new THREE.BoxGeometry(0.04, 0.24, 0.03).translate(0, 1.18, -0.05).applyMatrix4(cd), powderDark, 'powder');
+  quad('depart', 0.3, 0.525, cd.clone().multiply(new THREE.Matrix4().makeTranslation(0, 1.47, 0.0005)));
+  // The agents' side: monitors on arms, keyboards, a phone, papers, a mug.
+  for (const [cx, turn] of [[mcx - 1.15, 0.08], [mcx + 1.25, -0.1], [lcx, 0]]) {
+    const y = cx === lcx ? ly : top, m = new THREE.Matrix4().makeRotationY(Math.PI + turn).setPosition(cx, y, zb + 0.16);
+    const add = (g, c, k) => d.add(g.applyMatrix4(m), c, k);
+    add(new THREE.BoxGeometry(0.2, 0.01, 0.15), powderDark, 'powder');
+    add(new THREE.BoxGeometry(0.05, 0.22, 0.03).translate(0, 0.11, -0.02), powderDark, 'powder');
+    add(new THREE.BoxGeometry(0.54, 0.33, 0.04).translate(0, 0.38, -0.01), 0x1a1c1e, 'laminate');
+    add(new THREE.PlaneGeometry(0.51, 0.3).translate(0, 0.38, 0.0105), glow(0x9fb8d0, 0.75), 'light');
+    add(new THREE.BoxGeometry(0.42, 0.015, 0.14).translate(0.02, 0.008, 0.2), 0x1a1c1e, 'laminate');
+    add(new THREE.BoxGeometry(0.06, 0.012, 0.1).translate(0.3, 0.006, 0.21), 0x1a1c1e, 'laminate', 0.004);
+  }
+  // A desk phone and a ring binder on the main counter, a mug by the low one.
+  d.box(mcx - 0.1, top + 0.03, zb + 0.14, 0.2, 0.05, 0.18, 0x1a1c1e, 'laminate', 0.01);
+  d.box(mcx - 0.1, top + 0.07, zb + 0.1, 0.2, 0.035, 0.05, 0x1a1c1e, 'laminate', 0.012);
+  d.box(mcx + 0.45, top + 0.14, zb + 0.12, 0.06, 0.27, 0.3, 0x163a5c, 'laminate', 0.004);
+  for (const [dx, col, yaw] of [[0.7, 0xf4f4ef, 0.1], [0.75, 0x1f6b8a, -0.25]]) d.box(mcx + dx, top + 0.001, zb + 0.17, 0.21, 0.0012, 0.297, col, 'laminate', 0, yaw);
+  d.add(lathe([[0, 0], [0.038, 0], [0.04, 0.095], [0.036, 0.095], [0.034, 0.006], [0, 0.006]], 14).translate(lx1 - 0.18, ly, zb + 0.1), 0xf1f1ec, 'enamel');
+  for (const [cx, cz, yaw] of chairs) staffChair(d, cx, cz, yaw);
+  // Leaflet rack on the counter front by the screen's east post: clear
+  // acrylic pockets, three rows of three, each with its timetables.
+  const rack = mx1 - 0.55, colours = [0x1f6b8a, 0xf2c21b, 0xc33b52, 0x2c8a4b, 0xf4f4ef, 0x163a5c, 0xe36d2b, 0x7d4ea0, 0x1f6b8a];
+  d.box(rack, 0.66, zf + 0.012, 0.62, 0.72, 0.012, alu, 'glass');
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 3; i++) {
+    const cx = rack - 0.2 + i * 0.2, y = 0.44 + r * 0.23;
+    d.box(cx, y + 0.06, zf + 0.026, 0.1, 0.2, 0.008, colours[r * 3 + i], 'laminate');
+    d.box(cx, y + 0.03, zf + 0.042, 0.18, 0.1, 0.004, 0xd8e4ea, 'glass');
+    d.box(cx, y - 0.02, zf + 0.03, 0.18, 0.006, 0.03, 0xd8e4ea, 'glass');
+  }
+  // A fanned stack of leaflets on the counter.
+  for (let i = 0; i < 4; i++) d.box(mcx + 1.6 - i * 0.012, top + 0.002 + i * 0.0015, zf - 0.1, 0.1, 0.0014, 0.21, colours[i], 'laminate', 0, 0.2 - 0.12 * i);
+  // Canopy: an anodised box on four rods with the Information lightboxes on
+  // both long faces (tideway.js) and four downlights and a linear light
+  // over the counter on its soffit.
+  const cy = canopy.y + canopy.h / 2, cl = 2 * hw + 0.2;
+  d.box(x, cy, z, cl, canopy.h, canopy.depth, 0x2a2e31, 'powder', 0.01);
+  d.box(x, canopy.y - 0.002, z, cl - 0.04, 0.004, canopy.depth - 0.04, 0x1a1c1e, 'powder');
+  for (const k of sides) d.box(x, cy, z + k * (canopy.depth / 2 + 0.003), cl - 0.04, 0.02, 0.004, alu, 'glass');
+  for (const k of [-2.1, -0.7, 0.7, 2.1]) {
+    d.add(new THREE.CylinderGeometry(0.09, 0.09, 0.012, 20).translate(x + k, canopy.y - 0.008, z + 0.32), 0xb9bec2, 'stainless');
+    d.add(new THREE.CircleGeometry(0.07, 20).rotateX(halfPi).translate(x + k, canopy.y - 0.0145, z + 0.32), glow(0xfff1dc, 3.2), 'light');
+  }
+  d.box(x, canopy.y - 0.006, z - 0.35, cl - 0.5, 0.008, 0.05, glow(0xfff1dc, 2.4), 'light');
+  for (const a of sides) for (const k of sides) d.rod([x + a * 2.6, canopy.y + canopy.h, z + k * 0.45], [x + a * 2.6, roofUnder(z + k * 0.45) - 0.01, z + k * 0.45], 0.006, alu, 'glass', 6);
+  // The two-way sign's case between its two faces, its cap and hangers.
+  const [sz, sy] = sign;
+  d.box(x, sy, sz, 2.64, 0.33, 0.04, 0x26292c, 'stainless');
+  d.box(x, sy + 0.175, sz, 2.66, 0.02, 0.12, alu, 'glass');
+  for (const k of sides) d.rod([x + k * 1.05, sy + 0.185, sz], [x + k * 1.05, roofUnder(sz) - 0.01, sz], 0.006, alu, 'glass', 6);
 }
 
 // The tram half's case as a service wall on its face to the concourse: two
@@ -4757,6 +4835,60 @@ function lobbyMats(d, P) {
   }
 }
 
+// ------------------------------------------------------------------ guidance
+
+// Guidance paths (HALL_TACTILE), after the stainless tactile inserts in UK
+// stations (DfT, Guidance on the use of tactile paving surfaces): 300 mm
+// charcoal porcelain set 2 mm proud with four 30 mm brushed stainless ribs,
+// 5 mm high on 70 mm centres, running unbroken from square to square, and
+// a 400 mm blister square of 25 mm flat-topped studs on a 64 mm grid at
+// every turn and at both ends. The relief is real, so the ribs and studs
+// keep a highlight and a shadowed side at a grazing view.
+const tactile = { width: 0.3, base: 0.002, rib: 0.005, ribW: 0.03, ribs: [-0.105, -0.035, 0.035, 0.105], square: 0.4, gap: 0.012 };
+function tactilePaths(d) {
+  const { width, base, rib, ribW, ribs, square, gap } = tactile, half = square / 2;
+  const floorY = x => Math.abs(x) > 30 ? 0.008 : 0.011;
+  const tile = 0x1c1d1f, steel = 0xa4aaae;
+  const stud = new THREE.CylinderGeometry(0.0105, 0.0125, rib, 8);
+  for (const pts of HALL_TACTILE) {
+    const dirs = pts.slice(1).map((b, i) => {
+      const dx = b[0] - pts[i][0], dz = b[1] - pts[i][1], l = Math.hypot(dx, dz);
+      return [dx / l, dz / l, l];
+    });
+    const last = pts.length - 1;
+    // Squares [cx, cz, ax, az]: the end ones inside the path's ends, the
+    // turn ones centred on the vertex and squared to the bisector.
+    const squares = pts.map((p, i) => {
+      if (i === 0) return [p[0] + half * dirs[0][0], p[1] + half * dirs[0][1], dirs[0][0], dirs[0][1]];
+      const a = dirs[i - 1];
+      if (i === last) return [p[0] - half * a[0], p[1] - half * a[1], a[0], a[1]];
+      const b = dirs[i], x = a[0] + b[0], z = a[1] + b[1], n = Math.hypot(x, z);
+      return [p[0], p[1], x / n, z / n];
+    });
+    // How far a square reaches along direction u from its centre.
+    const reach = ([, , ax, az], [ux, uz]) => half * (Math.abs(ax * ux + az * uz) + Math.abs(ax * uz - az * ux));
+    for (const [cx, cz, ax, az] of squares) {
+      const y = floorY(cx), yaw = Math.atan2(ax, az);
+      d.box(cx, y + base / 2, cz, square, base, square, tile, 'powder', 0, yaw);
+      const studs = [];
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
+        const u = (i - 2.5) * 0.064, v = (j - 2.5) * 0.064;
+        studs.push(stud.clone().translate(cx + u * az + v * ax, y + base + rib / 2, cz - u * ax + v * az));
+      }
+      d.add(merge(studs), steel, 'stainless');
+    }
+    dirs.forEach(([ux, uz, l], i) => {
+      const s0 = (i === 0 ? square : reach(squares[i], [ux, uz])) + gap;
+      const s1 = l - (i + 1 === last ? square : reach(squares[i + 1], [ux, uz])) - gap;
+      if (s1 <= s0) return;
+      const len = s1 - s0, mid = (s0 + s1) / 2, yaw = Math.atan2(ux, uz);
+      const x = pts[i][0] + ux * mid, z = pts[i][1] + uz * mid, y = floorY(x);
+      d.box(x, y + base / 2, z, width, base, len, tile, 'powder', 0, yaw);
+      for (const o of ribs) d.box(x + o * uz, y + base + rib / 2, z - o * ux, ribW, rib, len, steel, 'stainless', 0, yaw);
+    });
+  }
+}
+
 // ------------------------------------------------------------------ floor
 
 // Footprints [x, z, half x, half z, strength] of everything standing on the
@@ -4847,7 +4979,7 @@ export function hallDetail(level, d, put) {
   drains(d);
   ducts(d, level);
   caseCladding(d);
-  loungeScreen(d, level);
+  infoDeskBody(d, level, quad, svc);
   caseServices(d, P, quad, svc);
   baggageShutter(d);
   benches(d, P, quad);
@@ -4866,6 +4998,7 @@ export function hallDetail(level, d, put) {
   lightboxes(level, d);
   prints(level, d);
   lobbyMats(d, P);
+  tactilePaths(d);
   lobbies(d, put, P);
   westGateWall(d, P, svc);
   photoBooth(d, svc);

@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tidewayDetail } from './TidewayDetail.js';
 import { streetcar } from './TidewayTram.js';
 import { hallFrontage, litterBins, stopBays, stopFurniture, streetLayers, tramStop, tramStreet } from './TidewayStreet.js';
-import { booth, doorLeafClips, hallClips, hallDetail, quayGlass } from './TidewayHall.js';
+import { booth, doorLeafClips, hallClips, hallDetail, infoDesk, quayGlass } from './TidewayHall.js';
 import { forecourtCars } from './TidewayCars.js';
 import { harbourDetail, parapetMaterial, skyline, windbreakGlass } from './TidewayHarbour.js';
 import { STOP, edgeStone, gateOffset, hallFloor, officeWindows, platform, platformPosts, quayAds, stopFloor, ticketIslands, tramAds } from './TidewayFinish.js';
@@ -803,7 +803,9 @@ export function build(level) {
     prop('wetSign', s * 16.87, s * 2.8);
     // Seat backs on the point are sheltered by tall timetable cases.
     // Their returns force a bend, even across the two offset openings.
-    hallBench(s * 1.8, s * 4.85, -s);
+    // On the quay half the information desk's customers queue where the
+    // second row stood; its seats moved to the lounge behind the desk.
+    if (s > 0) hallBench(s * 1.8, s * 4.85, -s);
     const caseX = 0.54*s, caseZ = 5.56*s;
     if (s > 0) {
       // The tram half's timetable case is a service wall: two ticket
@@ -817,15 +819,24 @@ export function build(level) {
       lightbox('dirF', 1.62, 2.36, 5.906, 2.64, 0.33, 0);
       print('metro', -1.03, 1.78, 5.906, 1.68, 1.68, 0);
     } else {
-      // The quay half's case is a glazed screen round the lounge at the
-      // curtain wall (TidewayHall loungeScreen). Its colliders keep the
-      // case's footprint and stop shots: the 1.05 m base, and a 60 mm
-      // pane to 2.6 m in the glass line. A row faces the glass.
-      box(graphite, caseX, 0.525, caseZ, 5.94, 1.05, 0.55, { render: false });
-      box(level.mats.get('glass'), caseX, 1.825, caseZ, 5.94, 1.55, 0.06, { render: false });
-      hallBench(-1.4, -6.32, -1);
-      // A two-way sign hung over the screen, one face each way.
-      for (const t of sides) lightbox(t > 0 ? 'dirF' : 'dirT', caseX, 3.06, caseZ + t * 0.048, 2.64, 0.33, face(t), false, 0);
+      // The quay half's case is the staffed information desk (TidewayHall
+      // infoDesk). Its colliders keep the case's footprint and stop shots:
+      // the 1.1 m counter with its 0.76 m accessible end, and a 60 mm
+      // pane to 2.2 m in the screen line. The agents sit on its quay side;
+      // behind their chairs two rows face the curtain wall and the berth.
+      const { x: ix, z: iz, hw, hd, top, low: [lx0, lx1, ly], glass: gy, sign: [sz, sy], canopy } = infoDesk;
+      const mx = (lx1 + ix + hw) / 2, mw = ix + hw - lx1;
+      box(graphite, mx, top / 2, iz, mw, top, 2 * hd, { render: false });
+      box(graphite, (lx0 + lx1) / 2, ly / 2, iz, lx1 - lx0, ly, 2 * hd, { render: false });
+      box(level.mats.get('glass'), mx, (top + gy) / 2, iz, mw, gy - top, 0.06, { render: false });
+      box(level.mats.get('glass'), (lx0 + lx1) / 2, (ly + gy) / 2, iz, lx1 - lx0, gy - ly, 0.06, { render: false });
+      hallBench(-3.55, -7.75, -1);
+      hallBench(-0.15, -7.75, -1);
+      // Information on both faces of the hung canopy, and its light.
+      for (const t of sides) lightbox('I', ix, canopy.y + canopy.h / 2, iz + t * canopy.depth / 2, 1.12, 0.28, face(t), false, 0.02);
+      light(ix, 3.05, iz + 0.35, 0xfff1de, 11, 5.5);
+      // A two-way sign hung just short of the canopy, one face each way.
+      for (const t of sides) lightbox(t > 0 ? 'dirF' : 'dirT', ix, sy, sz + t * 0.048, 2.64, 0.33, face(t), false, 0);
     }
     // High under the truss, so the end walls get no hot spot.
     light(s * 14.5, 5.3, 0, 0xe2f0ff, 30, 13);
@@ -1004,6 +1015,26 @@ export function build(level) {
   // takes each as a down-facing emitter, which gives its pool on the deck.
   const gantryPanel = new THREE.MeshStandardMaterial({ name: 'gantryPanel', color: 0, roughness: 1, emissive: 0xdff0ff, emissiveIntensity: 8, envMapIntensity: 0 });
   gantryPanel.userData.noUnify = true;
+  // Seen from under it the opal must read as a lit diffuser, not a clipped
+  // sheet: the face shows about a third of the rating (the bake still takes
+  // the full rating for its pool on the deck), brightest down the middle
+  // over a faint grid of LED dots, inside a 25 mm brushed aluminium rim.
+  // Panels sit on x = 4.5 m centres at z = -20; geometry is in world space.
+  gantryPanel.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying vec3 vGantry;\n' + sh.vertexShader.replace('#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\n  vGantry = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    sh.fragmentShader = 'varying vec3 vGantry;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      {
+        vec2 gq = vec2(vGantry.x - 4.5 * floor(vGantry.x / 4.5 + .5), vGantry.z + 20.);
+        vec2 ge = vec2(.19, .77) - abs(gq);
+        float gRim = smoothstep(.022, .03, min(ge.x, ge.y));
+        float gLed = 1. - smoothstep(.006, .012, length((fract(gq / .05) - .5) * .05));
+        float gBody = .74 + .26 * smoothstep(0., .12, ge.x) * smoothstep(0., .3, ge.y);
+        totalEmissiveRadiance *= .3 * gRim * gBody * (.93 + .1 * gLed);
+        diffuseColor.rgb = mix(vec3(.42, .44, .45), diffuseColor.rgb, gRim);
+      }`);
+  };
+  gantryPanel.customProgramCacheKey = () => 'tideway-gantry-opal';
   for (let i = -4; i <= 4; i++) {
     edge(silver, i * 2.25, 2.66, -20, 0.12, 0.17, 5.4);
     if (!(i % 2)) {
