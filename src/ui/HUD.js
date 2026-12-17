@@ -157,6 +157,7 @@ export class HUD {
       <div id="hitmarker"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i></div>
       <div id="ammoWarn"></div>
       <div id="protect"><span>SPAWN PROTECTION</span><i></i></div>
+      <div id="noEntry">ENEMY SPAWN · NO ENTRY</div>
       <div id="tally"><div class="head"><span class="name"></span></div><div class="total"></div><div class="lines"></div></div>
       <div id="medals"></div>
       <div id="prompt"></div>
@@ -204,7 +205,7 @@ export class HUD {
       ground: $('#minimap .ground', r), floor: $('#minimap .floor', r), marks: $('#minimap .marks', r),
       sweep: $('#minimap .sweep', r),
       tally: $('#tally', r), tallyTotal: $('#tally .total', r), tallyLines: $('#tally .lines', r), tallyName: $('#tally .name', r),
-      medals: $('#medals', r), ammoWarn: $('#ammoWarn', r), protect: $('#protect', r), protectBar: $('#protect i', r),
+      medals: $('#medals', r), ammoWarn: $('#ammoWarn', r), protect: $('#protect', r), protectBar: $('#protect i', r), noEntry: $('#noEntry', r),
     };
     // Health bar ticks (every 25 hp).
     $('#health .ticks', r).innerHTML = '<i></i><i></i><i></i>';
@@ -549,6 +550,8 @@ export class HUD {
     const shield = p.alive && p.spawnProtect > 0 ? p.spawnProtect / SPAWN_PROTECT : 0;
     this._set(this.el.protect, 'sp', 'opacity', shield ? '1' : '0');
     if (shield) this._set(this.el.protectBar, 'spb', 'transform', `scaleX(${shield.toFixed(3)})`);
+    // Explain the stop at an enemy spawn room's door.
+    this._set(this.el.noEntry, 'ne', 'opacity', p.alive && p.time - p.fencedAt < 0.8 ? '1' : '0');
     // UAV tag.
     this.el.streak.classList.toggle('uavon', g.uavTime > 0);
     this.el.mmWrap.classList.toggle('uavon', g.uavTime > 0);

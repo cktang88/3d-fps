@@ -17,6 +17,7 @@ import { spinAircon } from './Aircon.js';
 import { GroundedSkybox } from 'three/addons/objects/GroundedSkybox.js';
 import { worldBox, worldUV } from './Geo.js';
 import { buildSpawnBays } from './SpawnBays.js';
+import { spawnRooms } from './SpawnZones.js';
 import { buildYardWalkway } from './YardWalkway.js';
 import { buildTransferHall } from './TransferHall.js';
 import { buildSidings } from './Sidings.js';
@@ -1888,6 +1889,7 @@ export class Level {
   }
 
   finalize() {
+    this.spawnZones = spawnRooms(this.mapId, this.spawns);
     const scene = this.game.renderer.scene;
     this.staticBatches = [];
     for (const [mat, { geos }] of this.batches) {

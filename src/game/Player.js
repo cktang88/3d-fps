@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { G, groups } from '../core/Physics.js';
 import { clamp, damp, DEG, Spring, smoothstep, easeOutCubic } from '../core/MathUtil.js';
 import { SPAWN_PROTECT, isProtected } from './SpawnProtect.js';
+import { closedZones, enemyZone, fenceMove } from '../world/SpawnZones.js';
 
 // Movement tuning (see docs/DESIGN.md). Units: metres, seconds.
 export const MOVE = {
@@ -62,6 +63,7 @@ export class Player {
     this.phys = phys;
     this.R = phys.R;
     this.team = 0;
+    this.fencedAt = -Infinity; // last time an enemy spawn room stopped us
     this.name = 'You';
     this.isPlayer = true;
     this.maxHealth = 100;
@@ -682,6 +684,9 @@ export class Player {
       if (st) { m.x = st.x; m.y = st.y; m.z = st.z; this.grounded = stepped = true; }
     }
 
+    // The other team's spawn room is closed. Stop at its edge as at a wall,
+    // keeping motion along it.
+    const fence = fenceMove(closedZones(this.game), this.team, this.position, m, MOVE.radius);
     this.position.x += m.x; this.position.y += m.y; this.position.z += m.z;
     this._syncBody();
     const travel = Math.hypot(m.x, m.z);
@@ -690,6 +695,13 @@ export class Player {
     }
 
     if (!stepped) { this.velocity.x = vx; this.velocity.z = vz; }
+    if (fence) {
+      const into = this.velocity.x * fence.x + this.velocity.z * fence.z;
+      if (into < 0) {
+        this.velocity.x -= fence.x * into; this.velocity.z -= fence.z * into;
+        this.fencedAt = this.time;
+      }
+    }
     if (this.velocity.y > 0 && m.y < desired.y * 0.5) this.velocity.y = 0; // ceiling
 
     if (this.grounded) {
@@ -838,6 +850,11 @@ export class Player {
     this.stepCycle = next % 2;
   }
 
+  /** Whether a body at `p` would reach into another team's spawn room. */
+  closedAt(p) {
+    return !!enemyZone(closedZones(this.game), this.team, p, MOVE.radius);
+  }
+
   // ---------------- Mantle / vault ----------------
   // The lintel above an open window hides its sill from the normal top-down ledge
   // probe. Sweep the tucked capsule up to the near edge, then through the whole
@@ -860,7 +877,7 @@ export class Player {
         { x: a.x, y: a.y + MOVE.crouchHeight / 2, z: a.z }, { x: 0, y: 0, z: 0, w: 1 },
         _v.subVectors(b, a), this.crouchShape, 0, 1, true, this.R.QueryFilterFlags.EXCLUDE_SENSORS,
         groups(0xffff, G.WORLD), this.collider);
-      if (sweep(p, peak) || sweep(peak, end)) return false;
+      if (sweep(p, peak) || sweep(peak, end) || this.closedAt(end)) return false;
       const speed = Math.hypot(this.velocity.x, this.velocity.z);
       this._resetLean();
       this.mantle = {
@@ -931,6 +948,7 @@ export class Player {
         if (clear(land, MOVE.standHeight)) { type = 'vault'; endPos = land; }
       }
     }
+    if (this.closedAt(endPos)) return false;
     const standRoom = clear(endPos, MOVE.standHeight);
     const hv = Math.hypot(this.velocity.x, this.velocity.z);
     // Vaults scale with approach speed so a sprint vault stays fluid; mantles scale with height.

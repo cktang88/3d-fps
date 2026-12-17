@@ -9,6 +9,7 @@ import { assist, coveredReport, nearReport, rearCheck } from './Squad.js';
 import { G } from '../../core/Physics.js';
 import { clamp, damp, DEG, rand, randSign } from '../../core/MathUtil.js';
 import { SPAWN_PROTECT, isProtected, mayFire } from '../SpawnProtect.js';
+import { closedZones, enemyZone } from '../../world/SpawnZones.js';
 
 // Difficulty table (spec §6).
 export const DIFFICULTY = {
@@ -489,6 +490,7 @@ export class Bot {
     const g = this.game;
     let best = null, score = -Infinity;
     for (const p of g.level.patrolPoints) {
+      if (this.closedAt(p)) continue;
       if (report) {
         // A waypoint directly overhead can be a long walk via the stairwell.
         if (nearReport(p, report) && (!best || p.distanceToSquared(report) < best.distanceToSquared(report))) best = p;
@@ -504,6 +506,11 @@ export class Bot {
     const point = best && g.nav?.closest(best);
     if (report) return point && nearReport(point, report) ? point : null;
     return point ?? g.nav?.randomPatrolPoint(this) ?? null;
+  }
+
+  /** Whether `p` is inside a spawn room this bot may not enter. */
+  closedAt(p) {
+    return !!enemyZone(closedZones(this.game), this.team, p);
   }
 
   _startRoute(point, responding = false) {
@@ -596,7 +603,7 @@ export class Bot {
     const threatEye = threat.clone().setY(threat.y + 1.5);
     let best = null, bestS = -Infinity;
     for (let i = 0; i < 14; i++) {
-      const p = g.nav.randomPointAround(this.position, 12);
+      const p = g.nav.randomPointAround(this.position, 12, this.agent?.queryFilterType);
       if (!p) continue;
       const chest = p.clone().setY(p.y + 1.0);
       if (g.physics.lineOfSight(threatEye, chest)) continue; // exposed
@@ -1497,9 +1504,9 @@ export class Bot {
       } else if (this.moveTarget && !waiting) {
         this.repathTimer -= dt;
         if (this._moveMode !== 'path' || this.repathTimer <= 0 || this._lastTarget.distanceToSquared(this.moveTarget) > 1) {
-          const t = g.nav.closest(this.moveTarget);
-          if (t) this.agent.requestMoveTarget(t);
-          else this.agent.requestMoveVelocity({ x: 0, y: 0, z: 0 });
+          // The team filter turns a target inside the other spawn room into
+          // the nearest open floor outside it.
+          if (!g.nav.requestMove(this.agent, this.moveTarget)) this.agent.requestMoveVelocity({ x: 0, y: 0, z: 0 });
           this._lastTarget = this.moveTarget.clone();
           this.repathTimer = 1.5;
           this._moveMode = 'path';
