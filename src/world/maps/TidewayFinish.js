@@ -205,15 +205,16 @@ export function hallFloor(level, key, route) {
     diffuseColor.rgb *= 1. - .45 * hallContact * (.8 + .4 * cloud);
     roughnessFactor = mix(roughnessFactor, .5, .6 * hallContact);
     // Rain walked in from outside: prints of four walkers per door at a
-    // 0.72 m stride, wettest at the threshold and dry 5 m in, over a thin
-    // film across the first metre. Wet terrazzo darkens and turns glossy.
+    // 0.72 m stride over a thin film across the first metre. The mats take
+    // the worst; the prints run on past them and dry out over the next 4 m.
+    // Wet terrazzo darkens and turns glossy.
     float hallWet = 0.;
     for (int i = 0; i < ${HALL_DOORS.length}; i++) {
       vec4 dr = hallDoors[i];
       vec2 rel = vUWP.xz - dr.xy;
       float a = dot(rel, dr.zw), b = dot(rel, vec2(-dr.w, dr.z)), hw = hallDoorW[i] * .5;
-      if (a < 0. || a > 5.2 || abs(b) > hw + .6) continue;
-      float dry = 1. - smoothstep(.5, 5., a), soft = clamp(px / .05, .2, 1.);
+      if (a < 0. || a > 6.7 || abs(b) > hw + .6) continue;
+      float dry = 1. - smoothstep(2.4, 6.5, a), soft = clamp(px / .05, .2, 1.);
       hallWet = max(hallWet, .55 * (1. - smoothstep(.2, 1.1, a)) * (1. - smoothstep(hw - .3, hw + .1, abs(b))) * (.6 + .4 * cloud));
       for (int k = 0; k < 4; k++) {
         vec2 wid = vec2(float(i), float(k));
@@ -222,12 +223,12 @@ export function hallFloor(level, key, route) {
         vec2 q = vec2(a - phase - n * .36, b - track - (mod(n, 2.) < .5 ? .09 : -.09));
         float sole = 1. - smoothstep(1. - soft, 1., length(vec2((q.x - .19) / .095, q.y / .043)));
         float heel = 1. - smoothstep(1. - soft, 1., length(vec2((q.x - .045) / .04, q.y / .038)));
-        hallWet = max(hallWet, max(sole, heel) * dry * (.45 + .55 * hallHash(wid + vec2(0., n), 34u)));
+        hallWet = max(hallWet, max(sole, heel) * dry * (.6 + .4 * hallHash(wid + vec2(0., n), 34u)));
       }
     }
     // The tread breaks each print up close; further away it averages out.
-    hallWet *= mix(.45 + .55 * hallNoise(vUWP.xz / .015, 35u), .75, smoothstep(.004, .015, px));
-    diffuseColor.rgb *= 1. - .28 * hallWet;
+    hallWet *= mix(.6 + .4 * hallNoise(vUWP.xz / .015, 35u), .8, smoothstep(.004, .015, px));
+    diffuseColor.rgb *= 1. - .42 * hallWet;
     roughnessFactor = mix(roughnessFactor, .04, hallWet);
     // Each panel sits a fraction out of level, so reflections step at joints.
     if (vUWN.y > .8) normal = normalize((viewMatrix * vec4(hallHash(cell, 11u) - .5, 160., hallHash(cell, 12u) - .5, 0.)).xyz);
@@ -522,6 +523,8 @@ export function platform(level, key, sign) {
       float road = foot ? 0. : step(stop ? ${STOP.edge.toFixed(2)} : 19.95, deck.y) * step(stopX, 33.3);
       float paving = road < .5 && (gate || (deck.y > 13. && deck.y < 19.95)) ? min(mask.x, mask.y) : 1.;
       diffuseColor.rgb *= (.53 + .47 * paving) * mix(.84 + .31 * pits.b, .5 + .08 * pits.b, road);
+      // Forecourt flags were cast in batches: each slab differs a little in tone.
+      if (gate) diffuseColor.rgb *= .86 + .28 * uHash(floor(joint + .5));
       if (road > .5) {
         // Tramway asphalt in street metres. Pale chippings show where the
         // surface has worn, buses polish two wheel paths outside the rails,
@@ -846,6 +849,13 @@ export function platform(level, key, sign) {
         }
         float sheen = .06 + .98 * smoothstep(.3,.78,pits.b * .39 + fine.g * .41 + pits.a * .2);
         sheen *= .42 + .94 * fine.r;
+        // The forecourts' broom-finished concrete holds an even film. Its
+        // sheen varies across broad shallow falls; the fine ripple mask
+        // put pale blotches on the black slabs, which read as camouflage.
+        if (gate) sheen = (.2 + .24 * smoothstep(.3, .7, pits.b)) * (.75 + .5 * uHash(floor(joint + .5) + .37));
+        // The quay keeps a little of the fine breakup, enough to fray the
+        // ferry's reflected windows without speckling the slabs.
+        else if (deck.y <= 10.) sheen = (.16 + .5 * smoothstep(.3, .7, pits.b)) * (.7 + .6 * fine.r);
         if (!gate && deck.y > 10.) {
           // The tram platform's film lies in broad patches and streaks;
           // the fine ripple noise scattered it into snow by the cars.

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { STOP, stopFloor, raiseDetail } from './TidewayFinish.js';
+import { STOP, stopFloor, raiseDetail, platformPosts, gateOffset } from './TidewayFinish.js';
 
 // The street behind the tram stop: a kerbed footway and a row of four- and
 // five-storey buildings with shops on the ground floor. Along the west car's
@@ -902,6 +902,53 @@ function streetAtlas() {
     text('TOUCH IN', 64, 30, 15, '#ffffff'); text('card · phone', 64, 52, 11, '#cfe2f5', 'center', 'normal');
     ctx.strokeStyle = '#ffcf1f'; ctx.lineWidth = 4;
     for (let r = 10; r <= 34; r += 12) { ctx.beginPath(); ctx.arc(64, 112, r, -2.4, -0.7); ctx.stroke(); }
+  });
+  // ---- The concourse seen through the hall's street windows ----
+  // The far wall of an interior-mapped room 5 m wide and 4.6 m high, so a
+  // pixel is 3.7 times taller than wide: lettering is drawn squashed to
+  // come out upright. Grey laminate lining to 2.4 m under a stainless cap,
+  // pale paint above washed by the fittings, a lit ticket fascia, a
+  // departures board and a shop's closed grille.
+  cell('hallBack', 1024, 1920, 512, 128, (w, h) => {
+    const sy = 27.8 / 102.4, Y = m => h - m * 27.8;
+    const squashed = fn => { ctx.save(); ctx.scale(1, sy); fn(1 / sy); ctx.restore(); };
+    rect(0, 0, w, Y(2.43), grad(0, 0, 0, Y(2.43), [[0, '#f1e6d2'], [0.35, '#d9d3c7'], [1, '#cfcac0']]));
+    rect(0, Y(2.4), w, h - Y(2.4), '#8a9096');
+    for (let x = 0; x < w; x += 123) rect(x, Y(2.4), 2, h - Y(2.4), '#4b5055');
+    rect(0, Y(2.43), w, 2, '#e8ecee'); rect(0, h - 3, w, 3, '#c3c8cb');
+    rect(20, Y(2.4), 170, Y(0.1) - Y(2.4), '#d8c39a');
+    for (let x = 22; x < 190; x += 5) rect(x, Y(2.4), 2, Y(0.1) - Y(2.4), '#6d6a64');
+    rect(14, Y(2.62), 182, Y(2.4) - Y(2.62), '#13294a');
+    squashed(k => text('TICKETS · TRAVEL CENTRE', 105, Y(2.51) * k, 13, '#f2f2f2'));
+    rect(300, Y(3.25), 170, Y(2.62) - Y(3.25), '#0b0c0d');
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) rect(308 + c * 54, Y(3.15) + r * 4.4, [44, 30, 22][c] - (r * 7 + c * 5) % 9, 2.2, '#ffb02e');
+    glow(385, Y(2.9), 60, 'rgba(255,170,60,0.18)');
+    rect(214, Y(3.9), 52, Y(3.35) - Y(3.9), '#ffd200');
+    squashed(k => text('Way out →', 240, Y(3.62) * k, 9, '#111'));
+    age(w, h, 0.08);
+  });
+  // Station signs for the hall frontage, 512 x 128: the lit nameplate
+  // (320 x 64), a yellow way-out sign (192 x 64), CCTV and no smoking.
+  cell('hallSigns', 1536, 1920, 512, 128, (w, h) => {
+    rect(0, 0, 320, 64, grad(0, 0, 0, 64, [[0, '#1a3358'], [1, '#10233f']]));
+    rect(8, 8, 48, 48, '#e2347a'); text('B', 32, 33, 38, '#ffffff');
+    text('Tideway Terminal', 68, 25, 24, '#ffffff', 'left');
+    text('Trams · Quay · Ferries', 69, 48, 13, '#c9d4e2', 'left', 'normal');
+    rect(0, 61, 320, 3, '#e2347a');
+    rect(0, 64, 192, 64, '#ffd200');
+    text('Way out', 70, 88, 24, '#111', 'center');
+    text('Quay Street · Pier 06', 70, 112, 11, '#111', 'center', 'normal');
+    ctx.fillStyle = '#111'; ctx.beginPath();
+    ctx.moveTo(140, 84); ctx.lineTo(160, 84); ctx.lineTo(160, 74); ctx.lineTo(182, 96); ctx.lineTo(160, 118); ctx.lineTo(160, 108); ctx.lineTo(140, 108); ctx.fill();
+    rect(192, 64, 64, 64, '#ffd200'); rect(195, 67, 58, 58, '#111'); rect(198, 70, 52, 52, '#ffd200');
+    rect(206, 84, 24, 14, '#111'); rect(230, 88, 8, 6, '#111'); rect(214, 98, 4, 10, '#111');
+    text('CCTV', 224, 116, 10, '#111');
+    rect(256, 64, 64, 64, '#f6f6f2');
+    rect(270, 94, 34, 6, '#222'); rect(304, 94, 4, 6, '#d9532b');
+    ctx.strokeStyle = '#d0202a'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(288, 96, 24, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(271, 79); ctx.lineTo(305, 113); ctx.stroke();
+    age(w, h, 0.1);
   });
 
   return { canvas, cells, size: [W, H] };
@@ -2822,21 +2869,25 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     return g;
   };
   const shelter = (d, lift) => {
-    const sz = 15.1, steelC = 0xc4c9cc, navy = 0x123a51, bands = [], seats = [];
+    // Screens are framed in dark grey anodised aluminium, which stays a
+    // dull line at night where bright steel glowed white.
+    const sz = 15.1, steelC = 0xc4c9cc, frame = 0x3a3f44, navy = 0x123a51, bands = [], seats = [];
     for (const s of sides) {
       const gx = 2.1 * s, z0 = sz - 1.275, z1 = sz + 1.275;
-      // Edge channels on all four sides of the screen, gaskets at their lips.
+      // Edge channels on all four sides of the screen, gaskets at their lips,
+      // and the rail across the middle.
+      d.box(gx, 1.18, sz, 0.09, 0.09, 2.58, frame, 'metal', 0.006);
       for (const y of [0.025, 3.115]) {
-        d.box(gx, y, sz, 0.085, 0.045, 2.56, steelC, 'stainless', 0.004);
+        d.box(gx, y, sz, 0.085, 0.045, 2.56, frame, 'metal', 0.004);
         for (const e of sides) d.box(gx + e * 0.037, y + (y < 1 ? 0.024 : -0.024), sz, 0.006, 0.006, 2.5, 0x111213, 'rubber');
       }
       for (const z of [z0, z1]) {
-        d.box(gx, 1.57, z, 0.085, 3.1, 0.045, steelC, 'stainless', 0.004);
+        d.box(gx, 1.57, z, 0.085, 3.1, 0.045, frame, 'metal', 0.004);
         for (const e of sides) d.box(gx + e * 0.037, 1.57, z + (z < sz ? 0.024 : -0.024), 0.006, 3.0, 0.006, 0x111213, 'rubber');
       }
       // Point clamps holding the screen to its rail and channels.
       for (const y of [0.55, 2.6]) for (const z of [z0 + 0.2, z1 - 0.2]) for (const e of sides) {
-        d.rod([gx + e * 0.035, y, z], [gx + e * 0.05, y, z], 0.03, steelC, 'stainless', 12);
+        d.rod([gx + e * 0.035, y, z], [gx + e * 0.05, y, z], 0.03, frame, 'metal', 12);
         d.bolt(gx + e * 0.05, y, z, 0.008, 0x8a8f92, e, 0, 0);
       }
       // Manifestation: two bands of dots on both faces.
@@ -3068,6 +3119,186 @@ export function stopBays(level, d, put, lit, bays) {
     d.rod([px, 3.34, pz], [px, floorY + 0.2, pz], 0.04, bronze, 'powder', 12);
     d.pipe([[px, floorY + 0.2, pz], [px, floorY + 0.08, pz + 0.04], [px, floorY + 0.05, pz + 0.14]], 0.04, bronze, 'powder', 12, 6);
     for (const y of [0.9, 1.9, 2.9]) end(px, y, 0.07, 0.1, 0.03, 0.1, bronze, 'powder');
+  }
+}
+
+// ---- The hall's street frontage ----
+// The terminal hall's south wall faces the platform at z 10.2. Between its
+// posts, advert bays, entrance and timetable case (tideway.js) it is clad
+// as a station front: a granite plinth, precast panels on shadow gaps,
+// windows into the lit concourse (interior-mapped rooms), a clerestory
+// under the fascia, glazed canopies, downpipes on the posts, louvres,
+// signs, and wall lights whose glow the lamp bake spreads over the panels.
+// Everything stands proud of the wall; its collider is unchanged.
+const HALL_FACE = 10.2;
+export function hallFrontage(level, d, { lit, print, rooms }, bays) {
+  const F = HALL_FACE, granite = 0x2c2e30, stone = 0x9b968d, frame = 0x3a3f44, pipeC = 0x2a2f33;
+  const plinth = 0.36, top = 3.45, sill = 0.95, head = 2.75, cl0 = 3.97, cl1 = 4.8;
+  const glassMat = level.mats.get('glass'), W = wallSpace(d, 0, F, 0);
+  const hdr = (c, k) => new THREE.Color(c).multiplyScalar(k);
+  let seed = 53;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // Free stretches of the face between the given [from, to] blocks in x.
+  const free = blocks => {
+    const out = [];
+    let a = -19.97;
+    for (const [l, r] of blocks.sort((p, q) => p[0] - q[0])) { if (l - a > 0.1) out.push([a, l]); a = max(a, r); }
+    if (19.97 - a > 0.1) out.push([a, 19.97]);
+    return out;
+  };
+  const posts = platformPosts.map(x => [x - 0.28, x + 0.28]);
+  const service = bays.map(b => [b.x - 0.68, b.x + 0.68]);
+  const adverts = [7.9, 12.98].flatMap(u => [[u - 1.46, u + 1.46], [-u - 1.46, -u + 1.46]]);
+  const door = [-gateOffset - 1.42, -gateOffset + 1.42], timetable = [-1.65, -1.19];
+  // The entrance's lit sign and shade fill the face above the doorway.
+  const gate = [-gateOffset - 2.23, -gateOffset + 2.23];
+  const low = free([...posts, ...service, ...adverts, door, timetable]);
+  const band = free([...posts, ...service, gate, timetable]);
+  const clere = free([...posts, gate]);
+
+  // Precast panels about 1.2 m wide on 8 mm shadow gaps, each cast a
+  // shade apart.
+  const slab = (x0, x1, y0, y1) => {
+    if (x1 - x0 < 0.06 || y1 - y0 < 0.06) return;
+    d.box((x0 + x1) / 2, (y0 + y1) / 2, F + 0.012, x1 - x0 - 0.008, y1 - y0 - 0.008, 0.024,
+      new THREE.Color(stone).multiplyScalar(0.93 + 0.14 * rnd()), 'stone', 0.003);
+  };
+  const panels = (x0, x1, y0, y1) => {
+    const n = max(1, round((x1 - x0) / 1.2)), s = (x1 - x0) / n;
+    for (let i = 0; i < n; i++) slab(x0 + i * s, x0 + (i + 1) * s, y0, y1);
+  };
+  const base = (a, b) => d.box((a + b) / 2, plinth / 2, F + 0.018, b - a, plinth, 0.036, granite, 'stone', 0.004);
+  // Air bricks in the plinth.
+  const vent = (x, y, w, h) => {
+    d.box(x, y, F + 0.03, w + 0.05, h + 0.05, 0.02, frame, 'metal', 0.004);
+    print('louvre', x, y, F + 0.041, w, h, 0);
+  };
+
+  // A window into the concourse: a projecting precast surround for the
+  // reveal, a stone sill, an anodised frame with a transom, real glass, and
+  // behind it the lit hall as an interior-mapped room 7 m deep.
+  const tone = kelvin(3300).multiplyScalar(0.95);
+  const opening = (x0, x1) => {
+    const cx = (x0 + x1) / 2, w = x1 - x0;
+    panels(x0 - 0.1, x1 + 0.1, plinth, sill - 0.06);
+    panels(x0 - 0.1, x1 + 0.1, head + 0.1, top);
+    for (const e of [x0 - 0.05, x1 + 0.05]) d.box(e, (sill + head + 0.1) / 2, F + 0.045, 0.1, head + 0.1 - sill, 0.09, stone, 'stone', 0.004);
+    d.box(cx, head + 0.05, F + 0.045, w, 0.1, 0.09, stone, 'stone', 0.004);
+    d.box(cx, sill - 0.03, F + 0.07, w + 0.28, 0.06, 0.14, 0x8a857c, 'stone', 0.006);
+    rooms(W, { x: cx, y0: sill, y1: head, w, z: 0.02, floorY: 0, size: [w + 3.2, 4.6, 7], back: 'hallBack',
+      crop: [rnd() * 0.3, 0, 0.7, 1], tone, lampX: (rnd() - 0.5) * 1.2 });
+    level.mesh(glassMat, new THREE.PlaneGeometry(w, head - sill).translate(cx, (sill + head) / 2, F + 0.026), { cast: false });
+    for (const e of [x0 + 0.025, x1 - 0.025]) d.box(e, (sill + head) / 2, F + 0.035, 0.05, head - sill, 0.04, frame, 'metal');
+    for (const y of [sill + 0.025, 2.2, head - 0.025]) d.box(cx, y, F + 0.035, w - 0.1, 0.05, 0.04, frame, 'metal');
+    if (w > 1.4) d.box(cx, (sill + head) / 2, F + 0.035, 0.05, head - sill - 0.1, 0.04, frame, 'metal');
+  };
+  // An up-and-down wall light whose glow washes the panels above and below.
+  const wallLight = (x, y) => {
+    d.box(x, y, F + 0.035, 0.07, 0.11, 0.07, frame, 'metal', 0.006);
+    d.add(new THREE.CylinderGeometry(0.05, 0.05, 0.22, 16).translate(x, y, F + 0.12), frame, 'metal');
+    for (const e of sides) d.add(new THREE.CircleGeometry(0.042, 16).rotateX(-e * PI / 2).translate(x, y + e * 0.111, F + 0.12), hdr(0xffd9a8, 2.4), 'light');
+  };
+  for (const [a, b] of low) {
+    const L = b - a, n = L > 3.2 ? 2 : L > 1.25 ? 1 : 0;
+    base(a, b);
+    if (!n) {
+      panels(a, b, plinth, top);
+      // The narrow piers by the bays carry louvred intakes.
+      if (L > 0.5) vent((a + b) / 2, 2.6, min(0.45, L - 0.16), 0.6);
+      continue;
+    }
+    const ww = min(1.9, (L - 0.35 * (n + 1)) / n), gap = (L - n * ww) / (n + 1);
+    let x = a;
+    for (let i = 0; i < n; i++) {
+      const x0 = a + gap * (i + 1) + ww * i;
+      panels(x, x0 - 0.1, plinth, top);
+      opening(x0, x0 + ww);
+      vent(x0 + ww / 2, plinth / 2, 0.3, 0.14);
+      if (L < 3.2 && L > 1.25) wallLight(x0 + ww / 2, 3.12);
+      x = x0 + ww + 0.1;
+    }
+    panels(x, b, plinth, top);
+  }
+  // Under the advert bays the plinth and a row of panels run on.
+  for (const [a, b] of adverts) { base(a, b); panels(a, b, plinth, 0.94); }
+  for (const [a, b] of band) panels(a, b, top, cl0 - 0.04);
+
+  // Clerestory: frosted panes lit from the concourse in anodised framing.
+  for (const [a, b] of clere) {
+    const L = b - a, n = max(1, round(L / 1.5)), s = L / n;
+    d.box((a + b) / 2, cl0 - 0.02, F + 0.05, L, 0.04, 0.1, frame, 'metal');
+    d.box((a + b) / 2, cl1 + 0.015, F + 0.03, L, 0.03, 0.06, frame, 'metal');
+    for (let i = 0; i <= n; i++) d.box(a + i * s, (cl0 + cl1) / 2, F + 0.03, 0.05, cl1 - cl0, 0.06, frame, 'metal');
+    for (let i = 0; i < n; i++) d.add(pane(s - 0.05, cl0, cl1, rnd()).translate(a + (i + 0.5) * s, 0, F + 0.012), 0xffffff, 'light');
+  }
+
+  // Glazed canopies over the two widest runs of windows, on tie rods, with
+  // downlights in the frame washing the glass and the panels beneath.
+  const canopies = low.filter(([a, b]) => b - a > 3.2);
+  for (const [a, b] of canopies) {
+    const cx = (a + b) / 2, L = b - a - 0.1, y = 3.14, dep = 1.05;
+    d.box(cx, y, F + dep / 2, L, 0.02, dep, 0x1d2226, 'glass');
+    d.box(cx, y - 0.03, F + dep - 0.03, L + 0.02, 0.1, 0.06, frame, 'metal', 0.006);
+    d.box(cx, y - 0.01, F + 0.03, L, 0.06, 0.06, frame, 'metal');
+    for (const e of [cx - L / 2 + 0.25, cx + L / 2 - 0.25]) {
+      d.box(e, y - 0.04, F + dep / 2, 0.05, 0.06, dep - 0.06, frame, 'metal');
+      d.box(e, 3.85, F + 0.015, 0.1, 0.14, 0.03, frame, 'metal');
+      d.rod([e, 3.85, F + 0.03], [e, y + 0.02, F + dep - 0.06], 0.012, 0x9aa0a3, 'stainless', 8);
+    }
+    for (const u of [cx - L / 4, cx + L / 4]) {
+      d.add(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 16).translate(u, y - 0.03, F + 0.5), frame, 'metal');
+      d.add(new THREE.CircleGeometry(0.045, 16).rotateX(PI / 2).translate(u, y - 0.046, F + 0.5), hdr(0xffd9a8, 3), 'light');
+    }
+  }
+  // The terminal's nameplate over the canopy behind the shelter.
+  const [na, nb] = canopies.find(([a]) => a > 0) ?? [0.88, 5.27], nx = (na + nb) / 2;
+  d.box(nx, 3.66, F + 0.016, 2.5, 0.56, 0.032, 0x10233f, 'powder', 0.006);
+  lit('hallSigns', nx, 3.66, F + 0.033, 2.4, 0.48, 0, [0, 0, 0.625, 0.5], 0.9);
+
+  // Downpipes from the roof gutter run down the post casings to gullies.
+  for (const x of [-11, 0.6, 11]) {
+    const z = F + 0.145, fy = max(stopFloor(x, z + 0.2), 0.012);
+    d.box(x, 4.74, z + 0.02, 0.2, 0.16, 0.2, pipeC, 'powder', 0.01);
+    d.rod([x, 4.66, z], [x, fy + 0.2, z], 0.05, pipeC, 'powder', 12);
+    d.pipe([[x, fy + 0.2, z], [x, fy + 0.1, z + 0.04], [x, fy + 0.06, z + 0.16]], 0.05, pipeC, 'powder', 12, 6);
+    for (let y = 0.9; y < 4.5; y += 1.2) d.box(x, y, z - 0.04, 0.13, 0.035, 0.03, pipeC, 'powder');
+    d.box(x, fy, z + 0.26, 0.3, 0.012, 0.26, 0x1b1d1f, 'metal');
+  }
+  // Notices on the post casings either side of the entrance, the way out
+  // beside it and a camera under the fascia.
+  print('hallSigns', -gateOffset - 1.8, 2.2, F + 0.03, 0.6, 0.2, 0, [0, 0.5, 0.375, 0.5]);
+  print('hallSigns', 5.55, 2.0, F + 0.081, 0.26, 0.26, 0, [0.375, 0.5, 0.125, 0.5]);
+  print('hallSigns', -5.55, 2.0, F + 0.081, 0.26, 0.26, 0, [0.5, 0.5, 0.125, 0.5]);
+  d.box(5.55, 4.6, F + 0.12, 0.04, 0.05, 0.16, frame, 'metal');
+  d.add(new THREE.SphereGeometry(0.065, 12, 6, 0, 2 * PI, PI / 2, PI / 2).translate(5.55, 4.575, F + 0.2), 0x16181a, 'laminate');
+}
+
+// UK street litter bins in the galvanised cans' footprints: black powder
+// coat on a plinth, fluted sides, a gilt band and lettering, apertures
+// front and back under a domed hood, the stainless liner rim inside.
+// Sized to the old prop's collider, which tideway.js keeps.
+export function litterBins(level, d, spots) {
+  const size = level.props?.trashCan?.size ?? { x: 0.77, y: 0.91, z: 0.55 };
+  const w = size.x - 0.07, dep = size.z - 0.05, h = size.y + 0.02, black = 0x15181a, gilt = 0xb8913e;
+  const label = lettering('LITTER', 'bold PX sans-serif', 0.045, 0.003, 0.0008);
+  for (const [x, z] of spots) {
+    const y = stopFloor(x, z), body = h * 0.62, y0 = y + 0.06 + body, y1 = y + h - 0.07;
+    d.box(x, y + 0.03, z, w - 0.04, 0.06, dep - 0.04, 0x0c0d0e, 'powder', 0.01);
+    d.box(x, y + 0.06 + body / 2, z, w, body, dep, black, 'powder', 0.03);
+    for (let i = 1; i < 10; i++) {
+      const u = -w / 2 + (i * w) / 10;
+      for (const e of sides) if (abs(u) > 0.15 || e < 0) d.box(x + u, y + 0.08 + body * 0.46, z + e * (dep / 2 + 0.004), 0.016, body * 0.8, 0.01, black, 'powder');
+    }
+    d.box(x, y0 - 0.06, z, w + 0.008, 0.035, dep + 0.008, gilt, 'metal', 0.004);
+    if (label) d.add(label.face.clone().translate(x, y + 0.06 + body * 0.5, z + dep / 2 + 0.002), gilt, 'metal');
+    d.box(x, (y0 + y1) / 2, z, w - 0.1, y1 - y0, dep - 0.1, 0x050506, 'laminate');
+    for (const a of sides) {
+      d.box(x + a * (w / 2 - 0.02), (y0 + y1) / 2, z, 0.04, y1 - y0, dep - 0.1, black, 'powder');
+      for (const b of sides) d.box(x + a * (w / 2 - 0.04), (y0 + y1) / 2, z + b * (dep / 2 - 0.04), 0.08, y1 - y0, 0.08, black, 'powder', 0.02);
+    }
+    d.box(x, y0 + 0.02, z, w - 0.12, 0.012, dep - 0.12, 0x9aa0a3, 'stainless');
+    d.box(x, y + h - 0.045, z, w + 0.02, 0.05, dep + 0.02, black, 'powder', 0.02);
+    d.box(x, y + h - 0.012, z, w - 0.08, 0.03, dep - 0.08, black, 'powder', 0.012);
   }
 }
 

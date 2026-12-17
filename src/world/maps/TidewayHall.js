@@ -1845,7 +1845,7 @@ const lobby = { x0: 33.25, x1: 40.6, z: 12.5, ceiling: 5.0, slatTop: 2.8 };
 // Light lines: two runs along the room, crossed every 3 m. The crossings
 // at the doors (z = +-9) are the tinted fittings in lobbies().
 const lobbyLines = { along: [35.0, 38.85], across: [-6, -3, 0, 3, 6], ends: [-12.3, 12.3] };
-const lobbyLight = glow(0xe8f0ff, 4.0);
+const lobbyLight = glow(0xe8f0ff, 4.6);
 
 function lobbyFinish(d, P) {
   for (const s of sides) {

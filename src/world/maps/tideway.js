@@ -3,7 +3,7 @@ import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tidewayDetail } from './TidewayDetail.js';
 import { streetcar } from './TidewayTram.js';
-import { stopBays, streetLayers, tramStop, tramStreet } from './TidewayStreet.js';
+import { hallFrontage, litterBins, stopBays, streetLayers, tramStop, tramStreet } from './TidewayStreet.js';
 import { hallDetail } from './TidewayHall.js';
 import { forecourtCars } from './TidewayCars.js';
 import { harbourDetail, parapetMaterial, skyline, windbreakGlass } from './TidewayHarbour.js';
@@ -391,8 +391,8 @@ export function build(level) {
   // railing on the cope (TidewayHarbour), with the edge, fenders, lines
   // and hull beyond it. The old parapet and windbreak stay as invisible
   // colliders, so the playable edge and its height are unchanged.
-  box(parapetMaterial(level), 0, 0.505, -25.85, 82, 1.01, 0.3, { render: false });
-  box(windbreakGlass(level), 0, 4.65, -25.85, 82, 7.3, 0.06, { render: false });
+  box(parapetMaterial(level), 0, 0.505, -25.85, 82, 1.01, 0.3, { render: false, clip: true });
+  box(windbreakGlass(level), 0, 4.65, -25.85, 82, 7.3, 0.06, { render: false, clip: true });
   edge(gold, 0, 0.013, -25.1, 82, 0.009, 0.11);
   for (const s of sides) {
     // One open lobby per team. Recessing both exits at the wings of
@@ -720,7 +720,8 @@ export function build(level) {
       box(ivory, x, 0.55, v, 1.25, 1.1, 1.3, { render: false });
       lightbox('06', x, 1.47, v + 0.046 * s, 0.53, 0.15, face(s));
     }
-    hallTotem(s * 10.2, -0.38 * s, s > 0 ? 4 : 6, s > 0 ? 6 : 5);
+    // The two faces turned to the concourse centre carry different posters.
+    hallTotem(s * 10.2, -0.38 * s, s > 0 ? 4 : 6, s > 0 ? 7 : 5);
     // The platform entrance runs beside the kiosk. Its counter is dressed in
     // TidewayHall: veneer panels, toe recess and a bullnose top.
     const x = -s * 7.3, z = 6.32 * s;
@@ -1046,6 +1047,7 @@ export function build(level) {
     if (placed) level.blob(placed.center.x, placed.center.z, placed.size.x * 1.25 + 0.3, placed.size.z * 1.25 + 0.3,
       rot, y + 0.012, placed.size.y > 0.5 ? 1 : 0.5);
   };
+  const stopBins = [];
   for (const s of sides) {
     const x = s * 12.6;
     for (let i = 0; i < 20; i++) sign('step',x+(i-9.5)*0.78,top+0.013,18.96,0.78,0.26,Math.PI,true);
@@ -1053,11 +1055,14 @@ export function build(level) {
     tramAds(s).forEach(billboard);
     bench(s * 7.58, 14.7, 1, top);
     standing('barrier', s * 17.3, 16.05, halfPi);
+    // A UK litter bin (TidewayStreet) replaces the galvanised can; the
+    // prop stays for its collider, navigation and map footprint only.
     standing('trashCan', s * 5.2, 14.64);
+    level.propInst.trashCan?.pop();
+    stopBins.push([s * 5.2, 14.64]);
     standing('trashbag', s * 5.8, 14.56);
     for (const dx of [-3, 3]) pylons(dx, 15.1 + s * 1.46, 3.5, 0.16, 0.18, top);
     box('glass', 2.1 * s, top + 1.57, 15.1, 0.07, 3.13, 2.55, { cast: false });
-    edge(silver, s * 2.1, top + 1.18, 15.1, 0.09, 0.09, 2.58);
     edge(pink, 0, top + 3.45, 15.1 + 1.76 * s, 6.85, 0.08, 0.05);
     sign('B', 0, top + 3.04, 15.1 + 0.081 * s, 2.67, 0.68, face(s));
     // Linear LED battens under the canopy instead of one hanging lamp box.
@@ -1098,6 +1103,8 @@ export function build(level) {
       { cx: s * 12.6, open: s < 0 ? [-1, 1] : [-1], number: s > 0 ? 'unit0' : 'unit1', lead: s }));
     tramStop(level, d, { paving: platform(level, 'asphalt', sign), forecourt: platform(level, 'forecourt', sign), line: gold, edgeUnits: edgeStone(level) });
     stopBays(level, d, put, street.lit, cladBays);
+    hallFrontage(level, d, street, cladBays.filter(b => b.z0 > 0));
+    litterBins(level, d, stopBins);
     // Parked cars on both forecourts, with the old cars' colliders.
     forecourtCars(level, d);
     tramStreet(level, d, { ...street, footway: platform(level, 'paving', sign) });

@@ -178,7 +178,11 @@ export class Level {
     if (opt.render !== false) this._push(m, g, opt.cast !== false);
     if (opt.collide !== false) {
       const q = new THREE.Quaternion().setFromAxisAngle(UP, rot);
-      const collider = this.game.physics.addStaticBox(V(cx, cy, cz), V(w / 2, h / 2, d / 2), q, { surface: opt.surface ?? this.mats.surface(m) });
+      // A clip box (opt.clip) is an invisible barrier that keeps people out
+      // but stops no bullet, so shots past it leave no marks in the air.
+      const data = { surface: opt.surface ?? this.mats.surface(m) };
+      if (opt.clip) data.clip = true;
+      const collider = this.game.physics.addStaticBox(V(cx, cy, cz), V(w / 2, h / 2, d / 2), q, data);
       if (opt.baseGround) this.baseGround = collider;
     }
     if (opt.nav !== false) this.navGeos.push(g);

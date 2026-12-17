@@ -518,7 +518,7 @@ function plateMaterial(level, map) {
 
 // Dry paving under each car, lighter and matt against the wet forecourt.
 function dryMaterial(level) {
-  const m = new THREE.MeshStandardMaterial({ color: 0x9ea2a3, roughness: 0.94, metalness: 0, vertexColors: true,
+  const m = new THREE.MeshStandardMaterial({ color: 0x96999b, roughness: 0.94, metalness: 0, vertexColors: true,
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   m.name = 'tidewayCarDry';
   level.mats?.applyUnify?.(m, { grime: 0.15, wet: 0, puddle: 0, rmin: 0.7, sat: 0.4, contact: 0, streaks: 0, alphaOK: true });
@@ -530,11 +530,11 @@ function dryPatch(L, W, seed) {
   const nx = 16, nz = 8, pos = [], col = [], idx = [];
   let s = seed;
   const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const hx = L / 2 + 0.4, hz = W / 2 + 0.34;
+  const hx = L / 2 + 0.28, hz = W / 2 + 0.24;
   for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) {
     const x = lerp(-hx, hx, i / nx), z = lerp(-hz, hz, k / nz);
     const ex = Math.min(hx - Math.abs(x), hz - Math.abs(z));
-    const a = smooth(0, 0.42, ex - 0.06 * rand()) * (0.86 + 0.1 * rand());
+    const a = smooth(0, 0.36, ex - 0.06 * rand()) * (0.8 + 0.1 * rand());
     pos.push(x, 0, z); col.push(1, 1, 1, a);
   }
   for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {

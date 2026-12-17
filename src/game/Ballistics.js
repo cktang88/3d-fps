@@ -79,7 +79,7 @@ export class Ballistics {
     let origin = start;
     let guard = 0;
     while (remaining > 0 && guard++ < 4) {
-      const worldHit = this.game.physics.raycast(origin, dir, remaining, G.WORLD);
+      const worldHit = this._worldHit(origin, dir, remaining);
       const maxD = worldHit ? worldHit.distance : remaining;
       if (b.practice) {
         const session = this.game.mode.range;
@@ -137,8 +137,22 @@ export class Ballistics {
 
   _predictEnd(b) {
     const d = b.vel.clone().normalize();
-    const hit = this.game.physics.raycast(b.pos, d, 300, G.WORLD);
+    const hit = this._worldHit(b.pos, d, 300);
     return hit ? hit.point : b.pos.clone().addScaledVector(d, 300);
+  }
+
+  // The first solid hit along the ray. Clip barriers only keep players
+  // out, so a shot passes through them without a mark.
+  _worldHit(origin, dir, dist) {
+    const phys = this.game.physics;
+    let hit = phys.raycast(origin, dir, dist, G.WORLD);
+    for (let i = 0; hit?.data.clip && i < 4; i++) {
+      const skipped = hit.distance;
+      const next = phys.raycast(hit.point, dir, dist - skipped, G.WORLD, hit.collider);
+      if (next) next.distance += skipped;
+      hit = next;
+    }
+    return hit?.data.clip ? null : hit;
   }
 
   _findExit(hit, dir, maxThick) {
