@@ -388,11 +388,13 @@ export function build(level) {
   // the glass, including behind the upper landing.
   slab(0, -25.85, 82, 0.3, 1.01);
   box(windbreakGlass(level), 0, 4.65, -25.85, 82, 7.3, 0.06, { cast: false });
+  // Powder-coated aluminium framing: the scanned steel read as rusty timber.
+  const mullion = enamel('mullion', 0x2e3639, 0.55, 0.32, 0.4);
   for (let x = -40; x <= 40; x += 2) {
-    edge(silver, x, 4.6, -25.85, 0.09, 7.49, 0.12);
+    edge(mullion, x, 4.6, -25.85, 0.09, 7.49, 0.12);
     if (x % 8 === 0) edge(aqua, x, 1.05, -25.65, 1, 0.05, 0.05);
   }
-  for (const height of [3.7, 8.3]) edge(silver, 0, height, -25.85, 82, 0.08, 0.15);
+  for (const height of [3.7, 8.3]) edge(mullion, 0, height, -25.85, 82, 0.08, 0.15);
   edge(gold, 0, 0.013, -25.1, 82, 0.009, 0.11);
   for (const s of sides) {
     // One open lobby per team. Recessing both exits at the wings of

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WIPER } from './TidewayDetail.js';
 
 // Two stopped single-section low-floor streetcars. Proportions follow the
@@ -27,9 +27,9 @@ const HW = TRAM.width / 2, LEAN = Math.tan(3.5 * Math.PI / 180), WAIST = 1.1;
 const FOOT = 0.075, TURN = 0.06, WALL = 0.06;
 const RAKE_TAN = 0.16, RAKE = Math.atan(RAKE_TAN);
 const PILLAR = 7.12, BOW = 18, NOSE_TOP = 1.15, GLASS_TOP = 2.89;
-// Bogies sit under the outer seat bays: 0.55 m resilient wheels on a
-// 1.04 m wheelbase, behind fairings with arched cut-outs.
-const BOGIES = [-3.7, 3.7], AXLE = 0.52, WHEEL = 0.28, ARCH = 0.31, FAIR = 0.92, FAIR_TOP = 0.8;
+// Bogies sit under the outer seat bays: 0.54 m resilient wheels on a
+// 1.05 m wheelbase, one under each seat, behind fairings with arches.
+const BOGIES = [-3.7, 3.7], AXLE = 0.525, WHEEL = 0.255, ARCH = 0.29, FAIR = 0.92, FAIR_TOP = 0.8;
 // Centre-line profile of the nose below the windscreen: the skirt, a bumper
 // swelling 5 cm at 0.48 m and the lamp band.
 const NOSE = [[0.075, 7.405], [0.1, 7.46], [0.135, 7.485], [0.2, 7.495], [0.26, 7.5], [0.31, 7.515],
@@ -162,6 +162,13 @@ function face(g, want) {
     g.index.needsUpdate = true;
     g.computeVertexNormals();
   }
+  return g;
+}
+
+function flip(g) {
+  const ix = g.index.array;
+  for (let i = 0; i < ix.length; i += 3) { const s = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = s; }
+  g.computeVertexNormals();
   return g;
 }
 
@@ -648,22 +655,34 @@ function fairing(c, t, ub) {
 }
 
 // ---- Running gear behind the fairings ----
-const WHEEL_DISC = [[0, 0.14], [0.075, 0.14], [0.09, 0.125], [0.13, 0.1], [0.215, 0.095], [0.225, 0.105], [0.225, 0.03], [0.13, 0.035], [0.09, 0.02], [0.075, 0], [0, 0]];
-const TYRE = [[0.222, 0.108], [0.262, 0.108], [0.272, 0.098], [0.278, 0.03], [0.283, 0.024], [0.3, 0.012], [0.302, 0.004], [0.296, 0], [0.222, 0], [0.222, 0.108]];
+const WHEEL_DISC = [[0, 0.14], [0.075, 0.14], [0.09, 0.125], [0.13, 0.1], [0.215, 0.095], [0.225, 0.105], [0.225, 0.03], [0.13, 0.035], [0.09, 0.02], [0.075, 0], [0, 0]]
+  .map(([r, h]) => [r * 0.9, h]);
+const TYRE = [[0.222, 0.108], [0.262, 0.108], [0.272, 0.098], [0.278, 0.03], [0.283, 0.024], [0.3, 0.012], [0.302, 0.004], [0.296, 0], [0.222, 0], [0.222, 0.108]]
+  .map(([r, h]) => [r * 0.9, h]);
+// Seat podiums over the wheels: one per seat in the bogie bays, wide
+// enough to cover each wheel where it rises above the floor.
+function podiumSpans(seats) {
+  const out = [];
+  for (const { start, t } of seats) {
+    if (!BOGIES.some(ub => Math.abs(start + 0.83 - ub) < 0.1)) continue;
+    for (const [s0, s1] of [[start + 0.08, start + 0.53], [start + 1.13, start + 1.58]]) out.push({ a: s0 - 0.045, b: s1 + 0.045, t });
+  }
+  return out;
+}
 function bogie(c, ub) {
   const { d, X, Z } = c, wy = WHEEL;
   for (const t of sides) {
-    // Dark wheel well behind the arches, so the saloon is never seen through it.
-    const zi = Z + t * 0.6, zo = Z + t * (HW + 0.01), x0 = X(ub - FAIR + 0.01), x1 = X(ub + FAIR - 0.01), y1 = TRAM.floor + 0.3;
-    const quad = (pts, want) => d.add(face(surface(pts.flat(), [0, 1, 2, 0, 2, 3]), want), 0x0e1012, 'metal');
+    // Dark wheel well behind the arches up to the floor; the seat podiums
+    // close it above, so the saloon is never seen through it.
+    const zi = Z + t * 0.6, zo = Z + t * (HW + 0.01), x0 = X(ub - FAIR + 0.01), x1 = X(ub + FAIR - 0.01), y1 = TRAM.floor;
+    const quad = (pts, want) => d.add(face(surface(pts.flat(), [0, 1, 2, 0, 2, 3]), want), 0x16191c, 'metal');
     quad([[x0, 0, zi], [x1, 0, zi], [x1, y1, zi], [x0, y1, zi]], V(0, 0, t));
-    quad([[x0, y1, zi], [x1, y1, zi], [x1, y1, zo], [x0, y1, zo]], V(0, -1, 0));
     quad([[x0, 0, zi], [x0, y1, zi], [x0, y1, zo], [x0, 0, zo]], V(1, 0, 0));
     quad([[x1, 0, zi], [x1, y1, zi], [x1, y1, zo], [x1, 0, zo]], V(-1, 0, 0));
     for (const ua of [ub - AXLE, ub + AXLE]) {
       const a = [X(ua), wy, Z + t * 0.655], b = [X(ua), wy, Z + t * 0.8];
-      d.add(turned(WHEEL_DISC, 12, a, b), 0x2b2f33, 'metal');
-      d.add(turned(TYRE, 14, a, b), 0x9aa3a7, 'metal');
+      d.add(turned(WHEEL_DISC, 12, a, b), 0x50575c, 'paint');
+      d.add(turned(TYRE, 14, a, b), 0x9aa1a5, 'paint');
       // Outboard axle box with a bolted end cover.
       const box0 = [X(ua), wy, Z + t * 0.84], box1 = [X(ua), wy, Z + t * 0.97];
       d.add(turned([[0, 0], [0.085, 0], [0.085, 0.1], [0.072, 0.125], [0, 0.125]], 16, box0, box1), 0x30353a, 'metal');
@@ -677,11 +696,11 @@ function bogie(c, ub) {
           i % 2 ? 0x17191b : 0x596066, i % 2 ? 'enamel' : 'metal');
       }
     }
-    // Side frame over both axle boxes, and the magnetic track brake hung
-    // between the wheels just above the rail.
-    d.box(X(ub), wy + 0.27, Z + t * 0.905, 2 * AXLE + 0.34, 0.09, 0.13, 0x26292d, 'metal', 0.02);
+    // Side frame between the axle boxes, kept under the floor, and the
+    // magnetic track brake hung between the wheels just above the rail.
+    d.box(X(ub), TRAM.floor - 0.06, Z + t * 0.905, 2 * AXLE - 0.17, 0.08, 0.12, 0x26292d, 'metal', 0.015);
     d.box(X(ub), 0.05, Z + t * 0.72, 0.4, 0.06, 0.1, 0x1d2023, 'metal');
-    for (const s of sides) d.rod([X(ub + s * 0.14), 0.08, Z + t * 0.72], [X(ub + s * 0.14), wy + 0.22, Z + t * 0.84], 0.012, 0x4a5257, 'metal', 6);
+    for (const s of sides) d.rod([X(ub + s * 0.14), 0.08, Z + t * 0.72], [X(ub + s * 0.14), TRAM.floor - 0.06, Z + t * 0.86], 0.012, 0x4a5257, 'metal', 6);
     // Sand hose aimed at the rail ahead of the outer wheel.
     const us = ub - AXLE - ARCH + 0.05;
     d.pipe([[X(us + 0.02), 0.5, Z + t * 0.84], [X(us + 0.04), 0.25, Z + t * 0.76], [X(us + 0.09), 0.05, Z + t * 0.72]], 0.013, 0x15171a, 'enamel', 6, 8);
@@ -784,8 +803,8 @@ function cabEnd(c, k) {
   d.box(X(k * 6.95), 0.05, Z, 0.6, 0.07, 2.2, 0x07080a, 'metal');
   // Destination display behind the head of the windscreen.
   const ud = noseU(2.87, 0) - 0.04;
-  d.box(X(k * (ud - 0.04)), 2.74, Z, 0.04, 0.3, 1.9, 0x050607, 'enamel');
-  lit('dest', X(k * ud), 2.74, Z, 1.6, 0.26, ang);
+  d.box(X(k * (ud - 0.04)), 2.74, Z, 0.04, 0.3, 1.7, 0x050607, 'enamel');
+  lit('dest', X(k * ud), 2.74, Z, 1.5, 0.25, ang);
   // Mirrors on swan-neck arms at the pillars.
   for (const t of sides) {
     const ua = pillarAt(2.28) - 0.14, base = [X(k * ua), 2.28, Z + t * sideAt(2.28)];
@@ -832,8 +851,20 @@ function cabInterior(c, k) {
   d.rod(mc, [mc[0] - k * 0.04, 1.3, mc[2]], 0.012, 0x2c3238, 'metal', 8);
   d.add(turned([[0, 0], [0.03, 0.01], [0.032, 0.03], [0.02, 0.05], [0, 0.055]], 12, [mc[0] - k * 0.04, 1.29, mc[2]], [mc[0] - k * 0.04, 2, mc[2]]), 0x0f1113, 'enamel');
   // Cab floor, ceiling, side linings and the sun blind cassette.
-  d.box(X(k * 6.75), 0.43, Z, 1.3, 0.02, 2.3, 0x23282c, 'stone');
-  d.box(X(k * 6.7), C - 0.02, Z, 1.2, 0.03, 2.25, 0x202529, 'enamel');
+  // Floor and ceiling plates cut to the plan of the nose, so neither shows
+  // through the curved glass.
+  const plate = (y, thick, inset) => {
+    const row = planRow(y).filter(([u]) => u > TRAM.cab + 0.05), w = halfWidth(y);
+    const pts = [[TRAM.cab, -inner], ...row.map(([u, v]) => [u - inset, v * (inner - 0.01) / w]), [TRAM.cab, inner]];
+    const g = new THREE.ExtrudeGeometry(new THREE.Shape(ccwLoop(pts).map(([u, v]) => new THREE.Vector2(u, v))), { depth: thick, bevelEnabled: false });
+    g.deleteAttribute('uv');
+    g.rotateX(halfPi).scale(k, 1, 1).translate(X(0), y + thick / 2, Z);
+    g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
+    const mid = V(X(k * 6.6), y, Z);
+    return face(g, m => m.clone().sub(mid));
+  };
+  d.add(plate(0.43, 0.02, 0.04), 0x23282c, 'stone');
+  d.add(plate(C - 0.02, 0.03, 0.05), 0x202529, 'enamel');
   d.rod([X(k * (noseU(2.58, 0) - 0.07)), 2.58, Z - 0.95], [X(k * (noseU(2.58, 0) - 0.07)), 2.58, Z + 0.95], 0.025, 0x15181b, 'enamel', 10);
   for (const t of sides) {
     const outline = roundPoly([[k * 6.06, 0.43], [k * (pillarAt(0.43) - 0.06), 0.43], [k * (pillarAt(2.52) - 0.06), 2.52], [k * 6.06, 2.52]], 0);
@@ -1009,10 +1040,19 @@ function saloon(c) {
     const holes = windows.filter(w => w[2] === t && !w[3]).map(w => aperture(w[0], w[1], false));
     d.add(face(sheet(slice(outline, holes, [], [F + 0.14, WAIST, TRAM.sill]), sideMap(c, t, -WALL), tones), V(0, 0, -t)), 0xffffff, 'laminate');
     // Heater grilles in the kick band between the doors.
+    // None over the bogies, where the seat podiums stand.
     for (const [a, b] of BAYS) {
-      const n = Math.floor((b - a - 0.25) / 0.05), v = inner - 0.002;
-      d.box(X((a + b) / 2), F + 0.07, Z + t * (v + 0.004), n * 0.05 + 0.03, 0.1, 0.002, 0x0d0f10, 'metal');
-      d.add(face(louvres(Array.from({ length: n }, (_, i) => X(a + 0.15 + i * 0.05)), F + 0.03, F + 0.11, Z + t * v, t), V(0, 0, -t)), 0x1b1e21, 'metal');
+      const free = u => BOGIES.every(ub => Math.abs(u - ub) > FAIR + 0.08);
+      const runs = [];
+      for (let u = a + 0.15; u < b - 0.1; u += 0.05) if (free(u)) {
+        const r = runs[runs.length - 1];
+        if (r && u - r[r.length - 1] < 0.06) r.push(u); else runs.push([u]);
+      }
+      const v = inner - 0.002;
+      for (const r of runs) {
+        d.box(X((r[0] + r[r.length - 1]) / 2), F + 0.07, Z + t * (v + 0.004), r[r.length - 1] - r[0] + 0.05, 0.1, 0.002, 0x0d0f10, 'metal');
+        d.add(face(louvres(r.map(X), F + 0.03, F + 0.11, Z + t * v, t), V(0, 0, -t)), 0x1b1e21, 'metal');
+      }
     }
     // Door drive covers over each opening.
     for (const dc of TRAM.doors) {
@@ -1116,11 +1156,21 @@ function validator(d, x, z, toward) {
 // Speckled vinyl with welded seams, ribbed rubber in the door zones,
 // yellow thresholds and wheel-arch podiums under the bogie seats.
 function floor(c) {
-  const { d, X, Z } = c, F = TRAM.floor, cab = TRAM.cab, inner = HW - WALL;
-  d.box(X(0), F + 0.003, Z, 2 * cab, 0.006, 2 * inner, floorGrey, 'stone');
+  const { d, X, Z } = c, F = TRAM.floor, cab = TRAM.cab, inner = HW - WALL, v0 = 0.64;
+  d.box(X(0), F + 0.003, Z, 2 * cab, 0.006, 2 * v0, floorGrey, 'stone');
+  // Along each wall the floor stops under the podiums, over the wheels.
   for (const t of sides) {
-    d.box(X(0), F + 0.0065, Z + t * 0.665, 2 * cab - 0.1, 0.001, 0.004, 0x1a1d20, 'stone');
-    d.box(X(0), F + 0.0065, Z + t * (inner - 0.04), 2 * cab - 0.1, 0.001, 0.07, 0x24282c, 'stone');
+    const cuts = podiumSpans(c.seats).filter(p => p.t === t).sort((p, q) => p.a - q.a);
+    let u0 = -cab;
+    for (const u1 of [...cuts.map(p => p.a), cab]) {
+      const w = u1 - u0, m = (u0 + u1) / 2;
+      if (w > 0.01) {
+        d.box(X(m), F + 0.003, Z + t * (v0 + inner) / 2, w, 0.006, inner - v0, floorGrey, 'stone');
+        d.box(X(m), F + 0.0065, Z + t * 0.665, Math.min(w, 2 * cab - 0.1), 0.001, 0.004, 0x1a1d20, 'stone');
+        d.box(X(m), F + 0.0065, Z + t * (inner - 0.04), Math.min(w, 2 * cab - 0.1), 0.001, 0.07, 0x24282c, 'stone');
+      }
+      u0 = cuts.find(p => p.a === u1)?.b ?? cab;
+    }
   }
   for (const u of [-2.6, 2.6]) d.box(X(u), F + 0.0065, Z, 0.004, 0.001, 2 * inner - 0.1, 0x1a1d20, 'stone');
   for (const dc of TRAM.doors) for (const t of sides) {
@@ -1173,6 +1223,28 @@ function seatParts() {
   return seatKit;
 }
 
+// Wheel-arch podium: a moulded cover with a rounded nosing on the aisle
+// edge. Open against the wall and underneath, so the wheel shows through
+// the arch from outside.
+function podium(c, t, a, b, v0, v1, top, r = 0.03) {
+  const { X, Z } = c, F = TRAM.floor;
+  const prof = [[v1, top], ...Array.from({ length: 5 }, (_, i) => {
+    const q = halfPi * i / 4;
+    return [v0 + r - r * Math.sin(q), top - r + r * Math.cos(q)];
+  }), [v0, F]];
+  const mid = V(X((a + b) / 2), (F + top) / 2, Z + t * (v0 + v1) / 2);
+  const out = m => m.clone().sub(mid);
+  const parts = [face(grid(prof.length, 2, (i, j) => [X(j ? b : a), prof[i][1], Z + t * prof[i][0]]), out)];
+  const cap = [[v0, F], [v1, F], ...prof.slice(0, -1)];
+  for (const u of [a, b]) {
+    const pos = cap.flatMap(([v, y]) => [X(u), y, Z + t * v]);
+    const idx = [];
+    for (let i = 1; i + 1 < cap.length; i++) idx.push(0, i, i + 1);
+    parts.push(face(surface(pos, idx), V(u === a ? -1 : 1, 0, 0)));
+  }
+  return mergeGeometries(parts);
+}
+
 function seating(c) {
   const { d, X, Z } = c, F = TRAM.floor, inner = HW - WALL, kit = seatParts();
   for (const { start, z0, z1, t } of c.seats) {
@@ -1187,8 +1259,9 @@ function seating(c) {
       const u = (s0 + s1) / 2;
       if (bogieBay) {
         // The seat stands on the wheel-arch podium over the bogie.
-        const a = s0 - 0.04, b = s1 + 0.05, v0 = 0.63, v1 = inner;
-        d.box(X((a + b) / 2), (F + 0.6) / 2, Z + t * (v0 + v1) / 2, b - a, 0.6 - F, v1 - v0, 0x8d9398, 'laminate', 0.03);
+        const a = s0 - 0.045, b = s1 + 0.045, v0 = 0.63, v1 = inner;
+        d.add(podium(c, t, a, b, v0, v1, 0.6), 0x8d9398, 'laminate');
+        d.add(flip(podium(c, t, a + 0.004, b - 0.004, v0 + 0.004, v1, 0.596)), 0x16191c, 'metal');
         for (let i = 0; i < 5; i++) d.box(X(a + 0.1 + i * (b - a - 0.2) / 4), F + 0.16, Z + t * (v0 - 0.002), 0.05, 0.12, 0.004, 0x2a2e31, 'metal');
         d.box(X(u), 0.65, Z + t * (v0 + v1) / 2, 0.28, 0.1, 0.3, 0x3a3f44, 'metal');
       } else {

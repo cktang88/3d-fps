@@ -151,6 +151,8 @@ function cafe(d, put) {
   const shell = new THREE.ExtrudeGeometry(side,{ depth:0.72, bevelEnabled:true, bevelThickness:0.014,
     bevelSize:0.014, bevelSegments:3, curveSegments:4 });
   d.add(shell.rotateY(halfPi).translate(a-0.36,base,z),0xa3312b,'enamel');
+  // Stainless splash plate at the back of the cup recess.
+  d.box(a,base+0.17,f(0.137),0.7,0.24,0.004,chrome,'glass');
   for (const u of [-0.3,0.06]) for (const t of sides) d.rod([a+t*0.3,1.18,f(u)],[a+t*0.3,base,f(u)],0.02,black,'laminate',10);
   d.box(a,base+0.45,f(0.288),0.7,0.17,0.006,chrome,'glass');
   put('roast',a,base+0.515,f(0.292),0.124,0.03,Math.PI);

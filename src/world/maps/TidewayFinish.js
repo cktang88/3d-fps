@@ -252,19 +252,22 @@ export function platform(level, key, sign) {
           glow += vec3(.39,.24,.13) * stripe(deck.y,10.67,4.19) * threshold;
           ${reflectAds(sign, tramAds)}
         } else {
-          float height = (-33. - p.y) / min(-.001,ray.y);
-          // The ship stops at the bow. Its windows reflect only on
-          // exposed planking and each casting has its own dark interval.
+          // The ferry's berth side is 32.55 m north. Its portholes and two
+          // cabin decks reflect only on exposed paving; a third of the
+          // deck A cabins are dark, as on the ship itself.
+          float height = (-32.55 - p.y) / min(-.001,ray.y);
           float hullX = p.x + ray.x * height;
           float port = abs(fract(hullX / 2.2 + .5) - .5);
-          float cabin = abs(fract(hullX / 1.45) - .5);
+          float bayA = (hullX + 29.4) / 1.9 + .5, bayB = (hullX + 25.1) / 2.5 + .5;
+          float litA = step(.36, fract(sin(floor(bayA) * 12.9898) * 43758.5453));
           float clearDeck = 1. - stripe(deck.x,0.,11.) * stripe(deck.y,-20.,3.1);
           // Under the promenade (|x| < 10) the soffit and the quay wall
           // hide the ship, so the covered quay carries no ship reflections.
           if (abs(p.x) < 10. && p.y > -25.8 && p.y < -12.) clearDeck = 0.;
-          glow += clearDeck * stripe(hullX,0.,23.) * vec3(.62,.38,.16) * stripe(port,0.,.24) * stripe(height,2.09,.95);
-          glow += clearDeck * stripe(hullX,0.,18.) * stripe(cabin,0.,.45)
-            * vec3(.62,.4,.2) * (stripe(height,5.,1.) + stripe(height,7.83,.9));
+          glow += clearDeck * stripe(hullX,0.,20.8) * vec3(.62,.38,.16) * stripe(port,0.,.12) * stripe(height,2.6,.5);
+          glow += clearDeck * vec3(.62,.4,.2) * (
+            stripe(hullX,-5.65,24.6) * litA * stripe(abs(fract(bayA) - .5),0.,.32) * stripe(height,4.93,.6)
+            + stripe(hullX,-3.85,22.2) * stripe(abs(fract(bayB) - .5),0.,.45) * stripe(height,7.65,.9));
           ${reflectAds(sign, quayAds)}
           float tread = (18. - abs(p.x)) / min(-.001, ray.x * sign(p.x));
           float offset = abs(p.y + 20. + ray.y * tread);
