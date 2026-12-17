@@ -11,7 +11,7 @@ playable area is 82 × 52 m. The ship, skyline and cranes sit outside the playab
 ![Tideway crossings traced on the navigation mesh](tideway.svg)
 
 Each team starts together inside its own ticket lobby. All eight players face one of
-two doorways. Follow the cyan floor stripe for the waterfront or the pink stripe for
+two doorways. Neutral white strip lights lead to the waterfront and warm white ones to
 the trams. Both doors lead to the forecourt, where players can turn into the concourse.
 
 ## The four crossings
@@ -55,10 +55,45 @@ of each objective.
   shows how the designers tested openings, route connections and views during the
   [playable blockout](https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/8199f052dd49a158797675d18e435f263a402cd3-1920x1080.jpg).
   Here, the large departure board sits above the playable openings. Color and travel information
-  repeat at the exits to help players navigate. The pier uses cyan light and the tram stop uses pink.
+  repeat at the exits to help players navigate. The pier uses neutral white light and the tram stop
+  uses warm white. Brand colour stays in the printed signs, as in a real terminal.
 
 The signs share one original canvas texture. The screens, tram bodies, passenger ship,
 gantries, shelter, kiosks, benches and cup details are built from geometry at level load.
+
+## Tram street
+
+The street south of the platform is a working city street, not a corridor between
+walls. The two streetcars stand on one embedded track that ends at buffer stops in
+front of brick end terraces. The south side is a row of six buildings: Washhouse,
+Harbour Mart, Nami Noodle Bar, a shuttered pharmacy with an ATM, an electrical
+substation behind a palisade fence, and Pier Grill. Their ground floors have lit,
+modelled interiors behind real glass. A 2.7 m sett footway with a granite kerb,
+bollards, bins and catenary poles runs in front of them. One contact wire zigzags
+above the track.
+
+The streetcars follow the proportions of a 15.1 m single-section low-floor car.
+Players can board them:
+
+- the west car opens on both sides;
+- the east car opens towards the platform only;
+- a 1.3 m aisle between single seats keeps bot paths open;
+- the windows work as firing ports above a solid lower body;
+- each cab has a glazed bulkhead, a dim driver console, a 7° raked windscreen and
+  wipers that park upright beside the pillars;
+- the paint is a clear-coated enamel without scan blotches;
+- the destination displays are amber dot-matrix panels.
+
+Wet reflections of the shop windows, fascias, car windows, headlamps and tail lamps
+are drawn analytically in the platform, road and footway shaders. They use no extra
+render pass.
+
+References used for the street:
+the [VarioLF](https://cs.wikipedia.org/wiki/VarioLF) and other
+[low-floor trams](https://en.wikipedia.org/wiki/Low-floor_tram) for the proportions
+and cab, and [buffer stops](https://en.wikipedia.org/wiki/Buffer_stop) for the end
+of the track. The night lighting follows real terminals: neutral and warm
+white linear fittings in 1.25 m runs, and the brand colour only in printed signs.
 
 ## Procedural modeling references
 

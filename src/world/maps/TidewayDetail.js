@@ -11,7 +11,8 @@ const cream = 0xf3e8cb, brass = 0xe4ac55, hot = 0xffefd0, blue = 0x176080;
 const orange = 0xf97628, mint = 0x88ffff;
 const sides = [-1, 1], halfPi = Math.PI / 2;
 const face = side => side > 0 ? 0 : Math.PI;
-const parkAngle = 0.544, stroke = 0.712, bladeStart = 0.427, bladeEnd = 1.267;
+// Wipers park upright beside the A-pillars and sweep in towards the centre.
+const parkAngle = 0.02, stroke = 0.95, bladeStart = 0.34, bladeEnd = 1.13, pivotZ = 1.0, pivotY = 1.34;
 
 // One atlas draw handles signs, side glass and windshields. For a point
 // within a blade's reach, invert its cosine stroke to find the last pass
@@ -23,7 +24,7 @@ function tramGlass(material, clock) {
     shader.vertexShader = 'attribute float glass; varying vec3 pane;\n' + shader.vertexShader
       .replace('#include <begin_vertex>', `
         #include <begin_vertex>
-        pane = vec3(abs(position.z - 21.5) - .32, position.y - 1.34, glass);
+        pane = vec3(abs(position.z - 21.5) - ${pivotZ.toFixed(2)}, position.y - ${pivotY.toFixed(2)}, glass);
       `);
     shader.fragmentShader = 'uniform float wipeTime; varying vec3 pane;\n' + shader.fragmentShader
       .replace('#include <map_fragment>', `
@@ -353,13 +354,13 @@ function pier(d) {
   for (const s of sides) {
     const x = s*10.3, z = -33.85;
     turn(d,x,3.085,z,[[0,0],[0.21,0.034],[0.54,0.164],[0.77,0.405],[0.84,0.59],[0.817,0.656],
-      [0.7,0.665],[0,0.679]],orange,'paint',32,4.45);
-    turn(d,x,3.64,z,[[0.844,0],[0.868,0.044],[0.863,0.124],[0.78,0.15]],black,'paint',32,4.45);
-    turn(d,x,3.766,z,[[0.79,0],[0.691,0.143],[0.623,0.429],[0.519,0.64],[0.3,0.729],[0,0.754]],orange,'paint',32,4.39);
+      [0.7,0.665],[0,0.679]],orange,'enamel',32,4.45);
+    turn(d,x,3.64,z,[[0.844,0],[0.868,0.044],[0.863,0.124],[0.78,0.15]],black,'enamel',32,4.45);
+    turn(d,x,3.766,z,[[0.79,0],[0.691,0.143],[0.623,0.429],[0.519,0.64],[0.3,0.729],[0,0.754]],orange,'enamel',32,4.39);
     for (let i=-2; i<=2; i++) {
       const u = x + i*0.723;
       const v = z+0.688*Math.sqrt(1-(i*0.26)**2);
-      panel(d,u,4.116,v,0.59,0.381,0.108,cream,'paint',1);
+      panel(d,u,4.116,v,0.59,0.381,0.108,cream,'enamel',1);
       panel(d,u,4.116,v+0.01,0.51,0.322,0.089,black,'glass',1);
     }
     for(const k of sides) {
@@ -497,7 +498,7 @@ function entranceCases(d, put) {
       for (const t of sides) {
         const post = mid+t*(w/2-0.209);
         d.box(s*20.227,1.971,post,0.148,2.847,0.283,black);
-        d.box(s*20.303,2.012,post,0.031,2.575,0.074,post < 0 ? mint : 0xff5486,'light');
+        d.box(s*20.303,2.012,post,0.031,2.575,0.074,post < 0 ? 0xdcebff : 0xffdcb8,'light');
       }
     }
     for (const t of sides) {
@@ -580,16 +581,17 @@ function concourse(d, put) {
         d.box(side,2.02,v+k*0.877,0.076,2.908,0.055,silver,'metal');
         d.box(side,2.02+k*1.487,v,0.076,0.066,1.809,silver,'metal');
       }
-      for(let j=-3;j<=3;j++) d.box(side,5.087,v+j*0.292,0.116,1.512,0.064,0xb67648,'wood');
+      for(let j=-3;j<=3;j++) d.box(side,5.087,v+j*0.292,0.116,1.512,0.064,0x2b3034,'metal');
     }
     // Split-flap board enclosures, overhead service spine and a line of
     // recessed downlights follow the trusses on either side of the hall.
+    // Suspended linear luminaires: anodised bodies on drop rods with an
+    // opal diffuser underneath.
     for(let j=-9;j<=9;j++) {
       const x=j*2;
-      for(let i=0;i<4;i++) d.box(x+0.115*i,5.36,s*4.73,0.063,0.226,1.14,
-        i%2?0xb07849:0x895437,'wood');
-      d.box(x+0.164,5.494,s*4.73,0.49,0.042,1.14,black);
-      if(!(j%2)) d.box(x+0.166,5.247,s*4.73,0.44,0.041,0.075,0xffd3a6,'light');
+      d.box(x+0.164,5.36,s*4.73,0.11,0.075,1.2,0x3a3f43,'metal');
+      d.box(x+0.164,5.32,s*4.73,0.092,0.01,1.16,new THREE.Color(0xfff1dc).multiplyScalar(1.6),'light');
+      for(const k of sides) d.rod([x+0.164,5.4,s*4.73+k*0.45],[x+0.164,5.5,s*4.73+k*0.45],0.005,black,'metal',4);
     }
     for (const z of [4.24,5.08]) d.box(0,5.54,s*z,39.88,0.117,0.085,steel,'metal');
     for(const z of [-2.683,2.683]) {
@@ -617,7 +619,7 @@ function concourse(d, put) {
     d.box(wall,4.8,0,0.54,0.18,19.58,steel,'metal');
     for (const t of sides) {
       const x = wall + 0.205*t;
-      d.box(x,4.549,0,0.072,0.066,19.5,s<0 ? 0xff3c77 : mint,'light');
+      d.box(x,4.549,0,0.072,0.066,19.5,s<0 ? 0xffdcb8 : 0xdcebff,'light');
       for (const [center, span] of [[-7.04,5.24], [-1.48,5.67], [7.19,4.92]]) {
         const z = center*s;
         d.box(x,0.44,z,0.081,0.84,span,ink);
@@ -663,15 +665,6 @@ function concourse(d, put) {
           i===0?mint:brass,i===0?'light':'metal');
       }
     }
-    // Directional service pipes and ribbing above the tram street.
-    for (const y of [4.65,4.94]) d.rod([0,y,25.399],[40.7*s,y,25.399],0.1,steel,'metal',9);
-    for (let j=0;j<7;j++) {
-      const x=s*(j*6+3);
-      d.box(x,3.235,25.502,0.297,6.32,0.283,silver,'metal');
-      d.box(x,1.31,25.368,0.348,2.56,0.184,black,'paint');
-      d.box(x,2.035,25.252,0.368,0.102,0.066,0xff5683,'light');
-      for (const y of [4.65,4.94]) d.rod([x-0.061,y,25.399],[x+0.061,y,25.399],0.14,brass,'metal',9);
-    }
   }
 }
 
@@ -680,7 +673,8 @@ function waitingAreas(d, put, benches) {
     const yaw = face(dir);
     const exterior = Math.abs(z) > 10;
     const back = z - dir*0.279;
-    put('spray', x,0.277,z+dir*0.424,3.067,0.472,yaw,{ mirror: x < 0 });
+    // Only the street benches carry graffiti and weathered seat pans.
+    if (exterior) put('spray', x,0.277,z+dir*0.424,3.067,0.472,yaw,{ mirror: x < 0 });
     put.flat('shadow',x,exterior?0.01:0.015,z+dir*0.225,4.331,1.334,yaw);
     for (const s of sides) {
       const a = x+s*1.559;
@@ -692,7 +686,7 @@ function waitingAreas(d, put, benches) {
     for (let i = -2; i <= 2; i++) {
       const u = x+i*0.63;
       // Retain some newly replaced planks among the older split veneers.
-      if ((i+Math.round(x))%3) {
+      if (exterior && (i+Math.round(x))%3) {
         const crop = [[0.45,0.04,0.49,0.68],[0.17,0.08,0.75,0.92],[0.08,0,0.92,1],
           [0.29,0.01,0.69,0.69],[0,0.52,0.69,0.48]][i+2];
         put('spray',u,0.83,back,0.594,0.452,yaw,{ mirror: i < 0, crop });
@@ -792,14 +786,15 @@ function ticketMachine(d, put, s, z) {
 // The same stepped strip works at both scales, one instance per pivot.
 function rotatingArms(level,wipers,hands,clock) {
   const d = new DetailLayer(level);
-  d.box(0,0.315,0,0.038,0.68,0.042,0xffffff);
-  d.box(0,(bladeStart+bladeEnd)/2,0,0.055,bladeEnd-bladeStart,0.063,0xabb5bf);
-  const g = combineDetail(d.batches.get('paint'),'paint');
-  const arms = new THREE.InstancedMesh(g,detailMaterial(level,'paint'),wipers.length+hands.length);
+  // Slim pantograph arm and rubber blade, black like the windscreen frame.
+  d.box(0,0.3,0,0.024,0.6,0.03,0xffffff,'metal');
+  d.box(0,(bladeStart+bladeEnd)/2,0.012,0.032,bladeEnd-bladeStart,0.026,0x9aa0a6,'metal');
+  const g = combineDetail(d.batches.get('metal'),'metal');
+  const arms = new THREE.InstancedMesh(g,detailMaterial(level,'metal'),wipers.length+hands.length);
   arms.name = 'tideway-wipers-and-clocks';
   arms.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const color = new THREE.Color();
-  for (let i=0;i<arms.count;i++) arms.setColorAt(i,color.setHex(i<wipers.length?0x516270:0xff341a));
+  for (let i=0;i<arms.count;i++) arms.setColorAt(i,color.setHex(i<wipers.length?0x2a2e33:0xff341a));
   const pivot = new THREE.Object3D();
   const update = time => {
     const wet = (level.conditions?.weather ?? 'rain') === 'rain';
@@ -811,8 +806,9 @@ function rotatingArms(level,wipers,hands,clock) {
       // park at the outer corners for the dwell and during dry weather.
       const phase = (time + (w.x<0 ? 0.86 : 0)) % 2.9;
       const sweep = wet && phase<1.72 ? 0.5-0.5*Math.cos(phase*Math.PI/0.86) : 0;
-      pivot.position.copy(w);
-      pivot.rotation.x = w.side*(parkAngle-stroke*sweep);
+      pivot.position.set(w.x,w.y,w.z);
+      // Sweep within the windscreen, then lean with its rake.
+      pivot.rotation.set(w.side*(parkAngle-stroke*sweep),0,w.tilt||0,'ZYX');
       pivot.updateMatrix();
       arms.setMatrixAt(i,pivot.matrix);
     }
@@ -821,7 +817,7 @@ function rotatingArms(level,wipers,hands,clock) {
     for (let i=0;i<hands.length;i++) {
       const hand = hands[i];
       pivot.position.copy(hand);
-      pivot.rotation.x = -hand.side*second*Math.PI/30;
+      pivot.rotation.set(-hand.side*second*Math.PI/30,0,0,'XYZ');
       pivot.updateMatrix();
       arms.setMatrixAt(wipers.length+i,pivot.matrix);
     }
@@ -838,7 +834,7 @@ function terminal(d, put, wipers) {
   for (const s of sides) {
     for (const k of sides) ticketMachine(d, put, s, k*3.47);
     // The lateral entrances have distinct overhead plant rooms.
-    for(const mid of [0,-15.45,15.45]) {
+    for(const mid of [0,-15.45]) {
       const x = s*32.624;
       extractor(d,mounts,x,4.487,mid,-s);
       for(const k of sides) {
@@ -880,6 +876,8 @@ function terminal(d, put, wipers) {
   fanBank(d.level,'tideway-extractors',mounts,7,0.393,63);
   rotatingArms(d.level,wipers,hands,put.clock);
 }
+
+export const WIPER = { z: pivotZ, y: pivotY };
 
 export function tidewayDetail(level, benches, wipers, streetcars) {
   const d = new DetailLayer(level);

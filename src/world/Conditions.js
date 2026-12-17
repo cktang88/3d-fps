@@ -53,7 +53,7 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
     scene.environmentRotation.y = level.sky.rotation.y = time.turn;
     const vm = g.renderer.viewScene;
     if (vm) vm.environmentRotation.y = time.turn;
-    level.sky.material.color.setHex(time.sky).multiplyScalar((nightPort ? 0.65 : 1.16) * (1 - sky.cloud * 0.46));
+    level.sky.material.color.setHex(time.sky).multiplyScalar((nightPort ? 0.52 : 1.16) * (1 - sky.cloud * 0.46));
     skyParams.value.set(local.x, local.y, local.z, sky.cloud);
     scene.fog.density = sky.fog + (cold ? 0.002 : 0);
     scene.fog.color.setHex(sky.tint).lerp(new Color(time.sky), 0.32).multiplyScalar(current.time === 'dusk' ? 0.55 : 1);

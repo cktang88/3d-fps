@@ -90,33 +90,33 @@ function ferry(d, put) {
       d.box(u, y+2.46-blind/2, z+0.09, 1.23, blind, 0.016, (i%3===1 ? dark : 0x957459));
       if (i%4 === 1) continue;
       cabin(d, u, y, z, i+n);
-      d.box(u+0.31, y+1.805, z+0.09, 0.245, 0.26, 0.021, dark);
+      d.box(u+0.31, y+1.805, z+0.09, 0.245, 0.26, 0.021, dark, 'enamel');
     }
     put('spray', x, y+0.67, z+0.015, w, 1.29, 0, {mirror:n%2===1});
   }
   for (const s of sides) {
     const x=8+s*4.5;
-    d.box(x, 10.7, -35.08, 0.24, 1.27, 0.6, ivory);
-    d.box(x, 11.55, -35.4, 0.2, 1.07, 0.21, ivory);
+    d.box(x, 10.7, -35.08, 0.24, 1.27, 0.6, ivory, 'enamel');
+    d.box(x, 11.55, -35.4, 0.2, 1.07, 0.21, ivory, 'enamel');
     // Ribbed intake above the davit, companion door and exposed conduit.
     const u=2+s*11.4;
-    d.box(u, 6.68, -35.13, 2.14, 1.31, 0.21, dark);
+    d.box(u, 6.68, -35.13, 2.14, 1.31, 0.21, dark, 'enamel');
     for (let j=0; j<9; j++) d.box(u, 6.17+0.129*j, -34.985, 2.04, 0.069, 0.12, zinc, 'metal', 0, 0, 0.38);
-    d.box(s*16.42, 3.86, -34.687, 1.16, 1.87, 0.14, steel);
-    d.box(s*16.42, 3.86, -34.59, 0.994, 1.74, 0.076, ivory);
-    d.box(s*16.42, 4.27, -34.54, 0.45, 0.53, 0.05, dark);
+    d.box(s*16.42, 3.86, -34.687, 1.16, 1.87, 0.14, steel, 'enamel');
+    d.box(s*16.42, 3.86, -34.59, 0.994, 1.74, 0.076, ivory, 'enamel');
+    d.box(s*16.42, 4.27, -34.54, 0.45, 0.53, 0.05, dark, 'enamel');
     d.box(s*16.42, 4.99, -34.56, 0.76, 0.105, 0.19, 0xffd381, 'light');
     // Containerised life raft secured in a cradle behind the ship's rail.
     const a = s*14.87;
-    d.rod([a-0.84, 3.52, -34.14], [a+0.84, 3.52, -34.14], 0.377, ivory, 'paint', 12);
+    d.rod([a-0.84, 3.52, -34.14], [a+0.84, 3.52, -34.14], 0.377, ivory, 'enamel', 12);
     for (const k of sides) {
       const b=a+0.55*k;
       d.rod([b-0.037, 3.52, -34.14], [b+0.037, 3.52, -34.14], 0.39, steel, 'metal', 12);
       d.box(b, 3.058, -34.2, 0.105, 0.46, 0.77, steel, 'metal');
     }
     const mast = 2+s*12.6;
-    d.rod([mast, 8.66, -36.8], [mast, 10.36, -36.8], 0.097, ivory, 'paint', 7);
-    d.add(new THREE.SphereGeometry(0.331, 10, 6).translate(mast, 10.47, -36.8), ivory);
+    d.rod([mast, 8.66, -36.8], [mast, 10.36, -36.8], 0.097, ivory, 'enamel', 7);
+    d.add(new THREE.SphereGeometry(0.331, 10, 6).translate(mast, 10.47, -36.8), ivory, 'enamel');
   }
   for (let i=-9; i<=9; i++) {
     const x=i*2.2, z=-39+6.37*Math.sqrt(1-(x/25.5)**2)+0.04;

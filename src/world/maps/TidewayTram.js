@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WIPER } from './TidewayDetail.js';
 
 // Two stopped single-section low-floor streetcars. Proportions follow the
 // Pragoimex VarioLF: 15.1 m long, 2.5 m wide, 3.06 m to the body roof,
@@ -14,13 +15,14 @@ export const TRAM = {
 // Carriage bays between the doors, as car-local [start, end] along the body.
 const BAYS = [[-4.65, -0.65], [0.65, 4.65]];
 const sides = [-1, 1], halfPi = Math.PI / 2;
+const RAKE = 0.12, RAKE_TAN = Math.tan(RAKE);
 
 const maroon = 0x8e1527, ivory = 0xe6e2d6, roofGrey = 0xb4b9bb, skirt = 0x2a2d31;
 const black = 0x0b0e11, rubber = 0x15181b, steel = 0x7d8a90, chrome = 0xb7c4c9;
-const pinstripe = 0xff4d86, seatBlue = 0x1b2c48, shell = 0x8d9499, panel = 0xd4d6d2;
-const ceilingWhite = 0xe2e3de, floorGrey = 0x34393e, yellow = 0xf0bd2c, teal = 0x2fb7b0;
+const pinstripe = 0xff4d86, seatBlue = 0x2c3f66, shell = 0x9aa0a4, panel = 0xd8dbd7;
+const ceilingWhite = 0xe2e3de, floorGrey = 0x34393e, yellow = 0xf0bd2c;
 
-export function streetcar(level, d, put, sign, { cx, open, number, lead }) {
+export function streetcar(level, d, put, lit, { cx, open, number, lead }) {
   const { z: Z, half, width, floor: F, sill: S, head: H, ceiling: C, roof: R } = TRAM;
   const W = width / 2, wall = 0.06, inner = W - wall;
   const X = u => cx + u;
@@ -78,8 +80,14 @@ export function streetcar(level, d, put, sign, { cx, open, number, lead }) {
     // driver and a pane of glass across the front.
     const [n0, n1] = k < 0 ? [-half + 0.1, -TRAM.cab] : [TRAM.cab, half - 0.1];
     solid(n0, n1, 0.07, S, Z - W, Z + W);
-    const wall0 = k * TRAM.cab;
-    solid(wall0 - 0.03, wall0 + 0.03, F, C, Z - inner, Z + inner);
+    // The bulkhead has a glazed light, so the lit saloon shows through the
+    // windscreen. The pane stops bullets like the windscreen does.
+    const wall0 = k * TRAM.cab, [b0, b1] = [wall0 - 0.03, wall0 + 0.03];
+    solid(b0, b1, F, 1.5, Z - inner, Z + inner);
+    solid(b0, b1, 2.2, C, Z - inner, Z + inner);
+    solid(b0, b1, 1.5, 2.2, Z - inner, Z - 0.8);
+    solid(b0, b1, 1.5, 2.2, Z + 0.1, Z + inner);
+    solid(b0, b1, 1.5, 2.2, Z - 0.8, Z + 0.1, 'glass', false);
     const front = k * (half - 0.12);
     solid(front - 0.02, front + 0.02, S, C, Z - W, Z + W, 'glass');
   }
@@ -122,7 +130,7 @@ export function streetcar(level, d, put, sign, { cx, open, number, lead }) {
     for (const [u0, u1] of [...cuts, [half - 0.18, half]]) {
       if (u0 - from > 0.01) {
         box((from + u0) / 2, (S + H) / 2, out(t) - t * 0.002, u0 - from, H - S, 0.01, black);
-        box((from + u0) / 2, (S + H) / 2, inside(t), u0 - from, H - S, 0.006, panel);
+        box((from + u0) / 2, (S + H) / 2, inside(t), u0 - from, H - S, 0.006, panel, 'laminate');
       }
       from = Math.max(from, u1);
     }
@@ -167,10 +175,9 @@ export function streetcar(level, d, put, sign, { cx, open, number, lead }) {
     for (const k of sides) put(number, X(k * 6.55), 0.86, out(t) + t * 0.012, 0.36, 0.16, t > 0 ? 0 : Math.PI);
     // A side destination display behind the glass by the middle door.
     box(-1.55, 2.33, Z + t * (W - 0.04), 1.0, 0.2, 0.02, black);
-    sign('03', X(-1.55), 2.33, Z + t * (W - 0.03), 0.76, 0.19, t > 0 ? 0 : Math.PI);
-    // Road grime from the wheels and the rain line under the windows.
-    for (const [a, b] of lower) put('spray', X((a + b) / 2), 0.55, out(t) + t * 0.014, b - a, 0.7, t > 0 ? 0 : Math.PI,
-      { mirror: (a > 0) === (t > 0), crop: [0, 0.35, 1, 0.65] });
+    lit('dest', X(-1.55), 2.33, Z + t * (W - 0.028), 0.9, 0.16, t > 0 ? 0 : Math.PI);
+    // Road dirt darkens the skirt line.
+    box(0, 0.27, out(t) + t * 0.004, 2 * half - 0.4, 0.14, 0.006, 0x4a2a26);
   }
   // Glazing for every saloon and cab window, with the hopper bar.
   for (const [u0, u1, t] of windows) {
@@ -227,18 +234,30 @@ export function streetcar(level, d, put, sign, { cx, open, number, lead }) {
     }
     // Windscreen: one pane in a black surround, wipers parked at the foot,
     // destination display and the high centre lamp above.
-    const pane = end - k * 0.1;
+    // The windscreen leans back 7 degrees from the sill, under a projecting
+    // brow that carries the destination display.
+    const pane = end - k * 0.1, base = S + 0.08, lean = y => k * RAKE_TAN * (y - base);
     // A-pillars, sill and the header that carries the destination display.
-    for (const t of sides) box(pane - k * 0.01, (S + 2.64) / 2, Z + t * 1.18, 0.09, 2.64 - S, 0.14, black);
+    for (const t of sides) d.box(X(pane - k * 0.01 - lean((S + 2.64) / 2)), (S + 2.64) / 2, Z + t * 1.18,
+      0.09, (2.64 - S) / Math.cos(RAKE), 0.14, black, 'enamel', 0, 0, 0, k * RAKE);
     box(pane - k * 0.01, S + 0.04, Z, 0.09, 0.08, width - 0.06, black);
-    box(pane - k * 0.01, 2.56, Z, 0.09, 0.16, width - 0.06, black);
-    glass(pane + k * 0.012, 1.85, Z, 2.22, 1.26, ang);
+    box(pane - k * 0.01 - lean(2.56), 2.56, Z, 0.09, 0.16, width - 0.06, black);
+    level.mesh('glass', new THREE.PlaneGeometry(2.22, 1.26 / Math.cos(RAKE)).rotateX(-RAKE).rotateY(ang)
+      .translate(X(pane + k * 0.012 - lean(1.85)), 1.85, Z), { cast: false });
     for (const t of sides) {
-      put('drizzle', X(pane + k * 0.016), 1.85, Z + t * 0.56, 1.08, 1.24, ang, { mirror: t > 0, wipe: true });
-      wipers.push({ x: X(pane + k * 0.05), y: 1.34, z: Z + 0.32 * t, side: t });
+      put('drizzle', X(pane + k * 0.016 - lean(1.85)), 1.85, Z + t * 0.56, 1.08, 1.24, ang, { mirror: t > 0, wipe: true, pitch: -RAKE });
+      wipers.push({ x: X(pane + k * (0.05 + 0.012 * (t > 0)) - lean(WIPER.y)), y: WIPER.y, z: Z + WIPER.z * t, side: t, tilt: k * RAKE });
+    }
+    // Rounded front corners: full-height radiused posts in the body colours.
+    // The corner posts carry the livery bands: maroon, black glazing, ivory.
+    for (const t of sides) {
+      const cz = Z + t * (W - 0.1), cx = end - k * 0.11;
+      d.rod([X(cx), 0.2, cz], [X(cx), S, cz], 0.1, maroon, 'enamel', 16);
+      d.rod([X(cx), S, cz], [X(cx), H, cz], 0.1, black, 'enamel', 16);
+      d.rod([X(cx), H, cz], [X(cx), R - 0.04, cz], 0.1, ivory, 'enamel', 16);
     }
     box(end - k * 0.13, 2.79, Z, 0.08, 0.32, width - 0.12, black);
-    sign('03', X(end - k * 0.085), 2.79, Z, 1.7, 0.42, ang);
+    lit('dest', X(end - k * 0.088), 2.79, Z, 1.86, 0.3, ang);
     box(end - k * 0.13, R - 0.06, Z, 0.06, 0.07, 0.14,
       outer ? new THREE.Color(0xfff3dc).multiplyScalar(3) : 0x2b2b2b, outer ? 'light' : 'enamel');
     put(number, X(end + k * 0.01), 0.6, Z + 0.62, 0.32, 0.14, ang);
@@ -246,14 +265,23 @@ export function streetcar(level, d, put, sign, { cx, open, number, lead }) {
     const back = k * TRAM.cab;
     box(end - k * 0.45, 1.05, Z, 0.5, 0.28, width - 0.3, 0x1e2329, 'enamel');
     box(end - k * 0.42, 1.24, Z, 0.42, 0.06, width - 0.4, 0x2c333a, 'enamel');
-    for (const t of [-0.45, 0, 0.45]) box(end - k * 0.47, 1.33, Z + t, 0.03, 0.16, 0.26,
-      new THREE.Color(t ? 0x3f8fb0 : 0x7fd0a0).multiplyScalar(0.9), 'light');
+    // Driver displays: dim, mostly dark UI in black bezels.
+    for (const t of [-0.45, 0, 0.45]) {
+      box(end - k * 0.465, 1.33, Z + t, 0.035, 0.18, 0.28, 0x111417, 'enamel', 0.01);
+      box(end - k * 0.485, 1.33, Z + t, 0.01, 0.13, 0.23,
+        new THREE.Color(t ? 0x2f5a74 : 0x3f6e58).multiplyScalar(0.55), 'light');
+    }
     box(back + k * 0.55, F + 0.5, Z, 0.5, 0.12, 0.5, 0x15191d, 'enamel', 0.03);
     box(back + k * 0.33, F + 0.95, Z, 0.08, 0.8, 0.48, 0x15191d, 'enamel', 0.03);
     box(end - k * 0.22, C - 0.12, Z, 0.25, 0.04, width - 0.4, 0x202529, 'enamel');
     // Bulkhead: pale panel on the saloon side, a door and a glazed light.
-    box(back - k * 0.035, (F + C) / 2, Z, 0.01, C - F, 2 * inner, panel);
-    box(back - k * 0.042, (F + 2.1) / 2, Z + 0.55, 0.012, 2.1 - F, 0.7, 0x9aa2a8);
+    for (const [y0, y1, z0, z1] of [[F, 1.5, -inner, inner], [2.2, C, -inner, inner], [1.5, 2.2, -inner, -0.8], [1.5, 2.2, 0.1, inner]]) {
+      box(back - k * 0.035, (y0 + y1) / 2, Z + (z0 + z1) / 2, 0.01, y1 - y0, z1 - z0, panel, 'laminate');
+      box(back + k * 0.035, (y0 + y1) / 2, Z + (z0 + z1) / 2, 0.01, y1 - y0, z1 - z0, 0x3b4248, 'enamel');
+    }
+    for (const y of [1.5, 2.2]) box(back, y, Z - 0.35, 0.08, 0.04, 0.94, black);
+    for (const z of [-0.8, 0.1]) box(back, 1.85, Z + z, 0.08, 0.74, 0.04, black);
+    box(back - k * 0.042, (F + 2.1) / 2, Z + 0.55, 0.012, 2.1 - F, 0.7, 0x9aa2a8, 'laminate');
     glass(back - k * 0.05, 1.85, Z - 0.35, 0.9, 0.7, -ang);
     box(back - k * 0.045, 1.22, Z + 0.3, 0.02, 0.04, 0.08, chrome, 'metal');
     // Underbody shadow at the nose.
@@ -265,8 +293,8 @@ export function streetcar(level, d, put, sign, { cx, open, number, lead }) {
   box(0, F + 0.003, Z, 2 * TRAM.cab, 0.006, 2 * inner, floorGrey, 'stone');
   for (const c of TRAM.doors) for (const t of sides) box(c, F + 0.008, Z + t * (inner - 0.05), 1.3, 0.006, 0.09, yellow);
   for (const t of sides) {
-    box(0, (F + S) / 2, inside(t), 2 * TRAM.cab, S - F, 0.006, panel);
-    box(0, (H + C) / 2, inside(t), 2 * TRAM.cab, C - H, 0.006, panel);
+    box(0, (F + S) / 2, inside(t), 2 * TRAM.cab, S - F, 0.006, panel, 'laminate');
+    box(0, (H + C) / 2, inside(t), 2 * TRAM.cab, C - H, 0.006, panel, 'laminate');
     // Ceiling coves: continuous light lines and advert frames over the glass.
     box(0, C - 0.03, Z + t * (inner - 0.3), 2 * TRAM.cab - 0.3, 0.025, 0.11,
       new THREE.Color(0xfff4e2).multiplyScalar(2.2), 'light');
@@ -277,7 +305,7 @@ export function streetcar(level, d, put, sign, { cx, open, number, lead }) {
         { crop: [0, 0.4, 1, 0.2] });
     }
   }
-  box(0, C - 0.004, Z, 2 * TRAM.cab, 0.008, 2 * inner, ceilingWhite);
+  box(0, C - 0.004, Z, 2 * TRAM.cab, 0.008, 2 * inner, ceilingWhite, 'laminate');
   // Grab rails over the aisle and stanchions at every seat bay and door.
   for (const t of sides) {
     const zz = Z + t * 0.5;
@@ -293,14 +321,18 @@ export function streetcar(level, d, put, sign, { cx, open, number, lead }) {
     pole(start + 0.04, edge);
     pole(start + 1.62, edge);
     for (const [s0, s1, facing] of [[start + 0.08, start + 0.53, 1], [start + 1.13, start + 1.58, -1]]) {
+      // Moulded shell on a wall cantilever and a slim leg, with a
+      // moquette cushion and a backrest raked 8 degrees.
       const u = (s0 + s1) / 2, l = s1 - s0, zc = (z0 + z1) / 2, w = z1 - z0;
-      box(u, F + 0.22, zc, 0.34, 0.44, w - 0.06, shell);
-      box(u, F + 0.45, zc, l - 0.02, 0.07, w - 0.04, seatBlue, 'enamel', 0.03);
-      const back = facing > 0 ? s0 - 0.02 : s1 + 0.02;
-      box(back, F + 0.76, zc, 0.07, 0.6, w - 0.04, seatBlue, 'enamel', 0.03);
-      box(back - facing * 0.03, F + 0.76, zc, 0.03, 0.62, w - 0.02, shell);
-      box(back, F + 1.0, zc, 0.09, 0.05, w - 0.06, teal, 'enamel', 0.02);
-      d.rod([X(back), F + 1.06, zc - w / 2 + 0.12], [X(back), F + 1.06, zc + w / 2 - 0.12], 0.014, chrome, 'metal', 8);
+      const wallSide = t > 0 ? z1 : z0;
+      box(u, F + 0.2, zc, 0.05, 0.4, 0.05, 0x3a3f44, 'metal');
+      box(u, F + 0.36, (zc + wallSide) / 2, 0.08, 0.06, w / 2, 0x3a3f44, 'metal');
+      box(u, F + 0.39, zc, l, 0.035, w - 0.02, shell, 'laminate', 0.015);
+      box(u, F + 0.44, zc, l - 0.03, 0.07, w - 0.05, seatBlue, 'laminate', 0.03);
+      const back = facing > 0 ? s0 + 0.01 : s1 - 0.01;
+      d.box(X(back - facing * 0.04), F + 0.76, zc, 0.06, 0.6, w - 0.05, seatBlue, 'laminate', 0.03, 0, 0, facing * 0.14);
+      d.box(X(back - facing * 0.075), F + 0.76, zc, 0.025, 0.64, w - 0.02, shell, 'laminate', 0.01, 0, 0, facing * 0.14);
+      d.rod([X(back - facing * 0.09), F + 1.09, zc - w / 2 + 0.1], [X(back - facing * 0.09), F + 1.09, zc + w / 2 - 0.1], 0.014, chrome, 'metal', 8);
     }
   }
   for (const c of TRAM.doors) for (const t of sides) {

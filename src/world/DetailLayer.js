@@ -14,6 +14,8 @@ const surfaces = {
   stone: ['concreteDirty', 0, 0.93, 0.87, 0.25, 0.49],
   wood: ['wood', 0, 0.93, 1.14, 0.215, 0.35],
   glass: [null, 0.55, 0.13, 0],
+  // Clean interior laminate and moulded plastic.
+  laminate: [null, 0, 0.48, 0],
   leaf: [null, 0, 0.88, 0],
 };
 const up = new THREE.Vector3(0, 1, 0);
@@ -23,6 +25,17 @@ export function detailMaterial(level, kind) {
   if (kind === 'light') return new THREE.MeshBasicMaterial({ vertexColors: true });
   const [scan, metalness, roughness, relief, mean, rmin] = surfaces[kind];
   const source = scan && level.mats.get(scan);
+  if (kind === 'enamel') {
+    // Vehicle paint: flat colour under a clear lacquer. The scan only adds
+    // faint orange peel and roughness variation, never blotches of colour.
+    const material = new THREE.MeshPhysicalMaterial({
+      vertexColors: true, metalness: 0.08, roughness: 0.5,
+      normalMap: source?.normalMap ?? null, roughnessMap: source?.roughnessMap ?? null,
+      normalScale: new THREE.Vector2(0.1, 0.1), clearcoat: 0.75, clearcoatRoughness: 0.12,
+    });
+    level.mats.applyUnify(material, { grime: 0.12, wet: 0.7, rmin, sat: 0.97, contact: 0.6, streaks: 0.22 });
+    return material;
+  }
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true, metalness, roughness,
     side: kind === 'leaf' ? THREE.DoubleSide : THREE.FrontSide,
@@ -30,6 +43,8 @@ export function detailMaterial(level, kind) {
     normalMap: source?.normalMap ?? null, roughnessMap: source?.roughnessMap ?? null,
     normalScale: new THREE.Vector2(relief, relief),
   });
+  // Interior laminate stays clean: no world-space grime or rain streaks.
+  if (kind === 'laminate') level.mats.applyUnify(material, { grime: 0.04, wet: 0.2, rmin: 0.3, sat: 0.95, contact: 0.35, streaks: 0 });
   if (scan) level.mats.applyUnify(material, {
     wear: kind === 'metal' || kind === 'paint',
     grime: 0.39, wet: 0.7, rmin, sat: 0.94, contact: 0.8, streaks: 0.59, scanMean: mean,

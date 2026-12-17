@@ -4,7 +4,7 @@ export const platformPosts = [-18, -11, -5.55, 0.6, 5.55, 11, 18];
 
 // Preserve the source scans, contact dirt and shared precipitation uniforms.
 // Only Tideway's copies use the station lights and occupied office floors.
-function finish(level, key, suffix, code, functions = '', uniforms = {}) {
+function finish(level, key, suffix, code, functions = '', uniforms = {}, end = '') {
   const base = level.mats.get(key);
   const m = base.clone();
   level.mats.surfaceOf.set(m, level.mats.surface(base));
@@ -13,7 +13,8 @@ function finish(level, key, suffix, code, functions = '', uniforms = {}) {
     base.onBeforeCompile(shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = functions + shader.fragmentShader.replace(
-      '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + code);
+      '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + code)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + end);
   };
   return m;
 }
@@ -27,14 +28,64 @@ export function officeWindows(level, key) {
     vec2 bay = vec2(facade.x + facade.z, facade.y) / vec2(1.08, 2.64);
     vec2 pane = fract(bay);
     vec2 aa = clamp(fwidth(bay), 0.003, 0.3);
+    float towerFace = 0.;
     if (abs(vUWN.y) < .5 && facade.y > 3. && (abs(facade.x) > 42. || abs(facade.z) > 28.)) {
-      float occupied = uHash(floor(bay) + floor(facade.xz * .01) * 17.);
-      vec2 opening = 1. - smoothstep(vec2(.351,.212) - aa, vec2(.351,.212) + aa, abs(pane - .5));
+      towerFace = 1.;
+      // Occupancy clusters by floor and by tenancy (runs of five bays),
+      // then varies per window: most of a lit floor glows, the rest is dark.
+      vec2 tower = floor(facade.xz * .01) * 17.;
+      float tenancy = uHash(vec2(floor(bay.x / 5.), floor(bay.y)) + tower);
+      float occupied = uHash(floor(bay) + tower);
+      float on = step(.72, tenancy) * step(.3, occupied) + step(.965, occupied);
+      vec2 opening = 1. - smoothstep(vec2(.36,.3) - aa, vec2(.36,.3) + aa, abs(pane - .5));
       float divider = smoothstep(.011, .017 + aa.x, abs(pane.x - .52));
-      float lamp = opening.x * opening.y * (.33 + .67 * divider) * smoothstep(.62, .99, occupied);
-      diffuseColor.rgb *= .53 + .24 * occupied;
-      totalEmissiveRadiance += lamp * (.06 + .62 * pane.y * pane.y) *
-        mix(vec3(.50,.74,1.), vec3(1.,.65,.32), fract(occupied * 84.));
+      float lamp = opening.x * opening.y * (.33 + .67 * divider) * min(on, 1.);
+      // Night facades read as dark masses; only the windows carry light.
+      diffuseColor.rgb *= .12 + .05 * occupied;
+      vec3 tint = fract(tenancy * 37.) < .7 ? vec3(1.,.7,.4) : vec3(.72,.84,1.);
+      totalEmissiveRadiance += lamp * (.3 + .7 * fract(occupied * 53.)) * (.18 + .5 * pane.y) * tint;
+    }
+  `, '', {}, /* glsl */`
+    // Weathered night facades: keep the dusk sky out of their reflections.
+    reflectedLight.indirectSpecular *= 1. - .8 * towerFace;
+    reflectedLight.directSpecular *= 1. - .7 * towerFace;
+  `);
+}
+
+// The great hall floor: 1.2 x 0.6 m honed granite slabs in running bond
+// with 3 mm joints and a slight shade change from slab to slab. The linear
+// lights above reflect in the polish as soft streaks.
+export function hallFloor(level, key) {
+  return finish(level, key, 'hall', /* glsl */`
+    vec2 slab = vec2(vUWP.x / 1.2, vUWP.z / .6);
+    slab.x += .5 * mod(floor(slab.y), 2.);
+    vec2 cell = floor(slab), f = fract(slab);
+    vec2 jw = vec2(.0025, .005), fw = fwidth(slab);
+    vec2 g = smoothstep(jw * .5, jw + fw * 1.5, min(f, 1. - f));
+    float joint = g.x * g.y;
+    float jit = uHash(cell + 3.1);
+    diffuseColor.rgb *= (.965 + .07 * jit) * mix(.7, 1., joint);
+    roughnessFactor = mix(.6, .26 + .1 * jit, joint);
+    if (uUnifyMode < .5 && abs(vUWP.x) < 20. && abs(vUWP.z) < 10. && vUWN.y > .8) {
+      vec2 p = vUWP.xz;
+      float lift = max(cameraPosition.y - vUWP.y, .2);
+      vec2 ray = (p - cameraPosition.xz) / lift;
+      float blur = .22 + .1 * length(ray);
+      vec3 glow = vec3(0.);
+      // Linear fittings under the clerestory rails at x = +-11.7 +- 0.205.
+      vec2 hit = p + ray * 4.55;
+      float rail = band(abs(abs(hit.x) - 11.7), .205, blur) * band(hit.y, 0., 9.75);
+      glow += rail * (hit.x < 0. ? vec3(1.,.86,.72) : vec3(.86,.92,1.));
+      // Light bands along both long edges of the hall.
+      vec2 edge = p + ray * 4.85;
+      glow += .55 * band(abs(edge.y), 10., .54 + blur) * band(edge.x, 0., 20.4) * vec3(.95,.93,.9);
+      float facing = inversesqrt(1. + dot(ray, ray));
+      float fres = .05 + .95 * pow(1. - facing, 5.);
+      totalEmissiveRadiance += glow * joint * (.035 + .7 * fres);
+    }
+  `, /* glsl */`
+    float band(float y, float centre, float width) {
+      return 1. - smoothstep(width * .3, width, abs(y - centre));
     }
   `);
 }
@@ -104,10 +155,15 @@ export function platform(level, key, sign) {
     // Compute the mip footprint before fragments diverge at the deck edge.
     vec2 rippleUv = deck.yx * vec2(2.3, 1.25);
     vec2 rippleDx = dFdx(rippleUv), rippleDy = dFdy(rippleUv);
-    bool gate = abs(deck.x) > 30. && abs(deck.x) < 40.;
-    if ((gate || (abs(deck.x) < 29. && abs(deck.y) >= 10.)) && vUWN.y > .8 && uUnifyMode < 1.5) {
-      float paving = (gate || deck.y > 13.) ? min(mask.x, mask.y) : 1.;
-      diffuseColor.rgb *= (.53 + .47 * paving) * (.84 + .31 * pits.b);
+    // The raised footway in front of the shops shares the reflections.
+    bool foot = deck.y > 22.9 && abs(deck.x) < 33.3;
+    bool gate = !foot && abs(deck.x) < 40. && (abs(deck.x) > 30. || (abs(deck.x) > 20. && abs(deck.y) < 10.));
+    if ((gate || foot || (abs(deck.x) <= 30. && abs(deck.y) >= 10.)) && vUWN.y > .8 && uUnifyMode < 1.5) {
+      // The platform is paved. The tramway beyond its edge is asphalt with
+      // a darker, smoother wearing course.
+      float road = foot ? 0. : step(19.95, deck.y) * step(abs(deck.x), 33.3);
+      float paving = road < .5 && (gate || (deck.y > 13. && deck.y < 19.95)) ? min(mask.x, mask.y) : 1.;
+      diffuseColor.rgb *= (.53 + .47 * paving) * mix(.84 + .31 * pits.b, .5 + .08 * pits.b, road);
       if (uWet > .15 && uUnifyMode < .5) {
         vec2 eye = cameraPosition.xz - deck;
         vec2 ray = -eye / max(cameraPosition.y, .15);
@@ -120,7 +176,7 @@ export function platform(level, key, sign) {
         if (gate) {
           float h = (33.31 - abs(p.x)) / min(-.001, ray.x * sign(p.x));
           float u = abs(p.y + ray.y * h);
-          vec3 route = p.x > 0. ? vec3(.07,.82,.87) : vec3(.77,.12,.29);
+          vec3 route = p.x > 0. ? vec3(.62,.7,.78) : vec3(.8,.68,.56);
           if (abs(p.x) > 33.3) {
             glow += stripe(h,.76,.16) * stripe(u,0.,3.2) * route;
             glow += stripe(h,2.,.66) * stripe(u,6.23,.64) * vec3(.39,.51,.44);
@@ -168,7 +224,7 @@ export function platform(level, key, sign) {
           }
           float canopy = (10.54 - p.y) / min(-.001, ray.y);
           if (ray.y < 0. && abs(p.x + ray.x * canopy) < 20.) {
-            glow += stripe(canopy, 4.85, .32) * vec3(1.,.04,.19);
+            glow += stripe(canopy, 4.85, .32) * vec3(.9,.74,.56);
             float door = abs(p.x + ray.x * canopy);
             float entrance = stripe(p.x + ray.x * canopy,-${gateOffset.toFixed(2)},1.4);
             float windowBay = stripe(door,7.9,1.45);
@@ -190,20 +246,27 @@ export function platform(level, key, sign) {
           float port = abs(fract(hullX / 2.2 + .5) - .5);
           float cabin = abs(fract(hullX / 1.45) - .5);
           float clearDeck = 1. - stripe(deck.x,0.,11.) * stripe(deck.y,-20.,3.1);
-          glow += clearDeck * stripe(hullX,0.,23.) * vec3(1.85,.88,.23) * stripe(port,0.,.24) * stripe(height,2.09,.51);
+          // Under the promenade (|x| < 10) the soffit and the quay wall
+          // hide the ship, so the covered quay carries no ship reflections.
+          if (abs(p.x) < 10. && p.y > -25.8 && p.y < -12.) clearDeck = 0.;
+          glow += clearDeck * stripe(hullX,0.,23.) * vec3(.62,.38,.16) * stripe(port,0.,.24) * stripe(height,2.09,.95);
           glow += clearDeck * stripe(hullX,0.,18.) * stripe(cabin,0.,.45)
-            * vec3(1.12,.56,.19) * (stripe(height,5.,.79) + stripe(height,7.83,.69));
+            * vec3(.62,.4,.2) * (stripe(height,5.,1.) + stripe(height,7.83,.9));
           ${reflectAds(sign, quayAds)}
           float tread = (18. - abs(p.x)) / min(-.001, ray.x * sign(p.x));
           float offset = abs(p.y + 20. + ray.y * tread);
-          glow += vec3(.04,.92,1.) * stripe(tread,.16,.12) * stripe(offset,1.52,.56);
+          glow += vec3(.7,.8,.9) * stripe(tread,.16,.12) * stripe(offset,1.52,.56);
         }
-        float sheen = .06 + .98 * smoothstep(.38,.68,pits.b * .39 + fine.g * .41 + pits.a * .2);
+        float sheen = .06 + .98 * smoothstep(.3,.78,pits.b * .39 + fine.g * .41 + pits.a * .2);
         sheen *= .42 + .94 * fine.r;
         if (!gate && deck.y > 10.) {
           float film = 1. - smoothstep(18.,20.,deck.y);
           sheen = mix(sheen,.4 + .28 * pits.b, .62 * film);
           paving = mix(paving, .5 + .5 * paving, film);
+          // Asphalt holds broad shallow pools between the rails rather
+          // than a fine speckle.
+          float pool = smoothstep(.36, .62, texture2D(uNoise, deck * vec2(.06, .11)).b);
+          sheen = mix(sheen, .18 + .9 * pool * (.75 + .25 * fine.r), foot ? .55 : .85 * road);
         }
         // Cool skylight in the shallow film, warm kick from practicals.
         glow += vec3(.073,.088,.119) * (gate ? .44 : .76);
