@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tidewayDetail } from './TidewayDetail.js';
 import { streetcar } from './TidewayTram.js';
 import { hallFrontage, litterBins, stopBays, stopFurniture, streetLayers, tramStop, tramStreet } from './TidewayStreet.js';
-import { booth, doorLeafClips, hallClips, hallDetail, infoDesk, quayGlass } from './TidewayHall.js';
+import { BOARD, booth, doorLeafClips, hallClips, hallDetail, infoDesk, islandAt, quayGlass } from './TidewayHall.js';
 import { forecourtCars } from './TidewayCars.js';
 import { harbourDetail, parapetMaterial, skyline, windbreakGlass } from './TidewayHarbour.js';
 import { STOP, edgeStone, gateOffset, hallFloor, officeWindows, platform, platformPosts, quayAds, stopFloor, ticketIslands, tramAds } from './TidewayFinish.js';
@@ -743,7 +743,7 @@ export function build(level) {
       for (let i = 1; i < 5; i++) beam(trussPaint, V(x, 6 - i * 0.19, s * (i * 2)), V(x, 6.9 - i * 0.42, s * (i * 2 + 1)), 0.065, 0.065);
     }
     // Two separated check-in islands interrupt the end-to-end view.
-    const u = s * 6.3, v = -s * 2.25;
+    const [u, v] = islandAt(s);
     // The pylon as pylons() builds it, without the kick band: the lining's
     // skirting (TidewayHall) runs to the floor instead.
     slab(u, v, 1.4, 2.56, 6.2, hallNavy);
@@ -834,21 +834,25 @@ export function build(level) {
       hallBench(-0.15, -7.75, -1);
       // Information on both faces of the hung canopy, and its light.
       for (const t of sides) lightbox('I', ix, canopy.y + canopy.h / 2, iz + t * canopy.depth / 2, 1.12, 0.28, face(t), false, 0.02);
-      light(ix, 3.05, iz + 0.35, 0xfff1de, 11, 5.5);
+      light(ix, canopy.y - 0.25, iz - 0.5, 0xfff1de, 11, 5.5);
       // A two-way sign hung just short of the canopy, one face each way.
       for (const t of sides) lightbox(t > 0 ? 'dirF' : 'dirT', ix, sy, sz + t * 0.048, 2.64, 0.33, face(t), false, 0);
     }
     // High under the truss, so the end walls get no hot spot.
     light(s * 14.5, 5.3, 0, 0xe2f0ff, 30, 13);
   }
-  box(dark, 0, 4.93, 0, 0.54, 2.71, 5.46, high);
+  // The board hangs clear below the x = 0 truss's bottom chord, on a
+  // header frame and four drop rods (TidewayHall boardSoffit, BOARD).
+  const { y: boardY, h: boardH } = BOARD;
+  box(dark, 0, boardY, 0, 0.54, boardH, 5.46, high);
   for (const s of sides) {
-    sign('board', 0.285 * s, 4.93, 0, 5.2, 2.51, halfPi * s);
-    pole(0, 2 * s, 6, 1.3, 0.085);
-    edge(dark, 0, 4.93, 2.73 * s, 0.6, 2.75, 0.06);
-    edge(dark, 0, 4.93 + 1.38 * s, 0, 0.6, 0.06, 5.52);
+    sign('board', 0.285 * s, boardY, 0, 5.2, 2.51, halfPi * s);
+    edge(dark, 0, boardY, 2.73 * s, 0.6, 2.75, 0.06);
+    edge(dark, 0, boardY + 1.38 * s, 0, 0.6, 0.06, 5.52);
   }
-  light(0, 3.38, 0, 0xfff1e0, 44, 11);
+  // The board now fills the old light's place: half its output either side,
+  // at the same height, so the floor round the board keeps its light.
+  for (const s of sides) light(0.75 * s, 3.38, 0, 0xfff1e0, 22, 11);
 
   // The old west ticket room cuts the corner behind the pier partition.
   // Its back wall separates boarding passengers from the clock room.

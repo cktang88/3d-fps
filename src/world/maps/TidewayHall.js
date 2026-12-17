@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { HALL_LAMP, HALL_TACTILE, gateOffset, platformPosts, trunkingPieces } from './TidewayFinish.js';
+import { HALL_LAMP, HALL_RING, HALL_TACTILE, gateOffset, platformPosts, trunkingPieces } from './TidewayFinish.js';
 import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { drawAreaMap, drawKeypad, drawLineMap, drawPoster, drawReader, drawTicketScreen, marksFor } from './TidewayArtwork.js';
 import { rainGlass } from '../../render/RainGlass.js';
+import { wireUniforms } from '../../render/WireAA.js';
 import { worldUV } from '../Geo.js';
 
 // Sculpted visual detail for the great hall, its ticket office, café,
@@ -228,11 +229,30 @@ function rooflightGlazing(d, level) {
 // The departure board's underside: a dark powder-coated soffit over the
 // lining, with a linear downlight along it that reads as the source of
 // the lamp hung under the board.
+// The departures board (tideway.js): centre height and housing height. It
+// hangs clear below the x = 0 truss's bottom chord on a header frame of two
+// slotted channels and cross members, and four drop rods with turnbuckles
+// to beam clamps on the chord.
+export const BOARD = { y: 4.0, h: 2.71 };
 function boardSoffit(d) {
-  const y = 4.93 - 2.71 / 2 - 0.004;
+  const y = BOARD.y - BOARD.h / 2 - 0.004, top = BOARD.y + BOARD.h / 2;
   d.box(0, y, 0, 0.52, 0.008, 5.42, 0x1b1d1f, 'powder');
   d.box(0, y - 0.012, 0, 0.1, 0.016, 5.1, 0x2a2d30, 'powder');
   d.box(0, y - 0.021, 0, 0.07, 0.003, 5.04, glow(0xfff1e0, 2.4), 'light');
+  const steel = 0x6d7276, chord = z => 6.03 - 0.099 * Math.abs(z) - 0.09;
+  // Header frame: 41 mm channels along the top, galvanised.
+  for (const s of sides) d.box(0.17 * s, top + 0.021, 0, 0.041, 0.041, 5.3, steel, 'metal');
+  // Rods clear of the gusset plates at the chord's nodes (z = 0, +-2).
+  for (const z of [-2.6, -1.6, -0.6, 0.6, 1.6, 2.6]) d.box(0, top + 0.062, z, 0.42, 0.041, 0.041, steel, 'metal');
+  for (const z of [-1.6, -0.6, 0.6, 1.6]) {
+    const c = chord(z);
+    d.rod([0, top + 0.08, z], [0, c - 0.03, z], 0.008, steel, 'wire', 6);
+    // Turnbuckle and the nut and washer under the cross member.
+    d.rod([0, top + 0.16, z], [0, top + 0.26, z], 0.011, steel, 'metal', 6);
+    d.add(new THREE.CylinderGeometry(0.014, 0.014, 0.012, 6).translate(0, top + 0.089, z), steel, 'metal');
+    // Beam clamp hooked over the chord's lower flange.
+    d.box(0, c - 0.012, z, 0.15, 0.024, 0.05, steel, 'metal');
+  }
 }
 
 // Each truss carries bolted gusset plates at every panel point: paired
@@ -347,7 +367,11 @@ function head(x, y, z) {
 const uplight = 16;
 function trunking(d) {
   const y = 5.5;
-  for (const { x: cx, z, step, lit, first, last } of trunkingPieces()) {
+  for (const { x: cx, z, step, lit, first, last, ring } of trunkingPieces()) {
+    if (ring) {
+      ringPendant(d, cx, z);
+      continue;
+    }
     d.box(cx, y + 0.03, z, step, 0.06, 0.075, alu, 'glass');
     d.box(cx, y + 0.064, z, step, 0.008, 0.052, anodised, 'laminate');
     // After the last sailing every other fitting is off: its opal
@@ -365,6 +389,24 @@ function trunking(d) {
       glow(0xeef2fa, uplight), 'light');
     for (const k of [first && cx - step / 2, last && cx + step / 2]) if (k !== false) d.box(k, y + 0.028, z, 0.012, 0.068, 0.081, anodised, 'laminate');
   }
+}
+
+// The west half's ring pendants (HALL_RING): a bronze anodised ring
+// with an opal diffuser under it, at the same luminance as the trunking,
+// and a wider opal band on top that washes the deck as the trunking's
+// uplights do further east. Three wires to the deck and a power cord.
+function ringPendant(d, x, z) {
+  const { r, y } = HALL_RING, seg = 40, bronze = 0x3b3530;
+  d.add(new THREE.TorusGeometry(r, 0.032, 6, seg).rotateX(halfPi).translate(x, y, z), bronze, 'powder');
+  d.add(new THREE.RingGeometry(r - 0.024, r + 0.024, seg, 1).rotateX(halfPi).translate(x, y - 0.033, z), glow(0xe8f1ff, HALL_LAMP), 'light');
+  d.add(new THREE.RingGeometry(r - 0.05, r + 0.05, seg, 1).rotateX(-halfPi).translate(x, y + 0.033, z), glow(0xeef2fa, 13), 'light');
+  for (let k = 0; k < 3; k++) {
+    const a = k * 2 * Math.PI / 3 + 0.4, wx = x + r * Math.cos(a), wz = z + r * Math.sin(a);
+    d.rod([wx, y + 0.03, wz], [wx, roofUnder(wz) - 0.015, wz], 0.0018, alu, 'metal', 3);
+  }
+  const cx = x + r * Math.cos(0.4 + Math.PI / 3), cz = z + r * Math.sin(0.4 + Math.PI / 3);
+  d.rod([cx, y + 0.03, cz], [cx, roofUnder(cz) - 0.015, cz], 0.004, 0x1a1a1b, 'rubber', 4);
+  d.add(new THREE.CylinderGeometry(0.035, 0.035, 0.015, 10).translate(cx, roofUnder(cz) - 0.008, cz), bronze, 'powder');
 }
 
 // Warm 3000 K uplighters on six of the truss columns light the deck
@@ -427,6 +469,62 @@ function chunks(spans, size = 6) {
 // Lining from the floor up: brushed stainless skirting, grey high-pressure
 // laminate panels with 6 mm shadow gaps to 2.4 m, a stainless cap, pale
 // paint above and, on the outside walls, a dark clerestory band with rain.
+// Panel joints as anti-aliased lines. A 10-12 mm reveal is under a pixel
+// from a few metres away, so the gap between two panels caught a sample
+// only now and then and broke into dashes. Each joint also gets a dark
+// ribbon on the face: drawn at its true width up close, where it simply
+// fills the reveal, and widened to a pixel in the vertex shader further
+// off, with its coverage faded by the same ratio (the thin-wire AA of
+// WireAA.js, measured along the wall so foreshortening counts), so a
+// distant joint reads as one faint continuous line.
+// [centre a, centre b, unit vector across the joint in the wall's plane,
+// half width]; seamMesh builds them once the walls are done.
+const seamList = [];
+const seam = (a, b, across, half) => seamList.push([a, b, across, half]);
+function seamMesh(level) {
+  const material = new THREE.MeshBasicMaterial({ color: gap, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  material.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, wireUniforms);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWireH; attribute vec3 seamAcross; attribute float seamHalf; varying float vSeamCover;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          // Pixels per metre across the joint here, foreshortening included.
+          vec4 c0 = projectionMatrix * modelViewMatrix * vec4(transformed, 1.);
+          vec4 c1 = projectionMatrix * modelViewMatrix * vec4(transformed + seamAcross * .01, 1.);
+          float aspect = projectionMatrix[1][1] / projectionMatrix[0][0];
+          vec2 dp = (c1.xy / max(c1.w, 1e-3) - c0.xy / max(c0.w, 1e-3)) * vec2(aspect, 1.);
+          float pxPerM = max(length(dp) * uWireH * .5 / .01, 1e-3);
+          float seamW = min(max(seamHalf, .5 * .9 / pxPerM), seamHalf * 10.);
+          transformed += seamAcross * seamW;
+          vSeamCover = c0.w > .05 ? seamHalf / seamW : 1.;
+        }`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vSeamCover;')
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  gl_FragColor.a *= vSeamCover;');
+  };
+  material.customProgramCacheKey = () => 'hallSeamAA';
+  // One mesh for the hall and one for each lobby, so each can be culled.
+  for (const [lo, hi] of [[-99, -30], [-30, 30], [30, 99]]) {
+    const list = seamList.filter(([a]) => a[0] >= lo && a[0] < hi);
+    if (!list.length) continue;
+    const pos = [], across = [], half = [], index = [];
+    for (const [a, b, e, h] of list) {
+      const i = pos.length / 3;
+      for (const p of [a, b]) for (const k of [-1, 1]) { pos.push(...p); across.push(...e.map(v => v * k)); half.push(h); }
+      index.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('seamAcross', new THREE.Float32BufferAttribute(across, 3));
+    g.setAttribute('seamHalf', new THREE.Float32BufferAttribute(half, 1));
+    g.setIndex(index);
+    level.mesh(material, g, { cast: false });
+  }
+  seamList.length = 0;
+}
+
 function lineWall(d, put, run, P = null) {
   const w = wallFace(run);
   // Lobby walls (run.perf) carry perforated panels instead of paint.
@@ -444,7 +542,9 @@ function lineWall(d, put, run, P = null) {
       const u = a + (i + 0.5) * step;
       // Laminate sheets vary a little from batch to batch.
       const tint = new THREE.Color(hpl).multiplyScalar(0.97 + 0.06 * Math.abs(Math.sin(u * 12.9898 + run.c * 3.1)));
-      w.box(d, u, 1.2525, 0.0075, step - 0.006, 2.285, 0.012, tint, 'laminate');
+      // 10 mm open reveals between the sheets, 12 mm deep to the dark backing.
+      w.box(d, u, 1.2525, 0.0075, step - 0.01, 2.285, 0.012, tint, 'laminate');
+      if (i) wallSeam(w, a + i * step, 0.11, 2.395, 0.0145, 0.005);
     }
     w.box(d, mid, 2.415, 0.012, len, 0.03, 0.024, stainless, 'glass');
   }
@@ -1080,7 +1180,7 @@ function display(d, quad, id, x, y, z, yaw) {
 // stainless corner guards, and two portrait screens on each long face.
 function pylons(d, put, quad, P) {
   for (const s of sides) {
-    const u = 6.3 * s, v = -2.25 * s, hx = 0.7, hz = 1.28;
+    const [u, v] = islandAt(s), hx = 0.7, hz = 1.28;
     for (const [axis, c, room, from, to] of [['x', u + hx, 1, v - hz, v + hz], ['x', u - hx, -1, v - hz, v + hz],
       ['z', v + hz, 1, u - hx, u + hx], ['z', v - hz, -1, u - hx, u + hx]]) {
       lineWall(d, put, { axis, c, room, from, to, top: 4.16, holes: [] });
@@ -2728,7 +2828,7 @@ function speakers(d) {
 // charging panel with USB-A, USB-C and a recessed mains socket.
 function pylonServices(d, quad) {
   for (const s of sides) for (const k of sides) {
-    const x = 6.3 * s, z = -2.25 * s + k * 1.292;
+    const x = islandAt(s)[0], z = islandAt(s)[1] + k * 1.292;
     const m = faceMatrix(x, 0, z, k > 0 ? 0 : Math.PI);
     const at = (px, py, pz) => m.clone().multiply(new THREE.Matrix4().makeTranslation(px, py, pz));
     const part = (bw, bh, bd, px, py, pz, color, kind, r = 0) => d.add((r ? roundBox(bw, bh, bd, r) : new THREE.BoxGeometry(bw, bh, bd)).translate(px, py, pz).applyMatrix4(m), color, kind);
@@ -3049,51 +3149,74 @@ function hallPatterns(level) {
   });
   // Large-format porcelain, 1200 x 600 stack bond with 3 mm joints, for
   // the west lobby's lift and stair core: a pale limestone look. Eight
-  // faces, two to an atlas row, each with its own cloud, fleck and veins
-  // (some have none); slabFaces deals them out one per slab, turned and
-  // mirrored at random, and draws the joints, so no two neighbours match.
+  // faces, two to an atlas row. The body is even: a fine grain of fossil
+  // fleck and calcite well under a millimetre to 2 mm, a drift of a
+  // percent or two and, on three faces, one faint grey bed line. No broad
+  // clouds: at a metre they read as smudges on the wall. Each face differs
+  // from the next by up to 3% in tone; slabFaces deals them out one per
+  // slab, turned and mirrored at random, adds its own +-2.5% and draws the
+  // joints, so no two neighbours match.
   const porcelain = canvasSheet(1024, 1024, true, (c) => {
     const r = seeded(4021);
     for (let v = 0; v < 8; v++) {
       c.save();
       c.translate((v % 2) * 512, Math.floor(v / 2) * 256);
       c.beginPath(); c.rect(0, 0, 512, 256); c.clip();
-      const t = Math.round((r() - 0.5) * 8);
-      c.fillStyle = `rgb(${214 + t},${209 + t},${199 + t})`; c.fillRect(0, 0, 512, 256);
-      // The body's own drift: broad soft clouds a hair lighter or greyer.
-      for (let i = 0; i < 24; i++) {
-        const x = r() * 512, y = r() * 256, rad = 30 + r() * 110, light = r() < 0.5, a = 0.03 + r() * 0.05;
-        const col = light ? '250,248,242' : '150,142,130';
+      const t = Math.round((r() - 0.5) * 6);
+      c.fillStyle = `rgb(${214 + t},${210 + t},${201 + t})`; c.fillRect(0, 0, 512, 256);
+      // Drift: a few very soft, neutral patches, at most 1.5%.
+      for (let i = 0; i < 10; i++) {
+        const x = r() * 512, y = r() * 256, rad = 60 + r() * 120, a = 0.008 + r() * 0.012;
+        const col = r() < 0.5 ? '250,249,245' : '170,168,163';
         const g = c.createRadialGradient(0, 0, 0, 0, 0, rad);
         g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`);
-        c.save(); c.translate(x, y); c.rotate((r() - 0.5) * 0.6); c.scale(1.4 + r(), 1);
+        c.save(); c.translate(x, y); c.scale(1.6 + r(), 1);
         c.fillStyle = g; c.fillRect(-rad, -rad, 2 * rad, 2 * rad); c.restore();
       }
-      // Fleck: fine fossil grains and calcite.
-      for (let i = 0; i < 900; i++) {
-        const x = r() * 512, y = r() * 256, sz = 0.6 + r() * 1.4;
-        c.fillStyle = r() < 0.6 ? `rgba(120,112,100,${0.1 + r() * 0.18})` : `rgba(255,255,250,${0.18 + r() * 0.2})`;
+      // Fine grain: many small flecks, darker and lighter, evenly spread.
+      for (let i = 0; i < 2600; i++) {
+        const x = r() * 512, y = r() * 256, sz = 0.5 + r() * 0.9;
+        c.fillStyle = r() < 0.55 ? `rgba(128,122,112,${0.08 + r() * 0.14})` : `rgba(255,255,250,${0.14 + r() * 0.18})`;
         c.fillRect(x, y, sz, sz * (0.6 + r() * 0.6));
       }
-      // Veins: wandering hairlines with a faint halo, at the face's own bed.
-      const bed = (r() - 0.5) * 1.1;
-      for (let k = 0; k < [0, 1, 1, 0, 1, 2, 0, 1][v]; k++) {
-        let x = -20, y = r() * 256, ang = bed + (r() - 0.5) * 0.5;
-        if (r() < 0.4) { x = r() * 512; y = -12; ang = halfPi + bed * 0.6; }
+      for (let i = 0; i < 60; i++) {
+        const x = r() * 512, y = r() * 256, sz = 1.2 + r() * 1.4;
+        c.fillStyle = `rgba(150,145,136,${0.12 + r() * 0.12})`;
+        c.fillRect(x, y, sz, sz * (0.5 + r() * 0.5));
+      }
+      // A faint grey bed line on three faces, along the slab.
+      if ([1, 4, 6].includes(v)) {
+        let x = -20, y = 40 + r() * 176, ang = (r() - 0.5) * 0.2;
         const pts = [[x, y]];
-        for (let i = 0; i < 160; i++) {
-          ang += (r() - 0.5) * 0.36;
-          x += Math.cos(ang) * 5; y += Math.sin(ang) * 5;
-          pts.push([x, y]);
-          if (x < -30 || x > 545 || y < -30 || y > 290) break;
-        }
+        while (x < 540) { ang = ang * 0.9 + (r() - 0.5) * 0.08; x += Math.cos(ang) * 6; y += Math.sin(ang) * 6; pts.push([x, y]); }
         c.lineJoin = 'round';
-        for (const [w, col] of [[9, 'rgba(168,158,143,0.035)'], [3, 'rgba(160,150,135,0.05)'], [1.2 + r() * 0.8, `rgba(158,147,131,${0.1 + r() * 0.08})`]]) {
-          c.lineWidth = w; c.strokeStyle = col;
+        for (const [w, a] of [[4, 0.025], [1.2, 0.06]]) {
+          c.lineWidth = w; c.strokeStyle = `rgba(165,162,155,${a})`;
           c.beginPath(); pts.forEach(([px, py], i) => (i ? c.lineTo(px, py) : c.moveTo(px, py))); c.stroke();
         }
       }
       c.restore();
+    }
+  });
+  // Glazed finger tiles, 75 x 300 mm in stack bond with 2 mm pale joints,
+  // for the north half of the east lobby's back wall: a deep bottle-green
+  // glaze, each tile its own shade within 8%, the glaze pooled darker at
+  // its long edges and thinner over the crown, with a few runs in it.
+  const glazed = canvasSheet(1024, 512, true, (c) => {
+    const r = seeded(6151), tw = 1024 / 16, th = 512 / 2, j = 2;
+    c.fillStyle = '#aeada6'; c.fillRect(0, 0, 1024, 512);
+    for (let i = 0; i < 16; i++) for (let k = 0; k < 2; k++) {
+      const t = 1 + (r() - 0.5) * 0.16, x = i * tw + j / 2, y = k * th + j / 2, w = tw - j, h = th - j;
+      c.fillStyle = `rgb(${[30, 84, 70].map(v => Math.round(v * t)).join(',')})`; c.fillRect(x, y, w, h);
+      const g = c.createLinearGradient(x, 0, x + w, 0);
+      g.addColorStop(0, 'rgba(2,14,10,0.4)'); g.addColorStop(0.2, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.06)');
+      g.addColorStop(0.8, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(2,14,10,0.4)');
+      c.fillStyle = g; c.fillRect(x, y, w, h);
+      for (const [y0, y1] of [[y, y + 6], [y + h - 6, y + h]]) { c.fillStyle = 'rgba(2,14,10,0.25)'; c.fillRect(x, y0, w, y1 - y0); }
+      for (let n = 0; n < 5; n++) {
+        c.fillStyle = `rgba(${r() < 0.5 ? '255,255,255' : '0,0,0'},${0.03 + r() * 0.04})`;
+        c.fillRect(x + 4 + r() * (w - 8), y + r() * h * 0.5, 1 + r() * 2, h * (0.2 + r() * 0.4));
+      }
     }
   });
   // Board-marked concrete, one 1.2 x 2.4 m form panel to the texture:
@@ -3101,7 +3224,9 @@ function hallPatterns(level) {
   // figure (arches round a pith off the face), a tone within 3%, a butt
   // joint on about half of them and a fine fin where grout ran into each
   // joint. Form ties on a 600 mm grid in the middle of a board, left
-  // with their grey plastic cones; a few blowholes. A height field gives
+  // with their grey plastic cones. The grain is only a faint imprint in
+  // the paste, which has its own mottle, pin pores and 2-7 mm bug holes,
+  // and dark paste lines where grout bled at a few joints. A height field gives
   // the normal map, so the grain and fins catch the grazing wall-washers.
   // formPanels deals the panels out mirrored and shifted by whole tie
   // rows, so neither the grain nor the ties repeat panel to panel.
@@ -3115,7 +3240,13 @@ function hallPatterns(level) {
     const noise = valueNoise(seeded(9021));
     const ties = [];
     for (const u of [300, 900]) for (const v of [60, 660, 1260, 1860]) ties.push([u / px, H - v / px]);
-    const pits = Array.from({ length: 70 }, () => [r() * W, r() * H, 0.5 + r() * 1.3]);
+    // Pin pores (1-2.5 mm) everywhere, and bug holes (2-7 mm) gathered in
+    // bands, as air rises under the form's upper boards.
+    const pits = [
+      ...Array.from({ length: 1600 }, () => [r() * W, r() * H, 0.6 + r() * 0.6, 0.74]),
+      ...Array.from({ length: 220 }, () => { const y = r() * H; return [r() * W, y, 0.9 + r() * r() * 2.2, 0.42]; }),
+    ];
+    const bleed = boards.map(() => r() < 0.2 ? 0.05 + r() * 0.05 : 0);
     const height = new Float32Array(W * H), albedo = new Float32Array(W * H);
     for (let y = 0; y < H; y++) {
       const b = Math.min(boards.length - 1, Math.floor(y / board)), B = boards[b], yb = y - b * board;
@@ -3127,9 +3258,13 @@ function hallPatterns(level) {
         const d = Math.sqrt(dx * dx + dy * dy) + 1.6 * Math.sin(x * 0.021 + B.wave) + 2.2 * noise(x * 0.03, y * 0.25 + b * 7);
         const f = d / B.ring + B.phase, ring = f - Math.floor(f);
         const late = Math.max(0, 1 - Math.abs(ring - 0.7) / 0.16);
-        let h = -0.3 * late + 0.12 * noise(x * 0.5, y * 0.5) + B.step;
-        let a = 1 + B.tone - 0.025 * late + 0.06 * (noise(x * 0.012 + 40, y * 0.012) - 0.5) + 0.04 * (noise(x * 0.15, y * 0.15 + 9) - 0.5)
-          - 0.04 * Math.max(0, 1 - toJoint / 6);
+        let h = -0.12 * late + 0.16 * noise(x * 0.5, y * 0.5) + B.step;
+        // Paste mottle at three scales, then the faint grain.
+        let a = 1 + 0.6 * B.tone - 0.008 * late + 0.08 * (noise(x * 0.006 + 80, y * 0.006) - 0.5) + 0.06 * (noise(x * 0.03 + 40, y * 0.03) - 0.5)
+          + 0.06 * (noise(x * 0.4, y * 0.4 + 9) - 0.5) - 0.04 * Math.max(0, 1 - toJoint / 6);
+        // Grout bleed: a darker line of paste just under some joints.
+        const bl = bleed[Math.min(boards.length - 1, b + (yb > board / 2 ? 1 : 0))];
+        if (bl && toJoint < 8 && yb > board / 2) a -= bl * (1 - toJoint / 8) * (0.6 + 0.8 * noise(x * 0.08, b * 3.1));
         if (B.knot) {
           const kx = x - B.knot[0], ky = yb - B.knot[1], kr = Math.hypot(kx / 1.6, ky);
           if (kr < B.knot[2] * 2.2) { h -= 0.3 * Math.max(0, 1 - kr / (B.knot[2] * 2.2)); a -= kr < B.knot[2] ? 0.07 : 0.03 * Math.sin(kr * 2.4) ** 2; }
@@ -3144,11 +3279,11 @@ function hallPatterns(level) {
         height[i] = h; albedo[i] = a;
       }
     }
-    for (const [x0, y0, rad] of pits) {
+    for (const [x0, y0, rad, dark] of pits) {
       for (let y = Math.floor(y0 - rad - 1); y <= y0 + rad + 1; y++) for (let x = Math.floor(x0 - rad - 1); x <= x0 + rad + 1; x++) {
         if (x < 0 || y < 0 || x >= W || y >= H) continue;
-        const e = Math.hypot(x - x0, y - y0) / rad;
-        if (e < 1) { height[y * W + x] -= 1.2 * (1 - e * e); albedo[y * W + x] *= 0.62 + 0.38 * e; }
+        const e = Math.hypot(x + 0.5 - x0, y + 0.5 - y0) / rad;
+        if (e < 1) { height[y * W + x] -= 1.4 * (1 - e * e); albedo[y * W + x] *= dark + (1 - dark) * e; }
       }
     }
     // Ties: a 26 mm recess round a grey plastic cone, its tie rod's end
@@ -3500,6 +3635,7 @@ function hallPatterns(level) {
     // Anodised aluminium of the Pier 06 sliding doors.
     alu: indoor(new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 1, roughness: 0.35 }), 0.3),
     slats: indoor(new THREE.MeshStandardMaterial({ roughness: 0.55 }), 0.4, 'slats'),
+    glazed: indoor(new THREE.MeshStandardMaterial({ map: glazed, roughness: 0.16 }), 0.12),
     // Satin, not polished: a polished face held the downlight's hot spot,
     // and the lobby probe baked it into a bright slab on the floor.
     porcelain: slabFaces(indoor(new THREE.MeshStandardMaterial({ map: porcelain, roughness: 0.36 }), 0.3), [1.2, 0.6], 0.003, [0.3, 0.285, 0.26]),
@@ -3689,14 +3825,18 @@ function photoBooth(d, svc) {
 // colliders, oak on a steel pedestal with a power spine of UK sockets and
 // USB ports, and four stools tucked under each top.
 const island = { x: 6.3, z: -2.25, desks: [1.6, 2.88], half: [0.625, 0.65] };
+// The two islands' pylons [x, z]. The west one stands 0.8 m further west
+// than the east one does east, clear of the cafe aisle and short of the
+// x = -8 truss, so the halls do not mirror each other.
+export const islandAt = s => s > 0 ? [island.x, island.z] : [-7.1, -island.z];
 
 function islands(d, P, level, svc) {
   helpDesks(d, P, level, svc);
-  for (const dx of island.desks) chargeTable(d, P, -island.x - dx, -island.z, dx > 2);
+  for (const dx of island.desks) chargeTable(d, P, islandAt(-1)[0] - dx, islandAt(-1)[1], dx > 2);
   chargeLockers(d, svc);
   // Each pylon names its island to the concourse, above the screens.
   for (const s of sides) {
-    (level.hallSigns ??= []).push([s > 0 ? 'I' : 'Z', s * (island.x - 0.703), 2.78, s * island.z, 1.2, 0.3, -s * halfPi]);
+    (level.hallSigns ??= []).push([s > 0 ? 'I' : 'Z', islandAt(s)[0] - s * 0.703, 2.78, islandAt(s)[1], 1.2, 0.3, -s * halfPi]);
   }
   // Help point in the east pylon, beside its screen.
   const m = faceMatrix(island.x - 0.7, 0, island.z + 0.42, -halfPi);
@@ -3765,7 +3905,7 @@ function chargeTable(d, P, x, z, second) {
 // Phone charging lockers in the west pylon's face to the concourse: three
 // rows of four doors with keypads, flush with the lining.
 function chargeLockers(d, svc) {
-  const x = -island.x + 0.7, z = -island.z, m = faceMatrix(x, 0, z, halfPi);
+  const x = islandAt(-1)[0] + 0.7, z = islandAt(-1)[1], m = faceMatrix(x, 0, z, halfPi);
   const part = (bw, bh, bd, px, py, pz, color, kind) => d.add(new THREE.BoxGeometry(bw, bh, bd).translate(px, py, pz).applyMatrix4(m), color, kind);
   part(1.1, 0.92, 0.03, 0, 1.62, 0.015, 0x2a2d30, 'powder');
   for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) {
@@ -3998,13 +4138,19 @@ function lobbyFinish(d, P) {
       d.box(wx - s * 0.018, lobby.slatTop + 0.005, (a + b) / 2, 0.036, 0.05, b - a, 0x3a3e42, 'stainless');
       d.box(wx - s * 0.0362, lobby.slatTop + 0.005, (a + b) / 2, 0.0004, 0.006, b - a, 0x8d9397, 'stainless');
     }
-    // The oak runs stop in anodised channels against the end walls.
-    if (s > 0) for (const k of sides) d.box(wx - s * 0.018, (lobby.slatTop + 0.1) / 2, k * (lobby.z - 0.016), 0.036, lobby.slatTop - 0.1, 0.032, 0x3a3e42, 'stainless');
+    // The oak runs stop in anodised channels against the end walls, and
+    // against the tiles at z = 4.2.
+    if (s > 0) for (const z of [-lobby.z + 0.016, 4.2, lobby.z - 0.016]) d.box(wx - s * 0.018, (lobby.slatTop + 0.1) / 2, z, 0.036, lobby.slatTop - 0.1, 0.032, 0x3a3e42, 'stainless');
     // The slats are drawn on the plane of their faces (P.slats), so the
     // pattern is filtered instead of beating against the pixel grid.
     // The west lobby is the lift and stair core: porcelain instead of oak.
-    const lining = s > 0 ? new THREE.PlaneGeometry(2 * lobby.z, lobby.slatTop - 0.1) : uvPlane(2 * lobby.z, lobby.slatTop - 0.1, 1.2, 0.6);
-    P.add(s > 0 ? P.slats : P.porcelain, lining.rotateY(-s * halfPi).translate(wx - s * 0.022, (lobby.slatTop + 0.1) / 2, 0));
+    // The east lobby's north half, by the tram doors, is lined in green
+    // glazed tile with the ticket machines set into it.
+    const ly = (lobby.slatTop + 0.1) / 2, lh = lobby.slatTop - 0.1;
+    if (s > 0) {
+      P.add(P.slats, new THREE.PlaneGeometry(lobby.z + 4.2, lh).rotateY(-halfPi).translate(wx - 0.022, ly, (4.2 - lobby.z) / 2));
+      P.add(P.glazed, uvPlane(lobby.z - 4.2, lh, 1.2, 0.6).rotateY(-halfPi).translate(wx - 0.022, ly, (4.2 + lobby.z) / 2));
+    } else P.add(P.porcelain, uvPlane(2 * lobby.z, lh, 1.2, 0.6).rotateY(halfPi).translate(wx + 0.022, ly, 0));
     // Above the slats: perforated anthracite panels in two courses.
     perforated(d, P, { axis: 'x', c: wx, room: -s }, -lobby.z, lobby.z, lobby.slatTop + 0.02, lobby.ceiling + 0.13, 21, 2);
     // The end walls take the same panels between the stainless skirting,
@@ -4028,9 +4174,21 @@ function lobbyFinish(d, P) {
     };
     for (const z of lobbyLines.across) line(mid, z, width - 0.4, 0.07);
     const stops = [lobbyLines.ends[0], -9, ...lobbyLines.across, 9, lobbyLines.ends[1]];
+    // Over the east lobby's tiled north end the two runs give way to a
+    // pair of diagonal lines crossing in an X.
+    const xBay = s > 0 ? lobbyLines.across[lobbyLines.across.length - 1] : Infinity;
     for (const x of lobbyLines.along) for (let i = 0; i < stops.length - 1; i++) {
       const a = stops[i] + (i ? 0.12 : 0), b = stops[i + 1] - (i < stops.length - 2 ? 0.12 : 0);
+      if (a >= xBay) continue;
       line(x * s, (a + b) / 2, 0.07, b - a);
+    }
+    if (s > 0) {
+      const [x0, x1] = lobbyLines.along, z0 = xBay + 0.12, z1 = lobbyLines.ends[1];
+      const len = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(x1 - x0, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+      for (const t of sides) {
+        d.box(cx, y, cz, 0.06, 0.006, len, lobbyLight, 'light', 0, t * a);
+        for (const e of sides) d.box(cx + e * 0.038 * Math.cos(a), y - 0.002, cz - t * e * 0.038 * Math.sin(a), 0.016, 0.01, len + 0.03, anodised, 'laminate', 0, t * a);
+      }
     }
   }
 }
@@ -4112,19 +4270,34 @@ function perforated(d, P, face, from, to, y0, y1, n, rows) {
     const [x, z] = w.at(from + (i + 0.5) * step, 0.008);
     P.add(P.acoustic, uvPlane(step - 0.012, h - 0.012, 0.016, 0.016).rotateY(w.yaw).translate(x, y0 + (j + 0.5) * h, z));
   }
+  // The 12 mm shadow gaps as anti-aliased lines (seamMesh).
+  for (let i = 1; i < n; i++) wallSeam(w, from + i * step, y0, y1, 0.009, 0.006);
+  for (let j = 1; j < rows; j++) {
+    const [xa, za] = w.at(from, 0.009), [xb, zb] = w.at(to, 0.009);
+    seam([xa, y0 + j * h, za], [xb, y0 + j * h, zb], [0, 1, 0], 0.006);
+  }
+}
+// A vertical joint at u along a wall face, off the wall by off.
+function wallSeam(w, u, y0, y1, off, half) {
+  const [x, z] = w.at(u, off);
+  seam([x, y0, z], [x, y1, z], w.axis === 'z' ? [1, 0, 0] : [0, 0, 1], half);
 }
 
-// Recessed ticket machines in the lobby end walls, beside the doors: a
-// brushed fascia, touch screen, card reader, note slot and ticket tray,
-// all within 65 mm of the wall so they need no collider. [x, wall side].
-const lobbyMachines = sides.flatMap(s => sides.flatMap(k => [34.85, 35.65].map(x => [x * s, k])));
+// Recessed ticket machines beside the lobby doors: a brushed fascia,
+// touch screen, card reader, note slot and ticket tray, all within 65 mm
+// of the wall so they need no collider. [x, z, yaw of the face]. In the
+// end walls, except at the east lobby's north end, where the pair stands
+// in the tiled back wall instead (lobbyFinish).
+const lobbyMachines = sides.flatMap(s => sides.flatMap(k => s > 0 && k > 0
+  ? [7.6, 8.4].map(z => [lobby.x1 - 0.014, z, -halfPi])
+  : [34.85, 35.65].map(x => [x * s, lobby.z * k - k * 0.014, k > 0 ? Math.PI : 0])));
 function lobbyTicketMachines(d, P, level, svc) {
-  for (const [x, k] of lobbyMachines) {
-    const wz = lobby.z * k - k * 0.014, out = -k;
-    const part = (w, h, depth, dx, y, off, color, kind) => d.box(x + dx, y, wz + out * (off + depth / 2), w, h, depth, color, kind);
+  for (const [x, wz, yaw] of lobbyMachines) {
+    const m = faceMatrix(x, 0, wz, yaw);
+    const part = (w, h, depth, dx, y, off, color, kind) => d.add(new THREE.BoxGeometry(w, h, depth).translate(dx, y, off + depth / 2).applyMatrix4(m), color, kind);
     // A face quad from the service atlas, off mm out from the wall.
-    const face = (id, w, h, dx, y, off, glowing) => svc(id, w, h, faceMatrix(x + dx, y, wz + out * off, k > 0 ? Math.PI : 0), { glow: glowing });
-    P.add(P.steel, new THREE.BoxGeometry(0.74, 1.9, 0.03).translate(x, 1.37, wz + out * 0.015));
+    const face = (id, w, h, dx, y, off, glowing) => svc(id, w, h, m.clone().multiply(new THREE.Matrix4().makeTranslation(dx, y, off)), { glow: glowing });
+    P.add(P.steel, new THREE.BoxGeometry(0.74, 1.9, 0.03).translate(0, 1.37, 0.015).applyMatrix4(m));
     part(0.46, 0.36, 0.008, 0, 1.52, 0.03, 0x101214, 'laminate');
     // Screen: the ticket menu (TidewayArtwork), set 27 mm back in a 35 mm
     // black bezel.
@@ -4150,7 +4323,9 @@ function lobbyTicketMachines(d, P, level, svc) {
     part(0.74, 0.012, 0.004, 0, 2.17, 0.03, glow(0x4bf4ed, 1.2), 'light');
   }
   // A TICKETS lightbox over each pair.
-  for (const s of sides) for (const k of sides) (level.hallSigns ??= []).push(['i', 35.25 * s, 2.55, lobby.z * k - k * 0.01, 1.2, 0.3, k > 0 ? Math.PI : 0]);
+  for (const s of sides) for (const k of sides) {
+    (level.hallSigns ??= []).push(s > 0 && k > 0 ? ['i', lobby.x1 - 0.01, 2.55, 8.0, 1.2, 0.3, -halfPi] : ['i', 35.25 * s, 2.55, lobby.z * k - k * 0.01, 1.2, 0.3, k > 0 ? Math.PI : 0]);
+  }
 }
 
 // Square stainless floor gullies with slotted grates.
@@ -4533,7 +4708,7 @@ function caseCladding(d) {
 // tideway.js stands the colliders on the old case footprint (the counter
 // and the screen) and hangs the two-way sign just north of the canopy.
 export const infoDesk = { x: -0.54, z: -5.56, hw: 2.97, hd: 0.275, top: 1.1, low: [-3.51, -2.51, 0.76], glass: 2.2,
-  canopy: { y: 3.32, h: 0.3, depth: 1.3 }, sign: [-3.96, 4.02], chairs: [[-1.55, -6.17, 0.25], [1.05, -6.19, -0.45]] };
+  canopy: { y: 2.95, h: 0.3, depth: 1.3 }, sign: [-3.96, 3.62], chairs: [[-1.55, -6.17, 0.25], [1.05, -6.19, -0.45]] };
 function infoDeskBody(d, level, quad, svc) {
   const { x, z, hw, hd, top, low: [lx0, lx1, ly], glass: gy, canopy, sign, chairs } = infoDesk;
   const zf = z + hd, zb = z - hd, mx0 = lx1, mx1 = x + hw, mw = mx1 - mx0, mcx = (mx0 + mx1) / 2;
@@ -4592,7 +4767,9 @@ function infoDeskBody(d, level, quad, svc) {
     add(new THREE.BoxGeometry(0.2, 0.01, 0.15), powderDark, 'powder');
     add(new THREE.BoxGeometry(0.05, 0.22, 0.03).translate(0, 0.11, -0.02), powderDark, 'powder');
     add(new THREE.BoxGeometry(0.54, 0.33, 0.04).translate(0, 0.38, -0.01), 0x1a1c1e, 'laminate');
-    add(new THREE.PlaneGeometry(0.51, 0.3).translate(0, 0.38, 0.0105), glow(0x9fb8d0, 0.75), 'light');
+    // The booking system, windowed on a dark desktop.
+    add(new THREE.PlaneGeometry(0.51, 0.3).translate(0, 0.38, 0.0102), 0x0d1a26, 'laminate');
+    svc('tvmUI', 0.41, 0.298, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.38, 0.0108)), { glow: true });
     add(new THREE.BoxGeometry(0.42, 0.015, 0.14).translate(0.02, 0.008, 0.2), 0x1a1c1e, 'laminate');
     add(new THREE.BoxGeometry(0.06, 0.012, 0.1).translate(0.3, 0.006, 0.21), 0x1a1c1e, 'laminate', 0.004);
   }
@@ -4740,7 +4917,7 @@ function printAtlas(level) {
     };
     spot(-39.8, -4.6, 1.4, 3.4, '#e1ac57', 'L'); spot(-39.8, 7, 1.4, 2.4, '#1a5aa8', 'WC');
     spot(-7.3, 6.32, 5.4, 2.4, '#c33b52', 'Café'); spot(7.3, -6.32, 5.4, 2.4, '#1d6b3d', 'Tickets');
-    spot(-8, -7.6, 6, 4, '#e1ac57', '06'); spot(-8.5, 2.25, 2.6, 1.3, '#b48c60'); spot(8.5, -2.25, 2.6, 1.3, '#2d8f99', 'i');
+    spot(-8, -7.6, 6, 4, '#e1ac57', '06'); spot(islandAt(-1)[0] - 2.2, islandAt(-1)[1], 2.6, 1.3, '#b48c60'); spot(-0.54, -5.56, 5.9, 0.55, '#2d8f99', 'i'); spot(8.5, -2.25, 2.6, 1.3, '#2d8f99', 'i');
     area(-0.3, 0.3, -2.7, 2.7, '#163a5c');
     type('WEST LOBBY', 74, py(-36.9) + 4, 11, '#2b3a44', 110); type('EAST LOBBY', 74, py(36.9) + 4, 11, '#2b3a44', 110);
     // Legend.
@@ -4848,7 +5025,9 @@ const tactile = { width: 0.3, base: 0.002, rib: 0.005, ribW: 0.03, ribs: [-0.105
 function tactilePaths(d) {
   const { width, base, rib, ribW, ribs, square, gap } = tactile, half = square / 2;
   const floorY = x => Math.abs(x) > 30 ? 0.008 : 0.011;
-  const tile = 0x1c1d1f, steel = 0xa4aaae;
+  // Dark brushed steel on a charcoal base: the ribs show by their sheen and
+  // relief, not as bright lines that break up into dashes at a distance.
+  const tile = 0x1c1d1f, steel = 0x50555a;
   const stud = new THREE.CylinderGeometry(0.0105, 0.0125, rib, 8);
   for (const pts of HALL_TACTILE) {
     const dirs = pts.slice(1).map((b, i) => {
@@ -4896,9 +5075,9 @@ function tactilePaths(d) {
 // Low furniture on legs casts a lighter shadow than walls and cases.
 const footprints = [
   ...sides.flatMap(s => [
-    [6.3 * s, -2.25 * s, 0.7, 1.28, 1],
+    [...islandAt(s), 0.7, 1.28, 1],
     // The east desks are solid; the west charging tables stand on pedestals.
-    [8.54 * s, -2.25 * s, 1.265, 0.65, s > 0 ? 0.8 : 0.5],
+    [islandAt(s)[0] + 2.24 * s, islandAt(s)[1], 1.265, 0.65, s > 0 ? 0.8 : 0.5],
     // Totems: a faint contact only (about 25% at the base, gone by 0.4 m)
     // and no charcoal border band, which read as a blob shadow.
     ...hallTotems.filter(([x]) => Math.sign(x) === s).map(([x, z]) => [x, z, 0.225, 0.77, 0.5]),
@@ -4945,6 +5124,7 @@ function floorContacts(level) {
 
 export function hallDetail(level, d, put) {
   const quad = hallAtlas(), svc = serviceAtlas(), P = hallPatterns(level);
+  seamList.length = 0;
   deck(d);
   rooflightGlazing(d, level);
   boardSoffit(d);
@@ -5005,5 +5185,6 @@ export function hallDetail(level, d, put) {
   quad.finish(level);
   svc.finish(level);
   P.finish();
+  seamMesh(level);
   floorContacts(level);
 }

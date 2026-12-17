@@ -189,14 +189,14 @@ function traceMaterial(cfg) {
       uFull: { value: new THREE.Vector2(1, 1) }, uScale: { value: 2 },
       uProj: { value: new THREE.Matrix4() }, uViewInv: { value: new THREE.Matrix4() }, uPrbCam: { value: new THREE.Vector3() },
       uNear: { value: 0.1 }, uFar: { value: 1000 }, uFog: { value: 0 }, uTime: { value: 0 },
-      uMaxDist: { value: 60 }, uThick: { value: 0.25 },
+      uMaxDist: { value: 60 }, uThick: { value: 0.25 }, uDebug: { value: 0 },
     },
     vertexShader: VERT,
     fragmentShader: /* glsl */`
       ${COMMON}
       uniform sampler2D tInput; uniform sampler2D tColor;
       uniform int uScale; uniform mat4 uViewInv; uniform vec3 uPrbCam;
-      uniform float uFog, uTime, uMaxDist, uThick;
+      uniform float uFog, uTime, uMaxDist, uThick, uDebug;
       ${probeEstimateGlsl('uPrbCam')}
       vec2 envBrdf(float r, float nv) {
         vec4 c = r * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
@@ -218,6 +218,25 @@ function traceMaterial(cfg) {
         s += k1 * 0.022 * (a * cos(dot(a, p) * 6.98 - uTime * 1.9) + b * cos(dot(b, p) * 5.4 + uTime * 1.6 + 1.3));
         s += k2 * 0.012 * (c * cos(dot(c, p) * 20.3 - uTime * 3.4 + 0.7) + d * cos(dot(d, p) * 17.1 + uTime * 2.9 + 2.1));
         return s;
+      }
+      float edgeFade(vec2 S) {
+        vec2 e = min(S, 1.0 - S);
+        return smoothstep(0.0, 0.07, min(e.x, e.y));
+      }
+      // The frame's colour where a ray lands. A rough lobe reads a coarser
+      // mip; on up-facing ground (upK) the lobe draws out along the view, as
+      // wet asphalt streaks lamps: seven taps along the ray, no further
+      // apart than the mip's texel.
+      vec3 hitColor(vec2 Sh, float hdist, float depth, float r, float nv, float upK, vec2 dS) {
+        float px = hdist * (r * r * 0.75 + 0.0015) * uFull.y * 0.5 * uProj[1][1] / max(depth, 0.1);
+        float st = mix(1.0, clamp(0.5 / nv, 1.0, 6.0), upK);
+        vec2 dir = normalize(dS * uFull + 1e-6) / uFull;
+        float lod = log2(max(px * max(1.0, st / 3.0) / float(uScale), 1.0));
+        vec3 c = vec3(0.0);
+        for (int j = -3; j <= 3; j++) {
+          c += (4.0 - abs(float(j))) * textureLod(tColor, Sh + dir * float(j) * px * st / 3.0, lod).rgb;
+        }
+        return c / 16.0;
       }
       void main() {
         ivec2 hp = ivec2(gl_FragCoord.xy), fp = hp * uScale;
@@ -250,7 +269,7 @@ function traceMaterial(cfg) {
         float nv = max(dot(N, V), 1e-3);
         vec2 ab = envBrdf(r, nv);
         float w = k * (0.04 * ab.x + ab.y) * (1.0 - smoothstep(0.32, 0.56, r));
-        if (w < 1e-3) { gl_FragColor = vec4(0.0); return; }
+        if (w < 1e-3) { gl_FragColor = uDebug > 1.5 ? vec4(0.0, 0.0, 0.3, 1.0) : vec4(0.0); return; }
         vec3 R = reflect(-V, N);
         // March in screen space with perspective-correct depth, from just
         // off the surface to uMaxDist or the near plane, clipped to the screen.
@@ -267,20 +286,27 @@ function traceMaterial(cfg) {
         float zk0 = P0.z * k0, zk1 = P1.z * k1;
         float conf = 0.0, tHit = 0.0;
         vec3 hitC = vec3(0.0);
+        float upK = smoothstep(0.6, 0.9, Nw.y);
         if (tEnd > 0.0 && length(dS * tEnd * uFull) > 2.0) {
           float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-          float ta = 0.0, tb = -1.0, rzPrev = P0.z, thick = uThick;
+          // tf: the last sample in front of a visible surface; tOcc: where
+          // the ray first passed behind one after that.
+          float ta = 0.0, tb = -1.0, tf = -1.0, tOcc = -1.0, gap = 0.0, rzPrev = P0.z, thick = uThick;
           for (int i = 0; i < STEPS; i++) {
             float t = tEnd * (float(i) + 0.3 + 0.7 * jit) / float(STEPS);
             vec2 S = S0 + dS * t;
             float rz = mix(zk0, zk1, t) / mix(k0, k1, t);
-            float sz = viewZ(depthAt(ivec2(S * uFull)));
+            float sd = depthAt(ivec2(S * uFull));
+            float sz = viewZ(sd);
             float dz = sz - rz;
             thick = uThick + abs(rz - rzPrev) + 0.015 * -rz;
             if (dz > 0.0 && dz < thick) { tb = t; break; }
+            if (dz <= 0.0) { if (sd < 1.0) { tf = t; gap = -dz; } }
+            else if (tf >= 0.0 && tOcc < 0.0) tOcc = t;
             ta = t; rzPrev = rz;
           }
           if (tb > 0.0) {
+            tHit = 0.5;
             for (int j = 0; j < REFINE; j++) {
               float t = 0.5 * (ta + tb);
               vec2 S = S0 + dS * t;
@@ -293,28 +319,31 @@ function traceMaterial(cfg) {
             float hd = depthAt(hq);
             float rz = mix(zk0, zk1, tb) / mix(k0, k1, tb), hz = viewZ(hd);
             if (hd < 1.0 && hz - rz < thick * 1.5) {
+              tHit = 1.0;
               vec3 Ph = viewPos(Sh, hz);
               vec3 Nh = normalAt(hq, Ph);
-              vec2 e = min(Sh, 1.0 - Sh);
-              conf = smoothstep(0.0, 0.07, min(e.x, e.y))
-                * (1.0 - smoothstep(0.75, 1.0, tb))
+              conf = edgeFade(Sh) * (1.0 - smoothstep(0.75, 1.0, tb))
                 * (1.0 - smoothstep(0.3, 0.75, R.z))
                 * (1.0 - smoothstep(-0.05, 0.2, dot(Nh, R)));
-              // A rough lobe reads a coarser mip; on up-facing ground the
-              // lobe draws out along the view (wet asphalt streaks lamps).
-              float hdist = length(Ph - P);
-              float px = hdist * (r * r * 0.75 + 0.0015) * uFull.y * 0.5 * uProj[1][1] / max(-Ph.z, 0.1);
-              float st = mix(1.0, clamp(0.5 / nv, 1.0, 6.0), smoothstep(0.6, 0.9, Nw.y));
-              vec2 dir = normalize(dS * uFull + 1e-6) / uFull;
-              // Seven taps along the ray, no further apart than the mip's texel.
-              float lod = log2(max(px * max(1.0, st / 3.0) / float(uScale), 1.0));
-              for (int j = -3; j <= 3; j++) {
-                hitC += (4.0 - abs(float(j))) * textureLod(tColor, Sh + dir * float(j) * px * st / 3.0, lod).rgb;
-              }
-              hitC /= 16.0;
+              hitC = hitColor(Sh, length(Ph - P), -Ph.z, r, nv, upK, dS);
             }
           }
+          // No surface met, but the ray went through an opening (glazing,
+          // which writes no depth, or a gap) and on behind a nearer surface:
+          // what it saw last, the lit room through a shop or hall window,
+          // stands in for what it would meet, weaker with the gap left.
+          if (conf <= 0.0 && tOcc > 0.0 && gap > 0.5) {
+            vec2 Sf = S0 + dS * tf;
+            float rz = mix(zk0, zk1, tf) / mix(k0, k1, tf);
+            vec3 Pf = viewPos(Sf, rz);
+            tHit = 0.25;
+            conf = 0.65 * edgeFade(Sf) * (1.0 - smoothstep(0.75, 1.0, tf))
+              * (1.0 - smoothstep(0.3, 0.75, R.z)) * exp(-gap / 25.0);
+            hitC = hitColor(Sf, length(Pf - P) + 0.5 * gap, -rz, r, nv, upK, dS);
+          }
         }
+        // QA view 2: red the weight x4, green the confidence, blue a refined hit.
+        if (uDebug > 1.5) { gl_FragColor = vec4(w * 4.0, conf, tHit, 1.0); return; }
         if (conf <= 0.0) { gl_FragColor = vec4(0.0); return; }
         vec3 Rw = normalize(mat3(uViewInv) * R);
         vec3 pe = probeEstimate(Pw, Rw, max(r, 0.05));
@@ -331,17 +360,17 @@ function compositeMaterial() {
     uniforms: {
       tDepth: { value: null }, tInput: { value: null }, tTrace: { value: null },
       uFull: { value: new THREE.Vector2(1, 1) }, uTrace: { value: new THREE.Vector2(1, 1) }, uScale: { value: 2 },
-      uProj: { value: new THREE.Matrix4() }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uPass: { value: 0 },
+      uProj: { value: new THREE.Matrix4() }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uPass: { value: 0 }, uDebug: { value: 0 },
     },
     vertexShader: VERT,
     fragmentShader: /* glsl */`
       ${COMMON}
       uniform sampler2D tInput; uniform sampler2D tTrace;
-      uniform vec2 uTrace; uniform int uScale; uniform float uPass;
+      uniform vec2 uTrace; uniform int uScale; uniform float uPass, uDebug;
       void main() {
         ivec2 fp = ivec2(gl_FragCoord.xy);
         vec4 c = texelFetch(tInput, fp, 0);
-        if (c.a > -0.5) { gl_FragColor = c; return; }
+        if (c.a > -0.5) { gl_FragColor = uDebug > 0.5 ? vec4(vec3(dot(c.rgb, vec3(0.1))), 1.0) : c; return; }
         if (uPass > 0.5) { gl_FragColor = vec4(c.rgb, 1.0); return; }
         float z0 = viewZ(depthAt(fp));
         vec4 acc = vec4(0.0);
@@ -367,6 +396,13 @@ function compositeMaterial() {
           }
         }
         vec4 ref = ws > 0.0 ? acc / ws : vec4(0.0);
+        if (uDebug > 1.5) { gl_FragColor = vec4(ref.rgb, 1.0); return; }
+        if (uDebug > 0.5) {
+          // QA view: red the strength, green the applied weight x5, blue the roughness level.
+          float m = -c.a, lvl = floor(m - 1.0);
+          gl_FragColor = vec4(m - 1.0 - lvl, clamp(ref.a * 5.0, 0.0, 1.0), lvl / 15.0, 1.0);
+          return;
+        }
         // Never darker than taking the whole reflected share away.
         vec3 col = max(c.rgb + ref.rgb, c.rgb * (1.0 - clamp(ref.a, 0.0, 1.0)));
         gl_FragColor = vec4(col, 1.0);
@@ -467,6 +503,7 @@ export class SsrPass extends Pass {
     const fog = this.world?.fog;
     u.uFog.value = fog?.isFogExp2 ? fog.density : 0;
     u.uTime.value = this.time;
+    u.uDebug.value = this.composite.uniforms.uDebug.value;
     this.fullscreenMaterial = tr;
     renderer.setRenderTarget(this.traceTarget);
     renderer.render(this.scene, this.camera);

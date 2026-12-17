@@ -145,21 +145,27 @@ const HALL_POOLS = [
   pool(0, 0, 1.4, 3.2, K4000, 2.2),
   pool(-8.9, 4.8, 1.0, 0.8, K2700, 2.2), pool(-5.7, 4.8, 1.0, 0.8, K2700, 2.2), pool(-7.3, 4.6, 2.6, 1.2, K2700, 0.6),
   pool(7.3, -4.7, 2.6, 0.95, K3500, 2.6), pool(-16.7, -5.4, 1.9, 0.85, K3500, 2.4),
-  pool(8.54, -1.0, 1.5, 0.85, K4000, 2.6), pool(-8.54, 2.25, 1.8, 1.25, K3000, 2.4),
+  pool(8.54, -1.0, 1.5, 0.85, K4000, 2.6), pool(-9.34, 2.25, 1.8, 1.25, K3000, 2.4),
 ];
 // The four trunking rows 5.5 m up, [z, spans]; TidewayHall builds them in
 // pieces of about 3.6 m. After the last sailing about half are switched
 // off, so the light falls in pools along the rows: piece p of row r is lit
-// when p + r is even. The floor draws a streak and a pool for each lit one.
-// The two inner rows stop 3 m short of the hung departure board, so from
-// the floor no lit diffuser crosses its face; the board's soffit light
-// carries the light under it.
-const HALL_TRUNKING = [-3.4, -1.2, 1.2, 3.4].map(z => [z, Math.abs(z) < 2 ? [[-19.6, -3], [3, 19.6]] : [[-19.6, 19.6]]]);
+// when p + r is even, or when it ends an inner row at the board. The floor
+// draws a streak and a pool for each lit one. The rows run over the east half and the board's bay only. The two inner
+// rows stop at the x = 4 truss node, short of the hung departure board,
+// with an end cap there and their end piece lit; the board's soffit light
+// carries the light under it. The west half has its own fittings: ring
+// pendants 5.2 m up in a staggered grid between the trusses [x, z], none
+// over the charging pylon or near the ducts. Each ring is one entry with
+// ring set; its length along x is its diameter.
+const HALL_TRUNKING = [-3.4, -1.2, 1.2, 3.4].map(z => [z, Math.abs(z) < 2 ? [[4, 19.6]] : [[-4, 19.6]]]);
+export const HALL_RING = { r: 0.7, y: 5.2 };
+const HALL_RINGS = [[-6, -2.6], [-10, -4.2], [-10, 0], [-10, 4.2], [-14, -2.6], [-14, 2.6], [-18, -4.2], [-18, 0], [-18, 4.2]];
 export const HALL_LAMP = 4;
-export const trunkingPieces = () => HALL_TRUNKING.flatMap(([z, spans], r) => spans.flatMap(([a, b]) => {
+export const trunkingPieces = () => [...HALL_TRUNKING.flatMap(([z, spans], r) => spans.flatMap(([a, b]) => {
   const n = Math.round((b - a) / 3.6), step = (b - a) / n;
-  return Array.from({ length: n }, (_, p) => ({ x: a + (p + 0.5) * step, z, step, lit: (p + r) % 2 === 0, first: p === 0, last: p === n - 1 }));
-}));
+  return Array.from({ length: n }, (_, p) => ({ x: a + (p + 0.5) * step, z, step, lit: (p + r) % 2 === 0 || (Math.abs(z) < 2 && p === 0), first: p === 0, last: p === n - 1 }));
+})), ...HALL_RINGS.map(([x, z]) => ({ x, z, step: 2 * HALL_RING.r, lit: true, ring: true, first: false, last: false }))];
 const HALL_LIT = trunkingPieces().filter(p => p.lit);
 // The ride-on scrubber's last pass down the east lobby, from where it is
 // parked (TidewayHall afterHours) back to where it started: a 0.8 m damp
@@ -1432,7 +1438,12 @@ export function platform(level, key, sign) {
       // shopfronts, lamps, the trams and people, blurred by this film's
       // roughness and drawn out along the view on the pass's side. Iron
       // tops and covered paving give back less.
+      // The film's own gloss (0.15-0.3 with its metre-scale mottle), still
+      // water at 0.03 feathered through the shore, damp covered paving no
+      // rougher than 0.3.
       ssrK = wetK * (1. - .5 * lidK) * (1. - .35 * cover);
+      ssrRough = mix(mix(clamp(mix(film, .08, seam), .15, .3), .03 + .02 * ripple.z, pool), mix(.12, .28, lidCrown), lidK);
+      ssrRough = mix(ssrRough, .3, cover);
       if (uWet > .15 && uUnifyMode < .5 && !gate && (deck.y > 10. || deck.y < -10.)) {
         // Lit things the probes cannot place, reflected by water's Fresnel
         // and blurred by this film's lobe (as the probe's mip).

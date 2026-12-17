@@ -442,7 +442,7 @@ function quayDeck(d) {
 }
 
 // Where the asphalt meets the timber (z -17, the planks 7.5 mm proud of
-// it): a precast edge beam 180 mm wide cast flush with the deck, and a
+// it): a precast edge beam 120 mm wide cast flush with the deck, and a
 // galvanised steel angle 65 mm over the boards' ends, screwed down every
 // 450 mm and worn bright where the walking lines cross it, dull and rusting
 // elsewhere. A black sealant line runs between the two. Grit and leaf dirt
@@ -459,9 +459,16 @@ function deckEdge(d) {
   const trodden = x => Math.max(...[-12.6, -5.2, 0, 5.2, 12.6].map(c => 1 - smooth(0.6, 2.2, Math.abs(x - c))));
   let k = 0;
   for (const [a, b] of runs) {
-    // Beam z -16.996..-16.816, top 7.2 mm over the asphalt; the sealant on
-    // its back edge; the angle's flat over the board ends and its upstand.
-    d.box((a + b) / 2, -0.0024, z + 0.094, b - a, 0.0192, 0.18, 0x8f8d87, 'stone');
+    // Beam z -16.996..-16.876 in precast units of about 1.2 m with open
+    // joints, top 7.2 mm over the asphalt: wet, dirty concrete, each unit a
+    // shade apart and the odd one rust-stained; the sealant on its back
+    // edge; the angle's flat over the board ends and its upstand.
+    const nb = Math.max(1, Math.round((b - a) / 1.2)), Lb = (b - a) / nb;
+    for (let i = 0; i < nb; i++) {
+      const t = new THREE.Color(0x4e4d49).multiplyScalar(0.82 + 0.3 * rnd(i + 31 * k, 41));
+      if (rnd(i + 31 * k, 42) > 0.8) t.lerp(new THREE.Color(0x4a3a2c), 0.35);
+      d.box(a + (i + 0.5) * Lb, -0.0024, z + 0.064, Lb - 0.008, 0.0192, 0.12, t, 'stone');
+    }
     d.box((a + b) / 2, 0.0074, z + 0.009, b - a, 0.0004, 0.01, 0x0c0d0e, 'rubber');
     // The angle in lengths of about 0.9 m, each its own state of wear.
     const n = Math.max(1, Math.round((b - a) / 0.9)), L = (b - a) / n;
@@ -482,11 +489,11 @@ function deckEdge(d) {
       k++;
       const thick = (1 - 0.8 * trodden(x)) * (0.5 + 0.5 * rnd(k, 6));
       if (thick < 0.25) continue;
-      floorPatch(d, chip(x, z + 0.215 + 0.02 * rnd(k, 7), 0.05 + 0.06 * thick, 0.45, k + 900), 0.0006, new THREE.Color(0x24221f).multiplyScalar(0.8 + 0.4 * rnd(k, 8)));
+      floorPatch(d, chip(x, z + 0.155 + 0.02 * rnd(k, 7), 0.05 + 0.06 * thick, 0.45, k + 900), 0.0006, new THREE.Color(0x1c1a17).multiplyScalar(0.8 + 0.4 * rnd(k, 8)));
       for (let j = 0; j < 3; j++) if (rnd(k, 10 + j) < thick) {
-        floorPatch(d, chip(x + 0.1 * (rnd(k, 13 + j) - 0.5), z + 0.205 + 0.05 * rnd(k, 16 + j), 0.006 + 0.008 * rnd(k, 19 + j), 1, k * 3 + j + 1300), 0.0012, j ? 0x8a857a : 0x5c5248);
+        floorPatch(d, chip(x + 0.1 * (rnd(k, 13 + j) - 0.5), z + 0.14 + 0.05 * rnd(k, 16 + j), 0.006 + 0.008 * rnd(k, 19 + j), 1, k * 3 + j + 1300), 0.0012, j ? 0x77736a : 0x4c443c);
       }
-      if (rnd(k, 22) > 0.93) floorPatch(d, chip(x, z + 0.25, 0.035, 0.5, k + 1700), 0.0013, 0x4a3518);
+      if (rnd(k, 22) > 0.93) floorPatch(d, chip(x, z + 0.18, 0.035, 0.5, k + 1700), 0.0013, 0x4a3518);
     }
   }
 }
@@ -877,8 +884,37 @@ function deckKickLights(d) {
   }
 }
 
+// The terminal side of the covered walk under the gantry, which the
+// concourse's curtain wall looks into: a row of recessed downlights in the
+// deck soffit 0.55 m in from its edge, between the cross beams and clear of
+// the columns, and a linear wall-washer hung in front of each fixed bay
+// door, its lens turned to the sheeting so the corrugations catch it. The
+// view out of the hall then ends on a lit arcade, not a dark one. The
+// downlights' pools and the washes are baked lights: the small lenses alone
+// carry too little flux to light the deck.
+function arcadeLights(d) {
+  const ys = 2.72, zDl = -17.85, down = Math.PI / 2;
+  for (const x of [-7.875, -5.625, -2.75, -1.125, 1.125, 2.75, 5.625, 7.875]) {
+    d.add(new THREE.RingGeometry(0.072, 0.095, 24).rotateX(down).translate(x, ys - 0.0016, zDl), 0xd9dcdc, 'powder');
+    d.add(new THREE.RingGeometry(0.05, 0.072, 24).rotateX(down).translate(x, ys - 0.0013, zDl), 0x141618, 'metal');
+    d.add(new THREE.CircleGeometry(0.05, 20).rotateX(down).translate(x, ys - 0.001, zDl), lit(0xfff0dc, 3.2), 'light');
+    d.level.interiorLight(x, ys - 0.15, zDl, 0xfff0e0, 1.6, 4.2).userData.down = true;
+  }
+  for (const s of sides) {
+    // Between the cross beams at x = 2.25, 4.5, 6.75 and 9 m.
+    for (const [a, b] of [[3.9, 4.42], [4.58, 6.67], [6.83, 8.5]]) {
+      const x = s * (a + b) / 2, w = b - a, z = -17.62;
+      d.box(x, ys - 0.045, z, w, 0.09, 0.12, 0xd8dbd8, 'powder', 0.006);
+      d.box(x, ys - 0.06, z - 0.0605, w - 0.03, 0.045, 0.002, lit(0xfff3e4, 2.0), 'light');
+      for (const e of [-1, 1]) d.box(x + e * (w / 2 - 0.004), ys - 0.045, z, 0.008, 0.094, 0.124, 0x9aa0a2, 'metal');
+    }
+    for (const u of [4.6, 6.2, 7.8]) d.level.interiorLight(s * u, 2.05, -17.45, 0xf8f2e8, 2.0, 3.0);
+  }
+}
+
 export function pierFittings(d, put) {
   deckKickLights(d);
+  arcadeLights(d);
   wayfindingMonolith(d);
   bikeStands(d);
   baggageAnnex(d);

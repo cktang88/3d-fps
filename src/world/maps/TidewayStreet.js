@@ -4,6 +4,7 @@ import { STOP, stopFloor, raiseDetail, platformPosts, gateOffset, ticketIslands,
 import { signMaterial } from './Signage.js';
 import { drawKeypad, drawPoster, drawReader, drawTicketScreen, marksFor } from './TidewayArtwork.js';
 import { rainGlass } from '../../render/RainGlass.js';
+import { probeGlass } from '../../render/SceneProbes.js';
 
 // The street behind the tram stop: a kerbed footway and a row of four- and
 // five-storey buildings with shops on the ground floor. Along the west car's
@@ -46,14 +47,19 @@ const WET_GLASS = {
   open: { drops: 1, runs: 1 },
   sheltered: { drops: 0.45, runs: 0.3 },
   cover: { drops: 0.5, runs: 0.3, opacity: 0.12 },
+  // Shopfront panes and doors: the street mirrored from the probes, the
+  // near trams and lamps traced (STREET_NEAR), grime along the foot.
+  shop: { drops: 1, runs: 1, shop: true },
+  shopDry: { drops: 0.45, runs: 0.3, shop: true },
 };
 const wetGlass = new WeakMap();
 export function streetGlass(level, exposure = 'open') {
   const set = wetGlass.get(level) ?? wetGlass.set(level, {}).get(level);
   if (!set[exposure]) {
-    const { drops, runs, opacity } = WET_GLASS[exposure], m = level.mats.get('glass').clone();
+    const { drops, runs, opacity, shop } = WET_GLASS[exposure], m = level.mats.get('glass').clone();
     m.name = `tideway-glass-${exposure}`;
     if (opacity !== undefined) m.opacity = opacity;
+    else if (shop) shopGlass(m);
     else nightStreet(m);
     level.mats.surfaceOf?.set(m, 'glass');
     set[exposure] = rainGlass(m, { drops, runs });
@@ -84,6 +90,136 @@ function nightStreet(m) {
     #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|nightStreet';
+}
+
+// What a pane on the street mirrors that the probes cannot place, traced in
+// world space: the trams' long sides (lit saloon windows between pillars,
+// lit doorways, red body, cream roof band), the lit shopfronts and upper
+// windows of the north side, the stop canopy's soffit and LED battens, and
+// the lanterns' lenses on the columns and walls. streetNear(p, r) returns
+// the radiance along the ray and in .a how much of it is a near surface
+// (which hides the probe's far street behind it); lamp lenses only add.
+export const STREET_NEAR = /* glsl */`
+float snHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec3 snTram(float u, float y) {
+  float au = abs(u);
+  for (int i = 0; i < 3; i++) {
+    float dd = abs(u - (float(i) - 1.0) * 5.3);
+    if (dd < 0.65 && y < 2.41 && y > 0.3) {
+      if (dd > 0.6 || y > 2.36) return vec3(0.02);
+      return y < 0.36 ? vec3(0.12) : (y < 1.0 ? vec3(0.18, 0.17, 0.15) : vec3(0.42, 0.4, 0.34));
+    }
+  }
+  if (y < 0.45) return vec3(0.008);
+  if (y < 1.15) return y > 0.98 && y < 1.03 ? vec3(0.09, 0.085, 0.075) : vec3(0.05, 0.009, 0.009);
+  if (y < 2.05) {
+    float pil = au > 6.05 ? 1.0 : step(0.075, abs(fract(u / 1.3 + 0.5) - 0.5));
+    vec3 c = y < 1.42 ? vec3(0.07, 0.075, 0.12) : vec3(0.45, 0.43, 0.37);
+    return mix(vec3(0.02), c, pil);
+  }
+  if (y < 2.5) return y > 2.3 && y < 2.36 ? vec3(1.4, 1.35, 1.2) : vec3(0.16, 0.15, 0.13);
+  return vec3(0.075, 0.07, 0.06);
+}
+vec3 snShops(float x, float y) {
+  if (y < 0.55) return vec3(0.012);
+  if (y < 3.3) {
+    vec3 c = x < -24.6 ? vec3(0.3, 0.32, 0.34) : x < -14.2 ? vec3(0.55, 0.56, 0.54) : x < -5.4 ? vec3(0.4, 0.22, 0.1)
+      : x < 3.6 ? vec3(0.035, 0.036, 0.038) : x < 21.6 ? vec3(0.018) : vec3(0.42, 0.28, 0.15);
+    float mull = step(0.93, fract(x / 1.35)) + step(2.6, y) * step(y, 2.7);
+    return c * (1.0 - 0.9 * min(mull, 1.0));
+  }
+  if (y < 4.1) {
+    vec3 f = x < -24.6 ? vec3(0.04, 0.07, 0.14) : x < -14.2 ? vec3(0.05, 0.2, 0.1) : x < -5.4 ? vec3(0.3, 0.06, 0.04)
+      : x < 3.6 ? vec3(0.06, 0.24, 0.12) : x < 21.6 ? vec3(0.015) : vec3(0.3, 0.05, 0.04);
+    return f;
+  }
+  vec2 cell = vec2(floor(x / 2.6), floor((y - 4.6) / 3.1));
+  vec2 f = vec2(fract(x / 2.6), fract((y - 4.6) / 3.1));
+  float win = step(0.28, f.x) * step(f.x, 0.72) * step(0.12, f.y) * step(f.y, 0.68) * step(4.6, y);
+  float lit = step(0.62, snHash(cell));
+  return mix(vec3(0.016, 0.014, 0.012), mix(vec3(0.012, 0.013, 0.015), vec3(0.3, 0.22, 0.13), lit), win);
+}
+vec4 streetNear(vec3 p, vec3 r) {
+  float best = 1e3;
+  vec4 hit = vec4(0.0);
+  for (int i = 0; i < 2; i++) {
+    float cx = i == 0 ? -12.6 : 12.6;
+    for (int k = 0; k < 2; k++) {
+      float fz = k == 0 ? 22.75 : 20.25, s = k == 0 ? 1.0 : -1.0;
+      if ((p.z - fz) * s > 0.0 && r.z * s < -1e-4) {
+        float t = (fz - p.z) / r.z;
+        vec3 h = p + t * r;
+        float u = h.x - cx;
+        if (t < best && abs(u) < 7.45 && h.y > 0.2 && h.y < 3.06) { best = t; hit = vec4(snTram(u, h.y), 1.0); }
+      }
+    }
+  }
+  if (p.z < 25.4 && r.z > 1e-4) {
+    float t = (25.5 - p.z) / r.z;
+    vec3 h = p + t * r;
+    if (t < best && h.y > 0.0 && h.y < 16.0 && abs(h.x) < 33.0) { best = t; hit = vec4(snShops(h.x, h.y), 1.0); }
+  }
+  if (r.y > 1e-4 && p.y < 3.6) {
+    float t = (3.66 - p.y) / r.y;
+    vec3 h = p + t * r;
+    if (t < best && abs(h.x) < 3.44 && abs(h.z - 15.1) < 1.76) {
+      best = t;
+      float led = step(abs(abs(h.z - 15.1) - 0.95), 0.035) * step(abs(h.x), 2.7);
+      hit = vec4(mix(vec3(0.05, 0.06, 0.07), vec3(2.2, 2.5, 2.6), led), 1.0);
+    }
+  }
+  if (r.y > 1e-4) {
+    for (int i = 0; i < 8; i++) {
+      bool pole = i < 4;
+      float lx = pole ? (i == 0 ? -23.0 : i == 1 ? -4.0 : i == 2 ? 3.3 : 23.0)
+                      : (i == 4 ? -24.6 : i == 5 ? -14.2 : i == 6 ? 12.8 : 30.0);
+      vec3 c = pole ? vec3(lx, 8.0, 23.16) : vec3(lx, 4.99, 24.44);
+      float t = (c.y - p.y) / r.y;
+      if (t <= 0.0 || t > best) continue;
+      vec2 q = (p.xz + t * r.xz - c.xz) / (pole ? vec2(0.12, 0.3) : vec2(0.12, 0.24));
+      float d2 = dot(q, q);
+      hit.rgb += (pole ? vec3(1.0, 0.86, 0.68) * 22.0 : vec3(1.0, 0.8, 0.58) * 9.0) * (1.0 - smoothstep(0.7, 1.0, d2))
+        + vec3(0.25, 0.2, 0.15) * exp(-d2 * 0.08);
+    }
+  }
+  return hit;
+}`;
+
+// Shop glass: the probe's street (SceneProbes.probeGlass, from the
+// viewer's side) with the near street traced over it, both under Schlick's
+// Fresnel. A single pane reflects 4 % at each face and a sealed unit twice
+// that again, so F0 is 0.12 for the mix of fronts here: head on the shop's
+// light still wins, but the trams, lamps and fronts behind the viewer
+// show over its darker stock, and toward grazing the pane mirrors the
+// street while what is behind it fades. The beads of rain show their dark
+// refracting rims; splash-back dries along the foot of each pane, its top
+// ragged, with a few spots above.
+function shopGlass(m) {
+  m.roughness = 0.05;
+  m.defines = { ...(m.defines ?? {}), USE_UV: '' };
+  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey?.bind(m);
+  m.onBeforeCompile = (sh, r) => {
+    prev?.call(m, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + STREET_NEAR)
+      .replace('#include <opaque_fragment>', `{
+      vec3 vv = normalize(-vViewPosition);
+      float cosV = clamp(abs(dot(vv, normal)), 0.0, 1.0);
+      vec3 pw = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
+      vec3 rw = inverseTransformDirection(reflect(vv, normal), viewMatrix);
+      float graze = pow(1.0 - cosV, 5.0), fres = 0.12 + 0.88 * graze;
+      vec4 near = streetNear(pw, rw);
+      float gn = snHash(floor(vec2(vUv.x * 70.0, 0.0))), gs = snHash(floor(vUv * vec2(160.0, 90.0)));
+      float grime = (1.0 - smoothstep(0.02, 0.08 + 0.05 * gn, vUv.y)) * (0.6 + 0.4 * gs) + step(0.985, gs) * step(vUv.y, 0.35) * 0.5;
+      float rim = smoothstep(0.08, 0.45, length(normal - nonPerturbedNormal));
+      float a0 = diffuseColor.a;
+      diffuseColor.a = clamp(a0 + (1.0 - a0) * graze * 0.75 + grime * 0.3 + rim * 0.3, 0.0, 0.97);
+      vec3 refl = near.rgb * fres + max(near.rgb - vec3(0.6), vec3(0.0)) * 0.05;
+      outgoingLight += (refl - reflectedLight.indirectSpecular * near.a + grime * vec3(0.045, 0.04, 0.034) + rim * vec3(0.012)) / diffuseColor.a;
+    }
+    #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|shopGlass';
+  probeGlass(m, { f0: 0.12, strength: 1 });
 }
 
 // Shops with a striped canvas awning over their windows, and its colours.
@@ -1482,7 +1618,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   const jitter = (c, k = 0.08) => new THREE.Color(c).multiplyScalar(1 - k + 2 * k * rnd());
   // Upper windows and glass indoors stay plain; the shopfronts pass the wet
   // glass for their exposure.
-  const outGlass = streetGlass(level), dryGlass = streetGlass(level, 'sheltered');
+  const outGlass = streetGlass(level, 'shop'), dryGlass = streetGlass(level, 'shopDry');
   const glass = (W, x, y, z, w, h, mat = glassMat) => level.mesh(mat, new THREE.PlaneGeometry(w, h).translate(x, y, z).applyMatrix4(W.m), { cast: false });
   const S = wallSpace(d, 0, FRONT, north);
   const KELVIN = [2700, 2850, 3000, 3300, 3600, 4000].map(kelvin);

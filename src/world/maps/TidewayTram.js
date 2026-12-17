@@ -3,6 +3,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { WIPER } from './TidewayDetail.js';
 import { rainGlass } from '../../render/RainGlass.js';
 import { addShadowProxy } from '../../render/Lod.js';
+import { STREET_NEAR } from './TidewayStreet.js';
 
 // Two stopped single-section low-floor streetcars. Proportions follow the
 // Pragoimex VarioLF: 15.1 m long, 2.5 m wide, 3.06 m to the body roof,
@@ -243,13 +244,31 @@ function paneGlass(level, tint, { env = 1.5, opacity = 0.25, rain = false } = {}
           float schlick = 0.04 + 0.96 * pow(1.0 - c, 5.0), mirror = 0.04 + 0.96 * pow(1.0 - c, 2.4);
           diffuseColor.a = max(diffuseColor.a, 0.5);
           outgoingLight += reflectedLight.indirectSpecular * (mirror / schlick / diffuseColor.a - 1.0);
+        } else {
+          // From the street the pane mirrors the street: the probe's, with
+          // the near trams, shopfronts, canopy and lamp lenses traced over
+          // it (TidewayStreet STREET_NEAR), under Fresnel with both faces
+          // of the sheet (F0 0.08). Lamps and lit signs, far brighter than
+          // the range holds, are lifted a little as on the windscreen, so
+          // they show head on. Beads of rain show their dark rims.
+          vec3 vv = normalize(-vViewPosition);
+          float c = clamp(abs(dot(vv, normal)), 0.0, 1.0);
+          float schlick = 0.04 + 0.96 * pow(1.0 - c, 5.0), F = 0.08 + 0.92 * pow(1.0 - c, 5.0);
+          vec3 pw = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
+          vec4 near = streetNear(pw, inverseTransformDirection(reflect(vv, normal), viewMatrix));
+          vec3 env = mix(reflectedLight.indirectSpecular / schlick, near.rgb, near.a) + near.rgb * (1.0 - near.a);
+          vec3 mirror = env * F + max(env - vec3(0.6), vec3(0.0)) * (0.04 + 0.4 * F);
+          float rim = smoothstep(0.08, 0.45, length(normal - nonPerturbedNormal));
+          diffuseColor.a = clamp(max(diffuseColor.a, 0.6 * F + 0.4 * diffuseColor.a) + rim * 0.3, 0.0, 0.95);
+          outgoingLight += (mirror - reflectedLight.indirectSpecular + rim * vec3(0.012)) / diffuseColor.a;
         }` : '';
   if (!set.has(key)) {
     const m = new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.03, metalness: 0, ior: 1.5, envMapIntensity: env,
       transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
     m.name = 'tramPane';
-    m.customProgramCacheKey = () => 'tram-pane' + (rain ? '-out' : '');
+    m.customProgramCacheKey = () => 'tram-pane' + (rain ? '-out2' : '');
     m.onBeforeCompile = shader => {
+      if (rain) shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>' + STREET_NEAR);
       shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
         float graze = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 4.0);
         diffuseColor.a = mix(diffuseColor.a, 0.9, graze);${night}
