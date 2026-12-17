@@ -352,6 +352,11 @@ export function raiseDetail(d, dy) {
   raised.add = (g, ...rest) => d.add(g.translate(0, dy, 0), ...rest);
   return raised;
 }
+// The precast edge units: grimy concrete that stays dull in the rain, so
+// the nosing reads as worn stone instead of glittering.
+export function edgeStone(level) {
+  return finish(level, 'concrete', 'edgeStone', 'roughnessFactor = clamp(roughnessFactor, .35, .6);');
+}
 // Where the end ramps meet the street level.
 const STOP_END = (STOP.end + STOP.run).toFixed(2);
 const stopGlsl = /* glsl */`
@@ -701,7 +706,7 @@ export function platform(level, key, sign) {
             float grazing = smoothstep(.8, 3., length(ray));
             float reach = foot ? .3 + .04 * length(ray) : road > .5 ? .55 + .09 * length(ray)
               : (.4 + .06 * length(ray)) * (.6 + .4 * smoothstep(18., 20., deck.y));
-            p = deck + grazing * (dirV * (sn.r - .5) * reach + sideV * (sn.g - .5) * .025) + (1. - grazing) * jitter * .12;
+            p = deck + grazing * (dirV * (sn.r - .5) * reach + sideV * (sn.g - .5) * .025) + (1. - grazing) * (pits.ga - .5) * .12;
             footStreak = 1. + grazing * (.55 * smoothstep(.25, .75, textureGrad(uNoise, su * 1.6 + .37, sdx * 1.6, sdy * 1.6).b) - .3);
           }
           // Lit saloon windows and the open doors on the platform side of
@@ -712,8 +717,9 @@ export function platform(level, key, sign) {
           if (x > 5.05 && x < 20.15 && ray.y > 0. && p.y < 20.25 && y < 3.06) {
             behindCar = true;
             float u = x - 12.6, a = abs(u);
-            float saloon = stripe(a, 0., 5.95) * (1. - .85 * stripe(abs(a - 2.65), 0., .1))
-              * (1. - .85 * stripe(abs(a - 4.6), 0., .1)) * (1. - .85 * stripe(abs(a - .7), 0., .1));
+            // The pillars between the windows read as soft dark streaks.
+            float saloon = stripe(a, 0., 5.95) * (1. - .6 * stripe(abs(a - 2.65), 0., .16))
+              * (1. - .6 * stripe(abs(a - 4.6), 0., .16)) * (1. - .6 * stripe(abs(a - .7), 0., .16));
             float doors = stripe(abs(u), 0., .62) + stripe(abs(a - 5.3), 0., .62);
             glow += vec3(1.05,.93,.76) * (stripe(y, 1.83, .7) * saloon + stripe(y, 1.36, 1.08) * doors);
             glow += vec3(.86,.83,.78) * .18 * stripe(y, 2.56, .07);
@@ -819,10 +825,10 @@ export function platform(level, key, sign) {
   `, stopGlsl + roadGlsl + reflections, { stationSigns: { value: sign.map } }, /* glsl */`
     // The probes see a brighter street than the night one. Looking along
     // the road their mirror image held the track pale, so at grazing angles
-    // it is held back by up to 40%; looking down into a pool it is kept.
+    // it is held back by up to 60%; looking down into a pool it is kept.
     if (onRoad > 0.) {
       float grazing = 1. - abs(dot(normal, normalize(vViewPosition)));
-      reflectedLight.indirectSpecular *= 1. - .4 * smoothstep(.7, .95, grazing);
+      reflectedLight.indirectSpecular *= 1. - .6 * smoothstep(.6, .9, grazing);
     }
   `);
 }

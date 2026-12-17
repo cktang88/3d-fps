@@ -69,21 +69,9 @@ function stairs(d, put, s, t) {
 }
 
 export function pierFittings(d, put) {
+  // The seaward windbreak and its fittings are gone: the quay railing in
+  // TidewayHarbour stands on the cope instead.
   for (const s of sides) for (const t of sides) stairs(d, put, s, t);
-  // Socket plates bite into the concrete coping. Drizzle sits between the
-  // stiles. Crop the drip map differently on each pane.
-  d.box(0, 1.025, -25.769, 80, 0.07, 0.196, zinc, 'metal');
-  for (let i=-13; i<=13; i++) {
-    const x=i*2;
-    for (const y of [1.156, 3.7, 8.169]) {
-      d.box(x, y, -25.764, 0.305, 0.101, 0.07, steel, 'metal');
-      for (const k of sides) d.add(new THREE.CircleGeometry(0.023, 6).translate(x+k*0.11, y, -25.726), zinc, 'metal');
-    }
-    if (i === 13) continue;
-    const crop = [0, 0.035*(i+15)% 0.27, 0.97, 0.66];
-    put('drizzle', x+1, 2.38, -25.814, 1.906, 2.57, 0, {crop, mirror:i%2===0});
-    put('drizzle', x+1, 6, -25.814, 1.906, 4.48, 0, {mirror:i%3===0});
-  }
 }
 
 // A cast channel with slotted covers. Keep the upper flange flush with

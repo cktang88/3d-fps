@@ -1,0 +1,849 @@
+import * as THREE from 'three';
+
+// Four cars parked nose-in on the station forecourts: a five-door C-segment
+// hatchback and a compact people-carrier working as a minicab. Each body is
+// lofted from side, plan and section curves. The paint is clear-coated and
+// beads the rain on its upper panels; the glass is tinted over a dim cabin.
+// Every car keeps the old parked-car collider footprint.
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+const UP = V(0, 1, 0);
+// The forecourt concrete tops out at 8 mm.
+const FLOOR = 0.008;
+// Collider footprint of the parked car this replaces: length and width.
+const BOX = [4.375, 1.788];
+const SEAM = 0.0018;
+
+// Car-local axes: x forward (nose at +L/2), y up, z to the right (the UK
+// driver's side). Curves are [x, value] pairs, eased between points.
+const STYLES = {
+  hatch: {
+    L: 4.3, H: 1.44, axles: [1.27, -1.38], archR: 0.385,
+    tyre: { R: 0.315, W: 0.205, rim: 0.205, track: 0.772 },
+    top: [[-2.15, 0.97], [-2.02, 0.985], [-1.93, 1.03], [-1.62, 1.395], [-1.5, 1.425], [-0.8, 1.44], [-0.05, 1.425],
+      [0.1, 1.395], [0.95, 0.93], [1.25, 0.885], [1.8, 0.8], [2.15, 0.72]],
+    belt: [[-2.15, 0.93], [-1.6, 0.985], [-0.4, 0.955], [0.9, 0.905], [1.6, 0.82], [2.15, 0.74]],
+    bottom: [[-2.15, 0.34], [-1.9, 0.24], [-1.6, 0.175], [1.45, 0.165], [1.9, 0.2], [2.15, 0.22]],
+    half: [[-2.15, 0.855], [-1.6, 0.893], [0, 0.9], [1.5, 0.895], [2.15, 0.865]],
+    camber: 0.045, insetDeck: 0.1, insetCabin: 0.215, flare: 0.012,
+    front: { Rz: 0.34, Ry: 0.05, bow: 0.03, lean: 0.12, y0: 0.45 },
+    rear: { Rz: 0.3, Ry: 0.06, bow: 0.02, lean: 0.16, y0: 0.6 },
+    windscreen: [0.1, 0.95], rearGlass: [-1.93, -1.62],
+    // Door glass [rear, front, tint].
+    sideGlass: [[-0.22, 0.84, 'clear'], [-1.24, -0.3, 'clear']],
+    // Gloss black: B-pillar, mirror sail, scuttle. [x0, x1, j0, j1]
+    black: [[-0.3, -0.22, 12, 17], [0.84, 0.95, 12, 16], [0.95, 1.03, 17, 24]],
+    seams: [0.8, -0.26, -1.16], cowlSeam: 1.035,
+    head: [1.83, 2.15, 8, 11], tail: [-2.15, -1.87, 8, 11],
+    grille: [0.565, 0.645, 0.46], intake: [0.29, 0.39, 0.5], plate: [0.455, 0.64], bumperSeam: 0.55,
+    seats: [-0.3, -1.22], dash: [0.42, 0.91], wheel: [0.4, 0.93], mirror: 0.7, handles: [-0.1, -1.02],
+    antenna: -1.35,
+  },
+  mpv: {
+    L: 4.4, H: 1.58, axles: [1.33, -1.33], archR: 0.39,
+    tyre: { R: 0.322, W: 0.215, rim: 0.205, track: 0.78 },
+    top: [[-2.2, 1.05], [-2.16, 1.08], [-2.1, 1.47], [-2.03, 1.548], [-1.85, 1.572], [-0.6, 1.58], [0.05, 1.565],
+      [0.2, 1.535], [1.2, 0.975], [1.5, 0.92], [1.95, 0.84], [2.2, 0.77]],
+    belt: [[-2.2, 1.0], [-1.7, 1.03], [-0.2, 0.99], [1.1, 0.955], [1.7, 0.86], [2.2, 0.78]],
+    bottom: [[-2.2, 0.38], [-1.95, 0.25], [-1.6, 0.18], [1.55, 0.17], [1.95, 0.2], [2.2, 0.22]],
+    half: [[-2.2, 0.865], [-1.7, 0.9], [0, 0.905], [1.5, 0.9], [2.2, 0.865]],
+    camber: 0.04, insetDeck: 0.1, insetCabin: 0.16, flare: 0.014,
+    front: { Rz: 0.36, Ry: 0.05, bow: 0.03, lean: 0.14, y0: 0.5 },
+    rear: { Rz: 0.26, Ry: 0.06, bow: 0.02, lean: 0.06, y0: 0.7 },
+    windscreen: [0.2, 1.2], rearGlass: [-2.14, -2.04],
+    sideGlass: [[-0.12, 1.08, 'clear'], [-1.1, -0.2, 'privacy'], [-1.95, -1.18, 'privacy']],
+    black: [[-0.2, -0.12, 12, 17], [-1.18, -1.1, 12, 17], [1.08, 1.2, 12, 16], [1.2, 1.28, 17, 24]],
+    clad: true,
+    seams: [1.0, -0.16, -1.14], cowlSeam: 1.285,
+    head: [1.86, 2.2, 8, 11], tail: [-2.2, -2.03, 7, 13],
+    grille: [0.56, 0.7, 0.5], intake: [0.28, 0.4, 0.52], plate: [0.475, 0.78], bumperSeam: 0.6,
+    seats: [-0.15, -1.1], dash: [0.55, 1.15], wheel: [0.52, 0.98], mirror: 0.95, handles: [0.02, -0.98],
+    rails: [-1.8, -0.1],
+  },
+};
+
+// Paint, rims and plates per car. Plates are fictional registrations.
+export const FORECOURT_CARS = [
+  { x: 25.6, z: 6, style: 'hatch', paint: 0x2c4862, rim: 0xb9bec3, yaw: Math.PI + 0.025, steer: 0, plate: 'TW19 KXR' },
+  { x: 25.6, z: -6, style: 'mpv', paint: 0x8e9398, rim: 0x3a3d40, yaw: Math.PI - 0.02, steer: 0.12, plate: 'PH68 NYD', lit: true },
+  { x: -25.6, z: 6, style: 'hatch', paint: 0x6c1517, rim: 0xb9bec3, yaw: 0.015, steer: -0.07, plate: 'TW71 ZRB' },
+  { x: -25.6, z: -6, style: 'mpv', paint: 0xd2d3cf, rim: 0x9ea3a8, yaw: -0.03, steer: 0, plate: 'PH20 LKE' },
+];
+
+// Monotone cubic through the points: smooth, with no overshoot.
+function curve(pts) {
+  const n = pts.length, xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const h = [], d = [], m = [];
+  for (let i = 0; i < n - 1; i++) { h[i] = xs[i + 1] - xs[i]; d[i] = (ys[i + 1] - ys[i]) / h[i]; }
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) {
+    if (d[i - 1] * d[i] <= 0) m[i] = 0;
+    else { const a = 2 * h[i] + h[i - 1], b = h[i] + 2 * h[i - 1]; m[i] = (a + b) / (a / d[i - 1] + b / d[i]); }
+  }
+  return x => {
+    if (x <= xs[0]) return ys[0];
+    if (x >= xs[n - 1]) return ys[n - 1];
+    let i = 0;
+    while (x > xs[i + 1]) i++;
+    const t = (x - xs[i]) / h[i], t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h[i] * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h[i] * m[i + 1];
+  };
+}
+
+// ---- Body section ----
+// 25 points per half section, from the underbody centre round the right
+// side to the roof centre:
+//   0-4   underbody, wheel-arch liner and rocker
+//   5-11  side wall from sill to shoulder
+//   12-17 belt seal, side glass and roof rail
+//   18-24 roof (or bonnet, or glass) to the centre line
+// 18-20 sit 1.8 mm apart and carry the bonnet shut line.
+const SIDE = [[0, -0.02, 0], [0.1, -0.004, 0.6], [0.3, 0, 1], [0.55, -0.002, 1], [0.78, -0.006, 0.6], [0.92, -0.018, 0.2], [1, -0.042, 0]];
+const GREEN = [[0.03, 0.12], [0.07, 0.16], [0.5, 0.5], [0.9, 0.86], [0.97, 0.95], [1, 1]];
+const NP = 25, J_SIDE = 5, J_BELT = 12, J_ROOF = 17, J_GROOVE = 19;
+
+function rounding(d, R, span) {
+  return d < R ? 1 - (R / span) * (1 - Math.sqrt(Math.max(0, 1 - (1 - d / R) ** 2))) : 1;
+}
+
+function makeShape(st) {
+  const T = curve(st.top), S = curve(st.belt), B = curve(st.bottom), HW = curve(st.half);
+  const L2 = st.L / 2, wcy = st.tyre.R - 0.012;
+  const archTop = x => {
+    let y = -1;
+    for (const ax of st.axles) {
+      const u = x - ax;
+      if (Math.abs(u) < st.archR) y = Math.max(y, wcy + Math.sqrt(st.archR ** 2 - u * u));
+    }
+    return y;
+  };
+  const section = x => {
+    const t = T(x), b = B(x), hw = HW(x);
+    const s = Math.min(S(x), t - 0.045);
+    const gh = smooth(0.08, 0.3, t - s);
+    const cam = lerp(0.02, st.camber, gh);
+    const g = Math.max(t - cam - s, 0.012);
+    const zs = hw - 0.042, zr = hw - lerp(st.insetDeck, st.insetCabin, gh);
+    const yA = Math.max(b, archTop(x));
+    let fl = 0;
+    for (const ax of st.axles) fl += st.flare * Math.exp(-(((x - ax) / 0.55) ** 2));
+    const P = [[0, b], [hw - 0.33, b], [hw - 0.33, yA], [hw - 0.05, yA], [hw - 0.028, Math.max(b + 0.06, yA + 0.003)]];
+    const y0 = b + 0.09;
+    SIDE.forEach(([k, dz, f], i) => P.push([hw + dz + fl * f, Math.max(y0 + k * (s - y0), yA + 0.004 * (i + 2))]));
+    GREEN.forEach(([fy, fz], i) => P.push([zs + (zr - zs) * fz + (i === 2 ? 0.012 * gh : 0), s + fy * g]));
+    for (const z of [zr - 0.04, zr - 0.04 - SEAM, zr - 0.04 - 2 * SEAM, zr * 0.62, zr * 0.36, zr * 0.15, 0]) P.push([z, t - cam * (z / zr) ** 2]);
+    // Round the nose and tail in plan and over the top and bottom edges.
+    const dF = L2 - x, dR = x + L2, half = (t - b) / 2, yc = (t + b) / 2;
+    const sz = Math.min(rounding(dF, st.front.Rz, hw), rounding(dR, st.rear.Rz, hw));
+    const sy = Math.min(rounding(dF, st.front.Ry, half), rounding(dR, st.rear.Ry, half));
+    for (const p of P) { p[0] *= sz; p[1] = yc + (p[1] - yc) * sy; }
+    return P;
+  };
+  // The bumpers bow forward at the centre and the faces lean back.
+  const warp = (x, y, z) => {
+    const wf = smooth(L2 - 0.55, L2, x), wr = smooth(-L2 + 0.55, -L2, x), zz = (z / 0.9) ** 2;
+    return x - wf * (st.front.bow * zz + st.front.lean * (y - st.front.y0)) + wr * (st.rear.bow * zz + st.rear.lean * (y - st.rear.y0));
+  };
+  return { T, S: x => Math.min(S(x), T(x) - 0.045), B, HW, section, warp, archTop, wcy };
+}
+
+// Loft stations: dense through the end roundings, the arches and the glass,
+// with every region edge on a station so no boundary steps.
+function stations(st) {
+  const L2 = st.L / 2, soft = [], hard = [];
+  const add = (list, x) => { if (x >= -L2 - 1e-9 && x <= L2 + 1e-9) list.push(clamp(x, -L2, L2)); };
+  for (let k = 0; k <= 31; k++) add(soft, lerp(-L2, L2, k / 31));
+  for (const [e, s, end] of [[L2, -1, st.front], [-L2, 1, st.rear]]) {
+    for (let k = 0; k <= 7; k++) add(soft, e + s * end.Rz * (1 - Math.cos(k / 7 * Math.PI / 2)));
+    for (let k = 1; k <= 3; k++) add(soft, e + s * end.Ry * (1 - Math.cos(k / 3 * Math.PI / 2)));
+    add(hard, e);
+  }
+  for (const ax of st.axles) for (let k = -6; k <= 6; k++) add(Math.abs(k) === 6 ? hard : soft, ax + st.archR * Math.sin(k / 6 * Math.PI / 2));
+  for (let k = 1; k < 9; k++) add(soft, lerp(st.windscreen[0], st.windscreen[1], k / 9));
+  for (let k = 1; k < 5; k++) add(soft, lerp(st.rearGlass[0], st.rearGlass[1], k / 5));
+  for (const [a, b] of [st.windscreen, st.rearGlass, ...st.sideGlass]) for (const x of [a, b, a + 0.03, b - 0.03]) add(hard, x);
+  for (const r of [...st.black, st.head, st.tail]) add(hard, r[0]), add(hard, r[1]);
+  const seams = [...st.seams, st.cowlSeam];
+  const xs = [...hard];
+  soft.sort((a, b) => a - b);
+  for (const x of soft) if (!xs.some(h => Math.abs(h - x) < 0.012) && !seams.some(s => Math.abs(s - x) < 0.015)) xs.push(x);
+  for (const s of seams) xs.push(s - SEAM, s, s + SEAM);
+  xs.sort((a, b) => a - b);
+  return xs.filter((x, i) => i === 0 || x - xs[i - 1] > 1e-6);
+}
+
+const within = (r, x) => x > r[0] && x < r[1];
+
+function classify(st, shape, x, j) {
+  if (j === 0) return 'under';
+  if (j <= 2) return 'liner';
+  if (j === 3) return shape.archTop(x) > 0 ? 'liner' : 'under';
+  if (within(st.head, x) && j >= st.head[2] && j < st.head[3]) return 'head';
+  if (within(st.tail, x) && j >= st.tail[2] && j < st.tail[3]) return j === st.tail[2] && st.tail[3] - st.tail[2] < 4 ? 'reverse' : 'tail';
+  if (st.clad && j < J_SIDE + 2) return 'clad';
+  for (const [a, b, tint] of st.sideGlass) {
+    if (j < J_BELT || j > J_BELT + 3 || !within([a, b], x)) continue;
+    return j > J_BELT && j < J_BELT + 3 && within([a + 0.03, b - 0.03], x) ? tint : 'black';
+  }
+  for (const [a, b] of [st.windscreen, st.rearGlass]) {
+    if (j < J_ROOF || !within([a, b], x)) continue;
+    return j > J_ROOF && within([a + 0.03, b - 0.03], x) ? 'clear' : 'black';
+  }
+  for (const r of st.black) if (within(r, x) && j >= r[2] && j < r[3]) return 'black';
+  return 'paint';
+}
+
+// Builds the body shell as triangle lists per finish, right half mirrored.
+function buildShell(st, shape) {
+  const xs = stations(st), nS = xs.length, L2 = st.L / 2;
+  const P = new Float32Array(nS * NP * 3), shade = new Float32Array(nS * NP).fill(1);
+  const seamKind = new Map(st.seams.map(s => [s, 'door']));
+  seamKind.set(st.cowlSeam, 'cowl');
+  for (let i = 0; i < nS; i++) {
+    const x = xs[i], S = shape.section(x), kind = seamKind.get(x);
+    for (let j = 0; j < NP; j++) {
+      let [z, y] = S[j], k = 1;
+      if (kind === 'door' && j >= 4 && j <= J_BELT) { z -= 0.0025; k = 0.1; }
+      if (kind === 'cowl' && j >= J_ROOF) { y -= 0.0025; k = 0.1; }
+      if (j === J_GROOVE && x > st.cowlSeam && x < L2 - 0.004) { y -= 0.0025; k = 0.1; }
+      const o = (i * NP + j) * 3;
+      P[o] = shape.warp(x, y, z); P[o + 1] = y; P[o + 2] = z;
+      shade[i * NP + j] = k;
+    }
+  }
+  const idx = [];
+  for (let i = 0; i < nS - 1; i++) for (let j = 0; j < NP - 1; j++) {
+    const a = i * NP + j, b = a + NP;
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const grid = new THREE.BufferGeometry();
+  grid.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  grid.setIndex(idx);
+  grid.computeVertexNormals();
+  const N = grid.attributes.normal.array;
+  for (let i = 0; i < nS; i++) for (const j of [0, NP - 1]) {
+    const o = (i * NP + j) * 3, l = Math.hypot(N[o], N[o + 1]) || 1;
+    N[o] /= l; N[o + 1] /= l; N[o + 2] = 0;
+  }
+
+  const out = {};
+  const bucket = k => (out[k] ??= { p: [], n: [], s: [] });
+  const a = V(), b = V(), c = V();
+  const put = (B, vs, side, off) => {
+    a.fromArray(P, vs[0] * 3); b.fromArray(P, vs[1] * 3); c.fromArray(P, vs[2] * 3);
+    if (b.sub(a).cross(c.sub(a)).lengthSq() < 1e-12) return;
+    const order = side > 0 ? vs : [vs[0], vs[2], vs[1]];
+    for (const v of order) {
+      const o = v * 3;
+      B.p.push(P[o] + N[o] * off, P[o + 1] + N[o + 1] * off, (P[o + 2] + N[o + 2] * off) * side);
+      B.n.push(N[o], N[o + 1], N[o + 2] * side);
+      B.s.push(shade[v]);
+    }
+  };
+  for (let i = 0; i < nS - 1; i++) for (let j = 0; j < NP - 1; j++) {
+    const kind = classify(st, shape, (xs[i] + xs[i + 1]) / 2, j);
+    const q0 = i * NP + j, q1 = q0 + NP;
+    for (const side of [1, -1]) for (const tri of [[q0, q1, q0 + 1], [q1, q1 + 1, q0 + 1]]) {
+      put(bucket(kind), tri, side, 0);
+      // Behind each headlamp lens: a chrome reflector 35 mm deep.
+      if (kind === 'head') put(bucket('reflector'), tri, side, -0.035);
+    }
+  }
+  // Flat caps close the nose and tail inside the bumper faces.
+  for (const [i, dir] of [[nS - 1, 1], [0, -1]]) {
+    const ring = [];
+    for (let j = 0; j < NP; j++) ring.push(V().fromArray(P, (i * NP + j) * 3));
+    for (let j = NP - 2; j > 0; j--) ring.push(ring[j].clone().setZ(-ring[j].z));
+    const yc = (ring[0].y + ring[NP - 1].y) / 2, C = V(shape.warp(xs[i], yc, 0), yc, 0);
+    const B = bucket('paint');
+    for (let j = 0; j < ring.length; j++) {
+      const p = ring[j], q = ring[(j + 1) % ring.length];
+      const n = q.clone().sub(C).cross(p.clone().sub(C));
+      if (n.lengthSq() < 1e-12) continue;
+      const flip = n.x * dir < 0, tri = flip ? [C, p, q] : [C, q, p];
+      n.normalize().multiplyScalar(flip ? -1 : 1);
+      for (const v of tri) { B.p.push(v.x, v.y, v.z); B.n.push(n.x, n.y, n.z); B.s.push(1); }
+    }
+  }
+  const geoms = {};
+  for (const [k, B] of Object.entries(out)) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(B.n, 3));
+    g.setAttribute('shade', new THREE.Float32BufferAttribute(B.s, 1));
+    geoms[k] = g;
+  }
+  return { geoms, xs, P, N };
+}
+
+// ---- Small geometry helpers ----
+// Surface of revolution about +z. The profile runs [radius, depth]; the
+// surface faces to the right of its direction of travel.
+function revolve(profile, segs) {
+  const n = profile.length, pos = [], idx = [];
+  for (let i = 0; i < segs; i++) {
+    const a = i / segs * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    for (const [r, h] of profile) pos.push(r * c, r * s, h);
+  }
+  for (let i = 0; i < segs; i++) {
+    const i1 = (i + 1) % segs;
+    for (let j = 0; j < n - 1; j++) {
+      const a = i * n + j, b = i1 * n + j;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g.toNonIndexed();
+}
+
+// A six-sided solid from its eight corners: four at each end, in order.
+function hexa(c) {
+  const faces = [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]];
+  const pos = [], centre = c.reduce((s, p) => s.add(p), V()).multiplyScalar(1 / 8);
+  for (const f of faces) {
+    const [p, q, r, s] = f.map(i => c[i]);
+    let quad = [p, q, r, s];
+    const n = q.clone().sub(p).cross(r.clone().sub(p));
+    if (n.dot(p.clone().sub(centre)) < 0) quad = [p, s, r, q];
+    for (const i of [0, 1, 2, 0, 2, 3]) pos.push(quad[i].x, quad[i].y, quad[i].z);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+const box = (cx, cy, cz, sx, sy, sz) => new THREE.BoxGeometry(sx, sy, sz).translate(cx, cy, cz).toNonIndexed();
+
+// ---- Wheels ----
+// Tyre section from the inner bead to the outer bead: a bulging sidewall,
+// rounded shoulders and a tread with two circumferential grooves.
+function tyreGeometry({ R, W, rim }) {
+  const w = W / 2, g = 0.007;
+  const wall = [[rim + 0.003, 0.84], [rim + 0.03, 0.97], [lerp(rim, R, 0.5), 1.03], [R - 0.035, 0.99], [R - 0.012, 0.91], [R - 0.002, 0.78]];
+  const tread = [[R, -0.62], [R, -0.5], [R - g, -0.48], [R - g, -0.36], [R, -0.34], [R, 0.34], [R - g, 0.36], [R - g, 0.48], [R, 0.5], [R, 0.62]];
+  const prof = [...wall.map(([r, h]) => [r, -h * w]), ...tread.map(([r, h]) => [r, h * w]), ...wall.slice().reverse().map(([r, h]) => [r, h * w])];
+  return revolve(prof, 30);
+}
+
+// Alloy wheel, outer face towards +z: lip, barrel, ten spokes in pairs,
+// centre cap and nuts, with the brake disc and caliper behind.
+function wheelParts({ W, rim }, rear) {
+  const w = W / 2, parts = [];
+  const lipR = rim - 0.017;
+  parts.push(['alloy', revolve([[rim + 0.006, w * 0.84], [rim + 0.002, w * 0.96], [rim - 0.007, w * 0.99], [lipR, w * 0.94]], 30)]);
+  parts.push(['barrel', revolve([[lipR, w * 0.94], [lipR - 0.004, w * 0.7], [lipR - 0.008, -w * 0.6], [lipR - 0.02, -w * 0.85]], 24)]);
+  parts.push(['dark', revolve([[lipR - 0.02, -w * 0.85], [0.02, -w * 0.85]], 16)]);
+  const face = r => lerp(w * 0.8, w * 0.93, (r - 0.055) / (lipR - 0.055));
+  for (let k = 0; k < 5; k++) for (const da of [-0.14, 0.14]) {
+    const th = k / 5 * Math.PI * 2 + da + Math.PI / 2, c = Math.cos(th), s = Math.sin(th);
+    const at = (r, u, h) => V(r * c - u * s, r * s + u * c, h);
+    const r0 = 0.05, r1 = lipR + 0.002, u0 = 0.013, u1 = 0.01, t = 0.028;
+    const spoke = hexa([at(r0, -u0, face(r0)), at(r0, u0, face(r0)), at(r0, u0, face(r0) - t), at(r0, -u0, face(r0) - t),
+      at(r1, -u1, face(r1)), at(r1, u1, face(r1)), at(r1, u1, face(r1) - t), at(r1, -u1, face(r1) - t)]);
+    parts.push(['alloy', spoke]);
+  }
+  parts.push(['alloy', revolve([[0.07, w * 0.72], [0.066, w * 0.8], [0.032, w * 0.84], [0.03, w * 0.9], [0.0, w * 0.92]], 20)]);
+  for (let k = 0; k < 5; k++) {
+    const th = (k + 0.5) / 5 * Math.PI * 2 + Math.PI / 2;
+    parts.push(['nut', new THREE.CylinderGeometry(0.009, 0.009, 0.014, 6).rotateX(Math.PI / 2)
+      .translate(0.045 * Math.cos(th), 0.045 * Math.sin(th), w * 0.82).toNonIndexed()]);
+  }
+  // Disc and hat, then the caliper behind the axle at the top.
+  parts.push(['disc', revolve([[0.152, -w * 0.62], [0.152, -w * 0.32], [0.075, -w * 0.32], [0.072, -w * 0.1], [0.0, -w * 0.1]], 28)]);
+  const ca = rear ? Math.PI * 0.72 : Math.PI * 0.72, cc = Math.cos(ca), cs = Math.sin(ca);
+  parts.push(['caliper', new THREE.BoxGeometry(0.05, 0.12, 0.05).rotateZ(ca).translate(0.128 * cc, 0.128 * cs, -w * 0.4).toNonIndexed()]);
+  return parts;
+}
+
+// ---- Number plates ----
+// One 1024 x 512 canvas: eight 520 x 111 mm plates, front white, rear yellow.
+function plateTexture(cars) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024; canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  cars.forEach((car, i) => {
+    for (const [col, fill] of [[0, '#f2f2ee'], [1, '#f1c51c']]) {
+      const x = col * 512, y = i * 128 + 9;
+      ctx.fillStyle = '#202020';
+      ctx.fillRect(x, y, 512, 110);
+      ctx.fillStyle = fill;
+      ctx.fillRect(x + 3, y + 3, 506, 104);
+      ctx.fillStyle = '#121212';
+      ctx.font = '700 86px "DejaVu Sans Condensed", "Liberation Sans Narrow", "Arial Narrow", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText?.(car.plate, x + 256, y + 58, 470);
+    }
+  });
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
+// ---- Materials ----
+const BEAD_PARS = /* glsl */`
+varying vec3 vBeadP;
+vec2 beadHash(vec2 p) {
+  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+  return fract(sin(p) * 43758.5453);
+}
+// One layer of rain beads on a square grid: the slope of a shallow dome
+// inside each bead, flat between them. 'fill' is the share of cells wet.
+vec2 beadSlope(vec2 p, float cell, float fill) {
+  vec2 q = p / cell, id = floor(q), f = fract(q);
+  vec2 h = beadHash(id);
+  if (h.x > fill) return vec2(0.0);
+  vec2 c = 0.3 + 0.4 * beadHash(id + 17.0);
+  vec2 d = (f - c) / (0.16 + 0.16 * h.y);
+  float l2 = dot(d, d);
+  return l2 < 1.0 ? d * 0.8 / sqrt(max(1.0 - 0.85 * l2, 0.05)) : vec2(0.0);
+}
+`;
+// Beads tilt the clear-coat normal on panels that face the sky. Each layer
+// fades out before its cells shrink below a pixel.
+const BEAD_APPLY = /* glsl */`
+#ifdef USE_CLEARCOAT
+{
+  vec2 bp = vBeadP.xz;
+  float fw = length(fwidth(bp));
+  vec3 wN = inverseTransformDirection(clearcoatNormal, viewMatrix);
+  float up = smoothstep(0.45, 0.8, wN.y) * (gl_FrontFacing ? 1.0 : 0.0);
+  vec2 bs = beadSlope(bp, 0.011, 0.5) * (1.0 - smoothstep(0.002, 0.005, fw))
+          + beadSlope(bp + 0.37, 0.026, 0.3) * (1.0 - smoothstep(0.005, 0.012, fw));
+  bs *= up;
+  if (dot(bs, bs) > 0.0) clearcoatNormal = normalize((viewMatrix * vec4(normalize(wN + vec3(bs.x, 0.0, bs.y)), 0.0)).xyz);
+}
+#endif
+`;
+// The inside of the shell is the trim seen through the glass: dark and matt.
+const INSIDE = /* glsl */`
+if (!gl_FrontFacing) {
+  material.diffuseColor = vec3(0.016);
+  material.diffuseContribution = vec3(0.016);
+  material.metalness = 0.0;
+  material.roughness = 0.9;
+  material.specularColor = vec3(0.02);
+  material.specularColorBlended = vec3(0.02);
+  #ifdef USE_CLEARCOAT
+    material.clearcoat = 0.0;
+  #endif
+}
+`;
+
+function paintMaterial(level) {
+  const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide });
+  m.name = 'tidewayCarPaint';
+  m.customProgramCacheKey = () => 'tideway-car-paint';
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBeadP;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvBeadP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + BEAD_PARS)
+      .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n' + BEAD_APPLY)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + INSIDE);
+  };
+  level.mats?.surfaceOf?.set(m, 'metal');
+  level.mats?.applyUnify?.(m, { grime: 0.05, wet: 0.25, rmin: 0.12, sat: 1, contact: 0.3, streaks: 0.12 });
+  return m;
+}
+
+// Tinted float glass. Reflection rises towards grazing angles.
+function glassMaterial(level, name, color, opacity) {
+  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.03, metalness: 0, ior: 1.5, envMapIntensity: 1.4,
+    transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+  m.name = name;
+  m.customProgramCacheKey = () => 'tideway-car-glass';
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float graze = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 5.0);
+      diffuseColor.a = mix(diffuseColor.a, 0.92, graze);
+      #include <opaque_fragment>`);
+  };
+  level.mats?.surfaceOf?.set(m, 'glass');
+  return m;
+}
+
+function lensMaterial(level, lit) {
+  const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.04,
+    emissive: lit ? new THREE.Color(0.5, 0.025, 0.012) : 0x000000 });
+  m.name = lit ? 'tidewayCarTailLit' : 'tidewayCarTail';
+  level.mats?.surfaceOf?.set(m, 'glass');
+  level.mats?.applyUnify?.(m, { grime: 0.03, wet: 0.3, rmin: 0.1, sat: 1, contact: 0.2, streaks: 0 });
+  return m;
+}
+
+function plateMaterial(level, map) {
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.38, metalness: 0 });
+  m.name = 'tidewayCarPlates';
+  level.mats?.surfaceOf?.set(m, 'metal');
+  level.mats?.applyUnify?.(m, { grime: 0.08, wet: 0.3, rmin: 0.2, sat: 1, contact: 0.2, streaks: 0 });
+  return m;
+}
+
+// Dry paving under each car, lighter and matt against the wet forecourt.
+function dryMaterial(level) {
+  const m = new THREE.MeshStandardMaterial({ color: 0x7b7f81, roughness: 0.94, metalness: 0, vertexColors: true,
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  m.name = 'tidewayCarDry';
+  level.mats?.applyUnify?.(m, { grime: 0.3, wet: 0, puddle: 0, rmin: 0.7, sat: 0.4, contact: 0.4, streaks: 0, alphaOK: true });
+  return m;
+}
+
+// A soft rounded rectangle of vertex alpha, ragged where the rain creeps in.
+function dryPatch(L, W, seed) {
+  const nx = 16, nz = 8, pos = [], col = [], idx = [];
+  let s = seed;
+  const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const hx = L / 2 + 0.12, hz = W / 2 + 0.1;
+  for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) {
+    const x = lerp(-hx, hx, i / nx), z = lerp(-hz, hz, k / nz);
+    const ex = Math.min(hx - Math.abs(x), hz - Math.abs(z));
+    const a = smooth(0, 0.32, ex - 0.05 * rand()) * (0.78 + 0.1 * rand());
+    pos.push(x, 0, z); col.push(1, 1, 1, a);
+  }
+  for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
+    const a = i * (nz + 1) + k, b = a + nz + 1;
+    idx.push(a, a + 1, b, b, a + 1, b + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length / 3).fill([0, 1, 0]).flat(), 3));
+  g.setIndex(idx);
+  return g.toNonIndexed();
+}
+
+// ---- One body style, built once in car-local space ----
+function buildStyle(st) {
+  const shape = makeShape(st);
+  const { geoms, xs, P, N } = buildShell(st, shape);
+  const L2 = st.L / 2, parts = [];
+  // part: [finish, geometry, colour]; finish is a detail surface or one of
+  // the car's own: paint (body colour), black, lens, tail, glow.
+  const add = (finish, g, color = null) => parts.push([finish, g, color]);
+  const sec = x => shape.section(x);
+  // Surface points on the side wall and on the top, by height and by z.
+  const sideAt = (x, y) => {
+    const S = sec(x);
+    for (let j = J_SIDE; j < J_ROOF; j++) {
+      const [z0, y0] = S[j], [z1, y1] = S[j + 1];
+      if (y >= y0 && y <= y1 && y1 > y0) {
+        const t = (y - y0) / (y1 - y0);
+        return { z: lerp(z0, z1, t), tilt: Math.atan2(z0 - z1, y1 - y0) };
+      }
+    }
+    return { z: S[J_BELT][0], tilt: 0 };
+  };
+  const topAt = (x, z) => {
+    const S = sec(x);
+    for (let j = J_ROOF; j < NP - 1; j++) {
+      const [z0, y0] = S[j], [z1, y1] = S[j + 1];
+      if (z <= z0 && z >= z1) return V(shape.warp(x, y0, z), lerp(y0, y1, (z0 - z) / Math.max(z0 - z1, 1e-6)), z);
+    }
+    return V(x, S[NP - 1][1], z);
+  };
+  const onTop = (x, z, lift) => {
+    const p = topAt(x, Math.abs(z)), px = topAt(x + 0.01, Math.abs(z)), pz = topAt(x, Math.abs(z) + 0.01);
+    const n = pz.sub(p).cross(px.sub(p)).normalize();
+    if (n.y < 0) n.negate();
+    p.z = z; n.z *= Math.sign(z) || 1;
+    return p.addScaledVector(n, lift);
+  };
+
+  // Bumpers, grille and plates sit on the flat caps and follow the warp.
+  const warpGeom = g => {
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setX(i, shape.warp(p.getX(i), p.getY(i), p.getZ(i)));
+    g.computeVertexNormals();
+    return g;
+  };
+  const [g0, g1, gz] = st.grille, [i0, i1, iz] = st.intake;
+  add('black', warpGeom(box(L2 + 0.004, (g0 + g1) / 2, 0, 0.012, g1 - g0, gz * 2)));
+  for (const y of [lerp(g0, g1, 0.36), lerp(g0, g1, 0.68)]) add('black', warpGeom(box(L2 + 0.011, y, 0, 0.006, 0.008, gz * 2 - 0.04)));
+  add('stainless', warpGeom(box(L2 + 0.012, g0 + 0.004, 0, 0.004, 0.006, gz * 2 - 0.02)), 0xc4c9ce);
+  add('rubber', warpGeom(box(L2 + 0.004, (i0 + i1) / 2, 0, 0.012, i1 - i0, iz * 2)), 0x0f1011);
+  for (const y of [lerp(i0, i1, 0.33), lerp(i0, i1, 0.66)]) add('black', warpGeom(box(L2 + 0.011, y, 0, 0.006, 0.01, iz * 2 - 0.05)));
+  // Rear: bumper shut line and a black diffuser.
+  const rb = shape.B(-L2) + st.rear.Ry;
+  add('black', warpGeom(box(-L2 - 0.002, st.bumperSeam, 0, 0.006, 0.004, 1.1)));
+  add('rubber', warpGeom(box(-L2 - 0.004, rb + 0.035, 0, 0.012, 0.07, 1.0)), 0x111213);
+
+  // Folded door mirrors, body colour, on gloss black sails.
+  {
+    const x = st.mirror, y = shape.S(x) + 0.075, { z, tilt } = sideAt(x, y);
+    for (const side of [1, -1]) {
+      const g = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI).scale(0.115, 0.062, 0.07).rotateX(-tilt).translate(x, y, z + 0.004);
+      if (side < 0) g.scale(1, 1, -1);
+      add('paint', side < 0 ? flipWinding(g.toNonIndexed()) : g.toNonIndexed());
+      const stalk = box(x + 0.1, y - 0.03, (z - 0.01) * side, 0.05, 0.03, 0.03);
+      add('black', stalk);
+    }
+  }
+  // Door handles: body-colour pulls over black pockets.
+  for (const x of st.handles) {
+    const y = shape.S(x) - 0.075, { z } = sideAt(x, y);
+    for (const side of [1, -1]) {
+      add('black', new THREE.CapsuleGeometry(0.016, 0.1, 3, 8).rotateZ(Math.PI / 2).scale(1, 1, 0.2).translate(x, y, (z + 0.001) * side).toNonIndexed());
+      add('paint', new THREE.CapsuleGeometry(0.012, 0.11, 3, 8).rotateZ(Math.PI / 2).scale(1, 1, 0.55).translate(x, y, (z + 0.008) * side).toNonIndexed());
+    }
+  }
+  // Wipers parked along the scuttle, and the hatch's rear wiper.
+  {
+    const xw = st.windscreen[1] - 0.06;
+    for (const [z0, z1, pz] of [[0.66, 0.06, 0.32], [0.02, -0.56, -0.22]]) {
+      let prev = null;
+      for (let k = 0; k <= 5; k++) {
+        const z = lerp(z0, z1, k / 5), p = onTop(xw - 0.02 * Math.sin(k / 5 * Math.PI), z, 0.012);
+        if (prev) add('rubber', rodGeometry(prev, p, 0.007), 0x111214);
+        prev = p;
+      }
+      const pivot = onTop(st.windscreen[1] + 0.03, pz, 0.01), mid = onTop(xw + 0.01, (z0 + z1) / 2, 0.022);
+      add('rubber', rodGeometry(pivot, mid, 0.008), 0x151617);
+    }
+    if (st.antenna !== undefined) {
+      const x = st.rearGlass[0] + 0.07, a = onTop(x, 0, 0.015), b = onTop(x + 0.2, 0.16, 0.015);
+      add('rubber', rodGeometry(a, b, 0.008), 0x141516);
+      add('black', new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.1, 0.05, 0.026).translate(st.antenna, shape.T(st.antenna) - 0.004, 0).toNonIndexed());
+    }
+  }
+  // Roof rails on the people-carrier.
+  if (st.rails) {
+    const [x0, x1] = st.rails, zr = sec((x0 + x1) / 2)[J_ROOF][0] - 0.07;
+    for (const side of [1, -1]) {
+      const y = topAt((x0 + x1) / 2, zr).y;
+      add('stainless', box((x0 + x1) / 2, y + 0.04, zr * side, x1 - x0, 0.025, 0.035), 0x2b2e31);
+      for (const x of [x0 + 0.08, x1 - 0.08]) add('rubber', box(x, topAt(x, zr).y + 0.02, zr * side, 0.1, 0.04, 0.04), 0x151617);
+    }
+  }
+  // Arch lips: black plastic beads round every wheel opening.
+  for (const ax of st.axles) {
+    const pts = [];
+    for (let k = 0; k <= 12; k++) {
+      const x = ax + st.archR * 0.995 * Math.sin((k / 12 - 0.5) * Math.PI), S = sec(x);
+      pts.push(V(x, S[4][1] + 0.004, S[J_SIDE][0] - 0.006));
+    }
+    for (const side of [1, -1]) {
+      const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => p.clone().setZ(p.z * side))), 20, 0.014, 5).toNonIndexed();
+      add('rubber', g, 0x161718);
+    }
+  }
+  // Headlamp internals: projectors in chrome rings and an unlit LED strip.
+  {
+    const [hx0, hx1, j0, j1] = st.head, ids = xs.map((x, i) => i).filter(i => xs[i] > hx0 && xs[i] < hx1);
+    const pick = (f, j) => { const i = ids[Math.floor(f * (ids.length - 1))]; return [V().fromArray(P, (i * NP + j) * 3), V().fromArray(N, (i * NP + j) * 3)]; };
+    for (const f of [0.35, 0.75]) {
+      const [p, n] = pick(f, (j0 + j1) >> 1);
+      for (const side of [1, -1]) {
+        const c = p.clone().addScaledVector(n, -0.024).multiply(V(1, 1, side)), nn = n.clone().multiply(V(1, 1, side));
+        const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), nn);
+        add('glass', new THREE.SphereGeometry(0.024, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).applyQuaternion(q).translate(c.x, c.y, c.z).toNonIndexed(), 0x1b2126);
+        add('stainless', new THREE.TorusGeometry(0.027, 0.004, 4, 14).applyQuaternion(q).translate(c.x, c.y, c.z).toNonIndexed(), 0xaab0b6);
+      }
+    }
+    const strip = ids.map(i => V().fromArray(P, (i * NP + j0) * 3).addScaledVector(V().fromArray(N, (i * NP + j0) * 3), -0.012).add(V(0, 0.012, 0)));
+    for (const side of [1, -1]) for (let k = 0; k < strip.length - 1; k++) {
+      add('drl', rodGeometry(strip[k].clone().multiply(V(1, 1, side)), strip[k + 1].clone().multiply(V(1, 1, side)), 0.006));
+    }
+  }
+  // Cabin, seen dimly through the glass: floor, dash, wheel, seats.
+  {
+    const trim = 0x1c1d20, seat = 0x222326;
+    const floorX = [st.rearGlass[0] + 0.05, st.dash[1]];
+    add('rubber', box((floorX[0] + floorX[1]) / 2, shape.B(0) + 0.14, 0, floorX[1] - floorX[0], 0.04, 1.5), trim);
+    const [d0, d1] = st.dash, dy = shape.S(d1) - 0.07;
+    add('round', [(d0 + d1) / 2, dy, 0, d1 - d0, 0.15, 1.46, trim, 'rubber', 0.05, 0]);
+    add('round', [d0 + 0.05, dy + 0.1, 0.37, 0.1, 0.07, 0.3, 0x141517, 'rubber', 0.02, 0]);
+    const [wx, wy] = st.wheel;
+    add('rubber', new THREE.TorusGeometry(0.18, 0.015, 6, 22).rotateY(Math.PI / 2).rotateZ(0.5).translate(wx, wy, 0.37).toNonIndexed(), 0x101112);
+    add('rubber', rodGeometry(V(wx, wy, 0.37), V(wx + 0.18, wy - 0.09, 0.37), 0.03), 0x141516);
+    const [fx, rx] = st.seats, base = shape.B(0) + 0.3;
+    for (const z of [-0.37, 0.37]) {
+      add('round', [fx + 0.22, base + 0.06, z, 0.5, 0.12, 0.48, seat, 'rubber', 0.035, 0]);
+      add('round', [fx - 0.03, base + 0.4, z, 0.12, 0.62, 0.5, seat, 'rubber', 0.045, 0.22]);
+      add('round', [fx - 0.13, base + 0.8, z, 0.1, 0.17, 0.27, seat, 'rubber', 0.035, 0.22]);
+    }
+    add('round', [rx + 0.3, base + 0.07, 0, 0.48, 0.13, 1.3, seat, 'rubber', 0.04, 0]);
+    add('round', [rx, base + 0.4, 0, 0.12, 0.62, 1.32, seat, 'rubber', 0.045, 0.28]);
+    for (const z of [-0.45, 0, 0.45]) add('round', [rx - 0.11, base + 0.77, z, 0.09, 0.14, 0.24, seat, 'rubber', 0.03, 0.28]);
+    // Parcel shelf or boot floor behind the rear seats.
+    const sx0 = -L2 + 0.25, sx1 = rx - 0.08, sy = st.rails ? base + 0.2 : shape.S(sx1) - 0.02;
+    add('rubber', box((sx0 + sx1) / 2, sy, 0, sx1 - sx0, 0.025, 1.3), trim);
+    const hx = st.windscreen[0] - 0.12;
+    add('round', [hx, shape.T(hx) - 0.085, 0, 0.04, 0.06, 0.22, 0x0f1011, 'rubber', 0.012, 0]);
+  }
+  return { st, shape, geoms, parts };
+}
+
+function rodGeometry(a, b, r, segs = 6) {
+  const axis = b.clone().sub(a), len = axis.length();
+  const g = new THREE.CylinderGeometry(r, r, len, segs, 1, true);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, axis.normalize()));
+  const c = a.clone().add(b).multiplyScalar(0.5);
+  return g.translate(c.x, c.y, c.z).toNonIndexed();
+}
+
+function flipWinding(g) {
+  const p = g.attributes.position, n = g.attributes.normal;
+  for (let i = 0; i < p.count; i += 3) for (const att of [p, n]) {
+    if (!att) continue;
+    const x = att.getX(i + 1), y = att.getY(i + 1), z = att.getZ(i + 1);
+    att.setXYZ(i + 1, att.getX(i + 2), att.getY(i + 2), att.getZ(i + 2));
+    att.setXYZ(i + 2, x, y, z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+// Accumulates world-space triangles with vertex colours for one material.
+class Batch {
+  constructor() { this.p = []; this.n = []; this.c = []; this.uv = []; }
+  push(g, color, shadeOn = false) {
+    const p = g.attributes.position, n = g.attributes.normal, s = g.attributes.shade, uv = g.attributes.uv;
+    const col = new THREE.Color(color);
+    for (let i = 0; i < p.count; i++) {
+      this.p.push(p.getX(i), p.getY(i), p.getZ(i));
+      this.n.push(n.getX(i), n.getY(i), n.getZ(i));
+      const k = shadeOn && s ? s.getX(i) : 1;
+      this.c.push(col.r * k, col.g * k, col.b * k);
+      if (uv) this.uv.push(uv.getX(i), uv.getY(i));
+    }
+  }
+  mesh(material, name) {
+    if (!this.p.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    if (this.uv.length) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, material);
+    m.name = name;
+    m.matrixAutoUpdate = false;
+    m.receiveShadow = true;
+    return m;
+  }
+}
+
+const BLACK = 0x08090a, DRL = 0xd9dde0;
+const SHELL_FINISH = {
+  under: ['rubber', 0x101112], liner: ['rubber', 0x0c0d0e], clad: ['rubber', 0x1a1b1d],
+  reflector: ['stainless', 0x8d9298],
+};
+
+export function forecourtCars(level, d, cars = FORECOURT_CARS) {
+  const styles = {};
+  const batch = { paint: new Batch(), clear: new Batch(), privacy: new Batch(), lens: new Batch(), tail: new Batch(),
+    tailLit: new Batch(), glow: new Batch(), plate: new Batch(), dry: new Batch() };
+  const physics = level.game?.physics;
+  cars.forEach((car, ci) => {
+    const style = (styles[car.style] ??= buildStyle(STYLES[car.style]));
+    const { st, shape, geoms, parts } = style;
+    const q = new THREE.Quaternion().setFromAxisAngle(UP, car.yaw);
+    const M = new THREE.Matrix4().compose(V(car.x, FLOOR, car.z), q, V(1, 1, 1));
+    const world = g => g.clone().applyMatrix4(M);
+    for (const [k, g] of Object.entries(geoms)) {
+      if (k === 'paint') batch.paint.push(world(g), car.paint, true);
+      else if (k === 'black') batch.paint.push(world(g), BLACK, true);
+      else if (k === 'clear' || k === 'privacy') batch[k].push(world(g), 0xffffff);
+      else if (k === 'head') batch.lens.push(world(g), 0xffffff);
+      else if (k === 'tail') (car.lit ? batch.tailLit : batch.tail).push(world(g), 0x7a0b0b);
+      else if (k === 'reverse') batch.tail.push(world(g), 0x9aa0a4);
+      else if (SHELL_FINISH[k]) d.add(world(g), SHELL_FINISH[k][1], SHELL_FINISH[k][0]);
+    }
+    for (const [finish, g, color] of parts) {
+      if (finish === 'round') {
+        // Rounded boxes go through the detail layer's bevelled box.
+        const [x, y, z, w, h, dep, col, kind, r, rz] = g, c = V(x, y, z).applyMatrix4(M);
+        d.box(c.x, c.y, c.z, w, h, dep, col, kind, r, car.yaw, 0, rz);
+      } else if (finish === 'paint') batch.paint.push(world(g), car.paint);
+      else if (finish === 'black') batch.paint.push(world(g), BLACK);
+      else if (finish === 'drl') (car.lit ? batch.glow.push(world(g), new THREE.Color(1.15, 1.12, 1.05)) : d.add(world(g), DRL, 'laminate'));
+      else d.add(world(g), color, finish);
+    }
+    // Wheels: front pair steered, tyres flattened where they meet the ground.
+    const { R, W, track } = st.tyre, wcy = shape.wcy;
+    for (const [ai, ax] of st.axles.entries()) for (const side of [1, -1]) {
+      const W4 = new THREE.Matrix4().compose(V(ax, wcy, track * side),
+        new THREE.Quaternion().setFromAxisAngle(UP, (side < 0 ? Math.PI : 0) + (ai === 0 ? car.steer : 0)), V(1, 1, 1));
+      const WM = M.clone().multiply(W4);
+      const tyre = tyreGeometry(st.tyre).applyMatrix4(W4), p = tyre.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const y = p.getY(i);
+        if (y < 0.06) {
+          // Contact patch: flat on the ground, the sidewall bulging over it.
+          const bulge = smooth(0.06, 0.0, y) * 0.007, dz = p.getZ(i) - track * side;
+          p.setY(i, Math.max(y, 0.0));
+          if (Math.abs(dz) > W * 0.3) p.setZ(i, p.getZ(i) + Math.sign(dz) * bulge);
+        }
+      }
+      tyre.computeVertexNormals();
+      d.add(tyre.applyMatrix4(M), 0x18191a, 'rubber');
+      for (const [kind, g] of wheelParts(st.tyre, ai === 1)) {
+        const wg = g.clone().applyMatrix4(WM);
+        if (kind === 'alloy') d.add(wg, car.rim, 'stainless');
+        else if (kind === 'barrel') d.add(wg, 0x55595d, 'stainless');
+        else if (kind === 'nut') d.add(wg, 0x9ca1a6, 'stainless');
+        else if (kind === 'dark') d.add(wg, 0x0b0c0d, 'rubber');
+        else if (kind === 'disc') d.add(wg, 0x7d7671, 'metal');
+        else d.add(wg, 0x2d3033, 'powder');
+      }
+      level.blob?.(...wheelSpot(M, ax, track * side), 0.42, 0.3, -car.yaw, FLOOR + 0.008, 1);
+    }
+    // Plates front and rear.
+    for (const [col, dir, y] of [[0, 1, st.plate[0]], [1, -1, st.plate[1]]]) {
+      const x = dir * (st.L / 2 + 0.006);
+      const g = new THREE.PlaneGeometry(0.52, 0.111).rotateY(dir * Math.PI / 2).translate(x, y, 0).toNonIndexed();
+      const uv = g.attributes.uv, v0 = 1 - (ci * 128 + 9 + 110) / 512, v1 = 1 - (ci * 128 + 9) / 512;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (col + uv.getX(i)) / 2, lerp(v0, v1, uv.getY(i)));
+      const pa = g.attributes.position;
+      for (let i = 0; i < pa.count; i++) pa.setX(i, shape.warp(pa.getX(i), pa.getY(i), pa.getZ(i)) + dir * 0.002);
+      batch.plate.push(g.applyMatrix4(M), 0xffffff);
+    }
+    // Dry paving and a contact shadow under the body.
+    batch.dry.push(dryPatch(st.L, st.half ? 1.8 : 1.8, 97 + ci * 31).applyMatrix4(new THREE.Matrix4().compose(V(car.x, FLOOR + 0.002, car.z), q, V(1, 1, 1))), 0xffffff);
+    level.blob?.(car.x, car.z, st.L + 0.4, 2.05, -car.yaw, FLOOR + 0.006, 1);
+    // Collider, navigation proxy and map outline of the old parked car.
+    const H = st.H + FLOOR, centre = V(car.x, H / 2, car.z);
+    physics?.addStaticBox(centre, V(BOX[0] / 2, H / 2, BOX[1] / 2), q, { surface: 'metal' });
+    const proxy = new THREE.BoxGeometry(BOX[0], H, BOX[1]);
+    proxy.applyMatrix4(new THREE.Matrix4().compose(centre, q, V(1, 1, 1)));
+    level.navGeos?.push(proxy);
+    level.minimapShapes?.push({ x: car.x, z: car.z, w: BOX[0], d: BOX[1], rot: -car.yaw, fill: 'rgba(210,215,220,0.3)' });
+  });
+
+  const map = plateTexture(cars);
+  const mats = {
+    paint: paintMaterial(level),
+    clear: glassMaterial(level, 'tidewayCarGlass', 0x1a2224, 0.5),
+    privacy: glassMaterial(level, 'tidewayCarPrivacy', 0x0b0e10, 0.82),
+    lens: glassMaterial(level, 'tidewayCarLens', 0xffffff, 0.12),
+    tail: lensMaterial(level, false), tailLit: lensMaterial(level, true),
+    glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
+    plate: plateMaterial(level, map), dry: dryMaterial(level),
+  };
+  mats.glow.name = 'tidewayCarGlow';
+  for (const [k, b] of Object.entries(batch)) {
+    const mesh = b.mesh(mats[k], 'tidewayCar-' + k);
+    if (!mesh) continue;
+    if (k === 'dry') { mesh.renderOrder = -1; mesh.receiveShadow = false; }
+    mesh.updateMatrix();
+    level.group.add(mesh);
+  }
+}
+
+function wheelSpot(M, ax, z) {
+  const p = V(ax, 0, z).applyMatrix4(M);
+  return [p.x, p.z];
+}
+
+// Exposed for the QA probes.
+export const carStyles = () => Object.fromEntries(Object.entries(STYLES).map(([k, st]) => [k, buildStyle(st)]));

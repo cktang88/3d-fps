@@ -6,7 +6,7 @@ import { streetcar } from './TidewayTram.js';
 import { stopBays, streetLayers, tramStop, tramStreet } from './TidewayStreet.js';
 import { hallDetail } from './TidewayHall.js';
 import { harbourDetail, parapetMaterial, skyline, windbreakGlass } from './TidewayHarbour.js';
-import { STOP, gateOffset, hallFloor, officeWindows, platform, platformPosts, quayAds, stopFloor, tramAds } from './TidewayFinish.js';
+import { STOP, edgeStone, gateOffset, hallFloor, officeWindows, platform, platformPosts, quayAds, stopFloor, tramAds } from './TidewayFinish.js';
 import { platformPrint, travelPrints } from './TidewayPrint.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -386,20 +386,12 @@ export function build(level) {
   edge(platform(level,'planks',sign), 0, 0, -21.4, 57, 0.015, 8.8);
   const towers = ['facadeA', 'facadeB'].map(key => officeWindows(level, key));
 
-  // Seaward parapet and glazed windbreak. Continuous collision follows
-  // the glass, including behind the upper landing.
-  slab(0, -25.85, 82, 0.3, 1.01, parapetMaterial(level));
-  box(windbreakGlass(level), 0, 4.65, -25.85, 82, 7.3, 0.06, { cast: false });
-  // Powder-coated aluminium framing: the scanned steel read as rusty timber.
-  // 60 x 120 mm mullions; caps and gaskets are in the harbour detail.
-  const mullion = enamel('mullion', 0x2e3639, 0.55, 0.32, 0.4);
-  // The waist-height guide bars sit below the eye line, so keep them soft.
-  const railGlow = glow('tidewaveRail', 0xdcebff, 1.2);
-  for (let x = -40; x <= 40; x += 2) {
-    edge(mullion, x, 4.6, -25.85, 0.06, 7.49, 0.12);
-    if (x % 8 === 0) edge(railGlow, x, 1.05, -25.65, 1, 0.05, 0.05);
-  }
-  for (const height of [3.7, 8.3]) edge(mullion, 0, height, -25.85, 82, 0.08, 0.15);
+  // Seaward boundary. The quay reads as an open berth: a galvanised
+  // railing on the cope (TidewayHarbour), with the edge, fenders, lines
+  // and hull beyond it. The old parapet and windbreak stay as invisible
+  // colliders, so the playable edge and its height are unchanged.
+  box(parapetMaterial(level), 0, 0.505, -25.85, 82, 1.01, 0.3, { render: false });
+  box(windbreakGlass(level), 0, 4.65, -25.85, 82, 7.3, 0.06, { render: false });
   edge(gold, 0, 0.013, -25.1, 82, 0.009, 0.11);
   for (const s of sides) {
     // One open lobby per team. Recessing both exits at the wings of
@@ -1091,7 +1083,7 @@ export function build(level) {
     const street = streetLayers(level);
     for (const s of sides) wipers.push(...streetcar(level, d, put, street.lit,
       { cx: s * 12.6, open: s < 0 ? [-1, 1] : [-1], number: s > 0 ? 'unit0' : 'unit1', lead: s }));
-    tramStop(level, d, { paving: platform(level, 'asphalt', sign), forecourt: platform(level, 'forecourt', sign), line: gold });
+    tramStop(level, d, { paving: platform(level, 'asphalt', sign), forecourt: platform(level, 'forecourt', sign), line: gold, edgeUnits: edgeStone(level) });
     stopBays(level, d, put, street.lit, cladBays);
     tramStreet(level, d, { ...street, footway: platform(level, 'paving', sign) });
     street.finish();

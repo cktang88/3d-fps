@@ -843,14 +843,15 @@ function pierGate(d, level, P, quad) {
   for (const k of sides) pane(run / 2 - door, 2.74, k * (door + (run / 2 - door) / 2), 1.53, 0.065);
   pane(2 * door, 2.885 - top - 0.07, 0, (2.885 + top + 0.07) / 2, 0.065);
   // Sliding leaves run just inside the glass line on a header track:
-  // 50 mm stiles, deep bottom rail, two frosted manifestation bands.
+  // 50 mm stiles, deep bottom rail, a row of frosted manifestation squares.
   for (const k of sides) {
     const cx = k * door / 2, w = door - 0.01;
     for (const e of sides) frame(0.05, top - 0.005, 0.045, cx + e * (w / 2 - 0.025), top / 2, -0.04);
     frame(w, 0.06, 0.045, cx, top - 0.035, -0.04);
     frame(w, 0.11, 0.045, cx, 0.06, -0.04);
     pane(w - 0.1, top - 0.18, cx, (top + 0.05) / 2 + 0.02, -0.04);
-    for (const y of [1.0, 1.55]) part(w - 0.1, 0.05, 0.002, cx, y, -0.037, 0xdde3e6, 'laminate');
+    const dots = Math.floor((w - 0.16) / 0.09);
+    for (let i = 0; i < dots; i++) part(0.04, 0.04, 0.002, cx + (i - (dots - 1) / 2) * 0.09, 1.45, -0.037, 0xc5ccd0, 'laminate');
     part(0.012, 1.1, 0.03, cx - k * (w / 2 - 0.08), 1.05, -0.075, 0xb9bec2, 'stainless');
   }
   frame(4 * door, 0.2, 0.16, 0, top + 0.1, -0.12);

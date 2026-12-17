@@ -153,8 +153,20 @@ vec4 probeIrradianceCube(vec3 wn) {
   // already gives: keep about the bounce share of its irradiance.
   return vec4(probeBlend(vPrbW, wn, 1.0, textureCubeUV(envMap, envMapRotation * wn, 1.0).rgb, uProbeDiffuse), 1.0);
 }
-vec4 probeRadianceCube(vec3 R, float roughness) {
-  return vec4(probeBlend(vPrbW, R, roughness, textureCubeUV(envMap, envMapRotation * R, roughness).rgb, 1.0), 1.0);
+vec4 probeRadianceCube(vec3 R, float roughness, vec3 wn) {
+  vec3 g = textureCubeUV(envMap, envMapRotation * R, roughness).rgb;
+  // A rain film or polished floor smears reflections along the view: lamps
+  // and signs streak vertically on wet paving. Glossy up-facing surfaces
+  // take a sharper lobe spread over three elevations instead of one.
+  float streak = smoothstep(0.75, 0.95, wn.y) * (1.0 - smoothstep(0.12, 0.45, roughness)) * step(0.5, uProbeOn);
+  if (streak <= 0.0) return vec4(probeBlend(vPrbW, R, roughness, g, 1.0), 1.0);
+  float r = roughness * mix(1.0, 0.5, streak), a = (0.05 + roughness * 0.9) * streak;
+  vec3 hi = normalize(R + vec3(0.0, a, 0.0)), lo = R - vec3(0.0, a, 0.0);
+  lo.y = max(lo.y, 0.02);
+  vec3 c = probeBlend(vPrbW, R, r, g, 1.0) * 0.4
+    + probeBlend(vPrbW, hi, r, g, 1.0) * 0.3
+    + probeBlend(vPrbW, normalize(lo), r, g, 1.0) * 0.3;
+  return vec4(c, 1.0);
 }
 #define IRON_PROBE
 #else
@@ -170,7 +182,7 @@ function physicalChunk() {
   const irr = 'textureCubeUV( envMap, envMapRotation * worldNormal, 1.0 )';
   const rad = 'textureCubeUV( envMap, envMapRotation * reflectVec, roughness )';
   if (!src.includes(irr) || !src.includes(rad)) return null;
-  patchedChunk = src.replace(irr, 'probeIrradianceCube( worldNormal )').replace(rad, 'probeRadianceCube( reflectVec, roughness )');
+  patchedChunk = src.replace(irr, 'probeIrradianceCube( worldNormal )').replace(rad, 'probeRadianceCube( reflectVec, roughness, transformDirectionByInverseViewMatrix( normal, viewMatrix ) )');
   return patchedChunk;
 }
 

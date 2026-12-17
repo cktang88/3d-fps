@@ -2678,12 +2678,18 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   // with three rubber pads stands on two trapezoid cheeks, each welded to a
   // shoe clamped down on its rail; flat bars brace the cheeks low down.
   // Powder-coated teal, the shoes left bare with rust round their nuts.
-  const railEnd = 31.0;
+  // Each rail is laid flush in the asphalt. Across it from the field side:
+  // a bitumen seal, the 55 mm head polished by the wheels, the 36 mm groove
+  // full of grime, the duller guard lip and another seal.
+  const railEnd = 31.0, railLen = 2 * railEnd + 1;
+  const railHead = new THREE.MeshStandardMaterial({ color: 0xa3a8ac, metalness: 1, roughness: 0.04 });
+  level.mats.applyUnify(railHead, { grime: 0.05, wet: 0.2, rmin: 0.12, sat: 1, contact: 0, streaks: 0 });
   for (const z of [20.78, 22.22]) {
     const t = Math.sign(z - 21.5);
-    d.box(0, 0.003, z, 2 * railEnd + 1, 0.006, 0.06, 0x9aa2a5, 'metal');
-    d.box(0, 0.002, z - t * 0.05, 2 * railEnd + 1, 0.004, 0.035, 0x111315, 'enamel');
-    for (const e of [-0.06, 0.085]) d.box(0, 0.0015, z + t * e, 2 * railEnd + 1, 0.003, 0.045, 0x15171a, 'stone');
+    level.mesh(railHead, new THREE.BoxGeometry(railLen, 0.006, 0.055).translate(0, 0.003, z), { cast: false });
+    d.box(0, 0.001, z - t * 0.0455, railLen, 0.002, 0.036, 0x0b0c0d, 'enamel');
+    d.box(0, 0.0025, z - t * 0.0695, railLen, 0.005, 0.012, 0x5b5f62, 'metal');
+    for (const e of [0.035, -0.083]) d.box(0, 0.0015, z + t * e, railLen, 0.003, 0.015, 0x0a0a0b, 'enamel');
   }
   const teal = 0x1d5b5e, bare = 0x6b6f70, rust = 0x6a3a22;
   // A flat steel plate of outline pts (x, y), t thick, centred on z.
@@ -2714,6 +2720,20 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     bar([X(0.3), 20.8], [X(1.25), 22.2], 0.12, 0.05, 0.01, teal, 'powder');
     bar([X(0.3), 22.2], [X(1.25), 20.8], 0.135, 0.05, 0.01, teal, 'powder');
     d.box(X(1.35), 0.1, 21.5, 0.06, 0.08, 1.43, teal, 'powder', 0.004);
+    // A yellow and black board on two stubs above the plate and a red lamp
+    // on top, so the end of the line reads from along the street.
+    const b0 = 20.7, b1 = 22.3, y0 = 0.68, y1 = 0.9, w = 0.16, fx = X(-0.006);
+    for (const e of sides) d.box(X(0.04), 0.65, 21.5 + e * 0.6, 0.04, 0.06, 0.04, teal, 'powder');
+    d.box(X(0.025), (y0 + y1) / 2, 21.5, 0.05, y1 - y0 + 0.04, b1 - b0 + 0.04, 0x1a1c1d, 'powder', 0.004);
+    const chevrons = [];
+    for (let k = -2; k * w < b1 - b0; k++) {
+      const c = (k & 1 ? [0.02, 0.02, 0.02] : [0.85, 0.62, 0.05]), zc = z => Math.min(b1, Math.max(b0, z));
+      const za = b0 + k * w, lean = y1 - y0;
+      chevrons.push({ p: [[fx, y0, zc(za)], [fx, y0, zc(za + w)], [fx, y1, zc(za + w + lean)], [fx, y1, zc(za + lean)]], c: [c, c, c, c], n: [-s, 0, 0] });
+    }
+    d.add(quads(chevrons), 0xffffff, 'enamel');
+    d.box(X(0.03), y1 + 0.06, 21.5, 0.1, 0.08, 0.12, 0x1a1c1d, 'powder', 0.008);
+    d.box(X(-0.022), y1 + 0.06, 21.5, 0.006, 0.05, 0.07, new THREE.Color(0xff2a1a).multiplyScalar(2.4), 'light');
     solid(s * railEnd + s * 0.65, 0.55, 21.5, 1.3, 1.1, 2.3);
   }
 
@@ -2854,7 +2874,7 @@ function sheet(xs, zs, y) {
 // a to b in n equal steps, both ends included.
 const steps = (a, b, n) => Array.from({ length: n + 1 }, (_, k) => a + ((b - a) * k) / n);
 
-export function tramStop(level, d, { paving, forecourt, line }) {
+export function tramStop(level, d, { paving, forecourt, line, edgeUnits }) {
   const { back, edge, end, crossing, run } = STOP, foot = end + run, lip = 0.36;
   // Columns are close where the floor falls to the ends and to the crossing
   // between the cars, a metre apart along the level stretch.
@@ -2894,9 +2914,9 @@ export function tramStop(level, d, { paving, forecourt, line }) {
       }
     }
     const list = [];
-    units.forEach(([xa, xb], i) => {
-      const tone = 0.95 + 0.1 * abs((sin(i * 12.9898) * 43758.5453) % 1);
-      const c = new THREE.Color(0x9a978f).multiplyScalar(tone).toArray();
+    // Cast in grimy concrete that stays dull in the rain (edgeUnits).
+    const c = [1, 1, 1];
+    units.forEach(([xa, xb]) => {
       const at = ([o, h], x) => [x, h === null ? 0.001 : max(0.001, stopFloor(x, edge - o) + 0.006 + h), edge - o];
       for (let k = 0; k + 1 < section.length; k++) {
         const [p, q] = [section[k], section[k + 1]];
@@ -2904,7 +2924,7 @@ export function tramStop(level, d, { paving, forecourt, line }) {
         list.push({ p: [at(p, xa + 0.003), at(p, xb - 0.003), at(q, xb - 0.003), at(q, xa + 0.003)], c: [c, c, c, c], n });
       }
     });
-    d.add(quads(list), 0xffffff, 'stone');
+    level.mesh(edgeUnits, quads(list), { worldUV: 1, cast: false });
   }
   {
     // The gold line: 1.34 m dashes on 2 m centres, painted over the falls
