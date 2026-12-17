@@ -821,7 +821,7 @@ function pierGate(d, level, P, quad) {
   const glass = level.mats.get('glass');
   const pane = (w, h, px, py, pz) => level.mesh(glass, local(new THREE.PlaneGeometry(w, h).translate(px, py, pz)), { cast: false });
   // The navy face around the glazing, in the builder's own material.
-  const navy = [...level.batches.keys()].find(k => k.name === 'hallNavy');
+  const navy = [...(level.batches?.keys() ?? [])].find(k => k.name === 'hallNavy');
   const face = (w, h, px, py) => {
     const g = local(new THREE.BoxGeometry(w, h, 0.33).translate(px, py, -0.16));
     if (navy) level.mesh(navy, g); else d.add(g, 0x17344a, 'powder');

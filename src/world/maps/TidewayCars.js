@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Four cars parked nose-in on the station forecourts: a five-door C-segment
 // hatchback and a compact people-carrier working as a minicab. Each body is
@@ -23,44 +24,44 @@ const STYLES = {
   hatch: {
     L: 4.3, H: 1.44, axles: [1.27, -1.38], archR: 0.385,
     tyre: { R: 0.315, W: 0.205, rim: 0.205, track: 0.772 },
-    top: [[-2.15, 0.97], [-2.02, 0.985], [-1.93, 1.03], [-1.62, 1.395], [-1.5, 1.425], [-0.8, 1.44], [-0.05, 1.425],
-      [0.1, 1.395], [0.95, 0.93], [1.25, 0.885], [1.8, 0.8], [2.15, 0.72]],
+    top: [[-2.15, 0.975], [-2.03, 0.99], [-1.96, 1.03], [-1.66, 1.385], [-1.5, 1.415], [-0.9, 1.44], [-0.35, 1.44],
+      [-0.1, 1.425], [0.0, 1.4], [0.85, 0.93], [1.2, 0.885], [1.8, 0.8], [2.15, 0.72]],
     belt: [[-2.15, 0.93], [-1.6, 0.985], [-0.4, 0.955], [0.9, 0.905], [1.6, 0.82], [2.15, 0.74]],
     bottom: [[-2.15, 0.34], [-1.9, 0.24], [-1.6, 0.175], [1.45, 0.165], [1.9, 0.2], [2.15, 0.22]],
     half: [[-2.15, 0.855], [-1.6, 0.893], [0, 0.9], [1.5, 0.895], [2.15, 0.865]],
     camber: 0.045, insetDeck: 0.1, insetCabin: 0.215, flare: 0.012,
     front: { Rz: 0.34, Ry: 0.05, bow: 0.03, lean: 0.12, y0: 0.45 },
     rear: { Rz: 0.3, Ry: 0.06, bow: 0.02, lean: 0.16, y0: 0.6 },
-    windscreen: [0.1, 0.95], rearGlass: [-1.93, -1.62],
+    windscreen: [0.0, 0.85], rearGlass: [-1.96, -1.66],
     // Door glass [rear, front, tint].
-    sideGlass: [[-0.22, 0.84, 'clear'], [-1.24, -0.3, 'clear']],
+    sideGlass: [[-0.28, 0.74, 'clear'], [-1.26, -0.36, 'clear']],
     // Gloss black: B-pillar, mirror sail, scuttle. [x0, x1, j0, j1]
-    black: [[-0.3, -0.22, 12, 17], [0.84, 0.95, 12, 16], [0.95, 1.03, 17, 24]],
-    seams: [0.8, -0.26, -1.16], cowlSeam: 1.035,
-    head: [1.83, 2.15, 8, 11], tail: [-2.15, -1.87, 8, 11],
+    black: [[-0.36, -0.28, 12, 17], [0.74, 0.85, 12, 16], [0.85, 0.93, 17, 24]],
+    seams: [0.8, -0.32, -1.18], cowlSeam: 0.935,
+    head: [1.83, 2.15, 8, 11], tail: [-2.15, -1.87, 8, 12],
     grille: [0.565, 0.645, 0.46], intake: [0.29, 0.39, 0.5], plate: [0.455, 0.64], bumperSeam: 0.55,
-    seats: [-0.3, -1.22], dash: [0.42, 0.91], wheel: [0.4, 0.93], mirror: 0.7, handles: [-0.1, -1.02],
-    antenna: -1.35,
+    seats: [-0.36, -1.24], dash: [0.32, 0.81], wheel: [0.3, 0.93], mirror: 0.6, handles: [-0.16, -1.04],
+    antenna: -1.3, spoiler: true,
   },
   mpv: {
     L: 4.4, H: 1.58, axles: [1.33, -1.33], archR: 0.39,
     tyre: { R: 0.322, W: 0.215, rim: 0.205, track: 0.78 },
-    top: [[-2.2, 1.05], [-2.16, 1.08], [-2.1, 1.47], [-2.03, 1.548], [-1.85, 1.572], [-0.6, 1.58], [0.05, 1.565],
-      [0.2, 1.535], [1.2, 0.975], [1.5, 0.92], [1.95, 0.84], [2.2, 0.77]],
-    belt: [[-2.2, 1.0], [-1.7, 1.03], [-0.2, 0.99], [1.1, 0.955], [1.7, 0.86], [2.2, 0.78]],
+    top: [[-2.2, 1.05], [-2.16, 1.08], [-2.1, 1.47], [-2.03, 1.548], [-1.85, 1.572], [-0.6, 1.58], [0.1, 1.565],
+      [0.25, 1.53], [1.35, 0.97], [1.62, 0.92], [1.98, 0.84], [2.2, 0.77]],
+    belt: [[-2.2, 1.0], [-1.7, 1.03], [-0.2, 0.99], [1.25, 0.95], [1.75, 0.86], [2.2, 0.78]],
     bottom: [[-2.2, 0.38], [-1.95, 0.25], [-1.6, 0.18], [1.55, 0.17], [1.95, 0.2], [2.2, 0.22]],
     half: [[-2.2, 0.865], [-1.7, 0.9], [0, 0.905], [1.5, 0.9], [2.2, 0.865]],
     camber: 0.04, insetDeck: 0.1, insetCabin: 0.16, flare: 0.014,
     front: { Rz: 0.36, Ry: 0.05, bow: 0.03, lean: 0.14, y0: 0.5 },
     rear: { Rz: 0.26, Ry: 0.06, bow: 0.02, lean: 0.06, y0: 0.7 },
-    windscreen: [0.2, 1.2], rearGlass: [-2.14, -2.04],
-    sideGlass: [[-0.12, 1.08, 'clear'], [-1.1, -0.2, 'privacy'], [-1.95, -1.18, 'privacy']],
-    black: [[-0.2, -0.12, 12, 17], [-1.18, -1.1, 12, 17], [1.08, 1.2, 12, 16], [1.2, 1.28, 17, 24]],
+    windscreen: [0.25, 1.35], rearGlass: [-2.14, -2.04],
+    sideGlass: [[-0.12, 1.22, 'clear'], [-1.1, -0.2, 'privacy'], [-1.95, -1.18, 'privacy']],
+    black: [[-0.2, -0.12, 12, 17], [-1.18, -1.1, 12, 17], [1.22, 1.35, 12, 16], [1.35, 1.43, 17, 24]],
     clad: true,
-    seams: [1.0, -0.16, -1.14], cowlSeam: 1.285,
+    seams: [1.02, -0.16, -1.14], cowlSeam: 1.435,
     head: [1.86, 2.2, 8, 11], tail: [-2.2, -2.03, 7, 13],
     grille: [0.56, 0.7, 0.5], intake: [0.28, 0.4, 0.52], plate: [0.475, 0.78], bumperSeam: 0.6,
-    seats: [-0.15, -1.1], dash: [0.55, 1.15], wheel: [0.52, 0.98], mirror: 0.95, handles: [0.02, -0.98],
+    seats: [-0.15, -1.1], dash: [0.7, 1.3], wheel: [0.67, 1.0], mirror: 1.1, handles: [0.02, -0.98],
     rails: [-1.8, -0.1],
   },
 };
@@ -182,8 +183,8 @@ function classify(st, shape, x, j) {
   if (j <= 2) return 'liner';
   if (j === 3) return shape.archTop(x) > 0 ? 'liner' : 'under';
   if (within(st.head, x) && j >= st.head[2] && j < st.head[3]) return 'head';
-  if (within(st.tail, x) && j >= st.tail[2] && j < st.tail[3]) return j === st.tail[2] && st.tail[3] - st.tail[2] < 4 ? 'reverse' : 'tail';
-  if (st.clad && j < J_SIDE + 2) return 'clad';
+  if (within(st.tail, x) && j >= st.tail[2] && j < st.tail[3]) return 'tail';
+  if (st.clad && j < J_SIDE + 1) return 'clad';
   for (const [a, b, tint] of st.sideGlass) {
     if (j < J_BELT || j > J_BELT + 3 || !within([a, b], x)) continue;
     return j > J_BELT && j < J_BELT + 3 && within([a + 0.03, b - 0.03], x) ? tint : 'black';
@@ -334,7 +335,7 @@ function tyreGeometry({ R, W, rim }) {
 
 // Alloy wheel, outer face towards +z: lip, barrel, ten spokes in pairs,
 // centre cap and nuts, with the brake disc and caliper behind.
-function wheelParts({ W, rim }, rear) {
+function wheelParts({ W, rim }, flip) {
   const w = W / 2, parts = [];
   const lipR = rim - 0.017;
   parts.push(['alloy', revolve([[rim + 0.006, w * 0.84], [rim + 0.002, w * 0.96], [rim - 0.007, w * 0.99], [lipR, w * 0.94]], 30)]);
@@ -357,9 +358,34 @@ function wheelParts({ W, rim }, rear) {
   }
   // Disc and hat, then the caliper behind the axle at the top.
   parts.push(['disc', revolve([[0.152, -w * 0.62], [0.152, -w * 0.32], [0.075, -w * 0.32], [0.072, -w * 0.1], [0.0, -w * 0.1]], 28)]);
-  const ca = rear ? Math.PI * 0.72 : Math.PI * 0.72, cc = Math.cos(ca), cs = Math.sin(ca);
+  // Mirrored on the left so the caliper stays behind the axle.
+  const ca = flip ? Math.PI * 0.28 : Math.PI * 0.72, cc = Math.cos(ca), cs = Math.sin(ca);
   parts.push(['caliper', new THREE.BoxGeometry(0.05, 0.12, 0.05).rotateZ(ca).translate(0.128 * cc, 0.128 * cs, -w * 0.4).toNonIndexed()]);
   return parts;
+}
+
+// Four wheels in car-local space: front pair steered, tyres flattened
+// where they meet the ground. Returns [surface, geometry, colour].
+export function wheelSet(st, shape, steer, rimColor) {
+  const { W, track } = st.tyre, out = [];
+  const finish = { alloy: ['stainless', rimColor], barrel: ['stainless', 0x55595d], nut: ['stainless', 0x9ca1a6],
+    dark: ['rubber', 0x0b0c0d], disc: ['metal', 0x7d7671], caliper: ['powder', 0x2d3033] };
+  for (const [ai, ax] of st.axles.entries()) for (const side of [1, -1]) {
+    const W4 = new THREE.Matrix4().compose(V(ax, shape.wcy, track * side),
+      new THREE.Quaternion().setFromAxisAngle(UP, (side < 0 ? Math.PI : 0) + (ai === 0 ? steer : 0)), V(1, 1, 1));
+    const tyre = tyreGeometry(st.tyre).applyMatrix4(W4), p = tyre.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i);
+      if (y >= 0.06) continue;
+      // Contact patch: flat on the ground, the sidewall bulging over it.
+      const bulge = smooth(0.06, 0.0, y) * 0.007, dz = p.getZ(i) - track * side;
+      p.setY(i, Math.max(y, 0.0));
+      if (Math.abs(dz) > W * 0.3) p.setZ(i, p.getZ(i) + Math.sign(dz) * bulge);
+    }
+    out.push(['rubber', tyre, 0x18191a]);
+    for (const [kind, g] of wheelParts(st.tyre, side < 0)) out.push([finish[kind][0], g.applyMatrix4(W4), finish[kind][1]]);
+  }
+  return out;
 }
 
 // ---- Number plates ----
@@ -629,7 +655,7 @@ function buildStyle(st) {
     const pts = [];
     for (let k = 0; k <= 12; k++) {
       const x = ax + st.archR * 0.995 * Math.sin((k / 12 - 0.5) * Math.PI), S = sec(x);
-      pts.push(V(x, S[4][1] + 0.004, S[J_SIDE][0] - 0.006));
+      pts.push(V(x, S[4][1] + 0.004, S[J_SIDE + 1][0] - 0.004));
     }
     for (const side of [1, -1]) {
       const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => p.clone().setZ(p.z * side))), 20, 0.014, 5).toNonIndexed();
@@ -657,8 +683,9 @@ function buildStyle(st) {
   // Cabin, seen dimly through the glass: floor, dash, wheel, seats.
   {
     const trim = 0x1c1d20, seat = 0x222326;
-    const floorX = [st.rearGlass[0] + 0.05, st.dash[1]];
-    add('rubber', box((floorX[0] + floorX[1]) / 2, shape.B(0) + 0.14, 0, floorX[1] - floorX[0], 0.04, 1.5), trim);
+    // Floor between the wheel wells.
+    const floorX = [st.axles[1] + st.archR + 0.02, st.axles[0] - st.archR - 0.02];
+    add('rubber', box((floorX[0] + floorX[1]) / 2, shape.B(0) + 0.14, 0, floorX[1] - floorX[0], 0.04, 1.6), trim);
     const [d0, d1] = st.dash, dy = shape.S(d1) - 0.07;
     add('round', [(d0 + d1) / 2, dy, 0, d1 - d0, 0.15, 1.46, trim, 'rubber', 0.05, 0]);
     add('round', [d0 + 0.05, dy + 0.1, 0.37, 0.1, 0.07, 0.3, 0x141517, 'rubber', 0.02, 0]);
@@ -677,7 +704,7 @@ function buildStyle(st) {
     // Parcel shelf or boot floor behind the rear seats.
     const sx0 = -L2 + 0.25, sx1 = rx - 0.08, sy = st.rails ? base + 0.2 : shape.S(sx1) - 0.02;
     add('rubber', box((sx0 + sx1) / 2, sy, 0, sx1 - sx0, 0.025, 1.3), trim);
-    const hx = st.windscreen[0] - 0.12;
+    const hx = st.windscreen[0] + 0.1;
     add('round', [hx, shape.T(hx) - 0.085, 0, 0.04, 0.06, 0.22, 0x0f1011, 'rubber', 0.012, 0]);
   }
   return { st, shape, geoms, parts };
@@ -699,7 +726,6 @@ function flipWinding(g) {
     att.setXYZ(i + 1, att.getX(i + 2), att.getY(i + 2), att.getZ(i + 2));
     att.setXYZ(i + 2, x, y, z);
   }
-  g.computeVertexNormals();
   return g;
 }
 
@@ -742,7 +768,8 @@ const SHELL_FINISH = {
 export function forecourtCars(level, d, cars = FORECOURT_CARS) {
   const styles = {};
   const batch = { paint: new Batch(), clear: new Batch(), privacy: new Batch(), lens: new Batch(), tail: new Batch(),
-    tailLit: new Batch(), glow: new Batch(), plate: new Batch(), dry: new Batch() };
+    tailLit: new Batch(), glow: new Batch(), plate: new Batch() };
+  const dry = [];
   const physics = level.game?.physics;
   cars.forEach((car, ci) => {
     const style = (styles[car.style] ??= buildStyle(STYLES[car.style]));
@@ -769,34 +796,9 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
       else if (finish === 'drl') (car.lit ? batch.glow.push(world(g), new THREE.Color(1.15, 1.12, 1.05)) : d.add(world(g), DRL, 'laminate'));
       else d.add(world(g), color, finish);
     }
-    // Wheels: front pair steered, tyres flattened where they meet the ground.
-    const { R, W, track } = st.tyre, wcy = shape.wcy;
-    for (const [ai, ax] of st.axles.entries()) for (const side of [1, -1]) {
-      const W4 = new THREE.Matrix4().compose(V(ax, wcy, track * side),
-        new THREE.Quaternion().setFromAxisAngle(UP, (side < 0 ? Math.PI : 0) + (ai === 0 ? car.steer : 0)), V(1, 1, 1));
-      const WM = M.clone().multiply(W4);
-      const tyre = tyreGeometry(st.tyre).applyMatrix4(W4), p = tyre.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const y = p.getY(i);
-        if (y < 0.06) {
-          // Contact patch: flat on the ground, the sidewall bulging over it.
-          const bulge = smooth(0.06, 0.0, y) * 0.007, dz = p.getZ(i) - track * side;
-          p.setY(i, Math.max(y, 0.0));
-          if (Math.abs(dz) > W * 0.3) p.setZ(i, p.getZ(i) + Math.sign(dz) * bulge);
-        }
-      }
-      tyre.computeVertexNormals();
-      d.add(tyre.applyMatrix4(M), 0x18191a, 'rubber');
-      for (const [kind, g] of wheelParts(st.tyre, ai === 1)) {
-        const wg = g.clone().applyMatrix4(WM);
-        if (kind === 'alloy') d.add(wg, car.rim, 'stainless');
-        else if (kind === 'barrel') d.add(wg, 0x55595d, 'stainless');
-        else if (kind === 'nut') d.add(wg, 0x9ca1a6, 'stainless');
-        else if (kind === 'dark') d.add(wg, 0x0b0c0d, 'rubber');
-        else if (kind === 'disc') d.add(wg, 0x7d7671, 'metal');
-        else d.add(wg, 0x2d3033, 'powder');
-      }
-      level.blob?.(...wheelSpot(M, ax, track * side), 0.42, 0.3, -car.yaw, FLOOR + 0.008, 1);
+    for (const [kind, g, color] of wheelSet(st, shape, car.steer, car.rim)) d.add(g.applyMatrix4(M), color, kind);
+    for (const ax of st.axles) for (const side of [1, -1]) {
+      level.blob?.(...wheelSpot(M, ax, st.tyre.track * side), 0.42, 0.3, car.yaw, FLOOR + 0.008, 1);
     }
     // Plates front and rear.
     for (const [col, dir, y] of [[0, 1, st.plate[0]], [1, -1, st.plate[1]]]) {
@@ -809,15 +811,15 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
       batch.plate.push(g.applyMatrix4(M), 0xffffff);
     }
     // Dry paving and a contact shadow under the body.
-    batch.dry.push(dryPatch(st.L, st.half ? 1.8 : 1.8, 97 + ci * 31).applyMatrix4(new THREE.Matrix4().compose(V(car.x, FLOOR + 0.002, car.z), q, V(1, 1, 1))), 0xffffff);
-    level.blob?.(car.x, car.z, st.L + 0.4, 2.05, -car.yaw, FLOOR + 0.006, 1);
+    dry.push(dryPatch(st.L, 1.8, 97 + ci * 31).applyMatrix4(new THREE.Matrix4().compose(V(car.x, FLOOR + 0.002, car.z), q, V(1, 1, 1))));
+    level.blob?.(car.x, car.z, st.L + 0.4, 2.05, car.yaw, FLOOR + 0.006, 1);
     // Collider, navigation proxy and map outline of the old parked car.
     const H = st.H + FLOOR, centre = V(car.x, H / 2, car.z);
     physics?.addStaticBox(centre, V(BOX[0] / 2, H / 2, BOX[1] / 2), q, { surface: 'metal' });
     const proxy = new THREE.BoxGeometry(BOX[0], H, BOX[1]);
     proxy.applyMatrix4(new THREE.Matrix4().compose(centre, q, V(1, 1, 1)));
     level.navGeos?.push(proxy);
-    level.minimapShapes?.push({ x: car.x, z: car.z, w: BOX[0], d: BOX[1], rot: -car.yaw, fill: 'rgba(210,215,220,0.3)' });
+    level.minimapShapes?.push({ x: car.x, z: car.z, w: BOX[0], d: BOX[1], rot: car.yaw, fill: 'rgba(210,215,220,0.3)' });
   });
 
   const map = plateTexture(cars);
@@ -833,9 +835,14 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
   mats.glow.name = 'tidewayCarGlow';
   for (const [k, b] of Object.entries(batch)) {
     const mesh = b.mesh(mats[k], 'tidewayCar-' + k);
-    if (!mesh) continue;
-    if (k === 'dry') { mesh.renderOrder = -1; mesh.receiveShadow = false; }
-    mesh.updateMatrix();
+    if (mesh) level.group.add(mesh);
+  }
+  if (dry.length) {
+    // Drawn before the contact shadows, which darken it under the body.
+    const mesh = new THREE.Mesh(mergeGeometries(dry), mats.dry);
+    mesh.name = 'tidewayCar-dry';
+    mesh.renderOrder = -1;
+    mesh.matrixAutoUpdate = false;
     level.group.add(mesh);
   }
 }
