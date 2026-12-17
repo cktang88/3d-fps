@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tidewayDetail } from './TidewayDetail.js';
+import { streetcar } from './TidewayTram.js';
+import { tramStreet } from './TidewayStreet.js';
 import { gateOffset, officeWindows, platform, platformPosts, quayAds, tramAds } from './TidewayFinish.js';
 import { platformPrint, travelPrints } from './TidewayPrint.js';
 
@@ -890,108 +892,25 @@ export function build(level) {
       cyl(silver, V(s * 2.6, 3.85, -20 + t * 2.49), V(s * 9.39, 3.85, -20 + t * 2.49), 0.041, 8, trim);
       for (const u of [3, 6, 9]) edge(silver, s * u, 3.85, -20 + t * 2.58, 0.08, 0.08, 0.23);
     }
-    // Add a lit route pattern and door controls on the streetcars.
-    for (const t of sides) {
-      const z = 21.5 + 1.48 * t;
-      for (const k of sides) {
-        edge(ivory, 12.6 * s + k * 3.72, 0.45, z, 4.25, 0.041, 0.033);
-        for (let i = 0; i < 5; i++) {
-          const x = 12.6 * s + k * (1.92 + i * 0.97);
-          cyl(i === 2 ? pink : ivory, V(x, 0.45, z), V(x, 0.45, z + 0.04 * t), 0.082, 10, trim);
-        }
-        edge(warm, 12.6 * s + k * 3.9, 2.64, z + t * 0.053, 1.37, 0.037, 0.062);
-      }
-    }
   }
 
-  // Streetcar exchange. A pair of stopped trams split the platform into
-  // shorter crossings. Gantries span the tracks and support the overhead line.
+  // Streetcar stop. A pair of stopped trams split the platform into
+  // shorter crossings. Behind them a kerbed footway runs along a row of
+  // shops. At the west car passengers pass behind the tram. The east car
+  // stands beside a substation fence, so the route must swap sides at the stop.
   const wipers = [];
-  // At the west car passengers pass behind the tram. The east car
-  // backs onto a plant room so the route must swap sides at the stop.
-  slab(12.6, 24.27, 15.16, 2.74, 3.16, dark);
-  edge(silver, 12.6, 3.17, 24.31, 15.36, 0.19, 2.71);
-  for (const t of sides) {
-    const x = 12.6+t*7.593;
-    edge('corrugated', x, 1.55, 24.29, 0.081, 2.77, 2.25);
-    edge(navy, x+t*0.038, 1.76, 24.29, 0.066, 0.82, 2.11);
-    sign('03', x+t*0.076, 1.76, 24.29, 1.99, 0.51, t*halfPi);
-    edge(pink, x+t*0.042, 2.89, 24.29, 0.084, 0.091, 2.33);
-  }
-  slab(0, 25.82, 82, 0.36, 6.35, 'concreteWall');
-  edge(navy, 0, 1.52, 25.6, 82, 1.17, 0.1);
-  edge(pink, 0, 2.14, 25.6, 82, 0.07, 0.1);
-  for (let x = -36; x <= 36; x += 6) {
-    // Clear the near gantry posts when viewed from the crossing at x=0.
-    const inset = Math.abs(x) === 6;
-    sign(x % 12 === 0 ? '03' : 'B', inset ? x*1.096 : x, 1.55, 25.53, inset ? 3.24 : 3.68, 0.92, Math.PI);
-    edge(navy, x, 4.12, 25.6, 4.18, 0.39, 0.55);
-    edge(cool, x, 3.88, 25.47, 3.81, 0.09, 0.33);
-  }
+  // The street frontage is dressed by TidewayStreet. This is its collider.
+  box('concreteWall', 0, 6.35 / 2, 25.82, 82, 6.35, 0.36, { render: false });
   for (const s of sides) {
-    if (s === -1) for (const z of [20.78, 22.22]) edge(silver, 0, 0.001, z, 58, 0.024, 0.1);
     if (s === -1) for (let x = -26; x <= 26; x += 2) edge(gold, x, 0.002, 19.67, 1.34, 0.012, 0.13);
-    const x = s * 12.6, z = 21.5;
-    slab(x, z, 15.4, 2.8, 3.33, navy);
-    edge(coral, x, 0.77, z, 15.44, 0.91, 2.89);
-    edge(ivory, x, 3, z, 15.42, 0.64, 2.92);
-    edge(pink, x, 2.72, z, 15.46, 0.068, 2.97);
-    edge(dark, x, 3.52, z, 12.2, 0.45, 2.16);
-    for (const t of sides) sign('03', x, 0.78, z + t * 1.49, 2.1, 0.54, face(t));
-    for (const k of sides) {
-      const end = x + k * 7.74;
-      edge(tint, end, 1.96, z, 0.1, 1.42, 2.47);
-      // Recessed split windscreen with twin wipers, marker lamps and a
-      // central coupler pocket. Chrome surrounds pick up the platform lights.
-      edge(silver,end+0.067*k,1.23,z,0.121,0.102,2.58);
-      edge(ivory,end+0.059*k,1.99,z,0.071,1.43,0.053);
-      edge(dark,end+0.077*k,0.39,z,0.192,0.23,2.62);
-      edge(silver,end+0.16*k,0.379,z,0.096,0.081,2.56);
-      edge(dark,end+0.081*k,0.69,z,0.168,0.56,0.93);
-      for(let i=0;i<4;i++) edge(silver,end+0.167*k,0.57+0.088*i,z,0.04,0.033,0.81);
-      edge(silver,end+0.17*k,0.29,z,0.194,0.278,0.57);
-      edge(dark,end+0.226*k,0.29,z,0.166,0.152,0.38);
-      for(const t of sides) {
-        edge(ivory,end+0.076*k,1.98,z+t*1.22,0.105,1.47,0.104);
-        edge(coral,end+0.072*k,1.98,z+t*1.33,0.092,1.48,0.115);
-        edge(silver,end+0.053*k,0.83,z+t*0.93,0.139,0.35,0.626);
-        edge(dark,end+0.127*k,0.83,z+t*0.93,0.042,0.282,0.58);
-        edge(pink,end+0.125*k,2.98,z+t*1.242,0.075,0.166,0.163);
-        const u=end+0.122*k;
-        wipers.push({ x:u, y:1.34, z:z+0.32*t, side:t });
-        edge(silver,u,1.34,z+0.32*t,0.093,0.084,0.12);
-      }
-      sign('03', end + k * 0.065, 2.96, z, 2.18, 0.52, k * halfPi);
-      for (const t of sides) {
-        edge(warm, end+0.146*k, 0.83, z + t * 0.93, 0.12, 0.18, 0.39);
-        const d = z + t * 1.48;
-        for (let i = 0; i < 5; i++) {
-          const u = x + k * (0.77 + 1.52 * i);
-          if (i === 2) edge(dark, u, 1.47, d, 1.4, 2.41, 0.11);
-          edge(tint, u, 1.95, d, 1.32, 1.2, 0.12);
-          edge(silver, u, 1.36, d, 1.35, 0.05, 0.14);
-          sign('car'+i, u, 1.95, d+t*0.077, 1.242, 1.095, face(t));
-          if (i===1) sign('priority',u+0.31*k,1.641,d+t*0.098,0.327,0.162,face(t));
-          if (i === 2) edge(gold, u, 1.5, d, 0.083, 2.34, 0.16);
-        }
-        beam(dark, V(x, 3.7, z + 0.3 * t), V(x + k * 1.38, 4.7, z + 0.3 * t), 0.068, 0.068);
-        beam(dark, V(x + k * 1.38, 4.7, z + 0.3 * t), V(x, 5.7, z + 0.3 * t), 0.068, 0.068);
-      }
-    }
+    const x = s * 12.6;
     for (let i = 0; i < 20; i++) sign('step',x+(i-9.5)*0.78,0.013,19.36,0.78,0.26,Math.PI,true);
     for (const k of sides) sign('queue',x+k*3.81,0.014,18.91,1.22,0.305,Math.PI,true);
-    for (const u of [s * 23, s * 4]) {
-      pylons(u, 24.9, 6.12, 0.33, 0.31, pink);
-      edge(silver, u, 5.91, 22.1, 0.19, 0.24, 6.12);
-      beam(silver, V(u, 4.1, 24.9), V(u, 5.8, 20.2), 0.1, 0.1);
-    }
-    edge(dark, 0, 5.71, z + s * 0.3, 58, 0.023, 0.023);
     tramAds(s).forEach(billboard);
     bench(s * 7.58, 14.7, 1);
     prop('barrier', s * 17.3, 16.05, halfPi);
     prop('trashCan', s * 5.2, 14.64);
     prop('trashbag', s * 5.8, 14.56);
-    light(s * 10, 3.1, 18.8, 0xff2976, 32, 8);
     for (const dx of [-3, 3]) pylons(dx, 15.1 + s * 1.46, 3.5, 0.16, 0.18, pink);
     box('glass', 2.1 * s, 1.57, 15.1, 0.07, 3.13, 2.55, { cast: false });
     edge(silver, s * 2.1, 1.18, 15.1, 0.09, 0.09, 2.58);
@@ -1089,5 +1008,11 @@ export function build(level) {
     }
   }
   sign.finish();
-  tidewayDetail(level, benches, wipers);
+  // The west car opens on both sides to the platform and the footway behind
+  // it. The east car backs onto the substation fence and opens to the north.
+  tidewayDetail(level, benches, wipers, (d, put) => {
+    for (const s of sides) wipers.push(...streetcar(level, d, put, sign,
+      { cx: s * 12.6, open: s < 0 ? [-1, 1] : [-1], number: s > 0 ? 'unit0' : 'unit1', lead: s }));
+    tramStreet(level, d);
+  });
 }

@@ -77,7 +77,7 @@ export function quayAds(s) {
 }
 
 export function tramAds(s) {
-  return [[s*12.7,18.28,s>0?4:2,5], [s*9.55,15.5,s>0?1:0,s>0?2:1]];
+  return [[s*15.35,18.28,s>0?4:2,5], [s*9.55,15.5,s>0?1:0,s>0?2:1]];
 }
 
 function reflectAds(sign, placements) {
@@ -130,22 +130,41 @@ export function platform(level, key, sign) {
           // On the sheltered side a smoother film joins the pools of
           // reflected light. Exposed rail beds keep their rough breakup.
           p = mix(deck, p, .6 + .4 * smoothstep(18.,20.,deck.y));
-          float y = (19.94 - p.y) / max(.001, ray.y);
+          // Lit saloon windows and the open doors on the platform side of
+          // both cars. Each car spans |x| 5.05-20.15 with its side at z 20.25.
+          float y = (20.25 - p.y) / max(.001, ray.y);
           float x = abs(p.x + ray.x * y);
-          if (x > 4.9 && x < 20.3 && ray.y > 0.) {
-            glow += stripe(y, 2.72, .17) * vec3(1.,.04,.21);
-            glow += stripe(y, 2.5, .23) * vec3(1.45,1.04,.64);
-            glow += stripe(y, 1.97, .51) * vec3(.12,.23,.31);
+          bool behindCar = false;
+          if (x > 5.05 && x < 20.15 && ray.y > 0. && p.y < 20.25 && y < 3.06) {
+            behindCar = true;
+            float u = x - 12.6, a = abs(u);
+            float saloon = stripe(a, 0., 5.95) * (1. - .85 * stripe(abs(a - 2.65), 0., .1))
+              * (1. - .85 * stripe(abs(a - 4.6), 0., .1)) * (1. - .85 * stripe(abs(a - .7), 0., .1));
+            float doors = stripe(abs(u), 0., .62) + stripe(abs(a - 5.3), 0., .62);
+            glow += vec3(1.05,.93,.76) * (stripe(y, 1.83, .7) * saloon + stripe(y, 1.36, 1.08) * doors);
+            glow += vec3(.86,.83,.78) * .18 * stripe(y, 2.56, .07);
           }
-          // Fold the twin streetcars around their axes. Only the pavement
-          // in front of the end bulkheads can catch the recessed lights.
-          float ahead = abs(abs(deck.x) - 12.6) - 7.98;
-          if (ahead > 0. && deck.y > 18.) {
-            float beam = stripe(abs(p.y - 21.5), .93, .65 + .35 * ahead);
-            float throwLight = stripe(ahead, 1.4, 4.7) * smoothstep(0.,.94,ahead);
-            vec2 hit = p + ray * .83;
-            float head = stripe(abs(abs(hit.x) - 12.6), 7.98, .47) * stripe(abs(hit.y - 21.5), .93, .26);
-            glow += vec3(1.,.67,.37) * (.54 * beam * throwLight + 2.8 * head);
+          // Headlamps at the outer cab of each car, tail lamps at the inner.
+          if (deck.y > 18.) {
+            float ahead = abs(deck.x) - 20.15;
+            vec2 hit = p + ray * .9;
+            float head = stripe(abs(hit.x), 20.17, .12) * stripe(abs(hit.y - 21.5), .82, .2);
+            float tail = stripe(abs(hit.x), 5.03, .1) * stripe(abs(hit.y - 21.5), 1.02, .12);
+            float beam = stripe(abs(p.y - 21.5), .93, .65 + .35 * max(ahead, 0.));
+            float throwLight = stripe(ahead, 1.4, 4.7) * smoothstep(0., .94, ahead);
+            glow += vec3(1.,.8,.56) * (.54 * beam * throwLight + 2.8 * head) + vec3(1.,.06,.04) * 1.6 * tail;
+          }
+          // Shop windows and fascias across the road, where no car is in the way.
+          float shop = (25.64 - p.y) / max(.001, ray.y);
+          float sx = p.x + ray.x * shop;
+          if (ray.y > 0. && !behindCar && (p.y < 20.25 || p.y > 22.75)) {
+            float low = stripe(shop, 1.85, 1.25), fascia = stripe(shop, 3.5, .3);
+            glow += vec3(.78,.9,1.) * low * stripe(sx, -28.9, 3.6);
+            glow += vec3(1.1,1.2,1.25) * low * stripe(sx, -19.4, 4.5);
+            glow += vec3(1.3,.8,.42) * low * stripe(sx, -9.8, 3.7);
+            glow += vec3(1.25,.86,.5) * low * stripe(sx, 27.4, 5.1);
+            glow += fascia * (vec3(.1,.7,.4) * stripe(sx, -19.4, 4.3) + vec3(1.,.55,.2) * stripe(sx, -9.8, 3.7)
+              + vec3(.9,.1,.12) * stripe(sx, 27.4, 4.8) + vec3(.5,.7,1.) * stripe(sx, -28.9, 3.5));
           }
           float canopy = (10.54 - p.y) / min(-.001, ray.y);
           if (ray.y < 0. && abs(p.x + ray.x * canopy) < 20.) {

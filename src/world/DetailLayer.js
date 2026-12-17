@@ -9,6 +9,8 @@ const surfaces = {
   // Scan, metalness, roughness multiplier, relief, mean linear luminance, dry roughness floor.
   metal: ['metalDark', 0.74, 0.59, 0.81, 0.051, 0.21],
   paint: ['containerRed', 0.19, 0.54, 0.46, 0.065, 0.24],
+  // Smooth vehicle enamel: a flat painted-steel scan with faint staining.
+  enamel: ['metalPainted', 0.3, 0.6, 0.25, 0.156, 0.14],
   stone: ['concreteDirty', 0, 0.93, 0.87, 0.25, 0.49],
   wood: ['wood', 0, 0.93, 1.14, 0.215, 0.35],
   glass: [null, 0.55, 0.13, 0],
@@ -44,7 +46,7 @@ export function combineDetail(parts, kind) {
     vertices += g.attributes.position.count;
     elements += g.index?.count ?? g.attributes.position.count;
   }
-  const tile = { metal: 0.86, paint: 1.34, stone: 2.35, wood: 1.72 }[kind];
+  const tile = { metal: 0.86, paint: 1.34, enamel: 2.1, stone: 2.35, wood: 1.72 }[kind];
   const charts = tile ? new Uint8Array(elements / 3) : null;
   const ids = new Uint32Array(vertices * (tile ? 3 : 1));
   let base = 0, offset = 0, count = 0;
