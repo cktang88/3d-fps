@@ -58,8 +58,10 @@ export const FP_TUNE = {
   // Reload carry (procedural paths: pistols, shotgun shell loading): DOWN and inboard, muzzle low, 15-25 deg cant
   // so the support hand works in the lower part of the frame (rifles use the reshaped template clip).
   default: { opticScale: 0.82, reloadPos: [-0.025, -0.05, -0.01], reloadRot: [-0.08, 0.08, -0.3],
-    // Sprint carry (rifle family, pivot = sight): cm right / up / back, pitch / yaw / roll deg (ViewModel._applyTemplate).
-    sprintPose: [1, -3, -2, -15, 22, 35] },
+    // Sprint carry, turned about the firing hand: cm right / up / back, pitch / yaw / roll deg
+    // (ViewModel._updateRig). Low ready: muzzle down and left, canted to show the receiver's
+    // right side. ViewModel also draws the gun in toward the chest by its hip depth.
+    sprintPose: [-2, -4, 0, -20, 21, 40] },
   // Measured on the FP models (tools/blender/measure_sights.py, WeaponRoot-local = gun frame, K-space).
   // M4A1 (Firewarden model): BUIS aperture centre / front post tip (rear-view renders), flat-top rail ahead of the BUIS.
   m4a1: { ironRear: [0, 0.2498, 0.255], ironFront: [0, 0.2404, -0.505], rail: [0, 0.1786, 0.06], gunTint: 0.42, hipPush: 1.12 },
@@ -67,8 +69,7 @@ export const FP_TUNE = {
   // cover top sits 1.5 mm (K-space) under this line, as on the real rifle.
   // hipPush: hip pose scaled about the eye (same screen position, smaller / further out; review vs refs, round 2).
   // Empty reloads: 'rack' (charging handle, rackRoll = cant while racking, deg) or 'release' (bolt catch, default).
-  ak47: { ironRear: [0, 0.1005, -0.645], ironFront: [0, 0.1005, -1.375], rail: [0, 0.0956, -0.492], hipPush: 1.05, emptyAction: 'rack', rackRoll: 18, boltTravel: 0.13, boltHand: [0.05, -0.14, 0.08],
-    sprintPose: [1, -0.5, -2, -15, 22, 35] }, // low iron sights: carry pivot sits lower, so lift it
+  ak47: { ironRear: [0, 0.1005, -0.645], ironFront: [0, 0.1005, -1.375], rail: [0, 0.0956, -0.492], hipPush: 1.05, emptyAction: 'rack', rackRoll: 18, boltTravel: 0.13, boltHand: [0.05, -0.14, 0.08] },
   scarl: { ironRear: [0, 0.2655, 0.2311], ironFront: [0, 0.2777, -0.514], rail: [0, 0.1879, -0.058], hipPush: 1.15, emptyAction: 'rack', rackRoll: -24, boltTravel: 0.12, boltHand: [-0.06, -0.06, 0.08] },
   // MP5: diopter drum aperture centre / front post tip inside the hood.
   mp5a5: { ironRear: [0, 0.238, 0.0978], ironFront: [0, 0.254, -0.5722], rail: [0, 0.2286, -0.21], hipPush: 1.12, emptyAction: 'rack', rackRoll: -24, boltTravel: 0.12, boltHand: [-0.05, -0.06, 0.08] },
@@ -76,14 +77,14 @@ export const FP_TUNE = {
   // Shell loading: canted top-right so the loading port (receiver underside) faces the eye, barely lowered; the palm
   // brings each shell up under the port and thumbs it in (ViewModel._supportArmOffset).
   shotgun: { shoulderOffset: [0, -0.22, -0.03], reloadPos: [-0.02, 0.006, -0.01], reloadRot: [0.09, 0.06, -0.48], ironRear: [0, 0.16, 0.0], ironFront: [0, 0.157, -0.984], rail: [0, 0.1314, 0.0], pumpStroke: 0.16,
-    shellPort: [0.0, 0.0, 0.28], shellBelt: [-0.1, -0.5, 0.3], sprintPose: [1, -0.5, -2, -15, 22, 35] },
+    shellPort: [0.0, 0.0, 0.28], shellBelt: [-0.1, -0.5, 0.3] },
   // Pistols: longer eye relief at ADS (arms extended), so the two-hand grip stays compact under the sights.
   // Keep the palms together throughout zoom. Lower the support shoulder so
   // the sleeve stays below the hands when the inspect animation turns them.
   p226: { ironRelief: 0.5, dotRelief: 0.5, shoulderOffset: [0, -0.21, -0.02], supportGrip: { off: [-0.004, -0.011, 0], rot: [0, 0, 0] }, hipPush: 1.3, supportFingers: [0.25, 0.25],
-    adsHandsDrop: [0, -0.025, 0.010], sprintPose: [8, -4, 3, 20, -5, -15], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1352, 0.1435], ironFront: [0, 0.1359, -0.1692], rail: [0, 0.131, 0.04] },
+    adsHandsDrop: [0, -0.025, 0.010], sprintPose: [5.8, -2.9, 2.2, 14.4, -3.6, -10.8], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1352, 0.1435], ironFront: [0, 0.1359, -0.1692], rail: [0, 0.131, 0.04] },
   m1911: { ironRelief: 0.5, dotRelief: 0.5, shoulderOffset: [0, -0.21, -0.02], supportGrip: { off: [-0.006, -0.052, 0.002], rot: [0, 0, 0] }, hipPush: 1.3, supportFingers: [0.25, 0.25],
-    adsHandsDrop: [0, -0.025, 0.016], sprintPose: [8, -4, 3, 20, -5, -15], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1297, 0.1299], ironFront: [0, 0.1287, -0.1954], rail: [0, 0.1281, 0.045] },
+    adsHandsDrop: [0, -0.025, 0.016], sprintPose: [5.8, -2.9, 2.2, 14.4, -3.6, -10.8], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1297, 0.1299], ironFront: [0, 0.1287, -0.1954], rail: [0, 0.1281, 0.045] },
   // Fixed-scope precision platforms: the authored scope glass defines the optical axis.
   vss: { integratedScope: true, hipPush: 1.52, hipPushWide: 1.2 },
   m24: { integratedScope: true, hipPush: 1.16, hipPushWide: 1, shoulderOffset: [0, -0.34, -0.1], donorReach: [0, 0.46, 0.52, 0.12] },

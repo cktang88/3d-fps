@@ -77,6 +77,10 @@ const carryOffset = {
   p226: [0.014, 0], m1911: [0.014, 0],
 };
 
+// Share of the sight's distance from the eye taken up by the sprint carry,
+// and the most it moves in metres.
+const SPRINT_TUCK = 0.25, SPRINT_TUCK_MAX = 0.08;
+const _sprintPivot = new THREE.Vector3();
 const _posePos = new THREE.Vector3(), _poseRot = new THREE.Euler(), _shoulder = new THREE.Vector3();
 const _grip = new THREE.Vector3();
 // Support-arm elbow pole (view-camera space): when the hand travels far from its grip (magazine pouch, belt) the
@@ -202,7 +206,7 @@ export class ViewModel {
     this.adsBlend = 0;
     this.sprintBlend = 0;
     this.sprintCarry = new Spring(18 * 18);
-    this.sprintLift = new Spring(20 * 20);
+    this.sprintLift = new Spring(9 * 9); // the high carry rises and settles over a few strides
     this.wall = new WallClearance(game.physics);
     this.wallBlend = 0;
     this.reloadBlend = 0;
@@ -1133,7 +1137,8 @@ export class ViewModel {
     const sprint = p.sprinting && w.state !== 'reload';
     this.sprintCarry.target = sprint ? 1 : 0;
     const settleTime = w.adsT > 0 ? s.ads : s.sprintToFire;
-    this.sprintCarry.k = sprint ? 18 * 18 : clamp(3.2 / settleTime, 18, 32) ** 2;
+    // Ease into the tucked carry; sprint-to-fire still sets the way out.
+    this.sprintCarry.k = sprint ? 14 * 14 : clamp(3.2 / settleTime, 18, 32) ** 2;
     this.sprintBlend = this.sprintCarry.update(dt);
     this.sprintLift.target = sprint && p.tacSprint ? 1 : 0;
     const tactical = this.sprintLift.update(dt);
@@ -1333,9 +1338,12 @@ export class ViewModel {
       _k[5] = -p.lean * (this.game.settings.reduceMotion ? 1.5 : 6);
       this._pivotDelta(rig, _k, rig.aim.point);
     }
-    // One weight transfer per stride and a small compression just after each footfall.
-    // The template Run clip has a seam. Use the continuous footstep phase for all rigs,
-    // keeping the arms together and letting reduced motion and airborne damping scale the gait.
+    // Sprint carry: the gun comes in to the chest at low ready, muzzle down
+    // and canted across the body; pistols turn about the hand. Each footfall
+    // drops it hard and it floats back up mid-step, and the torso's twist
+    // swings and rolls it once per stride. The template Run clip has a seam,
+    // so all rigs use the continuous footstep phase, which reduced motion and
+    // leaving the ground scale down.
     const carry = sb * (1 - adsE) * (1 - 0.9 * lower);
     if (carry > 0.0001) {
       const sp = (rig.sidearm ? window.__vmPistolSprint : window.__vmRunAdj) || rig.tune.sprintPose || FP_TUNE.default.sprintPose;
@@ -1343,16 +1351,32 @@ export class ViewModel {
       // feed back into the motion or amplify the arc during a transition.
       const depth = -rig.hip.z * push - rig.aim.point.z * rig.scale;
       const scale = clamp(depth / 0.27, 0.5, 1);
-      const gait = carry * ctx.fpcam.bobAmount / 1.6;
-      const shift = Math.sin(ph - 0.35) * gait, step = 2 * ph - 0.6;
+      // The high carry sits nearer the eye, where the same swing looks larger.
       const high = tactical * carry;
-      for (let i = 0; i < 6; i++) _k[i] = sp[i] * 0.72 * carry;
-      _k[0] += scale * 0.48 * shift;
-      _k[1] += scale * (high - (rig.sidearm ? 0 : 1.6 * carry) - 0.55 * Math.cos(step) * gait);
-      _k[2] += scale * 0.28 * Math.sin(step) * gait;
-      _k[3] -= 1.5 * high + 0.45 * Math.cos(step - 0.45) * gait;
-      _k[4] -= 0.3 * shift;
-      _k[5] += 2.5 * high + 0.7 * Math.cos(ph) * gait;
+      const gait = carry * ctx.fpcam.bobAmount / 1.6 * (1 - 0.3 * high);
+      // Footfalls land at ph = 0 and π. The dip trails each one slightly and
+      // its second harmonic makes the landing sharp and the float broad.
+      const hit = 2 * ph - 0.5;
+      const bounce = Math.cos(hit) + 0.3 * Math.cos(2 * hit);
+      const nod = Math.cos(hit - 0.45) + 0.3 * Math.cos(2 * hit - 0.9);
+      const swing = Math.sin(ph - 0.5), twist = Math.sin(ph - 1.05);
+      for (let i = 0; i < 6; i++) _k[i] = sp[i] * carry;
+      // Draw a long gun in along its line to the eye. It grows without
+      // leaving its place on screen, as if tucked to the chest. A pistol
+      // already rides close to the chest.
+      if (!rig.sidearm) {
+        const tuck = _sprintPivot.copy(rig.aim.point).multiplyScalar(rig.scale).applyQuaternion(rig.root.quaternion)
+          .add(rig.root.position);
+        const share = Math.min(window.__vmTuck ?? SPRINT_TUCK, SPRINT_TUCK_MAX / tuck.length());
+        tuck.multiplyScalar(-100 * share * carry);
+        _k[0] += tuck.x; _k[1] += tuck.y; _k[2] += tuck.z;
+      }
+      _k[0] += scale * 0.95 * swing * gait;
+      _k[1] += scale * (3.2 * high - 0.62 * bounce * gait);
+      _k[2] -= scale * 0.35 * bounce * gait;
+      _k[3] += 12 * high - 1.6 * nod * gait;
+      _k[4] += 1.4 * twist * gait;
+      _k[5] -= 7 * high + 2.8 * twist * gait;
       this._pivotDelta(rig, _k, rig.sidearm ? null : rig.aim.point);
     }
     if (brace > 0) {

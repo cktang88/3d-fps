@@ -54,13 +54,16 @@ for (const hz of [30, 60, 120, 240, 'mixed']) {
       return frames;
     }
     function stride() {
-      const frames = replay(1.25, 280);
+      // The carry swings across once per stride and drops on every footfall:
+      // visible, but no more than a sixteenth of the width or a tenth of the height.
+      const frames = replay(1.25, 420);
       const x = span(frames.map((f) => f.anchor.x)), y = span(frames.map((f) => f.anchor.y));
       const step = Math.max(...frames.map((f) => f.step));
-      assert(x < 21 && y < 24, label + ' excessive excursion ' + x + '×' + y);
+      assert(x < 40 && y < 36, label + ' excessive excursion ' + x + '×' + y);
+      assert(x > 12, label + ' barely sways across the stride');
       // Weight comes down just after each footfall (integer stepCycle), twice per stride.
       const height = (t) => mean(frames.filter((f) => Math.abs(f.phase % 1 - t) < 0.1).map((f) => f.anchor.y));
-      assert(height(0.1) - height(0.6) > 4, label + ' lost footstep cadence');
+      assert(height(0.1) - height(0.6) > 8, label + ' lost footstep cadence');
       worstX = Math.max(worstX, x);
       worstY = Math.max(worstY, y);
       worstStep = Math.max(worstStep, step);
@@ -74,23 +77,25 @@ for (const hz of [30, 60, 120, 240, 'mixed']) {
     stride();
 
     // Reverse while still settling, then double-tap into tactical sprint.
+    // The quick release's momentum carries into the first frames back.
     key('ShiftLeft', false); replay(1 / 15, 1800);
-    key('ShiftLeft', true); replay(0.1, 1200);
+    key('ShiftLeft', true); replay(0.1, 1400);
     key('ShiftLeft', false); replay(1 / 30, 1800);
     key('ShiftLeft', true); replay(0.5, 1200);
     assert(p.tacSprint);
     const normalY = stride();
     if (hz === 60) {
       g.settings.reduceMotion = true;
-      replay(0.5, 280);
+      replay(0.5, 420);
       const reduced = replay(1, 160);
       assert(span(reduced.map((f) => f.anchor.y)) < 0.65 * normalY, label + ' ignored reduced motion');
       g.settings.reduceMotion = false;
-      replay(0.5, 280);
+      replay(0.5, 420);
     }
-    // Depleting stamina must not drop the lifted pose in one frame.
+    // Depleting stamina must not drop the lifted pose in one frame. It
+    // settles on top of the stride's own swing.
     p.tacSprintTime = 0.001;
-    replay(0.4, 360);
+    replay(0.4, 480);
     assert(!p.tacSprint && p.sprinting);
     mouse(2, true);
     replay(w.stats.ads + 0.15, 2400);
