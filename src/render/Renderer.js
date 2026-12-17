@@ -7,7 +7,7 @@ import {
 } from 'postprocessing';
 import { DepthType, N8AOPostPass } from 'n8ao';
 import { FsrPass, PRESET_UPSCALING } from './Fsr.js';
-import { skipEmptyBatches } from './BatchDraws.js';
+import { drawBatchRuns, skipEmptyBatches } from './BatchDraws.js';
 import { GpuTimer } from './GpuTimer.js';
 import { uploadRing } from './UploadRing.js';
 
@@ -459,6 +459,9 @@ export class Renderer {
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap; // PCFSoft was removed in r18x; PCF + shadow.radius gives soft edges
     r.info.autoReset = false;
+    // Every pass (world, AO, probes, scope, shadows) draws only the visible
+    // tile runs of merged static batches.
+    r.renderBufferDirect = drawBatchRuns(r.renderBufferDirect);
     this.lastFrameCalls = 0;
 
     this.scene = new THREE.Scene();
