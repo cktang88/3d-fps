@@ -364,7 +364,7 @@ export class Weather {
           vA = smoothstep(0.8, 2.5, d) * (1.0 - smoothstep(boxSize.x * 0.32, boxSize.x * 0.5, radius));
           vDir = -toCam;
           #ifdef LAMPS
-          vLit = lampLight(p, -toCam, 0.1) * ${LAMP_RAIN};
+          vLit = lampLight(p, -toCam, 0.1) * ${LAMP_RAIN.toFixed(2)};
           #endif
         }`,
       fragmentShader: /* glsl */`
@@ -522,7 +522,7 @@ export class Weather {
           vUv = vec2(position.x + 0.5, position.y); vPh = ph / 0.35; vDepth = -mv.z;
           vA = 1.0 - smoothstep(5.0, 9.0, radius);
           #ifdef LAMPS
-          vLit = lampLight(p + vec3(0.0, 0.05, 0.0), vec3(0.0), 0.5) * ${LAMP_SPLASH};
+          vLit = lampLight(p + vec3(0.0, 0.05, 0.0), vec3(0.0), 0.5) * ${LAMP_SPLASH.toFixed(2)};
           #endif
         }`,
       fragmentShader: /* glsl */`
@@ -620,7 +620,7 @@ export class Weather {
           float fwd = max(dot(view, ldir), 0.0);
           fwd *= fwd; fwd *= fwd;
           float under = mix(0.3, 1.0, smoothstep(-0.3, 0.35, ldir.y));
-          vec3 lit = lampCol[slot] * (L.w * ${LAMP_CLOUD} * (0.12 + (splash ? 0.4 : 1.6 * fwd)) * under / (1.0 + d2 / (R * R * 0.16)));
+          vec3 lit = lampCol[slot] * (L.w * ${LAMP_CLOUD.toFixed(2)} * (0.12 + (splash ? 0.4 : 1.6 * fwd)) * under / (1.0 + d2 / (R * R * 0.16)));
           float px = d * pxAngle, energy;
           vec3 wp;
           if (!splash) {
@@ -731,7 +731,7 @@ export class Weather {
           gl_Position = projectionMatrix * mv;
           vUv = vec2(position.x + 0.5, position.y);
           vDepth = -mv.z;
-          vec3 lit = vec3(0.01) + lampLight(p, normalize(p - cameraPosition), 0.25) * ${LAMP_DRIP};
+          vec3 lit = vec3(0.01) + lampLight(p, normalize(p - cameraPosition), 0.25) * ${LAMP_DRIP.toFixed(2)};
           vCol = min(lit * energy * smoothstep(0.6, 1.5, d), vec3(64.0));
         }`,
       fragmentShader: this.lampRainMat.fragmentShader,

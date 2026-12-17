@@ -43,7 +43,7 @@ export function officeWindows(level, key) {
       // lamps of every shade, some blue with a television or a red blind.
       float tenancy = uHash(vec2(floor(bay.x / mix(2., 8., office)), floor(bay.y)) + tower);
       float occupied = uHash(floor(bay) + tower);
-      float on = office > .5 ? step(.6, tenancy) * step(.12, occupied) + step(.97, occupied) : step(.64, occupied * .75 + tenancy * .25) + step(.985, occupied);
+      float on = office > .5 ? step(.6, tenancy) * step(.04, occupied) + step(.97, occupied) : step(.64, occupied * .75 + tenancy * .25) + step(.985, occupied);
       vec2 size = mix(vec2(.3, .27), vec2(.45, .34), office);
       vec2 opening = 1. - smoothstep(size - aa, size + aa, abs(pane - .5));
       float divider = smoothstep(.011, .017 + aa.x, abs(pane.x - .52));
