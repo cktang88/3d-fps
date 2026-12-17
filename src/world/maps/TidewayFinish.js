@@ -153,6 +153,11 @@ export const trunkingPieces = () => HALL_TRUNKING.flatMap(([z, spans], r) => spa
   return Array.from({ length: n }, (_, p) => ({ x: a + (p + 0.5) * step, z, step, lit: (p + r) % 2 === 0, first: p === 0, last: p === n - 1 }));
 }));
 const HALL_LIT = trunkingPieces().filter(p => p.lit);
+// The ride-on scrubber's last pass down the east lobby, from where it is
+// parked (TidewayHall afterHours) back to where it started: a 0.8 m damp
+// band that has dried in patches towards the start.
+export const HALL_SCRUB = [[39.55, -10.2], [39.55, -6.5], [39.45, -3], [39.2, 0.6]];
+const HALL_SCRUB_LEN = HALL_SCRUB.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - HALL_SCRUB[i][0], z - HALL_SCRUB[i][1]), 0);
 // [share, linear colour] for each chip family, and the binder between them.
 const HALL_CHIPS = [
   [0.24, [0.6, 0.585, 0.54]], // white Carrara
@@ -406,6 +411,20 @@ export function hallFloor(level, key, route) {
     }
     // The tread breaks each print up close; further away it averages out.
     hallWet *= mix(.6 + .4 * hallNoise(vUWP.xz / .015, 35u), .8, smoothstep(.004, .015, px));
+    // The scrubber's damp trail (HALL_SCRUB): a soft edge where the
+    // squeegee ends, fine streaks along the run, wettest by the machine.
+    vec2 scrub = hallScrubLine(vUWP.xz);
+    if (scrub.x < .6) {
+      float band = 1. - smoothstep(.34, .42, scrub.x + .04 * (hallNoise(vUWP.xz / .25, 36u) - .5));
+      float dried = smoothstep(.35 + .4 * hallNoise(vUWP.xz / .7, 37u), 1.05, scrub.y / ${HALL_SCRUB_LEN.toFixed(2)});
+      float streaks = mix(.7 + .3 * hallNoise(vec2(scrub.x * 70., scrub.y * .5), 38u), .85, smoothstep(.004, .02, px));
+      float trail = band * (1. - dried) * streaks;
+      // The squeegee leaves a thin water line along each edge.
+      float rim = (1. - smoothstep(.006, .03 + px, abs(scrub.x - .38))) * (1. - .6 * dried) * mix(1., .3, smoothstep(.01, .04, px));
+      hallWet = max(hallWet, max(.85 * trail, rim));
+      // Standing film: the wet stone reads a step darker than a print.
+      diffuseColor.rgb *= 1. - .3 * trail;
+    }
     diffuseColor.rgb *= 1. - .42 * hallWet;
     roughnessFactor = mix(roughnessFactor, .04, hallWet);
     // Each bay was ground a fraction out of level, so reflections step
@@ -430,12 +449,15 @@ export function hallFloor(level, key, route) {
       // The polish is never perfectly even: reflections break up a little
       // with the cloud of each pour.
       float polish = (1. - .8 * wear) * (1. - .7 * haze) * (.55 + .9 * cloud);
-      float soft = (.6 + .25 * length(ray)) * roughnessFactor;
+      float soft = (1.3 + .45 * length(ray)) * roughnessFactor;
       if (!inHall) {
         // The lobby ceiling lines, 4.99 m up: two runs along the room and
         // five across it.
         vec2 tr = p + ray * 4.99;
         float ax = abs(tr.x), core = 0., halo = 0.;
+        // The 70 mm lines are far narrower than the hall's lamps: seen end
+        // on their image stays a thin line, not a wide bright slab.
+        soft *= .45;
         float alongRun = 1. - smoothstep(12.3, 12.4 + .3 * stretch.y, abs(tr.y));
         for (int r = 0; r < 2; r++) {
           vec2 sk = hallStreak(abs(ax - (r == 0 ? 35. : 38.85)), .02, stretch.x, soft) * alongRun;
@@ -461,12 +483,12 @@ export function hallFloor(level, key, route) {
       float core = 0., halo = 0.;
       for (int i = 0; i < ${HALL_LIT.length}; i++) {
         vec4 l = hallLit[i];
-        float along = 1. - smoothstep(l.z, l.z + .05 + .3 * stretch.x, abs(tr.x - l.x));
+        float along = 1. - smoothstep(l.z - .2, l.z + .3 + .5 * stretch.x * (1. + 3. * soft), abs(tr.x - l.x));
         if (along <= 0.) continue;
         vec2 sk = hallStreak(abs(tr.y - l.y), .029, stretch.y, soft) * along;
         core += sk.x; halo += sk.y;
       }
-      glow += ${glslVec([0.93, 0.97, 1.0])} * ${HALL_LAMP.toFixed(1)} * 3. * (core * polish + .2 * halo * (1. + wear));
+      glow += ${glslVec([0.93, 0.97, 1.0])} * ${HALL_LAMP.toFixed(1)} * 3. * (core * polish + .3 * halo * (1. + wear));
       totalEmissiveRadiance += glow * joint * (.035 + .7 * fres) * (1. - .9 * hallContact) * (1. - sill);
       }
     }
@@ -538,6 +560,20 @@ export function hallFloor(level, key, route) {
       for (int i = 0; i < ${HALL_TACTILE.length}; i++) {
         vec2 a = hallTac[i].xy, ab = hallTac[i].zw - a;
         best = min(best, length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0., 1.)));
+      }
+      return best;
+    }
+    // The scrubber's last pass: distance to the trail and how far back
+    // along it from the parked machine.
+    const vec4 hallScrub[${HALL_SCRUB.length - 1}] = vec4[${HALL_SCRUB.length - 1}](${HALL_SCRUB.slice(1).map((b, i) => `vec4(${[...HALL_SCRUB[i], ...b].map(v => v.toFixed(2)).join(', ')})`).join(', ')});
+    vec2 hallScrubLine(vec2 p) {
+      vec2 best = vec2(1e3, 0.);
+      float run = 0.;
+      for (int i = 0; i < ${HALL_SCRUB.length - 1}; i++) {
+        vec2 a = hallScrub[i].xy, ab = hallScrub[i].zw - a;
+        float t = clamp(dot(p - a, ab) / dot(ab, ab), 0., 1.), d = length(p - a - ab * t);
+        if (d < best.x) best = vec2(d, run + t * length(ab));
+        run += length(ab);
       }
       return best;
     }
@@ -620,7 +656,8 @@ const reflections = /* glsl */`
 // Both the reflected quads and the steel cases use these placements and
 // the same two-sided advert assignment. Each entrance has a different bill.
 export function quayAds(s) {
-  return [[s*12.1,-15.85,s>0?5:4,s>0?6:5], [s*5,-14.3,s>0?3:1,s>0?0:2]];
+  // Poster cells of the street atlas (STREET_ADS in tideway.js), front then back.
+  return [[s*12.1,-15.85,s>0?10:13,s>0?1:5], [s*5,-14.3,s>0?4:1,s>0?0:2]];
 }
 
 // The tram platform is raised to 0.25 m for near-level boarding, 5 cm below
@@ -769,7 +806,7 @@ const roadGlsl = /* glsl */`
 // Its back carries the stop's own name panel (TidewayStreet stopFurniture).
 // Ads go in the shelter ends instead.
 export function tramAds(s) {
-  return s < 0 ? [[-15.35, 16.6, 2, 2]] : [];
+  return s < 0 ? [[-15.35, 16.6, 10, 1]] : [];
 }
 
 // A ticket island on each half of the platform (TidewayStreet

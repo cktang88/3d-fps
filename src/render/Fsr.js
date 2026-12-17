@@ -153,7 +153,7 @@ uniform float vmOn;
 uniform sampler2D tVm;
 uniform vec3 lift; uniform vec3 gammaV; uniform vec3 gain;
 uniform vec3 shadowTint; uniform vec3 highTint;
-uniform float contrast; uniform float saturation; uniform float exposure;
+uniform float contrast; uniform float saturation; uniform float exposure; uniform float hdrExposure;
 uniform float vigOffset; uniform float vigDarkness;
 in vec2 vUv;
 out vec4 outColor;
@@ -208,7 +208,7 @@ void main() {
   if (vmOn > 0.5) {
     vec4 vm = texelFetch(tVm, sp, 0);
     if (vm.a > 0.0) {
-      vec3 g = grade(aces(vm.rgb));
+      vec3 g = grade(aces(vm.rgb * hdrExposure));
       vec2 uv = (vec2(sp) + 0.5) / size;
       float dv = distance(uv, vec2(0.5));
       g *= smoothstep(0.8, vigOffset * 0.799, dv * (vigDarkness + vigOffset));
@@ -237,7 +237,7 @@ export class FsrPass extends Pass {
       vmOn: { value: 0 }, tVm: { value: null },
       lift: { value: new THREE.Vector3() }, gammaV: { value: new THREE.Vector3(1, 1, 1) }, gain: { value: new THREE.Vector3(1, 1, 1) },
       shadowTint: { value: new THREE.Vector3() }, highTint: { value: new THREE.Vector3() },
-      contrast: { value: 0 }, saturation: { value: 1 }, exposure: { value: 1 }, vigOffset: { value: 0.38 }, vigDarkness: { value: 0.3 },
+      contrast: { value: 0 }, saturation: { value: 1 }, exposure: { value: 1 }, hdrExposure: { value: 1 }, vigOffset: { value: 0.38 }, vigDarkness: { value: 0.3 },
     });
     this.fullscreenMaterial = this.easuMat;
     // EASU output, perceptual (gamma 2) values: 8 bits are enough and halve the bandwidth of the RCAS read.
@@ -298,6 +298,7 @@ export class FsrPass extends Pass {
       const gu = vm.grade.uniforms;
       for (const k of ['lift', 'gammaV', 'gain', 'shadowTint', 'highTint']) ru[k].value.copy(gu.get(k).value);
       for (const k of ['contrast', 'saturation', 'exposure']) ru[k].value = gu.get(k).value;
+      ru.hdrExposure.value = vm.hdr?.() ?? 1;
       ru.vigOffset.value = vm.vignette.offset; ru.vigDarkness.value = vm.vignette.darkness;
     } else ru.vmOn.value = 0;
     ru.tInput.value = src;

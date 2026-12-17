@@ -2165,11 +2165,11 @@ export class Level {
       const grade = g.renderer.grade?.uniforms;
       // The meter sets the scene exposure ahead of ACES (renderer.hdrExposure),
       // so lamp glass and tubes reach white and clip as in a night photograph.
-      // The grade's exposure is the white point: ACES 0.87 and up is white.
+      // The grade's exposure is the white point: ACES 0.82 and up is white.
       // No lift: black is black; a light toe keeps shadow detail in lit areas.
-      grade?.get('exposure') && (grade.get('exposure').value = 1.15);
+      grade?.get('exposure') && (grade.get('exposure').value = 1.22);
       grade?.get('lift')?.value.set(0, 0, 0);
-      grade?.get('gammaV')?.value.setScalar(1.1);
+      grade?.get('gammaV')?.value.setScalar(1.06);
       grade?.get('contrast') && (grade.get('contrast').value = 0.42);
       // Wet night colour: sodium, LED and warm interiors keep their hue.
       g.renderer.baseSaturation = 1.0;
@@ -2192,9 +2192,23 @@ export class Level {
       // tram the camera looks through still air, so the fog thins.
       const clear = [...this.indoorVolumes, ...(this.clearAir ?? [])];
       const fog = g.renderer.scene.fog;
-      const BASE = 1.16, REF = 0.4, FLOOR = 0.08, K = 0.55;
+      const BASE = 1.1, REF = 0.4, FLOOR = 0.08, K = 0.55;
       const q = new THREE.Vector3();
+      // Lamp glass and tubes: in a night photograph they sit far above the
+      // lit walls and clip. The bake, the halos and the probes keep the
+      // level's own values; only what the eye sees of the fittings is raised,
+      // once the probes hold their capture.
+      const LAMP_GLOW = 2.5;
+      let glow = false;
+      const raiseLamps = () => {
+        if (glow || (probeUniforms.uProbeCount.value > 0 && !probeUniforms.uProbeAtlas.value?.userData?.probeAtlas)) return;
+        glow = true;
+        const mats = new Set();
+        this.group.traverse((o) => { if (o.name === 'detail-light' && o.material?.isMeshBasicMaterial) mats.add(o.material); });
+        for (const m of mats) m.color.multiplyScalar(LAMP_GLOW);
+      };
       this.meter = (cam) => {
+        raiseLamps();
         if (!ex) return;
         const p = cam.position, now = performance.now();
         // In a room (a tram saloon, the hall) the meter reads that room only:

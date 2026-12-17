@@ -2,7 +2,8 @@
 // Clamped sRGB atlases are the default. Tile scans and linear data opt in.
 const textures = {
   depot: {freightAtlas:['Depot/freight']},
-  tideway: {enamelScan:['BlueMetalPlate/packed',false,true]},
+  // adPhotos: CC0 photographs for the posters, read once into the sign atlases.
+  tideway: {enamelScan:['BlueMetalPlate/packed',false,true], adPhotos:['TidewayAds/photos']},
   caldera: {
     ridgeAtlas:['Caldera/ridge'],
     basaltAtlas:['Caldera/basalt',true,true],

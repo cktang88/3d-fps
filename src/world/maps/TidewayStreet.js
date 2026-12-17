@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STOP, stopFloor, raiseDetail, platformPosts, gateOffset, ticketIslands, tramAds } from './TidewayFinish.js';
 import { signMaterial } from './Signage.js';
+import { drawKeypad, drawPoster, drawReader, drawTicketScreen, marksFor } from './TidewayArtwork.js';
 import { rainGlass } from '../../render/RainGlass.js';
 
 // The street behind the tram stop: a kerbed footway and a row of four- and
@@ -826,14 +827,17 @@ function streetAtlas() {
     age(w, h, 0.35);
   });
   // ---- Ticket machine face, 256 x 256 ----
+  // The touch screen's ticket menu (TidewayArtwork) in a black bezel under
+  // the island's yellow header; the PIN pad and reader sit below the card.
   cell('tvm', 1792, 1152, 256, 256, (w, h) => {
     rect(0, 0, w, h, '#2a3038');
-    rect(0, 0, w, 40, '#ffb02e'); text('TRAM TICKETS', 128, 21, 20, '#1d2b3a');
-    rect(28, 56, 200, 110, '#0d1a26'); rect(34, 62, 188, 98, grad(0, 62, 0, 160, [[0, '#2f6db3'], [1, '#173a66']]));
-    text('Choose ticket', 128, 76, 13, '#fff', 'center', 'normal');
-    for (let i = 0; i < 4; i++) { rect(44 + (i % 2) * 90, 90 + floor(i / 2) * 32, 80, 26, '#e9f1fa'); rect(48 + (i % 2) * 90, 96 + floor(i / 2) * 32, 44, 5, '#173a66'); }
-    rect(40, 186, 70, 44, '#15191e'); disc(75, 208, 14, '#3d4650'); text('TAP', 75, 238, 10, '#cfd6dd');
-    rect(150, 190, 60, 8, '#0c0e10'); text('COINS', 180, 210, 10, '#cfd6dd');
+    rect(0, 0, w, 32, '#f2c230');
+    rect(10, 6, 20, 20, '#071c30'); text('T', 20, 17, 16, '#4bf4ed');
+    text('Tideway  ·  Tickets', 38, 17, 15, '#15181b', 'left');
+    rect(12, 40, 232, 186, '#07090b'); rect(14, 42, 228, 182, '#0f1216');
+    drawTicketScreen(ctx, 20, 48, 216, 157);
+    rect(20, 210, 216, 8, '#0b0d0f');
+    text('Card  ·  contactless  ·  coins  ↓', 128, 241, 12, '#cfd6dd', 'center', 'normal');
   });
 
   // ---- Stickers and window notices, 128 x 128 each ----
@@ -3154,29 +3158,10 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   // ---- The platform shelter's fittings. Its glass screens, posts,
   // canopy and bench are built with the stop; these are visual only. The
   // shelter stands on the raised platform, so all of it is lifted. ----
-  // A small repeating texture of dots: printed manifestation on the glass.
-  const dots = (bg, fg, r) => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 64;
-    const x = c.getContext('2d');
-    if (bg) { x.fillStyle = bg; x.fillRect(0, 0, 64, 64); }
-    x.fillStyle = fg; x.beginPath(); x.arc(32, 32, r, 0, 7); x.fill();
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 8;
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  };
-  // A plane in the y-z or x-z plane with uvs in units of the dot pitch.
-  const patch = (w, h, pitch) => {
-    const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / pitch, uv.getY(i) * h / pitch);
-    return g;
-  };
   const shelter = (d, lift) => {
     // Screens are framed in dark grey anodised aluminium, which stays a
     // dull line at night where bright steel glowed white.
-    const sz = 15.1, steelC = 0xc4c9cc, frame = 0x3a3f44, navy = 0x123a51, bands = [];
+    const sz = 15.1, steelC = 0xc4c9cc, frame = 0x3a3f44, navy = 0x123a51;
     for (const s of sides) {
       const gx = 2.1 * s, z0 = sz - 1.275, z1 = sz + 1.275;
       // Edge channels on all four sides of the screen, gaskets at their lips,
@@ -3195,13 +3180,12 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
         d.rod([gx + e * 0.035, y, z], [gx + e * 0.05, y, z], 0.03, frame, 'metal', 12);
         d.bolt(gx + e * 0.05, y, z, 0.008, 0x8a8f92, e, 0, 0);
       }
-      // Manifestation: two bands of small dots on both faces, either side of
-      // the 6-sheet case that fills the middle of the screen. Kept fine and
-      // faint so it reads as frit on the glass, not as part of a sign
-      // seen through it.
-      for (const y of [1.0, 1.5]) for (const e of sides) for (const k of sides) {
-        bands.push(patch(0.52, 0.1, 0.05).rotateY(e * PI / 2).translate(gx + e * 0.0355, y + lift, sz + k * 0.965));
-      }
+      // Manifestation (TidewayArtwork glassMarks): a frosted logo at 1.5 m
+      // and a dashed band at 925 mm on both faces, either side of the
+      // 6-sheet case that fills the middle of the screen (z 15.1 +- 0.69).
+      // Local x runs along the screen (x = sz - z), z out of it.
+      const screen = new THREE.Matrix4().makeRotationY(PI / 2).setPosition(gx, lift, sz);
+      for (const k of sides) marksFor(level).pane(screen, k * 0.9725, 0.505, { t: 0.0355 });
       // Gutter along the canopy edge, its water channel and a downpipe
       // down the outer face of the post.
       const gz = sz + s * 1.82;
@@ -3256,8 +3240,6 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     d.box(vx + 0.065, 1.41, vz, 0.11, 0.06, 0.17, 0x2a2e31, 'powder', 0.01, 0, 0, -0.25);
     lit('validator', vx + 0.111, lift + 1.25, vz, 0.1, 0.1, PI / 2);
     d.rod([vx + 0.11, 1.1, vz], [vx + 0.114, 1.1, vz], 0.035, 0x2a2e31, 'laminate', 16);
-    level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-shelter-dots', color: 0xe8eef0, alphaMap: dots('#000', '#fff', 10), transparent: true, opacity: 0.45, depthWrite: false, roughness: 0.4 }),
-      mergeGeometries(bands), { cast: false });
   };
   shelter(raiseDetail(d, STOP.top), STOP.top);
 
@@ -3835,7 +3817,7 @@ const POSTER_CELLS = {
   ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['p' + i, [(i % 4) * 256, floor(i / 4) * 384, 256, 384]])),
   times: [0, 768, 256, 256], tickets: [256, 768, 512, 128],
 };
-function posterSheet() {
+function posterSheet(level) {
   const c = document.createElement('canvas');
   c.width = c.height = 1024;
   const x = c.getContext('2d');
@@ -3861,26 +3843,16 @@ function posterSheet() {
       text('OLD PORT', 18, 56, 38, '#1d2b3a'); text('MUSEUM', 18, 92, 30, '#a3402c');
       text('Ships & sailors', 18, 322, 20, '#1d2b3a'); text('Open daily 10-17', 18, 350, 16, '#5a5a52', 'normal');
     },
-    () => { // Ferry day ticket: islands on a teal sea.
-      const g = x.createLinearGradient(0, 0, 0, 384); g.addColorStop(0, '#2ec4b6'); g.addColorStop(1, '#0b4f6c'); rect(0, 0, 256, 384, g);
-      for (const [a, w] of [[40, 70], [130, 100], [210, 50]]) { x.fillStyle = '#f4e3b2'; x.beginPath(); x.ellipse(a, 236, w / 2, 26, 0, PI, 2 * PI); x.fill(); }
-      rect(0, 236, 256, 60, '#0b4f6c');
-      text('ISLAND', 18, 70, 44, '#ffffff'); text('HOPPER', 18, 112, 44, '#f4e3b2');
-      text('Ferry day ticket', 18, 324, 20, '#ffffff'); text('From Pier 06  ·  every hour', 18, 352, 15, '#cfeee9', 'normal');
-    },
+    // Ferry day ticket: the operator's photographic campaign (TidewayArtwork).
+    () => drawPoster(x, level?.adPhotos, 'islandHopper', 0, 0, 256, 384, { lit: false }),
     () => { // Night market: paper lanterns on violet.
       rect(0, 0, 256, 384, '#2a1236');
       for (let i = 0; i < 7; i++) { dot(26 + i * 34, 170 + 18 * Math.sin(i * 1.3), 14, i % 2 ? '#ff5a3c' : '#ffb347'); rect(24 + i * 34, 184 + 18 * Math.sin(i * 1.3), 4, 10, '#6b3a1e'); }
       text('NIGHT', 18, 68, 46, '#ffb347'); text('MARKET', 18, 112, 42, '#ffffff');
       text('Fridays 17:00-23:00', 18, 300, 19, '#ffffff'); text('Street food  ·  Pier 06', 18, 330, 16, '#d4b5e0', 'normal');
     },
-    () => { // Lido: sky, the bay and a swimmer's lane ropes.
-      rect(0, 0, 256, 384, '#bfe6f2'); dot(196, 92, 34, '#fff1a8');
-      for (let k = 0; k < 5; k++) rect(0, 170 + k * 26, 256, 14, ['#3b9bd1', '#2a83bd', '#1e6fa8', '#185b8c', '#124670'][k]);
-      for (let k = 0; k < 4; k++) for (let i = 0; i < 16; i++) dot(8 + i * 16, 190 + k * 26, 2.5, k % 2 ? '#ff4d4d' : '#ffffff');
-      text('LIDO', 18, 76, 62, '#124670'); text('Swim the bay', 18, 112, 22, '#124670');
-      text('Open till 21:00', 18, 330, 20, '#ffffff'); text('Heated  ·  sea water', 18, 356, 15, '#dff4fb', 'normal');
-    },
+    // A lifeboat charity's photographic appeal (TidewayArtwork).
+    () => drawPoster(x, level?.adPhotos, 'coastwatch', 0, 0, 256, 384, { lit: false }),
     () => { // Theatre: a lighthouse throwing its beam.
       rect(0, 0, 256, 384, '#0b0b0d');
       x.fillStyle = 'rgba(255,214,107,0.35)'; x.beginPath(); x.moveTo(150, 168); x.lineTo(256, 120); x.lineTo(256, 216); x.fill();
@@ -4014,7 +3986,7 @@ function screenGrime(level) {
 }
 // A poster plane w x h from a cell of the sheet, facing +z, at p turned yaw.
 function poster(level, id, [px, py, pz], w, h, yaw) {
-  if (!posterMats.has(level)) posterMats.set(level, signMaterial(posterSheet(), 'tideway-stop-posters', 0.64, 0.4));
+  if (!posterMats.has(level)) posterMats.set(level, signMaterial(posterSheet(level), 'tideway-stop-posters', 0.64, 0.4));
   const [a, b, cw, ch] = POSTER_CELLS[id], g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, (a + uv.getX(i) * cw) / 1024, 1 - (b + (1 - uv.getY(i)) * ch) / 1024);
   level.mesh(posterMats.get(level), g.rotateY(yaw).translate(px, py, pz), { cast: false });

@@ -1,3 +1,5 @@
+import { drawTicketScreen } from './TidewayArtwork.js';
+
 // The last 128 rows of the existing timetable atlas hold the miniature
 // carriage interiors and platform markings. All dimensions here are texels.
 export function platformPrint(ctx, tile, rect, type) {
@@ -94,65 +96,7 @@ export function platformPrint(ctx, tile, rect, type) {
   });
 }
 
-// Four smaller travel prints occupy the old beach pass cell. The full-size
-// timetable, route and café artwork keep their original resolution.
-export function travelPrints(ctx,tile,rect,type) {
-  const circle = (x,y,r,tint) => {
-    ctx.fillStyle=tint;
-    ctx.beginPath(); ctx.arc(x,y,r,0,2*Math.PI); ctx.fill();
-  };
-  const gold='#ffe3a3', navy='#101f37', coral='#fb6452';
-  tile('ad4',768,896,256,512,()=>{
-    const bg=ctx.createLinearGradient(0,0,210,512);
-    bg.addColorStop(0,'#a71d3a'); bg.addColorStop(1,'#ec673d');
-    rect(0,0,256,512,bg);
-    type('T  /  EAST BANK',17,36,16,gold,218);
-    type('JAZZ',12,116,88,gold,229);
-    type('NIGHT  /  20:30',18,150,22,gold,221);
-    circle(95,324,144,navy);
-    for(let j=0;j<35;j++){
-      ctx.strokeStyle=j%5?'#3a4457':'#607287';
-      ctx.beginPath();ctx.arc(95,324,49+j*2.62,0,Math.PI*2);ctx.stroke();
-    }
-    circle(95,324,46,gold);circle(95,324,7,navy);
-    ctx.save();ctx.translate(220,160);ctx.rotate(0.24);
-    rect(-5,0,10,194,gold);rect(-10,177,20,43,coral);circle(0,0,16,navy);
-    ctx.restore();
-    type('DOCKSIDE   /   LIVE',16,489,19,gold,220);
-  });
-  tile('ad5',512,1408,256,512,()=>{
-    rect(0,0,256,512,'#8fdacc');
-    type('T  /  NORTH LIGHT',16,34,16,navy,218);
-    type('AURORA',14,108,67,navy,224);
-    type('Northern crossing',16,138,22,navy,223);
-    circle(159,251,72,'#eff8d2');
-    for(let i=0;i<4;i++){
-      ctx.fillStyle=['#539ba1','#337688','#244965',navy][i];ctx.beginPath();
-      for(let j=0;j<36;j++){
-        const y=305+i*34+38*Math.sin(j*0.19+2*i)+12*Math.sin(j*1.6+i*1.4);
-        ctx.lineTo(j*8,y);
-      }
-      ctx.lineTo(256,512);ctx.lineTo(0,512);ctx.closePath();ctx.fill();
-    }
-    type('OVERNIGHT   /   22:20',16,486,17,'#e5f4ef',218);
-  });
-  tile('ad6',768,1408,256,512,()=>{
-    rect(0,0,256,512,'#172745');
-    type('T  /  OLD PORT',17,37,16,gold,216);
-    type('PALACE',12,113,74,gold,233);
-    type('Evening gardens',17,146,23,'#ffd8b3',219);
-    circle(128,281,95,coral);
-    for(let i=-2;i<=2;i++){
-      const x=128+46*i,h=224+Math.abs(i)*36;
-      rect(x-19,h,38,242,navy);
-      for(let j=0;j<5;j++)rect(x-22+j*4,h-4-j*6,44-j*8,7,navy);
-      rect(x-1,h-56,2,35,gold);
-      for(let j=0;j<3;j++)rect(x-12+j*10,h+10,4,15,gold);
-    }
-    for(let i=0;i<19;i++) rect(15+(i*37)%106,387+i*3,37+(17*i)%87,1.6,i%2?coral:gold);
-    type('GARDEN PASS  /  04',19,483,19,gold,219);
-  });
-}
+// The station posters are drawn by TidewayArtwork.
 
 // Non-luminous printing. One extra 1K sheet for the whole terminal, separate
 // from the backlit destination boards so scratches and torn edges can fade
@@ -216,7 +160,7 @@ export function stationPaperwork() {
     wash(0, 0, 384, 640, ['#768188', '#bbbfba', '#abb5b4', '#d4d1c4', '#737a7f'], true);
     rect(6, 6, 372, 176, navy);
     rect(7, 7, 370, 7, '#48cbcc');
-    label('T /  TIDEWAY    •    SELF SERVICE', 25, 47, 17, '#75d8d7', 332);
+    label('TIDEWAY    •    SELF SERVICE', 25, 47, 17, '#75d8d7', 332);
     label('Tickets', 20, 116, 74, white, 327);
     label('FERRY    /    TRAM    /    DAY PASS', 26, 155, 18, gold, 332);
     // The upper observation slit sits below the canopy, clear of the LCD.
@@ -225,17 +169,8 @@ export function stationPaperwork() {
     label('ASSISTANCE  •  610', 210, 216, 14);
     wash(17, 238, 254, 191, ['#24333a', '#85959a', '#eeeee3']);
     rect(24, 245, 240, 177, '#08131c');
-    wash(31, 252, 226, 163, ['#23526a', '#103044', '#122537']);
-    label('Pier 06', 41, 281, 24, white);
-    label('19:42', 199, 280, 16, '#8bf6fa');
-    label('Select a ticket', 41, 305, 14, white);
-    for (const [i, text] of ['Single', 'Return', 'Day pass'].entries()) {
-      const row = 314 + i * 28;
-      rect(40, row, 207, 24, i === 1 ? '#2084a4' : '#38647b');
-      label(text, 48, row + 18, 15, white);
-      label(['2.50', '4.00', '6.50'][i], 196, row + 18, 15, white);
-    }
-    for (let j = 0; j < 80; j++) rect(31, 252 + j * 2, 226, 1, '#00000019');
+    // The ticket menu, as on the lobby and island machines (TidewayArtwork).
+    drawTicketScreen(c, 28, 249, 232, 169);
     label('PAYMENT', 278, 251, 14, navy, 87);
     rect(276, 260, 91, 39, '#758583');
     rect(279, 262, 85, 35, navy);

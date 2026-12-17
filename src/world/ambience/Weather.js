@@ -89,7 +89,7 @@ const wrap = ({ inMin, inRect } = {}) => /* glsl */`
 // Each lights a drop by power / (1 + d²/4), and most strongly when it
 // stands behind the drop. A night photo shows rain mostly there: short
 // streaks thick in a lamp's light, splashes in its pool, drips off canopies.
-const LAMP_SLOTS = 8, LAMP_RAIN = 1.2, LAMP_SPLASH = 0.6, LAMP_CLOUD = 2.4, LAMP_DRIP = 2.0, RAIN_GLINT = 3.0;
+const LAMP_SLOTS = 8, LAMP_RAIN = 1.2, LAMP_SPLASH = 0.6, LAMP_CLOUD = 3.0, LAMP_DRIP = 2.0, RAIN_GLINT = 3.0, RAIN_SHOW = 2.5;
 const LAMP_GLSL = /* glsl */`
   uniform vec4 lampPos[${LAMP_SLOTS}]; uniform vec3 lampCol[${LAMP_SLOTS}];
   vec3 lampLight(vec3 p, vec3 view, float iso) {
@@ -405,14 +405,16 @@ export class Weather {
           vec3 side = cross(toCam, axis);
           side /= max(length(side), 1e-5);
           #ifdef LAMPS
-          // Night: a 1/50 s exposure draws a drop as a short streak a few
-          // millimetres wide. It is never drawn thinner than a pixel; a
-          // widened streak keeps its energy, so far rain thins to a fine haze.
+          // Night: a 1/30 s exposure draws a drop as a streak a few
+          // millimetres wide and about 30 cm long. It is never drawn thinner
+          // than a pixel; a widened streak keeps its energy, so far rain thins
+          // to a fine haze. RAIN_SHOW lifts it over what a film would hold,
+          // so rain still reads at game resolution.
           float size = fract(iSeed.w * 37.17 + iSeed.x * 3.1);
           float px = d * pxAngle;
-          float w0 = 0.003 + 0.003 * size, l0 = (0.12 + 0.2 * size) * sp;
+          float w0 = 0.003 + 0.003 * size, l0 = (0.2 + 0.32 * size) * sp;
           float w = max(w0, px), trail = max(l0, px * 2.5);
-          vEnergy = w0 / w * l0 / trail * (0.4 + 1.2 * size * size);
+          vEnergy = w0 / w * l0 / trail * (0.4 + 1.2 * size * size) * ${RAIN_SHOW.toFixed(2)};
           // Seen end-on, looking up into the rain, a streak would become a
           // radial dash: let it go.
           vEnergy *= 1.0 - smoothstep(0.55, 0.9, abs(dot(axis, toCam)));
@@ -697,17 +699,17 @@ export class Weather {
           float fwd = max(dot(view, ldir), 0.0);
           fwd *= fwd; fwd *= fwd;
           float under = mix(0.3, 1.0, smoothstep(-0.3, 0.35, ldir.y));
-          vec3 lit = lampCol[slot] * (L.w * ${LAMP_CLOUD.toFixed(2)} * (0.12 + (splash ? 0.4 : 1.6 * fwd)) * under / (1.0 + d2 / (R * R * 0.16)));
+          vec3 lit = lampCol[slot] * (L.w * ${LAMP_CLOUD.toFixed(2)} * (0.25 + (splash ? 0.4 : 1.6 * fwd)) * under / (1.0 + d2 / (R * R * 0.16)));
           float px = d * pxAngle, energy;
           vec3 wp;
           if (!splash) {
-            // A 1/50 s exposure: a short streak a few millimetres wide, at
-            // least a pixel; a widened one keeps its energy.
+            // A 1/30 s exposure: a streak a few millimetres wide, at least a
+            // pixel; a widened one keeps its energy. Lifted as the camera rain.
             vec3 side = cross(-view, axis);
             side /= max(length(side), 1e-5);
-            float w0 = 0.003 + 0.003 * size, l0 = 0.12 + 0.2 * size;
+            float w0 = 0.003 + 0.003 * size, l0 = 0.2 + 0.32 * size;
             float w = max(w0, px), len = max(l0, px * 2.5);
-            energy = w0 / w * l0 / len * (0.4 + 1.2 * size * size);
+            energy = w0 / w * l0 / len * (0.4 + 1.2 * size * size) * ${RAIN_SHOW.toFixed(2)};
             energy *= 1.0 - smoothstep(0.55, 0.9, abs(dot(axis, view)));
             wp = p - axis * position.y * len + side * position.x * w * (1.0 - 0.36 * position.y);
           } else {
@@ -751,7 +753,7 @@ export class Weather {
   /**
    * Night: drops falling off canopy edges, the surest sign of rain. Each
    * drip point lets a drop go every second or two; it falls under gravity,
-   * drawn as its 1/50 s streak, and splashes where it lands.
+   * drawn as its 1/30 s streak, and splashes where it lands.
    */
   _buildDrips(capacity) {
     this.dripCount = 0;
@@ -794,7 +796,7 @@ export class Weather {
             d = max(distance(p, cameraPosition), 0.61);
             float w0 = 0.005, w = max(w0, d * pxAngle);
             energy = w0 / w * 1.6 * (1.0 - smoothstep(0.55, 0.9, abs(toCam.y)));
-            float gap = 0.05 + 0.09 * h2;
+            float gap = 0.08 + 0.12 * h2;
             vStr = vec3(fall, mod(time + h * 17.0, gap * 512.0) / gap, gap);
             wp = p + side * position.x * w;
           } else if (tc < tf) {
@@ -804,7 +806,7 @@ export class Weather {
             vec3 side = cross(toCam, vec3(0.0, -1.0, 0.0));
             side /= max(length(side), 1e-5);
             float px = d * pxAngle;
-            float w0 = 0.004, l0 = max(0.02, 9.81 * tc * 0.02);
+            float w0 = 0.004, l0 = max(0.02, 9.81 * tc * 0.033);
             float w = max(w0, px), len = max(l0, px * 2.0);
             energy = w0 / w * l0 / len * 1.6;
             energy *= 1.0 - smoothstep(0.55, 0.9, abs(toCam.y));
@@ -839,8 +841,8 @@ export class Weather {
             a = (1.0 - smoothstep(0.0, 0.35, abs(abs(x) - (0.25 + 0.5 * ph) * (1.0 - y * 0.4)) * 4.0 + y * 0.6)) * (1.0 - ph);
           } else if (vStr.z > 0.0) {
             // Drop k left the lip at k * gap; one is lit here while it passes
-            // within the 1/50 s exposure. Box-filtered over the pixel.
-            float u = vStr.y - sqrt(vStr.x * 0.2039) / vStr.z, duty = 0.02 / vStr.z;
+            // within the 1/30 s exposure. Box-filtered over the pixel.
+            float u = vStr.y - sqrt(vStr.x * 0.2039) / vStr.z, duty = 0.033 / vStr.z;
             float fw = clamp(fwidth(u), 1e-3, 64.0);
             float cov = (pulses(u + fw * 0.5, duty) - pulses(u - fw * 0.5, duty)) / fw;
             float r = fract(sin(floor(u) * 12.9898 + vStr.z * 781.23) * 43758.5453);

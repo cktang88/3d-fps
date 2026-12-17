@@ -623,7 +623,7 @@ export class Renderer {
    */
   nightBloom() {
     this.bloom.luminanceMaterial.threshold = 1.0;
-    this.bloom.intensity = 0.3;
+    this.bloom.intensity = 0.35;
     this.bloom.mipmapBlurPass.radius = 0.5;
   }
 

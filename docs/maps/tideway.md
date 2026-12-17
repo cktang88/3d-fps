@@ -146,17 +146,31 @@ was written for this engine and runs before the first frame.
   it exposes lower than the incident light suggests: by 0.8 in a tram saloon and
   0.9 in the hall and lobbies.
 - **Tone curve** ([Level.js](../../src/world/Level.js), the grade in
-  [CameraGrade.js](../../src/render/CameraGrade.js)). After ACES, the night grade
-  lifts its gamma to 1.18, and the meter's base exposure drops from 1.3 to 1.1 to
-  keep the mid-tones. This works as a film toe: shadows a stop below the mid-tones
-  keep detail, black stays black, and lamps roll off before they clip.
+  [CameraGrade.js](../../src/render/CameraGrade.js),
+  [Renderer.js](../../src/render/Renderer.js)). At night the meter's exposure is
+  applied before ACES (`renderer.hdrExposure`, the tone mapper's exposure), not
+  after it. A grade after ACES can never go above its own exposure, so before this
+  change no lamp reached white. The grade's exposure (1.22) is now the white point:
+  an ACES output of 0.82 or more shows as white, so lamp glass and tubes clip as
+  they do in a night photograph. There is no lift, so black is black, and a light
+  toe (gamma 1.06) with contrast 0.42 keeps shadow detail in lit areas.
+  Saturation is 1.0 instead of 0.83. Once the probes have captured, the lamp glass
+  and tubes (`detail-light`) show at 2.5 times their level value, since in a night
+  photograph they sit far above the lit walls. The bake, the halos and the probes
+  keep the level's own values. Bloom takes only radiance over 1.0 (lamp glass and
+  tubes), at strength 0.35 and radius 0.5, so the glow stays tight and lays no
+  veil over the dark.
 - **Sky and haze** ([Level.js](../../src/world/Level.js) `NIGHT_SKY`,
-  [Conditions.js](../../src/world/Conditions.js) `NIGHT`). The sky is a low cloud
-  deck, domain-warped noise drifting slowly. The city lights its base orange from
-  below, brightest over the town and near the horizon, with lighter rims where the
-  cloud thins. The fog colour is the lamp light scattered in wet air, paler and
-  cooler than the cloud, so far blocks fade back in layers. The hemisphere fill is
-  skyglow at a few per cent of the lamps' irradiance (0.6).
+  [Conditions.js](../../src/world/Conditions.js) `NIGHT`,
+  [LevelEnv.js](../../src/world/LevelEnv.js)). The sky is overcast, orange-grey and
+  brightest at the horizon, darkening to the zenith. Its cloud base is a plane
+  about half a kilometre up, drifting. Cloud masses a few hundred metres across
+  with ragged edges are lit from below, and darker gaps show between them. The haze
+  is 0.013 per metre near the ground and thins with height. Within 40 m the
+  lamp bake lights it, with a forward lobe, so a lamp seen through the rain wears a
+  glow. Beyond that the haze holds the skyglow alone, the colour of the sky's
+  horizon, so far towers keep dark silhouettes with lit windows against the sky.
+  The hemisphere fill is skyglow at a few per cent of the lamps' irradiance (0.6).
 
 [LampHalos.js](../../src/render/LampHalos.js) adds the glow that rain and haze give
 outdoor lamps: a scattered halo round each lamp head, a cone of lit rain beneath
@@ -170,15 +184,27 @@ street photographs of rain from the pakutaso free stock library:
 - A drop is lit by the lamp bake where it falls: about the light on it over π. Rain
   shows under canopies, by lit windows and in lamp light, and is almost black
   against the sky, so looking up no longer shows streaks radiating like stars.
-- Each drop is a 1/50 s streak a few millimetres wide, in varied sizes. It is never
-  drawn thinner than a pixel. A widened streak keeps its energy, so distant rain
-  thins to a haze instead of long white lines.
-- The eight lamps nearest the view hold slots. Each lights a cloud of short streaks
-  round its head, brightest when it stands behind the drops, and crowns of splashes
-  in its pool. Slots fade in and out over 0.35 s, so the drops never jump.
+  The bake's L1 band says where its light comes from. A drop between the eye and
+  a lamp or a bright sign glints, since water bends light from behind it on
+  toward the eye.
+- Each drop is a 1/30 s streak a few millimetres wide and about 30 cm long, in
+  varied sizes. It is never drawn thinner than a pixel. A widened streak keeps its
+  energy, so distant rain thins to a haze instead of long white lines. A gain of
+  2.5 lifts it over what film would hold, so rain still reads at game resolution.
+- The rain box is 28 × 18 × 28 m and sits 8 m ahead of the eye. The drops lie on
+  a fixed lattice, so moving the box with the view changes only which copy is
+  drawn. Splashes do the same 5 m ahead and stay put while they live.
+- The eight lamps nearest the view hold slots. Each lights a cloud of streaks
+  round its head, brightest when it stands behind the drops, and crowns of
+  splashes in its pool. A lamp is weighted by how much of its column stands under
+  open sky, and the column is centred on that part, so a canopy light lights the
+  rain past the canopy's edge. Slots fade in and out over 0.35 s, so the drops
+  never jump.
 - Drips fall from canopy edges: the shelters' edges below 4.6 m and the level's
   `dripLines` (`[x0, z0, x1, z1, y]`). Each point lets a drop go every second or
-  two. It falls under gravity and splashes where it lands.
+  two. It falls under gravity and splashes where it lands. In heavier rain about
+  one point in ten runs as a steady strand: a drop every 0.08 to 0.2 s, drawn whole
+  from the lip to the ground, with each drop's streak placed by the fragment shader.
 - Splashes land on a half-metre height map of the ground, so they sit on the
   platform and pavement.
 
@@ -192,12 +218,15 @@ faint line and does not break into dashes. The DetailLayer `wire` finish applies
 
 [RainGlass.js](../../src/render/RainGlass.js) puts beads of rain and a few running
 drops on a glass material: `rainGlass(material)`, or `rainGlass(material, { drops,
-runs })` to scale them. Each bead bends the pane's reflections. Beads smaller than
-a pixel only roughen the pane a little. Weather sets the amount, so the glass is
-clean when the rain stops.
+runs })` to scale them. Beads are 2 to 6 mm across, with a finer scatter of 1 to
+3 mm. Each is a soft-edged lens that tilts most part-way out and lies flat again
+at the rim, so it shows as a point of light in the pane's reflection, never as a
+dark ring. Runs have a head about a centimetre long. Beads smaller than a pixel,
+from about 2 m away, only roughen the pane a little. Weather sets the amount, so
+the glass is clean when the rain stops.
 
 The lighting work borrows ideas from the AstraLex shader pack (wet specular, soft lamp
-glow and the low-contrast night grade), not its code.
+glow and a toe in the night grade), not its code.
 
 ## Procedural modeling references
 

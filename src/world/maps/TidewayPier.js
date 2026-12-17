@@ -30,16 +30,71 @@ function facePatch(d, pts, c, n, off, color, kind = 'powder') {
 // annex's glazed bays (dark, opaque) and the clear covers over the gangway
 // cabinets' screens. Collected while the fittings are built.
 const rainPanes = { bays: [], covers: [] };
+// Behind the annex's glazed bays: a dim service corridor, painted
+// blockwork lit to about 30 lux by one bulkhead fitting on the back wall,
+// a steel door and a green exit sign over it. Cast per pixel from the
+// glass, 2.2 m deep, 2.8 m wide and 3.6 m high, one room per bay.
+const annexRoomGlsl = () => /* glsl */`
+{
+  vec3 aP = vAnnex, aV = normalize(aP - cameraPosition);
+  float inX = sign(${ANNEX.x.toFixed(3)} - aP.x), zc = ${ANNEX.z.toFixed(3)} + 2.69 * sign(aP.z - (${ANNEX.z.toFixed(3)}));
+  vec3 r = vec3(aV.x * inX, aV.y, aV.z);
+  float tB = 2.2 / max(r.x, 1e-3);
+  float tS = ((r.z > 0. ? zc + 1.4 : zc - 1.4) - aP.z) / (abs(r.z) > 1e-4 ? r.z : 1e-4);
+  float tF = r.y < 0. ? -aP.y / r.y : 1e4, tC = r.y > 0. ? (3.6 - aP.y) / r.y : 1e4;
+  float t = min(min(tB, tS), min(tF, tC));
+  vec3 h = vec3(r.x * t, aP.y + r.y * t, aP.z + r.z * t - zc);
+  float fw = t * length(fwidth(aV)) + .002;
+  vec3 lamp = vec3(2.15, 2.45, -.55);
+  vec3 L = lamp - h;
+  float E = .08 + .7 / (1. + 2.5 * dot(L, L));
+  vec3 c;
+  if (t == tB) {
+    // Blockwork 440 x 215 mm, a door with its push bar, the exit sign and
+    // the bulkhead's lens with its cage.
+    vec2 b = vec2(h.z / .45 + .5 * floor(h.y / .225), h.y / .225);
+    vec2 m = abs(fract(b) - .5);
+    float joint = 1. - smoothstep(.44 - fw * 4., .5, max(m.x * .45 / .225, m.y));
+    c = vec3(.46, .47, .43) * E * (.88 + .12 * joint);
+    if (abs(h.z - .55) < .45 && h.y < 2.1) c = vec3(.2, .23, .25) * E * (1. - .5 * step(abs(h.y - 1.05), .03) * step(abs(h.z - .55), .36));
+    if (abs(h.z - .55) < .2 && abs(h.y - 2.38) < .1) {
+      c = vec3(.08, .95, .35) * 1.1;
+      if (abs(h.z - .49) < .05 && abs(h.y - 2.37) < .06) c = vec3(1.3);
+    }
+    vec2 q = vec2(h.z - lamp.z, h.y - lamp.y) / vec2(.15, .09);
+    if (dot(q, q) < 1.) c = vec3(1.6, 1.45, 1.2) * (1. - .7 * step(abs(fract(q.x * 2.5) - .5), .08));
+    else if (dot(q, q) < 1.3) c = vec3(.3, .3, .28) * E;
+  } else if (t == tS) {
+    c = vec3(.44, .45, .41) * E;
+  } else if (t == tF) {
+    // Grey epoxy floor with the lamp's sheen and a yellow edge line.
+    c = vec3(.07, .075, .075) * E + vec3(.6, .55, .45) * .02 / (1. + 8. * dot(L.xz, L.xz));
+    if (abs(h.x - 2.05) < .05) c = vec3(.5, .4, .05) * E;
+  } else {
+    c = vec3(.25, .26, .25) * E * .7;
+  }
+  totalEmissiveRadiance += c * vec3(.5, .56, .58);
+}`;
 function rainPaneMeshes(level) {
-  const add = (list, params, rain) => {
+  const add = (list, params, rain, interior) => {
     if (!list.length) return;
-    const m = rainGlass(new THREE.MeshStandardMaterial(params), rain);
+    const base = new THREE.MeshStandardMaterial(params);
+    if (interior) {
+      base.onBeforeCompile = sh => {
+        sh.vertexShader = 'varying vec3 vAnnex;\n' + sh.vertexShader.replace('#include <worldpos_vertex>',
+          '#include <worldpos_vertex>\n vAnnex = (modelMatrix * vec4(transformed, 1.)).xyz;');
+        sh.fragmentShader = 'varying vec3 vAnnex;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\n' + interior);
+      };
+      base.customProgramCacheKey = () => 'tideway-annex-room';
+    }
+    const m = rainGlass(base, rain);
     m.userData.noUnify = true;
     level.mats.surfaceOf.set(m, 'glass');
     level.mesh(m, mergeGeometries(list), { cast: false });
     list.length = 0;
   };
-  add(rainPanes.bays, { name: 'tideway-annex-glass', color: 0x17242c, metalness: 0.5, roughness: 0.1 });
+  add(rainPanes.bays, { name: 'tideway-annex-glass', color: 0x0c1216, metalness: 0.5, roughness: 0.06 }, undefined, annexRoomGlsl());
   add(rainPanes.covers, { name: 'tideway-screen-cover', color: 0x0a0e10, metalness: 0, roughness: 0.05,
     transparent: true, opacity: 0.12, depthWrite: false });
 }
@@ -92,8 +147,8 @@ function columnWear(d, c, hw, h, collar, seed) {
         rnd(k, j + 20) < 0.6 ? bare : undercoat, rnd(k, j + 20) < 0.6 ? 'metal' : 'powder');
     }
     // Chips through to primer, some rusting at their centre; most low down.
-    for (let j = 0; j < 3; j++) {
-      const u = (rnd(k, j + 30) - 0.5) * 2 * (half - 0.06), v = 0.6 + (h - 1) * rnd(k, j + 33) ** 1.8, r = 0.012 + 0.03 * rnd(k, j + 36);
+    for (let j = 0; j < 5; j++) {
+      const u = (rnd(k, j + 30) - 0.5) * 2 * (half - 0.08), v = 0.6 + (h - 1) * rnd(k, j + 33) ** 1.8, r = 0.016 + 0.05 * rnd(k, j + 36) ** 1.5;
       facePatch(d, chip(u, v, r, 0.6 + 0.6 * rnd(k, j + 39), k + j), c, n, off + 0.0015, undercoat);
       if (rnd(k, j + 42) < 0.6) facePatch(d, chip(u, v, r * 0.5, 0.8, k + j + 50), c, n, off + 0.0025, rust);
     }
@@ -107,6 +162,22 @@ function columnWear(d, c, hw, h, collar, seed) {
         const top = y > 1 ? y - 0.05 : y - 0.012;
         facePatch(d, streak(u, top, 0.03, len * (0.6 + 0.4 * rnd(k, e + 70))), c, n, (y > 1 ? off : o) + 0.0012, rust);
       }
+    }
+    // The box section's welds: a bead down one arris of each face and a
+    // shop splice across it, painted over.
+    const t = [n[2], 0, -n[0]], at = (o, u, y) => [c[0] + n[0] * o + t[0] * u, y, c[1] + n[2] * o + t[2] * u];
+    d.rod(at(off - 0.004, half - 0.004, 0.5), at(off - 0.004, half - 0.004, h - 0.04), 0.007, 0x22364c, 'powder', 4);
+    d.rod(at(off + 0.002, -half + 0.02, 1.32), at(off + 0.002, half - 0.02, 1.32), 0.0055, 0x22364c, 'powder', 4);
+    // Base plate 25 mm thick, 90 mm proud of the kick, with an anchor bolt,
+    // washer and nut near each end, and rust bleeding from round them.
+    const pc = at(off + 0.065, 0, 0.0155 + 0.0125);
+    d.box(pc[0], pc[1], pc[2], Math.abs(t[0]) * (2 * half + 0.18) + Math.abs(n[0]) * 0.09, 0.025, Math.abs(t[2]) * (2 * half + 0.18) + Math.abs(n[2]) * 0.09, 0x5d6567, 'metal');
+    for (const e of sides) {
+      const [bx, , bz] = at(off + 0.07, e * (half - 0.07), 0);
+      floorPatch(d, chip(bx, bz, 0.03 + 0.03 * rnd(k, e + 90), 0.8, k + e + 91), 0.0412, rust);
+      d.box(bx, 0.043, bz, 0.06, 0.004, 0.06, 0x7d8486, 'metal');
+      d.bolt(bx, 0.05, bz, 0.019, 0x6d7275, 0, 1, 0);
+      d.rod([bx, 0.045, bz], [bx, 0.06, bz], 0.009, 0x8a8f90, 'metal', 6);
     }
     // Water from the deck soffit runs down and dries in dark tide marks.
     for (let j = 0; j < 3; j++) {
@@ -261,12 +332,30 @@ function quayDeck(d) {
 }
 
 // Gangway control cabinets over the three navy blocks on the quay (1.4 by
-// 2.8 m, 1.24 high, a gold band at 1.1). Dark grey powder-coated doors with
-// hinges, locks and louvres, a hazard-striped plinth and band, a weather
-// lid, bolted feet, the operator's panel with its screen and status lamps
-// on the side facing the walkway, and the supply conduit down into a duct
-// to the cope. Everything stays within 5 cm of the block.
-const cabinetGrey = 0x3a454c;
+// 2.8 m, 1.24 high, a gold band at 1.1). Light grey (RAL 7035) powder-coated
+// doors with hinges, lever handles, louvres and yellow electrical warning
+// labels, a galvanised plinth with hazard tape on its corners only, a grey
+// drip rail over the band, a weather lid, bolted feet, the operator's panel
+// with its screen and status lamps on the side facing the walkway, and the
+// supply conduit down into a duct to the cope. Everything stays within 5 cm
+// of the block, so no cable drum stands beside it.
+const cabinetGrey = 0xc3c7c3;
+// A yellow warning triangle with a black border and lightning flash,
+// side a metres, centred at (u, y) on a face.
+function voltLabel(d, c, n, off, u, y, a = 0.12) {
+  const h = a * 0.866, tri = k => [[u - k * a / 2, y - k * h / 3], [u + k * a / 2, y - k * h / 3], [u, y + k * 2 * h / 3]];
+  facePatch(d, tri(1), c, n, off, 0x111213);
+  facePatch(d, tri(0.8), c, n, off + 0.0005, 0xf2c118);
+  // The flash in two strokes, each wound counter-clockwise.
+  const ccw = pts => {
+    let area = 0;
+    pts.forEach(([x0, y0], i) => { const [x1, y1] = pts[(i + 1) % pts.length]; area += x0 * y1 - x1 * y0; });
+    return area > 0 ? pts : pts.reverse();
+  };
+  for (const stroke of [[[0.07, 0.3], [-0.08, -0.02], [0.03, -0.02]], [[-0.03, 0.03], [0.08, 0.03], [-0.06, -0.22]]]) {
+    facePatch(d, ccw(stroke.map(([p, q]) => [u + p * a, y + q * a])), c, n, off + 0.001, 0x111213);
+  }
+}
 const faceRect = (u0, u1, y0, y1) => [[u0, y0], [u1, y0], [u1, y1], [u0, y1]];
 function faceStripes(d, c, n, off, u0, u1, y0, y1, pitch = 0.16) {
   const h = y1 - y0, clampU = u => Math.min(u1, Math.max(u0, u));
@@ -282,11 +371,17 @@ function controlCabinet(d, x, z, s, seed) {
   const world = (n, off, u, y) => [x + n[0] * off + n[2] * u, y, z + n[2] * off - n[0] * u];
   for (const [n, h, w] of faces) {
     const front = n[0] === -s;
-    // Plinth: galvanised kick with yellow and black stripes.
-    facePatch(d, faceRect(-w / 2 - 0.004, w / 2 + 0.004, 0, 0.12), c, n, h + 0.004, 0xc99a24);
-    faceStripes(d, c, n, h + 0.0055, -w / 2 - 0.004, w / 2 + 0.004, 0, 0.12);
-    // Stripes over the gold band too, so it reads as a warning band.
-    faceStripes(d, c, n, h + 0.0115, -w / 2 - 0.01, w / 2 + 0.01, 1.035, 1.165);
+    // Plinth: a galvanised kick, with hazard tape only round its corners
+    // where trolleys catch it.
+    facePatch(d, faceRect(-w / 2 - 0.004, w / 2 + 0.004, 0, 0.12), c, n, h + 0.004, 0x858c8e, 'metal');
+    for (const e of sides) {
+      const u0 = e > 0 ? w / 2 - 0.24 : -w / 2 - 0.004, u1 = e > 0 ? w / 2 + 0.004 : -w / 2 + 0.24;
+      facePatch(d, faceRect(u0, u1, 0.01, 0.11), c, n, h + 0.005, 0xe0b11e);
+      faceStripes(d, c, n, h + 0.0058, u0, u1, 0.01, 0.11, 0.1);
+    }
+    // A grey drip rail over the gold band, and the grey head above it.
+    facePatch(d, faceRect(-w / 2 - 0.01, w / 2 + 0.01, 1.035, 1.165), c, n, h + 0.0115, 0xa9aeab);
+    facePatch(d, faceRect(-w / 2 - 0.01, w / 2 + 0.01, 1.035, 1.045), c, n, h + 0.012, 0x6f7472);
     facePatch(d, faceRect(-w / 2, w / 2, 1.165, 1.22), c, n, h + 0.004, cabinetGrey);
     // Doors with 12 mm shadow gaps; the navy block shows in the gaps.
     const count = w > 2 ? 3 : 1, dw = (w - 0.04) / count;
@@ -295,11 +390,15 @@ function controlCabinet(d, x, z, s, seed) {
       const tone = new THREE.Color(cabinetGrey).multiplyScalar(0.9 + 0.2 * rnd(id, 1));
       facePatch(d, faceRect(u0, u1, 0.135, 1.02), c, n, h + 0.004, tone);
       // Road grime splashed up the bottom of each door.
-      facePatch(d, [[u0, 0.135], [u1, 0.135], [u1, 0.24 + 0.08 * rnd(id, 2)], [(u0 + u1) / 2, 0.3 + 0.1 * rnd(id, 3)], [u0, 0.22 + 0.08 * rnd(id, 4)]], c, n, h + 0.0045, 0x262b2c);
-      // Three hinges on the left, a quarter-turn lock on the right.
+      facePatch(d, [[u0, 0.135], [u1, 0.135], [u1, 0.24 + 0.08 * rnd(id, 2)], [(u0 + u1) / 2, 0.3 + 0.1 * rnd(id, 3)], [u0, 0.22 + 0.08 * rnd(id, 4)]], c, n, h + 0.0045, 0x5d6260);
+      // Three hinges on the left, a lever handle on an escutcheon on the right.
       for (const y of [0.25, 0.58, 0.91]) d.rod(world(n, h + 0.012, u0 + 0.012, y - 0.04), world(n, h + 0.012, u0 + 0.012, y + 0.04), 0.008, 0x8a9194, 'metal', 6);
-      const [lx, , lz] = world(n, h + 0.016, u1 - 0.05, 0.62);
-      d.box(lx, 0.62, lz, Math.abs(n[2]) * 0.03 + 0.012, 0.11, Math.abs(n[0]) * 0.03 + 0.012, 0xb9c0c3, 'stainless', 0.005);
+      const [lx, , lz] = world(n, h + 0.012, u1 - 0.05, 0.62);
+      d.box(lx, 0.62, lz, Math.abs(n[2]) * 0.035 + 0.008, 0.13, Math.abs(n[0]) * 0.035 + 0.008, 0x2a2e30, 'powder', 0.004);
+      const [hx, , hz] = world(n, h + 0.026, u1 - 0.085, 0.645);
+      d.box(hx, 0.645, hz, Math.abs(n[2]) * 0.09 + 0.016, 0.016, Math.abs(n[0]) * 0.09 + 0.016, 0xb9c0c3, 'stainless', 0.006);
+      // A yellow electrical warning label on each door.
+      if (!(w <= 2 && n[0] === -s) && !(w > 2 && k === 1 && n[0] === -s)) voltLabel(d, c, n, h + 0.0048, (u0 + u1) / 2, w > 2 ? 0.7 : 0.82);
       // Louvres near the top of the long-side doors.
       if (w > 2) for (let j = 0; j < 5; j++) {
         const [vx, , vz] = world(n, h + 0.01, (u0 + u1) / 2, 0.86 + j * 0.025);
@@ -536,47 +635,12 @@ function wayfindingMonolith(d) {
     d.box(fx + f * 0.011, y + 2.685, zm - f * (L / 2 - 0.2), 0.004, 0.022, 0.03, lit(0x1f6e74, 1.1), 'light');
     for (let i = 0; i < 3; i++) d.box(fx + f * 0.009, y + 2.74 - i * 0.05, zm + f * 0.08, 0.004, 0.022, 0.42 - 0.1 * i, lit(0xf2f6f2, 1.3), 'light');
   }
-  // The map on the walkway side (+x), in layers on the lit water: the
-  // city and its streets, the terminal in teal with a red you-are-here, the
-  // piers with the ferry at her berth, the breakwater and its light, the
-  // routes out through the gap, a title band and a key card.
-  const mx = x + 0.219, my = y + 1.62, mw = L - 0.16, mh = 1.4, W2 = mw / 2, H2 = mh / 2, u = v => zm - v;
+  // The map on the walkway side (+x): a printed local street map
+  // (TidewayArtwork drawAreaMap, placed with the hall prints from
+  // tideway.js) in a steel frame on a lit backing.
+  const mx = x + 0.219, my = y + 1.62, mw = L - 0.16, mh = 1.4;
   d.box(mx, my, zm, 0.01, mh + 0.06, mw + 0.06, 0x8c9396, 'metal');
   d.box(mx + 0.006, my, zm, 0.004, mh, mw, lit(0x1b4a63, 0.9), 'light');
-  // A rectangle from a to b across (+ to the reader's right) and c to e up,
-  // on the land layer (0) or printed over it (1, 2).
-  const card = (a, b, c, e, color, layer = 0, kind = 'light') =>
-    d.box(mx + 0.009 + 0.0025 * layer, my + (c + e) / 2, u((a + b) / 2), layer ? 0.002 : 0.003, e - c, b - a, color, kind);
-  const sand = lit(0xe4dcc6, 0.95), street = lit(0xbdb194, 0.8), route = lit(0x7fe3dc, 1.4), white = lit(0xf2f6f2, 1.4);
-  card(-W2, W2, -H2, -0.25, sand);
-  card(-0.2, 0.08, -0.25, 0.22, sand);
-  card(0.18, 0.3, -0.25, 0.1, sand);
-  card(-W2, -0.02, 0.4, 0.43, lit(0xd8cfb6, 0.9));
-  card(0.095, 0.165, -0.2, 0.14, lit(0xf4f2ea, 1.2));
-  for (const c of [-0.4, -0.56]) card(-W2, W2, c - 0.006, c + 0.006, street, 1);
-  for (const v of [-0.3, -0.1, 0.12, 0.32]) card(v - 0.006, v + 0.006, -H2, -0.25, street, 1);
-  card(0.17, 0.29, -0.54, -0.42, lit(0x8fb58a, 0.8), 1);
-  card(-0.18, 0.06, -0.37, -0.27, lit(0x5fb7b0, 1.0), 1);
-  for (let i = 0; i < 9; i++) card(0.124, 0.136, 0.17 + i * 0.045, 0.195 + i * 0.045, route, 1);
-  for (let i = 0; i < 6; i++) card(0.15 + i * 0.042, 0.17 + i * 0.042, 0.374 + i * 0.028, 0.386 + i * 0.028, route, 1);
-  for (const [v, c, r, hex] of [[-0.06, -0.32, 0.025, 0xff3a2a], [-0.02, 0.415, 0.012, 0xff5a3a]]) {
-    d.add(new THREE.CircleGeometry(r, 14).rotateY(Math.PI / 2).translate(mx + 0.0135, my + c, u(v)), lit(hex, 2.4), 'light');
-  }
-  d.add(new THREE.RingGeometry(0.035, 0.045, 16).rotateY(Math.PI / 2).translate(mx + 0.0135, my - 0.32, u(-0.06)), lit(0xff3a2a, 1.6), 'light');
-  // Title band with the "i" badge, and the key: a swatch and two lines.
-  card(-W2, W2, 0.57, H2, lit(0x0f3a42, 1.0));
-  card(-W2 + 0.05, -W2 + 0.38, 0.62, 0.655, white, 1);
-  card(-W2 + 0.05, -W2 + 0.24, 0.595, 0.607, lit(0xbfe9e4, 1.1), 1);
-  card(W2 - 0.12, W2 - 0.04, 0.595, 0.675, white, 1);
-  card(W2 - 0.088, W2 - 0.072, 0.603, 0.645, lit(0x1f6e74, 1.1), 2);
-  card(W2 - 0.088, W2 - 0.072, 0.652, 0.666, lit(0x1f6e74, 1.1), 2);
-  card(-0.4, -0.24, -0.2, 0.34, lit(0xf2efe6, 1.0));
-  [0x7fe3dc, 0xff3a2a, 0x5fb7b0, 0x8fb58a, 0xf4f2ea].forEach((hex, i) => {
-    const c = 0.28 - i * 0.1;
-    card(-0.385, -0.355, c - 0.012, c + 0.012, lit(hex, 1.2), 1);
-    card(-0.345, -0.27 - 0.02 * rnd(i, 3), c + 0.002, c + 0.012, 0x1a2228, 1, 'laminate');
-    card(-0.345, -0.3, c - 0.012, c - 0.005, 0x5a6066, 1, 'laminate');
-  });
   // Help point on the back (-x): a stainless plate with a speaker grille,
   // a green call button and a red one, and its lit label.
   const hx = x - 0.219, hy = y + 1.45;
