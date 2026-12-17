@@ -116,7 +116,7 @@ function rope(d, p, q, sag, radius, color, kind = 'laminate', radial = 6, steps 
 let linkTemplate;
 function chain(d, p, q, sag, pitch = 0.14, color = galv) {
   linkTemplate ??= (() => {
-    const g = new THREE.TorusGeometry(0.044, 0.011, 3, 5).scale(1.55, 1, 1);
+    const g = new THREE.TorusGeometry(0.044, 0.011, 3, 4).rotateZ(Math.PI / 4).scale(1.55, 1, 1);
     g.deleteAttribute('uv');
     return g;
   })();
@@ -408,8 +408,16 @@ function windowParts(w, h, r) {
   if (!windowCache.has(key)) {
     const ring = roundRect(w + 0.14, h + 0.14, r + 0.07);
     ring.holes.push(roundRect(w, h, r, new THREE.Path()));
-    const frame = new THREE.ExtrudeGeometry(ring, { depth: 0.045, bevelEnabled: false, curveSegments: 3 });
-    frame.deleteAttribute('uv');
+    const solid = new THREE.ExtrudeGeometry(ring, { depth: 0.045, bevelEnabled: false, curveSegments: 3 });
+    // Drop the back lid, which lies against the plating.
+    const pos = solid.attributes.position, nrm = solid.attributes.normal, keep = [[], []];
+    for (let i = 0; i < pos.count; i += 3) {
+      if (nrm.getZ(i) < -0.99 && Math.abs(pos.getZ(i)) < 1e-6) continue;
+      for (let k = i; k < i + 3; k++) { keep[0].push(pos.getX(k), pos.getY(k), pos.getZ(k)); keep[1].push(nrm.getX(k), nrm.getY(k), nrm.getZ(k)); }
+    }
+    const frame = new THREE.BufferGeometry();
+    frame.setAttribute('position', new THREE.Float32BufferAttribute(keep[0], 3));
+    frame.setAttribute('normal', new THREE.Float32BufferAttribute(keep[1], 3));
     const pane = new THREE.ShapeGeometry(roundRect(w, h, r), 3);
     pane.deleteAttribute('uv');
     windowCache.set(key, { frame, pane });
@@ -729,7 +737,7 @@ function superstructure(d, put) {
   // Deck floodlights under the boat deck overhang.
   for (const a of [-23, -15.6, -7.2, 1.2, 8.3]) {
     d.box(a, 8.86, ZC + 6.75, 0.36, 0.1, 0.24, 0x3a3f42, 'metal');
-    d.box(a, 8.8, ZC + 6.75, 0.3, 0.02, 0.18, glow(0xfff0d0, 4.5), 'light');
+    d.box(a, 8.8, ZC + 6.75, 0.3, 0.02, 0.18, glow(0xfff0d0, 2.4), 'light');
   }
   funnel(d);
   mast(d);
@@ -1046,10 +1054,9 @@ function quayInside(d, put) {
     d.pipe(coil, 0.02, 0x2c5a92, 'laminate', 4, 90);
   }
   // Slot drain along the parapet foot, flush with the deck.
-  for (let x = -40; x < 40; x += 1) {
-    d.box(x + 0.5, 0.008, -25.58, 0.98, 0.016, 0.16, 0x2a3034, 'metal');
-    d.box(x + 0.5, 0.017, -25.58, 0.96, 0.004, 0.03, 0x0a0c0d, 'metal');
-  }
+  d.box(0, 0.008, -25.58, 80, 0.016, 0.16, 0x2a3034, 'metal');
+  d.box(0, 0.017, -25.58, 80, 0.004, 0.03, 0x0a0c0d, 'metal');
+  for (let x = -39; x < 40; x += 1) d.box(x, 0.0185, -25.58, 0.02, 0.003, 0.16, 0x4a5256, 'metal');
   // Lifebuoy cabinets set flush into the parapet's inner face.
   for (const x of [-27, -12.5, 12.5, 27]) {
     d.box(x, 0.56, -25.695, 0.82, 0.86, 0.015, 0xc8261c, 'enamel');
@@ -1125,7 +1132,7 @@ function portalCrane(d, x, z, slew, luff, seed) {
   for (const [u, w] of feet) {
     bar(d, [x + u, y0 + 0.9, z + w], [x + u * 0.55, 9.2, z + w * 0.5], 0.8, 0.8, red);
     d.box(x + u, y0 + 0.45, z + w, 2.6, 0.7, 0.9, 0x2d3133, 'paint');
-    for (const k of sides) d.rod([x + u + k * 0.85, y0 + 0.3, z + w - 0.5], [x + u + k * 0.85, y0 + 0.3, z + w + 0.5], 0.32, 0x1a1c1d, 'metal', 10);
+    for (const k of sides) d.rod([x + u + k * 0.85, y0 + 0.3, z + w - 0.5], [x + u + k * 0.85, y0 + 0.3, z + w + 0.5], 0.32, 0x1a1c1d, 'metal', 7);
   }
   for (const [a, b] of [[0, 1], [2, 3], [0, 2], [1, 3]]) {
     const [ua, wa] = feet[a], [ub, wb] = feet[b];
@@ -1141,8 +1148,8 @@ function portalCrane(d, x, z, slew, luff, seed) {
   const houseG = new THREE.BoxGeometry(7.4, 4.2, 4.8);
   houseG.deleteAttribute('uv');
   d.add(houseG.rotateY(-slew).translate(hc.x, hc.y, hc.z), grey, 'paint');
-  for (let k = -6; k <= 6; k++) for (const s of sides) {
-    const p0 = P(-1.0 + k * 0.55, hy + 2.1, s * 2.43);
+  for (let k = -3; k <= 3; k++) for (const s of sides) {
+    const p0 = P(-1.0 + k * 1.1, hy + 2.1, s * 2.43);
     d.box(p0.x, p0.y, p0.z, 0.06, 4.0, 0.06, 0xa9a69b, 'paint', 0, -slew);
   }
   const roofC = P(-1.0, hy + 4.28, 0);
@@ -1220,7 +1227,7 @@ function farQuay(d, lights) {
     const out = s > 0 ? 0 : Math.PI;
     const slews = [-halfPi + s * 0.3, out + s * 0.15, -halfPi - s * 0.4, out - s * 0.2];
     for (let k = 0; k < 4; k++) {
-      for (const p of portalCrane(d, s * (34 + k * 13.5), -56, slews[k], 0.98 + 0.22 * hash(k, s + 7), hash(k, s + 3))) lights.push({ p, color: 0xff2a18, k: 1.4 });
+      for (const p of portalCrane(d, s * (34 + k * 13.5), -56, slews[k], 0.98 + 0.22 * hash(k, s + 7), hash(k, s + 3))) lights.push({ p, color: 0xff2a18, k: 0.5 });
     }
     // City waterfront wall closing the basin between the cargo piers.
     if (s > 0) {
@@ -1315,7 +1322,7 @@ function roofs(d, lights) {
       const mx = x + w * 0.3, mz = z + dp * 0.3, mh = 4 + 6 * hash(s, 4);
       d.rod([mx, y, mz], [mx, y + mh, mz], 0.08, 0x3a3f42, 'metal', 5, 0.04);
       d.add(new THREE.SphereGeometry(0.22, 6, 4).translate(mx, y + mh + 0.1, mz), glow(0xff2414, 9), 'light');
-      lights.push({ p: V(mx, y + mh + 0.1, mz), color: 0xff2414, k: 1.2 });
+      lights.push({ p: V(mx, y + mh + 0.1, mz), color: 0xff2414, k: 0.4 });
       for (const [u, v] of [[-w / 2, -dp / 2], [w / 2, -dp / 2]]) {
         d.add(new THREE.SphereGeometry(0.16, 6, 4).translate(x + u, y + 1.05, z + v), glow(0xff2414, 6), 'light');
       }
@@ -1367,7 +1374,7 @@ export function windbreakGlass(level) {
         vec3 gEye = normalize(cameraPosition - vGlassWorld);
         float gFacing = abs(gEye.z);
         // Fresnel: glass seen edge-on turns mirror-like and greener.
-        float gFres = .04 + .96 * pow(1. - gFacing, 5.);
+        float gFres = .04 + .96 * pow(clamp(1. - gFacing, 0., 1.), 5.);
         float gFoot = length(fwidth(vGlassWorld.xy));
         float gWater = rivulets(vGlassWorld.xy, gFoot) * clamp(uRain * 1.5 + .25, 0., 1.);
         // Sparse droplets cling everywhere.
@@ -1442,10 +1449,11 @@ const SEA_GLSL = /* glsl */`
       float fk = float(k), len = 2.8 * pow(.64, fk), kw = 6.2832 / len;
       float ang = .6 + 1.1 * sin(fk * 2.3);
       vec2 dir = vec2(cos(ang), sin(ang));
-      float keep = 1. - smoothstep(.12, .3, foot / len);
+      float keep = 1. - smoothstep(.06, .16, foot / len);
       float ph = kw * dot(dir, p) - sqrt(9.81 * kw) * uTime + fk * 1.7;
-      s += dir * cos(ph) * .07 * keep;
-      lost += .07 * .07 * .5 * (1. - keep);
+      float amp = .04 * pow(.85, fk);
+      s += dir * cos(ph) * amp * keep;
+      lost += amp * amp * .5 * (1. - keep);
     }
     return s;
   }
@@ -1454,7 +1462,7 @@ const SEA_GLSL = /* glsl */`
     vec2 acc = vec2(0.);
     for (int k = 0; k < 2; k++) {
       float cell = k == 0 ? .42 : .29;
-      float fade = 1. - smoothstep(.04, .1, foot / cell);
+      float fade = 1. - smoothstep(.025, .06, foot / cell);
       if (fade <= 0.) break;
       vec2 q = p / cell + float(k) * 7.31, c = floor(q), f = fract(q) - .5;
       float h = sHash(c);
@@ -1529,9 +1537,11 @@ export function seaMaterial(level, base) {
           float c2 = max(dot(sN, H), 1e-3);
           c2 *= c2;
           float D = exp((c2 - 1.) / (c2 * sA2)) / (3.1416 * sA2 * c2 * c2);
-          float F = .02 + .98 * pow(1. - max(dot(sV, H), 0.), 5.);
+          float F = .02 + .98 * pow(1. - clamp(dot(sV, H), 0., 1.), 5.);
           totalEmissiveRadiance += seaTexel(i, 1).rgb * l.w * 60. * D * F / (4. * max(dot(sN, sV), .05) * dist2);
-        }`)
+        }
+        // Keep the brightest glints inside the half-float bloom chain.
+        totalEmissiveRadiance = min(totalEmissiveRadiance, vec3(40.));`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
         // What the reflected ray meets: the ferry first, then the towers.
         vec3 sR = reflect(-sV, sN);
@@ -1539,7 +1549,7 @@ export function seaMaterial(level, base) {
         if (sR.z < -.01) {
           float t = (-32.55 - sP.z) / sR.z;
           vec3 h = sP + sR * t;
-          float top = shipTop(h.x, h.y), soft = .02 + .03 * t;
+          float top = shipTop(h.x, h.y), soft = .02 + t * (.02 + sqrt(sA2));
           if (sP.z > -32.55 && h.y < top + soft) {
             radiance = mix(radiance, shipSide(h, soft), 1. - smoothstep(top - soft, top + soft, h.y));
           } else {
@@ -1552,7 +1562,7 @@ export function seaMaterial(level, base) {
               vec3 g = sP + sR * s;
               if (s > 0. && s < best && abs(g.x - b.x) < b.y && g.y < b.z) { best = s; hit = g; }
             }
-            if (best < 1e5) radiance = officeGlow(hit, min(.5, .004 * best));
+            if (best < 1e5) radiance = officeGlow(hit, min(.5, best * (.004 + sqrt(sA2))));
           }
         }`);
   };

@@ -312,12 +312,13 @@ function harbour(level) {
   const d = new DetailLayer(level);
   const yellow = 0xffbc18;
   turn(d,0,0,0,[[0.19,-0.56],[0.56,-0.17],[0.585,0.27],[0.518,0.39],
-    [0.246,0.49],[0.123,0.77],[0.099,1.59],[0,1.59]],yellow,'paint');
-  turn(d,0,0,0,[[0.58,0.15],[0.609,0.17],[0.609,0.24],[0.58,0.26]],black,'paint');
-  turn(d,0,0,0,[[0.13,1.16],[0.126,1.31]],0xffe891,'paint');
-  for (const k of sides) d.box(0,1.79,0,0.092,0.696,0.085,yellow,'paint',0,0,0,k*Math.PI/4);
-  const marks = new THREE.InstancedMesh(combineDetail(d.batches.get('paint'),'paint'),
-    detailMaterial(level,'paint'),anchors.length);
+    [0.246,0.49],[0.123,0.77],[0.099,1.59],[0,1.59]],yellow,'enamel');
+  turn(d,0,0,0,[[0.58,0.15],[0.609,0.17],[0.609,0.24],[0.58,0.26]],black,'enamel');
+  turn(d,0,0,0,[[0.13,1.16],[0.126,1.31]],0xffe891,'enamel');
+  for (const k of sides) d.box(0,1.79,0,0.092,0.696,0.085,yellow,'enamel',0,0,0,k*Math.PI/4);
+  // Smooth painted float: the container scan read as wood grain.
+  const marks = new THREE.InstancedMesh(combineDetail(d.batches.get('enamel'),'enamel'),
+    detailMaterial(level,'enamel'),anchors.length);
   marks.name = 'tideway-buoys';
   marks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   marks.receiveShadow = true;
