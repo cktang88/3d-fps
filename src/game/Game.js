@@ -667,7 +667,7 @@ export class Game {
     if (!sp) { bot.respawnTimer = 0.25; return; }
     const p = this.nav.closest(sp.pos) ?? sp.pos;
     if (!bot.agent) bot.agent = this.nav.addAgent(p);
-    bot.agent.queryFilterType = this.nav.teamFilter(bot.team, this.mode.teams);
+    bot.agent.queryFilterType = this.nav.teamFilter?.(bot.team, this.mode.teams) ?? 0;
     bot.spawn(p, sp.yaw);
     bot.model.attachWeapon(bot);
   }

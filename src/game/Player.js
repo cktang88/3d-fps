@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { G, groups } from '../core/Physics.js';
 import { clamp, damp, DEG, Spring, smoothstep, easeOutCubic } from '../core/MathUtil.js';
-import { SPAWN_PROTECT, isProtected } from './SpawnProtect.js';
+import { SPAWN_PROTECT, shielded } from './SpawnProtect.js';
 import { closedZones, enemyZone, fenceMove } from '../world/SpawnZones.js';
 
 // Movement tuning (see docs/DESIGN.md). Units: metres, seconds.
@@ -1024,7 +1024,7 @@ export class Player {
   // ---------------- Combat ----------------
   takeDamage(amount, attacker, info = {}) {
     if (!this.alive || this.game.mode?.key === 'explore') return 0;
-    if (isProtected(this) && info.type !== 'fall') return 0;
+    if (shielded(this, attacker)) return 0;
     if (this.game.settings.godMode && info.type !== 'fall') return 0;
     this.health -= amount;
     this.lastDamageTime = this.time;

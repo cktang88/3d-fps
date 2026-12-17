@@ -8,7 +8,7 @@ import { canSee, reportObscured } from './Sight.js';
 import { assist, coveredReport, nearReport, rearCheck } from './Squad.js';
 import { G } from '../../core/Physics.js';
 import { clamp, damp, DEG, rand, randSign } from '../../core/MathUtil.js';
-import { SPAWN_PROTECT, isProtected, mayFire } from '../SpawnProtect.js';
+import { SPAWN_PROTECT, isProtected, mayFire, shielded } from '../SpawnProtect.js';
 import { closedZones, enemyZone } from '../../world/SpawnZones.js';
 
 // Difficulty table (spec §6).
@@ -1630,7 +1630,7 @@ export class Bot {
   }
 
   takeDamage(amount, attacker, info = {}) {
-    if (!this.alive || isProtected(this) || !(amount > 0)) return 0;
+    if (!this.alive || shielded(this, attacker) || !(amount > 0)) return 0;
     this.health -= amount;
     if (attacker) this.damageLog.set(attacker, (this.damageLog.get(attacker) || 0) + amount);
     // The owner gets score credit. A delayed explosion tells the listener

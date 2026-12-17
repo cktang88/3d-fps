@@ -107,12 +107,14 @@ test('the player can fire through protection, which still blocks damage and ends
   assert(fired > 0, 'fired while protected');
   assert(p.spawnProtect > 0, 'firing did not end protection');
   const before = p.health;
-  assert.equal(p.takeDamage(500, null, { weapon: 'ak' }), 0);
+  const camper = { team: 1, alive: true };
+  assert.equal(p.takeDamage(500, camper, { weapon: 'ak' }), 0);
   assert.equal(p.health, before);
   assert.equal(p.takeDamage(10, null, { type: 'fall' }), 10, 'falls still hurt');
+  assert.equal(p.takeDamage(10, p, { type: 'grenade' }), 10, 'your own grenade still hurts');
   for (let i = 0; i < 60 * SPAWN_PROTECT; i++) g.update(1 / 60);
   assert(!(p.spawnProtect > 0));
-  assert.equal(p.takeDamage(20, null, { weapon: 'ak' }), 20);
+  assert.equal(p.takeDamage(20, camper, { weapon: 'ak' }), 20);
 });
 
 test('hitting a protected enemy shows a shield marker without a hit, score or blood', async t => {
