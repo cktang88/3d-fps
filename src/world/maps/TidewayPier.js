@@ -625,7 +625,24 @@ function bikeStands(d) {
   d.pipe([[11.3, 0.5, rear - 0.05], [11.36, 0.42, rear - 0.12], [11.44, 0.45, rear - 0.12], [11.44, 0.56, rear - 0.05]], 0.012, 0xd8a21c, 'enamel', 6, 10);
 }
 
+// Kick lights along the foot of each boarding wall on the gantry deck: an
+// aluminium channel 30 mm proud with an opal diffuser, 70-110 mm above
+// the deck, so the wet paint holds a line of light right by the walls.
+// TidewayFinish (platform) reflects the strip; these lights lay the pools.
+function deckKickLights(d) {
+  for (const s of [-1, 1]) {
+    const face = -20 + 2.68 * s - s * 0.09, z = face - s * 0.015;
+    for (const x of [-6, 6]) {
+      d.box(x, 3.09, z, 6.8, 0.05, 0.03, 0x8c9396, 'metal');
+      d.box(x, 3.09, z - s * 0.0155, 6.76, 0.022, 0.002, new THREE.Color(0xeef4ff).multiplyScalar(2.4), 'light');
+      for (const e of [-1, 1]) d.box(x + e * 3.405, 3.09, z, 0.01, 0.054, 0.034, 0x3a3f42, 'metal');
+      for (const u of [-2, 2]) d.level.interiorLight(x + u, 3.16, face - s * 0.4, 0xeef4ff, 1.4, 2.6);
+    }
+  }
+}
+
 export function pierFittings(d, put) {
+  deckKickLights(d);
   wayfindingMonolith(d);
   bikeStands(d);
   baggageAnnex(d);

@@ -102,11 +102,12 @@ const HALL_FEET = 80;
 // so each is a soft decal of the same light, shaded under the furniture.
 const K2700 = [1, 0.66, 0.34], K3000 = [1, 0.74, 0.48], K3500 = [1, 0.8, 0.6], K4000 = [1, 0.86, 0.71];
 const pool = (x, z, rx, rz, c, e) => [x, z, rx, rz, c.map(v => v * e)];
+// Strengths are set so each pool shows from where it is usually seen.
 const HALL_POOLS = [
-  pool(0, 0, 0.8, 2.8, K4000, 0.25),
-  pool(-8.9, 4.8, 0.95, 0.75, K2700, 0.6), pool(-5.7, 4.8, 0.95, 0.75, K2700, 0.6), pool(-7.3, 4.6, 2.6, 1.2, K2700, 0.2),
-  pool(7.3, -4.75, 2.5, 0.8, K3500, 0.3), pool(-16.7, -5.4, 1.8, 0.7, K3500, 0.3),
-  pool(8.54, -1.05, 1.4, 0.7, K4000, 0.3), pool(-8.54, 2.25, 1.7, 1.1, K3000, 0.25),
+  pool(0, 0, 1.4, 3.2, K4000, 1.3),
+  pool(-8.9, 4.8, 1.0, 0.8, K2700, 1.4), pool(-5.7, 4.8, 1.0, 0.8, K2700, 1.4), pool(-7.3, 4.6, 2.6, 1.2, K2700, 0.4),
+  pool(7.3, -4.7, 2.6, 0.95, K3500, 1.6), pool(-16.7, -5.4, 1.9, 0.85, K3500, 1.4),
+  pool(8.54, -1.0, 1.5, 0.85, K4000, 1.5), pool(-8.54, 2.25, 1.8, 1.25, K3000, 1.4),
 ];
 // [share, linear colour] for each chip family, and the binder between them.
 const HALL_CHIPS = [
@@ -1042,6 +1043,8 @@ export function platform(level, key, sign) {
               float y = dz / ray.y, u = abs(p.x + ray.x * y) - 6.;
               float bY = y * along * lobe + aa * (1. + y / hEye) / rl, bX = y * across * lobe + aa * (1. + y / hEye);
               glow += vec3(.93,.96,1.) * 2.5 * soft(u, 3.45, bX) * soft(y - 1.01, .03, bY) * min(1., .06 / bY);
+              // The kick light at each wall's foot, 90 mm up (TidewayPier).
+              glow += vec3(.93,.96,1.) * 1.6 * soft(u, 3.38, bX) * soft(y - .09, .011, bY) * min(1., .022 / bY);
             }
           }
         } else if (deck.y > 10.) {

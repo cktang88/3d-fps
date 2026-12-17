@@ -5,6 +5,7 @@ import { gateOffset, platformPosts } from './TidewayFinish.js';
 import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { travelPrints } from './TidewayPrint.js';
 import { rainGlass } from '../../render/RainGlass.js';
+import { worldUV } from '../Geo.js';
 
 // Sculpted visual detail for the great hall, its ticket office, café,
 // benches, ceiling and exits. Everything here is visual only: it goes into
@@ -280,7 +281,7 @@ function trussNodes(d) {
         const fin = plate([[zt - 0.16, yt + 0.02 + fall], [zt + 0.16, yt + 0.02 - fall], [zt + 0.06, yt - 0.2],
           [zt - 0.06, yt - 0.2]].map(([a, b]) => [-a, b]), 0.012).rotateY(halfPi);
         steel.push(fin.translate(x - 0.006, 0, 0));
-        for (const k of sides) for (const dy of [-0.07, -0.14]) {
+        for (const k of sides) for (const dy of [-0.1]) {
           bolts.push(hexHead(0.012, 0.008, 4).rotateZ(-k * halfPi).translate(x + k * 0.006, yt + dy, zt));
         }
         // Weld seam where the fin meets the rafter flange.
@@ -866,6 +867,32 @@ function serviceAtlas() {
     disc(66, 84, 13, '#c8202a'); text('SOS', 66, 88, 10, '#ffffff', 'center');
     text('Information', 30, 112, 9, '#1d2227', 'center', 'normal'); text('Emergency', 66, 112, 9, '#1d2227', 'center', 'normal');
   });
+  // Safety notices: no smoking, and keep your luggage with you.
+  cell('noSmoke', 96, 384, 96, 128, () => {
+    rect(0, 0, 96, 128, '#ffffff');
+    rect(22, 44, 52, 9, '#3a3f44'); rect(66, 44, 8, 9, '#e07a2a');
+    c.lineWidth = 8; c.strokeStyle = '#c8202a'; c.beginPath(); c.arc(48, 48, 34, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.moveTo(24, 24); c.lineTo(72, 72); c.stroke();
+    text('No smoking', 48, 104, 13, '#111315', 'center'); text('or vaping', 48, 119, 11, '#5b6166', 'center', 'normal');
+  });
+  cell('luggage', 192, 384, 160, 128, () => {
+    rect(0, 0, 160, 128, '#ffffff'); rect(0, 0, 160, 30, '#f2c21b'); text('SECURITY', 80, 21, 15, '#111315', 'center');
+    rect(14, 52, 34, 44, '#111315'); rect(24, 44, 14, 10, '#111315'); rect(18, 56, 26, 36, '#ffffff'); rect(22, 60, 18, 28, '#111315');
+    text('Keep your', 58, 56, 14, '#111315'); text('luggage with', 58, 72, 14, '#111315'); text('you', 58, 88, 14, '#111315');
+    text('Unattended items may be removed', 80, 116, 10, '#5b6166', 'center', 'normal', 150);
+  });
+  // The kiosk's pin board: cork with the staff rota, notices and a map.
+  cell('pinboard', 352, 384, 96, 128, () => {
+    rect(0, 0, 96, 128, '#a5774b');
+    for (let i = 0; i < 160; i++) rect((i * 37) % 96, (i * 53) % 128, 2, 2, i % 2 ? '#8e6440' : '#b98a5c');
+    const sheet = (x, y, w, h, col, lines) => {
+      rect(x + 1, y + 1, w, h, 'rgba(0,0,0,0.25)'); rect(x, y, w, h, col);
+      for (let j = 0; j < lines; j++) rect(x + 4, y + 8 + j * 6, w - 8 - (j % 3) * 6, 2, '#6b737a');
+      disc(x + w / 2, y + 3, 2.2, '#c8202a');
+    };
+    sheet(6, 8, 40, 54, '#f6f6f2', 7); sheet(52, 6, 38, 30, '#fff3a6', 3); sheet(54, 42, 36, 46, '#dff1f6', 6);
+    sheet(8, 70, 30, 40, '#f6f6f2', 5); sheet(42, 94, 46, 28, '#ffd8d0', 3);
+  });
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
@@ -910,12 +937,17 @@ function display(d, quad, id, x, y, z, yaw) {
 
 // Check-in pylons: lined like the walls to the collar, navy sign band above,
 // stainless corner guards, and two portrait screens on each long face.
-function pylons(d, put, quad) {
+function pylons(d, put, quad, P) {
   for (const s of sides) {
     const u = 6.3 * s, v = -2.25 * s, hx = 0.7, hz = 1.28;
     for (const [axis, c, room, from, to] of [['x', u + hx, 1, v - hz, v + hz], ['x', u - hx, -1, v - hz, v + hz],
       ['z', v + hz, 1, u - hx, u + hx], ['z', v - hz, -1, u - hx, u + hx]]) {
       lineWall(d, put, { axis, c, room, from, to, top: 4.16, holes: [] });
+    }
+    // The charging pylon (west) is clad in the lobby's oak slats on its
+    // long faces; the help desk pylon keeps the grey laminate.
+    if (s < 0) for (const side of sides) {
+      P.add(P.slats, new THREE.PlaneGeometry(2 * hz, 2.3).rotateY(side * halfPi).translate(u + side * (hx + 0.022), 1.25, v));
     }
     for (const a of sides) for (const b of sides) {
       d.box(u + a * (hx + 0.012), 1.25, v + b * (hz + 0.012), 0.036, 2.5, 0.036, stainless, 'glass');
@@ -1972,6 +2004,75 @@ function cctv(d, quad) {
   }
 }
 
+// Ceiling CCTV indoors: pendant domes on drop rods from the truss chords
+// over the counters, the gate and the café, and a dome inside each lobby
+// door.
+const hallDomes = [[8, -3.9], [-8, 3.9], [-4, -6.2], [4, 6.2]];
+function domes(d) {
+  const dome = new THREE.SphereGeometry(0.075, 12, 4, 0, Math.PI * 2, halfPi, halfPi);
+  const housing = lathe([[0, 0], [0.06, 0], [0.084, -0.02], [0.082, -0.045], [0, -0.045]], 12);
+  for (const [x, z] of hallDomes) {
+    const chord = 6.03 - 0.099 * Math.abs(z), y = 4.4;
+    d.rod([x, chord - 0.06, z], [x, y, z], 0.014, white, 'laminate', 8);
+    d.add(housing.clone().translate(x, y, z), white, 'laminate');
+    d.add(dome.clone().translate(x, y - 0.045, z), 0x111417, 'glass');
+  }
+  for (const s of sides) for (const k of sides) {
+    const x = 34.0 * s, z = 7.6 * k, y = lobby.ceiling;
+    d.add(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 12, 1, true).translate(x, y - 0.01, z), white, 'laminate');
+    d.add(dome.clone().translate(x, y - 0.02, z), 0x111417, 'glass');
+  }
+}
+
+// Safety notices where people wait: no smoking and keep your luggage with
+// you, on both lobby end walls and on the concrete portals.
+function notices(d, svc) {
+  const plate = (id, w, h, m) => {
+    d.add(new THREE.BoxGeometry(w + 0.01, h + 0.01, 0.003).translate(0, 0, 0.0015).applyMatrix4(m), 0xe3e6e6, 'laminate');
+    svc(id, w, h, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.0032)));
+  };
+  for (const s of sides) for (const k of sides) {
+    const z = k * (lobby.z - 0.02), yaw = k > 0 ? Math.PI : 0;
+    plate('noSmoke', 0.15, 0.2, faceMatrix(38.2 * s, 1.55, z, yaw));
+    plate('luggage', 0.3, 0.24, faceMatrix(39.0 * s, 1.55, z, yaw));
+  }
+  for (const s of sides) {
+    const z = 1.4 * s;
+    plate('noSmoke', 0.15, 0.2, faceMatrix(s * 11.49, 1.55, z, -s * halfPi));
+    plate('luggage', 0.3, 0.24, faceMatrix(s * 11.91, 1.55, z, s * halfPi));
+  }
+}
+
+// A cleaner's trolley left in the closed gate room, behind the glazing:
+// a yellow chassis on castors, mop bucket and wringer at one end, shelves
+// of supplies over a bin bag at the other.
+function cleanerCart(d) {
+  const m = shopMatrix(shopUnits.find(u => u[4] === 'gate')).multiply(new THREE.Matrix4().makeRotationY(0.12).setPosition(2.4, 0, -0.75));
+  const add = (g, color, kind) => d.add(g.applyMatrix4(m), color, kind);
+  const box = (w, h, dp, x, y, z, color, kind = 'laminate', r = 0) => add((r ? roundBox(w, h, dp, r) : new THREE.BoxGeometry(w, h, dp)).translate(x, y, z), color, kind);
+  const yellow = 0xe8c21c, grey = 0x6b7175;
+  box(0.92, 0.05, 0.46, 0, 0.12, 0, yellow);
+  for (const a of sides) for (const b of sides) {
+    add(new THREE.CylinderGeometry(0.035, 0.035, 0.025, 8).rotateX(halfPi).translate(a * 0.38, 0.035, b * 0.17), rubber, 'laminate');
+    box(0.03, 0.06, 0.03, a * 0.38, 0.08, b * 0.17, grey, 'stainless');
+  }
+  for (const b of sides) for (const x of [0.11, 0.45]) d.rod(new THREE.Vector3(x, 0.14, b * 0.2).applyMatrix4(m), new THREE.Vector3(x, 1.02, b * 0.2).applyMatrix4(m), 0.011, grey, 'stainless', 6);
+  box(0.38, 0.04, 0.46, 0.28, 1.0, 0, yellow);
+  box(0.38, 0.035, 0.46, 0.28, 0.64, 0, yellow);
+  add(lathe([[0, 0], [0.15, 0], [0.17, 0.2], [0.16, 0.42], [0.12, 0.45], [0, 0.45]], 10).translate(0.28, 0.15, 0), 0x101112, 'laminate');
+  [0x3ea4d8, 0xf2c21b, 0x7cc35a].forEach((col, i) => {
+    add(new THREE.CylinderGeometry(0.03, 0.033, 0.17, 10).translate(0.18 + i * 0.1, 1.105, -0.1), col, 'enamel');
+    box(0.025, 0.045, 0.055, 0.18 + i * 0.1, 1.21, -0.11, white, 'laminate');
+  });
+  for (let i = 0; i < 3; i++) add(new THREE.CylinderGeometry(0.052, 0.052, 0.1, 10).translate(0.18 + i * 0.1, 0.71, 0.1), 0xf4f4ef, 'laminate');
+  box(0.42, 0.28, 0.36, -0.22, 0.29, 0, 0x1a5aa8, 'laminate', 0.03);
+  box(0.36, 0.004, 0.3, -0.22, 0.4, 0, 0x2a3a40, 'glass');
+  box(0.2, 0.18, 0.14, -0.24, 0.5, -0.06, grey, 'powder');
+  d.rod(new THREE.Vector3(-0.3, 0.58, -0.06).applyMatrix4(m), new THREE.Vector3(-0.42, 0.98, -0.08).applyMatrix4(m), 0.012, grey, 'stainless', 6);
+  box(0.17, 0.07, 0.12, -0.16, 0.42, 0.08, 0xb8b2a2, 'laminate');
+  d.rod(new THREE.Vector3(-0.16, 0.44, 0.08).applyMatrix4(m), new THREE.Vector3(-0.06, 1.48, 0.15).applyMatrix4(m), 0.012, 0xa7adb0, 'stainless', 6);
+}
+
 // Projector loudspeakers on the truss bottom chords, aimed into the hall.
 function speakers(d) {
   const up = new THREE.Vector3(0, 1, 0);
@@ -2203,6 +2304,40 @@ function hallPatterns(level) {
     c.beginPath(); c.moveTo(0, 170); c.bezierCurveTo(80, 120, 150, 210, 256, 150); c.stroke();
     c.fillStyle = '#8d8982'; c.fillRect(0, 0, 256, 1); c.fillRect(0, 0, 1, 256);
   });
+  // Board-marked concrete, one 1.2 m tile: 150 mm boards, each its own
+  // tone with a faint grain and a fin at the joint, staggered butt joints,
+  // the form panel's edge, and tie holes on a 600 mm grid with their cones.
+  const concrete = pattern(512, (c) => {
+    c.fillStyle = '#8c8982'; c.fillRect(0, 0, 512, 512);
+    // Fine aggregate and laitance: many small, faint flecks, no big blots.
+    for (let i = 0; i < 2400; i++) {
+      const x = (i * 131.7) % 512, y = (i * 71.3 + (i >> 5) * 13) % 512, r = 1 + (i * 29) % 5;
+      c.fillStyle = i % 3 ? 'rgba(255,255,248,0.05)' : 'rgba(58,55,50,0.07)';
+      c.fillRect(x, y, r, r * 0.7);
+    }
+    for (let i = 0; i < 24; i++) {
+      const x = (i * 197) % 512, y = (i * 113) % 512;
+      c.fillStyle = i % 2 ? 'rgba(255,255,248,0.025)' : 'rgba(58,55,50,0.03)';
+      c.beginPath(); c.ellipse(x, y, 90, 40, 0, 0, Math.PI * 2); c.fill();
+    }
+    [0.03, -0.05, 0.0, 0.05, -0.02, 0.03, -0.06, 0.01].forEach((tone, b) => {
+      const y = b * 64;
+      c.fillStyle = tone > 0 ? `rgba(255,255,250,${tone})` : `rgba(40,38,34,${-tone})`; c.fillRect(0, y, 512, 64);
+      for (let j = 0; j < 22; j++) {
+        c.fillStyle = j % 2 ? 'rgba(60,57,52,0.09)' : 'rgba(255,255,250,0.07)';
+        c.fillRect((j * 97 + b * 53) % 512, y + 4 + (j * 37 + b * 11) % 56, 80 + (j * 41) % 160, 1);
+      }
+      c.fillStyle = 'rgba(52,49,45,0.4)'; c.fillRect(0, y, 512, 1.5);
+      c.fillStyle = 'rgba(255,255,250,0.2)'; c.fillRect(0, y + 1.5, 512, 1);
+      c.fillStyle = 'rgba(52,49,45,0.3)'; c.fillRect((b * 197 + 90) % 512, y, 1.5, 64);
+    });
+    c.fillStyle = 'rgba(48,45,41,0.45)'; c.fillRect(0, 0, 2, 512);
+    for (const tx of [128, 384]) for (const ty of [96, 352]) {
+      c.fillStyle = 'rgba(40,38,34,0.1)'; c.beginPath(); c.ellipse(tx, ty + 10, 9, 16, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#85827b'; c.beginPath(); c.arc(tx, ty, 9, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#3e3c38'; c.beginPath(); c.arc(tx, ty, 5, 0, Math.PI * 2); c.fill();
+    }
+  });
   const tiles = pattern(128, (c) => {
     c.fillStyle = '#ffffff'; c.fillRect(0, 0, 128, 128);
     c.fillStyle = '#c9c9c9';
@@ -2219,6 +2354,7 @@ function hallPatterns(level) {
     alu: indoor(new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 1, roughness: 0.35 }), 0.3),
     slats: indoor(new THREE.MeshStandardMaterial({ roughness: 0.55 }), 0.4, 'slats'),
     porcelain: indoor(new THREE.MeshStandardMaterial({ map: porcelain, roughness: 0.18 }), 0.1),
+    concrete: indoor(new THREE.MeshStandardMaterial({ map: concrete, roughness: 0.88 }), 0.6),
     // Lobby linings: 7 mm holes at 16 mm in grey powder-coated sheet, and 600 mm
     // ceiling tiles with fine perforation and dark joints.
     acoustic: indoor(new THREE.MeshStandardMaterial({ map: holes, color: 0x7d8488, metalness: 0.2, roughness: 0.45 }), 0.4),
@@ -2255,10 +2391,10 @@ const powderDark = 0x2a2d30, castAlu = 0xa9adb0, seatBlue = 0x3c4b57;
 // Pressed 3 mm seat pan: waterfall front, 5 degree seat, lumbar crown.
 function panGeometry() {
   const line = new THREE.SplineCurve([[0.262, 0.462], [0.27, 0.49], [0.245, 0.507], [0.1, 0.497], [-0.15, 0.476],
-    [-0.235, 0.49], [-0.262, 0.56], [-0.25, 0.66], [-0.27, 0.78], [-0.29, 0.9]].map(([a, b]) => new THREE.Vector2(a, b))).getSpacedPoints(40);
+    [-0.235, 0.49], [-0.262, 0.56], [-0.25, 0.66], [-0.27, 0.78], [-0.29, 0.9]].map(([a, b]) => new THREE.Vector2(a, b))).getSpacedPoints(30);
   const outer = [], inner = [];
   line.forEach((p, i) => {
-    const q = line[Math.min(40, i + 1)], o = line[Math.max(0, i - 1)], l = Math.hypot(q.x - o.x, q.y - o.y);
+    const q = line[Math.min(30, i + 1)], o = line[Math.max(0, i - 1)], l = Math.hypot(q.x - o.x, q.y - o.y);
     const nx = -(q.y - o.y) / l * 0.0015, ny = (q.x - o.x) / l * 0.0015;
     outer.push(new THREE.Vector2(p.x + nx, p.y + ny));
     inner.push(new THREE.Vector2(p.x - nx, p.y - ny));
@@ -2489,16 +2625,18 @@ function deskBodies(d, P) {
 // sides and back, and a bullnose top. Behind the glass sit the agents'
 // screens and keyboards under a warm 3500 K glow.
 const counterBodies = [
-  { x: 7.3, z: -6.32, w: 5.36, depth: 2.1, face: 1, panels: true, top: 0xe6e6e2, desks: [5.76, 7.3, 8.84], glass: -5.47, glowY: 3.152 },
+  { x: 7.3, z: -6.32, w: 5.36, depth: 2.1, face: 1, panels: true, top: 0xe6e6e2, desks: [5.76, 7.3, 8.84], glass: -5.47, glowY: 3.152, well: 1.06 },
   { x: -7.3, z: 6.32, w: 5.36, depth: 2.1, face: -1, panels: false, top: 0x2f2d2b, desks: [] },
   { x: -16.7, z: -4.12, w: 4.1, depth: 1.28, face: -1, panels: true, top: 0xe6e6e2, desks: [-17.68, -15.72], glass: -4.42, glowY: 2.677 },
 ];
 
-function ticketCounters(d, P) {
-  for (const { x, z, w, depth, face, panels, top, desks, glass, glowY } of counterBodies) {
+function ticketCounters(d, P, svc) {
+  for (const { x, z, w, depth, face, panels, top, desks, glass, glowY, well = 0 } of counterBodies) {
     const zf = z + face * depth / 2, toe = panels ? 0.1 : 0.15;
-    d.box(x, toe / 2, z, w - 0.12, toe, depth - 0.12, 0x0e0f10, 'powder');
-    d.box(x, (toe + 1.12) / 2, z, w, 1.12 - toe, depth, 0xd7d9d8, 'laminate');
+    // The kiosk keeps a staff well behind its counter; the others are solid.
+    const deep = depth - well, zb = zf - face * deep / 2;
+    d.box(x, toe / 2, zb, w - 0.12, toe, deep - 0.12, 0x0e0f10, 'powder');
+    d.box(x, (toe + 1.12) / 2, zb, w, 1.12 - toe, deep, 0xd7d9d8, 'laminate');
     if (panels) {
       const n = Math.round(w / 0.6), pw = w / n;
       d.box(x, (toe + 1.12) / 2, zf + face * 0.002, w, 1.12 - toe, 0.004, 0x0b0c0d, 'powder');
@@ -2506,19 +2644,126 @@ function ticketCounters(d, P) {
         P.add(P.steel, new THREE.BoxGeometry(pw - 0.004, 1.12 - toe - 0.004, 0.012).translate(x - w / 2 + (i + 0.5) * pw, (toe + 1.12) / 2, zf + face * 0.008));
       }
     }
-    d.box(x, 1.15, z, w + 0.04, 0.06, depth + 0.02, top, 'laminate', 0.006);
-    d.add(new THREE.CylinderGeometry(0.03, 0.03, w + 0.04, 16).rotateZ(halfPi).translate(x, 1.15, zf + face * 0.012), top, 'laminate');
-    for (const cx of desks) {
-      const zs = glass - face * 0.33;
+    d.box(x, 1.15, zb, w + 0.04, 0.06, deep + 0.02, top, 'laminate', 0.006);
+    // Ticket counters have an oak nosing, banded onto the laminate top.
+    const nosing = desks.length ? 0xa8805a : top;
+    d.add(new THREE.CylinderGeometry(0.03, 0.03, w + 0.04, 16).rotateZ(halfPi).translate(x, 1.15, zf + face * 0.012), nosing, 'laminate');
+    if (desks.length) d.box(x, 1.1805, zf - face * 0.02, w + 0.04, 0.001, 0.004, 0x6b5a48, 'laminate');
+    desks.forEach((cx, i) => {
+      const zs = glass - face * 0.33, at = v => zs - face * v;
       d.box(cx, 1.38, zs, 0.52, 0.32, 0.04, 0x1a1c1e, 'laminate', 0.006);
       d.add(new THREE.PlaneGeometry(0.49, 0.29).rotateY(face > 0 ? Math.PI : 0).translate(cx, 1.38, zs - face * 0.021), glow(0x9fb8d0, 0.7), 'light');
       d.box(cx, 1.23, zs - face * 0.02, 0.05, 0.1, 0.03, powderDark, 'powder');
       d.box(cx, 1.185, zs - face * 0.02, 0.2, 0.01, 0.14, powderDark, 'powder');
-      d.box(cx, 1.188, zs - face * 0.24, 0.42, 0.015, 0.14, 0x1a1c1e, 'laminate');
-      d.box(cx + 0.36, 1.2, zs - face * 0.2, 0.16, 0.04, 0.2, 0x2a2d30, 'laminate', 0.006);
-    }
+      d.box(cx, 1.188, at(0.24), 0.42, 0.015, 0.14, 0x1a1c1e, 'laminate');
+      // Cable grommet behind the screen, its lead up into the stand.
+      d.add(new THREE.CylinderGeometry(0.03, 0.03, 0.003, 8).translate(cx - 0.16, 1.1815, at(0.07)), 0x2a2d30, 'laminate');
+      d.add(new THREE.CircleGeometry(0.018, 8).rotateX(-halfPi).translate(cx - 0.16, 1.1835, at(0.07)), 0x0b0c0d, 'laminate');
+      d.pipe([[cx - 0.16, 1.183, at(0.07)], [cx - 0.12, 1.2, at(0.05)], [cx - 0.03, 1.24, at(0.035)]], 0.004, 0x0b0c0d, 'laminate', 4, 4);
+      // Ticket printer with a ticket in its mouth, and its ready LED.
+      d.box(cx + 0.36, 1.235, at(0.22), 0.17, 0.11, 0.2, 0x2a2d30, 'laminate');
+      d.box(cx + 0.36, 1.2905, at(0.29), 0.1, 0.002, 0.012, 0x0b0c0d, 'laminate');
+      d.box(cx + 0.36, 1.292, at(0.33), 0.055, 0.0015, 0.075, 0xf1e6c8, 'laminate', 0, 0, -face * 0.25);
+      d.box(cx + 0.42, 1.2905, at(0.16), 0.006, 0.002, 0.006, glow(0x58e08a, 1.6), 'light');
+      // Card terminal for the customer, on a swivel stand under the glass.
+      const tx = cx - 0.22, tz = zf - face * 0.1, tilt = new THREE.Matrix4().makeRotationY(face > 0 ? 0 : Math.PI)
+        .multiply(new THREE.Matrix4().makeRotationX(-0.45)).setPosition(tx, 1.265, tz);
+      d.add(new THREE.CylinderGeometry(0.045, 0.05, 0.012, 8).translate(tx, 1.186, tz), 0x2a2d30, 'laminate');
+      d.rod([tx, 1.19, tz], [tx, 1.235, tz], 0.012, 0x2a2d30, 'laminate', 8);
+      d.add(new THREE.BoxGeometry(0.085, 0.16, 0.035).applyMatrix4(tilt), 0x1a1c1e, 'laminate');
+      d.add(new THREE.PlaneGeometry(0.06, 0.045).translate(0, 0.04, 0.0181).applyMatrix4(tilt), glow(0x7fb2d6, 0.8), 'light');
+      d.add(new THREE.PlaneGeometry(0.056, 0.05).translate(0, -0.03, 0.0182).applyMatrix4(tilt), 0x9aa0a4, 'laminate');
+      d.add(new THREE.PlaneGeometry(0.014, 0.008).translate(0.02, -0.062, 0.0184).applyMatrix4(tilt), 0x2f9a4f, 'laminate');
+      // Papers by the keyboard: a booking printout and two leaflets.
+      [[0, 0.21, 0.297, 0xf4f4ef, 0.12], [0.002, 0.1, 0.21, 0x1f6b8a, -0.2], [0.003, 0.1, 0.21, 0xf2c21b, 0.05]].forEach(([dy, pw, pl, col, yaw]) =>
+        d.box(cx - 0.4 + dy * 20, 1.1815 + dy, at(0.3), pw, 0.0012, pl, col, 'laminate', 0, yaw + i * 0.35));
+      if (i === 1) {
+        // A staff mug: navy with a white band.
+        d.add(lathe([[0, 0], [0.038, 0], [0.04, 0.095], [0.036, 0.095], [0.034, 0.006], [0, 0.006]], 14).translate(cx + 0.14, 1.18, at(0.36)), 0x163a5c, 'enamel');
+        d.add(new THREE.CylinderGeometry(0.0405, 0.0405, 0.014, 14, 1, true).translate(cx + 0.14, 1.248, at(0.36)), 0xf1f1ec, 'enamel');
+        d.add(new THREE.TorusGeometry(0.022, 0.006, 4, 8, Math.PI).rotateZ(-halfPi).translate(cx + 0.18, 1.228, at(0.36)), 0x163a5c, 'enamel');
+      }
+    });
     if (desks.length) d.box(x, glowY, z - face * (depth / 2 - 0.15), w - 0.4, 0.008, 0.08, glow(0xffd2a0, 1.4), 'light');
+    if (well) staffWell(d, svc, x, z - face * depth / 2, w, face, desks);
   }
+}
+
+// The kiosk's staff side: a back counter of cupboards with a banded edge,
+// ticket stock, a pin board, a bin and two counter-height chairs.
+function staffWell(d, svc, x, back, w, face, desks) {
+  const z = v => back + face * v, x0 = x - w / 2 + 0.38, x1 = x + w / 2 - 0.38, cw = x1 - x0, cx = (x0 + x1) / 2;
+  d.box(cx, 0.05, z(0.24), cw - 0.06, 0.1, 0.4, 0x0e0f10, 'powder');
+  d.box(cx, 0.48, z(0.225), cw, 0.76, 0.45, 0xd7d9d8, 'laminate');
+  const doors = Math.round(cw / 0.6);
+  for (let i = 1; i < doors; i++) d.box(x0 + i * cw / doors, 0.48, z(0.451), 0.004, 0.74, 0.002, 0x7c8084, 'laminate');
+  for (let i = 0; i < doors; i++) d.box(x0 + (i + 0.5) * cw / doors + 0.2, 0.8, z(0.455), 0.012, 0.12, 0.012, stainless, 'stainless');
+  d.box(cx, 0.88, z(0.235), cw + 0.02, 0.03, 0.49, 0xe6e6e2, 'laminate');
+  // 2 mm grey edge banding on the worktop's front and ends.
+  d.box(cx, 0.88, z(0.481), cw + 0.024, 0.03, 0.002, 0x8f9396, 'laminate');
+  for (const k of sides) d.box(cx + k * (cw / 2 + 0.011), 0.88, z(0.235), 0.002, 0.03, 0.49, 0x8f9396, 'laminate');
+  // Ticket stock in its boxes, a ring binder and a desk phone.
+  for (let i = 0; i < 3; i++) d.box(x0 + 0.25 + i * 0.2, 0.95 + (i === 1 ? 0.01 : 0), z(0.2), 0.16, 0.11 + (i === 1 ? 0.02 : 0), 0.26, i === 1 ? 0xc33b52 : 0xd8cdb4, 'laminate');
+  d.box(x1 - 0.4, 1.03, z(0.15), 0.06, 0.27, 0.3, 0x163a5c, 'laminate', 0.004);
+  d.box(x1 - 0.7, 0.92, z(0.25), 0.2, 0.05, 0.18, 0x1a1c1e, 'laminate', 0.01);
+  d.box(x1 - 0.7, 0.96, z(0.2), 0.2, 0.035, 0.05, 0x1a1c1e, 'laminate', 0.012);
+  // Bin under the counter end.
+  d.add(lathe([[0, 0], [0.13, 0], [0.15, 0.36], [0.155, 0.37], [0, 0.37]], 14).translate(x0 + 0.1, 0, z(0.75)), 0x2a2d30, 'powder');
+  for (const [i, yaw] of [[1, 0.3], [2, -0.5]]) staffChair(d, desks[i], z(0.68), yaw + (face > 0 ? 0 : Math.PI));
+  // Pin board between the route map and the poster on the back panel.
+  const pin = faceMatrix(x + 0.2, 1.98, z(0.31), face > 0 ? 0 : Math.PI);
+  d.add(new THREE.BoxGeometry(0.56, 0.74, 0.018).translate(0, 0, 0.009).applyMatrix4(pin), alu, 'glass');
+  svc('pinboard', 0.52, 0.7, pin.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.0185)));
+}
+
+// Counter-height task chair: five-star base on castors, gas column,
+// footring, upholstered seat and back.
+function staffChair(d, x, z, yaw) {
+  const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+  const add = (g, color, kind) => d.add(g.applyMatrix4(m), color, kind);
+  for (let i = 0; i < 5; i++) {
+    const a = i * 2 * Math.PI / 5;
+    add(new THREE.BoxGeometry(0.3, 0.025, 0.04).translate(0.15, 0.075, 0).rotateY(a), 0x1a1c1e, 'powder');
+    add(new THREE.CylinderGeometry(0.025, 0.025, 0.03, 6).rotateX(halfPi).translate(0.29, 0.03, 0).rotateY(a), 0x0b0c0d, 'laminate');
+  }
+  add(new THREE.CylinderGeometry(0.035, 0.035, 0.08, 10).translate(0, 0.09, 0), 0x1a1c1e, 'powder');
+  add(new THREE.CylinderGeometry(0.022, 0.022, 0.6, 8).translate(0, 0.43, 0), 0x6b7175, 'stainless');
+  add(new THREE.TorusGeometry(0.21, 0.01, 4, 10).rotateX(halfPi).translate(0, 0.42, 0), 0x6b7175, 'stainless');
+  add(roundBox(0.46, 0.07, 0.44, 0.03).translate(0, 0.77, 0), 0x22313b, 'laminate');
+  add(new THREE.BoxGeometry(0.05, 0.3, 0.03).translate(0, 0.9, -0.21), 0x1a1c1e, 'powder');
+  add(roundBox(0.42, 0.36, 0.06, 0.03).translate(0, 1.15, -0.24).rotateX(0), 0x22313b, 'laminate');
+}
+
+// ------------------------------------------------------------------ portals
+
+// A prism standing on a plan outline [[x, z], ...] between two heights.
+function prism(outline, y0, y1) {
+  const shape = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)));
+  return new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false }).rotateX(-halfPi).translate(0, y0, 0);
+}
+// A rectangle in plan with 20 mm chamfers on its corners.
+function chamfered(x0, x1, z0, z1, c = 0.02) {
+  return [[x0 + c, z0], [x1 - c, z0], [x1, z0 + c], [x1, z1 - c], [x1 - c, z1], [x0 + c, z1], [x0, z1 - c], [x0, z0 + c]];
+}
+
+// The ticket-control openings are cast in place: board-marked concrete
+// jambs wrapping the wall ends 30 mm proud, a lintel under the sign, and
+// 20 mm chamfers on every arris. Where a canted shop unit meets the wall
+// the jamb's return is cut short. The old ticket room's end wall beside
+// the west opening is the same concrete, wrapped round the dark slab.
+function portals(P) {
+  const cast = g => P.add(P.concrete, worldUV(g, 1.2));
+  for (const s of sides) {
+    const x = 11.7 * s, zc = 3.05 * s, top = 3.4, ret = k => (k === s ? 0.06 : 0.3);
+    for (const k of sides) {
+      const a = zc + k * 1.48, b = zc + k * (1.5 + ret(k));
+      cast(prism(chamfered(x - 0.21, x + 0.21, Math.min(a, b), Math.max(a, b)), 0, top));
+    }
+    const z0 = zc - 1.5 - ret(-1), z1 = zc + 1.5 + ret(1);
+    const section = new THREE.Shape([[-0.21, top], [-0.21, 3.12], [-0.19, 3.1], [0.19, 3.1], [0.21, 3.12], [0.21, top]].map(([u, v]) => new THREE.Vector2(u, v)));
+    cast(new THREE.ExtrudeGeometry(section, { depth: z1 - z0, bevelEnabled: false }).translate(x, 0, z0));
+  }
+  cast(prism(chamfered(-13.21, -11.86, -4.55, -4.38), 0, 4.33));
 }
 
 // ------------------------------------------------------------------ lobby finish
@@ -2580,7 +2825,8 @@ function lobbyFinish(d, P) {
 // door (a fire door with a vision panel) and the toilets, on the porcelain
 // back wall. All are closed and stand under 50 mm off the lining; none
 // adds a collider. World z of each element along the wall.
-const core = { x: -lobby.x1, lifts: [-1.3, 1.3], stairs: -7, toilets: 7, notice: -4, face: 0.022 };
+// The lifts pair up south of centre, where the lobby's long view finds them.
+const core = { x: -lobby.x1, lifts: [-3.75, -5.45], stairs: -8.3, toilets: 7, notice: -9.6, face: 0.022 };
 
 function liftCore(d, P, svc) {
   const wall = z => faceMatrix(core.x, 0, z, halfPi), face = core.face;
@@ -3102,7 +3348,8 @@ export function hallDetail(level, d, put) {
   trunking(d);
   walls(d, put);
   posts(d);
-  pylons(d, put, quad);
+  pylons(d, put, quad, P);
+  portals(P);
   shopfronts(d, level, P);
   pierGate(d, level, P, quad);
   exits(d, level, quad, P);
@@ -3114,6 +3361,9 @@ export function hallDetail(level, d, put) {
   wayfinding(d, quad);
   fireCabinets(d, level, quad);
   cctv(d, quad);
+  domes(d);
+  notices(d, svc);
+  cleanerCart(d);
   speakers(d);
   pylonServices(d, quad);
   drains(d);
@@ -3128,7 +3378,7 @@ export function hallDetail(level, d, put) {
   trolleys(d);
   totems(d);
   islands(d, P, level, svc);
-  ticketCounters(d, P);
+  ticketCounters(d, P, svc);
   lobbyFinish(d, P);
   liftCore(d, P, svc);
   lobbyTicketMachines(d, P, level);

@@ -1739,17 +1739,62 @@ function floodMast(d, x) {
   for (let y = 0.6; y < H - 0.5; y += 0.3) d.rod([x - 0.17, y, z + 0.19], [x + 0.17, y, z + 0.19], 0.012, galvanised, 'metal', 4);
 }
 
+// The cope as wet granite: a tone per 1.25 m block, water standing in the
+// worn hollows (still pools that take the rain rings), and weed and grime
+// on the last few centimetres to the sea edge and down the face. It goes
+// through the shared weathering first, fully wet, with a low roughness
+// floor, so a soaked crown sits near 0.3.
+const COPE_GLSL = /* glsl */`
+{
+  vec3 cP = vUWP;
+  float cUp = smoothstep(.7, .9, normalize(vUWN).y);
+  float blk = floor((cP.x + 41.) / 1.25);
+  diffuseColor.rgb *= .86 + .18 * fract(sin(blk * 12.9898) * 43758.5453);
+  float toSea = cP.z + 27.3;
+  vec4 cn = texture2D(uNoise, cP.xz * vec2(.9, 1.7) + .21);
+  float weed = (1. - smoothstep(.03, .14 + .16 * cn.r, toSea)) * cUp
+    + (1. - cUp) * (1. - smoothstep(-.6, -.04, cP.y)) * smoothstep(.3, .7, cn.g);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .042, .024), weed * .75);
+  roughnessFactor = mix(roughnessFactor, .18, weed * .5);
+  vec2 cdx = dFdx(cP.xz), cdy = dFdy(cP.xz);
+  float lie = texture2D(uNoise, cP.xz * vec2(.35, .8) + .57).b * .7 + cn.a * .3;
+  float lieW = fwidth(lie) + .01;
+  float pool = smoothstep(.6 - lieW, .6 + lieW, lie) * cUp * smoothstep(.15, .5, uWet) * step(.06, toSea);
+  vec2 crp = uRain > 0. ? uRipple(cP.xz, uTime, sqrt(max(dot(cdx, cdx), dot(cdy, cdy)))) * uRain * .35 : vec2(0.);
+  diffuseColor.rgb *= mix(1., .55, pool);
+  roughnessFactor = mix(roughnessFactor, .03, pool);
+  normal = normalize(mix(normal, normalize((viewMatrix * vec4(normalize(vec3(crp.x, 1., crp.y)), 0.)).xyz), pool));
+}`;
+function copeMaterial(level) {
+  const src = level.mats.get('concreteDirty');
+  // About 40% darker than the dry stone it replaced.
+  const m = new THREE.MeshStandardMaterial({
+    name: 'tideway-cope', color: linear(0x8f9290).multiplyScalar(0.6), metalness: 0, roughness: 0.55,
+    map: src?.map ?? null, normalMap: src?.normalMap ?? null, roughnessMap: src?.roughnessMap ?? null,
+    normalScale: new THREE.Vector2(0.87, 0.87),
+  });
+  level.mats.applyUnify(m, { grime: 0.39, wet: 1, rmin: 0.2, sat: 0.94, contact: 0.8, streaks: 0.4, scanMean: 0.25 });
+  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey?.bind(m);
+  m.onBeforeCompile = (sh, r) => {
+    prev?.call(m, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', COPE_GLSL + '\n#include <emissivemap_fragment>');
+  };
+  m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|cope';
+  level.mats.surfaceOf.set(m, 'concrete');
+  return m;
+}
+
 function berth(d, put) {
   // Granite cope in 1.25 m blocks from the railing line to the sea edge,
   // its top 20 mm proud of the deck, with a steel angle nosing on the
   // edge and dark sealant in the joints.
-  const z0 = -25.66, z1 = edgeZ, cw = z0 - z1;
-  for (let x = -ledge.x, i = 0; x < ledge.x - 0.01; x += 1.25, i++) {
+  const z0 = -25.66, z1 = edgeZ, cw = z0 - z1, blocks = [];
+  for (let x = -ledge.x; x < ledge.x - 0.01; x += 1.25) {
     const len = Math.min(1.25, ledge.x - x) - 0.008;
-    const tone = 0.86 + 0.18 * hash(i, 61), c = linear(0x8f9290).multiplyScalar(tone);
-    d.box(x + len / 2 + 0.004, (copeTop - 0.62) / 2, (z0 + z1) / 2, len, copeTop + 0.62, cw, c.getHex(), 'stone');
+    blocks.push(new THREE.BoxGeometry(len, copeTop + 0.62, cw).translate(x + len / 2 + 0.004, (copeTop - 0.62) / 2, (z0 + z1) / 2));
     d.box(x, copeTop - 0.002, (z0 + z1) / 2, 0.008, 0.006, cw, 0x1c1f20, 'stone');
   }
+  d.level.mesh(copeMaterial(d.level), mergeGeometries(blocks), { worldUV: 2.35, cast: false });
   d.box(0, copeTop + 0.005, z1 + 0.05, 2 * ledge.x, 0.01, 0.1, 0x3d4244, 'metal');
   d.box(0, copeTop - 0.06, z1 - 0.005, 2 * ledge.x, 0.16, 0.01, 0x3d4244, 'metal');
   for (let x = -40; x <= 40; x += 0.8) d.box(x, copeTop - 0.06, z1 - 0.011, 0.04 + 0.05 * hash(Math.round(x * 5), 8), 0.14, 0.002, 0x5a2a14, 'metal');
@@ -3566,11 +3611,13 @@ function entrance(d) {
     d.add(new THREE.CircleGeometry(0.078, 28).rotateX(-halfPi).translate(p, 0.0045, z), 0x1d2a30, 'glass');
     d.add(new THREE.CircleGeometry(0.03, 16).rotateX(-halfPi).translate(p, 0.0047, z), glow(0xfff1dc, 7), 'light');
     d.add(new THREE.RingGeometry(0.03, 0.06, 20).rotateX(-halfPi).translate(p, 0.0046, z), glow(0xffe8c8, 1.4), 'light');
-    // The shaft: an open cone, brightest at the lens and gone by the fascia.
-    const g = new THREE.CylinderGeometry(0.34, 0.06, 3.6, 14, 6, true).translate(p, 1.8, z - 0.18).toNonIndexed();
+    // The shaft: an open cone, brightest at the lens and gone well below
+    // the fascia. Under cover the haze is thin, so it only just shows; the
+    // light's graze on the fascia does the work.
+    const g = new THREE.CylinderGeometry(0.22, 0.06, 2.6, 14, 6, true).translate(p, 1.3, z - 0.12).toNonIndexed();
     const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) {
-      const k = 0.03 * (1 - pos.getY(i) / 3.6) ** 1.6;
+      const k = 0.0075 * (1 - pos.getY(i) / 2.6) ** 1.6;
       tint.push(k, k * 0.96, k * 0.88);
     }
     beam.push(g);
