@@ -825,9 +825,9 @@ export function drawReader(ctx, x, y, w, h) {
 // in doors and screens is marked at two levels, 850-1000 mm and 1400-
 // 1600 mm above the floor, with a logo at least 150 mm high (repeated
 // along a screen) or a band of broken lines at least 50 mm high. Tideway
-// uses frosted film: a row of 160 mm wave logos centred at 1.5 m and a
-// 60 mm band of dashes centred at 925 mm, on both faces. One material and
-// one merged mesh for the whole level.
+// uses frosted film: a row of 163 mm wave logos centred at 1.5 m and a
+// broken line of 57 mm dashes centred at 925 mm, on both faces. One
+// material and one merged mesh for the whole level.
 let markTexture;
 function marksAtlas() {
   if (markTexture) return markTexture;
@@ -835,17 +835,19 @@ function marksAtlas() {
   c.width = 512; c.height = 128;
   const x = c.getContext('2d');
   x.clearRect?.(0, 0, 512, 128);
-  // Logo, 128 x 128 at the left: a wave under a T in a rounded square.
+  // Logo, 128 x 128 at the left: a wave under a T in a rounded square that
+  // fills 116 of the 128 px (163 mm on its 180 mm quad).
   x.fillStyle = '#ffffff';
-  x.beginPath(); x.roundRect?.(10, 10, 108, 108, 18); x.fill();
+  x.beginPath(); x.roundRect?.(6, 6, 116, 116, 18); x.fill();
   x.globalCompositeOperation = 'destination-out';
-  x.fillRect(38, 30, 52, 14); x.fillRect(57, 30, 14, 48);
-  x.lineWidth = 9; x.strokeStyle = '#000'; x.beginPath();
-  for (let i = 0; i <= 40; i++) { const u = 26 + i * 1.9; x.lineTo(u, 94 + 6 * Math.sin(i * 0.42)); }
+  x.fillRect(37, 28, 54, 15); x.fillRect(56, 28, 16, 50);
+  x.lineWidth = 10; x.strokeStyle = '#000'; x.beginPath();
+  for (let i = 0; i <= 40; i++) { const u = 24 + i * 2; x.lineTo(u, 96 + 6 * Math.sin(i * 0.42)); }
   x.stroke();
   x.globalCompositeOperation = 'source-over';
-  // Dashes, 384 x 32 at the right, tiling across its width.
-  for (let i = 0; i < 8; i++) { x.beginPath(); x.roundRect?.(128 + i * 48 + 6, 8, 36, 16, 3); x.fill(); }
+  // Dashes, 384 x 32 at the right, tiling across its width: two per tile,
+  // 26 of the 32 px high (57 mm on the 70 mm band) and 117 mm long.
+  for (let i = 0; i < 2; i++) { x.beginPath(); x.roundRect?.(128 + i * 192 + 21, 3, 150, 26, 4); x.fill(); }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -872,32 +874,36 @@ export function glassMarks(level) {
       const clear = (x0, x1) => !skip.some(([p, q]) => x1 > p && x0 < q);
       for (const side of [1, -1]) {
         const z = z0 + side * t, back = side < 0;
-        // Dashes: 0.32 m tiles (eight 40 mm gaps), 60 mm high, at 925 mm.
+        // Broken line (ADK 7.4c, 50 mm or more): 0.32 m tiles of two
+        // 117 x 57 mm dashes, centred at 925 mm (7.4a: 850 to 1000 mm).
         for (let x = a; x < b - 0.02; x += 0.32) {
           const e = Math.min(b, x + 0.32);
           if (!clear(x, e)) continue;
           const f = (e - x) / 0.32;
-          quad(m, x, e, floor + 0.895, floor + 0.955, z, [DASH[0], DASH[1], DASH[0] + (DASH[2] - DASH[0]) * f, DASH[3]], back);
+          quad(m, x, e, floor + 0.89, floor + 0.96, z, [DASH[0], DASH[1], DASH[0] + (DASH[2] - DASH[0]) * f, DASH[3]], back);
         }
         if (!logos) continue;
-        // Logos: 160 mm square, centred at 1.5 m, every 0.5 m.
+        // Logos (7.4c, 150 mm or more, repeated): 163 mm on a 180 mm quad,
+        // centred at 1.5 m (7.4a: 1400 to 1600 mm), every 0.5 m or so.
         const n = Math.max(1, Math.floor((b - a) / 0.5));
         for (let i = 0; i < n; i++) {
           const u = a + (b - a) * (i + 0.5) / n;
-          if (!clear(u - 0.08, u + 0.08)) continue;
-          quad(m, u - 0.08, u + 0.08, floor + 1.42, floor + 1.58, z, LOGO, back);
+          if (!clear(u - 0.09, u + 0.09)) continue;
+          quad(m, u - 0.09, u + 0.09, floor + 1.41, floor + 1.59, z, LOGO, back);
         }
       }
     },
     finish() {
       if (!parts.length) return;
       const m = new THREE.MeshStandardMaterial({ name: 'tideway-manifestation', color: 0xe9eef0, map: marksAtlas(),
-        transparent: true, opacity: 0.62, depthWrite: false, roughness: 0.55, metalness: 0,
-        emissive: 0x9aa6ad, emissiveIntensity: 0.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+        transparent: true, opacity: 0.72, depthWrite: false, roughness: 0.55, metalness: 0,
+        emissive: 0x9aa6ad, emissiveIntensity: 0.2, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
       m.userData.noUnify = true;
       const mesh = new THREE.Mesh(mergeGeometries(parts), m);
       mesh.name = 'tideway-manifestation';
-      mesh.renderOrder = 2;
+      // After the level's glass (renderOrder 3), which would otherwise wash
+      // over the film: the marks write no depth.
+      mesh.renderOrder = 4;
       mesh.matrixAutoUpdate = false;
       level.group.add(mesh);
     },

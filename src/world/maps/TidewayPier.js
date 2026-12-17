@@ -53,13 +53,17 @@ const annexRoomGlsl = () => /* glsl */`
     // Blockwork 440 x 215 mm, a door with its push bar, the exit sign and
     // the bulkhead's lens with its cage.
     vec2 b = vec2(h.z / .45 + .5 * floor(h.y / .225), h.y / .225);
-    vec2 m = abs(fract(b) - .5);
-    float joint = 1. - smoothstep(.44 - fw * 4., .5, max(m.x * .45 / .225, m.y));
-    c = vec3(.46, .47, .43) * E * (.88 + .12 * joint);
+    vec2 m = .5 - abs(fract(b) - .5);
+    float joint = smoothstep(.004, .004 + fw, min(m.x * .45, m.y * .225));
+    c = vec3(.46, .47, .43) * E * (.8 + .2 * joint);
     if (abs(h.z - .55) < .45 && h.y < 2.1) c = vec3(.2, .23, .25) * E * (1. - .5 * step(abs(h.y - 1.05), .03) * step(abs(h.z - .55), .36));
     if (abs(h.z - .55) < .2 && abs(h.y - 2.38) < .1) {
+      // Green exit sign: a white doorway and a figure running into it.
       c = vec3(.08, .95, .35) * 1.1;
-      if (abs(h.z - .49) < .05 && abs(h.y - 2.37) < .06) c = vec3(1.3);
+      vec2 e = vec2(h.z - .55, h.y - 2.38);
+      if (abs(e.x - .12) < .04 && abs(e.y) < .065) c = vec3(1.3);
+      if (length(e - vec2(-.02, .045)) < .016 || (abs(e.x + .02 + .25 * e.y) < .009 && abs(e.y + .005) < .035)) c = vec3(1.3);
+      if (abs(e.y + .055) < .007 && abs(e.x + .1) < .05) c = vec3(1.3);
     }
     vec2 q = vec2(h.z - lamp.z, h.y - lamp.y) / vec2(.15, .09);
     if (dot(q, q) < 1.) c = vec3(1.6, 1.45, 1.2) * (1. - .7 * step(abs(fract(q.x * 2.5) - .5), .08));

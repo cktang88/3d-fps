@@ -1816,6 +1816,21 @@ const afterHoursAt = {
   scrubber: [39.55, -10.85, halfPi], cones: [[38.98, -2.7], [39.0, -7.6]],
   cage: [40.05, 11.9, Math.PI], vest: [14, 4, 0],
 };
+// Footprints of the props people would otherwise walk through, in each
+// prop's own frame [x0, x1, z0, z1]: the scrubber's body and its wider
+// squeegee, the roll cage, and the two loose trolleys. tideway.js stands
+// an invisible clip box 25 mm proud of each, 1.1 m high; cones stay open.
+const clipPlace = ([x, z, yaw], [x0, x1, z0, z1]) => {
+  const u = (x0 + x1) / 2, v = (z0 + z1) / 2, c = Math.cos(yaw), s = Math.sin(yaw);
+  return [x + u * c + v * s, z - u * s + v * c, x1 - x0 + 0.05, z1 - z0 + 0.05, yaw];
+};
+const trolleyFoot = [-0.02, 0.96, -0.306, 0.306];
+export const hallClips = [
+  clipPlace(afterHoursAt.scrubber, [-0.63, 0.58, -0.39, 0.39]),
+  clipPlace(afterHoursAt.scrubber, [-0.83, -0.61, -0.54, 0.54]),
+  clipPlace(afterHoursAt.cage, [-0.36, 0.36, -0.4, 0.4]),
+  ...trolleyBays.filter(([, , , n]) => n === 1).map(([x, z, yaw]) => clipPlace([x, z, yaw], trolleyFoot)),
+];
 function afterHours(d) {
   const local = ([x, z, yaw], y = 0) => new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
   const kit = m => {
@@ -2595,15 +2610,16 @@ const metalCode = {
       }
     }
     // On the soaked first steps a print shows as the grit it pressed into
-    // the ribs; further in, as a dark damp sole on the dry textile.
-    float mud = print * wet;
-    wet = max(wet, .85 * print);
+    // the ribs; further in, as a damp sole that darkens the dry ribs. Damp
+    // is not a film, so the print keeps the ribs' sheen.
+    float mud = print * wet, damp = print * (1. - wet);
     float rib = smoothstep(.05, .2, dot(diffuseColor.rgb, vec3(.3, .6, .1)));
     diffuseColor.rgb = mix(max(diffuseColor.rgb, vec3(.034, .033, .031) * (1. - wet)), diffuseColor.rgb, rib);
     diffuseColor.rgb *= 1. - wet * mix(.45, .35, rib);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.045, .036, .027), .6 * grit * (1. - rib * .5));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.028, .025, .021), .8 * damp);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.075, .066, .054), .6 * mud);
-    roughnessFactor = mix(roughnessFactor, mix(.4, .12, rib), wet);
+    roughnessFactor = mix(mix(roughnessFactor, mix(.4, .12, rib), wet), .55, .7 * damp);
   }`,
   // Brushed stainless: every 0.8 mm grain line has its own roughness (0.35
   // to 0.5), so highlights stretch along the brushing. Smudges gather at
@@ -2827,7 +2843,9 @@ function hallPatterns(level) {
     // Anodised aluminium of the Pier 06 sliding doors.
     alu: indoor(new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 1, roughness: 0.35 }), 0.3),
     slats: indoor(new THREE.MeshStandardMaterial({ roughness: 0.55 }), 0.4, 'slats'),
-    porcelain: indoor(new THREE.MeshStandardMaterial({ map: porcelain, roughness: 0.18 }), 0.1),
+    // Satin, not polished: a polished face held the downlight's hot spot,
+    // and the lobby probe baked it into a bright slab on the floor.
+    porcelain: indoor(new THREE.MeshStandardMaterial({ map: porcelain, roughness: 0.36 }), 0.3),
     concrete: indoor(new THREE.MeshStandardMaterial({ map: concrete, roughness: 0.88 }), 0.6),
     // Lobby linings: 7 mm holes at 16 mm in grey powder-coated sheet, and 600 mm
     // ceiling tiles with fine perforation and dark joints.

@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tidewayDetail } from './TidewayDetail.js';
 import { streetcar } from './TidewayTram.js';
 import { hallFrontage, litterBins, stopBays, stopFurniture, streetLayers, tramStop, tramStreet } from './TidewayStreet.js';
-import { hallDetail } from './TidewayHall.js';
+import { hallClips, hallDetail } from './TidewayHall.js';
 import { forecourtCars } from './TidewayCars.js';
 import { harbourDetail, parapetMaterial, skyline, windbreakGlass } from './TidewayHarbour.js';
 import { STOP, edgeStone, gateOffset, hallFloor, officeWindows, platform, platformPosts, quayAds, stopFloor, ticketIslands, tramAds } from './TidewayFinish.js';
@@ -564,15 +564,16 @@ export function build(level) {
   }
   // Reflection probes (render/SceneProbes.js): the station at night reflects
   // its own lamps, not a dusk sky. Boxes are padded past their walls; later
-  // ones win where they overlap, so the rooms come last. The east forecourt
-  // and lobby serve their mirrored west twins.
+  // ones win where they overlap, so the rooms come last. The forecourts and
+  // lobbies are no longer twins (cars, bays, the west lift core), so each
+  // captures its own; only the identical tram saloons share one mirrored.
   level.probes = [
     { pos: [0, 1.8, 18.4], min: [-34, -0.3, 10], max: [34, 16, 27.6] },
     { pos: [0, 1.7, -14.6], min: [-42, -3, -60], max: [42, 14, -10] },
     { pos: [26.6, 1.7, 0], min: [20.1, -0.3, -10.2], max: [33.1, 14, 10.2] },
-    { pos: [-26.6, 1.7, 0], min: [-33.1, -0.3, -10.2], max: [-20.1, 14, 10.2], mirror: 2 },
+    { pos: [-26.6, 1.7, 0], min: [-33.1, -0.3, -10.2], max: [-20.1, 14, 10.2] },
     { pos: [36.8, 1.7, 0], min: [32.75, -0.3, -12.75], max: [40.85, 5.4, 12.75] },
-    { pos: [-36.8, 1.7, 0], min: [-40.85, -0.3, -12.75], max: [-32.75, 5.4, 12.75], mirror: 4 },
+    { pos: [-36.8, 1.7, 0], min: [-40.85, -0.3, -12.75], max: [-32.75, 5.4, 12.75] },
     { pos: [0, 2.4, 0], min: [-20.25, -0.3, -10.25], max: [20.25, 7.9, 10.25] },
     // The tram saloons: at night their windows mirror the lit interior.
     { pos: [-12.6, 1.6, 21.5], min: [-20.2, 0.2, 19.95], max: [-5, 3.45, 23.05], interior: true },
@@ -586,6 +587,9 @@ export function build(level) {
     // The hall's air is still too: its lamps carry no rain haze.
     new THREE.Box3(V(-20, -0.5, -10), V(20, 7.6, 10)),
   ];
+  // The night's props in the hall and east lobby (TidewayHall hallClips):
+  // invisible clips keep people out of them but stop no shots.
+  for (const [x, z, w, d, rot] of hallClips) box(silver, x, 0.55, z, w, 1.1, d, { render: false, clip: true, rot, map: false });
   // Hall-only furniture: the same colliders as the shared helpers, dressed
   // in indoor finishes by TidewayHall.
   const hallTotem = (x, z, i, reverse) => {

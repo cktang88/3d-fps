@@ -1109,6 +1109,12 @@ function superstructure(d, put) {
     for (let k = 0; k < 7; k++) d.box(a, 7.33 + k * 0.122, side + 0.03, 2.5, 0.03, 0.05, 0xd5d8d3, 'powder', 0, 0, -0.6);
     for (const u of [-0.9, 0.2, 1.0]) stain(d, a + u, 7.24, side + 0.016, 0.03, 0.5 + 1.1 * hash(Math.round(a * 10 + u * 10), 9));
   }
+  // Grey weeps down the casing from the scuppers along its deck edge.
+  for (let k = 0; k < 16; k++) {
+    const a = -30.5 + k * 3.1 + 1.4 * hash(k, 41);
+    if (a > -28.2 && a < -26.2) continue;
+    stain(d, a, 9.1, side + 0.017, 0.035 + 0.04 * hash(k, 42), 0.7 + 2.6 * hash(k, 43) ** 1.5);
+  }
   // The passenger door the gangway docks to.
   d.box(-27.2, 7.45, side + 0.006, 1.5, 2.45, 0.012, 0x1b1e20, 'metal');
   d.box(-27.2, 7.45, side + 0.01, 1.3, 2.3, 0.012, 0xcfd2cc, 'enamel', 0.04);
@@ -1709,7 +1715,7 @@ const COPE_GLSL = /* glsl */`
   float pool = smoothstep(.64 - lieW, .64 + lieW, lie) * cUp * smoothstep(.15, .5, uWet) * step(.32, toSea);
   vec2 crp = uRain > 0. ? uRipple(cP.xz, uTime, sqrt(max(dot(cdx, cdx), dot(cdy, cdy)))) * uRain * .2 : vec2(0.);
   diffuseColor.rgb *= mix(1., .55, pool);
-  roughnessFactor = mix(roughnessFactor, .03, pool);
+  roughnessFactor = mix(roughnessFactor, .07, pool);
   normal = normalize(mix(normal, normalize((viewMatrix * vec4(normalize(vec3(crp.x, 1., crp.y)), 0.)).xyz), pool));
 }`;
 function copeMaterial(level) {
@@ -1720,7 +1726,7 @@ function copeMaterial(level) {
     map: src?.map ?? null, normalMap: src?.normalMap ?? null, roughnessMap: src?.roughnessMap ?? null,
     normalScale: new THREE.Vector2(0.87, 0.87),
   });
-  level.mats.applyUnify(m, { grime: 0.39, wet: 1, rmin: 0.2, sat: 0.94, contact: 0.8, streaks: 0, scanMean: 0.25 });
+  level.mats.applyUnify(m, { grime: 0.39, wet: 1, rmin: 0.26, sat: 0.94, contact: 0.8, streaks: 0, scanMean: 0.25 });
   const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey?.bind(m);
   m.onBeforeCompile = (sh, r) => {
     prev?.call(m, sh, r);
@@ -2840,7 +2846,7 @@ export function seaMaterial(level, base) {
         // Murky harbour water: silt and the run-off keep it a little lit
         // under the lamps, never a clean black.
         vec3 sAlbedo = mix(vec3(.009, .012, .01), vec3(.22, .23, .21), sScum);
-        totalEmissiveRadiance += sAlbedo * sLit * 4. + vec3(.26, .3, .24) * sMurk * (1. - sScum);
+        totalEmissiveRadiance += sAlbedo * sLit * 4. + vec3(1., 1.15, .9) * sMurk * (1. - sScum);
         // Keep the brightest glints inside the half-float bloom chain.
         totalEmissiveRadiance = min(totalEmissiveRadiance, vec3(40.));`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
@@ -3423,12 +3429,12 @@ const TERMINAL_GLSL = /* glsl */`
     vec3 s = P + R * tsh;
     if (!gantry && s.x > -37. && s.x < 35. && s.y > -1. && s.y < 17.6) {
       float fs = tsh * pix, flood = exp(-pow(abs(s.x) - 20., 2.) / 40.);
-      col = s.y < 3.6 ? vec3(.006, .008, .012) * (1. + 4. * flood) : vec3(.03, .031, .032) * (1. + 2. * flood);
+      col = s.y < 3.6 ? vec3(.006, .008, .012) * (1. + 4. * flood) : vec3(.022, .023, .024) * (1. + 2. * flood);
       ${BANDS.map(b => [b.y, b.a0, b.key]).map(([y, a0, key]) => `{
         float a = (s.x - ${a0.toFixed(2)}) / 1.2, cell = floor(a);
         float band = tPulse(s.y - ${y.toFixed(2)}, .6, fs) * step(0., a);
         float lit = step(.5, gHash(vec2(cell, ${key.toFixed(1)}))) * tPulse((fract(a) - .5) * 1.2, .55, fs);
-        col = mix(col, vec3(.012, .014, .016) + vec3(1., .84, .64) * (.25 + .35 * gHash(vec2(cell, 7.))) * lit, band);
+        col = mix(col, vec3(.012, .014, .016) + vec3(1., .84, .64) * (.07 + .1 * gHash(vec2(cell, 7.))) * lit, band);
       }`).join('\n      ')}
     }
     ${glintCalls('col += tGlint(P, R')}
@@ -3729,7 +3735,7 @@ function fasciaSpots(d, xs, y, z, top) {
     d.add(new THREE.CircleGeometry(0.032, 10).rotateX(-halfPi).translate(0, 0.061, 0).applyMatrix4(m), glow(0xffe4c4, 6), 'light');
     const h = top - y, I = (u, v) => {
       const sig = 0.1 + 0.42 * v, f = smooth(0, 0.1, v) * (1 - v) ** 1.4;
-      return 0.13 * f * Math.exp(-(u * u) / (2 * sig * sig)) * (1 + 0.6 * Math.exp(-(((Math.abs(u) - sig * 1.4) / 0.08) ** 2)));
+      return 0.2 * f * Math.exp(-(u * u) / (2 * sig * sig)) * (1 + 0.6 * Math.exp(-(((Math.abs(u) - sig * 1.4) / 0.08) ** 2)));
     };
     const at = (i, j) => [(i / cols - 0.5) * 2.2, j / rows];
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
@@ -4037,8 +4043,8 @@ export function harbourDetail(level, d, put) {
   // highlights on the hull. The berth floods under the cope light the
   // boot topping and the gap.
   for (const x of ledMasts) {
-    level.interiorLight(x, 7.2, -29.4, 0xffeedd, 24, 13);
-    level.interiorLight(x, 6.4, -22.6, 0xffeedd, 22, 14);
+    level.interiorLight(x, 7.2, -29.4, 0xffeedd, 18, 13);
+    level.interiorLight(x, 7.5, -22.2, 0xffeedd, 34, 17);
   }
   for (const x of hullFloods) level.interiorLight(x, 0.4, ledge.z1 - 1.4, 0xffdcb0, 14, 8);
   // The LED strips along the tops of the boarding walls light the deck
