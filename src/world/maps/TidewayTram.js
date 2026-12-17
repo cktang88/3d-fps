@@ -229,9 +229,9 @@ function tyreSteel(level) {
 // reading as empty holes.
 const panes = new WeakMap();
 // Outside panes take the shared rain-on-glass layer (`rain`).
-function paneGlass(level, tint, { env = 1.5, opacity = 0.25, rain = false, fresnel = false } = {}) {
+function paneGlass(level, tint, { env = 1.5, opacity = 0.25, rain = false } = {}) {
   if (!panes.has(level)) panes.set(level, new Map());
-  const set = panes.get(level), key = `${tint}/${env}/${opacity}/${rain}/${fresnel}`;
+  const set = panes.get(level), key = `${tint}/${env}/${opacity}/${rain}`;
   // Seen from inside a lit saloon at night the outside panes act as dark
   // mirrors: the reflection of the car rises from about 0.04 head on to
   // 0.2 at 60 degrees and adds over the street, which shows dimmer. The
@@ -244,19 +244,15 @@ function paneGlass(level, tint, { env = 1.5, opacity = 0.25, rain = false, fresn
           diffuseColor.a = max(diffuseColor.a, 0.5);
           outgoingLight += reflectedLight.indirectSpecular * (mirror / schlick / diffuseColor.a - 1.0);
         }` : '';
-  // A Fresnel pane keeps its whole reflection over what lies behind it,
-  // rising from 4% head on towards grazing, however clear the glass.
-  const sheen = fresnel ? `
-        outgoingLight += reflectedLight.indirectSpecular * (1.0 / diffuseColor.a - 1.0);` : '';
   if (!set.has(key)) {
     const m = new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.03, metalness: 0, ior: 1.5, envMapIntensity: env,
       transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
     m.name = 'tramPane';
-    m.customProgramCacheKey = () => 'tram-pane' + (rain ? '-out' : '') + (fresnel ? '-fresnel' : '');
+    m.customProgramCacheKey = () => 'tram-pane' + (rain ? '-out' : '');
     m.onBeforeCompile = shader => {
       shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
         float graze = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 4.0);
-        diffuseColor.a = mix(diffuseColor.a, 0.9, graze);${night}${sheen}
+        diffuseColor.a = mix(diffuseColor.a, 0.9, graze);${night}
         #include <opaque_fragment>`);
     };
     level.mats?.surfaceOf?.set(m, 'glass');
@@ -266,11 +262,44 @@ function paneGlass(level, tint, { env = 1.5, opacity = 0.25, rain = false, fresn
   return set.get(key);
 }
 const SIDE_GLASS = 0x2f3a3c, SCREEN_GLASS = 0x3a4a44;
-// The raked windscreen mirrors the lit street more strongly than the side
-// lights, and lets more of the dim cab show through.
-// The windscreen stays clear of rain: the wipers sweep it.
 // Outside side lights mirror the street harder than the panes indoors.
-const SCREEN = { env: 2.6, opacity: 0.16, fresnel: true }, WET = { rain: true, env: 2.3 };
+const WET = { rain: true, env: 2.3 };
+
+// The windscreen: laminated glass, so two air-glass faces each mirror 4%
+// of the street head on, about 8% in all, rising to nearly all of it at
+// grazing angles round the wrapped corners. The reflection lies over the
+// dark cab at full strength, and transmission falls as it rises. Street
+// lamps and lit signs stand thousands of times brighter than the night
+// around them, more than the scene's range holds, so whatever in the
+// reflection is brighter than the lit street is lifted: the lamps and
+// signs show as bright curved streaks while the sky stays dark. A few
+// beads of rain sit on the glass between sweeps of the wipers, each a
+// small lens that breaks the lamps into points.
+const screens = new WeakMap();
+function screenGlass(level) {
+  if (!screens.has(level)) {
+    const m = new THREE.MeshPhysicalMaterial({ color: SCREEN_GLASS, roughness: 0.02, metalness: 0, ior: 1.5, envMapIntensity: 1.6,
+      transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide });
+    m.name = 'tramScreen';
+    m.customProgramCacheKey = () => 'tram-screen';
+    m.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+        {
+          float c = clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
+          float schlick = 0.04 + 0.96 * pow(1.0 - c, 5.0), F = 0.08 + 0.92 * pow(1.0 - c, 5.0);
+          vec3 env = reflectedLight.indirectSpecular / schlick;
+          vec3 mirror = env * F + max(env - vec3(0.4), vec3(0.0)) * (0.4 + 1.2 * F);
+          diffuseColor.a = clamp(max(diffuseColor.a, F), 0.0, 0.95);
+          outgoingLight += mirror / diffuseColor.a - reflectedLight.indirectSpecular;
+        }
+        #include <opaque_fragment>`);
+    };
+    level.mats?.surfaceOf?.set(m, 'glass');
+    rainGlass(m, { drops: 0.4, runs: 0 });
+    screens.set(level, m);
+  }
+  return screens.get(level);
+}
 
 function surface(pos, idx, colors) {
   const g = new THREE.BufferGeometry();
@@ -1086,8 +1115,8 @@ function doorway(c, t, dc, opened) {
   for (const [a, b, tone] of [[-0.645, -0.24, yellow], [-0.24, -0.19, half], [-0.19, 0.19, worn], [0.19, 0.24, half], [0.24, 0.645, yellow]]) {
     d.box(X(dc + (a + b) / 2), F - 0.005, Z + t * (HW + 0.002), b - a, 0.014, 0.022, tone, 'powder');
   }
-  // Fine ribs, 2.5 mm proud at 8 mm pitch, across the threshold.
-  d.add(flats(Array.from({ length: 158 }, (_, i) => [X(dc + (i - 78.5) * 0.008), F + 0.0025, Z + t * (HW - 0.035), 0.004, 0.05])), 0x697175, 'powder');
+  // Ribs 2.5 mm proud on 30 mm centres across the threshold.
+  d.add(flats(Array.from({ length: 42 }, (_, i) => [X(dc + (i - 20.5) * 0.03), F + 0.0025, Z + t * (HW - 0.035), 0.012, 0.05])), 0x737b7f, 'powder');
   // Step lights: dim LEDs that pick out the threshold without flooding it.
   for (const s of sides) {
     d.box(X(dc + s * 0.641), F + 0.07, Z + t * (HW - 0.03), 0.008, 0.05, 0.03, glow(0xf4f7ff, opened ? 0.5 : 0.12), 'light');
@@ -1408,7 +1437,7 @@ function cabEnd(c, k) {
   // band along the foot where the wiper spindles come through, low enough
   // that the desk shows.
   const glassRows = [foot, j => (foot(j) + 1.45) / 2, 1.45, 1.7, 1.95, 2.2, 2.45, 2.62, ...ys(2.62, GLASS_TOP), GLASS_TOP];
-  level.mesh(paneGlass(level, SCREEN_GLASS, SCREEN), warped(glassRows, 1, n - 2), { cast: false });
+  level.mesh(screenGlass(level), warped(glassRows, 1, n - 2), { cast: false });
   d.add(inflate(warped(glassRows, 0, 1), 0.002), black, 'enamel');
   d.add(inflate(warped(glassRows, n - 2, n - 1), 0.002), black, 'enamel');
   d.add(inflate(zone([2.86, 2.875, GLASS_TOP]), 0.002), black, 'enamel');
@@ -1524,14 +1553,25 @@ const ccwLoop = pts => {
   return a < 0 ? pts.slice().reverse() : pts;
 };
 
-// Driver's desk, displays, controller, seat and the bulkhead behind.
+// Driver's cab, after the Flexity Swift and Avenio cabs at Manchester,
+// Nottingham and Edinburgh: a moulded desk across the cab with a raked
+// instrument panel under a glare hood, two displays and a row of LED
+// annunciators; the combined power and brake controller, a T-handle under
+// the driver's left hand; the radio and its handset on the right; a CCTV
+// monitor hung in the right-hand corner; a high-backed driver's seat on an
+// air-sprung pedestal; and the bulkhead behind, with the door to the
+// saloon. The leading cab is live and its displays light the desk, the
+// seat and the back wall. The trailing cab stands dark with only its
+// standby lamps lit.
 function cabInterior(c, k) {
-  const { d, level, X, Z } = c, F = TRAM.floor, C = TRAM.ceiling, inner = HW - WALL, end = k * TRAM.half;
-  const back = k * TRAM.cab;
+  const { d, level, X, Z } = c, F = TRAM.floor, C = TRAM.ceiling, inner = HW - WALL;
+  const back = k * TRAM.cab, live = k === c.lead;
+  // Across the cab, positive to the driver's left.
+  const side = v => -k * v;
   const desk = new THREE.Shape([[6.6, 0.95], [7.3, 0.95], [7.36, 1.12], [7.3, 1.19], [7.05, 1.17], [6.72, 1.07]]
     .map(([u, y]) => new THREE.Vector2(X(k * u), y)));
   const g = new THREE.ExtrudeGeometry(desk, { depth: 2.0, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2, curveSegments: 1 });
-  d.add(g.translate(0, 0, Z - 1.0), 0x6a7075, 'powder');
+  d.add(g.translate(0, 0, Z - 1.0), 0x40464c, 'powder');
   // Instrument panel raked 25 degrees towards the driver. Points on it are
   // given as (s up the slope, v across the cab).
   const rake = 25 * Math.PI / 180, P0 = V(X(k * 6.9), 1.165, Z);
@@ -1540,18 +1580,30 @@ function cabInterior(c, k) {
   const flat = (s, v, w, dv, h, color, kind) => { const p = at(s, v, h / 2); d.box(p.x, p.y, p.z, w, h, dv, color, kind, 0, 0, 0, k * rake); };
   // The panel is deep enough to sink into the desk top beneath it.
   const body = at(0, 0, -0.06);
-  d.box(body.x, body.y, body.z, 0.4, 0.12, 1.36, 0x5d6368, 'powder', 0, 0, 0, k * rake);
-  // Two screens flush in 12 mm bezels: a near-black interface with thin
-  // dim rules and a row of soft keys under each.
-  const side = v => -k * v;
+  d.box(body.x, body.y, body.z, 0.4, 0.12, 1.36, 0x23282d, 'powder', 0, 0, 0, k * rake);
+  // A glare hood over the displays, closed at the front by the binnacle's
+  // face: the dark brow seen through the windscreen.
+  d.box(X(k * 6.99), 1.305, Z, 0.24, 0.018, 1.1, 0x23282c, 'powder', 0.008);
+  d.box(X(k * 7.105), 1.235, Z, 0.014, 0.14, 1.1, 0x2c3237, 'powder');
+  // Two displays flush in 12 mm bezels: a near-black interface with thin
+  // dim rules and a row of soft keys under each. In the dark cab they sleep.
   for (const v of [side(0.22), side(-0.2)]) {
     flat(0.03, v, 0.224, 0.284, 0.008, 0x111417, 'enamel');
-    flat(0.03, v, 0.2, 0.26, 0.0092, glow(0x10222c, 1.5), 'light');
-    for (const [ds, dv, w, dw, tone] of [[0.07, 0, 0.004, 0.22, 0x2a4048], [0.02, -0.05, 0.03, 0.1, 0x1a2a2e], [-0.04, 0.03, 0.004, 0.16, 0x2a4048], [0.02, 0.07, 0.012, 0.05, 0x3a4a2e]]) {
-      flat(0.03 + ds, v + dv, w, dw, 0.0096, glow(tone, 1), 'light');
+    flat(0.03, v, 0.2, 0.26, 0.0092, live ? glow(0x10222c, 1.5) : 0x07090a, live ? 'light' : 'enamel');
+    if (live) {
+      for (const [ds, dv, w, dw, tone] of [[0.07, 0, 0.004, 0.22, 0x2a4048], [0.02, -0.05, 0.03, 0.1, 0x1a2a2e], [-0.04, 0.03, 0.004, 0.16, 0x2a4048], [0.02, 0.07, 0.012, 0.05, 0x3a4a2e]]) {
+        flat(0.03 + ds, v + dv, w, dw, 0.0096, glow(tone, 1), 'light');
+      }
     }
     for (let i = 0; i < 5; i++) flat(-0.088, v - 0.1 + i * 0.05, 0.016, 0.034, 0.006, 0x2a2f34, 'laminate');
   }
+  // Annunciators above the displays: square LEDs, mostly green, two amber
+  // and a dim red. The trailing desk shows two amber standby lamps.
+  const leds = [0x3aff7a, 0x3aff7a, 0xffa22e, 0, 0x3aff7a, 0, 0xff2a1a, 0x3aff7a, 0xffa22e, 0, 0x3aff7a, 0x3aff7a, 0];
+  leds.forEach((hue, i) => {
+    const v = side(0.45 - i * 0.075), on = hue && (live || i === 2 || i === 8);
+    flat(0.172, v, 0.012, 0.016, 0.004, on ? glow(hue, hue === 0xff2a1a ? 0.6 : 1.3) : 0x14171a, on ? 'light' : 'enamel');
+  });
   // Push-buttons on two recessed sub-panels: rubber caps in chrome collars,
   // with only three indicator LEDs lit.
   const collar = [[0.022, 0.0005], [0.0165, 0.004]], cap = [[0.016, 0.002], [0.016, 0.008], [0, 0.009]];
@@ -1562,27 +1614,63 @@ function cabInterior(c, k) {
     }
     for (let i = 0; i < 5; i++) {
       const v = v0 + (i - 2) * 0.055, a = at(-0.16, v, 0.001).toArray(), b = at(-0.16, v, 1).toArray();
-      d.add(turned(collar, 24, a, b), 0xc4cacc, 'stainless');
-      d.add(turned(cap, 24, a, b), [0x15181b, 0x2a2f34, 0x5a1414, 0x15181b, 0x1f3a26][(i + j) % 5], 'laminate');
+      d.add(turned(collar, 12, a, b), 0xc4cacc, 'stainless');
+      d.add(turned(cap, 12, a, b), [0x15181b, 0x2a2f34, 0x5a1414, 0x15181b, 0x1f3a26][(i + j) % 5], 'laminate');
     }
     for (let i = 0; i < (j ? 1 : 2); i++) {
       const v = v0 + (i - 0.5) * 0.11, a = at(-0.122, v, 0.001).toArray();
-      d.add(turned([[0.005, 0], [0, 0.002]], 10, a, at(-0.122, v, 1).toArray()), glow([0x3aff7a, 0xffb02e, 0xf4f7ff][i + 2 * j], 1.4), 'light');
+      d.add(turned([[0.005, 0], [0, 0.002]], 8, a, at(-0.122, v, 1).toArray()), live ? glow([0x3aff7a, 0xffb02e, 0xf4f7ff][i + 2 * j], 1.4) : 0x1a1d20, live ? 'light' : 'laminate');
     }
   }
+  // Illuminated push-buttons on the desk top under the windscreen: door
+  // release left and right, the bell and the hazard lamps. Lit domes, so
+  // they show through the glass as small points of colour.
+  for (const [v, hue] of [[0.56, 0x3aff7a], [0.48, 0x3aff7a], [-0.48, 0xffa22e], [-0.56, 0x3aff7a]]) {
+    const p = [X(k * 7.2), 1.183, Z + side(v)];
+    d.add(turned([[0.016, 0], [0.016, 0.008], [0, 0.008]], 10, p, [p[0], 2, p[2]]), 0x1b1f23, 'powder');
+    const q = [p[0], p[1] + 0.008, p[2]], lit = live || v === -0.48;
+    d.add(turned([[0.011, 0], [0.011, 0.004], [0.006, 0.008], [0, 0.009]], 10, q, [q[0], 2, q[2]]),
+      lit ? glow(hue, live ? 1.2 : 0.7) : 0x2a2e31, lit ? 'light' : 'laminate');
+  }
   // Red mushroom stop and the speedometer.
-  d.add(turned([[0.012, 0], [0.012, 0.02], [0.03, 0.022], [0.03, 0.03], [0.022, 0.038], [0, 0.04]], 16, at(-0.1, side(0.56)).toArray(), at(-0.1, side(0.56), 1).toArray()), 0xd01818, 'enamel');
-  d.add(turned([[0.05, 0], [0.058, 0.004], [0.058, 0.012], [0.05, 0.012]], 20, at(0.04, side(-0.52)).toArray(), at(0.04, side(-0.52), 1).toArray()), 0xd4d9db, 'stainless');
-  flat(0.04, side(-0.52), 0.096, 0.096, 0.004, 0x0c0e10, 'enamel');
+  d.add(turned([[0.012, 0], [0.012, 0.02], [0.03, 0.022], [0.03, 0.03], [0.022, 0.038], [0, 0.04]], 12, at(-0.1, side(0.56)).toArray(), at(-0.1, side(0.56), 1).toArray()), 0xd01818, 'enamel');
+  d.add(turned([[0.05, 0], [0.058, 0.004], [0.058, 0.012], [0.05, 0.012]], 16, at(0.04, side(-0.52)).toArray(), at(0.04, side(-0.52), 1).toArray()), 0xd4d9db, 'stainless');
+  flat(0.04, side(-0.52), 0.096, 0.096, 0.004, live ? glow(0x0c1214, 1) : 0x0c0e10, live ? 'light' : 'enamel');
   const needle = at(0.04, side(-0.52), 0.006);
-  d.rod(needle, needle.clone().addScaledVector(up, 0.03).add(V(0, 0, side(0.02))), 0.002, glow(0xff6a2a, 1.2), 'light', 4);
-  // Master controller: a T-handle in a slotted quadrant on the driver's left.
-  const mc = V(X(k * 6.8), 1.11, Z + side(-0.8));
-  d.box(mc.x, mc.y, mc.z, 0.22, 0.06, 0.12, 0x23282d, 'powder', 0.02);
-  d.box(mc.x, mc.y + 0.031, mc.z, 0.16, 0.002, 0.014, 0x08090a, 'metal');
-  const stem = [mc.x + k * 0.03, mc.y + 0.03, mc.z], grip = [mc.x + k * 0.05, mc.y + 0.15, mc.z];
-  d.rod(stem, grip, 0.01, 0xc4cacc, 'stainless', 10);
-  d.rod([grip[0], grip[1], grip[2] - 0.06], [grip[0], grip[1], grip[2] + 0.06], 0.014, 0x15181b, 'leaf', 10);
+  d.rod(needle, needle.clone().addScaledVector(up, 0.03).add(V(0, 0, side(0.02))), 0.002, live ? glow(0xff6a2a, 1.2) : 0x5a2a16, live ? 'light' : 'enamel', 4);
+  // Master controller under the driver's left hand: a quadrant housing on
+  // the desk wing, a rubber gaiter in the slot and the lever pulled back
+  // into the brake notch, topped by a T-grip with its deadman collar.
+  const mc = V(X(k * 6.84), 1.13, Z + side(0.72)), slope = k * 0.29;
+  d.box(mc.x, mc.y, mc.z, 0.28, 0.07, 0.15, 0x1b1f23, 'powder', 0.025, 0, 0, slope);
+  d.box(mc.x - k * 0.01, mc.y + 0.035, mc.z, 0.2, 0.002, 0.018, 0x050607, 'metal', 0, 0, 0, slope);
+  const stem = V(mc.x - k * 0.01, mc.y + 0.034, mc.z), grip = V(mc.x - k * 0.06, mc.y + 0.16, mc.z);
+  d.rod(stem, stem.clone().lerp(grip, 0.28), 0.028, 0x101214, 'rubber', 10, 0.012);
+  d.rod(stem, grip, 0.011, 0xb7bfc3, 'stainless', 8);
+  d.rod(grip.clone().lerp(stem, 0.16), grip.clone().lerp(stem, 0.04), 0.015, 0xd9a21c, 'enamel', 10);
+  d.rod([grip.x, grip.y, grip.z - 0.07], [grip.x, grip.y, grip.z + 0.07], 0.016, 0x121416, 'leaf', 10);
+  // Radio on the right: the control head with its small green display and
+  // the handset in a cradle on the desk wing.
+  const rv = Z + side(-0.74);
+  d.box(X(k * 6.93), 1.13, rv, 0.12, 0.08, 0.15, 0x1d2125, 'powder', 0.01, 0, 0, -k * rake);
+  d.box(X(k * 6.874), 1.155, rv, 0.004, 0.025, 0.07, live ? glow(0x8fe07a, 0.45) : 0x0e1210, live ? 'light' : 'enamel', 0, 0, 0, -k * rake);
+  d.box(X(k * 6.82), 1.115, rv, 0.22, 0.03, 0.07, 0x15181b, 'powder', 0.008, 0, 0, slope);
+  d.box(X(k * 6.815), 1.147, rv, 0.2, 0.036, 0.052, 0x0d0f11, 'laminate', 0.016, 0, 0, slope);
+  // CCTV monitor in the right-hand top corner, tilted down at the driver:
+  // the door cameras in four panes.
+  {
+    const M = V(X(k * 6.85), 2.25, Z + side(-0.8));
+    const m4 = new THREE.Matrix4().compose(M, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(0.8 * k, -0.4 * k), -0.38, 'YXZ')), V(1, 1, 1));
+    const part = (w, h, dx, x, y, z, color, kind) => d.add(new THREE.BoxGeometry(dx, h, w).translate(x, y, z).applyMatrix4(m4), color, kind);
+    part(0.3, 0.22, 0.06, 0, 0, 0, 0x16191c, 'powder');
+    part(0.26, 0.18, 0.004, 0.031, 0, 0, 0x060708, 'enamel');
+    if (live) {
+      for (const [i, hue] of [0x47555b, 0x3a464b, 0x424e52, 0x394449].entries()) {
+        part(0.124, 0.084, 0.004, 0.0335, (i < 2 ? 1 : -1) * 0.044, (i % 2 ? 1 : -1) * 0.064, glow(hue, 0.55), 'light');
+      }
+    }
+    d.rod([M.x, M.y + 0.06, M.z], [M.x, C - 0.02, M.z], 0.012, 0x2c3238, 'metal', 6);
+  }
   // Cab floor, ceiling, side linings and the sun blind cassette.
   // Floor and ceiling plates cut to the plan of the nose, so neither shows
   // through the curved glass.
@@ -1598,38 +1686,30 @@ function cabInterior(c, k) {
   };
   d.add(plate(0.43, 0.02, 0.04), 0x23282c, 'stone');
   d.add(plate(C - 0.02, 0.03, 0.05), 0x202529, 'enamel');
+  // The back of the destination display hangs below the ceiling at the
+  // head of the glass: a grey housing with a vented access cover, two
+  // quarter-turn latches and a service label.
+  const ud = noseU(2.87, 0) - 0.04;
+  d.box(X(k * (ud - 0.13)), C - 0.06, Z, 0.16, 0.06, 1.5, 0x3a4046, 'powder', 0.008);
+  for (let i = 0; i < 9; i++) d.box(X(k * (ud - 0.13)), C - 0.0905, Z + (i - 4) * 0.12, 0.09, 0.002, 0.006, 0x0c0e10, 'metal');
+  for (const v of [-0.62, 0.62]) d.add(turned([[0.012, 0], [0.012, 0.003], [0, 0.004]], 8, [X(k * (ud - 0.13)), C - 0.09, Z + v], [X(k * (ud - 0.13)), 0, Z + v]), 0xb5bcbf, 'stainless');
+  d.box(X(k * (ud - 0.13)), C - 0.0905, Z + 0.68 * k, 0.05, 0.002, 0.08, 0xd8dbd2, 'laminate');
   const ub = noseU(2.58, 0) - 0.07;
-  d.rod([X(k * ub), 2.58, Z - 0.95], [X(k * ub), 2.58, Z + 0.95], 0.025, 0x15181b, 'enamel', 10);
-  // The sunblind pulled a quarter down on the driver's side, a dark mesh
-  // fabric with a bar along its foot.
-  d.box(X(k * (ub - 0.01)), 2.47, Z - 0.42, 0.003, 0.2, 1.0, 0x26292c, 'rubber');
-  d.box(X(k * (ub - 0.01)), 2.365, Z - 0.42, 0.016, 0.016, 1.0, 0x15181b, 'metal');
-  // A dim warm dome light over the desk, left on low.
-  d.add(turned([[0, -0.012], [0.07, -0.01], [0.085, 0]], 16, [X(k * 6.7), C - 0.035, Z], [X(k * 6.7), C - 1, Z]), 0xd9dcd8, 'laminate');
-  d.add(turned([[0, -0.0135], [0.062, -0.0115]], 16, [X(k * 6.7), C - 0.035, Z], [X(k * 6.7), C - 1, Z], true), glow(0xffe2bc, 1.2), 'light');
+  d.rod([X(k * ub), 2.58, Z - 0.95], [X(k * ub), 2.58, Z + 0.95], 0.025, 0x15181b, 'enamel', 8);
+  // Sun blinds: dark smoked mesh, the driver's half pulled a quarter down,
+  // the other rolled up, each with a bar along its foot.
+  d.box(X(k * (ub - 0.01)), 2.47, Z + side(0.42), 0.003, 0.2, 0.98, 0x1d2023, 'rubber');
+  d.box(X(k * (ub - 0.01)), 2.365, Z + side(0.42), 0.016, 0.016, 0.98, 0x15181b, 'metal');
+  d.box(X(k * (ub - 0.01)), 2.548, Z + side(-0.5), 0.016, 0.016, 0.9, 0x15181b, 'metal');
+  // A warm dome light over the desk, off at night so the glass stays dark.
+  d.add(turned([[0, -0.012], [0.07, -0.01], [0.085, 0]], 12, [X(k * 6.7), C - 0.035, Z], [X(k * 6.7), C - 1, Z]), 0xd9dcd8, 'laminate');
+  d.add(turned([[0, -0.0135], [0.062, -0.0115]], 12, [X(k * 6.7), C - 0.035, Z], [X(k * 6.7), C - 1, Z], true), 0x8d8a80, 'laminate');
   for (const t of sides) {
     const outline = roundPoly([[k * 6.06, 0.43], [k * (pillarAt(0.43) - 0.06), 0.43], [k * (pillarAt(2.52) - 0.06), 2.52], [k * 6.06, 2.52]], 0);
     const win = c.windows.filter(w => w[2] === t && w[3] && Math.sign(w[0]) === k).map(w => aperture(w[0], w[1], true));
-    d.add(face(sheet(slice(ccwLoop(outline), win, [], [WAIST]), sideMap(c, t, -WALL)), V(0, 0, -t)), 0x3b4248, 'enamel');
+    d.add(face(sheet(slice(ccwLoop(outline), win, [], [WAIST]), sideMap(c, t, -WALL)), V(0, 0, -t)), 0x30363b, 'enamel');
   }
-  // Driver's seat on a pedestal: the seat kit made wider and taller, with
-  // moquette pads, a padded headrest and two armrests.
-  const kit = seatParts();
-  const big = new THREE.Matrix4().makeTranslation(0, 0.45, 0).multiply(new THREE.Matrix4().makeScale(1.05, 1.0, 1.2))
-    .multiply(new THREE.Matrix4().makeTranslation(0, -0.45, 0));
-  const m = new THREE.Matrix4().makeRotationY(k > 0 ? 0 : Math.PI).setPosition(X(back + k * 0.18), 0.45, Z - 0.05).multiply(big);
-  d.add(kit.shell.clone().applyMatrix4(m), 0x23282d, 'laminate');
-  const head = new THREE.Matrix4().makeTranslation(-0.035, 0.985, 0).multiply(new THREE.Matrix4().makeScale(2.4, 0.29, 0.48))
-    .multiply(new THREE.Matrix4().makeTranslation(0, -0.5, 0));
-  const pads = [kit.cushion.clone().applyMatrix4(m), kit.back.clone().applyMatrix4(m),
-    kit.back.clone().applyMatrix4(new THREE.Matrix4().copy(m).multiply(head))];
-  level.mesh(moquette(level), mergeGeometries(pads), { cast: true });
-  for (const e of sides) {
-    const zr = Z - 0.05 + e * 0.29;
-    d.box(X(back + k * 0.4), 0.45 + 0.66, zr, 0.3, 0.05, 0.06, 0x23282d, 'laminate', 0.02);
-    d.box(X(back + k * 0.3), 0.45 + 0.55, zr, 0.03, 0.18, 0.03, 0x2c3238, 'metal');
-  }
-  d.box(X(back + k * 0.42), 0.62, Z - 0.05, 0.14, 0.38, 0.14, 0x2c3238, 'metal', 0.02);
+  driverSeat(c, k);
   bulkhead(c, k);
   // Network map in an aluminium frame on the saloon face.
   c.put('flysheets', X(back - k * 0.044), 1.0, Z - 0.42, 0.5, 0.62, k > 0 ? -halfPi : halfPi);
@@ -1638,34 +1718,84 @@ function cabInterior(c, k) {
   }
 }
 
+// High-backed driver's seat on an air-sprung pedestal, after the Grammer
+// and Isringhausen seats in UK tram cabs: charcoal fabric over a moulded
+// pan and back with side bolsters, a separate headrest, two flip-up
+// armrests and the height lever. The back is raked 12 degrees.
+function driverSeat(c, k) {
+  const { d, X, Z } = c, base = TRAM.cab + 0.43, floor = 0.44, fabric = 0x2b3035, trim = 0x1b1f23;
+  const lean = 12 * Math.PI / 180, x = u => X(k * (base + u));
+  d.box(x(0.06), floor + 0.015, Z, 0.4, 0.03, 0.4, 0x24282c, 'metal', 0.01);
+  d.rod([x(0.06), floor + 0.03, Z], [x(0.06), floor + 0.26, Z], 0.075, 0x0f1113, 'rubber', 10);
+  d.rod([x(0.06), floor + 0.24, Z], [x(0.06), floor + 0.33, Z], 0.05, 0x3a4046, 'metal', 8);
+  d.box(x(0.1), floor + 0.35, Z, 0.44, 0.05, 0.44, 0x24282c, 'metal', 0.01);
+  d.box(x(0.33), floor + 0.33, Z + 0.24, 0.12, 0.012, 0.02, 0x9aa1a4, 'metal');
+  // Seat pan with a raised front edge and bolsters.
+  d.box(x(0.13), floor + 0.425, Z, 0.5, 0.1, 0.5, fabric, 'leaf', 0.04);
+  for (const e of sides) d.box(x(0.13), floor + 0.47, Z + e * 0.22, 0.46, 0.05, 0.08, trim, 'leaf', 0.022);
+  // Back, raked: centre pad, side bolsters standing 50 mm proud, headrest.
+  const backAt = (h, fwd = 0) => [x(-0.12 - Math.sin(lean) * h + fwd), floor + 0.47 + Math.cos(lean) * h];
+  const [bx, by] = backAt(0.38);
+  d.box(bx, by, Z, 0.12, 0.74, 0.5, fabric, 'leaf', 0.045, 0, 0, k * lean);
+  for (const e of sides) {
+    const [sx, sy] = backAt(0.3, 0.04);
+    d.box(sx, sy, Z + e * 0.215, 0.1, 0.56, 0.08, trim, 'leaf', 0.03, 0, 0, k * lean);
+  }
+  const [hx, hy] = backAt(0.88, 0.01);
+  d.box(hx, hy, Z, 0.1, 0.2, 0.3, fabric, 'leaf', 0.04, 0, 0, k * lean);
+  for (const e of [-0.09, 0.09]) {
+    const [px, py] = backAt(0.76);
+    d.rod([px, py, Z + e], [px, py + 0.07, Z + e], 0.006, 0x9aa1a4, 'metal', 6);
+  }
+  // Armrests on pivots at the back frame.
+  for (const e of sides) {
+    d.box(x(0.0), floor + 0.68, Z + e * 0.3, 0.3, 0.05, 0.06, trim, 'leaf', 0.02);
+    d.box(x(-0.08), floor + 0.6, Z + e * 0.3, 0.05, 0.14, 0.04, 0x2c3238, 'metal');
+  }
+  // In the live cab the desk displays light the front of the seat: a cool
+  // glow on the back pad, the headrest and the cushion.
+  if (k === c.lead) {
+    const lit = new THREE.Color(0.011, 0.0135, 0.015), n = V(k * Math.cos(lean), Math.sin(lean), 0);
+    for (const [[cx, cy], t, h, w, s] of [[backAt(0.38), 0.061, 0.6, 0.38, 1], [backAt(0.88, 0.01), 0.051, 0.12, 0.22, 0.75]]) {
+      d.box(cx + n.x * t, cy + n.y * t, Z, 0.002, h, w, lit.clone().multiplyScalar(s), 'light', 0, 0, 0, k * lean);
+    }
+    d.box(x(0.15), floor + 0.476, Z, 0.36, 0.002, 0.36, lit.clone().multiplyScalar(0.7), 'light');
+  }
+}
+
 // The cab's back wall. A cab door with a small wired window and a glazed
 // light whose roller blind the driver has pulled down for the night, so the
 // lit saloon shows through the windscreen only as the door's window. In the
 // empty cab at the trailing end the blind is rolled up and the lit saloon
-// shows the seat and desk against it from behind. The
-// cab side catches the glow of the desk screens, fading with distance and
-// shadowed behind the seat. Colliders are unchanged: the wall stays solid
-// and the light stays glass.
+// shows the seat and desk against it from behind. The wall is dark grey
+// moulding with an equipment cabinet, a fire extinguisher by the door and
+// the driver's high-visibility vest on a hook. Colliders are unchanged: the
+// wall stays solid and the light stays glass.
 const DOOR = { v0: 0.2, v1: 0.9, top: 2.1 }, PORT = { v0: 0.43, v1: 0.67, y0: 1.5, y1: 1.92 };
 const LIGHT = { v0: -0.8, v1: 0.1, y0: 1.5, y1: 2.2 };
 const rect = (v0, v1, y0, y1) => [[v0, y0], [v1, y0], [v1, y1], [v0, y1]];
-function deskGlow(v, y, k) {
-  const near = 0.81 / (0.81 + v * v + (y - 1.3) ** 2);
-  // The seat back and headrest throw a soft shadow.
-  const shade = 1 - 0.65 * smooth(0.05, 0, Math.max(Math.abs(v + 0.05) - 0.27, y - 1.62));
-  const g = near * near * shade;
-  return new THREE.Color(0.006 + 0.05 * g, 0.008 + 0.066 * g, 0.01 + 0.078 * g).multiplyScalar(k);
+// What lights the back wall of a cab at night: a near-black wall, the cool
+// glow of the desk displays in a pool round the seat (which shades it), and
+// the CCTV monitor high in the driver's right-hand corner. A dark cab has
+// only its standby lamps.
+function cabGlow(v, y, k, live) {
+  const near = 0.5 / (0.5 + v * v + 1.6 * (y - 1.2) ** 2);
+  const shade = 1 - 0.7 * smooth(0.05, 0, Math.max(Math.abs(v) - 0.27, y - 1.84));
+  const g = near * near * shade * (live ? 1 : 0.12);
+  const m = live ? 0.12 / (0.12 + (v - 0.86 * k) ** 2 + (y - 2.15) ** 2) : 0;
+  const dark = 0.0085 + 0.0025 * (1 - smooth(0.6, 2.5, y));
+  return new THREE.Color(dark + 0.022 * g + 0.006 * m, dark * 1.03 + 0.026 * g + 0.007 * m, dark * 1.07 + 0.029 * g + 0.0078 * m);
 }
 function bulkhead(c, k) {
-  const { d, level, X, Z } = c, F = TRAM.floor, C = TRAM.ceiling, inner = HW - WALL, back = k * TRAM.cab;
+  const { d, level, X, Z } = c, F = TRAM.floor, C = TRAM.ceiling, inner = HW - WALL, back = k * TRAM.cab, live = k === c.lead;
   const wall = (off, a = 0) => (v, y) => [X(back + k * off), y, Z + v + a];
-  const cuts = [-0.8, -0.4, 0, 0.1, 0.2, 0.43, 0.67, 0.9], rows = [0.8, 1.3, 1.5, 1.92, 2.2];
+  const cuts = [-1.15, -0.8, -0.4, 0, 0.1, 0.2, 0.43, 0.67, 0.9], rows = [0.8, 1.1, 1.3, 1.5, 1.92, 2.2];
   // Saloon face: pale laminate round the light and the door's window.
   d.add(face(sheet(slice(rect(-inner, inner, F, C), [rect(LIGHT.v0, LIGHT.v1, LIGHT.y0, LIGHT.y1), rect(PORT.v0, PORT.v1, PORT.y0, PORT.y1)]),
     wall(-0.035)), V(-k, 0, 0)), panel, 'laminate');
   // Cab face: lit only by the desk.
   d.add(face(sheet(slice(rect(-inner, inner, F, C), [rect(LIGHT.v0, LIGHT.v1, LIGHT.y0, LIGHT.y1), rect(PORT.v0, PORT.v1, PORT.y0, PORT.y1)], cuts, rows),
-    wall(0.035), (v, y) => deskGlow(v, y, 1)), V(k, 0, 0)), 0xffffff, 'light');
+    wall(0.035), (v, y) => cabGlow(v, y, k, live)), V(k, 0, 0)), 0xffffff, 'light');
   // Reveals of the glazed light, and its glass.
   for (const y of [LIGHT.y0, LIGHT.y1]) d.box(X(back), y, Z - 0.35, 0.08, 0.04, 0.94, black, 'enamel');
   for (const v of [LIGHT.v0, LIGHT.v1]) d.box(X(back), 1.85, Z + v, 0.08, 0.74, 0.04, black, 'enamel');
@@ -1673,10 +1803,10 @@ function bulkhead(c, k) {
   // Roller blind on the cab side: cassette, fabric drawn to the sill (or
   // rolled up to 60 mm under the cassette), a weighted bottom bar, guide
   // channels and a pull tab.
-  const bv = [LIGHT.v0 - 0.04, LIGHT.v1 + 0.04], foot = k === c.lead ? LIGHT.y0 + 0.03 : LIGHT.y1 - 0.06;
+  const bv = [LIGHT.v0 - 0.04, LIGHT.v1 + 0.04], foot = live ? LIGHT.y0 + 0.03 : LIGHT.y1 - 0.06;
   d.box(X(back + k * 0.075), LIGHT.y1 + 0.03, Z + (bv[0] + bv[1]) / 2, 0.06, 0.07, bv[1] - bv[0] + 0.04, 0x1d2226, 'powder', 0.012);
   d.add(face(sheet(slice(rect(bv[0] + 0.02, bv[1] - 0.02, foot, LIGHT.y1), [], [-0.4, 0], [1.7, 1.9].filter(y => y > foot)),
-    wall(0.062), (v, y) => deskGlow(v, y, 0.75)), V(k, 0, 0)), 0xffffff, 'light');
+    wall(0.062), (v, y) => cabGlow(v, y, k, live).multiplyScalar(1.6)), V(k, 0, 0)), 0xffffff, 'light');
   // Its back, seen through the glass from the saloon.
   d.add(face(sheet(slice(rect(bv[0] + 0.02, bv[1] - 0.02, foot, LIGHT.y1)), wall(0.06)), V(-k, 0, 0)), 0x2b3136, 'laminate');
   d.rod([X(back + k * 0.066), foot, Z + bv[0] + 0.02], [X(back + k * 0.066), foot, Z + bv[1] - 0.02], 0.009, alu, 'metal', 8);
@@ -1688,8 +1818,8 @@ function bulkhead(c, k) {
   for (const side of [-1, 1]) {
     const off = side < 0 ? -leafOff : leafOff, col = side < 0 ? 0xb4bbbf : null;
     const outline = rect(DOOR.v0 + seal, DOOR.v1 - seal, F + 0.01, DOOR.top - seal);
-    const g = face(sheet(slice(outline, [rect(PORT.v0, PORT.v1, PORT.y0, PORT.y1)], [PORT.v0, PORT.v1], [PORT.y0, PORT.y1]), wall(off),
-      col ? null : (v, y) => deskGlow(v, y, 1.15)), V(k * side, 0, 0));
+    const g = face(sheet(slice(outline, [rect(PORT.v0, PORT.v1, PORT.y0, PORT.y1)], [PORT.v0, PORT.v1], [1.1, 1.3, PORT.y0, PORT.y1]), wall(off),
+      col ? null : (v, y) => cabGlow(v, y, k, live).multiplyScalar(1.25)), V(k * side, 0, 0));
     if (col) d.add(g, col, 'laminate'); else d.add(g, 0xffffff, 'light');
     // The seal: a dark gap round three sides of the leaf.
     const sx = X(back + k * (off + side * 0.0005));
@@ -1723,6 +1853,27 @@ function bulkhead(c, k) {
   for (const dy of [-0.1, 0.1]) d.rod([cabX, hy + dy, Z + hv], [cabX + k * 0.04, hy + dy, Z + hv], 0.008, 0x3a4046, 'metal', 6);
   for (const y of [0.55, 1.2, 1.85]) d.rod([sal, y - 0.06, Z + DOOR.v1 - 0.004], [sal, y + 0.06, Z + DOOR.v1 - 0.004], 0.009, 0x8e979b, 'stainless', 8);
   d.box(sal - k * 0.002, F + 0.13, Z + (DOOR.v0 + DOOR.v1) / 2, 0.003, 0.22, DOOR.v1 - DOOR.v0 - 2 * seal - 0.02, 0xb8bfc2, 'stainless');
+  // On the cab face: the equipment cabinet below the light, a louvred door
+  // with a square-key lock; the extinguisher in its bracket by the door;
+  // and the vest on a hook beside the light, its silver bands catching
+  // what light there is.
+  const cf = X(back + k * 0.035), shade = (v, y, s) => cabGlow(v, y, k, live).multiplyScalar(s);
+  const glowBox = (v, y, dv, h, depth, s) => d.box(cf + k * depth / 2, y, Z + v, depth, h, dv, shade(v, y, s), 'light');
+  glowBox(-0.78, 0.92, 0.74, 0.78, 0.03, 1.35);
+  for (let i = 0; i < 7; i++) glowBox(-0.78, 0.68 + i * 0.022, 0.5, 0.008, 0.034, 0.35);
+  for (const [v, y, dv, h] of [[-0.78, 1.305, 0.74, 0.006], [-0.78, 0.535, 0.74, 0.006], [-1.146, 0.92, 0.006, 0.78], [-0.414, 0.92, 0.006, 0.78]]) glowBox(v, y, dv, h, 0.034, 0.3);
+  d.box(cf + k * 0.035, 1.12, Z - 0.48, 0.008, 0.03, 0.03, 0x6c7377, 'metal');
+  const ex = [X(back + k * 0.11), F + 0.15, Z + 1.06];
+  d.add(turned([[0, 0], [0.055, 0], [0.058, 0.01], [0.058, 0.36], [0.045, 0.4], [0.02, 0.42], [0, 0.42]], 10, ex, [ex[0], 2, ex[2]]), 0xb01a16, 'enamel');
+  d.box(ex[0], F + 0.45, ex[2], 0.08, 0.05, 0.03, 0x15181b, 'metal');
+  d.rod([ex[0], F + 0.46, ex[2] - 0.01], [ex[0] + k * 0.07, F + 0.32, ex[2] - 0.02], 0.009, 0x101214, 'rubber', 6);
+  d.box(cf + k * 0.012, F + 0.3, ex[2], 0.024, 0.06, 0.13, 0x2c3238, 'metal');
+  const hook = [cf + k * 0.03, 1.96, Z - 1.0];
+  d.rod([cf, hook[1], hook[2]], hook, 0.006, 0x8e979b, 'stainless', 6);
+  const vest = (y0, y1, a, b, color, kind, lift) => d.add(face(sheet(slice(roundPoly([[a, y0], [b, y0], [b + 0.02, y1], [a - 0.02, y1]], 0.02, 2)),
+    (v, y) => [cf + k * (0.012 + lift + 0.012 * Math.sin((v + 1.0) * 22)), y, Z + v]), V(k, 0, 0)), color, kind);
+  vest(1.36, 1.94, -1.12, -0.88, 0x5d6a1c, 'leaf', 0);
+  for (const y of [1.48, 1.6]) vest(y, y + 0.045, -1.115, -0.885, 0x6c7275, 'stainless', 0.002);
   // CCTV dome on the saloon ceiling, looking down the car.
   const cam = [X(back - k * 0.2), 2.606, Z - 0.42];
   d.add(turned([[0.07, 0], [0.07, 0.012], [0.058, 0.018], [0, 0.018]], 20, cam, [cam[0], cam[1] - 1, cam[2]]), 0xe9eae6, 'laminate');
@@ -1993,17 +2144,19 @@ function saloon(c) {
   }
   // Return-air grilles by the cab bulkheads.
   for (const k of sides) for (let i = -6; i <= 6; i++) d.box(X(k * (cab - 0.3)), 2.6, Z + i * 0.04, 0.3, 0.012, 0.014, 0x2a2e31, 'metal');
-  // Passenger information screens over the middle door and both bays:
-  // amber dot-matrix signs showing the next stop on a black ground.
-  for (const u of [-2.65, 0, 2.65]) {
-    d.box(X(u), C - 0.2, Z, 0.66, 0.24, 0.07, 0x15191d, 'enamel', 0.025);
+  // Passenger information screens hung across the aisle over the middle
+  // door and the bogie bays, clear of the articulations, two-sided so they
+  // read along the car both ways: amber dot-matrix next-stop signs on a
+  // black ground behind smoked glass.
+  for (const u of [-3.9, 0, 3.9]) {
+    d.box(X(u), C - 0.24, Z, 0.07, 0.24, 0.66, 0x15191d, 'enamel', 0.025);
     for (const f of sides) {
-      d.box(X(u), C - 0.2, Z + f * 0.036, 0.56, 0.15, 0.004, 0x050607, 'glass');
-      d.add(dotMatrix(['NEXT STOP', 'PIER 06'], 0.0085, (x, y) => [X(u) + f * x, C - 0.2 + y, Z + f * 0.0385]), glow(0xffa53a, 1.6), 'light');
+      d.box(X(u) + f * 0.036, C - 0.24, Z, 0.004, 0.15, 0.56, 0x050607, 'glass');
+      d.add(dotMatrix(['NEXT STOP', 'PIER 06'], 0.0085, (x, y) => [X(u) + f * 0.0385, C - 0.24 + y, Z - f * x]), glow(0xffa53a, 1.6), 'light');
     }
     for (const s of sides) {
-      d.rod([X(u + s * 0.22), C - 0.08, Z], [X(u + s * 0.22), 2.61, Z], 0.008, chrome, 'metal', 6);
-      d.add(turned([[0, 0], [0.025, 0], [0.025, 0.006], [0, 0.008]], 10, [X(u + s * 0.22), 2.61, Z], [X(u + s * 0.22), 0, Z]), chrome, 'metal');
+      d.rod([X(u), C - 0.12, Z + s * 0.22], [X(u), 2.61, Z + s * 0.22], 0.008, chrome, 'metal', 6);
+      d.add(turned([[0, 0], [0.025, 0], [0.025, 0.006], [0, 0.008]], 10, [X(u), 2.61, Z + s * 0.22], [X(u), 0, Z + s * 0.22]), chrome, 'metal');
     }
   }
   // Stainless grab rails over the aisle edges, turning up into the ceiling
@@ -2027,15 +2180,18 @@ function saloon(c) {
   const rosette = (x, z, y = F) => d.add(turned([[0, 0.02], [0.036, 0.01], [0.042, 0]], 24, [x, y, z], [x, y + 1, z]), 0xc4cacc, 'stainless');
   for (const { start, z0, z1, t } of c.seats) for (const u of [start + 0.04, start + 1.62]) {
     const e = (t > 0 ? z0 : z1) - Z - t * 0.04, x = X(u);
-    d.rod([x, F, Z + e], [x, 1.86, Z + e], 0.017, yellow, 'powder', 8);
+    pole(d, x, Z + e, F, 1.86, Math.sign(Z - (Z + e)));
     d.pipe([[x, 1.86, Z + e], [x, 1.98, Z + e - t * 0.004], [x, 2.08, Z + e - t * 0.04], [x, 2.16, Z + t * 0.53], [x, rail, Z + t * 0.505]], 0.017, yellow, 'powder', 8, 8);
     rosette(x, Z + e);
     d.rod([x, rail - 0.025, Z + t * 0.5], [x, rail + 0.025, Z + t * 0.5], 0.023, 0x8e979b, 'stainless', 12);
     stopButton(d, x, 1.5, Z + e, -t);
   }
+  // The end doors' outer posts would stand inside the cab bulkheads, so
+  // those doors have one post, which carries the validator.
   for (const dc of TRAM.doors) for (const t of sides) for (const k of sides) {
     const u = dc + k * 0.75, zz = Z + t * (inner - 0.32), x = X(u);
-    d.rod([x, F, zz], [x, 2.61, zz], 0.017, yellow, 'powder', 8);
+    if (Math.abs(u) > cab - 0.05) continue;
+    pole(d, x, zz, F, 2.61, Math.sign(Z - zz));
     rosette(x, zz);
     d.add(turned([[0, 0], [0.034, 0], [0.034, 0.006], [0, 0.01]], 12, [x, 2.61, zz], [x, 0, zz]), 0xc4cacc, 'stainless');
     // Two-piece clamp where the pole meets the ceiling: a split collar on
@@ -2045,9 +2201,38 @@ function saloon(c) {
     d.box(x, 2.6, zz, 0.09, 0.012, 0.06, 0xb4bbbe, 'stainless', 0.004);
     for (const e of sides) d.add(turned([[0.006, 0], [0.004, 0.003], [0, 0.0035]], 8, [x + e * 0.033, 2.594, zz], [x + e * 0.033, 0, zz]), 0x5a6165, 'stainless');
     stopButton(d, x, 1.42, zz, -t);
-    if (k > 0) validator(d, x, zz, -t);
+    if (k === (dc > 0 ? -1 : 1)) validator(d, x, zz, -t);
   }
   floor(c);
+}
+
+// A yellow powder-coated stanchion, 34 mm across, worn by use: hands
+// darken and polish a band from hip to shoulder height, most on the side
+// facing the aisle, and boots scuff the foot above the floor rosette.
+// The wear is a multiplier in the vertex colours, so each post differs.
+const handGrime = new THREE.Color(0.8, 0.76, 0.66), bootScuff = new THREE.Color(0.6, 0.56, 0.5);
+function pole(d, x, z, y0, y1, toward, r = 0.017) {
+  const rings = [y0, y0 + 0.03, y0 + 0.15, 0.85, 1.05, 1.3, 1.55, 1.75, 1.92, y1].filter((y, i, a) => y >= y0 && y <= y1 && (i === 0 || y > a[i - 1] + 0.01));
+  const seed = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, own = seed - Math.floor(seed);
+  const pos = [], nrm = [], colors = [], idx = [], n = 8, c = new THREE.Color();
+  for (const y of rings) for (let j = 0; j < n; j++) {
+    const a = (j / n) * Math.PI * 2, cx = Math.cos(a), sz = Math.sin(a);
+    pos.push(x + r * cx, y, z + r * sz); nrm.push(cx, 0, sz);
+    const hands = smooth(0.82, 1.05, y) * (1 - smooth(1.7, 1.95, y)) * (0.55 + 0.45 * Math.max(0, sz * (toward || 1))) * (0.6 + 0.4 * own);
+    const boots = (1 - smooth(y0 + 0.03, y0 + 0.16, y)) * (0.6 + 0.4 * Math.max(0, sz * (toward || 1)));
+    c.setRGB(1, 1, 1).lerp(handGrime, hands).lerp(bootScuff, 0.6 * boots);
+    colors.push(c.r, c.g, c.b);
+  }
+  for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < n; j++) {
+    const a = i * n + j, b = i * n + (j + 1) % n;
+    idx.push(a, a + n, b + n, a, b + n, b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.setIndex(idx);
+  return d.add(g, yellow, 'powder');
 }
 
 // A rounded-triangle hand loop, 0.12 x 0.11 m with a 22 x 12 mm oval
@@ -2145,9 +2330,10 @@ function floor(c) {
   level.group.add(mesh);
   for (const dc of TRAM.doors) for (const t of sides) {
     d.box(X(dc), F + 0.008, Z + t * (inner - 0.05), 1.3, 0.006, 0.09, yellow, 'powder');
-    // A flush aluminium tread plate inside the doorway, ribbed at 8 mm.
-    d.box(X(dc), F + 0.006, Z + t * (inner - 0.37), 1.27, 0.004, 0.5, 0x858c90, 'powder');
-    d.add(flats(Array.from({ length: 158 }, (_, i) => [X(dc + (i - 78.5) * 0.008), F + 0.0085, Z + t * (inner - 0.37), 0.004, 0.48])), 0x6c7478, 'powder');
+    // A flush tread plate inside the doorway: ribbed rubber on 30 mm
+    // centres, coarse enough to stay still on screen.
+    d.box(X(dc), F + 0.006, Z + t * (inner - 0.37), 1.27, 0.004, 0.5, 0x5f666a, 'powder');
+    d.add(flats(Array.from({ length: 42 }, (_, i) => [X(dc + (i - 20.5) * 0.03), F + 0.0085, Z + t * (inner - 0.37), 0.012, 0.48])), 0x52585c, 'powder');
   }
 }
 

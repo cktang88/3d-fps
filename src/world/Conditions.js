@@ -3,6 +3,7 @@
 import { Color, Vector3 } from 'three';
 import { fitMapSun } from './MapSun.js';
 import { Materials } from './Materials.js';
+import { probeUniforms } from '../render/SceneProbes.js';
 
 const times = {
   dawn: { elevation: 14, turn: 0.14, sun: 0xffbc86, sky: 0xffd2be, energy: 3.95, fill: 0.48 },
@@ -39,7 +40,13 @@ export const NIGHT = {
   // The haze: skyglow in wet air, a little greyer than the cloud base at the
   // horizon, so far blocks fade into the sky behind them. Where the map has
   // a lamp bake, the bake lights the near haze (LevelEnv.js).
-  horizon: [0.05, 0.037, 0.03], zenith: [0.021, 0.019, 0.019],
+  horizon: [0.046, 0.033, 0.027], zenith: [0.021, 0.019, 0.019],
+  // Open ground and walls outside take the cloud deck's glow and the town's
+  // bounce as a soft fill (SceneProbes, outdoor probes only): radiance a
+  // surface of albedo 1 would send back. The darkest wet asphalt and walls
+  // away from the lamps then sit a few per cent above black, as in a night
+  // photograph, while the hall and the lobbies keep their own deep shadows.
+  skyFill: [0.05, 0.041, 0.034],
 };
 export function applyNight(level, hemi) {
   const g = level.game, scene = g.renderer.scene;
@@ -51,6 +58,7 @@ export function applyNight(level, hemi) {
   scene.fog.density = NIGHT.fog;
   scene.fog.color.setRGB(...NIGHT.horizon);
   Materials.unify.uWet.value = skies.rain.wet;
+  probeUniforms.uProbeSky.value.setRGB(...NIGHT.skyFill);
   g.renderer.setSun(level.sunDir, new Color(0, 0, 0));
   g.ambience?.weather?.setPrecipitation(true);
 }

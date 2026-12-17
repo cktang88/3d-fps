@@ -32,7 +32,10 @@ export function officeWindows(level, key) {
     // flats, with its own bay width and storey height. Its offset along its
     // own normal tells one face from the next.
     float plane = abs(vUWN.z) > abs(vUWN.x) ? facade.z : facade.x;
-    vec2 tower = vec2(floor(plane * 4.), floor(facade.x * .01)) * 17.;
+    // Rounded, not floored: the quay's low blocks have faces on whole
+    // metres, where floor() flipped between two ids from pixel to pixel
+    // and lit their windows as dither.
+    vec2 tower = vec2(floor(plane * 4. + .5), floor(facade.x * .01)) * 17.;
     float office = step(uHash(tower + 3.7), .45);
     vec2 bh = vec2(uHash(tower + 9.1), uHash(tower + 5.3));
     vec2 bayM = mix(vec2(1.05 + .45 * bh.x, 2.75 + .3 * bh.y), vec2(1.35 + .45 * bh.x, 3.4 + .5 * bh.y), office);
@@ -146,7 +149,10 @@ const HALL_POOLS = [
 // pieces of about 3.6 m. After the last sailing about half are switched
 // off, so the light falls in pools along the rows: piece p of row r is lit
 // when p + r is even. The floor draws a streak and a pool for each lit one.
-const HALL_TRUNKING = [-3.4, -1.2, 1.2, 3.4].map(z => [z, Math.abs(z) < 2 ? [[-19.6, -0.6], [0.6, 19.6]] : [[-19.6, 19.6]]]);
+// The two inner rows stop 3 m short of the hung departure board, so from
+// the floor no lit diffuser crosses its face; the board's soffit light
+// carries the light under it.
+const HALL_TRUNKING = [-3.4, -1.2, 1.2, 3.4].map(z => [z, Math.abs(z) < 2 ? [[-19.6, -3], [3, 19.6]] : [[-19.6, 19.6]]]);
 export const HALL_LAMP = 4;
 export const trunkingPieces = () => HALL_TRUNKING.flatMap(([z, spans], r) => spans.flatMap(([a, b]) => {
   const n = Math.round((b - a) / 3.6), step = (b - a) / n;
@@ -181,11 +187,47 @@ const HALL_LANES = [
   [-3.1, 9.6, -3.2, 5], [-3.2, 5, -1.2, 0.6], [-19.6, -6.4, -15.6, -9.6],
   [33.4, 9, 36.2, 3.2], [33.4, -9, 36.2, -3.2], [-33.4, 9, -36.2, 3.2], [-33.4, -9, -36.2, -3.2],
 ];
-// The lobbies' guidance runs [ax, az, bx, bz], from the assembly floor to
-// the corner of each entrance mat.
-const HALL_TACTILE = [-1, 1].flatMap(s => [-1, 1].flatMap(k => [
-  [36.75 * s, 3.27 * k, 36.75 * s, 5.86 * k], [36.75 * s, 5.86 * k, 35.7 * s, 7.2 * k],
-]));
+// The lobbies' guidance runs [[x, z], ...], from the assembly floor to the
+// corner of each entrance mat.
+const HALL_TACTILE = [-1, 1].flatMap(s => [-1, 1].map(k => [[36.75 * s, 3.27 * k], [36.75 * s, 5.86 * k], [35.7 * s, 7.2 * k]]));
+// The hall's own run follows the guided route but stops short of the mats
+// inside the pier doors (they start 17.29 m out).
+const HALL_TAC_X = 17;
+function tacClip(route) {
+  const out = [];
+  route.forEach((p, i) => {
+    const inside = Math.abs(p[0]) <= HALL_TAC_X, q = route[i - 1];
+    if (q && inside !== Math.abs(q[0]) <= HALL_TAC_X) {
+      const X = Math.sign(inside ? q[0] : p[0]) * HALL_TAC_X, t = (X - q[0]) / (p[0] - q[0]);
+      out.push([X, q[1] + t * (p[1] - q[1])]);
+    }
+    if (inside) out.push(p);
+  });
+  return out;
+}
+// Segments of every guidance path: [ax, az, bx, bz], the mitre normals at
+// both ends [nax, naz, nbx, nbz] (a bend is cut on its bisector, so the ribs
+// meet without a gap or a rounded end) and the run from the path's start.
+// Each path starts and ends in a 600 mm decision field [cx, cz, dx, dz].
+function tacData(route) {
+  const segs = [], fields = [];
+  for (const pts of [tacClip(route), ...HALL_TACTILE]) {
+    const dirs = pts.slice(1).map((b, i) => {
+      const dx = b[0] - pts[i][0], dz = b[1] - pts[i][1], l = Math.hypot(dx, dz);
+      return [dx / l, dz / l, l];
+    });
+    const mitre = (u, v) => { const x = u[0] + v[0], z = u[1] + v[1], n = Math.hypot(x, z); return [x / n, z / n]; };
+    let run = 0;
+    dirs.forEach(([dx, dz, l], i) => {
+      const nA = i ? mitre(dirs[i - 1], [dx, dz]) : [dx, dz], nB = i < dirs.length - 1 ? mitre([dx, dz], dirs[i + 1]) : [dx, dz];
+      segs.push({ ab: [...pts[i], ...pts[i + 1]], n: [...nA, ...nB], run });
+      run += l;
+    });
+    const a = pts[0], b = pts.at(-1), d0 = dirs[0], d1 = dirs.at(-1);
+    fields.push([a[0] + 0.3 * d0[0], a[1] + 0.3 * d0[1], d0[0], d0[1]], [b[0] - 0.3 * d1[0], b[1] - 0.3 * d1[1], d1[0], d1[1]]);
+  }
+  return { segs, fields };
+}
 // Outside doors: inner face centre x, z, the inward direction and the clear
 // width. Rain comes in on shoes and dries out over the first 5 m.
 const HALL_DOORS = [
@@ -212,6 +254,7 @@ export function hallFloor(level, key, route) {
     uFootK: { value: new Float32Array(HALL_FEET) },
   };
   const path = route.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(', ');
+  const tac = tacData(route);
   const fine = chipMean(HALL_CHIPS).map((c, i) => HALL_BINDER[i] * (1 - HALL_COVER) + c * HALL_COVER);
   const all = chipMean(HALL_BIG).map((c, i) => fine[i] * (1 - HALL_BIG_COVER) + c * HALL_BIG_COVER);
   const m = finish(level, key, 'hall', /* glsl */`
@@ -368,23 +411,45 @@ export function hallFloor(level, key, route) {
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .56, .57), sill);
     roughnessFactor = mix(roughnessFactor, .32, sill);
     metalnessFactor = mix(metalnessFactor, 1., sill);
-    // The guidance path, the same in the hall and the lobbies: four 25 mm
-    // brushed stainless bars inlaid across 300 mm of plain terrazzo, their
-    // domed tops 2 mm proud. The groove round each bar is a fine dark line;
-    // far away the path is a soft sheen a third stainless.
-    float tq = min(lane.x, hallTacLine(vUWP.xz));
-    float wA = max(px, 1e-4), farBar = smoothstep(.006, .03, px);
-    float bar = 0., lip = 0.;
-    for (int b = 0; b < 2; b++) {
-      float e = abs(tq - (b == 0 ? .0375 : .1125));
-      bar += clamp((.0125 + wA * .5 - e) / wA, 0., 1.);
-      lip += clamp((.0012 + wA * .5 - abs(e - .0135)) / wA, 0., 1.) * min(1., .0024 / wA);
+    // The guidance path, the same in the hall and the lobbies (tacData):
+    // flush 300 mm charcoal porcelain tiles laid along it, each with four
+    // 25 mm brushed stainless ribs that stop 15 mm short of the tile's
+    // ends, and a 600 mm field of 25 mm stainless studs on a 60 mm grid at
+    // either end. A fine shadow line rings each rib and stud; far away the
+    // ribs average to a third steel and the studs to a seventh.
+    vec2 tacQ = hallTacFieldAt(vUWP.xz);
+    vec2 tac = tacQ.x < 1e2 ? vec2(1e3) : hallTacPath(vUWP.xz);
+    float wA = max(px, 1e-4), farT = smoothstep(.004, .02, px), fine = min(1., .003 / wA) * (1. - farT);
+    float tacArea = 0., steel = 0., tacLine = 0.;
+    if (tacQ.x < 1e2) {
+      tacArea = clamp((.3 + wA * .5 - max(abs(tacQ.x), abs(tacQ.y))) / wA, 0., 1.);
+      vec2 sf = (fract((tacQ + .3) / .06) - .5) * .06;
+      float r = length(sf);
+      steel = mix(clamp((.0125 + wA * .5 - r) / wA, 0., 1.), .136, farT);
+      tacLine = clamp((.0012 + wA * .5 - abs(r - .0135)) / wA, 0., 1.) * fine;
+      // The field is four 300 mm tiles.
+      vec2 tj = abs(tacQ);
+      tacLine = max(tacLine, clamp((.0012 + wA * .5 - min(tj.x, tj.y)) / wA, 0., 1.) * fine);
+    } else if (abs(tac.x) < .16) {
+      tacArea = clamp((.15 + wA * .5 - abs(tac.x)) / wA, 0., 1.);
+      float along = fract(tac.y / .3) * .3, toEnd = min(along, .3 - along);
+      float rib = 0.;
+      for (int b = 0; b < 4; b++) {
+        float e = abs(tac.x - (float(b) - 1.5) * .075);
+        rib += clamp((.0125 + wA * .5 - e) / wA, 0., 1.) * clamp((toEnd - .015 + wA * .5) / wA, 0., 1.);
+        tacLine = max(tacLine, clamp((.0012 + wA * .5 - abs(e - .0135)) / wA, 0., 1.) * step(.014, toEnd) * fine);
+      }
+      steel = mix(min(rib, 1.), .33, farT);
+      // Tile joints across the path.
+      tacLine = max(tacLine, clamp((.0012 + wA * .5 - toEnd) / wA, 0., 1.) * fine);
     }
-    bar = mix(min(bar, 1.), .33 * (1. - smoothstep(.15 - wA, .15 + wA, tq)), farBar);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.52, .53, .54), bar);
-    diffuseColor.rgb *= 1. - .6 * lip * (1. - farBar);
-    roughnessFactor = mix(roughnessFactor, .3, bar);
-    metalnessFactor = mix(metalnessFactor, 1., bar);
+    steel *= tacArea;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .072, .075), tacArea);
+    roughnessFactor = mix(roughnessFactor, .5, tacArea);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.3, .305, .31), steel);
+    roughnessFactor = mix(roughnessFactor, .45, steel);
+    metalnessFactor = mix(metalnessFactor, .6, steel);
+    diffuseColor.rgb *= 1. - .7 * tacLine * tacArea;
     diffuseColor.rgb *= (1. - .45 * hallContact * (.8 + .4 * cloud)) * (1. - .3 * hallTight);
     roughnessFactor = mix(roughnessFactor, .5, .6 * hallContact);
     // Rain walked in from outside: prints of four walkers per door at a
@@ -440,7 +505,10 @@ export function hallFloor(level, key, route) {
       float blur = .22 + .1 * length(ray);
       vec3 glow = vec3(0.);
       float facing = inversesqrt(1. + dot(ray, ray));
-      float fres = .05 + .95 * pow(1. - facing, 5.);
+      // Fresnel held down at grazing angles: the polish's own roughness
+      // shadows its microfacets there, so the far floor keeps a sheen and
+      // never turns into a milky mirror of the roof.
+      float fres = min(.05 + .95 * pow(1. - facing, 5.), .3);
       // Off the mirror direction the polish scatters more along the view
       // ray than across it, so each line light draws out into a streak
       // towards the viewer: a crisp core in a soft haze. Worn lanes break
@@ -451,7 +519,9 @@ export function hallFloor(level, key, route) {
       // The polish is never perfectly even: reflections break up a little
       // with the cloud of each pour.
       float polish = (1. - .8 * wear) * (1. - .7 * haze) * (.55 + .9 * cloud);
-      float soft = (1.3 + .45 * length(ray)) * roughnessFactor;
+      float soft = (1.3 + .2 * length(ray)) * roughnessFactor;
+      // The haze round each image thins with distance instead of piling up.
+      float hazeK = 1. / (1. + .2 * length(ray));
       if (!inHall) {
         // The lobby ceiling lines, 4.99 m up: two runs along the room and
         // five across it.
@@ -470,13 +540,13 @@ export function hallFloor(level, key, route) {
           vec2 sk = hallStreak(abs(tr.y - float(r) * 3.), .02, stretch.y, soft) * acrossRun;
           core += sk.x; halo += sk.y;
         }
-        glow += vec3(1.3, 1.45, 1.7) * 1.5 * (core * polish + .1 * halo * (1. + wear));
-        hallGlow = glow * joint * (.035 + .7 * fres) * (1. - .9 * hallContact);
+        glow += vec3(1.3, 1.45, 1.7) * 1.5 * (core * polish + .1 * halo * (1. + wear) * hazeK);
+        hallGlow = glow * joint * (.035 + .7 * fres) * (1. - .9 * hallContact) * (1. - .9 * tacArea);
       } else {
       // Wall-washers under the fascias along both long edges of the hall.
       vec2 edge = p + ray * 4.76;
       vec2 ww = hallStreak(abs(abs(edge.y) - 9.62), .025, stretch.y, soft) * (1. - smoothstep(19.7, 19.8 + .3 * stretch.x, abs(edge.x)));
-      glow += .5 * (ww.x * polish + .3 * ww.y) * (edge.y < 0. ? vec3(.86, .92, 1.) : vec3(1., .86, .72));
+      glow += .5 * (ww.x * polish + .3 * ww.y * hazeK) * (edge.y < 0. ? vec3(.86, .92, 1.) : vec3(1., .86, .72));
       // The lit trunking pieces (HALL_LIT), 5.48 m above the floor. A lamp
       // is far brighter than anything round it, so its image in the polish
       // stays bright: a soft core drawn out towards the viewer in a wide
@@ -492,8 +562,8 @@ export function hallFloor(level, key, route) {
         vec2 sk = hallStreak(abs(tr.y - l.y), .029, stretch.y, soft) * along;
         core += sk.x; halo += sk.y;
       }
-      glow += ${glslVec([0.93, 0.97, 1.0])} * ${HALL_LAMP.toFixed(1)} * .45 * (core * polish + .12 * halo * (1. + wear));
-      hallGlow = glow * joint * (.035 + .7 * fres) * (1. - .9 * hallContact) * (1. - sill);
+      glow += ${glslVec([0.93, 0.97, 1.0])} * ${HALL_LAMP.toFixed(1)} * .45 * (core * polish + .12 * halo * (1. + wear) * hazeK);
+      hallGlow = glow * joint * (.035 + .7 * fres) * (1. - .9 * hallContact) * (1. - sill) * (1. - .9 * tacArea);
       }
     }
   `, /* glsl */`
@@ -557,15 +627,34 @@ export function hallFloor(level, key, route) {
       }
       return best;
     }
-    // The lobbies' own guidance runs, from the spawn floor to each door.
-    const vec4 hallTac[${HALL_TACTILE.length}] = vec4[${HALL_TACTILE.length}](${HALL_TACTILE.map(l => `vec4(${l.map(v => v.toFixed(2)).join(', ')})`).join(', ')});
-    float hallTacLine(vec2 p) {
-      float best = 1e3;
-      for (int i = 0; i < ${HALL_TACTILE.length}; i++) {
-        vec2 a = hallTac[i].xy, ab = hallTac[i].zw - a;
-        best = min(best, length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0., 1.)));
+    // The guidance paths (tacData): the signed offset across the nearest
+    // path and the run along it, or x = 1e3 off every path. Each segment
+    // keeps the side of its mitres, so bends close without a rounded end.
+    const vec4 hallTacSeg[${tac.segs.length}] = vec4[${tac.segs.length}](${tac.segs.map(s => `vec4(${s.ab.map(v => v.toFixed(3)).join(', ')})`).join(', ')});
+    const vec4 hallTacMit[${tac.segs.length}] = vec4[${tac.segs.length}](${tac.segs.map(s => `vec4(${s.n.map(v => v.toFixed(4)).join(', ')})`).join(', ')});
+    const float hallTacRun[${tac.segs.length}] = float[${tac.segs.length}](${tac.segs.map(s => s.run.toFixed(3)).join(', ')});
+    vec2 hallTacPath(vec2 p) {
+      vec2 best = vec2(1e3, 0.);
+      for (int i = 0; i < ${tac.segs.length}; i++) {
+        vec2 a = hallTacSeg[i].xy, ab = hallTacSeg[i].zw - a, r = p - a;
+        vec2 d = ab / length(ab);
+        float c = d.x * r.y - d.y * r.x;
+        if (abs(c) > .2 || abs(c) >= abs(best.x)) continue;
+        if (dot(r, hallTacMit[i].xy) < 0. || dot(p - hallTacSeg[i].zw, hallTacMit[i].zw) > 0.) continue;
+        best = vec2(c, hallTacRun[i] + dot(r, d));
       }
       return best;
+    }
+    // The 600 mm decision fields at both ends of each path: coordinates
+    // along and across the field from its centre, or 1e3 outside them all.
+    const vec4 hallTacField[${tac.fields.length}] = vec4[${tac.fields.length}](${tac.fields.map(f => `vec4(${f.map(v => v.toFixed(4)).join(', ')})`).join(', ')});
+    vec2 hallTacFieldAt(vec2 p) {
+      for (int i = 0; i < ${tac.fields.length}; i++) {
+        vec2 r = p - hallTacField[i].xy, d = hallTacField[i].zw;
+        vec2 q = vec2(dot(r, d), d.x * r.y - d.y * r.x);
+        if (max(abs(q.x), abs(q.y)) < .31) return q;
+      }
+      return vec2(1e3);
     }
     // The scrubber's last pass: distance to the trail and how far back
     // along it from the parked machine.
@@ -599,6 +688,56 @@ export function hallFloor(level, key, route) {
     }
   `, uniforms, /* glsl */`
     reflectedLight.indirectDiffuse += material.diffuseColor * hallPool * (1. - .8 * hallContact);
+    #ifdef IRON_PROBE
+    // The polish reads the room's probe again, its own way. The box's roof
+    // is brought down to the lamps' plane (5.48 m), so each fitting's image
+    // lands under the fitting, where the streaks draw it, not 1.8 times
+    // further out as a stray dash. Three taps up the view's vertical plane,
+    // no further apart than their lobe, draw every image out towards the
+    // viewer as one continuous smear, as on honed terrazzo. A lamp's image
+    // is held to a soft glow (the streaks carry the fittings), and grazing
+    // reflectance is held down as for the streaks. Past the probe's box the
+    // shared lookup fills in.
+    // The room's probe: the last whose box holds this point (rooms win).
+    int prbI = -1;
+    float prbW = 0.;
+    for (int i = 0; i < 10; i++) {
+      if (i >= uProbeCount || uProbeOn < .5 || vUWN.y <= .8) break;
+      float w = probeWeight(i, vUWP);
+      if (w > 0.) { prbI = i; prbW = w; }
+    }
+    if (prbI >= 0) {
+      vec3 Vw = normalize(cameraPosition - vUWP);
+      vec3 Rw = reflect(-Vw, inverseTransformDirection(normal, viewMatrix));
+      float rr = material.roughness, rL = clamp(rr + .04, .12, .6);
+      float spread = (.05 + .4 * rr) * (1. - .6 * clamp(Rw.y, 0., 1.));
+      vec3 prbLo = uProbeMin[prbI], prbHi = vec3(uProbeMax[prbI].x, min(uProbeMax[prbI].y, 5.48), uProbeMax[prbI].z);
+      vec3 prbAt = uProbePos[prbI];
+      vec4 prm = uProbeParam[prbI];
+      float prbGain = uProbeGain * abs(prm.w);
+      vec3 polishRad = vec3(0.);
+      for (int k = 0; k < 3; k++) {
+        float o = float(k) - 1.;
+        vec3 R = normalize(Rw + vec3(0., spread * o, 0.));
+        R.y = max(R.y, .005);
+        vec3 Rs = R + vec3(R.x < 0. ? -1e-5 : 1e-5, 1e-5, R.z < 0. ? -1e-5 : 1e-5);
+        vec3 t = max((prbHi - vUWP) / Rs, (prbLo - vUWP) / Rs);
+        vec3 dir = normalize(vUWP + R * max(min(min(t.x, t.y), t.z), 0.) - prbAt);
+        if (prm.z > .5) dir.x = -dir.x;
+        vec3 c = probeSample(prm.xy, dir, rL) * prbGain;
+        float L = max(max(c.r, c.g), max(c.b, 1e-4));
+        c *= (L < .75 ? L : .75 + .6 * (1. - exp((.75 - L) / .6))) / L;
+        polishRad += c * (k == 1 ? .5 : .25);
+      }
+      polishRad = mix(radiance / max(envMapIntensity, 1e-4), polishRad, prbW);
+      vec3 ssD = vec3(0.), msD = vec3(0.), ssM = vec3(0.), msM = vec3(0.);
+      computeMultiscattering(material.dfg, material.specularColor, material.specularF90, ssD, msD);
+      computeMultiscattering(material.dfg, material.diffuseColor, material.specularF90, ssM, msM);
+      vec3 ss = mix(ssD, ssM, material.metalness);
+      float ssPk = max(max(ss.r, ss.g), max(ss.b, 1e-4));
+      reflectedLight.indirectSpecular += polishRad * envMapIntensity * ss * min(1., .5 / ssPk) - radiance * ss;
+    }
+    #endif
     reflectedLight.indirectSpecular *= 1. - .85 * hallContact;
     // Polished stone at night keeps its own colour under a gentle sheen;
     // only a thin core under a fitting nears white. The probe's lamps and
@@ -615,9 +754,10 @@ export function hallFloor(level, key, route) {
     reflectedLight.directSpecular *= .1 * (1. - .95 * hallContact);
   `);
   m.userData.hallFloor = uniforms;
-  // The probe's lamps streak down the polish like the analytic ones; set
-  // before the material first compiles (SceneProbes reads it there).
-  m.userData.probeStreak = true;
+  // The polish streaks the probe itself (above), so the shared lookup it
+  // replaces stays a single tap; set before the material first compiles
+  // (SceneProbes reads it there).
+  m.userData.probeStreak = false;
   return m;
 }
 
@@ -706,32 +846,35 @@ const stopGlsl = /* glsl */`
     float cross = length(vec2(max(ax - ${STOP.crossing.toFixed(2)}, 0.), ${STOP.edge.toFixed(2)} - p.y));
     return ${STOP.top.toFixed(2)} * clamp(min(min(p.y - ${STOP.back.toFixed(2)}, ${STOP_END} - ax), cross) / ${STOP.run.toFixed(1)}, 0., 1.);
   }
-  // Platform edge tactile to DfT (off-street): buff modules 400 mm square,
-  // each with six lozenges 150 x 83 mm and 6 mm high, long side along the
-  // edge, in rows 133 mm apart; alternate rows are offset by 100 mm so the
-  // lozenges on the module joints are halves. Crowns are rounded and worn
-  // pale, grime lies at their feet. q is metres along the strip and back
-  // from its front edge; the module joint comes back in w and the world
-  // normal tilts on the rounded shoulders. With distance the shoulders
-  // widen with the pixel instead of vanishing, so the relief still reads
-  // at 10 m; past that the pattern settles to its mean.
+  // Platform edge tactile to DfT (on-street, section 4): buff modules 400
+  // mm square, each with six lozenges 150 x 83 mm, 6 mm high with rounded
+  // edges and 50 mm apart: rows 133 mm apart, long side along the edge,
+  // alternate rows offset by 100 mm so the lozenges on the module joints
+  // are halves. Each is a low rounded bar: a flat crown about 115 x 44 mm,
+  // a little paler where feet wear it, on a shoulder that rises 6 mm over
+  // 20 mm. That slope barely tilts the light, so the bars read as a low
+  // offset pattern with no bright rim; grit and grime lie at their feet.
+  // q is metres along the strip and back from its front edge; the module
+  // joint comes back in w. With distance the relief settles to its mean.
   vec4 lozenge(vec2 q, float depth, float px, inout vec3 nW) {
-    float row = floor(q.y / .13333);
-    vec2 l = vec2(fract(q.x / .2 + .5 * mod(row, 2.)) - .5, fract(q.y / .13333) - .5) * vec2(.2, .13333);
-    // The outline is the lozenge shrunk by 12 mm and grown back round, so
-    // the ends are rounded and the long sides run straight.
-    float side = abs(l.y) - .0295, tip = (abs(l.x) + abs(l.y) - .058) * .7071;
-    float dz = length(max(vec2(side, tip), 0.)) + min(max(side, tip), 0.) - .012;
-    float sw = max(.007, 1.5 * px), s = clamp((dz + sw) / sw, 0., 1.);
-    float far = smoothstep(.012, .035, px);
-    vec2 g = side > 0. && tip > 0. ? normalize(vec2(tip * .7071, side + tip * .7071)) * sign(l) : side > tip ? vec2(0., sign(l.y)) : .7071 * sign(l);
-    float slope = min(1.2, .006 / sw * 6. * s * (1. - s)) * (1. - far);
+    float row = floor(q.y / .13333), shift = .5 * mod(row, 2.);
+    vec2 id = vec2(floor(q.x / .2 + shift), row);
+    vec2 l = vec2(fract(q.x / .2 + shift) - .5, fract(q.y / .13333) - .5) * vec2(.2, .13333);
+    // Distance from the bar's 67 mm spine.
+    vec2 sp = vec2(max(abs(l.x) - .0335, 0.), l.y);
+    float r = length(sp), aa = max(px, .0015);
+    float body = 1. - smoothstep(.0415 - .5 * aa, .0415 + .5 * aa, r);
+    float crown = 1. - smoothstep(.022 - .5 * aa, .022 + .5 * aa, r);
+    float far = smoothstep(.005, .016, px);
+    vec2 g = vec2(sign(l.x) * sp.x, sp.y) / max(r, 1e-4);
+    float slope = .3 * body * (1. - crown) * (1. - far);
     nW = normalize(vec3(g.x * slope, 1., g.y * slope));
-    float body = 1. - smoothstep(-.5 * sw, .5 * sw, dz + .5 * sw);
-    float foot = smoothstep(-.001, .002 + px, dz) * (1. - smoothstep(.003, .008 + px, dz));
-    vec3 col = mix(vec3(.584, .445, .195), vec3(.66, .54, .29), body);
-    col = mix(col, vec3(.147, .109, .051), .25 * foot);
-    col = mix(col, vec3(.6, .47, .22), far);
+    float wear = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
+    vec3 slab = vec3(.45, .38, .23);
+    vec3 col = mix(slab, vec3(.5, .43, .27) * (.9 + .2 * wear), crown * (1. - far));
+    float foot = smoothstep(.033, .0415, r) * (1. - smoothstep(.0415, .05 + px, r));
+    col = mix(col, vec3(.15, .125, .08), .4 * foot * (1. - far));
+    col = mix(col, slab * .98, far);
     vec2 sj = vec2(abs(fract(q.x / .4 + .5) - .5) * .4, min(q.y, depth - q.y));
     return vec4(col, 1. - smoothstep(.002, .002 + px, min(sj.x, sj.y)));
   }
@@ -902,7 +1045,7 @@ export function platform(level, key, sign) {
     // how much darker it soaks beyond the shared film, how much of it is
     // non-porous and how much is under cover. Iron and steel tops (lidK)
     // shed water; lidCrown is their worn, rougher share.
-    float waterLevel = 2., wetSpot = 0., seam = 0., filmR = .27, soak = .86, sealed = 0., cover = 0.;
+    float waterLevel = 2., wetSpot = 0., seam = 0., filmR = .23, soak = .86, sealed = 0., cover = 0.;
     float lidK = 0., lidCrown = 0., onRoad = 0., carSide = 0., poolK = 0., gateK = 0.;
     // How far the film fills the surface's own relief (smooth paint).
     float fill = 0.;
@@ -987,17 +1130,17 @@ export function platform(level, key, sign) {
         vec2 rk = vec2(1.7, .21);
         float rill = smoothstep(.62, .8, textureGrad(uNoise, vec2(v, u) * rk + .3, deckDx.yx * rk, deckDy.yx * rk).a) * smoothstep(7.4, 9.6, u) * step(u, 10.1);
         seam = max(cut, rill);
-        waterLevel = .87;
+        waterLevel = .83;
         soak = .95;
-        filmR = .29 - .05 * kerb - .13 * oil - .06 * tyre - .06 * patchK * step(0., side);
+        filmR = .25 - .05 * kerb - .11 * oil - .05 * tyre - .05 * patchK * step(0., side);
         sealed = max(max(.4 * kerb, oil * .6), bitumen);
       }
       if (!gate && !foot && road < .5 && deck.y > 10.) {
         // The raised stop is laid to fall to the slot drain along z 13.84:
         // water stands only in a few dished slabs, in the joints and by the
         // drain. The shelter roof keeps the paving under it damp.
-        waterLevel = .92;
-        soak = .92;
+        waterLevel = .86;
+        soak = .9;
         seam = 1. - paving;
         if (stop) {
           // Textured concrete flags 400 mm square, laid square to the
@@ -1021,7 +1164,7 @@ export function platform(level, key, sign) {
           vec2 rock = (vec2(fh, fh2) - .5) * .024;
           normal = normalize(mix(normal, nonPerturbedNormal, .6) + (viewMatrix * vec4(rock.x, 0., rock.y, 0.)).xyz);
           seam = .6 * fj;
-          filmR = .3 + .1 * fh2;
+          filmR = .22 + .08 * fh2;
         }
         wetSpot = (1. - smoothstep(.1, .5, abs(deck.y - 13.84))) * (1. - smoothstep(20.8, 21.4, abs(deck.x)));
         cover = (1. - smoothstep(3., 3.9, abs(deck.x))) * (1. - smoothstep(1.5, 2.3, abs(deck.y - 15.1)));
@@ -1030,7 +1173,7 @@ export function platform(level, key, sign) {
         // Quay: asphalt out to z -17, then the timber deck to the cope. The
         // quay drains by the deck at x 10-18 on each side. The promenade
         // deck roofs |x| < 10, z -22.75 to -17.25; rain blows in under its edges.
-        waterLevel = .82;
+        waterLevel = .76;
         wetSpot = (1. - smoothstep(.12, .6, abs(deck.y + 17.39))) * (1. - smoothstep(4.1, 4.5, abs(abs(deck.x) - 14.)));
         cover = (1. - smoothstep(9.2, 10.4, abs(deck.x))) * smoothstep(-23.5, -22.1, deck.y) * (1. - smoothstep(-17.9, -16.5, deck.y));
         if (deck.y < -17. && abs(deck.x) < 28.5) {
@@ -1042,9 +1185,9 @@ export function platform(level, key, sign) {
             float mean = dot(textureLod(map, vMapUv, 9.).rgb, vec3(.2126, .7152, .0722));
             seam = 1. - smoothstep(.35, .7, lum / max(mean, 1e-3));
           #endif
-          waterLevel = .93;
+          waterLevel = .9;
           wetSpot = 0.;
-          filmR = .25;
+          filmR = .22;
           soak = .78;
         }
         if (vUWP.y > 2.5) {
@@ -1125,9 +1268,9 @@ export function platform(level, key, sign) {
         // setts; the polished wheel paths and the bitumen seals carry a
         // smoother film than the open wearing course.
         onRoad = 1.;
-        waterLevel = .74 - .1 * path;
+        waterLevel = .7 - .1 * path;
         wetSpot = 1. - smoothstep(.27, .3 + px, ${KERB_CHANNEL} - deck.y);
-        filmR = .3 - .07 * path - .1 * seal;
+        filmR = .25 - .07 * path - .08 * seal;
         soak = .5;
         sealed = .5 * seal;
         // The covers: a 600 mm manhole between the rails, a valve box by
@@ -1160,9 +1303,11 @@ export function platform(level, key, sign) {
         }
         if (tactile.x >= 0.) {
           // Crowns stay a little rough; the valleys and joints hold water.
-          diffuseColor.rgb = mix(tactile.rgb, vec3(.028, .027, .025), tactile.w);
+          // Years of feet and rain leave the buff slabs blotched with grime.
+          float tg = textureGrad(uNoise, deck * 2.3 + .4, deckDx * 2.3, deckDy * 2.3).g;
+          diffuseColor.rgb = mix(tactile.rgb * (.78 + .34 * tg) * (.88 + .2 * pits.b), vec3(.028, .027, .025), tactile.w);
           roughnessFactor = mix(.72, .55, tactile.w);
-          soak = .56;
+          soak = .62;
           seam = tactile.w;
           waterLevel = 2.;
           wetSpot = 0.;
@@ -1234,7 +1379,8 @@ export function platform(level, key, sign) {
         vec3 nW = vec3(0., 1., 0.);
         if (deck.x > -22.6 && deck.x < -2.6 && deck.y > 23.45 && deck.y < 23.85) {
           vec4 tactile = lozenge(vec2(deck.x, deck.y - 23.45), .4, px, nW);
-          col = tactile.rgb;
+          float tg = textureGrad(uNoise, deck * 2.3 + .4, deckDx * 2.3, deckDy * 2.3).g;
+          col = tactile.rgb * (.78 + .34 * tg) * (.88 + .2 * pits.b);
           joint = tactile.w;
           footPool = 0.;
         }
@@ -1244,7 +1390,7 @@ export function platform(level, key, sign) {
         soak = .56;
         seam = joint;
         wetSpot = footPool;
-        filmR = .28 + .2 * gum;
+        filmR = .24 + .2 * gum;
         metalnessFactor = 0.;
         // Each flag sits a fraction out of level, so reflections step.
         nW = normalize(nW + (1. - footPool) * vec3(h1 - .5, 0., h2 - .5) * .012);
@@ -1257,18 +1403,28 @@ export function platform(level, key, sign) {
       // steel tops shed water and keep their own gloss.
       float rain = smoothstep(.15, .5, uWet);
       float hollow = smoothstep(waterLevel - .15, waterLevel, lie);
+      // Pools fade out over a wide shore: mirror water, then a glossy
+      // margin, then the film, never a cut edge.
       float shore = clamp(.075 * lieM, .006, .05) + .5 * lieW;
-      float pool = max(smoothstep(waterLevel - shore, waterLevel + shore, lie), wetSpot) * (1. - lidK) * rain * (1. - cover);
-      float film = mix(filmR + .05, filmR - .12, hollow);
+      float pool = max(smoothstep(waterLevel - shore - .025, waterLevel + shore, lie), wetSpot) * (1. - lidK) * rain * (1. - cover);
+      // The film's gloss varies on a metre scale as well as with the water
+      // table, so the wet sheen breaks up instead of banding along the
+      // table's 7 m contours.
+      float mottle = textureGrad(uNoise, deck * .9 + .27, deckDx * .9, deckDy * .9).g;
+      float film = mix(filmR + .03, filmR - .07, hollow) + .05 * (mottle - .5);
       // The forecourt probes cannot place the parked cars, so their pools
       // blur what they show low down (and give back less of it, below).
       vec3 toEye = cameraPosition - vUWP;
-      float poolR = gate ? mix(.15, .075, smoothstep(.1, .35, toEye.y / max(length(toEye), 1e-3))) : .065;
+      float poolR = gate ? mix(.1, .05, smoothstep(.1, .35, toEye.y / max(length(toEye), 1e-3))) : .04;
       float wetR = mix(mix(film, .08, seam), poolR + .02 * ripple.z, pool);
       wetR = mix(wetR, mix(.12, .28, lidCrown), lidK);
       float wetK = rain * (1. - .5 * cover);
-      wetR = mix(wetR, .42, cover);
+      wetR = mix(wetR, .38, cover);
       diffuseColor.rgb *= mix(1., mix(soak, .8, sealed) * (1. - .12 * hollow), wetK) * mix(1., .62, pool);
+      // The water film fills the surface's fine relief: what the normal map
+      // averages away within a pixel widens a wet highlight far less than a
+      // dry one, so the ground keeps its sheen into the distance.
+      normalAA *= 1. - .6 * wetK;
       roughnessFactor = sqrt(pow2(mix(roughnessFactor, wetR, wetK)) + normalAA * (1. - pool) * (1. - fill * wetK));
       normal = normalize(mix(normal, nonPerturbedNormal, fill * wetK));
       metalnessFactor *= 1. - pool;

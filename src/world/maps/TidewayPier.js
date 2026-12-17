@@ -58,12 +58,24 @@ const annexRoomGlsl = () => /* glsl */`
     c = vec3(.46, .47, .43) * E * (.8 + .2 * joint);
     if (abs(h.z - .55) < .45 && h.y < 2.1) c = vec3(.2, .23, .25) * E * (1. - .5 * step(abs(h.y - 1.05), .03) * step(abs(h.z - .55), .36));
     if (abs(h.z - .55) < .2 && abs(h.y - 2.38) < .1) {
-      // Green exit sign: a white doorway and a figure running into it.
-      c = vec3(.08, .95, .35) * 1.1;
-      vec2 e = vec2(h.z - .55, h.y - 2.38);
-      if (abs(e.x - .12) < .04 && abs(e.y) < .065) c = vec3(1.3);
-      if (length(e - vec2(-.02, .045)) < .016 || (abs(e.x + .02 + .25 * e.y) < .009 && abs(e.y + .005) < .035)) c = vec3(1.3);
-      if (abs(e.y + .055) < .007 && abs(e.x + .1) < .05) c = vec3(1.3);
+      // Green exit sign (ISO 7010 E002 with its arrow): a white doorway,
+      // the running man going into it (green where he crosses the door)
+      // and an arrow pointing the same way, all edges antialiased.
+      #define ANX_SEG(p, a, b) length((p) - (a) - ((b) - (a)) * clamp(dot((p) - (a), (b) - (a)) / dot((b) - (a), (b) - (a)), 0., 1.))
+      vec2 e = vec2(h.z - .55, h.y - 2.38), fm = e - vec2(.03, 0.);
+      float dM = length(fm - vec2(.035, .056)) - .014;
+      dM = min(dM, ANX_SEG(fm, vec2(.022, .036), vec2(-.004, -.008)) - .012);
+      dM = min(dM, min(ANX_SEG(fm, vec2(.02, .03), vec2(.042, .012)), ANX_SEG(fm, vec2(.042, .012), vec2(.064, .022))) - .0065);
+      dM = min(dM, min(ANX_SEG(fm, vec2(.016, .03), vec2(-.012, .024)), ANX_SEG(fm, vec2(-.012, .024), vec2(-.03, .004))) - .0065);
+      dM = min(dM, min(ANX_SEG(fm, vec2(-.004, -.008), vec2(.028, -.032)), ANX_SEG(fm, vec2(.028, -.032), vec2(.024, -.072))) - .009);
+      dM = min(dM, min(ANX_SEG(fm, vec2(-.004, -.008), vec2(-.026, -.04)), ANX_SEG(fm, vec2(-.026, -.04), vec2(-.058, -.046))) - .009);
+      vec2 dq = abs(e - vec2(.125, .002)) - vec2(.048, .078);
+      float dD = length(max(dq, 0.)) + min(max(dq.x, dq.y), 0.);
+      float dA = min(max(abs(e.y) - .011, abs(e.x + .15) - .045), max(abs(e.y) - .8 * (-.06 - e.x), -.11 - e.x) * .78);
+      #undef ANX_SEG
+      float aa = fw * .5;
+      float man = 1. - smoothstep(-aa, aa, dM), door = 1. - smoothstep(-aa, aa, dD), arw = 1. - smoothstep(-aa, aa, dA);
+      c = mix(vec3(.08, .95, .35) * 1.1, vec3(1.3), max(arw, abs(man - door)));
     }
     vec2 q = vec2(h.z - lamp.z, h.y - lamp.y) / vec2(.15, .09);
     if (dot(q, q) < 1.) c = vec3(1.6, 1.45, 1.2) * (1. - .7 * step(abs(fract(q.x * 2.5) - .5), .08));
@@ -134,37 +146,129 @@ function streak(u, y, w, len, bead = 0) {
     : [[u - w / 2, y], [u - w * 0.1, b], [u + w * 0.1, b], [u + w / 2, y]];
 }
 
-// Painted steel columns under the gantry: worn bright on the arrises where
-// trolleys and bags catch them, chipped through to primer and rust, rust
-// running from the bolts on the kick plate and collar, and dark runs of
-// water down from the deck. c is the centre, hw the half widths (x, z),
-// h the height and collar the collar's height.
+// Painted steel columns under the gantry. Wear is driven from the
+// arrises, where trolleys and bags catch them: the paint goes in ragged
+// strips that wrap round each corner (both faces share one profile), with
+// small flakes just in from the edge down to dark bare steel or the grey
+// primer. Rust bleeds from the bolts on the kick plate and collar in runs
+// that wander, taper and fade into the paint, and water from the deck
+// leaves dark tide marks. The pylons wear a flush hazard band above the
+// kick plate, painted on, not a raised strip. c is the centre, hw the half
+// widths (x, z), h the height and collar the collar's height.
+const navyPaint = 0x123a51, bareSteel = 0x3a3f43, primer = 0x59656b;
+// One face's patches, triangles in (u, y) gathered by colour and drawn as
+// one geometry each; colours may vary per vertex (a run fading out).
+function faceBatch(c, n, off) {
+  const ux = n[2], uz = -n[0], lists = new Map();
+  const at = (u, y, o) => [c[0] + n[0] * (off + o) + ux * u, y, c[1] + n[2] * (off + o) + uz * u];
+  return {
+    // A triangle (u, y) counter-clockwise from outside, o metres proud,
+    // with a linear colour per corner.
+    tri(key, kind, o, p, q, r, cols, tint = key) {
+      if (!lists.has(key)) lists.set(key, { kind, tint, pos: [], nrm: [], col: [] });
+      const L = lists.get(key);
+      const area = (q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1]);
+      const pts = area >= 0 ? [p, q, r] : [p, r, q], cs = area >= 0 ? cols : [cols[0], cols[2], cols[1]];
+      pts.forEach((v, i) => { L.pos.push(...at(v[0], v[1], o)); L.nrm.push(n[0], 0, n[2]); L.col.push(cs[i].r, cs[i].g, cs[i].b); });
+    },
+    flush(d) {
+      for (const [key, L] of lists) {
+        const g = geometry(L.pos, L.nrm);
+        g.setAttribute('color', new THREE.Float32BufferAttribute(L.col, 3));
+        d.add(g, L.tint, L.kind);
+      }
+    },
+  };
+}
+const WHITE = new THREE.Color(1, 1, 1);
+// Paint lost along an arris at u = e * half: a strip whose width into the
+// face follows the corner's own ragged profile, gone over most of its
+// height and widest at trolley height.
+function arrisWidth(seed, y) {
+  const a = rnd(seed, 1) * 9, b = rnd(seed, 2) * 9, c = rnd(seed, 3) * 9;
+  const n = 0.5 + 0.3 * Math.sin(y * 6.3 + a) + 0.2 * Math.sin(y * 15.7 + b) + 0.13 * Math.sin(y * 39.1 + c) + 0.07 * Math.sin(y * 93.7 + a * 2);
+  const zone = 0.35 + 0.65 * Math.exp(-(((y - 0.75) / 0.5) ** 2)) + 0.4 * Math.exp(-(((y - 0.1) / 0.12) ** 2));
+  return 0.028 * zone * Math.max(0, n - 0.58) / 0.6;
+}
+function arrisWear(fb, e, half, y0, y1, seed) {
+  const steps = Math.ceil((y1 - y0) / 0.01);
+  for (let i = 0; i < steps; i++) {
+    const ya = y0 + (y1 - y0) * i / steps, yb = y0 + (y1 - y0) * (i + 1) / steps;
+    const wa = arrisWidth(seed, ya), wb = arrisWidth(seed, yb);
+    if (wa < 4e-4 && wb < 4e-4) continue;
+    // Primer shows in a halo round the bare steel at the edge.
+    for (const [k, key, o] of [[1.6, primer, 0.0012], [1, bareSteel, 0.0016]]) {
+      const ue = e * half, ua = e * (half - k * wa), ub = e * (half - k * wb);
+      fb.tri(key, 'powder', o, [ue, ya], [ue, yb], [ub, yb], [WHITE, WHITE, WHITE]);
+      fb.tri(key, 'powder', o, [ue, ya], [ub, yb], [ua, ya], [WHITE, WHITE, WHITE]);
+    }
+  }
+}
+// A run from (u, y) down the face: it wanders, tapers to nothing and
+// fades from rust into the paint, with a bead where it last stopped.
+function rustTrail(fb, u, y, w0, len, seed, from = 0x5e2c15, to = navyPaint, o = 0.0018, kind = 'powder') {
+  const steps = Math.max(6, Math.ceil(len / 0.02)), A = linearColour(from), B = linearColour(to);
+  const ph = rnd(seed, 5) * 9, amp = 0.004 + 0.008 * rnd(seed, 6);
+  const centre = t => u + amp * Math.sin(t * len * 9 + ph) + 0.5 * amp * Math.sin(t * len * 23 + ph * 2) + 0.006 * (rnd(seed, 7) - 0.5) * t;
+  const width = t => w0 * (1 - t) ** 0.8 * (0.75 + 0.25 * Math.sin(t * len * 31 + ph)) + (t > 0.86 && t < 0.96 ? w0 * 0.25 : 0);
+  for (let i = 0; i < steps; i++) {
+    const ta = i / steps, tb = (i + 1) / steps, ya = y - ta * len, yb = y - tb * len;
+    const ca = A.clone().lerp(B, ta ** 0.7), cb = A.clone().lerp(B, tb ** 0.7);
+    const ua = centre(ta), ub = centre(tb), wa = width(ta) / 2, wb = width(tb) / 2;
+    fb.tri('trail-' + kind, kind, o, [ua - wa, ya], [ub - wb, yb], [ub + wb, yb], [ca, cb, cb], 0xffffff);
+    fb.tri('trail-' + kind, kind, o, [ua - wa, ya], [ub + wb, yb], [ua + wa, ya], [ca, cb, ca], 0xffffff);
+  }
+}
+const linearColour = hex => new THREE.Color(hex);
+// A small flake of paint just in from an arris: an irregular polygon,
+// longer than wide, fanned from its centre.
+function flake(fb, u, v, r, k, seed, key) {
+  const pts = chip(u, v, r, k, seed);
+  for (let i = 0; i < pts.length; i++) fb.tri(key, 'powder', 0.0017, [u, v], pts[i], pts[(i + 1) % pts.length], [WHITE, WHITE, WHITE]);
+}
 function columnWear(d, c, hw, h, collar, seed) {
   const faces = [[[1, 0, 0], hw[0], hw[1]], [[-1, 0, 0], hw[0], hw[1]], [[0, 0, 1], hw[1], hw[0]], [[0, 0, -1], hw[1], hw[0]]];
+  const pylon = hw[0] > 0.4;
   faces.forEach(([n, off, half], f) => {
-    const k = seed * 13 + f * 7;
-    // Arris wear at both vertical edges, in short worn lengths.
-    for (const e of sides) for (let j = 0; j < 4; j++) {
-      const y0 = 0.55 + rnd(k + e, j) * (h - 0.9), len = 0.05 + 0.3 * rnd(k + e, j + 4) ** 2, w = 0.006 + 0.008 * rnd(k, j + e);
-      const u = e * (half - w / 2);
-      facePatch(d, [[u - w / 2, y0], [u + w / 2, y0], [u + w / 2, y0 + len], [u - w / 2, y0 + len]], c, n, off + 0.0015,
-        rnd(k, j + 20) < 0.6 ? bare : undercoat, rnd(k, j + 20) < 0.6 ? 'metal' : 'powder');
+    const k = seed * 13 + f * 7, fb = faceBatch(c, n, off);
+    // Both faces at a corner key the corner by its world position, so the
+    // worn strip wraps the arris.
+    for (const e of sides) {
+      const ux = n[2], uz = -n[0];
+      const cx = c[0] + n[0] * off + ux * e * half, cz = c[1] + n[2] * off + uz * e * half;
+      arrisWear(fb, e, half, 0.52, h - 0.08, Math.round(cx * 37) * 7 + Math.round(cz * 37));
+      // Flakes a few centimetres in from the edge, most at bag height.
+      for (let j = 0; j < 3; j++) {
+        const v = 0.35 + 1.1 * rnd(k + e, j + 30) ** 1.4, inset = 0.012 + 0.05 * rnd(k + e, j + 31) ** 2;
+        flake(fb, e * (half - inset), v, 0.005 + 0.014 * rnd(k + e, j + 33), 1.4 + rnd(k + e, j + 34), k + e * 5 + j, rnd(k, j + 35) < 0.7 ? bareSteel : primer);
+        if (rnd(k + e, j + 36) < 0.35) rustTrail(fb, e * (half - inset), v - 0.006, 0.006, 0.06 + 0.12 * rnd(k + e, j + 37), k + j + e * 11);
+      }
     }
-    // Chips through to primer, some rusting at their centre; most low down.
-    for (let j = 0; j < 5; j++) {
-      const u = (rnd(k, j + 30) - 0.5) * 2 * (half - 0.08), v = 0.6 + (h - 1) * rnd(k, j + 33) ** 1.8, r = 0.016 + 0.05 * rnd(k, j + 36) ** 1.5;
-      facePatch(d, chip(u, v, r, 0.6 + 0.6 * rnd(k, j + 39), k + j), c, n, off + 0.0015, undercoat);
-      if (rnd(k, j + 42) < 0.6) facePatch(d, chip(u, v, r * 0.5, 0.8, k + j + 50), c, n, off + 0.0025, rust);
+    // A couple of knocks out in the face, small and dark.
+    for (let j = 0; j < 2; j++) {
+      const u = (rnd(k, j + 40) - 0.5) * 2 * (half - 0.1), v = 0.4 + 0.6 * rnd(k, j + 41);
+      flake(fb, u, v, 0.004 + 0.006 * rnd(k, j + 42), 1.2, k + 60 + j, bareSteel);
     }
-    // Bolts on the kick plate and the collar, each with its rust run.
+    // Bolts on the kick plate and the collar, each bleeding a run of rust.
     for (const e of sides) {
       const u = e * Math.min(0.18, half - 0.08);
-      for (const [y, o, len] of [[0.3, off + 0.025, 0.24], [collar, off + 0.02, 0.18 + 0.4 * rnd(k, e + 60)]]) {
+      for (const [y, o, len] of [[0.3, off + 0.025, 0.2], [collar, off + 0.02, 0.22 + 0.4 * rnd(k, e + 60)]]) {
         const p = [c[0] + n[0] * o + n[2] * u, y, c[1] + n[2] * o - n[0] * u];
         d.bolt(p[0], p[1], p[2], 0.014, 0x7d8486, n[0], 0, n[2]);
-        // From the collar the run goes down the paint below it.
-        const top = y > 1 ? y - 0.05 : y - 0.012;
-        facePatch(d, streak(u, top, 0.03, len * (0.6 + 0.4 * rnd(k, e + 70))), c, n, (y > 1 ? off : o) + 0.0012, rust);
+        // From the collar the run goes down the paint below it; on the
+        // kick plate it streaks the steel.
+        if (y > 1) rustTrail(fb, u + 0.004 * e, y - 0.05, 0.022, len * (0.6 + 0.4 * rnd(k, e + 70)), k + e * 3 + 1);
+        else rustTrail(fb, u, y - 0.012, 0.018, len * (0.6 + 0.4 * rnd(k, e + 70)), k + e * 3 + 2, 0x5e2c15, 0x8e9497, 0.0262);
+      }
+    }
+    // The pylons' hazard band above the kick plate, flush in matte paint:
+    // yellow with black chevrons at 45 degrees, dirtier at its foot. The
+    // side faces carry their cabinet in the middle, so only the margins.
+    if (pylon) {
+      const y0 = 0.54, y1 = 0.82, spans = n[0] ? [[-half, -0.475], [0.475, half]] : [[-half, half]];
+      for (const [u0, u1] of spans) {
+        facePatch(d, faceRect(u0, u1, y0, y1), c, n, off + 0.0011, 0xc99a12);
+        faceStripes(d, c, n, off + 0.0014, u0, u1, y0, y1, 0.2);
       }
     }
     // The box section's welds: a bead down one arris of each face and a
@@ -187,8 +291,9 @@ function columnWear(d, c, hw, h, collar, seed) {
     for (let j = 0; j < 3; j++) {
       const u = (rnd(k, j + 80) - 0.5) * 2 * (half - 0.05), len = 0.25 + 0.7 * rnd(k, j + 83);
       if (h - len < collar + 0.1 && h - len > collar - 0.1) continue;
-      facePatch(d, streak(u, h - 0.02, 0.012 + 0.02 * rnd(k, j + 86), len, 0.008), c, n, off + 0.0015, wet, 'enamel');
+      rustTrail(fb, u, h - 0.02, 0.012 + 0.02 * rnd(k, j + 86), len, k + j + 200, wet, navyPaint, 0.0014, 'enamel');
     }
+    fb.flush(d);
   });
 }
 
@@ -571,14 +676,23 @@ function baggageAnnex(d) {
     // through the shading rather than as hairline gaps that shimmer at a
     // distance. Then a bottom rail with its seal and a locking box.
     const y0 = 0.37, y1 = 3.3, sh = y1 - y0, nl = Math.round(sh / 0.077), pitch = sh / nl;
-    const lath = new THREE.PlaneGeometry(4.29, sh, 1, nl * 6), lp = lath.attributes.position;
+    // Galvanised grey, each lath a shade apart: road grime splashed up the
+    // bottom laths, soot under the box, rust run up from the bottom rail.
+    const lath = new THREE.PlaneGeometry(4.29, sh, 40, nl * 6), lp = lath.attributes.position, lc = [];
+    const rust = [[-1.62, 0.7], [-0.55, 0.4], [0.38, 0.9], [1.71, 0.55]].map(([u, k]) => [u + fi * 0.13, k]);
     for (let i = 0; i < lp.count; i++) {
-      const t = (((lp.getY(i) + sh / 2) / pitch) % 1 + 1) % 1;
+      const u = lp.getX(i), h = lp.getY(i) + sh / 2, t = ((h / pitch) % 1 + 1) % 1;
       lp.setZ(i, 0.009 * Math.sin(Math.PI * t) ** 0.6 - 0.003);
+      let g = (0.84 + 0.16 * rnd(fi * 57 + Math.floor(h / pitch), 7)) * (1 - 0.42 * Math.max(0, 1 - h / 0.7) ** 1.5);
+      g *= 1 - 0.2 * Math.max(0, 1 - (sh - h) / 0.35);
+      let r = 0;
+      for (const [ru, k] of rust) r = Math.max(r, k * Math.max(0, 1 - Math.abs(u - ru) / 0.12) * Math.max(0, 1 - h / (0.4 + k)));
+      lc.push(g * (1 - 0.25 * r), g * (1 - 0.55 * r), g * (1 - 0.7 * r));
     }
+    lath.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
     lath.computeVertexNormals();
     const [lx, , lz] = f.at(0, 0, 0.13);
-    d.add(lath.rotateY(Math.atan2(f.n[0], f.n[2])).translate(lx, (y0 + y1) / 2, lz), 0x8f969a, 'powder');
+    d.add(lath.rotateY(Math.atan2(f.n[0], f.n[2])).translate(lx, (y0 + y1) / 2, lz), 0x7c8286, 'powder');
     f.box(d, 0, y0 - 0.02, 0.14, 4.3, 0.05, 0.04, 0x5b6166, 'metal');
     f.box(d, 0, y0 - 0.05, 0.145, 4.28, 0.015, 0.03, 0x151617, 'rubber');
     f.box(d, 0.9, 0.62, 0.15, 0.16, 0.18, 0.04, 0x3a3f42, 'metal', 0.01);

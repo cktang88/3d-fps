@@ -52,7 +52,14 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
     for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cellVol[i + nx * (j + ny * k)] = v;
   });
   let evals = 0;
+  // Outdoor lamp heads (glass facing down over 2.5 m, outside the halls and
+  // the still air of a tram saloon) have optics that throw their light
+  // down: a cos³ beam with the same flux as the bare glass, so each lamp
+  // leaves a pool on the wet ground beneath it instead of a flat wash.
+  const still = level.clearAir ?? [];
+  const beam = (v) => v.kind === 'surface' && v.indoor < 0 && v.n && v.n.y < -0.7 && v.p.y > 2.5 && !still.some(b => b.containsPoint(v.p));
   for (const v of vpls) {
+    const focus = beam(v);
     // Emissive levels are set for how a lamp looks; a real lamp outshines a
     // lit wall by far more. surfaceGain restores the light it throws.
     const k = v.kind === 'surface' ? surfaceGain : 1;
@@ -84,7 +91,7 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
             // Lambertian emitter: intensity falls with the cosine off its normal.
             const ce = nn ? -(nn.x * dx + nn.y * dy + nn.z * dz) / d : 1;
             if (ce <= 0) continue;
-            s = ce / (d2 + r2);
+            s = (focus ? 2 * ce * ce * ce : ce) / (d2 + r2);
           }
           evals++;
           const er = r * s, eg = g * s, eb = b * s, el = lum(er, eg, eb) * 0.5 / d;

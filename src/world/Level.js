@@ -40,24 +40,26 @@ const rand = (a, b) => a + rnd() * (b - a);
 
 // Overcast night sky over a lit town (Tideway): a dim warm skyglow toward
 // the town (+z), darker over the sea, and a low cloud base lit from below.
-const NIGHT_SKY_PARS = `\nuniform float uTime; uniform sampler2D uNoise;`;
+const NIGHT_SKY_PARS = `\nuniform float uTime; uniform sampler2D uNoise; uniform float uSkyExp;`;
 const NIGHT_SKY = `
             {
               vec3 d = normalize(vSkyDir);
               float el = d.y, h = clamp(el, 0.0, 1.0);
-              float town = smoothstep(-0.6, 0.8, d.z);
-              // Overcast over a lit city: the low cloud takes the street light
-              // from below. Orange-grey and brightest at the horizon, where the
-              // eye looks through the most lit haze; dark near the zenith.
-              // Linear values that the night grade shows at about #3a2e28 low
-              // over the town and #120f10 overhead.
-              vec3 hor = mix(vec3(0.04, 0.028, 0.022), vec3(0.054, 0.034, 0.025), town);
-              vec3 zen = vec3(0.0095, 0.0056, 0.0056);
-              vec3 glow = mix(hor, zen, pow(smoothstep(0.0, 1.0, h), 0.9));
+              // One cloud deck all round: the town lights it from below over
+              // the harbour as much as over the street, a shade more over the
+              // town (+z). Orange-grey and brightest at the horizon, where the
+              // eye looks through the most lit haze, grey-brown overhead.
+              // Linear values that the night grade shows at about (45, 32, 26)
+              // at the horizon and (15, 12, 12) overhead, wherever the meter
+              // stands (uSkyExp cancels the camera's exposure).
+              float town = smoothstep(-0.8, 0.8, d.z);
+              vec3 hor = vec3(0.043, 0.0296, 0.024) * (0.95 + 0.1 * town);
+              vec3 zen = vec3(0.0171, 0.0138, 0.0132);
+              vec3 glow = mix(hor, zen, pow(smoothstep(0.0, 0.85, h), 0.8));
               // The cloud base, a plane half a kilometre up, drifting: masses
               // a few hundred metres across with ragged edges. Thick cloud
-              // sends more of the street light back down; where it thins the
-              // dark above shows through.
+              // sends more of the street light back down; thinner patches are
+              // a little darker, never black.
               vec2 cp = d.xz / (h + 0.04) + vec2(uTime * 0.006, uTime * 0.0025);
               vec2 warp = vec2(texture2D(uNoise, cp * 0.02).b, texture2D(uNoise, cp * 0.02 + 0.37).b) - 0.5;
               vec2 q = cp + warp * 0.8;
@@ -65,10 +67,12 @@ const NIGHT_SKY = `
               float c = smoothstep(0.32, 0.68, n);
               // Near the horizon the cloud foreshortens into the haze.
               float amp = smoothstep(0.02, 0.15, h);
-              vec3 col = glow * (1.0 + amp * (0.9 * c - 0.42)) * mix(vec3(0.93, 0.97, 1.05), vec3(1.05, 1.0, 0.94), c);
-              col = mix(col, hor * 0.8, 1.0 - smoothstep(-0.04, 0.01, el));
-              diffuseColor.rgb = col;
+              vec3 col = glow * (1.0 + amp * (0.5 * c - 0.25)) * mix(vec3(0.95, 0.98, 1.03), vec3(1.04, 1.0, 0.96), c);
+              col = mix(col, hor * 0.85, 1.0 - smoothstep(-0.04, 0.01, el));
+              diffuseColor.rgb = col * uSkyExp;
             }`;
+// Exposure the night sky is set for; the meter keeps the sky there (uSkyExp).
+const NIGHT_SKY_EXPOSURE = 1.1;
 
 /** HDRI used for sky + IBL (Poly Haven, CC0). Game.js loads it and passes it to setupEnvironment. */
 // Keep industrial pylons out of the market and vineyard skyline. Only the
@@ -2069,12 +2073,14 @@ export class Level {
     if (dusk) sky.material.color.setRGB(0.15, 0.29, 0.55);
     if (daylight) sky.material.color.setRGB(1.2, 1.42, 1.7);
     const skyParams = { value: new THREE.Vector4(info.dir.x, info.dir.y, info.dir.z, -1) };
+    // The night sky's own exposure: the meter (below) holds it steady.
+    const skyExp = this.skyExposure = { value: 1 };
     // Storm grade on the sky: brooding, cooler upper sky; the warm band at the horizon and the glow around the
     // sun stay bright, so the eye goes to the light breaking through.
     {
       sky.material.onBeforeCompile = (sh) => {
         sh.uniforms.uSkyParams = skyParams;
-        if (dusk) Object.assign(sh.uniforms, { uTime: Materials.unify.uTime, uNoise: Materials.unify.uNoise });
+        if (dusk) Object.assign(sh.uniforms, { uTime: Materials.unify.uTime, uNoise: Materials.unify.uNoise, uSkyExp: skyExp });
         sh.vertexShader = sh.vertexShader
           .replace('#include <common>', '#include <common>\nvarying vec3 vSkyDir;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkyDir = normalize(position);');
@@ -2159,6 +2165,8 @@ export class Level {
     const dust = this.isDepot && buildDust([whBox, whBox, new THREE.Box3(V(-13.5, 0.4, 36), V(9.5, 2.9, 43.6)), new THREE.Box3(V(-13.5, 3.8, 36), V(9.5, 6.4, 43.6))], 1100, new THREE.Color(1.0, 0.8, 0.6).multiplyScalar(0.55), sunDir);
     if (dust) this.group.add(dust);
     this.beginConditions = matchConditions(this, info, hemi, shafts, dust, skyParams);
+    // Night toe (Renderer.nightToe): shadow detail under a stopped-down meter.
+    g.renderer.nightToe?.(dusk ? {} : null);
     if (dusk) {
       // Rainy night port (Conditions.applyNight), also for the menu preview.
       applyNight(this, hemi);
@@ -2192,7 +2200,9 @@ export class Level {
       // tram the camera looks through still air, so the fog thins.
       const clear = [...this.indoorVolumes, ...(this.clearAir ?? [])];
       const fog = g.renderer.scene.fog;
-      const BASE = 1.1, REF = 0.4, FLOOR = 0.08, K = 0.55;
+      // Outdoors the meter compensates less (K_OUT): a camera in a flood's
+      // pool stops down less, so the unlit walls round it keep their shape.
+      const BASE = 1.1, REF = 0.4, FLOOR = 0.08, K = 0.55, K_OUT = 0.42;
       const q = new THREE.Vector3();
       // Lamp glass and tubes: in a night photograph they sit far above the
       // lit walls and clip. The bake, the halos and the probes keep the
@@ -2224,15 +2234,23 @@ export class Level {
         // camera metering the room sets it lower than the incident light
         // says, most in a low saloon, less in the tall hall and lobbies.
         const adapt = !room ? 1 : room.max.y - room.min.y < 4 ? 0.8 : 0.9;
-        const target = THREE.MathUtils.clamp(BASE * adapt * Math.pow((REF + FLOOR) / (E / 5 + FLOOR), K), BASE * 0.35, BASE * 1.4);
+        const target = THREE.MathUtils.clamp(BASE * adapt * Math.pow((REF + FLOOR) / (E / 5 + FLOOR), room ? K : K_OUT), BASE * (room ? 0.35 : 0.45), BASE * 1.4);
         this.meterReading = { E: E / 5, target };
         // A jump no walk can make between frames (spawn, teleport, a QA view) is a cut.
         const cut = p.distanceToSquared(last) > 2.25;
         const dt = Math.min(0.25, (now - t) / 1000);
         ex.value = cut ? target : ex.value + (target - ex.value) * (1 - Math.exp(-dt / (target < ex.value ? 0.4 : 0.8)));
+        // The cloud deck and the haze hold one brightness all round the map:
+        // the sky mostly cancels the meter, so the harbour sky seen from the
+        // lit quay matches the one over the tram street.
+        skyExp.value = Math.pow(NIGHT_SKY_EXPOSURE / Math.max(ex.value, 0.05), 0.8);
+        // The outdoor fill from the cloud deck (SceneProbes probeSkyFill)
+        // follows the sky, so walls lit by it alone hold their level too.
+        probeUniforms.uProbeSky.value.setRGB(...NIGHT.skyFill).multiplyScalar(skyExp.value);
         if (fog?.isFogExp2) {
           const want = room ? NIGHT.fog * 0.3 : NIGHT.fog;
           fog.density = cut ? want : fog.density + (want - fog.density) * (1 - Math.exp(-dt / 0.5));
+          fog.color.setRGB(...NIGHT.horizon).multiplyScalar(skyExp.value);
         }
         last.copy(p); t = now;
       };

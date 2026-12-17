@@ -54,10 +54,36 @@ export function streetGlass(level, exposure = 'open') {
     const { drops, runs, opacity } = WET_GLASS[exposure], m = level.mats.get('glass').clone();
     m.name = `tideway-glass-${exposure}`;
     if (opacity !== undefined) m.opacity = opacity;
+    else nightStreet(m);
     level.mats.surfaceOf?.set(m, 'glass');
     set[exposure] = rainGlass(m, { drops, runs });
   }
   return set[exposure];
+}
+
+// A shop window at night mirrors the street behind the viewer: the lit
+// fronts across the road as a band about eye level, broken into windows,
+// and the lanterns above them. The probes are too coarse to carry that, so
+// the pane adds it, weighted by Schlick's Fresnel and divided by the
+// pane's alpha (blending scales it back), so it shows at grazing angles
+// and hardly at all head on, where the shop's light wins.
+function nightStreet(m) {
+  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey?.bind(m);
+  m.onBeforeCompile = (sh, r) => {
+    prev?.call(m, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{
+      vec3 vv = normalize(-vViewPosition);
+      float cosV = clamp(abs(dot(vv, normal)), 0.0, 1.0);
+      vec3 rw = inverseTransformDirection(reflect(vv, normal), viewMatrix);
+      float fres = 0.04 + 0.96 * pow(1.0 - cosV, 5.0), az = atan(rw.z, rw.x);
+      float fronts = exp(-pow((rw.y - 0.08) * 6.0, 2.0)) * (0.35 + 0.65 * step(0.45, fract(az * 9.0)) * step(0.35, fract(rw.y * 14.0 + 0.2)));
+      float lamps = pow(max(sin(az * 5.0 + 1.0), 0.0), 60.0) * exp(-pow((rw.y - 0.32) * 10.0, 2.0));
+      vec3 env = vec3(0.07, 0.055, 0.04) * fronts + vec3(1.6, 1.3, 0.95) * lamps + vec3(0.018, 0.016, 0.015) * step(0.0, rw.y);
+      outgoingLight += env * fres / max(diffuseColor.a, 0.08);
+    }
+    #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|nightStreet';
 }
 
 // Shops with a striped canvas awning over their windows, and its colours.
@@ -424,6 +450,17 @@ function builtUp(shapes, dep, bevel = 0.003) {
   return { face: part(0), sides: part(1) };
 }
 
+// The chemist's fascia (tramStreet shopfront, streetAtlas 'pharmacy'):
+// its card width and the two lines of halo-lit letters. The trade is set
+// at 48 % of the name's height so it reads from across the street.
+const CHEMIST = {
+  w: BUILDINGS.find(b => b.shop === 'pharmacy').x1 - BUILDINGS.find(b => b.shop === 'pharmacy').x0 - 1.04,
+  lines: [
+    { text: 'Harbour Chemist', font: 'bold PX serif', u: 0.5, v: 0.075, cap: 0.24, face: 0xe2ddcf, kind: 'enamel', side: 0xb9b4a8, dep: 0.03, standoff: 0.025 },
+    { text: [...'PHARMACY'].join('\u2009'), font: 'bold PX sans-serif', u: 0.5, v: -0.175, cap: 0.115, face: 0xe2ddcf, kind: 'enamel', side: 0xb9b4a8, dep: 0.022, standoff: 0.025 },
+  ],
+};
+
 // ---------------------------------------------------------------------------
 // Fascia, shutter, window, sticker and interior cards share one canvas.
 // Lit cards go in an emissive draw, printed matter in a plain one.
@@ -496,17 +533,49 @@ function streetAtlas() {
     text('COIN LAUNDRY · SERVICE WASH · OPEN 7–23', 590, 86, 12, '#46637e', 'center', 'normal');
     age(w, h, 0.18);
   });
-  // Lit from a trough along its top edge: bright under each tube, falling
-  // off down the board and towards the ends.
+  // A painted timber fascia in bottle green. The name is in built-up
+  // letters standing off it on pins, with LEDs on their backs: each letter
+  // throws a soft halo onto the board round its own outline (drawn here from
+  // the same font, sized to the letters), and a weak wash from the trough
+  // above. Rain has run dirt down from the cornice and the paint is dull.
   cell('pharmacy', 0, 288, 1024, 96, (w, h) => {
-    rect(0, 0, w, h, grad(0, 0, 0, h, [[0, '#f4f6f2'], [0.4, '#d9ddd7'], [1, '#9ea69f']]));
+    rect(0, 0, w, h, grad(0, 0, 0, h, [[0, '#24543d'], [0.5, '#1a4430'], [1, '#123222']]));
+    ctx.globalAlpha = 0.06;
+    for (let y = 0; y < h; y += 2) rect(0, y, w, 1, rnd() < 0.5 ? '#000' : '#5a8a70');
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 5; i++) glow((i + 0.5) * w / 5, -10, 90, 'rgba(60,62,58,0.9)');
+    for (let i = 0; i < 5; i++) glow((i + 0.5) * w / 5, -14, 70, 'rgba(40,52,44,0.7)');
+    // Each card spans (w - 2) x (h - 2) texels over CHEMIST.w x 0.62 m.
+    const sx = (w - 2) / CHEMIST.w, sy = (h - 2) / 0.62;
+    for (const f of CHEMIST.lines) {
+      const font = f.font.replace('PX', '120px'), m = (ctx.font = font, ctx.measureText?.(f.text));
+      if (!m?.actualBoundingBoxAscent) continue;
+      const inkW = m.actualBoundingBoxLeft + m.actualBoundingBoxRight, inkH = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+      const kx = f.cap * sx / inkH, ky = f.cap * sy / inkH, far = 3000;
+      const cx = 1 + f.u * (w - 2), cy = 1 + (0.31 - f.v) * sy;
+      ctx.save();
+      ctx.setTransform?.(kx, 0, 0, ky, cx, cy);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      // Shadows ignore the transform: draw far off the card and offset each
+      // shadow back onto it, so only the blurred halo lands.
+      for (const [blur, a] of [[22, 0.5], [9, 0.75], [3, 0.55]]) {
+        ctx.shadowColor = `rgba(205,240,222,${a})`; ctx.shadowBlur = blur; ctx.shadowOffsetX = -far;
+        ctx.fillStyle = '#fff';
+        ctx.fillText(f.text, far / kx - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2, (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+      }
+      ctx.restore();
+    }
     ctx.globalCompositeOperation = 'source-over';
-    rect(0, 0, w, h, grad(0, 0, w, 0, [[0, 'rgba(0,0,0,0.22)'], [0.08, 'rgba(0,0,0,0)'], [0.92, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.22)']]));
-    rect(0, h - 12, w, 12, '#138a4f');
-    rect(0, 0, w, 3, '#138a4f');
-    age(w, h, 0.16);
+    rect(0, 0, w, h, grad(0, 0, w, 0, [[0, 'rgba(0,0,0,0.25)'], [0.06, 'rgba(0,0,0,0)'], [0.94, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.25)']]));
+    // Dirt run down from the cornice drip, and splashes along the foot.
+    for (let i = 0; i < 70; i++) {
+      ctx.globalAlpha = 0.05 + rnd() * 0.12;
+      rect(rnd() * w, 0, 1 + rnd() * 3, h * (0.2 + rnd() * 0.8), '#0b120d');
+    }
+    ctx.globalAlpha = 1;
+    rect(0, h - 10, w, 10, grad(0, h - 10, 0, h, [[0, 'rgba(20,18,14,0)'], [1, 'rgba(20,18,14,0.5)']]));
+    rect(0, 0, w, 3, '#0f2a1c'); rect(0, h - 4, w, 4, '#0f2a1c');
+    age(w, h, 0.28);
   });
   cell('grill', 0, 384, 1024, 96, (w, h) => {
     rect(0, 0, w, h, grad(0, 0, 0, h, [[0, '#c0171f'], [1, '#86101a']]));
@@ -1019,6 +1088,39 @@ function streetAtlas() {
     ctx.beginPath(); ctx.arc(288, 96, 24, 0, 7); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(271, 79); ctx.lineTo(305, 113); ctx.stroke();
     age(w, h, 0.1);
+  });
+  // Litter prints (stopFurniture litter): a sodden free newspaper opened
+  // to an inside spread, a crisp packet and a takeaway coffee cup unrolled.
+  cell('news', 1792, 1792, 128, 64, (w, h) => {
+    rect(0, 0, w, h, '#8e8b82');
+    for (const p of [0, 64]) {
+      rect(p + 4, 4, 56, 9, '#232323'); rect(p + 4, 15, 40, 2, '#555');
+      rect(p + (p ? 30 : 6), 20, 26, 18, p ? '#6d7a86' : '#8a6a58');
+      for (let c = 0; c < 3; c++) for (let l = 0; l < 13; l++) {
+        const x0 = p + 4 + c * 19, y0 = 20 + l * 3.1;
+        if (x0 + 17 > p + (p ? 30 : 6) && x0 < p + (p ? 56 : 32) && y0 < 39) continue;
+        rect(x0, y0, 15 + rnd() * 2, 1, '#6a6862');
+      }
+    }
+    rect(63, 0, 2, h, 'rgba(60,55,48,0.4)');
+    // Soaked through: grey blotches and the ink of the far side showing.
+    for (let i = 0; i < 22; i++) glow(rnd() * w, rnd() * h, 8 + rnd() * 18, 'rgba(52,54,54,0.45)');
+    age(w, h, 0.35);
+  });
+  cell('crisps', 1920, 1792, 64, 64, (w, h) => {
+    rect(0, 0, w, h, grad(0, 0, w, h, [[0, '#1d4fa8'], [1, '#12357a']]));
+    rect(0, 0, w, 6, '#c9ccd0'); rect(0, h - 6, w, 6, '#c9ccd0');
+    for (let x = 0; x < w; x += 3) { rect(x, 0, 1, 6, '#8a8e92'); rect(x, h - 6, 1, 6, '#8a8e92'); }
+    disc(32, 26, 15, '#f2c230'); text('SALT', 32, 26, 9, '#c0171f');
+    text('& VINEGAR', 32, 46, 8, '#ffffff', 'center', 'normal');
+    age(w, h, 0.15);
+  });
+  cell('cup', 1984, 1792, 64, 64, (w, h) => {
+    rect(0, 0, w, h, '#ece8de');
+    rect(0, 22, w, 24, '#7a5434');
+    disc(20, 34, 7, '#1f6b46'); disc(52, 34, 7, '#1f6b46');
+    rect(0, 0, w, 3, '#d8d2c4');
+    age(w, h, 0.2);
   });
   // The stop's name panel: a yellow tram roundel, the name and the lines.
   cell('stopHead', 1792, 1856, 256, 64, (w, h) => {
@@ -1884,18 +1986,17 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     mart: { text: 'HARBOUR MART', font: 'bold PX sans-serif', u: 0.4, cap: 0.3, face: hdr(0xffffff, 2.4), kind: 'light', side: 0xd8d8d2 },
     noodle: { text: 'NAMI NOODLE BAR', font: 'bold PX serif', u: 0.5, cap: 0.27, face: hdr(0xffb15a, 2.2), kind: 'light', side: 0x3a2418 },
     wash: { text: 'WASHHOUSE', font: 'bold PX serif', u: 0.57, cap: 0.32, face: 0x1f3f6e, kind: 'enamel', side: 0x1a3358 },
-    // A trading name and the trade underneath it, in green built-up letters.
-    pharmacy: [
-      { text: 'Harbour Chemist', font: 'bold PX serif', u: 0.5, v: 0.08, cap: 0.25, face: hdr(0x1fae60, 1.5), kind: 'light', side: 0xe9ece8, dep: 0.035 },
-      { text: [...'PHARMACY'].join('\u2009'), font: 'bold PX sans-serif', u: 0.5, v: -0.15, cap: 0.1, face: hdr(0x138a4f, 1.3), kind: 'light', side: 0xe9ece8, dep: 0.035 },
-    ],
+    // A trading name and the trade underneath it: halo-lit built-up letters
+    // in satin cream on pins off the painted board (CHEMIST).
+    pharmacy: CHEMIST.lines,
     grill: { text: 'PIER GRILL', font: 'bold PX sans-serif', u: 0.4, cap: 0.34, face: hdr(0xfff3dc, 2.3), kind: 'light', side: 0x7a1016 },
   };
   const letters = (W, f, x, y, z, dep = 0.04) => {
     const L = lettering(f.text, f.font, f.cap, dep);
     if (!L) return;
-    W.add(L.face.translate(x, y, z), f.face, f.kind);
-    W.add(L.sides.translate(x, y, z), f.side, 'enamel');
+    const off = f.standoff ?? 0;
+    W.add(L.face.translate(x, y, z + off), f.face, f.kind);
+    W.add(L.sides.translate(x, y, z + off), f.side, 'enamel');
   };
   const SHOPP = {
     plinthCap: prof([0, 0], [0.03, 0], P.ovolo(0.03, 0, 0.045, 0.02, 2), [0.045, 0.03], P.cavetto(0.045, 0.03, 0.0, 0.07, 3), [0, 0.07]),
@@ -1965,7 +2066,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     W.box(cx, fy, 0.05, fw, 0.68, 0.1, paint, 'enamel', 0.006);
     W.frame(SHOPP.bolection, cx, fy, fw, 0.68, 0.1, paint, 'enamel');
     const cardW = fw - 0.06;
-    W.card(lit, b.shop, cx, fy, 0.101, cardW, 0.62, undefined, { wash: 0.62, pharmacy: 0.42 }[b.shop] ?? 1);
+    W.card(lit, b.shop, cx, fy, 0.101, cardW, 0.62, undefined, { wash: 0.62, pharmacy: 0.6 }[b.shop] ?? 1);
     for (const f of [FASCIA[b.shop]].flat()) letters(W, f, cx - cardW / 2 + f.u * cardW, fy + (f.v ?? 0.02), 0.102, f.dep);
     if (b.shop === 'pharmacy') chemistSign(W, cx, fy, cardW);
     W.run(SHOPP.cornice, [[L0, 0], [L1, 0]], 3.85, stone, 'stone');
@@ -2366,10 +2467,26 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   // bottles with their labels. Each stands up to 10 mm either side of its
   // line and cartons turn up to 5 degrees; a few are knocked over, and
   // about one run in seven has sold out, leaving the shelf bare.
-  function stock(W, xa, xb, y, zf, depth, hmax) {
+  // A shelf is stocked by category, as a shop plans it: mix holds the
+  // shares of cartons and of cartons plus cans, the rest bottles. Facings
+  // run wider, and a carton's sides take its front's colour. The draws of
+  // the old mixed shelf are still taken from the street's sequence, so the
+  // buildings after the shop keep their dressing.
+  const DRY = new Proxy({}, { get: (t, k) => (k === 'm' ? new THREE.Matrix4() : () => {}) });
+  function stockShelf(W, xa, xb, y, zf, depth, hmax, mix) {
+    const s0 = seed;
+    stock(DRY, xa, xb, y, zf, depth, hmax);
+    const s1 = seed;
+    seed = (s0 * 48271) % 2147483647 || 1;
+    stock(W, xa, xb, y, zf, depth, hmax, mix);
+    seed = s1;
+  }
+  function stock(W, xa, xb, y, zf, depth, hmax, mix = null) {
     const back = () => 0.012 + (rnd() - 0.5) * 0.02;
+    const [cartons, cans] = mix ?? [0.5, 0.82];
     // A carton's printed front, turned with its box.
     const front = (cx, cy, zc, w, h, bd, ry, crop, lying) => {
+      if (W === DRY) return;
       const g = new THREE.PlaneGeometry(w, h);
       if (lying) g.rotateZ(PI / 2);
       print.shape('packs', g.translate(0, 0, bd / 2 + 0.0015).rotateY(ry).translate(cx, cy, zc).applyMatrix4(W.m), crop);
@@ -2377,9 +2494,10 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     let x = xa + 0.01;
     while (x < xb - 0.05) {
       if (rnd() < 0.15) { x += 0.06 + rnd() * 0.2; continue; }
-      const type = rnd(), col = new THREE.Color(pick(BRANDS)).multiplyScalar(0.5 + rnd() * 0.35), n = 1 + floor(rnd() * 4);
-      if (type < 0.5) {
+      const type = rnd(), col = new THREE.Color(pick(BRANDS)).multiplyScalar(0.5 + rnd() * 0.35), n = (mix ? 2 : 1) + floor(rnd() * 4);
+      if (type < cartons) {
         const bw = 0.05 + rnd() * 0.07, bh = min(hmax, 0.1 + rnd() * 0.16), bd = depth * (0.55 + rnd() * 0.4), crop = [floor(rnd() * 16) / 16, 0, 1 / 16, 1];
+        if (mix) col.set(BRANDS[round(crop[0] * 16) % 12]).multiplyScalar(0.75);
         for (let k = 0; k < n && x + bw < xb; k++) {
           const ry = (rnd() - 0.5) * 0.17, zc = zf - bd / 2 - back();
           if (rnd() < 0.1 && bh > 1.3 * bw && x + bh < xb) {
@@ -2393,7 +2511,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
             x += bw + 0.004 + rnd() * 0.008;
           }
         }
-      } else if (type < 0.82) {
+      } else if (type < cans) {
         const r = 0.032, h = min(hmax, rnd() < 0.5 ? 0.115 : 0.165);
         for (let k = 0; k < 2 * n && x + 2 * r < xb; k++, x += 2 * r + 0.003 + rnd() * 0.004) {
           const cz = zf - r - back();
@@ -2439,10 +2557,13 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     for (let i = 0; i <= bays; i++) W.box(xa + (i * (xb - xa)) / bays, (FOOT + top) / 2, zBack + depth / 2, 0.03, top - FOOT, depth, 0x2e3236, 'metal');
     W.box((xa + xb) / 2, FOOT + 0.07, zBack + depth / 2, xb - xa, 0.14, depth, 0x2e3236, 'metal');
     W.box((xa + xb) / 2, top - 0.012, zBack + depth / 2, xb - xa, 0.024, depth, 0xd8dadb, 'laminate');
-    for (const y of levels) {
+    // Bottled drinks at the foot, cans, then cereals and dry goods, sauces
+    // and oils, and snacks at the top.
+    const mixes = [[0.1, 0.3], [0.12, 0.9], [0.85, 0.95], [0.3, 0.38], [0.45, 0.97]];
+    levels.forEach((y, i) => {
       W.box((xa + xb) / 2, y - 0.012, zBack + depth / 2, xb - xa, 0.024, depth, 0xd8dadb, 'laminate');
-      stock(W, xa, xb, y, zBack + depth - 0.01, depth - 0.04, 0.3);
-    }
+      stockShelf(W, xa, xb, y, zBack + depth - 0.01, depth - 0.04, 0.3, mixes[i % mixes.length]);
+    });
   }
 
   function interior(b, x0, x1, door) {
@@ -2566,10 +2687,10 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     const g0 = x0 + 1.9, g1 = x1 - 3.3, gz = -1.15;
     W.box((g0 + g1) / 2, 0.75, gz, g1 - g0, 1.3, 0.06, 0x3c4146, 'laminate');
     W.box((g0 + g1) / 2, FOOT + 0.07, gz + 0.18, g1 - g0, 0.14, 0.38, 0x2e3236, 'metal');
-    for (const y of [0.32, 0.68, 1.04]) {
+    [[0.32, [0.2, 0.86]], [0.68, [0.9, 0.96]], [1.04, [0.35, 0.5]]].forEach(([y, mix]) => {
       W.box((g0 + g1) / 2, y - 0.012, gz + 0.2, g1 - g0, 0.024, 0.38, 0xd8dadb, 'laminate');
-      stock(W, g0, g1, y, gz + 0.38, 0.34, 0.3);
-    }
+      stockShelf(W, g0, g1, y, gz + 0.38, 0.34, 0.3, mix);
+    });
     W.box((g0 + g1) / 2, 1.41, gz, g1 - g0 + 0.04, 0.03, 0.5, 0xd8dadb, 'laminate');
     cases(W, g0, g1, 1.425, gz, 0.46);
     for (const e of [g0, g1]) {
@@ -2633,8 +2754,9 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       const cx = (x0 + x1) / 2 + (i - 1) * 1.3, cz = -0.62, ch = (cw * ph) / pw, cy = 2.3;
       const crop = [px / 512, py / 256, pw / 512, ph / 256], p = W.at(cx, cy, cz - 0.0015);
       W.box(cx, cy, cz, cw, ch, 0.002, 0xf4f4f0, 'laminate');
-      W.card(print, 'promo', cx, cy, cz + 0.0015, cw, ch, crop);
-      print('promo', p[0], p[1], p[2], cw, ch, W.yaw + PI, crop);
+      // Under the ceiling panels the cards read as lit as the shelves do.
+      W.card(lit, 'promo', cx, cy, cz + 0.0015, cw, ch, crop, 0.62);
+      lit('promo', p[0], p[1], p[2], cw, ch, W.yaw + PI, crop, 0.5);
       for (const e of sides) W.rod([cx + e * (cw / 2 - 0.02), cy + ch / 2, cz], [cx + e * (cw / 2 - 0.02), 3.03, cz], 0.0012, 0x8a8f92, 'metal', 3);
     });
   }
@@ -3133,13 +3255,15 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       d.box(p[0], CW + 0.012, p[2], 0.04, 0.02, 0.022, 0x8e989b, 'metal');
     }
   }
-  wire.slice(1, -1).forEach(([u, z], i) => {
-    catenaryPole(d, u, z, 27 + i);
+  const lenses = wire.slice(1, -1).map(([u, z], i) => {
     solid(u, 3.5, 24.9, 0.34, 7, 0.34);
+    return catenaryPole(d, u, z, 27 + i);
   });
-  // Wall lanterns on the party walls and the substation's middle pier,
-  // about 18 m apart, above the shop cornices.
-  for (const x of [-24.6, -5.4, 12.8, 30.0]) wallLantern(level, d, x, 4.93);
+  poleThrow(level, lenses);
+  // Wall lanterns light the footway and shopfronts in the long gaps
+  // between the lighting columns: on the party walls and the substation's
+  // middle pier, above the shop cornices.
+  for (const x of [-24.6, -14.2, 12.8, 30.0]) wallLantern(level, d, x, 4.93);
   kitchenExtract(level, d, -13.4, 4.48);
   lockedBike(d, 8.746, 23.93);
   for (const s of sides) {
@@ -3180,12 +3304,14 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
         d.rod([gx + e * 0.035, y, z], [gx + e * 0.05, y, z], 0.03, frame, 'metal', 12);
         d.bolt(gx + e * 0.05, y, z, 0.008, 0x8a8f92, e, 0, 0);
       }
-      // Manifestation (TidewayArtwork glassMarks): a frosted logo at 1.5 m
-      // and a dashed band at 925 mm on both faces, either side of the
-      // 6-sheet case that fills the middle of the screen (z 15.1 +- 0.69).
+      // Manifestation (TidewayArtwork glassMarks) on both faces of the
+      // glass: the whole east screen, and the front half of the west one
+      // ahead of its 6-sheet case (stopFurniture, z 15.1 - CASE_BACK +- 0.69).
       // Local x runs along the screen (x = sz - z), z out of it.
       const screen = new THREE.Matrix4().makeRotationY(PI / 2).setPosition(gx, lift, sz);
-      for (const k of sides) marksFor(level).pane(screen, k * 0.9725, 0.505, { t: 0.0355 });
+      const caseFront = CASE_BACK - 0.69;
+      if (s > 0) marksFor(level).pane(screen, 0, 2.55, { t: 0.0355 });
+      else marksFor(level).pane(screen, (caseFront - 1.275) / 2, caseFront + 1.275, { t: 0.0355 });
       // Gutter along the canopy edge, its water channel and a downpipe
       // down the outer face of the post.
       const gz = sz + s * 1.82;
@@ -3789,6 +3915,110 @@ function roofSilt() {
   t.anisotropy = 4;
   return t;
 }
+// Litter, sculpted from parametric surfaces. Each piece sits on the floor
+// at y and is turned yaw about its own centre.
+const litterNoise = (a, b, k) => sin(a * 17.1 + b * 5.3 + k) * cos(b * 13.7 - a * 3.1 + 2 * k);
+// A 330 ml can lying on its side, stamped flat in the middle so its wall
+// buckles into folds, with its rims and the pull tab.
+function crushedCan(d, x, y, z, yaw, color) {
+  const R = 0.033, L = 0.115, g = new THREE.CylinderGeometry(R, R, L, 20, 12, true), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const px = p.getX(i), py = p.getY(i), pz = p.getZ(i), t = py / L, th = Math.atan2(pz, px);
+    const c = Math.exp(-(((t - 0.06) / 0.22) ** 2));
+    const fold = 1 + 0.2 * c * sin(6 * th + 10 * t) + 0.04 * litterNoise(th, t, 1.3);
+    // Squashed toward the ground (local x becomes height once lying).
+    p.setXYZ(i, px * fold * (1 - 0.5 * c), py * (1 - 0.18 * c), pz * fold * (1 + 0.16 * c));
+  }
+  g.computeVertexNormals();
+  const lie = m => m.rotateZ(PI / 2).rotateY(yaw).translate(x, y + R * 0.62, z);
+  d.add(lie(g), color, 'enamel');
+  for (const e of sides) {
+    const rim = new THREE.TorusGeometry(R * 0.93, 0.0028, 4, 18).rotateX(PI / 2).translate(0, e * L / 2, 0);
+    const end = new THREE.CircleGeometry(R * 0.9, 18).rotateX(e > 0 ? -PI / 2 : PI / 2).translate(0, e * (L / 2 - 0.004), 0);
+    d.add(lie(rim), 0xc9cdd0, 'metal');
+    d.add(lie(end), 0xb2b7ba, 'metal');
+  }
+  d.add(lie(new THREE.BoxGeometry(0.004, 0.003, 0.018).translate(0.006, L / 2 - 0.002, 0)), 0xd5d8da, 'metal');
+}
+// A free paper, opened and soaked, lying across the paving: a folded spread
+// clinging to the ground with its crease raised and the edges lifting.
+function wetPaper(print, x, y, z, yaw) {
+  const g = new THREE.PlaneGeometry(0.46, 0.3, 14, 9).rotateX(-PI / 2), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const px = p.getX(i), pz = p.getZ(i);
+    const crease = 0.012 * Math.exp(-((px / 0.03) ** 2)), edge = 0.01 * max(0, abs(pz) / 0.15 - 0.7) ** 2 * 10;
+    p.setY(i, 0.003 + crease + edge + 0.0025 * (1 + litterNoise(px * 6, pz * 6, 0.4)));
+  }
+  g.computeVertexNormals();
+  print.shape('news', g.rotateY(yaw).translate(x, y, z));
+}
+// A paper coffee cup trodden flat: a tapered cup squashed to an oval and
+// lying on its side, its sleeve still on, the lid knocked off beside it.
+function flatCup(d, print, x, y, z, yaw) {
+  const g = new THREE.CylinderGeometry(0.044, 0.03, 0.105, 18, 6, true), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) / 0.105 + 0.5, flat = 0.2 + 0.18 * t;
+    p.setXYZ(i, p.getX(i) * (1 + 0.08 * litterNoise(t, p.getZ(i) * 20, 2)), p.getY(i), p.getZ(i) * flat);
+  }
+  g.computeVertexNormals();
+  const lie = m => m.rotateX(PI / 2).rotateY(yaw).translate(x, y + 0.018, z);
+  print.shape('cup', lie(g));
+  const lid = new THREE.CylinderGeometry(0.046, 0.046, 0.008, 18).scale(1, 1, 0.9);
+  d.add(lid.rotateZ(0.12).translate(x + 0.16 * cos(yaw), y + 0.006, z - 0.16 * sin(yaw)), 0xf0eee8, 'laminate');
+}
+// A crisp packet: a pillow of foil, puffed in the middle, crimped flat at
+// both seals and crinkled all over.
+function crispPacket(print, x, y, z, yaw) {
+  const g = new THREE.PlaneGeometry(0.13, 0.18, 8, 12).rotateX(-PI / 2), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) / 0.065, v = p.getZ(i) / 0.09;
+    const puff = 0.016 * max(0, 1 - u * u) * max(0, 1 - (abs(v) / 0.86) ** 6);
+    p.setY(i, 0.003 + puff + 0.0025 * litterNoise(u * 3, v * 3, 4.1));
+  }
+  g.computeVertexNormals();
+  print.shape('crisps', g.rotateY(yaw).translate(x, y, z));
+}
+
+// A precast concrete planter, long along z: battered walls of exposed
+// aggregate on a shadow-gap plinth, a weathered cap with a drip edge, rain
+// stains run down from the cap, bark over the soil and three clipped
+// evergreen mounds, with a can lost in the bark.
+function planter(d, x, y, z, seed) {
+  const taper = (w0, d0, w1, d1, h) => {
+    const g = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const top = p.getY(i) > 0.5; p.setXYZ(i, p.getX(i) * (top ? w1 : w0), p.getY(i) * h, p.getZ(i) * (top ? d1 : d0)); }
+    g.computeVertexNormals();
+    return g;
+  };
+  const stone = 0x8d8a83, cap = 0x9a978f;
+  d.add(taper(0.5, 1.4, 0.5, 1.4, 0.05).translate(x, y, z), 0x2e2d2a, 'stone');
+  d.add(taper(0.56, 1.46, 0.6, 1.5, 0.64).translate(x, y + 0.05, z), stone, 'stone');
+  d.add(taper(0.64, 1.54, 0.63, 1.53, 0.06).translate(x, y + 0.69, z), cap, 'stone');
+  d.box(x, y + 0.694, z, 0.645, 0.012, 1.545, 0x6f6c66, 'stone');
+  // Rain stains: dark runs down each face from the cap's drip.
+  let r = 91 + seed * 17;
+  const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 16; k++) {
+    const side = k % 4, len = 0.15 + rnd() * 0.4, t = (rnd() - 0.5) * 0.9, w = 0.015 + rnd() * 0.05;
+    const along = side < 2, f = side % 2 ? 1 : -1, yy = y + 0.69 - len / 2;
+    if (along) d.box(x + f * (0.29 + 0.02 * (yy - y) / 0.64 + 0.002), yy, z + t * 1.4, 0.002, len, w, 0x4a4842, 'stone');
+    else d.box(x + t * 0.5, yy, z + f * (0.74 + 0.02 * (yy - y) / 0.64 + 0.002), w, len, 0.002, 0x4a4842, 'stone');
+  }
+  // Bark mulch, the mounds and a lost can.
+  d.box(x, y + 0.68, z, 0.52, 0.02, 1.42, 0x2b1f16, 'paint');
+  for (let k = 0; k < 3; k++) {
+    const g = new THREE.SphereGeometry(1, 18, 12), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const a = p.getX(i), b = p.getY(i), c = p.getZ(i);
+      const n = 1 + 0.1 * litterNoise(a * 2.3 + k, c * 2.1, b * 3 + k) + 0.05 * sin(19 * a + 11 * b) * cos(17 * c - 7 * b);
+      p.setXYZ(i, a * n * 0.27, max(b, -0.3) * n * 0.2, c * n * 0.27);
+    }
+    g.computeVertexNormals();
+    d.add(g.translate(x + (k - 1) * 0.03, y + 0.72, z + (k - 1) * 0.44), [0x2c4a24, 0x335628, 0x27421f][k], 'leaf');
+  }
+  crushedCan(d, x + 0.15, y + 0.69, z + 0.62, 2.1 + seed, 0x1f8a4c);
+}
+
 // A knotted black refuse sack: a lumpy body slumped on a flat base, gathered
 // to a neck, with the tied ears on top.
 function binBag(d, x, y, z, turn) {
@@ -3813,6 +4043,9 @@ function binBag(d, x, y, z, turn) {
 // 6-sheet posters (1.2 x 1.8 m, 256 x 384 px) so none repeats in a view,
 // the tram times, and the yellow ticket header. Each poster is backlit
 // unevenly, brightest in the middle and a fifth darker at its edges.
+// The shelter's 6-sheet case sits this far behind the middle of its end
+// screen, clear of the bench (stopFurniture).
+const CASE_BACK = 0.52;
 const POSTER_CELLS = {
   ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['p' + i, [(i % 4) * 256, floor(i / 4) * 384, 256, 384]])),
   times: [0, 768, 256, 256], tickets: [256, 768, 512, 128],
@@ -3880,8 +4113,10 @@ function posterSheet(level) {
   art.forEach((draw, i) => {
     const [a, b, w, h] = POSTER_CELLS['p' + i];
     x.save(); x.translate(a, b); x.beginPath(); x.rect(0, 0, w, h); x.clip(); draw();
-    const v = x.createRadialGradient(w / 2, h * 0.45, h * 0.15, w / 2, h / 2, h * 0.62);
-    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.2)');
+    // Backlight from tubes behind a diffuser: a hot centre, falling off
+    // toward the edges and darkest in the corners.
+    const v = x.createRadialGradient(w / 2, h * 0.45, h * 0.1, w / 2, h / 2, h * 0.66);
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(0.55, 'rgba(0,0,0,0.12)'); v.addColorStop(1, 'rgba(0,0,0,0.36)');
     rect(0, 0, w, h, v);
     x.restore();
   });
@@ -4027,6 +4262,19 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     }
   }
 
+  // The concrete road barriers standing out on the platform (tideway.js
+  // keeps their colliders, 1.54 x 0.64 x 0.83 m along z) are drawn instead
+  // as precast planters of clipped evergreens, the kind set out on newer
+  // platforms, so the cover stays where it was.
+  const barriers = level.propInst?.barrier;
+  for (const s of sides) {
+    const px = s * 17.3, pz = 16.05;
+    const i = barriers?.findIndex(m => abs(m.elements[12] - px) < 0.05 && abs(m.elements[14] - pz) < 0.05) ?? -1;
+    if (i < 0) continue;
+    barriers.splice(i, 1);
+    planter(d, px, stopFloor(px, pz), pz, s);
+  }
+
   // Contact shadow tight round each litter bin's plinth, and the sacks.
   const can = level.props?.trashCan?.size ?? { x: 0.77, z: 0.55 };
   for (const [x, z] of bins) level.blob(x, z, can.x + 0.08, can.z + 0.08, 0, stopFloor(x, z) + 0.013);
@@ -4144,19 +4392,43 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     else poster(level, 'times', [ix - out * 0.2115, y0 + 1.5, iz], 1.1, 1.1, -out * PI / 2);
     level.blob(ix, iz, 0.8, 1.9, 0, y0 + 0.013);
   }
-  // 6-sheet cases in both shelter ends, round the glass: a different poster
-  // on every face.
-  const ends = { [-1]: ['p2', 'p7'], 1: ['p0', 'p5'] };
-  for (const [x, y, z] of screens) {
-    const out = sign(x), cy = STOP.top + 1.24;
-    d.box(x, cy, z, 0.11, 2.0, 1.38, 0x2b3036, 'powder', 0.015);
-    ends[out].forEach((id, k) => {
-      const e = k ? -out : out, fx = x + e * 0.0555;
-      poster(level, id, [fx + e * 0.001, cy, z], 1.2, 1.8, e * PI / 2);
-      for (const a of sides) {
-        d.box(fx, cy + a * 0.915, z, 0.012, 0.03, 1.26, 0x9aa0a3, 'metal');
-        d.box(fx, cy, z + a * 0.615, 0.012, 1.86, 0.03, 0x9aa0a3, 'metal');
+  // One 6-sheet case, as on an Adshel: it forms the rear half of the west
+  // end screen, perpendicular to the bench and clear of its arm by 0.45 m,
+  // so the front half of the end stays glass and the way out to the
+  // platform edge is open. A brushed aluminium case with a radiused edge
+  // and a drip cap. The advert faces the approach along the platform; the
+  // seated side is the stop's information face, the network map, times and
+  // fares at reading height over a plain brushed panel, so the bench arm
+  // hides nothing. Each face is behind a gasketed glass door with a key
+  // lock. The east end is plain glass.
+  for (const [x, , z] of screens) {
+    if (x > 0) continue;
+    const out = sign(x), cy = STOP.top + 1.24, cz = z - CASE_BACK, alu = 0x9da3a6;
+    d.box(x, cy, cz, 0.11, 2.02, 1.38, alu, 'stainless', 0.03);
+    d.box(x, cy + 1.035, cz, 0.13, 0.05, 1.42, 0x6f7578, 'metal', 0.012);
+    d.box(x, STOP.top + 0.12, cz, 0.12, 0.24, 1.3, 0x2b3036, 'powder', 0.01);
+    [['p7', out], ['info', -out]].forEach(([id, e]) => {
+      const fx = x + e * 0.0555;
+      if (id !== 'info') poster(level, id, [fx + e * 0.002, cy, cz], 1.2, 1.8, e * PI / 2);
+      else {
+        // Printed on a white backing sheet; the map and fares are lit cards.
+        d.box(fx + e * 0.001, cy + 0.3, cz, 0.002, 1.22, 1.2, 0xe9e7e0, 'laminate');
+        d.box(fx + e * 0.0015, cy + 0.86, cz, 0.002, 0.08, 1.2, 0x1d2b3a, 'laminate');
+        lit('netmap', fx + e * 0.003, cy + 0.5, cz, 1.12, 0.56, e * PI / 2, undefined, 0.85);
+        poster(level, 'times', [fx + e * 0.003, cy - 0.05, cz + e * 0.27], 0.5, 0.5, e * PI / 2);
+        lit('fares', fx + e * 0.003, cy - 0.05, cz - e * 0.29, 0.46, 0.46, e * PI / 2, undefined, 0.85);
       }
+      // Glass door: rain-beaded on the open outer face, clear inside.
+      const door = new THREE.PlaneGeometry(1.25, 1.85).rotateY(e * PI / 2).translate(fx + e * 0.012, cy, cz);
+      level.mesh(streetGlass(level, e === out ? 'sheltered' : 'cover'), door, { cast: false });
+      // Door frame: a slim black gasket inside an aluminium section.
+      for (const a of sides) {
+        d.box(fx + e * 0.008, cy + a * 0.935, cz, 0.018, 0.04, 1.32, alu, 'stainless', 0.006);
+        d.box(fx + e * 0.008, cy, cz + a * 0.635, 0.018, 1.91, 0.04, alu, 'stainless', 0.006);
+        d.box(fx + e * 0.009, cy + a * 0.912, cz, 0.006, 0.008, 1.24, 0x111213, 'rubber');
+        d.box(fx + e * 0.009, cy, cz + a * 0.612, 0.006, 1.83, 0.008, 0x111213, 'rubber');
+      }
+      d.rod([fx + e * 0.014, cy - 0.72, cz + 0.66], [fx + e * 0.022, cy - 0.72, cz + 0.66], 0.009, 0x3a3f43, 'metal', 8);
     });
   }
   // The hall frontage's east cases and one face of its timetable case
@@ -4193,13 +4465,17 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     d.rod([x, y, z], [x + dx * 0.022, y, z + dz * 0.022], 0.0038, 0xe6e1d6, 'paint', 5);
     d.rod([x + dx * 0.022, y, z + dz * 0.022], [x + dx * 0.032, y, z + dz * 0.032], 0.004, 0xc98a4a, 'paint', 5);
   }
-  // A foam takeaway box dropped by the west bin, its lid sprung open.
+  // Litter where it gathers: a crushed can and a soaked free paper against
+  // the bin plinths, a coffee cup trodden flat by the shelter, a crisp
+  // packet blown under the bench, another can in the kerb channel.
   {
-    const [bx, bz] = bins[0], x = bx + 0.62, z = bz + 0.55, y = stopFloor(x, z), turn = 0.5;
-    const shell = (g, c) => d.add(g.rotateY(turn).translate(x, y, z), c, 'laminate');
-    shell(new THREE.BoxGeometry(0.2, 0.055, 0.15).translate(0, 0.028, 0), 0xe9e6dc);
-    shell(new THREE.BoxGeometry(0.2, 0.05, 0.15).translate(0, 0.025, 0.075).rotateX(-2.1).translate(0, 0.056, -0.075), 0xe4e1d6);
-    shell(new THREE.BoxGeometry(0.17, 0.004, 0.12).translate(0, 0.052, 0.005), 0x8a5a2a);
+    const [wx, wz] = bins[0], [ex, ez] = bins[1] ?? bins[0];
+    crushedCan(d, wx + 0.5, stopFloor(wx + 0.5, wz + 0.34), wz + 0.34, 0.7, 0xb3141c);
+    crushedCan(d, ex - 0.44, stopFloor(ex - 0.44, ez + 0.36), ez + 0.36, 2.3, 0x2a6fb0);
+    crushedCan(d, -2.6, stopFloor(-2.6, KERB - 0.12), KERB - 0.12, 1.52, 0xc8ccd0);
+    wetPaper(print, wx - 0.42, stopFloor(wx - 0.42, wz + 0.42), wz + 0.42, -0.35);
+    flatCup(d, print, -1.15, stopFloor(-1.15, 16.55), 16.55, 0.9);
+    crispPacket(print, 0.75, stopFloor(0.75, 15.92), 15.92, 2.6);
   }
   for (let i = 0; i < 64; i++) {
     const [x, y, z] = i < 22 ? spot(-30, 30, KERB + 0.15, KERB + 0.6) : i < 40 ? spot(-24, 24, 10.7, 11.4) : spot(-4.5, 4.5, KERB - 0.3, KERB - 0.06);
@@ -4222,7 +4498,10 @@ function insulatorGeo(len = 0.32, n = 5) {
 // Tapered steel column on a bolted base plate with gussets, clamp bands
 // carrying the bracket tube on its insulator, a stay, the messenger
 // saddle and a registration arm holding the contact wire at its stagger.
-// The street is lit from wall lanterns (wallLantern), not from the poles.
+// As on Metrolink and NET street running, the column is a combined
+// OLE and lighting column: above the bracket it steps down to a lighting
+// extension and an outreach arm carries an LED lantern out over the kerb
+// at 8 m (poleLantern). Returns the lens centre.
 function catenaryPole(d, x, wireZ, no) {
   const z = 24.9, grey = 0x465055, steel = 0x8e989b, top = 6.9, y0 = FOOT + 0.03;
   const r = y => 0.165 - (0.055 * (y - y0)) / (top - y0);
@@ -4243,7 +4522,11 @@ function catenaryPole(d, x, wireZ, no) {
   // A slip joint part way up, then the finial.
   const sj = 3.3, rs = r(sj);
   T(prof([rs + 0.002, 0], [rs + 0.012, 0.02], [rs + 0.012, 0.07], [rs + 0.002, 0.09]), sj, grey, 'enamel');
-  T(prof([r(top) + 0.012, 0], [r(top) + 0.012, 0.025], P.cavetto(r(top) + 0.012, 0.025, 0, 0.11, 4)), top, 0x2a2f32, 'enamel');
+  // Top collar and a cast reducer up to the lighting extension.
+  const rt = r(top), ext = 0.068, extTop = 8.42;
+  T(prof([rt + 0.012, 0], [rt + 0.012, 0.05], P.cavetto(rt + 0.012, 0.05, ext + 0.004, 0.16, 5), [ext + 0.004, 0.2]), top, 0x2a2f32, 'enamel');
+  T(prof([ext, 0], [ext - 0.008, extTop - top - 0.2]), top + 0.2, grey, 'enamel');
+  T(prof([ext + 0.006, 0], [ext + 0.006, 0.03], P.cavetto(ext + 0.006, 0.03, 0, 0.09, 4)), extTop, 0x2a2f32, 'enamel');
   // Access door and the yellow pole number plate on the street side.
   d.box(x, 0.85, z - 0.158, 0.12, 0.4, 0.02, 0x343b3f, 'enamel', 0.006);
   for (const y of [0.67, 1.03]) d.bolt(x, y, z - 0.168, 0.008, 0x8a8f92, 0, 0, -1);
@@ -4275,6 +4558,97 @@ function catenaryPole(d, x, wireZ, no) {
   d.box(x, 5.95, zr, 0.05, 0.05, 0.05, 0x7a8083, 'metal', 0.006);
   d.rod([x, 5.95, zr], [x, 5.745, wireZ + 0.04], 0.013, steel, 'metal', 6);
   d.box(x, 5.73, wireZ, 0.08, 0.03, 0.05, 0x9aa0a3, 'metal', 0.006);
+  // Lighting outreach: a saddle clamp on the extension, the arm rising
+  // gently to a 60 mm side-entry spigot over the kerb, and a light stay.
+  const ay = 7.8, reach = 1.62;
+  T(prof([ext + 0.004, 0], [ext + 0.014, 0.012], [ext + 0.014, 0.13], [ext + 0.004, 0.142]), ay - 0.07, 0x50565a, 'metal');
+  const arm = [];
+  for (let i = 0; i <= 10; i++) { const t = i / 10; arm.push([x, ay + 0.24 * sin((t * PI) / 2) ** 1.4, z - ext - reach * t]); }
+  d.pipe(arm, 0.038, grey, 'enamel', 10, 16);
+  d.rod([x, ay - 0.42, z - ext], [x, ay + 0.1, z - ext - reach * 0.55], 0.016, grey, 'enamel', 8);
+  T(prof([ext + 0.004, 0], [ext + 0.012, 0.01], [ext + 0.012, 0.06], [ext + 0.004, 0.07]), ay - 0.46, 0x50565a, 'metal');
+  const end = arm.at(-1);
+  d.rod(end, [x, end[1], end[2] - 0.05], 0.042, 0x2a2f32, 'enamel', 10);
+  return poleLantern(d, x, end[1] - 0.04, end[2] - 0.05);
+}
+
+// A modern LED street lantern on a side-entry spigot, its rear at z0 and
+// its nose toward -z: a cast body swept from a superellipse section that
+// swells from the spigot neck, flattens and tapers to a rounded nose, with
+// a flat glass underneath over rows of LED optics. Returns the lens centre.
+const POLE_LAMP = kelvin(4000);
+function poleLantern(d, x, y, z0) {
+  const L = 0.74, N = 18, M = 24, pos = [], idx = [];
+  const half = u => {
+    const s = THREE.MathUtils.smoothstep(u, 0, 0.32);
+    return u < 0.56 ? 0.06 + 0.11 * s : 0.17 * Math.sqrt(Math.max(0, 1 - ((u - 0.56) / 0.44) ** 2.4)) + 0.004;
+  };
+  const tall = u => 0.026 + 0.11 * (1 - u) ** 1.25;
+  for (let i = 0; i <= N; i++) {
+    const u = i / N, w = half(u), h = tall(u), zz = z0 - L * u;
+    for (let j = 0; j < M; j++) {
+      const a = (j / M) * 2 * PI, c = cos(a), s = sin(a);
+      const px = w * sign(c) * abs(c) ** 0.62, py = s >= 0 ? h * s ** 0.7 : -0.012 * abs(s) ** 0.62;
+      pos.push(x + px, y + 0.016 + py, zz);
+    }
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) {
+    const a = i * M + j, b = i * M + (j + 1) % M, c = a + M, e = b + M;
+    idx.push(a, c, b, b, c, e);
+  }
+  // Close the neck round the spigot.
+  const ctr = pos.length / 3;
+  pos.push(x, y + 0.05, z0);
+  for (let j = 0; j < M; j++) idx.push(ctr, j, (j + 1) % M);
+  const body = geometry(pos, idx);
+  d.add(body, 0x3b4246, 'enamel');
+  // A shallow fin along the top over the driver tray, and the gasket line.
+  d.box(x, y + 0.016 + tall(0.3) + 0.004, z0 - L * 0.3, 0.012, 0.012, L * 0.34, 0x30363a, 'enamel', 0.004);
+  // Underside: a dark bezel round the flat glass, the glass and its LEDs.
+  const lz = z0 - L * 0.55, lw = 0.22, ll = 0.44;
+  d.box(x, y + 0.002, lz, lw + 0.05, 0.012, ll + 0.05, 0x15181a, 'laminate', 0.004);
+  d.add(new THREE.PlaneGeometry(lw, ll).rotateX(PI / 2).translate(x, y - 0.0045, lz), POLE_LAMP.clone().multiplyScalar(3.6), 'light');
+  for (let a = 0; a < 3; a++) for (let b = 0; b < 8; b++) {
+    const g = new THREE.CircleGeometry(0.011, 8).rotateX(PI / 2);
+    d.add(g.translate(x + (a - 1) * 0.062, y - 0.0055, lz + (b - 3.5) * 0.05), POLE_LAMP.clone().multiplyScalar(7), 'light');
+  }
+  return [x, y - 0.006, lz];
+}
+
+// The light the pole lanterns throw. The lamp bake takes it from discs
+// just under each lens that are never drawn: Lambertian emitters tipped
+// 28 degrees toward the road, so the pool falls on the carriageway, the
+// rails and the platform, reaches the shopfronts low down and fades up the
+// facade instead of lighting the floors above (a house-side cut-off). Each
+// disc is stacked so its radiance stays under the halo threshold while the
+// sum carries the lantern's flux. Their specular comes from point lights
+// kept out of the bake (they live outside the level group): the light
+// pool adds their highlights only, the long streaks on the wet road.
+const POLE_THROW = { tilt: 0.4, r: 1.0, stack: 9, emit: 1.75, spec: 40, range: 17 };
+function poleThrow(level, lenses) {
+  const discs = [];
+  for (const [x, y, z] of lenses) {
+    for (let k = 0; k < POLE_THROW.stack; k++) {
+      // Rows of the bake grid fall every 0.5 m from -1.5: the disc sits just
+      // under one, half a metre below the lens.
+      discs.push(new THREE.CircleGeometry(POLE_THROW.r, 16).rotateX(PI / 2 + POLE_THROW.tilt).translate(x, y - 0.5, z - 0.2));
+    }
+  }
+  const m = new THREE.MeshStandardMaterial({ name: 'tideway-pole-throw', color: 0, emissive: POLE_LAMP, emissiveIntensity: POLE_THROW.emit, colorWrite: false, depthWrite: false });
+  m.userData.noUnify = true;
+  level.mesh(m, mergeGeometries(discs), { cast: false });
+  if (!level.addMotion || !level.game?.renderer?.scene) return;
+  const group = new THREE.Group();
+  group.name = 'tideway-pole-specular';
+  for (const [x, y, z] of lenses) {
+    const l = new THREE.PointLight(POLE_LAMP, POLE_THROW.spec, POLE_THROW.range, 1.7);
+    l.position.set(x, y - 0.03, z);
+    // Diffuse already baked from the throw discs: the pool adds specular only.
+    l.userData.baked = true;
+    l.userData.lampRadius = 0.2;
+    group.add(l);
+  }
+  level.addMotion(group, () => {});
 }
 
 // A chalked A-board, 256 x 384: the shop's name on a printed header and

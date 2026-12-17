@@ -196,6 +196,12 @@ const glyphs = {
   5: [0.56, [[0.54, 1], [0.07, 1], [0.04, 0.56], ...spline([[0.04, 0.56], [0.3, 0.63], [0.52, 0.5], [0.55, 0.26], [0.42, 0.05], [0.22, 0], [0.02, 0.1]])]],
   6: [0.58, spline([[0.52, 0.92], [0.36, 1], [0.16, 0.94], [0.04, 0.7], [0, 0.36], [0.08, 0.1], [0.29, 0], [0.5, 0.08], [0.58, 0.3],
     [0.5, 0.52], [0.29, 0.6], [0.1, 0.52], [0.01, 0.36]])],
+  1: [0.3, [[0.02, 0.8], [0.26, 1], [0.26, 0]]],
+  2: [0.56, [...spline([[0.04, 0.78], [0.15, 0.95], [0.31, 1], [0.48, 0.92], [0.54, 0.73], [0.45, 0.5], [0.02, 0]]), [0.56, 0]]],
+  3: [0.56, [...spline([[0.04, 0.9], [0.25, 1], [0.47, 0.94], [0.52, 0.75], [0.38, 0.58], [0.2, 0.55]]),
+    ...spline([[0.2, 0.55], [0.43, 0.5], [0.56, 0.3], [0.48, 0.08], [0.26, 0], [0.02, 0.1]])]],
+  7: [0.54, [[0, 1], [0.54, 1], [0.18, 0]]],
+  8: [0.56, arc(0.28, 0.76, 0.23, 0.24, -halfPi, -halfPi + tau), arc(0.28, 0.26, 0.28, 0.26, halfPi, halfPi - tau)],
   ' ': [0.35],
 };
 
@@ -357,7 +363,10 @@ function channelLetters(d, text, height, stroke, x0, y0, zFace, depth, paint, si
 // quay-facing half of the hull is lofted; the far side is never in view.
 export const SHIP = { zc: -39.6, half: 7.1, wl: -1, deckA: 4.93, deckB: 7.65, porthole: 2.6 };
 const ZC = SHIP.zc, HB = SHIP.half, WL = SHIP.wl, BOOT = -0.25;
-const sheer = a => 3.6 + 1.75 * smooth(4, 38.6, a) ** 1.6 + 0.4 * smooth(-24, -37, a);
+// The shell runs up to the vehicle deck amidships and sweeps up forward
+// into the forecastle bulwark, so the bow is all hull, flared and raked,
+// with the white casing set in above it.
+const sheer = a => 3.6 + 5.9 * smooth(9, 27, a) + 0.45 * smooth(27, 39, a) + 0.4 * smooth(-24, -37, a);
 // The stem rakes forward above the waterline and tucks into a bulb below.
 const stemA = y => y >= WL ? 35 + 0.42 * (y - WL) : 35 - 1.4 * ((WL - y) / 3.2) ** 2;
 const sternA = y => y >= WL ? -37 + 0.1 * (y - WL) : -37 + 3.4 * ((WL - y) / 3.2) ** 1.5;
@@ -388,7 +397,7 @@ function dish(a, y, top) {
   let k = 0;
   while (k < seams.length - 2 && y > seams[k + 1]) k++;
   const plate = Math.sin(Math.PI * clamp01((y - seams[k]) / (seams[k + 1] - seams[k])));
-  return 0.022 * (0.5 - 0.5 * Math.cos(tau * a / 0.8)) * plate * smooth(-29, -26, a) * smooth(23, 20, a);
+  return 0.03 * (0.5 - 0.5 * Math.cos(tau * a / 0.8)) * plate * smooth(-29, -26, a) * smooth(23, 20, a);
 }
 // Yaw that turns a +z facing plate onto the side shell at (a, y).
 // Head and stern line chocks: stations along the hull and their height,
@@ -416,7 +425,8 @@ function hullPart(g, color = 0xffffff, list = hullParts) {
   return g;
 }
 // Deck scuppers along the sheer strake, stations in metres.
-const SCUPPERS = Array.from({ length: 15 }, (_, k) => -31 + k * 4.1 + 1.3 * hash(k, 3));
+// Only along the vehicle deck: forward of it the shell runs up to the bow.
+const SCUPPERS = Array.from({ length: 15 }, (_, k) => -31 + k * 2.9 + 1.1 * hash(k, 3));
 const SCUPPER_Y = 3.42;
 // Weld beads catch the floodlights as fine lines, and rust runs from each
 // scupper in a few broken streaks. Both are in the shader: they are too
@@ -444,7 +454,14 @@ const HULL_GLSL = /* glsl */`
     tx *= .012 * (1. - smoothstep(.004, .02, fx));
     normal = normalize(normal + (viewMatrix * vec4(tx, ty, 0., 0.)).xyz * .35);
     // Dirt holds in the bead's lee, a dark hairline at any distance.
-    diffuseColor.rgb *= 1. - .35 * line;
+    diffuseColor.rgb *= 1. - .45 * line;
+    // Each plate was faired and touched up on its own, so the paint steps
+    // a shade at every seam and butt; salt and grime run down in streaks.
+    float pk = floor((hp.x + 28.8) / 7.2), sk = hp.y < .95 ? 0. : hp.y < 3.2 ? 1. : 2. + floor((hp.y - 3.2) / 2.25);
+    diffuseColor.rgb *= .9 + .2 * fract(sin(pk * 12.9898 + sk * 78.233) * 43758.5453);
+    float hStreak = texture2D(uNoise, vec2(hp.x * 1.3, hp.y * .05 + .3)).g;
+    diffuseColor.rgb *= .86 + .28 * hStreak;
+    roughnessFactor = mix(roughnessFactor, roughnessFactor + .2, 1. - hStreak);
     // Rust from the scuppers: three runs each, wandering and broken by
     // the noise, fading down the side.
     float rust = 0.;
@@ -498,22 +515,25 @@ function hull(d) {
   const scrape = linear(0x5b5a55);
   const scuppers = SCUPPERS;
   // Topsides from the boot-top to the sheer.
-  hullPart(sheet(COLS, 16, (u, v, out, i) => {
+  hullPart(sheet(COLS, 22, (u, v, out, i) => {
     let y = lerp(BOOT, sheer(-37 + i * 0.2), v);
     for (let k = 0; k < 3; k++) y = lerp(BOOT, sheer(station(i, y)), v);
     const a = station(i, y), top = sheer(a);
     out[0] = a; out[1] = y; out[2] = ZC + halfBreadth(a, y) - dish(a, y, top);
   }, ([a, y], c) => {
-    c.copy(black).multiplyScalar(0.92 + 0.16 * hash(Math.round(a * 1.25), 7));
+    c.copy(black).multiplyScalar(0.97 + 0.06 * hash(Math.round(a * 1.25), 7));
     // Rust weeps from the deck scuppers and the fender contact points.
     for (const s of scuppers) {
       const w = 1 - Math.abs(a - s) / 0.16;
       if (w > 0 && y < 3.4) c.lerp(rust, 0.5 * w * Math.exp(-(3.4 - y) / 1.6));
     }
-    for (const s of [-13, 13]) {
-      const w = clamp01(1 - Math.abs(a - s) / 1.6) * clamp01(1 - Math.abs(y - 1.5) / 1.2);
+    // Scrapes where the dolphins' panels and the floating fenders bear.
+    for (const [s, yc, half] of [[-13, 1.5, 1.6], [13, 1.5, 1.6], [-8, 0.15, 2.6], [8, 0.15, 2.6]]) {
+      const w = clamp01(1 - Math.abs(a - s) / half) * clamp01(1 - Math.abs(y - yc) / 1.2);
       if (w > 0) c.lerp(hash(Math.round(a * 7), Math.round(y * 9)) > 0.45 ? scrape : rust, 0.55 * w);
     }
+    // Salt dries pale up the bow flare where the spray reaches.
+    c.lerp(scrape, 0.22 * smooth(22, 32, a) * smooth(1.5, 4.5, y) * (0.6 + 0.4 * hash(Math.round(a * 3), Math.round(y * 2))));
     c.lerp(grime, 0.55 * smooth(0.35, BOOT, y));
   }));
   // Scupper openings under the sheer strake, each with a lip.
@@ -533,25 +553,40 @@ function hull(d) {
     for (let y = BOOT + 0.05; y < sheer(a) - 0.1; y += 0.4) pts.push([a, y, ZC + halfBreadth(a, y) + 0.002]);
     hullPart(tube(pts, 0.006, 3, pts.length * 2), hullBlack);
   }
-  // Draught marks at stem and stern, metres in 0.1 m figures.
-  for (const [a, off] of [[33.7, 0.3], [-35.2, -0.3]]) {
-    for (const [txt, y] of [['4M', -0.2], ['5', 0.8], ['6', 1.8]]) {
-      letters(d, txt, 0.1, 0.018, 0xeef0ea, (u, v) => [a + off + u, y + v, ZC + halfBreadth(a + off + u, y + v) + 0.012]);
+  // The upper strakes of the bow, where the shell rises to the forecastle.
+  for (const y of [5.45, 7.7]) {
+    const pts = [];
+    for (let a = 5; a <= 36; a += 0.7) if (sheer(a) > y + 0.2 && halfBreadth(a, y) > 1) pts.push([a, y, ZC + halfBreadth(a, y) + 0.002]);
+    if (pts.length > 2) hullPart(tube(pts, 0.006, 3, pts.length * 2), hullBlack);
+  }
+  // Draught marks at stem and stern: metric figures 0.1 m high on every
+  // 0.2 m, the whole metres marked M, white on the hull and the bottom paint.
+  for (const a of [32.9, -35.4]) {
+    for (let k = 0; k <= 15; k++) {
+      const y = -1.0 + k * 0.2, dm = 4 + Math.floor(k / 5), dec = (k % 5) * 2;
+      const txt = dec ? String(dec) : dm + 'M';
+      letters(d, txt, 0.1, 0.02, 0xeef0ea, (u, v) => [a + u + (dec ? 0 : 0.05), y + v, ZC + halfBreadth(a + u, y + v) + 0.012], 'enamel', 0.25);
     }
   }
   // Bottom paint from below the waterline to the boot-top. The basin water
   // is opaque, so the shell stops 0.7 m under it.
-  const rows = [-1.7, -1.3, -1, -0.65, BOOT];
+  // Red antifouling shows above the water at this light draught, under a
+  // black boot-top band with a hard line between them.
+  const rows = [-1.7, -1.3, -1, -0.63, -0.6, BOOT];
+  const boot = linear(0x121416);
   hullPart(sheet(COLS / 2, rows.length - 1, (u, v, out, i, j) => {
     const y = rows[j], a = station(i * 2, y);
     out[0] = a; out[1] = y; out[2] = ZC + halfBreadth(a, y);
-  }, ([, y], c) => c.copy(red).multiplyScalar(y > -1.05 ? 1 : 0.7)));
+  }, ([a, y], c) => {
+    if (y > -0.61) return c.copy(boot);
+    c.copy(red).multiplyScalar((y > -1.05 ? 1 : 0.7) * (0.9 + 0.2 * hash(Math.round(a * 0.6), 11)));
+  }));
   // Transom: a flat plate from the centreline to the side shell.
   const transom = [...rows, ...Array.from({ length: 8 }, (_, k) => lerp(0.3, sheer(-37), k / 7))];
   hullPart(sheet(1, transom.length - 1, (u, v, out, i, j) => {
     const y = transom[j], a = sternA(y);
     out[0] = a; out[1] = y; out[2] = ZC + u * halfBreadth(a, y);
-  }, ([, y], c) => c.copy(y < BOOT ? red : black)));
+  }, ([, y], c) => c.copy(y < -0.61 ? red : y < BOOT + 0.01 ? boot : black)));
   // Stern door, closed: a heavy plate framed by hinges and locking cleats.
   const sx = sternA(1.6) - 0.03;
   for (const [b, w] of [[2.4, 0.07], [-2.4, 0.07]]) d.box(sx, 2.2, ZC + b, 0.06, 3.6, w, 0x2a2d2f, 'metal');
@@ -560,14 +595,14 @@ function hull(d) {
 
   // Sheer: a rounded gunwale bar caps the bulwark along its whole length.
   const sheerPts = [];
-  for (let a = -36.6; a <= 37.4; a += 1.85) {
+  for (let a = -36.6; a <= 39.2; a += a < 28 ? 1.85 : 0.55) {
     const y = sheer(a) + 0.02;
     sheerPts.push([a, y, ZC + halfBreadth(a, y - 0.05) - 0.02]);
   }
-  sheerPts.push([stemA(sheer(38)), sheer(38) + 0.02, ZC + 0.02]);
+  sheerPts.push([stemA(sheer(39.6)), sheer(39.6) + 0.02, ZC + 0.02]);
   d.pipe(sheerPts, 0.055, 0x1e2328, 'enamel', 6, sheerPts.length * 3);
   // Half-round steel belting at two heights, faired into the shell at the ends.
-  for (const [y, r, a0, a1] of [[0.48, 0.085, -33.5, 29], [3.12, 0.07, -34.5, 25]]) {
+  for (const [y, r, a0, a1] of [[0.48, 0.085, -33.5, 29], [2.85, 0.1, -34.5, 30]]) {
     const pts = [];
     for (let a = a0; a <= a1 + 0.01; a += (a1 - a0) / 24) {
       const end = Math.min(a - a0, a1 - a) < 0.5 ? 0.13 : 0;
@@ -580,12 +615,13 @@ function hull(d) {
     const a = u, y = v;
     return [a, y, ZC + halfBreadth(a, y) + off];
   };
-  letters(d, 'STELLA NORD', 0.78, 0.13, 0xe4e6e0, (u, v) => onHull(0.012)(u + 26.2, v + 2.35));
-  // The bow name has had a few winters: rust weeps from the plate seam
-  // and the fender scrapes under the letters.
-  for (let k = 0; k < 14; k++) {
-    const a = 27.4 + 3.6 * hash(k, 71), len = 0.25 + 0.9 * hash(k, 72), y = 3.42 - len / 2;
-    d.box(a, y, ZC + halfBreadth(a, y) + 0.011, 0.012 + 0.014 * hash(k, 73), len, 0.003, k % 3 ? 0x4a2414 : 0x6b3a20, 'powder', 0, hullYaw(a, y));
+  // The ship's name high on the bow flare, under the forecastle.
+  letters(d, 'STELLA NORD', 0.72, 0.12, 0xe4e6e0, (u, v) => onHull(0.012)(u + 25.6, v + 6.1));
+  // The bow has had a few winters: rust weeps from the bulwark's freeing
+  // ports and the mooring chocks down past the name.
+  for (let k = 0; k < 18; k++) {
+    const a = 20.5 + 12 * hash(k, 71), len = 0.4 + 1.6 * hash(k, 72), y = sheer(a) - 0.45 - len / 2;
+    d.box(a, y, ZC + halfBreadth(a, y) + 0.011, 0.012 + 0.016 * hash(k, 73), len, 0.003, k % 3 ? 0x4a2414 : 0x6b3a20, 'powder', 0, hullYaw(a, y));
   }
   letters(d, 'STELLA NORD', 0.5, 0.085, 0xeef0ea, (u, v) => [sternA(2.6) - 0.012, v + 2.35, ZC + u], 'enamel');
   // Bow thruster warning: a white disc with a cross, above the boot-top.
@@ -605,7 +641,7 @@ function hull(d) {
   }
   // Anchor in its pocket under the flare, with the hawse lip.
   {
-    const a = 31.3, y = 3.05, b = halfBreadth(a, y);
+    const a = 32.3, y = 7.3, b = halfBreadth(a, y);
     const yaw = hullYaw(a, y);
     d.add(new THREE.CircleGeometry(0.62, 18).scale(1.2, 1, 1).rotateY(yaw).translate(a, y, ZC + b + 0.01), 0x08090a, 'metal');
     d.add(new THREE.TorusGeometry(0.62, 0.05, 5, 18).scale(1.2, 1, 1).rotateY(yaw).translate(a, y, ZC + b + 0.02), 0x202224, 'enamel');
@@ -633,6 +669,37 @@ function hull(d) {
     d.add(frame.rotateY(hullYaw(a, 1.6)).translate(a, 1.6, ZC + b), 0x26292b, 'enamel');
     for (const y of [1.0, 2.2]) d.box(a - 0.6, y, ZC + b + 0.03, 0.09, 0.2, 0.05, 0x26292b, 'metal');
   }
+  // A row of crew-deck portholes under the belting, some lit behind their
+  // curtains, each in a heavy rim with a rain lip over it and a rust tear
+  // under the odd one; none under the company's name.
+  for (let a = -30.6; a < 21; a += 1.75) {
+    if ((a > -19.2 && a < -8.6) || Math.abs(a - 16.5) < 0.9) continue;
+    const y = 1.95, b = halfBreadth(a, y) + 0.006, yaw = hullYaw(a, y), k = Math.round(a * 4);
+    const lit = hash(k, 81) < 0.42;
+    d.add(new THREE.CircleGeometry(0.19, 14).rotateY(yaw).translate(a, y, ZC + b),
+      lit ? glow(kelvin(2900 + 900 * hash(k, 82)), 0.45 + 0.55 * hash(k, 83)) : 0x07090b, lit ? 'light' : 'glass');
+    d.add(new THREE.TorusGeometry(0.215, 0.035, 5, 16).rotateY(yaw).translate(a, y, ZC + b + 0.012), 0x1b1e21, 'metal');
+    d.add(new THREE.TorusGeometry(0.3, 0.02, 3, 10, Math.PI * 0.8).rotateZ(Math.PI * 0.1).rotateY(yaw).translate(a, y + 0.03, ZC + b + 0.015), 0x1b1e21, 'metal');
+    if (hash(k, 84) > 0.55) d.box(a + 0.08 * (hash(k, 85) - 0.5), y - 0.62, ZC + b + 0.006, 0.02 + 0.02 * hash(k, 86), 0.8, 0.003, 0x4a2414, 'powder', 0, yaw);
+  }
+  // The company's name, modest and white, aft on the hull.
+  letters(d, 'TIDEWAY', 1.2, 0.2, 0xeceee8, (u, v) => [u - 13.9, v + 1.2, ZC + halfBreadth(u - 13.9, v + 1.2) + 0.012]);
+  // Livery: a coral band with a mint pinstripe under it follows the sheer
+  // the length of the ship and sweeps up the bow to the stem.
+  for (const [o0, o1, color] of [[-0.5, -0.26, coral], [-0.64, -0.58, 0x3ec9c1]]) {
+    d.add(sheet(240, 1, (u, v, out) => {
+      const a = lerp(-34.6, 38.4, u), y = sheer(a) + lerp(o0, o1, v);
+      out[0] = a; out[1] = y; out[2] = ZC + halfBreadth(a, y) - dish(a, y, sheer(a)) + 0.013;
+    }), color, 'enamel');
+  }
+  // Forecastle deck a metre inside the bow bulwark, and the rail along it.
+  d.add(sheet(30, 2, (u, v, out) => {
+    const a = lerp(21.6, 39.2, u), y = sheer(a) - 1.0;
+    out[0] = a; out[1] = y; out[2] = ZC + (1 - 2 * v) * Math.max(0.05, halfBreadth(a, y) - 0.03);
+  }), 0x4e5953, 'paint');
+  const bowRail = [];
+  for (let a = 23.4; a <= 38.6; a += 1.4) bowRail.push([a, sheer(a) + 0.05, ZC + halfBreadth(a, sheer(a)) - 0.07]);
+  railing(d, bowRail, 1.0, shipWhite, 1.4);
 }
 
 // ---------------------------------------------------------------- superstructure
@@ -684,22 +751,34 @@ function deckEdge(d, a0, a1, w, y, front, color = shipWhite) {
 }
 
 const DECK = { casing: 9.2, d7: 12.0, d8: 14.8, d9: 17.6 };
-// [a0, a1, half breadth, y0, y1, front radius]: the casing, then decks 7 to 9.
+// [a0, a1, half breadth, y0, y1, front radius]. The casing sits just
+// inside the shell, which covers it forward. Deck 7 is the boat deck: its
+// house stands back 2 m from the side between an aft block and the
+// forward lounge, so the lifeboats hang at the deck edge in the open, and
+// deck 8 steps back with it. Deck 9 carries the bridge.
 const HOUSES = [
-  [-32, 25, 7.04, 3.4, DECK.casing, 5],
-  [-28, 21, 6.95, DECK.casing, DECK.d7, 4],
-  [-24, 19, 6.2, DECK.d7, DECK.d8, 3.6],
-  [2, 17, 5.0, DECK.d8, DECK.d9, 2.2],
+  [-32, 24, 6.98, 3.4, DECK.casing, 2.5],
+  [-28, 8.6, 4.9, DECK.casing, DECK.d7, 0],
+  [-28.2, -24.2, 6.95, DECK.casing, DECK.d7, 0],
+  [8.4, 21, 6.95, DECK.casing, DECK.d7, 4],
+  [-24, 8.6, 4.8, DECK.d7, DECK.d8, 0],
+  [8.4, 19, 6.2, DECK.d7, DECK.d8, 3.6],
+  [8.6, 17, 5.0, DECK.d8, DECK.d9, 2.2],
 ];
 // Glazing bands: the house each runs along, its centre height, where it
-// starts aft, the rooms behind it (0 lounge, 1 cabins, 2 crew, 3 bridge),
-// the share of panes lit, a hash key and how far round the front it wraps.
-// Deck 9 turns into the bridge forward of `bridge`.
+// starts aft (and stops), the rooms behind it (0 lounge, 1 cabins, 2 crew,
+// 3 bridge), the share of panes lit, a hash key and how far round the
+// front it wraps; pane size and pitch where they differ from the
+// continuous bands. Deck 9 turns into the bridge forward of `bridge`.
+// Bands at one height share a pitch, so the sea mirrors them as one row.
 const PANE_W = 1.2, PANE_H = 1.3;
 const BANDS = [
-  { house: 1, y: 10.75, a0: -26.4, kind: 0, lit: 0.6, key: 701, wrap: 0.3 },
-  { house: 2, y: 13.55, a0: -22.4, kind: 1, lit: 0.45, key: 801, wrap: 0.3 },
-  { house: 3, y: 16.25, a0: 2.6, kind: 2, lit: 0.4, key: 901, wrap: -0.9, bridge: 12.2 },
+  { house: 0, y: 7.85, a0: -24.6, a1: 16.8, kind: 1, lit: 0.45, key: 601, w: 1.0, h: 0.72, pitch: 2.4, out: 0.018, round: true },
+  { house: 1, y: 10.6, a0: -24.0, a1: 8.4, kind: 0, key: 701 },
+  { house: 3, y: 10.6, a0: 8.4, kind: 0, key: 711, wrap: 0.3, h: 1.6 },
+  { house: 4, y: 13.4, a0: -22.8, a1: 8.4, kind: 1, lit: 0.5, key: 801 },
+  { house: 5, y: 13.4, a0: 8.4, kind: 0, key: 811, wrap: 0.3, h: 1.5 },
+  { house: 6, y: 16.25, a0: 9.2, kind: 2, lit: 0.4, key: 901, wrap: -0.9, bridge: 12.2 },
 ];
 
 // Blackbody tint (Tanner Helland's fit) for lamp colour temperatures.
@@ -724,18 +803,19 @@ function paneLamp(band, j, kind) {
 // The panes of a band: one per 1.2 m along the berth side, then chords of
 // the same width round the house's elliptical front.
 function bandPanes(band) {
-  const [, a1, w0, , , f0] = HOUSES[band.house], end = a1 - f0, w = w0 + BEVEL, front = f0 + BEVEL, out = [];
+  const [, a1, w0, , , f0] = HOUSES[band.house], end = Math.min(band.a1 ?? Infinity, a1 - f0), w = w0 + BEVEL, front = f0 + BEVEL, out = [];
+  const pw = band.w ?? PANE_W, ph = band.h ?? PANE_H, pitch = band.pitch ?? pw;
   let j = 0;
-  for (let a = band.a0 + PANE_W / 2; a <= end - PANE_W / 2 + 1e-6; a += PANE_W) {
-    out.push({ x: a, z: ZC + w + 0.012, yaw: 0, kind: band.bridge !== undefined && a > band.bridge ? 3 : band.kind, j: j++, side: true });
+  for (let a = band.a0 + pitch / 2; a <= end - pitch / 2 + 1e-6; a += pitch) {
+    out.push({ x: a, z: ZC + w + (band.out ?? 0.012), yaw: 0, kind: band.bridge !== undefined && a > band.bridge ? 3 : band.kind, j: j++, side: true });
   }
-  const pt = t => [end + front * Math.cos(t), w * Math.sin(t)];
-  for (let t = halfPi; ;) {
+  const pt = t => [a1 - f0 + front * Math.cos(t), w * Math.sin(t)];
+  if (band.wrap !== undefined && f0 > 0) for (let t = halfPi; ;) {
     const [x0, b0] = pt(t);
     let lo = t - 1.5, hi = t;
     for (let k = 0; k < 30; k++) {
       const m = (lo + hi) / 2, [x1, b1] = pt(m);
-      if (Math.hypot(x1 - x0, b1 - b0) > PANE_W) lo = m; else hi = m;
+      if (Math.hypot(x1 - x0, b1 - b0) > pw) lo = m; else hi = m;
     }
     if (hi < band.wrap) break;
     const [x1, b1] = pt(hi), l = Math.hypot(x1 - x0, b1 - b0), nx = (b0 - b1) / l, nb = (x1 - x0) / l;
@@ -743,30 +823,43 @@ function bandPanes(band) {
       kind: band.bridge !== undefined ? 3 : band.kind, j: j++, side: false });
     t = hi;
   }
-  return out.map(p => ({ ...p, y: band.y, seed: hash(p.j, band.key + 5), lamp: paneLamp(band, p.j, p.kind) }));
+  return out.map(p => ({ ...p, y: band.y, w: pw, h: ph, seed: hash(p.j, band.key + 5), lamp: paneLamp(band, p.j, p.kind) }));
 }
 
 // Glazing rows on the berth side for the sea shader: centre height,
-// spacing and the lamp of every pane.
+// spacing and the lamp of every pane. Bands at one height are one row,
+// with dark slots where a house steps back or a gap falls.
 export function shipRows() {
-  return BANDS.map(band => ({
-    y: band.y, hh: PANE_H / 2 - 0.05, a0: band.a0 + PANE_W / 2, pitch: PANE_W, hw: PANE_W / 2 - 0.04,
-    lit: bandPanes(band).filter(p => p.side).map(p => p.lamp),
-  }));
+  const rows = new Map();
+  for (const band of BANDS) {
+    const panes = bandPanes(band).filter(p => p.side);
+    if (!panes.length) continue;
+    const pitch = band.pitch ?? band.w ?? PANE_W, pw = band.w ?? PANE_W, ph = band.h ?? PANE_H;
+    const row = rows.get(band.y) ?? { y: band.y, hh: ph / 2 - 0.05, pitch, hw: pw / 2 - 0.04, panes: [] };
+    row.panes.push(...panes);
+    rows.set(band.y, row);
+  }
+  return [...rows.values()].map(({ panes, ...row }) => {
+    const a0 = Math.min(...panes.map(p => p.x)), n = Math.round((Math.max(...panes.map(p => p.x)) - a0) / row.pitch) + 1;
+    const lit = new Array(n).fill(null);
+    for (const p of panes) lit[Math.round((p.x - a0) / row.pitch)] = p.lamp;
+    return { ...row, a0, lit };
+  });
 }
 
 // Each pane is one quad of the glazing mesh carrying its room: half width
 // and height, a seed, the room kind, its axis along the band and its lamp.
 const glazing = [];
 function paneGeometry(p) {
-  const g = new THREE.PlaneGeometry(PANE_W, PANE_H);
+  const pw = p.w ?? PANE_W, ph = p.h ?? PANE_H;
+  const g = new THREE.PlaneGeometry(pw, ph);
   g.deleteAttribute('uv');
   const pos = g.attributes.position, n = pos.count, lamp = p.lamp ?? new THREE.Color(0, 0, 0);
   const m = new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, p.y, p.z);
   const axis = V(1, 0, 0).transformDirection(m), local = [], room = [], ax = [], lit = [];
   for (let i = 0; i < n; i++) {
     local.push(pos.getX(i), pos.getY(i));
-    room.push(PANE_W / 2, PANE_H / 2, p.seed, p.kind);
+    room.push(pw / 2, ph / 2, p.seed, p.kind);
     ax.push(axis.x, axis.y, axis.z);
     lit.push(lamp.r, lamp.g, lamp.b);
   }
@@ -984,12 +1077,13 @@ function shipFlood(d, x, y, z, aim) {
 }
 // The ship's deck floods: fitting, facing and where its pool falls.
 const SHIP_FLOODS = [
-  // Along deck 8 over the walkway and the deck 7 glazing.
-  ...[-18, -6, 6, 13].map(a => [[a, DECK.d8 - 0.35, ZC + 6.32], [0, -0.8, 0.6], [a, DECK.d7 + 1.2, ZC + 7.4], 5]),
-  // The open deck aft of deck 7, the stern mooring deck and the bow.
-  [[-28.1, DECK.d7 - 0.5, ZC + 5.2], [-0.6, -0.8, 0.1], [-30.6, DECK.casing + 1.1, ZC + 5.2], 5],
+  // High on deck 8's side, one over each boat on the boat deck below.
+  ...[-20.2, -11.6, -3.0, 4.6].map(a => [[a, DECK.d8 - 0.35, ZC + 4.92], [0, -0.75, 0.66], [a, DECK.casing + 1.9, ZC + 7.2], 5]),
+  [[13, DECK.d8 - 0.35, ZC + 6.32], [0, -0.8, 0.6], [13, DECK.d7 + 1.2, ZC + 7.4], 5],
+  // The open deck aft of deck 7, the stern mooring deck and the forecastle.
+  [[-28.3, DECK.d7 - 0.5, ZC + 5.2], [-0.6, -0.8, 0.1], [-30.6, DECK.casing + 1.1, ZC + 5.2], 5],
   [[-32.1, DECK.casing - 0.6, ZC + 5.6], [-0.6, -0.8, 0.1], [-34.6, 5.9, ZC + 4.6], 6],
-  [[24.0, DECK.casing - 0.6, ZC + 2.6], [0.6, -0.8, 0.1], [28.0, 6.6, ZC + 2.8], 6],
+  [[20.8, DECK.casing + 1.2, ZC + 3.6], [0.6, -0.8, 0.1], [27.0, 9.6, ZC + 3.2], 6],
   [[20.9, DECK.d7 - 0.45, ZC + 2.2], [0.6, -0.8, 0.1], [22.8, DECK.casing + 1.0, ZC + 2.4], 4],
   // Under the starboard bridge wing.
   [[15.2, DECK.d8 - 0.05, ZC + 6.9], [0, -1, 0.2], [15.2, DECK.d8 - 1.4, ZC + 7.6], 4],
@@ -1077,9 +1171,100 @@ function mast(d) {
   for (const k of [-1.6, 1.6]) rope(d, [x, yb + 6.2, zc + k], [x - 3.5, yb + 0.05, zc + k * 1.3], 0.15, 0.006, 0x8e8f86, 'wire', 3, 8);
   d.add(new THREE.SphereGeometry(0.11, 8, 6).translate(x, yb + 7.55, zc), glow(0xfff4dc, 9), 'light');
   // Whip aerials and a satellite dome on the bridge top.
-  for (const [u, w] of [[5, -3.6], [15.6, 3.2], [4.4, 2.6]]) d.rod([u, yb, zc + w], [u, yb + 4.2, zc + w], 0.03, 0xd9dcd7, 'enamel', 5, 0.012);
-  lathe(d, 6.4, yb, zc - 2.6, [[0.5, 0], [0.42, 0.35], [0.62, 0.42], [0.62, 0.5], [0, 0.52]], shipWhite, 'enamel', 14);
-  d.add(new THREE.SphereGeometry(0.66, 16, 10, 0, tau, 0, Math.PI * 0.6).translate(6.4, yb + 0.45, zc - 2.6), 0xf1f2ef, 'enamel');
+  for (const [u, w] of [[9.6, -3.6], [15.6, 3.2], [9.4, 2.6]]) d.rod([u, yb, zc + w], [u, yb + 4.2, zc + w], 0.03, 0xd9dcd7, 'enamel', 5, 0.012);
+  lathe(d, 10.4, yb, zc - 2.6, [[0.5, 0], [0.42, 0.35], [0.62, 0.42], [0.62, 0.5], [0, 0.52]], shipWhite, 'enamel', 14);
+  d.add(new THREE.SphereGeometry(0.66, 16, 10, 0, tau, 0, Math.PI * 0.6).translate(10.4, yb + 0.45, zc - 2.6), 0xf1f2ef, 'enamel');
+  // A second radome to starboard, over the bridge wing.
+  lathe(d, 11.2, yb, zc + 3.4, [[0.36, 0], [0.3, 0.28], [0.45, 0.34], [0.45, 0.4], [0, 0.42]], shipWhite, 'enamel', 12);
+  d.add(new THREE.SphereGeometry(0.48, 14, 8, 0, tau, 0, Math.PI * 0.6).translate(11.2, yb + 0.36, zc + 3.4), 0xf1f2ef, 'enamel');
+}
+
+// Totally enclosed lifeboat, 7.0 x 2.5 m, after the boats on the Irish Sea
+// and Northern Isles ro-pax davits: an orange GRP hull with a white
+// rubbing strake, a domed canopy with a row of side windows, hatches and
+// reflective tape on top, the coxswain's raised conning position aft, and
+// the boat's number on the bow. `a` along the ship, keel at `y0`, centre
+// line `b` out from the ship's. Returns the two lifting points.
+const BOAT = { L: 7.0, B: 2.5, D: 1.1 };
+function lifeboat(d, a, y0, b, num) {
+  const { L, B, D } = BOAT, yg = y0 + D, cz = ZC + b;
+  const hb = u => B / 2 * Math.max(0, 1 - Math.abs(2 * u - 1) ** 2.6) ** 0.5;
+  const depth = u => D * (0.25 + 0.75 * Math.max(0, 1 - Math.abs(2 * u - 1) ** 3) ** 0.4);
+  const top = u => 1.2 * Math.max(0, 1 - Math.abs(2 * u - 1) ** 2.2) ** 0.45;
+  const orange = linear(0xf0631a), grime = linear(0x9a4216);
+  d.add(sheet(30, 12, (u, v, out) => {
+    const phi = (v - 0.5) * Math.PI, c = Math.max(0, Math.cos(phi));
+    out[0] = a + (u - 0.5) * L; out[1] = yg - depth(u) * c ** 0.5; out[2] = cz + hb(u) * Math.sin(phi);
+  }, ([, y], c) => c.copy(orange).lerp(grime, 0.45 * smooth(yg - 0.5, y0, y))), 0xffffff, 'enamel');
+  d.add(sheet(30, 10, (u, v, out) => {
+    const psi = v * Math.PI, s = Math.max(0, Math.sin(psi));
+    out[0] = a + (u - 0.5) * L * 0.985; out[1] = yg + top(u) * s ** 0.55; out[2] = cz + hb(u) * 0.97 * Math.cos(psi);
+  }), 0xf47a2a, 'enamel');
+  // Rubbing strake round the gunwale.
+  const strake = [];
+  for (let k = 0; k <= 40; k++) {
+    const t = k / 40, u = t < 0.5 ? 2 * t : 2 - 2 * t, s = t < 0.5 ? 1 : -1;
+    strake.push([a + (u - 0.5) * L, yg + 0.02, cz + s * (hb(u) + 0.03)]);
+  }
+  d.pipe(strake, 0.045, 0xe8e8e2, 'enamel', 5, 80);
+  // Side windows on the canopy, tipped up with its curve; hatches and
+  // reflective tape on the top; the conning dome aft.
+  for (let k = 0; k < 5; k++) {
+    const u = 0.27 + k * 0.115, psi = 0.45, s = Math.sin(psi) ** 0.55;
+    d.box(a + (u - 0.5) * L, yg + top(u) * s, cz + hb(u) * 0.97 * Math.cos(psi) + 0.02, 0.44, 0.2, 0.02, 0x16212a, 'glass', 0.02, 0, -0.55);
+  }
+  for (const u of [0.33, 0.6]) d.box(a + (u - 0.5) * L, yg + top(u) - 0.02, cz, 0.7, 0.08, 0.8, 0xe66420, 'enamel', 0.03);
+  for (const u of [0.2, 0.45, 0.72]) d.box(a + (u - 0.5) * L, yg + top(u) + 0.005, cz + 0.55, 0.3, 0.02, 0.08, 0xf4f4ee, 'enamel');
+  const cu = 0.22, cx = a + (cu - 0.5) * L, cy = yg + top(cu);
+  d.box(cx, cy + 0.12, cz, 0.7, 0.36, 0.7, 0xf47a2a, 'enamel', 0.12);
+  d.box(cx, cy + 0.18, cz, 0.72, 0.12, 0.72, 0x16212a, 'glass', 0.04);
+  // Number on the bow, black on the orange.
+  letters(d, String(num), 0.34, 0.06, 0x18191a, (u, v) => [a + 0.33 * L + u, yg - 0.5 + v, cz + hb(0.83) + 0.025]);
+  return [0.15, 0.85].map(u => V(a + (u - 0.5) * L, yg + top(u), cz));
+}
+
+// Gravity davit for one end of a boat: a white box-section arm rising from
+// a cradle on the boat deck to a head over the boat, with its strut, the
+// sheave block and the falls down to the boat's hook.
+function davit(d, a, hook, foot = 5.2) {
+  const y = DECK.casing, knee = V(a, y + 3.35, ZC + foot + 0.45), head = V(a, y + 4.05, ZC + hook.z - ZC + 0.2);
+  d.box(a, y + 0.12, ZC + foot + 0.55, 0.36, 0.24, 1.5, 0xd9dcd6, 'enamel', 0.02);
+  bar(d, [a, y + 0.2, ZC + foot], knee, 0.24, 0.3, shipWhite, 'enamel');
+  bar(d, knee, head, 0.2, 0.26, shipWhite, 'enamel');
+  bar(d, [a, y + 0.2, ZC + foot + 1.15], knee.clone().lerp(head, 0.35), 0.12, 0.14, shipWhite, 'enamel');
+  d.add(new THREE.CylinderGeometry(0.16, 0.16, 0.1, 12).rotateZ(halfPi).translate(head.x, head.y - 0.1, head.z + 0.05), 0x3a3e41, 'metal');
+  d.rod(head.clone().setY(head.y - 0.2), hook, 0.012, 0x8e8f88, 'wire', 4);
+  d.rod(head.clone().setY(head.y - 0.2).setX(a + Math.sign(hook.x - a) * 0.12), hook.clone().setX(hook.x + Math.sign(hook.x - a) * 0.1), 0.012, 0x8e8f88, 'wire', 4);
+  d.box(hook.x, hook.y + 0.06, hook.z, 0.12, 0.16, 0.08, 0x2a2c2e, 'metal');
+}
+
+// Fast rescue boat in its cradle on the boat deck: a grey hull with an
+// orange collar tube, a console amidships, the outboard on its transom,
+// and a single-arm slewing davit beside it.
+function rescueBoat(d, a, y0, b) {
+  const L = 5.6, B = 2.2, cz = ZC + b, a0 = a - L / 2;
+  const hb = u => B / 2 * Math.max(0, 1 - u ** 2.4) ** 0.55 * (0.88 + 0.12 * Math.min(1, u * 6));
+  d.add(sheet(20, 8, (u, v, out) => {
+    const phi = (v - 0.5) * Math.PI, c = Math.max(0, Math.cos(phi));
+    out[0] = a0 + u * L; out[1] = y0 + 0.62 - (0.5 + 0.12 * (1 - u)) * c ** 0.8 * (1 - 0.6 * u ** 3); out[2] = cz + hb(u) * 0.85 * Math.sin(phi);
+  }), 0x5b6266, 'enamel');
+  const collar = [];
+  for (let k = 0; k <= 36; k++) {
+    const t = k / 36, u = t < 0.5 ? 2 * t : 2 - 2 * t, s = t < 0.5 ? 1 : -1;
+    collar.push([a0 + 0.1 + u * (L - 0.15), y0 + 0.72, cz + s * Math.max(0.02, hb(u) - 0.24)]);
+  }
+  d.pipe(collar, 0.24, 0xe25a1c, 'rubber', 8, 72);
+  d.box(a + 0.2, y0 + 0.95, cz, 0.6, 0.6, 0.5, 0x2c3134, 'enamel', 0.04);
+  d.box(a + 0.42, y0 + 1.35, cz, 0.04, 0.3, 0.55, 0x1a2630, 'glass', 0, 0, 0, -0.3);
+  d.box(a0 - 0.15, y0 + 0.95, cz, 0.36, 0.8, 0.42, 0x1b1c1d, 'enamel', 0.06);
+  // Cradle chocks on the deck.
+  for (const u of [0.25, 0.7]) d.box(a0 + u * L, DECK.casing + 0.18, cz, 0.24, 0.36, 1.5, 0x5a6266, 'metal');
+  // Slewing davit aft of it: pedestal, column and jib, the fall to the hook.
+  const px = a0 - 0.6, pz = ZC + b - 0.8;
+  d.box(px, DECK.casing + 0.25, pz, 0.8, 0.5, 0.8, 0xd9dcd6, 'enamel', 0.04);
+  d.rod([px, DECK.casing + 0.5, pz], [px, DECK.casing + 3.7, pz], 0.16, shipWhite, 'enamel', 12, 0.13);
+  bar(d, [px, DECK.casing + 3.6, pz], [a + 0.2, DECK.casing + 3.9, cz], 0.18, 0.24, shipWhite, 'enamel');
+  d.rod([a + 0.2, DECK.casing + 3.75, cz], [a + 0.2, y0 + 1.25, cz], 0.012, 0x8e8f88, 'wire', 4);
 }
 
 function superstructure(d, put) {
@@ -1093,25 +1278,24 @@ function superstructure(d, put) {
     g.deleteAttribute('uv');
     d.add(g.rotateX(halfPi).translate(0, y0 + 0.08, ZC), 0x8d948f, 'enamel');
   }
-  // The casing's side: dished plates on frames, seams every 2.5 m up and
-  // butts every 7.2 m along, the name in 4.2 m letters and a coral line at
-  // its foot over the hull's navy.
+  // The casing's side over the vehicle deck: dished plates on frames,
+  // seams every 2.5 m up and butts every 7.2 m along. The shell plating
+  // covers it forward, where the sheer sweeps up.
   const side = ZC + HOUSES[0][2] + BEVEL;
-  plating(d, -31.4, 19.6, 3.62, 9.12, side);
-  for (const y of [6.1, 8.6]) d.rod([-31.4, y, side + 0.007], [19.6, y, side + 0.007], 0.004, seam, 'wire', 4);
-  for (let a = -28.8; a < 19.6; a += 7.2) d.rod([a, 3.7, side + 0.007], [a, 9.08, side + 0.007], 0.004, seam, 'wire', 4);
-  letters(d, 'TIDEWAY', 4.2, 0.62, 0x1d2a3c, (u, v) => [u - 6, v + 4.4, side + 0.013]);
-  d.box(-6, 4.08, side + 0.011, 50.6, 0.22, 0.006, coral, 'enamel');
-  // Vehicle deck vents: louvred openings high on the casing, each with the
+  plating(d, -31.4, 21.4, 3.62, 9.12, side);
+  for (const y of [6.1, 8.6]) d.rod([-31.4, y, side + 0.007], [21.4, y, side + 0.007], 0.004, seam, 'wire', 4);
+  for (let a = -28.8; a < 21.4; a += 7.2) d.rod([a, 3.7, side + 0.007], [a, 9.08, side + 0.007], 0.004, seam, 'wire', 4);
+  // Vehicle deck vents: louvred openings along the casing, each with the
   // grime that weeps from its sill.
-  for (const a of [-25.5, -21.8, 9.6, 13.3, 17]) {
-    d.box(a, 7.7, side + 0.004, 2.6, 0.9, 0.012, 0x24292c, 'metal');
-    for (let k = 0; k < 7; k++) d.box(a, 7.33 + k * 0.122, side + 0.03, 2.5, 0.03, 0.05, 0xd5d8d3, 'powder', 0, 0, -0.6);
-    for (const u of [-0.9, 0.2, 1.0]) stain(d, a + u, 7.24, side + 0.016, 0.03, 0.5 + 1.1 * hash(Math.round(a * 10 + u * 10), 9));
+  for (const a of [-25.5, -21.8, -7.4, -3.7, 6.2, 9.9]) {
+    d.box(a, 5.3, side + 0.004, 2.6, 0.9, 0.012, 0x24292c, 'metal');
+    for (let k = 0; k < 7; k++) d.box(a, 4.93 + k * 0.122, side + 0.03, 2.5, 0.03, 0.05, 0xd5d8d3, 'powder', 0, 0, -0.6);
+    for (const u of [-0.9, 0.2, 1.0]) stain(d, a + u, 4.84, side + 0.016, 0.03, 0.4 + 0.7 * hash(Math.round(a * 10 + u * 10), 9));
   }
-  // Grey weeps down the casing from the scuppers along its deck edge.
-  for (let k = 0; k < 16; k++) {
-    const a = -30.5 + k * 3.1 + 1.4 * hash(k, 41);
+  // Grey weeps down the casing from the scuppers along its deck edge,
+  // between the cabin windows.
+  for (let k = 0; k < 20; k++) {
+    const a = k < 3 ? -31 + k * 2.1 : -22.2 + (k - 3) * 2.4 + 0.6 * (hash(k, 41) - 0.5);
     if (a > -28.2 && a < -26.2) continue;
     stain(d, a, 9.1, side + 0.017, 0.035 + 0.04 * hash(k, 42), 0.7 + 2.6 * hash(k, 43) ** 1.5);
   }
@@ -1119,12 +1303,40 @@ function superstructure(d, put) {
   d.box(-27.2, 7.45, side + 0.006, 1.5, 2.45, 0.012, 0x1b1e20, 'metal');
   d.box(-27.2, 7.45, side + 0.01, 1.3, 2.3, 0.012, 0xcfd2cc, 'enamel', 0.04);
 
-  // Glazing bands with their head and sill rails.
+  // Glazing bands with their head and sill rails; the casing's cabin
+  // windows each in a radiused frame under a rain lip, rust tears from the
+  // odd corner.
+  const ring = new THREE.Shape();
+  roundRect(1.14, 0.86, 0.16, ring);
+  ring.holes.push(roundRect(1.0, 0.72, 0.11, new THREE.Path()));
   for (const band of BANDS) {
     for (const p of bandPanes(band)) {
       paneGeometry(p);
-      for (const k of sides) d.box(p.x, band.y + k * (PANE_H / 2 + 0.045), p.z, PANE_W + 0.01, 0.09, 0.06, 0x2a2e31, 'metal', 0, p.yaw);
+      if (band.round) {
+        const g = new THREE.ExtrudeGeometry(ring, { depth: 0.03, bevelEnabled: false, curveSegments: 3 });
+        g.deleteAttribute('uv');
+        d.add(g.translate(p.x, p.y, p.z - 0.02), 0x2a2e31, 'enamel');
+        d.box(p.x, p.y + 0.5, p.z + 0.01, 1.24, 0.035, 0.07, 0xd9dcd6, 'enamel');
+        if (hash(p.j, 603) > 0.6) stain(d, p.x + (hash(p.j, 604) > 0.5 ? 0.45 : -0.45), p.y - 0.42, p.z - 0.003, 0.025, 0.5 + 0.9 * hash(p.j, 605));
+        continue;
+      }
+      for (const k of sides) d.box(p.x, band.y + k * (p.h / 2 + 0.045), p.z, p.w + 0.01, 0.09, 0.06, 0x2a2e31, 'metal', 0, p.yaw);
     }
+  }
+  // The boat deck: three lifeboats and the rescue boat at the deck edge,
+  // the rail broken at each, warm bulkhead lamps on the house behind.
+  for (const [a, num] of [[-20.2, 1], [-11.6, 3], [-3.0, 5]]) {
+    const hooks = lifeboat(d, a, DECK.casing + 0.35, 6.4, num);
+    davit(d, a - 3.2, hooks[0]);
+    davit(d, a + 3.2, hooks[1]);
+  }
+  rescueBoat(d, 4.6, DECK.casing + 0.38, 6.1);
+  for (const [a0, a1] of [[-16.6, -15.2], [-8.0, -6.6], [0.75, 1.75], [7.5, 8.35]]) {
+    railing(d, [[a0, DECK.casing, ZC + 6.95], [a1, DECK.casing, ZC + 6.95]], 1.05, shipWhite, 0.7);
+  }
+  for (let a = -22.4; a < 8; a += 4.3) {
+    d.box(a, DECK.d7 - 0.45, ZC + HOUSES[1][2] + BEVEL + 0.05, 0.2, 0.12, 0.1, 0x2a2e31, 'metal', 0.02);
+    d.box(a, DECK.d7 - 0.47, ZC + HOUSES[1][2] + BEVEL + 0.108, 0.16, 0.08, 0.004, glow(warmLamp, 1.3), 'light');
   }
   // Enclosed bridge wings over the side on knees, with their windows, and
   // the sidelights in screened boxes: green to starboard (the berth side),
@@ -1139,20 +1351,23 @@ function superstructure(d, put) {
     paneGeometry({ x, y: 16.25, z, yaw, kind: 3, seed: 0, lamp: null });
   }
   // Rails round the open decks.
-  railing(d, [[-31.9, DECK.casing, ZC - 6.95], [-31.9, DECK.casing, ZC + 6.95], [-28.1, DECK.casing, ZC + 6.95]]);
-  railing(d, [[-27.9, DECK.d7, ZC - 6.85], [-27.9, DECK.d7, ZC + 6.88], [17, DECK.d7, ZC + 6.88]]);
-  railing(d, [[-23.9, DECK.d8, ZC - 6.1], [-23.9, DECK.d8, ZC + 6.12], [1.9, DECK.d8, ZC + 6.12]]);
+  railing(d, [[-31.9, DECK.casing, ZC - 6.95], [-31.9, DECK.casing, ZC + 6.95], [-28.3, DECK.casing, ZC + 6.95]]);
+  railing(d, [[-28.0, DECK.d7, ZC - 6.85], [-28.0, DECK.d7, ZC + 6.88], [-24.3, DECK.d7, ZC + 6.88]]);
+  railing(d, [[8.6, DECK.d7, ZC + 6.88], [17, DECK.d7, ZC + 6.88]]);
+  railing(d, [[-23.9, DECK.d8, ZC - 4.72], [-23.9, DECK.d8, ZC + 4.72], [8.4, DECK.d8, ZC + 4.72]]);
+  railing(d, [[8.6, DECK.d8, ZC + 6.12], [13.4, DECK.d8, ZC + 6.12]]);
   railing(d, [[-36.4, sheer(-36.4), ZC + 6.2], [-32.2, sheer(-32.2), ZC + 6.95]], 1.0);
   // Liferaft racks on the deck 8 roof and the evacuation chutes aft of it.
-  for (const a0 of [-13.2, -5.4]) canisterRack(d, a0, 6, DECK.d8, 5.15);
+  for (const a0 of [-13.2, -5.4]) canisterRack(d, a0, 6, DECK.d8, 3.85);
   for (const k of sides) mesBox(d, -26.1, DECK.d7, ZC + k * 5.4, k);
   // Deck floods.
   for (const [p, aim] of SHIP_FLOODS) shipFlood(d, ...p, aim);
   funnel(d);
   mast(d);
-  // Foremast with the forward masthead light, and the stern light.
-  d.rod([34.2, sheer(34.2), ZC], [34.2, 11.8, ZC], 0.11, shipWhite, 'enamel', 8, 0.06);
-  d.add(new THREE.SphereGeometry(0.1, 8, 6).translate(34.2, 11.95, ZC), glow(0xfff4dc, 8), 'light');
+  // Foremast on the forecastle with the forward masthead light, and the
+  // stern light.
+  d.rod([34.2, sheer(34.2) - 1.0, ZC], [34.2, 14.2, ZC], 0.11, shipWhite, 'enamel', 8, 0.06);
+  d.add(new THREE.SphereGeometry(0.1, 8, 6).translate(34.2, 14.35, ZC), glow(0xfff4dc, 8), 'light');
   d.rod([-36.2, sheer(-36.2), ZC + 1.5], [-36.2, sheer(-36.2) + 2.4, ZC + 1.5], 0.06, shipWhite, 'enamel', 6);
   d.add(new THREE.SphereGeometry(0.09, 8, 6).translate(-36.2, sheer(-36.2) + 2.5, ZC + 1.5), glow(0xfff4dc, 7), 'light');
   // Closed chocks, 0.40 x 0.25 m castings set into the bulwark, for the
@@ -1403,6 +1618,57 @@ function pneumaticFender(d, x) {
     shackle(d, ex + k * 0.16, y + 0.05, z, 0);
     d.box(ex + k * 0.1, -0.22, edgeZ - 0.02, 0.18, 0.2, 0.04, 0x3b4246, 'metal');
     chain(d, [ex + k * 0.1, -0.27, edgeZ - 0.05], [ex + k * 0.16, y + 0.1, z], 0.06, 0.075, galv, true);
+  }
+}
+
+// Floating Yokohama fender between the quay and the ship's side, 3.4 m
+// across and 6.5 m long, as at ro-pax berths with dolphins: a black rubber
+// body with hemispherical ends riding about a third immersed, held in a
+// net of old tyres on galvanised chain, scuffed grey where the hull has
+// worked against it, and moored by its end swivels to eye plates on the
+// cope face. It bears on the hull and stands 2.3 m above the water.
+function yokohamaFender(d, x) {
+  const R = 1.7, len = 6.5, zc = SHIP.zc + SHIP.half + R, yc = -1 + 0.35 * R, cyl = len / 2 - R, prof = [];
+  for (let k = 0; k <= 8; k++) { const a = k / 8 * halfPi; prof.push([R * Math.sin(a) + 0.001, R * (1 - Math.cos(a))]); }
+  for (let k = 8; k >= 0; k--) { const a = k / 8 * halfPi; prof.push([R * Math.sin(a) + 0.001, len - R * (1 - Math.cos(a))]); }
+  const g = new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), 28);
+  g.deleteAttribute('uv');
+  g.rotateZ(-halfPi).translate(x - len / 2, yc, zc);
+  rubberize(g, yc - R, yc + R);
+  const p = g.attributes.position, col = g.attributes.color, scuff = linear(0x6a6c68);
+  for (let i = 0; i < p.count; i++) {
+    // Grey chafe on the faces toward the hull and the quay.
+    const side = Math.abs(p.getZ(i) - zc) / R, band = Math.sin(p.getY(i) * 9 + hash(Math.round(p.getX(i) * 3), 5) * 4);
+    const k = 0.45 * smooth(0.75, 0.98, side) * smooth(-0.2, 0.8, band);
+    col.setXYZ(i, lerp(col.getX(i), scuff.r, k), lerp(col.getY(i), scuff.g, k), lerp(col.getZ(i), scuff.b, k));
+  }
+  d.add(g, 0xffffff, 'rubber');
+  // Tyre net over the part above the water, rows staggered.
+  const rs = u => Math.abs(u) <= cyl ? R : Math.sqrt(Math.max(0, R * R - (Math.abs(u) - cyl) ** 2));
+  const nodes = [];
+  for (let j = 0; j < 9; j++) {
+    const th = (-20 + j * 27.5) * Math.PI / 180, row = [];
+    for (let i = 0; i < 5 + (j % 2 ? 0 : 1); i++) {
+      const u = (j % 2 ? -2.2 : -2.75) + i * 1.1, r = rs(u) + 0.12;
+      const n = V(0, Math.sin(th), Math.cos(th)), c = V(x + u, yc + r * n.y, zc + r * n.z);
+      const tyre = new THREE.TorusGeometry(0.36, 0.12, 5, 12);
+      tyre.deleteAttribute('uv');
+      tyre.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), n)).translate(c.x, c.y, c.z);
+      d.add(rubberize(tyre, yc - R, yc + R), 0xffffff, 'rubber');
+      row.push(c);
+    }
+    nodes.push(row);
+  }
+  for (let j = 0; j + 1 < nodes.length; j++) for (const a of nodes[j]) for (const b of nodes[j + 1]) {
+    if (a.distanceTo(b) < 1.15) d.rod(a, b, 0.018, 0x4a4f4f, 'metal', 4);
+  }
+  // End hubs, swivels and the mooring chains to the cope face.
+  for (const k of sides) {
+    const ex = x + k * (len / 2 + 0.02);
+    d.rod([x + k * (len / 2 - 0.05), yc, zc], [ex + k * 0.1, yc, zc], 0.22, 0x2a2d2e, 'metal', 12);
+    shackle(d, ex + k * 0.18, yc, zc, 0);
+    d.box(ex - k * 0.4, -0.22, edgeZ - 0.02, 0.2, 0.22, 0.04, 0x3b4246, 'metal');
+    chain(d, [ex - k * 0.4, -0.28, edgeZ - 0.05], [ex + k * 0.22, yc + 0.05, zc], 0.35, 0.075, galv, true);
   }
 }
 
@@ -1704,17 +1970,26 @@ const COPE_GLSL = /* glsl */`
   // lines have worn it off.
   vec4 cw = texture2D(uNoise, cP.xz * vec2(1.1, 2.3) + .37);
   float band = cUp * (1. - smoothstep(.29, .305, toSea));
-  float worn = smoothstep(.58, .7, cw.g * .65 + cn.b * .35 + .15 * (1. - smoothstep(0., .05, toSea)));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .34, .02) * (.8 + .25 * cn.r), band * (1. - worn));
+  // Wear: scuffs drawn out along the edge where lines and boots run, not
+  // blotches; the paint thins before it goes, so the stone shows softly.
+  float scuffs = texture2D(uNoise, cP.xz * vec2(.35, 4.) + .5).r;
+  float worn = smoothstep(.6, .8, cw.g * .5 + cn.b * .22 + scuffs * .28 + .16 * (1. - smoothstep(0., .06, toSea)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .34, .02) * (.8 + .25 * cn.r), band * (1. - .85 * worn));
   roughnessFactor = mix(roughnessFactor, .26, band * (1. - worn));
   vec2 cdx = dFdx(cP.xz), cdy = dFdy(cP.xz);
   vec2 cq = cP.xz * .45 + .57;
   cq += .35 * vec2(texture2D(uNoise, cP.xz * .23 + .11).g, texture2D(uNoise, cP.xz * .23 + .71).r);
-  float lie = texture2D(uNoise, cq).b * .65 + texture2D(uNoise, cP.xz * 1.9 + .3).r * .35;
-  float lieW = fwidth(lie) + .01;
-  float pool = smoothstep(.64 - lieW, .64 + lieW, lie) * cUp * smoothstep(.15, .5, uWet) * step(.32, toSea);
+  // Standing water lies in the hollows with soft, damp margins rather
+  // than hard-edged patches.
+  float lie = texture2D(uNoise, cq).b * .84 + texture2D(uNoise, cP.xz * 1.9 + .3).r * .16;
+  float lieW = fwidth(lie) + .03;
+  float cWet = cUp * smoothstep(.15, .5, uWet);
+  float pool = smoothstep(.66 - lieW, .66 + lieW, lie) * cWet * step(.32, toSea);
+  float damp = smoothstep(.5, .66, lie) * cWet;
+  diffuseColor.rgb *= mix(1., .82, damp);
+  roughnessFactor = mix(roughnessFactor, roughnessFactor * .75, damp);
   vec2 crp = uRain > 0. ? uRipple(cP.xz, uTime, sqrt(max(dot(cdx, cdx), dot(cdy, cdy)))) * uRain * .2 : vec2(0.);
-  diffuseColor.rgb *= mix(1., .55, pool);
+  diffuseColor.rgb *= mix(1., .62, pool);
   roughnessFactor = mix(roughnessFactor, .07, pool);
   normal = normalize(mix(normal, normalize((viewMatrix * vec4(normalize(vec3(crp.x, 1., crp.y)), 0.)).xyz), pool));
 }`;
@@ -1775,6 +2050,7 @@ function berth(d, put) {
   for (const x of ladders) quayLadder(d, x, copeTop, ledge.z1);
   for (const x of coneFenders) coneFender(d, x);
   for (const x of [-36, 0, 36]) pneumaticFender(d, x);
+  for (const x of [-8, 8]) yokohamaFender(d, x);
   quayRailing(d);
   // Safety chain on posts along the edge in front of the promenade.
   const posts = [];
@@ -1987,6 +2263,67 @@ function quayInside(d, put) {
     for (let x = -9; x <= 9; x += 1.5) d.box(x, 2.62, z, 0.03, 0.2, 0.36, 0x6c767a, 'metal');
     for (const [y, c] of [[2.53, 0x1d1f20], [2.545, 0x2a2b2c], [2.54, 0x3b2f22]]) d.rod([-9.6, y, z - 0.08 + (c & 7) * 0.02], [9.6, y, z - 0.08 + (c & 7) * 0.02], 0.018, c, 'laminate', 6);
   }
+  arcadeSigns(d);
+}
+
+// The covered walk under the gantry is signed as a route: a lit blade
+// hung from the deck beams at each end points on to the stairs and the
+// pier, and back to the terminal; where it meets the quay edge the gates
+// in the railing carry the berth's staff-only plates, so the view out from
+// under the deck ends at a marked boundary rather than at the ship.
+function arcadeSigns(d) {
+  const navy = 0x0f2a3d, ink = glow(0xf3f6f0, 2.2), gold = glow(0xffc23a, 2.4);
+  // An arrow in the sign's plane, centred at (u, v), s across, pointing
+  // at angle a (0 to the viewer's right, pi/2 up); wound to face out.
+  const arrow = (onto, u, v, s, a, color) => {
+    const pts = [[-0.5, 0.12], [0.1, 0.12], [0.1, 0.34], [0.5, 0], [0.1, -0.34], [0.1, -0.12], [-0.5, -0.12]]
+      .map(([p, q]) => [u + s * (p * Math.cos(a) - q * Math.sin(a)), v + s * (p * Math.sin(a) + q * Math.cos(a))]);
+    const pos = [];
+    for (const [i, j, k] of [[0, 1, 5], [0, 5, 6], [2, 3, 4]]) {
+      const [p, q, r] = [pts[i], pts[j], pts[k]], ccw = (q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1]) > 0;
+      for (const e of ccw ? [p, q, r] : [p, r, q]) pos.push(...onto(...e));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    d.add(g, color, 'light');
+  };
+  for (const s of sides) {
+    // Blade signs 1.5 x 0.28 m, their foot 2.3 m up, hung on two rods from
+    // the deck beam at x = 6.75, facing people walking along the arcade.
+    const x = s * 6.75, z = -20, yb = 2.29, yt = 2.57;
+    d.box(x, (yb + yt) / 2, z, 0.05, yt - yb, 1.5, navy, 'powder', 0.008);
+    d.box(x, yb + 0.012, z, 0.056, 0.012, 1.5, 0x8c9396, 'metal');
+    for (const k of sides) d.rod([x, yt, z + k * 0.6], [x, 2.59, z + k * 0.6], 0.008, 0x8c9396, 'metal', 6);
+    for (const f of sides) {
+      // f: the face's side in x. u runs to its viewer's right, which is -z
+      // for a face toward +x.
+      const onto = (u, v) => [x + f * 0.0262, yb + v, z - f * u];
+      if (f !== s) {
+        // Toward the middle: straight on to the stairs and the pier.
+        arrow(onto, -0.56, 0.14, 0.2, halfPi, ink);
+        letters(d, 'STAIRS', 0.1, 0.016, ink, (u, v) => onto(u + 0.08, v + 0.15), 'light');
+        letters(d, 'PIER 06', 0.065, 0.011, gold, (u, v) => onto(u + 0.08, v + 0.04), 'light');
+      } else {
+        // Coming back: the terminal lies to the left (+z).
+        arrow(onto, -0.56, 0.14, 0.2, Math.PI, ink);
+        letters(d, 'TERMINAL', 0.1, 0.016, ink, (u, v) => onto(u + 0.1, v + 0.15), 'light');
+        letters(d, 'EXIT', 0.065, 0.011, gold, (u, v) => onto(u + 0.1, v + 0.04), 'light');
+      }
+    }
+  }
+  // Staff-only plates on the two gates at the walk's seaward end: white
+  // enamel with a red head, the no-entry roundel and the words.
+  for (const g of [-3, 3]) {
+    const z = -25.82, yb = 1.16, w = 1.04, h = 0.46, onto = (u, v, o = 0) => [g + u, yb + v, z + o];
+    for (const k of sides) d.box(g + k * 0.55, 1.39, z - 0.006, 0.12, 0.03, 0.012, 0x8c9396, 'metal');
+    d.box(g, yb + h / 2, z, w, h, 0.008, 0xe6e8e2, 'enamel', 0.006);
+    d.box(g, yb + h - 0.075, z + 0.0045, w - 0.02, 0.13, 0.001, 0xb3231d, 'enamel');
+    letters(d, 'STAFF ONLY', 0.075, 0.013, 0xf3f3ee, (u, v) => onto(u, v + h - 0.112, 0.0052));
+    d.add(new THREE.CircleGeometry(0.1, 24).translate(g - 0.36, yb + 0.155, z + 0.0048), 0xb3231d, 'enamel');
+    d.box(g - 0.36, yb + 0.155, z + 0.0052, 0.13, 0.034, 0.001, 0xf3f3ee, 'enamel');
+    letters(d, 'NO ACCESS', 0.07, 0.012, 0x1a1c1e, (u, v) => onto(u + 0.1, v + 0.12, 0.0052));
+  }
 }
 
 // ---------------------------------------------------------------- the far quay and cranes
@@ -2165,14 +2502,16 @@ function portalCrane(d, x, z, slew, luff, seed) {
   for (const s of sides) d.rod(nose.clone().add(V(0, -0.2, 0)).addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), s * 0.12), V(nose.x, hookY + 1.1, nose.z).addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), s * 0.12), 0.028, 0x2a2a2a, 'metal', 4);
   lathe(d, nose.x, hookY, nose.z, [[0.1, -0.2], [0.35, 0], [0.42, 0.5], [0.3, 1.1], [0.1, 1.2]], 0xd2a21c, 'paint', 12);
   d.add(new THREE.TorusGeometry(0.22, 0.07, 6, 12, Math.PI * 1.5).rotateY(slew).translate(nose.x, hookY - 0.42, nose.z), 0x2d3133, 'metal');
-  // Red obstruction lights and the jib floodlights.
-  for (const p of [apex.clone().setY(apex.y + 0.6), nose.clone().setY(nose.y + 0.7)]) d.add(new THREE.SphereGeometry(0.2, 8, 6).translate(p.x, p.y, p.z), glow(0xff2a18, 10), 'light');
+  // One red obstruction light at the crane's highest point (the jib head
+  // when luffed up, else the A-frame), and the jib floodlights.
+  const beacon = nose.y + 0.7 > apex.y + 0.6 ? nose.clone().setY(nose.y + 0.7) : apex.clone().setY(apex.y + 0.6);
+  d.add(new THREE.SphereGeometry(0.2, 8, 6).translate(beacon.x, beacon.y, beacon.z), glow(0xff2a18, 10), 'light');
   for (const t of [0.35, 0.7]) {
     const p = foot.clone().addScaledVector(jibDir, 27 * t).add(V(0, -0.8, 0));
     d.box(p.x, p.y, p.z, 0.5, 0.18, 0.4, glow(0xfff1cf, 7), 'light', 0, -slew);
   }
   for (const [u, w] of [[-2.3, -2.8], [2.3, 2.8]]) d.box(x + u, 9.9, z + w, 0.45, 0.2, 0.35, glow(0xfff1cf, 6), 'light');
-  return [apex.clone().setY(apex.y + 0.6), nose.clone().setY(nose.y + 0.7)];
+  return [beacon];
 }
 
 // ISO 20 ft box: corrugated walls inside a frame of rails, corner posts
@@ -2367,8 +2706,11 @@ function flashingLights(level, pts) {
 
 function roofs(d, lights) {
   const plant = 0x5a5f61, dark = 0x1e2224;
-  // The three tallest towers carry flashing lights on their masts.
-  const tallest = new Set([...skyline].sort((a, b) => b.top - a.top).slice(0, 3)), flashing = [];
+  // Only the tallest tower across the water carries an aviation mast, its
+  // light flashing; the cranes' jib lights are the only other reds. Lower
+  // blocks keep their roofs clear of masts (CAA: lights on structures over
+  // 150 m or near an aerodrome, not on every block).
+  const tallest = new Set([...skyline].sort((a, b) => b.top - a.top).slice(0, 1)), flashing = [];
   for (const b of skyline) {
     const [x, , z, w, , dp] = b.tiers.at(-1), y = b.top, s = b.seed;
     // Parapet upstand under a pale metal coping that catches the light.
@@ -2397,20 +2739,19 @@ function roofs(d, lights) {
       for (const [u, v] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) d.rod([tx + u, y, tz + v], [tx + u, y + 2.2, tz + v], 0.06, plant, 'metal', 3);
       lathe(d, tx, y + 2.2, tz, [[1.1, 0], [1.1, 2.4], [0.9, 2.7], [0, 2.8]], 0x3c4245, 'metal', 8);
     }
-    // Masts on the plant rooms of the taller towers: steady red obstruction
-    // lights, flashing on the three tallest, and steady ones on the
-    // parapet corners.
-    if (y > 26) {
+    // The tallest tower's mast on its plant room, with the flashing light.
+    // Other tall blocks carry short whip aerials and a dish on the plant
+    // room instead: dark, below any sign, and with no red light.
+    if (tallest.has(b)) {
       const mx = x + w * 0.3, mz = z + dp * 0.3, mh = 4 + 6 * hash(s, 4), top = V(mx, y + ph + mh + 0.1, mz);
       d.rod([mx, y + ph, mz], [mx, y + ph + mh, mz], 0.08, 0x3a3f42, 'metal', 5, 0.04);
-      if (tallest.has(b)) flashing.push(top);
-      else {
-        d.add(new THREE.SphereGeometry(0.22, 8, 6).translate(top.x, top.y, top.z), glow(0xff2a18, 9), 'light');
-        lights.push({ p: top, color: 0xff2a18, k: 0.4 });
+      flashing.push(top);
+    } else if (y > 26) {
+      for (let k = 0; k < 2; k++) {
+        const ax = rx + (k - 0.5) * rw * 0.6, az = rz - rd * 0.3;
+        d.rod([ax, y + ph + 0.1, az], [ax, y + ph + 1.4 + 0.8 * hash(s, 30 + k), az], 0.03, 0x3a3f42, 'metal', 4, 0.012);
       }
-      for (const [u, v] of [[-w / 2, -dp / 2], [w / 2, -dp / 2]]) {
-        d.add(new THREE.SphereGeometry(0.16, 8, 6).translate(x + u, y + 1.05, z + v), glow(0xff2a18, 6), 'light');
-      }
+      d.add(new THREE.CircleGeometry(0.45, 10).rotateY(Math.PI * hash(s, 33)).rotateX(-0.25).translate(rx, y + ph + 0.55, rz + rd * 0.3), 0x8a9094, 'metal');
     }
   }
   flashingLights(d.level, flashing);
@@ -2497,18 +2838,19 @@ const GLASS_RAIN_GLSL = /* glsl */`
     line *= .45 + .9 * smoothstep(.82, .97, bead);
     return line * fade * smoothstep(.62, .75, h + .1 * sin(p.y * .7 + h * 30.));
   }
-  // Beads on the outer pane, one per 3 cm cell with some missing. Returns
-  // coverage in x and a highlight on the top of each bead in y; far off the
-  // beads merge into their mean, a faint mist.
+  // Beads on the outer pane, one per 3 cm cell with most missing. Returns
+  // coverage in x and a highlight on the top of each bead in y. A bead
+  // shows only while it spans a few pixels; any further off the beads merge
+  // into their mean, a faint mist, so they never form a regular dot grid.
   vec2 droplets(vec2 p, float footprint) {
     vec2 c = floor(p / .03), f = fract(p / .03) - .5;
     float r = .1 + .2 * gHash(c + 5.);
     vec2 o = (vec2(gHash(c + 9.), gHash(c + 3.)) - .5) * (.8 - 2. * r);
     vec2 v = (f - o) / r;
-    float fw = footprint / .03 / r, near = 1. - smoothstep(.008, .03, footprint);
-    float bead = (1. - smoothstep(1. - fw, 1. + fw, length(v * vec2(1., .85)))) * step(.4, gHash(c + 17.));
+    float fw = footprint / .03 / r, near = 1. - smoothstep(.0012, .0035, footprint);
+    float bead = (1. - smoothstep(1. - fw, 1. + fw, length(v * vec2(1., .85)))) * step(.62, gHash(c + 17.));
     float hl = bead * smoothstep(.2, .7, -v.y * .8 + v.x * .3) * (1. - smoothstep(.4, 1., length(v + vec2(.2, -.35))));
-    return mix(vec2(.07, .006), vec2(bead, hl), near);
+    return mix(vec2(.035, .003), vec2(bead, hl), near);
   }
 `;
 
@@ -2635,13 +2977,19 @@ const SEA_GLSL = /* glsl */`
 
   // The ferry's berth side, stepped like its casing and deck houses, with
   // the funnel standing over deck 8.
+  float shipSheer(float a) {
+    return 3.6 + 5.9 * smoothstep(9., 27., a) + .45 * smoothstep(27., 39., a) + .4 * smoothstep(-24., -37., a);
+  }
   float shipTop(float a, float y) {
     if (a < -37. + .1 * max(y + 1., 0.) || a > 35. + .42 * max(y + 1., 0.)) return -9.;
-    float sheer = 3.6 + 1.75 * pow(smoothstep(4., 38.6, a), 1.6) + .4 * smoothstep(-24., -37., a);
-    if (a < -32. || a > 25.) return sheer;
-    if (a < -28. || a > 21.) return 9.2;
+    float sheer = shipSheer(a);
+    if (a < -32. || a > 24.) return sheer;
+    if (a < -28.2 || a > 21.) return max(9.2, sheer);
     if (a > -21.5 && a < -14.9) return 21.1;
-    return a < -24. || a > 19. ? 12. : a < 2. || a > 17. ? 14.8 : 17.6;
+    // Aft block, the deck 9 bridge house, the forward lounge and deck 8.
+    if (a < -24.) return 12.;
+    if (a > 8.6 && a < 17.) return 17.6;
+    return a > 19. ? 12. : 14.8;
   }
   // Lamplight falling on the hull's side, so the gap mirrors its lit
   // patches and not a black wall.
@@ -2658,10 +3006,18 @@ const SEA_GLSL = /* glsl */`
   }
   vec3 shipSide(vec3 h, float blur) {
     float a = h.x, y = h.y;
-    float sheer = 3.6 + 1.75 * pow(smoothstep(4., 38.6, a), 1.6) + .4 * smoothstep(-24., -37., a);
+    float sheer = shipSheer(a);
     // The floodlit white casing and houses are what the water mirrors most
-    // brightly; the navy hull shows where the lamps light it.
-    vec3 c = y < -.25 ? vec3(.035, .006, .004) + hullLit(h) * vec3(.8, .2, .15) : y < sheer - .2 ? vec3(.005, .0055, .006) + hullLit(h) * .8 : vec3(.3, .31, .3);
+    // brightly; the navy hull shows where the lamps light it, with the
+    // coral livery band under the sheer and the red bottom paint.
+    vec3 c = y < -.6 ? vec3(.035, .006, .004) + hullLit(h) * vec3(.8, .2, .15)
+      : y < -.25 ? vec3(.003) + hullLit(h) * .3
+      : y < sheer - .5 ? vec3(.005, .0055, .006) + hullLit(h) * .8
+      : y < sheer - .26 ? vec3(.09, .01, .03) + hullLit(h) * vec3(.9, .15, .35)
+      : y < sheer ? vec3(.005, .0055, .006) + hullLit(h) * .8 : vec3(.3, .31, .3);
+    // The orange lifeboats hanging over the boat deck's edge.
+    float boat = min(min(abs(a + 20.2), abs(a + 11.6)), abs(a + 3.));
+    if (boat < 3.4 && y > 9.6 && y < 11.9) c = vec3(.4, .1, .025);
     for (int i = 0; i < 4; i++) {
       vec4 r = seaTexel(i, 2), q = seaTexel(i, 3);
       float j = floor((a - r.z) / r.w + .5);
@@ -2777,7 +3133,7 @@ export function seaMaterial(level, base) {
   const table = new THREE.DataTexture(data, W, 6, THREE.RGBAFormat, THREE.FloatType);
   table.needsUpdate = true;
 
-  const m = new THREE.MeshStandardMaterial({ name: 'harbour', color: 0x0b1412, metalness: 0, roughness: 0.15, ...base });
+  const m = new THREE.MeshStandardMaterial({ name: 'harbour', color: 0x080d0f, metalness: 0, roughness: 0.15, ...base });
   m.userData.noUnify = true;
   m.customProgramCacheKey = () => 'tideway-sea';
   m.onBeforeCompile = shader => {
@@ -2792,7 +3148,11 @@ export function seaMaterial(level, base) {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         vec3 sP = vSea, sV = normalize(cameraPosition - vSea);
         float sFoot = length(fwidth(vSea.xz)), sLost, sRainLost;
-        vec2 sSlope = seaChop(sP.xz, sFoot, sLost) + seaRain(sP.xz, sFoot, sRainLost) * uRain;
+        // Wind slicks: drifting oily lanes where the chop lies down to a
+        // near mirror, between rougher catspaws that smear the lamps long.
+        float sSlick = mix(.3, 1.25, smoothstep(.32, .72, seaNoise(sP.xz * vec2(.06, .16) + vec2(uTime * .012, 0.))));
+        vec2 sSlope = seaChop(sP.xz, sFoot, sLost) * sSlick + seaRain(sP.xz, sFoot, sRainLost) * uRain;
+        sLost *= sSlick * sSlick;
         float sA2 = .0003 + sLost + .003 * uRain * sRainLost;
         roughnessFactor = clamp(.15 + 1.5 * sLost, .15, .32);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -2845,8 +3205,10 @@ export function seaMaterial(level, base) {
         }
         // Murky harbour water: silt and the run-off keep it a little lit
         // under the lamps, never a clean black.
-        vec3 sAlbedo = mix(vec3(.009, .012, .01), vec3(.22, .23, .21), sScum);
-        totalEmissiveRadiance += sAlbedo * sLit * 4. + vec3(1., 1.15, .9) * sMurk * (1. - sScum);
+        // The flared hull overhangs and shadows the strip of water beside it.
+        float sShade = mix(.3, 1., smoothstep(0., 2.4, sHullD));
+        vec3 sAlbedo = mix(vec3(.007, .009, .01), vec3(.22, .23, .21), sScum);
+        totalEmissiveRadiance += (sAlbedo * sLit * 4. + vec3(.62, .7, .72) * sMurk * (1. - sScum)) * sShade;
         // Keep the brightest glints inside the half-float bloom chain.
         totalEmissiveRadiance = min(totalEmissiveRadiance, vec3(40.));`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
@@ -3073,6 +3435,11 @@ function facadeMaterial(level, weather, joints) {
   m.customProgramCacheKey = () => key.call(m) + '|tideway-facade';
   m.onBeforeCompile = (shader, renderer) => {
     unify.call(m, shader, renderer);
+    // The baked lamp light is a 1 m grid: the soffit and the wall face fall
+    // between cells in the hall and cells on the quay, and the hall's lamps
+    // leaked out across the soffit and fascia as hard-edged wedges. Read the
+    // quay's air at least 0.8 m out from the wall instead.
+    shader.fragmentShader = shader.fragmentShader.replace('bakeIrradiance(vUWP,', `bakeIrradiance(vec3(vUWP.xy, min(vUWP.z, ${(TW.face - 0.8).toFixed(2)})),`);
     Object.assign(shader.uniforms, { uWeather: { value: weather }, uJoint });
     shader.fragmentShader = 'uniform sampler2D uWeather; uniform float uJoint[16];\n' + LINES_GLSL + shader.fragmentShader
       .replace('#include <lights_physical_fragment>', /* glsl */`
@@ -3097,6 +3464,16 @@ function facadeMaterial(level, weather, joints) {
           joint = max(joint, max(tPulse(pp.y - .42, .006, fy), tPulse(pp.y - 2.62, .006, fy)));
         } else joint = tLines(pp.x + ${TW.x.toFixed(2)}, ${(WX.w / 14).toFixed(4)}, .006, fx);
         diffuseColor.rgb *= 1. - .55 * joint * faceK;
+        // Each precast unit came from a different pour and sits a shade
+        // apart: units run between the joints below the soffit and one
+        // coping length each on the parapet.
+        float unit = 0.;
+        if (pp.y < ${TW.soffit.toFixed(2)}) {
+          for (int i = 0; i < 16; i++) unit += step(uJoint[i], pp.x);
+          unit += 17. * (step(.42, pp.y) + step(2.62, pp.y));
+        } else unit = 60. + floor((pp.x + ${TW.x.toFixed(2)}) / ${(WX.w / 14).toFixed(4)});
+        float pour = fract(sin(unit * 12.9898 + 4.1) * 43758.5453);
+        diffuseColor.rgb *= mix(vec3(.94, .945, .95), vec3(1.05, 1.04, 1.02), pour);
         // The soffit's linear light grazes the top of the wall.
         float wash = pp.y < ${TW.soffit.toFixed(2)} ? exp(-(${TW.soffit.toFixed(2)} - pp.y) / .8) : 0.;
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .9, .76) * (.4 * wash * faceK);
@@ -3134,6 +3511,10 @@ const hallBoxes = [
   [[-10.425, 0, -0.39], [-9.975, 2.95, 1.15], [0.03, 0.032, 0.035], 7],
   [[7.275, 0, -2.9], [9.805, 1.1, -1.6], [0.42, 0.42, 0.4], 9],
   [[-9.805, 0, 1.6], [-7.275, 1.1, 2.9], [0.42, 0.42, 0.4], 9],
+  // Wheeled cases beside the people waiting (see T_FIG).
+  [[-2.02, 0, -1.26], [-1.64, 0.64, -1.02], [0.2, 0.025, 0.03], 0],
+  [[4.46, 0, -4.36], [4.72, 0.56, -3.96], [0.02, 0.09, 0.11], 0],
+  [[-6.86, 0, 4.12], [-6.5, 0.6, 4.34], [0.05, 0.05, 0.055], 0],
 ];
 
 // Fixed lights on the quay that the glass mirrors: the floods on their
@@ -3185,6 +3566,35 @@ const TERMINAL_GLSL = /* glsl */`
     c = mix(c, vec3(.11, .115, .12), rim);
     return c + tint * .35 * seam;
   }
+  // A lightbox seen from its face: an opal panel lit from behind, a touch
+  // brighter at its middle, in a thin aluminium frame; a coloured block at
+  // the left carries a white arrow, and two lines of dark lettering run to
+  // the right of it, broken into words. q runs left to right and up as
+  // the face is seen; style picks the arrow's way and the wording.
+  vec3 tSign(vec2 q, vec2 size, vec3 tint, float style, float fw) {
+    vec2 e = min(q, size - q), c = q / size - .5;
+    float frame = 1. - smoothstep(.022, .022 + fw, min(e.x, e.y));
+    vec3 col = vec3(.93, .94, .92) * (1.08 - .5 * dot(c, c));
+    float bh = size.y - .12, bx = q.x - .06;
+    float blk = step(0., bx) * step(bx, bh) * step(.06, q.y) * step(q.y, size.y - .06);
+    col = mix(col, tint * .9, blk);
+    // The arrow: a shaft and a head, pointing right or left.
+    vec2 p = vec2(bx / bh - .5, (q.y - .5 * size.y) / bh) * 2.;
+    p.x *= style > .5 ? -1. : 1.;
+    float pf = 2. * fw / bh;
+    float arrow = max(tPulse(p.y, .11, pf) * tPulse(p.x + .12, .4, pf),
+      tPulse(p.x - .28, .26, pf) * (1. - smoothstep(-pf, pf, abs(p.y) - .62 * (.54 - p.x))));
+    col = mix(col, vec3(1.), arrow * blk);
+    // Lettering: a heavy first line and a lighter second, each a run of
+    // words; letters merge into a grey bar once they are under a pixel.
+    float tx = q.x - bh - .2, run = size.x - bh - .36;
+    float word = 1. - tLines(tx + .07 * style, .34 + .06 * style, .03, fw);
+    float glyph = .55 + .45 * tLines(tx, .052, .017, fw);
+    float l1 = tPulse(q.y - .64 * size.y, .11 * size.y, fw) * step(0., tx) * step(tx, run * (.78 + .2 * style));
+    float l2 = tPulse(q.y - .3 * size.y, .065 * size.y, fw) * step(0., tx) * step(tx, run * (.55 + .3 * fract(style * 7.)));
+    col *= 1. - .85 * max(l1, .8 * l2) * word * glyph * (1. - blk);
+    return mix(col, vec3(.08, .085, .09), frame);
+  }
   // The far wall: the navy fascia and its washers' line, navy post casings,
   // advertising bays, the lit lightbox over the tram-link exit and, through
   // the exit, the stop outside.
@@ -3212,7 +3622,41 @@ const TERMINAL_GLSL = /* glsl */`
       col += vec3(.55, .62, .6) * .22 * tPulse(h.y - 1.55, .45, fw) * (1. - tLines(h.x, 1.1, .08, fw));
       col = mix(col, vec3(.05, .055, .06) * E, max(tPulse(abs(h.x + 3.1) - 1.675, .06, fw), tPulse(h.y - 2.77, .04, fw)));
     }
-    if (abs(h.x + 3.1) < 2.225 && abs(h.y - 4.16) < .49) col = tLightbox(vec2(-.875 - h.x, h.y - 3.67), vec2(4.45, .98), vec3(1., .35, .6), fw);
+    if (abs(h.x + 3.1) < 2.225 && abs(h.y - 4.16) < .49) col = tSign(vec2(-.875 - h.x, h.y - 3.67), vec2(4.45, .98), vec3(.93, .18, .42), 1., fw);
+    return col;
+  }
+  // A few passengers in the hall at night: x, z, height scale and coat.
+  // Each is legs, a coat and a head, shaded by the light where they stand;
+  // two face the board, two queue at the café, one checks in, two walk.
+  #define TFIG 7
+  const vec4 T_FIG[TFIG] = vec4[TFIG](vec4(-2.45, -.95, 1., 0.), vec4(-1.72, -1.52, .93, 1.), vec4(4.18, -4.62, 1.04, 2.),
+    vec4(-6.22, 4.62, .97, 3.), vec4(-5.5, 4.4, 1.02, 4.), vec4(8.52, -3.38, .99, 5.), vec4(1.25, 3.3, 1.03, 2.));
+  vec3 tCoat(float k) {
+    return k < .5 ? vec3(.035, .045, .08) : k < 1.5 ? vec3(.24, .19, .13) : k < 2.5 ? vec3(.05, .05, .055)
+      : k < 3.5 ? vec3(.26, .05, .045) : k < 4.5 ? vec3(.08, .09, .05) : vec3(.06, .085, .14);
+  }
+  vec3 tFigures(vec3 col, vec3 o, vec3 rd, float t, float pix) {
+    for (int i = 0; i < TFIG; i++) {
+      vec4 f = T_FIG[i];
+      vec2 c = f.xy;
+      float tr = dot(c - o.xz, rd.xz) / dot(rd.xz, rd.xz);
+      if (tr <= 0. || tr >= t) continue;
+      vec3 q = o + rd * tr;
+      float y = q.y / f.z, d = length(q.xz - c), fw = tr * pix / f.z;
+      vec3 E = tLight(vec3(c.x, 1.3, c.y), exp(-pow(abs(c.y) - 4.73, 2.) / 8.));
+      // Legs to 0.84 m in dark trousers, the coat to 1.44 m with its
+      // shoulders rounded off, and the head.
+      float legs = step(0., y) * step(y, .86) * (1. - smoothstep(.12 - fw, .12 + fw, d));
+      float rc = .2 - .05 * smoothstep(1.32, 1.46, y);
+      float coat = step(.78, y) * (1. - smoothstep(1.44 - fw, 1.46 + fw, y)) * (1. - smoothstep(rc - fw, rc + fw, d));
+      vec3 hc = vec3(c.x, 1.58 * f.z, c.y), w = o - hc;
+      float th = -dot(w, rd) / dot(rd, rd);
+      float hd = length(o + rd * th - hc), head = th > 0. && th < t ? 1. - smoothstep(.1 - th * pix, .1 + th * pix, hd) : 0.;
+      float top = .7 + .6 * smoothstep(.9, 1.42, y);
+      vec3 fig = mix(vec3(.018, .019, .022) * E, tCoat(f.w) * E * top, step(.8, y));
+      col = mix(col, fig, max(legs, coat));
+      col = mix(col, vec3(.2, .15, .12) * E * (f.w == 1. ? .4 : 1.), head);
+    }
     return col;
   }
   // Ray against a vertical rod at c from y0 to y1; coverage over the colour.
@@ -3264,6 +3708,7 @@ const TERMINAL_GLSL = /* glsl */`
         float dd = length(q);
         ao *= mn.y < .01 ? 1. - .5 * exp(-dd / .22) : mn.y < 1. ? 1. - .6 * exp(-dd / .12) : 1.;
       }
+      if (!wing) for (int i = 0; i < TFIG; i++) ao *= 1. - .45 * exp(-max(length(h.xz - T_FIG[i].xy) - .12, 0.) / .16);
       col *= E * ao;
       // The LED lines and the café's sign blur in the polish.
       float tm = 5.32 / -rd.y;
@@ -3284,7 +3729,7 @@ const TERMINAL_GLSL = /* glsl */`
         float s = sign(h.x);
         col = h.y < 4.82 ? vec3(.3, .285, .255) * (1. - .3 * tLines(h.z, 1.2, .004, fw)) * E : vec3(.03, .031, .033) * E;
         if (abs(h.z - 3.05 * s) < 1.56 && h.y < 3.) col = vec3(.02, .02, .022) + vec3(.06, .05, .04) * (1. - smoothstep(0., .4, h.y));
-        if (abs(h.z - 3.05 * s) < 1.795 && abs(h.y - 3.86) < .455) col = tLightbox(vec2(s * h.z - 3.05 + 1.795, h.y - 3.405), vec2(3.59, .91), s > 0. ? vec3(.5, 1., .92) : vec3(1., .78, .35), fw);
+        if (abs(h.z - 3.05 * s) < 1.795 && abs(h.y - 3.86) < .455) col = tSign(vec2(s * h.z - 3.05 + 1.795, h.y - 3.405), vec2(3.59, .91), s > 0. ? vec3(.12, .62, .58) : vec3(.95, .62, .12), s > 0. ? 0. : 1., fw);
       }
     } else {
       vec3 mn = uTBoxMin[box], mx = uTBoxMax[box];
@@ -3313,15 +3758,20 @@ const TERMINAL_GLSL = /* glsl */`
           col = vec3(.008, .015, .04) + ink * .85 * row * (1. - tLines(c * 5.2, .11, .028, fw)) * step(.02, abs(c - .15));
           col += vec3(1.) * .9 * tPulse(h.y - 5.95, .1, fw) * tPulse(c - .3, .25, fw / 5.2);
         } else if (!side && n.y == 0.) {
-          // The housing's end, with the screens' light at its bezels.
-          col += vec3(.8, .7, .5) * .5 * tPulse(abs(h.x) - .25, .012, fw) * step(abs(h.y - 4.93), 1.25);
+          // The housing's end: a dark powder-coated cap with a vent grille,
+          // the screens' spill only a faint line at its two front edges.
+          col = vec3(.022, .024, .028) * E * (1. - .35 * tLines(h.y, .05, .012, fw) * step(abs(h.y - 4.93), .5));
+          col += vec3(.8, .7, .5) * .04 * tPulse(abs(h.x) - .26, .008, fw) * step(abs(h.y - 4.93), 1.2);
+        } else if (n.y < -.5) {
+          // Its underside, a shade lighter where the floor's light reaches.
+          col = vec3(.03, .032, .036) * E;
         }
       } else if (kind == 3) {
         col = mix(col, vec3(.4) * E, tPulse(h.y - 3.08, .04, fw));
         if (north) {
           bool south = mn.z > 0.;
           vec2 lb = south ? vec2(.06, 3.18) : vec2(-3.18, -.06), pr = south ? vec2(-1.87, -.19) : vec2(.61, 1.45);
-          if (h.x > lb.x && h.x < lb.y && abs(h.y - 2.15) < .39) col = tLightbox(vec2(south ? h.x - lb.x : lb.y - h.x, h.y - 1.76), vec2(3.12, .78), south ? vec3(1., .35, .6) : vec3(1., .78, .35), fw);
+          if (h.x > lb.x && h.x < lb.y && abs(h.y - 2.15) < .39) col = tSign(vec2(lb.y - h.x, h.y - 1.76), vec2(3.12, .78), south ? vec3(.93, .18, .42) : vec3(.1, .2, .45), south ? .3 : .6, fw);
           if (h.x > pr.x && h.x < pr.y && abs(h.y - 1.78) < .84) {
             vec2 q = vec2((h.x - pr.x) / (pr.y - pr.x), (h.y - .94) / 1.68);
             col = south ? vec3(.85, .83, .78) * .5 * (1. - .8 * tPulse(q.x - .35, .012, fw / 1.68)) : vec3(.8, .78, .72) * .5 * (1. - .6 * tLines(q.y, .06, .008, fw / 1.68) * step(q.y, .8));
@@ -3336,7 +3786,7 @@ const TERMINAL_GLSL = /* glsl */`
         if (h.y < .1) col = vec3(.01);
       } else if (kind == 6) {
         col = mix(col, vec3(.45) * E, tPulse(h.y - 3.17, .03, fw));
-        if (north && abs(h.x + 7.3) < 1.78 && abs(h.y - 3.62) < .43) col = tLightbox(vec2(-5.52 - h.x, h.y - 3.19), vec2(3.56, .86), vec3(1., .3, .55), fw);
+        if (north && abs(h.x + 7.3) < 1.78 && abs(h.y - 3.62) < .43) col = tSign(vec2(-5.52 - h.x, h.y - 3.19), vec2(3.56, .86), vec3(.42, .2, .1), .45, fw);
         if (n.y < -.5) col += T_WARM * .8 * tPulse(fract((h.x + 7.3) / 1.2 + .5) - .5, .06, fw) * tPulse(h.z - 6.32, .06, fw);
       } else if (kind == 7) {
         if (side && abs(h.z - .5 * (mn.z + mx.z)) < .67 && abs(h.y - 1.58) < 1.255) {
@@ -3358,6 +3808,7 @@ const TERMINAL_GLSL = /* glsl */`
     }
     // The board hangs on two rods from the roof.
     if (!wing) for (int j = 0; j < 2; j++) col = tRod(col, o, rd, t, pix, vec2(0., j == 0 ? -2. : 2.), 6.28, T_CEIL - T_SLOPE * 2., .03, vec3(.06) * T_E);
+    if (!wing) col = tFigures(col, o, rd, t, pix);
     // The LED lines and the anthracite trusses between the glass and that
     // surface, laid over it from the far side in.
     float tl = (5.32 - o.y) / rd.y;
@@ -3412,10 +3863,15 @@ const TERMINAL_GLSL = /* glsl */`
     bool gantry = false;
     if (ax < 10.02 && g.y > 2.49 && g.y < 3.05) {
       gantry = true;
-      col = vec3(.012, .02, .03) + vec3(.25, 1., .92) * 2.5 * tPulse(g.y - 2.68, .029, f);
+      // The fascia's navy band, its aqua line and the gold rail over it.
+      col = vec3(.012, .02, .03) + vec3(.25, 1., .92) * 1.3 * tPulse(g.y - 2.68, .029, f + .01) + vec3(.9, .65, .25) * .25 * tPulse(g.y - 2.99, .03, f);
     } else if (ax > 2.55 && ax < 9.45 && g.y > 2.99 && g.y < 4.06) {
       gantry = true;
-      col = vec3(.01, .018, .03) + vec3(.9, .88, .8) * .6 * tPulse(ax - 6., 1.7, f) * tPulse(g.y - 3.52, .42, f) + vec3(.9, .7, .3) * .3 * tPulse(g.y - 4.05, .03, f);
+      // The lit 06 BOARDING signs: a gold block with the number and a
+      // line of white capitals on navy, mirrored.
+      float sg = tPulse(ax - 6., 1.7, f) * tPulse(g.y - 3.52, .42, f);
+      float gold = tPulse(ax - 4.62, .3, f), word = tPulse(g.y - 3.52, .16, f) * tPulse(ax - 6.45, 1.1, f) * (.55 + .45 * tLines(ax, .11, .035, f));
+      col = vec3(.01, .018, .03) + sg * (vec3(.012, .03, .07) + vec3(1., .66, .12) * 1.3 * gold + vec3(1.) * 1.5 * word) + vec3(.9, .7, .3) * .3 * tPulse(g.y - 4.05, .03, f);
     } else if (ax < 1.25 && g.y > 2.98 && g.y < 5.52) {
       gantry = true;
       col = vec3(.01, .018, .03) + vec3(.25, 1., .92) * 1.5 * tPulse(g.y - 5.5, .06, f);
@@ -3444,7 +3900,7 @@ const TERMINAL_GLSL = /* glsl */`
     vec3 rd = normalize(P - cameraPosition);
     float pix = length(fwidth(rd)), foot = length(fwidth(P.xy));
     // Double glazing: four faces mirror about 8% head on, most at a glance.
-    float F = .08 + .92 * pow(1. - clamp(rd.z, 0., 1.), 5.);
+    float F = .1 + .9 * pow(1. - clamp(rd.z, 0., 1.), 5.);
     vec3 col = tHall(P, rd, pix);
     // Frosted safety bands across the full-height panes.
     float band = P.y < 2.6 ? max(tPulse(P.y - 1.04, .04, foot), tPulse(P.y - 1.46, .04, foot)) : 0.;
@@ -3580,21 +4036,21 @@ function entrance(d) {
   // The canopy stay's wall plate, whose bolts weep rust down the concrete.
   d.box(x + 1.83, 2.87, TW.face - 0.01, 0.2, 0.3, 0.02, 0x4a4f53, 'metal');
   for (const u of sides) for (const v of sides) d.bolt(x + 1.83 + u * 0.065, 2.87 + v * 0.1, TW.face - 0.02, 0.012, 0x6d7275, 0, 0, -1);
-  // In-ground uplighters in front of the canopy, washing its fascia: a
-  // dark recess ring, a stainless bezel 4 mm proud, a toughened lens set
-  // just below it and the lamp's bright core under the glass. Under the
-  // canopy the haze is too thin to show a shaft: each grazes the fascia
-  // (a baked light) and nothing more.
-  for (const dx of [-1.8, -0.6, 0.6, 1.8]) {
-    const p = x + dx, z = -13.55;
+  // In-ground wall grazers at the foot of the frontage, out of the walking
+  // line: one each side of the doors on the precast and one at the foot of
+  // each post casing, 0.25 m off the wall. A dark recess ring, a stainless
+  // bezel 4 mm proud, a toughened lens set just below it and the lamp's
+  // bright core under the glass; each washes the wall above it (a baked
+  // light held out from the face, so the wash is broad, not a hot spot).
+  for (const p of [0.6, 1.28, 4.89, 5.55]) {
+    const z = TW.face - 0.25;
     d.rod([p, -0.002, z], [p, 0.002, z], 0.115, 0x0b0c0d, 'rubber', 24);
     d.add(new THREE.RingGeometry(0.078, 0.104, 28).rotateX(-halfPi).translate(p, 0.004, z), 0xb9c0c3, 'stainless');
     d.rod([p, 0.001, z], [p, 0.0042, z], 0.104, 0x9ea4a6, 'stainless', 28);
     d.add(new THREE.CircleGeometry(0.078, 28).rotateX(-halfPi).translate(p, 0.0045, z), 0x1d2a30, 'glass');
     d.add(new THREE.CircleGeometry(0.03, 16).rotateX(-halfPi).translate(p, 0.0047, z), glow(0xfff1dc, 7), 'light');
     d.add(new THREE.RingGeometry(0.03, 0.06, 20).rotateX(-halfPi).translate(p, 0.0046, z), glow(0xffe8c8, 1.4), 'light');
-    // Set up the beam's path so its pool lands on the fascia, not the paving.
-    d.level.interiorLight(p, 1.8, z + 0.15, 0xfff1dc, 1.4, 3.2);
+    d.level.interiorLight(p, 1.5, z - 0.35, 0xfff1dc, 1.4, 3.2);
   }
 }
 
@@ -3679,12 +4135,85 @@ function ahu(d, x, z0, L, W, H, seed) {
   }
 }
 
+// An air-cooled condenser bank: a low cabinet of finned coils on rails,
+// three fans under round guards on top, and the refrigerant lines in an
+// insulated bundle to a roof penetration. Its silhouette is low and
+// toothed where the air handler's is a tall box with a guardrail.
+function condensers(d, x, z0, L, W, H) {
+  const zc = z0 + W / 2, yb = roofY(z0 + W) + 0.22, top = yb + H;
+  for (const zz of [z0 + 0.15, z0 + W - 0.15]) {
+    d.box(x, yb - 0.06, zz, L + 0.3, 0.12, 0.12, galvanised, 'metal');
+    for (const u of [-L / 2 + 0.2, L / 2 - 0.2]) {
+      const yr = roofY(zz);
+      d.box(x + u, (yr + yb - 0.12) / 2, zz, 0.1, yb - 0.12 - yr, 0.1, galvanised, 'metal');
+    }
+  }
+  d.box(x, yb + 0.06, zc, L, 0.12, W, 0x5e6466, 'powder');
+  d.box(x, top - 0.05, zc, L, 0.1, W, 0xb7bcb8, 'powder');
+  // Coil faces: dark fins behind a light frame, with corner posts.
+  for (const k of sides) {
+    const zf = zc + k * (W / 2 - 0.02);
+    d.box(x, (yb + 0.12 + top - 0.1) / 2, zf, L - 0.1, H - 0.22, 0.03, 0x2b3032, 'metal');
+    for (let i = 0; i < Math.round(L / 0.06); i++) d.box(x - L / 2 + 0.08 + i * 0.06, (yb + 0.12 + top - 0.1) / 2, zf + k * 0.018, 0.012, H - 0.26, 0.008, 0x4d5458, 'metal');
+    for (const u of [-L / 2, -L / 6, L / 6, L / 2]) d.box(x + u, (yb + top) / 2, zf, 0.05, H, 0.06, 0xb7bcb8, 'powder');
+  }
+  for (const u of sides) d.box(x + u * L / 2, (yb + top) / 2, zc, 0.03, H, W, 0xaeb3af, 'powder');
+  // Fans: a spun shroud, the dark opening and a wire guard over it.
+  for (let i = 0; i < 3; i++) {
+    const fx = x + (i - 1) * L / 3;
+    lathe(d, fx, top, zc, [[0.52, 0], [0.5, 0.06], [0.48, 0.2], [0.5, 0.22]], 0xa9aeab, 'metal', 24);
+    d.add(new THREE.CircleGeometry(0.47, 24).rotateX(-halfPi).translate(fx, top + 0.12, zc), 0x111314, 'laminate');
+    for (const r of [0.16, 0.32, 0.46]) d.add(new THREE.TorusGeometry(r, 0.006, 3, 24).rotateX(halfPi).translate(fx, top + 0.22, zc), 0x8c9296, 'metal');
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI / 4;
+      d.rod([fx - 0.48 * Math.cos(a), top + 0.22, zc - 0.48 * Math.sin(a)], [fx + 0.48 * Math.cos(a), top + 0.22, zc + 0.48 * Math.sin(a)], 0.006, 0x8c9296, 'metal', 4);
+    }
+  }
+  // Refrigerant lines: an insulated bundle off the west end, down to a
+  // weathered penetration box on the roof.
+  const px = x - L / 2 - 0.45, pz = zc + 0.2, yr = roofY(pz);
+  d.pipe([[x - L / 2, yb + 0.35, zc], [px + 0.1, yb + 0.35, zc], [px, yb + 0.1, pz - 0.1], [px, yr + 0.3, pz]], 0.06, 0x1c1e1f, 'rubber', 8, 12);
+  d.box(px, yr + 0.12, pz, 0.36, 0.24, 0.36, 0x7e8687, 'metal');
+}
+
+// A sectional GRP cold water tank on its steel base: 1 m moulded panels
+// with their dimples and flanges, a lid with an access hatch, the vent
+// and overflow, and a cat ladder up one side.
+function panelTank(d, x, z, n, m, h) {
+  const yb = roofY(z + m / 2) + 0.32, top = yb + h, grp = 0x8d9a92;
+  for (const zz of [z - m / 2 + 0.2, z, z + m / 2 - 0.2]) {
+    d.box(x, yb - 0.08, zz, n + 0.2, 0.16, 0.12, 0x4c5356, 'metal');
+    const yr = roofY(zz);
+    for (const u of [-n / 2, n / 2]) d.box(x + u, (yr + yb - 0.16) / 2, zz, 0.12, yb - 0.16 - yr, 0.12, 0x4c5356, 'metal');
+  }
+  d.box(x, (yb + top) / 2, z, n, h, m, grp, 'powder');
+  // Panel flanges on a 1 m grid on the faces seen from the quay and sides.
+  for (let i = 1; i < n; i++) d.box(x - n / 2 + i, (yb + top) / 2, z - m / 2 - 0.02, 0.05, h, 0.04, 0x7c8881, 'powder');
+  for (let j = 1; j < h; j++) d.box(x, yb + j, z - m / 2 - 0.02, n, 0.05, 0.04, 0x7c8881, 'powder');
+  for (let i = 0; i < n; i++) for (let j = 0; j < Math.ceil(h); j++) {
+    const cy = yb + Math.min(h, j + 0.5);
+    if (cy > top - 0.2) continue;
+    d.box(x - n / 2 + i + 0.5, cy, z - m / 2 - 0.006, 0.6, 0.6, 0.012, 0x95a29a, 'powder', 0.004);
+  }
+  for (const k of sides) d.box(x + k * (n / 2 + 0.02), (yb + top) / 2, z, 0.04, h, m, 0x86928b, 'powder');
+  d.box(x, top + 0.03, z, n + 0.06, 0.06, m + 0.06, 0x7c8881, 'powder');
+  d.box(x + n / 4, top + 0.09, z, 0.6, 0.06, 0.6, 0x6f7a74, 'powder');
+  d.rod([x - n / 4, top + 0.06, z], [x - n / 4, top + 0.5, z], 0.05, 0xd4d8d4, 'laminate', 10);
+  lathe(d, x - n / 4, top + 0.5, z, [[0.05, 0], [0.12, 0.02], [0.1, 0.08], [0, 0.1]], 0xd4d8d4, 'laminate', 10);
+  // Cat ladder on the east end.
+  for (const k of sides) d.box(x + n / 2 + 0.12, (yb + top + 0.9) / 2, z + k * 0.2, 0.04, top + 0.9 - yb, 0.04, galvanised, 'metal');
+  for (let y = yb + 0.25; y < top + 0.85; y += 0.28) d.rod([x + n / 2 + 0.12, y, z - 0.2], [x + n / 2 + 0.12, y, z + 0.2], 0.012, galvanised, 'metal', 4);
+}
+
 // Plant on the harbour slope of the roof, tall enough to show over the
-// parapet from the promenade: two air handlers, extract fans on upstands,
-// a cluster of flues with rain caps and guys, and a mast with antennas.
+// parapet from the promenade: an air handler west, a condenser bank and a
+// water tank east (different outlines, not a mirrored pair), extract fans
+// on upstands, a cluster of flues with rain caps and guys, and a mast
+// with antennas.
 function roofPlant(d) {
   ahu(d, -8.3, -6.6, 4.8, 1.7, 1.75, 1);
-  ahu(d, 8, -7.4, 4.2, 1.5, 1.6, 2);
+  condensers(d, 7.4, -7.6, 4.4, 1.3, 1.05);
+  panelTank(d, 11.6, -6.4, 2, 2, 1.6);
   for (const [x, z] of [[-2.6, -8.1], [1.6, -7.4], [13.4, -8.5], [-13.8, -7.7]]) {
     const yb = roofY(z - 0.35), top = roofY(z + 0.35) + 0.5;
     d.box(x, (yb + top) / 2, z, 0.72, top - yb, 0.72, 0x8b9293, 'metal');
@@ -3701,18 +4230,99 @@ function roofPlant(d) {
       d.rod([x, y0 + h * 0.7, z], [gx, roofY(gz) + 0.02, gz], 0.006, galvanised, 'wire', 4);
     }
   }
-  const mx = -15.6, mz = -4.2, my = roofY(mz);
+  // The antenna mast stands at the east end, where it no longer stands in
+  // front of the ASTORIA sign seen from the promenade, and carries no red
+  // light: at 12 m it needs none (the cranes' and the tallest tower's are
+  // the only reds left).
+  const mx = 15.2, mz = -3.6, my = roofY(mz);
   d.box(mx, my + 0.06, mz, 0.7, 0.12, 0.7, 0x5a6164, 'metal');
   d.rod([mx, my, mz], [mx, my + 4.6, mz], 0.05, galvanised, 'metal', 10);
   for (let k = 0; k < 3; k++) {
     const a = k * tau / 3 + 0.3;
     d.box(mx + 0.17 * Math.cos(a), my + 4.0, mz + 0.17 * Math.sin(a), 0.16, 1, 0.07, 0xd9dcda, 'powder', 0, -a);
   }
-  d.rod([mx, my + 4.6, mz], [mx, my + 4.72, mz], 0.035, glow(0xff2a1a, 3), 'light', 10);
+  d.rod([mx, my + 4.6, mz], [mx, my + 4.7, mz], 0.06, 0x6d7275, 'metal', 10);
 }
 
 // CCTV on the parapet watching the quay: wall plate, arm and a housing
 // tilted down, with its sunshield and dark lens.
+// What a working frontage collects between its posters: the fire brigade's
+// dry riser inlet by the west door with the alarm sounder over it, the
+// electricity intake's meter cabinet, a defibrillator cabinet, a hydrant
+// plate at the east corner, and two clerestory panes given over to
+// louvred smoke vents. All within 0.13 m of the wall below 2.1 m.
+function facadeServices(d) {
+  const z0 = TW.face;
+  // u runs to the right of someone facing the wall from the quay (-x).
+  const face = (x, yb, dz) => (u, v) => [x - u, yb + v, z0 - dz];
+  {
+    // Dry riser inlet: a white steel cabinet with a wired-glass window onto
+    // its two brass inlets, lettered in red.
+    const x = -13.1, yb = 0.55, w = 0.62, h = 0.56, dep = 0.11;
+    d.box(x, yb + h / 2, z0 - dep / 2, w, h, dep, 0xe6e6e0, 'powder', 0.006);
+    d.box(x, yb + h / 2, z0 - dep - 0.001, w - 0.03, h - 0.03, 0.002, 0xd9d9d2, 'powder');
+    d.box(x, yb + 0.17, z0 - dep - 0.0025, 0.44, 0.22, 0.002, 0x24292c, 'glass');
+    for (const k of sides) {
+      d.add(new THREE.CircleGeometry(0.05, 18).rotateY(Math.PI).translate(x + k * 0.11, yb + 0.17, z0 - dep - 0.004), 0xb08a3e, 'metal');
+      d.add(new THREE.CircleGeometry(0.026, 14).rotateY(Math.PI).translate(x + k * 0.11, yb + 0.17, z0 - dep - 0.0046), 0x5d4a22, 'metal');
+    }
+    d.box(x + 0.27, yb + 0.33, z0 - dep - 0.006, 0.02, 0.05, 0.008, 0x2a2d2f, 'metal');
+    letters(d, 'DRY RISER', 0.07, 0.012, 0xb3231d, face(x, yb + 0.43, dep + 0.0026));
+    letters(d, 'INLET', 0.07, 0.012, 0xb3231d, face(x, yb + 0.33, dep + 0.0026));
+    // The sounder: a red bell housing on a white base, above the door head.
+    const sx = -12.72, sy = 3.06;
+    d.box(sx, sy, z0 - 0.006, 0.2, 0.2, 0.012, 0xe2e2dc, 'powder', 0.01);
+    d.add(new THREE.CylinderGeometry(0.085, 0.09, 0.06, 20).rotateX(halfPi).translate(sx, sy, z0 - 0.042), 0xa31c16, 'paint');
+    d.add(new THREE.CircleGeometry(0.03, 12).rotateY(Math.PI).translate(sx, sy, z0 - 0.0725), 0x6e120e, 'paint');
+  }
+  {
+    // The electricity intake's meter cabinet, semi-recessed GRP.
+    const x = -9.86, yb = 0.58, w = 0.44, h = 0.58;
+    d.box(x, yb + h / 2, z0 - 0.03, w, h, 0.06, 0xd3cfc2, 'laminate', 0.01);
+    d.box(x, yb + h / 2, z0 - 0.061, w - 0.04, h - 0.04, 0.002, 0xc9c5b8, 'laminate');
+    d.box(x, yb + 0.4, z0 - 0.063, 0.14, 0.07, 0.002, 0x2a3033, 'glass');
+    d.box(x + 0.16, yb + 0.27, z0 - 0.064, 0.026, 0.026, 0.004, 0x3a3d3f, 'metal');
+    letters(d, 'ELECTRIC', 0.03, 0.006, 0x3a3a36, face(x, yb + 0.18, 0.0625));
+  }
+  {
+    // Public-access defibrillator: a green cabinet with a white heart and
+    // cross, a window onto the unit, its status lamp and the letters.
+    const x = 15.85, yb = 1.05, w = 0.42, h = 0.56, dep = 0.12, green = 0x0e7a44;
+    d.box(x, yb + h / 2, z0 - dep / 2, w, h, dep, green, 'powder', 0.012);
+    d.box(x, yb + 0.21, z0 - dep - 0.0015, 0.3, 0.24, 0.002, 0x1b2a24, 'glass');
+    d.box(x, yb + 0.21, z0 - dep - 0.003, 0.16, 0.12, 0.002, 0xd8b21c, 'enamel');
+    const hy = yb + 0.43, white = 0xf2f4ef;
+    for (const k of sides) d.add(new THREE.CircleGeometry(0.038, 16).rotateY(Math.PI).translate(x + k * 0.032, hy + 0.012, z0 - dep - 0.002), white, 'enamel');
+    {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([x - 0.068, hy + 0.002, z0 - dep - 0.002, x + 0.068, hy + 0.002, z0 - dep - 0.002, x, hy - 0.07, z0 - dep - 0.002], 3));
+      g.computeVertexNormals();
+      d.add(g, white, 'enamel');
+    }
+    d.box(x, hy - 0.002, z0 - dep - 0.003, 0.05, 0.016, 0.001, green, 'enamel');
+    d.box(x, hy - 0.002, z0 - dep - 0.003, 0.016, 0.05, 0.001, green, 'enamel');
+    letters(d, 'AED', 0.045, 0.009, white, face(x, yb + 0.035, dep + 0.002));
+    d.box(x + 0.17, yb + h - 0.04, z0 - dep - 0.002, 0.012, 0.012, 0.004, glow(0x3cff7a, 2), 'light');
+  }
+  {
+    // Hydrant plate: yellow, a black H with the main size over the bar and
+    // the distance under it.
+    const x = 19.05, yb = 0.62, ink = 0x141414, f = face(x, yb, 0.0075);
+    d.box(x, yb + 0.095, z0 - 0.004, 0.15, 0.19, 0.008, 0xefc11a, 'enamel', 0.006);
+    for (const k of sides) d.box(x + k * 0.045, yb + 0.095, z0 - 0.0085, 0.018, 0.13, 0.001, ink, 'enamel');
+    d.box(x, yb + 0.095, z0 - 0.0085, 0.09, 0.016, 0.001, ink, 'enamel');
+    letters(d, '100', 0.026, 0.005, ink, (u, v) => f(u, v + 0.112));
+    letters(d, '4', 0.026, 0.005, ink, (u, v) => f(u, v + 0.052));
+  }
+  // Smoke vents: one clerestory pane in each of two bays is a louvre, its
+  // blades sloped out to shed the rain over a dark insulated back.
+  for (const [a, b] of [[-8.275, -7.0475], [13.854, 15.146]]) {
+    const x = (a + b) / 2, w = b - a - 0.07, y0 = TW.clr + 0.07, y1 = TW.head - 0.01;
+    d.box(x, (y0 + y1) / 2, glassZ - 0.003, w, y1 - y0, 0.002, 0x0d0f10, 'laminate');
+    for (let y = y0 + 0.05; y < y1 - 0.03; y += 0.1) d.box(x, y, glassZ - 0.05, w, 0.095, 0.006, 0x3b4144, 'powder', 0, 0, 0.75);
+  }
+}
+
 function cctv(d, x, y, yaw) {
   const z = TW.para;
   d.box(x, y, z - 0.01, 0.1, 0.16, 0.02, 0xdfe2e0, 'powder');
@@ -3727,30 +4337,39 @@ function cctv(d, x, y, yaw) {
 // and the scallop each throws on it: an additive glow bright just over the
 // fitting and widening and fading as it climbs.
 function fasciaSpots(d, xs, y, z, top) {
-  const pos = [], col = [], c = new THREE.Color(1, 0.86, 0.7), cols = 10, rows = 8;
+  const pos = [], wash = [], h = top - y;
   for (const x of xs) {
     d.box(x, y - 0.02, z - 0.11, 0.03, 0.03, 0.22, 0x2c3134, 'powder');
     const m = new THREE.Matrix4().makeRotationX(0.42).setPosition(x, y + 0.02, z - 0.24);
     d.add(new THREE.CylinderGeometry(0.04, 0.045, 0.12, 10).applyMatrix4(m), 0x2c3134, 'powder');
     d.add(new THREE.CircleGeometry(0.032, 10).rotateX(-halfPi).translate(0, 0.061, 0).applyMatrix4(m), glow(0xffe4c4, 6), 'light');
-    const h = top - y, I = (u, v) => {
-      const sig = 0.1 + 0.42 * v, f = smooth(0, 0.1, v) * (1 - v) ** 1.4;
-      return 0.2 * f * Math.exp(-(u * u) / (2 * sig * sig)) * (1 + 0.6 * Math.exp(-(((Math.abs(u) - sig * 1.4) / 0.08) ** 2)));
-    };
-    const at = (i, j) => [(i / cols - 0.5) * 2.2, j / rows];
-    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
-      for (const [a, b] of [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]) {
-        const [u, v] = at(a, b), k = I(u, v);
-        pos.push(x + u, y + v * h, z);
-        col.push(c.r * k, c.g * k, c.b * k);
-      }
+    // One quad per fitting; the scallop is worked out per pixel from its
+    // local (u metres across, v up the throw), so it shades as a smooth
+    // gradient rather than a fan of Gouraud wedges.
+    for (const [u, v] of [[-1.3, 0], [1.3, 0], [1.3, 1], [-1.3, 0], [1.3, 1], [-1.3, 1]]) {
+      pos.push(x + u, y + v * h, z);
+      wash.push(u, v);
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  g.setAttribute('wash', new THREE.Float32BufferAttribute(wash, 2));
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   m.userData.noUnify = true;
+  m.customProgramCacheKey = () => 'tideway-fascia-wash';
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = 'attribute vec2 wash;\nvarying vec2 vWash;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWash = wash;');
+    // A 25 degree beam with a wide penumbra: a soft bright core just over
+    // the lamp, spreading and fading as it climbs, its rim only a little
+    // brighter than its middle.
+    sh.fragmentShader = 'varying vec2 vWash;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        float u = vWash.x, v = vWash.y, sig = .12 + .44 * v;
+        float f = smoothstep(0., .14, v) * pow(max(1. - v, 0.), 1.6);
+        float k = .15 * f * exp(-u * u / (2. * sig * sig)) * (1. + .3 * exp(-pow((abs(u) - sig * 1.3) / .2, 2.)));
+        diffuseColor.rgb = vec3(1., .86, .7) * k;
+      }`);
+  };
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'tideway-fascia-wash';
   mesh.renderOrder = 2;
@@ -3762,8 +4381,10 @@ function terminalFacade(level, d) {
   // The name in channel letters, TIDEWAY in the port's teal: face-lit
   // opal acrylic faces on dark returns, so each letter glows evenly and its
   // sides stay dark. Small spots under it wash the fascia in scallops.
-  const feet = channelLetters(d, 'TIDEWAY FERRY TERMINAL', 0.6, 0.085, 0, 5.49, TW.para - 0.105, 0.08,
-    i => i < 7 ? glow(0x46e6d6, 4.5) : glow(0xfff1df, 4.2), 0x1c2023);
+  // Faces 30% under their first setting and strokes a little slimmer, so
+  // the bloom leaves the counters of TERMINAL open.
+  const feet = channelLetters(d, 'TIDEWAY FERRY TERMINAL', 0.6, 0.074, 0, 5.49, TW.para - 0.105, 0.08,
+    i => i < 7 ? glow(0x46e6d6, 3.15) : glow(0xfff1df, 2.9), 0x1c2023);
   fasciaSpots(d, Array.from({ length: 9 }, (_, i) => -6.6 + i * 1.65), 4.95, TW.para - 0.006, TW.top - 0.06);
   for (const x of [-4.5, 0, 4.5]) level.interiorLight(x, 5.4, TW.para - 0.5, 0xffe8cc, 2.2, 4);
   // Rain drips off the parapet's lower edge along the frontage, in front of
@@ -3784,13 +4405,17 @@ function terminalFacade(level, d) {
   const skin = rectsMinus(-20, 20, 0, TW.soffit, holes).map(([a, b, c, e]) =>
     new THREE.PlaneGeometry(b - a, e - c).rotateY(Math.PI).translate((a + b) / 2, (c + e) / 2, glassZ));
   level.mesh(mat, mergeGeometries([...skin, ...parapetFaces()]), { worldUV: 2, cast: false });
-  const panes = runs.map(r => new THREE.PlaneGeometry(r.x1 - r.x0, r.y1 - r.y0).rotateY(Math.PI)
+  // The full-height bay is real glass into the concourse (TidewayHall
+  // quayGlazing), so only the clerestory bands keep the drawn interior.
+  const panes = runs.filter(r => !r.full).map(r => new THREE.PlaneGeometry(r.x1 - r.x0, r.y1 - r.y0).rotateY(Math.PI)
     .translate((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, glassZ));
   level.mesh(terminalGlass(level), mergeGeometries(panes), { cast: false });
-  // The full-height bay is a glazed screen on the walkway: frosted logos
-  // and dashes at both Approved Document K heights (TidewayArtwork).
-  for (const r of runs.filter(r => r.full)) marksFor(level).pane(new THREE.Matrix4().makeTranslation(0, 0, glassZ),
-    (r.x0 + r.x1) / 2, r.x1 - r.x0, { skip: r.mullions.map(x => [x - 0.06, x + 0.06]) });
+  // The full-height bay is a glazed screen on the walkway: a frosted
+  // broken line at both Approved Document K heights (7.4c allows a band of
+  // broken lines for both), 925 mm and 1.5 m, rather than a row of
+  // identical logos (TidewayArtwork).
+  for (const r of runs.filter(r => r.full)) for (const floor of [0, 0.575]) marksFor(level).pane(new THREE.Matrix4().makeTranslation(0, 0, glassZ),
+    (r.x0 + r.x1) / 2, r.x1 - r.x0, { floor, logos: false, skip: r.mullions.map(x => [x - 0.06, x + 0.06]) });
   curtainWall(d, runs);
   coping(d);
   soffitLight(d);
@@ -3798,6 +4423,7 @@ function terminalFacade(level, d) {
   roofPlant(d);
   for (const x of pipes) downpipe(d, x);
   for (const x of [-6.6, 6.6]) cctv(d, x, 5.95, x * 0.05);
+  facadeServices(d);
   // A slot drain along the foot of the full-height glazing.
   const full = runs.find(r => r.full), cx = (full.x0 + full.x1) / 2, w = full.x1 - full.x0 - 0.1;
   d.box(cx, 0.006, TW.face - 0.09, w, 0.012, 0.16, 0x1f2224, 'metal');
@@ -3836,33 +4462,72 @@ function foreZones(s) {
 }
 
 // One rectangle of profiled sheet on a gable, a to b along the wall and
-// c to e up, its troughs off metres out. Ribs are on a world grid, so they
-// line up across the openings; each 0.9 m sheet is a shade apart. Parts go
-// to `parts` for the cladding's own material.
-function cladRect(parts, s, a, b, c, e, off = 0.004, tone = null) {
+// c to e up, its troughs `off` metres out. Ribs are on a world grid, so they
+// line up across the openings; each 0.9 m sheet is a shade apart and the odd
+// one is a newer replacement. The sheet is cut into rows so its vertex
+// colours carry the weathering: a splash of dirt at the foot, grime under
+// the closer, dirt washed down the troughs from the fixings, the shadow under
+// the end lap, and the darker web where one sheet rides over the next (it
+// was a 4 mm box, which broke into dashes at any distance). Parts go to
+// `parts` for the cladding's own material.
+function cladRect(parts, s, a, b, c, e, { off = 0.004, tone = RIB.color, seed = 0, lapAbove = false } = {}) {
   const out = x => s * (FORE.face + x), P = RIB.pitch, W = 4 * P;
+  const n = Math.max(1, Math.ceil((e - c) / 0.3));
+  const ys = [...new Set([c, e, ...Array.from({ length: n - 1 }, (_, i) => c + (i + 1) * (e - c) / n),
+    ...[...foreRails, foreLap].flatMap(y => [y - 0.035, y + 0.015]), FORE.y0 + 0.1, FORE.y1 - 0.08])]
+    .filter(y => y >= c && y <= e).sort((p, q) => p - q);
+  // Dirt carried down a trough from the fixings at each rail above it.
+  const fixed = [...foreRails, foreLap + 0.05];
+  const washed = (k, y) => {
+    const h = hash(k * 3 + 1, s * 17 + 211 + seed);
+    if (h < 0.45) return 0;
+    const len = 0.35 + 1.1 * hash(k, s * 5 + 97 + seed), amp = 0.1 + 0.32 * (h - 0.45) / 0.55;
+    let w = 0;
+    for (const r of fixed) if (r === foreLap + 0.05 || k % 2 === 0) {
+      const dd = r - 0.02 - y;
+      if (dd > -0.02 && dd < len) w = Math.max(w, amp * (1 - Math.max(dd, 0) / len) ** 1.4);
+    }
+    return w;
+  };
   for (let sh = Math.floor(a / W); sh * W < b; sh++) {
-    const sa = Math.max(a, sh * W), sb = Math.min(b, (sh + 1) * W), pos = [], nrm = [];
+    const sa = Math.max(a, sh * W), sb = Math.min(b, (sh + 1) * W), pos = [], nrm = [], col = [];
     if (sb - sa < 1e-4) continue;
+    const base = new THREE.Color(tone).multiplyScalar(0.9 + 0.16 * hash(sh, s + 71 + seed));
+    if (hash(sh, s * 3 + 913 + seed) > 0.88) base.lerp(new THREE.Color(tone).offsetHSL(0.01, 0.06, 0.05), 0.8);
     for (let k = Math.floor(sa / P); k * P < sb; k++) for (let i = 0; i + 1 < RIB.prof.length; i++) {
       const [p0, q0] = RIB.prof[i], [p1, q1] = RIB.prof[i + 1], u0 = k * P + p0, u1 = k * P + p1;
       if (u1 <= sa || u0 >= sb) continue;
       const depth = u => off + RIB.depth * (q0 + (q1 - q0) * (u - u0) / (u1 - u0));
       const v0 = Math.max(u0, sa), v1 = Math.min(u1, sb), h0 = depth(v0), h1 = depth(v1);
       const len = Math.hypot(v1 - v0, h1 - h0), nx = s * (v1 - v0) / len, nz = -(h1 - h0) / len;
-      const A = [out(h0), c, v0], B = [out(h1), c, v1], C = [out(h1), e, v1], D = [out(h0), e, v0];
-      for (const tri of [[A, B, C], [A, C, D]]) {
-        // Wound to face along the web's own normal.
-        const [p, q, r] = tri, cx = (q[1] - p[1]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[1] - p[1]);
-        const cz = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-        for (const v of cx * nx + cz * nz < 0 ? [p, r, q] : tri) { pos.push(...v); nrm.push(nx, 0, nz); }
+      // The falling web of each sheet's first rib is the lapped edge.
+      const lap = i === 3 && ((k % 4) + 4) % 4 === 0 ? 0.62 : 1;
+      const shade = (u, q, y) => {
+        const trough = q < 0.5 ? washed(u - k * P > 0.15 ? k + 1 : k, y) : 0.3 * washed(k, y);
+        const foot = 0.3 * (1 - smooth(FORE.y0, FORE.y0 + 0.5, y)), head = 0.16 * smooth(FORE.y1 - 0.4, FORE.y1, y);
+        const under = lapAbove ? 0.38 * smooth(foreLap - 0.035, foreLap, y) : 0;
+        const mottle = 0.05 * Math.sin(u * 1.9 + y * 0.7 + s) * Math.sin(y * 2.3 - u * 0.5 + seed);
+        return lap * (1 - trough) * (1 - foot) * (1 - head) * (1 - under) * (1 + mottle);
+      };
+      for (let j = 0; j + 1 < ys.length; j++) {
+        const y0 = ys[j], y1 = ys[j + 1];
+        const A = [out(h0), y0, v0, q0, v0], B = [out(h1), y0, v1, q1, v1], C = [out(h1), y1, v1, q1, v1], D = [out(h0), y1, v0, q0, v0];
+        for (const tri of [[A, B, C], [A, C, D]]) {
+          // Wound to face along the web's own normal.
+          const [p, q, r] = tri, cx = (q[1] - p[1]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[1] - p[1]);
+          const cz = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+          for (const v of cx * nx + cz * nz < 0 ? [p, r, q] : tri) {
+            const f = shade(v[4], v[3], v[1]);
+            pos.push(v[0], v[1], v[2]); nrm.push(nx, 0, nz); col.push(base.r * f, base.g * f, base.b * f);
+          }
+        }
       }
     }
     if (!pos.length) continue;
-    const g = new THREE.BufferGeometry(), c3 = new THREE.Color(tone ?? RIB.color).multiplyScalar(tone ? 1 : 0.9 + 0.18 * hash(sh, s + 71));
+    const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: pos.length / 3 }, () => [c3.r, c3.g, c3.b]).flat(), 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     parts.push(g);
   }
 }
@@ -3878,16 +4543,19 @@ function cladMesh(level, parts) {
   mesh.matrixAutoUpdate = false;
   level.group.add(mesh);
 }
-// A run of rust from a fixing, fading into the paint below it.
-function rustRun(d, s, z, y, len) {
-  const g = new THREE.PlaneGeometry(0.012, len, 1, 3), top = linear(0x6a3a1e), foot = linear(RIB.color);
-  const col = [];
-  for (let j = 0; j <= 3; j++) for (let i = 0; i <= 1; i++) {
-    const c = top.clone().lerp(foot, (j / 3) ** 0.6);
+// A run of rust from a fixing, spreading and wandering as it goes down the
+// trough and fading into the paint below it. It was a 12 mm ruled strip,
+// thinner than a pixel from the forecourt.
+function rustRun(d, s, z, y, len, off = 0.004, paint = RIB.color) {
+  const g = new THREE.PlaneGeometry(1, len, 1, 5), top = linear(0x6a3a1e), foot = linear(paint).multiplyScalar(0.92);
+  const pos = g.attributes.position, col = [], wob = hash(Math.round(z * 100), Math.round(y * 10));
+  for (let j = 0; j <= 5; j++) for (let i = 0; i <= 1; i++) {
+    const t = j / 5, c = top.clone().lerp(foot, t ** 0.7), w = 0.012 + 0.022 * t ** 0.8;
+    pos.setX(j * 2 + i, (i - 0.5) * w + 0.006 * Math.sin(t * 4.5 + wob * 6.3) * t);
     col.push(c.r, c.g, c.b);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  d.add(g.rotateY(s * halfPi).translate(s * (FORE.face + 0.0047), y - len / 2, z), 0xffffff, 'powder');
+  d.add(g.rotateY(s * halfPi).translate(s * (FORE.face + off + 0.0015), y - len / 2, z), 0xffffff, 'powder');
 }
 // 32 mm ribs at 225 mm pitch: a 100 mm trough, 30 mm webs and a 65 mm
 // crest. Rails behind the sheet carry the fixings; the end lap is at 2.9 m.
@@ -3895,39 +4563,76 @@ const RIB = { pitch: 0.225, depth: 0.032, color: 0x5a6470, prof: [[0, 0], [0.1, 
 const foreRails = [0.85, 1.9, 2.96, 4.05], foreLap = 2.9;
 
 function forecourtFacades(level, d) {
-  const lamp = kelvin(3000), parts = [];
+  const lamp = kelvin(3000), parts = [], bricks = [];
+  // Cut [z0, z1] around the given gaps.
+  const spans = (z0, z1, gaps) => {
+    let runs = [[z0, z1]];
+    for (const [g0, g1] of gaps) runs = runs.flatMap(([p, q]) => g1 <= p || g0 >= q ? [[p, q]] : [[p, g0], [g1, q]].filter(([u, v]) => v - u > 0.02));
+    return runs;
+  };
   for (const s of sides) {
     const xf = s * FORE.face, out = x => s * (FORE.face + x);
     const [sz0, sz1, sy0, sy1] = foreSign(s), door = foreExit(s);
     const holes = [[sz0, sz1, sy0, sy1], [door - 0.6, door + 0.6, 0, 2.3]];
+    // The two gables were mirror copies. The east keeps profiled sheet full
+    // height, the upper sheets lapped 4.5 mm proud over the lower at 2.9 m.
+    // The west is the older end: a brick plinth wall to 2.83 m under a
+    // precast coping, with weep vents and air bricks, and juniper-green
+    // sheet above it.
+    const west = s < 0, sheet = west ? 0x4a594d : RIB.color, split = west ? 2.83 : foreLap;
     for (const [z0, z1] of foreZones(s)) {
       for (const [a, b, c, e] of rectsMinus(z0, z1, FORE.y0, FORE.y1, holes)) {
-        cladRect(parts, s, a, b, c, e);
-        // The end lap: the upper sheet's edge, a dark line on the profile.
-        if (foreLap > c && foreLap < e) cladRect(parts, s, a, b, foreLap - 0.004, foreLap + 0.004, 0.0055, 0x262b30);
-        // Side laps: the edge of each sheet where it rides over the next.
-        for (let u = Math.ceil(a / (4 * RIB.pitch)) * 4 * RIB.pitch + 0.195; u < b - 0.01; u += 4 * RIB.pitch) {
-          d.box(out(0.004 + RIB.depth + 0.001), (c + e) / 2, u, 0.002, e - c, 0.004, 0x2a3036, 'powder');
+        const lo = [c, Math.min(e, split)], hi = [Math.max(c, foreLap), e];
+        if (lo[1] > lo[0] + 1e-4) {
+          if (west) bricks.push(new THREE.PlaneGeometry(b - a, lo[1] - lo[0]).rotateY(s * halfPi).translate(out(0.03), (lo[0] + lo[1]) / 2, (a + b) / 2));
+          // Carried 40 mm up behind the upper sheet, so the lap has no gap.
+          else cladRect(parts, s, a, b, c, e > foreLap ? Math.min(e, foreLap + 0.04) : e, { lapAbove: e > foreLap });
         }
+        if (hi[1] > hi[0] + 1e-4) cladRect(parts, s, a, b, hi[0], hi[1], west ? { tone: sheet, seed: 5 } : { off: 0.0085 });
         // Fixings in the troughs at each rail, every other trough and every
-        // one along the lap; rust runs from one in ten.
+        // one along the lap; rust runs from one in ten (fewer on the west's
+        // newer sheet).
         for (const y of [...foreRails, foreLap + 0.05]) {
-          if (y < c + 0.04 || y > e - 0.04) continue;
+          if (y < c + 0.04 || y > e - 0.04 || (west && y < foreLap)) continue;
+          const sheetOff = !west && y > foreLap ? 0.0085 : 0.004;
           for (let k = Math.ceil((a - 0.05) / RIB.pitch); k * RIB.pitch + 0.05 < b - 0.02; k++) {
             const u = k * RIB.pitch + 0.05;
             if (u < a + 0.02 || (y !== foreLap + 0.05 && k % 2)) continue;
-            d.box(out(0.009), y, u, 0.01, 0.018, 0.018, 0x8d9497, 'metal');
-            if (hash(k * 7 + Math.round(y * 10), s + 41) > 0.9) rustRun(d, s, u, y - 0.012, 0.12 + 0.45 * hash(k, Math.round(y * 10) + 3));
+            d.box(out(sheetOff + 0.005), y, u, 0.01, 0.018, 0.018, 0x8d9497, 'metal');
+            if (hash(k * 7 + Math.round(y * 10), s + 41) > (west ? 0.94 : 0.9)) rustRun(d, s, u, y - 0.012, 0.16 + 0.5 * hash(k, Math.round(y * 10) + 3), sheetOff, sheet);
           }
         }
       }
-      // Flashings: a drip over the brass cap, a closer under the lintel and
-      // an angle down each end of the run.
-      const zc = (z0 + z1) / 2, w = z1 - z0;
-      d.box(out(0.024), FORE.y0 + 0.02, zc, 0.048, 0.04, w, 0x3e464e, 'paint');
+      // Flashings: a drip over the brass cap (on the west, over the coping),
+      // a closer under the lintel and an angle down each end of the sheet.
+      const zc = (z0 + z1) / 2, w = z1 - z0, foot = west ? foreLap : FORE.y0;
+      d.box(out(0.024), foot + 0.02, zc, 0.048, 0.04, w, 0x3e464e, 'paint');
       d.box(out(0.022), FORE.y1 - 0.02, zc, 0.044, 0.04, w, 0x3e464e, 'paint');
-      for (const [z, k] of [[z0, 1], [z1, -1]]) d.box(out(0.023), (FORE.y0 + FORE.y1) / 2, z + k * 0.02, 0.046, FORE.y1 - FORE.y0, 0.04, 0x3e464e, 'paint');
+      for (const [z, k] of [[z0, 1], [z1, -1]]) d.box(out(0.023), (foot + FORE.y1) / 2, z + k * 0.02, 0.046, FORE.y1 - foot, 0.04, 0x3e464e, 'paint');
+      if (!west) continue;
+      // The coping in metre units a shade apart, stopped at the route
+      // board's frame and notched round the downpipes.
+      const gaps = [...holes.filter(h => h[2] < split && h[3] > foreLap).map(h => [h[0], h[1]]), ...forePipes(s).map(z => [z - 0.065, z + 0.065])];
+      for (const [p, q] of spans(z0, z1, gaps)) {
+        const units = Math.max(1, Math.round((q - p) / 0.9));
+        for (let i = 0; i < units; i++) {
+          const t = new THREE.Color(0x8f8b83).multiplyScalar(0.9 + 0.16 * hash(Math.round((p + i) * 10), 517));
+          d.box(out(0.036), split + 0.035, p + (i + 0.5) * (q - p) / units, 0.072, 0.07, (q - p) / units - 0.003, t, 'stone');
+        }
+      }
+      // Weep vents above the brass cap and an air brick to the void.
+      for (let z = z0 + 0.3; z < z1 - 0.1; z += 0.9) {
+        if (z > door - 0.65 && z < door + 0.65) continue;
+        d.box(out(0.0315), FORE.y0 + 0.17, z, 0.003, 0.065, 0.012, 0x242628, 'rubber');
+      }
+      if (w > 1.2 && zc < 0) {
+        const z = z0 + 0.45, y = 0.78;
+        d.box(out(0.032), y, z, 0.005, 0.078, 0.225, 0x7a4a33, 'stone');
+        for (let r = -1; r <= 1; r++) d.box(out(0.0346), y + r * 0.022, z, 0.002, 0.012, 0.19, 0x1c1410, 'stone');
+      }
     }
+    // The west door's galvanised lintel in the brick over the frame.
+    if (s < 0) d.box(out(0.032), 2.315, door, 0.006, 0.03, 1.36, 0x7a8083, 'metal');
     // A slot drain along the foot of each solid run, which the downpipes'
     // shoes discharge into.
     for (const [a, b] of foreRuns(s)) {
@@ -4030,6 +4735,7 @@ function forecourtFacades(level, d) {
     void xf;
   }
   cladMesh(level, parts);
+  level.mesh('brick', mergeGeometries(bricks), { worldUV: 2, cast: false });
 }
 
 export function harbourDetail(level, d, put) {

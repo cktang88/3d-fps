@@ -514,7 +514,9 @@ function entranceCases(d, put) {
 
 function departureLobbies(d, put) {
   d = indoors(d);
-  for (const s of sides) {
+  // East lobby only: the west gate wall is the core's porcelain service
+  // wall (TidewayHall westGateWall).
+  for (const s of [1]) {
     // The back wall's upper panels and the gate wall lining are in
     // TidewayHall. A shallow light tray caps the lettering.
     d.box(33.278*s,0.764,0,0.057,0.164,4.783,ink);

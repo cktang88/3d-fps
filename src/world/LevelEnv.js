@@ -184,9 +184,14 @@ export function installAtmosphere({ sunDir, sunColor, heightFalloff = 0.07, heig
         vec3 a = texture(uBakeA, q).rgb, b = texture(uBakeB, q).rgb;
         float l = max(dot(a, vec3(0.2126, 0.7152, 0.0722)), 1e-4), bl = length(b);
         float fwd = bl > 1e-5 ? max(dot(b / bl, fdir), 0.0) : 0.0;
-        ins += a * (1.0 + 4.0 * min(bl / l, 1.0) * pow(fwd, 6.0));
+        // Three taps at fixed fractions of the ray turn a light's hot core
+        // into a sharp disc floating in the haze (a fill light with no
+        // fitting shows as an orphan glow). A soft knee keeps the broad
+        // lamp-lit haze and flattens the cores; the halos (LampHalos.js)
+        // draw the glow round each fitting.
+        ins += a * (1.0 + 4.0 * min(bl / l, 1.0) * pow(fwd, 6.0)) / (1.0 + l);
       }
-      vec3 litHaze = fcol * 0.5 + ins * (uBakeGain * 0.08 / 3.0);
+      vec3 litHaze = fcol * 0.5 + ins * (uBakeGain * 0.11 / 3.0);
       float nearHaze = 1.0 - pow(max(1.0 - fogFactor, 1e-4), span / max(fd, 1e-3));
       fcol = fogFactor > 1e-4 ? (litHaze * nearHaze + fcol * (fogFactor - nearHaze)) / fogFactor : litHaze;
     }

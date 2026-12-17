@@ -627,6 +627,24 @@ export class Renderer {
     this.bloom.mipmapBlurPass.radius = 0.5;
   }
 
+  /**
+   * Rainy night (Tideway): ACES's fitted toe flattens everything under about
+   * 0.003 (after exposure) to black, and the meter puts unlit walls there
+   * whenever it stops down for a lamp. This toe sets ACES's black point at
+   * zero and raises the slope of the deepest shadows up to (1 + gain) times,
+   * fading out above the knee: black stays black, and mid-tones and lamps
+   * are unchanged. nightToe(null) restores plain ACES (other maps).
+   */
+  nightToe(opts = {}) {
+    const { gain = 1.5, knee = 0.004, black = 0.00325 } = opts ?? {};
+    const f = (v) => v.toFixed(5), c = '(max(texel, vec3(0.0)) * (toneMappingExposure / 0.6))';
+    const want = opts === null ? 'ACESFilmicToneMapping(texel)'
+      : `ACESFilmicToneMapping(max(texel, vec3(0.0)) + (vec3(${f(black)}) + ${f(gain * knee)} * ${c} / (${c} + vec3(${f(knee)}))) * (0.6 / toneMappingExposure))`;
+    if (this.toneMap.defines.get('toneMapping(texel)') === want) return;
+    this.toneMap.defines.set('toneMapping(texel)', want);
+    this.toneMap.setChanged();
+  }
+
   /** Called by the level once the sun is known. dir = unit vector toward the sun. */
   setSun(dir, color) {
     this.sunDir = dir.clone().normalize();

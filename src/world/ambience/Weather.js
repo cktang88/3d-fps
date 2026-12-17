@@ -172,14 +172,79 @@ function openSky(mask, l) {
 
 // Ground under the open sky on a half-metre grid, so splashes land on the
 // platform and pavement rather than at y = 0.
+// roofAt: the top of whatever stands over a point (roofMap), so no drop
+// falls through a roof, a canopy, a tram or a lamp head.
 const GROUND_GLSL = /* glsl */`
   uniform sampler2D uGround; uniform vec4 uGroundBox;
+  uniform highp sampler2D uRoof; uniform vec4 uRoofBox; uniform vec2 uRoofH;
   float groundAt(vec2 xz) {
     vec2 uv = (xz - uGroundBox.xy) * uGroundBox.zw;
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 0.0;
     return texture2D(uGround, uv).r;
   }
+  float roofAt(vec2 xz) {
+    vec2 uv = (xz - uRoofBox.xy) * uRoofBox.zw;
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return -1e4;
+    return uRoofH.x - texture(uRoof, uv).r * uRoofH.y;
+  }
 `;
+
+/**
+ * Rain cover: the height of the highest surface over every 12.5 cm of the
+ * lamp bake's box, from one orthographic depth render of the static level
+ * looking straight down. Roofs, canopies, the trams, lamp heads and the
+ * hall all shelter the air beneath them. Rendered once, after load.
+ */
+export function roofMap(game, cell = 0.125) {
+  const level = game.level, b = level?.lampBake, R = game.renderer, r = R?.renderer;
+  if (!b || !r?.isWebGLRenderer || !R.scene) return null;
+  const x0 = b.min[0], x1 = b.max[0], z0 = b.min[2], z1 = b.max[2];
+  const nx = Math.min(2048, Math.ceil((x1 - x0) / cell)), nz = Math.min(2048, Math.ceil((z1 - z0) / cell));
+  const top = b.max[1] + 60, far = top - b.min[1] + 20;
+  const target = new THREE.WebGLRenderTarget(nx, nz, { depthBuffer: true, stencilBuffer: false, generateMipmaps: false });
+  const depth = target.depthTexture = new THREE.DepthTexture(nx, nz, THREE.FloatType);
+  depth.minFilter = depth.magFilter = THREE.NearestFilter;
+  // Looking down with -z up the image: x runs along u, z back down v.
+  const cam = new THREE.OrthographicCamera(-(x1 - x0) / 2, (x1 - x0) / 2, (z1 - z0) / 2, -(z1 - z0) / 2, 0, far);
+  cam.up.set(0, 0, -1);
+  cam.position.set((x0 + x1) / 2, top, (z0 + z1) / 2);
+  cam.lookAt((x0 + x1) / 2, 0, (z0 + z1) / 2);
+  cam.updateMatrixWorld(true);
+  const scene = R.scene, keep = new Set([level.group, ...(level.motions ?? []).map(m => m.root)]);
+  const hidden = [];
+  const hide = (o) => { if (o.visible) { o.visible = false; hidden.push(o); } };
+  for (const o of scene.children) if (!keep.has(o) && !o.isLight) hide(o);
+  // Glows and light cones are no shelter.
+  level.group.traverse((o) => {
+    const m = o.material;
+    if (m && (Array.isArray(m) ? m : [m]).every(x => x.blending === THREE.AdditiveBlending || x.visible === false)) hide(o);
+  });
+  const pvsOn = game.pvs?.enabled;
+  if (pvsOn) game.pvs.disable();
+  const over = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false });
+  const prev = { target: r.getRenderTarget(), override: scene.overrideMaterial, autoClear: r.autoClear, bg: scene.background, fog: scene.fog };
+  try {
+    scene.overrideMaterial = over; scene.background = null; scene.fog = null;
+    r.autoClear = true;
+    r.setRenderTarget(target);
+    r.clear(true, true, true);
+    r.render(scene, cam);
+  } finally {
+    r.setRenderTarget(prev.target);
+    scene.overrideMaterial = prev.override; scene.background = prev.bg; scene.fog = prev.fog;
+    r.autoClear = prev.autoClear;
+    for (const o of hidden) o.visible = true;
+    if (pvsOn) game.pvs.enable();
+    over.dispose();
+  }
+  return {
+    target,
+    uRoof: { value: depth },
+    // uv = ((x - x0) / W, (z1 - z) / D): the image's bottom row is z1.
+    uRoofBox: { value: new THREE.Vector4(x0, z1, 1 / (nx * cell), -1 / (nz * cell)) },
+    uRoofH: { value: new THREE.Vector2(top, far) },
+  };
+}
 const SOLID = G.WORLD | G.GLASS;
 const DOWN = new THREE.Vector3(0, -1, 0);
 /** First solid surface below y within reach, past invisible clip barriers. */
@@ -312,8 +377,13 @@ export class Weather {
       this.groundU = {
         uGround: { value: new THREE.DataTexture(new Float32Array([0]), 1, 1, THREE.RedFormat, THREE.FloatType) },
         uGroundBox: { value: new THREE.Vector4(-1e5, -1e5, 5e-6, 5e-6) },
+        // Until roofMap has run: nothing overhead.
+        uRoof: { value: new THREE.DataTexture(new Float32Array([1]), 1, 1, THREE.RedFormat, THREE.FloatType) },
+        uRoofBox: { value: new THREE.Vector4(-1e5, -1e5, 5e-6, 5e-6) },
+        uRoofH: { value: new THREE.Vector2(-1e4, 0) },
       };
       this.groundU.uGround.value.needsUpdate = true;
+      this.groundU.uRoof.value.needsUpdate = true;
       this.pxAngle = { value: 0.002 };
       this._rayed = false;
     }
@@ -375,14 +445,14 @@ export class Weather {
         lightCol: { value: new THREE.Color(0.6, 0.6, 0.6) }, sunCol: { value: new THREE.Color(1, 0.8, 0.5) }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
         flash: { value: 0 },
         fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogScale: { value: 1 },
-        ...(this.lamps ? { ...this.lampU, pxAngle: this.pxAngle } : {}),
+        ...(this.lamps ? { ...this.lampU, ...this.groundU, pxAngle: this.pxAngle } : {}),
       },
       defines: this.lamps ? this.lampDefines : {},
       vertexShader: /* glsl */`
         attribute vec4 iSeed;
         uniform vec3 vel; uniform vec3 windDrift; uniform float amount; uniform float len; uniform float width;
         ${wrap(this.rainMask)}
-        ${this.lamps ? LAMP_GLSL + 'varying vec3 vLit; varying float vEnergy; uniform float pxAngle;' : ''}
+        ${this.lamps ? LAMP_GLSL + GROUND_GLSL + 'varying vec3 vLit; varying float vEnergy; uniform float pxAngle;' : ''}
         varying vec2 vUv; varying float vA; varying float vDepth; varying vec3 vDir;
         void main() {
           if (iSeed.w > amount) {
@@ -398,6 +468,13 @@ export class Weather {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             return;
           }
+          #ifdef LAMPS
+          // Under a roof, a canopy or a tram no rain falls.
+          if (p.y < roofAt(p.xz) - 0.05) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            return;
+          }
+          #endif
           vec3 axis = normalize(vel);
           vec3 toCam = (cameraPosition - p) / max(d, 1e-5);
           // Local Y points opposite the fall direction. Keep the front
@@ -413,8 +490,16 @@ export class Weather {
           float size = fract(iSeed.w * 37.17 + iSeed.x * 3.1);
           float px = d * pxAngle;
           float w0 = 0.003 + 0.003 * size, l0 = (0.2 + 0.32 * size) * sp;
-          float w = max(w0, px), trail = max(l0, px * 2.5);
-          vEnergy = w0 / w * l0 / trail * (0.4 + 1.2 * size * size) * ${RAIN_SHOW.toFixed(2)};
+          // Gusts turn each drop a little, so the streaks never run as one
+          // ruled hatch.
+          axis = normalize(axis + vec3(iSeed.y - 0.5, 0.0, iSeed.x - 0.5) * 0.16);
+          side = cross(toCam, axis);
+          side /= max(length(side), 1e-5);
+          // Close to the lens a streak is a short dash of 15-25 pixels, not a
+          // scratch across the frame: a near drop crosses the shutter in
+          // fewer pixels' worth of its fall than its length would draw.
+          float w = max(w0, px), trail = clamp(l0, px * 2.5, px * mix(15.0, 25.0, size));
+          vEnergy = w0 / w * min(1.0, l0 / trail) * (0.4 + 1.2 * size * size) * ${RAIN_SHOW.toFixed(2)};
           // Seen end-on, looking up into the rain, a streak would become a
           // radial dash: let it go.
           vEnergy *= 1.0 - smoothstep(0.55, 0.9, abs(dot(axis, toCam)));
@@ -454,7 +539,10 @@ export class Weather {
           // lamps and lightning show them.
           vec3 col = min(vec3(0.012, 0.011, 0.01) + vLit + vec3(0.8, 0.85, 1.0) * flash * 2.0, vec3(64.0));
           a *= vEnergy * (1.0 - a_fog(vDepth) * 0.6);
-          a = min(a, 1.0);
+          // A streak is a faint trace (a quarter at most) of the light the
+          // drop catches: next to nothing against the dark, bright only by
+          // the lamps and lit windows that light it.
+          a = min(a, 0.25);
           if (!(a * max(col.r, max(col.g, col.b)) >= 0.0002)) discard;
           gl_FragColor = vec4(col, a);
           #else
@@ -580,6 +668,11 @@ export class Weather {
           // Fixed in the world while it lives, however the box moves.
           p.xz = lo.xz + mod(r * boxSize.xz - lo.xz, boxSize.xz);
           p.y += groundAt(p.xz);
+          // Nothing splashes under cover.
+          if (roofAt(p.xz) > p.y + 0.3) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            return;
+          }
           #endif
           vec3 toCam = cameraPosition - p; toCam.y = 0.0;
           #ifdef LAMPS
@@ -684,10 +777,12 @@ export class Weather {
             vec2 o = sqrt(r.x) * R * 0.8 * vec2(cos(r.y * 6.2832), sin(r.y * 6.2832));
             p = vec3(C.x + o.x, 0.0, C.y + o.y);
             p.y = groundAt(p.xz) + 0.01;
+            if (roofAt(p.xz) > p.y + 0.3) return;
             edge = 1.0 - smoothstep(0.5, 0.8, length(o) / R);
             vSplash = 1.0 + ph / 0.35;
           }
           if (p.y < groundAt(p.xz) - 0.02 || indoor(p + vec3(0.0, splash ? 0.4 : 0.0, 0.0)) > 0.5) return;
+          if (!splash && p.y < roofAt(p.xz) - 0.05) return;
           float d = distance(p, cameraPosition);
           if (d < 0.7) return;
           vec3 view = (p - cameraPosition) / d;
@@ -708,8 +803,9 @@ export class Weather {
             vec3 side = cross(-view, axis);
             side /= max(length(side), 1e-5);
             float w0 = 0.003 + 0.003 * size, l0 = 0.2 + 0.32 * size;
-            float w = max(w0, px), len = max(l0, px * 2.5);
-            energy = w0 / w * l0 / len * (0.4 + 1.2 * size * size) * ${RAIN_SHOW.toFixed(2)};
+            // As the camera rain: never longer than 15-25 pixels.
+            float w = max(w0, px), len = clamp(l0, px * 2.5, px * mix(15.0, 25.0, size));
+            energy = w0 / w * min(1.0, l0 / len) * (0.4 + 1.2 * size * size) * ${RAIN_SHOW.toFixed(2)};
             energy *= 1.0 - smoothstep(0.55, 0.9, abs(dot(axis, view)));
             wp = p - axis * position.y * len + side * position.x * w * (1.0 - 0.36 * position.y);
           } else {
@@ -889,6 +985,16 @@ export class Weather {
       this.groundU.uGround.value.dispose();
       this.groundU.uGround.value = g.uGround.value;
       this.groundU.uGroundBox.value.copy(g.uGroundBox.value);
+    }
+    let roof = null;
+    try { roof = roofMap(this.game); } catch (e) { console.warn('Rain cover map failed', e); }
+    if (roof) {
+      this.roofTarget?.dispose();
+      this.roofTarget = roof.target;
+      this.groundU.uRoof.value.dispose?.();
+      this.groundU.uRoof.value = roof.uRoof.value;
+      this.groundU.uRoofBox.value.copy(roof.uRoofBox.value);
+      this.groundU.uRoofH.value.copy(roof.uRoofH.value);
     }
     const rnd = lcg(0x5d17);
     this._setDrips(dripPoints(level, physics, PARTICLES.at(-1).drips, rnd), rnd);

@@ -823,33 +823,35 @@ export function drawReader(ctx, x, y, w, h) {
 
 // Approved Document K (2013), para 7.4 and Diagram 7.2: full-height glass
 // in doors and screens is marked at two levels, 850-1000 mm and 1400-
-// 1600 mm above the floor, with a logo at least 150 mm high (repeated
-// along a screen) or a band of broken lines at least 50 mm high. Tideway
-// uses frosted film: a row of 163 mm wave logos centred at 1.5 m and a
-// broken line of 57 mm dashes centred at 925 mm, on both faces. One
-// material and one merged mesh for the whole level.
+// 1600 mm above the floor, with a band at least 50 mm high. Tideway uses
+// etched-look frosted film cut as a band of dots: four staggered rows of
+// 12 mm dots on 20 mm centres, 80 mm deep, centred at 1.5 m, and three
+// rows, 60 mm deep, centred at 925 mm, the outer rows graded smaller, on
+// both faces. It reads as glass, not as stickers. One material and one
+// merged mesh for the whole level.
 let markTexture;
 function marksAtlas() {
   if (markTexture) return markTexture;
+  // 1600 px per metre: a 0.32 m tile is 512 px wide. The upper band fills
+  // canvas rows 0-128, the lower one rows 128-224.
   const c = document.createElement('canvas');
-  c.width = 512; c.height = 128;
+  c.width = 512; c.height = 256;
   const x = c.getContext('2d');
-  x.clearRect?.(0, 0, 512, 128);
-  // Logo, 128 x 128 at the left: a wave under a T in a rounded square that
-  // fills 116 of the 128 px (163 mm on its 180 mm quad).
+  x.clearRect?.(0, 0, 512, 256);
   x.fillStyle = '#ffffff';
-  x.beginPath(); x.roundRect?.(6, 6, 116, 116, 18); x.fill();
-  x.globalCompositeOperation = 'destination-out';
-  x.fillRect(37, 28, 54, 15); x.fillRect(56, 28, 16, 50);
-  x.lineWidth = 10; x.strokeStyle = '#000'; x.beginPath();
-  for (let i = 0; i <= 40; i++) { const u = 24 + i * 2; x.lineTo(u, 96 + 6 * Math.sin(i * 0.42)); }
-  x.stroke();
-  x.globalCompositeOperation = 'source-over';
-  // Dashes, 384 x 32 at the right, tiling across its width: two per tile,
-  // 26 of the 32 px high (57 mm on the 70 mm band) and 117 mm long.
-  for (let i = 0; i < 2; i++) { x.beginPath(); x.roundRect?.(128 + i * 192 + 21, 3, 150, 26, 4); x.fill(); }
+  const band = (y0, rows) => {
+    for (let r = 0; r < rows; r++) {
+      const outer = r === 0 || r === rows - 1, rad = outer ? 7.5 : 9.6, off = r % 2 ? 16 : 0;
+      for (let i = -1; i <= 16; i++) {
+        x.beginPath(); x.arc?.(off + i * 32 + 16, y0 + 16 + r * 32, rad, 0, 2 * Math.PI); x.fill();
+      }
+    }
+  };
+  band(0, 4);
+  band(128, 3);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
   t.anisotropy = 8;
   return (markTexture = t);
 }
@@ -864,40 +866,33 @@ export function glassMarks(level) {
     if (back) g.rotateY(Math.PI);
     parts.push(g.translate((x0 + x1) / 2, (y0 + y1) / 2, z).applyMatrix4(m));
   };
-  const LOGO = [0, 0, 0.25, 1], DASH = [0.25, 0.75, 1, 1];
+  const UPPER = [0, 0.5, 1, 1], LOWER = [0, 0.125, 1, 0.5];
   return {
     // A pane w wide centred at local x cx, its faces at z0 +- t, its floor
     // at local y floor. skip: [from, to] ranges in x left clear (mullions,
-    // cases).
+    // cases). logos: false leaves out the upper band.
     pane(m, cx, w, { t = 0.003, z: z0 = 0, floor = 0, logos = true, skip = [] } = {}) {
       const a = cx - w / 2 + 0.04, b = cx + w / 2 - 0.04;
       const clear = (x0, x1) => !skip.some(([p, q]) => x1 > p && x0 < q);
       for (const side of [1, -1]) {
         const z = z0 + side * t, back = side < 0;
-        // Broken line (ADK 7.4c, 50 mm or more): 0.32 m tiles of two
-        // 117 x 57 mm dashes, centred at 925 mm (7.4a: 850 to 1000 mm).
-        for (let x = a; x < b - 0.02; x += 0.32) {
-          const e = Math.min(b, x + 0.32);
-          if (!clear(x, e)) continue;
-          const f = (e - x) / 0.32;
-          quad(m, x, e, floor + 0.89, floor + 0.96, z, [DASH[0], DASH[1], DASH[0] + (DASH[2] - DASH[0]) * f, DASH[3]], back);
-        }
-        if (!logos) continue;
-        // Logos (7.4c, 150 mm or more, repeated): 163 mm on a 180 mm quad,
-        // centred at 1.5 m (7.4a: 1400 to 1600 mm), every 0.5 m or so.
-        const n = Math.max(1, Math.floor((b - a) / 0.5));
-        for (let i = 0; i < n; i++) {
-          const u = a + (b - a) * (i + 0.5) / n;
-          if (!clear(u - 0.09, u + 0.09)) continue;
-          quad(m, u - 0.09, u + 0.09, floor + 1.41, floor + 1.59, z, LOGO, back);
+        for (const [uv, y0, y1] of [[LOWER, 0.895, 0.955], ...(logos ? [[UPPER, 1.46, 1.54]] : [])]) {
+          for (let x = a; x < b - 0.02; x += 0.32) {
+            const e = Math.min(b, x + 0.32);
+            if (!clear(x, e)) continue;
+            const f = (e - x) / 0.32;
+            quad(m, x, e, floor + y0, floor + y1, z, [uv[0], uv[1], uv[0] + (uv[2] - uv[0]) * f, uv[3]], back);
+          }
         }
       }
     },
     finish() {
       if (!parts.length) return;
-      const m = new THREE.MeshStandardMaterial({ name: 'tideway-manifestation', color: 0xe9eef0, map: marksAtlas(),
-        transparent: true, opacity: 0.72, depthWrite: false, roughness: 0.55, metalness: 0,
-        emissive: 0x9aa6ad, emissiveIntensity: 0.2, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+      // Frosted film: a pale, rough, half-clear grey that only shows where
+      // light catches it, with no glow of its own.
+      const m = new THREE.MeshStandardMaterial({ name: 'tideway-manifestation', color: 0xdfe5e8, map: marksAtlas(),
+        transparent: true, opacity: 0.42, depthWrite: false, roughness: 0.7, metalness: 0,
+        emissive: 0x9aa6ad, emissiveIntensity: 0.05, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
       m.userData.noUnify = true;
       const mesh = new THREE.Mesh(mergeGeometries(parts), m);
       mesh.name = 'tideway-manifestation';

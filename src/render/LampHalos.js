@@ -16,10 +16,10 @@ import { G, groups } from '../core/Physics.js';
  */
 export const HALO = {
   core: 0.35,        // radius of the bright glare round the lamp glass (m)
-  coreGain: 0.6,
-  radius: 1.4,       // radius where the fog glow has faded to 5% (m)
-  gain: 0.16,        // peak of the fog glow for a lamp of unit power
-  cone: 0.05,        // light cone under street and quay lamp heads
+  coreGain: 0.7,
+  radius: 2.0,       // radius where the fog glow has faded to 5% (m)
+  gain: 0.34,        // peak of the fog glow for a lamp of unit power
+  cone: 0.07,        // light cone under street and quay lamp heads
   spray: 0.06,       // splash spray lit a hand's breadth over the ground in their pools
   enclosed: 0,       // lamps walled in all round (a lit tram saloon): their glow stays inside
   minPower: 0.12,    // dimmer lamps get no halo
@@ -90,7 +90,8 @@ function testLamps(lamps, level, physics) {
     return h && h.distance > 0.03 ? h.distance : Infinity;
   };
   for (const m of lamps) {
-    if (!inside(m.pos)) continue;
+    m.outside = !inside(m.pos);
+    if (m.outside) continue;
     DIRS.forEach((d, i) => { if (ray(m.pos, d, 0.5) < 0.5) m.walled |= 1 << i; });
     const round = AROUND.filter(d => ray(m.pos, d, 4) < 4).length;
     const near = AROUND.filter(d => ray(m.pos, d, 1.2) < 1.2).length;
@@ -147,7 +148,9 @@ const vertexShader = /* glsl */`
       float s = R * max(d - pull, 1e-3) / d;
       wp = P + f * pull + (right * position.x + up * position.y) * s;
       float T = exp(-uFog * uFog * d * d);
-      k *= (0.3 + 0.7 * T) / (grow * grow);
+      // The glow spreads with distance but its total holds: a far lamp
+      // keeps a soft halo in the rain rather than shrinking to a dot.
+      k *= (0.3 + 0.7 * T) / grow;
       vR = max(R, 1e-3);
     } else if (aLamp.w > 1.5) {
       // Splash spray over the wet ground in the pool: a low band turning
@@ -244,7 +247,10 @@ export class LampHalos {
     for (const l of lamps) {
       if (l.indoor || l.power < HALO.minPower) continue;
       const g = (l.enclosed ? HALO.enclosed : 1) * THREE.MathUtils.clamp(Math.sqrt(l.power), 0.3, 2);
-      if (g > 0) list.push({ lamp: l, kind: 0, tint: l.color.clone().multiplyScalar(g), a: 1 });
+      // Past the playable bounds (the skyline) no ray tells what hides a
+      // lamp, so it keeps a tight glow that its own building can cover.
+      const far = l.outside ? 0.35 : 1;
+      if (g > 0) list.push({ lamp: l, kind: 0, tint: l.color.clone().multiplyScalar(g * (l.outside ? 0.6 : 1)), a: far });
       if (l.cone) list.push({ lamp: l, kind: 1, tint: l.color.clone().multiplyScalar(Math.sqrt(l.power)), a: Math.min(l.drop, l.pos.y, 8) - 0.05 });
       if (l.cone && l.drop < 12) list.push({ lamp: l, kind: 2, tint: l.color.clone().multiplyScalar(Math.sqrt(l.power)), a: l.drop });
     }

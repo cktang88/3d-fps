@@ -32,6 +32,10 @@ export const probeUniforms = {
   uProbeParam: { value: Array.from({ length: MAX_PROBES }, () => new THREE.Vector4()) },
   // x: baked lamp irradiance at the probe; y: how far its light follows the bake
   uProbeNorm: { value: Array.from({ length: MAX_PROBES }, () => new THREE.Vector2()) },
+  // Outdoor fill (Conditions NIGHT.skyFill): the cloud deck's glow and the
+  // town's bounce on surfaces an outdoor probe serves; 1 marks those probes.
+  uProbeSky: { value: new THREE.Color(0, 0, 0) },
+  uProbeOut: { value: new Array(MAX_PROBES).fill(0) },
 };
 
 /** Active layout, set by setupProbes() before any program compiles; null when the map has none. */
@@ -43,6 +47,7 @@ export function setupProbes(defs, size = 256) {
   layout = null;
   probeUniforms.uProbeOn.value = 0;
   probeUniforms.uProbeCount.value = 0;
+  probeUniforms.uProbeSky.value.setRGB(0, 0, 0);
   if (!defs?.length) return null;
   defs = defs.slice(0, MAX_PROBES);
   const cells = defs.filter(d => d.mirror === undefined).length;
@@ -61,6 +66,8 @@ export function setupProbes(defs, size = 256) {
     const c = d.mirror === undefined ? d.cell : defs[d.mirror].cell;
     u.uProbeParam.value[i].set(c % COLS, Math.floor(c / COLS), d.mirror === undefined ? 0 : 1, (d.gain ?? 1) * (d.interior ? -1 : 1));
     u.uProbeNorm.value[i].set(d.bakeLum ?? 0, d.bakeLum > 0 ? d.norm ?? 0 : 0);
+    // A room's probe (norm: the hall, a lobby, a tram saloon) takes no sky.
+    u.uProbeOut.value[i] = d.outdoor ?? (d.norm || d.interior ? 0 : 1);
   });
   return layout;
 }
@@ -87,6 +94,7 @@ varying vec3 vPrbW;
 #define PROBE_MAX_MIP ${f(L.maxMip)}
 uniform sampler2D uProbeAtlas;
 uniform float uProbeOn; uniform int uProbeCount; uniform float uProbeGain; uniform float uProbeDiffuse;
+uniform vec3 uProbeSky; uniform float uProbeOut[${MAX_PROBES}];
 uniform vec3 uProbeMin[${MAX_PROBES}]; uniform vec3 uProbeMax[${MAX_PROBES}];
 uniform vec3 uProbePos[${MAX_PROBES}]; uniform vec4 uProbeParam[${MAX_PROBES}];
 vec3 probeBilinear(vec2 cell, vec3 direction, float mipInt) {
@@ -174,10 +182,23 @@ vec2 probeNorm(vec3 wn, float amount) {
     return vec2(0.0);
   #endif
 }
+// Outdoors the overcast's glow and the town's bounce reach every surface a
+// little, most from above: a soft fill where an outdoor probe serves.
+vec3 probeSkyFill(vec3 P, vec3 wn) {
+  if (uProbeOn < 0.5) return vec3(0.0);
+  float k = 0.0;
+  for (int i = 0; i < ${MAX_PROBES}; i++) {
+    if (i >= uProbeCount) break;
+    float w = probeWeight(i, P);
+    if (w > 0.0) k = mix(k, uProbeOut[i], w);
+  }
+  return uProbeSky * (uProbeGain * k * (0.62 + 0.38 * wn.y));
+}
 vec4 probeIrradianceCube(vec3 wn) {
   // The capture sees the lamps themselves, whose direct light the lamp bake
   // already gives: keep about the bounce share of its irradiance.
-  return vec4(probeBlend(vPrbW, wn, 1.0, textureCubeUV(envMap, envMapRotation * wn, 1.0).rgb, uProbeDiffuse, probeNorm(wn, 1.0)), 1.0);
+  vec3 irr = probeBlend(vPrbW, wn, 1.0, textureCubeUV(envMap, envMapRotation * wn, 1.0).rgb, uProbeDiffuse, probeNorm(wn, 1.0));
+  return vec4(irr + probeSkyFill(vPrbW, wn), 1.0);
 }
 vec4 probeRadianceCube(vec3 R, float roughness, vec3 wn) {
   vec3 g = textureCubeUV(envMap, envMapRotation * R, roughness).rgb;
