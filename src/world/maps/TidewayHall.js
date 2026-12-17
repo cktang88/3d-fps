@@ -586,6 +586,12 @@ function hallAtlas() {
     if (i === 1) { rect(19, 8, 10, 6, '#ffffff'); path([[16, 14], [32, 14], [34, 40], [14, 40]], '#ffffff'); }
     if (i === 2) { rect(12, 12, 24, 4, '#ffffff'); path([[14, 18], [34, 18], [31, 40], [17, 40]], '#ffffff'); }
   });
+  // Exit sign over a door: the running man into an open doorway.
+  cell('exitDoor', 912, 880, 112, 48, (w, h) => {
+    rect(0, 0, w, h, '#0e9a48');
+    rect(68, 5, 36, 38, '#f4fff7'); rect(73, 10, 26, 33, '#0e9a48');
+    runner(16, 2, 44, '#ffffff');
+  });
   cell('cctv', 640, 880, 128, 48, (w) => {
     rect(0, 0, w, 48, '#ffd21f'); rect(8, 14, 34, 20, '#111315'); rect(42, 20, 10, 8, '#111315');
     text('CCTV in operation', 58, 30, 11, '#111315', 'left', 'bold', 66);
@@ -918,6 +924,167 @@ function pierGate(d, level, P, quad) {
   pod(0.36, 0.06, 0.002, 0, 0.8, 0.191, glow(0xf2c14e, 0.5), 'light');
 }
 
+// ------------------------------------------------------------------ vending
+
+// Where the west concourse has the café, the east has a vending bank: three
+// machines set flush into the ticket-control wall (under 50 mm proud), cans
+// and snacks on lit shelves behind glass, and a hot-drinks unit. Their glow
+// is baked onto the floor in front of them.
+const vending = { x: 11.52, from: -5.2, width: 0.85, top: 1.86, kinds: ['drinks', 'snacks', 'coffee'] };
+const vendStock = {
+  drinks: { brand: 0xd8262f, rows: 5, per: 7, w: 0.062, h: 0.12, colours: [0xd8262f, 0x1f5fb0, 0xf2c230, 0x2e9a4a, 0xf07a1a, 0xe9ecec, 0x7a2f8f] },
+  snacks: { brand: 0x2a5fa8, rows: 6, per: 5, w: 0.09, h: 0.11, colours: [0xe8b923, 0xc0392b, 0x3a7bd5, 0x8e44ad, 0x27ae60, 0xd35400] },
+};
+
+function vendingBank(d, level) {
+  const glass = level.mats.get('glass');
+  const { x, from, width, top } = vending;
+  vending.kinds.forEach((kind, i) => {
+    const m = faceMatrix(x - 0.008, 0, from + (i + 0.5) * width, -halfPi);
+    const part = (w, h, dp, px, py, pz, color, kd) => d.add(new THREE.BoxGeometry(w, h, dp).translate(px, py, pz).applyMatrix4(m), color, kd);
+    const stock = vendStock[kind], W = width - 0.02;
+    part(W, top, 0.03, 0, top / 2, 0.015, 0x1c2024, 'powder');
+    part(W - 0.04, 0.09, 0.003, 0, top - 0.07, 0.031, glow(stock?.brand ?? 0x7a4a2a, 1.3), 'light');
+    // Keypad column: screen, twelve keys, card reader with its LED, coin slot.
+    const kx = 0.29;
+    part(0.15, 0.09, 0.003, kx, 1.3, 0.031, glow(0x6fc3ff, 0.8), 'light');
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) part(0.03, 0.022, 0.006, kx + (c - 1) * 0.042, 1.16 - r * 0.032, 0.032, 0xb9bec2, 'stainless');
+    part(0.09, 0.11, 0.012, kx, 0.9, 0.036, 0x111315, 'laminate');
+    part(0.03, 0.006, 0.002, kx, 0.94, 0.0425, glow(0x58e08a, 1.5), 'light');
+    part(0.035, 0.006, 0.003, kx, 0.76, 0.031, black, 'laminate');
+    // Delivery flap under a stainless lip.
+    part(0.5, 0.2, 0.003, -0.08, 0.3, 0.031, 0x0b0c0d, 'powder');
+    part(0.52, 0.018, 0.01, -0.08, 0.41, 0.035, 0xb9bec2, 'stainless');
+    if (stock) {
+      // Window: lit back panel, shelves with price strips, products in rows.
+      const wx = -0.08, ww = 0.56, y0 = 0.55, y1 = 1.7, step = (y1 - y0) / stock.rows;
+      part(ww, y1 - y0, 0.002, wx, (y0 + y1) / 2, 0.031, glow(0xe8f0ff, 0.55), 'light');
+      for (let r = 0; r < stock.rows; r++) {
+        const y = y0 + r * step + 0.01;
+        part(ww, 0.012, 0.008, wx, y, 0.036, glow(0xffffff, 0.7), 'light');
+        for (let j = 0; j < stock.per; j++) {
+          const c = stock.colours[(r * 3 + j * 5 + i) % stock.colours.length];
+          const px = wx - ww / 2 + (j + 0.5) * ww / stock.per;
+          part(stock.w, stock.h, 0.006, px, y + 0.006 + stock.h / 2, 0.036, glow(c, 0.6), 'light');
+        }
+      }
+      for (const e of sides) part(0.02, y1 - y0 + 0.04, 0.012, wx + e * (ww / 2 + 0.01), (y0 + y1) / 2, 0.036, 0x9aa0a6, 'stainless');
+      for (const y of [y0 - 0.01, y1 + 0.01]) part(ww + 0.04, 0.02, 0.012, wx, y, 0.036, 0x9aa0a6, 'stainless');
+      level.mesh(glass, new THREE.PlaneGeometry(ww, y1 - y0).translate(wx, (y0 + y1) / 2, 0.043).applyMatrix4(m), { cast: false });
+    } else {
+      // Hot drinks: a backlit coffee panel over the cup bay.
+      part(0.56, 0.6, 0.003, -0.08, 1.36, 0.031, glow(0x5e341b, 0.9), 'light');
+      part(0.2, 0.22, 0.004, -0.08, 1.34, 0.033, glow(0xf3e3c8, 0.8), 'light');
+      part(0.08, 0.1, 0.004, 0.06, 1.36, 0.033, glow(0xf3e3c8, 0.8), 'light');
+      part(0.3, 0.28, 0.003, -0.08, 0.86, 0.031, 0x0b0c0d, 'powder');
+      part(0.26, 0.006, 0.002, -0.08, 0.99, 0.033, glow(0xffe1b0, 1.4), 'light');
+      part(0.28, 0.012, 0.012, -0.08, 0.73, 0.036, 0xb9bec2, 'stainless');
+    }
+  });
+  // A stainless surround ties the bank into the lining.
+  const m = faceMatrix(x - 0.008, 0, from + vending.kinds.length * width / 2, -halfPi);
+  const run = vending.kinds.length * width;
+  for (const e of sides) d.add(new THREE.BoxGeometry(0.03, top + 0.03, 0.04).translate(e * (run / 2 + 0.015), (top + 0.03) / 2, 0.02).applyMatrix4(m), 0xb9bec2, 'stainless');
+  d.add(new THREE.BoxGeometry(run + 0.06, 0.03, 0.04).translate(0, top + 0.015, 0.02).applyMatrix4(m), 0xb9bec2, 'stainless');
+}
+
+// ------------------------------------------------------------------ lobby services
+
+// The lobbies are used rooms: exit signs over both doors, smoke detectors
+// and camera domes in the ceiling, a bin and an umbrella stand by the doors
+// (on opposite sides in the two lobbies), and a little litter.
+const lobbyDomes = [[39.9, -11.7], [39.9, 11.7]], lobbySmoke = [[36.9, -10.5], [36.9, -4.5], [36.9, 1.5], [36.9, 7.5]];
+
+function lobbyServices(d, quad) {
+  const smoke = lathe([[0, -0.04], [0.03, -0.04], [0.052, -0.034], [0.06, -0.022], [0.06, 0]], 18);
+  const dome = new THREE.SphereGeometry(0.065, 18, 6, 0, Math.PI * 2, halfPi, halfPi);
+  for (const s of sides) {
+    const y = lobby.ceiling;
+    for (const k of sides) {
+      // Running man over the doorway, under the route lightbox.
+      const m = faceMatrix(s * (lobby.x0 + 0.06), 3.745, 9 * k, s * halfPi);
+      d.add(new THREE.BoxGeometry(0.44, 0.18, 0.05).translate(0, 0, -0.025).applyMatrix4(m), 0xe9ecec, 'laminate');
+      quad('exitDoor', 0.4, 0.16, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.0005)));
+    }
+    for (const [x, z] of lobbySmoke) {
+      d.add(smoke.clone().translate(s * x, y, z), white, 'laminate');
+      d.add(new THREE.CircleGeometry(0.004, 6).rotateX(halfPi).translate(s * x + 0.03, y - 0.041, z), glow(0xff2a1a, 1.5), 'light');
+    }
+    for (const [x, z] of lobbyDomes) {
+      d.add(new THREE.CylinderGeometry(0.08, 0.08, 0.025, 18).translate(s * x, y - 0.0125, z), white, 'laminate');
+      d.add(dome.clone().translate(s * x, y - 0.025, z), 0x111417, 'glass');
+    }
+    // Round stainless bin with a black liner rim; umbrella stand with two
+    // closed umbrellas. The west lobby has them the other way round.
+    const binZ = -6.55 * s, standZ = 6.55 * s, wx = s * (lobby.x0 + 0.2);
+    d.add(lathe([[0, 0], [0.16, 0], [0.165, 0.01], [0.165, 0.7], [0.17, 0.72], [0.17, 0.74], [0, 0.74]], 20).translate(wx, 0, binZ), 0xb9bec2, 'stainless');
+    d.add(new THREE.CylinderGeometry(0.12, 0.12, 0.004, 20).translate(wx, 0.742, binZ), 0x111315, 'laminate');
+    d.add(lathe([[0, 0], [0.12, 0], [0.12, 0.5], [0.115, 0.51], [0.11, 0.02], [0, 0.02]], 18).translate(wx, 0, standZ), 0x2a2d30, 'powder');
+    for (const [dx, dz, c] of [[0.03, 0.02, 0x163a5c], [-0.035, -0.02, 0xc33b52]]) {
+      // Closed, tip down, leaning on the rim; a crook handle on top.
+      const base = new THREE.Vector3(wx + dx, 0.03, standZ + dz), top = new THREE.Vector3(wx + dx * 3, 0.88, standZ + dz * 3);
+      const dir = top.clone().sub(base).normalize(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      d.rod(base, top, 0.006, 0x8d9397, 'metal', 6);
+      const mid = base.clone().addScaledVector(dir, 0.38);
+      d.add(new THREE.ConeGeometry(0.035, 0.6, 8).rotateX(Math.PI).applyQuaternion(q).translate(mid.x, mid.y, mid.z), c, 'laminate');
+      d.rod(top, [top.x, top.y + 0.09, top.z], 0.012, black, 'laminate', 8);
+    }
+  }
+}
+
+// Litter: a paper cup crushed flat and a folded newspaper, on the floor
+// and left on a seat. [x, y, z, yaw, kind]
+const litter = [[35.1, 0, -6.05, 0.7, 'cup'], [-33.68, 0.483, -5.13, 1.75, 'paper'], [13.1, 0, 4.85, 0.3, 'paper'],
+  [-2.6, 0, -5.6, 2.6, 'cup'], [-15.4, 0, -5.5, 1.1, 'paper']];
+
+function litterBits(d) {
+  for (const [x, y, z, yaw, kind] of litter) {
+    const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
+    const add = (g, c, kd) => d.add(g.applyMatrix4(m), c, kd);
+    if (kind === 'cup') {
+      // On its side and trodden: 40 mm high at most.
+      const squash = new THREE.Matrix4().makeScale(1, 0.55, 1).multiply(new THREE.Matrix4().makeRotationZ(halfPi));
+      add(new THREE.CylinderGeometry(0.045, 0.034, 0.11, 12, 1, true).applyMatrix4(squash).translate(0, 0.024, 0), 0xf1efe8, 'laminate');
+      add(new THREE.CylinderGeometry(0.044, 0.04, 0.035, 12, 1, true).applyMatrix4(squash).translate(-0.02, 0.025, 0), 0xc33b52, 'laminate');
+      add(new THREE.CylinderGeometry(0.047, 0.047, 0.006, 12).applyMatrix4(squash).translate(0.058, 0.024, 0), 0xe9ecec, 'laminate');
+    } else {
+      // Folded broadsheet: masthead, a photograph and columns of type.
+      add(new THREE.BoxGeometry(0.3, 0.008, 0.42).translate(0, 0.004, 0), 0xe4e0d6, 'laminate');
+      add(new THREE.BoxGeometry(0.26, 0.001, 0.045).translate(0, 0.0085, -0.17), 0x1d1f21, 'laminate');
+      add(new THREE.BoxGeometry(0.12, 0.001, 0.1).translate(-0.06, 0.0085, -0.07), 0x6f7376, 'laminate');
+      for (let i = 0; i < 7; i++) add(new THREE.BoxGeometry(0.11, 0.001, 0.006).translate(0.07, 0.0085, -0.1 + i * 0.02), 0x8a8d8f, 'laminate');
+      for (let i = 0; i < 6; i++) add(new THREE.BoxGeometry(0.26, 0.001, 0.006).translate(0, 0.0085, 0.02 + i * 0.025), 0x8a8d8f, 'laminate');
+    }
+  }
+}
+
+// Luggage trolleys nested along the walls by two entrances.
+const trolleyBays = [[6.1, -9.42, 0, 3], [-19.43, 7.95, -halfPi, 2]];
+
+function trolleys(d) {
+  for (const [x0, z0, yaw, n] of trolleyBays) {
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x0, 0, z0).multiply(new THREE.Matrix4().makeTranslation(i * 0.3, 0, 0));
+      const P = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(m);
+      const rod = (a, b, r = 0.011, c = 0xa7adb0) => d.rod(P(...a), P(...b), r, c, 'metal', 6);
+      // Base frame and loading deck, front plate, upright frame, handle.
+      for (const e of sides) {
+        rod([0, 0.14, e * 0.24], [0.82, 0.14, e * 0.24]);
+        rod([0.8, 0.14, e * 0.24], [0.86, 0.95, e * 0.27]);
+        rod([0.86, 0.95, e * 0.27], [0.95, 1.02, e * 0.27]);
+        for (const u of [0.06, 0.74]) {
+          d.add(new THREE.CylinderGeometry(0.06, 0.06, 0.035, 14).rotateX(halfPi).translate(0, 0.06, 0).applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeTranslation(u, 0, e * 0.22))), 0x1c1d1f, 'laminate');
+        }
+      }
+      rod([0.95, 1.02, -0.29], [0.95, 1.02, 0.29], 0.016, 0xc33b52);
+      rod([0.84, 0.6, -0.26], [0.84, 0.6, 0.26]);
+      rod([0, 0.14, -0.24], [0, 0.14, 0.24]);
+      d.add(new THREE.BoxGeometry(0.62, 0.012, 0.46).translate(0.38, 0.16, 0).applyMatrix4(m), 0x8d9397, 'stainless');
+      d.add(new THREE.BoxGeometry(0.03, 0.3, 0.46).translate(0.03, 0.29, 0).rotateZ(-0.1).applyMatrix4(m), 0x8d9397, 'stainless');
+    }
+  }
+}
+
 // ------------------------------------------------------------------ exits
 
 // Exterior doorways: axis of the wall, wall centre, opening centre, inward
@@ -1218,7 +1385,7 @@ function wayfinding(d, quad) {
 
 // Semi-recessed extinguisher cabinets: 40 mm proud of the lining, so they do
 // not narrow the walkway. The extinguisher is squashed into the depth.
-const extinguishers = [[-2, -9.788, 0], [2.2, 9.788, Math.PI], [11.508, -2.6, -halfPi], [-11.508, 2.6, halfPi]];
+const extinguishers = [[-2, -9.788, 0], [2.2, 9.788, Math.PI], [11.508, -1.75, -halfPi], [-11.508, 2.6, halfPi]];
 
 function fireCabinets(d, level, quad) {
   // The cabinet reads as a 180 mm recess: a dark interior and a full-round
@@ -1481,8 +1648,8 @@ function hallPatterns(level) {
     slats: indoor(new THREE.MeshStandardMaterial({ roughness: 0.55 }), 0.4, 'slats'),
     // Lobby linings: 7 mm holes at 16 mm in grey powder-coated sheet, and 600 mm
     // ceiling tiles with fine perforation and dark joints.
-    acoustic: indoor(new THREE.MeshStandardMaterial({ map: holes, color: 0x737a7e, metalness: 0.2, roughness: 0.45 }), 0.4),
-    ceiling: indoor(new THREE.MeshStandardMaterial({ map: tiles, color: 0x34383b, metalness: 0.3, roughness: 0.6 }), 0.4),
+    acoustic: indoor(new THREE.MeshStandardMaterial({ map: holes, color: 0x7d8488, metalness: 0.2, roughness: 0.45 }), 0.4),
+    ceiling: indoor(new THREE.MeshStandardMaterial({ map: tiles, color: 0x3b4043, metalness: 0.3, roughness: 0.6 }), 0.4),
     lists: new Map(),
   };
   P.add = (material, g) => {
@@ -1499,10 +1666,13 @@ function hallPatterns(level) {
 // ------------------------------------------------------------------ furniture
 
 // [x, z, yaw, seats]; yaw turns the seat fronts from +z.
+// The last field lists seats replaced by a table with a charging pad: the
+// west hall and lobby are laid out differently from the east.
 const hallBenches = [
-  ...sides.flatMap(s => [[14 * s, 4 * s, s > 0 ? 0 : Math.PI, 5], [1.8 * s, 4.85 * s, s > 0 ? Math.PI : 0, 5]]),
+  ...sides.flatMap(s => [[14 * s, 4 * s, s > 0 ? 0 : Math.PI, 5, s > 0 ? [] : [2]],
+    [1.8 * s, 4.85 * s, s > 0 ? Math.PI : 0, 5, s > 0 ? [] : [4]]]),
   // Each team lobby: three seats against the gate wall, facing the room.
-  ...sides.map(s => [33.7 * s, -4.5, s * halfPi, 3]),
+  ...sides.map(s => [33.7 * s, -4.5, s * halfPi, 3, s > 0 ? [] : [0]]),
 ];
 // A three-stream bin unit opposite each lobby bench, its back to the wall.
 const lobbyBins = sides.map(s => [33.5 * s, 4.5, s * halfPi]);
@@ -1528,9 +1698,9 @@ function panGeometry() {
 // Beam seating: perforated pans at 630 mm on a 100 x 50 beam, cast arms,
 // T-legs on rubber glides, domed fixings in the seat colour. Built with
 // the seats facing +z, then turned into place.
-function benches(d, P) {
+function benches(d, P, quad) {
   const pan = panGeometry();
-  for (const [x, z, yaw, n] of hallBenches) {
+  for (const [x, z, yaw, n, tables] of hallBenches) {
     const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
     const part = (w, h, dp, px, py, pz, color, kind, r = 0) =>
       d.add((r ? roundBox(w, h, dp, r) : new THREE.BoxGeometry(w, h, dp)).translate(px, py, pz).applyMatrix4(m), color, kind);
@@ -1543,6 +1713,14 @@ function benches(d, P) {
     }
     for (let i = 0; i < n; i++) {
       const sx = (i - (n - 1) / 2) * 0.63;
+      if (tables.includes(i)) {
+        // Shared table on the beam with a flush wireless charging pad.
+        part(0.58, 0.025, 0.46, sx, 0.47, -0.02, 0xd9d4c8, 'laminate', 0.008);
+        part(0.05, 0.04, 0.36, sx, 0.44, 0, powderDark, 'powder');
+        part(0.16, 0.004, 0.1, sx, 0.484, 0.08, 0x1a1c1e, 'laminate');
+        quad('charge', 0.07, 0.07, m.clone().multiply(new THREE.Matrix4().makeRotationX(-halfPi).setPosition(sx, 0.487, 0.08)), { lit: false });
+        continue;
+      }
       const seat = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0))
         .setPosition(sx + 0.28, 0, 0);
       P.add(P.seat, pan.clone().applyMatrix4(m.clone().multiply(seat)));
@@ -1667,7 +1845,7 @@ const lobby = { x0: 33.25, x1: 40.6, z: 12.5, ceiling: 5.0, slatTop: 2.8 };
 // Light lines: two runs along the room, crossed every 3 m. The crossings
 // at the doors (z = +-9) are the tinted fittings in lobbies().
 const lobbyLines = { along: [35.0, 38.85], across: [-6, -3, 0, 3, 6], ends: [-12.3, 12.3] };
-const lobbyLight = glow(0xe8f0ff, 3.5);
+const lobbyLight = glow(0xe8f0ff, 4.0);
 
 function lobbyFinish(d, P) {
   for (const s of sides) {
@@ -1823,8 +2001,8 @@ function lightboxes(level, d) {
   if (!list?.length) return;
   delete level.hallSigns;
   const { canvas, cells } = lightboxAtlas();
-  const faces = [], lip = 0.014;
-  for (const [id, x, y, z, w, h, yaw = 0] of list) {
+  const faces = [], dark = [], lip = 0.014;
+  for (const [id, x, y, z, w, h, yaw = 0, off = false] of list) {
     const [cx, cy] = cells[id];
     const nx = Math.sin(yaw), nz = Math.cos(yaw);
     // The frame returns to the old insert's back box and stands 6 mm
@@ -1835,9 +2013,15 @@ function lightboxes(level, d) {
     for (let i = 0; i < uv.count; i++) {
       uv.setXY(i, (cx + 3 + 506 * uv.getX(i)) / canvas.width, 1 - (cy + 3 + 122 * (1 - uv.getY(i))) / canvas.height);
     }
-    faces.push(g.translate(0, 0, 0.0095).rotateY(yaw).translate(x, y, z));
+    (off ? dark : faces).push(g.translate(0, 0, 0.0095).rotateY(yaw).translate(x, y, z));
   }
-  level.mesh(signMaterial(canvas, 'hallLightboxes', 0.64, 0.3), mergeGeometries(faces), { cast: false });
+  const lit = signMaterial(canvas, 'hallLightboxes', 0.64, 0.3);
+  level.mesh(lit, mergeGeometries(faces), { cast: false });
+  // A failed lamp: the same print, unlit and greyed behind its diffuser.
+  if (dark.length) {
+    const unlit = new THREE.MeshStandardMaterial({ name: 'hallLightboxesOff', map: lit.map, color: 0x6c6e70, roughness: 0.35 });
+    level.mesh(unlit, mergeGeometries(dark), { cast: false });
+  }
 }
 
 // ------------------------------------------------------------------ services
@@ -1922,7 +2106,8 @@ function printAtlas() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1024;
   const ctx = canvas.getContext('2d'), cells = {};
-  const slots = { metro: [0, 0, 512, 512], ad4: [512, 0, 256, 512], ad5: [768, 0, 256, 512], ad6: [0, 512, 256, 512] };
+  const slots = { metro: [0, 0, 512, 512], ad4: [512, 0, 256, 512], ad5: [768, 0, 256, 512], ad6: [0, 512, 256, 512],
+    blank: [256, 512, 256, 512], fares: [512, 512, 256, 512], ad7: [768, 512, 256, 512] };
   const rect = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
   const type = (label, x, y, size, col, maxWidth = 480) => {
     ctx.font = 'bold ' + size + 'px sans-serif';
@@ -1953,6 +2138,46 @@ function printAtlas() {
     });
   });
   travelPrints(ctx, tile, rect, type);
+  // An unsold frame: the media owner's backing sheet.
+  tile('blank', 0, 0, 256, 512, () => {
+    rect(0, 0, 256, 512, '#e6e8e4');
+    rect(18, 18, 220, 476, '#eef0ec');
+    type('ADVERTISE', 34, 232, 30, '#9aa3a8', 190);
+    type('HERE', 34, 268, 30, '#9aa3a8', 190);
+    rect(34, 284, 80, 3, '#c33b52');
+    type('Tideway Media', 34, 452, 16, '#7d868b', 190);
+    type('0800 610 610', 34, 474, 14, '#9aa3a8', 190);
+  });
+  // Fares beside the ticket machines.
+  tile('fares', 0, 0, 256, 512, () => {
+    rect(0, 0, 256, 512, '#f1f1ec');
+    rect(0, 0, 256, 78, '#163a5c');
+    type('Tickets', 18, 40, 28, '#ffffff', 220);
+    type('& fares', 18, 66, 20, '#9fd6e6', 220);
+    [['Ferry single', '4.00'], ['Ferry return', '7.00'], ['Day pass', '6.50'], ['Tram single', '2.50'],
+      ['Night Line', '3.00'], ['Bike', '1.50'], ['Child', 'half']].forEach(([what, price], i) => {
+      const y = 120 + i * 44;
+      if (i % 2 === 0) rect(10, y - 28, 236, 40, '#e1e5e4');
+      type(what, 18, y, 17, ink, 150);
+      type(price, 182, y, 17, '#163a5c', 60);
+    });
+    rect(18, 432, 220, 2, '#ffb21f');
+    type('Pay by card or phone', 18, 462, 14, '#4a5960', 220);
+    type('at the machines', 18, 482, 14, '#4a5960', 220);
+  });
+  // A fourth travel poster, so the two lobbies show different ones.
+  tile('ad7', 0, 0, 256, 512, () => {
+    rect(0, 0, 256, 512, '#0f5257');
+    rect(0, 300, 256, 212, '#e9dfc7');
+    ctx.fillStyle = '#f2b544'; ctx.beginPath(); ctx.arc(128, 300, 70, Math.PI, 0); ctx.fill();
+    for (let i = 0; i < 6; i++) rect(i * 44, 300, 22, 34, i % 2 ? '#e9dfc7' : '#c8423a');
+    for (let i = 0; i < 4; i++) rect(30 + i * 52, 360, 38, 90, ['#c8423a', '#2e6f73', '#f2b544', '#0f5257'][i]);
+    type('T  /  QUAY 1', 17, 36, 16, '#f2b544', 216);
+    type('HARBOUR', 14, 106, 50, '#f4ecd8', 228);
+    type('MARKET', 14, 158, 50, '#f4ecd8', 228);
+    type('Saturdays 08 - 14', 17, 196, 20, '#bfe3df', 222);
+    type('FISH  /  BREAD  /  FLOWERS', 17, 486, 15, '#0f5257', 222);
+  });
   for (const [x, y, w, h] of Object.values(cells)) ageSign(ctx, x, y, w, h, 0, 'clean');
   return { canvas, cells };
 }
@@ -2084,8 +2309,12 @@ export function hallDetail(level, d, put) {
   ducts(d, level);
   caseCladding(d);
   baggageShutter(d);
-  benches(d, P);
+  benches(d, P, quad);
   lobbyBinUnits(d, quad);
+  vendingBank(d, level);
+  lobbyServices(d, quad);
+  litterBits(d);
+  trolleys(d);
   totems(d);
   checkinDesks(d, P);
   ticketCounters(d, P);

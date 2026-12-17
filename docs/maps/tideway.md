@@ -112,18 +112,31 @@ was written for this engine and runs before the first frame.
   of the interior volumes. Live copies of the baked lamps add only their highlight, so
   no surface is lit twice. The bake takes about 0.3 s at load.
 - **Reflection probes** ([SceneProbes.js](../../src/render/SceneProbes.js)). After the
-  shaders compile, the game renders eight cube maps of the finished level from the
-  street, harbour, forecourts, lobbies and hall. It lights each face with the nearest
-  lamps and stores the prefiltered results in one atlas. Materials blend the probes
-  with box projection
+  shaders compile, the game renders ten cube maps of the finished level from the
+  street, harbour, forecourts, lobbies, hall and the two tram saloons. It lights each
+  face with the nearest lamps and stores the prefiltered results in one atlas.
+  Materials blend the probes with box projection
   ([Lagarde and Zanuttini](https://seblagarde.wordpress.com/2012/09/29/image-based-lighting-approaches-and-parallax-corrected-cubemap/)),
   so wet paving and polished floors reflect the real shop fronts and fittings instead
-  of the sky.
+  of the sky. The two saloon probes count only while the camera is inside a tram, so
+  the cars' paint outside still reflects the street. On glossy floors facing up, the
+  lookup takes three taps spread vertically, which stretches each lamp into the
+  streak that wet tarmac gives.
+- **Soft lamp highlights** ([Materials.js](../../src/world/Materials.js)). The live
+  copies of the baked lamps carry their fitting's size. The shader widens the
+  roughness by that size over distance, the sphere-light approximation from
+  [Karis](https://blog.selfshadow.com/publications/s2013-shading-course/karis/s2013_pbs_epic_notes_v2.pdf),
+  so a lantern on wet stone gives a soft pool instead of a pinpoint.
+- **Glass** ([Materials.js](../../src/world/Materials.js)). Transparent glass keeps its
+  full reflection instead of fading it with the pane's opacity, so shop and tram
+  windows mirror the street the way real glass does at night.
 - **Exposure meter** ([Level.js](../../src/world/Level.js)). Instead of averaging the
   frame, the camera reads the bake's irradiance around the player, the way an
   incident-light meter would. It adapts within a clamped range. Stepping from the hall
   into the street darkens the view for a moment and then settles; looking at a lamp
-  does not.
+  does not. The same meter thins the fog inside the hall, lobbies and trams, where
+  there is no rain haze. Outdoors, the sky carries the warm glow that low cloud
+  takes from a lit city.
 
 [LampHalos.js](../../src/render/LampHalos.js) adds the glow that rain and haze give
 outdoor lamps: a scattered halo round each lamp head and a cone of lit rain beneath it.

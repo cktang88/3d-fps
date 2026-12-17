@@ -444,11 +444,18 @@ export function build(level) {
       edge(satin,outer+s*0.253,2.1,u,0.025,1.11,3.98);
       for(const t of sides) edge(satin,outer+s*0.28,2.42,u+t*2.42,0.09,4.71,0.09);
     }
+    // One route map per lobby, on the back wall. The other frames carry
+    // each lobby's own posters, the fares and an unsold advertising frame.
+    // Route maps are square; the other prints are 1:2.
+    const lobbyPrints = s > 0
+      ? { plate: 'fares', ends: { [-1]: 'ad7', 1: 'blank' }, back: { [-8]: 'ad4', 0: 'metro' } }
+      : { plate: 'blank', ends: { [-1]: 'fares' }, back: { [-8]: 'ad5', 0: 'metro', 8: 'ad6' } };
+    const aspect = id => id === 'metro' ? 1 : 0.5;
     for (const k of sides) {
       // The approach plates on the pier side display ferry times. At
-      // the opposite entrance the same case carries the tram route.
+      // the opposite entrance the same case carries a print.
       const front = s*33.366, z = k*6.23;
-      const width = 1.04, height = 1.16;
+      const height = 1.16, width = k < 0 ? 1.04 : height * aspect(lobbyPrints.plate);
       edge(satin, s*33.298, 1.816, z, 0.134, height+0.113, width+0.113);
       edge(dark, s*33.354, 1.816, z, 0.046, height+0.048, width+0.048);
       if (k < 0) {
@@ -456,7 +463,7 @@ export function build(level) {
         sign('06', front+s*0.014, 1.427, z, width, 0.293, s*halfPi);
       } else {
         // Indoor prints stay clean; TidewayHall draws them.
-        (level.hallPrints ??= []).push(['metro', front+s*0.014, 1.816, z, width, height, s*halfPi]);
+        (level.hallPrints ??= []).push([lobbyPrints.plate, front+s*0.014, 1.816, z, width, height, s*halfPi]);
       }
       edge(dark, front, 1.905+height/2, z, 0.274, 0.085, width+0.164);
       edge(cool, front+s*0.088, 1.857+height/2, z, 0.083, 0.017, width-0.083);
@@ -471,9 +478,10 @@ export function build(level) {
       slab(s*36.925,19.12*k,7.35,13.24,5.15,navy);
       edge(satin,s*36.94,0.19,12.469*k,7.31,0.36,0.092);
       edge(satin,s*36.94,3.48,12.458*k,7.31,0.078,0.11);
-      // Acoustic panels fill the end wall around a framed route map
-      // (TidewayHall).
-      (level.hallPrints ??= []).push(['metro',s*36.94,1.93,12.44*k,1.45,1.45,face(-k),true]);
+      // Acoustic panels fill the end wall around a framed print, where
+      // there is one (TidewayHall).
+      const end = lobbyPrints.ends[k];
+      if (end) (level.hallPrints ??= []).push([end,s*36.94,1.93,12.44*k,1.45*aspect(end),1.45,face(-k),true]);
       for (const t of sides) {
         edge(satin,s*36.94+t*2.77,2.31,12.455*k,0.107,4.55,0.155);
         // Both faces are indoors: clean lightboxes, framed in TidewayHall.
@@ -502,8 +510,9 @@ export function build(level) {
     light(36.85*s,3.75,0,0xffe3b5,18,8);
     for (let z = -12; z <= 12; z += 4) {
       // Oak slats over black felt replace the corrugated dado (TidewayHall).
-      // Route maps in slim lightboxes over the slats (TidewayHall).
-      if (z % 8 === 0) (level.hallPrints ??= []).push(['metro', s * 40.54, 1.45, z, 1.6, 1.6, -s * halfPi, true]);
+      // Framed prints in slim lightboxes over the slats (TidewayHall).
+      const id = lobbyPrints.back[z];
+      if (id) (level.hallPrints ??= []).push([id, s * 40.54, 1.45, z, 1.6 * aspect(id), 1.6, -s * halfPi, true]);
     }
     for (const x of [35.9,37.65]) for (const z of [-2.46,-0.82,0.82,2.46]) {
       const exit = Math.sign(z)*9;
@@ -756,10 +765,13 @@ export function build(level) {
     slab(caseX, caseZ, 5.94, 0.55, 3.12, graphite);
     edge(satin, caseX, 3.12, caseZ, 6.02, 0.102, 0.65);
     for (const t of sides) {
-      // Mounted on the case's aluminium cladding (TidewayHall).
-      const z = caseZ + t*0.302;
-      lightbox(s > 0 ? 'B' : 'C', 1.62*s, 2.15, z+t*0.044, 3.12, 0.78, face(t));
-      print('metro', -1.03*s, 1.78, z+t*0.044, 1.68, 1.68, face(t));
+      // Mounted on the case's aluminium cladding (TidewayHall). The north
+      // case carries that half's route map (the south one is on the ticket
+      // counter); its back face has a failed lamp and an unsold frame.
+      const z = caseZ + t*0.302, front = t === -s;
+      lightbox(s > 0 ? 'B' : 'C', 1.62*s, 2.15, z+t*0.044, 3.12, 0.78, face(t), s > 0 && !front);
+      const id = front ? (s > 0 ? 'metro' : 'ad7') : (s > 0 ? 'blank' : 'fares');
+      print(id, -1.03*s, 1.78, z+t*0.044, id === 'metro' ? 1.68 : 0.84, 1.68, face(t));
     }
     // High under the truss, so the end walls get no hot spot.
     light(s * 14.5, 5.3, 0, 0xe2f0ff, 30, 13);
@@ -900,7 +912,8 @@ export function build(level) {
     bench(s * 5, -12.12, -1);
     billboard(pierGate);
     pylons(s * 2, -20 - s, 2.71, 1.14, 1.4);
-    light(s * 5.6, 2.4, -20, 0xdfeeff, 17, 7);
+    // The lamp under the deck is a down-facing panel (TidewayPier). A point
+    // light here baked through the deck and left a dark disc on top of it.
     for (const x of [s * 7, s * 16, s * 23]) {
       // TidewayHarbour sculpts the plinth and cast bollard over this proxy.
       box(gold, x, 0.55, -24.8, 0.43, 1.1, 0.43, { render: false });

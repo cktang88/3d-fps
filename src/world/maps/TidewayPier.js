@@ -72,6 +72,15 @@ export function pierFittings(d, put) {
   // The seaward windbreak and its fittings are gone: the quay railing in
   // TidewayHarbour stands on the cope instead.
   for (const s of sides) for (const t of sides) stairs(d, put, s, t);
+  // LED panels under the passenger deck light the quay below. They face
+  // down, so the lamp bake cannot leak through the deck onto its top.
+  for (const s of sides) {
+    const x = s * 5.6, y = 2.72;
+    d.box(x, y - 0.03, -20, 0.36, 0.06, 1.3, 0x3a4248, 'metal');
+    d.add(new THREE.PlaneGeometry(0.3, 1.2).rotateX(Math.PI / 2).translate(x, y - 0.061, -20),
+      new THREE.Color(0xdfeeff).multiplyScalar(16), 'light');
+    for (const k of sides) d.box(x, y - 0.062, -20 + k * 0.6, 0.32, 0.004, 0.02, 0x2a3036, 'metal');
+  }
 }
 
 // A cast channel with slotted covers. Keep the upper flange flush with

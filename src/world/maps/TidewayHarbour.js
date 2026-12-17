@@ -27,7 +27,8 @@ const UP = V(0, 1, 0);
 const linear = hex => new THREE.Color(hex);
 const glow = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
 
-const hullBlack = 0x1b2330, bootRed = 0x84231b, shipWhite = 0xe6e9e3, seam = 0xc4c8c3;
+// A dark navy, not black: the floodlit side must still read at night.
+const hullBlack = 0x232d3b, bootRed = 0x84231b, shipWhite = 0xe6e9e3, seam = 0xc4c8c3;
 const deckGrey = 0x5d6568, steel = 0x556a74, zinc = 0xb2c3c6;
 const rubber = 0x141516, lifeOrange = 0xf06a1c, coral = 0xed266b, ivory = 0xe6eef0;
 const concrete = 0x8b8f8f, castIron = 0x1b1c1d, galv = 0x9aa5a8, craneRed = 0xa83c1e;
@@ -1604,7 +1605,7 @@ function berth(d, put) {
   for (let x = -ledge.x, i = 0; x < ledge.x - 0.01; x += 1.25, i++) {
     const len = Math.min(1.25, ledge.x - x) - 0.008;
     const tone = 0.86 + 0.18 * hash(i, 61), c = linear(0x8f9290).multiplyScalar(tone);
-    d.box(x + len / 2 + 0.004, (copeTop - 0.62) / 2, (z0 + z1) / 2, len, copeTop + 0.62, cw, c.getHex(), 'stone', 0.004);
+    d.box(x + len / 2 + 0.004, (copeTop - 0.62) / 2, (z0 + z1) / 2, len, copeTop + 0.62, cw, c.getHex(), 'stone');
     d.box(x, copeTop - 0.002, (z0 + z1) / 2, 0.008, 0.006, cw, 0x1c1f20, 'stone');
   }
   d.box(0, copeTop + 0.005, z1 + 0.05, 2 * ledge.x, 0.01, 0.1, 0x3d4244, 'metal');
@@ -3401,6 +3402,9 @@ export function harbourDetail(level, d, put) {
   cabinMesh(level);
   hullMesh(level);
   berth(d, put);
+  // The floodlights' throw onto the ship's side, as logical lights a few
+  // metres down their beams: baked, with live highlights on the hull.
+  for (const x of floodMasts) level.interiorLight(x, 6.95, -28.4, 0xffd9b4, 40, 12);
   quayInside(d, put);
   farQuay(d, lights);
   containerMesh(level);

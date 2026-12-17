@@ -89,6 +89,13 @@ const HALL_BIG = [
   [0.15, [0.035, 0.034, 0.032]],
 ];
 const HALL_BINDER = [0.228, 0.214, 0.192];
+// Outside doors: inner face centre x, z, the inward direction and the clear
+// width. Rain comes in on shoes and dries out over the first 5 m.
+const HALL_DOORS = [
+  [-19.81, 5.9, 1, 0, 3.46], [-19.81, -6.4, 1, 0, 2.84], [19.81, -5.9, -1, 0, 3.46],
+  [gateOffset, -9.8, 0, 1, 2.8], [-15.6, -9.8, 0, 1, 2.8], [-gateOffset, 9.8, 0, -1, 2.8],
+  [33.25, -9, 1, 0, 4], [33.25, 9, 1, 0, 4], [-33.25, -9, -1, 0, 4], [-33.25, 9, -1, 0, 4],
+];
 // Measured chip cover of the Voronoi below: 65% for the fine chips; the
 // large chips fill 57% of the 35% of coarse cells that hold one.
 const HALL_COVER = 0.654, HALL_BIG_COVER = 0.35 * 0.568;
@@ -197,6 +204,31 @@ export function hallFloor(level, key, route) {
     }
     diffuseColor.rgb *= 1. - .45 * hallContact * (.8 + .4 * cloud);
     roughnessFactor = mix(roughnessFactor, .5, .6 * hallContact);
+    // Rain walked in from outside: prints of four walkers per door at a
+    // 0.72 m stride, wettest at the threshold and dry 5 m in, over a thin
+    // film across the first metre. Wet terrazzo darkens and turns glossy.
+    float hallWet = 0.;
+    for (int i = 0; i < ${HALL_DOORS.length}; i++) {
+      vec4 dr = hallDoors[i];
+      vec2 rel = vUWP.xz - dr.xy;
+      float a = dot(rel, dr.zw), b = dot(rel, vec2(-dr.w, dr.z)), hw = hallDoorW[i] * .5;
+      if (a < 0. || a > 5.2 || abs(b) > hw + .6) continue;
+      float dry = 1. - smoothstep(.5, 5., a), soft = clamp(px / .05, .2, 1.);
+      hallWet = max(hallWet, .55 * (1. - smoothstep(.2, 1.1, a)) * (1. - smoothstep(hw - .3, hw + .1, abs(b))) * (.6 + .4 * cloud));
+      for (int k = 0; k < 4; k++) {
+        vec2 wid = vec2(float(i), float(k));
+        float track = (hallHash(wid, 31u) - .5) * (2. * hw - .5) + (hallHash(wid, 32u) - .5) * .35 * a;
+        float phase = hallHash(wid, 33u) * .72, n = floor((a - phase) / .36);
+        vec2 q = vec2(a - phase - n * .36, b - track - (mod(n, 2.) < .5 ? .09 : -.09));
+        float sole = 1. - smoothstep(1. - soft, 1., length(vec2((q.x - .19) / .095, q.y / .043)));
+        float heel = 1. - smoothstep(1. - soft, 1., length(vec2((q.x - .045) / .04, q.y / .038)));
+        hallWet = max(hallWet, max(sole, heel) * dry * (.45 + .55 * hallHash(wid + vec2(0., n), 34u)));
+      }
+    }
+    // The tread breaks each print up close; further away it averages out.
+    hallWet *= mix(.45 + .55 * hallNoise(vUWP.xz / .015, 35u), .75, smoothstep(.004, .015, px));
+    diffuseColor.rgb *= 1. - .28 * hallWet;
+    roughnessFactor = mix(roughnessFactor, .04, hallWet);
     // Each panel sits a fraction out of level, so reflections step at joints.
     if (vUWN.y > .8) normal = normalize((viewMatrix * vec4(hallHash(cell, 11u) - .5, 160., hallHash(cell, 12u) - .5, 0.)).xyz);
     // Movement joints: a dark sealant bead between stainless edge angles,
@@ -232,6 +264,8 @@ export function hallFloor(level, key, route) {
   `, /* glsl */`
     uniform vec4 uFoot[${HALL_FEET}];
     uniform vec4 uFootK[${HALL_FEET / 4}];
+    const vec4 hallDoors[${HALL_DOORS.length}] = vec4[${HALL_DOORS.length}](${HALL_DOORS.map(([x, z, nx, nz]) => `vec4(${[x, z, nx, nz].map(v => v.toFixed(2)).join(', ')})`).join(', ')});
+    const float hallDoorW[${HALL_DOORS.length}] = float[${HALL_DOORS.length}](${HALL_DOORS.map(e => e[4].toFixed(2)).join(', ')});
     float band(float y, float centre, float width) {
       return 1. - smoothstep(width * .3, width, abs(y - centre));
     }
@@ -736,9 +770,11 @@ export function platform(level, key, sign) {
             float tail = stripe(abs(hit.x), 5.03, .1) * stripe(abs(hit.y - 21.5), 1.02, .12);
             float beam = stripe(abs(p.y - 21.5), .93, .65 + .35 * max(ahead, 0.));
             float throwLight = stripe(ahead, 1.4, 4.7) * smoothstep(0., .94, ahead);
-            // On the dark wet road ahead the throw is a dim wash; at full
-            // strength the track past the cabs read as pale concrete.
-            float throwK = road > .5 ? .3 : .54;
+            // Wet asphalt throws the beam on forward, so the road ahead
+            // only lights up for a viewer out in front looking back at the
+            // cab; from beside or behind the tram it stays a dim wash.
+            float towardCab = smoothstep(0., .5, -dirV.x * sign(deck.x));
+            float throwK = road > .5 ? .05 + .4 * towardCab : .54;
             glow += vec3(1.,.8,.56) * (throwK * beam * throwLight + 2.8 * head) + vec3(1.,.06,.04) * 1.6 * tail;
           }
           // Shop windows and fascias across the road, where no car is in the way.
@@ -826,6 +862,9 @@ export function platform(level, key, sign) {
         // Cool skylight in the shallow film, warm kick from practicals. The
         // road's pools see mostly the dark street sky between the facades.
         glow += vec3(.073,.088,.119) * (gate ? .44 : road > .5 ? .4 : .76);
+        // Water reflects little looking straight down, so close under the
+        // eye the street's mirror images fade (the edge units' white band).
+        if (!gate && deck.y > 10.) sheen *= .3 + .7 * smoothstep(.35, 1.4, length(ray));
         totalEmissiveRadiance += glow * sheen * paving * uWet * .54;
       }
     }

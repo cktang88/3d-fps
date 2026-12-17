@@ -735,15 +735,16 @@ function streetAtlas() {
     ctx.shadowBlur = 0;
     ctx.globalAlpha = 0.25; for (let yy = y; yy < y + h; yy += 5) rect(x, yy, w, 2, '#6c7176'); ctx.globalAlpha = 1;
   };
+  // The left shutter is narrow and shows only the first 190 px of its card.
   const shutterTags = [
-    [['ROAM', 40, 170, 78, '#e8e4dc', '#141414', -0.05, true], ['kez', 330, 205, 34, '#1a1a1a', null, 0.08, false]],
+    [['ROAM', 12, 150, 50, '#e8e4dc', '#141414', -0.05, true], ['kez', 96, 212, 26, '#1a1a1a', null, 0.08, false]],
     [['DOSE', 210, 160, 74, '#e2345c', '#1b1b1b', 0.04, true], ['vek', 40, 210, 30, '#3fb0ff', null, -0.1, false]],
   ];
   for (let k = 0; k < 2; k++) cell('shutter' + k, k * 512, 1152, 512, 256, (w, h) => {
     rect(0, 0, w, h, k ? '#8b9096' : '#9a9fa3');
     for (let y = 0; y < h; y += 8) { rect(0, y, w, 1, '#6f757b'); rect(0, y + 4, w, 1, '#b2b7ba'); }
     age(w, h, 0.35);
-    if (k) buff(40, 60, 150, 80); else buff(330, 40, 140, 110);
+    if (k) buff(40, 60, 150, 80); else buff(70, 24, 110, 70);
     for (const t of shutterTags[k]) tag(...t);
     // Road grime splashed up the bottom laths, fading upward.
     ctx.fillStyle = grad(0, h - 46, 0, h, [[0, 'rgba(30,24,18,0)'], [1, 'rgba(30,24,18,0.5)']]);

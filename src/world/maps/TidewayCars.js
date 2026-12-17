@@ -54,7 +54,7 @@ const STYLES = {
     camber: 0.04, insetDeck: 0.1, insetCabin: 0.16, flare: 0.014,
     front: { Rz: 0.36, Ry: 0.05, bow: 0.03, lean: 0.14, y0: 0.5 },
     rear: { Rz: 0.26, Ry: 0.06, bow: 0.02, lean: 0.06, y0: 0.7 },
-    windscreen: [0.25, 1.35], rearGlass: [-2.14, -2.04],
+    windscreen: [0.25, 1.35], rearGlass: [-2.14, -2.04], rearTint: 'privacy',
     sideGlass: [[-0.12, 1.22, 'clear'], [-1.1, -0.2, 'privacy'], [-1.95, -1.18, 'privacy']],
     black: [[-0.2, -0.12, 12, 17], [-1.18, -1.1, 12, 17], [1.22, 1.35, 12, 16], [1.35, 1.43, 17, 24]],
     clad: true,
@@ -68,9 +68,9 @@ const STYLES = {
 
 // Paint, rims and plates per car. Plates are fictional registrations.
 export const FORECOURT_CARS = [
-  { x: 25.6, z: 6, style: 'hatch', paint: 0x2c4862, rim: 0xb9bec3, yaw: Math.PI + 0.025, steer: 0, plate: 'TW19 KXR' },
+  { x: 25.6, z: 6, style: 'hatch', paint: 0x9b1c1f, rim: 0xb9bec3, yaw: Math.PI + 0.025, steer: 0, plate: 'TW19 KXR' },
   { x: 25.6, z: -6, style: 'mpv', paint: 0x8e9398, rim: 0x3a3d40, yaw: Math.PI - 0.02, steer: 0.12, plate: 'PH68 NYD', lit: true },
-  { x: -25.6, z: 6, style: 'hatch', paint: 0x6c1517, rim: 0xb9bec3, yaw: 0.015, steer: -0.07, plate: 'TW71 ZRB' },
+  { x: -25.6, z: 6, style: 'hatch', paint: 0x3e5f86, rim: 0xb9bec3, yaw: 0.015, steer: -0.07, plate: 'TW71 ZRB' },
   { x: -25.6, z: -6, style: 'mpv', paint: 0xd2d3cf, rim: 0x9ea3a8, yaw: -0.03, steer: 0, plate: 'PH20 LKE' },
 ];
 
@@ -190,9 +190,9 @@ function classify(st, shape, x, j) {
     if (j < J_BELT || j > J_BELT + 3 || !within([a, b], x)) continue;
     return j > J_BELT && j < J_BELT + 3 && within([a + 0.03, b - 0.03], x) ? tint : 'black';
   }
-  for (const [a, b] of [st.windscreen, st.rearGlass]) {
+  for (const [[a, b], tint] of [[st.windscreen, 'screen'], [st.rearGlass, st.rearTint ?? 'clear']]) {
     if (j < J_ROOF || !within([a, b], x)) continue;
-    return j > J_ROOF && within([a + 0.03, b - 0.03], x) ? 'clear' : 'black';
+    return j > J_ROOF && within([a + 0.03, b - 0.03], x) ? tint : 'black';
   }
   for (const r of st.black) if (within(r, x) && j >= r[2] && j < r[3]) return 'black';
   return 'paint';
@@ -501,7 +501,7 @@ function glassMaterial(level, name, color, opacity) {
 
 function lensMaterial(level, lit) {
   const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.04,
-    emissive: lit ? new THREE.Color(0.5, 0.025, 0.012) : 0x000000 });
+    emissive: lit ? new THREE.Color(0.24, 0.012, 0.006) : 0x000000 });
   m.name = lit ? 'tidewayCarTailLit' : 'tidewayCarTail';
   level.mats?.surfaceOf?.set(m, 'glass');
   level.mats?.applyUnify?.(m, { grime: 0.03, wet: 0.3, rmin: 0.1, sat: 1, contact: 0.2, streaks: 0 });
@@ -518,10 +518,10 @@ function plateMaterial(level, map) {
 
 // Dry paving under each car, lighter and matt against the wet forecourt.
 function dryMaterial(level) {
-  const m = new THREE.MeshStandardMaterial({ color: 0x7b7f81, roughness: 0.94, metalness: 0, vertexColors: true,
+  const m = new THREE.MeshStandardMaterial({ color: 0x9ea2a3, roughness: 0.94, metalness: 0, vertexColors: true,
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   m.name = 'tidewayCarDry';
-  level.mats?.applyUnify?.(m, { grime: 0.3, wet: 0, puddle: 0, rmin: 0.7, sat: 0.4, contact: 0.4, streaks: 0, alphaOK: true });
+  level.mats?.applyUnify?.(m, { grime: 0.15, wet: 0, puddle: 0, rmin: 0.7, sat: 0.4, contact: 0, streaks: 0, alphaOK: true });
   return m;
 }
 
@@ -530,11 +530,11 @@ function dryPatch(L, W, seed) {
   const nx = 16, nz = 8, pos = [], col = [], idx = [];
   let s = seed;
   const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const hx = L / 2 + 0.12, hz = W / 2 + 0.1;
+  const hx = L / 2 + 0.4, hz = W / 2 + 0.34;
   for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) {
     const x = lerp(-hx, hx, i / nx), z = lerp(-hz, hz, k / nz);
     const ex = Math.min(hx - Math.abs(x), hz - Math.abs(z));
-    const a = smooth(0, 0.32, ex - 0.05 * rand()) * (0.78 + 0.1 * rand());
+    const a = smooth(0, 0.42, ex - 0.06 * rand()) * (0.86 + 0.1 * rand());
     pos.push(x, 0, z); col.push(1, 1, 1, a);
   }
   for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
@@ -595,7 +595,7 @@ function buildStyle(st) {
   };
   const [g0, g1, gz] = st.grille, [i0, i1, iz] = st.intake;
   add('black', warpGeom(box(L2 + 0.004, (g0 + g1) / 2, 0, 0.012, g1 - g0, gz * 2)));
-  for (const y of [lerp(g0, g1, 0.36), lerp(g0, g1, 0.68)]) add('black', warpGeom(box(L2 + 0.011, y, 0, 0.006, 0.008, gz * 2 - 0.04)));
+  for (const y of [lerp(g0, g1, 0.36), lerp(g0, g1, 0.68)]) add('stainless', warpGeom(box(L2 + 0.011, y, 0, 0.006, 0.008, gz * 2 - 0.04)), 0x5d6369);
   add('stainless', warpGeom(box(L2 + 0.012, g0 + 0.004, 0, 0.004, 0.006, gz * 2 - 0.02)), 0xc4c9ce);
   add('rubber', warpGeom(box(L2 + 0.004, (i0 + i1) / 2, 0, 0.012, i1 - i0, iz * 2)), 0x0f1011);
   for (const y of [lerp(i0, i1, 0.33), lerp(i0, i1, 0.66)]) add('black', warpGeom(box(L2 + 0.011, y, 0, 0.006, 0.01, iz * 2 - 0.05)));
@@ -694,7 +694,7 @@ function buildStyle(st) {
   }
   // Cabin, seen dimly through the glass: floor, dash, wheel, seats.
   {
-    const trim = 0x1c1d20, seat = 0x222326;
+    const trim = 0x232528, seat = 0x2c2e32;
     // Floor between the wheel wells.
     const floorX = [st.axles[1] + st.archR + 0.02, st.axles[0] - st.archR - 0.02];
     add('rubber', box((floorX[0] + floorX[1]) / 2, shape.B(0) + 0.14, 0, floorX[1] - floorX[0], 0.04, 1.6), trim);
@@ -779,7 +779,7 @@ const SHELL_FINISH = {
 
 export function forecourtCars(level, d, cars = FORECOURT_CARS) {
   const styles = {};
-  const batch = { paint: new Batch(), clear: new Batch(), privacy: new Batch(), lens: new Batch(), tail: new Batch(),
+  const batch = { paint: new Batch(), screen: new Batch(), clear: new Batch(), privacy: new Batch(), lens: new Batch(), tail: new Batch(),
     tailLit: new Batch(), glow: new Batch(), plate: new Batch() };
   const dry = [];
   const physics = level.game?.physics;
@@ -792,7 +792,7 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
     for (const [k, g] of Object.entries(geoms)) {
       if (k === 'paint') batch.paint.push(world(g), car.paint, true);
       else if (k === 'black') batch.paint.push(world(g), BLACK, true);
-      else if (k === 'clear' || k === 'privacy') batch[k].push(world(g), 0xffffff);
+      else if (k === 'clear' || k === 'privacy' || k === 'screen') batch[k].push(world(g), 0xffffff);
       else if (k === 'head') batch.lens.push(world(g), 0xffffff);
       else if (k === 'tail') (car.lit ? batch.tailLit : batch.tail).push(world(g), 0x7a0b0b);
       else if (SHELL_FINISH[k]) d.add(world(g), SHELL_FINISH[k][1], SHELL_FINISH[k][0]);
@@ -837,7 +837,9 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
   const map = plateTexture(cars);
   const mats = {
     paint: paintMaterial(level),
-    clear: glassMaterial(level, 'tidewayCarGlass', 0x1a2224, 0.5),
+    // Windscreens pass most of the light; rear cabins of the minicab are privacy glass.
+    screen: glassMaterial(level, 'tidewayCarScreen', 0x2a3436, 0.3),
+    clear: glassMaterial(level, 'tidewayCarGlass', 0x1d2527, 0.42),
     privacy: glassMaterial(level, 'tidewayCarPrivacy', 0x0b0e10, 0.82),
     lens: glassMaterial(level, 'tidewayCarLens', 0xffffff, 0.12),
     tail: lensMaterial(level, false), tailLit: lensMaterial(level, true),
