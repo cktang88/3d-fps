@@ -194,15 +194,18 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   ideal body hits and time to kill at 8, 25 and 50 m in the default fire mode. It includes burst pauses and
   assumes every shot lands. The range gives you a place to try the same setup against moving targets.
 - **First-person presentation**: per-weapon rigs (gloved arms skinned to each gun, built offline in Blender, see
-  [`docs/FP_FRAMING.md`](docs/FP_FRAMING.md)) use authored clips for idle, walk, equip, holster and reload. Sprint motion
-  follows footfalls. Short impulses drive the firing animation. Timed hand poses and inverse kinematics
-  keep the support hand aligned with moving props during reloads.
+  [`docs/FP_FRAMING.md`](docs/FP_FRAMING.md)) use authored clips for idle, walk, equip, holster and reload. A sprint
+  tucks the gun against the chest. It dips and sways with each footfall. Short impulses drive the firing animation.
+  Timed hand poses and inverse kinematics keep the support hand aligned with moving props during reloads.
 - **Ballistics**: projectile bullets with drop and travel time, damage falloff, headshot/limb multipliers, wall
   penetration through wood / plaster / thin metal, tracers, near-miss whiz and suppression.
 - **Effects**: muzzle flashes with dynamic light, surface-specific impacts (sparks, dust, chips, blood), bullet-hole
   decals with normal maps, physical brass, explosions and smoke (Unity Labs flipbooks).
 - **Squad voices** follow nearby speakers in team modes. Hits, sightings, objective changes and encouragement share one 19–30 second cooldown. Toggle them in Settings → Audio. [Hear the stereo comparison](docs/spatial.mp3) or [review the measurements](docs/SPATIAL_REVIEW.md).
-- **Bots** turn toward nearby shots, close passes, footsteps and downed teammates. Walls muffle sound.
+- **Bots** see clearly in a 100° cone ahead. Out to 75° either side they notice only fast movement or gunfire
+  within 25 m. Behind them, a crouched or slow-walking player goes unseen and unheard until within arm's reach.
+  Bots turn toward nearby shots, close passes, footsteps and downed teammates. Walls muffle sound.
+  Bots read a change in your movement late, so their aim trails a strafe. Their aim also loosens with range.
   A bot can check the last area a teammate saw, but needs its own visual contact to track a player.
   In team modes, bots can [split an investigation, take a side route or check behind a teammate](docs/maps/teamwork.md).
   Bots follow the navigation mesh, avoid crowds and can glance away while moving to an objective.
@@ -211,7 +214,7 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   current pose and carries the bot's momentum into the fall. [Watch a hit and fall in Depot](docs/gameplay/bot-fall.mp4).
   Four difficulties and team sizes from 1v1 to 8v8 are available.
 - **Grenades** reset on respawn. The player gets two frags and one smoke. Each bot gets one of each.
-  [Smoke](docs/maps/conditions/cover.webp) obscures sight in both directions and
+  [Smoke](docs/maps/conditions/cover.webp) blocks sight in both directions, bots included, and
   [clears](docs/maps/conditions/clear.webp) after ten seconds. Bots can still hear nearby activity.
   Squadmates stagger their smoke use.
 - **[Shooting Range](docs/screenshots/range.webp)** is an untimed solo session on the west road.
@@ -223,8 +226,10 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   with a fresh loadout and a cleared score. On tall screens, the unzoomed range camera widens
   to fit both tracks without changing your field-of-view setting. Choose **Esc → Leave Match** to exit.
 - Competitive modes include Team Deathmatch (first to 50), Free-for-All (Depot only, first to 25), and Control (first team to hold the
-  marked zone for 45 uncontested seconds). Line-of-sight-aware spawns, kill feed, score tally, medals, UAV killstreak
-  at 4, scoreboard, XP and levels, and an end-of-match summary.
+  marked zone for 45 uncontested seconds). In team modes, neither players nor bots can enter the other team's spawn
+  room. For three seconds after spawning, other players can't hurt you, but you can fire back at once.
+  Line-of-sight-aware spawns, kill feed, score tally, medals, UAV killstreak at 4, scoreboard, XP and levels, and an
+  end-of-match summary.
 - **[Rotating Control](docs/maps/rotation.md)** moves the zone every 45 seconds.
   Earn 100 uncontested seconds to win, or lead after six minutes. Hold **M** to
   [see the next site and countdown](docs/maps/conditions/chart.webp).
