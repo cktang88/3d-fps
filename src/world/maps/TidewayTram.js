@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WIPER } from './TidewayDetail.js';
 import { rainGlass } from '../../render/RainGlass.js';
+import { addShadowProxy } from '../../render/Lod.js';
 
 // Two stopped single-section low-floor streetcars. Proportions follow the
 // Pragoimex VarioLF: 15.1 m long, 2.5 m wide, 3.06 m to the body roof,
@@ -683,6 +684,10 @@ export function streetcar(level, d, put, lit, { cx, open, number, lead }) {
   paint.castShadow = paint.receiveShadow = true;
   paint.matrixAutoUpdate = false;
   level.group.add(paint);
+  // Neither shell joins the static shadow cache, so they are drawn into the
+  // shadow map every frame: a simplified caster costs a tenth of the full shell.
+  addShadowProxy(roof, 1500, 0.02);
+  addShadowProxy(paint, 4000, 0.02);
   level.interiorLight(X(-2.6), C - 0.25, Z, 0xfff1dd, 4.2, 6);
   level.interiorLight(X(2.6), C - 0.25, Z, 0xfff1dd, 4.2, 6);
   // Contact shadow under the body.

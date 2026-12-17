@@ -3038,11 +3038,11 @@ function chargeTable(d, P, x, z, second) {
       d.box(u, 1.184, f + k * 0.0018, 0.006, 0.006, 0.001, glow(0x7dd598, 1.2), 'light');
     }
   }
-  // Bar stools: an oak seat, a stainless column, footring and base. At
-  // closing time the cleaner has put two of them up on the table.
+  // Bar stools: an oak seat, a stainless column, footring and base, each
+  // pulled out a little differently.
   for (const a of sides) for (const b of sides) {
-    const up = b < 0, u = x + a * 0.3, v = up ? z - 0.3 : z + b * 0.45;
-    const y = up ? (h => 1.093 + 0.76 - h) : (h => h);
+    const u = x + a * (0.3 + 0.03 * b), v = z + b * (0.45 + (second ? 0.06 : 0.02) * (a + 1));
+    const y = (h) => h;
     d.add(new THREE.CylinderGeometry(0.19, 0.19, 0.012, 14).translate(u, y(0.006), v), steel, 'powder');
     d.rod([u, y(0.012), v], [u, y(0.72), v], 0.024, stainless, 'stainless', 8);
     d.add(new THREE.TorusGeometry(0.14, 0.009, 4, 14).rotateX(halfPi).translate(u, y(0.3), v), stainless, 'stainless');
