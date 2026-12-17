@@ -19,9 +19,12 @@ const MAX_RUNS = 24;
 // Detail batches also keep, after their own indices, each tile simplified to
 // LOD_ERROR metres (absolute). The simplified tile draws instead of the full
 // one where that error covers under LOD_SCREEN of half the viewport height:
-// half a pixel at 1080p, from 25 m at the default 80 degree field of view.
+// one pixel at 1080p, from about 16 m at a 68 degree vertical field of view.
 const LOD_ERROR = 0.02;
-const LOD_SCREEN = 0.00095;
+const LOD_SCREEN = 0.0019;
+// Each stretch of far tiles costs one more draw. Below this many saved
+// triangles per stretch, the batch draws its far tiles in full instead.
+const LOD_TRIS_PER_DRAW = 4000;
 let modes = new Uint8Array(256);
 const far = [], nearGaps = [], farGaps = [];
 const sizeBin = (box) => {
@@ -131,11 +134,18 @@ export function visibleRuns(mesh, camera, ranges, out = []) {
   if (!mesh.matrixWorld.equals(identity)) eye.applyMatrix4(inverse.copy(mesh.matrixWorld).invert());
   if (modes.length < ranges.length) modes = new Uint8Array(ranges.length * 2);
   // 0 hidden, 1 full detail, 2 simplified copy.
+  let saved = 0, stretches = 0, last = 0;
   for (let i = 0; i < ranges.length; i++) {
     const r = ranges[i], d = r.box.distanceToPoint(eye);
-    modes[i] = (r.size < Infinity && d > r.size * reach) || !frustum.intersectsBox(r.box) ? 0
+    const mode = modes[i] = (r.size < Infinity && d > r.size * reach) || !frustum.intersectsBox(r.box) ? 0
       : r.lodEnd !== undefined && d > near ? 2 : 1;
+    if (mode === 2) {
+      saved += r.end - r.start - (r.lodEnd - r.lodStart);
+      if (last !== 2) stretches++;
+    }
+    if (mode) last = mode;
   }
+  if (saved / 3 < LOD_TRIS_PER_DRAW * stretches) for (let i = 0; i < ranges.length; i++) if (modes[i] === 2) modes[i] = 1;
   // Close the smallest gaps until the draw count is bounded. Bridging a
   // hidden tile in both regions is harmless: it is out of view or too small.
   collectRuns(ranges, 1, out, nearGaps);

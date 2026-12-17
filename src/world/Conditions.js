@@ -29,14 +29,15 @@ export function chooseConditions(settings, previous, random = Math.random) {
 }
 
 // Tideway is a rainy night port. Overcast city night has no key light: a
-// trace of moon, a dim warm skyglow fill, and the lamps (baked, LampBake.js)
-// light the place. Linear skyglow colours from night references.
+// dim warm skyglow fill and the lamps (baked, LampBake.js) light the place. Linear skyglow colours from night references.
 export const NIGHT = {
-  // Skyglow gives a few per cent of the lamps' irradiance on open ground.
+  // No moon through the rain cloud: a faint key light here drew hard mullion
+  // shadows and a sheen across the wet quay (the quay_180 bands); the
+  // cloud's glow comes from skyFill below instead.
   // Rain haze: about 0.013 per metre near the ground, thinning with height,
   // so a block 50 m off keeps half its contrast and the towers beyond hold
   // dark silhouettes with lit windows.
-  sun: 0.04, hemi: 0.6, hemiSky: 0x3a332c, hemiGround: 0x18130f, env: 0.1, fog: 0.013,
+  sun: 0, hemi: 0.6, hemiSky: 0x3a332c, hemiGround: 0x18130f, env: 0.1, fog: 0.013,
   // The haze: skyglow in wet air, a little greyer than the cloud base at the
   // horizon, so far blocks fade into the sky behind them. Where the map has
   // a lamp bake, the bake lights the near haze (LevelEnv.js).
@@ -46,7 +47,7 @@ export const NIGHT = {
   // surface of albedo 1 would send back. The darkest wet asphalt and walls
   // away from the lamps then sit a few per cent above black, as in a night
   // photograph, while the hall and the lobbies keep their own deep shadows.
-  skyFill: [0.05, 0.041, 0.034],
+  skyFill: [0.058, 0.0475, 0.039],
 };
 export function applyNight(level, hemi) {
   const g = level.game, scene = g.renderer.scene;

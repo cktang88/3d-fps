@@ -1539,10 +1539,12 @@ export function platform(level, key, sign) {
     reflectedLight.indirectSpecular *= 1. - .8 * carSide;
     // A far forecourt pool showed a dark car-shaped smear where none
     // stands. Seen low, those pools give back less of the probe.
-    if (gateK > 0.) {
+    // On the platform a pool before the ticket machine laid its yellow
+    // housing down as a flat stain: the same, a little less.
+    {
       vec3 toEye = cameraPosition - vUWP;
       float elev = toEye.y / max(length(toEye), 1e-3);
-      reflectedLight.indirectSpecular *= 1. - .4 * poolK * (1. - smoothstep(.12, .45, elev));
+      reflectedLight.indirectSpecular *= 1. - mix(.3, .4, gateK) * poolK * (1. - smoothstep(.12, .45, elev));
     }
     // The saloon lamps cast no shadows, so their highlights leaked through
     // the car bodies onto the wet strips at the cars' feet, which the bodies

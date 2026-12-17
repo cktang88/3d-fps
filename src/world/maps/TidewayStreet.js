@@ -559,7 +559,7 @@ function streetAtlas() {
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
       // Shadows ignore the transform: draw far off the card and offset each
       // shadow back onto it, so only the blurred halo lands.
-      for (const [blur, a] of [[24, 0.55], [9, 0.8], [3, 0.6]]) {
+      for (const [blur, a] of [[24, 0.55], [9, 0.75], [4, 0.35]]) {
         ctx.shadowColor = `rgba(205,240,222,${a})`; ctx.shadowBlur = blur; ctx.shadowOffsetX = -far;
         ctx.fillStyle = '#fff';
         ctx.fillText(f.text, far / kx - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2, (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);

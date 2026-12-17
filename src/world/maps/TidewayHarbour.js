@@ -819,7 +819,10 @@ function bandPanes(band) {
     }
     if (hi < band.wrap) break;
     const [x1, b1] = pt(hi), l = Math.hypot(x1 - x0, b1 - b0), nx = (b0 - b1) / l, nb = (x1 - x0) / l;
-    out.push({ x: (x0 + x1) / 2 + nx * 0.012, z: ZC + (b0 + b1) / 2 + nb * 0.012, yaw: Math.atan2(nx, nb),
+    // A flat pane on a round front: set it out by the arc's rise over the
+    // chord, or the wall swallows its middle and leaves only the mullions.
+    const [xm, bm] = pt((t + hi) / 2), rise = (xm - (x0 + x1) / 2) * nx + (bm - (b0 + b1) / 2) * nb + 0.016;
+    out.push({ x: (x0 + x1) / 2 + nx * rise, z: ZC + (b0 + b1) / 2 + nb * rise, yaw: Math.atan2(nx, nb),
       kind: band.bridge !== undefined ? 3 : band.kind, j: j++, side: false });
     t = hi;
   }
@@ -1651,7 +1654,7 @@ function yokohamaFender(d, x) {
     for (let i = 0; i < 5 + (j % 2 ? 0 : 1); i++) {
       const u = (j % 2 ? -2.2 : -2.75) + i * 1.1, r = rs(u) + 0.12;
       const n = V(0, Math.sin(th), Math.cos(th)), c = V(x + u, yc + r * n.y, zc + r * n.z);
-      const tyre = new THREE.TorusGeometry(0.36, 0.12, 5, 12);
+      const tyre = new THREE.TorusGeometry(0.36, 0.12, 5, 10);
       tyre.deleteAttribute('uv');
       tyre.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), n)).translate(c.x, c.y, c.z);
       d.add(rubberize(tyre, yc - R, yc + R), 0xffffff, 'rubber');
@@ -1796,7 +1799,7 @@ function ratGuard(d, c, dir) {
     bead.push([0.294 + 0.006 * Math.cos(ang), 0.05 + 0.006 * Math.sin(ang)]);
   }
   const profile = [...front, ...bead, ...back].map(([r, h]) => new THREE.Vector2(r, h));
-  const g = new THREE.LatheGeometry(profile, 48, 0.05, tau - 0.1);
+  const g = new THREE.LatheGeometry(profile, 32, 0.05, tau - 0.1);
   g.deleteAttribute('uv');
   // Keep the slot's sides parallel: re-spread each ring's angles so the gap
   // is 30 mm wide at every radius.
@@ -1882,7 +1885,7 @@ function ropeCoil(d, x, z, r, rIn, rOut, layers, tail, seed) {
   }
   const end = pts.at(-1);
   pts.push([lerp(end[0], tail[0], 0.45), copeTop + r + 0.4 * (end[1] - copeTop - r), lerp(end[2], tail[1], 0.45)], [tail[0], copeTop + r, tail[1]]);
-  d.pipe(pts, r, ropeDirty.getHex(), 'rubber', 6, pts.length * 2);
+  d.pipe(pts, r, ropeDirty.getHex(), 'rubber', 5, pts.length);
 }
 
 // Black hazard stripes at 45 degrees over a painted band, w by h in the
@@ -4494,9 +4497,9 @@ function foreZones(s) {
 // `parts` for the cladding's own material.
 function cladRect(parts, s, a, b, c, e, { off = 0.004, tone = RIB.color, seed = 0, lapAbove = false } = {}) {
   const out = x => s * (FORE.face + x), P = RIB.pitch, W = 4 * P;
-  const n = Math.max(1, Math.ceil((e - c) / 0.3));
+  const n = Math.max(1, Math.ceil((e - c) / 0.6));
   const ys = [...new Set([c, e, ...Array.from({ length: n - 1 }, (_, i) => c + (i + 1) * (e - c) / n),
-    ...[...foreRails, foreLap].flatMap(y => [y - 0.035, y + 0.015]), FORE.y0 + 0.1, FORE.y1 - 0.08])]
+    ...foreRails.flatMap(y => [y - 0.035, y + 0.01]), foreLap - 0.035, foreLap + 0.015, FORE.y0 + 0.2])]
     .filter(y => y >= c && y <= e).sort((p, q) => p - q);
   // Dirt carried down a trough from the fixings at each rail above it.
   const fixed = [...foreRails, foreLap + 0.05];
@@ -4683,8 +4686,10 @@ function forecourtFacades(level, d) {
       d.add(new THREE.PlaneGeometry(0.24, 0.11).rotateX(halfPi).rotateZ(s * 0.35).translate(out(0.11), y - 0.108, z), glow(lamp.getHex(), 5), 'light');
       d.rod([out(0.048), y + 0.15, z], [out(0.048), y + 0.32, z], 0.012, 0x1b1d1f, 'metal', 6);
       // Held out from the wall and lower, so the pool on the cladding is
-      // broad and soft rather than a hot spot under the fitting.
-      level.interiorLight(out(0.85), y - 0.45, z, lamp.getHex(), 11, 11);
+      // broad and soft rather than a hot spot under the fitting. The lens
+      // faces down: baked into the half-space below (LampBake userData.down),
+      // so the annex canopy beside it no longer burns out.
+      level.interiorLight(out(0.85), y - 0.45, z, lamp.getHex(), 11, 11).userData.down = true;
       // Rain runs off the housing's front lip; listed so the outer side
       // comes first.
       (level.dripLines ??= []).push([out(0.17), z + s * 0.14, out(0.17), z - s * 0.14, y - 0.11]);
