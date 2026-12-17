@@ -303,11 +303,17 @@ const reflections = /* glsl */`
     // boundary. Keep the lookup inside its cell even in the penumbra.
     vec2 bleed = centre.y > 0. ? vec2(.18,.13) : vec2(0.);
     if (any(lessThan(uv, -bleed)) || any(greaterThan(uv, 1.+bleed))) return vec3(0.);
-    // A wet paving joint scatters the reflected rectangular boundary.
-    vec2 edge = smoothstep(-bleed,vec2(.16,.12),min(uv,1.-uv));
+    // A wet paving joint scatters the reflected rectangular boundary, so
+    // the image fades out well inside the lookup rather than at its edge.
+    vec2 edge = smoothstep(-bleed,vec2(.26,.3),min(uv,1.-uv));
     float coverage = edge.x*edge.y;
     vec4 cell = side > 0. ? front : back;
-    vec3 reflected = textureLod(stationSigns, cell.xy + clamp(uv,.025,.975) * cell.zw, 3.5).rgb;
+    // Rain on the film smears the print up and down, never into blocks: a
+    // soft mip averaged along the poster's height.
+    vec2 c = clamp(uv,.025,.975);
+    vec3 reflected = (textureLod(stationSigns, cell.xy + vec2(c.x, max(c.y - .12, .025)) * cell.zw, 4.5).rgb
+      + textureLod(stationSigns, cell.xy + c * cell.zw, 4.5).rgb
+      + textureLod(stationSigns, cell.xy + vec2(c.x, min(c.y + .12, .975)) * cell.zw, 4.5).rgb) / 3.;
     if (centre.y > 0.) {
       // Broad scatter from the backlit header across the rougher paving.
       vec3 header = textureLod(stationSigns, cell.xy + vec2(.62,.79) * cell.zw, 6.).rgb;
@@ -466,7 +472,7 @@ export function platform(level, key, sign) {
     bool foot = deck.y > 22.9 && abs(deck.x) < 33.3;
     // Its flags, tactile strip and litter filter on the pixel footprint.
     vec2 deckDx = dFdx(deck), deckDy = dFdy(deck), deckFw = abs(deckDx) + abs(deckDy);
-    float footJoint = 0., footPool = 0., footStreak = 1., roadWater = 0.;
+    float footJoint = 0., footPool = 0., footStreak = 1., roadWater = 0., onRoad = 0.;
     bool gate = !foot && abs(deck.x) < 40. && (abs(deck.x) > 30. || (abs(deck.x) > 20. && abs(deck.y) < 10.));
     if ((gate || foot || (abs(deck.x) <= 30. && abs(deck.y) >= 10.)) && vUWN.y > .8 && uUnifyMode < 1.5) {
       // The platform is paved. The tramway beyond its edge is asphalt with
@@ -536,9 +542,10 @@ export function platform(level, key, sign) {
         // 0.3 m channel against the kerb setts. Between pools it stays a
         // rough film; the pools and the channel are near mirrors.
         float rain = smoothstep(.15, .5, uWet);
+        onRoad = 1.;
         vec2 lk = vec2(.22, .35);
         float lie = textureGrad(uNoise, deck * lk + .41, deckDx * lk, deckDy * lk).b + .2 * path;
-        float shoreW = .02 + fwidth(lie);
+        float shoreW = .02 + px;
         float channel = 1. - smoothstep(.27, .3, ${KERB_CHANNEL} - deck.y);
         roadWater = max(smoothstep(.5 - shoreW, .5 + shoreW, lie), channel) * rain;
         diffuseColor.rgb *= mix(1., .48, rain) * mix(1., .72, roadWater);
@@ -674,15 +681,14 @@ export function platform(level, key, sign) {
             glow += stripe(h,3.7,.22) * stripe(u,9.,2.) * vec3(.61,.58,.46);
           }
         } else if (deck.y > 10.) {
-          // On the sheltered side a smoother film joins the pools of
-          // reflected light. Exposed rail beds keep their rough breakup.
-          p = mix(deck, p, .6 + .4 * smoothstep(18.,20.,deck.y));
+          // The film breaks light into streaks running toward the viewer:
+          // displace along the view, wobble slowly sideways, and vary the
+          // strength across the streaks. Breaking it up sideways as well
+          // gave blocks and dotted rows, so the platform streaks too. The
+          // road's pools draw them out furthest; under the shelter the
+          // film is smoother.
           vec2 dirV = normalize(ray + vec2(1e-5)), sideV = vec2(-dirV.y, dirV.x);
-          if (foot || road > .5) {
-            // On the footway and the road the film breaks light into streaks
-            // running toward the viewer: displace along the view, wobble
-            // slowly sideways, and vary the strength across the streaks. The
-            // road's pools draw them out further.
+          {
             // Streak coordinates go round the viewer by angle and slowly
             // outward with distance, so streaks keep their width on screen
             // wherever the viewer stands.
@@ -693,8 +699,9 @@ export function platform(level, key, sign) {
             vec3 sn = textureGrad(uNoise, su, sdx, sdy).rgb;
             // Looking down near one's feet the film has no streak direction.
             float grazing = smoothstep(.8, 3., length(ray));
-            float reach = foot ? .3 + .04 * length(ray) : .55 + .09 * length(ray);
-            p = deck + grazing * (dirV * (sn.r - .5) * reach + sideV * (sn.g - .5) * .025);
+            float reach = foot ? .3 + .04 * length(ray) : road > .5 ? .55 + .09 * length(ray)
+              : (.4 + .06 * length(ray)) * (.6 + .4 * smoothstep(18., 20., deck.y));
+            p = deck + grazing * (dirV * (sn.r - .5) * reach + sideV * (sn.g - .5) * .025) + (1. - grazing) * jitter * .12;
             footStreak = 1. + grazing * (.55 * smoothstep(.25, .75, textureGrad(uNoise, su * 1.6 + .37, sdx * 1.6, sdy * 1.6).b) - .3);
           }
           // Lit saloon windows and the open doors on the platform side of
@@ -738,7 +745,7 @@ export function platform(level, key, sign) {
             glow += vec3(1.25,.86,.5) * low * stripe(sx, 27.4, 5.1);
             glow += fascia * (vec3(.1,.7,.4) * stripe(sx, -19.4, 4.3) + vec3(1.,.55,.2) * stripe(sx, -9.8, 3.7)
               + vec3(.9,.1,.12) * stripe(sx, 27.4, 4.8) + vec3(.5,.7,1.) * stripe(sx, -28.9, 3.5)
-              + vec3(.62,.9,.72) * stripe(sx, -.9, 4.2));
+              + vec3(.4,.62,.48) * stripe(sx, -.9, 4.2));
           }
           // Street lanterns over the footway. Each image lies up the
           // reflected ray at the lantern's height; the film draws it out
@@ -791,6 +798,9 @@ export function platform(level, key, sign) {
         float sheen = .06 + .98 * smoothstep(.3,.78,pits.b * .39 + fine.g * .41 + pits.a * .2);
         sheen *= .42 + .94 * fine.r;
         if (!gate && deck.y > 10.) {
+          // The tram platform's film lies in broad patches and streaks;
+          // the fine ripple noise scattered it into snow by the cars.
+          sheen = (.06 + .98 * smoothstep(.3, .78, pits.b * .6 + pits.a * .2 + .08)) * footStreak;
           float film = 1. - smoothstep(18.,20.,deck.y);
           sheen = mix(sheen,.4 + .28 * pits.b, .62 * film);
           paving = mix(paving, .5 + .5 * paving, film);
@@ -806,5 +816,13 @@ export function platform(level, key, sign) {
         totalEmissiveRadiance += glow * sheen * paving * uWet * .54;
       }
     }
-  `, stopGlsl + roadGlsl + reflections, { stationSigns: { value: sign.map } });
+  `, stopGlsl + roadGlsl + reflections, { stationSigns: { value: sign.map } }, /* glsl */`
+    // The probes see a brighter street than the night one. Looking along
+    // the road their mirror image held the track pale, so at grazing angles
+    // it is held back by up to 40%; looking down into a pool it is kept.
+    if (onRoad > 0.) {
+      float grazing = 1. - abs(dot(normal, normalize(vViewPosition)));
+      reflectedLight.indirectSpecular *= 1. - .4 * smoothstep(.7, .95, grazing);
+    }
+  `);
 }

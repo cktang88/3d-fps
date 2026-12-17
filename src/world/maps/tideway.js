@@ -616,7 +616,9 @@ export function build(level) {
     const u = x+dx/2, v = z+dz/2, side = Math.sign(dx*dz);
     const normal = (offset) => [u+Math.sin(rot)*offset*side, v+Math.cos(rot)*offset*side];
     const [cx,cz] = normal(-0.16);
-    box(hallNavy, cx, 2.27, cz, width, 4.54, 0.33, { rot });
+    // Pier 06 is boarding: TidewayHall glazes this face and builds the gate
+    // room behind it. The box still closes the unit.
+    box(hallNavy, cx, 2.27, cz, width, 4.54, 0.33, { rot, render: label !== 'C' });
     const count = Math.ceil(Math.abs(dx)/0.74);
     for (let i=0;i<count;i++) {
       const depth = dz * (1-(i+1)/count);

@@ -2627,10 +2627,13 @@ function facadeWeather(runs, pipes, feet) {
 // the painted map, with panel joints and the soffit light's wash at the top.
 function facadeMaterial(level, weather, joints) {
   const src = level.mats.get('concreteWall'), m = src.clone();
-  m.name = 'terminalFacade'; m.color.setHex(0xc4c3bc); m.roughness = 0.85;
+  m.name = 'terminalFacade'; m.color.setHex(0x939290); m.roughness = 0.85;
   delete m.userData.unify;
   level.mats.mats.terminalFacade = m; level.mats.surfaceOf.set(m, level.mats.surface(src));
-  level.mats.applyUnify(m, { grime: 0.12, wet: 0.8, rmin: 0.4, sat: 0.35, contact: 0.3, streaks: 0.1 });
+  // Keep the scan's grain but not its brushed board marks or brown cast:
+  // smooth precast reads as a flat light grey.
+  level.mats.applyUnify(m, { grime: 0.12, wet: 0.8, rmin: 0.4, sat: 0.35, contact: 0.3, streaks: 0.1, scanMean: 0.29 });
+  m.normalScale.set(0.4, 0.4);
   const unify = m.onBeforeCompile, key = m.customProgramCacheKey;
   const uJoint = { value: Array.from({ length: 16 }, (_, i) => joints[i] ?? 1e3) };
   m.customProgramCacheKey = () => key.call(m) + '|tideway-facade';
@@ -2707,7 +2710,7 @@ const TERMINAL_GLSL = /* glsl */`
   vec3 tBack(vec3 h, float fw) {
     float seg = floor((h.x + 20.) / 5.), pick = gHash(vec2(seg, 7.)), u = fract((h.x + 20.) / 5.);
     vec3 navy = vec3(.012, .045, .08);
-    if (h.y > 4.84) return vec3(.55) * (.5 + .25 * smoothstep(4.8, 7., h.y));
+    if (h.y > 4.84) return vec3(.42) * (.5 + .25 * smoothstep(4.8, 7., h.y));
     if (h.y > 4.34) return navy;
     if (h.y > 3.5) {
       float box = tPulse(u - .5, .34, fw / 5.) * tPulse(h.y - 3.92, .36, fw);
@@ -2716,7 +2719,7 @@ const TERMINAL_GLSL = /* glsl */`
       return mix(navy, mix(sc * 2., navy, .7 * text), box);
     }
     vec3 col;
-    if (pick < .35) col = vec3(.5) * (.82 + .18 * tLines(h.y, .1, .012, fw));
+    if (pick < .35) col = vec3(.36) * (.82 + .18 * tLines(h.y, .1, .012, fw));
     else if (pick < .7) col = vec3(1., .87, .68) * (.55 + .35 * smoothstep(0., 3.4, h.y)) * (1. - .7 * tLines(h.x, 1.25, .03, fw));
     else col = vec3(.018, .022, .03) + vec3(.05) * tLines(h.x, 1.4, .03, fw);
     return col * (h.y < .1 ? .3 : 1.);
@@ -2751,17 +2754,17 @@ const TERMINAL_GLSL = /* glsl */`
     if (id == 3) {
       // Polished stone in 1.2 m tiles; the luminaires blur in the polish.
       float joint = max(tLines(h.x, 1.2, .004, fw), tLines(h.z + .6, 1.2, .004, fw));
-      col = vec3(.72 + .06 * (gHash(floor(h.xz / 1.2)) - .5)) * (1. - .45 * joint) * E;
+      col = vec3(.5, .48, .45) * (1. + .1 * (gHash(floor(h.xz / 1.2)) - .5)) * (1. - .45 * joint) * E;
       float tm = 5.32 / -rd.y;
       col += T_LAMP * 1.4 * tLums(h.xz + rd.xz * tm, fw + tm * (.06 + pix));
     } else if (id == 4) {
       float purlin = tLines(abs(h.z) - .4, 1., .035, fw);
       float rib = 1. - .12 * (1. - smoothstep(.04, .09, fw)) * (.5 + .5 * sin(h.x * 31.4));
-      col = vec3(.58) * rib * (1. - .4 * purlin) * (.45 + .45 * rows);
+      col = vec3(.42, .42, .41) * rib * (1. - .4 * purlin) * (.4 + .45 * rows);
     } else if (id == 1) {
       col = tBack(h, fw) * (.8 + .2 * rows);
     } else if (id == 2) {
-      col = vec3(.66, .68, .68) * (1. - .3 * tLines(h.z, 1.2, .004, fw)) * E;
+      col = vec3(.44, .45, .45) * (1. - .3 * tLines(h.z, 1.2, .004, fw)) * E;
       col = mix(col, vec3(.95, .98, 1.) * 1.6, tPulse(abs(h.z) - 3.05, 1.8, fw) * tPulse(h.y - 3.86, .45, fw));
     } else {
       vec4 k = uTBoxTint[box];
@@ -2787,7 +2790,7 @@ const TERMINAL_GLSL = /* glsl */`
       float f = tk * pix / max(abs(rd.x), .05);
       float web = mix(yb, yc - .18, 1. - abs(2. * fract(az * .5) - 1.));
       float c = max(max(tPulse(p.y - yb, .09, f), tPulse(p.y - yc + .1, .1, f)), max(tPulse(p.y - web, .045, 2. * f), tLines(az, 2., .035, f)));
-      col = mix(col, vec3(.8, .82, .82) * (.5 + .4 * exp(-pow(az - 4.73, 2.) / 6.)), c);
+      col = mix(col, vec3(.62, .63, .63) * (.45 + .4 * exp(-pow(az - 4.73, 2.) / 6.)), c);
     }
     if (lum) col = mix(col, T_LAMP * 6., tLums(o.xz + rd.xz * tl, tl * pix / max(rd.y, .05)));
     return col;
@@ -2829,7 +2832,7 @@ function terminalGlass(level) {
   m.customProgramCacheKey = () => 'tideway-terminal-glass';
   m.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
-      uTime: Materials.unify.uTime, uRain: Materials.unify.uRain, uTInterior: { value: 1 },
+      uTime: Materials.unify.uTime, uRain: Materials.unify.uRain, uTInterior: { value: 0.8 },
       uTBoxMin: { value: hallBoxes.map(b => V(...b[0])) }, uTBoxMax: { value: hallBoxes.map(b => V(...b[1])) },
       uTBoxTint: { value: hallBoxes.map(b => new THREE.Vector4(...b[2], b[3])) },
     });

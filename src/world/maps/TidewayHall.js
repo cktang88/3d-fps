@@ -496,6 +496,15 @@ function hallAtlas() {
     text('Have your ticket ready', 18, 384, 14, '#d5e2ea');
     for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) if ((i * 7 + j * 3) % 5 < 3) rect(w - 70 + i * 9, 360 + j * 9, 8, 8, '#e6eef4');
   });
+  // Pier 06 gate banner over the sliding doors.
+  cell('gate', 768, 832, 256, 48, (w) => {
+    rect(0, 0, w, 48, navyScreen);
+    text('06', 8, 38, 34, mint);
+    text('Lumen Island', 60, 21, 15, '#ffffff', 'left', 'bold', 112);
+    text('MS Aurora · 19:50', 60, 39, 11, grey, 'left', 'normal', 112);
+    rect(178, 10, 70, 28, '#1d6b3d');
+    text('BOARDING', 213, 29, 12, '#eafff0', 'center', 'bold', 64);
+  });
   // Hanging wayfinding: black panels, white type, pictogram tiles.
   const way = (id, y, items) => cell(id, 0, y, 1024, 96, (w) => {
     rect(0, 0, w, 96, '#111315');
@@ -656,22 +665,30 @@ function pylons(d, put, quad) {
 
 // The canted shop units: aluminium storefront glazing over a closed roller
 // grille, a pair of glass doors with push bars, and paint above the fascia.
-// Same placement maths as the builder's shopfront().
+// Same placement maths as the builder's shopfront(). The Pier 06 unit is
+// the open departure gate instead (pierGate).
 const shopUnits = [[11.88, -9.8, 6.65, 8.52], [-11.88, 9.8, -6.65, -8.52], [19.81, 9.8, -3.64, -10.26],
-  [11.52, 9.8, -7.2, -5.18], [-11.52, -9.8, 7.2, 5.18]];
+  [11.52, 9.8, -7.2, -5.18], [-11.52, -9.8, 7.2, 5.18, 'gate']];
+
+// Local X runs along the unit's face, Z out of the visible face.
+function shopMatrix([x, z, dx, dz]) {
+  const rot = Math.atan2(dz, dx), side = Math.sign(dx * dz);
+  const m = new THREE.Matrix4().makeBasis(
+    new THREE.Vector3(Math.cos(rot), 0, -Math.sin(rot)), new THREE.Vector3(0, 1, 0),
+    new THREE.Vector3(Math.sin(rot) * side, 0, Math.cos(rot) * side)).setPosition(x + dx / 2, 0, z + dz / 2);
+  if (m.determinant() < 0) m.multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
+  return m;
+}
+
 function shopfronts(d, level, P) {
   const glass = level.mats.get('glass');
-  for (const [x, z, dx, dz] of shopUnits) {
-    const width = Math.hypot(dx, dz), rot = Math.atan2(dz, dx), side = Math.sign(dx * dz);
-    const u = x + dx / 2, v = z + dz / 2;
-    // Local X runs along the box, Z out of the visible face.
-    const m = new THREE.Matrix4().makeBasis(
-      new THREE.Vector3(Math.cos(rot), 0, -Math.sin(rot)), new THREE.Vector3(0, 1, 0),
-      new THREE.Vector3(Math.sin(rot) * side, 0, Math.cos(rot) * side)).setPosition(u, 0, v);
-    if (m.determinant() < 0) m.multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
+  for (const unit of shopUnits) {
+    const [, , dx, dz, use] = unit;
+    const width = Math.hypot(dx, dz), m = shopMatrix(unit);
     const part = (w, h, depth, px, py, pz, color, kind) =>
       d.add(new THREE.BoxGeometry(w, h, depth).translate(px, py, pz).applyMatrix4(m), color, kind);
     const run = width - 0.7, bays = Math.max(2, Math.round(run / 1.45)), step = run / bays;
+    if (use === 'gate') continue;
     // Closed roller grille: 77 mm S-profile laths with punched slots in
     // 75 x 35 mm guide channels, a bottom bar with two locks, and the dim
     // shop behind it.
@@ -697,6 +714,207 @@ function shopfronts(d, level, P) {
     const g = new THREE.PlaneGeometry(run, 2.74).translate(0, 1.53, 0.065).applyMatrix4(m);
     level.mesh(glass, g, { cast: false });
   }
+}
+
+// ------------------------------------------------------------------ Pier 06
+
+// Pier 06 is boarding, so its unit is the open departure gate: the
+// storefront with a pair of glazed sliding doors, the gate room behind with
+// the staff podium and belt lanes, and the lit gangway through a portal in
+// the quay wall. The doors stay shut (the builder's box still closes the
+// unit); the navy face is redrawn here around the glazing.
+const gangway = { x: -8.6, z: -9.77, w: 1.9, h: 2.3, length: 14, section: 3.5 };
+const gateRoom = { ceiling: 2.9, corner: [-11.52, -9.8], doorTop: 2.1 };
+
+// Belt-barrier posts with a weighted base, joined by retractable belts.
+function beltLine(d, points) {
+  const post = lathe([[0, 0], [0.165, 0], [0.17, 0.008], [0.165, 0.02], [0.14, 0.03], [0.05, 0.036], [0.034, 0.05],
+    [0.031, 0.07], [0.031, 0.86], [0.036, 0.874], [0.043, 0.884], [0.043, 0.958], [0.037, 0.972], [0.02, 0.98], [0, 0.982]], 20);
+  const foot = lathe([[0.166, 0], [0.171, 0.003], [0.171, 0.005]], 20);
+  for (const [x, z] of points) {
+    d.add(post.clone().translate(x, 0, z), 0xc4c9cd, 'glass');
+    d.add(foot.clone().translate(x, 0, z), rubber, 'laminate');
+  }
+  for (let i = 0; i < points.length - 1; i++) {
+    const [x0, z0] = points[i], [x1, z1] = points[i + 1];
+    const len = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / len, uz = (z1 - z0) / len, ry = Math.atan2(-uz, ux);
+    const at = (t, y, w, h, depth, color) => d.box(x0 + ux * t, y, z0 + uz * t, w, h, depth, color, 'laminate', 0, ry);
+    const a = 0.043, b = len - 0.043;
+    at((a + b) / 2, 0.93, b - a, 0.05, 0.003, 0x1f3c63);
+    at(b - 0.008, 0.93, 0.018, 0.056, 0.012, black);
+    at(0.044, 0.93, 0.004, 0.06, 0.02, black);
+  }
+}
+
+// The gangway is drawn on one plane in the portal: each pixel follows the
+// view ray into a box behind the wall (interior mapping), so the tube has
+// true perspective without leaving the building. Telescopic sections with
+// collars, a light line in the ceiling, ribbed rubber floor with yellow
+// edges, dark windows at night and the ship's lit shell door at the end.
+function gangwayMaterial() {
+  const g = gangway, f = v => v.toFixed(3);
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  m.name = 'hallGangway';
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGangW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvGangW = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vGangW;
+      float gangCover(float x, float fw, float a, float b) {
+        return clamp((min(x + fw * .5, b) - max(x - fw * .5, a)) / fw, 0., 1.);
+      }
+      float gangRamp(float x, float s, float w, float P) { return floor(x / P) * w + clamp(mod(x, P) - s, 0., w); }
+      float gangPulse(float x, float fw, float s, float w, float P) {
+        return (gangRamp(x + fw * .5, s, w, P) - gangRamp(x - fw * .5, s, w, P)) / fw;
+      }
+      vec3 gangwayColor(vec3 p) {
+        const float X0 = ${f(g.x)}, Z0 = ${f(g.z)}, HW = ${f(g.w / 2)}, H = ${f(g.h)}, L = ${f(g.length)}, S = ${f(g.section)};
+        vec3 r = normalize(p - cameraPosition);
+        float tx = abs(r.x) < 1e-5 ? 1e5 : ((r.x > 0. ? X0 + HW : X0 - HW) - p.x) / r.x;
+        float ty = abs(r.y) < 1e-5 ? 1e5 : ((r.y > 0. ? H : 0.) - p.y) / r.y;
+        float tz = (Z0 - L - p.z) / min(r.z, -1e-5);
+        float t = min(min(tx, ty), tz);
+        vec3 q = p + r * t;
+        float depth = clamp(Z0 - q.z, 0., L), lat = q.x - X0, y = clamp(q.y, 0., H);
+        float fd = max(fwidth(depth), 1e-4), fl = max(fwidth(lat), 1e-4), fy = max(fwidth(y), 1e-4);
+        float collar = gangPulse(depth, fd, 0., .09, S);
+        vec3 col;
+        if (t == tz) {
+          float door = gangCover(lat, fl, -.42, .42) * gangCover(y, fy, .18, 2.02);
+          float rim = gangCover(lat, fl, -.5, .5) * gangCover(y, fy, .1, 2.1) - door;
+          col = vec3(.03, .033, .036) * (1. - rim) + vec3(.3) * rim + vec3(1.5, 1.12, .74) * door;
+        } else if (t == ty && r.y > 0.) {
+          float strip = gangCover(lat, fl, -.06, .06) * (1. - gangPulse(depth, fd, S - .25, .4, S));
+          col = mix(vec3(.5, .51, .5) * (.55 + .3 * (1. - abs(lat) / HW)), vec3(5.5, 5.4, 5.1), strip);
+        } else if (t == ty) {
+          float rib = gangPulse(depth, fd, 0., .04, .25);
+          float edge = gangCover(abs(lat), fl, HW - .15, HW - .1);
+          col = mix(mix(vec3(.035, .037, .04), vec3(.075, .077, .08), rib), vec3(.6, .42, .05), edge);
+          col *= 1.2 - .5 * (lat / HW) * (lat / HW);
+        } else {
+          float win = gangCover(y, fy, 1.02, 1.95) * (1. - gangPulse(depth, fd, 0., .07, S / 3.));
+          col = mix(vec3(.34, .35, .36), vec3(.03, .06, .11), gangCover(y, fy, 0., .22));
+          col = mix(col, vec3(.85), gangCover(y, fy, .9, .96));
+          col = mix(col, vec3(.012, .015, .02) + .3 * gangCover(y, fy, 1.7, 1.73), win);
+          col *= .65 + .45 * y / H;
+        }
+        // Rubber bellows where the tube meets the building.
+        float bellows = (1. - smoothstep(.32, .38, depth)) * step(t, tz - 1e-4);
+        col = mix(col, vec3(.02, .021, .023) * (.6 + .8 * gangPulse(depth, fd, 0., .03, .06)), bellows);
+        col *= (1. - .5 * collar) * mix(1., .72, depth / L);
+        return col;
+      }`).replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = gangwayColor(vGangW);');
+  };
+  m.customProgramCacheKey = () => 'hallGangway';
+  return m;
+}
+
+function pierGate(d, level, P, quad) {
+  const unit = shopUnits.find(u => u[4] === 'gate');
+  const m = shopMatrix(unit);
+  const width = Math.hypot(unit[2], unit[3]);
+  const run = width - 0.7, bays = Math.max(2, Math.round(run / 1.45)), step = run / bays;
+  const local = (g) => g.applyMatrix4(m);
+  const part = (w, h, depth, px, py, pz, color, kind) =>
+    d.add(local(new THREE.BoxGeometry(w, h, depth).translate(px, py, pz)), color, kind);
+  const frame = (w, h, depth, px, py, pz) => P.add(P.alu, local(new THREE.BoxGeometry(w, h, depth).translate(px, py, pz)));
+  const glass = level.mats.get('glass');
+  const pane = (w, h, px, py, pz) => level.mesh(glass, local(new THREE.PlaneGeometry(w, h).translate(px, py, pz)), { cast: false });
+  // The navy face around the glazing, in the builder's own material.
+  const navy = [...level.batches.keys()].find(k => k.name === 'hallNavy');
+  const face = (w, h, px, py) => {
+    const g = local(new THREE.BoxGeometry(w, h, 0.33).translate(px, py, -0.16));
+    if (navy) level.mesh(navy, g); else d.add(g, 0x17344a, 'powder');
+  };
+  const head = 2.975, jamb = (width - run) / 2 - 0.025;
+  face(width, 4.54 - head, 0, (4.54 + head) / 2);
+  for (const k of sides) face(jamb, head, k * (width / 2 - jamb / 2), head / 2);
+
+  // Storefront: fixed bays either side of a two-bay door opening, a sill
+  // that stops at the opening, the head and a transom bar at door height.
+  const door = step, top = gateRoom.doorTop, sillW = run / 2 + 0.05 - door;
+  for (const k of sides) frame(sillW, 0.07, 0.09, k * (door + sillW / 2), 0.12, 0.06);
+  frame(run + 0.1, 0.09, 0.09, 0, 2.93, 0.06);
+  frame(2 * door, 0.07, 0.09, 0, top + 0.035, 0.06);
+  for (let i = 0; i <= bays; i++) {
+    const x = -run / 2 + i * step;
+    if (Math.abs(x) > 0.01) frame(0.05, 2.76, 0.09, x, 1.53, 0.06);
+  }
+  for (const k of sides) pane(run / 2 - door, 2.74, k * (door + (run / 2 - door) / 2), 1.53, 0.065);
+  pane(2 * door, 2.885 - top - 0.07, 0, (2.885 + top + 0.07) / 2, 0.065);
+  // Sliding leaves run just inside the glass line on a header track:
+  // 50 mm stiles, deep bottom rail, two frosted manifestation bands.
+  for (const k of sides) {
+    const cx = k * door / 2, w = door - 0.01;
+    for (const e of sides) frame(0.05, top - 0.005, 0.045, cx + e * (w / 2 - 0.025), top / 2, -0.04);
+    frame(w, 0.06, 0.045, cx, top - 0.035, -0.04);
+    frame(w, 0.11, 0.045, cx, 0.06, -0.04);
+    pane(w - 0.1, top - 0.18, cx, (top + 0.05) / 2 + 0.02, -0.04);
+    for (const y of [1.0, 1.55]) part(w - 0.1, 0.05, 0.002, cx, y, -0.037, 0xdde3e6, 'laminate');
+    part(0.012, 1.1, 0.03, cx - k * (w / 2 - 0.08), 1.05, -0.075, 0xb9bec2, 'stainless');
+  }
+  frame(4 * door, 0.2, 0.16, 0, top + 0.1, -0.12);
+  // Motion sensor under the transom bar, its LED facing the hall.
+  part(0.22, 0.035, 0.06, 0, top - 0.0175, 0.06, black, 'laminate');
+  part(0.02, 0.008, 0.004, 0.06, top - 0.0175, 0.092, glow(0xff3a2a, 2), 'light');
+  // Flush stainless threshold, under 5 mm proud of the terrazzo.
+  part(2 * door, 0.005, 0.2, 0, 0.0025, 0, 0xb9bec2, 'stainless');
+  // Gate banner over the doors, hung from the head on two rods.
+  const banner = 2.6;
+  part(1.37, 0.29, 0.04, 0, banner, 0.13, 0x2a2e33, 'laminate');
+  for (const k of sides) part(0.012, 2.885 - banner - 0.145, 0.012, k * 0.55, (2.885 + banner + 0.145) / 2, 0.13, stainless, 'glass');
+  quad('gate', 1.33, 0.25, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, banner, 0.1505)));
+
+  // Gate room: a white metal-pan ceiling over the triangle behind the face,
+  // three light lines along the face, a boarding screen by the portal.
+  const [ax, az] = gateRoom.corner, y = gateRoom.ceiling;
+  const B = new THREE.Vector3(-width / 2, y, 0).applyMatrix4(m), C = new THREE.Vector3(width / 2, y, 0).applyMatrix4(m);
+  const ceiling = new THREE.BufferGeometry().setFromPoints([B, new THREE.Vector3(ax, y, az), C]);
+  ceiling.computeVertexNormals();
+  d.add(ceiling, 0xcfd3d2, 'laminate');
+  const A = new THREE.Vector3(ax, y, az).applyMatrix4(m.clone().invert());
+  for (const z of [-0.9, -2.0, -3.1]) {
+    const k = z / A.z, from = -width / 2 + k * (A.x + width / 2) + 0.3, to = width / 2 + k * (A.x - width / 2) - 0.3;
+    if (to - from < 0.6) continue;
+    part(to - from + 0.04, 0.02, 0.12, (from + to) / 2, y - 0.01, z, anodised, 'laminate');
+    part(to - from, 0.012, 0.08, (from + to) / 2, y - 0.02, z, glow(0xeef4ff, 2.6), 'light');
+  }
+  display(d, quad, 'board', gangway.x - 1.75, 1.55, -9.8 + 0.02, 0);
+
+  // Portal: a steel frame round the opening, the gangway plane inside it,
+  // a stainless ramp plate and the gate's lightbox above.
+  const { x: gx, z: gz, w: gw, h: gh } = gangway;
+  for (const k of sides) d.box(gx + k * (gw / 2 + 0.05), (gh + 0.12) / 2, gz + 0.03, 0.1, gh + 0.12, 0.12, 0x6c7378, 'stainless');
+  d.box(gx, gh + 0.06, gz + 0.03, gw + 0.2, 0.12, 0.12, 0x6c7378, 'stainless');
+  d.box(gx, 0.004, gz + 0.2, gw, 0.008, 0.3, 0xb9bec2, 'stainless');
+  for (let i = 0; i < 5; i++) d.box(gx, 0.0085, gz + 0.08 + i * 0.06, gw - 0.1, 0.002, 0.012, 0x2a2d30, 'laminate');
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(gw + 0.04, gh + 0.04).translate(gx, gh / 2, gz), gangwayMaterial());
+  plane.name = 'tideway-hall-gangway';
+  plane.updateMatrixWorld();
+  plane.matrixAutoUpdate = false;
+  level.group.add(plane);
+  (level.hallSigns ??= []).push(['06', gx, gh + 0.36, gz + 0.04, 1.5, 0.37, 0]);
+
+  // Staff podium beside the portal and two belt lanes from the doors.
+  const D = new THREE.Vector3(0, 0, 0).applyMatrix4(m);
+  const ux = gx - D.x, uz = gz - D.z, len = Math.hypot(ux, uz), a = [ux / len, uz / len], b = [-a[1], a[0]];
+  const at = (t, o) => [D.x + a[0] * t + b[0] * o, D.z + a[1] * t + b[1] * o];
+  const lane = b[0] > 0 ? 1 : -1;
+  beltLine(d, [0.7, 1.5, 2.3].map(t => at(t, -0.6 * lane)));
+  beltLine(d, [0.7, 1.5].map(t => at(t, 0.6 * lane)));
+  const [px, pz] = at(2.0, 0.85 * lane), yaw = Math.atan2(-b[0] * lane, -b[1] * lane);
+  const pm = faceMatrix(px, 0, pz, yaw);
+  const pod = (w, h, depth, x, y, z, color, kind) => d.add(new THREE.BoxGeometry(w, h, depth).translate(x, y, z).applyMatrix4(pm), color, kind);
+  pod(0.52, 0.05, 0.4, 0, 0.025, 0, black, 'laminate');
+  pod(0.5, 0.95, 0.38, 0, 0.525, 0, 0x1d3550, 'laminate');
+  pod(0.012, 0.95, 0.39, 0.25, 0.525, 0, stainless, 'glass');
+  pod(0.012, 0.95, 0.39, -0.25, 0.525, 0, stainless, 'glass');
+  pod(0.58, 0.03, 0.46, 0, 1.015, -0.02, 0xe4e6e3, 'laminate');
+  pod(0.3, 0.2, 0.02, 0, 1.13, -0.12, 0x202326, 'laminate');
+  pod(0.27, 0.16, 0.002, 0, 1.13, -0.131, glow(0x5f8fc2, 0.9), 'light');
+  pod(0.12, 0.08, 0.14, 0.17, 1.07, 0.1, 0x26292c, 'laminate');
+  pod(0.08, 0.006, 0.1, 0.17, 1.112, 0.1, glow(0x58e08a, 1.6), 'light');
+  pod(0.36, 0.06, 0.002, 0, 0.8, 0.191, glow(0xf2c14e, 0.5), 'light');
 }
 
 // ------------------------------------------------------------------ exits
@@ -926,19 +1144,7 @@ function counterScreen(d, level, quad, { x0, x1, z, face, y0, n }) {
 // bases, polished poles and navy belts. Visual only, like the real thing
 // they are moved around, so they carry no collider.
 function queueLane(d) {
-  const post = lathe([[0, 0], [0.165, 0], [0.17, 0.008], [0.165, 0.02], [0.14, 0.03], [0.05, 0.036], [0.034, 0.05],
-    [0.031, 0.07], [0.031, 0.86], [0.036, 0.874], [0.043, 0.884], [0.043, 0.958], [0.037, 0.972], [0.02, 0.98], [0, 0.982]], 20);
-  const z = -4.32, xs = [5.1, 6.2, 7.3, 8.4, 9.5];
-  for (const x of xs) {
-    d.add(post.clone().translate(x, 0, z), 0xc4c9cd, 'glass');
-    d.add(lathe([[0.166, 0], [0.171, 0.003], [0.171, 0.005]], 20).translate(x, 0, z), rubber, 'laminate');
-  }
-  for (let i = 0; i < xs.length - 1; i++) {
-    const a = xs[i] + 0.043, b = xs[i + 1] - 0.043;
-    d.box((a + b) / 2, 0.93, z, b - a, 0.05, 0.003, 0x1f3c63, 'laminate');
-    d.box(b - 0.008, 0.93, z, 0.018, 0.056, 0.012, black, 'laminate');
-    d.box(xs[i] + 0.044, 0.93, z, 0.004, 0.06, 0.02, black, 'laminate');
-  }
+  beltLine(d, [5.1, 6.2, 7.3, 8.4, 9.5].map(x => [x, -4.32]));
 }
 
 // Linear wall-washers under the long fascias replace the bare light bands:
@@ -1269,6 +1475,8 @@ function hallPatterns(level) {
     seat: indoor(new THREE.MeshStandardMaterial({ map: perf, color: 0x3c4b57, metalness: 0.25, roughness: 0.42, alphaTest: 0.5 })),
     grille: indoor(new THREE.MeshStandardMaterial({ map: lath, metalness: 0.75, roughness: 0.46, alphaTest: 0.5 }), 0.25, 'grille'),
     steel: indoor(new THREE.MeshStandardMaterial({ color: 0xaab0b3, metalness: 1, roughness: 0.42 }), 0.25, 'steel'),
+    // Anodised aluminium of the Pier 06 sliding doors.
+    alu: indoor(new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 1, roughness: 0.35 }), 0.3),
     slats: indoor(new THREE.MeshStandardMaterial({ roughness: 0.55 }), 0.4, 'slats'),
     // Lobby linings: 7 mm holes at 16 mm in grey powder-coated sheet, and 600 mm
     // ceiling tiles with fine perforation and dark joints.
@@ -1860,6 +2068,7 @@ export function hallDetail(level, d, put) {
   posts(d);
   pylons(d, put, quad);
   shopfronts(d, level, P);
+  pierGate(d, level, P, quad);
   exits(d, level, quad, P);
   for (const c of counters) counterScreen(d, level, quad, c);
   queueLane(d);
