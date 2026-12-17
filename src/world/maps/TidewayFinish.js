@@ -63,23 +63,53 @@ export function officeWindows(level, key) {
   `);
 }
 
-// The great hall floor: polished terrazzo in 1.2 m square panels on the
-// movement-joint grid. Marble chips of 3-9 mm cover about two thirds of a
-// pale binder. Each panel was poured separately, so each has a slightly
-// different shade. The polish has worn duller along the guided route.
-// The hall reflects in it through the shared scene probe; the linear
-// lights also leave sharper analytic streaks. Footprints of the furniture
-// (TidewayHall) darken the floor around their bases and block both
-// reflections there.
-const HALL_FEET = 36;
+// The great hall floor: polished terrazzo in 1.2 m square panels with zinc
+// divider strips. Fine chips of 3-9 mm cover about two thirds of a warm grey
+// binder, and a scatter of 10-18 mm chips stays readable from standing
+// height. Mean albedo is about 0.3, dark enough that the hall's lights and
+// storefronts show in the polish. Each panel was poured separately, so each
+// has a slightly different shade. The polish has worn duller along the
+// guided route. The hall reflects in it through the shared scene probe; the
+// linear lights also leave sharper analytic streaks. Footprints of the
+// furniture and the wall lines (TidewayHall) darken the floor along their
+// bases and dull the reflections there.
+const HALL_FEET = 64;
+// [share, linear colour] for each chip family, and the binder between them.
+const HALL_CHIPS = [
+  [0.3, [0.6, 0.585, 0.54]], // white Carrara
+  [0.3, [0.33, 0.315, 0.29]], // pale grey limestone
+  [0.15, [0.42, 0.31, 0.2]], // buff Botticino
+  [0.17, [0.14, 0.135, 0.125]], // grey basalt
+  [0.08, [0.035, 0.034, 0.032]], // black Marquina
+];
+const HALL_BIG = [
+  [0.45, [0.6, 0.585, 0.54]],
+  [0.25, [0.14, 0.135, 0.125]],
+  [0.15, [0.42, 0.31, 0.2]],
+  [0.15, [0.035, 0.034, 0.032]],
+];
+const HALL_BINDER = [0.235, 0.215, 0.185];
+// Measured chip cover of the Voronoi below: 65% for the fine chips; the
+// large chips fill 57% of the 35% of coarse cells that hold one.
+const HALL_COVER = 0.654, HALL_BIG_COVER = 0.35 * 0.568;
+const glslVec = c => `vec3(${c.map(v => v.toFixed(4)).join(', ')})`;
+const chipMean = list => [0, 1, 2].map(i => list.reduce((sum, [share, c]) => sum + share * c[i], 0));
+// Pick a family by a uniform hash, in the order listed.
+const chipPicker = (name, list) => {
+  let edge = 0;
+  const steps = list.slice(0, -1).map(([share, c]) => `if (h < ${(edge += share).toFixed(3)}) return ${glslVec(c)};`);
+  return `vec3 ${name}(float h) { ${steps.join(' ')} return ${glslVec(list.at(-1)[1])}; }`;
+};
 export function hallFloor(level, key, route) {
   const uniforms = {
     // Centre x, z and half extents; unused slots have negative extents.
     uFoot: { value: new Float32Array(HALL_FEET * 4).fill(-1) },
-    // Contact strength per footprint, 0 to 1.
+    // Contact strength per footprint, 0 to 1, packed four to a vec4.
     uFootK: { value: new Float32Array(HALL_FEET) },
   };
   const path = route.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(', ');
+  const fine = chipMean(HALL_CHIPS).map((c, i) => HALL_BINDER[i] * (1 - HALL_COVER) + c * HALL_COVER);
+  const all = chipMean(HALL_BIG).map((c, i) => fine[i] * (1 - HALL_BIG_COVER) + c * HALL_BIG_COVER);
   const m = finish(level, key, 'hall', /* glsl */`
     vec2 slab = vUWP.xz / 1.2;
     vec2 cell = floor(slab), f = fract(slab);
@@ -95,29 +125,26 @@ export function hallFloor(level, key, route) {
     // Chips on a 7 mm Voronoi grid. Each chip keeps its own gap to the
     // next, so sizes vary. Where a pixel covers several chips only their
     // average colour remains, so the floor does not shimmer.
-    vec3 binder = vec3(.624, .584, .509);
-    vec3 mean = vec3(.584, .553, .492);
-    vec3 col = mean;
+    vec3 binder = ${glslVec(HALL_BINDER)};
+    vec3 col = ${glslVec(fine)};
     float detail = 1. - smoothstep(.0016, .0065, px);
     if (detail > 0.) {
-      vec2 q = vUWP.xz / .007, qi = floor(q), qf = fract(q);
-      float d1 = 9., d2 = 9.;
-      vec2 id = qi;
-      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-        vec2 o = vec2(i, j), c = qi + o;
-        vec2 r = o + .15 + .7 * vec2(hallHash(c, 5u), hallHash(c, 6u)) - qf;
-        float dd = dot(r, r);
-        if (dd < d1) { d2 = d1; d1 = dd; id = c; } else if (dd < d2) d2 = dd;
-      }
-      float hc = hallHash(id, 7u), hs = hallHash(id, 8u);
-      float gap = .07 + .2 * hs, aa = px / .007 + .02;
-      float chip = smoothstep(gap - aa, gap + aa, sqrt(d2) - sqrt(d1));
-      // White Carrara half, pale grey, mid grey and a few dark chips.
-      vec3 tone = hc < .5 ? vec3(.716, .687, .624) : hc < .8 ? vec3(.509, .479, .423)
-        : hc < .95 ? vec3(.305, .287, .258) : vec3(.114, .109, .1);
-      tone *= .93 + .14 * hallHash(id, 9u);
-      col = mix(mean, mix(binder, tone, chip), detail);
+      vec2 id;
+      float chip = hallChipCell(vUWP.xz / .007, .07, px / .007, 0u, id);
+      vec3 tone = hallChip(hallHash(id, 7u)) * (.93 + .14 * hallHash(id, 9u));
+      col = mix(col, mix(binder, tone, chip), detail);
     }
+    // One coarse cell in three holds a large chip, which survives to about
+    // 4 m before it too blends into the mean.
+    float coarse = 1. - smoothstep(.004, .016, px);
+    if (coarse > 0.) {
+      vec2 id;
+      float chip = hallChipCell(vUWP.xz / .018, .12, px / .018, 20u, id);
+      chip *= step(hallHash(id, 21u), .35);
+      vec3 tone = hallBig(hallHash(id, 22u)) * (.92 + .16 * hallHash(id, 23u));
+      col = mix(col, tone, chip);
+    }
+    col = mix(${glslVec(all)}, col, coarse);
     // Further away a few chips share each pixel, but their mix still varies
     // from spot to spot. Keep that as a soft salt-and-pepper grain until a
     // pixel spans several centimetres, so the floor does not turn to plaster.
@@ -128,14 +155,16 @@ export function hallFloor(level, key, route) {
       col *= 1. + grain * .2 * (n - .5);
     }
     // Plus or minus 3% between panels, and the cloud within a panel.
-    diffuseColor.rgb = col * (.97 + .06 * jit) * (.985 + .03 * cloud);
-    diffuseColor.rgb *= mix(.93, 1., joint);
+    diffuseColor.rgb = col * (.97 + .06 * jit) * (.97 + .06 * cloud);
     // Polished to 0.18; traffic dulls a 0.8 m band along the route.
     vec2 lane = hallRoute(vUWP.xz);
     float wear = (1. - smoothstep(.25, .55, lane.x)) * (.75 + .25 * cloud);
-    roughnessFactor = mix(.45, mix(.18, .3, wear) + .02 * (jit - .5), joint);
-    diffuseColor.rgb *= 1. + .025 * wear;
-    metalnessFactor = 0.;
+    roughnessFactor = mix(.18, .3, wear) + .03 * (jit - .5);
+    diffuseColor.rgb *= 1. + .04 * wear;
+    // Zinc divider strips between the panels: grey, satin and dull.
+    diffuseColor.rgb = mix(vec3(.3, .31, .31), diffuseColor.rgb, joint);
+    roughnessFactor = mix(.45, roughnessFactor, joint);
+    metalnessFactor = .55 * (1. - joint);
     // The guide: 30 x 300 mm satin grey bars with 60 mm gaps, set flush.
     // Far away the dashes average into a faint line.
     float dash = abs(fract(lane.y / .36) - .5) * .36, wA = max(px * 1.4, 1e-4);
@@ -144,18 +173,21 @@ export function hallFloor(level, key, route) {
     float bar = across * mix(along, 5. / 6., smoothstep(.03, .12, px));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.479, .515, .539), bar);
     roughnessFactor = mix(roughnessFactor, .34, bar);
+    metalnessFactor *= 1. - bar;
     joint *= 1. - .5 * bar;
     // Contact shadow: a soft decal 0.15 m past each footprint that fades
-    // out over the next 0.25 m. The bodies also hide the reflections.
+    // out over the next 0.25 m. The bodies also hide the reflections. Along
+    // the walls the same falloff is the grey dust line the mops leave.
     float hallContact = 0.;
     for (int i = 0; i < ${HALL_FEET}; i++) {
       vec4 b = uFoot[i];
       vec2 e = abs(vUWP.xz - b.xy) - b.zw;
       float d = length(max(e, 0.)) + min(max(e.x, e.y), 0.);
       float o = 1. - smoothstep(-.03, .4, d);
-      hallContact = max(hallContact, uFootK[i] * o * sqrt(o));
+      hallContact = max(hallContact, uFootK[i >> 2][i & 3] * o * sqrt(o));
     }
-    diffuseColor.rgb *= 1. - .38 * hallContact;
+    diffuseColor.rgb *= 1. - .45 * hallContact * (.8 + .4 * cloud);
+    roughnessFactor = mix(roughnessFactor, .5, .6 * hallContact);
     // Each panel sits a fraction out of level, so reflections step at joints.
     if (vUWN.y > .8) normal = normalize((viewMatrix * vec4(hallHash(cell, 11u) - .5, 160., hallHash(cell, 12u) - .5, 0.)).xyz);
     // Movement joints: a dark sealant bead between stainless edge angles,
@@ -190,7 +222,7 @@ export function hallFloor(level, key, route) {
     }
   `, /* glsl */`
     uniform vec4 uFoot[${HALL_FEET}];
-    uniform float uFootK[${HALL_FEET}];
+    uniform vec4 uFootK[${HALL_FEET / 4}];
     float band(float y, float centre, float width) {
       return 1. - smoothstep(width * .3, width, abs(y - centre));
     }
@@ -200,6 +232,25 @@ export function hallFloor(level, key, route) {
       uint h = (q.x * 1597334677u) ^ (q.y * 3812015801u) ^ (seed * 2654435769u);
       h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
       return float(h >> 8) / 16777216.;
+    }
+    ${chipPicker('hallChip', HALL_CHIPS)}
+    ${chipPicker('hallBig', HALL_BIG)}
+    // Voronoi chips in grid units q: 1 inside a chip, 0 in the binder. Each
+    // chip keeps its own gap to the next, so sizes vary; aa is the pixel
+    // size in grid units.
+    float hallChipCell(vec2 q, float gap0, float aa, uint seed, out vec2 id) {
+      vec2 qi = floor(q), qf = fract(q);
+      float d1 = 9., d2 = 9.;
+      id = qi;
+      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec2 o = vec2(i, j), c = qi + o;
+        vec2 r = o + .15 + .7 * vec2(hallHash(c, seed + 5u), hallHash(c, seed + 6u)) - qf;
+        float dd = dot(r, r);
+        if (dd < d1) { d2 = d1; d1 = dd; id = c; } else if (dd < d2) d2 = dd;
+      }
+      float gap = gap0 + .2 * hallHash(id, seed + 8u);
+      aa += .02;
+      return smoothstep(gap - aa, gap + aa, sqrt(d2) - sqrt(d1));
     }
     // Distance to the guided route, the hall's main walking line, and the
     // distance along it from its west end.
@@ -264,10 +315,11 @@ export function quayAds(s) {
 
 // The tram platform is raised to 0.25 m for near-level boarding, 5 cm below
 // the car floors. It is level along both cars and 1 m past their outer
-// ends, and falls at 1 in 12 to the hall frontage, to the forecourts past
-// the ends and to the dropped crossing between the cars. Its edge stands
-// 9 cm from the car bodies. Everything on the platform stands on stopFloor.
-export const STOP = { top: 0.25, back: 10.2, edge: 20.16, end: 21.15, crossing: 1.05, run: 3 };
+// ends, and falls at 1 in 12 to the forecourts past the ends, to the
+// dropped crossing between the cars and to a strip along the hall frontage
+// that keeps the door drains at ground level. Its edge stands 9 cm from
+// the car bodies. Everything on the platform stands on stopFloor.
+export const STOP = { top: 0.25, back: 10.6, edge: 20.16, end: 21.15, crossing: 1.05, run: 3 };
 export function stopFloor(x, z) {
   const { top, back, edge, end, crossing, run } = STOP, ax = Math.abs(x);
   if (z < back || z > edge || ax > end + run) return 0;

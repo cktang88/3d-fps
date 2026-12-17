@@ -2018,7 +2018,7 @@ const glassLights = [
 export function windbreakGlass(level) {
   const m = new THREE.MeshPhysicalMaterial({
     name: 'windbreakGlass', color: 0x1f2c30, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.1,
-    envMapIntensity: 1.5, depthWrite: false, side: THREE.DoubleSide,
+    depthWrite: false, side: THREE.DoubleSide,
   });
   m.userData.noUnify = true;
   level.mats.surfaceOf.set(m, 'glass');

@@ -26,7 +26,7 @@ import { DEG } from '../core/MathUtil.js';
 import { Materials, DECAL_ATLAS } from './Materials.js';
 import { orientHDR, clampedHDR, installAtmosphere, buildLightShafts, buildDust } from './LevelEnv.js';
 import { applyProbes, probeUniforms, setupProbes } from '../render/SceneProbes.js';
-import { bakeIrradianceAt, bakeLamps, clearBake } from './LampBake.js';
+import { bakeIrradianceAt, bakeLamps, bakeUniforms, clearBake } from './LampBake.js';
 
 const builders = { caldera, saffron, tideway, orchard, keel };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -2010,6 +2010,7 @@ export class Level {
     // Baked lamp light and scene probes (LampBake.js, render/SceneProbes.js):
     // both before any program compiles, which then carries their code.
     if (this.lampBake) this.lampBakeInfo = bakeLamps(this, this.lampBake); else clearBake();
+    this.lighting = { probes: probeUniforms, bake: bakeUniforms }; // QA handles
     setupProbes(this.probes, 256);
     // Re-orient the HDRI so the low sun sits in the south-south-west (rakes across the courtyard and
     // pours through the warehouse's south windows).
@@ -2144,7 +2145,7 @@ export class Level {
       // detail, the hall still reading brighter (partial compensation).
       const ex = grade?.get('exposure'), last = new THREE.Vector3(1e9, 0, 0);
       let t = 0;
-      const BASE = 1.3, REF = 0.26, FLOOR = 0.08, K = 0.55;
+      const BASE = 1.3, REF = 0.4, FLOOR = 0.08, K = 0.55;
       this.meter = (cam) => {
         if (!ex) return;
         const p = cam.position, now = performance.now();

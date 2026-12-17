@@ -3,10 +3,10 @@ import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tidewayDetail } from './TidewayDetail.js';
 import { streetcar } from './TidewayTram.js';
-import { streetLayers, tramStreet } from './TidewayStreet.js';
+import { streetLayers, tramStop, tramStreet } from './TidewayStreet.js';
 import { hallDetail } from './TidewayHall.js';
 import { harbourDetail, parapetMaterial, skyline, windbreakGlass } from './TidewayHarbour.js';
-import { gateOffset, hallFloor, officeWindows, platform, platformPosts, quayAds, tramAds } from './TidewayFinish.js';
+import { STOP, gateOffset, hallFloor, officeWindows, platform, platformPosts, quayAds, stopFloor, tramAds } from './TidewayFinish.js';
 import { platformPrint, travelPrints } from './TidewayPrint.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -329,46 +329,48 @@ export function build(level) {
   const shade = (x, z, w, d, y) => level.rainShelter(box(navy, x, y, z, w, 0.2, d, high));
   const port = (at, w, y1 = 3.65) => ({ at, w, y0: 0, y1 });
   const face = side => side === 1 ? 0 : Math.PI;
-  const pylons = (x, z, y, width, depth) => {
-    slab(x, z, width, depth, y, navy);
-    edge(silver, x, 0.25, z, width + 0.05, 0.5, depth + 0.05);
+  // On the raised tram platform these stand on its floor at y; the pylon
+  // and totem bodies still run down into it from y 0.
+  const pylons = (x, z, y, width, depth, base = 0) => {
+    slab(x, z, width, depth, base + y, navy);
+    edge(silver, x, base + 0.25, z, width + 0.05, 0.5, depth + 0.05);
     // A brushed steel collar where the old neon band was.
-    edge(silver, x, y * 0.68, z, width + 0.04, 0.095, depth + 0.04);
+    edge(silver, x, base + y * 0.68, z, width + 0.04, 0.095, depth + 0.04);
   };
-  function totem(x, z, i, orientX = false, reverse = (i + 1) % 4) {
+  function totem(x, z, i, orientX = false, reverse = (i + 1) % 4, y = 0) {
     const w = orientX ? 0.45 : 1.54, d = orientX ? 1.54 : 0.45;
-    slab(x, z, w, d, 2.95, dark);
-    edge(silver, x, 2.95, z, w + 0.024, 0.045, d + 0.024);
-    edge(silver, x, 0.12, z, w + 0.06, 0.24, d + 0.06);
-    for (const s of sides) sign('ad' + (s > 0 ? i : reverse), x + (orientX ? s * 0.23 : 0), 1.58,
+    slab(x, z, w, d, y + 2.95, dark);
+    edge(silver, x, y + 2.95, z, w + 0.024, 0.045, d + 0.024);
+    edge(silver, x, y + 0.12, z, w + 0.06, 0.24, d + 0.06);
+    for (const s of sides) sign('ad' + (s > 0 ? i : reverse), x + (orientX ? s * 0.23 : 0), y + 1.58,
       z + (orientX ? 0 : s * 0.23), 1.34, 2.51, orientX ? s * halfPi : face(s));
-    level.blob(x, z, w + 0.72, d + 0.72);
+    level.blob(x, z, w + 0.72, d + 0.72, 0, y + 0.012);
   }
-  const billboard = ([x,z,front,back]) => totem(x,z,front,true,back);
+  const billboard = ([x,z,front,back]) => totem(x,z,front,true,back,stopFloor(x,z));
   const benches = [];
-  function bench(x, z, dir) {
-    benches.push({ x, z, dir });
+  function bench(x, z, dir, y = 0) {
+    benches.push({ x, z, dir, y });
     // Slatted seat on three steel frames, open underneath. The collider
     // keeps the old solid block so cover and navigation are unchanged.
-    box(silver, x, 0.26, z, 3.2, 0.52, 0.84, { render: false });
+    box(silver, x, y + 0.26, z, 3.2, 0.52, 0.84, { render: false });
     for (const u of [-1.45, 0, 1.45]) {
-      edge(silver, x + u, 0.26, z - 0.3, 0.07, 0.52, 0.07);
-      edge(silver, x + u, 0.26, z + 0.3, 0.07, 0.52, 0.07);
-      edge(silver, x + u, 0.49, z, 0.07, 0.06, 0.78);
+      edge(silver, x + u, y + 0.26, z - 0.3, 0.07, 0.52, 0.07);
+      edge(silver, x + u, y + 0.26, z + 0.3, 0.07, 0.52, 0.07);
+      edge(silver, x + u, y + 0.49, z, 0.07, 0.06, 0.78);
     }
-    edge(silver, x, 0.12, z, 3.0, 0.05, 0.05);
+    edge(silver, x, y + 0.12, z, 3.0, 0.05, 0.05);
     // Keep the backrest collider embedded in the seat. The upholstery
     // starts on its top edge so the two end faces meet without overlap.
     const back = z - dir * 0.37;
-    box(navy, x, 0.77, back, 3.2, 0.55, 0.13, { render: false });
-    box(navy, x, 0.7825, back, 3.2, 0.525, 0.13, { nav: false, collide: false, map: false });
+    box(navy, x, y + 0.77, back, 3.2, 0.55, 0.13, { render: false });
+    box(navy, x, y + 0.7825, back, 3.2, 0.525, 0.13, { nav: false, collide: false, map: false });
     // Five pressed-steel seats on the beam, as in terminal beam seating.
     for (let i = -2; i <= 2; i++) {
-      edge(silver, x + i * 0.63, 0.56, z, 0.58, 0.05, 0.66);
-      edge(silver, x + i * 0.63, 0.83, z - dir * 0.304, 0.58, 0.44, 0.035);
+      edge(silver, x + i * 0.63, y + 0.56, z, 0.58, 0.05, 0.66);
+      edge(silver, x + i * 0.63, y + 0.83, z - dir * 0.304, 0.58, 0.44, 0.035);
     }
-    for (const s of sides) edge(silver, x + 1.56 * s, 0.65, z, 0.07, 0.29, 0.86);
-    level.blob(x, z, 4.4, 1.65);
+    for (const s of sides) edge(silver, x + 1.56 * s, y + 0.65, z, 0.07, 0.29, 0.86);
+    level.blob(x, z, 4.4, 1.65, 0, y + 0.012);
   }
 
   box(platform(level,'asphalt',sign), 0, -0.37, 0, 82, 0.74, 52, { uv: 4, baseGround: true, map: false });
@@ -555,9 +557,10 @@ export function build(level) {
   // outdoor steel scan. Navy is kept for sign carriers only.
   const graphite = new THREE.MeshStandardMaterial({ name: 'graphite', color: 0x2b3034, metalness: 0, roughness: 0.5 });
   level.mats.surfaceOf.set(graphite, 'metal');
-  // Indoor stainless (from the lobbies) and a clean white structural paint.
+  // Indoor stainless (from the lobbies) and the structural paint.
   const satin = level.mats.get('hallSatin');
-  const trussPaint = new THREE.MeshStandardMaterial({ name: 'trussPaint', color: 0xe4e6e3, metalness: 0, roughness: 0.6 });
+  // Anthracite (RAL 7016): at night the roof steel recedes behind the lights.
+  const trussPaint = new THREE.MeshStandardMaterial({ name: 'trussPaint', color: 0x383e42, metalness: 0, roughness: 0.6 });
   level.mats.surfaceOf.set(trussPaint, 'metal');
   // The hall's navy walls are a clean satin powder coat, not the weathered
   // enamel of the street side.
@@ -589,7 +592,7 @@ export function build(level) {
     { pos: [0, 2.4, 0], min: [-20.25, -0.3, -10.25], max: [20.25, 7.9, 10.25] },
   ];
   // Every lamp, lightbox and lit sign is baked into an irradiance volume (LampBake.js).
-  level.lampBake = { min: [-44, -1.5, -50], max: [44, 10.5, 32] };
+  level.lampBake = { min: [-44, -1.5, -50], max: [44, 10.5, 32], surfaceGain: 4 };
   // Hall-only furniture: the same colliders as the shared helpers, dressed
   // in indoor finishes by TidewayHall.
   const hallTotem = (x, z, i, reverse) => {
@@ -1016,33 +1019,43 @@ export function build(level) {
   const wipers = [];
   // The street frontage is dressed by TidewayStreet. This is its collider.
   box('concreteWall', 0, 6.35 / 2, 25.82, 82, 6.35, 0.36, { render: false });
+  // The platform is raised for near-level boarding (STOP in TidewayFinish;
+  // its floor, edge units and gold line are built by tramStop). Everything
+  // below stands on its floor, and the floor prints sit behind the tactile
+  // strip that runs behind the gold line.
+  const top = STOP.top;
+  const standing = (key, x, z, rot = 0) => {
+    const y = stopFloor(x, z), placed = prop(key, x, z, rot, { y });
+    // Props only lay their own contact shadow at ground level.
+    if (placed) level.blob(placed.center.x, placed.center.z, placed.size.x * 1.25 + 0.3, placed.size.z * 1.25 + 0.3,
+      rot, y + 0.012, placed.size.y > 0.5 ? 1 : 0.5);
+  };
   for (const s of sides) {
-    if (s === -1) for (let x = -26; x <= 26; x += 2) edge(gold, x, 0.002, 19.67, 1.34, 0.012, 0.13);
     const x = s * 12.6;
-    for (let i = 0; i < 20; i++) sign('step',x+(i-9.5)*0.78,0.013,19.36,0.78,0.26,Math.PI,true);
-    for (const k of sides) sign('queue',x+k*3.81,0.014,18.91,1.22,0.305,Math.PI,true);
+    for (let i = 0; i < 20; i++) sign('step',x+(i-9.5)*0.78,top+0.013,18.96,0.78,0.26,Math.PI,true);
+    for (const k of sides) sign('queue',x+k*3.81,top+0.014,18.45,1.22,0.305,Math.PI,true);
     tramAds(s).forEach(billboard);
-    bench(s * 7.58, 14.7, 1);
-    prop('barrier', s * 17.3, 16.05, halfPi);
-    prop('trashCan', s * 5.2, 14.64);
-    prop('trashbag', s * 5.8, 14.56);
-    for (const dx of [-3, 3]) pylons(dx, 15.1 + s * 1.46, 3.5, 0.16, 0.18);
-    box('glass', 2.1 * s, 1.57, 15.1, 0.07, 3.13, 2.55, { cast: false });
-    edge(silver, s * 2.1, 1.18, 15.1, 0.09, 0.09, 2.58);
-    edge(pink, 0, 3.45, 15.1 + 1.76 * s, 6.85, 0.08, 0.05);
-    sign('B', 0, 3.04, 15.1 + 0.081 * s, 2.67, 0.68, face(s));
+    bench(s * 7.58, 14.7, 1, top);
+    standing('barrier', s * 17.3, 16.05, halfPi);
+    standing('trashCan', s * 5.2, 14.64);
+    standing('trashbag', s * 5.8, 14.56);
+    for (const dx of [-3, 3]) pylons(dx, 15.1 + s * 1.46, 3.5, 0.16, 0.18, top);
+    box('glass', 2.1 * s, top + 1.57, 15.1, 0.07, 3.13, 2.55, { cast: false });
+    edge(silver, s * 2.1, top + 1.18, 15.1, 0.09, 0.09, 2.58);
+    edge(pink, 0, top + 3.45, 15.1 + 1.76 * s, 6.85, 0.08, 0.05);
+    sign('B', 0, top + 3.04, 15.1 + 0.081 * s, 2.67, 0.68, face(s));
     // Linear LED battens under the canopy instead of one hanging lamp box.
-    edge(aqua, 0, 3.435, 15.1 + 0.95 * s, 5.4, 0.025, 0.07);
+    edge(aqua, 0, top + 3.435, 15.1 + 0.95 * s, 5.4, 0.025, 0.07);
   }
-  shade(0, 15.1, 6.88, 3.52, 3.55);
+  shade(0, 15.1, 6.88, 3.52, top + 3.55);
   // A slim double-sided route sign hung from the canopy on two rods.
-  box(navy, 0, 3.04, 15.1, 2.78, 0.76, 0.14, high);
-  for (const x of [-1.1, 1.1]) edge(silver, x, 3.43, 15.1, 0.03, 0.05, 0.03);
-  bench(0, 15.24, 1);
-  light(0, 2.36, 15.1, 0xffe4c8, 14, 6);
+  box(navy, 0, top + 3.04, 15.1, 2.78, 0.76, 0.14, high);
+  for (const x of [-1.1, 1.1]) edge(silver, x, top + 3.43, 15.1, 0.03, 0.05, 0.03);
+  bench(0, 15.24, 1, top);
+  light(0, top + 2.36, 15.1, 0xffe4c8, 14, 6);
   for (const s of sides) {
     for (const [x,z,y] of [[24,0],[23,18],s<0?[16.5,-6.7]:[23,-20.4],[0,-14],[7,-20,3],[8,-20],[13,0],[0,18],[0,0]]) {
-      level.patrolPoints.push(V(s * x, y || 0, z));
+      level.patrolPoints.push(V(s * x, y ?? stopFloor(s * x, z), z));
     }
   }
   // The ferry, cranes and roof plant are sculpted in TidewayHarbour. Here
@@ -1067,6 +1080,7 @@ export function build(level) {
     const street = streetLayers(level);
     for (const s of sides) wipers.push(...streetcar(level, d, put, street.lit,
       { cx: s * 12.6, open: s < 0 ? [-1, 1] : [-1], number: s > 0 ? 'unit0' : 'unit1', lead: s }));
+    tramStop(level, d, { paving: platform(level, 'asphalt', sign), forecourt: platform(level, 'forecourt', sign), line: gold });
     tramStreet(level, d, { ...street, footway: platform(level, 'paving', sign) });
     street.finish();
   });

@@ -4,7 +4,7 @@ import { DetailLayer, combineDetail, detailMaterial } from '../DetailLayer.js';
 import { fanBank } from '../FanBank.js';
 import { stationPaperwork } from './TidewayPrint.js';
 import { pierFittings, platformFittings } from './TidewayPier.js';
-import { gateOffset } from './TidewayFinish.js';
+import { gateOffset, raiseDetail, stopFloor } from './TidewayFinish.js';
 import { seaMaterial } from './TidewayHarbour.js';
 
 const silver = 0xb3c7cd, steel = 0x556a74, black = 0x111e29, ink = 0x08121c;
@@ -308,15 +308,10 @@ function harbour(level) {
   const water = new THREE.PlaneGeometry(96,14,96,14).rotateX(-halfPi).translate(0,0,-33);
   const { position, normal, uv } = water.attributes;
   const waves = new Float32Array(position.count*4);
-  const anchors = [];
   for (let i=0; i<position.count; i++) {
     let x = position.getX(i), z = position.getZ(i);
     if (Math.abs(x)===48) x = Math.sign(x)*145;
     if (z===-40) z = -172;
-    // The special marks are retired: a ferry berth has none. Until the
-    // harbour motion test stops counting them they ride under the hull,
-    // out of sight. Remove them and that test case together.
-    if (Math.abs(x)===20 && (z===-37 || z===-39)) anchors.push(i);
     position.setXYZ(i,x,-1,z);
     uv.setXY(i,x/6,-z/6);
     // Precompute the two crossing wave trains, including their slopes.
@@ -338,22 +333,6 @@ function harbour(level) {
   const bounds = new THREE.Box3();
   sea.intersectsFrustum = view => view.intersectsBox(bounds.copy(water.boundingBox).applyMatrix4(sea.matrixWorld));
 
-  // Yellow special marks (retired, under the hull; see the anchors). A
-  // rubber rubbing strake runs around the float below the spar and daymark.
-  const d = new DetailLayer(level);
-  const yellow = 0xffbc18;
-  turn(d,0,0,0,[[0.19,-0.56],[0.56,-0.17],[0.585,0.27],[0.518,0.39],
-    [0.246,0.49],[0.123,0.77],[0.099,1.59],[0,1.59]],yellow,'enamel');
-  turn(d,0,0,0,[[0.58,0.15],[0.609,0.17],[0.609,0.24],[0.58,0.26]],black,'enamel');
-  turn(d,0,0,0,[[0.13,1.16],[0.126,1.31]],0xffe891,'enamel');
-  for (const k of sides) d.box(0,1.79,0,0.092,0.696,0.085,yellow,'enamel',0,0,0,k*Math.PI/4);
-  // Smooth painted float: the container scan read as wood grain.
-  const marks = new THREE.InstancedMesh(combineDetail(d.batches.get('enamel'),'enamel'),
-    detailMaterial(level,'enamel'),anchors.length);
-  marks.name = 'tideway-buoys';
-  marks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  marks.receiveShadow = true;
-  const up = new THREE.Vector3(0,1,0), slope = new THREE.Vector3(), buoy = new THREE.Object3D();
   const update = (time, wind) => {
     // Deep-water dispersion, omega² = g |k|. Gusts raise the shorter chop.
     const chop = 0.038 + 0.009*(wind?.x ?? 0);
@@ -366,21 +345,12 @@ function harbour(level) {
       normal.setXYZ(i,-0.8*dx-0.44*dz,1,-0.6*dx+1.28*dz);
     }
     position.needsUpdate = normal.needsUpdate = true;
-    for (let i=0;i<anchors.length;i++) {
-      buoy.position.fromBufferAttribute(position,anchors[i]);
-      slope.fromBufferAttribute(normal,anchors[i]).normalize();
-      buoy.quaternion.setFromUnitVectors(up,slope);
-      buoy.updateMatrix();
-      marks.setMatrixAt(i,buoy.matrix);
-    }
-    marks.instanceMatrix.needsUpdate = true;
   };
   update(0);
-  marks.computeBoundingSphere();
-  marks.boundingSphere.radius += 0.8;
+  // A ferry berth carries no marks: the yellow specials are gone.
   const group = new THREE.Group();
   group.name = 'tideway-harbour';
-  group.add(sea,marks);
+  group.add(sea);
   level.addMotion(group,update);
 }
 
@@ -647,9 +617,16 @@ function concourse(d, put) {
   }
 }
 
-function waitingAreas(d, put, benches) {
+function waitingAreas(detail, inserts, benches) {
+  // On the raised tram platform the same dressing stands on its floor.
+  const on = lift => {
+    const put = (id, x, y, ...rest) => inserts(id, x, y + lift, ...rest);
+    put.flat = (id, x, y, ...rest) => inserts.flat(id, x, y + lift, ...rest);
+    return [raiseDetail(detail, lift), put];
+  };
   // Hall benches are beam seating, built in TidewayHall.
-  for (const { x, z, dir } of benches.filter(b => !b.hall)) {
+  for (const { x, z, dir, y: lift = 0 } of benches.filter(b => !b.hall)) {
+    const [d, put] = on(lift);
     const yaw = face(dir);
     const exterior = Math.abs(z) > 10;
     const back = z - dir*0.279;
@@ -681,7 +658,7 @@ function waitingAreas(d, put, benches) {
     }
   }
   // One passenger has left a worn weekender and a folded evening paper.
-  const x = 6.924, z = 14.731;
+  const x = 6.924, z = 14.731, [d, put] = on(stopFloor(x, z));
   put.flat('shadow',x,0.603,z,0.88,0.61);
   d.box(x,0.774,z,0.562,0.348,0.347,0x85664b,'paint',0.086);
   d.box(x,0.941,z,0.403,0.022,0.027,black);
@@ -715,6 +692,7 @@ function waitingAreas(d, put, benches) {
     [-1.223,15.955,0.006,1.782],[12.79,4.582,0.016,0.4],[-7.785,4.828,0.016,2.612],
     [-3.19,-4.304,0.016,-0.643],[31.91,2.472,0.006,1.511],[-30.836,-4.527,0.006,-1.279],
     [4.762,-12.91,0.013,-0.399],[-1.344,-20.568,0.013,1.122]]) {
+    const put = on(stopFloor(u, v))[1];
     put.flat('shadow',u,y,v,0.438,0.292,angle);
     put.flat('slip',u,y+0.003,v,0.102,0.222,angle,0.014);
     put.flat('slip',u+0.217,y+0.004,v-0.107,0.082,0.146,angle-0.812,0.008);

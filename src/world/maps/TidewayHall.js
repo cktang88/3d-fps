@@ -16,7 +16,9 @@ import { travelPrints } from './TidewayPrint.js';
 
 const sides = [-1, 1], halfPi = Math.PI / 2;
 // Finishes. Navy is kept for sign bands only.
-const deckGrey = 0x9ea3a8, paintGrey = 0xc4c7c8, hpl = 0x8b8f91, gap = 0x16181a;
+// At night the roof should read darker than the floor and walls: anthracite
+// trusses (RAL 7016, as tideway.js paints the members) under a mid-grey deck.
+const deckGrey = 0x6f7478, trussGrey = 0x383e42, paintGrey = 0xc4c7c8, hpl = 0x8b8f91, gap = 0x16181a;
 const stainless = 0x8d9397, anodised = 0x3a3e42, alu = 0xa7adb0, fireRed = 0xa8262a;
 const white = 0xe9ecec, black = 0x121416, rubber = 0x1c1d1f;
 
@@ -163,9 +165,9 @@ function trussNodes(d) {
         // Weld seam where the fin meets the rafter flange.
         steel.push(new THREE.BoxGeometry(0.03, 0.012, 0.3).rotateX(s * 0.215).translate(x, yt + 0.004, zt));
       }
-      // The same clean white paint as the members, bolts included.
-      d.add(merge(steel), 0xe4e6e3, 'powder');
-      d.add(merge(bolts), 0xe4e6e3, 'powder');
+      // The same paint as the members, bolts included.
+      d.add(merge(steel), trussGrey, 'powder');
+      d.add(merge(bolts), trussGrey, 'powder');
     }
   }
 }
@@ -337,27 +339,28 @@ function lineWall(d, put, run) {
   }
 }
 
+// Hall wall faces at floor level: run axis, line, the room side and openings.
+const hallWalls = [
+  // Long walls under the navy fascia beam; the band stops at its soffit.
+  { axis: 'z', c: -9.8, room: 1, from: -19.81, to: 19.81, top: 4.84, glass: true,
+    holes: [[gateOffset, 2.8, 3.35], [-15.6, 2.8, 3.15]] },
+  { axis: 'z', c: 9.8, room: -1, from: -19.81, to: 19.81, top: 4.84, glass: true,
+    holes: [[-gateOffset, 2.8, 3.35], [14.05, 4.2, 3.6]] },
+  // Ticket control partitions, both faces.
+  { axis: 'x', c: 11.52, room: -1, from: -9.8, to: 9.8, top: 4.71, holes: [[3.05, 3, 3.12]] },
+  { axis: 'x', c: 11.88, room: 1, from: -9.8, to: 9.8, top: 4.71, holes: [[3.05, 3, 3.12]] },
+  { axis: 'x', c: -11.52, room: 1, from: -9.8, to: 9.8, top: 4.71, holes: [[-3.05, 3, 3.12]] },
+  { axis: 'x', c: -11.88, room: -1, from: -9.8, to: 9.8, top: 4.71, holes: [[-3.05, 3, 3.12]] },
+  // Gable walls with the tall clerestory.
+  { axis: 'x', c: 19.81, room: -1, from: -9.8, to: 9.8, top: 6, glass: true, holes: [[-5.9, 3.46, 3.65]] },
+  { axis: 'x', c: -19.81, room: 1, from: -9.8, to: 9.8, top: 6, glass: true,
+    holes: [[5.9, 3.46, 3.65], [-6.4, 2.84, 3.15]] },
+  // West ticket room: counter wall and the pier-side partition.
+  { axis: 'x', c: -13.51, room: -1, from: -9.8, to: -3.48, top: 4.54, holes: [] },
+];
+
 function walls(d, put) {
-  const g = gateOffset;
-  const runs = [
-    // Long walls under the navy fascia beam; the band stops at its soffit.
-    { axis: 'z', c: -9.8, room: 1, from: -19.81, to: 19.81, top: 4.84, glass: true,
-      holes: [[g, 2.8, 3.35], [-15.6, 2.8, 3.15]] },
-    { axis: 'z', c: 9.8, room: -1, from: -19.81, to: 19.81, top: 4.84, glass: true,
-      holes: [[-g, 2.8, 3.35], [14.05, 4.2, 3.6]] },
-    // Ticket control partitions, both faces.
-    { axis: 'x', c: 11.52, room: -1, from: -9.8, to: 9.8, top: 4.71, holes: [[3.05, 3, 3.12]] },
-    { axis: 'x', c: 11.88, room: 1, from: -9.8, to: 9.8, top: 4.71, holes: [[3.05, 3, 3.12]] },
-    { axis: 'x', c: -11.52, room: 1, from: -9.8, to: 9.8, top: 4.71, holes: [[-3.05, 3, 3.12]] },
-    { axis: 'x', c: -11.88, room: -1, from: -9.8, to: 9.8, top: 4.71, holes: [[-3.05, 3, 3.12]] },
-    // Gable walls with the tall clerestory.
-    { axis: 'x', c: 19.81, room: -1, from: -9.8, to: 9.8, top: 6, glass: true, holes: [[-5.9, 3.46, 3.65]] },
-    { axis: 'x', c: -19.81, room: 1, from: -9.8, to: 9.8, top: 6, glass: true,
-      holes: [[5.9, 3.46, 3.65], [-6.4, 2.84, 3.15]] },
-    // West ticket room: counter wall and the pier-side partition.
-    { axis: 'x', c: -13.51, room: -1, from: -9.8, to: -3.48, top: 4.54, holes: [] },
-  ];
-  for (const run of runs) lineWall(d, put, run);
+  for (const run of hallWalls) lineWall(d, put, run);
 }
 
 // Platform posts along the long walls: stainless corner angles on the
@@ -1092,10 +1095,64 @@ function uvPlane(w, h, tw, th) {
   return g;
 }
 
+// World-space wear for the hall's sheet metal, added after the unify pass.
+// Panel coordinates: metres along the face and up from the floor.
+const metalWear = /* glsl */`
+  float hmHash(vec2 p) {
+    uvec2 q = uvec2(ivec2(floor(p)) + 65536);
+    uint h = (q.x * 1597334677u) ^ (q.y * 3812015801u);
+    h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
+    return float(h >> 8) / 16777216.;
+  }
+  float hmNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p), s = f * f * (3. - 2. * f);
+    return mix(mix(hmHash(i), hmHash(i + vec2(1, 0)), s.x), mix(hmHash(i + vec2(0, 1)), hmHash(i + 1.), s.x), s.y);
+  }
+  vec2 hmPanel() {
+    vec2 t = vec2(-vUWN.z, vUWN.x);
+    t = dot(t, t) > .01 ? normalize(t) : vec2(1, 0);
+    return vec2(dot(vUWP.xz, t), vUWP.y);
+  }
+`;
+const metalCode = {
+  // Brushed stainless: every 0.8 mm grain line has its own roughness (0.35
+  // to 0.5), so highlights stretch along the brushing. Smudges gather at
+  // hand height; the kick zone is scuffed, duller and darker.
+  steel: /* glsl */`{
+    vec2 sp = hmPanel();
+    float line = hmHash(vec2(floor(sp.y / .0008), floor(sp.x / .6) + 91.));
+    float grain = mix(.5, line, 1. - smoothstep(.0005, .003, fwidth(sp.y)));
+    float hand = smoothstep(.55, .95, sp.y) * (1. - smoothstep(1.2, 1.55, sp.y));
+    float smudge = smoothstep(.3, .65, hmNoise(sp * vec2(7., 11.)) * hmNoise(sp * 23. + 7.) * 2.) * (.3 + .7 * hand);
+    float kick = 1. - smoothstep(.05, .32, sp.y);
+    roughnessFactor = clamp(.35 + .15 * grain + .12 * smudge + .2 * kick, .3, .7);
+    diffuseColor.rgb *= (.93 + .07 * grain) * (1. - .2 * smudge) * (1. - .45 * kick);
+  }`,
+  // Roller grille: each lath has its own sheen; dust settles low down and
+  // the head sits in shadow under the coil box.
+  grille: /* glsl */`{
+    vec2 sp = hmPanel();
+    float lath = hmHash(vec2(floor(sp.y / .077), 3.));
+    float streak = hmNoise(vec2(sp.x * 4., sp.y * .6));
+    float kick = 1. - smoothstep(.25, .7, sp.y);
+    float head = smoothstep(2.25, 2.86, sp.y);
+    roughnessFactor = .42 + .12 * lath + .1 * kick;
+    diffuseColor.rgb *= (.86 + .16 * lath) * (.82 + .18 * streak) * (1. - .4 * kick) * (1. - .55 * head);
+  }`,
+};
+
 function hallPatterns(level) {
-  const indoor = (m, rmin = 0.25) => {
+  const indoor = (m, rmin = 0.25, wear = null) => {
     m.side = THREE.DoubleSide;
     level.mats.applyUnify(m, { grime: 0.03, wet: 0.15, rmin, sat: 0.97, contact: 0.3, streaks: 0 });
+    if (!wear) return m;
+    const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
+    m.onBeforeCompile = (shader, renderer) => {
+      prev.call(m, shader, renderer);
+      shader.fragmentShader = metalWear + shader.fragmentShader.replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n' + metalCode[wear]);
+    };
+    m.customProgramCacheKey = () => prevKey.call(m) + '|hallWear-' + wear;
     return m;
   };
   const bands = (c, rows) => { for (const [y, h, col] of rows) { c.fillStyle = col; c.fillRect(0, y, 64, h); } };
@@ -1120,9 +1177,10 @@ function hallPatterns(level) {
   });
   const P = {
     mat: indoor(new THREE.MeshStandardMaterial({ map: ribs, roughness: 0.7 }), 0.5),
-    perf: indoor(new THREE.MeshStandardMaterial({ map: perf, color: 0xc4c9cd, metalness: 0.9, roughness: 0.32, alphaTest: 0.5 })),
+    perf: indoor(new THREE.MeshStandardMaterial({ map: perf, color: 0xc4c9cd, metalness: 0.9, roughness: 0.42, alphaTest: 0.5 }), 0.25, 'steel'),
     seat: indoor(new THREE.MeshStandardMaterial({ map: perf, color: 0x3c4b57, metalness: 0.25, roughness: 0.42, alphaTest: 0.5 })),
-    grille: indoor(new THREE.MeshStandardMaterial({ map: lath, metalness: 0.75, roughness: 0.36, alphaTest: 0.5 })),
+    grille: indoor(new THREE.MeshStandardMaterial({ map: lath, metalness: 0.75, roughness: 0.46, alphaTest: 0.5 }), 0.25, 'grille'),
+    steel: indoor(new THREE.MeshStandardMaterial({ color: 0xc4c9cd, metalness: 1, roughness: 0.42 }), 0.25, 'steel'),
     lists: new Map(),
   };
   P.add = (material, g) => {
@@ -1270,7 +1328,7 @@ const counterBodies = [
   { x: -16.7, z: -4.12, w: 4.1, depth: 1.28, face: -1, panels: true, top: 0xe6e6e2, desks: [-17.68, -15.72], glass: -4.42, glowY: 2.677 },
 ];
 
-function ticketCounters(d) {
+function ticketCounters(d, P) {
   for (const { x, z, w, depth, face, panels, top, desks, glass, glowY } of counterBodies) {
     const zf = z + face * depth / 2, toe = panels ? 0.1 : 0.15;
     d.box(x, toe / 2, z, w - 0.12, toe, depth - 0.12, 0x0e0f10, 'powder');
@@ -1278,7 +1336,9 @@ function ticketCounters(d) {
     if (panels) {
       const n = Math.round(w / 0.6), pw = w / n;
       d.box(x, (toe + 1.12) / 2, zf + face * 0.002, w, 1.12 - toe, 0.004, 0x0b0c0d, 'powder');
-      for (let i = 0; i < n; i++) d.box(x - w / 2 + (i + 0.5) * pw, (toe + 1.12) / 2, zf + face * 0.008, pw - 0.004, 1.12 - toe - 0.004, 0.012, 0xc4c9cd, 'stainless');
+      for (let i = 0; i < n; i++) {
+        P.add(P.steel, new THREE.BoxGeometry(pw - 0.004, 1.12 - toe - 0.004, 0.012).translate(x - w / 2 + (i + 0.5) * pw, (toe + 1.12) / 2, zf + face * 0.008));
+      }
     }
     d.box(x, 1.15, z, w + 0.04, 0.06, depth + 0.02, top, 'laminate', 0.006);
     d.add(new THREE.CylinderGeometry(0.03, 0.03, w + 0.04, 16).rotateZ(halfPi).translate(x, 1.15, zf + face * 0.012), top, 'laminate');
@@ -1623,8 +1683,6 @@ const footprints = [
     ...hallTotems.filter(([x]) => Math.sign(x) === s).map(([x, z]) => [x, z, 0.225, 0.77, 0.9]),
     [0.54 * s, 5.56 * s, 2.97, 0.3, 1],
     [0, 2 * s, 0.09, 0.09, 0.7],
-    [11.7 * s, s > 0 ? -4.125 : 4.125, 0.18, 5.675, 1],
-    [11.7 * s, s > 0 ? 7.175 : -7.175, 0.18, 2.625, 1],
     [8.07 * s, -8.605 * s, 3.45, 1.2, 1],
     [10.78 * s, -6.34 * s, 0.74, 1.065, 1],
   ]),
@@ -1634,13 +1692,22 @@ const footprints = [
   }),
   ...counterBodies.map(({ x, z, w, depth }) => [x, z, w / 2 + 0.2, depth / 2, 0.9]),
   ...lobbyBins.map(([x, z]) => [x, z, 0.18, 0.31, 0.6]),
-  [-16.66, -3.31, 3.15, 0.17, 1], [-13.36, -6.47, 0.15, 3.33, 1], [-12.545, -7.1, 0.665, 2.7, 1],
+  [-16.66, -3.31, 3.15, 0.17, 1], [-12.545, -7.1, 0.665, 2.7, 1],
+  // Dust lines along the foot of every wall, broken at the doorways.
+  ...hallWalls.flatMap(run => freeSpans(run, 0.05).map(([a, b]) => run.axis === 'z'
+    ? [(a + b) / 2, run.c, (b - a) / 2, 0.02, 0.55] : [run.c, (a + b) / 2, 0.02, (b - a) / 2, 0.55])),
+  ...sides.flatMap(s => [
+    [40.6 * s, 0, 0.02, 12.5, 0.55],
+    ...sides.map(k => [36.925 * s, 12.5 * k, 3.675, 0.02, 0.55]),
+    ...[[-12.5, -11], [-7, 7], [11, 12.5]].map(([a, b]) => [33.25 * s, (a + b) / 2, 0.02, (b - a) / 2, 0.55]),
+  ]),
 ];
 
 // Upload the footprints to the floor shader.
 function floorContacts(level) {
   const u = level.hallFloorMat?.userData.hallFloor;
   if (!u) return;
+  if (footprints.length > u.uFootK.value.length) console.warn('hall floor: footprints dropped', footprints.length);
   footprints.slice(0, u.uFootK.value.length).forEach(([x, z, hx, hz, k], i) => {
     u.uFoot.value.set([x, z, hx, hz], i * 4);
     u.uFootK.value[i] = k;
@@ -1675,7 +1742,7 @@ export function hallDetail(level, d, put) {
   lobbyBinUnits(d, quad);
   totems(d);
   checkinDesks(d, P);
-  ticketCounters(d);
+  ticketCounters(d, P);
   lobbyFinish(d);
   lightboxes(level, d);
   prints(level, d);

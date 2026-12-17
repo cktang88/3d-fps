@@ -95,6 +95,42 @@ and cab, and [buffer stops](https://en.wikipedia.org/wiki/Buffer_stop) for the e
 of the track. The night lighting follows real terminals: neutral and warm
 white linear fittings in 1.25 m runs, and the brand colour only in printed signs.
 
+## Night lighting
+
+Tideway is always a wet night. [Conditions](../../src/world/Conditions.js) fixes the
+time and weather for this map, so a match cannot roll a dry dusk. Only a few point
+lights can be live at once, so the map relies on three load-time techniques. Each
+was written for this engine and runs before the first frame.
+
+- **Lamp irradiance bake** ([LampBake.js](../../src/world/LampBake.js)).
+  [Emitters.js](../../src/world/Emitters.js) gathers every point light and every
+  emissive triangle into about 9,700 virtual point lights, or lamps. It sums them
+  into a 1 × 0.5 × 1 m grid. Each cell stores the first two spherical-harmonic bands
+  of the light arriving there (an L1 irradiance volume, as in
+  [Ramamoorthi and Hanrahan](https://cseweb.ucsd.edu/~ravir/papers/envmap/envmap.pdf)).
+  Every lit material samples the grid as indirect diffuse. Light stays on its own side
+  of the interior volumes. Live copies of the baked lamps add only their highlight, so
+  no surface is lit twice. The bake takes about 0.3 s at load.
+- **Reflection probes** ([SceneProbes.js](../../src/render/SceneProbes.js)). After the
+  shaders compile, the game renders eight cube maps of the finished level from the
+  street, harbour, forecourts, lobbies and hall. It lights each face with the nearest
+  lamps and stores the prefiltered results in one atlas. Materials blend the probes
+  with box projection
+  ([Lagarde and Zanuttini](https://seblagarde.wordpress.com/2012/09/29/image-based-lighting-approaches-and-parallax-corrected-cubemap/)),
+  so wet paving and polished floors reflect the real shop fronts and fittings instead
+  of the sky.
+- **Exposure meter** ([Level.js](../../src/world/Level.js)). Instead of averaging the
+  frame, the camera reads the bake's irradiance around the player, the way an
+  incident-light meter would. It adapts within a clamped range. Stepping from the hall
+  into the street darkens the view for a moment and then settles; looking at a lamp
+  does not.
+
+[LampHalos.js](../../src/render/LampHalos.js) adds the glow that rain and haze give
+outdoor lamps: a scattered halo round each lamp head and a cone of lit rain beneath it.
+The rain streaks nearest to the eight closest lamps catch their colour. The
+lighting work borrows ideas from the AstraLex shader pack (wet specular, soft lamp
+glow and the low-contrast night grade), not its code.
+
 ## Procedural modeling references
 
 - The [Three.js shapes example](https://threejs.org/examples/#webgl_geometry_shapes) and its [source](https://github.com/mrdoob/three.js/blob/dev/examples/webgl_geometry_shapes.html) show how quadratic corners close a flat outline. The streetcars use two such outlines per side window for the rubber seal and tinted pane. A graded strip behind the existing wipers suggests the station lights reflected in the cab.

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { STOP, stopFloor, raiseDetail } from './TidewayFinish.js';
 
 // The street behind the tram stop: a kerbed footway and a row of four- and
 // five-storey buildings with shops on the ground floor. Along the west car's
@@ -58,6 +59,18 @@ function geometry(pos, idx, col) {
   if (idx) g.setIndex(idx);
   g.computeVertexNormals();
   return g;
+}
+
+// Flat quads with per-corner colours, wound to face n.
+function quads(list) {
+  const pos = [], col = [];
+  for (const { p, c, n } of list) {
+    const u = p[1].map((v, i) => v - p[0][i]), v = p[2].map((q, i) => q - p[0][i]);
+    const cr = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const order = cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    for (const i of order) { pos.push(...p[i]); col.push(...(c[i] ?? c)); }
+  }
+  return geometry(pos, null, col);
 }
 
 // Profiles are [o, h, smooth] polylines. Curves are sampled with their inner
@@ -1163,17 +1176,6 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   const S = wallSpace(d, 0, FRONT, north);
   const KELVIN = [2700, 2850, 3000, 3300, 3600, 4000].map(kelvin);
 
-  // Flat quads with per-corner colours, wound to face n.
-  const quads = list => {
-    const pos = [], col = [];
-    for (const { p, c, n } of list) {
-      const u = p[1].map((v, i) => v - p[0][i]), v = p[2].map((q, i) => q - p[0][i]);
-      const cr = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-      const order = cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
-      for (const i of order) { pos.push(...p[i]); col.push(...(c[i] ?? c)); }
-    }
-    return geometry(pos, null, col);
-  };
   // A gathered curtain hanging from (0, 0): pleats deepen toward the hem and
   // the back of each fold is shaded.
   const drape = (w, h, colour, pleat = 0.11, amp = 0.022) => {
@@ -2741,7 +2743,8 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   }
 
   // ---- The platform shelter's fittings. Its glass screens, posts,
-  // canopy and bench are built with the stop; these are visual only. ----
+  // canopy and bench are built with the stop; these are visual only. The
+  // shelter stands on the raised platform, so all of it is lifted. ----
   // A small repeating texture of dots: printed manifestation on the glass,
   // and the holes of the perforated stainless seats.
   const dots = (bg, fg, r) => {
@@ -2762,7 +2765,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / pitch, uv.getY(i) * h / pitch);
     return g;
   };
-  const shelter = () => {
+  const shelter = (d, lift) => {
     const sz = 15.1, steelC = 0xc4c9cc, navy = 0x123a51, bands = [], seats = [];
     for (const s of sides) {
       const gx = 2.1 * s, z0 = sz - 1.275, z1 = sz + 1.275;
@@ -2781,7 +2784,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
         d.bolt(gx + e * 0.05, y, z, 0.008, 0x8a8f92, e, 0, 0);
       }
       // Manifestation: two bands of dots on both faces.
-      for (const y of [1.0, 1.5]) for (const e of sides) bands.push(patch(2.45, 0.1, 0.05).rotateY(e * PI / 2).translate(gx + e * 0.0355, y, sz));
+      for (const y of [1.0, 1.5]) for (const e of sides) bands.push(patch(2.45, 0.1, 0.05).rotateY(e * PI / 2).translate(gx + e * 0.0355, y + lift, sz));
       // Gutter along the canopy edge, its water channel and a downpipe
       // down the outer face of the post.
       const gz = sz + s * 1.82;
@@ -2797,26 +2800,109 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     for (let x = -3.3; x <= 3.31; x += 1.1) d.box(x, 3.43, sz, 0.05, 0.04, 3.44, navy, 'powder');
     // Perforated stainless pans over the bench seats and backs.
     for (let i = -2; i <= 2; i++) {
-      seats.push(patch(0.56, 0.6, 0.02).rotateX(-PI / 2).translate(i * 0.63, 0.607, 15.24));
-      seats.push(patch(0.56, 0.4, 0.02).translate(i * 0.63, 0.84, 15.24 - 0.27));
+      seats.push(patch(0.56, 0.6, 0.02).rotateX(-PI / 2).translate(i * 0.63, lift + 0.607, 15.24));
+      seats.push(patch(0.56, 0.4, 0.02).translate(i * 0.63, lift + 0.84, 15.24 - 0.27));
     }
     // A card validator on the post by the east screen.
     const vx = 3.085, vz = sz - 1.46;
     d.box(vx + 0.01, 1.2, vz, 0.02, 0.5, 0.1, steelC, 'stainless');
     d.box(vx + 0.065, 1.2, vz, 0.09, 0.34, 0.15, 0xf2c230, 'powder', 0.012);
     d.box(vx + 0.065, 1.41, vz, 0.11, 0.06, 0.17, 0x2a2e31, 'powder', 0.01, 0, 0, -0.25);
-    lit('validator', vx + 0.111, 1.25, vz, 0.1, 0.1, PI / 2);
+    lit('validator', vx + 0.111, lift + 1.25, vz, 0.1, 0.1, PI / 2);
     d.rod([vx + 0.11, 1.1, vz], [vx + 0.114, 1.1, vz], 0.035, 0x2a2e31, 'laminate', 16);
     level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-shelter-dots', color: 0xe8eef0, alphaMap: dots('#000', '#fff', 15), transparent: true, opacity: 0.7, depthWrite: false, roughness: 0.4 }),
       mergeGeometries(bands), { cast: false });
     level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-shelter-seats', map: dots('#8f9599', '#141618', 9), metalness: 0.85, roughness: 0.4 }),
       mergeGeometries(seats), { cast: false });
   };
-  shelter();
+  shelter(raiseDetail(d, STOP.top), STOP.top);
 
   for (const b of BUILDINGS) facade(b);
   for (const s of sides) endTerrace(s);
   finishFloors();
+}
+
+// ---------------------------------------------------------------------------
+// The raised tram platform (STOP in TidewayFinish): its paving as a height
+// field that players and bots walk on, precast edge units with a rounded
+// nosing along the cars, and the gold line painted behind them. What stands
+// on the platform is placed by the stop itself, on stopFloor.
+
+// An indexed sheet over a grid of x and z, at height y(x, z), facing up.
+function sheet(xs, zs, y) {
+  const pos = [], idx = [], n = zs.length;
+  for (const x of xs) for (const z of zs) pos.push(x, y(x, z), z);
+  for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < n; j++) {
+    const a = i * n + j, b = a + 1, c = a + n, e = c + 1;
+    idx.push(a, b, c, b, e, c);
+  }
+  return geometry(pos, idx);
+}
+// a to b in n equal steps, both ends included.
+const steps = (a, b, n) => Array.from({ length: n + 1 }, (_, k) => a + ((b - a) * k) / n);
+
+export function tramStop(level, d, { paving, forecourt, line }) {
+  const { back, edge, end, crossing, run } = STOP, foot = end + run, lip = 0.36;
+  // Columns are close where the floor falls to the ends and to the crossing
+  // between the cars, a metre apart along the level stretch.
+  const half = [...steps(0, crossing, 4), ...steps(crossing, crossing + run, 12), ...steps(crossing + run, end, 17), ...steps(end, foot, 12)];
+  const xs = [...new Set(half.map(x => +x.toFixed(4)))].flatMap(x => (x ? [-x, x] : [0])).sort((a, b) => a - b);
+  // Rows: the back ramp, the forecourt's edge at z 13, then close rows over
+  // the cone of the crossing and the back of the edge units.
+  const backRows = [...steps(back, back + run, 10).filter(z => z < 12.95), 13];
+  const stopRows = [13, back + run, ...steps(edge - run, edge - lip, 11), edge - lip / 2, edge];
+  // Forecourt concrete tops out at 8 mm, so the ramp starts just above it.
+  level.mesh(forecourt, sheet(xs, backRows, (x, z) => max(stopFloor(x, z) + 0.003, 0.012)), { worldUV: 1, cast: false });
+  level.mesh(paving, sheet(xs, stopRows, (x, z) => stopFloor(x, z) + 0.003), { worldUV: 4, cast: false });
+  {
+    // Collider: the exact floor and its edge face down to the tramway.
+    const top = sheet(xs, [...backRows, ...stopRows.slice(1)], stopFloor);
+    const face = [];
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const [x0, x1] = [xs[i], xs[i + 1]], [y0, y1] = [stopFloor(x0, edge), stopFloor(x1, edge)];
+      if (y0 || y1) face.push(x0, 0, edge, x1, 0, edge, x1, y1, edge, x0, 0, edge, x1, y1, edge, x0, y0, edge);
+    }
+    const solid = mergeGeometries([top.toNonIndexed(), geometry(face)]);
+    level.game.physics.addTrimesh(new THREE.Mesh(solid), { surface: 'concrete' });
+    level.navGeos.push(solid);
+  }
+  {
+    // Precast edge units about a metre long with a 30 mm rounded nosing,
+    // three on each fall to the ends and to the crossing.
+    const nose = [[0, null], [0, -0.03]];
+    for (let k = 1; k <= 4; k++) { const a = (k / 4) * (PI / 2); nose.push([0.03 - 0.03 * cos(a), -0.03 + 0.03 * sin(a)]); }
+    const section = [...nose, [lip, 0]];
+    const units = [];
+    for (const s of sides) {
+      const at = [crossing, crossing + run, end, foot].map(x => s * x);
+      for (const [a, b, n] of [[at[0], at[1], 3], [at[1], at[2], 17], [at[2], at[3], 3]]) {
+        const cut = steps(a, b, n);
+        for (let k = 0; k < n; k++) units.push([min(cut[k], cut[k + 1]), max(cut[k], cut[k + 1])]);
+      }
+    }
+    const list = [];
+    units.forEach(([xa, xb], i) => {
+      const tone = 0.95 + 0.1 * abs((sin(i * 12.9898) * 43758.5453) % 1);
+      const c = new THREE.Color(0x9a978f).multiplyScalar(tone).toArray();
+      const at = ([o, h], x) => [x, h === null ? 0.001 : max(0.001, stopFloor(x, edge - o) + 0.006 + h), edge - o];
+      for (let k = 0; k + 1 < section.length; k++) {
+        const [p, q] = [section[k], section[k + 1]];
+        const n = [0, q[0] - p[0], (q[1] ?? -0.2) - (p[1] ?? -0.2)];
+        list.push({ p: [at(p, xa + 0.003), at(p, xb - 0.003), at(q, xb - 0.003), at(q, xa + 0.003)], c: [c, c, c, c], n });
+      }
+    });
+    d.add(quads(list), 0xffffff, 'stone');
+  }
+  {
+    // The gold line: 1.34 m dashes on 2 m centres, painted over the falls
+    // and stopping either side of the crossing.
+    const dashes = [];
+    for (let x = -26; x <= 26; x += 2) {
+      if (abs(x) < crossing + 0.67) continue;
+      dashes.push(sheet(steps(x - 0.67, x + 0.67, 4), [19.605, 19.735], (u, z) => stopFloor(u, z) + 0.006));
+    }
+    level.mesh(line, mergeGeometries(dashes), { cast: false });
+  }
 }
 
 // A ribbed insulator along +y: a core with sheds that shed rain.

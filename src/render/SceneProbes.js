@@ -22,6 +22,7 @@ export const probeUniforms = {
   uProbeOn: { value: 0 },
   uProbeCount: { value: 0 },
   uProbeGain: { value: 1 },
+  uProbeDiffuse: { value: 0.35 },
   uProbeMin: { value: Array.from({ length: MAX_PROBES }, () => new THREE.Vector3()) },
   uProbeMax: { value: Array.from({ length: MAX_PROBES }, () => new THREE.Vector3()) },
   uProbePos: { value: Array.from({ length: MAX_PROBES }, () => new THREE.Vector3()) },
@@ -80,7 +81,7 @@ varying vec3 vPrbW;
 #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
 #define PROBE_MAX_MIP ${f(L.maxMip)}
 uniform sampler2D uProbeAtlas;
-uniform float uProbeOn; uniform int uProbeCount; uniform float uProbeGain;
+uniform float uProbeOn; uniform int uProbeCount; uniform float uProbeGain; uniform float uProbeDiffuse;
 uniform vec3 uProbeMin[${MAX_PROBES}]; uniform vec3 uProbeMax[${MAX_PROBES}];
 uniform vec3 uProbePos[${MAX_PROBES}]; uniform vec4 uProbeParam[${MAX_PROBES}];
 vec3 probeBilinear(vec2 cell, vec3 direction, float mipInt) {
@@ -121,7 +122,7 @@ float probeCoverAt(vec3 P) {
 }
 // Blend the panorama sample g toward every probe whose box holds P. R is a
 // world direction; rough lobes keep less parallax, like the lobe itself.
-vec3 probeBlend(vec3 P, vec3 R, float roughness, vec3 g) {
+vec3 probeBlend(vec3 P, vec3 R, float roughness, vec3 g, float k) {
   if (uProbeOn < 0.5) return g;
   vec3 acc = g;
   for (int i = 0; i < ${MAX_PROBES}; i++) {
@@ -135,15 +136,17 @@ vec3 probeBlend(vec3 P, vec3 R, float roughness, vec3 g) {
     dir = normalize(mix(dir, R, smoothstep(0.55, 1.0, roughness)));
     vec4 prm = uProbeParam[i];
     if (prm.z > 0.5) dir.x = -dir.x;
-    acc = mix(acc, probeSample(prm.xy, dir, roughness) * (uProbeGain * prm.w), w);
+    acc = mix(acc, probeSample(prm.xy, dir, roughness) * (uProbeGain * prm.w * k), w);
   }
   return acc;
 }
 vec4 probeIrradianceCube(vec3 wn) {
-  return vec4(probeBlend(vPrbW, wn, 1.0, textureCubeUV(envMap, envMapRotation * wn, 1.0).rgb), 1.0);
+  // The capture sees the lamps themselves, whose direct light the lamp bake
+  // already gives: keep about the bounce share of its irradiance.
+  return vec4(probeBlend(vPrbW, wn, 1.0, textureCubeUV(envMap, envMapRotation * wn, 1.0).rgb, uProbeDiffuse), 1.0);
 }
 vec4 probeRadianceCube(vec3 R, float roughness) {
-  return vec4(probeBlend(vPrbW, R, roughness, textureCubeUV(envMap, envMapRotation * R, roughness).rgb), 1.0);
+  return vec4(probeBlend(vPrbW, R, roughness, textureCubeUV(envMap, envMapRotation * R, roughness).rgb, 1.0), 1.0);
 }
 #define IRON_PROBE
 #else

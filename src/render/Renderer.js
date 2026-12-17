@@ -234,6 +234,16 @@ export const UPSCALING = { off: 1, quality: 0.77, balanced: 0.67, performance: 0
   else console.info('[render] Point-light patch skipped (three lighting chunk changed)');
 }
 
+// Guard against non-finite values. A single NaN or Inf pixel in the HDR buffer turns into a black
+// (or white) block once the bloom mip chain spreads it, so lit materials write only finite, bounded radiance.
+{
+  const k = 'opaque_fragment', src = THREE.ShaderChunk[k];
+  const from = 'gl_FragColor = vec4( outgoingLight, diffuseColor.a );';
+  if (src.includes(from)) THREE.ShaderChunk[k] = src.replace(from, `if ( any( isnan( outgoingLight ) ) || any( isinf( outgoingLight ) ) ) outgoingLight = vec3( 0.0 );
+${from.replace('outgoingLight,', 'min( outgoingLight, vec3( 6e4 ) ),')}`);
+  else console.info('[render] Finite-colour guard skipped (three opaque chunk changed)');
+}
+
 /**
  * Fill the viewmodel's depth buffer from the composer's world-depth copy before drawing the
  * first-person meshes. Both the internal pass and FSR's output-res path draw this same scene.

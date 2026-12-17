@@ -1,7 +1,7 @@
 // Stainless hardware at the promenade and passenger deck. World space,
 // metres. The stair ramp and handrail centre lines belong to Level.stairs.
 import * as THREE from 'three';
-import { platformPosts, quayAds, tramAds } from './TidewayFinish.js';
+import { platformPosts, quayAds, stopFloor, tramAds } from './TidewayFinish.js';
 
 const zinc = 0xb2c3c6, dark = 0x152431, steel = 0x728897, ivory = 0xebecdf;
 const sides = [-1, 1];
@@ -88,10 +88,11 @@ export function pierFittings(d, put) {
 
 // A cast channel with slotted covers. Keep the upper flange flush with
 // the platform markers. Covers share a narrow cell on the paperwork sheet.
-function drain(d, put, x, z, count) {
+// y lifts it onto the raised tram platform.
+function drain(d, put, x, z, count, y = 0) {
   const width=count*0.52;
-  d.box(x, 0.012, z, width, 0.013, 0.17, steel, 'metal');
-  for (let i=0; i<count; i++) put.flat('drain', x-width/2+0.26+i*0.52, 0.019, z, 0.14, 0.518, Math.PI/2);
+  d.box(x, y + 0.012, z, width, 0.013, 0.17, steel, 'metal');
+  for (let i=0; i<count; i++) put.flat('drain', x-width/2+0.26+i*0.52, y + 0.019, z, 0.14, 0.518, Math.PI/2);
 }
 
 export function platformFittings(d, put) {
@@ -113,7 +114,8 @@ export function platformFittings(d, put) {
     d.level.interiorLight(11.55*s,3.15,11.62,0xffce97,9.8,6.4);
     d.level.interiorLight(17.46*s,3.17,11.27,0xffdfb8,7.3,5.9);
   }
-  drain(d, put, 0, 13.84, 96);
+  // The platform drain runs along the raised stop's level stretch.
+  drain(d, put, 0, 13.84, 81, stopFloor(0, 13.84));
   for (const s of sides) {
     drain(d, put, 14*s, -17.386, 16);
     for (const k of sides) {
@@ -160,13 +162,15 @@ export function platformFittings(d, put) {
       put('spray', u, 0.474, 10.302*s, 0.565, 0.912, face(s), {mirror:u<0});
     }
     for (const [x, z] of [...tramAds(s), ...quayAds(s)]) {
+      // Totems on the raised tram platform stand on its floor.
+      const y = stopFloor(x, z);
       for (const f of sides) {
         const front=x+f*0.23;
-        put('spray', front+f*0.032, 0.126, z, 1.557, 0.22, f*Math.PI/2, {mirror:s===f});
+        put('spray', front+f*0.032, y + 0.126, z, 1.557, 0.22, f*Math.PI/2, {mirror:s===f});
         for (const k of sides) {
-          d.box(front, 1.58, z+k*0.701, 0.038, 2.607, 0.034, steel, 'metal');
+          d.box(front, y + 1.58, z+k*0.701, 0.038, 2.607, 0.034, steel, 'metal');
           d.add(new THREE.CircleGeometry(0.028, 6)
-            .rotateY(f*Math.PI/2).translate(front+f*0.035, 0.116, z+k*0.614), zinc, 'metal');
+            .rotateY(f*Math.PI/2).translate(front+f*0.035, y + 0.116, z+k*0.614), zinc, 'metal');
         }
       }
     }

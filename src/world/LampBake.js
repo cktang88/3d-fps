@@ -34,7 +34,7 @@ const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
  * @param opts.eps irradiance below which a light's reach ends
  * @param opts.reach hard limit on any light's reach (m)
  */
-export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, reach = 24, gain = 1 } = {}) {
+export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, reach = 24, gain = 1, surfaceGain = 1 } = {}) {
   const t0 = performance.now();
   const { vpls, lamps } = extractEmitters(level);
   level.lamps = lamps;
@@ -53,7 +53,10 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
   });
   let evals = 0;
   for (const v of vpls) {
-    const [r, g, b] = v.rgb, L = lum(r, g, b);
+    // Emissive levels are set for how a lamp looks; a real lamp outshines a
+    // lit wall by far more. surfaceGain restores the light it throws.
+    const k = v.kind === 'surface' ? surfaceGain : 1;
+    const r = v.rgb[0] * k, g = v.rgb[1] * k, b = v.rgb[2] * k, L = lum(r, g, b);
     if (!(L > 0)) continue;
     let rmax = Math.min(reach, Math.sqrt(L / eps));
     if (v.kind === 'point' && v.distance > 0) rmax = Math.min(rmax, v.distance);

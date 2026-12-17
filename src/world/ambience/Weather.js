@@ -142,6 +142,7 @@ export class Weather {
     this._expand = this.game.renderer?.gpuInfo?.software === true;
     this.lamps = this.game.level?.lamps?.length ? rainLamps(this.game.level, this.game.physics) : null;
     this._lampT = 0;
+    this._lampAt = new THREE.Vector3(1e9, 0, 0);
     const max = PARTICLES.at(-1);
     this._buildRain(max.rain);
     this._buildMotes(max.motes, max.embers);
@@ -245,14 +246,13 @@ export class Weather {
           float a = across * along * vA * 0.6;
           #ifdef LAMPS
           // Night: a dim base, and drops that glitter in the lamp pools.
-          vec3 col = vec3(0.07, 0.075, 0.085) + vLit + vec3(0.8, 0.85, 1.0) * flash * 2.0;
+          vec3 col = min(vec3(0.07, 0.075, 0.085) + vLit + vec3(0.8, 0.85, 1.0) * flash * 2.0, vec3(64.0));
           a *= 0.6 + flash * 0.76;
           a *= 1.0 - a_fog(vDepth) * 0.6;
           a = min(a, 0.31);
-          if (a * max(col.r, max(col.g, col.b)) < 0.0004) discard;
+          if (!(a * max(col.r, max(col.g, col.b)) >= 0.0004)) discard;
           gl_FragColor = vec4(col, a);
-          return;
-          #endif
+          #else
           float glint = pow(max(dot(vDir, sunDir), 0.0), 5.0);
           vec3 col = lightCol * 0.8 + sunCol * glint * 1.18 + vec3(0.8, 0.85, 1.0) * flash * 2.0;
           a *= 0.48 + glint * 0.57 + flash * 0.76;
@@ -261,6 +261,7 @@ export class Weather {
           a = min(a, 0.31);
           if (a < 0.003) discard;
           gl_FragColor = vec4(col, a);
+          #endif
         }`,
       transparent: true, depthWrite: false,
       // Lit drops add light; they never darken what is behind them.
@@ -402,7 +403,7 @@ export class Weather {
           if (a < 0.003) discard;
           vec3 col = lightCol * 1.2 + sunCol * 0.4;
           #ifdef LAMPS
-          col += vLit;
+          col = min(col + vLit, vec3(64.0));
           #endif
           gl_FragColor = vec4(col, a * (1.0 - a_fog(vDepth)));
         }`,
@@ -511,7 +512,11 @@ export class Weather {
     // Drizzle comes and goes.
     if (!this.dry && (this._rainT -= dt) <= 0) { this._rainT = rand(25, 60); this._rainTarget = Math.random() < 0.25 ? rand(0.05, 0.2) : rand(0.4, 0.9); }
     this.rainAmount += (this._rainTarget - this.rainAmount) * Math.min(1, dt * 0.15);
-    if (this.lamps && (this._lampT -= dt) <= 0) { this._lampT = 0.25; this._pickLamps(cam); }
+    if (this.lamps && ((this._lampT -= dt) <= 0 || this._lampAt.distanceToSquared(cam) > 9)) {
+      this._lampT = 0.25;
+      this._lampAt.copy(cam);
+      this._pickLamps(cam);
+    }
     const ru = this.rainMat.uniforms;
     ru.time.value = t; ru.camPos.value.copy(cam); ru.amount.value = this.rainAmount;
     ru.vel.value.set(ctx.wind.x * 0.8, -9, ctx.wind.z * 0.8);

@@ -97,25 +97,32 @@ const vertexShader = /* glsl */`
     float k = aVis * uGain * smoothstep(1.0, 3.0, d);
     vKind = aLamp.w;
     vUv = position.xy;
-    if (k < 0.002) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    vR = 1.0;
+    vCol = vec3(0.0);
+    // Written so that a NaN also drops the sprite.
+    if (!(k > 0.002)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     vec3 wp;
     if (aLamp.w < 0.5) {
       // Further off, multiple scattering spreads the glow into the haze.
       float grow = 1.0 + d / 40.0;
       float R = uRadius * 1.15 * grow * aTint.a;
       float pull = min(uPull, max(0.0, d - 1.0) * 0.5);
-      vec3 right = normalize(abs(f.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : cross(vec3(0.0, 1.0, 0.0), f));
+      // Camera straight under or over the lamp: any sideways axis will do.
+      vec3 side = cross(vec3(0.0, 1.0, 0.0), f);
+      float ls = length(side);
+      vec3 right = ls > 1e-3 ? side / ls : vec3(1.0, 0.0, 0.0);
       vec3 up = cross(f, right);
-      float s = R * (d - pull) / d;
+      float s = R * max(d - pull, 1e-3) / d;
       wp = P + f * pull + (right * position.x + up * position.y) * s;
       float T = exp(-uFog * uFog * d * d);
       k *= (0.3 + 0.7 * T) / (grow * grow);
-      vR = R;
+      vR = max(R, 1e-3);
     } else {
       // Cone of lit rain under a lamp head: a sprite turning round the
       // vertical, from the lamp down to the ground.
-      float H = aTint.a;
-      vec3 fh = normalize(vec3(toCam.x, 0.0, toCam.z) + vec3(1e-4, 0.0, 0.0));
+      float H = max(aTint.a, 0.1);
+      float lh = length(toCam.xz);
+      vec3 fh = lh > 1e-3 ? vec3(toCam.x, 0.0, toCam.z) / lh : vec3(0.0, 0.0, 1.0);
       vec3 right = vec3(fh.z, 0.0, -fh.x);
       float t = 0.5 - 0.5 * position.y;
       wp = P + fh * min(0.3, d * 0.3) + right * position.x * mix(0.15, 0.75 * H, t) * 1.05 - vec3(0.0, t * H, 0.0);
@@ -124,7 +131,7 @@ const vertexShader = /* glsl */`
       k *= T;
       vR = H;
     }
-    vCol = aTint.rgb * k;
+    vCol = max(aTint.rgb * k, vec3(0.0));
     gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
   }`;
 
@@ -135,16 +142,19 @@ const fragmentShader = /* glsl */`
     float e;
     if (vKind < 0.5) {
       // Core in metres round the glass; the glow scales with the sprite.
-      float u = length(vUv), c = u * vR / uCore, h = u / uSigma;
+      float u = min(length(vUv), 1.0), c = u * max(vR, 1e-3) / uCore, h = u / uSigma;
       e = uCoreGain * exp(-2.5 * c * c) + uHalo * exp(-0.5 * h * h);
-      e *= 1.0 - smoothstep(0.8, 1.0, length(vUv));
+      e *= 1.0 - smoothstep(0.8, 1.0, u);
     } else {
-      float t = vUv.y, q = abs(vUv.x);
+      // Interpolation can overshoot the quad's edge a little: clamp first.
+      float t = clamp(vUv.y, 0.0, 1.0), q = min(abs(vUv.x), 1.0);
       // Chord through the cone, brightest near the lamp, gone at the ground.
       float across = sqrt(max(0.0, 1.0 - q * q));
-      e = uCone * across * pow(1.0 - t, 1.3) * smoothstep(0.0, 0.08, t);
+      e = uCone * across * pow(max(1.0 - t, 0.0), 1.3) * smoothstep(0.0, 0.08, t);
     }
-    vec3 col = vCol * e;
+    vec3 col = min(vCol * e, vec3(64.0));
+    // Never let a NaN through: the bloom chain spreads one into a black box.
+    if (!(col.r >= 0.0 && col.g >= 0.0 && col.b >= 0.0) || any(isnan(col))) discard;
     if (max(col.r, max(col.g, col.b)) < 0.0005) discard;
     gl_FragColor = vec4(col, 1.0);
   }`;
@@ -232,7 +242,7 @@ export class LampHalos {
       const i = this.cursor = (this.cursor + 1) % n;
       this.target[i] = this._sees(i, cam);
     }
-    const ease = jump ? 1 : Math.min(1, dt * 6);
+    const ease = jump ? 1 : Math.min(1, Math.max(0, dt || 0) * 6);
     for (let i = 0; i < n; i++) this.vis[i] += (this.target[i] - this.vis[i]) * ease;
     this.visAttr.needsUpdate = true;
   }
