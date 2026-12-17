@@ -28,7 +28,7 @@ const linear = hex => new THREE.Color(hex);
 const glow = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
 
 // A dark navy, not black: the floodlit side must still read at night.
-const hullBlack = 0x232d3b, bootRed = 0x84231b, shipWhite = 0xe6e9e3, seam = 0xc4c8c3;
+const hullBlack = 0x2c3746, bootRed = 0x84231b, shipWhite = 0xe6e9e3, seam = 0xc4c8c3;
 const deckGrey = 0x5d6568, steel = 0x556a74, zinc = 0xb2c3c6;
 const rubber = 0x141516, lifeOrange = 0xf06a1c, coral = 0xed266b, ivory = 0xe6eef0;
 const concrete = 0x8b8f8f, castIron = 0x1b1c1d, galv = 0x9aa5a8, craneRed = 0xa83c1e;
@@ -426,7 +426,7 @@ const HULL_GLSL = /* glsl */`
 function hullMesh(level) {
   if (!hullParts.length) return;
   const m = new THREE.MeshPhysicalMaterial({ name: 'tideway-hull', vertexColors: true, metalness: 0,
-    roughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.2 });
+    roughness: 0.45, clearcoat: 0.6, clearcoatRoughness: 0.12 });
   level.mats.surfaceOf.set(m, 'metal');
   level.mats.applyUnify(m, { grime: 0.05, wet: 0.5, rmin: 0.3, sat: 1, contact: 0.3, streaks: 0.15 });
   const unify = m.onBeforeCompile, key = m.customProgramCacheKey;
@@ -536,7 +536,13 @@ function hull(d) {
     return [a, y, ZC + halfBreadth(a, y) + off];
   };
   letters(d, 'TIDEWAY', 1.45, 0.26, 0xeef0ea, (u, v) => onHull(0.012)(u - 6, v + 0.75));
-  letters(d, 'STELLA NORD', 0.42, 0.075, 0xeef0ea, (u, v) => onHull(0.012)(u + 27.5, v + 3.45));
+  letters(d, 'STELLA NORD', 0.42, 0.075, 0xcfd0c8, (u, v) => onHull(0.012)(u + 27.5, v + 3.45));
+  // The bow name has had a few winters: rust weeps from the plate seam
+  // and the fender scrapes under the letters.
+  for (let k = 0; k < 14; k++) {
+    const a = 27.4 + 3.6 * hash(k, 71), len = 0.25 + 0.9 * hash(k, 72), y = 3.42 - len / 2;
+    d.box(a, y, ZC + halfBreadth(a, y) + 0.011, 0.012 + 0.014 * hash(k, 73), len, 0.003, k % 3 ? 0x4a2414 : 0x6b3a20, 'powder', 0, hullYaw(a, y));
+  }
   letters(d, 'STELLA NORD', 0.34, 0.06, 0xeef0ea, (u, v) => [sternA(2.6) - 0.012, v + 2.55, ZC + u], 'enamel');
   // Bow thruster warning: a white disc with a cross, above the boot-top.
   for (const a of [31.4, -33.2]) {
@@ -677,17 +683,18 @@ function kelvin(K) {
   const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177 * Math.log(t - 10) - 305.0448;
   return new THREE.Color().setRGB(1, c(g), c(b), THREE.SRGBColorSpace);
 }
-// Cabin lamps run from warm 2700 K to 3400 K; the cooler state is 3600 to
-// 4000 K fluorescent. The tint is eased toward white, as the walls are.
+// Cabin lamps run from warm 2700 K to 3400 K; the cooler state is 4200 to
+// 5200 K LED. The tint is eased toward white, as the walls are. Brightness
+// varies two to one: a reading lamp only in some, the ceiling on in others.
 const cabinGlow = (state, seed) => state
-  ? kelvin(state === 1 ? 2700 + 700 * seed : 3600 + 400 * seed).lerp(new THREE.Color(1, 1, 1), 0.3).multiplyScalar((state === 1 ? 1.15 : 1) + 0.6 * seed)
+  ? kelvin(state === 1 ? 2700 + 700 * seed : 4200 + 1000 * seed).lerp(new THREE.Color(1, 1, 1), 0.2).multiplyScalar(state === 1 ? 0.7 + 0.9 * ((seed * 7.3) % 1) : 0.6 + 0.8 * ((seed * 5.1) % 1))
   : null;
 const doors = [-17.4, -2.2, 12.4];
 const cabinRows = [
   // y, half height, first a, pitch, count, half width, hash keys, dark and cool cut-offs
-  { y: SHIP.deckA, hh: 0.37, a0: -29.4, pitch: 1.9, n: 26, hw: 0.5, key: 101, dark: 0.3, cool: 0.48, skip: a => doors.some(x => Math.abs(x - a) < 0.9) },
-  { y: SHIP.deckB, hh: 0.66, a0: -25.1, pitch: 2.5, n: 18, hw: 1.0, key: 201, dark: 0.3, cool: 0.42, first: 1 },
-  { y: 10.35, hh: 0.45, a0: -25, pitch: 2.25, n: 15, hw: 0.575, key: 501, dark: 0.32, cool: 0.5 },
+  { y: SHIP.deckA, hh: 0.37, a0: -29.4, pitch: 1.9, n: 26, hw: 0.5, key: 101, dark: 0.4, cool: 0.62, skip: a => doors.some(x => Math.abs(x - a) < 0.9) },
+  { y: SHIP.deckB, hh: 0.66, a0: -25.1, pitch: 2.5, n: 18, hw: 1.0, key: 201, dark: 0.38, cool: 0.6, first: 1 },
+  { y: 10.35, hh: 0.45, a0: -25, pitch: 2.25, n: 15, hw: 0.575, key: 501, dark: 0.42, cool: 0.64 },
 ];
 
 // Window rows on the berth side for the sea shader: centre heights, spacing
@@ -790,7 +797,9 @@ const cabinGlsl = () => /* glsl */`
     float t = min(tx, min(ty, tz));
     vec3 h = ro + rd * t;
     float up = clamp((h.y - F) / (C - F), 0., 1.);
-    vec3 bronze = vec3(.434, .254, .122), wall = vec3(.584, .434, .254);
+    // Fit-outs differ by refit: warm veneer, grey laminate, pale blue or white.
+    float fit = cHash(seed + 31.);
+    vec3 bronze = vec3(.434, .254, .122), wall = fit < .4 ? vec3(.584, .434, .254) : fit < .65 ? vec3(.42, .42, .41) : fit < .85 ? vec3(.36, .42, .48) : vec3(.6, .6, .58);
     vec3 col;
     if (t == tz) {
       col = wall * .5 * (.35 + .8 * up);
@@ -1079,14 +1088,14 @@ function superstructure(d, put) {
   for (let i = 0; i < 26; i++) {
     const a = -29.4 + i * 1.9;
     if (doors.some(x => Math.abs(x - a) < 0.9)) continue;
-    shipWindow(d, a, SHIP.deckA, ZC + 7.04, 0, 1.0, 0.74, 0.14, cabinState(i, 101, 0.36, 0.5), hash(i, 102));
+    shipWindow(d, a, SHIP.deckA, ZC + 7.04, 0, 1.0, 0.74, 0.14, cabinState(i, 101, 0.4, 0.62), hash(i, 102));
     if (hash(i, 103) > 0.45) stain(d, a + (hash(i, 104) > 0.5 ? 0.5 : -0.5), SHIP.deckA - 0.38, ZC + 7.048, 0.03, 0.4 + 1.0 * hash(i, 105));
   }
   for (const a of doors) shipDoor(d, a, 3.62, ZC + 7.04);
   // Deck B: panoramic lounge windows.
   for (let i = 1; i < 19; i++) {
     const a = -27.6 + i * 2.5;
-    shipWindow(d, a, SHIP.deckB, ZC + 7.04, 0, 2.0, 1.32, 0.2, cabinState(i, 201, 0.12, 0.24), hash(i, 202));
+    shipWindow(d, a, SHIP.deckB, ZC + 7.04, 0, 2.0, 1.32, 0.2, cabinState(i, 201, 0.38, 0.6), hash(i, 202));
     if (hash(i, 203) > 0.45) stain(d, a + (hash(i, 204) > 0.5 ? 1.0 : -1.0), SHIP.deckB - 0.68, ZC + 7.048, 0.03, 0.4 + 1.0 * hash(i, 205));
   }
   // Forward lounge: windows wrap round the rounded front of deck B and C.
@@ -1102,7 +1111,7 @@ function superstructure(d, put) {
   for (let i = 0; i < 3; i++) shipWindow(d, 10.2 + i * 2.3, 10.35, ZC + 7.04, 0, 1.6, 1.2, 0.18, 1, hash(i, 401));
   // Boat deck house behind the lifeboats.
   for (let i = 0; i < 15; i++) {
-    shipWindow(d, -25 + i * 2.25, 10.35, ZC + 5.24, 0, 1.15, 0.9, 0.14, cabinState(i, 501, 0.4, 0.55), hash(i, 502));
+    shipWindow(d, -25 + i * 2.25, 10.35, ZC + 5.24, 0, 1.15, 0.9, 0.14, cabinState(i, 501, 0.42, 0.64), hash(i, 502));
   }
   for (const a of [-23.9, 7.6]) shipDoor(d, a, 9.02, ZC + 5.24);
   // Officers' deck behind the bridge.
@@ -2356,6 +2365,19 @@ const GLASS_RAIN_GLSL = /* glsl */`
     line *= .45 + .9 * smoothstep(.82, .97, bead);
     return line * fade * smoothstep(.62, .75, h + .1 * sin(p.y * .7 + h * 30.));
   }
+  // Beads on the outer pane, one per 3 cm cell with some missing. Returns
+  // coverage in x and a highlight on the top of each bead in y; far off the
+  // beads merge into their mean, a faint mist.
+  vec2 droplets(vec2 p, float footprint) {
+    vec2 c = floor(p / .03), f = fract(p / .03) - .5;
+    float r = .1 + .2 * gHash(c + 5.);
+    vec2 o = (vec2(gHash(c + 9.), gHash(c + 3.)) - .5) * (.8 - 2. * r);
+    vec2 v = (f - o) / r;
+    float fw = footprint / .03 / r, near = 1. - smoothstep(.008, .03, footprint);
+    float bead = (1. - smoothstep(1. - fw, 1. + fw, length(v * vec2(1., .85)))) * step(.4, gHash(c + 17.));
+    float hl = bead * smoothstep(.2, .7, -v.y * .8 + v.x * .3) * (1. - smoothstep(.4, 1., length(v + vec2(.2, -.35))));
+    return mix(vec2(.07, .006), vec2(bead, hl), near);
+  }
 `;
 
 // The windbreak: clear laminated glass with fresnel reflection, a faint
@@ -2988,7 +3010,7 @@ const TERMINAL_GLSL = /* glsl */`
   ${LINES_GLSL}
   ${GLASS_RAIN_GLSL}
   const vec3 T_LAMP = vec3(1., .93, .82), T_WARM = vec3(1., .7, .42);
-  const float T_CEIL = 7.66, T_SLOPE = .2233, T_E = .3;
+  const float T_CEIL = 7.66, T_SLOPE = .2233, T_E = .4;
   // The LED lines run the length of the hall in two rows, broken at each truss.
   float tLums(vec2 q, float fw) {
     return tPulse(abs(q.y) - 4.73, .05, fw) * (1. - tLines(q.x, 4., .15, fw));
@@ -3000,21 +3022,39 @@ const TERMINAL_GLSL = /* glsl */`
     return vec3(T_E) * (.6 + .4 * rows) * (1. - .45 * smoothstep(3.5, 7., h.y))
       + T_WARM * .55 / (1. + .5 * dot(d, d));
   }
-  // A lit print: a pale ground, a coloured band and a dark title.
-  vec3 tPrint(vec2 q, vec3 tint, float fw) {
-    vec3 c = mix(vec3(.85, .82, .76), tint, step(.55, q.y)) * .55;
-    c = mix(c, vec3(.03, .04, .07), tPulse(q.y - .7, .05, fw) * tPulse(q.x - .5, .3, fw));
-    float disc = 1. - smoothstep(.14 - fw, .14 + fw, length((q - vec2(.5, .32)) * vec2(1., 1.6)));
-    return mix(c, tint * .9, disc * .8);
+  // Type at a distance: a row of letters cap high, each a hashed stem and
+  // bar shape, with word spaces. Past a few pixels a letter it fades to the
+  // average ink, so the line reads as grey text rather than shimmering.
+  float tType(vec2 q, float cap, float len, float seed, float fw) {
+    float pitch = .66 * cap, lx = q.x / pitch, li = floor(lx), g = fract(lx) / .74;
+    if (q.y < 0. || q.y > cap || lx < 0. || lx > len / pitch || g > 1.) return 0.;
+    float h = gHash(vec2(li, seed));
+    if (gHash(vec2(li, seed + 3.)) < .16) return 0.;
+    float y = q.y / cap, sw = .2;
+    float sl = step(g, sw), sr = step(1. - sw, g), bt = step(1. - sw * .8, y), bb = step(y, sw * .8), bm = step(abs(y - .5), sw * .4);
+    float ink = h < .3 ? max(max(sl, sr), bm) : h < .55 ? max(sl, max(bt, max(bm, bb))) : h < .8 ? max(max(sl, sr), max(bt, bb)) : max(sl, max(bb, step(abs(g - .5), sw * .5)));
+    return mix(ink, .42, smoothstep(.12, .5, fw / cap));
   }
-  // A lightbox: navy face, a coloured letter square at its left end and
-  // white lettering.
+  // A lit print: a pale ground, a coloured header with a dark title, and
+  // timetable rows under it.
+  vec3 tPrint(vec2 q, vec3 tint, float fw) {
+    vec3 c = mix(vec3(.78, .76, .71) * .42, tint * .8, step(.78, q.y));
+    c = mix(c, vec3(.03, .04, .07), tType(q - vec2(.08, .84), .08, .7, 31., fw));
+    float rows = step(.08, q.y) * step(q.y, .72) * tPulse(fract(q.y / .07) - .5, .22, fw / .07) * step(.08, q.x) * step(q.x, .92);
+    return mix(c, vec3(.12, .13, .16), rows * mix(.85, .35, smoothstep(.01, .04, fw)) * step(.2, gHash(floor(q / vec2(.21, .07)))));
+  }
+  // A lightbox: navy face, a coloured square at its left end with a dark
+  // letter, and a white name with a smaller line under it.
   vec3 tLightbox(vec2 q, vec2 size, vec3 tint, float fw) {
     vec3 c = vec3(.02, .045, .11) * 1.4;
     float sq = step(q.x, size.y);
     c = mix(c, tint * 1.3, sq);
-    float text = tPulse(q.y - .55 * size.y, .17 * size.y, fw) * tLines(q.x, .12, .04, fw) * step(size.y * 1.2, q.x) * step(q.x, size.x * .8);
-    text = max(text, tPulse(q.y - .25 * size.y, .05 * size.y, fw) * step(size.y * 1.2, q.x) * step(q.x, size.x * .55));
+    vec2 l = (q - vec2(.5 * size.y)) / size.y;
+    float lf = fw / size.y, glyph = max(tPulse(length(l) - .23, .06, lf) * step(l.x, .08), tPulse(l.x - .12, .06, lf) * step(abs(l.y), .29));
+    c = mix(c, vec3(.02, .03, .06), glyph * sq);
+    float x0 = size.y * 1.25, cap = .34 * size.y;
+    float text = tType(q - vec2(x0, .42 * size.y), cap, size.x * .78 - x0, 7. + size.x, fw);
+    text = max(text, .8 * tType(q - vec2(x0, .14 * size.y), .14 * size.y, size.x * .5 - x0, 19. + size.x, fw));
     return mix(c, vec3(1.15), text * (1. - sq));
   }
   // The far wall: the navy fascia and its washers' line, navy post casings,
@@ -3264,7 +3304,7 @@ const TERMINAL_GLSL = /* glsl */`
       col = s.y < 4.6 ? vec3(.006, .008, .012) * (1. + 4. * flood) : vec3(.03, .031, .032) * (1. + 2. * flood);
       ${[[SHIP.deckA, 0.37, -29.4, 1.9, 0.5, 101], [SHIP.deckB, 0.66, -25.1, 2.5, 1.0, 201], [10.35, 0.45, -25, 2.25, 0.575, 501]].map(([y, hh, a0, p, hw, key]) => `{
         float a = (s.x - ${a0.toFixed(2)}) / ${p.toFixed(2)} + .5, cell = floor(a);
-        float lit = step(.32, gHash(vec2(cell, ${key.toFixed(1)}))) * tPulse((fract(a) - .5) * ${p.toFixed(2)}, ${hw.toFixed(3)}, fs) * tPulse(s.y - ${y.toFixed(2)}, ${hh.toFixed(2)}, fs);
+        float lit = step(.4, gHash(vec2(cell, ${key.toFixed(1)}))) * tPulse((fract(a) - .5) * ${p.toFixed(2)}, ${hw.toFixed(3)}, fs) * tPulse(s.y - ${y.toFixed(2)}, ${hh.toFixed(2)}, fs);
         col = mix(col, vec3(1., .82, .58) * (.8 + .5 * gHash(vec2(cell, 7.))), lit);
       }`).join('\n      ')}
     }
@@ -3279,12 +3319,17 @@ const TERMINAL_GLSL = /* glsl */`
     vec3 col = tHall(P, rd, pix);
     // Frosted safety bands across the full-height panes.
     float band = P.y < 2.6 ? max(tPulse(P.y - 1.04, .04, foot), tPulse(P.y - 1.46, .04, foot)) : 0.;
-    col = mix(col, vec3(.15, .155, .155), .55 * band);
+    col = mix(col, vec3(.1, .104, .104) + .3 * col, .4 * band);
     col *= (1. - F) * vec3(.8, .84, .82) * uTInterior;
-    // Rain blown in under the parapet runs down the lower panes.
-    float water = rivulets(P.xy, foot) * clamp(uRain * 1.5 + .25, 0., 1.) * smoothstep(3.6, 2.2, P.y);
-    col += (vec3(.05, .06, .065) + .15 * T_LAMP) * water;
-    return col + tEnv(P, vec3(rd.xy, -rd.z), pix, hz) * F;
+    vec3 env = tEnv(P, vec3(rd.xy, -rd.z), pix, hz);
+    // Rain blown in under the parapet runs down the lower panes and beads
+    // the rest; each bead scatters the hall light and catches the lamps.
+    float wet = clamp(uRain * 1.5 + .25, 0., 1.);
+    float water = rivulets(P.xy, foot) * wet * smoothstep(3.6, 2.2, P.y);
+    vec2 drop = droplets(P.xy + vec2(0., .4 * floor(P.x / 1.4)), foot) * wet * (.35 + .65 * smoothstep(5.6, 3.2, P.y));
+    col = mix(col, col * .7 + vec3(.012, .013, .014) + env * .25, drop.x);
+    col += (vec3(.05, .06, .065) + .15 * T_LAMP) * water + T_LAMP * .35 * drop.y;
+    return col + env * F;
   }
 `;
 function terminalGlass(level) {
@@ -3694,6 +3739,12 @@ export function harbourDetail(level, d, put) {
   // The floodlights' throw onto the ship's side, as logical lights a few
   // metres down their beams: baked, with live highlights on the hull.
   for (const x of floodMasts) level.interiorLight(x, 6.95, -28.4, 0xffd9b4, 40, 12);
+  // Each quay lantern throws a pool on the deck and reaches the hull; the
+  // deck floods under the boat deck wash the white house front, and the
+  // starboard sidelight tints the wing.
+  for (const x of [-34, -22, -10, 10, 22, 34]) level.interiorLight(x, 4.55, -26.6, warmLamp, 10, 10);
+  for (const a of [-23, -15.6, -7.2, 1.2, 8.3]) level.interiorLight(a, 8.45, ZC + 7.45, 0xfff0d0, 9, 8);
+  level.interiorLight(18.6, 14.6, ZC + 8.1, 0x30ff7a, 2.5, 5);
   quayInside(d, put);
   farQuay(d, lights);
   containerMesh(level);

@@ -59,6 +59,8 @@ export function lampSet(level, physics) {
   }
   // Rays only within the playable bounds: the skyline lamps stand alone.
   const b = level.lampBake, inside = p => !b || (p.x > b.min[0] && p.x < b.max[0] && p.z > b.min[2] && p.z < b.max[2] && p.y < b.max[1]);
+  // Rooms the level marks as still air (a tram saloon, a hall): no mist to glow.
+  const still = level.clearAir ?? [];
   const ray = (o, d, far) => {
     const h = physics?.raycast(o, d, far, SOLID);
     // A ray that starts inside the lamp's own housing reports zero: no answer.
@@ -67,13 +69,13 @@ export function lampSet(level, physics) {
   for (const m of lamps) {
     m.walled = 0;
     m.drop = 20;
-    m.enclosed = false;
+    m.enclosed = !m.indoor && still.some(box => box.containsPoint(m.pos));
     if (!physics || !inside(m.pos)) continue;
     DIRS.forEach((d, i) => { if (ray(m.pos, d, 0.5) < 0.5) m.walled |= 1 << i; });
     const round = AROUND.filter(d => ray(m.pos, d, 4) < 4).length;
     const near = AROUND.filter(d => ray(m.pos, d, 1.2) < 1.2).length;
     m.drop = Math.min(20, ray(m.pos, DOWN, 20));
-    m.enclosed = !m.indoor && round >= 7 && ray(m.pos, UP, 2) < 2;
+    m.enclosed ||= !m.indoor && round >= 7 && ray(m.pos, UP, 2) < 2;
     // A lamp head out in the open, high over the ground: a street or quay lamp.
     m.cone = !m.indoor && !m.enclosed && m.pos.y > 3 && near <= 1 && m.drop > 2.5 && m.power >= 0.3;
   }

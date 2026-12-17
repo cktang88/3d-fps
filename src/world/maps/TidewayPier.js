@@ -191,7 +191,53 @@ function treadWear(d, s, t, i, x, y) {
   if (rnd(k, 11) < 0.7) facePatch(d, streak(t * (x - s * 0.04 * rnd(k, 12)), y - 0.2, 0.016, 0.15 + 0.35 * rnd(k, 13), 0.007), c, n, 0.0115, wet, 'enamel');
 }
 
+// The quay's timber deck (|x| < 28.5, z -25.8 to -17) lies in boards
+// 0.222 m wide running out to the cope, the first joint at x 0.117. Some
+// boards have been renewed and are paler, screwed down with new bright
+// screws; steel access hatches over the service duct have rusted round
+// their bolts; oil and gum mark the walking lines.
+const BOARD = 2 / 9, BOARD0 = 0.117;
+function quayDeck(d) {
+  const top = 0.0155;
+  // Renewed boards: [board index, z start, length].
+  const renewed = [[-118, -25.7, 2.6], [-117, -24.1, 1.9], [-96, -22.4, 3.1], [-84, -25.5, 1.6], [-61, -25.6, 2.2], [-60, -24.3, 2.1],
+    [-29, -25.4, 2.4], [-12, -25.6, 1.8], [17, -24.9, 2.3], [28, -25.6, 2.1], [52, -25.3, 2.8], [53, -23.6, 1.5], [83, -25.6, 2.0], [104, -21.6, 3.4], [119, -25.1, 2.2]];
+  renewed.forEach(([k, z0, len], i) => {
+    const x0 = BOARD0 + k * BOARD + 0.006, x1 = x0 + BOARD - 0.012, tone = 0.85 + 0.3 * rnd(i, 1);
+    d.box((x0 + x1) / 2, top + 0.002, z0 + len / 2, x1 - x0, 0.004, len, new THREE.Color(0x6a5a46).multiplyScalar(tone), 'wood');
+    // Two bright screws at each joist, 0.6 m apart.
+    for (let z = z0 + 0.3; z < z0 + len - 0.1; z += 0.6) for (const u of [0.05, BOARD - 0.062]) {
+      d.add(new THREE.CircleGeometry(0.007, 6).rotateX(-Math.PI / 2).translate(x0 + u, top + 0.0045, z), zinc, 'metal');
+    }
+  });
+  // Access hatches: chequer plate in a frame worn bright, four bolts with
+  // rust bleeding into the timber, and two lifting slots.
+  for (const [x, z] of [[12.6, -23.6], [-12.6, -23.9], [25.2, -20.6], [-25.2, -21.2], [-5.4, -23.4]]) {
+    const k = Math.round(x * 10 + z);
+    floorPatch(d, chip(x, z, 0.56, 0.7, k), top + 0.0008, 0x3a2416);
+    d.box(x, top + 0.003, z, 0.98, 0.006, 0.68, 0x8a9194, 'metal');
+    d.box(x, top + 0.0045, z, 0.9, 0.006, 0.6, 0x4b5154, 'metal');
+    for (const a of sides) for (const b of sides) {
+      const bx = x + a * 0.4, bz = z + b * 0.25;
+      floorPatch(d, chip(bx, bz, 0.035 + 0.03 * rnd(k, a + b * 3), 1, k + a + 2 * b), top + 0.0077, rust);
+      d.add(new THREE.CircleGeometry(0.011, 6).rotateX(-Math.PI / 2).translate(bx, top + 0.0079, bz), 0x6d7275, 'metal');
+    }
+    for (const a of sides) floorPatch(d, rect(x + a * 0.3 - 0.025, x + a * 0.3 + 0.025, z - 0.007, z + 0.007), top + 0.0077, 0x060707, 'laminate');
+  }
+  // Oil drips where vans stood and dark wet patches, and trodden-in gum.
+  for (let i = 0; i < 9; i++) {
+    const x = (rnd(i, 3) - 0.5) * 54, z = -25.3 + 7.8 * rnd(i, 4);
+    if (Math.abs(Math.abs(x) - 14) < 4.5 && z > -22.5) continue;
+    floorPatch(d, chip(x, z, 0.15 + 0.3 * rnd(i, 5), 0.5 + 0.5 * rnd(i, 6), i + 300), top + 0.0006, 0x15120f);
+  }
+  for (let i = 0; i < 40; i++) {
+    const x = (rnd(i, 7) - 0.5) * 20, z = -25.2 + 2.5 * rnd(i, 8) + (rnd(i, 9) < 0.5 ? 0 : 5.5);
+    floorPatch(d, chip(x, z, 0.008 + 0.01 * rnd(i, 10), 1, i + 400), top + 0.0006, 0x55575a);
+  }
+}
+
 export function pierFittings(d, put) {
+  quayDeck(d);
   // The painted columns under the gantry and the larger quay pylons.
   let seed = 0;
   for (const x of [-8.9, -3.48, 3.48, 8.9]) for (const z of [-21.8, -18.2]) columnWear(d, [x, z], [0.25, 0.25], 2.72, 1.877, seed++);

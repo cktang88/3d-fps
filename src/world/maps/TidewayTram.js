@@ -27,7 +27,7 @@ const sides = [-1, 1], halfPi = Math.PI / 2;
 const HW = TRAM.width / 2, LEAN = Math.tan(3.5 * Math.PI / 180), WAIST = 1.1;
 const FOOT = 0.12, TURN = 0.05, WALL = 0.06;
 const RAKE = 12 * Math.PI / 180, RAKE_TAN = Math.tan(RAKE);
-const PILLAR = 7.12, NOSE_TOP = 1.15, GLASS_TOP = 2.89;
+const PILLAR = 7.12, NOSE_TOP = 1.0, GLASS_TOP = 2.89;
 // Bogies sit under the outer seat bays: 0.54 m resilient wheels on a
 // 1.05 m wheelbase, one under each seat, behind fairings with an arch
 // over each wheel.
@@ -52,7 +52,7 @@ const GROOVES = [-6.0, -4.6, -0.7, 0.7, 4.6, 6.0];
 // swelling 5 cm at 0.48 m and the lamp band.
 const NOSE = [[FOOT, 7.42], [0.14, 7.465], [0.165, 7.487], [0.2, 7.495], [0.26, 7.5], [0.31, 7.515],
   [0.36, 7.535], [0.42, 7.548], [0.48, 7.552], [0.54, 7.545], [0.58, 7.53], [0.62, 7.512],
-  [0.66, 7.505], [0.8, 7.503], [1.0, 7.499], [NOSE_TOP, 7.495]];
+  [0.66, 7.505], [0.8, 7.503], [0.9, 7.501], [NOSE_TOP, 7.499]];
 
 const maroon = 0x8e1527, ivory = 0xe6e2d6, roofGrey = 0xa7adb0, skirt = 0x2a2d31;
 const black = 0x0b0e11, rubber = 0x15181b, steel = 0x7d8a90, chrome = 0xb7c4c9;
@@ -644,7 +644,12 @@ export function streetcar(level, d, put, lit, { cx, open, number, lead }) {
   for (const k of sides) wipers.push(...cabEnd(c, k));
   saloon(c);
   seating(c);
-  level.mesh(roofCoat(level), mergeGeometries(c.roof), { cast: true });
+  // Level.mesh drops vertex colours, so the streaked roof goes in directly.
+  const roof = new THREE.Mesh(mergeGeometries(c.roof), roofCoat(level));
+  roof.name = 'tramRoof';
+  roof.castShadow = roof.receiveShadow = true;
+  roof.matrixAutoUpdate = false;
+  level.group.add(roof);
   level.interiorLight(X(-2.6), C - 0.25, Z, 0xfff1dd, 4.2, 6);
   level.interiorLight(X(2.6), C - 0.25, Z, 0xfff1dd, 4.2, 6);
   // Contact shadow under the body.
@@ -678,6 +683,11 @@ const GLYPHS = {
   // Access symbol, 6 units square: head, back, seat, leg and the wheel.
   wheelchair: [arc(2.7, 5.25, 0.42, 0.42, 0, 360, 8), [[2.55, 4.4], [2.4, 2.7], [4.0, 2.7], [4.7, 0.9], [5.3, 0.9]],
     [[2.5, 3.7], [3.7, 3.7]], arc(2.4, 2.0, 1.55, 1.55, 105, 395, 14)],
+  // Warning mark, the door-open arrows and the contactless waves.
+  bang: [[[2, 5.0], [2, 2.2]], [[2, 1.2], [2, 0.7]]],
+  open: [[[0.2, 3], [1.6, 3]], [[0.9, 3.9], [0.2, 3], [0.9, 2.1]], [[2.4, 3], [3.8, 3]], [[3.1, 3.9], [3.8, 3], [3.1, 2.1]],
+    [[2, 0.6], [2, 5.4]]],
+  tap: [arc(0.6, 3, 0.9, 1.1, -55, 55, 6), arc(0.6, 3, 1.9, 2.0, -50, 50, 8), arc(0.6, 3, 2.9, 2.9, -45, 45, 10)],
 };
 // Ribbon along a polyline with mitred joins, mapped by `place(x, y)`.
 function ribbon(line, half, place, pos, idx) {
@@ -900,7 +910,7 @@ function bellows(c, j) {
   }
   for (const e of sides) d.box(X(j + e * JOINT), 2.6, Z, 0.04, 0.02, 2 * (sideAt(top) - WALL), 0xc9ccc6, 'laminate');
   d.box(X(j), 2.603, Z, 2 * JOINT - 0.04, 0.01, 2 * (sideAt(top) - WALL) - 0.1, 0x6a7074, 'laminate');
-  d.add(turned([[0.56, 0], [0.575, 0.002], [0.59, 0]], 48, [X(j), F + 0.0062, Z], [X(j), F + 1, Z]), 0xb8bfc2, 'stainless');
+  d.add(turned([[0.55, 0], [0.555, 0.0015], [0.585, 0.0015], [0.59, 0]], 48, [X(j), F + 0.0062, Z], [X(j), F + 1, Z]), 0x4a5054, 'powder');
 }
 
 // ---- Glazing: returns, gaskets, glass, transom, hopper and inner frame ----
@@ -939,16 +949,16 @@ function doorway(c, t, dc, opened) {
   const hole = doorHole(dc);
   const portal = [...hole.slice(1), hole[0]];
   d.add(sweep(stations(portal, sideMap(c, t), nrm, false), [[0, 0.001], [0, -WALL - 0.006]], { towards: [1, 0] }), darkGrey, 'enamel');
-  // Aluminium threshold with a yellow nosing and LED step lights low in
-  // both reveals.
-  d.box(X(dc), F - 0.008, Z + t * (HW - 0.032), 1.29, 0.016, 0.07, 0x8d969a, 'metal');
+  // Satin aluminium threshold with a yellow nosing and LED step lights low
+  // in both reveals. All matt finishes, so the saloon lights do not flare
+  // off the sill onto the platform.
+  d.box(X(dc), F - 0.008, Z + t * (HW - 0.032), 1.29, 0.016, 0.07, 0x7d868a, 'powder');
   // The yellow nosing is worn back to aluminium where most feet land.
-  const worn = 0xa3aaad, half = col(yellow).clone().lerp(col(worn), 0.55);
-  for (const [a, b, tone, kind] of [[-0.645, -0.24, yellow, 'enamel'], [-0.24, -0.19, half, 'enamel'], [-0.19, 0.19, worn, 'metal'],
-    [0.19, 0.24, half, 'enamel'], [0.24, 0.645, yellow, 'enamel']]) {
-    d.box(X(dc + (a + b) / 2), F - 0.005, Z + t * (HW + 0.002), b - a, 0.014, 0.022, tone, kind);
+  const worn = 0x9aa1a4, half = col(yellow).clone().lerp(col(worn), 0.55);
+  for (const [a, b, tone] of [[-0.645, -0.24, yellow], [-0.24, -0.19, half], [-0.19, 0.19, worn], [0.19, 0.24, half], [0.24, 0.645, yellow]]) {
+    d.box(X(dc + (a + b) / 2), F - 0.005, Z + t * (HW + 0.002), b - a, 0.014, 0.022, tone, 'powder');
   }
-  d.add(flats(Array.from({ length: 25 }, (_, i) => [X(dc + (i - 12) * 0.05), F + 0.002, Z + t * (HW - 0.035), 0.012, 0.05])), 0x6f777b, 'metal');
+  d.add(flats(Array.from({ length: 25 }, (_, i) => [X(dc + (i - 12) * 0.05), F + 0.002, Z + t * (HW - 0.035), 0.012, 0.05])), 0x3a3f42, 'rubber');
   // Step lights: dim LEDs that pick out the threshold without flooding it.
   for (const s of sides) {
     d.box(X(dc + s * 0.641), F + 0.07, Z + t * (HW - 0.03), 0.008, 0.05, 0.03, glow(0xf4f7ff, opened ? 0.5 : 0.12), 'light');
@@ -957,16 +967,21 @@ function doorway(c, t, dc, opened) {
   // top 20 mm above the platform (0.25 m) and its nosing 30 mm out from
   // the skin, 60 mm short of the platform edge, with a yellow nosing.
   const stepY = 0.27, out = 0.03;
-  d.box(X(dc), stepY - 0.012, Z + t * (HW + out / 2 - 0.02), 1.27, 0.024, 0.04 + out, 0x8d969a, 'metal');
-  d.box(X(dc), stepY + 0.0005, Z + t * (HW + out - 0.008), 1.27, 0.002, 0.014, yellow, 'enamel');
-  d.add(flats(Array.from({ length: 24 }, (_, i) => [X(dc + (i - 11.5) * 0.052), stepY + 0.0008, Z + t * (HW + 0.002), 0.008, 0.03])), 0x6f777b, 'metal');
+  d.box(X(dc), stepY - 0.012, Z + t * (HW + out / 2 - 0.02), 1.27, 0.024, 0.04 + out, 0x7d868a, 'powder');
+  d.box(X(dc), stepY + 0.0005, Z + t * (HW + out - 0.008), 1.27, 0.002, 0.014, yellow, 'powder');
+  d.add(flats(Array.from({ length: 24 }, (_, i) => [X(dc + (i - 11.5) * 0.052), stepY + 0.0008, Z + t * (HW + 0.002), 0.008, 0.03])), 0x50575b, 'powder');
   // Door-open lamp and the outside push button.
   const yl = top + 0.06;
   d.box(X(dc), yl, Z + t * (sideAt(yl) + 0.004), 0.16, 0.05, 0.012, 0x15181b, 'enamel');
   d.box(X(dc), yl, Z + t * (sideAt(yl) + 0.011), 0.1, 0.028, 0.006, opened ? glow(0xffa43a, 2.2) : 0x3a2a14, opened ? 'light' : 'enamel');
-  const pb = dc + 0.76, pn = sideNormal(1.1, t);
-  d.add(turned([[0, 0], [0.04, 0], [0.042, 0.012], [0.036, 0.02], [0, 0.02]], 16, [X(pb), 1.1, Z + t * HW], [X(pb) + pn.x, 1.1 + pn.y, Z + t * HW + pn.z]), 0x1d2328, 'enamel');
-  d.add(turned([[0, 0.018], [0.024, 0.018], [0.026, 0.024], [0, 0.026]], 16, [X(pb), 1.1, Z + t * HW], [X(pb), 1.1, Z + t * (HW + 1)], true), opened ? glow(0x52ff8a, 1.4) : 0x1f5a34, opened ? 'light' : 'enamel');
+  // The button sits on a yellow plate with the door-open arrows above it;
+  // its LED ring shows green while the doors are released.
+  const pb = dc + 0.76, pn = sideNormal(1.1, t), face0 = Z + t * HW, plate = sideMap(c, t, 0.0015);
+  d.add(face(sheet(slice(roundPoly([[pb - 0.055, 1.03], [pb + 0.055, 1.03], [pb + 0.055, 1.235], [pb - 0.055, 1.235]], 0.012, 2)), plate), V(0, 0, t)), 0xe3b21a, 'enamel');
+  d.add(face(lettering(['open'], (x, y) => sideMap(c, t, 0.0022)(pb + t * x * 0.0075, 1.19 + y * 0.0075), 0.5), V(0, 0, t)), 0x111315, 'enamel');
+  d.add(turned([[0, 0], [0.04, 0], [0.042, 0.012], [0.036, 0.02], [0, 0.02]], 16, [X(pb), 1.1, face0], [X(pb) + pn.x, 1.1 + pn.y, face0 + pn.z]), 0x1d2328, 'enamel');
+  d.add(turned([[0.0275, 0.0205], [0.0345, 0.0205]], 24, [X(pb), 1.1, face0], [X(pb), 1.1, Z + t * (HW + 1)], true), opened ? glow(0x52ff8a, 1.6) : glow(0x2a7a48, 0.35), 'light');
+  d.add(turned([[0, 0.018], [0.024, 0.018], [0.026, 0.024], [0, 0.026]], 16, [X(pb), 1.1, face0], [X(pb), 1.1, Z + t * (HW + 1)], true), 0xc9ccc6, 'enamel');
   // Plug leaves: flush in the opening when shut, swung out and slid along
   // the body when open. Each leaf follows the tumblehome.
   for (const s of sides) leaf(c, t, opened ? dc + s * 0.98 : dc + s * 0.3225, opened ? 0.075 : 0, -s, opened, dc === 0);
@@ -1000,6 +1015,24 @@ function leaf(c, t, uc, lift, seal, opened, access) {
     const s3 = 0.11 / 6, glass = sideMap(c, t, lift - 0.0205), sign = sideMap(c, t, lift - 0.0198);
     d.add(face(sheet(slice(roundPoly([[uc - 0.075, 0.93], [uc + 0.075, 0.93], [uc + 0.075, 1.08], [uc - 0.075, 1.08]], 0.012, 2)), glass), V(0, 0, t)), 0x1f5fbf, 'enamel');
     d.add(face(lettering(['wheelchair'], (x, y) => sign(uc + t * (x - 0.6) * s3, 1.005 + y * s3), 0.55), V(0, 0, t)), 0xf2f2ee, 'enamel');
+  }
+  // Stickers on the outside of the glass: a yellow warning triangle by the
+  // closing edge of every leaf, and the fare notice on the leading leaf.
+  const sticker = sideMap(c, t, lift - 0.0198), ink = sideMap(c, t, lift - 0.0192), us = uc + seal * 0.17;
+  const tri = (r, y0) => [[us - r, y0], [us + r, y0], [us, y0 + r * 1.73]];
+  d.add(face(sheet(slice(roundPoly(tri(0.048, 1.4), 0.008, 2)), sticker), V(0, 0, t)), 0xe8b416, 'enamel');
+  d.add(face(sheet(slice(tri(0.044, 1.4035), [tri(0.036, 1.409)]), ink), V(0, 0, t)), 0x141517, 'enamel');
+  d.add(face(lettering(['bang'], (x, y) => ink(us + t * x * 0.007, 1.44 + y * 0.007), 0.6), V(0, 0, t)), 0x141517, 'enamel');
+  if (seal < 0) {
+    const uf = uc - 0.12, y0 = 1.06;
+    d.add(face(sheet(slice(roundPoly([[uf - 0.06, y0], [uf + 0.06, y0], [uf + 0.06, y0 + 0.16], [uf - 0.06, y0 + 0.16]], 0.01, 2)), sticker), V(0, 0, t)), 0xeeeee8, 'enamel');
+    d.add(face(sheet(slice([[uf - 0.06, y0 + 0.115], [uf + 0.06, y0 + 0.115], [uf + 0.06, y0 + 0.15], [uf - 0.06, y0 + 0.15]]), ink), V(0, 0, t)), maroon, 'enamel');
+    d.add(face(lettering(['tap'], (x, y) => ink(uf + t * (x * 0.009 - 0.02), y0 + 0.07 + y * 0.009), 0.45), V(0, 0, t)), 0x1d2328, 'enamel');
+    // Small print as grey lines.
+    for (let i = 0; i < 3; i++) {
+      const y = y0 + 0.022 + i * 0.012, w = [0.085, 0.07, 0.08][i];
+      d.add(face(sheet(slice([[uf - w / 2, y], [uf + w / 2, y], [uf + w / 2, y + 0.004], [uf - w / 2, y + 0.004]]), ink), V(0, 0, t)), 0x8a8f93, 'enamel');
+    }
   }
   // Soft rubber nosing along the closing edge.
   const ue = seal > 0 ? b : a, on = sideMap(c, t, lift - 0.022);
@@ -1240,18 +1273,28 @@ function cabEnd(c, k) {
   const eye = front(0.33, 0, 0.012);
   d.add(new THREE.TorusGeometry(0.03, 0.007, 6, 16).rotateX(halfPi).translate(...eye), 0xc4cacc, 'stainless');
   d.add(zone([0.62, 0.623]), grime(maroon, 0.55), 'enamel');
-  d.add(zone(noseRows(0.623, WAIST)), maroon, 'enamel');
-  d.add(zone([WAIST, WAIST + 0.025]), pinstripe, 'enamel');
-  d.add(zone([WAIST + 0.025, 1.16, 1.2]), black, 'enamel');
+  // The windscreen dips to 1.0 m on the centre line, down towards the lamp
+  // pods, and rises to 1.2 m at the corners where it meets the side window
+  // band. The livery bands under it dip with it. Rows are per column here.
+  const ref = planRow(1.05), dip = j => 1 - smooth(0.62, 0.92, Math.abs(ref[j][1]));
+  const foot = j => 1.2 - 0.2 * dip(j), waist = j => WAIST - 0.14 * dip(j);
+  const warped = (rows, from = 0, to = n - 1, lift = 0) => face(grid(rows.length, to - from + 1, (i, j) => {
+    const y = typeof rows[i] === 'number' ? rows[i] : rows[i](from + j);
+    return onNose(y, planRow(y)[from + j], lift);
+  }), outward);
+  d.add(warped(noseRows(0.623, WAIST).map(r => j => 0.623 + (r - 0.623) * (waist(j) - 0.623) / (WAIST - 0.623))), maroon, 'enamel');
+  d.add(warped([waist, j => waist(j) + 0.025]), pinstripe, 'enamel');
+  d.add(warped([j => waist(j) + 0.025, j => (waist(j) + 0.025 + foot(j)) / 2, foot]), black, 'enamel');
   // Windscreen: one curved pane from pillar to pillar, black frit at the
-  // pillars, along the head where the display shows through, and along the
-  // foot where the wiper spindles come through.
-  const glassRows = [1.2, 1.45, 1.7, 1.95, 2.2, 2.45, 2.62, ...ys(2.62, GLASS_TOP), GLASS_TOP];
-  level.mesh(paneGlass(level, SCREEN_GLASS, SCREEN), zone(glassRows, 1, n - 2), { cast: false });
-  d.add(inflate(zone(glassRows, 0, 1), 0.002), black, 'enamel');
-  d.add(inflate(zone(glassRows, n - 2, n - 1), 0.002), black, 'enamel');
+  // pillars, along the head where the display shows through, and a thin
+  // band along the foot where the wiper spindles come through, low enough
+  // that the desk shows.
+  const glassRows = [foot, j => (foot(j) + 1.45) / 2, 1.45, 1.7, 1.95, 2.2, 2.45, 2.62, ...ys(2.62, GLASS_TOP), GLASS_TOP];
+  level.mesh(paneGlass(level, SCREEN_GLASS, SCREEN), warped(glassRows, 1, n - 2), { cast: false });
+  d.add(inflate(warped(glassRows, 0, 1), 0.002), black, 'enamel');
+  d.add(inflate(warped(glassRows, n - 2, n - 1), 0.002), black, 'enamel');
   d.add(inflate(zone([2.86, 2.875, GLASS_TOP]), 0.002), black, 'enamel');
-  d.add(inflate(zone([1.2, 1.29, 1.38]), 0.002), black, 'enamel');
+  d.add(inflate(warped([foot, j => foot(j) + 0.03, j => foot(j) + 0.06]), 0.002), black, 'enamel');
   d.add(zone([GLASS_TOP, ...ys(GLASS_TOP, ROOF.crown), ROOF.crown]), ivory, 'enamel');
   d.add(zone([ROOF.crown, ...ys(ROOF.crown, TRAM.roof), TRAM.roof]), 0x8a9193, 'powder');
 
@@ -1937,7 +1980,7 @@ function floor(c) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   level.mesh(vinyl(level), g, { cast: false });
   for (const dc of TRAM.doors) for (const t of sides) {
-    d.box(X(dc), F + 0.008, Z + t * (inner - 0.05), 1.3, 0.006, 0.09, yellow, 'enamel');
+    d.box(X(dc), F + 0.008, Z + t * (inner - 0.05), 1.3, 0.006, 0.09, yellow, 'powder');
     d.add(flats(Array.from({ length: 27 }, (_, i) => [X(dc + (i - 13) * 0.045), F + 0.0085, Z + t * (inner - 0.37), 0.012, 0.5])), 0x1d2124, 'stone');
   }
 }
@@ -1970,17 +2013,17 @@ function pixels(n, paint, wrap) {
 }
 function vinyl(level) {
   return texture(level, 'vinyl', () => {
-    // Mid-grey ground (0x4d5357 overall) with white, black and a few blue
-    // flecks; the map is near white so the colour sets the tone.
+    // Mid-grey ground with white, black and a few blue flecks; the map is
+    // near white so the material colour sets the tone.
     const map = pixels(128, (x, y, rand) => {
-      const q = rand(), n = 236 + Math.floor(rand() * 12);
-      if (q < 0.04) return [255, 255, 252];
-      if (q < 0.08) return [92, 94, 98];
-      if (q < 0.088) return [140, 170, 215];
+      const q = rand(), n = 228 + Math.floor(rand() * 16);
+      if (q < 0.045) return [255, 255, 252];
+      if (q < 0.09) return [70, 72, 76];
+      if (q < 0.1) return [120, 150, 200];
       return [n, n, n];
     }, THREE.RepeatWrapping);
     const m = new THREE.MeshStandardMaterial({ map, roughness: 0.6, metalness: 0 });
-    m.color.set(0x4d5357);
+    m.color.set(0x6a7175);
     m.name = 'tramVinyl';
     level.mats?.applyUnify?.(m, { grime: 0.03, wet: 0.1, rmin: 0.5, sat: 1, contact: 0.3, streaks: 0 });
     level.mats?.surfaceOf?.set(m, 'concrete');

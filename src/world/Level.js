@@ -2156,17 +2156,27 @@ export class Level {
       const clear = [...this.indoorVolumes, ...(this.clearAir ?? [])];
       const fog = g.renderer.scene.fog;
       const BASE = 1.3, REF = 0.4, FLOOR = 0.08, K = 0.55;
+      const q = new THREE.Vector3();
       this.meter = (cam) => {
         if (!ex) return;
         const p = cam.position, now = performance.now();
+        // In a room (a tram saloon, the hall) the meter reads that room only:
+        // its samples stay inside the walls.
+        const room = clear.find((b) => b.containsPoint(p));
         let E = 0;
-        for (const [dx, dz] of [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) E += bakeIrradianceAt(p.x + dx, p.y - 0.4, p.z + dz);
+        for (const [dx, dz] of [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) {
+          q.set(p.x + dx, p.y - 0.4, p.z + dz);
+          if (room) q.clamp(room.min, room.max);
+          E += bakeIrradianceAt(q.x, q.y, q.z);
+        }
         const target = THREE.MathUtils.clamp(BASE * Math.pow((REF + FLOOR) / (E / 5 + FLOOR), K), BASE * 0.35, BASE * 1.4);
-        const cut = p.distanceToSquared(last) > 16;
+        this.meterReading = { E: E / 5, target };
+        // A jump no walk can make between frames (spawn, teleport, a QA view) is a cut.
+        const cut = p.distanceToSquared(last) > 2.25;
         const dt = Math.min(0.25, (now - t) / 1000);
         ex.value = cut ? target : ex.value + (target - ex.value) * (1 - Math.exp(-dt / (target < ex.value ? 0.4 : 0.8)));
         if (fog?.isFogExp2) {
-          const want = clear.some((b) => b.containsPoint(p)) ? NIGHT.fog * 0.3 : NIGHT.fog;
+          const want = room ? NIGHT.fog * 0.3 : NIGHT.fog;
           fog.density = cut ? want : fog.density + (want - fog.density) * (1 - Math.exp(-dt / 0.5));
         }
         last.copy(p); t = now;

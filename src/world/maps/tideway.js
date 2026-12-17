@@ -3,7 +3,7 @@ import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tidewayDetail } from './TidewayDetail.js';
 import { streetcar } from './TidewayTram.js';
-import { hallFrontage, litterBins, stopBays, streetLayers, tramStop, tramStreet } from './TidewayStreet.js';
+import { hallFrontage, litterBins, stopBays, stopFurniture, streetLayers, tramStop, tramStreet } from './TidewayStreet.js';
 import { hallDetail } from './TidewayHall.js';
 import { forecourtCars } from './TidewayCars.js';
 import { harbourDetail, parapetMaterial, skyline, windbreakGlass } from './TidewayHarbour.js';
@@ -1049,7 +1049,7 @@ export function build(level) {
     if (placed) level.blob(placed.center.x, placed.center.z, placed.size.x * 1.25 + 0.3, placed.size.z * 1.25 + 0.3,
       rot, y + 0.012, placed.size.y > 0.5 ? 1 : 0.5);
   };
-  const stopBins = [];
+  const stopBins = [], stopBags = [];
   for (const s of sides) {
     const x = s * 12.6;
     for (let i = 0; i < 20; i++) sign('step',x+(i-9.5)*0.78,top+0.013,18.96,0.78,0.26,Math.PI,true);
@@ -1062,7 +1062,10 @@ export function build(level) {
     standing('trashCan', s * 5.2, 14.64);
     level.propInst.trashCan?.pop();
     stopBins.push([s * 5.2, 14.64]);
+    // The sack is modelled in TidewayStreet; the prop keeps its collider.
     standing('trashbag', s * 5.8, 14.56);
+    level.propInst.trashbag?.pop();
+    stopBags.push([s * 5.8, 14.56, s * 0.7]);
     for (const dx of [-3, 3]) pylons(dx, 15.1 + s * 1.46, 3.5, 0.16, 0.18, top);
     box('glass', 2.1 * s, top + 1.57, 15.1, 0.07, 3.13, 2.55, { cast: false });
     edge(pink, 0, top + 3.45, 15.1 + 1.76 * s, 6.85, 0.08, 0.05);
@@ -1109,6 +1112,7 @@ export function build(level) {
     stopBays(level, d, put, street.lit, cladBays);
     hallFrontage(level, d, street, cladBays);
     litterBins(level, d, stopBins);
+    stopFurniture(level, d, street, { benches: [[0, 15.24], ...sides.map(s => [s * 7.58, 14.7])], bins: stopBins, bags: stopBags, bays: cladBays });
     // Parked cars on both forecourts, with the old cars' colliders.
     forecourtCars(level, d);
     tramStreet(level, d, { ...street, footway: platform(level, 'paving', sign) });

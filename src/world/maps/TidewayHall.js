@@ -319,15 +319,16 @@ function sprinklers(d) {
 }
 
 // Pendent sprinkler head: reducing tee, threaded body, two frame arms, a
-// glass bulb and a slotted deflector. Six sides read as round at 6 m.
+// glass bulb and a slotted deflector. Six sides read as round at 6 m, and
+// each profile keeps only the steps that show from the floor.
 function head(x, y, z) {
   const out = [];
-  out.push({ kind: 'red', g: lathe([[0, -0.05], [0.012, -0.05], [0.014, -0.02], [0.024, -0.012], [0.024, 0]], 6).translate(x, y + 0.01, z) });
-  out.push({ kind: 'frame', g: lathe([[0, -0.026], [0.008, -0.026], [0.0135, -0.024], [0.0135, -0.016], [0.011, -0.014], [0.011, 0], [0, 0]], 6).translate(x, y - 0.04, z) });
+  out.push({ kind: 'red', g: lathe([[0, -0.05], [0.013, -0.05], [0.024, -0.008], [0.024, 0]], 6).translate(x, y + 0.01, z) });
+  out.push({ kind: 'frame', g: lathe([[0, -0.026], [0.0135, -0.024], [0.011, -0.014], [0.011, 0]], 6).translate(x, y - 0.04, z) });
   for (const k of sides) {
     out.push({ kind: 'frame', g: new THREE.BoxGeometry(0.004, 0.024, 0.005).translate(x + k * 0.008, y - 0.077, z) });
   }
-  out.push({ kind: 'frame', g: lathe([[0, -0.004], [0.018, -0.004], [0.019, -0.002], [0.018, 0], [0, 0]], 6).translate(x, y - 0.088, z) });
+  out.push({ kind: 'frame', g: lathe([[0, -0.004], [0.019, -0.003], [0, 0]], 6).translate(x, y - 0.088, z) });
   out.push({ kind: 'bulb', g: new THREE.CylinderGeometry(0.0028, 0.0028, 0.018, 4).translate(x, y - 0.076, z) });
   return out;
 }
@@ -1039,19 +1040,68 @@ function pierGate(d, level, P, quad) {
 // and snacks on lit shelves behind glass, and a hot-drinks unit. Their glow
 // is baked onto the floor in front of them.
 const vending = { x: 11.52, from: -5.2, width: 0.85, top: 1.86, kinds: ['drinks', 'snacks', 'coffee'] };
+// Shelves from the bottom of the window up: what stands on each and its
+// height. Columns hold one product each, as the spirals are loaded.
 const vendStock = {
-  drinks: { brand: 0xd8262f, rows: 5, per: 7, w: 0.062, h: 0.12, colours: [0xd8262f, 0x1f5fb0, 0xf2c230, 0x2e9a4a, 0xf07a1a, 0xe9ecec, 0x7a2f8f] },
-  snacks: { brand: 0x2a5fa8, rows: 6, per: 5, w: 0.09, h: 0.11, colours: [0xe8b923, 0xc0392b, 0x3a7bd5, 0x8e44ad, 0x27ae60, 0xd35400] },
+  drinks: { brand: 0xd8262f, rows: [['bottle', 0.25], ['bottle', 0.25], ['can', 0.145], ['can', 0.145], ['can', 0.145], ['can', 0.145]] },
+  snacks: { brand: 0x2a5fa8, rows: [['bottle', 0.25], ['bar', 0.2], ['bag', 0.23], ['bag', 0.23], ['bag', 0.23]] },
 };
+const vendColours = {
+  can: [0xd8262f, 0x1f5fb0, 0xf2c230, 0x111315, 0x2e9a4a, 0xe9ecec, 0xf07a1a],
+  bottle: [0x9cc8e0, 0xf08a1a, 0x2a1208, 0xe8e070, 0x9bbf5a, 0x9cc8e0],
+  cap: [0x1f5fb0, 0xe9ecec, 0xd8262f, 0x2e9a4a, 0xf2c230, 0x1f5fb0],
+  bag: [0xe8b923, 0xc0392b, 0x3a7bd5, 0x8e44ad, 0x27ae60],
+  bar: [0x5a2d1a, 0xc33b52, 0x1d2227, 0xe8b923, 0x2a5fa8],
+};
+// Products are front halves pressed to 40 mm deep, so the machine stays
+// under 50 mm proud of the wall; from the front they keep their round
+// silhouettes and highlights.
+const vendShapes = (() => {
+  const halfLathe = (profile, seg) => new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), seg, -halfPi, Math.PI).scale(1, 1, 0.55);
+  return {
+    can: halfLathe([[0, 0], [0.03, 0.004], [0.0325, 0.014], [0.0325, 0.1], [0.027, 0.115], [0, 0.115]], 6),
+    bottle: halfLathe([[0, 0], [0.03, 0.002], [0.032, 0.02], [0.031, 0.12], [0.026, 0.15], [0.012, 0.18], [0.012, 0.19]], 6),
+    label: new THREE.CylinderGeometry(0.0322, 0.0322, 0.06, 6, 1, true, -halfPi, Math.PI).scale(1, 1, 0.55),
+    cap: new THREE.CylinderGeometry(0.0135, 0.0135, 0.022, 6, 1, false, -halfPi, Math.PI).scale(1, 1, 0.55),
+    bag: new THREE.SphereGeometry(1, 6, 5, 0, Math.PI).scale(0.046, 0.08, 0.017),
+    seal: new THREE.BoxGeometry(0.088, 0.014, 0.006),
+    bar: new THREE.BoxGeometry(0.036, 0.13, 0.012),
+    // A loaded spiral: one and a quarter turns of 3 mm wire.
+    coil: new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 11 }, (_, i) => {
+      const t = i / 10 * 2.5 * Math.PI;
+      return new THREE.Vector3(0.047 * Math.sin(t), 0.047 * Math.cos(t), 0.006 + 0.03 * i / 10);
+    })), 14, 0.0016, 3, false),
+  };
+})();
+function vendGlass(level) {
+  if (level.hallVendGlass) return level.hallVendGlass;
+  // Clearer and glossier than the shared glazing, so the products show and
+  // the hall's lights catch the front.
+  const m = level.hallVendGlass = level.mats.get('glass').clone();
+  m.name = 'hallVendGlass';
+  m.color.setHex(0x9aa8ae);
+  m.opacity = 0.16;
+  m.roughness = 0.03;
+  m.envMapIntensity = 2.2;
+  return m;
+}
 
 function vendingBank(d, level) {
-  const glass = level.mats.get('glass');
+  const glass = vendGlass(level);
   const { x, from, width, top } = vending;
   vending.kinds.forEach((kind, i) => {
     const m = faceMatrix(x - 0.008, 0, from + (i + 0.5) * width, -halfPi);
     const part = (w, h, dp, px, py, pz, color, kd) => d.add(new THREE.BoxGeometry(w, h, dp).translate(px, py, pz).applyMatrix4(m), color, kd);
+    const put = (g, px, py, pz, color, kd) => d.add(g.clone().translate(px, py, pz).applyMatrix4(m), color, kd);
     const stock = vendStock[kind], W = width - 0.02;
-    part(W, top, 0.03, 0, top / 2, 0.015, 0x1c2024, 'powder');
+    const wx = -0.08, ww = 0.56, y0 = 0.55, y1 = 1.7;
+    if (stock) {
+      // Cabinet around a recessed window: the products stand in the recess.
+      part(W, y0, 0.03, 0, y0 / 2, 0.015, 0x1c2024, 'powder');
+      part(W, top - y1, 0.03, 0, (top + y1) / 2, 0.015, 0x1c2024, 'powder');
+      part(wx - ww / 2 + W / 2, y1 - y0, 0.03, (-W / 2 + wx - ww / 2) / 2, (y0 + y1) / 2, 0.015, 0x1c2024, 'powder');
+      part(W / 2 - wx - ww / 2, y1 - y0, 0.03, (W / 2 + wx + ww / 2) / 2, (y0 + y1) / 2, 0.015, 0x1c2024, 'powder');
+    } else part(W, top, 0.03, 0, top / 2, 0.015, 0x1c2024, 'powder');
     part(W - 0.04, 0.09, 0.003, 0, top - 0.07, 0.031, glow(stock?.brand ?? 0x7a4a2a, 1.3), 'light');
     // Keypad column: screen, twelve keys, card reader with its LED, coin slot.
     const kx = 0.29;
@@ -1064,20 +1114,38 @@ function vendingBank(d, level) {
     part(0.5, 0.2, 0.003, -0.08, 0.3, 0.031, 0x0b0c0d, 'powder');
     part(0.52, 0.018, 0.01, -0.08, 0.41, 0.035, 0xb9bec2, 'stainless');
     if (stock) {
-      // Window: lit back panel, shelves with price strips, products in rows.
-      const wx = -0.08, ww = 0.56, y0 = 0.55, y1 = 1.7, step = (y1 - y0) / stock.rows;
-      part(ww, y1 - y0, 0.002, wx, (y0 + y1) / 2, 0.031, glow(0xe8f0ff, 0.55), 'light');
-      for (let r = 0; r < stock.rows; r++) {
-        const y = y0 + r * step + 0.01;
-        part(ww, 0.012, 0.008, wx, y, 0.036, glow(0xffffff, 0.7), 'light');
-        for (let j = 0; j < stock.per; j++) {
-          const c = stock.colours[(r * 3 + j * 5 + i) % stock.colours.length];
-          const px = wx - ww / 2 + (j + 0.5) * ww / stock.per;
-          part(stock.w, stock.h, 0.006, px, y + 0.006 + stock.h / 2, 0.036, glow(c, 0.6), 'light');
+      // Lit back panel, white recess sides, shelf trays with an LED line
+      // under each front edge, and the stock.
+      part(ww, y1 - y0, 0.002, wx, (y0 + y1) / 2, 0.001, glow(0xe8f0ff, 0.4), 'light');
+      for (const e of sides) part(0.004, y1 - y0, 0.04, wx + e * (ww / 2 - 0.002), (y0 + y1) / 2, 0.02, 0xd9dcde, 'laminate');
+      let y = y0;
+      stock.rows.forEach(([item, h], r) => {
+        part(ww, 0.008, 0.04, wx, y + 0.004, 0.02, 0x9aa0a6, 'stainless');
+        part(ww, 0.022, 0.003, wx, y - 0.003, 0.0405, 0xe9ecec, 'laminate');
+        part(ww - 0.01, 0.004, 0.004, wx, y + h - 0.006, 0.036, glow(0xf4f8ff, 1.6), 'light');
+        const per = item === 'can' ? 7 : item === 'bottle' ? (kind === 'drinks' ? 6 : 5) : 5, pitch = ww / per;
+        for (let j = 0; j < per; j++) {
+          const px = wx - ww / 2 + (j + 0.5) * pitch, base = y + 0.008, z = 0.02;
+          const colours = vendColours[item], c = colours[(j + r * 2 + i) % colours.length];
+          if (item === 'can') put(vendShapes.can, px, base, z, c, 'glass');
+          if (item === 'bottle') {
+            put(vendShapes.bottle, px, base, z, vendColours.bottle[(j + r + i) % 6], 'glass');
+            put(vendShapes.label, px, base + 0.085, z, vendColours.cap[(j + 2 * r) % 6], 'laminate');
+            put(vendShapes.cap, px, base + 0.199, z, vendColours.cap[(j + r) % 6], 'laminate');
+          }
+          if (item === 'bag' || item === 'bar') {
+            // Products hang in their spiral, which shows in front of them.
+            put(vendShapes.coil, px, base + 0.055, 0, 0x9aa0a6, 'stainless');
+            if (item === 'bag') {
+              put(vendShapes.bag, px, base + 0.09, 0.016, c, 'glass');
+              for (const k of sides) put(vendShapes.seal, px, base + 0.09 + k * 0.083, 0.016, c, 'glass');
+            } else for (const k of sides) put(vendShapes.bar, px + k * 0.02, base + 0.068, 0.016 + k * 0.004, c, 'glass');
+          }
         }
-      }
+        y += h;
+      });
       for (const e of sides) part(0.02, y1 - y0 + 0.04, 0.012, wx + e * (ww / 2 + 0.01), (y0 + y1) / 2, 0.036, 0x9aa0a6, 'stainless');
-      for (const y of [y0 - 0.01, y1 + 0.01]) part(ww + 0.04, 0.02, 0.012, wx, y, 0.036, 0x9aa0a6, 'stainless');
+      for (const yy of [y0 - 0.01, y1 + 0.01]) part(ww + 0.04, 0.02, 0.012, wx, yy, 0.036, 0x9aa0a6, 'stainless');
       level.mesh(glass, new THREE.PlaneGeometry(ww, y1 - y0).translate(wx, (y0 + y1) / 2, 0.043).applyMatrix4(m), { cast: false });
     } else {
       // Hot drinks: a backlit coffee panel over the cup bay.
@@ -1139,25 +1207,115 @@ function lobbyServices(d) {
 const litter = [[35.1, 0, -6.05, 0.7, 'cup'], [-33.68, 0.483, -5.13, 1.75, 'paper'], [13.1, 0, 4.85, 0.3, 'paper'],
   [-2.6, 0, -5.6, 2.6, 'cup'], [-15.4, 0, -5.5, 1.1, 'paper']];
 
-function litterBits(d) {
-  for (const [x, y, z, yaw, kind] of litter) {
-    const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
-    const add = (g, c, kd) => d.add(g.applyMatrix4(m), c, kd);
-    if (kind === 'cup') {
-      // On its side and trodden: 40 mm high at most.
-      const squash = new THREE.Matrix4().makeScale(1, 0.55, 1).multiply(new THREE.Matrix4().makeRotationZ(halfPi));
-      add(new THREE.CylinderGeometry(0.045, 0.034, 0.11, 12, 1, true).applyMatrix4(squash).translate(0, 0.024, 0), 0xf1efe8, 'laminate');
-      add(new THREE.CylinderGeometry(0.044, 0.04, 0.035, 12, 1, true).applyMatrix4(squash).translate(-0.02, 0.025, 0), 0xc33b52, 'laminate');
-      add(new THREE.CylinderGeometry(0.047, 0.047, 0.006, 12).applyMatrix4(squash).translate(0.058, 0.024, 0), 0xe9ecec, 'laminate');
-    } else {
-      // Folded broadsheet: masthead, a photograph and columns of type.
-      add(new THREE.BoxGeometry(0.3, 0.008, 0.42).translate(0, 0.004, 0), 0xe4e0d6, 'laminate');
-      add(new THREE.BoxGeometry(0.26, 0.001, 0.045).translate(0, 0.0085, -0.17), 0x1d1f21, 'laminate');
-      add(new THREE.BoxGeometry(0.12, 0.001, 0.1).translate(-0.06, 0.0085, -0.07), 0x6f7376, 'laminate');
-      for (let i = 0; i < 7; i++) add(new THREE.BoxGeometry(0.11, 0.001, 0.006).translate(0.07, 0.0085, -0.1 + i * 0.02), 0x8a8d8f, 'laminate');
-      for (let i = 0; i < 6; i++) add(new THREE.BoxGeometry(0.26, 0.001, 0.006).translate(0, 0.0085, 0.02 + i * 0.025), 0x8a8d8f, 'laminate');
+// A trodden paper cup on its side: a 0.3 mm wall crumpled along creases and
+// flattened to about half its height, with a rolled lip at the mouth, a
+// printed sleeve and the inside visible through the mouth. Axis along +x.
+function crushedCup(seed) {
+  const seg = 12, rows = 4, len = 0.095, rb = 0.027, rt = 0.04;
+  const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233 + seed * 37.719) * 43758.5453; return v - Math.floor(v); };
+  const crease = Array.from({ length: seg }, (_, j) => 0.8 + 0.32 * hash(j, 1));
+  const ring = (i, extra) => Array.from({ length: seg }, (_, j) => {
+    const t = i / rows, a = j / seg * Math.PI * 2;
+    const r = (rb + (rt - rb) * t) * crease[j] * (0.86 + 0.18 * hash(j, i + 3)) + extra;
+    // The tread pushed the upper side down and splayed it sideways, more
+    // towards the mouth where the wall is unsupported.
+    const squash = 0.62 - 0.14 * t;
+    return new THREE.Vector3(t * len - len / 2 + 0.004 * (hash(j, i + 9) - 0.5), Math.sin(a) * r * squash, Math.cos(a) * r * (1.12 + 0.1 * t));
+  });
+  const shell = (from, to, extra, flip) => {
+    const pos = [];
+    for (let i = from; i < to; i++) {
+      const a = ring(i, extra), b = ring(i + 1, extra);
+      for (let j = 0; j < seg; j++) {
+        const k = (j + 1) % seg, quad = [a[j], b[j], b[k], a[j], b[k], a[k]];
+        for (const v of flip ? [quad[0], quad[2], quad[1], quad[3], quad[5], quad[4]] : quad) pos.push(v.x, v.y, v.z);
+      }
     }
+    return pos;
+  };
+  const geo = pos => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    return g;
+  };
+  // Base: a recessed disc, seen from outside and from within.
+  const base = [], b0 = ring(0, 0), c = new THREE.Vector3(-len / 2 + 0.004, 0, 0);
+  for (let j = 0; j < seg; j++) {
+    const k = (j + 1) % seg;
+    base.push(c.x, c.y, c.z, b0[k].x, b0[k].y, b0[k].z, b0[j].x, b0[j].y, b0[j].z);
+    base.push(c.x + 0.001, c.y, c.z, b0[j].x + 0.001, b0[j].y, b0[j].z, b0[k].x + 0.001, b0[k].y, b0[k].z);
   }
+  const lip = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ring(rows, 0.0012), true), seg, 0.0022, 4, true);
+  const parts = { paper: mergeGeometries([geo(shell(0, rows, 0, false)), geo(shell(0, rows, -0.0004, true)), geo(base), lip].map(clean)),
+    sleeve: geo(shell(1, rows - 1, 0.0012, false)) };
+  // Rest the lowest point on the floor.
+  let low = Infinity;
+  const p = parts.paper.attributes.position;
+  for (let i = 0; i < p.count; i++) low = Math.min(low, p.getY(i));
+  parts.paper.translate(0, -low, 0);
+  parts.sleeve.translate(0, -low, 0);
+  return parts;
+}
+
+// Newsprint: a front page and an inside page side by side, 2 mm a pixel.
+function newsprint() {
+  return pattern(256, (c) => {
+    const rect = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
+    rect(0, 0, 256, 256, '#e4dfd3');
+    const columns = (x0, y0, y1, n, w, seed) => {
+      for (let k = 0; k < n; k++) for (let y = y0; y < y1; y += 3) {
+        const end = (Math.sin((y + k * 31 + seed) * 12.9898) * 43758.5453) % 1;
+        const short = Math.abs(end) > 0.86 ? 0.4 + 0.4 * Math.abs(end) : 1;
+        rect(x0 + k * (w + 3), y, w * short, 1, '#8b8a86');
+      }
+    };
+    // Front page: masthead, rule, headline, photograph, four columns.
+    rect(6, 6, 116, 16, '#1a1b1c');
+    c.fillStyle = '#e4dfd3'; c.font = 'bold 12px serif'; c.fillText('TIDEWAY EVENING', 10, 18);
+    rect(6, 25, 116, 1, '#1a1b1c');
+    c.fillStyle = '#1a1b1c'; c.font = 'bold 15px sans-serif'; c.fillText('Night ferry', 6, 43); c.fillText('back on time', 6, 59);
+    rect(6, 66, 70, 52, '#77756f'); rect(10, 92, 28, 26, '#4d4c48'); rect(44, 78, 26, 40, '#5f5d58');
+    columns(80, 66, 120, 2, 19, 3);
+    columns(6, 124, 250, 4, 26, 7);
+    // Inside page: a half-page advert and five columns.
+    rect(134, 6, 116, 1, '#1a1b1c');
+    columns(134, 12, 140, 5, 20, 11);
+    rect(134, 146, 116, 104, '#2c5f8a'); rect(140, 152, 104, 30, '#e4dfd3');
+    c.fillStyle = '#2c5f8a'; c.font = 'bold 14px sans-serif'; c.fillText('HARBOUR SALE', 146, 172);
+  });
+}
+
+function litterBits(d, P) {
+  const news = P.news ??= P.make(new THREE.MeshStandardMaterial({ map: newsprint(), roughness: 0.85 }), 0.6);
+  news.map.wrapS = news.map.wrapT = THREE.ClampToEdgeWrapping;
+  litter.forEach(([x, y, z, yaw, kind], n) => {
+    const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
+    if (kind === 'cup') {
+      const cup = crushedCup(n + 1);
+      d.add(cup.paper.applyMatrix4(m), 0xf1efe8, 'laminate');
+      d.add(cup.sleeve.applyMatrix4(m), n % 2 ? 0x163a5c : 0xc33b52, 'laminate');
+      // Its sip lid came off and lies a hand's width away, tipped up.
+      const lid = lathe([[0.046, 0], [0.046, 0.005], [0.041, 0.011], [0.033, 0.011], [0.03, 0.016], [0, 0.017]], 12);
+      d.add(lid.rotateX(0.12).translate(0.11, 0.005, 0.07).applyMatrix4(m), 0xf3f3f1, 'laminate');
+      d.add(new THREE.BoxGeometry(0.012, 0.002, 0.004).rotateX(0.12).translate(0.11, 0.023, 0.05).applyMatrix4(m), 0x1c1d1f, 'laminate');
+    } else {
+      // A folded broadsheet dropped flat: the open edge lifts and the inner
+      // page fans out a little from under the front page.
+      const sheet = (w, h, u0, lift, dx, dz, turn, y0) => {
+        const g = new THREE.PlaneGeometry(w, h, 6, 4).rotateX(-halfPi), p = g.attributes.position, uv = g.attributes.uv;
+        for (let i = 0; i < p.count; i++) {
+          const u = p.getX(i) / w + 0.5, v = p.getZ(i) / h + 0.5;
+          p.setY(i, y0 + lift * u * u + 0.002 * Math.sin(v * 9 + u * 4));
+          uv.setXY(i, u0 + uv.getX(i) * 0.5, uv.getY(i));
+        }
+        g.computeVertexNormals();
+        P.add(news, g.rotateY(turn).translate(dx, 0, dz).applyMatrix4(m));
+      };
+      sheet(0.29, 0.41, 0.5, 0.008, 0.012, 0.01, 0.06, 0.0015);
+      sheet(0.3, 0.42, 0, 0.016, 0, 0, 0, 0.003);
+    }
+  });
 }
 
 // Luggage trolleys nested along the walls by two entrances.
@@ -1846,6 +2004,7 @@ function hallPatterns(level) {
     ceiling: indoor(new THREE.MeshStandardMaterial({ map: tiles, color: 0x3b4043, metalness: 0.3, roughness: 0.6 }), 0.4),
     lists: new Map(),
   };
+  P.make = indoor;
   P.add = (material, g) => {
     if (!P.lists.has(material)) P.lists.set(material, []);
     for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
@@ -2446,7 +2605,6 @@ const footprints = [
     [8.54 * s, -2.25 * s, 1.265, 0.65, 0.8],
     ...hallTotems.filter(([x]) => Math.sign(x) === s).map(([x, z]) => [x, z, 0.225, 0.77, 0.9]),
     [0.54 * s, 5.56 * s, 2.97, 0.3, 1],
-    [0, 2 * s, 0.09, 0.09, 0.7],
     [8.07 * s, -8.605 * s, 3.45, 1.2, 1],
     [10.78 * s, -6.34 * s, 0.74, 1.065, 1],
   ]),
@@ -2509,7 +2667,7 @@ export function hallDetail(level, d, put) {
   lobbyBinUnits(d, quad);
   vendingBank(d, level);
   lobbyServices(d);
-  litterBits(d);
+  litterBits(d, P);
   trolleys(d);
   totems(d);
   checkinDesks(d, P);

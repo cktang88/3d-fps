@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { STOP, stopFloor, raiseDetail, platformPosts, gateOffset } from './TidewayFinish.js';
+import { STOP, stopFloor, raiseDetail, platformPosts, gateOffset, tramAds } from './TidewayFinish.js';
 
 // The street behind the tram stop: a kerbed footway and a row of four- and
 // five-storey buildings with shops on the ground floor. Along the west car's
@@ -746,6 +746,18 @@ function streetAtlas() {
     age(w, h, 0.35);
     if (k) buff(40, 60, 150, 80); else buff(70, 24, 110, 70);
     for (const t of shutterTags[k]) tag(...t);
+    // Weathering: the laths' ridges and seams show through the paint, sun
+    // and rain have faded it, overspray speckles round the letters, and the
+    // shutter's own grime has settled back over everything.
+    ctx.globalAlpha = 0.45;
+    for (let y = 0; y < h; y += 8) { rect(0, y, w, 1, '#5d6268'); rect(0, y + 4, w, 1, '#c4c8cb'); }
+    ctx.globalAlpha = 0.22; rect(0, 0, w, h, k ? '#8b9096' : '#9a9fa3');
+    for (const [word, x0, y0, size, fill] of shutterTags[k]) {
+      ctx.globalAlpha = 0.3;
+      for (let i = 0; i < 220; i++) rect(x0 - 12 + rnd() * size * word.length * 0.85, y0 - size * 1.1 + rnd() * size * 1.5, 0.8 + rnd() * 1.4, 0.8 + rnd() * 1.4, fill);
+    }
+    ctx.globalAlpha = 1;
+    age(w, h, 0.3);
     // Road grime splashed up the bottom laths, fading upward.
     ctx.fillStyle = grad(0, h - 46, 0, h, [[0, 'rgba(30,24,18,0)'], [1, 'rgba(30,24,18,0.5)']]);
     ctx.fillRect(0, h - 46, w, 46);
@@ -949,6 +961,30 @@ function streetAtlas() {
     ctx.beginPath(); ctx.arc(288, 96, 24, 0, 7); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(271, 79); ctx.lineTo(305, 113); ctx.stroke();
     age(w, h, 0.1);
+  });
+  // The platform's next-tram display: amber LEDs on black, two departures
+  // and the clock, on a 4 px LED pitch.
+  cell('pid', 1792, 1792, 256, 64, (w, h) => {
+    rect(0, 0, w, h, '#050505');
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,170,40,0.9)'; ctx.shadowBlur = 4;
+    text('1 Harbour Jn', 8, 17, 17, '#ffb02e', 'left');
+    text('Due', 248, 17, 17, '#ffb02e', 'right');
+    text('2 Old Port', 8, 41, 17, '#f0a228', 'left');
+    text('7 min', 248, 41, 17, '#f0a228', 'right');
+    text('23:47', 128, 58, 10, '#c98a22');
+    ctx.restore();
+    for (let x = 0; x < w; x += 4) rect(x, 0, 1.5, h, '#050505');
+    for (let y = 0; y < h; y += 4) rect(0, y, w, 1.5, '#050505');
+  });
+  // The stop's name panel: a yellow tram roundel, the name and the lines.
+  cell('stopHead', 1792, 1856, 256, 64, (w, h) => {
+    rect(0, 0, w, h, '#2a2e32');
+    disc(32, 32, 24, '#f2c230');
+    rect(18, 22, 28, 16, '#1b1d1f'); rect(21, 25, 22, 6, '#f2c230'); rect(30, 12, 4, 10, '#1b1d1f');
+    text('Tideway', 66, 26, 26, '#ffffff', 'left');
+    text('Tram stop · Lines 1 2 3', 67, 50, 12, '#f2c230', 'left', 'normal');
+    age(w, h, 0.08);
   });
   // Concourse furniture seen through the hall windows, four 256 x 120 cut-
   // outs, each spanning a room's width and 2 m high (about 60 px a metre):
@@ -1747,6 +1783,22 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
         }
       }
     }
+    // Rain washes soot down from every sill, and from the cornice down the
+    // piers between the windows: streaks far larger than the wall
+    // texture's repeat, so its blotches no longer line up across the front.
+    // Each stays on blank wall, short of the window below.
+    let ws = 1 + abs(round(b.x0 * 131));
+    const wr = () => (ws = (ws * 16807) % 2147483647) / 2147483647;
+    const leak = (u, top, w, h) => level.decalA('leak' + floor(wr() * 4), new THREE.Vector3(...W.at(u, top - h / 2, 0)),
+      new THREE.Vector3(0, 0, -1), w, h, 0, { flip: wr() < 0.5, lift: 0.006 });
+    rows.forEach((r, i) => { for (let j = 0; j < bays; j++) {
+      const below = i ? rows[i - 1].sill + rows[i - 1].h + 0.05 : ground + 0.1;
+      if (!tall.has(r.f + ':' + j)) leak(bx(j) + (wr() - 0.5) * 0.2, r.sill - 0.04, ww * (0.6 + 0.5 * wr()), min(r.sill - 0.04 - below, 0.5 + wr() * 0.8));
+    } });
+    for (let j = 0; j < bays - 1; j++) {
+      const h = 2 + wr() * 4, w = (bay - ww) * (0.5 + 0.4 * wr());
+      if (wr() < 0.7) for (const k of [1, 0.6]) leak(bx(j) + bay / 2, cornice - 0.1, w * k, h * k);
+    }
     // Floor bands, quoins, the main cornice, parapet coping and a downpipe.
     const stone = b.trim;
     if (b.wall !== 'brick' || b.shop === 'mart') for (let f = 1; f < floors; f++) {
@@ -2174,6 +2226,9 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     }
     W.card(print, 'substation', -17.75, 2.0, 0.004, 1.4, 0.35);
     W.card(print, 'posters', -20.0, 1.25, 0.004, 2.0, 1.2, [0, 0, 0.85, 1]);
+    // The street's name again mid-terrace, on its enamel backing plate.
+    W.box(-10.55, 2.55, 0.003, 0.84, 0.44, 0.006, 0x2a2a2a, 'enamel');
+    W.card(print, 'streetName', -10.55, 2.55, 0.008, 0.8, 0.4);
     for (const x of [-8.35, -12.8, -16.55]) {
       W.rod([x, FOOT, 0.1], [x, 2.9, 0.1], 0.05, 0x6d7375, 'metal', 10);
       W.box(x, 2.92, 0.1, 0.2, 0.2, 0.16, 0x6d7375, 'metal', 0.01);
@@ -2864,14 +2919,35 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   // a bitumen seal, the 55 mm head polished by the wheels, the 36 mm groove
   // full of grime, the duller guard lip and another seal.
   const railEnd = 31.0, railLen = 2 * railEnd + 1;
-  const railHead = new THREE.MeshStandardMaterial({ color: 0xa3a8ac, metalness: 1, roughness: 0.04 });
-  level.mats.applyUnify(railHead, { grime: 0.05, wet: 0.2, rmin: 0.12, sat: 1, contact: 0, streaks: 0 });
+  // The head is a strip of the road surface itself: only its middle 25 mm
+  // is bright where the wheels run, dulling to the edges and in patches
+  // of brown film along the run, so it reads as a line set in the road.
+  const polish = (() => {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 8;
+    const x = c.getContext('2d');
+    x.fillStyle = '#5c5a55'; x.fillRect(0, 0, 512, 8);
+    x.fillStyle = '#b8bcbf'; x.fillRect(0, 2, 512, 4);
+    let seed = 911;
+    const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 90; i++) {
+      x.fillStyle = i % 3 ? 'rgba(92,70,52,0.55)' : 'rgba(40,38,36,0.6)';
+      x.fillRect(r() * 512, 0, 2 + r() * 14, 8);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = THREE.RepeatWrapping; t.repeat.set(railLen / 9, 1);
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    return t;
+  })();
+  const railHead = new THREE.MeshStandardMaterial({ name: 'tideway-rail-head', color: 0xffffff, map: polish, metalness: 0.85, roughness: 0.18 });
+  level.mats.applyUnify(railHead, { grime: 0.15, wet: 0.4, rmin: 0.12, sat: 1, contact: 0, streaks: 0 });
   for (const z of [20.78, 22.22]) {
     const t = Math.sign(z - 21.5);
-    level.mesh(railHead, new THREE.BoxGeometry(railLen, 0.006, 0.055).translate(0, 0.003, z), { cast: false });
-    d.box(0, 0.001, z - t * 0.0455, railLen, 0.002, 0.036, 0x0b0c0d, 'enamel');
-    d.box(0, 0.0025, z - t * 0.0695, railLen, 0.005, 0.012, 0x5b5f62, 'metal');
-    for (const e of [0.035, -0.083]) d.box(0, 0.0015, z + t * e, railLen, 0.003, 0.015, 0x0a0a0b, 'enamel');
+    const head = new THREE.PlaneGeometry(railLen, 0.055).rotateX(-PI / 2).translate(0, 0.002, z);
+    level.mesh(railHead, head, { cast: false });
+    d.box(0, 0.0005, z - t * 0.0455, railLen, 0.001, 0.036, 0x080909, 'rubber');
+    d.box(0, 0.0015, z - t * 0.0695, railLen, 0.001, 0.012, 0x3e4143, 'metal');
+    for (const e of [0.035, -0.083]) d.box(0, 0.001, z + t * e, railLen, 0.002, 0.015, 0x0a0a0b, 'rubber');
   }
   const teal = 0x1d5b5e, bare = 0x6b6f70, rust = 0x6a3a22;
   // A flat steel plate of outline pts (x, y), t thick, centred on z.
@@ -2979,53 +3055,10 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / pitch, uv.getY(i) * h / pitch);
     return g;
   };
-  // Dark grey powder-coated steel punched on a 20 mm pitch. Each tile holds
-  // four holes, every one ringed by its own grime where dirt and rain
-  // settle in, so the repeat does not read.
-  const perforated = () => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const x = c.getContext('2d');
-    x.fillStyle = '#3a3f43'; x.fillRect(0, 0, 128, 128);
-    for (const [u, v, k] of [[32, 32, 0.5], [96, 32, 0.3], [32, 96, 0.4], [96, 96, 0.6]]) {
-      const g = x.createRadialGradient?.(u, v, 8, u, v, 18 + k * 8);
-      g?.addColorStop?.(0, `rgba(26,24,20,${k})`); g?.addColorStop?.(1, 'rgba(26,24,20,0)');
-      x.fillStyle = g ?? '#33373a'; x.fillRect(u - 30, v - 30, 60, 60);
-      x.fillStyle = '#0a0b0b'; x.beginPath(); x.arc(u, v, 9, 0, 7); x.fill();
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 8;
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  };
-  // A pressed pan swept along x from a cross-section [z, y]: uvs run in
-  // tiles of two pitches, across and along the surface, so the holes keep
-  // their spacing round the bends.
-  const sweep = (w, section, tile = 0.04) => {
-    const pos = [], uv = [], idx = [];
-    let run = 0;
-    section.forEach(([z, y], j) => {
-      if (j) run += hypot(z - section[j - 1][0], y - section[j - 1][1]);
-      for (const e of [-0.5, 0.5]) { pos.push(e * w, y, z); uv.push((e * w) / tile, run / tile); }
-      if (j) { const a = 2 * j - 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-    });
-    const g = geometry(pos, idx);
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    return g;
-  };
-  // The seat dishes 8 mm and rolls over its front rail; the back hollows
-  // 5 mm for the spine and rolls over its top edge. Both start at the crease.
-  const arc = (cz, cy, r, a0, a1, n) => steps(a0, a1, n).map(a => [cz + r * cos(a), cy + r * sin(a)]);
-  const seatSection = [[14.962, 0.618], [14.97, 0.608],
-    ...steps(0, 1, 8).slice(1).map(t => [14.97 + t * 0.592, 0.607 - 0.008 * sin(PI * t)]),
-    ...arc(15.562, 0.557, 0.05, PI / 2, -PI / 6, 6).slice(1)];
-  const backSection = [...arc(14.939, 1.04, 0.024, PI, 0, 6),
-    ...steps(0, 1, 8).slice(1).map(t => [14.963 - 0.005 * sin(PI * t), 1.04 - t * 0.428])];
   const shelter = (d, lift) => {
     // Screens are framed in dark grey anodised aluminium, which stays a
     // dull line at night where bright steel glowed white.
-    const sz = 15.1, steelC = 0xc4c9cc, frame = 0x3a3f44, navy = 0x123a51, bands = [], seats = [];
+    const sz = 15.1, steelC = 0xc4c9cc, frame = 0x3a3f44, navy = 0x123a51, bands = [];
     for (const s of sides) {
       const gx = 2.1 * s, z0 = sz - 1.275, z1 = sz + 1.275;
       // Edge channels on all four sides of the screen, gaskets at their lips,
@@ -3059,16 +3092,6 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     }
     // Soffit ribs under the canopy every 1.1 m.
     for (let x = -3.3; x <= 3.31; x += 1.1) d.box(x, 3.43, sz, 0.05, 0.04, 3.44, navy, 'powder');
-    // Perforated pressed-steel pans over the bench seats and backs, their
-    // sides turned down over the steel beneath.
-    for (let i = -2; i <= 2; i++) {
-      const u = i * 0.63;
-      seats.push(sweep(0.585, seatSection).translate(u, lift, 0), sweep(0.585, backSection).translate(u, lift, 0));
-      for (const e of sides) {
-        d.box(u + e * 0.2925, 0.564, 15.27, 0.004, 0.068, 0.66, 0x3a3f43, 'powder');
-        d.box(u + e * 0.2925, 0.838, 14.939, 0.004, 0.452, 0.046, 0x3a3f43, 'powder');
-      }
-    }
     // A card validator on the post by the east screen.
     const vx = 3.085, vz = sz - 1.46;
     d.box(vx + 0.01, 1.2, vz, 0.02, 0.5, 0.1, steelC, 'stainless');
@@ -3078,8 +3101,6 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     d.rod([vx + 0.11, 1.1, vz], [vx + 0.114, 1.1, vz], 0.035, 0x2a2e31, 'laminate', 16);
     level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-shelter-dots', color: 0xe8eef0, alphaMap: dots('#000', '#fff', 15), transparent: true, opacity: 0.7, depthWrite: false, roughness: 0.4 }),
       mergeGeometries(bands), { cast: false });
-    level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-shelter-seats', map: perforated(), metalness: 0.2, roughness: 0.55, side: THREE.DoubleSide }),
-      mergeGeometries(seats), { cast: false });
   };
   shelter(raiseDetail(d, STOP.top), STOP.top);
 
@@ -3160,14 +3181,13 @@ export function tramStop(level, d, { paving, forecourt, line, edgeUnits }) {
     level.mesh(edgeUnits, quads(list), { worldUV: 1, cast: false });
   }
   {
-    // The gold line: 1.34 m dashes on 2 m centres, painted over the falls
-    // and stopping either side of the crossing.
-    const dashes = [];
-    for (let x = -26; x <= 26; x += 2) {
-      if (abs(x) < crossing + 0.67) continue;
-      dashes.push(sheet(steps(x - 0.67, x + 0.67, 4), [19.605, 19.735], (u, z) => stopFloor(u, z) + 0.006));
-    }
-    level.mesh(line, mergeGeometries(dashes), { cast: false });
+    // The platform edge line: one continuous 50 mm band of yellow
+    // thermoplastic along each run, following the falls and stopping
+    // either side of the crossing. It wears to the chippings in places.
+    const paint = new THREE.MeshStandardMaterial({ name: 'tideway-edge-line', color: 0xd8b52c, roughness: 0.55 });
+    level.mats.applyUnify(paint, { grime: 0.35, wet: 1, rmin: 0.2, sat: 0.9, contact: 0, streaks: 0 });
+    const runs = sides.map(s => sheet(steps(s * (crossing + 0.1), s * 26, 104), [19.645, 19.695], (u, z) => stopFloor(u, z) + 0.006));
+    level.mesh(paint, mergeGeometries(runs), { cast: false });
   }
 }
 
@@ -3354,7 +3374,7 @@ export function hallFrontage(level, d, { lit, print, rooms }, bays) {
     return t;
   };
   const glazing = new THREE.MeshPhysicalMaterial({ name: 'tideway-hall-glazing', color: 0x7a878c, metalness: 0, roughness: 1,
-    map: tex(canvas(128, 256, (x, w, h) => film(x, w, h, 'rgba(120,118,110,0.55)', 'rgba(92,84,70,1)', 'rgba(170,168,160,0.9)')), true),
+    map: tex(canvas(128, 256, (x, w, h) => film(x, w, h, 'rgba(120,118,110,0.45)', 'rgba(70,64,54,1)', 'rgba(215,212,204,1)')), true),
     roughnessMap: tex(canvas(128, 256, (x, w, h) => film(x, w, h, 'rgb(0,20,0)', 'rgb(0,150,0)', 'rgb(0,64,0)')), false),
     transparent: true, opacity: 0.32, envMapIntensity: 2.4, depthWrite: false });
   level.mats.surfaceOf?.set(glazing, 'glass');
@@ -3509,6 +3529,200 @@ export function litterBins(level, d, spots) {
     d.box(x, y0 + 0.01, z, w - 0.12, 0.02, dep - 0.1, 0x9aa0a3, 'stainless', 0.008);
     d.box(x, y1 + 0.02, z, w + 0.02, 0.04, dep + 0.02, black, 'enamel', 0.018);
     d.add(vault.clone().translate(x, y1 + 0.04, z), black, 'enamel');
+  }
+}
+
+// ---- Platform furniture ----
+// What a UK tram stop carries beyond its shelter: pressed perforated seat
+// pans on the benches, next-tram displays hung from the canopy, a help
+// point and a second validator on the shelter posts, CCTV domes, a ticket
+// machine set into each service bay, the stop's name panel on a totem, a
+// knotted bin bag and the litter of a wet night. All of it is visual: no
+// collider, nav or spawn changes.
+
+// Dark grey powder-coated steel punched on a 20 mm pitch. Each tile holds
+// four holes, each ringed by its own grime where dirt and rain settle, so
+// the repeat does not read.
+function perforated() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = '#3a3f43'; x.fillRect(0, 0, 128, 128);
+  for (const [u, v, k] of [[32, 32, 0.5], [96, 32, 0.3], [32, 96, 0.4], [96, 96, 0.6]]) {
+    const g = x.createRadialGradient?.(u, v, 8, u, v, 18 + k * 8);
+    g?.addColorStop?.(0, `rgba(26,24,20,${k})`); g?.addColorStop?.(1, 'rgba(26,24,20,0)');
+    x.fillStyle = g ?? '#33373a'; x.fillRect(u - 30, v - 30, 60, 60);
+    x.fillStyle = '#0a0b0b'; x.beginPath(); x.arc(u, v, 9, 0, 7); x.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+// A pressed pan swept along x from a cross-section of [z, y] points. The
+// uvs run in tiles of two pitches across and along the surface, so the
+// holes keep their spacing round the bends.
+function pan(w, section, tile = 0.04) {
+  const pos = [], uv = [], idx = [];
+  let run = 0;
+  section.forEach(([z, y], j) => {
+    if (j) run += hypot(z - section[j - 1][0], y - section[j - 1][1]);
+    for (const e of [-0.5, 0.5]) { pos.push(e * w, y, z); uv.push((e * w) / tile, run / tile); }
+    if (j) { const a = 2 * j - 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  });
+  const g = geometry(pos, idx);
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+// Sections relative to the bench's centre line, over its five steel seats
+// and their backs (tideway.js bench). The seat dishes 8 mm and rolls over
+// its front rail; the back hollows 5 mm and rolls over its top edge.
+const arcPts = (cz, cy, r, a0, a1, n) => steps(a0, a1, n).map(a => [cz + r * cos(a), cy + r * sin(a)]);
+const SEAT_PAN = [[-0.278, 0.618], [-0.27, 0.608],
+  ...steps(0, 1, 8).slice(1).map(t => [-0.27 + t * 0.592, 0.607 - 0.008 * sin(PI * t)]),
+  ...arcPts(0.322, 0.557, 0.05, PI / 2, -PI / 6, 6).slice(1)];
+const BACK_PAN = [...arcPts(-0.301, 1.04, 0.024, PI, 0, 6),
+  ...steps(0, 1, 8).slice(1).map(t => [-0.277 - 0.005 * sin(PI * t), 1.04 - t * 0.428])];
+
+// A knotted black refuse sack: a lumpy body slumped on a flat base, gathered
+// to a neck, with the tied ears on top.
+function binBag(d, x, y, z, turn) {
+  const g = new THREE.SphereGeometry(1, 18, 12), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let [a, b, c] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const lump = 1 + 0.08 * sin(5 * a + 3 * b) * cos(4 * c + 2 * b) + 0.05 * sin(11 * b + 7 * a + c);
+    const neck = 1 - 0.82 * THREE.MathUtils.smoothstep(b, 0.45, 1);
+    const sag = 1 + 0.18 * THREE.MathUtils.smoothstep(-b, 0.2, 0.8);
+    p.setXYZ(i, a * lump * neck * sag * 0.25, (max(b, -0.8) + 0.8) * 0.3, c * lump * neck * sag * 0.21);
+  }
+  g.computeVertexNormals();
+  d.add(g.rotateY(turn).translate(x, y, z), 0x0f1011, 'enamel');
+  d.add(new THREE.SphereGeometry(0.035, 8, 6).scale(1, 0.8, 1).translate(x, y + 0.55, z), 0x0f1011, 'enamel');
+  for (const e of sides) {
+    const ear = new THREE.ConeGeometry(0.03, 0.12, 6).rotateZ(-e * 0.9).translate(e * 0.05, 0.6, 0);
+    d.add(ear.rotateY(turn).translate(x, y, z), 0x111213, 'enamel');
+  }
+}
+
+export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, bays }) {
+  const lift = STOP.top, dark = 0x1d2124, steelC = 0xc4c9cc;
+  let seed = 2207;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pick = a => a[floor(rnd() * a.length)];
+
+  // Perforated seat pans on every platform bench, their sides turned down
+  // over the steel beneath; a tight contact shadow where the frames stand.
+  const seats = [];
+  for (const [bx, bz] of benches) {
+    const y = stopFloor(bx, bz);
+    for (let i = -2; i <= 2; i++) {
+      const u = bx + i * 0.63;
+      seats.push(pan(0.585, SEAT_PAN).translate(u, y, bz), pan(0.585, BACK_PAN).translate(u, y, bz));
+      for (const e of sides) {
+        d.box(u + e * 0.2925, y + 0.564, bz + 0.03, 0.004, 0.068, 0.66, 0x3a3f43, 'powder');
+        d.box(u + e * 0.2925, y + 0.838, bz - 0.301, 0.004, 0.452, 0.046, 0x3a3f43, 'powder');
+      }
+    }
+    level.blob(bx, bz, 3.35, 0.95, 0, y + 0.013);
+  }
+  level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-bench-pans', map: perforated(), metalness: 0.2, roughness: 0.55, side: THREE.DoubleSide }),
+    mergeGeometries(seats), { cast: false });
+
+  // Contact shadow tight round each litter bin's plinth, and the sacks.
+  const can = level.props?.trashCan?.size ?? { x: 0.77, z: 0.55 };
+  for (const [x, z] of bins) level.blob(x, z, can.x + 0.08, can.z + 0.08, 0, stopFloor(x, z) + 0.013);
+  for (const [x, z, turn] of bags) {
+    binBag(d, x, stopFloor(x, z), z, turn);
+    level.blob(x, z, 0.62, 0.55, turn, stopFloor(x, z) + 0.013);
+  }
+
+  // Next-tram displays hung across the canopy ends, read along the platform.
+  const sz = 15.1;
+  for (const s of sides) {
+    const x = s * 2.85, z = sz + 0.75, y = lift + 2.72;
+    d.box(x, y, z, 0.12, 0.3, 1.05, dark, 'powder', 0.015);
+    for (const e of sides) {
+      lit('pid', x + e * 0.061, y, z, 0.96, 0.24, e * PI / 2);
+      d.rod([x, y + 0.15, z + e * 0.38], [x, lift + 3.41, z + e * 0.38], 0.012, 0x2a2e31, 'metal', 6);
+    }
+    // CCTV domes on the canopy soffit, one over each end of the bench.
+    const cx = s * 1.6, cz = sz + 1.45;
+    d.add(new THREE.CylinderGeometry(0.075, 0.075, 0.03, 16).translate(cx, lift + 3.395, cz), 0xd8dadb, 'powder');
+    d.add(new THREE.SphereGeometry(0.065, 12, 6, 0, 2 * PI, PI / 2, PI / 2).translate(cx, lift + 3.38, cz), 0x16181a, 'laminate');
+  }
+  // A second validator on the west front post, where people board.
+  {
+    const vx = -3.085, vz = sz + 1.46;
+    d.box(vx - 0.01, lift + 1.2, vz, 0.02, 0.5, 0.1, steelC, 'stainless');
+    d.box(vx - 0.065, lift + 1.2, vz, 0.09, 0.34, 0.15, 0xf2c230, 'powder', 0.012);
+    d.box(vx - 0.065, lift + 1.41, vz, 0.11, 0.06, 0.17, 0x2a2e31, 'powder', 0.01, 0, 0, 0.25);
+    lit('validator', vx - 0.111, lift + 1.25, vz, 0.1, 0.1, -PI / 2);
+  }
+  // A help point on the west back post: a stainless case, green header,
+  // speaker grille, the info and emergency buttons and a call lamp.
+  {
+    const hx = -3.08, hz = sz - 1.46, y = lift + 1.4, f = hx - 0.04;
+    d.box(hx - 0.02, y, hz, 0.04, 0.5, 0.26, 0xc9ced1, 'stainless', 0.008);
+    d.box(f - 0.001, y + 0.2, hz, 0.004, 0.07, 0.24, 0x1f8a4c, 'enamel');
+    for (let i = 0; i < 5; i++) d.box(f - 0.001, y + 0.08 - i * 0.018, hz, 0.003, 0.006, 0.12, 0x1a1c1e, 'laminate');
+    d.rod([f, y - 0.06, hz - 0.06], [f - 0.014, y - 0.06, hz - 0.06], 0.022, 0x2fa35a, 'enamel', 12);
+    d.rod([f, y - 0.06, hz + 0.06], [f - 0.014, y - 0.06, hz + 0.06], 0.026, 0xd23a2a, 'enamel', 14);
+    d.box(f - 0.001, y - 0.16, hz, 0.003, 0.012, 0.1, new THREE.Color(0x6fffb0).multiplyScalar(1.2), 'light');
+  }
+
+  // A ticket machine set into the platform-facing side of each service
+  // bay, by the wall: screen, card reader, coin slot, keypad, ticket tray
+  // and a lit hood.
+  for (const { x: u, z0 } of bays) {
+    const t = -sign(u), mz = z0 + 1.15, W = wallSpace(d, u + t * 0.69, mz, (t * PI) / 2), y0 = stopFloor(u + t * 0.7, mz);
+    W.box(0, y0 + 1.1, 0.02, 0.9, 2.2, 0.04, 0x2a3038, 'enamel', 0.01);
+    W.card(lit, 'tvm', 0, y0 + 1.42, 0.041, 0.72, 0.72);
+    W.box(0, y0 + 0.62, 0.035, 0.6, 0.16, 0.03, 0x1a1e22, 'enamel', 0.006);
+    W.box(0, y0 + 0.6, 0.051, 0.4, 0.04, 0.004, 0x050607, 'laminate');
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) W.box(-0.28 + j * 0.05, y0 + 0.98 - i * 0.04, 0.046, 0.038, 0.03, 0.01, 0xb7bdc2, 'metal');
+    W.box(0.27, y0 + 0.95, 0.05, 0.14, 0.17, 0.03, 0x15181b, 'enamel', 0.01);
+    for (let r = 1; r <= 3; r++) W.add(new THREE.TorusGeometry(0.014 * r, 0.0025, 3, 8, PI / 2).rotateZ(-PI / 4).translate(0.25, y0 + 0.95, 0.067), 0xe8eef0, 'metal');
+    W.box(0.27, y0 + 1.05, 0.066, 0.1, 0.008, 0.003, new THREE.Color(0x6fffb0).multiplyScalar(1.4), 'light');
+    W.box(0, y0 + 2.28, 0.13, 1.0, 0.05, 0.26, 0x1d2b3a, 'enamel', 0.01);
+    W.box(0, y0 + 2.25, 0.2, 0.8, 0.01, 0.06, new THREE.Color(0xfff2dc).multiplyScalar(2.2), 'light');
+  }
+
+  // The stop's own name panel, mounted over one face of the inner west
+  // totem: name and roundel, the network map, fares and the next trams.
+  {
+    const [tx, tz] = tramAds(-1)[1], y = stopFloor(tx, tz), f = tx - 0.248;
+    d.box(f, y + 1.58, tz, 0.012, 2.53, 1.36, 0x23272b, 'enamel');
+    const card = (id, cy, cz, w, h) => lit(id, f - 0.008, y + cy, tz + cz, w, h, -PI / 2, undefined, 0.85);
+    card('stopHead', 2.6, 0, 1.24, 0.31);
+    card('netmap', 1.98, 0, 1.2, 0.6);
+    card('fares', 1.2, 0.33, 0.52, 0.52);
+    card('pid', 1.32, -0.3, 0.6, 0.15);
+    level.blob(tx, tz, 0.8, 1.9, 0, y + 0.013);
+  }
+  for (const [x, z] of tramAds(1)) level.blob(x, z, 0.8, 1.9, 0, stopFloor(x, z) + 0.013);
+  level.blob(tramAds(-1)[0][0], tramAds(-1)[0][1], 0.8, 1.9, 0, stopFloor(...tramAds(-1)[0]) + 0.013);
+
+  // Litter of a wet night: chewing gum trodden flat, cigarette ends round
+  // the bins and the shelter, and leaves blown against the kerb and walls.
+  const spot = (x0, x1, z0, z1) => { const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0); return [x, z < KERB ? stopFloor(x, z) : boardY(x, z), z]; };
+  const near = ([x, z], r) => spot(x - r, x + r, z - r * 0.6, z + r * 0.6);
+  for (let i = 0; i < 260; i++) {
+    const [x, y, z] = i < 150 ? near(pick([[0, 16.6], ...benches.map(([bx, bz]) => [bx, bz + 1]), ...bins]), 1.8)
+      : i < 210 ? spot(-24, 24, 11.2, 19.4) : spot(-30, 30, KERB + 0.4, FACE - 0.3);
+    d.add(new THREE.CircleGeometry(0.006 + rnd() * 0.01, 7).rotateX(-PI / 2).translate(x, y + 0.0015, z), pick([0x2a2b2c, 0x3a3b3c, 0x7f8183, 0x6a6c6e]), 'rubber');
+  }
+  for (let i = 0; i < 30; i++) {
+    const [bx, bz] = i < 18 ? bins[i % bins.length] : [(rnd() - 0.5) * 6, sz + 1.7];
+    const x = bx + (rnd() - 0.5) * 1.4, z = bz + 0.3 + rnd() * 0.9, y = stopFloor(x, z) + 0.004, a = rnd() * PI;
+    const dx = cos(a), dz = sin(a);
+    d.rod([x, y, z], [x + dx * 0.022, y, z + dz * 0.022], 0.0038, 0xe6e1d6, 'paint', 5);
+    d.rod([x + dx * 0.022, y, z + dz * 0.022], [x + dx * 0.032, y, z + dz * 0.032], 0.004, 0xc98a4a, 'paint', 5);
+  }
+  for (let i = 0; i < 40; i++) {
+    const [x, y, z] = i < 22 ? spot(-30, 30, KERB + 0.15, KERB + 0.6) : spot(-24, 24, 10.7, 11.4);
+    const g = new THREE.CircleGeometry(0.028 + rnd() * 0.02, 6).scale(1, 0.55, 1).rotateX(-PI / 2).rotateY(rnd() * PI);
+    d.add(g.translate(x, y + 0.002 + rnd() * 0.004, z), pick([0x8a5a24, 0x6e4a1e, 0xa8782c, 0x5a3c1a, 0x7a6a2a]), 'paint');
   }
 }
 

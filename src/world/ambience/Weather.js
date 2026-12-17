@@ -3,19 +3,25 @@ import { FOG, syncFog } from './glsl.js';
 import { rand } from '../../core/MathUtil.js';
 import { MAX_INDOOR_VOLUMES as MAXBOX } from '../LevelEnv.js';
 import { rainLamps } from '../../render/LampHalos.js';
+import { G } from '../../core/Physics.js';
 
+// lampRain and drips exist only on night maps with lamps (LampHalos.js).
 const PARTICLES = [
-  { rain: 500, motes: 150, embers: 20, splashes: 0 },
-  { rain: 2200, motes: 400, embers: 40, splashes: 250 },
-  { rain: 4000, motes: 700, embers: 70, splashes: 450 },
-  { rain: 6000, motes: 1000, embers: 90, splashes: 650 },
+  { rain: 500, motes: 150, embers: 20, splashes: 0, lampRain: 400, drips: 120 },
+  { rain: 2200, motes: 400, embers: 40, splashes: 250, lampRain: 2000, drips: 360 },
+  { rain: 4000, motes: 700, embers: 70, splashes: 450, lampRain: 3200, drips: 560 },
+  { rain: 6000, motes: 1000, embers: 90, splashes: 650, lampRain: 4400, drips: 800 },
 ];
+
+// Seeds for the night-only layers. A private sequence keeps Math.random,
+// and so every later random event, the same as on the other maps.
+const lcg = (s) => () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32;
 
 // SwiftShader has a high per-instance cost for these tiny, immutable quads.
 // Give it one indexed mesh in the same draw order. Hardware keeps one quad
 // and a compact per-instance seed stream. Both paths consume four RNG calls
 // per particle, retaining identical weather and subsequent random events.
-function weatherQuads(count, centered, expand) {
+function weatherQuads(count, centered, expand, rnd = Math.random) {
   const geometry = expand ? new THREE.BufferGeometry() : new THREE.InstancedBufferGeometry();
   const bottom = centered ? -0.5 : 0, top = bottom + 1;
   const quad = [-0.5, bottom, 0, 0.5, bottom, 0, 0.5, top, 0, -0.5, top, 0];
@@ -30,7 +36,7 @@ function weatherQuads(count, centered, expand) {
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   const stride = expand ? 16 : 4, seeds = new Float32Array(count * stride);
   for (let i = 0; i < seeds.length; i += stride) {
-    for (let j = 0; j < 4; j++) seeds[i + j] = Math.random();
+    for (let j = 0; j < 4; j++) seeds[i + j] = rnd();
     if (expand) {
       seeds.copyWithin(i + 4, i, i + 4);
       seeds.copyWithin(i + 8, i, i + 8);
@@ -77,9 +83,11 @@ const wrap = ({ inMin, inRect } = {}) => /* glsl */`
 `;
 
 // Lamp-lit rain (night maps with an emitter list, LampHalos.js): the
-// nearest lamps, picked a few times a second. Each lights a drop by
-// power / (1 + d²/4), and most strongly when it stands behind the drop.
-const LAMP_SLOTS = 8, LAMP_RAIN = 1.2, LAMP_SPLASH = 0.6;
+// nearest lamps hold a few slots, easing in and out as the camera moves.
+// Each lights a drop by power / (1 + d²/4), and most strongly when it
+// stands behind the drop. A night photo shows rain mostly there: short
+// streaks thick in a lamp's light, splashes in its pool, drips off canopies.
+const LAMP_SLOTS = 8, LAMP_RAIN = 1.2, LAMP_SPLASH = 0.6, LAMP_CLOUD = 2.4, LAMP_DRIP = 2.0;
 const LAMP_GLSL = /* glsl */`
   uniform vec4 lampPos[${LAMP_SLOTS}]; uniform vec3 lampCol[${LAMP_SLOTS}];
   vec3 lampLight(vec3 p, vec3 view, float iso) {
@@ -97,7 +105,95 @@ const LAMP_GLSL = /* glsl */`
 const lampUniforms = () => ({
   lampPos: { value: Array.from({ length: LAMP_SLOTS }, () => new THREE.Vector4()) },
   lampCol: { value: Array.from({ length: LAMP_SLOTS }, () => new THREE.Color(0, 0, 0)) },
+  // Per slot: radius of the lit drops round the lamp, their top and bottom.
+  lampVol: { value: Array.from({ length: LAMP_SLOTS }, () => new THREE.Vector4()) },
 });
+
+// Ground under the open sky on a half-metre grid, so splashes land on the
+// platform and pavement rather than at y = 0.
+const GROUND_GLSL = /* glsl */`
+  uniform sampler2D uGround; uniform vec4 uGroundBox;
+  float groundAt(vec2 xz) {
+    vec2 uv = (xz - uGroundBox.xy) * uGroundBox.zw;
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 0.0;
+    return texture2D(uGround, uv).r;
+  }
+`;
+const SOLID = G.WORLD | G.GLASS;
+const DOWN = new THREE.Vector3(0, -1, 0);
+/** First solid surface below y within reach, past invisible clip barriers. */
+function dropTo(physics, x, y, z, reach) {
+  const o = new THREE.Vector3(x, y, z);
+  for (let i = 0; i < 4; i++) {
+    const h = physics.raycast(o, DOWN, reach - (y - o.y), SOLID);
+    if (!h) return null;
+    if (!h.data?.clip) return y - h.point.y;
+    o.y = h.point.y - 0.02;
+  }
+  return null;
+}
+function groundMap(level, physics) {
+  const b = level?.lampBake, cell = 0.5;
+  if (!b || !physics) return null;
+  const nx = Math.ceil((b.max[0] - b.min[0]) / cell) + 1, nz = Math.ceil((b.max[2] - b.min[2]) / cell) + 1;
+  const data = new Float32Array(nx * nz), top = b.max[1];
+  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+    const fall = dropTo(physics, b.min[0] + i * cell, top, b.min[2] + k * cell, top - b.min[1]);
+    // No ground, or the sea far below the quay: no splash there.
+    data[i + nx * k] = fall === null || top - fall < -0.5 ? -100 : top - fall;
+  }
+  const tex = new THREE.DataTexture(data, nx, nz, THREE.RedFormat, THREE.FloatType);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  tex.needsUpdate = true;
+  return {
+    uGround: { value: tex },
+    uGroundBox: { value: new THREE.Vector4(b.min[0] - cell / 2, b.min[2] - cell / 2, 1 / (nx * cell), 1 / (nz * cell)) },
+  };
+}
+
+/**
+ * Drip points along canopy edges: the level's own drip lines
+ * ([x0, z0, x1, z1, y]) plus the edges of its low rain shelters. A point
+ * counts only where a drop falls clear to the ground.
+ */
+function dripPoints(level, physics, max, rnd) {
+  if (!physics || !max) return [];
+  const lines = [...(level.dripLines ?? [])];
+  for (const b of level.rainShelters ?? []) {
+    // High roofs have gutters; canopies over walkways drip off their edges.
+    if (b.max.y > 4.6 || b.max.y < 2) continue;
+    const y = b.max.y - 0.15, cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
+    const r = b.footprint;
+    const c = r
+      ? [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([i, j]) => [cx + r.x * r.z * i - r.y * r.w * j, cz + r.y * r.z * i + r.x * r.w * j])
+      : [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.max.x, b.max.z], [b.min.x, b.max.z]];
+    for (let i = 0; i < 4; i++) lines.push([...c[i], ...c[(i + 1) % 4], y]);
+  }
+  const total = lines.reduce((s, [x0, z0, x1, z1]) => s + Math.hypot(x1 - x0, z1 - z0), 0);
+  const step = Math.max(0.1, total / max);
+  const roofs = [...(level.indoorVolumes ?? []), ...(level.rainShelters ?? [])];
+  const pts = [], q = new THREE.Vector3();
+  for (const [x0, z0, x1, z1, y] of lines) {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    if (len < 0.2) continue;
+    // Outward from the canopy: away from the middle of its own shelter.
+    const ux = (x1 - x0) / len, uz = (z1 - z0) / len;
+    for (let s = step * rnd(); s < len; s += step * (0.6 + 0.8 * rnd())) {
+      const x = x0 + ux * s, z = z0 + uz * s;
+      for (const side of [1, -1]) {
+        const px = x - uz * side * 0.05, pz = z + ux * side * 0.05;
+        q.set(px, y - 0.3, pz);
+        if (roofs.some(bx => !bx.footprint && bx.containsPoint(q))) continue;
+        const fall = dropTo(physics, px, y, pz, 12);
+        if (fall === null || fall < 0.8) continue;
+        pts.push([px, y, pz, fall]);
+        break;
+      }
+      if (pts.length >= max) return pts;
+    }
+  }
+  return pts;
+}
 
 function boxUniforms(level, shelters = []) {
   const mins = [], maxs = [], rects = [];
@@ -140,13 +236,30 @@ export class Weather {
     // Allocate the largest preset once. Changing the draw counts preserves
     // particles already in motion and avoids reallocating their buffers.
     this._expand = this.game.renderer?.gpuInfo?.software === true;
-    this.lamps = this.game.level?.lamps?.length ? rainLamps(this.game.level, this.game.physics) : null;
+    const level = this.game.level;
+    this.lamps = level?.lamps?.length ? rainLamps(level, this.game.physics) : null;
     this._lampT = 0;
     this._lampAt = new THREE.Vector3(1e9, 0, 0);
+    if (this.lamps) {
+      this.lampU = lampUniforms();
+      this.slots = Array.from({ length: LAMP_SLOTS }, () => ({ lamp: null, fade: 0 }));
+      this._want = [];
+      this.groundU = groundMap(level, this.game.physics) ?? {
+        uGround: { value: new THREE.DataTexture(new Float32Array([0]), 1, 1, THREE.RedFormat, THREE.FloatType) },
+        uGroundBox: { value: new THREE.Vector4(-1e5, -1e5, 5e-6, 5e-6) },
+      };
+      this.groundU.uGround.value.needsUpdate = true;
+      this.pxAngle = { value: 0.002 };
+    }
     const max = PARTICLES.at(-1);
     this._buildRain(max.rain);
     this._buildMotes(max.motes, max.embers);
     this._buildSplashes(max.splashes);
+    if (this.lamps) {
+      const rnd = lcg(0x7d1e);
+      this._buildLampRain(max.lampRain, rnd);
+      this._buildDrips(dripPoints(level, this.game.physics, max.drips, rnd), rnd);
+    }
     this._syncQuality();
     this._buildLightning();
     this.nextStrike = rand(9, 16);
@@ -156,6 +269,7 @@ export class Weather {
     this.dry = !wet;
     this.rain.visible = wet;
     this.splashes.visible = wet && PARTICLES[this.quality].splashes > 0;
+    if (this.lampRain) this.lampRain.visible = this.drips.visible = wet;
     this.rainAmount = this._rainTarget = wet ? 0.65 : 0;
     if (!wet) {
       this.flash.pulses.length = 0;
@@ -174,6 +288,10 @@ export class Weather {
     setParticleCount(this.embers.geometry, counts.embers);
     setParticleCount(this.splashes.geometry, counts.splashes);
     this.splashes.visible = !this.dry && counts.splashes > 0;
+    if (this.lampRain) {
+      setParticleCount(this.lampRain.geometry, counts.lampRain);
+      setParticleCount(this.drips.geometry, Math.min(counts.drips, this.dripCount));
+    }
   }
 
   _buildRain(count) {
@@ -190,14 +308,14 @@ export class Weather {
         lightCol: { value: new THREE.Color(0.6, 0.6, 0.6) }, sunCol: { value: new THREE.Color(1, 0.8, 0.5) }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
         flash: { value: 0 },
         fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogScale: { value: 1 },
-        ...(this.lamps ? lampUniforms() : {}),
+        ...(this.lamps ? { ...this.lampU, pxAngle: this.pxAngle } : {}),
       },
       defines: this.lamps ? { LAMPS: 1 } : {},
       vertexShader: /* glsl */`
         attribute vec4 iSeed;
         uniform vec3 vel; uniform vec3 windDrift; uniform float amount; uniform float len; uniform float width;
         ${wrap(this.rainMask)}
-        ${this.lamps ? LAMP_GLSL + 'varying vec3 vLit;' : ''}
+        ${this.lamps ? LAMP_GLSL + 'varying vec3 vLit; varying float vEnergy; uniform float pxAngle;' : ''}
         varying vec2 vUv; varying float vA; varying float vDepth; varying vec3 vDir;
         void main() {
           if (iSeed.w > amount) {
@@ -219,9 +337,23 @@ export class Weather {
           // face toward the eye, with a finite edge-on projection.
           vec3 side = cross(toCam, axis);
           side /= max(length(side), 1e-5);
+          #ifdef LAMPS
+          // Night: a 1/50 s exposure draws a drop as a short streak a few
+          // millimetres wide. It is never drawn thinner than a pixel; a
+          // widened streak keeps its energy, so far rain thins to a fine haze.
+          float size = fract(iSeed.w * 37.17 + iSeed.x * 3.1);
+          float px = d * pxAngle;
+          float w0 = 0.003 + 0.003 * size, l0 = (0.12 + 0.2 * size) * sp;
+          float w = max(w0, px), trail = max(l0, px * 2.5);
+          vEnergy = w0 / w * l0 / trail * (0.4 + 1.2 * size * size);
+          // Seen end-on, looking up into the rain, a streak would become a
+          // radial dash: let it go.
+          vEnergy *= 1.0 - smoothstep(0.55, 0.9, abs(dot(axis, toCam)));
+          #else
           float w = width * (1.0 + d * 0.06);
           // Shorten the exposure close to the lens and taper the trailing end.
           float trail = len * sp * mix(0.24, 0.73, smoothstep(1.0, 11.0, d));
+          #endif
           vec3 wp = p - axis * position.y * trail + side * position.x * w * (1.0 - 0.36 * position.y);
           vec4 mv = viewMatrix * vec4(wp, 1.0);
           gl_Position = projectionMatrix * mv;
