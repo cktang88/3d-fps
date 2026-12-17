@@ -2026,6 +2026,13 @@ export class Level {
     // both before any program compiles, which then carries their code.
     if (this.lampBake) this.lampBakeInfo = bakeLamps(this, this.lampBake); else clearBake();
     this.lighting = { probes: probeUniforms, bake: bakeUniforms }; // QA handles
+    // A probe in a room (the hall, a lobby, a tram) follows the room's lamps:
+    // its light is scaled by the bake against the bake at the probe.
+    const rooms = [...this.indoorVolumes, ...(this.clearAir ?? [])];
+    for (const d of this.lampBake ? this.probes ?? [] : []) {
+      d.bakeLum ??= bakeIrradianceAt(...d.pos) * bakeUniforms.uBakeGain.value;
+      d.norm ??= rooms.some(b => b.containsPoint(new THREE.Vector3(...d.pos))) ? 1 : 0;
+    }
     setupProbes(this.probes, 256);
     // Re-orient the HDRI so the low sun sits in the south-south-west (rakes across the courtyard and
     // pours through the warehouse's south windows).

@@ -625,10 +625,10 @@ const oilGlsl = `const vec4 forecourtOil[${OIL.length}] = vec4[${OIL.length}](${
 const BAY_MID = PARKING.bays.slice(0, -1).map((z, i) => ((z + PARKING.bays[i + 1]) / 2).toFixed(2));
 const BAY_SPAN = (Math.max(...PARKING.bays.map(Math.abs)) + .15).toFixed(2);
 
-// The outdoor deck: tram road, raised stop, footway, forecourts and quay,
-// under one wet rule. Rain darkens every surface and leaves a film whose
-// roughness runs from about 0.34 on the crowns to 0.16 in the hollows;
-// water stands as still pools with rain rings in the hollows, joints, ruts
+// The outdoor deck: tram road, raised stop, footway, forecourts, quay and
+// the gantry top, under one wet rule. Rain darkens every surface and
+// leaves a film whose roughness runs from about 0.34 on the crowns to 0.16
+// in the hollows; water stands as still pools with rain rings in the hollows, joints, ruts
 // and by the drains. The scene probes and the lamps' own highlights give
 // the reflections. Only lit things the probes place badly (the tram
 // saloons and lamps, the totem posters, the ferry) are added here, blurred
@@ -648,10 +648,11 @@ export function platform(level, key, sign) {
     vec2 gap = abs(fract(joint + .5) - .5);
     vec2 mask = smoothstep(vec2(0.), clamp(fwidth(joint), .002, .15) + .009, gap);
     vec4 pits = texture2D(uNoise, deck * .36);
-    // The water table: a 6.7 m noise with finer shores. It, the rain rings
-    // and the normal's footprint are read before the surfaces branch.
+    // The water table: a 6.7 m noise with shores wandering on a 0.2 m one.
+    // It, the rain rings and the normal's footprint are read before the
+    // surfaces branch.
     float lie = textureGrad(uNoise, deck * .15 + .41, deckDx * .15, deckDy * .15).b * .8
-      + textureGrad(uNoise, deck * .7 + .13, deckDx * .7, deckDy * .7).g * .2;
+      + textureGrad(uNoise, deck * .3 + .13, deckDx * .3, deckDy * .3).g * .2;
     float lieW = fwidth(lie) + .004;
     vec2 ripple = uRain > 0. ? uRipple(deck, uTime, sqrt(max(dot(deckDx, deckDx), dot(deckDy, deckDy)))) * uRain * .35 : vec2(0.);
     vec3 dn = fwidth(normal);
@@ -751,7 +752,7 @@ export function platform(level, key, sign) {
         // The raised stop is laid to fall to the slot drain along z 13.84:
         // water stands only in a few dished slabs, in the joints and by the
         // drain. The shelter roof keeps the paving under it damp.
-        waterLevel = .9;
+        waterLevel = .92;
         soak = .92;
         seam = 1. - paving;
         wetSpot = (1. - smoothstep(.1, .5, abs(deck.y - 13.84))) * (1. - smoothstep(20.8, 21.4, abs(deck.x)));
@@ -760,10 +761,10 @@ export function platform(level, key, sign) {
       if (!gate && deck.y < -10.) {
         // Quay: asphalt out to z -17, then the timber deck to the cope. The
         // quay drains by the deck at x 10-18 on each side. The promenade
-        // roofs the middle 20 m; rain blows a metre in under its edges.
+        // deck roofs |x| < 10, z -22.75 to -17.25; rain blows in under its edges.
         waterLevel = .82;
         wetSpot = (1. - smoothstep(.12, .6, abs(deck.y + 17.39))) * (1. - smoothstep(4.1, 4.5, abs(abs(deck.x) - 14.)));
-        cover = (1. - smoothstep(9.2, 10.6, abs(deck.x))) * smoothstep(-26.6, -25.2, deck.y) * (1. - smoothstep(-12.8, -11.4, deck.y));
+        cover = (1. - smoothstep(9.2, 10.4, abs(deck.x))) * smoothstep(-23.5, -22.1, deck.y) * (1. - smoothstep(-17.9, -16.5, deck.y));
         if (deck.y < -17. && abs(deck.x) < 28.5) {
           // Wet timber: darker, glossy boards, water held in the gaps and
           // splits (the scan's dark lines). Boards shed water through the
@@ -777,6 +778,18 @@ export function platform(level, key, sign) {
           wetSpot = 0.;
           filmR = .25;
           soak = .78;
+        }
+        if (vUWP.y > 2.5) {
+          // The gantry deck: painted steel plate laid flat, open to the rain.
+          // Water lies along both fascia edges and in a few shallow dents;
+          // the paint is worn to steel where feet pass.
+          cover = 0.;
+          seam = 0.;
+          metalnessFactor *= .3;
+          waterLevel = .86;
+          wetSpot = 1. - smoothstep(.15, .45, 2.75 - abs(deck.y + 20.));
+          filmR = .24;
+          soak = .8;
         }
       }
       if (road > .5) {
@@ -972,13 +985,13 @@ export function platform(level, key, sign) {
       float film = mix(filmR + .05, filmR - .12, hollow);
       float wetR = mix(mix(film, .08, seam), .03, pool);
       wetR = mix(wetR, mix(.12, .28, lidCrown), lidK);
-      float wetK = rain * (1. - .6 * cover);
-      wetR = mix(wetR, .5, cover);
+      float wetK = rain * (1. - .5 * cover);
+      wetR = mix(wetR, .42, cover);
       diffuseColor.rgb *= mix(1., mix(soak, .8, sealed) * (1. - .12 * hollow), wetK) * mix(1., .62, pool);
       roughnessFactor = sqrt(pow2(mix(roughnessFactor, wetR, wetK)) + normalAA * (1. - pool));
       metalnessFactor *= 1. - pool;
       normal = normalize(mix(normal, (viewMatrix * vec4(normalize(vec3(ripple.x, 1., ripple.y)), 0.)).xyz, pool));
-      if (uWet > .15 && uUnifyMode < .5 && !gate && (deck.y > 10. || deck.y < -10.)) {
+      if (uWet > .15 && uUnifyMode < .5 && !gate && (deck.y > 10. || deck.y < -10.) && vUWP.y < 2.5) {
         // Lit things the probes cannot place, reflected by water's Fresnel
         // and blurred by this film's lobe (as the probe's mip).
         float hEye = max(cameraPosition.y - vUWP.y, .15);

@@ -2640,12 +2640,23 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   for (const x of [7.6, 12.0, 16.0, 20.0]) print('danger', x, FOOT + 1.55, gz - 0.02, 0.24, 0.3);
   // Gravel bed and equipment cabinets in the yard.
   d.box((fx0 + fx1) / 2, FOOT + 0.01, (fz + FACE) / 2, fx1 - fx0 - 0.1, 0.02, FACE - fz - 0.1, 0x6e6a62, 'stone');
+  // Feeder pillars: green steel on concrete plinths, a pair of doors on
+  // lift-off hinges with a triangle-key lock, louvres low in the doors,
+  // the warning label, and road grime splashed up from the base.
   for (const [x, w] of [[6.3, 1.4], [9.0, 1.1], [14.0, 1.6]]) {
-    d.box(x, FOOT + 0.85, FACE - 0.75, w, 1.7, 0.7, 0x8e9a93, 'enamel', 0.03);
-    d.box(x, FOOT + 1.72, FACE - 0.75, w + 0.08, 0.05, 0.78, 0x7d8983, 'enamel');
-    for (const e of [-0.3, 0.3]) d.box(x + e * w * 0.6, FOOT + 1.0, FACE - 1.105, 0.03, 0.18, 0.02, 0x2b2b2b, 'metal');
-    for (let k = 0; k < 6; k++) d.box(x, FOOT + 0.3 + k * 0.04, FACE - 1.103, w * 0.5, 0.012, 0.01, 0x6c7872, 'enamel');
-    print('danger', x, FOOT + 1.35, FACE - 1.106, 0.17, 0.21);
+    const cz = FACE - 0.75, zf = cz - 0.35, green = 0x4f6157;
+    d.box(x, FOOT + 0.07, cz, w + 0.16, 0.14, 0.86, 0x8d8a84, 'stone', 0.012);
+    d.box(x, FOOT + 0.92, cz, w, 1.56, 0.7, green, 'enamel', 0.02);
+    d.box(x, FOOT + 1.73, cz, w + 0.08, 0.07, 0.8, 0x46574e, 'enamel', 0.02);
+    d.box(x, FOOT + 0.93, zf - 0.001, 0.006, 1.44, 0.004, 0x151816, 'laminate');
+    for (const e of sides) {
+      d.box(x + e * (w / 2 - 0.035), FOOT + 0.93, zf - 0.001, 0.005, 1.44, 0.004, 0x151816, 'laminate');
+      for (const y of [0.45, 1.4]) d.rod([x + e * (w / 2 - 0.02), FOOT + y - 0.05, zf - 0.012], [x + e * (w / 2 - 0.02), FOOT + y + 0.05, zf - 0.012], 0.012, 0x39423d, 'metal', 8);
+      d.rod([x + e * 0.07, FOOT + 1.02, zf], [x + e * 0.07, FOOT + 1.02, zf - 0.022], 0.022, 0x2b2e2c, 'metal', 3);
+      for (let k = 0; k < 6; k++) d.box(x + e * w / 4, FOOT + 0.34 + k * 0.04, zf - 0.004, w * 0.32, 0.012, 0.008, 0x3d4a43, 'enamel', 0, 0, 0.5);
+    }
+    level.decalA('leak' + (x > 10 ? 2 : 1), new THREE.Vector3(x, FOOT + 0.5, zf), new THREE.Vector3(0, 0, -1), w * 0.95, 0.75, PI, { lift: 0.004 });
+    print('danger', x, FOOT + 1.4, zf - 0.006, 0.17, 0.21);
   }
   // Nobody sweeps the closed strip: leaves and grit drift against the wall.
   const drift = [];
@@ -3093,8 +3104,10 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       // Gutter along the canopy edge, its water channel and a downpipe
       // down the outer face of the post.
       const gz = sz + s * 1.82;
-      d.box(0, 3.5, gz, 6.9, 0.1, 0.12, navy, 'powder', 0.006);
+      d.box(0, 3.5, gz, 6.9, 0.1, 0.12, navy, 'powder', 0.03);
       d.box(0, 3.546, gz, 6.86, 0.01, 0.09, 0x0a0c0e, 'laminate');
+      d.rod([-3.45, 3.55, gz + s * 0.06], [3.45, 3.55, gz + s * 0.06], 0.011, navy, 'powder', 6);
+      for (const e of sides) d.box(e * 3.455, 3.51, gz, 0.012, 0.11, 0.13, navy, 'powder', 0.004);
       const px = 3.0, pz = sz + s * 1.46 + s * 0.13;
       d.pipe([[px, 3.45, gz], [px, 3.3, gz], [px, 3.1, pz], [px, 2.9, pz]], 0.035, navy, 'powder', 10, 8);
       d.rod([px, 2.9, pz], [px, 0.18, pz], 0.035, navy, 'powder', 10);
@@ -3103,6 +3116,27 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     }
     // Soffit ribs under the canopy every 1.1 m.
     for (let x = -3.3; x <= 3.31; x += 1.1) d.box(x, 3.43, sz, 0.05, 0.04, 3.44, navy, 'powder');
+    // The four posts as extruded aluminium sections over the stop's plain
+    // posts: rounded corners, a cover strip in a channel down each face, a
+    // cast shoe on a bolted base plate and a bracket head under the canopy.
+    for (const x of [-3, 3]) for (const s of sides) {
+      const z = sz + s * 1.46, grey = 0x2c3136;
+      d.box(x, 1.98, z, 0.17, 2.94, 0.19, navy, 'powder', 0.028);
+      for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const fx = x + nx * 0.0855, fz = z + nz * 0.0955, ax = nx ? 0.003 : 0.026, az = nz ? 0.003 : 0.026;
+        d.box(fx, 1.98, fz, ax, 2.9, az, 0x0b1a24, 'powder');
+        d.box(fx + nx * 0.001, 1.98, fz + nz * 0.001, nx ? 0.003 : 0.012, 2.9, nz ? 0.003 : 0.012, 0x1d4a63, 'powder');
+      }
+      d.box(x, 0.27, z, 0.24, 0.54, 0.26, grey, 'metal', 0.025);
+      d.box(x, 0.0075, z, 0.34, 0.015, 0.36, grey, 'metal', 0.004);
+      for (const a of sides) for (const b of sides) d.bolt(x + a * 0.135, 0.015, z + b * 0.145, 0.012, 0x8a8f92, 0, 1, 0);
+      d.box(x, 3.38, z, 0.2, 0.08, 0.22, navy, 'powder', 0.015);
+    }
+    // Rounded nosing along the canopy's outer edges.
+    for (const s of sides) {
+      d.rod([-3.44, 3.65, sz + s * 1.76], [3.44, 3.65, sz + s * 1.76], 0.022, navy, 'powder', 8);
+      d.rod([s * 3.44, 3.65, sz - 1.76], [s * 3.44, 3.65, sz + 1.76], 0.022, navy, 'powder', 8);
+    }
     // A card validator on the post by the east screen.
     const vx = 3.085, vz = sz - 1.46;
     d.box(vx + 0.01, 1.2, vz, 0.02, 0.5, 0.1, steelC, 'stainless');
@@ -3195,8 +3229,8 @@ export function tramStop(level, d, { paving, forecourt, line, edgeUnits }) {
     // The platform edge line: one continuous 50 mm band of yellow
     // thermoplastic along each run, following the falls and stopping
     // either side of the crossing. It wears to the chippings in places.
-    const paint = new THREE.MeshStandardMaterial({ name: 'tideway-edge-line', color: 0xd8b52c, roughness: 0.55 });
-    level.mats.applyUnify(paint, { grime: 0.35, wet: 1, rmin: 0.2, sat: 0.9, contact: 0, streaks: 0 });
+    const paint = new THREE.MeshStandardMaterial({ name: 'tideway-edge-line', color: 0xf5c518, roughness: 0.5 });
+    level.mats.applyUnify(paint, { grime: 0.12, wet: 0.6, rmin: 0.35, sat: 1, contact: 0, streaks: 0 });
     const runs = sides.map(s => sheet(steps(s * (crossing + 0.1), s * 26, 104), [19.645, 19.695], (u, z) => stopFloor(u, z) + 0.006));
     level.mesh(paint, mergeGeometries(runs), { cast: false });
   }

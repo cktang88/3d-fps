@@ -914,7 +914,7 @@ export function build(level) {
 
   // Accessible gantry. Two independently navigable paths below the deck,
   // one against the sea wall and one on the terminal side.
-  level.rainShelter(box(silver, 0, 2.86, -20, 20, 0.28, 5.5));
+  level.rainShelter(box(platform(level, 'steel', sign), 0, 2.86, -20, 20, 0.28, 5.5, { surface: 'metal' }));
   for (const s of sides) {
     // TidewayPier supplies the complete rail assembly, including both runs.
     level.stairs('metalPainted', 18 * s, -20, -halfPi * s, 4.2, 3, 8, 0, { name: 'Promenade' });

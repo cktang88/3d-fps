@@ -729,7 +729,7 @@ const doors = [-17.4, -2.2, 12.4];
 const cabinRows = [
   // y, half height, first a, pitch, count, half width, hash keys, dark and cool cut-offs
   { y: SHIP.deckA, hh: 0.37, a0: -29.4, pitch: 1.9, n: 26, hw: 0.5, key: 101, dark: 0.44, cool: 0.64, skip: a => doors.some(x => Math.abs(x - a) < 0.9) },
-  { y: SHIP.deckB, hh: 0.66, a0: -25.1, pitch: 2.5, n: 18, hw: 1.0, key: 201, dark: 0.45, cool: 0.64, first: 1 },
+  { y: SHIP.deckB, hh: 0.66, a0: -25.1, pitch: 2.5, n: 18, hw: 1.0, key: 207, dark: 0.45, cool: 0.64, first: 1 },
   { y: 10.35, hh: 0.45, a0: -25, pitch: 2.25, n: 15, hw: 0.575, key: 501, dark: 0.46, cool: 0.66 },
 ];
 
@@ -1131,7 +1131,7 @@ function superstructure(d, put) {
   // Deck B: panoramic lounge windows.
   for (let i = 1; i < 19; i++) {
     const a = -27.6 + i * 2.5;
-    shipWindow(d, a, SHIP.deckB, ZC + 7.04, 0, 2.0, 1.32, 0.2, cabinState(i, 201, 0.45, 0.64), hash(i, 202));
+    shipWindow(d, a, SHIP.deckB, ZC + 7.04, 0, 2.0, 1.32, 0.2, cabinState(i, 207, 0.45, 0.64), hash(i, 208));
     if (hash(i, 203) > 0.45) stain(d, a + (hash(i, 204) > 0.5 ? 1.0 : -1.0), SHIP.deckB - 0.68, ZC + 7.048, 0.03, 0.4 + 1.0 * hash(i, 205));
   }
   // Forward lounge: windows wrap round the rounded front of deck B and C.

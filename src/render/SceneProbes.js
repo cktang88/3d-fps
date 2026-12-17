@@ -30,6 +30,8 @@ export const probeUniforms = {
   uProbePos: { value: Array.from({ length: MAX_PROBES }, () => new THREE.Vector3()) },
   // x, y: atlas cell; z: 1 to mirror x; w: gain, negative for an interior probe
   uProbeParam: { value: Array.from({ length: MAX_PROBES }, () => new THREE.Vector4()) },
+  // x: baked lamp irradiance at the probe; y: how far its light follows the bake
+  uProbeNorm: { value: Array.from({ length: MAX_PROBES }, () => new THREE.Vector2()) },
 };
 
 /** Active layout, set by setupProbes() before any program compiles; null when the map has none. */
@@ -58,6 +60,7 @@ export function setupProbes(defs, size = 256) {
   defs.forEach((d, i) => {
     const c = d.mirror === undefined ? d.cell : defs[d.mirror].cell;
     u.uProbeParam.value[i].set(c % COLS, Math.floor(c / COLS), d.mirror === undefined ? 0 : 1, (d.gain ?? 1) * (d.interior ? -1 : 1));
+    u.uProbeNorm.value[i].set(d.bakeLum ?? 0, d.bakeLum > 0 ? d.norm ?? 0 : 0);
   });
   return layout;
 }
@@ -128,9 +131,20 @@ float probeCoverAt(vec3 P) {
   }
   return k;
 }
+// A probe holds the light at its own centre, the same across its room. In a
+// room that follows the bake, its light is scaled by the lamp bake here
+// against the bake at the probe, so it falls off away from the fittings
+// (a lightmap-normalised probe). nrm: x the bake here, y how far to follow.
+#ifdef IRON_BAKE
+uniform vec2 uProbeNorm[${MAX_PROBES}];
+float probeBakeAt(vec3 P, vec3 N) {
+  vec3 q = (P + N * vec3(0.45, 0.24, 0.45)) * uBakeScale + uBakeOffset;
+  return dot(texture(uBakeA, q).rgb, vec3(0.2126, 0.7152, 0.0722)) * uBakeGain;
+}
+#endif
 // Blend the panorama sample g toward every probe whose box holds P. R is a
 // world direction; rough lobes keep less parallax, like the lobe itself.
-vec3 probeBlend(vec3 P, vec3 R, float roughness, vec3 g, float k) {
+vec3 probeBlend(vec3 P, vec3 R, float roughness, vec3 g, float k, vec2 nrm) {
   if (uProbeOn < 0.5) return g;
   vec3 acc = g;
   for (int i = 0; i < ${MAX_PROBES}; i++) {
@@ -144,17 +158,32 @@ vec3 probeBlend(vec3 P, vec3 R, float roughness, vec3 g, float k) {
     dir = normalize(mix(dir, R, smoothstep(0.55, 1.0, roughness)));
     vec4 prm = uProbeParam[i];
     if (prm.z > 0.5) dir.x = -dir.x;
-    acc = mix(acc, probeSample(prm.xy, dir, roughness) * (uProbeGain * abs(prm.w) * k), w);
+    float s = uProbeGain * abs(prm.w) * k;
+    #ifdef IRON_BAKE
+      float follow = uProbeNorm[i].y * nrm.y;
+      if (follow > 0.0) s *= mix(1.0, clamp(nrm.x / max(uProbeNorm[i].x, 1e-3), 0.3, 1.5), follow);
+    #endif
+    acc = mix(acc, probeSample(prm.xy, dir, roughness) * s, w);
   }
   return acc;
+}
+vec2 probeNorm(vec3 wn, float amount) {
+  #ifdef IRON_BAKE
+    return vec2(probeBakeAt(vPrbW, wn), amount);
+  #else
+    return vec2(0.0);
+  #endif
 }
 vec4 probeIrradianceCube(vec3 wn) {
   // The capture sees the lamps themselves, whose direct light the lamp bake
   // already gives: keep about the bounce share of its irradiance.
-  return vec4(probeBlend(vPrbW, wn, 1.0, textureCubeUV(envMap, envMapRotation * wn, 1.0).rgb, uProbeDiffuse), 1.0);
+  return vec4(probeBlend(vPrbW, wn, 1.0, textureCubeUV(envMap, envMapRotation * wn, 1.0).rgb, uProbeDiffuse, probeNorm(wn, 1.0)), 1.0);
 }
 vec4 probeRadianceCube(vec3 R, float roughness, vec3 wn) {
   vec3 g = textureCubeUV(envMap, envMapRotation * R, roughness).rgb;
+  // A rough lobe gathers light much as the diffuse does: it follows the bake
+  // too. A glossy one mirrors the lamps themselves and keeps the capture.
+  vec2 nrm = probeNorm(wn, smoothstep(0.45, 0.9, roughness));
   // A rain film or polished floor smears reflections along the view: lamps
   // and signs streak vertically on wet paving. Glossy up-facing surfaces
   // take a sharper lobe spread over three elevations instead of one.
@@ -163,18 +192,18 @@ vec4 probeRadianceCube(vec3 R, float roughness, vec3 wn) {
   // the lobe each one samples: a lamp draws one continuous streak, longest
   // at grazing angles, and still water keeps a single sharp image.
   float streak = smoothstep(0.75, 0.95, wn.y) * (1.0 - smoothstep(0.3, 0.55, roughness)) * step(0.5, uProbeOn);
-  if (streak <= 0.0) return vec4(probeBlend(vPrbW, R, roughness, g, 1.0), 1.0);
+  if (streak <= 0.0) return vec4(probeBlend(vPrbW, R, roughness, g, 1.0, nrm), 1.0);
   float r = roughness * mix(1.0, 0.55, streak), a = 0.9 * roughness * roughness * streak * (1.0 - R.y * R.y);
 #else
   float streak = smoothstep(0.75, 0.95, wn.y) * (1.0 - smoothstep(0.12, 0.45, roughness)) * step(0.5, uProbeOn);
-  if (streak <= 0.0) return vec4(probeBlend(vPrbW, R, roughness, g, 1.0), 1.0);
+  if (streak <= 0.0) return vec4(probeBlend(vPrbW, R, roughness, g, 1.0, nrm), 1.0);
   float r = roughness * mix(1.0, 0.5, streak), a = (0.05 + roughness * 0.9) * streak;
 #endif
   vec3 hi = normalize(R + vec3(0.0, a, 0.0)), lo = R - vec3(0.0, a, 0.0);
   lo.y = max(lo.y, 0.02);
-  vec3 c = probeBlend(vPrbW, R, r, g, 1.0) * 0.4
-    + probeBlend(vPrbW, hi, r, g, 1.0) * 0.3
-    + probeBlend(vPrbW, normalize(lo), r, g, 1.0) * 0.3;
+  vec3 c = probeBlend(vPrbW, R, r, g, 1.0, nrm) * 0.4
+    + probeBlend(vPrbW, hi, r, g, 1.0, nrm) * 0.3
+    + probeBlend(vPrbW, normalize(lo), r, g, 1.0, nrm) * 0.3;
   return vec4(c, 1.0);
 }
 #define IRON_PROBE
