@@ -19,8 +19,13 @@ const surfaces = {
   leaf: [null, 0, 0.88, 0],
   // Opt-in indoor finishes with no scan and no outdoor wear: brushed
   // stainless steel and a satin powder coat.
-  stainless: [null, 1, 0.25, 0.15],
+  stainless: [null, 1, 0.25, 0.03],
   powder: [null, 0, 0.5, 0],
+  // Opt-in clean indoor oak: straight grain, oiled. Flute is the same oak
+  // as D-section staves on 36 mm centres, drawn by a mipmapped normal
+  // texture so distant staves average out instead of aliasing into arcs.
+  oak: [null, 0, 0.55, 0],
+  flute: [null, 0, 0.55, 1],
   // Moulded rubber (fenders, gaskets): no metal response, a dull sheen.
   rubber: [null, 0, 0.85, 0],
 };
@@ -46,6 +51,53 @@ function brushedNormal() {
   brushed.needsUpdate = true;
   return brushed;
 }
+// Straight oak grain along v: fine dark lines of latewood in bands of
+// varying width, and a faint ray fleck. Linear values around 0.9, so the
+// vertex tint keeps its colour. The flute variant shades eight staves per
+// tile with dark 6 mm gaps between them.
+const oakTextures = {};
+function oakTexture(kind) {
+  if (oakTextures[kind]) return oakTextures[kind];
+  const n = 256, data = new Uint8Array(n * n * 4);
+  let seed = kind === 'flute' ? 11 : 5;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const cols = new Float32Array(n);
+  for (let i = 0, ring = 0; i < n; i++) {
+    if (rand() < 0.09) ring = 1;
+    cols[i] = 0.93 - 0.12 * ring + 0.05 * (rand() - 0.5);
+    ring *= 0.55;
+  }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const k = 4 * (j * n + i);
+    let v = cols[(i + Math.round(1.5 * Math.sin(j * 0.031 + i * 0.02))) & (n - 1)];
+    if (kind === 'flute') {
+      const u = (i % 32) / 32, gap = u < 0.09 || u > 0.91;
+      v *= gap ? 0.32 : 0.86 + 0.14 * Math.sin(Math.PI * (u - 0.09) / 0.82);
+    }
+    const c = Math.round(255 * Math.min(1, v));
+    data[k] = data[k + 1] = data[k + 2] = c; data[k + 3] = 255;
+  }
+  const map = new THREE.DataTexture(data, n, n);
+  if (kind === 'flute') {
+    // Normal map: a D-section across each 32 px stave, flat in the gaps.
+    const nm = new Uint8Array(n * n * 4);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const u = ((i % 32) + 0.5) / 32, t = (u - 0.5) / 0.41, k = 4 * (j * n + i);
+      const slope = Math.abs(t) < 1 ? -t / Math.sqrt(1 - Math.min(0.92, t * t)) * 0.6 : 0;
+      const len = Math.hypot(slope, 1);
+      nm[k] = Math.round(128 + 127 * slope / len); nm[k + 1] = 128; nm[k + 2] = Math.round(255 / len); nm[k + 3] = 255;
+    }
+    map.userData.normal = new THREE.DataTexture(nm, n, n);
+  }
+  for (const t of [map, map.userData.normal].filter(Boolean)) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+  }
+  return (oakTextures[kind] = map);
+}
 const up = new THREE.Vector3(0, 1, 0);
 const vec = a => a.isVector3 ? a : new THREE.Vector3(...a);
 
@@ -59,6 +111,14 @@ export function detailMaterial(level, kind) {
     level.mats.applyUnify(material, { grime: 0.03, wet: 0.15, rmin: roughness * 0.8, sat: 1, contact: 0.3, streaks: 0 });
     // The shared pass lifts every normal map to at least 0.6; the brushed
     // grain must stay a faint sheen.
+    material.normalScale.set(relief, relief);
+    return material;
+  }
+  if (kind === 'oak' || kind === 'flute') {
+    const map = oakTexture(kind);
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, metalness, roughness, map,
+      normalMap: map.userData.normal ?? null, normalScale: new THREE.Vector2(relief, relief) });
+    level.mats.applyUnify(material, { grime: 0.03, wet: 0.15, rmin: roughness * 0.8, sat: 1, contact: 0.3, streaks: 0 });
     material.normalScale.set(relief, relief);
     return material;
   }
@@ -104,7 +164,7 @@ export function combineDetail(parts, kind) {
     vertices += g.attributes.position.count;
     elements += g.index?.count ?? g.attributes.position.count;
   }
-  const tile = { metal: 0.86, paint: 1.34, enamel: 2.1, stone: 2.35, wood: 1.72, stainless: 0.5 }[kind];
+  const tile = { metal: 0.86, paint: 1.34, enamel: 2.1, stone: 2.35, wood: 1.72, stainless: 0.12, oak: 0.6, flute: 0.288 }[kind];
   const charts = tile ? new Uint8Array(elements / 3) : null;
   const ids = new Uint32Array(vertices * (tile ? 3 : 1));
   let base = 0, offset = 0, count = 0;

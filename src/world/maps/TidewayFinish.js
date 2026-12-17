@@ -49,44 +49,106 @@ export function officeWindows(level, key) {
     // Weathered night facades: keep the dusk sky out of their reflections.
     reflectedLight.indirectSpecular *= 1. - .8 * towerFace;
     reflectedLight.directSpecular *= 1. - .7 * towerFace;
+    // Harbour air past 80 m: a blue-grey veil (#1a2230) that rises from 35%
+    // to 55% across the far city, so the far towers sit behind the near ones.
+    {
+      float hDist = length(vUWP - cameraPosition);
+      float hz = smoothstep(72., 88., hDist) * mix(.35, .55, smoothstep(80., 200., hDist));
+      reflectedLight.directDiffuse *= 1. - hz;
+      reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * (1. - hz) + vec3(.0103, .016, .0296) * hz;
+      reflectedLight.directSpecular *= 1. - hz;
+      reflectedLight.indirectSpecular *= 1. - hz;
+      totalEmissiveRadiance *= 1. - hz;
+    }
   `);
 }
 
-// The great hall floor: polished grey terrazzo in 1.2 m square panels on
-// the movement-joint grid, with 2-6 mm dark and white aggregate flecks.
-// The linear lights above reflect in the polish as soft streaks.
-export function hallFloor(level, key) {
-  return finish(level, key, 'hall', /* glsl */`
+// The great hall floor: polished terrazzo in 1.2 m square panels on the
+// movement-joint grid. Marble chips of 3-9 mm cover about two thirds of a
+// pale binder. Each panel was poured separately, so each has a slightly
+// different shade. The polish has worn duller along the guided route.
+// The hall reflects in it through the shared scene probe; the linear
+// lights also leave sharper analytic streaks. Footprints of the furniture
+// (TidewayHall) darken the floor around their bases and block both
+// reflections there.
+const HALL_FEET = 36;
+export function hallFloor(level, key, route) {
+  const uniforms = {
+    // Centre x, z and half extents; unused slots have negative extents.
+    uFoot: { value: new Float32Array(HALL_FEET * 4).fill(-1) },
+    // Contact strength per footprint, 0 to 1.
+    uFootK: { value: new Float32Array(HALL_FEET) },
+  };
+  const path = route.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(', ');
+  const m = finish(level, key, 'hall', /* glsl */`
     vec2 slab = vUWP.xz / 1.2;
     vec2 cell = floor(slab), f = fract(slab);
     vec2 jw = vec2(.0017), fw = fwidth(slab);
     vec2 g = smoothstep(jw * .5, jw + fw * 1.5, min(f, 1. - f));
     float joint = g.x * g.y;
-    float jit = uHash(cell + 3.1);
+    float jit = hallHash(cell, 3u);
     // Each pour is a little cloudy: a soft 0.4 m drift in the binder.
     vec2 cq = vUWP.xz / .4 + cell * 7.;
     vec2 ci = floor(cq), cf = fract(cq), cs = cf * cf * (3. - 2. * cf);
-    float cloud = mix(mix(uHash(ci), uHash(ci + vec2(1, 0)), cs.x), mix(uHash(ci + vec2(0, 1)), uHash(ci + 1.), cs.x), cs.y);
-    diffuseColor.rgb = vec3(.456, .474, .468) * (.982 + .03 * jit + .03 * cloud);
-    // Aggregate: three fleck sizes, 2 to 6 mm. Fine sand in the binder
-    // gives a grain that averages out with distance.
-    float px = max(fw.x, fw.y) * 1.2;
-    float fleck = 0.;
-    for (int k = 0; k < 3; k++) {
-      float size = k == 0 ? .0032 : k == 1 ? .005 : .0085;
-      vec2 q = vUWP.xz / size + float(k) * 17.3;
-      float h = uHash(floor(q));
-      float r = length(fract(q) - .5 + (vec2(uHash(floor(q) + 5.3), uHash(floor(q) + 9.1)) - .5) * .25);
-      float dot1 = 1. - smoothstep(.3, .3 + max(.08, px / size), r);
-      dot1 *= 1. - smoothstep(size * .45, size * 1.6, px);
-      fleck += (h < .02 ? -dot1 : h > .985 ? dot1 * .8 : 0.);
+    float cloud = mix(mix(hallHash(ci, 1u), hallHash(ci + vec2(1, 0), 1u), cs.x), mix(hallHash(ci + vec2(0, 1), 1u), hallHash(ci + 1., 1u), cs.x), cs.y);
+    float px = max(fwidth(vUWP.x), fwidth(vUWP.z));
+    // Chips on a 7 mm Voronoi grid. Each chip keeps its own gap to the
+    // next, so sizes vary. Where a pixel covers several chips only their
+    // average colour remains, so the floor does not shimmer.
+    vec3 binder = vec3(.624, .584, .509);
+    vec3 mean = vec3(.584, .553, .492);
+    vec3 col = mean;
+    float detail = 1. - smoothstep(.0016, .0065, px);
+    if (detail > 0.) {
+      vec2 q = vUWP.xz / .007, qi = floor(q), qf = fract(q);
+      float d1 = 9., d2 = 9.;
+      vec2 id = qi;
+      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec2 o = vec2(i, j), c = qi + o;
+        vec2 r = o + .15 + .7 * vec2(hallHash(c, 5u), hallHash(c, 6u)) - qf;
+        float dd = dot(r, r);
+        if (dd < d1) { d2 = d1; d1 = dd; id = c; } else if (dd < d2) d2 = dd;
+      }
+      float hc = hallHash(id, 7u), hs = hallHash(id, 8u);
+      float gap = .07 + .2 * hs, aa = px / .007 + .02;
+      float chip = smoothstep(gap - aa, gap + aa, sqrt(d2) - sqrt(d1));
+      // White Carrara half, pale grey, mid grey and a few dark chips.
+      vec3 tone = hc < .5 ? vec3(.716, .687, .624) : hc < .8 ? vec3(.509, .479, .423)
+        : hc < .95 ? vec3(.305, .287, .258) : vec3(.114, .109, .1);
+      tone *= .93 + .14 * hallHash(id, 9u);
+      col = mix(mean, mix(binder, tone, chip), detail);
     }
-    float grain = uHash(floor(vUWP.xz / .0012)) - .5;
-    diffuseColor.rgb *= 1. + grain * .07 * (1. - smoothstep(.0008, .0024, px));
-    diffuseColor.rgb = mix(diffuseColor.rgb, fleck < 0. ? vec3(.07, .078, .082) : vec3(.86, .86, .84), min(abs(fleck), 1.));
-    diffuseColor.rgb *= mix(.88, 1., joint);
-    roughnessFactor = mix(.45, .12 + .06 * jit, joint);
+    // Plus or minus 3% between panels, and the cloud within a panel.
+    diffuseColor.rgb = col * (.97 + .06 * jit) * (.985 + .03 * cloud);
+    diffuseColor.rgb *= mix(.93, 1., joint);
+    // Polished to 0.18; traffic dulls a 0.8 m band along the route.
+    vec2 lane = hallRoute(vUWP.xz);
+    float wear = (1. - smoothstep(.25, .55, lane.x)) * (.75 + .25 * cloud);
+    roughnessFactor = mix(.45, mix(.18, .3, wear) + .02 * (jit - .5), joint);
+    diffuseColor.rgb *= 1. + .025 * wear;
     metalnessFactor = 0.;
+    // The guide: 30 x 300 mm satin grey bars with 60 mm gaps, set flush.
+    // Far away the dashes average into a faint line.
+    float dash = abs(fract(lane.y / .36) - .5) * .36, wA = max(px * 1.4, 1e-4);
+    float across = clamp((.015 + wA * .5 - lane.x) / wA, 0., 1.) * min(1., .03 / wA);
+    float along = clamp((.15 + wA * .5 - dash) / wA, 0., 1.);
+    float bar = across * mix(along, 5. / 6., smoothstep(.03, .12, px));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.479, .515, .539), bar);
+    roughnessFactor = mix(roughnessFactor, .34, bar);
+    joint *= 1. - .5 * bar;
+    // Contact shadow: a soft decal 0.15 m past each footprint that fades
+    // out over the next 0.25 m. The bodies also hide the reflections.
+    float hallContact = 0.;
+    for (int i = 0; i < ${HALL_FEET}; i++) {
+      vec4 b = uFoot[i];
+      vec2 e = abs(vUWP.xz - b.xy) - b.zw;
+      float d = length(max(e, 0.)) + min(max(e.x, e.y), 0.);
+      float o = 1. - smoothstep(-.03, .4, d);
+      hallContact = max(hallContact, uFootK[i] * o * sqrt(o));
+    }
+    diffuseColor.rgb *= 1. - .38 * hallContact;
+    // Each panel sits a fraction out of level, so reflections step at joints.
+    if (vUWN.y > .8) normal = normalize((viewMatrix * vec4(hallHash(cell, 11u) - .5, 160., hallHash(cell, 12u) - .5, 0.)).xyz);
     // Movement joints: a dark sealant bead between stainless edge angles,
     // along the hall axis and across it every ten panels.
     vec2 mjd = vec2(min(abs(abs(vUWP.x) - 6.), abs(abs(vUWP.x) - 15.6)), abs(vUWP.z));
@@ -115,13 +177,43 @@ export function hallFloor(level, key) {
       glow += .4 * band(abs(edge.y), 9.62, .06 + blur) * band(edge.x, 0., 19.8) * (edge.y < 0. ? vec3(.86,.92,1.) : vec3(1.,.86,.72));
       float facing = inversesqrt(1. + dot(ray, ray));
       float fres = .05 + .95 * pow(1. - facing, 5.);
-      totalEmissiveRadiance += glow * joint * (.035 + .7 * fres);
+      totalEmissiveRadiance += glow * joint * (.035 + .7 * fres) * (1. - .9 * hallContact);
     }
   `, /* glsl */`
+    uniform vec4 uFoot[${HALL_FEET}];
+    uniform float uFootK[${HALL_FEET}];
     float band(float y, float centre, float width) {
       return 1. - smoothstep(width * .3, width, abs(y - centre));
     }
+    // Integer hash: stable for millimetre cells across the whole hall.
+    float hallHash(vec2 p, uint seed) {
+      uvec2 q = uvec2(ivec2(floor(p)) + 65536);
+      uint h = (q.x * 1597334677u) ^ (q.y * 3812015801u) ^ (seed * 2654435769u);
+      h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
+      return float(h >> 8) / 16777216.;
+    }
+    // Distance to the guided route, the hall's main walking line, and the
+    // distance along it from its west end.
+    const vec2 hallPath[${route.length}] = vec2[${route.length}](${path});
+    vec2 hallRoute(vec2 p) {
+      vec2 best = vec2(1e3, 0.);
+      float run = 0.;
+      for (int i = 0; i < ${route.length - 1}; i++) {
+        vec2 a = hallPath[i], ab = hallPath[i + 1] - a;
+        float len = length(ab), t = clamp(dot(p - a, ab) / (len * len), 0., 1.);
+        float d = length(p - a - ab * t);
+        if (d < best.x) best = vec2(d, run + t * len);
+        run += len;
+      }
+      return best;
+    }
+  `, uniforms, /* glsl */`
+    reflectedLight.indirectSpecular *= 1. - .85 * hallContact;
+    // Overhead lights are hidden from the floor under a bench or desk.
+    reflectedLight.directSpecular *= 1. - .95 * hallContact;
   `);
+  m.userData.hallFloor = uniforms;
+  return m;
 }
 
 // Reflect an illuminated face at x = centre.x. Ray direction is in
@@ -161,8 +253,10 @@ export function quayAds(s) {
   return [[s*12.1,-15.85,s>0?5:4,s>0?6:5], [s*5,-14.3,s>0?3:1,s>0?0:2]];
 }
 
+// The outer totems stand back from the trams, clear of the door zone. On
+// the east side the deck pier fills x 14.7-16, so that totem stands west of it.
 export function tramAds(s) {
-  return [[s*15.35,18.28,s>0?4:2,5], [s*9.55,15.5,s>0?1:0,s>0?2:1]];
+  return [[s>0?13.4:-15.35,16.6,s>0?4:2,5], [s*9.55,15.5,s>0?1:0,s>0?2:1]];
 }
 
 function reflectAds(sign, placements) {
@@ -215,7 +309,11 @@ export function platform(level, key, sign) {
         float edge = min(em.x, em.y);
         float joint = 1. - smoothstep(.002, .002 + px, edge);
         vec3 grain = textureGrad(uNoise, deck * 1.7, deckDx * 1.7, deckDy * 1.7).rgb;
-        vec3 col = vec3(.254, .254, .238) * (.94 + .12 * h1) * (.9 + .2 * grain.r);
+        vec3 col = vec3(.215, .215, .202) * (.94 + .12 * h1) * (.88 + .24 * grain.r);
+        // Broad trodden stains, and grime gathered along the building line
+        // and the kerb where feet seldom scuff it clean.
+        float stain = textureGrad(uNoise, deck * .21 + .53, deckDx * .21, deckDy * .21).g;
+        col *= (.78 + .34 * smoothstep(.2, .8, stain)) * (1. - .2 * smoothstep(25.1, 25.62, deck.y)) * (1. - .12 * (1. - smoothstep(22.95, 23.25, deck.y)));
         col *= mix(.82, 1., smoothstep(.0, .03, edge));
         // A crack runs across the flag from edge to edge.
         if (h2 < .05) {
@@ -272,7 +370,7 @@ export function platform(level, key, sign) {
           footPool = 0.;
         }
         col = mix(col, vec3(.028, .027, .025), joint);
-        diffuseColor.rgb = col * mix(1., .62, uWet * (1. - .6 * footPool));
+        diffuseColor.rgb = col * mix(1., .56, uWet * (1. - .6 * footPool));
         diffuseColor.rgb *= mix(1., .5, footPool);
         // Crowns stay a little rough, water stands in the joints and pools.
         roughnessFactor = mix(mix(.72, .3, uWet), mix(.55, .08, uWet), joint);
@@ -311,12 +409,18 @@ export function platform(level, key, sign) {
             // toward the viewer: displace along the view, wobble slowly
             // sideways, and vary the strength across the streaks.
             vec2 dirV = normalize(ray + vec2(1e-5)), sideV = vec2(-dirV.y, dirV.x);
-            vec2 su = vec2(dot(deck, sideV) * 2.3, dot(deck, dirV) * .19);
-            vec2 sdx = vec2(dot(deckDx, sideV) * 2.3, dot(deckDx, dirV) * .19), sdy = vec2(dot(deckDy, sideV) * 2.3, dot(deckDy, dirV) * .19);
+            // Streak coordinates go round the viewer by angle and slowly
+            // outward with distance, so streaks keep their width on screen
+            // wherever the viewer stands.
+            float dist = max(length(eye), .3), ring = 26. + .19 * dist;
+            vec2 su = dirV * ring;
+            vec2 sdx = sideV * dot(deckDx, sideV) * ring / dist + dirV * .19 * dot(deckDx, dirV);
+            vec2 sdy = sideV * dot(deckDy, sideV) * ring / dist + dirV * .19 * dot(deckDy, dirV);
             vec3 sn = textureGrad(uNoise, su, sdx, sdy).rgb;
-            p = deck + dirV * (sn.r - .5) * (.3 + .04 * length(ray)) + sideV * (sn.g - .5) * .025;
-            vec2 fineK = vec2(4., 1.);
-            footStreak = .45 + .9 * smoothstep(.25, .75, textureGrad(uNoise, su * fineK + .37, sdx * fineK, sdy * fineK).b);
+            // Looking down near one's feet the film has no streak direction.
+            float grazing = smoothstep(.8, 3., length(ray));
+            p = deck + grazing * (dirV * (sn.r - .5) * (.3 + .04 * length(ray)) + sideV * (sn.g - .5) * .025);
+            footStreak = 1. + grazing * (.55 * smoothstep(.25, .75, textureGrad(uNoise, su * 1.6 + .37, sdx * 1.6, sdy * 1.6).b) - .3);
           }
           // Lit saloon windows and the open doors on the platform side of
           // both cars. Each car spans |x| 5.05-20.15 with its side at z 20.25.
@@ -408,7 +512,7 @@ export function platform(level, key, sign) {
         }
         // Footway: the rough crowns give a dim smear, the wet joints and
         // standing pools a bright one.
-        if (foot) sheen = (.2 + .8 * max(footJoint * .75, footPool)) * footStreak;
+        if (foot) sheen = (.13 + .87 * max(footJoint * .55, footPool)) * footStreak;
         // Cool skylight in the shallow film, warm kick from practicals.
         glow += vec3(.073,.088,.119) * (gate ? .44 : .76);
         totalEmissiveRadiance += glow * sheen * paving * uWet * .54;

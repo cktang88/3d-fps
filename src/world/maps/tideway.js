@@ -454,20 +454,19 @@ export function build(level) {
       // the opposite entrance the same case carries the tram route.
       const front = s*33.366, z = k*6.23;
       const width = 1.04, height = 1.16;
-      edge(silver, s*33.298, 1.816, z, 0.134, height+0.113, width+0.113);
+      edge(satin, s*33.298, 1.816, z, 0.134, height+0.113, width+0.113);
       edge(dark, s*33.354, 1.816, z, 0.046, height+0.048, width+0.048);
       if (k < 0) {
         sign('board', front+s*0.014, 1.998, z, width, 0.718, s*halfPi);
         sign('06', front+s*0.014, 1.427, z, width, 0.293, s*halfPi);
       } else {
-        sign('metro', front+s*0.014, 1.816, z, width, height, s*halfPi);
+        // Indoor prints stay clean; TidewayHall draws them.
+        (level.hallPrints ??= []).push(['metro', front+s*0.014, 1.816, z, width, height, s*halfPi]);
       }
       edge(dark, front, 1.905+height/2, z, 0.274, 0.085, width+0.164);
       edge(cool, front+s*0.088, 1.857+height/2, z, 0.083, 0.017, width-0.083);
       light(34.1*s, 2.7, z, 0xffedd4, 4.8, 4.2);
-      for (let i = 0; i < 5; i++) {
-        sign('step', 33.62*s, 0.012, 9*k + (i-2)*0.78, 0.78, 0.26, s*halfPi, true);
-      }
+      // The entrance mats inside both doors are laid in TidewayHall.
     }
     shade(s * 36.8, 0, 8.3, 52, 5.25);
     // Solid service wings replace the outer waiting bays. The route
@@ -477,17 +476,19 @@ export function build(level) {
       slab(s*36.925,19.12*k,7.35,13.24,5.15,navy);
       edge(satin,s*36.94,0.19,12.469*k,7.31,0.36,0.092);
       edge(satin,s*36.94,3.48,12.458*k,7.31,0.078,0.11);
-      edge(dark,s*36.94,1.88,12.466*k,5.36,2.69,0.101);
-      sign(k<0?'board':'metro',s*36.94,1.91,12.409*k,k<0?4.93:2.44,2.43,face(-k));
+      // Acoustic panels fill the end wall around a framed route map
+      // (TidewayHall).
+      (level.hallPrints ??= []).push(['metro',s*36.94,1.93,12.44*k,1.45,1.45,face(-k),true]);
       for (const t of sides) {
         edge(satin,s*36.94+t*2.77,2.31,12.455*k,0.107,4.55,0.155);
         // Both faces are indoors: clean lightboxes, framed in TidewayHall.
         (level.hallSigns ??= []).push([k<0?'C':'B',s*(33+t*0.278),4.3,z,3.7,0.92,s*t*halfPi]);
       }
       // Taper away from the assembly floor beside the ticket displays.
-      const route = [[36.75*s,3.27*k],[36.75*s,5.86*k],[34.3*s,z],[32.52*s,z]];
-      marking(level,accent,0.024,0.065,route);
-      marking(level,ivory,0.024,0.111,route,0.146*s*k);
+      // The lines stop at the corner of the entrance mat.
+      const route = [[36.75*s,3.27*k],[36.75*s,5.86*k],[35.7*s,7.2*k]];
+      marking(level,accent,0.0245,0.065,route);
+      marking(level,ivory,0.0245,0.111,route,0.146*s*k);
       edge(satin,s*36.8,5.1,z,7.4,0.08,0.07);
       for (const t of sides) edge(satin,s*36.8,5.08,z+1.15*t,7.65,0.18,0.12);
       light(s*36.5,3.7,z,k<0?0xdcecff:0xffe2c8,15,9);
@@ -509,10 +510,8 @@ export function build(level) {
     light(36.85*s,3.75,0,0xffe3b5,18,8);
     for (let z = -12; z <= 12; z += 4) {
       // Oak slats over black felt replace the corrugated dado (TidewayHall).
-      if (z % 8 === 0) {
-        edge(navy, s * 40.49, 1.35, z, 0.08, 2.46, 2.47);
-        sign('metro', s * 40.425, 1.38, z, 2.18, 2.18, -s * halfPi);
-      }
+      // Route maps in slim lightboxes over the slats (TidewayHall).
+      if (z % 8 === 0) (level.hallPrints ??= []).push(['metro', s * 40.54, 1.45, z, 1.6, 1.6, -s * halfPi, true]);
     }
     for (const x of [35.9,37.65]) for (const z of [-2.46,-0.82,0.82,2.46]) {
       const exit = Math.sign(z)*9;
@@ -530,8 +529,14 @@ export function build(level) {
   const hall = new THREE.Box3(V(-20, -1, -10), V(20, 7.65, 10));
   hall.userData = { chunk: 'I0', fill: [0.118, 0.143, 0.17] };
   level.indoorVolumes.push(hall);
-  // Polished grey terrazzo slabs, as in modern ferry and rail halls: cool,
-  // low in chroma and glossy enough to carry the strip lights.
+  // The inlaid guide follows each clock room's diagonal, clears the
+  // advertising stands and threads both gates under the departure board.
+  // Its bars are part of the floor finish, which also wears along it.
+  const east = [[6.2,1.48],[9.3,3.05],[12.21,3.05],[12.94,2.32],[12.94,0.45],
+    [18.25,-5.9],[20.19,-5.9]];
+  const guide = [...east.map(([x,z]) => [-x,-z]).reverse(), ...east];
+  // Polished pale terrazzo slabs, as in modern ferry and rail halls: light,
+  // low in chroma and glossy enough to reflect the hall.
   const terrazzo = (() => {
     const src = level.mats.get('concreteFloor'), m = src.clone();
     // Procedural terrazzo (hallFloor): drop the outdoor paving scan and its pits.
@@ -540,7 +545,8 @@ export function build(level) {
     delete m.userData.unify;
     level.mats.mats.hallGranite = m; level.mats.surfaceOf.set(m, level.mats.surface(level.mats.get('tiles')));
     level.mats.applyUnify(m, { wet: 0, grime: 0.12, rmin: 0.15, sat: 0.15, contact: 0.6, streaks: 0 });
-    return hallFloor(level, 'hallGranite');
+    // TidewayHall fills in the reflection capture and the footprints.
+    return (level.hallFloorMat = hallFloor(level, 'hallGranite', guide));
   })();
   edge(terrazzo, 0, 0.002, 0, 39.96, 0.018, 19.96);
   for (const s of sides) edge(terrazzo, s * 36.675, -0.0005, 0, 7.85, 0.017, 25);
@@ -553,21 +559,40 @@ export function build(level) {
   const satin = level.mats.get('hallSatin');
   const trussPaint = new THREE.MeshStandardMaterial({ name: 'trussPaint', color: 0xe4e6e3, metalness: 0, roughness: 0.6 });
   level.mats.surfaceOf.set(trussPaint, 'metal');
+  // The hall's navy walls are a clean satin powder coat, not the weathered
+  // enamel of the street side.
+  const hallNavy = new THREE.MeshStandardMaterial({ name: 'hallNavy', color: 0x17344a, metalness: 0, roughness: 0.45 });
+  level.mats.surfaceOf.set(hallNavy, 'metal');
   // Indoor fill and damped sky reflections, as on the detail powder coat.
-  for (const m of [graphite, trussPaint]) level.mats.applyUnify(m, { grime: 0.03, wet: 0.15, rmin: 0.4, sat: 1, contact: 0.3, streaks: 0 });
+  for (const m of [graphite, trussPaint, hallNavy]) level.mats.applyUnify(m, { grime: 0.03, wet: 0.15, rmin: 0.4, sat: 1, contact: 0.3, streaks: 0 });
   // Indoor lightboxes get a clean face and anodised frame (TidewayHall).
   const lightbox = (...a) => (level.hallSigns ??= []).push(a);
+  // Indoor route maps and posters: clean prints from TidewayHall's atlas.
+  const print = (...a) => (level.hallPrints ??= []).push(a);
   // The team lobbies are indoor rooms too, floored in the same terrazzo.
   for (const s of sides) {
     const lobby = new THREE.Box3(V(Math.min(33 * s, 40.6 * s), -1, -12.5), V(Math.max(33 * s, 40.6 * s), 5.15, 12.5));
     lobby.userData = { chunk: s > 0 ? 'I1' : 'I2', fill: [0.118, 0.143, 0.17] };
     level.indoorVolumes.push(lobby);
   }
+  // Reflection probes (render/SceneProbes.js): the station at night reflects
+  // its own lamps, not a dusk sky. Boxes are padded past their walls; later
+  // ones win where they overlap, so the rooms come last. The east forecourt
+  // and lobby serve their mirrored west twins.
+  level.probes = [
+    { pos: [0, 1.8, 18.4], min: [-34, -0.3, 10], max: [34, 16, 27.6] },
+    { pos: [0, 1.7, -14.6], min: [-42, -3, -60], max: [42, 14, -10] },
+    { pos: [26.6, 1.7, 0], min: [20.1, -0.3, -10.2], max: [33.1, 14, 10.2] },
+    { pos: [-26.6, 1.7, 0], min: [-33.1, -0.3, -10.2], max: [-20.1, 14, 10.2], mirror: 2 },
+    { pos: [36.8, 1.7, 0], min: [32.75, -0.3, -12.75], max: [40.85, 5.4, 12.75] },
+    { pos: [-36.8, 1.7, 0], min: [-40.85, -0.3, -12.75], max: [-32.75, 5.4, 12.75], mirror: 4 },
+    { pos: [0, 2.4, 0], min: [-20.25, -0.3, -10.25], max: [20.25, 7.9, 10.25] },
+  ];
   // Hall-only furniture: the same colliders as the shared helpers, dressed
   // in indoor finishes by TidewayHall.
   const hallTotem = (x, z, i, reverse) => {
     box(dark, x, 1.475, z, 0.45, 2.95, 1.54, { render: false });
-    for (const s of sides) sign('ad' + (s > 0 ? i : reverse), x + s * 0.23, 1.58, z, 1.34, 2.51, s * halfPi);
+    for (const s of sides) print('ad' + (s > 0 ? i : reverse), x + s * 0.23, 1.58, z, 1.34, 2.51, s * halfPi);
     level.blob(x, z, 1.17, 2.26);
   };
   const hallBench = (x, z, dir) => {
@@ -584,7 +609,7 @@ export function build(level) {
     const u = x+dx/2, v = z+dz/2, side = Math.sign(dx*dz);
     const normal = (offset) => [u+Math.sin(rot)*offset*side, v+Math.cos(rot)*offset*side];
     const [cx,cz] = normal(-0.16);
-    box(navy, cx, 2.27, cz, width, 4.54, 0.33, { rot });
+    box(hallNavy, cx, 2.27, cz, width, 4.54, 0.33, { rot });
     const count = Math.ceil(Math.abs(dx)/0.74);
     for (let i=0;i<count;i++) {
       const depth = dz * (1-(i+1)/count);
@@ -615,8 +640,8 @@ export function build(level) {
     shopfront(11.88*s,-9.8*s,6.65*s,8.52*s,s>0?'D':'E');
     if (s > 0) shopfront(19.81,9.8,-3.64,-10.26,'A');
     shopfront(11.52*s,9.8*s,-7.2*s,-5.18*s,s>0?'B':'C');
-    slab(8.07*s, -8.605*s, 6.9, 2.4, 4.16, navy);
-    slab(10.78*s,-6.34*s,1.48,2.13,4.24,navy);
+    slab(8.07*s, -8.605*s, 6.9, 2.4, 4.16, hallNavy);
+    slab(10.78*s,-6.34*s,1.48,2.13,4.24,hallNavy);
     // Opposite offsets put a full concourse turn between the quay and
     // the tram shelter. The west ticket office only opens to the pier.
     const gate = -s * gateOffset;
@@ -642,15 +667,15 @@ export function build(level) {
       lightbox(t === s ? 'A' : y, transfer+t*0.201, 3.86, 3.05*s, 3.59, 0.91, t*halfPi);
     }
     // Navy post casings carry the sign band; stainless angles in TidewayHall.
-    for (const x of platformPosts) edge(navy, x, 2.5, s * 10, 0.54, 5.1, 0.55);
+    for (const x of platformPosts) edge(hallNavy, x, 2.5, s * 10, 0.54, 5.1, 0.55);
     // The fascia's wall-washers are housed fittings (TidewayHall).
-    edge(navy, 0, 5.06, s * 10, 40.96, 0.44, 1.04);
+    edge(hallNavy, 0, 5.06, s * 10, 40.96, 0.44, 1.04);
     // The east hall has a closed baggage shutter. On the west the
     // corresponding service door opens from the ticket counter to Pier 06.
     if (s > 0) {
       lightbox('D',14.05,4.24,9.788,3.6,0.9,Math.PI);
-      edge(dark,14.05,1.72,9.777,3.99,3.44,0.06);
-      edge('corrugated',14.05,1.74,9.742,3.72,3.16,0.048);
+      // Powder-coated laths in a graphite frame (TidewayHall).
+      edge(graphite,14.05,1.72,9.777,3.99,3.44,0.06);
       edge(satin,14.05,0.17,9.715,3.74,0.15,0.049);
     }
     for (const k of sides) {
@@ -676,7 +701,7 @@ export function build(level) {
     const u = s * 6.3, v = -s * 2.25;
     // The pylon as pylons() builds it, without the kick band: the lining's
     // skirting (TidewayHall) runs to the floor instead.
-    slab(u, v, 1.4, 2.56, 6.2, navy);
+    slab(u, v, 1.4, 2.56, 6.2, hallNavy);
     edge(satin, u, 6.2 * 0.68, v, 1.44, 0.095, 2.6);
     // Check-in desks keep their colliders; the stainless and laminate
     // desk, monitor and bag belt are built in TidewayHall.
@@ -685,7 +710,7 @@ export function build(level) {
       box(ivory, x, 0.55, v, 1.25, 1.1, 1.3, { render: false });
       lightbox('06', x, 1.47, v + 0.046 * s, 0.53, 0.15, face(s));
     }
-    hallTotem(s * 10.2, -0.38 * s, s > 0 ? 4 : 0, s > 0 ? 6 : 1);
+    hallTotem(s * 10.2, -0.38 * s, s > 0 ? 4 : 6, s > 0 ? 6 : 5);
     // The platform entrance runs beside the kiosk. Its counter is dressed in
     // TidewayHall: veneer panels, toe recess and a bullnose top.
     const x = -s * 7.3, z = 6.32 * s;
@@ -714,12 +739,12 @@ export function build(level) {
     }
     box(graphite, x, 3.62, z, 5.8, 0.92, 2.44, high);
     edge(satin, x, 3.14, z, 5.84, 0.065, 2.48);
-    box(navy, x, 2.26, z + s * 0.82, 3.8, 2.14, 0.16);
-    sign(s > 0 ? 'menu' : 'metro', x - 0.94, 2.16, z + s * 0.73, 1.65, 1.65, face(-s));
-    sign(s > 0 ? 'ad0' : 'ad2', x + 0.94, 2.16, z + s * 0.73, 0.85, 1.65, face(-s));
+    box(hallNavy, x, 2.26, z + s * 0.82, 3.8, 2.14, 0.16);
+    (s > 0 ? sign : print)(s > 0 ? 'menu' : 'metro', x - 0.94, 2.16, z + s * 0.73, 1.65, 1.65, face(-s));
+    print(s > 0 ? 'ad5' : 'ad6', x + 0.94, 2.16, z + s * 0.73, 0.85, 1.65, face(-s));
     if (s > 0) for (const t of sides) sign('bean', -5.6+t*0.161, 2.422, 6.772, 0.213, 0.107, Math.PI);
     light(x, 2.74, z - 1.24 * s, s > 0 ? 0xffc9a0 : 0xffd9b0, 23, 6);
-    hallTotem(14.2 * s, 2.1 * s, s > 0 ? 2 : 5, s > 0 ? 5 : 6);
+    hallTotem(14.2 * s, 2.1 * s, s > 0 ? 5 : 4, s > 0 ? 4 : 6);
     hallBench(14 * s, 4 * s, s);
     prop('wetSign', s * 16.87, s * 2.8);
     // Seat backs on the point are sheltered by tall timetable cases.
@@ -729,19 +754,14 @@ export function build(level) {
     slab(caseX, caseZ, 5.94, 0.55, 3.12, graphite);
     edge(satin, caseX, 3.12, caseZ, 6.02, 0.102, 0.65);
     for (const t of sides) {
+      // Mounted on the case's aluminium cladding (TidewayHall).
       const z = caseZ + t*0.302;
-      edge(graphite, caseX, 1.79, z, 5.55, 1.92, 0.078);
       lightbox(s > 0 ? 'B' : 'C', 1.62*s, 2.15, z+t*0.044, 3.12, 0.78, face(t));
-      sign('metro', -1.03*s, 1.78, z+t*0.044, 1.68, 1.68, face(t));
+      print('metro', -1.03*s, 1.78, z+t*0.044, 1.68, 1.68, face(t));
     }
-    light(s * 12, 4.06, 0, 0xe2f0ff, 46, 13);
+    // High under the truss, so the end walls get no hot spot.
+    light(s * 14.5, 5.3, 0, 0xe2f0ff, 30, 13);
   }
-  // The inlaid guide follows each clock room's diagonal, clears the
-  // advertising stands and threads both gates under the departure board.
-  const east = [[6.2,1.48],[9.3,3.05],[12.21,3.05],[12.94,2.32],[12.94,0.45],
-    [18.25,-5.9],[20.19,-5.9]];
-  const guide = [...east.map(([x,z]) => [-x,-z]).reverse(), ...east];
-  marking(level,silver,0.021,0.052,guide,0.061);
   box(dark, 0, 4.93, 0, 0.54, 2.71, 5.46, high);
   for (const s of sides) {
     sign('board', 0.285 * s, 4.93, 0, 5.2, 2.51, halfPi * s);
@@ -753,9 +773,9 @@ export function build(level) {
 
   // The old west ticket room cuts the corner behind the pier partition.
   // Its back wall separates boarding passengers from the clock room.
-  slab(-16.66,-3.31,6.3,0.34,4.54,navy);
-  slab(-13.36,-6.47,0.3,6.66,4.54,navy);
-  slab(-12.545,-7.1,1.33,5.4,4.33,dark);
+  slab(-16.66,-3.31,6.3,0.34,4.54,hallNavy);
+  slab(-13.36,-6.47,0.3,6.66,4.54,hallNavy);
+  slab(-12.545,-7.1,1.33,5.4,4.33,graphite);
   lightbox('A',-16.66,2.23,-3.126,4.34,1.1);
   lightbox('E',-19.798,4.15,-6.4,3.32,0.83,halfPi);
   sign('i',-20.202,4.15,-6.4,3.32,0.83,-halfPi);

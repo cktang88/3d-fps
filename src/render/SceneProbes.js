@@ -1,0 +1,303 @@
+import * as THREE from 'three';
+
+/**
+ * Scene-captured reflection probes. A night map is lit by its own lamps, so a
+ * sky panorama is the wrong thing for its glass, paint and wet ground to
+ * reflect. Each probe renders the lit level once into a cube from a point in
+ * its region. PMREM prefilters it into the same cube-UV layout the panorama
+ * uses, and all probes are packed into one atlas, so a material gains a single
+ * sampler. Fragments inside a probe's box sample it, with the reflected ray
+ * parallax-corrected against the box, and blend to the panorama outside.
+ *
+ * Level contract: `level.probes = [{ pos: [x, y, z], min: [...], max: [...],
+ * gain?, mirror?: index }]`. A `mirror` entry reuses that probe's capture
+ * flipped in x (symmetric rooms on either side of the map).
+ */
+export const MAX_PROBES = 8;
+const COLS = 2;
+const FADE = 0.25; // metres inside a probe box over which it fades in (pad boxes past their walls)
+
+export const probeUniforms = {
+  uProbeAtlas: { value: null },
+  uProbeOn: { value: 0 },
+  uProbeCount: { value: 0 },
+  uProbeGain: { value: 1 },
+  uProbeMin: { value: Array.from({ length: MAX_PROBES }, () => new THREE.Vector3()) },
+  uProbeMax: { value: Array.from({ length: MAX_PROBES }, () => new THREE.Vector3()) },
+  uProbePos: { value: Array.from({ length: MAX_PROBES }, () => new THREE.Vector3()) },
+  // x, y: atlas cell; z: 1 to mirror x; w: gain
+  uProbeParam: { value: Array.from({ length: MAX_PROBES }, () => new THREE.Vector4()) },
+};
+
+/** Active layout, set by setupProbes() before any program compiles; null when the map has none. */
+let layout = null;
+export const probeLayout = () => layout;
+
+/** Declare the map's probes. Programs compiled afterwards carry the probe code. */
+export function setupProbes(defs, size = 256) {
+  layout = null;
+  probeUniforms.uProbeOn.value = 0;
+  probeUniforms.uProbeCount.value = 0;
+  if (!defs?.length) return null;
+  defs = defs.slice(0, MAX_PROBES);
+  const cells = defs.filter(d => d.mirror === undefined).length;
+  const w = 3 * Math.max(size, 112), h = 4 * size;
+  layout = { size, defs, w, h, cols: Math.min(COLS, cells), rows: Math.ceil(cells / COLS), maxMip: Math.log2(size) };
+  const u = probeUniforms;
+  u.uProbeCount.value = defs.length;
+  let cell = 0;
+  defs.forEach((d, i) => {
+    u.uProbeMin.value[i].fromArray(d.min);
+    u.uProbeMax.value[i].fromArray(d.max);
+    u.uProbePos.value[i].fromArray(d.pos);
+    if (d.mirror === undefined) d.cell = cell++;
+  });
+  defs.forEach((d, i) => {
+    const c = d.mirror === undefined ? d.cell : defs[d.mirror].cell;
+    u.uProbeParam.value[i].set(c % COLS, Math.floor(c / COLS), d.mirror === undefined ? 0 : 1, d.gain ?? 1);
+  });
+  return layout;
+}
+
+const PROBE_VERT_PARS = /* glsl */`
+varying vec3 vPrbW;`;
+const PROBE_VERT = /* glsl */`
+{
+  vec4 pw = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+    pw = instanceMatrix * pw;
+  #endif
+  #ifdef USE_BATCHING
+    pw = batchingMatrix * pw;
+  #endif
+  vPrbW = (modelMatrix * pw).xyz;
+}`;
+
+function probeGlsl(L) {
+  const f = (v) => Number(v).toFixed(1);
+  return /* glsl */`
+varying vec3 vPrbW;
+#if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
+#define PROBE_MAX_MIP ${f(L.maxMip)}
+uniform sampler2D uProbeAtlas;
+uniform float uProbeOn; uniform int uProbeCount; uniform float uProbeGain;
+uniform vec3 uProbeMin[${MAX_PROBES}]; uniform vec3 uProbeMax[${MAX_PROBES}];
+uniform vec3 uProbePos[${MAX_PROBES}]; uniform vec4 uProbeParam[${MAX_PROBES}];
+vec3 probeBilinear(vec2 cell, vec3 direction, float mipInt) {
+  float face = getFace(direction);
+  float filterInt = max(cubeUV_minMipLevel - mipInt, 0.0);
+  mipInt = max(mipInt, cubeUV_minMipLevel);
+  float faceSize = exp2(mipInt);
+  highp vec2 uv = getUV(direction, face) * (faceSize - 2.0) + 1.0;
+  if (face > 2.0) { uv.y += faceSize; face -= 3.0; }
+  uv.x += face * faceSize;
+  uv.x += filterInt * 3.0 * cubeUV_minTileSize;
+  uv.y += 4.0 * (exp2(PROBE_MAX_MIP) - faceSize);
+  uv += cell * vec2(${f(L.w)}, ${f(L.h)});
+  uv *= vec2(${(1 / (L.w * L.cols)).toPrecision(9)}, ${(1 / (L.h * L.rows)).toPrecision(9)});
+  return textureGrad(uProbeAtlas, uv, vec2(0.0), vec2(0.0)).rgb;
+}
+vec3 probeSample(vec2 cell, vec3 dir, float roughness) {
+  float mip = clamp(roughnessToMip(roughness), cubeUV_m0, PROBE_MAX_MIP);
+  float mipF = fract(mip), mipInt = floor(mip);
+  vec3 c0 = probeBilinear(cell, dir, mipInt);
+  if (mipF == 0.0) return c0;
+  return mix(c0, probeBilinear(cell, dir, mipInt + 1.0), mipF);
+}
+float probeWeight(int i, vec3 P) {
+  vec3 d = min(P - uProbeMin[i], uProbeMax[i] - P);
+  if (min(min(d.x, d.y), d.z) <= 0.0) return 0.0;
+  vec3 a = smoothstep(0.0, ${f(FADE)}, d);
+  return a.x * a.y * a.z;
+}
+float probeCoverAt(vec3 P) {
+  float k = 0.0;
+  if (uProbeOn < 0.5) return k;
+  for (int i = 0; i < ${MAX_PROBES}; i++) {
+    if (i >= uProbeCount) break;
+    k = max(k, probeWeight(i, P));
+  }
+  return k;
+}
+// Blend the panorama sample g toward every probe whose box holds P. R is a
+// world direction; rough lobes keep less parallax, like the lobe itself.
+vec3 probeBlend(vec3 P, vec3 R, float roughness, vec3 g) {
+  if (uProbeOn < 0.5) return g;
+  vec3 acc = g;
+  for (int i = 0; i < ${MAX_PROBES}; i++) {
+    if (i >= uProbeCount) break;
+    float w = probeWeight(i, P);
+    if (w <= 0.0) continue;
+    vec3 Rs = R + vec3(R.x < 0.0 ? -1e-5 : 1e-5, R.y < 0.0 ? -1e-5 : 1e-5, R.z < 0.0 ? -1e-5 : 1e-5);
+    vec3 t = max((uProbeMax[i] - P) / Rs, (uProbeMin[i] - P) / Rs);
+    float dist = max(min(min(t.x, t.y), t.z), 0.0);
+    vec3 dir = normalize(P + R * dist - uProbePos[i]);
+    dir = normalize(mix(dir, R, smoothstep(0.55, 1.0, roughness)));
+    vec4 prm = uProbeParam[i];
+    if (prm.z > 0.5) dir.x = -dir.x;
+    acc = mix(acc, probeSample(prm.xy, dir, roughness) * (uProbeGain * prm.w), w);
+  }
+  return acc;
+}
+vec4 probeIrradianceCube(vec3 wn) {
+  return vec4(probeBlend(vPrbW, wn, 1.0, textureCubeUV(envMap, envMapRotation * wn, 1.0).rgb), 1.0);
+}
+vec4 probeRadianceCube(vec3 R, float roughness) {
+  return vec4(probeBlend(vPrbW, R, roughness, textureCubeUV(envMap, envMapRotation * R, roughness).rgb), 1.0);
+}
+#define IRON_PROBE
+#else
+float probeCoverAt(vec3 P) { return 0.0; }
+#endif
+`;
+}
+
+let patchedChunk = null;
+function physicalChunk() {
+  if (patchedChunk) return patchedChunk;
+  const src = THREE.ShaderChunk.envmap_physical_pars_fragment;
+  const irr = 'textureCubeUV( envMap, envMapRotation * worldNormal, 1.0 )';
+  const rad = 'textureCubeUV( envMap, envMapRotation * reflectVec, roughness )';
+  if (!src.includes(irr) || !src.includes(rad)) return null;
+  patchedChunk = src.replace(irr, 'probeIrradianceCube( worldNormal )').replace(rad, 'probeRadianceCube( reflectVec, roughness )');
+  return patchedChunk;
+}
+
+/**
+ * Patch a lit material to read the probes. Idempotent; a no-op when the map
+ * declares none, or for materials that never sample an environment.
+ */
+export function applyProbes(mat) {
+  if (!layout || !mat || mat.userData.probes) return;
+  if (!(mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial)) return;
+  const chunk = physicalChunk();
+  if (!chunk) return;
+  const L = layout, key = `|probe${L.size}x${L.cols}x${L.rows}`;
+  mat.userData.probes = true;
+  const prev = mat.onBeforeCompile;
+  const prevKey = mat.customProgramCacheKey?.bind(mat);
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.call(mat, sh, r);
+    Object.assign(sh.uniforms, probeUniforms);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>' + PROBE_VERT_PARS)
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>' + PROBE_VERT);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <envmap_physical_pars_fragment>', probeGlsl(L) + chunk);
+  };
+  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + key;
+  mat.needsUpdate = true;
+}
+
+const _frustum = new THREE.Frustum(), _m = new THREE.Matrix4(), _sph = new THREE.Sphere(), _p = new THREE.Vector3();
+
+// Light the pool's physical slots with the lamps a capture face sees, nearest first.
+function lightFace(pool, cam, eye) {
+  if (!pool) return;
+  _frustum.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  const cands = [];
+  for (const l of pool.logical) {
+    if (!(l.intensity > 0) || !pool._visibleChain(l)) continue;
+    const p = l.getWorldPosition(new THREE.Vector3());
+    const range = l.distance > 0 ? l.distance : 1e4;
+    if (!_frustum.intersectsSphere(_sph.set(p, range + 2))) continue;
+    const d = p.distanceTo(eye);
+    if (l.distance > 0 && d > range + 40) continue;
+    cands.push({ l, p, score: Math.max(0, d - range * 0.5) - Math.min(30, l.intensity) * 0.05 });
+  }
+  cands.sort((a, b) => a.score - b.score);
+  pool.slots.forEach((s, i) => {
+    const c = cands[i], L = s.light;
+    s.src = null; s.fading = false;
+    if (!c) { L.intensity = 0; return; }
+    L.color.copy(c.l.color); L.intensity = c.l.intensity;
+    L.distance = c.l.distance; L.decay = c.l.decay; L.position.copy(c.p);
+  });
+}
+
+function copyMaterial() {
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    uniforms: { src: { value: null }, offset: { value: new THREE.Vector2() } },
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'uniform highp sampler2D src; uniform vec2 offset; layout(location = 0) out highp vec4 probeOut;\n'
+      + 'void main() { probeOut = texelFetch(src, ivec2(gl_FragCoord.xy - offset), 0); }',
+    depthTest: false, depthWrite: false,
+  });
+}
+
+/**
+ * Render every probe and fill the atlas. Call once the level, its lights and
+ * its programs exist. Two passes: the second sees the first's reflections.
+ */
+export function captureProbes(game, { passes = 2 } = {}) {
+  const L = layout;
+  if (!L) return null;
+  const R = game.renderer, r = R.renderer, scene = R.scene, level = game.level, u = probeUniforms;
+  const t0 = performance.now();
+  // Only the static level, its moving scenery, the sky and the lights.
+  const keep = new Set([level.group, level.sky, ...(level.motions ?? []).map(m => m.root)]);
+  const hidden = [];
+  for (const o of scene.children) if (o.visible && !keep.has(o) && !o.isLight) { o.visible = false; hidden.push(o); }
+  const pvsOn = game.pvs?.enabled;
+  if (pvsOn) game.pvs.disable();
+  const prev = { target: r.getRenderTarget(), face: r.getActiveCubeFace(), mip: r.getActiveMipmapLevel(), autoClear: r.autoClear, xr: r.xr.enabled };
+  r.xr.enabled = false;
+  r.autoClear = false;
+  const W = L.w * L.cols, H = L.h * L.rows;
+  const atlas = u.uProbeAtlas.value?.isTexture && u.uProbeAtlas.value.userData.probeAtlas
+    ? u.uProbeAtlas.value.userData.target
+    : new THREE.WebGLRenderTarget(W, H, {
+      type: THREE.HalfFloatType, format: THREE.RGBAFormat, colorSpace: THREE.LinearSRGBColorSpace,
+      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false,
+    });
+  atlas.texture.name = 'sceneProbes';
+  atlas.texture.userData.probeAtlas = true;
+  atlas.texture.userData.target = atlas;
+  const cube = new THREE.WebGLCubeRenderTarget(L.size, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter });
+  const cam = new THREE.CubeCamera(0.05, 400, cube);
+  cam.coordinateSystem = r.coordinateSystem;
+  cam.updateCoordinateSystem();
+  const pmrem = new THREE.PMREMGenerator(r);
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copyMaterial());
+  quad.frustumCulled = false;
+  const blit = new THREE.Scene(); blit.add(quad);
+  const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const pool = game.lightPool;
+  try {
+    for (let pass = 0; pass < passes; pass++) {
+      for (const d of L.defs) {
+        if (d.mirror !== undefined) continue;
+        cam.position.fromArray(d.pos);
+        cam.updateMatrixWorld(true);
+        cam.children.forEach((c, face) => {
+          lightFace(pool, c, cam.position);
+          r.setRenderTarget(cube, face);
+          r.clear(true, true, true);
+          r.render(scene, c);
+        });
+        const env = pmrem.fromCubemap(cube.texture);
+        const cx = d.cell % COLS, cy = Math.floor(d.cell / COLS);
+        atlas.viewport.set(cx * L.w, cy * L.h, L.w, L.h);
+        atlas.scissor.copy(atlas.viewport); atlas.scissorTest = true;
+        quad.material.uniforms.src.value = env.texture;
+        quad.material.uniforms.offset.value.set(cx * L.w, cy * L.h);
+        r.setRenderTarget(atlas);
+        r.render(blit, ortho);
+        atlas.scissorTest = false; atlas.viewport.set(0, 0, W, H);
+        env.dispose();
+      }
+      u.uProbeAtlas.value = atlas.texture;
+      u.uProbeGain.value = 1 / Math.max(1e-3, scene.environmentIntensity ?? 1);
+      u.uProbeOn.value = 1;
+    }
+  } finally {
+    r.setRenderTarget(prev.target, prev.face, prev.mip);
+    r.autoClear = prev.autoClear; r.xr.enabled = prev.xr;
+    for (const s of pool?.slots ?? []) { s.src = null; s.fading = false; s.light.intensity = 0; }
+    for (const o of hidden) o.visible = true;
+    if (pvsOn) game.pvs.enable();
+    cube.dispose(); pmrem.dispose(); quad.geometry.dispose(); quad.material.dispose();
+  }
+  return { ms: performance.now() - t0, atlas: [W, H] };
+}

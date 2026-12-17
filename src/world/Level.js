@@ -25,6 +25,7 @@ import { prepareSkyRanges, prepareStaticBatch } from './StaticBatch.js';
 import { DEG } from '../core/MathUtil.js';
 import { Materials, DECAL_ATLAS } from './Materials.js';
 import { orientHDR, clampedHDR, installAtmosphere, buildLightShafts, buildDust } from './LevelEnv.js';
+import { applyProbes, setupProbes } from '../render/SceneProbes.js';
 
 const builders = { caldera, saffron, tideway, orchard, keel };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -1988,6 +1989,8 @@ export class Level {
   /** Environment: HDRI sky (grounded skybox), IBL, low golden sun with shadows, height fog, shafts. */
   setupEnvironment(hdr) {
     const g = this.game, scene = g.renderer.scene, r = g.renderer.renderer;
+    // Scene probes (render/SceneProbes.js): declared before any program compiles.
+    setupProbes(this.probes, 256);
     // Re-orient the HDRI so the low sun sits in the south-south-west (rakes across the courtyard and
     // pours through the warehouse's south windows).
     const targetPhi = Math.atan2(0.89, -0.45);
@@ -2128,6 +2131,7 @@ export class Level {
     this.game.renderer.scene.traverse((o) => {
       if (o.isMesh || o.isInstancedMesh) {
         for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+          applyProbes(m);
           if (m?.userData?.unify) continue;
           this.mats.applyUnify(m, o.isSkinnedMesh ? 'character' : 'prop');
         }

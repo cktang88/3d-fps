@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { gateOffset, platformPosts } from './TidewayFinish.js';
-import { ageSign, signMaterial } from './Signage.js';
+import { ageSign, signMaterial, signPanel } from './Signage.js';
+import { travelPrints } from './TidewayPrint.js';
 
 // Sculpted visual detail for the great hall, its ticket office, café,
 // benches, ceiling and exits. Everything here is visual only: it goes into
@@ -634,6 +635,9 @@ function pylons(d, put, quad) {
     for (const a of sides) for (const b of sides) {
       d.box(u + a * (hx + 0.012), 1.25, v + b * (hz + 0.012), 0.036, 2.5, 0.036, stainless, 'glass');
     }
+    // Above the stainless collar a white bulkhead closes the head up to the
+    // truss, in place of the navy enamel.
+    d.box(u, 5.2375, v, 2 * hx + 0.03, 1.935, 2 * hz + 0.03, 0xe4e6e3, 'powder');
     for (const side of sides) for (const k of sides) {
       display(d, quad, k * side * s > 0 ? 'depart' : side * s > 0 ? 'board' : 'tram',
         u + side * (hx + 0.019), 1.6, v + k * 0.42, side * halfPi);
@@ -958,17 +962,26 @@ function wayfinding(d, quad) {
 const extinguishers = [[-2, -9.788, 0], [2.2, 9.788, Math.PI], [11.508, -2.6, -halfPi], [-11.508, 2.6, halfPi]];
 
 function fireCabinets(d, level, quad) {
-  const body = lathe([[0, 0], [0.068, 0], [0.074, 0.012], [0.074, 0.4], [0.068, 0.43], [0.052, 0.46], [0.03, 0.475],
-    [0.02, 0.49], [0.02, 0.52], [0, 0.52]], 18).scale(1, 1, 0.26);
+  // The cabinet reads as a 180 mm recess: a dark interior and a full-round
+  // extinguisher. The body is pressed into the 42 mm box but keeps the
+  // normals of the round cylinder, so it still shades as one.
+  const round = lathe([[0, 0], [0.068, 0], [0.074, 0.012], [0.074, 0.4], [0.068, 0.43], [0.052, 0.46], [0.03, 0.475],
+    [0.02, 0.49], [0.02, 0.52], [0, 0.52]], 18);
+  const normals = round.attributes.normal.clone();
+  const body = round.scale(1, 1, 0.26);
+  body.setAttribute('normal', normals);
   for (const [x, z, yaw] of extinguishers) {
     const m = faceMatrix(x, 0, z, yaw);
     const add = (g, color, kind) => d.add(g.applyMatrix4(m), color, kind);
     const part = (bw, bh, bd, px, py, pz, color, kind) => add(new THREE.BoxGeometry(bw, bh, bd).translate(px, py, pz), color, kind);
     const cy = 1.15, cw = 0.44, ch = 0.8;
-    part(cw, ch, 0.004, 0, cy, 0.002, 0xe4e7e8, 'laminate');
+    part(cw, ch, 0.004, 0, cy, 0.002, 0x1f2224, 'laminate');
     for (const k of sides) {
-      part(0.03, ch, 0.042, k * (cw / 2 - 0.015), cy, 0.021, stainless, 'glass');
-      part(cw, 0.03, 0.042, 0, cy + k * (ch / 2 - 0.015), 0.021, stainless, 'glass');
+      part(0.025, ch, 0.042, k * (cw / 2 - 0.0125), cy, 0.021, stainless, 'glass');
+      part(cw, 0.025, 0.042, 0, cy + k * (ch / 2 - 0.0125), 0.021, stainless, 'glass');
+      // Inner reveals fade from the frame into the shadow.
+      part(0.004, ch - 0.05, 0.03, k * (cw / 2 - 0.027), cy, 0.02, 0x55595c, 'laminate');
+      part(cw - 0.05, 0.004, 0.03, 0, cy + k * (ch / 2 - 0.027), 0.02, 0x55595c, 'laminate');
     }
     add(body.clone().translate(0, cy - 0.35, 0.021), 0xb3221f, 'enamel');
     part(0.07, 0.04, 0.026, 0, cy + 0.2, 0.021, 0xc4c9cd, 'glass');
@@ -1124,7 +1137,14 @@ function hallPatterns(level) {
 
 // ------------------------------------------------------------------ furniture
 
-const hallBenches = sides.flatMap(s => [[14 * s, 4 * s, s], [1.8 * s, 4.85 * s, -s]]);
+// [x, z, yaw, seats]; yaw turns the seat fronts from +z.
+const hallBenches = [
+  ...sides.flatMap(s => [[14 * s, 4 * s, s > 0 ? 0 : Math.PI, 5], [1.8 * s, 4.85 * s, s > 0 ? Math.PI : 0, 5]]),
+  // Each team lobby: three seats against the gate wall, facing the room.
+  ...sides.map(s => [33.7 * s, -4.5, s * halfPi, 3]),
+];
+// A three-stream bin unit opposite each lobby bench, its back to the wall.
+const lobbyBins = sides.map(s => [33.5 * s, 4.5, s * halfPi]);
 const powderDark = 0x2a2d30, castAlu = 0xa9adb0, seatBlue = 0x3c4b57;
 
 // Pressed 3 mm seat pan: waterfall front, 5 degree seat, lumbar crown.
@@ -1144,33 +1164,57 @@ function panGeometry() {
   return g;
 }
 
-// Beam seating: five perforated pans on a 100 x 50 beam, cast arms, T-legs
-// on rubber glides, domed fixings in the seat colour.
+// Beam seating: perforated pans at 630 mm on a 100 x 50 beam, cast arms,
+// T-legs on rubber glides, domed fixings in the seat colour. Built with
+// the seats facing +z, then turned into place.
 function benches(d, P) {
   const pan = panGeometry();
-  for (const [x, z, dir] of hallBenches) {
-    const zb = z - dir * 0.02;
-    d.box(x, 0.4, zb, 3.12, 0.05, 0.1, powderDark, 'powder');
-    for (const k of [-1.3, 1.3]) {
-      d.box(x + k, 0.2, zb, 0.08, 0.35, 0.04, powderDark, 'powder');
-      d.box(x + k, 0.035, zb, 0.07, 0.035, 0.62, powderDark, 'powder');
-      for (const e of sides) d.add(new THREE.CylinderGeometry(0.02, 0.02, 0.016, 12).translate(x + k, 0.008, zb + e * 0.29), rubber, 'laminate');
+  for (const [x, z, yaw, n] of hallBenches) {
+    const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+    const part = (w, h, dp, px, py, pz, color, kind, r = 0) =>
+      d.add((r ? roundBox(w, h, dp, r) : new THREE.BoxGeometry(w, h, dp)).translate(px, py, pz).applyMatrix4(m), color, kind);
+    const half = n * 0.315, leg = half - 0.275;
+    part(n * 0.63 - 0.03, 0.05, 0.1, 0, 0.4, -0.02, powderDark, 'powder');
+    for (const k of [-leg, leg]) {
+      part(0.08, 0.35, 0.04, k, 0.2, -0.02, powderDark, 'powder');
+      part(0.07, 0.035, 0.62, k, 0.035, -0.02, powderDark, 'powder');
+      for (const e of sides) d.add(new THREE.CylinderGeometry(0.02, 0.02, 0.016, 12).translate(k, 0.008, -0.02 + e * 0.29).applyMatrix4(m), rubber, 'laminate');
     }
-    for (let i = -2; i <= 2; i++) {
-      const sx = x + i * 0.63;
-      const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, dir), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-dir, 0, 0))
-        .setPosition(sx + dir * 0.28, 0, z);
-      P.add(P.seat, pan.clone().applyMatrix4(m));
-      d.box(sx, 0.445, z, 0.05, 0.04, 0.36, powderDark, 'powder');
-      d.box(sx, 0.64, z - dir * 0.3, 0.05, 0.42, 0.012, powderDark, 'powder');
+    for (let i = 0; i < n; i++) {
+      const sx = (i - (n - 1) / 2) * 0.63;
+      const seat = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0))
+        .setPosition(sx + 0.28, 0, 0);
+      P.add(P.seat, pan.clone().applyMatrix4(m.clone().multiply(seat)));
+      part(0.05, 0.04, 0.36, sx, 0.445, 0, powderDark, 'powder');
+      part(0.05, 0.42, 0.012, sx, 0.64, -0.3, powderDark, 'powder');
       for (const e of sides) for (const [f, y] of [[-0.262, 0.7], [-0.12, 0.488]]) {
-        d.add(new THREE.SphereGeometry(0.004, 8, 4).translate(sx + e * 0.12, y, z + dir * (f + 0.003)), seatBlue, 'powder');
+        d.add(new THREE.SphereGeometry(0.004, 5, 2).translate(sx + e * 0.12, y, f + 0.003).applyMatrix4(m), seatBlue, 'powder');
       }
     }
-    for (let i = -3; i <= 2; i++) {
-      const ax = x + (i + 0.5) * 0.63;
-      d.box(ax, 0.52, z - dir * 0.12, 0.03, 0.2, 0.06, castAlu, 'powder', 0.01);
-      d.box(ax, 0.635, z - dir * 0.04, 0.06, 0.03, 0.44, castAlu, 'powder', 0.01);
+    for (let i = 0; i <= n; i++) {
+      const ax = (i - n / 2) * 0.63;
+      part(0.03, 0.2, 0.06, ax, 0.52, -0.12, castAlu, 'powder', 0.01);
+      part(0.06, 0.03, 0.44, ax, 0.635, -0.04, castAlu, 'powder', 0.01);
+    }
+  }
+}
+
+// Lobby bin unit: a satin stainless body on a recessed plinth, three
+// coloured throats with pictograms, and a flat lid.
+function lobbyBinUnits(d, quad) {
+  for (const [x, z, yaw] of lobbyBins) {
+    const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+    const part = (w, h, dp, px, py, pz, color, kind, r = 0) =>
+      d.add((r ? roundBox(w, h, dp, r) : new THREE.BoxGeometry(w, h, dp)).translate(px, py, pz).applyMatrix4(m), color, kind);
+    part(0.58, 0.06, 0.3, 0, 0.03, -0.01, 0x0e0f10, 'powder');
+    part(0.62, 0.86, 0.36, 0, 0.49, 0, 0xc4c9cd, 'stainless', 0.012);
+    part(0.63, 0.02, 0.37, 0, 0.93, 0, 0x2a2d30, 'powder');
+    for (let i = 0; i < 3; i++) {
+      const u = (i - 1) * 0.195;
+      part(0.15, 0.05, 0.004, u, 0.84, 0.181, 0x0b0c0d, 'powder');
+      part(0.17, 0.012, 0.006, u, 0.875, 0.182, [0x2c8a4b, 0x2a5fa8, 0x6b7176][i], 'powder');
+      part(0.002, 0.7, 0.004, u + 0.0975, 0.48, 0.181, 0x6f7477, 'powder');
+      quad(['binPaper', 'binPlastic', 'binWaste'][i], 0.08, 0.08, m.clone().multiply(new THREE.Matrix4().makeTranslation(u, 0.7, 0.1815)), { lit: false });
     }
   }
 }
@@ -1262,9 +1306,15 @@ function lobbyFinish(d) {
       d.box(wx - s * 0.009, 0.05, (a + b) / 2, 0.018, 0.1, b - a, 0xc4c9cd, 'stainless');
       d.box(wx - s * 0.015, 2.81, (a + b) / 2, 0.03, 0.02, b - a, 0x26292c, 'powder');
     }
-    for (let z = -12.47; z <= 12.47; z += 0.06) {
+    // Each slat is cut from a different board: its grain starts at a
+    // random place in the oak texture (0.6 m tiles).
+    for (let z = -12.47, i = 0; z <= 12.47; z += 0.06, i++) {
       const tone = new THREE.Color(0xb08458).multiplyScalar(0.96 + 0.08 * Math.abs(Math.sin(z * 91.7)));
-      d.box(wx - s * 0.012, 1.45, z, 0.02, 2.7, 0.045, tone, 'wood');
+      const g = new THREE.BoxGeometry(0.02, 2.7, 0.045), uv = g.attributes.uv;
+      const ou = (i * 0.618 + s * 0.31) % 1, ov = Math.abs(Math.sin(i * 12.9898 + s)) * 4;
+      for (let j = 0; j < uv.count; j++) uv.setXY(j, ou + uv.getX(j) * 0.075, ov + uv.getY(j) * 4.5);
+      g.userData.detailUV = true;
+      d.add(g.translate(wx - s * 0.012, 1.45, z), tone, 'oak');
     }
     // Above the slats: pale acoustic panels in two courses with 8 mm
     // shadow gaps, in place of the navy clerestory.
@@ -1276,11 +1326,11 @@ function lobbyFinish(d) {
         d.box(wx - s * 0.008, y, z, 0.012, h - 0.008, 25 / 21 - 0.008, tone, 'powder');
       }
     }
-    // The end walls take the same panels around the departure board,
-    // between the stainless skirting, mid rail and pilasters.
+    // The end walls take the same panels between the stainless skirting,
+    // mid rail and pilasters, with the route map mounted over them.
     for (const k of sides) {
       const wz = 12.5 * k;
-      for (const [a, b, y0, y1] of [[33.25, 34.11, 0.37, 3.44], [39.77, 40.6, 0.37, 3.44], [33.25, 40.6, 3.52, 5.15]]) {
+      for (const [a, b, y0, y1] of [[33.25, 34.17, 0.37, 3.44], [34.17, 39.71, 0.37, 3.44], [39.71, 40.6, 0.37, 3.44], [33.25, 40.6, 3.52, 5.15]]) {
         const n = Math.max(1, Math.round((b - a) / 1.2)), step = (b - a) / n, ym = (y0 + y1) / 2;
         d.add(new THREE.PlaneGeometry(b - a, y1 - y0).rotateY(k > 0 ? Math.PI : 0).translate(s * (a + b) / 2, ym, wz - k * 0.002), gap, 'powder');
         for (let i = 0; i < n; i++) {
@@ -1392,6 +1442,203 @@ function lightboxes(level, d) {
   level.mesh(signMaterial(canvas, 'hallLightboxes', 0.64, 0.3), mergeGeometries(faces), { cast: false });
 }
 
+// ------------------------------------------------------------------ services
+
+// Supply ducts along the roof stringers, as in the Tallinn terminal: white
+// spiral-seam ducting, 380 mm across, with a 12 mm lock seam at 300 mm
+// pitch. 25 mm straps every 3 m hang from M10 rods between the trusses.
+const ductZ = [5.56, 6.03], ductY = 5.317, ductR = 0.191;
+
+function seamTexture() {
+  // One turn of the seam per tile: u around the duct, v along 300 mm.
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 64;
+  const c = canvas.getContext('2d');
+  c.fillStyle = '#e6e8e4'; c.fillRect(0, 0, 256, 64);
+  for (const dx of [-256, 0, 256]) {
+    for (const [off, col, w] of [[0, '#c3c6c2', 2.6], [-1.6, '#f6f7f4', 0.9]]) {
+      c.strokeStyle = col; c.lineWidth = w;
+      c.beginPath(); c.moveTo(dx, 64 + off); c.lineTo(dx + 256, off); c.stroke();
+    }
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return map;
+}
+
+function ducts(d, level) {
+  const material = new THREE.MeshStandardMaterial({ name: 'hallDuct', map: seamTexture(), roughness: 0.5, metalness: 0 });
+  level.mats.applyUnify(material, { grime: 0.03, wet: 0.15, rmin: 0.4, sat: 1, contact: 0.3, streaks: 0 });
+  const runs = [];
+  for (const s of sides) for (const z of ductZ) {
+    const g = new THREE.CylinderGeometry(ductR, ductR, 39.6, 24, 1, true), uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 39.6 / 0.3);
+    runs.push(g.rotateZ(halfPi).translate(0, ductY, z * s));
+    for (let x = -16.5; x <= 16.5; x += 3) {
+      d.add(new THREE.CylinderGeometry(ductR + 0.003, ductR + 0.003, 0.025, 16, 1, true).rotateZ(halfPi).translate(x, ductY, z * s), 0xd6d9d6, 'powder');
+      d.rod([x, ductY + ductR, z * s], [x, roofUnder(z), z * s], 0.005, 0x9a9fa2, 'stainless', 4);
+    }
+  }
+  level.mesh(material, mergeGeometries(runs), { cast: false });
+}
+
+// Timetable cases: folded aluminium cladding in 1.2 m panels with 4 mm
+// reveals and 6 mm edges over the case, on a dark plinth set back 30 mm.
+// The lightbox and route map are mounted on the cladding.
+function caseCladding(d) {
+  for (const s of sides) {
+    const x = 0.54 * s, z = 5.56 * s, hw = 2.97, hd = 0.275, y0 = 0.08, y1 = 3.069, t = 0.03;
+    const h = y1 - y0, ym = (y0 + y1) / 2, n = 5, pw = 2 * hw / n;
+    for (const k of sides) {
+      for (let i = 0; i < n; i++) {
+        d.box(x - hw + (i + 0.5) * pw, ym, z + k * (hd + t / 2), pw - 0.004, h, t, 0xc9cccd, 'powder', 0.006);
+      }
+      d.box(x + k * (hw + t / 2), ym, z, t, h, 2 * (hd + t) - 0.004, 0xc9cccd, 'powder', 0.006);
+    }
+    // Shadow behind the reveals.
+    for (const k of sides) d.add(new THREE.PlaneGeometry(2 * hw, h).rotateY(k > 0 ? 0 : Math.PI).translate(x, ym, z + k * (hd + 0.001)), 0x1a1c1e, 'powder');
+  }
+}
+
+// East baggage shutter: powder-coated steel laths, 77 mm, in the frame.
+function baggageShutter(d) {
+  const x = 14.05, z = 9.73, w = 3.72, y0 = 0.16, y1 = 3.32, n = Math.round((y1 - y0) / 0.077);
+  d.add(new THREE.PlaneGeometry(w, y1 - y0).rotateY(Math.PI).translate(x, (y0 + y1) / 2, z + 0.012), 0x2a2d30, 'powder');
+  for (let i = 0; i < n; i++) {
+    const y = y0 + (i + 0.5) * (y1 - y0) / n, tone = new THREE.Color(0xc7cacb).multiplyScalar(0.97 + 0.04 * ((i * 7) % 3) / 2);
+    d.box(x, y, z, w, (y1 - y0) / n - 0.006, 0.02, tone, 'powder', 0, 0, 0.06);
+  }
+  d.box(x, y0 - 0.02, z - 0.005, w, 0.04, 0.035, 0x2a2d30, 'powder');
+}
+
+// ------------------------------------------------------------------ prints
+
+// Indoor route maps and the travel posters on totems and the kiosks. The
+// shared station atlas weathers them for the street; indoors they are
+// maintained, so they get their own clean 1024 px atlas. Framed prints are
+// wall-mounted lightboxes with a 50 mm anodised case.
+function printAtlas() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1024;
+  const ctx = canvas.getContext('2d'), cells = {};
+  const slots = { metro: [0, 0, 512, 512], ad4: [512, 0, 256, 512], ad5: [768, 0, 256, 512], ad6: [0, 512, 256, 512] };
+  const rect = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+  const type = (label, x, y, size, col, maxWidth = 480) => {
+    ctx.font = 'bold ' + size + 'px sans-serif';
+    ctx.fillStyle = col; ctx.fillText(label, x, y, maxWidth);
+  };
+  const tile = (id, _x, _y, _w, _h, graphic) => {
+    if (!slots[id]) return;
+    const [x, y, w, h] = cells[id] = slots[id];
+    ctx.save(); ctx.translate(x, y);
+    ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
+    rect(0, 0, w, h, ink); graphic(); ctx.restore();
+  };
+  // The LINK route map, as on the street, without its street wear.
+  tile('metro', 0, 0, 512, 512, () => {
+    rect(15, 15, 482, 482, '#e3e3d9');
+    rect(15, 15, 482, 77, '#1f3c4a');
+    type('LINK   /   03', 35, 72, 52, '#ecf0e8');
+    type('NIGHT LINE', 336, 67, 26, '#fac0ce', 141);
+    rect(67, 135, 12, 310, '#b33f66');
+    ['Old Port', 'East Bank', 'Pier 06', 'Palace', 'Victoria', 'Junction'].forEach((place, i) => {
+      const y = 136 + i * 62, interchange = i === 2;
+      if (interchange) rect(101, y - 27, 380, 53, '#e1ac57');
+      ctx.beginPath(); ctx.arc(73, y, interchange ? 17 : 12, 0, Math.PI * 2);
+      ctx.fillStyle = interchange ? '#e1ac57' : '#fefcee'; ctx.fill();
+      ctx.strokeStyle = '#263c49'; ctx.lineWidth = 5; ctx.stroke();
+      type(place, 120, y + 14, 39, ink, 246);
+      if (interchange) type('FERRY', 372, y + 9, 23, ink, 95);
+    });
+  });
+  travelPrints(ctx, tile, rect, type);
+  for (const [x, y, w, h] of Object.values(cells)) ageSign(ctx, x, y, w, h, 0, 'clean');
+  return { canvas, cells };
+}
+
+function prints(level, d) {
+  const list = level.hallPrints;
+  if (!list?.length) return;
+  delete level.hallPrints;
+  const { canvas, cells } = printAtlas(), faces = [];
+  for (const [id, x, y, z, w, h, yaw = 0, framed = false] of list) {
+    const [u, v, cw, ch] = cells[id];
+    const nx = Math.sin(yaw), nz = Math.cos(yaw);
+    let fx = x, fz = z;
+    if (framed) {
+      // The case stands 60 mm off the wall; the print sits in a 25 mm lip.
+      d.box(x - nx * 0.03, y, z - nz * 0.03, w + 0.05, h + 0.05, 0.06, 0x26292c, 'stainless', 0, yaw);
+      fx = x + nx * 0.001; fz = z + nz * 0.001;
+    }
+    const g = framed ? new THREE.PlaneGeometry(w, h) : signPanel(w, h), uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (u + 3 + (cw - 6) * uv.getX(i)) / canvas.width, 1 - (v + 3 + (ch - 6) * (1 - uv.getY(i))) / canvas.height);
+    }
+    faces.push(g.rotateY(yaw).translate(fx, y, fz));
+  }
+  const flat = faces.map(g => {
+    g = g.index ? g.toNonIndexed() : g;
+    for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'uv') g.deleteAttribute(name);
+    return g;
+  });
+  const merged = mergeGeometries(flat);
+  merged.computeVertexNormals();
+  level.mesh(signMaterial(canvas, 'hallPrints', 0.64, 0.3), merged, { cast: false });
+}
+
+// Ribbed entrance mats inside both lobby doors, 3.6 x 2.4 m in a flush
+// aluminium frame, as at the hall exits.
+function lobbyMats(d, P) {
+  for (const s of sides) for (const k of sides) {
+    const x = s * 34.48, z = 9 * k;
+    P.add(P.mat, uvPlane(3.54, 2.34, 0.4, 0.032).rotateX(-halfPi).rotateY(halfPi).translate(x, 0.0115, z));
+    const frame = [];
+    for (const e of sides) {
+      frame.push(new THREE.PlaneGeometry(0.03, 3.6).rotateX(-halfPi).translate(x + e * 1.185, 0.012, z));
+      frame.push(new THREE.PlaneGeometry(2.4, 0.03).rotateX(-halfPi).translate(x, 0.012, z + e * 1.785));
+    }
+    d.add(merge(frame), 0x9ca2a6, 'stainless');
+  }
+}
+
+// ------------------------------------------------------------------ floor
+
+// Footprints [x, z, half x, half z, strength] of everything standing on the
+// terrazzo, for the floor's contact shadows (TidewayFinish hallFloor).
+// Low furniture on legs casts a lighter shadow than walls and cases.
+const footprints = [
+  ...sides.flatMap(s => [
+    [6.3 * s, -2.25 * s, 0.7, 1.28, 1],
+    [8.54 * s, -2.25 * s, 1.265, 0.65, 0.8],
+    ...hallTotems.filter(([x]) => Math.sign(x) === s).map(([x, z]) => [x, z, 0.225, 0.77, 0.9]),
+    [0.54 * s, 5.56 * s, 2.97, 0.3, 1],
+    [0, 2 * s, 0.09, 0.09, 0.7],
+    [11.7 * s, s > 0 ? -4.125 : 4.125, 0.18, 5.675, 1],
+    [11.7 * s, s > 0 ? 7.175 : -7.175, 0.18, 2.625, 1],
+    [8.07 * s, -8.605 * s, 3.45, 1.2, 1],
+    [10.78 * s, -6.34 * s, 0.74, 1.065, 1],
+  ]),
+  ...hallBenches.map(([x, z, yaw, n]) => {
+    const l = n * 0.315, across = Math.abs(Math.sin(yaw)) > 0.5;
+    return [x, z, across ? 0.3 : l, across ? l : 0.3, 0.7];
+  }),
+  ...counterBodies.map(({ x, z, w, depth }) => [x, z, w / 2 + 0.2, depth / 2, 0.9]),
+  ...lobbyBins.map(([x, z]) => [x, z, 0.18, 0.31, 0.6]),
+  [-16.66, -3.31, 3.15, 0.17, 1], [-13.36, -6.47, 0.15, 3.33, 1], [-12.545, -7.1, 0.665, 2.7, 1],
+];
+
+// Upload the footprints to the floor shader.
+function floorContacts(level) {
+  const u = level.hallFloorMat?.userData.hallFloor;
+  if (!u) return;
+  footprints.slice(0, u.uFootK.value.length).forEach(([x, z, hx, hz, k], i) => {
+    u.uFoot.value.set([x, z, hx, hz], i * 4);
+    u.uFootK.value[i] = k;
+  });
+}
+
 export function hallDetail(level, d, put) {
   const quad = hallAtlas(), P = hallPatterns(level);
   deck(d);
@@ -1413,13 +1660,20 @@ export function hallDetail(level, d, put) {
   speakers(d);
   pylonServices(d, quad);
   drains(d);
+  ducts(d, level);
+  caseCladding(d);
+  baggageShutter(d);
   benches(d, P);
+  lobbyBinUnits(d, quad);
   totems(d);
   checkinDesks(d, P);
   ticketCounters(d);
   lobbyFinish(d);
   lightboxes(level, d);
+  prints(level, d);
+  lobbyMats(d, P);
   lobbies(d, put);
   quad.finish(level);
   P.finish();
+  floorContacts(level);
 }

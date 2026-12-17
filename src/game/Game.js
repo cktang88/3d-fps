@@ -13,6 +13,7 @@ import { BotOcclusion } from '../render/Occlusion.js';
 import { LightPool } from '../render/LightPool.js';
 import { StaticShadowCache } from '../render/ShadowCache.js';
 import { Pvs } from '../render/Pvs.js';
+import { captureProbes } from '../render/SceneProbes.js';
 import { AdaptiveQuality } from '../render/Adaptive.js';
 import { Physics, G } from '../core/Physics.js';
 import { Input } from '../core/Input.js';
@@ -209,6 +210,9 @@ export class Game {
     await new Promise((r) => setTimeout(r, 0));
     if (!await this._compileScenes()) return false;
     this.perf.mark('shaders compiled');
+    // Reflection probes of the lit level (render/SceneProbes.js), now that its programs exist.
+    const probes = captureProbes(this);
+    if (probes) this.perf.mark('probes captured');
     onProgress?.(0.995, 'Preparing first frame');
     await prepareFrame(this, Bot.modelKeys);
     this.perf.mark('first frame ready');

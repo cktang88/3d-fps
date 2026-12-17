@@ -122,27 +122,44 @@ function channel(d, x, y, z, w, h, depth, yaw, overhead = false) {
   g.setIndex([...ix.slice(0,12), ...ix.slice(cap,cap+6), ...ix.slice(24,30)]);
 }
 
-// Oak flutes: D-section staves 30 x 18 mm on 36 mm centres, one tone with
-// a little natural variation, facing local +z turned by yaw.
+// Oak flutes: D-section staves 30 x 18 mm on 36 mm centres, facing local +z
+// turned by yaw. A mipmapped stave texture on one panel (DetailLayer
+// 'flute'): as geometry the staves alias into arcs a few metres away.
 function flutes(d, x, y, z, width, h, yaw) {
-  const n = Math.floor(width / 0.036);
-  // Open ends: the caps sit against a sill or above eye level.
-  const stave = new THREE.CylinderGeometry(0.015,0.015,h,6,1,true,-halfPi,Math.PI).scale(1,1,1.2);
-  for (let i = 0; i < n; i++) {
-    const tone = new THREE.Color(0xb08458).multiplyScalar(0.96+0.08*Math.abs(Math.sin((x+z)*7.1+i*12.9898)));
-    d.add(stave.clone().translate((i-(n-1)/2)*0.036,0,0).rotateY(yaw).translate(x,y,z),tone,'wood');
-  }
+  const g = new THREE.PlaneGeometry(Math.floor(width / 0.036) * 0.036, h), uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * g.parameters.width / 0.288, uv.getY(i) * h / 0.6 + (x + z) % 1);
+  g.userData.detailUV = true;
+  d.add(g.translate(0, 0, 0.012).rotateY(yaw).translate(x, y, z), 0xb08458, 'flute');
+}
+
+// Indoors the hall and team lobbies are maintained: outdoor scans give way
+// to brushed stainless, satin powder coat and clean oak. Only parts whose
+// centre lies inside the hall or a lobby change; DetailLayer is untouched.
+const indoorMetal = new Map([[steel, 0xb9bec2], [silver, 0xc4c9cd], [brass, 0xc4c9cd]]);
+const indoorPaint = new Map([[black, 0x1d2023], [ink, 0x16191c]]);
+const middle = new THREE.Vector3();
+function indoors(d) {
+  const w = Object.create(d);
+  w.add = (g, color, kind = 'paint') => {
+    g.computeBoundingBox();
+    g.boundingBox.getCenter(middle);
+    const x = Math.abs(middle.x), z = Math.abs(middle.z);
+    if ((x < 19.95 && z < 9.95) || (x > 33.25 && x < 40.6 && z < 12.5)) {
+      if (kind === 'metal') { kind = 'stainless'; color = indoorMetal.get(color) ?? color; }
+      else if (kind === 'paint' || kind === 'enamel') { kind = 'powder'; color = indoorPaint.get(color) ?? color; }
+      else if (kind === 'wood') kind = 'oak';
+    }
+    return d.add(g, color, kind);
+  };
+  return w;
 }
 
 function cafe(d, put) {
+  d = indoors(d);
   const x = -7.3, z = 6.32;
-  // Oak tambour frontage: D-section staves 30 x 18 mm with 6 mm gaps, one
-  // tone with a little natural variation. Counter body and top: TidewayHall.
-  const stave = new THREE.CylinderGeometry(0.015,0.015,0.97,6,1,true,-halfPi,Math.PI).scale(1,1,1.2);
-  for (let i=-74; i<=74; i++) {
-    const tone = new THREE.Color(0xb08458).multiplyScalar(0.96+0.08*Math.abs(Math.sin(i*12.9898)));
-    d.add(stave.clone().rotateY(Math.PI).translate(x+i*0.036,0.635,z-1.05),tone,'wood');
-  }
+  // Oak tambour frontage: D-section staves 30 x 18 mm with 6 mm gaps.
+  // Counter body and top: TidewayHall.
+  flutes(d, x, 0.635, z - 1.05, 5.37, 0.97, Math.PI);
   for (const k of sides) {
     const u = x+k*1.59, v=z-0.67;
     d.rod([u,2.772,v],[u,3.15,v],0.015,black);
@@ -296,7 +313,8 @@ function harbour(level) {
     let x = position.getX(i), z = position.getZ(i);
     if (Math.abs(x)===48) x = Math.sign(x)*145;
     if (z===-40) z = -172;
-    if (z===-30 && (Math.abs(x)===7 || Math.abs(x)===19)) anchors.push(i);
+    // The marks stand off the ferry's bow and stern, clear of the berth.
+    if (Math.abs(x)===42 && (z===-35 || z===-38)) anchors.push(i);
     position.setXYZ(i,x,-1,z);
     uv.setXY(i,x/6,-z/6);
     // Precompute the two crossing wave trains, including their slopes.
@@ -318,8 +336,8 @@ function harbour(level) {
   const bounds = new THREE.Box3();
   sea.intersectsFrustum = view => view.intersectsBox(bounds.copy(water.boundingBox).applyMatrix4(sea.matrixWorld));
 
-  // Yellow special marks sit off the pier. A rubber rubbing strake runs
-  // around the float below the spar and its crossed daymark.
+  // Yellow special marks at the basin corners beyond the ferry. A rubber
+  // rubbing strake runs around the float below the spar and its daymark.
   const d = new DetailLayer(level);
   const yellow = 0xffbc18;
   turn(d,0,0,0,[[0.19,-0.56],[0.56,-0.17],[0.585,0.27],[0.518,0.39],
@@ -410,6 +428,7 @@ function extractor(d,mounts,x,y,z,s) {
 }
 
 function ticketOffice(d, put) {
+  d = indoors(d);
   // Continue the counter hood up to a flush enamel sign carrier.
   const x = -16.7;
   d.box(x,3.55,-4.075,4.12,1.036,1.348,black);
@@ -492,6 +511,7 @@ function entranceCases(d, put) {
 }
 
 function departureLobbies(d, put) {
+  d = indoors(d);
   for (const s of sides) {
     // The back wall's upper panels and the gate wall lining are in
     // TidewayHall. A shallow light tray caps the lettering.
@@ -508,6 +528,7 @@ function departureLobbies(d, put) {
 }
 
 function clockHalls(d, put) {
+  d = indoors(d);
   // A divided transom beneath the west hall lamp caps the back wall
   // of the ticket office. Keep the station roof visible above it.
   d.box(-16.66,4.982,-3.31,4.55,0.859,0.093,0x315169,'glass');
@@ -534,29 +555,25 @@ function clockHalls(d, put) {
 // A brass relief of the harbour current wraps the check-in counters.
 // The ceiling baffles and slatted kick panels use flat-sided extrusions.
 function concourse(d, put) {
+  d = indoors(d);
   // At player height only the top face of an inlaid strip is visible.
   // Discard the other five faces before the shared UV and material pass.
   const inlay = (x,y,z,w,depth,color,kind='paint') =>
     d.add(new THREE.PlaneGeometry(w,depth).rotateX(-halfPi).translate(x,y,z),color,kind);
   for(const s of sides) {
     const u=6.3*s,v=-s*2.25;
-    // The check-in desks themselves are built in TidewayHall.
-    for(const t of sides) {
-      // Baffles over the pylon. Its screens and lining are in TidewayHall.
-      const side=u+t*0.733;
-      for(let j=-3;j<=3;j++) d.box(side,5.087,v+j*0.292,0.116,1.512,0.064,0x2b3034,'metal');
-    }
+    // The check-in desks and the pylon's head are built in TidewayHall.
     // Split-flap board enclosures, overhead service spine and a line of
     // recessed downlights follow the trusses on either side of the hall.
-    // Suspended linear luminaires: anodised bodies on drop rods with an
-    // opal diffuser underneath.
+    // Suspended linear luminaires: white powder-coated bodies on drop rods
+    // with an opal diffuser underneath.
     for(let j=-9;j<=9;j++) {
       const x=j*2;
-      d.box(x+0.164,5.36,s*4.73,0.11,0.075,1.2,0x3a3f43,'metal');
+      d.box(x+0.164,5.36,s*4.73,0.11,0.075,1.2,0xe6e8e4,'powder');
       d.box(x+0.164,5.32,s*4.73,0.092,0.01,1.16,new THREE.Color(0xfff1dc).multiplyScalar(1.6),'light');
       for(const k of sides) d.rod([x+0.164,5.4,s*4.73+k*0.45],[x+0.164,5.5,s*4.73+k*0.45],0.005,black,'metal',4);
     }
-    for (const z of [4.24,5.08]) d.box(0,5.54,s*z,39.88,0.117,0.085,steel,'metal');
+    for (const z of [4.24,5.08]) d.box(0,5.54,s*z,39.88,0.117,0.085,0xe6e8e4,'powder');
     for(const z of [-2.683,2.683]) {
       d.box(s*0.295,4.91,z,0.062,2.66,0.091,silver,'metal');
       for(let i=-3;i<=3;i++) d.bolt(s*0.329,4.91+i*0.392,z,0.029,brass,s,0,0);
@@ -580,7 +597,8 @@ function concourse(d, put) {
     // A clerestory rail, timber jambs and card readers give both sides
     // of ticket control a finished edge.
     const wall = 11.7*s;
-    d.box(wall,4.8,0,0.54,0.18,19.58,steel,'metal');
+    // White like the trusses and ducts above it.
+    d.box(wall,4.8,0,0.54,0.18,19.58,0xe6e8e4,'powder');
     for (const t of sides) {
       const x = wall + 0.205*t;
       // Wall-mounted linear fitting under the rail: aluminium U-channel,
@@ -790,6 +808,7 @@ function rotatingArms(level,wipers,hands,clock) {
 }
 
 function terminal(d, put, wipers) {
+  d = indoors(d);
   const mounts = [], hands = [];
   for (const s of sides) {
     for (const k of sides) ticketMachine(d, put, s, k*3.47);
@@ -806,13 +825,7 @@ function terminal(d, put, wipers) {
         }
       }
     }
-    // Large brushed-steel conduits on the outside of the main roof stringers.
-    for(const z of [5.56,6.03]) d.rod([-19.8,5.317,z*s],[19.8,5.317,z*s],0.191,silver,'metal',14);
-    for(let j=-4;j<=4;j++) {
-      const x = 4*j;
-      d.box(x,5.074,s*5.79,0.122,0.063,1.28,steel,'metal');
-      for(const z of [5.26,6.33]) d.box(x,5.36,z*s,0.073,0.55,0.082,brass,'metal');
-    }
+    // The supply ducts along the roof stringers are in TidewayHall.
     // A two-sided station clock suspended just inside each arrival arch.
     const x = 15*s, y = 3.94;
     for (const z of [-0.225,0.225]) d.rod([x,y+0.59,z],[x,7.41,z],0.032,steel);

@@ -2,12 +2,24 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // The street behind the tram stop: a kerbed footway and a row of four- and
-// five-storey buildings with shops on the ground floor. The east car stands
-// beside the palisade fence of a small traction substation yard. Nothing
-// touches either car: the west car is 0.2 m from the boarding kerb and the
-// east car stands 0.6 m from the fence, too narrow to squeeze through.
-export const STREET = { kerb: 22.95, face: 25.64, foot: 0.12, x0: -33.25, x1: 33.25, fence: 23.35 };
+// five-storey buildings with shops on the ground floor. Along the west car's
+// doors the footway is raised to a boarding kerb 8 cm from the body. The east
+// car stands beside a small traction substation yard whose palisade fence
+// is set 1.4 m back from the body. Short returns down to the kerb close the
+// strip behind the car at both ends, so nobody can walk in behind it.
+export const STREET = { kerb: 22.95, face: 25.64, foot: 0.12, x0: -33.25, x1: 33.25, fence: 24.15 };
 const { kerb: KERB, face: FACE, foot: FOOT } = STREET;
+// Boarding kerb along the west car's doors: its edge 8 cm from the body and
+// level with the car floor at 0.25 m. The footway falls back to 0.12 m at
+// 1 in 12 at both ends and toward the shops, and at the ends the edge
+// tapers back to the kerb line.
+const BOARD = { x0: -19.4, x1: -5.8, edge: 22.83, top: 0.25, back: 24.05 };
+const FALL = (BOARD.top - FOOT) * 12;
+const clamp01 = t => Math.min(1, Math.max(0, t));
+// 0 to 1 along the street: 1 on the level stretch, 0 beyond the end ramps.
+const boardAlong = x => clamp01(Math.min(x - (BOARD.x0 - FALL), BOARD.x1 + FALL - x) / FALL);
+const boardEdge = x => KERB + (BOARD.edge - KERB) * boardAlong(x);
+const boardY = (x, z) => FOOT + (BOARD.top - FOOT) * boardAlong(x) * clamp01((BOARD.back + FALL - z) / FALL);
 // The upper floors oversail the shopfront line by 14 cm.
 const FRONT = FACE - 0.14;
 const sides = [-1, 1];
@@ -1213,6 +1225,37 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   // ---- Footway and kerb ----
   const width = STREET.x1 - STREET.x0;
   level.box(footway, 0, FOOT / 2, (KERB + FACE) / 2, width, FOOT, FACE - KERB, { uv: 1.2, map: false });
+  {
+    // The raised footway at the boarding kerb: a height field over the level
+    // stretch and its falls. Players and bots walk on it; the kerb face in
+    // front of it closes the collider down to the road.
+    const xs = [];
+    for (let k = 0; k <= 6; k++) xs.push(BOARD.x0 - FALL + (FALL * k) / 6);
+    for (let k = 1; k < 14; k++) xs.push(BOARD.x0 + ((BOARD.x1 - BOARD.x0) * k) / 14);
+    for (let k = 0; k <= 6; k++) xs.push(BOARD.x1 + (FALL * k) / 6);
+    const zs = x => [boardEdge(x), BOARD.back, ...[1, 2, 3, 4].map(k => BOARD.back + (FALL * k) / 4)];
+    const rows = 6, pos = [], idx = [], face = [];
+    for (const x of xs) for (const z of zs(x)) pos.push(x, boardY(x, z) + 0.002, z);
+    for (let i = 0; i + 1 < xs.length; i++) {
+      for (let j = 0; j + 1 < rows; j++) {
+        const a = i * rows + j, b = a + 1, c = a + rows, e = c + 1;
+        idx.push(a, b, c, b, e, c);
+      }
+      const [x0, x1] = [xs[i], xs[i + 1]], [z0, z1] = [boardEdge(x0), boardEdge(x1)], [y0, y1] = [boardY(x0, z0), boardY(x1, z1)];
+      face.push(x0, 0, z0, x1, y1, z1, x1, 0, z1, x0, 0, z0, x0, y0, z0, x1, y1, z1);
+    }
+    const top = new THREE.BufferGeometry();
+    top.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    top.setIndex(idx);
+    top.computeVertexNormals();
+    const front = new THREE.BufferGeometry();
+    front.setAttribute('position', new THREE.Float32BufferAttribute(face, 3));
+    front.computeVertexNormals();
+    const solidGeo = mergeGeometries([top.toNonIndexed(), front]);
+    level.game.physics.addTrimesh(new THREE.Mesh(solidGeo), { surface: 'concrete' });
+    level.navGeos.push(solidGeo);
+    level.mesh(footway, top, { worldUV: 1.2, cast: false });
+  }
 
   // ---- Building row ----
   // Rooms behind the windows are interior-mapped boxes 3.6 m deep. Only the
@@ -2020,11 +2063,11 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     c.width = c.height = 256;
     const x = c.getContext('2d');
     for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
-      const v = 205 + floor(rnd() * 40);
+      const v = 176 + floor(rnd() * 32);
       x.fillStyle = `rgb(${v},${v},${v - 4})`; x.fillRect(i * 32, j * 32, 32, 32);
       for (let k = 0; k < 14; k++) { x.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)'; x.fillRect(i * 32 + rnd() * 30, j * 32 + rnd() * 30, 2, 2); }
     }
-    x.fillStyle = '#3a3836';
+    x.fillStyle = '#57534d';
     for (let i = 0; i < 8; i++) { x.fillRect(i * 32, 0, 2, 256); x.fillRect(0, i * 32, 256, 2); }
     const map = new THREE.CanvasTexture(c);
     map.colorSpace = THREE.SRGBColorSpace;
@@ -2109,7 +2152,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     const W = S, zf = -0.14, zb = -2.74, cx = (x0 + x1) / 2, w = x1 - x0, zm = (zf + zb) / 2;
     const light = { mart: 0xfff4e6, wash: 0xeaf4ff, noodle: 0xffc27a, grill: 0xffe3b8 }[b.shop];
     const walls = { mart: 0xe8e0cc, wash: 0xdfe8ec, noodle: 0x6b3b22, grill: 0xe6ddd0 }[b.shop];
-    const floorTint = { mart: 0xe4e0d6, wash: 0x96a4ae, noodle: 0x3f3934, grill: 0x96402e }[b.shop];
+    const floorTint = { mart: 0xcfcbc1, wash: 0x96a4ae, noodle: 0x3f3934, grill: 0x96402e }[b.shop];
     tileFloor(W, x0, x1, zf, zb, FOOT + 0.004, b.shop === 'grill' ? 0.15 : 0.3, floorTint);
     W.box(cx, 3.07, zm, w, 0.04, zb - zf, 0xe6e6e2, 'laminate');
     for (const e of [x0, x1]) W.box(e, 1.6, zm, 0.04, 3, zb - zf, walls, 'laminate');
@@ -2271,10 +2314,21 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   }
 
   // ---- Substation yard: palisade fence, gate and gravel ----
-  const fz = STREET.fence, fx0 = 4.2, fx1 = 21.0;
-  const fenceBox = (x, z, w, d0) => level.box('metalDark', x, 1.2, z, w, 2.4, d0, { render: false, map: false, surface: 'metal' });
-  fenceBox((fx0 + fx1) / 2, fz, fx1 - fx0, 0.1);
-  for (const x of [fx0, fx1]) fenceBox(x, (fz + FACE) / 2, 0.1, FACE - fz);
+  // The front line stands well back from the east car. Returns run down to
+  // the kerb at both ends of the yard and turn along the kerb edge to stop
+  // behind the car's nose, 0.2 m from the body, so the strip between the
+  // car and the fence cannot be entered from the street or the tracks.
+  const fz = STREET.fence, fx0 = 4.2, fx1 = 21.0, fk = KERB + 0.05;
+  const fenceRuns = [
+    // [start, end, the side the rails are fixed on]
+    [[fx0, fz], [fx1, fz], [0, 1]],
+    [[fx0, fz], [fx0, FACE], [1, 0]], [[fx1, fz], [fx1, FACE], [-1, 0]],
+    [[fx0, fk], [fx0, fz], [1, 0]], [[fx1, fk], [fx1, fz], [-1, 0]],
+    [[fx0, fk], [5.6, fk], [0, 1]], [[19.6, fk], [fx1, fk], [0, 1]],
+  ];
+  for (const [[ax, az], [bx, bz]] of fenceRuns) {
+    level.box('metalDark', (ax + bx) / 2, 1.2, (az + bz) / 2, max(0.1, bx - ax), 2.4, max(0.1, bz - az), { render: false, map: false, surface: 'metal' });
+  }
   const galv = 0x8b9599;
   // The triple-pointed head of a pale, cut flat from the sheet: both faces.
   const crown = (() => {
@@ -2289,16 +2343,30 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     d.box(x, FOOT + 1.12, z, alongX ? 0.068 : 0.024, 2.2, alongX ? 0.024 : 0.068, t, 'metal');
     d.add(crown.clone().rotateY(alongX ? 0 : PI / 2).translate(x, FOOT + 2.22, z), t, 'metal');
   };
-  for (let x = fx0 + 0.07; x < fx1; x += 0.155) pale(x, fz, true);
-  for (const x of [fx0, fx1]) for (let z = fz + 0.12; z < FACE - 0.05; z += 0.155) pale(x, z, false);
-  for (const y of [0.45, 1.95]) {
-    d.box((fx0 + fx1) / 2, FOOT + y, fz + 0.03, fx1 - fx0, 0.05, 0.04, galv, 'metal');
-    for (let x = fx0 + 0.07; x < fx1; x += 0.62) d.bolt(x, FOOT + y, fz - 0.012, 0.007, 0x9aa3a6, 0, 0, -1);
-    for (const x of [fx0, fx1]) d.box(x + 0.03 * Math.sign(12 - x), FOOT + y, (fz + FACE) / 2, 0.04, 0.05, FACE - fz, galv, 'metal');
+  // Each run: pales, two rails on the inner face bolted through from the
+  // outer one, and posts on footings at the corners and about every 2.8 m.
+  const posts = new Map();
+  for (const [[ax, az], [bx, bz], [ix, iz]] of fenceRuns) {
+    const alongX = bz === az, len = alongX ? bx - ax : bz - az;
+    const at = t => alongX ? [ax + t, az] : [ax, az + t];
+    for (let t = 0.07; t < len - 0.03; t += 0.155) pale(...at(t), alongX);
+    const [cx, cz] = at(len / 2);
+    for (const y of [0.45, 1.95]) {
+      d.box(cx + ix * 0.03, FOOT + y, cz + iz * 0.03, alongX ? len : 0.04, 0.05, alongX ? 0.04 : len, galv, 'metal');
+      for (let t = 0.07; t < len; t += 0.62) {
+        const [x, z] = at(t);
+        d.bolt(x - ix * 0.012, FOOT + y, z - iz * 0.012, 0.007, 0x9aa3a6, -ix, 0, -iz);
+      }
+    }
+    const n = max(1, round(len / 2.8));
+    for (let k = 0; k <= n; k++) {
+      const [x, z] = at((len * k) / n), key = x.toFixed(2) + ',' + z.toFixed(2);
+      if (!posts.has(key)) posts.set(key, [x + ix * 0.06, z + iz * 0.06]);
+    }
   }
-  for (let x = fx0; x <= fx1 + 0.01; x += 2.8) {
-    d.box(x, FOOT + 1.25, fz + 0.06, 0.1, 2.5, 0.1, 0x7d878b, 'metal');
-    d.box(x, FOOT + 0.02, fz + 0.06, 0.2, 0.04, 0.2, 0x8c8a84, 'stone', 0.01);
+  for (const [x, z] of posts.values()) {
+    d.box(x, FOOT + 1.25, z, 0.1, 2.5, 0.1, 0x7d878b, 'metal');
+    d.box(x, FOOT + 0.02, z, 0.2, 0.04, 0.2, 0x8c8a84, 'stone', 0.01);
   }
   // Double gate: hinge posts, a drop bolt and a padlocked chain.
   for (const x of [15.4, 18.6]) d.box(x, FOOT + 1.3, fz + 0.07, 0.12, 2.6, 0.12, 0x6f797d, 'metal');
@@ -2316,7 +2384,17 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     for (let k = 0; k < 6; k++) d.box(x, FOOT + 0.3 + k * 0.04, FACE - 1.103, w * 0.5, 0.012, 0.01, 0x6c7872, 'enamel');
     print('danger', x, FOOT + 1.35, FACE - 1.106, 0.17, 0.21);
   }
-  d.box(12.5, FOOT + 0.06, fz + 0.45, 13.5, 0.12, 0.32, 0x8c8a84, 'stone');
+  d.box(12.5, FOOT + 0.06, fz + 0.22, 13.5, 0.12, 0.32, 0x8c8a84, 'stone');
+  // Nobody sweeps the closed strip: leaves and grit drift against the fence.
+  const drift = [];
+  for (let k = 0; k < 160; k++) {
+    const h = t => (sin(k * 12.9898 + t * 78.233) * 43758.5453) % 1, u = abs(h(1)), v = abs(h(2)), a = abs(h(3)) * 2 * PI;
+    const x = fx0 + 0.2 + u * (fx1 - fx0 - 0.4), z = fz - 0.04 - v * v * 0.9, l = 0.03 + abs(h(4)) * 0.04, w = l * 0.45;
+    const c = new THREE.Color([0x6b4a22, 0x8a5a1e, 0xa8782a, 0x5a3a1c, 0x7a6a2a][floor(abs(h(5)) * 5)]).toArray(), c2 = c.map(q => q * 0.7);
+    const p = (s0, t0) => [x + s0 * cos(a) - t0 * sin(a), FOOT + 0.004 + 0.003 * abs(s0) / l, z + s0 * sin(a) + t0 * cos(a)];
+    drift.push({ p: [p(-l, 0), p(0, -w), p(l, 0), p(0, w)], c: [c2, c, c2, c], n: [0, 1, 0] });
+  }
+  d.add(quads(drift), 0xffffff, 'leaf');
 
   // ---- End terraces: the street turns the corner at both ends ----
   const TERRACE = { wall: 'brick', trim: 0xb4aa9c, head: 'gauged', sash: [2, 1], joinery: 0xe8e6df, cornice: 'dentil', quoins: 'brick', top: 13.2, no: 1 };
@@ -2455,9 +2533,40 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   const kx0 = -32.6, kx1 = 32.6, units = round((kx1 - kx0) / 0.915), ku = (kx1 - kx0) / units;
   const K = wallSpace(d, 0, KERB, 0);
   const kerbProfile = prof([-0.16, FOOT + 0.003], [-0.024, FOOT + 0.003], [0.004, FOOT - 0.025], [0.004, 0.001], [-0.16, 0.001]);
+  // The granite stops where the boarding kerb begins.
+  const bx0 = BOARD.x0 - FALL, bx1 = BOARD.x1 + FALL;
   for (let i = 0; i < units; i++) {
-    const a = kx0 + i * ku;
-    K.run(kerbProfile, [[a + ku - 0.003, 0], [a + 0.003, 0]], 0, jitter(0x77797a, 0.07), 'stone');
+    let a = kx0 + i * ku, b = a + ku;
+    const c = jitter(0x77797a, 0.07);
+    if (a < bx1 && b > bx0) {
+      if (a < bx0) b = bx0;
+      else if (b > bx1) a = bx1;
+      else continue;
+    }
+    K.run(kerbProfile, [[b - 0.003, 0], [a + 0.003, 0]], 0, c, 'stone');
+  }
+  {
+    // Boarding kerb: precast concrete units with a rounded nosing, two on
+    // each ramp, where the top falls and the face swings back to the line.
+    const nose = [[0, -0.03]];
+    for (let k = 1; k <= 4; k++) { const a = (k / 4) * (PI / 2); nose.push([0.03 - 0.03 * cos(a), -0.03 + 0.03 * sin(a)]); }
+    const section = [[0, null], ...nose, [0.32, 0]];
+    const ends = [bx0, bx0 + FALL / 2];
+    for (let k = 0; k <= 15; k++) ends.push(BOARD.x0 + ((BOARD.x1 - BOARD.x0) * k) / 15);
+    ends.push(BOARD.x1 + FALL / 2, bx1);
+    const list = [];
+    for (let i = 0; i + 1 < ends.length; i++) {
+      const xa = ends[i] + 0.003, xb = ends[i + 1] - 0.003, c = jitter(0x9a978f, 0.05).toArray();
+      const end = x => { const z = boardEdge(x); return [z, boardY(x, z) + 0.006]; };
+      const [za, ta] = end(xa), [zb, tb] = end(xb);
+      const at = ([o, h], x, z, t) => [x, h === null ? 0.001 : t + h, z + o];
+      for (let k = 0; k + 1 < section.length; k++) {
+        const [p, q] = [section[k], section[k + 1]];
+        const n = [0, q[0] - p[0], -((q[1] ?? -0.2) - (p[1] ?? -0.2))];
+        list.push({ p: [at(p, xa, za, ta), at(p, xb, zb, tb), at(q, xb, zb, tb), at(q, xa, za, ta)], c: [c, c, c, c], n: [0, n[1], n[2]] });
+      }
+    }
+    d.add(quads(list), 0xffffff, 'stone');
   }
   const gullies = [-27.8, -15.2, -1.0, 12.6, 27.4];
   d.box(0, 0.002, KERB - 0.13, kx1 - kx0, 0.004, 0.25, 0x1b1c1d, 'stone');
@@ -2468,12 +2577,13 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     for (let x = kx0 + off; x < kx1 - 0.2; x += 0.2) {
       if (gullies.some(g => abs(x + 0.1 - g) < 0.36)) continue;
       const y = 0.01 + rnd() * 0.004, c = jitter(0x55585b, 0.14).toArray(), a = x + 0.004, b = x + 0.196;
+      if (off === 0 && x + 0.2 > bx0 && x < bx1) continue;
       setts.push({ p: [[a, y, z - 0.052], [b, y, z - 0.052], [b, y, z + 0.052], [a, y, z + 0.052]], c: [c, c, c, c], n: [0, 1, 0] });
     }
   }
   d.add(quads(setts), 0xffffff, 'stone');
   for (let i = 0; i < 90; i++) {
-    const g = pick(gullies), x = rnd() < 0.6 ? g + (rnd() - 0.5) * 2.4 : kx0 + rnd() * (kx1 - kx0), z = KERB - 0.02 - rnd() * rnd() * 0.22;
+    const g = pick(gullies), x = rnd() < 0.6 ? g + (rnd() - 0.5) * 2.4 : kx0 + rnd() * (kx1 - kx0), z = boardEdge(x) - 0.02 - rnd() * rnd() * 0.22;
     const a = rnd() * 2 * PI, l = 0.035 + rnd() * 0.04, w = l * 0.45, y = 0.0155 + rnd() * 0.002;
     const c = new THREE.Color(pick([0x6b4a22, 0x8a5a1e, 0xa8782a, 0x5a3a1c, 0x7a6a2a])).toArray(), c2 = c.map(v => v * 0.7);
     const at = (u, v) => [x + u * cos(a) - v * sin(a), y + 0.003 * abs(u) / l, z + u * sin(a) + v * cos(a)];
@@ -2481,7 +2591,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   }
   d.add(quads(leaves), 0xffffff, 'leaf');
   for (const g of gullies) {
-    const z = KERB - 0.17;
+    const z = boardEdge(g) - 0.17 - 0.02 * boardAlong(g);
     d.box(g, 0.008, z, 0.56, 0.016, 0.36, 0x2b2d2f, 'metal', 0.004);
     d.box(g, 0.0165, z, 0.46, 0.001, 0.27, 0x050506, 'laminate');
     for (let k = -4; k <= 4; k++) d.box(g + k * 0.05, 0.019, z, 0.024, 0.006, 0.27, 0x3a3c3e, 'metal');
@@ -2507,8 +2617,9 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     }
     for (const e of sides) d.box(x + e * size * 0.3, y + 0.0055, z, 0.05, 0.001, 0.018, 0x0b0b0c, 'laminate');
   };
-  cover(-15.6, 24.45, 0.6);
-  cover(-9.6, 24.1, 0.45);
+  // Both covers stand clear of the raised boarding footway.
+  cover(-22.2, 24.45, 0.6);
+  cover(-2.95, 24.15, 0.45);
   {
     const r = 0.14, pts = [[r + 0.02, FOOT], [r + 0.02, FOOT + 0.006], [r + 0.004, FOOT + 0.006], [r + 0.004, FOOT + 0.003]];
     for (let i = 0; i <= 10; i++) pts.push([r * (1 - i / 10), FOOT + 0.004 + (i % 2) * 0.002]);
@@ -2594,7 +2705,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   // ---- Overhead line: a staggered contact wire hung from a sagging
   // messenger on droppers, carried by the four poles and anchored to the
   // end terraces through turnbuckles and strain insulators.
-  const wire = [[-31.9, ANCHOR_Z], [-23, 21.72], [-4, 21.28], [4, 21.72], [23, 21.28], [31.9, ANCHOR_Z]];
+  const wire = [[-31.9, ANCHOR_Z], [-23, 21.72], [-4, 21.28], [3.3, 21.72], [23, 21.28], [31.9, ANCHOR_Z]];
   const CW = 5.71, MW = 6.43, copper = 0x5d4632;
   for (let i = 0; i + 1 < wire.length; i++) {
     const [ax, az] = wire[i], [bx, bz] = wire[i + 1], len = hypot(bx - ax, bz - az), sag = 0.012 * len;
@@ -2610,8 +2721,10 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       d.box(p[0], CW + 0.012, p[2], 0.04, 0.02, 0.022, 0x8e989b, 'metal');
     }
   }
+  // The pole beside the substation yard swings its lantern back over the
+  // footway instead of over the fence.
   wire.slice(1, -1).forEach(([u, z], i) => {
-    catenaryPole(d, u, z, 27 + i);
+    catenaryPole(d, u, z, 27 + i, u > 0 && u < fx1 ? -1 : 1);
     solid(u, 3.5, 24.9, 0.34, 7, 0.34);
   });
   for (const s of sides) {
@@ -2696,7 +2809,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     d.rod([vx + 0.11, 1.1, vz], [vx + 0.114, 1.1, vz], 0.035, 0x2a2e31, 'laminate', 16);
     level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-shelter-dots', color: 0xe8eef0, alphaMap: dots('#000', '#fff', 15), transparent: true, opacity: 0.7, depthWrite: false, roughness: 0.4 }),
       mergeGeometries(bands), { cast: false });
-    level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-shelter-seats', map: dots('#c3c8cb', '#141618', 9), metalness: 0.85, roughness: 0.32 }),
+    level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-shelter-seats', map: dots('#8f9599', '#141618', 9), metalness: 0.85, roughness: 0.4 }),
       mergeGeometries(seats), { cast: false });
   };
   shelter();
@@ -2721,7 +2834,7 @@ function insulatorGeo(len = 0.32, n = 5) {
 // carrying the bracket tube on its insulator, a stay, the messenger
 // saddle and a registration arm holding the contact wire at its stagger.
 // A swan-neck arm carries the street lantern over the footway.
-function catenaryPole(d, x, wireZ, no) {
+function catenaryPole(d, x, wireZ, no, reach = 1) {
   const z = 24.9, grey = 0x465055, steel = 0x8e989b, top = 6.9, y0 = FOOT + 0.03;
   const r = y => 0.165 - (0.055 * (y - y0)) / (top - y0);
   const T = (p, y, c, k, segs = 20, o) => d.add(lathe(p, segs, o).translate(x, y, z), c, k);
@@ -2775,9 +2888,9 @@ function catenaryPole(d, x, wireZ, no) {
   d.box(x, 5.73, wireZ, 0.08, 0.03, 0.05, 0x9aa0a3, 'metal', 0.006);
   // Swan-neck arm and lantern over the footway.
   const arm = [];
-  for (let i = 0; i <= 10; i++) { const t = i / 10; arm.push([x + 0.95 * t, 5.2 + 0.32 * sin((t * PI) / 2), z - 0.45 * t]); }
+  for (let i = 0; i <= 10; i++) { const t = i / 10; arm.push([x + reach * 0.95 * t, 5.2 + 0.32 * sin((t * PI) / 2), z - 0.45 * t]); }
   d.pipe(arm, 0.03, grey, 'enamel', 8, 14);
-  const lx = x + 1.0, ly = 5.48, lz = z - 0.48;
+  const lx = x + reach * 1.0, ly = 5.48, lz = z - 0.48;
   d.add(lathe(prof([0.25, 0], [0.3, 0], [0.305, 0.015], P.cavetto(0.3, 0.02, 0.06, 0.12, 5), [0, 0.125]), 24, { sz: 0.55 }).translate(lx, ly, lz), 0x2b3134, 'enamel');
   d.add(lathe(prof([0, -0.004], [0.25, -0.004]), 24, { sz: 0.55 }).translate(lx, ly, lz), new THREE.Color(0xfff0dc).multiplyScalar(3.4), 'light');
 }

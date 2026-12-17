@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { surfaceNoise } from './SurfaceNoise.js';
 import { MAX_INDOOR_VOLUMES } from './LevelEnv.js';
+import { applyProbes } from '../render/SceneProbes.js';
 
 /**
  * Material library + the scene-wide COHESION PIPELINE ("unify" shader patch).
@@ -505,17 +506,26 @@ export class Materials {
         .replace('#include <emissivemap_fragment>', 'float uIndoorK = 0.0; vec3 uIndoorFillC = vec3(0.0);' + UNIFY_FRAG + '\n#include <emissivemap_fragment>')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
           {
-            float ik = 1.0 - uIndoorK * indoorAmount;
+            // A scene probe already holds the room's own light: keep its
+            // reflections and most of its irradiance, and less of the fill.
+            #ifdef IRON_PROBE
+              float probeK = probeCoverAt(vPrbW);
+            #else
+              float probeK = 0.0;
+            #endif
+            float ik = 1.0 - uIndoorK * indoorAmount * (1.0 - probeK);
+            float fillK = 1.0 - 0.5 * probeK;
             reflectedLight.indirectDiffuse *= ik;
             reflectedLight.indirectSpecular *= mix(ik, 1.0, 0.2);
-            reflectedLight.indirectDiffuse += material.diffuseColor * uIndoorFillC;
+            reflectedLight.indirectDiffuse += material.diffuseColor * uIndoorFillC * fillK;
             // Conductors have almost no diffuse response. Retain a little of the
             // practical lights in their broad indoor reflections.
-            reflectedLight.indirectSpecular += material.specularColor * uIndoorFillC * (0.24 + 0.45 * material.roughness);
+            reflectedLight.indirectSpecular += material.specularColor * uIndoorFillC * (0.24 + 0.45 * material.roughness) * fillK;
           }`);
     };
     mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|unify' + (uPaint ? 'P' : p.scanMean ? 'T' : '') + (uRibs ? 'R' : '') + (wear ? 'W' : '');
     mat.needsUpdate = true;
+    applyProbes(mat);
   }
 
   surface(m) { return this.surfaceOf.get(m) || 'concrete'; }
