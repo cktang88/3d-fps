@@ -169,6 +169,24 @@ export function installAtmosphere({ sunDir, sunColor, heightFalloff = 0.07, heig
     #endif
     float sunAmt = pow(max(dot(fdir, fogSun), 0.0), 6.0) * (1.0 - fin);
     vec3 fcol = fogColor + ${c3(sunColor)} * sunAmt * ${scatter.toFixed(3)};
+    #if defined(IRON_BAKE) && defined(FOG_EXP2)
+    {
+      // A map with a lamp bake (LampBake.js) lights its haze: the wet air
+      // along the view scatters the bake's light, about E / 4pi, and far
+      // more of it forward, so a lamp seen through the rain wears a glow.
+      // Half the flat fog colour stays for the skyglow.
+      vec3 ins = vec3(0.0);
+      float span = min(fd, 40.0);
+      for (int k = 0; k < 3; k++) {
+        vec3 q = (cameraPosition + fdir * span * (0.17 + 0.33 * float(k))) * uBakeScale + uBakeOffset;
+        vec3 a = texture(uBakeA, q).rgb, b = texture(uBakeB, q).rgb;
+        float l = max(dot(a, vec3(0.2126, 0.7152, 0.0722)), 1e-4), bl = length(b);
+        float fwd = bl > 1e-5 ? max(dot(b / bl, fdir), 0.0) : 0.0;
+        ins += a * (1.0 + 4.0 * min(bl / l, 1.0) * pow(fwd, 6.0));
+      }
+      fcol = fcol * 0.5 + ins * (uBakeGain * 0.08 / 3.0);
+    }
+    #endif
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fcol, fogFactor);
   }
 #endif`;

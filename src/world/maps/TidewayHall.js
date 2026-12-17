@@ -2954,7 +2954,7 @@ function lobbies(d, put, P) {
 // sub-pixel at reading distance, so the frame is a plain box.
 const ink = '#071c30', mint = '#4bf4ed', rose = '#ff609d', sand = '#ffbf56';
 const titles = {
-  A: ['ARRIVALS', mint, 'Ferry terminal'], B: ['TRAM LINK', rose, 'Streetcar interchange'],
+  A: ['ARRIVALS', mint, 'Ferry terminal'], B: ['TRAM LINK', rose, 'Tram interchange'],
   C: ['PIER 06', sand, 'Ferry departures'], D: ['EAST HALL', mint, 'East concourse'],
   E: ['WEST HALL', rose, 'West concourse'], T: ['TIDEWAY', mint, 'Passenger terminal'],
   '06': ['BOARDING', sand, 'Ferry departures'], M: ['MOON CAFE', rose, 'Coffee & pastries'],

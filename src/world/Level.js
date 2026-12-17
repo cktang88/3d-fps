@@ -45,24 +45,27 @@ const NIGHT_SKY = `
             {
               vec3 d = normalize(vSkyDir);
               float el = d.y, h = clamp(el, 0.0, 1.0);
-              float town = smoothstep(-0.7, 0.9, d.z);
-              // Low rain cloud over a lit city. Its base takes the street
-              // light from below, orange to pink, brightest low over the town
-              // where the eye looks along the lit base. The cloud rolls and
-              // their lit edges break it up; thin gaps show the dark cloud above.
-              vec2 cp = d.xz / (h + 0.07) * 0.42 + vec2(uTime * 0.006, uTime * 0.0025);
-              vec2 warp = vec2(texture2D(uNoise, cp * 0.023).r, texture2D(uNoise, cp * 0.023 + 0.37).b) - 0.5;
-              vec2 q = cp + warp * 2.2;
-              float n = texture2D(uNoise, q * 0.06).r * 0.62 + texture2D(uNoise, q * 0.19 + 0.3).g * 0.38;
-              float cover = smoothstep(0.3, 0.62, n);
-              float rim = smoothstep(0.42, 0.55, n) * (1.0 - smoothstep(0.55, 0.78, n));
-              float low = 1.0 - smoothstep(0.0, 0.5, h);
-              vec3 base = mix(vec3(0.03, 0.022, 0.02), vec3(0.085, 0.05, 0.04), town) * (0.45 + 0.75 * low * low + 0.25 * low);
-              vec3 col = mix(vec3(0.009, 0.009, 0.011), base * (0.8 + 0.55 * rim), cover);
-              // Toward the horizon the rolls merge into the haze over the town.
-              vec3 haze = mix(vec3(0.05, 0.046, 0.044), vec3(0.11, 0.084, 0.07), town);
-              col = mix(col, haze, (1.0 - smoothstep(0.0, 0.13, h)) * 0.85);
-              col = mix(col, haze * 0.4, 1.0 - smoothstep(-0.04, 0.01, el));
+              float town = smoothstep(-0.6, 0.8, d.z);
+              // Overcast over a lit city: the low cloud takes the street light
+              // from below. Orange-grey and brightest at the horizon, where the
+              // eye looks through the most lit haze; dark near the zenith.
+              // Linear values that the night grade shows at about #3a2e28 low
+              // over the town and #120f10 overhead.
+              vec3 hor = mix(vec3(0.04, 0.028, 0.022), vec3(0.054, 0.034, 0.025), town);
+              vec3 zen = vec3(0.0095, 0.0056, 0.0056);
+              vec3 glow = mix(hor, zen, pow(smoothstep(0.0, 0.8, h), 0.55));
+              // The cloud base, a plane half a kilometre up, drifting. Thick
+              // cloud sends more of the street light back down; where it
+              // thins the dark above shows through.
+              vec2 cp = d.xz / (h + 0.05) * 0.5 + vec2(uTime * 0.004, uTime * 0.0016);
+              vec2 warp = vec2(texture2D(uNoise, cp * 0.031).r, texture2D(uNoise, cp * 0.031 + 0.37).b) - 0.5;
+              vec2 q = cp + warp * 1.6;
+              float n = texture2D(uNoise, q * 0.07).r * 0.55 + texture2D(uNoise, q * 0.17 + 0.3).g * 0.3 + texture2D(uNoise, q * 0.43 + 0.7).b * 0.15;
+              float c = smoothstep(0.3, 0.7, n);
+              // Near the horizon the cloud foreshortens into the haze.
+              float amp = 0.9 * smoothstep(0.015, 0.12, h);
+              vec3 col = glow * (1.0 + amp * (c - 0.45)) * mix(vec3(0.94, 0.97, 1.04), vec3(1.05, 1.0, 0.95), c);
+              col = mix(col, hor * 0.8, 1.0 - smoothstep(-0.04, 0.01, el));
               diffuseColor.rgb = col;
             }`;
 

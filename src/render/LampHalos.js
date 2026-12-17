@@ -23,7 +23,7 @@ export const HALO = {
   spray: 0.06,       // splash spray lit a hand's breadth over the ground in their pools
   enclosed: 0,       // lamps walled in all round (a lit tram saloon): their glow stays inside
   minPower: 0.12,    // dimmer lamps get no halo
-  fogRef: 0.011,     // fog density the gains are set for
+  fogRef: 0.016,     // fog density the gains are set for
   pull: 0.6,         // how far each sprite sits in front of its lamp (m)
 };
 

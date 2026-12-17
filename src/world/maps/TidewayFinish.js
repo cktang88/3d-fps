@@ -22,42 +22,72 @@ function finish(level, key, suffix, code, functions = '', uniforms = {}, end = '
 }
 
 // The towers are distant, always outside the playable walls. Project into
-// metre-sized bays on both axes, so the same floor continues around corners.
+// bays on both axes, each building its own module, so the same floor
+// continues around corners.
 // Filter mullions toward the horizon and leave unlit floors in the scan.
 export function officeWindows(level, key) {
   return finish(level, key, 'offices', /* glsl */`
     vec3 facade = vUWP;
-    vec2 bay = vec2(facade.x + facade.z, facade.y) / vec2(1.08, 2.64);
-    vec2 pane = fract(bay);
+    // Each face plane (each tier of each tower) is one building, offices or
+    // flats, with its own bay width and storey height. Its offset along its
+    // own normal tells one face from the next.
+    float plane = abs(vUWN.z) > abs(vUWN.x) ? facade.z : facade.x;
+    vec2 tower = vec2(floor(plane * 4.), floor(facade.x * .01)) * 17.;
+    float office = step(uHash(tower + 3.7), .45);
+    vec2 bh = vec2(uHash(tower + 9.1), uHash(tower + 5.3));
+    vec2 bayM = mix(vec2(1.05 + .45 * bh.x, 2.75 + .3 * bh.y), vec2(1.35 + .45 * bh.x, 3.4 + .5 * bh.y), office);
+    vec2 bay = vec2(facade.x + facade.z, facade.y) / bayM;
+    vec2 pane = fract(bay), cell = floor(bay);
     vec2 aa = clamp(fwidth(bay), 0.003, 0.3);
     float towerFace = 0.;
     if (abs(vUWN.y) < .5 && facade.y > 3. && (abs(facade.x) > 42. || abs(facade.z) > 28.)) {
       towerFace = 1.;
-      // Each face plane (each tier of each tower) is offices or flats. Its
-      // offset along its own normal tells one face from the next.
-      float plane = abs(vUWN.z) > abs(vUWN.x) ? facade.z : facade.x;
-      vec2 tower = vec2(floor(plane * 4.), floor(facade.x * .01)) * 17.;
-      float office = step(uHash(tower + 3.7), .45);
-      // Offices: whole floors lit by tenancy (runs of eight bays) under cool
-      // LED panels, ribbon glazing. Flats: about one window in three, warm
-      // lamps of every shade, some blue with a television or a red blind.
-      float tenancy = uHash(vec2(floor(bay.x / mix(2., 8., office)), floor(bay.y)) + tower);
-      float occupied = uHash(floor(bay) + tower);
-      float on = office > .5 ? step(.6, tenancy) * step(.04, occupied) + step(.97, occupied) : step(.64, occupied * .75 + tenancy * .25) + step(.985, occupied);
-      vec2 size = mix(vec2(.3, .27), vec2(.45, .34), office);
+      // About a fifth of the windows lit and never a whole floor: offices
+      // by small tenancies and a few late desks, flats one window in four
+      // or five. Some floors are plant or empty and stay dark throughout.
+      float occupied = uHash(cell + tower);
+      float tenancy = uHash(vec2(floor(cell.x / mix(2., 4., office) + 3. * uHash(vec2(cell.y, tower.x))), cell.y) + tower);
+      float on = office > .5 ? step(.72, tenancy) * step(.3, occupied) + step(.96, occupied)
+        : step(.77, occupied * .85 + tenancy * .15) + step(.992, occupied);
+      on = min(on, 1.) * step(uHash(vec2(cell.y, tower.y + 4.)), .87);
+      vec2 size = mix(vec2(.28 + .08 * bh.y, .25 + .06 * bh.x), vec2(.42 + .05 * bh.y, .33 + .07 * bh.x), office);
       vec2 opening = 1. - smoothstep(size - aa, size + aa, abs(pane - .5));
       float divider = smoothstep(.011, .017 + aa.x, abs(pane.x - .52));
-      float lamp = opening.x * opening.y * (.33 + .67 * divider) * min(on, 1.);
+      float lamp = opening.x * opening.y * (.33 + .67 * divider) * on;
       // Night facades read as dark masses; only the windows carry light.
       // Flats are a warmer render, offices grey cladding.
       diffuseColor.rgb *= (.12 + .05 * occupied) * mix(vec3(1.12, .98, .86), vec3(.9, .96, 1.05), office);
-      float pick = fract(occupied * 37.);
-      vec3 home = pick < .1 ? vec3(.42, .58, 1.) * .6 : pick < .17 ? vec3(1., .4, .26) : mix(vec3(1., .6, .3), vec3(1., .8, .56), fract(occupied * 71.));
-      vec3 work = fract(tenancy * 91.) < .14 ? vec3(1., .82, .6) : mix(vec3(.7, .83, 1.), vec3(.92, .96, 1.), fract(tenancy * 37.));
-      vec3 tint = mix(home, work, office);
-      float bright = mix(.3 + .7 * fract(occupied * 53.), .5 + .25 * fract(tenancy * 13.), office);
-      // Office ceilings glow most at the head of the glass; room lamps sit low.
-      float fall = mix(.3 + .4 * (1. - abs(pane.y - .45) * 2.), .18 + .5 * pane.y, office);
+      // q runs 0-1 across and up the glass.
+      vec2 qa = aa / (2. * size), q = clamp((pane - .5 + size) / (2. * size), 0., 1.);
+      // Lamps from 2700 to 5000 K; offices on the cool side.
+      float kt = mix(.8 * fract(occupied * 37.), .35 + .65 * fract(tenancy * 37.), office);
+      vec3 tint = kt < .5 ? mix(vec3(1., .6, .3), vec3(1., .82, .62), kt * 2.) : mix(vec3(1., .82, .62), vec3(.9, .94, 1.), kt * 2. - 1.);
+      float bright = .3 + .7 * fract(occupied * 53.);
+      // Ceiling lights fall off down the glass; a room lit by a table lamp
+      // glows from one low corner instead.
+      float pick = fract(occupied * 71.);
+      vec2 corner = vec2(step(.5, fract(occupied * 13.)) * .7 + .15, .15);
+      float fall = office < .5 && pick < .45 ? .25 + .9 * exp(-6. * dot(q - corner, q - corner)) : .3 + .7 * q.y * q.y;
+      // A television: blue and restless.
+      if (office < .5 && pick > .94) {
+        tint = vec3(.35, .5, 1.);
+        bright = .5 * (.75 + .25 * sin(uTime * (3. + 5. * occupied)) * sin(uTime * 1.7 + 20. * occupied));
+        fall = .7;
+      }
+      // Blinds and curtains: a blind let down part way from the head, or
+      // curtains drawn in from both sides, lit through in their own colour.
+      float cover = fract(occupied * 97.), shade = 0.;
+      vec3 cloth = vec3(.82, .78, .7);
+      if (cover < mix(.4, .25, office)) {
+        float drop = .2 + .75 * fract(occupied * 151.);
+        shade = smoothstep(1. - drop - qa.y, 1. - drop + qa.y, q.y);
+      } else if (office < .5 && cover < .7) {
+        float c = .12 + .3 * fract(occupied * 211.), c2 = 1. - c * (.6 + .8 * fract(occupied * 7.));
+        shade = 1. - smoothstep(c - qa.x, c + qa.x, q.x) * (1. - smoothstep(c2 - qa.x, c2 + qa.x, q.x));
+        float hue = fract(occupied * 263.);
+        cloth = hue < .25 ? vec3(.8, .22, .16) : hue < .5 ? vec3(.85, .62, .25) : hue < .75 ? vec3(.25, .55, .55) : vec3(.9, .85, .72);
+      }
+      tint = mix(tint, tint * cloth * .55, shade);
       totalEmissiveRadiance += lamp * bright * fall * tint;
     }
   `, '', {}, /* glsl */`
@@ -104,10 +134,10 @@ const K2700 = [1, 0.66, 0.34], K3000 = [1, 0.74, 0.48], K3500 = [1, 0.8, 0.6], K
 const pool = (x, z, rx, rz, c, e) => [x, z, rx, rz, c.map(v => v * e)];
 // Strengths are set so each pool shows from where it is usually seen.
 const HALL_POOLS = [
-  pool(0, 0, 1.4, 3.2, K4000, 1.3),
-  pool(-8.9, 4.8, 1.0, 0.8, K2700, 1.4), pool(-5.7, 4.8, 1.0, 0.8, K2700, 1.4), pool(-7.3, 4.6, 2.6, 1.2, K2700, 0.4),
-  pool(7.3, -4.7, 2.6, 0.95, K3500, 1.6), pool(-16.7, -5.4, 1.9, 0.85, K3500, 1.4),
-  pool(8.54, -1.0, 1.5, 0.85, K4000, 1.5), pool(-8.54, 2.25, 1.8, 1.25, K3000, 1.4),
+  pool(0, 0, 1.4, 3.2, K4000, 2.2),
+  pool(-8.9, 4.8, 1.0, 0.8, K2700, 2.2), pool(-5.7, 4.8, 1.0, 0.8, K2700, 2.2), pool(-7.3, 4.6, 2.6, 1.2, K2700, 0.6),
+  pool(7.3, -4.7, 2.6, 0.95, K3500, 2.6), pool(-16.7, -5.4, 1.9, 0.85, K3500, 2.4),
+  pool(8.54, -1.0, 1.5, 0.85, K4000, 2.6), pool(-8.54, 2.25, 1.8, 1.25, K3000, 2.4),
 ];
 // [share, linear colour] for each chip family, and the binder between them.
 const HALL_CHIPS = [
@@ -547,24 +577,30 @@ const stopGlsl = /* glsl */`
     float cross = length(vec2(max(ax - ${STOP.crossing.toFixed(2)}, 0.), ${STOP.edge.toFixed(2)} - p.y));
     return ${STOP.top.toFixed(2)} * clamp(min(min(p.y - ${STOP.back.toFixed(2)}, ${STOP_END} - ax), cross) / ${STOP.run.toFixed(1)}, 0., 1.);
   }
-  // Lozenge tactile in buff slabs 400 mm square: raised lozenges 80 x 30 x
-  // 6 mm, crowns worn pale and grime in the valleys. q is metres along the
-  // strip and back from its front edge; the slab joint comes back in w and
-  // the world normal is tilted on the lozenge flanks.
+  // Platform edge tactile to DfT (off-street): buff modules 400 mm square,
+  // each with six lozenges 150 x 83 mm and 6 mm high, long side along the
+  // edge, in rows 133 mm apart; alternate rows are offset by 100 mm so the
+  // lozenges on the module joints are halves. Crowns are rounded and worn
+  // pale, grime lies at their feet. q is metres along the strip and back
+  // from its front edge; the module joint comes back in w and the world
+  // normal tilts on the rounded shoulders. With distance the shoulders
+  // widen with the pixel instead of vanishing, so the relief still reads
+  // at 10 m; past that the pattern settles to its mean.
   vec4 lozenge(vec2 q, float depth, float px, inout vec3 nW) {
-    vec2 lq = q / vec2(.12, .0667);
-    lq.x += .5 * mod(floor(lq.y), 2.);
-    vec2 l = (fract(lq) - .5) * vec2(.12, .0667);
-    float side = abs(l.y) - .015, tip = (abs(l.x) + abs(l.y) - .04) * .7071;
+    float row = floor(q.y / .13333);
+    vec2 l = vec2(fract(q.x / .2 + .5 * mod(row, 2.)) - .5, fract(q.y / .13333) - .5) * vec2(.2, .13333);
+    float side = abs(l.y) - .0415, tip = (abs(l.x) + abs(l.y) - .075) * .7071;
     float dz = max(side, tip);
-    float crown = 1. - smoothstep(-.0065, -.0055, dz), valley = smoothstep(-.0005, .0005, dz);
-    float fade = 1. - smoothstep(.002, .012, px);
+    float sw = max(.007, 1.5 * px), s = clamp((dz + sw) / sw, 0., 1.);
+    float far = smoothstep(.012, .035, px);
     vec2 g = side > tip ? vec2(0., sign(l.y)) : .7071 * sign(l);
-    float slope = (1. - crown) * (1. - valley) * fade;
+    float slope = min(1.2, .006 / sw * 6. * s * (1. - s)) * (1. - far);
     nW = normalize(vec3(g.x * slope, 1., g.y * slope));
-    vec3 col = mix(vec3(.584, .445, .195), vec3(.687, .571, .323), crown * fade);
-    col = mix(col, vec3(.147, .109, .051) * .8, valley * .55 * fade);
-    col = mix(col, vec3(.52, .4, .18), 1. - fade);
+    float body = 1. - smoothstep(-.5 * sw, .5 * sw, dz + .5 * sw);
+    float foot = smoothstep(-.002, .004 + px, dz) * (1. - smoothstep(.006, .016 + px, dz));
+    vec3 col = mix(vec3(.584, .445, .195), vec3(.687, .571, .323), body);
+    col = mix(col, vec3(.147, .109, .051) * .8, .55 * foot);
+    col = mix(col, vec3(.6, .47, .22), far);
     vec2 sj = vec2(abs(fract(q.x / .4 + .5) - .5) * .4, min(q.y, depth - q.y));
     return vec4(col, 1. - smoothstep(.002, .002 + px, min(sj.x, sj.y)));
   }
@@ -579,6 +615,28 @@ const stopGlsl = /* glsl */`
     col = mix(col, vec3(.52, .4, .18), 1. - fade);
     vec2 sj = vec2(abs(fract(q.x / .4 + .5) - .5) * .4, min(q.y, depth - q.y));
     return vec4(col, 1. - smoothstep(.002, .002 + px, min(sj.x, sj.y)));
+  }
+`;
+
+// Raindrops on standing water: a third of the 4-5 cm cells is struck at a
+// time, and each ring spreads to 1-4 cm across and fades in 0.4 s. Returns
+// the water's xz tilt, and in z how much of the ringing is too fine for
+// the pixel and goes to roughness instead.
+const rainGlsl = /* glsl */`
+  float rainHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  vec3 deckRain(vec2 p, float t, float fp) {
+    vec3 acc = vec3(0.);
+    for (int k = 0; k < 2; k++) {
+      float scale = k == 0 ? 21. : 27.;
+      float keep = 1. - smoothstep(.035, .07, fp * scale);
+      acc.z += .5 * (1. - keep);
+      if (keep <= 0.) continue;
+      vec2 q = p * scale + float(k) * 7.31, c = floor(q), d = fract(q) - .25 - .5 * vec2(rainHash(c + 3.1), rainHash(c + 7.7));
+      float ph = fract(t * 2.5 + rainHash(c)), r = length(d), front = ph * .42;
+      float w = sin((r - front) * 70.) * (1. - smoothstep(.02, .09, abs(r - front))) * (1. - ph) * step(rainHash(c + 5.3), .34) * keep;
+      acc.xy += (r > 1e-4 ? d / r : vec2(0.)) * w;
+    }
+    return acc;
   }
 `;
 
@@ -621,14 +679,18 @@ const roadGlsl = /* glsl */`
   }
 `;
 
-// The outer totems stand back from the trams, clear of the door zone. On
-// the east side the deck pier fills x 14.7-16, so that totem stands west of it.
-// Faces as [front, back] ad cells: the ferry boarding board, the moon and
-// the aurora posters appear once each; the rest carry the network map and
-// smaller events. The west inner back is covered by the stop's own name
-// panel (TidewayStreet stopFurniture).
+// One free-standing totem on the platform: the ferry information board on
+// the west half, clear of the door zone, as [x, z, front, back] ad cells.
+// Its back carries the stop's own name panel (TidewayStreet stopFurniture).
+// Ads go in the shelter ends instead.
 export function tramAds(s) {
-  return [[s>0?13.4:-15.35,16.6,s>0?4:2,s>0?6:5], [s*9.55,15.5,s>0?1:0,s>0?3:1]];
+  return s < 0 ? [[-15.35, 16.6, 2, 2]] : [];
+}
+
+// A ticket island on each half of the platform (TidewayStreet
+// stopFurniture), standing in the footprint of the old inner totems.
+export function ticketIslands(s) {
+  return [[s * 9.55, 15.5]];
 }
 
 function reflectAds(sign, placements) {
@@ -643,16 +705,20 @@ function reflectAds(sign, placements) {
 }
 
 // Oil under each parked car's engine (by the gable when nosed in, at the
-// bay's outer end when reversed in) and an older drip in the empty middle
-// bay: world x, z, radius and strength. The wheel tracks run either side of
-// each bay's middle.
+// bay's outer end when reversed in) and an older drip in each empty bay:
+// world x, z, radius and strength. The wheel tracks run either side of
+// each bay's middle. Each forecourt has its own bays (TidewayCars).
+const BAYS = Object.fromEntries([1, -1].map(s => [s, PARKING.bays[s].map(([a, b], i) =>
+  ({ mid: (a + b) / 2, empty: !FORECOURT_CARS.some(c => c.s === s && c.bay === i) }))]));
 const OIL = [
   ...FORECOURT_CARS.map(c => [c.s * (PARKING.wall + (c.nose ? 1.3 : 4.1)), c.z, .55, .9]),
-  ...[1, -1].map(s => [s * (PARKING.wall + 2.7), (PARKING.bays[1] + PARKING.bays[2]) / 2 + .3 * s, .4, .4]),
+  ...[1, -1].flatMap(s => BAYS[s].filter(b => b.empty).map(b => [s * (PARKING.wall + 2.7), b.mid + .3 * s, .4, .4])),
 ];
 const oilGlsl = `const vec4 forecourtOil[${OIL.length}] = vec4[${OIL.length}](${OIL.map(o => `vec4(${o.map(v => v.toFixed(2)).join(', ')})`).join(', ')});\n`;
-const BAY_MID = PARKING.bays.slice(0, -1).map((z, i) => ((z + PARKING.bays[i + 1]) / 2).toFixed(2));
-const BAY_SPAN = (Math.max(...PARKING.bays.map(Math.abs)) + .15).toFixed(2);
+// Distance to the nearest wheel track on one side, fainter in empty bays,
+// and the stretch of gable its bays cover.
+const bayTrack = s => BAYS[s].map(b => `abs(abs(v - ${b.mid.toFixed(2)}) - .78)${b.empty ? ' + .04' : ''}`).reduce((a, t) => `min(${a}, ${t})`);
+const bayReach = s => { const z = PARKING.bays[s].flat(); return `vec2(${(Math.min(...z) - .15).toFixed(2)}, ${(Math.max(...z) + .15).toFixed(2)})`; };
 
 // The outdoor deck: tram road, raised stop, footway, forecourts, quay and
 // the gantry top, under one wet rule. Rain darkens every surface and
@@ -681,22 +747,34 @@ export function platform(level, key, sign) {
     // surfaces branch.
     float lie = textureGrad(uNoise, deck * .15 + .41, deckDx * .15, deckDy * .15).b * .86
       + textureGrad(uNoise, deck * .3 + .13, deckDx * .3, deckDy * .3).g * .14;
-    float lieW = fwidth(lie) + .004;
-    vec2 ripple = uRain > 0. ? uRipple(deck, uTime, sqrt(max(dot(deckDx, deckDx), dot(deckDy, deckDy)))) * uRain * .35 : vec2(0.);
+    float lieW = fwidth(lie) + .004, lieM = fwidth(lie) / max(px, 1e-4);
+    // Rain rings on standing water, and a slow wind ripple that tilts it
+    // by about 0.01 and breaks up the mirror image.
+    vec3 ripple = uRain > 0. ? deckRain(deck, uTime, sqrt(max(dot(deckDx, deckDx), dot(deckDy, deckDy)))) * vec3(uRain * .3, uRain * .3, uRain) : vec3(0.);
+    vec2 windQ = deck * 2.3 + uTime * vec2(.07, .04), windR = deck * 3.1 - uTime * vec2(.05, .08) + .5;
+    vec2 wind = (textureGrad(uNoise, windQ, deckDx * 2.3, deckDy * 2.3).rg + textureGrad(uNoise, windR, deckDx * 3.1, deckDy * 3.1).rg - 1.) * .05;
+    // Specular anti-aliasing: the normal's change across the pixel, and
+    // the relief the normal map's mips have averaged away (Toksvig), both
+    // widen the highlight instead of letting it fizz.
     vec3 dn = fwidth(normal);
     float normalAA = min(.18, 2. * dot(dn, dn));
+    #ifdef USE_NORMALMAP_TANGENTSPACE
+      float nmLen = length(texture2D(normalMap, vNormalMapUv).xyz * 2. - 1.);
+      normalAA = min(.25, normalAA + 2. * dot(normalScale, normalScale) * .5 * clamp((1. - nmLen) / max(nmLen, .05), 0., 1.));
+    #endif
     // Each surface sets its water table, water forced by drains and
     // channels, water held in joints and gaps, the film's mean roughness,
     // how much darker it soaks beyond the shared film, how much of it is
     // non-porous and how much is under cover. Iron and steel tops (lidK)
     // shed water; lidCrown is their worn, rougher share.
     float waterLevel = 2., wetSpot = 0., seam = 0., filmR = .27, soak = .86, sealed = 0., cover = 0.;
-    float lidK = 0., lidCrown = 0., onRoad = 0., carSide = 0.;
+    float lidK = 0., lidCrown = 0., onRoad = 0., carSide = 0., poolK = 0., gateK = 0.;
     bool foot = deck.y > 22.9 && abs(deck.x) < 33.3;
     float stopX = abs(deck.x);
     bool stop = !foot && deck.y > 10. && stopX < ${STOP_END};
     float road = foot ? 0. : step(stop ? ${STOP.edge.toFixed(2)} : 19.95, deck.y) * step(stopX, 33.3);
-    bool gate = road < .5 && !foot && abs(deck.x) < 40. && (abs(deck.x) > 30. || (abs(deck.x) > 20. && abs(deck.y) < 10.));
+    // The forecourt concrete runs on past the hall's quay end to z -13.
+    bool gate = road < .5 && !foot && abs(deck.x) < 40. && (abs(deck.x) > 30. || (abs(deck.x) > 20. && deck.y > -13. && deck.y < 10.));
     if ((gate || foot || road > .5 || (abs(deck.x) <= 30. && abs(deck.y) >= 10.)) && vUWN.y > .8 && uUnifyMode < 1.5) {
       // The platform is paved. The tramway beyond its edge is asphalt with
       // a darker, smoother wearing course. Past the raised stop's end ramps
@@ -745,8 +823,9 @@ export function platform(level, key, sign) {
         }
         // Tyre polish along the wheel tracks into the bays, faint in the empty one.
         float tyreN = textureGrad(uNoise, vec2(u * .5, v * 3.), vec2(deckDx.x * .5, deckDx.y * 3.), vec2(deckDy.x * .5, deckDy.y * 3.)).r;
-        float track = min(min(abs(abs(v - ${BAY_MID[0]}) - .78), abs(abs(v - ${BAY_MID[2]}) - .78)), abs(abs(v - ${BAY_MID[1]}) - .78) + .04);
-        float tyre = (1. - smoothstep(.05, .14 + px, track)) * smoothstep(.7, 1.8, u) * (1. - smoothstep(6.5, 9.5, u)) * step(av, ${BAY_SPAN}) * smoothstep(.3, .7, tyreN);
+        float track = side > 0. ? ${bayTrack(1)} : ${bayTrack(-1)};
+        vec2 reach = side > 0. ? ${bayReach(1)} : ${bayReach(-1)};
+        float tyre = (1. - smoothstep(.05, .14 + px, track)) * smoothstep(.7, 1.8, u) * (1. - smoothstep(6.5, 9.5, u)) * step(reach.x, v) * step(v, reach.y) * smoothstep(.3, .7, tyreN);
         tone *= (1. - .6 * oil) * (1. - .2 * tyre) * (1. - .6 * bitumen);
         float cut = 1. - smoothstep(.004, .004 + px, cutD);
         tone *= 1. - .55 * cut;
@@ -783,6 +862,25 @@ export function platform(level, key, sign) {
         waterLevel = .92;
         soak = .92;
         seam = 1. - paving;
+        if (stop) {
+          // Textured concrete flags 400 mm square, laid square to the
+          // tactile strip behind the coping. Light grey and rough when dry:
+          // in rain the gloss is the film's and the few pools', not the
+          // stone's.
+          vec2 fq = vec2(stopX - ${STOP.crossing.toFixed(2)}, 19.4 - deck.y) / .4;
+          vec2 fe = abs(fract(fq + .5) - .5) * .4;
+          float fj = 1. - smoothstep(.002, .002 + px, min(fe.x, fe.y));
+          float fh = uHash(floor(fq) + vec2(step(deck.x, 0.) * 31., 2.3));
+          float fg = textureGrad(uNoise, deck * 4.3 + .7, deckDx * 4.3, deckDy * 4.3).g;
+          float fs = textureGrad(uNoise, deck * 23. + .2, deckDx * 23., deckDy * 23.).r;
+          vec3 flag = vec3(.33, .325, .31) * (.86 + .26 * fh) * (.9 + .2 * fg) * (.92 + .16 * fs);
+          diffuseColor.rgb = mix(flag * mix(1., .64, smoothstep(.15, .5, uWet)), vec3(.03), fj);
+          roughnessFactor = .8;
+          metalnessFactor = 0.;
+          normal = normalize(mix(normal, nonPerturbedNormal, .6));
+          seam = fj;
+          filmR = .36;
+        }
         wetSpot = (1. - smoothstep(.1, .5, abs(deck.y - 13.84))) * (1. - smoothstep(20.8, 21.4, abs(deck.x)));
         cover = (1. - smoothstep(3., 3.9, abs(deck.x))) * (1. - smoothstep(1.5, 2.3, abs(deck.y - 15.1)));
       }
@@ -901,16 +999,17 @@ export function platform(level, key, sign) {
         }
       }
       if (stop && deck.y > 19.) {
-        // Raised stop: a lozenge warning strip behind the gold line, blister
-        // paving where the crossing between the cars drops flush, and the
-        // shadow under the edge nosing on the track bed in front.
+        // Raised stop: the lozenge warning strip directly behind the edge
+        // units (z 19.80), blister paving only where the crossing between
+        // the cars drops flush, and the shadow under the edge nosing on the
+        // track bed in front.
         float px = max(deckFw.x, deckFw.y), crossing = ${STOP.crossing.toFixed(2)}, stopEdge = ${STOP.edge.toFixed(2)};
         vec3 nW = vec3(0., 1., 0.);
         vec4 tactile = vec4(-1.);
         if (stopX < crossing && deck.y > stopEdge - .8 && deck.y < stopEdge) {
           tactile = blister(vec2(deck.x + 1.2, deck.y - stopEdge + .8), .8, px, nW);
-        } else if (stopX > crossing && stopX < ${STOP_END} - .7 && deck.y > 19.15 && deck.y < 19.55) {
-          tactile = lozenge(vec2(stopX - crossing, deck.y - 19.15), .4, px, nW);
+        } else if (stopX > crossing && stopX < ${STOP_END} - .7 && deck.y > 19.4 && deck.y < 19.8) {
+          tactile = lozenge(vec2(stopX - crossing, deck.y - 19.4), .4, px, nW);
           nW.x *= sign(deck.x);
         }
         if (tactile.x >= 0.) {
@@ -1006,21 +1105,26 @@ export function platform(level, key, sign) {
         normal = normalize((viewMatrix * vec4(nW, 0.)).xyz);
       }
       // One wet rule for the whole deck. The film is smoothest toward the
-      // water table, so pools sit in glossier hollows; a still pool takes
-      // the rain rings; cover leaves the paving damp. Iron and steel tops
-      // shed water and keep their own gloss.
+      // water table, so pools sit in glossier hollows behind a shore 10-20
+      // cm wide. Standing water takes the rain rings and a wind ripple and
+      // is never quite a mirror; cover leaves the paving damp. Iron and
+      // steel tops shed water and keep their own gloss.
       float rain = smoothstep(.15, .5, uWet);
       float hollow = smoothstep(waterLevel - .15, waterLevel, lie);
-      float pool = max(smoothstep(waterLevel - lieW, waterLevel + lieW, lie), wetSpot) * (1. - lidK) * rain * (1. - cover);
+      float shore = clamp(.075 * lieM, .006, .05) + .5 * lieW;
+      float pool = max(smoothstep(waterLevel - shore, waterLevel + shore, lie), wetSpot) * (1. - lidK) * rain * (1. - cover);
       float film = mix(filmR + .05, filmR - .12, hollow);
-      float wetR = mix(mix(film, .08, seam), .03, pool);
+      float wetR = mix(mix(film, .08, seam), (gate ? .1 : .07) + .05 * ripple.z, pool);
       wetR = mix(wetR, mix(.12, .28, lidCrown), lidK);
       float wetK = rain * (1. - .5 * cover);
       wetR = mix(wetR, .42, cover);
       diffuseColor.rgb *= mix(1., mix(soak, .8, sealed) * (1. - .12 * hollow), wetK) * mix(1., .62, pool);
       roughnessFactor = sqrt(pow2(mix(roughnessFactor, wetR, wetK)) + normalAA * (1. - pool));
       metalnessFactor *= 1. - pool;
-      normal = normalize(mix(normal, (viewMatrix * vec4(normalize(vec3(ripple.x, 1., ripple.y)), 0.)).xyz, pool));
+      vec2 tilt = ripple.xy + wind;
+      normal = normalize(mix(normal, (viewMatrix * vec4(normalize(vec3(tilt.x, 1., tilt.y)), 0.)).xyz, pool));
+      poolK = pool;
+      gateK = gate ? 1. : 0.;
       if (uWet > .15 && uUnifyMode < .5 && !gate && (deck.y > 10. || deck.y < -10.)) {
         // Lit things the probes cannot place, reflected by water's Fresnel
         // and blurred by this film's lobe (as the probe's mip).
@@ -1105,7 +1209,7 @@ export function platform(level, key, sign) {
         totalEmissiveRadiance += glow * fres * wetK;
       }
     }
-  `, '#define PROBE_STREAK_FILM\n' + oilGlsl + stopGlsl + roadGlsl + reflections, { stationSigns: { value: sign.map }, uUni }, /* glsl */`
+  `, '#define PROBE_STREAK_FILM\n' + oilGlsl + stopGlsl + roadGlsl + rainGlsl + reflections, { stationSigns: { value: sign.map }, uUni }, /* glsl */`
     // The probes see a brighter street than the night one. Looking along
     // the road their mirror image held the track pale, so at grazing angles
     // it is held back by up to 60%; looking down into a pool it is kept.
@@ -1118,6 +1222,14 @@ export function platform(level, key, sign) {
     // platform edge. Where the mirror ray meets a car the analytic saloon
     // image above stands in, so the probe's is mostly held back.
     reflectedLight.indirectSpecular *= 1. - .8 * carSide;
+    // The forecourt probes cannot place the parked cars, so a far pool
+    // showed a dark car-shaped smear where none stands. Seen low, those
+    // pools give back less of the probe.
+    if (gateK > 0.) {
+      vec3 toEye = cameraPosition - vUWP;
+      float elev = toEye.y / max(length(toEye), 1e-3);
+      reflectedLight.indirectSpecular *= 1. - .5 * poolK * (1. - smoothstep(.12, .45, elev));
+    }
     // The saloon lamps cast no shadows, so their highlights leaked through
     // the car bodies onto the wet strips at the cars' feet, which the bodies
     // shade from them. Direct highlights are held back there.

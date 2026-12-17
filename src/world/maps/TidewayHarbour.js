@@ -2390,13 +2390,46 @@ export const skyline = (() => {
   return out;
 })();
 
+// Obstruction lights that flash: a 2 s cycle, all in step, on for just
+// under half of it with a short rise and fall. The red matches the cranes'.
+function flashingLights(level, pts) {
+  const parts = pts.map(p => {
+    const g = new THREE.SphereGeometry(0.3, 8, 6).translate(p.x, p.y, p.z);
+    g.deleteAttribute('uv'); g.deleteAttribute('normal');
+    return g;
+  });
+  const m = new THREE.MeshBasicMaterial({ color: glow(0xff2a18, 10) });
+  m.userData.noUnify = true;
+  m.customProgramCacheKey = () => 'tideway-flashing';
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uTime = Materials.unify.uTime;
+    sh.fragmentShader = 'uniform float uTime;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { float t = fract(uTime * .5); diffuseColor.rgb *= .03 + .97 * smoothstep(0., .06, t) * (1. - smoothstep(.4, .47, t)); }`);
+  };
+  const mesh = new THREE.Mesh(mergeGeometries(parts), m);
+  mesh.name = 'tideway-flashing-lights';
+  mesh.matrixAutoUpdate = false;
+  level.group.add(mesh);
+}
+
 function roofs(d, lights) {
   const plant = 0x5a5f61, dark = 0x1e2224;
+  // The three tallest towers carry flashing lights on their masts.
+  const tallest = new Set([...skyline].sort((a, b) => b.top - a.top).slice(0, 3)), flashing = [];
   for (const b of skyline) {
     const [x, , z, w, , dp] = b.tiers.at(-1), y = b.top, s = b.seed;
-    // Parapet upstand.
+    // Parapet upstand under a pale metal coping that catches the light.
     for (const [px, pz, pw, pd] of [[x, z - dp / 2 + 0.12, w, 0.25], [x, z + dp / 2 - 0.12, w, 0.25], [x - w / 2 + 0.12, z, 0.25, dp], [x + w / 2 - 0.12, z, 0.25, dp]]) {
       d.box(px, y + 0.45, pz, pw, 0.9, pd, dark, 'stone');
+      d.box(px, y + 0.92, pz, pw + 0.06, 0.06, pd + 0.06, 0x7a8084, 'metal');
+    }
+    // A plant room set back on the roof: louvred bands on the faces seen
+    // from the harbour and the street, under a flat lid.
+    const ph = 3.2 + 1.4 * hash(s, 7), rx = x + w * 0.18, rz = z + dp * 0.2, rw = w * 0.32, rd = dp * 0.32;
+    d.box(rx, y + ph / 2, rz, rw, ph, rd, 0x2a2f32, 'metal');
+    d.box(rx, y + ph + 0.05, rz, rw + 0.2, 0.1, rd + 0.2, 0x5c6266, 'metal');
+    for (const k of [-1, 1]) for (let j = 0; j < 4; j++) {
+      d.box(rx, y + 0.7 + j * (ph - 1.2) / 3, rz + k * (rd / 2 + 0.02), rw * 0.82, 0.14, 0.04, 0x4c5357, 'metal');
     }
     // Setback ledges carry a coping too.
     for (const [tx, ty, tz, tw, th, td] of b.tiers.slice(0, -1)) d.box(tx, ty + th / 2 + 0.05, tz, tw + 0.2, 0.1, td + 0.2, 0x6d7478, 'metal');
@@ -2411,24 +2444,23 @@ function roofs(d, lights) {
       for (const [u, v] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) d.rod([tx + u, y, tz + v], [tx + u, y + 2.2, tz + v], 0.06, plant, 'metal', 3);
       lathe(d, tx, y + 2.2, tz, [[1.1, 0], [1.1, 2.4], [0.9, 2.7], [0, 2.8]], 0x3c4245, 'metal', 8);
     }
-    // Masts with red aviation lights on the taller towers, white strobes on the tallest.
+    // Masts on the plant rooms of the taller towers: steady red obstruction
+    // lights, flashing on the three tallest, and steady ones on the
+    // parapet corners.
     if (y > 26) {
-      const mx = x + w * 0.3, mz = z + dp * 0.3, mh = 4 + 6 * hash(s, 4);
-      d.rod([mx, y, mz], [mx, y + mh, mz], 0.08, 0x3a3f42, 'metal', 5, 0.04);
-      d.add(new THREE.OctahedronGeometry(0.22).translate(mx, y + mh + 0.1, mz), glow(0xff2414, 9), 'light');
-      lights.push({ p: V(mx, y + mh + 0.1, mz), color: 0xff2414, k: 0.4 });
+      const mx = x + w * 0.3, mz = z + dp * 0.3, mh = 4 + 6 * hash(s, 4), top = V(mx, y + ph + mh + 0.1, mz);
+      d.rod([mx, y + ph, mz], [mx, y + ph + mh, mz], 0.08, 0x3a3f42, 'metal', 5, 0.04);
+      if (tallest.has(b)) flashing.push(top);
+      else {
+        d.add(new THREE.SphereGeometry(0.22, 8, 6).translate(top.x, top.y, top.z), glow(0xff2a18, 9), 'light');
+        lights.push({ p: top, color: 0xff2a18, k: 0.4 });
+      }
       for (const [u, v] of [[-w / 2, -dp / 2], [w / 2, -dp / 2]]) {
-        d.add(new THREE.OctahedronGeometry(0.16).translate(x + u, y + 1.05, z + v), glow(0xff2414, 6), 'light');
+        d.add(new THREE.SphereGeometry(0.16, 8, 6).translate(x + u, y + 1.05, z + v), glow(0xff2a18, 6), 'light');
       }
     }
-    // A lit crown band on some towers, cool, warm or aqua by building, on
-    // the face toward the harbour.
-    if (b.kind && y > 30) {
-      const fz = z < 0 ? z + dp / 2 + 0.05 : z - dp / 2 - 0.05, tone = [0xdfefff, 0xffc98a, 0x8ff0ff][s % 3];
-      d.box(x, y - 0.6, fz, w * 0.9, 0.18, 0.05, glow(tone, 2.2), 'light');
-      if (s % 2) d.box(x, y - 1.5, fz, w * 0.9, 0.08, 0.05, glow(tone, 1.4), 'light');
-    }
   }
+  flashingLights(d.level, flashing);
   // A few lit names high on towers facing the water, on dark raceways.
   for (const [seed, text, h, hex, k] of [[14, 'MARINA', 1.1, 0x7fefff, 3], [104, 'NORDPORT', 1.2, 0xfff1dc, 2.6], [109, 'KESTREL', 1.1, 0xff3a2a, 3.2], [194, 'ASTORIA', 1.0, 0xffc56a, 3], [197, 'LIDO', 1.2, 0xff4a6a, 3]]) {
     const b = skyline.find(t => t.seed === seed);
@@ -3600,9 +3632,9 @@ function entrance(d) {
   for (const u of sides) for (const v of sides) d.bolt(x + 1.83 + u * 0.065, 2.87 + v * 0.1, TW.face - 0.02, 0.012, 0x6d7275, 0, 0, -1);
   // In-ground uplighters in front of the canopy, washing its fascia: a
   // dark recess ring, a stainless bezel 4 mm proud, a toughened lens set
-  // just below it and the lamp's bright core under the glass. Each throws
-  // a faint shaft up through the rain.
-  const beam = [], tint = [];
+  // just below it and the lamp's bright core under the glass. Under the
+  // canopy the haze is too thin to show a shaft: each grazes the fascia
+  // (a baked light) and nothing more.
   for (const dx of [-1.8, -0.6, 0.6, 1.8]) {
     const p = x + dx, z = -13.55;
     d.rod([p, -0.002, z], [p, 0.002, z], 0.115, 0x0b0c0d, 'rubber', 24);
@@ -3611,27 +3643,9 @@ function entrance(d) {
     d.add(new THREE.CircleGeometry(0.078, 28).rotateX(-halfPi).translate(p, 0.0045, z), 0x1d2a30, 'glass');
     d.add(new THREE.CircleGeometry(0.03, 16).rotateX(-halfPi).translate(p, 0.0047, z), glow(0xfff1dc, 7), 'light');
     d.add(new THREE.RingGeometry(0.03, 0.06, 20).rotateX(-halfPi).translate(p, 0.0046, z), glow(0xffe8c8, 1.4), 'light');
-    // The shaft: an open cone, brightest at the lens and gone well below
-    // the fascia. Under cover the haze is thin, so it only just shows; the
-    // light's graze on the fascia does the work.
-    const g = new THREE.CylinderGeometry(0.22, 0.06, 2.6, 14, 6, true).translate(p, 1.3, z - 0.12).toNonIndexed();
-    const pos = g.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const k = 0.0075 * (1 - pos.getY(i) / 2.6) ** 1.6;
-      tint.push(k, k * 0.96, k * 0.88);
-    }
-    beam.push(g);
-    d.level.interiorLight(p, 0.6, z - 0.15, 0xfff1dc, 1.6, 4);
+    // Set up the beam's path so its pool lands on the fascia, not the paving.
+    d.level.interiorLight(p, 1.8, z + 0.15, 0xfff1dc, 1.4, 3.2);
   }
-  const g = mergeGeometries(beam);
-  g.deleteAttribute('normal'); g.deleteAttribute('uv');
-  g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
-  const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-  m.userData.noUnify = true;
-  const mesh = new THREE.Mesh(g, m);
-  mesh.name = 'tideway-uplight-beams';
-  mesh.renderOrder = 2;
-  d.level.group.add(mesh);
 }
 
 // A cast downpipe from a rainwater head under the sill flashing (fed
@@ -3830,10 +3844,13 @@ function terminalFacade(level, d) {
 
 // ---------------------------------------------------------------- forecourt facades
 // The hall's gable walls on the two forecourts were bare navy between
-// the doors, the lit route board and the oak fins. They get standing
-// seam cladding in graphite, 3000 K wall-packs that pool light on the
-// wall and paving, downpipes, a fire exit on each side and its signs.
-// Nothing below 2.1 m stands more than 0.15 m off the wall.
+// the doors, the lit route board and the fins. They get trapezoidal
+// profiled steel in mid blue-grey as ferry terminal sheds are clad, with
+// laps, fixings and the rust that runs from a few of them, 3000 K
+// wall-packs that pool light on the wall and paving, a floodlight over
+// each forecourt, downpipes with shoes into a slot drain along the foot,
+// a camera, a fire exit and its signs. Nothing below 2.1 m stands more
+// than 0.15 m off the wall.
 const FORE = { face: 20.19, y0: 0.556, y1: 5.13 };
 // Solid runs of each gable between its doors (as dressed in TidewayDetail),
 // the oak fins either side of the route board, and the board's frame.
@@ -3856,39 +3873,126 @@ function foreZones(s) {
   return zones;
 }
 
+// One rectangle of profiled sheet on a gable, a to b along the wall and
+// c to e up, its troughs off metres out. Ribs are on a world grid, so they
+// line up across the openings; each 0.9 m sheet is a shade apart. Parts go
+// to `parts` for the cladding's own material.
+function cladRect(parts, s, a, b, c, e, off = 0.004, tone = null) {
+  const out = x => s * (FORE.face + x), P = RIB.pitch, W = 4 * P;
+  for (let sh = Math.floor(a / W); sh * W < b; sh++) {
+    const sa = Math.max(a, sh * W), sb = Math.min(b, (sh + 1) * W), pos = [], nrm = [];
+    if (sb - sa < 1e-4) continue;
+    for (let k = Math.floor(sa / P); k * P < sb; k++) for (let i = 0; i + 1 < RIB.prof.length; i++) {
+      const [p0, q0] = RIB.prof[i], [p1, q1] = RIB.prof[i + 1], u0 = k * P + p0, u1 = k * P + p1;
+      if (u1 <= sa || u0 >= sb) continue;
+      const depth = u => off + RIB.depth * (q0 + (q1 - q0) * (u - u0) / (u1 - u0));
+      const v0 = Math.max(u0, sa), v1 = Math.min(u1, sb), h0 = depth(v0), h1 = depth(v1);
+      const len = Math.hypot(v1 - v0, h1 - h0), nx = s * (v1 - v0) / len, nz = -(h1 - h0) / len;
+      const A = [out(h0), c, v0], B = [out(h1), c, v1], C = [out(h1), e, v1], D = [out(h0), e, v0];
+      for (const tri of [[A, B, C], [A, C, D]]) {
+        // Wound to face along the web's own normal.
+        const [p, q, r] = tri, cx = (q[1] - p[1]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[1] - p[1]);
+        const cz = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+        for (const v of cx * nx + cz * nz < 0 ? [p, r, q] : tri) { pos.push(...v); nrm.push(nx, 0, nz); }
+      }
+    }
+    if (!pos.length) continue;
+    const g = new THREE.BufferGeometry(), c3 = new THREE.Color(tone ?? RIB.color).multiplyScalar(tone ? 1 : 0.9 + 0.18 * hash(sh, s + 71));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: pos.length / 3 }, () => [c3.r, c3.g, c3.b]).flat(), 3));
+    parts.push(g);
+  }
+}
+// Polyester-coated steel: satin, with the shared grime, rain streaks and
+// wetness, and none of the container scan's rust blotches.
+function cladMesh(level, parts) {
+  const m = new THREE.MeshStandardMaterial({ name: 'tideway-cladding', vertexColors: true, metalness: 0.15, roughness: 0.5 });
+  level.mats.applyUnify(m, { grime: 0.3, wet: 0.75, rmin: 0.28, sat: 0.95, contact: 0.6, streaks: 0.5 });
+  level.mats.surfaceOf.set(m, 'metal');
+  const mesh = new THREE.Mesh(mergeGeometries(parts), m);
+  mesh.name = 'tideway-forecourt-cladding';
+  mesh.receiveShadow = true;
+  mesh.matrixAutoUpdate = false;
+  level.group.add(mesh);
+}
+// A run of rust from a fixing, fading into the paint below it.
+function rustRun(d, s, z, y, len) {
+  const g = new THREE.PlaneGeometry(0.012, len, 1, 3), top = linear(0x6a3a1e), foot = linear(RIB.color);
+  const col = [];
+  for (let j = 0; j <= 3; j++) for (let i = 0; i <= 1; i++) {
+    const c = top.clone().lerp(foot, (j / 3) ** 0.6);
+    col.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  d.add(g.rotateY(s * halfPi).translate(s * (FORE.face + 0.0047), y - len / 2, z), 0xffffff, 'powder');
+}
+// 32 mm ribs at 225 mm pitch: a 100 mm trough, 30 mm webs and a 65 mm
+// crest. Rails behind the sheet carry the fixings; the end lap is at 2.9 m.
+const RIB = { pitch: 0.225, depth: 0.032, color: 0x5a6470, prof: [[0, 0], [0.1, 0], [0.13, 1], [0.195, 1], [0.225, 0]] };
+const foreRails = [0.85, 1.9, 2.96, 4.05], foreLap = 2.9;
+
 function forecourtFacades(level, d) {
-  const graphite = linear(0x2c3036), lamp = kelvin(3000);
+  const lamp = kelvin(3000), parts = [];
   for (const s of sides) {
     const xf = s * FORE.face, out = x => s * (FORE.face + x);
     const [sz0, sz1, sy0, sy1] = foreSign(s), door = foreExit(s);
     const holes = [[sz0, sz1, sy0, sy1], [door - 0.6, door + 0.6, 0, 2.3]];
     for (const [z0, z1] of foreZones(s)) {
-      // Pans 0.6 m wide, each a shade apart as oil-canned steel is.
-      for (let z = z0, k = 0; z < z1 - 0.01; z += 0.6, k++) {
-        const e = Math.min(z + 0.6, z1);
-        const tone = graphite.clone().multiplyScalar(0.9 + 0.2 * hash(Math.round(z * 10), s + 5)).getHex();
-        for (const [a, b, c, f] of rectsMinus(z, e, FORE.y0, FORE.y1, holes)) {
-          d.add(new THREE.PlaneGeometry(b - a, f - c).rotateY(s * halfPi).translate(out(0.004), (c + f) / 2, (a + b) / 2), tone, 'powder');
+      for (const [a, b, c, e] of rectsMinus(z0, z1, FORE.y0, FORE.y1, holes)) {
+        cladRect(parts, s, a, b, c, e);
+        // The end lap: the upper sheet's edge, a dark line on the profile.
+        if (foreLap > c && foreLap < e) cladRect(parts, s, a, b, foreLap - 0.004, foreLap + 0.004, 0.0055, 0x262b30);
+        // Side laps: the edge of each sheet where it rides over the next.
+        for (let u = Math.ceil(a / (4 * RIB.pitch)) * 4 * RIB.pitch + 0.195; u < b - 0.01; u += 4 * RIB.pitch) {
+          d.box(out(0.004 + RIB.depth + 0.001), (c + e) / 2, u, 0.002, e - c, 0.004, 0x2a3036, 'powder');
         }
-        // The standing seam at the pan's far edge, split round the holes.
-        if (e < z1 - 0.05) for (const [, , c, f] of rectsMinus(e - 0.011, e + 0.011, FORE.y0, FORE.y1, holes)) {
-          d.box(out(0.019), (c + f) / 2, e, 0.03, f - c, 0.022, 0x3a3f45, 'powder');
+        // Fixings in the troughs at each rail, every other trough and every
+        // one along the lap; rust runs from one in ten.
+        for (const y of [...foreRails, foreLap + 0.05]) {
+          if (y < c + 0.04 || y > e - 0.04) continue;
+          for (let k = Math.ceil((a - 0.05) / RIB.pitch); k * RIB.pitch + 0.05 < b - 0.02; k++) {
+            const u = k * RIB.pitch + 0.05;
+            if (u < a + 0.02 || (y !== foreLap + 0.05 && k % 2)) continue;
+            d.box(out(0.009), y, u, 0.01, 0.018, 0.018, 0x8d9497, 'metal');
+            if (hash(k * 7 + Math.round(y * 10), s + 41) > 0.9) rustRun(d, s, u, y - 0.012, 0.12 + 0.45 * hash(k, Math.round(y * 10) + 3));
+          }
         }
       }
-      // Flashings: a drip over the brass cap and a closer under the lintel.
+      // Flashings: a drip over the brass cap, a closer under the lintel and
+      // an angle down each end of the run.
       const zc = (z0 + z1) / 2, w = z1 - z0;
-      d.box(out(0.022), FORE.y0 + 0.02, zc, 0.044, 0.04, w, 0x3a3f45, 'powder');
-      d.box(out(0.02), FORE.y1 - 0.02, zc, 0.04, 0.04, w, 0x3a3f45, 'powder');
+      d.box(out(0.024), FORE.y0 + 0.02, zc, 0.048, 0.04, w, 0x3e464e, 'paint');
+      d.box(out(0.022), FORE.y1 - 0.02, zc, 0.044, 0.04, w, 0x3e464e, 'paint');
+      for (const [z, k] of [[z0, 1], [z1, -1]]) d.box(out(0.023), (FORE.y0 + FORE.y1) / 2, z + k * 0.02, 0.046, FORE.y1 - FORE.y0, 0.04, 0x3e464e, 'paint');
+    }
+    // A slot drain along the foot of each solid run, which the downpipes'
+    // shoes discharge into.
+    for (const [a, b] of foreRuns(s)) {
+      const w = b - a - 0.1, n = Math.floor(w / 0.1);
+      d.box(out(0.17), 0.005, (a + b) / 2, 0.16, 0.01, w, 0x1f2224, 'metal');
+      for (let i = 0; i < n; i++) d.box(out(0.17), 0.0105, a + 0.05 + (i + 0.5) * w / n, 0.1, 0.002, 0.05, 0x070808, 'laminate');
+    }
+    // A floodlight over each half of the forecourt above the lintel, on a
+    // short arm, tilted down at the bays, and the pool it throws (baked).
+    for (const z of [-5.2, 5.2]) {
+      const y = 5.75, tilt = -s * 0.6;
+      d.box(out(0.01), y, z, 0.02, 0.22, 0.16, 0x2b3034, 'metal');
+      d.rod([out(0.02), y, z], [out(0.2), y, z], 0.025, 0x2b3034, 'metal', 8);
+      d.box(out(0.3), y - 0.05, z, 0.14, 0.32, 0.42, 0x30363a, 'powder', 0.015, 0, 0, tilt);
+      const [lx, ly] = [out(0.3 + 0.075 * Math.cos(0.6)), y - 0.05 - 0.075 * Math.sin(0.6)];
+      d.box(lx, ly, z, 0.004, 0.26, 0.36, glow(0xfff3e2, 6), 'light', 0, 0, 0, tilt);
+      level.interiorLight(out(3.2), 4.2, z, 0xfff3e2, 9, 13);
     }
     // Wall-packs: a cast housing with a prismatic lens angled at the
     // paving, a cable gland, and the light they throw (baked).
     for (const z of forePacks(s)) {
       const y = 3.3;
-      d.box(out(0.006), y, z, 0.012, 0.3, 0.26, 0x24282b, 'powder');
-      d.box(out(0.09), y + 0.03, z, 0.16, 0.2, 0.3, 0x2e3337, 'powder', 0.02);
+      d.box(out(0.042), y, z, 0.012, 0.3, 0.26, 0x24282b, 'powder');
+      d.box(out(0.11), y + 0.03, z, 0.13, 0.2, 0.3, 0x2e3337, 'powder', 0.02);
       d.box(out(0.1), y - 0.09, z, 0.13, 0.03, 0.26, 0x2e3337, 'powder', 0, 0, 0, s * 0.35);
       d.add(new THREE.PlaneGeometry(0.24, 0.11).rotateX(halfPi).rotateZ(s * 0.35).translate(out(0.11), y - 0.108, z), glow(lamp.getHex(), 5), 'light');
-      d.rod([out(0.02), y + 0.15, z], [out(0.02), y + 0.32, z], 0.012, 0x1b1d1f, 'metal', 6);
+      d.rod([out(0.048), y + 0.15, z], [out(0.048), y + 0.32, z], 0.012, 0x1b1d1f, 'metal', 6);
       // Held out from the wall and lower, so the pool on the cladding is
       // broad and soft rather than a hot spot under the fitting.
       level.interiorLight(out(0.85), y - 0.45, z, lamp.getHex(), 11, 11);
@@ -3916,53 +4020,54 @@ function forecourtFacades(level, d) {
       letters(d, 'FIRE EXIT', 0.07, 0.013, 0xf3f1e8, onto(1.5, 0.0935));
       letters(d, 'KEEP CLEAR', 0.07, 0.013, 0xf3f1e8, onto(1.36, 0.0935));
       // The running-figure sign, back-lit green.
-      d.box(out(0.03), 2.45, z, 0.05, 0.18, 0.44, 0xd5d9d6, 'powder', 0.01);
-      d.box(out(0.0565), 2.45, z, 0.003, 0.15, 0.41, glow(0x19c25a, 2.2), 'light');
-      d.box(out(0.0585), 2.45, z - s * 0.1, 0.002, 0.1, 0.07, glow(0xffffff, 2.2), 'light');
-      d.box(out(0.0585), 2.45, z + s * 0.09, 0.002, 0.025, 0.14, glow(0xffffff, 2.2), 'light');
+      d.box(out(0.06), 2.45, z, 0.05, 0.18, 0.44, 0xd5d9d6, 'powder', 0.01);
+      d.box(out(0.0865), 2.45, z, 0.003, 0.15, 0.41, glow(0x19c25a, 2.2), 'light');
+      d.box(out(0.0885), 2.45, z - s * 0.1, 0.002, 0.1, 0.07, glow(0xffffff, 2.2), 'light');
+      d.box(out(0.0885), 2.45, z + s * 0.09, 0.002, 0.025, 0.14, glow(0xffffff, 2.2), 'light');
     }
-    // The drop-off bays' sign under the middle wall-pack: a blue enamel
-    // plate with a white border on two rails clear of the standing seams,
-    // 47 mm proud in all.
+    // The drop-off bays' sign under the middle wall-pack, all above 2.1 m:
+    // a blue enamel plate with a white border on two rails across the
+    // crests.
     {
-      const z = s > 0 ? -3.35 : -3.65, yc = 2.2;
-      for (const y of [yc - 0.22, yc + 0.22]) d.box(out(0.02), y, z, 0.03, 0.03, 0.5, 0x8c9396, 'metal');
-      d.box(out(0.037), yc, z, 0.006, 0.64, 0.44, 0xeceee8, 'enamel', 0.01);
-      d.box(out(0.0405), yc, z, 0.002, 0.6, 0.4, 0x1f4fa0, 'enamel');
+      const z = s > 0 ? -3.35 : -3.65, yc = 2.45;
+      for (const y of [yc - 0.22, yc + 0.22]) d.box(out(0.043), y, z, 0.014, 0.03, 0.5, 0x8c9396, 'metal');
+      d.box(out(0.053), yc, z, 0.006, 0.64, 0.44, 0xeceee8, 'enamel', 0.01);
+      d.box(out(0.0565), yc, z, 0.002, 0.6, 0.4, 0x1f4fa0, 'enamel');
       const onto = (yb, dx) => (u, v) => [out(dx), yb + v, z - s * u];
-      letters(d, 'P', 0.24, 0.045, 0xf3f1e8, onto(yc - 0.03, 0.0418));
-      letters(d, 'DROP OFF', 0.045, 0.009, 0xf3f1e8, onto(yc - 0.14, 0.0418));
-      letters(d, '5 MIN', 0.05, 0.01, 0xf3f1e8, onto(yc - 0.25, 0.0418));
+      letters(d, 'P', 0.24, 0.045, 0xf3f1e8, onto(yc - 0.03, 0.0578));
+      letters(d, 'DROP OFF', 0.045, 0.009, 0xf3f1e8, onto(yc - 0.14, 0.0578));
+      letters(d, '5 MIN', 0.05, 0.01, 0xf3f1e8, onto(yc - 0.25, 0.0578));
     }
     // A camera over the route board on a short arm, tilted at the bays.
     {
       const y = 4.45, tilt = -s * 0.32, white = 0xe2e4e0;
-      d.box(out(0.008), y, 0, 0.016, 0.16, 0.12, white, 'powder', 0.01);
-      d.rod([out(0.016), y, 0], [out(0.26), y, 0], 0.018, white, 'powder', 8);
+      d.box(out(0.044), y, 0, 0.016, 0.16, 0.12, white, 'powder', 0.01);
+      d.rod([out(0.05), y, 0], [out(0.26), y, 0], 0.018, white, 'powder', 8);
       d.box(out(0.36), y - 0.05, 0, 0.3, 0.1, 0.11, white, 'powder', 0.02, 0, 0, tilt);
       d.box(out(0.37), y + 0.012, 0, 0.36, 0.012, 0.14, white, 'powder', 0, 0, 0, tilt);
       const nose = [out(0.36 + 0.152 * Math.cos(0.32)), y - 0.05 - 0.152 * Math.sin(0.32), 0];
       d.add(new THREE.CircleGeometry(0.036, 16).rotateY(s * halfPi).rotateZ(tilt).translate(...nose), 0x08090a, 'glass');
       d.box(nose[0], nose[1] + 0.03, 0.04, 0.006, 0.008, 0.008, glow(0xff2a1a, 2), 'light');
     }
-    // Downpipes from hoppers under the lintel to back-inlet gullies.
+    // Downpipes from hoppers under the lintel, clipped to the crests, each
+    // ending in a shoe over the slot drain.
     for (const z of forePipes(s)) {
-      // Held 0.1 m off the wall to clear the skirting band.
-      const px = out(0.1), r = 0.05, c = 0x2a3034;
-      d.box(px, FORE.y1 - 0.2, z, 0.2, 0.26, 0.3, c, 'metal');
-      lathe(d, px, FORE.y1 - 0.52, z, [[r, 0], [r, 0.02], [0.1, 0.13], [0.1, 0.19]], c, 'metal', 14);
-      d.rod([px, 0.06, z], [px, FORE.y1 - 0.52, z], r, c, 'metal', 14);
+      // Held 0.09 m off the wall to clear the skirting band.
+      const px = out(0.09), r = 0.045, c = 0x2a3034;
+      d.box(out(0.1), FORE.y1 - 0.2, z, 0.2, 0.26, 0.3, c, 'metal');
+      lathe(d, px, FORE.y1 - 0.52, z, [[r, 0], [r, 0.02], [0.095, 0.13], [0.095, 0.19]], c, 'metal', 14);
+      d.rod([px, 0.25, z], [px, FORE.y1 - 0.52, z], r, c, 'metal', 14);
       for (const y of [1.2, 2.6, 4.0]) {
-        d.rod([px, y - 0.01, z], [px, y + 0.03, z], r + 0.014, 0x1f2326, 'metal', 14);
-        d.box(out(0.008), y + 0.01, z, 0.016, 0.05, 0.2, 0x1f2326, 'metal');
-        d.box(out(0.03), y + 0.01, z, 0.05, 0.03, 0.03, 0x1f2326, 'metal');
+        d.rod([px, y - 0.01, z], [px, y + 0.03, z], r + 0.012, 0x1f2326, 'metal', 14);
+        d.box(out(0.042), y + 0.01, z, 0.012, 0.05, 0.2, 0x1f2326, 'metal');
+        d.box(out(0.058), y + 0.01, z, 0.024, 0.03, 0.03, 0x1f2326, 'metal');
       }
-      d.rod([px, 0.014, z], [px, 0.07, z], r + 0.02, c, 'metal', 14);
-      d.box(out(0.15), 0.007, z, 0.3, 0.014, 0.32, 0x1f2224, 'metal');
-      for (let i = -3; i <= 3; i++) d.box(out(0.16), 0.0145, z + i * 0.04, 0.24, 0.002, 0.018, 0x070808, 'laminate');
+      d.rod([px, 0.25, z], [out(0.105), 0.075, z], r, c, 'metal', 14);
+      d.rod([out(0.105), 0.075, z], [out(0.106), 0.06, z], r + 0.006, c, 'metal', 14);
     }
     void xf;
   }
+  cladMesh(level, parts);
 }
 
 export function harbourDetail(level, d, put) {

@@ -499,7 +499,9 @@ function entranceCases(d, put) {
     }
     for (const t of sides) {
       const u = t*2.768;
-      for (let j=-1;j<=1;j++) d.box(s*20.216,2.843,u+j*0.153,0.115,4.593,0.095,0xb47847,'wood');
+      // Galvanised channel fins framing the route board; the profiled
+      // cladding either side is in TidewayHarbour.
+      for (let j=-1;j<=1;j++) d.box(s*20.216,2.843,u+j*0.153,0.115,4.593,0.095,0x7b8287,'metal');
     }
   }
 }

@@ -194,10 +194,15 @@ vec4 probeRadianceCube(vec3 R, float roughness, vec3 wn) {
   float streak = smoothstep(0.75, 0.95, wn.y) * (1.0 - smoothstep(0.3, 0.55, roughness)) * step(0.5, uProbeOn);
   if (streak <= 0.0) return vec4(probeBlend(vPrbW, R, roughness, g, 1.0, nrm), 1.0);
   float r = roughness * mix(1.0, 0.55, streak), a = 0.9 * roughness * roughness * streak * (1.0 - R.y * R.y);
-#else
+#elif defined(PROBE_STREAK)
   float streak = smoothstep(0.75, 0.95, wn.y) * (1.0 - smoothstep(0.12, 0.45, roughness)) * step(0.5, uProbeOn);
   if (streak <= 0.0) return vec4(probeBlend(vPrbW, R, roughness, g, 1.0, nrm), 1.0);
   float r = roughness * mix(1.0, 0.5, streak), a = (0.05 + roughness * 0.9) * streak;
+#else
+  // Props and interiors keep the plain lobe: a bin lid or a car roof is no
+  // rain-filmed ground.
+  return vec4(probeBlend(vPrbW, R, roughness, g, 1.0, nrm), 1.0);
+  float r = roughness, a = 0.0;
 #endif
   vec3 hi = normalize(R + vec3(0.0, a, 0.0)), lo = R - vec3(0.0, a, 0.0);
   lo.y = max(lo.y, 0.02);
@@ -245,11 +250,19 @@ export function applyProbes(mat) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>' + PROBE_VERT_PARS)
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>' + PROBE_VERT);
-    sh.fragmentShader = sh.fragmentShader
+    sh.fragmentShader = (probeStreaks(mat) ? '#define PROBE_STREAK\n' : '') + sh.fragmentShader
       .replace('#include <envmap_physical_pars_fragment>', probeGlsl(L) + chunk);
   };
-  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + key;
+  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + key + (probeStreaks(mat) ? 'S' : '');
   mat.needsUpdate = true;
+}
+
+// Open ground that takes a rain film (it holds puddles, or wets right
+// through) streaks lamps along the view. Other materials keep the plain
+// lobe unless they set userData.probeStreak.
+function probeStreaks(mat) {
+  const u = mat.userData.unify;
+  return mat.userData.probeStreak ?? ((u?.puddle ?? 0) > 0 || (u?.wet ?? 0) >= 1);
 }
 
 const _frustum = new THREE.Frustum(), _m = new THREE.Matrix4(), _sph = new THREE.Sphere(), _p = new THREE.Vector3();

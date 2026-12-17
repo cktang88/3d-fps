@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { STOP, stopFloor, raiseDetail, platformPosts, gateOffset, tramAds } from './TidewayFinish.js';
+import { STOP, stopFloor, raiseDetail, platformPosts, gateOffset, ticketIslands, tramAds } from './TidewayFinish.js';
+import { signMaterial } from './Signage.js';
 import { rainGlass } from '../../render/RainGlass.js';
 
 // The street behind the tram stop: a kerbed footway and a row of four- and
@@ -2757,7 +2758,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     W.box(lx(mid), 3.5, 0.05, t1 - g0, 0.68, 0.1, paint, 'enamel', 0.006);
     W.frame(SHOPP.bolection, lx(mid), 3.5, t1 - g0, 0.68, 0.1, paint, 'enamel');
     W.card(lit, 'terminus', lx(mid), 3.5, 0.101, t1 - g0 - 0.06, 0.62);
-    letters(W, { text: 'TIDEWAY TERMINUS', font: 'bold PX sans-serif', cap: 0.24, face: hdr(0xffffff, 2.2), kind: 'light', side: 0x1d2b3a }, fa + 0.37 * (fc - fa), 3.52, 0.102);
+    letters(W, { text: 'TIDEWAY TERMINAL', font: 'bold PX sans-serif', cap: 0.24, face: hdr(0xffffff, 2.2), kind: 'light', side: 0x1d2b3a }, fa + 0.37 * (fc - fa), 3.52, 0.102);
     W.run(SHOPP.cornice, [[-len / 2, 0], [len / 2, 0]], 3.85, b.trim, 'stone');
     // Office window: mullions, transom and a panelled stallriser; behind,
     // the counter, the clerk's wall and the posters in the window.
@@ -2983,30 +2984,49 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   // The head is a strip of the road surface itself: only its middle 25 mm
   // is bright where the wheels run, dulling to the edges and in patches
   // of brown film along the run, so it reads as a line set in the road.
-  const polish = (() => {
+  // The head is one continuous polished strip where the wheels run, duller
+  // toward its edges, with a little brown film on the edges only, so the
+  // highlight never breaks into dashes. The groove beside it is rusty on
+  // its sides and full of black grime at the bottom.
+  const strip = (w, h, paint, srgb) => {
     const c = document.createElement('canvas');
-    c.width = 512; c.height = 8;
-    const x = c.getContext('2d');
-    x.fillStyle = '#5c5a55'; x.fillRect(0, 0, 512, 8);
-    x.fillStyle = '#b8bcbf'; x.fillRect(0, 2, 512, 4);
-    let seed = 911;
-    const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 90; i++) {
-      x.fillStyle = i % 3 ? 'rgba(92,70,52,0.55)' : 'rgba(40,38,36,0.6)';
-      x.fillRect(r() * 512, 0, 2 + r() * 14, 8);
-    }
+    c.width = w; c.height = h;
+    paint(c.getContext('2d'));
     const t = new THREE.CanvasTexture(c);
-    t.wrapS = THREE.RepeatWrapping; t.repeat.set(railLen / 9, 1);
-    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    t.wrapS = THREE.RepeatWrapping; t.repeat.set(railLen / 12, 1);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
     return t;
-  })();
-  const railHead = new THREE.MeshStandardMaterial({ name: 'tideway-rail-head', color: 0xffffff, map: polish, metalness: 0.85, roughness: 0.18 });
-  level.mats.applyUnify(railHead, { grime: 0.15, wet: 0.4, rmin: 0.12, sat: 1, contact: 0, streaks: 0 });
+  };
+  let filmSeed = 911;
+  const fr = () => (filmSeed = (filmSeed * 16807) % 2147483647) / 2147483647;
+  const film = Array.from({ length: 70 }, () => [fr() * 1024, 6 + fr() * 40, fr() < 0.5 ? 0 : 7, 0.25 + fr() * 0.35]);
+  const polish = strip(1024, 8, x => {
+    x.fillStyle = '#6a6762'; x.fillRect(0, 0, 1024, 8);
+    x.fillStyle = '#8f9295'; x.fillRect(0, 1, 1024, 6);
+    x.fillStyle = '#c6cacd'; x.fillRect(0, 2, 1024, 4);
+    for (const [u, w, y, a] of film) { x.fillStyle = `rgba(98,68,44,${a})`; x.fillRect(u, y, w, 1); }
+  }, true);
+  const polishR = strip(1024, 8, x => {
+    x.fillStyle = 'rgb(0,120,0)'; x.fillRect(0, 0, 1024, 8);
+    x.fillStyle = 'rgb(0,70,0)'; x.fillRect(0, 1, 1024, 6);
+    x.fillStyle = 'rgb(0,38,0)'; x.fillRect(0, 2, 1024, 4);
+  }, false);
+  const railHead = new THREE.MeshStandardMaterial({ name: 'tideway-rail-head', color: 0xffffff, map: polish, roughnessMap: polishR, metalness: 0.85, roughness: 1 });
+  level.mats.applyUnify(railHead, { grime: 0.1, wet: 0.4, rmin: 0.1, sat: 1, contact: 0, streaks: 0 });
+  // Groove across its 36 mm: rust on both sides, grime in the bottom.
+  const groove = new THREE.MeshStandardMaterial({ name: 'tideway-rail-groove', color: 0xffffff, roughness: 0.7, metalness: 0.2,
+    map: strip(256, 8, x => {
+      x.fillStyle = '#5a3b28'; x.fillRect(0, 0, 256, 8);
+      x.fillStyle = '#2a1d15'; x.fillRect(0, 2, 256, 4);
+      x.fillStyle = '#0c0b0a'; x.fillRect(0, 3, 256, 2);
+    }, true) });
+  level.mats.applyUnify(groove, { grime: 0.3, wet: 0.9, rmin: 0.3, sat: 1, contact: 0, streaks: 0 });
   for (const z of [20.78, 22.22]) {
     const t = Math.sign(z - 21.5);
     const head = new THREE.PlaneGeometry(railLen, 0.055).rotateX(-PI / 2).translate(0, 0.002, z);
     level.mesh(railHead, head, { cast: false });
-    d.box(0, 0.0005, z - t * 0.0455, railLen, 0.001, 0.036, 0x080909, 'rubber');
+    level.mesh(groove, new THREE.PlaneGeometry(railLen, 0.036).rotateX(-PI / 2).translate(0, 0.0012, z - t * 0.0455), { cast: false });
     d.box(0, 0.0015, z - t * 0.0695, railLen, 0.001, 0.012, 0x3e4143, 'metal');
     for (const e of [0.035, -0.083]) d.box(0, 0.001, z + t * e, railLen, 0.002, 0.015, 0x0a0a0b, 'rubber');
   }
@@ -3075,12 +3095,13 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       d.box(p[0], CW + 0.012, p[2], 0.04, 0.02, 0.022, 0x8e989b, 'metal');
     }
   }
-  // The pole beside the substation yard swings its lantern back over the
-  // footway instead of over the fence.
   wire.slice(1, -1).forEach(([u, z], i) => {
-    catenaryPole(d, u, z, 27 + i, u > 0 && u < fx1 ? -1 : 1);
+    catenaryPole(d, u, z, 27 + i);
     solid(u, 3.5, 24.9, 0.34, 7, 0.34);
   });
+  // Wall lanterns on the party walls and the substation's middle pier,
+  // about 18 m apart, above the shop cornices.
+  for (const x of [-24.6, -5.4, 12.8, 30.0]) wallLantern(level, d, x, 5.1);
   for (const s of sides) {
     const xw = s * 32.61;
     for (const y of [CW, MW]) {
@@ -3196,7 +3217,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
 // ---------------------------------------------------------------------------
 // The raised tram platform (STOP in TidewayFinish): its paving as a height
 // field that players and bots walk on, precast edge units with a rounded
-// nosing along the cars, and the gold line painted behind them. What stands
+// nosing along the cars, and the yellow line painted on them. What stands
 // on the platform is placed by the stop itself, on stopFloor.
 
 // An indexed sheet over a grid of x and z, at height y(x, z), facing up.
@@ -3266,12 +3287,22 @@ export function tramStop(level, d, { paving, forecourt, line, edgeUnits }) {
   }
   {
     // The platform edge line: one continuous 50 mm band of yellow
-    // thermoplastic along each run, following the falls and stopping
-    // either side of the crossing. Columns run west to east on both sides
-    // so the sheet faces up (a reversed run would face down and be culled).
-    const paint = new THREE.MeshStandardMaterial({ name: 'tideway-edge-line', color: 0xffd21a, roughness: 0.5 });
+    // thermoplastic on the edge units, just in from the nosing, in front of
+    // the lozenge strip. Its columns are the units' own joints, so it runs
+    // parallel to their flat tops, 3 mm proud and offset in depth so the
+    // two never fight; west to east on both sides so the sheet faces up.
+    // It stops either side of the crossing.
+    const paint = new THREE.MeshStandardMaterial({ name: 'tideway-edge-line', color: 0xffd21a, roughness: 0.5,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     level.mats.applyUnify(paint, { grime: 0.06, wet: 0.35, rmin: 0.35, sat: 1, contact: 0, streaks: 0 });
-    const runs = sides.map(s => sheet(steps(s * (crossing + 0.1), s * 26, 104).sort((a, b) => a - b), [19.645, 19.695], (u, z) => stopFloor(u, z) + 0.006));
+    const joints = [[crossing, crossing + run, 3], [crossing + run, end, 17], [end, foot, 3]].flatMap(([a, b, n]) => steps(a, b, n));
+    const cols = [crossing + 0.1, ...new Set(joints.filter(x => x > crossing + 0.1).map(x => +x.toFixed(4)))];
+    // The flat top of a unit runs from the back (edge - lip) to the nosing.
+    const unitTop = (u, z) => {
+      const t = (z - (edge - lip)) / (lip - 0.03);
+      return stopFloor(u, edge - lip) * (1 - t) + stopFloor(u, edge - 0.03) * t + 0.009;
+    };
+    const runs = sides.map(s => sheet(cols.map(x => s * x).sort((a, b) => a - b), [19.84, 19.89], unitTop));
     level.mesh(paint, mergeGeometries(runs), { cast: false });
   }
 }
@@ -3694,6 +3725,121 @@ function binBag(d, x, y, z, turn) {
   }
 }
 
+// The stop's own backlit prints on one 1024 x 1024 sheet: eight different
+// 6-sheet posters (1.2 x 1.8 m, 256 x 384 px) so none repeats in a view,
+// the tram times, and the yellow ticket header. Each poster is backlit
+// unevenly, brightest in the middle and a fifth darker at its edges.
+const POSTER_CELLS = {
+  ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['p' + i, [(i % 4) * 256, floor(i / 4) * 384, 256, 384]])),
+  times: [0, 768, 256, 256], tickets: [256, 768, 512, 128],
+};
+function posterSheet() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 1024;
+  const x = c.getContext('2d');
+  const rect = (a, b, w, h, f) => { x.fillStyle = f; x.fillRect(a, b, w, h); };
+  const text = (t, a, b, size, f, weight = 'bold', align = 'left', max) => {
+    x.font = `${weight} ${size}px Arial, Helvetica, sans-serif`; x.fillStyle = f; x.textAlign = align; x.fillText(t, a, b, max);
+  };
+  const dot = (a, b, r, f) => { x.fillStyle = f; x.beginPath(); x.arc(a, b, r, 0, 2 * PI); x.fill(); };
+  const art = [
+    () => { // Harbour lights festival: strings of lamps over the quay.
+      rect(0, 0, 256, 384, '#0e1b33');
+      for (let k = 0; k < 3; k++) for (let i = 0; i <= 16; i++) {
+        const t = i / 16; dot(8 + t * 240, 120 + k * 34 + 40 * Math.sin(PI * t), 4, ['#ffd36b', '#ff7a59', '#7fe3d0', '#ffffff'][(i + k) % 4]);
+      }
+      text('HARBOUR', 18, 62, 40, '#ffd36b'); text('LIGHTS', 18, 98, 34, '#ffffff');
+      rect(18, 268, 220, 3, '#ffd36b');
+      text('Festival  12-20 Oct', 18, 300, 20, '#e8eef0'); text('Quayside  ·  free entry', 18, 330, 16, '#9fb3c8', 'normal');
+    },
+    () => { // Maritime museum: a ship on a cream ground.
+      rect(0, 0, 256, 384, '#efe6d2');
+      x.fillStyle = '#1d2b3a'; x.beginPath(); x.moveTo(40, 250); x.lineTo(216, 250); x.lineTo(196, 284); x.lineTo(62, 284); x.fill();
+      for (const [m, h] of [[90, 120], [128, 150], [166, 110]]) { rect(m - 2, 250 - h, 4, h, '#1d2b3a'); x.fillStyle = '#c9b48a'; x.beginPath(); x.moveTo(m + 3, 250 - h + 8); x.lineTo(m + 3 + h * 0.3, 240); x.lineTo(m + 3, 240); x.fill(); }
+      text('OLD PORT', 18, 56, 38, '#1d2b3a'); text('MUSEUM', 18, 92, 30, '#a3402c');
+      text('Ships & sailors', 18, 322, 20, '#1d2b3a'); text('Open daily 10-17', 18, 350, 16, '#5a5a52', 'normal');
+    },
+    () => { // Ferry day ticket: islands on a teal sea.
+      const g = x.createLinearGradient(0, 0, 0, 384); g.addColorStop(0, '#2ec4b6'); g.addColorStop(1, '#0b4f6c'); rect(0, 0, 256, 384, g);
+      for (const [a, w] of [[40, 70], [130, 100], [210, 50]]) { x.fillStyle = '#f4e3b2'; x.beginPath(); x.ellipse(a, 236, w / 2, 26, 0, PI, 2 * PI); x.fill(); }
+      rect(0, 236, 256, 60, '#0b4f6c');
+      text('ISLAND', 18, 70, 44, '#ffffff'); text('HOPPER', 18, 112, 44, '#f4e3b2');
+      text('Ferry day ticket', 18, 324, 20, '#ffffff'); text('From Pier 06  ·  every hour', 18, 352, 15, '#cfeee9', 'normal');
+    },
+    () => { // Night market: paper lanterns on violet.
+      rect(0, 0, 256, 384, '#2a1236');
+      for (let i = 0; i < 7; i++) { dot(26 + i * 34, 170 + 18 * Math.sin(i * 1.3), 14, i % 2 ? '#ff5a3c' : '#ffb347'); rect(24 + i * 34, 184 + 18 * Math.sin(i * 1.3), 4, 10, '#6b3a1e'); }
+      text('NIGHT', 18, 68, 46, '#ffb347'); text('MARKET', 18, 112, 42, '#ffffff');
+      text('Fridays 17:00-23:00', 18, 300, 19, '#ffffff'); text('Street food  ·  Pier 06', 18, 330, 16, '#d4b5e0', 'normal');
+    },
+    () => { // Lido: sky, the bay and a swimmer's lane ropes.
+      rect(0, 0, 256, 384, '#bfe6f2'); dot(196, 92, 34, '#fff1a8');
+      for (let k = 0; k < 5; k++) rect(0, 170 + k * 26, 256, 14, ['#3b9bd1', '#2a83bd', '#1e6fa8', '#185b8c', '#124670'][k]);
+      for (let k = 0; k < 4; k++) for (let i = 0; i < 16; i++) dot(8 + i * 16, 190 + k * 26, 2.5, k % 2 ? '#ff4d4d' : '#ffffff');
+      text('LIDO', 18, 76, 62, '#124670'); text('Swim the bay', 18, 112, 22, '#124670');
+      text('Open till 21:00', 18, 330, 20, '#ffffff'); text('Heated  ·  sea water', 18, 356, 15, '#dff4fb', 'normal');
+    },
+    () => { // Theatre: a lighthouse throwing its beam.
+      rect(0, 0, 256, 384, '#0b0b0d');
+      x.fillStyle = 'rgba(255,214,107,0.35)'; x.beginPath(); x.moveTo(150, 168); x.lineTo(256, 120); x.lineTo(256, 216); x.fill();
+      x.fillStyle = '#e8e2d0'; x.beginPath(); x.moveTo(132, 290); x.lineTo(168, 290); x.lineTo(158, 176); x.lineTo(142, 176); x.fill();
+      rect(138, 160, 24, 16, '#ffd66b'); rect(140, 210, 20, 10, '#b3261e'); rect(136, 250, 28, 10, '#b3261e');
+      text('THE LIGHTHOUSE', 14, 52, 26, '#ffd66b'); text('KEEPER', 14, 88, 36, '#ffffff');
+      text('Harbour Theatre', 14, 330, 19, '#ffffff'); text('Until 30 Nov  ·  19:30', 14, 356, 15, '#b9b4a6', 'normal');
+    },
+    () => { // City bikes: two wheels and a frame.
+      rect(0, 0, 256, 384, '#2f7d4f');
+      x.strokeStyle = '#ffffff'; x.lineWidth = 8;
+      for (const a of [70, 186]) { x.beginPath(); x.arc(a, 220, 44, 0, 2 * PI); x.stroke(); }
+      x.beginPath(); x.moveTo(70, 220); x.lineTo(118, 160); x.lineTo(186, 220); x.lineTo(128, 220); x.lineTo(118, 160); x.lineTo(172, 160); x.stroke();
+      text('CITY', 18, 66, 46, '#ffffff'); text('BIKES', 18, 108, 46, '#c8f2d6');
+      text('Ride from 50p', 18, 312, 22, '#ffffff'); text('Docks at every stop', 18, 340, 16, '#c8f2d6', 'normal');
+    },
+    () => { // Fares: tap on, tap off.
+      rect(0, 0, 256, 384, '#f2c230');
+      x.strokeStyle = '#15181b'; x.lineWidth = 7;
+      for (let k = 1; k <= 3; k++) { x.beginPath(); x.arc(110, 210, 26 * k, -PI / 4, PI / 4); x.stroke(); }
+      text('TAP ON', 18, 66, 44, '#15181b'); text('TAP OFF', 18, 110, 44, '#15181b');
+      text('Fares capped daily', 18, 318, 20, '#15181b'); text('Card or phone on the reader', 18, 346, 14, '#3a3320', 'normal');
+    },
+  ];
+  art.forEach((draw, i) => {
+    const [a, b, w, h] = POSTER_CELLS['p' + i];
+    x.save(); x.translate(a, b); x.beginPath(); x.rect(0, 0, w, h); x.clip(); draw();
+    const v = x.createRadialGradient(w / 2, h * 0.45, h * 0.15, w / 2, h / 2, h * 0.62);
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.2)');
+    rect(0, 0, w, h, v);
+    x.restore();
+  });
+  {
+    const [a, b, w, h] = POSTER_CELLS.times;
+    x.save(); x.translate(a, b);
+    rect(0, 0, w, h, '#f4f2ea'); rect(0, 0, w, 46, '#1d2b3a');
+    text('Tram times', 14, 31, 22, '#ffffff'); text('Tideway', 242, 31, 14, '#ffcf7a', 'normal', 'right');
+    [['Mon-Fri', 'every 7 min'], ['Saturday', 'every 8 min'], ['Sunday', 'every 12 min'], ['First tram', '05:30'], ['Last tram', '00:15']].forEach(([k, v], i) => {
+      text(k, 14, 84 + i * 34, 17, '#1d2b3a'); text(v, 242, 84 + i * 34, 17, '#3a4a58', 'normal', 'right');
+      rect(14, 94 + i * 34, 228, 1, '#c9c4b6');
+    });
+    x.restore();
+  }
+  {
+    const [a, b, w, h] = POSTER_CELLS.tickets;
+    x.save(); x.translate(a, b);
+    rect(0, 0, w, h, '#f2c230'); text('Tickets', 26, 86, 64, '#15181b');
+    text('Help point', 486, 80, 30, '#15181b', 'normal', 'right');
+    x.restore();
+  }
+  return c;
+}
+const posterMats = new WeakMap();
+// A poster plane w x h from a cell of the sheet, facing +z, at p turned yaw.
+function poster(level, id, [px, py, pz], w, h, yaw) {
+  if (!posterMats.has(level)) posterMats.set(level, signMaterial(posterSheet(), 'tideway-stop-posters', 0.64, 0.4));
+  const [a, b, cw, ch] = POSTER_CELLS[id], g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (a + uv.getX(i) * cw) / 1024, 1 - (b + (1 - uv.getY(i)) * ch) / 1024);
+  level.mesh(posterMats.get(level), g.rotateY(yaw).translate(px, py, pz), { cast: false });
+}
+
 export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, bays, screens = [] }) {
   const lift = STOP.top, dark = 0x1d2124, steelC = 0xc4c9cc;
   let seed = 2207;
@@ -3772,30 +3918,88 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     level.mesh(streetGlass(level, 'sheltered'), new THREE.PlaneGeometry(dep, h).rotateY(out * PI / 2).translate(x + out * w / 2, y, z), { cast: false });
   }
 
-  // A ticket machine set into the platform-facing side of each service
-  // bay, by the wall: screen behind a wet glass cover, card reader, coin
-  // slot, keypad, ticket tray and a lit hood.
+  // A ticket machine's face, on a plane at local z 0.04 of W: screen behind
+  // a wet glass cover, keypad, card reader with its contactless mark and
+  // lamp, coin slot and the ticket tray.
   const cover = streetGlass(level, 'cover');
-  for (const { x: u, z0 } of bays) {
-    const t = -sign(u), mz = z0 + 1.15, W = wallSpace(d, u + t * 0.69, mz, (t * PI) / 2), y0 = stopFloor(u + t * 0.7, mz);
-    W.box(0, y0 + 1.1, 0.02, 0.9, 2.2, 0.04, 0x2a3038, 'enamel', 0.01);
+  const tvmFace = (W, y0) => {
     W.card(lit, 'tvm', 0, y0 + 1.42, 0.041, 0.72, 0.72);
     level.mesh(cover, new THREE.PlaneGeometry(0.74, 0.74).translate(0, y0 + 1.42, 0.047).applyMatrix4(W.m), { cast: false });
     W.box(0, y0 + 0.62, 0.035, 0.6, 0.16, 0.03, 0x1a1e22, 'enamel', 0.006);
     W.box(0, y0 + 0.6, 0.051, 0.4, 0.04, 0.004, 0x050607, 'laminate');
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) W.box(-0.28 + j * 0.05, y0 + 0.98 - i * 0.04, 0.046, 0.038, 0.03, 0.01, 0xb7bdc2, 'metal');
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) W.box(-0.28 + j * 0.05, y0 + 0.98 - i * 0.04, 0.046, 0.038, 0.03, 0.01, 0xb7bdc2, 'metal', 0.003);
     W.box(0.27, y0 + 0.95, 0.05, 0.14, 0.17, 0.03, 0x15181b, 'enamel', 0.01);
     for (let r = 1; r <= 3; r++) W.add(new THREE.TorusGeometry(0.014 * r, 0.0025, 3, 8, PI / 2).rotateZ(-PI / 4).translate(0.25, y0 + 0.95, 0.067), 0xe8eef0, 'metal');
     W.box(0.27, y0 + 1.05, 0.066, 0.1, 0.008, 0.003, new THREE.Color(0x6fffb0).multiplyScalar(1.4), 'light');
+    W.box(0.1, y0 + 0.82, 0.045, 0.07, 0.012, 0.01, 0x050607, 'laminate');
+  };
+  // One set into the platform-facing side of each service bay, under a
+  // lit hood.
+  for (const { x: u, z0 } of bays) {
+    const t = -sign(u), mz = z0 + 1.15, W = wallSpace(d, u + t * 0.69, mz, (t * PI) / 2), y0 = stopFloor(u + t * 0.7, mz);
+    W.box(0, y0 + 1.1, 0.02, 0.9, 2.2, 0.04, 0x2a3038, 'enamel', 0.01);
+    tvmFace(W, y0);
     W.box(0, y0 + 2.28, 0.13, 1.0, 0.05, 0.26, 0x1d2b3a, 'enamel', 0.01);
     drip(level, W.at(-0.5, 0, 0.26), W.at(0.5, 0, 0.26), y0 + 2.255);
     W.box(0, y0 + 2.25, 0.2, 0.8, 0.01, 0.06, new THREE.Color(0xfff2dc).multiplyScalar(2.2), 'light');
   }
+  // A ticket island on each half of the platform, filling the old inner
+  // totem's footprint and collider (tideway.js): a graphite unit on a dark
+  // kick plinth under a yellow header. Toward the shelter, the ticket
+  // machine and the help point; on its end toward the cars, a card reader;
+  // behind, a poster or the tram times.
+  const graphite = 0x2a3038;
+  for (const s of sides) for (const [ix, iz] of ticketIslands(s)) {
+    const y0 = stopFloor(ix, iz), out = -s;
+    d.box(ix, y0 + 0.05, iz, 0.45, 0.1, 1.54, 0x15181a, 'powder', 0.01);
+    d.box(ix, y0 + 1.25, iz, 0.42, 2.3, 1.5, graphite, 'powder', 0.03);
+    d.box(ix, y0 + 2.68, iz, 0.45, 0.54, 1.54, 0xf2c230, 'powder', 0.03);
+    for (const e of sides) poster(level, 'tickets', [ix + e * 0.2265, y0 + 2.68, iz], 1.44, 0.36, e * PI / 2);
+    // Recesses: the machine toward the hall, the help point toward the cars.
+    const W = wallSpace(d, ix + out * 0.17, iz - 0.33, (out * PI) / 2);
+    tvmFace(W, y0);
+    const H = wallSpace(d, ix + out * 0.17, iz + 0.42, (out * PI) / 2);
+    H.box(0, y0 + 1.45, 0.035, 0.5, 0.7, 0.03, 0xc9ced1, 'stainless', 0.01);
+    H.box(0, y0 + 1.72, 0.051, 0.46, 0.09, 0.004, 0x1f8a4c, 'enamel');
+    for (let i = 0; i < 6; i++) H.box(0, y0 + 1.58 - i * 0.02, 0.051, 0.22, 0.007, 0.004, 0x1a1c1e, 'laminate');
+    H.rod([-0.09, y0 + 1.3, 0.05], [-0.09, y0 + 1.3, 0.066], 0.03, 0x2fa35a, 'enamel', 14);
+    H.rod([0.09, y0 + 1.3, 0.05], [0.09, y0 + 1.3, 0.066], 0.034, 0xd23a2a, 'enamel', 14);
+    H.box(0, y0 + 1.16, 0.052, 0.14, 0.012, 0.004, new THREE.Color(0x6fffb0).multiplyScalar(1.2), 'light');
+    H.card(lit, 'validator', 0, y0 + 0.95, 0.051, 0.16, 0.16);
+    // Card reader on the end toward the cars.
+    const ez = iz + 0.77;
+    d.box(ix, y0 + 1.2, ez + 0.06, 0.12, 0.34, 0.12, 0xf2c230, 'powder', 0.015);
+    d.box(ix, y0 + 1.41, ez + 0.07, 0.14, 0.06, 0.14, 0x2a2e31, 'powder', 0.01, 0, 0.25);
+    lit('validator', ix, y0 + 1.25, ez + 0.121, 0.1, 0.1, 0);
+    // The back: a poster on the west island, the tram times on the east.
+    if (s < 0) poster(level, 'p6', [ix - out * 0.2115, y0 + 1.25, iz], 1.2, 1.8, -out * PI / 2);
+    else poster(level, 'times', [ix - out * 0.2115, y0 + 1.5, iz], 1.1, 1.1, -out * PI / 2);
+    level.blob(ix, iz, 0.8, 1.9, 0, y0 + 0.013);
+  }
+  // 6-sheet cases in both shelter ends, round the glass: a different poster
+  // on every face.
+  const ends = { [-1]: ['p2', 'p7'], 1: ['p0', 'p5'] };
+  for (const [x, y, z] of screens) {
+    const out = sign(x), cy = STOP.top + 1.24;
+    d.box(x, cy, z, 0.11, 2.0, 1.38, 0x2b3036, 'powder', 0.015);
+    ends[out].forEach((id, k) => {
+      const e = k ? -out : out, fx = x + e * 0.0555;
+      poster(level, id, [fx + e * 0.001, cy, z], 1.2, 1.8, e * PI / 2);
+      for (const a of sides) {
+        d.box(fx, cy + a * 0.915, z, 0.012, 0.03, 1.26, 0x9aa0a3, 'metal');
+        d.box(fx, cy, z + a * 0.615, 0.012, 1.86, 0.03, 0x9aa0a3, 'metal');
+      }
+    });
+  }
+  // The hall frontage's east cases and one face of its timetable case
+  // carry the stop's own prints (tideway.js leaves them empty).
+  for (const [id, x] of [['p3', 7.27], ['p4', 8.53], ['p1', 12.98]]) poster(level, id, [x, 2.17, 10.3], 1.2, 1.8, 0);
+  poster(level, 'times', [-1.42 + 0.282, 1.924, 11.55], 1.7, 1.7, PI / 2);
 
-  // The stop's own name panel, mounted over one face of the inner west
-  // totem: name and roundel, the network map, fares and the next trams.
+  // The stop's own name panel, mounted over the back of the ferry totem:
+  // name and roundel, the network map, fares and the next trams.
   {
-    const [tx, tz] = tramAds(-1)[1], y = stopFloor(tx, tz), f = tx - 0.248;
+    const [tx, tz] = tramAds(-1)[0], y = stopFloor(tx, tz), f = tx - 0.248;
     d.box(f, y + 1.58, tz, 0.012, 2.53, 1.36, 0x23272b, 'enamel');
     const card = (id, cy, cz, w, h) => lit(id, f - 0.008, y + cy, tz + cz, w, h, -PI / 2, undefined, 0.85);
     card('stopHead', 2.6, 0, 1.24, 0.31);
@@ -3804,8 +4008,6 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     card('pid', 1.32, -0.3, 0.6, 0.15);
     level.blob(tx, tz, 0.8, 1.9, 0, y + 0.013);
   }
-  for (const [x, z] of tramAds(1)) level.blob(x, z, 0.8, 1.9, 0, stopFloor(x, z) + 0.013);
-  level.blob(tramAds(-1)[0][0], tramAds(-1)[0][1], 0.8, 1.9, 0, stopFloor(...tramAds(-1)[0]) + 0.013);
 
   // Litter of a wet night: chewing gum trodden flat, cigarette ends round
   // the bins and the shelter, and leaves blown against the kerb and walls.
@@ -3844,8 +4046,8 @@ function insulatorGeo(len = 0.32, n = 5) {
 // Tapered steel column on a bolted base plate with gussets, clamp bands
 // carrying the bracket tube on its insulator, a stay, the messenger
 // saddle and a registration arm holding the contact wire at its stagger.
-// A swan-neck arm carries the street lantern over the footway.
-function catenaryPole(d, x, wireZ, no, reach = 1) {
+// The street is lit from wall lanterns (wallLantern), not from the poles.
+function catenaryPole(d, x, wireZ, no) {
   const z = 24.9, grey = 0x465055, steel = 0x8e989b, top = 6.9, y0 = FOOT + 0.03;
   const r = y => 0.165 - (0.055 * (y - y0)) / (top - y0);
   const T = (p, y, c, k, segs = 20, o) => d.add(lathe(p, segs, o).translate(x, y, z), c, k);
@@ -3897,14 +4099,35 @@ function catenaryPole(d, x, wireZ, no, reach = 1) {
   d.box(x, 5.95, zr, 0.05, 0.05, 0.05, 0x7a8083, 'metal', 0.006);
   d.rod([x, 5.95, zr], [x, 5.745, wireZ + 0.04], 0.013, steel, 'metal', 6);
   d.box(x, 5.73, wireZ, 0.08, 0.03, 0.05, 0x9aa0a3, 'metal', 0.006);
-  // Swan-neck arm and lantern over the footway.
+}
+
+// Street lighting: full cut-off LED lanterns on wall brackets at first-floor
+// level. A wall plate on four bolts, a tube arm with a stay, a shallow cast
+// housing and a flat lens facing straight down, so nothing goes upward.
+// The lamp bake takes its light from a dim, wide disc under each lens that
+// is never drawn: a surface emitter facing down, so the bake throws it as a
+// cosine cone onto the footway and road and leaves the floors above dark.
+// Its radiance stays under the lamp threshold, so halos and lit rain still
+// come from the lens alone.
+const LANTERN = kelvin(3500);
+const lanternThrow = new WeakMap();
+function wallLantern(level, d, x, y) {
+  const z0 = FRONT, reach = 0.8, dark = 0x23282b;
+  d.box(x, y, z0 - 0.01, 0.16, 0.3, 0.02, dark, 'enamel', 0.006);
+  for (const a of sides) for (const b of sides) d.bolt(x + a * 0.05, y + b * 0.11, z0 - 0.02, 0.009, 0x8a8f92, 0, 0, -1);
   const arm = [];
-  for (let i = 0; i <= 10; i++) { const t = i / 10; arm.push([x + reach * 0.95 * t, 5.2 + 0.32 * sin((t * PI) / 2), z - 0.45 * t]); }
-  d.pipe(arm, 0.03, grey, 'enamel', 8, 14);
-  const lx = x + reach * 1.0, ly = 5.48, lz = z - 0.48;
-  d.add(lathe(prof([0.25, 0], [0.3, 0], [0.305, 0.015], P.cavetto(0.3, 0.02, 0.06, 0.12, 5), [0, 0.125]), 24, { sz: 0.55 }).translate(lx, ly, lz), 0x2b3134, 'enamel');
-  d.add(lathe(prof([0, -0.004], [0.25, -0.004]), 24, { sz: 0.55 }).translate(lx, ly, lz), new THREE.Color(0xfff0dc).multiplyScalar(3.4), 'light');
-  // The light it throws: the lamp bake makes the pool on the footway and
-  // the light pool lends it to the wet road's highlights.
-  d.level.interiorLight(lx, ly - 0.1, lz, 0xffd9a8, 22, 12);
+  for (let i = 0; i <= 8; i++) { const t = i / 8; arm.push([x, y + 0.05 + 0.09 * sin((t * PI) / 2), z0 - 0.02 - reach * t]); }
+  d.pipe(arm, 0.024, dark, 'enamel', 8, 10);
+  d.rod([x, y - 0.12, z0 - 0.02], [x, y + 0.1, z0 - 0.02 - reach * 0.6], 0.011, dark, 'enamel', 6);
+  const ly = y + 0.1, lz = z0 - 0.02 - reach - 0.24;
+  d.box(x, ly, lz, 0.3, 0.08, 0.56, dark, 'enamel', 0.035);
+  d.box(x, ly + 0.05, lz + 0.04, 0.22, 0.04, 0.36, dark, 'enamel', 0.015);
+  d.box(x, ly - 0.035, lz, 0.31, 0.01, 0.57, 0x3a3f43, 'metal', 0.004);
+  d.add(new THREE.PlaneGeometry(0.24, 0.48).rotateX(PI / 2).translate(x, ly - 0.041, lz), LANTERN.clone().multiplyScalar(4.5), 'light');
+  if (!lanternThrow.has(level)) {
+    const m = new THREE.MeshStandardMaterial({ name: 'tideway-lantern-throw', color: 0, emissive: LANTERN, emissiveIntensity: 1.6, colorWrite: false, depthWrite: false });
+    m.userData.noUnify = true;
+    lanternThrow.set(level, m);
+  }
+  level.mesh(lanternThrow.get(level), new THREE.CircleGeometry(1.3, 16).rotateX(PI / 2).translate(x, ly - 0.05, lz), { cast: false });
 }

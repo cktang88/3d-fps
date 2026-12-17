@@ -7,7 +7,7 @@ import { hallFrontage, litterBins, stopBays, stopFurniture, streetLayers, tramSt
 import { hallDetail } from './TidewayHall.js';
 import { forecourtCars } from './TidewayCars.js';
 import { harbourDetail, parapetMaterial, skyline, windbreakGlass } from './TidewayHarbour.js';
-import { STOP, edgeStone, gateOffset, hallFloor, officeWindows, platform, platformPosts, quayAds, stopFloor, tramAds } from './TidewayFinish.js';
+import { STOP, edgeStone, gateOffset, hallFloor, officeWindows, platform, platformPosts, quayAds, stopFloor, ticketIslands, tramAds } from './TidewayFinish.js';
 import { platformPrint, travelPrints } from './TidewayPrint.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -106,7 +106,7 @@ function makeSigns(level) {
     ctx.textAlign='center'; type(id,67,96,89,ink,89); ctx.textAlign='left';
     type(title,139,80,64,'#eef0e8',348);
     rect(140,89,346,2.5,col);
-    const caption = ['Ferry terminal','Streetcar interchange','Ferry departures','East concourse',
+    const caption = ['Ferry terminal','Tram interchange','Ferry departures','East concourse',
       'West concourse','Passenger terminal','Ferry departures','Waterfront',
       'Coffee & pastries','Fares & information','Old Port   /   Junction','Passenger terminal'][i];
     ctx.font='14px Arial, sans-serif'; ctx.fillStyle='#c3cfd3'; ctx.fillText(caption,140,108,228);
@@ -690,7 +690,8 @@ export function build(level) {
     // The timetable case carries one side of the canopy. The opposite
     // corner is cantilevered from the terminal on a steel stay.
     beam(silver, V(gate-s*1.83, 2.87, 10.2*s), V(gate-s*1.83, 3.75, 12.78*s), 0.12, 0.14);
-    for (const t of sides) sign('metro', -1.42*s+t*0.271, 1.924, 11.55*s, 2.06, 2.06, t*halfPi);
+    // On the tram side the east face carries the tram times (TidewayStreet).
+    for (const t of sides) if (s < 0 || t < 0) sign('metro', -1.42*s+t*0.271, 1.924, 11.55*s, 2.06, 2.06, t*halfPi);
     // Forecourt information panels between the terminal doors.
     sign(s < 0 ? 'board' : '03', 20.262*s, 2.12, 0, 4.18, s < 0 ? 2.09 : 1.04, s*halfPi);
     for (const t of sides) {
@@ -725,6 +726,9 @@ export function build(level) {
           edge(silver, u, 2.17, 10.3*s, 0.04, 2.2, 0.03);
           continue;
         }
+        // The tram side's east cases carry the stop's own posters
+        // (TidewayStreet), so no print repeats along the platform.
+        if (s > 0 && k > 0) continue;
         sign(u < 10 ? 'metro' : 'ad'+(s>0 ? (k>0?2:0) : (k>0?3:1)),
           u*k, 2.17, 10.296*s, u < 10 ? 2.16 : 1.19, 2.17, face(s));
       }
@@ -1100,6 +1104,9 @@ export function build(level) {
     for (let i = 0; i < 20; i++) sign('step',x+(i-9.5)*0.78,top+0.013,18.96,0.78,0.26,Math.PI,true);
     for (const k of sides) sign('queue',x+k*3.81,top+0.014,18.45,1.22,0.305,Math.PI,true);
     tramAds(s).forEach(billboard);
+    // The old inner totems' colliders, unchanged, now hold the ticket
+    // islands that TidewayStreet builds in their footprint.
+    for (const [x, z] of ticketIslands(s)) box(dark, x, (stopFloor(x, z) + 2.95) / 2, z, 0.45, stopFloor(x, z) + 2.95, 1.54, { render: false });
     bench(s * 7.58, 14.7, 1, top);
     standing('barrier', s * 17.3, 16.05, halfPi);
     // A UK litter bin (TidewayStreet) replaces the galvanised can; the

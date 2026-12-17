@@ -89,7 +89,7 @@ const wrap = ({ inMin, inRect } = {}) => /* glsl */`
 // Each lights a drop by power / (1 + d²/4), and most strongly when it
 // stands behind the drop. A night photo shows rain mostly there: short
 // streaks thick in a lamp's light, splashes in its pool, drips off canopies.
-const LAMP_SLOTS = 8, LAMP_RAIN = 1.2, LAMP_SPLASH = 0.6, LAMP_CLOUD = 2.4, LAMP_DRIP = 2.0;
+const LAMP_SLOTS = 8, LAMP_RAIN = 1.2, LAMP_SPLASH = 0.6, LAMP_CLOUD = 2.4, LAMP_DRIP = 2.0, RAIN_GLINT = 3.0;
 const LAMP_GLSL = /* glsl */`
   uniform vec4 lampPos[${LAMP_SLOTS}]; uniform vec3 lampCol[${LAMP_SLOTS}];
   vec3 lampLight(vec3 p, vec3 view, float iso) {
@@ -106,11 +106,21 @@ const LAMP_GLSL = /* glsl */`
   // Every lamp, sign and lit window through the lamp bake (LampBake.js). A
   // drop mirrors and bends the light round it, so it shows about the light
   // falling on it over pi: lit under a canopy, all but black against the sky.
+  // Light from behind the drop is bent on toward the eye: the bake's L1 band
+  // gives where its light comes from, and a drop between the eye and a lamp
+  // or a bright sign glints. view: from the eye to the drop.
   #ifdef RAIN_BAKE
-    uniform highp sampler3D uBakeA; uniform vec3 uBakeScale; uniform vec3 uBakeOffset; uniform float uBakeGain;
-    vec3 bakeLight(vec3 p) { return texture(uBakeA, p * uBakeScale + uBakeOffset).rgb * (uBakeGain * 0.32); }
+    uniform highp sampler3D uBakeA; uniform highp sampler3D uBakeB;
+    uniform vec3 uBakeScale; uniform vec3 uBakeOffset; uniform float uBakeGain;
+    vec3 bakeLight(vec3 p, vec3 view) {
+      vec3 q = p * uBakeScale + uBakeOffset;
+      vec3 a = texture(uBakeA, q).rgb, b = texture(uBakeB, q).rgb;
+      float l = max(dot(a, vec3(0.2126, 0.7152, 0.0722)), 1e-4), bl = length(b);
+      float fwd = bl > 1e-5 ? max(dot(b / bl, view), 0.0) : 0.0;
+      return a * (uBakeGain * (0.32 + ${RAIN_GLINT.toFixed(2)} * min(bl / l, 1.0) * fwd * fwd * fwd));
+    }
   #else
-    vec3 bakeLight(vec3 p) { return vec3(0.0); }
+    vec3 bakeLight(vec3 p, vec3 view) { return vec3(0.0); }
   #endif
 `;
 const lampUniforms = () => ({
@@ -377,7 +387,7 @@ export class Weather {
           vA = smoothstep(0.8, 2.5, d) * (1.0 - smoothstep(boxSize.x * 0.32, boxSize.x * 0.5, radius));
           vDir = -toCam;
           #ifdef LAMPS
-          vLit = lampLight(p, -toCam, 0.1) * ${LAMP_RAIN.toFixed(2)} + bakeLight(p);
+          vLit = lampLight(p, -toCam, 0.1) * ${LAMP_RAIN.toFixed(2)} + bakeLight(p, -toCam);
           #endif
         }`,
       fragmentShader: /* glsl */`
@@ -535,7 +545,7 @@ export class Weather {
           vUv = vec2(position.x + 0.5, position.y); vPh = ph / 0.35; vDepth = -mv.z;
           vA = 1.0 - smoothstep(5.0, 9.0, radius);
           #ifdef LAMPS
-          vLit = lampLight(p + vec3(0.0, 0.05, 0.0), vec3(0.0), 0.5) * ${LAMP_SPLASH.toFixed(2)} + bakeLight(p + vec3(0.0, 0.05, 0.0));
+          vLit = lampLight(p + vec3(0.0, 0.05, 0.0), vec3(0.0), 0.5) * ${LAMP_SPLASH.toFixed(2)} + bakeLight(p + vec3(0.0, 0.05, 0.0), normalize(p - cameraPosition));
           #endif
         }`,
       fragmentShader: /* glsl */`
@@ -701,10 +711,10 @@ export class Weather {
         attribute vec4 iSeed;   // drip point x, y, z and the fall to the ground
         uniform float time; uniform float amount; uniform float pxAngle;
         ${LAMP_GLSL}
-        varying vec2 vUv; varying vec3 vCol; varying float vDepth; varying float vSplash;
+        varying vec2 vUv; varying vec3 vCol; varying float vDepth; varying float vSplash; varying vec3 vStr;
         void main() {
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-          vCol = vec3(0.0); vUv = vec2(0.0); vDepth = 0.0; vSplash = 0.0;
+          vCol = vec3(0.0); vUv = vec2(0.0); vDepth = 0.0; vSplash = 0.0; vStr = vec3(0.0);
           float h = fract(sin(dot(iSeed.xz, vec2(12.9898, 78.233))) * 43758.5453);
           float h2 = fract(h * 91.7);
           // Heavier rain feeds more of the edge.
@@ -716,7 +726,24 @@ export class Weather {
           float energy;
           vec3 wp;
           float d;
-          if (tc < tf) {
+          if (fract(h * 53.31 + 0.27) < 0.16 * amount) {
+            // Where the edge gathers water it runs off as a steady strand:
+            // a drop every few hundredths of a second, drawn whole from the
+            // lip to the ground; the fragment shader places the drops.
+            vec3 top = p;
+            if (length(cameraPosition.xz - top.xz) < 0.5) return;
+            vec3 toCam = normalize(cameraPosition - top + vec3(0.0, H * 0.5, 0.0));
+            vec3 side = cross(toCam, vec3(0.0, -1.0, 0.0));
+            side /= max(length(side), 1e-5);
+            float fall = (1.0 - position.y) * (H - 0.01);
+            p.y -= fall;
+            d = max(distance(p, cameraPosition), 0.61);
+            float w0 = 0.005, w = max(w0, d * pxAngle);
+            energy = w0 / w * 1.6 * (1.0 - smoothstep(0.55, 0.9, abs(toCam.y)));
+            float gap = 0.05 + 0.09 * h2;
+            vStr = vec3(fall, mod(time + h * 17.0, gap * 512.0) / gap, gap);
+            wp = p + side * position.x * w;
+          } else if (tc < tf) {
             p.y -= 4.905 * tc * tc;
             d = distance(p, cameraPosition);
             vec3 toCam = (cameraPosition - p) / max(d, 1e-4);
@@ -744,10 +771,34 @@ export class Weather {
           gl_Position = projectionMatrix * mv;
           vUv = vec2(position.x + 0.5, position.y);
           vDepth = -mv.z;
-          vec3 lit = vec3(0.004) + bakeLight(p) + lampLight(p, normalize(p - cameraPosition), 0.25) * ${LAMP_DRIP.toFixed(2)};
+          vec3 lit = vec3(0.004) + bakeLight(p, normalize(p - cameraPosition)) + lampLight(p, normalize(p - cameraPosition), 0.25) * ${LAMP_DRIP.toFixed(2)};
           vCol = min(lit * energy * smoothstep(0.6, 1.5, d), vec3(64.0));
         }`,
-      fragmentShader: this.lampRainMat.fragmentShader,
+      fragmentShader: /* glsl */`
+        ${FOG}
+        varying vec2 vUv; varying vec3 vCol; varying float vDepth; varying float vSplash; varying vec3 vStr;
+        float pulses(float x, float duty) { return floor(x) * duty + min(fract(x), duty); }
+        void main() {
+          float a;
+          if (vSplash > 0.5) {
+            float ph = vSplash - 1.0, x = vUv.x * 2.0 - 1.0, y = vUv.y;
+            a = (1.0 - smoothstep(0.0, 0.35, abs(abs(x) - (0.25 + 0.5 * ph) * (1.0 - y * 0.4)) * 4.0 + y * 0.6)) * (1.0 - ph);
+          } else if (vStr.z > 0.0) {
+            // Drop k left the lip at k * gap; one is lit here while it passes
+            // within the 1/50 s exposure. Box-filtered over the pixel.
+            float u = vStr.y - sqrt(vStr.x * 0.2039) / vStr.z, duty = 0.02 / vStr.z;
+            float fw = clamp(fwidth(u), 1e-3, 64.0);
+            float cov = (pulses(u + fw * 0.5, duty) - pulses(u - fw * 0.5, duty)) / fw;
+            float r = fract(sin(floor(u) * 12.9898 + vStr.z * 781.23) * 43758.5453);
+            a = (1.0 - abs(vUv.x * 2.0 - 1.0)) * cov * mix(r * r, 0.4, min(fw, 1.0)) * 2.0;
+          } else {
+            float across = 1.0 - abs(vUv.x * 2.0 - 1.0);
+            a = across * smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.6, 1.0, vUv.y));
+          }
+          vec3 col = vCol * a * (1.0 - a_fog(vDepth));
+          if (!(max(col.r, max(col.g, col.b)) >= 0.0002)) discard;
+          gl_FragColor = vec4(col, 1.0);
+        }`,
       defines: this.lampDefines,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });

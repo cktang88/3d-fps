@@ -34,9 +34,9 @@ const STYLES = {
     camber: 0.045, insetDeck: 0.1, insetCabin: 0.215, flare: 0.012,
     front: { Rz: 0.34, Ry: 0.05, bow: 0.03, lean: 0.12, y0: 0.45 },
     rear: { Rz: 0.3, Ry: 0.06, bow: 0.02, lean: 0.16, y0: 0.6 },
-    windscreen: [0.0, 0.85], rearGlass: [-1.96, -1.66],
-    // Door glass [rear, front, tint].
-    sideGlass: [[-0.28, 0.74, 'clear'], [-1.26, -0.36, 'clear']],
+    windscreen: [0.0, 0.85], rearGlass: [-1.96, -1.66], rearTint: 'privacy',
+    // Door glass [rear, front, tint]: privacy glass from the B-pillar back.
+    sideGlass: [[-0.28, 0.74, 'clear'], [-1.26, -0.36, 'privacy']],
     // Gloss black: B-pillar, mirror sail, scuttle. [x0, x1, j0, j1]
     black: [[-0.36, -0.28, 12, 17], [0.74, 0.85, 12, 16], [0.85, 0.93, 17, 24]],
     seams: [0.8, -0.32, -1.18], cowlSeam: 0.935,
@@ -68,27 +68,37 @@ const STYLES = {
   },
 };
 
-// Parking against each hall gable: three bays 2.5 m wide and 4.8 m deep,
-// with the middle bay left empty, and a rubber wheel stop 0.8 m out from
-// the wall in each used bay. The fire exit on each gable gets a hatched
-// keep-clear box. The east forecourt is mirrored to the west.
-export const PARKING = { wall: 20.19, bays: [-3.75, -1.25, 1.25, 3.75], depth: 4.8, stop: 0.8, fire: { 1: 6.3, '-1': 8.85 } };
+// Parking against each hall gable in bays 2.4 m wide and 4.8 m deep, with
+// a rubber wheel stop 0.8 m out from the wall in each used bay. The bays
+// stay at least 1.2 m clear of the hall entrances and the fire exit door,
+// and a hatched keep-clear box 2 m deep fronts each of them. East: three
+// bays, the middle one empty. West: two bays either side of a hatched
+// walkway. Bays and boxes run along the gable (world z); a box is its
+// centre and half width.
+export const PARKING = {
+  wall: 20.19, depth: 4.8, stop: 0.8, keep: 2,
+  bays: { 1: [[-2.8, -0.4], [-0.4, 2], [2, 4.4]], '-1': [[-3.65, -1.25], [0.45, 2.85]] },
+  exits: { 1: [[-5.9, 1.83], [6.3, 0.9]], '-1': [[-6.4, 1.52], [5.9, 1.83], [8.85, 0.9]] },
+};
 
 // Two cars per forecourt: the hatches nosed in to their wheel stops, the
 // people-carriers reversed in, each a little off square in its bay. Paint,
 // rims, seat cloth and plates per car. Plates are fictional registrations.
+// All four are parked with their lights off.
 const CARS = [
   { s: 1, bay: 2, nose: true, dz: -0.1, skew: -0.045, style: 'hatch', paint: 0x9b1c1f, rim: 0xb9bec3, steer: 0, seat: 0x45484d, plate: 'TW19 KXR' },
-  { s: 1, bay: 0, nose: false, dz: 0.08, skew: 0.035, style: 'mpv', paint: 0x8e9398, rim: 0x3a3d40, steer: 0.12, seat: 0x34373b, plate: 'PH68 NYD', lit: true },
+  { s: 1, bay: 0, nose: false, dz: 0.08, skew: 0.035, style: 'mpv', paint: 0x8e9398, rim: 0x3a3d40, steer: 0.12, seat: 0x34373b, plate: 'PH68 NYD' },
   { s: -1, bay: 0, nose: true, dz: -0.06, skew: 0.05, style: 'hatch', paint: 0x3e5f86, rim: 0xb9bec3, steer: -0.07, seat: 0x6e6455, plate: 'TW71 ZRB' },
-  { s: -1, bay: 2, nose: false, dz: 0.12, skew: -0.03, style: 'mpv', paint: 0xd2d3cf, rim: 0x9ea3a8, steer: 0, seat: 0x4a4d51, plate: 'PH20 LKE' },
+  { s: -1, bay: 1, nose: false, dz: 0.05, skew: -0.03, style: 'mpv', paint: 0xd2d3cf, rim: 0x9ea3a8, steer: 0, seat: 0x4a4d51, plate: 'PH20 LKE' },
 ];
+// The middle of a side's bay along the gable.
+export const bayMid = (s, i) => (PARKING.bays[s][i][0] + PARKING.bays[s][i][1]) / 2;
 // World pose of a parked car: its front or rear tyres against the stop.
 function parked(car) {
-  const st = STYLES[car.style], { R } = st.tyre, { wall, bays, stop } = PARKING;
+  const st = STYLES[car.style], { R } = st.tyre, { wall, stop } = PARKING;
   const reach = car.nose ? st.axles[0] + R : R - st.axles[1];
   const x = car.s * (wall + stop + 0.075 + reach);
-  const z = (bays[car.bay] + bays[car.bay + 1]) / 2 + car.dz;
+  const z = bayMid(car.s, car.bay) + car.dz;
   // Nose towards the wall when nosed in: the east wall lies to -x.
   const towardsWall = car.s > 0 ? Math.PI : 0;
   return { ...car, x, z, yaw: (car.nose ? towardsWall : towardsWall + Math.PI) + car.skew };
@@ -189,7 +199,7 @@ function stations(st) {
   for (let k = 1; k < 5; k++) add(soft, lerp(st.rearGlass[0], st.rearGlass[1], k / 5));
   for (const [a, b] of [st.windscreen, st.rearGlass, ...st.sideGlass]) for (const x of [a, b, a + 0.03, b - 0.03]) add(hard, x);
   for (const r of [...st.black, st.head, st.tail]) add(hard, r[0]), add(hard, r[1]);
-  const seams = [...st.seams, st.cowlSeam];
+  const seams = [...st.seams, st.cowlSeam, ...bumperSeams(st)];
   const xs = [...hard];
   soft.sort((a, b) => a - b);
   for (const x of soft) if (!xs.some(h => Math.abs(h - x) < 0.012) && !seams.some(s => Math.abs(s - x) < 0.015)) xs.push(x);
@@ -199,6 +209,9 @@ function stations(st) {
 }
 
 const within = (r, x) => x > r[0] && x < r[1];
+// Each bumper meets its wing just clear of the wheel arch, from the arch lip
+// up to just under the side crease.
+const bumperSeams = st => [st.axles[0] + st.archR + 0.045, st.axles[1] - st.archR - 0.045];
 
 function classify(st, shape, x, j) {
   if (j === 0) return 'under';
@@ -226,11 +239,13 @@ function buildShell(st, shape) {
   const P = new Float32Array(nS * NP * 3), shade = new Float32Array(nS * NP).fill(1);
   const seamKind = new Map(st.seams.map(s => [s, 'door']));
   seamKind.set(st.cowlSeam, 'cowl');
+  for (const x of bumperSeams(st)) seamKind.set(x, 'bumper');
   for (let i = 0; i < nS; i++) {
     const x = xs[i], S = shape.section(x), kind = seamKind.get(x);
     for (let j = 0; j < NP; j++) {
       let [z, y] = S[j], k = 1;
       if (kind === 'door' && j >= 4 && j <= J_BELT) { z -= 0.004; k = 0.04; }
+      if (kind === 'bumper' && j >= 4 && j <= J_SIDE + 3) { z -= 0.004; k = 0.04; }
       if (kind === 'cowl' && j >= J_ROOF) { y -= 0.004; k = 0.04; }
       if (j === J_GROOVE && x > st.cowlSeam && x < L2 - 0.004) { y -= 0.004; k = 0.04; }
       const o = (i * NP + j) * 3;
@@ -536,7 +551,7 @@ if (!gl_FrontFacing) {
 `;
 
 function paintMaterial(level) {
-  const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide });
+  const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide });
   m.name = 'tidewayCarPaint';
   m.customProgramCacheKey = () => 'tideway-car-paint';
   m.onBeforeCompile = sh => {
@@ -555,13 +570,13 @@ function paintMaterial(level) {
 
 // Tinted float glass. Reflection rises towards grazing angles.
 function glassMaterial(level, name, color, opacity) {
-  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.03, metalness: 0, ior: 1.5, envMapIntensity: 1.4,
+  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.03, metalness: 0, ior: 1.5, envMapIntensity: 2,
     transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
   m.name = name;
   m.customProgramCacheKey = () => 'tideway-car-glass';
   m.onBeforeCompile = sh => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
-      float graze = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 5.0);
+      float graze = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 4.0);
       diffuseColor.a = mix(diffuseColor.a, 0.92, graze);
       #include <opaque_fragment>`);
   };
@@ -626,50 +641,112 @@ function contactShadow(st) {
 }
 
 // ---- Bays ----
-// Worn white thermoplastic: each line laid in runs of half a metre or so,
-// with small breaks and a slightly different tone per run.
-function worn(d, x0, z0, x1, z1, w, color, seed) {
+// Thermoplastic road paint 3 mm proud. Its shoulders are rounded, dirt
+// lies along its edges and tyres wear patches of it through to the
+// concrete. The glass beads in it shed the rain film, so wet it darkens
+// less than the concrete and takes a brighter sheen. vLine.x is the
+// line's width, vLine.y runs -1 to 1 across it.
+const LINE_FRAG = /* glsl */`
+{
+  float edge = (1. - abs(vLine.y)) * .5 * vLine.x, ew = fwidth(edge) + 1e-4;
+  vec2 wp = vUWP.xz;
+  float grit = texture2D(uNoise, wp * 7.3 + .21).r;
+  float wn = texture2D(uNoise, wp * 1.5 + .37).b * .6 + texture2D(uNoise, wp * .7 + .13).g * .4;
+  float wear = smoothstep(.6, .7, wn) * (.65 + .35 * grit);
+  float dirt = (1. - smoothstep(.003, .016 + ew, edge)) * (.6 + .4 * grit);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.15, .145, .135) * (.8 + .4 * grit), wear);
+  diffuseColor.rgb *= 1. - .45 * dirt;
+  roughnessFactor = min(1., roughnessFactor + .2 * wear + .15 * dirt);
+  float rain = smoothstep(.15, .5, uWet);
+  diffuseColor.rgb *= mix(1., 1.15, rain * (1. - wear));
+  roughnessFactor = mix(roughnessFactor, .12 + .2 * wear + .1 * dirt, rain);
+  // The shoulders tilt out across the line over the last 4 mm, faded out
+  // once a pixel spans them.
+  vec3 n0 = normalize(vUWN), dpx = dFdx(vUWP), dpy = dFdy(vUWP);
+  vec3 r1 = cross(dpy, n0), r2 = cross(n0, dpx);
+  float det = dot(dpx, r1);
+  vec3 gv = (r1 * dFdx(vLine.y) + r2 * dFdy(vLine.y)) / (abs(det) > 1e-12 ? det : 1.);
+  vec3 side = dot(gv, gv) > 0. ? normalize(gv) * sign(vLine.y) : vec3(0.);
+  float tilt = .9 * (1. - smoothstep(0., .004, edge)) * (1. - smoothstep(.002, .006, ew)) * step(.5, n0.y);
+  if (tilt > 0.) normal = normalize((viewMatrix * vec4(normalize(n0 + side * tilt), 0.)).xyz);
+}
+`;
+function lineMaterial(level) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.62 });
+  m.name = 'tidewayBayLine';
+  m.customProgramCacheKey = () => 'tideway-bay-line';
+  // Lying on the wet forecourt, lamps streak in it as in the concrete.
+  m.userData.probeStreak = true;
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vLine;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvLine = uv;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vLine;')
+      .replace('#include <lights_physical_fragment>', LINE_FRAG + '#include <lights_physical_fragment>');
+  };
+  level.mats?.applyUnify?.(m, { grime: 0.15, wet: 0.45, rmin: 0.3, sat: 1, contact: 0.3, streaks: 0 });
+  return m;
+}
+// Each line is laid in runs of half a metre or so, with small breaks and
+// a slightly different tone per run.
+function worn(b, x0, z0, x1, z1, w, color, seed) {
   const len = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(-(z1 - z0), x1 - x0), tint = new THREE.Color(color);
   let s = seed, t = 0;
   const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   while (t < len - 0.02) {
     const run = Math.min(len - t, 0.4 + 0.4 * rand()), gap = rand() < 0.35 ? 0.02 + 0.05 * rand() : 0;
     const m = (t + (run - gap) / 2) / len;
-    d.box(lerp(x0, x1, m), FLOOR + 0.0015, lerp(z0, z1, m), run - gap, 0.003, w, tint.clone().multiplyScalar(0.8 + 0.2 * rand()), 'powder', 0, ry);
+    const g = new THREE.BoxGeometry(run - gap, 0.003, w).toNonIndexed(), p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, w, p.getZ(i) * 2 / w);
+    b.push(g.rotateY(ry).translate(lerp(x0, x1, m), FLOOR + 0.0015, lerp(z0, z1, m)), tint.clone().multiplyScalar(0.8 + 0.2 * rand()));
     t += run;
   }
 }
-function parkingBays(d, cars) {
-  const { wall, bays, depth, stop, fire } = PARKING, white = 0xd4d5cf, yellow = 0xd6a21e;
+function parkingBays(d, cars, line) {
+  const { wall, bays, depth, stop, keep, exits } = PARKING, white = 0xd4d5cf, yellow = 0xd6a21e;
+  let seed = 11;
   for (const s of [1, -1]) {
-    const X = u => s * (wall + u);
+    const X = u => s * (wall + u), list = bays[s];
     // Bay lines from the wall out, each with a cross bar at its outer end.
-    bays.forEach((z, i) => {
-      worn(d, X(0.2), z, X(depth), z, 0.1, white, 11 + i * 7 + (s > 0 ? 0 : 50));
-      worn(d, X(depth - 0.05), z - 0.3, X(depth - 0.05), z + 0.3, 0.1, white, 31 + i * 5 + (s > 0 ? 0 : 50));
-    });
+    // Neighbouring bays share a line.
+    const lines = [...new Set(list.flat())];
+    for (const z of lines) {
+      worn(line, X(0.2), z, X(depth), z, 0.1, white, seed += 7);
+      worn(line, X(depth - 0.05), z - 0.3, X(depth - 0.05), z + 0.3, 0.1, white, seed += 5);
+    }
     // Precast rubber wheel stops, black with two yellow reflective bands,
     // in the used bays only: they sit under the parked car.
     for (const car of cars.filter(c => c.s === s)) {
-      const zc = (bays[car.bay] + bays[car.bay + 1]) / 2, xs = X(stop);
+      const zc = bayMid(s, car.bay), xs = X(stop);
       d.box(xs, FLOOR + 0.05, zc, 0.15, 0.1, 1.65, 0x141516, 'rubber', 0.02);
       for (const e of [-1, 1]) d.box(xs, FLOOR + 0.05, zc + e * 0.45, 0.152, 0.102, 0.2, yellow, 'powder', 0.02);
     }
-    // Hatched keep-clear box in front of the fire exit.
-    const zf = fire[s], u0 = 0.25, u1 = 2.25, h = 0.9, wl = 0.08;
-    worn(d, X(u0), zf - h, X(u1), zf - h, wl, yellow, 71 + s);
-    worn(d, X(u0), zf + h, X(u1), zf + h, wl, yellow, 73 + s);
-    worn(d, X(u1), zf - h, X(u1), zf + h, wl, yellow, 75 + s);
-    // Diagonals at 45 degrees, clipped to the box.
-    for (let c = -2.6; c <= 2.6; c += 0.5) {
-      const pts = [];
-      for (const u of [u0, u1]) { const v = u - u0 + c - h; if (v >= -h && v <= h) pts.push([u, v]); }
-      for (const v of [-h, h]) { const u = u0 + v + h - c; if (u > u0 && u < u1) pts.push([u, v]); }
-      if (pts.length < 2) continue;
-      const [[ua, va], [ub, vb]] = pts, l = Math.hypot(ub - ua, vb - va), k = 0.05 / l;
-      if (l < 0.15) continue;
-      worn(d, X(lerp(ua, ub, k)), zf + lerp(va, vb, k), X(lerp(ub, ua, k)), zf + lerp(vb, va, k), 0.07, yellow, 90 + Math.round(c * 10) + s);
-    }
+    // Yellow hatching: a keep-clear box in front of each entrance and fire
+    // exit, and the walkway between two bays that do not touch (its long
+    // sides are the bay lines).
+    const hatch = (zc, h, u0, u1, edges) => {
+      if (edges) {
+        worn(line, X(u0), zc - h, X(u1), zc - h, 0.08, yellow, seed += 3);
+        worn(line, X(u0), zc + h, X(u1), zc + h, 0.08, yellow, seed += 3);
+      }
+      worn(line, X(u1), zc - h, X(u1), zc + h, 0.08, yellow, seed += 3);
+      // Diagonals at 45 degrees every 0.5 m, clipped to the box.
+      for (let c = -(u1 - u0) - 0.1; c <= 2 * h + 0.1; c += 0.5) {
+        const pts = [];
+        for (const u of [u0, u1]) { const v = u - u0 + c - h; if (v >= -h && v <= h) pts.push([u, v]); }
+        for (const v of [-h, h]) { const u = u0 + v + h - c; if (u > u0 && u < u1) pts.push([u, v]); }
+        if (pts.length < 2) continue;
+        const [[ua, va], [ub, vb]] = pts, l = Math.hypot(ub - ua, vb - va), k = 0.05 / l;
+        if (l < 0.15) continue;
+        worn(line, X(lerp(ua, ub, k)), zc + lerp(va, vb, k), X(lerp(ub, ua, k)), zc + lerp(vb, va, k), 0.07, yellow, seed += 3);
+      }
+    };
+    for (const [zc, h] of exits[s]) hatch(zc, h, 0.25, 0.25 + keep, true);
+    list.forEach(([, z1], i) => {
+      const z2 = list[i + 1]?.[0];
+      if (z2 > z1 + 0.5) hatch((z1 + z2) / 2, (z2 - z1) / 2 - 0.05, 0.2, depth - 0.05, false);
+    });
   }
 }
 
@@ -717,12 +794,31 @@ function buildStyle(st) {
     g.computeVertexNormals();
     return g;
   };
-  const [g0, g1, gz] = st.grille, [i0, i1, iz] = st.intake;
-  add('black', warpGeom(box(L2 + 0.004, (g0 + g1) / 2, 0, 0.012, g1 - g0, gz * 2)));
-  for (const y of [lerp(g0, g1, 0.36), lerp(g0, g1, 0.68)]) add('stainless', warpGeom(box(L2 + 0.011, y, 0, 0.006, 0.008, gz * 2 - 0.04)), 0x5d6369);
-  add('stainless', warpGeom(box(L2 + 0.012, g0 + 0.004, 0, 0.004, 0.006, gz * 2 - 0.02)), 0xc4c9ce);
-  add('rubber', warpGeom(box(L2 + 0.004, (i0 + i1) / 2, 0, 0.012, i1 - i0, iz * 2)), 0x0f1011);
-  for (const y of [lerp(i0, i1, 0.33), lerp(i0, i1, 0.66)]) add('black', warpGeom(box(L2 + 0.011, y, 0, 0.006, 0.01, iz * 2 - 0.05)));
+  // Grille: gloss louvres tilted to catch the light over a dark recess, in
+  // a satin frame with a badge in the middle. Intake: a gloss black mesh
+  // in its own surround over a rubber splitter lip, with a fog lamp in a
+  // black bezel either side.
+  const [g0, g1, gz] = st.grille, [i0, i1, iz] = st.intake, gy = (g0 + g1) / 2, iy = (i0 + i1) / 2;
+  add('rubber', warpGeom(box(L2 + 0.002, gy, 0, 0.008, g1 - g0, gz * 2)), 0x08090a);
+  const louvres = Math.max(2, Math.round((g1 - g0) / 0.02) - 1);
+  for (let k = 1; k <= louvres; k++) {
+    const y = lerp(g0, g1, k / (louvres + 1));
+    add('black', warpGeom(new THREE.BoxGeometry(0.016, 0.0035, gz * 2 - 0.02).rotateZ(-0.45).translate(L2 + 0.008, y, 0).toNonIndexed()));
+  }
+  for (const y of [g0 + 0.005, g1 - 0.005]) add('stainless', warpGeom(box(L2 + 0.012, y, 0, 0.008, 0.01, gz * 2)), 0xb7bcc1);
+  for (const z of [-1, 1]) add('stainless', warpGeom(box(L2 + 0.012, gy, z * (gz - 0.005), 0.008, g1 - g0, 0.01)), 0xb7bcc1);
+  add('stainless', warpGeom(new THREE.CylinderGeometry(1, 1, 0.006, 20).rotateZ(Math.PI / 2).scale(1, 0.02, 0.034).translate(L2 + 0.019, gy, 0).toNonIndexed()), 0xd0d4d8);
+  add('rubber', warpGeom(box(L2 + 0.003, iy, 0, 0.01, i1 - i0, iz * 2)), 0x0c0d0e);
+  const bars = Math.round(iz * 2 / 0.04);
+  for (let k = 1; k < bars; k++) add('black', warpGeom(box(L2 + 0.009, iy, -iz + k * 2 * iz / bars, 0.008, i1 - i0 - 0.01, 0.006)));
+  add('black', warpGeom(box(L2 + 0.01, iy, 0, 0.008, 0.006, iz * 2 - 0.01)));
+  for (const y of [i0 + 0.004, i1 - 0.004]) add('black', warpGeom(box(L2 + 0.014, y, 0, 0.012, 0.008, iz * 2 + 0.01)));
+  add('rubber', warpGeom(box(L2 + 0.012, i0 - 0.022, 0, 0.03, 0.014, iz * 2 + 0.14)), 0x111213);
+  for (const z of [-1, 1]) {
+    const disc = (r, t, x) => new THREE.CylinderGeometry(r, r, t, 18).rotateZ(Math.PI / 2).translate(x, iy, z * (iz + 0.065)).toNonIndexed();
+    add('black', warpGeom(disc(0.04, 0.008, L2 + 0.003)));
+    add('laminate', warpGeom(disc(0.027, 0.006, L2 + 0.007)), 0xc9cdd0);
+  }
   // Rear: bumper shut line and a black diffuser.
   const rb = shape.B(-L2) + st.rear.Ry;
   add('black', warpGeom(box(-L2 - 0.002, st.bumperSeam, 0, 0.006, 0.004, 1.1)));
@@ -916,10 +1012,10 @@ const SHELL_FINISH = {
 export function forecourtCars(level, d, cars = FORECOURT_CARS) {
   const styles = {};
   const batch = { paint: new Batch(), screen: new Batch(), clear: new Batch(), privacy: new Batch(), lens: new Batch(), tail: new Batch(),
-    tailLit: new Batch(), glow: new Batch(), plate: new Batch() };
+    tailLit: new Batch(), glow: new Batch(), plate: new Batch(), line: new Batch() };
   const shadows = [];
   const physics = level.game?.physics;
-  parkingBays(d, cars);
+  parkingBays(d, cars, batch.line);
   cars.forEach((car, ci) => {
     const style = (styles[car.style] ??= buildStyle(STYLES[car.style]));
     const { st, shape, geoms, parts } = style;
@@ -978,15 +1074,16 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
   const map = plateTexture(cars);
   const mats = {
     paint: paintMaterial(level),
-    // Windscreens pass most of the light; rear cabins of the minicab are privacy glass.
+    // Windscreens pass most of the light, front door glass a little less;
+    // everything behind the B-pillars is privacy glass passing about 30%.
     // Parked cars bead with rain all over, windscreens included.
-    screen: rainGlass(glassMaterial(level, 'tidewayCarScreen', 0x2e3839, 0.2)),
-    clear: rainGlass(glassMaterial(level, 'tidewayCarGlass', 0x27302f, 0.28)),
+    screen: rainGlass(glassMaterial(level, 'tidewayCarScreen', 0x2e3839, 0.3)),
+    clear: rainGlass(glassMaterial(level, 'tidewayCarGlass', 0x27302f, 0.4)),
     privacy: rainGlass(glassMaterial(level, 'tidewayCarPrivacy', 0x0b0e10, 0.72)),
     lens: glassMaterial(level, 'tidewayCarLens', 0xffffff, 0.12),
     tail: lensMaterial(level, false), tailLit: lensMaterial(level, true),
     glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
-    plate: plateMaterial(level, map), shadow: shadowMaterial(),
+    plate: plateMaterial(level, map), shadow: shadowMaterial(), line: lineMaterial(level),
   };
   mats.glow.name = 'tidewayCarGlow';
   for (const [k, b] of Object.entries(batch)) {
