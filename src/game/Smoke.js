@@ -2,6 +2,15 @@ import * as THREE from 'three';
 
 const RADIUS = 3.35, LIFE = 10;
 const smooth = THREE.MathUtils.smoothstep;
+// Slice layout shared by the shader and the sight test: count, spacing along
+// the view axis, alpha scale and the squared normalised radius where each slice ends.
+const SLICES = 5, SPACING = .385, ALPHA = .94, OUTER = 1.34;
+// The atlas noise thickens the body (a + b averages well above .3). Fitted
+// against the shader with the real atlas in tools/qa/smoke_render.mjs.
+const EDGE_SHIFT = .3;
+// Combined opacity that hides a person.
+const HIDE = .5;
+const f = x => x.toFixed(3);
 
 // Five depth-tested slices give the cloud a dense centre even as the camera
 // moves through it. Share the existing particle atlas and batch all five
@@ -11,7 +20,7 @@ function volume(atlas) {
   const quad = new THREE.PlaneGeometry(2, 2);
   geometry.setIndex(quad.index);
   geometry.setAttribute('position', quad.attributes.position);
-  geometry.instanceCount = 5;
+  geometry.instanceCount = SLICES;
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: { atlas: { value: atlas }, age: { value: 0 }, density: { value: 0 } },
@@ -21,7 +30,7 @@ function volume(atlas) {
       void main() {
         float i = float(gl_InstanceID);
         tile = vec2(mod(i,4.),floor(i/4.));
-        p = vec3(position.xy * 1.16, (i - 2.) * .385);
+        p = vec3(position.xy * 1.16, (i - ${f((SLICES - 1) / 2)}) * ${f(SPACING)});
         vec4 center = modelViewMatrix[3];
         center.xyz += p * length(modelMatrix[0].xyz);
         gl_Position = projectionMatrix * center;
@@ -33,7 +42,7 @@ function volume(atlas) {
       varying vec2 tile;
       void main() {
         float d = dot(p,p);
-        if (d > 1.34) discard;
+        if (d > ${f(OUTER)}) discard;
         vec2 flow = p.xy * .29 - vec2(.01,.022)*age;
         float a = texture2D(atlas,(tile + vec2(.55,.61) + flow)*.25).a;
         float b = texture2D(atlas,(tile + vec2(.5,2.45) + p.yx*.36 - flow*.16)*.25).a;
@@ -43,9 +52,9 @@ function volume(atlas) {
         float noise = texture2D(atlas,(vec2(2.56,1.61)+drift)*.25).r;
         float billow = clamp((noise - .78)*2.2,-.24,.24);
         float edge = d + .42*(.30-a-b) - billow;
-        float body = (1. - smoothstep(.32,1.15,edge)) * (1. - smoothstep(1.08,1.34,d));
+        float body = (1. - smoothstep(.32,1.15,edge)) * (1. - smoothstep(1.08,${f(OUTER)},d));
         float light = .28 + .16*p.y + .08*p.z + .105*a + .08*b + .36*billow;
-        gl_FragColor = vec4(vec3(.96, .98, 1.) * light, density * body * .94);
+        gl_FragColor = vec4(vec3(.96, .98, 1.) * light, density * body * ${f(ALPHA)});
         #include <colorspace_fragment>
       }`,
   });
@@ -115,24 +124,36 @@ export class SmokeClouds {
     }
   }
 
-  // Clip the ray chord to the actual segment. A cloud behind the target
-  // doesn't hide it, and people within touching distance can see each other.
+  // Bots must not see through smoke the player sees as opaque. Trace the same
+  // camera-facing slices the shader draws, so the test matches the cloud on
+  // screen from either end, from inside it and while it fades. Only slices
+  // between the two points count: a cloud behind the target doesn't hide it,
+  // and people within touching distance can see each other.
   blocks(from, to) {
     if (!this.clouds.length) return false;
     const x = to.x - from.x, y = to.y - from.y, z = to.z - from.z;
     const len = Math.sqrt(x*x + y*y + z*z);
     if (len < .7) return false;
-    let opacity = 0;
+    let clear = 1;
     for (const c of this.clouds) {
+      const R = c.radius;
+      if (!(c.density > 0) || !(R > 0)) continue;
       const u = c.center.x - from.x, v = c.center.y - from.y, w = c.center.z - from.z;
       const t = (u*x + v*y + w*z) / len;
-      const r = c.radius * .9;
-      const h2 = r*r - (u*u + v*v + w*w - t*t);
-      if (h2 <= 0) continue;
-      const half = Math.sqrt(h2);
-      const through = Math.min(len, t + half) - Math.max(0, t - half);
-      if (through > 0) opacity += Math.min(1, through / 2) * c.density;
-      if (opacity > .62) return true;
+      const lateral = (u*u + v*v + w*w - t*t) / (R*R);
+      if (lateral >= OUTER) continue;
+      for (let i = 0; i < SLICES; i++) {
+        const offset = (i - (SLICES - 1) / 2) * SPACING;
+        const depth = t - offset * R;
+        // A slice drawn just past one person's near plane still hides them
+        // from the other. Count it for both, so they get the same answer.
+        if (depth <= 0 || depth >= len) continue;
+        const d = lateral + offset * offset;
+        if (d >= OUTER) continue;
+        const body = (1 - smooth(d - EDGE_SHIFT, .32, 1.15)) * (1 - smooth(d, 1.08, OUTER));
+        clear *= 1 - Math.min(1, c.density * body * ALPHA);
+      }
+      if (clear <= 1 - HIDE) return true;
     }
     return false;
   }
