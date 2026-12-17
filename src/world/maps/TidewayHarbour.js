@@ -126,7 +126,7 @@ let linkTemplate;
 const linkTemplates = {};
 function chain(d, p, q, sag, pitch = 0.075, color = galv, coarse = false) {
   const link = linkTemplates[coarse] ??= (() => {
-    const g = new THREE.TorusGeometry(0.03, 0.008, 3, coarse ? 6 : 8).scale(1.6, 1, 1);
+    const g = new THREE.TorusGeometry(0.03, 0.008, 3, 6).scale(1.6, 1, 1);
     g.deleteAttribute('uv');
     return g;
   })();
@@ -350,12 +350,12 @@ function hull(d) {
   for (const y of [0.85, 2.05, 3.25]) {
     const pts = [];
     for (let a = -33; a <= 30.01; a += 0.9) pts.push([a, y, ZC + halfBreadth(a, y) - dish(a, y, sheer(a)) + 0.002]);
-    hullPart(tube(pts, 0.006, 4, pts.length), hullBlack);
+    hullPart(tube(pts, 0.006, 3, pts.length), hullBlack);
   }
   for (let a = -28.8; a < 26; a += 9.6) {
     const pts = [];
     for (let y = BOOT + 0.05; y < sheer(a) - 0.1; y += 0.4) pts.push([a, y, ZC + halfBreadth(a, y) + 0.002]);
-    hullPart(tube(pts, 0.006, 4, pts.length * 2), hullBlack);
+    hullPart(tube(pts, 0.006, 3, pts.length * 2), hullBlack);
   }
   // Draught marks at stem and stern, metres in 0.1 m figures.
   for (const [a, off] of [[33.7, 0.3], [-35.2, -0.3]]) {
@@ -514,7 +514,7 @@ function windowParts(w, h, r) {
     // A 35 mm light alloy frame round the glazing.
     const ring = roundRect(w + 0.07, h + 0.07, r + 0.035);
     ring.holes.push(roundRect(w, h, r, new THREE.Path()));
-    const solid = new THREE.ExtrudeGeometry(ring, { depth: 0.03, bevelEnabled: false, curveSegments: 4 });
+    const solid = new THREE.ExtrudeGeometry(ring, { depth: 0.03, bevelEnabled: false, curveSegments: 3 });
     // Drop the back lid, which lies against the plating.
     const pos = solid.attributes.position, nrm = solid.attributes.normal, keep = [[], []];
     for (let i = 0; i < pos.count; i += 3) {
@@ -724,9 +724,9 @@ function railing(d, pts, height = 1.05, color = shipWhite, spacing = 1.45, kind 
 function lifeboat(d, x, y, z) {
   const hull = [[0, 0], [0.315, 0.063], [0.81, 0.303], [1.155, 0.749], [1.26, 1.09], [1.226, 1.214], [1.05, 1.23], [0, 1.256]];
   const canopy = [[1.185, 0], [1.037, 0.265], [0.935, 0.794], [0.779, 1.184], [0.45, 1.349], [0, 1.395]];
-  lathe(d, x, y, z, hull, lifeOrange, 'enamel', 24, 2.94);
-  lathe(d, x, y + 1.03, z, [[1.266, 0], [1.302, 0.081], [1.295, 0.229], [1.17, 0.278]], 0x161616, 'enamel', 24, 2.94);
-  lathe(d, x, y + 1.26, z, canopy, lifeOrange, 'enamel', 24, 2.9);
+  lathe(d, x, y, z, hull, lifeOrange, 'enamel', 20, 2.94);
+  lathe(d, x, y + 1.03, z, [[1.266, 0], [1.302, 0.081], [1.295, 0.229], [1.17, 0.278]], 0x161616, 'enamel', 20, 2.94);
+  lathe(d, x, y + 1.26, z, canopy, lifeOrange, 'enamel', 20, 2.9);
   // Coxswain's cupola, hatches and the release hooks fore and aft.
   lathe(d, x - 1.9, y + 2.55, z, [[0.42, 0], [0.4, 0.22], [0.28, 0.36], [0, 0.4]], lifeOrange, 'enamel', 14);
   for (let i = 0; i < 6; i++) {
@@ -1062,7 +1062,7 @@ function teeBollard(d, x, y, z, scale = 1, yaw = 0, finish = 'yellow', stem = 1,
   }
   // Stem, filleted into the plate; the rope band is polished on black ones.
   const rimY = (0.39 + lift) * s, prof = [[0.2, 0.06], [0.165, 0.08], [0.145, 0.12], [0.138, 0.18], [0.135, 0.3 + lift], [0.135, 0.38 + lift]];
-  const stemG = new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r * s, h * s)), far ? 8 : 20);
+  const stemG = new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r * s, h * s)), far ? 8 : 14);
   stemG.deleteAttribute('uv');
   const sp = stemG.attributes.position, scol = [];
   for (let i = 0; i < sp.count; i++) {
@@ -1169,7 +1169,7 @@ function lifebuoyCabinet(d, x, y, z, yaw = 0, post = true) {
     const r = R + 0.052 + 0.03 * bulge;
     grab.push([r * Math.cos(a), cy + r * Math.sin(a) - 0.025 * bulge, zr]);
   }
-  place(d.pipe(grab, 0.005, 0xe6e2d6, 'laminate', 3, 48));
+  place(d.pipe(grab, 0.005, 0xe6e2d6, 'laminate', 3, 36));
   // Heaving line: four loose turns hanging from the pin, its tail tied to the ring.
   const coil = [];
   for (let t = 0; t <= 4; t += 1 / 14) {
@@ -1207,7 +1207,7 @@ function rubberize(g, y0, y1) {
 // Chain-hung cylindrical fender with an open bore and a bar through it.
 function cylinderFender(d, x, y, z, len = 1.8, od = 0.7, out = -1) {
   const ri = od * 0.22, ro = od * 0.5;
-  const g = new THREE.LatheGeometry([[ri, len], [ri, 0], [ro - 0.03, 0], [ro, 0.03], [ro, len - 0.03], [ro - 0.03, len], [ri, len]].map(([r, h]) => new THREE.Vector2(r, h)), 20);
+  const g = new THREE.LatheGeometry([[ri, len], [ri, 0], [ro - 0.03, 0], [ro, 0.03], [ro, len - 0.03], [ro - 0.03, len], [ri, len]].map(([r, h]) => new THREE.Vector2(r, h)), 14);
   g.deleteAttribute('uv');
   g.rotateZ(-halfPi).translate(x - len / 2, y, z + out * od * 0.5);
   d.add(rubberize(g, y - ro, y + ro), 0xffffff, 'rubber');
@@ -1232,7 +1232,7 @@ function quayLadder(d, x, yTop, z, out = -1, depth = 3.2, far = false) {
       pts.push(V(x + k * 0.22, yTop + 0.85 + 0.2 * Math.sin(t), z - out * 0.14 + out * 0.2 * Math.cos(t)));
     }
     pts.push(V(x + k * 0.22, yTop + 0.85, z - out * 0.34), V(x + k * 0.22, yTop, z - out * 0.34));
-    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.1), far ? 8 : 28, 0.021, far ? 3 : 6);
+    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.1), far ? 8 : 22, 0.021, far ? 3 : 6);
     g.deleteAttribute('uv');
     const p = g.attributes.position, col = [];
     for (let i = 0; i < p.count; i++) {
@@ -1303,7 +1303,7 @@ function hawser(d, p, [bx, by, bz, bs], r0 = 0.034) {
     around.push(V(bx, eyeY, bz).addScaledVector(toShip, re * Math.cos(ang)).addScaledVector(side, re * Math.sin(ang)));
   }
   const legs = [throat.clone().addScaledVector(toShip, 0.05), ...around, throat.clone().addScaledVector(toShip, 0.05)];
-  const eye = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(legs), 30, r0 * 0.8, 7);
+  const eye = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(legs), 24, r0 * 0.8, 7);
   eye.deleteAttribute('uv');
   d.add(eye, ropeDirty.getHex(), 'rubber');
   const sleeve = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(around.slice(1, -1)), 12, r0 * 1.05, 6);
@@ -1339,7 +1339,7 @@ function ratGuard(d, c, dir) {
     pa.setXYZ(k, r * Math.sin(ang), pa.getY(k), r * Math.cos(ang));
   }
   g.computeVertexNormals();
-  const collar = new THREE.CylinderGeometry(0.048, 0.048, 0.09, 16).translate(0, -0.02, 0);
+  const collar = new THREE.CylinderGeometry(0.048, 0.048, 0.09, 12).translate(0, -0.02, 0);
   collar.deleteAttribute('uv');
   const m = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, dir)).setPosition(c);
   d.add(g.applyMatrix4(m), 0xa9b0ae, 'metal');
@@ -1520,7 +1520,7 @@ function quayInside(d, put) {
       coil.push([x + 0.62 * s + r * Math.cos(a), 0.022, -24.55 + r * Math.sin(a)]);
     }
     coil.push([x + 0.3 * s, 0.25, -24.66], [x + 0.08 * s, 0.7, -24.7]);
-    d.pipe(coil, 0.02, 0x2c5a92, 'laminate', 4, 64);
+    d.pipe(coil, 0.02, 0x2c5a92, 'laminate', 4, 46);
   }
   // Slot drain along the parapet foot, flush with the deck.
   d.box(0, 0.008, -25.58, 80, 0.016, 0.16, 0x2a3034, 'metal');
@@ -1652,7 +1652,7 @@ function portalCrane(d, x, z, slew, luff, seed) {
     bar(d, ...leg, 0.8, 0.8, red, 'powder');
     splice(d, barFrame(...leg), (4.6 - y0 - 0.9) / (9.2 - y0 - 0.9), 0.8, red);
     d.box(x + u, y0 + 0.45, z + w, 2.6, 0.7, 0.9, 0x2d3133, 'powder');
-    for (const k of sides) d.rod([x + u + k * 0.85, y0 + 0.3, z + w - 0.5], [x + u + k * 0.85, y0 + 0.3, z + w + 0.5], 0.32, 0x1a1c1d, 'metal', 7);
+    for (const k of sides) d.rod([x + u + k * 0.85, y0 + 0.3, z + w - 0.5], [x + u + k * 0.85, y0 + 0.3, z + w + 0.5], 0.32, 0x1a1c1d, 'metal', 6);
   }
   for (const [a, b] of [[0, 1], [2, 3], [0, 2], [1, 3]]) {
     const [ua, wa] = feet[a], [ub, wb] = feet[b];
@@ -1671,6 +1671,8 @@ function portalCrane(d, x, z, slew, luff, seed) {
   houseG.deleteAttribute('uv');
   d.add(houseG.rotateY(-slew).translate(hc.x, hc.y, hc.z), grey, 'paint');
   for (let k = -3; k <= 3; k++) for (const s of sides) {
+    // Ribs on the side turned from the terminal are never seen.
+    if (s * Math.cos(slew) < -0.3) continue;
     const p0 = P(-1.0 + k * 1.1, hy + 2.1, s * 2.43);
     d.box(p0.x, p0.y, p0.z, 0.06, 4.0, 0.06, 0xa9a69b, 'paint', 0, -slew);
   }
@@ -1753,7 +1755,7 @@ function portalCrane(d, x, z, slew, luff, seed) {
 // and castings, with the door gear on the end that faces the basin. The
 // 0.27 m trapezoid corrugation is shaded in containerMesh, not modelled.
 const boxParts = [];
-function container(x, y0, z, color, door, seed) {
+function container(x, y0, z, color, door, seed, hidden = false) {
   const L = 6.058, H = 2.591, W = 2.438, yc = y0 + H / 2, front = z + W / 2;
   const paint = new THREE.Color(color).multiplyScalar(0.9 + 0.2 * hash(seed, 3));
   const frame = paint.clone().multiplyScalar(0.62).getHex(), cast = 0x3a3836;
@@ -1764,9 +1766,9 @@ function container(x, y0, z, color, door, seed) {
   const box = (w, h, dz, px, py, pz, c, rib) => put(new THREE.BoxGeometry(w, h, dz).translate(px, py, pz), c, rib);
   box(L - 0.1, H - 0.2, W - 0.06, x, yc, z, paint.getHex(), 1);
   // Top and bottom side rails, then the posts and castings on the quay side.
-  box(L - 0.36, 0.16, 0.1, x, y0 + 0.08, front - 0.05, frame);
-  box(L - 0.36, 0.12, 0.1, x, y0 + H - 0.06, front - 0.05, frame);
-  for (const e of sides) {
+  if (!hidden) box(L - 0.36, 0.16, 0.1, x, y0 + 0.08, front - 0.05, frame);
+  if (!hidden) box(L - 0.36, 0.12, 0.1, x, y0 + H - 0.06, front - 0.05, frame);
+  if (!hidden) for (const e of sides) {
     const ex = x + e * (L / 2 - 0.089);
     box(0.15, H - 0.236, 0.15, x + e * (L / 2 - 0.08), yc, front - 0.08, frame);
     for (const cy of [y0 + 0.059, y0 + H - 0.059]) box(0.178, 0.118, 0.162, ex, cy, front - 0.081, cast);
@@ -1859,7 +1861,9 @@ function farQuay(d, lights) {
       const cx = s * (36 + (k % 7) * 8.4), cz = -68 - Math.floor(k / 7) * 3.1;
       for (let h = 0; h < 1 + (k * 7 + 3) % 3; h++) {
         const color = palette[(k * 5 + h * 3 + (s > 0 ? 2 : 0)) % palette.length];
-        container(cx, 0.6 + h * 2.6 + 0.005, cz, color, -s, k * 3 + h);
+        // A back-row box below the top of the stack in front shows only its door.
+        const hidden = k >= 7 && h < 1 + ((k - 7) * 7 + 3) % 3;
+        container(cx, 0.6 + h * 2.6 + 0.005, cz, color, -s, k * 3 + h, hidden);
       }
     }
     const mx = s * 96, mz = -60;
@@ -1925,12 +1929,13 @@ function roofs(d, lights) {
     }
     // Setback ledges carry a coping too.
     for (const [tx, ty, tz, tw, th, td] of b.tiers.slice(0, -1)) d.box(tx, ty + th / 2 + 0.05, tz, tw + 0.2, 0.1, td + 0.2, 0x6d7478, 'metal');
-    // Lift overrun, chillers with fan discs, a water tank on legs.
+    // Lift overrun, chillers with fan discs, a water tank on legs. Behind
+    // the tram street only the overrun shows above the parapet from below.
     d.box(x + (hash(s, 1) - 0.5) * w * 0.4, y + 1.6, z + (hash(s, 2) - 0.5) * dp * 0.3, 2.6, 3.2, 3.4, 0x2c3134, 'stone');
-    const cx = x - w * 0.2, cz = z + dp * 0.18;
-    d.box(cx, y + 0.8, cz, 2.2, 1.4, 4.2, plant, 'metal');
-    for (let k = 0; k < 3; k++) d.add(new THREE.CircleGeometry(0.55, 8).rotateX(-halfPi).translate(cx, y + 1.52, cz - 1.35 + k * 1.35), 0x15181a, 'metal');
-    if (hash(s, 3) > 0.45) {
+    const cx = x - w * 0.2, cz = z + dp * 0.18, seaward = z < 0;
+    if (seaward) d.box(cx, y + 0.8, cz, 2.2, 1.4, 4.2, plant, 'metal');
+    if (seaward) for (let k = 0; k < 3; k++) d.add(new THREE.CircleGeometry(0.55, 8).rotateX(-halfPi).translate(cx, y + 1.52, cz - 1.35 + k * 1.35), 0x15181a, 'metal');
+    if (seaward && hash(s, 3) > 0.45) {
       const tx = x + w * 0.22, tz = z - dp * 0.22;
       for (const [u, v] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) d.rod([tx + u, y, tz + v], [tx + u, y + 2.2, tz + v], 0.06, plant, 'metal', 3);
       lathe(d, tx, y + 2.2, tz, [[1.1, 0], [1.1, 2.4], [0.9, 2.7], [0, 2.8]], 0x3c4245, 'metal', 8);
@@ -2100,7 +2105,11 @@ export function windbreakGlass(level) {
         // itself is added in the emissive pass.
         float gBase = diffuseColor.a;
         diffuseColor.a = clamp(gBase + .35 * gWater + .25 * gDrop + (1. - gBase) * (gFres - .04), 0., .95);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12, .2, .19), .15 * gFres);`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12, .2, .19), .15 * gFres);
+        // Opacity gained edge-on is reflection, not a lit surface: keep the
+        // tint's diffuse share at its head-on level, or the lamps would
+        // paint the glass solid teal at grazing angles.
+        diffuseColor.rgb *= gBase / max(diffuseColor.a, 1e-3);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += vec3(.05, .06, .065) * (gWater + .6 * gDrop);
         // The night beyond, as the fog colour, reflected with the Fresnel term.
@@ -2174,6 +2183,18 @@ const SEA_GLSL = /* glsl */`
     vec3 tint = fract(tenancy * 37.) < .7 ? vec3(1., .7, .4) : vec3(.72, .84, 1.);
     return step(3., f.y) * on * open.x * open.y * (.3 + .7 * fract(occupied * 53.)) * (.18 + .5 * pane.y) * tint + vec3(.004);
   }
+  // Gradient noise with its analytic derivative: (value, d/dx, d/dy).
+  vec3 seaGrad(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * f * (f * (f * 6. - 15.) + 10.), du = 30. * f * f * (f * (f - 2.) + 1.);
+    float ha = 6.2832 * sHash(i), hb = 6.2832 * sHash(i + vec2(1., 0.));
+    float hc = 6.2832 * sHash(i + vec2(0., 1.)), hd = 6.2832 * sHash(i + 1.);
+    vec2 ga = vec2(cos(ha), sin(ha)), gb = vec2(cos(hb), sin(hb)), gc = vec2(cos(hc), sin(hc)), gd = vec2(cos(hd), sin(hd));
+    float va = dot(ga, f), vb = dot(gb, f - vec2(1., 0.)), vc = dot(gc, f - vec2(0., 1.)), vd = dot(gd, f - 1.);
+    float k = va - vb - vc + vd;
+    return vec3(va + u.x * (vb - va) + u.y * (vc - va) + u.x * u.y * k,
+      ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd) + du * (u.yx * k + vec2(vb, vc) - va));
+  }
   // Wind chop: wave trains from the south-west, each dropped (and its slope
   // variance handed to the glint lobe) once it is shorter than a few pixels.
   vec2 seaChop(vec2 p, float foot, out float lost) {
@@ -2190,17 +2211,16 @@ const SEA_GLSL = /* glsl */`
       s += dir * cos(ph) * amp * keep;
       lost += amp * amp * .5 * (1. - keep);
     }
-    // Wind-roughened facets: every 4 cm cell carries its own hashed tilt
-    // (sigma about 0.12 per axis), blended smoothly between cell centres so
-    // no squares show. This breaks each lamp into many separate sparks.
-    vec2 q = (p + vec2(.11, .05) * uTime) / .04 - .5, c = floor(q), f = fract(q);
-    f = f * f * f * (f * (f * 6. - 15.) + 10.);
-    vec2 t00 = vec2(sHash(c), sHash(c + 31.7)), t10 = vec2(sHash(c + vec2(1., 0.)), sHash(c + vec2(32.7, 31.7)));
-    vec2 t01 = vec2(sHash(c + vec2(0., 1.)), sHash(c + vec2(31.7, 32.7))), t11 = vec2(sHash(c + 1.), sHash(c + 32.7));
-    vec2 tilt = (mix(mix(t00, t10, f.x), mix(t01, t11, f.x), f.y) - .5) * .62;
-    float keep = 1. - smoothstep(.3, .7, foot / .04);
-    s += tilt * keep;
-    lost += .0288 * (1. - keep);
+    // Wind-roughened facets: every 4 cm cell gets a hashed tilt, plus a
+    // finer 2.3 cm set turned across it, together sigma 0.12 per axis. The
+    // tilt is the slope of smooth gradient noise, so it has no flat plateaus
+    // (which drew lamp glints as outlines) and each lamp breaks into sparks.
+    vec2 pd = p + vec2(.11, .05) * uTime;
+    const mat2 rA = mat2(.878, .479, -.479, .878), rB = mat2(.174, .985, -.985, .174);
+    float keepA = 1. - smoothstep(.3, .7, foot / .04), keepB = 1. - smoothstep(.3, .7, foot / .023);
+    if (keepA > 0.) s += (seaGrad(rA * pd / .04).yz * rA) * (.1 / .62) * keepA;
+    if (keepB > 0.) s += (seaGrad(rB * pd / .023 + 17.).yz * rB) * (.066 / .62) * keepB;
+    lost += .02 * (1. - keepA) + .0088 * (1. - keepB);
     return s;
   }
   // Smooth value noise for the floating scum.
@@ -2314,10 +2334,13 @@ export function seaMaterial(level, base) {
           float fb = .5 * seaNoise(w) + .25 * seaNoise(w * 2.03 + 3.1) + .125 * seaNoise(w * 4.1 + 7.7) + .0625 * seaNoise(w * 8.3 + 1.9);
           float ridge = 1. - abs(2. * fb / .9375 - 1.);
           float fil = mix(smoothstep(.93, .98, ridge), .06, smoothstep(.006, .02, sFoot));
+          // Litter gathers in drifts, so the filaments come and go in patches
+          // rather than running as one unbroken net.
+          fil *= smoothstep(.4, .75, seaNoise(sP.xz * .55 + vec2(3.3, 8.1) + vec2(uTime * .02, 0.)));
           float rim = (1. - smoothstep(.06, .12, sD)) * smoothstep(.3, .6, seaNoise(sP.xz * vec2(4., 9.)));
           sScum = max(fil * exp(-sD / .9), rim);
         }
-        vec3 sAlbedo = mix(vec3(.004, .007, .006), vec3(.28, .29, .26), sScum);
+        vec3 sAlbedo = mix(vec3(.004, .007, .006), vec3(.22, .23, .21), sScum);
         totalEmissiveRadiance += sAlbedo * sLit * 4.;
         // Keep the brightest glints inside the half-float bloom chain.
         totalEmissiveRadiance = min(totalEmissiveRadiance, vec3(40.));`)

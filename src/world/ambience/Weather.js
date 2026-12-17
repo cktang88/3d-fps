@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { FOG, syncFog } from './glsl.js';
 import { rand } from '../../core/MathUtil.js';
 import { MAX_INDOOR_VOLUMES as MAXBOX } from '../LevelEnv.js';
+import { rainLamps } from '../../render/LampHalos.js';
 
 const PARTICLES = [
   { rain: 500, motes: 150, embers: 20, splashes: 0 },
@@ -75,6 +76,29 @@ const wrap = ({ inMin, inRect } = {}) => /* glsl */`
   }
 `;
 
+// Lamp-lit rain (night maps with an emitter list, LampHalos.js): the
+// nearest lamps, picked a few times a second. Each lights a drop by
+// power / (1 + d²/4), and most strongly when it stands behind the drop.
+const LAMP_SLOTS = 8, LAMP_RAIN = 1.2, LAMP_SPLASH = 0.6;
+const LAMP_GLSL = /* glsl */`
+  uniform vec4 lampPos[${LAMP_SLOTS}]; uniform vec3 lampCol[${LAMP_SLOTS}];
+  vec3 lampLight(vec3 p, vec3 view, float iso) {
+    vec3 lit = vec3(0.0);
+    for (int i = 0; i < ${LAMP_SLOTS}; i++) {
+      vec3 L = lampPos[i].xyz - p;
+      float d2 = dot(L, L);
+      float fwd = max(dot(view, L * inversesqrt(max(d2, 1e-4))), 0.0);
+      fwd *= fwd;
+      lit += lampCol[i] * (lampPos[i].w * (iso + fwd * fwd) / (1.0 + d2 * 0.25));
+    }
+    return lit;
+  }
+`;
+const lampUniforms = () => ({
+  lampPos: { value: Array.from({ length: LAMP_SLOTS }, () => new THREE.Vector4()) },
+  lampCol: { value: Array.from({ length: LAMP_SLOTS }, () => new THREE.Color(0, 0, 0)) },
+});
+
 function boxUniforms(level, shelters = []) {
   const mins = [], maxs = [], rects = [];
   const vols = level?.indoorVolumes ?? [];
@@ -116,6 +140,8 @@ export class Weather {
     // Allocate the largest preset once. Changing the draw counts preserves
     // particles already in motion and avoids reallocating their buffers.
     this._expand = this.game.renderer?.gpuInfo?.software === true;
+    this.lamps = this.game.level?.lamps?.length ? rainLamps(this.game.level, this.game.physics) : null;
+    this._lampT = 0;
     const max = PARTICLES.at(-1);
     this._buildRain(max.rain);
     this._buildMotes(max.motes, max.embers);
@@ -163,11 +189,14 @@ export class Weather {
         lightCol: { value: new THREE.Color(0.6, 0.6, 0.6) }, sunCol: { value: new THREE.Color(1, 0.8, 0.5) }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
         flash: { value: 0 },
         fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogScale: { value: 1 },
+        ...(this.lamps ? lampUniforms() : {}),
       },
+      defines: this.lamps ? { LAMPS: 1 } : {},
       vertexShader: /* glsl */`
         attribute vec4 iSeed;
         uniform vec3 vel; uniform vec3 windDrift; uniform float amount; uniform float len; uniform float width;
         ${wrap(this.rainMask)}
+        ${this.lamps ? LAMP_GLSL + 'varying vec3 vLit;' : ''}
         varying vec2 vUv; varying float vA; varying float vDepth; varying vec3 vDir;
         void main() {
           if (iSeed.w > amount) {
@@ -199,15 +228,31 @@ export class Weather {
           vDepth = -mv.z;
           vA = smoothstep(0.8, 2.5, d) * (1.0 - smoothstep(boxSize.x * 0.32, boxSize.x * 0.5, radius));
           vDir = -toCam;
+          #ifdef LAMPS
+          vLit = lampLight(p, -toCam, 0.1);
+          #endif
         }`,
       fragmentShader: /* glsl */`
         uniform vec3 lightCol; uniform vec3 sunCol; uniform vec3 sunDir; uniform float flash;
         ${FOG}
         varying vec2 vUv; varying float vA; varying float vDepth; varying vec3 vDir;
+        #ifdef LAMPS
+        varying vec3 vLit;
+        #endif
         void main() {
           float across = 1.0 - abs(vUv.x * 2.0 - 1.0);
           float along = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.6, 1.0, vUv.y));
           float a = across * along * vA * 0.6;
+          #ifdef LAMPS
+          // Night: a dim base, and drops that glitter in the lamp pools.
+          vec3 col = vec3(0.07, 0.075, 0.085) + vLit + vec3(0.8, 0.85, 1.0) * flash * 2.0;
+          a *= 0.6 + flash * 0.76;
+          a *= 1.0 - a_fog(vDepth) * 0.6;
+          a = min(a, 0.31);
+          if (a * max(col.r, max(col.g, col.b)) < 0.0004) discard;
+          gl_FragColor = vec4(col, a);
+          return;
+          #endif
           float glint = pow(max(dot(vDir, sunDir), 0.0), 5.0);
           vec3 col = lightCol * 0.8 + sunCol * glint * 1.18 + vec3(0.8, 0.85, 1.0) * flash * 2.0;
           a *= 0.48 + glint * 0.57 + flash * 0.76;
@@ -218,6 +263,8 @@ export class Weather {
           gl_FragColor = vec4(col, a);
         }`,
       transparent: true, depthWrite: false,
+      // Lit drops add light; they never darken what is behind them.
+      blending: this.lamps ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     this.rain = new THREE.Mesh(geo, this.rainMat);
     this.rain.frustumCulled = false;
@@ -302,11 +349,14 @@ export class Weather {
         ...this.rainMask, amount: { value: 0.6 },
         lightCol: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
         fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogScale: { value: 1 },
+        ...(this.lamps ? lampUniforms() : {}),
       },
+      defines: this.lamps ? { LAMPS: 1 } : {},
       vertexShader: /* glsl */`
         attribute vec4 iSeed;
         uniform float amount;
         ${wrap(this.rainMask)}
+        ${this.lamps ? LAMP_GLSL + 'varying vec3 vLit;' : ''}
         varying vec2 vUv; varying float vA; varying float vPh; varying float vDepth;
         float h1(float n) { return fract(sin(n) * 43758.5453); }
         void main() {
@@ -333,18 +383,28 @@ export class Weather {
           gl_Position = projectionMatrix * mv;
           vUv = vec2(position.x + 0.5, position.y); vPh = ph / 0.35; vDepth = -mv.z;
           vA = 1.0 - smoothstep(5.0, 9.0, radius);
+          #ifdef LAMPS
+          vLit = lampLight(p + vec3(0.0, 0.05, 0.0), vec3(0.0), 0.5);
+          #endif
         }`,
       fragmentShader: /* glsl */`
         uniform vec3 lightCol; uniform vec3 sunCol;
         ${FOG}
         varying vec2 vUv; varying float vA; varying float vPh; varying float vDepth;
+        #ifdef LAMPS
+        varying vec3 vLit;
+        #endif
         void main() {
           // Crown: two droplet arcs rising from a central point, fading as it ends.
           float x = vUv.x * 2.0 - 1.0, y = vUv.y;
           float crown = 1.0 - smoothstep(0.0, 0.35, abs(abs(x) - (0.25 + 0.5 * vPh) * (1.0 - y * 0.4)) * 4.0 + y * 0.6);
           float a = crown * vA * (1.0 - vPh) * 0.55;
           if (a < 0.003) discard;
-          gl_FragColor = vec4(lightCol * 1.2 + sunCol * 0.4, a * (1.0 - a_fog(vDepth)));
+          vec3 col = lightCol * 1.2 + sunCol * 0.4;
+          #ifdef LAMPS
+          col += vLit;
+          #endif
+          gl_FragColor = vec4(col, a * (1.0 - a_fog(vDepth)));
         }`,
       transparent: true, depthWrite: false,
     });
@@ -420,6 +480,27 @@ export class Weather {
     this.amb.audio.thunder(delay, strength * (visibleBolt ? 1 : 0.6), pan);
   }
 
+  /** The lamps that light the rain round the camera: brightest and nearest first. */
+  _pickLamps(cam) {
+    const best = [], score = [];
+    for (const l of this.lamps) {
+      const s = l.power / (1 + l.pos.distanceToSquared(cam) / 36);
+      if (best.length === LAMP_SLOTS && s <= score[LAMP_SLOTS - 1]) continue;
+      let i = best.length;
+      while (i > 0 && score[i - 1] < s) i--;
+      best.splice(i, 0, l); score.splice(i, 0, s);
+      if (best.length > LAMP_SLOTS) { best.pop(); score.pop(); }
+    }
+    for (const m of [this.rainMat, this.splashMat]) {
+      const { lampPos, lampCol } = m.uniforms;
+      for (let i = 0; i < LAMP_SLOTS; i++) {
+        const l = best[i];
+        lampPos.value[i].set(l?.pos.x ?? 0, l?.pos.y ?? -1e3, l?.pos.z ?? 0, l ? l.power * (m === this.rainMat ? LAMP_RAIN : LAMP_SPLASH) : 0);
+        lampCol.value[i].copy(l?.color ?? lampCol.value[i]);
+      }
+    }
+  }
+
   update(dt, ctx) {
     this._syncQuality();
     // Accumulate gusts once. Multiplying the latest velocity by the full
@@ -430,6 +511,7 @@ export class Weather {
     // Drizzle comes and goes.
     if (!this.dry && (this._rainT -= dt) <= 0) { this._rainT = rand(25, 60); this._rainTarget = Math.random() < 0.25 ? rand(0.05, 0.2) : rand(0.4, 0.9); }
     this.rainAmount += (this._rainTarget - this.rainAmount) * Math.min(1, dt * 0.15);
+    if (this.lamps && (this._lampT -= dt) <= 0) { this._lampT = 0.25; this._pickLamps(cam); }
     const ru = this.rainMat.uniforms;
     ru.time.value = t; ru.camPos.value.copy(cam); ru.amount.value = this.rainAmount;
     ru.vel.value.set(ctx.wind.x * 0.8, -9, ctx.wind.z * 0.8);

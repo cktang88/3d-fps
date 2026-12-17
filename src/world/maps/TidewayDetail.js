@@ -299,7 +299,7 @@ function cafe(d, put) {
   d.rod([tx-0.159,1.18,tz+0.427],[tx-0.159,1.19,tz+0.427],0.029,steel);
   for (const [i, a] of [0.46,0.359].entries()) d.box(-8.889+i*0.071,1.184,5.371,
     0.185,0.006,0.013,0xe3b678,'wood',0,a);
-  put('flysheets',-4.628,2.126,6.255,0.632,0.948,halfPi);
+  // The café poster is a clean print (TidewayHall wallPrints).
 }
 
 // Keep one surface draw. Only the strip between quay and hull needs metre
@@ -313,8 +313,10 @@ function harbour(level) {
     let x = position.getX(i), z = position.getZ(i);
     if (Math.abs(x)===48) x = Math.sign(x)*145;
     if (z===-40) z = -172;
-    // The marks stand off the ferry's bow and stern, clear of the berth.
-    if (Math.abs(x)===42 && (z===-35 || z===-38)) anchors.push(i);
+    // The special marks are retired: a ferry berth has none. Until the
+    // harbour motion test stops counting them they ride under the hull,
+    // out of sight. Remove them and that test case together.
+    if (Math.abs(x)===20 && (z===-37 || z===-39)) anchors.push(i);
     position.setXYZ(i,x,-1,z);
     uv.setXY(i,x/6,-z/6);
     // Precompute the two crossing wave trains, including their slopes.
@@ -336,8 +338,8 @@ function harbour(level) {
   const bounds = new THREE.Box3();
   sea.intersectsFrustum = view => view.intersectsBox(bounds.copy(water.boundingBox).applyMatrix4(sea.matrixWorld));
 
-  // Yellow special marks at the basin corners beyond the ferry. A rubber
-  // rubbing strake runs around the float below the spar and its daymark.
+  // Yellow special marks (retired, under the hull; see the anchors). A
+  // rubber rubbing strake runs around the float below the spar and daymark.
   const d = new DetailLayer(level);
   const yellow = 0xffbc18;
   turn(d,0,0,0,[[0.19,-0.56],[0.56,-0.17],[0.585,0.27],[0.518,0.39],
@@ -547,8 +549,8 @@ function clockHalls(d, put) {
     d.box(11.919*s,2.55,-1.278*s,0.153,4.36,0.146,steel,'metal');
     d.box(11.942*s,2.226,-1.203*s,0.069,3.22,0.038,brass,'metal');
     d.box(11.914*s,2.368,-0.08*s,0.099,1.579,1.103,steel,'metal');
+    // The recess holds a clean poster (TidewayHall wallPrints).
     d.box(11.962*s,2.368,-0.08*s,0.038,1.531,1.055,ink);
-    put('flysheets',11.986*s,2.368,-0.08*s,0.978,1.463,s*halfPi);
   }
 }
 

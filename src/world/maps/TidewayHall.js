@@ -439,19 +439,20 @@ function hallAtlas() {
   };
   // Departures, tram, boarding and arrivals: portrait 9:16 screens.
   const navyScreen = '#0b1d31', bar = '#163a5c', amber = '#ffc046', mint = '#55e6d2', grey = '#9fb1c2';
-  const screen = (id, x, title, rows, foot) => cell(id, x, 0, 256, 448, (w) => {
+  // Relative times ("14 min") need a wider time column than clock times.
+  const screen = (id, x, title, rows, foot, dest = 62) => cell(id, x, 0, 256, 448, (w) => {
     rect(0, 0, w, 448, navyScreen);
     rect(0, 0, w, 54, bar);
     text(title, 12, 34, 23, '#ffffff', 'left', 'bold', 170);
     text('19:42', w - 10, 34, 20, amber, 'right');
     rect(0, 54, w, 2, mint);
-    text('TIME', 12, 74, 10, grey); text('DESTINATION', 62, 74, 10, grey); text('GATE', w - 12, 74, 10, grey, 'right');
+    text('TIME', 12, 74, 10, grey); text('DESTINATION', dest, 74, 10, grey); text('GATE', w - 12, 74, 10, grey, 'right');
     rows.forEach(([time, place, note, gate, status], i) => {
       const y = 84 + i * 50;
       if (i % 2 === 0) rect(0, y, w, 50, '#0f2740');
       text(time, 12, y + 22, 17, amber);
-      text(place, 62, y + 22, 16, '#f2f6f8', 'left', 'bold', 140);
-      text(note, 62, y + 40, 11, grey, 'left', 'normal', 120);
+      text(place, dest, y + 22, 16, '#f2f6f8', 'left', 'bold', 202 - dest);
+      text(note, dest, y + 40, 11, grey, 'left', 'normal', 182 - dest);
       text(gate, w - 12, y + 22, 17, mint, 'right');
       const col = status === 'Boarding' ? '#4cd964' : status === 'Delayed' ? '#ff6b5e' : '#d5e2ea';
       text(status, w - 12, y + 40, 11, col, 'right', 'bold');
@@ -468,7 +469,7 @@ function hallAtlas() {
     ['2 min', 'Junction', 'Night Line', 'A', 'Boarding'], ['9 min', 'Old Port', 'Night Line', 'B', 'On time'],
     ['14 min', 'Victoria', 'Night Line', 'A', 'On time'], ['22 min', 'Junction', 'Night Line', 'A', 'On time'],
     ['31 min', 'Old Port', 'Night Line', 'B', 'On time'], ['44 min', 'Palace', 'Depot', 'A', 'Delayed'],
-  ], 'Tram stop: through the south doors');
+  ], 'Tram stop: through the south doors', 82);
   screen('arrive', 768, 'Arrivals', [
     ['19:35', 'Westport', 'MS Petrel', '04', 'Landed'], ['19:58', 'Lumen Island', 'Shuttle', '02', 'On time'],
     ['20:40', 'North Light', 'MS Halcyon', '06', 'On time'], ['21:05', 'Dune Pier', 'Shuttle', '02', 'On time'],
@@ -1327,7 +1328,8 @@ function lobbyFinish(d) {
       }
     }
     // The end walls take the same panels between the stainless skirting,
-    // mid rail and pilasters, with the route map mounted over them.
+    // mid rail and pilasters, with the route map mounted over them. Their
+    // gaps are 12 mm so they still read as lines from the far door.
     for (const k of sides) {
       const wz = 12.5 * k;
       for (const [a, b, y0, y1] of [[33.25, 34.17, 0.37, 3.44], [34.17, 39.71, 0.37, 3.44], [39.71, 40.6, 0.37, 3.44], [33.25, 40.6, 3.52, 5.15]]) {
@@ -1335,7 +1337,7 @@ function lobbyFinish(d) {
         d.add(new THREE.PlaneGeometry(b - a, y1 - y0).rotateY(k > 0 ? Math.PI : 0).translate(s * (a + b) / 2, ym, wz - k * 0.002), gap, 'powder');
         for (let i = 0; i < n; i++) {
           const tone = new THREE.Color(0xcfd2d0).multiplyScalar(0.98 + 0.04 * Math.abs(Math.sin(i * 5.3 + a + k)));
-          d.box(s * (a + (i + 0.5) * step), ym, wz - k * 0.008, step - 0.008, y1 - y0 - 0.008, 0.012, tone, 'powder');
+          d.box(s * (a + (i + 0.5) * step), ym, wz - k * 0.008, step - 0.012, y1 - y0 - 0.012, 0.012, tone, 'powder');
         }
       }
     }
@@ -1558,9 +1560,15 @@ function printAtlas() {
   return { canvas, cells };
 }
 
+// Posters on the café pier and in the recesses beside the clock-hall
+// readers (TidewayDetail), at the ads' 1:2 proportions.
+const wallPrints = [
+  ['ad4', -4.628, 2.126, 6.255, 0.47, 0.94, halfPi],
+  ...sides.map(s => [s > 0 ? 'ad5' : 'ad4', 11.984 * s, 2.368, -0.08 * s, 0.72, 1.44, s * halfPi]),
+];
+
 function prints(level, d) {
-  const list = level.hallPrints;
-  if (!list?.length) return;
+  const list = [...(level.hallPrints ?? []), ...wallPrints];
   delete level.hallPrints;
   const { canvas, cells } = printAtlas(), faces = [];
   for (const [id, x, y, z, w, h, yaw = 0, framed = false] of list) {

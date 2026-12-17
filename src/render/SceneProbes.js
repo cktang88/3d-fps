@@ -288,7 +288,7 @@ export function captureProbes(game, { passes = 2 } = {}) {
         env.dispose();
       }
       u.uProbeAtlas.value = atlas.texture;
-      u.uProbeGain.value = 1 / Math.max(1e-3, scene.environmentIntensity ?? 1);
+      u.uProbeGain.value = 1 / Math.max(1e-3, scene.environmentIntensity ?? 1); // kept in step per frame by the level
       u.uProbeOn.value = 1;
     }
   } finally {

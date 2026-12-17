@@ -125,19 +125,22 @@ export function platformFittings(d, put) {
       for (const dx of [-1.25, 0, 1.25]) d.box(x+dx, 0.452, z, 0.019, 0.883, 0.013, steel);
       d.box(x, 0.873, z, 3.95, 0.046, 0.129, zinc, 'metal');
       d.box(x, 0.086, z, 3.91, 0.142, 0.061, steel, 'metal');
-      // Inboard stainless splash guards at the gate hall entrances.
+      // Stainless splash guards either side of the gate hall entrances. The
+      // lobby side stays clean; the rust spray and hazard chevrons belong on
+      // the platform face, outside the lobby.
       {
-        const centre=9*k, w=4, wall=33.25*s;
+        const centre=9*k, w=4, wall=33.25*s, outside=32.75*s;
         d.box(33*s, 0.007, centre, 0.93, 0.014, w, dark, 'metal');
         for (let j=-3; j<=3; j++) d.box(33*s+j*0.116, 0.015, centre, 0.014, 0.007, w-0.03, steel);
         for (const t of sides) {
           const u=centre+t*(w/2+0.35);
           d.box(wall+s*0.021, 0.388, u, 0.066, 0.752, 0.636, steel, 'metal');
-          put('spray', wall+s*0.058, 0.388, u, 0.631, 0.741, s*Math.PI/2, {mirror:k===t,
+          d.box(outside-s*0.015, 0.388, u, 0.03, 0.752, 0.636, steel, 'metal');
+          put('spray', outside-s*0.032, 0.388, u, 0.631, 0.741, -s*Math.PI/2, {mirror:k!==t,
             crop: t===k ? [0.05, 0.22, 0.37, 0.78] : [0.66, 0.02, 0.34, 0.96]});
           d.box(wall+s*0.012, 2.163, u+t*0.021, 0.031, 2.689, 0.028, steel, 'metal');
           const corner=centre+t*(w/2+0.05);
-          put('edge', wall+s*0.038, 0.946, corner, 0.284, 0.076, s*Math.PI/2, {roll:Math.PI/2});
+          put('edge', outside-s*0.006, 0.946, corner, 0.284, 0.076, -s*Math.PI/2, {roll:Math.PI/2});
           for (const h of [0.794, 2.996]) d.add(new THREE.CircleGeometry(0.023, 6)
             .rotateY(s*Math.PI/2).translate(wall+s*0.038, h, corner), zinc, 'metal');
         }

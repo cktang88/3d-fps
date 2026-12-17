@@ -1,0 +1,251 @@
+import * as THREE from 'three';
+import { G } from '../core/Physics.js';
+
+/**
+ * Lamp halos for a foggy, rainy night (Tideway). Light scattered by the mist
+ * and rain round each outdoor lamp: a small bright core over the lamp glass,
+ * a wide soft glow, and a faint cone of lit rain under street and quay lamp
+ * heads. All of it is one instanced, additive draw. The lamps come from the
+ * level's emitter list (`level.lamps`, Emitters.js).
+ *
+ * There is no scene depth to fade against inside the world pass, so each
+ * sprite is drawn a little in front of its lamp (walls behind the lamp cannot
+ * cut it), and the CPU hides lamps the camera cannot see: a sight line from
+ * the camera, plus a map of which directions round the lamp are walled in
+ * (a lamp under a canopy has no halo above the canopy).
+ */
+export const HALO = {
+  core: 0.35,        // radius of the bright glare round the lamp glass (m)
+  coreGain: 0.5,
+  radius: 1.4,       // radius where the fog glow has faded to 5% (m)
+  gain: 0.12,        // peak of the fog glow for a lamp of unit power
+  cone: 0.03,        // light cone under street and quay lamp heads
+  enclosed: 0.2,     // lamps behind glass (a lit tram saloon)
+  minPower: 0.12,    // dimmer lamps get no halo
+  fogRef: 0.011,     // fog density the gains are set for
+  pull: 0.6,         // how far each sprite sits in front of its lamp (m)
+};
+
+const DIRS = [];
+for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+  if (x || y || z) DIRS.push(new THREE.Vector3(x, y, z).normalize());
+}
+const AROUND = Array.from({ length: 8 }, (_, i) => new THREE.Vector3(Math.cos(i * Math.PI / 4), 0, Math.sin(i * Math.PI / 4)));
+const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
+const SOLID = G.WORLD | G.GLASS;
+
+/**
+ * The level's lamps, merged and sorted out once: clusters of one fitting
+ * joined, each tagged indoor, enclosed (walls all round and a roof, like a
+ * tram saloon) or open, with the drop to the ground below and a mask of the
+ * directions walled in within half a metre. Cached on the level; shared with
+ * the lit rain (Weather.js).
+ */
+export function lampSet(level, physics) {
+  if (level._lampSet) return level._lampSet;
+  const src = (level.lamps ?? []).filter(l => l.power > 0).sort((a, b) => b.power - a.power);
+  const lamps = [];
+  for (const l of src) {
+    const m = lamps.find(m => m.indoor === l.indoor && m.pos.distanceToSquared(l.pos) < 0.36);
+    if (!m) {
+      lamps.push({ pos: l.pos.clone(), color: l.color.clone(), power: l.power, size: l.size, indoor: l.indoor });
+      continue;
+    }
+    const w = m.power + l.power;
+    m.pos.multiplyScalar(m.power).addScaledVector(l.pos, l.power).divideScalar(w);
+    m.color.multiplyScalar(m.power).add(l.color.clone().multiplyScalar(l.power)).multiplyScalar(1 / w);
+    m.power = w;
+    m.size = Math.max(m.size, l.size);
+  }
+  // Rays only within the playable bounds: the skyline lamps stand alone.
+  const b = level.lampBake, inside = p => !b || (p.x > b.min[0] && p.x < b.max[0] && p.z > b.min[2] && p.z < b.max[2] && p.y < b.max[1]);
+  const ray = (o, d, far) => {
+    const h = physics?.raycast(o, d, far, SOLID);
+    // A ray that starts inside the lamp's own housing reports zero: no answer.
+    return h && h.distance > 0.03 ? h.distance : Infinity;
+  };
+  for (const m of lamps) {
+    m.walled = 0;
+    m.drop = 20;
+    m.enclosed = false;
+    if (!physics || !inside(m.pos)) continue;
+    DIRS.forEach((d, i) => { if (ray(m.pos, d, 0.5) < 0.5) m.walled |= 1 << i; });
+    const round = AROUND.filter(d => ray(m.pos, d, 4) < 4).length;
+    const near = AROUND.filter(d => ray(m.pos, d, 1.2) < 1.2).length;
+    m.drop = Math.min(20, ray(m.pos, DOWN, 20));
+    m.enclosed = !m.indoor && round >= 7 && ray(m.pos, UP, 2) < 2;
+    // A lamp head out in the open, high over the ground: a street or quay lamp.
+    m.cone = !m.indoor && !m.enclosed && m.pos.y > 3 && near <= 1 && m.drop > 2.5 && m.power >= 0.3;
+  }
+  return (level._lampSet = lamps);
+}
+
+/** Outdoor lamps that light the rain, brightest first. */
+export const rainLamps = (level, physics) => lampSet(level, physics).filter(l => !l.indoor && !l.enclosed && l.power >= 0.08);
+
+const vertexShader = /* glsl */`
+  attribute vec4 aLamp;   // xyz position, w: 0 halo, 1 cone
+  attribute vec4 aTint;   // rgb tint, a: halo radius scale or cone height
+  attribute float aVis;
+  uniform float uGain; uniform float uFog; uniform float uRadius; uniform float uPull;
+  varying vec2 vUv; varying vec3 vCol; varying float vKind; varying float vR;
+  void main() {
+    vec3 P = aLamp.xyz;
+    vec3 toCam = cameraPosition - P;
+    float d = max(length(toCam), 1e-3);
+    vec3 f = toCam / d;
+    float k = aVis * uGain * smoothstep(1.0, 3.0, d);
+    vKind = aLamp.w;
+    vUv = position.xy;
+    if (k < 0.002) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    vec3 wp;
+    if (aLamp.w < 0.5) {
+      // Further off, multiple scattering spreads the glow into the haze.
+      float grow = 1.0 + d / 40.0;
+      float R = uRadius * 1.15 * grow * aTint.a;
+      float pull = min(uPull, max(0.0, d - 1.0) * 0.5);
+      vec3 right = normalize(abs(f.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : cross(vec3(0.0, 1.0, 0.0), f));
+      vec3 up = cross(f, right);
+      float s = R * (d - pull) / d;
+      wp = P + f * pull + (right * position.x + up * position.y) * s;
+      float T = exp(-uFog * uFog * d * d);
+      k *= (0.3 + 0.7 * T) / (grow * grow);
+      vR = R;
+    } else {
+      // Cone of lit rain under a lamp head: a sprite turning round the
+      // vertical, from the lamp down to the ground.
+      float H = aTint.a;
+      vec3 fh = normalize(vec3(toCam.x, 0.0, toCam.z) + vec3(1e-4, 0.0, 0.0));
+      vec3 right = vec3(fh.z, 0.0, -fh.x);
+      float t = 0.5 - 0.5 * position.y;
+      wp = P + fh * min(0.3, d * 0.3) + right * position.x * mix(0.15, 0.75 * H, t) * 1.05 - vec3(0.0, t * H, 0.0);
+      vUv = vec2(position.x, t);
+      float T = exp(-uFog * uFog * d * d);
+      k *= T;
+      vR = H;
+    }
+    vCol = aTint.rgb * k;
+    gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+  }`;
+
+const fragmentShader = /* glsl */`
+  uniform float uCore; uniform float uCoreGain; uniform float uHalo; uniform float uSigma; uniform float uCone;
+  varying vec2 vUv; varying vec3 vCol; varying float vKind; varying float vR;
+  void main() {
+    float e;
+    if (vKind < 0.5) {
+      // Core in metres round the glass; the glow scales with the sprite.
+      float u = length(vUv), c = u * vR / uCore, h = u / uSigma;
+      e = uCoreGain * exp(-2.5 * c * c) + uHalo * exp(-0.5 * h * h);
+      e *= 1.0 - smoothstep(0.8, 1.0, length(vUv));
+    } else {
+      float t = vUv.y, q = abs(vUv.x);
+      // Chord through the cone, brightest near the lamp, gone at the ground.
+      float across = sqrt(max(0.0, 1.0 - q * q));
+      e = uCone * across * pow(1.0 - t, 1.3) * smoothstep(0.0, 0.08, t);
+    }
+    vec3 col = vCol * e;
+    if (max(col.r, max(col.g, col.b)) < 0.0005) discard;
+    gl_FragColor = vec4(col, 1.0);
+  }`;
+
+export class LampHalos {
+  constructor(game) {
+    this.game = game;
+    const level = game.level;
+    const lamps = lampSet(level, game.physics);
+    const list = [];
+    for (const l of lamps) {
+      if (l.indoor || l.power < HALO.minPower) continue;
+      const g = (l.enclosed ? HALO.enclosed : 1) * THREE.MathUtils.clamp(Math.sqrt(l.power), 0.3, 2);
+      list.push({ lamp: l, kind: 0, tint: l.color.clone().multiplyScalar(g), a: 1 });
+      if (l.cone) list.push({ lamp: l, kind: 1, tint: l.color.clone().multiplyScalar(Math.sqrt(l.power)), a: Math.min(l.drop, l.pos.y, 8) - 0.05 });
+    }
+    this.items = list;
+    const n = list.length;
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    const lamp = new Float32Array(n * 4), tint = new Float32Array(n * 4);
+    list.forEach((it, i) => {
+      lamp.set([it.lamp.pos.x, it.lamp.pos.y, it.lamp.pos.z, it.kind], i * 4);
+      tint.set([it.tint.r, it.tint.g, it.tint.b, it.a], i * 4);
+    });
+    geo.setAttribute('aLamp', new THREE.InstancedBufferAttribute(lamp, 4));
+    geo.setAttribute('aTint', new THREE.InstancedBufferAttribute(tint, 4));
+    this.vis = new Float32Array(n);
+    this.target = new Float32Array(n);
+    this.visAttr = new THREE.InstancedBufferAttribute(this.vis, 1);
+    this.visAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aVis', this.visAttr);
+    geo.instanceCount = n;
+    this.material = new THREE.ShaderMaterial({
+      uniforms: {
+        uGain: { value: 1 }, uFog: { value: HALO.fogRef }, uRadius: { value: HALO.radius }, uPull: { value: HALO.pull },
+        uCore: { value: HALO.core }, uCoreGain: { value: HALO.coreGain }, uHalo: { value: HALO.gain },
+        uSigma: { value: 1 / Math.sqrt(2 * Math.log(20)) / 1.15 }, uCone: { value: HALO.cone },
+      },
+      vertexShader, fragmentShader,
+      transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
+    });
+    this.mesh = new THREE.Mesh(geo, this.material);
+    this.mesh.name = 'lamp-halos';
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 12;
+    // Stay out of the ambient-occlusion masks: glow does not hide surfaces.
+    this.mesh.userData.treatAsOpaque = true;
+    game.renderer.scene.add(this.mesh);
+    this.cursor = 0;
+    this.last = new THREE.Vector3(1e9, 0, 0);
+    this._to = new THREE.Vector3();
+  }
+
+  /** Can the camera see this lamp? A sight line, and no wall right by the lamp on the camera's side. */
+  _sees(i, cam) {
+    const l = this.items[i].lamp, to = this._to.subVectors(cam, l.pos);
+    const d = to.length();
+    if (d > 160) return 1;
+    to.divideScalar(d);
+    if (l.walled) {
+      let best = -2, at = 0;
+      DIRS.forEach((v, j) => { const c = v.dot(to); if (c > best) { best = c; at = j; } });
+      if (l.walled & (1 << at)) return 0;
+    }
+    const p = to.multiplyScalar(Math.min(0.3, d * 0.5)).add(l.pos);
+    return this.game.physics.lineOfSight(cam, p) ? 1 : 0;
+  }
+
+  update(dt) {
+    const g = this.game, n = this.items.length, cam = g.renderer.camera.position;
+    if (!n) return;
+    const fog = g.renderer.scene.fog?.density ?? 0;
+    const w = g.ambience?.weather, rain = w && !w.dry ? w.rainAmount : 0;
+    const u = this.material.uniforms;
+    u.uFog.value = fog;
+    u.uGain.value = THREE.MathUtils.clamp(fog / HALO.fogRef, 0, 2) * (0.55 + 0.7 * rain);
+    // A jump (spawn, teleport) refreshes every lamp at once; otherwise a
+    // few sight lines a frame, and the halos ease in and out.
+    const jump = cam.distanceToSquared(this.last) > 9;
+    this.last.copy(cam);
+    const count = jump ? n : Math.min(n, 32);
+    for (let k = 0; k < count; k++) {
+      const i = this.cursor = (this.cursor + 1) % n;
+      this.target[i] = this._sees(i, cam);
+    }
+    const ease = jump ? 1 : Math.min(1, dt * 6);
+    for (let i = 0; i < n; i++) this.vis[i] += (this.target[i] - this.vis[i]) * ease;
+    this.visAttr.needsUpdate = true;
+  }
+
+  dispose() {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.material.dispose();
+  }
+}
+
+/** Halos only where the level has an emitter list (Tideway). */
+export function installLampHalos(game) {
+  if (!game.level?.lamps?.length) return null;
+  return new LampHalos(game);
+}

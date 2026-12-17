@@ -588,6 +588,8 @@ export function build(level) {
     { pos: [-36.8, 1.7, 0], min: [-40.85, -0.3, -12.75], max: [-32.75, 5.4, 12.75], mirror: 4 },
     { pos: [0, 2.4, 0], min: [-20.25, -0.3, -10.25], max: [20.25, 7.9, 10.25] },
   ];
+  // Every lamp, lightbox and lit sign is baked into an irradiance volume (LampBake.js).
+  level.lampBake = { min: [-44, -1.5, -50], max: [44, 10.5, 32] };
   // Hall-only furniture: the same colliders as the shared helpers, dressed
   // in indoor finishes by TidewayHall.
   const hallTotem = (x, z, i, reverse) => {

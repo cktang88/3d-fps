@@ -600,6 +600,13 @@ export class Renderer {
     if (s.upscalingAuto !== false) s.upscaling = PRESET_UPSCALING[s.quality];
   }
 
+  /** Rainy night (Tideway): only lamp glass blooms, softer and wider round each lamp. */
+  nightBloom() {
+    this.bloom.luminanceMaterial.threshold = 1.8;
+    this.bloom.intensity = 0.5;
+    this.bloom.mipmapBlurPass.radius = 0.82;
+  }
+
   /** Called by the level once the sun is known. dir = unit vector toward the sun. */
   setSun(dir, color) {
     this.sunDir = dir.clone().normalize();

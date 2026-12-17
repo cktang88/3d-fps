@@ -14,6 +14,7 @@ import { LightPool } from '../render/LightPool.js';
 import { StaticShadowCache } from '../render/ShadowCache.js';
 import { Pvs } from '../render/Pvs.js';
 import { captureProbes } from '../render/SceneProbes.js';
+import { installLampHalos } from '../render/LampHalos.js';
 import { AdaptiveQuality } from '../render/Adaptive.js';
 import { Physics, G } from '../core/Physics.js';
 import { Input } from '../core/Input.js';
@@ -149,6 +150,9 @@ export class Game {
     this.level.build();
     this.level.placeProps();
     this.level.setupEnvironment(hdr);
+    // Rainy night port: fog halos round the lamps and a wider bloom (render/LampHalos.js).
+    this.lampHalos = installLampHalos(this);
+    if (this.lampHalos && this.mapId === 'tideway') this.renderer.nightBloom();
     consolidateStaticShadows(this.level.group); // perf: ~70 static shadow draws -> a handful
     this.level.prepareDrawRanges();
     this.shadowCache.light = this.level.sun; this.shadowCache.invalidate();
@@ -1269,6 +1273,7 @@ export class Game {
     if (live && this._pendingShells.length) this._updateShells();
     this.effects.update(dt, this.renderer.camera);
     this.ambience?.update(dt);
+    this.lampHalos?.update(dt);
     this.lightPool?.update(dt);
     timing?.stage('effects');
     if (this.started) this.hud.update(live ? dt : 0); // HUD timers freeze while paused

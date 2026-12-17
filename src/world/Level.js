@@ -1,7 +1,7 @@
 import { loadMapTextures } from './maps/MapTextures.js';
 import { ageSign } from './maps/Signage.js';
 import { fitMapSun } from './MapSun.js';
-import { matchConditions } from './Conditions.js';
+import { applyNight, matchConditions } from './Conditions.js';
 import { dressDepot } from './DepotDetail.js';
 import * as THREE from 'three';
 import { MAPS } from './Maps.js';
@@ -25,7 +25,8 @@ import { prepareSkyRanges, prepareStaticBatch } from './StaticBatch.js';
 import { DEG } from '../core/MathUtil.js';
 import { Materials, DECAL_ATLAS } from './Materials.js';
 import { orientHDR, clampedHDR, installAtmosphere, buildLightShafts, buildDust } from './LevelEnv.js';
-import { applyProbes, setupProbes } from '../render/SceneProbes.js';
+import { applyProbes, probeUniforms, setupProbes } from '../render/SceneProbes.js';
+import { bakeIrradianceAt, bakeLamps, clearBake } from './LampBake.js';
 
 const builders = { caldera, saffron, tideway, orchard, keel };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -35,6 +36,23 @@ const UP = V(0, 1, 0);
 let _seed = 20240611;
 const rnd = () => ((_seed = (_seed * 16807) % 2147483647) / 2147483647);
 const rand = (a, b) => a + rnd() * (b - a);
+
+// Overcast night sky over a lit town (Tideway): a dim warm skyglow toward
+// the town (+z), darker over the sea, and a low cloud base lit from below.
+const NIGHT_SKY_PARS = `\nuniform float uTime; uniform sampler2D uNoise;`;
+const NIGHT_SKY = `
+            {
+              vec3 d = normalize(vSkyDir);
+              float el = d.y;
+              float town = smoothstep(-0.7, 0.9, d.z);
+              vec3 horizon = mix(vec3(0.016, 0.017, 0.019), vec3(0.075, 0.058, 0.042), town);
+              vec3 col = mix(horizon, vec3(0.011, 0.011, 0.013), pow(clamp(el, 0.0, 1.0), 0.5));
+              vec2 cp = d.xz / max(el + 0.08, 0.08) * 0.35 + vec2(uTime * 0.004, 0.0);
+              float n = texture2D(uNoise, cp * 0.11).r * 0.6 + texture2D(uNoise, cp * 0.37 + 0.3).g * 0.4;
+              col *= mix(0.72, 1.4, smoothstep(0.35, 0.75, n) * (0.4 + 0.6 * town) * (1.0 - smoothstep(0.1, 0.8, el) * 0.5));
+              col = mix(col, horizon * 0.35, 1.0 - smoothstep(-0.04, 0.01, el));
+              diffuseColor.rgb = col;
+            }`;
 
 /** HDRI used for sky + IBL (Poly Haven, CC0). Game.js loads it and passes it to setupEnvironment. */
 // Keep industrial pylons out of the market and vineyard skyline. Only the
@@ -1989,7 +2007,9 @@ export class Level {
   /** Environment: HDRI sky (grounded skybox), IBL, low golden sun with shadows, height fog, shafts. */
   setupEnvironment(hdr) {
     const g = this.game, scene = g.renderer.scene, r = g.renderer.renderer;
-    // Scene probes (render/SceneProbes.js): declared before any program compiles.
+    // Baked lamp light and scene probes (LampBake.js, render/SceneProbes.js):
+    // both before any program compiles, which then carries their code.
+    if (this.lampBake) this.lampBakeInfo = bakeLamps(this, this.lampBake); else clearBake();
     setupProbes(this.probes, 256);
     // Re-orient the HDRI so the low sun sits in the south-south-west (rakes across the courtyard and
     // pours through the warehouse's south windows).
@@ -2022,11 +2042,12 @@ export class Level {
     {
       sky.material.onBeforeCompile = (sh) => {
         sh.uniforms.uSkyParams = skyParams;
+        if (dusk) Object.assign(sh.uniforms, { uTime: Materials.unify.uTime, uNoise: Materials.unify.uNoise });
         sh.vertexShader = sh.vertexShader
           .replace('#include <common>', '#include <common>\nvarying vec3 vSkyDir;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkyDir = normalize(position);');
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vSkyDir; uniform vec4 uSkyParams;')
+          .replace('#include <common>', '#include <common>\nvarying vec3 vSkyDir; uniform vec4 uSkyParams;' + (dusk ? NIGHT_SKY_PARS : ''))
           .replace('#include <map_fragment>', `
             {
               // Keep the photographed horizon intact. Compress the original
@@ -2051,7 +2072,7 @@ export class Level {
               diffuseColor.rgb *= 1.0 + sunK * 0.35;
               // The projected ground of the HDRI: darker, damp.
               diffuseColor.rgb *= mix(1.0, 0.62, (1.0 - smoothstep(-0.05, 0.0, el)));
-            }`);
+            }` + (dusk ? NIGHT_SKY : ''));
       };
       sky.material.needsUpdate = true;
     }
@@ -2094,7 +2115,8 @@ export class Level {
     if (dusk) { fogCol.setRGB(0.11, 0.19, 0.33); scatterCol.setRGB(0.05, 0.08, 0.11); }
     if (arctic) fogCol.setRGB(0.58, 0.76, 0.92);
     if (daylight) fogCol.setRGB(0.68, 0.72, 0.76);
-    installAtmosphere({ sunDir: info.dir, sunColor: scatterCol, heightFalloff: 0.06, heightShare: 0.7, scatter: 1.0, indoor: this.indoorVolumes });
+    if (dusk) scatterCol.setRGB(0.004, 0.0035, 0.003); // no moon glow in the rain haze
+    installAtmosphere({ sunDir: info.dir, sunColor: scatterCol, heightFalloff: dusk ? 0.03 : 0.06, heightShare: 0.7, scatter: 1.0, indoor: this.indoorVolumes });
     scene.fog = new THREE.FogExp2(fogCol, arctic ? 0.009 : this.isDepot ? 0.0031 : 0.006);
     g.renderer.setSun?.(info.dir, this.isDepot ? new THREE.Color(1.0, 0.7, 0.42) : sun.color.clone().multiplyScalar(dusk ? 0.08 : 0.32));
     // Fake volumetric shafts through the warehouse's south windows + the main door, with dust motes.
@@ -2105,6 +2127,36 @@ export class Level {
     const dust = this.isDepot && buildDust([whBox, whBox, new THREE.Box3(V(-13.5, 0.4, 36), V(9.5, 2.9, 43.6)), new THREE.Box3(V(-13.5, 3.8, 36), V(9.5, 6.4, 43.6))], 1100, new THREE.Color(1.0, 0.8, 0.6).multiplyScalar(0.55), sunDir);
     if (dust) this.group.add(dust);
     this.beginConditions = matchConditions(this, info, hemi, shafts, dust, skyParams);
+    if (dusk) {
+      // Rainy night port (Conditions.applyNight), also for the menu preview.
+      applyNight(this, hemi);
+      const grade = g.renderer.grade?.uniforms;
+      grade?.get('exposure') && (grade.get('exposure').value = 1.3);
+      grade?.get('lift')?.value.set(0.004, 0.0045, 0.005);
+      grade?.get('contrast') && (grade.get('contrast').value = 0.32);
+      Materials.unify.indoorAmount.value = 0.85;
+      // With no key light, contact occlusion carries the grounding at night:
+      // a wider, stronger N8AO (cars, kiosks, benches no longer float).
+      const ao = g.renderer.aoPass?.configuration;
+      if (ao) Object.assign(ao, { aoRadius: 1.6, intensity: 3.2, distanceFalloff: 0.6 });
+      // Eye adaptation from an incident meter: the baked irradiance around the
+      // camera sets the exposure, so the lit hall and the dark quay both hold
+      // detail, the hall still reading brighter (partial compensation).
+      const ex = grade?.get('exposure'), last = new THREE.Vector3(1e9, 0, 0);
+      let t = 0;
+      const BASE = 1.3, REF = 0.26, FLOOR = 0.08, K = 0.55;
+      this.meter = (cam) => {
+        if (!ex) return;
+        const p = cam.position, now = performance.now();
+        let E = 0;
+        for (const [dx, dz] of [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) E += bakeIrradianceAt(p.x + dx, p.y - 0.4, p.z + dz);
+        const target = THREE.MathUtils.clamp(BASE * Math.pow((REF + FLOOR) / (E / 5 + FLOOR), K), BASE * 0.35, BASE * 1.4);
+        const cut = p.distanceToSquared(last) > 16;
+        const dt = Math.min(0.25, (now - t) / 1000);
+        ex.value = cut ? target : ex.value + (target - ex.value) * (1 - Math.exp(-dt / (target < ex.value ? 0.4 : 0.8)));
+        last.copy(p); t = now;
+      };
+    }
     // Per-frame animation driven from the sky's render callback (always drawn).
     const t0 = performance.now();
     const trimSky = prepareSkyRanges(sky);
@@ -2116,6 +2168,9 @@ export class Level {
       const t = this.game.ambience?.time ?? (performance.now() - t0) / 1000;
       Materials.unify.uTime.value = t;
       Materials.unify.uRain.value = Math.min(1, this.game.ambience?.weather?.rainAmount ?? 0);
+      // Probes hold absolute radiance; cancel the panorama's scale (envMapIntensity carries it).
+      probeUniforms.uProbeGain.value = 1 / Math.max(1e-3, scene.environmentIntensity);
+      if (this.meter && camera === g.renderer.camera) this.meter(camera);
       if (shafts) shafts.material.uniforms.uTime.value = t;
       if (dust) dust.material.uniforms.uTime.value = t;
       for (const f of this.flicker) {

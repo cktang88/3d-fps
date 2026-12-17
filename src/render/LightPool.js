@@ -130,7 +130,8 @@ export class LightPool {
       const src = s.src;
       L.color.copy(src.color);
       L.intensity = src.intensity * Math.max(0, Math.min(1, s.fade));
-      L.distance = src.distance;
+      // A baked lamp (world/LampBake.js) already lights the diffuse: the slot adds its specular only.
+      L.distance = src.userData.baked ? -(src.distance || 1e4) : src.distance;
       L.decay = src.decay;
       if (s.fading && s.pos) L.position.copy(s.pos); else src.getWorldPosition(L.position); // movers (flares) track every frame
     }

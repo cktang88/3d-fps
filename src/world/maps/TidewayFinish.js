@@ -118,6 +118,15 @@ export function hallFloor(level, key, route) {
       tone *= .93 + .14 * hallHash(id, 9u);
       col = mix(mean, mix(binder, tone, chip), detail);
     }
+    // Further away a few chips share each pixel, but their mix still varies
+    // from spot to spot. Keep that as a soft salt-and-pepper grain until a
+    // pixel spans several centimetres, so the floor does not turn to plaster.
+    float grain = (1. - detail) * (1. - smoothstep(.014, .045, px));
+    if (grain > 0.) {
+      vec2 gq = vUWP.xz / .011, gi = floor(gq), gf = fract(gq), gs = gf * gf * (3. - 2. * gf);
+      float n = mix(mix(hallHash(gi, 13u), hallHash(gi + vec2(1, 0), 13u), gs.x), mix(hallHash(gi + vec2(0, 1), 13u), hallHash(gi + 1., 13u), gs.x), gs.y);
+      col *= 1. + grain * .2 * (n - .5);
+    }
     // Plus or minus 3% between panels, and the cloud within a panel.
     diffuseColor.rgb = col * (.97 + .06 * jit) * (.985 + .03 * cloud);
     diffuseColor.rgb *= mix(.93, 1., joint);
@@ -253,6 +262,69 @@ export function quayAds(s) {
   return [[s*12.1,-15.85,s>0?5:4,s>0?6:5], [s*5,-14.3,s>0?3:1,s>0?0:2]];
 }
 
+// The tram platform is raised to 0.25 m for near-level boarding, 5 cm below
+// the car floors. It is level along both cars and 1 m past their outer
+// ends, and falls at 1 in 12 to the hall frontage, to the forecourts past
+// the ends and to the dropped crossing between the cars. Its edge stands
+// 9 cm from the car bodies. Everything on the platform stands on stopFloor.
+export const STOP = { top: 0.25, back: 10.2, edge: 20.16, end: 21.15, crossing: 1.05, run: 3 };
+export function stopFloor(x, z) {
+  const { top, back, edge, end, crossing, run } = STOP, ax = Math.abs(x);
+  if (z < back || z > edge || ax > end + run) return 0;
+  const cross = Math.hypot(Math.max(ax - crossing, 0), edge - z);
+  return top * Math.min(1, Math.max(0, Math.min(z - back, end + run - ax, cross) / run));
+}
+// Detail for fittings on the raised platform: the same calls, dy higher.
+// Every detail call ends in add, so lifting there lifts them all.
+export function raiseDetail(d, dy) {
+  const raised = Object.create(d);
+  raised.add = (g, ...rest) => d.add(g.translate(0, dy, 0), ...rest);
+  return raised;
+}
+// Where the end ramps meet the street level.
+const STOP_END = (STOP.end + STOP.run).toFixed(2);
+const stopGlsl = /* glsl */`
+  float stopFloor(vec2 p) {
+    float ax = abs(p.x);
+    if (p.y < ${STOP.back.toFixed(2)} || p.y > ${STOP.edge.toFixed(2)} || ax > ${STOP_END}) return 0.;
+    float cross = length(vec2(max(ax - ${STOP.crossing.toFixed(2)}, 0.), ${STOP.edge.toFixed(2)} - p.y));
+    return ${STOP.top.toFixed(2)} * clamp(min(min(p.y - ${STOP.back.toFixed(2)}, ${STOP_END} - ax), cross) / ${STOP.run.toFixed(1)}, 0., 1.);
+  }
+  // Lozenge tactile in buff slabs 400 mm square: raised lozenges 80 x 30 x
+  // 6 mm, crowns worn pale and grime in the valleys. q is metres along the
+  // strip and back from its front edge; the slab joint comes back in w and
+  // the world normal is tilted on the lozenge flanks.
+  vec4 lozenge(vec2 q, float depth, float px, inout vec3 nW) {
+    vec2 lq = q / vec2(.12, .0667);
+    lq.x += .5 * mod(floor(lq.y), 2.);
+    vec2 l = (fract(lq) - .5) * vec2(.12, .0667);
+    float side = abs(l.y) - .015, tip = (abs(l.x) + abs(l.y) - .04) * .7071;
+    float dz = max(side, tip);
+    float crown = 1. - smoothstep(-.0065, -.0055, dz), valley = smoothstep(-.0005, .0005, dz);
+    float fade = 1. - smoothstep(.002, .012, px);
+    vec2 g = side > tip ? vec2(0., sign(l.y)) : .7071 * sign(l);
+    float slope = (1. - crown) * (1. - valley) * fade;
+    nW = normalize(vec3(g.x * slope, 1., g.y * slope));
+    vec3 col = mix(vec3(.584, .445, .195), vec3(.687, .571, .323), crown * fade);
+    col = mix(col, vec3(.147, .109, .051) * .8, valley * .55 * fade);
+    col = mix(col, vec3(.52, .4, .18), 1. - fade);
+    vec2 sj = vec2(abs(fract(q.x / .4 + .5) - .5) * .4, min(q.y, depth - q.y));
+    return vec4(col, 1. - smoothstep(.002, .002 + px, min(sj.x, sj.y)));
+  }
+  // Blister paving at a dropped crossing: flat-topped domes 25 mm across on
+  // a 66 mm square grid, in the same buff slabs.
+  vec4 blister(vec2 q, float depth, float px, inout vec3 nW) {
+    vec2 l = (fract(q / .0667) - .5) * .0667;
+    float r = length(l), fade = 1. - smoothstep(.002, .012, px);
+    float flank = smoothstep(.0125, .0135, r) * (1. - smoothstep(.0165, .0175, r)) * fade;
+    nW = normalize(vec3(l / max(r, 1e-4) * flank * .8, 1.).xzy);
+    vec3 col = mix(vec3(.584, .445, .195), vec3(.687, .571, .323), (1. - smoothstep(.0125, .0135, r)) * fade);
+    col = mix(col, vec3(.52, .4, .18), 1. - fade);
+    vec2 sj = vec2(abs(fract(q.x / .4 + .5) - .5) * .4, min(q.y, depth - q.y));
+    return vec4(col, 1. - smoothstep(.002, .002 + px, min(sj.x, sj.y)));
+  }
+`;
+
 // The outer totems stand back from the trams, clear of the door zone. On
 // the east side the deck pier fills x 14.7-16, so that totem stands west of it.
 export function tramAds(s) {
@@ -291,10 +363,35 @@ export function platform(level, key, sign) {
     bool gate = !foot && abs(deck.x) < 40. && (abs(deck.x) > 30. || (abs(deck.x) > 20. && abs(deck.y) < 10.));
     if ((gate || foot || (abs(deck.x) <= 30. && abs(deck.y) >= 10.)) && vUWN.y > .8 && uUnifyMode < 1.5) {
       // The platform is paved. The tramway beyond its edge is asphalt with
-      // a darker, smoother wearing course.
-      float road = foot ? 0. : step(19.95, deck.y) * step(abs(deck.x), 33.3);
+      // a darker, smoother wearing course. Past the raised stop's end ramps
+      // the old painted edge line still marks where it begins.
+      float stopX = abs(deck.x);
+      bool stop = !foot && !gate && stopX < ${STOP_END};
+      float road = foot ? 0. : step(stop ? ${STOP.edge.toFixed(2)} : 19.95, deck.y) * step(stopX, 33.3);
       float paving = road < .5 && (gate || (deck.y > 13. && deck.y < 19.95)) ? min(mask.x, mask.y) : 1.;
       diffuseColor.rgb *= (.53 + .47 * paving) * mix(.84 + .31 * pits.b, .5 + .08 * pits.b, road);
+      if (stop && deck.y > 19.) {
+        // Raised stop: a lozenge warning strip behind the gold line, blister
+        // paving where the crossing between the cars drops flush, and the
+        // shadow under the edge nosing on the track bed in front.
+        float px = max(deckFw.x, deckFw.y), crossing = ${STOP.crossing.toFixed(2)}, stopEdge = ${STOP.edge.toFixed(2)};
+        vec3 nW = vec3(0., 1., 0.);
+        vec4 tactile = vec4(-1.);
+        if (stopX < crossing && deck.y > stopEdge - .8 && deck.y < stopEdge) {
+          tactile = blister(vec2(deck.x + 1.2, deck.y - stopEdge + .8), .8, px, nW);
+        } else if (stopX > crossing && stopX < ${STOP_END} - .7 && deck.y > 19.15 && deck.y < 19.55) {
+          tactile = lozenge(vec2(stopX - crossing, deck.y - 19.15), .4, px, nW);
+          nW.x *= sign(deck.x);
+        }
+        if (tactile.x >= 0.) {
+          diffuseColor.rgb = mix(tactile.rgb, vec3(.028, .027, .025), tactile.w) * mix(1., .56, uWet);
+          roughnessFactor = mix(mix(.72, .3, uWet), mix(.55, .08, uWet), tactile.w);
+          metalnessFactor = 0.;
+          normal = normalize((viewMatrix * vec4(nW, 0.)).xyz);
+        }
+        float drop = stopFloor(vec2(deck.x, stopEdge - .001)) / ${STOP.top.toFixed(2)};
+        if (deck.y > stopEdge) diffuseColor.rgb *= 1. - .55 * drop * (1. - smoothstep(0., .45, deck.y - stopEdge));
+      }
       if (foot) {
         // Footway: 600 x 450 mm concrete flags in stretcher bond from the
         // kerb, 4 mm dark joints, one in twenty cracked and a few sunk
@@ -352,21 +449,9 @@ export function platform(level, key, sign) {
         // 6 mm, crowns worn pale, grime in the valleys.
         vec3 nW = vec3(0., 1., 0.);
         if (deck.x > -22.6 && deck.x < -2.6 && deck.y > 23.45 && deck.y < 23.85) {
-          vec2 lq = vec2(deck.x / .12, (deck.y - 23.45) / .0667);
-          lq.x += .5 * mod(floor(lq.y), 2.);
-          vec2 l = (fract(lq) - .5) * vec2(.12, .0667);
-          float side = abs(l.y) - .015, tip = (abs(l.x) + abs(l.y) - .04) * .7071;
-          float dz = max(side, tip);
-          float crown = 1. - smoothstep(-.0065, -.0055, dz), valley = smoothstep(-.0005, .0005, dz);
-          float fade = 1. - smoothstep(.002, .012, px);
-          vec2 g = side > tip ? vec2(0., sign(l.y)) : .7071 * sign(l);
-          float slope = (1. - crown) * (1. - valley) * fade;
-          nW = normalize(vec3(g.x * slope, 1., g.y * slope));
-          col = mix(vec3(.584, .445, .195), vec3(.687, .571, .323), crown * fade);
-          col = mix(col, vec3(.147, .109, .051) * .8, valley * .55 * fade);
-          col = mix(col, vec3(.52, .4, .18), 1. - fade);
-          vec2 sj = vec2(abs(fract(deck.x / .4 + .5) - .5) * .4, min(deck.y - 23.45, 23.85 - deck.y));
-          joint = 1. - smoothstep(.002, .002 + px, min(sj.x, sj.y));
+          vec4 tactile = lozenge(vec2(deck.x, deck.y - 23.45), .4, px, nW);
+          col = tactile.rgb;
+          joint = tactile.w;
           footPool = 0.;
         }
         col = mix(col, vec3(.028, .027, .025), joint);
@@ -518,5 +603,5 @@ export function platform(level, key, sign) {
         totalEmissiveRadiance += glow * sheen * paving * uWet * .54;
       }
     }
-  `, reflections, { stationSigns: { value: sign.map } });
+  `, stopGlsl + reflections, { stationSigns: { value: sign.map } });
 }

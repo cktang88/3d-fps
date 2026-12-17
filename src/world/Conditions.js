@@ -27,6 +27,27 @@ export function chooseConditions(settings, previous, random = Math.random) {
   };
 }
 
+// Tideway is a rainy night port. Overcast city night has no key light: a
+// trace of moon, a dim warm skyglow fill, and the lamps (baked, LampBake.js)
+// light the place. Linear skyglow colours from night references.
+export const NIGHT = {
+  sun: 0.04, hemi: 0.1, hemiSky: 0x3a332c, hemiGround: 0x18130f, env: 0.1, fog: 0.011,
+  horizon: [0.042, 0.035, 0.028], zenith: [0.011, 0.011, 0.013],
+};
+export function applyNight(level, hemi) {
+  const g = level.game, scene = g.renderer.scene;
+  level.sun.intensity = NIGHT.sun;
+  level.sun.color.setRGB(0.7, 0.78, 1);
+  hemi.color.setHex(NIGHT.hemiSky); hemi.groundColor.setHex(NIGHT.hemiGround); hemi.intensity = NIGHT.hemi;
+  scene.environmentIntensity = NIGHT.env;
+  level.sky.material.color.setRGB(1, 1, 1);
+  scene.fog.density = NIGHT.fog;
+  scene.fog.color.setRGB(...NIGHT.horizon);
+  Materials.unify.uWet.value = skies.rain.wet;
+  g.renderer.setSun(level.sunDir, new Color(0, 0, 0));
+  g.ambience?.weather?.setPrecipitation(true);
+}
+
 const up = new Vector3(0, 1, 0);
 export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
   const g = level.game, scene = g.renderer.scene, sun = level.sun;
@@ -36,6 +57,11 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
   const shaftDirection = level.sunDir.clone();
   const skyFill = hemi.color.clone(), groundFill = hemi.groundColor.clone();
   return () => {
+    if (level.mapId === 'tideway') {
+      applyNight(level, hemi);
+      level.conditions = { time: 'night', weather: 'rain' };
+      return;
+    }
     const current = chooseConditions(g.settings, level.conditions);
     const time = times[current.time], sky = skies[current.weather];
     const nightPort = level.mapId === 'tideway';
