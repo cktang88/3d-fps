@@ -1138,7 +1138,7 @@ export class ViewModel {
     this.sprintCarry.target = sprint ? 1 : 0;
     const settleTime = w.adsT > 0 ? s.ads : s.sprintToFire;
     // Ease into the tucked carry; sprint-to-fire still sets the way out.
-    this.sprintCarry.k = sprint ? 14 * 14 : clamp(3.2 / settleTime, 18, 32) ** 2;
+    this.sprintCarry.k = sprint ? 13 * 13 : clamp(3.2 / settleTime, 18, 32) ** 2;
     this.sprintBlend = this.sprintCarry.update(dt);
     this.sprintLift.target = sprint && p.tacSprint ? 1 : 0;
     const tactical = this.sprintLift.update(dt);
@@ -1372,7 +1372,7 @@ export class ViewModel {
         _k[0] += tuck.x; _k[1] += tuck.y; _k[2] += tuck.z;
       }
       _k[0] += scale * 0.95 * swing * gait;
-      _k[1] += scale * (3.2 * high - 0.62 * bounce * gait);
+      _k[1] += scale * (3.2 * high - 0.7 * bounce * gait);
       _k[2] -= scale * 0.35 * bounce * gait;
       _k[3] += 12 * high - 1.6 * nod * gait;
       _k[4] += 1.4 * twist * gait;

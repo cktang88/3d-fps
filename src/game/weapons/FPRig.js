@@ -61,7 +61,7 @@ export const FP_TUNE = {
     // Sprint carry, turned about the firing hand: cm right / up / back, pitch / yaw / roll deg
     // (ViewModel._updateRig). Low ready: muzzle down and left, canted to show the receiver's
     // right side. ViewModel also draws the gun in toward the chest by its hip depth.
-    sprintPose: [-2, -4, 0, -20, 21, 40] },
+    sprintPose: [-2, -6.5, 0, -23, 21, 40] },
   // Measured on the FP models (tools/blender/measure_sights.py, WeaponRoot-local = gun frame, K-space).
   // M4A1 (Firewarden model): BUIS aperture centre / front post tip (rear-view renders), flat-top rail ahead of the BUIS.
   m4a1: { ironRear: [0, 0.2498, 0.255], ironFront: [0, 0.2404, -0.505], rail: [0, 0.1786, 0.06], gunTint: 0.42, hipPush: 1.12 },
