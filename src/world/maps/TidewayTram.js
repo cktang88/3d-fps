@@ -1180,7 +1180,7 @@ function cabInterior(c, k) {
   for (let i = 0; i < 16; i++) {
     const v = side(-0.05 + (i % 8) * 0.075), s0 = -0.15 + Math.floor(i / 8) * 0.05;
     const tone = [0x3aff7a, 0xffb02e, 0xf4f7ff, 0x2e8bff][i % 4];
-    d.add(turned([[0.018, 0], [0.018, 0.006], [0.015, 0.009], [0, 0.009]], 6, at(s0, v).toArray(), at(s0, v, 1).toArray()), glow(tone, 0.6), 'light');
+    d.add(turned([[0.018, 0], [0.018, 0.006], [0.015, 0.009], [0, 0.009]], 8, at(s0, v).toArray(), at(s0, v, 1).toArray()), glow(tone, 0.6), 'light');
   }
   d.add(turned([[0.012, 0], [0.012, 0.02], [0.03, 0.022], [0.03, 0.03], [0.022, 0.038], [0, 0.04]], 14, at(-0.1, side(0.56)).toArray(), at(-0.1, side(0.56), 1).toArray()), 0xd01818, 'enamel');
   d.add(turned([[0.05, 0], [0.058, 0.004], [0.058, 0.012], [0.05, 0.012]], 20, at(0.04, side(-0.52)).toArray(), at(0.04, side(-0.52), 1).toArray()), 0xd4d9db, 'stainless');

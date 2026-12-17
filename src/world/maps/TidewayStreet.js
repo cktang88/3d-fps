@@ -182,6 +182,31 @@ function block(pts, depth, c = 0) {
   return geometry(pos);
 }
 
+// A bracket of convex side profile pts [[z, y]] (z out from the wall)
+// and width across x, without the face against the wall.
+function prism(pts, width) {
+  const pos = [], hw = width / 2, at = (p, x) => [x, p[1], p[0]];
+  const cz = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  const tri = (a, b, c) => {
+    // Wind each face away from the centre of the convex solid.
+    const u = b.map((v, i) => v - a[i]), v = c.map((q, i) => q - a[i]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const o = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3 - cy, (a[2] + b[2] + c[2]) / 3 - cz];
+    pos.push(...a, ...(n[0] * o[0] + n[1] * o[1] + n[2] * o[2] >= 0 ? [...b, ...c] : [...c, ...b]));
+  };
+  for (const x of [-hw, hw]) for (let i = 1; i + 1 < pts.length; i++) tri(at(pts[0], x), at(pts[i], x), at(pts[i + 1], x));
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length];
+    if (p[0] < 1e-6 && q[0] < 1e-6) return;
+    tri(at(p, -hw), at(q, -hw), at(q, hw));
+    tri(at(p, -hw), at(q, hw), at(p, hw));
+  });
+  return geometry(pos);
+}
+// Side profiles of the cornice modillions and the window-hood consoles.
+const MODILLION = [[0, 0], [0.08, 0], [0.27, 0.07], [0.27, 0.11], [0, 0.11]];
+const HOOD_CONSOLE = [[0, 0], [0.05, 0], [0.11, 0.24], [0.11, 0.34], [0, 0.34]];
+
 // A grid surface y = f(x, z) over w by d, centred on the origin.
 function field(w, dep, nx, nz, f, colour) {
   const pos = [], idx = [], col = colour ? [] : null;
@@ -632,17 +657,49 @@ function streetAtlas() {
 
   // ---- Roller shutter laths, 512 x 256, with tags and fly posters. The
   // corrugation is geometry; the card carries paint, rust and graffiti. ----
+  // A tag is one hand-sprayed stroke: looping letter-like curves joined
+  // without lifting the can, a soft halo of overspray, runs where the
+  // paint pooled, and the shop's grey buff paint rolled over older ones.
+  const tag = (x0, y0, size, c, letters) => {
+    const pts = [];
+    let x = x0;
+    for (let i = 0; i < letters; i++) {
+      const up = y0 - size * (0.7 + rnd() * 0.5), low = y0 + size * (0.05 + rnd() * 0.15);
+      pts.push([x, low], [x + size * (0.1 + rnd() * 0.2), up], [x + size * (0.3 + rnd() * 0.3), low - size * rnd() * 0.4]);
+      if (rnd() < 0.5) pts.push([x + size * 0.15, y0 - size * 0.35], [x + size * 0.55, y0 - size * (0.3 + rnd() * 0.4)]);
+      x += size * (0.45 + rnd() * 0.25);
+    }
+    const stroke = (width, colour, alpha) => {
+      ctx.globalAlpha = alpha; ctx.strokeStyle = colour; ctx.lineWidth = width;
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(...pts[0]);
+      for (let i = 1; i + 1 < pts.length; i += 2) ctx.quadraticCurveTo(...pts[i], ...pts[i + 1]);
+      ctx.stroke();
+    };
+    stroke(size * 0.34, c, 0.12);
+    stroke(size * 0.22, c, 0.2);
+    stroke(size * 0.11, '#111', 0.9);
+    stroke(size * 0.07, c, 1);
+    // Runs from the lowest points of the stroke.
+    for (const [px, py] of pts) if (py > y0 && rnd() < 0.6) {
+      const len = 6 + rnd() * size * 0.6;
+      ctx.globalAlpha = 0.85; rect(px - 1, py, 2, len, c); disc(px, py + len, 2, c);
+    }
+    ctx.globalAlpha = 1;
+  };
+  const buff = (x, y, w, h) => {
+    // Rollered grey buff paint with ragged ends.
+    rect(x, y, w, h, '#7d8287');
+    for (let i = 0; i < 18; i++) rect(x + w - 4 + rnd() * 10, y + rnd() * h, 4 + rnd() * 8, 3 + rnd() * 8, '#7d8287');
+    ctx.globalAlpha = 0.25; for (let yy = y; yy < y + h; yy += 5) rect(x, yy, w, 2, '#6c7176'); ctx.globalAlpha = 1;
+  };
   for (let k = 0; k < 2; k++) cell('shutter' + k, k * 512, 1152, 512, 256, (w, h) => {
     rect(0, 0, w, h, k ? '#8b9096' : '#9a9fa3');
     for (let y = 0; y < h; y += 8) { rect(0, y, w, 1, '#6f757b'); rect(0, y + 4, w, 1, '#b2b7ba'); }
     age(w, h, 0.35);
-    const tags = k ? [['#e2345c', 'SKOR'], ['#1c1c1c', 'NOX 22'], ['#3fb0ff', 'tide']] : [['#111', 'KAZE'], ['#f2c12e', 'RUSH'], ['#ffffff', 'B.O.W']];
-    tags.forEach(([c, s], i) => {
-      ctx.save(); ctx.translate(90 + i * 160 + rnd() * 30, 90 + rnd() * 110); ctx.rotate(-0.15 + rnd() * 0.3);
-      ctx.font = `italic bold ${44 + rnd() * 24}px sans-serif`; ctx.lineWidth = 7; ctx.strokeStyle = '#000';
-      ctx.textAlign = 'center'; ctx.strokeText(s, 0, 0); ctx.fillStyle = c; ctx.fillText(s, 0, 0);
-      ctx.restore();
-    });
+    if (k) buff(40, 60, 190, 90); else buff(300, 30, 160, 120);
+    const tags = k ? ['#e2345c', '#1c1c1c', '#3fb0ff'] : ['#111111', '#f2c12e', '#f4f4f0'];
+    tags.forEach((c, i) => tag(30 + i * 160 + rnd() * 30, 120 + rnd() * 90, 50 + rnd() * 30, c, 3 + floor(rnd() * 3)));
     rect(0, h - 30, w, 30, 'rgba(30,24,18,0.45)');
   });
   cell('posters', 1024, 1152, 512, 256, (w, h) => {
@@ -730,6 +787,75 @@ function streetAtlas() {
     age(w, h, 0.1);
   });
 
+  // ---- Carton fronts, sixteen 64 x 96 designs: a brand band, the product
+  // picture, the name and the small print. ----
+  const brands = ['OATS', 'CRISP', 'TEA', 'RICE', 'CORN', 'BRAN', 'SOAP', 'MILK', 'PASTA', 'COCOA', 'FLAKE', 'BEANS', 'SUGAR', 'SALT', 'WAFER', 'TABS'];
+  const inks = ['#c8102e', '#0a3d91', '#f2b705', '#1e7b34', '#e86a10', '#6b2c91', '#f3efe6', '#1b1b1b', '#8a5a2b', '#0f8fb3', '#d6336c', '#7cb518'];
+  cell('packs', 0, 1792, 1024, 96, () => {
+    for (let k = 0; k < 16; k++) {
+      const x = k * 64, c = inks[k % 12], c2 = inks[(k * 5 + 3) % 12];
+      rect(x, 0, 64, 96, c);
+      rect(x, 0, 64, 18, c2);
+      text(brands[k], x + 32, 9, 11, c2 === '#f3efe6' || c2 === '#f2b705' ? '#1b1b1b' : '#ffffff');
+      if (k % 3 === 0) { disc(x + 32, 50, 17, '#f3efe6'); disc(x + 32, 50, 12, c2); }
+      else if (k % 3 === 1) { pill(x + 10, 30, 44, 34, 8, '#f3efe6'); for (let i = 0; i < 5; i++) disc(x + 18 + i * 7, 47 + (i % 2) * 5, 4, c2); }
+      else { rect(x + 8, 28, 48, 38, 'rgba(255,255,255,0.85)'); rect(x + 14, 40, 36, 16, c2); }
+      text(brands[(k + 7) % 16].toLowerCase(), x + 32, 76, 10, c === '#f3efe6' ? '#333' : '#fff', 'center', 'normal');
+      rect(x + 6, 86, 52, 3, 'rgba(255,255,255,0.6)');
+      ctx.fillStyle = grad(x, 0, x + 64, 0, [[0, 'rgba(0,0,0,0.25)'], [0.35, 'rgba(255,255,255,0.08)'], [1, 'rgba(0,0,0,0.2)']]);
+      ctx.fillRect(x, 0, 64, 96);
+    }
+  });
+  // ---- Furniture standing part way into a room, 256 x 128 per design on
+  // a clear ground: the interior shader cuts them out by alpha. ----
+  cell('furn', 0, 1888, 1024, 128, () => {
+    const at = k => k * 256;
+    // A sofa seen from behind, a standard lamp beside it.
+    pill(at(0) + 40, 64, 150, 64, 12, '#5d4636'); pill(at(0) + 30, 52, 24, 76, 8, '#4f3b2d'); pill(at(0) + 176, 52, 24, 76, 8, '#4f3b2d');
+    rect(at(0) + 222, 20, 4, 108, '#2a2420'); pill(at(0) + 206, 6, 36, 22, 4, '#d9c8a6');
+    // A dining table with two chair backs and a vase.
+    rect(at(1) + 50, 74, 160, 8, '#6e5236'); rect(at(1) + 58, 82, 6, 46, '#5a4430'); rect(at(1) + 196, 82, 6, 46, '#5a4430');
+    for (const x of [70, 150]) { rect(at(1) + x, 52, 34, 6, '#4a3626'); rect(at(1) + x, 52, 5, 76, '#4a3626'); rect(at(1) + x + 29, 52, 5, 76, '#4a3626'); rect(at(1) + x + 4, 66, 26, 4, '#4a3626'); }
+    pill(at(1) + 122, 54, 14, 20, 5, '#6f8fa6'); disc(at(1) + 129, 50, 7, '#c96a5a');
+    // An armchair, a side table with a lamp and a pot plant.
+    pill(at(2) + 40, 60, 90, 68, 14, '#3f5a6b'); pill(at(2) + 30, 78, 22, 50, 8, '#344c5b'); pill(at(2) + 120, 78, 22, 50, 8, '#344c5b');
+    rect(at(2) + 160, 84, 40, 6, '#5a4430'); rect(at(2) + 176, 90, 6, 38, '#5a4430'); rect(at(2) + 174, 62, 4, 22, '#333'); pill(at(2) + 162, 44, 30, 20, 4, '#e8d8b8');
+    pill(at(2) + 214, 100, 22, 28, 4, '#8a5a40'); for (let i = 0; i < 7; i++) { ctx.fillStyle = '#4a7434'; ctx.beginPath(); ctx.ellipse(at(2) + 225 + Math.cos(i) * 10, 92 - i * 7, 10, 4, i * 0.8, 0, 7); ctx.fill(); }
+    // A desk chair and a low bookcase.
+    rect(at(3) + 30, 40, 100, 88, '#5a4434'); for (let r = 0; r < 3; r++) { rect(at(3) + 34, 66 + r * 28, 92, 3, '#3a2b20'); books(at(3) + 36, 66 + r * 28, 88, 12, r * 5); }
+    pill(at(3) + 160, 50, 46, 50, 10, '#26292c'); rect(at(3) + 181, 100, 5, 18, '#26292c'); rect(at(3) + 160, 118, 46, 5, '#26292c');
+  });
+  // ---- Tram network map and fares for the terminus office window ----
+  cell('netmap', 512, 1408, 512, 256, (w, h) => {
+    rect(0, 0, w, h, '#f6f5f0'); rect(0, 0, w, 30, '#1d2b3a'); text('TIDEWAY TRAMS · NETWORK', 256, 16, 15, '#ffcf7a');
+    ctx.lineCap = 'round';
+    const line = (c, pts) => { ctx.strokeStyle = c; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(...pts[0]); for (const p of pts.slice(1)) ctx.lineTo(...p); ctx.stroke(); };
+    line('#e86a10', [[30, 200], [150, 200], [220, 130], [480, 130]]);
+    line('#1f5f9e', [[60, 60], [220, 130], [300, 210], [470, 210]]);
+    line('#2b8a3e', [[256, 50], [256, 240]]);
+    for (const [x, y] of [[30, 200], [90, 200], [150, 200], [220, 130], [300, 130], [380, 130], [480, 130], [60, 60], [140, 95], [300, 210], [390, 210], [470, 210], [256, 50], [256, 180], [256, 240]]) {
+      disc(x, y, 6, '#ffffff'); ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.stroke();
+    }
+    ['Tideway', 'Old Port', 'East Bank', 'Junction', 'Palace', 'Pier 06'].forEach((s, i) => text(s, [470, 60, 470, 230, 256, 140][i], [116, 46, 226, 120, 258, 214][i], 11, '#222', 'center', 'normal'));
+    age(w, h, 0.12);
+  });
+  cell('fares', 1536, 1664, 256, 256, (w, h) => {
+    rect(0, 0, w, h, '#ffffff'); rect(0, 0, w, 40, '#ffb02e'); text('FARES', 128, 21, 22, '#1d2b3a');
+    ['Single', 'Return', 'Day', 'Week', 'Child'].forEach((s, i) => {
+      rect(14, 54 + i * 38, w - 28, 1, '#c9c9c4');
+      text(s, 24, 72 + i * 38, 15, '#1d2b3a', 'left', 'bold');
+      text(['2.40', '4.20', '5.60', '19.00', '1.20'][i], w - 24, 72 + i * 38, 15, '#1d2b3a', 'right', 'bold');
+    });
+    age(w, h, 0.1);
+  });
+  // ---- Card validator screen ----
+  cell('validator', 1792, 1664, 128, 128, (w, h) => {
+    rect(0, 0, w, h, '#0d1a26'); rect(10, 10, w - 20, 58, grad(0, 10, 0, 68, [[0, '#2f6db3'], [1, '#173a66']]));
+    text('TOUCH IN', 64, 30, 15, '#ffffff'); text('card · phone', 64, 52, 11, '#cfe2f5', 'center', 'normal');
+    ctx.strokeStyle = '#ffcf1f'; ctx.lineWidth = 4;
+    for (let r = 10; r <= 34; r += 12) { ctx.beginPath(); ctx.arc(64, 112, r, -2.4, -0.7); ctx.stroke(); }
+  });
+
   return { canvas, cells, size: [W, H] };
 }
 
@@ -775,19 +901,166 @@ function atlasLayer(level, atlas, name, lit) {
   return add;
 }
 
+// Rooms behind the upper windows by interior mapping. Each window is one
+// quad; its fragments cast the view ray into a box room behind the glass
+// and shade whichever face it meets: the back wall from the atlas, a
+// ceiling that brightens toward the lamp, the floor and side walls, a
+// furniture cut-out part way in and the curtains or blind at the glass.
+const ROOM_VERT = /* glsl */`
+attribute vec3 roomPos; attribute vec2 roomRight; attribute vec3 roomSize; attribute vec4 roomWin;
+attribute vec4 roomBack; attribute vec4 roomFurn; attribute vec4 roomTone; attribute vec4 roomCloth;
+varying vec3 vRoomPos; varying vec3 vRoomWorld; varying vec2 vRoomRight; varying vec3 vRoomSize; varying vec4 vRoomWin;
+varying vec4 vRoomBack; varying vec4 vRoomFurn; varying vec4 vRoomTone; varying vec4 vRoomCloth;`;
+const ROOM_VERT_MAIN = /* glsl */`
+vRoomPos = roomPos; vRoomRight = roomRight; vRoomSize = roomSize; vRoomWin = roomWin;
+vRoomBack = roomBack; vRoomFurn = roomFurn; vRoomTone = roomTone; vRoomCloth = roomCloth;
+vRoomWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`;
+const ROOM_FRAG = /* glsl */`
+uniform sampler2D uAtlas; uniform vec2 uAtlasSize;
+varying vec3 vRoomPos; varying vec3 vRoomWorld; varying vec2 vRoomRight; varying vec3 vRoomSize; varying vec4 vRoomWin;
+varying vec4 vRoomBack; varying vec4 vRoomFurn; varying vec4 vRoomTone; varying vec4 vRoomCloth;
+// Sample an atlas cell (x, y, w, h in uv) at a mip level that follows the
+// footprint of one pixel carried to distance t behind the glass.
+vec4 roomCell(vec4 cell, vec2 uv, float metres, float px, float stretch) {
+  float texels = cell.z * uAtlasSize.x / metres;
+  return textureLod(uAtlas, cell.xy + clamp(uv, .002, .998) * cell.zw, max(0., log2(max(px * stretch * texels, 1e-4))));
+}`;
+const ROOM_FRAG_MAIN = /* glsl */`
+{
+  vec3 V = normalize(vRoomWorld - cameraPosition);
+  vec2 inward = vec2(vRoomRight.y, -vRoomRight.x);
+  vec3 dir = vec3(dot(V.xz, vRoomRight), V.y, max(dot(V.xz, inward), .02));
+  dir.x = abs(dir.x) < 1e-4 ? 1e-4 : dir.x;
+  dir.y = abs(dir.y) < 1e-4 ? 1e-4 : dir.y;
+  vec3 p = vRoomPos;
+  float W2 = vRoomSize.x * .5, H = vRoomSize.y, D = vRoomSize.z;
+  float px = max(length(dFdx(vRoomPos)), length(dFdy(vRoomPos)));
+  float L = max(distance(cameraPosition, vRoomWorld), .1);
+  vec3 lim = vec3(dir.x > 0. ? W2 : -W2, dir.y > 0. ? H : 0., D);
+  vec3 tt = (lim - p) / dir;
+  float t = min(min(tt.x, tt.y), tt.z);
+  vec3 h = p + dir * t;
+  float on = step(.001, vRoomTone.a);
+  vec3 tone = vRoomTone.rgb;
+  vec3 lamp = vec3(vRoomWin.w, H - .08, D * .45);
+  vec3 dl = h - lamp;
+  float pool = 1. / (1. + dot(dl, dl) * .45);
+  float stretch = (L + t) / L;
+  vec3 back = roomCell(vRoomBack, vec2((h.x + W2) / vRoomSize.x, h.y / H), vRoomSize.x, px, stretch).rgb;
+  // The side walls take the back wall's paint from just under its cornice.
+  vec3 paint = textureLod(uAtlas, vRoomBack.xy + vec2(.06, .82) * vRoomBack.zw, 3.5).rgb;
+  vec3 lit;
+  if (t == tt.z) lit = back * 1.1;
+  else if (t == tt.y && dir.y > 0.) {
+    // Ceiling: brightest round the fitting, falling to 0.4 at the window.
+    lit = vec3(.85) * mix(.4, .9, h.z / D) * (.7 + .5 * pool);
+    lit += vec3(2.4) * (1. - smoothstep(.07, .1, length(dl.xz)));
+  } else if (t == tt.y) {
+    lit = vec3(.102, .067, .044) * (.6 + 1.1 * pool) * (.85 + .3 * fract(h.z / .14 + h.x * .01));
+  } else lit = paint * mix(.45, .9, h.z / D) * (.65 + .45 * pool);
+  // Furniture stands 1.6 m in, cut out by the atlas alpha.
+  if (vRoomFurn.z > 0.) {
+    float tf = (1.6 - p.z) / dir.z;
+    vec3 hf = p + dir * tf;
+    vec2 fuv = vec2((hf.x + W2) / vRoomSize.x, hf.y / 1.35);
+    if (tf < t && fuv.x > 0. && fuv.x < 1. && fuv.y > 0. && fuv.y < 1.) {
+      vec4 f = roomCell(vRoomFurn, fuv, vRoomSize.x, px, (L + tf) / L);
+      if (f.a > .5) lit = f.rgb * (.6 + .5 * pool);
+    }
+  }
+  vec3 col = on > .5 ? lit * tone : vec3(.0033, .004, .0052) * (1. + 2. * paint) + lit * .01;
+  // Window dressing just inside the glass: curtains, a roller or venetian
+  // blind, or a net across the lower sash.
+  float code = vRoomCloth.a;
+  if (code != 0.) {
+    vec3 hc = p + dir * (.07 - p.z) / dir.z;
+    float w2 = vRoomWin.x * .5, rise = (hc.y - vRoomWin.y) / max(vRoomWin.z - vRoomWin.y, .1);
+    float cover = 0., shade = 1.;
+    if (code > 0. && code < 1.) {
+      cover = step(w2 - code * vRoomWin.x, abs(hc.x));
+      shade = .62 + .38 * (.5 + .5 * sin(hc.x * 57.));
+    } else if (code < 0. && code > -1.) {
+      cover = step(1. + code, rise);
+      shade = .85 + .15 * smoothstep(1. + code, 1., rise);
+    } else if (code < -1.) {
+      cover = 1.;
+      shade = .35 + .65 * smoothstep(.2, .7, fract(hc.y / .045));
+    } else {
+      cover = max(step(rise, .5) * .75, step(w2 * .8, abs(hc.x)));
+      shade = .8 + .2 * sin(hc.x * 80.);
+    }
+    vec3 cloth = vRoomCloth.rgb * shade * (on > .5 ? tone * (.55 + .3 * pool) : vec3(.05));
+    col = mix(col, cloth, cover);
+  }
+  // A dark room shows mostly the sky in its glass.
+  float fres = .04 + .96 * pow(1. - dir.z, 5.);
+  col += (1. - on) * fres * vec3(.05, .065, .09);
+  diffuseColor.rgb = col;
+}`;
+function roomLayer(level, atlas) {
+  const pieces = [];
+  const [AW, AH] = atlas.size;
+  const cell = (id, crop = [0, 0, 1, 1]) => {
+    const [u, v, a, b] = atlas.cells[id];
+    return [(u + 1 + crop[0] * (a - 2)) / AW, 1 - (v + 1 + (crop[1] + crop[3]) * (b - 2)) / AH, (crop[2] * (a - 2)) / AW, (crop[3] * (b - 2)) / AH];
+  };
+  // One window: W wall space, opening x +- w/2 from y0 to y1 at depth z,
+  // the room floor at floorY, size [width, height, depth], back wall cell,
+  // furniture design (or -1), lamp tone (null when dark) and dressing.
+  const add = (W, { x, y0, y1, w, z = -0.3, floorY, size, back, crop, furn = -1, tone = null, cloth = null, dress = 0, lampX = 0 }) => {
+    const g = new THREE.PlaneGeometry(w, y1 - y0).translate(x, (y0 + y1) / 2, z).applyMatrix4(W.m);
+    const n = g.attributes.position.count, attr = (k, size, f) => {
+      const a = new Float32Array(n * size);
+      for (let i = 0; i < n; i++) a.set(f(i), i * size);
+      g.setAttribute(k, new THREE.BufferAttribute(a, size));
+    };
+    const local = new THREE.Vector3(), inv = W.m.clone().invert();
+    const right = new THREE.Vector3(1, 0, 0).applyMatrix3(new THREE.Matrix3().setFromMatrix4(W.m));
+    attr('roomPos', 3, i => { local.fromBufferAttribute(g.attributes.position, i).applyMatrix4(inv); return [local.x - x, local.y - floorY, 0]; });
+    attr('roomRight', 2, () => [right.x, right.z]);
+    attr('roomSize', 3, () => size);
+    attr('roomWin', 4, () => [w, y0 - floorY, y1 - floorY, lampX]);
+    attr('roomBack', 4, () => cell(back, crop));
+    attr('roomFurn', 4, () => furn >= 0 ? cell('furn', [furn / 4, 0, 0.25, 1]) : [0, 0, 0, 0]);
+    attr('roomTone', 4, () => tone ? [tone.r, tone.g, tone.b, 1] : [0, 0, 0, 0]);
+    attr('roomCloth', 4, () => cloth ? [cloth.r, cloth.g, cloth.b, dress] : [0, 0, 0, 0]);
+    g.deleteAttribute('uv');
+    g.deleteAttribute('normal');
+    pieces.push(g.toNonIndexed());
+  };
+  add.finish = map => {
+    if (!pieces.length) return;
+    const material = new THREE.MeshBasicMaterial({ name: 'tideway-street-rooms' });
+    material.onBeforeCompile = sh => {
+      sh.uniforms.uAtlas = { value: map };
+      sh.uniforms.uAtlasSize = { value: new THREE.Vector2(AW, AH) };
+      sh.vertexShader = ROOM_VERT + '\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + ROOM_VERT_MAIN);
+      sh.fragmentShader = ROOM_FRAG + '\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + ROOM_FRAG_MAIN);
+    };
+    material.customProgramCacheKey = () => 'tideway-street-rooms';
+    const mesh = new THREE.Mesh(mergeGeometries(pieces), material);
+    mesh.name = 'tideway-street-rooms';
+    mesh.matrixAutoUpdate = false;
+    level.group.add(mesh);
+  };
+  return add;
+}
+
 // The lit and printed street cards, shared with the streetcars' displays.
 export function streetLayers(level) {
   const atlas = streetAtlas();
   const lit = atlasLayer(level, atlas, 'tideway-street-lit', true);
   const print = atlasLayer(level, atlas, 'tideway-street-print', false);
+  const rooms = roomLayer(level, atlas);
   const finish = () => {
     const map = new THREE.CanvasTexture(atlas.canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
     lit.finish(map);
     print.finish(map);
+    rooms.finish(map);
   };
-  return { lit, print, finish };
+  return { lit, print, rooms, finish };
 }
 
 // ---------------------------------------------------------------------------
@@ -801,7 +1074,7 @@ function wallSpace(d, ox, oz, yaw) {
   const W = {
     yaw, at, m,
     add: (g, color, kind) => d.add(g.applyMatrix4(m), color, kind),
-    box: (x, y, z, w, h, dep, color, kind, r = 0) => { const p = at(x, y, z); return d.box(p[0], p[1], p[2], w, h, dep, color, kind, r, yaw); },
+    box: (x, y, z, w, h, dep, color, kind, r = 0, ry = 0, rx = 0, rz = 0) => { const p = at(x, y, z); return d.box(p[0], p[1], p[2], w, h, dep, color, kind, r, yaw + ry, rx, rz); },
     rod: (a, b, r, color, kind, seg, r2) => d.rod(at(...a), at(...b), r, color, kind, seg, r2),
     pipe: (pts, r, color, kind, radial, steps) => d.pipe(pts.map(p => at(...p)), r, color, kind, radial, steps),
     // A moulding run along a plan path [[x, z], ...] with its profile
@@ -866,7 +1139,7 @@ function consoleScrolls(W, x, y, z, H, D, Wd, color, kind) {
   }
 }
 
-export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
+export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = 'paving' }) {
   const trim = { nav: false, collide: false, map: false, cast: false };
   const glassMat = level.mats.get('glass');
   const hdr = (c, k) => new THREE.Color(c).multiplyScalar(k);
@@ -942,49 +1215,20 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
   level.box(footway, 0, FOOT / 2, (KERB + FACE) / 2, width, FOOT, FACE - KERB, { uv: 1.2, map: false });
 
   // ---- Building row ----
-  // A lit room is a shallow box behind the glass: a back card in the lamp's
-  // colour, ceiling and side walls that fall off away from the lamp, and the
-  // curtains, blinds or nets hanging inside the sash.
-  function room(W, x, y0, y1, w, on, tall, shallow) {
-    const zf = -0.4, zb = shallow ? -0.58 : -0.95, xa = x - w / 2 - 0.65, xb = x + w / 2 + 0.65;
-    const ya = y0 - (tall ? 0.1 : shallow ? 0.3 : 0.85), yb = y1 + 0.32;
+  // Rooms behind the windows are interior-mapped boxes 3.6 m deep. Only the
+  // first floor, close to the street, keeps modelled curtains and blinds;
+  // higher up the room shader draws the dressing at the glass.
+  const CLOTH = [[0x8a2f26, 0x2f4a6b, 0xc9b48f, 0x5d6b4a, 0x7a5a7a, 0xd8cfc2], [0xf1ead8, 0xe6e1d4, 0xd9c7a0, 0xb8c4c8], [0xe8e8e2, 0xd8d8d0], [0xf4f1ea]];
+  function room(W, x, y0, y1, w, on, tall, first) {
+    const floorY = y0 - (tall ? 0.1 : 0.85), height = max(2.7, y1 - floorY + 0.2);
     const tone = on ? pick(KELVIN).clone().multiplyScalar(0.72 + rnd() * 0.36) : null;
-    const card = on ? 'room' + floor(rnd() * 6) : 'dark' + floor(rnd() * 4);
-    W.card(lit, card, x, (ya + yb) / 2, zb, xb - xa, yb - ya, undefined, on ? tone : 1);
-    const P3 = (px, py, pz) => [px, py, pz];
-    const shade = k => on ? [0.86 * tone.r * k, 0.82 * tone.g * k, 0.76 * tone.b * k] : [0.05 * k, 0.05 * k, 0.055 * k];
-    // The lamp hangs near the middle of the room; the ceiling and floor
-    // brighten round it and fall away toward the window wall and corners.
-    const pendant = on && !shallow && rnd() < 0.55, lx = x + (rnd() - 0.5) * 0.4, lz = (zf + zb) / 2;
-    const fall = (px, pz, k) => k * (0.45 + 0.7 / (1 + ((px - lx) ** 2 + 4 * (pz - lz) ** 2) * 1.6));
-    const sheet = (y, k, n) => {
-      const list = [], nx = on ? 6 : 1, nz = on && !shallow ? 2 : 1;
-      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-        const a = xa + ((xb - xa) * i) / nx, c = xa + ((xb - xa) * (i + 1)) / nx, e = zf + ((zb - zf) * j) / nz, f = zf + ((zb - zf) * (j + 1)) / nz;
-        list.push({ p: [P3(a, y, e), P3(c, y, e), P3(c, y, f), P3(a, y, f)], c: [[a, e], [c, e], [c, f], [a, f]].map(([u, v]) => shade(fall(u, v, k))), n });
-      }
-      return list;
-    };
-    const box = quads([
-      ...sheet(yb, 0.9, [0, -1, 0]),
-      ...sheet(ya, 0.42, [0, 1, 0]),
-      { p: [P3(xa, ya, zf), P3(xa, yb, zf), P3(xa, yb, zb), P3(xa, ya, zb)], c: [shade(0.3), shade(0.5), shade(0.62), shade(0.4)], n: [1, 0, 0] },
-      { p: [P3(xb, ya, zf), P3(xb, yb, zf), P3(xb, yb, zb), P3(xb, ya, zb)], c: [shade(0.3), shade(0.5), shade(0.62), shade(0.4)], n: [-1, 0, 0] },
-    ]);
-    W.add(box, 0xffffff, on ? 'light' : 'laminate');
-    // A pendant shade, or a flush fitting on a plaster rose.
-    if (pendant) {
-      const ly = y1 - 0.12 - rnd() * 0.1;
-      W.rod([lx, yb, lz], [lx, ly + 0.17, lz], 0.004, 0x222222, 'metal', 4);
-      const fabric = new THREE.Color(pick([0xfff2dc, 0xf4e2c4, 0xe9dfd2, 0xffe1b0])).multiply(tone).multiplyScalar(1.6);
-      W.turn(prof([0.17, 0], [0.12, 0.18], [0.03, 0.2]), lx, ly, lz, fabric, 'light', 14);
-      W.turn(prof([0, -0.005], [0.11, -0.005]), lx, ly + 0.02, lz, hdr(0xfff2d8, 2.2).multiply(tone), 'light', 10);
-    } else if (on) {
-      W.turn(prof([0, -0.012], [0.08, -0.012], [0.1, -0.004], [0.16, -0.002]), lx, yb, lz, hdr(0xffffff, 1.0).multiply(tone), 'light', 12);
-      W.turn(prof([0, -0.02], [0.07, -0.02]), lx, yb, lz, hdr(0xfff6e8, 2.4).multiply(tone), 'light', 10);
-    }
+    const back = on ? 'room' + floor(rnd() * 6) : 'dark' + floor(rnd() * 4);
+    const kind = rnd(), type = kind < 0.38 ? 0 : kind < 0.62 ? 1 : kind < 0.8 ? 2 : 3, furn = rnd() < 0.75 ? floor(rnd() * 4) : -1;
+    const dress = first ? 0 : [0.26 + rnd() * 0.12, -(0.2 + rnd() * 0.55), -2, 2][type];
+    rooms(W, { x, y0, y1, w, floorY, size: [w + 1.3, height, 3.6], back, furn, tone, cloth: new THREE.Color(pick(CLOTH[type])), dress, lampX: (rnd() - 0.5) * 0.6 });
+    if (!first) return;
     // Window dressing.
-    const kind = rnd(), zc = -0.22, top = y1 - 0.06, inner = w - 0.1;
+    const zc = -0.22, top = y1 - 0.06, inner = w - 0.1;
     const cloth = c => on ? new THREE.Color(c).multiply(tone).multiplyScalar(0.55) : new THREE.Color(c).multiplyScalar(0.25);
     const ck = on ? 'light' : 'leaf';
     if (kind < 0.38) {
@@ -993,7 +1237,6 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
       const pw = inner * (0.26 + rnd() * 0.12), hang = (tall ? y1 - y0 : y1 - y0 + 0.4) - 0.08;
       for (const e of sides) W.add(drape(pw, hang, c).translate(x + e * (inner / 2 - pw / 2 + 0.04), top, zc), 0xffffff, ck);
       W.rod([x - inner / 2 - 0.08, top + 0.03, zc + 0.03], [x + inner / 2 + 0.08, top + 0.03, zc + 0.03], 0.012, 0x3a3026, 'metal', 6);
-      for (const e of sides) W.turn(prof([0.022, 0, 1], [0.024, 0.02, 1], [0, 0.03]), x + e * (inner / 2 + 0.08), top + 0.01, zc + 0.03, 0x3a3026, 'metal', 6);
     } else if (kind < 0.62) {
       // Roller blind part way down, with its bottom bar and pull cord.
       const drop = (y1 - y0) * (0.2 + rnd() * 0.55), c = cloth(pick([0xf1ead8, 0xe6e1d4, 0xd9c7a0, 0xb8c4c8]));
@@ -1027,7 +1270,7 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
   // the opening's foot in wall space.
   function windowBay(W, b, x, y0, w, h, { first = false, tall = false, attic = false, on = false, shallow = false } = {}) {
     const y1 = y0 + h, cy = (y0 + y1) / 2, jc = jitter(b.joinery, 0.04);
-    room(W, x, y0, y1, w, on, tall, shallow);
+    room(W, x, y0, y1, w, on, tall, first);
     const steel = b.sash === 'steel', casement = b.sash === 'casement' || tall;
     if (steel) {
       // Crittall-type steel window: slim bars, a grid of small panes and a
@@ -1054,7 +1297,6 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
           W.box(lx, yb + 0.25, -0.135, wi / 2 - 0.09, 0.42, 0.02, jc, 'enamel');
           W.frame(prof([0, 0], [0, 0.008], [-0.03, 0.002], [-0.03, 0]), lx, yb + 0.25, wi / 2 - 0.16, 0.32, -0.125, jc, 'enamel');
           for (const k of [0.35, 0.6, 0.85]) W.box(lx, yb + 0.45 + k * (leafH - 0.5), -0.15, wi / 2 - 0.09, 0.018, 0.022, jc, 'enamel');
-          W.turn(prof([0.006, 0], [0.012, 0.01, 1], [0.008, 0.03], [0, 0.034]), lx - e * (wi / 4 - 0.05), yb + leafH * 0.45, -0.115, 0xb59a52, 'metal', 6);
         } else W.box(lx - e * (wi / 4 - 0.06), yb + leafH * 0.45, -0.11, 0.016, 0.12, 0.02, 0xe8e8e8, 'laminate');
       }
       W.frame(MOULD.sash, x, y1 - 0.048 - fan / 2, wi, fan, -0.13, jc, 'enamel');
@@ -1062,23 +1304,16 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
       if (tall) for (const k of [-1, 0, 1]) W.box(x + k * wi / 4, y1 - 0.048 - fan / 2, -0.15, 0.018, fan - 0.09, 0.022, jc, 'enamel');
     } else {
       // Box sash: the upper sash runs on the outside, the lower inside, each
-      // with its glazing bars, a deep meeting rail and moulded horns.
+      // with its glazing bars and a deep meeting rail.
       const [nx, ny] = b.sash, hs = hi / 2 + 0.02;
       for (const [sy, sz, upper] of [[y1 - 0.048 - hs / 2, -0.112, true], [yb + hs / 2, -0.15, false]]) {
         W.frame(MOULD.sash, x, sy, wi, hs, sz, jc, 'enamel');
         glass(W, x, sy, sz - 0.016, wi - 0.09, hs - 0.09);
         for (let i = 1; i < nx; i++) W.box(x0 + (i * wi) / nx, sy, sz - 0.008, 0.018, hs - 0.09, 0.024, jc, 'enamel');
         for (let j = 1; j < ny; j++) W.box(x, sy - hs / 2 + (j * hs) / ny, sz - 0.008, wi - 0.09, 0.018, 0.024, jc, 'enamel');
-        if (upper) for (const e of sides) {
-          const hx = x + e * (wi / 2 - 0.022), hy = sy - hs / 2;
-          W.block([[hx - 0.018, hy - 0.035], [hx + 0.018, hy - 0.035], [hx + 0.018, hy], [hx - 0.018, hy]], sz - 0.03, 0.03, 0, jc, 'enamel');
-          W.block([[hx - 0.012, hy - 0.065], [hx + 0.012, hy - 0.065], [hx + 0.018, hy - 0.035], [hx - 0.018, hy - 0.035]], sz - 0.03, 0.028, 0, jc, 'enamel');
-        } else W.box(x, yb + 0.03, sz - 0.002, wi, 0.06, 0.034, jc, 'enamel');
+        if (!upper) W.box(x, yb + 0.03, sz - 0.002, wi, 0.06, 0.034, jc, 'enamel');
       }
       W.box(x, cy, -0.13, wi, 0.03, 0.05, jc, 'enamel');
-      // Sash lift and a fitch fastener on the meeting rail.
-      W.box(x, cy + 0.02, -0.106, 0.05, 0.012, 0.01, 0xb59a52, 'metal');
-      for (const e of sides) W.box(x + e * wi * 0.3, yb + 0.07, -0.168, 0.04, 0.02, 0.012, 0xb59a52, 'metal');
     }
     if (!tall) W.run(MOULD.sill, [[x - w / 2 - 0.11, 0], [x + w / 2 + 0.11, 0]], y0, b.trim, 'stone');
     else W.box(x, y0 + 0.01, -0.06, w, 0.03, 0.12, b.trim, 'stone', 0.006);
@@ -1134,37 +1369,55 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
       const hy = y1 + 0.17;
       W.box(x, y1 + 0.085, 0.012, w + 0.3, 0.15, 0.024, stone, 'stone');
       W.run(MOULD.hood, [[x - w / 2 - 0.25, 0], [x + w / 2 + 0.25, 0]], hy, stone, 'stone');
-      for (const e of sides) {
-        const cxs = x + e * (w / 2 + 0.2);
-        W.add(consoleGeo(0.34, 0.11, 0.08, 2).translate(cxs, hy - 0.34, 0), stone, 'stone');
-      }
+      for (const e of sides) W.add(prism(HOOD_CONSOLE, 0.08).translate(x + e * (w / 2 + 0.2), hy - 0.34, 0), stone, 'stone');
     } else {
       W.block([[x - 0.06, y1 - 0.03], [x + 0.06, y1 - 0.03], [x + 0.085, y1 + 0.2], [x - 0.085, y1 + 0.2]], 0, 0.06, 0.008, stone, 'stone');
     }
   }
 
   // ---- Wall-hung services: air conditioners, dishes and window boxes ----
-  function airCon(W, x, y) {
-    // Condensing unit on L-brackets: a fan behind a ring grille, louvred
-    // side, refrigerant pipes lagged in black foam running into the wall.
-    const z = 0.2, c = 0xd9dbd6;
-    W.box(x, y, z, 0.8, 0.55, 0.28, c, 'enamel', 0.015);
-    W.box(x - 0.12, y, z + 0.141, 0.46, 0.46, 0.004, 0x1b1e20, 'metal');
-    W.rod([x - 0.12, y, z + 0.138], [x - 0.12, y, z + 0.143], 0.205, 0x2a2e31, 'metal', 18);
-    W.rod([x - 0.12, y, z + 0.1], [x - 0.12, y, z + 0.13], 0.05, 0x555a5e, 'metal', 10);
-    for (let r = 1; r <= 4; r++) W.add(new THREE.TorusGeometry(0.05 * r, 0.0035, 3, 16).translate(x - 0.12, y, z + 0.146), 0x6d7174, 'metal');
-    for (let a = 0; a < 4; a++) {
-      const t = (a * PI) / 4;
-      W.box(x - 0.12, y, z + 0.146, 0.42 * abs(cos(t)) + 0.006, 0.42 * abs(sin(t)) + 0.006, 0.004, 0x6d7174, 'metal');
+  // Condensing unit: a pressed-steel casing with a round fan opening, the
+  // black chamber behind it with the blades and a ring grille, louvres on
+  // the coil side and white trunking for the pipes into the wall. On the
+  // first floor it stands on rubber feet on the shop cornice; higher up it
+  // hangs on L-brackets. Rust weeps from the bottom fixings.
+  const fanFace = (() => {
+    const s = new THREE.Shape(rect(0.8, 0.55).map(([a, b]) => new THREE.Vector2(a, b)));
+    const hole = new THREE.Path();
+    hole.absarc(-0.12, 0, 0.21, 0, 2 * PI, true);
+    s.holes.push(hole);
+    return new THREE.ExtrudeGeometry(s, { depth: 0.06, bevelEnabled: false, curveSegments: 20 });
+  })();
+  function airCon(W, x, yBase, onCornice) {
+    const c = 0xe6e4dc, y = yBase + 0.275, fx = x - 0.12, zf = 0.34;
+    W.box(x, y, 0.17, 0.8, 0.55, 0.22, c, 'enamel', 0.012);
+    W.add(fanFace.clone().translate(x, y, 0.28), c, 'enamel');
+    W.add(new THREE.CylinderGeometry(0.2095, 0.2095, 0.06, 20, 1, true).rotateX(PI / 2).translate(fx, y, 0.31), 0x0c0d0e, 'laminate');
+    W.add(new THREE.CircleGeometry(0.21, 20).translate(fx, y, 0.2805), 0x08090a, 'laminate');
+    W.rod([fx, y, 0.281], [fx, y, 0.31], 0.045, 0x2a2d30, 'metal', 10);
+    for (let k = 0; k < 3; k++) W.add(new THREE.BoxGeometry(0.17, 0.08, 0.006).translate(0.1, 0, 0).rotateX(0.35).rotateZ(k * 2 * PI / 3 + 0.4).translate(fx, y, 0.298), 0x3a3e42, 'metal');
+    for (const r of [0.07, 0.14, 0.205]) W.add(new THREE.TorusGeometry(r, 0.003, 3, 20).translate(fx, y, zf + 0.002), 0x2a2e31, 'metal');
+    for (const t of [PI / 4, -PI / 4]) W.box(fx, y, zf + 0.002, 0.42, 0.006, 0.004, 0x2a2e31, 'metal', 0, 0, 0, t);
+    for (let k = 0; k < 7; k++) W.box(x + 0.25, y - 0.17 + k * 0.05, zf + 0.004, 0.2, 0.014, 0.008, 0xcfcdc5, 'enamel');
+    // Rust weeping from the two bottom screws down the front panel.
+    const rust = new THREE.Color(0x6a3a22).toArray(), clean = new THREE.Color(c).toArray(), runs = [];
+    for (const u of [x - 0.37, x + 0.37, x + 0.1]) {
+      const w = 0.008 + rnd() * 0.01, top = yBase + 0.06 + rnd() * 0.05;
+      runs.push({ p: [[u - w, yBase + 0.005, zf + 0.0015], [u + w, yBase + 0.005, zf + 0.0015], [u + w * 0.6, top, zf + 0.0015], [u - w * 0.6, top, zf + 0.0015]], c: [clean, clean, rust, rust], n: [0, 0, 1] });
     }
-    for (let k = 0; k < 9; k++) W.box(x + 0.24, y - 0.2 + k * 0.05, z + 0.142, 0.22, 0.012, 0.01, 0xbfc2bd, 'enamel');
-    for (const e of sides) {
-      W.box(x + e * 0.3, y - 0.3, z - 0.02, 0.04, 0.03, 0.4, 0x3a3e40, 'metal');
-      W.rod([x + e * 0.3, y - 0.3, -0.0], [x + e * 0.3, y - 0.52, 0.0], 0.012, 0x3a3e40, 'metal', 4);
-      W.rod([x + e * 0.3, y - 0.52, 0.0], [x + e * 0.3, y - 0.3, 0.34], 0.01, 0x3a3e40, 'metal', 4);
+    W.add(quads(runs), 0xffffff, 'enamel');
+    if (onCornice) for (const a of sides) for (const b of [0.1, 0.25]) W.box(x + a * 0.34, yBase - 0.02, b, 0.05, 0.04, 0.05, 0x151617, 'rubber');
+    else for (const e of sides) {
+      W.box(x + e * 0.3, yBase - 0.015, 0.17, 0.04, 0.03, 0.34, 0x3a3e40, 'metal');
+      W.rod([x + e * 0.3, yBase - 0.03, 0.0], [x + e * 0.3, yBase - 0.25, 0.0], 0.012, 0x3a3e40, 'metal', 4);
+      W.rod([x + e * 0.3, yBase - 0.25, 0.0], [x + e * 0.3, yBase - 0.03, 0.3], 0.01, 0x3a3e40, 'metal', 4);
     }
-    W.pipe([[x + 0.4, y - 0.1, z], [x + 0.48, y - 0.12, z - 0.05], [x + 0.5, y - 0.4, 0.06], [x + 0.5, y - 0.7, 0.05], [x + 0.5, y - 0.75, 0.0]], 0.022, 0x111214, 'enamel', 6, 16);
-    W.pipe([[x - 0.36, y - 0.28, z], [x - 0.36, y - 0.5, z - 0.02], [x - 0.3, y - 1.1, 0.06]], 0.008, 0xe8e8e8, 'laminate', 4, 8);
+    // Pipe trunking from the coil end back to the wall and along it.
+    const ty = yBase + 0.12, white = 0xeeeeea;
+    W.box(x + 0.46, ty, 0.17, 0.12, 0.06, 0.05, white, 'laminate', 0.004);
+    W.box(x + 0.495, ty, 0.08, 0.05, 0.06, 0.13, white, 'laminate', 0.004);
+    if (onCornice) W.box(x + 0.75, ty, 0.03, 0.55, 0.06, 0.05, white, 'laminate', 0.004);
+    else W.box(x + 0.495, ty - 0.45, 0.03, 0.05, 0.9, 0.05, white, 'laminate', 0.004);
   }
   function dish(W, x, y, turn = 0.4) {
     // Offset-fed dish: a paraboloid rim, the feed arm and LNB, the wall arm.
@@ -1183,6 +1436,20 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
   }
 
   // ---- Facades ----
+  // Dentils as open boxes: front, ends and underside, as the wall and the
+  // cornice soffit hide the rest.
+  const dentils = (W, a, c, y, color) => {
+    const pos = [], z0 = 0.06, z1 = 0.11, b = y - 0.045, t = y + 0.045;
+    const q = (A, B, C, D) => pos.push(...A, ...B, ...C, ...A, ...C, ...D);
+    for (let x = a; x < c; x += 0.105) {
+      const l = x - 0.029, r = x + 0.029;
+      q([l, b, z1], [r, b, z1], [r, t, z1], [l, t, z1]);
+      q([l, b, z0], [l, b, z1], [l, t, z1], [l, t, z0]);
+      q([r, b, z1], [r, b, z0], [r, t, z0], [r, t, z1]);
+      q([l, b, z0], [r, b, z0], [r, b, z1], [l, b, z1]);
+    }
+    W.add(geometry(pos), color, 'stone');
+  };
   const quoin = (W, b, xEdge, inward, y0, y1) => {
     // Long and short blocks alternating up the corner: stucco quoins are
     // V-jointed and proud, brick quoins in a darker red sit almost flush.
@@ -1195,32 +1462,29 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
   };
   function downpipe(W, x, yTop, yFoot) {
     // Cast-iron rainwater pipe: a flared hopper head fed from the parapet
-    // gutter, socketed lengths with eared collars nailed to the wall, and a
-    // swept offset into the shop cornice.
+    // gutter, socketed lengths and a swept offset into the shop cornice.
     const z = 0.11, iron = 0x24282b;
     W.turn(prof([0.05, -0.12], [0.06, -0.06, 1], [0.12, 0.06], [0.13, 0.07], [0.13, 0.1], [0.115, 0.1]), x, yTop - 0.12, z, iron, 'enamel', 4, { phase: PI / 4, sz: 0.75 });
     W.pipe([[x, yTop + 0.05, 0.0], [x, yTop + 0.03, z * 0.6], [x, yTop - 0.02, z]], 0.035, iron, 'enamel', 8, 6);
     W.rod([x, yTop - 0.24, z], [x, yFoot + 0.2, z], 0.048, iron, 'enamel', 12);
-    for (let y = yTop - 0.4; y > yFoot + 0.4; y -= 1.83) {
-      W.turn(prof([0.048, -0.04], [0.058, -0.035], [0.058, 0.035], [0.048, 0.04]), x, y, z, iron, 'enamel', 12);
-      for (const e of sides) {
-        W.box(x + e * 0.075, y + 0.01, z - 0.045, 0.05, 0.05, 0.012, iron, 'enamel');
-        W.rod([x + e * 0.075, y + 0.01, z - 0.04], [x + e * 0.075, y + 0.01, z - 0.03], 0.008, 0x3a3e40, 'metal', 6);
-      }
-      W.box(x, y + 0.01, z - 0.068, 0.15, 0.04, 0.03, iron, 'enamel');
-    }
+    // Socket collars only: the eared fixings are too small to read up here.
+    for (let y = yTop - 0.4; y > yFoot + 0.4; y -= 1.83) W.turn(prof([0.048, -0.04], [0.058, -0.035], [0.058, 0.035], [0.048, 0.04]), x, y, z, iron, 'enamel', 10);
     W.pipe([[x, yFoot + 0.25, z], [x, yFoot + 0.1, z + 0.02], [x, yFoot, z + 0.12], [x, yFoot - 0.04, z + 0.15]], 0.048, iron, 'enamel', 12, 10);
   }
-  function balcony(W, b, x, yFloor, w, kind) {
+  // On the first floor a balcony rests on the shop cornice: no consoles or
+  // brackets under it, a thinner slab and a shallower projection.
+  function balcony(W, b, x, yFloor, w, kind, low) {
     const stone = b.trim, iron = 0x1c1f21;
     if (kind === 'stone') {
       // Stone balcony on two scroll consoles with a turned balustrade.
-      const half = w / 2 + 0.35, proj = 0.62;
-      W.run(prof([0, -0.18], [proj - 0.05, -0.18], P.ovolo(proj - 0.05, -0.18, proj, -0.12, 3), [proj, -0.03], [proj + 0.02, -0.03], [proj + 0.02, 0], [0, 0]),
+      const half = w / 2 + 0.35, proj = low ? 0.45 : 0.62, slab = low ? 0.12 : 0.18, nose = min(0.06, slab / 3);
+      W.run(prof([0, -slab], [proj - 0.05, -slab], P.ovolo(proj - 0.05, -slab, proj, -slab + nose, 3), [proj, -0.03], [proj + 0.02, -0.03], [proj + 0.02, 0], [0, 0]),
         [[x - half, 0], [x + half, 0]], yFloor, stone, 'stone');
       for (const e of sides) {
-        W.add(consoleGeo(0.55, proj - 0.08, 0.16, 4).translate(x + e * (half - 0.15), yFloor - 0.18 - 0.55, 0), stone, 'stone');
-        consoleScrolls(W, x + e * (half - 0.15), yFloor - 0.73, 0, 0.55, proj - 0.08, 0.16, stone, 'stone');
+        if (!low) {
+          W.add(consoleGeo(0.55, proj - 0.08, 0.16, 4).translate(x + e * (half - 0.15), yFloor - 0.18 - 0.55, 0), stone, 'stone');
+          consoleScrolls(W, x + e * (half - 0.15), yFloor - 0.73, 0, 0.55, proj - 0.08, 0.16, stone, 'stone');
+        }
         W.box(x + e * (half - 0.1), yFloor + 0.45, proj / 2, 0.18, 0.9, proj - 0.04, stone, 'stone', 0.01);
       }
       W.box(x, yFloor + 0.05, proj / 2 + 0.03, 2 * half - 0.2, 0.08, proj - 0.18, stone, 'stone', 0.01);
@@ -1229,13 +1493,13 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
       const baluster = prof([0, 0], [0.048, 0], [0.048, 0.04], [0.034, 0.05], [0.03, 0.08], P.recta(0.03, 0.08, 0.058, 0.25, 4),
         P.cavetto(0.058, 0.25, 0.024, 0.47, 4), [0.022, 0.5], [0.036, 0.52], [0.036, 0.55], [0.046, 0.56], [0.046, 0.6], [0, 0.6]);
       const n = floor((2 * half - 0.5) / 0.15);
-      for (let i = 0; i < n; i++) W.turn(baluster, x - (n - 1) * 0.075 + i * 0.15, yFloor + 0.13, proj - 0.1, stone, 'stone', 8);
+      for (let i = 0; i < n; i++) W.turn(baluster, x - (n - 1) * 0.075 + i * 0.15, yFloor + 0.13, proj - 0.1, stone, 'stone', 6);
     } else {
       // Iron balconette: a shallow tray on scroll brackets, bars with a band
       // of rings and a moulded top rail.
       const half = w / 2 + 0.12, proj = 0.3, yr = yFloor + 0.95;
       W.box(x, yFloor - 0.02, proj / 2, 2 * half, 0.04, proj, iron, 'paint');
-      for (const e of sides) {
+      if (!low) for (const e of sides) {
         const bx = x + e * (half - 0.08), pts = [];
         for (let i = 0; i <= 14; i++) { const t = i / 14, a = t * 1.7 * PI, r = 0.1 * (1 - 0.7 * t); pts.push([bx, yFloor - 0.16 + r * sin(a), 0.14 + r * cos(a)]); }
         W.pipe([[bx, yFloor - 0.04, proj - 0.02], [bx, yFloor - 0.2, 0.15], [bx, yFloor - 0.36, 0.01]], 0.01, iron, 'paint', 4, 8);
@@ -1247,7 +1511,7 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
         W.rod([x - half, yFloor + 0.62, z], [x + half, yFloor + 0.62, z], 0.008, iron, 'paint', 4);
         W.rod([x - half, yFloor + 0.42, z], [x + half, yFloor + 0.42, z], 0.008, iron, 'paint', 4);
         for (let u = -half; u <= half + 0.001; u += 0.1) W.rod([x + u, yFloor, z], [x + u, yr, z], 0.007, iron, 'paint', 4);
-        for (let u = -half + 0.05; u < half; u += 0.1) W.add(new THREE.TorusGeometry(0.05, 0.005, 3, 8).translate(x + u, yFloor + 0.52, z), iron, 'paint');
+        for (let u = -half + 0.05; u < half; u += 0.1) W.add(new THREE.TorusGeometry(0.05, 0.005, 3, 6).translate(x + u, yFloor + 0.52, z), iron, 'paint');
       }
       for (const e of sides) W.rod([x + e * half, yr, proj], [x + e * half, yr, 0], 0.012, iron, 'paint', 6);
     }
@@ -1285,18 +1549,18 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
       const y0 = kind ? r.sill - 0.75 : r.sill, h = r.h + (kind ? 0.75 : 0);
       const on = rnd() < (b.shop === 'substation' ? 0.15 : 0.4);
       windowBay(W, b, bx(j), y0, ww, h, { first: r.f === 0, tall: !!kind, attic: r.attic, on });
-      if (kind) balcony(W, b, bx(j), y0 - 0.1, ww, kind);
+      if (kind) balcony(W, b, bx(j), r.f === 0 ? 4.19 : y0 - 0.1, ww, kind, r.f === 0);
       // Services hung on the wall under some sills.
       if (!kind && !r.attic && b.shop !== 'substation') {
         const extra = rnd();
-        if (extra < 0.13) airCon(W, bx(j) + 0.15, y0 - 0.55);
+        if (extra < 0.13) airCon(W, bx(j) + 0.15, r.f === 0 ? 4.19 : y0 - 0.83, r.f === 0);
         else if (extra < 0.2) dish(W, bx(j) + ww / 2 + 0.28, y0 + 0.6, 0.5 - rnd());
         else if (extra < 0.28) {
           W.box(bx(j), y0 + 0.08, 0.12, ww - 0.1, 0.18, 0.2, 0x5b3a26, 'wood', 0.01);
           for (let k = 0; k < 6; k++) W.box(bx(j) - ww / 2 + 0.15 + k * (ww - 0.25) / 5, y0 + 0.24 + rnd() * 0.05, 0.12,
-            0.16 + rnd() * 0.06, 0.14 + rnd() * 0.12, 0.16, pick([0x2f5a2a, 0x3d6b2e, 0x4f7a34]), 'leaf', 0.05);
+            0.16 + rnd() * 0.06, 0.14 + rnd() * 0.12, 0.16, pick([0x2f5a2a, 0x3d6b2e, 0x4f7a34]), 'leaf', 0, rnd());
           for (let k = 0; k < 5; k++) W.box(bx(j) - ww / 2 + 0.2 + rnd() * (ww - 0.4), y0 + 0.34 + rnd() * 0.06, 0.06 + rnd() * 0.08,
-            0.05, 0.05, 0.05, pick([0xc23b4a, 0xf2e6c8, 0xe0a33a]), 'leaf', 0.02);
+            0.05, 0.05, 0.05, pick([0xc23b4a, 0xf2e6c8, 0xe0a33a]), 'leaf', 0, rnd());
         }
       }
     }
@@ -1308,13 +1572,9 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
     if (b.quoins) for (const [edge, inward] of [[L0, 1], [L1, -1]]) quoin(W, b, edge, inward, ground + 0.06, cornice - 0.02);
     W.run(CORNICE[b.cornice], [[L0, 0], [L1, 0]], cornice, b.cornice === 'corbel' ? 0x7a4a36 : stone, 'stone');
     if (b.cornice === 'modillion') {
-      for (let x = L0 + 0.25; x < L1 - 0.2; x += 0.46) {
-        W.add(consoleGeo(0.11, 0.27, 0.075, 2).translate(x, cornice + 0.09, 0.075), stone, 'stone');
-        // A rosette on the soffit between each pair.
-        if (x + 0.46 < L1 - 0.2) W.rod([x + 0.23, cornice + 0.2, 0.22], [x + 0.23, cornice + 0.185, 0.22], 0.03, stone, 'stone', 6, 0.02);
-      }
+      for (let x = L0 + 0.25; x < L1 - 0.2; x += 0.46) W.add(prism(MODILLION, 0.075).translate(x, cornice + 0.09, 0.075), stone, 'stone');
     } else if (b.cornice === 'dentil') {
-      for (let x = L0 + 0.06; x < L1 - 0.05; x += 0.105) W.box(x, cornice + 0.135, 0.085, 0.058, 0.09, 0.05, stone, 'stone');
+      dentils(W, L0 + 0.06, L1 - 0.05, cornice + 0.135, stone);
     } else if (b.cornice === 'corbel') {
       // A dog-tooth course: bricks set diagonally under the corbelling.
       for (let x = L0 + 0.08; x < L1 - 0.05; x += 0.15) {
@@ -1442,15 +1702,32 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
   function stallriser(b, a, c, paint, stone) {
     const W = S, zg = -0.14, y0 = FOOT, y1 = 0.555;
     if (b.shop === 'mart' || b.shop === 'grill') {
-      W.box((a + c) / 2, (y0 + y1) / 2, zg - 0.02, c - a, y1 - y0, 0.04, 0x2a2c2c, 'stone');
-      const base = b.shop === 'mart' ? 0x1f6b46 : 0x7a1a1f, tw = 0.15, th = 0.075;
+      // Glazed tiles in grout: one face each, its corner normals tipped out
+      // so the glaze catches light like a cushioned edge, and street splash
+      // dulling the lowest courses.
+      W.box((a + c) / 2, (y0 + y1) / 2, zg - 0.02, c - a, y1 - y0, 0.04, 0x1a1a18, 'stone');
+      const base = b.shop === 'mart' ? 0x3b8f63 : 0x8a2027, tw = 0.15, th = 0.075, pos = [], nor = [], col = [];
+      const dirt = new THREE.Color(0x4a4036), k = 0.32;
       for (let y = y0 + 0.004, r = 0; y + th < y1 + 0.001; y += th, r++) {
         for (let x = a + (r % 2 ? tw / 2 : 0) - tw; x < c; x += tw) {
-          const xa = max(a, x) + 0.002, xc = min(c, x + tw) - 0.002;
+          const xa = max(a, x) + 0.002, xc = min(c, x + tw) - 0.002, ya = y + 0.002, yc = y + th - 0.002;
           if (xc - xa < 0.02) continue;
-          W.block(rect(xc - xa, th - 0.004, (xa + xc) / 2, y + th / 2), zg, 0.008, 0, jitter(base, 0.1), 'enamel');
+          const tile = jitter(base, 0.07);
+          const corner = (px, py, sx, sy) => {
+            pos.push(px, py, zg + 0.006);
+            const l = hypot(sx * k, sy * k, 1);
+            nor.push(sx * k / l, sy * k / l, 1 / l);
+            const grime = 1 - min(1, max(0, (py - FOOT) / 0.15));
+            col.push(...tile.clone().lerp(dirt, 0.55 * grime).toArray());
+          };
+          for (const [px, py, sx, sy] of [[xa, ya, -1, -1], [xc, ya, 1, -1], [xc, yc, 1, 1], [xa, ya, -1, -1], [xc, yc, 1, 1], [xa, yc, -1, 1]]) corner(px, py, sx, sy);
         }
       }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      W.add(g, 0xffffff, 'enamel');
     } else {
       W.box((a + c) / 2, (y0 + y1) / 2, zg - 0.03, c - a, y1 - y0, 0.06, paint, 'enamel');
       W.frame(SHOPP.sunk, (a + c) / 2, (y0 + y1) / 2 + 0.02, c - a - 0.16, y1 - y0 - 0.14, zg, paint, 'enamel');
@@ -1550,14 +1827,29 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
       for (const e of sides) W.rod([x0 - 0.18, 3.16, 0.5 + e * 0.25], [x0 - 0.18, 3.25, 0.5 + e * 0.25], 0.004, iron, 'metal', 4);
     }
     if (b.shop === 'noodle') for (const lx of [door - 0.75, door + 0.75]) {
-      // Paper lanterns: a ribbed glowing body between lacquered caps, a tassel below.
+      // Silk lanterns: red panels bulging between fourteen gilt ribs, lit
+      // from inside so the cloth glows most at the waist; gilt collars top
+      // and bottom and a tassel on a bead.
       W.rod([lx, 3.12, 0.0], [lx, 3.12, 0.34], 0.01, iron, 'paint', 6);
       W.rod([lx, 3.12, 0.34], [lx, 2.98, 0.34], 0.004, iron, 'metal', 4);
-      const body = [];
-      for (let i = 0; i <= 8; i++) { const t = i / 8; body.push([0.035 + 0.13 * sin(PI * t) ** 0.8, -0.42 * t, i > 0 && i < 8]); }
-      W.turn(body.reverse().map(([r, y, s]) => [r, y, s]), lx, 2.94, 0.34, hdr(0xff3a1c, 1.8), 'light', 16, { flutes: 16, depth: 0.05 });
-      for (const y of [2.94, 2.52]) W.rod([lx, y - 0.015, 0.34], [lx, y + 0.015, 0.34], 0.045, 0x111111, 'enamel', 10);
-      W.rod([lx, 2.5, 0.34], [lx, 2.34, 0.34], 0.012, 0xc8291c, 'leaf', 5, 0.02);
+      const radius = t => 0.035 + 0.13 * sin(PI * t) ** 0.8, body = [];
+      for (let i = 8; i >= 0; i--) { const t = i / 8; body.push([radius(t), -0.42 * t, i > 0 && i < 8]); }
+      const g = lathe(body, 28, { flutes: 14, depth: 0.045, phase: PI / 14 });
+      const p = g.attributes.position, glow = [], silk = new THREE.Color(0xb8231a);
+      for (let i = 0; i < p.count; i++) {
+        const t = -p.getY(i) / 0.42, k = 0.7 * (0.35 + 0.65 * sin(PI * t)) * (0.85 + 0.15 * hypot(p.getX(i), p.getZ(i)) / radius(t));
+        glow.push(silk.r * k * 2.2, silk.g * k * 2.2, silk.b * k * 2.2);
+      }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(glow, 3));
+      W.add(g.translate(lx, 2.94, 0.34), 0xffffff, 'light');
+      for (let k = 0; k < 14; k++) {
+        const a = ((2 * k + 1) * PI) / 14, rib = [];
+        for (let i = 0; i <= 8; i++) { const t = i / 8, r = radius(t) * 0.955 + 0.003; rib.push([lx + r * sin(a), 2.94 - 0.42 * t, 0.34 + r * cos(a)]); }
+        W.pipe(rib, 0.0025, 0xc9a24a, 'metal', 3, 8);
+      }
+      for (const [y, r] of [[2.94, 0.05], [2.52, 0.05]]) W.turn(prof([r, -0.018], [r + 0.008, -0.012], [r + 0.008, 0.012], [r, 0.018]), lx, y, 0.34, 0xc9a24a, 'metal', 14);
+      W.turn(prof([0, -0.03], [0.016, -0.022, 1], [0.018, -0.01], [0.006, 0]), lx, 2.5, 0.34, 0xc9a24a, 'metal', 10);
+      W.turn(prof([0.012, 0], [0.03, -0.17, 1], [0, -0.175]), lx, 2.47, 0.34, 0xc8291c, 'leaf', 12, { flutes: 12, depth: 0.25 });
     }
     // Canvas awnings over three of the windows.
     const stripes = { noodle: [0x7e1a14, 0xe9dcc0], grill: [0xb3141c, 0xf2ede4], wash: [0x1e3d6b, 0xf0f0ea] }[b.shop];
@@ -1713,36 +2005,75 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
 
   // ---- Shop interiors ----
   const BRANDS = [0xc8102e, 0x0a3d91, 0xf2b705, 0x1e7b34, 0xe86a10, 0x6b2c91, 0xf3efe6, 0x1b1b1b, 0x8a5a2b, 0x0f8fb3, 0xd6336c, 0x7cb518];
-  const tileFloor = (W, x0, x1, z0, z1, y, size, cols, grout) => {
-    const za = min(z0, z1), zb = max(z0, z1), list = [];
-    W.box((x0 + x1) / 2, y - 0.003, (za + zb) / 2, x1 - x0, 0.004, zb - za, grout, 'laminate');
-    for (let x = x0; x < x1 - 0.01; x += size) for (let z = za; z < zb - 0.01; z += size) {
-      const c = new THREE.Color(pick(cols)).multiplyScalar(0.9 + rnd() * 0.16).toArray();
-      const a = x + 0.0025, e = min(x + size, x1) - 0.0025, f = z + 0.0025, g = min(z + size, zb) - 0.0025;
-      list.push({ p: [[a, y, f], [e, y, f], [e, y, g], [a, y, g]], c: [c, c, c, c], n: [0, 1, 0] });
-    }
-    W.add(quads(list), 0xffffff, 'laminate');
+  // Shop floors: one quad each over a small repeating tile texture, tinted
+  // per shop. The quads are gathered and drawn as one mesh at the end.
+  const floors = [];
+  const tileFloor = (W, x0, x1, z0, z1, y, size, tint) => {
+    const g = new THREE.PlaneGeometry(x1 - x0, abs(z1 - z0)).rotateX(-PI / 2).translate((x0 + x1) / 2, y, (z0 + z1) / 2);
+    const p = g.attributes.position, uv = g.attributes.uv, col = [];
+    for (let i = 0; i < p.count; i++) { uv.setXY(i, p.getX(i) / (8 * size), p.getZ(i) / (8 * size)); col.push(...new THREE.Color(tint).toArray()); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    floors.push(g.applyMatrix4(W.m));
   };
-  // A run of shelf stock: facings of cartons, cans and bottles in brand
-  // colours, with gaps where lines have sold out.
+  const finishFloors = () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const x = c.getContext('2d');
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
+      const v = 205 + floor(rnd() * 40);
+      x.fillStyle = `rgb(${v},${v},${v - 4})`; x.fillRect(i * 32, j * 32, 32, 32);
+      for (let k = 0; k < 14; k++) { x.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)'; x.fillRect(i * 32 + rnd() * 30, j * 32 + rnd() * 30, 2, 2); }
+    }
+    x.fillStyle = '#3a3836';
+    for (let i = 0; i < 8; i++) { x.fillRect(i * 32, 0, 2, 256); x.fillRect(0, i * 32, 256, 2); }
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = 8;
+    const material = new THREE.MeshStandardMaterial({ name: 'tideway-street-floors', map, vertexColors: true, roughness: 0.32, metalness: 0 });
+    const mesh = new THREE.Mesh(mergeGeometries(floors), material);
+    mesh.name = 'tideway-street-floors';
+    mesh.matrixAutoUpdate = false;
+    mesh.receiveShadow = true;
+    level.group.add(mesh);
+  };
+  // A run of shelf stock: cartons printed from the pack atlas, cans, and
+  // bottles with their labels, set a little unevenly, a few knocked over,
+  // with gaps where lines have sold out.
   function stock(W, xa, xb, y, zf, depth, hmax) {
     let x = xa + 0.01;
     while (x < xb - 0.05) {
       if (rnd() < 0.1) { x += 0.08 + rnd() * 0.22; continue; }
       const type = rnd(), col = new THREE.Color(pick(BRANDS)).multiplyScalar(0.5 + rnd() * 0.35), n = 1 + floor(rnd() * 4);
       if (type < 0.5) {
-        const bw = 0.05 + rnd() * 0.09, bh = min(hmax, 0.08 + rnd() * 0.2), bd = depth * (0.55 + rnd() * 0.4);
-        for (let k = 0; k < n && x + bw < xb; k++, x += bw + 0.004) W.box(x + bw / 2, y + bh / 2, zf - bd / 2, bw, bh, bd, jitter(col, 0.05), 'laminate');
+        const bw = 0.05 + rnd() * 0.07, bh = min(hmax, 0.1 + rnd() * 0.16), bd = depth * (0.55 + rnd() * 0.4), crop = [floor(rnd() * 16) / 16, 0, 1 / 16, 1];
+        for (let k = 0; k < n && x + bw < xb; k++) {
+          const ry = (rnd() - 0.5) * 0.0175, zc = zf - bd / 2 - 0.002 - rnd() * 0.003, face = zc + bd / 2 + 0.0015;
+          if (rnd() < 0.1 && bh > 1.3 * bw && x + bh < xb) {
+            // Knocked over onto its side.
+            W.box(x + bh / 2, y + bw / 2, zc, bh, bw, bd, col, 'laminate', 0, ry);
+            print.shape('packs', new THREE.PlaneGeometry(bw, bh).rotateZ(PI / 2).translate(x + bh / 2, y + bw / 2, face).applyMatrix4(W.m), crop);
+            x += bh + 0.004;
+          } else {
+            W.box(x + bw / 2, y + bh / 2, zc, bw, bh, bd, col, 'laminate', 0, ry);
+            W.card(print, 'packs', x + bw / 2, y + bh / 2, face, bw, bh, crop);
+            x += bw + 0.004;
+          }
+        }
       } else if (type < 0.82) {
         const r = 0.032, h = min(hmax, rnd() < 0.5 ? 0.115 : 0.165);
         for (let k = 0; k < 2 * n && x + 2 * r < xb; k++, x += 2 * r + 0.003) W.rod([x + r, y, zf - r - 0.01], [x + r, y + h, zf - r - 0.01], r, col, 'laminate', 6);
       } else {
-        const r = 0.032 + rnd() * 0.012, h = min(hmax, 0.22 + rnd() * 0.1);
+        // Soft drinks in tinted bottles, sauces and oils in coloured ones;
+        // each with a label band and a cap.
+        const r = 0.032 + rnd() * 0.012, h = min(hmax, 0.22 + rnd() * 0.1), soft = rnd() < 0.55;
         const bottle = prof([0, 0], [r, 0], [r, h * 0.58], P.cavetto(r, h * 0.58, r * 0.38, h * 0.82, 3), [r * 0.38, h * 0.95], [r * 0.42, h * 0.95], [r * 0.42, h], [0, h]);
-        const cap = new THREE.Color(pick([0xe8e8e8, 0xc8102e, 0x1b1b1b, 0xf2b705]));
+        const cap = new THREE.Color(pick([0xe8e8e8, 0xc8102e, 0x1b1b1b, 0xf2b705])), label = soft ? col : new THREE.Color(pick([0xf3efe6, 0xe9e1cc, 0xd8c48a]));
         for (let k = 0; k < n && x + 2 * r < xb; k++, x += 2 * r + 0.004) {
-          W.turn(bottle, x + r, y, zf - r - 0.01, col, 'laminate', 7);
-          W.rod([x + r, y + h * 0.95, zf - r - 0.01], [x + r, y + h + 0.004, zf - r - 0.01], r * 0.45, cap, 'laminate', 7);
+          const bz = zf - r - 0.01 - rnd() * 0.003;
+          W.turn(bottle, x + r, y, bz, soft ? 0x7fb3d5 : col, soft ? 'glass' : 'laminate', 7);
+          W.turn(prof([r + 0.0015, h * 0.35], [r + 0.0015, h * 0.55]), x + r, y, bz, label, 'laminate', 7);
+          W.rod([x + r, y + h * 0.95, bz], [x + r, y + h + 0.004, bz], r * 0.45, cap, 'laminate', 7);
         }
       }
       x += 0.008 + rnd() * 0.02;
@@ -1751,11 +2082,23 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
     W.box((xa + xb) / 2, y - 0.025, zf + 0.012, xb - xa, 0.04, 0.008, 0xf2f2ee, 'laminate');
     for (let t = xa + 0.05 + rnd() * 0.1; t < xb - 0.05; t += 0.18 + rnd() * 0.25) W.box(t, y - 0.025, zf + 0.017, 0.045, 0.03, 0.003, rnd() < 0.3 ? 0xf6d23a : 0xffffff, 'laminate');
   }
+  // Outer cases of stock waiting on top of a run of shelving, taped shut.
+  const cases = (W, xa, xb, y, z, deep, tall = 0.32) => {
+    for (let x = xa + 0.05; x < xb - 0.3;) {
+      const w = 0.28 + rnd() * 0.18, h = min(tall, 0.18 + rnd() * 0.14), dz = min(deep, 0.28 + rnd() * 0.12);
+      if (rnd() < 0.25) { x += w * 0.6; continue; }
+      const c = jitter(0xb08d5a, 0.06), ry = (rnd() - 0.5) * 0.12;
+      W.box(x + w / 2, y + h / 2, z, w, h, dz, c, 'laminate', 0, ry);
+      W.box(x + w / 2, y + h + 0.001, z, w + 0.002, 0.002, 0.05, 0x8a6a3a, 'laminate', 0, ry);
+      x += w + 0.02;
+    }
+  };
   function shelving(W, xa, xb, zBack, depth, levels, top, back = 0x3c4146) {
     W.box((xa + xb) / 2, (FOOT + top) / 2, zBack + 0.01, xb - xa, top - FOOT, 0.02, back, 'laminate');
     const bays = max(1, round((xb - xa) / 1.0));
     for (let i = 0; i <= bays; i++) W.box(xa + (i * (xb - xa)) / bays, (FOOT + top) / 2, zBack + depth / 2, 0.03, top - FOOT, depth, 0x2e3236, 'metal');
     W.box((xa + xb) / 2, FOOT + 0.07, zBack + depth / 2, xb - xa, 0.14, depth, 0x2e3236, 'metal');
+    W.box((xa + xb) / 2, top - 0.012, zBack + depth / 2, xb - xa, 0.024, depth, 0xd8dadb, 'laminate');
     for (const y of levels) {
       W.box((xa + xb) / 2, y - 0.012, zBack + depth / 2, xb - xa, 0.024, depth, 0xd8dadb, 'laminate');
       stock(W, xa, xb, y, zBack + depth - 0.01, depth - 0.04, 0.3);
@@ -1766,8 +2109,8 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
     const W = S, zf = -0.14, zb = -2.74, cx = (x0 + x1) / 2, w = x1 - x0, zm = (zf + zb) / 2;
     const light = { mart: 0xfff4e6, wash: 0xeaf4ff, noodle: 0xffc27a, grill: 0xffe3b8 }[b.shop];
     const walls = { mart: 0xe8e0cc, wash: 0xdfe8ec, noodle: 0x6b3b22, grill: 0xe6ddd0 }[b.shop];
-    const floorTiles = { mart: [0xd9d5cc, 0xcfcac0, 0xe0ddd5], wash: [0x8a98a3, 0x9aa7b0, 0x7f8c96], noodle: [0x3a3430, 0x46403a, 0x2e2a27], grill: [0x8a3a2a, 0x7a3326, 0x94432f] }[b.shop];
-    tileFloor(W, x0, x1, zf, zb, FOOT + 0.004, b.shop === 'grill' ? 0.15 : 0.3, floorTiles, 0x3a3836);
+    const floorTint = { mart: 0xe4e0d6, wash: 0x96a4ae, noodle: 0x3f3934, grill: 0x96402e }[b.shop];
+    tileFloor(W, x0, x1, zf, zb, FOOT + 0.004, b.shop === 'grill' ? 0.15 : 0.3, floorTint);
     W.box(cx, 3.07, zm, w, 0.04, zb - zf, 0xe6e6e2, 'laminate');
     for (const e of [x0, x1]) W.box(e, 1.6, zm, 0.04, 3, zb - zf, walls, 'laminate');
     W.box(cx, 1.6, zb + 0.02, w, 3, 0.04, walls, 'laminate');
@@ -1790,10 +2133,10 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
         W.box(x, 0.58, z, 0.68, 0.9, 0.62, 0xf1f3f3, 'enamel', 0.03);
         W.box(x, 0.98, z + 0.311, 0.6, 0.08, 0.01, 0x2b3238, 'enamel');
         W.box(x + 0.18, 0.98, z + 0.317, 0.08, 0.03, 0.004, hdr(i % 3 ? 0x6bffb0 : 0xff5a3a, 1.4), 'light');
-        W.add(new THREE.TorusGeometry(0.19, 0.03, 5, 16).translate(x, 0.6, z + 0.315), 0xd5dadd, 'metal');
+        W.add(new THREE.TorusGeometry(0.19, 0.03, 4, 12).translate(x, 0.6, z + 0.315), 0xd5dadd, 'metal');
         W.rod([x, 0.6, z + 0.3], [x, 0.6, z + 0.33], 0.17, hdr(0x9fc6da, i % 2 ? 0.75 : 0.35), 'light', 18);
         W.box(x, 1.5, z, 0.68, 0.85, 0.62, 0xe9eced, 'enamel', 0.03);
-        W.add(new THREE.TorusGeometry(0.2, 0.025, 5, 16).translate(x, 1.5, z + 0.315), 0xd5dadd, 'metal');
+        W.add(new THREE.TorusGeometry(0.2, 0.025, 4, 12).translate(x, 1.5, z + 0.315), 0xd5dadd, 'metal');
         W.rod([x, 1.5, z + 0.3], [x, 1.5, z + 0.33], 0.18, 0x2a3440, 'glass', 18);
       }
       W.box(cx, 0.48, zf - 0.6, w - 3, 0.06, 0.4, 0x8b6a45, 'wood', 0.01);
@@ -1826,9 +2169,15 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
       W.card(lit, 'grillMenu', cx - 0.6, 2.5, zb + 0.045, w - 3.5, 0.95);
       W.box(cx - 0.6, 0.55, zb + 1.0, w - 3.5, 0.9, 0.7, 0xb9bec2, 'metal', 0.02);
       W.box(cx - 0.6, 1.02, zb + 1.0, w - 3.5, 0.04, 0.72, 0xc9cdd0, 'metal');
-      // Bain-marie trays under a sloped sneeze guard.
+      // Bain-marie: steel pans of heaped fillings under a sloped sneeze
+      // guard, each heap roughened after what it holds.
+      const FILL = [[0xe8d8a8, 0.006], [0xc84a2a, 0.0015], [0x7ab040, 0.009], [0x7a2a5a, 0.007], [0xd04030, 0.005], [0xe0b050, 0.006], [0x8a4a24, 0.004]];
       for (let x = cx - 0.6 - (w - 3.5) / 2 + 0.3; x < cx - 0.6 + (w - 3.5) / 2 - 0.2; x += 0.36) {
-        W.box(x, 1.05, zb + 1.05, 0.32, 0.03, 0.5, hdr(pick([0xe0a050, 0xc84a2a, 0x7ab040, 0xf0e0b0]), 0.55), 'light');
+        const [c, rough] = pick(FILL), tint = new THREE.Color(c);
+        W.box(x, 1.035, zb + 1.05, 0.33, 0.05, 0.51, 0xc9cdd0, 'stainless');
+        const heap = field(0.3, 0.46, 5, 7, (u, v) => 0.03 * max(0, 1 - (u / 0.16) ** 2) * max(0, 1 - (v / 0.24) ** 2) + rough * rnd(),
+          () => tint.clone().multiplyScalar(0.8 + rnd() * 0.4).toArray());
+        W.add(heap.translate(x, 1.058, zb + 1.05), 0xffffff, 'laminate');
       }
       const gq = W.at(cx - 0.6, 1.3, zb + 1.38), gg = new THREE.PlaneGeometry(w - 3.5, 0.45).rotateX(-0.5).rotateY(W.yaw).translate(...gq);
       level.mesh(glassMat, gg, { cast: false });
@@ -1871,6 +2220,7 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
     // Wall shelving across the middle of the back wall, promotions above.
     const s0 = x0 + 3.0, s1 = x1 - 3.0;
     shelving(W, s0, s1, zb + 0.04, 0.42, [0.32, 0.68, 1.04, 1.4, 1.76], 2.05);
+    cases(W, s0, s1, 2.05, zb + 0.25, 0.38, 0.24);
     W.card(print, 'promo', (s0 + s1) / 2, 2.62, zb + 0.05, min(2.6, s1 - s0), 0.6);
     // Island gondola facing the window.
     const g0 = x0 + 1.9, g1 = x1 - 3.3, gz = -1.15;
@@ -1881,6 +2231,7 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
       stock(W, g0, g1, y, gz + 0.38, 0.34, 0.3);
     }
     W.box((g0 + g1) / 2, 1.41, gz, g1 - g0 + 0.04, 0.03, 0.5, 0xd8dadb, 'laminate');
+    cases(W, g0, g1, 1.425, gz, 0.46);
     for (const e of [g0, g1]) {
       W.box(e, 0.75, gz, 0.04, 1.32, 0.76, 0x2e3236, 'metal');
       W.box(e + (e === g0 ? -0.1 : 0.1), 1.2, gz, 0.02, 0.4, 0.5, 0xf6d23a, 'laminate');
@@ -1925,14 +2276,18 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
   fenceBox((fx0 + fx1) / 2, fz, fx1 - fx0, 0.1);
   for (const x of [fx0, fx1]) fenceBox(x, (fz + FACE) / 2, 0.1, FACE - fz);
   const galv = 0x8b9599;
+  // The triple-pointed head of a pale, cut flat from the sheet: both faces.
+  const crown = (() => {
+    const pts = [[-0.034, 0], [0.034, 0], [0.034, 0.06], [0.024, 0.12], [0.012, 0.07], [0, 0.12], [-0.012, 0.07], [-0.024, 0.12], [-0.034, 0.06]];
+    const face = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))));
+    face.deleteAttribute('uv');
+    return mergeGeometries([face.clone().translate(0, 0, 0.0121), face.rotateY(PI).translate(0, 0, -0.0121)]);
+  })();
   const pale = (x, z, alongX) => {
     // W-section pale: a folded face with its returns and a triple point.
     const t = jitter(galv, 0.05);
     d.box(x, FOOT + 1.12, z, alongX ? 0.068 : 0.024, 2.2, alongX ? 0.024 : 0.068, t, 'metal');
-    for (const k of [-1, 0, 1]) {
-      const o = k * 0.024;
-      d.rod([x + (alongX ? o : 0), FOOT + 2.22, z + (alongX ? 0 : o)], [x + (alongX ? o : 0), FOOT + 2.34, z + (alongX ? 0 : o)], 0.011, t, 'metal', 3, 0.001);
-    }
+    d.add(crown.clone().rotateY(alongX ? 0 : PI / 2).translate(x, FOOT + 2.22, z), t, 'metal');
   };
   for (let x = fx0 + 0.07; x < fx1; x += 0.155) pale(x, fz, true);
   for (const x of [fx0, fx1]) for (let z = fz + 0.12; z < FACE - 0.05; z += 0.155) pale(x, z, false);
@@ -1990,7 +2345,7 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
     W.run(MOULD.string, [[-len / 2, 0], [len / 2, 0]], 5.0, b.trim, 'stone');
     for (const [u, inward] of [[0, 1], [len, -1]]) quoin(W, b, lx(u), inward * s, ground + 0.06, cornice - 0.02);
     W.run(CORNICE.dentil, [[-len / 2, 0], [len / 2, 0]], cornice, b.trim, 'stone');
-    for (let x = -len / 2 + 0.06; x < len / 2 - 0.05; x += 0.105) W.box(x, cornice + 0.135, 0.085, 0.058, 0.09, 0.05, b.trim, 'stone');
+    dentils(W, -len / 2 + 0.06, len / 2 - 0.05, cornice + 0.135, b.trim);
     W.run(MOULD.coping, [[-len / 2, 0], [len / 2, 0]], top, b.trim, 'stone');
     downpipe(W, lx(len - 0.35), cornice - 0.1, ground + 0.14);
 
@@ -2032,8 +2387,14 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
       W.frame(SHOPP.sunk, lx(u), (FOOT + 0.55) / 2 + 0.01, wk - 0.16, 0.26, og, paint, 'enamel');
       glass(W, lx(u), 1.59, og - 0.01, wk - 0.06, 2.0);
     }
-    W.card(lit, 'office', lx((g0 + g1) / 2), 1.85, -0.125, g1 - g0, 2.6, undefined, 0.5);
-    W.card(lit, 'posters', lx(g0 + 1.4), 1.55, -0.06, 2.2, 1.1, [0, 0, 0.85, 1], 0.9);
+    // The office and the booth behind the ticket window are interior-mapped
+    // rooms: the gate hall wall stands 0.14 m behind this face.
+    const office = KELVIN[5].clone().multiplyScalar(0.85);
+    rooms(W, { x: lx((g0 + g1) / 2), y0: 0.59, y1: 3.1, w: g1 - g0, z: -0.13, floorY: FOOT, size: [g1 - g0 + 0.4, 3.0, 2.4], back: 'office', crop: [0, 0, 0.5, 1], furn: 3, tone: office });
+    rooms(W, { x: lx((g1 + t1) / 2), y0: 1.1, y1: 2.6, w: t1 - g1 - 0.06, z: -0.13, floorY: FOOT, size: [t1 - g1 + 0.5, 3.0, 1.6], back: 'office', crop: [0.5, 0, 0.5, 1], tone: office });
+    // The network map and the fares table taped inside the glass.
+    W.card(lit, 'netmap', lx(g0 + 1.35), 1.62, -0.046, 1.1, 0.55, undefined, 0.85);
+    W.card(lit, 'fares', lx(g0 + 2.55), 1.5, -0.046, 0.4, 0.4, undefined, 0.85);
     W.box(lx((g0 + g1) / 2), 0.95, -0.088, g1 - g0, 0.04, 0.07, 0x8f8678, 'laminate');
     // Ticket window: a counter ledge, a stainless deal tray, a round speech
     // grille in the glass and a lit sign above.
@@ -2063,11 +2424,15 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
     const dx = lx(du), dz = -0.11, dw = 0.92;
     W.frame(MOULD.architrave, dx, (FOOT + 2.78) / 2, 1.1, 2.78 - FOOT, 0, b.trim, 'stone');
     W.run(MOULD.hood, [[dx - 0.8, 0], [dx + 0.8, 0]], 2.98, b.trim, 'stone');
-    for (const e of sides) W.add(consoleGeo(0.34, 0.11, 0.08, 3).translate(dx + e * 0.72, 2.64, 0), b.trim, 'stone');
+    for (const e of sides) W.add(prism(HOOD_CONSOLE, 0.08).translate(dx + e * 0.72, 2.64, 0), b.trim, 'stone');
     for (const e of sides) W.box(dx + e * 0.53, (FOOT + 2.78) / 2, -0.055, 0.04, 2.78 - FOOT, 0.11, 0x2f2b28, 'stone');
     W.box(dx, 2.78, -0.055, 1.1, 0.04, 0.11, 0x2f2b28, 'stone');
-    W.box(dx, FOOT + 0.01, -0.06, 1.06, 0.02, 0.12, 0x8c8a84, 'stone');
-    W.box(dx, (FOOT + 2.3) / 2, dz, dw, 2.3 - FOOT, 0.04, 0x2a3a31, 'enamel', 0.006);
+    // A stone step with a bullnosed nosing, its tread dished by wear; the
+    // door stands on it.
+    const step = 0.17;
+    W.run(prof([0, 0], [0.36, 0], [0.36, step - 0.012], P.cavetto(0.36, step - 0.012, 0.348, step, 3), [0.3, step - 0.002], [0.2, step - 0.005, 1], [0.1, step - 0.003, 1], [0, step]),
+      [[dx - 0.6, dz], [dx + 0.6, dz]], FOOT, 0x8d8a83, 'stone');
+    W.box(dx, (FOOT + step + 2.3) / 2, dz, dw, 2.3 - FOOT - step, 0.04, 0x2a3a31, 'enamel', 0.006);
     for (const [py, ph] of [[0.62, 0.7], [1.6, 0.95]]) for (const e of sides) {
       W.frame(SHOPP.sunk, dx + e * 0.21, py, 0.3, ph, dz + 0.02, 0x2a3a31, 'enamel');
       W.block(rect(0.2, ph - 0.1, dx + e * 0.21, py), dz, 0.032, 0.012, 0x2a3a31, 'enamel');
@@ -2096,13 +2461,25 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
   }
   const gullies = [-27.8, -15.2, -1.0, 12.6, 27.4];
   d.box(0, 0.002, KERB - 0.13, kx1 - kx0, 0.004, 0.25, 0x1b1c1d, 'stone');
+  // Setts show only their tops: the dark bed between them reads as the
+  // joints. Leaves have drifted along the channel against the kerb.
+  const setts = [], leaves = [];
   for (const [z, off] of [[KERB - 0.062, 0], [KERB - 0.18, 0.1]]) {
     for (let x = kx0 + off; x < kx1 - 0.2; x += 0.2) {
       if (gullies.some(g => abs(x + 0.1 - g) < 0.36)) continue;
-      const h = 0.008 + rnd() * 0.004;
-      d.box(x + 0.1, h / 2 + 0.002, z, 0.192, h, 0.104, jitter(0x55585b, 0.14), 'stone');
+      const y = 0.01 + rnd() * 0.004, c = jitter(0x55585b, 0.14).toArray(), a = x + 0.004, b = x + 0.196;
+      setts.push({ p: [[a, y, z - 0.052], [b, y, z - 0.052], [b, y, z + 0.052], [a, y, z + 0.052]], c: [c, c, c, c], n: [0, 1, 0] });
     }
   }
+  d.add(quads(setts), 0xffffff, 'stone');
+  for (let i = 0; i < 90; i++) {
+    const g = pick(gullies), x = rnd() < 0.6 ? g + (rnd() - 0.5) * 2.4 : kx0 + rnd() * (kx1 - kx0), z = KERB - 0.02 - rnd() * rnd() * 0.22;
+    const a = rnd() * 2 * PI, l = 0.035 + rnd() * 0.04, w = l * 0.45, y = 0.0155 + rnd() * 0.002;
+    const c = new THREE.Color(pick([0x6b4a22, 0x8a5a1e, 0xa8782a, 0x5a3a1c, 0x7a6a2a])).toArray(), c2 = c.map(v => v * 0.7);
+    const at = (u, v) => [x + u * cos(a) - v * sin(a), y + 0.003 * abs(u) / l, z + u * sin(a) + v * cos(a)];
+    leaves.push({ p: [at(-l, 0), at(0, -w), at(l, 0), at(0, w)], c: [c2, c, c2, c], n: [0, 1, 0] });
+  }
+  d.add(quads(leaves), 0xffffff, 'leaf');
   for (const g of gullies) {
     const z = KERB - 0.17;
     d.box(g, 0.008, z, 0.56, 0.016, 0.36, 0x2b2d2f, 'metal', 0.004);
@@ -2137,14 +2514,7 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
     for (let i = 0; i <= 10; i++) pts.push([r * (1 - i / 10), FOOT + 0.004 + (i % 2) * 0.002]);
     d.add(lathe(prof(...pts), 24).translate(27.6, 0, 25.0), 0x3e4043, 'metal');
   }
-  // Blister paving at the car doors: buff slabs of six by six domes.
-  const dome = lathe(prof([0.0125, 0], [0.0095, 0.004, 1], [0, 0.0055]), 5);
-  for (const u of [-5.3, 0, 5.3]) for (let k = 0; k < 4; k++) {
-    const sx = -12.6 + u - 0.6 + k * 0.4, sz = KERB + 0.5, parts = [];
-    d.box(sx, FOOT + 0.002, sz, 0.396, 0.004, 0.396, jitter(0xbfa15a, 0.05), 'stone');
-    for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) parts.push(dome.clone().translate(sx - 0.167 + i * 0.0667, FOOT + 0.004, sz - 0.167 + j * 0.0667));
-    d.add(mergeGeometries(parts), 0xc4a65e, 'stone');
-  }
+  // The platform-edge tactile strip is drawn by the footway shader.
 
   // ---- Street furniture: bins and bollards on their old footprints ----
   const solid = (x, y, z, w, h, depth, surface = 'metal') =>
@@ -2178,55 +2548,47 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
   }
 
   // ---- Grooved rails, sealed joints and the buffer stops ----
-  // Tideway is the terminus: both tracks end at buffer stops built from
-  // rolled-steel sections with gussets, bolts and rail clamps.
-  const railEnd = 31.0, steel = 0x2d3236;
+  // Tideway is the terminus: both tracks end at tram buffer stops. A plate
+  // with three rubber pads stands on two trapezoid cheeks, each welded to a
+  // shoe clamped down on its rail; flat bars brace the cheeks low down.
+  // Powder-coated teal, the shoes left bare with rust round their nuts.
+  const railEnd = 31.0;
   for (const z of [20.78, 22.22]) {
     const t = Math.sign(z - 21.5);
     d.box(0, 0.003, z, 2 * railEnd + 1, 0.006, 0.06, 0x9aa2a5, 'metal');
     d.box(0, 0.002, z - t * 0.05, 2 * railEnd + 1, 0.004, 0.035, 0x111315, 'enamel');
     for (const e of [-0.06, 0.085]) d.box(0, 0.0015, z + t * e, 2 * railEnd + 1, 0.003, 0.045, 0x15171a, 'stone');
   }
-  const IB = (D, B, tf, tw) => [[-D, -B], [-D + tf, -B], [-D + tf, -tw], [D - tf, -tw], [D - tf, -B], [D, -B], [D, B], [D - tf, B], [D - tf, tw], [-D + tf, tw], [-D + tf, B], [-D, B]];
-  const CH = [[-0.05, -0.03], [0.05, -0.03], [0.05, 0.03], [0.04, 0.03], [0.04, -0.02], [-0.04, -0.02], [-0.04, 0.03], [-0.05, 0.03]];
-  const ANGLE = [[0, 0], [0.06, 0], [0.06, 0.007], [0.007, 0.007], [0.007, 0.06], [0, 0.06]];
-  const beam = IB(0.08, 0.05, 0.012, 0.004), tie = IB(0.05, 0.04, 0.008, 0.003);
-  const gusset = (pts, z, t = 0.01) => d.add(block(loopArea(pts) < 0 ? [...pts].reverse() : pts, t).translate(0, 0, z - t / 2), steel, 'metal');
-  const bufferHead = lathe(prof([0.1, 0], [0.1, 0.02], [0.072, 0.02], [0.072, 0.2], [0.05, 0.2], [0.05, 0.235], [0.15, 0.235], [0.16, 0.245], [0.16, 0.27], P.cavetto(0.16, 0.27, 0.0, 0.29, 3)), 18);
+  const teal = 0x1d5b5e, bare = 0x6b6f70, rust = 0x6a3a22;
+  // A flat steel plate of outline pts (x, y), t thick, centred on z.
+  const plate = (pts, z, t, c, kind) => {
+    const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+    d.add(new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false }).translate(0, 0, z - t / 2), c, kind);
+  };
+  // A flat bar between two points at height y, w wide and h deep.
+  const bar = (a, b, y, w, h, c, kind) => d.box((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, hypot(b[0] - a[0], b[1] - a[1]), h, w, c, kind, 0, Math.atan2(-(b[1] - a[1]), b[0] - a[0]));
   for (const s of sides) {
-    const x = s * railEnd;
+    const X = u => s * (railEnd + u);
+    d.box(X(0.05), 0.44, 21.5, 0.1, 0.36, 1.9, teal, 'powder', 0.008);
+    for (const zp of [-0.65, 0, 0.65]) {
+      d.box(X(-0.02), 0.44, 21.5 + zp, 0.04, 0.3, 0.55, 0x151617, 'rubber', 0.006);
+      for (const a of sides) for (const b of sides) d.bolt(X(-0.04), 0.44 + a * 0.1, 21.5 + zp + b * 0.21, 0.011, 0x8a8f92, -s, 0, 0);
+    }
     for (const z of [20.78, 22.22]) {
-      d.add(member(beam, [x + s * 0.12, 0.02, z], [x + s * 0.12, 0.99, z]), steel, 'metal');
-      d.add(member(beam, [x + s * 0.17, 0.93, z], [x + s * 1.27, 0.06, z]), steel, 'metal');
-      d.add(member(tie, [x + s * 0.02, 0.05, z], [x + s * 1.3, 0.05, z]), steel, 'metal');
-      for (const e of sides) {
-        gusset([[x + s * 0.2, 0.96], [x + s * 0.2, 0.68], [x + s * 0.46, 0.96]], z + e * 0.03);
-        gusset([[x + s * 1.0, 0.1], [x + s * 1.3, 0.1], [x + s * 1.3, 0.3]], z + e * 0.03);
-        for (const [bx, by] of [[0.24, 0.9], [0.24, 0.78], [0.34, 0.9], [1.2, 0.15]]) d.bolt(x + s * bx, by, z + e * 0.036, 0.011, 0x9aa0a3, 0, 0, e);
-      }
-      // Rail clamps at the feet.
-      for (const u of [0.12, 1.22]) {
-        d.box(x + s * u, 0.02, z, 0.18, 0.03, 0.2, 0x26292c, 'metal', 0.004);
-        for (const e of sides) d.bolt(x + s * u, 0.035, z + e * 0.075, 0.012, 0x9aa0a3, 0, 1, 0);
+      plate([[X(0.1), 0.05], [X(1.5), 0.05], [X(1.5), 0.15], [X(0.1), 0.65]], z, 0.015, teal, 'powder');
+      d.box(X(0.8), 0.402, z, hypot(1.4, 0.5), 0.012, 0.04, teal, 'powder', 0, 0, 0, -s * Math.atan2(0.5, 1.4));
+      d.box(X(0.11), 0.35, z, 0.012, 0.6, 0.04, teal, 'powder');
+      d.box(X(0.75), 0.025, z, 1.6, 0.05, 0.18, bare, 'metal', 0.004);
+      for (const u of [0.25, 0.85, 1.45]) for (const e of sides) {
+        d.box(X(u), 0.0505, z + e * 0.065, 0.05, 0.002, 0.045, rust, 'paint');
+        d.bolt(X(u), 0.05, z + e * 0.065, 0.014, rust, 0, 1, 0);
       }
     }
-    // Bracing between the two frames: a channel tie and a diagonal angle.
-    d.add(member(CH, [x + s * 0.12, 0.5, 20.83], [x + s * 0.12, 0.5, 22.17]), steel, 'metal');
-    d.add(member(ANGLE, [x + s * 0.7, 0.12, 20.83], [x + s * 0.7, 0.62, 22.17]), steel, 'metal');
-    // Steel buffer beam with yellow and black hazard bands, two sprung
-    // buffer heads facing the cars and the red lamp on top.
-    for (let i = 0; i < 9; i++) d.box(x, 0.86, 20.5 + i * 0.25 + 0.125, 0.22, 0.26, 0.25, i % 2 ? 0x16181a : 0xe0a816, 'enamel');
-    for (const e of sides) d.box(x, 0.86 + e * 0.136, 21.5, 0.24, 0.014, 2.27, 0x1d2022, 'metal');
-    for (const zb of [20.95, 22.05]) {
-      d.add(bufferHead.clone().rotateZ(s * PI / 2).translate(x - s * 0.11, 0.86, zb), 0x3a4044, 'metal');
-      for (let k = 0; k < 4; k++) {
-        const a = PI / 4 + k * PI / 2;
-        d.bolt(x - s * 0.131, 0.86 + 0.086 * sin(a), zb + 0.086 * cos(a), 0.01, 0x9aa0a3, -s, 0, 0);
-      }
-    }
-    d.box(x - s * 0.02, 1.08, 21.5, 0.14, 0.12, 0.14, 0x1a1c1e, 'enamel', 0.02);
-    d.box(x - s * 0.095, 1.08, 21.5, 0.01, 0.08, 0.08, hdr(0xff2a14, 3), 'light');
-    solid(x + s * 0.65, 0.55, 21.5, 1.3, 1.1, 2.3);
+    // Cross bracing low between the cheeks, and a rear tie.
+    bar([X(0.3), 20.8], [X(1.25), 22.2], 0.12, 0.05, 0.01, teal, 'powder');
+    bar([X(0.3), 22.2], [X(1.25), 20.8], 0.135, 0.05, 0.01, teal, 'powder');
+    d.box(X(1.35), 0.1, 21.5, 0.06, 0.08, 1.43, teal, 'powder', 0.004);
+    solid(s * railEnd + s * 0.65, 0.55, 21.5, 1.3, 1.1, 2.3);
   }
 
   // ---- Overhead line: a staggered contact wire hung from a sagging
@@ -2265,17 +2627,83 @@ export function tramStreet(level, d, { lit, print, footway = 'paving' }) {
     }
   }
 
+  // ---- The platform shelter's fittings. Its glass screens, posts,
+  // canopy and bench are built with the stop; these are visual only. ----
+  // A small repeating texture of dots: printed manifestation on the glass,
+  // and the holes of the perforated stainless seats.
+  const dots = (bg, fg, r) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const x = c.getContext('2d');
+    if (bg) { x.fillStyle = bg; x.fillRect(0, 0, 64, 64); }
+    x.fillStyle = fg; x.beginPath(); x.arc(32, 32, r, 0, 7); x.fill();
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  // A plane in the y-z or x-z plane with uvs in units of the dot pitch.
+  const patch = (w, h, pitch) => {
+    const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / pitch, uv.getY(i) * h / pitch);
+    return g;
+  };
+  const shelter = () => {
+    const sz = 15.1, steelC = 0xc4c9cc, navy = 0x123a51, bands = [], seats = [];
+    for (const s of sides) {
+      const gx = 2.1 * s, z0 = sz - 1.275, z1 = sz + 1.275;
+      // Edge channels on all four sides of the screen, gaskets at their lips.
+      for (const y of [0.025, 3.115]) {
+        d.box(gx, y, sz, 0.085, 0.045, 2.56, steelC, 'stainless', 0.004);
+        for (const e of sides) d.box(gx + e * 0.037, y + (y < 1 ? 0.024 : -0.024), sz, 0.006, 0.006, 2.5, 0x111213, 'rubber');
+      }
+      for (const z of [z0, z1]) {
+        d.box(gx, 1.57, z, 0.085, 3.1, 0.045, steelC, 'stainless', 0.004);
+        for (const e of sides) d.box(gx + e * 0.037, 1.57, z + (z < sz ? 0.024 : -0.024), 0.006, 3.0, 0.006, 0x111213, 'rubber');
+      }
+      // Point clamps holding the screen to its rail and channels.
+      for (const y of [0.55, 2.6]) for (const z of [z0 + 0.2, z1 - 0.2]) for (const e of sides) {
+        d.rod([gx + e * 0.035, y, z], [gx + e * 0.05, y, z], 0.03, steelC, 'stainless', 12);
+        d.bolt(gx + e * 0.05, y, z, 0.008, 0x8a8f92, e, 0, 0);
+      }
+      // Manifestation: two bands of dots on both faces.
+      for (const y of [1.0, 1.5]) for (const e of sides) bands.push(patch(2.45, 0.1, 0.05).rotateY(e * PI / 2).translate(gx + e * 0.0355, y, sz));
+      // Gutter along the canopy edge, its water channel and a downpipe
+      // down the outer face of the post.
+      const gz = sz + s * 1.82;
+      d.box(0, 3.5, gz, 6.9, 0.1, 0.12, navy, 'powder', 0.006);
+      d.box(0, 3.546, gz, 6.86, 0.01, 0.09, 0x0a0c0e, 'laminate');
+      const px = 3.0, pz = sz + s * 1.46 + s * 0.13;
+      d.pipe([[px, 3.45, gz], [px, 3.3, gz], [px, 3.1, pz], [px, 2.9, pz]], 0.035, navy, 'powder', 10, 8);
+      d.rod([px, 2.9, pz], [px, 0.18, pz], 0.035, navy, 'powder', 10);
+      d.pipe([[px, 0.18, pz], [px, 0.06, pz + s * 0.03], [px, 0.03, pz + s * 0.12]], 0.035, navy, 'powder', 10, 6);
+      for (const y of [0.6, 1.6, 2.6]) d.box(px, y, pz - s * 0.03, 0.09, 0.03, 0.07, navy, 'powder');
+    }
+    // Soffit ribs under the canopy every 1.1 m.
+    for (let x = -3.3; x <= 3.31; x += 1.1) d.box(x, 3.43, sz, 0.05, 0.04, 3.44, navy, 'powder');
+    // Perforated stainless pans over the bench seats and backs.
+    for (let i = -2; i <= 2; i++) {
+      seats.push(patch(0.56, 0.6, 0.02).rotateX(-PI / 2).translate(i * 0.63, 0.607, 15.24));
+      seats.push(patch(0.56, 0.4, 0.02).translate(i * 0.63, 0.84, 15.24 - 0.27));
+    }
+    // A card validator on the post by the east screen.
+    const vx = 3.085, vz = sz - 1.46;
+    d.box(vx + 0.01, 1.2, vz, 0.02, 0.5, 0.1, steelC, 'stainless');
+    d.box(vx + 0.065, 1.2, vz, 0.09, 0.34, 0.15, 0xf2c230, 'powder', 0.012);
+    d.box(vx + 0.065, 1.41, vz, 0.11, 0.06, 0.17, 0x2a2e31, 'powder', 0.01, 0, 0, -0.25);
+    lit('validator', vx + 0.111, 1.25, vz, 0.1, 0.1, PI / 2);
+    d.rod([vx + 0.11, 1.1, vz], [vx + 0.114, 1.1, vz], 0.035, 0x2a2e31, 'laminate', 16);
+    level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-shelter-dots', color: 0xe8eef0, alphaMap: dots('#000', '#fff', 15), transparent: true, opacity: 0.7, depthWrite: false, roughness: 0.4 }),
+      mergeGeometries(bands), { cast: false });
+    level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-shelter-seats', map: dots('#c3c8cb', '#141618', 9), metalness: 0.85, roughness: 0.32 }),
+      mergeGeometries(seats), { cast: false });
+  };
+  shelter();
+
   for (const b of BUILDINGS) facade(b);
   for (const s of sides) endTerrace(s);
-}
-
-// A rolled-steel member: the section swept from a to b, its web kept in
-// the vertical plane through both ends.
-function member(section, a, b) {
-  const A = new THREE.Vector3(...a), dir = new THREE.Vector3(...b).sub(A), L = dir.length();
-  const g = sweep(section.map(([o, h]) => [o, h, false]), [[0, 0], [L, 0]]);
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.normalize()));
-  return g.translate(A.x, A.y, A.z);
+  finishFloors();
 }
 
 // A ribbed insulator along +y: a core with sheds that shed rain.

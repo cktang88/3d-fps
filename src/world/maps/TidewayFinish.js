@@ -191,6 +191,9 @@ export function platform(level, key, sign) {
     vec2 rippleDx = dFdx(rippleUv), rippleDy = dFdy(rippleUv);
     // The raised footway in front of the shops shares the reflections.
     bool foot = deck.y > 22.9 && abs(deck.x) < 33.3;
+    // Its flags, tactile strip and litter filter on the pixel footprint.
+    vec2 deckDx = dFdx(deck), deckDy = dFdy(deck), deckFw = abs(deckDx) + abs(deckDy);
+    float footJoint = 0., footPool = 0., footStreak = 1.;
     bool gate = !foot && abs(deck.x) < 40. && (abs(deck.x) > 30. || (abs(deck.x) > 20. && abs(deck.y) < 10.));
     if ((gate || foot || (abs(deck.x) <= 30. && abs(deck.y) >= 10.)) && vUWN.y > .8 && uUnifyMode < 1.5) {
       // The platform is paved. The tramway beyond its edge is asphalt with
@@ -198,6 +201,89 @@ export function platform(level, key, sign) {
       float road = foot ? 0. : step(19.95, deck.y) * step(abs(deck.x), 33.3);
       float paving = road < .5 && (gate || (deck.y > 13. && deck.y < 19.95)) ? min(mask.x, mask.y) : 1.;
       diffuseColor.rgb *= (.53 + .47 * paving) * mix(.84 + .31 * pits.b, .5 + .08 * pits.b, road);
+      if (foot) {
+        // Footway: 600 x 450 mm concrete flags in stretcher bond from the
+        // kerb, 4 mm dark joints, one in twenty cracked and a few sunk
+        // enough to hold water. Gum is trodden in by the shop doors and
+        // cigarette ends lie by the bins. Values are the street's metres.
+        float px = max(deckFw.x, deckFw.y);
+        vec2 q = vec2(deck.x, deck.y - 23.) / vec2(.6, .45);
+        q.x += .5 * mod(floor(q.y), 2.);
+        vec2 flag = floor(q), lp = fract(q) * vec2(.6, .45);
+        float h1 = uHash(flag + 3.7), h2 = uHash(flag + 9.1), h3 = uHash(flag + 1.3);
+        vec2 em = min(lp, vec2(.6, .45) - lp);
+        float edge = min(em.x, em.y);
+        float joint = 1. - smoothstep(.002, .002 + px, edge);
+        vec3 grain = textureGrad(uNoise, deck * 1.7, deckDx * 1.7, deckDy * 1.7).rgb;
+        vec3 col = vec3(.254, .254, .238) * (.94 + .12 * h1) * (.9 + .2 * grain.r);
+        col *= mix(.82, 1., smoothstep(.0, .03, edge));
+        // A crack runs across the flag from edge to edge.
+        if (h2 < .05) {
+          vec2 n = vec2(cos(h3 * 6.28), sin(h3 * 6.28));
+          float c = abs(dot(lp - vec2(.3, .225), n) + .004 * sin(dot(lp, n.yx) * 47.));
+          joint = max(joint, (1. - smoothstep(.0008, .0008 + px, c)) * .8);
+        }
+        // Gum discs, densest outside the five shop doors.
+        vec2 gc = floor(deck / .2);
+        float gh = uHash(gc + 5.5), near = 0.;
+        for (int i = 0; i < 5; i++) {
+          float dx = deck.x - (i == 0 ? -25.95 : i == 1 ? -15.55 : i == 2 ? -6.75 : i == 3 ? 2.25 : 22.95);
+          near = max(near, exp(-dx * dx / 2.2));
+        }
+        vec2 gp = (gc + .25 + .5 * vec2(uHash(gc + 1.1), uHash(gc + 2.2))) * .2;
+        float gr = .0075 + .0075 * uHash(gc + 3.3);
+        float gum = step(gh, .05 + .45 * near * smoothstep(23.3, 24.2, deck.y)) * (1. - smoothstep(gr - px, gr + px, length(deck - gp)));
+        gum *= 1. - smoothstep(gr, gr * 3., px);
+        col = mix(col, vec3(.102, .095, .084) * (.8 + .4 * uHash(gc + 4.4)), gum);
+        // Cigarette ends within a metre and a half of the two bins.
+        vec2 bin = vec2(deck.x < -15. ? -26.6 : -3.6, 25.09);
+        vec2 cc = floor(deck / .12);
+        float bh = uHash(cc + 7.7);
+        if (bh < .35 * (1. - smoothstep(.3, 1.5, length(deck - bin)))) {
+          float a = uHash(cc + 8.8) * 6.28;
+          vec2 dirB = vec2(cos(a), sin(a)), cp = (cc + .3 + .4 * vec2(uHash(cc + 6.1), uHash(cc + 6.2))) * .12;
+          float s = dot(deck - cp, dirB), t = dot(deck - cp, vec2(-dirB.y, dirB.x));
+          float butt = (1. - smoothstep(.004 - px, .004 + px, abs(t))) * (1. - smoothstep(.0125 - px, .0125 + px, abs(s)));
+          butt *= 1. - smoothstep(.004, .012, px);
+          col = mix(col, s > .004 ? vec3(.58, .32, .12) : vec3(.69, .66, .58), butt);
+        }
+        // A sunk flag holds a pool clear of its edges.
+        float sunk = step(h3, .07) * step(.05, h2);
+        footPool = sunk * smoothstep(.02, .07, edge) * smoothstep(.15, .5, uWet);
+        // Platform-edge tactile strip: buff slabs of lozenges 80 x 30 x
+        // 6 mm, crowns worn pale, grime in the valleys.
+        vec3 nW = vec3(0., 1., 0.);
+        if (deck.x > -22.6 && deck.x < -2.6 && deck.y > 23.45 && deck.y < 23.85) {
+          vec2 lq = vec2(deck.x / .12, (deck.y - 23.45) / .0667);
+          lq.x += .5 * mod(floor(lq.y), 2.);
+          vec2 l = (fract(lq) - .5) * vec2(.12, .0667);
+          float side = abs(l.y) - .015, tip = (abs(l.x) + abs(l.y) - .04) * .7071;
+          float dz = max(side, tip);
+          float crown = 1. - smoothstep(-.0065, -.0055, dz), valley = smoothstep(-.0005, .0005, dz);
+          float fade = 1. - smoothstep(.002, .012, px);
+          vec2 g = side > tip ? vec2(0., sign(l.y)) : .7071 * sign(l);
+          float slope = (1. - crown) * (1. - valley) * fade;
+          nW = normalize(vec3(g.x * slope, 1., g.y * slope));
+          col = mix(vec3(.584, .445, .195), vec3(.687, .571, .323), crown * fade);
+          col = mix(col, vec3(.147, .109, .051) * .8, valley * .55 * fade);
+          col = mix(col, vec3(.52, .4, .18), 1. - fade);
+          vec2 sj = vec2(abs(fract(deck.x / .4 + .5) - .5) * .4, min(deck.y - 23.45, 23.85 - deck.y));
+          joint = 1. - smoothstep(.002, .002 + px, min(sj.x, sj.y));
+          footPool = 0.;
+        }
+        col = mix(col, vec3(.028, .027, .025), joint);
+        diffuseColor.rgb = col * mix(1., .62, uWet * (1. - .6 * footPool));
+        diffuseColor.rgb *= mix(1., .5, footPool);
+        // Crowns stay a little rough, water stands in the joints and pools.
+        roughnessFactor = mix(mix(.72, .3, uWet), mix(.55, .08, uWet), joint);
+        roughnessFactor = mix(roughnessFactor, .5, gum);
+        roughnessFactor = mix(roughnessFactor, .03, footPool);
+        metalnessFactor = 0.;
+        // Each flag sits a fraction out of level, so reflections step.
+        nW = normalize(nW + (1. - footPool) * vec3(h1 - .5, 0., h2 - .5) * .012);
+        normal = normalize((viewMatrix * vec4(nW, 0.)).xyz);
+        footJoint = joint;
+      }
       if (uWet > .15 && uUnifyMode < .5) {
         vec2 eye = cameraPosition.xz - deck;
         vec2 ray = -eye / max(cameraPosition.y, .15);
@@ -220,6 +306,18 @@ export function platform(level, key, sign) {
           // On the sheltered side a smoother film joins the pools of
           // reflected light. Exposed rail beds keep their rough breakup.
           p = mix(deck, p, .6 + .4 * smoothstep(18.,20.,deck.y));
+          if (foot) {
+            // On the footway the film breaks light into streaks running
+            // toward the viewer: displace along the view, wobble slowly
+            // sideways, and vary the strength across the streaks.
+            vec2 dirV = normalize(ray + vec2(1e-5)), sideV = vec2(-dirV.y, dirV.x);
+            vec2 su = vec2(dot(deck, sideV) * 2.3, dot(deck, dirV) * .19);
+            vec2 sdx = vec2(dot(deckDx, sideV) * 2.3, dot(deckDx, dirV) * .19), sdy = vec2(dot(deckDy, sideV) * 2.3, dot(deckDy, dirV) * .19);
+            vec3 sn = textureGrad(uNoise, su, sdx, sdy).rgb;
+            p = deck + dirV * (sn.r - .5) * (.3 + .04 * length(ray)) + sideV * (sn.g - .5) * .025;
+            vec2 fineK = vec2(4., 1.);
+            footStreak = .45 + .9 * smoothstep(.25, .75, textureGrad(uNoise, su * fineK + .37, sdx * fineK, sdy * fineK).b);
+          }
           // Lit saloon windows and the open doors on the platform side of
           // both cars. Each car spans |x| 5.05-20.15 with its side at z 20.25.
           float y = (20.25 - p.y) / max(.001, ray.y);
@@ -247,10 +345,13 @@ export function platform(level, key, sign) {
           // Shop windows and fascias across the road, where no car is in the way.
           float shop = (25.64 - p.y) / max(.001, ray.y);
           float sx = p.x + ray.x * shop;
-          if (ray.y > 0. && !behindCar && (p.y < 20.25 || p.y > 22.75)) {
-            float low = stripe(shop, 1.85, 1.25), fascia = stripe(shop, 3.5, .3);
+          // Only fragments in front of the glass line see the windows.
+          if (ray.y > 0. && !behindCar && (p.y < 20.25 || (p.y > 22.75 && p.y < 25.6))) {
+            // Mullions about every 1.6 m and the transom break the glass.
+            float bars = (.3 + .7 * smoothstep(.03, .07, abs(fract(sx / 1.6 + .5) - .5) * 1.6)) * (1. - .75 * stripe(shop, 2.62, .07));
+            float low = stripe(shop, 1.85, 1.25) * bars, fascia = stripe(shop, 3.5, .3);
             glow += vec3(.78,.9,1.) * low * stripe(sx, -28.9, 3.6);
-            glow += vec3(1.1,1.2,1.25) * low * stripe(sx, -19.4, 4.5);
+            glow += vec3(.95,1.02,1.05) * low * stripe(sx, -19.4, 4.5);
             glow += vec3(1.3,.8,.42) * low * stripe(sx, -9.8, 3.7);
             glow += vec3(1.25,.86,.5) * low * stripe(sx, 27.4, 5.1);
             glow += fascia * (vec3(.1,.7,.4) * stripe(sx, -19.4, 4.3) + vec3(1.,.55,.2) * stripe(sx, -9.8, 3.7)
@@ -305,6 +406,9 @@ export function platform(level, key, sign) {
           float pool = smoothstep(.36, .62, texture2D(uNoise, deck * vec2(.06, .11)).b);
           sheen = mix(sheen, .18 + .9 * pool * (.75 + .25 * fine.r), foot ? .55 : .85 * road);
         }
+        // Footway: the rough crowns give a dim smear, the wet joints and
+        // standing pools a bright one.
+        if (foot) sheen = (.2 + .8 * max(footJoint * .75, footPool)) * footStreak;
         // Cool skylight in the shallow film, warm kick from practicals.
         glow += vec3(.073,.088,.119) * (gate ? .44 : .76);
         totalEmissiveRadiance += glow * sheen * paving * uWet * .54;

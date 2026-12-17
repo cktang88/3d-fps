@@ -588,7 +588,7 @@ const CABIN_GLSL = /* glsl */`
     // would alias.
     float tc = (-.15 - ro.z) / rd.z;
     vec2 hc = ro.xy + rd.xy * tc;
-    float closed = step(.82, seed);
+    float closed = step(.88, seed);
     float cw = mix(vRoom.x * (.16 + .26 * cHash(seed + 7.)), vRoom.x + 1., closed);
     if (seed > .25 && abs(hc.x) > vRoom.x - cw && tc < t) {
       float pick = cHash(seed + 11.);
@@ -597,7 +597,8 @@ const CABIN_GLSL = /* glsl */`
       float fold = .82 + .18 * sin(pleat) * aa;
       // The overlap seam where closed curtains meet.
       fold *= 1. - .5 * closed * (1. - smoothstep(.006, .02, abs(hc.x - .1 * (cHash(seed + 2.) - .5))));
-      col = fabric * .35 * fold;
+      // Light through fabric loses some of the lamp's warmth.
+      col = fabric * .35 * fold * mix(vec3(1.), vec3(.8, 1.05, 1.35), .5);
       t = tc;
     }
     // A lowered blind with its slats on some.
@@ -1016,8 +1017,10 @@ function teeBollard(d, x, y, z, scale = 1, yaw = 0, finish = 'yellow', stem = 1,
     c.copy(paint);
     const tip = smooth(0.2, 0.34, Math.hypot(px, pz) / s);
     if (j < 3) c.lerp(rust, (yellow ? 0.55 : 0.35) * (0.5 + 0.5 * hash(i, j + 9)));
-    else if (yellow) c.lerp(rust, 0.4 * tip * hash(i, j + 3));
-    else if (j > 5) c.lerp(bare, 0.25 * hash(i, j + 5));
+    // Chipped paint at the horn tips, worn smooth on the black crown; both
+    // vary slowly round the head so the crown shows no radial streaks.
+    else if (yellow) c.lerp(rust, 0.3 * tip * (0.6 + 0.4 * Math.sin(i * tau / cols * 3 + 1)));
+    else if (j > 5) c.lerp(bare, 0.12);
   });
   // Close the seam where the head wraps round, and keep the crown flat
   // rather than creased toward its centre point.
@@ -1928,6 +1931,12 @@ const SEA_GLSL = /* glsl */`
     }
     return s;
   }
+  // Smooth value noise for the floating scum.
+  float seaNoise(vec2 p) {
+    vec2 c = floor(p), f = fract(p);
+    f = f * f * (3. - 2. * f);
+    return mix(mix(sHash(c), sHash(c + vec2(1., 0.)), f.x), mix(sHash(c + vec2(0., 1.)), sHash(c + 1.), f.x), f.y);
+  }
   // Raindrop rings in two layers of jittered cells, each ring spreading to
   // a quarter of its cell. Rings too fine for the pixel only roughen the
   // water: the share lost is returned for the glint lobe.
@@ -1997,7 +2006,10 @@ export function seaMaterial(level, base) {
         normal = normalize((viewMatrix * vec4(sN, 0.)).xyz);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         // Fixed lamps as glints. The ferry hides those beyond it from the
-        // water on the quay side.
+        // water on the quay side. The same lamps light the murky water and
+        // the scum of foam and litter the wind packs against the hull and
+        // the quay wall, which is what shows the water's edge at night.
+        vec3 sLit = vec3(0.);
         for (int i = 0; i < ${W}; i++) {
           if (i >= uSeaLights) break;
           vec4 l = seaTexel(i, 0);
@@ -2008,6 +2020,7 @@ export function seaMaterial(level, base) {
           vec3 L = l.xyz - sP;
           float dist2 = dot(L, L);
           L *= inversesqrt(dist2);
+          sLit += seaTexel(i, 1).rgb * l.w * max(L.y, 0.) / dist2;
           vec3 H = normalize(L + sV + vec3(0., 1e-4, 0.));
           float c2 = max(dot(sN, H), 1e-3);
           c2 *= c2;
@@ -2015,6 +2028,11 @@ export function seaMaterial(level, base) {
           float F = .02 + .98 * pow(1. - clamp(dot(sV, H), 0., 1.), 5.);
           totalEmissiveRadiance += seaTexel(i, 1).rgb * l.w * 60. * D * F / (4. * max(dot(sN, sV), .05) * dist2);
         }
+        float sEdge = sP.x > -37. && sP.x < 37. ? exp(-abs(sP.z + 32.6) / .45) : 0.;
+        sEdge = max(sEdge, exp(-max(-27.6 - sP.z, 0.) / .5) * step(sP.z, -27.3) * step(abs(sP.x), 41.));
+        float sScum = sEdge * smoothstep(.45, .8, seaNoise(sP.xz * vec2(1.3, 5.) + vec2(uTime * .03, 0.)));
+        vec3 sAlbedo = mix(vec3(.02, .03, .028), vec3(.3, .31, .28), sScum);
+        totalEmissiveRadiance += sAlbedo * sLit * 4.;
         // Keep the brightest glints inside the half-float bloom chain.
         totalEmissiveRadiance = min(totalEmissiveRadiance, vec3(40.));`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
