@@ -136,6 +136,42 @@ const grime = (hex, y) => col(hex).clone().lerp(col(dirt), 0.55 * (1 - smooth(0.
 const livery = (u, y, cy) => cy < 0.26 ? grime(skirt, y) : cy < WAIST ? grime(maroon, y)
   : cy < WAIST + 0.025 ? col(pinstripe) : cy < TRAM.head + 0.03 ? col(black) : col(ivory);
 
+// Brake dust and road spray: brown within 0.35 m of each bogie fairing.
+const brakeDust = new THREE.Color(0x5a4030);
+function wear(base, u, y) {
+  let k = 0;
+  for (const ub of BOGIES) {
+    const gap = Math.hypot(Math.max(0, Math.abs(Math.abs(u) - Math.abs(ub)) - FAIR), Math.max(0, y - FAIR_TOP));
+    k = Math.max(k, 0.45 * (1 - smooth(0, 0.35, gap)) * (1 - 0.35 * smooth(0.25, 0.8, y)));
+  }
+  return k > 0 ? base.clone().lerp(brakeDust, k) : base;
+}
+
+// Clear float glass with a slight tint (F0 0.04). Reflection rises towards
+// grazing angles, so at night the panes mirror the street lamps instead of
+// reading as empty holes.
+const panes = new WeakMap();
+function paneGlass(level, tint) {
+  if (!panes.has(level)) panes.set(level, new Map());
+  const set = panes.get(level);
+  if (!set.has(tint)) {
+    const m = new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.03, metalness: 0, ior: 1.5, envMapIntensity: 1.5,
+      transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide });
+    m.name = 'tramPane';
+    m.customProgramCacheKey = () => 'tram-pane';
+    m.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+        float graze = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 5.0);
+        diffuseColor.a = mix(diffuseColor.a, 0.9, graze);
+        #include <opaque_fragment>`);
+    };
+    level.mats?.surfaceOf?.set(m, 'glass');
+    set.set(tint, m);
+  }
+  return set.get(tint);
+}
+const SIDE_GLASS = 0x2f3a3c, SCREEN_GLASS = 0x3a4a44;
+
 function surface(pos, idx, colors) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -277,6 +313,8 @@ function clip(poly, axis, val, above) {
 // Triangulate an outline with holes, then cut the triangles on grid lines
 // so a curved or kinked mapping has vertices where it bends.
 function slice(outline, holes = [], xs = [], ys = []) {
+  // Cut lines must run in order, or a band is emitted twice.
+  xs = [...xs].sort((a, b) => a - b); ys = [...ys].sort((a, b) => a - b);
   const v2 = p => new THREE.Vector2(p[0], p[1]);
   const contour = outline.map(v2), hs = holes.map(h => h.map(v2));
   const faces = THREE.ShapeUtils.triangulateShape(contour, hs);
@@ -548,8 +586,8 @@ function glazing(c, t, poly, cab) {
   d.add(sweep(st, GASKET, { loop: true, shut: true }), rubber, 'enamel');
   // Lower light and upper light either side of the transom.
   const T = TRAM.transom, mid = tri => (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
-  const panes = slice(poly, [], [], [T - 0.03, T + 0.03]).filter(tri => Math.abs(mid(tri) - T) > 0.03);
-  level.mesh('glass', sheet(panes, sideMap(c, t, -0.022)), { cast: false });
+  const lights = slice(poly, [], [], [T - 0.03, T + 0.03]).filter(tri => Math.abs(mid(tri) - T) > 0.03);
+  level.mesh(paneGlass(level, SIDE_GLASS), sheet(lights, sideMap(c, t, -0.022)), { cast: false });
   const [ua, ub] = spanAt(poly, T);
   d.add(sweep([ua, ub].map(u => [V(...on(u, T)), sideUp(T, t), sideNormal(T, t)]), TRANSOM, { shut: true }), frame, 'metal');
   if (!cab) {
@@ -604,14 +642,15 @@ function leaf(c, t, uc, lift, seal, opened) {
   const a = uc - 0.318, b = uc + 0.318;
   const outline = roundPoly([[a, F + 0.012], [b, F + 0.012], [b, top - 0.01], [a, top - 0.01]], [0.02, 0.02, 0.035, 0.035], 3);
   const light = roundPoly([[uc - 0.25, 0.68], [uc + 0.25, 0.68], [uc + 0.25, top - 0.11], [uc - 0.25, top - 0.11]], 0.05, 3);
-  const cuts = [0.4, WAIST, 0.64];
-  const paint = (u, y, cy) => cy < 0.64 ? grime(maroon, y + 0.25) : col(0x23282d);
-  d.add(face(sheet(slice(outline, [light], [], cuts), sideMap(c, t, lift), paint), V(0, 0, t)), 0xffffff, 'enamel');
+  const cuts = [0.4, 0.64, WAIST], verticals = Array.from({ length: 6 }, (_, i) => a + 0.1 * (i + 0.68));
+  const paint = (u, y, cy) => cy < 0.64 ? wear(grime(maroon, y + 0.25), u, y) : col(0x23282d);
+  const tris = slice(outline, [light], verticals, cuts);
+  d.add(face(sheet(tris, sideMap(c, t, lift), paint), V(0, 0, t)), 0xffffff, 'enamel');
   d.add(face(sheet(slice(outline, [light], [], cuts), sideMap(c, t, lift - depth)), V(0, 0, -t)), 0x9aa2a8, 'laminate');
   d.add(sweep(stations(outline, sideMap(c, t, lift), nrm), [[0, 0], [0, -depth]], { loop: true, towards: [-1, 0] }), 0x23282d, 'enamel');
   d.add(sweep(stations(light, sideMap(c, t, lift), nrm), [[0, 0], [0, -depth]], { loop: true, towards: [1, 0] }), 0x23282d, 'enamel');
   d.add(sweep(stations(light, sideMap(c, t, lift), nrm), [[-0.004, 0.003], [0.01, 0.003], [0.014, -0.004], [0.014, -0.02], [-0.004, -0.02]], { loop: true, shut: true }), rubber, 'enamel');
-  level.mesh('glass', sheet(slice(light), sideMap(c, t, lift - 0.022)), { cast: false });
+  level.mesh(paneGlass(level, SIDE_GLASS), sheet(slice(light), sideMap(c, t, lift - 0.022)), { cast: false });
   // Soft rubber nosing along the closing edge.
   const ue = seal > 0 ? b : a, on = sideMap(c, t, lift - 0.022);
   const edge = [F + 0.03, WAIST, top - 0.03].map(y => [V(...on(ue, y)), V(seal, 0, 0), sideNormal(y, t)]);
@@ -623,35 +662,37 @@ function leaf(c, t, uc, lift, seal, opened) {
   for (const y of [0.98, 1.57]) d.rod(inside(ug, y), sideMap(c, t, lift - depth)(ug, y), 0.009, chrome, 'metal', 6);
 }
 
-// ---- Bogie fairings: hinged skirt panels with wheel arches ----
+// ---- Bogie fairings: hinged skirt panels ----
+// Only the inner axle shows through an arch. Towards the door the open leaf
+// parks over the fairing, so there the panel runs straight at 0.17 m with a
+// rubber flap below, as on the reference cars.
 function fairing(c, t, ub) {
-  const { d, X, Z } = c, wy = WHEEL, low = FOOT + 0.015, nrm = (u, y) => sideNormal(y, t);
-  const pts = [[ub - FAIR + 0.006, low, 0]];
-  const arches = [];
-  for (const ua of [ub - AXLE, ub + AXLE]) {
-    const arch = [[ua - ARCH, low]];
-    for (let i = 0; i <= 12; i++) { const q = Math.PI * (1 - i / 12); arch.push([ua + ARCH * Math.cos(q), wy + ARCH * Math.sin(q)]); }
-    arch.push([ua + ARCH, low]);
-    arches.push(arch);
-    for (const p of arch) pts.push([...p, 0]);
-  }
-  pts.push([ub + FAIR - 0.006, low, 0], [ub + FAIR - 0.006, FAIR_TOP - 0.006, 0.075], [ub - FAIR + 0.006, FAIR_TOP - 0.006, 0.075]);
+  const { d, X, Z } = c, wy = WHEEL, low = FOOT + 0.015, edge = 0.17, nrm = (u, y) => sideNormal(y, t);
+  const s = Math.sign(ub), ui = ub - s * AXLE, e0 = ub - FAIR + 0.006, e1 = ub + FAIR - 0.006;
+  const arch = [];
+  for (let i = 0; i <= 12; i++) { const q = Math.PI * (1 - i / 12); arch.push([ui + ARCH * Math.cos(q), wy + ARCH * Math.sin(q)]); }
+  const bottom = s > 0
+    ? [[e0, low], [ui - ARCH, low], ...arch, [ui + ARCH, edge], [e1, edge]]
+    : [[e0, edge], [ui - ARCH, edge], ...arch, [ui + ARCH, low], [e1, low]];
+  const pts = [...bottom.map(p => [...p, 0]), [e1, FAIR_TOP - 0.006, 0.075], [e0, FAIR_TOP - 0.006, 0.075]];
   const outline = roundPoly(pts.map(p => p.slice(0, 2)), pts.map(p => p[2]));
   const lift = 0.02, on = sideMap(c, t, lift);
-  const paint = (u, y, cy) => cy < 0.26 ? grime(skirt, y) : grime(maroon, y);
+  const paint = (u, y, cy) => wear(cy < 0.26 ? grime(skirt, y) : grime(maroon, y), u, y);
   d.add(face(sheet(slice(outline, [], [], [0.18, 0.26, 0.4, 0.55]), on, paint), V(0, 0, t)), 0xffffff, 'enamel');
-  d.add(sweep(stations(outline, on, nrm), [[0, 0], [0, -lift - 0.004]], { loop: true, towards: [-1, 0] }), grime(maroon, 0.45), 'enamel');
-  // Rubber edging round each arch.
+  d.add(sweep(stations(outline, on, nrm), [[0, 0], [0, -lift - 0.004]], { loop: true, towards: [-1, 0] }), wear(grime(maroon, 0.45), ub, 0.45), 'enamel');
+  // Rubber edging round the arch, and the flap under the straight edge.
   const ring = Array.from({ length: 6 }, (_, i) => { const q = i / 6 * Math.PI * 2; return [-0.002 + 0.009 * Math.cos(q), 0.002 + 0.009 * Math.sin(q)]; });
-  for (const arch of arches) d.add(sweep(stations(arch.map(p => [p[0], p[1]]).reverse(), on, nrm, false), ring, { shut: true }), rubber, 'enamel');
+  d.add(sweep(stations(arch.slice().reverse(), on, nrm, false), ring, { shut: true }), rubber, 'leaf');
+  const f0 = ui + s * ARCH, f1 = s > 0 ? e1 : e0;
+  d.box(X((f0 + f1) / 2), edge - 0.009, Z + t * (HW + 0.013), Math.abs(f1 - f0), 0.022, 0.005, rubber, 'leaf');
   // Quarter-turn latches and the hinge along the top edge.
-  for (const s of sides) {
-    const u = ub + s * (FAIR - 0.08), y = FAIR_TOP - 0.09, p = on(u, y), n = sideNormal(y, t);
-    d.add(turned([[0, 0], [0.02, 0], [0.022, 0.004], [0.016, 0.007], [0, 0.007]], 14, p, [p[0] + n.x, p[1] + n.y, p[2] + n.z]), 0x9aa2a6, 'metal');
-    d.box(p[0], p[1], p[2] + t * 0.007, 0.026, 0.005, 0.004, 0x202326, 'metal');
+  for (const e of sides) {
+    const u = ub + e * (FAIR - 0.08), y = FAIR_TOP - 0.09, p = on(u, y), n = sideNormal(y, t);
+    d.add(turned([[0, 0], [0.02, 0], [0.022, 0.004], [0.016, 0.007], [0, 0.007]], 14, p, [p[0] + n.x, p[1] + n.y, p[2] + n.z]), 0xb5bcbf, 'stainless');
+    d.box(p[0], p[1], p[2] + t * 0.007, 0.026, 0.005, 0.004, 0x202326, 'paint');
   }
   const yh = FAIR_TOP - 0.012;
-  d.rod(on(ub - FAIR + 0.05, yh), on(ub + FAIR - 0.05, yh), 0.007, grime(maroon, 0.7), 'enamel', 8);
+  d.rod(on(ub - FAIR + 0.05, yh), on(ub + FAIR - 0.05, yh), 0.007, wear(grime(maroon, 0.7), ub, 0.7), 'enamel', 8);
 }
 
 // ---- Running gear behind the fairings ----
@@ -675,32 +716,33 @@ function bogie(c, ub) {
     // Dark wheel well behind the arches up to the floor; the seat podiums
     // close it above, so the saloon is never seen through it.
     const zi = Z + t * 0.6, zo = Z + t * (HW + 0.01), x0 = X(ub - FAIR + 0.01), x1 = X(ub + FAIR - 0.01), y1 = TRAM.floor;
-    const quad = (pts, want) => d.add(face(surface(pts.flat(), [0, 1, 2, 0, 2, 3]), want), 0x16191c, 'metal');
+    const quad = (pts, want) => d.add(face(surface(pts.flat(), [0, 1, 2, 0, 2, 3]), want), 0x16191c, 'powder');
     quad([[x0, 0, zi], [x1, 0, zi], [x1, y1, zi], [x0, y1, zi]], V(0, 0, t));
     quad([[x0, 0, zi], [x0, y1, zi], [x0, y1, zo], [x0, 0, zo]], V(1, 0, 0));
     quad([[x1, 0, zi], [x1, y1, zi], [x1, y1, zo], [x1, 0, zo]], V(-1, 0, 0));
     for (const ua of [ub - AXLE, ub + AXLE]) {
-      const a = [X(ua), wy, Z + t * 0.655], b = [X(ua), wy, Z + t * 0.8];
-      d.add(turned(WHEEL_DISC, 12, a, b), 0x50575c, 'paint');
-      d.add(turned(TYRE, 14, a, b), 0x9aa1a5, 'paint');
+      // Bright tread and flange on a web dusted brown by the brakes. The
+      // outer wheel hides behind the straight fairing, so it is coarser.
+      const a = [X(ua), wy, Z + t * 0.655], b = [X(ua), wy, Z + t * 0.8], seen = Math.abs(ua) < Math.abs(ub);
+      d.add(turned(WHEEL_DISC, seen ? 24 : 12, a, b), 0x3e342d, 'paint');
+      d.add(turned(TYRE, seen ? 32 : 16, a, b), 0xaeb3b5, 'stainless');
       // Outboard axle box with a bolted end cover.
       const box0 = [X(ua), wy, Z + t * 0.84], box1 = [X(ua), wy, Z + t * 0.97];
-      d.add(turned([[0, 0], [0.085, 0], [0.085, 0.1], [0.072, 0.125], [0, 0.125]], 16, box0, box1), 0x30353a, 'metal');
+      d.add(turned([[0, 0], [0.085, 0], [0.085, 0.1], [0.072, 0.125], [0, 0.125]], 16, box0, box1), 0x30353a, 'paint');
       for (let i = 0; i < 6; i++) {
         const q = i * Math.PI / 3;
         d.bolt(X(ua + Math.cos(q) * 0.05), wy + Math.sin(q) * 0.05, Z + t * 0.963, 0.008, 0x9aa2a6, 0, 0, t);
       }
       // Rubber-metal chevron springs between the axle box and the frame.
       for (let i = 0; i < 5; i++) {
-        d.box(X(ua), wy + 0.1 + i * 0.026, Z + t * 0.905, 0.2 - i * 0.008, 0.02, 0.12,
-          i % 2 ? 0x17191b : 0x596066, i % 2 ? 'enamel' : 'metal');
+        d.box(X(ua), wy + 0.1 + i * 0.026, Z + t * 0.905, 0.2 - i * 0.008, 0.02, 0.12, i % 2 ? 0x17191b : 0x2b2f32, i % 2 ? 'leaf' : 'paint');
       }
     }
     // Side frame between the axle boxes, kept under the floor, and the
     // magnetic track brake hung between the wheels just above the rail.
-    d.box(X(ub), TRAM.floor - 0.06, Z + t * 0.905, 2 * AXLE - 0.17, 0.08, 0.12, 0x26292d, 'metal', 0.015);
-    d.box(X(ub), 0.05, Z + t * 0.72, 0.4, 0.06, 0.1, 0x1d2023, 'metal');
-    for (const s of sides) d.rod([X(ub + s * 0.14), 0.08, Z + t * 0.72], [X(ub + s * 0.14), TRAM.floor - 0.06, Z + t * 0.86], 0.012, 0x4a5257, 'metal', 6);
+    d.box(X(ub), TRAM.floor - 0.06, Z + t * 0.905, 2 * AXLE - 0.17, 0.08, 0.12, 0x26292d, 'paint', 0.015);
+    d.box(X(ub), 0.05, Z + t * 0.72, 0.4, 0.06, 0.1, 0x2b2f32, 'paint');
+    for (const s of sides) d.rod([X(ub + s * 0.14), 0.08, Z + t * 0.72], [X(ub + s * 0.14), TRAM.floor - 0.06, Z + t * 0.86], 0.012, 0x2b2f32, 'paint', 6);
     // Sand hose aimed at the rail ahead of the outer wheel.
     const us = ub - AXLE - ARCH + 0.05;
     d.pipe([[X(us + 0.02), 0.5, Z + t * 0.84], [X(us + 0.04), 0.25, Z + t * 0.76], [X(us + 0.09), 0.05, Z + t * 0.72]], 0.013, 0x15171a, 'enamel', 6, 8);
@@ -744,7 +786,7 @@ function cabEnd(c, k) {
   // Windscreen: one curved pane from pillar to pillar, black frit at the
   // pillars and along the head where the display shows through.
   const glassRows = [1.2, 1.45, 1.7, 1.95, 2.2, 2.45, 2.62, ...ys(2.62, GLASS_TOP), GLASS_TOP];
-  level.mesh('glass', zone(glassRows, 1, n - 2), { cast: false });
+  level.mesh(paneGlass(level, SCREEN_GLASS), zone(glassRows, 1, n - 2), { cast: false });
   d.add(inflate(zone(glassRows, 0, 1), 0.002), black, 'enamel');
   d.add(inflate(zone(glassRows, n - 2, n - 1), 0.002), black, 'enamel');
   d.add(inflate(zone([2.86, 2.875, GLASS_TOP]), 0.002), black, 'enamel');
@@ -887,7 +929,7 @@ function cabInterior(c, k) {
   for (const y of [1.5, 2.2]) d.box(X(back), y, Z - 0.35, 0.08, 0.04, 0.94, black, 'enamel');
   for (const z of [-0.8, 0.1]) d.box(X(back), 1.85, Z + z, 0.08, 0.74, 0.04, black, 'enamel');
   d.box(X(back - k * 0.042), (F + 2.1) / 2, Z + 0.55, 0.012, 2.1 - F, 0.7, 0x9aa2a8, 'laminate');
-  level.mesh('glass', new THREE.PlaneGeometry(0.9, 0.7).rotateY(k > 0 ? -halfPi : halfPi).translate(X(back - k * 0.05), 1.85, Z - 0.35), { cast: false });
+  level.mesh(paneGlass(level, SIDE_GLASS), new THREE.PlaneGeometry(0.9, 0.7).rotateY(k > 0 ? -halfPi : halfPi).translate(X(back - k * 0.05), 1.85, Z - 0.35), { cast: false });
   d.box(X(back - k * 0.045), 1.22, Z + 0.3, 0.02, 0.04, 0.08, chrome, 'metal');
   // Network map in an aluminium frame on the saloon face.
   c.put('flysheets', X(back - k * 0.044), 1.0, Z - 0.42, 0.5, 0.62, k > 0 ? -halfPi : halfPi);
@@ -1261,7 +1303,7 @@ function seating(c) {
         // The seat stands on the wheel-arch podium over the bogie.
         const a = s0 - 0.045, b = s1 + 0.045, v0 = 0.63, v1 = inner;
         d.add(podium(c, t, a, b, v0, v1, 0.6), 0x8d9398, 'laminate');
-        d.add(flip(podium(c, t, a + 0.004, b - 0.004, v0 + 0.004, v1, 0.596)), 0x16191c, 'metal');
+        d.add(flip(podium(c, t, a + 0.004, b - 0.004, v0 + 0.004, v1, 0.596)), 0x16191c, 'powder');
         for (let i = 0; i < 5; i++) d.box(X(a + 0.1 + i * (b - a - 0.2) / 4), F + 0.16, Z + t * (v0 - 0.002), 0.05, 0.12, 0.004, 0x2a2e31, 'metal');
         d.box(X(u), 0.65, Z + t * (v0 + v1) / 2, 0.28, 0.1, 0.3, 0x3a3f44, 'metal');
       } else {

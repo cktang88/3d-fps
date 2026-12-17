@@ -122,16 +122,25 @@ function channel(d, x, y, z, w, h, depth, yaw, overhead = false) {
   g.setIndex([...ix.slice(0,12), ...ix.slice(cap,cap+6), ...ix.slice(24,30)]);
 }
 
+// Oak flutes: D-section staves 30 x 18 mm on 36 mm centres, one tone with
+// a little natural variation, facing local +z turned by yaw.
+function flutes(d, x, y, z, width, h, yaw) {
+  const n = Math.floor(width / 0.036);
+  const stave = new THREE.CylinderGeometry(0.015,0.015,h,8,1,false,-halfPi,Math.PI).scale(1,1,1.2);
+  for (let i = 0; i < n; i++) {
+    const tone = new THREE.Color(0xb08458).multiplyScalar(0.96+0.08*Math.abs(Math.sin((x+z)*7.1+i*12.9898)));
+    d.add(stave.clone().translate((i-(n-1)/2)*0.036,0,0).rotateY(yaw).translate(x,y,z),tone,'wood');
+  }
+}
+
 function cafe(d, put) {
   const x = -7.3, z = 6.32;
-  // Oak tambour frontage and a bullnose countertop with brass edge banding.
-  for (let i=-25; i<=25; i++) d.box(x+i*0.104,0.53,z-1.08,0.078,0.66,0.055,
-    [0xaa6b3f,0x865238,0xc8874d,0x915332][(i+25)%4],'wood');
-  d.box(x,0.148,z-1.07,5.38,0.137,0.094,brass,'metal');
-  d.box(x,1.157,z-1.13,5.41,0.064,0.108,brass,'metal',0.028);
-  for (const s of sides) {
-    put('spray', x+s*1.337, 0.147, z-1.121, 2.667, 0.127, Math.PI, { mirror: s < 0 });
-    put('spray', x+s*1.337, 1.155, z-1.187, 2.667, 0.045, Math.PI, { mirror: s > 0 });
+  // Oak tambour frontage: D-section staves 30 x 18 mm with 6 mm gaps, one
+  // tone with a little natural variation. Counter body and top: TidewayHall.
+  const stave = new THREE.CylinderGeometry(0.015,0.015,0.97,8,1,false,-halfPi,Math.PI).scale(1,1,1.2);
+  for (let i=-74; i<=74; i++) {
+    const tone = new THREE.Color(0xb08458).multiplyScalar(0.96+0.08*Math.abs(Math.sin(i*12.9898)));
+    d.add(stave.clone().rotateY(Math.PI).translate(x+i*0.036,0.635,z-1.05),tone,'wood');
   }
   for (const k of sides) {
     const u = x+k*1.59, v=z-0.67;
@@ -203,10 +212,11 @@ function cafe(d, put) {
   d.rod([cup,base+0.1,f(0.19)],[cup,base+0.105,f(0.19)],0.035,0x5f2915,'laminate',14);
   d.add(new THREE.TorusGeometry(0.019,0.005,5,10).translate(cup+0.043,base+0.085,f(0.19)), cream, 'laminate');
   const grinder = x+1.86;
-  turn(d,grinder,1.505,z,[[0.151,0],[0.168,0.04],[0.13,0.13],[0.13,0.237],[0.149,0.25],[0.149,0.289],[0,0.289]],brass);
-  turn(d,grinder,1.783,z,[[0.067,0],[0.159,0.156],[0.156,0.32],[0.141,0.352],[0,0.352]],0x542818,'glass');
-  d.rod([grinder,2.131,z],[grinder,2.165,z],0.154,black);
-  d.rod([grinder,1.669,z-0.095],[grinder,1.6,z-0.334],0.044,steel);
+  // The grinder stands on its plinth (top 1.46 m).
+  turn(d,grinder,1.46,z,[[0.151,0],[0.168,0.04],[0.13,0.13],[0.13,0.237],[0.149,0.25],[0.149,0.289],[0,0.289]],brass);
+  turn(d,grinder,1.738,z,[[0.067,0],[0.159,0.156],[0.156,0.32],[0.141,0.352],[0,0.352]],0x542818,'glass');
+  d.rod([grinder,2.086,z],[grinder,2.12,z],0.154,black);
+  d.rod([grinder,1.624,z-0.095],[grinder,1.555,z-0.334],0.044,steel);
   // Coffee tins nest under the worktop light. The printed fronts share
   // the passenger information atlas. Shelf edges return to the back wall.
   for (const y of [2.239,2.681]) {
@@ -409,8 +419,7 @@ function ticketOffice(d, put) {
     // Oak pilasters turn the ticket counter into the side walls.
     const end = x+s*2.594;
     d.box(end,2.24,-3.514,0.951,4.44,0.092,ink);
-    for(let i=-2;i<=2;i++) d.box(end+i*0.171,2.251,-3.573,0.129,4.01,0.063,
-      i%2 ? 0xa65c34 : 0xc78653,'wood');
+    flutes(d,end,2.251,-3.57,0.86,4.01,Math.PI);
     d.box(end,0.15,-3.563,0.953,0.264,0.119,steel,'metal');
     // Card readers beside the deal trays of the two windows.
     const c = x+s*0.966;
@@ -498,8 +507,7 @@ function departureLobbies(d, put) {
     for (const t of sides) {
       const z = 3.11*t;
       d.box(33.269*s,2.741,z,0.062,4.096,0.974,ink);
-      for (let i=-2;i<=2;i++) d.box(33.306*s,2.749,z+i*0.184,0.077,4.135,0.131,
-        i%2 ? 0xb06d44 : 0xc48956,'wood');
+      flutes(d,33.3*s,2.749,z,0.95,4.135,s*halfPi);
       d.box(33.281*s,4.75,4.365*t,0.079,0.226,4.02,steel,'metal');
       put('spray',33.311*s,0.326,4.354*t,3.712,0.567,s*halfPi,{mirror:s===t});
     }
@@ -539,15 +547,8 @@ function concourse(d, put) {
     d.add(new THREE.PlaneGeometry(w,depth).rotateX(-halfPi).translate(x,y,z),color,kind);
   for(const s of sides) {
     const u=6.3*s,v=-s*2.25;
+    // The check-in desks themselves are built in TidewayHall.
     for(const t of sides) {
-      const near=v+t*0.675;
-      d.box(u+s*2.24,0.21,near,2.57,0.36,0.075,black,'paint');
-      for(let j=0;j<12;j++){
-        const x=u+s*(1.08+0.211*j);
-        const h=0.14+0.087*Math.sin(j*0.8)+0.135;
-        d.box(x,0.416+h*0.5,near,0.106,h,0.034,j%2?0x218795:0x3399a8,'paint');
-        d.box(x,0.43+h,near,0.106,0.028,0.039,brass,'metal');
-      }
       // Baffles over the pylon. Its screens and lining are in TidewayHall.
       const side=u+t*0.733;
       for(let j=-3;j<=3;j++) d.box(side,5.087,v+j*0.292,0.116,1.512,0.064,0x2b3034,'metal');
@@ -607,9 +608,8 @@ function concourse(d, put) {
     // The entry doors are framed with fluted timber panels, leaving the
     // centre of the ticket map and the self-service kiosks unobstructed.
     for(const t of sides) {
-      for(let i=0;i<10;i++) {
-        d.box(s*32.606,1.87,t*(1.291+i*0.129),0.148,2.546,0.088,i%2?0xa76138:0xbf8959,'wood');
-      }
+      d.box(s*32.72,1.87,t*1.871,0.06,2.546,1.3,ink);
+      flutes(d,s*32.69,1.87,t*1.871,1.29,2.546,-s*halfPi);
       for (const h of [0.571,3.159]) d.box(s*32.565,h,t*1.875,0.222,0.066,1.32,brass,'metal');
       const tx=s*31.16,tz=t*3.47;
       for(const q of sides) {
@@ -635,7 +635,8 @@ function concourse(d, put) {
 }
 
 function waitingAreas(d, put, benches) {
-  for (const { x, z, dir } of benches) {
+  // Hall benches are beam seating, built in TidewayHall.
+  for (const { x, z, dir } of benches.filter(b => !b.hall)) {
     const yaw = face(dir);
     const exterior = Math.abs(z) > 10;
     const back = z - dir*0.279;

@@ -52,23 +52,36 @@ export function officeWindows(level, key) {
   `);
 }
 
-// The great hall floor: 1.2 x 0.6 m honed granite slabs in running bond
-// with 3 mm joints and a slight shade change from slab to slab. The linear
-// lights above reflect in the polish as soft streaks.
+// The great hall floor: polished grey terrazzo in 1.2 m square panels on
+// the movement-joint grid, with 2-6 mm dark and white aggregate flecks.
+// The linear lights above reflect in the polish as soft streaks.
 export function hallFloor(level, key) {
   return finish(level, key, 'hall', /* glsl */`
-    vec2 slab = vec2(vUWP.x / 1.2, vUWP.z / .6);
-    slab.x += .5 * mod(floor(slab.y), 2.);
+    vec2 slab = vUWP.xz / 1.2;
     vec2 cell = floor(slab), f = fract(slab);
-    vec2 jw = vec2(.0025, .005), fw = fwidth(slab);
+    vec2 jw = vec2(.0017), fw = fwidth(slab);
     vec2 g = smoothstep(jw * .5, jw + fw * 1.5, min(f, 1. - f));
     float joint = g.x * g.y;
     float jit = uHash(cell + 3.1);
-    diffuseColor.rgb *= (.965 + .07 * jit) * mix(.7, 1., joint);
-    roughnessFactor = mix(.6, .26 + .1 * jit, joint);
+    diffuseColor.rgb = vec3(.456, .474, .468) * (.985 + .03 * jit);
+    // Aggregate: two fleck sizes, faded out before they would alias.
+    float fleck = 0.;
+    for (int k = 0; k < 2; k++) {
+      float size = k == 0 ? .004 : .0065;
+      vec2 q = vUWP.xz / size + float(k) * 17.3;
+      float h = uHash(floor(q));
+      float r = length(fract(q) - .5);
+      float dot1 = 1. - smoothstep(.28, .42, r);
+      fleck += (h < .016 ? -dot1 : h > .984 ? dot1 : 0.);
+    }
+    fleck *= 1. - smoothstep(.0015, .005, max(fw.x, fw.y) * 1.2);
+    diffuseColor.rgb = mix(diffuseColor.rgb, fleck < 0. ? vec3(.076, .084, .088) : vec3(.84, .84, .82), min(abs(fleck), 1.));
+    diffuseColor.rgb *= mix(.85, 1., joint);
+    roughnessFactor = mix(.45, .12 + .06 * jit, joint);
+    metalnessFactor = 0.;
     // Movement joints: a dark sealant bead between stainless edge angles,
-    // along the hall axis and across it in line with the platform posts.
-    vec2 mjd = vec2(min(abs(abs(vUWP.x) - 5.55), abs(abs(vUWP.x) - 15.6)), abs(vUWP.z));
+    // along the hall axis and across it every ten panels.
+    vec2 mjd = vec2(min(abs(abs(vUWP.x) - 6.), abs(abs(vUWP.x) - 15.6)), abs(vUWP.z));
     vec2 mjw = fwidth(vUWP.xz);
     vec2 bead = 1. - smoothstep(vec2(.005), .005 + mjw, mjd);
     vec2 angle = (1. - smoothstep(vec2(.011), .011 + mjw, mjd)) - bead;

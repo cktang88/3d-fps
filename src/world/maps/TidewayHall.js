@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { gateOffset, platformPosts } from './TidewayFinish.js';
 
 // Sculpted visual detail for the great hall, its ticket office, café,
@@ -160,8 +161,8 @@ function trussNodes(d) {
         // Weld seam where the fin meets the rafter flange.
         steel.push(new THREE.BoxGeometry(0.03, 0.012, 0.3).rotateX(s * 0.215).translate(x, yt + 0.004, zt));
       }
-      d.add(merge(steel), 0xd9dddc, 'enamel');
-      d.add(merge(bolts), 0x9a9c98, 'metal');
+      d.add(merge(steel), 0xe4e6e3, 'enamel');
+      d.add(merge(bolts), 0xe4e6e3, 'enamel');
     }
   }
 }
@@ -559,6 +560,13 @@ function hallAtlas() {
   cell('speak', 512, 880, 128, 48, (w) => {
     rect(0, 0, w, 48, '#e8edf0'); text('Speak here', 64, 30, 18, '#163a5c', 'center');
   });
+  // Recycling stream labels: paper, plastic and mixed waste.
+  for (const [i, id, col] of [[0, 'binPaper', '#2c8a4b'], [1, 'binPlastic', '#2a5fa8'], [2, 'binWaste', '#5b6166']]) cell(id, 768 + i * 48, 880, 48, 48, () => {
+    rect(0, 0, 48, 48, col);
+    if (i === 0) { rect(13, 9, 22, 30, '#ffffff'); for (const y of [16, 22, 28]) rect(17, y, 14, 2, col); }
+    if (i === 1) { rect(19, 8, 10, 6, '#ffffff'); path([[16, 14], [32, 14], [34, 40], [14, 40]], '#ffffff'); }
+    if (i === 2) { rect(12, 12, 24, 4, '#ffffff'); path([[14, 18], [34, 18], [31, 40], [17, 40]], '#ffffff'); }
+  });
   cell('cctv', 640, 880, 128, 48, (w) => {
     rect(0, 0, w, 48, '#ffd21f'); rect(8, 14, 34, 20, '#111315'); rect(42, 20, 10, 8, '#111315');
     text('CCTV in operation', 58, 30, 11, '#111315', 'left', 'bold', 66);
@@ -601,13 +609,12 @@ function faceMatrix(x, y, z, yaw) {
 }
 
 // Portrait 55-inch display: 15 mm black glass bezel around the active
-// area, a slim steel back box and a cable cover down to the skirting.
+// area and a slim steel back box; cables run inside the pylon.
 function display(d, quad, id, x, y, z, yaw) {
   const m = faceMatrix(x, y, z, yaw);
   const part = (g, color, kind) => d.add(g.applyMatrix4(m), color, kind);
   part(new THREE.BoxGeometry(0.72, 1.255, 0.045).translate(0, 0, 0.0225), 0x2a2e33, 'laminate');
   part(new THREE.BoxGeometry(0.716, 1.251, 0.008).translate(0, 0, 0.049), 0x050607, 'glass');
-  part(new THREE.BoxGeometry(0.06, y - 0.65, 0.02).translate(0, -(y - 0.65) / 2 - 0.62, 0.01), 0x9aa0a4, 'glass');
   quad(id, 0.686, 1.221, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.0535)));
 }
 
@@ -639,7 +646,7 @@ function pylons(d, put, quad) {
 // Same placement maths as the builder's shopfront().
 const shopUnits = [[11.88, -9.8, 6.65, 8.52], [-11.88, 9.8, -6.65, -8.52], [19.81, 9.8, -3.64, -10.26],
   [11.52, 9.8, -7.2, -5.18], [-11.52, -9.8, 7.2, 5.18]];
-function shopfronts(d, level) {
+function shopfronts(d, level, P) {
   const glass = level.mats.get('glass');
   for (const [x, z, dx, dz] of shopUnits) {
     const width = Math.hypot(dx, dz), rot = Math.atan2(dz, dx), side = Math.sign(dx * dz);
@@ -652,9 +659,15 @@ function shopfronts(d, level) {
     const part = (w, h, depth, px, py, pz, color, kind) =>
       d.add(new THREE.BoxGeometry(w, h, depth).translate(px, py, pz).applyMatrix4(m), color, kind);
     const run = width - 0.7, bays = Math.max(2, Math.round(run / 1.45)), step = run / bays;
-    // Closed roller grille: rounded aluminium slats in a guide channel.
-    for (let y = 0.2; y < 2.86; y += 0.075) part(run, 0.06, 0.012, 0, y, 0.016, 0x8f9598, 'glass');
-    part(run, 0.12, 0.03, 0, 0.13, 0.02, 0x5c6166, 'laminate');
+    // Closed roller grille: 77 mm S-profile laths with punched slots in
+    // 75 x 35 mm guide channels, a bottom bar with two locks, and the dim
+    // shop behind it.
+    P.add(P.grille, uvPlane(run, 2.62, 0.077, 0.077).translate(0, 1.55, 0.018).applyMatrix4(m));
+    d.add(new THREE.PlaneGeometry(run, 2.62).translate(0, 1.55, 0.004).applyMatrix4(m), glow(0x0d0b09, 1), 'light');
+    for (const y of [0.95, 1.6, 2.25]) d.add(new THREE.PlaneGeometry(run * 0.8, 0.035).translate(0, y, 0.005).applyMatrix4(m), glow(0x6a5038, 0.45), 'light');
+    for (const k of sides) part(0.075, 2.76, 0.035, k * (run / 2 + 0.02), 1.5, 0.018, alu, 'stainless');
+    part(run, 0.1, 0.035, 0, 0.2, 0.02, 0x8c9296, 'stainless');
+    for (const k of sides) part(0.03, 0.05, 0.012, k * run * 0.3, 0.2, 0.042, 0x2a2d30, 'powder');
     // Storefront: sill, head, mullions and the shop's fascia return.
     part(run + 0.1, 0.07, 0.09, 0, 0.12, 0.06, alu, 'glass');
     part(run + 0.1, 0.09, 0.09, 0, 2.93, 0.06, alu, 'glass');
@@ -696,7 +709,7 @@ function exitMatrix({ axis, c, at, inward }) {
     .setPosition(axis === 'x' ? c : at, 0, axis === 'x' ? at : c);
 }
 
-function exits(d, level, quad) {
+function exits(d, level, quad, P) {
   const glass = level.mats.get('glass');
   for (const e of exitDoors) {
     const m = exitMatrix(e), { w, top, half } = e;
@@ -752,14 +765,13 @@ function exits(d, level, quad) {
     quad(e.sign, 0.42, 0.158, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, sy, half + 0.0505)));
     // Entrance matting: 2.5 m of aluminium profiles on a dark textile base.
     const mw = w + 0.1, md = 2.5;
-    const base = new THREE.PlaneGeometry(mw, md).rotateX(-halfPi).translate(0, 0.0135, half + md / 2 + 0.02);
-    d.add(base.applyMatrix4(m), 0x2b2c2d, 'laminate');
-    const ribs = [];
-    for (let i = 0; i <= 76; i++) {
-      ribs.push(new THREE.PlaneGeometry(mw - 0.04, 0.007).rotateX(-halfPi).translate(0, 0.0142, half + 0.04 + i * (md - 0.04) / 76));
+    P.add(P.mat, uvPlane(mw - 0.06, md - 0.06, 0.4, 0.032).rotateX(-halfPi).translate(0, 0.0138, half + md / 2 + 0.02).applyMatrix4(m));
+    const frame = [];
+    for (const k of sides) {
+      frame.push(new THREE.PlaneGeometry(0.03, md).rotateX(-halfPi).translate(k * (mw / 2 - 0.015), 0.0142, half + md / 2 + 0.02));
+      frame.push(new THREE.PlaneGeometry(mw, 0.03).rotateX(-halfPi).translate(0, 0.0142, half + md / 2 + 0.02 + k * (md / 2 - 0.015)));
     }
-    for (const k of sides) ribs.push(new THREE.PlaneGeometry(0.02, md).rotateX(-halfPi).translate(k * (mw / 2 - 0.01), 0.0142, half + md / 2 + 0.02));
-    d.add(merge(ribs).applyMatrix4(m), 0x9ca2a6, 'glass');
+    d.add(merge(frame).applyMatrix4(m), 0x9ca2a6, 'stainless');
     // Slot drain outside the threshold, in the rain.
     const drain = [];
     for (let i = 0; i < 40; i++) drain.push(new THREE.PlaneGeometry(0.004, 0.09).rotateX(-halfPi).translate(-(w + 0.6) / 2 + (i + 0.5) * (w + 0.6) / 40, 0.0175, -half - 0.35));
@@ -1004,25 +1016,259 @@ function speakers(d) {
   }
 }
 
-// Each check-in pylon end carries a built-in three-stream recycling unit
-// and a charging panel, flush with the lining.
+// Each check-in pylon end carries a built-in recycling unit (three doors
+// with finger pulls, pictogram labels and brush-flap apertures) and a
+// charging panel with USB-A, USB-C and a recessed mains socket.
 function pylonServices(d, quad) {
   for (const s of sides) for (const k of sides) {
     const x = 6.3 * s, z = -2.25 * s + k * 1.292;
     const m = faceMatrix(x, 0, z, k > 0 ? 0 : Math.PI);
-    const part = (bw, bh, bd, px, py, pz, color, kind) => d.add(new THREE.BoxGeometry(bw, bh, bd).translate(px, py, pz).applyMatrix4(m), color, kind);
+    const at = (px, py, pz) => m.clone().multiply(new THREE.Matrix4().makeTranslation(px, py, pz));
+    const part = (bw, bh, bd, px, py, pz, color, kind, r = 0) => d.add((r ? roundBox(bw, bh, bd, r) : new THREE.BoxGeometry(bw, bh, bd)).translate(px, py, pz).applyMatrix4(m), color, kind);
     const bx = -0.28;
-    part(0.6, 0.86, 0.022, bx, 0.53, 0.011, stainless, 'glass');
+    part(0.6, 0.92, 0.02, bx, 0.56, 0.01, 0x2a2d30, 'powder');
     for (let i = 0; i < 3; i++) {
-      const u = bx + (i - 1) * 0.19;
-      part(0.15, 0.09, 0.004, u, 0.82, 0.023, black, 'laminate');
-      part(0.17, 0.012, 0.03, u, 0.87, 0.026, [0x2c8a4b, 0x2a5fa8, 0x5b6166][i], 'enamel');
-      part(0.002, 0.74, 0.002, u + 0.095, 0.48, 0.023, 0x5a6064, 'glass');
+      const u = bx + (i - 1) * 0.192;
+      part(0.188, 0.68, 0.012, u, 0.47, 0.026, 0xc4c9cd, 'stainless', 0.003);
+      part(0.07, 0.014, 0.006, u, 0.77, 0.031, 0x0b0c0d, 'powder');
+      part(0.15, 0.075, 0.006, u, 0.94, 0.022, 0x0b0c0d, 'powder');
+      part(0.15, 0.012, 0.01, u, 0.94, 0.024, 0x3a3b3c, 'powder');
+      part(0.17, 0.012, 0.016, u, 0.985, 0.026, [0x2c8a4b, 0x2a5fa8, 0x6b7176][i], 'powder');
+      quad(['binPaper', 'binPlastic', 'binWaste'][i], 0.07, 0.07, at(u, 0.66, 0.0325), { lit: false });
     }
-    part(0.26, 0.4, 0.018, 0.34, 1.05, 0.009, anodised, 'laminate');
-    for (let i = 0; i < 4; i++) part(0.022, 0.009, 0.004, 0.34 + (i - 1.5) * 0.05, 1.16, 0.02, 0x0a0b0c, 'laminate');
-    for (const u of [-0.06, 0.06]) d.add(new THREE.CircleGeometry(0.03, 16).translate(0.34 + u, 0.98, 0.0185).applyMatrix4(m), 0xd8dcdd, 'laminate');
-    quad('charge', 0.12, 0.12, m.clone().multiply(new THREE.Matrix4().makeTranslation(0.34, 1.34, 0.004)), { lit: false });
+    part(0.26, 0.4, 0.016, 0.34, 1.05, 0.008, 0x2a2d30, 'powder', 0.004);
+    for (const j of sides) {
+      part(0.026, 0.014, 0.004, 0.34 + j * 0.05, 1.17, 0.018, 0xb9bec2, 'stainless');
+      part(0.018, 0.006, 0.002, 0.34 + j * 0.05, 1.17, 0.021, 0x050506, 'powder');
+      part(0.016, 0.008, 0.004, 0.34 + j * 0.05, 1.1, 0.018, 0xb9bec2, 'stainless', 0.003);
+      part(0.01, 0.003, 0.002, 0.34 + j * 0.05, 1.1, 0.021, 0x050506, 'powder');
+    }
+    d.add(new THREE.RingGeometry(0.035, 0.042, 20).translate(0.34, 0.95, 0.0165).applyMatrix4(m), 0xb9bec2, 'stainless');
+    d.add(new THREE.CircleGeometry(0.035, 20).translate(0.34, 0.95, 0.009).applyMatrix4(m), 0x16181a, 'powder');
+    for (const j of sides) d.add(new THREE.CircleGeometry(0.0045, 8).translate(0.34 + j * 0.0095, 0.95, 0.0095).applyMatrix4(m), 0x020203, 'powder');
+    quad('charge', 0.1, 0.1, at(0.34, 1.34, 0.004), { lit: false });
+  }
+}
+
+function roundBox(w, h, depth, r) {
+  return new RoundedBoxGeometry(w, h, depth, 1, Math.min(r, w / 2, h / 2, depth / 2));
+}
+
+// ------------------------------------------------------------------ patterns
+
+// Fine repeats that alias as geometry go into small tiling textures with
+// mipmaps: entrance matting, perforated sheet and punched grille laths.
+function pattern(size, draw) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  draw(canvas.getContext('2d'), size);
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return map;
+}
+
+// A plane whose UVs repeat once per tile of tw x th metres.
+function uvPlane(w, h, tw, th) {
+  const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / tw, uv.getY(i) * h / th);
+  return g;
+}
+
+function hallPatterns(level) {
+  const indoor = (m, rmin = 0.25) => {
+    m.side = THREE.DoubleSide;
+    level.mats.applyUnify(m, { grime: 0.03, wet: 0.15, rmin, sat: 0.97, contact: 0.3, streaks: 0 });
+    return m;
+  };
+  const bands = (c, rows) => { for (const [y, h, col] of rows) { c.fillStyle = col; c.fillRect(0, y, 64, h); } };
+  // One aluminium rib and its textile insert per 32 mm.
+  const ribs = pattern(32, (c) => {
+    c.fillStyle = '#1e1f20'; c.fillRect(0, 0, 32, 32);
+    for (const [y, h, col] of [[0, 3, '#4e5357'], [3, 6, '#aab0b4'], [9, 3, '#5a5f62']]) { c.fillStyle = col; c.fillRect(0, y, 32, h); }
+    c.fillStyle = '#2a2b2c';
+    for (let i = 0; i < 24; i++) c.fillRect((i * 13) % 32, 13 + (i * 7) % 18, 2, 1);
+  });
+  // 3 mm holes at 6 mm pitch.
+  const perf = pattern(32, (c) => {
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, 32, 32);
+    c.globalCompositeOperation = 'destination-out';
+    c.beginPath(); c.arc(16, 16, 8, 0, Math.PI * 2); c.fill();
+  });
+  // One 77 mm S-profile lath with a 30 x 5 mm punched slot.
+  const lath = pattern(64, (c) => {
+    bands(c, [[0, 5, '#3c4043'], [5, 18, '#b3b9bc'], [23, 20, '#91979a'], [43, 15, '#6f7578'], [58, 6, '#34383b']]);
+    c.globalCompositeOperation = 'destination-out';
+    c.fillRect(19, 30, 26, 4);
+  });
+  const P = {
+    mat: indoor(new THREE.MeshStandardMaterial({ map: ribs, roughness: 0.7 }), 0.5),
+    perf: indoor(new THREE.MeshStandardMaterial({ map: perf, color: 0xc4c9cd, metalness: 0.9, roughness: 0.32, alphaTest: 0.5 })),
+    seat: indoor(new THREE.MeshStandardMaterial({ map: perf, color: 0x3c4b57, metalness: 0.25, roughness: 0.42, alphaTest: 0.5 })),
+    grille: indoor(new THREE.MeshStandardMaterial({ map: lath, metalness: 0.75, roughness: 0.36, alphaTest: 0.5 })),
+    lists: new Map(),
+  };
+  P.add = (material, g) => {
+    if (!P.lists.has(material)) P.lists.set(material, []);
+    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
+    P.lists.get(material).push(g.index ? g.toNonIndexed() : g);
+  };
+  P.finish = () => {
+    for (const [material, list] of P.lists) level.mesh(material, mergeGeometries(list), { cast: false });
+  };
+  return P;
+}
+
+// ------------------------------------------------------------------ furniture
+
+const hallBenches = sides.flatMap(s => [[14 * s, 4 * s, s], [1.8 * s, 4.85 * s, -s]]);
+const powderDark = 0x2a2d30, castAlu = 0xa9adb0, seatBlue = 0x3c4b57;
+
+// Pressed 3 mm seat pan: waterfall front, 5 degree seat, lumbar crown.
+function panGeometry() {
+  const line = new THREE.SplineCurve([[0.262, 0.462], [0.27, 0.49], [0.245, 0.507], [0.1, 0.497], [-0.15, 0.476],
+    [-0.235, 0.49], [-0.262, 0.56], [-0.25, 0.66], [-0.27, 0.78], [-0.29, 0.9]].map(([a, b]) => new THREE.Vector2(a, b))).getSpacedPoints(40);
+  const outer = [], inner = [];
+  line.forEach((p, i) => {
+    const q = line[Math.min(40, i + 1)], o = line[Math.max(0, i - 1)], l = Math.hypot(q.x - o.x, q.y - o.y);
+    const nx = -(q.y - o.y) / l * 0.0015, ny = (q.x - o.x) / l * 0.0015;
+    outer.push(new THREE.Vector2(p.x + nx, p.y + ny));
+    inner.push(new THREE.Vector2(p.x - nx, p.y - ny));
+  });
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape([...outer, ...inner.reverse()]), { depth: 0.56, bevelEnabled: false });
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 0.006, uv.getY(i) / 0.006);
+  return g;
+}
+
+// Beam seating: five perforated pans on a 100 x 50 beam, cast arms, T-legs
+// on rubber glides, domed fixings in the seat colour.
+function benches(d, P) {
+  const pan = panGeometry();
+  for (const [x, z, dir] of hallBenches) {
+    const zb = z - dir * 0.02;
+    d.box(x, 0.4, zb, 3.12, 0.05, 0.1, powderDark, 'powder', 0.006);
+    for (const k of [-1.3, 1.3]) {
+      d.box(x + k, 0.2, zb, 0.08, 0.35, 0.04, powderDark, 'powder', 0.006);
+      d.box(x + k, 0.035, zb, 0.07, 0.035, 0.62, powderDark, 'powder', 0.006);
+      for (const e of sides) d.add(new THREE.CylinderGeometry(0.02, 0.02, 0.016, 12).translate(x + k, 0.008, zb + e * 0.29), rubber, 'laminate');
+    }
+    for (let i = -2; i <= 2; i++) {
+      const sx = x + i * 0.63;
+      const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, dir), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-dir, 0, 0))
+        .setPosition(sx + dir * 0.28, 0, z);
+      P.add(P.seat, pan.clone().applyMatrix4(m));
+      d.box(sx, 0.445, z, 0.05, 0.04, 0.36, powderDark, 'powder');
+      d.box(sx, 0.64, z - dir * 0.3, 0.05, 0.42, 0.012, powderDark, 'powder');
+      for (const e of sides) for (const [f, y] of [[-0.262, 0.7], [-0.12, 0.488]]) {
+        d.add(new THREE.SphereGeometry(0.004, 8, 4).translate(sx + e * 0.12, y, z + dir * (f + 0.003)), seatBlue, 'powder');
+      }
+    }
+    for (let i = -3; i <= 2; i++) {
+      const ax = x + (i + 0.5) * 0.63;
+      d.box(ax, 0.52, z - dir * 0.12, 0.03, 0.2, 0.06, castAlu, 'powder', 0.01);
+      d.box(ax, 0.635, z - dir * 0.04, 0.06, 0.03, 0.44, castAlu, 'powder', 0.01);
+    }
+  }
+}
+
+const hallTotems = sides.flatMap(s => [[10.2 * s, -0.38 * s], [14.2 * s, 2.1 * s]]);
+
+// Totems: satin powder coat over the collider, a 25 mm anodised return
+// frame around each screen, a dark plinth set back and a top cap.
+function totems(d) {
+  for (const [x, z] of hallTotems) {
+    d.box(x, 1.525, z, 0.45, 2.85, 1.54, 0x2b3034, 'powder', 0.012);
+    d.box(x, 0.05, z, 0.41, 0.1, 1.5, 0x111315, 'powder');
+    d.box(x, 2.955, z, 0.46, 0.012, 1.55, 0x26292c, 'powder', 0.003);
+    for (const k of sides) {
+      for (const e of sides) {
+        d.box(x + k * 0.232, 1.58 + e * 1.268, z, 0.025, 0.025, 1.39, 0x26292c, 'powder', 0.003);
+        d.box(x + k * 0.232, 1.58, z + e * 0.682, 0.025, 2.56, 0.025, 0x26292c, 'powder', 0.003);
+      }
+    }
+  }
+}
+
+// Check-in desks: perforated stainless front in a 30 mm frame, laminate
+// body, 30 mm worktop with a 6 mm radius, a black plinth set back 60 mm
+// and the agent's monitor, its back to the passengers.
+function checkinDesks(d, P) {
+  for (const s of sides) for (const dx of [1.6, 2.88]) {
+    const x = 6.3 * s + dx * s, v = -2.25 * s, f = v + s * 0.65;
+    d.box(x, 0.05, v, 1.13, 0.1, 1.18, 0x0e0f10, 'powder');
+    d.box(x, 0.585, v, 1.25, 0.97, 1.3, 0xd7d9d8, 'laminate');
+    d.add(new THREE.PlaneGeometry(1.19, 0.91).rotateY(s > 0 ? 0 : Math.PI).translate(x, 0.585, f + s * 0.001), 0x0b0c0d, 'powder');
+    P.add(P.perf, uvPlane(1.19, 0.91, 0.006, 0.006).rotateY(s > 0 ? 0 : Math.PI).translate(x, 0.585, f + s * 0.005));
+    for (const e of sides) {
+      d.box(x + e * 0.61, 0.585, f + s * 0.004, 0.03, 0.97, 0.012, 0xc4c9cd, 'stainless');
+      d.box(x, 0.585 + e * 0.47, f + s * 0.004, 1.25, 0.03, 0.012, 0xc4c9cd, 'stainless');
+    }
+    d.box(x, 1.085, v, 1.29, 0.03, 1.34, 0xe6e6e2, 'laminate', 0.006);
+    d.box(x, 1.47, v + s * 0.012, 0.56, 0.36, 0.06, 0x1a1c1e, 'laminate', 0.008);
+    d.box(x, 1.2, v - s * 0.03, 0.06, 0.2, 0.04, powderDark, 'powder');
+    d.box(x, 1.105, v - s * 0.03, 0.22, 0.01, 0.16, powderDark, 'powder', 0.003);
+    d.box(x + 0.32, 1.108, v - s * 0.35, 0.44, 0.016, 0.15, 0x1a1c1e, 'laminate', 0.004);
+  }
+}
+
+// Ticket counter bodies over their colliders: a toe recess, stainless
+// panels 0.6 m wide with 4 mm reveals (or the café's oak staves), laminate
+// sides and back, and a bullnose top. Behind the glass sit the agents'
+// screens and keyboards under a warm 3500 K glow.
+const counterBodies = [
+  { x: 7.3, z: -6.32, w: 5.36, depth: 2.1, face: 1, panels: true, top: 0xe6e6e2, desks: [5.76, 7.3, 8.84], glass: -5.47, glowY: 3.152 },
+  { x: -7.3, z: 6.32, w: 5.36, depth: 2.1, face: -1, panels: false, top: 0x2f2d2b, desks: [] },
+  { x: -16.7, z: -4.12, w: 4.1, depth: 1.28, face: -1, panels: true, top: 0xe6e6e2, desks: [-17.68, -15.72], glass: -4.42, glowY: 2.677 },
+];
+
+function ticketCounters(d) {
+  for (const { x, z, w, depth, face, panels, top, desks, glass, glowY } of counterBodies) {
+    const zf = z + face * depth / 2, toe = panels ? 0.1 : 0.15;
+    d.box(x, toe / 2, z, w - 0.12, toe, depth - 0.12, 0x0e0f10, 'powder');
+    d.box(x, (toe + 1.12) / 2, z, w, 1.12 - toe, depth, 0xd7d9d8, 'laminate');
+    if (panels) {
+      const n = Math.round(w / 0.6), pw = w / n;
+      d.box(x, (toe + 1.12) / 2, zf + face * 0.002, w, 1.12 - toe, 0.004, 0x0b0c0d, 'powder');
+      for (let i = 0; i < n; i++) d.box(x - w / 2 + (i + 0.5) * pw, (toe + 1.12) / 2, zf + face * 0.008, pw - 0.004, 1.12 - toe - 0.004, 0.012, 0xc4c9cd, 'stainless');
+    }
+    d.box(x, 1.15, z, w + 0.04, 0.06, depth + 0.02, top, 'laminate', 0.006);
+    d.add(new THREE.CylinderGeometry(0.03, 0.03, w + 0.04, 16).rotateZ(halfPi).translate(x, 1.15, zf + face * 0.012), top, 'laminate');
+    for (const cx of desks) {
+      const zs = glass - face * 0.33;
+      d.box(cx, 1.38, zs, 0.52, 0.32, 0.04, 0x1a1c1e, 'laminate', 0.006);
+      d.add(new THREE.PlaneGeometry(0.49, 0.29).rotateY(face > 0 ? Math.PI : 0).translate(cx, 1.38, zs - face * 0.021), glow(0x9fb8d0, 0.7), 'light');
+      d.box(cx, 1.23, zs - face * 0.02, 0.05, 0.1, 0.03, powderDark, 'powder');
+      d.box(cx, 1.185, zs - face * 0.02, 0.2, 0.01, 0.14, powderDark, 'powder', 0.003);
+      d.box(cx, 1.188, zs - face * 0.24, 0.42, 0.015, 0.14, 0x1a1c1e, 'laminate', 0.004);
+      d.box(cx + 0.36, 1.2, zs - face * 0.2, 0.16, 0.04, 0.2, 0x2a2d30, 'laminate', 0.006);
+    }
+    if (desks.length) d.box(x, glowY, z - face * (depth / 2 - 0.15), w - 0.4, 0.008, 0.08, glow(0xffd2a0, 1.4), 'light');
+  }
+}
+
+// ------------------------------------------------------------------ lobby finish
+
+// Lobby back wall: oak slats 45 mm on 60 mm centres over black felt, after
+// the Tallinn D-terminal. Ceiling: 30 x 100 mm baffles at 100 mm pitch.
+function lobbyFinish(d) {
+  for (const s of sides) {
+    const wx = 40.6 * s;
+    for (const [a, b] of [[-12.5, -4.2], [-4.2, 4.2], [4.2, 12.5]]) {
+      d.add(new THREE.PlaneGeometry(b - a, 2.7).rotateY(-s * halfPi).translate(wx - s * 0.002, 1.45, (a + b) / 2), 0x0c0d0e, 'powder');
+      d.box(wx - s * 0.009, 0.05, (a + b) / 2, 0.018, 0.1, b - a, 0xc4c9cd, 'stainless');
+      d.box(wx - s * 0.015, 2.81, (a + b) / 2, 0.03, 0.02, b - a, 0x26292c, 'powder');
+    }
+    for (let z = -12.47; z <= 12.47; z += 0.06) {
+      const tone = new THREE.Color(0xb08458).multiplyScalar(0.96 + 0.08 * Math.abs(Math.sin(z * 91.7)));
+      d.box(wx - s * 0.012, 1.45, z, 0.02, 2.7, 0.045, tone, 'wood');
+    }
+    const keep = z => [-6, -3, 0, 3, 6].every(c => Math.abs(z - c) > 0.2) && [-10.15, -9, -7.85, 7.85, 9, 10.15].every(c => Math.abs(z - c) > 0.12);
+    for (let z = -12.45; z <= 12.45; z += 0.1) {
+      if (!keep(z)) continue;
+      for (const [a, b] of [[33.3, 37], [37, 40.55]]) d.box(s * (a + b) / 2, 5.1, z, b - a, 0.1, 0.03, 0x2a2d30, 'powder');
+    }
   }
 }
 
@@ -1058,7 +1304,7 @@ function lobbies(d, put) {
 }
 
 export function hallDetail(level, d, put) {
-  const quad = hallAtlas();
+  const quad = hallAtlas(), P = hallPatterns(level);
   deck(d);
   trussNodes(d);
   sprinklers(d);
@@ -1066,8 +1312,8 @@ export function hallDetail(level, d, put) {
   walls(d, put);
   posts(d);
   pylons(d, put, quad);
-  shopfronts(d, level);
-  exits(d, level, quad);
+  shopfronts(d, level, P);
+  exits(d, level, quad, P);
   for (const c of counters) counterScreen(d, level, quad, c);
   queueLane(d);
   wallWashers(d);
@@ -1078,6 +1324,12 @@ export function hallDetail(level, d, put) {
   speakers(d);
   pylonServices(d, quad);
   drains(d);
+  benches(d, P);
+  totems(d);
+  checkinDesks(d, P);
+  ticketCounters(d);
+  lobbyFinish(d);
   lobbies(d, put);
   quad.finish(level);
+  P.finish();
 }

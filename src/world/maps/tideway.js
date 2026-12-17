@@ -498,8 +498,7 @@ export function build(level) {
     }
     light(36.85*s,3.75,0,0xffe3b5,18,8);
     for (let z = -12; z <= 12; z += 4) {
-      edge(silver, s * 40.51, 2.8, z, 0.075, 0.07, 3.9);
-      edge('corrugated', s * 40.55, 1.4, z, 0.07, 2.72, 3.9);
+      // Oak slats over black felt replace the corrugated dado (TidewayHall).
       if (z % 8 === 0) {
         edge(navy, s * 40.49, 1.35, z, 0.08, 2.46, 2.47);
         sign('metro', s * 40.425, 1.38, z, 2.18, 2.18, -s * halfPi);
@@ -525,17 +524,39 @@ export function build(level) {
   // low in chroma and glossy enough to carry the strip lights.
   const terrazzo = (() => {
     const src = level.mats.get('concreteFloor'), m = src.clone();
-    m.name = 'hallGranite'; m.color.setHex(0x9a9c9c); m.roughness = 0.3;
+    // Procedural terrazzo (hallFloor): drop the outdoor paving scan and its pits.
+    m.name = 'hallGranite'; m.color.setHex(0xb4b7b6); m.roughness = 0.15;
+    m.map = m.normalMap = m.roughnessMap = null;
     delete m.userData.unify;
     level.mats.mats.hallGranite = m; level.mats.surfaceOf.set(m, level.mats.surface(level.mats.get('tiles')));
     level.mats.applyUnify(m, { wet: 0, grime: 0.12, rmin: 0.15, sat: 0.15, contact: 0.6, streaks: 0 });
     return hallFloor(level, 'hallGranite');
   })();
   edge(terrazzo, 0, 0.002, 0, 39.96, 0.018, 19.96);
+  for (const s of sides) edge(terrazzo, s * 36.675, -0.0005, 0, 7.85, 0.017, 25);
   const walls = { trim: dark, doorFrame: silver, name: 'Arrivals' };
   // Clean dark grey powder coat for the hall furniture. Navy is kept for
   // sign carriers only.
-  const graphite = enamel('graphite', 0x2b3034, 0.3, 0.42, 0.35);
+  const graphite = enamel('graphite', 0x2b3034, 0.3, 0.42, 0.1);
+  // The team lobbies are indoor rooms too, floored in the same terrazzo.
+  for (const s of sides) {
+    const lobby = new THREE.Box3(V(Math.min(33 * s, 40.6 * s), -1, -12.5), V(Math.max(33 * s, 40.6 * s), 5.15, 12.5));
+    lobby.userData = { chunk: s > 0 ? 'I1' : 'I2', fill: [0.118, 0.143, 0.17] };
+    level.indoorVolumes.push(lobby);
+  }
+  // Hall-only furniture: the same colliders as the shared helpers, dressed
+  // in indoor finishes by TidewayHall.
+  const hallTotem = (x, z, i, reverse) => {
+    box(dark, x, 1.475, z, 0.45, 2.95, 1.54, { render: false });
+    for (const s of sides) sign('ad' + (s > 0 ? i : reverse), x + s * 0.23, 1.58, z, 1.34, 2.51, s * halfPi);
+    level.blob(x, z, 1.17, 2.26);
+  };
+  const hallBench = (x, z, dir) => {
+    benches.push({ x, z, dir, hall: true });
+    box(silver, x, 0.26, z, 3.2, 0.52, 0.84, { render: false });
+    box(navy, x, 0.77, z - dir * 0.37, 3.2, 0.55, 0.13, { render: false });
+    level.blob(x, z, 4.4, 1.65);
+  };
   // Canted shopfronts frame the diagonal through the interchange. A
   // continuous wall carries the visible face and the collision normal.
   // Fill the space behind it so neither a spawn nor a bot can use it.
@@ -625,32 +646,33 @@ export function build(level) {
     for (let i = 0; i < 10; i++) edge(silver, 0, 7.45 - i * 0.223, s * (0.4 + i), 40, 0.08, 0.07);
     for (let x = -20; x <= 20; x += 4) {
       roofMember(level, ivory, x, 7.34, 5.05, s * 10.32, 0.22, 0.47);
-      roofMember(level, silver, x, 6.03, 5.04, s * 10, 0.12, 0.18);
-      roofMember(level, silver, x, 6, 6.9, s, 0.065, 0.065);
-      for (let i = 1; i < 5; i++) beam(silver, V(x, 6 - i * 0.19, s * (i * 2)), V(x, 6.9 - i * 0.42, s * (i * 2 + 1)), 0.065, 0.065);
+      // One paint finish for every truss member, as on the gussets.
+      roofMember(level, ivory, x, 6.03, 5.04, s * 10, 0.12, 0.18);
+      roofMember(level, ivory, x, 6, 6.9, s, 0.065, 0.065);
+      for (let i = 1; i < 5; i++) beam(ivory, V(x, 6 - i * 0.19, s * (i * 2)), V(x, 6.9 - i * 0.42, s * (i * 2 + 1)), 0.065, 0.065);
     }
     // Two separated check-in islands interrupt the end-to-end view.
     const u = s * 6.3, v = -s * 2.25;
-    pylons(u, v, 6.2, 1.4, 2.56);
-    // Portrait departure screens replace the printed posters (TidewayHall).
+    // The pylon as pylons() builds it, without the kick band: the lining's
+    // skirting (TidewayHall) runs to the floor instead.
+    slab(u, v, 1.4, 2.56, 6.2, navy);
+    edge(silver, u, 6.2 * 0.68, v, 1.44, 0.095, 2.6);
+    // Check-in desks keep their colliders; the stainless and laminate
+    // desk, monitor and bag belt are built in TidewayHall.
     for (const dx of [1.6, 2.88]) {
       const x = u + dx * s;
-      slab(x, v, 1.25, 1.3, 1.1, ivory);
-      edge(dark, x, 1.12, v, 1.26, 0.08, 1.36);
-      pole(x, v, 1.12, 0.24, 0.06);
-      edge(dark, x, 1.47, v, 0.57, 0.35, 0.08);
+      box(ivory, x, 0.55, v, 1.25, 1.1, 1.3, { render: false });
       sign('06', x, 1.47, v + 0.046 * s, 0.53, 0.15, face(s));
     }
-    totem(s * 10.2, -0.38 * s, s > 0 ? 4 : 0, true, s > 0 ? 6 : 1);
-    edge(silver, u + 2.2 * s, 0.86, v, 2.63, 0.06, 1.34);
-    // The platform entrance runs beside the kiosk.
+    hallTotem(s * 10.2, -0.38 * s, s > 0 ? 4 : 0, s > 0 ? 6 : 1);
+    // The platform entrance runs beside the kiosk. Its counter is dressed in
+    // TidewayHall: veneer panels, toe recess and a bullnose top.
     const x = -s * 7.3, z = 6.32 * s;
-    slab(x, z, 5.36, 2.1, 1.12, 'wood');
-    edge(dark, x, 1.12, z, 5.45, 0.12, 2.26);
-    edge(silver, x, 0.92, z, 5.4, 0.048, 2.12);
+    box('wood', x, 0.56, z, 5.36, 1.12, 2.1, { render: false });
     for (const t of sides) {
       box(graphite, x + 2.49 * t, 2.16, z, 0.35, 2.1, 2.07);
-      edge(silver, x + 1.87 * t, 1.34, z, 0.67, 0.34, 0.73);
+      // A plinth for the grinder; the espresso machine stands clear.
+      if (s > 0 && t > 0) edge(silver, x + 1.87, 1.32, z, 0.32, 0.28, 0.3);
       if (s > 0) {
         const cupX = x + t * 0.91, cupZ = z - s * 0.65;
         for (let i = 0; i < 3; i++) {
@@ -675,13 +697,13 @@ export function build(level) {
     sign(s > 0 ? 'menu' : 'metro', x - 0.94, 2.16, z + s * 0.73, 1.65, 1.65, face(-s));
     sign(s > 0 ? 'ad0' : 'ad2', x + 0.94, 2.16, z + s * 0.73, 0.85, 1.65, face(-s));
     if (s > 0) for (const t of sides) sign('bean', -5.6+t*0.161, 2.422, 6.772, 0.213, 0.107, Math.PI);
-    light(x, 2.74, z - 1.24 * s, s > 0 ? 0xffc9a0 : 0xd8ebff, 23, 6);
-    totem(14.2 * s, 2.1 * s, s > 0 ? 2 : 5, true, s > 0 ? 5 : 6);
-    bench(14 * s, 4 * s, s);
+    light(x, 2.74, z - 1.24 * s, s > 0 ? 0xffc9a0 : 0xffd9b0, 23, 6);
+    hallTotem(14.2 * s, 2.1 * s, s > 0 ? 2 : 5, s > 0 ? 5 : 6);
+    hallBench(14 * s, 4 * s, s);
     prop('wetSign', s * 16.87, s * 2.8);
     // Seat backs on the point are sheltered by tall timetable cases.
     // Their returns force a bend, even across the two offset openings.
-    bench(s * 1.8, s * 4.85, -s);
+    hallBench(s * 1.8, s * 4.85, -s);
     const caseX = 0.54*s, caseZ = 5.56*s;
     slab(caseX, caseZ, 5.94, 0.55, 3.12, graphite);
     edge(silver, caseX, 3.12, caseZ, 6.02, 0.102, 0.65);
@@ -690,7 +712,6 @@ export function build(level) {
       edge(graphite, caseX, 1.79, z, 5.55, 1.92, 0.078);
       sign(s > 0 ? 'B' : 'C', 1.62*s, 2.15, z+t*0.044, 3.12, 0.78, face(t));
       sign('metro', -1.03*s, 1.78, z+t*0.044, 1.68, 1.68, face(t));
-      for (const y of [1.07,1.23,1.39,1.55]) edge(silver, 1.62*s, y, z+t*0.045, 3.1, 0.051, 0.054);
     }
     light(s * 12, 4.06, 0, 0xe2f0ff, 46, 13);
   }
@@ -707,7 +728,7 @@ export function build(level) {
     edge(dark, 0, 4.93, 2.73 * s, 0.6, 2.75, 0.06);
     edge(dark, 0, 4.93 + 1.38 * s, 0, 0.6, 0.06, 5.52);
   }
-  light(0, 3.38, 0, 0xffdb98, 44, 11);
+  light(0, 3.38, 0, 0xfff1e0, 44, 11);
 
   // The old west ticket room cuts the corner behind the pier partition.
   // Its back wall separates boarding passengers from the clock room.
@@ -729,9 +750,7 @@ export function build(level) {
   }
   // Two ticket windows behind a glass screen (TidewayHall), with a shared
   // timetable and card slots.
-  slab(-16.7,-4.12,4.1,1.28,1.1,'wood');
-  edge(dark,-16.7,1.13,-4.14,4.17,0.1,1.32);
-  edge(silver,-16.7,0.18,-4.784,4.11,0.31,0.084);
+  box('wood',-16.7,0.55,-4.12,4.1,1.1,1.28,{ render: false });
   edge(graphite,-16.7,2.86,-4.12,4.18,0.35,1.3);
   // Mount the lightbox on the leading edge of the hood. At the back
   // wall its lettering would be hidden from anyone at the counter.

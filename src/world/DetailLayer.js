@@ -17,7 +17,33 @@ const surfaces = {
   // Clean interior laminate and moulded plastic.
   laminate: [null, 0, 0.48, 0],
   leaf: [null, 0, 0.88, 0],
+  // Opt-in indoor finishes with no scan and no outdoor wear: brushed
+  // stainless steel and a satin powder coat.
+  stainless: [null, 1, 0.25, 0.3],
+  powder: [null, 0, 0.5, 0],
 };
+
+// Brushed grain: fine streaks along u, a little drift across them.
+let brushed;
+function brushedNormal() {
+  if (brushed) return brushed;
+  const n = 256, data = new Uint8Array(n * n * 4);
+  let seed = 7;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const rows = Array.from({ length: n }, () => rand() - 0.5);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const a = rows[j] + 0.35 * Math.sin(i * 0.05 + j * 1.7), b = rows[(j + 1) % n] + 0.35 * Math.sin(i * 0.05 + (j + 1) * 1.7);
+    const dy = (b - a) * 0.8, len = Math.hypot(dy, 1);
+    const k = 4 * (j * n + i);
+    data[k] = 128; data[k + 1] = Math.round(128 + 127 * dy / len); data[k + 2] = Math.round(255 / len); data[k + 3] = 255;
+  }
+  brushed = new THREE.DataTexture(data, n, n);
+  brushed.wrapS = brushed.wrapT = THREE.RepeatWrapping;
+  brushed.generateMipmaps = true;
+  brushed.minFilter = THREE.LinearMipmapLinearFilter;
+  brushed.needsUpdate = true;
+  return brushed;
+}
 const up = new THREE.Vector3(0, 1, 0);
 const vec = a => a.isVector3 ? a : new THREE.Vector3(...a);
 
@@ -25,6 +51,12 @@ export function detailMaterial(level, kind) {
   if (kind === 'light') return new THREE.MeshBasicMaterial({ vertexColors: true });
   const [scan, metalness, roughness, relief, mean, rmin] = surfaces[kind];
   const source = scan && level.mats.get(scan);
+  if (kind === 'stainless' || kind === 'powder') {
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, metalness, roughness,
+      normalMap: kind === 'stainless' ? brushedNormal() : null, normalScale: new THREE.Vector2(relief, relief) });
+    level.mats.applyUnify(material, { grime: 0.03, wet: 0.15, rmin: roughness * 0.8, sat: 1, contact: 0.3, streaks: 0 });
+    return material;
+  }
   if (kind === 'enamel') {
     // Vehicle paint: flat colour under a clear lacquer. The scan only adds
     // faint orange peel and roughness variation, never blotches of colour.
@@ -61,7 +93,7 @@ export function combineDetail(parts, kind) {
     vertices += g.attributes.position.count;
     elements += g.index?.count ?? g.attributes.position.count;
   }
-  const tile = { metal: 0.86, paint: 1.34, enamel: 2.1, stone: 2.35, wood: 1.72 }[kind];
+  const tile = { metal: 0.86, paint: 1.34, enamel: 2.1, stone: 2.35, wood: 1.72, stainless: 0.5 }[kind];
   const charts = tile ? new Uint8Array(elements / 3) : null;
   const ids = new Uint32Array(vertices * (tile ? 3 : 1));
   let base = 0, offset = 0, count = 0;
