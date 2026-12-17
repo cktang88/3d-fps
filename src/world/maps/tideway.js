@@ -863,14 +863,17 @@ export function build(level) {
   edge(silver,22.96,4.53,-13.93,6.31,0.21,7.89);
   // TidewayPier (baggageAnnex) clads the block: a precast plinth, rivet-
   // fixed rainscreen panels with flashings, glazed bays behind the fins,
-  // laths over the shutters and an entrance canopy at each end. The signs
-  // stand off the cladding on pins.
+  // laths over the shutters and an entrance canopy at each end. The side
+  // signs stand off the cladding on pins; the name boards stand on the
+  // canopies.
   for (const t of sides) {
     const z = -13.93 + t*3.73;
     edge(dark,22.96,1.87,z+t*0.037,4.55,3.43,0.115);
     edge(dark,22.96,0.23,z+t*0.169,4.37,0.28,0.112);
     edge(gold,22.96,0.46,z+t*0.164,4.32,0.087,0.047);
-    sign(t>0?'D':'06',22.96,4.1,z+t*0.09,2.0,0.5,face(t));
+    // On the canopy's fascia, 5 cm behind its front: on the wall the
+    // canopy hid it from the paving.
+    sign(t>0?'D':'06',22.96,4.12,z+t*(t>0?1.45:1.05),2.0,0.5,face(t));
     for (const j of sides) {
       const x = 22.96+j*2.212;
       edge(silver,x,1.78,z+t*0.136,0.142,3.13,0.197);
@@ -1091,7 +1094,7 @@ export function build(level) {
     if (placed) level.blob(placed.center.x, placed.center.z, placed.size.x * 1.25 + 0.3, placed.size.z * 1.25 + 0.3,
       rot, y + 0.012, placed.size.y > 0.5 ? 1 : 0.5);
   };
-  const stopBins = [], stopBags = [];
+  const stopBins = [], stopBags = [], screens = [];
   for (const s of sides) {
     const x = s * 12.6;
     for (let i = 0; i < 20; i++) sign('step',x+(i-9.5)*0.78,top+0.013,18.96,0.78,0.26,Math.PI,true);
@@ -1109,7 +1112,9 @@ export function build(level) {
     level.propInst.trashbag?.pop();
     stopBags.push([s * 5.8, 14.56, s * 0.7]);
     for (const dx of [-3, 3]) pylons(dx, 15.1 + s * 1.46, 3.5, 0.16, 0.18, top);
-    box('glass', 2.1 * s, top + 1.57, 15.1, 0.07, 3.13, 2.55, { cast: false });
+    // The screen's collider; TidewayStreet draws its glass, wet outside.
+    box('glass', 2.1 * s, top + 1.57, 15.1, 0.07, 3.13, 2.55, { cast: false, render: false });
+    screens.push([2.1 * s, top + 1.57, 15.1, 0.07, 3.13, 2.55]);
     edge(pink, 0, top + 3.45, 15.1 + 1.76 * s, 6.85, 0.08, 0.05);
     sign('B', 0, top + 3.04, 15.1 + 0.081 * s, 2.67, 0.68, face(s));
     // Linear LED battens under the canopy instead of one hanging lamp box.
@@ -1141,20 +1146,21 @@ export function build(level) {
   sign.finish();
   // The west car opens on both sides to the platform and the footway behind
   // it. The east car backs onto the substation fence and opens to the north.
-  // Both cars pulled in towards the crossing between them, so their lit
-  // headlights face each other and their tail lamps face the forecourts.
+  // Both cars run westbound on the one track: headlights and destination
+  // on the west cab, tail lamps on the east cab, so the east car waits
+  // behind the west one.
   tidewayDetail(level, benches, wipers, (d, put) => {
     for (const [p, q, w] of trusses) lattice(d, p, q, w);
     hallDetail(level, d, put);
     harbourDetail(level, d, put);
     const street = streetLayers(level);
     for (const s of sides) wipers.push(...streetcar(level, d, put, street.lit,
-      { cx: s * 12.6, open: s < 0 ? [-1, 1] : [-1], number: s > 0 ? 'unit0' : 'unit1', lead: -s }));
+      { cx: s * 12.6, open: s < 0 ? [-1, 1] : [-1], number: s > 0 ? 'unit0' : 'unit1', lead: -1 }));
     tramStop(level, d, { paving: platform(level, 'asphalt', sign), forecourt: platform(level, 'forecourt', sign), line: gold, edgeUnits: edgeStone(level) });
     stopBays(level, d, put, street.lit, cladBays);
     hallFrontage(level, d, street, cladBays);
     litterBins(level, d, stopBins);
-    stopFurniture(level, d, street, { benches: [[0, 15.24], ...sides.map(s => [s * 7.58, 14.7])], bins: stopBins, bags: stopBags, bays: cladBays });
+    stopFurniture(level, d, street, { benches: [[0, 15.24], ...sides.map(s => [s * 7.58, 14.7])], bins: stopBins, bags: stopBags, bays: cladBays, screens });
     // Parked cars on both forecourts, with the old cars' colliders.
     forecourtCars(level, d);
     tramStreet(level, d, { ...street, footway: platform(level, 'paving', sign) });

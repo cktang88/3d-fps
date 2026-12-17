@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WIPER } from './TidewayDetail.js';
+import { rainGlass } from '../../render/RainGlass.js';
 
 // Two stopped single-section low-floor streetcars. Proportions follow the
 // Pragoimex VarioLF: 15.1 m long, 2.5 m wide, 3.06 m to the body roof,
@@ -226,9 +227,10 @@ function tyreSteel(level) {
 // grazing angles, so at night the panes mirror the street lamps instead of
 // reading as empty holes.
 const panes = new WeakMap();
-function paneGlass(level, tint, { env = 1.5, opacity = 0.25 } = {}) {
+// Outside panes take the shared rain-on-glass layer (`rain`).
+function paneGlass(level, tint, { env = 1.5, opacity = 0.25, rain = false } = {}) {
   if (!panes.has(level)) panes.set(level, new Map());
-  const set = panes.get(level), key = `${tint}/${env}/${opacity}`;
+  const set = panes.get(level), key = `${tint}/${env}/${opacity}/${rain}`;
   if (!set.has(key)) {
     const m = new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.03, metalness: 0, ior: 1.5, envMapIntensity: env,
       transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
@@ -236,11 +238,12 @@ function paneGlass(level, tint, { env = 1.5, opacity = 0.25 } = {}) {
     m.customProgramCacheKey = () => 'tram-pane';
     m.onBeforeCompile = shader => {
       shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-        float graze = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 5.0);
+        float graze = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 4.0);
         diffuseColor.a = mix(diffuseColor.a, 0.9, graze);
         #include <opaque_fragment>`);
     };
     level.mats?.surfaceOf?.set(m, 'glass');
+    if (rain) rainGlass(m);
     set.set(key, m);
   }
   return set.get(key);
@@ -248,7 +251,9 @@ function paneGlass(level, tint, { env = 1.5, opacity = 0.25 } = {}) {
 const SIDE_GLASS = 0x2f3a3c, SCREEN_GLASS = 0x3a4a44;
 // The raked windscreen mirrors the lit street more strongly than the side
 // lights, and lets more of the dim cab show through.
-const SCREEN = { env: 2.6, opacity: 0.16 };
+// The windscreen stays clear of rain: the wipers sweep it.
+// Outside side lights mirror the street harder than the panes indoors.
+const SCREEN = { env: 2.6, opacity: 0.16 }, WET = { rain: true, env: 2.3 };
 
 function surface(pos, idx, colors) {
   const g = new THREE.BufferGeometry();
@@ -960,7 +965,7 @@ function glazing(c, t, poly, cab) {
   // Lower light and upper light either side of the transom.
   const T = TRAM.transom, mid = tri => (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
   const lights = slice(poly, [], [], [T - 0.03, T + 0.03]).filter(tri => Math.abs(mid(tri) - T) > 0.03);
-  level.mesh(paneGlass(level, SIDE_GLASS), sheet(lights, sideMap(c, t, -0.022)), { cast: false });
+  level.mesh(paneGlass(level, SIDE_GLASS, WET), sheet(lights, sideMap(c, t, -0.022)), { cast: false });
   const [ua, ub] = spanAt(poly, T);
   d.add(sweep([ua, ub].map(u => [V(...on(u, T)), sideUp(T, t), sideNormal(T, t)]), TRANSOM, { shut: true }), 0x202428, 'enamel');
   if (!cab) {
@@ -1041,7 +1046,7 @@ function leaf(c, t, uc, lift, seal, opened, access) {
   d.add(sweep(stations(outline, sideMap(c, t, lift), nrm), [[0, 0], [0, -depth]], { loop: true, towards: [-1, 0] }), 0x23282d, 'enamel');
   d.add(sweep(stations(light, sideMap(c, t, lift), nrm), [[0, 0], [0, -depth]], { loop: true, towards: [1, 0] }), 0x23282d, 'enamel');
   d.add(sweep(stations(light, sideMap(c, t, lift), nrm), [[-0.004, 0.003], [0.01, 0.003], [0.014, -0.004], [0.014, -0.02], [-0.004, -0.02]], { loop: true, shut: true }), rubber, 'enamel');
-  level.mesh(paneGlass(level, SIDE_GLASS), sheet(slice(light), sideMap(c, t, lift - 0.022)), { cast: false });
+  level.mesh(paneGlass(level, SIDE_GLASS, WET), sheet(slice(light), sideMap(c, t, lift - 0.022)), { cast: false });
   if (access) {
     // Access sign on the glass of the middle door: white symbol on blue.
     const s3 = 0.11 / 6, glass = sideMap(c, t, lift - 0.0205), sign = sideMap(c, t, lift - 0.0198);
@@ -1390,10 +1395,11 @@ function cabEnd(c, k) {
   d.add(face(lettering(FLEET[number] ?? '', (x, y) => nose(0.705 + y * s, -k * x * s, 0.0008)), outward), 0xe6e2d6, 'enamel');
   // Black underframe set in under the nose.
   d.box(X(k * 6.92), 0.05, Z, 0.55, 0.07, 2.0, 0x07080a, 'paint');
-  // Destination display behind the head of the windscreen.
+  // Destination display behind the head of the windscreen, lit on the
+  // leading cab only.
   const ud = noseU(2.87, 0) - 0.04;
   d.box(X(k * (ud - 0.04)), 2.74, Z, 0.04, 0.3, 1.7, 0x050607, 'enamel');
-  lit('dest', X(k * ud), 2.74, Z, 1.5, 0.25, ang);
+  if (outer) lit('dest', X(k * ud), 2.74, Z, 1.5, 0.25, ang);
   // Mirrors on swan-neck arms at the pillars.
   for (const t of sides) {
     const ua = pillarAt(2.28) - 0.14, base = [X(k * ua), 2.28, Z + t * sideAt(2.28)];

@@ -2193,7 +2193,11 @@ export class Level {
           if (room) q.clamp(room.min, room.max);
           E += bakeIrradianceAt(q.x, q.y, q.z);
         }
-        const target = THREE.MathUtils.clamp(BASE * Math.pow((REF + FLOOR) / (E / 5 + FLOOR), K), BASE * 0.35, BASE * 1.4);
+        // A room's pale walls and ceiling send back most of its light: a
+        // camera metering the room sets it lower than the incident light
+        // says, most in a low saloon, less in the tall hall and lobbies.
+        const adapt = !room ? 1 : room.max.y - room.min.y < 4 ? 0.8 : 0.9;
+        const target = THREE.MathUtils.clamp(BASE * adapt * Math.pow((REF + FLOOR) / (E / 5 + FLOOR), K), BASE * 0.35, BASE * 1.4);
         this.meterReading = { E: E / 5, target };
         // A jump no walk can make between frames (spawn, teleport, a QA view) is a cut.
         const cut = p.distanceToSquared(last) > 2.25;

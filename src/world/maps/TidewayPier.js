@@ -1,6 +1,8 @@
 // Stainless hardware at the promenade and passenger deck. World space,
 // metres. The stair ramp and handrail centre lines belong to Level.stairs.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { rainGlass } from '../../render/RainGlass.js';
 import { platformPosts, quayAds, stopFloor, tramAds } from './TidewayFinish.js';
 
 const zinc = 0xb2c3c6, dark = 0x152431, steel = 0x728897, ivory = 0xebecdf;
@@ -12,14 +14,34 @@ const rust = 0x5e2c15, undercoat = 0x6f7f8c, bare = 0x8f979a, wet = 0x101a24;
 // A flat patch laid on a vertical face: points in (u, y) metres, counter-
 // clockwise seen from outside. The face is centred on c with outward
 // normal n at distance off; u runs to the right as seen from outside.
-function facePatch(d, pts, c, n, off, color, kind = 'powder') {
+function faceGeometry(pts, c, n, off) {
   const ux = n[2], uz = -n[0], pos = [], nrm = [];
   const at = ([u, y]) => [c[0] + n[0] * off + ux * u, y, c[1] + n[2] * off + uz * u];
   for (let i = 1; i + 1 < pts.length; i++) for (const p of [pts[0], pts[i], pts[i + 1]]) {
     pos.push(...at(p));
     nrm.push(n[0], 0, n[2]);
   }
-  d.add(geometry(pos, nrm), color, kind);
+  return geometry(pos, nrm);
+}
+function facePatch(d, pts, c, n, off, color, kind = 'powder') {
+  d.add(faceGeometry(pts, c, n, off), color, kind);
+}
+// Panes that take the shared rain beads and runs, each set one draw: the
+// annex's glazed bays (dark, opaque) and the clear covers over the gangway
+// cabinets' screens. Collected while the fittings are built.
+const rainPanes = { bays: [], covers: [] };
+function rainPaneMeshes(level) {
+  const add = (list, params, rain) => {
+    if (!list.length) return;
+    const m = rainGlass(new THREE.MeshStandardMaterial(params), rain);
+    m.userData.noUnify = true;
+    level.mats.surfaceOf.set(m, 'glass');
+    level.mesh(m, mergeGeometries(list), { cast: false });
+    list.length = 0;
+  };
+  add(rainPanes.bays, { name: 'tideway-annex-glass', color: 0x17242c, metalness: 0.5, roughness: 0.1 });
+  add(rainPanes.covers, { name: 'tideway-screen-cover', color: 0x0a0e10, metalness: 0, roughness: 0.05,
+    transparent: true, opacity: 0.12, depthWrite: false });
 }
 // The same on a level surface: points counter-clockwise in (x, z) with z
 // drawn upward.
@@ -304,6 +326,8 @@ function controlCabinet(d, x, z, s, seed) {
     facePatch(d, faceRect(-0.2, 0.2, 0.67, 0.95), c, n, o + 0.009, 0x0b1013, 'glass');
     facePatch(d, faceRect(-0.16, 0.06, 0.74, 0.88), c, n, o + 0.01, new THREE.Color(0x5ec8ff).multiplyScalar(1.5), 'light');
     facePatch(d, faceRect(-0.15, 0.05, 0.84, 0.87), c, n, o + 0.0105, new THREE.Color(0xdff4ff).multiplyScalar(2.2), 'light');
+    // A clear cover over the screen, beaded by the rain.
+    rainPanes.covers.push(faceGeometry(faceRect(-0.17, 0.07, 0.73, 0.89), c, n, o + 0.0125));
     for (let j = 0; j < 4; j++) facePatch(d, faceRect(-0.14, -0.02 - 0.03 * (j % 2), 0.765 + j * 0.018, 0.773 + j * 0.018), c, n, o + 0.0105, new THREE.Color(0xbfe8ff).multiplyScalar(1.8), 'light');
     [[0x46ff7a, 3], [0xffb43a, 2.4], [0xff3b2a, 0.25 + 2 * (seed === 1)]].forEach(([hex, k], j) => {
       const [px, , pz] = world(n, o + 0.016, 0.13, 0.86 - j * 0.05);
@@ -421,7 +445,8 @@ function baggageAnnex(d) {
         const c = e * 2.69, w = 1.52;
         // Dark glass in two lights with a transom, set in an aluminium frame,
         // a pressed sill flashing and a head flashing.
-        f.box(d, c, 2.25, 0.004, w, 2.6, 0.008, 0x17242c, 'glass');
+        const [gx, , gz] = f.at(c, 2.25, 0.004);
+        rainPanes.bays.push(new THREE.BoxGeometry(f.n[0] ? 0.008 : w, 2.6, f.n[0] ? w : 0.008).translate(gx, 2.25, gz).toNonIndexed());
         for (const y of [0.97, 2.25, 3.53]) f.box(d, c, y, 0.02, w + 0.02, 0.05, 0.04, 0x9aa1a5, 'metal');
         for (const du of [-w / 2, 0, w / 2]) f.box(d, c + du, 2.25, 0.02, 0.05, 2.6, 0.04, 0x9aa1a5, 'metal');
         f.box(d, c, 0.93, 0.035, w + 0.1, 0.025, 0.07, 0x8c9396, 'metal');
@@ -439,13 +464,18 @@ function baggageAnnex(d) {
     // Ends: cladding beside and above the shutter frame.
     for (const e of [-1, 1]) cladPanels(d, f, e > 0 ? 2.28 : -L + 0.03, e > 0 ? L - 0.03 : -2.28, 0.5, 3.585, fi * 5 + (e > 0));
     cladPanels(d, f, -L + 0.03, L - 0.03, 3.585, ANNEX.top - 0.03, fi * 5 + 2);
-    // Shutter: 77 mm laths in the frame, a bottom rail with its seal and a
-    // locking box.
-    const y0 = 0.37, y1 = 3.3, nl = Math.round((y1 - y0) / 0.077);
-    for (let i = 0; i < nl; i++) {
-      const tone = new THREE.Color(0xb3b8ba).multiplyScalar(0.94 + 0.08 * rnd(i + fi * 50, 5));
-      f.box(d, 0, y0 + (i + 0.5) * (y1 - y0) / nl, 0.13, 4.29, (y1 - y0) / nl - 0.007, 0.02, tone, 'powder');
+    // Shutter: one sheet bent into 77 mm curved laths, so the joints read
+    // through the shading rather than as hairline gaps that shimmer at a
+    // distance. Then a bottom rail with its seal and a locking box.
+    const y0 = 0.37, y1 = 3.3, sh = y1 - y0, nl = Math.round(sh / 0.077), pitch = sh / nl;
+    const lath = new THREE.PlaneGeometry(4.29, sh, 1, nl * 6), lp = lath.attributes.position;
+    for (let i = 0; i < lp.count; i++) {
+      const t = (((lp.getY(i) + sh / 2) / pitch) % 1 + 1) % 1;
+      lp.setZ(i, 0.009 * Math.sin(Math.PI * t) ** 0.6 - 0.003);
     }
+    lath.computeVertexNormals();
+    const [lx, , lz] = f.at(0, 0, 0.13);
+    d.add(lath.rotateY(Math.atan2(f.n[0], f.n[2])).translate(lx, (y0 + y1) / 2, lz), 0x8f969a, 'powder');
     f.box(d, 0, y0 - 0.02, 0.14, 4.3, 0.05, 0.04, 0x5b6166, 'metal');
     f.box(d, 0, y0 - 0.05, 0.145, 4.28, 0.015, 0.03, 0x151617, 'rubber');
     f.box(d, 0.9, 0.62, 0.15, 0.16, 0.18, 0.04, 0x3a3f42, 'metal', 0.01);
@@ -471,8 +501,15 @@ function baggageAnnex(d) {
       d.add(new THREE.CylinderGeometry(0.075, 0.075, 0.012, 14).translate(x, 3.623, z), new THREE.Color(0xffe2b8).multiplyScalar(3.2), 'light');
       d.add(new THREE.CylinderGeometry(0.095, 0.095, 0.01, 14).translate(x, 3.628, z), 0xb9c0c3, 'stainless');
     }
-    // Sign pins behind the name board over the canopy.
-    for (const du of [-0.85, 0.85]) for (const y of [3.93, 4.27]) d.rod(f.at(du, y, 0.012), f.at(du, y, 0.085), 0.012, 0xb9c0c3, 'stainless', 8);
+    // The name board stands on the fascia (tideway.js puts it 5 cm behind
+    // the front, so the canopy does not hide it from the paving): a closed
+    // tray behind the face, two posts off the deck and a stay to each.
+    const sb = D - 0.05;
+    f.box(d, 0, 4.12, sb - 0.06, 2.0, 0.5, 0.03, 0x23272a, 'metal');
+    for (const du of [-0.7, 0.7]) {
+      d.rod(f.at(du, 3.75, sb - 0.1), f.at(du, 4.33, sb - 0.1), 0.018, 0x8c9396, 'metal', 8);
+      d.rod(f.at(du, 4.2, sb - 0.1), f.at(du, 3.75, sb - 0.55), 0.012, 0x8c9396, 'metal', 6);
+    }
     // Rain runs off the canopy's front edge, outer side first.
     const [ax, , az] = f.at(-w / 2, 3.6, D), [bx, , bz] = f.at(w / 2, 3.6, D);
     (d.level.dripLines ??= []).push([ax, az, bx, bz, 3.6]);
@@ -499,23 +536,47 @@ function wayfindingMonolith(d) {
     d.box(fx + f * 0.011, y + 2.685, zm - f * (L / 2 - 0.2), 0.004, 0.022, 0.03, lit(0x1f6e74, 1.1), 'light');
     for (let i = 0; i < 3; i++) d.box(fx + f * 0.009, y + 2.74 - i * 0.05, zm + f * 0.08, 0.004, 0.022, 0.42 - 0.1 * i, lit(0xf2f6f2, 1.3), 'light');
   }
-  // The map on the walkway side (+x): water, the city and quays in pale
-  // stone, the ferry routes, a red you-are-here and a legend column.
-  const mx = x + 0.219, my = y + 1.62, mw = L - 0.16, mh = 1.4, u = v => zm - v;
+  // The map on the walkway side (+x), in layers on the lit water: the
+  // city and its streets, the terminal in teal with a red you-are-here, the
+  // piers with the ferry at her berth, the breakwater and its light, the
+  // routes out through the gap, a title band and a key card.
+  const mx = x + 0.219, my = y + 1.62, mw = L - 0.16, mh = 1.4, W2 = mw / 2, H2 = mh / 2, u = v => zm - v;
   d.box(mx, my, zm, 0.01, mh + 0.06, mw + 0.06, 0x8c9396, 'metal');
   d.box(mx + 0.006, my, zm, 0.004, mh, mw, lit(0x1b4a63, 0.9), 'light');
-  const land = (a, b, c, e, hex = 0xe4dcc6, k = 0.95) => d.box(mx + 0.009, my + (c + e) / 2, u((a + b) / 2), 0.003, e - c, b - a, lit(hex, k), 'light');
-  land(-mw / 2, mw / 2, -mh / 2, -0.25);
-  land(-0.2, 0.08, -0.25, 0.22);
-  land(0.18, 0.3, -0.25, 0.1);
-  land(-mw / 2, -0.3, 0.35, 0.5, 0xd8cfb6, 0.85);
-  land(0.12, mw / 2, 0.5, mh / 2, 0xd8cfb6, 0.85);
-  for (let i = 0; i < 6; i++) land(-mw / 2 + 0.06 + i * 0.13, -mw / 2 + 0.15 + i * 0.13, -mh / 2 + 0.08, -0.3, 0xcfc4a8, 0.9);
-  for (let i = 0; i < 7; i++) land(-0.06 + 0.04 * (i % 2), -0.02 + 0.04 * (i % 2), -0.2 + i * 0.09, -0.15 + i * 0.09, 0x7fe3dc, 1.4);
-  for (let i = 0; i < 5; i++) land(0.12 + i * 0.07, 0.15 + i * 0.07, 0.25 + i * 0.05, 0.28 + i * 0.05, 0x7fe3dc, 1.4);
-  d.add(new THREE.CircleGeometry(0.03, 14).rotateY(Math.PI / 2).translate(mx + 0.012, my - 0.2, u(-0.06)), lit(0xff3a2a, 2.4), 'light');
-  d.add(new THREE.RingGeometry(0.04, 0.05, 16).rotateY(Math.PI / 2).translate(mx + 0.012, my - 0.2, u(-0.06)), lit(0xff3a2a, 1.6), 'light');
-  for (let i = 0; i < 8; i++) d.box(mx + 0.011, my + 0.55 - i * 0.075, u(mw / 2 - 0.12), 0.003, 0.022, 0.12 + 0.06 * rnd(i, 3), 0x1a2228, 'laminate');
+  // A rectangle from a to b across (+ to the reader's right) and c to e up,
+  // on the land layer (0) or printed over it (1, 2).
+  const card = (a, b, c, e, color, layer = 0, kind = 'light') =>
+    d.box(mx + 0.009 + 0.0025 * layer, my + (c + e) / 2, u((a + b) / 2), layer ? 0.002 : 0.003, e - c, b - a, color, kind);
+  const sand = lit(0xe4dcc6, 0.95), street = lit(0xbdb194, 0.8), route = lit(0x7fe3dc, 1.4), white = lit(0xf2f6f2, 1.4);
+  card(-W2, W2, -H2, -0.25, sand);
+  card(-0.2, 0.08, -0.25, 0.22, sand);
+  card(0.18, 0.3, -0.25, 0.1, sand);
+  card(-W2, -0.02, 0.4, 0.43, lit(0xd8cfb6, 0.9));
+  card(0.095, 0.165, -0.2, 0.14, lit(0xf4f2ea, 1.2));
+  for (const c of [-0.4, -0.56]) card(-W2, W2, c - 0.006, c + 0.006, street, 1);
+  for (const v of [-0.3, -0.1, 0.12, 0.32]) card(v - 0.006, v + 0.006, -H2, -0.25, street, 1);
+  card(0.17, 0.29, -0.54, -0.42, lit(0x8fb58a, 0.8), 1);
+  card(-0.18, 0.06, -0.37, -0.27, lit(0x5fb7b0, 1.0), 1);
+  for (let i = 0; i < 9; i++) card(0.124, 0.136, 0.17 + i * 0.045, 0.195 + i * 0.045, route, 1);
+  for (let i = 0; i < 6; i++) card(0.15 + i * 0.042, 0.17 + i * 0.042, 0.374 + i * 0.028, 0.386 + i * 0.028, route, 1);
+  for (const [v, c, r, hex] of [[-0.06, -0.32, 0.025, 0xff3a2a], [-0.02, 0.415, 0.012, 0xff5a3a]]) {
+    d.add(new THREE.CircleGeometry(r, 14).rotateY(Math.PI / 2).translate(mx + 0.0135, my + c, u(v)), lit(hex, 2.4), 'light');
+  }
+  d.add(new THREE.RingGeometry(0.035, 0.045, 16).rotateY(Math.PI / 2).translate(mx + 0.0135, my - 0.32, u(-0.06)), lit(0xff3a2a, 1.6), 'light');
+  // Title band with the "i" badge, and the key: a swatch and two lines.
+  card(-W2, W2, 0.57, H2, lit(0x0f3a42, 1.0));
+  card(-W2 + 0.05, -W2 + 0.38, 0.62, 0.655, white, 1);
+  card(-W2 + 0.05, -W2 + 0.24, 0.595, 0.607, lit(0xbfe9e4, 1.1), 1);
+  card(W2 - 0.12, W2 - 0.04, 0.595, 0.675, white, 1);
+  card(W2 - 0.088, W2 - 0.072, 0.603, 0.645, lit(0x1f6e74, 1.1), 2);
+  card(W2 - 0.088, W2 - 0.072, 0.652, 0.666, lit(0x1f6e74, 1.1), 2);
+  card(-0.4, -0.24, -0.2, 0.34, lit(0xf2efe6, 1.0));
+  [0x7fe3dc, 0xff3a2a, 0x5fb7b0, 0x8fb58a, 0xf4f2ea].forEach((hex, i) => {
+    const c = 0.28 - i * 0.1;
+    card(-0.385, -0.355, c - 0.012, c + 0.012, lit(hex, 1.2), 1);
+    card(-0.345, -0.27 - 0.02 * rnd(i, 3), c + 0.002, c + 0.012, 0x1a2228, 1, 'laminate');
+    card(-0.345, -0.3, c - 0.012, c - 0.005, 0x5a6066, 1, 'laminate');
+  });
   // Help point on the back (-x): a stainless plate with a speaker grille,
   // a green call button and a red one, and its lit label.
   const hx = x - 0.219, hy = y + 1.45;
@@ -553,7 +614,7 @@ function bikeStands(d) {
     d.add(new THREE.TorusGeometry(r - 0.025, 0.007, 4, 28).rotateY(Math.PI / 2).translate(bx, r, z), 0x8d9497, 'metal');
     for (let k = 0; k < 8; k++) {
       const a = k * Math.PI / 8;
-      d.rod([bx, r + Math.sin(a) * (r - 0.03), z + Math.cos(a) * (r - 0.03)], [bx, r - Math.sin(a) * (r - 0.03), z - Math.cos(a) * (r - 0.03)], 0.0015, 0xb9c0c3, 'metal', 3);
+      d.rod([bx, r + Math.sin(a) * (r - 0.03), z + Math.cos(a) * (r - 0.03)], [bx, r - Math.sin(a) * (r - 0.03), z - Math.cos(a) * (r - 0.03)], 0.0015, 0xb9c0c3, 'wire', 3);
     }
   }
   const bb = [bx, 0.3, rear - 0.42], seat = [bx, 0.82, rear - 0.2], head = [bx, 0.86, front + 0.22], hub = [bx, r, rear], fhub = [bx, r, front];
@@ -572,6 +633,7 @@ export function pierFittings(d, put) {
   quayDeck(d);
   let cab = 0;
   for (const [x, z, s] of [[21, -23.8, 1], [-21, -23.8, -1], [-22.15, -15.5, -1]]) controlCabinet(d, x, z, s, cab++);
+  rainPaneMeshes(d.level);
   // The painted columns under the gantry and the larger quay pylons.
   let seed = 0;
   for (const x of [-8.9, -3.48, 3.48, 8.9]) for (const z of [-21.8, -18.2]) columnWear(d, [x, z], [0.25, 0.25], 2.72, 1.877, seed++);

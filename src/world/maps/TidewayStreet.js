@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STOP, stopFloor, raiseDetail, platformPosts, gateOffset, tramAds } from './TidewayFinish.js';
+import { rainGlass } from '../../render/RainGlass.js';
 
 // The street behind the tram stop: a kerbed footway and a row of four- and
 // five-storey buildings with shops on the ground floor. Along the west car's
@@ -34,6 +35,31 @@ const { PI, sin, cos, abs, min, max, floor, round, hypot, sqrt, sign } = Math;
 function drip(level, p, q, y) {
   (level.dripLines ??= []).push([p[0], p[2], q[0], q[2], y]);
 }
+
+// Outside glass takes the rain: beads and runs on a copy of the map's window
+// glass, one copy per level and exposure. Panes under an awning, in a door
+// recess or under a canopy catch fewer drops and almost no runs; the thin
+// covers over machine screens are clearer so the screen reads through.
+const WET_GLASS = {
+  open: { drops: 1, runs: 1 },
+  sheltered: { drops: 0.45, runs: 0.3 },
+  cover: { drops: 0.5, runs: 0.3, opacity: 0.12 },
+};
+const wetGlass = new WeakMap();
+export function streetGlass(level, exposure = 'open') {
+  const set = wetGlass.get(level) ?? wetGlass.set(level, {}).get(level);
+  if (!set[exposure]) {
+    const { drops, runs, opacity } = WET_GLASS[exposure], m = level.mats.get('glass').clone();
+    m.name = `tideway-glass-${exposure}`;
+    if (opacity !== undefined) m.opacity = opacity;
+    level.mats.surfaceOf?.set(m, 'glass');
+    set[exposure] = rainGlass(m, { drops, runs });
+  }
+  return set[exposure];
+}
+
+// Shops with a striped canvas awning over their windows, and its colours.
+const AWNINGS = { noodle: [0x7e1a14, 0xe9dcc0], grill: [0xb3141c, 0xf2ede4], wash: [0x1e3d6b, 0xf0f0ea] };
 
 // x0, x1, roof height, wall finish, trim stone, ground floor use, then the
 // period details: window head, sash pattern, joinery colour, cornice and
@@ -1353,7 +1379,10 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pick = a => a[floor(rnd() * a.length)];
   const jitter = (c, k = 0.08) => new THREE.Color(c).multiplyScalar(1 - k + 2 * k * rnd());
-  const glass = (W, x, y, z, w, h) => level.mesh(glassMat, new THREE.PlaneGeometry(w, h).translate(x, y, z).applyMatrix4(W.m), { cast: false });
+  // Upper windows and glass indoors stay plain; the shopfronts pass the wet
+  // glass for their exposure.
+  const outGlass = streetGlass(level), dryGlass = streetGlass(level, 'sheltered');
+  const glass = (W, x, y, z, w, h, mat = glassMat) => level.mesh(mat, new THREE.PlaneGeometry(w, h).translate(x, y, z).applyMatrix4(W.m), { cast: false });
   const S = wallSpace(d, 0, FRONT, north);
   const KELVIN = [2700, 2850, 3000, 3300, 3600, 4000].map(kelvin);
 
@@ -1921,6 +1950,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     for (let x = x0 + 1.6; x < x1 - 1.0; x += 1.6) if (abs(x - door) > 1.0) mull.push(x);
     mull.sort((p, q) => p - q);
     if (!open) return pharmacy(b, x0, x1, door, paint, stone);
+    const pane = AWNINGS[b.shop] ? dryGlass : outGlass;
     // Frame: moulded mullions, transom and head rail over a stallriser.
     for (const x of mull) W.bar(SHOPP.mullion, [x, 0.55], [x, 3.12], zg, paint, 'enamel');
     W.bar(SHOPP.mullion, [x0, 2.62], [x1, 2.62], zg, paint, 'enamel');
@@ -1928,10 +1958,10 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     for (let i = 0; i + 1 < mull.length; i++) {
       const a = mull[i], c = mull[i + 1], mid = (a + c) / 2;
       // Transom lights with a pair of glazing bars.
-      glass(W, mid, 2.87, zg - 0.01, c - a - 0.06, 0.44);
+      glass(W, mid, 2.87, zg - 0.01, c - a - 0.06, 0.44, pane);
       for (const k of [-1, 1]) W.box(mid + k * (c - a) / 6, 2.87, zg + 0.012, 0.016, 0.44, 0.02, paint, 'enamel');
       if (abs(mid - door) < 0.1) continue;
-      glass(W, mid, 1.59, zg - 0.01, c - a - 0.06, 2.0);
+      glass(W, mid, 1.59, zg - 0.01, c - a - 0.06, 2.0, pane);
       stallriser(b, a, c, paint, stone);
     }
     for (const [a, c] of [[x0, door - 0.55], [door + 0.55, x1]]) if (c - a > 0.05) W.run(SHOPP.stallSill, [[a, zg], [c, zg]], 0.58, stone, 'stone');
@@ -1990,7 +2020,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       const q = W.at(door + e * half, 0, (zg + zd) / 2), rv = wallSpace(d, q[0], q[2], W.yaw - e * PI / 2);
       rv.box(0, (FOOT + 0.55) / 2, 0.02, 0.75, 0.55 - FOOT, 0.04, paint, 'enamel');
       rv.box(0, 0.58, 0.03, 0.75, 0.05, 0.08, stone, 'stone');
-      glass(rv, 0, 1.6, 0.0, 0.7, 2.0);
+      glass(rv, 0, 1.6, 0.0, 0.7, 2.0, dryGlass);
       rv.box(0, 2.62, 0.02, 0.75, 0.06, 0.06, paint, 'enamel');
     }
     W.box(door, 2.66, (zg + zd) / 2, 2 * half, 0.04, zg - zd, 0xe8e4da, 'laminate');
@@ -2001,7 +2031,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     if (aluminium) {
       W.frame(prof([0, -0.04], [0, 0], [-0.09, 0], [-0.09, -0.04]), door, dy, dw, dh, dz, 0x9ea4a7, 'metal');
       W.box(door, FOOT + 0.14, dz - 0.02, dw - 0.18, 0.2, 0.03, 0x9ea4a7, 'metal');
-      glass(W, door, dy + 0.08, dz - 0.03, dw - 0.18, dh - 0.36);
+      glass(W, door, dy + 0.08, dz - 0.03, dw - 0.18, dh - 0.36, dryGlass);
       W.rod([door + 0.32, 0.75, dz + 0.07], [door + 0.32, 1.55, dz + 0.07], 0.016, 0xd2d6d8, 'metal', 10);
       for (const y of [0.8, 1.5]) W.rod([door + 0.32, y, dz], [door + 0.32, y, dz + 0.07], 0.011, 0xd2d6d8, 'metal', 8);
       W.card(print, 'stk5', door - 0.2, 1.3, dz + 0.004, 0.12, 0.08);
@@ -2011,7 +2041,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       W.frame(SHOPP.sunk, door, FOOT + 0.45, dw - 0.32, 0.5, dz, paint, 'enamel');
       W.box(door, FOOT + 0.45, dz - 0.025, dw - 0.24, 0.7, 0.03, paint, 'enamel');
       W.box(door, FOOT + 0.86, dz - 0.01, dw - 0.2, 0.12, 0.04, paint, 'enamel');
-      glass(W, door, dy + 0.3, dz - 0.03, dw - 0.2, dh - 1.05);
+      glass(W, door, dy + 0.3, dz - 0.03, dw - 0.2, dh - 1.05, dryGlass);
       W.box(door, dy + 0.3, dz - 0.025, 0.02, dh - 1.05, 0.025, paint, 'enamel');
       // Brass letter plate with its hinged flap, knob and escutcheon.
       W.box(door, FOOT + 0.88, dz + 0.006, 0.3, 0.075, 0.008, 0xc7a55a, 'metal', 0.002);
@@ -2022,7 +2052,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       W.card(print, 'stk1', door + 0.2, 1.62, dz - 0.03, 0.16, 0.16);
     }
     // Fanlight with gilt numerals over the door.
-    glass(W, door, 2.87, zd + 0.01, 0.92, 0.42);
+    glass(W, door, 2.87, zd + 0.01, 0.92, 0.42, dryGlass);
     const no = lettering(String(b.no), 'bold PX serif', 0.2, 0.012, 0.002);
     if (no) {
       W.add(no.face.translate(door, 2.87, zd + 0.02), 0xd4b25a, 'metal');
@@ -2095,7 +2125,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       W.turn(prof([0.012, 0], [0.03, -0.17, 1], [0, -0.175]), lx, 2.47, 0.34, 0xc8291c, 'leaf', 12, { flutes: 12, depth: 0.25 });
     }
     // Canvas awnings over three of the windows.
-    const stripes = { noodle: [0x7e1a14, 0xe9dcc0], grill: [0xb3141c, 0xf2ede4], wash: [0x1e3d6b, 0xf0f0ea] }[b.shop];
+    const stripes = AWNINGS[b.shop];
     if (stripes) {
       const [a, c] = door < (x0 + x1) / 2 ? [door + 0.75, x1 - 0.05] : [x0 + 0.05, door - 0.75];
       awning(a, c, 3.06, 1.25, 0.62, stripes);
@@ -2735,7 +2765,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     for (const u of [g0, g0 + wk, g0 + 2 * wk, g0 + 3 * wk, g1, t1]) W.bar(SHOPP.mullion, [lx(u), 0.55], [lx(u), 3.12], og, paint, 'enamel');
     W.bar(SHOPP.mullion, [fa, 2.62], [fc, 2.62], og, paint, 'enamel');
     W.box((fa + fc) / 2, 3.12, og, fc - fa, 0.08, 0.1, paint, 'enamel');
-    glass(W, (fa + fc) / 2, 2.87, og - 0.01, fc - fa, 0.44);
+    glass(W, (fa + fc) / 2, 2.87, og - 0.01, fc - fa, 0.44, outGlass);
     {
       const [a, c] = span(g0, g1);
       W.box((a + c) / 2, (FOOT + 0.55) / 2, og - 0.02, c - a, 0.55 - FOOT, 0.04, paint, 'enamel');
@@ -2744,7 +2774,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     for (let k = 0; k < 4; k++) {
       const u = g0 + (k + 0.5) * wk;
       W.frame(SHOPP.sunk, lx(u), (FOOT + 0.55) / 2 + 0.01, wk - 0.16, 0.26, og, paint, 'enamel');
-      glass(W, lx(u), 1.59, og - 0.01, wk - 0.06, 2.0);
+      glass(W, lx(u), 1.59, og - 0.01, wk - 0.06, 2.0, outGlass);
     }
     // The office and the booth behind the ticket window are interior-mapped
     // rooms: the gate hall wall stands 0.14 m behind this face.
@@ -2758,7 +2788,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     // Ticket window: a counter ledge, a stainless deal tray, a round speech
     // grille in the glass and a lit sign above.
     const tu = (g1 + t1) / 2, tw = t1 - g1 - 0.06;
-    glass(W, lx(tu), 1.85, og - 0.01, tw, 1.5);
+    glass(W, lx(tu), 1.85, og - 0.01, tw, 1.5, outGlass);
     W.box(lx(tu), 1.06, 0.0, tw, 0.04, 0.09, 0xc9cfd2, 'metal', 0.005);
     W.box(lx(tu), 1.03, -0.06, 0.5, 0.06, 0.1, 0xaab0b3, 'metal');
     W.box(lx(tu), 1.06, -0.085, tw, 0.04, 0.08, 0x8f8678, 'laminate');
@@ -2770,6 +2800,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     const mu = lx((m0 + m1) / 2);
     W.box(mu, 1.2, 0.02, m1 - m0, 2.0, 0.04, 0x2a3038, 'enamel', 0.01);
     W.card(lit, 'tvm', mu, 1.42, 0.041, 0.72, 0.72);
+    level.mesh(streetGlass(level, 'cover'), new THREE.PlaneGeometry(0.74, 0.74).translate(mu, 1.42, 0.047).applyMatrix4(W.m), { cast: false });
     W.box(mu, 0.62, 0.035, 0.6, 0.16, 0.03, 0x1a1e22, 'enamel', 0.006);
     W.box(mu, 0.6, 0.051, 0.4, 0.04, 0.004, 0x050607, 'laminate');
     for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) W.box(mu - 0.2 + j * 0.05, 0.92 - i * 0.04, 0.046, 0.038, 0.03, 0.01, 0xb7bdc2, 'metal');
@@ -2798,7 +2829,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       W.block(rect(0.2, ph - 0.1, dx + e * 0.21, py), dz, 0.032, 0.012, 0x2a3a31, 'enamel');
     }
     W.box(dx, 2.33, dz, dw + 0.04, 0.06, 0.06, 0x2a3a31, 'enamel');
-    glass(W, dx, 2.55, dz - 0.01, dw, 0.4);
+    glass(W, dx, 2.55, dz - 0.01, dw, 0.4, dryGlass);
     const no = lettering(String(s > 0 ? 2 : 1), 'bold PX serif', 0.18, 0.01, 0.002);
     if (no) W.add(no.face.translate(dx, 2.56, dz), 0xd4b25a, 'metal');
     W.box(dx, 1.12, dz + 0.024, 0.28, 0.07, 0.008, 0xc7a55a, 'metal', 0.002);
@@ -3432,6 +3463,9 @@ export function hallFrontage(level, d, { lit, print, rooms }, bays) {
     roughnessMap: tex(canvas(128, 256, (x, w, h) => film(x, w, h, 'rgb(0,20,0)', 'rgb(0,150,0)', 'rgb(0,64,0)')), false),
     transparent: true, opacity: 0.32, envMapIntensity: 2.4, depthWrite: false });
   level.mats.surfaceOf?.set(glazing, 'glass');
+  // The canopies keep most rain off: a few live beads, and no runs, since
+  // the film above already holds the dried run marks.
+  rainGlass(glazing, { drops: 0.4, runs: 0 });
 
   // A window into the concourse: a projecting precast surround for the
   // reveal, a stone sill, an anodised frame with a transom, the glazing,
@@ -3661,7 +3695,7 @@ function binBag(d, x, y, z, turn) {
   }
 }
 
-export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, bays }) {
+export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, bays, screens = [] }) {
   const lift = STOP.top, dark = 0x1d2124, steelC = 0xc4c9cc;
   let seed = 2207;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -3727,13 +3761,27 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     d.box(f - 0.001, y - 0.16, hz, 0.003, 0.012, 0.1, new THREE.Color(0x6fffb0).multiplyScalar(1.2), 'light');
   }
 
+  // The shelter's side screens. tideway.js keeps their colliders; the glass
+  // is plain except the outer face, which takes the rain blown in under the
+  // canopy edge.
+  for (const [x, y, z, w, h, dep] of screens) {
+    const out = sign(x), g = new THREE.BoxGeometry(w, h, dep).translate(x, y, z);
+    const face = out > 0 ? 0 : 1;
+    g.setIndex(g.groups.filter(q => q.materialIndex !== face).flatMap(q => Array.from(g.index.array.slice(q.start, q.start + q.count))));
+    g.clearGroups();
+    level.mesh(level.mats.get('glass'), g, { cast: false });
+    level.mesh(streetGlass(level, 'sheltered'), new THREE.PlaneGeometry(dep, h).rotateY(out * PI / 2).translate(x + out * w / 2, y, z), { cast: false });
+  }
+
   // A ticket machine set into the platform-facing side of each service
-  // bay, by the wall: screen, card reader, coin slot, keypad, ticket tray
-  // and a lit hood.
+  // bay, by the wall: screen behind a wet glass cover, card reader, coin
+  // slot, keypad, ticket tray and a lit hood.
+  const cover = streetGlass(level, 'cover');
   for (const { x: u, z0 } of bays) {
     const t = -sign(u), mz = z0 + 1.15, W = wallSpace(d, u + t * 0.69, mz, (t * PI) / 2), y0 = stopFloor(u + t * 0.7, mz);
     W.box(0, y0 + 1.1, 0.02, 0.9, 2.2, 0.04, 0x2a3038, 'enamel', 0.01);
     W.card(lit, 'tvm', 0, y0 + 1.42, 0.041, 0.72, 0.72);
+    level.mesh(cover, new THREE.PlaneGeometry(0.74, 0.74).translate(0, y0 + 1.42, 0.047).applyMatrix4(W.m), { cast: false });
     W.box(0, y0 + 0.62, 0.035, 0.6, 0.16, 0.03, 0x1a1e22, 'enamel', 0.006);
     W.box(0, y0 + 0.6, 0.051, 0.4, 0.04, 0.004, 0x050607, 'laminate');
     for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) W.box(-0.28 + j * 0.05, y0 + 0.98 - i * 0.04, 0.046, 0.038, 0.03, 0.01, 0xb7bdc2, 'metal');

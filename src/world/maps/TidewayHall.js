@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { gateOffset, platformPosts } from './TidewayFinish.js';
 import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { travelPrints } from './TidewayPrint.js';
+import { rainGlass } from '../../render/RainGlass.js';
 
 // Sculpted visual detail for the great hall, its ticket office, café,
 // benches, ceiling and exits. Everything here is visual only: it goes into
@@ -41,14 +42,15 @@ function lathe(profile, segments = 16) {
   return new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), segments);
 }
 
-// Hex bolt head along +y: six flats and a flat crown.
-function hexHead(r, h) {
-  const p = [], ring = k => [Math.cos(k * Math.PI / 3) * r, Math.sin(k * Math.PI / 3) * r];
-  for (let k = 0; k < 6; k++) {
+// Bolt head along +y: six flats (or n) and a flat crown. High bolts can
+// use four: at 6 m a head is three or four pixels and the shape is lost.
+function hexHead(r, h, n = 6) {
+  const p = [], ring = k => [Math.cos(k * 2 * Math.PI / n) * r, Math.sin(k * 2 * Math.PI / n) * r];
+  for (let k = 0; k < n; k++) {
     const [a, b] = ring(k), [c, e] = ring(k + 1);
     p.push(a, 0, b, c, h, e, c, 0, e, a, 0, b, a, h, b, c, h, e);
   }
-  for (let k = 1; k < 5; k++) {
+  for (let k = 1; k < n - 1; k++) {
     const [a, b] = ring(0), [c, e] = ring(k), [f, g] = ring(k + 1);
     p.push(a, h, b, f, h, g, c, h, e);
   }
@@ -189,7 +191,8 @@ function rooflightMaterial(level) {
   };
   m.customProgramCacheKey = () => 'hallRooflight';
   level.mats.applyUnify(m, { grime: 0, wet: 0, rmin: 0.04, sat: 1, contact: 0, streaks: 0 });
-  return m;
+  // Rain beads on the panes, lit from inside by the hall.
+  return rainGlass(m);
 }
 
 function rooflightGlazing(d, level) {
@@ -263,11 +266,11 @@ function trussNodes(d) {
           const holes = [[-0.12, -0.05], [-0.12, 0.03], [0.12, -0.05], [0.12, 0.03]];
           for (const [a, b] of holes) {
             const [bz, by] = pt(a, b);
-            bolts.push(hexHead(0.013, 0.009).rotateZ(-k * halfPi).translate(x + k * 0.071, by, bz));
+            bolts.push(hexHead(0.013, 0.009, 4).rotateZ(-k * halfPi).translate(x + k * 0.071, by, bz));
           }
           for (const a of [0.17, 0.25]) {
             const [bz, by] = i === 0 ? [z, y + a] : tip(a, 0);
-            bolts.push(hexHead(0.013, 0.009).rotateZ(-k * halfPi).translate(x + k * 0.071, by, bz));
+            bolts.push(hexHead(0.013, 0.009, 4).rotateZ(-k * halfPi).translate(x + k * 0.071, by, bz));
           }
         }
         if (i === 4) continue;
@@ -278,7 +281,7 @@ function trussNodes(d) {
           [zt - 0.06, yt - 0.2]].map(([a, b]) => [-a, b]), 0.012).rotateY(halfPi);
         steel.push(fin.translate(x - 0.006, 0, 0));
         for (const k of sides) for (const dy of [-0.07, -0.14]) {
-          bolts.push(hexHead(0.012, 0.008).rotateZ(-k * halfPi).translate(x + k * 0.006, yt + dy, zt));
+          bolts.push(hexHead(0.012, 0.008, 4).rotateZ(-k * halfPi).translate(x + k * 0.006, yt + dy, zt));
         }
         // Weld seam where the fin meets the rafter flange.
         steel.push(new THREE.BoxGeometry(0.03, 0.012, 0.3).rotateX(s * 0.215).translate(x, yt + 0.004, zt));
@@ -1565,11 +1568,13 @@ const exitGlassWear = /* glsl */`
     return mix(mix(exitHash(i), exitHash(i + vec2(1, 0)), s.x), mix(exitHash(i + vec2(0, 1)), exitHash(i + 1.), s.x), s.y);
   }
 `;
-function exitGlass(level) {
-  // One material for every door in the hall and the lobbies.
-  if (level.hallExitGlass) return level.hallExitGlass;
-  const m = level.hallExitGlass = level.mats.get('glass').clone();
-  m.name = 'hallExitGlass';
+function exitGlass(level, wet = false) {
+  // One material for every door in the hall and the lobbies, and a wet
+  // copy for the leaves that close against the weather.
+  const key = wet ? 'hallLeafGlass' : 'hallExitGlass';
+  if (level[key]) return level[key];
+  const m = level[key] = level.mats.get('glass').clone();
+  m.name = key;
   m.color.setHex(0x161d21);
   m.opacity = 0.62;
   m.roughness = 0.05;
@@ -1591,8 +1596,8 @@ function exitGlass(level) {
         diffuseColor.a = min(1., diffuseColor.a + .16 * dirt);
       }`);
   };
-  m.customProgramCacheKey = () => 'hallExitGlass';
-  return m;
+  m.customProgramCacheKey = () => key;
+  return wet ? rainGlass(m, { drops: 0.6, runs: 0.5 }) : m;
 }
 
 function exits(d, level, quad, P) {
@@ -1688,13 +1693,13 @@ function exitBox(d, quad, m, id, depth = 0.06) {
 const lobbyEntrances = sides.flatMap(s => sides.map(k => ({ axis: 'x', c: 33 * s, at: 9 * k, inward: s, w: 4, top: 3.65, half: 0.25 })));
 const lobbyLeaf = { from: 2.11, width: 1.06, tracks: [0.02, 0.039], thick: 0.017, top: 2.63 };
 function lobbyDoors(d, level, quad) {
-  const glass = exitGlass(level);
+  const glass = exitGlass(level), wet = exitGlass(level, true);
   for (const e of lobbyEntrances) {
     const m = exitMatrix(e), { w, top, half } = e;
     const part = (bw, bh, bd, x, y, z, color, kind) =>
       d.add(new THREE.BoxGeometry(bw, bh, bd).translate(x, y, z).applyMatrix4(m), color, kind);
-    const pane = (pw, ph, x, y, z) =>
-      level.mesh(glass, new THREE.PlaneGeometry(pw, ph).translate(x, y, z).applyMatrix4(m), { cast: false });
+    const pane = (pw, ph, x, y, z, mat = glass) =>
+      level.mesh(mat, new THREE.PlaneGeometry(pw, ph).translate(x, y, z).applyMatrix4(m), { cast: false });
     // Frame in the reveal, 60 mm back from the lobby face.
     const fz = half - 0.06;
     for (const j of sides) part(0.05, top, 0.1, j * (w / 2 - 0.015), top / 2, fz, alu, 'glass');
@@ -1720,7 +1725,9 @@ function lobbyDoors(d, level, quad) {
         part(0.022, h - 0.012, lobbyLeaf.thick, lead, h / 2 + 0.006, z, alu, 'glass');
         part(0.022, h - 0.012, lobbyLeaf.thick, j * (a + L - 0.011), h / 2 + 0.006, z, alu, 'glass');
         part(0.006, h - 0.04, lobbyLeaf.thick + 0.002, lead - j * 0.014, h / 2, z, rubber, 'laminate');
-        pane(L - 0.044, h - 0.13, cx, (h + 0.112) / 2, z);
+        // The outer leaf of each stack closes against the weather and
+        // carries the rain in with it.
+        pane(L - 0.044, h - 0.13, cx, (h + 0.112) / 2, z, t === 1 ? wet : glass);
         if (t === 1) {
           // Manifestation squares at eye level, on the outer leaf only.
           for (let i = 0; i < 7; i++) part(0.05, 0.05, 0.002, cx - L / 2 + 0.12 + i * (L - 0.24) / 6, 1.5, z + lobbyLeaf.thick / 2 + 0.001, 0xdfe5e8, 'laminate');
@@ -2356,7 +2363,7 @@ function islands(d, P, level, svc) {
   chargeLockers(d, svc);
   // Each pylon names its island to the concourse, above the screens.
   for (const s of sides) {
-    (level.hallSigns ??= []).push([s > 0 ? 'I' : 'Z', s * (island.x - 0.66), 2.78, s * island.z, 2.4, 0.6, -s * halfPi]);
+    (level.hallSigns ??= []).push([s > 0 ? 'I' : 'Z', s * (island.x - 0.703), 2.78, s * island.z, 2.4, 0.6, -s * halfPi]);
   }
   // Help point in the east pylon, beside its screen.
   const m = faceMatrix(island.x - 0.7, 0, island.z + 0.42, -halfPi);
@@ -2392,10 +2399,10 @@ function chargeTable(d, x, z, second) {
   // Bar stools: an oak seat, a stainless column, footring and base.
   for (const a of sides) for (const b of sides) {
     const u = x + a * 0.3, v = z + b * 0.45;
-    d.add(new THREE.CylinderGeometry(0.19, 0.19, 0.012, 20).translate(u, 0.006, v), steel, 'powder');
-    d.rod([u, 0.012, v], [u, 0.72, v], 0.024, stainless, 'stainless', 10);
-    d.add(new THREE.TorusGeometry(0.14, 0.009, 6, 20).rotateX(halfPi).translate(u, 0.3, v), stainless, 'stainless');
-    d.add(new THREE.CylinderGeometry(0.165, 0.16, 0.04, 24).translate(u, 0.74, v), oak, 'laminate');
+    d.add(new THREE.CylinderGeometry(0.19, 0.19, 0.012, 14).translate(u, 0.006, v), steel, 'powder');
+    d.rod([u, 0.012, v], [u, 0.72, v], 0.024, stainless, 'stainless', 8);
+    d.add(new THREE.TorusGeometry(0.14, 0.009, 4, 14).rotateX(halfPi).translate(u, 0.3, v), stainless, 'stainless');
+    d.add(new THREE.CylinderGeometry(0.165, 0.16, 0.04, 18).translate(u, 0.74, v), oak, 'laminate');
   }
   // One phone on charge, its cable to the spine; a coffee on the other.
   if (second) {

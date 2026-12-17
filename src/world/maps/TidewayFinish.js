@@ -667,8 +667,7 @@ export function platform(level, key, sign) {
   // forecourt and left the other dry. The deck lays its own water.
   const pu = level.mats.get(key).userData.unify ?? {};
   const uUni = { value: [pu.grime ?? .3, pu.wet ?? .7, 0, pu.rmin ?? .38] };
-  const uWetDbg = { value: 0 };
-  const mm = finish(level, key, 'platform', /* glsl */`
+  return finish(level, key, 'platform', /* glsl */`
     vec2 deck = vUWP.xz;
     vec2 deckDx = dFdx(deck), deckDy = dFdy(deck), deckFw = abs(deckDx) + abs(deckDy);
     float px = max(deckFw.x, deckFw.y);
@@ -810,14 +809,16 @@ export function platform(level, key, sign) {
         if (vUWP.y > 2.5) {
           // The gantry deck: painted steel plate laid flat, open to the rain.
           // Water lies along both fascia edges and in a few shallow dents;
-          // the paint is worn to steel where feet pass.
+          // the grey paint is worn to steel along the walking line.
+          float worn = smoothstep(.55, .8, pits.g) * (1. - smoothstep(.6, 1.6, abs(deck.y + 20.)));
+          diffuseColor.rgb = mix(vec3(.13, .14, .145) * (.85 + .3 * pits.b), diffuseColor.rgb * .7, worn);
+          metalnessFactor *= mix(.1, 1., worn);
           cover = 0.;
           seam = 0.;
-          metalnessFactor *= .3;
           waterLevel = .86;
           wetSpot = 1. - smoothstep(.15, .45, 2.75 - abs(deck.y + 20.));
           filmR = .24;
-          soak = .8;
+          soak = .9;
         }
       }
       if (road > .5) {
@@ -1087,11 +1088,10 @@ export function platform(level, key, sign) {
           float tb = max(tread, 0.);
           glow += vec3(.7,.8,.9) * soft(tread - .16, .08, tb * along * lobe + .01) * soft(abs(p.y + 20. + ray.y * tread) - 1.52, .36, tb * across * lobe + .02);
         }
-        if (mod(uWetDbg, 2.) < .5) totalEmissiveRadiance += glow * fres * wetK;
+        totalEmissiveRadiance += glow * fres * wetK;
       }
-      if (mod(floor(uWetDbg / 16.), 2.) > .5) totalEmissiveRadiance = vec3(pool, seam, hollow) * .5;
     }
-  `, '#define PROBE_STREAK_FILM\nuniform float uWetDbg;\n' + oilGlsl + stopGlsl + roadGlsl + reflections, { stationSigns: { value: sign.map }, uUni, uWetDbg }, /* glsl */`
+  `, '#define PROBE_STREAK_FILM\n' + oilGlsl + stopGlsl + roadGlsl + reflections, { stationSigns: { value: sign.map }, uUni }, /* glsl */`
     // The probes see a brighter street than the night one. Looking along
     // the road their mirror image held the track pale, so at grazing angles
     // it is held back by up to 60%; looking down into a pool it is kept.
@@ -1110,11 +1110,9 @@ export function platform(level, key, sign) {
     float carX = abs(vUWP.x);
     float feet = step(5.05, carX) * step(carX, 20.15) * smoothstep(18.9, 19.5, vUWP.z) * step(vUWP.z, 23.6) * step(vUWP.y, .4);
     reflectedLight.directSpecular *= 1. - .9 * feet;
-    if (mod(floor(uWetDbg / 2.), 2.) > .5) reflectedLight.directSpecular *= 0.;
-    if (mod(floor(uWetDbg / 4.), 2.) > .5) reflectedLight.indirectSpecular *= 0.;
-    if (mod(floor(uWetDbg / 8.), 2.) > .5) { reflectedLight.directDiffuse *= 0.; reflectedLight.indirectDiffuse *= 0.; }
+    // The quay probe hangs below the gantry deck, so on the deck top it
+    // mirrored the lit soffit as a grey sheen. The lamps' own highlights
+    // stand in there.
+    if (vUWP.y > 2.5 && vUWN.y > .8) reflectedLight.indirectSpecular *= .2;
   `);
-  mm.userData.wetDbg = uWetDbg;
-  mm.userData.uUni = uUni;
-  return mm;
 }

@@ -123,10 +123,10 @@ was written for this engine and runs before the first frame.
   lookup takes three taps spread vertically, which stretches each lamp into the
   streak that wet tarmac gives. A probe holds the light at one point, the same
   across its room. In the hall, the lobbies and the trams, its diffuse light and
-  its rough reflections are scaled by the bake at the surface against the room's
-  median bake (0.3 to 1.5 times), so corners and the space between fittings fall
-  darker. This is a lightmap-normalised probe. The street and harbour probes keep
-  their capture.
+  its rough reflections are scaled down where the bake at the surface is below the
+  room's median bake (to 0.3 at most), so corners and the space between fittings
+  fall darker. This is a lightmap-normalised probe. The street and harbour probes
+  keep their capture.
 - **Soft lamp highlights** ([Materials.js](../../src/world/Materials.js)). The live
   copies of the baked lamps carry their fitting's size. The shader widens the
   roughness by that size over distance, the sphere-light approximation from
@@ -141,7 +141,10 @@ was written for this engine and runs before the first frame.
   into the street darkens the view for a moment and then settles; looking at a lamp
   does not. The same meter thins the fog inside the hall, lobbies and trams, where
   there is no rain haze. A move of more than 1.5 m in one frame counts as a cut, and
-  the exposure and fog snap to it.
+  the exposure and fog snap to it. Inside a room the meter reads that room only.
+  Pale walls and ceilings send back most of a room's light, so a camera metering
+  it exposes lower than the incident light suggests: by 0.8 in a tram saloon and
+  0.9 in the hall and lobbies.
 - **Tone curve** ([Level.js](../../src/world/Level.js), the grade in
   [CameraGrade.js](../../src/render/CameraGrade.js)). After ACES, the night grade
   lifts its gamma to 1.18, and the meter's base exposure drops from 1.3 to 1.1 to
@@ -162,7 +165,7 @@ it, and a low band of splash spray over its pool. A lamp inside a still-air room
 mist there to glow.
 
 Rain at night ([Weather.js](../../src/world/ambience/Weather.js)) follows night
-photographs (pakutaso, `refs/atmos/`):
+street photographs of rain from the pakutaso free stock library:
 
 - A drop is lit by the lamp bake where it falls: about the light on it over π. Rain
   shows under canopies, by lit windows and in lamp light, and is almost black

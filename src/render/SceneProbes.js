@@ -132,8 +132,8 @@ float probeCoverAt(vec3 P) {
   return k;
 }
 // A probe holds the light at its own centre, the same across its room. In a
-// room that follows the bake, its light is scaled by the lamp bake here
-// against the bake at the probe, so it falls off away from the fittings
+// room that follows the bake, its light is scaled down where the lamp bake
+// here is below the room's median, so it falls off away from the fittings
 // (a lightmap-normalised probe). nrm: x the bake here, y how far to follow.
 #ifdef IRON_BAKE
 uniform vec2 uProbeNorm[${MAX_PROBES}];
@@ -161,7 +161,7 @@ vec3 probeBlend(vec3 P, vec3 R, float roughness, vec3 g, float k, vec2 nrm) {
     float s = uProbeGain * abs(prm.w) * k;
     #ifdef IRON_BAKE
       float follow = uProbeNorm[i].y * nrm.y;
-      if (follow > 0.0) s *= mix(1.0, clamp(nrm.x / max(uProbeNorm[i].x, 1e-3), 0.3, 1.5), follow);
+      if (follow > 0.0) s *= mix(1.0, clamp(nrm.x / max(uProbeNorm[i].x, 1e-3), 0.3, 1.0), follow);
     #endif
     acc = mix(acc, probeSample(prm.xy, dir, roughness) * s, w);
   }

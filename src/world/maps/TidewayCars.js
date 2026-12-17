@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { rainGlass } from '../../render/RainGlass.js';
 
 // Four cars parked nose-in on the station forecourts: a five-door C-segment
 // hatchback and a compact people-carrier working as a minicab. Each body is
@@ -978,9 +979,10 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
   const mats = {
     paint: paintMaterial(level),
     // Windscreens pass most of the light; rear cabins of the minicab are privacy glass.
-    screen: glassMaterial(level, 'tidewayCarScreen', 0x2e3839, 0.2),
-    clear: glassMaterial(level, 'tidewayCarGlass', 0x27302f, 0.28),
-    privacy: glassMaterial(level, 'tidewayCarPrivacy', 0x0b0e10, 0.72),
+    // Parked cars bead with rain all over, windscreens included.
+    screen: rainGlass(glassMaterial(level, 'tidewayCarScreen', 0x2e3839, 0.2)),
+    clear: rainGlass(glassMaterial(level, 'tidewayCarGlass', 0x27302f, 0.28)),
+    privacy: rainGlass(glassMaterial(level, 'tidewayCarPrivacy', 0x0b0e10, 0.72)),
     lens: glassMaterial(level, 'tidewayCarLens', 0xffffff, 0.12),
     tail: lensMaterial(level, false), tailLit: lensMaterial(level, true),
     glow: new THREE.MeshBasicMaterial({ vertexColors: true }),

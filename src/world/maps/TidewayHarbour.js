@@ -145,7 +145,8 @@ function chain(d, p, q, sag, pitch = 0.075, color = galv, coarse = false) {
     if (i % 2) m.makeBasis(dir, side, up.negate());
     else m.makeBasis(dir, up, side);
     m.setPosition(c);
-    d.add(link.clone().applyMatrix4(m), color, 'metal');
+    // Wire finish: links under a pixel stay a continuous faint strand.
+    d.add(link.clone().applyMatrix4(m), color, 'wire');
   }
 }
 // A bow shackle: a U of round bar and its pin, hung from an eye.
@@ -1086,7 +1087,7 @@ function mast(d) {
   }
   // Yard with signal halyards and the navigation lights.
   d.rod([x, 20.6, zc - 1.8], [x, 20.6, zc + 1.8], 0.05, shipWhite, 'enamel', 6);
-  for (const k of [-1.6, 1.6]) rope(d, [x, 20.6, zc + k], [x - 3.5, 14.45, zc + k * 1.3], 0.15, 0.006, 0x8e8f86, 'laminate', 3, 8);
+  for (const k of [-1.6, 1.6]) rope(d, [x, 20.6, zc + k], [x - 3.5, 14.45, zc + k * 1.3], 0.15, 0.006, 0x8e8f86, 'wire', 3, 8);
   d.add(new THREE.SphereGeometry(0.11, 8, 6).translate(x, 21.95, zc), glow(0xfff4dc, 9), 'light');
   d.add(new THREE.SphereGeometry(0.09, 8, 6).translate(x, 20.85, zc + 1.6), glow(0xfff4dc, 7), 'light');
   // Whip aerials and a satellite dome on the bridge top.
@@ -1117,9 +1118,11 @@ function superstructure(d, put) {
   plating(d, -28.3, 17.7, 6.38, 8.92, ZC + 7.04);
   plating(d, 9.7, 16.6, 9.08, 11.62, ZC + 7.04);
   for (const [a0, a1, y0, y1, pitch] of [[-30.4, 18.6, 3.7, 6.2, 2.4], [-28.4, 17.5, 6.4, 8.9, 2.5]]) {
-    for (let a = a0 + 1.2; a < a1; a += pitch) d.rod([a, y0, ZC + 7.046], [a, y1, ZC + 7.046], 0.003, seam, 'powder', 4);
+    for (let a = a0 + 1.2; a < a1; a += pitch) d.rod([a, y0, ZC + 7.046], [a, y1, ZC + 7.046], 0.003, seam, 'wire', 4);
   }
-  for (const y of [5.05 + 0.95, 7.65 + 1.0]) d.rod([-30.2, y, ZC + 7.046], [18.6, y, ZC + 7.046], 0.003, seam, 'powder', 4);
+  // Seen from the quay these are under a pixel: the wire finish keeps them
+  // whole lines rather than dashes.
+  for (const y of [5.05 + 0.95, 7.65 + 1.0]) d.rod([-30.2, y, ZC + 7.046], [18.6, y, ZC + 7.046], 0.003, seam, 'wire', 4);
   // Deck A: cabin windows.
   for (let i = 0; i < 26; i++) {
     const a = -29.4 + i * 1.9;
@@ -3684,7 +3687,7 @@ function roofPlant(d) {
     for (const s of sides) d.rod([x + s * r * 0.7, y1 - 0.01, z], [x + s * r * 0.7, y1 + 0.07, z], 0.006, 0xc5cbcc, 'stainless', 4);
     for (let k = 0; k < 3; k++) {
       const a = k * tau / 3 + x, gx = x + 1.3 * Math.cos(a), gz = z + 1.3 * Math.sin(a);
-      d.rod([x, y0 + h * 0.7, z], [gx, roofY(gz) + 0.02, gz], 0.006, galvanised, 'metal', 4);
+      d.rod([x, y0 + h * 0.7, z], [gx, roofY(gz) + 0.02, gz], 0.006, galvanised, 'wire', 4);
     }
   }
   const mx = -15.6, mz = -4.2, my = roofY(mz);
@@ -3870,6 +3873,30 @@ function forecourtFacades(level, d) {
       d.box(out(0.0565), 2.45, z, 0.003, 0.15, 0.41, glow(0x19c25a, 2.2), 'light');
       d.box(out(0.0585), 2.45, z - s * 0.1, 0.002, 0.1, 0.07, glow(0xffffff, 2.2), 'light');
       d.box(out(0.0585), 2.45, z + s * 0.09, 0.002, 0.025, 0.14, glow(0xffffff, 2.2), 'light');
+    }
+    // The drop-off bays' sign under the middle wall-pack: a blue enamel
+    // plate with a white border on two rails clear of the standing seams,
+    // 47 mm proud in all.
+    {
+      const z = s > 0 ? -3.35 : -3.65, yc = 2.2;
+      for (const y of [yc - 0.22, yc + 0.22]) d.box(out(0.02), y, z, 0.03, 0.03, 0.5, 0x8c9396, 'metal');
+      d.box(out(0.037), yc, z, 0.006, 0.64, 0.44, 0xeceee8, 'enamel', 0.01);
+      d.box(out(0.0405), yc, z, 0.002, 0.6, 0.4, 0x1f4fa0, 'enamel');
+      const onto = (yb, dx) => (u, v) => [out(dx), yb + v, z - s * u];
+      letters(d, 'P', 0.24, 0.045, 0xf3f1e8, onto(yc - 0.03, 0.0418));
+      letters(d, 'DROP OFF', 0.045, 0.009, 0xf3f1e8, onto(yc - 0.14, 0.0418));
+      letters(d, '5 MIN', 0.05, 0.01, 0xf3f1e8, onto(yc - 0.25, 0.0418));
+    }
+    // A camera over the route board on a short arm, tilted at the bays.
+    {
+      const y = 4.45, tilt = -s * 0.32, white = 0xe2e4e0;
+      d.box(out(0.008), y, 0, 0.016, 0.16, 0.12, white, 'powder', 0.01);
+      d.rod([out(0.016), y, 0], [out(0.26), y, 0], 0.018, white, 'powder', 8);
+      d.box(out(0.36), y - 0.05, 0, 0.3, 0.1, 0.11, white, 'powder', 0.02, 0, 0, tilt);
+      d.box(out(0.37), y + 0.012, 0, 0.36, 0.012, 0.14, white, 'powder', 0, 0, 0, tilt);
+      const nose = [out(0.36 + 0.152 * Math.cos(0.32)), y - 0.05 - 0.152 * Math.sin(0.32), 0];
+      d.add(new THREE.CircleGeometry(0.036, 16).rotateY(s * halfPi).rotateZ(tilt).translate(...nose), 0x08090a, 'glass');
+      d.box(nose[0], nose[1] + 0.03, 0.04, 0.006, 0.008, 0.008, glow(0xff2a1a, 2), 'light');
     }
     // Downpipes from hoppers under the lintel to back-inlet gullies.
     for (const z of forePipes(s)) {
