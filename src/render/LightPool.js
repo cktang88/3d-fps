@@ -133,6 +133,8 @@ export class LightPool {
       // A baked lamp (world/LampBake.js) already lights the diffuse: the slot adds its specular only.
       L.distance = src.userData.baked ? -(src.distance || 1e4) : src.distance;
       L.decay = src.decay;
+      // Baked lamps carry their fitting's radius for a soft highlight (Materials bakedLightsChunk).
+      if (src.userData.baked && src.decay < 4) L.decay += 4 * Math.min(60, Math.round((src.userData.lampRadius || 0) / 0.05));
       if (s.fading && s.pos) L.position.copy(s.pos); else src.getWorldPosition(L.position); // movers (flares) track every frame
     }
   }

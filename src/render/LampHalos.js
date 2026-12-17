@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { G } from '../core/Physics.js';
+import { G, groups } from '../core/Physics.js';
 
 /**
  * Lamp halos for a foggy, rainy night (Tideway). Light scattered by the mist
@@ -16,11 +16,11 @@ import { G } from '../core/Physics.js';
  */
 export const HALO = {
   core: 0.35,        // radius of the bright glare round the lamp glass (m)
-  coreGain: 0.5,
+  coreGain: 0.6,
   radius: 1.4,       // radius where the fog glow has faded to 5% (m)
-  gain: 0.12,        // peak of the fog glow for a lamp of unit power
+  gain: 0.16,        // peak of the fog glow for a lamp of unit power
   cone: 0.03,        // light cone under street and quay lamp heads
-  enclosed: 0.2,     // lamps behind glass (a lit tram saloon)
+  enclosed: 0,       // lamps walled in all round (a lit tram saloon): their glow stays inside
   minPower: 0.12,    // dimmer lamps get no halo
   fogRef: 0.011,     // fog density the gains are set for
   pull: 0.6,         // how far each sprite sits in front of its lamp (m)
@@ -168,7 +168,7 @@ export class LampHalos {
     for (const l of lamps) {
       if (l.indoor || l.power < HALO.minPower) continue;
       const g = (l.enclosed ? HALO.enclosed : 1) * THREE.MathUtils.clamp(Math.sqrt(l.power), 0.3, 2);
-      list.push({ lamp: l, kind: 0, tint: l.color.clone().multiplyScalar(g), a: 1 });
+      if (g > 0) list.push({ lamp: l, kind: 0, tint: l.color.clone().multiplyScalar(g), a: 1 });
       if (l.cone) list.push({ lamp: l, kind: 1, tint: l.color.clone().multiplyScalar(Math.sqrt(l.power)), a: Math.min(l.drop, l.pos.y, 8) - 0.05 });
     }
     this.items = list;
@@ -208,6 +208,10 @@ export class LampHalos {
     this.cursor = 0;
     this.last = new THREE.Vector3(1e9, 0, 0);
     this._to = new THREE.Vector3();
+    this._dir = new THREE.Vector3();
+    const ph = game.physics;
+    this._ray = new ph.R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
+    this._notGlass = c => ph.dataOf(c)?.surface !== 'glass';
   }
 
   /** Can the camera see this lamp? A sight line, and no wall right by the lamp on the camera's side. */
@@ -222,7 +226,17 @@ export class LampHalos {
       if (l.walled & (1 << at)) return 0;
     }
     const p = to.multiplyScalar(Math.min(0.3, d * 0.5)).add(l.pos);
-    return this.game.physics.lineOfSight(cam, p) ? 1 : 0;
+    return this._sight(cam, p) ? 1 : 0;
+  }
+
+  /** Sight line that looks through glass: the mist glows beyond a window too. */
+  _sight(a, b) {
+    const ph = this.game.physics, d = this._dir.subVectors(b, a), len = d.length();
+    if (len < 0.06) return true;
+    d.divideScalar(len);
+    this._ray.origin = a;
+    this._ray.dir = d;
+    return !ph.world.castRay(this._ray, len - 0.05, true, undefined, groups(0xffff, G.WORLD), undefined, undefined, this._notGlass);
   }
 
   update(dt) {

@@ -2315,14 +2315,15 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     for (let k = 0; k < 4; k++) W.box(door + 0.8, FOOT + 0.14 + k * 0.27, zf - 0.41, 0.42, 0.26, 0.3, pick([0x1a5fb4, 0xc8102e, 0x2e2e2e]), 'laminate', 0.01);
   }
 
-  // ---- Substation yard: palisade fence, gate and gravel ----
+  // ---- Substation yard: a dwarf brick wall with painted railings, a gate
+  // and gravel ----
   // The front line stands well back from the east car. Returns run down to
   // the kerb at both ends of the yard and turn along the kerb edge to stop
   // behind the car's nose, 0.2 m from the body, so the strip between the
-  // car and the fence cannot be entered from the street or the tracks.
+  // car and the railings cannot be entered from the street or the tracks.
   const fz = STREET.fence, fx0 = 4.2, fx1 = 21.0, fk = KERB + 0.05;
   const fenceRuns = [
-    // [start, end, the side the rails are fixed on]
+    // [start, end, the closed side]
     [[fx0, fz], [fx1, fz], [0, 1]],
     [[fx0, fz], [fx0, FACE], [1, 0]], [[fx1, fz], [fx1, FACE], [-1, 0]],
     [[fx0, fk], [fx0, fz], [1, 0]], [[fx1, fk], [fx1, fz], [-1, 0]],
@@ -2331,52 +2332,65 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   for (const [[ax, az], [bx, bz]] of fenceRuns) {
     level.box('metalDark', (ax + bx) / 2, 1.2, (az + bz) / 2, max(0.1, bx - ax), 2.4, max(0.1, bz - az), { render: false, map: false, surface: 'metal' });
   }
-  const galv = 0x8b9599;
-  // The triple-pointed head of a pale, cut flat from the sheet: both faces.
-  const crown = (() => {
-    const pts = [[-0.034, 0], [0.034, 0], [0.034, 0.06], [0.024, 0.12], [0.012, 0.07], [0, 0.12], [-0.012, 0.07], [-0.024, 0.12], [-0.034, 0.06]];
-    const face = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))));
-    face.deleteAttribute('uv');
-    return mergeGeometries([face.clone().translate(0, 0, 0.0121), face.rotateY(PI).translate(0, 0, -0.0121)]);
-  })();
-  const pale = (x, z, alongX) => {
-    // W-section pale: a folded face with its returns and a triple point.
-    const t = jitter(galv, 0.05);
-    d.box(x, FOOT + 1.12, z, alongX ? 0.068 : 0.024, 2.2, alongX ? 0.024 : 0.068, t, 'metal');
-    d.add(crown.clone().rotateY(alongX ? 0 : PI / 2).translate(x, FOOT + 2.22, z), t, 'metal');
+  // The facades below were tuned to the random sequence that follows one
+  // draw per 155 mm of fence line; keep it.
+  for (const [[ax, az], [bx, bz]] of fenceRuns) for (let t = 0.07; t < bx - ax + bz - az - 0.03; t += 0.155) rnd();
+  // A one-brick wall with its public face on the collider's face, a stone
+  // coping, and black railings on it: square bars on 125 mm centres with
+  // spear tops between flat rails, and standards about every 2.5 m. The
+  // returns run whole from the kerb to the building; the front and kerb
+  // runs stop against them. The gate opening has railings to the ground.
+  const wall = { t: 0.23, out: 0.05, h: 0.55 }, inset = wall.t / 2 - wall.out, cope = FOOT + wall.h + 0.06;
+  const paint = 0x1b1e20, gate = [15.4, 18.6], gz = fz + inset, top = FOOT + 2.05;
+  const spear = new THREE.ConeGeometry(0.022, 0.08, 4).rotateY(PI / 4);
+  const runs = [
+    [[fx0, fk - wall.out], [fx0, FACE], [1, 0]], [[fx1, fk - wall.out], [fx1, FACE], [-1, 0]],
+    [[fx0 + wall.t - wall.out, fz], [fx1 - wall.t + wall.out, fz], [0, 1]],
+    [[fx0 + wall.t - wall.out, fk], [5.6, fk], [0, 1]], [[19.6, fk], [fx1 - wall.t + wall.out, fk], [0, 1]],
+  ];
+  const upright = (x, z, y0) => {
+    d.box(x, (y0 + top) / 2, z, 0.016, top - y0, 0.016, paint, 'enamel');
+    d.add(spear.clone().translate(x, top + 0.04, z), paint, 'enamel');
   };
-  // Each run: pales, two rails on the inner face bolted through from the
-  // outer one, and posts on footings at the corners and about every 2.8 m.
-  const posts = new Map();
-  for (const [[ax, az], [bx, bz], [ix, iz]] of fenceRuns) {
+  for (const [[ax, az], [bx, bz], [ix, iz]] of runs) {
     const alongX = bz === az, len = alongX ? bx - ax : bz - az;
-    const at = t => alongX ? [ax + t, az] : [ax, az + t];
-    for (let t = 0.07; t < len - 0.03; t += 0.155) pale(...at(t), alongX);
-    const [cx, cz] = at(len / 2);
-    for (const y of [0.45, 1.95]) {
-      d.box(cx + ix * 0.03, FOOT + y, cz + iz * 0.03, alongX ? len : 0.04, 0.05, alongX ? 0.04 : len, galv, 'metal');
-      for (let t = 0.07; t < len; t += 0.62) {
-        const [x, z] = at(t);
-        d.bolt(x - ix * 0.012, FOOT + y, z - iz * 0.012, 0.007, 0x9aa3a6, -ix, 0, -iz);
+    const at = t => (alongX ? [ax + t, az + iz * inset] : [ax + ix * inset, az + t]);
+    const along = (t0, t1, y, h, w, color, kind, r = 0) => {
+      const [cx, cz] = at((t0 + t1) / 2);
+      return alongX ? d.box(cx, y, cz, t1 - t0, h, w, color, kind, r) : d.box(cx, y, cz, w, h, t1 - t0, color, kind, r);
+    };
+    const opening = alongX && az === fz ? [gate[0] - 0.06 - ax, gate[1] + 0.06 - ax] : [len, len];
+    for (const [t0, t1] of [[0, opening[0]], [opening[1], len]]) {
+      if (t1 - t0 < 0.01) continue;
+      const [cx, cz] = at((t0 + t1) / 2);
+      level.box('brick', cx, FOOT + wall.h / 2, cz, alongX ? t1 - t0 : wall.t, wall.h, alongX ? wall.t : t1 - t0, { ...trim, uv: 2 });
+      // The returns' coping sits a millimetre proud where the runs meet.
+      along(t0, t1, FOOT + wall.h + 0.03 + (alongX ? 0 : 0.001), 0.06, wall.t + 0.04, 0xb5afa2, 'stone', 0.008);
+      for (const y of [cope + 0.1, FOOT + 1.95]) along(t0, t1, y, 0.04, 0.012, paint, 'enamel');
+      for (let t = t0 + 0.06; t < t1 - 0.03; t += 0.125) upright(...at(t), cope);
+      const n = max(1, Math.ceil((t1 - t0) / 2.5));
+      for (let k = 0; k <= n; k++) {
+        const [x, z] = at(t0 + min(max(((t1 - t0) * k) / n, 0.03), t1 - t0 - 0.03));
+        d.box(x, (cope + top) / 2, z, 0.05, top - cope, 0.05, paint, 'enamel');
+        d.add(new THREE.SphereGeometry(0.04, 8, 5).translate(x, top + 0.04, z), paint, 'enamel');
       }
     }
-    const n = max(1, round(len / 2.8));
-    for (let k = 0; k <= n; k++) {
-      const [x, z] = at((len * k) / n), key = x.toFixed(2) + ',' + z.toFixed(2);
-      if (!posts.has(key)) posts.set(key, [x + ix * 0.06, z + iz * 0.06]);
-    }
   }
-  for (const [x, z] of posts.values()) {
-    d.box(x, FOOT + 1.25, z, 0.1, 2.5, 0.1, 0x7d878b, 'metal');
-    d.box(x, FOOT + 0.02, z, 0.2, 0.04, 0.2, 0x8c8a84, 'stone', 0.01);
+  // Double gate between two square piers: bars to the ground on three
+  // rails, a drop bolt and a padlocked chain at the meeting stiles.
+  for (const x of gate) {
+    d.box(x, FOOT + 1.1, gz, 0.12, 2.2, 0.12, paint, 'enamel');
+    d.add(new THREE.ConeGeometry(0.09, 0.1, 4).rotateY(PI / 4).translate(x, FOOT + 2.25, gz), paint, 'enamel');
   }
-  // Double gate: hinge posts, a drop bolt and a padlocked chain.
-  for (const x of [15.4, 18.6]) d.box(x, FOOT + 1.3, fz + 0.07, 0.12, 2.6, 0.12, 0x6f797d, 'metal');
-  d.box(17.0, FOOT + 1.0, fz + 0.05, 0.05, 0.35, 0.03, 0x4b5154, 'metal');
-  d.box(17.0, FOOT + 0.98, fz - 0.03, 0.08, 0.1, 0.04, 0x9b7a2a, 'metal', 0.01);
-  d.add(new THREE.TorusGeometry(0.025, 0.006, 4, 10, PI).translate(17.0, FOOT + 1.03, fz - 0.03), 0xc0c4c6, 'metal');
-  for (let k = 0; k < 7; k++) d.add(new THREE.TorusGeometry(0.018, 0.005, 4, 8).rotateY(k % 2 ? PI / 2 : 0).translate(16.85 + k * 0.03, FOOT + 1.1 - abs(k - 3) * 0.01, fz - 0.05), 0x9aa0a2, 'metal');
-  for (const x of [7.6, 12.0, 16.0, 20.0]) print('danger', x, FOOT + 1.55, fz - 0.035, 0.24, 0.3);
+  for (const [a, b] of [[gate[0] + 0.08, 16.98], [17.02, gate[1] - 0.08]]) {
+    for (const y of [FOOT + 0.15, FOOT + 1.05, FOOT + 1.95]) d.box((a + b) / 2, y, gz, b - a, 0.04, 0.012, paint, 'enamel');
+    for (let x = a + 0.03; x < b; x += 0.125) upright(x, gz, FOOT + 0.06);
+  }
+  d.box(17.0, FOOT + 1.0, gz - 0.02, 0.05, 0.35, 0.02, 0x4b5154, 'metal');
+  d.box(17.0, FOOT + 0.98, gz - 0.06, 0.08, 0.1, 0.04, 0x9b7a2a, 'metal', 0.01);
+  d.add(new THREE.TorusGeometry(0.025, 0.006, 4, 10, PI).translate(17.0, FOOT + 1.03, gz - 0.06), 0xc0c4c6, 'metal');
+  for (let k = 0; k < 7; k++) d.add(new THREE.TorusGeometry(0.018, 0.005, 4, 8).rotateY(k % 2 ? PI / 2 : 0).translate(16.85 + k * 0.03, FOOT + 1.1 - abs(k - 3) * 0.01, gz - 0.035), 0x9aa0a2, 'metal');
+  for (const x of [7.6, 12.0, 16.0, 20.0]) print('danger', x, FOOT + 1.55, gz - 0.02, 0.24, 0.3);
   // Gravel bed and equipment cabinets in the yard.
   d.box((fx0 + fx1) / 2, FOOT + 0.01, (fz + FACE) / 2, fx1 - fx0 - 0.1, 0.02, FACE - fz - 0.1, 0x6e6a62, 'stone');
   for (const [x, w] of [[6.3, 1.4], [9.0, 1.1], [14.0, 1.6]]) {
@@ -2386,12 +2400,11 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     for (let k = 0; k < 6; k++) d.box(x, FOOT + 0.3 + k * 0.04, FACE - 1.103, w * 0.5, 0.012, 0.01, 0x6c7872, 'enamel');
     print('danger', x, FOOT + 1.35, FACE - 1.106, 0.17, 0.21);
   }
-  d.box(12.5, FOOT + 0.06, fz + 0.22, 13.5, 0.12, 0.32, 0x8c8a84, 'stone');
-  // Nobody sweeps the closed strip: leaves and grit drift against the fence.
+  // Nobody sweeps the closed strip: leaves and grit drift against the wall.
   const drift = [];
   for (let k = 0; k < 160; k++) {
     const h = t => (sin(k * 12.9898 + t * 78.233) * 43758.5453) % 1, u = abs(h(1)), v = abs(h(2)), a = abs(h(3)) * 2 * PI;
-    const x = fx0 + 0.2 + u * (fx1 - fx0 - 0.4), z = fz - 0.04 - v * v * 0.9, l = 0.03 + abs(h(4)) * 0.04, w = l * 0.45;
+    const x = fx0 + 0.2 + u * (fx1 - fx0 - 0.4), z = fz - 0.06 - v * v * 0.9, l = 0.03 + abs(h(4)) * 0.04, w = l * 0.45;
     const c = new THREE.Color([0x6b4a22, 0x8a5a1e, 0xa8782a, 0x5a3a1c, 0x7a6a2a][floor(abs(h(5)) * 5)]).toArray(), c2 = c.map(q => q * 0.7);
     const p = (s0, t0) => [x + s0 * cos(a) - t0 * sin(a), FOOT + 0.004 + 0.003 * abs(s0) / l, z + s0 * sin(a) + t0 * cos(a)];
     drift.push({ p: [p(-l, 0), p(0, -w), p(l, 0), p(0, w)], c: [c2, c, c2, c], n: [0, 1, 0] });

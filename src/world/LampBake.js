@@ -93,7 +93,13 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
         }
       }
     }
-    if (v.kind === 'point') v.light.userData.baked = true;
+    if (v.kind === 'point') {
+      v.light.userData.baked = true;
+      // The fitting round the light sets how far its highlight spreads.
+      let best = 1.2, size = 0.5;
+      for (const l of lamps) { const d = l.pos.distanceTo(p); if (d < best) { best = d; size = l.size; } }
+      v.light.userData.lampRadius = THREE.MathUtils.clamp(size * 0.5, 0.1, 1.5);
+    }
   }
   const half = THREE.DataUtils.toHalfFloat;
   const pack = (src) => {

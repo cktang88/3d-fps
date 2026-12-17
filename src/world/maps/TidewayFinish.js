@@ -78,17 +78,17 @@ const HALL_FEET = 64;
 const HALL_CHIPS = [
   [0.3, [0.6, 0.585, 0.54]], // white Carrara
   [0.3, [0.33, 0.315, 0.29]], // pale grey limestone
-  [0.15, [0.42, 0.31, 0.2]], // buff Botticino
+  [0.15, [0.4, 0.32, 0.23]], // buff Botticino
   [0.17, [0.14, 0.135, 0.125]], // grey basalt
   [0.08, [0.035, 0.034, 0.032]], // black Marquina
 ];
 const HALL_BIG = [
   [0.45, [0.6, 0.585, 0.54]],
   [0.25, [0.14, 0.135, 0.125]],
-  [0.15, [0.42, 0.31, 0.2]],
+  [0.15, [0.4, 0.32, 0.23]],
   [0.15, [0.035, 0.034, 0.032]],
 ];
-const HALL_BINDER = [0.235, 0.215, 0.185];
+const HALL_BINDER = [0.228, 0.214, 0.192];
 // Measured chip cover of the Voronoi below: 65% for the fine chips; the
 // large chips fill 57% of the 35% of coarse cells that hold one.
 const HALL_COVER = 0.654, HALL_BIG_COVER = 0.35 * 0.568;
@@ -494,11 +494,14 @@ export function platform(level, key, sign) {
           butt *= 1. - smoothstep(.004, .012, px);
           col = mix(col, s > .004 ? vec3(.58, .32, .12) : vec3(.69, .66, .58), butt);
         }
-        // A sunk flag holds a pool clear of its edges.
+        // A sunk flag holds a pool in its dished middle. Its shore wanders
+        // with the noise and stays clear of the joints, so it never fills
+        // the flag as a square.
         float sunk = step(h3, .07) * step(.05, h2);
-        footPool = sunk * smoothstep(.02, .07, edge) * smoothstep(.15, .5, uWet);
-        // Platform-edge tactile strip: buff slabs of lozenges 80 x 30 x
-        // 6 mm, crowns worn pale, grime in the valleys.
+        float lie = textureGrad(uNoise, deck * 1.1 + h1 * 5., deckDx * 1.1, deckDy * 1.1).g;
+        float shore = length((lp - vec2(.3, .225)) / vec2(.3, .225)) + .5 * (lie - .5);
+        footPool = sunk * (1. - smoothstep(.5, .68, shore)) * smoothstep(.15, .5, uWet);
+        // Lozenge warning strip behind the boarding kerb.
         vec3 nW = vec3(0., 1., 0.);
         if (deck.x > -22.6 && deck.x < -2.6 && deck.y > 23.45 && deck.y < 23.85) {
           vec4 tactile = lozenge(vec2(deck.x, deck.y - 23.45), .4, px, nW);

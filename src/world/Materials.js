@@ -346,9 +346,25 @@ function bakedLightsChunk() {
   const at = src.indexOf(head), re = at < 0 ? -1 : src.indexOf('RE_Direct( directLight,', at);
   const end = re < 0 ? -1 : src.indexOf(';', re);
   if (end < 0 || !src.includes('PointLight pointLight;')) return (bakedChunk = '#include <lights_fragment_begin>');
-  src = src.slice(0, end + 1) + ' reflectedLight.directDiffuse = mix( reflectedLight.directDiffuse, diffuseBefore, bakedOnly );' + src.slice(end + 1);
-  src = src.replace(head, head + ' bakedOnly = step( pointLight.distance, -1e-6 ); pointLight.distance = abs( pointLight.distance ); diffuseBefore = reflectedLight.directDiffuse;')
-    .replace('PointLight pointLight;', 'PointLight pointLight; float bakedOnly; vec3 diffuseBefore;');
+  // A fitting is not a point: its highlight spreads by its size (Karis 2013,
+  // sphere lights: alpha' = alpha + radius / 2d). LightPool packs the radius in
+  // 5 cm steps above the decay of baked lamps (decay + 4 * steps; decays < 4).
+  const widen = `
+    #ifdef STANDARD
+    roughBefore = material.roughness;
+    if ( lampR > 0.0 ) material.roughness = sqrt( min( 1.0, pow2( material.roughness ) + lampR / ( 2.0 * length( pointLight.position - geometryPosition ) ) ) );
+    #endif
+    `;
+  const restore = `
+    #ifdef STANDARD
+    material.roughness = roughBefore;
+    #endif
+    `;
+  src = src.slice(0, re) + widen + src.slice(re, end + 1) + restore + ' reflectedLight.directDiffuse = mix( reflectedLight.directDiffuse, diffuseBefore, bakedOnly );' + src.slice(end + 1);
+  src = src.replace(head, head + ` bakedOnly = step( pointLight.distance, -1e-6 ); pointLight.distance = abs( pointLight.distance ); diffuseBefore = reflectedLight.directDiffuse;
+    lampR = 0.0;
+    if ( bakedOnly > 0.5 ) { float steps = floor( pointLight.decay * 0.25 ); lampR = steps * 0.05; pointLight.decay -= 4.0 * steps; }`)
+    .replace('PointLight pointLight;', 'PointLight pointLight; float bakedOnly; vec3 diffuseBefore; float lampR; float roughBefore;');
   return (bakedChunk = src);
 }
 

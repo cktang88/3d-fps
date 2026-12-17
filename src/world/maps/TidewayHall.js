@@ -18,7 +18,7 @@ const sides = [-1, 1], halfPi = Math.PI / 2;
 // Finishes. Navy is kept for sign bands only.
 // At night the roof should read darker than the floor and walls: anthracite
 // trusses (RAL 7016, as tideway.js paints the members) under a mid-grey deck.
-const deckGrey = 0x6f7478, trussGrey = 0x383e42, paintGrey = 0xc4c7c8, hpl = 0x8b8f91, gap = 0x16181a;
+const deckGrey = 0x6f7478, trussGrey = 0x383e42, paintGrey = 0xb0b2af, hpl = 0x8b8f91, gap = 0x16181a;
 const stainless = 0x8d9397, anodised = 0x3a3e42, alu = 0xa7adb0, fireRed = 0xa8262a;
 const white = 0xe9ecec, black = 0x121416, rubber = 0x1c1d1f;
 
@@ -639,9 +639,9 @@ function pylons(d, put, quad) {
     for (const a of sides) for (const b of sides) {
       d.box(u + a * (hx + 0.012), 1.25, v + b * (hz + 0.012), 0.036, 2.5, 0.036, stainless, 'glass');
     }
-    // Above the stainless collar a white bulkhead closes the head up to the
-    // truss, in place of the navy enamel.
-    d.box(u, 5.2375, v, 2 * hx + 0.03, 1.935, 2 * hz + 0.03, 0xe4e6e3, 'powder');
+    // Above the stainless collar a grey bulkhead closes the head up to the
+    // truss, in place of the navy enamel, a step darker than the walls.
+    d.box(u, 5.2375, v, 2 * hx + 0.03, 1.935, 2 * hz + 0.03, 0x8e9294, 'powder');
     for (const side of sides) for (const k of sides) {
       display(d, quad, k * side * s > 0 ? 'depart' : side * s > 0 ? 'board' : 'tram',
         u + side * (hx + 0.019), 1.6, v + k * 0.42, side * halfPi);
@@ -1108,10 +1108,10 @@ const metalWear = /* glsl */`
     vec2 i = floor(p), f = fract(p), s = f * f * (3. - 2. * f);
     return mix(mix(hmHash(i), hmHash(i + vec2(1, 0)), s.x), mix(hmHash(i + vec2(0, 1)), hmHash(i + 1.), s.x), s.y);
   }
-  vec2 hmPanel() {
-    vec2 t = vec2(-vUWN.z, vUWN.x);
+  vec2 hmPanel(vec3 p, vec3 n) {
+    vec2 t = vec2(-n.z, n.x);
     t = dot(t, t) > .01 ? normalize(t) : vec2(1, 0);
-    return vec2(dot(vUWP.xz, t), vUWP.y);
+    return vec2(dot(p.xz, t), p.y);
   }
 `;
 const metalCode = {
@@ -1119,19 +1119,20 @@ const metalCode = {
   // to 0.5), so highlights stretch along the brushing. Smudges gather at
   // hand height; the kick zone is scuffed, duller and darker.
   steel: /* glsl */`{
-    vec2 sp = hmPanel();
+    vec2 sp = hmPanel(vUWP, vUWN);
     float line = hmHash(vec2(floor(sp.y / .0008), floor(sp.x / .6) + 91.));
     float grain = mix(.5, line, 1. - smoothstep(.0005, .003, fwidth(sp.y)));
     float hand = smoothstep(.55, .95, sp.y) * (1. - smoothstep(1.2, 1.55, sp.y));
-    float smudge = smoothstep(.3, .65, hmNoise(sp * vec2(7., 11.)) * hmNoise(sp * 23. + 7.) * 2.) * (.3 + .7 * hand);
+    float prints = hmNoise(sp * vec2(26., 34.)) * hmNoise(sp * 61. + 7.);
+    float smudge = smoothstep(.35, .6, prints * 2.) * (.25 + .75 * hand) * (.6 + .4 * hmNoise(sp * 4.));
     float kick = 1. - smoothstep(.05, .32, sp.y);
-    roughnessFactor = clamp(.35 + .15 * grain + .12 * smudge + .2 * kick, .3, .7);
-    diffuseColor.rgb *= (.93 + .07 * grain) * (1. - .2 * smudge) * (1. - .45 * kick);
+    roughnessFactor = clamp(.35 + .15 * grain + .1 * smudge + .2 * kick, .3, .7);
+    diffuseColor.rgb *= (.86 + .14 * grain) * (1. - .07 * smudge) * (1. - .45 * kick);
   }`,
   // Roller grille: each lath has its own sheen; dust settles low down and
   // the head sits in shadow under the coil box.
   grille: /* glsl */`{
-    vec2 sp = hmPanel();
+    vec2 sp = hmPanel(vUWP, vUWN);
     float lath = hmHash(vec2(floor(sp.y / .077), 3.));
     float streak = hmNoise(vec2(sp.x * 4., sp.y * .6));
     float kick = 1. - smoothstep(.25, .7, sp.y);
@@ -1180,7 +1181,7 @@ function hallPatterns(level) {
     perf: indoor(new THREE.MeshStandardMaterial({ map: perf, color: 0xc4c9cd, metalness: 0.9, roughness: 0.42, alphaTest: 0.5 }), 0.25, 'steel'),
     seat: indoor(new THREE.MeshStandardMaterial({ map: perf, color: 0x3c4b57, metalness: 0.25, roughness: 0.42, alphaTest: 0.5 })),
     grille: indoor(new THREE.MeshStandardMaterial({ map: lath, metalness: 0.75, roughness: 0.46, alphaTest: 0.5 }), 0.25, 'grille'),
-    steel: indoor(new THREE.MeshStandardMaterial({ color: 0xc4c9cd, metalness: 1, roughness: 0.42 }), 0.25, 'steel'),
+    steel: indoor(new THREE.MeshStandardMaterial({ color: 0xaab0b3, metalness: 1, roughness: 0.42 }), 0.25, 'steel'),
     lists: new Map(),
   };
   P.add = (material, g) => {
@@ -1506,9 +1507,10 @@ function lightboxes(level, d) {
 
 // ------------------------------------------------------------------ services
 
-// Supply ducts along the roof stringers, as in the Tallinn terminal: white
+// Supply ducts along the roof stringers, as in the Tallinn terminal:
 // spiral-seam ducting, 380 mm across, with a 12 mm lock seam at 300 mm
 // pitch. 25 mm straps every 3 m hang from M10 rods between the trusses.
+// The paint is a light grey that sits back from the luminaires at night.
 const ductZ = [5.56, 6.03], ductY = 5.317, ductR = 0.191;
 
 function seamTexture() {
@@ -1531,7 +1533,7 @@ function seamTexture() {
 }
 
 function ducts(d, level) {
-  const material = new THREE.MeshStandardMaterial({ name: 'hallDuct', map: seamTexture(), roughness: 0.5, metalness: 0 });
+  const material = new THREE.MeshStandardMaterial({ name: 'hallDuct', map: seamTexture(), color: 0xa9adad, roughness: 0.5, metalness: 0 });
   level.mats.applyUnify(material, { grime: 0.03, wet: 0.15, rmin: 0.4, sat: 1, contact: 0.3, streaks: 0 });
   const runs = [];
   for (const s of sides) for (const z of ductZ) {
@@ -1539,7 +1541,7 @@ function ducts(d, level) {
     for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 39.6 / 0.3);
     runs.push(g.rotateZ(halfPi).translate(0, ductY, z * s));
     for (let x = -16.5; x <= 16.5; x += 3) {
-      d.add(new THREE.CylinderGeometry(ductR + 0.003, ductR + 0.003, 0.025, 16, 1, true).rotateZ(halfPi).translate(x, ductY, z * s), 0xd6d9d6, 'powder');
+      d.add(new THREE.CylinderGeometry(ductR + 0.003, ductR + 0.003, 0.025, 16, 1, true).rotateZ(halfPi).translate(x, ductY, z * s), 0x969a9a, 'powder');
       d.rod([x, ductY + ductR, z * s], [x, roofUnder(z), z * s], 0.005, 0x9a9fa2, 'stainless', 4);
     }
   }
