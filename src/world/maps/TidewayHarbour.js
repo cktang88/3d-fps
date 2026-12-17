@@ -1710,7 +1710,7 @@ const COPE_GLSL = /* glsl */`
   vec2 cdx = dFdx(cP.xz), cdy = dFdy(cP.xz);
   vec2 cq = cP.xz * .45 + .57;
   cq += .35 * vec2(texture2D(uNoise, cP.xz * .23 + .11).g, texture2D(uNoise, cP.xz * .23 + .71).r);
-  float lie = texture2D(uNoise, cq).b * .65 + texture2D(uNoise, cP.xz * 1.9 + .3).a * .35;
+  float lie = texture2D(uNoise, cq).b * .65 + texture2D(uNoise, cP.xz * 1.9 + .3).r * .35;
   float lieW = fwidth(lie) + .01;
   float pool = smoothstep(.64 - lieW, .64 + lieW, lie) * cUp * smoothstep(.15, .5, uWet) * step(.32, toSea);
   vec2 crp = uRain > 0. ? uRipple(cP.xz, uTime, sqrt(max(dot(cdx, cdx), dot(cdy, cdy)))) * uRain * .2 : vec2(0.);

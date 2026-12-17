@@ -431,7 +431,9 @@ export function hallFloor(level, key, route) {
     // slightly at the strips.
     if (vUWN.y > .8) normal = normalize((viewMatrix * vec4(hallHash(cell, 11u) - .5, 220., hallHash(cell, 12u) - .5, 0.)).xyz);
     bool inHall = abs(vUWP.x) < 20. && abs(vUWP.z) < 10.;
-    if (uUnifyMode < .5 && vUWN.y > .8 && (inHall || (abs(vUWP.x) > 33.2 && abs(vUWP.x) < 40.6 && abs(vUWP.z) < 12.5))) {
+    // The line lights' images, added to the probe's reflection at the end.
+    vec3 hallGlow = vec3(0.);
+    if (uUnifyMode < .5 && vUWN.y > .8 && (inHall ||(abs(vUWP.x) > 33.2 && abs(vUWP.x) < 40.6 && abs(vUWP.z) < 12.5))) {
       vec2 p = vUWP.xz;
       float lift = max(cameraPosition.y - vUWP.y, .2);
       vec2 ray = (p - cameraPosition.xz) / lift;
@@ -468,8 +470,8 @@ export function hallFloor(level, key, route) {
           vec2 sk = hallStreak(abs(tr.y - float(r) * 3.), .02, stretch.y, soft) * acrossRun;
           core += sk.x; halo += sk.y;
         }
-        glow += vec3(1.3, 1.45, 1.7) * 3. * (core * polish + .1 * halo * (1. + wear));
-        totalEmissiveRadiance += glow * joint * (.035 + .7 * fres) * (1. - .9 * hallContact);
+        glow += vec3(1.3, 1.45, 1.7) * 1.5 * (core * polish + .1 * halo * (1. + wear));
+        hallGlow = glow * joint * (.035 + .7 * fres) * (1. - .9 * hallContact);
       } else {
       // Wall-washers under the fascias along both long edges of the hall.
       vec2 edge = p + ray * 4.76;
@@ -483,13 +485,15 @@ export function hallFloor(level, key, route) {
       float core = 0., halo = 0.;
       for (int i = 0; i < ${HALL_LIT.length}; i++) {
         vec4 l = hallLit[i];
-        float along = 1. - smoothstep(l.z - .2, l.z + .3 + .5 * stretch.x * (1. + 3. * soft), abs(tr.x - l.x));
+        // About a metre of streak past each end at 10 m, never a band
+        // running on across the hall.
+        float along = 1. - smoothstep(l.z - .2, l.z + .3 + min(.2 * stretch.x * (1. + soft), 4.), abs(tr.x - l.x));
         if (along <= 0.) continue;
         vec2 sk = hallStreak(abs(tr.y - l.y), .029, stretch.y, soft) * along;
         core += sk.x; halo += sk.y;
       }
-      glow += ${glslVec([0.93, 0.97, 1.0])} * ${HALL_LAMP.toFixed(1)} * 3. * (core * polish + .3 * halo * (1. + wear));
-      totalEmissiveRadiance += glow * joint * (.035 + .7 * fres) * (1. - .9 * hallContact) * (1. - sill);
+      glow += ${glslVec([0.93, 0.97, 1.0])} * ${HALL_LAMP.toFixed(1)} * .45 * (core * polish + .12 * halo * (1. + wear));
+      hallGlow = glow * joint * (.035 + .7 * fres) * (1. - .9 * hallContact) * (1. - sill);
       }
     }
   `, /* glsl */`
@@ -596,6 +600,14 @@ export function hallFloor(level, key, route) {
   `, uniforms, /* glsl */`
     reflectedLight.indirectDiffuse += material.diffuseColor * hallPool * (1. - .8 * hallContact);
     reflectedLight.indirectSpecular *= 1. - .85 * hallContact;
+    // Polished stone at night keeps its own colour under a gentle sheen;
+    // only a thin core under a fitting nears white. The probe's lamps and
+    // the streaks share one soft shoulder, so overlapping halos cannot pile
+    // up into a glare pool, and the floor stays under the bloom threshold.
+    vec3 sheen = reflectedLight.indirectSpecular + hallGlow;
+    float sheenPk = max(max(sheen.r, sheen.g), max(sheen.b, 1e-4));
+    float sheenTo = sheenPk < .16 ? sheenPk : .16 + .34 * (1. - exp((.16 - sheenPk) / .34));
+    reflectedLight.indirectSpecular = sheen * (sheenTo / sheenPk);
     // Overhead lights are hidden from the floor under a bench or desk. The
     // point lamps that stand in for the linear fittings would leave round
     // blobs in the polish; the probe and the streaks above carry those
@@ -892,6 +904,8 @@ export function platform(level, key, sign) {
     // shed water; lidCrown is their worn, rougher share.
     float waterLevel = 2., wetSpot = 0., seam = 0., filmR = .27, soak = .86, sealed = 0., cover = 0.;
     float lidK = 0., lidCrown = 0., onRoad = 0., carSide = 0., poolK = 0., gateK = 0.;
+    // How far the film fills the surface's own relief (smooth paint).
+    float fill = 0.;
     bool foot = deck.y > 22.9 && abs(deck.x) < 33.3;
     float stopX = abs(deck.x);
     bool stop = !foot && deck.y > 10. && stopX < ${STOP_END};
@@ -1044,7 +1058,11 @@ export function platform(level, key, sign) {
           seam = 0.;
           waterLevel = .86;
           wetSpot = 1. - smoothstep(.15, .45, 2.75 - abs(deck.y + 20.));
-          filmR = .24;
+          // On smooth paint the film lies level over the plate's texture,
+          // so the deck mirrors the strip lights and signs instead of
+          // reading as matte grey.
+          filmR = .18;
+          fill = .8;
           soak = .9;
         }
       }
@@ -1251,7 +1269,8 @@ export function platform(level, key, sign) {
       float wetK = rain * (1. - .5 * cover);
       wetR = mix(wetR, .42, cover);
       diffuseColor.rgb *= mix(1., mix(soak, .8, sealed) * (1. - .12 * hollow), wetK) * mix(1., .62, pool);
-      roughnessFactor = sqrt(pow2(mix(roughnessFactor, wetR, wetK)) + normalAA * (1. - pool));
+      roughnessFactor = sqrt(pow2(mix(roughnessFactor, wetR, wetK)) + normalAA * (1. - pool) * (1. - fill * wetK));
+      normal = normalize(mix(normal, nonPerturbedNormal, fill * wetK));
       metalnessFactor *= 1. - pool;
       vec2 tilt = ripple.xy + wind;
       normal = normalize(mix(normal, (viewMatrix * vec4(normalize(vec3(tilt.x, 1., tilt.y)), 0.)).xyz, pool));
