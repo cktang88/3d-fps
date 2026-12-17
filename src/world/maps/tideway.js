@@ -820,11 +820,13 @@ export function build(level) {
 
   // Service bays project from the building and the opposite pier in
   // alternation. Each gives the next stretch of platform a blind corner.
+  // The south bays stop a walkway short of the cars: a platform keeps at
+  // least 1.5 m clear beside a tram.
   for (const s of sides) {
     for (const [x, start, end, height, neon] of [
       s < 0 ? [18.35,-15.68,-10.2,3.76,aqua] : [17.1,-13.84,-10.2,3.76,aqua],
       [8.9, -17.94, s<0?-13.38:-14.55, 2.69, aqua],
-      s > 0 ? [15.32, 10.2, 17.86, 3.76, pink] : [19.16, 10.2, 20.08, 3.76, pink],
+      s > 0 ? [15.32, 10.2, 17.86, 3.76, pink] : [19.16, 10.2, 18.65, 3.76, pink],
     ]) {
       const u = x*s, z = (start + end)/2, depth = end - start;
       slab(u, z, 1.32, depth, height, navy);
