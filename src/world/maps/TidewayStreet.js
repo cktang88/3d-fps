@@ -2949,6 +2949,29 @@ function flutedSheet(len, y0, y1, pitch, depth, seed, color, steps = 6) {
   return geometry(pos, idx, col);
 }
 
+// One frosted clerestory pane seen from outside, facing +z, as horizontal
+// bands of vertex colour: brightest under the ceiling lights, darker where
+// lockers stand behind the glass, and in some panes a blind let half down
+// whose slats pass only a little light. h (0..1) varies pane to pane.
+function pane(w, lo, hi, h) {
+  const warm = new THREE.Color(h > 0.82 ? 0xdde6ee : 0xffdcb2).multiplyScalar(0.2 + 0.14 * h);
+  const pos = [], col = [], idx = [];
+  const band = (ya, yb, ka, kb) => {
+    const n = pos.length / 3;
+    for (const [y, k] of [[ya, ka], [yb, kb]]) for (const x of [-w / 2, w / 2]) {
+      pos.push(x, y, 0);
+      warm.clone().multiplyScalar(k).toArray(col, col.length);
+    }
+    idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+  };
+  const glow = y => 0.6 + 0.4 * ((y - lo) / (hi - lo)) ** 1.5;
+  const cut = h < 0.4 ? hi - (hi - lo) * (0.3 + 0.3 * h) : hi, shelf = lo + (h > 0.55 ? 0.3 : 0.12);
+  band(lo, shelf, glow(lo) * 0.45, glow(shelf) * 0.5);
+  band(shelf, cut, glow(shelf), glow(cut));
+  for (let y = cut; y < hi - 0.01; y += 0.045) band(y, min(hi, y + 0.045), 0.38, 0.22);
+  return geometry(pos, idx, col);
+}
+
 export function stopBays(level, d, put, lit, bays) {
   const half = 0.66, plinth = 0.57, sill = 2.42, head = 3.25, fascia = 3.66;
   const bronze = 0x4f473d, steelC = 0xb9bec2, frame = 0x3b352e;
@@ -2970,10 +2993,8 @@ export function stopBays(level, d, put, lit, bays) {
       for (let i = 0; i <= panes; i++) side(t, z0 + 0.05 + i * w, (sill + head) / 2, 0.03, 0.05, head - sill, 0.06, frame, 'metal');
       for (let i = 0; i < panes; i++) {
         const z = z0 + 0.05 + (i + 0.5) * w, h = abs((sin((i + b * 7 + t * 3) * 78.233) * 43758.5453) % 1);
-        const glow = k => new THREE.Color(0xffe6c4).multiplyScalar((0.45 + 0.3 * h) * k);
-        const lo = sill + 0.03, hi = head - 0.03, cut = h < 0.4 ? hi - (hi - lo) * 0.4 : hi;
-        side(t, z, (lo + cut) / 2, 0.006, w - 0.05, cut - lo, 0.008, glow(1), 'light');
-        if (cut < hi) side(t, z, (cut + hi) / 2, 0.006, w - 0.05, hi - cut, 0.008, glow(0.35), 'light');
+        const g = pane(w - 0.05, sill + 0.03, head - 0.03, h).rotateY((t * PI) / 2);
+        d.add(g.translate(u + t * (half + 0.012), 0, z), 0xffffff, 'light');
       }
       // A drip under the cap, and road spray dried on the plinth.
       side(t, zc, fascia + 0.035, 0.035, len + 0.02, 0.015, 0.07, 0x8a9094, 'metal');
@@ -3081,4 +3102,7 @@ function catenaryPole(d, x, wireZ, no, reach = 1) {
   const lx = x + reach * 1.0, ly = 5.48, lz = z - 0.48;
   d.add(lathe(prof([0.25, 0], [0.3, 0], [0.305, 0.015], P.cavetto(0.3, 0.02, 0.06, 0.12, 5), [0, 0.125]), 24, { sz: 0.55 }).translate(lx, ly, lz), 0x2b3134, 'enamel');
   d.add(lathe(prof([0, -0.004], [0.25, -0.004]), 24, { sz: 0.55 }).translate(lx, ly, lz), new THREE.Color(0xfff0dc).multiplyScalar(3.4), 'light');
+  // The light it throws: the lamp bake makes the pool on the footway and
+  // the light pool lends it to the wet road's highlights.
+  d.level.interiorLight(lx, ly - 0.1, lz, 0xffd9a8, 22, 12);
 }

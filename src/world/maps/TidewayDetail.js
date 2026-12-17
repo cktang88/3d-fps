@@ -164,7 +164,7 @@ function cafe(d, put) {
     const u = x+k*1.59, v=z-0.67;
     d.rod([u,2.772,v],[u,3.15,v],0.015,black);
     turn(d,u,2.492,v,[[0.24,0],[0.249,0.023],[0.224,0.056],[0.161,0.132],
-      [0.095,0.163],[0.056,0.192],[0.056,0.254],[0.036,0.285],[0,0.285]],brass);
+      [0.095,0.163],[0.056,0.192],[0.056,0.254],[0.036,0.285],[0,0.285]],brass,'metal',40);
     d.rod([u,2.477,v],[u,2.497,v],0.232,hot,'light',18);
     d.add(new THREE.SphereGeometry(0.08,12,6).translate(u,2.495,v), hot, 'light');
   }
@@ -257,7 +257,8 @@ function cafe(d, put) {
   d.box(x+0.157,1.217,z-0.62,0.805,0.068,0.461,0xc78a46,'wood',0.03);
   for(const u of [-0.08,0.15,0.38]) for(const v of [-0.72,-0.522]) {
     const dx = x+u+Math.sin(u*31+v*12)*0.012;
-    const glaze = new THREE.TorusGeometry(0.066,0.032,6,16).rotateX(halfPi);
+    // Enough segments that the rings stay round at the counter.
+    const glaze = new THREE.TorusGeometry(0.066,0.032,10,28).rotateX(halfPi);
     const p = glaze.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const a = Math.atan2(p.getX(i), p.getZ(i));
@@ -265,7 +266,7 @@ function cafe(d, put) {
     }
     glaze.computeVertexNormals();
     put.flat('shadow',dx,1.253,z+v,0.26,0.253);
-    d.add(new THREE.TorusGeometry(0.066,0.037,7,16).rotateX(halfPi).translate(dx,1.284,z+v),0xbf6c2d);
+    d.add(new THREE.TorusGeometry(0.066,0.037,10,28).rotateX(halfPi).translate(dx,1.284,z+v),0xbf6c2d);
     d.add(glaze.translate(dx,1.305,z+v),u<0?cream:u>0.3?0xdc758c:0x562b21);
   }
   for (let j = 0; j < 15; j++) {

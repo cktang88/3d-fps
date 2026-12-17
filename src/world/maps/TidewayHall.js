@@ -294,8 +294,12 @@ function chunks(spans, size = 6) {
 // Lining from the floor up: brushed stainless skirting, grey high-pressure
 // laminate panels with 6 mm shadow gaps to 2.4 m, a stainless cap, pale
 // paint above and, on the outside walls, a dark clerestory band with rain.
-function lineWall(d, put, run) {
+function lineWall(d, put, run, P = null) {
   const w = wallFace(run);
+  // Lobby walls (run.perf) carry perforated panels instead of paint.
+  const upper = (a, b, y0, y1, rows, shade) => P && run.perf
+    ? perforated(d, P, run, a, b, y0, y1, Math.max(1, Math.round((b - a) / 1.2)), 1)
+    : w.plane(d, (a + b) / 2, (y0 + y1) / 2, 0.002, b - a, y1 - y0, paintGrey, 'laminate', rows, shade);
   const paintTop = run.glass ? 4.5 : run.top;
   for (const [a, b] of chunks(freeSpans(run, 0.05))) {
     const len = b - a, mid = (a + b) / 2;
@@ -313,13 +317,12 @@ function lineWall(d, put, run) {
   }
   // Paint, including the strips above each opening.
   for (const [a, b] of chunks(freeSpans(run, 2.43))) {
-    w.plane(d, (a + b) / 2, (2.43 + paintTop) / 2, 0.002, b - a, paintTop - 2.43, paintGrey, 'laminate', 3,
-      t => 0.94 + 0.06 * Math.sin(Math.PI * Math.min(1, t * 1.4)));
+    upper(a, b, 2.43, paintTop, 3, t => 0.94 + 0.06 * Math.sin(Math.PI * Math.min(1, t * 1.4)));
   }
   for (const [u, width, top] of run.holes) {
     if (top + 0.13 >= paintTop) continue;
     const a = Math.max(run.from, u - width / 2), b = Math.min(run.to, u + width / 2);
-    w.plane(d, (a + b) / 2, (top + 0.13 + paintTop) / 2, 0.002, b - a, paintTop - top - 0.13, paintGrey, 'laminate');
+    upper(a, b, top + 0.13, paintTop);
   }
   if (!run.glass) return;
   // Dark clerestory glazing: anodised mullions at 1.5 m, sill and head.
@@ -719,8 +722,53 @@ function exitMatrix({ axis, c, at, inward }) {
     .setPosition(axis === 'x' ? c : at, 0, axis === 'x' ? at : c);
 }
 
+// Exit glazing at night: a darker copy of the shared glass, so the street
+// reads as night through it and the lit hall reflects (from the scene
+// probe) more strongly. A light dirt film, spray along the bottom rail
+// and fingerprints at push height. The shared glass is left untouched.
+const exitGlassWear = /* glsl */`
+  varying vec3 vExitW;
+  float exitHash(vec2 p) {
+    uvec2 q = uvec2(ivec2(floor(p)) + 65536);
+    uint h = (q.x * 1597334677u) ^ (q.y * 3812015801u);
+    h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
+    return float(h >> 8) / 16777216.;
+  }
+  float exitNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p), s = f * f * (3. - 2. * f);
+    return mix(mix(exitHash(i), exitHash(i + vec2(1, 0)), s.x), mix(exitHash(i + vec2(0, 1)), exitHash(i + 1.), s.x), s.y);
+  }
+`;
+function exitGlass(level) {
+  const m = level.mats.get('glass').clone();
+  m.name = 'hallExitGlass';
+  m.color.setHex(0x161d21);
+  m.opacity = 0.62;
+  m.roughness = 0.05;
+  m.envMapIntensity = 1;
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vExitW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvExitW = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\n' + exitGlassWear)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      {
+        vec2 sp = vec2(vExitW.x + vExitW.z, vExitW.y);
+        float film = exitNoise(sp * vec2(1.3, 2.2));
+        float spray = 1. - smoothstep(.1, .8, vExitW.y);
+        float hand = smoothstep(.85, 1.05, vExitW.y) * (1. - smoothstep(1.45, 1.7, vExitW.y));
+        float prints = smoothstep(.55, .8, exitNoise(sp * 28.) * exitNoise(sp * 9. + 3.) * 2.2) * hand;
+        float dirt = clamp(.2 * film + .45 * spray + .8 * prints, 0., 1.);
+        roughnessFactor = mix(roughnessFactor, .45, dirt);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12, .115, .1), .5 * dirt);
+        diffuseColor.a = min(1., diffuseColor.a + .16 * dirt);
+      }`);
+  };
+  m.customProgramCacheKey = () => 'hallExitGlass';
+  return m;
+}
+
 function exits(d, level, quad, P) {
-  const glass = level.mats.get('glass');
+  const glass = exitGlass(level);
   for (const e of exitDoors) {
     const m = exitMatrix(e), { w, top, half } = e;
     const part = (bw, bh, bd, x, y, z, color, kind) =>
@@ -1108,6 +1156,13 @@ const metalWear = /* glsl */`
     vec2 i = floor(p), f = fract(p), s = f * f * (3. - 2. * f);
     return mix(mix(hmHash(i), hmHash(i + vec2(1, 0)), s.x), mix(hmHash(i + vec2(0, 1)), hmHash(i + 1.), s.x), s.y);
   }
+  // Share of [x - fw/2, x + fw/2] covered by pulses [start, start + w) of period P.
+  float hmRamp(float x, float start, float w, float P) {
+    return floor(x / P) * w + clamp(mod(x, P) - start, 0., w);
+  }
+  float hmPulse(float x, float fw, float start, float w, float P) {
+    return (hmRamp(x + fw * .5, start, w, P) - hmRamp(x - fw * .5, start, w, P)) / fw;
+  }
   vec2 hmPanel(vec3 p, vec3 n) {
     vec2 t = vec2(-n.z, n.x);
     t = dot(t, t) > .01 ? normalize(t) : vec2(1, 0);
@@ -1128,6 +1183,28 @@ const metalCode = {
     float kick = 1. - smoothstep(.05, .32, sp.y);
     roughnessFactor = clamp(.35 + .15 * grain + .1 * smudge + .2 * kick, .3, .7);
     diffuseColor.rgb *= (.86 + .14 * grain) * (1. - .07 * smudge) * (1. - .45 * kick);
+  }`,
+  // Oak slats 45 mm wide on 60 mm centres, 20 mm proud of black felt, drawn
+  // on the plane of their faces along z. Seen along the wall the slat sides
+  // hide the felt. Each band is box filtered over the pixel footprint.
+  slats: /* glsl */`{
+    const float P = .06, A = .045, H = .02;
+    float u = vUWP.z + 12.4925;
+    vec3 V = normalize(cameraPosition - vUWP);
+    float hk = min(P - A, H * abs(V.z) / max(abs(V.x), .02));
+    float fw = max(fwidth(u), 1e-5);
+    float sideStart = V.z > 0. ? A : P - hk, feltStart = V.z > 0. ? A + hk : A;
+    float side = hmPulse(u, fw, sideStart, hk, P), felt = hmPulse(u, fw, feltStart, P - A - hk, P);
+    float front = max(0., 1. - side - felt);
+    // Each slat has its own grain offset and a tint within 6%; the grain
+    // (about 4 mm across, long along the slat) fades out before it can alias.
+    float i = floor(u / P), far = smoothstep(P * .5, P * 2., fw);
+    float tone = mix(.94 + .12 * hmHash(vec2(i, 7.)), 1., far);
+    vec2 g = vec2((u - i * P) * 260. + i * 17., vUWP.y * 1.7 + hmHash(vec2(i, 3.)) * 40.);
+    float grain = mix(hmNoise(g) * .7 + hmNoise(g * vec2(2.3, 1.)) * .3, .5, smoothstep(.002, .008, fw));
+    vec3 oak = vec3(.434, .231, .098) * tone;
+    diffuseColor.rgb = oak * (.86 + .28 * grain) * front + oak * .42 * side + vec3(.007, .006, .0052) * felt;
+    roughnessFactor = mix(.55, .95, felt);
   }`,
   // Roller grille: each lath has its own sheen; dust settles low down and
   // the head sits in shadow under the coil box.
@@ -1176,12 +1253,27 @@ function hallPatterns(level) {
     c.globalCompositeOperation = 'destination-out';
     c.fillRect(19, 30, 26, 4);
   });
+  const holes = pattern(32, (c) => {
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, 32, 32);
+    c.fillStyle = '#0b0c0d'; c.beginPath(); c.arc(16, 16, 7, 0, Math.PI * 2); c.fill();
+  });
+  const tiles = pattern(128, (c) => {
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, 128, 128);
+    c.fillStyle = '#c9c9c9';
+    for (let y = 3; y < 125; y += 4) for (let x = 3 + (y % 8 ? 2 : 0); x < 125; x += 4) c.fillRect(x, y, 1, 1);
+    c.fillStyle = '#151515'; c.fillRect(0, 0, 128, 2); c.fillRect(0, 0, 2, 128);
+  });
   const P = {
     mat: indoor(new THREE.MeshStandardMaterial({ map: ribs, roughness: 0.7 }), 0.5),
     perf: indoor(new THREE.MeshStandardMaterial({ map: perf, color: 0xc4c9cd, metalness: 0.9, roughness: 0.42, alphaTest: 0.5 }), 0.25, 'steel'),
     seat: indoor(new THREE.MeshStandardMaterial({ map: perf, color: 0x3c4b57, metalness: 0.25, roughness: 0.42, alphaTest: 0.5 })),
     grille: indoor(new THREE.MeshStandardMaterial({ map: lath, metalness: 0.75, roughness: 0.46, alphaTest: 0.5 }), 0.25, 'grille'),
     steel: indoor(new THREE.MeshStandardMaterial({ color: 0xaab0b3, metalness: 1, roughness: 0.42 }), 0.25, 'steel'),
+    slats: indoor(new THREE.MeshStandardMaterial({ roughness: 0.55 }), 0.4, 'slats'),
+    // Lobby linings: 7 mm holes at 16 mm in grey powder-coated sheet, and 600 mm
+    // ceiling tiles with fine perforation and dark joints.
+    acoustic: indoor(new THREE.MeshStandardMaterial({ map: holes, color: 0x737a7e, metalness: 0.2, roughness: 0.45 }), 0.4),
+    ceiling: indoor(new THREE.MeshStandardMaterial({ map: tiles, color: 0x34383b, metalness: 0.3, roughness: 0.6 }), 0.4),
     lists: new Map(),
   };
   P.add = (material, g) => {
@@ -1358,59 +1450,93 @@ function ticketCounters(d, P) {
 
 // ------------------------------------------------------------------ lobby finish
 
-// Lobby back wall: oak slats 45 mm on 60 mm centres over black felt, after
-// the Tallinn D-terminal. Ceiling: 30 x 100 mm baffles at 100 mm pitch.
-function lobbyFinish(d) {
+// The team lobbies at night, after the St Pancras ticket hall and the
+// Amsterdam Centraal tunnels: oak slats below, dark perforated metal above
+// and overhead, and recessed linear lights in a 3 m grid. Back wall slats:
+// 45 mm oak on 60 mm centres over black felt, after the Tallinn D-terminal.
+const lobby = { x0: 33.25, x1: 40.6, z: 12.5, ceiling: 5.0, slatTop: 2.8 };
+// Light lines: two runs along the room, crossed every 3 m. The crossings
+// at the doors (z = +-9) are the tinted fittings in lobbies().
+const lobbyLines = { along: [35.0, 38.85], across: [-6, -3, 0, 3, 6], ends: [-12.3, 12.3] };
+const lobbyLight = glow(0xe8f0ff, 3.5);
+
+function lobbyFinish(d, P) {
   for (const s of sides) {
-    const wx = 40.6 * s;
+    const wx = lobby.x1 * s, mid = (lobby.x0 + lobby.x1) / 2 * s, width = lobby.x1 - lobby.x0;
     for (const [a, b] of [[-12.5, -4.2], [-4.2, 4.2], [4.2, 12.5]]) {
-      d.add(new THREE.PlaneGeometry(b - a, 2.7).rotateY(-s * halfPi).translate(wx - s * 0.002, 1.45, (a + b) / 2), 0x0c0d0e, 'powder');
       d.box(wx - s * 0.009, 0.05, (a + b) / 2, 0.018, 0.1, b - a, 0xc4c9cd, 'stainless');
-      d.box(wx - s * 0.015, 2.81, (a + b) / 2, 0.03, 0.02, b - a, 0x26292c, 'powder');
+      d.box(wx - s * 0.025, lobby.slatTop + 0.01, (a + b) / 2, 0.03, 0.02, b - a, 0x26292c, 'powder');
     }
-    // Each slat is cut from a different board: its grain starts at a
-    // random place in the oak texture (0.6 m tiles).
-    for (let z = -12.47, i = 0; z <= 12.47; z += 0.06, i++) {
-      const tone = new THREE.Color(0xb08458).multiplyScalar(0.96 + 0.08 * Math.abs(Math.sin(z * 91.7)));
-      const g = new THREE.BoxGeometry(0.02, 2.7, 0.045), uv = g.attributes.uv;
-      const ou = (i * 0.618 + s * 0.31) % 1, ov = Math.abs(Math.sin(i * 12.9898 + s)) * 4;
-      for (let j = 0; j < uv.count; j++) uv.setXY(j, ou + uv.getX(j) * 0.075, ov + uv.getY(j) * 4.5);
-      g.userData.detailUV = true;
-      d.add(g.translate(wx - s * 0.012, 1.45, z), tone, 'oak');
-    }
-    // Above the slats: pale acoustic panels in two courses with 8 mm
-    // shadow gaps, in place of the navy clerestory.
-    d.add(new THREE.PlaneGeometry(25, 2.34).rotateY(-s * halfPi).translate(wx - s * 0.002, 3.98, 0), gap, 'powder');
-    for (let i = 0; i < 21; i++) {
-      const z = -12.5 + (i + 0.5) * 25 / 21;
-      for (const [y, h] of [[3.395, 1.15], [4.555, 1.15]]) {
-        const tone = new THREE.Color(0xcfd2d0).multiplyScalar(0.98 + 0.04 * Math.abs(Math.sin(i * 7.1 + y)));
-        d.box(wx - s * 0.008, y, z, 0.012, h - 0.008, 25 / 21 - 0.008, tone, 'powder');
-      }
-    }
+    // The slats are drawn on the plane of their faces (P.slats), so the
+    // pattern is filtered instead of beating against the pixel grid.
+    P.add(P.slats, new THREE.PlaneGeometry(2 * lobby.z, lobby.slatTop - 0.1).rotateY(-s * halfPi)
+      .translate(wx - s * 0.022, (lobby.slatTop + 0.1) / 2, 0));
+    // Above the slats: perforated anthracite panels in two courses.
+    perforated(d, P, { axis: 'x', c: wx, room: -s }, -lobby.z, lobby.z, lobby.slatTop + 0.02, lobby.ceiling + 0.13, 21, 2);
     // The end walls take the same panels between the stainless skirting,
-    // mid rail and pilasters, with the route map mounted over them. Their
-    // gaps are 12 mm so they still read as lines from the far door.
+    // mid rail and pilasters, with the route map and ticket machines.
     for (const k of sides) {
-      const wz = 12.5 * k;
+      const face = { axis: 'z', c: lobby.z * k, room: -k };
       for (const [a, b, y0, y1] of [[33.25, 34.17, 0.37, 3.44], [34.17, 39.71, 0.37, 3.44], [39.71, 40.6, 0.37, 3.44], [33.25, 40.6, 3.52, 5.15]]) {
-        const n = Math.max(1, Math.round((b - a) / 1.2)), step = (b - a) / n, ym = (y0 + y1) / 2;
-        d.add(new THREE.PlaneGeometry(b - a, y1 - y0).rotateY(k > 0 ? Math.PI : 0).translate(s * (a + b) / 2, ym, wz - k * 0.002), gap, 'powder');
-        for (let i = 0; i < n; i++) {
-          const tone = new THREE.Color(0xcfd2d0).multiplyScalar(0.98 + 0.04 * Math.abs(Math.sin(i * 5.3 + a + k)));
-          d.box(s * (a + (i + 0.5) * step), ym, wz - k * 0.008, step - 0.012, y1 - y0 - 0.012, 0.012, tone, 'powder');
-        }
+        perforated(d, P, face, Math.min(a * s, b * s), Math.max(a * s, b * s), y0, y1, Math.max(1, Math.round((b - a) / 1.2)), 1);
       }
     }
-    // Ceiling: 30 x 100 mm baffles at 100 mm under a black plenum, their
-    // soffit flush with the stainless bars and clear of the exit fittings.
-    d.add(new THREE.PlaneGeometry(7.35, 25).rotateX(halfPi).translate(s * 36.925, 5.148, 0), 0x0e0f10, 'powder');
-    const keep = z => [-6, -3, 0, 3, 6].every(c => Math.abs(z - c) > 0.2) && [-10.15, -9, -7.85, 7.85, 9, 10.15].every(c => Math.abs(z - c) > 0.12);
-    for (let z = -12.45; z <= 12.45; z += 0.1) {
-      if (!keep(z)) continue;
-      d.box(s * 36.925, 4.97, z, 7.25, 0.1, 0.03, 0x2a2d30, 'powder');
+    // Ceiling: dark perforated tiles on a 600 mm grid, with the light
+    // lines set flush in anodised trims.
+    P.add(P.ceiling, uvPlane(width, 2 * lobby.z, 0.6, 0.6).rotateX(halfPi).translate(mid, lobby.ceiling, 0));
+    const y = lobby.ceiling - 0.003;
+    const line = (x, z, lx, lz) => {
+      d.box(x, y, z, lx, 0.006, lz, lobbyLight, 'light');
+      for (const e of sides) {
+        d.box(x + (lx < lz ? e * (lx / 2 + 0.008) : 0), y - 0.002, z + (lx < lz ? 0 : e * (lz / 2 + 0.008)),
+          lx < lz ? 0.016 : lx + 0.03, 0.01, lx < lz ? lz + 0.03 : 0.016, anodised, 'laminate');
+      }
+    };
+    for (const z of lobbyLines.across) line(mid, z, width - 0.4, 0.07);
+    const stops = [lobbyLines.ends[0], -9, ...lobbyLines.across, 9, lobbyLines.ends[1]];
+    for (const x of lobbyLines.along) for (let i = 0; i < stops.length - 1; i++) {
+      const a = stops[i] + (i ? 0.12 : 0), b = stops[i + 1] - (i < stops.length - 2 ? 0.12 : 0);
+      line(x * s, (a + b) / 2, 0.07, b - a);
     }
   }
+}
+
+// Perforated metal panels on a wall face, n columns by `rows`, each 6 mm
+// off a dark backing with 12 mm shadow gaps. `face` is a wall run.
+function perforated(d, P, face, from, to, y0, y1, n, rows) {
+  const w = wallFace(face), step = (to - from) / n, h = (y1 - y0) / rows;
+  w.plane(d, (from + to) / 2, (y0 + y1) / 2, 0.002, to - from, y1 - y0, gap, 'laminate');
+  for (let i = 0; i < n; i++) for (let j = 0; j < rows; j++) {
+    const [x, z] = w.at(from + (i + 0.5) * step, 0.008);
+    P.add(P.acoustic, uvPlane(step - 0.012, h - 0.012, 0.016, 0.016).rotateY(w.yaw).translate(x, y0 + (j + 0.5) * h, z));
+  }
+}
+
+// Recessed ticket machines in the lobby end walls, beside the doors: a
+// brushed fascia, touch screen, card reader, note slot and ticket tray,
+// all within 45 mm of the wall so they need no collider. [x, wall side].
+const lobbyMachines = sides.flatMap(s => sides.flatMap(k => [34.85, 35.65].map(x => [x * s, k])));
+function lobbyTicketMachines(d, P, level) {
+  for (const [x, k] of lobbyMachines) {
+    const wz = lobby.z * k - k * 0.014, out = -k;
+    const part = (w, h, depth, dx, y, off, color, kind) => d.box(x + dx, y, wz + out * (off + depth / 2), w, h, depth, color, kind);
+    P.add(P.steel, new THREE.BoxGeometry(0.74, 1.9, 0.03).translate(x, 1.37, wz + out * 0.015));
+    part(0.46, 0.36, 0.008, 0, 1.52, 0.03, 0x101214, 'laminate');
+    // Screen: a ticket menu in the station colours.
+    part(0.4, 0.29, 0.002, 0, 1.52, 0.038, glow(0x0e2a44, 1), 'light');
+    part(0.4, 0.045, 0.002, 0, 1.643, 0.0385, glow(0x2a6e8c, 1.3), 'light');
+    for (let i = 0; i < 3; i++) part(0.34, 0.045, 0.002, 0, 1.56 - i * 0.065, 0.0385, glow(i ? 0x8fb4c8 : 0x4bf4ed, 0.9), 'light');
+    // Reader with its green ready light, note slot, keypad and tray.
+    part(0.13, 0.17, 0.012, 0.2, 1.17, 0.03, 0x1b1d1f, 'laminate');
+    part(0.05, 0.008, 0.003, 0.2, 1.24, 0.042, glow(0x3cff6a, 2), 'light');
+    part(0.16, 0.012, 0.006, -0.16, 1.21, 0.03, 0x050506, 'laminate');
+    for (let i = 0; i < 12; i++) part(0.026, 0.02, 0.006, -0.06 + (i % 3) * 0.032, 1.08 + Math.floor(i / 3) * 0.028, 0.03, 0x2c2f32, 'laminate');
+    part(0.34, 0.13, 0.008, 0, 0.72, 0.03, 0x050506, 'laminate');
+    part(0.34, 0.01, 0.012, 0, 0.79, 0.03, 0x9ca2a6, 'stainless');
+    part(0.74, 0.012, 0.004, 0, 2.17, 0.03, glow(0x4bf4ed, 1.2), 'light');
+  }
+  // A TICKETS lightbox over each pair.
+  for (const s of sides) for (const k of sides) (level.hallSigns ??= []).push(['i', 35.25 * s, 2.55, lobby.z * k - k * 0.01, 1.5, 0.37, k > 0 ? Math.PI : 0]);
 }
 
 // Square stainless floor gullies with slotted grates.
@@ -1429,9 +1555,9 @@ function drains(d) {
 
 // Team lobbies get the hall's lining on the inside of the gate wall, and
 // housed linear fittings over each exit approach.
-function lobbies(d, put) {
+function lobbies(d, put, P) {
   for (const s of sides) {
-    lineWall(d, put, { axis: 'x', c: s * 33.25, room: s, from: -12.5, to: 12.5, top: 5.15, holes: [[-9, 4, 3.65], [9, 4, 3.65]] });
+    lineWall(d, put, { axis: 'x', c: s * 33.25, room: s, from: -12.5, to: 12.5, top: 5.15, holes: [[-9, 4, 3.65], [9, 4, 3.65]], perf: true }, P);
     for (const k of sides) {
       const z = 9 * k, tint = k < 0 ? 0xdcebff : 0xffdcb8;
       for (const p of [-1, 1]) {
@@ -1658,18 +1784,26 @@ function prints(level, d) {
   level.mesh(signMaterial(canvas, 'hallPrints', 0.64, 0.3), merged, { cast: false });
 }
 
-// Ribbed entrance mats inside both lobby doors, 3.6 x 2.4 m in a flush
-// aluminium frame, as at the hall exits.
+// Lobby thresholds: a brushed nosing with ribbed inserts just inside the
+// door grating, then a ribbed entrance mat, 2.3 x 3.54 m, in a recessed
+// well with a stainless angle and a dark shadow gap at its edge.
 function lobbyMats(d, P) {
   for (const s of sides) for (const k of sides) {
-    const x = s * 34.48, z = 9 * k;
-    P.add(P.mat, uvPlane(3.54, 2.34, 0.4, 0.032).rotateX(-halfPi).rotateY(halfPi).translate(x, 0.0115, z));
-    const frame = [];
+    const x = s * 34.71, z = 9 * k, mw = 2.3, ml = 3.54, nose = s * 33.512;
+    P.add(P.mat, uvPlane(ml, mw, 0.4, 0.032).rotateX(-halfPi).rotateY(halfPi).translate(x, 0.0115, z));
+    const frame = [], shadow = [], ribs = [];
     for (const e of sides) {
-      frame.push(new THREE.PlaneGeometry(0.03, 3.6).rotateX(-halfPi).translate(x + e * 1.185, 0.012, z));
-      frame.push(new THREE.PlaneGeometry(2.4, 0.03).rotateX(-halfPi).translate(x, 0.012, z + e * 1.785));
+      frame.push(new THREE.PlaneGeometry(0.03, ml + 0.08).rotateX(-halfPi).translate(x + e * (mw / 2 + 0.025), 0.0125, z));
+      frame.push(new THREE.PlaneGeometry(mw + 0.08, 0.03).rotateX(-halfPi).translate(x, 0.0125, z + e * (ml / 2 + 0.025)));
+      shadow.push(new THREE.PlaneGeometry(0.008, ml).rotateX(-halfPi).translate(x + e * (mw / 2 + 0.005), 0.0121, z));
+      shadow.push(new THREE.PlaneGeometry(mw + 0.016, 0.008).rotateX(-halfPi).translate(x, 0.0121, z + e * (ml / 2 + 0.005)));
     }
     d.add(merge(frame), 0x9ca2a6, 'stainless');
+    d.add(merge(shadow), 0x060708, 'laminate');
+    // Nosing plate across the 4 m opening, its three rubber ribs inset.
+    d.box(nose, 0.0128, z, 0.085, 0.004, 4, 0xb9bec2, 'stainless');
+    for (const r of [-0.024, 0, 0.024]) ribs.push(new THREE.PlaneGeometry(0.008, 3.96).rotateX(-halfPi).translate(nose + r, 0.0149, z));
+    d.add(merge(ribs), 0x15171a, 'laminate');
   }
 }
 
@@ -1745,11 +1879,12 @@ export function hallDetail(level, d, put) {
   totems(d);
   checkinDesks(d, P);
   ticketCounters(d, P);
-  lobbyFinish(d);
+  lobbyFinish(d, P);
+  lobbyTicketMachines(d, P, level);
   lightboxes(level, d);
   prints(level, d);
   lobbyMats(d, P);
-  lobbies(d, put);
+  lobbies(d, put, P);
   quad.finish(level);
   P.finish();
   floorContacts(level);

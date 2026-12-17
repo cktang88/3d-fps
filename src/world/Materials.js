@@ -82,6 +82,27 @@ const RIB_FILTER = /* glsl */`
  * Decal atlas (public/assets/textures/DecalAtlas, built by the level art pass from CC0 sources + our own procedural
  * cells): pixel rects [x, y, w, h] in the 2048² atlas. All decals share ONE material → one draw call.
  */
+/**
+ * Glass reflects at full strength while it lets most light through. Alpha
+ * blending scales a transparent pane's whole output by its opacity, so its
+ * specular is divided back out here: the blended result is diffuse * a +
+ * specular + background * (1 - a). Night panes then mirror the lamps.
+ */
+export function applyGlassSpecular(mat) {
+  if (!mat?.isMeshStandardMaterial || !mat.transparent || mat.userData.glassSpec) return;
+  mat.userData.glassSpec = true;
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey?.bind(mat);
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.call(mat, sh, r);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;',
+        'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance; vec3 glassSpec = totalSpecular;')
+      .replace('#include <opaque_fragment>', 'outgoingLight += glassSpec * ( 1.0 / max( diffuseColor.a, 0.08 ) - 1.0 );\n#include <opaque_fragment>');
+  };
+  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|glassSpec';
+  mat.needsUpdate = true;
+}
+
 export const DECAL_ATLAS = {
   size: 2048,
   rects: {
@@ -185,9 +206,11 @@ float uHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453)
 vec2 uRipple(vec2 p, float t, float footprint) {
   vec2 acc = vec2(0.0);
   for (int k = 0; k < 2; k++) {
-    float scale = k == 0 ? 2.3 : 3.7;
+    // Raindrop rings stay small (about 5 cm across before they fade) and
+    // dense, as on real puddles; two offset layers break up the grid.
+    float scale = k == 0 ? 7.3 : 10.1;
     // Fade the wave before its phase changes by half a cycle per pixel.
-    float waveFilter = 1.0 - smoothstep(1.57, 3.14, footprint * scale * 55.0);
+    float waveFilter = 1.0 - smoothstep(1.57, 3.14, footprint * scale * 40.0);
     if (waveFilter <= 0.0) break;
     vec2 q = p * scale + float(k) * 7.31;
     vec2 c = floor(q); vec2 f = fract(q);
@@ -195,8 +218,8 @@ vec2 uRipple(vec2 p, float t, float footprint) {
     vec2 o = vec2(uHash(c + 3.1), uHash(c + 7.7)) * 0.6 + 0.2;
     float ph = fract(t * 1.1 + h);
     vec2 d = f - o; float r = length(d);
-    float w = sin((r - ph * 0.45) * 55.0) * smoothstep(0.0, 0.08, ph * 0.45 - r + 0.08)
-      * (1.0 - smoothstep(0.0, 0.45, r)) * (1.0 - ph) * waveFilter;
+    float w = sin((r - ph * 0.45) * 40.0) * smoothstep(0.0, 0.1, ph * 0.45 - r + 0.1)
+      * (1.0 - smoothstep(0.0, 0.45, r)) * (1.0 - ph) * (1.0 - ph) * waveFilter;
     acc += (r > 1e-4 ? d / r : vec2(0.0)) * w;
   }
   return acc;
@@ -287,7 +310,8 @@ if (uUnifyMode < 1.5) {
   }
   float porous = 1.0 - metalnessFactor * 0.7;
   diffuseColor.rgb *= mix(1.0, 0.58, wet * porous);
-  roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.38 + 0.06, wet);
+  // The film levels the surface: wet gloss varies less than dry roughness.
+  roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.28 + 0.09, wet);
   if (pud > 0.0) {
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45, pud);
     roughnessFactor = mix(roughnessFactor, 0.025, pud);

@@ -32,7 +32,7 @@ export function chooseConditions(settings, previous, random = Math.random) {
 // light the place. Linear skyglow colours from night references.
 export const NIGHT = {
   sun: 0.04, hemi: 0.1, hemiSky: 0x3a332c, hemiGround: 0x18130f, env: 0.1, fog: 0.011,
-  horizon: [0.042, 0.035, 0.028], zenith: [0.011, 0.011, 0.013],
+  horizon: [0.062, 0.05, 0.04], zenith: [0.021, 0.019, 0.019],
 };
 export function applyNight(level, hemi) {
   const g = level.game, scene = g.renderer.scene;

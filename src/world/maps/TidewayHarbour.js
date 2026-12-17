@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Materials } from '../Materials.js';
+import { gateOffset, platformPosts } from './TidewayFinish.js';
 
 // Sculpted visual detail for the quay, promenade, ferry, cranes, sea and
 // skyline. Everything here is visual only: it goes into the shared detail
@@ -182,6 +183,7 @@ const glyphs = {
   L: [0.52, [[0, 1], [0, 0], [0.52, 0]]],
   P: [0.6, [[0, 0], [0, 1], [0.36, 1], ...arc(0.36, 0.765, 0.24, 0.235, halfPi, -halfPi), [0, 0.53]]],
   N: [0.68, [[0, 0], [0, 1], [0.68, 0], [0.68, 1]]],
+  F: [0.55, [[0.55, 1], [0, 1], [0, 0]], [[0, 0.52], [0.45, 0.52]]],
   M: [0.78, [[0, 0], [0, 1], [0.39, 0.38], [0.78, 1], [0.78, 0]]],
   0: [0.56, arc(0.28, 0.5, 0.28, 0.5, halfPi, halfPi - tau)],
   4: [0.56, [[0.42, 0], [0.42, 1], [0, 0.32], [0.56, 0.32]]],
@@ -193,13 +195,14 @@ const glyphs = {
 
 // Each stroke is one strip with mitred joins (clamped at twice the half
 // width, so sharp vertices like the W's stay blunt) and square open ends.
-function letters(d, text, height, stroke, color, onto, kind = 'enamel', gap = 0.3) {
+// The outlines are centred on u = 0; `index` is the character's position.
+function strokeOutlines(text, height, stroke, gap = 0.3) {
   let width = 0;
   for (const ch of text) width += (glyphs[ch][0] + gap) * height;
   width -= gap * height;
   let cursor = -width / 2;
-  const half = stroke / 2;
-  for (const ch of text) {
+  const half = stroke / 2, out = [];
+  [...text].forEach((ch, index) => {
     const [w, ...strokes] = glyphs[ch];
     for (const line of strokes) {
       const pts = [];
@@ -215,7 +218,7 @@ function letters(d, text, height, stroke, color, onto, kind = 'enamel', gap = 0.
         const [x0, y0] = pts[i], [x1, y1] = pts[j], l = Math.hypot(x1 - x0, y1 - y0);
         return [(x1 - x0) / l, (y1 - y0) / l];
       };
-      const pos = [];
+      const a = [], b = [];
       for (let i = 0; i < n; i++) {
         const prev = closed || i > 0 ? dir((i - 1 + n) % n, i) : null;
         const next = closed || i < n - 1 ? dir(i, (i + 1) % n) : null;
@@ -227,21 +230,84 @@ function letters(d, text, height, stroke, color, onto, kind = 'enamel', gap = 0.
         let [u, v] = pts[i];
         if (!prev) { u -= t1[0] * half; v -= t1[1] * half; }
         if (!next) { u += t0[0] * half; v += t0[1] * half; }
-        pos.push(...onto(u + mx * scale, v + my * scale), ...onto(u - mx * scale, v - my * scale));
+        a.push([u + mx * scale, v + my * scale]);
+        b.push([u - mx * scale, v - my * scale]);
       }
-      const index = [];
-      for (let i = 0; i < (closed ? n : n - 1); i++) {
-        const a = 2 * i, b = 2 * ((i + 1) % n);
-        index.push(a, a + 1, b + 1, a, b + 1, b);
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setIndex(index);
-      g.computeVertexNormals();
-      d.add(g, color, kind);
+      out.push({ a, b, closed, index });
     }
     cursor += (w + gap) * height;
+  });
+  return out;
+}
+function letters(d, text, height, stroke, color, onto, kind = 'enamel', gap = 0.3) {
+  for (const { a, b, closed } of strokeOutlines(text, height, stroke, gap)) {
+    const n = a.length, pos = [], index = [];
+    for (let i = 0; i < n; i++) pos.push(...onto(...a[i]), ...onto(...b[i]));
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const p = 2 * i, q = 2 * ((i + 1) % n);
+      index.push(p, p + 1, q + 1, p, q + 1, q);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    d.add(g, color, kind);
   }
+}
+
+// Quads as flat triangles, each turned to face its own outward direction.
+// Entries are [p0, p1, p2, p3, out] with points as [x, y, z].
+function quadMesh(list) {
+  const pos = [];
+  const tri = (p, q, r, o) => {
+    const ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2];
+    const vx = r[0] - p[0], vy = r[1] - p[1], vz = r[2] - p[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (Math.hypot(nx, ny, nz) < 1e-9) return;
+    if (nx * o[0] + ny * o[1] + nz * o[2] < 0) pos.push(...p, ...r, ...q);
+    else pos.push(...p, ...q, ...r);
+  };
+  for (const [p0, p1, p2, p3, o] of list) { tri(p0, p1, p2, o); tri(p0, p2, p3, o); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+// Channel letters on a wall facing -z: lit acrylic faces on returns that
+// stand `depth` deep, read left to right from the -z side. `paint(index)`
+// gives each character's face colour. Returns the stroke feet in world x,
+// where rain off the fixings stains the wall.
+function channelLetters(d, text, height, stroke, x0, y0, zFace, depth, paint, sides) {
+  const feet = [], faces = new Map(), walls = [];
+  const at = ([u, v], z) => [x0 - u, y0 + v, z], zb = zFace + depth;
+  for (const { a, b, closed, index } of strokeOutlines(text, height, stroke)) {
+    const n = a.length, face = [];
+    const span = (p, q) => {
+      const o = [0, 0, 0];
+      // From side b to side a in world space (x runs against u).
+      for (const [s, t] of [[a[p], b[p]], [a[q], b[q]]]) { o[0] += t[0] - s[0]; o[1] += s[1] - t[1]; }
+      return o;
+    };
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const j = (i + 1) % n;
+      face.push([at(a[i], zFace), at(a[j], zFace), at(b[j], zFace), at(b[i], zFace), [0, 0, -1]]);
+      const o = span(i, j);
+      walls.push([at(a[i], zFace), at(a[j], zFace), at(a[j], zb), at(a[i], zb), o]);
+      walls.push([at(b[i], zFace), at(b[j], zFace), at(b[j], zb), at(b[i], zb), [-o[0], -o[1], 0]]);
+    }
+    if (!closed) for (const [i, k] of [[0, 1], [n - 1, n - 2]]) {
+      const m = at([(a[i][0] + b[i][0]) / 2, (a[i][1] + b[i][1]) / 2], 0);
+      const r = at([(a[k][0] + b[k][0]) / 2, (a[k][1] + b[k][1]) / 2], 0);
+      walls.push([at(a[i], zFace), at(b[i], zFace), at(b[i], zb), at(a[i], zb), [m[0] - r[0], m[1] - r[1], 0]]);
+    }
+    for (const p of [...a, ...b]) if (p[1] < 0.06 * height) feet.push(x0 - p[0]);
+    if (!faces.has(index)) faces.set(index, []);
+    faces.get(index).push(...face);
+  }
+  for (const [index, list] of faces) d.add(quadMesh(list), paint(index), 'light');
+  d.add(quadMesh(walls), sides, 'powder');
+  return feet;
 }
 
 // ---------------------------------------------------------------- the ferry
@@ -2012,6 +2078,25 @@ const glassLights = [
   ...Array.from({ length: 11 }, (_, i) => [i * 8 - 40.5, 1.05, -25.675, i * 8 - 39.5, 1.05, -25.675, 0.025, 1.2]),
 ];
 
+// Rain on glass, shared by the windbreak and the terminal's curtain wall.
+// Needs uTime. Rivulets: each 7 cm column may carry a thin wandering stream
+// with beads sliding down it. Fades out before it would alias.
+const GLASS_RAIN_GLSL = /* glsl */`
+  float gHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+  float rivulets(vec2 p, float footprint) {
+    float fade = 1. - smoothstep(.004, .012, footprint);
+    if (fade <= 0.) return 0.;
+    float col = floor(p.x / .07);
+    float h = gHash(vec2(col, 3.1));
+    if (h < .55) return 0.;
+    float x = p.x - (col + .5) * .07 - .018 * sin(p.y * (3. + 4. * h) + h * 20.) - .008 * sin(p.y * 17. + h * 7.);
+    float line = 1. - smoothstep(.0008, .0024, abs(x));
+    float bead = fract(p.y * (1.2 + h) + uTime * (.35 + .5 * h) + h * 9.);
+    line *= .45 + .9 * smoothstep(.82, .97, bead);
+    return line * fade * smoothstep(.62, .75, h + .1 * sin(p.y * .7 + h * 30.));
+  }
+`;
+
 // The windbreak: clear laminated glass with fresnel reflection, a faint
 // green edge tint, and rain running down it in wandering rivulets. The
 // promenade's lit fittings mirror in it as sharp glints.
@@ -2064,21 +2149,7 @@ export function windbreakGlass(level) {
         }
         return sum * vec3(.716, .831, 1.);
       }
-      float gHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
-      // Rivulets: each 7 cm column may carry a thin wandering stream with
-      // beads sliding down it. Fades out before it would alias.
-      float rivulets(vec2 p, float footprint) {
-        float fade = 1. - smoothstep(.004, .012, footprint);
-        if (fade <= 0.) return 0.;
-        float col = floor(p.x / .07);
-        float h = gHash(vec2(col, 3.1));
-        if (h < .55) return 0.;
-        float x = p.x - (col + .5) * .07 - .018 * sin(p.y * (3. + 4. * h) + h * 20.) - .008 * sin(p.y * 17. + h * 7.);
-        float line = 1. - smoothstep(.0008, .0024, abs(x));
-        float bead = fract(p.y * (1.2 + h) + uTime * (.35 + .5 * h) + h * 9.);
-        line *= .45 + .9 * smoothstep(.82, .97, bead);
-        return line * fade * smoothstep(.62, .75, h + .1 * sin(p.y * .7 + h * 30.));
-      }
+      ${GLASS_RAIN_GLSL}
       ` + shader.fragmentShader
       .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
         vec3 gEye = normalize(cameraPosition - vGlassWorld);
@@ -2371,6 +2442,674 @@ export function seaMaterial(level, base) {
   return m;
 }
 
+// ---------------------------------------------------------------- terminal facade
+// The hall's harbour wall dressed as a ferry terminal at night, after
+// Helsinki's West Terminal 2, Vartahamnen and Portsmouth: a curtain wall lit
+// from the concourse over precast concrete, a deep parapet with the name in
+// channel letters, plant on the roof and a proper entrance. Visual only:
+// below 2.1 m nothing stands more than 0.15 m off the wall face.
+
+// Outer face of the wall, the navy post casings' half width, the clerestory
+// band, the soffit under the parapet, the parapet face and its top and ends.
+const TW = { face: -10.2, cas: 0.27, sill: 3.56, clr: 3.62, head: 4.78, soffit: 4.82, para: -10.82, top: 6.3, x: 20.66 };
+const glassZ = TW.face - 0.003;
+// Top of the hall roof on its harbour slope (ridge 7.75 m, members 0.18 m).
+const roofY = z => 7.842 + 0.22326 * z;
+const anodised = 0x2c3134, galvanised = 0x9aa3a6, plantGrey = 0xaab0ac;
+
+// Box-filtered lines for procedural detail: a pulse of half width hw seen
+// over a pixel footprint fw, and the same repeating every p (its mean once
+// the period shrinks under a pixel).
+const LINES_GLSL = /* glsl */`
+  float tPulse(float c, float hw, float fw) {
+    fw = max(fw, 1e-4);
+    return clamp((min(c + .5 * fw, hw) - max(c - .5 * fw, -hw)) / fw, 0., 1.);
+  }
+  float tLines(float c, float p, float hw, float fw) {
+    float m = 2. * hw / p;
+    if (fw > .5 * p) return m;
+    c -= p * floor(c / p + .5);
+    return mix(tPulse(c, hw, fw), m, smoothstep(.25 * p, .5 * p, fw));
+  }
+`;
+
+// Curtain wall runs between the post casings. The entrance bay keeps its
+// doorway and lit sign, and the west door's bay glazes only east of its
+// sign. The bay beside the entrance is glazed full height; the rest carry
+// a clerestory band over the concrete.
+function facadeRuns() {
+  const e = [-19.85, ...platformPosts.flatMap(p => [p - TW.cas, p + TW.cas]), 19.85], runs = [];
+  for (let i = 0; i < e.length; i += 2) {
+    const bay = i / 2, full = bay === 3, x0 = bay === 1 ? -13.5 : e[i], x1 = e[i + 1];
+    if (bay === 4) continue;
+    const n = Math.max(1, Math.round((x1 - x0) / 1.3));
+    runs.push({ x0, x1, full, y0: full ? 0.42 : TW.clr, y1: TW.head, rails: full ? [2.62, TW.clr - 0.03] : [],
+      mullions: Array.from({ length: n + 1 }, (_, k) => x0 + k * (x1 - x0) / n) });
+  }
+  return runs;
+}
+
+// A rectangle less a set of rectangular holes, as rows of merged cells.
+function rectsMinus(x0, x1, y0, y1, holes) {
+  const cut = (lo, hi, k) => [...new Set([lo, hi, ...holes.flatMap(h => [h[k], h[k + 1]])])]
+    .filter(v => v >= lo && v <= hi).sort((a, b) => a - b);
+  const xs = cut(x0, x1, 0), ys = cut(y0, y1, 2), out = [];
+  for (let j = 0; j + 1 < ys.length; j++) {
+    const cy = (ys[j] + ys[j + 1]) / 2;
+    let run = null;
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const cx = (xs[i] + xs[i + 1]) / 2;
+      const solid = !holes.some(([a, b, c, e]) => cx > a && cx < b && cy > c && cy < e);
+      if (solid && run) run[1] = xs[i + 1];
+      else if (solid) run = [xs[i], xs[i + 1], ys[j], ys[j + 1]];
+      else if (run) { out.push(run); run = null; }
+    }
+    if (run) out.push(run);
+  }
+  return out;
+}
+
+// Weathering painted once and sampled in world space across the facade and
+// parapet: R dirt, G rust, B damp, A algae. 4 cm by 2.5 cm texels; the
+// shader breaks the streaks up further with fine noise.
+const WX = { x0: -TW.x, w: 2 * TW.x, h: 6.4, cols: 1024, rows: 256 };
+function facadeWeather(runs, pipes, feet) {
+  const { x0: X0, w: SX, h: SY, cols: W, rows: H } = WX;
+  const [dirt, rust, wet, algae] = [0, 1, 2, 3].map(() => new Float32Array(W * H));
+  const ci = x => (x - X0) / SX * W - 0.5, rj = y => y / SY * H - 0.5;
+  const xAt = i => X0 + (i + 0.5) / W * SX, yAt = j => (j + 0.5) / H * SY;
+  const add = (c, i, j, v) => {
+    if (i < 0 || i >= W || j < 0 || j >= H || !(v > 0)) return;
+    const k = j * W + i;
+    c[k] = 1 - (1 - c[k]) * (1 - Math.min(1, v));
+  };
+  // Water running down from (x, top): it wanders, spreads and thins out. A
+  // streak finer than a texel fades instead of dropping between texels.
+  const streak = (c, x, top, len, k, w0, w1, seed) => {
+    for (let j = Math.max(0, Math.ceil(rj(top - len))); j <= Math.min(H - 1, Math.floor(rj(top))); j++) {
+      const y = yAt(j), t = (top - y) / len;
+      if (t < 0 || t > 1) continue;
+      const w = w0 + (w1 - w0) * Math.sqrt(t), we = Math.max(w, 0.035);
+      const cx = x + 0.012 * Math.sin(y * 9.1 + seed * 7.3) + 0.007 * Math.sin(y * 23.7 + seed * 3.1);
+      const v = k * (1 - t) ** 1.3 * (0.72 + 0.28 * Math.sin(y * 13.3 + seed * 11.1)) * w / we;
+      for (let i = Math.floor(ci(cx - 2.5 * we)); i <= Math.ceil(ci(cx + 2.5 * we)); i++) {
+        add(c, i, j, v * Math.exp(-(((xAt(i) - cx) / we) ** 2)));
+      }
+    }
+  };
+  let seed = 1;
+  const rnd = () => hash(seed++, 977);
+  // Dirt washed off the sill flashings, heaviest under each mullion where
+  // the water gathers.
+  for (const r of runs) {
+    const top = r.y0 - 0.06, reach = r.full ? 0.36 : 3.4;
+    for (const x of r.mullions) streak(dirt, x, top, Math.min(reach, 0.9 + 1.8 * rnd()), 0.45 + 0.3 * rnd(), 0.02, 0.06, rnd() * 9);
+    for (let i = 0, n = Math.round((r.x1 - r.x0) * 1.8); i < n; i++) {
+      const h = rnd();
+      streak(dirt, lerp(r.x0 + 0.06, r.x1 - 0.06, rnd()), top, Math.min(reach, 0.25 + 2.2 * h * h), 0.12 + 0.3 * rnd(), 0.012, 0.035, rnd() * 9);
+    }
+  }
+  // Sign boxes drip from their bottom edges and their fixings bleed rust.
+  for (const x of [-7.9, 7.9, 12.98]) {
+    for (const k of sides) streak(dirt, x + k * 1.42, 0.94, 0.55 + 0.3 * rnd(), 0.45, 0.02, 0.05, rnd() * 9);
+    for (let i = 0; i < 5; i++) streak(dirt, x + (rnd() - 0.5) * 2.6, 0.94, 0.2 + 0.45 * rnd(), 0.18 + 0.2 * rnd(), 0.015, 0.03, rnd() * 9);
+    for (const k of sides) streak(rust, x + k * 1.1, 0.94, 0.3 + 0.35 * rnd(), 0.5, 0.008, 0.02, rnd() * 9);
+  }
+  // The canopy stay's wall plate.
+  streak(rust, gateOffset + 1.83, 2.72, 1.35, 0.85, 0.014, 0.04, 3);
+  streak(rust, gateOffset + 1.89, 2.72, 0.7, 0.5, 0.008, 0.02, 5);
+  streak(dirt, gateOffset + 1.83, 2.72, 1.8, 0.3, 0.03, 0.08, 7);
+  // Downpipes: damp behind the pipe, a leaking rainwater head, rust under
+  // each clip and algae where the shoe splashes.
+  for (const x of pipes) {
+    for (let j = 0; j <= Math.floor(rj(3.2)); j++) for (let i = Math.floor(ci(x - 0.14)); i <= Math.ceil(ci(x + 0.14)); i++) {
+      add(wet, i, j, (0.28 + 0.12 * Math.sin(yAt(j) * 3.1 + x)) * (1 - smooth(0.06, 0.14, Math.abs(xAt(i) - x))));
+    }
+    streak(dirt, x, 3.22, 1.6, 0.55, 0.07, 0.16, x);
+    streak(algae, x, 3.22, 0.9, 0.35, 0.05, 0.1, x + 1);
+    for (const y of [0.95, 2.15]) for (const k of sides) streak(rust, x + k * 0.085, y - 0.02, 0.35 + 0.25 * rnd(), 0.55, 0.008, 0.02, rnd() * 9);
+    for (let j = 0; j <= Math.floor(rj(1)); j++) for (let i = Math.floor(ci(x - 0.6)); i <= Math.ceil(ci(x + 0.6)); i++) {
+      const y = yAt(j), reachY = 0.95 - 1.1 * Math.abs(xAt(i) - x) + 0.08 * Math.sin(xAt(i) * 17);
+      add(algae, i, j, 0.75 * (1 - smooth(reachY - 0.2, reachY, y)) * (0.6 + 0.4 * hash(i, j >> 1)));
+      add(wet, i, j, 0.5 * (1 - smooth(reachY - 0.3, reachY + 0.1, y)));
+    }
+  }
+  // The foot of the wall: wet to a ragged line, rain splash above it.
+  for (let i = 0; i < W; i++) {
+    const x = xAt(i), line = 0.24 + 0.05 * Math.sin(x * 2.3) + 0.03 * Math.sin(x * 7.9 + 1) + 0.02 * (hash(i >> 2, 11) - 0.5);
+    for (let j = 0; j <= Math.ceil(rj(0.7)); j++) {
+      const y = yAt(j);
+      add(wet, i, j, 1 - smooth(line - 0.03, line + 0.03, y));
+      add(dirt, i, j, 0.32 * (1 - smooth(line, 0.68, y)) * (hash(i, j) > 0.5 ? 1 : 0.45));
+    }
+  }
+  // Parapet: grime under the coping's drip and at every joint between its
+  // sections, fine drips between them, rust from the joint straps and the
+  // letters' fixings, and a line where the reveal sheds water.
+  for (let i = 0; i < W; i++) for (let j = Math.floor(rj(6.12)); j <= Math.ceil(rj(TW.top)); j++) {
+    const y = yAt(j);
+    add(dirt, i, j, 0.38 * smooth(6.12, 6.28, y) * (0.7 + 0.3 * hash(i >> 1, 5)));
+    add(wet, i, j, 0.22 * smooth(6.14, 6.28, y));
+    add(algae, i, j, 0.25 * smooth(6.18, 6.29, y) * hash(i >> 3, 9));
+  }
+  for (let k = 1; k < 14; k++) {
+    const x = -TW.x + k * WX.w / 14;
+    streak(dirt, x + 0.03 * (rnd() - 0.5), 6.26, 0.8 + 0.6 * rnd(), 0.7, 0.025, 0.08, k);
+    if (rnd() > 0.4) streak(rust, x + 0.07, 6.24, 0.5 + 0.6 * rnd(), 0.75, 0.01, 0.03, k + 3);
+  }
+  for (let x = -TW.x + 0.05; x < TW.x; x += 0.15) if (rnd() > 0.45) {
+    const h = rnd();
+    streak(dirt, x + 0.1 * rnd(), 6.25, 0.15 + 0.9 * h * h, 0.12 + 0.28 * rnd(), 0.012, 0.03, x);
+  }
+  for (let x = -TW.x + 0.1; x < TW.x; x += 0.3) if (rnd() > 0.55) streak(dirt, x + 0.15 * rnd(), 5.235, 0.1 + 0.3 * rnd(), 0.22, 0.012, 0.025, x + 2);
+  for (const x of feet) if (rnd() > 0.82) streak(rust, x, 5.47, 0.25 + 0.4 * rnd(), 0.5 + 0.3 * rnd(), 0.007, 0.02, x);
+  for (let i = 0; i < W; i++) for (let j = Math.floor(rj(TW.soffit)); j <= Math.ceil(rj(4.95)); j++) {
+    add(dirt, i, j, 0.28 * (1 - smooth(TW.soffit, 4.95, yAt(j))));
+  }
+  // Broad mottling, so that no two panels weather alike.
+  for (let i = 0; i < W; i++) {
+    const x = xAt(i), m = 0.05 * (1 + Math.sin(x * 1.3) * Math.sin(x * 0.37 + 1));
+    for (let j = 0; j < H; j++) add(dirt, i, j, m * (0.6 + 0.4 * Math.sin(yAt(j) * 0.9 + x)));
+  }
+  const data = new Uint8Array(W * H * 4);
+  [dirt, rust, wet, algae].forEach((c, k) => { for (let i = 0; i < W * H; i++) data[4 * i + k] = Math.round(255 * c[i]); });
+  const tex = new THREE.DataTexture(data, W, H);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Light precast concrete for the wall skin and the parapet, weathered from
+// the painted map, with panel joints and the soffit light's wash at the top.
+function facadeMaterial(level, weather, joints) {
+  const src = level.mats.get('concreteWall'), m = src.clone();
+  m.name = 'terminalFacade'; m.color.setHex(0xc4c3bc); m.roughness = 0.85;
+  delete m.userData.unify;
+  level.mats.mats.terminalFacade = m; level.mats.surfaceOf.set(m, level.mats.surface(src));
+  level.mats.applyUnify(m, { grime: 0.12, wet: 0.8, rmin: 0.4, sat: 0.35, contact: 0.3, streaks: 0.1 });
+  const unify = m.onBeforeCompile, key = m.customProgramCacheKey;
+  const uJoint = { value: Array.from({ length: 16 }, (_, i) => joints[i] ?? 1e3) };
+  m.customProgramCacheKey = () => key.call(m) + '|tideway-facade';
+  m.onBeforeCompile = (shader, renderer) => {
+    unify.call(m, shader, renderer);
+    Object.assign(shader.uniforms, { uWeather: { value: weather }, uJoint });
+    shader.fragmentShader = 'uniform sampler2D uWeather; uniform float uJoint[16];\n' + LINES_GLSL + shader.fragmentShader
+      .replace('#include <lights_physical_fragment>', /* glsl */`
+      {
+        vec3 pp = vUWP;
+        vec4 W = texture2D(uWeather, vec2((pp.x - ${WX.x0.toFixed(2)}) / ${WX.w.toFixed(2)}, pp.y / ${WX.h.toFixed(1)}));
+        // Fronts and the parapet's returns weather; the soffit stays clean.
+        float faceK = max(smoothstep(.4, .8, -vUWN.z), .6 * smoothstep(.4, .8, abs(vUWN.x)));
+        float fine = texture2D(uNoise, vec2(pp.x * 1.9, pp.y * .07)).a;
+        float dirt = W.r * (.6 + .8 * fine) * faceK, rust = W.g * (.7 + .6 * fine) * faceK;
+        diffuseColor.rgb *= 1. - .55 * clamp(dirt, 0., 1.);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.29, .13, .05), clamp(rust, 0., 1.) * .85);
+        diffuseColor.rgb *= mix(vec3(1.), vec3(.74, .84, .6), W.a * faceK);
+        float wetK = W.b * faceK;
+        diffuseColor.rgb *= 1. - .4 * wetK;
+        roughnessFactor = mix(roughnessFactor, .2, wetK * (.45 + .55 * uRain));
+        // Precast joints: under the clerestory mullions and along the plinth
+        // and transom lines on the wall, at each coping section above.
+        float fx = fwidth(pp.x), fy = fwidth(pp.y), joint = 0.;
+        if (pp.y < ${TW.soffit.toFixed(2)}) {
+          for (int i = 0; i < 16; i++) joint = max(joint, tPulse(pp.x - uJoint[i], .006, fx));
+          joint = max(joint, max(tPulse(pp.y - .42, .006, fy), tPulse(pp.y - 2.62, .006, fy)));
+        } else joint = tLines(pp.x + ${TW.x.toFixed(2)}, ${(WX.w / 14).toFixed(4)}, .006, fx);
+        diffuseColor.rgb *= 1. - .55 * joint * faceK;
+        // The soffit's linear light grazes the top of the wall.
+        float wash = pp.y < ${TW.soffit.toFixed(2)} ? exp(-(${TW.soffit.toFixed(2)} - pp.y) / .8) : 0.;
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .9, .76) * (.4 * wash * faceK);
+      }
+      #include <lights_physical_fragment>`);
+  };
+  return m;
+}
+
+// What the curtain wall shows of the concourse: boxes as min, max, albedo
+// and kind (0 plain, 1 check-in pylon with its satin band, 2 departure
+// board). The east service block and kiosk hood stand right behind the
+// wall; the pylons, the board and the west block further in.
+const hallBoxes = [
+  [[4.62, 0, -9.805], [11.52, 4.16, -7.405], [0.012, 0.045, 0.08], 0],
+  [[10.04, 0, -7.405], [11.52, 4.24, -5.275], [0.012, 0.045, 0.08], 0],
+  [[5.6, 0, -3.53], [7, 6.2, -0.97], [0.012, 0.045, 0.08], 1],
+  [[-7, 0, 0.97], [-5.6, 6.2, 3.53], [0.012, 0.045, 0.08], 1],
+  [[-0.27, 3.575, -2.73], [0.27, 6.285, 2.73], [0.02, 0.02, 0.025], 2],
+  [[-11.52, 0, 7.405], [-4.62, 4.16, 9.805], [0.012, 0.045, 0.08], 0],
+  [[4.4, 3.16, -7.54], [10.2, 4.08, -5.1], [0.03, 0.033, 0.036], 0],
+];
+
+// The glass casts each view ray into the hall and shades what it meets: the
+// polished floor and the luminaires mirrored in it, the roof deck between
+// purlins, the trusses every 4 m, the two rows of pendant luminaires, the
+// shop units on the far side, the ticket control walls and the boxes above.
+// It reflects the night: sky glow, the wet quay, the gantry's aqua edge
+// light and the ferry's lit windows.
+const TERMINAL_GLSL = /* glsl */`
+  varying vec3 vTermW;
+  uniform float uTime; uniform float uRain; uniform float uTInterior;
+  #define TBOX ${hallBoxes.length}
+  uniform vec3 uTBoxMin[TBOX]; uniform vec3 uTBoxMax[TBOX]; uniform vec4 uTBoxTint[TBOX];
+  ${LINES_GLSL}
+  ${GLASS_RAIN_GLSL}
+  const vec3 T_LAMP = vec3(1., .95, .87);
+  const float T_CEIL = 7.66, T_SLOPE = .2233;
+  // The pendant luminaires: 0.09 by 1.16 m diffusers every 2 m in two rows.
+  float tLums(vec2 q, float fw) {
+    return tPulse(abs(q.y) - 4.73, .58, fw) * tLines(q.x - .164, 2., .046, fw);
+  }
+  // The far side: shop units with lightboxes over shutters, lit fronts or
+  // the dark glazing to the tram stop.
+  vec3 tBack(vec3 h, float fw) {
+    float seg = floor((h.x + 20.) / 5.), pick = gHash(vec2(seg, 7.)), u = fract((h.x + 20.) / 5.);
+    vec3 navy = vec3(.012, .045, .08);
+    if (h.y > 4.84) return vec3(.55) * (.5 + .25 * smoothstep(4.8, 7., h.y));
+    if (h.y > 4.34) return navy;
+    if (h.y > 3.5) {
+      float box = tPulse(u - .5, .34, fw / 5.) * tPulse(h.y - 3.92, .36, fw);
+      vec3 sc = pick < .3 ? vec3(.3, 1., .95) : pick < .55 ? vec3(1., .4, .66) : pick < .8 ? vec3(1., .84, .5) : vec3(.95);
+      float text = tLines(h.x, .23, .07, fw) * tPulse(h.y - 3.9, .1, fw);
+      return mix(navy, mix(sc * 2., navy, .7 * text), box);
+    }
+    vec3 col;
+    if (pick < .35) col = vec3(.5) * (.82 + .18 * tLines(h.y, .1, .012, fw));
+    else if (pick < .7) col = vec3(1., .87, .68) * (.55 + .35 * smoothstep(0., 3.4, h.y)) * (1. - .7 * tLines(h.x, 1.25, .03, fw));
+    else col = vec3(.018, .022, .03) + vec3(.05) * tLines(h.x, 1.4, .03, fw);
+    return col * (h.y < .1 ? .3 : 1.);
+  }
+  vec3 tHall(vec3 o, vec3 rd, float pix) {
+    rd = vec3(rd.x >= 0. ? max(rd.x, 1e-5) : min(rd.x, -1e-5), rd.y >= 0. ? max(rd.y, 1e-5) : min(rd.y, -1e-5), max(rd.z, 1e-3));
+    // The middle hall runs between the ticket controls; the ends are rooms of their own.
+    float x0 = -11.52, x1 = 11.52;
+    if (o.x < -11.7) { x0 = -19.81; x1 = -11.88; } else if (o.x > 11.7) { x0 = 11.88; x1 = 19.81; }
+    float t = (9.8 - o.z) / rd.z;
+    int id = 1, box = 0;
+    vec3 n = vec3(0., 0., -1.);
+    float ts = ((rd.x > 0. ? x1 : x0) - o.x) / rd.x;
+    if (ts < t) { t = ts; id = 2; n = vec3(-sign(rd.x), 0., 0.); }
+    if (rd.y < 0.) { float tf = -o.y / rd.y; if (tf < t) { t = tf; id = 3; n = vec3(0., 1., 0.); } }
+    float d1 = rd.y - T_SLOPE * rd.z, d2 = rd.y + T_SLOPE * rd.z;
+    if (d1 > 0.) { float tc = (T_CEIL + T_SLOPE * o.z - o.y) / d1; if (tc < t && o.z + tc * rd.z <= 0.) { t = tc; id = 4; n = vec3(0., -.976, .218); } }
+    if (d2 > 0.) { float tc = (T_CEIL - T_SLOPE * o.z - o.y) / d2; if (tc < t && o.z + tc * rd.z > 0.) { t = tc; id = 4; n = vec3(0., -.976, -.218); } }
+    for (int i = 0; i < TBOX; i++) {
+      vec3 a = (uTBoxMin[i] - o) / rd, b = (uTBoxMax[i] - o) / rd, lo = min(a, b), hi = max(a, b);
+      float tn = max(max(lo.x, lo.y), lo.z), tx = min(min(hi.x, hi.y), hi.z);
+      if (tn > 0. && tn < tx && tn < t) {
+        t = tn; id = 5; box = i;
+        n = tn == lo.x ? vec3(-sign(rd.x), 0., 0.) : tn == lo.y ? vec3(0., -sign(rd.y), 0.) : vec3(0., 0., -1.);
+      }
+    }
+    vec3 h = o + rd * t;
+    float fw = t * pix / max(abs(dot(rd, n)), .08);
+    // Brighter under the two luminaire rows.
+    float rows = exp(-pow(abs(h.z) - 4.73, 2.) / 10.), E = .62 + .38 * rows;
+    vec3 col;
+    if (id == 3) {
+      // Polished stone in 1.2 m tiles; the luminaires blur in the polish.
+      float joint = max(tLines(h.x, 1.2, .004, fw), tLines(h.z + .6, 1.2, .004, fw));
+      col = vec3(.72 + .06 * (gHash(floor(h.xz / 1.2)) - .5)) * (1. - .45 * joint) * E;
+      float tm = 5.32 / -rd.y;
+      col += T_LAMP * 1.4 * tLums(h.xz + rd.xz * tm, fw + tm * (.06 + pix));
+    } else if (id == 4) {
+      float purlin = tLines(abs(h.z) - .4, 1., .035, fw);
+      float rib = 1. - .12 * (1. - smoothstep(.04, .09, fw)) * (.5 + .5 * sin(h.x * 31.4));
+      col = vec3(.58) * rib * (1. - .4 * purlin) * (.45 + .45 * rows);
+    } else if (id == 1) {
+      col = tBack(h, fw) * (.8 + .2 * rows);
+    } else if (id == 2) {
+      col = vec3(.66, .68, .68) * (1. - .3 * tLines(h.z, 1.2, .004, fw)) * E;
+      col = mix(col, vec3(.95, .98, 1.) * 1.6, tPulse(abs(h.z) - 3.05, 1.8, fw) * tPulse(h.y - 3.86, .45, fw));
+    } else {
+      vec4 k = uTBoxTint[box];
+      col = k.rgb * E * (n.y > .5 ? .9 : .6);
+      if (k.w > .5 && k.w < 1.5) col = mix(col, vec3(.7) * E, tPulse(h.y - 4.22, .05, fw));
+      if (k.w > 1.5 && abs(n.x) > .5) col = vec3(.02, .05, .12) + vec3(1., .78, .4) * .9 * tLines(h.y, .16, .035, fw) * tPulse(h.y - 4.93, 1.1, fw);
+    }
+    // Pendant luminaires and roof trusses between the glass and that
+    // surface, laid over it from the far side in.
+    float tl = (5.32 - o.y) / rd.y;
+    bool lum = tl > 0. && tl < t;
+    float dir = sign(rd.x), k0 = dir > 0. ? floor((o.x + 20.) / 4.) + 1. : ceil((o.x + 20.) / 4.) - 1.;
+    for (int i = 5; i >= 0; i--) {
+      float xk = -20. + 4. * (k0 + dir * float(i)), tk = (xk - o.x) / rd.x;
+      if (tk <= 0. || tk >= t) continue;
+      if (lum && tl > tk) {
+        col = mix(col, T_LAMP * 6., tLums(o.xz + rd.xz * tl, tl * pix / max(rd.y, .05)));
+        lum = false;
+      }
+      vec3 p = o + rd * tk;
+      float az = abs(p.z), yb = 6.03 - .099 * az, yc = T_CEIL - T_SLOPE * az - .06;
+      if (p.y < yb - .1 || p.y > yc) continue;
+      float f = tk * pix / max(abs(rd.x), .05);
+      float web = mix(yb, yc - .18, 1. - abs(2. * fract(az * .5) - 1.));
+      float c = max(max(tPulse(p.y - yb, .09, f), tPulse(p.y - yc + .1, .1, f)), max(tPulse(p.y - web, .045, 2. * f), tLines(az, 2., .035, f)));
+      col = mix(col, vec3(.8, .82, .82) * (.5 + .4 * exp(-pow(az - 4.73, 2.) / 6.)), c);
+    }
+    if (lum) col = mix(col, T_LAMP * 6., tLums(o.xz + rd.xz * tl, tl * pix / max(rd.y, .05)));
+    return col;
+  }
+  vec3 tEnv(vec3 P, vec3 R, float pix, vec3 hz) {
+    vec3 col = R.y > 0. ? mix(hz * 1.2, vec3(.004, .0045, .006), smoothstep(0., .5, R.y)) : hz * .3;
+    float tg = (-17.22 - P.z) / R.z;
+    vec3 g = P + R * tg;
+    bool gantry = abs(g.x) < 10.02 && g.y > 0. && g.y < 3.05;
+    if (gantry) col = vec3(.006, .007, .008) + vec3(.25, 1., .92) * 2.5 * tPulse(g.y - 2.68, .029, tg * pix * 1.5);
+    float ts = (-32.55 - P.z) / R.z;
+    vec3 s = P + R * ts;
+    if (!gantry && s.x > -37. && s.x < 35. && s.y > -1. && s.y < 13.) {
+      float f = ts * pix;
+      float lit = max(tPulse(s.y - 5.5, .3, f), tPulse(s.y - 8.2, .3, f)) * tLines(s.x + .5, 2.2, .7, f);
+      col = s.y < 4.9 ? vec3(.006, .008, .01) : mix(vec3(.03, .032, .035), vec3(1., .84, .6), lit);
+    }
+    return col;
+  }
+  vec3 terminalGlass(vec3 P, vec3 hz) {
+    vec3 rd = normalize(P - cameraPosition);
+    float pix = length(fwidth(rd)), foot = length(fwidth(P.xy));
+    float F = .04 + .96 * pow(1. - clamp(rd.z, 0., 1.), 5.);
+    vec3 col = tHall(P, rd, pix);
+    // Frosted safety bands across the full-height panes.
+    float band = P.y < 2.6 ? max(tPulse(P.y - 1.04, .04, foot), tPulse(P.y - 1.46, .04, foot)) : 0.;
+    col = mix(col, vec3(.5, .52, .52), .55 * band);
+    col *= (1. - F) * vec3(.78, .83, .8) * uTInterior;
+    // Rain blown in under the parapet runs down the lower panes.
+    float water = rivulets(P.xy, foot) * clamp(uRain * 1.5 + .25, 0., 1.) * smoothstep(3.6, 2.2, P.y);
+    col += (vec3(.05, .06, .065) + .15 * T_LAMP) * water;
+    return col + tEnv(P, vec3(rd.xy, -rd.z), pix, hz) * max(F, .06);
+  }
+`;
+function terminalGlass(level) {
+  const m = new THREE.MeshStandardMaterial({ name: 'terminalGlass', color: 0x05070a, roughness: 0.05, metalness: 0 });
+  m.userData.noUnify = true;
+  level.mats.surfaceOf.set(m, 'glass');
+  m.customProgramCacheKey = () => 'tideway-terminal-glass';
+  m.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, {
+      uTime: Materials.unify.uTime, uRain: Materials.unify.uRain, uTInterior: { value: 1 },
+      uTBoxMin: { value: hallBoxes.map(b => V(...b[0])) }, uTBoxMax: { value: hallBoxes.map(b => V(...b[1])) },
+      uTBoxTint: { value: hallBoxes.map(b => new THREE.Vector4(...b[2], b[3])) },
+    });
+    shader.vertexShader = 'varying vec3 vTermW;\n' + shader.vertexShader.replace('#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\n vTermW = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    shader.fragmentShader = TERMINAL_GLSL + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      #ifdef USE_FOG
+        vec3 tHz = fogColor;
+      #else
+        vec3 tHz = vec3(.03, .028, .03);
+      #endif
+      totalEmissiveRadiance += min(terminalGlass(vTermW, tHz), vec3(40.));`);
+  };
+  return m;
+}
+
+// Mullions with deep caps so the lit glass is cut into bays by shadow
+// lines, transoms between them, a head channel under the soffit and a
+// flashing with a drip under each run.
+function curtainWall(d, runs) {
+  const z = glassZ, plate = 0.025;
+  for (const r of runs) {
+    const h = r.y1 - r.y0, cy = (r.y0 + r.y1) / 2, n = r.mullions.length - 1;
+    r.mullions.forEach((x, k) => {
+      if (k === 0 || k === n) d.box(x + (k ? -0.03 : 0.03), cy, z - 0.04, 0.06, h, 0.08, anodised, 'powder');
+      else {
+        d.box(x, cy, z - plate / 2, 0.07, h, plate, anodised, 'powder');
+        d.box(x, cy, z - plate - 0.0475, 0.045, h, 0.095, anodised, 'powder');
+      }
+    });
+    for (const y of [r.y0 + 0.035, ...r.rails]) for (let k = 0; k < n; k++) {
+      const a = r.mullions[k] + (k === 0 ? 0.06 : 0.035), b = r.mullions[k + 1] - (k === n - 1 ? 0.06 : 0.035);
+      const ac = r.mullions[k] + (k === 0 ? 0.06 : 0.0225), bc = r.mullions[k + 1] - (k === n - 1 ? 0.06 : 0.0225);
+      d.box((a + b) / 2, y, z - plate / 2, b - a, 0.07, plate, anodised, 'powder');
+      d.box((ac + bc) / 2, y, z - plate - 0.03, bc - ac, 0.045, 0.06, anodised, 'powder');
+    }
+    const cx = (r.x0 + r.x1) / 2, w = r.x1 - r.x0;
+    d.box(cx, TW.head + 0.02, z - 0.04, w, 0.06, 0.08, anodised, 'powder');
+    d.box(cx, r.y0 - 0.02, TW.face - 0.06, w + 0.02, 0.04, 0.12, 0x8c9396, 'metal');
+    d.box(cx, r.y0 - 0.05, TW.face - 0.115, w + 0.02, 0.04, 0.01, 0x8c9396, 'metal');
+  }
+}
+
+// The parapet in front of the eave: a lower band, a shadow reveal and the
+// sign band, the soffit back to the wall and returns at both ends.
+function parapetFaces() {
+  const g = [], L = 2 * TW.x, z = TW.para, back = TW.face - z;
+  const front = (y0, y1, zz) => g.push(new THREE.PlaneGeometry(L, y1 - y0).rotateY(Math.PI).translate(0, (y0 + y1) / 2, zz));
+  front(TW.soffit, 5.24, z);
+  front(5.24, 5.28, z + 0.025);
+  front(5.28, TW.top, z);
+  g.push(new THREE.PlaneGeometry(L, 0.025).rotateX(-halfPi).translate(0, 5.24, z + 0.0125));
+  g.push(new THREE.PlaneGeometry(L, 0.025).rotateX(halfPi).translate(0, 5.28, z + 0.0125));
+  g.push(new THREE.PlaneGeometry(L, back).rotateX(halfPi).translate(0, TW.soffit, z + back / 2));
+  for (const s of sides) g.push(new THREE.PlaneGeometry(back, TW.top - TW.soffit).rotateY(s * halfPi)
+    .translate(s * TW.x, (TW.soffit + TW.top) / 2, z + back / 2));
+  return g;
+}
+
+// Folded aluminium coping in 2.95 m sections with joint straps, a front
+// drip clear of the face, and air terminals for the lightning protection.
+function coping(d) {
+  const n = 14, L = 2 * TW.x / n, zc = TW.para + 0.1, y = TW.top;
+  for (let k = 0; k < n; k++) {
+    const x = -TW.x + (k + 0.5) * L;
+    d.box(x, y + 0.018, zc, L - 0.006, 0.036, 0.32, galvanised, 'metal');
+    d.box(x, y - 0.04, TW.para - 0.06, L - 0.006, 0.116, 0.01, galvanised, 'metal');
+    d.box(x, y - 0.02, zc + 0.155, L - 0.006, 0.076, 0.01, galvanised, 'metal');
+    if (k) {
+      d.box(x - L / 2, y + 0.02, zc, 0.12, 0.044, 0.34, 0x7d8588, 'metal');
+      d.box(x - L / 2, y - 0.04, TW.para - 0.067, 0.12, 0.124, 0.014, 0x7d8588, 'metal');
+    }
+    if (k % 2) {
+      d.rod([x, y + 0.036, zc], [x, y + 0.56, zc], 0.008, 0xa8784a, 'metal', 5);
+      d.box(x, y + 0.05, zc, 0.07, 0.03, 0.07, 0x6d7275, 'metal');
+    }
+  }
+}
+
+// The soffit's linear wall-washer between the posts.
+function soffitLight(d) {
+  const stops = [-TW.x + 0.3, ...platformPosts.flatMap(p => [p - 0.33, p + 0.33]), TW.x - 0.3];
+  for (let i = 0; i < stops.length; i += 2) {
+    const a = stops[i], b = stops[i + 1], cx = (a + b) / 2;
+    d.box(cx, TW.soffit - 0.015, -10.4, b - a, 0.03, 0.09, 0xd8dbd8, 'powder');
+    d.box(cx, TW.soffit - 0.031, -10.4, b - a - 0.02, 0.002, 0.05, glow(0xffe6c4, 2.2), 'light');
+  }
+}
+
+// The quay entrance: an aluminium fascia and gutter round the canopy slab,
+// a slatted soffit with six downlights, a portal frame round the opening
+// with the sliding doors' operator housing and sensor, and security
+// bollards lowered flush with the paving (standing posts would block the
+// quay, so they are shown retracted).
+function entrance(d) {
+  const x = gateOffset, z0 = -13.02, z1 = TW.face, alu = 0xa9b0b3, side0 = z0 - 0.045, side1 = TW.face - 0.13;
+  d.box(x, 3.86, z0 - 0.025, 4.3, 0.38, 0.05, alu, 'glass');
+  for (const s of sides) d.box(x + s * 2.125, 3.86, (side0 + side1) / 2, 0.05, 0.38, side1 - side0, alu, 'glass');
+  d.box(x, 3.99, z0 + 0.1, 4.16, 0.08, 0.14, 0x5d6468, 'metal');
+  for (let i = 0; i < 27; i++) d.box(x, 3.727, z1 - 0.06 - i * 0.1, 4.14, 0.018, 0.07, 0xc9ced0, 'powder');
+  for (const zz of [-10.98, -12.3]) for (const dx of [-1.05, 0, 1.05]) {
+    d.rod([x + dx, 3.705, zz], [x + dx, 3.718, zz], 0.08, 0xd5d9da, 'stainless', 16);
+    d.rod([x + dx, 3.7, zz], [x + dx, 3.705, zz], 0.058, glow(0xfff0d8, 3.4), 'light', 16);
+  }
+  for (const s of sides) d.box(x + s * 1.46, 1.725, TW.face - 0.03, 0.12, 3.45, 0.06, 0x8e969a, 'glass');
+  d.box(x, 3.4, TW.face - 0.03, 3.04, 0.1, 0.06, 0x8e969a, 'glass');
+  d.box(x, 3.515, TW.face - 0.06, 3.04, 0.13, 0.12, 0x33383b, 'powder');
+  d.box(x, 3.44, TW.face - 0.09, 0.16, 0.03, 0.05, 0x111314, 'laminate');
+  d.box(x + 0.05, 3.4235, TW.face - 0.1, 0.012, 0.003, 0.012, glow(0x3cff6a, 2), 'light');
+  // The canopy stay's wall plate, whose bolts weep rust down the concrete.
+  d.box(x + 1.83, 2.87, TW.face - 0.01, 0.2, 0.3, 0.02, 0x4a4f53, 'metal');
+  for (const u of sides) for (const v of sides) d.bolt(x + 1.83 + u * 0.065, 2.87 + v * 0.1, TW.face - 0.02, 0.012, 0x6d7275, 0, 0, -1);
+  for (const dx of [-1.8, -0.6, 0.6, 1.8]) {
+    const p = x + dx, z = -13.55;
+    d.rod([p, 0, z], [p, 0.008, z], 0.175, 0x17191a, 'rubber', 24);
+    d.rod([p, 0, z], [p, 0.011, z], 0.152, glow(0xffa634, 1.6), 'light', 24);
+    d.rod([p, 0, z], [p, 0.016, z], 0.14, 0x9ea4a6, 'stainless', 24);
+  }
+}
+
+// A cast downpipe from a rainwater head under the sill flashing (fed
+// through the wall from the roof gutter) to a back-inlet gully at the foot,
+// clipped to the wall at each socket.
+function downpipe(d, x) {
+  const z = TW.face - 0.075, r = 0.055, c = 0x3a4246, clip = 0x2a2f32;
+  d.box(x, 3.36, z - 0.01, 0.3, 0.26, 0.2, c, 'metal');
+  d.box(x, 3.5, z - 0.01, 0.34, 0.03, 0.22, c, 'metal');
+  lathe(d, x, 3.1, z, [[r, 0], [r, 0.02], [0.1, 0.13], [0.1, 0.14]], c, 'metal', 14);
+  d.rod([x, 0.06, z], [x, 3.1, z], r, c, 'metal', 14);
+  for (const y of [0.95, 2.15]) {
+    d.rod([x, y - 0.03, z], [x, y + 0.05, z], r + 0.008, c, 'metal', 14);
+    d.rod([x, y - 0.01, z], [x, y + 0.03, z], r + 0.014, clip, 'metal', 14);
+    d.box(x, y + 0.01, TW.face - 0.008, 0.2, 0.05, 0.016, clip, 'metal');
+    d.box(x, y + 0.01, TW.face - 0.0175, 0.03, 0.03, 0.007, clip, 'metal');
+    for (const s of sides) d.bolt(x + s * 0.08, y + 0.01, TW.face - 0.016, 0.009, 0x6d7275, 0, 0, -1);
+  }
+  d.rod([x, 0.014, z], [x, 0.07, z], r + 0.02, c, 'metal', 14);
+  d.box(x, 0.007, TW.face - 0.15, 0.32, 0.014, 0.3, 0x1f2224, 'metal');
+  for (let i = -3; i <= 3; i++) d.box(x + i * 0.04, 0.0145, TW.face - 0.16, 0.018, 0.002, 0.24, 0x070808, 'laminate');
+}
+
+// An air handling unit on levelled dunnage, its maintenance walkway and
+// guardrail on the open side, and the supply duct dropping into the roof.
+function ahu(d, x, z0, L, W, H, seed) {
+  const z1 = z0 + W, zc = z0 + W / 2, yb = roofY(z1) + 0.3, top = yb + H;
+  for (const zz of [z0 + 0.2, z1 - 0.2]) {
+    d.box(x, yb - 0.08, zz, L + 0.4, 0.16, 0.1, galvanised, 'metal');
+    for (const u of [-L / 2, 0, L / 2]) {
+      const yr = roofY(zz);
+      d.box(x + u, (yr + yb - 0.16) / 2, zz, 0.1, yb - 0.16 - yr, 0.1, galvanised, 'metal');
+      d.box(x + u, yr + 0.01, zz, 0.26, 0.02, 0.26, galvanised, 'metal');
+    }
+  }
+  d.box(x, yb + 0.05, zc, L + 0.02, 0.1, W + 0.02, 0x3b4043, 'powder');
+  d.box(x, yb + 0.1 + (H - 0.1) / 2, zc, L, H - 0.1, W, plantGrey, 'powder');
+  d.box(x, top + 0.02, zc, L + 0.1, 0.04, W + 0.1, 0x9da39f, 'powder');
+  // Panel seams, access doors with handles and hinges, an intake louvre at
+  // the west end, a lamp over the doors and the fan's discharge on top.
+  const n = Math.max(3, Math.round(L / 1.05)), pw = L / n, zf = z0 - 0.006, mid = yb + 0.1 + (H - 0.1) / 2;
+  for (let i = 1; i < n; i++) d.box(x - L / 2 + i * pw, mid, zf, 0.022, H - 0.14, 0.012, 0x737975, 'powder');
+  d.box(x, yb + 0.1 + (H - 0.1) * 0.55, zf, L - 0.04, 0.02, 0.012, 0x737975, 'powder');
+  for (let i = 1; i < n; i++) if (hash(i, seed) > 0.4) {
+    const cx = x - L / 2 + (i + 0.5) * pw;
+    for (const y of [yb + 0.45, top - 0.35]) {
+      d.box(cx + pw / 2 - 0.12, y, z0 - 0.02, 0.035, 0.16, 0.03, 0x1e2122, 'metal');
+      d.box(cx - pw / 2 + 0.05, y, z0 - 0.015, 0.04, 0.12, 0.02, 0x4d5356, 'metal');
+    }
+  }
+  const lx = x - L / 2 + pw / 2;
+  d.box(lx, mid, z0 - 0.03, pw - 0.1, H - 0.3, 0.05, 0x24292b, 'powder');
+  for (let k = 0; k < Math.floor((H - 0.4) / 0.1); k++) d.box(lx, yb + 0.3 + k * 0.1, z0 - 0.075, pw - 0.14, 0.012, 0.09, 0x9aa09d, 'powder', 0, 0, -0.6);
+  d.box(x - L / 2 + pw * 1.5, top - 0.18, z0 - 0.04, 0.22, 0.12, 0.07, 0x2a2e30, 'powder');
+  d.box(x - L / 2 + pw * 1.5, top - 0.18, z0 - 0.0765, 0.17, 0.075, 0.003, glow(0xffd9a0, 2.4), 'light');
+  const fx = x + L / 2 - 0.7;
+  d.rod([fx, top + 0.04, zc], [fx, top + 0.4, zc], 0.38, 0x8f9694, 'metal', 20);
+  d.rod([fx, top + 0.4, zc], [fx, top + 0.405, zc], 0.34, 0x0e1011, 'laminate', 20);
+  d.rod([fx, top + 0.405, zc], [fx, top + 0.44, zc], 0.385, 0x6d7472, 'metal', 20);
+  // Supply duct: out of the east end, insulated and clad, down to a curb.
+  const ex = x + L / 2, dy = yb + 0.75, yr = roofY(zc - 0.36);
+  d.box(ex + 0.65, dy, zc, 1.3, 0.5, 0.7, 0xa3aaab, 'metal');
+  d.box(ex + 1.0, (yr + dy + 0.26) / 2, zc, 0.6, dy + 0.26 - yr, 0.72, 0xa3aaab, 'metal');
+  d.box(ex + 1.0, yr + 0.15, zc, 0.82, 0.3, 0.92, 0x7e8687, 'metal');
+  for (const u of [0.25, 0.65]) d.box(ex + u, dy, zc, 0.03, 0.52, 0.72, 0xc2c8c9, 'metal');
+  // Walkway and guardrail.
+  const wz0 = z0 - 1, wz1 = z0 - 0.08, wy = yb - 0.02, wx0 = x - L / 2 - 0.3, wx1 = x + L / 2 + 0.3;
+  d.box(x, wy - 0.02, (wz0 + wz1) / 2, wx1 - wx0, 0.04, wz1 - wz0, 0x737b7e, 'metal');
+  d.box(x, wy - 0.09, wz0 + 0.03, wx1 - wx0, 0.12, 0.06, galvanised, 'metal');
+  for (let px = wx0 + 0.1; px <= wx1; px += 1.5) for (const zz of [wz0 + 0.05, wz1 - 0.05]) {
+    const yr2 = roofY(zz);
+    d.box(px, (yr2 + wy - 0.15) / 2, zz, 0.07, wy - 0.15 - yr2, 0.07, galvanised, 'metal');
+  }
+  const path = [[wx0, wz1], [wx0, wz0], [wx1, wz0], [wx1, wz1]];
+  for (let i = 0; i < 3; i++) {
+    const [ax, az] = path[i], [bx, bz] = path[i + 1], len = Math.hypot(bx - ax, bz - az), m = Math.ceil(len / 1.2);
+    for (let k = 0; k <= m; k++) d.box(lerp(ax, bx, k / m), wy + 0.55, lerp(az, bz, k / m), 0.045, 1.1, 0.045, galvanised, 'metal');
+    bar(d, [ax, wy + 1.1, az], [bx, wy + 1.1, bz], 0.048, 0.048, galvanised, 'metal');
+    bar(d, [ax, wy + 0.55, az], [bx, wy + 0.55, bz], 0.034, 0.034, galvanised, 'metal');
+    bar(d, [ax, wy + 0.075, az], [bx, wy + 0.075, bz], 0.012, 0.15, galvanised, 'metal');
+  }
+}
+
+// Plant on the harbour slope of the roof, tall enough to show over the
+// parapet from the promenade: two air handlers, extract fans on upstands,
+// a cluster of flues with rain caps and guys, and a mast with antennas.
+function roofPlant(d) {
+  ahu(d, -8.3, -6.6, 4.8, 1.7, 1.75, 1);
+  ahu(d, 8, -7.4, 4.2, 1.5, 1.6, 2);
+  for (const [x, z] of [[-2.6, -8.1], [1.6, -7.4], [13.4, -8.5], [-13.8, -7.7]]) {
+    const yb = roofY(z - 0.35), top = roofY(z + 0.35) + 0.5;
+    d.box(x, (yb + top) / 2, z, 0.72, top - yb, 0.72, 0x8b9293, 'metal');
+    lathe(d, x, top, z, [[0.2, 0], [0.2, 0.32], [0.44, 0.34], [0.46, 0.4], [0.38, 0.56], [0.2, 0.64], [0, 0.66]], galvanised, 'metal', 20);
+  }
+  for (const [x, z, h, r] of [[3.3, -3.4, 2.8, 0.09], [3.75, -3.6, 3.3, 0.12], [4.2, -3.3, 2.4, 0.075]]) {
+    const y0 = roofY(z), y1 = y0 + h;
+    lathe(d, x, y0, z, [[r + 0.12, 0], [r + 0.02, 0.18], [r + 0.01, 0.2]], 0x6d7477, 'metal', 14);
+    d.rod([x, y0, z], [x, y1, z], r, 0xc5cbcc, 'stainless', 14);
+    lathe(d, x, y1 + 0.06, z, [[0.012, -0.06], [r * 2.4, 0], [r * 2.4, 0.03], [0, 0.15]], 0xc5cbcc, 'stainless', 14);
+    for (const s of sides) d.rod([x + s * r * 0.7, y1 - 0.01, z], [x + s * r * 0.7, y1 + 0.07, z], 0.006, 0xc5cbcc, 'stainless', 4);
+    for (let k = 0; k < 3; k++) {
+      const a = k * tau / 3 + x, gx = x + 1.3 * Math.cos(a), gz = z + 1.3 * Math.sin(a);
+      d.rod([x, y0 + h * 0.7, z], [gx, roofY(gz) + 0.02, gz], 0.006, galvanised, 'metal', 4);
+    }
+  }
+  const mx = -15.6, mz = -4.2, my = roofY(mz);
+  d.box(mx, my + 0.06, mz, 0.7, 0.12, 0.7, 0x5a6164, 'metal');
+  d.rod([mx, my, mz], [mx, my + 4.6, mz], 0.05, galvanised, 'metal', 10);
+  for (let k = 0; k < 3; k++) {
+    const a = k * tau / 3 + 0.3;
+    d.box(mx + 0.17 * Math.cos(a), my + 4.0, mz + 0.17 * Math.sin(a), 0.16, 1, 0.07, 0xd9dcda, 'powder', 0, -a);
+  }
+  d.rod([mx, my + 4.6, mz], [mx, my + 4.72, mz], 0.035, glow(0xff2a1a, 3), 'light', 10);
+}
+
+// CCTV on the parapet watching the quay: wall plate, arm and a housing
+// tilted down, with its sunshield and dark lens.
+function cctv(d, x, y, yaw) {
+  const z = TW.para;
+  d.box(x, y, z - 0.01, 0.1, 0.16, 0.02, 0xdfe2e0, 'powder');
+  d.box(x, y, z - 0.17, 0.05, 0.05, 0.32, 0xdfe2e0, 'powder');
+  const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.45, yaw, 0, 'YXZ')).setPosition(x, y - 0.08, z - 0.4);
+  d.add(new THREE.BoxGeometry(0.12, 0.12, 0.34).applyMatrix4(m), 0xe9ebe8, 'powder');
+  d.add(new THREE.BoxGeometry(0.16, 0.012, 0.42).translate(0, 0.07, -0.03).applyMatrix4(m), 0xe9ebe8, 'powder');
+  d.add(new THREE.BoxGeometry(0.075, 0.075, 0.01).translate(0, 0, -0.172).applyMatrix4(m), 0x050607, 'glass');
+}
+
+function terminalFacade(level, d) {
+  const runs = facadeRuns(), pipes = [-12, -10.45, -6.15, 6.15, 10.45, 15.2];
+  // The name in channel letters, TIDEWAY in the port's teal.
+  const feet = channelLetters(d, 'TIDEWAY FERRY TERMINAL', 0.6, 0.085, 0, 5.49, TW.para - 0.105, 0.08,
+    i => i < 7 ? glow(0x8ff6ec, 2.2) : glow(0xfff2df, 2.5), 0x1c2023);
+  const mat = facadeMaterial(level, facadeWeather(runs, pipes, feet), runs.filter(r => !r.full).flatMap(r => r.mullions.slice(1, -1)));
+  // The precast skin, 3 mm proud of the wall, cut round the glazing, the
+  // doorways, the signs, the post casings and the service bays.
+  const holes = [
+    ...runs.map(r => [r.x0, r.x1, r.y0, r.y1]),
+    ...platformPosts.map(p => [p - TW.cas, p + TW.cas, 0, TW.soffit]),
+    [gateOffset - 1.4, gateOffset + 1.4, 0, 3.35], [-17, -14.2, 0, 3.15],
+    [0.765, 5.435, 3.6, 4.69], [-17.42, -13.78, 3.725, 4.635],
+    ...[-7.9, 7.9, 12.98].map(x => [x - 1.445, x + 1.445, 0.945, 3.435]),
+    [-19.01, -17.69, 0, 3.82], [16.44, 17.76, 0, 3.82],
+  ];
+  const skin = rectsMinus(-20, 20, 0, TW.soffit, holes).map(([a, b, c, e]) =>
+    new THREE.PlaneGeometry(b - a, e - c).rotateY(Math.PI).translate((a + b) / 2, (c + e) / 2, glassZ));
+  level.mesh(mat, mergeGeometries([...skin, ...parapetFaces()]), { worldUV: 2, cast: false });
+  const panes = runs.map(r => new THREE.PlaneGeometry(r.x1 - r.x0, r.y1 - r.y0).rotateY(Math.PI)
+    .translate((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, glassZ));
+  level.mesh(terminalGlass(level), mergeGeometries(panes), { cast: false });
+  curtainWall(d, runs);
+  coping(d);
+  soffitLight(d);
+  entrance(d);
+  roofPlant(d);
+  for (const x of pipes) downpipe(d, x);
+  for (const x of [-6.6, 6.6]) cctv(d, x, 5.95, x * 0.05);
+  // A slot drain along the foot of the full-height glazing.
+  const full = runs.find(r => r.full), cx = (full.x0 + full.x1) / 2, w = full.x1 - full.x0 - 0.1;
+  d.box(cx, 0.006, TW.face - 0.09, w, 0.012, 0.16, 0x1f2224, 'metal');
+  for (let i = 0, n = Math.floor(w / 0.1); i < n; i++) d.box(cx - w / 2 + (i + 0.5) * w / n, 0.0125, TW.face - 0.09, 0.05, 0.002, 0.1, 0x070808, 'laminate');
+}
+
 export function harbourDetail(level, d, put) {
   const lights = [];
   ferry(d, put);
@@ -2381,6 +3120,7 @@ export function harbourDetail(level, d, put) {
   farQuay(d, lights);
   containerMesh(level);
   roofs(d, lights);
+  terminalFacade(level, d);
   // Quay lamps, the ferry's deck floodlights and masthead lights.
   for (const x of [-34, -22, -10, 10, 22, 34]) lights.push({ p: V(x, 4.75, -26.75), color: warmLamp, k: 3 });
   for (const a of [-23, -15.6, -7.2, 1.2, 8.3]) lights.push({ p: V(a, 8.8, ZC + 6.75), color: 0xfff0d0, k: 1.6 });

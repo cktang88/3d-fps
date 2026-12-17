@@ -1,7 +1,7 @@
 import { loadMapTextures } from './maps/MapTextures.js';
 import { ageSign } from './maps/Signage.js';
 import { fitMapSun } from './MapSun.js';
-import { applyNight, matchConditions } from './Conditions.js';
+import { NIGHT, applyNight, matchConditions } from './Conditions.js';
 import { dressDepot } from './DepotDetail.js';
 import * as THREE from 'three';
 import { MAPS } from './Maps.js';
@@ -23,7 +23,7 @@ import { buildTransferHall } from './TransferHall.js';
 import { buildSidings } from './Sidings.js';
 import { prepareSkyRanges, prepareStaticBatch } from './StaticBatch.js';
 import { DEG } from '../core/MathUtil.js';
-import { Materials, DECAL_ATLAS } from './Materials.js';
+import { Materials, DECAL_ATLAS, applyGlassSpecular } from './Materials.js';
 import { orientHDR, clampedHDR, installAtmosphere, buildLightShafts, buildDust } from './LevelEnv.js';
 import { applyProbes, probeUniforms, setupProbes } from '../render/SceneProbes.js';
 import { bakeIrradianceAt, bakeLamps, bakeUniforms, clearBake } from './LampBake.js';
@@ -45,8 +45,10 @@ const NIGHT_SKY = `
               vec3 d = normalize(vSkyDir);
               float el = d.y;
               float town = smoothstep(-0.7, 0.9, d.z);
-              vec3 horizon = mix(vec3(0.016, 0.017, 0.019), vec3(0.075, 0.058, 0.042), town);
-              vec3 col = mix(horizon, vec3(0.011, 0.011, 0.013), pow(clamp(el, 0.0, 1.0), 0.5));
+              // Rain cloud over a lit city: the base glows sodium-brown all
+              // round, strongest over the town, never black.
+              vec3 horizon = mix(vec3(0.046, 0.04, 0.035), vec3(0.115, 0.086, 0.06), town);
+              vec3 col = mix(horizon, vec3(0.021, 0.019, 0.019), pow(clamp(el, 0.0, 1.0), 0.5));
               vec2 cp = d.xz / max(el + 0.08, 0.08) * 0.35 + vec2(uTime * 0.004, 0.0);
               float n = texture2D(uNoise, cp * 0.11).r * 0.6 + texture2D(uNoise, cp * 0.37 + 0.3).g * 0.4;
               col *= mix(0.72, 1.4, smoothstep(0.35, 0.75, n) * (0.4 + 0.6 * town) * (1.0 - smoothstep(0.1, 0.8, el) * 0.5));
@@ -2133,7 +2135,7 @@ export class Level {
       applyNight(this, hemi);
       const grade = g.renderer.grade?.uniforms;
       grade?.get('exposure') && (grade.get('exposure').value = 1.3);
-      grade?.get('lift')?.value.set(0.004, 0.0045, 0.005);
+      grade?.get('lift')?.value.set(0.007, 0.0075, 0.008);
       grade?.get('contrast') && (grade.get('contrast').value = 0.32);
       Materials.unify.indoorAmount.value = 0.85;
       // With no key light, contact occlusion carries the grounding at night:
@@ -2145,6 +2147,10 @@ export class Level {
       // detail, the hall still reading brighter (partial compensation).
       const ex = grade?.get('exposure'), last = new THREE.Vector3(1e9, 0, 0);
       let t = 0;
+      // Haze is in the wet air outside. Inside the hall, the lobbies or a
+      // tram the camera looks through still air, so the fog thins.
+      const clear = [...this.indoorVolumes, ...(this.clearAir ?? [])];
+      const fog = g.renderer.scene.fog;
       const BASE = 1.3, REF = 0.4, FLOOR = 0.08, K = 0.55;
       this.meter = (cam) => {
         if (!ex) return;
@@ -2155,6 +2161,10 @@ export class Level {
         const cut = p.distanceToSquared(last) > 16;
         const dt = Math.min(0.25, (now - t) / 1000);
         ex.value = cut ? target : ex.value + (target - ex.value) * (1 - Math.exp(-dt / (target < ex.value ? 0.4 : 0.8)));
+        if (fog?.isFogExp2) {
+          const want = clear.some((b) => b.containsPoint(p)) ? NIGHT.fog * 0.3 : NIGHT.fog;
+          fog.density = cut ? want : fog.density + (want - fog.density) * (1 - Math.exp(-dt / 0.5));
+        }
         last.copy(p); t = now;
       };
     }
@@ -2188,6 +2198,7 @@ export class Level {
       if (o.isMesh || o.isInstancedMesh) {
         for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
           applyProbes(m);
+          if (this.probes && this.mats.surfaceOf?.get?.(m) === 'glass') applyGlassSpecular(m);
           if (m?.userData?.unify) continue;
           this.mats.applyUnify(m, o.isSkinnedMesh ? 'character' : 'prop');
         }

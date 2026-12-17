@@ -156,11 +156,20 @@ export function hallFloor(level, key, route) {
     }
     // Plus or minus 3% between panels, and the cloud within a panel.
     diffuseColor.rgb = col * (.97 + .06 * jit) * (.97 + .06 * cloud);
-    // Polished to 0.18; traffic dulls a 0.8 m band along the route.
+    // Polished to 0.16-0.22, a little different on every panel, so the
+    // reflections change from slab to slab. Traffic dulls a 0.8 m band
+    // along the route, scuffed in the walking direction.
     vec2 lane = hallRoute(vUWP.xz);
     float wear = (1. - smoothstep(.25, .55, lane.x)) * (.75 + .25 * cloud);
-    roughnessFactor = mix(.18, .3, wear) + .03 * (jit - .5);
+    float scuff = mix(hallNoise(vec2(lane.y * 3., lane.x * 25.), 14u), .5, smoothstep(.01, .03, px));
+    roughnessFactor = mix(.16 + .06 * hallHash(cell, 4u), .28 + .1 * scuff, wear);
     diffuseColor.rgb *= 1. + .04 * wear;
+    // The polishing pad rides over the divider strips, so the last 30 mm
+    // of each panel stay hazy: every joint breaks the reflections.
+    vec2 toJoint = min(f, 1. - f) * 1.2;
+    float haze = mix(1. - smoothstep(.004, .03, min(toJoint.x, toJoint.y)), .05, smoothstep(.01, .03, px));
+    roughnessFactor += .16 * haze;
+    diffuseColor.rgb *= 1. - .05 * haze;
     // Zinc divider strips between the panels: grey, satin and dull.
     diffuseColor.rgb = mix(vec3(.3, .31, .31), diffuseColor.rgb, joint);
     roughnessFactor = mix(.45, roughnessFactor, joint);
@@ -232,6 +241,10 @@ export function hallFloor(level, key, route) {
       uint h = (q.x * 1597334677u) ^ (q.y * 3812015801u) ^ (seed * 2654435769u);
       h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
       return float(h >> 8) / 16777216.;
+    }
+    float hallNoise(vec2 p, uint seed) {
+      vec2 i = floor(p), f = fract(p), s = f * f * (3. - 2. * f);
+      return mix(mix(hallHash(i, seed), hallHash(i + vec2(1, 0), seed), s.x), mix(hallHash(i + vec2(0, 1), seed), hallHash(i + 1., seed), s.x), s.y);
     }
     ${chipPicker('hallChip', HALL_CHIPS)}
     ${chipPicker('hallBig', HALL_BIG)}
@@ -377,6 +390,48 @@ const stopGlsl = /* glsl */`
   }
 `;
 
+// The footway boarding kerb for the west car runs x -20.96 to -4.24 with
+// its ramps (BOARD in TidewayStreet); no yellow lines run along it.
+const BOARD_ENDS = [-20.96, -4.24];
+const BOARD_MID = ((BOARD_ENDS[0] + BOARD_ENDS[1]) / 2).toFixed(2), BOARD_HALF = ((BOARD_ENDS[1] - BOARD_ENDS[0]) / 2).toFixed(2);
+// The sett channel in front of the footway kerb begins at z 22.695.
+const KERB_CHANNEL = '22.695';
+// Street lanterns on the catenary poles (catenaryPole in TidewayStreet).
+const STREET_LAMPS = [[-22, 24.42], [-3, 24.42], [2.3, 24.42], [24, 24.42]];
+const LAMP_Y = 5.48;
+// Pieces of the tramway asphalt, in metres: a box's signed distance, an
+// antialiased line of half width hw, and a cast-iron cover set flush. q is
+// metres from the cover's centre and lid the signed distance to the lid's
+// edge. Raised studs on a 40 mm grid turned 45 degrees are worn bright on
+// top with grit between, inside a plain rim; a dark joint rings the lid and
+// a round lid has two lifting keyholes `keys` either side. Returns colour,
+// and in w how much is bright worn crown; the world normal tilts on the
+// stud flanks.
+const roadGlsl = /* glsl */`
+  float roadBox(vec2 q, vec2 h) {
+    vec2 e = abs(q) - h;
+    return max(e.x, e.y);
+  }
+  float roadLine(float d, float hw, float px) {
+    return 1. - smoothstep(hw - .5 * px, hw + .5 * px, abs(d));
+  }
+  vec4 ironCover(vec2 q, float lid, float keys, float px, inout vec3 nW) {
+    float fade = 1. - smoothstep(.005, .018, px);
+    vec2 l = fract(mat2(.7071, .7071, -.7071, .7071) * q / .04) - .5;
+    float s = max(abs(l.x), abs(l.y));
+    float top = 1. - smoothstep(.26, .3, s), flank = smoothstep(.26, .3, s) * (1. - smoothstep(.38, .42, s));
+    vec2 dir = mat2(.7071, -.7071, .7071, .7071) * (abs(l.x) > abs(l.y) ? vec2(sign(l.x), 0.) : vec2(0., sign(l.y)));
+    float field = 1. - smoothstep(-.03 - px, -.03 + px, lid);
+    nW = normalize(vec3(dir.x, 0., dir.y) * flank * field * fade * .8 + vec3(0., 1., 0.));
+    float crown = mix(.8, mix(.45, top, fade), field);
+    vec2 k = vec2(abs(q.x) - keys, q.y);
+    float hole = keys > 0. ? (1. - smoothstep(.022 - px, .022 + px, abs(k.x))) * (1. - smoothstep(.008 - px, .008 + px, abs(k.y))) : 0.;
+    float dark = max(1. - smoothstep(.004, .004 + px, abs(lid)), hole);
+    vec3 col = mix(mix(vec3(.03, .028, .026), vec3(.15, .14, .13), crown), vec3(.012), dark);
+    return vec4(col, crown * (1. - dark));
+  }
+`;
+
 // The outer totems stand back from the trams, clear of the door zone. On
 // the east side the deck pier fills x 14.7-16, so that totem stands west of it.
 export function tramAds(s) {
@@ -411,7 +466,7 @@ export function platform(level, key, sign) {
     bool foot = deck.y > 22.9 && abs(deck.x) < 33.3;
     // Its flags, tactile strip and litter filter on the pixel footprint.
     vec2 deckDx = dFdx(deck), deckDy = dFdy(deck), deckFw = abs(deckDx) + abs(deckDy);
-    float footJoint = 0., footPool = 0., footStreak = 1.;
+    float footJoint = 0., footPool = 0., footStreak = 1., roadWater = 0.;
     bool gate = !foot && abs(deck.x) < 40. && (abs(deck.x) > 30. || (abs(deck.x) > 20. && abs(deck.y) < 10.));
     if ((gate || foot || (abs(deck.x) <= 30. && abs(deck.y) >= 10.)) && vUWN.y > .8 && uUnifyMode < 1.5) {
       // The platform is paved. The tramway beyond its edge is asphalt with
@@ -422,6 +477,84 @@ export function platform(level, key, sign) {
       float road = foot ? 0. : step(stop ? ${STOP.edge.toFixed(2)} : 19.95, deck.y) * step(stopX, 33.3);
       float paving = road < .5 && (gate || (deck.y > 13. && deck.y < 19.95)) ? min(mask.x, mask.y) : 1.;
       diffuseColor.rgb *= (.53 + .47 * paving) * mix(.84 + .31 * pits.b, .5 + .08 * pits.b, road);
+      if (road > .5) {
+        // Tramway asphalt in street metres. Pale chippings show where the
+        // surface has worn, buses polish two wheel paths outside the rails,
+        // patches and a service trench have been relaid, every saw cut and
+        // crack is sealed with bitumen, two iron covers sit flush and the
+        // lines are worn to a ghost. The detail varies the tone about its
+        // mean; only the rain below darkens the road as a whole.
+        float px = max(deckFw.x, deckFw.y);
+        vec3 nW = vec3(0., 1., 0.);
+        // Pale stones and dark voids in equal share average away with distance.
+        float chip = textureGrad(uNoise, deck * 7.3 + .21, deckDx * 7.3, deckDy * 7.3).g;
+        float chips = .3 * smoothstep(.64, .76, chip) - .3 * smoothstep(.36, .24, chip);
+        vec2 wk = vec2(.05, .3);
+        float wander = textureGrad(uNoise, deck * wk + .7, deckDx * wk, deckDy * wk).b;
+        float path = stripe(abs(deck.y - 21.5), 1. + .12 * (wander - .5), .36);
+        // Patches: about half of each 4.2 m run of road has one, and the
+        // gas trench crosses the road just west of the crossing.
+        float pc = floor(deck.x / 4.2);
+        vec2 pq = deck - vec2((pc + .5 + .38 * (uHash(vec2(pc, 4.7)) - .5)) * 4.2, mix(20.7, 22.35, uHash(vec2(pc, 5.9))));
+        float patchD = uHash(vec2(pc, 3.1)) < .45 ? roadBox(pq, vec2(.4 + .8 * uHash(vec2(pc, 6.3)), .3 + .35 * uHash(vec2(pc, 7.7)))) : 9.;
+        float trench = roadBox(deck - vec2(-2.68, 21.56), vec2(.28, 1.4)), cut = min(patchD, trench);
+        float relaid = 1. - smoothstep(-px, px, cut), newer = trench < .05 ? 1. : step(uHash(vec2(pc, 8.9)), .5);
+        float tone = (1. + chips * mix(1., .35, relaid * newer)) * mix(1., mix(1.24, .78, newer), relaid);
+        tone *= 1. - path * (.14 + .14 * uWet);
+        // Bitumen overbanding: on every cut, round the covers, and on cracks
+        // in a few areas. A crack is the noise's middle contour; dividing by
+        // its gradient keeps the band 3 cm wide in metres.
+        vec2 mq = deck - vec2(2.55, 21.5), vq = deck - vec2(-.95, 22.47);
+        float frame = min(roadBox(mq, vec2(.38)), roadBox(vq, vec2(.19, .14)));
+        float seal = 1. - smoothstep(.03, .03 + px, abs(cut));
+        seal = max(seal, 1. - smoothstep(.035, .035 + px, frame));
+        vec2 ck = vec2(.55, .8), cq = deck * ck + .37, cdx = deckDx * ck, cdy = deckDy * ck;
+        float c0 = textureGrad(uNoise, cq, cdx, cdy).r;
+        vec2 grad = vec2(textureGrad(uNoise, cq + vec2(.004, 0.), cdx, cdy).r - c0, textureGrad(uNoise, cq + vec2(0., .004), cdx, cdy).r - c0) * ck / .004;
+        float crackD = abs(c0 - .5) / max(length(grad), .05);
+        float zone = smoothstep(.6, .72, textureGrad(uNoise, deck * .11 + .19, deckDx * .11, deckDy * .11).b) * (1. - smoothstep(.01, .03, px));
+        seal = max(seal, zone * (1. - smoothstep(.015 * zone - .5 * px, .015 * zone + .5 * px, crackD)));
+        diffuseColor.rgb *= tone * mix(1., .45, seal);
+        roughnessFactor *= (1. - .3 * path) * mix(1., .4, seal);
+        normal = normalize(mix(normal, nonPerturbedNormal, seal));
+        // Double yellow lines in front of the sett channel, ending in bars
+        // where the boarding kerb begins, and dashed white lines either side
+        // of the crossing. They flake, wear through in the wheel paths and
+        // are missing where the trench was relaid. Chippings show through.
+        vec2 fk = vec2(1.3, 2.1);
+        float flake = textureGrad(uNoise, deck * fk + .5, deckDx * fk, deckDy * fk).r;
+        float off = step(${BOARD_ENDS[0]}, deck.x) * step(deck.x, ${BOARD_ENDS[1]});
+        float yellow = max(roadLine(deck.y - 22.615, .0375, px), roadLine(deck.y - 22.465, .0375, px)) * (1. - off);
+        yellow = max(yellow, roadLine(abs(deck.x - ${BOARD_MID}) - ${BOARD_HALF} - .1, .0375, px) * roadLine(deck.y - 22.54, .1125, px));
+        float dash = roadLine(fract((deck.y - 20.16) / .5) - .5, .3, px / .5) * step(.14, min(abs(deck.y - 20.78), abs(deck.y - 22.22)));
+        float white = roadLine(abs(deck.x) - 1.32, .05, px) * dash * step(deck.y, 22.36);
+        float wear = smoothstep(.3, .55, flake) * (1. - .45 * path) * (1. - .9 * relaid * newer) * .7;
+        vec3 paint = (yellow > white ? vec3(.38, .28, .06) : vec3(.4, .4, .38)) * (1. + 1.5 * chips);
+        diffuseColor.rgb = mix(diffuseColor.rgb, paint * mix(1., .7, uWet), max(yellow, white) * wear);
+        // In rain the asphalt darkens to about .05 and holds water: pools
+        // over about half of it, lying longest in the wheel ruts, and a
+        // 0.3 m channel against the kerb setts. Between pools it stays a
+        // rough film; the pools and the channel are near mirrors.
+        float rain = smoothstep(.15, .5, uWet);
+        vec2 lk = vec2(.22, .35);
+        float lie = textureGrad(uNoise, deck * lk + .41, deckDx * lk, deckDy * lk).b + .2 * path;
+        float shoreW = .02 + fwidth(lie);
+        float channel = 1. - smoothstep(.27, .3, ${KERB_CHANNEL} - deck.y);
+        roadWater = max(smoothstep(.5 - shoreW, .5 + shoreW, lie), channel) * rain;
+        diffuseColor.rgb *= mix(1., .48, rain) * mix(1., .72, roadWater);
+        float film = .4 * (1. - .25 * path) * mix(1., .6, seal);
+        roughnessFactor = mix(roughnessFactor, mix(film, mix(.12, .04, channel), roadWater), rain);
+        normal = normalize(mix(normal, nonPerturbedNormal, roadWater));
+        // The covers: a 600 mm manhole between the rails, a valve box by the kerb.
+        if (frame < 0.) {
+          bool manhole = roadBox(mq, vec2(.38)) < 0.;
+          vec4 iron = ironCover(manhole ? mq : vq, manhole ? length(mq) - .3 : roadBox(vq, vec2(.15, .1)), manhole ? .19 : 0., px, nW);
+          diffuseColor.rgb = iron.rgb * mix(1., .72, uWet);
+          roughnessFactor = mix(mix(.8, .45, uWet), mix(.4, .16, uWet), iron.w);
+          metalnessFactor = .55 * iron.w;
+          normal = normalize((viewMatrix * vec4(nW, 0.)).xyz);
+        }
+      }
       if (stop && deck.y > 19.) {
         // Raised stop: a lozenge warning strip behind the gold line, blister
         // paving where the crossing between the cars drops flush, and the
@@ -544,11 +677,12 @@ export function platform(level, key, sign) {
           // On the sheltered side a smoother film joins the pools of
           // reflected light. Exposed rail beds keep their rough breakup.
           p = mix(deck, p, .6 + .4 * smoothstep(18.,20.,deck.y));
-          if (foot) {
-            // On the footway the film breaks light into streaks running
-            // toward the viewer: displace along the view, wobble slowly
-            // sideways, and vary the strength across the streaks.
-            vec2 dirV = normalize(ray + vec2(1e-5)), sideV = vec2(-dirV.y, dirV.x);
+          vec2 dirV = normalize(ray + vec2(1e-5)), sideV = vec2(-dirV.y, dirV.x);
+          if (foot || road > .5) {
+            // On the footway and the road the film breaks light into streaks
+            // running toward the viewer: displace along the view, wobble
+            // slowly sideways, and vary the strength across the streaks. The
+            // road's pools draw them out further.
             // Streak coordinates go round the viewer by angle and slowly
             // outward with distance, so streaks keep their width on screen
             // wherever the viewer stands.
@@ -559,7 +693,8 @@ export function platform(level, key, sign) {
             vec3 sn = textureGrad(uNoise, su, sdx, sdy).rgb;
             // Looking down near one's feet the film has no streak direction.
             float grazing = smoothstep(.8, 3., length(ray));
-            p = deck + grazing * (dirV * (sn.r - .5) * (.3 + .04 * length(ray)) + sideV * (sn.g - .5) * .025);
+            float reach = foot ? .3 + .04 * length(ray) : .55 + .09 * length(ray);
+            p = deck + grazing * (dirV * (sn.r - .5) * reach + sideV * (sn.g - .5) * .025);
             footStreak = 1. + grazing * (.55 * smoothstep(.25, .75, textureGrad(uNoise, su * 1.6 + .37, sdx * 1.6, sdy * 1.6).b) - .3);
           }
           // Lit saloon windows and the open doors on the platform side of
@@ -589,8 +724,11 @@ export function platform(level, key, sign) {
           // Shop windows and fascias across the road, where no car is in the way.
           float shop = (25.64 - p.y) / max(.001, ray.y);
           float sx = p.x + ray.x * shop;
-          // Only fragments in front of the glass line see the windows.
-          if (ray.y > 0. && !behindCar && (p.y < 20.25 || (p.y > 22.75 && p.y < 25.6))) {
+          // Only fragments in front of the glass line see the windows, and
+          // from the road only where the ray leaves clear of a car.
+          float ye = (22.75 - p.y) / max(.001, ray.y), xe = abs(p.x + ray.x * ye);
+          bool carHides = p.y > 20.25 && p.y < 22.75 && xe > 5.05 && xe < 20.15 && ye < 3.06;
+          if (ray.y > 0. && !behindCar && !carHides && p.y < 25.6) {
             // Mullions about every 1.6 m and the transom break the glass.
             float bars = (.3 + .7 * smoothstep(.03, .07, abs(fract(sx / 1.6 + .5) - .5) * 1.6)) * (1. - .75 * stripe(shop, 2.62, .07));
             float low = stripe(shop, 1.85, 1.25) * bars, fascia = stripe(shop, 3.5, .3);
@@ -599,7 +737,18 @@ export function platform(level, key, sign) {
             glow += vec3(1.3,.8,.42) * low * stripe(sx, -9.8, 3.7);
             glow += vec3(1.25,.86,.5) * low * stripe(sx, 27.4, 5.1);
             glow += fascia * (vec3(.1,.7,.4) * stripe(sx, -19.4, 4.3) + vec3(1.,.55,.2) * stripe(sx, -9.8, 3.7)
-              + vec3(.9,.1,.12) * stripe(sx, 27.4, 4.8) + vec3(.5,.7,1.) * stripe(sx, -28.9, 3.5));
+              + vec3(.9,.1,.12) * stripe(sx, 27.4, 4.8) + vec3(.5,.7,1.) * stripe(sx, -28.9, 3.5)
+              + vec3(.62,.9,.72) * stripe(sx, -.9, 4.2));
+          }
+          // Street lanterns over the footway. Each image lies up the
+          // reflected ray at the lantern's height; the film draws it out
+          // toward the viewer and keeps it narrow across.
+          if (!behindCar && !carHides) {
+            ${STREET_LAMPS.map(([x, z]) => `{
+              vec2 q = p + ray * ${LAMP_Y.toFixed(2)} - vec2(${x.toFixed(2)}, ${z.toFixed(2)});
+              float a = dot(q, dirV), c = dot(q, sideV);
+              glow += vec3(1.,.82,.6) * 1.8 * exp(-c * c / .05 - a * a / (1. + .5 * length(ray)));
+            }`).join('\n')}
           }
           float canopy = (10.54 - p.y) / min(-.001, ray.y);
           if (ray.y < 0. && abs(p.x + ray.x * canopy) < 20.) {
@@ -645,18 +794,17 @@ export function platform(level, key, sign) {
           float film = 1. - smoothstep(18.,20.,deck.y);
           sheen = mix(sheen,.4 + .28 * pits.b, .62 * film);
           paving = mix(paving, .5 + .5 * paving, film);
-          // Asphalt holds broad shallow pools between the rails rather
-          // than a fine speckle.
-          float pool = smoothstep(.36, .62, texture2D(uNoise, deck * vec2(.06, .11)).b);
-          sheen = mix(sheen, .18 + .9 * pool * (.75 + .25 * fine.r), foot ? .55 : .85 * road);
         }
+        // The road mirrors in its pools and kerb channel, dimly between.
+        if (road > .5) sheen = mix(.1 + .12 * fine.r, 1.2 * (.8 + .2 * fine.r), roadWater) * footStreak;
         // Footway: the rough crowns give a dim smear, the wet joints and
         // standing pools a bright one.
         if (foot) sheen = (.13 + .87 * max(footJoint * .55, footPool)) * footStreak;
-        // Cool skylight in the shallow film, warm kick from practicals.
-        glow += vec3(.073,.088,.119) * (gate ? .44 : .76);
+        // Cool skylight in the shallow film, warm kick from practicals. The
+        // road's pools see mostly the dark street sky between the facades.
+        glow += vec3(.073,.088,.119) * (gate ? .44 : road > .5 ? .4 : .76);
         totalEmissiveRadiance += glow * sheen * paving * uWet * .54;
       }
     }
-  `, stopGlsl + reflections, { stationSigns: { value: sign.map } });
+  `, stopGlsl + roadGlsl + reflections, { stationSigns: { value: sign.map } });
 }

@@ -10,10 +10,12 @@ import * as THREE from 'three';
  * parallax-corrected against the box, and blend to the panorama outside.
  *
  * Level contract: `level.probes = [{ pos: [x, y, z], min: [...], max: [...],
- * gain?, mirror?: index }]`. A `mirror` entry reuses that probe's capture
- * flipped in x (symmetric rooms on either side of the map).
+ * gain?, mirror?: index, interior? }]`. A `mirror` entry reuses that
+ * probe's capture flipped in x (symmetric rooms on either side of the map).
+ * An `interior` probe serves only a camera inside its box: a tram saloon's
+ * windows mirror the lit car from within, while its skin outside does not.
  */
-export const MAX_PROBES = 8;
+export const MAX_PROBES = 10;
 const COLS = 2;
 const FADE = 0.25; // metres inside a probe box over which it fades in (pad boxes past their walls)
 
@@ -22,11 +24,11 @@ export const probeUniforms = {
   uProbeOn: { value: 0 },
   uProbeCount: { value: 0 },
   uProbeGain: { value: 1 },
-  uProbeDiffuse: { value: 0.35 },
+  uProbeDiffuse: { value: 0.22 },
   uProbeMin: { value: Array.from({ length: MAX_PROBES }, () => new THREE.Vector3()) },
   uProbeMax: { value: Array.from({ length: MAX_PROBES }, () => new THREE.Vector3()) },
   uProbePos: { value: Array.from({ length: MAX_PROBES }, () => new THREE.Vector3()) },
-  // x, y: atlas cell; z: 1 to mirror x; w: gain
+  // x, y: atlas cell; z: 1 to mirror x; w: gain, negative for an interior probe
   uProbeParam: { value: Array.from({ length: MAX_PROBES }, () => new THREE.Vector4()) },
 };
 
@@ -55,7 +57,7 @@ export function setupProbes(defs, size = 256) {
   });
   defs.forEach((d, i) => {
     const c = d.mirror === undefined ? d.cell : defs[d.mirror].cell;
-    u.uProbeParam.value[i].set(c % COLS, Math.floor(c / COLS), d.mirror === undefined ? 0 : 1, d.gain ?? 1);
+    u.uProbeParam.value[i].set(c % COLS, Math.floor(c / COLS), d.mirror === undefined ? 0 : 1, (d.gain ?? 1) * (d.interior ? -1 : 1));
   });
   return layout;
 }
@@ -108,6 +110,12 @@ vec3 probeSample(vec2 cell, vec3 dir, float roughness) {
 float probeWeight(int i, vec3 P) {
   vec3 d = min(P - uProbeMin[i], uProbeMax[i] - P);
   if (min(min(d.x, d.y), d.z) <= 0.0) return 0.0;
+  // An interior probe (negative gain) serves only a camera inside its box:
+  // from outside, the same surfaces show the surroundings instead.
+  if (uProbeParam[i].w < 0.0) {
+    vec3 c = min(cameraPosition - uProbeMin[i], uProbeMax[i] - cameraPosition);
+    if (min(min(c.x, c.y), c.z) <= 0.0) return 0.0;
+  }
   vec3 a = smoothstep(0.0, ${f(FADE)}, d);
   return a.x * a.y * a.z;
 }
@@ -136,7 +144,7 @@ vec3 probeBlend(vec3 P, vec3 R, float roughness, vec3 g, float k) {
     dir = normalize(mix(dir, R, smoothstep(0.55, 1.0, roughness)));
     vec4 prm = uProbeParam[i];
     if (prm.z > 0.5) dir.x = -dir.x;
-    acc = mix(acc, probeSample(prm.xy, dir, roughness) * (uProbeGain * prm.w * k), w);
+    acc = mix(acc, probeSample(prm.xy, dir, roughness) * (uProbeGain * abs(prm.w) * k), w);
   }
   return acc;
 }

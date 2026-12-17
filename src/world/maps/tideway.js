@@ -505,10 +505,7 @@ export function build(level) {
     }
     level.hallSigns.push(['T',33.27*s,2.1,0,3.8,0.95,s*halfPi]);
     edge(satin,33.315*s,0.76,0,0.054,0.084,4.72);
-    for (let i=-2;i<=2;i++) {
-      edge(satin,36.85*s,5.024,i*3,7.53,0.21,0.26);
-      edge(cool,36.85*s,4.906,i*3,5.55,0.039,0.152);
-    }
+    // The ceiling and its grid of recessed light lines are in TidewayHall.
     light(36.85*s,3.75,0,0xffe3b5,18,8);
     for (let z = -12; z <= 12; z += 4) {
       // Oak slats over black felt replace the corrugated dado (TidewayHall).
@@ -590,9 +587,14 @@ export function build(level) {
     { pos: [36.8, 1.7, 0], min: [32.75, -0.3, -12.75], max: [40.85, 5.4, 12.75] },
     { pos: [-36.8, 1.7, 0], min: [-40.85, -0.3, -12.75], max: [-32.75, 5.4, 12.75], mirror: 4 },
     { pos: [0, 2.4, 0], min: [-20.25, -0.3, -10.25], max: [20.25, 7.9, 10.25] },
+    // The tram saloons: at night their windows mirror the lit interior.
+    { pos: [-12.6, 1.6, 21.5], min: [-20.2, 0.2, 19.95], max: [-5, 3.45, 23.05], interior: true },
+    { pos: [12.6, 1.6, 21.5], min: [5, 0.2, 19.95], max: [20.2, 3.45, 23.05], mirror: 7, interior: true },
   ];
   // Every lamp, lightbox and lit sign is baked into an irradiance volume (LampBake.js).
   level.lampBake = { min: [-44, -1.5, -50], max: [44, 10.5, 32], surfaceGain: 4 };
+  // Still air inside the tram saloons: the night haze thins there (Level meter).
+  level.clearAir = [-12.6, 12.6].map((x) => new THREE.Box3(V(x - 7.55, 0.2, 20.2), V(x + 7.55, 3.4, 22.8)));
   // Hall-only furniture: the same colliders as the shared helpers, dressed
   // in indoor finishes by TidewayHall.
   const hallTotem = (x, z, i, reverse) => {
@@ -728,10 +730,11 @@ export function build(level) {
         const cupX = x + t * 0.91, cupZ = z - s * 0.65;
         for (let i = 0; i < 3; i++) {
           const a = cupX + i * 0.185, b = cupZ + (i % 2) * 0.14, h = 0.148 + 0.03 * i;
-          cyl(ivory, V(a, 1.18, b), V(a, 1.18 + h, b), 0.054, 12, { ...trim, r2: 0.072 });
+          // 24 sides: the cups are seen from arm's length at the counter.
+          cyl(ivory, V(a, 1.18, b), V(a, 1.18 + h, b), 0.054, 24, { ...trim, r2: 0.072 });
           // Keep the printed sleeve 3 mm outside the paper at both edges.
           const sleeve = dy => 0.057 + 0.018 * dy / h;
-          cyl(i % 2 ? navy : coral, V(a, 1.215, b), V(a, 1.299, b), sleeve(0.035), 12,
+          cyl(i % 2 ? navy : coral, V(a, 1.215, b), V(a, 1.299, b), sleeve(0.035), 24,
             { ...trim, r2: sleeve(0.119), open: true });
           pole(a, b, 1.18 + h, 0.019, 0.077, ivory);
           pole(a, b, 1.199 + h, 0.014, 0.067, silver);
