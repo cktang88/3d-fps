@@ -1020,7 +1020,7 @@ export function platform(level, key, sign) {
       roughnessFactor = sqrt(pow2(mix(roughnessFactor, wetR, wetK)) + normalAA * (1. - pool));
       metalnessFactor *= 1. - pool;
       normal = normalize(mix(normal, (viewMatrix * vec4(normalize(vec3(ripple.x, 1., ripple.y)), 0.)).xyz, pool));
-      if (uWet > .15 && uUnifyMode < .5 && !gate && (deck.y > 10. || deck.y < -10.) && vUWP.y < 2.5) {
+      if (uWet > .15 && uUnifyMode < .5 && !gate && (deck.y > 10. || deck.y < -10.)) {
         // Lit things the probes cannot place, reflected by water's Fresnel
         // and blurred by this film's lobe (as the probe's mip).
         float hEye = max(cameraPosition.y - vUWP.y, .15);

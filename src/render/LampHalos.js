@@ -96,9 +96,20 @@ function testLamps(lamps, level, physics) {
     const near = AROUND.filter(d => ray(m.pos, d, 1.2) < 1.2).length;
     m.drop = Math.min(20, ray(m.pos, DOWN, 20));
     m.enclosed ||= !m.indoor && round >= 7 && ray(m.pos, UP, 2) < 2;
-    // A lamp head out in the open, high over the ground: a street or quay lamp.
-    m.cone = !m.indoor && !m.enclosed && m.pos.y > 3 && near <= 1 && m.drop > 2.5 && m.power >= 0.3;
+    // A lamp head out in the open, high over the ground: a street or quay
+    // lamp. Under a canopy no rain falls through its light.
+    m.cone = !m.indoor && !m.enclosed && !underRoof(level, m.pos) && m.pos.y > 3 && near <= 1 && m.drop > 2.5 && m.power >= 0.3;
   }
+}
+/** Under one of the level's rain shelters (an angled one by its footprint). */
+function underRoof(level, p) {
+  return (level.rainShelters ?? []).some((b) => {
+    if (p.y > b.max.y + 0.5) return false;
+    const r = b.footprint;
+    if (!r) return p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z;
+    const dx = p.x - (b.min.x + b.max.x) / 2, dz = p.z - (b.min.z + b.max.z) / 2;
+    return Math.abs(dx * r.x + dz * r.y) < r.z && Math.abs(dz * r.x - dx * r.y) < r.w;
+  });
 }
 
 /** Outdoor lamps that light the rain, brightest first. */

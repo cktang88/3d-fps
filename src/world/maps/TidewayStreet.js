@@ -3463,9 +3463,8 @@ export function hallFrontage(level, d, { lit, print, rooms }, bays) {
     roughnessMap: tex(canvas(128, 256, (x, w, h) => film(x, w, h, 'rgb(0,20,0)', 'rgb(0,150,0)', 'rgb(0,64,0)')), false),
     transparent: true, opacity: 0.32, envMapIntensity: 2.4, depthWrite: false });
   level.mats.surfaceOf?.set(glazing, 'glass');
-  // The canopies keep most rain off: a few live beads, and no runs, since
-  // the film above already holds the dried run marks.
-  rainGlass(glazing, { drops: 0.4, runs: 0 });
+  // No live rain beads here: the canopies keep the rain off, and the film
+  // already carries the runs and dried drops.
 
   // A window into the concourse: a projecting precast surround for the
   // reveal, a stone sill, an anodised frame with a transom, the glazing,
