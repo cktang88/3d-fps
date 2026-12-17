@@ -682,50 +682,72 @@ function streetAtlas() {
 
   // ---- Roller shutter laths, 512 x 256, with tags and fly posters. The
   // corrugation is geometry; the card carries paint, rust and graffiti. ----
-  // A tag is one hand-sprayed stroke: looping letter-like curves joined
-  // without lifting the can, a soft halo of overspray, runs where the
-  // paint pooled, and the shop's grey buff paint rolled over older ones.
-  const tag = (x0, y0, size, c, letters) => {
-    const pts = [];
+  // Tags are words sprayed in one go. Each letter is its own skewed,
+  // wobbling glyph, its stroke a different weight as the can sped up or
+  // slowed: a soft overspray halo, a dark outline, the fill, a thin
+  // highlight, and runs where paint pooled under the letters. A throw-up
+  // is fat and outlined; a handstyle is a quick single colour line.
+  const tag = (word, x0, y0, size, fill, line, lean, throwUp) => {
     let x = x0;
-    for (let i = 0; i < letters; i++) {
-      const up = y0 - size * (0.7 + rnd() * 0.5), low = y0 + size * (0.05 + rnd() * 0.15);
-      pts.push([x, low], [x + size * (0.1 + rnd() * 0.2), up], [x + size * (0.3 + rnd() * 0.3), low - size * rnd() * 0.4]);
-      if (rnd() < 0.5) pts.push([x + size * 0.15, y0 - size * 0.35], [x + size * 0.55, y0 - size * (0.3 + rnd() * 0.4)]);
-      x += size * (0.45 + rnd() * 0.25);
-    }
-    const stroke = (width, colour, alpha) => {
-      ctx.globalAlpha = alpha; ctx.strokeStyle = colour; ctx.lineWidth = width;
-      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      ctx.beginPath(); ctx.moveTo(...pts[0]);
-      for (let i = 1; i + 1 < pts.length; i += 2) ctx.quadraticCurveTo(...pts[i], ...pts[i + 1]);
-      ctx.stroke();
+    const glyphs = [...word].map(ch => {
+      const s = size * (0.85 + rnd() * 0.35);
+      const g = { ch, x, y: y0 + (rnd() - 0.5) * size * 0.22, s, rot: lean + (rnd() - 0.5) * 0.22, sk: -0.2 - rnd() * 0.25, wt: 0.6 + rnd() * 0.8 };
+      ctx.font = `bold ${round(s)}px sans-serif`;
+      x += (ctx.measureText(ch)?.width ?? s * 0.6) * (throwUp ? 0.74 : 0.86) + (rnd() - 0.5) * s * 0.08;
+      return g;
+    });
+    const draw = (fn) => {
+      for (const g of glyphs) {
+        ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(g.rot); ctx.transform(1, 0, g.sk, 1, 0, 0);
+        ctx.font = `bold ${round(g.s)}px sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+        fn(g); ctx.restore();
+      }
     };
-    stroke(size * 0.34, c, 0.12);
-    stroke(size * 0.22, c, 0.2);
-    stroke(size * 0.11, '#111', 0.9);
-    stroke(size * 0.07, c, 1);
-    // Runs from the lowest points of the stroke.
-    for (const [px, py] of pts) if (py > y0 && rnd() < 0.6) {
-      const len = 6 + rnd() * size * 0.6;
-      ctx.globalAlpha = 0.85; rect(px - 1, py, 2, len, c); disc(px, py + len, 2, c);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.16; ctx.shadowColor = fill; ctx.shadowBlur = size * 0.3;
+    draw(g => { ctx.strokeStyle = fill; ctx.lineWidth = size * 0.28 * g.wt; ctx.strokeText(g.ch, 0, 0); });
+    ctx.shadowBlur = 0;
+    if (throwUp) {
+      ctx.globalAlpha = 0.95;
+      draw(g => { ctx.strokeStyle = line; ctx.lineWidth = size * 0.16 * g.wt; ctx.strokeText(g.ch, 0, 0); });
+      ctx.globalAlpha = 1;
+      draw(g => { ctx.fillStyle = fill; ctx.fillText(g.ch, 0, 0); });
+      ctx.globalAlpha = 0.5;
+      draw(g => { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.strokeText(g.ch, -size * 0.03, -size * 0.03); });
+    } else {
+      ctx.globalAlpha = 0.95;
+      draw(g => { ctx.strokeStyle = fill; ctx.lineWidth = size * 0.07 * g.wt; ctx.strokeText(g.ch, 0, 0); });
+    }
+    // Runs from under the letters, thin and ending in a bead.
+    ctx.globalAlpha = 0.85;
+    for (const g of glyphs) for (let k = 0; k < 2; k++) if (rnd() < (throwUp ? 0.55 : 0.35)) {
+      const px = g.x + g.s * (0.1 + rnd() * 0.45), py = g.y - g.s * 0.05, len = 5 + rnd() * size * 0.7, r = throwUp ? 1.4 : 0.9;
+      rect(px - r * 0.6, py, r * 1.2, len, throwUp ? line : fill); disc(px, py + len, r, throwUp ? line : fill);
     }
     ctx.globalAlpha = 1;
   };
+  // Rollered grey buff paint over older tags, its edges feathered where
+  // the roller ran dry.
   const buff = (x, y, w, h) => {
-    // Rollered grey buff paint with ragged ends.
+    ctx.shadowColor = '#7d8287'; ctx.shadowBlur = 10;
     rect(x, y, w, h, '#7d8287');
     for (let i = 0; i < 18; i++) rect(x + w - 4 + rnd() * 10, y + rnd() * h, 4 + rnd() * 8, 3 + rnd() * 8, '#7d8287');
+    ctx.shadowBlur = 0;
     ctx.globalAlpha = 0.25; for (let yy = y; yy < y + h; yy += 5) rect(x, yy, w, 2, '#6c7176'); ctx.globalAlpha = 1;
   };
+  const shutterTags = [
+    [['ROAM', 40, 170, 78, '#e8e4dc', '#141414', -0.05, true], ['kez', 330, 205, 34, '#1a1a1a', null, 0.08, false]],
+    [['DOSE', 210, 160, 74, '#e2345c', '#1b1b1b', 0.04, true], ['vek', 40, 210, 30, '#3fb0ff', null, -0.1, false]],
+  ];
   for (let k = 0; k < 2; k++) cell('shutter' + k, k * 512, 1152, 512, 256, (w, h) => {
     rect(0, 0, w, h, k ? '#8b9096' : '#9a9fa3');
     for (let y = 0; y < h; y += 8) { rect(0, y, w, 1, '#6f757b'); rect(0, y + 4, w, 1, '#b2b7ba'); }
     age(w, h, 0.35);
-    if (k) buff(40, 60, 190, 90); else buff(300, 30, 160, 120);
-    const tags = k ? ['#e2345c', '#1c1c1c', '#3fb0ff'] : ['#111111', '#f2c12e', '#f4f4f0'];
-    tags.forEach((c, i) => tag(30 + i * 160 + rnd() * 30, 120 + rnd() * 90, 50 + rnd() * 30, c, 3 + floor(rnd() * 3)));
-    rect(0, h - 30, w, 30, 'rgba(30,24,18,0.45)');
+    if (k) buff(40, 60, 150, 80); else buff(330, 40, 140, 110);
+    for (const t of shutterTags[k]) tag(...t);
+    // Road grime splashed up the bottom laths, fading upward.
+    ctx.fillStyle = grad(0, h - 46, 0, h, [[0, 'rgba(30,24,18,0)'], [1, 'rgba(30,24,18,0.5)']]);
+    ctx.fillRect(0, h - 46, w, 46);
   });
   cell('posters', 1024, 1152, 512, 256, (w, h) => {
     rect(0, 0, w, h, '#8f8a80');

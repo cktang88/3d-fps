@@ -102,7 +102,8 @@ function curve(pts) {
 //   12-17 belt seal, side glass and roof rail
 //   18-24 roof (or bonnet, or glass) to the centre line
 // 18-20 sit 1.8 mm apart and carry the bonnet shut line.
-const SIDE = [[0, -0.02, 0], [0.1, -0.004, 0.6], [0.3, 0, 1], [0.55, -0.002, 1], [0.78, -0.006, 0.6], [0.92, -0.018, 0.2], [1, -0.042, 0]];
+// The side carries a crease at about door-handle height (0.72).
+const SIDE = [[0, -0.02, 0], [0.1, -0.004, 0.6], [0.3, 0, 1], [0.62, -0.001, 1], [0.72, 0.003, 0.6], [0.9, -0.02, 0.2], [1, -0.042, 0]];
 const GREEN = [[0.03, 0.12], [0.07, 0.16], [0.5, 0.5], [0.9, 0.86], [0.97, 0.95], [1, 1]];
 const NP = 25, J_SIDE = 5, J_BELT = 12, J_ROOF = 17, J_GROOVE = 19;
 
@@ -602,6 +603,17 @@ function buildStyle(st) {
   const rb = shape.B(-L2) + st.rear.Ry;
   add('black', warpGeom(box(-L2 - 0.002, st.bumperSeam, 0, 0.006, 0.004, 1.1)));
   add('rubber', warpGeom(box(-L2 - 0.004, rb + 0.035, 0, 0.012, 0.07, 1.0)), 0x111213);
+  // Reversing lamps and reflectors either side of the diffuser.
+  for (const z of [-0.44, 0.44]) {
+    add('laminate', warpGeom(box(-L2 - 0.006, rb + 0.1, z, 0.008, 0.03, 0.11)), 0xc9cdd0);
+    add('tail', warpGeom(box(-L2 - 0.006, rb + 0.1, z * 0.78, 0.008, 0.022, 0.07)));
+  }
+  // Roof spoiler over the hatch glass, with the high brake lamp under it.
+  if (st.spoiler) {
+    const x = st.rearGlass[1], y = shape.T(x), zr = sec(x)[J_ROOF][0];
+    add('paint', new THREE.BoxGeometry(0.17, 0.024, zr * 2 - 0.03).rotateZ(-0.1).translate(x - 0.06, y + 0.006, 0).toNonIndexed());
+    add('tail', box(x - 0.135, y - 0.006, 0, 0.01, 0.012, 0.32));
+  }
 
   // Folded door mirrors, body colour, on gloss black sails.
   {
@@ -783,7 +795,6 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
       else if (k === 'clear' || k === 'privacy') batch[k].push(world(g), 0xffffff);
       else if (k === 'head') batch.lens.push(world(g), 0xffffff);
       else if (k === 'tail') (car.lit ? batch.tailLit : batch.tail).push(world(g), 0x7a0b0b);
-      else if (k === 'reverse') batch.tail.push(world(g), 0x9aa0a4);
       else if (SHELL_FINISH[k]) d.add(world(g), SHELL_FINISH[k][1], SHELL_FINISH[k][0]);
     }
     for (const [finish, g, color] of parts) {
@@ -794,6 +805,7 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
       } else if (finish === 'paint') batch.paint.push(world(g), car.paint);
       else if (finish === 'black') batch.paint.push(world(g), BLACK);
       else if (finish === 'drl') (car.lit ? batch.glow.push(world(g), new THREE.Color(1.15, 1.12, 1.05)) : d.add(world(g), DRL, 'laminate'));
+      else if (finish === 'tail') (car.lit ? batch.tailLit : batch.tail).push(world(g), 0x7a0b0b);
       else d.add(world(g), color, finish);
     }
     for (const [kind, g, color] of wheelSet(st, shape, car.steer, car.rim)) d.add(g.applyMatrix4(M), color, kind);

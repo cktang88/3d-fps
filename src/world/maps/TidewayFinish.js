@@ -721,7 +721,11 @@ export function platform(level, key, sign) {
             float saloon = stripe(a, 0., 5.95) * (1. - .6 * stripe(abs(a - 2.65), 0., .16))
               * (1. - .6 * stripe(abs(a - 4.6), 0., .16)) * (1. - .6 * stripe(abs(a - .7), 0., .16));
             float doors = stripe(abs(u), 0., .62) + stripe(abs(a - 5.3), 0., .62);
-            glow += vec3(1.05,.93,.76) * (stripe(y, 1.83, .7) * saloon + stripe(y, 1.36, 1.08) * doors);
+            // The strip just behind the edge units is all that sees the
+            // windows from above; the units beside it stay dull, so keep
+            // it from flaring there into a white band.
+            float units = stop ? 1. - .7 * smoothstep(19.5, 19.72, deck.y) : 1.;
+            glow += vec3(1.05,.93,.76) * units * (stripe(y, 1.83, .7) * saloon + stripe(y, 1.36, 1.08) * doors);
             glow += vec3(.86,.83,.78) * .18 * stripe(y, 2.56, .07);
           }
           // Headlamps at the outer cab of each car, tail lamps at the inner.
@@ -732,7 +736,10 @@ export function platform(level, key, sign) {
             float tail = stripe(abs(hit.x), 5.03, .1) * stripe(abs(hit.y - 21.5), 1.02, .12);
             float beam = stripe(abs(p.y - 21.5), .93, .65 + .35 * max(ahead, 0.));
             float throwLight = stripe(ahead, 1.4, 4.7) * smoothstep(0., .94, ahead);
-            glow += vec3(1.,.8,.56) * (.54 * beam * throwLight + 2.8 * head) + vec3(1.,.06,.04) * 1.6 * tail;
+            // On the dark wet road ahead the throw is a dim wash; at full
+            // strength the track past the cabs read as pale concrete.
+            float throwK = road > .5 ? .3 : .54;
+            glow += vec3(1.,.8,.56) * (throwK * beam * throwLight + 2.8 * head) + vec3(1.,.06,.04) * 1.6 * tail;
           }
           // Shop windows and fascias across the road, where no car is in the way.
           float shop = (25.64 - p.y) / max(.001, ray.y);

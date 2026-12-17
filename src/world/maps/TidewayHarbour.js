@@ -3303,7 +3303,7 @@ const FORE = { face: 20.19, y0: 0.556, y1: 5.13 };
 // Solid runs of each gable between its doors (as dressed in TidewayDetail),
 // the oak fins either side of the route board, and the board's frame.
 const foreRuns = s => s > 0 ? [[-9.98, -7.73], [-4.07, 9.98]] : [[-9.98, -7.92], [-4.88, 4.07], [7.73, 9.98]];
-const foreSign = s => s > 0 ? [-2.2, 2.2, 1.475, 2.765] : [-2.2, 2.2, 0.955, 3.285];
+const foreSign = s => s > 0 ? [-2.185, 2.185, 1.49, 2.75] : [-2.185, 2.185, 0.97, 3.27];
 const foreFins = [-2.768, 2.768];
 const forePacks = s => s > 0 ? [-8.85, -3.35, 6.3] : [-8.95, -3.75, 8.85];
 const foreExit = s => s > 0 ? 6.3 : 8.85;
@@ -3313,9 +3313,9 @@ function foreZones(s) {
   const zones = [];
   for (const [a, b] of foreRuns(s)) {
     // Clear of the opal posts that close each run.
-    let parts = [[a + 0.36, b - 0.36]];
-    for (const f of foreFins) parts = parts.flatMap(([u, v]) => f + 0.215 <= u || f - 0.215 >= v ? [[u, v]]
-      : [[u, f - 0.215], [f + 0.215, v]].filter(([p, q]) => q - p > 0.1));
+    let parts = [[a + 0.345, b - 0.345]];
+    for (const f of foreFins) parts = parts.flatMap(([u, v]) => f + 0.2 <= u || f - 0.2 >= v ? [[u, v]]
+      : [[u, f - 0.2], [f + 0.2, v]].filter(([p, q]) => q - p > 0.1));
     zones.push(...parts);
   }
   return zones;
@@ -3351,24 +3351,24 @@ function forecourtFacades(level, d) {
       const y = 3.3;
       d.box(out(0.006), y, z, 0.012, 0.3, 0.26, 0x24282b, 'powder');
       d.box(out(0.09), y + 0.03, z, 0.16, 0.2, 0.3, 0x2e3337, 'powder', 0.02);
-      d.box(out(0.1), y - 0.09, z, 0.13, 0.03, 0.26, 0x2e3337, 'powder', 0, 0, 0, -s * 0.35);
-      d.add(new THREE.PlaneGeometry(0.24, 0.11).rotateX(halfPi).rotateZ(-s * 0.35).translate(out(0.11), y - 0.108, z), glow(lamp.getHex(), 5), 'light');
+      d.box(out(0.1), y - 0.09, z, 0.13, 0.03, 0.26, 0x2e3337, 'powder', 0, 0, 0, s * 0.35);
+      d.add(new THREE.PlaneGeometry(0.24, 0.11).rotateX(halfPi).rotateZ(s * 0.35).translate(out(0.11), y - 0.108, z), glow(lamp.getHex(), 5), 'light');
       d.rod([out(0.02), y + 0.15, z], [out(0.02), y + 0.32, z], 0.012, 0x1b1d1f, 'metal', 6);
       level.interiorLight(out(0.4), y - 0.2, z, lamp.getHex(), 7, 9);
     }
-    // Fire exit: a flush steel leaf in a pressed frame, the sign above it
-    // and the keep-clear lettering on the leaf.
+    // Fire exit: a steel leaf in a pressed frame, set out in front of the
+    // skirting band, the sign above it and keep-clear lettering on the leaf.
     {
       const z = door, w = 1.0, h = 2.15;
-      d.box(out(0.002), h / 2, z, 0.004, h + 0.1, w + 0.2, 0x1e2124, 'powder');
-      for (const k of sides) d.box(out(0.03), (h + 0.05) / 2, z + k * (w / 2 + 0.035), 0.05, h + 0.05, 0.07, 0x50565a, 'powder');
-      d.box(out(0.03), h + 0.035, z, 0.05, 0.07, w + 0.14, 0x50565a, 'powder');
-      d.box(out(0.012), h / 2 - 0.005, z, 0.016, h - 0.02, w - 0.01, 0x4b5a52, 'powder');
-      d.box(out(0.02), 0.15, z, 0.006, 0.22, w - 0.06, 0x8e9599, 'metal');
-      for (const y of [0.35, 1.05, 1.8]) d.box(out(0.03), y, z - s * (w / 2 - 0.02), 0.04, 0.12, 0.03, 0x2a2e30, 'metal');
+      d.box(out(0.002), 1.15, z, 0.004, 2.3, w + 0.2, 0x1e2124, 'powder');
+      for (const k of sides) d.box(out(0.07), (h + 0.05) / 2, z + k * (w / 2 + 0.035), 0.13, h + 0.05, 0.07, 0x50565a, 'powder');
+      d.box(out(0.07), h + 0.035, z, 0.13, 0.07, w + 0.14, 0x50565a, 'powder');
+      d.box(out(0.085), h / 2 - 0.005, z, 0.016, h - 0.02, w - 0.01, 0x4b5a52, 'powder');
+      d.box(out(0.0945), 0.15, z, 0.003, 0.22, w - 0.06, 0x8e9599, 'metal');
+      for (const y of [0.35, 1.05, 1.8]) d.box(out(0.1), y, z - s * (w / 2 - 0.02), 0.04, 0.12, 0.03, 0x2a2e30, 'metal');
       const onto = (yb, dx) => (u, v) => [out(dx), yb + v, z - s * u];
-      letters(d, 'FIRE EXIT', 0.07, 0.013, 0xf3f1e8, onto(1.5, 0.0215));
-      letters(d, 'KEEP CLEAR', 0.07, 0.013, 0xf3f1e8, onto(1.36, 0.0215));
+      letters(d, 'FIRE EXIT', 0.07, 0.013, 0xf3f1e8, onto(1.5, 0.0935));
+      letters(d, 'KEEP CLEAR', 0.07, 0.013, 0xf3f1e8, onto(1.36, 0.0935));
       // The running-figure sign, back-lit green.
       d.box(out(0.03), 2.45, z, 0.05, 0.18, 0.44, 0xd5d9d6, 'powder', 0.01);
       d.box(out(0.0565), 2.45, z, 0.003, 0.15, 0.41, glow(0x19c25a, 2.2), 'light');
@@ -3377,13 +3377,15 @@ function forecourtFacades(level, d) {
     }
     // Downpipes from hoppers under the lintel to back-inlet gullies.
     for (const z of forePipes(s)) {
-      const px = out(0.075), r = 0.055, c = 0x2a3034;
+      // Held 0.1 m off the wall to clear the skirting band.
+      const px = out(0.1), r = 0.05, c = 0x2a3034;
       d.box(px, FORE.y1 - 0.2, z, 0.2, 0.26, 0.3, c, 'metal');
       lathe(d, px, FORE.y1 - 0.52, z, [[r, 0], [r, 0.02], [0.1, 0.13], [0.1, 0.19]], c, 'metal', 14);
       d.rod([px, 0.06, z], [px, FORE.y1 - 0.52, z], r, c, 'metal', 14);
       for (const y of [1.2, 2.6, 4.0]) {
         d.rod([px, y - 0.01, z], [px, y + 0.03, z], r + 0.014, 0x1f2326, 'metal', 14);
         d.box(out(0.008), y + 0.01, z, 0.016, 0.05, 0.2, 0x1f2326, 'metal');
+        d.box(out(0.03), y + 0.01, z, 0.05, 0.03, 0.03, 0x1f2326, 'metal');
       }
       d.rod([px, 0.014, z], [px, 0.07, z], r + 0.02, c, 'metal', 14);
       d.box(out(0.15), 0.007, z, 0.3, 0.014, 0.32, 0x1f2224, 'metal');

@@ -5,6 +5,7 @@ import { tidewayDetail } from './TidewayDetail.js';
 import { streetcar } from './TidewayTram.js';
 import { stopBays, streetLayers, tramStop, tramStreet } from './TidewayStreet.js';
 import { hallDetail } from './TidewayHall.js';
+import { forecourtCars } from './TidewayCars.js';
 import { harbourDetail, parapetMaterial, skyline, windbreakGlass } from './TidewayHarbour.js';
 import { STOP, edgeStone, gateOffset, hallFloor, officeWindows, platform, platformPosts, quayAds, stopFloor, tramAds } from './TidewayFinish.js';
 import { platformPrint, travelPrints } from './TidewayPrint.js';
@@ -513,7 +514,6 @@ export function build(level) {
     totem(s * 24, 11, 4, true, 6);
     if (s < 0) totem(-24, -11, 5, true, 2);
     else totem(28.92, -14.85, 5, true, 2);
-    for (const z of [-6, 6]) prop('car', s * 25.6, z, halfPi);
   }
   // Great hall. The sawtooth vault opens towards the sea. Rib pairs carry
   // the suspended boards, leaving the arrivals floor and its exits clear.
@@ -1085,6 +1085,8 @@ export function build(level) {
       { cx: s * 12.6, open: s < 0 ? [-1, 1] : [-1], number: s > 0 ? 'unit0' : 'unit1', lead: s }));
     tramStop(level, d, { paving: platform(level, 'asphalt', sign), forecourt: platform(level, 'forecourt', sign), line: gold, edgeUnits: edgeStone(level) });
     stopBays(level, d, put, street.lit, cladBays);
+    // Parked cars on both forecourts, with the old cars' colliders.
+    forecourtCars(level, d);
     tramStreet(level, d, { ...street, footway: platform(level, 'paving', sign) });
     street.finish();
   });
