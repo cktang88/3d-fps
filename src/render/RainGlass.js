@@ -33,18 +33,20 @@ uniform float uGlassRain; uniform float uGlassTime; uniform vec2 uGlassMix;
 varying vec3 vRgW; varying vec3 vRgN;
 float rgHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 // One layer of beads, s metres apart: xy the slope of the water, z its cover.
+// A bead is a small soft-edged lens: it tilts most part-way out and lies
+// flat again at the rim, so it shows as a point of light, never a dark ring.
 vec3 rgDrops(vec2 uv, float s, float density, float fw) {
   vec2 g = uv / s, c = floor(g), f = fract(g) - 0.5;
   if (rgHash(c) > density) return vec3(0.0);
-  vec2 o = (vec2(rgHash(c + 1.7), rgHash(c + 4.3)) - 0.5) * 0.36;
-  float r = 0.16 + 0.2 * rgHash(c + 9.1);
+  vec2 o = (vec2(rgHash(c + 1.7), rgHash(c + 4.3)) - 0.5) * 0.4;
+  float r = 0.12 + 0.14 * rgHash(c + 9.1);
   vec2 d = (f - o) / r;
   // A bead sags: flatter above, fuller below.
   d.y *= d.y > 0.0 ? 0.85 : 1.2;
   float q = dot(d, d);
   if (q >= 1.0) return vec3(0.0);
-  float vis = 1.0 - smoothstep(0.35, 0.9, fw / (r * s));
-  return vec3(d / max(sqrt(1.0 - q), 0.3) * 0.8, smoothstep(1.0, 0.6, q)) * vis;
+  float vis = 1.0 - smoothstep(0.7, 1.8, fw / (r * s)), e = 1.0 - q;
+  return vec3(d * (0.9 * e), e * e) * vis;
 }
 // Runs: in a few 8 cm columns a drop slides down a 1.6 m band, then waits.
 vec3 rgRuns(vec2 uv, float runs, float fw) {
@@ -62,12 +64,12 @@ vec3 rgRuns(vec2 uv, float runs, float fw) {
   float trail = ly - yh, w = 0.0018;
   if (trail > 0.0 && trail < 0.6 && abs(dx) < w) {
     float x = dx / w;
-    o = vec3(x / max(sqrt(1.0 - x * x), 0.3) * 0.4, 0.0, (1.0 - trail / 0.6) * 0.8);
+    o = vec3(x * (1.0 - x * x) * 0.6, 0.0, (1.0 - trail / 0.6) * 0.5);
   }
-  // The head: a bead heavier than the rest.
-  vec2 d = vec2(dx, (ly - yh) * (ly > yh ? 0.7 : 1.3)) / 0.0045;
+  // The head: a bead heavier than the rest, about a centimetre long.
+  vec2 d = vec2(dx, (ly - yh) * (ly > yh ? 0.7 : 1.3)) / 0.004;
   float q = dot(d, d);
-  if (q < 1.0) o = vec3(d / max(sqrt(1.0 - q), 0.3) * 0.5, smoothstep(1.0, 0.6, q));
+  if (q < 1.0) o = vec3(d * ((1.0 - q) * 0.9), (1.0 - q) * (1.0 - q));
   return o * vis;
 }`;
 
@@ -80,8 +82,9 @@ if (uGlassRain > 0.0) {
   vec2 uv = vec2(dot(vRgW, T), dot(vRgW, B));
   float fw = length(fwidth(uv));
   float amt = clamp(uGlassRain, 0.0, 1.0);
-  vec3 a = rgDrops(uv, 0.016, 0.5 * uGlassMix.x, fw);
-  vec3 b = rgDrops(uv + 3.7, 0.009, 0.4 * uGlassMix.x, fw);
+  // Beads 2 to 6 mm across, and a finer scatter of 1 to 3 mm.
+  vec3 a = rgDrops(uv, 0.012, 0.55 * uGlassMix.x, fw);
+  vec3 b = rgDrops(uv + 3.7, 0.007, 0.45 * uGlassMix.x, fw);
   vec3 c = hz ? vec3(0.0) : rgRuns(uv, 0.12 * uGlassMix.y, fw);
   vec3 sum = (a + b + c) * amt;
   float cover = clamp(max(max(a.z, b.z), c.z), 0.0, 1.0) * amt;
@@ -89,8 +92,8 @@ if (uGlassRain > 0.0) {
   normal = normalize(normal + (viewMatrix * vec4(T * sum.x + B * sum.y, 0.0)).xyz);
   // Beads too small to see still scatter: the pane reads a little rougher.
   roughnessFactor = max(roughnessFactor, mix(0.0, 0.16, smoothstep(0.004, 0.03, fw) * amt * uGlassMix.x));
-  // A bead scatters what is behind it: it reads as a spot on the pane.
-  diffuseColor.a = min(1.0, diffuseColor.a + cover * 0.22);
+  // A bead bends what is behind it a little: the faintest spot on the pane.
+  diffuseColor.a = min(1.0, diffuseColor.a + cover * 0.04);
 }`;
 
 /** Beads and runs of rain on a glass material. drops and runs scale the defaults (1, 1). */

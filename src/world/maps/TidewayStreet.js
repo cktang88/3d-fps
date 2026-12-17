@@ -400,10 +400,15 @@ function lettering(text, font, h, dep, bevel = 0.003) {
     s.holes = holes.map(hl => new THREE.Path(hl.map(v)));
     return s;
   });
+  return { ...builtUp(shapes, dep, bevel), width: width * h };
+}
+// Shapes extruded out of the wall by dep, split into the face and the
+// returns (the painted sides of a built-up letter or logo).
+function builtUp(shapes, dep, bevel = 0.003) {
   const g = new THREE.ExtrudeGeometry(shapes, { depth: dep - 2 * bevel, bevelEnabled: bevel > 0, bevelThickness: bevel,
     bevelSize: bevel * 0.7, bevelOffset: -bevel * 0.7, bevelSegments: 1, curveSegments: 1 });
   g.translate(0, 0, bevel);
-  // Each glyph adds its own pair of groups: caps (material 0), sides (1).
+  // Each shape adds its own pair of groups: caps (material 0), sides (1).
   const part = m => {
     const out = new THREE.BufferGeometry(), keep = g.groups.filter(q => q.materialIndex === m);
     const n = keep.reduce((t, q) => t + q.count, 0);
@@ -415,7 +420,7 @@ function lettering(text, font, h, dep, bevel = 0.003) {
     }
     return out;
   };
-  return { face: part(0), sides: part(1), width: width * h };
+  return { face: part(0), sides: part(1) };
 }
 
 // ---------------------------------------------------------------------------
@@ -490,8 +495,14 @@ function streetAtlas() {
     text('COIN LAUNDRY · SERVICE WASH · OPEN 7–23', 590, 86, 12, '#46637e', 'center', 'normal');
     age(w, h, 0.18);
   });
+  // Lit from a trough along its top edge: bright under each tube, falling
+  // off down the board and towards the ends.
   cell('pharmacy', 0, 288, 1024, 96, (w, h) => {
-    rect(0, 0, w, h, '#f1f3ef');
+    rect(0, 0, w, h, grad(0, 0, 0, h, [[0, '#f4f6f2'], [0.4, '#d9ddd7'], [1, '#9ea69f']]));
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 5; i++) glow((i + 0.5) * w / 5, -10, 90, 'rgba(60,62,58,0.9)');
+    ctx.globalCompositeOperation = 'source-over';
+    rect(0, 0, w, h, grad(0, 0, w, 0, [[0, 'rgba(0,0,0,0.22)'], [0.08, 'rgba(0,0,0,0)'], [0.92, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.22)']]));
     rect(0, h - 12, w, 12, '#138a4f');
     rect(0, 0, w, 3, '#138a4f');
     age(w, h, 0.16);
@@ -549,7 +560,7 @@ function streetAtlas() {
     text('TRAM INFO · TICKETS', 860, 46, 26, '#ffcf7a');
   });
 
-  // ---- Streetcar destination display: amber LED dot matrix ----
+  // ---- Tram destination display: amber LED dot matrix ----
   cell('dest', 1024, 0, 1024, 168, (w, h) => {
     rect(0, 0, w, h, '#050505');
     ctx.save();
@@ -564,7 +575,7 @@ function streetAtlas() {
     for (let y = 0; y < h; y += 7) rect(0, y, w, 3, '#050505');
   });
 
-  // ---- Terminus office back wall: timetable boards, network map, clock ----
+  // ---- Terminal office back wall: timetable boards, network map, clock ----
   cell('office', 1024, 264, 1024, 256, (w, h) => {
     rect(0, 0, w, h, grad(0, 0, 0, h, [[0, '#e9e6dc'], [1, '#b7b1a3']]));
     for (let x = 60; x < w; x += 300) glow(x + 90, 10, 200, 'rgba(255,250,235,0.6)');
@@ -835,8 +846,17 @@ function streetAtlas() {
     (w, h) => { rect(0, 0, w, h, '#e9e9e4'); text('PUSH', 64, 64, 34, '#222'); },
     (w, h) => { rect(0, 0, w, h, '#e9e9e4'); text('PULL', 64, 64, 34, '#222'); },
     (w, h) => { rect(0, 0, w, h, '#2b8a3e'); text('BILL', 64, 36, 22, '#fff'); text('PAY', 64, 62, 22, '#fff'); text('TOP-UP · PARCELS', 64, 98, 10, '#e7ffe9', 'center', 'normal'); },
+    (w, h) => {
+      // A lottery agent's mark: a gold star on a purple disc.
+      rect(0, 0, w, h, '#ffffff'); disc(64, 50, 40, '#5b2a86');
+      ctx.fillStyle = '#ffcf1f'; ctx.beginPath();
+      for (let k = 0; k < 10; k++) { const a = -PI / 2 + (k * PI) / 5, r = k % 2 ? 12 : 30; ctx.lineTo(64 + r * cos(a), 50 + r * sin(a)); }
+      ctx.fill();
+      text('LOTTERY', 64, 104, 17, '#5b2a86'); text('TICKETS SOLD HERE', 64, 120, 8, '#333', 'center', 'normal');
+    },
   ];
-  stickers.forEach((paint, i) => cell('stk' + i, i * 128, 1664, 128, 128, (w, h) => { paint(w, h); age(w, h, 0.1); }));
+  // Eight along one row; the ninth fills the spare cell at its end.
+  stickers.forEach((paint, i) => cell('stk' + i, i < 8 ? i * 128 : 1920, 1664, 128, 128, (w, h) => { paint(w, h); age(w, h, 0.1); }));
 
   // ---- Encaustic threshold mosaic, 256 x 256: tesserae, border and number ----
   for (let k = 0; k < 2; k++) cell('mosaic' + k, 1024 + k * 256, 1664, 256, 256, (w, h) => {
@@ -919,7 +939,7 @@ function streetAtlas() {
     rect(at(3) + 30, 40, 100, 88, '#5a4434'); for (let r = 0; r < 3; r++) { rect(at(3) + 34, 66 + r * 28, 92, 3, '#3a2b20'); books(at(3) + 36, 66 + r * 28, 88, 12, r * 5); }
     pill(at(3) + 160, 50, 46, 50, 10, '#26292c'); rect(at(3) + 181, 100, 5, 18, '#26292c'); rect(at(3) + 160, 118, 46, 5, '#26292c');
   });
-  // ---- Tram network map and fares for the terminus office window ----
+  // ---- Tram network map and fares for the terminal office window ----
   cell('netmap', 512, 1408, 512, 256, (w, h) => {
     rect(0, 0, w, h, '#f6f5f0'); rect(0, 0, w, 30, '#1d2b3a'); text('TIDEWAY TRAMS · NETWORK', 256, 16, 15, '#ffcf7a');
     ctx.lineCap = 'round';
@@ -995,21 +1015,6 @@ function streetAtlas() {
     ctx.beginPath(); ctx.arc(288, 96, 24, 0, 7); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(271, 79); ctx.lineTo(305, 113); ctx.stroke();
     age(w, h, 0.1);
-  });
-  // The platform's next-tram display: amber LEDs on black, two departures
-  // and the clock, on a 4 px LED pitch.
-  cell('pid', 1792, 1792, 256, 64, (w, h) => {
-    rect(0, 0, w, h, '#050505');
-    ctx.save();
-    ctx.shadowColor = 'rgba(255,170,40,0.9)'; ctx.shadowBlur = 4;
-    text('1 Harbour Jn', 8, 17, 17, '#ffb02e', 'left');
-    text('Due', 248, 17, 17, '#ffb02e', 'right');
-    text('2 Old Port', 8, 41, 17, '#f0a228', 'left');
-    text('7 min', 248, 41, 17, '#f0a228', 'right');
-    text('23:47', 128, 58, 10, '#c98a22');
-    ctx.restore();
-    for (let x = 0; x < w; x += 4) rect(x, 0, 1.5, h, '#050505');
-    for (let y = 0; y < h; y += 4) rect(0, y, w, 1.5, '#050505');
   });
   // The stop's name panel: a yellow tram roundel, the name and the lines.
   cell('stopHead', 1792, 1856, 256, 64, (w, h) => {
@@ -1875,7 +1880,11 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     mart: { text: 'HARBOUR MART', font: 'bold PX sans-serif', u: 0.4, cap: 0.3, face: hdr(0xffffff, 2.4), kind: 'light', side: 0xd8d8d2 },
     noodle: { text: 'NAMI NOODLE BAR', font: 'bold PX serif', u: 0.5, cap: 0.27, face: hdr(0xffb15a, 2.2), kind: 'light', side: 0x3a2418 },
     wash: { text: 'WASHHOUSE', font: 'bold PX serif', u: 0.57, cap: 0.32, face: 0x1f3f6e, kind: 'enamel', side: 0x1a3358 },
-    pharmacy: { text: 'PHARMACY', font: 'bold PX sans-serif', u: 0.5, cap: 0.32, face: hdr(0x20b865, 1.5), kind: 'light', side: 0xe9ece8 },
+    // A trading name and the trade underneath it, in green built-up letters.
+    pharmacy: [
+      { text: 'Harbour Chemist', font: 'bold PX serif', u: 0.5, v: 0.08, cap: 0.25, face: hdr(0x1fae60, 1.5), kind: 'light', side: 0xe9ece8, dep: 0.035 },
+      { text: [...'PHARMACY'].join('\u2009'), font: 'bold PX sans-serif', u: 0.5, v: -0.15, cap: 0.1, face: hdr(0x138a4f, 1.3), kind: 'light', side: 0xe9ece8, dep: 0.035 },
+    ],
     grill: { text: 'PIER GRILL', font: 'bold PX sans-serif', u: 0.4, cap: 0.34, face: hdr(0xfff3dc, 2.3), kind: 'light', side: 0x7a1016 },
   };
   const letters = (W, f, x, y, z, dep = 0.04) => {
@@ -1897,6 +1906,27 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     stallSill: prof([-0.06, 0.0], [0.07, -0.022], P.ovolo(0.07, -0.022, 0.085, -0.045, 2), [0.085, -0.07], [0.07, -0.075], [0.0, -0.075]),
   };
   const timber = { mart: 0x1d3a2b, noodle: 0x2a1a12, wash: 0x1f2f45, pharmacy: 0x183528, grill: 0x2a0d10 };
+
+  // The chemist's fascia: a green cross at each end, built up like the
+  // letters, and a slim trough light on brackets washing the board.
+  function chemistSign(W, cx, fy, cardW) {
+    const arm = 0.23, bar = 0.08, c = new THREE.Shape();
+    c.moveTo(-bar, -arm);
+    for (const [x, y] of [[bar, -arm], [bar, -bar], [arm, -bar], [arm, bar], [bar, bar], [bar, arm], [-bar, arm], [-bar, bar],
+      [-arm, bar], [-arm, -bar], [-bar, -bar]]) c.lineTo(x, y);
+    for (const sx of [-1, 1]) {
+      const x = cx + sx * (cardW / 2 - 0.5), cross = builtUp([c], 0.035);
+      W.add(cross.face.translate(x, fy - 0.01, 0.102), hdr(0x24c46c, 1.7), 'light');
+      W.add(cross.sides.translate(x, fy - 0.01, 0.102), 0xe9ece8, 'enamel');
+    }
+    const ty = fy + 0.33, tz = 0.31, tw = cardW - 0.3;
+    W.box(cx, ty, tz, tw, 0.07, 0.09, 0x2b2f2d, 'powder', 0.008);
+    W.box(cx, ty - 0.036, tz - 0.012, tw - 0.04, 0.002, 0.028, hdr(0xfff1dc, 1.4), 'light');
+    for (let k = 0; k < 5; k++) {
+      const x = cx - tw / 2 + 0.2 + k * (tw - 0.4) / 4;
+      W.box(x, ty + 0.005, (0.1 + tz - 0.045) / 2, 0.02, 0.03, tz - 0.045 - 0.1, 0x2b2f2d, 'powder');
+    }
+  }
 
   function shopfront(b, L0, L1, cx) {
     const W = S, zg = -0.14;
@@ -1930,9 +1960,10 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     const fw = L1 - L0 - 0.98, fy = 3.5;
     W.box(cx, fy, 0.05, fw, 0.68, 0.1, paint, 'enamel', 0.006);
     W.frame(SHOPP.bolection, cx, fy, fw, 0.68, 0.1, paint, 'enamel');
-    const f = FASCIA[b.shop], cardW = fw - 0.06;
+    const cardW = fw - 0.06;
     W.card(lit, b.shop, cx, fy, 0.101, cardW, 0.62, undefined, { wash: 0.62, pharmacy: 0.42 }[b.shop] ?? 1);
-    letters(W, f, cx - cardW / 2 + f.u * cardW, fy + 0.02, 0.102);
+    for (const f of [FASCIA[b.shop]].flat()) letters(W, f, cx - cardW / 2 + f.u * cardW, fy + (f.v ?? 0.02), 0.102, f.dep);
+    if (b.shop === 'pharmacy') chemistSign(W, cx, fy, cardW);
     W.run(SHOPP.cornice, [[L0, 0], [L1, 0]], 3.85, stone, 'stone');
     W.run(prof([0, 0], [0.38, 0], [0.38, 0.012], [0, 0.04]), [[L0, 0], [L1, 0]], 4.13, 0x4a4f52, 'metal');
     drip(level, W.at(L0, 0, 0.38), W.at(L1, 0, 0.38), 4.13);
@@ -2065,7 +2096,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   function signs(b, x0, x1, door, paint) {
     const W = S, zg = -0.14, iron = 0x17191b;
     const sticker = (id, x, y, s = 0.14, layer = print) => W.card(layer, id, x, y, zg - 0.004, s, s);
-    const plates = { mart: ['stk0', 'stk2', 'stk7'], noodle: ['stk0', 'stk3'], wash: ['stk2', 'stk1'], grill: ['stk0', 'stk3', 'stk2'] }[b.shop];
+    const plates = { mart: ['stk0', 'stk8', 'stk2', 'stk7'], noodle: ['stk0', 'stk3'], wash: ['stk2', 'stk1'], grill: ['stk0', 'stk3', 'stk2'] }[b.shop];
     const side = door < (x0 + x1) / 2 ? 1 : -1;
     plates.forEach((id, i) => sticker(id, door + side * (0.8 + i * 0.17), 1.42 - (i % 2) * 0.05));
     if (b.shop !== 'wash') sticker('stk4', door + side * 1.6, 2.2, 0.3, lit);
@@ -2089,7 +2120,10 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       }
       for (const e of sides) W.rod([x, y + h / 2 + 0.03, z + e * (w / 2 - 0.05)], [x, y + h / 2 + 0.1, z + e * (w / 2 - 0.05)], 0.005, iron, 'metal', 4);
     };
-    if (b.shop === 'mart') lightbox(x1 + 0.18, 3.3, 0.72, 0.38, 'mart', [0.76, 0, 0.2, 1]);
+    if (b.shop === 'mart') {
+      lightbox(x1 + 0.18, 3.3, 0.72, 0.38, 'mart', [0.76, 0, 0.2, 1]);
+      aBoard(level, W, door + side * 1.75, 0.3);
+    }
     if (b.shop === 'grill') lightbox(x0 - 0.18, 3.3, 0.86, 0.3, 'grill', [0.66, 0, 0.34, 1]);
     if (b.shop === 'wash') {
       bracket(x0 - 0.18, 3.25, 0.85, 0.45);
@@ -2754,7 +2788,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       W.run(prof([0, 0], [0.03, 0], P.ovolo(0.03, 0, 0, 0.035, 2), [0, 0.035]), [[p, 0], [q, 0]], FOOT + 0.44, 0x2b2f33, 'stone');
     }
     const paint = 0x1d2b3a, mid = (g0 + t1) / 2, [fa, fc] = span(g0, t1);
-    // Fascia with the terminus name in raised letters.
+    // Fascia with the terminal name in raised letters.
     W.box(lx(mid), 3.5, 0.05, t1 - g0, 0.68, 0.1, paint, 'enamel', 0.006);
     W.frame(SHOPP.bolection, lx(mid), 3.5, t1 - g0, 0.68, 0.1, paint, 'enamel');
     W.card(lit, 'terminus', lx(mid), 3.5, 0.101, t1 - g0 - 0.06, 0.62);
@@ -3004,7 +3038,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   const polish = strip(1024, 8, x => {
     x.fillStyle = '#6a6762'; x.fillRect(0, 0, 1024, 8);
     x.fillStyle = '#8f9295'; x.fillRect(0, 1, 1024, 6);
-    x.fillStyle = '#c6cacd'; x.fillRect(0, 2, 1024, 4);
+    x.fillStyle = '#b4b8bb'; x.fillRect(0, 2, 1024, 4);
     for (const [u, w, y, a] of film) { x.fillStyle = `rgba(98,68,44,${a})`; x.fillRect(u, y, w, 1); }
   }, true);
   const polishR = strip(1024, 8, x => {
@@ -3102,6 +3136,8 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   // Wall lanterns on the party walls and the substation's middle pier,
   // about 18 m apart, above the shop cornices.
   for (const x of [-24.6, -5.4, 12.8, 30.0]) wallLantern(level, d, x, 5.1);
+  kitchenExtract(level, d, -13.4, 4.48);
+  lockedBike(d, 8.746, 23.93);
   for (const s of sides) {
     const xw = s * 32.61;
     for (const y of [CW, MW]) {
@@ -3159,8 +3195,13 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
         d.rod([gx + e * 0.035, y, z], [gx + e * 0.05, y, z], 0.03, frame, 'metal', 12);
         d.bolt(gx + e * 0.05, y, z, 0.008, 0x8a8f92, e, 0, 0);
       }
-      // Manifestation: two bands of dots on both faces.
-      for (const y of [1.0, 1.5]) for (const e of sides) bands.push(patch(2.45, 0.1, 0.05).rotateY(e * PI / 2).translate(gx + e * 0.0355, y + lift, sz));
+      // Manifestation: two bands of small dots on both faces, either side of
+      // the 6-sheet case that fills the middle of the screen. Kept fine and
+      // faint so it reads as frit on the glass, not as part of a sign
+      // seen through it.
+      for (const y of [1.0, 1.5]) for (const e of sides) for (const k of sides) {
+        bands.push(patch(0.52, 0.1, 0.05).rotateY(e * PI / 2).translate(gx + e * 0.0355, y + lift, sz + k * 0.965));
+      }
       // Gutter along the canopy edge, its water channel and a downpipe
       // down the outer face of the post.
       const gz = sz + s * 1.82;
@@ -3197,6 +3238,17 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       d.rod([-3.44, 3.65, sz + s * 1.76], [3.44, 3.65, sz + s * 1.76], 0.022, navy, 'powder', 8);
       d.rod([s * 3.44, 3.65, sz - 1.76], [s * 3.44, 3.65, sz + 1.76], 0.022, navy, 'powder', 8);
     }
+    // Silt, moss and fallen leaves on the canopy top, banked against the
+    // nosings where the water stands, and a few whole leaves lying loose.
+    level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-shelter-silt', map: roofSilt(), transparent: true, depthWrite: false, roughness: 0.6,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
+    new THREE.PlaneGeometry(6.84, 3.48).rotateX(-PI / 2).translate(0, lift + 3.651, sz), { cast: false });
+    for (let i = 0; i < 14; i++) {
+      const a = (i * 2.39) % (2 * PI), edge = i % 3 ? 1.6 : 0.6 + (i % 5) * 0.2;
+      const lx = ((i * 0.618) % 1 - 0.5) * 6.4, lz = sz + (i % 2 ? 1 : -1) * edge;
+      d.add(leafGeo(0.05 + (i % 4) * 0.012).rotateY(a).translate(lx, 3.656 + (i % 3) * 0.002, lz),
+        [0x6b4a22, 0x8a5a1e, 0x5a4a1c, 0x7a3a18][i % 4], 'leaf');
+    }
     // A card validator on the post by the east screen.
     const vx = 3.085, vz = sz - 1.46;
     d.box(vx + 0.01, 1.2, vz, 0.02, 0.5, 0.1, steelC, 'stainless');
@@ -3204,7 +3256,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     d.box(vx + 0.065, 1.41, vz, 0.11, 0.06, 0.17, 0x2a2e31, 'powder', 0.01, 0, 0, -0.25);
     lit('validator', vx + 0.111, lift + 1.25, vz, 0.1, 0.1, PI / 2);
     d.rod([vx + 0.11, 1.1, vz], [vx + 0.114, 1.1, vz], 0.035, 0x2a2e31, 'laminate', 16);
-    level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-shelter-dots', color: 0xe8eef0, alphaMap: dots('#000', '#fff', 15), transparent: true, opacity: 0.7, depthWrite: false, roughness: 0.4 }),
+    level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-shelter-dots', color: 0xe8eef0, alphaMap: dots('#000', '#fff', 10), transparent: true, opacity: 0.45, depthWrite: false, roughness: 0.4 }),
       mergeGeometries(bands), { cast: false });
   };
   shelter(raiseDetail(d, STOP.top), STOP.top);
@@ -3615,20 +3667,22 @@ export function litterBins(level, d, spots) {
   const size = level.props?.trashCan?.size ?? { x: 0.77, y: 0.91, z: 0.55 };
   const w = size.x - 0.07, dep = size.z - 0.05, h = size.y + 0.02, black = 0x15181a, gilt = 0xb8913e;
   const label = lettering('LITTER', 'bold PX sans-serif', 0.06, 0.003, 0.0008);
+  // Satin powder coat, not lacquer: a glossy coat smeared every reflection
+  // along the hood. The shared wet pass leaves a thin sheen on the tops.
   // The hood is half a cylinder lying along the bin, squashed to 6 cm.
   const vault = new THREE.CylinderGeometry(1, 1, w - 0.02, 14, 1, false, 0, PI).rotateZ(PI / 2).scale(1, 0.06, dep / 2 + 0.005);
   let seed = 4127;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (const [x, z] of spots) {
     const y = stopFloor(x, z), body = h * 0.62, y0 = y + 0.06 + body, y1 = y + h - 0.09;
-    d.box(x, y + 0.03, z, w - 0.04, 0.06, dep - 0.04, 0x0c0d0e, 'enamel', 0.025);
-    d.box(x, y + 0.06 + body / 2, z, w, body, dep, black, 'enamel', 0.04);
+    d.box(x, y + 0.03, z, w - 0.04, 0.06, dep - 0.04, 0x0c0d0e, 'powder', 0.025);
+    d.box(x, y + 0.06 + body / 2, z, w, body, dep, black, 'powder', 0.04);
     for (let i = 1; i < 10; i++) {
       const u = x - w / 2 + (i * w) / 10;
       for (const e of sides) {
         if (abs(u - x) < 0.15 && e > 0) continue;
         const fz = z + e * (dep / 2 - 0.001);
-        d.rod([u, y + 0.1, fz], [u, y + 0.06 + body * 0.86, fz], 0.009, black, 'enamel', 6);
+        d.rod([u, y + 0.1, fz], [u, y + 0.06 + body * 0.86, fz], 0.009, black, 'powder', 6);
       }
     }
     d.box(x, y0 - 0.06, z, w + 0.008, 0.035, dep + 0.008, gilt, 'metal', 0.01);
@@ -3643,12 +3697,12 @@ export function litterBins(level, d, spots) {
     // The apertures are 12 cm deep, the liner's rolled rim across their sill.
     d.box(x, (y0 + y1) / 2, z, w - 0.1, y1 - y0, dep - 0.24, 0x050506, 'laminate');
     for (const a of sides) {
-      d.box(x + a * (w / 2 - 0.02), (y0 + y1) / 2, z, 0.04, y1 - y0, dep - 0.1, black, 'enamel');
-      for (const b of sides) d.box(x + a * (w / 2 - 0.04), (y0 + y1) / 2, z + b * (dep / 2 - 0.04), 0.08, y1 - y0, 0.08, black, 'enamel', 0.02);
+      d.box(x + a * (w / 2 - 0.02), (y0 + y1) / 2, z, 0.04, y1 - y0, dep - 0.1, black, 'powder');
+      for (const b of sides) d.box(x + a * (w / 2 - 0.04), (y0 + y1) / 2, z + b * (dep / 2 - 0.04), 0.08, y1 - y0, 0.08, black, 'powder', 0.02);
     }
     d.box(x, y0 + 0.01, z, w - 0.12, 0.02, dep - 0.1, 0x9aa0a3, 'stainless', 0.008);
-    d.box(x, y1 + 0.02, z, w + 0.02, 0.04, dep + 0.02, black, 'enamel', 0.018);
-    d.add(vault.clone().translate(x, y1 + 0.04, z), black, 'enamel');
+    d.box(x, y1 + 0.02, z, w + 0.02, 0.04, dep + 0.02, black, 'powder', 0.018);
+    d.add(vault.clone().translate(x, y1 + 0.04, z), black, 'powder');
   }
 }
 
@@ -3663,17 +3717,19 @@ export function litterBins(level, d, spots) {
 // Dark grey powder-coated steel punched on a 20 mm pitch. Each tile holds
 // four holes, each ringed by its own grime where dirt and rain settle, so
 // the repeat does not read.
+// Perforated steel for the bench pans: 5 mm round holes on an 8 mm square
+// pitch, cut right through (alpha tested), so the steel under the seat and
+// the paving show through. One 128 px tile holds four by four holes.
 function perforated() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const x = c.getContext('2d');
   x.fillStyle = '#3a3f43'; x.fillRect(0, 0, 128, 128);
-  for (const [u, v, k] of [[32, 32, 0.5], [96, 32, 0.3], [32, 96, 0.4], [96, 96, 0.6]]) {
-    const g = x.createRadialGradient?.(u, v, 8, u, v, 18 + k * 8);
-    g?.addColorStop?.(0, `rgba(26,24,20,${k})`); g?.addColorStop?.(1, 'rgba(26,24,20,0)');
-    x.fillStyle = g ?? '#33373a'; x.fillRect(u - 30, v - 30, 60, 60);
-    x.fillStyle = '#0a0b0b'; x.beginPath(); x.arc(u, v, 9, 0, 7); x.fill();
-  }
+  // A darker lip round each hole where the punch dished the sheet.
+  x.fillStyle = '#25292c';
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { x.beginPath(); x.arc(16 + 32 * i, 16 + 32 * j, 12.5, 0, 7); x.fill(); }
+  x.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { x.beginPath(); x.arc(16 + 32 * i, 16 + 32 * j, 10, 0, 7); x.fill(); }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
@@ -3683,7 +3739,7 @@ function perforated() {
 // A pressed pan swept along x from a cross-section of [z, y] points. The
 // uvs run in tiles of two pitches across and along the surface, so the
 // holes keep their spacing round the bends.
-function pan(w, section, tile = 0.04) {
+function pan(w, section, tile = 0.032) {
   const pos = [], uv = [], idx = [];
   let run = 0;
   section.forEach(([z, y], j) => {
@@ -3696,15 +3752,61 @@ function pan(w, section, tile = 0.04) {
   return g;
 }
 // Sections relative to the bench's centre line, over its five steel seats
-// and their backs (tideway.js bench). The seat dishes 8 mm and rolls over
-// its front rail; the back hollows 5 mm and rolls over its top edge.
+// and their backs (tideway.js bench). The seat dishes 8 mm and its front
+// edge is rolled under on a 15 mm radius; the back hollows 5 mm and its top
+// edge is rolled over the same way.
 const arcPts = (cz, cy, r, a0, a1, n) => steps(a0, a1, n).map(a => [cz + r * cos(a), cy + r * sin(a)]);
 const SEAT_PAN = [[-0.278, 0.618], [-0.27, 0.608],
-  ...steps(0, 1, 8).slice(1).map(t => [-0.27 + t * 0.592, 0.607 - 0.008 * sin(PI * t)]),
-  ...arcPts(0.322, 0.557, 0.05, PI / 2, -PI / 6, 6).slice(1)];
-const BACK_PAN = [...arcPts(-0.301, 1.04, 0.024, PI, 0, 6),
+  ...steps(0, 1, 8).slice(1).map(t => [-0.27 + t * 0.627, 0.607 - 0.008 * sin(PI * t)]),
+  ...arcPts(0.357, 0.592, 0.015, PI / 2, -PI / 2, 8).slice(1), [0.335, 0.577]];
+const BACK_PAN = [[-0.307, 1.02], ...arcPts(-0.292, 1.04, 0.015, PI, 0, 8),
   ...steps(0, 1, 8).slice(1).map(t => [-0.277 - 0.005 * sin(PI * t), 1.04 - t * 0.428])];
 
+// A fallen leaf lying flat, about len long: an almond outline with a slight
+// curl along the midrib.
+function leafGeo(len) {
+  const g = new THREE.CircleGeometry(0.5, 8).scale(len * 0.55, len, 1), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setZ(i, (p.getX(i) / len) ** 2 * len * 0.5);
+  g.computeVertexNormals();
+  return g.rotateX(-PI / 2);
+}
+// The shelter canopy top, 512 x 256 over 6.84 x 3.48 m: dried silt in tide
+// marks along both nosings and the ends, green algae where it stays wet,
+// and scattered leaf litter, all on a clear ground.
+function roofSilt() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const x = c.getContext('2d');
+  let seed = 77;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const blot = (u, v, r, col, a) => {
+    const g = x.createRadialGradient(u, v, 0, u, v, r);
+    g.addColorStop(0, col.replace('A', a)); g.addColorStop(1, col.replace('A', 0));
+    x.fillStyle = g; x.fillRect(u - r, v - r, 2 * r, 2 * r);
+  };
+  // Banks along the long edges (both drain to a gutter) and the ends.
+  for (let i = 0; i < 260; i++) {
+    const side = rnd() < 0.42 ? 0 : rnd() < 0.72 ? 1 : 2, d = Math.pow(rnd(), 2.2) * 34;
+    const [u, v] = side === 0 ? [rnd() * 512, rnd() < 0.5 ? d : 256 - d] : side === 1 ? [rnd() < 0.5 ? d : 512 - d, rnd() * 256] : [rnd() * 512, rnd() * 256];
+    const far = side === 2;
+    blot(u, v, far ? 10 + rnd() * 22 : 6 + rnd() * 14, rnd() < 0.25 ? 'rgba(52,64,34,A)' : 'rgba(70,61,46,A)', far ? 0.12 + rnd() * 0.12 : 0.35 + rnd() * 0.35);
+  }
+  // Leaf litter, thickest in the corners.
+  for (let i = 0; i < 160; i++) {
+    const cu = rnd() < 0.5 ? 0 : 512, cv = rnd() < 0.5 ? 0 : 256, t = rnd() < 0.6 ? Math.pow(rnd(), 1.6) : rnd();
+    const u = rnd() < 0.5 ? cu + (cu ? -1 : 1) * t * 300 : rnd() * 512, v = rnd() < 0.5 ? cv + (cv ? -1 : 1) * t * 90 : rnd() * 256;
+    x.save(); x.translate(u, v); x.rotate(rnd() * PI);
+    x.fillStyle = ['#6b4a22', '#8a5a1e', '#5a3f1d', '#7a3a18', '#4a4a20'][floor(rnd() * 5)];
+    x.globalAlpha = 0.55 + rnd() * 0.4;
+    x.beginPath(); x.ellipse(0, 0, 2 + rnd() * 2.5, 4 + rnd() * 4, 0, 0, 2 * PI); x.fill();
+    x.restore();
+  }
+  x.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
 // A knotted black refuse sack: a lumpy body slumped on a flat base, gathered
 // to a neck, with the tied ears on top.
 function binBag(d, x, y, z, turn) {
@@ -3832,6 +3934,84 @@ function posterSheet() {
   return c;
 }
 const posterMats = new WeakMap();
+// Next-tram display: an amber LED matrix, 192 x 48 dots. The text is set
+// one texel per dot; the shader draws each dot as a round lamp and, as the
+// dots shrink below a pixel, fades to their mean glow (prefiltered with
+// fwidth) so the grid never beats against the screen pixels.
+const PID_GRID = [192, 48];
+function pidLeds() {
+  const [W, H] = PID_GRID, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fff'; x.textBaseline = 'alphabetic';
+  const line = (t, px, py, size, align) => { x.font = `bold ${size}px Arial, Helvetica, sans-serif`; x.textAlign = align; x.fillText(t, px, py); };
+  line('1 Harbour Jn', 3, 15, 13, 'left'); line('Due', W - 3, 15, 13, 'right');
+  line('2 Old Port', 3, 32, 13, 'left'); line('7 min', W - 3, 32, 13, 'right');
+  line('23:47', W / 2, 46, 10, 'center');
+  // Each dot is on or off: threshold the type, then colour it amber.
+  const img = x.getImageData?.(0, 0, W, H);
+  if (img) {
+    for (let i = 0; i < img.data.length; i += 4) {
+      const on = img.data[i] > 110;
+      img.data[i] = on ? 255 : 0; img.data[i + 1] = on ? 170 : 0; img.data[i + 2] = on ? 40 : 0; img.data[i + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const pidMats = new WeakMap();
+function pidPanel(level, [px, py, pz], w, h, yaw) {
+  if (!pidMats.has(level)) {
+    const m = new THREE.MeshStandardMaterial({ name: 'tideway-pid', color: 0x050505, roughness: 0.3, emissive: 0xffffff, emissiveIntensity: 1.6, emissiveMap: pidLeds() });
+    m.userData.noUnify = true;
+    m.onBeforeCompile = sh => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `
+        {
+          const vec2 grid = vec2(${PID_GRID[0]}.0, ${PID_GRID[1]}.0);
+          vec2 g = vEmissiveMapUv * grid;
+          vec2 dx = dFdx(vEmissiveMapUv), dy = dFdy(vEmissiveMapUv);
+          vec3 led = textureGrad(emissiveMap, (floor(g) + 0.5) / grid, dx, dy).rgb;
+          float aa = max(length(fwidth(g)), 1e-4);
+          float dotMask = 1.0 - smoothstep(0.38 - aa, 0.38 + aa, length(fract(g) - 0.5));
+          // A dot of radius 0.38 covers 45 % of its cell.
+          vec3 near = led * dotMask + vec3(0.012, 0.007, 0.002) * dotMask;
+          vec3 far = texture2D(emissiveMap, vEmissiveMapUv).rgb * 0.45;
+          totalEmissiveRadiance *= mix(near, far, smoothstep(0.3, 0.8, aa));
+        }`);
+    };
+    m.customProgramCacheKey = () => 'tideway-pid';
+    pidMats.set(level, m);
+  }
+  level.mesh(pidMats.get(level), new THREE.PlaneGeometry(w, h).rotateY(yaw).translate(px, py, pz), { cast: false });
+}
+// Dirt splashed up the foot of a glass screen: dense at the bottom edge,
+// thinning upward in uneven runs. One material per level.
+const grimeMats = new WeakMap();
+function screenGrime(level) {
+  if (grimeMats.has(level)) return grimeMats.get(level);
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const x = c.getContext('2d');
+  let seed = 515;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  x.fillStyle = '#000'; x.fillRect(0, 0, 256, 64);
+  for (let u = 0; u < 256; u += 2) {
+    const top = 14 + rnd() * 30 + 10 * sin(u * 0.05);
+    const g = x.createLinearGradient(0, 64, 0, 64 - top);
+    g.addColorStop(0, '#a0a0a0'); g.addColorStop(0.35, '#606060'); g.addColorStop(1, '#000');
+    x.fillStyle = g; x.fillRect(u, 64 - top, 2, top);
+  }
+  for (let i = 0; i < 300; i++) { x.fillStyle = `rgba(200,200,200,${0.2 + rnd() * 0.4})`; x.fillRect(rnd() * 256, 30 + rnd() * 34, 1 + rnd() * 2, 1 + rnd() * 2); }
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 4;
+  const m = new THREE.MeshStandardMaterial({ name: 'tideway-screen-grime', color: 0x3a3227, alphaMap: t, transparent: true, depthWrite: false, roughness: 0.9 });
+  m.userData.noUnify = true;
+  grimeMats.set(level, m);
+  return m;
+}
 // A poster plane w x h from a cell of the sheet, facing +z, at p turned yaw.
 function poster(level, id, [px, py, pz], w, h, yaw) {
   if (!posterMats.has(level)) posterMats.set(level, signMaterial(posterSheet(), 'tideway-stop-posters', 0.64, 0.4));
@@ -3861,8 +4041,19 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     }
     level.blob(bx, bz, 3.35, 0.95, 0, y + 0.013);
   }
-  level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-bench-pans', map: perforated(), metalness: 0.2, roughness: 0.55, side: THREE.DoubleSide }),
+  level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-bench-pans', map: perforated(), alphaTest: 0.5, metalness: 0.2, roughness: 0.55, side: THREE.DoubleSide }),
     mergeGeometries(seats), { cast: false });
+  // Cast aluminium shoes on the bench legs (tideway.js bench), each on a
+  // base plate held down by four anchor bolts.
+  for (const [bx, bz] of benches) {
+    const y = stopFloor(bx, bz), cast = 0x9a9ea0;
+    for (const u of [-1.45, 0, 1.45]) for (const e of sides) {
+      const lx = bx + u, lz = bz + e * 0.3;
+      d.add(new THREE.CylinderGeometry(0.05, 0.075, 0.12, 4, 1).rotateY(PI / 4).translate(lx, y + 0.075, lz), cast, 'metal');
+      d.box(lx, y + 0.008, lz, 0.17, 0.016, 0.17, cast, 'metal', 0.006);
+      for (const a of sides) for (const b of sides) d.bolt(lx + a * 0.062, y + 0.016, lz + b * 0.062, 0.011, 0x7c8184, 0, 1, 0);
+    }
+  }
 
   // Contact shadow tight round each litter bin's plinth, and the sacks.
   const can = level.props?.trashCan?.size ?? { x: 0.77, z: 0.55 };
@@ -3878,7 +4069,7 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     const x = s * 2.85, z = sz + 0.75, y = lift + 2.72;
     d.box(x, y, z, 0.12, 0.3, 1.05, dark, 'powder', 0.015);
     for (const e of sides) {
-      lit('pid', x + e * 0.061, y, z, 0.96, 0.24, e * PI / 2);
+      pidPanel(level, [x + e * 0.061, y, z], 0.96, 0.24, e * PI / 2);
       d.rod([x, y + 0.15, z + e * 0.38], [x, lift + 3.41, z + e * 0.38], 0.012, 0x2a2e31, 'metal', 6);
     }
     // CCTV domes on the canopy soffit, one over each end of the bench.
@@ -3916,6 +4107,8 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     g.clearGroups();
     level.mesh(level.mats.get('glass'), g, { cast: false });
     level.mesh(streetGlass(level, 'sheltered'), new THREE.PlaneGeometry(dep, h).rotateY(out * PI / 2).translate(x + out * w / 2, y, z), { cast: false });
+    // Splashed road dirt dried along the foot of the glass, both faces.
+    for (const e of sides) level.mesh(screenGrime(level), new THREE.PlaneGeometry(dep - 0.06, 0.34).rotateY(e * PI / 2).translate(x + e * (w / 2 + 0.002), y - h / 2 + 0.2, z), { cast: false });
   }
 
   // A ticket machine's face, on a plane at local z 0.04 of W: screen behind
@@ -4005,7 +4198,7 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     card('stopHead', 2.6, 0, 1.24, 0.31);
     card('netmap', 1.98, 0, 1.2, 0.6);
     card('fares', 1.2, 0.33, 0.52, 0.52);
-    card('pid', 1.32, -0.3, 0.6, 0.15);
+    pidPanel(level, [f - 0.008, y + 1.32, tz - 0.3], 0.6, 0.15, -PI / 2);
     level.blob(tx, tz, 0.8, 1.9, 0, y + 0.013);
   }
 
@@ -4018,15 +4211,23 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
       : i < 210 ? spot(-24, 24, 11.2, 19.4) : spot(-30, 30, KERB + 0.4, FACE - 0.3);
     d.add(new THREE.CircleGeometry(0.006 + rnd() * 0.01, 7).rotateX(-PI / 2).translate(x, y + 0.0015, z), pick([0x2a2b2c, 0x3a3b3c, 0x7f8183, 0x6a6c6e]), 'rubber');
   }
-  for (let i = 0; i < 30; i++) {
-    const [bx, bz] = i < 18 ? bins[i % bins.length] : [(rnd() - 0.5) * 6, sz + 1.7];
+  for (let i = 0; i < 64; i++) {
+    const [bx, bz] = i < 26 ? bins[i % bins.length] : i < 46 ? [(rnd() - 0.5) * 6, sz + 1.7] : [(rnd() - 0.5) * 30, 19.2];
     const x = bx + (rnd() - 0.5) * 1.4, z = bz + 0.3 + rnd() * 0.9, y = stopFloor(x, z) + 0.004, a = rnd() * PI;
     const dx = cos(a), dz = sin(a);
     d.rod([x, y, z], [x + dx * 0.022, y, z + dz * 0.022], 0.0038, 0xe6e1d6, 'paint', 5);
     d.rod([x + dx * 0.022, y, z + dz * 0.022], [x + dx * 0.032, y, z + dz * 0.032], 0.004, 0xc98a4a, 'paint', 5);
   }
-  for (let i = 0; i < 40; i++) {
-    const [x, y, z] = i < 22 ? spot(-30, 30, KERB + 0.15, KERB + 0.6) : spot(-24, 24, 10.7, 11.4);
+  // A foam takeaway box dropped by the west bin, its lid sprung open.
+  {
+    const [bx, bz] = bins[0], x = bx + 0.62, z = bz + 0.55, y = stopFloor(x, z), turn = 0.5;
+    const shell = (g, c) => d.add(g.rotateY(turn).translate(x, y, z), c, 'laminate');
+    shell(new THREE.BoxGeometry(0.2, 0.055, 0.15).translate(0, 0.028, 0), 0xe9e6dc);
+    shell(new THREE.BoxGeometry(0.2, 0.05, 0.15).translate(0, 0.025, 0.075).rotateX(-2.1).translate(0, 0.056, -0.075), 0xe4e1d6);
+    shell(new THREE.BoxGeometry(0.17, 0.004, 0.12).translate(0, 0.052, 0.005), 0x8a5a2a);
+  }
+  for (let i = 0; i < 64; i++) {
+    const [x, y, z] = i < 22 ? spot(-30, 30, KERB + 0.15, KERB + 0.6) : i < 40 ? spot(-24, 24, 10.7, 11.4) : spot(-4.5, 4.5, KERB - 0.3, KERB - 0.06);
     const g = new THREE.CircleGeometry(0.028 + rnd() * 0.02, 6).scale(1, 0.55, 1).rotateX(-PI / 2).rotateY(rnd() * PI);
     d.add(g.translate(x, y + 0.002 + rnd() * 0.004, z), pick([0x8a5a24, 0x6e4a1e, 0xa8782c, 0x5a3c1a, 0x7a6a2a]), 'paint');
   }
@@ -4101,6 +4302,149 @@ function catenaryPole(d, x, wireZ, no) {
   d.box(x, 5.73, wireZ, 0.08, 0.03, 0.05, 0x9aa0a3, 'metal', 0.006);
 }
 
+// A chalked A-board, 256 x 384: the shop's name on a printed header and
+// the offers written by hand.
+function chalkBoard() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 384;
+  const x = c.getContext('2d');
+  let seed = 41;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  x.fillStyle = '#1d2422'; x.fillRect(0, 0, 256, 384);
+  // Old chalk wiped round in arcs.
+  x.globalAlpha = 0.05; x.strokeStyle = '#e8ece6'; x.lineWidth = 18;
+  for (let i = 0; i < 9; i++) { x.beginPath(); x.arc(40 + rnd() * 180, 120 + rnd() * 220, 30 + rnd() * 60, 0, 2 * PI * rnd()); x.stroke(); }
+  x.globalAlpha = 1;
+  x.fillStyle = '#c0171f'; x.fillRect(0, 0, 256, 64);
+  x.font = 'bold 30px Arial, Helvetica, sans-serif'; x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.fillText('HARBOUR MART', 128, 44, 236);
+  const chalk = (t, y, size, col = '#eef0ea', ital = '') => {
+    x.save(); x.translate(128, y); x.rotate((rnd() - 0.5) * 0.06);
+    x.font = `${ital} bold ${size}px "Comic Sans MS", "Marker Felt", cursive`; x.fillStyle = col; x.textAlign = 'center';
+    x.globalAlpha = 0.88; x.fillText(t, 0, 0, 230); x.restore();
+  };
+  chalk('Hot drinks', 112, 34, '#ffe27a');
+  chalk('tea · coffee · choc', 146, 20);
+  chalk('MEAL DEAL', 204, 36, '#9fe6c8');
+  chalk('sandwich + drink + snack', 236, 16);
+  chalk('3.50', 286, 46, '#ff9a8a');
+  chalk('Top-up · Parcels', 340, 20, '#eef0ea', 'italic');
+  return c;
+}
+const boardMats = new WeakMap();
+// A timber A-board standing open on the footway in front of a shop window,
+// at wall-space x with its hinge z out from the shop line. Visual only.
+function aBoard(level, W, x, z) {
+  if (!boardMats.has(level)) boardMats.set(level, signMaterial(chalkBoard(), 'tideway-a-board', 0, 0.85));
+  const L = 0.86, w = 0.6, timber = 0x5a3b24;
+  const foot = f => { const p = W.at(x, 0, z + f * 0.24); return boardY(p[0], p[2]); };
+  const H = (foot(1) + foot(-1)) / 2 + 0.82;
+  for (const f of sides) {
+    const t = Math.asin(Math.min(0.99, Math.sqrt(Math.max(0, L * L - (H - foot(f)) ** 2)) / L)) * f;
+    const part = (g) => g.rotateX(-t).translate(x, H, z);
+    for (const e of sides) W.add(part(new THREE.BoxGeometry(0.04, L, 0.03).translate(e * (w / 2 - 0.02), -L / 2, 0)), timber, 'wood');
+    W.add(part(new THREE.BoxGeometry(w, 0.05, 0.03).translate(0, -0.025, 0)), timber, 'wood');
+    W.add(part(new THREE.BoxGeometry(w, 0.07, 0.03).translate(0, -L + 0.035, 0)), timber, 'wood');
+    W.add(part(new THREE.BoxGeometry(w - 0.06, L - 0.12, 0.012).translate(0, -L / 2 - 0.01, 0)), 0x1d2422, 'paint');
+    const face = new THREE.PlaneGeometry(w - 0.08, L - 0.14);
+    if (f < 0) face.rotateY(PI);
+    level.mesh(boardMats.get(level), part(face.translate(0, -L / 2 - 0.01, f * 0.0065)).applyMatrix4(W.m), { cast: false });
+  }
+  // Hinges across the top and a chain stay holding the legs apart.
+  for (const e of sides) W.rod([x + e * 0.22 - 0.03, H - 0.006, z], [x + e * 0.22 + 0.03, H - 0.006, z], 0.008, 0x8a8f92, 'metal', 6);
+  for (const e of sides) W.rod([x + e * 0.27, H - 0.55, z - 0.17], [x + e * 0.27, H - 0.58, z + 0.17], 0.003, 0x8a8f92, 'metal', 4);
+}
+
+// The noodle bar's kitchen extract: a louvred stainless terminal on the
+// wall over the cornice, breathing steam. The steam is a pair of crossed
+// soft cards; two layers of tileable noise scroll up them on the shared
+// clock and a mask spreads and fades the plume as it rises.
+function steamNoise() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d');
+  let seed = 303;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  x.fillStyle = '#000'; x.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 70; i++) {
+    const u = rnd() * 128, v = rnd() * 128, r = 8 + rnd() * 22, a = 0.15 + rnd() * 0.3;
+    for (const ou of [-128, 0, 128]) for (const ov of [-128, 0, 128]) {
+      const g = x.createRadialGradient(u + ou, v + ov, 0, u + ou, v + ov, r);
+      g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.fillRect(u + ou - r, v + ov - r, 2 * r, 2 * r);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function kitchenExtract(level, d, x, y) {
+  const z = FRONT, steel = 0xb3b9bc;
+  d.box(x, y, z - 0.06, 0.52, 0.34, 0.12, steel, 'stainless', 0.01);
+  for (let i = 0; i < 6; i++) d.box(x, y - 0.13 + i * 0.052, z - 0.125, 0.46, 0.012, 0.03, 0x8d9396, 'stainless', 0, 0, 0.6);
+  d.box(x, y + 0.19, z - 0.08, 0.58, 0.03, 0.17, steel, 'stainless', 0.006);
+  // Grease and soot streaked up the wall from the louvres.
+  d.box(x, y + 0.34, z - 0.002, 0.44, 0.3, 0.002, 0x2b2621, 'paint');
+  const time = level.mats.constructor.unify?.uTime ?? { value: 0 };
+  const m = new THREE.MeshBasicMaterial({ name: 'tideway-steam', map: steamNoise(), color: new THREE.Color(0.11, 0.105, 0.1),
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uTime = time;
+    sh.fragmentShader = 'uniform float uTime;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      {
+        vec2 q = vMapUv;
+        float a = texture2D(map, vec2(q.x * 0.7 + 0.05 * sin(uTime * 0.4 + q.y * 3.0), q.y * 0.6 - uTime * 0.16)).r;
+        float b = texture2D(map, vec2(q.x * 1.1 + 0.31, q.y * 0.9 - uTime * 0.27)).r;
+        float width = 0.18 + 0.32 * q.y;
+        float mask = (1.0 - smoothstep(width * 0.4, width, abs(q.x - 0.5))) * smoothstep(0.0, 0.06, q.y) * (1.0 - smoothstep(0.35, 1.0, q.y));
+        diffuseColor.a *= clamp((a * 1.6 + b) * mask, 0.0, 0.6);
+      }`);
+  };
+  m.customProgramCacheKey = () => 'tideway-steam';
+  const plume = [0, PI / 2].map(a => new THREE.PlaneGeometry(1.1, 1.9).translate(0, 0.95, 0).rotateY(a));
+  level.mesh(m, mergeGeometries(plume).translate(x, y + 0.12, z - 0.3), { cast: false });
+}
+// A town bike chained to the yard railings with a D-lock: wheels with
+// rims and hubs, a diamond frame, saddle, turned bars and cranks. It leans
+// a little against the rail. Visual only.
+function lockedBike(d, x, z) {
+  const lean = new THREE.Matrix4().makeRotationX(0.06).setPosition(x, FOOT, z);
+  const P = (px, py, pz = 0) => new THREE.Vector3(px, py, pz).applyMatrix4(lean);
+  const add = (g, c, k) => d.add(g.applyMatrix4(lean), c, k);
+  const frame = 0x23424e, black = 0x141516, alloy = 0x9aa0a3;
+  const rear = [-0.5, 0.34], front = [0.5, 0.34], bb = [-0.07, 0.28], seat = [-0.2, 0.82], head = [0.36, 0.8], headLow = [0.4, 0.66];
+  for (const [ax, ay] of [rear, front]) {
+    add(new THREE.TorusGeometry(0.325, 0.018, 6, 28).translate(ax, ay, 0), black, 'rubber');
+    add(new THREE.TorusGeometry(0.3, 0.007, 4, 28).translate(ax, ay, 0), alloy, 'metal');
+    add(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 8).rotateX(PI / 2).translate(ax, ay, 0), alloy, 'metal');
+    for (let k = 0; k < 6; k++) {
+      const a = (k * PI) / 3 + (ax > 0 ? 0.3 : 0);
+      d.rod(P(ax, ay, 0), P(ax + 0.3 * cos(a), ay + 0.3 * sin(a), 0), 0.0018, alloy, 'metal', 3);
+    }
+  }
+  const tube = (a, b, r = 0.016, oz = 0) => d.rod(P(a[0], a[1], oz), P(b[0], b[1], oz), r, frame, 'enamel', 8);
+  tube(bb, seat, 0.017); tube(seat, head, 0.016); tube(bb, headLow, 0.02); tube(headLow, head, 0.02);
+  for (const e of sides) { tube(bb, rear, 0.009, e * 0.05); tube(seat, rear, 0.008, e * 0.05); tube(headLow, front, 0.011, e * 0.05); }
+  d.rod(P(seat[0], seat[1]), P(-0.24, 0.96), 0.0135, alloy, 'metal', 8);
+  add(new THREE.BoxGeometry(0.26, 0.05, 0.13, 2, 1, 2).translate(-0.27, 0.99, 0), black, 'laminate');
+  d.rod(P(head[0], head[1]), P(0.34, 0.95), 0.014, alloy, 'metal', 8);
+  // Bars turned towards the rail, so the bike lies close along it.
+  d.rod(P(0.27, 0.95, -0.18), P(0.41, 0.95, 0.12), 0.011, alloy, 'metal', 8);
+  for (const e of sides) {
+    const [gx, gz] = e < 0 ? [0.27, -0.18] : [0.41, 0.12];
+    d.rod(P(gx, 0.95, gz), P(gx + e * 0.042, 0.95, gz + e * 0.09), 0.016, black, 'rubber', 8);
+  }
+  // Cranks, chainring and pedals.
+  add(new THREE.CylinderGeometry(0.09, 0.09, 0.006, 20).rotateX(PI / 2).translate(bb[0], bb[1], 0.06), alloy, 'metal');
+  d.rod(P(bb[0], bb[1], 0.07), P(bb[0] + 0.12, bb[1] - 0.12, 0.07), 0.01, alloy, 'metal', 6);
+  d.rod(P(bb[0], bb[1], -0.07), P(bb[0] - 0.12, bb[1] + 0.12, -0.07), 0.01, alloy, 'metal', 6);
+  d.rod(P(-0.07, 0.28, 0.06), P(-0.5, 0.34, 0.06), 0.003, 0x3a3c3e, 'metal', 4);
+  // The D-lock: its shackle round the seat tube and a railing bar above
+  // the dwarf wall, closed by the lock body on the near side.
+  const lx = -0.181, ly = 0.74;
+  for (const e of sides) d.rod(P(lx + e * 0.03, ly, -0.035), P(lx + e * 0.03, ly, 0.26), 0.007, 0x2b2d2f, 'metal', 6);
+  add(new THREE.TorusGeometry(0.03, 0.007, 6, 10, PI).rotateX(PI / 2).translate(lx, ly, 0.26), 0x2b2d2f, 'metal');
+  add(new THREE.CylinderGeometry(0.016, 0.016, 0.1, 8).rotateZ(PI / 2).translate(lx, ly, -0.045), 0xc8a032, 'enamel');
+}
 // Street lighting: full cut-off LED lanterns on wall brackets at first-floor
 // level. A wall plate on four bolts, a tube arm with a stay, a shallow cast
 // housing and a flat lens facing straight down, so nothing goes upward.
@@ -4125,9 +4469,10 @@ function wallLantern(level, d, x, y) {
   d.box(x, ly - 0.035, lz, 0.31, 0.01, 0.57, 0x3a3f43, 'metal', 0.004);
   d.add(new THREE.PlaneGeometry(0.24, 0.48).rotateX(PI / 2).translate(x, ly - 0.041, lz), LANTERN.clone().multiplyScalar(4.5), 'light');
   if (!lanternThrow.has(level)) {
-    const m = new THREE.MeshStandardMaterial({ name: 'tideway-lantern-throw', color: 0, emissive: LANTERN, emissiveIntensity: 1.6, colorWrite: false, depthWrite: false });
+    const m = new THREE.MeshStandardMaterial({ name: 'tideway-lantern-throw', color: 0, emissive: LANTERN, emissiveIntensity: 1.8, colorWrite: false, depthWrite: false });
     m.userData.noUnify = true;
     lanternThrow.set(level, m);
   }
-  level.mesh(lanternThrow.get(level), new THREE.CircleGeometry(1.3, 16).rotateX(PI / 2).translate(x, ly - 0.05, lz), { cast: false });
+  // Centred out over the footway so none of it reaches behind the facade.
+  level.mesh(lanternThrow.get(level), new THREE.CircleGeometry(1.5, 16).rotateX(PI / 2).translate(x, ly - 0.05, lz - 0.45), { cast: false });
 }

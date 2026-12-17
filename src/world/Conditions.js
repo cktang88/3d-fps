@@ -35,10 +35,10 @@ export const NIGHT = {
   // Rain haze: about 0.02 per metre, so a block 50 m off keeps a third of
   // its contrast.
   sun: 0.04, hemi: 0.6, hemiSky: 0x3a332c, hemiGround: 0x18130f, env: 0.1, fog: 0.02,
-  // The haze: lamp light scattered in wet air, paler and cooler than the
-  // cloud base, so far blocks fade back in layers. Where the map has a lamp
-  // bake, half of this stays and the bake lights the rest (LevelEnv.js).
-  horizon: [0.07, 0.063, 0.058], zenith: [0.021, 0.019, 0.019],
+  // The haze: skyglow in wet air, a little greyer than the cloud base at the
+  // horizon, so far blocks fade into the sky behind them. Where the map has
+  // a lamp bake, the bake lights the near haze (LevelEnv.js).
+  horizon: [0.05, 0.037, 0.03], zenith: [0.021, 0.019, 0.019],
 };
 export function applyNight(level, hemi) {
   const g = level.game, scene = g.renderer.scene;

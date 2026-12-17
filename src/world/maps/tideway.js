@@ -1101,7 +1101,6 @@ export function build(level) {
   const stopBins = [], stopBags = [], screens = [];
   for (const s of sides) {
     const x = s * 12.6;
-    for (let i = 0; i < 20; i++) sign('step',x+(i-9.5)*0.78,top+0.013,18.96,0.78,0.26,Math.PI,true);
     for (const k of sides) sign('queue',x+k*3.81,top+0.014,18.45,1.22,0.305,Math.PI,true);
     tramAds(s).forEach(billboard);
     // The old inner totems' colliders, unchanged, now hold the ticket

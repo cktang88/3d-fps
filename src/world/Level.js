@@ -53,18 +53,19 @@ const NIGHT_SKY = `
               // over the town and #120f10 overhead.
               vec3 hor = mix(vec3(0.04, 0.028, 0.022), vec3(0.054, 0.034, 0.025), town);
               vec3 zen = vec3(0.0095, 0.0056, 0.0056);
-              vec3 glow = mix(hor, zen, pow(smoothstep(0.0, 0.8, h), 0.55));
-              // The cloud base, a plane half a kilometre up, drifting. Thick
-              // cloud sends more of the street light back down; where it
-              // thins the dark above shows through.
-              vec2 cp = d.xz / (h + 0.05) * 0.5 + vec2(uTime * 0.004, uTime * 0.0016);
-              vec2 warp = vec2(texture2D(uNoise, cp * 0.031).r, texture2D(uNoise, cp * 0.031 + 0.37).b) - 0.5;
-              vec2 q = cp + warp * 1.6;
-              float n = texture2D(uNoise, q * 0.07).r * 0.55 + texture2D(uNoise, q * 0.17 + 0.3).g * 0.3 + texture2D(uNoise, q * 0.43 + 0.7).b * 0.15;
-              float c = smoothstep(0.3, 0.7, n);
+              vec3 glow = mix(hor, zen, pow(smoothstep(0.0, 1.0, h), 0.9));
+              // The cloud base, a plane half a kilometre up, drifting: masses
+              // a few hundred metres across with ragged edges. Thick cloud
+              // sends more of the street light back down; where it thins the
+              // dark above shows through.
+              vec2 cp = d.xz / (h + 0.04) + vec2(uTime * 0.006, uTime * 0.0025);
+              vec2 warp = vec2(texture2D(uNoise, cp * 0.02).b, texture2D(uNoise, cp * 0.02 + 0.37).b) - 0.5;
+              vec2 q = cp + warp * 0.8;
+              float n = texture2D(uNoise, q * 0.12).r * 0.65 + texture2D(uNoise, q * 0.05 + 0.3).g * 0.35;
+              float c = smoothstep(0.32, 0.68, n);
               // Near the horizon the cloud foreshortens into the haze.
-              float amp = 0.9 * smoothstep(0.015, 0.12, h);
-              vec3 col = glow * (1.0 + amp * (c - 0.45)) * mix(vec3(0.94, 0.97, 1.04), vec3(1.05, 1.0, 0.95), c);
+              float amp = smoothstep(0.02, 0.15, h);
+              vec3 col = glow * (1.0 + amp * (0.9 * c - 0.42)) * mix(vec3(0.93, 0.97, 1.05), vec3(1.05, 1.0, 0.94), c);
               col = mix(col, hor * 0.8, 1.0 - smoothstep(-0.04, 0.01, el));
               diffuseColor.rgb = col;
             }`;

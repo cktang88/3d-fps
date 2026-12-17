@@ -233,19 +233,25 @@ function paneGlass(level, tint, { env = 1.5, opacity = 0.25, rain = false } = {}
   const set = panes.get(level), key = `${tint}/${env}/${opacity}/${rain}`;
   // Seen from inside a lit saloon at night the outside panes act as dark
   // mirrors: the reflection of the car rises from about 0.04 head on to
-  // 0.2 at 60 degrees, over the dim street.
+  // 0.2 at 60 degrees and adds over the street, which shows dimmer. The
+  // blend weights the pane's own light by its alpha, so the reflection is
+  // divided back out to keep it at full strength.
   const night = rain ? `
-        if (abs(cameraPosition.z - ${TRAM.z.toFixed(2)}) < 1.15 && abs(abs(cameraPosition.x) - 12.6) < 7.4 && cameraPosition.y > 0.2 && cameraPosition.y < 2.8)
-          reflectedLight.indirectSpecular *= 1.0 + 2.6 * (1.0 - abs(dot(normalize(vViewPosition), normal)));` : '';
+        if (abs(cameraPosition.z - ${TRAM.z.toFixed(2)}) < 1.15 && abs(abs(cameraPosition.x) - 12.6) < 7.4 && cameraPosition.y > 0.2 && cameraPosition.y < 2.8) {
+          float c = clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
+          float schlick = 0.04 + 0.96 * pow(1.0 - c, 5.0), mirror = 0.04 + 0.96 * pow(1.0 - c, 2.4);
+          diffuseColor.a = max(diffuseColor.a, 0.42);
+          outgoingLight += reflectedLight.indirectSpecular * (mirror / schlick / diffuseColor.a - 1.0);
+        }` : '';
   if (!set.has(key)) {
     const m = new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.03, metalness: 0, ior: 1.5, envMapIntensity: env,
       transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
     m.name = 'tramPane';
     m.customProgramCacheKey = () => 'tram-pane' + (rain ? '-out' : '');
     m.onBeforeCompile = shader => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>' + night).replace('#include <opaque_fragment>', `
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
         float graze = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 4.0);
-        diffuseColor.a = mix(diffuseColor.a, 0.9, graze);
+        diffuseColor.a = mix(diffuseColor.a, 0.9, graze);${night}
         #include <opaque_fragment>`);
     };
     level.mats?.surfaceOf?.set(m, 'glass');
@@ -1400,13 +1406,16 @@ function cabEnd(c, k) {
   // at 0.85 r, all under one smoked domed cover; a running-light strip
   // below. Lamp openings are drawn true round on the curved corner.
   // The leading end shows dipped LED headlights, each a bright core in a
-  // softly lit lens, with the outer lamps as dim position lights; the
-  // trailing end shows red tail lamps.
+  // softly lit lens, with the outer lamps as dim position lights. The
+  // trailing end shows the tail lamp and, as the car stands braked at the
+  // stop, the brake lamp beside it, both red to the back of the bowl; its
+  // headlamps are dark.
   // Saturated red, kept below the level where tone mapping turns it orange.
   const red = k2 => new THREE.Color(1, 0.012, 0.006).multiplyScalar(k2);
-  const lampColour = role => role === 'tail'
-    ? (outer ? [0x3a1010, 'enamel'] : [red(2.2), 'light'])
-    : (outer ? [glow(0xeef2ff, role === 'main' ? 1.3 : 0.8), 'light'] : [0x121314, 'enamel']);
+  const redLamp = { tail: 1.4, high: 1.15 };
+  const lampColour = role => outer
+    ? (role === 'tail' ? [0x3a1010, 'enamel'] : [glow(0xeef2ff, role === 'main' ? 1.3 : 0.8), 'light'])
+    : (redLamp[role] ? [red(redLamp[role]), 'light'] : [0x121314, 'enamel']);
   // Headlamp bowls read dark when the lamps are off.
   const bowl = outer ? 0xd4d9db : 0x4c5154;
   for (const t of sides) {
@@ -1420,9 +1429,10 @@ function cabEnd(c, k) {
     badge(pod, L, 0x0b0d0f, 'paint', 0.05, holes);
     for (const [v, r, role] of LAMPS) {
       const p = nose(yc, t * v, L), m = normal(yc, t * v), q = [p[0] + m.x, p[1] + m.y, p[2] + m.z];
-      const ring = role === 'tail' && !outer ? 0x7a1010 : bowl;
-      d.add(turned([[r * 1.12, 0], [r * 1.15, 0.003], [r * 1.06, 0.005], [r, 0.001]], 16, p, q, true), ring, 'stainless');
-      d.add(turned([[r, 0], [r * 0.86, -0.009], [r * 0.66, -0.02], [r * 0.42, -0.03], [r * 0.25, -0.035]], 16, p, q, true), ring, 'stainless');
+      const shine = !outer && redLamp[role];
+      d.add(turned([[r * 1.12, 0], [r * 1.15, 0.003], [r * 1.06, 0.005], [r, 0.001]], 16, p, q, true), shine ? 0x7a1010 : bowl, 'stainless');
+      d.add(turned([[r, 0], [r * 0.86, -0.009], [r * 0.66, -0.02], [r * 0.42, -0.03], [r * 0.25, -0.035]], 16, p, q, true),
+        shine ? red(0.4) : bowl, shine ? 'light' : 'stainless');
       const [lens, kind] = lampColour(role);
       if (role === 'tail' && outer) level.mesh(redLens(level), turned(ridgedLens(r), 16, p, q, true), { cast: false });
       else d.add(turned([[0, -0.006], [r * 0.5, -0.0072], [r * 0.85, -0.0098]], 20, p, q, true), lens, kind);
@@ -1606,7 +1616,9 @@ function cabInterior(c, k) {
 
 // The cab's back wall. A cab door with a small wired window and a glazed
 // light whose roller blind the driver has pulled down for the night, so the
-// lit saloon shows through the windscreen only as the door's window. The
+// lit saloon shows through the windscreen only as the door's window. In the
+// empty cab at the trailing end the blind is rolled up and the lit saloon
+// shows the seat and desk against it from behind. The
 // cab side catches the glow of the desk screens, fading with distance and
 // shadowed behind the seat. Colliders are unchanged: the wall stays solid
 // and the light stays glass.
@@ -1634,17 +1646,18 @@ function bulkhead(c, k) {
   for (const y of [LIGHT.y0, LIGHT.y1]) d.box(X(back), y, Z - 0.35, 0.08, 0.04, 0.94, black, 'enamel');
   for (const v of [LIGHT.v0, LIGHT.v1]) d.box(X(back), 1.85, Z + v, 0.08, 0.74, 0.04, black, 'enamel');
   level.mesh(paneGlass(level, SIDE_GLASS), new THREE.PlaneGeometry(0.9, 0.7).rotateY(k > 0 ? -halfPi : halfPi).translate(X(back - k * 0.05), 1.85, Z - 0.35), { cast: false });
-  // Roller blind on the cab side: cassette, fabric drawn to the sill, a
-  // weighted bottom bar, guide channels and a pull tab.
-  const bv = [LIGHT.v0 - 0.04, LIGHT.v1 + 0.04];
+  // Roller blind on the cab side: cassette, fabric drawn to the sill (or
+  // rolled up to 60 mm under the cassette), a weighted bottom bar, guide
+  // channels and a pull tab.
+  const bv = [LIGHT.v0 - 0.04, LIGHT.v1 + 0.04], foot = k === c.lead ? LIGHT.y0 + 0.03 : LIGHT.y1 - 0.06;
   d.box(X(back + k * 0.075), LIGHT.y1 + 0.03, Z + (bv[0] + bv[1]) / 2, 0.06, 0.07, bv[1] - bv[0] + 0.04, 0x1d2226, 'powder', 0.012);
-  d.add(face(sheet(slice(rect(bv[0] + 0.02, bv[1] - 0.02, LIGHT.y0 + 0.03, LIGHT.y1), [], [-0.4, 0], [1.7, 1.9]),
+  d.add(face(sheet(slice(rect(bv[0] + 0.02, bv[1] - 0.02, foot, LIGHT.y1), [], [-0.4, 0], [1.7, 1.9].filter(y => y > foot)),
     wall(0.062), (v, y) => deskGlow(v, y, 0.75)), V(k, 0, 0)), 0xffffff, 'light');
   // Its back, seen through the glass from the saloon.
-  d.add(face(sheet(slice(rect(bv[0] + 0.02, bv[1] - 0.02, LIGHT.y0 + 0.03, LIGHT.y1)), wall(0.06)), V(-k, 0, 0)), 0x2b3136, 'laminate');
-  d.rod([X(back + k * 0.066), LIGHT.y0 + 0.03, Z + bv[0] + 0.02], [X(back + k * 0.066), LIGHT.y0 + 0.03, Z + bv[1] - 0.02], 0.009, alu, 'metal', 8);
+  d.add(face(sheet(slice(rect(bv[0] + 0.02, bv[1] - 0.02, foot, LIGHT.y1)), wall(0.06)), V(-k, 0, 0)), 0x2b3136, 'laminate');
+  d.rod([X(back + k * 0.066), foot, Z + bv[0] + 0.02], [X(back + k * 0.066), foot, Z + bv[1] - 0.02], 0.009, alu, 'metal', 8);
   for (const v of bv) d.box(X(back + k * 0.058), (LIGHT.y0 + LIGHT.y1) / 2, Z + v, 0.03, LIGHT.y1 - LIGHT.y0 + 0.06, 0.02, 0x1d2226, 'powder');
-  d.box(X(back + k * 0.07), LIGHT.y0 - 0.005, Z - 0.35, 0.008, 0.05, 0.03, 0x15181b, 'leaf', 0.004);
+  d.box(X(back + k * 0.07), foot - 0.035, Z - 0.35, 0.008, 0.05, 0.03, 0x15181b, 'leaf', 0.004);
   // Cab door: a flush leaf in a rubber seal, a 0.24 x 0.42 m wired window,
   // lever handle, cylinder lock, hinges and a stainless kick plate.
   const seal = 0.012, leafOff = 0.039;

@@ -103,7 +103,10 @@ export function officeWindows(level, key) {
       reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * (1. - hz) + vec3(.0103, .016, .0296) * hz;
       reflectedLight.directSpecular *= 1. - hz;
       reflectedLight.indirectSpecular *= 1. - hz;
-      totalEmissiveRadiance *= 1. - hz;
+      // The scene's rain haze already dims the far windows; a lit window is
+      // still the brightest thing on a far block, so it keeps more of itself
+      // than the facade does.
+      totalEmissiveRadiance *= (1. - .25 * hz) * (1. + 1.4 * smoothstep(60., 130., hDist));
     }
   `);
 }
@@ -589,30 +592,35 @@ const stopGlsl = /* glsl */`
   vec4 lozenge(vec2 q, float depth, float px, inout vec3 nW) {
     float row = floor(q.y / .13333);
     vec2 l = vec2(fract(q.x / .2 + .5 * mod(row, 2.)) - .5, fract(q.y / .13333) - .5) * vec2(.2, .13333);
-    float side = abs(l.y) - .0415, tip = (abs(l.x) + abs(l.y) - .075) * .7071;
-    float dz = max(side, tip);
+    // The outline is the lozenge shrunk by 12 mm and grown back round, so
+    // the ends are rounded and the long sides run straight.
+    float side = abs(l.y) - .0295, tip = (abs(l.x) + abs(l.y) - .058) * .7071;
+    float dz = length(max(vec2(side, tip), 0.)) + min(max(side, tip), 0.) - .012;
     float sw = max(.007, 1.5 * px), s = clamp((dz + sw) / sw, 0., 1.);
     float far = smoothstep(.012, .035, px);
-    vec2 g = side > tip ? vec2(0., sign(l.y)) : .7071 * sign(l);
+    vec2 g = side > 0. && tip > 0. ? normalize(vec2(tip * .7071, side + tip * .7071)) * sign(l) : side > tip ? vec2(0., sign(l.y)) : .7071 * sign(l);
     float slope = min(1.2, .006 / sw * 6. * s * (1. - s)) * (1. - far);
     nW = normalize(vec3(g.x * slope, 1., g.y * slope));
     float body = 1. - smoothstep(-.5 * sw, .5 * sw, dz + .5 * sw);
-    float foot = smoothstep(-.002, .004 + px, dz) * (1. - smoothstep(.006, .016 + px, dz));
-    vec3 col = mix(vec3(.584, .445, .195), vec3(.687, .571, .323), body);
-    col = mix(col, vec3(.147, .109, .051) * .8, .55 * foot);
+    float foot = smoothstep(-.001, .002 + px, dz) * (1. - smoothstep(.003, .008 + px, dz));
+    vec3 col = mix(vec3(.584, .445, .195), vec3(.66, .54, .29), body);
+    col = mix(col, vec3(.147, .109, .051), .25 * foot);
     col = mix(col, vec3(.6, .47, .22), far);
     vec2 sj = vec2(abs(fract(q.x / .4 + .5) - .5) * .4, min(q.y, depth - q.y));
     return vec4(col, 1. - smoothstep(.002, .002 + px, min(sj.x, sj.y)));
   }
   // Blister paving at a dropped crossing: flat-topped domes 25 mm across on
-  // a 66 mm square grid, in the same buff slabs.
+  // a 66 mm square grid, in the same buff slabs. The crowns are filtered
+  // by the pixel, so with distance they settle to their share of the slab
+  // instead of fading out by 2 m.
   vec4 blister(vec2 q, float depth, float px, inout vec3 nW) {
     vec2 l = (fract(q / .0667) - .5) * .0667;
-    float r = length(l), fade = 1. - smoothstep(.002, .012, px);
-    float flank = smoothstep(.0125, .0135, r) * (1. - smoothstep(.0165, .0175, r)) * fade;
+    float r = length(l), aw = max(px, .001);
+    float dome = 1. - smoothstep(.0125 - .5 * aw, .0125 + .5 * aw, r);
+    float flank = smoothstep(.009, .011, r) * (1. - smoothstep(.0125, .0125 + aw, r)) * (1. - smoothstep(.006, .016, px));
     nW = normalize(vec3(l / max(r, 1e-4) * flank * .8, 1.).xzy);
-    vec3 col = mix(vec3(.584, .445, .195), vec3(.687, .571, .323), (1. - smoothstep(.0125, .0135, r)) * fade);
-    col = mix(col, vec3(.52, .4, .18), 1. - fade);
+    vec3 col = mix(vec3(.584, .445, .195), vec3(.687, .571, .323), dome);
+    col = mix(col, vec3(.147, .109, .051), .2 * (1. - dome) * (1. - smoothstep(.0125, .0165 + aw, r)));
     vec2 sj = vec2(abs(fract(q.x / .4 + .5) - .5) * .4, min(q.y, depth - q.y));
     return vec4(col, 1. - smoothstep(.002, .002 + px, min(sj.x, sj.y)));
   }
@@ -748,11 +756,12 @@ export function platform(level, key, sign) {
     float lie = textureGrad(uNoise, deck * .15 + .41, deckDx * .15, deckDy * .15).b * .86
       + textureGrad(uNoise, deck * .3 + .13, deckDx * .3, deckDy * .3).g * .14;
     float lieW = fwidth(lie) + .004, lieM = fwidth(lie) / max(px, 1e-4);
-    // Rain rings on standing water, and a slow wind ripple that tilts it
-    // by about 0.01 and breaks up the mirror image.
-    vec3 ripple = uRain > 0. ? deckRain(deck, uTime, sqrt(max(dot(deckDx, deckDx), dot(deckDy, deckDy)))) * vec3(uRain * .3, uRain * .3, uRain) : vec3(0.);
-    vec2 windQ = deck * 2.3 + uTime * vec2(.07, .04), windR = deck * 3.1 - uTime * vec2(.05, .08) + .5;
-    vec2 wind = (textureGrad(uNoise, windQ, deckDx * 2.3, deckDy * 2.3).rg + textureGrad(uNoise, windR, deckDx * 3.1, deckDy * 3.1).rg - 1.) * .05;
+    // Rain rings on standing water, and a slow wind swell 0.3-0.5 m long
+    // that tilts it by up to 0.006, so the mirror image wobbles but holds.
+    vec3 ripple = uRain > 0. ? deckRain(deck, uTime, sqrt(max(dot(deckDx, deckDx), dot(deckDy, deckDy)))) * vec3(uRain * .2, uRain * .2, uRain) : vec3(0.);
+    vec2 windQ = deck * .6 + uTime * vec2(.04, .025), windR = deck * 1.1 - uTime * vec2(.03, .05) + .5;
+    vec4 wq = textureGrad(uNoise, windQ, deckDx * .6, deckDy * .6), wr = textureGrad(uNoise, windR, deckDx * 1.1, deckDy * 1.1);
+    vec2 wind = (vec2(wq.r + wr.b, wq.b + wr.r) - 1.) * .02;
     // Specular anti-aliasing: the normal's change across the pixel, and
     // the relief the normal map's mips have averaged away (Toksvig), both
     // widen the highlight instead of letting it fizz.
@@ -864,22 +873,27 @@ export function platform(level, key, sign) {
         seam = 1. - paving;
         if (stop) {
           // Textured concrete flags 400 mm square, laid square to the
-          // tactile strip behind the coping. Light grey and rough when dry:
+          // tactile strip behind the coping. Mid grey and rough when dry:
           // in rain the gloss is the film's and the few pools', not the
-          // stone's.
+          // stone's. Each flag sits a little out of true, so the film on
+          // it catches the lamps at its own angle. The 3 mm joints are
+          // box-filtered, so far off they grey the paving a little
+          // instead of drawing a grid.
           vec2 fq = vec2(stopX - ${STOP.crossing.toFixed(2)}, 19.4 - deck.y) / .4;
-          vec2 fe = abs(fract(fq + .5) - .5) * .4;
-          float fj = 1. - smoothstep(.002, .002 + px, min(fe.x, fe.y));
-          float fh = uHash(floor(fq) + vec2(step(deck.x, 0.) * 31., 2.3));
+          vec2 fe = abs(fract(fq + .5) - .5) * .4, fp = max(vec2(px), 1e-4);
+          vec2 fo = max(vec2(0.), min(fe + .5 * fp, .0015) - max(fe - .5 * fp, -.0015)) / fp;
+          float fj = max(fo.x, fo.y);
+          float fh = uHash(floor(fq) + vec2(step(deck.x, 0.) * 31., 2.3)), fh2 = uHash(floor(fq) + 9.7);
           float fg = textureGrad(uNoise, deck * 4.3 + .7, deckDx * 4.3, deckDy * 4.3).g;
           float fs = textureGrad(uNoise, deck * 23. + .2, deckDx * 23., deckDy * 23.).r;
-          vec3 flag = vec3(.33, .325, .31) * (.86 + .26 * fh) * (.9 + .2 * fg) * (.92 + .16 * fs);
-          diffuseColor.rgb = mix(flag * mix(1., .64, smoothstep(.15, .5, uWet)), vec3(.03), fj);
+          vec3 flag = vec3(.25, .245, .235) * (.86 + .26 * fh) * (.9 + .2 * fg) * (.92 + .16 * fs);
+          diffuseColor.rgb = mix(flag * mix(1., .62, smoothstep(.15, .5, uWet)), vec3(.035), fj);
           roughnessFactor = .8;
           metalnessFactor = 0.;
-          normal = normalize(mix(normal, nonPerturbedNormal, .6));
-          seam = fj;
-          filmR = .36;
+          vec2 rock = (vec2(fh, fh2) - .5) * .024;
+          normal = normalize(mix(normal, nonPerturbedNormal, .6) + (viewMatrix * vec4(rock.x, 0., rock.y, 0.)).xyz);
+          seam = .6 * fj;
+          filmR = .3 + .1 * fh2;
         }
         wetSpot = (1. - smoothstep(.1, .5, abs(deck.y - 13.84))) * (1. - smoothstep(20.8, 21.4, abs(deck.x)));
         cover = (1. - smoothstep(3., 3.9, abs(deck.x))) * (1. - smoothstep(1.5, 2.3, abs(deck.y - 15.1)));
@@ -1114,7 +1128,11 @@ export function platform(level, key, sign) {
       float shore = clamp(.075 * lieM, .006, .05) + .5 * lieW;
       float pool = max(smoothstep(waterLevel - shore, waterLevel + shore, lie), wetSpot) * (1. - lidK) * rain * (1. - cover);
       float film = mix(filmR + .05, filmR - .12, hollow);
-      float wetR = mix(mix(film, .08, seam), (gate ? .1 : .07) + .05 * ripple.z, pool);
+      // The forecourt probes cannot place the parked cars, so their pools
+      // blur what they show low down (and give back less of it, below).
+      vec3 toEye = cameraPosition - vUWP;
+      float poolR = gate ? mix(.15, .075, smoothstep(.1, .35, toEye.y / max(length(toEye), 1e-3))) : .065;
+      float wetR = mix(mix(film, .08, seam), poolR + .02 * ripple.z, pool);
       wetR = mix(wetR, mix(.12, .28, lidCrown), lidK);
       float wetK = rain * (1. - .5 * cover);
       wetR = mix(wetR, .42, cover);

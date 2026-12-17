@@ -128,7 +128,47 @@ const lampUniforms = () => ({
   lampCol: { value: Array.from({ length: LAMP_SLOTS }, () => new THREE.Color(0, 0, 0)) },
   // Per slot: radius of the lit drops round the lamp, their top and bottom.
   lampVol: { value: Array.from({ length: LAMP_SLOTS }, () => new THREE.Vector4()) },
+  // Per slot: the middle of the open sky round the lamp, from the lamp.
+  lampOff: { value: Array.from({ length: LAMP_SLOTS }, () => new THREE.Vector2()) },
 });
+const lampRadius = l => THREE.MathUtils.clamp(1.4 + 1.3 * Math.sqrt(l.power), 1.8, 3.6);
+
+/** The rain mask's roof test (indoor() in wrap) on the CPU. */
+function covered(mask, x, y, z) {
+  if (y >= mask.inTop.value) return false;
+  const mins = mask.inMin.value, maxs = mask.inMax.value, rects = mask.inRect?.value ?? [];
+  const first = mins.length - rects.length;
+  for (let i = 0; i < mins.length; i++) {
+    const a = mins[i], b = maxs[i];
+    if (!(x > a.x && y > a.y && z > a.z && x < b.x && y < b.y && z < b.z)) continue;
+    if (i >= first) {
+      const r = rects[i - first], dx = x - (a.x + b.x) / 2, dz = z - (a.z + b.z) / 2;
+      if (Math.abs(dx * r.x + dz * r.y) >= r.z || Math.abs(dz * r.x - dx * r.y) >= r.w) continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+/**
+ * How much of a lamp's column of lit rain is under open sky, and the middle
+ * of that part. A canopy light lights rain only past the canopy's edge.
+ */
+function openSky(mask, l) {
+  const R = lampRadius(l), ys = [l.pos.y - 0.4, l.pos.y - Math.min(l.drop ?? 8, 9) * 0.5];
+  let n = 0, open = 0, x = 0, z = 0;
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 12; j++) {
+    const r = R * Math.sqrt((i + 0.5) / 6), a = (j + 0.5 * (i & 1)) * Math.PI / 6;
+    const ox = r * Math.cos(a), oz = r * Math.sin(a);
+    for (const y of ys) {
+      n++;
+      if (covered(mask, l.pos.x + ox, y, l.pos.z + oz)) continue;
+      open++; x += ox; z += oz;
+    }
+  }
+  const k = open ? 1 / open : 0, s = Math.min(1, 0.6 * R / Math.max(Math.hypot(x * k, z * k), 1e-6));
+  return { f: open / n, x: x * k * s, z: z * k * s };
+}
 
 // Ground under the open sky on a half-metre grid, so splashes land on the
 // platform and pavement rather than at y = 0.
@@ -326,7 +366,9 @@ export class Weather {
     const depot = this.game.level?.isDepot;
     this.rainMat = new THREE.ShaderMaterial({
       uniforms: {
-        camPos: { value: new THREE.Vector3() }, boxSize: { value: new THREE.Vector3(40, 26, 40) }, time: { value: 0 },
+        // Night: a smaller box set ahead of the eye (update), so the drops
+        // gather where lamps can show them.
+        camPos: { value: new THREE.Vector3() }, boxSize: { value: this.lamps ? new THREE.Vector3(28, 18, 28) : new THREE.Vector3(40, 26, 40) }, time: { value: 0 },
         ...this.rainMask,
         windDrift: { value: this.windDrift },
         vel: { value: new THREE.Vector3(1.5, -9, 0.6) }, amount: { value: 0.6 }, len: { value: depot ? 0.53 : 1.0 }, width: { value: depot ? 0.013 : 0.028 },
@@ -384,7 +426,11 @@ export class Weather {
           gl_Position = projectionMatrix * mv;
           vUv = vec2(position.x + 0.5, position.y);
           vDepth = -mv.z;
+          #ifdef LAMPS
+          vA = smoothstep(0.8, 2.5, d) * (1.0 - smoothstep(boxSize.x * 0.38, boxSize.x * 0.5, radius));
+          #else
           vA = smoothstep(0.8, 2.5, d) * (1.0 - smoothstep(boxSize.x * 0.32, boxSize.x * 0.5, radius));
+          #endif
           vDir = -toCam;
           #ifdef LAMPS
           vLit = lampLight(p, -toCam, 0.1) * ${LAMP_RAIN.toFixed(2)} + bakeLight(p, -toCam);
@@ -529,10 +575,16 @@ export class Weather {
           vec3 lo = camPos - boxSize * 0.5;
           vec3 p = vec3(lo.x + r.x * boxSize.x, 0.025, lo.z + r.y * boxSize.z);
           #ifdef LAMPS
+          // Fixed in the world while it lives, however the box moves.
+          p.xz = lo.xz + mod(r * boxSize.xz - lo.xz, boxSize.xz);
           p.y += groundAt(p.xz);
           #endif
           vec3 toCam = cameraPosition - p; toCam.y = 0.0;
+          #ifdef LAMPS
+          float radius = length((p - camPos).xz);
+          #else
           float radius = length(toCam);
+          #endif
           if (radius >= 9.0 || indoor(p + vec3(0.0, 0.5, 0.0)) > 0.5) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             return;
@@ -593,7 +645,7 @@ export class Weather {
       vertexShader: /* glsl */`
         attribute vec4 iSeed;
         uniform vec3 vel; uniform float amount; uniform float pxAngle;
-        uniform vec4 lampVol[${LAMP_SLOTS}];
+        uniform vec4 lampVol[${LAMP_SLOTS}]; uniform vec2 lampOff[${LAMP_SLOTS}];
         ${wrap(this.rainMask)}
         ${LAMP_GLSL}
         ${GROUND_GLSL}
@@ -605,6 +657,8 @@ export class Weather {
           float fs = iSeed.x * ${LAMP_SLOTS}.0;
           int slot = int(min(fs, ${LAMP_SLOTS - 1}.0));
           vec4 L = lampPos[slot], V = lampVol[slot];
+          // The column stands over the open part round the lamp.
+          vec2 C = L.xz + lampOff[slot];
           if (!(L.w > 0.0) || iSeed.w > amount) return;
           float size = fract(iSeed.w * 37.17 + iSeed.y * 5.3);
           bool splash = fract(iSeed.w * 91.31 + iSeed.z * 7.7) < 0.2;
@@ -616,7 +670,7 @@ export class Weather {
             float sp = 0.85 + 0.3 * size;
             float fallen = mod(iSeed.z * H + 9.0 * sp * time, H);
             vec2 o = sqrt(fract(fs)) * R * vec2(cos(iSeed.y * 6.2832), sin(iSeed.y * 6.2832));
-            p = vec3(L.x + o.x, top - fallen, L.z + o.y);
+            p = vec3(C.x + o.x, top - fallen, C.y + o.y);
             p.xz += axis.xz / max(-axis.y, 0.3) * (fallen - H * 0.5);
             edge = (1.0 - smoothstep(0.55, 1.0, length(o) / R)) * smoothstep(0.0, 0.6, fallen);
           } else {
@@ -626,7 +680,7 @@ export class Weather {
             if (ph > 0.35) return;
             vec2 r = vec2(h1(id * 12.9 + iSeed.x * 78.2), h1(id * 4.1 + iSeed.y * 37.7));
             vec2 o = sqrt(r.x) * R * 0.8 * vec2(cos(r.y * 6.2832), sin(r.y * 6.2832));
-            p = vec3(L.x + o.x, 0.0, L.z + o.y);
+            p = vec3(C.x + o.x, 0.0, C.y + o.y);
             p.y = groundAt(p.xz) + 0.01;
             edge = 1.0 - smoothstep(0.5, 0.8, length(o) / R);
             vSplash = 1.0 + ph / 0.35;
@@ -827,6 +881,7 @@ export class Weather {
     if (!physicsReady(physics)) return;
     this._rayed = true;
     this.lamps = rainLamps(level, physics);
+    for (const l of this.lamps) l.rainOpen ??= openSky(this.rainMask, l);
     const g = groundMap(level, physics);
     if (g) {
       this.groundU.uGround.value.dispose();
@@ -911,7 +966,9 @@ export class Weather {
     for (const l of this.lamps) {
       const d2 = to.subVectors(l.pos, cam).lengthSq();
       const ahead = fwd ? THREE.MathUtils.smoothstep(to.dot(fwd) / Math.sqrt(d2 + 1e-6), -0.4, 0.5) : 1;
-      const s = l.power / (1 + d2 / 36) * (0.3 + 0.7 * ahead);
+      // A lamp under a roof lights only the rain past its edge.
+      const s = l.power / (1 + d2 / 36) * (0.3 + 0.7 * ahead) * (l.rainOpen?.f ?? 1);
+      if (!(s > 0)) continue;
       if (best.length === LAMP_SLOTS && s <= score[LAMP_SLOTS - 1]) continue;
       let i = best.length;
       while (i > 0 && score[i - 1] < s) i--;
@@ -934,14 +991,15 @@ export class Weather {
       s.lamp = want.find(l => !slots.some(o => o.lamp === l)) ?? null;
       s.fade = s.lamp && cut ? 1 : 0;
     }
-    const { lampPos, lampCol, lampVol } = this.lampU;
+    const { lampPos, lampCol, lampVol, lampOff } = this.lampU;
     slots.forEach(({ lamp: l, fade }, i) => {
       lampPos.value[i].set(l?.pos.x ?? 0, l?.pos.y ?? -1e3, l?.pos.z ?? 0, l ? l.power * fade : 0);
       if (!l) return;
       lampCol.value[i].copy(l.color);
       // Drops lit within a few metres of the head, down to the ground below it.
       const drop = Math.min(l.drop ?? 8, 9);
-      lampVol.value[i].set(THREE.MathUtils.clamp(1.4 + 1.3 * Math.sqrt(l.power), 1.8, 3.6), l.pos.y + 0.6, l.pos.y - drop, 0);
+      lampVol.value[i].set(lampRadius(l), l.pos.y + 0.6, l.pos.y - drop, 0);
+      lampOff.value[i].set(l.rainOpen?.x ?? 0, l.rainOpen?.z ?? 0);
     });
   }
 
@@ -977,6 +1035,12 @@ export class Weather {
     }
     const ru = this.rainMat.uniforms;
     ru.time.value = t; ru.camPos.value.copy(cam); ru.amount.value = this.rainAmount;
+    if (this.lamps) {
+      // The drops sit on a fixed lattice, so moving the box with the view
+      // only changes which copy is drawn: nothing in it jumps.
+      const ahead = ctx.camera.getWorldDirection?.(this._ahead ??= new THREE.Vector3())?.setY(0).normalize();
+      if (ahead) ru.camPos.value.addScaledVector(ahead, 8);
+    }
     ru.vel.value.set(ctx.wind.x * 0.8, -9, ctx.wind.z * 0.8);
     ru.lightCol.value.copy(L.ambient); ru.sunCol.value.copy(L.sun); ru.sunDir.value.copy(L.sunDir);
     syncFog(this.rainMat, this.scene);
@@ -990,6 +1054,7 @@ export class Weather {
     if (this.splashes.visible) {
       const u = this.splashMat.uniforms;
       u.time.value = t; u.camPos.value.copy(cam); u.amount.value = this.rainAmount;
+      if (this.lamps && this._ahead) u.camPos.value.addScaledVector(this._ahead, 5);
       u.lightCol.value.copy(L.ambient); u.sunCol.value.copy(L.sun);
       syncFog(this.splashMat, this.scene);
     }

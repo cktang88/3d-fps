@@ -651,8 +651,8 @@ const LINE_FRAG = /* glsl */`
   float edge = (1. - abs(vLine.y)) * .5 * vLine.x, ew = fwidth(edge) + 1e-4;
   vec2 wp = vUWP.xz;
   float grit = texture2D(uNoise, wp * 7.3 + .21).r;
-  float wn = texture2D(uNoise, wp * 1.5 + .37).b * .6 + texture2D(uNoise, wp * .7 + .13).g * .4;
-  float wear = smoothstep(.6, .7, wn) * (.65 + .35 * grit);
+  float wn = texture2D(uNoise, wp * .8 + .37).b * .5 + texture2D(uNoise, wp * .9 + .13).g * .3 + grit * .2;
+  float wear = smoothstep(.6, .75, wn) * (.45 + .4 * grit);
   float dirt = (1. - smoothstep(.003, .016 + ew, edge)) * (.6 + .4 * grit);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.15, .145, .135) * (.8 + .4 * grit), wear);
   diffuseColor.rgb *= 1. - .45 * dirt;
