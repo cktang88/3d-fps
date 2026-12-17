@@ -1033,7 +1033,18 @@ export function platform(level, key, sign) {
         float posterGain = 2.2;
         vec2 p = deck;
         vec3 glow = vec3(0.);
-        if (deck.y > 10.) {
+        if (vUWP.y > 2.5) {
+          // On the gantry deck: the LED strips along the tops of the
+          // boarding walls, 1 m up at z -20 +- 2.57 over |x| 2.55-9.45.
+          for (int i = 0; i < 2; i++) {
+            float dz = (i == 0 ? -22.57 : -17.43) - p.y;
+            if (dz * ray.y > 0.) {
+              float y = dz / ray.y, u = abs(p.x + ray.x * y) - 6.;
+              float bY = y * along * lobe + aa * (1. + y / hEye) / rl, bX = y * across * lobe + aa * (1. + y / hEye);
+              glow += vec3(.93,.96,1.) * 2.5 * soft(u, 3.45, bX) * soft(y - 1.01, .03, bY) * min(1., .06 / bY);
+            }
+          }
+        } else if (deck.y > 10.) {
           // Lit saloon windows and the open doors on the platform side of
           // both cars. Each car spans |x| 5.05-20.15 with its side at z 20.25.
           if (ray.y > 0. && p.y < 20.25) {
@@ -1110,9 +1121,5 @@ export function platform(level, key, sign) {
     float carX = abs(vUWP.x);
     float feet = step(5.05, carX) * step(carX, 20.15) * smoothstep(18.9, 19.5, vUWP.z) * step(vUWP.z, 23.6) * step(vUWP.y, .4);
     reflectedLight.directSpecular *= 1. - .9 * feet;
-    // The quay probe hangs below the gantry deck, so on the deck top it
-    // mirrored the lit soffit as a grey sheen. The lamps' own highlights
-    // stand in there.
-    if (vUWP.y > 2.5 && vUWN.y > .8) reflectedLight.indirectSpecular *= .2;
   `);
 }

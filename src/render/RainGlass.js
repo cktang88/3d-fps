@@ -44,7 +44,7 @@ vec3 rgDrops(vec2 uv, float s, float density, float fw) {
   float q = dot(d, d);
   if (q >= 1.0) return vec3(0.0);
   float vis = 1.0 - smoothstep(0.35, 0.9, fw / (r * s));
-  return vec3(d / max(sqrt(1.0 - q), 0.3) * 0.5, smoothstep(1.0, 0.6, q)) * vis;
+  return vec3(d / max(sqrt(1.0 - q), 0.3) * 0.8, smoothstep(1.0, 0.6, q)) * vis;
 }
 // Runs: in a few 8 cm columns a drop slides down a 1.6 m band, then waits.
 vec3 rgRuns(vec2 uv, float runs, float fw) {
@@ -89,7 +89,8 @@ if (uGlassRain > 0.0) {
   normal = normalize(normal + (viewMatrix * vec4(T * sum.x + B * sum.y, 0.0)).xyz);
   // Beads too small to see still scatter: the pane reads a little rougher.
   roughnessFactor = max(roughnessFactor, mix(0.0, 0.16, smoothstep(0.004, 0.03, fw) * amt * uGlassMix.x));
-  diffuseColor.a = min(1.0, diffuseColor.a + cover * 0.1);
+  // A bead scatters what is behind it: it reads as a spot on the pane.
+  diffuseColor.a = min(1.0, diffuseColor.a + cover * 0.22);
 }`;
 
 /** Beads and runs of rain on a glass material. drops and runs scale the defaults (1, 1). */
