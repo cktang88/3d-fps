@@ -11,12 +11,14 @@ import { clamp, damp, DEG, rand, randSign } from '../../core/MathUtil.js';
 import { SPAWN_PROTECT, isProtected, mayFire, shielded } from '../SpawnProtect.js';
 import { closedZones, enemyZone } from '../../world/SpawnZones.js';
 
-// Difficulty table (spec §6).
+// Difficulty table (spec §6). Aim error is e0 (fresh) settling to eMin degrees
+// over tau seconds; lag is how late, in seconds, a bot reads a change in its
+// target's movement.
 export const DIFFICULTY = {
-  recruit: { reaction: [0.7, 0.15], e0: 6, eMin: 1.5, tau: 1.5, head: 0.05, recoilCtl: 0.3, turn: 180, jump: 0, label: 'Recruit' },
-  regular: { reaction: [0.45, 0.1], e0: 4.5, eMin: 1.0, tau: 1.0, head: 0.15, recoilCtl: 0.55, turn: 300, jump: 0.05, label: 'Regular' },
-  hardened: { reaction: [0.3, 0.08], e0: 3, eMin: 0.4, tau: 0.7, head: 0.3, recoilCtl: 0.75, turn: 450, jump: 0.08, label: 'Hardened' },
-  veteran: { reaction: [0.22, 0.05], e0: 2, eMin: 0.25, tau: 0.5, head: 0.45, recoilCtl: 0.9, turn: 600, jump: 0.1, label: 'Veteran' },
+  recruit: { reaction: [0.7, 0.15], e0: 6, eMin: 1.5, tau: 1.5, lag: 0.4, head: 0.05, recoilCtl: 0.3, turn: 180, jump: 0, label: 'Recruit' },
+  regular: { reaction: [0.45, 0.1], e0: 4.5, eMin: 1.0, tau: 1.0, lag: 0.3, head: 0.15, recoilCtl: 0.55, turn: 300, jump: 0.05, label: 'Regular' },
+  hardened: { reaction: [0.3, 0.08], e0: 3, eMin: 0.5, tau: 0.7, lag: 0.22, head: 0.3, recoilCtl: 0.75, turn: 450, jump: 0.08, label: 'Hardened' },
+  veteran: { reaction: [0.22, 0.05], e0: 2, eMin: 0.35, tau: 0.5, lag: 0.15, head: 0.45, recoilCtl: 0.9, turn: 600, jump: 0.1, label: 'Veteran' },
 };
 
 const BOT_NAMES = ['Viper', 'Ghost', 'Reaper', 'Havoc', 'Nomad', 'Raven', 'Saber', 'Hunter', 'Wolf', 'Kodiak', 'Spectre', 'Bishop', 'Rook', 'Talon', 'Dagger', 'Echo', 'Frost', 'Gunner', 'Jester', 'Mako', 'Onyx', 'Phantom', 'Razor', 'Tank'];
@@ -34,6 +36,12 @@ const LOADOUTS = [
   { w: 'm4', att: { optic: 'holo', muzzle: 'suppressor' } },
 ];
 
+// Bot sight: half-angles in degrees of the clear cone and of the outer edge,
+// where only movement faster than edgeSpeed (m/s, above a crouch or slow
+// walk) or gunfire within edgeRange metres is noticed. Anyone within touch
+// metres is felt from any side.
+export const VIEW = { cone: 50, edge: 75, edgeRange: 25, edgeSpeed: 2.6, touch: 1.5 };
+
 const CORPSE = { alive: false, position: new THREE.Vector3() };
 const STOP = new THREE.Vector3();
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _f = new THREE.Vector3(), _e = new THREE.Vector3();
@@ -43,6 +51,7 @@ const wrapYaw = (angle) => THREE.MathUtils.euclideanModulo(angle + Math.PI, 2 * 
 // still return independent vectors, including for actors outside the bot class.
 const _center = new THREE.Vector3(), _head = new THREE.Vector3(), _look = new THREE.Vector3();
 const _sound = new THREE.Vector3();
+const _los = new THREE.Vector3(), _side = new THREE.Vector3(), _up = new THREE.Vector3();
 // The courtyard's open container is out of sight of most perimeter slots.
 const CONTROL_CONTAINER = new THREE.Vector3(-2, 0.16, 3);
 
@@ -87,6 +96,7 @@ export class Bot {
     this.strafeDir = 1;
     this.aimErr = new THREE.Vector3();
     this.aimErrT = new THREE.Vector3();
+    this.trackVel = new THREE.Vector3(); // the target's movement as this bot has read it
     this.aimErrTimer = 0;
     this.trackTime = 0;
     this.burstCount = 0;
@@ -209,11 +219,18 @@ export class Bot {
       toA.divideScalar(dist || 1);
       const flat = Math.hypot(toA.x, toA.z) > 1e-4 ? _f.set(toA.x, 0, toA.z).normalize() : fwd;
       const cosA = flat.dot(fwd);
-      const inFov = cosA > Math.cos(55 * DEG);
-      const inPeriph = cosA > Math.cos(80 * DEG) && dist < 45;
+      // A clear 100° cone ahead. Further to the side a bot catches only quick
+      // movement or a muzzle flash, and only nearby. Behind it, a crouched or
+      // slow walker goes unseen until close enough to touch, and unheard.
+      const inFov = cosA > Math.cos(VIEW.cone * DEG);
+      const speed = Math.hypot(a.velocity?.x ?? 0, a.velocity?.z ?? 0);
+      const firing = a.lastFiredTime !== undefined && g.time - a.lastFiredTime < 0.3;
+      const inPeriph = !inFov && cosA > Math.cos(VIEW.edge * DEG) && dist < VIEW.edgeRange
+        && (speed > VIEW.edgeSpeed || firing);
+      const touching = dist < VIEW.touch;
       let rec = this.memory.get(a);
       let visible = false, peekOnly = false;
-      if (dist <= 90 && (inFov || inPeriph || dist < 3)) {
+      if (dist <= 90 && (inFov || inPeriph || touching)) {
         const head = a instanceof Bot ? a._headAt(_head) : a.head;
         if (a.isPlayer && a.lean) {
           // At a corner the player can be visible with the torso still behind cover.
@@ -226,14 +243,14 @@ export class Bot {
         if (!rec) { rec = this._newRec(a.position); this.memory.set(a, rec); }
         rec.peekOnly = peekOnly;
         if (!rec.visible) rec.vel.set(0, 0, 0), rec.lastPos.copy(a.position);
-        let factor = inFov ? 1 : 0.5;
+        let factor = inFov ? 1 : touching ? 2 : 0.4;
         if (a.crouching) factor *= 0.75;
         factor *= clamp(1.4 - dist / 80, 0.35, 1.4);
-        if (a.lastFiredTime !== undefined && g.time - a.lastFiredTime < 0.3) factor *= 2;
+        if (firing) factor *= 2;
         rec.seen += factor * dt;
         // Each fresh sighting rolls its own human-like reaction time (difficulty table).
         if (!rec.spotted && rec.react === undefined) rec.react = this._rollReaction();
-        if (rec.seen > rec.react || dist < 3) {
+        if (rec.seen > rec.react || (dist < 3 && inFov) || touching) {
           if (!rec.spotted) {
             rec.spotted = true; rec.spottedAt = g.time;
             this.thinkTimer = 0;
@@ -405,6 +422,7 @@ export class Bot {
     if (this.target !== best) {
       this.trackTime = this.aimErrTimer = 0;
       this.aimErr.set(0, 0, 0);
+      this.trackVel.set(0, 0, 0);
     }
     this.target = best;
   }
@@ -1371,25 +1389,39 @@ export class Bot {
     if (visible) {
       cue.until = -1;
       this.trackTime += dt;
+      // Read the target's movement late. Aim trails a target that starts to
+      // move and overshoots one that stops or turns back.
+      const seen = this.target.velocity;
+      if (seen) {
+        const k = 1 - Math.exp(-dt / this.diff.lag);
+        this.trackVel.x += (seen.x - this.trackVel.x) * k;
+        this.trackVel.z += (seen.z - this.trackVel.z) * k;
+      }
       const tgtPt = this._aimPoint(rec);
       lookAt = tgtPt;
       // Aim error tightens exponentially while tracking.
       this.aimErrTimer -= dt;
       if (this.aimErrTimer <= 0) {
         this.aimErrTimer = 0.3;
-        let e = this.diff.e0 * Math.exp(-this.trackTime / this.diff.tau) + this.diff.eMin;
+        // A small, distant target takes longer to settle on, and humans get
+        // much worse past ~15 m.
+        const dist = tgtPt.distanceTo(eye);
+        const settle = Math.exp(-this.trackTime / (this.diff.tau * (1 + dist / 30)));
+        let e = this.diff.e0 * settle + this.diff.eMin;
         const tSpeed = Math.hypot(this.target.velocity?.x ?? 0, this.target.velocity?.z ?? 0);
         if (tSpeed > 3) e *= 1.5;
         if (desiredVel && desiredVel.lengthSq() > 1) e *= 1.4;
         if (g.time - this.lastHitTime < 0.4) e *= 1.3;
         e *= 1 + this.suppression;
-        const dist = tgtPt.distanceTo(eye);
-        const r = Math.tan(e * DEG * (1 + Math.max(0, dist - 18) / 22)) * dist; // humans get much worse past ~20 m
+        const r = Math.tan(e * DEG * (1 + Math.max(0, dist - 15) / 20)) * dist;
         // Early in a track the error sits on a ring (shots go wide, not randomly through centre mass);
         // it fills in as the bot settles. Vertical error is smaller (humans track height well).
-        const settle = Math.exp(-this.trackTime / this.diff.tau);
         const mag = r * (settle * 0.6 + (1 - settle * 0.6) * Math.sqrt(Math.random()));
-        this.aimErrT.set(rand(-1, 1), rand(-0.55, 0.55), rand(-1, 1)).normalize().multiplyScalar(mag);
+        // Offset across the line of sight: error along it would not move the aim.
+        const los = _los.subVectors(tgtPt, eye).normalize();
+        const side = _side.set(-los.z, 0, los.x).normalize(), up = _up.crossVectors(side, los);
+        const x = rand(-1, 1), y = rand(-0.55, 0.55), n = Math.hypot(x, y) || 1;
+        this.aimErrT.copy(side).multiplyScalar(x / n * mag).addScaledVector(up, y / n * mag);
       }
       // Error drifts smoothly toward its new target (no snapping between offsets).
       this.aimErr.lerp(this.aimErrT, 1 - Math.exp(-dt * 7));
@@ -1602,9 +1634,14 @@ export class Bot {
     // Pick head or chest per shot window.
     if (this._aimPart === undefined || Math.random() < 0.02) this._aimPart = Math.random() < this.diff.head ? 'head' : 'chest';
     const p = this._aimPart === 'head' || (t.lean && rec?.peekOnly) ? t.head : t.center;
-    // Lead moving target a bit (veterans better).
+    // Lead a moving target a bit (veterans better), as far as the bot has
+    // read its movement. A change it has not caught up with leaves it behind.
     const lead = this.diffKey === 'veteran' ? 0.06 : this.diffKey === 'hardened' ? 0.04 : 0.02;
-    if (t.velocity) p.addScaledVector(t.velocity, lead);
+    if (t.velocity) {
+      const late = this.diff.lag;
+      p.x += this.trackVel.x * lead - (t.velocity.x - this.trackVel.x) * late;
+      p.z += this.trackVel.z * lead - (t.velocity.z - this.trackVel.z) * late;
+    }
     return p;
   }
 
