@@ -3135,7 +3135,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   });
   // Wall lanterns on the party walls and the substation's middle pier,
   // about 18 m apart, above the shop cornices.
-  for (const x of [-24.6, -5.4, 12.8, 30.0]) wallLantern(level, d, x, 5.1);
+  for (const x of [-24.6, -5.4, 12.8, 30.0]) wallLantern(level, d, x, 4.93);
   kitchenExtract(level, d, -13.4, 4.48);
   lockedBike(d, 8.746, 23.93);
   for (const s of sides) {
@@ -3789,15 +3789,15 @@ function roofSilt() {
     const side = rnd() < 0.42 ? 0 : rnd() < 0.72 ? 1 : 2, d = Math.pow(rnd(), 2.2) * 34;
     const [u, v] = side === 0 ? [rnd() * 512, rnd() < 0.5 ? d : 256 - d] : side === 1 ? [rnd() < 0.5 ? d : 512 - d, rnd() * 256] : [rnd() * 512, rnd() * 256];
     const far = side === 2;
-    blot(u, v, far ? 10 + rnd() * 22 : 6 + rnd() * 14, rnd() < 0.25 ? 'rgba(52,64,34,A)' : 'rgba(70,61,46,A)', far ? 0.12 + rnd() * 0.12 : 0.35 + rnd() * 0.35);
+    blot(u, v, far ? 10 + rnd() * 22 : 6 + rnd() * 14, rnd() < 0.25 ? 'rgba(84,100,52,A)' : 'rgba(128,114,88,A)', far ? 0.18 + rnd() * 0.15 : 0.45 + rnd() * 0.4);
   }
   // Leaf litter, thickest in the corners.
   for (let i = 0; i < 160; i++) {
     const cu = rnd() < 0.5 ? 0 : 512, cv = rnd() < 0.5 ? 0 : 256, t = rnd() < 0.6 ? Math.pow(rnd(), 1.6) : rnd();
     const u = rnd() < 0.5 ? cu + (cu ? -1 : 1) * t * 300 : rnd() * 512, v = rnd() < 0.5 ? cv + (cv ? -1 : 1) * t * 90 : rnd() * 256;
     x.save(); x.translate(u, v); x.rotate(rnd() * PI);
-    x.fillStyle = ['#6b4a22', '#8a5a1e', '#5a3f1d', '#7a3a18', '#4a4a20'][floor(rnd() * 5)];
-    x.globalAlpha = 0.55 + rnd() * 0.4;
+    x.fillStyle = ['#8b6230', '#a8702a', '#74522a', '#954a22', '#62602c'][floor(rnd() * 5)];
+    x.globalAlpha = 0.6 + rnd() * 0.4;
     x.beginPath(); x.ellipse(0, 0, 2 + rnd() * 2.5, 4 + rnd() * 4, 0, 0, 2 * PI); x.fill();
     x.restore();
   }
@@ -4126,12 +4126,15 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     W.box(0.27, y0 + 1.05, 0.066, 0.1, 0.008, 0.003, new THREE.Color(0x6fffb0).multiplyScalar(1.4), 'light');
     W.box(0.1, y0 + 0.82, 0.045, 0.07, 0.012, 0.01, 0x050607, 'laminate');
   };
-  // One set into the platform-facing side of each service bay, under a
-  // lit hood.
+  // Each half of the platform has one ticket machine, on its island. The
+  // platform-facing side of each service bay carries the network map and
+  // fares in a lit case under a hood, where people come off the forecourt.
   for (const { x: u, z0 } of bays) {
     const t = -sign(u), mz = z0 + 1.15, W = wallSpace(d, u + t * 0.69, mz, (t * PI) / 2), y0 = stopFloor(u + t * 0.7, mz);
     W.box(0, y0 + 1.1, 0.02, 0.9, 2.2, 0.04, 0x2a3038, 'enamel', 0.01);
-    tvmFace(W, y0);
+    W.card(lit, 'netmap', 0, y0 + 1.62, 0.041, 0.8, 0.4, undefined, 0.85);
+    W.card(lit, 'fares', 0, y0 + 0.98, 0.041, 0.56, 0.56, undefined, 0.85);
+    level.mesh(cover, new THREE.PlaneGeometry(0.86, 1.32).translate(0, y0 + 1.3, 0.047).applyMatrix4(W.m), { cast: false });
     W.box(0, y0 + 2.28, 0.13, 1.0, 0.05, 0.26, 0x1d2b3a, 'enamel', 0.01);
     drip(level, W.at(-0.5, 0, 0.26), W.at(0.5, 0, 0.26), y0 + 2.255);
     W.box(0, y0 + 2.25, 0.2, 0.8, 0.01, 0.06, new THREE.Color(0xfff2dc).multiplyScalar(2.2), 'light');
@@ -4474,5 +4477,9 @@ function wallLantern(level, d, x, y) {
     lanternThrow.set(level, m);
   }
   // Centred out over the footway so none of it reaches behind the facade.
-  level.mesh(lanternThrow.get(level), new THREE.CircleGeometry(1.5, 16).rotateX(PI / 2).translate(x, ly - 0.05, lz - 0.45), { cast: false });
+  // The lens (4.99 m) and the disc half a metre below it each sit just
+  // under a row of the bake grid (rows every 0.5 m from -1.5, tideway.js
+  // lampBake), so the brightest cells are half a metre beneath them and
+  // the grid's interpolation does not smear light up the wall.
+  level.mesh(lanternThrow.get(level), new THREE.CircleGeometry(1.5, 16).rotateX(PI / 2).translate(x, ly - 0.541, lz - 0.45), { cast: false });
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { gateOffset, platformPosts } from './TidewayFinish.js';
+import { HALL_LAMP, gateOffset, platformPosts, trunkingPieces } from './TidewayFinish.js';
 import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { travelPrints } from './TidewayPrint.js';
 import { rainGlass } from '../../render/RainGlass.js';
@@ -350,31 +350,41 @@ function head(x, y, z) {
 // Continuous lighting trunking hung on wires below the bottom chords: an
 // anodised aluminium channel, opal diffusers in 1.2 m modules with dark
 // joints, and end caps. The ridge rows stop either side of the board.
-const uplight = 10;
+const uplight = 12;
 function trunking(d) {
   const y = 5.5;
-  for (const s of sides) {
-    for (const [z, spans] of [[s * 1.2, [[-19.6, -0.6], [0.6, 19.6]]], [s * 3.4, [[-19.6, 19.6]]]]) {
-      for (const [a, b] of spans) {
-        const len = b - a, pieces = Math.round(len / 3.6), step = len / pieces;
-        for (let p = 0; p < pieces; p++) {
-          const cx = a + (p + 0.5) * step;
-          d.box(cx, y + 0.03, z, step, 0.06, 0.075, alu, 'glass');
-          d.box(cx, y + 0.064, z, step, 0.008, 0.052, anodised, 'laminate');
-          for (let m = 0; m < 3; m++) {
-            const mx = cx - step / 2 + (m + 0.5) * step / 3;
-            d.box(mx, y - 0.004, z, step / 3 - 0.024, 0.012, 0.058, glow(0xe8f1ff, 1.7), 'light');
-          }
-          d.rod([cx - step / 2 + 0.3, y + 0.068, z], [cx - step / 2 + 0.3, roofUnder(z) - 0.015, z], 0.0018, alu, 'metal', 3);
-          // Direct-indirect fittings: an opal uplight on top washes the
-          // deck and trusses. A single face, so the bake reads it as one
-          // upward emitter and nothing of it shows from the floor.
-          d.add(new THREE.PlaneGeometry(step - 0.1, 0.05).rotateX(-halfPi).translate(cx, y + 0.0685, z),
-            glow(0xeef2fa, uplight), 'light');
-        }
-        for (const k of [a, b]) d.box(k, y + 0.028, z, 0.012, 0.068, 0.081, anodised, 'laminate');
-      }
+  for (const { x: cx, z, step, lit, first, last } of trunkingPieces()) {
+    d.box(cx, y + 0.03, z, step, 0.06, 0.075, alu, 'glass');
+    d.box(cx, y + 0.064, z, step, 0.008, 0.052, anodised, 'laminate');
+    // After the last sailing every other fitting is off: its opal
+    // diffuser stays a dull grey strip, and the lit ones carry the light.
+    for (let m = 0; m < 3; m++) {
+      const mx = cx - step / 2 + (m + 0.5) * step / 3;
+      if (lit) d.box(mx, y - 0.004, z, step / 3 - 0.024, 0.012, 0.058, glow(0xe8f1ff, HALL_LAMP), 'light');
+      else d.box(mx, y - 0.004, z, step / 3 - 0.024, 0.012, 0.058, 0x8e9396, 'laminate');
     }
+    d.rod([cx - step / 2 + 0.3, y + 0.068, z], [cx - step / 2 + 0.3, roofUnder(z) - 0.015, z], 0.0018, alu, 'metal', 3);
+    // Direct-indirect fittings: the opal uplight on top stays on through
+    // the night to wash the deck and trusses. A single face, so the bake
+    // reads it as one upward emitter and nothing of it shows from the floor.
+    d.add(new THREE.PlaneGeometry(step - 0.1, 0.05).rotateX(-halfPi).translate(cx, y + 0.0685, z),
+      glow(0xeef2fa, uplight), 'light');
+    for (const k of [first && cx - step / 2, last && cx + step / 2]) if (k !== false) d.box(k, y + 0.028, z, 0.012, 0.068, 0.081, anodised, 'laminate');
+  }
+}
+
+// Warm 3000 K uplighters on six of the truss columns light the deck
+// where it comes down to the long walls, so the roof steel reads at night.
+// Staggered, not mirrored: three on each wall.
+const columnUplights = [[-16, 1], [-4, 1], [8, 1], [-8, -1], [4, -1], [16, -1]];
+function uplighters(d) {
+  for (const [x, s] of columnUplights) {
+    const z = s * 9.68, y = 4.25;
+    d.box(x, y, z, 0.3, 0.09, 0.12, anodised, 'powder', 0.008);
+    d.box(x, y - 0.075, z + s * 0.045, 0.06, 0.07, 0.02, anodised, 'powder');
+    d.box(x, y + 0.0455, z, 0.26, 0.002, 0.07, glow(0xffc489, 300), 'light');
+    // Glare louvres across the lens.
+    for (const u of [-0.065, 0, 0.065]) d.box(x + u, y + 0.058, z, 0.003, 0.022, 0.075, black, 'powder');
   }
 }
 
@@ -1894,6 +1904,9 @@ function wallWashers(d) {
         const cx = a + (p + 0.5) * step;
         d.box(cx, 4.79, z, step - 0.01, 0.06, 0.09, alu, 'glass');
         d.box(cx, 4.758, z - s * 0.008, step - 0.05, 0.006, 0.05, glow(tint, 1.5), 'light');
+        // A cove uplight on top washes the low edge of the deck, about a
+        // fifth of the fitting's light.
+        d.add(new THREE.PlaneGeometry(step - 0.06, 0.035).rotateX(-halfPi).translate(cx, 4.8205, z + s * 0.01), glow(0xffe2c4, 9), 'light');
       }
       for (const k of [a, b]) d.box(k, 4.79, z, 0.012, 0.066, 0.096, anodised, 'laminate');
     }
@@ -2244,13 +2257,22 @@ const metalCode = {
   // the head sits in shadow under the coil box.
   grille: /* glsl */`{
     vec2 sp = hmPanel(vUWP, vUWN);
-    float lath = hmHash(vec2(floor(sp.y / .077), 3.));
+    // The per-lath tone fades out as the laths shrink towards a pixel, so
+    // the hashed rows cannot beat against the screen raster.
+    float lathNear = 1. - smoothstep(.25, .6, fwidth(sp.y) / .077);
+    float lath = mix(.5, hmHash(vec2(floor(sp.y / .077), 3.)), lathNear);
     float streak = hmNoise(vec2(sp.x * 4., sp.y * .6));
     float kick = 1. - smoothstep(.25, .7, sp.y);
     float head = smoothstep(2.25, 2.86, sp.y);
     roughnessFactor = .42 + .12 * lath + .1 * kick;
     diffuseColor.rgb *= (.86 + .16 * lath) * (.82 + .18 * streak) * (1. - .4 * kick) * (1. - .55 * head);
   }`,
+};
+// Alpha-tested holes closed before they shrink below a pixel: a slot that
+// is only partly covered flickers in and out and reads as moire. The
+// grille's 4 mm slot is a sixteenth of its lath (one texture repeat).
+const alphaCode = {
+  grille: /* glsl */`diffuseColor.a = mix(diffuseColor.a, 1., smoothstep(.035, .08, fwidth(vMapUv.y)));`,
 };
 
 function hallPatterns(level) {
@@ -2263,6 +2285,8 @@ function hallPatterns(level) {
       prev.call(m, shader, renderer);
       shader.fragmentShader = metalWear + shader.fragmentShader.replace('#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\n' + metalCode[wear]);
+      if (alphaCode[wear]) shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>',
+        alphaCode[wear] + '\n#include <alphatest_fragment>');
     };
     m.customProgramCacheKey = () => prevKey.call(m) + '|hallWear-' + wear;
     return m;
@@ -2499,7 +2523,7 @@ function islands(d, P, level, svc) {
   chargeLockers(d, svc);
   // Each pylon names its island to the concourse, above the screens.
   for (const s of sides) {
-    (level.hallSigns ??= []).push([s > 0 ? 'I' : 'Z', s * (island.x - 0.703), 2.78, s * island.z, 2.4, 0.6, -s * halfPi]);
+    (level.hallSigns ??= []).push([s > 0 ? 'I' : 'Z', s * (island.x - 0.703), 2.78, s * island.z, 1.2, 0.3, -s * halfPi]);
   }
   // Help point in the east pylon, beside its screen.
   const m = faceMatrix(island.x - 0.7, 0, island.z + 0.42, -halfPi);
@@ -2580,11 +2604,11 @@ function helpDesks(d, P, level, svc) {
   }
   const sx = island.x + (island.desks[0] + island.desks[1]) / 2, y = 2.72;
   // Two faces back to back make one 96 mm deep double-sided case.
-  for (const k of sides) (level.hallSigns ??= []).push(['I', sx, y, island.z + k * 0.048, 2.4, 0.6, k > 0 ? 0 : Math.PI, false, 0]);
-  d.box(sx, y + 0.31, island.z, 2.42, 0.02, 0.1, alu, 'glass');
+  for (const k of sides) (level.hallSigns ??= []).push(['I', sx, y, island.z + k * 0.048, 1.2, 0.3, k > 0 ? 0 : Math.PI, false, 0]);
+  d.box(sx, y + 0.16, island.z, 1.22, 0.02, 0.1, alu, 'glass');
   for (const k of sides) {
-    const px = sx + k * 0.9;
-    d.rod([px, y + 0.32, island.z], [px, roofUnder(island.z) - 0.01, island.z], 0.006, alu, 'glass', 6);
+    const px = sx + k * 0.45;
+    d.rod([px, y + 0.17, island.z], [px, roofUnder(island.z) - 0.01, island.z], 0.006, alu, 'glass', 6);
   }
   // Queue display under the sign, facing the waiting line.
   const m = faceMatrix(sx, 0, island.z + 0.06, 0);
@@ -2912,7 +2936,7 @@ function lobbyTicketMachines(d, P, level) {
     part(0.74, 0.012, 0.004, 0, 2.17, 0.03, glow(0x4bf4ed, 1.2), 'light');
   }
   // A TICKETS lightbox over each pair.
-  for (const s of sides) for (const k of sides) (level.hallSigns ??= []).push(['i', 35.25 * s, 2.55, lobby.z * k - k * 0.01, 1.5, 0.37, k > 0 ? Math.PI : 0]);
+  for (const s of sides) for (const k of sides) (level.hallSigns ??= []).push(['i', 35.25 * s, 2.55, lobby.z * k - k * 0.01, 1.2, 0.3, k > 0 ? Math.PI : 0]);
 }
 
 // Square stainless floor gullies with slotted grates.
@@ -2953,17 +2977,98 @@ function lobbies(d, put, P) {
 // concealed fixings, as on the reference terminals. A 3 mm radius would be
 // sub-pixel at reading distance, so the frame is a plain box.
 const ink = '#071c30', mint = '#4bf4ed', rose = '#ff609d', sand = '#ffbf56';
+// Zone signs name a place only where you enter it (thresholds, the gate,
+// the lobby doors). Amenities get small pictogram signs, shops their own
+// fascias, the café a brand fascia, and the island faces point the way.
 const titles = {
   A: ['ARRIVALS', mint, 'Ferry terminal'], B: ['TRAM LINK', rose, 'Tram interchange'],
   C: ['PIER 06', sand, 'Ferry departures'], D: ['EAST HALL', mint, 'East concourse'],
   E: ['WEST HALL', rose, 'West concourse'], T: ['TIDEWAY', mint, 'Passenger terminal'],
-  '06': ['BOARDING', sand, 'Ferry departures'], M: ['MOON CAFE', rose, 'Coffee & pastries'],
-  i: ['TICKETS', mint, 'Fares & information'],
-  // The quay doors, the east island's help desk and the west lobby's
-  // lift core. Each entry may give the glyph drawn in its colour square.
-  Q: ['QUAY', mint, 'Ferry piers 01–05 · Taxis'], I: ['INFORMATION', mint, 'Help · Lost property · Assistance', 'i'],
-  L: ['LIFTS', sand, 'Stairs · Toilets · Level 1'], Z: ['CHARGING', sand, 'Phones · Laptops · Seating', 'bolt'],
+  '06': ['BOARDING', sand, 'Ferry departures'],
+  // The quay doors and the west lobby's lift core. Each entry may give
+  // the glyph drawn in its colour square.
+  Q: ['QUAY', mint, 'Ferry piers 01–05 · Taxis'], L: ['LIFTS', sand, 'Stairs · Toilets · Level 1'],
 };
+// Pictograms on a unit square centred on 0, in the given colour.
+function pictogram(c, kind, col) {
+  c.fillStyle = col; c.strokeStyle = col;
+  const poly = pts => { c.beginPath(); for (const [x, y] of pts) c.lineTo(x, y); c.closePath(); c.fill(); };
+  if (kind === 'bolt') poly([[0.08, -0.42], [-0.26, 0.06], [-0.04, 0.06], [-0.12, 0.44], [0.26, -0.1], [0.04, -0.1]]);
+  else if (kind === 'info') {
+    c.beginPath(); c.arc(0, -0.27, 0.09, 0, Math.PI * 2); c.fill();
+    c.fillRect(-0.07, -0.12, 0.14, 0.5); c.fillRect(-0.15, -0.12, 0.1, 0.07); c.fillRect(-0.15, 0.32, 0.3, 0.07);
+  } else if (kind === 'ticket') {
+    c.save(); c.rotate(-0.25);
+    c.fillRect(-0.36, -0.2, 0.72, 0.4);
+    c.globalCompositeOperation = 'destination-out';
+    for (const x of [-0.36, 0.36]) { c.beginPath(); c.arc(x, 0, 0.08, 0, Math.PI * 2); c.fill(); }
+    c.fillRect(-0.02, -0.16, 0.04, 0.32);
+    c.restore();
+  } else if (kind === 'up' || kind === 'left' || kind === 'right') {
+    c.save(); c.rotate(kind === 'up' ? 0 : kind === 'left' ? -Math.PI / 2 : Math.PI / 2);
+    poly([[0, -0.42], [0.34, -0.04], [0.11, -0.04], [0.11, 0.42], [-0.11, 0.42], [-0.11, -0.04], [-0.34, -0.04]]);
+    c.restore();
+  } else if (kind === 'ferry') {
+    poly([[-0.44, 0.08], [0.44, 0.08], [0.3, 0.3], [-0.36, 0.3]]);
+    c.fillRect(-0.24, -0.1, 0.42, 0.15); c.fillRect(-0.1, -0.26, 0.2, 0.14);
+  } else if (kind === 'tram') {
+    c.fillRect(-0.26, -0.24, 0.52, 0.5);
+    c.fillRect(-0.02, -0.44, 0.04, 0.2); c.fillRect(-0.16, -0.44, 0.32, 0.04);
+    c.globalCompositeOperation = 'destination-out';
+    c.fillRect(-0.19, -0.16, 0.38, 0.16);
+    for (const x of [-0.14, 0.14]) { c.beginPath(); c.arc(x, 0.15, 0.045, 0, Math.PI * 2); c.fill(); }
+    c.globalCompositeOperation = 'source-over';
+  } else if (kind === 'case') {
+    c.fillRect(-0.34, -0.16, 0.68, 0.48); c.fillRect(-0.12, -0.3, 0.24, 0.06); c.fillRect(-0.12, -0.3, 0.05, 0.16); c.fillRect(0.07, -0.3, 0.05, 0.16);
+  }
+}
+// Cells drawn by hand: [id, half height, draw(c, w, h)].
+const lightboxCells = [
+  // The café's own backlit fascia: cream lettering on dark walnut, with
+  // its crescent mark, nothing like the station's navy sign family.
+  ['M', false, (c, w, h, type) => {
+    const g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#3a2618'); g.addColorStop(1, '#24170e');
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 40; i++) { c.fillStyle = `rgba(255,220,170,${0.02 + 0.02 * (i % 3)})`; c.fillRect(0, (i * 37) % h, w, 1); }
+    c.fillStyle = '#ffe9c4'; c.beginPath(); c.arc(70, 64, 40, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#2f1f14'; c.beginPath(); c.arc(86, 56, 36, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#ffe9c4'; c.font = 'italic bold 66px Georgia, serif'; c.fillText('Moon Café', 132, 78, 350);
+    c.fillStyle = '#d8a274'; c.font = '17px Georgia, serif'; c.fillText('C O F F E E   ·   P A S T R I E S', 136, 108, 340);
+  }],
+  ...[['i', 'ticket', 'Tickets'], ['I', 'info', 'Information'], ['Z', 'bolt', 'Charging']].map(([id, glyph, word]) => [id, false, (c, w, h, type) => {
+    c.fillStyle = '#13283a'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#f1f3ee'; c.fillRect(12, 12, 104, 104);
+    c.save(); c.translate(64, 64); c.scale(92, 92); pictogram(c, glyph, '#13283a'); c.restore();
+    type(word, 140, 86, 62, '#f1f3ee', 360);
+  }]),
+  // Shop fascias over the units: their own colours and names.
+  ['news', true, (c, w, h, type) => {
+    c.fillStyle = '#b3242c'; c.fillRect(0, 0, w, h);
+    type('Harbour News', 18, 45, 36, '#ffffff', 250);
+    type('NEWS · BOOKS · SNACKS · TRAVEL', 285, 40, 15, '#ffd9d2', 210);
+  }],
+  ['fx', true, (c, w, h, type) => {
+    c.fillStyle = '#0f3b2e'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#d9b35b'; c.fillRect(0, h - 7, w, 3);
+    c.fillStyle = '#e8cc85'; c.font = 'bold 34px Georgia, serif'; c.fillText('Quayside Exchange', 18, 42, 320);
+    type('TRAVEL MONEY', 352, 40, 17, '#d9b35b', 145);
+  }],
+  ['luggage', true, (c, w, h, type) => {
+    c.fillStyle = '#26323b'; c.fillRect(0, 0, w, h);
+    c.save(); c.translate(36, 32); c.scale(42, 42); pictogram(c, 'case', '#f2c14e'); c.restore();
+    type('Left luggage', 68, 44, 34, '#eef1ee', 250);
+    type('OPEN 06:00 – 20:00', 340, 40, 15, '#aab7bd', 160);
+  }],
+  // Directional signs on the island faces: an arrow first, 120 mm type.
+  ...[['dirF', 'Ferries  ·  Pier 06', 'ferry'], ['dirT', 'Trams  ·  Taxis  ·  Exit', 'tram']].map(([id, words, glyph]) => [id, true, (c, w, h, type) => {
+    c.fillStyle = '#111518'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#f2f2ee'; c.fillRect(8, 8, 48, 48);
+    c.save(); c.translate(32, 32); c.scale(40, 40); pictogram(c, 'up', '#111518'); c.restore();
+    type(words, 72, 44, 31, '#f2f2ee', 380);
+    c.save(); c.translate(w - 34, 32); c.scale(44, 44); pictogram(c, glyph, '#f2f2ee'); c.restore();
+  }]),
+];
 
 function lightboxAtlas() {
   const canvas = document.createElement('canvas');
@@ -2971,34 +3076,48 @@ function lightboxAtlas() {
   const c = canvas.getContext('2d'), cells = {};
   const rect = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
   const type = (s, x, y, size, col, max) => { c.font = 'bold ' + size + 'px sans-serif'; c.fillStyle = col; c.fillText(s, x, y, max); };
-  Object.entries(titles).forEach(([id, [title, col, caption, glyph = id]], i) => {
-    const x = (i % 2) * 512, y = Math.floor(i / 2) * 128;
-    cells[id] = [x, y];
+  // Full 512 x 128 cells in reading order, then the half-height ones two
+  // to a cell.
+  let slot = 0, half = null;
+  const place = (id, isHalf) => {
+    if (isHalf && half) { const at = half; half = null; return (cells[id] = [at[0], at[1] + 64, 512, 64]); }
+    const x = (slot % 2) * 512, y = Math.floor(slot / 2) * 128;
+    slot++;
+    if (isHalf) half = [x, y];
+    return (cells[id] = [x, y, 512, isHalf ? 64 : 128]);
+  };
+  const backlight = (w, h) => {
+    // Backlight: the LED rows behind the diffuser leave the middle a
+    // little brighter than the ends and the edges by the case.
+    c.globalCompositeOperation = 'multiply';
+    c.translate(w / 2, h / 2); c.scale(1, 0.3 * h / 128);
+    const lamp = c.createRadialGradient(0, 0, 40, 0, 0, 300);
+    lamp.addColorStop(0, '#ffffff'); lamp.addColorStop(0.55, '#f7f7f7'); lamp.addColorStop(1, '#dedede');
+    c.fillStyle = lamp; c.fillRect(-256, -220 * 128 / h, 512, 440 * 128 / h);
+  };
+  Object.entries(titles).forEach(([id, [title, col, caption, glyph = id]]) => {
+    const [x, y] = place(id, false);
     c.save(); c.translate(x, y); c.beginPath(); c.rect(0, 0, 512, 128); c.clip();
     // An even printed face: no painted rebates, the frame is real.
     rect(0, 0, 512, 128, '#13283a');
     rect(10, 10, 108, 108, col);
-    if (glyph === 'bolt') {
-      c.beginPath();
-      for (const [px, py] of [[74, 18], [38, 70], [60, 70], [50, 110], [90, 52], [68, 52]]) c.lineTo(px, py);
-      c.closePath(); c.fillStyle = ink; c.fill();
-    } else {
-      c.textAlign = 'center'; type(glyph, 64, 95, 86, ink, 92); c.textAlign = 'left';
-    }
+    c.textAlign = 'center'; type(glyph, 64, 95, 86, ink, 92); c.textAlign = 'left';
     type(title, 138, 78, 64, '#f1f3ee', 356);
     rect(139, 89, 350, 2.5, col);
     c.font = '14px Arial, sans-serif'; c.fillStyle = '#c6d2d6'; c.fillText(caption, 139, 109, 228);
     if (id !== 'T') type('TIDEWAY', 424, 109, 12.5, col, 66);
-    // Backlight: the LED rows behind the diffuser leave the middle a
-    // little brighter than the ends and the edges by the case.
-    c.globalCompositeOperation = 'multiply';
-    c.translate(256, 64); c.scale(1, 0.3);
-    const lamp = c.createRadialGradient(0, 0, 40, 0, 0, 300);
-    lamp.addColorStop(0, '#ffffff'); lamp.addColorStop(0.55, '#f7f7f7'); lamp.addColorStop(1, '#dedede');
-    c.fillStyle = lamp; c.fillRect(-256, -220, 512, 440);
+    backlight(512, 128);
     c.restore();
     ageSign(c, x, y, 512, 128, 0, 'clean');
   });
+  for (const [id, isHalf, draw] of lightboxCells) {
+    const [x, y, w, h] = place(id, isHalf);
+    c.save(); c.translate(x, y); c.beginPath(); c.rect(0, 0, w, h); c.clip();
+    draw(c, w, h, type);
+    backlight(w, h);
+    c.restore();
+    ageSign(c, x, y, w, h, 0, 'clean');
+  }
   return { canvas, cells };
 }
 
@@ -3009,7 +3128,7 @@ function lightboxes(level, d) {
   const { canvas, cells } = lightboxAtlas();
   const faces = [], dark = [], lip = 0.014;
   for (const [id, x, y, z, w, h, yaw = 0, off = false, depth] of list) {
-    const [cx, cy] = cells[id];
+    const [cx, cy, cw, ch] = cells[id];
     const m = faceMatrix(x, y, z, yaw);
     const part = (bw, bh, bd, px, py, pz, color, kind) => d.add(new THREE.BoxGeometry(bw, bh, bd).translate(px, py, pz).applyMatrix4(m), color, kind);
     // The case runs back into the old insert's box and stands 75 mm proud
@@ -3031,7 +3150,7 @@ function lightboxes(level, d) {
     }
     const g = new THREE.PlaneGeometry(w - 2 * lip, h - 2 * lip), uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) {
-      uv.setXY(i, (cx + 3 + 506 * uv.getX(i)) / canvas.width, 1 - (cy + 3 + 122 * (1 - uv.getY(i))) / canvas.height);
+      uv.setXY(i, (cx + 3 + (cw - 6) * uv.getX(i)) / canvas.width, 1 - (cy + 2 + (ch - 4) * (1 - uv.getY(i))) / canvas.height);
     }
     (off ? dark : faces).push(g.translate(0, 0, proud + 0.0035).applyMatrix4(m));
   }
@@ -3346,6 +3465,7 @@ export function hallDetail(level, d, put) {
   trussNodes(d);
   sprinklers(d);
   trunking(d);
+  uplighters(d);
   walls(d, put);
   posts(d);
   pylons(d, put, quad, P);

@@ -228,9 +228,9 @@ function tyreSteel(level) {
 // reading as empty holes.
 const panes = new WeakMap();
 // Outside panes take the shared rain-on-glass layer (`rain`).
-function paneGlass(level, tint, { env = 1.5, opacity = 0.25, rain = false } = {}) {
+function paneGlass(level, tint, { env = 1.5, opacity = 0.25, rain = false, fresnel = false } = {}) {
   if (!panes.has(level)) panes.set(level, new Map());
-  const set = panes.get(level), key = `${tint}/${env}/${opacity}/${rain}`;
+  const set = panes.get(level), key = `${tint}/${env}/${opacity}/${rain}/${fresnel}`;
   // Seen from inside a lit saloon at night the outside panes act as dark
   // mirrors: the reflection of the car rises from about 0.04 head on to
   // 0.2 at 60 degrees and adds over the street, which shows dimmer. The
@@ -240,18 +240,22 @@ function paneGlass(level, tint, { env = 1.5, opacity = 0.25, rain = false } = {}
         if (abs(cameraPosition.z - ${TRAM.z.toFixed(2)}) < 1.15 && abs(abs(cameraPosition.x) - 12.6) < 7.4 && cameraPosition.y > 0.2 && cameraPosition.y < 2.8) {
           float c = clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
           float schlick = 0.04 + 0.96 * pow(1.0 - c, 5.0), mirror = 0.04 + 0.96 * pow(1.0 - c, 2.4);
-          diffuseColor.a = max(diffuseColor.a, 0.42);
+          diffuseColor.a = max(diffuseColor.a, 0.5);
           outgoingLight += reflectedLight.indirectSpecular * (mirror / schlick / diffuseColor.a - 1.0);
         }` : '';
+  // A Fresnel pane keeps its whole reflection over what lies behind it,
+  // rising from 4% head on towards grazing, however clear the glass.
+  const sheen = fresnel ? `
+        outgoingLight += reflectedLight.indirectSpecular * (1.0 / diffuseColor.a - 1.0);` : '';
   if (!set.has(key)) {
     const m = new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.03, metalness: 0, ior: 1.5, envMapIntensity: env,
       transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
     m.name = 'tramPane';
-    m.customProgramCacheKey = () => 'tram-pane' + (rain ? '-out' : '');
+    m.customProgramCacheKey = () => 'tram-pane' + (rain ? '-out' : '') + (fresnel ? '-fresnel' : '');
     m.onBeforeCompile = shader => {
       shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
         float graze = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 4.0);
-        diffuseColor.a = mix(diffuseColor.a, 0.9, graze);${night}
+        diffuseColor.a = mix(diffuseColor.a, 0.9, graze);${night}${sheen}
         #include <opaque_fragment>`);
     };
     level.mats?.surfaceOf?.set(m, 'glass');
@@ -265,7 +269,7 @@ const SIDE_GLASS = 0x2f3a3c, SCREEN_GLASS = 0x3a4a44;
 // lights, and lets more of the dim cab show through.
 // The windscreen stays clear of rain: the wipers sweep it.
 // Outside side lights mirror the street harder than the panes indoors.
-const SCREEN = { env: 2.6, opacity: 0.16 }, WET = { rain: true, env: 2.3 };
+const SCREEN = { env: 2.6, opacity: 0.16, fresnel: true }, WET = { rain: true, env: 2.3 };
 
 function surface(pos, idx, colors) {
   const g = new THREE.BufferGeometry();
@@ -998,7 +1002,14 @@ function bellows(c, j) {
   const F = TRAM.floor, top = 2.52;
   for (const t of sides) {
     const on = sideMap(c, t, -WALL - 0.004);
-    d.add(flip(patch(c, t, 0, [j - JOINT, j + JOINT], [F, WAIST, TRAM.sill, top], () => col(0x6a7074), on)), 0xffffff, 'laminate');
+    d.add(flip(patch(c, t, 0, [j - JOINT, j + JOINT], [F, WAIST, TRAM.sill, top], () => col(0x4e5458), on)), 0xffffff, 'laminate');
+    // The bellows lining: pale folds standing 8 mm off the dark joint
+    // panel at 28 mm, as the rubber outside.
+    const fold = sideMap(c, t, -WALL - 0.012);
+    for (let q = 1; q < 12; q++) {
+      const u = j - JOINT + 2 * JOINT * q / 12;
+      d.add(flip(patch(c, t, 0, [u - 0.007, u + 0.007], [F + 0.05, WAIST, TRAM.sill, top - 0.04], () => col(0x7c8286), fold)), 0xffffff, 'laminate');
+    }
     for (const e of sides) {
       const frame = sideMap(c, t, -WALL - 0.012), u = j + e * JOINT;
       d.add(flip(patch(c, t, 0, [u - 0.02, u + 0.02], [F, WAIST, TRAM.sill, top], () => col(0xc9ccc6), frame)), 0xffffff, 'laminate');
@@ -1006,15 +1017,23 @@ function bellows(c, j) {
   }
   for (const e of sides) d.box(X(j + e * JOINT), 2.6, Z, 0.04, 0.02, 2 * (sideAt(top) - WALL), 0xc9ccc6, 'laminate');
   d.box(X(j), 2.603, Z, 2 * JOINT - 0.04, 0.01, 2 * (sideAt(top) - WALL) - 0.1, 0x6a7074, 'laminate');
-  // Turntable: a 1.2 m aluminium plate in a 15 mm rubber gap, held by a
-  // ring of 16 countersunk bolts.
-  const axis = y => [[X(j), F + y, Z], [X(j), F + y + 1, Z]];
-  d.add(turned([[0, 0.0085], [0.585, 0.0085], [0.6, 0.0065], [0.6, 0.004]], 48, ...axis(0)), 0x858c90, 'powder');
+  // Turntable: a 1.2 m aluminium plate in a 15 mm rubber gap, with rings of
+  // anti-slip grooves, 16 bolts on a darker clamping band near the rim and
+  // a domed centre cap held by six more.
+  const axis = (y, x = X(j), z = Z) => [[x, F + y, z], [x, F + y + 1, z]];
+  d.add(turned([[0, 0.0085], [0.585, 0.0085], [0.6, 0.0065], [0.6, 0.004]], 48, ...axis(0)), 0x7a8185, 'powder');
   d.add(turned([[0.6, 0.004], [0.6, 0.0065], [0.615, 0.0065], [0.615, 0.004]], 48, ...axis(0)), 0x111315, 'rubber');
-  for (let i = 0; i < 16; i++) {
-    const q = i / 16 * Math.PI * 2, x = X(j) + 0.55 * Math.cos(q), z = Z + 0.55 * Math.sin(q);
-    d.add(turned([[0, 0.0098], [0.007, 0.0095], [0.009, 0.0086]], 10, [x, F, z], [x, F + 1, z]), 0xb4bbbe, 'stainless');
-  }
+  for (const r of [0.16, 0.24, 0.32, 0.4, 0.48]) d.add(turned([[r, 0.0092], [r + 0.008, 0.0092]], 48, ...axis(0)), 0x3c4246, 'powder');
+  d.add(turned([[0.525, 0.0092], [0.575, 0.0092]], 48, ...axis(0)), 0x5a6165, 'powder');
+  d.add(turned([[0, 0.016], [0.06, 0.0145], [0.085, 0.0092]], 24, ...axis(0)), 0x8e969a, 'powder');
+  const bolt = (r, n, size, base) => {
+    for (let i = 0; i < n; i++) {
+      const q = (i + 0.5) / n * Math.PI * 2;
+      d.add(turned([[0, base + size * 0.5], [size * 0.8, base + size * 0.4], [size, base - 0.001]], 8, ...axis(0, X(j) + r * Math.cos(q), Z + r * Math.sin(q))), 0xb4bbbe, 'stainless');
+    }
+  };
+  bolt(0.55, 16, 0.011, 0.0094);
+  bolt(0.045, 6, 0.006, 0.0152);
 }
 
 // ---- Glazing: returns, gaskets, glass, transom, hopper and inner frame ----
@@ -2014,6 +2033,12 @@ function saloon(c) {
     d.rod([x, F, zz], [x, 2.61, zz], 0.017, yellow, 'powder', 8);
     rosette(x, zz);
     d.add(turned([[0, 0], [0.034, 0], [0.034, 0.006], [0, 0.01]], 12, [x, 2.61, zz], [x, 0, zz]), 0xc4cacc, 'stainless');
+    // Two-piece clamp where the pole meets the ceiling: a split collar on
+    // a pressed bracket screwed to the ceiling panel.
+    d.add(turned([[0.0225, 0], [0.0225, 0.05], [0.019, 0.054]], 12, [x, 2.545, zz], [x, 3, zz]), 0x8e979b, 'stainless');
+    d.box(x, 2.57, zz + 0.022, 0.006, 0.05, 0.012, 0x8e979b, 'stainless');
+    d.box(x, 2.6, zz, 0.09, 0.012, 0.06, 0xb4bbbe, 'stainless', 0.004);
+    for (const e of sides) d.add(turned([[0.006, 0], [0.004, 0.003], [0, 0.0035]], 8, [x + e * 0.033, 2.594, zz], [x + e * 0.033, 0, zz]), 0x5a6165, 'stainless');
     stopButton(d, x, 1.42, zz, -t);
     if (k > 0) validator(d, x, zz, -t);
   }
@@ -2090,21 +2115,48 @@ function floor(c) {
       u0 = cuts.find(p => p.a === u1)?.b ?? cab;
     }
   }
-  const pos = [], uv = [], idx = [];
+  // The aisle is a grid fine enough to carry the foot wear in its vertex
+  // colours, 10 cm along the car and 8 cm across; the strips along the walls
+  // need only 25 cm.
+  const pos = [], uv = [], idx = [], colors = [];
   for (const [u0, u1, va, vb] of panels) {
-    const base = pos.length / 3;
-    for (const [u, v] of [[u0, va], [u1, va], [u1, vb], [u0, vb]]) { pos.push(X(u), F + 0.006, Z + v); uv.push(X(u) / 0.6, (Z + v) / 0.6); }
-    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    const [su, sv] = va === -v0 ? [0.1, 0.08] : [0.25, 0.3];
+    const nu = Math.max(1, Math.round((u1 - u0) / su)), nv = Math.max(1, Math.round(Math.abs(vb - va) / sv)), base = pos.length / 3;
+    for (let i = 0; i <= nu; i++) for (let k = 0; k <= nv; k++) {
+      const u = u0 + (u1 - u0) * i / nu, v = va + (vb - va) * k / nv, w = footWear(u, v);
+      pos.push(X(u), F + 0.006, Z + v); uv.push(X(u) / 0.6, (Z + v) / 0.6); colors.push(w, w, w * 0.99);
+    }
+    for (let i = 0; i < nu; i++) for (let k = 0; k < nv; k++) {
+      const a = base + i * (nv + 1) + k, b = a + nv + 1;
+      idx.push(a, b, b + 1, a, b + 1, a + 1);
+    }
   }
-  const g = face(surface(pos, idx), V(0, 1, 0));
+  const g = face(surface(pos, idx, colors), V(0, 1, 0));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  level.mesh(vinyl(level), g, { cast: false });
+  const mesh = new THREE.Mesh(g, vinyl(level));
+  mesh.name = 'tramVinyl';
+  mesh.receiveShadow = true;
+  mesh.matrixAutoUpdate = false;
+  level.group.add(mesh);
   for (const dc of TRAM.doors) for (const t of sides) {
     d.box(X(dc), F + 0.008, Z + t * (inner - 0.05), 1.3, 0.006, 0.09, yellow, 'powder');
     // A flush aluminium tread plate inside the doorway, ribbed at 8 mm.
     d.box(X(dc), F + 0.006, Z + t * (inner - 0.37), 1.27, 0.004, 0.5, 0x858c90, 'powder');
     d.add(flats(Array.from({ length: 158 }, (_, i) => [X(dc + (i - 78.5) * 0.008), F + 0.0085, Z + t * (inner - 0.37), 0.004, 0.48])), 0x6c7478, 'powder');
   }
+}
+
+// Foot traffic on the vinyl, as a multiplier on its colour: a paler,
+// polished path down the middle of the aisle and through each doorway,
+// darker heel scuffs where feet rest in front of the seats and grime
+// trodden in at the door zones.
+function footWear(u, v) {
+  const n = (a, b) => 0.5 + 0.25 * Math.sin(a * 7.3 + Math.sin(b * 5.1) * 2) + 0.25 * Math.sin(b * 11.7 + Math.sin(a * 3.7) * 3);
+  const door = Math.max(...TRAM.doors.map(dc => 1 - smooth(0.5, 0.9, Math.abs(u - dc))));
+  const path = (1 - smooth(0.12, 0.42, Math.abs(v + 0.05 * Math.sin(u * 0.9)))) * (1 - door);
+  const feet = smooth(0.3, 0.52, Math.abs(v)) * (1 - smooth(0.6, 0.66, Math.abs(v))) * (1 - door) * smooth(0.35, 0.75, n(u * 2.1, v * 6));
+  const tread = door * smooth(0.3, 0.7, n(u * 3.3 + 1.7, v * 2.9));
+  return 1 + 0.12 * path * (0.6 + 0.4 * n(u, v)) - 0.2 * feet - 0.16 * tread;
 }
 
 // Small tileable textures made in code: speckled floor vinyl and a seat
@@ -2144,7 +2196,7 @@ function vinyl(level) {
       if (q < 0.1) return [120, 150, 200];
       return [n, n, n];
     }, THREE.RepeatWrapping);
-    const m = new THREE.MeshStandardMaterial({ map, roughness: 0.6, metalness: 0 });
+    const m = new THREE.MeshStandardMaterial({ map, roughness: 0.6, metalness: 0, vertexColors: true });
     m.color.set(0x6a7175);
     m.name = 'tramVinyl';
     level.mats?.applyUnify?.(m, { grime: 0.03, wet: 0.1, rmin: 0.5, sat: 1, contact: 0.3, streaks: 0 });

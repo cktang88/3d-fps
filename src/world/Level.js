@@ -2163,12 +2163,16 @@ export class Level {
       // Rainy night port (Conditions.applyNight), also for the menu preview.
       applyNight(this, hemi);
       const grade = g.renderer.grade?.uniforms;
-      grade?.get('exposure') && (grade.get('exposure').value = 1.1);
-      grade?.get('lift')?.value.set(0.007, 0.0075, 0.008);
-      // A film toe: shadows a stop deeper still hold detail, black stays
-      // black, and bright lamps roll off instead of clipping.
-      grade?.get('gammaV')?.value.setScalar(1.18);
-      grade?.get('contrast') && (grade.get('contrast').value = 0.32);
+      // The meter sets the scene exposure ahead of ACES (renderer.hdrExposure),
+      // so lamp glass and tubes reach white and clip as in a night photograph.
+      // The grade's exposure is the white point: ACES 0.87 and up is white.
+      // No lift: black is black; a light toe keeps shadow detail in lit areas.
+      grade?.get('exposure') && (grade.get('exposure').value = 1.15);
+      grade?.get('lift')?.value.set(0, 0, 0);
+      grade?.get('gammaV')?.value.setScalar(1.1);
+      grade?.get('contrast') && (grade.get('contrast').value = 0.42);
+      // Wet night colour: sodium, LED and warm interiors keep their hue.
+      g.renderer.baseSaturation = 1.0;
       Materials.unify.indoorAmount.value = 0.85;
       // With no key light, contact occlusion carries the grounding at night:
       // a wider, stronger N8AO (cars, kiosks, benches no longer float).
@@ -2177,13 +2181,18 @@ export class Level {
       // Eye adaptation from an incident meter: the baked irradiance around the
       // camera sets the exposure, so the lit hall and the dark quay both hold
       // detail, the hall still reading brighter (partial compensation).
-      const ex = grade?.get('exposure'), last = new THREE.Vector3(1e9, 0, 0);
+      const rr = g.renderer, last = new THREE.Vector3(1e9, 0, 0);
+      const ex = grade && {
+        get value() { return rr.hdrExposure; },
+        // Also straight into ACES: the meter runs inside this frame's draw.
+        set value(v) { rr.hdrExposure = v; if (rr.renderer) rr.renderer.toneMappingExposure = v; },
+      };
       let t = 0;
       // Haze is in the wet air outside. Inside the hall, the lobbies or a
       // tram the camera looks through still air, so the fog thins.
       const clear = [...this.indoorVolumes, ...(this.clearAir ?? [])];
       const fog = g.renderer.scene.fog;
-      const BASE = 1.1, REF = 0.4, FLOOR = 0.08, K = 0.55;
+      const BASE = 1.16, REF = 0.4, FLOOR = 0.08, K = 0.55;
       const q = new THREE.Vector3();
       this.meter = (cam) => {
         if (!ex) return;

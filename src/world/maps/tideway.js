@@ -661,7 +661,11 @@ export function build(level) {
     band(satin,0.05,0.1,width-0.04,0.029);
     band(satin,4.42,0.18,width-0.04,0.026);
     const [a,b] = normal(0.065);
-    lightbox(label,a,3.55,b,4.34,1.1,rot+(side<0?Math.PI:0));
+    // Shops carry their own fascias; only the gate and arrivals are named
+    // as zones, where they open.
+    const fascia = { D: 'fx', E: 'luggage', B: 'news' }[label];
+    if (fascia) lightbox(fascia,a,3.95,b,4.34,0.54,rot+(side<0?Math.PI:0));
+    else lightbox(label,a,3.55,b,4.34,1.1,rot+(side<0?Math.PI:0));
   }
   for (const s of sides) {
     // The clock rooms turn the player across the end of each hall.
@@ -786,7 +790,8 @@ export function build(level) {
         edge(dark, x + t, 1.37, z - s * 0.56, 0.65, 0.38, 0.31);
         lightbox('06', x + t, 1.44, z - s * 0.72, 0.57, 0.15, face(-s));
       }
-      if (t === -s) lightbox(s > 0 ? 'M' : 'i', x, 3.62, z + t * 1.23, 3.56, 0.86, face(t));
+      // The café's own brand fascia; the ticket office a small amenity sign.
+      if (t === -s) lightbox(s > 0 ? 'M' : 'i', x, 3.62, z + t * 1.23, s > 0 ? 3.4 : 1.1, s > 0 ? 0.85 : 0.275, face(t));
     }
     box(graphite, x, 3.62, z, 5.8, 0.92, 2.44, high);
     edge(satin, x, 3.14, z, 5.84, 0.065, 2.48);
@@ -810,9 +815,10 @@ export function build(level) {
       // case carries that half's route map (the south one is on the ticket
       // counter); its back face has a failed lamp and the station plan.
       const z = caseZ + t*0.302, front = t === -s;
-      // The quay case names the west hall to the concourse and the tram
-      // link ahead to passengers coming in off the quay.
-      lightbox(s > 0 ? 'B' : front ? 'E' : 'B', 1.62*s, 2.15, z+t*0.044, 3.12, 0.78, face(t), s > 0 && !front);
+      // Each face points on to what lies beyond it: the ferries for
+      // anyone walking towards the quay, the trams, taxis and exit for
+      // anyone walking away from it.
+      lightbox((s < 0) === front ? 'dirF' : 'dirT', 1.62*s, 2.36, z+t*0.044, 2.64, 0.33, face(t), s > 0 && !front);
       const id = front ? (s > 0 ? 'metro' : 'ad7') : (s > 0 ? 'plan' : 'fares');
       print(id, -1.03*s, 1.78, z+t*0.044, id === 'metro' ? 1.68 : 0.84, 1.68, face(t));
     }
@@ -852,7 +858,7 @@ export function build(level) {
   edge(graphite,-16.7,2.86,-4.12,4.18,0.35,1.3);
   // Mount the lightbox on the leading edge of the hood. At the back
   // wall its lettering would be hidden from anyone at the counter.
-  lightbox('i',-16.7,3.55,-4.765,3.78,0.94,Math.PI);
+  lightbox('i',-16.7,3.55,-4.765,1.1,0.275,Math.PI);
   for (const t of sides) lightbox('06',-16.7+0.966*t,2.37,-4.327,1.44,0.36,Math.PI);
   edge(dark,-13.535,2.07,-6.82,0.072,2.02,3.91);
   sign('board',-13.582,2.07,-6.82,3.74,1.87,-halfPi);

@@ -32,9 +32,10 @@ export function chooseConditions(settings, previous, random = Math.random) {
 // light the place. Linear skyglow colours from night references.
 export const NIGHT = {
   // Skyglow gives a few per cent of the lamps' irradiance on open ground.
-  // Rain haze: about 0.02 per metre, so a block 50 m off keeps a third of
-  // its contrast.
-  sun: 0.04, hemi: 0.6, hemiSky: 0x3a332c, hemiGround: 0x18130f, env: 0.1, fog: 0.02,
+  // Rain haze: about 0.013 per metre near the ground, thinning with height,
+  // so a block 50 m off keeps half its contrast and the towers beyond hold
+  // dark silhouettes with lit windows.
+  sun: 0.04, hemi: 0.6, hemiSky: 0x3a332c, hemiGround: 0x18130f, env: 0.1, fog: 0.013,
   // The haze: skyglow in wet air, a little greyer than the cloud base at the
   // horizon, so far blocks fade into the sky behind them. Where the map has
   // a lamp bake, the bake lights the near haze (LevelEnv.js).

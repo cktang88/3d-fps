@@ -521,6 +521,11 @@ export class Renderer {
     // ---- display stage
     this.toneMap = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
     this.grade = new GradeEffect();
+    // Scene exposure ahead of ACES (toneMappingExposure), so a bright lamp
+    // still reaches white; the grade's exposure scales the display image.
+    // The rainy night (Tideway) meters into this one; other maps keep 1.
+    this.hdrExposure = 1;
+    this.baseSaturation = 0.83;
     this.chroma = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0, 0), radialModulation: true, modulationOffset: 0.45 });
     this.vignette = new VignetteEffect({ offset: 0.38, darkness: 0.32 });
     this.noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
@@ -611,11 +616,15 @@ export class Renderer {
     if (s.upscalingAuto !== false) s.upscaling = PRESET_UPSCALING[s.quality];
   }
 
-  /** Rainy night (Tideway): only lamp glass blooms, softer and wider round each lamp. */
+  /**
+   * Rainy night (Tideway): only lamp glass and tubes bloom (they sit well over
+   * 1 in scene radiance, lit walls below it), in a tight glow round each, so
+   * no veil spreads over the dark.
+   */
   nightBloom() {
-    this.bloom.luminanceMaterial.threshold = 1.8;
-    this.bloom.intensity = 0.5;
-    this.bloom.mipmapBlurPass.radius = 0.82;
+    this.bloom.luminanceMaterial.threshold = 1.0;
+    this.bloom.intensity = 0.3;
+    this.bloom.mipmapBlurPass.radius = 0.5;
   }
 
   /** Called by the level once the sun is known. dir = unit vector toward the sun. */
@@ -766,7 +775,7 @@ export class Renderer {
     // Viewmodel at output resolution (composited in the RCAS pass) or through the internal chain (default).
     const vmOut = fsr.enabled && upscale && s.fsrViewmodel === 'output';
     this.viewPass.enabled = !vmOut;
-    if (vmOut) fsr.viewmodel ??= { scene: this.viewScene, camera: this.viewCamera, grade: this.grade, vignette: this.vignette };
+    if (vmOut) fsr.viewmodel ??= { scene: this.viewScene, camera: this.viewCamera, grade: this.grade, vignette: this.vignette, hdr: () => this.hdrExposure };
     else fsr.viewmodel = null;
     this._route();
     this.camera.aspect = w / h;
@@ -945,7 +954,8 @@ export class Renderer {
     const adsT = this.camera.fov < 60 ? 1 : 0;
     this.ads += (adsT - this.ads) * Math.min(1, dt * 8);
     this.vignette.darkness = 0.3 + this.ads * 0.12 + lowHealth * 0.35 + this.damagePulse * 0.25;
-    this.grade.uniforms.get('saturation').value = 0.83 - lowHealth * 0.49;
+    this.grade.uniforms.get('saturation').value = this.baseSaturation - lowHealth * 0.49;
+    this.renderer.toneMappingExposure = this.hdrExposure;
     this._updateSun();
     // Refresh world shadows once per frame in the world pass. With autoUpdate every
     // renderer.render(scene) re-rendered them — N8AO's two transparency passes and the PiP scope included.
