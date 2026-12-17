@@ -239,6 +239,52 @@ function grid(rows, cols, at) {
   return surface(pos, idx);
 }
 
+// Top faces only, [x, y, z, w, depth], for low ribs and slots seen from above.
+function flats(list) {
+  return tiles(list.map(([x, y, z, w, dz]) => [V(x, y, z), V(0, 1, 0), w, dz]));
+}
+// Flat rectangles [centre, normal, w, h], or squares of `size`; the width
+// runs level, the height up the face (or along z when facing up).
+function tiles(list, size) {
+  const pos = [], idx = [], a = V(), b = V();
+  for (const [p, n, w = size, h = size] of list) {
+    if (Math.abs(n.y) > 0.9) { a.set(1, 0, 0); b.set(0, 0, 1); } else { a.set(0, 1, 0).cross(n).normalize(); b.crossVectors(n, a); }
+    const base = pos.length / 3;
+    for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      pos.push(p.x + a.x * i * w / 2 + b.x * j * h / 2, p.y + a.y * i * w / 2 + b.y * j * h / 2, p.z + a.z * i * w / 2 + b.z * j * h / 2);
+    }
+    // Wind each one to face along n.
+    const up = V().crossVectors(a, b).dot(n) > 0;
+    idx.push(...(up ? [base, base + 1, base + 2, base, base + 2, base + 3] : [base, base + 2, base + 1, base, base + 3, base + 2]));
+  }
+  return surface(pos, idx);
+}
+
+// A painted patch on the side skin over the grid us x ys, coloured per vertex.
+function patch(c, t, lift, us, ys, colorAt, map = sideMap(c, t, lift)) {
+  const pos = [], colors = [], idx = [], n = ys.length;
+  for (const u of us) for (const y of ys) {
+    pos.push(...map(u, y));
+    const k = colorAt(u, y);
+    colors.push(k.r, k.g, k.b);
+  }
+  for (let i = 0; i + 1 < us.length; i++) for (let j = 0; j + 1 < n; j++) {
+    const a = i * n + j;
+    idx.push(a, a + n, a + n + 1, a, a + n + 1, a + 1);
+  }
+  return face(surface(pos, idx, colors), V(0, 0, t));
+}
+
+// Add points along the long edges of a closed outline.
+function resample(poly, step) {
+  const out = [];
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / step));
+    for (let j = 0; j < n; j++) out.push([p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n]);
+  });
+  return out;
+}
+
 // Slats of a grille: a front face and both cheeks per slat, open behind.
 function louvres(xs, y0, y1, z, t, w = 0.018, depth = 0.006) {
   const pos = [], idx = [];
@@ -601,10 +647,13 @@ function bodyShell(c) {
   corners.push(...edge.map(([u, y]) => [u, y, 0]), ...edge.slice(1).reverse().map(([u, y]) => [-u, y, 0]));
   const outline = roundPoly(corners.map(p => p.slice(0, 2)), corners.map(p => p[2]));
   const cuts = [0.18, 0.26, 0.4, 0.55, WAIST, WAIST + 0.025, TRAM.head + 0.03];
+  // Extra cut lines keep the brake dust within 0.35 m of each fairing.
+  const dust = BOGIES.flatMap(ub => [ub - FAIR - 0.35, ub + FAIR + 0.35]);
+  const paint = (u, y, cy) => wear(livery(u, y, cy), u, y);
   const runs = [[-end, BOGIES[0] - FAIR], [BOGIES[0] + FAIR, BOGIES[1] - FAIR], [BOGIES[1] + FAIR, end]];
   for (const t of sides) {
     const holes = openings(c, t).map(o => o.poly);
-    d.add(face(sheet(slice(outline, holes, [], cuts), sideMap(c, t), livery), V(0, 0, t)), 0xffffff, 'enamel');
+    d.add(face(sheet(slice(outline, holes, dust, cuts), sideMap(c, t), paint), V(0, 0, t)), 0xffffff, 'enamel');
     for (const [a, b] of runs) {
       // Turned-under skirt foot, and a black underframe set in behind the gap.
       const g = grid(6, 2, (i, j) => {
@@ -622,9 +671,31 @@ function bodyShell(c) {
     return [X((j ? 1 : -1) * pillarAt(y)), y, Z + t * v];
   });
   const radial = m => V(0, m.y - ROOF.cc[1], m.z - Z);
+  // The crown darkens from a pale ridge to the gutters, and carbon dust
+  // from the pantograph strips lies along the roof for 1.5 m aft of it.
+  const crownUs = [-0.62, -0.35, 1.25, 1.5];
+  const crownAt = (u, i, v) => {
+    const base = col(0x5b5f60).clone().lerp(col(0x8f9698), smooth(0, 1, (i - 6) / (last - 6)));
+    const k = 0.3 * smooth(-0.62, -0.35, u) * (1 - smooth(1.25, 1.5, u)) * (1 - smooth(0.55, 1.05, Math.abs(v)));
+    return k > 0 ? base.lerp(col(0x2e2a28), k) : base;
+  };
   for (const t of sides) {
     d.add(face(run(0, 6, t), radial), ivory, 'enamel');
-    d.add(face(run(6, last, t), radial), roofGrey, 'enamel');
+    const pos = [], colors = [], idx = [], rows = last - 6 + 1;
+    for (let i = 6; i <= last; i++) {
+      const [v, y] = P[i], ends = pillarAt(y);
+      for (const u of [-ends, ...crownUs, ends]) {
+        pos.push(X(u), y, Z + t * v);
+        const k = crownAt(u, i, v);
+        colors.push(k.r, k.g, k.b);
+      }
+    }
+    const cols = crownUs.length + 2;
+    for (let i = 0; i + 1 < rows; i++) for (let j = 0; j + 1 < cols; j++) {
+      const a = i * cols + j;
+      idx.push(a, a + 1, a + cols + 1, a, a + cols + 1, a + cols);
+    }
+    d.add(face(surface(pos, idx, colors), radial), 0xffffff, 'enamel');
     // Rain gutter on the cantrail, and the drip strip over the window band.
     const [v, y] = P[6];
     const path = [-6.75, 6.75].map(u => [V(X(u), y, Z + t * v), V(0, 0, t), V(0, 1, 0)]);
@@ -681,8 +752,13 @@ function doorway(c, t, dc, opened) {
   // Aluminium threshold with a yellow nosing and LED step lights low in
   // both reveals.
   d.box(X(dc), F - 0.008, Z + t * (HW - 0.032), 1.29, 0.016, 0.07, 0x8d969a, 'metal');
-  d.box(X(dc), F - 0.005, Z + t * (HW + 0.002), 1.29, 0.014, 0.022, yellow, 'enamel');
-  for (let i = -12; i <= 12; i++) d.box(X(dc + i * 0.05), F + 0.0005, Z + t * (HW - 0.035), 0.012, 0.003, 0.05, 0x6f777b, 'metal');
+  // The yellow nosing is worn back to aluminium where most feet land.
+  const worn = 0xa3aaad, half = col(yellow).clone().lerp(col(worn), 0.55);
+  for (const [a, b, tone, kind] of [[-0.645, -0.24, yellow, 'enamel'], [-0.24, -0.19, half, 'enamel'], [-0.19, 0.19, worn, 'metal'],
+    [0.19, 0.24, half, 'enamel'], [0.24, 0.645, yellow, 'enamel']]) {
+    d.box(X(dc + (a + b) / 2), F - 0.005, Z + t * (HW + 0.002), b - a, 0.014, 0.022, tone, kind);
+  }
+  d.add(flats(Array.from({ length: 25 }, (_, i) => [X(dc + (i - 12) * 0.05), F + 0.002, Z + t * (HW - 0.035), 0.012, 0.05])), 0x6f777b, 'metal');
   for (const s of sides) {
     d.box(X(dc + s * 0.641), F + 0.07, Z + t * (HW - 0.03), 0.008, 0.05, 0.03, glow(0xf4f7ff, opened ? 2.4 : 0.5), 'light');
   }
@@ -695,19 +771,19 @@ function doorway(c, t, dc, opened) {
   d.add(turned([[0, 0.018], [0.024, 0.018], [0.026, 0.024], [0, 0.026]], 16, [X(pb), 1.1, Z + t * HW], [X(pb), 1.1, Z + t * (HW + 1)], true), opened ? glow(0x52ff8a, 1.4) : 0x1f5a34, opened ? 'light' : 'enamel');
   // Plug leaves: flush in the opening when shut, swung out and slid along
   // the body when open. Each leaf follows the tumblehome.
-  for (const s of sides) leaf(c, t, opened ? dc + s * 0.98 : dc + s * 0.3225, opened ? 0.075 : 0, -s, opened);
+  for (const s of sides) leaf(c, t, opened ? dc + s * 0.98 : dc + s * 0.3225, opened ? 0.075 : 0, -s, opened, dc === 0);
   if (opened) {
     // Door rails and the swing arms that carry the leaves out.
     for (const s of sides) {
       const u = dc + s * 0.98, y = top + 0.03;
-      d.box(X(u), y, Z + t * (sideAt(y) + 0.045), 0.62, 0.035, 0.05, steel, 'metal', 0.01);
+      d.box(X(u), y, Z + t * (sideAt(y) + 0.045), 0.62, 0.035, 0.05, steel, 'metal');
       d.rod([X(dc + s * 0.62), y, Z + t * sideAt(y)], [X(dc + s * 0.75), y, Z + t * (sideAt(y) + 0.06)], 0.012, darkGrey, 'metal', 8);
     }
   }
 }
 
 // One door leaf; `seal` is the direction of its closing edge along u.
-function leaf(c, t, uc, lift, seal, opened) {
+function leaf(c, t, uc, lift, seal, opened, access) {
   const { d, level } = c, F = TRAM.floor, top = TRAM.doorTop, nrm = (u, y) => sideNormal(y, t), depth = 0.045;
   const a = uc - 0.318, b = uc + 0.318;
   const outline = roundPoly([[a, F + 0.012], [b, F + 0.012], [b, top - 0.01], [a, top - 0.01]], [0.02, 0.02, 0.035, 0.035], 3);
@@ -721,6 +797,12 @@ function leaf(c, t, uc, lift, seal, opened) {
   d.add(sweep(stations(light, sideMap(c, t, lift), nrm), [[0, 0], [0, -depth]], { loop: true, towards: [1, 0] }), 0x23282d, 'enamel');
   d.add(sweep(stations(light, sideMap(c, t, lift), nrm), [[-0.004, 0.003], [0.01, 0.003], [0.014, -0.004], [0.014, -0.02], [-0.004, -0.02]], { loop: true, shut: true }), rubber, 'enamel');
   level.mesh(paneGlass(level, SIDE_GLASS), sheet(slice(light), sideMap(c, t, lift - 0.022)), { cast: false });
+  if (access) {
+    // Access sign on the glass of the middle door: white symbol on blue.
+    const s3 = 0.11 / 6, glass = sideMap(c, t, lift - 0.0205), sign = sideMap(c, t, lift - 0.0198);
+    d.add(face(sheet(slice(roundPoly([[uc - 0.075, 0.93], [uc + 0.075, 0.93], [uc + 0.075, 1.08], [uc - 0.075, 1.08]], 0.012, 2)), glass), V(0, 0, t)), 0x1f5fbf, 'enamel');
+    d.add(face(lettering(['wheelchair'], (x, y) => sign(uc + t * (x - 0.6) * s3, 1.005 + y * s3), 0.55), V(0, 0, t)), 0xf2f2ee, 'enamel');
+  }
   // Soft rubber nosing along the closing edge.
   const ue = seal > 0 ? b : a, on = sideMap(c, t, lift - 0.022);
   const edge = [F + 0.03, WAIST, top - 0.03].map(y => [V(...on(ue, y)), V(seal, 0, 0), sideNormal(y, t)]);
@@ -798,8 +880,8 @@ function bogie(c, ub) {
       d.add(turned(TYRE, seen ? 32 : 16, a, b), 0xaeb3b5, 'stainless');
       // Outboard axle box with a bolted end cover.
       const box0 = [X(ua), wy, Z + t * 0.84], box1 = [X(ua), wy, Z + t * 0.97];
-      d.add(turned([[0, 0], [0.085, 0], [0.085, 0.1], [0.072, 0.125], [0, 0.125]], 16, box0, box1), 0x30353a, 'paint');
-      for (let i = 0; i < 6; i++) {
+      d.add(turned([[0, 0], [0.085, 0], [0.085, 0.1], [0.072, 0.125], [0, 0.125]], seen ? 16 : 10, box0, box1), 0x30353a, 'paint');
+      if (seen) for (let i = 0; i < 6; i++) {
         const q = i * Math.PI / 3;
         d.bolt(X(ua + Math.cos(q) * 0.05), wy + Math.sin(q) * 0.05, Z + t * 0.963, 0.008, 0x9aa2a6, 0, 0, t);
       }
@@ -826,20 +908,56 @@ function bodyMarks(c, t) {
   // Amber side markers and the fleet number at each end.
   for (const u of [-6.7, -2.6, 2.6, 6.7]) {
     d.add(turned([[0, 0], [0.03, 0], [0.032, 0.006], [0, 0.01]], 12, [X(u), 0.58, Z + t * HW], [X(u), 0.58, Z + t * 2]),
-      glow(0xffa040, 1.6), 'light');
+      glow(0xff7a10, 1.1), 'light');
   }
   // Fleet number painted 0.11 m high clear of the open end leaf, and the
   // night-line decal under each cab side window.
   const on = sideMap(c, t, 0.0008), out = V(0, 0, t);
   for (const k of sides) {
-    const s = 0.11 / 6, s2 = 0.05 / 6;
+    const s = 0.11 / 6, s2 = 0.0055;
     d.add(face(lettering(FLEET[number] ?? '', (x, y) => on(k * 6.86 + t * x * s, 0.86 + y * s)), out), 0xe6e2d6, 'enamel');
-    d.add(face(lettering('03 NIGHT LINE', (x, y) => on(k * 6.6 + t * x * s2, 1.06 + y * s2), 0.5), out), 0xe6e2d6, 'enamel');
+    d.add(face(lettering('03 NIGHT LINE', (x, y) => on(k * 6.84 + t * x * s2, 1.04 + y * s2), 0.5), out), 0xe6e2d6, 'enamel');
   }
-  // Access sign by the middle door: white symbol on a blue square.
-  const ua = t * 0.95, s3 = 0.11 / 6;
-  d.box(X(ua), 0.98, Z + t * (HW + 0.001), 0.15, 0.15, 0.002, 0x1f5fbf, 'enamel');
-  d.add(face(lettering(['wheelchair'], (x, y) => on(ua + t * (x - 0.6) * s3, 0.98 + y * s3), 0.55), out), 0xf2f2ee, 'enamel');
+  const paint = (u, y) => wear(livery(u, y, y), u, y);
+  // Panel joints: 3 mm V-grooves at the window piers, read as shadow lines.
+  for (const p of [-6.0, -4.6, -2.65, -0.7, 0.7, 2.65, 4.6, 6.0]) {
+    const y0 = BOGIES.some(ub => Math.abs(Math.abs(p) - Math.abs(ub)) < FAIR) ? FAIR_TOP + 0.01 : 0.26;
+    d.add(patch(c, t, 0.0005, [p - 0.0015, p + 0.0015], [y0, WAIST], (u, y) => paint(u, y).clone().multiplyScalar(0.3)), 0xffffff, 'enamel');
+  }
+  // Black rubbing strip at 0.40 m, on the fairings where it crosses them.
+  const strip = [[0, -0.0125], [0.003, -0.0125], [0.006, -0.008], [0.006, 0.008], [0.003, 0.0125], [0, 0.0125]];
+  const runs = [[-6.85, 6.85]];
+  const cut = (a, b) => { for (let i = runs.length - 1; i >= 0; i--) { const [p, q] = runs[i]; if (b <= p || a >= q) continue; runs.splice(i, 1, ...[[p, a], [b, q]].filter(([m, n]) => n - m > 0.05)); } };
+  for (const dc of TRAM.doors) cut(dc - 0.66, dc + 0.66);
+  for (const ub of BOGIES) cut(ub - FAIR, ub + FAIR);
+  const pieces = runs.map(r => [...r, 0]);
+  for (const ub of BOGIES) {
+    const ui = ub - Math.sign(ub) * AXLE;
+    pieces.push([ub - FAIR + 0.01, ui - 0.265, 0.02], [ui + 0.265, ub + FAIR - 0.01, 0.02]);
+  }
+  for (const [a, b, lift] of pieces) {
+    const m = sideMap(c, t, lift);
+    d.add(sweep([a, b].map(u => [V(...m(u, 0.4)), V(0, 0, t), V(0, 1, 0)]), strip, { towards: [1, 0] }), 0x0d0f11, 'leaf');
+  }
+  // Grime run down from the lower window corners, and from each gutter end
+  // over the ivory band.
+  const dirty = (base, u, u0, y, top, len, k) => {
+    const across = 1 - smooth(0.015, 0.04, Math.abs(u - u0));
+    return base.clone().lerp(col(0x2a221d), k * across * (1 - smooth(0, len, top - y)));
+  };
+  c.windows.filter(w => w[2] === t && !w[3]).forEach(([w0, w1], i) => {
+    for (const [u0, len] of [[w0 + 0.07, 0.32 + 0.08 * (i % 2)], [w1 - 0.07, 0.4 - 0.06 * (i % 3)]]) {
+      const us = [u0 - 0.04, u0 - 0.015, u0 + 0.015, u0 + 0.04];
+      const ys = [SILL, WAIST + 0.026, WAIST + 0.024, WAIST + 0.001, WAIST - 0.001, SILL - len * 0.5, SILL - len];
+      d.add(patch(c, t, 0.0006, us, ys, (u, y) => dirty(paint(u, y), u, u0, y, SILL, len, 0.32)), 0xffffff, 'enamel');
+    }
+  });
+  const top = ROOF.pts[6][1], ring = (u, y) => [X(u), y, Z + t * (halfWidth(y) + 0.003)];
+  for (const k of sides) {
+    const u0 = k * 6.72, us = [u0 - 0.04, u0 - 0.015, u0 + 0.015, u0 + 0.04];
+    const ys = [top, ...ROOF.pts.slice(1, 6).map(p => p[1]).reverse(), ROOF.top, TRAM.head + 0.03];
+    d.add(patch(c, t, 0, us, ys, (u, y) => dirty(col(ivory), u, u0, y, top, 0.7, 0.4), ring), 0xffffff, 'enamel');
+  }
   // A side destination display behind the glass by the middle door.
   const y = 2.33, v = sideAt(y);
   d.box(X(-1.55), y, Z + t * (v - 0.075), 1.0, 0.2, 0.02, black, 'enamel');
@@ -900,8 +1018,8 @@ function cabEnd(c, k) {
   }
   for (const y of [0.557, 0.575, 0.593]) {
     const path = [];
-    for (let v = -0.78; v <= 0.781; v += 0.06) path.push([V(...nose(y, v, deep)), V(0, 1, 0), normal(y, v)]);
-    d.add(sweep(path, [[-0.006, 0], [0.006, 0], [0.004, 0.009], [-0.004, 0.009]], { shut: true }), 0x2a2e31, 'paint');
+    for (let v = -0.78; v <= 0.781; v += 0.12) path.push([V(...nose(y, v, deep)), V(0, 1, 0), normal(y, v)]);
+    d.add(sweep(path, [[-0.006, 0], [-0.004, 0.009], [0.004, 0.009], [0.006, 0]]), 0x2a2e31, 'paint');
   }
   d.add(zone([0.605, 0.617]), grime(maroon, 0.55), 'enamel');
   d.add(zone([0.617, 0.623], 0, n - 1, -0.004), black, 'enamel');
@@ -912,8 +1030,10 @@ function cabEnd(c, k) {
     d.add(sweep(seam.map(([u, y]) => [V(...on(u, y)), V(1, 0, 0), sideNormal(y, t)]), [[-0.003, 0], [0.003, 0]], { towards: [0, 1] }), black, 'enamel');
   }
   // Coupler hatch: shut line, two quarter-turn latches and a tow eye.
-  const hatch = ccwLoop(roundPoly([[-0.21, 0.344], [0.21, 0.344], [0.21, 0.54], [-0.21, 0.54]], 0.03, 3));
-  d.add(sweep(stations(hatch, (v, y) => nose(y, v, 0.0006), (v, y) => normal(y, v)), [[-0.003, 0], [0.003, 0]], { loop: true, towards: [0, 1] }), black, 'enamel');
+  // Resampled every 3 cm so the line follows the bow instead of cutting
+  // under it.
+  const hatch = resample(ccwLoop(roundPoly([[-0.21, 0.344], [0.21, 0.344], [0.21, 0.54], [-0.21, 0.54]], 0.03, 3)), 0.03);
+  d.add(sweep(stations(hatch, (v, y) => nose(y, v, 0.0012), (v, y) => normal(y, v)), [[-0.003, 0], [0.003, 0]], { loop: true, towards: [0, 1] }), black, 'enamel');
   for (const v of [-0.16, 0.16]) {
     const p = nose(0.505, v, 0), m = normal(0.505, v);
     d.add(turned([[0, 0], [0.014, 0], [0.014, 0.003], [0.011, 0.005], [0, 0.005]], 12, p, [p[0] + m.x, p[1] + m.y, p[2] + m.z]), 0xc4cacc, 'stainless');
@@ -965,8 +1085,8 @@ function cabEnd(c, k) {
     badge(pod, L, 0x0b0d0f, 'paint', 0.05, holes);
     for (const [v, r, role] of LAMPS) {
       const p = nose(yc, t * v, L), m = normal(yc, t * v), q = [p[0] + m.x, p[1] + m.y, p[2] + m.z];
-      d.add(turned([[r * 1.12, 0], [r * 1.15, 0.003], [r * 1.06, 0.005], [r, 0.001]], 20, p, q, true), 0xd4d9db, 'stainless');
-      d.add(turned([[r, 0], [r * 0.86, -0.009], [r * 0.66, -0.02], [r * 0.42, -0.03], [r * 0.25, -0.035]], 20, p, q, true), 0xd4d9db, 'stainless');
+      d.add(turned([[r * 1.12, 0], [r * 1.15, 0.003], [r * 1.06, 0.005], [r, 0.001]], 16, p, q, true), 0xd4d9db, 'stainless');
+      d.add(turned([[r, 0], [r * 0.86, -0.009], [r * 0.66, -0.02], [r * 0.42, -0.03], [r * 0.25, -0.035]], 16, p, q, true), 0xd4d9db, 'stainless');
       const [lens, kind] = lampColour(role);
       d.add(turned([[0, -0.006], [r * 0.5, -0.0072], [r * 0.85, -0.0098]], 20, p, q, true), lens, kind);
     }
@@ -1037,16 +1157,43 @@ function cabInterior(c, k) {
   const desk = new THREE.Shape([[6.6, 0.95], [7.3, 0.95], [7.36, 1.12], [7.3, 1.19], [7.05, 1.17], [6.72, 1.07]]
     .map(([u, y]) => new THREE.Vector2(X(k * u), y)));
   const g = new THREE.ExtrudeGeometry(desk, { depth: 2.0, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2, curveSegments: 1 });
-  d.add(g.translate(0, 0, Z - 1.0), 0x1e2329, 'enamel');
-  // Driver displays: dim, mostly dark UI in black bezels.
-  for (const v of [-0.45, 0, 0.45]) {
-    d.box(X(end - k * 0.465), 1.33, Z + v, 0.035, 0.18, 0.28, 0x111417, 'enamel');
-    d.box(X(end - k * 0.485), 1.33, Z + v, 0.01, 0.13, 0.23, glow(v ? 0x2f5a74 : 0x3f6e58, 0.55), 'light');
+  d.add(g.translate(0, 0, Z - 1.0), 0x3c434a, 'powder');
+  // Instrument panel raked 25 degrees towards the driver. Points on it are
+  // given as (s up the slope, v across the cab).
+  const rake = 25 * Math.PI / 180, P0 = V(X(k * 6.9), 1.165, Z);
+  const up = V(k * Math.cos(rake), Math.sin(rake), 0), out = V(-k * Math.sin(rake), Math.cos(rake), 0);
+  const at = (s, v, h = 0) => P0.clone().addScaledVector(up, s).addScaledVector(out, 0.03 + h).add(V(0, 0, v));
+  const flat = (s, v, w, dv, h, color, kind) => { const p = at(s, v, h / 2); d.box(p.x, p.y, p.z, w, h, dv, color, kind, 0, 0, 0, k * rake); };
+  // The panel is deep enough to sink into the desk top beneath it.
+  const body = at(0, 0, -0.06);
+  d.box(body.x, body.y, body.z, 0.4, 0.12, 1.36, 0x3c434a, 'powder', 0, 0, 0, k * rake);
+  // Two screens flush in 12 mm bezels, showing a dark interface.
+  const side = v => -k * v;
+  for (const [v, tone] of [[side(0.22), 0x1f4a5e], [side(-0.2), 0x2c5a40]]) {
+    flat(0.03, v, 0.224, 0.284, 0.008, 0x111417, 'enamel');
+    flat(0.03, v, 0.2, 0.26, 0.0092, glow(0x0c1418, 1), 'light');
+    for (const [ds, dv, w, dw] of [[0.07, 0, 0.03, 0.22], [0.02, -0.06, 0.05, 0.08], [0.02, 0.06, 0.05, 0.08], [-0.05, 0, 0.04, 0.2]]) {
+      flat(0.03 + ds, v + dv, w, dw, 0.0096, glow(tone, 0.7), 'light');
+    }
   }
-  // Master controller on the left of the desk.
-  const mc = [X(k * 6.95), 1.18, Z - 0.62];
-  d.rod(mc, [mc[0] - k * 0.04, 1.3, mc[2]], 0.012, 0x2c3238, 'metal', 8);
-  d.add(turned([[0, 0], [0.03, 0.01], [0.032, 0.03], [0.02, 0.05], [0, 0.055]], 12, [mc[0] - k * 0.04, 1.29, mc[2]], [mc[0] - k * 0.04, 2, mc[2]]), 0x0f1113, 'enamel');
+  // Push-buttons in two rows, a red mushroom stop and the speedometer.
+  for (let i = 0; i < 16; i++) {
+    const v = side(-0.05 + (i % 8) * 0.075), s0 = -0.15 + Math.floor(i / 8) * 0.05;
+    const tone = [0x3aff7a, 0xffb02e, 0xf4f7ff, 0x2e8bff][i % 4];
+    d.add(turned([[0.018, 0], [0.018, 0.006], [0.015, 0.009], [0, 0.009]], 6, at(s0, v).toArray(), at(s0, v, 1).toArray()), glow(tone, 0.6), 'light');
+  }
+  d.add(turned([[0.012, 0], [0.012, 0.02], [0.03, 0.022], [0.03, 0.03], [0.022, 0.038], [0, 0.04]], 14, at(-0.1, side(0.56)).toArray(), at(-0.1, side(0.56), 1).toArray()), 0xd01818, 'enamel');
+  d.add(turned([[0.05, 0], [0.058, 0.004], [0.058, 0.012], [0.05, 0.012]], 20, at(0.04, side(-0.52)).toArray(), at(0.04, side(-0.52), 1).toArray()), 0xd4d9db, 'stainless');
+  flat(0.04, side(-0.52), 0.096, 0.096, 0.004, 0x0c0e10, 'enamel');
+  const needle = at(0.04, side(-0.52), 0.006);
+  d.rod(needle, needle.clone().addScaledVector(up, 0.03).add(V(0, 0, side(0.02))), 0.002, glow(0xff6a2a, 1.2), 'light', 4);
+  // Master controller: a T-handle in a slotted quadrant on the driver's left.
+  const mc = V(X(k * 6.8), 1.11, Z + side(-0.8));
+  d.box(mc.x, mc.y, mc.z, 0.22, 0.06, 0.12, 0x23282d, 'powder', 0.02);
+  d.box(mc.x, mc.y + 0.031, mc.z, 0.16, 0.002, 0.014, 0x08090a, 'metal');
+  const stem = [mc.x + k * 0.03, mc.y + 0.03, mc.z], grip = [mc.x + k * 0.05, mc.y + 0.15, mc.z];
+  d.rod(stem, grip, 0.01, 0xc4cacc, 'stainless', 10);
+  d.rod([grip[0], grip[1], grip[2] - 0.06], [grip[0], grip[1], grip[2] + 0.06], 0.014, 0x15181b, 'leaf', 10);
   // Cab floor, ceiling, side linings and the sun blind cassette.
   // Floor and ceiling plates cut to the plan of the nose, so neither shows
   // through the curved glass.
@@ -1072,8 +1219,8 @@ function cabInterior(c, k) {
   const kit = seatParts();
   const m = new THREE.Matrix4().makeRotationY(k > 0 ? 0 : Math.PI).setPosition(X(back + k * 0.18), 0.45, Z - 0.05);
   d.add(kit.shell.clone().applyMatrix4(m), 0x15191d, 'laminate');
-  d.add(kit.cushion.clone().applyMatrix4(m), 0x22272c, 'leaf');
-  d.add(kit.back.clone().applyMatrix4(m), 0x22272c, 'leaf');
+  d.add(kit.cushion.clone().deleteAttribute('uv').applyMatrix4(m), 0x22272c, 'leaf');
+  d.add(kit.back.clone().deleteAttribute('uv').applyMatrix4(m), 0x22272c, 'leaf');
   d.box(X(back + k * 0.42), 0.62, Z - 0.05, 0.14, 0.38, 0.14, 0x2c3238, 'metal', 0.02);
   d.box(X(back + k * 0.2), 1.48, Z - 0.05, 0.1, 0.18, 0.3, 0x15191d, 'laminate', 0.04);
   // Bulkhead: pale panel on the saloon side, a door and a glazed light.
@@ -1098,6 +1245,7 @@ function roofEquipment(c) {
   const { d, X, Z } = c;
   for (const ub of BOGIES) hvac(c, ub);
   resistors(c, -1.45);
+  roofFairings(c);
   pantograph(d, X(1.1), TRAM.roof, Z);
   // Cab coolers: low faired units over each cab.
   for (const k of sides) {
@@ -1125,8 +1273,8 @@ function hvac(c, ub) {
     // Louvre panel: recessed dark backing, framed, with angled slats.
     const u = ub + s * 0.47, y0 = base + 0.06, y1 = base + 0.25;
     d.box(X(u), (y0 + y1) / 2, Z + t * (sideV((y0 + y1) / 2) + 0.002), 0.76, y1 - y0 + 0.02, 0.006, 0x101315, 'metal', 0, 0, t * 0.2);
-    for (let i = 0; i < 9; i++) {
-      const y = y0 + 0.01 + i * 0.021;
+    for (let i = 0; i < 7; i++) {
+      const y = y0 + 0.012 + i * 0.027;
       d.box(X(u), y, Z + t * (sideV(y) + 0.012), 0.74, 0.004, 0.03, 0x9aa3a7, 'metal', 0, 0, t * 0.75);
     }
     for (const yy of [y0 - 0.005, y1 + 0.005]) d.box(X(u), yy, Z + t * (sideV(yy) + 0.012), 0.78, 0.012, 0.024, 0xb7bdb9, 'metal');
@@ -1136,8 +1284,8 @@ function hvac(c, ub) {
     // Condenser fan: dark throat, shroud ring, wire guard and blades.
     const x = X(ub + s * 0.48), r = 0.25;
     d.rod([x, top - 0.004, Z], [x, top + 0.002, Z], r, 0x111315, 'metal', 28);
-    d.add(new THREE.TorusGeometry(r + 0.012, 0.016, 5, 24).rotateX(halfPi).translate(x, top + 0.008, Z), 0xb9bfbb, 'metal');
-    for (const rr of [0.07, 0.14, 0.21]) d.add(new THREE.TorusGeometry(rr, 0.0035, 3, 20).rotateX(halfPi).translate(x, top + 0.03, Z), 0x3a4044, 'metal');
+    d.add(new THREE.TorusGeometry(r + 0.012, 0.016, 4, 20).rotateX(halfPi).translate(x, top + 0.008, Z), 0xb9bfbb, 'metal');
+    for (const rr of [0.1, 0.19]) d.add(new THREE.TorusGeometry(rr, 0.0035, 3, 16).rotateX(halfPi).translate(x, top + 0.03, Z), 0x3a4044, 'metal');
     for (let i = 0; i < 8; i++) {
       const q = i * Math.PI / 4;
       d.rod([x, top + 0.03, Z], [x + Math.cos(q) * r, top + 0.012, Z + Math.sin(q) * r], 0.0035, 0x3a4044, 'metal', 4);
@@ -1146,31 +1294,51 @@ function hvac(c, ub) {
     d.add(turned([[0, 0.04], [0.035, 0.035], [0.04, 0.01], [0.04, 0]], 12, [x, top, Z], [x, top + 1, Z]), 0x30363a, 'metal');
   }
   // Lid fasteners along both edges and across the joint, lifting eyes.
-  for (let i = 0; i <= 9; i++) for (const t of sides) d.bolt(X(ub - 0.85 + i * 0.19), top - 0.028, Z + t * 0.7, 0.009, 0x8a9296, 0, 1, 0);
+  for (let i = 0; i <= 5; i++) for (const t of sides) d.bolt(X(ub - 0.85 + i * 0.34), top - 0.028, Z + t * 0.7, 0.009, 0x8a9296, 0, 1, 0);
   d.box(X(ub), top - 0.029, Z, 0.006, 0.004, 1.5, 0x2a2f33, 'metal');
   for (const s of sides) for (const t of sides) {
     d.add(new THREE.TorusGeometry(0.022, 0.006, 4, 8).translate(X(ub + s * 0.86), top - 0.005, Z + t * 0.66), 0x7c858a, 'metal');
   }
 }
 
-// Braking resistor: an open steel cage over stacked grid fins.
+// Braking resistor: a perforated stainless box on four insulators.
 function resistors(c, u0) {
-  const { d, X, Z } = c, base = TRAM.roof + 0.04, h = 0.3, lu = 0.75, lv = 0.65, dark = 0x2f3437, mesh = 0x5d666b;
+  const { d, X, Z } = c, base = TRAM.roof + 0.05, h = 0.3, lu = 0.75, lv = 0.65, hole = 0x15181a;
   for (const s of sides) for (const t of sides) {
-    d.add(turned(INSULATOR.map(([r, hh]) => [r * 0.7, hh * 0.25]), 10, [X(u0 + s * (lu - 0.08)), TRAM.roof - 0.01, Z + t * (lv - 0.08)],
-      [X(u0 + s * (lu - 0.08)), TRAM.roof + 1, Z + t * (lv - 0.08)]), 0xb9bcb3, 'enamel');
-    d.box(X(u0 + s * lu), base + h / 2, Z + t * lv, 0.04, h, 0.04, dark, 'metal');
+    const x = X(u0 + s * (lu - 0.12)), z = Z + t * (lv - 0.12);
+    d.add(turned(INSULATOR.map(([r, hh]) => [r * 0.7, hh * 0.25]), 8, [x, TRAM.roof - 0.01, z], [x, TRAM.roof + 1, z]), 0xb9bcb3, 'enamel');
   }
-  for (const y of [base, base + h]) for (const t of sides) {
-    d.box(X(u0), y, Z + t * lv, 2 * lu, 0.035, 0.04, dark, 'metal');
-    d.box(X(u0 + t * lu), y, Z, 0.04, 0.035, 2 * lv, dark, 'metal');
+  d.box(X(u0), base + h / 2, Z, 2 * lu, h, 2 * lv, 0xc4cacc, 'stainless', 0.02);
+  // Ventilation holes: rows of dark squares on the lid and all four sides.
+  const lid = [], walls = [];
+  for (let i = 0; i < 17; i++) for (let j = 0; j < 15; j++) lid.push([X(u0 - 0.64 + i * 0.08), base + h + 0.001, Z - 0.56 + j * 0.08, 0.03, 0.03]);
+  for (let r = 0; r < 3; r++) {
+    const y = base + 0.08 + r * 0.07;
+    for (let i = 0; i < 17; i++) for (const t of sides) walls.push([V(X(u0 - 0.64 + i * 0.08), y, Z + t * (lv + 0.001)), V(0, 0, t)]);
+    for (let j = 0; j < 15; j++) for (const s of sides) walls.push([V(X(u0 + s * (lu + 0.001)), y, Z - 0.56 + j * 0.08), V(s, 0, 0)]);
   }
-  for (let i = 0; i < 11; i++) d.box(X(u0 - lu + 0.13 + i * 0.124), base + 0.14, Z, 0.01, 0.2, 2 * lv - 0.12, 0x4b3f37, 'metal');
-  for (let i = 0; i <= 12; i++) d.rod([X(u0 - lu), base + h + 0.02, Z - lv + i * lv / 6], [X(u0 + lu), base + h + 0.02, Z - lv + i * lv / 6], 0.004, mesh, 'metal', 4);
-  for (let i = 0; i <= 10; i++) d.rod([X(u0 - lu + i * lu / 5), base + h + 0.026, Z - lv], [X(u0 - lu + i * lu / 5), base + h + 0.026, Z + lv], 0.004, mesh, 'metal', 4);
-  for (const t of sides) for (let i = 0; i <= 14; i++) {
-    const x = X(u0 - lu + i * lu / 7);
-    d.rod([x, base, Z + t * (lv + 0.012)], [x, base + h, Z + t * (lv + 0.012)], 0.0035, mesh, 'metal', 4);
+  d.add(flats(lid), hole, 'metal');
+  d.add(tiles(walls, 0.03), hole, 'metal');
+}
+
+// Roof side fairings: a continuous panel each side, leaning in 12 degrees
+// with a rolled top, hiding the feet of the roof units.
+function roofFairings(c) {
+  const { d, X, Z } = c, H = 0.3, r = 0.12, th = 0.012, lean = 12 * Math.PI / 180, v = 1.0;
+  const yb = ROOF.cc[1] + Math.sqrt(ROOF.Rr ** 2 - v * v) - 0.006;
+  const cx = (-r - (H - r) * Math.sin(lean)) / Math.cos(lean);
+  const outer = [[0, 0]], inner = [];
+  for (let i = 0; i <= 5; i++) {
+    const q = lean + (halfPi - lean) * i / 5;
+    outer.push([cx + r * Math.cos(q), H - r + r * Math.sin(q)]);
+    inner.unshift([cx + (r - th) * Math.cos(q), H - r + (r - th) * Math.sin(q)]);
+  }
+  const profile = [...outer, ...inner, [-th / Math.cos(lean), 0]];
+  // The ends slope down to the roof.
+  const ends = [[-5.4, 0.12], [-5.15, 0.75], [-4.9, 1], [4.9, 1], [5.15, 0.75], [5.4, 0.12]];
+  for (const t of sides) {
+    const path = ends.map(([u, k]) => [V(X(u), yb, Z + t * v), V(0, 0, t * k), V(0, k, 0)]);
+    d.add(sweep(path, profile, { shut: true }), 0xb4babb, 'enamel');
   }
 }
 
@@ -1185,7 +1353,7 @@ const INSULATOR = [[0.05, 0], [0.05, 0.02], [0.03, 0.03], [0.03, 0.045], [0.066,
 function pantograph(d, x, roof, z) {
   const base = roof + 0.2, dark = 0x23292d, arm = 0x6b7378;
   for (const dx of [-0.45, 0.45]) for (const dz of [-0.42, 0.42]) {
-    d.add(turned(INSULATOR, 14, [x + dx, roof, z + dz], [x + dx, roof + 1, z + dz]), 0xb9bcb3, 'enamel');
+    d.add(turned(INSULATOR, 10, [x + dx, roof, z + dz], [x + dx, roof + 1, z + dz]), 0xb9bcb3, 'enamel');
   }
   for (const dz of [-0.42, 0.42]) d.rod([x - 0.55, base + 0.03, z + dz], [x + 0.55, base + 0.03, z + dz], 0.03, dark, 'metal', 8);
   for (const dx of [-0.45, 0.45]) d.rod([x + dx, base + 0.03, z - 0.45], [x + dx, base + 0.03, z + 0.45], 0.03, dark, 'metal', 8);
@@ -1291,47 +1459,67 @@ function saloon(c) {
       d.add(turned([[0, 0], [0.025, 0], [0.025, 0.006], [0, 0.008]], 10, [X(u + s * 0.22), 2.61, Z], [X(u + s * 0.22), 0, Z]), chrome, 'metal');
     }
   }
-  // Grab rails over the aisle edges, turning up into the ceiling at both
-  // ends, hung on drop rods with ceiling rosettes.
-  const rail = 2.22;
+  // Stainless grab rails over the aisle edges, turning up into the ceiling
+  // at both ends, hung on drop rods with ceiling rosettes.
+  const rail = 2.22, bright = 0xc4cacc;
   for (const t of sides) {
     const v = t * 0.5;
-    d.rod([X(-5.55), rail, Z + v], [X(5.55), rail, Z + v], 0.017, chrome, 'metal', 8);
-    for (const k of sides) d.pipe([[X(k * 5.55), rail, Z + v], [X(k * 5.75), rail + 0.04, Z + v], [X(k * 5.85), rail + 0.2, Z + v], [X(k * 5.87), 2.61, Z + v]], 0.017, chrome, 'metal', 8, 10);
+    d.rod([X(-5.55), rail, Z + v], [X(5.55), rail, Z + v], 0.017, bright, 'stainless', 16);
+    for (const k of sides) d.pipe([[X(k * 5.55), rail, Z + v], [X(k * 5.75), rail + 0.04, Z + v], [X(k * 5.85), rail + 0.2, Z + v], [X(k * 5.87), 2.61, Z + v]], 0.017, bright, 'stainless', 16, 7);
     for (let u = -4.5; u <= 4.51; u += 1.8) {
-      d.rod([X(u), rail, Z + v], [X(u), 2.6, Z + v], 0.01, chrome, 'metal', 6);
-      d.add(turned([[0, 0], [0.028, 0], [0.028, 0.006], [0.012, 0.012], [0, 0.012]], 10, [X(u), 2.606, Z + v], [X(u), 0, Z + v]), chrome, 'metal');
-      d.rod([X(u), rail - 0.03, Z + v], [X(u), rail + 0.03, Z + v], 0.021, 0x8e979b, 'metal', 8);
+      d.rod([X(u), rail, Z + v], [X(u), 2.6, Z + v], 0.01, bright, 'stainless', 12);
+      d.add(turned([[0, 0], [0.028, 0], [0.028, 0.006], [0, 0.012]], 12, [X(u), 2.606, Z + v], [X(u), 0, Z + v]), bright, 'stainless');
+      d.add(turned([[0.0105, 0], [0.021, 0.004], [0.021, 0.056], [0.0105, 0.06]], 12, [X(u), rail - 0.03, Z + v], [X(u), rail + 1, Z + v]), 0x8e979b, 'stainless');
     }
-    // Hanging handles on straps in the door zones.
-    for (const dc of TRAM.doors) for (const du of [-0.45, -0.15, 0.15, 0.45]) {
-      const u = dc + du;
-      d.box(X(u), rail - 0.11, Z + v, 0.026, 0.2, 0.004, 0x2b3a5a, 'laminate');
-      d.add(new THREE.TorusGeometry(0.055, 0.009, 4, 12).translate(X(u), rail - 0.255, Z + v), 0xe3e5e0, 'laminate');
-      d.rod([X(u), rail - 0.02, Z + v - 0.02], [X(u), rail - 0.02, Z + v + 0.02], 0.022, 0x2b3a5a, 'laminate', 8);
-    }
+    // Hand loops on short straps in the door zones.
+    for (const dc of TRAM.doors) for (const du of [-0.24, 0.24]) handLoop(d, X(dc + du), rail, Z + v);
   }
   // Stanchions. Those at the seat bays rise from a floor rosette and bend
   // inward to tee into the aisle rail; those by the doors run floor to
   // ceiling and carry the stop buttons and validators.
-  const rosette = (x, z, y = F) => d.add(turned([[0, 0.022], [0.034, 0.012], [0.042, 0.004], [0.042, 0]], 8, [x, y, z], [x, y + 1, z]), chrome, 'metal');
+  const rosette = (x, z, y = F) => d.add(turned([[0, 0.02], [0.036, 0.01], [0.042, 0]], 24, [x, y, z], [x, y + 1, z]), 0xc4cacc, 'stainless');
   for (const { start, z0, z1, t } of c.seats) for (const u of [start + 0.04, start + 1.62]) {
     const e = (t > 0 ? z0 : z1) - Z - t * 0.04, x = X(u);
-    d.rod([x, F, Z + e], [x, 1.86, Z + e], 0.017, yellow, 'enamel', 8);
-    d.pipe([[x, 1.86, Z + e], [x, 1.98, Z + e - t * 0.004], [x, 2.08, Z + e - t * 0.04], [x, 2.16, Z + t * 0.53], [x, rail, Z + t * 0.505]], 0.017, yellow, 'enamel', 8, 10);
+    d.rod([x, F, Z + e], [x, 1.86, Z + e], 0.017, yellow, 'powder', 8);
+    d.pipe([[x, 1.86, Z + e], [x, 1.98, Z + e - t * 0.004], [x, 2.08, Z + e - t * 0.04], [x, 2.16, Z + t * 0.53], [x, rail, Z + t * 0.505]], 0.017, yellow, 'powder', 8, 8);
     rosette(x, Z + e);
-    d.rod([x, rail - 0.025, Z + t * 0.5], [x, rail + 0.025, Z + t * 0.5], 0.023, 0x8e979b, 'metal', 8);
+    d.rod([x, rail - 0.025, Z + t * 0.5], [x, rail + 0.025, Z + t * 0.5], 0.023, 0x8e979b, 'stainless', 12);
     stopButton(d, x, 1.5, Z + e, -t);
   }
   for (const dc of TRAM.doors) for (const t of sides) for (const k of sides) {
     const u = dc + k * 0.75, zz = Z + t * (inner - 0.32), x = X(u);
-    d.rod([x, F, zz], [x, 2.61, zz], 0.017, yellow, 'enamel', 8);
+    d.rod([x, F, zz], [x, 2.61, zz], 0.017, yellow, 'powder', 8);
     rosette(x, zz);
-    d.add(turned([[0, 0], [0.034, 0], [0.034, 0.006], [0, 0.01]], 8, [x, 2.61, zz], [x, 0, zz]), chrome, 'metal');
+    d.add(turned([[0, 0], [0.034, 0], [0.034, 0.006], [0, 0.01]], 12, [x, 2.61, zz], [x, 0, zz]), 0xc4cacc, 'stainless');
     stopButton(d, x, 1.42, zz, -t);
     if (k > 0) validator(d, x, zz, -t);
   }
   floor(c);
+}
+
+// A rounded-triangle hand loop, 0.12 x 0.11 m with a 22 x 12 mm oval
+// section, on a strap from a turned sleeve clamped round the rail.
+let loopKit;
+function handLoop(d, x, rail, z) {
+  if (!loopKit) {
+    const path = roundPoly([[0, 0], [-0.06, -0.11], [0.06, -0.11]], [0.016, 0.026, 0.026], 3);
+    const mid = path.reduce((m, p) => [m[0] + p[0] / path.length, m[1] + p[1] / path.length], [0, 0]);
+    const st = path.map((p, i) => {
+      const a = path[(i + path.length - 1) % path.length], b = path[(i + 1) % path.length];
+      let nx = b[1] - a[1], ny = a[0] - b[0];
+      const l = Math.hypot(nx, ny);
+      if (nx * (p[0] - mid[0]) + ny * (p[1] - mid[1]) < 0) { nx = -nx; ny = -ny; }
+      return [V(p[0], p[1], 0), V(nx / l, ny / l, 0), V(0, 0, 1)];
+    });
+    const oval = Array.from({ length: 8 }, (_, i) => [0.011 * Math.cos(i * Math.PI / 4), 0.006 * Math.sin(i * Math.PI / 4)]);
+    loopKit = {
+      loop: sweep(st, oval, { loop: true, shut: true }),
+      sleeve: turned([[0.0172, 0], [0.023, 0.004], [0.023, 0.036], [0.0172, 0.04]], 12, [-0.02, 0, 0], [0.02, 0, 0]),
+    };
+  }
+  d.add(loopKit.loop.clone().translate(x, rail - 0.135, z), 0xe3e5e0, 'laminate');
+  d.add(loopKit.sleeve.clone().translate(x, rail, z), 0x2b3a5a, 'laminate');
+  d.box(x, rail - 0.075, z, 0.026, 0.11, 0.004, 0x2b3a5a, 'laminate');
 }
 
 // Red stop button in a yellow clamp housing on a stanchion.
@@ -1353,27 +1541,101 @@ function validator(d, x, z, toward) {
 // Speckled vinyl with welded seams, ribbed rubber in the door zones,
 // yellow thresholds and wheel-arch podiums under the bogie seats.
 function floor(c) {
-  const { d, X, Z } = c, F = TRAM.floor, cab = TRAM.cab, inner = HW - WALL, v0 = 0.64;
-  d.box(X(0), F + 0.003, Z, 2 * cab, 0.006, 2 * v0, floorGrey, 'stone');
-  // Along each wall the floor stops under the podiums, over the wheels.
+  const { d, level, X, Z } = c, F = TRAM.floor, cab = TRAM.cab, inner = HW - WALL, v0 = 0.64;
+  // The vinyl is one textured mesh of flat panels; along each wall it stops
+  // under the podiums, over the wheels.
+  const panels = [[-cab, cab, -v0, v0]];
   for (const t of sides) {
     const cuts = podiumSpans(c.seats).filter(p => p.t === t).sort((p, q) => p.a - q.a);
     let u0 = -cab;
     for (const u1 of [...cuts.map(p => p.a), cab]) {
       const w = u1 - u0, m = (u0 + u1) / 2;
       if (w > 0.01) {
-        d.box(X(m), F + 0.003, Z + t * (v0 + inner) / 2, w, 0.006, inner - v0, floorGrey, 'stone');
+        panels.push([u0, u1, t * v0, t * inner]);
         d.box(X(m), F + 0.0065, Z + t * 0.665, Math.min(w, 2 * cab - 0.1), 0.001, 0.004, 0x1a1d20, 'stone');
         d.box(X(m), F + 0.0065, Z + t * (inner - 0.04), Math.min(w, 2 * cab - 0.1), 0.001, 0.07, 0x24282c, 'stone');
       }
       u0 = cuts.find(p => p.a === u1)?.b ?? cab;
     }
   }
+  const pos = [], uv = [], idx = [];
+  for (const [u0, u1, va, vb] of panels) {
+    const base = pos.length / 3;
+    for (const [u, v] of [[u0, va], [u1, va], [u1, vb], [u0, vb]]) { pos.push(X(u), F + 0.006, Z + v); uv.push(X(u) / 0.6, (Z + v) / 0.6); }
+    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  const g = face(surface(pos, idx), V(0, 1, 0));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  level.mesh(vinyl(level), g, { cast: false });
   for (const u of [-2.6, 2.6]) d.box(X(u), F + 0.0065, Z, 0.004, 0.001, 2 * inner - 0.1, 0x1a1d20, 'stone');
   for (const dc of TRAM.doors) for (const t of sides) {
     d.box(X(dc), F + 0.008, Z + t * (inner - 0.05), 1.3, 0.006, 0.09, yellow, 'enamel');
-    for (let i = -13; i <= 13; i++) d.box(X(dc + i * 0.045), F + 0.0075, Z + t * (inner - 0.37), 0.012, 0.004, 0.5, 0x1d2124, 'stone');
+    d.add(flats(Array.from({ length: 27 }, (_, i) => [X(dc + (i - 13) * 0.045), F + 0.0085, Z + t * (inner - 0.37), 0.012, 0.5])), 0x1d2124, 'stone');
   }
+}
+
+// Small tileable textures made in code: speckled floor vinyl and a seat
+// moquette with dark piping round the edge of each pad.
+const textures = new WeakMap();
+function texture(level, key, make) {
+  if (!textures.has(level)) textures.set(level, new Map());
+  const set = textures.get(level);
+  if (!set.has(key)) set.set(key, make());
+  return set.get(key);
+}
+function pixels(n, paint, wrap) {
+  const data = new Uint8Array(n * n * 4);
+  let seed = 7;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const [r, g, b] = paint(x, y, rand), k = 4 * (y * n + x);
+    data[k] = r; data[k + 1] = g; data[k + 2] = b; data[k + 3] = 255;
+  }
+  const tex = new THREE.DataTexture(data, n, n);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = wrap;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+function vinyl(level) {
+  return texture(level, 'vinyl', () => {
+    // Pale grey ground with white, black and a few blue flecks.
+    const map = pixels(128, (x, y, rand) => {
+      const q = rand(), n = 196 + Math.floor(rand() * 10);
+      if (q < 0.035) return [246, 246, 242];
+      if (q < 0.07) return [70, 72, 76];
+      if (q < 0.078) return [96, 128, 170];
+      return [n, n, n + 2];
+    }, THREE.RepeatWrapping);
+    const m = new THREE.MeshStandardMaterial({ map, roughness: 0.5, metalness: 0 });
+    m.color.set(0x3a3f44).multiplyScalar(1.7);
+    m.name = 'tramVinyl';
+    level.mats?.applyUnify?.(m, { grime: 0.03, wet: 0.15, rmin: 0.4, sat: 1, contact: 0.3, streaks: 0 });
+    level.mats?.surfaceOf?.set(m, 'concrete');
+    return m;
+  });
+}
+function moquette(level) {
+  return texture(level, 'moquette', () => {
+    // Navy ground, a teal lattice with yellow and red dots, and 4 px of
+    // near-black piping round the edge.
+    const map = pixels(256, (x, y, rand) => {
+      if (x < 4 || y < 4 || x > 251 || y > 251) return [16, 20, 34];
+      const n = Math.floor(rand() * 14) - 7, i = (x + 6) % 32, j = (y + 6) % 32;
+      if (Math.abs(i - 16) + Math.abs(j - 16) === 9 || Math.abs(i - 16) + Math.abs(j - 16) === 10) return [42 + n, 150 + n, 142 + n];
+      if (Math.hypot(i - 16, j - 16) < 2.6) return (Math.floor((x + 6) / 32) + Math.floor((y + 6) / 32)) % 2 ? [236, 186, 48] : [206, 70, 58];
+      if ((i === 0 || i === 31) && (j === 0 || j === 31)) return [120, 128, 150];
+      return [31 + n, 45 + n, 84 + n];
+    }, THREE.ClampToEdgeWrapping);
+    const m = new THREE.MeshStandardMaterial({ map, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
+    m.name = 'tramMoquette';
+    level.mats?.applyUnify?.(m, { grime: 0.04, wet: 0.2, rmin: 0.3, sat: 0.95, contact: 0.35, streaks: 0 });
+    level.mats?.surfaceOf?.set(m, 'fabric');
+    return m;
+  });
 }
 
 // ---- Seats: moulded shells with moquette pads ----
@@ -1383,7 +1645,7 @@ function seatParts() {
   // Side profile of the shell: a rolled front lip, a dished pan, the lumbar
   // curve and a backrest raked 8 degrees, all as one 12 mm moulding.
   const spine = new THREE.SplineCurve([[0.515, 0.395], [0.47, 0.418], [0.3, 0.41], [0.13, 0.405], [0.07, 0.43],
-    [0.05, 0.53], [0.035, 0.78], [0.02, 0.98], [0.042, 1.02]].map(p => new THREE.Vector2(...p))).getSpacedPoints(14);
+    [0.05, 0.53], [0.035, 0.78], [0.02, 0.98], [0.042, 1.02]].map(p => new THREE.Vector2(...p))).getSpacedPoints(11);
   const strip = (pts, a, b) => {
     const left = [], right = [];
     pts.forEach((p, i) => {
@@ -1409,12 +1671,22 @@ function seatParts() {
   const pan = spine.filter(p => p.x > 0.09 && p.y < 0.43);
   const rest = spine.filter(p => p.y > 0.5 && p.y < 0.97);
   const handle = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.04, 0.97, -0.16], [0.03, 1.06, -0.13], [0.025, 1.085, 0],
-    [0.03, 1.06, 0.13], [0.04, 0.97, 0.16]].map(p => V(...p))), 10, 0.012, 5);
+    [0.03, 1.06, 0.13], [0.04, 0.97, 0.16]].map(p => V(...p))), 8, 0.012, 4);
   handle.deleteAttribute('uv');
+  // Each pad maps the whole moquette sheet across its face, so the sheet's
+  // dark border reads as piping round the edges.
+  const padUV = (g, along) => {
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox, p = g.attributes.position, uv = [];
+    const ax = along === 'x' ? 0 : 1, lo = min.getComponent(ax), hi = max.getComponent(ax);
+    for (let i = 0; i < p.count; i++) uv.push((p.getZ(i) - min.z) / (max.z - min.z), (p.getComponent(i, ax) - lo) / (hi - lo));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    return g;
+  };
   seatKit = {
     shell: extrude(strip(spine, -0.006, 0.006), 0.43, 0.008),
-    cushion: extrude(strip(pan, -0.052, -0.004), 0.39, 0.014),
-    back: extrude(strip(rest, -0.034, -0.004), 0.38, 0.012),
+    cushion: padUV(extrude(strip(pan, -0.052, -0.004), 0.39, 0.014), 'x'),
+    back: padUV(extrude(strip(rest, -0.034, -0.004), 0.38, 0.012), 'y'),
     handle,
   };
   return seatKit;
@@ -1443,15 +1715,14 @@ function podium(c, t, a, b, v0, v1, top, r = 0.03) {
 }
 
 function seating(c) {
-  const { d, X, Z } = c, F = TRAM.floor, inner = HW - WALL, kit = seatParts();
+  const { d, level, X, Z } = c, F = TRAM.floor, inner = HW - WALL, kit = seatParts(), pads = [];
   for (const { start, z0, z1, t } of c.seats) {
     const zc = (z0 + z1) / 2, bogieBay = BOGIES.some(ub => Math.abs(start + 0.83 - ub) < 0.1);
     for (const [s0, s1, facing] of [[start + 0.08, start + 0.53, 1], [start + 1.13, start + 1.58, -1]]) {
       const backU = facing > 0 ? start : start + 1.66;
       const m = new THREE.Matrix4().makeRotationY(facing > 0 ? 0 : Math.PI).setPosition(X(backU), F, zc);
       d.add(kit.shell.clone().applyMatrix4(m), shell, 'laminate');
-      d.add(kit.cushion.clone().applyMatrix4(m), seatBlue, 'leaf');
-      d.add(kit.back.clone().applyMatrix4(m), seatBlue, 'leaf');
+      pads.push(kit.cushion.clone().applyMatrix4(m), kit.back.clone().applyMatrix4(m));
       d.add(kit.handle.clone().applyMatrix4(m), 0x7d8489, 'laminate');
       const u = (s0 + s1) / 2;
       if (bogieBay) {
@@ -1459,7 +1730,10 @@ function seating(c) {
         const a = s0 - 0.045, b = s1 + 0.045, v0 = 0.63, v1 = inner;
         d.add(podium(c, t, a, b, v0, v1, 0.6), 0x8d9398, 'laminate');
         d.add(flip(podium(c, t, a + 0.004, b - 0.004, v0 + 0.004, v1, 0.596)), 0x16191c, 'powder');
-        for (let i = 0; i < 5; i++) d.box(X(a + 0.1 + i * (b - a - 0.2) / 4), F + 0.16, Z + t * (v0 - 0.002), 0.05, 0.12, 0.004, 0x2a2e31, 'metal');
+        // Heater grille: thirty 6 mm slots in a 0.30 x 0.12 m panel.
+        const slots = Array.from({ length: 30 }, (_, i) => [V(X(u - 0.145 + i * 0.01), F + 0.16, Z + t * (v0 - 0.0026)), V(0, 0, -t), 0.006, 0.12]);
+        d.box(X(u), F + 0.16, Z + t * (v0 - 0.001), 0.31, 0.13, 0.002, 0x5d6368, 'laminate');
+        d.add(tiles(slots), 0x111315, 'metal');
         d.box(X(u), 0.65, Z + t * (v0 + v1) / 2, 0.28, 0.1, 0.3, 0x3a3f44, 'metal');
       } else {
         // Wall cantilever: a pressed bracket and a raking strut.
@@ -1469,4 +1743,5 @@ function seating(c) {
       }
     }
   }
+  level.mesh(moquette(level), mergeGeometries(pads), { cast: true });
 }

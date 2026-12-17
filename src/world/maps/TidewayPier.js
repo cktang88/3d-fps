@@ -34,9 +34,22 @@ function stairs(d, put, s, t) {
   // centre lines and anchor points intact. Offset the pads onto the stringer.
   d.rod([xAt(0), 1, rail], [xAt(15), 4, rail], 0.046, zinc, 'metal', 10);
   d.rod([xAt(0), 0.52, rail], [xAt(15), 3.52, rail], 0.028, zinc, 'metal', 8);
+  // The handrail runs on level for 0.25 m past each end, then bends down
+  // on a 0.1 m radius so no open tube end faces a passer-by.
+  for (const [x, y, out] of [[xAt(0), 1, s], [xAt(15), 4, -s]]) {
+    const pts = [[x - out * 0.12, y + out * s * 0.045, rail], [x, y, rail], [x + out * 0.12, y - 0.005, rail], [x + out * 0.25, y - 0.01, rail]];
+    for (let k = 1; k <= 4; k++) {
+      const a = k / 4 * Math.PI / 2;
+      pts.push([x + out * (0.25 + 0.1 * Math.sin(a)), y - 0.11 + 0.1 * Math.cos(a), rail]);
+    }
+    pts.push([x + out * 0.35, y - 0.2, rail]);
+    d.pipe(pts, 0.046, zinc, 'metal', 8, 14);
+  }
   for (let i=0; i<=3; i++) {
     const x = xAt(5*i);
     d.rod([x, i+0.012, rail], [x, i+1.01, rail], 0.042, zinc, 'metal', 9);
+    // Fillet weld where the post meets the underside of the handrail.
+    d.add(new THREE.TorusGeometry(0.044, 0.005, 3, 12).rotateX(Math.PI/2).translate(x, i+0.955, rail), zinc, 'metal');
     d.box(x, i+0.024, side, 0.19, 0.044, 0.31, steel, 'metal');
     d.rod([x, i+0.037, rail], [x, i+0.108, rail], 0.078, zinc, 'metal', 8);
     for (const k of sides) d.bolt(x+0.066*k, i+0.045, rail-0.135*t, 0.022, zinc, 0, 1, 0);

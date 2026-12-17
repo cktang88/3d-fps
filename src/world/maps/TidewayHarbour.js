@@ -306,7 +306,7 @@ function hull(d) {
   for (const y of [0.85, 2.05, 3.25]) {
     const pts = [];
     for (let a = -33; a <= 30.01; a += 0.9) pts.push([a, y, ZC + halfBreadth(a, y) - dish(a, y, sheer(a)) + 0.002]);
-    d.pipe(pts, 0.006, hullBlack, 'powder', 4, pts.length * 2);
+    d.pipe(pts, 0.006, hullBlack, 'powder', 4, pts.length);
   }
   for (let a = -28.8; a < 26; a += 9.6) {
     const pts = [];
@@ -415,7 +415,7 @@ function hull(d) {
   // Lit portholes along the crew deck in the hull.
   for (let i = -9; i <= 9; i++) {
     const a = i * 2.2, y = SHIP.porthole, b = halfBreadth(a, y);
-    d.add(new THREE.TorusGeometry(0.2, 0.04, 6, 16).translate(a, y, ZC + b + 0.015), 0x3a3e40, 'metal');
+    d.add(new THREE.TorusGeometry(0.2, 0.04, 4, 14).translate(a, y, ZC + b + 0.015), 0x3a3e40, 'metal');
     const on = (i * 5 + 11) % 7 < 4;
     d.add(new THREE.CircleGeometry(0.17, 14).translate(a, y, ZC + b + 0.008),
       on ? glow(i % 3 ? 0xffc27a : 0xcfe0ff, 1.3 + 0.6 * hash(i, 41)) : 0x0b0f12, on ? 'light' : 'glass');
@@ -493,7 +493,7 @@ const cabinState = (i, key, dark, cool) => {
   const seed = hash(i, key);
   return seed < dark ? 0 : seed < cool ? 2 : 1;
 };
-const cabinGlow = (state, seed) => state ? glow(state === 1 ? (seed > 0.5 ? 0xffc98a : 0xffb877) : 0xcfe0ff, (state === 1 ? 0.9 : 0.8) + 0.7 * seed) : null;
+const cabinGlow = (state, seed) => state ? glow(state === 1 ? (seed > 0.5 ? 0xffe2b8 : 0xffd6a0) : 0xcfe0ff, (state === 1 ? 0.9 : 0.8) + 0.7 * seed) : null;
 const doors = [-17.4, -2.2, 12.4];
 const cabinRows = [
   // y, half height, first a, pitch, count, half width, hash keys, dark and cool cut-offs
@@ -567,9 +567,14 @@ const CABIN_GLSL = /* glsl */`
     vec3 col;
     if (t == tz) {
       col = wall * .5 * (.35 + .8 * up);
-      // A picture or a cabin door on some back walls.
-      vec2 q = abs(h.xy - vec2(.5 * (cHash(seed) - .5) * RW, .15));
-      col *= 1. - .45 * step(cHash(seed + 3.) * .5, .25) * step(q.x, .32) * step(q.y, .22);
+      // A framed print on some back walls: a dark frame round a muted canvas.
+      if (cHash(seed + 3.) < .5) {
+        vec2 q = abs(h.xy - vec2(.5 * (cHash(seed) - .5) * RW, .15));
+        float frame = (1. - smoothstep(.3, .315, q.x)) * (1. - smoothstep(.2, .215, q.y));
+        float canvas = (1. - smoothstep(.26, .275, q.x)) * (1. - smoothstep(.16, .175, q.y));
+        vec3 print = mix(vec3(.18, .24, .3), vec3(.4, .3, .2), cHash(seed + 9.)) * (.6 + .4 * smoothstep(-.16, .16, h.y - .15));
+        col = mix(mix(col, col * .25, frame), print * .45, canvas);
+      }
     } else if (t == ty && rd.y > 0.) {
       float strip = (1. - smoothstep(.05, .09, abs(h.z + .6))) * (1. - smoothstep(RW - .5, RW - .3, abs(h.x)));
       col = vec3(1., .871, .686) * 2. * strip + wall * .25;
@@ -578,13 +583,21 @@ const CABIN_GLSL = /* glsl */`
     } else {
       col = bronze * .45 * (.3 + .7 * up) * (1. - .4 * smoothstep(-.5, -2.4, h.z));
     }
-    // Pleated curtains drawn to the jambs, back-lit by the room.
+    // Pleated curtains, back-lit by the room: drawn to the jambs, or
+    // closed across the glass in some cabins. Pleats fade out before they
+    // would alias.
     float tc = (-.15 - ro.z) / rd.z;
     vec2 hc = ro.xy + rd.xy * tc;
-    float cw = vRoom.x * (.16 + .26 * cHash(seed + 7.));
+    float closed = step(.82, seed);
+    float cw = mix(vRoom.x * (.16 + .26 * cHash(seed + 7.)), vRoom.x + 1., closed);
     if (seed > .25 && abs(hc.x) > vRoom.x - cw && tc < t) {
-      vec3 fabric = mix(vec3(.15, .07, .04), vec3(.26, .2, .12), cHash(seed + 11.));
-      col = fabric * .35 * 2.2 * (.55 + .45 * sin(hc.x * 69.8));
+      float pick = cHash(seed + 11.);
+      vec3 fabric = pick < .45 ? vec3(.62, .52, .38) : pick < .7 ? vec3(.42, .42, .4) : pick < .88 ? vec3(.2, .26, .36) : vec3(.42, .16, .1);
+      float pleat = hc.x * 69.8, aa = 1. - smoothstep(.6, 1.6, fwidth(pleat));
+      float fold = .82 + .18 * sin(pleat) * aa;
+      // The overlap seam where closed curtains meet.
+      fold *= 1. - .5 * closed * (1. - smoothstep(.006, .02, abs(hc.x - .1 * (cHash(seed + 2.) - .5))));
+      col = fabric * .35 * fold;
       t = tc;
     }
     // A lowered blind with its slats on some.
@@ -592,9 +605,18 @@ const CABIN_GLSL = /* glsl */`
     vec2 hb = ro.xy + rd.xy * tb;
     float drop = 2. * vRoom.y * (.15 + .5 * cHash(seed + 5.));
     if (seed < .4 && hb.y > vRoom.y - drop && tb < t) col = vec3(.48, .42, .33) * .3 * (.8 + .2 * step(.5, fract(hb.y / .05)));
-    vec3 light = vLamp + vec3(.004, .005, .007);
+    // Unlit cabins still catch a little spill from the corridor and deck.
+    vec3 light = vLamp + vec3(.012, .014, .018);
+    // Warm lamps on warm walls go orange; pull the room back toward neutral.
+    col = mix(vec3(dot(col, vec3(.2126, .7152, .0722))), col, .7);
     float fres = .04 + .96 * pow(1. - clamp(-dot(ray, N), 0., 1.), 5.);
-    return col * light * (1. - fres);
+    // The pane reflects the night: a faint sky glow and the lit terminal
+    // along the horizon, which is all a dark cabin shows.
+    vec3 R = reflect(ray, N);
+    vec3 env = mix(vec3(.006, .008, .012), vec3(.03, .034, .045), smoothstep(-.1, .5, R.y));
+    float band = smoothstep(-.14, -.03, R.y) * (1. - smoothstep(.02, .16, R.y));
+    env += band * vec3(1., .82, .6) * (.3 + .7 * smoothstep(.45, .6, fract(R.x * 7. + R.z * 5.)));
+    return col * light * (1. - fres) + env * fres;
   }
 `;
 function cabinMesh(level) {
@@ -652,9 +674,9 @@ function railing(d, pts, height = 1.05, color = shipWhite, spacing = 1.45, kind 
 function lifeboat(d, x, y, z) {
   const hull = [[0, 0], [0.315, 0.063], [0.81, 0.303], [1.155, 0.749], [1.26, 1.09], [1.226, 1.214], [1.05, 1.23], [0, 1.256]];
   const canopy = [[1.185, 0], [1.037, 0.265], [0.935, 0.794], [0.779, 1.184], [0.45, 1.349], [0, 1.395]];
-  lathe(d, x, y, z, hull, lifeOrange, 'enamel', 32, 2.94);
-  lathe(d, x, y + 1.03, z, [[1.266, 0], [1.302, 0.081], [1.295, 0.229], [1.17, 0.278]], 0x161616, 'enamel', 32, 2.94);
-  lathe(d, x, y + 1.26, z, canopy, lifeOrange, 'enamel', 32, 2.9);
+  lathe(d, x, y, z, hull, lifeOrange, 'enamel', 24, 2.94);
+  lathe(d, x, y + 1.03, z, [[1.266, 0], [1.302, 0.081], [1.295, 0.229], [1.17, 0.278]], 0x161616, 'enamel', 24, 2.94);
+  lathe(d, x, y + 1.26, z, canopy, lifeOrange, 'enamel', 24, 2.9);
   // Coxswain's cupola, hatches and the release hooks fore and aft.
   lathe(d, x - 1.9, y + 2.55, z, [[0.42, 0], [0.4, 0.22], [0.28, 0.36], [0, 0.4]], lifeOrange, 'enamel', 14);
   for (let i = 0; i < 6; i++) {
@@ -686,7 +708,17 @@ function davit(d, a, hookY, boatB) {
   const z = b => ZC + b, white = 0xe0e2dc;
   d.box(a, 9.05, z(5.95), 0.34, 0.1, 1.45, 0xd6d8d2, 'enamel');
   bar(d, [a, 9.1, z(5.3)], [a, 9.85, z(6.25)], 0.2, 0.24, white, 'enamel');
-  d.pipe([[a, 9.35, z(5.42)], [a, 11.1, z(5.47)], [a, 12.5, z(5.85)], [a, 12.95, z(boatB + 0.05)]], 0.11, white, 'enamel', 8, 20);
+  // Box-section arm, 220 mm wide and tapering from 340 mm deep, in three
+  // straight lengths, with lightening holes through the upright.
+  const arm = [[9.35, 5.42], [11.1, 5.47], [12.45, 5.85], [12.95, boatB + 0.05]];
+  for (let k = 0; k < 3; k++) {
+    const [y0, b0] = arm[k], [y1, b1] = arm[k + 1], depth = 0.34 - 0.04 * k;
+    const upright = Math.abs(y1 - y0) > 0.95 * Math.hypot(y1 - y0, b1 - b0);
+    bar(d, [a, y0 - (k ? 0.08 : 0), z(b0)], [a, y1 + (k < 2 ? 0.08 : 0), z(b1)], upright ? depth : 0.22, upright ? 0.22 : depth, white, 'enamel');
+  }
+  for (const y of [9.85, 10.35, 10.85]) for (const k of sides) {
+    d.add(new THREE.CircleGeometry(0.07, 10).rotateY(k * halfPi).translate(a + k * 0.112, y, z(5.445)), 0x1a1d1f, 'metal');
+  }
   d.rod([a - 0.13, 12.95, z(boatB + 0.08)], [a + 0.13, 12.95, z(boatB + 0.08)], 0.16, 0x8f979a, 'metal', 12);
   for (const k of [-0.06, 0.06]) d.rod([a + k, 12.86, z(boatB + 0.1)], [a + k, hookY, z(boatB)], 0.012, 0x6c7477, 'metal', 4);
   // Winch drum on the house wall at the foot of the arm.
@@ -931,10 +963,16 @@ export function ferry(d, put) {
 // rounded edges and a flat crown. Yellow, or black with a band polished
 // bright where the ropes run. Sizes are in units of `scale`.
 const tan35 = Math.tan(35 * Math.PI / 180);
-const smax = (a, b, k) => k * Math.log(Math.exp(a / k) + Math.exp(b / k));
+// Plan radius of the tee head: the convex hull of a 0.17 body and two
+// horn tips of radius 0.09 centred 0.27 out, joined by tangent flats.
 function bollardPlan(theta) {
-  const c = 0.27, rl = 0.09, sn = c * Math.sin(theta), horn = Math.abs(sn) < rl ? c * Math.abs(Math.cos(theta)) + Math.sqrt(rl * rl - sn * sn) : 0;
-  return smax(0.17, horn, 0.015);
+  const R = 0.17, c = 0.27, rl = 0.09, phi = Math.asin((R - rl) / c);
+  const a = Math.abs(Math.atan2(Math.sin(theta), Math.abs(Math.cos(theta))));
+  const tipEnd = Math.atan2(rl * Math.cos(phi), c + rl * Math.sin(phi));
+  if (a >= halfPi - phi) return R;
+  if (a > tipEnd) return R / Math.sin(a + phi);
+  const sn = c * Math.sin(a);
+  return c * Math.cos(a) + Math.sqrt(rl * rl - sn * sn);
 }
 function teeBollard(d, x, y, z, scale = 1, yaw = 0, finish = 'yellow', stem = 1, far = false) {
   const s = scale, lift = 0.3 * (stem - 1), yellow = finish === 'yellow';
@@ -968,7 +1006,8 @@ function teeBollard(d, x, y, z, scale = 1, yaw = 0, finish = 'yellow', stem = 1,
   stemG.setAttribute('color', new THREE.Float32BufferAttribute(scol, 3));
   d.add(place(stemG), 0xffffff, 'powder');
   // Head rows: underside from the stem out to the rim, the rounded rim, the crown.
-  const head = sheet(far ? 14 : 40, 8, (u, v, out, i, j) => {
+  const cols = far ? 10 : 40;
+  const head = sheet(cols, 8, (u, v, out, i, j) => {
     const theta = -u * tau, r = bollardPlan(theta), drop = tan35 * (r - 0.14);
     const [rr, yy] = [[0.14, -drop], [(0.14 + r) / 2, -drop / 2], [r - 0.01, 0], [r, 0.02], [r, 0.05],
       [r - 0.006, 0.064], [r - 0.02, 0.07], [0.55 * r, 0.073], [0, 0.075]][j];
@@ -980,6 +1019,15 @@ function teeBollard(d, x, y, z, scale = 1, yaw = 0, finish = 'yellow', stem = 1,
     else if (yellow) c.lerp(rust, 0.4 * tip * hash(i, j + 3));
     else if (j > 5) c.lerp(bare, 0.25 * hash(i, j + 5));
   });
+  // Close the seam where the head wraps round, and keep the crown flat
+  // rather than creased toward its centre point.
+  const hn = head.attributes.normal, n = V(0, 0, 0);
+  for (let j = 0; j <= 8; j++) {
+    const a = j * (cols + 1), b = a + cols;
+    n.set(hn.getX(a) + hn.getX(b), hn.getY(a) + hn.getY(b), hn.getZ(a) + hn.getZ(b)).normalize();
+    hn.setXYZ(a, n.x, n.y, n.z); hn.setXYZ(b, n.x, n.y, n.z);
+    if (j > 6) for (let i = 0; i <= cols; i++) hn.setXYZ(a + i, 0, 1, 0);
+  }
   d.add(place(head), 0xffffff, 'powder');
 }
 
@@ -1103,7 +1151,7 @@ function quayLadder(d, x, yTop, z, out = -1, depth = 3.2, far = false) {
       pts.push(V(x + k * 0.22, yTop + 0.85 + 0.2 * Math.sin(t), z - out * 0.14 + out * 0.2 * Math.cos(t)));
     }
     pts.push(V(x + k * 0.22, yTop + 0.85, z - out * 0.34), V(x + k * 0.22, yTop, z - out * 0.34));
-    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.1), far ? 14 : 28, 0.021, far ? 4 : 6);
+    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.1), far ? 8 : 28, 0.021, far ? 3 : 6);
     g.deleteAttribute('uv');
     const p = g.attributes.position, col = [];
     for (let i = 0; i < p.count; i++) {
@@ -1113,7 +1161,7 @@ function quayLadder(d, x, yTop, z, out = -1, depth = 3.2, far = false) {
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     d.add(g, 0xffffff, 'powder');
   }
-  for (let y = yTop - 0.3; y > yTop - depth; y -= 0.3) d.rod([x - 0.22, y, z + out * 0.06], [x + 0.22, y, z + out * 0.06], 0.017, galv, 'metal', far ? 3 : 5);
+  for (let y = yTop - 0.3; y > yTop - depth; y -= far ? 0.6 : 0.3) d.rod([x - 0.22, y, z + out * 0.06], [x + 0.22, y, z + out * 0.06], 0.017, galv, 'metal', far ? 3 : 5);
 }
 
 const ledge = { z0: -25.98, z1: -27.3, x: 41 };
@@ -1370,8 +1418,18 @@ function quayInside(d, put) {
     for (const [y, c] of [[2.53, 0x1d1f20], [2.545, 0x2a2b2c], [2.54, 0x3b2f22]]) d.rod([-9.6, y, z - 0.08 + (c & 7) * 0.02], [9.6, y, z - 0.08 + (c & 7) * 0.02], 0.018, c, 'laminate', 6);
   }
   for (const x of [-30, -20, 20, 30]) {
+    // A 60 mm arm off the mullion carries a spreader; the sign hangs from
+    // it on two 40 x 8 mm flat bars with a clevis and pin at each end.
     d.box(x, 3.55, -25.72, 0.06, 0.06, 0.3, galv, 'metal');
-    d.box(x, 3.25, -25.6, 0.03, 0.6, 0.03, galv, 'metal');
+    d.box(x, 3.53, -25.6, 0.62, 0.04, 0.04, galv, 'metal');
+    for (const k of sides) {
+      const hx = x + k * 0.25;
+      d.box(hx, 3.35, -25.6, 0.04, 0.2, 0.008, galv, 'metal');
+      for (const [y, flip] of [[3.48, 1], [3.235, -1]]) {
+        for (const e of sides) d.box(hx, y + flip * 0.012, -25.6 + e * 0.011, 0.045, 0.045, 0.006, galv, 'metal');
+        d.rod([hx, y, -25.62], [hx, y, -25.58], 0.006, 0xb9bec2, 'stainless', 6);
+      }
+    }
     d.box(x, 3.0, -25.6, 0.7, 0.42, 0.04, 0x0d2233, 'enamel', 0.01);
     d.box(x, 2.84, -25.578, 0.6, 0.03, 0.004, 0xf2c14a, 'enamel');
     letters(d, '06', 0.22, 0.04, 0xf1f3ee, (u, v) => [x + u, 2.9 + v, -25.577]);
@@ -1442,24 +1500,49 @@ function portalCrane(d, x, z, slew, luff, seed) {
     const p0 = P(-1.0 + k * 1.1, hy + 2.1, s * 2.43);
     d.box(p0.x, p0.y, p0.z, 0.06, 4.0, 0.06, 0xa9a69b, 'paint', 0, -slew);
   }
-  const roofC = P(-1.0, hy + 4.28, 0);
-  d.box(roofC.x, roofC.y, roofC.z, 7.8, 0.16, 5.2, 0x8f8c84, 'paint', 0, -slew);
+  // Shallow 8 degree roof with a 0.3 m overhang all round; the gable
+  // infill is part of the same section.
+  const local = new THREE.Matrix4().makeRotationY(-slew).setPosition(P(-1.0, hy + 4.2, 0));
+  const pitch = Math.tan(8 * Math.PI / 180), ridge = 2.4 * pitch, eave = -0.3 * pitch;
+  const roofShape = new THREE.Shape([[-2.4, 0], [2.4, 0], [2.7, eave], [2.7, eave + 0.08], [0, ridge + 0.08], [-2.7, eave + 0.08], [-2.7, eave]].map(([w, y]) => new THREE.Vector2(w, y)));
+  const roof = new THREE.ExtrudeGeometry(roofShape, { depth: 8, bevelEnabled: false });
+  roof.deleteAttribute('uv');
+  d.add(roof.translate(0, 0, -4).rotateY(halfPi).applyMatrix4(local), 0x8f8c84, 'paint');
+  // Rust runs from the eaves and the roof fixings.
+  for (let k = 0; k < 6; k++) {
+    const u = -4.2 + 6.4 * hash(k, seed * 50 + 3), w = k % 2 ? 2.405 : -2.405, len = 0.8 + 1.6 * hash(k, 7);
+    const run = new THREE.PlaneGeometry(0.06 + 0.06 * hash(k, 9), len).rotateY(w > 0 ? 0 : Math.PI).translate(u, 4.2 - len / 2, w);
+    d.add(run.applyMatrix4(new THREE.Matrix4().makeRotationY(-slew).setPosition(x, hy, z)), 0x6a3a20, 'paint');
+  }
   const louvre = P(-3.8, hy + 2.6, 2.42);
   d.box(louvre.x, louvre.y, louvre.z, 1.6, 1.2, 0.05, 0x343638, 'metal', 0, -slew);
-  const cab = P(3.25, hy + 1.6, 1.6);
-  d.box(cab.x, cab.y, cab.z, 2.0, 2.4, 1.9, grey, 'paint', 0, -slew);
-  const glass = P(4.27, hy + 1.9, 1.6);
-  d.box(glass.x, glass.y, glass.z, 0.05, 1.3, 1.6, glow(0xffcf8f, 1.6 + seed), 'light', 0, -slew);
-  const side = P(3.25, hy + 1.9, 2.56);
-  d.box(side.x, side.y, side.z, 1.6, 1.2, 0.05, glow(0xffcf8f, 1.2 + seed), 'light', 0, -slew);
-  for (let k = 0; k < 4; k++) {
-    const p0 = P(4.29, hy + 1.9, 1.6 - 0.75 + k * 0.5);
-    d.box(p0.x, p0.y, p0.z, 0.07, 1.35, 0.05, 0x202224, 'metal', 0, -slew);
+  // Driver's cab: the front glazing rakes out 15 degrees in three panes,
+  // with a door and window on the quay side.
+  const rake = 2.4 * Math.tan(15 * Math.PI / 180);
+  const cabG = new THREE.ExtrudeGeometry(new THREE.Shape([[0, 0], [2.0, 0], [2.0 + rake, 2.4], [0, 2.4]].map(([u, y]) => new THREE.Vector2(u, y))), { depth: 1.9, bevelEnabled: false });
+  const cabAt = new THREE.Matrix4().makeRotationY(-slew).setPosition(P(2.25, hy + 0.4, 0.65));
+  cabG.deleteAttribute('uv');
+  d.add(cabG.applyMatrix4(cabAt), grey, 'paint');
+  const visor = new THREE.BoxGeometry(2.2 + rake, 0.1, 2.0);
+  visor.deleteAttribute('uv');
+  d.add(visor.translate(1.0 + rake / 2, 2.45, 0.95).applyMatrix4(cabAt), 0x6c6a64, 'paint');
+  const raked = new THREE.Matrix4().makeRotationZ(-15 * Math.PI / 180);
+  for (let k = 0; k < 3; k++) {
+    const pane = new THREE.PlaneGeometry(0.56, 1.5).rotateY(halfPi).applyMatrix4(raked).translate(2.02 + 0.5 * rake + 0.12 * Math.tan(15 * Math.PI / 180), 1.35, 0.33 + k * 0.62);
+    d.add(pane.applyMatrix4(cabAt), glow(0xffcf8f, 1.4 + seed), 'light');
+    if (k) d.add(new THREE.BoxGeometry(0.06, 1.6, 0.06).applyMatrix4(raked).translate(2.02 + 0.5 * rake + 0.12 * Math.tan(15 * Math.PI / 180), 1.35, 0.02 + k * 0.62).applyMatrix4(cabAt), 0x202224, 'metal');
   }
+  const sideWin = new THREE.PlaneGeometry(0.8, 0.9).translate(1.45, 1.6, 1.905);
+  d.add(sideWin.applyMatrix4(cabAt), glow(0xffcf8f, 1.1 + seed), 'light');
+  const door = new THREE.PlaneGeometry(0.75, 1.95).translate(0.55, 1.0, 1.904);
+  d.add(door.applyMatrix4(cabAt), 0x4a4944, 'paint');
   railing(d, [P(-4.6, hy - 0.05, -2.7), P(-4.6, hy - 0.05, 2.7), P(2.6, hy - 0.05, 2.7)].map(v => [v.x, v.y, v.z]), 1.0, 0xe0b52a, 1.4, 'paint');
   // Counterweight on the tail.
   const cw = P(-5.4, hy + 0.8, 0);
-  d.box(cw.x, cw.y, cw.z, 1.8, 2.2, 3.6, 0x3a3d3f, 'paint', 0, -slew);
+  d.box(cw.x, cw.y, cw.z, 1.8, 2.2, 3.6, red, 'paint', 0, -slew);
+  // A yellow warning band across the tail at slewing height.
+  const band = P(-6.31, hy + 0.2, 0);
+  d.box(band.x, band.y, band.z, 0.02, 0.35, 3.4, 0xe0b52a, 'paint', 0, -slew);
   // A-frame with the luffing sheaves at the apex.
   const apex = P(-2.2, 24.5, 0);
   for (const s of sides) {
@@ -1646,17 +1729,19 @@ export function parapetMaterial(level) {
         vec3 pp = vUWP; float face = smoothstep(.5, .9, abs(vUWN.z));
         float post = floor(pp.x * .5 + .5), dx = pp.x - 2. * post;
         float h = fract(sin(post * 12.9898) * 43758.5453);
-        // Two runs per post, widening and fading as they reach the deck.
+        // Two soft runs per post that spread as they fall, inside a faint
+        // fan of staining, all fading out before the deck.
         float runs = 0.;
         for (int k = 0; k < 2; k++) {
-          float off = (k == 0 ? -.07 : .09) + .05 * (h - .5) + .008 * sin(pp.y * 21. + post * 3.1 + float(k));
-          float w = .012 + .025 * (1. - pp.y);
-          runs = max(runs, (1. - smoothstep(w * .4, w, abs(dx - off))) * smoothstep(.0, .5, pp.y) * (k == 0 ? 1. : .6 + .4 * h));
+          float off = (k == 0 ? -.07 : .09) + .05 * (h - .5) + .004 * sin(pp.y * 9. + post * 3.1 + float(k));
+          float w = .02 + .05 * (.95 - pp.y);
+          runs = max(runs, (1. - smoothstep(0., w, abs(dx - off))) * smoothstep(.05, .6, pp.y) * (k == 0 ? 1. : .6 + .4 * h));
         }
-        runs *= face * smoothstep(1.02, .9, pp.y);
-        float foot = (1. - smoothstep(.1, .14, pp.y + .015 * sin(pp.x * 7.3))) * face;
+        float fan = exp(-dx * dx / .03) * smoothstep(.1, .85, pp.y) * .5;
+        runs = max(runs, fan) * face * smoothstep(1.02, .9, pp.y);
+        float foot = (1. - smoothstep(.09, .15, pp.y + .015 * sin(pp.x * 7.3))) * face;
         float wetK = max(runs, foot);
-        diffuseColor.rgb *= 1. - .32 * wetK;
+        diffuseColor.rgb *= 1. - .24 * wetK;
         roughnessFactor = mix(roughnessFactor, .28, wetK * (.5 + .5 * uRain));
       }
       #include <lights_physical_fragment>`);
@@ -1664,8 +1749,24 @@ export function parapetMaterial(level) {
   return m;
 }
 
+// Lit fittings on the promenade side that mirror in the windbreak, as
+// segments [x0, y0, z0, x1, y1, z1, radius, radiance]: the gantry's sea
+// face LED line and sign bars, the lift crown, the bay door lines, the
+// soffit fittings and the waist-height bars on the parapet. A negative
+// radiance marks a fitting that faces down, seen only from below it.
+const GLASS_Z = -25.85;
+const glassLights = [
+  [-10.02, 2.68, -22.79, 10.02, 2.68, -22.79, 0.028, 1.5],
+  ...sides.map(s => [6 * s - 3.43, 3.96, -22.78, 6 * s + 3.43, 3.96, -22.78, 0.023, 1.5]),
+  [-1.3, 5.5, -20.7, 1.3, 5.5, -20.7, 0.06, 1.5],
+  ...sides.map(s => [6.19 * s - 2.33, 2.36, -18.45, 6.19 * s + 2.33, 2.36, -18.45, 0.028, 1.5]),
+  ...[-9, -4.5, 0, 4.5, 9].map(x => [x, 2.44, -20.77, x, 2.44, -19.23, 0.03, -7]),
+  ...Array.from({ length: 11 }, (_, i) => [i * 8 - 40.5, 1.05, -25.675, i * 8 - 39.5, 1.05, -25.675, 0.025, 1.2]),
+];
+
 // The windbreak: clear laminated glass with fresnel reflection, a faint
-// green edge tint, and rain running down it in wandering rivulets.
+// green edge tint, and rain running down it in wandering rivulets. The
+// promenade's lit fittings mirror in it as sharp glints.
 export function windbreakGlass(level) {
   const m = new THREE.MeshPhysicalMaterial({
     name: 'windbreakGlass', color: 0x1f2c30, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.1,
@@ -1677,11 +1778,44 @@ export function windbreakGlass(level) {
   m.onBeforeCompile = shader => {
     shader.uniforms.uTime = Materials.unify.uTime;
     shader.uniforms.uRain = Materials.unify.uRain;
+    // Each fitting reflected through the glass plane.
+    const mirror = ([x0, y0, z0, x1, y1, z1, r, k]) => [new THREE.Vector4(x0, y0, 2 * GLASS_Z - z0, r), new THREE.Vector4(x1, y1, 2 * GLASS_Z - z1, k)];
+    shader.uniforms.uGlintA = { value: glassLights.map(l => mirror(l)[0]) };
+    shader.uniforms.uGlintB = { value: glassLights.map(l => mirror(l)[1]) };
     shader.vertexShader = 'varying vec3 vGlassWorld;\n' + shader.vertexShader.replace('#include <worldpos_vertex>',
       '#include <worldpos_vertex>\n vGlassWorld = (modelMatrix * vec4(transformed, 1.)).xyz;');
     shader.fragmentShader = /* glsl */`
       varying vec3 vGlassWorld;
       uniform float uTime; uniform float uRain;
+      #define GLINTS ${glassLights.length}
+      uniform vec4 uGlintA[GLINTS], uGlintB[GLINTS];
+      // Mirror images of the promenade fittings. The view ray continues
+      // through the glass to the reflected segment; the image is as wide as
+      // the fitting, softened by the float glass's slight waviness and by
+      // the pixel's own spread so that it never aliases.
+      vec3 glints(vec3 eye, vec3 dir, vec3 p, float pixel) {
+        vec3 sum = vec3(0.);
+        for (int i = 0; i < GLINTS; i++) {
+          vec3 a = uGlintA[i].xyz, u = uGlintB[i].xyz - a, w = eye - a;
+          float b = dot(dir, u), c = dot(u, u), denom = max(c - b * b, 1e-6);
+          float s = clamp((dot(u, w) - b * dot(dir, w)) / denom, 0., 1.);
+          vec3 q = a + s * u;
+          // The light path from the glass back to the fitting: a downlight
+          // is unseen from above, and the gantry deck hides what is under it.
+          vec3 real = vec3(q.xy, ${(2 * GLASS_Z).toFixed(2)} - q.z);
+          float k = uGlintB[i].w;
+          if (k < 0. && p.y > real.y) continue;
+          float f = (2.86 - p.y) / (real.y - p.y);
+          vec3 x = mix(p, real, f);
+          if (f > 0. && f < 1. && abs(x.x) < 10. && x.z > -22.75 && x.z < -17.25) continue;
+          float t = max(dot(q - eye, dir), 0.);
+          float dist = length(eye + t * dir - q), r = uGlintA[i].w;
+          float blur = t * (.002 + pixel);
+          float cover = (1. - smoothstep(r - blur, r + blur, dist)) * min(1., r / max(blur, 1e-4));
+          sum += cover * abs(k);
+        }
+        return sum * vec3(.716, .831, 1.);
+      }
       float gHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
       // Rivulets: each 7 cm column may carry a thin wandering stream with
       // beads sliding down it. Fades out before it would alias.
@@ -1712,7 +1846,15 @@ export function windbreakGlass(level) {
         diffuseColor.a = clamp(diffuseColor.a + .55 * gFres + .35 * gWater + .25 * gDrop, 0., .9);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12, .2, .19), .6 * gFres);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += vec3(.05, .06, .065) * (gWater + .6 * gDrop);`)
+        totalEmissiveRadiance += vec3(.05, .06, .065) * (gWater + .6 * gDrop);
+        // Two glass faces reflect about 8 percent head-on. The blend
+        // multiplies by alpha, so divide it back out.
+        if (cameraPosition.z > ${GLASS_Z.toFixed(2)}) {
+          vec3 gDir = -gEye;
+          float gF = .08 + .92 * pow(clamp(1. - gFacing, 0., 1.), 5.);
+          vec3 gGlint = glints(cameraPosition, gDir, vGlassWorld, length(fwidth(gDir))) * gF;
+          totalEmissiveRadiance += min(gGlint / max(diffuseColor.a, .1), vec3(40.));
+        }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, .02, gWater);`);
   };
@@ -1746,7 +1888,8 @@ const SEA_GLSL = /* glsl */`
   vec3 shipSide(vec3 h, float blur) {
     float a = h.x, y = h.y;
     float sheer = 3.6 + 1.75 * pow(smoothstep(4., 38.6, a), 1.6) + .4 * smoothstep(-24., -37., a);
-    vec3 c = y < -.25 ? vec3(.035, .006, .004) : y < sheer - .2 ? vec3(.005, .0055, .006) : vec3(.045, .047, .046);
+    // The floodlit white houses are what the water mirrors most brightly.
+    vec3 c = y < -.25 ? vec3(.035, .006, .004) : y < sheer - .2 ? vec3(.005, .0055, .006) : vec3(.3, .31, .3);
     for (int i = 0; i < 4; i++) {
       vec4 r = seaTexel(i, 2), q = seaTexel(i, 3);
       float j = floor((a - r.z) / r.w + .5);
@@ -1785,21 +1928,25 @@ const SEA_GLSL = /* glsl */`
     }
     return s;
   }
-  // Raindrop rings in two layers of jittered cells.
-  vec2 seaRain(vec2 p, float foot) {
+  // Raindrop rings in two layers of jittered cells, each ring spreading to
+  // a quarter of its cell. Rings too fine for the pixel only roughen the
+  // water: the share lost is returned for the glint lobe.
+  vec2 seaRain(vec2 p, float foot, out float lost) {
     vec2 acc = vec2(0.);
+    lost = 0.;
     for (int k = 0; k < 2; k++) {
-      float cell = k == 0 ? .42 : .29;
-      float fade = 1. - smoothstep(.025, .06, foot / cell);
-      if (fade <= 0.) break;
+      float cell = k == 0 ? .12 : .08;
+      float fade = 1. - smoothstep(.02, .05, foot / cell);
+      lost += .5 * (1. - fade);
+      if (fade <= 0.) continue;
       vec2 q = p / cell + float(k) * 7.31, c = floor(q), f = fract(q) - .5;
       float h = sHash(c);
       vec2 dv = f - (vec2(sHash(c + 1.7), sHash(c + 4.3)) - .5) * .4;
-      float life = fract(uTime * (.9 + .4 * h) + h * 7.), d = length(dv);
-      float w = (d - life * .45) * 28.;
+      float life = fract(uTime * (1.3 + .5 * h) + h * 7.), d = length(dv);
+      float w = (d - life * .25) * 60.;
       acc += dv / max(d, 1e-3) * sin(w) * exp(-w * w * .08) * (1. - life) * (1. - life) * fade;
     }
-    return acc * .35;
+    return acc * .12;
   }
 `;
 
@@ -1841,9 +1988,9 @@ export function seaMaterial(level, base) {
       // Roughness is read before the normal, so the chop is evaluated there.
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         vec3 sP = vSea, sV = normalize(cameraPosition - vSea);
-        float sFoot = length(fwidth(vSea.xz)), sLost;
-        vec2 sSlope = seaChop(sP.xz, sFoot, sLost) + seaRain(sP.xz, sFoot) * uRain;
-        float sA2 = .0016 + sLost;
+        float sFoot = length(fwidth(vSea.xz)), sLost, sRainLost;
+        vec2 sSlope = seaChop(sP.xz, sFoot, sLost) + seaRain(sP.xz, sFoot, sRainLost) * uRain;
+        float sA2 = .0016 + sLost + .003 * uRain * sRainLost;
         roughnessFactor = clamp(.15 + 1.5 * sLost, .15, .32);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         vec3 sN = normalize(inverseTransformDirection(normal, viewMatrix) + vec3(-sSlope.x, 0., -sSlope.y));
