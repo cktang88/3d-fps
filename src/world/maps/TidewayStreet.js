@@ -2918,6 +2918,95 @@ export function tramStop(level, d, { paving, forecourt, line }) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// The two service bays that stand on the tram platform: navy blocks 1.32 m
+// thick running from the hall frontage toward the cars. tideway.js keeps
+// their colliders, caps, lit bands and wayfinding signs; here they are clad
+// as the side of a station building. A dark stone plinth, bronze fluted
+// cladding streaked where the sills drip, a frosted clerestory lit from the
+// staff room inside, a drip under the cap and a timetable case at eye level.
+// The lit band under the cap wraps the end, so the fluting stops below it.
+// The end toward the cars has a help point, a camera and the downpipe.
+
+// Fluted sheet in local space: x along, y up, flutes standing out to +z,
+// each in `steps` facets. Rain streaks darken some flutes from the top down;
+// a flat sheet (depth 0, one step) carries only the streaks.
+function flutedSheet(len, y0, y1, pitch, depth, seed, color, steps = 6) {
+  const n = max(1, round(len / pitch)), cols = n * steps, rows = [y0, y0 + (y1 - y0) * 0.55, y1], fade = [0, 0.4, 1];
+  const base = new THREE.Color(color), pos = [], col = [], idx = [];
+  for (let j = 0; j < rows.length; j++) {
+    for (let i = 0; i <= cols; i++) {
+      const s = i / cols, k = floor(min(i, cols - 1) / steps);
+      const streak = max(0, abs((sin((k + seed) * 12.9898) * 43758.5453) % 1) - 0.55) * 0.9;
+      pos.push((s - 0.5) * len, rows[j], depth * (0.5 + 0.5 * cos((2 * PI * i) / steps)));
+      base.clone().multiplyScalar(1 - streak * fade[j]).toArray(col, col.length);
+    }
+  }
+  for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i < cols; i++) {
+    const a = j * (cols + 1) + i, b = a + 1, c = a + cols + 1, e = c + 1;
+    idx.push(a, b, c, b, e, c);
+  }
+  return geometry(pos, idx, col);
+}
+
+export function stopBays(level, d, put, lit, bays) {
+  const half = 0.66, plinth = 0.57, sill = 2.42, head = 3.25, fascia = 3.66;
+  const bronze = 0x4f473d, steelC = 0xb9bec2, frame = 0x3b352e;
+  for (const [b, { x: u, z0, z1 }] of bays.entries()) {
+    const zc = (z0 + z1) / 2, len = z1 - z0;
+    // Boxes on a long face (t = +-1, along z) or on the end (along x).
+    const side = (t, z, y, out, l, h, dep, color, kind, r = 0) => d.box(u + t * (half + out), y, z, dep, h, l, color, kind, r);
+    const end = (x, y, out, l, h, dep, color, kind, r = 0) => d.box(x, y, z1 + out, l, h, dep, color, kind, r);
+    // Sheets stand 3 mm off the block so their troughs never touch its face.
+    const sheet = (g, t) => d.add(t ? g.rotateY((t * PI) / 2).translate(u + t * (half + 0.003), 0, zc) : g.translate(u, 0, z1 + 0.003), 0xffffff, 'metal');
+    for (const t of sides) {
+      side(t, zc, (plinth - 0.02) / 2, 0.015, len, plinth + 0.02, 0.03, 0x3a3b3c, 'stone', 0.006);
+      sheet(flutedSheet(len, plinth, sill - 0.03, 0.15, 0.022, b * 50 + t * 20, bronze), t);
+      sheet(flutedSheet(len, head + 0.03, fascia, 0.3, 0, b * 50 + t * 20 + 7, bronze, 1), t);
+      // Clerestory: a bronze frame of sill, head and mullions round frosted
+      // panes lit from inside; a blind is half down in some of them.
+      for (const y of [sill, head]) side(t, zc, y, 0.03, len - 0.1, 0.06, 0.06, frame, 'metal');
+      const panes = max(2, round((len - 0.1) / 1.25)), w = (len - 0.1) / panes;
+      for (let i = 0; i <= panes; i++) side(t, z0 + 0.05 + i * w, (sill + head) / 2, 0.03, 0.05, head - sill, 0.06, frame, 'metal');
+      for (let i = 0; i < panes; i++) {
+        const z = z0 + 0.05 + (i + 0.5) * w, h = abs((sin((i + b * 7 + t * 3) * 78.233) * 43758.5453) % 1);
+        const glow = k => new THREE.Color(0xffe6c4).multiplyScalar((0.45 + 0.3 * h) * k);
+        const lo = sill + 0.03, hi = head - 0.03, cut = h < 0.4 ? hi - (hi - lo) * 0.4 : hi;
+        side(t, z, (lo + cut) / 2, 0.006, w - 0.05, cut - lo, 0.008, glow(1), 'light');
+        if (cut < hi) side(t, z, (cut + hi) / 2, 0.006, w - 0.05, hi - cut, 0.008, glow(0.35), 'light');
+      }
+      // A drip under the cap, and road spray dried on the plinth.
+      side(t, zc, fascia + 0.035, 0.035, len + 0.02, 0.015, 0.07, 0x8a9094, 'metal');
+      for (const k of [0.27, 0.73]) put('spray', u + t * (half + 0.031), 0.3, z0 + len * k, len * 0.42, 0.5, (t * PI) / 2, { mirror: t * k > 0.5 });
+      // The wayfinding sign hangs on a steel plate; the timetable case near
+      // the cars carries the network map and the fares.
+      side(t, zc, 1.54, 0.03, 3.05, 0.86, 0.03, steelC, 'stainless');
+      const tz = z1 - 1.1, face = u + t * (half + 0.062), yaw = (t * PI) / 2;
+      side(t, tz, 1.55, 0.03, 1.3, 1.05, 0.06, steelC, 'stainless', 0.01);
+      lit('netmap', face, 1.74, tz, 1.16, 0.58, yaw, undefined, 0.85);
+      lit('fares', face, 1.25, tz, 0.38, 0.38, yaw, undefined, 0.85);
+    }
+    // The end toward the cars: plinth, fluting, a help point, a camera and
+    // the downpipe with its hopper and shoe.
+    end(u, (plinth - 0.02) / 2, 0.015, 2 * half + 0.06, plinth + 0.02, 0.03, 0x3a3b3c, 'stone', 0.006);
+    sheet(flutedSheet(2 * half, plinth, head, 0.15, 0.022, b * 50 + 3, bronze));
+    sheet(flutedSheet(2 * half, head, fascia, 0.3, 0, b * 50 + 9, bronze, 1));
+    end(u, fascia + 0.035, 0.035, 2 * half + 0.08, 0.015, 0.07, 0x8a9094, 'metal');
+    const hx = u + 0.2;
+    end(hx, 1.35, 0.05, 0.24, 0.38, 0.06, 0xc9ced1, 'stainless', 0.008);
+    end(hx, 1.47, 0.081, 0.16, 0.05, 0.004, 0x1a1c1e, 'laminate');
+    d.rod([hx, 1.36, z1 + 0.08], [hx, 1.36, z1 + 0.095], 0.026, 0xd23a2a, 'enamel', 14);
+    end(hx, 1.22, 0.081, 0.12, 0.012, 0.004, new THREE.Color(0x6fffb0).multiplyScalar(1.2), 'light');
+    end(u - 0.3, 3.5, 0.08, 0.04, 0.05, 0.16, 0x2a2d30, 'metal');
+    d.add(new THREE.SphereGeometry(0.065, 12, 6, 0, 2 * PI, PI / 2, PI / 2).translate(u - 0.3, 3.47, z1 + 0.17), 0x16181a, 'laminate');
+    const px = u - 0.56, pz = z1 + 0.07, floorY = stopFloor(px, z1 + 0.1);
+    end(px, 3.42, 0.07, 0.14, 0.16, 0.12, bronze, 'powder', 0.01);
+    d.rod([px, 3.34, pz], [px, floorY + 0.2, pz], 0.04, bronze, 'powder', 12);
+    d.pipe([[px, floorY + 0.2, pz], [px, floorY + 0.08, pz + 0.04], [px, floorY + 0.05, pz + 0.14]], 0.04, bronze, 'powder', 12, 6);
+    for (const y of [0.9, 1.9, 2.9]) end(px, y, 0.07, 0.1, 0.03, 0.1, bronze, 'powder');
+  }
+}
+
 // A ribbed insulator along +y: a core with sheds that shed rain.
 function insulatorGeo(len = 0.32, n = 5) {
   const p = [[0.022, 0]], s = (len - 0.06) / n;
