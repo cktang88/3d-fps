@@ -221,6 +221,16 @@ function rooflightGlazing(d, level) {
   d.box(0, roofUnder(0) - drop - 0.113, 0, 2 * x, 0.012, 0.11, barGrey, 'powder');
 }
 
+// The departure board's underside: a dark powder-coated soffit over the
+// lining, with a linear downlight along it that reads as the source of
+// the lamp hung under the board.
+function boardSoffit(d) {
+  const y = 4.93 - 2.71 / 2 - 0.004;
+  d.box(0, y, 0, 0.52, 0.008, 5.42, 0x1b1d1f, 'powder');
+  d.box(0, y - 0.012, 0, 0.1, 0.016, 5.1, 0x2a2d30, 'powder');
+  d.box(0, y - 0.021, 0, 0.07, 0.003, 5.04, glow(0xfff1e0, 2.4), 'light');
+}
+
 // Each truss carries bolted gusset plates at every panel point: paired
 // plates on the bottom chord and a fin under the deep top chord.
 function trussNodes(d) {
@@ -336,6 +346,7 @@ function head(x, y, z) {
 // Continuous lighting trunking hung on wires below the bottom chords: an
 // anodised aluminium channel, opal diffusers in 1.2 m modules with dark
 // joints, and end caps. The ridge rows stop either side of the board.
+const uplight = 10;
 function trunking(d) {
   const y = 5.5;
   for (const s of sides) {
@@ -351,6 +362,11 @@ function trunking(d) {
             d.box(mx, y - 0.004, z, step / 3 - 0.024, 0.012, 0.058, glow(0xe8f1ff, 1.7), 'light');
           }
           d.rod([cx - step / 2 + 0.3, y + 0.068, z], [cx - step / 2 + 0.3, roofUnder(z) - 0.015, z], 0.0018, alu, 'metal', 3);
+          // Direct-indirect fittings: an opal uplight on top washes the
+          // deck and trusses. A single face, so the bake reads it as one
+          // upward emitter and nothing of it shows from the floor.
+          d.add(new THREE.PlaneGeometry(step - 0.1, 0.05).rotateX(-halfPi).translate(cx, y + 0.0685, z),
+            glow(0xeef2fa, uplight), 'light');
         }
         for (const k of [a, b]) d.box(k, y + 0.028, z, 0.012, 0.068, 0.081, anodised, 'laminate');
       }
@@ -1063,7 +1079,18 @@ const vendShapes = (() => {
     bottle: halfLathe([[0, 0], [0.03, 0.002], [0.032, 0.02], [0.031, 0.12], [0.026, 0.15], [0.012, 0.18], [0.012, 0.19]], 6),
     label: new THREE.CylinderGeometry(0.0322, 0.0322, 0.06, 6, 1, true, -halfPi, Math.PI).scale(1, 1, 0.55),
     cap: new THREE.CylinderGeometry(0.0135, 0.0135, 0.022, 6, 1, false, -halfPi, Math.PI).scale(1, 1, 0.55),
-    bag: new THREE.SphereGeometry(1, 6, 5, 0, Math.PI).scale(0.046, 0.08, 0.017),
+    // A crisp bag: a pillow of film, fullest in the middle, flat at the
+    // crimped ends.
+    bag: (() => {
+      const g = new THREE.PlaneGeometry(0.09, 0.15, 4, 4), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const u = p.getX(i) / 0.045, v = p.getY(i) / 0.075;
+        p.setZ(i, 0.019 * (1 - u * u * 0.7) * (1 - v * v * v * v));
+        p.setX(i, p.getX(i) * (1 - 0.08 * (1 - v * v)));
+      }
+      g.computeVertexNormals();
+      return g;
+    })(),
     seal: new THREE.BoxGeometry(0.088, 0.014, 0.006),
     bar: new THREE.BoxGeometry(0.036, 0.13, 0.012),
     // A loaded spiral: one and a quarter turns of 3 mm wire.
@@ -1083,6 +1110,20 @@ function vendGlass(level) {
   m.opacity = 0.16;
   m.roughness = 0.03;
   m.envMapIntensity = 2.2;
+  // The hall's light lines glance off the front as two soft diagonal
+  // bands that slide across the glass as the viewer moves.
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vVendW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvVendW = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vVendW;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      {
+        float u = fract((vVendW.z + .55 * vVendW.y - .45 * cameraPosition.z) / .95);
+        float glare = smoothstep(.0, .05, u) * (1. - smoothstep(.09, .2, u)) + .5 * smoothstep(.42, .45, u) * (1. - smoothstep(.47, .52, u));
+        totalEmissiveRadiance += vec3(.05, .055, .06) * glare;
+      }`);
+  };
+  m.customProgramCacheKey = () => 'hallVendGlass';
   return m;
 }
 
@@ -1137,7 +1178,7 @@ function vendingBank(d, level) {
             // Products hang in their spiral, which shows in front of them.
             put(vendShapes.coil, px, base + 0.055, 0, 0x9aa0a6, 'stainless');
             if (item === 'bag') {
-              put(vendShapes.bag, px, base + 0.09, 0.016, c, 'glass');
+              put(vendShapes.bag, px, base + 0.09, 0.012, c, 'glass');
               for (const k of sides) put(vendShapes.seal, px, base + 0.09 + k * 0.083, 0.016, c, 'glass');
             } else for (const k of sides) put(vendShapes.bar, px + k * 0.02, base + 0.068, 0.016 + k * 0.004, c, 'glass');
           }
@@ -1205,7 +1246,7 @@ function lobbyServices(d) {
 // Litter: a paper cup crushed flat and a folded newspaper, on the floor
 // and left on a seat. [x, y, z, yaw, kind]
 const litter = [[35.1, 0, -6.05, 0.7, 'cup'], [-33.68, 0.483, -5.13, 1.75, 'paper'], [13.1, 0, 4.85, 0.3, 'paper'],
-  [-2.6, 0, -5.6, 2.6, 'cup'], [-15.4, 0, -5.5, 1.1, 'paper']];
+  [-2.35, 0, -3.95, 2.6, 'cup'], [-15.4, 0, -5.5, 1.1, 'paper']];
 
 // A trodden paper cup on its side: a 0.3 mm wall crumpled along creases and
 // flattened to about half its height, with a rolled lip at the mouth, a
@@ -1425,9 +1466,13 @@ function exits(d, level, quad, P) {
       level.mesh(glass, new THREE.PlaneGeometry(pw, ph).rotateY(yaw).translate(x, y, z).applyMatrix4(m), { cast: false });
     // Reveal linings, threshold and the inner frame: 60 mm jambs, a
     // transom at 2.65 m and fixed glass in the light above it.
+    // The jamb linings have rounded arrises, and the frame stiles are dark
+    // anodised: bright square stiles caught the light edge-on as a hard
+    // white line down the reveal.
+    const round = (bw, bh, bd, x, y, z, r, color, kind) => d.box(0, 0, 0, bw, bh, bd, color, kind, r).translate(x, y, z).applyMatrix4(m);
     for (const k of sides) {
-      part(0.008, top, half * 2 + 0.01, k * (w / 2 - 0.004), top / 2, 0, alu, 'glass');
-      part(0.06, top, 0.1, k * (w / 2 - 0.015), top / 2, half - 0.06, alu, 'glass');
+      round(0.02, top, half * 2 + 0.03, k * (w / 2 - 0.01), top / 2, 0, 0.009, alu, 'glass');
+      round(0.06, top, 0.1, k * (w / 2 - 0.015), top / 2, half - 0.06, 0.012, 0x3a3f44, 'metal');
     }
     part(w, 0.008, half * 2 + 0.01, 0, top - 0.004, 0, alu, 'glass');
     part(w, 0.1, 0.1, 0, 2.7, half - 0.06, alu, 'glass');
@@ -1587,6 +1632,22 @@ function canopy(d, level, m, { w, top, half }) {
     part(0.18, 0.03, 0.18, x, y0 - 0.06, -half - 0.9, alu, 'glass');
     d.add(new THREE.CircleGeometry(0.06, 16).rotateX(halfPi).translate(x, y0 - 0.076, -half - 0.9).applyMatrix4(m), glow(0xfff1dc, 2.2), 'light');
   }
+  // Rain leaves the gutter fascia's lip and the glass along both ends.
+  const front = -half - reach - 0.06, end = span / 2 + 0.02;
+  const at = (x, z) => new THREE.Vector3(x, 0, z).applyMatrix4(m);
+  const mid = at(0, -half - reach / 2);
+  dripEdge(level, at(-end, front), at(end, front), y0 - 0.09, mid);
+  for (const k of sides) dripEdge(level, at(k * end, -half - 0.05), at(k * end, front), y0 + 0.005, mid);
+}
+
+// One drip line per outer canopy edge ([x0, z0, x1, z1, y], world metres).
+// Weather lets drops fall on the side at (-dz, dx) of the line first, so
+// each line is ordered with that side away from the canopy's middle.
+function dripEdge(level, a, b, y, mid) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const out = -dz * ((a.x + b.x) / 2 - mid.x) + dx * ((a.z + b.z) / 2 - mid.z);
+  const [p, q] = out >= 0 ? [a, b] : [b, a];
+  (level.dripLines ??= []).push([p.x, p.z, q.x, q.z, y]);
 }
 
 // ------------------------------------------------------------------ counters
@@ -2614,6 +2675,8 @@ const footprints = [
   }),
   ...counterBodies.map(({ x, z, w, depth }) => [x, z, w / 2 + 0.2, depth / 2, 0.9]),
   ...lobbyBins.map(([x, z]) => [x, z, 0.18, 0.31, 0.6]),
+  // The wet-floor signs at the lobby doors (tideway.js).
+  ...sides.flatMap(s => sides.map(k => [s * 34.35, k * 6.7, 0.2, 0.2, 0.45])),
   [-16.66, -3.31, 3.15, 0.17, 1], [-12.545, -7.1, 0.665, 2.7, 1],
   // Dust lines along the foot of every wall, broken at the doorways.
   ...hallWalls.flatMap(run => freeSpans(run, 0.05).map(([a, b]) => run.axis === 'z'
@@ -2640,6 +2703,7 @@ export function hallDetail(level, d, put) {
   const quad = hallAtlas(), P = hallPatterns(level);
   deck(d);
   rooflightGlazing(d, level);
+  boardSoffit(d);
   trussNodes(d);
   sprinklers(d);
   trunking(d);

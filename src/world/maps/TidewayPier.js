@@ -173,9 +173,11 @@ function treadWear(d, s, t, i, x, y) {
       floorPatch(d, rect(xa - 0.006, xa + 0.006, a, b), y + 0.0125, 0x1c1d1e, 'rubber');
     }
   }
-  for (const [j, z] of lines.entries()) {
-    const u = x - s * (0.1 + 0.12 * rnd(k, j)), w = 0.08 + 0.1 * rnd(k, j + 2);
-    floorPatch(d, chip(u, z, w, 2.2 + rnd(k, j + 4), k + j), y + 0.0048, bare, 'metal');
+  // Paint worn to bare steel where feet land: a few small scuffs near the
+  // nosing on each walking line.
+  for (const [j, z] of lines.entries()) for (let m = 0; m < 3; m++) {
+    const q = j * 3 + m, u = x - s * (0.06 + 0.16 * rnd(k, q)), w = 0.018 + 0.03 * rnd(k, q + 20);
+    floorPatch(d, chip(u, z + t * (rnd(k, q + 30) - 0.5) * 0.3, w, 1.4 + rnd(k, q + 40), k * 7 + q), y + 0.0048, 0x7d878c, 'metal');
   }
   // Grit and leaves at the back of the tread.
   const xb = x - s * 0.49;
@@ -236,8 +238,136 @@ function quayDeck(d) {
   }
 }
 
+// Gangway control cabinets over the three navy blocks on the quay (1.4 by
+// 2.8 m, 1.24 high, a gold band at 1.1). Dark grey powder-coated doors with
+// hinges, locks and louvres, a hazard-striped plinth and band, a weather
+// lid, bolted feet, the operator's panel with its screen and status lamps
+// on the side facing the walkway, and the supply conduit down into a duct
+// to the cope. Everything stays within 5 cm of the block.
+const cabinetGrey = 0x3a454c;
+const faceRect = (u0, u1, y0, y1) => [[u0, y0], [u1, y0], [u1, y1], [u0, y1]];
+function faceStripes(d, c, n, off, u0, u1, y0, y1, pitch = 0.16) {
+  const h = y1 - y0, clampU = u => Math.min(u1, Math.max(u0, u));
+  for (let u = u0 - h; u < u1; u += pitch) {
+    const q = [[u, y0], [u + pitch / 2, y0], [u + pitch / 2 + h, y1], [u + h, y1]].map(([a, y]) => [clampU(a), y]);
+    if (q[1][0] - q[0][0] < 1e-3 && q[2][0] - q[3][0] < 1e-3) continue;
+    facePatch(d, q, c, n, off, 0x141414);
+  }
+}
+function controlCabinet(d, x, z, s, seed) {
+  const c = [x, z], half = { x: 0.7, z: 1.4 };
+  const faces = [[[1, 0, 0], half.x, 2.8], [[-1, 0, 0], half.x, 2.8], [[0, 0, 1], half.z, 1.4], [[0, 0, -1], half.z, 1.4]];
+  const world = (n, off, u, y) => [x + n[0] * off + n[2] * u, y, z + n[2] * off - n[0] * u];
+  for (const [n, h, w] of faces) {
+    const front = n[0] === -s;
+    // Plinth: galvanised kick with yellow and black stripes.
+    facePatch(d, faceRect(-w / 2 - 0.004, w / 2 + 0.004, 0, 0.12), c, n, h + 0.004, 0xc99a24);
+    faceStripes(d, c, n, h + 0.0055, -w / 2 - 0.004, w / 2 + 0.004, 0, 0.12);
+    // Stripes over the gold band too, so it reads as a warning band.
+    faceStripes(d, c, n, h + 0.0115, -w / 2 - 0.01, w / 2 + 0.01, 1.035, 1.165);
+    facePatch(d, faceRect(-w / 2, w / 2, 1.165, 1.22), c, n, h + 0.004, cabinetGrey);
+    // Doors with 12 mm shadow gaps; the navy block shows in the gaps.
+    const count = w > 2 ? 3 : 1, dw = (w - 0.04) / count;
+    for (let k = 0; k < count; k++) {
+      const u0 = -w / 2 + 0.02 + k * dw + 0.006, u1 = u0 + dw - 0.012, id = seed * 10 + k + n[0] * 3 + n[2] * 5;
+      const tone = new THREE.Color(cabinetGrey).multiplyScalar(0.9 + 0.2 * rnd(id, 1));
+      facePatch(d, faceRect(u0, u1, 0.135, 1.02), c, n, h + 0.004, tone);
+      // Road grime splashed up the bottom of each door.
+      facePatch(d, [[u0, 0.135], [u1, 0.135], [u1, 0.24 + 0.08 * rnd(id, 2)], [(u0 + u1) / 2, 0.3 + 0.1 * rnd(id, 3)], [u0, 0.22 + 0.08 * rnd(id, 4)]], c, n, h + 0.0045, 0x262b2c);
+      // Three hinges on the left, a quarter-turn lock on the right.
+      for (const y of [0.25, 0.58, 0.91]) d.rod(world(n, h + 0.012, u0 + 0.012, y - 0.04), world(n, h + 0.012, u0 + 0.012, y + 0.04), 0.008, 0x8a9194, 'metal', 6);
+      const [lx, , lz] = world(n, h + 0.016, u1 - 0.05, 0.62);
+      d.box(lx, 0.62, lz, Math.abs(n[2]) * 0.03 + 0.012, 0.11, Math.abs(n[0]) * 0.03 + 0.012, 0xb9c0c3, 'stainless', 0.005);
+      // Louvres near the top of the long-side doors.
+      if (w > 2) for (let j = 0; j < 5; j++) {
+        const [vx, , vz] = world(n, h + 0.01, (u0 + u1) / 2, 0.86 + j * 0.025);
+        d.box(vx, 0.86 + j * 0.025, vz, Math.abs(n[2]) * 0.32 + 0.008, 0.006, Math.abs(n[0]) * 0.32 + 0.008, 0x262d31, 'powder', 0, 0, n[2] * 0.5, -n[0] * 0.5);
+      }
+      // A rust run from the bottom fixing.
+      if (rnd(id, 5) > 0.4) {
+        const u = u0 + 0.05 + (u1 - u0 - 0.1) * rnd(id, 6);
+        d.bolt(...world(n, h + 0.006, u, 0.16), 0.008, 0x7a8287, ...n);
+        facePatch(d, streak(u, 0.15, 0.014, 0.05 + 0.05 * rnd(id, 7), 0.003), c, n, h + 0.0075, rust);
+      }
+    }
+    // Cleats bolting the cabinet to the deck at each end of the face.
+    for (const e of sides) {
+      const [fx, , fz] = world(n, h + 0.022, e * (w / 2 - 0.08), 0.03);
+      d.box(fx, 0.03, fz, Math.abs(n[2]) * 0.1 + 0.04, 0.03, Math.abs(n[0]) * 0.1 + 0.04, 0x8a9194, 'metal');
+      d.bolt(...world(n, h + 0.03, e * (w / 2 - 0.08), 0.048), 0.011, 0x9aa1a5, 0, 1, 0);
+    }
+    if (!front) continue;
+    // Operator's panel on the middle door: a framed window over the screen,
+    // status lamps, a label and an emergency stop on a yellow plate.
+    const o = h + 0.004;
+    facePatch(d, faceRect(-0.23, 0.23, 0.64, 0.98), c, n, o + 0.006, 0x1e2427);
+    facePatch(d, faceRect(-0.2, 0.2, 0.67, 0.95), c, n, o + 0.009, 0x0b1013, 'glass');
+    facePatch(d, faceRect(-0.16, 0.06, 0.74, 0.88), c, n, o + 0.01, new THREE.Color(0x5ec8ff).multiplyScalar(1.5), 'light');
+    facePatch(d, faceRect(-0.15, 0.05, 0.84, 0.87), c, n, o + 0.0105, new THREE.Color(0xdff4ff).multiplyScalar(2.2), 'light');
+    for (let j = 0; j < 4; j++) facePatch(d, faceRect(-0.14, -0.02 - 0.03 * (j % 2), 0.765 + j * 0.018, 0.773 + j * 0.018), c, n, o + 0.0105, new THREE.Color(0xbfe8ff).multiplyScalar(1.8), 'light');
+    [[0x46ff7a, 3], [0xffb43a, 2.4], [0xff3b2a, 0.25 + 2 * (seed === 1)]].forEach(([hex, k], j) => {
+      const [px, , pz] = world(n, o + 0.016, 0.13, 0.86 - j * 0.05);
+      d.box(px, 0.86 - j * 0.05, pz, 0.022, 0.022, 0.022, new THREE.Color(hex).multiplyScalar(k), 'light', 0.008);
+    });
+    facePatch(d, faceRect(-0.18, 0.12, 0.99, 1.012), c, n, o + 0.003, 0xe4e4dc);
+    for (let j = 0; j < 4; j++) facePatch(d, faceRect(-0.17 + j * 0.07, -0.12 + j * 0.07, 0.996, 1.006), c, n, o + 0.0035, 0x1a1c1e);
+    facePatch(d, [[0.15, 0.99], [0.21, 0.99], [0.18, 1.017]], c, n, o + 0.003, 0xe2b11a);
+    facePatch(d, faceRect(-0.07, 0.07, 0.42, 0.56), c, n, o + 0.006, 0xe2b11a);
+    const [ex, , ez] = world(n, o + 0.024, 0, 0.49);
+    d.rod([ex - n[0] * 0.016, 0.49, ez - n[2] * 0.016], [ex + n[0] * 0.016, 0.49, ez + n[2] * 0.016], 0.034, 0xc4201a, 'enamel', 14);
+  }
+  // Weather lid, 30 mm proud all round.
+  d.box(x, 1.232, z, 1.46, 0.026, 2.86, cabinetGrey, 'powder', 0.008);
+  if (z > -20) return;
+  // Supply conduit down the seaward face, clipped every 0.3 m, into a
+  // steel duct cover that runs to the cope.
+  const cx = x + s * 0.5, cz = z - half.z - 0.026;
+  d.rod([cx, 1.0, cz], [cx, 0.05, cz], 0.022, 0x9aa3a6, 'metal', 10);
+  for (let y = 0.25; y < 1; y += 0.3) d.box(cx, y, cz + 0.008, 0.06, 0.02, 0.04, 0x7d8589, 'metal');
+  d.box(cx, 0.035, cz - 0.02, 0.07, 0.04, 0.07, 0x7d8589, 'metal', 0.01);
+  d.box(cx, 0.03, cz - 0.31, 0.18, 0.03, 0.54, 0x6c7377, 'metal', 0.004);
+  for (let k = 0; k < 4; k++) d.bolt(cx + (k % 2 ? 0.07 : -0.07), 0.046, cz - 0.1 - 0.4 * (k >> 1), 0.008, 0x9aa1a5, 0, 1, 0);
+}
+
+// Profiled steel sheet over the fixed bay doors under the deck, modelled
+// rather than textured so its ridges hold up close: 76 mm pitch, 18 mm
+// deep, painted dark slate, with a lap joint at mid height and screw rows
+// on the crests along both rails. Faces +z or -z (nz), centred on x, y, z.
+function corrugatedSheet(d, x, y, z, w, h, nz, color = 0x3f4b55) {
+  const pitch = 0.076, amp = 0.009, k = 2 * Math.PI / pitch, n = Math.round(w / pitch) * 4;
+  const f = u => amp * Math.sin(k * (u + w / 2)), df = u => amp * k * Math.cos(k * (u + w / 2));
+  const pos = [], nrm = [];
+  const P = (u, v) => [x + u, y + v, z + nz * f(u)];
+  const N = u => { const a = -df(u), l = Math.hypot(a, 1); return [a / l, 0, nz / l]; };
+  for (let i = 0; i < n; i++) {
+    const u0 = -w / 2 + i * w / n, u1 = u0 + w / n;
+    const quad = [[u0, -h / 2], [u1, -h / 2], [u1, h / 2], [u0, h / 2]];
+    const order = nz > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    for (const j of order) { pos.push(...P(...quad[j])); nrm.push(...N(quad[j][0])); }
+  }
+  d.add(geometry(pos, nrm), color, 'powder');
+  // The lap: the upper sheet's edge, a shade lighter, over the lower one.
+  d.box(x, y + 0.05, z + nz * (amp + 0.003), w, 0.012, 0.004, 0x4a5761, 'powder');
+  // Screws on every second crest along the rails and the lap.
+  for (const v of [-h / 2 + 0.06, 0.03, h / 2 - 0.06]) {
+    for (let u = -w / 2 + pitch * 0.25; u < w / 2 - 0.02; u += pitch * 2) {
+      const b = [x + u, y + v, z + nz * (amp + 0.002)];
+      d.bolt(...b, 0.0065, 0x9aa1a5, 0, 0, nz);
+    }
+  }
+  // Rust bleeds from a few of the bottom screws.
+  for (let i = 0; i < 8; i++) {
+    const u = -w / 2 + pitch * 0.25 + pitch * 2 * Math.floor(rnd(i, w * 10) * (w / pitch / 2 - 1));
+    const len = 0.05 + 0.12 * rnd(i, 3);
+    d.box(x + u, y - h / 2 + 0.06 - len / 2, z + nz * (amp + 0.0015), 0.006, len, 0.002, rust, 'powder');
+  }
+}
+
 export function pierFittings(d, put) {
+  for (const s of sides) for (const t of sides) corrugatedSheet(d, s * 6.19, 1.29, -18.2 + t * 0.233, 4.7, 2.33, t);
   quayDeck(d);
+  let cab = 0;
+  for (const [x, z, s] of [[21, -23.8, 1], [-21, -23.8, -1], [-22.15, -15.5, -1]]) controlCabinet(d, x, z, s, cab++);
   // The painted columns under the gantry and the larger quay pylons.
   let seed = 0;
   for (const x of [-8.9, -3.48, 3.48, 8.9]) for (const z of [-21.8, -18.2]) columnWear(d, [x, z], [0.25, 0.25], 2.72, 1.877, seed++);

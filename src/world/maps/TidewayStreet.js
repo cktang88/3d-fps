@@ -28,6 +28,13 @@ const north = Math.PI;
 const ground = 4.1;
 const { PI, sin, cos, abs, min, max, floor, round, hypot, sqrt, sign } = Math;
 
+// Rain drips off the outer edges of the canopies and awnings built here as
+// detail: one segment per edge between two world points [x, y, z], with the
+// height the drops leave from. Weather tests each point against physics.
+function drip(level, p, q, y) {
+  (level.dripLines ??= []).push([p[0], p[2], q[0], q[2], y]);
+}
+
 // x0, x1, roof height, wall finish, trim stone, ground floor use, then the
 // period details: window head, sash pattern, joinery colour, cornice and
 // corner treatment, and any balconies as [floor, bay, kind].
@@ -1898,6 +1905,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     letters(W, f, cx - cardW / 2 + f.u * cardW, fy + 0.02, 0.102);
     W.run(SHOPP.cornice, [[L0, 0], [L1, 0]], 3.85, stone, 'stone');
     W.run(prof([0, 0], [0.38, 0], [0.38, 0.012], [0, 0.04]), [[L0, 0], [L1, 0]], 4.13, 0x4a4f52, 'metal');
+    drip(level, W.at(L0, 0, 0.38), W.at(L1, 0, 0.38), 4.13);
     // Gooseneck lamps light the painted laundry board.
     if (b.shop === 'wash') for (const u of [0.22, 0.5, 0.78]) {
       const lx = cx - fw / 2 + u * fw, pts = [];
@@ -2125,6 +2133,8 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       n += 10;
     }
     W.add(geometry(pos, idx, col), 0xffffff, 'leaf');
+    drip(level, W.at(a, 0, z0 + proj), W.at(c, 0, z0 + proj), yf - 0.17);
+    for (const u of [a, c]) drip(level, W.at(u, 0, z0 + proj * 0.5), W.at(u, 0, z0 + proj), (y + yf) / 2 - 0.08);
     W.rod([a - 0.02, yf, z0 + proj - 0.01], [c + 0.02, yf, z0 + proj - 0.01], 0.022, 0xd9dad4, 'enamel', 8);
     for (const u of [a + 0.3, c - 0.3]) {
       const elbow = [u + 0.12, y - 0.34 - drop * 0.4, z0 + proj * 0.5];
@@ -2745,6 +2755,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     W.box(mu, 0.6, 0.051, 0.4, 0.04, 0.004, 0x050607, 'laminate');
     for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) W.box(mu - 0.2 + j * 0.05, 0.92 - i * 0.04, 0.046, 0.038, 0.03, 0.01, 0xb7bdc2, 'metal');
     W.box(mu, 2.28, 0.13, m1 - m0 + 0.1, 0.05, 0.26, 0x1d2b3a, 'enamel', 0.01);
+    drip(level, W.at(mu - (m1 - m0) / 2, 0, 0.26), W.at(mu + (m1 - m0) / 2, 0, 0.26), 2.255);
     W.box(mu, 2.25, 0.2, m1 - m0 - 0.1, 0.01, 0.06, hdr(0xfff2dc, 2.2), 'light');
     // Enamel street name plate on the blank pier.
     W.box(lx(8.0), 2.55, 0.003, 0.84, 0.44, 0.006, 0x2a2a2a, 'enamel');
@@ -3003,13 +3014,13 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   for (let i = 0; i + 1 < wire.length; i++) {
     const [ax, az] = wire[i], [bx, bz] = wire[i + 1], len = hypot(bx - ax, bz - az), sag = 0.012 * len;
     const at = t => [ax + (bx - ax) * t, MW - 4 * sag * t * (1 - t), az + (bz - az) * t];
-    d.rod([ax, CW, az], [bx, CW, bz], 0.0065, copper, 'metal', 5);
+    d.rod([ax, CW, az], [bx, CW, bz], 0.0065, copper, 'wire', 5);
     const n = Math.ceil(len / 1.0);
-    for (let k = 0; k < n; k++) d.rod(at(k / n), at((k + 1) / n), 0.0055, 0x6d5a44, 'metal', 4);
+    for (let k = 0; k < n; k++) d.rod(at(k / n), at((k + 1) / n), 0.0055, 0x6d5a44, 'wire', 4);
     const m = max(1, round(len / 2.4) - 1);
     for (let k = 1; k <= m; k++) {
       const p = at(k / (m + 1));
-      d.rod([p[0], p[1] - 0.012, p[2]], [p[0], CW + 0.018, p[2]], 0.0032, 0x7a6a56, 'metal', 4);
+      d.rod([p[0], p[1] - 0.012, p[2]], [p[0], CW + 0.018, p[2]], 0.0032, 0x7a6a56, 'wire', 4);
       d.box(p[0], p[1] - 0.012, p[2], 0.03, 0.024, 0.02, 0x8e989b, 'metal');
       d.box(p[0], CW + 0.012, p[2], 0.04, 0.02, 0.022, 0x8e989b, 'metal');
     }
@@ -3451,6 +3462,8 @@ export function hallFrontage(level, d, { lit, print, rooms }, bays) {
   for (const [a, b] of canopies) {
     const cx = (a + b) / 2, L = b - a - 0.1, y = 3.14, dep = 1.05;
     d.box(cx, y, F + dep / 2, L, 0.02, dep, 0x1d2226, 'glass');
+    drip(level, [cx - L / 2, 0, F + dep], [cx + L / 2, 0, F + dep], y - 0.08);
+    for (const e of sides) drip(level, [cx + e * L / 2, 0, F + 0.1], [cx + e * L / 2, 0, F + dep], y - 0.01);
     d.box(cx, y - 0.03, F + dep - 0.03, L + 0.02, 0.1, 0.06, frame, 'metal', 0.006);
     d.box(cx, y - 0.01, F + 0.03, L, 0.06, 0.06, frame, 'metal');
     for (const e of [cx - L / 2 + 0.25, cx + L / 2 - 0.25]) {
@@ -3685,6 +3698,7 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     for (let r = 1; r <= 3; r++) W.add(new THREE.TorusGeometry(0.014 * r, 0.0025, 3, 8, PI / 2).rotateZ(-PI / 4).translate(0.25, y0 + 0.95, 0.067), 0xe8eef0, 'metal');
     W.box(0.27, y0 + 1.05, 0.066, 0.1, 0.008, 0.003, new THREE.Color(0x6fffb0).multiplyScalar(1.4), 'light');
     W.box(0, y0 + 2.28, 0.13, 1.0, 0.05, 0.26, 0x1d2b3a, 'enamel', 0.01);
+    drip(level, W.at(-0.5, 0, 0.26), W.at(0.5, 0, 0.26), y0 + 2.255);
     W.box(0, y0 + 2.25, 0.2, 0.8, 0.01, 0.06, new THREE.Color(0xfff2dc).multiplyScalar(2.2), 'light');
   }
 

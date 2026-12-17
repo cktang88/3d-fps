@@ -10,6 +10,7 @@ import { FsrPass, PRESET_UPSCALING } from './Fsr.js';
 import { drawBatchRuns, skipEmptyBatches } from './BatchDraws.js';
 import { GpuTimer } from './GpuTimer.js';
 import { uploadRing } from './UploadRing.js';
+import { wireUniforms } from './WireAA.js';
 
 /* ------------------------------------------------------------------------------------------------
  * Custom effects
@@ -774,6 +775,7 @@ export class Renderer {
     this.viewCamera.updateProjectionMatrix();
     this.lens.uniforms.get('aspect').value = w / h;
     this.internalSize = { w: iw, h: ih, scale: +eff.toFixed(3) };
+    wireUniforms.uWireH.value = ih;
     this.outputSize = { w: out.x, h: out.y, pixelRatio: outPR };
     const limited = !!autoSoftware && fsrOn && dpr > 1 && cap > 1;
     const limitChanged = this.softwareDprLimited !== limited;

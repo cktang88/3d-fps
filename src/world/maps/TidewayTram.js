@@ -178,9 +178,15 @@ function wear(base, u, y) {
   return k > 0 ? base.clone().lerp(brakeDust, k) : base;
 }
 
-// Road film: a brown haze over everything below 0.5 m.
-const roadFilm = new THREE.Color(0x5a4636);
-const film = (base, y) => { const k = 0.3 * (1 - smooth(0.4, 0.55, y)); return k > 0 ? base.clone().lerp(roadFilm, k) : base; };
+// Road film: a brown haze over everything below 0.5 m, and dried road
+// spray that pales the lowest 30 cm towards the skirt foot.
+const roadFilm = new THREE.Color(0x5a4636), spray = new THREE.Color(0x71665a);
+const film = (base, y) => {
+  const k = 0.3 * (1 - smooth(0.4, 0.55, y)), s = 0.34 * (1 - smooth(0.12, 0.42, y)) ** 1.5;
+  let out = k > 0 ? base.clone().lerp(roadFilm, k) : base;
+  if (s > 0) out = out.clone().lerp(spray, s);
+  return out;
+};
 
 // An unlit tail lens: deep red moulding, six 1.5 mm Fresnel rings.
 function ridgedLens(r) {
@@ -718,6 +724,32 @@ function lettering(text, place, weight = 0.42) {
   return surface(pos, idx);
 }
 
+// Dot-matrix sign: lit 5 x 7 dots, lines centred on (0, 0), `pitch`
+// apart, mapped by `place(x, y)` with x to the reader's right.
+const DOTS = {
+  N: '10001110011010110011100011000110001', E: '11111100001000011110100001000011111', X: '10001100010101000100010101000110001',
+  T: '11111001000010000100001000010000100', S: '01111100001000001110000010000111110', O: '01110100011000110001100011000101110',
+  P: '11110100011000111110100001000010000', I: '01110001000010000100001000010001110', R: '11110100011000111110101001001010001',
+  0: '01110100011001110101110011000101110', 6: '00110010001000011110100011000101110', ' ': '0'.repeat(35),
+};
+function dotMatrix(lines, pitch, place) {
+  const pos = [], idx = [], r = pitch * 0.36, rows = lines.length * 8 - 1;
+  lines.forEach((line, li) => {
+    const cols = line.length * 6 - 1;
+    [...line].forEach((ch, k) => {
+      const bits = DOTS[ch] ?? DOTS[' '];
+      for (let i = 0; i < 35; i++) {
+        if (bits[i] !== '1') continue;
+        const x = (k * 6 + (i % 5) - (cols - 1) / 2) * pitch, y = ((rows - 1) / 2 - li * 8 - Math.floor(i / 5)) * pitch;
+        const b = pos.length / 3;
+        for (const [dx, dy] of [[-r, -r], [r, -r], [r, r], [-r, r]]) pos.push(...place(x + dx, y + dy));
+        idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      }
+    });
+  });
+  return surface(pos, idx);
+}
+
 // ---- Body shell: side skins with their openings, skirt, roof ----
 // The three modules between the noses and the bellows, as [u0, u1]; null
 // marks a nose end.
@@ -762,7 +794,7 @@ function bodyShell(c) {
     corners.push(...right.map(([u, y]) => [u, y, 0]), ...left.slice(1).reverse().map(([u, y]) => [u, y, 0]));
     return { a, b, poly: roundPoly(corners.map(p => p.slice(0, 2)), corners.map(p => p[2])) };
   });
-  const cuts = [0.26, 0.4, 0.55, WAIST, WAIST + 0.025, TRAM.head + 0.03];
+  const cuts = [0.2, 0.26, 0.32, 0.4, 0.55, WAIST, WAIST + 0.025, TRAM.head + 0.03];
   // Extra cut lines keep the brake dust within 0.35 m of each fairing.
   const dust = BOGIES.flatMap(ub => [ub - FAIR - 0.35, ub + FAIR + 0.35]);
   const paint = (u, y, cy) => film(wear(livery(u, y, cy), u, y), y);
@@ -1839,11 +1871,11 @@ function saloon(c) {
       put(f < 0.5 ? 'fare' : 'flysheets', X(u), 2.566, Z + t * 1.022, 1.3, 0.12, t > 0 ? Math.PI : 0, { pitch: 1.05, crop: [0, 0.35, 1, 0.3] });
       for (const [y, v] of [[2.532, 1.068], [2.598, 0.975]]) d.rod([X(u - 0.67), y, Z + t * v], [X(u + 0.67), y, Z + t * v], 0.006, alu, 'metal', 6);
     }
-    // Light diffusers in modules along both sides of the ceiling.
-    for (let u = -5.75; u < 5.7; u += 1.17) for (const [a, b] of skipJoints([[u + 0.015, u + 1.135]], 0.05)) {
-      if (b - a < 0.25) continue;
-      d.box(X((a + b) / 2), 2.598, Z + t * 0.66, b - a, 0.018, 0.15, alu, 'metal');
-      d.box(X((a + b) / 2), 2.585, Z + t * 0.66, b - a - 0.04, 0.014, 0.11, glow(0xfff4e2, 2.2), 'light');
+    // A continuous LED line along the top edge of each cove, broken only at
+    // the gangways: an opal strip in a slim aluminium channel.
+    for (const [a, b] of skipJoints([[-5.75, 5.75]], 0.05)) {
+      d.box(X((a + b) / 2), 2.592, Z + t * 0.93, b - a, 0.014, 0.075, alu, 'metal');
+      d.box(X((a + b) / 2), 2.584, Z + t * 0.93, b - a - 0.02, 0.004, 0.048, glow(0xfff4e2, 2.2), 'light');
     }
     // Linear slot diffuser for the air, either side of the centre line.
     for (const [a, b] of skipJoints([[-5.6, -0.4], [0.4, 5.6]], 0.05)) {
@@ -1853,10 +1885,14 @@ function saloon(c) {
   }
   // Return-air grilles by the cab bulkheads.
   for (const k of sides) for (let i = -6; i <= 6; i++) d.box(X(k * (cab - 0.3)), 2.6, Z + i * 0.04, 0.3, 0.012, 0.014, 0x2a2e31, 'metal');
-  // Passenger information screens over the middle door and both bays.
+  // Passenger information screens over the middle door and both bays:
+  // amber dot-matrix signs showing the next stop on a black ground.
   for (const u of [-2.65, 0, 2.65]) {
     d.box(X(u), C - 0.2, Z, 0.66, 0.24, 0.07, 0x15191d, 'enamel', 0.025);
-    for (const f of sides) d.box(X(u), C - 0.2, Z + f * 0.036, 0.56, 0.15, 0.004, glow(0xffb347, 0.7), 'light');
+    for (const f of sides) {
+      d.box(X(u), C - 0.2, Z + f * 0.036, 0.56, 0.15, 0.004, 0x050607, 'glass');
+      d.add(dotMatrix(['NEXT STOP', 'PIER 06'], 0.0085, (x, y) => [X(u) + f * x, C - 0.2 + y, Z + f * 0.0385]), glow(0xffa53a, 1.6), 'light');
+    }
     for (const s of sides) {
       d.rod([X(u + s * 0.22), C - 0.08, Z], [X(u + s * 0.22), 2.61, Z], 0.008, chrome, 'metal', 6);
       d.add(turned([[0, 0], [0.025, 0], [0.025, 0.006], [0, 0.008]], 10, [X(u + s * 0.22), 2.61, Z], [X(u + s * 0.22), 0, Z]), chrome, 'metal');

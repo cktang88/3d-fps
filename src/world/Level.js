@@ -43,16 +43,25 @@ const NIGHT_SKY_PARS = `\nuniform float uTime; uniform sampler2D uNoise;`;
 const NIGHT_SKY = `
             {
               vec3 d = normalize(vSkyDir);
-              float el = d.y;
+              float el = d.y, h = clamp(el, 0.0, 1.0);
               float town = smoothstep(-0.7, 0.9, d.z);
-              // Rain cloud over a lit city: the base glows sodium-brown all
-              // round, strongest over the town, never black.
-              vec3 horizon = mix(vec3(0.046, 0.04, 0.035), vec3(0.115, 0.086, 0.06), town);
-              vec3 col = mix(horizon, vec3(0.021, 0.019, 0.019), pow(clamp(el, 0.0, 1.0), 0.5));
-              vec2 cp = d.xz / max(el + 0.08, 0.08) * 0.35 + vec2(uTime * 0.004, 0.0);
-              float n = texture2D(uNoise, cp * 0.11).r * 0.6 + texture2D(uNoise, cp * 0.37 + 0.3).g * 0.4;
-              col *= mix(0.72, 1.4, smoothstep(0.35, 0.75, n) * (0.4 + 0.6 * town) * (1.0 - smoothstep(0.1, 0.8, el) * 0.5));
-              col = mix(col, horizon * 0.35, 1.0 - smoothstep(-0.04, 0.01, el));
+              // Low rain cloud over a lit city. Its base takes the street
+              // light from below, orange to pink, brightest low over the town
+              // where the eye looks along the lit base. The cloud rolls and
+              // their lit edges break it up; thin gaps show the dark cloud above.
+              vec2 cp = d.xz / (h + 0.07) * 0.42 + vec2(uTime * 0.006, uTime * 0.0025);
+              vec2 warp = vec2(texture2D(uNoise, cp * 0.023).r, texture2D(uNoise, cp * 0.023 + 0.37).b) - 0.5;
+              vec2 q = cp + warp * 2.2;
+              float n = texture2D(uNoise, q * 0.06).r * 0.62 + texture2D(uNoise, q * 0.19 + 0.3).g * 0.38;
+              float cover = smoothstep(0.3, 0.62, n);
+              float rim = smoothstep(0.42, 0.55, n) * (1.0 - smoothstep(0.55, 0.78, n));
+              float low = 1.0 - smoothstep(0.0, 0.5, h);
+              vec3 base = mix(vec3(0.03, 0.022, 0.02), vec3(0.085, 0.05, 0.04), town) * (0.45 + 0.75 * low * low + 0.25 * low);
+              vec3 col = mix(vec3(0.009, 0.009, 0.011), base * (0.8 + 0.55 * rim), cover);
+              // Toward the horizon the rolls merge into the haze over the town.
+              vec3 haze = mix(vec3(0.05, 0.046, 0.044), vec3(0.11, 0.084, 0.07), town);
+              col = mix(col, haze, (1.0 - smoothstep(0.0, 0.13, h)) * 0.85);
+              col = mix(col, haze * 0.4, 1.0 - smoothstep(-0.04, 0.01, el));
               diffuseColor.rgb = col;
             }`;
 
@@ -2138,8 +2147,11 @@ export class Level {
       // Rainy night port (Conditions.applyNight), also for the menu preview.
       applyNight(this, hemi);
       const grade = g.renderer.grade?.uniforms;
-      grade?.get('exposure') && (grade.get('exposure').value = 1.3);
+      grade?.get('exposure') && (grade.get('exposure').value = 1.1);
       grade?.get('lift')?.value.set(0.007, 0.0075, 0.008);
+      // A film toe: shadows a stop deeper still hold detail, black stays
+      // black, and bright lamps roll off instead of clipping.
+      grade?.get('gammaV')?.value.setScalar(1.18);
       grade?.get('contrast') && (grade.get('contrast').value = 0.32);
       Materials.unify.indoorAmount.value = 0.85;
       // With no key light, contact occlusion carries the grounding at night:
@@ -2155,7 +2167,7 @@ export class Level {
       // tram the camera looks through still air, so the fog thins.
       const clear = [...this.indoorVolumes, ...(this.clearAir ?? [])];
       const fog = g.renderer.scene.fog;
-      const BASE = 1.3, REF = 0.4, FLOOR = 0.08, K = 0.55;
+      const BASE = 1.1, REF = 0.4, FLOOR = 0.08, K = 0.55;
       const q = new THREE.Vector3();
       this.meter = (cam) => {
         if (!ex) return;

@@ -4,10 +4,13 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { prepareStaticBatch } from './StaticBatch.js';
+import { wireAA } from '../render/WireAA.js';
 
 const surfaces = {
   // Scan, metalness, roughness multiplier, relief, mean linear luminance, dry roughness floor.
   metal: ['metalDark', 0.74, 0.59, 0.81, 0.051, 0.21],
+  // Overhead wires: the metal finish, kept at least a pixel wide (WireAA.js).
+  wire: ['metalDark', 0.74, 0.59, 0.81, 0.051, 0.21],
   paint: ['containerRed', 0.19, 0.54, 0.46, 0.065, 0.24],
   // Smooth vehicle enamel: a flat painted-steel scan with faint staining.
   enamel: ['metalPainted', 0.3, 0.6, 0.25, 0.156, 0.14],
@@ -152,6 +155,7 @@ export function detailMaterial(level, kind) {
     wear: kind === 'metal' || kind === 'paint',
     grime: 0.39, wet: 0.7, rmin, sat: 0.94, contact: 0.8, streaks: 0.59, scanMean: mean,
   });
+  if (kind === 'wire') wireAA(material);
   return material;
 }
 
@@ -164,7 +168,7 @@ export function combineDetail(parts, kind) {
     vertices += g.attributes.position.count;
     elements += g.index?.count ?? g.attributes.position.count;
   }
-  const tile = { metal: 0.86, paint: 1.34, enamel: 2.1, stone: 2.35, wood: 1.72, stainless: 0.12, oak: 0.6, flute: 0.288 }[kind];
+  const tile = { metal: 0.86, wire: 0.86, paint: 1.34, enamel: 2.1, stone: 2.35, wood: 1.72, stainless: 0.12, oak: 0.6, flute: 0.288 }[kind];
   const charts = tile ? new Uint8Array(elements / 3) : null;
   const ids = new Uint32Array(vertices * (tile ? 3 : 1));
   let base = 0, offset = 0, count = 0;

@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer, combineDetail, detailMaterial } from '../DetailLayer.js';
-import { fanBank } from '../FanBank.js';
 import { stationPaperwork } from './TidewayPrint.js';
 import { pierFittings, platformFittings } from './TidewayPier.js';
 import { gateOffset, raiseDetail, stopFloor } from './TidewayFinish.js';
@@ -358,9 +357,15 @@ function harbour(level) {
 // The ferry, its boats and the quay bollards live in TidewayHarbour.
 function pier(d) {
   for (const s of sides) {
-    // Cabling is clipped to the deck soffit, clear of both passages.
-    for(const dz of [0.89,1.11]) d.rod([-9.91,2.51,-20+s*dz],[9.91,2.51,-20+s*dz],
-      0.052,dz<1?orange:silver,'paint',8);
+    // Cabling is clipped to the deck soffit, clear of both passages: an
+    // orange powder-coated conduit and a galvanised one, in 2.8 m lengths
+    // joined by couplers. Smooth finishes, as a scanned finish stretches
+    // along a rod this long.
+    for(const dz of [0.89,1.11]) {
+      const z=-20+s*dz, n=7, L=19.82/n;
+      for (let k=0;k<n;k++) d.rod([-9.91+k*L,2.51,z],[-9.91+(k+1)*L,2.51,z],0.052,dz<1?orange:silver,dz<1?'enamel':'metal',12);
+      for (let k=1;k<n;k++) d.rod([-9.95+k*L,2.51,z],[-9.87+k*L,2.51,z],0.061,dz<1?0xa4521f:0x8d9598,'metal',12);
+    }
     for (let j=-4;j<=4;j++) {
       const u = j * 2.23;
       d.box(u,2.409,-20+s*1.176,0.081,0.077,0.85,steel,'metal');
@@ -370,34 +375,49 @@ function pier(d) {
   }
 }
 
-// Rounded extractor cassette, curved grille and pitched impeller vanes.
-// A single repeated assembly spans the upper panels of each ticket hall.
-function extractor(d,mounts,x,y,z,s) {
-  d.box(x,y,z,0.22,1.21,2.88,steel,'metal',0.109);
-  d.box(x+0.1*s,y,z,0.069,1.063,2.714,ink,'paint',0.03);
-  const u = x+0.141*s;
-  for(const k of sides) {
-    const v = z+0.66*k;
-    mounts.push(new THREE.Matrix4().makeRotationY(s*halfPi).setPosition(u+0.037*s,y,v));
-    d.rod([u,y,v],[u+s*0.092,y,v],0.111,steel,'metal',12,0.086);
-    // The grille is fixed to the hub cap and the four mounting lugs.
-    // Its back edge clears the rotating vanes by more than a centimetre.
-    for (let i=0;i<4;i++) {
-      const a = (i+0.5)*halfPi, dy = Math.cos(a), dz = Math.sin(a);
-      // Start on the hub rim so the four spokes leave its centre clear.
-      d.box(u+0.096*s,y+dy*0.252,v+dz*0.252,0.019,0.364,0.022,steel,'metal',0,0,a);
-      d.rod([u-0.018*s,y+dy*0.433,v+dz*0.433],[u+0.096*s,y+dy*0.433,v+dz*0.433],
-        0.027,silver,'metal',6);
-    }
-    for (const r of [0.21,0.332,0.433]) {
-      // The inner bands are stamped steel. Only the thick outside lip
-      // stands clear of the housing and needs a full turned profile.
-      const g = r>0.4 ? new THREE.TorusGeometry(r,0.032,5,18)
-        : new THREE.RingGeometry(r-0.014,r+0.014,18);
-      d.add(g.rotateY(s*halfPi).translate(u+0.096*s,y,v),r>0.4?silver:steel,'metal');
-    }
-    for(const dy of [-0.41,0.41]) d.bolt(u,y+dy,v+Math.sign(dy)*0.422,0.038,brass,s,0,0);
+// Plant on the upper wall of each ticket hall, as on a UK terminal at
+// night: a louvred exhaust grille set in the wall (aluminium frame, raked
+// blades, bird mesh behind them) and a split-system condenser on wall
+// brackets, its insulated refrigerant lines boxed in white trunking that
+// runs up into the wall. x, y, z is the old cassette's centre; f is the
+// direction the wall faces.
+function wallPlant(d, x, y, z, f) {
+  const wall = x - 0.11 * f, out = dx => wall + f * dx;
+  const alu = 0xa9afb2, cabinet = 0xd2d4d0, trunk = 0xe2e3df, grille = 0x2a2d30;
+  // Louvre: mesh panel, a 50 mm frame and ten blades raked down outward.
+  const gz = z - 0.8, gw = 1.5, gh = 0.9;
+  d.box(out(0.01), y, gz, 0.02, gh, gw, 0x0e1011, 'paint');
+  for (const e of sides) {
+    d.box(out(0.03), y, gz + e * (gw / 2 - 0.025), 0.06, gh, 0.05, alu, 'metal', 0.006);
+    d.box(out(0.03), y + e * (gh / 2 - 0.025), gz, 0.06, 0.05, gw, alu, 'metal', 0.006);
   }
+  for (let i = 0; i < 10; i++) {
+    d.box(out(0.035), y - gh / 2 + 0.08 + i * 0.081, gz, 0.07, 0.006, gw - 0.1, alu, 'metal', 0, 0, 0, -f * 0.75);
+  }
+  // Condenser cabinet on two brackets with rubber feet.
+  const cz = z + 0.75, cy = y + 0.02, front = out(0.38);
+  d.box(out(0.22), cy, cz, 0.32, 0.8, 0.95, cabinet, 'powder', 0.015);
+  for (const e of sides) {
+    const bz = cz + e * 0.33;
+    d.box(out(0.006), y - 0.48, bz, 0.012, 0.2, 0.06, 0x5e6366, 'metal');
+    d.box(out(0.24), y - 0.405, bz, 0.46, 0.04, 0.04, 0x5e6366, 'metal');
+    d.rod([out(0.012), y - 0.56, bz], [out(0.42), y - 0.425, bz], 0.012, 0x5e6366, 'metal', 6);
+    d.box(out(0.22), y - 0.38, bz, 0.08, 0.012, 0.05, 0x151617, 'rubber');
+  }
+  // Fan behind a round guard on the left of the front, coil slats right.
+  const fz = cz - 0.14;
+  d.add(new THREE.CircleGeometry(0.3, 24).rotateY(f * halfPi).translate(front + f * 0.001, cy, fz), 0x141617, 'paint');
+  for (let i = 0; i < 3; i++) d.box(front - f * 0.03, cy, fz, 0.01, 0.5, 0.1, 0x3a3d40, 'metal', 0, 0, i * Math.PI / 1.5 + 0.3);
+  d.rod([front - f * 0.04, cy, fz], [front + f * 0.006, cy, fz], 0.05, grille, 'metal', 12);
+  for (const r of [0.1, 0.17, 0.24, 0.3]) d.add(new THREE.TorusGeometry(r, 0.004, 3, 28).rotateY(halfPi).translate(front + f * 0.006, cy, fz), grille, 'metal');
+  for (let i = 0; i < 4; i++) d.box(front + f * 0.006, cy, fz, 0.006, 0.6, 0.008, grille, 'metal', 0, 0, i * halfPi / 2);
+  for (let i = 0; i < 10; i++) d.box(front + f * 0.002, cy - 0.32 + i * 0.07, cz + 0.33, 0.004, 0.012, 0.22, 0x9a9d9b, 'metal');
+  d.box(front + f * 0.002, cy + 0.33, cz + 0.33, 0.003, 0.04, 0.12, 0x5a6064, 'metal');
+  // Service valve cover, the two insulated lines and the trunking.
+  d.box(out(0.2), cy - 0.2, cz + 0.481, 0.12, 0.16, 0.012, cabinet, 'powder');
+  for (const [dy, r] of [[-0.24, 0.016], [-0.16, 0.012]]) d.rod([out(0.2), cy + dy, cz + 0.487], [out(0.2), cy + dy, cz + 0.63], r, 0x151617, 'rubber', 8);
+  d.box(out(0.12), cy - 0.2, cz + 0.68, 0.16, 0.13, 0.1, trunk, 'powder', 0.008);
+  d.box(out(0.04), y + 0.33, cz + 0.68, 0.075, 1.0, 0.1, trunk, 'powder', 0.008);
 }
 
 function ticketOffice(d, put) {
@@ -694,7 +714,9 @@ function waitingAreas(detail, inserts, benches) {
     [-3.19,-4.304,0.016,-0.643],[31.91,2.472,0.006,1.511],[-30.836,-4.527,0.006,-1.279],
     [4.762,-12.91,0.013,-0.399],[-1.344,-20.568,0.013,1.122]]) {
     const put = on(stopFloor(u, v))[1];
-    put.flat('shadow',u,y,v,0.438,0.292,angle);
+    // Flat slips cast no shadow; on the polished hall floor the grime
+    // decal read as a dark smudge, so only the outdoor scraps keep it.
+    if (Math.abs(u) > 20 || Math.abs(v) > 10) put.flat('shadow',u,y,v,0.438,0.292,angle);
     put.flat('slip',u,y+0.003,v,0.102,0.222,angle,0.014);
     put.flat('slip',u+0.217,y+0.004,v-0.107,0.082,0.146,angle-0.812,0.008);
     if (angle > 0) put.flat('paper',u-0.255,y+0.003,v+0.156,0.34,0.25,angle+0.114,0.009);
@@ -790,22 +812,11 @@ function rotatingArms(level,wipers,hands,clock) {
 
 function terminal(d, put, wipers) {
   d = indoors(d);
-  const mounts = [], hands = [];
+  const hands = [];
   for (const s of sides) {
     for (const k of sides) ticketMachine(d, put, s, k*3.47);
-    // The lateral entrances have distinct overhead plant rooms.
-    for(const mid of [0,-15.45]) {
-      const x = s*32.624;
-      extractor(d,mounts,x,4.487,mid,-s);
-      for(const k of sides) {
-        d.pipe([[x,4.521,mid+1.4*k],[x,4.53,mid+2.04*k],[x,4.48,mid+2.44*k],
-          [x,3.78,mid+2.44*k]],0.148,silver,'metal',9,10);
-        for(let i=0;i<3;i++) {
-          const z = mid+k*(1.53+i*0.172);
-          d.rod([x,4.527,z],[x,4.527,z+k*0.064],0.18,brass,'metal',10);
-        }
-      }
-    }
+    // The lateral entrances carry their plant on the wall above the boards.
+    for (const mid of [0, -15.45]) wallPlant(d, s * 32.624, 4.487, mid, -s);
     // The supply ducts along the roof stringers are in TidewayHall.
     // A two-sided station clock suspended just inside each arrival arch.
     const x = 15*s, y = 3.94;
@@ -827,7 +838,6 @@ function terminal(d, put, wipers) {
       hands.push({ x:ux+0.078*k, y, z:0, side:k });
     }
   }
-  fanBank(d.level,'tideway-extractors',mounts,7,0.393,63);
   rotatingArms(d.level,wipers,hands,put.clock);
 }
 

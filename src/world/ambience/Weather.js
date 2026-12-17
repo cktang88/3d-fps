@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FOG, syncFog } from './glsl.js';
 import { rand } from '../../core/MathUtil.js';
 import { MAX_INDOOR_VOLUMES as MAXBOX } from '../LevelEnv.js';
-import { rainLamps } from '../../render/LampHalos.js';
+import { rainLamps, physicsReady } from '../../render/LampHalos.js';
 import { G } from '../../core/Physics.js';
 
 // lampRain and drips exist only on night maps with lamps (LampHalos.js).
@@ -132,7 +132,7 @@ function dropTo(physics, x, y, z, reach) {
   }
   return null;
 }
-function groundMap(level, physics) {
+export function groundMap(level, physics) {
   const b = level?.lampBake, cell = 0.5;
   if (!b || !physics) return null;
   const nx = Math.ceil((b.max[0] - b.min[0]) / cell) + 1, nz = Math.ceil((b.max[2] - b.min[2]) / cell) + 1;
@@ -156,7 +156,7 @@ function groundMap(level, physics) {
  * ([x0, z0, x1, z1, y]) plus the edges of its low rain shelters. A point
  * counts only where a drop falls clear to the ground.
  */
-function dripPoints(level, physics, max, rnd) {
+export function dripPoints(level, physics, max, rnd) {
   if (!physics || !max) return [];
   const lines = [...(level.dripLines ?? [])];
   for (const b of level.rainShelters ?? []) {
@@ -244,21 +244,23 @@ export class Weather {
       this.lampU = lampUniforms();
       this.slots = Array.from({ length: LAMP_SLOTS }, () => ({ lamp: null, fade: 0 }));
       this._want = [];
-      this.groundU = groundMap(level, this.game.physics) ?? {
+      // The ground under the rain and the drip points need rays, which see
+      // nothing before the first physics step: filled in by _afterStep.
+      this.groundU = {
         uGround: { value: new THREE.DataTexture(new Float32Array([0]), 1, 1, THREE.RedFormat, THREE.FloatType) },
         uGroundBox: { value: new THREE.Vector4(-1e5, -1e5, 5e-6, 5e-6) },
       };
       this.groundU.uGround.value.needsUpdate = true;
       this.pxAngle = { value: 0.002 };
+      this._rayed = false;
     }
     const max = PARTICLES.at(-1);
     this._buildRain(max.rain);
     this._buildMotes(max.motes, max.embers);
     this._buildSplashes(max.splashes);
     if (this.lamps) {
-      const rnd = lcg(0x7d1e);
-      this._buildLampRain(max.lampRain, rnd);
-      this._buildDrips(dripPoints(level, this.game.physics, max.drips, rnd), rnd);
+      this._buildLampRain(max.lampRain, lcg(0x7d1e));
+      this._buildDrips(max.drips);
     }
     this._syncQuality();
     this._buildLightning();
@@ -362,7 +364,7 @@ export class Weather {
           vA = smoothstep(0.8, 2.5, d) * (1.0 - smoothstep(boxSize.x * 0.32, boxSize.x * 0.5, radius));
           vDir = -toCam;
           #ifdef LAMPS
-          vLit = lampLight(p, -toCam, 0.1);
+          vLit = lampLight(p, -toCam, 0.1) * ${LAMP_RAIN};
           #endif
         }`,
       fragmentShader: /* glsl */`
@@ -370,19 +372,19 @@ export class Weather {
         ${FOG}
         varying vec2 vUv; varying float vA; varying float vDepth; varying vec3 vDir;
         #ifdef LAMPS
-        varying vec3 vLit;
+        varying vec3 vLit; varying float vEnergy;
         #endif
         void main() {
           float across = 1.0 - abs(vUv.x * 2.0 - 1.0);
           float along = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.6, 1.0, vUv.y));
           float a = across * along * vA * 0.6;
           #ifdef LAMPS
-          // Night: a dim base, and drops that glitter in the lamp pools.
-          vec3 col = min(vec3(0.07, 0.075, 0.085) + vLit + vec3(0.8, 0.85, 1.0) * flash * 2.0, vec3(64.0));
-          a *= 0.6 + flash * 0.76;
-          a *= 1.0 - a_fog(vDepth) * 0.6;
-          a = min(a, 0.31);
-          if (!(a * max(col.r, max(col.g, col.b)) >= 0.0004)) discard;
+          // Night: unlit drops are all but invisible against the dark; the
+          // lamps and lightning show them.
+          vec3 col = min(vec3(0.012, 0.011, 0.01) + vLit + vec3(0.8, 0.85, 1.0) * flash * 2.0, vec3(64.0));
+          a *= vEnergy * (1.0 - a_fog(vDepth) * 0.6);
+          a = min(a, 1.0);
+          if (!(a * max(col.r, max(col.g, col.b)) >= 0.0002)) discard;
           gl_FragColor = vec4(col, a);
           #else
           float glint = pow(max(dot(vDir, sunDir), 0.0), 5.0);
@@ -482,14 +484,14 @@ export class Weather {
         ...this.rainMask, amount: { value: 0.6 },
         lightCol: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
         fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogScale: { value: 1 },
-        ...(this.lamps ? lampUniforms() : {}),
+        ...(this.lamps ? { ...this.lampU, ...this.groundU } : {}),
       },
       defines: this.lamps ? { LAMPS: 1 } : {},
       vertexShader: /* glsl */`
         attribute vec4 iSeed;
         uniform float amount;
         ${wrap(this.rainMask)}
-        ${this.lamps ? LAMP_GLSL + 'varying vec3 vLit;' : ''}
+        ${this.lamps ? LAMP_GLSL + GROUND_GLSL + 'varying vec3 vLit;' : ''}
         varying vec2 vUv; varying float vA; varying float vPh; varying float vDepth;
         float h1(float n) { return fract(sin(n) * 43758.5453); }
         void main() {
@@ -503,6 +505,9 @@ export class Weather {
           vec2 r = vec2(h1(id * 12.9 + iSeed.x * 78.2), h1(id * 4.1 + iSeed.y * 37.7));
           vec3 lo = camPos - boxSize * 0.5;
           vec3 p = vec3(lo.x + r.x * boxSize.x, 0.025, lo.z + r.y * boxSize.z);
+          #ifdef LAMPS
+          p.y += groundAt(p.xz);
+          #endif
           vec3 toCam = cameraPosition - p; toCam.y = 0.0;
           float radius = length(toCam);
           if (radius >= 9.0 || indoor(p + vec3(0.0, 0.5, 0.0)) > 0.5) {
@@ -517,7 +522,7 @@ export class Weather {
           vUv = vec2(position.x + 0.5, position.y); vPh = ph / 0.35; vDepth = -mv.z;
           vA = 1.0 - smoothstep(5.0, 9.0, radius);
           #ifdef LAMPS
-          vLit = lampLight(p + vec3(0.0, 0.05, 0.0), vec3(0.0), 0.5);
+          vLit = lampLight(p + vec3(0.0, 0.05, 0.0), vec3(0.0), 0.5) * ${LAMP_SPLASH};
           #endif
         }`,
       fragmentShader: /* glsl */`
@@ -535,7 +540,8 @@ export class Weather {
           if (a < 0.003) discard;
           vec3 col = lightCol * 1.2 + sunCol * 0.4;
           #ifdef LAMPS
-          col = min(col + vLit, vec3(64.0));
+          // Night: a splash shows where a lamp lights it.
+          col = min(col * 0.2 + vLit, vec3(64.0));
           #endif
           gl_FragColor = vec4(col, a * (1.0 - a_fog(vDepth)));
         }`,
@@ -545,6 +551,227 @@ export class Weather {
     m.frustumCulled = false; m.renderOrder = 13;
     this.splashes = m;
     this.scene.add(m);
+  }
+
+  /**
+   * Night: the drops a lamp lights. Each lamp slot owns an equal share,
+   * falling through a column round the lamp, so the streaks crowd into its
+   * light; a fifth of them splash in its pool instead.
+   */
+  _buildLampRain(count, rnd) {
+    const geo = weatherQuads(count, false, this._expand, rnd);
+    this.lampRainMat = new THREE.ShaderMaterial({
+      uniforms: {
+        camPos: { value: new THREE.Vector3() }, boxSize: { value: new THREE.Vector3(1, 1, 1) }, time: { value: 0 },
+        ...this.rainMask, ...this.lampU, ...this.groundU, pxAngle: this.pxAngle,
+        vel: this.rainMat.uniforms.vel, amount: { value: 0.6 },
+        fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogScale: { value: 1 },
+      },
+      vertexShader: /* glsl */`
+        attribute vec4 iSeed;
+        uniform vec3 vel; uniform float amount; uniform float pxAngle;
+        uniform vec4 lampVol[${LAMP_SLOTS}];
+        ${wrap(this.rainMask)}
+        ${LAMP_GLSL}
+        ${GROUND_GLSL}
+        varying vec2 vUv; varying vec3 vCol; varying float vDepth; varying float vSplash;
+        float h1(float n) { return fract(sin(n) * 43758.5453); }
+        void main() {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          vCol = vec3(0.0); vUv = vec2(0.0); vDepth = 0.0; vSplash = 0.0;
+          float fs = iSeed.x * ${LAMP_SLOTS}.0;
+          int slot = int(min(fs, ${LAMP_SLOTS - 1}.0));
+          vec4 L = lampPos[slot], V = lampVol[slot];
+          if (!(L.w > 0.0) || iSeed.w > amount) return;
+          float size = fract(iSeed.w * 37.17 + iSeed.y * 5.3);
+          bool splash = fract(iSeed.w * 91.31 + iSeed.z * 7.7) < 0.2;
+          float R = V.x, top = V.y, H = max(V.y - V.z, 0.5);
+          vec3 axis = normalize(vel), p;
+          float edge;
+          if (!splash) {
+            // Uniform over a disc round the lamp, blown along by the wind.
+            float sp = 0.85 + 0.3 * size;
+            float fallen = mod(iSeed.z * H + 9.0 * sp * time, H);
+            vec2 o = sqrt(fract(fs)) * R * vec2(cos(iSeed.y * 6.2832), sin(iSeed.y * 6.2832));
+            p = vec3(L.x + o.x, top - fallen, L.z + o.y);
+            p.xz += axis.xz / max(-axis.y, 0.3) * (fallen - H * 0.5);
+            edge = (1.0 - smoothstep(0.55, 1.0, length(o) / R)) * smoothstep(0.0, 0.6, fallen);
+          } else {
+            float rate = 1.8 + size;
+            float cyc = time * rate + iSeed.z * 10.0;
+            float ph = fract(cyc), id = floor(cyc);
+            if (ph > 0.35) return;
+            vec2 r = vec2(h1(id * 12.9 + iSeed.x * 78.2), h1(id * 4.1 + iSeed.y * 37.7));
+            vec2 o = sqrt(r.x) * R * 0.8 * vec2(cos(r.y * 6.2832), sin(r.y * 6.2832));
+            p = vec3(L.x + o.x, 0.0, L.z + o.y);
+            p.y = groundAt(p.xz) + 0.01;
+            edge = 1.0 - smoothstep(0.5, 0.8, length(o) / R);
+            vSplash = 1.0 + ph / 0.35;
+          }
+          if (p.y < groundAt(p.xz) - 0.02 || indoor(p + vec3(0.0, splash ? 0.4 : 0.0, 0.0)) > 0.5) return;
+          float d = distance(p, cameraPosition);
+          if (d < 0.7) return;
+          vec3 view = (p - cameraPosition) / d;
+          // Its own lamp: strongest when the lamp stands behind the drop
+          // (forward scatter), and mostly under the lamp head.
+          vec3 toL = L.xyz - p;
+          float d2 = dot(toL, toL);
+          vec3 ldir = toL * inversesqrt(max(d2, 1e-4));
+          float fwd = max(dot(view, ldir), 0.0);
+          fwd *= fwd; fwd *= fwd;
+          float under = mix(0.3, 1.0, smoothstep(-0.3, 0.35, ldir.y));
+          vec3 lit = lampCol[slot] * (L.w * ${LAMP_CLOUD} * (0.12 + (splash ? 0.4 : 1.6 * fwd)) * under / (1.0 + d2 / (R * R * 0.16)));
+          float px = d * pxAngle, energy;
+          vec3 wp;
+          if (!splash) {
+            // A 1/50 s exposure: a short streak a few millimetres wide, at
+            // least a pixel; a widened one keeps its energy.
+            vec3 side = cross(-view, axis);
+            side /= max(length(side), 1e-5);
+            float w0 = 0.003 + 0.003 * size, l0 = 0.12 + 0.2 * size;
+            float w = max(w0, px), len = max(l0, px * 2.5);
+            energy = w0 / w * l0 / len * (0.4 + 1.2 * size * size);
+            energy *= 1.0 - smoothstep(0.55, 0.9, abs(dot(axis, view)));
+            wp = p - axis * position.y * len + side * position.x * w * (1.0 - 0.36 * position.y);
+          } else {
+            vec3 right = normalize(vec3(-view.z, 0.0, view.x) + vec3(1e-5));
+            float ph = vSplash - 1.0, s = 0.04 + 0.06 * ph;
+            float S = max(s, px * 2.0);
+            energy = s / S * 0.5;
+            wp = p + right * position.x * S * 1.6 + vec3(0.0, position.y * S * (1.0 - ph) * 1.4, 0.0);
+          }
+          vec4 mv = viewMatrix * vec4(wp, 1.0);
+          gl_Position = projectionMatrix * mv;
+          vUv = vec2(position.x + 0.5, position.y);
+          vDepth = -mv.z;
+          vCol = min(lit * energy * edge * smoothstep(0.7, 2.0, d), vec3(64.0));
+        }`,
+      fragmentShader: /* glsl */`
+        ${FOG}
+        varying vec2 vUv; varying vec3 vCol; varying float vDepth; varying float vSplash;
+        void main() {
+          float a;
+          if (vSplash > 0.5) {
+            float ph = vSplash - 1.0, x = vUv.x * 2.0 - 1.0, y = vUv.y;
+            a = (1.0 - smoothstep(0.0, 0.35, abs(abs(x) - (0.25 + 0.5 * ph) * (1.0 - y * 0.4)) * 4.0 + y * 0.6)) * (1.0 - ph);
+          } else {
+            float across = 1.0 - abs(vUv.x * 2.0 - 1.0);
+            a = across * smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.6, 1.0, vUv.y));
+          }
+          vec3 col = vCol * a * (1.0 - a_fog(vDepth));
+          // Never let a NaN through: the bloom chain spreads one into a black box.
+          if (!(max(col.r, max(col.g, col.b)) >= 0.0002)) discard;
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    this.lampRain = new THREE.Mesh(geo, this.lampRainMat);
+    this.lampRain.frustumCulled = false;
+    this.lampRain.renderOrder = 14;
+    this.scene.add(this.lampRain);
+  }
+
+  /**
+   * Night: drops falling off canopy edges, the surest sign of rain. Each
+   * drip point lets a drop go every second or two; it falls under gravity,
+   * drawn as its 1/50 s streak, and splashes where it lands.
+   */
+  _buildDrips(capacity) {
+    this.dripCount = 0;
+    const geo = weatherQuads(capacity, false, this._expand, () => 0);
+    this.dripMat = new THREE.ShaderMaterial({
+      uniforms: {
+        time: { value: 0 }, amount: { value: 0.6 }, ...this.lampU, pxAngle: this.pxAngle,
+        fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogScale: { value: 1 },
+      },
+      vertexShader: /* glsl */`
+        attribute vec4 iSeed;   // drip point x, y, z and the fall to the ground
+        uniform float time; uniform float amount; uniform float pxAngle;
+        ${LAMP_GLSL}
+        varying vec2 vUv; varying vec3 vCol; varying float vDepth; varying float vSplash;
+        void main() {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          vCol = vec3(0.0); vUv = vec2(0.0); vDepth = 0.0; vSplash = 0.0;
+          float h = fract(sin(dot(iSeed.xz, vec2(12.9898, 78.233))) * 43758.5453);
+          float h2 = fract(h * 91.7);
+          // Heavier rain feeds more of the edge.
+          if (h2 > 0.25 + amount) return;
+          float H = iSeed.w, tf = sqrt(2.0 * H / 9.81);
+          float period = tf + 0.35 + 1.5 * h;
+          float tc = mod(time + h * 17.0, period);
+          vec3 p = iSeed.xyz;
+          float energy;
+          vec3 wp;
+          float d;
+          if (tc < tf) {
+            p.y -= 4.905 * tc * tc;
+            d = distance(p, cameraPosition);
+            vec3 toCam = (cameraPosition - p) / max(d, 1e-4);
+            vec3 side = cross(toCam, vec3(0.0, -1.0, 0.0));
+            side /= max(length(side), 1e-5);
+            float px = d * pxAngle;
+            float w0 = 0.004, l0 = max(0.02, 9.81 * tc * 0.02);
+            float w = max(w0, px), len = max(l0, px * 2.0);
+            energy = w0 / w * l0 / len * 1.6;
+            energy *= 1.0 - smoothstep(0.55, 0.9, abs(toCam.y));
+            wp = p + vec3(0.0, position.y * len, 0.0) + side * position.x * w;
+          } else if (tc < tf + 0.16) {
+            float ph = (tc - tf) / 0.16;
+            p.y -= H - 0.01;
+            d = distance(p, cameraPosition);
+            vec3 toCam = (cameraPosition - p) / max(d, 1e-4);
+            vec3 right = normalize(vec3(toCam.z, 0.0, -toCam.x) + vec3(1e-5));
+            float s = 0.04 + 0.07 * ph, S = max(s, d * pxAngle * 2.0);
+            energy = s / S * 0.6;
+            wp = p + right * position.x * S * 1.6 + vec3(0.0, position.y * S * (1.0 - ph) * 1.4, 0.0);
+            vSplash = 1.0 + ph;
+          } else return;
+          if (d < 0.6) return;
+          vec4 mv = viewMatrix * vec4(wp, 1.0);
+          gl_Position = projectionMatrix * mv;
+          vUv = vec2(position.x + 0.5, position.y);
+          vDepth = -mv.z;
+          vec3 lit = vec3(0.01) + lampLight(p, normalize(p - cameraPosition), 0.25) * ${LAMP_DRIP};
+          vCol = min(lit * energy * smoothstep(0.6, 1.5, d), vec3(64.0));
+        }`,
+      fragmentShader: this.lampRainMat.fragmentShader,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    this.drips = new THREE.Mesh(geo, this.dripMat);
+    this.drips.frustumCulled = false;
+    this.drips.renderOrder = 14;
+    this.scene.add(this.drips);
+  }
+
+  /** Drip points into the drip particles, shuffled so a lower preset keeps an even spread along every edge. */
+  _setDrips(points, rnd) {
+    for (let i = points.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [points[i], points[j]] = [points[j], points[i]];
+    }
+    const attr = this.drips.geometry.getAttribute('iSeed'), stride = this._expand ? 16 : 4;
+    const n = Math.min(points.length, attr.array.length / stride);
+    for (let i = 0; i < n; i++) for (let c = 0; c < stride; c += 4) attr.array.set(points[i], i * stride + c);
+    attr.needsUpdate = true;
+    this.dripCount = n;
+  }
+
+  /** Once the physics world has stepped: the lamps' ray tests, the ground under the rain and the drip points. */
+  _afterStep() {
+    const level = this.game.level, physics = this.game.physics;
+    if (!physicsReady(physics)) return;
+    this._rayed = true;
+    this.lamps = rainLamps(level, physics);
+    const g = groundMap(level, physics);
+    if (g) {
+      this.groundU.uGround.value.dispose();
+      this.groundU.uGround.value = g.uGround.value;
+      this.groundU.uGroundBox.value.copy(g.uGroundBox.value);
+    }
+    const rnd = lcg(0x5d17);
+    this._setDrips(dripPoints(level, physics, PARTICLES.at(-1).drips, rnd), rnd);
+    this.quality = -1;
+    this._syncQuality();
   }
 
   _buildLightning() {
@@ -613,25 +840,44 @@ export class Weather {
     this.amb.audio.thunder(delay, strength * (visibleBolt ? 1 : 0.6), pan);
   }
 
-  /** The lamps that light the rain round the camera: brightest and nearest first. */
-  _pickLamps(cam) {
-    const best = [], score = [];
+  /** The lamps that light the rain round the camera: brightest and nearest first, those in view ahead. */
+  _pickLamps(cam, fwd) {
+    const best = [], score = [], to = new THREE.Vector3();
     for (const l of this.lamps) {
-      const s = l.power / (1 + l.pos.distanceToSquared(cam) / 36);
+      const d2 = to.subVectors(l.pos, cam).lengthSq();
+      const ahead = fwd ? THREE.MathUtils.smoothstep(to.dot(fwd) / Math.sqrt(d2 + 1e-6), -0.4, 0.5) : 1;
+      const s = l.power / (1 + d2 / 36) * (0.3 + 0.7 * ahead);
       if (best.length === LAMP_SLOTS && s <= score[LAMP_SLOTS - 1]) continue;
       let i = best.length;
       while (i > 0 && score[i - 1] < s) i--;
       best.splice(i, 0, l); score.splice(i, 0, s);
       if (best.length > LAMP_SLOTS) { best.pop(); score.pop(); }
     }
-    for (const m of [this.rainMat, this.splashMat]) {
-      const { lampPos, lampCol } = m.uniforms;
-      for (let i = 0; i < LAMP_SLOTS; i++) {
-        const l = best[i];
-        lampPos.value[i].set(l?.pos.x ?? 0, l?.pos.y ?? -1e3, l?.pos.z ?? 0, l ? l.power * (m === this.rainMat ? LAMP_RAIN : LAMP_SPLASH) : 0);
-        lampCol.value[i].copy(l?.color ?? lampCol.value[i]);
-      }
+    return best;
+  }
+
+  /**
+   * A lamp keeps its slot while it stays wanted, so its drops never jump.
+   * One no longer wanted fades out, and the slot then takes a newcomer that
+   * fades in. A camera cut swaps them all at once.
+   */
+  _updateSlots(dt, cut) {
+    const want = this._want, slots = this.slots, ease = dt / 0.35;
+    for (const s of slots) {
+      if (s.lamp && want.includes(s.lamp)) { s.fade = cut ? 1 : Math.min(1, s.fade + ease); continue; }
+      if (s.lamp && !cut && (s.fade -= ease) > 0) continue;
+      s.lamp = want.find(l => !slots.some(o => o.lamp === l)) ?? null;
+      s.fade = s.lamp && cut ? 1 : 0;
     }
+    const { lampPos, lampCol, lampVol } = this.lampU;
+    slots.forEach(({ lamp: l, fade }, i) => {
+      lampPos.value[i].set(l?.pos.x ?? 0, l?.pos.y ?? -1e3, l?.pos.z ?? 0, l ? l.power * fade : 0);
+      if (!l) return;
+      lampCol.value[i].copy(l.color);
+      // Drops lit within a few metres of the head, down to the ground below it.
+      const drop = Math.min(l.drop ?? 8, 9);
+      lampVol.value[i].set(THREE.MathUtils.clamp(1.4 + 1.3 * Math.sqrt(l.power), 1.8, 3.6), l.pos.y + 0.6, l.pos.y - drop, 0);
+    });
   }
 
   update(dt, ctx) {
@@ -644,10 +890,23 @@ export class Weather {
     // Drizzle comes and goes.
     if (!this.dry && (this._rainT -= dt) <= 0) { this._rainT = rand(25, 60); this._rainTarget = Math.random() < 0.25 ? rand(0.05, 0.2) : rand(0.4, 0.9); }
     this.rainAmount += (this._rainTarget - this.rainAmount) * Math.min(1, dt * 0.15);
-    if (this.lamps && ((this._lampT -= dt) <= 0 || this._lampAt.distanceToSquared(cam) > 9)) {
-      this._lampT = 0.25;
+    if (this.lamps && !this._rayed) this._afterStep();
+    if (this.lamps) {
+      const cut = this._lampAt.distanceToSquared(cam) > 9;
+      if (cut || (this._lampT -= dt) <= 0) {
+        this._lampT = 0.25;
+        this._want = this._pickLamps(cam, ctx.camera.getWorldDirection?.(new THREE.Vector3()));
+      }
       this._lampAt.copy(cam);
-      this._pickLamps(cam);
+      this._updateSlots(dt, cut);
+      const cam3 = ctx.camera, h = this.game.renderer?.internalSize?.h ?? 720;
+      this.pxAngle.value = 2 * Math.tan(THREE.MathUtils.degToRad(cam3.fov ?? 70) / 2) / Math.max(h, 1);
+      for (const m of [this.lampRainMat, this.dripMat]) {
+        const u = m.uniforms;
+        u.time.value = t; u.amount.value = this.rainAmount;
+        u.camPos?.value.copy(cam);
+        syncFog(m, this.scene);
+      }
     }
     const ru = this.rainMat.uniforms;
     ru.time.value = t; ru.camPos.value.copy(cam); ru.amount.value = this.rainAmount;

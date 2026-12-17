@@ -158,9 +158,18 @@ vec4 probeRadianceCube(vec3 R, float roughness, vec3 wn) {
   // A rain film or polished floor smears reflections along the view: lamps
   // and signs streak vertically on wet paving. Glossy up-facing surfaces
   // take a sharper lobe spread over three elevations instead of one.
+#ifdef PROBE_STREAK_FILM
+  // A material that defines this spaces the taps no further apart than
+  // the lobe each one samples: a lamp draws one continuous streak, longest
+  // at grazing angles, and still water keeps a single sharp image.
+  float streak = smoothstep(0.75, 0.95, wn.y) * (1.0 - smoothstep(0.3, 0.55, roughness)) * step(0.5, uProbeOn);
+  if (streak <= 0.0) return vec4(probeBlend(vPrbW, R, roughness, g, 1.0), 1.0);
+  float r = roughness * mix(1.0, 0.55, streak), a = 0.9 * roughness * roughness * streak * (1.0 - R.y * R.y);
+#else
   float streak = smoothstep(0.75, 0.95, wn.y) * (1.0 - smoothstep(0.12, 0.45, roughness)) * step(0.5, uProbeOn);
   if (streak <= 0.0) return vec4(probeBlend(vPrbW, R, roughness, g, 1.0), 1.0);
   float r = roughness * mix(1.0, 0.5, streak), a = (0.05 + roughness * 0.9) * streak;
+#endif
   vec3 hi = normalize(R + vec3(0.0, a, 0.0)), lo = R - vec3(0.0, a, 0.0);
   lo.y = max(lo.y, 0.02);
   vec3 c = probeBlend(vPrbW, R, r, g, 1.0) * 0.4

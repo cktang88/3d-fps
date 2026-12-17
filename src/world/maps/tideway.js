@@ -343,8 +343,18 @@ export function build(level) {
     slab(x, z, w, d, y + 2.95, dark);
     edge(silver, x, y + 2.95, z, w + 0.024, 0.045, d + 0.024);
     edge(silver, x, y + 0.12, z, w + 0.06, 0.24, d + 0.06);
-    for (const s of sides) sign('ad' + (s > 0 ? i : reverse), x + (orientX ? s * 0.23 : 0), y + 1.58,
-      z + (orientX ? 0 : s * 0.23), 1.34, 2.51, orientX ? s * halfPi : face(s));
+    for (const s of sides) {
+      sign('ad' + (s > 0 ? i : reverse), x + (orientX ? s * 0.23 : 0), y + 1.58,
+        z + (orientX ? 0 : s * 0.23), 1.34, 2.51, orientX ? s * halfPi : face(s));
+      // An aluminium frame round each poster, so the face seen at a slant
+      // reads as a lightbox and not as a bare glowing slab.
+      for (const k of sides) {
+        const [fx, fz] = orientX ? [s * 0.235, k * 0.695] : [k * 0.695, s * 0.235];
+        edge(silver, x + fx, y + 1.58, z + fz, orientX ? 0.03 : 0.05, 2.62, orientX ? 0.05 : 0.03);
+        edge(silver, x + (orientX ? s * 0.235 : 0), y + 1.58 + k * 1.285, z + (orientX ? 0 : s * 0.235),
+          orientX ? 0.03 : 1.44, 0.05, orientX ? 1.44 : 0.03);
+      }
+    }
     level.blob(x, z, w + 0.72, d + 0.72, 0, y + 0.012);
   }
   const billboard = ([x,z,front,back]) => totem(x,z,front,true,back,stopFloor(x,z));
@@ -469,7 +479,10 @@ export function build(level) {
       edge(dark, front, 1.905+height/2, z, 0.274, 0.085, width+0.164);
       edge(cool, front+s*0.088, 1.857+height/2, z, 0.083, 0.017, width-0.083);
       light(34.1*s, 2.7, z, 0xffedd4, 4.8, 4.2);
-      // The entrance mats inside both doors are laid in TidewayHall.
+      // The entrance mats inside both doors are laid in TidewayHall. It is
+      // raining: a wet-floor sign stands off each mat's inner corner, clear
+      // of the walking line, with no collider or nav change.
+      prop('wetSign', s*34.35, k*6.7, s*0.6 + k*0.3, { collide: false, nav: false });
     }
     shade(s * 36.8, 0, 8.3, 52, 5.25);
     // Solid service wings replace the outer waiting bays. The route
@@ -528,7 +541,9 @@ export function build(level) {
   // Great hall. The sawtooth vault opens towards the sea. Rib pairs carry
   // the suspended boards, leaving the arrivals floor and its exits clear.
   const hall = new THREE.Box3(V(-20, -1, -10), V(20, 7.65, 10));
-  hall.userData = { chunk: 'I0', fill: [0.118, 0.143, 0.17] };
+  // A low bounce fill keeps shadows deep; the light comes from the fittings
+  // (down and uplights in TidewayHall).
+  hall.userData = { chunk: 'I0', fill: [0.04, 0.047, 0.056] };
   level.indoorVolumes.push(hall);
   // The inlaid guide follows each clock room's diagonal, clears the
   // advertising stands and threads both gates under the departure board.
@@ -574,7 +589,7 @@ export function build(level) {
   // The team lobbies are indoor rooms too, floored in the same terrazzo.
   for (const s of sides) {
     const lobby = new THREE.Box3(V(Math.min(33 * s, 40.6 * s), -1, -12.5), V(Math.max(33 * s, 40.6 * s), 5.15, 12.5));
-    lobby.userData = { chunk: s > 0 ? 'I1' : 'I2', fill: [0.118, 0.143, 0.17] };
+    lobby.userData = { chunk: s > 0 ? 'I1' : 'I2', fill: [0.04, 0.047, 0.056] };
     level.indoorVolumes.push(lobby);
   }
   // Reflection probes (render/SceneProbes.js): the station at night reflects
@@ -596,7 +611,11 @@ export function build(level) {
   // Every lamp, lightbox and lit sign is baked into an irradiance volume (LampBake.js).
   level.lampBake = { min: [-44, -1.5, -50], max: [44, 10.5, 32], surfaceGain: 4 };
   // Still air inside the tram saloons: the night haze thins there (Level meter).
-  level.clearAir = [-12.6, 12.6].map((x) => new THREE.Box3(V(x - 7.55, 0.2, 20.2), V(x + 7.55, 3.4, 22.8)));
+  level.clearAir = [
+    ...[-12.6, 12.6].map((x) => new THREE.Box3(V(x - 7.55, 0.2, 20.2), V(x + 7.55, 3.4, 22.8))),
+    // The hall's air is still too: its lamps carry no rain haze.
+    new THREE.Box3(V(-20, -0.5, -10), V(20, 7.6, 10)),
+  ];
   // Hall-only furniture: the same colliders as the shared helpers, dressed
   // in indoor finishes by TidewayHall.
   const hallTotem = (x, z, i, reverse) => {
@@ -841,7 +860,9 @@ export function build(level) {
     for (const j of sides) {
       const x = 22.96+j*2.212;
       edge(silver,x,1.78,z+t*0.136,0.142,3.13,0.197);
-      edge(dark,x,0.87,z+t*0.222,0.184,1.43,0.154);
+      // Buffer posts stand on the paving on a bolted plate, not on air.
+      edge(dark,x,0.7925,z+t*0.222,0.184,1.585,0.154);
+      edge(silver,x,0.006,z+t*0.222,0.26,0.012,0.23);
       for (let i=0;i<3;i++) edge(gold,x,0.63+0.294*i,z+t*0.26,0.19,0.161,0.089);
       pole(x,z+t*0.25,3.57,0.142,0.094,coral);
     }
@@ -936,11 +957,14 @@ export function build(level) {
 
   // Exposed utilities, bay numbers and cast-in safety lights make the
   // alternative route underneath the crossing legible in deep shadow.
+  const gantryPanel = glow('gantryPanel', 0xdff0ff, 2.4);
   for (let i = -4; i <= 4; i++) {
     edge(silver, i * 2.25, 2.66, -20, 0.12, 0.17, 5.4);
     if (!(i % 2)) {
       edge(dark, i * 2.25, 2.54, -20, 0.54, 0.11, 1.79);
-      edge(cool, i * 2.25, 2.46, -20, 0.38, 0.055, 1.54);
+      // Diffused panels, dimmer than the shared cool emissive, so they do
+      // not bloom over the soffit from the quay.
+      edge(gantryPanel, i * 2.25, 2.46, -20, 0.38, 0.055, 1.54);
     }
   }
   for (const s of sides) {
