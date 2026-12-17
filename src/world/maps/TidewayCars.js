@@ -66,6 +66,29 @@ const STYLES = {
     seats: [-0.15, -1.1], dash: [0.7, 1.3], wheel: [0.67, 1.0], mirror: 1.1, handles: [0.02, -0.98],
     rails: [-1.8, -0.1],
   },
+  // An estate (Octavia / Golf estate class): the hatch's nose and doors
+  // with the roof carried on to a near-upright tailgate, a third side
+  // window behind the rear doors and roof rails.
+  estate: {
+    L: 4.37, H: 1.47, axles: [1.27, -1.42], archR: 0.385,
+    tyre: { R: 0.315, W: 0.205, rim: 0.205, track: 0.772 },
+    top: [[-2.185, 1.0], [-2.17, 1.05], [-2.12, 1.39], [-2.04, 1.448], [-1.85, 1.462], [-0.6, 1.47], [-0.3, 1.465],
+      [-0.1, 1.45], [0.0, 1.425], [0.85, 0.935], [1.2, 0.888], [1.8, 0.802], [2.185, 0.722]],
+    belt: [[-2.185, 0.95], [-1.9, 0.99], [-0.4, 0.958], [0.9, 0.905], [1.6, 0.82], [2.185, 0.742]],
+    bottom: [[-2.185, 0.36], [-1.95, 0.25], [-1.65, 0.178], [1.45, 0.165], [1.9, 0.2], [2.185, 0.22]],
+    half: [[-2.185, 0.858], [-1.7, 0.893], [0, 0.9], [1.5, 0.895], [2.185, 0.865]],
+    camber: 0.042, insetDeck: 0.1, insetCabin: 0.2, flare: 0.012,
+    front: { Rz: 0.34, Ry: 0.05, bow: 0.03, lean: 0.12, y0: 0.45 },
+    rear: { Rz: 0.24, Ry: 0.06, bow: 0.02, lean: 0.07, y0: 0.64 },
+    windscreen: [0.0, 0.85], rearGlass: [-2.15, -2.05], rearTint: 'privacy',
+    sideGlass: [[-0.28, 0.74, 'clear'], [-1.26, -0.36, 'privacy'], [-1.98, -1.34, 'privacy']],
+    black: [[-0.36, -0.28, 12, 17], [-1.34, -1.26, 12, 17], [0.74, 0.85, 12, 16], [0.85, 0.93, 17, 24]],
+    seams: [0.8, -0.32, -1.18], cowlSeam: 0.935,
+    head: [1.86, 2.185, 8, 11], tail: [-2.185, -2.0, 7, 13],
+    grille: [0.565, 0.645, 0.46], intake: [0.29, 0.39, 0.5], plate: [0.455, 0.7], bumperSeam: 0.56,
+    seats: [-0.36, -1.24], dash: [0.32, 0.81], wheel: [0.3, 0.93], mirror: 0.6, handles: [-0.16, -1.04],
+    antenna: -1.75, rails: [-1.95, -0.35],
+  },
   // A small panel van (Berlingo / Transit Connect class): a tall box behind
   // a short bonnet, glass only in the cab doors and the rear doors, black
   // cladding low down and roof bars. It fits the same collider footprint.
@@ -92,6 +115,11 @@ const STYLES = {
   },
 };
 
+// A hackney carriage: the people-carrier body with a lit roof sign in
+// place of the rails. The parcel van carries its firm's livery.
+STYLES.taxi = { ...STYLES.mpv, rails: null, sign: true };
+STYLES.van.livery = true;
+
 // Parking against each hall gable in bays 2.4 m wide and 4.8 m deep, with
 // a rubber wheel stop 0.8 m out from the wall in each used bay. The bays
 // stay at least 1.2 m clear of the hall entrances and the fire exit door,
@@ -105,26 +133,28 @@ export const PARKING = {
   exits: { 1: [[-5.9, 1.83], [6.3, 0.9]], '-1': [[-6.4, 1.52], [5.9, 1.83], [8.85, 0.9]] },
 };
 
-// Two cars per forecourt: the hatches nosed in to their wheel stops, the
-// people-carriers reversed in, each a little off square in its bay. Paint,
+// Two cars per forecourt, each a little off square in its bay. Paint,
 // rims, seat cloth and plates per car. Plates are fictional registrations.
 // All four are parked with their lights off.
-// East: the bay by the hall's pedestrian exit stays empty, the people-
-// carrier reversed into the middle bay and the hatch nosed into the far
-// one. West: a hatch nosed in and a tradesman's van reversed in, so the
-// two forecourts hold different cars, parked differently.
+// East: the bay by the hall's pedestrian exit stays empty, a dark estate
+// reversed into the middle bay and a metallic red hatch nosed into the far
+// one. West: a black hackney carriage waiting nose in on the rank by the
+// hall door, and a parcel van reversed in, so the two forecourts hold
+// different vehicles, parked differently.
+// reach and colH keep each bay's collider and navigation proxy where and
+// as tall as the cars they replaced, so the baked navmesh still matches.
 const CARS = [
-  { s: 1, bay: 2, nose: true, dz: -0.1, skew: -0.045, style: 'hatch', paint: 0x9b1c1f, rim: 0xb9bec3, steer: 0, seat: 0x45484d, plate: 'TW19 KXR' },
-  { s: 1, bay: 1, nose: false, dz: 0.12, skew: 0.035, style: 'mpv', paint: 0x8e9398, rim: 0x3a3d40, steer: 0.12, seat: 0x34373b, plate: 'PH68 NYD' },
-  { s: -1, bay: 0, nose: true, dz: -0.06, skew: 0.05, style: 'hatch', paint: 0x3e5f86, rim: 0xb9bec3, steer: -0.07, seat: 0x6e6455, plate: 'TW71 ZRB' },
-  { s: -1, bay: 1, nose: false, dz: -0.04, skew: -0.022, style: 'van', paint: 0xe6e6e1, rim: 0x2c2e31, steer: 0.05, seat: 0x2e3033, plate: 'PE17 VNR' },
+  { s: 1, bay: 2, nose: true, dz: -0.1, skew: -0.045, style: 'hatch', paint: 0x6f2226, rim: 0xb9bec3, steer: 0, seat: 0x45484d, plate: 'TW19 KXR' },
+  { s: 1, bay: 1, nose: false, dz: 0.12, skew: 0.035, style: 'estate', paint: 0x23292f, rim: 0x6b7075, steer: 0.12, seat: 0x2a2c2f, plate: 'PH68 NYD', reach: 1.652, colH: 1.58 },
+  { s: -1, bay: 0, nose: true, dz: -0.06, skew: 0.05, style: 'taxi', paint: 0x0d0e10, rim: 0x9aa0a5, steer: -0.07, seat: 0x2b2c2e, plate: 'TW71 ZRB', reach: 1.585, colH: 1.44 },
+  { s: -1, bay: 1, nose: false, dz: -0.04, skew: -0.022, style: 'van', paint: 0xe9e9e4, rim: 0x8b9095, steer: 0.05, seat: 0x2e3033, plate: 'PE17 VNR' },
 ];
 // The middle of a side's bay along the gable.
 export const bayMid = (s, i) => (PARKING.bays[s][i][0] + PARKING.bays[s][i][1]) / 2;
 // World pose of a parked car: its front or rear tyres against the stop.
 function parked(car) {
   const st = STYLES[car.style], { R } = st.tyre, { wall, stop } = PARKING;
-  const reach = car.nose ? st.axles[0] + R : R - st.axles[1];
+  const reach = car.reach ?? (car.nose ? st.axles[0] + R : R - st.axles[1]);
   const x = car.s * (wall + stop + 0.075 + reach);
   const z = bayMid(car.s, car.bay) + car.dz;
   // Nose towards the wall when nosed in: the east wall lies to -x.
@@ -216,15 +246,15 @@ function makeShape(st) {
 function stations(st) {
   const L2 = st.L / 2, soft = [], hard = [];
   const add = (list, x) => { if (x >= -L2 - 1e-9 && x <= L2 + 1e-9) list.push(clamp(x, -L2, L2)); };
-  for (let k = 0; k <= 31; k++) add(soft, lerp(-L2, L2, k / 31));
+  for (let k = 0; k <= 46; k++) add(soft, lerp(-L2, L2, k / 46));
   for (const [e, s, end] of [[L2, -1, st.front], [-L2, 1, st.rear]]) {
-    for (let k = 0; k <= 7; k++) add(soft, e + s * end.Rz * (1 - Math.cos(k / 7 * Math.PI / 2)));
-    for (let k = 1; k <= 3; k++) add(soft, e + s * end.Ry * (1 - Math.cos(k / 3 * Math.PI / 2)));
+    for (let k = 0; k <= 10; k++) add(soft, e + s * end.Rz * (1 - Math.cos(k / 10 * Math.PI / 2)));
+    for (let k = 1; k <= 4; k++) add(soft, e + s * end.Ry * (1 - Math.cos(k / 4 * Math.PI / 2)));
     add(hard, e);
   }
   for (const ax of st.axles) for (let k = -6; k <= 6; k++) add(Math.abs(k) === 6 ? hard : soft, ax + st.archR * Math.sin(k / 6 * Math.PI / 2));
-  for (let k = 1; k < 9; k++) add(soft, lerp(st.windscreen[0], st.windscreen[1], k / 9));
-  for (let k = 1; k < 5; k++) add(soft, lerp(st.rearGlass[0], st.rearGlass[1], k / 5));
+  for (let k = 1; k < 13; k++) add(soft, lerp(st.windscreen[0], st.windscreen[1], k / 13));
+  for (let k = 1; k < 7; k++) add(soft, lerp(st.rearGlass[0], st.rearGlass[1], k / 7));
   for (const [a, b] of [st.windscreen, st.rearGlass, ...st.sideGlass]) for (const x of [a, b, a + 0.03, b - 0.03]) add(hard, x);
   for (const r of [...st.black, st.head, st.tail]) add(hard, r[0]), add(hard, r[1]);
   const seams = [...st.seams, st.cowlSeam, ...bumperSeams(st)];
@@ -501,11 +531,43 @@ export function wheelSet(st, shape, steer, rimColor) {
 }
 
 // ---- Number plates ----
-// One 1024 x 512 canvas: eight 520 x 111 mm plates, front white, rear yellow.
+// One 1024-wide canvas: a row of two 520 x 111 mm plates per car, front
+// white, rear yellow, then a last row with the taxi's roof-sign face (left)
+// and the parcel firm's name panel (right). The emissive copy lights only
+// the roof sign.
+function atlasCell(g, col, n) {
+  const uv = g.attributes.uv, AH = 128 * (n + 1), v0 = 1 - (n * 128 + 9 + 110) / AH, v1 = 1 - (n * 128 + 9) / AH;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (col + uv.getX(i)) / 2, lerp(v0, v1, uv.getY(i)));
+  return g;
+}
 function plateTexture(cars) {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024; canvas.height = 512;
+  canvas.width = 1024; canvas.height = 128 * (cars.length + 1);
   const ctx = canvas.getContext('2d');
+  const glow = document.createElement('canvas');
+  glow.width = 1024; glow.height = canvas.height;
+  const gtx = glow.getContext('2d');
+  gtx.fillStyle = '#000'; gtx.fillRect(0, 0, 1024, glow.height);
+  const y = cars.length * 128 + 9;
+  for (const c of [ctx, gtx]) {
+    c.fillStyle = c === ctx ? '#f4c21c' : '#ffd23a';
+    c.fillRect(0, y, 512, 110);
+    c.fillStyle = '#111';
+    c.fillRect(0, y, 512, 8); c.fillRect(0, y + 102, 512, 8);
+    c.font = '700 74px "DejaVu Sans", "Liberation Sans", sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText?.('TAXI', 256, y + 57, 300);
+  }
+  // Livery panel: white ground, the name in petrol blue with an orange arrow.
+  ctx.fillStyle = '#eceeec'; ctx.fillRect(512, y, 512, 110);
+  ctx.fillStyle = '#e46a1c';
+  ctx.beginPath(); ctx.moveTo(530, y + 30); ctx.lineTo(580, y + 30); ctx.lineTo(604, y + 55); ctx.lineTo(580, y + 80); ctx.lineTo(530, y + 80); ctx.lineTo(554, y + 55); ctx.fill();
+  ctx.fillStyle = '#17485a';
+  ctx.font = 'italic 800 44px "DejaVu Sans", "Liberation Sans", sans-serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText?.('QUAYSIDE', 618, y + 38, 380);
+  ctx.font = '600 30px "DejaVu Sans", "Liberation Sans", sans-serif';
+  ctx.fillText?.('PARCELS  ·  same day', 620, y + 80, 380);
   cars.forEach((car, i) => {
     for (const [col, fill] of [[0, '#f2f2ee'], [1, '#f1c51c']]) {
       const x = col * 512, y = i * 128 + 9;
@@ -523,6 +585,8 @@ function plateTexture(cars) {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
+  map.userData.glow = new THREE.CanvasTexture(glow);
+  map.userData.glow.colorSpace = THREE.SRGBColorSpace;
   return map;
 }
 
@@ -554,8 +618,8 @@ const BEAD_APPLY = /* glsl */`
   float fw = length(fwidth(bp));
   vec3 wN = inverseTransformDirection(clearcoatNormal, viewMatrix);
   float up = smoothstep(0.45, 0.8, wN.y) * (gl_FrontFacing ? 1.0 : 0.0);
-  vec2 bs = beadSlope(bp, 0.011, 0.5) * (1.0 - smoothstep(0.002, 0.005, fw))
-          + beadSlope(bp + 0.37, 0.026, 0.3) * (1.0 - smoothstep(0.005, 0.012, fw));
+  vec2 bs = beadSlope(bp, 0.011, 0.3) * (1.0 - smoothstep(0.002, 0.005, fw))
+          + beadSlope(bp + 0.37, 0.026, 0.2) * (1.0 - smoothstep(0.005, 0.012, fw));
   bs *= up;
   if (dot(bs, bs) > 0.0) clearcoatNormal = normalize((viewMatrix * vec4(normalize(wN + vec3(bs.x, 0.0, bs.y)), 0.0)).xyz);
 }
@@ -568,11 +632,11 @@ const INSIDE = /* glsl */`
 if (gl_FrontFacing) {
   // Standing water on the roof, bonnet and boot lid: the paint under a
   // film of rain reads deeper and darker, the beads scattered over it.
+  // The beads themselves are in the clear coat's normal (BEAD_APPLY), so
+  // they show as points of light, not dark dots in the colour.
   vec3 wN0 = inverseTransformDirection(normal, viewMatrix);
   float wet0 = smoothstep(0.4, 0.85, wN0.y);
-  vec2 q0 = vBeadP.xz / 0.045, f0 = fract(q0) - 0.5;
-  float drop0 = step(0.55, beadHash(floor(q0)).x) * (1.0 - smoothstep(0.12, 0.22, length(f0)));
-  float k0 = 1.0 - wet0 * (0.18 + 0.12 * drop0);
+  float k0 = 1.0 - wet0 * 0.2;
   material.diffuseColor *= k0;
   material.diffuseContribution *= k0;
 }
@@ -627,7 +691,7 @@ function glassMaterial(level, name, color, opacity, mirror = 1) {
       {
         vec3 rv = reflect(normalize(-vViewPosition), normal);
         vec3 rw = inverseTransformDirection(rv, viewMatrix);
-        float fres = 0.04 + 0.96 * pow(1.0 - cosV, 5.0);
+        float fres = 0.08 + 0.92 * pow(1.0 - cosV, 5.0);
         vec3 sky = mix(vec3(0.052, 0.04, 0.032), vec3(0.012, 0.011, 0.012), smoothstep(0.02, 0.6, rw.y));
         float az = atan(rw.z, rw.x);
         float street = exp(-pow((rw.y - 0.06) * 9.0, 2.0)) * (0.55 + 0.45 * sin(az * 7.0) * sin(az * 13.0 + 1.3));
@@ -651,7 +715,8 @@ function lensMaterial(level, lit) {
 }
 
 function plateMaterial(level, map) {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.38, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.38, metalness: 0,
+    emissive: 0xffffff, emissiveMap: map.userData.glow ?? null, emissiveIntensity: map.userData.glow ? 1.6 : 0 });
   m.name = 'tidewayCarPlates';
   level.mats?.surfaceOf?.set(m, 'metal');
   level.mats?.applyUnify?.(m, { grime: 0.08, wet: 0.3, rmin: 0.2, sat: 1, contact: 0.2, streaks: 0 });
@@ -1007,6 +1072,43 @@ function buildStyle(st) {
     const hx = st.windscreen[0] + 0.1;
     add('round', [hx, shape.T(hx) - 0.085, 0, 0.04, 0.06, 0.22, 0x0f1011, 'rubber', 0.012, 0]);
   }
+  // The taxi's roof sign: a lit yellow box on a black foot, TAXI on its
+  // front and back faces.
+  if (st.sign) {
+    const x = -0.3, y = shape.T(x) - 0.004;
+    add('black', box(x, y + 0.012, 0, 0.17, 0.024, 0.56));
+    add('signGlow', box(x, y + 0.075, 0, 0.11, 0.1, 0.52), new THREE.Color(1.2, 0.78, 0.1));
+    add('black', box(x, y + 0.128, 0, 0.12, 0.008, 0.53));
+    for (const dir of [1, -1]) add('atlas', new THREE.PlaneGeometry(0.5, 0.086).rotateY(dir * Math.PI / 2).translate(x + dir * 0.0565, y + 0.075, 0).toNonIndexed(), 0);
+  }
+  // The parcel firm's livery on the load area: its name panel on both
+  // sides, following the panel, over an orange and petrol-blue band that
+  // runs the length of the body.
+  if (st.livery) {
+    const xc = -1.08, w = 1.72, h = w * 110 / 512, yc = 1.22;
+    for (const side of [1, -1]) {
+      const g = new THREE.PlaneGeometry(w, h, 16, 1).toNonIndexed(), p = g.attributes.position, uv = g.attributes.uv;
+      for (let i = 0; i < p.count; i++) {
+        const x = xc + p.getX(i), y = yc + p.getY(i);
+        p.setXYZ(i, x, y, (sideAt(x, y).z + 0.003) * side);
+        if (side < 0) uv.setX(i, 1 - uv.getX(i));
+      }
+      if (side < 0) for (let i = 0; i < p.count; i += 3) for (const att of [p, uv]) {
+        const a = [], b = [];
+        for (let k = 0; k < att.itemSize; k++) { a.push(att.array[(i + 1) * att.itemSize + k]); b.push(att.array[(i + 2) * att.itemSize + k]); }
+        for (let k = 0; k < att.itemSize; k++) { att.array[(i + 1) * att.itemSize + k] = b[k]; att.array[(i + 2) * att.itemSize + k] = a[k]; }
+      }
+      g.computeVertexNormals();
+      add('atlas', g, 1);
+      for (let x = -2.1; x < 1.7; x += 0.2) {
+        if (st.axles.some(ax => Math.abs(x + 0.1 - ax) < st.archR + 0.07)) continue;
+        for (const [y, c] of [[0.66, 0xd8621c], [0.6, 0x17485a]]) {
+          const { z, tilt } = sideAt(x + 0.1, y);
+          add('enamel', new THREE.BoxGeometry(0.2, 0.05, 0.002).rotateX(-tilt).translate(x + 0.1, y, (z + 0.002) * side).toNonIndexed(), c);
+        }
+      }
+    }
+  }
   return { st, shape, geoms, parts };
 }
 
@@ -1059,7 +1161,7 @@ class Batch {
   }
 }
 
-const BLACK = 0x08090a, DRL = 0xd9dde0, CABIN_SHADE = 0.32;
+const BLACK = 0x08090a, DRL = 0xd9dde0, CABIN_SHADE = 0.15;
 const SHELL_FINISH = {
   under: ['rubber', 0x101112], liner: ['rubber', 0x0c0d0e], clad: ['rubber', 0x1a1b1d],
   reflector: ['stainless', 0x8d9298], tailBack: ['stainless', 0x8a1c1c],
@@ -1101,6 +1203,9 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
       else if (finish === 'black') batch.paint.push(world(g), BLACK);
       else if (finish === 'drl') (car.lit ? batch.glow.push(world(g), new THREE.Color(1.15, 1.12, 1.05)) : d.add(world(g), DRL, 'laminate'));
       else if (finish === 'tail') (car.lit ? batch.tailLit : batch.tail).push(world(g), 0x7a0b0b);
+      else if (finish === 'signGlow') batch.glow.push(world(g), color);
+      // Faces printed on the plate atlas's last row: [col] in place of uv.
+      else if (finish === 'atlas') batch.plate.push(atlasCell(world(g), color, cars.length), 0xffffff);
       // Unlit, the light guide shows as a frosted pale red line.
       else if (finish === 'guide') (car.lit ? batch.glow.push(world(g), new THREE.Color(1.5, 0.07, 0.04)) : d.add(world(g), 0xc8504a, 'laminate'));
       else d.add(world(g), color, finish);
@@ -1113,7 +1218,7 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
     for (const [col, dir, y] of [[0, 1, st.plate[0]], [1, -1, st.plate[1]]]) {
       const x = dir * (st.L / 2 + 0.006);
       const g = new THREE.PlaneGeometry(0.52, 0.111).rotateY(dir * Math.PI / 2).translate(x, y, 0).toNonIndexed();
-      const uv = g.attributes.uv, v0 = 1 - (ci * 128 + 9 + 110) / 512, v1 = 1 - (ci * 128 + 9) / 512;
+      const uv = g.attributes.uv, AH = 128 * (cars.length + 1), v0 = 1 - (ci * 128 + 9 + 110) / AH, v1 = 1 - (ci * 128 + 9) / AH;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, (col + uv.getX(i)) / 2, lerp(v0, v1, uv.getY(i)));
       const pa = g.attributes.position;
       for (let i = 0; i < pa.count; i++) pa.setX(i, shape.warp(pa.getX(i), pa.getY(i), pa.getZ(i)) + dir * 0.002);
@@ -1122,7 +1227,7 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
     // Contact shadow under the body.
     shadows.push(contactShadow(st).applyMatrix4(new THREE.Matrix4().compose(V(car.x, FLOOR + 0.0035, car.z), q, V(1, 1, 1))));
     // Collider, navigation proxy and map outline of the old parked car.
-    const H = st.H + FLOOR, centre = V(car.x, H / 2, car.z);
+    const H = (car.colH ?? st.H) + FLOOR, centre = V(car.x, H / 2, car.z);
     physics?.addStaticBox(centre, V(BOX[0] / 2, H / 2, BOX[1] / 2), q, { surface: 'metal' });
     const proxy = new THREE.BoxGeometry(BOX[0], H, BOX[1]);
     proxy.applyMatrix4(new THREE.Matrix4().compose(centre, q, V(1, 1, 1)));
@@ -1136,9 +1241,9 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
     // Windscreens pass most of the light, front door glass a little less;
     // everything behind the B-pillars is privacy glass passing about 30%.
     // Parked cars bead with rain all over, windscreens included.
-    screen: rainGlass(glassMaterial(level, 'tidewayCarScreen', 0x1f2829, 0.42)),
-    clear: rainGlass(glassMaterial(level, 'tidewayCarGlass', 0x1b2322, 0.5)),
-    privacy: rainGlass(glassMaterial(level, 'tidewayCarPrivacy', 0x07090a, 0.8)),
+    screen: rainGlass(glassMaterial(level, 'tidewayCarScreen', 0x1f2829, 0.5, 1.3)),
+    clear: rainGlass(glassMaterial(level, 'tidewayCarGlass', 0x1b2322, 0.58, 1.3)),
+    privacy: rainGlass(glassMaterial(level, 'tidewayCarPrivacy', 0x060708, 0.9, 1.3)),
     lens: glassMaterial(level, 'tidewayCarLens', 0xffffff, 0.12, 0.4),
     tail: lensMaterial(level, false), tailLit: lensMaterial(level, true),
     glow: new THREE.MeshBasicMaterial({ vertexColors: true }),

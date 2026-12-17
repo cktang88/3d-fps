@@ -34,14 +34,14 @@ export const NIGHT = {
   // No moon through the rain cloud: a faint key light here drew hard mullion
   // shadows and a sheen across the wet quay (the quay_180 bands); the
   // cloud's glow comes from skyFill below instead.
-  // Rain haze: about 0.0085 per metre near the ground, thinning with
-  // height, so a block 80 m off keeps half its contrast and the towers
-  // beyond hold dark silhouettes with lit windows, while the air between
-  // the lamps of a street stays clear and dark (round 8's 0.013 laid a
-  // veil over everything within 30 m).
-  // The flat fills (hemi, skyFill) are low: the lamps' pools carry the
-  // light, with dark gaps between them.
-  sun: 0, hemi: 0.36, hemiSky: 0x3a332c, hemiGround: 0x18130f, env: 0.1, fog: 0.0085,
+  // Rain haze: about 0.01 per metre near the ground, thinning with height,
+  // so a block 65 m off keeps half its contrast and the towers beyond hold
+  // dark silhouettes with lit windows, while the air between the lamps of
+  // a street stays clear (round 8's 0.013 laid a veil over everything
+  // within 30 m).
+  // The fills (hemi, skyFill) keep deep shadow readable; the contrast
+  // comes from the lamps' pools (LampBake.js), not from darker shadow.
+  sun: 0, hemi: 0.6, hemiSky: 0x3a332c, hemiGround: 0x18130f, env: 0.1, fog: 0.01,
   // The haze: skyglow in wet air, a little greyer than the cloud base at the
   // horizon, so far blocks fade into the sky behind them. Where the map has
   // a lamp bake, the bake lights the near haze (LevelEnv.js).
@@ -51,7 +51,7 @@ export const NIGHT = {
   // surface of albedo 1 would send back. The darkest wet asphalt and walls
   // away from the lamps then sit a few per cent above black, as in a night
   // photograph, while the hall and the lobbies keep their own deep shadows.
-  skyFill: [0.035, 0.0285, 0.0234],
+  skyFill: [0.058, 0.0475, 0.039],
 };
 export function applyNight(level, hemi) {
   const g = level.game, scene = g.renderer.scene;

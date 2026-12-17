@@ -2253,10 +2253,8 @@ export class Level {
         // lit quay matches the one over the tram street.
         skyExp.value = NIGHT_SKY_EXPOSURE / Math.max(ex.value, 0.05);
         // The outdoor fill from the cloud deck (SceneProbes probeSkyFill)
-        // follows the sky only in part: where the meter stops down for a
-        // lamp's pool, the unlit walls round it fall darker, as in a night
-        // photograph, instead of holding one flat level everywhere.
-        probeUniforms.uProbeSky.value.setRGB(...NIGHT.skyFill).multiplyScalar(Math.pow(skyExp.value, 0.4));
+        // follows the sky, so walls lit by it alone hold their level too.
+        probeUniforms.uProbeSky.value.setRGB(...NIGHT.skyFill).multiplyScalar(skyExp.value);
         if (fog?.isFogExp2) {
           const want = room ? NIGHT.fog * 0.3 : NIGHT.fog;
           fog.density = cut ? want : fog.density + (want - fog.density) * (1 - Math.exp(-dt / 0.5));

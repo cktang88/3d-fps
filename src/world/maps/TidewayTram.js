@@ -250,7 +250,7 @@ function paneGlass(level, tint, { env = 1.5, opacity = 0.25, rain = false } = {}
           // it (TidewayStreet STREET_NEAR), under Fresnel with both faces
           // of the sheet (F0 0.08). Lamps and lit signs, far brighter than
           // the range holds, are lifted a little as on the windscreen, so
-          // they show head on. Beads of rain show their dark rims.
+          // they show head on. Beads of rain show their rims.
           vec3 vv = normalize(-vViewPosition);
           float c = clamp(abs(dot(vv, normal)), 0.0, 1.0);
           float schlick = 0.04 + 0.96 * pow(1.0 - c, 5.0), F = 0.08 + 0.92 * pow(1.0 - c, 5.0);
@@ -259,8 +259,8 @@ function paneGlass(level, tint, { env = 1.5, opacity = 0.25, rain = false } = {}
           vec3 env = mix(reflectedLight.indirectSpecular / schlick, near.rgb, near.a) + near.rgb * (1.0 - near.a);
           vec3 mirror = env * F + max(env - vec3(0.6), vec3(0.0)) * (0.04 + 0.4 * F);
           float rim = smoothstep(0.08, 0.45, length(normal - nonPerturbedNormal));
-          diffuseColor.a = clamp(max(diffuseColor.a, 0.6 * F + 0.4 * diffuseColor.a) + rim * 0.3, 0.0, 0.95);
-          outgoingLight += (mirror - reflectedLight.indirectSpecular + rim * vec3(0.012)) / diffuseColor.a;
+          diffuseColor.a = clamp(max(diffuseColor.a, 0.6 * F + 0.4 * diffuseColor.a) + rim * 0.12, 0.0, 0.95);
+          outgoingLight += (mirror - reflectedLight.indirectSpecular + rim * vec3(0.03)) / diffuseColor.a;
         }` : '';
   if (!set.has(key)) {
     const m = new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.03, metalness: 0, ior: 1.5, envMapIntensity: env,

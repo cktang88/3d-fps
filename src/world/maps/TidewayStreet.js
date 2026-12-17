@@ -101,6 +101,10 @@ function nightStreet(m) {
 // (which hides the probe's far street behind it); lamp lenses only add.
 export const STREET_NEAR = /* glsl */`
 float snHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float snNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(snHash(i), snHash(i + vec2(1.0, 0.0)), u.x), mix(snHash(i + vec2(0.0, 1.0)), snHash(i + 1.0), u.x), u.y);
+}
 vec3 snTram(float u, float y) {
   float au = abs(u);
   for (int i = 0; i < 3; i++) {
@@ -188,12 +192,13 @@ vec4 streetNear(vec3 p, vec3 r) {
 // Shop glass: the probe's street (SceneProbes.probeGlass, from the
 // viewer's side) with the near street traced over it, both under Schlick's
 // Fresnel. A single pane reflects 4 % at each face and a sealed unit twice
-// that again, so F0 is 0.12 for the mix of fronts here: head on the shop's
+// that again, so F0 is 0.15 for the mix of fronts here: head on the shop's
 // light still wins, but the trams, lamps and fronts behind the viewer
 // show over its darker stock, and toward grazing the pane mirrors the
-// street while what is behind it fades. The beads of rain show their dark
+// street while what is behind it fades. The beads of rain show their
 // refracting rims; splash-back dries along the foot of each pane, its top
-// ragged, with a few spots above.
+// ragged, with a few spots above; over the rest the film left by the last
+// squeegee and the hands at the door catches the shop's light in smears.
 function shopGlass(m) {
   m.roughness = 0.05;
   m.defines = { ...(m.defines ?? {}), USE_UV: '' };
@@ -206,20 +211,22 @@ function shopGlass(m) {
       float cosV = clamp(abs(dot(vv, normal)), 0.0, 1.0);
       vec3 pw = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
       vec3 rw = inverseTransformDirection(reflect(vv, normal), viewMatrix);
-      float graze = pow(1.0 - cosV, 5.0), fres = 0.12 + 0.88 * graze;
+      float graze = pow(1.0 - cosV, 5.0), fres = 0.15 + 0.85 * graze;
       vec4 near = streetNear(pw, rw);
       float gn = snHash(floor(vec2(vUv.x * 70.0, 0.0))), gs = snHash(floor(vUv * vec2(160.0, 90.0)));
       float grime = (1.0 - smoothstep(0.02, 0.08 + 0.05 * gn, vUv.y)) * (0.6 + 0.4 * gs) + step(0.985, gs) * step(vUv.y, 0.35) * 0.5;
       float rim = smoothstep(0.08, 0.45, length(normal - nonPerturbedNormal));
+      vec2 sp = vUv * vec2(5.0, 7.0);
+      float smear = smoothstep(0.5, 0.85, 0.65 * snNoise(sp) + 0.35 * snNoise(sp * 3.1 + 7.0)) * (0.5 + 0.5 * snNoise(vec2(vUv.y * 40.0, vUv.x * 2.0)));
       float a0 = diffuseColor.a;
-      diffuseColor.a = clamp(a0 + (1.0 - a0) * graze * 0.75 + grime * 0.3 + rim * 0.3, 0.0, 0.97);
+      diffuseColor.a = clamp(a0 + (1.0 - a0) * graze * 0.75 + grime * 0.3 + rim * 0.12 + smear * 0.05, 0.0, 0.97);
       vec3 refl = near.rgb * fres + max(near.rgb - vec3(0.6), vec3(0.0)) * 0.05;
-      outgoingLight += (refl - reflectedLight.indirectSpecular * near.a + grime * vec3(0.045, 0.04, 0.034) + rim * vec3(0.012)) / diffuseColor.a;
+      outgoingLight += (refl - reflectedLight.indirectSpecular * near.a + grime * vec3(0.045, 0.04, 0.034) + rim * vec3(0.03) + smear * vec3(0.035, 0.035, 0.033)) / diffuseColor.a;
     }
     #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|shopGlass';
-  probeGlass(m, { f0: 0.12, strength: 1 });
+  probeGlass(m, { f0: 0.15, strength: 1 });
 }
 
 // Shops with a striped canvas awning over their windows, and its colours.
@@ -587,15 +594,13 @@ function builtUp(shapes, dep, bevel = 0.003) {
 }
 
 // The chemist's fascia (tramStreet shopfront, streetAtlas 'pharmacy'):
-// its card width and the two lines of built-up letters with lit opal
-// faces. The trade's capitals stand 45 % as tall as the name's (the
-// name's cap is 0.72 of its ink height), in a heavier face, so it reads
-// from across the street.
+// its card width and the name in built-up letters with lit opal faces.
+// The trade, PHARMACY, is signwritten on the lit board under it (the
+// atlas cell), its capitals half as tall as the name's.
 const CHEMIST = {
   w: BUILDINGS.find(b => b.shop === 'pharmacy').x1 - BUILDINGS.find(b => b.shop === 'pharmacy').x0 - 1.04,
   lines: [
     { text: 'Harbour Chemist', font: 'bold PX serif', u: 0.5, v: 0.085, cap: 0.25, face: new THREE.Color(0xf3f0e4).multiplyScalar(1.5), kind: 'light', side: 0xd9d5c8, dep: 0.03, standoff: 0.025 },
-    { text: [...'PHARMACY'].join('\u2009'), font: 'bold PX sans-serif', u: 0.5, v: -0.19, cap: 0.125, face: new THREE.Color(0xf3f0e4).multiplyScalar(1.35), kind: 'light', side: 0xd9d5c8, dep: 0.022, standoff: 0.025 },
   ],
 };
 
@@ -680,6 +685,14 @@ function streetAtlas() {
     // An evenly lit board: the trough light above washes it from the top
     // down, a little brighter behind the letters, with no outline glow.
     rect(0, 0, w, h, grad(0, 0, 0, h, [[0, '#2a5c44'], [0.45, '#214d38'], [1, '#1b4230']]));
+    // The trade in cream sans capitals 0.125 m tall, 0.19 m below the
+    // board's middle; the card is 0.62 m tall and CHEMIST.w long, so the
+    // letters are drawn narrowed to its aspect.
+    ctx.save();
+    ctx.translate(w / 2, h / 2 + 0.19 * h / 0.62);
+    ctx.scale((w / CHEMIST.w) / (h / 0.62), 1);
+    text([...'PHARMACY'].join('\u2009'), 0, 0, 0.125 * (h / 0.62) / 0.72, '#efe9d6', 'center', 'bold');
+    ctx.restore();
     ctx.globalAlpha = 0.05;
     for (let y = 0; y < h; y += 2) rect(0, y, w, 1, rnd() < 0.5 ? '#000' : '#5a8a70');
     ctx.globalAlpha = 1;

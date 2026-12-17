@@ -6,6 +6,7 @@ import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { drawAreaMap, drawKeypad, drawLineMap, drawPoster, drawReader, drawTicketScreen, marksFor } from './TidewayArtwork.js';
 import { rainGlass } from '../../render/RainGlass.js';
 import { wireUniforms } from '../../render/WireAA.js';
+import { probeGlass } from '../../render/SceneProbes.js';
 import { worldUV } from '../Geo.js';
 
 // Sculpted visual detail for the great hall, its ticket office, café,
@@ -233,17 +234,21 @@ function rooflightGlazing(d, level) {
 // hangs clear below the x = 0 truss's bottom chord on a header frame of two
 // slotted channels and cross members, and four drop rods with turnbuckles
 // to beam clamps on the chord.
-export const BOARD = { y: 4.0, h: 2.71 };
+// Length and height are of the housing; its screen fills it to 130 mm of
+// each end and 100 mm of the top and bottom, at the screen's own 2.1:1.
+// Its soffit stays 1.3 m over the eye of someone standing under it, out of
+// the view along the hall.
+export const BOARD = { y: 4.05, h: 2.2, len: 4.46 };
 function boardSoffit(d) {
-  const y = BOARD.y - BOARD.h / 2 - 0.004, top = BOARD.y + BOARD.h / 2;
-  d.box(0, y, 0, 0.52, 0.008, 5.42, 0x1b1d1f, 'powder');
-  d.box(0, y - 0.012, 0, 0.1, 0.016, 5.1, 0x2a2d30, 'powder');
-  d.box(0, y - 0.021, 0, 0.07, 0.003, 5.04, glow(0xfff1e0, 2.4), 'light');
+  const { len } = BOARD, y = BOARD.y - BOARD.h / 2 - 0.004, top = BOARD.y + BOARD.h / 2;
+  d.box(0, y, 0, 0.52, 0.008, len - 0.04, 0x1b1d1f, 'powder');
+  d.box(0, y - 0.012, 0, 0.1, 0.016, len - 0.36, 0x2a2d30, 'powder');
+  d.box(0, y - 0.021, 0, 0.07, 0.003, len - 0.42, glow(0xfff1e0, 2.4), 'light');
   const steel = 0x6d7276, chord = z => 6.03 - 0.099 * Math.abs(z) - 0.09;
   // Header frame: 41 mm channels along the top, galvanised.
-  for (const s of sides) d.box(0.17 * s, top + 0.021, 0, 0.041, 0.041, 5.3, steel, 'metal');
+  for (const s of sides) d.box(0.17 * s, top + 0.021, 0, 0.041, 0.041, len - 0.16, steel, 'metal');
   // Rods clear of the gusset plates at the chord's nodes (z = 0, +-2).
-  for (const z of [-2.6, -1.6, -0.6, 0.6, 1.6, 2.6]) d.box(0, top + 0.062, z, 0.42, 0.041, 0.041, steel, 'metal');
+  for (const z of [-2.1, -1.6, -0.6, 0.6, 1.6, 2.1]) d.box(0, top + 0.062, z, 0.42, 0.041, 0.041, steel, 'metal');
   for (const z of [-1.6, -0.6, 0.6, 1.6]) {
     const c = chord(z);
     d.rod([0, top + 0.08, z], [0, c - 0.03, z], 0.008, steel, 'wire', 6);
@@ -482,22 +487,25 @@ function chunks(spans, size = 6) {
 const seamList = [];
 const seam = (a, b, across, half) => seamList.push([a, b, across, half]);
 function seamMesh(level) {
-  const material = new THREE.MeshBasicMaterial({ color: gap, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  const material = new THREE.MeshBasicMaterial({ name: 'hallSeam', color: gap, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  // The vertex normal carries the direction across the joint (signed per
+  // edge of the ribbon) and uv.x the joint's half width.
   material.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, wireUniforms);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uWireH; attribute vec3 seamAcross; attribute float seamHalf; varying float vSeamCover;')
+      .replace('#include <common>', '#include <common>\nuniform float uWireH; varying float vSeamCover;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         {
           // Pixels per metre across the joint here, foreshortening included.
+          float seamHalf = uv.x;
           vec4 c0 = projectionMatrix * modelViewMatrix * vec4(transformed, 1.);
-          vec4 c1 = projectionMatrix * modelViewMatrix * vec4(transformed + seamAcross * .01, 1.);
+          vec4 c1 = projectionMatrix * modelViewMatrix * vec4(transformed + normal * .01, 1.);
           float aspect = projectionMatrix[1][1] / projectionMatrix[0][0];
           vec2 dp = (c1.xy / max(c1.w, 1e-3) - c0.xy / max(c0.w, 1e-3)) * vec2(aspect, 1.);
           float pxPerM = max(length(dp) * uWireH * .5 / .01, 1e-3);
           float seamW = min(max(seamHalf, .5 * .9 / pxPerM), seamHalf * 10.);
-          transformed += seamAcross * seamW;
+          transformed += normal * seamW;
           vSeamCover = c0.w > .05 ? seamHalf / seamW : 1.;
         }`);
     sh.fragmentShader = sh.fragmentShader
@@ -505,21 +513,15 @@ function seamMesh(level) {
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  gl_FragColor.a *= vSeamCover;');
   };
   material.customProgramCacheKey = () => 'hallSeamAA';
-  // One mesh for the hall and one for each lobby, so each can be culled.
-  for (const [lo, hi] of [[-99, -30], [-30, 30], [30, 99]]) {
-    const list = seamList.filter(([a]) => a[0] >= lo && a[0] < hi);
-    if (!list.length) continue;
-    const pos = [], across = [], half = [], index = [];
-    for (const [a, b, e, h] of list) {
-      const i = pos.length / 3;
-      for (const p of [a, b]) for (const k of [-1, 1]) { pos.push(...p); across.push(...e.map(v => v * k)); half.push(h); }
-      index.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
-    }
+  // One small ribbon per joint; the level batches them by zone for culling.
+  for (const [a, b, e, h] of seamList) {
+    const pos = [], across = [], uv = [];
+    for (const p of [a, b]) for (const k of [-1, 1]) { pos.push(...p); across.push(...e.map(v => v * k)); uv.push(h, 0); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('seamAcross', new THREE.Float32BufferAttribute(across, 3));
-    g.setAttribute('seamHalf', new THREE.Float32BufferAttribute(half, 1));
-    g.setIndex(index);
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(across, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex([0, 1, 2, 1, 3, 2]);
     level.mesh(material, g, { cast: false });
   }
   seamList.length = 0;
@@ -599,7 +601,17 @@ function quayGlassMaterial(level) {
   m.opacity = 0.16;
   m.roughness = 0.03;
   m.envMapIntensity = 1.1;
-  return rainGlass(m, { drops: 1, runs: 1.3 });
+  // From inside it mirrors the lit hall (the hall probe), from the quay the
+  // quay, each faintly, so the ferry still reads through it.
+  return rainGlass(probeGlass(m, { f0: 0.04, strength: 0.8 }), { drops: 1, runs: 1.3 });
+}
+
+// The shop windows, cabinet doors, screens and the info desk's glass: one
+// copy of the map's glazing that mirrors the lit hall (the probe on the
+// viewer's side) instead of the generic environment.
+function hallGlass(level) {
+  if (level.hallGlass) return level.hallGlass;
+  return level.hallGlass = probeGlass(level.mats.get('glass').clone(), { f0: 0.04, strength: 1 });
 }
 
 function quayGlazing(d, level) {
@@ -1236,7 +1248,7 @@ function shopMatrix([x, z, dx, dz]) {
 }
 
 function shopfronts(d, level, P, svc) {
-  const glass = level.mats.get('glass');
+  const glass = hallGlass(level);
   for (const unit of shopUnits) {
     const [, , dx, dz, use] = unit;
     const width = Math.hypot(dx, dz), m = shopMatrix(unit);
@@ -1347,7 +1359,7 @@ function cafeClosing(d, level, P, svc) {
   }
   // Pastry case on the counter: stainless base, glass box, two shelves of
   // pastries under a 4000 K LED line.
-  const px = -6.05, pz = 5.62, glass = level.mats.get('glass');
+  const px = -6.05, pz = 5.62, glass = hallGlass(level);
   d.box(px, top + 0.04, pz, 0.92, 0.08, 0.44, 0xb4b9bd, 'stainless');
   d.box(px, top + 0.425, pz, 0.92, 0.02, 0.44, 0xb4b9bd, 'stainless');
   for (const k of sides) d.box(px + k * 0.45, top + 0.23, pz, 0.02, 0.38, 0.44, 0xb4b9bd, 'stainless');
@@ -1400,7 +1412,7 @@ function newsagent(d, level, P) {
   const local = g => g.applyMatrix4(m);
   const part = (w, h, depth, px, py, pz, color, kind) => d.add(local(new THREE.BoxGeometry(w, h, depth).translate(px, py, pz)), color, kind);
   const box = (w, h, depth, x, y, z, color, kind) => d.add(new THREE.BoxGeometry(w, h, depth).translate(x, y, z), color, kind);
-  const glass = level.mats.get('glass');
+  const glass = hallGlass(level);
   const navy = [...(level.batches?.keys() ?? [])].find(k => k.name === 'hallNavy');
   const face = (w, h, px, py) => {
     const g = local(new THREE.BoxGeometry(w, h, 0.33).translate(px, py, -0.16));
@@ -1616,7 +1628,7 @@ function pierGate(d, level, P, quad) {
   const part = (w, h, depth, px, py, pz, color, kind) =>
     d.add(local(new THREE.BoxGeometry(w, h, depth).translate(px, py, pz)), color, kind);
   const frame = (w, h, depth, px, py, pz) => P.add(P.alu, local(new THREE.BoxGeometry(w, h, depth).translate(px, py, pz)));
-  const glass = level.mats.get('glass');
+  const glass = hallGlass(level);
   const pane = (w, h, px, py, pz) => level.mesh(glass, local(new THREE.PlaneGeometry(w, h).translate(px, py, pz)), { cast: false });
   // The navy face around the glazing, in the builder's own material.
   const navy = [...(level.batches?.keys() ?? [])].find(k => k.name === 'hallNavy');
@@ -1963,7 +1975,7 @@ function lobbyServices(d) {
 // [x, y, z, yaw, kind]
 const litter = [[35.1, 0, -6.05, 0.7, 'cup'], [-33.68, 0.483, -5.13, 1.75, 'paper'], [13.1, 0, 4.85, 0.3, 'paper'],
   [-2.35, 0, -3.95, 2.6, 'cup'], [-15.4, 0, -5.5, 1.1, 'paper'], [1.17, 0.489, 4.87, 2.9, 'paper'],
-  [-0.47, 0.489, -7.77, 0.4, 'standing'], [0.1, 0.489, -7.73, 1.9, 'standing'], [14.0, 0.489, 4.03, 0, 'standing']];
+  [-3.12, 0.489, -9.35, 0.4, 'standing'], [-2.5, 0.489, -9.39, 1.9, 'standing'], [14.0, 0.489, 4.03, 0, 'standing']];
 
 // A trodden paper cup on its side: a 0.3 mm wall crumpled along creases and
 // flattened to about half its height, with a rolled lip at the mouth, a
@@ -2329,6 +2341,11 @@ function exitGlass(level, wet = false) {
       }`);
   };
   m.customProgramCacheKey = () => key;
+  // The doors mirror the room they are seen from (the hall or lobby probe
+  // on the viewer's side). The glass's own specular patch was replaced
+  // above, so probeGlass makes the alpha compensation.
+  m.userData.glassSpec = false;
+  probeGlass(m, { f0: 0.05, strength: 1.1 });
   return wet ? rainGlass(m, { drops: 0.6, runs: 0.5 }) : m;
 }
 
@@ -2527,7 +2544,7 @@ function canopy(d, level, m, { w, top, half }) {
   // Glass and its bars: the glass is real transparent glazing.
   const glazing = new THREE.PlaneGeometry(span, reach + 0.05).rotateX(-halfPi).translate(0, y0 + 0.03, -half - reach / 2)
     .applyMatrix4(m);
-  level.mesh(level.mats.get('glass'), glazing, { cast: false });
+  level.mesh(hallGlass(level), glazing, { cast: false });
   for (let i = 0; i <= 4; i++) part(0.04, 0.03, reach, -span / 2 + i * span / 4, y0 + 0.012, -half - reach / 2, alu, 'glass');
   part(span + 0.04, 0.14, 0.08, 0, y0 - 0.02, -half - reach - 0.02, alu, 'glass');
   part(span + 0.04, 0.04, 0.04, 0, y0 + 0.07, -half - 0.02, alu, 'glass');
@@ -2575,7 +2592,7 @@ function counterScreen(d, level, quad, { x0, x1, z, face, y0, n }) {
   for (let i = 0; i <= n; i++) part(0.06, top - y0, 0.05, -w / 2 + i * bay, (top + y0) / 2, 0, stainless, 'glass');
   for (let i = 0; i < n; i++) {
     const cx = -w / 2 + (i + 0.5) * bay;
-    level.mesh(level.mats.get('glass'), new THREE.PlaneGeometry(bay - 0.06, top - y0 - 0.09)
+    level.mesh(hallGlass(level), new THREE.PlaneGeometry(bay - 0.06, top - y0 - 0.09)
       .translate(cx, (top + y0 + 0.01) / 2, 0).applyMatrix4(m), { cast: false });
     // Deal tray through the shoe: a dished trough and its dark slot.
     part(0.38, 0.035, 0.052, cx, y0 + 0.022, 0, black, 'laminate');
@@ -2712,7 +2729,7 @@ function fireCabinets(d, level, quad) {
     part(0.08, 0.13, 0.002, 0, cy - 0.1, 0.0405, 0xf1f2ee, 'laminate');
     d.pipe([[0.035, cy + 0.19, 0.03], [0.09, cy + 0.12, 0.032], [0.095, cy - 0.2, 0.032], [0.08, cy - 0.27, 0.03]]
       .map(p => new THREE.Vector3(...p).applyMatrix4(m)), 0.009, black, 'laminate', 6, 8);
-    level.mesh(level.mats.get('glass'), new THREE.PlaneGeometry(cw - 0.06, ch - 0.06).translate(0, cy, 0.04).applyMatrix4(m), { cast: false });
+    level.mesh(hallGlass(level), new THREE.PlaneGeometry(cw - 0.06, ch - 0.06).translate(0, cy, 0.04).applyMatrix4(m), { cast: false });
     part(0.22, 0.22, 0.004, 0, cy + ch / 2 + 0.2, 0.002, white, 'laminate');
     quad('fire', 0.2, 0.2, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, cy + ch / 2 + 0.2, 0.0045)), { lit: false });
   }
@@ -3297,7 +3314,7 @@ function hallPatterns(level) {
       const img = c.createImageData(W, H);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const i = y * W + x, e = tieAt(x, y);
-        let col = [133, 132, 128].map(v => v * albedo[i]);
+        let col = [143, 142, 138].map(v => v * albedo[i]);
         if (e >= 0 && e < coneR) {
           height[i] = -1.4 - 0.8 * (1 - e / coneR);
           const g = 118 + 16 * (y - ties.find(([tx, ty]) => Math.hypot(x - tx, y - ty) < recessR + 1)[1]) / coneR;
@@ -3671,10 +3688,9 @@ const hallBenches = [
   // Against the tram half's case; the quay half's is the information desk,
   // with its queue in front.
   [1.8, 4.85, Math.PI, 5, []],
-  // The quay lounge: two rows behind the information desk's chairs, facing
-  // the curtain wall and the berth.
-  [-3.55, -7.75, Math.PI, 5, [0]],
-  [-0.15, -7.75, Math.PI, 5, [4]],
+  // The quay lounge: a row with its back to the curtain wall, facing the
+  // information desk, clear of the Pier 06 gate and of the quay door.
+  [-2.5, -9.37, 0, 5, [4]],
   // Each team lobby: three seats against the gate wall, facing the room.
   ...sides.map(s => [33.7 * s, -4.5, s * halfPi, 3, s > 0 ? [] : [0]]),
 ];
@@ -3825,10 +3841,10 @@ function photoBooth(d, svc) {
 // colliders, oak on a steel pedestal with a power spine of UK sockets and
 // USB ports, and four stools tucked under each top.
 const island = { x: 6.3, z: -2.25, desks: [1.6, 2.88], half: [0.625, 0.65] };
-// The two islands' pylons [x, z]. The west one stands 0.8 m further west
-// than the east one does east, clear of the cafe aisle and short of the
-// x = -8 truss, so the halls do not mirror each other.
-export const islandAt = s => s > 0 ? [island.x, island.z] : [-7.1, -island.z];
+// The two islands' pylons [x, z]. The west one stands 0.4 m further west
+// than the east one does east, out of the cafe aisle's line, so the halls
+// do not mirror each other; its tables keep 1.3 m to the ticket wall.
+export const islandAt = s => s > 0 ? [island.x, island.z] : [-6.7, -island.z];
 
 function islands(d, P, level, svc) {
   helpDesks(d, P, level, svc);
@@ -4359,14 +4375,26 @@ function westGateWall(d, P, svc) {
   for (const z of [from, to]) d.box(x - 0.012, 1.25, z, 0.024, 2.3, 0.02, 0x3a3e42, 'stainless');
   // Refill fountain: brushed body, the dark bottle alcove with its spout,
   // sensor and drip grille, a lit fill counter, the sign above.
+  // The body is a frame round an open alcove 340 x 460 mm and 165 mm deep,
+  // lit by a blue strip under its head: a chrome spout hangs from the head
+  // over a slotted stainless drip tray that stands 15 mm proud of the face.
   const zr = -1.75;
-  part(zr, 0.46, 1.1, 0.18, 0, 1.08, 0.016, stainless, 'stainless');
-  part(zr, 0.34, 0.46, 0.012, 0, 1.0, 0.19, 0x15181b, 'laminate');
-  for (const k of sides) part(zr, 0.012, 0.46, 0.16, k * 0.17, 1.0, 0.03, 0x9aa0a4, 'stainless');
-  part(zr, 0.34, 0.012, 0.16, 0, 1.23, 0.03, 0x9aa0a4, 'stainless');
-  d.add(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 12).translate(0, 1.2, 0.12).applyMatrix4(m(zr)), 0xc9cdd0, 'stainless');
-  part(zr, 0.3, 0.012, 0.12, 0, 0.78, 0.05, 0x2a2d30, 'powder');
-  for (let i = -6; i <= 6; i++) part(zr, 0.006, 0.002, 0.1, i * 0.022, 0.787, 0.06, 0x0c0d0e, 'powder');
+  part(zr, 0.46, 0.4, 0.18, 0, 1.43, 0.016, stainless, 'stainless');
+  part(zr, 0.46, 0.24, 0.18, 0, 0.65, 0.016, stainless, 'stainless');
+  for (const k of sides) part(zr, 0.06, 0.46, 0.18, k * 0.2, 1.0, 0.016, stainless, 'stainless');
+  part(zr, 0.34, 0.46, 0.012, 0, 1.0, 0.016, 0x1b1f23, 'laminate');
+  for (const k of sides) part(zr, 0.004, 0.46, 0.165, k * 0.168, 1.0, 0.028, 0x6d7377, 'stainless');
+  part(zr, 0.34, 0.004, 0.165, 0, 1.228, 0.028, 0x6d7377, 'stainless');
+  part(zr, 0.3, 0.006, 0.006, 0, 1.222, 0.17, glow(0x5fc8ff, 1.6), 'light');
+  // Spout: a chrome nozzle on a short arm from the alcove head.
+  const sm = m(zr);
+  d.add(new THREE.CylinderGeometry(0.01, 0.01, 0.09, 12).rotateX(halfPi).translate(0, 1.2, 0.075).applyMatrix4(sm), 0xd2d6d9, 'stainless');
+  d.add(new THREE.CylinderGeometry(0.014, 0.011, 0.05, 12).translate(0, 1.175, 0.12).applyMatrix4(sm), 0xd2d6d9, 'stainless');
+  d.add(new THREE.CylinderGeometry(0.006, 0.006, 0.003, 10).translate(0, 1.149, 0.12).applyMatrix4(sm), 0x15181b, 'laminate');
+  // Drip tray with its slots, proud of the face.
+  part(zr, 0.32, 0.02, 0.195, 0, 0.78, 0.016, 0xb4babd, 'stainless');
+  part(zr, 0.32, 0.03, 0.006, 0, 0.785, 0.205, 0xb4babd, 'stainless');
+  for (let i = -6; i <= 6; i++) part(zr, 0.007, 0.002, 0.14, i * 0.022, 0.7905, 0.045, 0x0c0d0e, 'powder');
   part(zr, 0.12, 0.035, 0.004, 0, 1.42, 0.196, glow(0x2ac6ff, 1.4), 'light');
   part(zr, 0.03, 0.03, 0.004, 0.15, 1.42, 0.196, 0x0c0d0e, 'powder');
   part(zr, 0.42, 0.29, 0.02, 0, 1.92, 0.016, 0xe9ecec, 'laminate');
@@ -4739,7 +4767,7 @@ function infoDeskBody(d, level, quad, svc) {
   d.box(lcx, ly - 0.09, zf + 0.004, 0.12, 0.12, 0.003, 0x1a5aa8, 'laminate');
   // The screen: glass in a stainless shoe on the counter centreline, a
   // 60 mm transaction gap over the oak, posts at the ends and the step.
-  const glassMat = level.mats.get('glass');
+  const glassMat = hallGlass(level);
   const panes = [[mx0, mx1, top + 0.06], [lx0, lx1, ly + 0.06]];
   for (const [a, b, y0] of panes) {
     level.mesh(glassMat, new THREE.PlaneGeometry(b - a - 0.05, gy - y0).translate((a + b) / 2, (y0 + gy) / 2, z), { cast: false });

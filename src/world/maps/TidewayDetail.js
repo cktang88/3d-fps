@@ -634,8 +634,11 @@ function concourse(d, put) {
       for(let j=0;j<7;j++) {
         inlay(tx+s*(0.92-j*0.184),0.017,tz,0.084,1.11,steel,'metal');
       }
+      // Four marker lights at each sill; on the east forecourt one has
+      // failed (a dark lens) and one was lost and plated over.
       for(let j=0;j<4;j++) {
-        inlay(tx-1.21*s,0.0195,tz+0.27*(j-1.5),0.073,0.139,mint,'light');
+        const dead = s > 0 && ((t > 0 && j === 1) || (t < 0 && j === 3));
+        inlay(tx-1.21*s,0.0195,tz+0.27*(j-1.5),0.073,0.139,dead ? (t < 0 ? steel : 0x1c2a2e) : mint,dead ? 'metal' : 'light');
       }
       // Upper deck access panels and recessed rail brackets.
       for (const delta of [0,1]) {
@@ -768,11 +771,91 @@ function ticketMachine(d, put, s, z) {
   put('spray',x-s*0.166,0.834,z,0.809,0.052,yaw,{ mirror: z > 0 });
   put('spray',s*32.531,0.641,z,1.118,0.24,yaw,{ mirror: s < 0 });
   put.flat('shadow',s*32.391,0.005,z,1.452,0.756,yaw);
+  // The east lobby's south machine is out of order, bagged and taped.
+  if (s > 0 && z < 0) hoodMachine(d, x, z, s);
   if (z > 0 && s > 0) {
     put('repair',s*32.744,1.659,4.792,0.593,0.593,yaw,{ roll: -0.061, curl: 0.009 });
     put('edge',x-s*0.052,up(512),right(206),0.068,0.031,yaw,{ roll: -0.132 });
     put('flysheets',s*32.526,1.583,2.025,0.736,1.106,yaw,{ roll: 0.052 });
   }
+}
+
+// A machine taken out of use: black polythene drawn over its whole face,
+// sagging into the screen and keypad recesses and gathered round the
+// sides, held by hazard tape across the top, the middle and the foot, with
+// a printed OUT OF ORDER notice taped over the screen.
+const oooMats = new WeakMap();
+function oooNotice(level) {
+  if (oooMats.has(level)) return oooMats.get(level);
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 360;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ecebe4'; g.fillRect(0, 0, 512, 360);
+  g.fillStyle = '#c2271d'; g.fillRect(22, 22, 468, 92);
+  g.fillStyle = '#fff'; g.font = '800 64px "DejaVu Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('OUT OF ORDER', 256, 70, 440);
+  g.fillStyle = '#1c2228'; g.font = '600 34px "DejaVu Sans", sans-serif';
+  g.fillText('This machine is not in use', 256, 165, 450);
+  g.font = '28px "DejaVu Sans", sans-serif';
+  g.fillText('Please use the machine to the right', 256, 215, 460);
+  g.fillText('or buy on board with a card.', 256, 252, 460);
+  g.font = 'italic 22px "DejaVu Sans", sans-serif'; g.fillStyle = '#4a4f55';
+  g.fillText('Tideway Station Services  ·  ref TW-2231', 256, 318, 460);
+  // Rain has got under the tape at one corner.
+  const w = g.createRadialGradient(470, 330, 4, 470, 330, 120);
+  w.addColorStop(0, 'rgba(120,110,85,0.35)'); w.addColorStop(1, 'rgba(120,110,85,0)');
+  g.fillStyle = w; g.fillRect(0, 0, 512, 360);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  const m = new THREE.MeshStandardMaterial({ name: 'tideway-ooo-notice', map: t, roughness: 0.75, metalness: 0 });
+  oooMats.set(level, m);
+  return m;
+}
+function hoodMachine(d, x, z, s) {
+  const W = 1.17, H = 1.86, yc = 1.9;
+  // Sag (+ out toward the customer) over the face, local u along the
+  // machine (world z), v up.
+  const sag = (u, v) => {
+    const au = Math.abs(u), edge = Math.max(0, au - 0.5) / 0.085;
+    let w = 0.035 + 0.012 * Math.sin(u * 23 + v * 3) * (0.5 + 0.5 * Math.sin(v * 7.3));
+    w += 0.018 * Math.exp(-(((v + 0.62) / 0.12) ** 2)) * (au < 0.4 ? 1 : 0.3);
+    w -= 0.03 * Math.exp(-(((u + 0.06) / 0.24) ** 2) - ((v - 0.05) / 0.2) ** 2);
+    w -= 0.012 * Math.exp(-(((u + 0.33) / 0.1) ** 2) - ((v + 0.35) / 0.1) ** 2);
+    w += 0.004 * Math.sin(v * 41 + u * 9) * Math.exp(-(((v + 0.85) / 0.12) ** 2));
+    return w - 0.06 * Math.min(edge, 1) ** 2;
+  };
+  const place = g => g.rotateY(-s * halfPi).translate(x - s * 0.004, yc, z);
+  const sheet = new THREE.PlaneGeometry(W, H, 30, 44), p = sheet.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i), v = p.getY(i);
+    p.setZ(i, sag(u, v));
+    p.setX(i, u * (1 - 0.035 * Math.exp(-(((v + 0.93) / 0.06) ** 2))));
+  }
+  sheet.computeVertexNormals();
+  d.add(place(sheet), 0x0e0f10, 'laminate');
+  // Hazard tape: bands of the same sheet lifted a little, yellow with
+  // black chevrons in short runs.
+  for (const [v0, k] of [[0.84, 0], [-0.1, 1], [-0.86, 2]]) {
+    for (let i = 0; i < 12; i++) {
+      const u0 = -W / 2 - 0.02 + i * (W + 0.04) / 12, u1 = u0 + (W + 0.04) / 12;
+      const g = new THREE.PlaneGeometry(u1 - u0, 0.048, 3, 1), q = g.attributes.position;
+      for (let j = 0; j < q.count; j++) {
+        const u = (u0 + u1) / 2 + q.getX(j), v = v0 + q.getY(j) + 0.012 * Math.sin(u * 3 + k);
+        q.setXYZ(j, u, v, sag(Math.max(-0.58, Math.min(0.58, u)), v) + 0.003);
+      }
+      g.computeVertexNormals();
+      d.add(place(g), (i + k) % 2 ? 0x15130f : 0xd8b21c, 'laminate');
+    }
+  }
+  // The notice over the screen, its corners under clear tape.
+  const n = new THREE.PlaneGeometry(0.3, 0.21, 6, 4), q = n.attributes.position;
+  for (let j = 0; j < q.count; j++) {
+    const u = -0.05 + q.getX(j), v = 0.3 + q.getY(j);
+    q.setXYZ(j, u, v, sag(u, v) + 0.005 + 0.004 * Math.sin(q.getX(j) * 12));
+  }
+  n.computeVertexNormals();
+  d.level.mesh(oooNotice(d.level), place(n), { cast: false });
 }
 
 // Both clock pointers and intermittent wiper arms rotate in a vertical plane.
@@ -828,7 +911,9 @@ function terminal(d, put, wipers) {
   for (const s of sides) {
     for (const k of sides) ticketMachine(d, put, s, k*3.47);
     // The lateral entrances carry their plant on the wall above the boards.
-    for (const mid of [0, -15.45]) wallPlant(d, s * 32.624, 4.487, mid, -s);
+    // On the east lobby the condenser went in later, off to the north
+    // over the second machine, so the plant does not sit over the map.
+    for (const mid of [0, -15.45]) wallPlant(d, s * 32.624, 4.487, mid + (s > 0 && mid === 0 ? 3.1 : 0), -s);
     // The supply ducts along the roof stringers are in TidewayHall.
     // A two-sided station clock suspended just inside each arrival arch.
     const x = 15*s, y = 3.94;

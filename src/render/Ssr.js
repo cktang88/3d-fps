@@ -10,17 +10,20 @@ import { probeEstimateGlsl, probeLayout, probeUniforms } from './SceneProbes.js'
  * from one point cannot place.
  *
  * Which pixels reflect: opted-in materials (ssrSurface) write a negative
- * alpha into the HDR scene target, -(1 + level + strength), with level the
- * roughness in 0.04 steps (15 marks still water) and strength in [0, 1).
+ * alpha into the HDR scene target, -(1 + level + strength / 2), with level
+ * the roughness in 0.04 steps (15 marks still water) and strength in [0, 2):
+ * 1 is the water film's own Fresnel, more lifts it (puddles at night read as
+ * mirrors of the lamps).
  * Every other opaque material writes 1. While the world pass draws, the
  * renderer masks alpha writes for blended draws (ssrAlphaLock), so rain,
  * halos and glass leave the mask intact; N8AO passes alpha through.
  *
  * The material keeps its probe reflection. Where a ray hits, the pass swaps
  * the probe's estimate along that ray for what the screen shows there:
- * colour + w * conf * (hit - probe), with w the environment BRDF times the
- * strength. Where the ray misses, the probe reflection stays as it was, so
- * nothing changes at quality 0 or for maps that never opt in.
+ * colour + w * conf * (g * hit - probe), with w the environment BRDF and g
+ * the strength. Where the ray misses, the probe reflection stays as it was
+ * (lifted by g - 1 where g > 1), so nothing changes at quality 0 or for maps
+ * that never opt in.
  *
  * Passes, no scene draws: a half-size mip chain of the frame (rough lobes
  * read coarser mips), the trace (half or full size), and a full-size
@@ -36,10 +39,10 @@ export const SSR_WATER = 15;
 // Half floats keep 7 fraction bits from 8 to 16: stay clear of the next level.
 const K_MAX = 0.985;
 
-/** Encode a strength k (0-1) and roughness r into the HDR alpha; water marks still water. */
-export function encodeSsr(k, r, water = false) {
+/** Encode a strength (0-2, 1 the physical Fresnel) and roughness r into the HDR alpha; water marks still water. */
+export function encodeSsr(strength, r, water = false) {
   const lvl = water ? SSR_WATER : Math.min(SSR_MAX_LEVEL, Math.max(0, Math.round(r / SSR_ROUGH_STEP)));
-  return -(1 + lvl + Math.min(Math.max(k, 0), K_MAX));
+  return -(1 + lvl + Math.min(Math.max(strength * 0.5, 0), K_MAX));
 }
 
 /** Decode an HDR alpha: null where the pixel does not reflect. */
@@ -47,15 +50,15 @@ export function decodeSsr(a) {
   if (!(a < -0.5)) return null;
   const m = -a, lvl = Math.floor(m - 1);
   const water = lvl >= SSR_WATER;
-  return { k: m - 1 - lvl, water, roughness: water ? 0.05 : Math.min(lvl, SSR_MAX_LEVEL) * SSR_ROUGH_STEP };
+  return { strength: 2 * (m - 1 - lvl), water, roughness: water ? 0.05 : Math.min(lvl, SSR_MAX_LEVEL) * SSR_ROUGH_STEP };
 }
 
 /** Quality level (QUALITY_PRESETS[q].ssr) to trace settings; null when off. */
 export function ssrConfig(level) {
   if (!(level > 0)) return null;
-  if (level === 1) return { scale: 0.5, steps: 20, refine: 5 };
-  if (level === 2) return { scale: 0.5, steps: 28, refine: 5 };
-  return { scale: 1, steps: 32, refine: 6 };
+  if (level === 1) return { scale: 0.5, steps: 40, refine: 5 };
+  if (level === 2) return { scale: 0.5, steps: 56, refine: 5 };
+  return { scale: 1, steps: 64, refine: 6 };
 }
 
 /** Karis' fit of the split-sum environment BRDF for F0 = 0.04 (shared with the GLSL). */
@@ -68,13 +71,13 @@ export function envBrdf(roughness, nDotV, f0 = 0.04) {
 const SSR_ENCODE_GLSL = /* glsl */`
 uniform float uSsrOn;
 // A material sets these anywhere in main (TidewayFinish does per pixel):
-// ssrK the reflection strength 0-1, ssrRough the roughness its reflection
+// ssrK the reflection strength 0-2 (1 the physical Fresnel), ssrRough the roughness its reflection
 // is blurred by (negative: the material's own).
 float ssrK = SSR_K;
 float ssrRough = SSR_ROUGH;
 float ssrEncode(float k, float r, bool water) {
   float lvl = water ? ${SSR_WATER.toFixed(1)} : floor(clamp(r, 0.0, ${(SSR_MAX_LEVEL * SSR_ROUGH_STEP).toFixed(2)}) / ${SSR_ROUGH_STEP.toFixed(2)} + 0.5);
-  return -(1.0 + lvl + clamp(k, 0.0, ${K_MAX}));
+  return -(1.0 + lvl + clamp(k * 0.5, 0.0, ${K_MAX}));
 }
 `;
 
@@ -84,7 +87,7 @@ export const ssrWanted = () => surfaces.size > 0;
 
 /**
  * Opt an opaque lit material into screen-space reflections.
- *   strength  0-1, scales the reflection (the material may set ssrK per pixel)
+ *   strength  0-2, 1 the physical reflectance (the material may set ssrK per pixel)
  *   roughness blur roughness; default: the material's own per-pixel roughness
  *   water     still water: rippled by two scrolling layers in the pass
  * Idempotent. The material keeps its probe reflection, which stays wherever
@@ -251,7 +254,7 @@ function traceMaterial(cfg) {
           }
         }
         if (a > -0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, -1.0); return; }
-        float m = -a, lvl = floor(m - 1.0), k = m - 1.0 - lvl;
+        float m = -a, lvl = floor(m - 1.0), k = m - 1.0 - lvl, g = 2.0 * k;
         bool water = lvl > 14.5;
         float r = water ? 0.05 : lvl * 0.04;
         float d = depthAt(fp);
@@ -268,8 +271,8 @@ function traceMaterial(cfg) {
         }
         float nv = max(dot(N, V), 1e-3);
         vec2 ab = envBrdf(r, nv);
-        float w = k * (0.04 * ab.x + ab.y) * (1.0 - smoothstep(0.32, 0.56, r));
-        if (w < 1e-3) { gl_FragColor = uDebug > 1.5 ? vec4(0.0, 0.0, 0.3, 1.0) : vec4(0.0); return; }
+        float w = (0.04 * ab.x + ab.y) * (1.0 - smoothstep(0.32, 0.56, r));
+        if (w * g < 1e-3) { gl_FragColor = uDebug > 1.5 ? vec4(0.0, 0.0, 0.3, 1.0) : vec4(0.0); return; }
         vec3 R = reflect(-V, N);
         // March in screen space with perspective-correct depth, from just
         // off the surface to uMaxDist or the near plane, clipped to the screen.
@@ -292,8 +295,15 @@ function traceMaterial(cfg) {
           // tf: the last sample in front of a visible surface; tOcc: where
           // the ray first passed behind one after that.
           float ta = 0.0, tb = -1.0, tf = -1.0, tOcc = -1.0, gap = 0.0, rzPrev = P0.z, thick = uThick;
+          // About one sample per 5 trace texels along the screen path, at
+          // least 8 and at most STEPS: a lit window band 20 texels tall
+          // is never stepped over.
+          float lenPx = length(dS * tEnd * uFull) / float(uScale);
+          int n = int(clamp(lenPx / 5.0, 8.0, float(STEPS)));
+          float fn = float(n);
           for (int i = 0; i < STEPS; i++) {
-            float t = tEnd * (float(i) + 0.3 + 0.7 * jit) / float(STEPS);
+            if (i >= n) break;
+            float t = tEnd * (float(i) + 0.3 + 0.7 * jit) / fn;
             vec2 S = S0 + dS * t;
             float rz = mix(zk0, zk1, t) / mix(k0, k1, t);
             float sd = depthAt(ivec2(S * uFull));
@@ -344,12 +354,15 @@ function traceMaterial(cfg) {
         }
         // QA view 2: red the weight x4, green the confidence, blue a refined hit.
         if (uDebug > 1.5) { gl_FragColor = vec4(w * 4.0, conf, tHit, 1.0); return; }
-        if (conf <= 0.0) { gl_FragColor = vec4(0.0); return; }
+        if (conf <= 0.0 && g <= 1.0) { gl_FragColor = vec4(0.0); return; }
         vec3 Rw = normalize(mat3(uViewInv) * R);
-        vec3 pe = probeEstimate(Pw, Rw, max(r, 0.05));
-        float T = exp(-uFog * length(P) * 0.7);
-        float wc = w * conf * T;
-        gl_FragColor = vec4(wc * (softCap(hitC) - softCap(pe)), wc);
+        vec3 pe = softCap(probeEstimate(Pw, Rw, max(r, 0.05)));
+        // A hit swaps the probe's share for g times the screen's; a miss
+        // keeps the probe, lifted where the strength passes 1.
+        vec3 dHit = g * softCap(hitC) - min(g, 1.0) * pe;
+        vec3 dMiss = max(g - 1.0, 0.0) * pe;
+        float wt = w * exp(-uFog * length(P) * 0.7);
+        gl_FragColor = vec4(wt * mix(dMiss, dHit, conf), wt * min(g, 1.0) * conf);
       }`,
   });
 }
@@ -373,24 +386,26 @@ function compositeMaterial() {
         if (c.a > -0.5) { gl_FragColor = uDebug > 0.5 ? vec4(vec3(dot(c.rgb, vec3(0.1))), 1.0) : c; return; }
         if (uPass > 0.5) { gl_FragColor = vec4(c.rgb, 1.0); return; }
         float z0 = viewZ(depthAt(fp));
+        // Gather the trace over 5 x 5 texels: a Gaussian as wide as the
+        // lobe (about 1.5 px for still water, 3 px at roughness 0.2) that
+        // keeps to this surface's depth, so single rays' hits and misses
+        // merge into one soft image.
+        float r = floor(-c.a - 1.0);
+        r = r > 14.5 ? 0.05 : r * 0.04;
+        float sig = (1.2 + 10.0 * r) / float(uScale);
+        vec2 tp = (vec2(fp) + 0.5) / float(uScale) - 0.5;
+        ivec2 b = ivec2(floor(tp + 0.5));
+        float zs = 1.0 / (0.04 * -z0 + 0.03);
         vec4 acc = vec4(0.0);
         float ws = 0.0;
-        if (uScale == 1) {
-          vec4 t = texelFetch(tTrace, fp, 0);
-          if (t.a >= 0.0) { acc = t; ws = 1.0; }
-        } else {
-          // Depth-aware bilinear upsample of the half-size trace.
-          vec2 tp = (vec2(fp) + 0.5) / float(uScale) - 0.5;
-          ivec2 b = ivec2(floor(tp));
-          vec2 f = tp - vec2(b);
-          for (int i = 0; i < 4; i++) {
-            ivec2 o = ivec2(i & 1, i >> 1);
-            ivec2 q = clamp(b + o, ivec2(0), ivec2(uTrace) - 1);
+        for (int j = -2; j <= 2; j++) {
+          for (int i = -2; i <= 2; i++) {
+            ivec2 q = clamp(b + ivec2(i, j), ivec2(0), ivec2(uTrace) - 1);
             vec4 t = texelFetch(tTrace, q, 0);
             if (t.a < 0.0) continue;
+            vec2 d = vec2(q) - tp;
             float zq = viewZ(depthAt(q * uScale));
-            float wb = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
-            float wt = (wb + 0.02) * exp(-abs(zq - z0) / (0.04 * -z0 + 0.03)) + 1e-5;
+            float wt = exp(-dot(d, d) / (2.0 * sig * sig) - abs(zq - z0) * zs) + 1e-6;
             acc += t * wt;
             ws += wt;
           }

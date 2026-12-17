@@ -823,15 +823,15 @@ export function build(level) {
       // infoDesk). Its colliders keep the case's footprint and stop shots:
       // the 1.1 m counter with its 0.76 m accessible end, and a 60 mm
       // pane to 2.2 m in the screen line. The agents sit on its quay side;
-      // behind their chairs two rows face the curtain wall and the berth.
+      // behind their chairs a row of seats stands with its back to the
+      // curtain wall.
       const { x: ix, z: iz, hw, hd, top, low: [lx0, lx1, ly], glass: gy, sign: [sz, sy], canopy } = infoDesk;
       const mx = (lx1 + ix + hw) / 2, mw = ix + hw - lx1;
       box(graphite, mx, top / 2, iz, mw, top, 2 * hd, { render: false });
       box(graphite, (lx0 + lx1) / 2, ly / 2, iz, lx1 - lx0, ly, 2 * hd, { render: false });
       box(level.mats.get('glass'), mx, (top + gy) / 2, iz, mw, gy - top, 0.06, { render: false });
       box(level.mats.get('glass'), (lx0 + lx1) / 2, (ly + gy) / 2, iz, lx1 - lx0, gy - ly, 0.06, { render: false });
-      hallBench(-3.55, -7.75, -1);
-      hallBench(-0.15, -7.75, -1);
+      hallBench(-2.5, -9.37, 1);
       // Information on both faces of the hung canopy, and its light.
       for (const t of sides) lightbox('I', ix, canopy.y + canopy.h / 2, iz + t * canopy.depth / 2, 1.12, 0.28, face(t), false, 0.02);
       light(ix, canopy.y - 0.25, iz - 0.5, 0xfff1de, 11, 5.5);
@@ -843,12 +843,12 @@ export function build(level) {
   }
   // The board hangs clear below the x = 0 truss's bottom chord, on a
   // header frame and four drop rods (TidewayHall boardSoffit, BOARD).
-  const { y: boardY, h: boardH } = BOARD;
-  box(dark, 0, boardY, 0, 0.54, boardH, 5.46, high);
+  const { y: boardY, h: boardH, len: boardL } = BOARD;
+  box(dark, 0, boardY, 0, 0.54, boardH, boardL, high);
   for (const s of sides) {
-    sign('board', 0.285 * s, boardY, 0, 5.2, 2.51, halfPi * s);
-    edge(dark, 0, boardY, 2.73 * s, 0.6, 2.75, 0.06);
-    edge(dark, 0, boardY + 1.38 * s, 0, 0.6, 0.06, 5.52);
+    sign('board', 0.285 * s, boardY, 0, boardL - 0.26, boardH - 0.2, halfPi * s);
+    edge(dark, 0, boardY, boardL / 2 * s, 0.6, boardH + 0.04, 0.06);
+    edge(dark, 0, boardY + (boardH / 2 + 0.025) * s, 0, 0.6, 0.06, boardL + 0.06);
   }
   // The board now fills the old light's place: half its output either side,
   // at the same height, so the floor round the board keeps its light.
@@ -970,9 +970,12 @@ export function build(level) {
       pylons(s * 3.48, z, 2.76, 0.5, 0.5);
       if (s === 1) edge(gold, 0, 2.99, z, 19.7, 0.06, 0.16);
     }
-    const z = -20 + 2.68 * s;
-    edge(navy, 0, 2.74, z, 20.04, 0.5, 0.17);
-    edge(aqua, 0, 2.68, z + 0.097 * s, 20.05, 0.057, 0.035);
+    // The terminal-side fascia stops flush with the deck soffit, so the
+    // arcade's soffit lights and lit bay doors show through the curtain
+    // wall from the concourse; the sea side keeps its deep downstand.
+    const z = -20 + 2.68 * s, fy = s > 0 ? 2.86 : 2.74, fh = s > 0 ? 0.28 : 0.5;
+    edge(navy, 0, fy, z, 20.04, fh, 0.17);
+    edge(aqua, 0, s > 0 ? 2.75 : 2.68, z + 0.097 * s, 20.05, 0.057, 0.035);
     for (const x of [-6, 6]) {
       box(navy, x, 3.52, z, 6.9, 1.06, 0.18);
       edge(gold, x, 4.06, z, 6.91, 0.06, 0.2);

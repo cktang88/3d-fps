@@ -41,6 +41,8 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
   const n = [0, 1, 2].map(i => Math.max(2, Math.ceil((max[i] - min[i]) / cell[i]) + 1));
   const [nx, ny, nz] = n, N = nx * ny * nz;
   const A = new Float32Array(N * 3), B = new Float32Array(N * 3);
+  // What the exposure meter reads: all but the pools' extra (below).
+  const M = new Float32Array(N);
   // Which indoor volume holds each cell centre (-1 outdoors).
   const vols = level.indoorVolumes;
   const cellVol = new Int8Array(N).fill(-1);
@@ -54,23 +56,25 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
   let evals = 0;
   // Outdoor lamp heads (glass facing down over 2.5 m, outside the halls and
   // the still air of a tram saloon) have optics that throw their light
-  // down: a cos^n beam, so each lamp leaves a pool on the wet ground beneath
-  // it, with dark ground between the pools, instead of a flat wash. A
-  // street lantern's beam is cos^5; a flood high on a mast (over 8 m) is
-  // tighter, cos^12, and lands where it is aimed. (n + 1) / 2 keeps the
-  // bare glass's flux; POOL puts a little more of it on the ground, as the
-  // optics do (the flat fills, Conditions NIGHT, are low to match).
+  // down: a cos³ beam with the same flux as the bare glass, so each lamp
+  // leaves a pool on the wet ground beneath it instead of a flat wash.
+  // Their reflectors add a tight bright pool on top (POOL of the glass's
+  // flux in a cos^n beam: cos^6 for a street lantern, cos^12 for a lamp
+  // hung over 7 m, the catenary lamps over the tram street and the quay's
+  // mast floods), so the pools stand out from the walls round them. The
+  // walls keep their light; the exposure meter does not count the extra,
+  // so the brighter pools do not stop the camera down.
   const still = level.clearAir ?? [];
   const beam = (v) => v.kind === 'surface' && v.indoor < 0 && v.n && v.n.y < -0.7 && v.p.y > 2.5 && !still.some(b => b.containsPoint(v.p));
-  const POOL = 1.3;
+  const POOL = 0.7;
   for (const v of vpls) {
-    const focus = beam(v), nExp = focus ? (v.p.y > 8 ? 12 : 5) : 1, fGain = focus ? (nExp + 1) / 2 * POOL : 1;
+    const focus = beam(v), nExp = focus ? (v.p.y > 7 ? 12 : 6) : 1, pGain = focus ? (nExp + 1) / 2 * POOL : 0;
     // Emissive levels are set for how a lamp looks; a real lamp outshines a
     // lit wall by far more. surfaceGain restores the light it throws.
     const k = v.kind === 'surface' ? surfaceGain : 1;
     const r = v.rgb[0] * k, g = v.rgb[1] * k, b = v.rgb[2] * k, L = lum(r, g, b);
     if (!(L > 0)) continue;
-    let rmax = Math.min(reach, Math.sqrt(L * fGain / eps));
+    let rmax = Math.min(reach, Math.sqrt(L * (focus ? 2 + pGain : 1) / eps));
     if (v.kind === 'point' && v.distance > 0) rmax = Math.min(rmax, v.distance);
     const p = v.p, nn = v.n, r2 = v.r * v.r, down = v.kind === 'point' && !!v.light.userData.down;
     const i0 = Math.max(0, Math.ceil((p.x - rmax - min[0]) / cell[0])), i1 = Math.min(nx - 1, Math.floor((p.x + rmax - min[0]) / cell[0]));
@@ -88,7 +92,7 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
           const id = i + nx * (j + ny * k);
           if (cellVol[id] !== vol) continue;
           const d = Math.sqrt(d2) || 1e-4;
-          let s;
+          let s, extra = 0;
           if (v.kind === 'point') {
             s = 1 / Math.max(Math.pow(d, v.decay), 0.01);
             // A downlight's fill (light.userData.down): only the half-space
@@ -100,9 +104,12 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
             // Lambertian emitter: intensity falls with the cosine off its normal.
             const ce = nn ? -(nn.x * dx + nn.y * dy + nn.z * dz) / d : 1;
             if (ce <= 0) continue;
-            s = (focus ? fGain * Math.pow(ce, nExp) : ce) / (d2 + r2);
+            s = (focus ? 2 * ce * ce * ce : ce) / (d2 + r2);
+            if (focus) extra = pGain * Math.pow(ce, nExp) / (d2 + r2);
           }
           evals++;
+          M[id] += L * s * 0.25;
+          s += extra;
           const er = r * s, eg = g * s, eb = b * s, el = lum(er, eg, eb) * 0.5 / d;
           A[id * 3] += er * 0.25; A[id * 3 + 1] += eg * 0.25; A[id * 3 + 2] += eb * 0.25;
           B[id * 3] += el * dx; B[id * 3 + 1] += el * dy; B[id * 3 + 2] += el * dz;
@@ -131,9 +138,7 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
     t.unpackAlignment = 1; t.needsUpdate = true;
     return t;
   };
-  const lumA = new Float32Array(N);
-  for (let q = 0; q < N; q++) lumA[q] = lum(A[q * 3], A[q * 3 + 1], A[q * 3 + 2]);
-  cpu = { lumA, n, min, cell };
+  cpu = { lumA: M, n, min, cell };
   bakeUniforms.uBakeA.value = pack(A);
   bakeUniforms.uBakeB.value = pack(B);
   // Cell centres sit at min + i·cell: texture coordinate (i + 0.5) / n.

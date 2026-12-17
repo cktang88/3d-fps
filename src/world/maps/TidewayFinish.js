@@ -145,7 +145,7 @@ const HALL_POOLS = [
   pool(0, 0, 1.4, 3.2, K4000, 2.2),
   pool(-8.9, 4.8, 1.0, 0.8, K2700, 2.2), pool(-5.7, 4.8, 1.0, 0.8, K2700, 2.2), pool(-7.3, 4.6, 2.6, 1.2, K2700, 0.6),
   pool(7.3, -4.7, 2.6, 0.95, K3500, 2.6), pool(-16.7, -5.4, 1.9, 0.85, K3500, 2.4),
-  pool(8.54, -1.0, 1.5, 0.85, K4000, 2.6), pool(-9.34, 2.25, 1.8, 1.25, K3000, 2.4),
+  pool(8.54, -1.0, 1.5, 0.85, K4000, 2.6), pool(-8.94, 2.25, 1.8, 1.25, K3000, 2.4),
 ];
 // The four trunking rows 5.5 m up, [z, spans]; TidewayHall builds them in
 // pieces of about 3.6 m. After the last sailing about half are switched
@@ -489,7 +489,7 @@ export function hallFloor(level, key, route) {
     // shopfronts, soft on the polish (0.18-0.25, rougher in the walked
     // lanes and from pour to pour), sharp in wet prints, none on the
     // tactile path, the joints or under furniture.
-    ssrK = vUWN.y > .8 ? joint * (1. - .9 * hallContact) * (1. - tacArea) * (1. - steel) * (1. - .7 * sill) : 0.;
+    ssrK = vUWN.y > .8 ? 1.25 * joint * (1. - .9 * hallContact) * (1. - tacArea) * (1. - steel) * (1. - .7 * sill) : 0.;
     ssrRough = mix(mix(.18, .25, wear) + .04 * (cloud - .5), .06, hallWet);
     bool inHall = abs(vUWP.x) < 20. && abs(vUWP.z) < 10.;
     // The line lights' images, added to the probe's reflection at the end.
@@ -1331,10 +1331,12 @@ export function platform(level, key, sign) {
         float edge = min(em.x, em.y);
         float joint = 1. - smoothstep(.002, .002 + px, edge);
         vec3 grain = textureGrad(uNoise, deck * 1.7, deckDx * 1.7, deckDy * 1.7).rgb;
-        vec3 col = vec3(.215, .215, .202) * (.94 + .12 * h1) * (.88 + .24 * grain.r);
+        vec3 col = vec3(.215, .215, .202) * (.92 + .16 * h1) * (.88 + .24 * grain.r);
         // Broad trodden stains, and grime gathered along the building line
         // and the kerb where feet seldom scuff it clean.
-        float stain = textureGrad(uNoise, deck * .21 + .53, deckDx * .21, deckDy * .21).g;
+        // Two scales that never line up, so no stain repeats along the street.
+        float stain = mix(textureGrad(uNoise, deck * .21 + .53, deckDx * .21, deckDy * .21).g,
+          textureGrad(uNoise, deck * .077 + vec2(.17, .61), deckDx * .077, deckDy * .077).b, .55);
         col *= (.78 + .34 * smoothstep(.2, .8, stain)) * (1. - .2 * smoothstep(25.1, 25.62, deck.y)) * (1. - .12 * (1. - smoothstep(22.95, 23.25, deck.y)));
         col *= mix(.82, 1., smoothstep(.0, .03, edge));
         // A crack runs across the flag from edge to edge.
@@ -1383,7 +1385,13 @@ export function platform(level, key, sign) {
           joint = tactile.w;
           footPool = 0.;
         }
-        diffuseColor.rgb = mix(col, vec3(.028, .027, .025), joint);
+        // Joints are the flags' own concrete gone darker with wet grit, in
+        // places brushed full and nearly flush, never an inked outline;
+        // beyond a few metres they average into the flags.
+        float grit = textureGrad(uNoise, deck * 7.3 + .2, deckDx * 7.3, deckDy * 7.3).r;
+        float filled = smoothstep(.45, .7, grit);
+        vec3 jointC = col * mix(.5, .82, filled) * (.9 + .2 * grain.g);
+        diffuseColor.rgb = mix(col, jointC, joint * (1. - .55 * smoothstep(.003, .012, px)));
         // Crowns stay a little rough, water stands in the joints and pools.
         roughnessFactor = mix(mix(.72, .55, joint), .5, gum);
         soak = .56;
@@ -1432,7 +1440,9 @@ export function platform(level, key, sign) {
       poolK = pool;
       // Lamp highlights drag into streaks toward the eye on the wet film
       // (deckStreakGGX); iron tops keep a round one.
-      deckStreak = 1. + 2.6 * wetK * (1. - lidK);
+      // Stretched by about two, not 3.6: the lobe keeps its energy, and a
+      // longer one spread each footway lamp's glint too thin to read.
+      deckStreak = 1. + 1.2 * wetK * (1. - lidK);
       gateK = gate ? 1. : 0.;
       // Screen-space reflections (Ssr.js) of what the probes cannot place:
       // shopfronts, lamps, the trams and people, blurred by this film's
@@ -1441,7 +1451,7 @@ export function platform(level, key, sign) {
       // The film's own gloss (0.15-0.3 with its metre-scale mottle), still
       // water at 0.03 feathered through the shore, damp covered paving no
       // rougher than 0.3.
-      ssrK = wetK * (1. - .5 * lidK) * (1. - .35 * cover);
+      ssrK = wetK * (1. - .5 * lidK) * (1. - .35 * cover) * mix(1.35, 1.9, pool);
       ssrRough = mix(mix(clamp(mix(film, .08, seam), .15, .3), .03 + .02 * ripple.z, pool), mix(.12, .28, lidCrown), lidK);
       ssrRough = mix(ssrRough, .3, cover);
       if (uWet > .15 && uUnifyMode < .5 && !gate && (deck.y > 10. || deck.y < -10.)) {
@@ -1525,8 +1535,10 @@ export function platform(level, key, sign) {
           float tb = max(tread, 0.);
           glow += vec3(.7,.8,.9) * soft(tread - .16, .08, tb * along * lobe + .01) * soft(abs(p.y + 20. + ray.y * tread) - 1.52, .36, tb * across * lobe + .02);
         }
-        // Where the screen pass runs it draws what is on screen itself.
-        totalEmissiveRadiance += glow * fres * wetK * (1. - .5 * uSsrOn);
+        totalEmissiveRadiance += glow * fres * wetK;
+        // The screen pass leaves these images to the lines above.
+        ssrK *= 1. - smoothstep(.01, .15, max(glow.r, max(glow.g, glow.b)) * fres) - .9 * carSide;
+        ssrK = max(ssrK, 0.);
       }
     }
   `, '#define PROBE_STREAK_FILM\nfloat deckStreak = 1.0;\n' + oilGlsl + stopGlsl + roadGlsl + rainGlsl + reflections, { stationSigns: { value: sign.map }, uUni }, /* glsl */`

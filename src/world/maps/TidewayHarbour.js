@@ -845,11 +845,11 @@ function kelvin(K) {
 // consoles and chart table give off a dim cool glow.
 const white = new THREE.Color(1, 1, 1);
 function paneLamp(band, j, kind) {
-  if (kind === 3) return kelvin(7000).multiplyScalar(0.045 + 0.03 * hash(j, 907));
+  if (kind === 3) return kelvin(7500).multiplyScalar(0.09 + 0.06 * hash(j, 907));
   const zone = band.kind === 0 ? Math.floor(j / 5) : j;
   const on = band.kind === 0 ? hash(zone, band.key) < 0.8 && hash(j, band.key + 3) < 0.9 : hash(j, band.key) < band.lit;
   const K = 2700 + 1500 * hash(zone, band.key + 1);
-  if (!on) return hash(j, band.key + 4) < 0.85 ? kelvin(2600).multiplyScalar(0.05 + 0.07 * hash(j, band.key + 6)) : null;
+  if (!on) return hash(j, band.key + 4) < 0.92 ? kelvin(2600).multiplyScalar(0.1 + 0.1 * hash(j, band.key + 6)) : null;
   return kelvin(K).lerp(white, 0.12).multiplyScalar(0.35 + 0.65 * hash(j, band.key + 2));
 }
 // The panes of a band: one per 1.2 m along the berth side, then chords of
@@ -3860,7 +3860,7 @@ export function seaMaterial(level, base) {
           // Litter gathers in drifts, so the filaments come and go in patches
           // rather than running as one unbroken net.
           fil *= smoothstep(.4, .75, seaNoise(sP.xz * .55 + vec2(3.3, 8.1) + vec2(uTime * .02, 0.)));
-          float rim = (1. - smoothstep(.06, .12, sD)) * smoothstep(.3, .6, seaNoise(sP.xz * vec2(4., 9.)));
+          float rim = (1. - smoothstep(.08, .18, sD)) * smoothstep(.25, .55, seaNoise(sP.xz * vec2(4., 9.)));
           sScum = max(fil * exp(-sD / .9), rim);
         }
         // Wave slap: the chop runs up the quay wall and falls back, leaving
@@ -3878,13 +3878,13 @@ export function seaMaterial(level, base) {
         float sJunk = 0.;
         vec3 sJunkC = vec3(0.);
         if (sD < 1.8) {
-          vec2 jp = (sP.xz + vec2(uTime * .03, 0.)) / .7, jc = floor(jp);
+          vec2 jp = (sP.xz + vec2(uTime * .03, 0.)) / .6, jc = floor(jp);
           float jh = sHash(jc + 31.7);
-          if (jh > .8) {
+          if (jh > .72) {
             float ja = 6.2832 * sHash(jc + 9.9), kind = fract(jh * 17.);
-            vec2 jq = (fract(jp) - .5 - (vec2(sHash(jc + 2.1), sHash(jc + 5.3)) - .5) * .5) * .7;
+            vec2 jq = (fract(jp) - .5 - (vec2(sHash(jc + 2.1), sHash(jc + 5.3)) - .5) * .5) * .6;
             jq = mat2(cos(ja), sin(ja), -sin(ja), cos(ja)) * jq;
-            vec2 size = kind < .4 ? vec2(.05, .03) : kind < .7 ? vec2(.11, .03) : vec2(.09, .07);
+            vec2 size = kind < .4 ? vec2(.07, .04) : kind < .7 ? vec2(.14, .04) : vec2(.12, .09);
             sJunk = (1. - smoothstep(.75, 1.05 + 20. * sFoot, length(jq / size))) * exp(-sD / 1.2);
             sJunkC = kind < .4 ? vec3(.5, .5, .46) : kind < .7 ? vec3(.1, .17, .1) : vec3(.08, .065, .03);
           }
@@ -3898,7 +3898,8 @@ export function seaMaterial(level, base) {
         float sCover = max(sScum, max(sJunk, sSlap));
         // What floats on the water catches the berth lights' glow as well
         // as their direct light, so it reads paler than the water round it.
-        totalEmissiveRadiance += (sAlbedo * (sLit * 4. + sMurk * 5. * sCover) + vec3(.62, .7, .72) * sMurk * (1. - sCover)) * sShade;
+        // It floats out from under the flare, so the hull shades it less.
+        totalEmissiveRadiance += sAlbedo * (sLit * 4. + sMurk * 5. * sCover) * mix(sShade, 1., .6 * sCover) + vec3(.62, .7, .72) * sMurk * (1. - sCover) * sShade;
         // Keep the brightest glints inside the half-float bloom chain.
         totalEmissiveRadiance = min(totalEmissiveRadiance, vec3(40.));`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
@@ -3925,11 +3926,14 @@ export function seaMaterial(level, base) {
             }
             if (best < 1e5) radiance = officeGlow(hit, min(.5, best * (.004 + sqrt(sA2))));
           }
-        }`);
+        }
+        // Foam and litter are rough: they mirror nothing.
+        radiance *= 1. - .85 * sCover;
+        ssrK *= 1. - .85 * sCover;`);
   };
   // Screen-space reflections of the quay, its lamps and the ferry's upper
   // works (Ssr.js); the pass ripples the still water itself.
-  return ssrSurface(m, { water: true, strength: .85 });
+  return ssrSurface(m, { water: true, strength: 1.1 });
 }
 
 // ---------------------------------------------------------------- terminal facade
@@ -4188,8 +4192,8 @@ const hallBoxes = [
   [[10.04, 0, -7.405], [11.52, 4.24, -5.275], [0.016, 0.03, 0.05], 0],
   [[4.4, 3.16, -7.54], [10.2, 4.08, -5.1], [0.03, 0.032, 0.034], 0],
   [[5.6, 0, -3.53], [7, 6.2, -0.97], [0.3, 0.3, 0.29], 1],
-  [[-7.8, 0, 0.97], [-6.4, 6.2, 3.53], [0.3, 0.3, 0.29], 1],
-  [[-0.27, 2.645, -2.73], [0.27, 5.355, 2.73], [0.03, 0.032, 0.035], 2],
+  [[-7.4, 0, 0.97], [-6, 6.2, 3.53], [0.3, 0.3, 0.29], 1],
+  [[-0.27, 2.95, -2.23], [0.27, 5.15, 2.23], [0.03, 0.032, 0.035], 2],
   [[-3.51, 0, -5.835], [2.43, 3.12, -5.285], [0.035, 0.037, 0.04], 3],
   [[-2.43, 0, 5.285], [3.51, 3.12, 5.835], [0.035, 0.037, 0.04], 3],
   [[0.2, 0.42, 4.45], [3.4, 0.58, 5.2], [0.025, 0.026, 0.028], 4],
@@ -4443,18 +4447,18 @@ const TERMINAL_GLSL = /* glsl */`
           col += vec3(.2, .5, 1.) * .3 * tPulse(h.y - 2.22, .03, fw);
         }
       } else if (kind == 2) {
-        if (side && abs(h.z) < 2.6 && abs(h.y - 4.) < 1.255) {
+        if (side && abs(h.z) < 2.1 && abs(h.y - 4.05) < 1.0) {
           // The split-flap board: rows of times in white, places in amber and a green status.
-          float row = tLines(h.y - 4., .16, .045, fw) * step(abs(h.y - 3.9), 1.05);
-          float c = (h.z * -n.x + 2.6) / 5.2;
+          float row = tLines(h.y - 4.05, .13, .037, fw) * step(abs(h.y - 3.97), .84);
+          float c = (h.z * -n.x + 2.1) / 4.2;
           vec3 ink = c < .14 ? vec3(1.) : c > .82 ? vec3(.3, 1., .45) : vec3(1., .72, .3);
-          col = vec3(.008, .015, .04) + ink * .85 * row * (1. - tLines(c * 5.2, .11, .028, fw)) * step(.02, abs(c - .15));
-          col += vec3(1.) * .9 * tPulse(h.y - 5.02, .1, fw) * tPulse(c - .3, .25, fw / 5.2);
+          col = vec3(.008, .015, .04) + ink * .85 * row * (1. - tLines(c * 4.2, .11, .028, fw)) * step(.02, abs(c - .15));
+          col += vec3(1.) * .9 * tPulse(h.y - 4.84, .08, fw) * tPulse(c - .3, .25, fw / 4.2);
         } else if (!side && n.y == 0.) {
           // The housing's end: a dark powder-coated cap with a vent grille,
           // the screens' spill only a faint line at its two front edges.
-          col = vec3(.022, .024, .028) * E * (1. - .35 * tLines(h.y, .05, .012, fw) * step(abs(h.y - 4.), .5));
-          col += vec3(.8, .7, .5) * .04 * tPulse(abs(h.x) - .26, .008, fw) * step(abs(h.y - 4.), 1.2);
+          col = vec3(.022, .024, .028) * E * (1. - .35 * tLines(h.y, .05, .012, fw) * step(abs(h.y - 4.05), .5));
+          col += vec3(.8, .7, .5) * .04 * tPulse(abs(h.x) - .26, .008, fw) * step(abs(h.y - 4.05), 1.);
         } else if (n.y < -.5) {
           // Its underside, a shade lighter where the floor's light reaches.
           col = vec3(.03, .032, .036) * E;
@@ -4536,7 +4540,7 @@ const TERMINAL_GLSL = /* glsl */`
     if (c < .99) return vec3(0.);
     vec3 g = mix(P, L, (-17.22 - P.z) / v.z);
     float ax = abs(g.x);
-    if ((ax < 10.02 && g.y > 2.49 && g.y < 3.05) || (ax > 2.55 && ax < 9.45 && g.y > 2.99 && g.y < 4.06) || (ax < 1.25 && g.y > 2.98 && g.y < 5.52)) return vec3(0.);
+    if ((ax < 10.02 && g.y > 2.72 && g.y < 3.05) || (ax > 2.55 && ax < 9.45 && g.y > 2.99 && g.y < 4.06) || (ax < 1.25 && g.y > 2.98 && g.y < 5.52)) return vec3(0.);
     float w = .5 * pow(.22 / dist, 2.);
     return vec3(1., .82, .6) * k * (exp((c - 1.) / w) + .04 * exp((c - 1.) / (w * 60.)));
   }
@@ -4554,10 +4558,10 @@ const TERMINAL_GLSL = /* glsl */`
     vec3 g = P + R * tg;
     float ax = abs(g.x), f = tg * pix * 1.5;
     bool gantry = false;
-    if (ax < 10.02 && g.y > 2.49 && g.y < 3.05) {
+    if (ax < 10.02 && g.y > 2.72 && g.y < 3.05) {
       gantry = true;
       // The fascia's navy band, its aqua line and the gold rail over it.
-      col = vec3(.012, .02, .03) + vec3(.25, 1., .92) * 1.3 * tPulse(g.y - 2.68, .029, f + .01) + vec3(.9, .65, .25) * .25 * tPulse(g.y - 2.99, .03, f);
+      col = vec3(.012, .02, .03) + vec3(.25, 1., .92) * 1.3 * tPulse(g.y - 2.75, .029, f + .01) + vec3(.9, .65, .25) * .25 * tPulse(g.y - 2.99, .03, f);
     } else if (ax > 2.55 && ax < 9.45 && g.y > 2.99 && g.y < 4.06) {
       gantry = true;
       // The lit 06 BOARDING signs: a gold block with the number and a
@@ -4568,7 +4572,7 @@ const TERMINAL_GLSL = /* glsl */`
     } else if (ax < 1.25 && g.y > 2.98 && g.y < 5.52) {
       gantry = true;
       col = vec3(.01, .018, .03) + vec3(.25, 1., .92) * 1.5 * tPulse(g.y - 5.5, .06, f);
-    } else if (g.y > 0. && g.y < 2.49 && (abs(ax - 3.48) < .25 || abs(ax - 8.9) < .25)) {
+    } else if (g.y > 0. && g.y < 2.72 && (abs(ax - 3.48) < .25 || abs(ax - 8.9) < .25)) {
       gantry = true;
       col = vec3(.01, .02, .035);
     }

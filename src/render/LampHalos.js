@@ -36,7 +36,7 @@ export const HALO = {
   enclosed: 0,       // lamps walled in all round (a lit tram saloon): their glow stays inside
   sheltered: 0.35,   // lamps under a canopy or shelter roof: dry air round them, little mist
   minPower: 0.12,    // dimmer lamps get no halo
-  fogRef: 0.0085,    // fog density the gains are set for (Conditions NIGHT.fog)
+  fogRef: 0.01,      // fog density the gains are set for (Conditions NIGHT.fog)
   pull: 0.6,         // how far each sprite sits in front of its lamp (m), at least
 };
 
@@ -97,8 +97,10 @@ function mergeLamps(level) {
     // round (normals cancelling: a closed lantern).
     const f = m.facing.divideScalar(m.power), spread = f.length();
     m.dir = spread > 0.35 ? f.normalize() : null;
-    // A flood: high, its glass tipped down and out. Its beam runs along dir.
-    m.flood = !!m.dir && m.pos.y > 8 && m.dir.y < -0.3 && m.dir.y > -0.97;
+    // A flood: high, strong, its glass tipped down and out (the quay's mast
+    // floods; a ferry's deck lights are too weak to count). Its beam runs
+    // along dir.
+    m.flood = !!m.dir && m.pos.y > 8 && m.power >= 2 && m.dir.y < -0.3 && m.dir.y > -0.97;
   }
   lamps.rayed = false;
   return lamps;
@@ -124,9 +126,11 @@ function testLamps(lamps, level, physics) {
     m.sheltered = !m.indoor && underRoof(level, m.pos);
     // A lamp head out in the open, high over the ground: a street or quay
     // lamp. Under a canopy no rain falls through its light. A flood's beam
-    // runs to where it lands.
-    m.cone = !m.indoor && !m.enclosed && !m.sheltered && m.pos.y > 3 && near <= 1 && m.drop > 2.5 && m.drop < 19.5 && m.power >= 0.3;
-    if (m.flood && m.cone) m.beam = Math.min(14, (m.drop - 0.3) / -m.dir.y);
+    // runs along its aim to where it lands (out over the berth the water
+    // has no collider: it fades out by 14 m).
+    m.cone = !m.indoor && !m.enclosed && !m.sheltered && m.pos.y > 3 && near <= 1 && m.power >= 0.3
+      && (m.flood || (m.drop > 2.5 && m.drop < 19.5));
+    if (m.flood && m.cone) m.beam = Math.min(14, ray(m.pos, m.dir, 20) - 0.3);
   }
 }
 /** Under one of the level's rain shelters (an angled one by its footprint). */
