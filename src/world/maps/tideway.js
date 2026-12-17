@@ -957,7 +957,7 @@ export function build(level) {
 
   // Exposed utilities, bay numbers and cast-in safety lights make the
   // alternative route underneath the crossing legible in deep shadow.
-  const gantryPanel = glow('gantryPanel', 0xdff0ff, 2.4);
+  const gantryPanel = glow('gantryPanel', 0xdff0ff, 1.6);
   for (let i = -4; i <= 4; i++) {
     edge(silver, i * 2.25, 2.66, -20, 0.12, 0.17, 5.4);
     if (!(i % 2)) {
