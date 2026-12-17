@@ -63,20 +63,28 @@ export function hallFloor(level, key) {
     vec2 g = smoothstep(jw * .5, jw + fw * 1.5, min(f, 1. - f));
     float joint = g.x * g.y;
     float jit = uHash(cell + 3.1);
-    diffuseColor.rgb = vec3(.456, .474, .468) * (.985 + .03 * jit);
-    // Aggregate: two fleck sizes, faded out before they would alias.
+    // Each pour is a little cloudy: a soft 0.4 m drift in the binder.
+    vec2 cq = vUWP.xz / .4 + cell * 7.;
+    vec2 ci = floor(cq), cf = fract(cq), cs = cf * cf * (3. - 2. * cf);
+    float cloud = mix(mix(uHash(ci), uHash(ci + vec2(1, 0)), cs.x), mix(uHash(ci + vec2(0, 1)), uHash(ci + 1.), cs.x), cs.y);
+    diffuseColor.rgb = vec3(.456, .474, .468) * (.982 + .03 * jit + .03 * cloud);
+    // Aggregate: three fleck sizes, 2 to 6 mm. Fine sand in the binder
+    // gives a grain that averages out with distance.
+    float px = max(fw.x, fw.y) * 1.2;
     float fleck = 0.;
-    for (int k = 0; k < 2; k++) {
-      float size = k == 0 ? .004 : .0065;
+    for (int k = 0; k < 3; k++) {
+      float size = k == 0 ? .0032 : k == 1 ? .005 : .0085;
       vec2 q = vUWP.xz / size + float(k) * 17.3;
       float h = uHash(floor(q));
-      float r = length(fract(q) - .5);
-      float dot1 = 1. - smoothstep(.28, .42, r);
-      fleck += (h < .016 ? -dot1 : h > .984 ? dot1 : 0.);
+      float r = length(fract(q) - .5 + (vec2(uHash(floor(q) + 5.3), uHash(floor(q) + 9.1)) - .5) * .25);
+      float dot1 = 1. - smoothstep(.3, .3 + max(.08, px / size), r);
+      dot1 *= 1. - smoothstep(size * .45, size * 1.6, px);
+      fleck += (h < .02 ? -dot1 : h > .985 ? dot1 * .8 : 0.);
     }
-    fleck *= 1. - smoothstep(.0015, .005, max(fw.x, fw.y) * 1.2);
-    diffuseColor.rgb = mix(diffuseColor.rgb, fleck < 0. ? vec3(.076, .084, .088) : vec3(.84, .84, .82), min(abs(fleck), 1.));
-    diffuseColor.rgb *= mix(.85, 1., joint);
+    float grain = uHash(floor(vUWP.xz / .0012)) - .5;
+    diffuseColor.rgb *= 1. + grain * .07 * (1. - smoothstep(.0008, .0024, px));
+    diffuseColor.rgb = mix(diffuseColor.rgb, fleck < 0. ? vec3(.07, .078, .082) : vec3(.86, .86, .84), min(abs(fleck), 1.));
+    diffuseColor.rgb *= mix(.88, 1., joint);
     roughnessFactor = mix(.45, .12 + .06 * jit, joint);
     metalnessFactor = 0.;
     // Movement joints: a dark sealant bead between stainless edge angles,

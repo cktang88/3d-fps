@@ -26,7 +26,7 @@ const sides = [-1, 1], halfPi = Math.PI / 2;
 const HW = TRAM.width / 2, LEAN = Math.tan(3.5 * Math.PI / 180), WAIST = 1.1;
 const FOOT = 0.075, TURN = 0.06, WALL = 0.06;
 const RAKE_TAN = 0.16, RAKE = Math.atan(RAKE_TAN);
-const PILLAR = 7.12, BOW = 18, NOSE_TOP = 1.15, GLASS_TOP = 2.89;
+const PILLAR = 7.12, NOSE_TOP = 1.15, GLASS_TOP = 2.89;
 // Bogies sit under the outer seat bays: 0.54 m resilient wheels on a
 // 1.05 m wheelbase, one under each seat, behind fairings with arches.
 const BOGIES = [-3.7, 3.7], AXLE = 0.525, WHEEL = 0.255, ARCH = 0.29, FAIR = 0.92, FAIR_TOP = 0.8;
@@ -93,20 +93,33 @@ function frontAt(y) {
 }
 
 // Plan curve of the cab end at height y, as [u, v] from the side to the
-// centre line: the straight side, a corner fillet, then the shallow bow.
-const FILLET = 8, BOW_STEPS = 6;
+// centre line: the side, a corner fillet, then the bow. The bumper carries a
+// 4.5 m bow with 0.45 m corners; below the lamp band the nose tucks in 50 mm
+// a side. The glass eases to a 12 m bow with 0.2 m corners, because the
+// wiper blades sweep a flat plane and must stay on the pane. Below the
+// roof the side skin stops where the fillet starts, which may lie behind
+// the A-pillar line; the brow keeps its fillet ahead of the pillar.
+const FILLET = 12, BOW_STEPS = 10;
+const bowAt = y => 4.5 + 7.5 * smooth(1.0, 1.25, y);
+const cornerAt = y => 0.45 - 0.25 * smooth(0.62, 1.2, y);
+const tuckAt = y => 0.05 * (1 - smooth(0.5, 0.62, y));
 function planCurve(y) {
-  const w = halfWidth(y), uS = pillarAt(y), uf = frontAt(y);
-  const r0 = 0.3 - 0.03 * smooth(1.0, 1.3, y);
-  const rc = Math.max(1e-4, Math.min(r0, 0.92 * w, 0.9 * (uf - uS - w * w / (2 * BOW))));
-  const bc = uf - BOW, fv = w - rc;
-  const fu = bc + Math.sqrt(Math.max(0, (BOW - rc) ** 2 - fv * fv));
-  const tb = Math.atan2(fv, fu - bc);
+  const w = halfWidth(y), uf = frontAt(y), R = bowAt(y), pillar = pillarAt(y);
+  let rc = Math.max(1e-4, Math.min(cornerAt(y), 0.92 * w));
+  if (y >= ROOF.top) rc = Math.max(1e-4, Math.min(rc, 0.9 * (uf - pillar - w * w / (2 * R))));
+  const bc = uf - R, fv = w - rc;
+  const fu = bc + Math.sqrt(Math.max(0, (R - rc) ** 2 - fv * fv));
+  const tb = Math.atan2(fv, fu - bc), uS = Math.min(pillar, fu);
   const half = [[uS, w]];
   for (let i = 0; i <= FILLET; i++) { const a = halfPi - (halfPi - tb) * i / FILLET; half.push([fu + rc * Math.cos(a), fv + rc * Math.sin(a)]); }
-  for (let i = 1; i <= BOW_STEPS; i++) { const a = tb * (1 - i / BOW_STEPS); half.push([bc + BOW * Math.cos(a), BOW * Math.sin(a)]); }
+  for (let i = 1; i <= BOW_STEPS; i++) { const a = tb * (1 - i / BOW_STEPS); half.push([bc + R * Math.cos(a), R * Math.sin(a)]); }
+  // The tuck narrows the plan towards the front without moving the seam.
+  const tuck = tuckAt(y);
+  if (tuck > 0) for (const p of half) p[1] -= tuck * smooth(uS, uS + 0.35, p[0]) * Math.min(1, p[1] / Math.max(1e-6, w));
   return half;
 }
+// Where the flat side skin meets the lofted nose.
+const seamAt = y => planCurve(y)[0][0];
 const planRow = y => { const h = planCurve(y); return [...h.map(([u, v]) => [u, -v]), ...h.slice(0, -1).reverse()]; };
 
 // Position along the car of the cab surface at height y and offset v.

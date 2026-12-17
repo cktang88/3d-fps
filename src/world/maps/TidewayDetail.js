@@ -492,15 +492,8 @@ function entranceCases(d, put) {
 
 function departureLobbies(d, put) {
   for (const s of sides) {
-    // Finish the backdrop behind the lobby route diagrams. A clerestory
-    // and paired rails separate the corrugated dado from the roof.
-    d.box(40.557*s,4.009,0,0.098,2.286,24.99,0x234359,'glass');
-    for (const h of [2.923,4.943]) d.box(40.508*s,h,0,0.103,0.136,24.97,steel,'metal');
-    for (let z=-12;z<=12;z+=2) d.box(40.506*s,3.942,z,0.098,1.91,0.074,black);
-    // The brass-edged kick plates wrap the central sign and finish at
-    // the door guards. A shallow light tray caps the lettering.
-    d.box(33.272*s,0.328,0,0.069,0.614,12.621,steel,'metal');
-    d.box(33.288*s,0.646,0,0.082,0.044,12.63,brass,'metal');
+    // The back wall's upper panels and the gate wall lining are in
+    // TidewayHall. A shallow light tray caps the lettering.
     d.box(33.278*s,0.764,0,0.057,0.164,4.783,ink);
     d.box(33.347*s,3.219,0,0.227,0.094,4.733,black);
     d.box(33.41*s,3.165,0,0.082,0.029,4.285,hot,'light');
@@ -508,8 +501,7 @@ function departureLobbies(d, put) {
       const z = 3.11*t;
       d.box(33.269*s,2.741,z,0.062,4.096,0.974,ink);
       flutes(d,33.3*s,2.749,z,0.95,4.135,s*halfPi);
-      d.box(33.281*s,4.75,4.365*t,0.079,0.226,4.02,steel,'metal');
-      put('spray',33.311*s,0.326,4.354*t,3.712,0.567,s*halfPi,{mirror:s===t});
+      d.box(33.281*s,4.75,4.365*t,0.079,0.226,4.02,0x8d9397,'stainless');
     }
   }
 }

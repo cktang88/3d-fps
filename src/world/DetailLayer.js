@@ -19,8 +19,10 @@ const surfaces = {
   leaf: [null, 0, 0.88, 0],
   // Opt-in indoor finishes with no scan and no outdoor wear: brushed
   // stainless steel and a satin powder coat.
-  stainless: [null, 1, 0.25, 0.3],
+  stainless: [null, 1, 0.25, 0.15],
   powder: [null, 0, 0.5, 0],
+  // Moulded rubber (fenders, gaskets): no metal response, a dull sheen.
+  rubber: [null, 0, 0.85, 0],
 };
 
 // Brushed grain: fine streaks along u, a little drift across them.
@@ -55,6 +57,12 @@ export function detailMaterial(level, kind) {
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, metalness, roughness,
       normalMap: kind === 'stainless' ? brushedNormal() : null, normalScale: new THREE.Vector2(relief, relief) });
     level.mats.applyUnify(material, { grime: 0.03, wet: 0.15, rmin: roughness * 0.8, sat: 1, contact: 0.3, streaks: 0 });
+    return material;
+  }
+  if (kind === 'rubber') {
+    // Outdoor rubber: dull when dry, it takes the shared rain wetness.
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.85 });
+    level.mats.applyUnify(material, { grime: 0.1, wet: 0.6, rmin: 0.3, sat: 1, contact: 0.4, streaks: 0.1 });
     return material;
   }
   if (kind === 'enamel') {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { gateOffset, platformPosts } from './TidewayFinish.js';
+import { ageSign, signMaterial } from './Signage.js';
 
 // Sculpted visual detail for the great hall, its ticket office, café,
 // benches, ceiling and exits. Everything here is visual only: it goes into
@@ -161,8 +162,9 @@ function trussNodes(d) {
         // Weld seam where the fin meets the rafter flange.
         steel.push(new THREE.BoxGeometry(0.03, 0.012, 0.3).rotateX(s * 0.215).translate(x, yt + 0.004, zt));
       }
-      d.add(merge(steel), 0xe4e6e3, 'enamel');
-      d.add(merge(bolts), 0xe4e6e3, 'enamel');
+      // The same clean white paint as the members, bolts included.
+      d.add(merge(steel), 0xe4e6e3, 'powder');
+      d.add(merge(bolts), 0xe4e6e3, 'powder');
     }
   }
 }
@@ -1264,10 +1266,23 @@ function lobbyFinish(d) {
       const tone = new THREE.Color(0xb08458).multiplyScalar(0.96 + 0.08 * Math.abs(Math.sin(z * 91.7)));
       d.box(wx - s * 0.012, 1.45, z, 0.02, 2.7, 0.045, tone, 'wood');
     }
+    // Above the slats: pale acoustic panels in two courses with 8 mm
+    // shadow gaps, in place of the navy clerestory.
+    d.add(new THREE.PlaneGeometry(25, 2.34).rotateY(-s * halfPi).translate(wx - s * 0.002, 3.98, 0), gap, 'powder');
+    for (let i = 0; i < 21; i++) {
+      const z = -12.5 + (i + 0.5) * 25 / 21;
+      for (const [y, h] of [[3.395, 1.15], [4.555, 1.15]]) {
+        const tone = new THREE.Color(0xcfd2d0).multiplyScalar(0.98 + 0.04 * Math.abs(Math.sin(i * 7.1 + y)));
+        d.box(wx - s * 0.008, y, z, 0.012, h - 0.008, 25 / 21 - 0.008, tone, 'powder', 0.002);
+      }
+    }
+    // Ceiling: 30 x 100 mm baffles at 100 mm under a black plenum, their
+    // soffit flush with the stainless bars and clear of the exit fittings.
+    d.add(new THREE.PlaneGeometry(7.35, 25).rotateX(halfPi).translate(s * 36.925, 5.148, 0), 0x0e0f10, 'powder');
     const keep = z => [-6, -3, 0, 3, 6].every(c => Math.abs(z - c) > 0.2) && [-10.15, -9, -7.85, 7.85, 9, 10.15].every(c => Math.abs(z - c) > 0.12);
     for (let z = -12.45; z <= 12.45; z += 0.1) {
       if (!keep(z)) continue;
-      for (const [a, b] of [[33.3, 37], [37, 40.55]]) d.box(s * (a + b) / 2, 5.1, z, b - a, 0.1, 0.03, 0x2a2d30, 'powder');
+      for (const [a, b] of [[33.3, 37], [37, 40.55]]) d.box(s * (a + b) / 2, 4.97, z, b - a, 0.1, 0.03, 0x2a2d30, 'powder');
     }
   }
 }
@@ -1303,6 +1318,66 @@ function lobbies(d, put) {
   }
 }
 
+// ------------------------------------------------------------------ lightboxes
+
+// The station titles, redrawn for indoor lightboxes. Indoors they are
+// maintained: a clean diffuser face in a 25 mm anodised return frame with
+// 3 mm radii and concealed fixings, as on the reference terminals.
+const ink = '#071c30', mint = '#4bf4ed', rose = '#ff609d', sand = '#ffbf56';
+const titles = {
+  A: ['ARRIVALS', mint, 'Ferry terminal'], B: ['TRAM LINK', rose, 'Streetcar interchange'],
+  C: ['PIER 06', sand, 'Ferry departures'], D: ['EAST HALL', mint, 'East concourse'],
+  E: ['WEST HALL', rose, 'West concourse'], T: ['TIDEWAY', mint, 'Passenger terminal'],
+  '06': ['BOARDING', sand, 'Ferry departures'], M: ['MOON CAFE', rose, 'Coffee & pastries'],
+  i: ['TICKETS', mint, 'Fares & information'],
+};
+
+function lightboxAtlas() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024; canvas.height = 640;
+  const c = canvas.getContext('2d'), cells = {};
+  const rect = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
+  const type = (s, x, y, size, col, max) => { c.font = 'bold ' + size + 'px sans-serif'; c.fillStyle = col; c.fillText(s, x, y, max); };
+  Object.entries(titles).forEach(([id, [title, col, caption]], i) => {
+    const x = (i % 2) * 512, y = Math.floor(i / 2) * 128;
+    cells[id] = [x, y];
+    c.save(); c.translate(x, y); c.beginPath(); c.rect(0, 0, 512, 128); c.clip();
+    // An even printed face: no painted rebates, the frame is real.
+    rect(0, 0, 512, 128, '#13283a');
+    rect(10, 10, 108, 108, col);
+    c.textAlign = 'center'; type(id, 64, 95, 86, ink, 92); c.textAlign = 'left';
+    type(title, 138, 78, 64, '#f1f3ee', 356);
+    rect(139, 89, 350, 2.5, col);
+    c.font = '14px Arial, sans-serif'; c.fillStyle = '#c6d2d6'; c.fillText(caption, 139, 109, 228);
+    if (id !== 'T') type('TIDEWAY', 424, 109, 12.5, col, 66);
+    c.restore();
+    ageSign(c, x, y, 512, 128, 0, 'clean');
+  });
+  return { canvas, cells };
+}
+
+function lightboxes(level, d) {
+  const list = level.hallSigns;
+  if (!list?.length) return;
+  delete level.hallSigns;
+  const { canvas, cells } = lightboxAtlas();
+  const faces = [], lip = 0.014;
+  for (const [id, x, y, z, w, h, yaw = 0] of list) {
+    const [cx, cy] = cells[id];
+    const nx = Math.sin(yaw), nz = Math.cos(yaw);
+    // The frame returns to the old insert's back box and stands 6 mm
+    // proud; the diffuser sits 3.5 mm in front of the frame's face.
+    const back = Math.min(0.048, h * 0.09), mid = (0.006 - back) / 2;
+    d.box(x + nx * mid, y, z + nz * mid, w, h, 0.006 + back, 0x26292c, 'stainless', 0.003, yaw);
+    const g = new THREE.PlaneGeometry(w - 2 * lip, h - 2 * lip), uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (cx + 3 + 506 * uv.getX(i)) / canvas.width, 1 - (cy + 3 + 122 * (1 - uv.getY(i))) / canvas.height);
+    }
+    faces.push(g.translate(0, 0, 0.0095).rotateY(yaw).translate(x, y, z));
+  }
+  level.mesh(signMaterial(canvas, 'hallLightboxes', 0.64, 0.3), mergeGeometries(faces), { cast: false });
+}
+
 export function hallDetail(level, d, put) {
   const quad = hallAtlas(), P = hallPatterns(level);
   deck(d);
@@ -1329,6 +1404,7 @@ export function hallDetail(level, d, put) {
   checkinDesks(d, P);
   ticketCounters(d);
   lobbyFinish(d);
+  lightboxes(level, d);
   lobbies(d, put);
   quad.finish(level);
   P.finish();

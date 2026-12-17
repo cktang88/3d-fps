@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Materials } from '../Materials.js';
 
 // Sculpted visual detail for the quay, promenade, ferry, cranes, sea and
@@ -114,9 +115,12 @@ function rope(d, p, q, sag, radius, color, kind = 'laminate', radial = 6, steps 
 // Short-link chain. Alternate links turn a quarter so the strand reads as
 // chain, not rope, even at a few metres.
 let linkTemplate;
-function chain(d, p, q, sag, pitch = 0.14, color = galv) {
-  linkTemplate ??= (() => {
-    const g = new THREE.TorusGeometry(0.044, 0.011, 3, 4).rotateZ(Math.PI / 4).scale(1.55, 1, 1);
+// Stud-less galvanised chain: oval links alternating through 90 degrees.
+// Coarse links are for chains only seen from across the water.
+const linkTemplates = {};
+function chain(d, p, q, sag, pitch = 0.075, color = galv, coarse = false) {
+  const link = linkTemplates[coarse] ??= (() => {
+    const g = new THREE.TorusGeometry(0.03, 0.008, coarse ? 4 : 5, coarse ? 6 : 8).scale(1.6, 1, 1);
     g.deleteAttribute('uv');
     return g;
   })();
@@ -133,37 +137,56 @@ function chain(d, p, q, sag, pitch = 0.14, color = galv) {
     if (i % 2) m.makeBasis(dir, side, up.negate());
     else m.makeBasis(dir, up, side);
     m.setPosition(c);
-    d.add(linkTemplate.clone().applyMatrix4(m), color, 'metal');
+    d.add(link.clone().applyMatrix4(m), color, 'metal');
   }
+}
+// A bow shackle: a U of round bar and its pin, hung from an eye.
+function shackle(d, x, y, z, yaw = 0) {
+  const g = new THREE.TorusGeometry(0.035, 0.009, 5, 10, Math.PI).rotateZ(Math.PI).rotateY(yaw).translate(x, y, z);
+  d.add(g, galv, 'metal');
+  const u = V(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(0.05);
+  d.rod([x - u.x, y, z - u.z], [x + u.x, y, z + u.z], 0.008, galv, 'metal', 5);
 }
 
 // Flat painted lettering: each glyph is a set of strokes on a unit-high
-// grid. Strokes become thin quads laid onto a surface by `onto(u, v)`.
+// grid, laid onto a surface by `onto(u, v)`.
+// Curved strokes are sampled finely (16 segments a quarter turn) so the
+// bowls stay round at 1.45 m letter height.
+const arc = (cx, cy, rx, ry, a0, a1) => {
+  const n = Math.max(2, Math.ceil(Math.abs(a1 - a0) / (halfPi / 16)));
+  return Array.from({ length: n + 1 }, (_, k) => {
+    const t = a0 + (a1 - a0) * k / n;
+    return [cx + rx * Math.cos(t), cy + ry * Math.sin(t)];
+  });
+};
+const spline = pts => new THREE.CatmullRomCurve3(pts.map(([x, y]) => V(x, y, 0)), false, 'centripetal')
+  .getPoints(pts.length * 6).map(v => [v.x, v.y]);
 const glyphs = {
   T: [0.7, [[0, 1], [0.7, 1]], [[0.35, 1], [0.35, 0]]],
   I: [0, [[0, 0], [0, 1]]],
-  D: [0.72, [[0, 0], [0, 1], [0.3, 1], ...Array.from({ length: 9 }, (_, k) => {
-    const t = halfPi - k * Math.PI / 8;
-    return [0.3 + 0.42 * Math.cos(t), 0.5 + 0.5 * Math.sin(t)];
-  }), [0.3, 0], [0, 0]]],
+  D: [0.72, [[0.3, 0], [0, 0], [0, 1], [0.3, 1], ...arc(0.3, 0.5, 0.42, 0.5, halfPi, -halfPi)]],
   E: [0.58, [[0.58, 1], [0, 1], [0, 0], [0.58, 0]], [[0, 0.5], [0.48, 0.5]]],
   W: [0.94, [[0, 1], [0.23, 0], [0.47, 0.72], [0.71, 0], [0.94, 1]]],
   A: [0.72, [[0, 0], [0.36, 1], [0.72, 0]], [[0.14, 0.36], [0.58, 0.36]]],
   Y: [0.7, [[0, 1], [0.35, 0.48], [0.7, 1]], [[0.35, 0.48], [0.35, 0]]],
-  S: [0.62, [[0.6, 0.86], [0.48, 0.97], [0.3, 1], [0.11, 0.94], [0.03, 0.78], [0.1, 0.61], [0.32, 0.51],
-    [0.53, 0.42], [0.62, 0.24], [0.55, 0.07], [0.33, 0], [0.13, 0.03], [0, 0.15]]],
-  R: [0.62, [[0, 0], [0, 1], [0.38, 1], [0.56, 0.93], [0.61, 0.76], [0.56, 0.6], [0.38, 0.53], [0, 0.53]],
-    [[0.32, 0.53], [0.62, 0]]],
-  O: [0.72, Array.from({ length: 17 }, (_, k) => [0.36 + 0.36 * Math.sin(k * tau / 16), 0.5 + 0.5 * Math.cos(k * tau / 16)])],
+  S: [0.62, spline([[0.6, 0.86], [0.48, 0.97], [0.3, 1], [0.11, 0.94], [0.03, 0.78], [0.1, 0.61], [0.32, 0.51],
+    [0.53, 0.42], [0.62, 0.24], [0.55, 0.07], [0.33, 0], [0.13, 0.03], [0, 0.15]])],
+  R: [0.62, [[0, 0], [0, 1], [0.36, 1], ...arc(0.36, 0.765, 0.25, 0.235, halfPi, -halfPi), [0, 0.53]], [[0.32, 0.53], [0.62, 0]]],
+  O: [0.72, arc(0.36, 0.5, 0.36, 0.5, halfPi, halfPi - tau)],
   L: [0.52, [[0, 1], [0, 0], [0.52, 0]]],
-  P: [0.6, [[0, 0], [0, 1], [0.38, 1], [0.56, 0.93], [0.61, 0.76], [0.56, 0.6], [0.38, 0.53], [0, 0.53]]],
+  P: [0.6, [[0, 0], [0, 1], [0.36, 1], ...arc(0.36, 0.765, 0.24, 0.235, halfPi, -halfPi), [0, 0.53]]],
   N: [0.68, [[0, 0], [0, 1], [0.68, 0], [0.68, 1]]],
-  0: [0.56, Array.from({ length: 17 }, (_, k) => [0.28 + 0.28 * Math.sin(k * tau / 16), 0.5 + 0.5 * Math.cos(k * tau / 16)])],
-  6: [0.58, [[0.52, 0.92], [0.36, 1], [0.16, 0.94], [0.04, 0.7], [0, 0.36], [0.08, 0.1], [0.29, 0], [0.5, 0.08], [0.58, 0.3],
-    [0.5, 0.52], [0.29, 0.6], [0.1, 0.52], [0.01, 0.36]]],
+  M: [0.78, [[0, 0], [0, 1], [0.39, 0.38], [0.78, 1], [0.78, 0]]],
+  0: [0.56, arc(0.28, 0.5, 0.28, 0.5, halfPi, halfPi - tau)],
+  4: [0.56, [[0.42, 0], [0.42, 1], [0, 0.32], [0.56, 0.32]]],
+  5: [0.56, [[0.54, 1], [0.07, 1], [0.04, 0.56], ...spline([[0.04, 0.56], [0.3, 0.63], [0.52, 0.5], [0.55, 0.26], [0.42, 0.05], [0.22, 0], [0.02, 0.1]])]],
+  6: [0.58, spline([[0.52, 0.92], [0.36, 1], [0.16, 0.94], [0.04, 0.7], [0, 0.36], [0.08, 0.1], [0.29, 0], [0.5, 0.08], [0.58, 0.3],
+    [0.5, 0.52], [0.29, 0.6], [0.1, 0.52], [0.01, 0.36]])],
   ' ': [0.35],
 };
 
+// Each stroke is one strip with mitred joins (clamped at twice the half
+// width, so sharp vertices like the W's stay blunt) and square open ends.
 function letters(d, text, height, stroke, color, onto, kind = 'enamel', gap = 0.3) {
   let width = 0;
   for (const ch of text) width += (glyphs[ch][0] + gap) * height;
@@ -173,23 +196,43 @@ function letters(d, text, height, stroke, color, onto, kind = 'enamel', gap = 0.
   for (const ch of text) {
     const [w, ...strokes] = glyphs[ch];
     for (const line of strokes) {
-      for (let k = 0; k + 1 < line.length; k++) {
-        const [x0, y0] = line[k], [x1, y1] = line[k + 1];
-        const u0 = cursor + (x0 + 0) * height + half, v0 = y0 * height, u1 = cursor + x1 * height + half, v1 = y1 * height;
-        const len = Math.hypot(u1 - u0, v1 - v0);
-        if (len < 1e-6) continue;
-        const tx = (u1 - u0) / len, ty = (v1 - v0) / len;
-        // Square caps overlap the next stroke so joints stay solid.
-        const ex = tx * half, ey = ty * half, nx = -ty * half, ny = tx * half;
-        const quad = [[u0 - ex + nx, v0 - ey + ny], [u0 - ex - nx, v0 - ey - ny], [u1 + ex - nx, v1 + ey - ny], [u1 + ex + nx, v1 + ey + ny]];
-        const pos = [];
-        for (const [u, v] of quad) pos.push(...onto(u, v));
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        g.setIndex([0, 1, 2, 0, 2, 3]);
-        g.computeVertexNormals();
-        d.add(g, color, kind);
+      const pts = [];
+      for (const [x, y] of line) {
+        const u = cursor + x * height + half, v = y * height;
+        if (!pts.length || Math.hypot(u - pts.at(-1)[0], v - pts.at(-1)[1]) > 1e-5) pts.push([u, v]);
       }
+      const closed = pts.length > 2 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < 1e-4;
+      if (closed) pts.pop();
+      const n = pts.length;
+      if (n < 2) continue;
+      const dir = (i, j) => {
+        const [x0, y0] = pts[i], [x1, y1] = pts[j], l = Math.hypot(x1 - x0, y1 - y0);
+        return [(x1 - x0) / l, (y1 - y0) / l];
+      };
+      const pos = [];
+      for (let i = 0; i < n; i++) {
+        const prev = closed || i > 0 ? dir((i - 1 + n) % n, i) : null;
+        const next = closed || i < n - 1 ? dir(i, (i + 1) % n) : null;
+        const t0 = prev ?? next, t1 = next ?? prev;
+        let mx = -(t0[1] + t1[1]), my = t0[0] + t1[0];
+        const ml = Math.hypot(mx, my) || 1;
+        mx /= ml; my /= ml;
+        const scale = half / Math.max(0.5, mx * -t0[1] + my * t0[0]);
+        let [u, v] = pts[i];
+        if (!prev) { u -= t1[0] * half; v -= t1[1] * half; }
+        if (!next) { u += t0[0] * half; v += t0[1] * half; }
+        pos.push(...onto(u + mx * scale, v + my * scale), ...onto(u - mx * scale, v - my * scale));
+      }
+      const index = [];
+      for (let i = 0; i < (closed ? n : n - 1); i++) {
+        const a = 2 * i, b = 2 * ((i + 1) % n);
+        index.push(a, a + 1, b + 1, a, b + 1, b);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(index);
+      g.computeVertexNormals();
+      d.add(g, color, kind);
     }
     cursor += (w + gap) * height;
   }
@@ -231,7 +274,7 @@ function dish(a, y, top) {
   let k = 0;
   while (k < seams.length - 2 && y > seams[k + 1]) k++;
   const plate = Math.sin(Math.PI * clamp01((y - seams[k]) / (seams[k + 1] - seams[k])));
-  return 0.011 * (0.5 - 0.5 * Math.cos(tau * a / 0.8)) * plate * smooth(-29, -26, a) * smooth(23, 20, a);
+  return 0.022 * (0.5 - 0.5 * Math.cos(tau * a / 0.8)) * plate * smooth(-29, -26, a) * smooth(23, 20, a);
 }
 // Yaw that turns a +z facing plate onto the side shell at (a, y).
 const hullYaw = (a, y) => Math.atan2(-(halfBreadth(a + 0.1, y) - halfBreadth(a - 0.1, y)) / 0.2, 1);
@@ -258,7 +301,24 @@ function hull(d) {
       if (w > 0) c.lerp(hash(Math.round(a * 7), Math.round(y * 9)) > 0.45 ? scrape : rust, 0.55 * w);
     }
     c.lerp(grime, 0.55 * smooth(0.35, BOOT, y));
-  }), 0xffffff, 'enamel');
+  }), 0xffffff, 'powder');
+  // Half-round weld seams along the strakes, and plate butts every 9.6 m.
+  for (const y of [0.85, 2.05, 3.25]) {
+    const pts = [];
+    for (let a = -33; a <= 30.01; a += 0.9) pts.push([a, y, ZC + halfBreadth(a, y) - dish(a, y, sheer(a)) + 0.002]);
+    d.pipe(pts, 0.006, hullBlack, 'powder', 4, pts.length * 2);
+  }
+  for (let a = -28.8; a < 26; a += 9.6) {
+    const pts = [];
+    for (let y = BOOT + 0.05; y < sheer(a) - 0.1; y += 0.4) pts.push([a, y, ZC + halfBreadth(a, y) + 0.002]);
+    d.pipe(pts, 0.006, hullBlack, 'powder', 4, pts.length * 2);
+  }
+  // Draught marks at stem and stern, metres in 0.1 m figures.
+  for (const [a, off] of [[33.7, 0.3], [-35.2, -0.3]]) {
+    for (const [txt, y] of [['4M', -0.2], ['5', 0.8], ['6', 1.8]]) {
+      letters(d, txt, 0.1, 0.018, 0xeef0ea, (u, v) => [a + off + u, y + v, ZC + halfBreadth(a + off + u, y + v) + 0.012]);
+    }
+  }
   // Bottom from the keel line round the bilge to the boot-top.
   const R = 1.2, yb = KEEL + R;
   const rows = [[KEEL, 0], [KEEL, 1], [yb - R * Math.cos(Math.PI / 6), 2], [yb - R * Math.cos(Math.PI / 3), 3],
@@ -269,13 +329,13 @@ function hull(d) {
     const theta = [0, 0, Math.PI / 6, Math.PI / 3][type] ?? halfPi;
     const b = type === 0 ? 0 : type < 4 ? flat + R * Math.sin(theta) : halfBreadth(a, y);
     out[0] = a; out[1] = y; out[2] = ZC + b;
-  }, ([, y], c) => c.copy(red).multiplyScalar(y > -1.05 ? 1 : 0.7)), 0xffffff, 'enamel');
+  }, ([, y], c) => c.copy(red).multiplyScalar(y > -1.05 ? 1 : 0.7)), 0xffffff, 'powder');
   // Transom: a flat plate from the centreline to the side shell.
   const transom = [...rows.slice(4).map(r => r[0]), ...Array.from({ length: 8 }, (_, k) => lerp(0.3, sheer(-37), k / 7))];
   d.add(sheet(1, transom.length - 1, (u, v, out, i, j) => {
     const y = transom[j], a = sternA(y);
     out[0] = a; out[1] = y; out[2] = ZC + u * halfBreadth(a, y);
-  }, ([, y], c) => c.copy(y < BOOT ? red : black)), 0xffffff, 'enamel');
+  }, ([, y], c) => c.copy(y < BOOT ? red : black)), 0xffffff, 'powder');
   // Stern door, closed: a heavy plate framed by hinges and locking cleats.
   const sx = sternA(1.6) - 0.03;
   for (const [b, w] of [[2.4, 0.07], [-2.4, 0.07]]) d.box(sx, 2.2, ZC + b, 0.06, 3.6, w, 0x2a2d2f, 'metal');
@@ -388,7 +448,7 @@ function house(d, a0, a1, w, y0, y1, front, color = shipWhite, aft = 0.6) {
   });
   g.deleteAttribute('uv');
   g.rotateX(halfPi).translate(0, y1 - bevel, ZC);
-  return d.add(g, color, 'enamel');
+  return d.add(g, color, 'powder');
 }
 
 // The deck edge plating stands proud of the house front as a drip band.
@@ -398,7 +458,7 @@ function deckEdge(d, a0, a1, w, y, front, color = shipWhite) {
   });
   g.deleteAttribute('uv');
   g.rotateX(halfPi).translate(0, y + 0.02, ZC);
-  d.add(g, color, 'enamel');
+  d.add(g, color, 'powder');
 }
 
 // Window template cache: an extruded frame ring and its glazing.
@@ -433,7 +493,7 @@ const cabinState = (i, key, dark, cool) => {
   const seed = hash(i, key);
   return seed < dark ? 0 : seed < cool ? 2 : 1;
 };
-const cabinGlow = (state, seed) => state ? glow(state === 1 ? (seed > 0.5 ? 0xffc98a : 0xffb877) : 0xcfe0ff, (state === 1 ? 1.5 : 1.2) + 1.1 * seed) : null;
+const cabinGlow = (state, seed) => state ? glow(state === 1 ? (seed > 0.5 ? 0xffc98a : 0xffb877) : 0xcfe0ff, (state === 1 ? 0.9 : 0.8) + 0.7 * seed) : null;
 const doors = [-17.4, -2.2, 12.4];
 const cabinRows = [
   // y, half height, first a, pitch, count, half width, hash keys, dark and cool cut-offs
@@ -462,32 +522,101 @@ function shipWindow(d, x, y, z, yaw, w, h, r, state, seed, tilt = 0) {
   const { frame, pane } = windowParts(w, h, r);
   const m = new THREE.Matrix4().makeRotationY(yaw).multiply(new THREE.Matrix4().makeRotationX(tilt)).setPosition(x, y, z);
   d.add(frame.clone().applyMatrix4(m), frameDark, 'enamel');
-  const glass = pane.clone();
-  if (state) {
-    const base = cabinGlow(state, seed);
-    const p = glass.attributes.position, col = [];
-    for (let i = 0; i < p.count; i++) {
-      const v = clamp01((p.getY(i) + h / 2) / h), u = Math.min(1, Math.abs(p.getX(i)) / (w / 2));
-      const c = base.clone().multiplyScalar((0.32 + 0.68 * v ** 1.6) * (1 - 0.35 * u * u));
-      col.push(c.r, c.g, c.b);
-    }
-    glass.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    d.add(glass.applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.01))), 0xffffff, 'light');
-    // Drawn curtains at the jambs, and a lowered blind on some.
-    if (seed > 0.25) {
-      const cw = w * (0.12 + 0.2 * hash(seed * 1e4, 2)), tone = [0x6b4c3a, 0x3d4a5a, 0x8a7a62, 0x5a3438][Math.floor(seed * 40) % 4];
-      for (const k of sides) {
-        const g = new THREE.PlaneGeometry(cw, h * 0.96).translate(k * (w / 2 - cw / 2 - 0.01), 0, 0.022);
-        d.add(g.applyMatrix4(m), tone, 'laminate');
-      }
-    }
-    if (seed < 0.4) {
-      const bh = h * (0.15 + 0.5 * hash(seed * 1e4, 5));
-      d.add(new THREE.PlaneGeometry(w * 0.98, bh).translate(0, h / 2 - bh / 2, 0.024).applyMatrix4(m), 0xb8ad98, 'laminate');
-    }
-  } else {
-    d.add(glass.applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.012))), 0x0c1216, 'glass');
+  cabinPane(pane, m, w, h, state, seed);
+}
+
+// Cabins seen through the glass. Every pane carries its own room: the
+// shader casts the view ray into a box 2.4 m deep and shades what it meets
+// (ceiling and its light strip 0.6 m in, back wall, floor, bronze side
+// walls), with pleated curtains 0.15 m and blinds 0.06 m behind the glass.
+// The pane itself is dark gloss glass 12 mm proud, so it mirrors the night.
+const cabinPanes = [];
+function cabinPane(pane, m, w, h, state, seed) {
+  const g = pane.clone(), p = g.attributes.position, n = p.count;
+  const axis = V(1, 0, 0).transformDirection(m), lamp = cabinGlow(state, seed) ?? new THREE.Color(0, 0, 0);
+  const local = [], room = [], ax = [], lit = [];
+  for (let i = 0; i < n; i++) {
+    local.push(p.getX(i), p.getY(i));
+    room.push(w / 2, h / 2, seed, state);
+    ax.push(axis.x, axis.y, axis.z);
+    lit.push(lamp.r, lamp.g, lamp.b);
   }
+  g.setAttribute('aLocal', new THREE.Float32BufferAttribute(local, 2));
+  g.setAttribute('aRoom', new THREE.Float32BufferAttribute(room, 4));
+  g.setAttribute('aAxis', new THREE.Float32BufferAttribute(ax, 3));
+  g.setAttribute('aLamp', new THREE.Float32BufferAttribute(lit, 3));
+  cabinPanes.push(g.applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.012))));
+}
+const CABIN_GLSL = /* glsl */`
+  varying vec2 vLocal; varying vec4 vRoom; varying vec3 vAxis, vLamp, vCabW, vCabN;
+  float cHash(float x) { return fract(sin(x * 91.7) * 43758.5453); }
+  vec3 cabin() {
+    vec3 N = normalize(vCabN), T = normalize(vAxis - N * dot(vAxis, N)), B = cross(N, T);
+    vec3 ray = normalize(vCabW - cameraPosition);
+    vec3 rd = vec3(dot(ray, T), dot(ray, B), min(dot(ray, N), -.002));
+    rd.xy = sign(rd.xy) * max(abs(rd.xy), vec2(1e-4));
+    vec3 ro = vec3(vLocal, 0.);
+    float seed = vRoom.z, RW = vRoom.x + .7, F = -vRoom.y - .75, C = vRoom.y + .45, D = 2.4;
+    float tx = ((rd.x > 0. ? RW : -RW) - ro.x) / rd.x;
+    float ty = ((rd.y > 0. ? C : F) - ro.y) / rd.y;
+    float tz = (-D - ro.z) / rd.z;
+    float t = min(tx, min(ty, tz));
+    vec3 h = ro + rd * t;
+    float up = clamp((h.y - F) / (C - F), 0., 1.);
+    vec3 bronze = vec3(.434, .254, .122), wall = vec3(.584, .434, .254);
+    vec3 col;
+    if (t == tz) {
+      col = wall * .5 * (.35 + .8 * up);
+      // A picture or a cabin door on some back walls.
+      vec2 q = abs(h.xy - vec2(.5 * (cHash(seed) - .5) * RW, .15));
+      col *= 1. - .45 * step(cHash(seed + 3.) * .5, .25) * step(q.x, .32) * step(q.y, .22);
+    } else if (t == ty && rd.y > 0.) {
+      float strip = (1. - smoothstep(.05, .09, abs(h.z + .6))) * (1. - smoothstep(RW - .5, RW - .3, abs(h.x)));
+      col = vec3(1., .871, .686) * 2. * strip + wall * .25;
+    } else if (t == ty) {
+      col = bronze * .15 * (1. - .5 * smoothstep(-.4, -2.4, h.z));
+    } else {
+      col = bronze * .45 * (.3 + .7 * up) * (1. - .4 * smoothstep(-.5, -2.4, h.z));
+    }
+    // Pleated curtains drawn to the jambs, back-lit by the room.
+    float tc = (-.15 - ro.z) / rd.z;
+    vec2 hc = ro.xy + rd.xy * tc;
+    float cw = vRoom.x * (.16 + .26 * cHash(seed + 7.));
+    if (seed > .25 && abs(hc.x) > vRoom.x - cw && tc < t) {
+      vec3 fabric = mix(vec3(.15, .07, .04), vec3(.26, .2, .12), cHash(seed + 11.));
+      col = fabric * .35 * 2.2 * (.55 + .45 * sin(hc.x * 69.8));
+      t = tc;
+    }
+    // A lowered blind with its slats on some.
+    float tb = (-.06 - ro.z) / rd.z;
+    vec2 hb = ro.xy + rd.xy * tb;
+    float drop = 2. * vRoom.y * (.15 + .5 * cHash(seed + 5.));
+    if (seed < .4 && hb.y > vRoom.y - drop && tb < t) col = vec3(.48, .42, .33) * .3 * (.8 + .2 * step(.5, fract(hb.y / .05)));
+    vec3 light = vLamp + vec3(.004, .005, .007);
+    float fres = .04 + .96 * pow(1. - clamp(-dot(ray, N), 0., 1.), 5.);
+    return col * light * (1. - fres);
+  }
+`;
+function cabinMesh(level) {
+  if (!cabinPanes.length) return;
+  const g = mergeGeometries(cabinPanes.splice(0));
+  const m = new THREE.MeshStandardMaterial({ name: 'cabinGlass', color: 0x040506, roughness: 0.04, metalness: 0 });
+  m.userData.noUnify = true;
+  level.mats.surfaceOf.set(m, 'glass');
+  m.customProgramCacheKey = () => 'tideway-cabins';
+  m.onBeforeCompile = shader => {
+    shader.vertexShader = `attribute vec2 aLocal; attribute vec4 aRoom; attribute vec3 aAxis, aLamp;
+      varying vec2 vLocal; varying vec4 vRoom; varying vec3 vAxis, vLamp, vCabW, vCabN;
+` + shader.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+      vLocal = aLocal; vRoom = aRoom; vAxis = aAxis; vLamp = aLamp;
+      vCabW = (modelMatrix * vec4(transformed, 1.)).xyz; vCabN = normalize(mat3(modelMatrix) * objectNormal);`);
+    shader.fragmentShader = CABIN_GLSL + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += cabin();`);
+  };
+  const mesh = new THREE.Mesh(g, m);
+  mesh.name = 'tideway-cabins';
+  mesh.receiveShadow = false;
+  level.group.add(mesh);
 }
 
 // Weathertight steel door: radiused leaf, coaming, dogs and a small light.
@@ -657,23 +786,27 @@ function superstructure(d, put) {
     g.deleteAttribute('uv');
     d.add(g.rotateX(halfPi).translate(0, y0 + 0.08, ZC), 0x8d948f, 'enamel');
   }
-  // Vertical plate butts between the window bays.
-  for (const [a0, a1, y0, y1, pitch] of [[-30.4, 18.6, 3.7, 6.1, 2.4], [-28.4, 17.5, 6.35, 8.85, 2.5]]) {
-    for (let a = a0; a < a1; a += pitch) d.box(a, (y0 + y1) / 2, ZC + 7.045, 0.014, y1 - y0, 0.006, seam, 'enamel');
+  // Dished plating on the berth side, with 6 mm weld beads at the butts.
+  plating(d, -30.3, 18.9, 3.68, 6.22, ZC + 7.04);
+  plating(d, -28.3, 17.7, 6.38, 8.92, ZC + 7.04);
+  plating(d, 9.7, 16.6, 9.08, 11.62, ZC + 7.04);
+  for (const [a0, a1, y0, y1, pitch] of [[-30.4, 18.6, 3.7, 6.2, 2.4], [-28.4, 17.5, 6.4, 8.9, 2.5]]) {
+    for (let a = a0 + 1.2; a < a1; a += pitch) d.rod([a, y0, ZC + 7.046], [a, y1, ZC + 7.046], 0.003, seam, 'powder', 4);
   }
+  for (const y of [5.05 + 0.95, 7.65 + 1.0]) d.rod([-30.2, y, ZC + 7.046], [18.6, y, ZC + 7.046], 0.003, seam, 'powder', 4);
   // Deck A: cabin windows.
   for (let i = 0; i < 26; i++) {
     const a = -29.4 + i * 1.9;
     if (doors.some(x => Math.abs(x - a) < 0.9)) continue;
     shipWindow(d, a, SHIP.deckA, ZC + 7.04, 0, 1.0, 0.74, 0.14, cabinState(i, 101, 0.36, 0.5), hash(i, 102));
-    if (hash(i, 103) > 0.55) stain(d, a + 0.35 * (hash(i, 104) - 0.5), SHIP.deckA - 0.46, ZC + 7.046, 0.07, 0.5 + 0.9 * hash(i, 105));
+    if (hash(i, 103) > 0.45) stain(d, a + (hash(i, 104) > 0.5 ? 0.5 : -0.5), SHIP.deckA - 0.38, ZC + 7.048, 0.03, 0.4 + 1.0 * hash(i, 105));
   }
   for (const a of doors) shipDoor(d, a, 3.62, ZC + 7.04);
   // Deck B: panoramic lounge windows.
   for (let i = 1; i < 19; i++) {
     const a = -27.6 + i * 2.5;
     shipWindow(d, a, SHIP.deckB, ZC + 7.04, 0, 2.0, 1.32, 0.2, cabinState(i, 201, 0.12, 0.24), hash(i, 202));
-    if (hash(i, 203) > 0.6) stain(d, a - 0.9 + 1.8 * hash(i, 204), SHIP.deckB - 0.75, ZC + 7.046, 0.06, 0.6 + 0.8 * hash(i, 205));
+    if (hash(i, 203) > 0.45) stain(d, a + (hash(i, 204) > 0.5 ? 1.0 : -1.0), SHIP.deckB - 0.68, ZC + 7.048, 0.03, 0.4 + 1.0 * hash(i, 205));
   }
   // Forward lounge: windows wrap round the rounded front of deck B and C.
   for (const [a1, w, front, y, n, ww, hh] of [[22, 7.0, 4.2, SHIP.deckB, 7, 1.5, 1.3], [20.5, 7.0, 3.8, 10.35, 7, 1.35, 1.2]]) {
@@ -754,10 +887,31 @@ function superstructure(d, put) {
 }
 
 // A thin grey run below a window or scupper, fading into the paint.
+// A rust weep running down from a window corner or fitting.
 function stain(d, x, y, z, w, len) {
-  const g = new THREE.PlaneGeometry(w, len, 1, 2);
-  g.setAttribute('color', new THREE.Float32BufferAttribute([0.72, 0.72, 0.7, 0.72, 0.72, 0.7, 0.86, 0.86, 0.84, 0.86, 0.86, 0.84, 1, 1, 1, 1, 1, 1], 3));
-  d.add(g.translate(x, y - len / 2, z), shipWhite, 'enamel');
+  const g = new THREE.PlaneGeometry(w, len, 1, 3), top = linear(0x7a4a2e), foot = linear(shipWhite).multiplyScalar(0.9);
+  const col = [];
+  for (let j = 0; j <= 3; j++) for (let i = 0; i <= 1; i++) {
+    const c = top.clone().lerp(foot, (j / 3) ** 0.7);
+    col.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  d.add(g.translate(x, y - len / 2, z), 0xffffff, 'powder');
+}
+
+// Shell plating laid over a straight house side: plates dish 5 mm between
+// frames at 0.7 m, and a grey grime band hangs under the deck edge above.
+function plating(d, a0, a1, y0, y1, z) {
+  const white = linear(shipWhite), grime = linear(0xb9bbb2);
+  const cols = Math.ceil((a1 - a0) / 0.233), rows = Math.max(3, Math.ceil((y1 - y0) / 0.5));
+  d.add(sheet(cols, rows, (u, v, out) => {
+    const a = lerp(a0, a1, u), y = lerp(y0, y1, v), f = 0.5 + 0.5 * Math.cos(tau * (a - a0) / 0.7);
+    out[0] = a; out[1] = y; out[2] = z + 0.006 - 0.004 * (1 - f) * Math.sin(Math.PI * v);
+  }, ([a, y], c, i) => {
+    c.copy(white).multiplyScalar(0.95 + 0.06 * hash(Math.floor((a - a0) / 2.4), 61));
+    c.lerp(grime, 0.75 * smooth(y1 - 0.25, y1 - 0.02, y));
+    c.lerp(grime, 0.35 * smooth(y0 + 0.2, y0, y));
+  }), 0xffffff, 'powder');
 }
 
 export function ferry(d, put) {
@@ -770,31 +924,63 @@ export function ferry(d, put) {
 // Cast tee bollard after the Trelleborg pattern: bolted base plate, a
 // filleted stem and a crowned two-horned head. Rust gathers under the
 // horns and round the bolts. `yaw` turns the horns along the line pull.
-function teeBollard(d, x, y, z, scale = 1, yaw = 0, kind = 'paint', stem = 1, far = false) {
-  const s = scale, iron = linear(castIron), rust = linear(0x4b2414), lift = 0.3 * (stem - 1);
-  // Teardrop base plate with its bolts.
+// Cast tee bollard after the Trelleborg pattern. A teardrop base plate
+// with grouted bolt pockets, a filleted stem, and a head whose plan is a
+// round body with two horns (tips r 0.09 reaching 0.36): 35 degree
+// undersides drooping under the horns, a 0.07 m vertical rim with 20 mm
+// rounded edges and a flat crown. Yellow, or black with a band polished
+// bright where the ropes run. Sizes are in units of `scale`.
+const tan35 = Math.tan(35 * Math.PI / 180);
+const smax = (a, b, k) => k * Math.log(Math.exp(a / k) + Math.exp(b / k));
+function bollardPlan(theta) {
+  const c = 0.27, rl = 0.09, sn = c * Math.sin(theta), horn = Math.abs(sn) < rl ? c * Math.abs(Math.cos(theta)) + Math.sqrt(rl * rl - sn * sn) : 0;
+  return smax(0.17, horn, 0.015);
+}
+function teeBollard(d, x, y, z, scale = 1, yaw = 0, finish = 'yellow', stem = 1, far = false) {
+  const s = scale, lift = 0.3 * (stem - 1), yellow = finish === 'yellow';
+  const paint = linear(yellow ? 0xe8c21a : castIron), rust = linear(0x5e2f17), bare = linear(0x77746c);
+  const place = g => g.rotateY(-yaw).translate(x, y, z);
+  // Base plate: a teardrop pointing along the pull, with six bolts sunk
+  // in grouted pockets.
   const plate = new THREE.Shape();
-  plate.absarc(0, 0, 0.3 * s, 0, tau, false);
-  const base = new THREE.ExtrudeGeometry(plate, { depth: 0.045 * s, bevelEnabled: true, bevelThickness: 0.012 * s, bevelSize: 0.012 * s, bevelSegments: 1, curveSegments: far ? 6 : 18 });
+  plate.absarc(0, 0, 0.3 * s, -0.75 * Math.PI, 0.75 * Math.PI, false);
+  plate.lineTo(-0.48 * s, 0);
+  plate.closePath();
+  const base = new THREE.ExtrudeGeometry(plate, { depth: 0.045 * s, bevelEnabled: true, bevelThickness: 0.012 * s, bevelSize: 0.012 * s, bevelSegments: 1, curveSegments: far ? 6 : 16 });
   base.deleteAttribute('uv');
-  d.add(base.rotateX(-halfPi).translate(x, y + 0.012 * s, z), castIron, kind);
-  for (let k = 0; k < (far ? 0 : 6); k++) {
-    const a = yaw + (k + 0.5) * tau / 6;
-    lathe(d, x + 0.22 * s * Math.cos(a), y + 0.06 * s, z + 0.22 * s * Math.sin(a), [[0.035 * s, 0], [0.035 * s, 0.025 * s], [0.02 * s, 0.035 * s], [0, 0.036 * s]], 0x2a2420, kind, 6);
+  d.add(place(base.rotateX(-halfPi).translate(0, 0.012 * s, 0)), yellow ? 0xc9a820 : castIron, 'powder');
+  if (!far) for (let k = 0; k < 6; k++) {
+    const a = (k + 0.5) * tau / 6, u = 0.22 * s * Math.cos(a), w = 0.22 * s * Math.sin(a);
+    d.add(place(new THREE.CircleGeometry(0.045 * s, 10).rotateX(-halfPi).translate(u, 0.07 * s, w)), 0x55534e, 'stone');
+    d.add(place(new THREE.CylinderGeometry(0.022 * s, 0.025 * s, 0.03 * s, 6).translate(u, 0.085 * s, w)), 0x2a2420, 'metal');
   }
-  // Stem with a cast fillet into the plate.
-  lathe(d, x, y + 0.06 * s, z, [[0.2, 0], [0.165, 0.02], [0.145, 0.06], [0.138, 0.12], [0.135, 0.3 + lift], [0.142, 0.33 + lift]].map(([r, h]) => [r * s, h * s]), castIron, kind, far ? 8 : 18);
-  // Head: a lofted section whose plan stretches into two horns.
-  const profile = [[0.55, 0.3], [0.82, 0.325], [0.97, 0.36], [1.0, 0.4], [0.97, 0.445], [0.86, 0.475], [0.55, 0.493], [0, 0.5]];
-  const head = sheet(far ? 12 : 28, profile.length - 1, (u, v, out, i, j) => {
-    const theta = -u * tau, [k, h] = profile[j];
-    const r = (0.16 + 0.19 * Math.abs(Math.cos(theta)) ** 1.6) * k * s;
-    out[0] = x + r * Math.cos(theta + yaw); out[1] = y + 0.06 * s + (h + lift) * s; out[2] = z + r * Math.sin(theta + yaw);
+  // Stem, filleted into the plate; the rope band is polished on black ones.
+  const rimY = (0.39 + lift) * s, prof = [[0.2, 0.06], [0.165, 0.08], [0.145, 0.12], [0.138, 0.18], [0.135, 0.3 + lift], [0.135, 0.38 + lift]];
+  const stemG = new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r * s, h * s)), far ? 8 : 20);
+  stemG.deleteAttribute('uv');
+  const sp = stemG.attributes.position, scol = [];
+  for (let i = 0; i < sp.count; i++) {
+    const h = sp.getY(i) / s, c = paint.clone();
+    if (!yellow && h > 0.2 + lift && h < 0.33 + lift) c.lerp(bare, 0.75);
+    if (h < 0.1) c.lerp(rust, 0.5);
+    scol.push(c.r, c.g, c.b);
+  }
+  stemG.setAttribute('color', new THREE.Float32BufferAttribute(scol, 3));
+  d.add(place(stemG), 0xffffff, 'powder');
+  // Head rows: underside from the stem out to the rim, the rounded rim, the crown.
+  const head = sheet(far ? 14 : 40, 8, (u, v, out, i, j) => {
+    const theta = -u * tau, r = bollardPlan(theta), drop = tan35 * (r - 0.14);
+    const [rr, yy] = [[0.14, -drop], [(0.14 + r) / 2, -drop / 2], [r - 0.01, 0], [r, 0.02], [r, 0.05],
+      [r - 0.006, 0.064], [r - 0.02, 0.07], [0.55 * r, 0.073], [0, 0.075]][j];
+    out[0] = rr * s * Math.cos(theta); out[1] = rimY + yy * s; out[2] = rr * s * Math.sin(theta);
   }, ([px, py, pz], c, i, j) => {
-    const under = j < 2 ? 0.5 : 0;
-    c.copy(iron).lerp(rust, under + 0.3 * hash(i, j + 9));
+    c.copy(paint);
+    const tip = smooth(0.2, 0.34, Math.hypot(px, pz) / s);
+    if (j < 3) c.lerp(rust, (yellow ? 0.55 : 0.35) * (0.5 + 0.5 * hash(i, j + 9)));
+    else if (yellow) c.lerp(rust, 0.4 * tip * hash(i, j + 3));
+    else if (j > 5) c.lerp(bare, 0.25 * hash(i, j + 5));
   });
-  d.add(head, 0xffffff, kind);
+  d.add(place(head), 0xffffff, 'powder');
 }
 
 // Galvanised post with a ball top and a cast eye for the chain.
@@ -853,24 +1039,56 @@ function lifebuoyCabinet(d, x, y, z, yaw = 0, post = true) {
 }
 
 // Cylindrical rubber fender hung on two chains from eye plates.
+// Rubber goes on black with a grey salt bloom on its upper faces and a
+// darker, wet lower third. Call on geometry already in world space.
+function rubberize(g, y0, y1) {
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const p = g.attributes.position, n = g.attributes.normal, base = linear(0x161616), salt = linear(0x4d4b46), col = [];
+  for (let i = 0; i < p.count; i++) {
+    const c = base.clone().lerp(salt, 0.7 * smooth(0.4, 0.95, n.getY(i)) * (0.7 + 0.3 * hash(i, 13)));
+    if (p.getY(i) < lerp(y0, y1, 1 / 3)) c.multiplyScalar(0.65);
+    col.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+// Chain-hung cylindrical fender with an open bore and a bar through it.
 function cylinderFender(d, x, y, z, len = 1.8, od = 0.7, out = -1) {
-  const g = new THREE.LatheGeometry([[od * 0.25, 0], [od * 0.5, 0], [od * 0.5, len], [od * 0.25, len]].map(([r, h]) => new THREE.Vector2(r, h)), 20);
+  const ri = od * 0.22, ro = od * 0.5;
+  const g = new THREE.LatheGeometry([[ri, len], [ri, 0], [ro - 0.03, 0], [ro, 0.03], [ro, len - 0.03], [ro - 0.03, len], [ri, len]].map(([r, h]) => new THREE.Vector2(r, h)), 20);
   g.deleteAttribute('uv');
-  d.add(g.rotateZ(-halfPi).translate(x - len / 2, y, z + out * od * 0.5), rubber, 'metal');
-  d.rod([x - len / 2 - 0.12, y, z + out * od * 0.5], [x + len / 2 + 0.12, y, z + out * od * 0.5], 0.04, galv, 'metal', 6);
+  g.rotateZ(-halfPi).translate(x - len / 2, y, z + out * od * 0.5);
+  d.add(rubberize(g, y - ro, y + ro), 0xffffff, 'rubber');
+  d.rod([x - len / 2 - 0.12, y, z + out * od * 0.5], [x + len / 2 + 0.12, y, z + out * od * 0.5], 0.05, galv, 'metal', 8);
   for (const k of sides) {
     const ex = x + k * (len / 2 + 0.08);
     d.box(ex, y + 0.75, z + out * 0.01, 0.16, 0.16, 0.03, galv, 'metal');
-    chain(d, [ex, y + 0.72, z + out * 0.05], [ex, y + 0.02, z + out * od * 0.5], 0.02, 0.1);
+    chain(d, [ex, y + 0.72, z + out * 0.05], [ex, y + 0.02, z + out * od * 0.5], 0.02, 0.075, galv, true);
   }
 }
 
 // Recessed quay ladder with yellow grab hoops above the coping.
+// Quay ladder: galvanised stringers and rungs down the face, and two
+// grab hoops in yellow 42 mm tube arching 1.05 m over the coping.
 function quayLadder(d, x, yTop, z, out = -1, depth = 3.2, far = false) {
+  const yellow = linear(0xf2b705), rust = linear(0x6b3a1e);
   for (const k of sides) {
     d.box(x + k * 0.22, yTop - depth / 2, z + out * 0.06, 0.06, depth, 0.016, galv, 'metal');
-    d.pipe([[x + k * 0.22, yTop - 0.02, z + out * 0.06], [x + k * 0.22, yTop + 0.75, z + out * 0.02], [x + k * 0.26, yTop + 1.02, z - out * 0.12],
-      [x + k * 0.26, yTop + 0.75, z - out * 0.3], [x + k * 0.26, yTop + 0.02, z - out * 0.34]], 0.024, 0xe2b324, 'paint', far ? 4 : 6, far ? 8 : 16);
+    const pts = [V(x + k * 0.22, yTop - 0.05, z + out * 0.06), V(x + k * 0.22, yTop + 0.85, z + out * 0.06)];
+    for (let i = 1; i < 12; i++) {
+      const t = i / 12 * Math.PI;
+      pts.push(V(x + k * 0.22, yTop + 0.85 + 0.2 * Math.sin(t), z - out * 0.14 + out * 0.2 * Math.cos(t)));
+    }
+    pts.push(V(x + k * 0.22, yTop + 0.85, z - out * 0.34), V(x + k * 0.22, yTop, z - out * 0.34));
+    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.1), far ? 14 : 40, 0.021, far ? 4 : 8);
+    g.deleteAttribute('uv');
+    const p = g.attributes.position, col = [];
+    for (let i = 0; i < p.count; i++) {
+      const c = yellow.clone().lerp(rust, 0.8 * smooth(yTop + 0.15, yTop, p.getY(i)) * (0.6 + 0.4 * hash(i, 5)));
+      col.push(c.r, c.g, c.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    d.add(g, 0xffffff, 'powder');
   }
   for (let y = yTop - 0.3; y > yTop - depth; y -= 0.3) d.rod([x - 0.22, y, z + out * 0.06], [x + 0.22, y, z + out * 0.06], 0.017, galv, 'metal', far ? 3 : 5);
 }
@@ -909,19 +1127,22 @@ function berth(d, put) {
     if (x1 - x0 < 1) continue;
     const g = new THREE.ExtrudeGeometry(dShape, { depth: x1 - x0, bevelEnabled: false, curveSegments: 8 });
     g.deleteAttribute('uv');
-    d.add(g.rotateY(halfPi).translate(x0, -0.34, ledge.z1), rubber, 'metal');
+    d.add(rubberize(g.rotateY(halfPi).translate(x0, -0.34, ledge.z1), -0.46, -0.22), 0xffffff, 'rubber');
   }
   for (const x of ladders) quayLadder(d, x, 0, ledge.z1);
   for (let x = -36; x <= 36; x += 9) if (!ladders.some(l => Math.abs(l - x) < 2) && !dolphins.some(f => Math.abs(f.x - x) < 2.5)) cylinderFender(d, x, -0.82, ledge.z1);
   // Safety chain on posts along the edge in front of the promenade.
   const posts = [];
-  for (let x = -24; x <= 24.01; x += 2.4) posts.push(x);
+  for (let x = -9.6; x <= 9.61; x += 2.4) posts.push(x);
   const clear = x => !dolphins.some(f => Math.abs(f.x - x) < 2.2);
   posts.forEach((x, k) => {
     if (!clear(x)) return;
     chainPost(d, x, 0, ledge.z1 + 0.22);
     const next = posts[k + 1];
-    if (next !== undefined && clear(next) && !ladders.some(l => l > x && l < next)) chain(d, [x, 0.86, ledge.z1 + 0.22], [next, 0.86, ledge.z1 + 0.22], 0.14);
+    if (next !== undefined && clear(next) && !ladders.some(l => l > x && l < next)) {
+      chain(d, [x + 0.06, 0.8, ledge.z1 + 0.22], [next - 0.06, 0.8, ledge.z1 + 0.22], 0.25);
+      for (const e of [x + 0.03, next - 0.03]) shackle(d, e, 0.81, ledge.z1 + 0.22, halfPi);
+    }
   });
   // Lanterns, lifebuoys and mooring bollards on the ledge.
   for (const x of [-34, -22, -10, 10, 22, 34]) lampPost(d, x, 0, -26.75, 5.2);
@@ -930,7 +1151,7 @@ function berth(d, put) {
   const shore = { bow: [39.2, 0.5, -26.72], stern: [-39.4, 0.5, -26.72], fwd: [30.5, 0.5, -26.72], aft: [-31.5, 0.5, -26.72] };
   for (const [x, , z] of Object.values(shore)) {
     d.box(x, 0.06, z, 0.9, 0.12, 0.9, 0x7c8180, 'stone', 0.03);
-    teeBollard(d, x, 0.12, z, 1.25, 0);
+    teeBollard(d, x, 0.12, z, 1.25, 0, 'black');
   }
 
   // Breasting dolphins: concrete caps on steel piles with a cone fender
@@ -943,11 +1164,13 @@ function berth(d, put) {
       d.rod([f.x + u, -1.35, f.z + w], [f.x + u, -0.55, f.z + w], 0.412, 0x1b2116, 'stone', 14);
     }
     const face = f.z - 1.3;
-    lathe(d, 0, 0, 0, [[0.55, 0], [0.62, 0.04], [0.45, 0.42], [0.38, 0.5], [0.0, 0.5]], rubber, 'metal', 18).rotateX(-halfPi).translate(f.x, 0.9, face);
+    const cone = new THREE.LatheGeometry([[0.55, 0], [0.62, 0.04], [0.45, 0.42], [0.38, 0.5], [0.0, 0.5]].map(([r, h]) => new THREE.Vector2(r, h)), 18);
+    cone.deleteAttribute('uv');
+    d.add(rubberize(cone.rotateX(-halfPi).translate(f.x, 0.9, face), 0.28, 1.52), 0xffffff, 'rubber');
     d.box(f.x, 0.9, face - 0.57, 2.3, 2.0, 0.14, 0x2a2f33, 'paint', 0.02);
     for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) d.box(f.x - 0.75 + i * 0.75, 0.42 + j * 0.95, face - 0.66, 0.62, 0.8, 0.05, 0x1c1e20, 'laminate');
-    for (const k of sides) chain(d, [f.x + k * 1.0, f.top - 0.3, face], [f.x + k * 1.05, 1.75, face - 0.52], 0.03, 0.11);
-    teeBollard(d, f.x + 0.6, f.top, f.z - 0.35, 1.3, halfPi);
+    for (const k of sides) chain(d, [f.x + k * 1.0, f.top - 0.3, face], [f.x + k * 1.05, 1.75, face - 0.52], 0.03, 0.075, galv, true);
+    teeBollard(d, f.x + 0.6, f.top, f.z - 0.35, 1.3, halfPi, 'yellow');
     // Catwalk from the ledge: two channel stringers, grating and rails.
     const z0 = ledge.z1 + 0.05, z1 = f.z + 1.3, x = f.x - 0.9;
     for (const k of sides) bar(d, [x + k * 0.45, f.top - 0.12, z0], [x + k * 0.45, f.top - 0.12, z1], 0.08, 0.2, 0x3b4246, 'paint');
@@ -1042,7 +1265,7 @@ function quayInside(d, put) {
   for (const s of sides) for (const x of [s * 7, s * 16, s * 23]) {
     d.box(x, 0.225, -24.8, 0.5, 0.45, 0.5, 0x8d9190, 'stone', 0.035);
     d.box(x, 0.452, -24.8, 0.42, 0.01, 0.42, 0x6d7171, 'stone');
-    teeBollard(d, x, 0.455, -24.8, 0.72, 0, 'paint', 2.1);
+    teeBollard(d, x, 0.455, -24.8, 0.72, 0, 'yellow', 2.1);
     // A spare line hangs from the head and lies coiled on the deck.
     d.add(new THREE.TorusGeometry(0.13, 0.02, 5, 14).rotateX(1.25).translate(x, 0.86, -24.7), 0x2c5a92, 'laminate');
     const coil = [];
@@ -1216,10 +1439,12 @@ function farQuay(d, lights) {
     // Cell fenders with steel panels, and ladders between them.
     for (let k = 0; k < 7; k++) {
       const fx = s * (32 + k * 12);
-      lathe(d, 0, 0, 0, [[0.45, 0], [0.6, 0.05], [0.6, 0.8], [0.45, 0.85]], rubber, 'metal', 14).rotateX(halfPi).translate(fx, -0.4, -48.5);
+      const cell = new THREE.LatheGeometry([[0.45, 0], [0.6, 0.05], [0.6, 0.8], [0.45, 0.85]].map(([r, h]) => new THREE.Vector2(r, h)), 14);
+      cell.deleteAttribute('uv');
+      d.add(rubberize(cell.rotateX(halfPi).translate(fx, -0.4, -48.5), -1, 0.2), 0xffffff, 'rubber');
       d.box(fx, -0.4, -47.55, 1.6, 2.2, 0.16, 0x1e2124, 'paint');
       quayLadder(d, fx + s * 5, 0.7, -48.5, 1, 3.3, true);
-      teeBollard(d, fx + s * 2.5, 0.6, -49.2, 1.6, 0, 'paint', 1, true);
+      teeBollard(d, fx + s * 2.5, 0.6, -49.2, 1.6, 0, 'black', 1, true);
     }
     // Crane rails, containers and a high-mast floodlight.
     for (const zr of [-50.75, -61.25]) d.box(xc, 0.62, zr, w, 0.05, 0.18, 0x55585a, 'metal');
@@ -1572,6 +1797,7 @@ export function seaMaterial(level, base) {
 export function harbourDetail(level, d, put) {
   const lights = [];
   ferry(d, put);
+  cabinMesh(level);
   berth(d, put);
   quayInside(d, put);
   farQuay(d, lights);
