@@ -119,6 +119,10 @@ function walk(game, name, path) {
 // Independent of the navigation input, sample every playable storey with
 // the standing player body. A disconnected room is a failure even if none
 // of our route waypoints are inside it. Check stair pitches separately.
+// Highest kerb or ramp lip a standing player steps over between two
+// samples, well inside the controller's autostep (MOVE.stepHeight).
+const LINK_RISE = 0.3;
+
 function floorCoverage(t, { physics: ph, nav, level }, { halfWidth, halfDepth }) {
   const step = 0.4, nx = Math.floor(halfWidth / step), nz = Math.floor(halfDepth / step);
   const stride = nx * 2 + 3; // extra empty columns prevent east/west wraparound
@@ -130,10 +134,26 @@ function floorCoverage(t, { physics: ph, nav, level }, { halfWidth, halfDepth })
   for (const y of new Set([0, ...stairs.map(s => s.y + s.rise)])) {
     let furthest = 0;
     const cells = new Map();
+    // Kerbs, raised stops and their ramps join stretches of this storey: a
+    // standing player walks over them, so they link cells without being
+    // floor of this storey themselves.
+    const links = new Map();
+    const standsOver = (q) => {
+      for (const lift of [0.02, LINK_RISE]) {
+        center.copy(q).y += MOVE.standHeight / 2 + lift;
+        if (!ph.world.intersectionWithShape(center, rotation, body, undefined, mask)) return true;
+      }
+      return false;
+    };
     for (let i = -nx; i <= nx; i++) for (let j = -nz; j <= nz; j++) {
       const p = new Vector3(i * step, y + 0.18, j * step);
       const floor = ph.raycast(p, down, 0.35, G.WORLD);
-      if (!floor || Math.abs(floor.point.y - y) > 0.04 || floor.normal.y < 0.9) continue;
+      if (!floor || Math.abs(floor.point.y - y) > 0.04 || floor.normal.y < 0.9) {
+        const raised = ph.raycast(p.set(i * step, y + 0.5, j * step), down, 0.5, G.WORLD);
+        if (!raised || raised.normal.y < 0.8 || raised.point.y - y > LINK_RISE || raised.point.y - y <= 0.04) continue;
+        if (standsOver(raised.point)) links.set(i + j * stride, raised.point.y);
+        continue;
+      }
       p.y = floor.point.y;
       // A trimesh is a shell. A capsule inserted entirely inside a closed
       // stair wedge misses its triangles. Keep underpasses on open stairs.
@@ -142,7 +162,11 @@ function floorCoverage(t, { physics: ph, nav, level }, { halfWidth, halfDepth })
         return !s.lip && s.y === y && along >= 0 && along <= s.run && Math.abs(dx * s.dz - dz * s.dx) <= s.width / 2;
       })) continue;
       center.copy(p).y += MOVE.standHeight / 2 + 0.02;
-      if (ph.world.intersectionWithShape(center, rotation, body, undefined, mask)) continue;
+      if (ph.world.intersectionWithShape(center, rotation, body, undefined, mask)) {
+        // Hard against a kerb face the body only clears it once stepped up.
+        if (standsOver(p)) links.set(i + j * stride, p.y);
+        continue;
+      }
       const n = nav.query.findNearestPoly(p, options);
       const d = n.nearestRef ? p.distanceTo(n.nearestPoint) : Infinity;
       // Small recesses at the perimeter can accommodate a standing player
@@ -153,10 +177,19 @@ function floorCoverage(t, { physics: ph, nav, level }, { halfWidth, halfDepth })
     }
     assert(cells.size > 0, 'No playable floor at ' + y);
     t.diagnostic(cells.size + ' standing points at ' + y + ' m, max distance to connected mesh ' + furthest.toFixed(2) + ' m');
+    const height = (k) => cells.get(k)?.y ?? links.get(k);
+    const seen = new Set();
     const queue = [cells.keys().next().value];
     while (queue.length) {
       const k = queue.pop();
-      if (cells.delete(k)) queue.push(k - 1, k + 1, k - stride, k + stride);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const h = height(k);
+      cells.delete(k);
+      for (const n of [k - 1, k + 1, k - stride, k + stride]) {
+        const hn = height(n);
+        if (hn !== undefined && !seen.has(n) && Math.abs(hn - h) <= LINK_RISE) queue.push(n);
+      }
     }
     if (cells.size) assert.fail('Disconnected floor near ' + fmt(cells.values().next().value));
   }
