@@ -2861,3 +2861,49 @@ JS
 ```
 
 </details>
+
+## Tideway, December 2026: merged detail batches
+
+The sculpted detail of the Tideway map (bolts, sockets, rails, cables, fittings)
+goes through `DetailLayer`, which merges it into one mesh per finish. On the
+heaviest views these meshes are about two thirds of the frame's triangles, so
+they are culled and reduced in two steps.
+
+**Tile runs** (`world/StaticBatch.js`, `render/BatchDraws.js`): each merged
+batch orders its indices by 8 m tile and by size bin (pieces under 0.06, 0.15
+and 0.4 m, and larger). Each camera then draws only the runs of tiles inside
+its frustum, at most 24 per batch, and drops a bin once its largest piece
+would cover less than about 3 px at 1080p.
+
+**Far copies:** a detail batch also stores every tile a second time,
+simplified by meshopt to 2 cm absolute error with small parts pruned. The
+copies are appended after the full indices and share the vertex buffer.
+- A tile draws its copy wherever 2 cm covers under one pixel at 1080p: from
+  about 16 m at the game's 68° vertical field of view, farther for zoomed
+  scopes.
+- Full-detail runs come first, then the copies. A run never bridges a visible
+  tile drawn in the other form, so nothing in view draws twice.
+- A batch uses its copies only when they save at least 4,000 triangles per
+  extra draw. Otherwise it draws far tiles in full.
+
+**Cost and results:** the 1.14 M detail triangles of Tideway simplify to
+554 k in about 0.9 s at load, counted in `lodStats.ms`. These pairs come from
+one Chromium page at quality 1 and 1088×612, toggling the copies off at the
+same pose:
+
+| View | Calls (full / copies) | Triangles (full / copies) |
+| --- | ---: | ---: |
+| lobbyE_90 | 354 / 349 | 1,342 k / 1,015 k |
+| foreE_90 | 354 / 352 | 1,267 k / 1,057 k |
+| concW_270 | 348 / 350 | 910 k / 857 k |
+
+The lobbyE_90 frames matched pixel for pixel. In concW_270 the only
+differences were the random rain beads on the glazing. The far copies are
+covered by `batch_runs.test.mjs`, which checks:
+- that runs stay ordered and in their region,
+- that every visible tile is drawn exactly once,
+- that the draw count stays bounded.
+
+**Tram shells:** the two trams' paint and roof shells were not part of the
+static shadow cache, so their full 93 k triangles were drawn into the shadow
+map every frame. Simplified shadow casters (`addShadowProxy`) cut that to 14 k.

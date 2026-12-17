@@ -2202,7 +2202,9 @@ export class Level {
       const fog = g.renderer.scene.fog;
       // Outdoors the meter compensates less (K_OUT): a camera in a flood's
       // pool stops down less, so the unlit walls round it keep their shape.
-      const BASE = 1.1, REF = 0.4, FLOOR = 0.08, K = 0.55, K_OUT = 0.42;
+      // Outdoors it also sits a little lower (BASE_OUT): with the street's
+      // lanterns lit, a night street keeps dark wet paving between pools.
+      const BASE = 1.1, BASE_OUT = 0.92, REF = 0.4, FLOOR = 0.08, K = 0.55, K_OUT = 0.45;
       const q = new THREE.Vector3();
       // Lamp glass and tubes: in a night photograph they sit far above the
       // lit walls and clip. The bake, the halos and the probes keep the
@@ -2234,7 +2236,8 @@ export class Level {
         // camera metering the room sets it lower than the incident light
         // says, most in a low saloon, less in the tall hall and lobbies.
         const adapt = !room ? 1 : room.max.y - room.min.y < 4 ? 0.8 : 0.9;
-        const target = THREE.MathUtils.clamp(BASE * adapt * Math.pow((REF + FLOOR) / (E / 5 + FLOOR), room ? K : K_OUT), BASE * (room ? 0.35 : 0.45), BASE * 1.4);
+        const base = room ? BASE * adapt : BASE_OUT;
+        const target = THREE.MathUtils.clamp(base * Math.pow((REF + FLOOR) / (E / 5 + FLOOR), room ? K : K_OUT), room ? BASE * 0.35 : BASE_OUT * 0.42, (room ? BASE : BASE_OUT) * 1.4);
         this.meterReading = { E: E / 5, target };
         // A jump no walk can make between frames (spawn, teleport, a QA view) is a cut.
         const cut = p.distanceToSquared(last) > 2.25;

@@ -1163,7 +1163,9 @@ export function platform(level, key, sign) {
           float fg = textureGrad(uNoise, deck * 4.3 + .7, deckDx * 4.3, deckDy * 4.3).g;
           float fs = textureGrad(uNoise, deck * 23. + .2, deckDx * 23., deckDy * 23.).r;
           vec3 flag = vec3(.25, .245, .235) * (.86 + .26 * fh) * (.9 + .2 * fg) * (.92 + .16 * fs);
-          diffuseColor.rgb = mix(flag * mix(1., .62, smoothstep(.15, .5, uWet)), vec3(.035), fj);
+          // Soaked concrete is dark: the lanterns' pools read in the film's
+          // highlights and reflections, not as a pale lit floor.
+          diffuseColor.rgb = mix(flag * mix(1., .32, smoothstep(.15, .5, uWet)), vec3(.03), fj);
           roughnessFactor = .8;
           metalnessFactor = 0.;
           vec2 rock = (vec2(fh, fh2) - .5) * .024;

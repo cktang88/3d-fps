@@ -9,8 +9,9 @@ import { G, groups } from '../core/Physics.js';
  * level's emitter list (`level.lamps`, Emitters.js).
  *
  * There is no scene depth to fade against inside the world pass, so each
- * sprite is drawn a little in front of its lamp (walls behind the lamp cannot
- * cut it), and the CPU hides lamps the camera cannot see: a sight line from
+ * sprite is drawn well in front of its lamp (halfway to the eye, at most
+ * 8 m; scaled so it looks the same), where the walls and soffits round the
+ * lamp cannot cut it, and the CPU hides lamps the camera cannot see: a sight line from
  * the camera, plus a map of which directions round the lamp are walled in
  * (a lamp under a canopy has no halo above the canopy).
  */
@@ -121,7 +122,7 @@ const vertexShader = /* glsl */`
   attribute vec4 aTint;   // rgb tint, a: halo radius scale, cone height or drop to the ground
   attribute float aVis;
   uniform float uGain; uniform float uFog; uniform float uRadius; uniform float uPull;
-  varying vec2 vUv; varying vec3 vCol; varying float vKind; varying float vR;
+  varying vec2 vUv; varying vec3 vCol; varying float vKind; varying float vR; varying float vNear;
   void main() {
     vec3 P = aLamp.xyz;
     vec3 toCam = cameraPosition - P;
@@ -131,6 +132,7 @@ const vertexShader = /* glsl */`
     vKind = aLamp.w;
     vUv = position.xy;
     vR = 1.0;
+    vNear = 1.0;
     vCol = vec3(0.0);
     // Written so that a NaN also drops the sprite.
     if (!(k > 0.002)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -145,9 +147,12 @@ const vertexShader = /* glsl */`
       // would cut it into hard wedges.
       R = min(R, d * 0.32);
       float pull = min(uPull, max(0.0, d - 1.0) * 0.5);
-      // Near lamps' sprites sit well out in front, clear of the walls and
-      // soffits round them; the scale below keeps their size on screen.
+      // Sprites sit well out in front, clear of the walls and soffits round
+      // their lamps (a wall lamp seen along its wall would cut its disc in
+      // half); the scale below keeps their size on screen. A skyline lamp
+      // keeps its small pull, so its own building can still cover it.
       pull = max(pull, d * 0.55 * (1.0 - smoothstep(6.0, 14.0, d)));
+      if (aTint.a > 0.99) pull = max(pull, min(0.5 * d, 8.0));
       // Camera straight under or over the lamp: any sideways axis will do.
       vec3 side = cross(vec3(0.0, 1.0, 0.0), f);
       float ls = length(side);
@@ -160,6 +165,9 @@ const vertexShader = /* glsl */`
       // keeps a soft halo in the rain rather than shrinking to a dot.
       k *= (0.3 + 0.7 * T) / grow;
       vR = max(R, 1e-3);
+      // The mist's glow builds up along the sight line: a lamp a few metres
+      // off (a shelter's strip light) keeps its glare but only a faint veil.
+      vNear = 1.0 - exp(-d / 5.0);
     } else if (aLamp.w > 1.5) {
       // Splash spray over the wet ground in the pool: a low band turning
       // round the vertical, a little in front of the pool's centre.
@@ -193,13 +201,17 @@ const vertexShader = /* glsl */`
       k *= T * smoothstep(0.6, 1.4, lh / max(0.75 * H, 0.5));
       vR = H;
     }
+    // Cone and spray cards slide toward the eye along their sight lines
+    // (scaled about the camera, so the picture is the same), clear of the
+    // walls a lamp is fixed to.
+    if (aLamp.w > 0.5) wp = cameraPosition + (wp - cameraPosition) * (1.0 - min(0.5 * d, 8.0) / d);
     vCol = max(aTint.rgb * k, vec3(0.0));
     gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
   }`;
 
 const fragmentShader = /* glsl */`
   uniform float uCore; uniform float uCoreGain; uniform float uHalo; uniform float uSigma; uniform float uCone; uniform float uSpray;
-  varying vec2 vUv; varying vec3 vCol; varying float vKind; varying float vR;
+  varying vec2 vUv; varying vec3 vCol; varying float vKind; varying float vR; varying float vNear;
   void main() {
     float e;
     if (vKind > 1.5) {
@@ -208,7 +220,7 @@ const fragmentShader = /* glsl */`
     } else if (vKind < 0.5) {
       // Core in metres round the glass; the glow scales with the sprite.
       float u = min(length(vUv), 1.0), c = u * max(vR, 1e-3) / uCore, h = u / uSigma;
-      e = uCoreGain * exp(-2.5 * c * c) + uHalo * exp(-0.5 * h * h);
+      e = uCoreGain * exp(-2.5 * c * c) + uHalo * vNear * exp(-0.5 * h * h);
       e *= 1.0 - smoothstep(0.8, 1.0, u);
     } else {
       // Interpolation can overshoot the quad's edge a little: clamp first.
@@ -260,7 +272,7 @@ export class LampHalos {
     const list = [];
     for (const l of lamps) {
       if (l.indoor || l.power < HALO.minPower) continue;
-      const g = (l.enclosed ? HALO.enclosed : 1) * THREE.MathUtils.clamp(Math.sqrt(l.power), 0.3, 2);
+      const g = (l.enclosed ? HALO.enclosed : 1) * THREE.MathUtils.clamp(Math.sqrt(l.power), 0.3, 1.6);
       // Past the playable bounds (the skyline) no ray tells what hides a
       // lamp, so it keeps a tight glow that its own building can cover.
       const far = l.outside ? 0.35 : 1;
