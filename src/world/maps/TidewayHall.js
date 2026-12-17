@@ -2443,8 +2443,9 @@ function helpDesks(d, P, level, svc) {
     }
   }
   const sx = island.x + (island.desks[0] + island.desks[1]) / 2, y = 2.72;
-  for (const k of sides) (level.hallSigns ??= []).push(['I', sx, y, island.z + k * 0.032, 2.4, 0.6, k > 0 ? 0 : Math.PI]);
-  d.box(sx, y + 0.31, island.z, 2.42, 0.02, 0.08, alu, 'glass');
+  // Two faces back to back make one 96 mm deep double-sided case.
+  for (const k of sides) (level.hallSigns ??= []).push(['I', sx, y, island.z + k * 0.048, 2.4, 0.6, k > 0 ? 0 : Math.PI, false, 0]);
+  d.box(sx, y + 0.31, island.z, 2.42, 0.02, 0.1, alu, 'glass');
   for (const k of sides) {
     const px = sx + k * 0.9;
     d.rod([px, y + 0.32, island.z], [px, roofUnder(island.z) - 0.01, island.z], 0.006, alu, 'glass', 6);
@@ -2742,6 +2743,13 @@ function lightboxAtlas() {
     rect(139, 89, 350, 2.5, col);
     c.font = '14px Arial, sans-serif'; c.fillStyle = '#c6d2d6'; c.fillText(caption, 139, 109, 228);
     if (id !== 'T') type('TIDEWAY', 424, 109, 12.5, col, 66);
+    // Backlight: the LED rows behind the diffuser leave the middle a
+    // little brighter than the ends and the edges by the case.
+    c.globalCompositeOperation = 'multiply';
+    c.translate(256, 64); c.scale(1, 0.3);
+    const lamp = c.createRadialGradient(0, 0, 40, 0, 0, 300);
+    lamp.addColorStop(0, '#ffffff'); lamp.addColorStop(0.55, '#f7f7f7'); lamp.addColorStop(1, '#dedede');
+    c.fillStyle = lamp; c.fillRect(-256, -220, 512, 440);
     c.restore();
     ageSign(c, x, y, 512, 128, 0, 'clean');
   });
@@ -2754,18 +2762,32 @@ function lightboxes(level, d) {
   delete level.hallSigns;
   const { canvas, cells } = lightboxAtlas();
   const faces = [], dark = [], lip = 0.014;
-  for (const [id, x, y, z, w, h, yaw = 0, off = false] of list) {
+  for (const [id, x, y, z, w, h, yaw = 0, off = false, depth] of list) {
     const [cx, cy] = cells[id];
-    const nx = Math.sin(yaw), nz = Math.cos(yaw);
-    // The frame returns to the old insert's back box and stands 6 mm
-    // proud; the diffuser sits 3.5 mm in front of the frame's face.
-    const back = Math.min(0.048, h * 0.09), mid = (0.006 - back) / 2;
-    d.box(x + nx * mid, y, z + nz * mid, w, h, 0.006 + back, 0x26292c, 'stainless', 0, yaw);
+    const m = faceMatrix(x, y, z, yaw);
+    const part = (bw, bh, bd, px, py, pz, color, kind) => d.add(new THREE.BoxGeometry(bw, bh, bd).translate(px, py, pz).applyMatrix4(m), color, kind);
+    // The case runs back into the old insert's box and stands 75 mm proud
+    // on its returns, or 40 mm where it is within reach (under 2.1 m). A
+    // hanging double-sided sign gives its own depth. The diffuser sits
+    // 3.5 mm in front of the case.
+    const low = y - h / 2 < 2.1, back = Math.min(0.048, h * 0.09);
+    const proud = depth ?? Math.min(0.075, h * 0.2, low ? 0.04 : 1);
+    part(w, h, proud + back, 0, 0, (proud - back) / 2, 0x26292c, 'stainless');
+    if (depth === undefined && proud > 0.03) {
+      // Two angle cleats on top carry the case off the wall, each with
+      // its two screw heads.
+      for (const k of sides) {
+        const u = k * (w / 2 - Math.min(0.25, w * 0.18));
+        part(0.04, 0.005, proud - 0.012, u, h / 2 + 0.0025, (proud - 0.012) / 2, 0x8d9397, 'stainless');
+        part(0.04, 0.045, 0.004, u, h / 2 + 0.0225, 0.002, 0x8d9397, 'stainless');
+        for (const e of sides) part(0.007, 0.002, 0.007, u + e * 0.011, h / 2 + 0.006, proud * 0.6, 0x5b6166, 'stainless');
+      }
+    }
     const g = new THREE.PlaneGeometry(w - 2 * lip, h - 2 * lip), uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) {
       uv.setXY(i, (cx + 3 + 506 * uv.getX(i)) / canvas.width, 1 - (cy + 3 + 122 * (1 - uv.getY(i))) / canvas.height);
     }
-    (off ? dark : faces).push(g.translate(0, 0, 0.0095).rotateY(yaw).translate(x, y, z));
+    (off ? dark : faces).push(g.translate(0, 0, proud + 0.0035).applyMatrix4(m));
   }
   const lit = signMaterial(canvas, 'hallLightboxes', 0.64, 0.3);
   level.mesh(lit, mergeGeometries(faces), { cast: false });
@@ -2859,7 +2881,7 @@ function printAtlas() {
   canvas.width = canvas.height = 1024;
   const ctx = canvas.getContext('2d'), cells = {};
   const slots = { metro: [0, 0, 512, 512], ad4: [512, 0, 256, 512], ad5: [768, 0, 256, 512], ad6: [0, 512, 256, 512],
-    blank: [256, 512, 256, 512], fares: [512, 512, 256, 512], ad7: [768, 512, 256, 512] };
+    plan: [256, 512, 256, 512], fares: [512, 512, 256, 512], ad7: [768, 512, 256, 512] };
   const rect = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
   const type = (label, x, y, size, col, maxWidth = 480) => {
     ctx.font = 'bold ' + size + 'px sans-serif';
@@ -2890,15 +2912,41 @@ function printAtlas() {
     });
   });
   travelPrints(ctx, tile, rect, type);
-  // An unsold frame: the media owner's backing sheet.
-  tile('blank', 0, 0, 256, 512, () => {
-    rect(0, 0, 256, 512, '#e6e8e4');
-    rect(18, 18, 220, 476, '#eef0ec');
-    type('ADVERTISE', 34, 232, 30, '#9aa3a8', 190);
-    type('HERE', 34, 268, 30, '#9aa3a8', 190);
-    rect(34, 284, 80, 3, '#c33b52');
-    type('Tideway Media', 34, 452, 16, '#7d868b', 190);
-    type('0800 610 610', 34, 474, 14, '#9aa3a8', 190);
+  // Station plan, drawn from the level: west at the top, the hall in the
+  // middle, the east lobby at the foot; z runs across.
+  tile('plan', 0, 0, 256, 512, () => {
+    const px = z => 128 + z * 8.16, py = x => 220 + x * 3.4;
+    const area = (x0, x1, z0, z1, col) => rect(px(z0), py(x0), px(z1) - px(z0), py(x1) - py(x0), col);
+    rect(0, 0, 256, 512, '#f1f1ec');
+    rect(0, 0, 256, 66, '#163a5c');
+    type('Station plan', 16, 36, 26, '#ffffff', 224);
+    type('Level 0  ·  Tideway terminal', 16, 56, 13, '#9fd6e6', 224);
+    // Walls, then the rooms and the links between them.
+    area(-40.9, -32.9, -12.8, 12.8, '#2b3a44'); area(32.9, 40.9, -12.8, 12.8, '#2b3a44');
+    area(-20.3, 20.3, -10.1, 10.1, '#2b3a44');
+    for (const s of [-1, 1]) for (const k of [-1, 1]) area(Math.min(20 * s, 33.3 * s), Math.max(20 * s, 33.3 * s), 9 * k - 2, 9 * k + 2, '#d9dcd6');
+    area(-40.6, -33.2, -12.5, 12.5, '#e4e6e1'); area(33.2, 40.6, -12.5, 12.5, '#e4e6e1');
+    area(-20, 20, -9.8, 9.8, '#e4e6e1');
+    for (const s of [-1, 1]) { area(11.5 * s - 0.2, 11.5 * s + 0.2, -9.8, 9.8, '#2b3a44'); area(11.5 * s - 0.3, 11.5 * s + 0.3, 3.05 * s - 1.5, 3.05 * s + 1.5, '#e4e6e1'); }
+    const spot = (x, z, w, d, col, label) => {
+      area(x - w / 2, x + w / 2, z - d / 2, z + d / 2, col);
+      if (label) { ctx.textAlign = 'center'; type(label, px(z), py(x) + 4, 11, '#ffffff', 60); ctx.textAlign = 'left'; }
+    };
+    spot(-39.8, -4.6, 1.4, 3.4, '#e1ac57', 'L'); spot(-39.8, 7, 1.4, 2.4, '#1a5aa8', 'WC');
+    spot(-7.3, 6.32, 5.4, 2.4, '#c33b52', 'Café'); spot(7.3, -6.32, 5.4, 2.4, '#1d6b3d', 'Tickets');
+    spot(-8, -7.6, 6, 4, '#e1ac57', '06'); spot(-8.5, 2.25, 2.6, 1.3, '#b48c60'); spot(8.5, -2.25, 2.6, 1.3, '#2d8f99', 'i');
+    area(-0.3, 0.3, -2.7, 2.7, '#163a5c');
+    type('WEST LOBBY', 74, py(-36.9) + 4, 11, '#2b3a44', 110); type('EAST LOBBY', 74, py(36.9) + 4, 11, '#2b3a44', 110);
+    // Legend.
+    [['#e1ac57', 'Lifts · Stairs · Toilets', 'West lobby'], ['#2d8f99', 'Information · Help', 'East hall'],
+      ['#1d6b3d', 'Tickets & fares', 'East hall'], ['#c33b52', 'Moon Cafe', 'West hall'],
+      ['#e1ac57', 'Pier 06 · Boarding', 'West hall'], ['#b48c60', 'Charging · Lockers', 'West hall']].forEach(([col, what, where], i) => {
+      const y = 386 + i * 20;
+      rect(16, y - 11, 12, 12, col); type(what, 36, y, 12, ink, 128);
+      ctx.textAlign = 'right'; type(where, 240, y, 11, '#6b767c', 70); ctx.textAlign = 'left';
+    });
+    ctx.textAlign = 'left';
+    rect(16, 372, 224, 1.5, '#ffb21f');
   });
   // Fares beside the ticket machines.
   tile('fares', 0, 0, 256, 512, () => {

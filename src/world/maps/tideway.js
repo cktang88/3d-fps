@@ -455,13 +455,13 @@ export function build(level) {
       for(const t of sides) edge(satin,outer+s*0.28,2.42,u+t*2.42,0.09,4.71,0.09);
     }
     // One route map per lobby, on the back wall. The other frames carry
-    // each lobby's own posters, the fares and an unsold advertising frame.
+    // each lobby's own posters, the fares and the station plan.
     // Route maps are square; the other prints are 1:2.
     const lobbyPrints = s > 0
-      ? { plate: 'fares', ends: { [-1]: 'ad7', 1: 'blank' }, back: { [-8]: 'ad4', 0: 'metro' } }
+      ? { plate: 'fares', ends: { [-1]: 'ad7', 1: 'plan' }, back: { [-8]: 'ad4', 0: 'metro' } }
       // The west lobby's back wall is the lift and stair core (TidewayHall),
       // so its route map moves to the end wall.
-      : { plate: 'blank', ends: { [-1]: 'fares', 1: 'metro' }, back: { 4: 'ad6' } };
+      : { plate: 'plan', ends: { [-1]: 'fares', 1: 'metro' }, back: { 4: 'ad6' } };
     const aspect = id => id === 'metro' ? 1 : 0.5;
     for (const k of sides) {
       // The approach plates on the pier side display ferry times. At
@@ -804,12 +804,12 @@ export function build(level) {
     for (const t of sides) {
       // Mounted on the case's aluminium cladding (TidewayHall). The north
       // case carries that half's route map (the south one is on the ticket
-      // counter); its back face has a failed lamp and an unsold frame.
+      // counter); its back face has a failed lamp and the station plan.
       const z = caseZ + t*0.302, front = t === -s;
       // The quay case names the west hall to the concourse and the tram
       // link ahead to passengers coming in off the quay.
       lightbox(s > 0 ? 'B' : front ? 'E' : 'B', 1.62*s, 2.15, z+t*0.044, 3.12, 0.78, face(t), s > 0 && !front);
-      const id = front ? (s > 0 ? 'metro' : 'ad7') : (s > 0 ? 'blank' : 'fares');
+      const id = front ? (s > 0 ? 'metro' : 'ad7') : (s > 0 ? 'plan' : 'fares');
       print(id, -1.03*s, 1.78, z+t*0.044, id === 'metro' ? 1.68 : 0.84, 1.68, face(t));
     }
     // High under the truss, so the end walls get no hot spot.
