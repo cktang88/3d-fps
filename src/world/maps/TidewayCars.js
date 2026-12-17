@@ -516,30 +516,42 @@ function plateMaterial(level, map) {
   return m;
 }
 
-// Dry paving under each car, lighter and matt against the wet forecourt.
+// Dry paving under each car: a shade lighter and matt against the wet slab.
 function dryMaterial(level) {
-  const m = new THREE.MeshStandardMaterial({ color: 0x96999b, roughness: 0.94, metalness: 0, vertexColors: true,
+  const m = new THREE.MeshStandardMaterial({ color: 0x6f7274, roughness: 0.9, metalness: 0, vertexColors: true,
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   m.name = 'tidewayCarDry';
-  level.mats?.applyUnify?.(m, { grime: 0.15, wet: 0, puddle: 0, rmin: 0.7, sat: 0.4, contact: 0, streaks: 0, alphaOK: true });
+  level.mats?.applyUnify?.(m, { grime: 0.12, wet: 0, puddle: 0, rmin: 0.6, sat: 0.5, contact: 0, streaks: 0, alphaOK: true });
   return m;
 }
 
-// A soft rounded rectangle of vertex alpha, ragged where the rain creeps in.
-function dryPatch(L, W, seed) {
-  const nx = 16, nz = 8, pos = [], col = [], idx = [];
+// The dry patch follows the body plan, set in 0.14 m from the sills and
+// 0.22 m from the bumpers. Rain creeps in round the edge in a ragged fringe.
+const DRY = { side: 0.14, end: 0.22, peak: 0.42 };
+// Rings outward from the core: offset from the patch edge and share of the peak alpha.
+const DRY_RINGS = [[-0.34, 1], [-0.2, 0.85], [-0.1, 0.5], [-0.03, 0.2], [0.03, 0]];
+function dryPatch(st, seed) {
+  const HW = curve(st.half), a = st.L / 2 - DRY.end, N = 72, pos = [], col = [], idx = [];
   let s = seed;
   const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const hx = L / 2 + 0.28, hz = W / 2 + 0.24;
-  for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) {
-    const x = lerp(-hx, hx, i / nx), z = lerp(-hz, hz, k / nz);
-    const ex = Math.min(hx - Math.abs(x), hz - Math.abs(z));
-    const a = smooth(0, 0.36, ex - 0.06 * rand()) * (0.8 + 0.1 * rand());
-    pos.push(x, 0, z); col.push(1, 1, 1, a);
+  // Two wavelengths of edge jitter, a few centimetres each, per car.
+  const ph = [rand(), rand(), rand()].map(r => r * Math.PI * 2);
+  const ragged = t => 0.035 * Math.sin(5 * t + ph[0]) + 0.022 * Math.sin(13 * t + ph[1]) + 0.012 * Math.sin(29 * t + ph[2]);
+  // A rounded rectangle on the plan, shrunk by o.
+  const outline = (t, o) => {
+    const c = Math.cos(t), n = Math.sin(t), e = 2 / 6;
+    const x = Math.sign(c) * Math.abs(c) ** e * (a + o);
+    return [x, Math.sign(n) * Math.abs(n) ** e * (HW(x) - DRY.side + o)];
+  };
+  pos.push(0, 0, 0); col.push(1, 1, 1, DRY.peak);
+  for (const [o, k] of DRY_RINGS) for (let i = 0; i < N; i++) {
+    const t = i / N * Math.PI * 2, [x, z] = outline(t, o + ragged(t) * (o > -0.3 ? 1 : 0.3));
+    pos.push(x, 0, z); col.push(1, 1, 1, DRY.peak * k * (k < 1 ? 0.85 + 0.3 * rand() : 1));
   }
-  for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
-    const a = i * (nz + 1) + k, b = a + nz + 1;
-    idx.push(a, a + 1, b, b, a + 1, b + 1);
+  for (let i = 0; i < N; i++) idx.push(0, 1 + (i + 1) % N, 1 + i);
+  for (let r = 0; r + 1 < DRY_RINGS.length; r++) for (let i = 0; i < N; i++) {
+    const a0 = 1 + r * N + i, a1 = 1 + r * N + (i + 1) % N, b0 = a0 + N, b1 = a1 + N;
+    idx.push(a0, a1, b1, a0, b1, b0);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -823,7 +835,7 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
       batch.plate.push(g.applyMatrix4(M), 0xffffff);
     }
     // Dry paving and a contact shadow under the body.
-    dry.push(dryPatch(st.L, 1.8, 97 + ci * 31).applyMatrix4(new THREE.Matrix4().compose(V(car.x, FLOOR + 0.002, car.z), q, V(1, 1, 1))));
+    dry.push(dryPatch(st, 97 + ci * 31).applyMatrix4(new THREE.Matrix4().compose(V(car.x, FLOOR + 0.002, car.z), q, V(1, 1, 1))));
     level.blob?.(car.x, car.z, st.L + 0.4, 2.05, car.yaw, FLOOR + 0.006, 1);
     // Collider, navigation proxy and map outline of the old parked car.
     const H = st.H + FLOOR, centre = V(car.x, H / 2, car.z);

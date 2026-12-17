@@ -735,10 +735,49 @@ function cabinPane(pane, m, w, h, state, seed) {
   g.setAttribute('aLamp', new THREE.Float32BufferAttribute(lit, 3));
   cabinPanes.push(g.applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.012))));
 }
-const CABIN_GLSL = /* glsl */`
+// Built when the material compiles: the lamp glints come from the berth
+// furniture declared further down.
+const cabinGlsl = () => /* glsl */`
   varying vec2 vLocal; varying vec4 vRoom; varying vec3 vAxis, vLamp, vCabW, vCabN;
   float cHash(float x) { return fract(sin(x * 91.7) * 43758.5453); }
-  vec3 cabin() {
+  float cBand(float c, float hw, float fw) { return 1. - smoothstep(hw - fw, hw + fw, abs(c)); }
+  // A quay lamp in the glass: the lens and its halo in the rain.
+  vec3 cGlint(vec3 P, vec3 R, vec3 L, float k) {
+    vec3 v = L - P;
+    float dist = length(v), c = dot(R, v / dist);
+    if (c < .99) return vec3(0.);
+    float w = .5 * pow(.22 / dist, 2.);
+    return vec3(1., .82, .6) * k * (exp((c - 1.) / w) + .04 * exp((c - 1.) / (w * 60.)));
+  }
+  // What the berth-side glass mirrors: the quay lit by its lanterns, the
+  // terminal's glazed band and sign, the town's towers and the sky glow.
+  vec3 cEnv(vec3 P, vec3 R, vec3 hz, float pix) {
+    vec3 env = mix(hz * 1.3, vec3(.006, .0065, .008), smoothstep(0., .45, R.y));
+    if (R.y < 0.) env = vec3(.014, .012, .01) + vec3(.05, .04, .03) * smoothstep(-.6, -.1, R.y);
+    if (R.z > .05) {
+      float tf = (-10.2 - P.z) / R.z;
+      vec3 q = P + R * tf;
+      float f = tf * pix;
+      if (abs(q.x) < 20.6 && q.y > 0. && q.y < 6.3) {
+        env = vec3(.02, .02, .022) + vec3(1., .86, .66) * .3 * cBand(q.y - 4.17, .6, f) * (1. - .7 * cBand(fract(q.x / 1.3 + .5) - .5, .04, f / 1.3));
+        env += vec3(1., .95, .88) * 1.5 * cBand(q.y - 4.8, .03, f) * step(abs(q.x), 20.);
+        env += mix(vec3(.55, 1., .95), vec3(1., .95, .87), step(-2.4, q.x)) * .8 * cBand(q.y - 5.79, .3, f) * step(abs(q.x), 7.4) * step(.4, fract(q.x / .52));
+      } else if (q.y > 6.3) {
+        float tw = (30. - P.z) / R.z;
+        vec3 w = P + R * tw;
+        float block = floor(w.x / 14.), top = 18. + 24. * cHash(block * 3.1 + 1.);
+        if (w.y < top && abs(w.x) < 70.) {
+          vec2 bay = floor(vec2(w.x / 1.4, w.y / 2.8));
+          float fw = tw * pix, on = step(.68, cHash(bay.x * 7.31 + bay.y * 1.97));
+          float pane = cBand(fract(w.x / 1.4) - .5, .3, fw / 1.4) * cBand(fract(w.y / 2.8) - .5, .28, fw / 2.8);
+          env = vec3(.005, .005, .006) + mix(vec3(1., .8, .55), vec3(.7, .85, 1.), step(.8, cHash(bay.x + bay.y * 13.))) * .7 * on * pane;
+        }
+      }
+    }
+    ${glintCalls('env += cGlint(P, R')}
+    return env;
+  }
+  vec3 cabin(vec3 hz) {
     vec3 N = normalize(vCabN), T = normalize(vAxis - N * dot(vAxis, N)), B = cross(N, T);
     vec3 ray = normalize(vCabW - cameraPosition);
     vec3 rd = vec3(dot(ray, T), dot(ray, B), min(dot(ray, N), -.002));
@@ -777,9 +816,11 @@ const CABIN_GLSL = /* glsl */`
     float tc = (-.15 - ro.z) / rd.z;
     vec2 hc = ro.xy + rd.xy * tc;
     // Only cabins draw their curtains shut, never the wide lounge windows.
-    float closed = step(.88, seed) * step(vRoom.x, .6);
+    // Nearly half the dark cabins have them shut, or the blinds down.
+    float dark = step(vRoom.w, .5), pick = cHash(seed + 21.), shut = dark * step(pick, .45);
+    float closed = max(step(.88, seed), shut) * step(vRoom.x, .6), glowing = closed * (1. - dark), front = 0.;
     float cw = mix(vRoom.x * (.16 + .26 * cHash(seed + 7.)), vRoom.x + 1., closed);
-    if (seed > .25 && abs(hc.x) > vRoom.x - cw && tc < t) {
+    if ((seed > .25 || closed > .5) && abs(hc.x) > vRoom.x - cw && tc < t) {
       float pick = cHash(seed + 11.);
       vec3 fabric = pick < .45 ? vec3(.62, .52, .38) : pick < .7 ? vec3(.42, .42, .4) : pick < .88 ? vec3(.2, .26, .36) : vec3(.42, .16, .1);
       float pleat = hc.x * 69.8, aa = 1. - smoothstep(.6, 1.6, fwidth(pleat));
@@ -789,26 +830,37 @@ const CABIN_GLSL = /* glsl */`
       // Light through fabric loses some of the lamp's warmth. Closed ones
       // are a back-lit sheer that glows evenly with the room behind it.
       col = fabric * .35 * fold * mix(vec3(1.), vec3(.8, 1.05, 1.35), .5);
-      col = mix(col, (vec3(.624, .565, .462) * .55 + col * .3) * fold, closed);
-      t = tc;
+      col = mix(col, (vec3(.624, .565, .462) * .55 + col * .3) * fold, glowing);
+      t = tc; front = 1.;
     }
     // A lowered blind with its slats on some.
     float tb = (-.06 - ro.z) / rd.z;
     vec2 hb = ro.xy + rd.xy * tb;
-    float drop = 2. * vRoom.y * (.15 + .5 * cHash(seed + 5.));
-    if (seed < .4 && hb.y > vRoom.y - drop && tb < t) col = vec3(.48, .42, .33) * .3 * (.8 + .2 * step(.5, fract(hb.y / .05)));
-    // Unlit cabins still catch a little spill from the corridor and deck.
-    vec3 light = vLamp * 3.5 + vec3(.012, .014, .018);
+    float lowered = shut * step(.6, vRoom.x);
+    float drop = 2. * vRoom.y * mix(.15 + .5 * cHash(seed + 5.), .93, lowered);
+    if ((seed < .4 || lowered > .5) && hb.y > vRoom.y - drop && tb < t) {
+      float slat = fract(hb.y / .05);
+      col = vec3(.48, .42, .33) * .3 * (.8 + .2 * step(.5, slat)) * (1. + .8 * dark * (1. - smoothstep(.1, .3, slat)));
+      front = 1.;
+    }
+    // Unlit cabins are dim, not black: light under the door and from the
+    // deck. Curtains and blinds just behind the glass catch the floodlights
+    // and quay lanterns; one in five has the bathroom light on behind a
+    // door left ajar, or a set left on standby.
+    vec3 outside = vec3(.13, .115, .095) * (.45 + 1.4 * exp(-pow(abs(vCabW.x) - 20., 2.) / 70.));
+    vec3 light = vLamp * 3.5 + vec3(.04, .045, .055) * (.6 + .5 * cHash(seed + 13.)) + outside * front * mix(.25, 1., dark);
+    vec3 emit = vec3(0.);
+    float hpx = fwidth(h.x);
+    if (dark > .5 && pick > .8 && t == tz) {
+      float ajar = cBand(h.x - RW + .32, .012 + .02 * cHash(seed + 17.), hpx);
+      emit = vec3(1., .78, .5) * .3 * ajar * step(F + .05, h.y) * step(h.y, C - .5);
+      emit += vec3(1., .12, .05) * 1.6 * cBand(length(h.xy - vec2(-.35 * RW, F + .55)), .012, hpx);
+    }
     // Warm lamps on warm walls go orange; pull the room back toward neutral.
     col = mix(vec3(dot(col, vec3(.2126, .7152, .0722))), col, .7);
-    float fres = .04 + .96 * pow(1. - clamp(-dot(ray, N), 0., 1.), 5.);
-    // The pane reflects the night: a faint sky glow and the lit terminal
-    // along the horizon, which is all a dark cabin shows.
+    float fres = .05 + .95 * pow(1. - clamp(-dot(ray, N), 0., 1.), 5.);
     vec3 R = reflect(ray, N);
-    vec3 env = mix(vec3(.006, .008, .012), vec3(.03, .034, .045), smoothstep(-.1, .5, R.y));
-    float band = smoothstep(-.14, -.03, R.y) * (1. - smoothstep(.02, .16, R.y));
-    env += band * vec3(1., .82, .6) * (.3 + .7 * smoothstep(.45, .6, fract(R.x * 7. + R.z * 5.)));
-    return col * light * (1. - fres) + env * fres;
+    return (col * light + emit) * (1. - fres) + cEnv(vCabW, R, hz, length(fwidth(ray))) * fres;
   }
 `;
 function cabinMesh(level) {
@@ -824,8 +876,13 @@ function cabinMesh(level) {
 ` + shader.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
       vLocal = aLocal; vRoom = aRoom; vAxis = aAxis; vLamp = aLamp;
       vCabW = (modelMatrix * vec4(transformed, 1.)).xyz; vCabN = normalize(mat3(modelMatrix) * objectNormal);`);
-    shader.fragmentShader = CABIN_GLSL + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance += cabin();`);
+    shader.fragmentShader = cabinGlsl() + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      #ifdef USE_FOG
+        vec3 cHz = fogColor;
+      #else
+        vec3 cHz = vec3(.03, .028, .03);
+      #endif
+      totalEmissiveRadiance += cabin(cHz);`);
   };
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'tideway-cabins';
@@ -1538,9 +1595,28 @@ function quayRailing(d) {
   }
 }
 
+// Black hazard stripes at 45 degrees over a painted band, w by h in the
+// band's own (u, v) metres; place maps them to world space and n is the
+// face normal. Each stripe is cut to the band, so none overhangs its edge.
+function hazardStripes(d, w, h, place, n, pitch = 0.2) {
+  const pos = [], nrm = [];
+  for (let u = -h; u < w; u += pitch) {
+    const quad = [[u, 0], [u + pitch / 2, 0], [u + pitch / 2 + h, h], [u + h, h]].map(([a, v]) => [THREE.MathUtils.clamp(a, 0, w), v]);
+    for (const k of [0, 1, 2, 0, 2, 3]) {
+      pos.push(...place(...quad[k]));
+      nrm.push(...n);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  d.add(g, 0x151515, 'powder');
+}
+
 // Cone fender on the quay face: a 1.2 m rubber cone on its base flange,
 // a steel frontal frame with polyethylene face pads, and the chains that
-// hang and tension it from eye plates on the cope.
+// hang and tension it from eye plates on the cope. The frame is safety
+// yellow with hazard stripes along its top, so it reads from the quay.
 function coneFender(d, x) {
   const y = -0.6, out = 1.15, face = edgeZ - out;
   const cone = new THREE.LatheGeometry([[0.66, 0], [0.66, 0.05], [0.6, 0.06], [0.52, 0.4], [0.44, 0.86], [0.5, 0.88], [0.5, 0.94], [0, 0.94]]
@@ -1553,7 +1629,11 @@ function coneFender(d, x) {
   }
   // Frame: a 1.7 x 1.5 m box section, painted and rust-streaked.
   const top = 0, bot = -1.5, cy = (top + bot) / 2, w = 1.7, fz = face - 0.1;
-  d.box(x, cy, fz, w, top - bot, 0.2, 0x2f3437, 'powder', 0.02);
+  d.box(x, cy, fz, w, top - bot, 0.2, 0xc99a24, 'powder', 0.02);
+  hazardStripes(d, w - 0.04, 0.18, (u, v) => [x - w / 2 + 0.02 + u, top + 0.0015, fz + 0.09 - v], [0, 1, 0]);
+  hazardStripes(d, w - 0.04, 0.22, (u, v) => [x - w / 2 + 0.02 + u, top - 0.24 + v, fz + 0.1015], [0, 0, 1]);
+  // Weed and grime on the half that the tide covers.
+  d.box(x, (bot + y - 0.35) / 2, fz + 0.1012, w - 0.02, y - 0.35 - bot, 0.002, 0x2c2a1a, 'powder');
   for (const u of [-0.42, 0.42]) for (const v of [-0.36, 0.36]) {
     d.box(x + u, cy + v, fz - 0.115, 0.74, 0.64, 0.03, 0x232526, 'rubber', 0.015);
     for (const a of sides) for (const b of sides) d.add(new THREE.CircleGeometry(0.02, 8).rotateY(Math.PI).translate(x + u + a * 0.3, cy + v + b * 0.25, fz - 0.131), 0x0c0d0d, 'metal');
@@ -2853,26 +2933,53 @@ function facadeMaterial(level, weather, joints) {
   return m;
 }
 
-// What the curtain wall shows of the concourse: boxes as min, max, albedo
-// and kind (0 plain, 1 check-in pylon with its satin band, 2 departure
-// board). The east service block and kiosk hood stand right behind the
-// wall; the pylons, the board and the west block further in.
+// What the curtain wall shows of the concourse, laid out as the hall
+// itself is: boxes as min, max, albedo and kind. Kinds: 0 plain, 1 check-in
+// pylon in its aluminium lining with two screens a face, 2 the hung
+// departure board, 3 a timetable case with its lightbox and print, 4 beam
+// seating, 5 the café's slatted timber counter, 6 the café hood and its
+// lit sign, 7 an advertising totem, 8 the menu wall behind the counter,
+// 9 check-in desks. The service blocks stand right behind the wall.
 const hallBoxes = [
-  [[4.62, 0, -9.805], [11.52, 4.16, -7.405], [0.012, 0.045, 0.08], 0],
-  [[10.04, 0, -7.405], [11.52, 4.24, -5.275], [0.012, 0.045, 0.08], 0],
-  [[5.6, 0, -3.53], [7, 6.2, -0.97], [0.012, 0.045, 0.08], 1],
-  [[-7, 0, 0.97], [-5.6, 6.2, 3.53], [0.012, 0.045, 0.08], 1],
-  [[-0.27, 3.575, -2.73], [0.27, 6.285, 2.73], [0.02, 0.02, 0.025], 2],
-  [[-11.52, 0, 7.405], [-4.62, 4.16, 9.805], [0.012, 0.045, 0.08], 0],
-  [[4.4, 3.16, -7.54], [10.2, 4.08, -5.1], [0.03, 0.033, 0.036], 0],
+  [[4.62, 0, -9.805], [11.52, 4.16, -7.405], [0.016, 0.03, 0.05], 0],
+  [[10.04, 0, -7.405], [11.52, 4.24, -5.275], [0.016, 0.03, 0.05], 0],
+  [[4.4, 3.16, -7.54], [10.2, 4.08, -5.1], [0.03, 0.032, 0.034], 0],
+  [[5.6, 0, -3.53], [7, 6.2, -0.97], [0.3, 0.3, 0.29], 1],
+  [[-7, 0, 0.97], [-5.6, 6.2, 3.53], [0.3, 0.3, 0.29], 1],
+  [[-0.27, 3.575, -2.73], [0.27, 6.285, 2.73], [0.03, 0.032, 0.035], 2],
+  [[-3.51, 0, -5.835], [2.43, 3.12, -5.285], [0.035, 0.037, 0.04], 3],
+  [[-2.43, 0, 5.285], [3.51, 3.12, 5.835], [0.035, 0.037, 0.04], 3],
+  [[0.2, 0.42, 4.45], [3.4, 0.58, 5.2], [0.025, 0.026, 0.028], 4],
+  [[0.2, 0.58, 5.12], [3.4, 1.05, 5.24], [0.025, 0.026, 0.028], 4],
+  [[-9.98, 0, 5.27], [-4.62, 1.12, 7.37], [0.3, 0.15, 0.065], 5],
+  [[-9.965, 1.12, 5.285], [-9.615, 3.16, 7.355], [0.035, 0.037, 0.04], 0],
+  [[-4.985, 1.12, 5.285], [-4.635, 3.16, 7.355], [0.035, 0.037, 0.04], 0],
+  [[-10.2, 3.16, 5.1], [-4.4, 4.08, 7.54], [0.035, 0.037, 0.04], 6],
+  [[-9.2, 1.19, 7.06], [-5.4, 3.33, 7.22], [0.016, 0.03, 0.05], 8],
+  [[-11.52, 0, 7.405], [-4.62, 4.16, 9.805], [0.016, 0.03, 0.05], 0],
+  [[9.975, 0, -1.15], [10.425, 2.95, 0.39], [0.03, 0.032, 0.035], 7],
+  [[-10.425, 0, -0.39], [-9.975, 2.95, 1.15], [0.03, 0.032, 0.035], 7],
+  [[7.275, 0, -2.9], [9.805, 1.1, -1.6], [0.42, 0.42, 0.4], 9],
+  [[-9.805, 0, 1.6], [-7.275, 1.1, 2.9], [0.42, 0.42, 0.4], 9],
 ];
 
-// The glass casts each view ray into the hall and shades what it meets: the
-// polished floor and the luminaires mirrored in it, the roof deck between
-// purlins, the trusses every 4 m, the two rows of pendant luminaires, the
-// shop units on the far side, the ticket control walls and the boxes above.
-// It reflects the night: sky glow, the wet quay, the gantry's aqua edge
-// light and the ferry's lit windows.
+// Fixed lights on the quay that the glass mirrors: the lanterns on the cope
+// and the floodlights on their masts, as position and strength.
+const quayGlints = [
+  ...[-34, -22, -10, 10, 22, 34].map(x => [x, 4.75, -26.75, 2.5]),
+  ...floodMasts.map(x => [x, 8.9, -26.9, 6]),
+];
+function glintCalls(head) {
+  return quayGlints.map(([x, y, z, k]) => `${head}, vec3(${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}), ${k.toFixed(1)});`).join('\n    ');
+}
+
+// The glass casts each view ray into the hall and shades what it meets, in
+// the hall's own finishes at about its brightness, which sits below the
+// forecourt lamps: warm terrazzo with the LED lines blurred in its polish,
+// the anthracite roof and trusses, ivory walls under the fascia's washers,
+// the lit café and shop band on the far side and the boxes between. It
+// mirrors the night: the town's glow, the wet quay, the gantry, the ferry's
+// windows and the quay lanterns as sharp glints.
 const TERMINAL_GLSL = /* glsl */`
   varying vec3 vTermW;
   uniform float uTime; uniform float uRain; uniform float uTInterior;
@@ -2880,36 +2987,81 @@ const TERMINAL_GLSL = /* glsl */`
   uniform vec3 uTBoxMin[TBOX]; uniform vec3 uTBoxMax[TBOX]; uniform vec4 uTBoxTint[TBOX];
   ${LINES_GLSL}
   ${GLASS_RAIN_GLSL}
-  const vec3 T_LAMP = vec3(1., .95, .87);
-  const float T_CEIL = 7.66, T_SLOPE = .2233;
-  // The pendant luminaires: 0.09 by 1.16 m diffusers every 2 m in two rows.
+  const vec3 T_LAMP = vec3(1., .93, .82), T_WARM = vec3(1., .7, .42);
+  const float T_CEIL = 7.66, T_SLOPE = .2233, T_E = .3;
+  // The LED lines run the length of the hall in two rows, broken at each truss.
   float tLums(vec2 q, float fw) {
-    return tPulse(abs(q.y) - 4.73, .58, fw) * tLines(q.x - .164, 2., .046, fw);
+    return tPulse(abs(q.y) - 4.73, .05, fw) * (1. - tLines(q.x, 4., .15, fw));
   }
-  // The far side: shop units with lightboxes over shutters, lit fronts or
-  // the dark glazing to the tram stop.
-  vec3 tBack(vec3 h, float fw) {
-    float seg = floor((h.x + 20.) / 5.), pick = gHash(vec2(seg, 7.)), u = fract((h.x + 20.) / 5.);
-    vec3 navy = vec3(.012, .045, .08);
-    if (h.y > 4.84) return vec3(.42) * (.5 + .25 * smoothstep(4.8, 7., h.y));
-    if (h.y > 4.34) return navy;
-    if (h.y > 3.5) {
-      float box = tPulse(u - .5, .34, fw / 5.) * tPulse(h.y - 3.92, .36, fw);
-      vec3 sc = pick < .3 ? vec3(.3, 1., .95) : pick < .55 ? vec3(1., .4, .66) : pick < .8 ? vec3(1., .84, .5) : vec3(.95);
-      float text = tLines(h.x, .23, .07, fw) * tPulse(h.y - 3.9, .1, fw);
-      return mix(navy, mix(sc * 2., navy, .7 * text), box);
+  // Light at a point: the rows overhead, less towards the roof, and the
+  // café's warm pool under its hood.
+  vec3 tLight(vec3 h, float rows) {
+    vec3 d = h - vec3(-7.3, 2.4, 5.);
+    return vec3(T_E) * (.6 + .4 * rows) * (1. - .45 * smoothstep(3.5, 7., h.y))
+      + T_WARM * .55 / (1. + .5 * dot(d, d));
+  }
+  // A lit print: a pale ground, a coloured band and a dark title.
+  vec3 tPrint(vec2 q, vec3 tint, float fw) {
+    vec3 c = mix(vec3(.85, .82, .76), tint, step(.55, q.y)) * .55;
+    c = mix(c, vec3(.03, .04, .07), tPulse(q.y - .7, .05, fw) * tPulse(q.x - .5, .3, fw));
+    float disc = 1. - smoothstep(.14 - fw, .14 + fw, length((q - vec2(.5, .32)) * vec2(1., 1.6)));
+    return mix(c, tint * .9, disc * .8);
+  }
+  // A lightbox: navy face, a coloured letter square at its left end and
+  // white lettering.
+  vec3 tLightbox(vec2 q, vec2 size, vec3 tint, float fw) {
+    vec3 c = vec3(.02, .045, .11) * 1.4;
+    float sq = step(q.x, size.y);
+    c = mix(c, tint * 1.3, sq);
+    float text = tPulse(q.y - .55 * size.y, .17 * size.y, fw) * tLines(q.x, .12, .04, fw) * step(size.y * 1.2, q.x) * step(q.x, size.x * .8);
+    text = max(text, tPulse(q.y - .25 * size.y, .05 * size.y, fw) * step(size.y * 1.2, q.x) * step(q.x, size.x * .55));
+    return mix(c, vec3(1.15), text * (1. - sq));
+  }
+  // The far wall: the navy fascia and its washers' line, navy post casings,
+  // advertising bays, the lit lightbox over the tram-link exit and, through
+  // the exit, the stop outside.
+  vec3 tBack(vec3 h, float fw, vec3 E) {
+    float ax = abs(h.x);
+    if (h.y > 5.28) return vec3(.03, .031, .033) * E;
+    if (h.y > 4.84) return vec3(.016, .03, .05) * E;
+    vec3 col = vec3(.3, .285, .255) * E * (1. + 1.4 * exp((h.y - 4.84) / .7));
+    col *= 1. - .5 * step(h.y, .1);
+    float post = max(max(tPulse(ax - 18., .27, fw), tPulse(ax - 11., .27, fw)), max(tPulse(ax - 5.55, .27, fw), tPulse(h.x - .6, .27, fw)));
+    col = mix(col, vec3(.016, .03, .05) * E, post);
+    float bay = ax < 10. ? 7.9 : 12.98, bw = ax < 10. ? 1.08 : .595;
+    if (abs(ax - bay) < 1.445 && h.y > .945 && h.y < 3.435) {
+      col = vec3(.016, .03, .05) * E;
+      if (abs(ax - bay) < bw && h.y > 1.085 && h.y < 3.255) {
+        vec2 q = vec2((ax - bay + bw) / (2. * bw), (h.y - 1.085) / 2.17);
+        col = ax < 10. ? vec3(.8, .78, .72) * .5 * (1. - .7 * tPulse(q.x - .5, .012, fw)) : tPrint(q, h.x > 0. ? vec3(.2, .7, .65) : vec3(1., .45, .2), fw);
+      }
     }
-    vec3 col;
-    if (pick < .35) col = vec3(.36) * (.82 + .18 * tLines(h.y, .1, .012, fw));
-    else if (pick < .7) col = vec3(1., .87, .68) * (.55 + .35 * smoothstep(0., 3.4, h.y)) * (1. - .7 * tLines(h.x, 1.25, .03, fw));
-    else col = vec3(.018, .022, .03) + vec3(.05) * tLines(h.x, 1.4, .03, fw);
-    return col * (h.y < .1 ? .3 : 1.);
+    // The exit to the tram stop: the wet paving under the canopy, the lit
+    // saloon of a tram beyond, and the dark street.
+    if (abs(h.x + 3.1) < 1.675 && h.y < 2.8) {
+      col = vec3(.008, .009, .012);
+      col += vec3(.06, .05, .035) * (1. - smoothstep(0., .35, h.y));
+      col += vec3(.55, .62, .6) * .22 * tPulse(h.y - 1.55, .45, fw) * (1. - tLines(h.x, 1.1, .08, fw));
+      col = mix(col, vec3(.05, .055, .06) * E, max(tPulse(abs(h.x + 3.1) - 1.675, .06, fw), tPulse(h.y - 2.77, .04, fw)));
+    }
+    if (abs(h.x + 3.1) < 2.225 && abs(h.y - 4.16) < .49) col = tLightbox(vec2(h.x + 5.325, h.y - 3.67), vec2(4.45, .98), vec3(1., .35, .6), fw);
+    return col;
+  }
+  // Ray against a vertical rod at c from y0 to y1; coverage over the colour.
+  vec3 tRod(vec3 col, vec3 o, vec3 rd, float t, float pix, vec2 c, float y0, float y1, float r, vec3 tint) {
+    float tr = dot(c - o.xz, rd.xz) / dot(rd.xz, rd.xz);
+    if (tr <= 0. || tr >= t) return col;
+    vec3 q = o + rd * tr;
+    if (q.y < y0 || q.y > y1) return col;
+    float f = tr * pix;
+    return mix(col, tint, 1. - smoothstep(r - f, r + f, length(q.xz - c)));
   }
   vec3 tHall(vec3 o, vec3 rd, float pix) {
     rd = vec3(rd.x >= 0. ? max(rd.x, 1e-5) : min(rd.x, -1e-5), rd.y >= 0. ? max(rd.y, 1e-5) : min(rd.y, -1e-5), max(rd.z, 1e-3));
     // The middle hall runs between the ticket controls; the ends are rooms of their own.
     float x0 = -11.52, x1 = 11.52;
-    if (o.x < -11.7) { x0 = -19.81; x1 = -11.88; } else if (o.x > 11.7) { x0 = 11.88; x1 = 19.81; }
+    bool wing = false;
+    if (o.x < -11.7) { x0 = -19.81; x1 = -11.88; wing = true; } else if (o.x > 11.7) { x0 = 11.88; x1 = 19.81; wing = true; }
     float t = (9.8 - o.z) / rd.z;
     int id = 1, box = 0;
     vec3 n = vec3(0., 0., -1.);
@@ -2919,7 +3071,7 @@ const TERMINAL_GLSL = /* glsl */`
     float d1 = rd.y - T_SLOPE * rd.z, d2 = rd.y + T_SLOPE * rd.z;
     if (d1 > 0.) { float tc = (T_CEIL + T_SLOPE * o.z - o.y) / d1; if (tc < t && o.z + tc * rd.z <= 0.) { t = tc; id = 4; n = vec3(0., -.976, .218); } }
     if (d2 > 0.) { float tc = (T_CEIL - T_SLOPE * o.z - o.y) / d2; if (tc < t && o.z + tc * rd.z > 0.) { t = tc; id = 4; n = vec3(0., -.976, -.218); } }
-    for (int i = 0; i < TBOX; i++) {
+    if (!wing) for (int i = 0; i < TBOX; i++) {
       vec3 a = (uTBoxMin[i] - o) / rd, b = (uTBoxMax[i] - o) / rd, lo = min(a, b), hi = max(a, b);
       float tn = max(max(lo.x, lo.y), lo.z), tx = min(min(hi.x, hi.y), hi.z);
       if (tn > 0. && tn < tx && tn < t) {
@@ -2929,31 +3081,116 @@ const TERMINAL_GLSL = /* glsl */`
     }
     vec3 h = o + rd * t;
     float fw = t * pix / max(abs(dot(rd, n)), .08);
-    // Brighter under the two luminaire rows.
-    float rows = exp(-pow(abs(h.z) - 4.73, 2.) / 10.), E = .62 + .38 * rows;
-    vec3 col;
+    float rows = exp(-pow(abs(h.z) - 4.73, 2.) / 8.);
+    vec3 E = tLight(h, rows), col;
     if (id == 3) {
-      // Polished stone in 1.2 m tiles; the luminaires blur in the polish.
-      float joint = max(tLines(h.x, 1.2, .004, fw), tLines(h.z + .6, 1.2, .004, fw));
-      col = vec3(.5, .48, .45) * (1. + .1 * (gHash(floor(h.xz / 1.2)) - .5)) * (1. - .45 * joint) * E;
+      // Warm terrazzo in 1.2 m slabs; its aggregate fades out with distance.
+      float joint = max(tLines(h.x, 1.2, .003, fw), tLines(h.z + .6, 1.2, .003, fw));
+      float speck = gHash(floor(h.xz / .014)) - .5, fine = 1. - smoothstep(.006, .025, fw);
+      col = vec3(.36, .315, .26) * (1. + .1 * (gHash(floor(h.xz / 1.2)) - .5)) * (1. + .45 * fine * speck) * (1. - .45 * joint);
+      // Contact shadow round everything that stands on the floor, and under the seats.
+      float ao = 1.;
+      if (!wing) for (int i = 0; i < TBOX; i++) {
+        vec3 mn = uTBoxMin[i], mx = uTBoxMax[i];
+        vec2 q = max(abs(h.xz - .5 * (mn.xz + mx.xz)) - .5 * (mx.xz - mn.xz), 0.);
+        float dd = length(q);
+        ao *= mn.y < .01 ? 1. - .5 * exp(-dd / .22) : mn.y < 1. ? 1. - .6 * exp(-dd / .12) : 1.;
+      }
+      col *= E * ao;
+      // The LED lines and the café's sign blur in the polish.
       float tm = 5.32 / -rd.y;
-      col += T_LAMP * 1.4 * tLums(h.xz + rd.xz * tm, fw + tm * (.06 + pix));
+      col += T_LAMP * .9 * tLums(h.xz + rd.xz * tm, fw + tm * (.06 + pix));
+      vec2 sg = h.xz + rd.xz * (3.62 / -rd.y);
+      col += vec3(1., .4, .6) * .12 * tPulse(sg.x + 7.3, 1.8, .4) * tPulse(sg.y - 5.1, .3, .5);
     } else if (id == 4) {
+      // The roof deck between purlins, anthracite like the trusses.
       float purlin = tLines(abs(h.z) - .4, 1., .035, fw);
-      float rib = 1. - .12 * (1. - smoothstep(.04, .09, fw)) * (.5 + .5 * sin(h.x * 31.4));
-      col = vec3(.42, .42, .41) * rib * (1. - .4 * purlin) * (.4 + .45 * rows);
+      col = vec3(.035, .036, .038) * (1. + .6 * purlin) * E;
     } else if (id == 1) {
-      col = tBack(h, fw) * (.8 + .2 * rows);
+      col = tBack(h, fw, E);
     } else if (id == 2) {
-      col = vec3(.44, .45, .45) * (1. - .3 * tLines(h.z, 1.2, .004, fw)) * E;
-      col = mix(col, vec3(.95, .98, 1.) * 1.6, tPulse(abs(h.z) - 3.05, 1.8, fw) * tPulse(h.y - 3.86, .45, fw));
+      if (wing) col = vec3(.016, .03, .05) * E;
+      else {
+        // The ticket-control walls, ivory to 4.82 m with a doorway each; the
+        // end rooms show dimly through it under their lit lightbox.
+        float s = sign(h.x);
+        col = h.y < 4.82 ? vec3(.3, .285, .255) * (1. - .3 * tLines(h.z, 1.2, .004, fw)) * E : vec3(.03, .031, .033) * E;
+        if (abs(h.z - 3.05 * s) < 1.56 && h.y < 3.) col = vec3(.02, .02, .022) + vec3(.06, .05, .04) * (1. - smoothstep(0., .4, h.y));
+        if (abs(h.z - 3.05 * s) < 1.795 && abs(h.y - 3.86) < .455) col = tLightbox(vec2(s * h.z - 3.05 + 1.795, h.y - 3.405), vec2(3.59, .91), s > 0. ? vec3(.5, 1., .92) : vec3(1., .78, .35), fw);
+      }
     } else {
+      vec3 mn = uTBoxMin[box], mx = uTBoxMax[box];
       vec4 k = uTBoxTint[box];
-      col = k.rgb * E * (n.y > .5 ? .9 : .6);
-      if (k.w > .5 && k.w < 1.5) col = mix(col, vec3(.7) * E, tPulse(h.y - 4.22, .05, fw));
-      if (k.w > 1.5 && abs(n.x) > .5) col = vec3(.02, .05, .12) + vec3(1., .78, .4) * .9 * tLines(h.y, .16, .035, fw) * tPulse(h.y - 4.93, 1.1, fw);
+      int kind = int(k.w + .5);
+      bool side = abs(n.x) > .5, north = n.z < -.5;
+      // Horizontal position across the face hit, from its left edge as seen from the quay.
+      float u = side ? h.z - mn.z : h.x - mn.x, uw = side ? mx.z - mn.z : mx.x - mn.x;
+      col = k.rgb * E * (n.y > .5 ? 1. : n.y < -.5 ? .45 : .8);
+      if (kind == 1) {
+        // Aluminium lining in 0.7 m panels with a satin band, two screens a face.
+        col *= (1. - .35 * tLines(u - .5 * uw, .7, .004, fw)) * (1. - .3 * tPulse(h.y - 2.1, .003, fw));
+        col = mix(col, vec3(.55) * E, tPulse(h.y - 4.22, .05, fw));
+        col *= 1. - .8 * step(h.y, .12);
+        float sx = abs(abs(u - .5 * uw) - .3 * min(uw, 1.4));
+        if (n.y == 0. && sx < .24 && abs(h.y - 1.8) < .5) {
+          col = vec3(.01, .025, .06) + vec3(1., .86, .6) * .45 * tLines(h.y - 1.8, .085, .016, fw) * step(abs(h.y - 1.8), .4) * (1. - tLines(u, .23, .025, fw));
+          col += vec3(.2, .5, 1.) * .3 * tPulse(h.y - 2.22, .03, fw);
+        }
+      } else if (kind == 2) {
+        if (side && abs(h.z) < 2.6 && abs(h.y - 4.93) < 1.255) {
+          // The split-flap board: rows of times in white, places in amber and a green status.
+          float row = tLines(h.y - 4.93, .16, .045, fw) * step(abs(h.y - 4.83), 1.05);
+          float c = (h.z * -n.x + 2.6) / 5.2;
+          vec3 ink = c < .14 ? vec3(1.) : c > .82 ? vec3(.3, 1., .45) : vec3(1., .72, .3);
+          col = vec3(.008, .015, .04) + ink * .85 * row * (1. - tLines(c * 5.2, .11, .028, fw)) * step(.02, abs(c - .15));
+          col += vec3(1.) * .9 * tPulse(h.y - 5.95, .1, fw) * tPulse(c - .3, .25, fw / 5.2);
+        } else if (!side && n.y == 0.) {
+          // The housing's end, with the screens' light at its bezels.
+          col += vec3(.8, .7, .5) * .5 * tPulse(abs(h.x) - .25, .012, fw) * step(abs(h.y - 4.93), 1.25);
+        }
+      } else if (kind == 3) {
+        col = mix(col, vec3(.4) * E, tPulse(h.y - 3.08, .04, fw));
+        if (north) {
+          bool south = mn.z > 0.;
+          vec2 lb = south ? vec2(.06, 3.18) : vec2(-3.18, -.06), pr = south ? vec2(-1.87, -.19) : vec2(.61, 1.45);
+          if (h.x > lb.x && h.x < lb.y && abs(h.y - 2.15) < .39) col = tLightbox(vec2(h.x - lb.x, h.y - 1.76), vec2(3.12, .78), south ? vec3(1., .35, .6) : vec3(1., .78, .35), fw);
+          if (h.x > pr.x && h.x < pr.y && abs(h.y - 1.78) < .84) {
+            vec2 q = vec2((h.x - pr.x) / (pr.y - pr.x), (h.y - .94) / 1.68);
+            col = south ? vec3(.85, .83, .78) * .5 * (1. - .8 * tPulse(q.x - .35, .012, fw / 1.68)) : vec3(.8, .78, .72) * .5 * (1. - .6 * tLines(q.y, .06, .008, fw / 1.68) * step(q.y, .8));
+          }
+        }
+      } else if (kind == 4) {
+        // Pressed-steel seats: a sheen along the front edges.
+        col += vec3(.05) * E * tPulse(h.y - mx.y + .01, .01, fw);
+      } else if (kind == 5) {
+        col *= 1. - .55 * tLines(u, .06, .006, fw);
+        if (h.y > 1.06) col = vec3(.5) * E;
+        if (h.y < .1) col = vec3(.01);
+      } else if (kind == 6) {
+        col = mix(col, vec3(.45) * E, tPulse(h.y - 3.17, .03, fw));
+        if (north && abs(h.x + 7.3) < 1.78 && abs(h.y - 3.62) < .43) col = tLightbox(vec2(h.x + 9.08, h.y - 3.19), vec2(3.56, .86), vec3(1., .3, .55), fw);
+        if (n.y < -.5) col += T_WARM * .8 * tPulse(fract((h.x + 7.3) / 1.2 + .5) - .5, .06, fw) * tPulse(h.z - 6.32, .06, fw);
+      } else if (kind == 7) {
+        if (side && abs(h.z - .5 * (mn.z + mx.z)) < .67 && abs(h.y - 1.58) < 1.255) {
+          vec2 q = vec2((h.z - mn.z - .1) / 1.34, (h.y - .325) / 2.51);
+          col = tPrint(q, mn.x > 0. ? vec3(1., .42, .5) : vec3(.2, .72, .7), fw);
+        }
+        col = mix(col, vec3(.4) * E, step(h.y, .24));
+      } else if (kind == 8) {
+        if (north && abs(h.x + 8.24) < .825 && abs(h.y - 2.16) < .825) {
+          float line = tLines(h.y - 2.1, .14, .028, fw) * step(abs(h.y - 2.05), .55);
+          col = vec3(.012) + vec3(1., .95, .85) * .6 * line * (step(h.x, -8.5) + step(-7.75, h.x) * step(h.x, -7.55));
+          col += vec3(1., .95, .85) * .8 * tPulse(h.y - 2.75, .07, fw) * tPulse(h.x + 8.24, .5, fw);
+        }
+        if (north && abs(h.x + 6.36) < .425 && abs(h.y - 2.16) < .825) col = tPrint(vec2((h.x + 6.785) / .85, (h.y - 1.335) / 1.65), vec3(.3, .5, 1.), fw);
+      } else if (kind == 9) {
+        col *= 1. - .3 * tLines(u, .625, .004, fw);
+        if (h.y < .1) col = vec3(.01);
+      }
     }
-    // Pendant luminaires and roof trusses between the glass and that
+    // The board hangs on two rods from the roof.
+    if (!wing) for (int j = 0; j < 2; j++) col = tRod(col, o, rd, t, pix, vec2(0., j == 0 ? -2. : 2.), 6.28, T_CEIL - T_SLOPE * 2., .03, vec3(.06) * T_E);
+    // The LED lines and the anthracite trusses between the glass and that
     // surface, laid over it from the far side in.
     float tl = (5.32 - o.y) / rd.y;
     bool lum = tl > 0. && tl < t;
@@ -2962,48 +3199,92 @@ const TERMINAL_GLSL = /* glsl */`
       float xk = -20. + 4. * (k0 + dir * float(i)), tk = (xk - o.x) / rd.x;
       if (tk <= 0. || tk >= t) continue;
       if (lum && tl > tk) {
-        col = mix(col, T_LAMP * 6., tLums(o.xz + rd.xz * tl, tl * pix / max(rd.y, .05)));
+        col = mix(col, T_LAMP * 5., tLums(o.xz + rd.xz * tl, tl * pix / max(rd.y, .05)));
         lum = false;
       }
       vec3 p = o + rd * tk;
       float az = abs(p.z), yb = 6.03 - .099 * az, yc = T_CEIL - T_SLOPE * az - .06;
-      if (p.y < yb - .1 || p.y > yc) continue;
-      float f = tk * pix / max(abs(rd.x), .05);
+      // The members are solid: a ray at a glance crosses a chord's width
+      // over a span of heights, so seen edge-on a truss reads as a dark beam.
+      float span = .11 / abs(rd.x), sy = abs(rd.y) * span, sz = rd.z * span;
+      if (p.y < yb - .1 - sy || p.y > yc + sy) continue;
+      float f = tk * pix * 1.5;
       float web = mix(yb, yc - .18, 1. - abs(2. * fract(az * .5) - 1.));
-      float c = max(max(tPulse(p.y - yb, .09, f), tPulse(p.y - yc + .1, .1, f)), max(tPulse(p.y - web, .045, 2. * f), tLines(az, 2., .035, f)));
-      col = mix(col, vec3(.62, .63, .63) * (.45 + .4 * exp(-pow(az - 4.73, 2.) / 6.)), c);
+      float c = max(max(tPulse(p.y - yb, .09 + sy, f), tPulse(p.y - yc + .1, .1 + sy, f)), max(tPulse(p.y - web, .045 + .3 * sy, f), tLines(az, 2., min(.035 + .3 * sz, .5), f)));
+      col = mix(col, vec3(.045, .046, .05) * tLight(p, exp(-pow(az - 4.73, 2.) / 8.)) / T_E * .6, c);
     }
-    if (lum) col = mix(col, T_LAMP * 6., tLums(o.xz + rd.xz * tl, tl * pix / max(rd.y, .05)));
+    if (lum) col = mix(col, T_LAMP * 5., tLums(o.xz + rd.xz * tl, tl * pix / max(rd.y, .05)));
     return col;
   }
+  // A lamp seen in the glass: a sharp image of its lens and a soft halo
+  // in the rain, unless the gantry stands between.
+  vec3 tGlint(vec3 P, vec3 R, vec3 L, float k) {
+    vec3 v = L - P;
+    float dist = length(v), c = dot(R, v / dist);
+    if (c < .99) return vec3(0.);
+    vec3 g = mix(P, L, (-17.22 - P.z) / v.z);
+    float ax = abs(g.x);
+    if ((ax < 10.02 && g.y > 2.49 && g.y < 3.05) || (ax > 2.55 && ax < 9.45 && g.y > 2.99 && g.y < 4.06) || (ax < 1.25 && g.y > 2.98 && g.y < 5.52)) return vec3(0.);
+    float w = .5 * pow(.22 / dist, 2.);
+    return vec3(1., .82, .6) * k * (exp((c - 1.) / w) + .04 * exp((c - 1.) / (w * 60.)));
+  }
   vec3 tEnv(vec3 P, vec3 R, float pix, vec3 hz) {
-    vec3 col = R.y > 0. ? mix(hz * 1.2, vec3(.004, .0045, .006), smoothstep(0., .5, R.y)) : hz * .3;
+    // The town's glow on the cloud base, brightest at the horizon.
+    vec3 col = mix(hz * 1.3, vec3(.006, .0065, .008), smoothstep(0., .45, R.y));
+    if (R.y < 0.) {
+      // The wet quay: dark, brighter near the wall under the soffit light.
+      vec3 q = P + R * (-P.y / R.y);
+      col = vec3(.012, .011, .01) + vec3(.07, .055, .04) * exp((q.z + 10.2) * .45);
+    }
+    // The gantry's face: the navy fascia and its aqua line, the boarding
+    // signs over it and the lift housing; open below the deck.
     float tg = (-17.22 - P.z) / R.z;
     vec3 g = P + R * tg;
-    bool gantry = abs(g.x) < 10.02 && g.y > 0. && g.y < 3.05;
-    if (gantry) col = vec3(.006, .007, .008) + vec3(.25, 1., .92) * 2.5 * tPulse(g.y - 2.68, .029, tg * pix * 1.5);
-    float ts = (-32.55 - P.z) / R.z;
-    vec3 s = P + R * ts;
-    if (!gantry && s.x > -37. && s.x < 35. && s.y > -1. && s.y < 13.) {
-      float f = ts * pix;
-      float lit = max(tPulse(s.y - 5.5, .3, f), tPulse(s.y - 8.2, .3, f)) * tLines(s.x + .5, 2.2, .7, f);
-      col = s.y < 4.9 ? vec3(.006, .008, .01) : mix(vec3(.03, .032, .035), vec3(1., .84, .6), lit);
+    float ax = abs(g.x), f = tg * pix * 1.5;
+    bool gantry = false;
+    if (ax < 10.02 && g.y > 2.49 && g.y < 3.05) {
+      gantry = true;
+      col = vec3(.012, .02, .03) + vec3(.25, 1., .92) * 2.5 * tPulse(g.y - 2.68, .029, f);
+    } else if (ax > 2.55 && ax < 9.45 && g.y > 2.99 && g.y < 4.06) {
+      gantry = true;
+      col = vec3(.01, .018, .03) + vec3(.9, .88, .8) * .6 * tPulse(ax - 6., 1.7, f) * tPulse(g.y - 3.52, .42, f) + vec3(.9, .7, .3) * .3 * tPulse(g.y - 4.05, .03, f);
+    } else if (ax < 1.25 && g.y > 2.98 && g.y < 5.52) {
+      gantry = true;
+      col = vec3(.01, .018, .03) + vec3(.25, 1., .92) * 1.5 * tPulse(g.y - 5.5, .06, f);
+    } else if (g.y > 0. && g.y < 2.49 && (abs(ax - 3.48) < .25 || abs(ax - 8.9) < .25)) {
+      gantry = true;
+      col = vec3(.01, .02, .035);
     }
+    // The ferry's side: dark hull, the white superstructure under the
+    // floodlights and its rows of cabin windows, most of them lit.
+    float tsh = (-32.55 - P.z) / R.z;
+    vec3 s = P + R * tsh;
+    if (!gantry && s.x > -37. && s.x < 35. && s.y > -1. && s.y < 13.) {
+      float fs = tsh * pix, flood = exp(-pow(abs(s.x) - 20., 2.) / 40.);
+      col = s.y < 4.6 ? vec3(.006, .008, .012) * (1. + 4. * flood) : vec3(.03, .031, .032) * (1. + 2. * flood);
+      ${[[SHIP.deckA, 0.37, -29.4, 1.9, 0.5, 101], [SHIP.deckB, 0.66, -25.1, 2.5, 1.0, 201], [10.35, 0.45, -25, 2.25, 0.575, 501]].map(([y, hh, a0, p, hw, key]) => `{
+        float a = (s.x - ${a0.toFixed(2)}) / ${p.toFixed(2)} + .5, cell = floor(a);
+        float lit = step(.32, gHash(vec2(cell, ${key.toFixed(1)}))) * tPulse((fract(a) - .5) * ${p.toFixed(2)}, ${hw.toFixed(3)}, fs) * tPulse(s.y - ${y.toFixed(2)}, ${hh.toFixed(2)}, fs);
+        col = mix(col, vec3(1., .82, .58) * (.8 + .5 * gHash(vec2(cell, 7.))), lit);
+      }`).join('\n      ')}
+    }
+    ${glintCalls('col += tGlint(P, R')}
     return col;
   }
   vec3 terminalGlass(vec3 P, vec3 hz) {
     vec3 rd = normalize(P - cameraPosition);
     float pix = length(fwidth(rd)), foot = length(fwidth(P.xy));
-    float F = .04 + .96 * pow(1. - clamp(rd.z, 0., 1.), 5.);
+    // Double glazing: four faces mirror about 8% head on, most at a glance.
+    float F = .08 + .92 * pow(1. - clamp(rd.z, 0., 1.), 5.);
     vec3 col = tHall(P, rd, pix);
     // Frosted safety bands across the full-height panes.
     float band = P.y < 2.6 ? max(tPulse(P.y - 1.04, .04, foot), tPulse(P.y - 1.46, .04, foot)) : 0.;
-    col = mix(col, vec3(.5, .52, .52), .55 * band);
-    col *= (1. - F) * vec3(.78, .83, .8) * uTInterior;
+    col = mix(col, vec3(.15, .155, .155), .55 * band);
+    col *= (1. - F) * vec3(.8, .84, .82) * uTInterior;
     // Rain blown in under the parapet runs down the lower panes.
     float water = rivulets(P.xy, foot) * clamp(uRain * 1.5 + .25, 0., 1.) * smoothstep(3.6, 2.2, P.y);
     col += (vec3(.05, .06, .065) + .15 * T_LAMP) * water;
-    return col + tEnv(P, vec3(rd.xy, -rd.z), pix, hz) * max(F, .06);
+    return col + tEnv(P, vec3(rd.xy, -rd.z), pix, hz) * F;
   }
 `;
 function terminalGlass(level) {
@@ -3013,7 +3294,7 @@ function terminalGlass(level) {
   m.customProgramCacheKey = () => 'tideway-terminal-glass';
   m.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
-      uTime: Materials.unify.uTime, uRain: Materials.unify.uRain, uTInterior: { value: 0.8 },
+      uTime: Materials.unify.uTime, uRain: Materials.unify.uRain, uTInterior: { value: 1 },
       uTBoxMin: { value: hallBoxes.map(b => V(...b[0])) }, uTBoxMax: { value: hallBoxes.map(b => V(...b[1])) },
       uTBoxTint: { value: hallBoxes.map(b => new THREE.Vector4(...b[2], b[3])) },
     });
@@ -3355,7 +3636,15 @@ function forecourtFacades(level, d) {
       d.box(out(0.1), y - 0.09, z, 0.13, 0.03, 0.26, 0x2e3337, 'powder', 0, 0, 0, s * 0.35);
       d.add(new THREE.PlaneGeometry(0.24, 0.11).rotateX(halfPi).rotateZ(s * 0.35).translate(out(0.11), y - 0.108, z), glow(lamp.getHex(), 5), 'light');
       d.rod([out(0.02), y + 0.15, z], [out(0.02), y + 0.32, z], 0.012, 0x1b1d1f, 'metal', 6);
-      level.interiorLight(out(0.4), y - 0.2, z, lamp.getHex(), 7, 9);
+      // Held out from the wall and lower, so the pool on the cladding is
+      // broad and soft rather than a hot spot under the fitting.
+      level.interiorLight(out(0.85), y - 0.45, z, lamp.getHex(), 11, 11);
+    }
+    // Spill from the lobby glazing across the forecourt fills the wider
+    // gaps between the pools, so the cladding never drops to black.
+    const stops = [-10, ...forePacks(s), 10].sort((a, b) => a - b);
+    for (let i = 0; i + 1 < stops.length; i++) {
+      if (stops[i + 1] - stops[i] > 3) level.interiorLight(out(3.4), 2.4, (stops[i] + stops[i + 1]) / 2, 0xffe6c8, 4.5, 10);
     }
     // Fire exit: a steel leaf in a pressed frame, set out in front of the
     // skirting band, the sign above it and keep-clear lettering on the leaf.

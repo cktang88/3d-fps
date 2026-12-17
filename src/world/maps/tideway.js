@@ -453,8 +453,9 @@ export function build(level) {
     const aspect = id => id === 'metro' ? 1 : 0.5;
     for (const k of sides) {
       // The approach plates on the pier side display ferry times. At
-      // the opposite entrance the same case carries a print.
-      const front = s*33.366, z = k*6.23;
+      // the opposite entrance the same case carries a print. They hang
+      // clear of the door leaves parked beside each opening (TidewayHall).
+      const front = s*33.366, z = k*5.1;
       const height = 1.16, width = k < 0 ? 1.04 : height * aspect(lobbyPrints.plate);
       edge(satin, s*33.298, 1.816, z, 0.134, height+0.113, width+0.113);
       edge(dark, s*33.354, 1.816, z, 0.046, height+0.048, width+0.048);
@@ -698,8 +699,9 @@ export function build(level) {
     }
     const roof = roofMember(level, navy, 0, 7.75, 5.35, s * 10.75, 41, 0.18);
     level.rainShelter(roof);
-    // Purlins only; the hall lighting hangs in trunking (TidewayHall).
-    for (let i = 0; i < 10; i++) edge(trussPaint, 0, 7.45 - i * 0.223, s * (0.4 + i), 40, 0.08, 0.07);
+    // Purlins only; the hall lighting hangs in trunking (TidewayHall). The
+    // ridge pair is left out where the rooflight (TidewayHall) runs.
+    for (let i = 1; i < 10; i++) edge(trussPaint, 0, 7.45 - i * 0.223, s * (0.4 + i), 40, 0.08, 0.07);
     for (let x = -20; x <= 20; x += 4) {
       roofMember(level, trussPaint, x, 7.34, 5.05, s * 10.32, 0.22, 0.47);
       // One paint finish for every truss member, as on the gussets.
@@ -1094,16 +1096,18 @@ export function build(level) {
   sign.finish();
   // The west car opens on both sides to the platform and the footway behind
   // it. The east car backs onto the substation fence and opens to the north.
+  // Both cars pulled in towards the crossing between them, so their lit
+  // headlights face each other and their tail lamps face the forecourts.
   tidewayDetail(level, benches, wipers, (d, put) => {
     for (const [p, q, w] of trusses) lattice(d, p, q, w);
     hallDetail(level, d, put);
     harbourDetail(level, d, put);
     const street = streetLayers(level);
     for (const s of sides) wipers.push(...streetcar(level, d, put, street.lit,
-      { cx: s * 12.6, open: s < 0 ? [-1, 1] : [-1], number: s > 0 ? 'unit0' : 'unit1', lead: s }));
+      { cx: s * 12.6, open: s < 0 ? [-1, 1] : [-1], number: s > 0 ? 'unit0' : 'unit1', lead: -s }));
     tramStop(level, d, { paving: platform(level, 'asphalt', sign), forecourt: platform(level, 'forecourt', sign), line: gold, edgeUnits: edgeStone(level) });
     stopBays(level, d, put, street.lit, cladBays);
-    hallFrontage(level, d, street, cladBays.filter(b => b.z0 > 0));
+    hallFrontage(level, d, street, cladBays);
     litterBins(level, d, stopBins);
     // Parked cars on both forecourts, with the old cars' colliders.
     forecourtCars(level, d);

@@ -6,6 +6,94 @@ import { platformPosts, quayAds, stopFloor, tramAds } from './TidewayFinish.js';
 const zinc = 0xb2c3c6, dark = 0x152431, steel = 0x728897, ivory = 0xebecdf;
 const sides = [-1, 1];
 const face = s => s > 0 ? 0 : Math.PI;
+const rnd = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
+const rust = 0x5e2c15, undercoat = 0x6f7f8c, bare = 0x8f979a, wet = 0x101a24;
+
+// A flat patch laid on a vertical face: points in (u, y) metres, counter-
+// clockwise seen from outside. The face is centred on c with outward
+// normal n at distance off; u runs to the right as seen from outside.
+function facePatch(d, pts, c, n, off, color, kind = 'powder') {
+  const ux = n[2], uz = -n[0], pos = [], nrm = [];
+  const at = ([u, y]) => [c[0] + n[0] * off + ux * u, y, c[1] + n[2] * off + uz * u];
+  for (let i = 1; i + 1 < pts.length; i++) for (const p of [pts[0], pts[i], pts[i + 1]]) {
+    pos.push(...at(p));
+    nrm.push(n[0], 0, n[2]);
+  }
+  d.add(geometry(pos, nrm), color, kind);
+}
+// The same on a level surface: points counter-clockwise in (x, z) with z
+// drawn upward.
+function floorPatch(d, pts, y, color, kind = 'powder') {
+  const pos = [], nrm = [];
+  for (let i = 1; i + 1 < pts.length; i++) for (const [x, z] of [pts[0], pts[i + 1], pts[i]]) {
+    pos.push(x, y, z);
+    nrm.push(0, 1, 0);
+  }
+  d.add(geometry(pos, nrm), color, kind);
+}
+const rect = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+function geometry(pos, nrm) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  return g;
+}
+// An irregular chip: seven points round (u, v), radius r, squashed by k.
+function chip(u, v, r, k, seed) {
+  return Array.from({ length: 7 }, (_, i) => {
+    const a = i / 7 * Math.PI * 2 + rnd(seed, i) * 0.6, q = r * (0.55 + 0.45 * rnd(seed, i + 9));
+    return [u + q * Math.cos(a), v + q * k * Math.sin(a)];
+  });
+}
+// A run of rust or water from (u, y) down a face: wide at its source,
+// tapering to a point, with a bead where a drip stopped.
+function streak(u, y, w, len, bead = 0) {
+  const b = y - len;
+  return bead ? [[u - w / 2, y], [u - w * 0.18, b + bead], [u - bead * 0.6, b], [u + bead * 0.6, b], [u + w * 0.18, b + bead], [u + w / 2, y]]
+    : [[u - w / 2, y], [u - w * 0.1, b], [u + w * 0.1, b], [u + w / 2, y]];
+}
+
+// Painted steel columns under the gantry: worn bright on the arrises where
+// trolleys and bags catch them, chipped through to primer and rust, rust
+// running from the bolts on the kick plate and collar, and dark runs of
+// water down from the deck. c is the centre, hw the half widths (x, z),
+// h the height and collar the collar's height.
+function columnWear(d, c, hw, h, collar, seed) {
+  const faces = [[[1, 0, 0], hw[0], hw[1]], [[-1, 0, 0], hw[0], hw[1]], [[0, 0, 1], hw[1], hw[0]], [[0, 0, -1], hw[1], hw[0]]];
+  faces.forEach(([n, off, half], f) => {
+    const k = seed * 13 + f * 7;
+    // Arris wear at both vertical edges, in short worn lengths.
+    for (const e of sides) for (let j = 0; j < 4; j++) {
+      const y0 = 0.55 + rnd(k + e, j) * (h - 0.9), len = 0.05 + 0.3 * rnd(k + e, j + 4) ** 2, w = 0.006 + 0.008 * rnd(k, j + e);
+      const u = e * (half - w / 2);
+      facePatch(d, [[u - w / 2, y0], [u + w / 2, y0], [u + w / 2, y0 + len], [u - w / 2, y0 + len]], c, n, off + 0.0015,
+        rnd(k, j + 20) < 0.6 ? bare : undercoat, rnd(k, j + 20) < 0.6 ? 'metal' : 'powder');
+    }
+    // Chips through to primer, some rusting at their centre; most low down.
+    for (let j = 0; j < 3; j++) {
+      const u = (rnd(k, j + 30) - 0.5) * 2 * (half - 0.06), v = 0.6 + (h - 1) * rnd(k, j + 33) ** 1.8, r = 0.012 + 0.03 * rnd(k, j + 36);
+      facePatch(d, chip(u, v, r, 0.6 + 0.6 * rnd(k, j + 39), k + j), c, n, off + 0.0015, undercoat);
+      if (rnd(k, j + 42) < 0.6) facePatch(d, chip(u, v, r * 0.5, 0.8, k + j + 50), c, n, off + 0.0025, rust);
+    }
+    // Bolts on the kick plate and the collar, each with its rust run.
+    for (const e of sides) {
+      const u = e * Math.min(0.18, half - 0.08);
+      for (const [y, o, len] of [[0.3, off + 0.025, 0.24], [collar, off + 0.02, 0.18 + 0.4 * rnd(k, e + 60)]]) {
+        const p = [c[0] + n[0] * o + n[2] * u, y, c[1] + n[2] * o - n[0] * u];
+        d.bolt(p[0], p[1], p[2], 0.014, 0x7d8486, n[0], 0, n[2]);
+        // From the collar the run goes down the paint below it.
+        const top = y > 1 ? y - 0.05 : y - 0.012;
+        facePatch(d, streak(u, top, 0.03, len * (0.6 + 0.4 * rnd(k, e + 70))), c, n, (y > 1 ? off : o) + 0.0012, rust);
+      }
+    }
+    // Water from the deck soffit runs down and dries in dark tide marks.
+    for (let j = 0; j < 3; j++) {
+      const u = (rnd(k, j + 80) - 0.5) * 2 * (half - 0.05), len = 0.25 + 0.7 * rnd(k, j + 83);
+      if (h - len < collar + 0.1 && h - len > collar - 0.1) continue;
+      facePatch(d, streak(u, h - 0.02, 0.012 + 0.02 * rnd(k, j + 86), len, 0.008), c, n, off + 0.0015, wet, 'enamel');
+    }
+  });
+}
 
 function stairs(d, put, s, t) {
   const side = -20 + t * 2.1, rail = side + t * 0.05;
@@ -61,6 +149,7 @@ function stairs(d, put, s, t) {
     const tone = (i+3*s+t)%4 === 0 ? 0x738493 : 0x657480;
     d.add(new THREE.PlaneGeometry(0.424, 2.075).rotateX(-Math.PI/2)
       .translate(x-s*0.293, y+0.004, -20+t*1.044), tone, 'metal');
+    treadWear(d, s, t, i, x, y);
     d.box(x+0.003*s, y-0.052, -20+t*1.52, 0.021, 0.099, 1.03, dark);
     if (i%3) put('spray', x+0.019*s, y-0.035, -20+t*1.52, 0.95, 0.05, s*Math.PI/2, {mirror:!!(i%2)});
     d.add(new THREE.CircleGeometry(0.024, 6).rotateY(face(t))
@@ -68,7 +157,45 @@ function stairs(d, put, s, t) {
   }
 }
 
+// Wear on one tread of the promenade stairs (front nosing at x, top y):
+// carborundum inserts in the aluminium nosing, worn through where feet land,
+// the paint scuffed to bare steel in the two walking lines, grit swept to
+// the back against the next riser, and below the nosing on the stringer,
+// rust from the bolt and a run of water.
+function treadWear(d, s, t, i, x, y) {
+  const z0 = -20 + t * 0.03, z1 = -20 + t * 2.08, k = (s + 2) * 100 + (t + 2) * 30 + i;
+  const lines = [-20 + t * 0.55, -20 + t * 1.6];
+  for (const du of [-0.024, 0.016]) {
+    // Each insert stops short of the two worn landings.
+    const cuts = [z0, ...lines.flatMap(z => [z - t * 0.18, z + t * 0.18]), z1];
+    for (let j = 0; j < cuts.length; j += 2) {
+      const a = Math.min(cuts[j], cuts[j + 1]), b = Math.max(cuts[j], cuts[j + 1]), xa = x - s * 0.02 + du * s;
+      floorPatch(d, rect(xa - 0.006, xa + 0.006, a, b), y + 0.0125, 0x1c1d1e, 'rubber');
+    }
+  }
+  for (const [j, z] of lines.entries()) {
+    const u = x - s * (0.1 + 0.12 * rnd(k, j)), w = 0.08 + 0.1 * rnd(k, j + 2);
+    floorPatch(d, chip(u, z, w, 2.2 + rnd(k, j + 4), k + j), y + 0.0048, bare, 'metal');
+  }
+  // Grit and leaves at the back of the tread.
+  const xb = x - s * 0.49;
+  for (let j = 0; j < 3; j++) {
+    const a = -20 + t * (0.05 + j * 0.68), b = a + t * 0.66, w = 0.02 + 0.03 * rnd(k, j + 6);
+    floorPatch(d, rect(xb - w, xb + w, Math.min(a, b), Math.max(a, b)), y + 0.0052, 0x2a2822, 'powder');
+  }
+  // On the outer stringer, below the bolt and the nosing.
+  const side = -20 + t * 2.1, n = [0, 0, t], c = [0, side];
+  const ub = t * (s * (18 - 8 * (i + 0.55) / 15));
+  facePatch(d, streak(ub, y - 0.19, 0.03, 0.1 + 0.25 * rnd(k, 9)), c, n, 0.012, rust);
+  // The stringer's top edge runs 0.19 m below each nosing.
+  if (rnd(k, 11) < 0.7) facePatch(d, streak(t * (x - s * 0.04 * rnd(k, 12)), y - 0.2, 0.016, 0.15 + 0.35 * rnd(k, 13), 0.007), c, n, 0.0115, wet, 'enamel');
+}
+
 export function pierFittings(d, put) {
+  // The painted columns under the gantry and the larger quay pylons.
+  let seed = 0;
+  for (const x of [-8.9, -3.48, 3.48, 8.9]) for (const z of [-21.8, -18.2]) columnWear(d, [x, z], [0.25, 0.25], 2.72, 1.877, seed++);
+  for (const s of sides) columnWear(d, [s * 2, -20 - s], [0.57, 0.7], 2.67, 1.843, seed++);
   // The seaward windbreak and its fittings are gone: the quay railing in
   // TidewayHarbour stands on the cope instead.
   for (const s of sides) for (const t of sides) stairs(d, put, s, t);

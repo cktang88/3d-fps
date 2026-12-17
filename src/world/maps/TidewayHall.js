@@ -84,7 +84,8 @@ function deck(d) {
     for (let bay = 0; bay < 10; bay++) {
       const pos = [], index = [], color = [];
       const x0 = -20 + bay * 4 - (bay === 0 ? 0.5 : 0), x1 = -16 + bay * 4 + (bay === 9 ? 0.5 : 0);
-      const z0 = 0, z1 = s * 10.75;
+      // The deck stops at the rooflight trimmer either side of the ridge.
+      const z0 = s * rooflight.half, z1 = s * 10.75;
       for (let x = x0; x < x1 - 1e-6; x += pitch) {
         for (let k = 0; k < 4; k++) {
           const [ua, da] = profile[k], [ub, db] = profile[k + 1];
@@ -109,8 +110,115 @@ function deck(d) {
       d.add(g, deckGrey, 'laminate');
     }
   }
-  // A folded ridge flashing closes the joint between the two slopes.
-  for (let bay = 0; bay < 10; bay++) d.box(-18 + bay * 4, roofUnder(0) - 0.07, 0, 4, 0.012, 0.36, deckGrey, 'laminate');
+}
+
+// Ridge rooflight: dark night glass between two trimmer channels, with
+// 50 x 100 mm glazing bars at 1.5 m centres and a capped ridge bar. Rain
+// runs off the ridge in threads and beads; seen from below they catch the
+// hall light against the dark sky.
+const rooflight = { half: 0.95, x: 20.25, bar: 1.5, drop: 0.012 };
+const rooflightCode = /* glsl */`
+  float skyHash(vec2 p) {
+    uvec2 q = uvec2(ivec2(floor(p)) + 32768);
+    uint h = q.x * 1597334677u ^ q.y * 3812015801u;
+    h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
+    return float(h >> 8) / 16777216.;
+  }
+  float skyNoise(float x, float seed) {
+    float i = floor(x), f = fract(x);
+    f = f * f * (3. - 2. * f);
+    return mix(skyHash(vec2(i, seed)), skyHash(vec2(i + 1., seed)), f);
+  }
+  // Pixel coverage of a band of half width w at distance d, footprint fw.
+  float skyBand(float d, float w, float fw) {
+    return clamp(w + .5 * fw - d, 0., min(2. * w, fw)) / fw;
+  }
+  // p: x across the slope, y down it from the ridge (metres).
+  float skyThreads(vec2 p, float fw) {
+    const float P = .055;
+    float cell = floor(p.x / P), sum = 0.;
+    for (int k = -1; k <= 1; k++) {
+      float i = cell + float(k);
+      if (skyHash(vec2(i, 1.)) < .3) continue;
+      float start = .05 + .6 * skyHash(vec2(i, 2.));
+      float c = (i + .5) * P + (skyNoise(p.y * 2.6 + i * 3.7, i) - .5) * P * 1.1
+        + (skyNoise(p.y * 13., i + 9.) - .5) * P * .25;
+      // Threads swell into beads where water gathers.
+      float w = (.0012 + .0022 * skyHash(vec2(i, 3.))) * (.6 + .9 * smoothstep(.55, .9, skyNoise(p.y * 16., i + 5.)));
+      sum += skyBand(abs(p.x - c), w, fw) * smoothstep(start, start + .02, p.y);
+    }
+    return min(sum, 1.);
+  }
+  float skyDrops(vec2 p, float fw) {
+    const float C = .022;
+    vec2 cell = floor(p / C);
+    float h = skyHash(cell + 40.);
+    if (h < .45) return 0.;
+    vec2 c = (cell + .2 + .6 * vec2(skyHash(cell + 7.), skyHash(cell + 19.))) * C;
+    float r = .0009 + .0022 * skyHash(cell + 3.);
+    vec2 q = (p - c) * vec2(1., .8);
+    return skyBand(length(q), r, fw);
+  }
+`;
+function rooflightMaterial(level) {
+  const m = new THREE.MeshStandardMaterial({ name: 'hallRooflight', color: 0x0d1115, roughness: 0.05, metalness: 0, envMapIntensity: 1.2 });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSkyW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvSkyW = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSkyW;\n' + rooflightCode)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      vec3 skyGlow = vec3(0.);
+      {
+        vec2 p = vec2(vSkyW.x, abs(vSkyW.z));
+        float fw = max(max(fwidth(p.x), fwidth(p.y)), 1e-4);
+        // Past a few centimetres per pixel the threads blur into a sheen.
+        float far = smoothstep(.012, .04, fw);
+        float water = mix(max(skyThreads(p, fw), skyDrops(p, fw)), .1, far);
+        // Silt dries along the lower edge of each pane and beside the bars.
+        float bar = abs(fract(p.x / ${rooflight.bar.toFixed(2)} + .5) - .5) * ${rooflight.bar.toFixed(2)};
+        float silt = smoothstep(${(rooflight.half - 0.2).toFixed(2)}, ${(rooflight.half - 0.02).toFixed(2)}, p.y) * (.5 + .5 * skyNoise(p.x * 7., 11.))
+          + (1. - smoothstep(.03, .12, bar)) * .35;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05, .046, .04), clamp(silt, 0., 1.) * .5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .078, .085), water * .8);
+        roughnessFactor = mix(roughnessFactor, .32, clamp(silt * .6 + water * .5, 0., 1.));
+        // The overcast night sky over the town, faintly lit from below.
+        float cloud = skyNoise(vSkyW.x * .35 + 4., 2.) * .6 + skyNoise(vSkyW.x * 1.3, 6.) * .4;
+        skyGlow = vec3(.0028, .0031, .0036) * (.6 + .8 * cloud) * (1. - water);
+      }`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += skyGlow;');
+  };
+  m.customProgramCacheKey = () => 'hallRooflight';
+  level.mats.applyUnify(m, { grime: 0, wet: 0, rmin: 0.04, sat: 1, contact: 0, streaks: 0 });
+  return m;
+}
+
+function rooflightGlazing(d, level) {
+  const { half, x, bar, drop } = rooflight;
+  const slope = Math.atan(2.4 / 10.75), barGrey = 0x7d8388;
+  const pos = [], nor = [];
+  for (const s of sides) {
+    // Underside faces down and towards the ridge.
+    const n = new THREE.Vector3(0, -1, -s * 2.4 / 10.75).normalize();
+    const at = (u, z) => [u, roofUnder(z) - drop, z];
+    const quadPts = [at(-x, 0), at(x, 0), at(x, s * half), at(-x, s * half)];
+    const tri = s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    for (const i of tri) { pos.push(...quadPts[i]); nor.push(n.x, n.y, n.z); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  level.mesh(rooflightMaterial(level), g, { cast: false });
+  const length = half / Math.cos(slope), count = Math.round(2 * x / bar);
+  for (const s of sides) {
+    const mid = s * half / 2, y = roofUnder(half / 2) - drop - 0.05;
+    for (let k = 1; k < count; k++) d.box(-x + k * bar, y, mid, 0.05, 0.1, length, barGrey, 'powder', 0, 0, s * slope);
+    // Trimmer channel carrying the deck edge, with its upstand behind.
+    d.box(0, roofUnder(half) - 0.08, s * (half + 0.03), 2 * x, 0.16, 0.06, barGrey, 'powder');
+    d.box(0, roofUnder(half) - 0.155, s * (half + 0.03), 2 * x, 0.012, 0.09, barGrey, 'powder');
+  }
+  // Ridge bar with its cap and the end kerbs at the gables.
+  d.box(0, roofUnder(0) - drop - 0.055, 0, 2 * x, 0.11, 0.08, barGrey, 'powder');
+  d.box(0, roofUnder(0) - drop - 0.113, 0, 2 * x, 0.012, 0.11, barGrey, 'powder');
 }
 
 // Each truss carries bolted gusset plates at every panel point: paired
@@ -995,17 +1103,11 @@ function vendingBank(d, level) {
 // (on opposite sides in the two lobbies), and a little litter.
 const lobbyDomes = [[39.9, -11.7], [39.9, 11.7]], lobbySmoke = [[36.9, -10.5], [36.9, -4.5], [36.9, 1.5], [36.9, 7.5]];
 
-function lobbyServices(d, quad) {
+function lobbyServices(d) {
   const smoke = lathe([[0, -0.04], [0.03, -0.04], [0.052, -0.034], [0.06, -0.022], [0.06, 0]], 18);
   const dome = new THREE.SphereGeometry(0.065, 18, 6, 0, Math.PI * 2, halfPi, halfPi);
   for (const s of sides) {
     const y = lobby.ceiling;
-    for (const k of sides) {
-      // Running man over the doorway, under the route lightbox.
-      const m = faceMatrix(s * (lobby.x0 + 0.06), 3.745, 9 * k, s * halfPi);
-      d.add(new THREE.BoxGeometry(0.44, 0.18, 0.05).translate(0, 0, -0.025).applyMatrix4(m), 0xe9ecec, 'laminate');
-      quad('exitDoor', 0.4, 0.16, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.0005)));
-    }
     for (const [x, z] of lobbySmoke) {
       d.add(smoke.clone().translate(s * x, y, z), white, 'laminate');
       d.add(new THREE.CircleGeometry(0.004, 6).rotateX(halfPi).translate(s * x + 0.03, y - 0.041, z), glow(0xff2a1a, 1.5), 'light');
@@ -1016,7 +1118,7 @@ function lobbyServices(d, quad) {
     }
     // Round stainless bin with a black liner rim; umbrella stand with two
     // closed umbrellas. The west lobby has them the other way round.
-    const binZ = -6.55 * s, standZ = 6.55 * s, wx = s * (lobby.x0 + 0.2);
+    const binZ = -5.3 * s, standZ = 5.3 * s, wx = s * (lobby.x0 + 0.2);
     d.add(lathe([[0, 0], [0.16, 0], [0.165, 0.01], [0.165, 0.7], [0.17, 0.72], [0.17, 0.74], [0, 0.74]], 20).translate(wx, 0, binZ), 0xb9bec2, 'stainless');
     d.add(new THREE.CylinderGeometry(0.12, 0.12, 0.004, 20).translate(wx, 0.742, binZ), 0x111315, 'laminate');
     d.add(lathe([[0, 0], [0.12, 0], [0.12, 0.5], [0.115, 0.51], [0.11, 0.02], [0, 0.02]], 18).translate(wx, 0, standZ), 0x2a2d30, 'powder');
@@ -1126,7 +1228,9 @@ const exitGlassWear = /* glsl */`
   }
 `;
 function exitGlass(level) {
-  const m = level.mats.get('glass').clone();
+  // One material for every door in the hall and the lobbies.
+  if (level.hallExitGlass) return level.hallExitGlass;
+  const m = level.hallExitGlass = level.mats.get('glass').clone();
   m.name = 'hallExitGlass';
   m.color.setHex(0x161d21);
   m.opacity = 0.62;
@@ -1222,6 +1326,68 @@ function exits(d, level, quad, P) {
     d.add(merge(drain).applyMatrix4(m), 0x9ca2a6, 'glass');
     d.add(new THREE.PlaneGeometry(w + 0.62, 0.12).rotateX(-halfPi).translate(0, 0.0168, -half - 0.35).applyMatrix4(m), 0x0e0f10, 'laminate');
     if (e.canopy !== false) canopy(d, level, m, e);
+  }
+}
+
+// Running-man exit box, 400 x 200 mm: white housing, lit green face.
+// `m` places it with its back on the local z = 0 plane, facing +z.
+function exitBox(d, quad, m, id, depth = 0.06) {
+  d.add(new THREE.BoxGeometry(0.4, 0.2, depth).translate(0, 0, depth / 2).applyMatrix4(m), 0xe9ecec, 'laminate');
+  d.add(new THREE.PlaneGeometry(0.384, 0.184).translate(0, 0, depth + 0.001).applyMatrix4(m), glow(0x0e9a48, 0.9), 'light');
+  const [w, h] = id === 'exitDoor' ? [0.37, 0.159] : [0.38, 0.143];
+  quad(id, w, h, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, depth + 0.002)));
+}
+
+// Lobby entrances. A draught-lobby frame stands in each 4 m opening (50 mm
+// jambs, a transom at 2.7 m and fixed glass above it), and four frameless
+// glass leaves are parked open on the lobby face, two telescoping either
+// side under one operator header. The leaves clear the door casings, and
+// even stacked they stand under 50 mm proud of the wall.
+const lobbyEntrances = sides.flatMap(s => sides.map(k => ({ axis: 'x', c: 33 * s, at: 9 * k, inward: s, w: 4, top: 3.65, half: 0.25 })));
+const lobbyLeaf = { from: 2.11, width: 1.06, tracks: [0.02, 0.039], thick: 0.017, top: 2.63 };
+function lobbyDoors(d, level, quad) {
+  const glass = exitGlass(level);
+  for (const e of lobbyEntrances) {
+    const m = exitMatrix(e), { w, top, half } = e;
+    const part = (bw, bh, bd, x, y, z, color, kind) =>
+      d.add(new THREE.BoxGeometry(bw, bh, bd).translate(x, y, z).applyMatrix4(m), color, kind);
+    const pane = (pw, ph, x, y, z) =>
+      level.mesh(glass, new THREE.PlaneGeometry(pw, ph).translate(x, y, z).applyMatrix4(m), { cast: false });
+    // Frame in the reveal, 60 mm back from the lobby face.
+    const fz = half - 0.06;
+    for (const j of sides) part(0.05, top, 0.1, j * (w / 2 - 0.015), top / 2, fz, alu, 'glass');
+    part(w - 0.02, 0.1, 0.1, 0, 2.7, fz, alu, 'glass');
+    for (const x of [-w / 4, 0, w / 4]) part(0.05, top - 2.75, 0.08, x, (top + 2.75) / 2, fz, alu, 'glass');
+    for (const x of [-3 * w / 8, -w / 8, w / 8, 3 * w / 8]) pane(w / 4 - 0.05, top - 2.76, x, (top + 2.75) / 2, fz);
+    // Operator header over the opening and both parked stacks.
+    const span = 2 * (lobbyLeaf.from + lobbyLeaf.width + 0.05);
+    part(span, 0.22, 0.17, 0, lobbyLeaf.top + 0.12, half + 0.085, alu, 'glass');
+    part(span, 0.012, 0.004, 0, lobbyLeaf.top + 0.015, half + 0.172, 0x50565a, 'glass');
+    for (const j of sides) part(0.012, 0.224, 0.174, j * (span / 2 + 0.006), lobbyLeaf.top + 0.12, half + 0.085, anodised, 'laminate');
+    part(0.14, 0.05, 0.07, 0, lobbyLeaf.top - 0.016, half + 0.14, black, 'laminate');
+    part(0.012, 0.012, 0.004, 0.03, lobbyLeaf.top - 0.04, half + 0.177, glow(0x3cff6a, 2), 'light');
+    // The exit sign stands on the header, centred over the opening.
+    exitBox(d, quad, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, lobbyLeaf.top + 0.345, half + 0.05)), 'exitDoor');
+    for (const j of sides) part(0.02, 0.025, 0.05, j * 0.14, lobbyLeaf.top + 0.242, half + 0.075, alu, 'glass');
+    for (const j of sides) {
+      lobbyLeaf.tracks.forEach((off, t) => {
+        // The outer leaf parks 30 mm further out, so the stack shows two edges.
+        const a = lobbyLeaf.from + t * 0.03, cx = j * (a + lobbyLeaf.width / 2), z = half + off, lead = j * (a + 0.011);
+        const h = lobbyLeaf.top, L = lobbyLeaf.width;
+        part(L, 0.1, lobbyLeaf.thick, cx, 0.062, z, alu, 'glass');
+        part(0.022, h - 0.012, lobbyLeaf.thick, lead, h / 2 + 0.006, z, alu, 'glass');
+        part(0.022, h - 0.012, lobbyLeaf.thick, j * (a + L - 0.011), h / 2 + 0.006, z, alu, 'glass');
+        part(0.006, h - 0.04, lobbyLeaf.thick + 0.002, lead - j * 0.014, h / 2, z, rubber, 'laminate');
+        pane(L - 0.044, h - 0.13, cx, (h + 0.112) / 2, z);
+        if (t === 1) {
+          // Manifestation squares at eye level, on the outer leaf only.
+          for (let i = 0; i < 7; i++) part(0.05, 0.05, 0.002, cx - L / 2 + 0.12 + i * (L - 0.24) / 6, 1.5, z + lobbyLeaf.thick / 2 + 0.001, 0xdfe5e8, 'laminate');
+          quad('door', 0.24, 0.045, m.clone().multiply(new THREE.Matrix4().makeTranslation(cx, 1.62, z + lobbyLeaf.thick / 2 + 0.002)), { lit: false });
+        }
+      });
+      // Floor guide at the end of the stack.
+      part(0.06, 0.02, 0.045, j * (lobbyLeaf.from + lobbyLeaf.width + 0.06), 0.01, half + 0.026, stainless, 'glass');
+    }
   }
 }
 
@@ -1543,7 +1709,35 @@ const metalWear = /* glsl */`
     return vec2(dot(p.xz, t), p.y);
   }
 `;
+// Threshold centre and inward direction for every entrance mat.
+const matDoors = [...exitDoors, ...lobbyEntrances].map(({ axis, c, at, inward, half }) =>
+  axis === 'x' ? [c + inward * half, at, inward, 0] : [at, c + inward * half, 0, inward]);
 const metalCode = {
+  // Entrance mats, wet to dry: shoes soak the first steps in from the rain,
+  // which dry out over about two metres, wetter along the walking line.
+  // Wet ribs turn dark and glossy; dry textile greys with dust; grit
+  // gathers at the threshold.
+  mat: /* glsl */`{
+    const vec4 matDoors[${matDoors.length}] = vec4[${matDoors.length}](${matDoors.map(v => `vec4(${v.map(n => n.toFixed(2)).join(', ')})`).join(', ')});
+    float wet = 0., grit = 0.;
+    for (int i = 0; i < ${matDoors.length}; i++) {
+      vec2 rel = vUWP.xz - matDoors[i].xy;
+      float a = dot(rel, matDoors[i].zw), b = dot(rel, vec2(-matDoors[i].w, matDoors[i].z));
+      if (a < -.3 || a > 4. || abs(b) > 2.6) continue;
+      float n = hmNoise(vUWP.xz * 2.3 + float(i) * 5.1);
+      float w = 1. - smoothstep(.2 + .5 * n, 1.5 + 1.1 * n, a);
+      w *= mix(.5, 1., 1. - smoothstep(.5, 1.7, abs(b)));
+      wet = max(wet, w);
+      grit = max(grit, (1. - smoothstep(.1, .7, a)) * smoothstep(.35, .7, hmNoise(vUWP.xz * 11.)));
+    }
+    // Damp patches where people stopped on the drier part.
+    wet = clamp(wet + .45 * smoothstep(.6, .85, hmNoise(vUWP.xz * 6.5 + 3.)) * smoothstep(.05, .4, wet) * (1. - wet), 0., 1.);
+    float rib = smoothstep(.05, .2, dot(diffuseColor.rgb, vec3(.3, .6, .1)));
+    diffuseColor.rgb = mix(max(diffuseColor.rgb, vec3(.034, .033, .031) * (1. - wet)), diffuseColor.rgb, rib);
+    diffuseColor.rgb *= 1. - wet * mix(.45, .35, rib);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.045, .036, .027), .6 * grit * (1. - rib * .5));
+    roughnessFactor = mix(roughnessFactor, mix(.4, .12, rib), wet);
+  }`,
   // Brushed stainless: every 0.8 mm grain line has its own roughness (0.35
   // to 0.5), so highlights stretch along the brushing. Smudges gather at
   // hand height; the kick zone is scuffed, duller and darker.
@@ -1638,7 +1832,7 @@ function hallPatterns(level) {
     c.fillStyle = '#151515'; c.fillRect(0, 0, 128, 2); c.fillRect(0, 0, 2, 128);
   });
   const P = {
-    mat: indoor(new THREE.MeshStandardMaterial({ map: ribs, roughness: 0.7 }), 0.5),
+    mat: indoor(new THREE.MeshStandardMaterial({ map: ribs, roughness: 0.7 }), 0.5, 'mat'),
     perf: indoor(new THREE.MeshStandardMaterial({ map: perf, color: 0xc4c9cd, metalness: 0.9, roughness: 0.42, alphaTest: 0.5 }), 0.25, 'steel'),
     seat: indoor(new THREE.MeshStandardMaterial({ map: perf, color: 0x3c4b57, metalness: 0.25, roughness: 0.42, alphaTest: 0.5 })),
     grille: indoor(new THREE.MeshStandardMaterial({ map: lath, metalness: 0.75, roughness: 0.46, alphaTest: 0.5 }), 0.25, 'grille'),
@@ -1675,7 +1869,7 @@ const hallBenches = [
   ...sides.map(s => [33.7 * s, -4.5, s * halfPi, 3, s > 0 ? [] : [0]]),
 ];
 // A three-stream bin unit opposite each lobby bench, its back to the wall.
-const lobbyBins = sides.map(s => [33.5 * s, 4.5, s * halfPi]);
+const lobbyBins = sides.map(s => [33.5 * s, 3.6, s * halfPi]);
 const powderDark = 0x2a2d30, castAlu = 0xa9adb0, seatBlue = 0x3c4b57;
 
 // Pressed 3 mm seat pan: waterfall front, 5 degree seat, lumbar crown.
@@ -2287,6 +2481,7 @@ function floorContacts(level) {
 export function hallDetail(level, d, put) {
   const quad = hallAtlas(), P = hallPatterns(level);
   deck(d);
+  rooflightGlazing(d, level);
   trussNodes(d);
   sprinklers(d);
   trunking(d);
@@ -2296,6 +2491,7 @@ export function hallDetail(level, d, put) {
   shopfronts(d, level, P);
   pierGate(d, level, P, quad);
   exits(d, level, quad, P);
+  lobbyDoors(d, level, quad);
   for (const c of counters) counterScreen(d, level, quad, c);
   queueLane(d);
   wallWashers(d);
@@ -2312,7 +2508,7 @@ export function hallDetail(level, d, put) {
   benches(d, P, quad);
   lobbyBinUnits(d, quad);
   vendingBank(d, level);
-  lobbyServices(d, quad);
+  lobbyServices(d);
   litterBits(d);
   trolleys(d);
   totems(d);

@@ -636,9 +636,9 @@ function waitingAreas(detail, inserts, benches) {
     put.flat('shadow',x,exterior?0.01:0.015,z+dir*0.225,4.331,1.334,yaw);
     for (const s of sides) {
       const a = x+s*1.559;
-      // Continuous arm rail plugs into the steel cheek at both ends.
+      // A continuous stainless arm rail plugs into the steel cheek at both ends.
       d.pipe([[a,0.77,z-dir*0.331],[a,0.884,z-dir*0.29],[a,0.896,z+dir*0.237],
-        [a,0.869,z+dir*0.318],[a,0.766,z+dir*0.339]],0.029,silver,'metal',6,8);
+        [a,0.869,z+dir*0.318],[a,0.766,z+dir*0.339]],0.029,0x9ea5a9,'stainless',6,8);
       d.box(a,0.793,z+dir*0.33,0.081,0.031,0.089,black);
     }
     for (let i = -2; i <= 2; i++) {
