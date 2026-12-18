@@ -118,57 +118,82 @@ export function clampedHDR(tex, maxV = 12, reduce = false) {
   return t;
 }
 
+// Box tests in the fog. Maps have at most five indoor volumes today.
+export const MAX_FOG_BOXES = 8;
+
 /**
- * Global fog override: exponential *height* fog (dense near the ground, thinning with altitude) with
- * forward in-scattering toward the sun, so distance haze glows warm against the light and cool away from it.
- * Must run before shaders compile. Applies to every material with fog enabled.
+ * The atmosphere's per-map values, shared by every material with fog. The
+ * fog chunks below are the same text on every map, so the GPU program cache
+ * can serve a gun, an arm or a shadow caster compiled on another map, and a
+ * program kept across maps reads the current map's fog.
+ *
+ * Built-in materials copy their uniforms from THREE.ShaderLib when a program
+ * is acquired (UniformsUtils.clone), which clones vectors, colours and arrays
+ * of them but keeps any other value by reference. Flat Float32Arrays are
+ * therefore shared by every material: they are written in place, never
+ * replaced.
  */
-export function installAtmosphere({ sunDir, sunColor, heightFalloff = 0.07, heightShare = 0.75, scatter = 0.9, indoor = [] }) {
-  const v3 = (v) => `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})`;
-  const c3 = (c) => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
-  // Move fog cutoffs a centimetre inside the wall. Reconstructing a fragment's
-  // world position can otherwise alternate between indoor and outdoor on one face.
-  const low = x => (x - 0.01).toFixed(2);
-  const high = x => (x + 0.01).toFixed(2);
-  THREE.ShaderChunk.fog_pars_vertex = `#ifdef USE_FOG
+export const fogUniforms = {
+  // vec4 [0] xyz: sun direction (world), w: height falloff
+  //      [1] xyz: sun scatter colour, w: height share
+  //      [2] x: 1 - height share, y: scatter strength, z: indoor box count, w: -height falloff * log2(e)
+  fogAtmos: { value: new Float32Array(12) },
+  // Indoor boxes, a vec4 each: min.x, max.x, min.z, max.z (see installAtmosphere)
+  fogBoxes: { value: new Float32Array(4 * MAX_FOG_BOXES) },
+  // max.y of each box, four to a vec4
+  fogBoxTop: { value: new Float32Array(MAX_FOG_BOXES) },
+};
+for (const lib of Object.values(THREE.ShaderLib)) if (lib.uniforms?.fogColor) Object.assign(lib.uniforms, fogUniforms);
+Object.assign(THREE.UniformsLib.fog, fogUniforms);
+
+const FOG_PARS_VERTEX = `#ifdef USE_FOG
   varying float vFogDepth; varying vec3 vFogWorld;
 #endif`;
-  THREE.ShaderChunk.fog_vertex = `#ifdef USE_FOG
+const FOG_VERTEX = `#ifdef USE_FOG
   vFogDepth = - mvPosition.z;
   vFogWorld = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz;
 #endif`;
-  THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
+const FOG_PARS_FRAGMENT = `#ifdef USE_FOG
   uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogWorld;
+  uniform vec4 fogAtmos[3]; uniform vec4 fogBoxes[${MAX_FOG_BOXES}]; uniform vec4 fogBoxTop[${MAX_FOG_BOXES / 4}];
   #ifdef FOG_EXP2
     uniform float fogDensity;
   #else
     uniform float fogNear; uniform float fogFar;
   #endif
 #endif`;
-  THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+const FOG_FRAGMENT = `#ifdef USE_FOG
   {
     vec3 fw = vFogWorld;
     float fd = length(fw);
     vec3 fdir = fw / max(fd, 1e-3);
     #ifdef FOG_EXP2
-      const float HF = ${heightFalloff.toFixed(4)};
+      float HF = fogAtmos[0].w;
       float hc = max(cameraPosition.y, 0.0);
       float dyF = fw.y * HF;
-      float hfac = exp(-HF * hc) * (abs(dyF) > 1e-3 ? (1.0 - exp(-dyF)) / dyF : 1.0);
-      float fogFactor = 1.0 - exp(-fogDensity * fd * (hfac * ${heightShare.toFixed(3)} + ${(1 - heightShare).toFixed(3)}));
+      // exp(-HF x), written as compilers fold it for a constant HF: the fog
+      // matches the per-map literal chunks this replaced bit for bit (ANGLE
+      // on Mesa); exp() of a uniform HF moved the fog factor by up to 2e-6.
+      float hfac = exp2(hc * fogAtmos[2].w) * (abs(dyF) > 1e-3 ? (1.0 - exp2(fw.y * fogAtmos[2].w)) / dyF : 1.0);
+      float fogFactor = 1.0 - exp(-fogDensity * fd * (hfac * fogAtmos[1].w + fogAtmos[2].x));
     #else
       float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
     #endif
     vec3 fwp = cameraPosition + fw; float fin = 0.0;
-    ${indoor.map((b) => `fin = max(fin, step(${low(b.min.x)}, fwp.x) * step(fwp.x, ${high(b.max.x)}) * step(${low(b.min.z)}, fwp.z) * step(fwp.z, ${high(b.max.z)}) * step(fwp.y, ${high(b.max.y)}));`).join('\n    ')}
+    int fogCount = int(fogAtmos[2].z);
+    for (int i = 0; i < ${MAX_FOG_BOXES}; i++) {
+      if (i >= fogCount) break;
+      vec4 b = fogBoxes[i];
+      fin = max(fin, step(b.x, fwp.x) * step(fwp.x, b.y) * step(b.z, fwp.z) * step(fwp.z, b.w) * step(fwp.y, fogBoxTop[i / 4][i % 4]));
+    }
     fogFactor *= 1.0 - fin * 0.7; // interiors: much less haze
     #if defined(STANDARD) && NUM_DIR_LIGHTS > 0
       vec3 fogSun = (vec4(directionalLights[0].direction, 0.0) * viewMatrix).xyz;
     #else
-      vec3 fogSun = ${v3(sunDir)};
+      vec3 fogSun = fogAtmos[0].xyz;
     #endif
     float sunAmt = pow(max(dot(fdir, fogSun), 0.0), 6.0) * (1.0 - fin);
-    vec3 fcol = fogColor + ${c3(sunColor)} * sunAmt * ${scatter.toFixed(3)};
+    vec3 fcol = fogColor + fogAtmos[1].xyz * sunAmt * fogAtmos[2].y;
     #if defined(IRON_BAKE) && defined(FOG_EXP2)
     {
       // A map with a lamp bake (LampBake.js) lights its haze: the wet air
@@ -201,6 +226,32 @@ export function installAtmosphere({ sunDir, sunColor, heightFalloff = 0.07, heig
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fcol, fogFactor);
   }
 #endif`;
+
+/**
+ * Global fog override: exponential *height* fog (dense near the ground, thinning with altitude) with
+ * forward in-scattering toward the sun, so distance haze glows warm against the light and cool away from it.
+ * Must run before shaders compile. Applies to every material with fog enabled. The map's values go
+ * into fogUniforms; a later call (another map) only rewrites them.
+ */
+export function installAtmosphere({ sunDir, sunColor, heightFalloff = 0.07, heightShare = 0.75, scatter = 0.9, indoor = [] }) {
+  // The values keep the precision the chunks once printed them with.
+  const q = (x, digits) => Number(x.toFixed(digits)), f32 = Math.fround;
+  if (indoor.length > MAX_FOG_BOXES) console.warn(`Fog keeps the first ${MAX_FOG_BOXES} of ${indoor.length} indoor volumes`);
+  const boxes = indoor.slice(0, MAX_FOG_BOXES), falloff = q(heightFalloff, 4);
+  fogUniforms.fogAtmos.value.set([
+    q(sunDir.x, 5), q(sunDir.y, 5), q(sunDir.z, 5), falloff,
+    q(sunColor.r, 4), q(sunColor.g, 4), q(sunColor.b, 4), q(heightShare, 3),
+    q(1 - heightShare, 3), q(scatter, 3), boxes.length, f32(f32(-falloff) * f32(Math.LOG2E)),
+  ]);
+  // Move fog cutoffs a centimetre inside the wall. Reconstructing a fragment's
+  // world position can otherwise alternate between indoor and outdoor on one face.
+  const low = x => q(x - 0.01, 2), high = x => q(x + 0.01, 2);
+  fogUniforms.fogBoxes.value.fill(0).set(boxes.flatMap(b => [low(b.min.x), high(b.max.x), low(b.min.z), high(b.max.z)]));
+  fogUniforms.fogBoxTop.value.fill(0).set(boxes.map(b => high(b.max.y)));
+  THREE.ShaderChunk.fog_pars_vertex = FOG_PARS_VERTEX;
+  THREE.ShaderChunk.fog_vertex = FOG_VERTEX;
+  THREE.ShaderChunk.fog_pars_fragment = FOG_PARS_FRAGMENT;
+  THREE.ShaderChunk.fog_fragment = FOG_FRAGMENT;
 }
 
 /** Soft gradient texture for light shaft cards (u across, v along the beam). */

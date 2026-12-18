@@ -9,6 +9,8 @@ import { flashProfile } from '../render/FlashBurst.js';
 import { Perf } from '../render/Perf.js';
 import { watchPreparation } from '../render/FrameStalls.js';
 import { lodReady, lodCacheLoad, lodCacheSave, installShadowProxyLayer, consolidateStaticShadows } from '../render/Lod.js';
+import { bakeCacheSave } from '../render/BakeCache.js';
+import { lampBakeLoad } from '../world/LampBake.js';
 import { BotOcclusion } from '../render/Occlusion.js';
 import { LightPool } from '../render/LightPool.js';
 import { StaticShadowCache } from '../render/ShadowCache.js';
@@ -138,6 +140,7 @@ export class Game {
       this.assets.model('soldierTac', 'models/characters/soldier_tac.glb'),
       lodReady,
       lodCacheLoad(),
+      lampBakeLoad(this.mapId), // the stored lamp bake (world/LampBake.js), checked against the built level
     ]);
     // Samples populate the live audio bank as they arrive. A missing or slow
     // optional sound should never stall the menu once the scene is ready.
@@ -149,6 +152,7 @@ export class Game {
     await new Promise((r) => setTimeout(r, 0));
     this.level.build();
     this.level.placeProps();
+    this.assets.decodeAheadFor(this.level.group); // the level's textures decode off the main thread (core/Assets.js)
     this.level.setupEnvironment(hdr);
     // Rainy night port: fog halos round the lamps and a wider bloom (render/LampHalos.js).
     this.lampHalos = installLampHalos(this);
@@ -220,6 +224,7 @@ export class Game {
     onProgress?.(0.995, 'Preparing first frame');
     await prepareFrame(this, Bot.modelKeys);
     this.perf.mark('first frame ready');
+    this.assets.releaseDecoded(); // decoded copies no upload took (core/Assets.js)
     // Persist newly computed LODs in the background, from the menu only (perf).
     setInterval(() => this.saveMenuCache(), 10000);
     onProgress?.(1, 'Ready');
@@ -280,6 +285,7 @@ export class Game {
     const allowed = () => !this.started && !this._benchRunning && !this._rosterWaiters &&
       !this.menu?.el?.inert && (this.match?.state === 'idle' || this.match?.state === 'ended');
     lodCacheSave(allowed);
+    bakeCacheSave(allowed);
   }
 
   /** Compile and upload a model added after the world compile (see prepareLateModel). */

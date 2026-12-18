@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { extractEmitters } from './Emitters.js';
+import { bakeCacheGet, bakeCachePut, bakeKey } from '../render/BakeCache.js';
 
 /**
  * Baked lamp light. Only a few physical lights are live at once (LightPool),
@@ -11,6 +12,14 @@ import { extractEmitters } from './Emitters.js';
  * unify pass (Materials.js). Lights are clipped to their side of the indoor
  * volumes; nothing else occludes them. Pool copies of baked point lights add
  * only their specular (LightPool `userData.baked`), so nothing is lit twice.
+ *
+ * The bake is a pure function of the emitters and the options, so a later
+ * visit of the same build restores it (1.2 to 2 s of CPU on Tideway) from
+ * the bake cache (render/BakeCache.js) when the record carries the live
+ * input hash (lampBakeHash); otherwise the bake runs and the menu stores it.
+ * No bake ships with the game: Tideway's raised lettering is traced from the
+ * browser's own font rendering (TidewayStreet.js outlines), so its emitters,
+ * and the bake, differ from one machine to the next.
  */
 export const bakeUniforms = {
   uBakeA: { value: null },
@@ -27,6 +36,85 @@ export const bakeActive = () => active;
 
 const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
+// ---- persistence ------------------------------------------------------------
+// A cache record: 'LBK2', u32 version, u32 nx, ny, nz, the 16-digit input
+// hash in ASCII, then A and B as uploaded (RGBA half floats) and the float32
+// luminance of A. Platform byte order: a record never leaves the machine.
+const LAMP_FORMAT = 2, HEADER = 36;
+const stored = { map: null, bake: null, stats: {} };
+
+export function encodeLampBake({ hash, n, A, B, lumA }) {
+  const N = n[0] * n[1] * n[2];
+  const out = new Uint8Array(HEADER + N * 20);
+  const dv = new DataView(out.buffer);
+  out.set([76, 66, 75, 50]);
+  dv.setUint32(4, LAMP_FORMAT, true);
+  n.forEach((v, i) => dv.setUint32(8 + 4 * i, v, true));
+  for (let i = 0; i < 16; i++) out[20 + i] = hash.charCodeAt(i);
+  new Uint16Array(out.buffer, HEADER, N * 4).set(A);
+  new Uint16Array(out.buffer, HEADER + N * 8, N * 4).set(B);
+  new Float32Array(out.buffer, HEADER + N * 16, N).set(lumA);
+  return out;
+}
+
+/** The inverse of encodeLampBake, or null for anything else. */
+export function decodeLampBake(bytes) {
+  if (!(bytes?.byteLength >= HEADER)) return null;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (dv.getUint32(0, true) !== 0x324b424c || dv.getUint32(4, true) !== LAMP_FORMAT) return null;
+  const n = [0, 1, 2].map(i => dv.getUint32(8 + 4 * i, true)), N = n[0] * n[1] * n[2];
+  if (!(N > 0) || bytes.byteLength !== HEADER + N * 20) return null;
+  const part = (from, to) => bytes.slice(from, to).buffer;
+  return {
+    hash: String.fromCharCode(...bytes.subarray(20, HEADER)), n,
+    A: new Uint16Array(part(HEADER, HEADER + N * 8)),
+    B: new Uint16Array(part(HEADER + N * 8, HEADER + N * 16)),
+    lumA: new Float32Array(part(HEADER + N * 16, HEADER + N * 20)),
+  };
+}
+
+/**
+ * Offer a stored record (encodeLampBake) to the next bake of `mapId`, which
+ * uses it if it holds the same input. False for an unreadable record.
+ */
+export function stageLampBake(mapId, bytes) {
+  const bake = decodeLampBake(bytes);
+  stored.map = mapId; stored.bake = bake;
+  return !!bake;
+}
+
+/**
+ * Read this map's cached bake while the assets load (Game.init); bakeLamps
+ * then uses it if it matches the level it built. Never throws; gives up after
+ * `budget` ms.
+ */
+export async function lampBakeLoad(mapId, { budget = 3000 } = {}) {
+  const t0 = performance.now(), stats = stored.stats = { map: mapId };
+  stored.map = mapId; stored.bake = null;
+  try {
+    const hit = await bakeCacheGet(bakeKey('lamps', mapId), { budget });
+    if (hit && stageLampBake(mapId, new Uint8Array(await hit.blob.arrayBuffer())) && stored.bake.hash === hit.meta.hash) {
+      stats.cacheHash = hit.meta.hash; stats.bytes = hit.blob.size;
+    } else stored.bake = null;
+  } catch { stored.bake = null; /* a miss: the bake runs */ } finally {
+    stats.loadMs = Math.round(performance.now() - t0);
+  }
+}
+
+function takeStored(map, hash, n) {
+  const bake = stored.map === map ? stored.bake : null;
+  stored.bake = null;
+  stored.stats.liveHash = hash;
+  const hit = bake && bake.hash === hash && bake.n.every((v, i) => v === n[i]) ? bake : null;
+  stored.stats.used = hit ? 'cache' : null;
+  return hit;
+}
+
+/** QA and diagnostics: how the last bake was obtained. */
+export const lampBakeStats = () => ({ ...stored.stats });
+/** Tools and tests: the bake's CPU copy ({ lumA, n, min, cell }), or null. */
+export const lampBakeCpu = () => cpu;
+
 /**
  * @param level built level (group, indoorVolumes, point lights)
  * @param opts.min, opts.max world bounds of the volume
@@ -40,6 +128,14 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
   level.lamps = lamps;
   const n = [0, 1, 2].map(i => Math.max(2, Math.ceil((max[i] - min[i]) / cell[i]) + 1));
   const [nx, ny, nz] = n, N = nx * ny * nz;
+  markPointLights(vpls, lamps);
+  const hash = lampBakeHash(level, { min, max, cell, eps, reach, surfaceGain, detailGain }, vpls, n);
+  const map = level.mapId ?? level.game?.mapId;
+  const kept = takeStored(map, hash, n);
+  if (kept) {
+    install(kept.A, kept.B, kept.lumA, n, min, cell, gain);
+    return { ms: performance.now() - t0, vpls: vpls.length, lamps: lamps.length, cells: N, evals: 0, hash, restored: 'cache' };
+  }
   const A = new Float32Array(N * 3), B = new Float32Array(N * 3);
   // Which indoor volume holds each cell centre (-1 outdoors).
   const vols = level.indoorVolumes;
@@ -112,13 +208,6 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
         }
       }
     }
-    if (v.kind === 'point') {
-      v.light.userData.baked = true;
-      // The fitting round the light sets how far its highlight spreads.
-      let best = 1.2, size = 0.5;
-      for (const l of lamps) { const d = l.pos.distanceTo(p); if (d < best) { best = d; size = l.size; } }
-      v.light.userData.lampRadius = THREE.MathUtils.clamp(size * 0.5, 0.1, 1.5);
-    }
   }
   const half = THREE.DataUtils.toHalfFloat;
   const pack = (src) => {
@@ -127,24 +216,71 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
       out[q * 4] = half(Math.min(src[q * 3], 6e4)); out[q * 4 + 1] = half(Math.min(src[q * 3 + 1], 6e4));
       out[q * 4 + 2] = half(Math.min(src[q * 3 + 2], 6e4)); out[q * 4 + 3] = 0;
     }
-    const t = new THREE.Data3DTexture(out, nx, ny, nz);
+    return out;
+  };
+  const lumA = new Float32Array(N);
+  for (let q = 0; q < N; q++) lumA[q] = lum(A[q * 3], A[q * 3 + 1], A[q * 3 + 2]);
+  const halfA = pack(A), halfB = pack(B);
+  install(halfA, halfB, lumA, n, min, cell, gain);
+  // Keep it for the next visit of this build (written from the menu only).
+  if (map) bakeCachePut(bakeKey('lamps', map), { product: 'lamps', map, hash }, () => encodeLampBake({ hash, n, A: halfA, B: halfB, lumA }));
+  return { ms: performance.now() - t0, vpls: vpls.length, lamps: lamps.length, cells: N, evals, hash, restored: null };
+}
+
+/** Every baked point light: flag it for LightPool, and size its highlight by the fitting round it. */
+function markPointLights(vpls, lamps) {
+  for (const v of vpls) {
+    if (v.kind !== 'point' || !(lum(v.rgb[0], v.rgb[1], v.rgb[2]) > 0)) continue;
+    v.light.userData.baked = true;
+    let best = 1.2, size = 0.5;
+    for (const l of lamps) { const d = l.pos.distanceTo(v.p); if (d < best) { best = d; size = l.size; } }
+    v.light.userData.lampRadius = THREE.MathUtils.clamp(size * 0.5, 0.1, 1.5);
+  }
+}
+
+function install(halfA, halfB, lumA, n, min, cell, gain) {
+  const [nx, ny, nz] = n;
+  const texture = (data) => {
+    const t = new THREE.Data3DTexture(data, nx, ny, nz);
     t.type = THREE.HalfFloatType; t.format = THREE.RGBAFormat;
     t.minFilter = t.magFilter = THREE.LinearFilter;
     t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping;
     t.unpackAlignment = 1; t.needsUpdate = true;
     return t;
   };
-  const lumA = new Float32Array(N);
-  for (let q = 0; q < N; q++) lumA[q] = lum(A[q * 3], A[q * 3 + 1], A[q * 3 + 2]);
   cpu = { lumA, n, min, cell };
-  bakeUniforms.uBakeA.value = pack(A);
-  bakeUniforms.uBakeB.value = pack(B);
+  bakeUniforms.uBakeA.value?.dispose(); bakeUniforms.uBakeB.value?.dispose();
+  bakeUniforms.uBakeA.value = texture(halfA);
+  bakeUniforms.uBakeB.value = texture(halfB);
   // Cell centres sit at min + i·cell: texture coordinate (i + 0.5) / n.
   bakeUniforms.uBakeScale.value.set(1 / (cell[0] * nx), 1 / (cell[1] * ny), 1 / (cell[2] * nz));
   bakeUniforms.uBakeOffset.value.set(0.5 / nx - min[0] / (cell[0] * nx), 0.5 / ny - min[1] / (cell[1] * ny), 0.5 / nz - min[2] / (cell[2] * nz));
   bakeUniforms.uBakeGain.value = gain;
   active = true;
-  return { ms: performance.now() - t0, vpls: vpls.length, lamps: lamps.length, cells: N, evals };
+}
+
+/**
+ * Input hash of a bake: every number the bake loop reads, bit for bit (the
+ * options, the grid, the indoor and still-air boxes, every emitter). Two
+ * FNV-1a lanes over the float64 bytes, 16 hex digits.
+ */
+export function lampBakeHash(level, opts, vpls, n) {
+  const box = b => [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z];
+  const head = [LAMP_FORMAT, ...n, ...opts.min, ...opts.max, ...opts.cell, opts.eps, opts.reach, opts.surfaceGain, opts.detailGain,
+    level.indoorVolumes.length, ...level.indoorVolumes.flatMap(box), (level.clearAir ?? []).length, ...(level.clearAir ?? []).flatMap(box), vpls.length];
+  const f = new Float64Array(head.length + vpls.length * 16);
+  f.set(head);
+  let o = head.length;
+  for (const v of vpls) {
+    f[o++] = v.kind === 'point' ? 1 : 0; f[o++] = v.p.x; f[o++] = v.p.y; f[o++] = v.p.z;
+    f[o++] = v.n ? 1 : 0; f[o++] = v.n?.x ?? 0; f[o++] = v.n?.y ?? 0; f[o++] = v.n?.z ?? 0;
+    f[o++] = v.rgb[0]; f[o++] = v.rgb[1]; f[o++] = v.rgb[2]; f[o++] = v.r; f[o++] = v.indoor;
+    f[o++] = v.distance ?? -1; f[o++] = v.decay ?? -1; f[o++] = v.light?.userData.down ? 1 : 0;
+  }
+  const u = new Uint32Array(f.buffer);
+  let h1 = 0x811c9dc5, h2 = 0x01000193 ^ u.length;
+  for (let i = 0; i < u.length; i++) { h1 = Math.imul(h1 ^ u[i], 16777619); h2 = Math.imul(h2 ^ (u[i] >>> 11 | u[i] << 21), 2246822519); }
+  return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
 }
 
 /**
@@ -170,3 +306,5 @@ export function clearBake() {
   bakeUniforms.uBakeA.value?.dispose(); bakeUniforms.uBakeB.value?.dispose();
   bakeUniforms.uBakeA.value = bakeUniforms.uBakeB.value = null;
 }
+
+if (typeof window !== 'undefined') window.__lampBake = { stats: lampBakeStats, cpu: lampBakeCpu, bakeLamps, lampBakeLoad, stageLampBake, encodeLampBake, decodeLampBake, uniforms: bakeUniforms };

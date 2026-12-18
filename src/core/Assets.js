@@ -51,6 +51,51 @@ export async function scaledBitmap(texture, limit) {
   catch { return; } // A browser without bitmap resizing can still display the original.
 }
 
+// WebGL decodes an <img> synchronously inside texImage2D, on the main
+// thread: about 30 ms a megapixel, over 2 s for Tideway's scans in the QA
+// runner. createImageBitmap decodes a Blob off the main thread. These
+// options give the texels three uploads from the <img> (UNPACK_FLIP_Y true,
+// no premultiply, no colour conversion).
+const DECODE = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+
+const loadImage = (blob) => new Promise((resolve, reject) => {
+  const img = document.createElement('img'), url = URL.createObjectURL(blob);
+  img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+  img.onerror = (e) => { URL.revokeObjectURL(url); reject(e); };
+  img.src = url;
+});
+
+/**
+ * Decode a texture's file off the main thread while the level builds. The
+ * texture keeps its <img>; once the copy is decoded and until three first
+ * uploads the texture, the copy stands in, so that upload only copies
+ * texels. Afterwards the texture gets its <img> back and the copy is closed:
+ * nothing decoded stays in memory, and any later upload (needsUpdate, a
+ * clone with other sampler settings) reads the <img> as it always did.
+ * `pending` holds the function that ends this early (Assets.releaseDecoded).
+ */
+function decodeAhead(texture, blob, pending, stats) {
+  const img = texture.image, previous = texture.onUpdate;
+  let done = false;
+  const release = (uploaded = false) => {
+    if (done) return;
+    done = true;
+    pending.delete(release);
+    if (texture.onUpdate === onUpdate) texture.onUpdate = previous;
+    const bitmap = texture.image;
+    if (bitmap !== img) { texture.image = img; bitmap.close?.(); }
+    stats[!uploaded ? 'released' : bitmap !== img ? 'fromBitmap' : 'fromImage']++;
+  };
+  const onUpdate = function (t) { release(true); previous?.call(this, t); };
+  texture.onUpdate = onUpdate;
+  pending.add(release);
+  stats.started++;
+  createImageBitmap(blob, DECODE).then((bitmap) => {
+    if (done || texture.image !== img) bitmap.close();
+    else texture.image = bitmap;
+  }, () => { /* the <img> still serves */ });
+}
+
 async function fitTexture(texture, limit) {
   const image = texture.image;
   const resized = await scaledBitmap(texture, limit);
@@ -76,6 +121,12 @@ export class Assets {
     if (this.reducedTextures && typeof createImageBitmap === 'function') {
       this.bitmaps = new THREE.ImageBitmapLoader(this.manager).setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none' });
     }
+    // Full resolution: decode each texture off the main thread before its first upload (decodeAhead).
+    this.decodeAhead = !this.reducedTextures && typeof createImageBitmap === 'function' && typeof HTMLImageElement === 'function' &&
+      typeof URL.createObjectURL === 'function';
+    this._files = new Map(); // texture source -> [texture, file] until releaseDecoded
+    this._decoding = new Set(); // decodes not yet uploaded (decodeAhead)
+    this.decodeStats = { started: 0, fromBitmap: 0, fromImage: 0, released: 0 };
     this.hdr = new HDRLoader(this.manager);
     this.models = {};
     this.textures = {};
@@ -148,6 +199,7 @@ export class Assets {
           t.needsUpdate = true;
         } catch { /* Fall back to the regular HTML decoder. */ }
       }
+      if (!t && !this.textureBudget && this.decodeAhead) t = await this._decodedAhead(BASE + path);
       t ??= await this.tex.loadAsync(BASE + path);
       if (this.textureBudget) {
         // Orchard's four auxiliary bark and timber maps can use lower
@@ -166,6 +218,53 @@ export class Assets {
       console.error('texture failed', path, e);
       return null;
     } finally { this._tick(path); }
+  }
+
+  /**
+   * Decode off the main thread the loaded textures that the materials under
+   * `root` use (decodeAhead), before their first upload. A scan that no
+   * material there uses (the material library serves every map) is left to
+   * the <img>, as before.
+   */
+  decodeAheadFor(root) {
+    if (!this._files.size) return;
+    const used = new Set();
+    const add = (v) => { if (v?.isTexture) used.add(v.source); };
+    root.traverse((o) => {
+      for (const m of [o.material].flat()) {
+        if (!m) continue;
+        for (const v of Object.values(m)) add(v);
+        for (const u of Object.values(m.uniforms ?? {})) add(u?.value);
+      }
+    });
+    for (const [source, [texture, file]] of this._files) {
+      if (!used.has(source)) continue;
+      this._files.delete(source);
+      decodeAhead(texture, file, this._decoding, this.decodeStats);
+    }
+  }
+
+  /** Close the decoded copies not uploaded yet (the textures keep their <img>) and forget the files. */
+  releaseDecoded() {
+    for (const release of [...this._decoding]) release(false);
+    this._files.clear();
+  }
+
+  /** One request: the file becomes the texture's <img>, kept for an off-thread decode (decodeAheadFor). Null on failure. */
+  async _decodedAhead(path) {
+    const url = this.manager.resolveURL(path);
+    this.manager.itemStart(url);
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(response.status);
+      const blob = await response.blob();
+      const t = new THREE.Texture(await loadImage(blob));
+      t.needsUpdate = true;
+      this._files.set(t.source, [t, blob]);
+      return t;
+    } catch {
+      return null; // TextureLoader tries once more and reports a failure
+    } finally { this.manager.itemEnd(url); }
   }
 
   /** PBR set from textures/<name>/{Color,NormalGL,Roughness}.webp */
