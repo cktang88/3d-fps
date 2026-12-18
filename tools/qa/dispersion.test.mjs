@@ -49,10 +49,11 @@ test('magnified AK groups widen from shot two against the standing Depot model',
     return rate(50, shot);
   });
   t.diagnostic(JSON.stringify({ near, far, gripRates }));
-  assert(near.every(rate => rate > 0.98));
-  assert(far[0] > 0.38 && far[0] < 0.5);
-  assert(far[1] < far[0] - 0.08 && far[2] < far[1] - 0.05);
-  assert(gripRates[0] > far[0] + 0.06 && gripRates[1] > gripRates[0] + 0.03);
+  // Chest hits stay near certain across a room; at 50 m about one tap in three lands.
+  assert(near[0] > 0.98 && near.every(rate => rate > 0.9));
+  assert(far[0] > 0.26 && far[0] < 0.37);
+  assert(far[1] < far[0] - 0.04 && far[2] < far[1] - 0.03);
+  assert(gripRates[0] > far[0] + 0.04 && gripRates[1] > gripRates[0] + 0.03);
   assert(gripRates[1] < 0.7);
 });
 

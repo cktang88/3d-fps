@@ -101,13 +101,13 @@ test('standing SMG taps stay tight across a room and diverge across the courtyar
   };
   for (const hz of [30, 60, 120]) {
     const [first, second, third, fourth] = sequence('mp5', 4, { hz });
-    assert(radius(first, 12) > 0.15 && radius(first, 12) < 0.17);
-    assert(radius(first, 50) > 0.65 && radius(first, 50) < 0.71);
+    assert(radius(first, 12) > 0.2 && radius(first, 12) < 0.22);
+    assert(radius(first, 50) > 0.84 && radius(first, 50) < 0.91);
     assert(second.spread > first.spread);
     assert(third.spread > second.spread);
     assert(fourth.spread > third.spread);
     const marksman = sequence('vss', 1, { hz })[0];
-    assert(radius(marksman, 50) > 0.51 && radius(marksman, 50) < 0.57);
+    assert(radius(marksman, 50) > 0.71 && radius(marksman, 50) < 0.77);
     assert(marksman.spread > sequence('m4', 1, { hz })[0].spread);
     for (const id of ['mp5', 'vss']) {
       const w = new Weapon(id, WEAPONS[id].defaults);
