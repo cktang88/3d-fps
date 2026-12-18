@@ -12,7 +12,7 @@ const VENDOR = [
 
 export default defineConfig({
   base: './',
-  // Names this build in persistent caches that must not outlive it (render/BakeCache.js).
+  // Names this build in persistent caches that must not outlive it (render/BakeCache.js, render/ProbeCache.js).
   define: { __BUILD_STAMP__: JSON.stringify(process.env.BUILD_STAMP || String(Date.now())) },
   server: { port: 5173, hmr: process.env.NO_HMR ? false : true, watch: process.env.NO_HMR ? { ignored: ['**/*'] } : undefined },
   build: {

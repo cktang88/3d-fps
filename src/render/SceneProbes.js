@@ -434,33 +434,35 @@ function copyMaterial() {
 /**
  * Render every probe and fill the atlas. Call once the level, its lights and
  * its programs exist. Two passes: the second sees the first's reflections.
+ * Returns { ms, atlas, draws } or null when the map declares no probes.
  */
-export function captureProbes(game, { passes = 2 } = {}) {
+export function captureProbes(game, opts) {
+  const job = probeCapture(game, opts);
+  if (!job) return null;
+  while (!job.step(Infinity));
+  return job.result;
+}
+
+/**
+ * The same capture as a resumable job: `step(budgetMs)` renders cube faces
+ * until the budget is spent and returns true once the atlas is complete.
+ * Between steps the scene, the PVS and the light pool are left as the game
+ * had them, so other frames can draw in between. `cancel()` releases it.
+ *
+ * The PVS stays off while a probe draws: the capture is also the first draw
+ * of every level program before play, not only of those near a probe.
+ */
+export function probeCapture(game, { passes = 2, warm = false, size } = {}) {
   const L = layout;
   if (!L) return null;
   const R = game.renderer, r = R.renderer, scene = R.scene, level = game.level, u = probeUniforms;
-  const t0 = performance.now();
-  // Only the static level, its moving scenery, the sky and the lights.
-  const keep = new Set([level.group, level.sky, ...(level.motions ?? []).map(m => m.root)]);
-  const hidden = [];
-  for (const o of scene.children) if (o.visible && !keep.has(o) && !o.isLight) { o.visible = false; hidden.push(o); }
-  const pvsOn = game.pvs?.enabled;
-  if (pvsOn) game.pvs.disable();
-  const prev = { target: r.getRenderTarget(), face: r.getActiveCubeFace(), mip: r.getActiveMipmapLevel(), autoClear: r.autoClear, xr: r.xr.enabled };
-  r.xr.enabled = false;
-  r.autoClear = false;
   const W = L.w * L.cols, H = L.h * L.rows;
-  const atlas = u.uProbeAtlas.value?.isTexture && u.uProbeAtlas.value.userData.probeAtlas
-    ? u.uProbeAtlas.value.userData.target
-    : new THREE.WebGLRenderTarget(W, H, {
-      type: THREE.HalfFloatType, format: THREE.RGBAFormat, colorSpace: THREE.LinearSRGBColorSpace,
-      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false,
-    });
-  atlas.texture.name = 'sceneProbes';
-  atlas.texture.userData.probeAtlas = true;
-  atlas.texture.userData.target = atlas;
-  const cube = new THREE.WebGLCubeRenderTarget(L.size, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter });
-  const cam = new THREE.CubeCamera(0.05, 400, cube);
+  // `warm` draws one small cube that reaches the whole map, into the same
+  // target format: the first draw of every level program, which the capture
+  // also gave a load that restored the atlas instead (render/ProbeCache.js).
+  const atlas = warm ? null : probeAtlas();
+  const cube = new THREE.WebGLCubeRenderTarget(size ?? L.size, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter });
+  const cam = new THREE.CubeCamera(0.05, warm ? 4000 : 400, cube);
   cam.coordinateSystem = r.coordinateSystem;
   cam.updateCoordinateSystem();
   const pmrem = new THREE.PMREMGenerator(r);
@@ -468,41 +470,123 @@ export function captureProbes(game, { passes = 2 } = {}) {
   quad.frustumCulled = false;
   const blit = new THREE.Scene(); blit.add(quad);
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const pool = game.lightPool;
-  try {
-    for (let pass = 0; pass < passes; pass++) {
-      for (const d of L.defs) {
-        if (d.mirror !== undefined) continue;
-        cam.position.fromArray(d.pos);
-        cam.updateMatrixWorld(true);
-        cam.children.forEach((c, face) => {
-          lightFace(pool, c, cam.position);
-          r.setRenderTarget(cube, face);
-          r.clear(true, true, true);
-          r.render(scene, c);
-        });
-        const env = pmrem.fromCubemap(cube.texture);
-        const cx = d.cell % COLS, cy = Math.floor(d.cell / COLS);
-        atlas.viewport.set(cx * L.w, cy * L.h, L.w, L.h);
-        atlas.scissor.copy(atlas.viewport); atlas.scissorTest = true;
-        quad.material.uniforms.src.value = env.texture;
-        quad.material.uniforms.offset.value.set(cx * L.w, cy * L.h);
-        r.setRenderTarget(atlas);
-        r.render(blit, ortho);
-        atlas.scissorTest = false; atlas.viewport.set(0, 0, W, H);
-        env.dispose();
-      }
-      u.uProbeAtlas.value = atlas.texture;
-      u.uProbeGain.value = 1 / Math.max(1e-3, scene.environmentIntensity ?? 1); // kept in step per frame by the level
-      u.uProbeOn.value = 1;
-    }
-  } finally {
-    r.setRenderTarget(prev.target, prev.face, prev.mip);
-    r.autoClear = prev.autoClear; r.xr.enabled = prev.xr;
-    for (const s of pool?.slots ?? []) { s.src = null; s.fading = false; s.light.intensity = 0; }
-    for (const o of hidden) o.visible = true;
-    if (pvsOn) game.pvs.enable();
+  const pool = game.lightPool, pvs = game.pvs;
+  // Only the static level, its moving scenery, the sky and the lights.
+  const keep = new Set([level.group, level.sky, ...(level.motions ?? []).map(m => m.root)]);
+  const probes = L.defs.filter(d => d.mirror === undefined).slice(0, warm ? 1 : undefined);
+  const per = warm ? 6 : 7; // six faces, then the prefilter
+  const total = (warm ? 1 : passes) * probes.length * per;
+  let next = 0, ms = 0, draws = 0, released = false;
+  // passSteps: the steps in one pass, a stop point for step().
+  const job = { result: null, warm, passSteps: probes.length * per, get done() { return next >= total; }, get progress() { return next / total; } };
+
+  function release() {
+    if (released) return;
+    released = true;
     cube.dispose(); pmrem.dispose(); quad.geometry.dispose(); quad.material.dispose();
   }
-  return { ms: performance.now() - t0, atlas: [W, H] };
+  function run(budget, until) {
+    const t0 = performance.now();
+    const hidden = [];
+    for (const o of scene.children) if (o.visible && !keep.has(o) && !o.isLight) { o.visible = false; hidden.push(o); }
+    const pvsOff = pvs?.enabled;
+    if (pvsOff) pvs.disable();
+    const prev = { target: r.getRenderTarget(), face: r.getActiveCubeFace(), mip: r.getActiveMipmapLevel(), autoClear: r.autoClear, xr: r.xr.enabled };
+    const autoReset = r.info.autoReset;
+    // A slice between menu frames hands the pool back exactly as it found it.
+    const slots = (pool?.slots ?? []).map(s => ({ s, src: s.src, fade: s.fade, fading: s.fading,
+      color: s.light.color.clone(), intensity: s.light.intensity, distance: s.light.distance, decay: s.light.decay, position: s.light.position.clone() }));
+    r.xr.enabled = false;
+    r.autoClear = false;
+    r.info.autoReset = false;
+    try {
+      while (next < until) {
+        const step = next % per, d = probes[Math.floor(next / per) % probes.length];
+        if (step < 6) {
+          cam.position.fromArray(d.pos);
+          cam.updateMatrixWorld(true);
+          const c = cam.children[step];
+          lightFace(pool, c, cam.position);
+          r.setRenderTarget(cube, step);
+          r.clear(true, true, true);
+          const calls = r.info.render.calls;
+          r.render(scene, c);
+          draws += r.info.render.calls - calls;
+        } else {
+          const env = pmrem.fromCubemap(cube.texture);
+          const cx = d.cell % COLS, cy = Math.floor(d.cell / COLS);
+          atlas.viewport.set(cx * L.w, cy * L.h, L.w, L.h);
+          atlas.scissor.copy(atlas.viewport); atlas.scissorTest = true;
+          quad.material.uniforms.src.value = env.texture;
+          quad.material.uniforms.offset.value.set(cx * L.w, cy * L.h);
+          r.setRenderTarget(atlas);
+          r.render(blit, ortho);
+          atlas.scissorTest = false; atlas.viewport.set(0, 0, W, H);
+          env.dispose();
+          // After each pass every lit material reads the atlas: the next
+          // pass sees this one's reflections.
+          if ((next + 1) % (probes.length * 7) === 0) publishAtlas(atlas.texture, scene);
+        }
+        next++;
+        if (performance.now() - t0 >= budget) break;
+      }
+    } finally {
+      r.setRenderTarget(prev.target, prev.face, prev.mip);
+      r.autoClear = prev.autoClear; r.xr.enabled = prev.xr;
+      r.info.autoReset = autoReset;
+      for (const k of slots) {
+        Object.assign(k.s, { src: k.src, fade: k.fade, fading: k.fading });
+        const L = k.s.light;
+        L.color.copy(k.color); L.position.copy(k.position);
+        L.intensity = k.intensity; L.distance = k.distance; L.decay = k.decay;
+      }
+      for (const o of hidden) o.visible = true;
+      if (pvsOff) pvs.enable();
+      ms += performance.now() - t0;
+    }
+    if (next < total) return false;
+    release();
+    job.result = { ms, atlas: warm ? null : [W, H], draws, passes: warm ? 0 : passes, warm };
+    return true;
+  }
+  // Render until `budget` ms have passed (at least one step) or step
+  // `until` is reached. True once the whole capture is complete.
+  job.step = (budget, until = total) => {
+    if (released) return true;
+    try { return run(budget, Math.min(until, total)); } catch (e) { release(); throw e; }
+  };
+  job.cancel = release;
+  return job;
 }
+
+/** The atlas render target: the published one, or a new empty one. */
+export function probeAtlas() {
+  const L = layout, u = probeUniforms;
+  if (u.uProbeAtlas.value?.isTexture && u.uProbeAtlas.value.userData.probeAtlas) return u.uProbeAtlas.value.userData.target;
+  const atlas = new THREE.WebGLRenderTarget(L.w * L.cols, L.h * L.rows, {
+    type: THREE.HalfFloatType, format: THREE.RGBAFormat, colorSpace: THREE.LinearSRGBColorSpace,
+    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false,
+  });
+  atlas.texture.name = 'sceneProbes';
+  atlas.texture.userData.probeAtlas = true;
+  atlas.texture.userData.target = atlas;
+  return atlas;
+}
+
+/** Atlas cell rectangles [x, y, w, h], one per captured (non-mirror) probe, in cell order. */
+export function probeCells() {
+  const L = layout;
+  if (!L) return [];
+  return L.defs.filter(d => d.mirror === undefined)
+    .map(d => [(d.cell % COLS) * L.w, Math.floor(d.cell / COLS) * L.h, L.w, L.h]);
+}
+
+/** Make the atlas the one every lit material reads. */
+export function publishAtlas(texture, scene) {
+  const u = probeUniforms;
+  u.uProbeAtlas.value = texture;
+  u.uProbeGain.value = 1 / Math.max(1e-3, scene.environmentIntensity ?? 1); // kept in step per frame by the level
+  u.uProbeOn.value = 1;
+}
+
+if (typeof window !== 'undefined') window.__probes = { captureProbes, probeCapture, probeLayout, probeCells };

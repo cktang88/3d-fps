@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mapIdFrom } from '../world/Maps.js';
-import { bootCompile } from '../render/BootCompile.js';
+import { bootCompile, mergeFlatTransparent, stableShaderSource } from '../render/BootCompile.js';
 import { requestForegroundDetail } from '../render/ForegroundDetail.js';
 import { Renderer } from '../render/Renderer.js';
 import { assembleRoster, prepareFrame, prepareLateModel, prepareLoadout, prepareRoster, prepareSpawnView, prepareStreamedProps, viewShadowCasters, waitForUploads } from '../render/PrepareFrame.js';
@@ -15,7 +15,8 @@ import { BotOcclusion } from '../render/Occlusion.js';
 import { LightPool } from '../render/LightPool.js';
 import { StaticShadowCache } from '../render/ShadowCache.js';
 import { Pvs } from '../render/Pvs.js';
-import { captureProbes } from '../render/SceneProbes.js';
+import { probeCapture, probeLayout } from '../render/SceneProbes.js';
+import { probeCacheLoad, probeCacheSave, queueProbeSave, restoreProbes } from '../render/ProbeCache.js';
 import { installLampHalos } from '../render/LampHalos.js';
 import { AdaptiveQuality } from '../render/Adaptive.js';
 import { Physics, G } from '../core/Physics.js';
@@ -50,6 +51,12 @@ const SLOT_ACTIONS = ['slot1', 'slot2'];
 const STATIC_MENU_PAGES = new Set(['settings', 'controls', 'gunsmith', 'credits']);
 
 const needsBots = key => key !== 'range' && key !== 'explore';
+
+// Let a new loading label reach the screen before a long synchronous step.
+const paintYield = () => new Promise(resolve => {
+  const timer = setTimeout(resolve, 50);
+  globalThis.requestAnimationFrame?.(() => { clearTimeout(timer); setTimeout(resolve, 0); });
+});
 
 function movementCommand(inp, allowSprint, aim) {
   return {
@@ -106,11 +113,15 @@ export class Game {
   async init(onProgress) {
     const s = this.settings;
     this.renderer = new Renderer(this.canvas, s);
+    // Byte-stable shaders, so the browser's program cache can hit (render/BootCompile.js).
+    stableShaderSource(this.renderer.renderer?.getContext?.());
     this.perf = new Perf(this); window.__perf = this.perf;
     // Perf: cached static sun shadow (render/ShadowCache.js); must wrap shadowMap.render before the proxy layer.
     this.shadowCache = new StaticShadowCache(this.renderer.renderer, this.renderer.scene);
     installShadowProxyLayer(this.renderer.renderer);
     this.perf.mark('renderer');
+    // The last reflection capture of this map, read while the assets load (render/ProbeCache.js).
+    const probeCache = probeCacheLoad(this.mapId);
     this.input = new Input(this.canvas);
     this.audio = new Audio(s.volume);
     this.squadCalls = new SquadCalls(this);
@@ -214,17 +225,45 @@ export class Game {
     // Let the software lighting convolution drain without blocking on a
     // subsequent extension query in the world shader compiler.
     if (this.renderer.gpuInfo?.software) await waitForUploads(this.renderer.renderer.getContext());
+    // One program instead of two for double-sided glass (render/BootCompile.js).
+    this._mergedGlass = mergeFlatTransparent(this.renderer.scene, this.level.singlePassGlass).length;
     onProgress?.(0.99, 'Compiling shaders');
     await new Promise((r) => setTimeout(r, 0));
     if (!await this._compileScenes()) return false;
     this.perf.mark('shaders compiled');
     // Reflection probes of the lit level (render/SceneProbes.js), now that its programs exist.
-    const probes = captureProbes(this);
-    if (probes) this.perf.mark('probes captured');
+    // A warm load restores the stored capture of the same build and settings instead.
+    let warm = null, captured = false;
+    if (probeLayout()) {
+      await probeCache;
+      if (restoreProbes(this)) {
+        this.perf.mark('probes restored');
+        // The capture was also the first draw of every program the probes
+        // see. Keep that, small and behind the menu.
+        warm = probeCapture(this, { warm: true, size: 16 });
+      } else {
+        // Both passes stay on the loader: no frame has metered the view or
+        // raised the lamps yet (Level.js), so the capture sees the scene as
+        // one uninterrupted capture would. Slices keep the loader painting.
+        onProgress?.(0.993, 'Capturing reflections');
+        await paintYield();
+        const job = probeCapture(this), gl = this.renderer.renderer.getContext();
+        while (!job.step(500)) {
+          onProgress?.(0.993 + 0.002 * job.progress, 'Capturing reflections');
+          await paintYield();
+          if (gl.isContextLost?.() || this.recovery?.blocked) { job.cancel(); break; }
+        }
+        captured = job.done;
+        if (captured) this.perf.mark('probes captured');
+      }
+    }
     onProgress?.(0.995, 'Preparing first frame');
     await prepareFrame(this, Bot.modelKeys);
     this.perf.mark('first frame ready');
     this.assets.releaseDecoded(); // decoded copies no upload took (core/Assets.js)
+    // A restore's warm-up runs behind the menu; a fresh capture is stored from it (render/ProbeCache.js).
+    if (warm) this._warmProbes(warm);
+    if (captured) queueProbeSave(this);
     // Persist newly computed LODs in the background, from the menu only (perf).
     setInterval(() => this.saveMenuCache(), 10000);
     onProgress?.(1, 'Ready');
@@ -285,7 +324,56 @@ export class Game {
     const allowed = () => !this.started && !this._benchRunning && !this._rosterWaiters &&
       !this.menu?.el?.inert && (this.match?.state === 'idle' || this.match?.state === 'ended');
     lodCacheSave(allowed);
+    probeCacheSave(allowed);
     bakeCacheSave(allowed);
+  }
+
+  /**
+   * Run a restored load's probe warm-up (SceneProbes.probeCapture `warm`) in
+   * slices between menu frames. Nothing leaves the menu with it unfinished:
+   * startMatch waits for `_probeWork`, and an update outside the lobby (a
+   * closed menu, a running match) completes it at once (finishProbes).
+   */
+  _warmProbes(job) {
+    const r = this.renderer.renderer, epoch = r.info;
+    let settle;
+    this._probeJob = job;
+    this._probeWork = new Promise(resolve => { settle = resolve; });
+    const done = complete => {
+      if (this._probeJob !== job) return;
+      this._probeJob = null;
+      if (complete) this.perf.mark('probes warmed');
+      else job.cancel();
+      settle();
+    };
+    const step = budget => {
+      if (this._probeJob !== job) return true;
+      if (r.info !== epoch || this.recovery?.blocked || r.getContext().isContextLost?.()) { done(false); return true; }
+      try {
+        if (job.step(budget)) { done(true); return true; }
+      } catch (e) {
+        console.warn('Reflection capture failed', e);
+        done(false);
+        return true;
+      }
+      return false;
+    };
+    this.finishProbes = () => step(Infinity);
+    // One cube face per slice on a software rasterizer (each takes ~0.1 s),
+    // a few milliseconds a frame otherwise; more once Play is waiting.
+    const budget = () => this._probeWaiters ? 50 : this.renderer.gpuInfo?.software ? 0 : 4;
+    const tick = () => {
+      let timer, id;
+      const run = () => {
+        clearTimeout(timer);
+        if (id != null) cancelAnimationFrame(id);
+        if (!step(budget())) tick();
+      };
+      // A hidden tab withholds animation frames. Keep going slowly on a timer.
+      timer = setTimeout(run, 100);
+      if (typeof requestAnimationFrame === 'function') id = requestAnimationFrame(run);
+    };
+    tick();
   }
 
   /** Compile and upload a model added after the world compile (see prepareLateModel). */
@@ -329,8 +417,7 @@ export class Game {
   async loadSounds() {
     const a = this.audio;
     const jobs = [];
-    // Only the first-person takes preload. The world, far and suppressed
-    // layers load on first use (Audio.shot), so they never delay the menu.
+    // Other actors use procedural spatial audio. Only the local samples play.
     for (const g of SAMPLE_SETS) {
       jobs.push(a.load(`${g}_near`, `./assets/audio/guns/${g}_player_near.ogg`));
     }
@@ -539,6 +626,10 @@ export class Game {
       signal?.addEventListener('abort', abort, { once: true });
     });
     try {
+      if (this._probeJob) {
+        this._probeWaiters = (this._probeWaiters ?? 0) + 1;
+        try { await Promise.race([this._probeWork, stop]); } finally { this._probeWaiters--; }
+      }
       if (needsBots(modeKey)) {
         if (!this._rigsReady) {
           this._rosterWaiters++;
@@ -571,7 +662,7 @@ export class Game {
     signal?.throwIfAborted();
     if (this.match.state === 'preparing') throw new DOMException('Match already preparing', 'InvalidStateError');
     const needsRoster = needsBots(modeKey) && (!this._rigsReady || this.pendingPropKeys?.length);
-    if (needsRoster || this._loadoutRequest) return this._startWhenReady(modeKey, signal, deadline);
+    if (needsRoster || this._loadoutRequest || this._probeJob) return this._startWhenReady(modeKey, signal, deadline);
     return this._beginMatch(modeKey, signal, deadline);
   }
 
@@ -965,9 +1056,14 @@ export class Game {
     const side = shot.yaw / Math.max(1e-4, Math.abs(shot.pitch) + Math.abs(shot.yaw));
     this.fpcam.addKick(pitchSpeed, side * 0.01 * kickScale, -side * 0.014 * kickScale);
     this.viewmodel.onFire(shot);
-    // Audio: the gun's mastered near take, or its suppressed take with a
-    // suppressor attached, through the space-aware shot voice.
-    this.audio.shot(s.sound);
+    // Audio: sampled shot (near) with pitch variance; procedural low layer for punch.
+    const key = s.sample + '_near';
+    if (this.audio.has(key)) {
+      const sup = s.suppressed;
+      this.audio.play(key, { volume: sup ? 0.32 : 0.95, pitch: (s.samplePitch ?? 1) * (sup ? 1.12 : 1), pitchVar: 0.04, reverb: sup ? 0.12 : 0.4 });
+      if (sup) this.audio.gunshot({ ...s.sound, volume: 0.6 }, null);
+      else this.audio.gunshot({ ...s.sound, volume: 0.35, mech: 0.6 }, null);
+    } else this.audio.gunshot(s.sound, null);
     // World muzzle light (lights up the surroundings).
     if (!s.suppressed) this.effects.flashLight(muzzleW.clone().addScaledVector(fwd, 0.3), 18 * flashProfile(s.att.muzzle).light, 0.05, { worldOnly: true });
     if (!s.tube && !(s.modes[0] === 'bolt')) this._ejectShell(false, 0.012);
@@ -1038,6 +1134,8 @@ export class Game {
   // ------------------------------------------------------------------ main loop
   update(dt) {
     if (!(dt > 0)) dt = 0; // never step backwards (slow first frame / clock skew)
+    // Only the lobby may draw while the probe warm-up is still running.
+    if (this._probeJob && (this.started || !this.paused || !this.menu?.isOpen)) this.finishProbes();
     // The scope and lighting probe can draw during viewmodel.update, before the composer runs.
     if (!window.__qaSkipRender) this.renderer.renderer.info.reset();
     const inp = this.input, p = this.player, s = this.settings;

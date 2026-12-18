@@ -576,6 +576,10 @@ export function build(level) {
   // ones win where they overlap, so the rooms come last. The forecourts and
   // lobbies are no longer twins (cars, bays, the west lift core), so each
   // captures its own; only the identical tram saloons share one mirrored.
+  // Draw every double-sided pane, lens and screen in one pass (one program
+  // each instead of two: render/BootCompile.js mergeFlatTransparent). All
+  // are depthWrite-free glass; the judged views showed no difference.
+  level.singlePassGlass = true;
   level.probes = [
     { pos: [0, 1.8, 18.4], min: [-34, -0.3, 10], max: [34, 16, 27.6] },
     { pos: [0, 1.7, -14.6], min: [-42, -3, -60], max: [42, 14, -10] },
