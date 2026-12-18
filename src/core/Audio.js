@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { IMPACT_SYNTH, impactVariants, brownNoise, bake } from './AudioBake.js';
+import { IMPACT_SYNTH, impactVariants, brownNoise, bake, THUMP_BANK } from './AudioBake.js';
 
 // Inverse distance reference and rolloff, distance where the air filter
 // reaches half its top cutoff, cutoff through geometry (Hz), maximum reverb
@@ -154,7 +154,15 @@ const BAKE_JOBS = [
   { type: 'space', kind: 'room' }, { type: 'space', kind: 'open' },
   { type: 'impact', kind: 'puff' }, { type: 'impact', kind: 'ricochet' }, { type: 'impact', kind: 'plop' },
   { type: 'brown', seconds: 9 },
+  ...THUMP_BANK.map(kind => ({ type: 'thump', kind })),
 ];
+
+// The baked body under the player's own shot (see thump() in AudioBake.js):
+// its level against the near take at body 1, how it grows with a gun's
+// `body` (to at most `most`), its lag behind the take (s), and how much of
+// it a suppressor leaves. Measured on the bus: +6 to +10 dB at 80-150 Hz
+// for the rifles, the crack within 0.3 dB, full auto within 0.7 dB.
+export const THUMP = { gain: .42, weight: .6, most: 1.2, lag: .006, suppressed: .3, integral: .45 };
 
 /**
  * WebAudio engine. Supports loaded samples (with random pitch/variants) and a layered
@@ -192,6 +200,7 @@ export class Audio {
     this._impactRequests = new Map();
     this._lastImpact = new Map();
     this._impactSynths = new Map();
+    this._thumps = new Map();
     this._impacts = [];
     this._ricochets = [];
     this._lastRicochet = -Infinity;
@@ -289,6 +298,7 @@ export class Audio {
           const verb = this._space?.verbs?.[job.kind];
           if (verb && !verb.buffer) verb.buffer = this._buffer(channels, sr);
         } else if (job.type === 'brown') this._brown = this._buffer(channels, sr);
+        else if (job.type === 'thump') this._thumps.set(job.kind, this._buffer(channels, sr));
       } catch (e) { this._fault('bake', e); }
     };
     const onMain = () => new Promise(resolve => {
@@ -1136,6 +1146,32 @@ export class Audio {
     return this._layer(buffer, rate, 1, out, this.ctx.currentTime);
   }
 
+  // The low body under the player's own sampled shot: the baked thump
+  // nearest the gun's punch, tuned to it by rate, as heavy as its `body`.
+  // Called once per shot beside the near take; nothing is synthesised here.
+  _ownBody(sound) {
+    // Below ~85 Hz a thump adds sub the takes already have, and only costs headroom.
+    const punch = Math.min(175, Math.max(85, Number.isFinite(sound.punch) ? sound.punch : 130));
+    let base = THUMP_BANK[0];
+    for (const f of THUMP_BANK) if (Math.abs(f - punch) < Math.abs(base - punch)) base = f;
+    const buffer = this._thumps.get(base);
+    if (!buffer) return;
+    const rate = punch / base * (sound.samplePitch ?? 1) * (1 + (Math.random() * 2 - 1) * .03);
+    const body = Math.min(3, Math.max(.5, Number.isFinite(sound.body) ? sound.body : 1));
+    const muffled = sound.suppressed ? (sound.integral ? THUMP.integral : THUMP.suppressed) : 1;
+    // Lighter guns (body under 1: SMGs, pistols) fall off fast: tight, and
+    // their thinner crack keeps its edge under the limiter.
+    const weight = body < 1 ? body ** 3 : Math.min(THUMP.most, 1 + THUMP.weight * (body - 1));
+    const volume = THUMP.gain * weight * muffled;
+    const out = this._out(null, volume, { kind: 'shot', reverb: .15, tier: TIER.own, duration: buffer.duration / rate });
+    if (!out) return;
+    // 6 ms behind the take: still one blast to the ear, the crack leading
+    // as the supersonic crack leads the muzzle blast. The bus limiter looks
+    // 6 ms ahead; level with the take, the thump's swell pulled its gain
+    // down under the crack (up to 2.5 dB off a sniper's crack).
+    return this._layer(buffer, rate, 1, out, this.ctx.currentTime + THUMP.lag);
+  }
+
   /**
    * Gunshot entry point kept for callers that predate shot(). A positioned
    * shot with a sample set goes to shot(). The first-person call that used
@@ -1145,7 +1181,7 @@ export class Audio {
   gunshot(profile, pos = null) {
     if (!this.running || !profile) return;
     if (profile.sample && pos) return this.shot(profile, pos);
-    if (profile.sample && this.has(`${profile.sample}_near`)) return;
+    if (profile.sample && this.has(`${profile.sample}_near`)) return this._ownBody(profile);
     this._synthShot(profile, pos);
   }
 

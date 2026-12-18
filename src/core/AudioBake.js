@@ -212,6 +212,49 @@ function openIR(len, sr, rnd) {
   return d;
 }
 
+// Base frequencies of the baked body bank (Hz). A gun's `punch` picks the
+// nearest and the playback rate makes up the rest (a few per cent at most).
+export const THUMP_BANK = [85, 100, 115, 130, 150, 175];
+
+/**
+ * The first-person body under a gunshot: the low-mid thud a rifle puts in
+ * your chest and the boom that hangs under the crack, the layer the near
+ * recordings lack (they are miked for the crack). Mono, peak 0.9. Broad, not
+ * tonal: about flat from 0.7f to 2f, so it reads as a blast, not a drum.
+ *  - kick: a sine falling from 2.2f to 0.7f (6 ms), gone over 2.4/f s:
+ *    18 ms at 130 Hz (a carbine), 28 ms at 85 Hz (a sniper rifle or a
+ *    shotgun), 14 ms at 175 Hz (an SMG or a pistol, tight);
+ *  - body: noise in a wide band round 1.1f over 3.5/f s, the blast itself;
+ *  - punch: noise round 2f for the first 20 ms, the low mids of the blast;
+ *  - boom: noise under 160 Hz, decaying over 14/f s, the low roll that
+ *    follows a long barrel.
+ * It swells in over 5 ms, behind the take's crack. A soft saturation gives
+ * the low end harmonics, so it reads on headphones and laptop speakers, not
+ * only on a subwoofer.
+ */
+export function thump(f, sr) {
+  const len = Math.round(sr * Math.min(.6, 3 * 14 / f)), d = new Float32Array(len);
+  const rnd = seeded(Math.round(f) * 131 + 17);
+  const body = bandPass(1.1 * f, .7, sr), punch = bandPass(2 * f, .9, sr);
+  const k = 1 - Math.exp(-2 * Math.PI * 160 / sr);
+  let phase = 0, lp1 = 0, lp2 = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr, attack = t < .005 ? Math.sin(Math.PI / 2 * t / .005) ** 2 : 1;
+    phase += 2 * Math.PI * f * (.7 + 1.5 * Math.exp(-t / .006)) / sr;
+    const x = rnd();
+    lp1 += k * (x - lp1); lp2 += k * (lp1 - lp2);
+    const v = .8 * Math.sin(phase) * Math.exp(-t * f / 2.4)
+      + 3 * body(x) * Math.exp(-t * f / 3.5)
+      + 2.2 * punch(x) * Math.exp(-t / .02)
+      + 2.25 * lp2 * Math.exp(-t * f / 14) * Math.min(1, t / .006);
+    d[i] = Math.tanh(1.5 * attack * v) / Math.tanh(1.5);
+  }
+  // Fade the last 20 ms so nothing clicks off.
+  const fade = Math.min(len, Math.round(sr * .02));
+  for (let i = 0; i < fade; i++) d[len - 1 - i] *= i / fade;
+  return normalizePeak(d, .9);
+}
+
 /**
  * Brown-ish noise (leaky integrated white) for rumbles, made to loop
  * seamlessly: the last 50 ms crossfade into the start, so a looping source
@@ -238,5 +281,6 @@ export function bake(job, sr) {
   if (job.type === 'impact') return [...impactVariants(job.kind, sr)];
   if (job.type === 'space') return spaceIR(job.kind, sr);
   if (job.type === 'brown') return [brownNoise(job.seconds ?? 9, sr)];
+  if (job.type === 'thump') return [thump(job.kind, sr)];
   return [];
 }

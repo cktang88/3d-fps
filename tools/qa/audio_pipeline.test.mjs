@@ -7,8 +7,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { Audio, BLAST, TIER, VOICE_LIMITS } from '../../src/core/Audio.js';
-import { brownNoise, impactVariants, spaceIR } from '../../src/core/AudioBake.js';
+import { Audio, BLAST, THUMP, TIER, VOICE_LIMITS } from '../../src/core/Audio.js';
+import { brownNoise, impactVariants, spaceIR, thump, THUMP_BANK } from '../../src/core/AudioBake.js';
+import { computeStats, PRIMARY_LIST, SECONDARY_LIST } from '../../src/game/weapons/WeaponDefs.js';
 
 let seed = 7;
 Math.random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
@@ -504,4 +505,71 @@ test('the space impulse responses carry no comb and no short-lag ringing', () =>
     }
     assert(deepest > -8, `${kind}: mono notch ${deepest.toFixed(1)} dB`);
   }
+});
+
+// The first-person body layer (the "thud" under the crack).
+test('the baked body is a bounded low thud: peak 0.9, energy under 400 Hz, a clean end', () => {
+  const sr = 48000;
+  for (const f of THUMP_BANK) {
+    const d = thump(f, sr);
+    let peak = 0, low = 0, all = 0;
+    for (const v of d) { assert(Number.isFinite(v)); peak = Math.max(peak, Math.abs(v)); }
+    assert(Math.abs(peak - .9) < 1e-6, `${f} Hz peak ${peak}`);
+    assert(d.length <= .6 * sr && d[d.length - 1] === 0, 'short, and fades out without a click');
+    // Energy below 400 Hz (one-pole split): the thud, not a second crack.
+    let lp = 0;
+    const k = 1 - Math.exp(-2 * Math.PI * 400 / sr);
+    for (const v of d) { lp += k * (v - lp); low += lp * lp; all += v * v; }
+    assert(low / all > .6, `${f} Hz: ${(100 * low / all).toFixed(0)} % under 400 Hz`);
+    // The take's crack leads: the thump is still swelling for its first 2 ms.
+    let head = 0;
+    for (let i = 0; i < .002 * sr; i++) head += d[i] * d[i];
+    assert(head / all < .04, `${f} Hz: ${(100 * head / all).toFixed(1)} % in the first 2 ms`);
+  }
+});
+
+test('the own shot gets a body scaled to the gun, behind the crack and under the limiter', async () => {
+  const { audio, ctx, nodes } = await engine();
+  const bodyOf = (sound) => {
+    const from = nodes.length;
+    audio.gunshot({ ...sound, volume: .35, mech: .6 }, null);
+    const src = nodes.slice(from).find(n => n.type === 'source');
+    if (!src) return null;
+    const base = [...audio._thumps].find(([, b]) => b === src.buffer)?.[0];
+    return { gain: src._voice.out.gain.value, pitch: base * src.playbackRate.value, start: src.startArgs[0], voice: src._voice };
+  };
+  // m4a1 and ak74 have near takes in the test bank; give the rest one.
+  for (const id of [...PRIMARY_LIST, ...SECONDARY_LIST]) {
+    const s = computeStats(id, {}).sound;
+    if (!audio.has(`${s.sample}_near`)) audio.buffers.set(`${s.sample}_near`, [take(1.2)]);
+  }
+  const heard = {};
+  for (const id of [...PRIMARY_LIST, ...SECONDARY_LIST]) {
+    const s = computeStats(id, {}).sound;
+    const b = bodyOf(s);
+    assert(b, `${id} has a body layer`);
+    assert.equal(b.voice.tier, TIER.own, 'never stolen by the fight around');
+    assert(b.gain > 0 && b.gain <= THUMP.gain * THUMP.most + 1e-9, `${id} body gain ${b.gain}`);
+    // Its peak stays 6 dB under the take's (mastered to -1 dBTP), and it
+    // starts past the limiter's look-ahead: in the offline bus render the
+    // crack moves by under 0.5 dB on the rifles.
+    assert(20 * Math.log10(.9 * b.gain) < -6, `${id}: body peak ${(20 * Math.log10(.9 * b.gain)).toFixed(1)} dBFS`);
+    assert(b.start - ctx.currentTime >= .006 - 1e-9, 'starts behind the crack, past the limiter look-ahead');
+    assert(b.pitch > 0, `${id}: the body comes from the baked bank`);
+    heard[id] = b;
+    if (s.suppressed) continue;
+    const quiet = bodyOf({ ...s, suppressed: true });
+    assert(quiet.gain < .5 * b.gain, `${id}: a suppressor takes most of the body`);
+  }
+  // Long barrels and big calibres: deepest and heaviest. SMGs and pistols: tighter and higher.
+  for (const deep of ['awm', 'm24', 'rpk']) for (const light of ['mp5', 'p226', 'm4']) {
+    assert(heard[deep].pitch < heard[light].pitch, `${deep} deeper than ${light}`);
+    assert(heard[deep].gain >= heard[light].gain, `${deep} heavier than ${light}`);
+  }
+  assert(heard.ak.pitch < heard.m4.pitch && heard.m4.pitch < heard.mp5.pitch);
+  // Remote shooters get no first-person thud: no mud on the distant takes.
+  const from = nodes.length;
+  audio.shot(computeStats('ak', {}).sound, at(0, -40));
+  const bank = new Set(audio._thumps.values());
+  assert(!nodes.slice(from).some(n => n.type === 'source' && bank.has(n.buffer)));
 });
