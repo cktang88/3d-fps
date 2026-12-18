@@ -1,0 +1,421 @@
+// node --test tools/qa/audio_pipeline.test.mjs
+// The sound pipeline under load: the voice budget, node cleanup, non-finite
+// input, context interruptions and the load-time bake. The graph is a test
+// double that behaves like the browser where it matters: AudioParams throw on
+// non-finite values, nodes record their connections, a buffer source with an
+// offset plays only to the end of its buffer.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { PerspectiveCamera, Vector3 } from 'three';
+import { Audio, BLAST, TIER, VOICE_LIMITS } from '../../src/core/Audio.js';
+import { brownNoise, impactVariants } from '../../src/core/AudioBake.js';
+
+let seed = 7;
+Math.random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
+
+class Param {
+  constructor(name) { this.name = name; this._v = 1; this.events = []; }
+  get value() { return this._v; }
+  set value(v) { this._check(v); this._v = v; }
+  _check(...values) {
+    // Like WebIDL `float`: a non-finite value is a TypeError.
+    for (const v of values) if (!Number.isFinite(v)) throw new TypeError(`${this.name}: The provided float value is non-finite.`);
+  }
+  setValueAtTime(v, t) { this._check(v, t); this.events.push(['set', v, t]); this._v = v; return this; }
+  setTargetAtTime(v, t, c) { this._check(v, t, c); this.events.push(['target', v, t]); this._v = v; return this; }
+  linearRampToValueAtTime(v, t) { this._check(v, t); this.events.push(['linear', v, t]); return this; }
+  exponentialRampToValueAtTime(v, t) {
+    this._check(v, t);
+    if (v === 0) throw new RangeError('exponential ramp to 0');
+    this.events.push(['exp', v, t]); return this;
+  }
+  cancelScheduledValues(t) { this.events.push(['cancel', 0, t]); return this; }
+  cancelAndHoldAtTime(t) { this.events.push(['hold', 0, t]); return this; }
+}
+
+const take = (duration = .3) => ({ duration, length: Math.round(duration * 48000), numberOfChannels: 1 });
+
+function graph({ sampleRate = 4000 } = {}) {
+  const nodes = [];
+  const counts = { buffer: 0, decode: 0 };
+  class Node extends EventTarget {
+    constructor(type, ...params) {
+      super();
+      this.type = type;
+      this.outputs = new Set();
+      for (const p of params) this[p] = new Param(`${type}.${p}`);
+      nodes.push(this);
+    }
+    connect(target) { this.outputs.add(target); return target; }
+    disconnect() { this.outputs.clear(); }
+  }
+  class Source extends Node {
+    start(...args) { this.startArgs = args; this.started = true; }
+    stop(when = 0) { if (!this.started) throw new Error('InvalidStateError'); this.stopAt = when; }
+  }
+  const listener = {};
+  for (const k of ['positionX', 'positionY', 'positionZ', 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ']) listener[k] = new Param(k);
+  const ctx = {
+    state: 'running', currentTime: 0, sampleRate, listener,
+    destination: new Node('destination'),
+    resumes: 0,
+    resume() { this.resumes++; this.state = 'running'; this.onstatechange?.(); return Promise.resolve(); },
+    createGain: () => new Node('gain', 'gain'),
+    createBiquadFilter: () => new Node('biquad', 'frequency', 'Q'),
+    createDynamicsCompressor: () => new Node('comp', 'threshold', 'knee', 'ratio', 'attack', 'release'),
+    createWaveShaper: () => new Node('shaper'),
+    createConvolver: () => new Node('convolver'),
+    createDelay: () => new Node('delay', 'delayTime'),
+    createStereoPanner: () => new Node('stereo', 'pan'),
+    createPanner: () => new Node('panner', 'positionX', 'positionY', 'positionZ'),
+    createBufferSource: () => new Source('source', 'playbackRate'),
+    createOscillator: () => new Source('osc', 'frequency'),
+    createBuffer(channels, length, rate) {
+      counts.buffer++;
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { length, numberOfChannels: channels, sampleRate: rate, duration: length / rate, getChannelData: i => data[i], copyToChannel(d, i) { data[i].set(d); } };
+    },
+    decodeAudioData() { counts.decode++; return Promise.resolve(take(1)); },
+  };
+  return { ctx, nodes, counts };
+}
+
+// A running engine on the test graph, its bake finished and its banks filled.
+async function engine(opts) {
+  const g = graph(opts);
+  const saved = globalThis.window;
+  globalThis.window = { AudioContext: function () { return g.ctx; } };
+  const audio = new Audio(.8);
+  audio.init();
+  globalThis.window = saved;
+  audio.lineOfSight = () => true;
+  audio.urls = [];
+  audio.load = (name, url) => { audio.urls.push(url); return Promise.resolve(); };
+  for (const [name, duration] of [['ak74_near', 1.5], ['ak74_world', .84], ['ak74_far', 2.4], ['m4a1_near', 1.4],
+    ['step_concrete', .1], ['imp_flesh', .2], ['ui_tick', .05], ['expl_crunch', 1.3], ['expl_low', 2], ['ak_magin', .24], ['ak_magout', .2], ['call_a', 1.2]]) {
+    audio.buffers.set(name, [take(duration), take(duration)]);
+  }
+  for (const bank of ['concrete', 'metal_light', 'metal', 'metal_heavy', 'ping', 'wood', 'splinter', 'dirt', 'flesh', 'glass']) {
+    audio.buffers.set('imp_' + bank, [take(.14), take(.17), take(.15)]);
+  }
+  await audio.ready();
+  await audio.loadImpacts('/i/');
+  const camera = new PerspectiveCamera();
+  camera.position.set(0, 1.6, 0);
+  camera.updateMatrixWorld();
+  const frame = (dt = 1 / 60) => { g.ctx.currentTime += dt; audio.updateListener(camera); };
+  frame();
+  await new Promise(setImmediate); // the background warm-up's requests
+  return { audio, ...g, camera, frame };
+}
+
+const ak = { sample: 'ak74', samplePitch: 1, punch: 140, crack: 1400, body: 1, tail: .25 };
+const at = (x, z, y = 1.6) => new Vector3(x, y, z);
+const up = new Vector3(0, 1, 0), graze = new Vector3(.9, -.3, 0).normalize();
+// Nodes the audio thread still renders: those with a path to the output.
+// (A disconnected chain's inner links are left to the garbage collector.)
+function audible(nodes, destination, from = 0) {
+  const memo = new Map([[destination, true]]);
+  const reaches = n => {
+    if (memo.has(n)) return memo.get(n);
+    memo.set(n, false);
+    let r = false;
+    for (const o of n.outputs) if (reaches(o)) { r = true; break; }
+    memo.set(n, r);
+    return r;
+  };
+  let count = 0;
+  for (let i = from; i < nodes.length; i++) count += reaches(nodes[i]);
+  return count;
+}
+
+// A fight: own full auto, eight bots firing from 6-146 m, impacts, steps,
+// near misses, hit confirms, reload cues and a grenade every 20 s.
+function fightFrame(audio, frame, i) {
+  const t = i / 60;
+  if (i % 6 === 0 && (t % 4) < 2.5) audio.play('ak74_near', { volume: .95, pitchVar: .04, reverb: .4 });
+  for (let b = 0; b < 8; b++) if ((i + b * 3) % 8 === 0 && ((t + b) % 5) < 3) audio.shot(ak, at(6 + b * 20, -10 + b * 3));
+  for (let k = 0; k < 2; k++) audio.bulletImpact(at(Math.random() * 40 - 20, Math.random() * 40 - 20, .4), ['concrete', 'metal', 'wood', 'dirt'][(i + k) % 4], { normal: up, dir: graze });
+  if (i % 20 === 0) audio.footstep(at(4, 3, 0), 'concrete', .6);
+  if (i % 45 === 0) audio.whiz(at(1, -1));
+  if (i % 90 === 0) audio.ui('hit');
+  if (i % 300 === 0) { audio.play('ak_magout', { volume: .6, when: .4, actionActive: () => true }); audio.play('ak_magin', { volume: .7, when: 1.2, actionActive: () => true }); }
+  if (i % 1200 === 600) audio.explosion(at(10, -6, .3));
+  frame();
+}
+
+test('five minutes of combat leave no voices or connected nodes behind', async () => {
+  const { audio, nodes, frame, ctx } = await engine();
+  const base = nodes.length;
+  let peakVoices = 0, peakNodes = 0;
+  for (let i = 0; i < 60 * 300; i++) {
+    fightFrame(audio, frame, i);
+    peakVoices = Math.max(peakVoices, audio.voiceCount());
+    if (i % 600 === 300) peakNodes = Math.max(peakNodes, audible(nodes, ctx.destination, base));
+  }
+  const made = nodes.length - base;
+  assert(made > 50000, `${made} nodes made`);
+  assert(peakVoices <= VOICE_LIMITS.voices, `${peakVoices} voices at once`);
+  // A voice is a dozen nodes or so: the rendered graph tracks what is sounding.
+  console.log(`${made} nodes made, at most ${peakVoices} voices and ${peakNodes} nodes rendered at once`);
+  assert(peakNodes < VOICE_LIMITS.voices * 20, `${peakNodes} nodes rendered at once`);
+  // Three seconds of quiet: everything is disconnected and forgotten.
+  for (let i = 0; i < 180; i++) frame();
+  assert.equal(audio._voices.size, 0);
+  assert.equal(audible(nodes, ctx.destination, base), 0, 'nodes still rendered after the fight');
+  // Every source and every voice's output chain is explicitly disconnected.
+  const left = nodes.slice(base).filter(n => n.outputs.size && (n.type === 'source' || n.type === 'osc' || n.type === 'panner' || n.type === 'delay'));
+  assert.equal(left.length, 0, `${left.length} sources or panners still connected`);
+  assert.equal(audio._moving.size + audio._pendingActions.size + audio._heldActions.length, 0);
+  assert(audio._impacts.length < 20 && audio._ricochets.length <= 2);
+  assert.equal(audio.stats.faults, 0);
+  assert(audio.stats.reaped > 10000, `${audio.stats.reaped} voices reaped`);
+  assert(ctx.currentTime > 300);
+});
+
+test('the player\'s own shots are never dropped or stolen under a heavy load', async () => {
+  const { audio, frame } = await engine();
+  const own = [];
+  for (let i = 0; i < 60 * 20; i++) {
+    // Twenty bots on full auto and a hail of impacts every frame.
+    for (let b = 0; b < 20; b++) if ((i + b) % 6 === 0) audio.shot(ak, at(8 + b * 7, 5 - b));
+    for (let k = 0; k < 12; k++) audio.bulletImpact(at(Math.random() * 30 - 15, Math.random() * 30 - 15, .3), 'concrete');
+    if (i % 2 === 0) audio.footstep(at(3, 2, 0), 'concrete', .6);
+    if (i % 6 === 0) own.push(audio.play('ak74_near', { volume: .95, pitchVar: .04, reverb: .4 }));
+    frame();
+  }
+  assert(audio.stats.stolen > 100 && audio.stats.refused > 100, `budget not saturated: ${JSON.stringify(audio.stats)}`);
+  assert.equal(own.length, 200);
+  assert(own.every(Boolean), 'an own shot was refused');
+  assert(own.every(src => src._voice.tier === TIER.own && !src._voice.released), 'an own shot was stolen');
+});
+
+test('a stolen voice fades out over 5-15 ms instead of being cut, then disconnects', async () => {
+  const { audio, frame, ctx } = await engine();
+  // Fill the budget with distant fire, then bring in near sounds.
+  for (let i = 0; i < VOICE_LIMITS.voices; i++) audio.shot(ak, at(120 + i, 40));
+  assert.equal(audio.voiceCount(), VOICE_LIMITS.voices);
+  const victims = [...audio._voices];
+  for (let i = 0; i < 6; i++) audio.footstep(at(2, 1 + i * .3, 0), 'concrete', .7);
+  const stolen = victims.filter(v => v.released);
+  assert.equal(stolen.length, 6);
+  for (const v of stolen) {
+    const [kind, value, end] = v.out.gain.events.at(-1);
+    const fade = end - ctx.currentTime;
+    assert.equal(kind, 'linear');
+    assert.equal(value, 0);
+    assert(fade >= .005 && fade <= .015, `fade ${fade}`);
+    assert(v.sources.length && v.sources.every(src => src.stopAt >= ctx.currentTime + fade), 'stopped before its fade ended');
+  }
+  // A farther shot ranks below everything playing: it is not built at all.
+  const refused = audio.stats.refused;
+  audio.shot(ak, at(300, 0));
+  assert.equal(audio.stats.refused, refused + 1);
+  for (let i = 0; i < 60; i++) frame();
+  for (const v of stolen) {
+    assert(!audio._voices.has(v));
+    assert(v.nodes.every(n => n.outputs.size === 0));
+  }
+});
+
+test('non-finite positions, gains and cameras are dropped without touching the bus', async () => {
+  const { audio, frame, camera, ctx, nodes } = await engine();
+  for (const p of [at(NaN, 0), at(Infinity, 1), new Vector3(0, -Infinity, 0)]) {
+    assert.doesNotThrow(() => {
+      audio.shot(ak, p);
+      audio.bulletImpact(p, 'metal', { normal: up, dir: graze, ricochet: true });
+      audio.bulletImpact(at(1, -2), 'metal', { normal: p, dir: p, ricochet: true });
+      audio.whiz(p);
+      audio.footstep(p);
+      audio.click('shell', p);
+      audio.impact(p, 'metal');
+      audio.explosion(p);
+      audio.play('imp_flesh', { pos: p, volume: .35 });
+      audio.play('call_a', { pos: at(2, 2), kind: 'voice', follow: () => p });
+      audio.play('ak74_near', { volume: NaN });
+      audio.play('ak74_near', { pitch: NaN, when: NaN });
+      audio.setMuffle(NaN, NaN);
+      audio.setVolume(NaN);
+      audio.concussion(NaN);
+      frame();
+    });
+  }
+  // A camera with a broken matrix: keep last frame's ears.
+  camera.matrixWorld.elements[12] = NaN;
+  assert.doesNotThrow(() => frame());
+  camera.updateMatrixWorld();
+  // Nothing failed: every bad value was caught before an AudioParam.
+  assert.equal(audio.stats.faults, 0);
+  assert(audio.stats.dropped > 10);
+  assert(Number.isFinite(audio.listener.pos.x) && Number.isFinite(audio.master.gain.value) && Number.isFinite(audio.volume));
+  for (const n of nodes) for (const key of Object.keys(n)) if (n[key] instanceof Param) assert(Number.isFinite(n[key].value), n[key].name);
+  // Later frames and sounds work. A single NaN shot used to make every
+  // following frame throw from updateListener (its HRTF slot kept a NaN
+  // position), and three failed frames in a row stop the game.
+  for (let i = 0; i < 60; i++) assert.doesNotThrow(() => frame());
+  assert(audio.play('ak74_near', { volume: .95 }));
+  assert(audio.bulletImpact(at(2, -2), 'concrete') > 0);
+  assert.equal(audio.stats.faults, 0);
+  assert.equal(ctx.state, 'running');
+});
+
+test('an exception inside one sound is contained and the next sound plays', async () => {
+  const { audio, ctx } = await engine();
+  const real = ctx.createBufferSource;
+  ctx.createBufferSource = () => { throw new Error('the browser refused a node'); };
+  const warn = console.warn;
+  let warned = 0;
+  console.warn = () => warned++;
+  try {
+    assert.doesNotThrow(() => {
+      assert.equal(audio.play('ak74_near'), null);
+      assert.equal(audio.bulletImpact(at(1, -2), 'concrete'), 0);
+      audio.shot(ak, at(10, 0));
+      audio.ui('hurt');
+      audio.explosion(at(5, 5));
+      audio.play('ak74_near');
+    });
+  } finally { console.warn = warn; ctx.createBufferSource = real; }
+  assert(audio.stats.faults >= 5);
+  assert(warned >= 1 && warned <= 5, `${warned} warnings: one per entry point`);
+  assert(audio.play('ak74_near'));
+  assert(audio.bulletImpact(at(1, -3), 'concrete') > 0);
+});
+
+test('a suspended or interrupted context resumes on visibility and on the next gesture', async () => {
+  const saved = { document: globalThis.document, add: globalThis.addEventListener };
+  const doc = Object.assign(new EventTarget(), { hidden: false });
+  const listeners = {};
+  globalThis.document = doc;
+  globalThis.addEventListener = (type, fn) => { (listeners[type] ??= []).push(fn); };
+  try {
+    const { audio, ctx } = await engine();
+    for (const state of ['suspended', 'interrupted']) {
+      ctx.state = state;
+      ctx.onstatechange?.();
+      // Sounds are dropped while the clock is stopped, never queued.
+      assert.equal(audio.play('ak74_near'), null);
+      doc.hidden = true;
+      doc.dispatchEvent(new Event('visibilitychange'));
+      assert.equal(ctx.state, state, 'no resume while hidden');
+      doc.hidden = false;
+      const before = ctx.resumes;
+      doc.dispatchEvent(new Event('visibilitychange'));
+      await new Promise(setImmediate);
+      assert.equal(ctx.resumes, before + 1);
+      assert.equal(ctx.state, 'running');
+      assert(audio.play('ak74_near'), 'plays again once resumed');
+    }
+    // A gesture resumes too (a browser that refuses without one).
+    ctx.state = 'suspended';
+    for (const type of ['pointerdown', 'keydown', 'touchend']) assert(listeners[type]?.length, type);
+    listeners.pointerdown[0]({ type: 'pointerdown' });
+    await new Promise(setImmediate);
+    assert.equal(ctx.state, 'running');
+    assert(audio.stats.resumes >= 3);
+  } finally {
+    globalThis.document = saved.document;
+    globalThis.addEventListener = saved.add;
+  }
+});
+
+test('after load nothing is decoded, fetched or synthesised on the hot path', async () => {
+  const { audio, ctx, counts, frame } = await engine({ sampleRate: 8000 });
+  // Once the context runs, the warm-up has asked for every remaining bank.
+  assert(audio.urls.some(u => u.includes('impact_metal_bong_')), 'rare impact sets preloaded');
+  assert(audio.urls.some(u => u.includes('ak74_suppressed')) && audio.urls.some(u => u.includes('m4a1_world')), 'remote gun takes preloaded');
+  for (let i = 0; i < 300; i++) frame(); // let the warm-up finish its queue
+  await new Promise(setImmediate);
+  const urls = audio.urls.length;
+  assert.equal(audio.stats.hotBakes, 0);
+  for (const kind of ['crack', 'grit', 'puff', 'plop', 'ricochet']) assert(audio._impactSynths.get(kind)?.length >= 3, kind);
+  assert(audio._space.verbs.room.buffer && audio._space.verbs.open.buffer, 'space impulse responses installed');
+  assert(audio.brownNoise(), 'ambience noise baked');
+  const before = { ...counts };
+  for (let i = 0; i < 600; i++) {
+    for (const surface of ['concrete', 'metal', 'wood', 'dirt', 'glass', 'water', 'flesh', 'gravel', 'fabric']) {
+      audio.bulletImpact(at(Math.random() * 10 - 5, -2), surface, { normal: new Vector3(0, 0, 1), dir: new Vector3(1, 0, -.1).normalize(), ricochet: i % 3 === 0, weight: ['light', 'medium', 'heavy'][i % 3] });
+    }
+    audio.shot(ak, at(30, -20));
+    audio.play('ak74_near');
+    if (i % 100 === 0) audio.explosion(at(8, 3));
+    frame();
+  }
+  await new Promise(setImmediate);
+  assert.deepEqual(counts, before, 'buffers created or decoded during play');
+  assert.equal(audio.urls.length, urls, 'requests during play');
+  assert.equal(audio.stats.hotBakes + audio.stats.bakeMisses, 0);
+  assert(ctx.currentTime > 9);
+});
+
+test('the bake matches the inline synthesis and loops seamlessly', async () => {
+  const { audio } = await engine({ sampleRate: 8000 });
+  for (const kind of ['crack', 'grit', 'ricochet']) {
+    const inline = [...impactVariants(kind, 8000)];
+    const baked = audio._impactSynths.get(kind).map(b => b.getChannelData(0));
+    assert.equal(baked.length, inline.length);
+    for (let i = 0; i < inline.length; i++) assert.deepEqual(baked[i], inline[i], `${kind} ${i}`);
+  }
+  // The ambience's rumble loops end into start without a step: the jump is
+  // no bigger than an ordinary sample-to-sample step of the noise. The old
+  // loop jumped by ~0.2 of full scale every 9 s (a thump through the low-pass).
+  for (const sr of [44100, 48000]) {
+    const d = brownNoise(9, sr), steps = [];
+    for (let i = 1; i < d.length; i += 13) steps.push(Math.abs(d[i] - d[i - 1]));
+    steps.sort((a, b) => a - b);
+    assert(Math.abs(d[0] - d[d.length - 1]) <= steps[Math.floor(steps.length * .99)], `seam at ${sr}`);
+  }
+});
+
+test('noise bursts never run past the end of the noise buffer', async () => {
+  const { audio, nodes } = await engine();
+  const base = nodes.length;
+  for (let i = 0; i < 200; i++) { audio.explosion(at(10, 0)); audio.ctx.currentTime += 3; audio._reap(audio.ctx.currentTime); }
+  const noise = nodes.slice(base).filter(n => n.type === 'source' && n.buffer === audio._noise);
+  assert(noise.length >= 200);
+  // start(when, offset, duration): the 1.8 s explosion tail used to start
+  // up to 1.5 s into a 2 s buffer and stop dead at its end.
+  const cut = noise.filter(n => !n.loop && n.startArgs[1] + n.startArgs[2] > audio._noise.duration + 1e-9);
+  assert.equal(cut.length, 0);
+});
+
+test('a blast rides its own gain stage under the bus limiter', async () => {
+  const { audio } = await engine();
+  audio.explosion(at(6, -2, .3));
+  const layers = [...audio._voices].filter(v => v.tier === TIER.local && v.out.gain.events.length >= 3);
+  assert.equal(layers.length, 3, 'crunch, low boom and synth tail');
+  for (const v of layers) {
+    const [[, peak, t0], [, held, t1], [kind, body, t2]] = v.out.gain.events;
+    assert.equal(held, peak);
+    assert.equal(kind, 'linear');
+    assert(Math.abs(body / peak - BLAST.body / BLAST.peak) < 1e-9);
+    assert(Math.abs(t1 - t0 - BLAST.hold) < 1e-9 && Math.abs(t2 - t1 - BLAST.release) < 1e-9);
+  }
+  assert(BLAST.peak < BLAST.body && BLAST.body <= 1);
+});
+
+test('a call cut short fades instead of clicking', async () => {
+  const { audio, ctx } = await engine();
+  const src = audio.play('call_a', { pos: at(3, 2), kind: 'voice', follow: () => at(3, 2) });
+  assert(audio.fadeOut(src));
+  const [kind, value, end] = src._voice.out.gain.events.at(-1);
+  assert.equal(kind, 'linear');
+  assert.equal(value, 0);
+  assert(end - ctx.currentTime > .01 && end - ctx.currentTime <= .05);
+  assert.equal(audio._moving.size, 0, 'no longer follows its speaker');
+});
+
+test('an impact costs well under a millisecond once loaded', async () => {
+  const { audio, frame } = await engine({ sampleRate: 8000 });
+  for (let i = 0; i < 200; i++) { audio.bulletImpact(at(i % 7, -3), 'concrete', { normal: up, dir: graze }); frame(); }
+  const t0 = performance.now();
+  let n = 0;
+  for (let i = 0; i < 2000; i++) {
+    n += audio.bulletImpact(at((i % 9) * 3 - 12, -3 - (i % 4)), ['concrete', 'metal', 'wood'][i % 3], { normal: up, dir: graze }) > 0;
+    if (i % 4 === 3) frame();
+  }
+  const each = (performance.now() - t0) / 2000;
+  assert(n > 100, `${n} impacts sounded`);
+  console.log(`${each.toFixed(3)} ms per impact call`);
+  assert(each < .25, `${each.toFixed(3)} ms per impact`);
+});

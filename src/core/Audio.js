@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { IMPACT_SYNTH, impactVariants, brownNoise, bake } from './AudioBake.js';
 
 // Inverse distance reference and rolloff, distance where the air filter
 // reaches half its top cutoff, cutoff through geometry (Hz), maximum reverb
@@ -16,6 +17,7 @@ const spatial = {
 };
 
 function place(pan, p, time) {
+  if (!finite3(p)) return;
   if (!pan.positionX) return pan.setPosition(p.x, p.y, p.z);
   if (time === undefined) {
     pan.positionX.value = p.x; pan.positionY.value = p.y; pan.positionZ.value = p.z;
@@ -43,6 +45,7 @@ const SPACE_DIRS = [...Array.from({ length: 8 }, (_, i) => new THREE.Vector3(Mat
 const SPACE_RANGES = [2.5, 6, 14, 30];
 const _probe = new THREE.Vector3();
 const _impactAt = new THREE.Vector3(), _ricoDir = new THREE.Vector3();
+const _lp = new THREE.Vector3(), _lf = new THREE.Vector3(), _lu = new THREE.Vector3();
 
 // Gun sample layers: key suffix and file name.
 const GUN_LAYERS = { near: 'player_near', world: 'world', far: 'enemy_distant', sup: 'suppressed' };
@@ -121,122 +124,34 @@ export function metalWeight(h) {
   return a >= .6 ? 'heavy' : 'medium';
 }
 
-// Deterministic noise for the baked impact layers.
-function seeded(seed) {
-  return () => (seed = (Math.imul(seed, 48271) >>> 0) % 2147483647) / 1073741823.5 - 1;
-}
+// The voice budget. Every sound is one voice: its output chain and the
+// sources feeding it. When the budget is full a new sound takes the place
+// of the least important one, which fades out over `fade` seconds instead
+// of being cut; a sound that ranks below everything playing is not built.
+// `tail` keeps a finished chain connected a little longer (HRTF latency,
+// filter ring) before it is disconnected.
+export const VOICE_LIMITS = { voices: 48, fade: .012, tail: .12 };
 
-// RBJ band-pass (constant 0 dB peak) as a per-sample function. tune()
-// moves the centre without resetting the filter's state.
-function bandPass(f, q, sr) {
-  let b0, b2, a1, a2, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-  const step = x => {
-    const y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2;
-    x2 = x1; x1 = x; y2 = y1; y1 = y;
-    return y;
-  };
-  step.tune = f => {
-    const w = 2 * Math.PI * Math.min(f, sr * .45) / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al;
-    b0 = al / a0; b2 = -al / a0; a1 = -2 * Math.cos(w) / a0; a2 = (1 - al) / a0;
-  };
-  step.tune(f);
-  return step;
-}
-
-function normalizePeak(d, peak = .9) {
-  let m = 0;
-  for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i]));
-  if (m > 0) for (let i = 0; i < d.length; i++) d[i] *= peak / m;
-  return d;
-}
-
-// Short decaying bursts of band-passed noise: chips, grit, soil.
-function grains(d, sr, rnd, { count, mean, end, lo, hi, q = 3, len = [.0004, .0025], decay = .15, amp = 1 }) {
-  for (let k = 0; k < count; k++) {
-    const at = Math.min(end, .004 + -mean * Math.log(1 - (rnd() + 1) * .4999));
-    const f = lo * (hi / lo) ** ((rnd() + 1) / 2), bp = bandPass(f, q, sr);
-    const n = Math.round(sr * (len[0] + (len[1] - len[0]) * (rnd() + 1) / 2));
-    const a = amp * (.3 + .35 * (rnd() + 1)) * Math.exp(-at / decay);
-    const i0 = Math.round(at * sr);
-    for (let i = 0; i < n * 3 && i0 + i < d.length; i++) {
-      const e = i < n ? Math.sin(Math.PI * i / n) : 0;
-      d[i0 + i] += a * bp(rnd() * e) * 3;
-    }
-  }
-}
-
-// The procedural impact layers, one function per kind: (data, sampleRate, rnd).
-const IMPACT_SYNTH = {
-  // The strike itself: a bright, very short snap over a small low knock.
-  crack: { variants: 6, seconds: .07, make(d, sr, rnd) {
-    const knock = 150 + 120 * (rnd() + 1) / 2, mid = bandPass(1100 + 900 * (rnd() + 1) / 2, 1.4, sr);
-    const tau = .0008 + .0007 * (rnd() + 1) / 2;
-    let prev = 0, ph = 0;
-    for (let i = 0; i < d.length; i++) {
-      const t = i / sr, n = rnd();
-      const snap = (n - prev) * Math.exp(-t / tau) * Math.min(1, t / .00015);
-      prev = n;
-      ph += 2 * Math.PI * knock * (1 + 1.5 * Math.exp(-t / .004)) / sr;
-      d[i] = .9 * snap + .55 * mid(n) * Math.exp(-t / .006) + .45 * Math.sin(ph) * Math.exp(-t / .012) * Math.min(1, t / .0008);
-    }
-  } },
-  // Chips and grit off masonry: a dense spray, a few bigger pieces, dust.
-  grit: { variants: 6, seconds: .45, make(d, sr, rnd) {
-    grains(d, sr, rnd, { count: 22 + Math.round(8 * (rnd() + 1)), mean: .045, end: .38, lo: 1800, hi: 7000, decay: .12 });
-    grains(d, sr, rnd, { count: 3 + Math.round(1.5 * (rnd() + 1)), mean: .09, end: .36, lo: 700, hi: 1800, q: 5, len: [.002, .004], decay: .25, amp: .8 });
-    let lp = 0;
-    for (let i = 0; i < d.length; i++) {
-      const t = i / sr;
-      lp += .35 * (rnd() - lp);
-      d[i] += .18 * lp * Math.exp(-t / .07) * Math.min(1, t / .004);
-    }
-  } },
-  // Dirt: a dull thump, a puff of soil, a little falling patter.
-  puff: { variants: 4, seconds: .5, make(d, sr, rnd) {
-    const f0 = 85 + 30 * (rnd() + 1) / 2;
-    let ph = 0, a = 0, b = 0;
-    for (let i = 0; i < d.length; i++) {
-      const t = i / sr;
-      ph += 2 * Math.PI * f0 * (.55 + .9 * Math.exp(-t / .03)) / sr;
-      a += .12 * (rnd() - a); b += .12 * (a - b);
-      d[i] = Math.sin(ph) * Math.exp(-t / .035) * Math.min(1, t / .002) + 2.6 * b * Math.exp(-t / .07) * Math.min(1, t / .004);
-    }
-    grains(d, sr, rnd, { count: 10 + Math.round(4 * (rnd() + 1)), mean: .12, end: .45, lo: 600, hi: 2600, decay: .25, amp: .25 });
-  } },
-  // Water: a bubble that rises in pitch, a splash and late droplets.
-  plop: { variants: 3, seconds: .45, make(d, sr, rnd) {
-    const f0 = 380 + 160 * (rnd() + 1) / 2;
-    let ph = 0, lp = 0;
-    for (let i = 0; i < d.length; i++) {
-      const t = i / sr;
-      ph += 2 * Math.PI * f0 * (1 + 2 * (1 - Math.exp(-t / .02))) / sr;
-      lp += .3 * (rnd() - lp);
-      d[i] = .8 * Math.sin(ph) * Math.exp(-t / .03) * Math.min(1, t / .002) + .9 * lp * Math.exp(-t / .09) * Math.min(1, t / .006);
-    }
-    grains(d, sr, rnd, { count: 6, mean: .1, end: .4, lo: 1500, hi: 4500, q: 8, len: [.003, .008], decay: .3, amp: .35 });
-  } },
-  // Ricochet: a tumbling fragment's whine, falling in pitch as it leaves.
-  ricochet: { variants: 8, seconds: .9, make(d, sr, rnd) {
-    const u = () => (rnd() + 1) / 2;
-    const T = .35 + .5 * u(), f0 = 2600 + 2600 * u(), f1 = f0 * (.3 + .25 * u());
-    const tf = T * (.35 + .3 * u()), am = 18 + 40 * u(), depth = .3 + .45 * u(), ratio = 2.05 + .5 * u();
-    const amPh = 6.28 * u(), q = 9 + 8 * u(), vib = 9 + 9 * u();
-    const n = Math.min(d.length, Math.round(T * sr));
-    const bp = bandPass(f0, q, sr);
-    let p1 = 0, p2 = 0;
-    for (let i = 0; i < n; i++) {
-      const t = i / sr, f = f1 + (f0 - f1) * Math.exp(-t / tf);
-      // Keep the narrow noise band on the whine as it falls.
-      if (i % 32 === 0) bp.tune(f);
-      // A slight warble as the fragment spins, on a whistle and its rasp.
-      const fv = f * (1 + .012 * Math.sin(2 * Math.PI * vib * t));
-      p1 += 2 * Math.PI * fv / sr; p2 += 2 * Math.PI * fv * ratio / sr;
-      const tumble = 1 - depth * (.5 + .5 * Math.sin(2 * Math.PI * am * t + amPh));
-      const env = Math.min(1, t / .006) * Math.exp(-t / (T * .4)) * Math.min(1, (n - i) / (.15 * n));
-      d[i] = env * tumble * (.55 * Math.sin(p1) + .12 * Math.sin(p2) + 2.6 * bp(rnd()));
-    }
-  } },
+// Who keeps sounding when the budget is full, highest last. Within a tier
+// the quieter voice (farther, softer, further into its decay) gives way.
+export const TIER = {
+  ambience: 0, // distant battle, thunder
+  far: 1,      // distant impacts, gunfire beyond ~80 m
+  mid: 2,      // impacts and ricochets nearby, gunfire at 25-80 m
+  near: 3,     // footsteps, hits, voices, whizzes, foley in the world
+  local: 4,    // the player's foley, reloads, UI, explosions, enemy fire within 25 m
+  own: 5,      // the player's own shots
 };
+
+const finite3 = p => !!p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
+
+// Bake order: the layers of the commonest impacts first, the spaces next.
+const BAKE_JOBS = [
+  { type: 'impact', kind: 'crack' }, { type: 'impact', kind: 'grit' },
+  { type: 'space', kind: 'room' }, { type: 'space', kind: 'open' },
+  { type: 'impact', kind: 'puff' }, { type: 'impact', kind: 'ricochet' }, { type: 'impact', kind: 'plop' },
+  { type: 'brown', seconds: 9 },
+];
 
 /**
  * WebAudio engine. Supports loaded samples (with random pitch/variants) and a layered
@@ -244,6 +159,12 @@ const IMPACT_SYNTH = {
  * mastered recordings (see shot()): a first-person take, a nearby and a distant take
  * crossfaded by distance, and a suppressed take. Every send lands in a listener-following
  * space (room, wall slaps, outdoor roll). The bus ends in a limiter and a soft clipper.
+ *
+ * Robustness: every sound is a voice in a prioritised budget (VOICE_LIMITS, TIER),
+ * disconnected once it has played; procedural buffers are baked at load, off the main
+ * thread where possible; the context resumes itself after an interruption; non-finite
+ * positions and gains are dropped before they reach an AudioParam; and an exception in
+ * any entry point is contained (see GUARDED below) so it can never stop the game loop.
  */
 export class Audio {
   constructor(volume = 0.8) {
@@ -271,11 +192,27 @@ export class Audio {
     this._impacts = [];
     this._ricochets = [];
     this._lastRicochet = -Infinity;
+    this._voices = new Set();
+    this._baking = null;
+    this._brown = null;
+    this._warmAt = 0;
+    // Counters for tests and the console: voices stolen from or refused by
+    // the budget, chains disconnected, sounds dropped for non-finite input,
+    // contained exceptions, impact layers baked on the hot path (should
+    // stay 0 once the bake has run) or skipped while it was still running.
+    this.stats = { stolen: 0, refused: 0, reaped: 0, dropped: 0, faults: 0, hotBakes: 0, bakeMisses: 0, resumes: 0 };
+    this._faultsLogged = new Set();
   }
 
   init() {
     if (this.ctx) return;
-    const ctx = (this.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    const AC = globalThis.window?.AudioContext || globalThis.window?.webkitAudioContext;
+    if (!AC) return;
+    // 'interactive' is the default, spelled out: the smallest output buffer
+    // the device offers, for the lowest latency from trigger to ear.
+    let ctx;
+    try { ctx = new AC({ latencyHint: 'interactive' }); } catch { ctx = new AC(); }
+    this.ctx = ctx;
     this._decoder = null; // In-flight decodes keep their own reference.
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
@@ -283,6 +220,8 @@ export class Audio {
     // about +3.4 dB of automatic make-up below it, so the bed sits within a
     // dB of where it was while gunfire is held near -2 dBFS instead of being
     // squashed towards the ambience. The Chrome limiter looks ahead 6 ms.
+    // Sources are gain-staged so that no single event drives it far past
+    // the threshold: see BLAST and explosion().
     this.comp = ctx.createDynamicsCompressor();
     this.comp.threshold.value = -6; this.comp.knee.value = 2; this.comp.ratio.value = 20;
     this.comp.attack.value = 0.001; this.comp.release.value = 0.1;
@@ -304,15 +243,109 @@ export class Audio {
     this._space = this._buildSpace();
     this._noise = this._noiseBuffer(2);
     this.ambient();
+    this._watchState();
+    this._startBake();
+  }
+
+  // The browser can suspend or interrupt the context at any time: a tab
+  // switch on mobile, a call, a change of output device, a sleep. Resume it
+  // as soon as the page is visible again and on the next user gesture.
+  _watchState() {
+    const ctx = this.ctx, doc = globalThis.document;
+    const wake = () => {
+      if (ctx.state !== 'suspended' && ctx.state !== 'interrupted') return;
+      if (doc?.hidden) return;
+      this.resume();
+    };
+    ctx.onstatechange = () => {
+      if (ctx.state === 'running') this.stats.resumes++;
+    };
+    doc?.addEventListener?.('visibilitychange', wake);
+    if (typeof globalThis.addEventListener === 'function') {
+      for (const type of ['pointerdown', 'keydown', 'touchend']) globalThis.addEventListener(type, wake, { capture: true, passive: true });
+    }
+  }
+
+  // Bake the procedural buffers in a worker, or failing that in short
+  // slices between frames. Installs each as it arrives; ready() settles
+  // when all are in.
+  _startBake() {
+    const ctx = this.ctx, sr = ctx.sampleRate;
+    const jobs = BAKE_JOBS.filter(j => j.type !== 'impact' || !this._impactSynths.has(j.kind));
+    if (!jobs.length || !ctx.createBuffer) return;
+    const done = new Set();
+    const install = (job, channels) => {
+      const key = job.type + ':' + (job.kind ?? '');
+      if (done.has(key)) return;
+      done.add(key);
+      if (!channels?.length || this.ctx !== ctx) return;
+      try {
+        if (job.type === 'impact') {
+          if (!this._impactSynths.get(job.kind)?.length) this._impactSynths.set(job.kind, channels.map(d => this._buffer([d], sr)));
+        } else if (job.type === 'space') {
+          const verb = this._space?.verbs?.[job.kind];
+          if (verb && !verb.buffer) verb.buffer = this._buffer(channels, sr);
+        } else if (job.type === 'brown') this._brown = this._buffer(channels, sr);
+      } catch (e) { this._fault('bake', e); }
+    };
+    const onMain = () => new Promise(resolve => {
+      // One variant or one buffer per slice, then yield to the frame.
+      const steps = (function* () {
+        for (const job of jobs) {
+          if (job.type === 'impact') {
+            const variants = [];
+            for (const d of impactVariants(job.kind, sr)) { variants.push(d); yield; }
+            install(job, variants);
+          } else { install(job, bake(job, sr)); yield; }
+        }
+      })();
+      const slice = () => {
+        const until = performance.now() + 4;
+        try {
+          while (performance.now() < until) if (steps.next().done) return resolve();
+        } catch (e) { this._fault('bake', e); return resolve(); }
+        setTimeout(slice, 0);
+      };
+      setTimeout(slice, 0);
+    });
+    const inWorker = () => new Promise((resolve, reject) => {
+      if (typeof Worker === 'undefined') return reject(new Error('no worker'));
+      const worker = new Worker(new URL('./AudioBakeWorker.js', import.meta.url), { type: 'module' });
+      let received = 0;
+      const stop = error => { clearTimeout(timer); worker.terminate(); error ? reject(error) : resolve(); };
+      const timer = setTimeout(() => stop(new Error('bake timed out')), 10000);
+      worker.onmessage = ({ data }) => {
+        install(data.job, data.channels);
+        if (++received === jobs.length) stop();
+      };
+      worker.onerror = e => { e.preventDefault?.(); stop(new Error('bake worker failed')); };
+      worker.onmessageerror = () => stop(new Error('bake message failed'));
+      worker.postMessage({ sampleRate: sr, jobs });
+    });
+    const baking = this._baking = (async () => {
+      try { await inWorker(); this.stats.bakedBy = 'worker'; } catch { /* fall back below for whatever has not arrived */ }
+      const left = jobs.filter(j => !done.has(j.type + ':' + (j.kind ?? '')));
+      if (left.length) { jobs.length = 0; jobs.push(...left); await onMain(); this.stats.bakedBy = 'main'; }
+    })().finally(() => { if (this._baking === baking) this._baking = null; });
+  }
+
+  /** Settles once the procedural buffers are baked (immediately if nothing is baking). */
+  ready() { return this._baking ?? Promise.resolve(); }
+
+  /** The ambience's seamless brown-noise loop, once baked; null while baking. */
+  brownNoise() {
+    if (this._brown || this._baking || !this.ctx?.createBuffer) return this._brown;
+    return (this._brown = this._buffer([brownNoise(9, this.ctx.sampleRate)]));
   }
 
   // Reverb sends land in a space that follows the listener: a short, dense
   // room, slaps off the nearest walls, and a long, darkening outdoor roll.
-  // Probes against the level choose the mix (see _probeSpace).
+  // Probes against the level choose the mix (see _probeSpace). The impulse
+  // responses arrive from the bake.
   _buildSpace() {
     const ctx = this.ctx;
     this.reverb = ctx.createGain();
-    const space = { dist: new Array(SPACE_DIRS.length).fill(Infinity), dir: 0, range: 0, next: 0, tail: 1, taps: [] };
+    const space = { dist: new Array(SPACE_DIRS.length).fill(Infinity), dir: 0, range: 0, next: 0, tail: 1, taps: [], verbs: {} };
     if (ctx.createDelay && ctx.createStereoPanner) {
       const tone = ctx.createBiquadFilter();
       tone.type = 'bandpass'; tone.frequency.value = 1400; tone.Q.value = .45;
@@ -327,11 +360,11 @@ export class Audio {
     for (const kind of ['room', 'open']) {
       const verb = ctx.createConvolver();
       verb.normalize = false;
-      verb.buffer = this._spaceIR(kind);
       const gain = ctx.createGain();
       gain.gain.value = kind === 'room' ? .3 : .8;
       this.reverb.connect(verb).connect(gain).connect(this.muffleLP);
       space[kind] = gain;
+      space.verbs[kind] = verb;
     }
     return space;
   }
@@ -342,6 +375,8 @@ export class Audio {
    */
   setMuffle(level, dt = 0) {
     if (!this.ctx) return;
+    if (!Number.isFinite(level)) level = 0;
+    if (!Number.isFinite(dt)) dt = 0;
     this._muffleHold = Math.max(0, (this._muffleHold || 0) - dt);
     const transient = this._muffleHold > 0 ? this._muffleShock : (this._muffleShock = Math.max(0, (this._muffleShock || 0) - dt * 0.6));
     const m = Math.max(level, transient || 0);
@@ -354,7 +389,8 @@ export class Audio {
 
   /** Concussion: muffle + tinnitus ring, scaled by intensity 0..1. */
   concussion(k) {
-    if (!this.running || k <= 0.05) return;
+    if (!this.running || !(k > 0.05)) return;
+    k = Math.min(1, k);
     this._muffleShock = Math.max(this._muffleShock || 0, Math.min(0.95, k));
     this._muffleHold = 0.35 + k * 0.6;
     if (k > 0.35) {
@@ -365,12 +401,17 @@ export class Audio {
       g.gain.linearRampToValueAtTime(0.05 * k, t + 0.08);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5 + k * 1.8);
       this._rings.set(o, g.gain);
-      o.onended = () => this._rings.delete(o);
+      o.onended = () => { this._rings.delete(o); this._disconnect(o); this._disconnect(g); };
       o.connect(g).connect(this.master); o.start(t); o.stop(t + 3.6);
     }
   }
 
-  setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
+  setVolume(v) {
+    v = +v;
+    if (!Number.isFinite(v)) return;
+    this.volume = Math.min(2, Math.max(0, v));
+    if (this.master) this.master.gain.value = this.volume;
+  }
 
   // A stopped audio clock still accepts sources and scheduled parameters.
   // Drop new events before building their graphs so they cannot pile up.
@@ -400,63 +441,18 @@ export class Audio {
     return b;
   }
 
-  // Seeded so every session hears the same space. normalize is off, so
-  // the scale below sets the level: unit energy, then the bus gains.
-  _spaceIR(kind) {
-    const ctx = this.ctx, sr = ctx.sampleRate, room = kind === 'room';
-    const len = Math.max(2, Math.round(sr * (room ? .8 : 2.8)));
-    const b = ctx.createBuffer(2, len, sr);
-    let seed = room ? 1013 : 7919;
-    const rnd = () => (seed = (Math.imul(seed, 48271) >>> 0) % 2147483647) / 1073741823.5 - 1;
-    const d = b.getChannelData(0);
-    let lp = 0;
-    if (room) {
-      // Dense reflections from 2 ms, a 0.55 s decay that darkens as it goes.
-      for (let i = 0; i < len; i++) {
-        const t = i / sr;
-        lp += (.2 + .75 * Math.exp(-t / .05)) * (rnd() - lp);
-        d[i] = lp * Math.exp(-6.9 * t / .55) * Math.min(1, t / .002);
-      }
-      for (let n = 0; n < 12; n++) {
-        const i = Math.round(sr * (.0025 + .03 * (n / 12) ** 1.5 + .0015 * (rnd() + 1)));
-        if (i < len) d[i] += (rnd() < 0 ? -1 : 1) * .8 * (1 - n / 16);
-      }
-    } else {
-      // Outdoors: the ground bounce lives in the dry sound. Then come a
-      // few late echoes off far facades and terrain, on a long tail that
-      // loses its highs: the roll after a shot in a valley or a street.
-      for (let i = 0; i < len; i++) {
-        const t = i / sr, u = Math.max(0, t - .035);
-        lp += Math.max(.035, .5 * Math.exp(-t / .35)) * (rnd() - lp);
-        d[i] = lp * Math.min(1, u / .15) * Math.exp(-6.9 * u / 2.5);
-      }
-      for (let n = 0; n < 9; n++) {
-        const at = .09 + 1.5 * ((n + .5 + .35 * rnd()) / 9) ** 1.6, a = .5 * Math.exp(-at / .9);
-        const i0 = Math.round(at * sr), w = Math.round(sr * (.008 + .012 * at));
-        let e = 0;
-        for (let k = 0; k < w && i0 + k < len; k++) {
-          e += (.25 - .2 * Math.min(1, at)) * (rnd() - e);
-          d[i0 + k] += a * e * 4 * Math.sin(Math.PI * k / w);
-        }
-      }
-    }
-    // The right channel is the left through three all-pass stages: the same
-    // spectrum and decay, so a centred source stays centred, yet decorrelated.
-    const r = b.getChannelData(1);
-    r.set(d);
-    for (const [ms, g] of [[4.1, .6], [6.7, -.55], [11.3, .5]]) {
-      const k = Math.max(1, Math.round(sr * ms / 1000)), x = r.slice();
-      for (let i = 0; i < len; i++) r[i] = -g * x[i] + (i >= k ? x[i - k] + g * r[i - k] : 0);
-    }
-    for (const c of [d, r]) {
-      let energy = 0;
-      for (let i = 0; i < len; i++) energy += c[i] * c[i];
-      const scale = 1 / Math.sqrt(energy || 1);
-      for (let i = 0; i < len; i++) c[i] *= scale;
+  // A filled AudioBuffer from baked channel data.
+  _buffer(channels, sr = this.ctx.sampleRate) {
+    const b = this.ctx.createBuffer(channels.length, Math.max(1, channels[0].length), sr);
+    for (let i = 0; i < channels.length; i++) {
+      if (b.copyToChannel) b.copyToChannel(channels[i], i);
+      else b.getChannelData(i).set(channels[i]);
     }
     return b;
   }
 
+  // Fetching is async and decoding runs on the browser's decoder thread;
+  // neither blocks a frame.
   async load(name, url) {
     try {
       const res = await fetch(url);
@@ -479,11 +475,17 @@ export class Audio {
     if (!this.running) return;
     const L = this.ctx.listener, { pos: p, fwd: f, up } = this.listener;
     const t = this.ctx.currentTime;
-    camera.getWorldPosition(p);
+    this._reap(t);
+    if (t >= this._warmAt) this._warm(t);
+    camera.getWorldPosition(_lp);
     // Camera forward is local -Z. Use the same world matrix for up so that
     // lean, roll and steep pitch all give the panner the correct ear axis.
-    f.setFromMatrixColumn(camera.matrixWorld, 2).normalize().negate();
-    up.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+    _lf.setFromMatrixColumn(camera.matrixWorld, 2).normalize().negate();
+    _lu.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+    // A degenerate camera (NaN or zero scale) would throw on every
+    // AudioParam below. Keep last frame's ears instead.
+    if (!finite3(_lp) || !finite3(_lf) || !finite3(_lu) || _lf.lengthSq() < .5 || _lu.lengthSq() < .5) { this.stats.dropped++; return; }
+    p.copy(_lp); f.copy(_lf); up.copy(_lu);
     this._right.crossVectors(f, up).normalize();
     if (L.positionX) {
       L.positionX.setValueAtTime(p.x, t); L.positionY.setValueAtTime(p.y, t); L.positionZ.setValueAtTime(p.z, t);
@@ -493,9 +495,11 @@ export class Audio {
       L.setPosition(p.x, p.y, p.z);
       L.setOrientation(f.x, f.y, f.z, up.x, up.y, up.z);
     }
-    for (const voice of this._moving.values()) {
-      const next = voice.follow();
+    for (const [src, voice] of this._moving) {
+      let next;
+      try { next = voice.follow(); } catch { next = null; }
       if (!next) continue;
+      if (!finite3(next)) { this._moving.delete(src); continue; }
       if (!voice.slot?.pos.equals(next)) {
         place(voice.pan, next, t);
         voice.slot?.pos.copy(next);
@@ -504,7 +508,7 @@ export class Audio {
     }
     for (const slot of this._hrtf) {
       if (!slot.focus) continue;
-      if (slot.until <= t) slot.focus = null;
+      if (!(slot.until > t)) slot.focus = null;
       else this._focus(slot, t);
     }
     if (this._space && this.lineOfSight) this._probeSpace(t);
@@ -563,7 +567,7 @@ export class Audio {
     for (const tap of this._space.taps) {
       if (!tap.dir) continue;
       const side = .8 * tap.dir.dot(this._right);
-      if (Math.abs(side - tap.side) < .05) continue;
+      if (!Number.isFinite(side) || Math.abs(side - tap.side) < .05) continue;
       tap.side = side;
       tap.pan.pan.setTargetAtTime(side, t, .05);
     }
@@ -590,6 +594,7 @@ export class Audio {
   _focus(slot, t) {
     const offset = this._offset.subVectors(slot.pos, this.listener.pos);
     const side = .27 * offset.dot(this._right) / Math.max(.25, offset.length());
+    if (!Number.isFinite(side)) return;
     if (t === undefined) slot.focus.pan.value = side;
     else if (Math.abs(side - slot.side) < .005) return;
     else slot.focus.pan.setTargetAtTime(side, t, .012);
@@ -603,12 +608,14 @@ export class Audio {
     const profile = spatial[kind];
     const listener = this.listener.pos;
     const d = pos.distanceTo(listener);
-    const blocked = d > .1 && this.lineOfSight?.(listener, pos) === false;
+    let blocked = false;
+    try { blocked = d > .1 && this.lineOfSight?.(listener, pos) === false; } catch { /* the level is mid-rebuild: assume clear */ }
     const edge = kind === 'step' ? 1 - THREE.MathUtils.smoothstep(d, 17, 30) : 1;
     const gain = volume * edge * (blocked ? .48 : 1);
     const air = 18000 / (1 + (d / profile.air) ** 2);
     const cutoff = Math.max(900, blocked ? Math.min(air, profile.wall) : air);
     const wet = reverb * (.4 + .6 * Math.min(1, d / (profile.wetAt ?? profile.air)));
+    if (!Number.isFinite(gain) || !Number.isFinite(cutoff) || !Number.isFinite(wet)) return;
     if (t === undefined) {
       input.gain.value = gain;
       lp.frequency.value = cutoff;
@@ -621,49 +628,184 @@ export class Audio {
     cue.refresh = this.ctx.currentTime + .1;
   }
 
+  // Default tier of a sound: see TIER.
+  _tier(kind, pos, d) {
+    if (!pos) return TIER.local;
+    if (kind === 'shot') return d < 25 ? TIER.local : d < 80 ? TIER.mid : TIER.far;
+    if (kind === 'impact') return d < 8 ? TIER.mid : TIER.far;
+    return TIER.near;
+  }
+
+  // Room for a voice of this score (tier + loudness)? Steals the weakest
+  // playing voice if the new one outranks it.
+  _admit(score, t) {
+    this._reap(t);
+    let live = 0, victim = null, low = Infinity;
+    for (const v of this._voices) {
+      if (v.released || v.hold) continue;
+      // A voice made this instant counts before its sources are in, and is
+      // not stolen while it is being built.
+      const fresh = v.start >= t && !v.sources.length;
+      if (v.end <= t && !fresh) continue;
+      live++;
+      if (fresh) continue;
+      // A voice fades as it plays: by its last tenth it ranks as nearly silent.
+      const left = Math.max(.1, 1 - (t - v.start) / Math.max(.05, v.end - v.start));
+      const s = v.tier + .9 * v.level * left;
+      if (s < low) { low = s; victim = v; }
+    }
+    if (live < VOICE_LIMITS.voices) return true;
+    if (!(low < score)) { this.stats.refused++; return false; }
+    this._release(victim, t);
+    this.stats.stolen++;
+    return true;
+  }
+
+  // Fade a voice out (no click) and stop its sources; it is disconnected
+  // once the fade and any propagation delay have drained.
+  _release(v, t = this.ctx.currentTime, fade = VOICE_LIMITS.fade) {
+    if (v.released) return;
+    v.released = true;
+    const g = v.out.gain;
+    try {
+      if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t);
+      else { g.cancelScheduledValues?.(t); g.setValueAtTime(g.value, t); }
+      g.linearRampToValueAtTime(0, t + fade);
+    } catch { /* already silent or torn down */ }
+    for (const src of v.sources) {
+      this._moving.delete(src);
+      if (this._pendingActions.delete(src)) src.removeEventListener?.('ended', this._actionEnded);
+      try { src.stop(t + fade + .002); } catch { /* never started */ }
+    }
+    v.until = t + fade + v.delay + VOICE_LIMITS.tail;
+  }
+
+  /** Fade out the voice a source plays in (e.g. a call cut short). Returns false if unknown. */
+  fadeOut(src, fade = .03) {
+    const v = src?._voice;
+    if (!v || !this.ctx) return false;
+    this._release(v, this.ctx.currentTime, fade);
+    return true;
+  }
+
+  // Disconnect finished voices from the bus so their nodes can be
+  // collected: the graph stays the size of what is actually sounding.
+  _reap(t) {
+    for (const v of this._voices) {
+      if (v.hold) continue;
+      const until = v.released ? v.until : v.end + v.delay + VOICE_LIMITS.tail;
+      if (!(t >= until)) continue;
+      for (const n of v.sources) {
+        // Normally gone on 'ended'; this also covers an event that never came.
+        this._moving.delete(n);
+        if (this._pendingActions.delete(n)) n.removeEventListener?.('ended', this._actionEnded);
+        this._disconnect(n);
+      }
+      for (const n of v.nodes) this._disconnect(n);
+      v.sources.length = 0;
+      this._voices.delete(v);
+      this.stats.reaped++;
+    }
+  }
+
+  _disconnect(node) {
+    try { node.disconnect?.(); } catch { /* already disconnected */ }
+  }
+
+  /** Voices sounding now (for tests and the console). */
+  voiceCount(t = this.ctx?.currentTime ?? 0) {
+    let n = 0;
+    for (const v of this._voices) if (!v.released && !v.hold && (v.end > t || (v.start >= t && !v.sources.length))) n++;
+    return n;
+  }
+
+  // Register a node with the voice of `out`: a source sounding until
+  // `stopAt`, or (without stopAt) an intermediate node to disconnect.
+  _track(out, node, stopAt) {
+    const v = out?._voice;
+    if (!v) return node;
+    node._voice = v;
+    if (stopAt === undefined) { v.nodes.push(node); return node; }
+    v.sources.push(node);
+    if (Number.isFinite(stopAt)) v.end = Math.max(v.end, stopAt);
+    return node;
+  }
+
+  /**
+   * Bring a chain built elsewhere (the ambience) under the voice budget.
+   * `out` is its first gain, `nodes` the nodes to disconnect when it has
+   * played. Returns false if the budget has no room: build nothing then.
+   */
+  adopt(out, { tier = TIER.ambience, level = .5, delay = 0, nodes = [out] } = {}) {
+    if (!this.ctx) return true;
+    const t = this.ctx.currentTime;
+    if (!Number.isFinite(level) || !Number.isFinite(delay)) return false;
+    if (!this._admit(tier + .9 * Math.min(1, Math.max(0, level)), t)) return false;
+    const voice = { out, tier, level, start: t, end: t, delay: Math.max(0, delay), nodes, sources: [], released: false, hold: 0, until: 0 };
+    out._voice = voice;
+    this._voices.add(voice);
+    return true;
+  }
+
+  /** Register a source of an adopted chain, playing until `stopAt` (context time). */
+  track(out, src, stopAt) { return this._track(out, src, stopAt); }
+
   // Output node chain for a sound at a world position (null => 2D / first person).
+  // Null when the budget has no room for it or its input is not finite.
   _out(pos, gain = 1, opts = {}) {
     const ctx = this.ctx;
-    const g = ctx.createGain();
+    if ((pos && !finite3(pos)) || !Number.isFinite(gain)) { this.stats.dropped++; return null; }
+    gain = Math.min(16, Math.max(0, gain));
     const profile = spatial[opts.kind];
     const reverb = opts.reverb ?? (pos ? profile?.reverb : profile?.localReverb) ?? .35;
-    let node = g, lp, send, slot;
+    const dist = pos ? pos.distanceTo(this.listener.pos) : 0;
+    if (!Number.isFinite(dist)) { this.stats.dropped++; return null; }
+    const ref = opts.ref ?? profile?.ref ?? 4, rolloff = opts.rolloff ?? profile?.rolloff ?? 1.1;
+    const tier = opts.tier ?? this._tier(opts.kind, pos, dist);
+    const level = Math.min(1, gain * (pos ? ref / (ref + rolloff * Math.max(0, dist - ref)) : 1));
+    const t = ctx.currentTime;
+    if (!this._admit(tier + .9 * level, t)) return null;
+    const g = ctx.createGain();
+    const nodes = [g];
+    let node = g, lp, send, slot, delay = 0;
     if (pos) {
       // Fold stereo recordings to a point without changing the sample
       // buffers that are shared with first-person sounds.
       g.channelCount = 1;
       g.channelCountMode = 'explicit';
-      const dist = pos.distanceTo(this.listener.pos);
       lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
       if (!profile) lp.frequency.value = THREE.MathUtils.clamp(18000 - dist * 160, 900, 18000);
       node = g.connect(lp);
+      nodes.push(lp);
       // Pan on arrival. Even a sound already in flight must follow a head turn.
-      const delay = Math.min(dist / 343, 1.9);
+      delay = Math.min(dist / 343, 1.9);
       if (delay > 0.02) {
         // This voice's delay is fixed. Leave a little room for rounding
         // without reserving two seconds of delay line for every sound.
         const d = ctx.createDelay(delay + 0.01);
         d.delayTime.value = delay;
         node = node.connect(d);
-      }
+        nodes.push(d);
+      } else delay = 0;
       slot = opts.hrtf === false ? null : this._hrtfSlot(opts.kind, delay + (opts.duration ?? .45));
       if (profile && slot && ctx.createStereoPanner) {
         slot.focus = ctx.createStereoPanner();
         slot.pos.copy(pos);
         this._focus(slot);
         node = node.connect(slot.focus);
+        nodes.push(slot.focus);
       }
       const pan = ctx.createPanner();
       pan.panningModel = slot ? 'HRTF' : 'equalpower';
       pan.distanceModel = 'inverse';
-      pan.refDistance = opts.ref ?? profile?.ref ?? 4;
-      pan.rolloffFactor = opts.rolloff ?? profile?.rolloff ?? 1.1;
+      pan.refDistance = ref;
+      pan.rolloffFactor = rolloff;
       pan.maxDistance = 400;
       place(pan, pos);
       // A source in flight (a ricochet) travels in a straight line once it starts.
       const glide = opts.glide;
-      if (glide && pan.positionX) {
+      if (glide && pan.positionX && finite3(glide.to) && Number.isFinite(glide.duration) && Number.isFinite(glide.delay ?? 0)) {
         const t0 = ctx.currentTime + delay + (glide.delay ?? 0), t1 = t0 + glide.duration;
         for (const axis of ['x', 'y', 'z']) {
           const param = pan['position' + axis.toUpperCase()];
@@ -672,11 +814,13 @@ export class Audio {
         }
       }
       node = node.connect(pan);
+      nodes.push(pan);
     }
     node.connect(this.sfx);
     if (reverb) {
       send = ctx.createGain();
       node.connect(send).connect(this.reverb);
+      nodes.push(send);
     }
     if (pos && profile) {
       const cue = { kind: opts.kind, input: g, volume: gain, lp, send, reverb };
@@ -686,6 +830,9 @@ export class Audio {
       g.gain.value = gain;
       if (send) send.gain.value = reverb;
     }
+    const voice = { out: g, tier, level, start: t, end: t, delay, nodes, sources: [], released: false, hold: 0, until: 0 };
+    g._voice = voice;
+    this._voices.add(voice);
     return g;
   }
 
@@ -693,16 +840,21 @@ export class Audio {
   // to hold the last position. One-shots always stay where they began.
   play(name, {
     pos = null, volume = 1, pitch = 1, pitchVar = 0.06, reverb, ref, rolloff,
-    when = 0, actionActive = null, kind, follow,
+    when = 0, actionActive = null, kind, follow, tier,
   } = {}) {
     if (!this.running) return null;
     const list = this.buffers.get(name);
-    if (!list) return null;
+    if (!list?.length) return null;
     const buffer = list[(Math.random() * list.length) | 0];
-    const rate = pitch * (1 + (Math.random() * 2 - 1) * pitchVar);
+    let rate = pitch * (1 + (Math.random() * 2 - 1) * pitchVar);
+    if (!(rate > 0) || !Number.isFinite(rate)) rate = 1;
+    if (!Number.isFinite(when) || when < 0) when = 0;
+    // A first-person gun take (Game plays the player's shot this way).
+    if (tier === undefined && !pos && name.endsWith('_near')) tier = TIER.own;
     const moving = pos && kind === 'voice' && follow ? { follow } : null;
     const duration = when + buffer.duration / rate;
-    const out = this._out(pos, volume, { reverb, ref, rolloff, kind, duration, moving });
+    const out = this._out(pos, volume, { reverb, ref, rolloff, kind, duration, moving, tier });
+    if (out === null) return null; // refused by the budget or not finite
     const src = this._playSample(buffer, rate, out, when, actionActive);
     if (moving) {
       this._moving.set(src, moving);
@@ -718,11 +870,24 @@ export class Audio {
     src.connect(output);
     const start = this.ctx.currentTime + when;
     src.start(start);
+    this._track(output, src, start + buffer.duration / rate);
     if (actionActive && when > 0) {
       this._pendingActions.set(src, { start, output, actionActive });
       src.addEventListener('ended', this._actionEnded, { once: true });
     }
     return src;
+  }
+
+  // A cue stopped before it started: its voice is done now.
+  _ended(src) {
+    const v = src._voice;
+    if (v) v.end = Math.min(v.end, this.ctx.currentTime);
+  }
+
+  // A held cue no longer keeps its voice: let it be reaped.
+  _unhold(output) {
+    const v = output?._voice;
+    if (v && v.hold > 0) v.hold--;
   }
 
   // Sources are single-use. Keep the selected sample, pitch, output graph and
@@ -735,6 +900,7 @@ export class Audio {
       src.removeEventListener('ended', this._actionEnded);
       this._pendingActions.delete(src);
       this._heldActions.push({ buffer: src.buffer, rate: src.playbackRate.value, output, when: start - now, actionActive });
+      if (output?._voice) output._voice.hold++;
       src.stop();
     }
   }
@@ -748,6 +914,7 @@ export class Audio {
         src.removeEventListener('ended', this._actionEnded);
         this._pendingActions.delete(src);
         src.stop();
+        this._ended(src);
       }
     }
     if (!this._heldActions.length) return;
@@ -755,12 +922,13 @@ export class Audio {
       // Only cues explicitly paused with the match may survive an interruption.
       // A change of action during the outage still cancels its old cues.
       for (let i = this._heldActions.length - 1; i >= 0; i--) {
-        if (!this._heldActions[i].actionActive()) this._heldActions.splice(i, 1);
+        if (!this._heldActions[i].actionActive()) this._unhold(this._heldActions.splice(i, 1)[0].output);
       }
       return;
     }
     for (const { buffer, rate, output, when, actionActive } of this._heldActions) {
-      if (actionActive()) this._playSample(buffer, rate, output, when, actionActive);
+      this._unhold(output);
+      if (actionActive() && !output?._voice?.released) this._playSample(buffer, rate, output, when, actionActive);
     }
     this._heldActions.length = 0;
   }
@@ -768,10 +936,11 @@ export class Audio {
   // Web Audio runs independently of the match clock. Cancel future action
   // cues from the old life, letting already audible sounds finish naturally.
   cancelPendingActions() {
+    for (const { output } of this._heldActions) this._unhold(output);
     this._heldActions.length = 0;
     for (const [src, { start }] of this._pendingActions) {
       src.removeEventListener('ended', this._actionEnded);
-      if (start > this.ctx.currentTime) src.stop();
+      if (start > this.ctx.currentTime) { src.stop(); this._ended(src); }
     }
     this._pendingActions.clear();
 
@@ -789,11 +958,23 @@ export class Audio {
     this._rings.clear();
   }
 
-  _noiseSrc(t, dur) {
-    const s = this.ctx.createBufferSource();
-    s.buffer = this._noise;
-    s.start(t, Math.random() * 1.5, dur + 0.05);
-    return s;
+  // A noise burst; with `out`, part of that voice. The offset leaves room
+  // for the whole burst: past the buffer's end a source simply stops, which
+  // used to cut an explosion's 1.8 s tail short at a random point.
+  _noiseSrc(t, dur, out) {
+    const s = this.ctx.createBufferSource(), b = this._noise;
+    s.buffer = b;
+    const room = (b?.duration ?? 2) - dur - .05;
+    if (room < 0) s.loop = true;
+    s.start(t, Math.random() * Math.max(0, Math.min(1.5, room)), dur + 0.05);
+    return this._track(out, s, t + dur + .05);
+  }
+
+  // Start an oscillator (or any scheduled source) as part of the voice of `out`.
+  _run(out, src, t, stopAt) {
+    src.start(t);
+    src.stop(stopAt);
+    return this._track(out, src, stopAt);
   }
 
   _env(gainNode, t, a, peak, d, curve = 'exp') {
@@ -807,7 +988,8 @@ export class Audio {
   /**
    * Load the sample layers for these guns: near (first person), world (a
    * nearby shooter), far (the report and roll from ~100 m) and sup (with a
-   * suppressor attachment). Layers that are not preloaded load on first use.
+   * suppressor attachment). Layers that are not preloaded load in the
+   * background once the context runs (see _warm), or on first use.
    */
   loadGuns(sets, dir = this.gunDir, layers = Object.keys(GUN_LAYERS)) {
     this.gunDir = dir;
@@ -825,6 +1007,32 @@ export class Audio {
     return job;
   }
 
+  // Once the context runs (after the first gesture, never during boot),
+  // fetch in the background what would otherwise load on first use: the
+  // remote takes of every gun whose first-person take is in the bank, and
+  // the rarer impact sets. Two requests at a time; checked every few
+  // seconds for guns that arrived since.
+  _warm(t) {
+    this._warmAt = t + 4;
+    const todo = [];
+    for (const key of this.buffers.keys()) {
+      const m = /^(.+)_near$/.exec(key);
+      if (!m) continue;
+      for (const layer of ['world', 'far', 'sup']) {
+        const k = `${m[1]}_${layer}`;
+        if (!this.buffers.has(k) && !this._gunRequests.has(k) && !(layer === 'sup' && m[1] === 'vss')) todo.push(() => this._loadGun(m[1], layer));
+      }
+    }
+    if (this._impactRequests.size) {
+      for (const [bank, sets] of Object.entries(IMPACT_BANKS)) {
+        for (let set = 0; set < sets.length; set++) if (!this._impactRequests.has(`${bank}:${set}`)) todo.push(() => this._loadImpactSet(bank, set));
+      }
+    }
+    if (!todo.length) return;
+    const next = async () => { while (todo.length) await todo.shift()(); };
+    next(); next();
+  }
+
   _gunBuffer(sample, layer) {
     const list = this.buffers.get(`${sample}_${layer}`);
     if (list) return list[(Math.random() * list.length) | 0];
@@ -838,8 +1046,9 @@ export class Audio {
    * player's own gun, otherwise another shooter's muzzle.
    */
   shot(sound, pos = null) {
-    if (!this.running) return;
+    if (!this.running || !sound) return;
     if (!pos) return this._ownShot(sound);
+    if (!finite3(pos)) { this.stats.dropped++; return; }
     const d = pos.distanceTo(this.listener.pos);
     const { sample, suppressed: sup, integral } = sound;
     const attachment = sup && !integral;
@@ -856,6 +1065,7 @@ export class Audio {
     const out = this._out(pos, (sound.volume ?? 1) * (sup ? .5 : 1), {
       kind: 'shot', duration: .5, reverb: (sup ? .3 : spatial.shot.reverb) * (1 - .6 * x), rolloff: attachment ? .9 : undefined,
     });
+    if (!out) return;
     const rate = (sound.samplePitch ?? 1) * (1 + (Math.random() * 2 - 1) * .03);
     const t = this.ctx.currentTime;
     // The panner takes ~6 dB per doubling of distance beyond 3 m. Past 25 m
@@ -882,7 +1092,8 @@ export class Audio {
     }
     src.connect(g).connect(out);
     src.start(t);
-    return src;
+    this._track(out, g);
+    return this._track(out, src, t + buffer.duration / rate);
   }
 
   // First person: the near take carries the whole shot (crack, thump and
@@ -899,11 +1110,15 @@ export class Audio {
       volume *= .45; rate *= 1.08; lp = 2600;
     }
     if (!buffer) return this._synthShot(sound, null);
-    let out = this._out(null, volume, { kind: 'shot', reverb });
+    let out = this._out(null, volume, { kind: 'shot', reverb, tier: TIER.own });
+    if (!out) return;
     if (lp) {
       const f = this.ctx.createBiquadFilter();
       f.type = 'lowpass'; f.frequency.value = lp;
-      f.connect(out); out = f;
+      f.connect(out);
+      f._voice = out._voice;
+      out._voice.nodes.push(f);
+      out = f;
     }
     return this._layer(buffer, rate, 1, out, this.ctx.currentTime);
   }
@@ -915,7 +1130,7 @@ export class Audio {
    * loaded, because the near take is now a complete, mastered shot.
    */
   gunshot(profile, pos = null) {
-    if (!this.running) return;
+    if (!this.running || !profile) return;
     if (profile.sample && pos) return this.shot(profile, pos);
     if (profile.sample && this.has(`${profile.sample}_near`)) return;
     this._synthShot(profile, pos);
@@ -932,12 +1147,13 @@ export class Audio {
     // Keep headroom for close sounds and the louder low-frequency profiles.
     const trim = pos ? .8 / Math.sqrt(Math.max(1, profile.body ?? 1)) : 1;
     const out = this._out(pos, volume * trim, {
-      kind: 'shot', reverb: sup ? .12 : undefined, rolloff: sup ? 1.6 : undefined,
+      kind: 'shot', reverb: sup ? .12 : undefined, rolloff: sup ? 1.6 : undefined, tier: pos ? undefined : TIER.own,
     });
+    if (!out) return;
     const v = 1 + (Math.random() - 0.5) * 0.08;
 
     // 1) Transient snap.
-    const n1 = this._noiseSrc(t, 0.03);
+    const n1 = this._noiseSrc(t, 0.03, out);
     const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = sup ? 1800 : 2500;
     const g1 = ctx.createGain(); this._env(g1, t, 0.0005, sup ? 0.5 : 1.4, 0.02);
     n1.connect(hp).connect(g1).connect(out);
@@ -947,10 +1163,10 @@ export class Audio {
     o.frequency.setValueAtTime((profile.punch ?? 140) * 2.2 * v, t);
     o.frequency.exponentialRampToValueAtTime((profile.punch ?? 140) * 0.45, t + 0.12);
     const g2 = ctx.createGain(); this._env(g2, t, 0.002, (profile.body ?? 1) * (sup ? 0.6 : 1.5), 0.16);
-    o.connect(g2).connect(out); o.start(t); o.stop(t + 0.3);
+    o.connect(g2).connect(out); this._run(out, o, t, t + 0.3);
 
     // 3) Blast body: a short band of noise, not a long hiss.
-    const n3 = this._noiseSrc(t, 0.3);
+    const n3 = this._noiseSrc(t, 0.3, out);
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass';
     bp.frequency.setValueAtTime((profile.crack ?? 1400) * v, t);
     bp.frequency.exponentialRampToValueAtTime((profile.crack ?? 1400) * 0.4, t + 0.15);
@@ -962,7 +1178,7 @@ export class Audio {
     // 4) Mechanical action clack (bolt / slide), always heard locally.
     if (!pos && profile.mech !== 0) {
       const tm = t + (profile.mechDelay ?? 0.035);
-      const n4 = this._noiseSrc(tm, 0.05);
+      const n4 = this._noiseSrc(tm, 0.05, out);
       const bp4 = ctx.createBiquadFilter(); bp4.type = 'bandpass'; bp4.frequency.value = 3200 * v; bp4.Q.value = 6;
       const g4 = ctx.createGain(); this._env(g4, tm, 0.001, 0.35 * (profile.mech ?? 1), 0.04);
       n4.connect(bp4).connect(g4).connect(out);
@@ -987,9 +1203,10 @@ export class Audio {
     };
     const layers = presets[type] || presets.magIn;
     const out = this._out(pos, vol, { reverb: 0.15, ref: 1.5 });
+    if (!out) return;
     for (const [f, q, d, a, off = 0] of layers) {
       const tt = t + off;
-      const n = this._noiseSrc(tt, d);
+      const n = this._noiseSrc(tt, d, out);
       const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * (0.95 + Math.random() * 0.1); bp.Q.value = q;
       const g = ctx.createGain(); this._env(g, tt, 0.001, a, d);
       n.connect(bp).connect(g).connect(out);
@@ -998,40 +1215,47 @@ export class Audio {
 
   footstep(pos, surface = 'concrete', vol = 1) {
     if (!this.running) return;
-    if (pos && pos.distanceTo(this.listener.pos) >= 30) return;
+    if (pos && !(pos.distanceTo(this.listener.pos) < 30)) return;
     if (this.has('step_' + surface)) return this.play('step_' + surface, { pos, volume: vol, kind: 'step' });
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     const out = this._out(pos, vol * 0.5, { reverb: .08, kind: 'step', duration: .17 });
+    if (!out) return;
     const f = { concrete: 900, metal: 2400, wood: 500, dirt: 350, gravel: 1500 }[surface] || 900;
-    const n = this._noiseSrc(t, 0.12);
+    const n = this._noiseSrc(t, 0.12, out);
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * (0.8 + Math.random() * 0.4); bp.Q.value = surface === 'metal' ? 5 : 1.2;
     const g = ctx.createGain(); this._env(g, t, 0.004, 0.6, surface === 'gravel' ? 0.14 : 0.07);
     n.connect(bp).connect(g).connect(out);
     const o = ctx.createOscillator(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(50, t + 0.06);
     const g2 = ctx.createGain(); this._env(g2, t, 0.002, 0.35, 0.07);
-    o.connect(g2).connect(out); o.start(t); o.stop(t + 0.12);
+    o.connect(g2).connect(out); this._run(out, o, t, t + 0.12);
   }
 
   impact(pos, surface = 'concrete') {
     if (!this.running) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
-    const out = this._out(pos, 0.7, { reverb: 0.2, ref: 2, rolloff: 1.4 });
+    const out = this._out(pos, 0.7, { reverb: 0.2, ref: 2, rolloff: 1.4, tier: TIER.mid });
+    if (!out) return;
     const f = { concrete: 2200, metal: 3800, wood: 900, dirt: 600, flesh: 400, glass: 5000 }[surface] || 2000;
-    const n = this._noiseSrc(t, 0.1);
+    const n = this._noiseSrc(t, 0.1, out);
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = surface === 'metal' ? 9 : 1.5;
     const g = ctx.createGain(); this._env(g, t, 0.001, 0.8, surface === 'metal' ? 0.25 : 0.08);
     n.connect(bp).connect(g).connect(out);
     if (surface === 'metal') {
       const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = 2800 + Math.random() * 1500;
       const g2 = ctx.createGain(); this._env(g2, t, 0.001, 0.12, 0.3);
-      o.connect(g2).connect(out); o.start(t); o.stop(t + 0.35);
+      o.connect(g2).connect(out); this._run(out, o, t, t + 0.35);
     }
   }
 
-  /** Load the first set of each common impact bank. Rarer sets load on first use. */
+  /**
+   * Load the first set of each common impact bank, then, in the
+   * background, every other set, so that no impact waits on a download
+   * or a decode once play starts.
+   */
   loadImpacts(dir = this.impactDir) {
     this.impactDir = dir;
-    return Promise.all(CORE_IMPACTS.map(bank => this._loadImpactSet(bank, 0)));
+    const core = Promise.all(CORE_IMPACTS.map(bank => this._loadImpactSet(bank, 0)));
+    return core.then(() => Promise.all(Object.entries(IMPACT_BANKS).flatMap(([bank, sets]) => sets.map((_, set) => this._loadImpactSet(bank, set)))));
   }
 
   _loadImpactSet(bank, set) {
@@ -1058,24 +1282,19 @@ export class Audio {
     return list[i];
   }
 
-  // Procedural layers are baked once per context into a few seeded variants.
+  // Procedural layers are baked once per context into a few seeded variants,
+  // at load (see _startBake). While that bake is still running a layer is
+  // skipped rather than synthesised here, on the frame of a shot. Only a
+  // context that never started a bake (a bare test double) bakes inline.
   _impactSynth(kind) {
     let list = this._impactSynths.get(kind);
     if (!list) {
+      if (this._baking) { this.stats.bakeMisses++; return null; }
       list = [];
-      const spec = IMPACT_SYNTH[kind], ctx = this.ctx;
-      if (spec && ctx.createBuffer) {
-        const sr = ctx.sampleRate, rnd = seeded(1 + [...kind].reduce((h, c) => h * 31 + c.charCodeAt(0), 7) % 99991);
-        for (let v = 0; v < spec.variants; v++) {
-          const d = new Float32Array(Math.round(spec.seconds * sr));
-          spec.make(d, sr, rnd);
-          normalizePeak(d);
-          let end = d.length;
-          while (end > 1 && Math.abs(d[end - 1]) < 1e-4) end--;
-          const b = ctx.createBuffer(1, end, sr);
-          b.getChannelData(0).set(d.subarray(0, end));
-          list.push(b);
-        }
+      const ctx = this.ctx;
+      if (IMPACT_SYNTH[kind] && ctx.createBuffer) {
+        this.stats.hotBakes++;
+        for (const d of impactVariants(kind, ctx.sampleRate)) list.push(this._buffer([d]));
       }
       this._impactSynths.set(kind, list);
     }
@@ -1090,7 +1309,8 @@ export class Audio {
     g.gain.value = gain;
     src.connect(g).connect(out);
     src.start(t);
-    return src;
+    this._track(out, g);
+    return this._track(out, src, t + buffer.duration / rate);
   }
 
   // Voice limits: a few impacts per frame, two per spot at a time (a
@@ -1120,6 +1340,9 @@ export class Audio {
    */
   bulletImpact(pos, surface = 'concrete', { normal = null, dir = null, own = false, weight = 'medium', ricochet } = {}) {
     if (!this.running) return 0;
+    if (!finite3(pos)) { this.stats.dropped++; return 0; }
+    if (normal && !finite3(normal)) normal = null;
+    if (dir && !finite3(dir)) dir = null;
     const name = SURFACE_ALIAS[surface] ?? (IMPACT_SURFACES[surface] ? surface : 'concrete');
     const s = IMPACT_SURFACES[name], p = spatial.impact;
     const d = pos.distanceTo(this.listener.pos);
@@ -1159,6 +1382,7 @@ export class Audio {
     if (!this._impactGate(pos, t, own, Math.min(length, .6))) return 0;
     const at = normal ? _impactAt.copy(pos).addScaledVector(normal, .04) : pos;
     const out = this._out(at, emphasis, { kind: 'impact', duration: length, hrtf: d < 12 });
+    if (!out) { this._impacts.pop(); return 0; }
     for (const [buffer, gain, rate, delay] of layers) this._impactLayer(buffer, rate, gain, out, t + delay);
     if (normal && dir && ricochet !== false && (s.rico || ricochet)) this._ricochet(at, normal, dir, s.rico ?? 0, own, d, t, ricochet);
     return layers.length;
@@ -1181,9 +1405,10 @@ export class Audio {
     away.normalize();
     const to = away.multiplyScalar((40 + 30 * Math.random()) * duration).add(pos);
     const out = this._out(pos, own ? .3 : .5, {
-      kind: 'impact', duration: delay + duration, ref: 2.5, rolloff: 1, reverb: .3, hrtf: d < 20,
+      kind: 'impact', duration: delay + duration, ref: 2.5, rolloff: 1, reverb: .3, hrtf: d < 20, tier: TIER.mid,
       glide: { to, duration, delay },
     });
+    if (!out) return false;
     this._impactLayer(buffer, rate, 1, out, t + delay);
     this._ricochets.push(t + delay + duration);
     this._lastRicochet = t;
@@ -1195,7 +1420,8 @@ export class Audio {
     if (!this.running) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     const out = this._out(pos, 1.1, { reverb: 0.05, ref: 1 }); // ~7 dB up so a near miss reads over the impacts around it
-    const n = this._noiseSrc(t, 0.15);
+    if (!out) return;
+    const n = this._noiseSrc(t, 0.15, out);
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 3;
     bp.frequency.setValueAtTime(5000, t); bp.frequency.exponentialRampToValueAtTime(1200, t + 0.14);
     const g = ctx.createGain(); this._env(g, t, 0.01, 0.7, 0.13);
@@ -1206,10 +1432,11 @@ export class Audio {
     if (!this.running) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     const out = this._out(null, 1, { reverb: 0 });
+    if (!out) return;
     const tone = (f, at, d, a, wave = 'sine') => {
       const o = ctx.createOscillator(); o.type = wave; o.frequency.value = f;
       const g = ctx.createGain(); this._env(g, t + at, 0.001, a, d);
-      o.connect(g).connect(out); o.start(t + at); o.stop(t + at + d + 0.05);
+      o.connect(g).connect(out); this._run(out, o, t + at, t + at + d + 0.05);
     };
     const smp = (name, volume, pitch = 1, pitchVar = 0.03, when = 0) => this.play(name, { volume, pitch, pitchVar, reverb: 0, when });
     // Hit confirms: a crisp sampled tick + a short synthetic "plink" body so it cuts through gunfire.
@@ -1225,7 +1452,7 @@ export class Audio {
       smp('ui_tick', 0.7, 0.9, 0.02);
       tone(1320, 0.0, 0.11, 0.12, 'triangle'); tone(1980, 0.055, 0.22, 0.1, 'triangle');
       const o = ctx.createOscillator(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.16);
-      const g = ctx.createGain(); this._env(g, t, 0.002, 0.45, 0.16); o.connect(g).connect(out); o.start(t); o.stop(t + 0.25);
+      const g = ctx.createGain(); this._env(g, t, 0.002, 0.45, 0.16); o.connect(g).connect(out); this._run(out, o, t, t + 0.25);
     } else if (type === 'headkill') {
       this.ui('kill');
       tone(4100, 0.0, 0.2, 0.08, 'sine'); tone(6150, 0.01, 0.16, 0.035, 'sine');
@@ -1238,7 +1465,7 @@ export class Audio {
     else if (type === 'hover') { if (!smp('ui_hover', 0.18, 1, 0.06)) tone(900, 0, 0.02, 0.05); }
     else if (type === 'deploy') { smp('ui_deploy', 0.5, 1, 0); }
     else if (type === 'hurt') {
-      const n = this._noiseSrc(t, 0.2);
+      const n = this._noiseSrc(t, 0.2, out);
       const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 400;
       const g = ctx.createGain(); this._env(g, t, 0.003, 0.9, 0.18);
       n.connect(lp).connect(g).connect(out);
@@ -1250,29 +1477,53 @@ export class Audio {
     if (!this.running) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     const out = this._out(null, 0.5 * vol, { reverb: 0 });
+    if (!out) return;
     for (const [off, f, a] of [[0, 62, 1], [0.16, 54, 0.7]]) {
       const o = ctx.createOscillator(); o.type = 'sine';
       o.frequency.setValueAtTime(f * 1.6, t + off); o.frequency.exponentialRampToValueAtTime(f, t + off + 0.05);
       const g = ctx.createGain(); this._env(g, t + off, 0.008, a, 0.14);
-      o.connect(g).connect(out); o.start(t + off); o.stop(t + off + 0.25);
+      o.connect(g).connect(out); this._run(out, o, t + off, t + off + 0.25);
     }
   }
 
   explosion(pos) {
     if (!this.running) return;
+    if (pos && !finite3(pos)) { this.stats.dropped++; return; }
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     // Sampled crunch + low-frequency boom, with the synth layer as a long tail.
-    this.play('expl_crunch', { pos, volume: 1.6, pitch: 0.8, pitchVar: 0.08, reverb: 0.7, ref: 12, rolloff: 0.6 });
-    this.play('expl_low', { pos, volume: 1.8, pitch: 0.9, pitchVar: 0.05, reverb: 0.5, ref: 14, rolloff: 0.5 });
-    const out = this._out(pos, this.has('expl_crunch') ? 1.1 : 2.2, { reverb: 0.8, ref: 10, rolloff: 0.7, duration: 1.85 });
-    const n = this._noiseSrc(t, 1.8);
+    // Each layer rides a gain stage (BLAST): held down through the first
+    // few hundred milliseconds, where the layers sum to some 17 dB over the
+    // bus limiter's threshold, then eased back up for the body and tail.
+    // The source takes the gain reduction the limiter used to apply.
+    // Measured in Chrome (offline render, a blast at 6 m during full-auto
+    // fire): the bus limiter's reduction peaked at 15 dB and stayed past
+    // 10 dB for 0.76 s, ducking every other sound; staged, it peaks at
+    // 10 dB and never stays past it, while the blast itself is within 1 dB
+    // over its first 1.5 s.
+    const stage = src => src && this._stage(src._voice?.out, t);
+    stage(this.play('expl_crunch', { pos, volume: 1.6, pitch: 0.8, pitchVar: 0.08, reverb: 0.7, ref: 12, rolloff: 0.6, tier: TIER.local }));
+    stage(this.play('expl_low', { pos, volume: 1.8, pitch: 0.9, pitchVar: 0.05, reverb: 0.5, ref: 14, rolloff: 0.5, tier: TIER.local }));
+    const out = this._out(pos, this.has('expl_crunch') ? 1.1 : 2.2, { reverb: 0.8, ref: 10, rolloff: 0.7, duration: 1.85, tier: TIER.local });
+    this._stage(out, t);
+    if (!out) return;
+    const n = this._noiseSrc(t, 1.8, out);
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
     lp.frequency.setValueAtTime(6000, t); lp.frequency.exponentialRampToValueAtTime(120, t + 1.6);
     const g = ctx.createGain(); this._env(g, t, 0.003, 1.8, 1.6);
     n.connect(lp).connect(g).connect(out);
     const o = ctx.createOscillator(); o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(25, t + 0.8);
     const g2 = ctx.createGain(); this._env(g2, t, 0.004, 2.0, 0.9);
-    o.connect(g2).connect(out); o.start(t); o.stop(t + 1);
+    o.connect(g2).connect(out); this._run(out, o, t, t + 1);
+  }
+
+  // The explosion's gain stage on a voice's output gain (see BLAST).
+  _stage(out, t) {
+    const g = out?.gain;
+    if (!g) return;
+    const v = g.value;
+    g.setValueAtTime(v * BLAST.peak, t);
+    g.setValueAtTime(v * BLAST.peak, t + BLAST.hold);
+    g.linearRampToValueAtTime(v * BLAST.body, t + BLAST.hold + BLAST.release);
   }
 
   // Low ambient bed: distant wind.
@@ -1288,4 +1539,39 @@ export class Audio {
     n.connect(lp).connect(g).connect(this.muffleLP);
     n.start(); lfo.start();
   }
+
+  // A contained exception: counted, logged once per entry point, never rethrown.
+  _fault(where, error, fallback) {
+    this.stats.faults++;
+    if (!this._faultsLogged.has(where) && this._faultsLogged.size < 16) {
+      this._faultsLogged.add(where);
+      console.warn(`audio: ${where} failed; the sound was skipped`, error);
+    }
+    return fallback;
+  }
+}
+
+// Gain stage of every explosion layer, against the bus limiter (see
+// explosion()): peak gain through the transient, held for `hold` seconds,
+// then a ramp over `release` seconds to the gain of the body and tail.
+export const BLAST = { peak: .45, hold: .25, release: .9, body: 1 };
+
+// Entry points the game calls every frame or on every event. One exception
+// inside a sound (a stale node, a browser quirk) must cost that sound and
+// nothing else: never the frame, which the game's recovery treats as fatal
+// after three in a row. Value: what the call returns when it fails.
+const GUARDED = {
+  init: undefined, setMuffle: undefined, concussion: undefined, setVolume: undefined, updateListener: undefined,
+  play: null, pausePendingActions: undefined, updatePendingActions: undefined, cancelPendingActions: undefined,
+  shot: undefined, gunshot: undefined, click: undefined, footstep: undefined, impact: undefined, bulletImpact: 0,
+  whiz: undefined, ui: undefined, heartbeat: undefined, explosion: undefined, fadeOut: false, adopt: false, track: undefined,
+};
+for (const [name, fallback] of Object.entries(GUARDED)) {
+  const fn = Audio.prototype[name];
+  Object.defineProperty(Audio.prototype, name, {
+    configurable: true, writable: true,
+    value: { [name](...args) {
+      try { return fn.apply(this, args); } catch (e) { return this._fault(name, e, fallback); }
+    } }[name],
+  });
 }
