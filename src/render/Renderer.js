@@ -647,7 +647,7 @@ export class Renderer {
    * are unchanged. nightToe(null) restores plain ACES (other maps).
    */
   nightToe(opts = {}) {
-    const { gain = 1.5, knee = 0.004, black = 0.00325 } = opts ?? {};
+    const { gain = 2.1, knee = 0.004, black = 0.00325 } = opts ?? {};
     const f = (v) => v.toFixed(5), c = '(max(texel, vec3(0.0)) * (toneMappingExposure / 0.6))';
     const want = opts === null ? 'ACESFilmicToneMapping(texel)'
       : `ACESFilmicToneMapping(max(texel, vec3(0.0)) + (vec3(${f(black)}) + ${f(gain * knee)} * ${c} / (${c} + vec3(${f(knee)}))) * (0.6 / toneMappingExposure))`;

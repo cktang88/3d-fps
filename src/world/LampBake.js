@@ -56,16 +56,16 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
   // the still air of a tram saloon) have optics that throw their light
   // down: a cos³ beam with the same flux as the bare glass, so each lamp
   // leaves a pool on the wet ground beneath it instead of a flat wash.
-  // Their reflectors add a tight bright pool on top (POOL of the glass's
-  // flux in a cos^n beam: cos^6 for a street lantern, cos^12 for a lamp
-  // hung over 7 m, the catenary lamps over the tram street and the quay's
-  // mast floods), so the pools stand out from the walls round them. The
-  // walls keep their light.
+  // Their reflectors add a tight bright pool on top: a share of the
+  // glass's flux in a cos^n beam, cos^6 for a street lantern and cos^12
+  // (a smaller share) for a lamp hung over 7 m, the catenary lamps over
+  // the tram street and the quay's mast floods. The pools stand out from
+  // the walls round them, which keep their light.
   const still = level.clearAir ?? [];
   const beam = (v) => v.kind === 'surface' && v.indoor < 0 && v.n && v.n.y < -0.7 && v.p.y > 2.5 && !still.some(b => b.containsPoint(v.p));
-  const POOL = 0.7;
   for (const v of vpls) {
-    const focus = beam(v), nExp = focus ? (v.p.y > 7 ? 12 : 6) : 1, pGain = focus ? (nExp + 1) / 2 * POOL : 0;
+    const focus = beam(v), high = v.p.y > 7, nExp = focus ? (high ? 12 : 6) : 1;
+    const pGain = focus ? (nExp + 1) / 2 * (high ? 0.25 : 0.45) : 0;
     // Emissive levels are set for how a lamp looks; a real lamp outshines a
     // lit wall by far more. surfaceGain restores the light it throws.
     const k = v.kind === 'surface' ? surfaceGain : 1;

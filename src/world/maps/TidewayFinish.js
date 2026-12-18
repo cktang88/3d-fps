@@ -489,7 +489,7 @@ export function hallFloor(level, key, route) {
     // shopfronts, soft on the polish (0.18-0.25, rougher in the walked
     // lanes and from pour to pour), sharp in wet prints, none on the
     // tactile path, the joints or under furniture.
-    ssrK = vUWN.y > .8 ? 1.6 * joint * (1. - .9 * hallContact) * (1. - tacArea) * (1. - steel) * (1. - .7 * sill) : 0.;
+    ssrK = vUWN.y > .8 ? 1.95 * joint * (1. - .9 * hallContact) * (1. - tacArea) * (1. - steel) * (1. - .7 * sill) : 0.;
     ssrRough = mix(mix(.18, .25, wear) + .04 * (cloud - .5), .06, hallWet);
     bool inHall = abs(vUWP.x) < 20. && abs(vUWP.z) < 10.;
     // The line lights' images, added to the probe's reflection at the end.
@@ -862,7 +862,7 @@ const stopGlsl = /* glsl */`
     float r = length(sp), aa = max(px, .001);
     float body = 1. - smoothstep(.0225 - .5 * aa, .0225 + .5 * aa, r);
     float crown = 1. - smoothstep(.0155 - .5 * aa, .0155 + .5 * aa, r);
-    float far = smoothstep(.003, .01, px);
+    float far = smoothstep(.0045, .013, px);
     vec2 g = vec2(sign(l.x) * sp.x, sp.y) / max(r, 1e-4);
     float slope = .35 * body * (1. - crown) * (1. - far);
     nW = normalize(vec3(g.x * slope, 1., g.y * slope));

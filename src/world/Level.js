@@ -2210,7 +2210,7 @@ export class Level {
       // BASE_OUT sets the outdoor level: with no lit mist to lift them, the
       // walls and the paving between the pools read from the lamps' own
       // light (the bake's pools, LampBake.js, are what stop it down).
-      const BASE = 1.1, BASE_OUT = 1.2, REF = 0.4, FLOOR = 0.08, K = 0.55, K_OUT = 0.45;
+      const BASE = 1.1, BASE_OUT = 1.3, REF = 0.4, FLOOR = 0.08, K = 0.55, K_OUT = 0.45;
       const q = new THREE.Vector3();
       // Lamp glass and tubes: in a night photograph they sit far above the
       // lit walls and clip. The bake, the halos and the probes keep the
@@ -2243,7 +2243,7 @@ export class Level {
         // says, most in a low saloon, less in the tall hall and lobbies.
         const adapt = !room ? 1 : room.max.y - room.min.y < 4 ? 0.8 : 0.9;
         const base = room ? BASE * adapt : BASE_OUT;
-        const target = THREE.MathUtils.clamp(base * Math.pow((REF + FLOOR) / (E / 5 + FLOOR), room ? K : K_OUT), room ? BASE * 0.35 : BASE_OUT * 0.42, (room ? BASE : BASE_OUT) * 1.4);
+        const target = THREE.MathUtils.clamp(base * Math.pow((REF + FLOOR) / (E / 5 + FLOOR), room ? K : K_OUT), room ? BASE * 0.35 : BASE_OUT * 0.45, (room ? BASE : BASE_OUT) * 1.4);
         this.meterReading = { E: E / 5, target };
         // A jump no walk can make between frames (spawn, teleport, a QA view) is a cut.
         const cut = p.distanceToSquared(last) > 2.25;

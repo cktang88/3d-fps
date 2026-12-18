@@ -329,7 +329,7 @@ export class LampHalos {
       if (g > 0) list.push({ lamp: l, kind: 0, tint: l.color.clone().multiplyScalar(g * (l.outside ? 0.6 : 1)), a: far, axis: facing });
       // A flood's beam runs along its glass's facing, narrower than a
       // street lamp's spread; it lands off to one side, so no spray.
-      if (l.cone && l.beam) list.push({ lamp: l, kind: 1, tint: l.color.clone().multiplyScalar(Math.sqrt(l.power) * 0.8), a: l.beam, axis: [l.dir.x, l.dir.y, l.dir.z, 0.42] });
+      if (l.cone && l.beam) list.push({ lamp: l, kind: 1, tint: l.color.clone().multiplyScalar(Math.sqrt(l.power) * 1.6), a: l.beam, axis: [l.dir.x, l.dir.y, l.dir.z, 0.42] });
       else if (l.cone) list.push({ lamp: l, kind: 1, tint: l.color.clone().multiplyScalar(Math.sqrt(l.power)), a: Math.min(l.drop, l.pos.y, 8) - 0.05, axis: DOWN4 });
       if (l.cone && !l.beam && l.drop < 12) list.push({ lamp: l, kind: 2, tint: l.color.clone().multiplyScalar(Math.sqrt(l.power)), a: l.drop, axis: NONE });
     }

@@ -20,7 +20,7 @@ import { probeEstimateGlsl, probeLayout, probeUniforms } from './SceneProbes.js'
  *
  * The material keeps its probe reflection. Where a ray hits, the pass swaps
  * the probe's estimate along that ray for what the screen shows there:
- * colour + w * conf * (g * hit - probe), with w the environment BRDF and g
+ * colour + w * conf * (g * hit - probe / 2), with w the environment BRDF and g
  * the strength. Where the ray misses, the probe reflection stays as it was
  * (lifted by g - 1 where g > 1), so nothing changes at quality 0 or for maps
  * that never opt in.
@@ -363,12 +363,15 @@ function traceMaterial(cfg) {
         vec3 pe = probeEstimate(Pw, Rw, max(r, 0.05));
         float pm = max(max(pe.r, pe.g), pe.b);
         if (pm > 0.75) pe *= (0.75 + 0.6 * (1.0 - exp((0.75 - pm) / 0.6))) / pm;
-        // A hit swaps the probe's share for g times the screen's; a miss
+        // A hit adds g times the screen's image and takes back half the
+        // probe's estimate there: the estimate cannot see what a material
+        // made of its own probe light (the hall polish, the deck's held-back
+        // grazing images), and taking all of it greyed lit floors. A miss
         // keeps the probe, lifted where the strength passes 1.
-        vec3 dHit = g * softCap(hitC) - min(g, 1.0) * pe;
+        vec3 dHit = g * softCap(hitC) - 0.5 * min(g, 1.0) * pe;
         vec3 dMiss = max(g - 1.0, 0.0) * pe;
         float wt = w * exp(-uFog * length(P) * 0.7);
-        gl_FragColor = vec4(wt * mix(dMiss, dHit, conf), wt * min(g, 1.0) * conf);
+        gl_FragColor = vec4(wt * mix(dMiss, dHit, conf), 0.5 * wt * min(g, 1.0) * conf);
       }`,
   });
 }
@@ -424,7 +427,7 @@ function compositeMaterial() {
           gl_FragColor = vec4(m - 1.0 - lvl, clamp(ref.a * 5.0, 0.0, 1.0), lvl / 15.0, 1.0);
           return;
         }
-        // Never darker than taking the whole reflected share away.
+        // Never darker than taking half the reflected share away.
         vec3 col = max(c.rgb + ref.rgb, c.rgb * (1.0 - clamp(ref.a, 0.0, 1.0)));
         gl_FragColor = vec4(col, 1.0);
       }`,
