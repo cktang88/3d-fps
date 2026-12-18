@@ -152,7 +152,7 @@ test('a grenade blast shatters the panes in reach and spares those behind a wall
   assert.equal(behind, 0, 'the wall shields the curtain wall');
 });
 
-test('glass set inside a solid breaks on the way in; coincident twins break together', async t => {
+test('glass set inside a solid breaks, then leaves a hole rays pass; twins break together', async t => {
   const physics = await Physics.create();
   t.after(() => physics.world.free());
   const scene = new THREE.Scene(), group = new THREE.Group();
@@ -171,8 +171,19 @@ test('glass set inside a solid breaks on the way in; coincident twins break toge
   const b = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, 1.5, 6.01), dup); b.name = 'lvl_b';
   // A notice case mounted on that window.
   const c = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4).translate(0.2, 1.5, 6.15), dup); c.name = 'lvl_c';
-  group.add(car, a, b, c);
+  // A shop window set inside a 0.36 m façade collider at z = 10.
+  const shop = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.6).translate(0, 1.5, 10), glass); shop.name = 'lvl_shop';
+  // A hall window drawn on the face of its wall box, and a notice case on that wall.
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.6).translate(3, 1.5, 9.8), glass); face.name = 'lvl_face';
+  const cover = new THREE.MeshPhysicalMaterial({ name: 'noticeCover', transparent: true, opacity: 0.3 });
+  surfaceOf.set(cover, 'glass');
+  const notice = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1).translate(-3, 1.5, 9.8), cover); notice.name = 'lvl_notice';
+  // The shop's drawn back wall, 3.5 m in, with no collider (a room the coarse façade box stands for).
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(4, 3).rotateY(Math.PI).translate(0, 1.5, 13.5), new THREE.MeshStandardMaterial({ name: 'plaster' }));
+  back.name = 'lvl_plaster';
+  group.add(car, a, b, c, shop, face, notice, back);
   physics.addStaticBox(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0.9, 2), null, { surface: 'metal' });
+  physics.addStaticBox(new THREE.Vector3(0, 2, 10), new THREE.Vector3(6, 2, 0.18), null, { surface: 'concrete' });
   const game = { physics, mode: {}, player: { alive: false, head: new THREE.Vector3(0, 100, 0) }, actors: [], bots: [], matchStats: { hits: 0 },
     level: { group, mats: { surfaceOf } }, onBulletImpact() {} };
   const gb = game.glass = new GlassBreak(game, { scene });
@@ -182,6 +193,36 @@ test('glass set inside a solid breaks on the way in; coincident twins break toge
   for (let i = 0; i < 12 && !near.broken; i++) shoot(game, new THREE.Vector3(5, 1.2, 0.1), new THREE.Vector3(-1, 0, 0));
   assert.ok(near.broken, 'the near window shatters');
   assert.ok(!far.broken && far.hp === far.maxHp, 'the body stops the round before the far window');
+  // The broken window is a hole for rays: the next round crosses the cabin
+  // and meets the far side of the body, which still blocks.
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), W = V(-1, 0, 0);
+  const into = physics.raycast(V(5, 1.2, 0.1), W, 20, 1, undefined, true);
+  assert.ok(into && Math.abs(into.point.x + 1) < 0.01 && into.normal.x > 0.9, `stops on the far side from inside (${into?.point.x})`);
+  assert.ok(!physics.lineOfSight(V(5, 1.2, 0.1), V(-5, 1.2, 0.1)));
+  for (let i = 0; i < 12 && !far.broken; i++) shoot(game, V(5, 1.2, 0.1), W);
+  assert.ok(far.broken, 'rounds through the near window break the far one');
+  assert.ok(physics.lineOfSight(V(5, 1.2, 0.1), V(-5, 1.2, 0.1)), 'sight through both windows');
+  assert.ok(!physics.lineOfSight(V(5, 0.5, 0.1), V(-5, 0.5, 0.1)), 'the doors below still block');
+  // Shop front: whole, then holed through the façade box.
+  const front = gb.panes.find(p => Math.abs(p.c.z - 10) < 0.01);
+  assert.ok(front?.hosts?.size, 'shop window knows its façade');
+  const out = V(0, 1.5, 8), inside = V(0, 1.5, 12), S = V(0, 0, 1);
+  assert.ok(!physics.lineOfSight(out, inside));
+  for (let i = 0; i < 12 && !front.broken; i++) shoot(game, out, S);
+  assert.ok(front.broken);
+  assert.ok(physics.lineOfSight(out, inside), 'sight through the broken shop window');
+  assert.equal(physics.raycast(out, S, 4, 1, undefined, true), null, 'a round crosses the façade');
+  const deep = physics.raycast(out, S, 20, 1, undefined, true);
+  assert.ok(deep?.data.backstop && Math.abs(deep.point.z - 13.5) < 0.1, `and stops on the drawn back wall (${deep?.point.z})`);
+  assert.ok(!physics.lineOfSight(out, V(0, 1.5, 16)), 'nothing is seen through the back wall');
+  assert.ok(!physics.lineOfSight(V(2, 1.5, 8), V(2, 1.5, 12)), 'the wall beside it still blocks');
+  const onFace = gb.panes.find(p => Math.abs(p.c.z - 9.8) < 0.01 && p.c.x > 2), card = gb.panes.find(p => Math.abs(p.c.z - 9.8) < 0.01 && p.c.x < -2);
+  assert.ok(onFace?.hosts?.size && card && !card.hosts, 'a window on the wall face cuts it; a notice cover does not');
+  gb.shatter(onFace); gb.shatter(card);
+  assert.ok(physics.lineOfSight(V(3, 1.5, 8), V(3, 1.5, 12)), 'sight through the window on the wall face');
+  assert.ok(!physics.lineOfSight(V(-3, 1.5, 8), V(-3, 1.5, 12)), 'the wall behind a broken notice cover stays');
+  const slant = V(4, 0, 1).normalize(); // in through the hole, out through solid wall
+  assert.ok(physics.raycast(V(0, 1.5, 9.8), slant, 3, 1), 'a slanting ray that leaves the hole through the wall stops');
   const twins = gb.panes.filter(p => Math.abs(p.c.z - 6) < 0.1);
   assert.equal(twins.length, 2);
   gb.shatter(twins[0]);
@@ -190,4 +231,5 @@ test('glass set inside a solid breaks on the way in; coincident twins break toge
   assert.ok(rider?.ridesOn && rider.broken, 'the case on it falls too');
   gb.reset();
   assert.ok(gb.panes.every(p => !p.broken));
+  assert.ok(!physics.lineOfSight(out, inside) && !physics.lineOfSight(V(5, 1.2, 0.1), V(-5, 1.2, 0.1)), 'reset closes the holes');
 });

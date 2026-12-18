@@ -51,7 +51,15 @@ const MIN_AREA = 0.012; // m²: smaller glass pieces are lamp lenses and beads
 // A single quad larger than this is cut into curtain-wall cells.
 const CELL_U = 2.2, CELL_V = 2.6;
 const MAX_TRIS = 4000;
-const EMBED = 2.4; // m past a solid impact to look for glass set inside that solid // a pane with more triangles is not glazing
+const BEHIND_GAP = 0.45; // m: a solid box this close behind a window is the wall it is set in
+const BEHIND_MIN_AREA = 0.3; // m²
+const SAMPLES = [[0, 0], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
+const BEHIND_REACH = 3; // m: how far behind the glass to collect boxes for the walk
+const THROUGH_DEPTH = 1.0; // m: a host box thinner than this is cut right through by a broken pane
+const EMBED = 2.4;
+const SOLID_MAX_TRIS = 6000; // an unbatched level mesh larger than this is not probed for room depth
+const DEPTH_REACH = 14;
+const DEPTH_BUDGET_MS = 1; // per frame, for the background room-depth probes // m: how far a probe looks for a room's back wall // m past a solid impact to look for glass set inside that solid // a pane with more triangles is not glazing
 
 /** Mark a material as breakable glass of a type, or `null` to keep it out. */
 export function markGlass(material, type = 'plate', opts = {}) {
@@ -92,6 +100,24 @@ function rayTri(o, d, tris, k) {
   const ax = tris[k], ay = tris[k + 1], az = tris[k + 2];
   const e1x = tris[k + 3] - ax, e1y = tris[k + 4] - ay, e1z = tris[k + 5] - az;
   const e2x = tris[k + 6] - ax, e2y = tris[k + 7] - ay, e2z = tris[k + 8] - az;
+  const px = d.y * e2z - d.z * e2y, py = d.z * e2x - d.x * e2z, pz = d.x * e2y - d.y * e2x;
+  const det = e1x * px + e1y * py + e1z * pz;
+  if (Math.abs(det) < 1e-12) return -1;
+  const inv = 1 / det;
+  const tx = o.x - ax, ty = o.y - ay, tz = o.z - az;
+  const u = (tx * px + ty * py + tz * pz) * inv;
+  if (u < 0 || u > 1) return -1;
+  const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+  const v = (d.x * qx + d.y * qy + d.z * qz) * inv;
+  if (v < 0 || u + v > 1) return -1;
+  return (e2x * qx + e2y * qy + e2z * qz) * inv;
+}
+
+// rayTri over an indexed position array (a, b, c: offsets of the corners).
+function rayIdx(o, d, p, a, b, c) {
+  const ax = p[a], ay = p[a + 1], az = p[a + 2];
+  const e1x = p[b] - ax, e1y = p[b + 1] - ay, e1z = p[b + 2] - az;
+  const e2x = p[c] - ax, e2y = p[c + 1] - ay, e2z = p[c + 2] - az;
   const px = d.y * e2z - d.z * e2y, py = d.z * e2x - d.x * e2z, pz = d.x * e2y - d.y * e2x;
   const det = e1x * px + e1y * py + e1z * pz;
   if (Math.abs(det) < 1e-12) return -1;
@@ -182,6 +208,32 @@ function measure(mesh, corners) {
 function inside(f, p, pad = 0.03, padN = 0.06) {
   _v.subVectors(p, f.c);
   return Math.abs(_v.dot(f.u)) <= f.hu + pad && Math.abs(_v.dot(f.v)) <= f.hv + pad && Math.abs(_v.dot(f.n)) <= f.hn + padN;
+}
+
+// Is p inside an opening region (see _opening), with some slack?
+function inRegion(r, p, pad = 0) {
+  const dx = p.x - r.c.x, dy = p.y - r.c.y, dz = p.z - r.c.z;
+  const s = dx * r.n.x + dy * r.n.y + dz * r.n.z;
+  if (s < r.lo - pad || s > r.hi + pad) return false;
+  return Math.abs(dx * r.u.x + dy * r.u.y + dz * r.u.z) <= r.hu + pad && Math.abs(dx * r.v.x + dy * r.v.y + dz * r.v.z) <= r.hv + pad;
+}
+
+const thick = (he, ax, n) => 2 * (he[0] * Math.abs(ax[0].dot(n)) + he[1] * Math.abs(ax[1].dot(n)) + he[2] * Math.abs(ax[2].dot(n)));
+
+// Entry and exit distances [t0, t1] of the ray o + d * side * t (box-local,
+// unit d) through the box of half extents he, or null if it misses or
+// starts inside.
+function slab(o, d, side, he) {
+  let t0 = 0, t1 = Infinity;
+  const O = [o.x, o.y, o.z], D = [d.x * side, d.y * side, d.z * side];
+  for (let k = 0; k < 3; k++) {
+    if (Math.abs(D[k]) < 1e-9) { if (Math.abs(O[k]) > he[k]) return null; continue; }
+    let a = (-he[k] - O[k]) / D[k], b = (he[k] - O[k]) / D[k];
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    if (t0 > t1) return null;
+  }
+  return t0 > 0 ? [t0, t1] : null;
 }
 
 function boxOf(tris) {
@@ -417,6 +469,7 @@ export class GlassBreak {
     this._riders();
     this._linkColliders();
     this._hosts();
+    this._depthQueue = this.panes.filter(p => p.openings).reverse();
     this._index();
     this._twins();
     this._makePools();
@@ -444,6 +497,22 @@ export class GlassBreak {
         const ranges = Array.isArray(o.material) ? geo.groups.filter(g => g.materialIndex === mi).map(g => [g.start, Math.min(g.count, total - g.start)]) : [[0, total]];
         meshes.push({ mesh: o, material: m, type, detail, ranges, opts: m.userData?.glass || {} });
       });
+    });
+    // Opaque level surfaces, for finding the back wall of a room seen
+    // through a hole cut in a coarse collider (see _depths).
+    this.solids = [];
+    root.traverse(o => {
+      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh || !o.geometry?.index || Array.isArray(o.material)) return;
+      if (/^prop_/.test(o.name) || o.userData.glassCells || o.name === 'detail-glass') return;
+      const m = o.material, pos = o.geometry.attributes.position;
+      if (!pos || pos.isInterleavedBufferAttribute || m.transparent || m.alphaTest > 0 || glassTypeOf(m, surfaceOf)) return;
+      const tiles = o.userData.batchRanges;
+      const count = Math.min(o.geometry.index.count, o.userData.mainCount ?? Infinity);
+      if (!tiles && count > SOLID_MAX_TRIS * 3) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const world = !o.matrixWorld.equals(IDENTITY);
+      this.solids.push({ mesh: o, tiles: tiles ?? [{ box: o.geometry.boundingBox, start: 0, end: count }], world,
+        box: world ? o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld) : o.geometry.boundingBox });
     });
     for (const src of meshes) this._split(src);
     // Films and marks printed on a pane go with it.
@@ -692,26 +761,147 @@ export class GlassBreak {
     if (!ph?.colliderData || !this.panes.length) return;
     // Plain box tests: the query pipeline may not hold the level's colliders
     // before the first world step.
+    const behind = [];
     const pts = this.panes.map(p => {
       const t = p.tris;
       return [p.c, new THREE.Vector3((t[0] + t[3] + t[6]) / 3, (t[1] + t[4] + t[7]) / 3, (t[2] + t[5] + t[8]) / 3)];
     });
-    const q = new THREE.Quaternion(), c = new THREE.Vector3();
+    const q = new THREE.Quaternion(), qr = new THREE.Quaternion(), c = new THREE.Vector3();
+    const ax = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     for (const [handle, data] of ph.colliderData) {
       if (data.clip || data.glass) continue;
       const col = ph.world.getCollider(handle);
       if (!col || col.shapeType() !== ph.R.ShapeType.Cuboid) continue;
       const t = col.translation(), r = col.rotation(), h = col.halfExtents();
-      c.set(t.x, t.y, t.z); q.set(r.x, r.y, r.z, r.w).invert();
-      const reach = Math.hypot(h.x, h.y, h.z);
+      c.set(t.x, t.y, t.z); qr.set(r.x, r.y, r.z, r.w); q.copy(qr).invert();
+      ax[0].set(1, 0, 0).applyQuaternion(qr); ax[1].set(0, 1, 0).applyQuaternion(qr); ax[2].set(0, 0, 1).applyQuaternion(qr);
+      const he = [h.x, h.y, h.z], reach = Math.hypot(h.x, h.y, h.z);
       this.panes.forEach((p, i) => {
         if (p.c.distanceTo(c) > reach + 2) return;
         for (const pt of pts[i]) {
           _v.subVectors(pt, c).applyQuaternion(q);
-          if (Math.abs(_v.x) <= h.x && Math.abs(_v.y) <= h.y && Math.abs(_v.z) <= h.z) { (p.hosts ??= new Set()).add(handle); return; }
+          if (Math.abs(_v.x) <= h.x && Math.abs(_v.y) <= h.y && Math.abs(_v.z) <= h.z) {
+            (p.hosts ??= new Set()).add(handle);
+            (p.openings ??= []).push({ handle, region: this._opening(p, c, ax, he) });
+            return;
+          }
+        }
+        // A window whose wall collider stands flush behind it, or a hand's
+        // breadth back (a recessed shop door, hall glazing drawn on the face
+        // of the wall box): the hole goes through that wall too. Display
+        // glass (cases, vending fronts, covers) and small lights keep their wall.
+        if (p.type === 'thin' || p.area < BEHIND_MIN_AREA || Math.abs(p.n.y) > 0.5) return;
+        // Rays from the middle and from four points across the pane: a wall
+        // is cut where any of them meets it; a deep block only if it stands
+        // behind the whole pane (it stands for a room, not a pillar).
+        _q.copy(p.n).applyQuaternion(q);
+        const deep = thick(he, ax, p.n) > THROUGH_DEPTH;
+        for (const side of [1, -1]) {
+          let t0 = Infinity, t1 = -Infinity, n = 0;
+          for (const [a, b] of SAMPLES) {
+            _v.copy(p.c).addScaledVector(p.u, a * p.hu).addScaledVector(p.v, b * p.hv).sub(c).applyQuaternion(q);
+            const hit = slab(_v, _q, side, he);
+            if (!hit || hit[0] > BEHIND_REACH) continue;
+            n++; t0 = Math.min(t0, hit[0]); t1 = Math.max(t1, hit[1]);
+          }
+          if (n && (!deep || n === SAMPLES.length)) (behind[i] ??= []).push({ handle, side, t0, t1, deep });
         }
       });
     }
+    // Walk out from each face of the glass: a wall within a hand's breadth
+    // is cut through, and so is the next one behind it (a shop's front wall,
+    // then the block standing for the shop's interior). A deep block is
+    // opened on its near face only: a round goes in and meets its far side.
+    behind.forEach((list, i) => {
+      if (!list) return;
+      const p = this.panes[i];
+      for (const side of [1, -1]) {
+        const mine = list.filter(b => b.side === side).sort((a, b) => a.t0 - b.t0);
+        let reach = BEHIND_GAP, wall = 0;
+        for (const b of mine) {
+          if (b.t0 > reach) break;
+          const far = b.deep ? Math.max(b.t0, wall) + 0.06 : b.t1 + 0.03;
+          (p.hosts ??= new Set()).add(b.handle);
+          (p.openings ??= []).push({ handle: b.handle, region: { c: p.c, u: p.u, v: p.v, n: p.n, hu: p.hu + 0.01, hv: p.hv + 0.01, lo: side > 0 ? -0.06 : -far, hi: side > 0 ? far : 0.06 } });
+          if (b.deep) break;
+          wall = Math.max(wall, b.t1);
+          reach = Math.max(reach, b.t1 + BEHIND_GAP);
+        }
+      }
+    });
+  }
+
+  // The hole a broken pane leaves in the solid box that holds it, as a slab
+  // across the pane's rectangle: [lo, hi] along its normal from its plane.
+  // A thin host (a façade wall, a tram bulkhead, a booth partition) is cut
+  // right through. A deep one (a car body) only from the pane out to its
+  // nearer face, so the round enters the cabin and meets the far side.
+  _opening(p, c, ax, he) {
+    const m = _p.subVectors(c, p.c).dot(p.n);
+    let R = 0;
+    for (let k = 0; k < 3; k++) R += he[k] * Math.abs(ax[k].dot(p.n));
+    const pad = 0.03, deep = 2 * R > THROUGH_DEPTH;
+    let lo = m - R - pad, hi = m + R + pad;
+    if (deep) { if (hi < -lo) lo = -0.06; else hi = 0.06; }
+    return { c: p.c, u: p.u, v: p.v, n: p.n, hu: p.hu + 0.01, hv: p.hv + 0.01, lo, hi };
+  }
+
+  // Distance from the pane's plane to the drawn surfaces behind it on each
+  // side ([+n, -n]), probed through five points of the pane. A side where
+  // fewer than three probes meet anything is open (Infinity).
+  _depths(pane) {
+    const gen = this._depthsGen(pane);
+    let r = gen.next();
+    while (!r.done) r = gen.next();
+    return r.value;
+  }
+
+  // The same as a generator that yields every few thousand triangles, so
+  // update() can spread the probes over frames.
+  *_depthsGen(pane) {
+    const out = [];
+    const o = new THREE.Vector3(), d = new THREE.Vector3();
+    for (const side of [1, -1]) {
+      let far = 0, n = 0;
+      for (const [a, b] of SAMPLES) {
+        o.copy(pane.c).addScaledVector(pane.u, a * pane.hu).addScaledVector(pane.v, b * pane.hv).addScaledVector(pane.n, side * 0.05);
+        d.copy(pane.n).multiplyScalar(side);
+        const t = yield* this._visualRay(o, d, DEPTH_REACH);
+        if (t !== null) { n++; far = Math.max(far, t + 0.05); }
+      }
+      out.push(n >= 3 ? far : Infinity);
+    }
+    return out;
+  }
+
+  // First opaque level triangle along the ray, by the static batches' tiles.
+  *_visualRay(origin, dir, maxD) {
+    let work = 0;
+    let best = null;
+    const lo = new THREE.Vector3(), ld = new THREE.Vector3(), inv = new THREE.Matrix4();
+    for (const { mesh, tiles, world, box } of this.solids ?? []) {
+      if (!rayBox(origin, dir, box, best ?? maxD)) continue;
+      // In a moved mesh's own space the direction keeps its length, so t
+      // stays a world distance.
+      let o = origin, d = dir;
+      if (world) {
+        inv.copy(mesh.matrixWorld).invert();
+        o = lo.copy(origin).applyMatrix4(inv);
+        d = ld.copy(origin).add(dir).applyMatrix4(inv).sub(o);
+      }
+      const pos = mesh.geometry.attributes.position.array, idx = mesh.geometry.index.array;
+      for (const r of tiles) {
+        const lim = best ?? maxD;
+        if ((work += 8) >= 2000) { work = 0; yield; }
+        if (!rayBox(o, d, r.box, lim)) continue;
+        for (let k = r.start; k + 2 < r.end; k += 3) {
+          const t = rayIdx(o, d, pos, idx[k] * 3, idx[k + 1] * 3, idx[k + 2] * 3);
+          if (t > 1e-4 && t < (best ?? maxD)) best = t;
+          if (++work >= 2000) { work = 0; yield; }
+        }
+      }
+    }
+    return best;
   }
 
   // Small glass mounted on a bigger pane (a notice case on a shelter wall)
@@ -880,8 +1070,11 @@ export class GlassBreak {
     for (const { pane, t } of hits) {
       if (pane.broken) continue;
       if (t > maxD) {
-        // Only the first pane inside the solid: the far side of a car stays.
+        // Only a pane whose hole the impact is in (the window of the car
+        // door that was hit, not the one across the cabin), and only one.
         if (inside || !pane.hosts?.has(host)) continue;
+        const at = wall.point;
+        if (!pane.openings?.some(o => o.handle === host && inRegion(o.region, at, 0.05))) continue;
         inside = true;
       }
       const point = origin.clone().addScaledVector(dir, t);
@@ -1004,6 +1197,15 @@ export class GlassBreak {
       if (!data?.glassPanes || data.glassPanes.every(p => p.broken)) col.setEnabled(false);
     }
     if (pane.colliders.length && this.physics) this.physics._dirty = true;
+    // Glass set inside a solid box leaves a hole in it for rays (shots,
+    // sight, sound). Bodies still meet the box: the hole is never a doorway.
+    if (pane.openings && this.physics?.addOpening) {
+      // The room behind a coarse wall box often has no collision of its own:
+      // stop rays at its drawn back wall instead of letting them fly on.
+      if (!pane.stops && this._depthJob?.pane === pane) this._depthJob = null;
+      const [pos, neg] = pane.stops ??= this._depths(pane);
+      for (const o of pane.openings) { o.region.stopPos = pos; o.region.stopNeg = neg; this.physics.addOpening(o.handle, o.region); }
+    }
     if (twin) return;
     this._debris(pane, point, dir, energy);
     this._border(pane);
@@ -1178,6 +1380,21 @@ export class GlassBreak {
   }
 
   update(dt) {
+    // Probe room depths for the holes a break would cut, a little each frame
+    // (a probe is several ms; a break that comes first probes on the spot).
+    if (this._depthQueue?.length || this._depthJob) {
+      const t0 = performance.now();
+      while (performance.now() - t0 < DEPTH_BUDGET_MS) {
+        if (!this._depthJob) {
+          const p = this._depthQueue.pop();
+          if (!p) break;
+          if (p.stops) continue;
+          this._depthJob = { pane: p, gen: this._depthsGen(p) };
+        }
+        const r = this._depthJob.gen.next();
+        if (r.done) { this._depthJob.pane.stops ??= r.value; this._depthJob = null; }
+      }
+    }
     if (!this.pools) return;
     if (!this._armed) {
       // The pools were drawn while loading. From here an empty pool skips its draw.
@@ -1215,6 +1432,7 @@ export class GlassBreak {
       for (const col of p.colliders) { if (!col.isEnabled()) { col.setEnabled(true); colliders = true; } }
     }
     if (colliders && this.physics) this.physics._dirty = true;
+    this.physics?.clearOpenings?.();
     this.broken = 0;
     this.hits = 0;
     if (!this.pools) return;

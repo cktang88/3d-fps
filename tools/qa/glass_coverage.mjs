@@ -1,8 +1,10 @@
 // Breakable-glass coverage per map, in the shared QA runner.
 // Usage: node tools/qa/glass_coverage.mjs [map ...]   (default: every map)
 // Loads each map, fires real rifle rounds at every registered pane
-// (suites/glass_coverage.script.js) and fails if any pane cannot be hit,
-// does not shatter, stays drawn, keeps its collider shut or misses reset.
+// (suites/glass_coverage.script.js) and fails if any reachable pane
+// does not shatter, stays drawn, stops the next round or sight in its
+// opening, keeps its collider shut or misses reset. Glass with a wall right
+// behind it (within 0.45 m) is listed as backed. GLASS_BACKED=1 lists each.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -34,11 +36,18 @@ for (const [i, id] of ids.entries()) {
   }
   const r = JSON.parse(fs.readFileSync(out, 'utf8')), s = r.data?.script;
   if (r.error || !s) { console.log(`${maps[i]}: ${r.error || 'no data'}`); bad++; continue; }
-  const ok = s.hit === s.panes && s.shattered === s.panes && s.collapsed === s.panes && s.restored === s.panes && s.opened === s.withColliders && !s.failed.length;
+  // A pane no round can reach from an open spot within 3 m of either face
+  // (sealed between solid boxes) is listed but does not fail the run.
+  const ok = s.hit + s.blockedCount === s.panes && s.shattered === s.hit && s.collapsed === s.hit && s.restored === s.panes && s.opened === s.withColliders
+    && s.through + s.backedCount === s.hit && s.sight === s.through && !s.openingsAfterReset && !s.failed.length;
   if (!ok) bad++;
   console.log(`${ok ? 'ok ' : 'BAD'} ${s.map}: ${s.panes} panes (${s.coverage.sheets} split sheets, ${s.embedded} set in solids), hit ${s.hit}, shattered ${s.shattered}, collapsed ${s.collapsed}, colliders opened ${s.opened}/${s.withColliders}, restored ${s.restored}, unlinked glass colliders ${s.coverage.unlinkedColliders}`);
+  console.log(`      shot through the opening: ${s.through}/${s.panes} (${s.throughHosted} of them cut through a solid box, ${s.drawnStop} stopped by the drawn room behind it), sight through ${s.sight}, wall right behind the glass ${s.backedCount}${s.backedCount ? ' ' + JSON.stringify(s.backedByMat) : ''}`);
+  const open = Object.entries(s.noBackstop ?? {});
+  if (open.length) console.log(`      holes cut in a wall with nothing solid within 12 m behind: ${JSON.stringify(s.noBackstop)}`);
   for (const [mat, c] of Object.entries(s.coverage.byMat)) console.log(`      ${mat.padEnd(26)} ${c.type.padEnd(10)} panes ${c.panes} cells ${c.cells} area ${c.area} m² colliders ${c.colliders}`);
-  for (const b of s.blocked) console.log(`      blocked #${b.id} ${b.mat} at ${b.c} (${(b.why || []).join(', ')})`);
-  for (const f of s.failed) console.log(`      failed #${f.id} ${f.mat}: ${f.why}`);
+  for (const b of s.blocked) console.log(`      unreachable #${b.id} ${b.mat} at ${b.c} (first solid either side: ${(b.why || []).join(', ')})`);
+  for (const f of s.failed) console.log(`      failed #${f.id} ${f.mat} at ${f.c}: ${f.why}${f.beyond !== undefined ? ` (hit ${f.beyond} m past the pane)` : ''}`);
+  if (process.env.GLASS_BACKED) for (const b of s.backed) console.log(`      backed #${b.id} ${b.mat} at ${b.c}: ${b.surface} ${b.beyond} m behind`);
 }
 process.exit(bad ? 1 : 0);

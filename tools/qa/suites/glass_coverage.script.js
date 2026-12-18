@@ -1,11 +1,13 @@
 // Fire real rounds at every registered pane of the loaded map (tools/qa/glass_coverage.mjs).
 // Each pane must take a hit, shatter within a dozen rifle rounds, collapse in
-// its batch, open its colliders to sight and shots, and come back on reset.
+// its batch, let the next round and sight through the opening (unless a wall
+// stands right behind the glass: counted as backed), open its colliders, and
+// come back on reset.
 (async () => {
   const g = window.__game, gb = g.glass, ph = g.physics, V = g.player.position.constructor;
   const WORLD = 1;
   const rifle = { id: 'qa', velocity: 900, penetration: 1, damage: [30, 22], range: [20, 40], headMult: 1 };
-  const out = { map: g.mapId, coverage: gb.coverage(), panes: 0, hit: 0, shattered: 0, collapsed: 0, opened: 0, withColliders: 0, restored: 0, blocked: [], failed: [], ms: 0 };
+  const out = { map: g.mapId, coverage: gb.coverage(), panes: 0, hit: 0, shattered: 0, collapsed: 0, opened: 0, withColliders: 0, restored: 0, through: 0, throughHosted: 0, drawnStop: 0, noBackstop: {}, sight: 0, backed: [], blocked: [], failed: [], ms: 0 };
   const t0 = performance.now();
   const fire = (from, dir) => {
     const b = g.ballistics.fire(null, from, dir, rifle);
@@ -23,14 +25,15 @@
     let got = false;
     // Approach from either face, then a few points across it.
     const offsets = [[0, 0], [0.3, 0.2], [-0.3, -0.2], [0.25, -0.3], [-0.25, 0.3]];
-    for (const side of [1, -1]) {
+    for (const [side, back] of [[1, 0.6], [-1, 0.6], [1, 0.2], [-1, 0.2], [1, 1.6], [-1, 1.6], [1, 3], [-1, 3]]) {
       for (const [a, b] of offsets) {
         const target = at.clone().addScaledVector(p.u, a * p.hu).addScaledVector(p.v, b * p.hv);
         const dir = p.n.clone().multiplyScalar(-side);
-        const from = target.clone().addScaledVector(p.n, side * 0.6);
+        const from = target.clone().addScaledVector(p.n, side * back);
+        if (ph.raycast(from, dir, 1e-3, WORLD, undefined, true)) continue; // the muzzle would be inside a solid
         const hp = p.hp;
         fire(from, dir);
-        if (p.hp < hp || p.broken) { got = { from, dir }; break; }
+        if (p.hp < hp || p.broken) { got = { from, dir, back }; break; }
       }
       if (got) break;
     }
@@ -50,6 +53,37 @@
     const r = p.refs[0], a = r.attr.array, i0 = r.verts[0], i1 = r.verts[r.verts.length - 1];
     if (a[i0 * 3] === a[i1 * 3] && a[i0 * 3 + 1] === a[i1 * 3 + 1] && a[i0 * 3 + 2] === a[i1 * 3 + 2]) out.collapsed++;
     else out.failed.push({ ...desc(p), why: 'not collapsed' });
+    // A round fired through the opening reaches beyond it: past the pane,
+    // and past the solid box it sat in (a façade wall, a car door).
+    {
+      ph._dirty = true; ph.step(1 / 60);
+      const dirN = got.dir.dot(p.n) > 0 ? 1 : -1;
+      let far = 0;
+      for (const o of p.openings ?? []) far = Math.max(far, dirN > 0 ? o.region.hi : -o.region.lo);
+      const hit = g.ballistics._worldHit(got.from, got.dir, 40);
+      const beyond = hit ? hit.point.clone().sub(at).dot(got.dir) : Infinity;
+      const host = hit && p.hosts?.has(hit.collider.handle);
+      // Stopped inside the pane's own hole, or by the wall it is set in?
+      const inHole = host && (p.openings ?? []).some(o => o.handle === hit.collider.handle && ph._inOpening([o.region], hit.point.x, hit.point.y, hit.point.z));
+      const drawn = hit?.data?.backstop && beyond > 0.02; // the drawn room behind a coarse wall box
+      if (drawn) out.drawnStop++;
+      if (!hit || drawn || beyond > far + 0.45 || (host && beyond > 0.05 && !inHole)) {
+        out.through++;
+        if (p.hosts?.size) {
+          out.throughHosted++;
+          // Nothing solid within 12 m past a hole cut in a wall: the room
+          // behind it has no collision of its own.
+          if (beyond > 12) out.noBackstop[p.material.name] = (out.noBackstop[p.material.name] ?? 0) + 1;
+        }
+        const look = got.from.clone().addScaledVector(got.dir, got.back + Math.min(beyond - 0.05, far + 0.4));
+        if (ph.lineOfSight(got.from, look)) out.sight++;
+        else {
+          const h = ph.raycast(got.from, got.dir, got.from.distanceTo(look), WORLD);
+          out.failed.push({ ...desc(p), why: `sight blocked by ${h?.data?.surface}${h?.data?.clip ? ' clip' : ''}${h?.data?.glass ? ' glass' : ''} at ${h?.distance.toFixed(2)}`, beyond });
+        }
+      } else if (host) out.failed.push({ ...desc(p), why: 'round stopped in its host', beyond: +beyond.toFixed(3), far: +far.toFixed(3) });
+      else out.backed.push({ ...desc(p), beyond: +beyond.toFixed(3), surface: hit.data?.surface });
+    }
     if (p.colliders.length) {
       out.withColliders++;
       ph._dirty = true; ph.step(1 / 60);
@@ -59,6 +93,8 @@
       if (!ours) out.opened++;
       else out.failed.push({ ...desc(p), why: 'collider still blocks', to: [to.x, to.y, to.z] });
     }
+    // Each pane on its own: nothing broken earlier opens the way for it.
+    gb.reset(); ph._dirty = true; ph.step(1 / 60);
   }
   // Panes left whole by a sibling's collider cut are counted in blocked.
   const broken = gb.broken;
@@ -70,11 +106,16 @@
     if (!p.broken && live) out.restored++;
   }
   out.brokenBeforeReset = broken;
+  out.openingsAfterReset = ph.openings?.size ?? 0;
   out.ms = Math.round(performance.now() - t0);
   out.blockedByMat = {};
   for (const b of out.blocked) out.blockedByMat[b.mat] = (out.blockedByMat[b.mat] ?? 0) + 1;
   out.embedded = gb.panes.filter(p => p.hosts?.size).length;
   out.twins = gb.panes.filter(p => p.twins?.length).length;
+  out.backedCount = out.backed.length;
+  out.backedByMat = {};
+  for (const b of out.backed) out.backedByMat[b.mat] = (out.backedByMat[b.mat] ?? 0) + 1;
+  out.backed = out.backed.slice(0, 40);
   out.blocked = out.blocked.slice(0, 40);
   out.failed = out.failed.slice(0, 40);
   out.blockedCount = out.panes - out.hit;
