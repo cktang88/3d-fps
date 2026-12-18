@@ -994,7 +994,31 @@ const _cl = { lp: new THREE.Vector3(), rp: new THREE.Vector3(), d: new THREE.Vec
 const wpos = (o, out) => out.setFromMatrixPosition(o.matrixWorld);
 const wquat = (o, out) => { o.matrixWorld.decompose(_wv, out, _ws); return out; };
 const wrapPi = (a) => THREE.MathUtils.euclideanModulo(a + Math.PI, 2 * Math.PI) - Math.PI;
-const GAIT_KEYS = ['walk', 'run', 'sprint', 'crouchWalk'];
+// Upper body over the gait cycle for a rifleman at low ready, as semi-amplitudes in degrees at these ground
+// speeds (m/s). Thorax yaw follows Pontzer et al. 2009 (shoulders 8° peak to peak walking at 1.5 m/s, 17.5°
+// running at 3 m/s with weighted arms, 24° with free arms, 36° with the arms held to the chest); a rifle ties
+// both arms to a 3.5 kg mass in front, so its inertia is close to the weighted-arms case. Roll (the stance-side
+// shoulder dipping) follows the CMU cycles in super-shot's stride.js (±1.7° walking, ±2.9° running). Pitch is
+// the trunk flexing as each step loads (Seay 2011: a rifle shrinks sagittal trunk motion); shrug is the
+// clavicles dropping under the arms' and rifle's inertia at loading; gunPitch the muzzle dip with each step.
+// lean adds forward trunk inclination with speed (7° self-selected at 3.4 m/s, Teng & Powers 2014).
+// Sources and measured values: tools/qa/gait_symmetry.test.mjs.
+const UB_SPEEDS = [0.5, 1.2, 2.0, 3.3, 5.5];
+const UB = {
+  yaw: [1.5, 3, 4.5, 6.5, 8],
+  roll: [0.8, 1.6, 2, 2.6, 3],
+  pitch: [0.3, 0.7, 1, 1.4, 1.8],
+  shrug: [0.5, 1, 1.6, 2.5, 3],
+  gunPitch: [0.3, 0.6, 0.8, 1.1, 1.5],
+  lean: [1.5, 8, 4, 2.5, 0],
+};
+function ubAmp(row, sp) {
+  const s = UB_SPEEDS;
+  if (sp <= s[0]) return row[0] * DEG * Math.max(0, sp / s[0]);
+  for (let i = 1; i < s.length; i++) if (sp < s[i]) return (row[i - 1] + (row[i] - row[i - 1]) * (sp - s[i - 1]) / (s[i] - s[i - 1])) * DEG;
+  return row[s.length - 1] * DEG;
+}
+const GAIT_KEYS =['walk', 'run', 'sprint', 'crouchWalk'];
 const PLAYER_POSE_KEYS = ['jump', 'jumpStart', 'jumpLand', 'slide'];
 
 // Between animation samples only the placement of the body changes.
@@ -1208,6 +1232,11 @@ export class Character {
     this.hitDrop = this.hitWeight = 0;
     this.fireKick = 0;
     this.kickRoll = 0;
+    // Gait-driven upper body (radians, recomputed each posed frame by _gaitUpper).
+    this.gu = { yaw: 0, roll: 0, pitch: 0, shrug: 0, gunYaw: 0, gunPitch: 0, gunRoll: 0 };
+    this._pyC = this._pyS = 0; // running estimate of the pelvis yaw's first harmonic over the gait phase
+    this._pelvisBins = new Float32Array(32); // pelvis yaw and tilt over the last cycle, 16 phase bins each
+    this._fireAge = 9; this.steadyW = 0;
     this.oneShot = null; // { name, t, dur, rate }
     this._fl = [0, 1].map(() => ({ A: new THREE.Vector3(), AQ: new THREE.Quaternion(), P: new THREE.Vector3(), TA: new THREE.Vector3(), Ap: new THREE.Vector3(), TAp: new THREE.Vector3(), fin: new THREE.Vector3(), vInit: false, arc: 0, hT: 0, minT: 0, anchor: 0, yaw: 0, ay: 0, w: 0, tipLift: 0, ankleVy: 0, onSurface: false, locked: false, step: null, init: false, minH: 0, h: 0, gy: 0, gyT: 0, gx: 1e9, gz: 0 }));
     this._pelvis = 0;
@@ -1390,6 +1419,7 @@ export class Character {
     this.dblend?.reset(); this._dbSig = undefined; this._procSaved = false;
     this.bodyYaw = bot ? bot.yaw + this.stanceYaw : 0;
     this.twist = 0; this.lean = 0; this.fwdLean = 0; this.yawRate = 0;
+    this._pyC = this._pyS = 0; this._pelvisYaw = this._pelvisTilt = undefined; this._fireAge = 9; this.steadyW = 0;
     this.speedS = 0; this._tvx = 0; this._tvz = 0; this._travel = 0; this._lastX = undefined;
     this.root.visible = true;
     this.root.rotation.set(0, this.bodyYaw, 0);
@@ -1403,6 +1433,7 @@ export class Character {
 
   onFire(bot) {
     this.fireKick = 1;
+    this._fireAge = 0;
     this.kickRoll = (Math.random() * 2 - 1);
     // Recoil impulses on the weapon root (critically damped springs; the IK'd arms ride along).
     const st = bot?.weapon?.stats;
@@ -1601,6 +1632,7 @@ export class Character {
     root.rotation.set(-this.fwdLean * gaitLean * turnLean, this.bodyYaw, this.lean * gaitLean * turnLean);
 
     this.fireKick = Math.max(0, this.fireKick - dt * 12);
+    this._fireAge += dt;
 
     // --- LOD: distant / off-screen bots animate at a reduced rate ---
     this._lodAcc += dt;
@@ -1861,6 +1893,81 @@ export class Character {
     this._animDt = dt;
   }
 
+  /**
+   * Upper body over the gait cycle, from the legs as posed this frame (bots only; the player's body
+   * keeps the clip). Writes this.gu (radians):
+   *   yaw, roll  added to the spine so the thorax turns against the pelvis (leading it slightly; Preece
+   *              et al. 2016) and dips toward the stance side, instead of riding the pelvis;
+   *   pitch      forward lean with speed plus the trunk flexing as each step loads;
+   *   shrug      clavicle elevation (negative = shoulders drop under the rifle at loading);
+   *   gun*       what the rifle takes of that: the arms absorb most of it, so the muzzle traces a small
+   *              figure-8 (yaw once per stride, pitch once per step) that grows with speed.
+   * Aiming steadies the trunk and nearly freezes the gun; firing freezes it.
+   */
+  _gaitUpper(bot, prone) {
+    const gu = this.gu, b = this.bones, dt = this._animDt || 1 / 60;
+    gu.yaw = gu.roll = gu.pitch = gu.shrug = gu.gunYaw = gu.gunPitch = gu.gunRoll = 0;
+    if (this.player || !b.lUp || !b.rUp) return gu;
+    // Pelvic rotation and obliquity from the hip joints, about their running means. The spine inherits
+    // both from the hips, so they are cancelled before the thorax gets its own motion.
+    const l = b.lUp.matrixWorld.elements, r = b.rUp.matrixWorld.elements;
+    const swing = wrapPi(Math.atan2(l[14] - r[14], r[12] - l[12]) - this.bodyYaw);
+    const tilt = Math.atan2(l[13] - r[13], Math.hypot(r[12] - l[12], r[14] - l[14])); // + = left hip higher
+    const reset = this._pelvisYaw === undefined || Math.abs(swing - this._pelvisYaw) > 0.6 || Math.abs(tilt - this._pelvisTilt) > 0.4;
+    this._pelvisYaw = reset ? swing : damp(this._pelvisYaw, swing, 1.5, dt);
+    this._pelvisTilt = reset ? tilt : damp(this._pelvisTilt, tilt, 1.5, dt);
+    // Locomotion weight and the left foot's mid-support phase, blended over the active cycles.
+    let w = 0, sc = 0, ss = 0;
+    for (const m of this.mocapActions) {
+      if (m.w < 0.001) continue;
+      const a = 2 * Math.PI * (m.d.support ?? 0.17);
+      w += m.w; sc += m.w * Math.cos(a); ss += m.w * Math.sin(a);
+    }
+    const sp = this.speedS, th = 2 * Math.PI * this.gaitPhase;
+    const mid = w > 0.001 ? Math.atan2(ss, sc) : 2 * Math.PI * 0.17;
+    const move = smoothstep(clamp((sp - 0.3) / 0.6, 0, 1)) * Math.min(1, w) * (1 - prone);
+    // While walking, the means come from the last cycle sampled over the gait phase (a running average
+    // lets a quarter of a slow stride's rotation through); standing, from the running average.
+    const bins = this._pelvisBins, bi = Math.floor(this.gaitPhase * 16) % 16;
+    if (reset) { bins.fill(swing, 0, 16); bins.fill(tilt, 16); }
+    bins[bi] = swing; bins[16 + bi] = tilt;
+    let my = 0, mt = 0;
+    for (let i = 0; i < 16; i++) { my += bins[i]; mt += bins[16 + i]; }
+    const oy = clamp(swing - (my / 16 * move + this._pelvisYaw * (1 - move)), -0.3, 0.3);
+    const ot = clamp(tilt - (mt / 16 * move + this._pelvisTilt * (1 - move)), -0.2, 0.2);
+    // First harmonic of the pelvic rotation over the gait phase (~0.5 s memory): its phase is what the
+    // thorax opposes, whatever the blend of cycles (forward, backpedal, sidestep).
+    const k = 1 - Math.exp(-2 * dt), c = Math.cos(th), s = Math.sin(th);
+    this._pyC += (2 * oy * c - this._pyC) * k;
+    this._pyS += (2 * oy * s - this._pyS) * k;
+    // Steadiness: shouldered at the ready, more so while firing (the shooter drives the gun onto the aim).
+    const alert = bot.aimUp !== false;
+    this.steadyW = damp(this.steadyW, alert ? (this._fireAge < 0.6 ? 1 : 0.75) : 0, 8, dt);
+    const steady = this.steadyW, torso = 1 - 0.5 * steady, gunK = (1 - steady) * (1 - this.oneShotW);
+    const crouch = 1 - 0.3 * this.crouchMove;
+    // Thorax yaw (world): opposed to the pelvis, leading it by 30° walking → 50° running.
+    const amp = Math.hypot(this._pyC, this._pyS);
+    const lead = (30 + 20 * clamp((sp - 1.2) / 2.1, 0, 1)) * DEG;
+    const wave = amp > 1e-4 ? -(this._pyC * Math.cos(th + lead) + this._pyS * Math.sin(th + lead)) / amp : 0;
+    const fwd = Math.abs(Math.cos(this.velRel || 0)); // sidesteps barely rotate the trunk
+    const yawT = ubAmp(UB.yaw, sp) * wave * smoothstep(clamp(amp / (1.5 * DEG), 0, 1)) * (0.35 + 0.65 * fwd) * move * torso * crouch;
+    // Thorax roll (world, + = left shoulder higher): the stance-side shoulder dips, deepest at mid-support.
+    const rollT = -ubAmp(UB.roll, sp) * Math.cos(th - mid) * move * torso * crouch;
+    gu.yaw = yawT - oy * (1 - prone);
+    gu.roll = rollT - ot * (1 - prone);
+    // Trunk flexion: lean with speed, plus a flex at each loading (twice per stride).
+    const load = Math.cos(2 * (th - mid));
+    gu.pitch = (ubAmp(UB.lean, sp) + ubAmp(UB.pitch, sp) * load * torso) * move * (1 - 0.6 * this.crouchMove);
+    gu.shrug = -ubAmp(UB.shrug, sp) * Math.cos(2 * (th - mid) - 0.4) * move * (1 - 0.6 * steady);
+    // Rifle: the arms pass on ~40% of the thorax yaw and half its roll; the muzzle dips as each step
+    // lands. The sprint carry hangs from the sling hand and swings more.
+    const carry = this.carryW || 0;
+    gu.gunYaw = yawT * (0.4 + 0.3 * carry) * gunK;
+    gu.gunRoll = -rollT * (0.5 + 0.5 * carry) * gunK;
+    gu.gunPitch = -ubAmp(UB.gunPitch, sp) * Math.cos(2 * (th - mid) - 0.6) * (1 + 0.5 * carry) * move * gunK;
+    return gu;
+  }
+
   /** Procedural layer applied on top of the sampled pose, then weapon + IK + matrices. */
   _afterPose(bot) {
     if (this._hidden) {
@@ -1930,26 +2037,19 @@ export class Character {
     // The clips key the spine's rotation only. Restore its fixed offset
     // before posing so repeated leans never accumulate on the bind pose.
     if (this._spineOffset) b.spine.position.copy(this._spineOffset);
-    // Counter-rotate the trunk against the gait's pelvic rotation. The mocap pelvis turns ±5° per
-    // walking stride and ±12° running, and the spine inherited it: shoulders and rifle swung with
-    // the hips (a waddle). Gait studies show the thorax turning against the pelvis; a rifleman at the
-    // ready keeps his shoulders square to the aim, so cancel the swing about its running mean.
-    let counter = 0;
-    if (!this.player && b.lUp && b.rUp) {
-      const l = b.lUp.matrixWorld.elements, r = b.rUp.matrixWorld.elements, dt = this._animDt || 1 / 60;
-      const swing = wrapPi(Math.atan2(l[14] - r[14], r[12] - l[12]) - this.bodyYaw);
-      this._pelvisYaw = this._pelvisYaw === undefined || Math.abs(swing - this._pelvisYaw) > 0.6 ? swing : damp(this._pelvisYaw, swing, 1.5, dt);
-      counter = -clamp(swing - this._pelvisYaw, -0.3, 0.3) * Character.TRUNK_COUNTER * (1 - prone);
-    }
+    // Upper body over the gait cycle (thorax counter-rotation, stance-side dip, loading flexion, lean).
+    const gu = this._gaitUpper(bot, prone);
+    _v6.set(-Math.sin(aimYaw), 0, -Math.cos(aimYaw)); // aim forward (flat): roll axis
     for (let i = 0; i < 3; i++) {
       const bone = chain[i];
       // Twist about up, pitch about aim-right, plus recoil.
       // Part of the aim pitch (the arms carry the rest), plus an aggressive forward lean when planted.
-      let p = (pitch * 0.45 - this.leanIn - Character.CROUCH_LEAN * this.crouchMove) * share[i] * (1 - prone);
+      let p = (pitch * 0.45 - this.leanIn - Character.CROUCH_LEAN * this.crouchMove - gu.pitch) * share[i] * (1 - prone);
       if (i === 2) p += this.fireKick * 0.05;
-      _q3.setFromAxisAngle(UP, (this.twist * (1 - prone) + counter) * share[i]);
+      _q3.setFromAxisAngle(UP, (this.twist * (1 - prone) + gu.yaw) * share[i]);
       _q4.setFromAxisAngle(_v5, p);
       _q3.premultiply(_q4);
+      if (gu.roll) _q3.premultiply(_q4.setFromAxisAngle(_v6, gu.roll * share[i]));
       // Balance over the legs before twisting toward the target, even while strafing.
       if (i === 0 && balance) _q3.multiply(_q4.setFromAxisAngle(_v3.setFromMatrixColumn(root.matrixWorld, 0), balance));
       if (i === 2 && this.fireKick > 0) { _q4.setFromAxisAngle(UP, this.kickRoll * this.fireKick * 0.03); _q3.premultiply(_q4); }
@@ -2027,12 +2127,25 @@ export class Character {
       }
       this._refreshArm(b.rSh, b.rArm, b.rFore, b.rHand);
       this._refreshArm(b.lSh, b.lArm, b.lFore, b.lHand);
+      if (gu.shrug) { this._shrug(b.rSh, b.rArm, b.rFore, b.rHand, gu.shrug); this._shrug(b.lSh, b.lArm, b.lFore, b.lHand, gu.shrug); }
     }
     const rw = this._placeWeapon(bot, pitch, aimYaw);
     root.updateMatrixWorld(true);
     this._matrixFrame = this._frame;
     if (rw !== undefined) this._updateMag(bot, rw);
     if (!this.player && bot.game?.frame !== undefined) root.markBody(bot.game.frame);
+  }
+
+  /** Raise (+) or drop (−) a shoulder by turning its clavicle toward / away from up. */
+  _shrug(sh, arm, fore, hand, angle) {
+    if (!sh || sh.parent !== this.bones.spine2 || arm?.parent !== sh) return;
+    wpos(arm, _v1).sub(wpos(sh, _v2));
+    _v1.crossVectors(_v1, UP);
+    if (_v1.lengthSq() < 1e-8) return;
+    // (clavicle × up) turns the clavicle toward up for a positive angle
+    _q4.setFromAxisAngle(_v1.normalize(), angle);
+    this._rotateW(sh, _q4);
+    this._refreshLimb(arm, fore, hand);
   }
 
   _refreshArm(sh, arm, fore, hand) {
@@ -2118,8 +2231,9 @@ export class Character {
     // so a bot leaving a sprint does not keep the sideways tilt while aiming.
     const low = this.readyW * (1 - this.carryW) * (1 - rw);
     const carry = (this.player ? 1 : this.readyW) * this.carryW * (1 - rw);
-    _e1.set(pitch * (1 - low * 0.5 - carry) + this.rc.pitch.x - rw * 0.32 - low * 0.6 - carry * 0.7,
-      aimYaw + this.rc.yaw.x + rw * 0.22 + carry * 0.6, rw * 0.5 + carry * 0.3, 'YXZ');
+    const gu = this.gu; // gait sway the arms pass on to the rifle (zero for the player's body)
+    _e1.set(pitch * (1 - low * 0.5 - carry) + this.rc.pitch.x - rw * 0.32 - low * 0.6 - carry * 0.7 + gu.gunPitch,
+      aimYaw + this.rc.yaw.x + rw * 0.22 + carry * 0.6 + gu.gunYaw, rw * 0.5 + carry * 0.3 + gu.gunRoll, 'YXZ');
     _q1.setFromEuler(_e1);
     // --- position: butt in the shoulder pocket (between the shoulder joint and the sternum) ---
     _v5.set(-Math.sin(aimYaw), 0, -Math.cos(aimYaw)); // aim forward (flat)
@@ -3204,7 +3318,6 @@ Character.CORPSE_TIME = 7;
 Character.STANCE_YAW = -30 * DEG; // hips 30° to the firing side (TC 3-22.9)
 Character.TWIST_TRIM = -12 * DEG; // shoulders stay ~12° bladed
 CharacterTemplate.symmetricGait = true; // mirror-average the mocap cycles (QA can disable it to measure the source asymmetry)
-Character.TRUNK_COUNTER = 1.1; // shoulders vs the gait's pelvic rotation: 1 = square to the aim, >1 turns slightly against the hips
 Character.LEAN_IN = 0.09; // rad of extra forward lean when planted and aiming
 Character.POCKET_Y = 0.06; // shoulder-pocket height trim (m): bore ≈ 6.5 cm under the eye
 Character.CROUCH_DROP = 0.24; // crouch-walk pelvis drop (m): hips ~0.97 → ~0.73, knees ~80–95° in stance
