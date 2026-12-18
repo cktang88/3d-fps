@@ -589,7 +589,10 @@ export function build(level) {
     { pos: [12.6, 1.6, 21.5], min: [5, 0.2, 19.95], max: [20.2, 3.45, 23.05], mirror: 7, interior: true },
   ];
   // Every lamp, lightbox and lit sign is baked into an irradiance volume (LampBake.js).
-  level.lampBake = { min: [-44, -1.5, -50], max: [44, 10.5, 32], surfaceGain: 4 };
+  // detailGain keeps the judged balance: until December 2026 the emitter pass
+  // also counted the far-LOD copies of the detail batches, so the lamp glass
+  // built in the detail layers was lit and tuned at twice its flux.
+  level.lampBake = { min: [-44, -1.5, -50], max: [44, 10.5, 32], surfaceGain: 4, detailGain: 2 };
   // Still air inside the tram saloons: the night haze thins there (Level meter).
   level.clearAir = [
     ...[-12.6, 12.6].map((x) => new THREE.Box3(V(x - 7.55, 0.2, 20.2), V(x + 7.55, 3.4, 22.8))),

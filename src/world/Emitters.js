@@ -35,7 +35,7 @@ function visibleChain(o) { for (let p = o; p; p = p.parent) if (!p.visible) retu
  * @param opts.cell cluster size in metres
  * @param opts.lampMin radiance luminance above which a surface counts as a lamp (halos)
  */
-export function extractEmitters(level, { cell = 0.6, lampMin = 1.5, lampCell = 0.9 } = {}) {
+export function extractEmitters(level, { cell = 0.6, lampMin = 1.5, lampCell = 0.9, detailGain = 1 } = {}) {
   const bins = new Map(), lampBins = new Map();
   const add = (map, key, p, n, rgb, size) => {
     let b = map.get(key);
@@ -54,10 +54,14 @@ export function extractEmitters(level, { cell = 0.6, lampMin = 1.5, lampCell = 0
     const groups = Array.isArray(o.material) && g.groups.length ? g.groups : [{ start: 0, count: Infinity, materialIndex: 0 }];
     const col = g.attributes.color, idx = g.index;
     const instances = o.isInstancedMesh ? o.count : 1;
+    // detailGain weights the merged detail layers' glass (DetailLayer names them detail-*).
+    const weight = o.name.startsWith('detail-') ? detailGain : 1;
     for (const grp of groups) {
       const rad = radianceOf(o, mats[grp.materialIndex ?? 0]);
       if (!rad) continue;
-      const total = idx ? idx.count : pos.count;
+      // Merged detail batches append far-LOD index copies after the main
+      // region (StaticBatch addFarLod): count each surface once.
+      const total = idx ? Math.min(idx.count, o.userData.mainCount ?? idx.count) : pos.count;
       const start = Math.max(0, grp.start), end = Math.min(total, grp.start + grp.count);
       for (let inst = 0; inst < instances; inst++) {
         _w.copy(o.matrixWorld);
@@ -87,8 +91,9 @@ export function extractEmitters(level, { cell = 0.6, lampMin = 1.5, lampCell = 0
             : (Math.abs(_n.y) > Math.abs(_n.z) ? (_n.y > 0 ? 2 : 3) : (_n.z > 0 ? 4 : 5));
           const key = `${Math.floor(p.x / cell)},${Math.floor(p.y / cell)},${Math.floor(p.z / cell)},${ax}`;
           const size = Math.sqrt(area) * 0.5;
-          add(bins, key, p, _n, [r * area, gg * area, bb * area], size);
-          if (L >= lampMin) add(lampBins, `${Math.floor(p.x / lampCell)},${Math.floor(p.y / lampCell)},${Math.floor(p.z / lampCell)}`, p, _n, [r * area, gg * area, bb * area], size);
+          const w = area * weight;
+          add(bins, key, p, _n, [r * w, gg * w, bb * w], size);
+          if (L >= lampMin) add(lampBins, `${Math.floor(p.x / lampCell)},${Math.floor(p.y / lampCell)},${Math.floor(p.z / lampCell)}`, p, _n, [r * w, gg * w, bb * w], size);
         }
       }
     }

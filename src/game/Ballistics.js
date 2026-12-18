@@ -144,14 +144,7 @@ export class Ballistics {
   // The first solid hit along the ray. Clip barriers only keep players
   // out, so a shot passes through them without a mark.
   _worldHit(origin, dir, dist) {
-    const phys = this.game.physics;
-    let hit = phys.raycast(origin, dir, dist, G.WORLD);
-    for (let i = 0; hit?.data?.clip && i < 4; i++) {
-      const skipped = hit.distance;
-      const next = phys.raycast(hit.point, dir, dist - skipped, G.WORLD, hit.collider);
-      if (next) next.distance += skipped;
-      hit = next;
-    }
+    const hit = this.game.physics.raycast(origin, dir, dist, G.WORLD, undefined, true);
     return hit && !hit.data?.clip ? hit : null;
   }
 

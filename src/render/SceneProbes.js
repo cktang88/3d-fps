@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { copyToSlot } from './LightPool.js';
 
 /**
  * Scene-captured reflection probes. A night map is lit by its own lamps, so a
@@ -413,8 +414,9 @@ function lightFace(pool, cam, eye) {
     const c = cands[i], L = s.light;
     s.src = null; s.fading = false;
     if (!c) { L.intensity = 0; return; }
-    L.color.copy(c.l.color); L.intensity = c.l.intensity;
-    L.distance = c.l.distance; L.decay = c.l.decay; L.position.copy(c.p);
+    // The same encoding as a game frame, so a capture does not add a baked
+    // lamp's diffuse on top of the bake.
+    copyToSlot(L, c.l); L.position.copy(c.p);
   });
 }
 

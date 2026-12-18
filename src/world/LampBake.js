@@ -34,9 +34,9 @@ const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
  * @param opts.eps irradiance below which a light's reach ends
  * @param opts.reach hard limit on any light's reach (m)
  */
-export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, reach = 24, gain = 1, surfaceGain = 1 } = {}) {
+export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, reach = 24, gain = 1, surfaceGain = 1, detailGain = 1 } = {}) {
   const t0 = performance.now();
-  const { vpls, lamps } = extractEmitters(level);
+  const { vpls, lamps } = extractEmitters(level, { detailGain });
   level.lamps = lamps;
   const n = [0, 1, 2].map(i => Math.max(2, Math.ceil((max[i] - min[i]) / cell[i]) + 1));
   const [nx, ny, nz] = n, N = nx * ny * nz;

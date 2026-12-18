@@ -362,11 +362,23 @@ const REPAINT_FRAG = /* glsl */`
 
 // Pool copies of baked lamps carry a negative cutoff (LightPool): they add
 // their specular only, as the bake already holds their diffuse light.
+const POINT_HEAD = 'pointLight = pointLights[ i ];';
+// Every other lit material (glass, unify opt-outs) decodes those pool lights
+// back to an ordinary lamp: the true cutoff, and the decay without the radius
+// packed above it. Unified materials replace this chunk with bakedLightsChunk().
+export const POOL_DECODE = ' if ( pointLight.distance < 0.0 ) { pointLight.distance = - pointLight.distance; pointLight.decay -= 4.0 * floor( pointLight.decay * 0.25 ); }';
+{
+  const src = THREE.ShaderChunk.lights_fragment_begin;
+  if (src.includes(POINT_HEAD) && !src.includes(POOL_DECODE)) THREE.ShaderChunk.lights_fragment_begin = src.replace(POINT_HEAD, POINT_HEAD + POOL_DECODE);
+  else console.info('[render] Pool light decoding skipped (three lighting chunk changed)');
+}
 let bakedChunk = null;
-function bakedLightsChunk() {
+export function bakedLightsChunk() {
   if (bakedChunk) return bakedChunk;
-  let src = THREE.ShaderChunk.lights_fragment_begin;
-  const head = 'pointLight = pointLights[ i ];';
+  // Built from the shared chunk (with the Renderer's patches), minus the plain
+  // decoding: the bake needs the sign of the cutoff to drop the lamp's diffuse.
+  let src = THREE.ShaderChunk.lights_fragment_begin.replace(POOL_DECODE, '');
+  const head = POINT_HEAD;
   const at = src.indexOf(head), re = at < 0 ? -1 : src.indexOf('RE_Direct( directLight,', at);
   const end = re < 0 ? -1 : src.indexOf(';', re);
   if (end < 0 || !src.includes('PointLight pointLight;')) return (bakedChunk = '#include <lights_fragment_begin>');
