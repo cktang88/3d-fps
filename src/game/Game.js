@@ -22,7 +22,7 @@ import { AdaptiveQuality } from '../render/Adaptive.js';
 import { Physics, G } from '../core/Physics.js';
 import { Input } from '../core/Input.js';
 import { SquadCalls } from './SquadCalls.js';
-import { Audio, metalWeight } from '../core/Audio.js';
+import { Audio, metalWeight, ricochetChance, ricochetPropensity } from '../core/Audio.js';
 import { Assets } from '../core/Assets.js';
 import { Materials } from '../world/Materials.js';
 import { Level, levelHDRI } from '../world/Level.js';
@@ -835,12 +835,16 @@ export class Game {
 
   // ------------------------------------------------------------------ combat hooks
   onBulletImpact(point, normal, surface, dir, bullet, exit = false) {
-    this.effects.impact(point, normal, surface, dir);
+    const own = bullet?.owner === this.player;
+    // Metal looks and sounds by its weight: sheet is holed, plate dents.
+    const weight = surface === 'metal' && dir ? this._metalWeight(point, dir) : undefined;
+    // One roll decides a ricochet for both its whine and its spark streak.
+    const ricochet = !exit && !!dir && !!normal && Math.random() < ricochetChance(ricochetPropensity(surface), dir.dot(normal), own);
+    this.effects.impact(point, normal, surface, dir, { weight, ricochet, exit });
     if (exit || point.distanceTo(this.player.position) > 46) return;
     const audio = this.audio;
     if (!audio.bulletImpact) return audio.impact?.(point, surface);
-    const weight = surface === 'metal' ? this._metalWeight(point, dir) : undefined;
-    audio.bulletImpact(point, surface, { normal, dir, own: bullet?.owner === this.player, weight });
+    audio.bulletImpact(point, surface, { normal, dir, own, weight, ricochet });
   }
 
   // How heavy a metal surface sounds: a collider's own `weight` tag if it

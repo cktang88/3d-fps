@@ -102,6 +102,11 @@ export function ricochetChance(propensity, dn, own = false) {
   return propensity * (.04 + .5 * graze) * (own ? .5 : 1);
 }
 
+/** A collider tag's ricochet propensity (for ricochetChance), shared with the visuals. */
+export function ricochetPropensity(surface) {
+  return IMPACT_SURFACES[SURFACE_ALIAS[surface] ?? surface]?.rico ?? 0;
+}
+
 /**
  * How heavy a metal surface sounds, from a box collider's half extents
  * (null for other shapes: medium). Thin plates and slim rails ring light;

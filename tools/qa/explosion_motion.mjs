@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Effects } from '../../src/render/Effects.js';
 import { LightPool } from '../../src/render/LightPool.js';
 import { blastTexture } from '../../src/render/BlastTexture.js';
+import { AFTERMATH, hazeOpacity } from '../../src/render/Aftermath.js';
 
 // Inspect the actual linear light and coverage of every tile, including the
 // transparent gutter that keeps neighbouring flames from showing as seams.
@@ -33,10 +34,16 @@ const context = {
 };
 globalThis.document = { createElement: () => ({ getContext: () => context }) };
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
-let casts = 0, seed;
+let casts = 0, seed, wall = null;
 const physics = {
   raycast(o, dir, distance) {
     casts++;
+    // Walls: an optional plane x = wall facing -x. Horizontal probes only.
+    if (dir.y === 0) {
+      if (wall === null || dir.x <= 1e-6) return null;
+      const d = (wall - o.x) / dir.x;
+      return d > distance ? null : { point: o.clone().addScaledVector(dir, d), normal: new THREE.Vector3(-1, 0, 0), distance: d };
+    }
     assert.equal(dir.y, -1);
     return o.y > distance ? null : { point: new THREE.Vector3(o.x, 0, o.z), normal: new THREE.Vector3(0, 1, 0) };
   },
@@ -56,7 +63,7 @@ const pool = fx.game.lightPool = new LightPool(scene, camera, 2);
 pool.adopt();
 pool.update(1 / 60);
 const [steady, borrowed] = pool.slots;
-const pools = [fx.smoke, fx.dust, fx.debris, fx.sparks, fx.fire, fx.flashes];
+const pools = [fx.smoke, fx.dust, fx.debris, fx.sparks, fx.fire, fx.flashes, fx.haze];
 const objects = scene.children.length, origin = new THREE.Vector3(0, 0.07, 0);
 const active = () => pools.reduce((n, sys) => n + sys.count, 0);
 assert.equal(fx.fire.mat.uniforms.map.value, atlas);
@@ -71,9 +78,10 @@ for (const hz of [30, 60, 144, 240]) {
   const particles = active();
   assert(particles <= 90 && pools.every(sys => sys.count > 0));
   assert.equal(fx.decals.scorch.mesh.count, marks + 1);
+  assert.equal(fx.emitters.length, Math.min(6, fx.emitters.length));
   assert(light.intensity > 0 && light.intensity < 300);
-  let peakArea = 0, previous = light.intensity, lightEnergy = 0, coreEnergy = 0;
-  for (let frame = 1; frame <= 4.5 * hz; frame++) {
+  let peakArea = 0, peakHaze = 0, previous = light.intensity, lightEnergy = 0, coreEnergy = 0;
+  for (let frame = 1; frame <= 19 * hz; frame++) {
     fx.update(1 / hz, camera);
     pool.update(1 / hz);
     assert(steady.src === lamps[0] && steady.light.intensity === lamps[0].intensity);
@@ -87,34 +95,56 @@ for (const hz of [30, 60, 144, 240]) {
     if (fx.flashes.count) coreEnergy += fx.flashes.geo.attributes.iCol.getW(0) / hz;
     assert(light.intensity <= previous);
     previous = light.intensity;
-    let area = 0;
+    let area = 0, haze = 0;
     for (const sys of pools) {
       assert.equal(sys.geo.instanceCount, sys.count);
       for (let i = 0; i < sys.count; i++) {
         const alpha = sys.geo.attributes.iCol.getW(i);
         assert(alpha >= 0 && alpha <= 1);
-        area += sys.geo.attributes.iMisc.getX(i) ** 2;
+        if (sys === fx.haze) haze += sys.geo.attributes.iMisc.getX(i) ** 2;
+        else area += sys.geo.attributes.iMisc.getX(i) ** 2;
         if (sys.collide[i]) assert(sys.geo.attributes.iPos.getY(i) >= 0);
       }
     }
     peakArea = Math.max(peakArea, area);
-    if (frame === Math.ceil(hz * 0.2)) assert(!light.intensity && !fx.flashes.count && fx.fire.count);
+    peakHaze = Math.max(peakHaze, haze);
+    // A frag's flame is gone in a tenth of a second; the flash sooner.
+    if (frame === Math.ceil(hz * 0.2)) assert(!light.intensity && !fx.flashes.count && !fx.fire.count && fx.smoke.count);
     if (frame === hz / 2) {
       assert(!fx.fire.count && fx.smoke.count && fx.dust.count && fx.debris.count);
       // Smoke lifts through the dust layer and the skirt travels outward.
       assert(fx.smoke.geo.attributes.iPos.getY(0) > 1);
       assert(Math.hypot(fx.dust.geo.attributes.iPos.getX(0), fx.dust.geo.attributes.iPos.getZ(0)) > 1);
     }
-    if (frame === Math.ceil(hz * 2.2)) assert(active() === fx.smoke.count && active() > 0);
+    if (frame === Math.ceil(hz * 2.2)) assert(!fx.debris.count && fx.smoke.count && fx.haze.count);
+    if (frame === Math.ceil(hz * 6.6)) {
+      // The blast cloud has gone; the haze lingers, rising, the smoulder still wisps.
+      assert(!fx.smoke.count && fx.haze.count >= AFTERMATH.haze && fx.emitters.length);
+      for (let i = 0; i < AFTERMATH.haze; i++) assert(fx.haze.geo.attributes.iPos.getY(i) > 0.8);
+    }
+    if (frame === Math.ceil(hz * 10)) assert(!fx.emitters.length && fx.haze.count >= AFTERMATH.haze && !fx.dust.count);
   }
-  assert.equal(casts, 1);
+  assert.equal(casts, 1 + AFTERMATH.rays);
   assert.equal(active(), 0);
   assert(peakArea < 175, 'excess aggregate billboard area');
-  assert(Math.abs(lightEnergy - 210 * 0.16 / 2) < 1e-5, 'light exposure drift');
-  assert(Math.abs(coreEnergy - 0.095 * 0.45) < 1e-5, 'core exposure drift');
-  console.log(hz + ' Hz', particles, 'particles, peak area', peakArea.toFixed(1),
+  assert(peakHaze < 300, 'excess haze billboard area');
+  assert(Math.abs(lightEnergy - 210 * 0.12 / 2) < 1e-5, 'light exposure drift');
+  assert(Math.abs(coreEnergy - 0.07 * 0.45) < 1e-5, 'core exposure drift');
+  console.log(hz + ' Hz', particles, 'particles, peak area', peakArea.toFixed(1), 'haze', peakHaze.toFixed(1),
     'light integral', lightEnergy.toFixed(2), 'core exposure', (1000 * coreEnergy).toFixed(2), 'ms');
 }
+
+// The haze never thickens to the smoke grenade's hide threshold (Smoke.js
+// HIDE = 0.5): bots see through it, as the player does.
+for (let t = 0; t < 18; t += 0.05) assert(hazeOpacity(t) < 0.5, 'aftermath haze would hide a person at ' + t.toFixed(2) + ' s');
+
+// A wall beside the blast takes a scorch sized by its distance.
+wall = 1.2;
+const before = fx.decals.scorch.mesh.count;
+fx.explosion(origin);
+assert(fx.decals.scorch.mesh.count >= before + 2, 'ground and wall scorches');
+wall = null;
+fx.reset();
 
 const marks = fx.decals.scorch.mesh.count;
 for (const y of [2.8, 20]) {
@@ -126,8 +156,9 @@ for (let i = 0; i < 48; i++) fx.explosion(origin);
 fx.update(1 / 60, camera);
 assert.equal(scene.children.length, objects);
 assert(pools.every(sys => sys.count <= sys.max && sys.geo.instanceCount === sys.count));
-fx.update(5, camera);
+for (let i = 0; i < 4; i++) fx.update(5, camera);
 assert.equal(active(), 0);
+assert(fx.emitters.length <= 6);
 assert(fx.lights.every(({ light }) => !light.intensity));
 
 // Rematches can interrupt the brightest frame. No previous transform may

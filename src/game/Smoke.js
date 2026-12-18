@@ -11,6 +11,12 @@ const EDGE_SHIFT = .3;
 // Combined opacity that hides a person.
 const HIDE = .5;
 const f = x => x.toFixed(3);
+// The slices are flat cards: where one passes through the ground or a wall
+// the depth test cut it along a hard, straight line. Thin the cloud over
+// SOFT metres toward the floor under it and up to PLANES nearby wall and
+// ceiling planes (found once, when the cloud starts), so it meets them softly.
+const SOFT = .6, PLANES = 5, FAR = 1e4;
+const _o = new THREE.Vector3(), _d = new THREE.Vector3();
 
 // Five depth-tested slices give the cloud a dense centre even as the camera
 // moves through it. Share the existing particle atlas and batch all five
@@ -23,9 +29,14 @@ function volume(atlas) {
   geometry.instanceCount = SLICES;
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { atlas: { value: atlas }, age: { value: 0 }, density: { value: 0 } },
+    uniforms: {
+      atlas: { value: atlas }, age: { value: 0 }, density: { value: 0 },
+      floorY: { value: -FAR },
+      planes: { value: Array.from({ length: PLANES }, () => new THREE.Vector4(0, 1, 0, -FAR)) },
+    },
     vertexShader: `
       varying vec3 p;
+      varying vec3 vWorld;
       varying vec2 tile;
       void main() {
         float i = float(gl_InstanceID);
@@ -33,14 +44,19 @@ function volume(atlas) {
         p = vec3(position.xy * 1.16, (i - ${f((SLICES - 1) / 2)}) * ${f(SPACING)});
         vec4 center = modelViewMatrix[3];
         center.xyz += p * length(modelMatrix[0].xyz);
+        vWorld = transpose(mat3(viewMatrix)) * (center.xyz - viewMatrix[3].xyz);
         gl_Position = projectionMatrix * center;
       }`,
     fragmentShader: `
       uniform sampler2D atlas;
-      uniform float age, density;
+      uniform float age, density, floorY;
+      uniform vec4 planes[${PLANES}];
       varying vec3 p;
+      varying vec3 vWorld;
       varying vec2 tile;
       void main() {
+        float soft = smoothstep(floorY, floorY + ${f(SOFT)}, vWorld.y);
+        for (int k = 0; k < ${PLANES}; k++) soft *= smoothstep(0., ${f(SOFT)}, dot(planes[k].xyz, vWorld) - planes[k].w);
         float d = dot(p,p);
         if (d > ${f(OUTER)}) discard;
         vec2 flow = p.xy * .29 - vec2(.01,.022)*age;
@@ -54,7 +70,7 @@ function volume(atlas) {
         float edge = d + .42*(.30-a-b) - billow;
         float body = (1. - smoothstep(.32,1.15,edge)) * (1. - smoothstep(1.08,${f(OUTER)},d));
         float light = .28 + .16*p.y + .08*p.z + .105*a + .08*b + .36*billow;
-        gl_FragColor = vec4(vec3(.96, .98, 1.) * light, density * body * ${f(ALPHA)});
+        gl_FragColor = vec4(vec3(.96, .98, 1.) * light, density * body * soft * ${f(ALPHA)});
         #include <colorspace_fragment>
       }`,
   });
@@ -87,7 +103,49 @@ export class SmokeClouds {
       mesh.material.uniforms.density.value = 0;
       this.game.renderer.scene.add(mesh);
     }
-    this.clouds.push({ mesh, center: point.clone(), base: point.y, age: 0, radius: 0, density: 0 });
+    const cloud = { mesh, center: point.clone(), base: point.y, age: 0, radius: 0, density: 0, floor: point.y - .08, planes: this._planes(point) };
+    if (mesh) {
+      const u = mesh.material.uniforms;
+      u.floorY.value = cloud.floor;
+      for (let k = 0; k < PLANES; k++) {
+        const pl = cloud.planes[k];
+        if (pl) u.planes.value[k].set(pl.x, pl.y, pl.z, pl.w); else u.planes.value[k].set(0, 1, 0, -FAR);
+      }
+    }
+    this.clouds.push(cloud);
+  }
+
+  // Walls round the cloud and a ceiling over it: up to PLANES faces it will
+  // reach, as (normal toward the cloud, normal · point on the face).
+  _planes(point) {
+    const physics = this.game.physics, out = [];
+    if (!physics?.raycast) return out;
+    _o.set(point.x, point.y + 1, point.z);
+    const reach = RADIUS * 1.25;
+    const add = hit => {
+      if (!hit || hit.distance < .05 || out.length >= PLANES) return;
+      const n = hit.normal;
+      if (out.some(q => q.x * n.x + q.y * n.y + q.z * n.z > .95 && Math.abs(q.x * hit.point.x + q.y * hit.point.y + q.z * hit.point.z - q.w) < .3)) return;
+      out.push(new THREE.Vector4(n.x, n.y, n.z, n.dot(hit.point)));
+    };
+    const hits = [];
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4;
+      const hit = physics.raycast(_o, _d.set(Math.cos(a), 0, Math.sin(a)), reach);
+      if (hit && Math.abs(hit.normal.y) < .7) hits.push({ point: hit.point.clone(), normal: hit.normal.clone(), distance: hit.distance });
+    }
+    const up = physics.raycast(_o, _d.set(0, 1, 0), 4);
+    if (up && up.normal.y < -.7) hits.push({ point: up.point.clone(), normal: up.normal.clone(), distance: up.distance });
+    hits.sort((a, b) => a.distance - b.distance);
+    for (const h of hits) add(h);
+    return out;
+  }
+
+  // How much of the cloud survives at a point: thinned toward its floor and faces.
+  _soft(c, x, y, z) {
+    let s = smooth(y, c.floor, c.floor + SOFT);
+    for (const q of c.planes) s *= smooth(q.x * x + q.y * y + q.z * z - q.w, 0, SOFT);
+    return s;
   }
 
   _remove(i) {
@@ -150,7 +208,9 @@ export class SmokeClouds {
         if (depth <= 0 || depth >= len) continue;
         const d = lateral + offset * offset;
         if (d >= OUTER) continue;
-        const body = (1 - smooth(d - EDGE_SHIFT, .32, 1.15)) * (1 - smooth(d, 1.08, OUTER));
+        const k = depth / len;
+        const body = (1 - smooth(d - EDGE_SHIFT, .32, 1.15)) * (1 - smooth(d, 1.08, OUTER)) *
+          this._soft(c, from.x + x * k, from.y + y * k, from.z + z * k);
         clear *= 1 - Math.min(1, c.density * body * ALPHA);
       }
       if (clear <= 1 - HIDE) return true;
