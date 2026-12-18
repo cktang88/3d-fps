@@ -30,7 +30,7 @@ function sparkRadius(size, speed, stretch = 1) {
  * optional velocity-stretched rendering (sparks).
  */
 class ParticleSystem {
-  constructor(scene, { max = 1500, texture, atlas = 1, blending = THREE.NormalBlending, stretch = false, lit = false, depthWrite = false, pulse = false, wind = 0 }) {
+  constructor(scene, { max = 1500, texture, atlas = 1, blending = THREE.NormalBlending, stretch = false, lit = false, depthWrite = false, pulse = false, wind = 0, soft = false, solid = 1 }) {
     this.max = max;
     // Lit pools take the light where each effect starts (FxLight.js) as a
     // colour scale; wind (a shared vector, Ambience) carries their puffs.
@@ -58,8 +58,13 @@ class ParticleSystem {
     this.fadeIn = new Float32Array(max);
     this.collide = new Uint8Array(max);
     this.floor = new Float32Array(max);
+    // Opacity over life is (1 - t)^ease: above 1 front-loads the fade.
+    this.ease = new Float32Array(max);
+    // Contact plane, pre-divided by its fade distance (see spawn).
+    this.soft = soft;
+    this.pl = soft ? new Float32Array(max * 4) : null;
 
-    const geo = particleGeometry(max, stretch);
+    const geo = particleGeometry(max, stretch, false, soft);
     this.geo = geo;
     this.upload = instanceUpdates(geo.attributes.iPos.data);
 
@@ -72,11 +77,13 @@ class ParticleSystem {
         ambient: { value: new THREE.Color(1, 1, 1) },
         fogColor: { value: new THREE.Color() },
         fogDensity: { value: 0 },
+        // Lit puffs: 1 fills a puff's body, 0 keeps the atlas's thin falloff.
+        solid: { value: solid },
       },
       vertexShader: /* glsl */`
-        attribute vec3 iPos; attribute vec3 iVel; attribute vec4 iCol; attribute vec3 iMisc;
+        attribute vec3 iPos; attribute vec3 iVel; attribute vec4 iCol; attribute vec3 iMisc; attribute vec4 iPlane;
         uniform float stretch;
-        varying vec2 vUv; varying vec4 vCol; varying float vFog;
+        varying vec2 vUv; varying vec4 vCol; varying float vFog; varying float vSoft;
         uniform float atlas;
         void main() {
           float size = iMisc.x; float rot = iMisc.y; float frame = iMisc.z;
@@ -103,13 +110,24 @@ class ParticleSystem {
             mv.xy += mat2(c, s, -s, c) * corner * size;
           }
           gl_Position = projectionMatrix * mv;
+          // Soft contact: a card rising off a wall or the ground fades out
+          // toward that surface instead of being cut by it along a hard line.
+          // The plane comes pre-scaled by 1 / fade distance; it is affine
+          // across the flat card, so per-vertex interpolation is exact.
+          // (The world pass writes the depth buffer these cards would need,
+          // so they can't read scene depth; the struck face is known instead.)
+          vSoft = 1.0;
+          if (dot(iPlane.xyz, iPlane.xyz) > 0.0) {
+            vec3 world = transpose(mat3(viewMatrix)) * (mv.xyz - viewMatrix[3].xyz);
+            vSoft = dot(iPlane.xyz, world) - iPlane.w;
+          }
           float fx = mod(frame, atlas), fy = floor(frame / atlas);
           vUv = (uv + vec2(fx, atlas - 1.0 - fy)) / atlas;
           vFog = -mv.z;
         }`,
       fragmentShader: /* glsl */`
-        uniform sampler2D map; uniform vec3 ambient; uniform vec3 fogColor; uniform float fogDensity; uniform float atlas;
-        varying vec2 vUv; varying vec4 vCol; varying float vFog;
+        uniform sampler2D map; uniform vec3 ambient; uniform vec3 fogColor; uniform float fogDensity; uniform float atlas; uniform float solid;
+        varying vec2 vUv; varying vec4 vCol; varying float vFog; varying float vSoft;
         void main() {
           vec4 t = texture2D(map, vUv);
           vec4 c = vec4(t.rgb * vCol.rgb * ambient, t.a * vCol.a);
@@ -120,8 +138,9 @@ class ParticleSystem {
             c.rgb = vCol.rgb * ambient * mix(0.5, 1.35, k) * (0.8 + 0.45 * (1.0 - t.a));
             // The atlas alpha peaks only at a puff's heart: give the body
             // real opacity and keep the feathered rim.
-            c.a = vCol.a * smoothstep(0.0, 0.4, t.a);
+            c.a = vCol.a * mix(t.a, smoothstep(0.0, 0.4, t.a), solid);
           }` : ''}
+          c.a *= smoothstep(0.0, 1.0, vSoft);
           float f = 1.0 - exp(-fogDensity * fogDensity * vFog * vFog);
           c.rgb = mix(c.rgb, fogColor, f * ${lit ? '1.0' : '0.0'});
           if (c.a < 0.003) discard;
@@ -161,6 +180,13 @@ class ParticleSystem {
     this.fadeIn[i] = o.fadeIn ?? 0;
     this.collide[i] = o.collide !== undefined && o.collide !== false ? 1 : 0;
     this.floor[i] = typeof o.collide === 'number' ? o.collide : -1e9;
+    this.ease[i] = o.ease ?? 1;
+    if (this.pl) {
+      // plane: [nx, ny, nz, n·p] with n out of the surface; fade over `soft` m.
+      const q = o.plane, k = q ? 1 / (o.soft ?? 0.15) : 0, i4 = i * 4;
+      this.pl[i4] = q ? q[0] * k : 0; this.pl[i4 + 1] = q ? q[1] * k : 0;
+      this.pl[i4 + 2] = q ? q[2] * k : 0; this.pl[i4 + 3] = q ? q[3] * k : 0;
+    }
   }
 
   update(dt, groundY = null) {
@@ -196,12 +222,14 @@ class ParticleSystem {
       this.rot[i] += this.rotV[i] * dt;
     }
     this.count = n;
-    const { iPos, iVel, iCol, iMisc } = this.geo.attributes;
+    const { iPos, iVel, iCol, iMisc, iPlane } = this.geo.attributes;
+    const pl = this.pl;
     for (let i = 0; i < n; i++) {
       let t = this.life[i] / this.maxLife[i], alpha;
       const i3 = i * 3, i4 = i * 4;
       iPos.setXYZ(i, this.p[i3], this.p[i3 + 1], this.p[i3 + 2]);
       if (iVel.isInterleavedBufferAttribute) iVel.setXYZ(i, this.v[i3], this.v[i3 + 1], this.v[i3 + 2]);
+      if (pl) iPlane.setXYZW(i, pl[i4], pl[i4 + 1], pl[i4 + 2], pl[i4 + 3]);
       if (pulse) {
         // Average the usual 0.7 u + 0.3 u² opacity over the frame, where u
         // is remaining life. Sample the expanding card at the midpoint.
@@ -211,7 +239,8 @@ class ParticleSystem {
         t = 1 - (a + b) * 0.5;
       } else {
         const fi = this.fadeIn[i] > 0 ? Math.min(1, t / this.fadeIn[i]) : 1;
-        alpha = this.alpha0[i] * fi * (1 - t) * (1 - t * 0.3);
+        const ease = this.ease[i];
+        alpha = this.alpha0[i] * fi * (ease === 1 ? 1 - t : (1 - t) ** ease) * (1 - t * 0.3);
       }
       iCol.setXYZW(i, this.col[i4], this.col[i4 + 1], this.col[i4 + 2], alpha);
       iMisc.setXYZ(i, this.size0[i] + (this.size1[i] - this.size0[i]) * Math.sqrt(t), this.rot[i], this.frame[i]);
@@ -229,7 +258,8 @@ class ParticleSystem {
     this.rot[to] = this.rot[from]; this.rotV[to] = this.rotV[from];
     this.alpha0[to] = this.alpha0[from]; this.grav[to] = this.grav[from]; this.drag[to] = this.drag[from];
     this.frame[to] = this.frame[from]; this.fadeIn[to] = this.fadeIn[from]; this.collide[to] = this.collide[from]; this.floor[to] = this.floor[from];
-    this.wk[to] = this.wk[from];
+    this.wk[to] = this.wk[from]; this.ease[to] = this.ease[from];
+    if (this.pl) for (let k = 0; k < 4; k++) this.pl[to * 4 + k] = this.pl[from * 4 + k];
   }
 }
 
@@ -445,8 +475,9 @@ export class Effects {
     this.smokeTex = smokeAtlas();
     this.glow = glowTex();
 
-    this.smoke = new ParticleSystem(scene, { max: 900, texture: this.smokeTex, atlas: 4, lit: true, wind: 0.3 });
-    this.dust = new ParticleSystem(scene, { max: 900, texture: this.smokeTex, atlas: 4, lit: true, wind: 0.25 });
+    this.smoke = new ParticleSystem(scene, { max: 900, texture: this.smokeTex, atlas: 4, lit: true, wind: 0.3, soft: true });
+    // Strike dust keeps the atlas's own falloff: dense cores, see-through rims.
+    this.dust = new ParticleSystem(scene, { max: 900, texture: this.smokeTex, atlas: 4, lit: true, wind: 0.25, soft: true, solid: 0 });
     this.sparks = new ParticleSystem(scene, { max: 800, texture: this.glow, blending: THREE.AdditiveBlending, stretch: true });
     this.flashes = new ParticleSystem(scene, { max: 64, texture: muzzleFlashAtlas(), atlas: 2, pulse: true, blending: THREE.AdditiveBlending });
     this.debris = new ParticleSystem(scene, { max: 500, texture: this.glow, lit: true });
@@ -456,7 +487,7 @@ export class Effects {
     // droplets. Same program as the lit puffs (stretch is a uniform).
     this.shards = new ParticleSystem(scene, { max: 600, texture: this.glow, lit: true, stretch: 0.55 });
     // Long-lived blast haze (Aftermath.js): few, large, slow cards.
-    this.haze = new ParticleSystem(scene, { max: 144, texture: this.smokeTex, atlas: 4, lit: true });
+    this.haze = new ParticleSystem(scene, { max: 144, texture: this.smokeTex, atlas: 4, lit: true, soft: true });
     this.litPools = [this.smoke, this.dust, this.debris, this.shards, this.haze];
     // Timed spawners: a blast's smoulder and settling dust (fixed cap).
     this.emitters = [];
@@ -655,32 +686,43 @@ export class Effects {
     const axis = _axis.copy(n).multiplyScalar(1 - 0.6 * graze).addScaledVector(refl, 0.25 + 0.75 * graze).normalize();
     const cone = (spread, out) => out.set(axis.x + rand(-spread, spread), axis.y + rand(-spread, spread), axis.z + rand(-spread, spread)).normalize();
 
-    // 1. The flash-puff: a few fast, tight puffs that stop hard and bloom.
-    for (let i = 0; i < L.burst; i++) {
-      const s = rand(3.5, 7.5);
-      cone(0.35, _d);
+    // Puffs fade out toward the struck face rather than being cut by it.
+    const plane = [n.x, n.y, n.z, n.x * p.x + n.y * p.y + n.z * p.z];
+    // Steel throws a brief wisp of paint and lead; timber a short fibrous puff.
+    const fast = name === 'metal' ? 0.6 : name === 'wood' ? 0.85 : name === 'dirt' ? 1.1 : 1;
+    // 1. The jet (slow-motion range footage): pulverised material blown out of
+    // the hole along the ejecta cone in a few ms. Many small cards, each
+    // starting just off the face, stop hard, bloom and turn, and are mostly
+    // gone within half a second; the front-loaded fade does the thinning.
+    for (let i = 0; i < L.burst * 2; i++) {
+      const s = rand(2.5, 6.5), off = rand(0.03, 0.08);
+      cone(0.4, _d);
       this.dust.spawn({
-        x: ox, y: oy, z: oz, vx: _d.x * s, vy: _d.y * s, vz: _d.z * s,
-        life: rand(0.5, 0.9), size0: 0.05, size1: rand(0.4, 0.65), alpha: Math.min(0.6, L.alpha * 1.3), color: L.dust, drag: 9, gravity: 0.1,
+        x: p.x + _d.x * off, y: p.y + _d.y * off, z: p.z + _d.z * off, vx: _d.x * s, vy: _d.y * s, vz: _d.z * s,
+        life: rand(0.35, 0.6) * fast, ease: 1.6, size0: 0.05, size1: rand(0.28, 0.48), alpha: Math.min(0.75, L.alpha * 2.1),
+        color: L.dust, drag: 8, gravity: 0.1, rotV: rand(-3, 3), plane, soft: 0.08,
       });
     }
-    // 2. A slower cloud that hangs, drifts and settles.
+    // 2. What hangs: a few larger, very thin cards that billow away from the
+    // face (out along the normal and the reflection), curl and drift off on
+    // the air, and are gone in a second or two.
     const hang = L.hang + (exit ? 1 : 0);
     for (let i = 0; i < hang; i++) {
-      const s = rand(0.35, 1.3);
+      const s = rand(0.4, 1.1), r = rand(0.1, 0.5), off = rand(0.08, 0.14);
       this.dust.spawn({
-        x: ox, y: oy, z: oz,
-        vx: n.x * s + rand(-0.25, 0.25), vy: n.y * s + rand(0, 0.3), vz: n.z * s + rand(-0.25, 0.25),
-        life: rand(1.5, 2.8), size0: 0.12, size1: rand(0.7, 1.15), alpha: L.alpha * 0.65, color: L.dust,
-        drag: 3, gravity: name === 'dirt' ? 0.3 : 0.06, fadeIn: 0.06, rotV: rand(-0.5, 0.5),
+        x: p.x + n.x * off, y: p.y + n.y * off, z: p.z + n.z * off,
+        vx: n.x * s + refl.x * r + rand(-0.2, 0.2), vy: n.y * s + refl.y * r + rand(0, 0.25), vz: n.z * s + refl.z * r + rand(-0.2, 0.2),
+        life: rand(1.2, 2) * fast, ease: 1.4, fadeIn: 0.1, size0: 0.12, size1: rand(0.5, 0.9), alpha: L.alpha * 0.45,
+        color: L.dust, drag: 2.5, gravity: name === 'dirt' ? 0.3 : 0.03, rotV: rand(-1, 1), plane, soft: 0.18,
       });
     }
     // Soil throws a narrow column straight up out of the ground.
     if (name === 'dirt' || name === 'water') {
       for (let i = 0; i < (name === 'dirt' ? 3 : 2); i++) {
         this.dust.spawn({
-          x: p.x, y: p.y + 0.02, z: p.z, vx: n.x * 1.2 + rand(-0.3, 0.3), vy: rand(2, 3.8), vz: n.z * 1.2 + rand(-0.3, 0.3),
-          life: rand(0.5, 0.9), size0: 0.05, size1: name === 'dirt' ? 0.32 : 0.22, alpha: name === 'dirt' ? 0.5 : 0.35, color: L.dust, drag: 3, gravity: 5,
+          x: p.x, y: p.y + 0.04, z: p.z, vx: n.x * 1.2 + rand(-0.3, 0.3), vy: rand(2, 3.8), vz: n.z * 1.2 + rand(-0.3, 0.3),
+          life: rand(0.45, 0.8), ease: 1.5, size0: 0.05, size1: name === 'dirt' ? 0.32 : 0.22, alpha: name === 'dirt' ? 0.5 : 0.35,
+          color: L.dust, drag: 3, gravity: 5, rotV: rand(-2, 2), plane, soft: 0.08,
         });
       }
     }
@@ -784,6 +826,8 @@ export class Effects {
     const floor = hit ? hit.point.y + 0.01 : false;
     const grounded = hit && hit.normal.y > 0.5 && y - floor < 1.25;
     const soil = grounded && /dirt|ground|grass|gravel|sand|mud/.test(hit.data?.surface ?? '');
+    // The ground: blast cards fade out toward it instead of cutting into it.
+    const gp = grounded ? [hit.normal.x, hit.normal.y, hit.normal.z, hit.normal.dot(hit.point)] : null;
     this._light(pos);
 
     // A short, warm reflection on the environment and one white-hot core.
@@ -807,7 +851,7 @@ export class Effects {
       const vx = Math.cos(a) * speed, vz = Math.sin(a) * speed;
       const vy = high ? rand(4, 6.5) : rand(1, 3.2);
       this.smoke.spawn({
-        x, y: y + 0.26, z, vx, vy, vz, rotV: rand(-0.6, 0.6),
+        x, y: y + 0.26, z, vx, vy, vz, rotV: rand(-0.6, 0.6), plane: gp, soft: 0.45,
         // Long lives: the linear fade keeps the cloud dense for its first seconds.
         life: high ? rand(5, 6.5) : rand(3.6, 5), fadeIn: 0.04, drag: 2.6, gravity: -0.4,
         size0: 1.3, size1: high ? rand(3.6, 4.4) : rand(3, 3.6), alpha: 0.85,
@@ -823,9 +867,9 @@ export class Effects {
         const a = phase + (i + rand(-0.42, 0.42)) * Math.PI / 7;
         const s = rand(4, 10);
         this.dust.spawn({
-          x, y: floor + 0.10, z, vx: Math.cos(a) * s, vy: rand(0.3, 1.3), vz: Math.sin(a) * s,
-          life: rand(1.3, 2.4), drag: 2.7, rotV: rand(-1, 1), fadeIn: 0.045,
-          size0: 0.35, size1: rand(1.65, 2.5), alpha: 0.48, color: soil ? [0.4, 0.33, 0.25] : [0.42, 0.38, 0.33],
+          x, y: floor + 0.15, z, vx: Math.cos(a) * s, vy: rand(0.3, 1.3), vz: Math.sin(a) * s,
+          life: rand(1.3, 2.4), drag: 2.7, rotV: rand(-1, 1), fadeIn: 0.045, plane: gp, soft: 0.2,
+          size0: 0.35, size1: rand(1.65, 2.5), alpha: 0.6, color: soil ? [0.4, 0.33, 0.25] : [0.42, 0.38, 0.33],
         });
       }
     }
@@ -850,11 +894,11 @@ export class Effects {
     }
 
     // The aftermath: a long dark haze, then smoulder and settling dust.
-    for (const o of hazeSpawns(pos, floor === false ? null : floor)) this.haze.spawn(o);
+    for (const o of hazeSpawns(pos, floor === false ? null : floor)) this.haze.spawn(gp ? Object.assign(o, { plane: gp, soft: 0.5 }) : o);
     const ground = grounded ? hit.point : null;
     this._emit({
       x, y: ground ? ground.y + 0.05 : y, z, until: AFTERMATH.settle, every: AFTERMATH.settleEvery,
-      smoulder: ground ? AFTERMATH.smoulder : 0, wind: this.haze.windScale, tint: this._tint.slice(), floor,
+      smoulder: ground ? AFTERMATH.smoulder : 0, wind: this.haze.windScale, tint: this._tint.slice(), floor, plane: gp,
     });
     if (ground) {
       for (let i = 0; i < AFTERMATH.embers; i++) {
@@ -895,6 +939,7 @@ export class Effects {
           x: e.x + Math.cos(a) * d, y: e.y + rand(1.2, 2.8), z: e.z + Math.sin(a) * d,
           vx: rand(-0.1, 0.1), vy: rand(-0.35, -0.12), vz: rand(-0.1, 0.1), life: rand(2.6, 3.8), fadeIn: 0.25,
           size0: 0.35, size1: rand(0.8, 1.3), alpha: 0.11 * fade, color: [0.46, 0.42, 0.37], drag: 0.8, gravity: 0.03,
+          plane: e.plane, soft: 0.3,
         });
       }
       // Dirty dark smoke rising off the scorch (burnt filler and debris).
@@ -904,7 +949,7 @@ export class Effects {
           x: e.x + Math.cos(a) * d, y: e.y + 0.08, z: e.z + Math.sin(a) * d,
           vx: rand(-0.08, 0.08), vy: rand(0.25, 0.5), vz: rand(-0.08, 0.08), life: rand(2.4, 3.6), fadeIn: 0.2,
           size0: 0.35, size1: rand(1.4, 2.2), alpha: 0.6 + 0.4 * fade, color: [0.1, 0.094, 0.088],
-          drag: 0.6, gravity: -0.35, rotV: rand(-0.4, 0.4), wind: 0.3,
+          drag: 0.6, gravity: -0.35, rotV: rand(-0.4, 0.4), wind: 0.3, plane: e.plane, soft: 0.3,
         });
       }
     }

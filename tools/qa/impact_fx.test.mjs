@@ -69,7 +69,7 @@ test('each surface fills its own pools and decal', t => {
   assert.deepEqual(seen.dirt.decals, ['dirt']);
   for (const s of ['fabric', 'water', 'glass']) assert.deepEqual(seen[s].decals, [], s);
   // Metal: bright sparks and a flash, little dust; masonry: dust, chips and grit, no sparks head-on.
-  assert(seen.metal.sparks >= 6 && seen.metal.flashes === 1 && seen.metal.dust <= 1);
+  assert(seen.metal.sparks >= 6 && seen.metal.flashes === 1 && seen.metal.dust <= 2);
   assert(seen.concrete.dust >= 5 && seen.concrete.debris >= 5 && seen.concrete.shards >= 4);
   assert(seen.wood.shards >= 8 && seen.wood.sparks === 0, 'splinters and fibres');
   assert(seen.dirt.debris >= 6 && seen.dirt.dust >= 6, 'clods and a soil plume');
@@ -198,4 +198,35 @@ test('outdoor puffs drift downwind; indoors they hang', t => {
   assert(out / no > 2, 'outdoor haze should lean downwind: ' + (out / no));
   assert(Math.abs(inn / ni) < 1, 'indoor haze should stay put: ' + (inn / ni));
   for (const sys of pools(fx)) assert(sys.count <= sys.max);
+});
+
+test('strike dust is front-loaded, stays off the face and fades into it', t => {
+  stubCanvas(t);
+  const fx = new Effects({ renderer: { scene: new THREE.Scene() }, physics: floorPhysics });
+  const n = V(0, 0, 1), p = V(0, 1.2, 0), d = n.dot(p), camera = new THREE.PerspectiveCamera();
+  // Opacity the strike's dust leaves over time, summed over cards.
+  const opacity = () => { let a = 0; for (let i = 0; i < fx.dust.count; i++) a += fx.dust.geo.attributes.iCol.getW(i); return a; };
+  for (const [surface, dir] of [['concrete', V(0, 0, -1)], ['concrete', V(0.96, 0, -0.28).normalize()], ['metal', V(0, 0, -1)], ['wood', V(0, 0, -1)]]) {
+    fx.reset();
+    fx.impact(p, n, surface, dir, { weight: 'medium' });
+    const series = [];
+    let time = 0;
+    for (const at of [0.05, 0.2, 0.5, 1, 2, 2.5]) {
+      while (time < at - 1e-6) { fx.update(0.025, camera); time += 0.025; }
+      series.push(opacity());
+      const pl = fx.dust.geo.attributes.iPlane;
+      for (let i = 0; i < fx.dust.count; i++) {
+        // Every card knows the face it rose from and its centre stays in front of it.
+        assert(Math.abs(pl.getZ(i) * 0.08 - 1) < 1e-6 || Math.abs(pl.getZ(i) * 0.18 - 1) < 1e-6, 'contact plane');
+        assert(fx.dust.p[i * 3 + 2] - d > 0.02, `${surface} dust centre behind or on the face`);
+      }
+    }
+    const [a05, a20, a50, a100, , a250] = series;
+    assert(a05 > 0, surface);
+    assert(a20 < a05 && a50 < 0.4 * a05, `${surface} dust should thin fast: ${series.map(v => v.toFixed(2))}`);
+    assert(a100 < 0.2 * a05, `${surface} only a faint haze after a second`);
+    assert.equal(a250, 0, `${surface} strike dust gone by 2.5 s`);
+  }
+  // No strike puff starts out as a solid body: the dust pool keeps the atlas falloff.
+  assert.equal(fx.dust.mat.uniforms.solid.value, 0);
 });
