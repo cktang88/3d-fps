@@ -393,7 +393,9 @@ rig, the legacy arms still load at boot):
   retargeted. UAL2 head motion is also baked into the camera curves (`CamCurves.js`).
 - Bot locomotion mocap: walk/jog/crouch cycles (Swat and Crouched styles) from the **100STYLE** dataset by Ian Mason,
   Sebastian Starke and Taku Komura — CC BY 4.0 (https://zenodo.org/records/8127870); cycles extracted, loop-closed and
-  retargeted (`mocap_*` clips in `soldier.glb`, built by `tools/bots_mocap/`).
+  retargeted (`mocap_*` clips in `soldier.glb`, built by `tools/bots_mocap/`). At load each cycle is averaged with its
+  mirror image half a stride later (sidesteps with the opposite sidestep), as gait labs do with single trials, so the
+  bots' legs share one symmetric gait; `tools/qa/gait_symmetry.test.mjs` fails on any left/right limp.
 
 **World**:
 

@@ -281,6 +281,227 @@ function retargetClips(clips, srcScene, dstScene) {
   });
 }
 
+/**
+ * Each 100STYLE cycle is one stride of one performer: its two legs differ (the run's left hip extends
+ * 11° further, its left support lasts 38% of the cycle and the right 43%) and the cycles do not share a
+ * phase convention (the backpedals strike 10-15% early). Blended, these read as a limp. Do what gait
+ * labs do with a single trial (and the CMU reference cycles in docs/references.md): average each leg with
+ * the mirrored opposite leg half a stride later, so both sides have the same timing, reach and knee curve.
+ * Sidesteps average with the mirror of the opposite sidestep. Finally shift every cycle so the left foot
+ * lands at phase 0 and record the support phases (`userData.gait`) for the runtime layers.
+ * All work is in the scene's world frame (travel along ±Z, lateral = X), where the mirror is x → -x.
+ */
+const GAIT_KEYS_PER_S = 30;
+function symmetrizeMocap(scene, clips) {
+  const bn = {}; scene.traverse((o) => { if (o.isBone && !bn[boneKey(o.name)]) bn[boneKey(o.name)] = o; });
+  const LEG = ['UpLeg', 'Leg', 'Foot'];
+  const chain = ['Hips', ...LEG.map((k) => 'Left' + k), ...LEG.map((k) => 'Right' + k)];
+  if (!chain.every((k) => bn[k]) || !bn.Hips.parent || !bn.LeftToeBase || !bn.RightToeBase) return clips;
+  scene.updateMatrixWorld(true);
+  const Pw = bn.Hips.parent.matrixWorld.clone(), PwInv = Pw.clone().invert();
+  const Pq = new THREE.Quaternion(); Pw.decompose(new THREE.Vector3(), Pq, new THREE.Vector3());
+  const PqInv = Pq.clone().invert();
+  const M = new THREE.Matrix4().makeScale(-1, 1, 1);
+  const rest = {}, restM = new THREE.Matrix4();
+  for (const k of chain) {
+    const q = new THREE.Quaternion(); bn[k].matrixWorld.decompose(new THREE.Vector3(), q, new THREE.Vector3());
+    rest[k] = q;
+  }
+  // Axis map between a bone's local frame and its mirror image (exact signed permutation from the rest pose).
+  const axisMap = (from, to) => {
+    const m = new THREE.Matrix4().makeRotationFromQuaternion(rest[from]).transpose()
+      .multiply(M).multiply(restM.makeRotationFromQuaternion(rest[to]));
+    const e = m.elements;
+    for (let c = 0; c < 3; c++) {
+      let best = 0;
+      for (let r = 1; r < 3; r++) if (Math.abs(e[c * 4 + r]) > Math.abs(e[c * 4 + best])) best = r;
+      for (let r = 0; r < 3; r++) e[c * 4 + r] = r === best ? Math.sign(e[c * 4 + r]) : 0;
+    }
+    return m;
+  };
+  const D = { Hips: axisMap('Hips', 'Hips') };
+  for (const k of LEG) { D['Left' + k] = axisMap('Right' + k, 'Left' + k); D['Right' + k] = axisMap('Left' + k, 'Right' + k); }
+  const swap = (k) => k.startsWith('Left') ? 'Right' + k.slice(4) : k.startsWith('Right') ? 'Left' + k.slice(5) : k;
+  const parentOf = (k) => k === 'Hips' ? null : k.endsWith('UpLeg') ? 'Hips' : k.endsWith('Foot') ? k.slice(0, -4) + 'Leg' : k.slice(0, -3) + 'UpLeg';
+  const restLocal = {};
+  for (const k of chain) restLocal[k] = bn[k].quaternion.clone();
+  const hipsRestPos = bn.Hips.position.clone();
+  const toeLocal = { Left: new THREE.Matrix4().compose(bn.LeftToeBase.position, bn.LeftToeBase.quaternion, bn.LeftToeBase.scale), Right: new THREE.Matrix4().compose(bn.RightToeBase.position, bn.RightToeBase.quaternion, bn.RightToeBase.scale) };
+  const leg = bn.Hips.getWorldPosition(new THREE.Vector3()).y - bn.LeftFoot.getWorldPosition(new THREE.Vector3()).y;
+  const m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), v = new THREE.Vector3();
+
+  // Sample a clip at N phases → world rotations + hips world position per phase.
+  const samplePose = (clip, N) => {
+    const find = (k, prop) => clip.tracks.find((t) => t.name.endsWith('.' + prop) && boneKey(THREE.PropertyBinding.parseTrackName(t.name).nodeName) === k);
+    const tracks = {}; for (const k of chain) tracks[k] = find(k, 'quaternion');
+    const posTrack = find('Hips', 'position');
+    const interp = {}; for (const k of chain) if (tracks[k]) interp[k] = tracks[k].createInterpolant();
+    const posI = posTrack?.createInterpolant();
+    const frames = [];
+    for (let i = 0; i < N; i++) {
+      const t = (clip.duration * i) / N, f = { W: {}, p: new THREE.Vector3() };
+      const local = (k) => interp[k] ? new THREE.Quaternion().fromArray(interp[k].evaluate(t)) : restLocal[k].clone();
+      f.p.copy(posI ? v.fromArray(posI.evaluate(t)) : hipsRestPos).applyMatrix4(Pw);
+      f.W.Hips = Pq.clone().multiply(local('Hips'));
+      for (const s of ['Left', 'Right']) {
+        let parent = f.W.Hips;
+        for (const k of LEG) { parent = f.W[s + k] = parent.clone().multiply(local(s + k)); }
+      }
+      frames.push(f);
+    }
+    return { frames, posTrack, tracks };
+  };
+  // Forward kinematics (world) of the ankles and balls of the feet.
+  const feet = (f) => {
+    const hipsLocal = PqInv.clone().multiply(f.W.Hips);
+    const hp = v.copy(f.p).applyMatrix4(PwInv);
+    const out = {};
+    for (const s of ['Left', 'Right']) {
+      m1.copy(Pw).multiply(m2.compose(hp, hipsLocal, bn.Hips.scale));
+      let parentQ = f.W.Hips;
+      for (const k of LEG) {
+        const b = bn[s + k], lq = parentQ.clone().invert().multiply(f.W[s + k]);
+        m1.multiply(m2.compose(b.position, lq, b.scale));
+        parentQ = f.W[s + k];
+      }
+      const ankle = new THREE.Vector3().setFromMatrixPosition(m1);
+      const toe = new THREE.Vector3().setFromMatrixPosition(m1.multiply(toeLocal[s]));
+      out[s] = { ankle, toe };
+    }
+    return out;
+  };
+  const mirrorFrame = (f, centreX) => {
+    const g = { W: {}, p: f.p.clone() };
+    g.p.x = 2 * centreX - g.p.x;
+    for (const k of chain) {
+      const src = f.W[swap(k)];
+      m1.makeRotationFromQuaternion(src).premultiply(M).multiply(D[k]);
+      g.W[k] = new THREE.Quaternion().setFromRotationMatrix(m1);
+    }
+    return g;
+  };
+  const at = (frames, u) => frames[((Math.round(u) % frames.length) + frames.length) % frames.length];
+  const blendFrames = (a, b, w) => {
+    const g = { W: {}, p: a.p.clone().lerp(b.p, w) };
+    for (const k of chain) g.W[k] = a.W[k].clone().slerp(b.W[k], w);
+    return g;
+  };
+  // Phase (0..1) at which a foot reaches its furthest point along travel (start of support).
+  const DIRV = { F: [0, 1], B: [0, -1], L: [1, 0], R: [-1, 0] }; // world (x, z) travel of the source (faces +Z)
+  const landing = (frames, side, dir) => {
+    const [dx, dz] = DIRV[dir], N = frames.length;
+    const reach = frames.map((f) => { const p = feet(f)[side].ankle; return (p.x - f.p.x) * dx + (p.z - f.p.z) * dz; });
+    let best = 0; for (let i = 1; i < N; i++) if (reach[i] > reach[best]) best = i;
+    // Parabolic refinement around the discrete maximum.
+    const a = reach[(best - 1 + N) % N], b = reach[best], c = reach[(best + 1) % N], den = a - 2 * b + c;
+    return ((best + (Math.abs(den) > 1e-9 ? clamp(0.5 * (a - c) / den, -0.5, 0.5) : 0)) / N + 1) % 1;
+  };
+  // Support phases measured on the final cycle: contact = ankle or ball within 2.4% leg length of its lowest.
+  const supports = (frames) => {
+    const N = frames.length, fk = frames.map(feet), out = {};
+    for (const s of ['Left', 'Right']) {
+      const ay = fk.map((x) => x[s].ankle.y), ty = fk.map((x) => x[s].toe.y);
+      const amin = Math.min(...ay), tmin = Math.min(...ty);
+      // A crouched shuffle barely lifts its boots: tighten the tolerance until a swing shows.
+      let c;
+      for (let tol = 0.024 * leg; tol > 0.002 * leg; tol *= 0.5) {
+        c = ay.map((y, i) => y < amin + tol || ty[i] < tmin + tol);
+        if (c.filter(Boolean).length < 0.9 * N) break;
+      }
+      let on = -1; for (let i = 0; i < N; i++) if (c[i] && !c[(i - 1 + N) % N]) { on = i; break; }
+      let off = on; if (on >= 0) { while (c[(off + 1) % N] && (off + 1) % N !== on) off = (off + 1) % N; }
+      out[s] = on < 0 ? { on: 0, off: 1, duty: 1 } : { on: on / N, off: ((off + 1) % N) / N, duty: c.filter(Boolean).length / N };
+    }
+    return out;
+  };
+  const build = (name, dur, frames, src) => {
+    const N = frames.length, times = new Float32Array(N + 1);
+    for (let i = 0; i <= N; i++) times[i] = (dur * i) / N;
+    const tracks = [];
+    if (src.posTrack) {
+      const vals = new Float32Array((N + 1) * 3);
+      for (let i = 0; i <= N; i++) v.copy(frames[i % N].p).applyMatrix4(PwInv).toArray(vals, i * 3);
+      tracks.push(new THREE.VectorKeyframeTrack(src.posTrack.name, times, vals));
+    }
+    for (const k of chain) {
+      const t = src.tracks[k]; if (!t) continue;
+      const vals = new Float32Array((N + 1) * 4), parent = parentOf(k);
+      const q = new THREE.Quaternion(), prev = new THREE.Quaternion();
+      for (let i = 0; i <= N; i++) {
+        const f = frames[i % N];
+        q.copy(parent ? f.W[parent] : Pq).invert().multiply(f.W[k]);
+        if (i && q.dot(prev) < 0) q.set(-q.x, -q.y, -q.z, -q.w); // keep the keys in one hemisphere
+        prev.copy(q).toArray(vals, i * 4);
+      }
+      tracks.push(new THREE.QuaternionKeyframeTrack(t.name, times, vals));
+    }
+    return new THREE.AnimationClip(name, dur, tracks);
+  };
+
+  const parsed = clips.map((c) => ({ c, m: /^mocap_([a-z0-9]+)_([FBLR])@([\d.]+)$/.exec(c.name) }));
+  const byKey = new Map(parsed.filter((p) => p.m).map((p) => [p.m[1] + '_' + p.m[2], p]));
+  const done = new Map();
+  for (const p of parsed) {
+    if (!p.m || done.has(p.c)) continue;
+    const [, kind, dir, spd] = p.m;
+    const partnerDir = { L: 'R', R: 'L' }[dir];
+    const partner = partnerDir && byKey.get(kind + '_' + partnerDir);
+    const dur = partner ? (p.c.duration + partner.c.duration) / 2 : p.c.duration;
+    const N = 2 * Math.max(8, Math.round(dur * GAIT_KEYS_PER_S / 2)); // even: the mirror is exactly half a cycle away
+    const A = samplePose(p.c, N);
+    const centre = A.frames.reduce((s, f) => s + f.p.x, 0) / N;
+    let sym;
+    if (!partnerDir) {
+      // Left leg at u with the mirrored right leg half a stride later.
+      sym = A.frames.map((f, i) => blendFrames(f, mirrorFrame(at(A.frames, i + N / 2), centre), 0.5));
+    } else if (partner) {
+      const B = samplePose(partner.c, N);
+      const cB = B.frames.reduce((s, f) => s + f.p.x, 0) / N;
+      const mirB = B.frames.map((f) => mirrorFrame(f, cB));
+      mirB.forEach((f) => { f.p.x += centre - cB; });
+      // Line up the lead foot's landing: the partner's right foot becomes the mirror's left foot.
+      const shift = Math.round((landing(mirB, 'Left', dir) - landing(A.frames, 'Left', dir)) * N);
+      sym = A.frames.map((f, i) => blendFrames(f, at(mirB, i + shift), 0.5));
+    } else sym = A.frames;
+    // Left foot contact at phase 0, so blended cycles plant the same foot together.
+    const s0 = Math.round(supports(sym).Left.on * N);
+    sym = sym.map((_, i) => at(sym, i + s0));
+    // Ground speed: how fast the supporting foot sweeps back through the in-place cycle (median over the
+    // middle of the support). The stored slip-fit speed ran up to 13% fast, so a locked foot fell behind
+    // its pose every step and the knee locked straight at push-off. A walk rolls over the flat foot; a
+    // run is carried on the ball while the ankle pivots above it: take the faster of the two sweeps.
+    const gait = supports(sym), [tx, tz] = DIRV[dir], sweep = { ankle: [], toe: [] };
+    for (let i = 0; i < N; i++) {
+      const u = ((i / N - gait.Left.on) % 1 + 1) % 1;
+      if (u < 0.2 * gait.Left.duty || u > 0.8 * gait.Left.duty) continue;
+      const fa = feet(at(sym, i)).Left, fb = feet(at(sym, i + 1)).Left;
+      for (const k in sweep) sweep[k].push(-((fb[k].x - fa[k].x) * tx + (fb[k].z - fa[k].z) * tz) * N / dur / leg); // in-place: the ground moves back
+    }
+    const median = (a) => a.length ? a.sort((x, y) => x - y)[a.length >> 1] : 0;
+    const swept = Math.max(median(sweep.ankle), median(sweep.toe));
+    const speed = gait.Left.duty < 0.95 && swept > 0 ? swept : partner ? ((+spd) + (+partner.m[3])) / 2 : +spd;
+    const out = build(`mocap_${kind}_${dir}@${speed.toFixed(4)}`, dur, sym, A);
+    out.userData.gait = gait;
+    done.set(p.c, out);
+    if (partner) {
+      // The opposite sidestep is the exact mirror, re-phased to its own left (trailing) landing.
+      let mir = sym.map((f) => mirrorFrame(f, centre));
+      const s1 = Math.round(supports(mir).Left.on * N);
+      mir = mir.map((_, i) => at(mir, i + s1));
+      const outB = build(`mocap_${kind}_${partnerDir}@${speed.toFixed(4)}`, dur, mir, A);
+      outB.userData.gait = supports(mir);
+      done.set(partner.c, outB);
+    }
+  }
+  return clips.map((c) => done.get(c) || c);
+}
+
+// Mid-support phase of the left foot (the right one is half a cycle later in a symmetric cycle).
+function supportPhase(clip) {
+  const l = clip.userData?.gait?.Left;
+  return l ? (l.on + l.duty / 2) % 1 : 0.17;
+}
+
 /** Merge skinned meshes that share skeleton + material into one draw call each. */
 function mergeSkinnedByMaterial(scene) {
   const groups = new Map();
@@ -461,6 +682,7 @@ export class CharacterTemplate {
     if (clips.some((c) => /^mocap_/.test(c.name))) {
       // Ground the mocap cycles on this rig (copies, so a shared source gltf is never mutated twice).
       clips = clips.map((c) => (/^mocap_/.test(c.name) ? c.clone() : c));
+      if (CharacterTemplate.symmetricGait) clips = symmetrizeMocap(g, clips);
       groundMocapClips(g, clips, clips.find((c) => c.name === 'aim_idle') || clips.find((c) => c.name === 'idle'), spinePitch);
     }
     this.clips = new Map(clips.map((c) => [c.name, c]));
@@ -554,7 +776,7 @@ export class CharacterTemplate {
       for (const [name, clip] of this.clips) {
         const m = /^mocap_([a-z0-9]+)_([FBLR])@([\d.]+)$/.exec(name);
         if (!m) continue;
-        (mc[m[1]] ||= {})[m[2]] = { clip: splitClip(clip, false), speed: +m[3] * leg, dur: clip.duration, spinePitch: spinePitch.get(clip) };
+        (mc[m[1]] ||= {})[m[2]] = { clip: splitClip(clip, false), speed: +m[3] * leg, dur: clip.duration, spinePitch: spinePitch.get(clip), support: supportPhase(clip) };
       }
       if (mc.walk?.F && mc.walk?.B && mc.walk?.L && mc.walk?.R) {
         for (const set of Object.values(mc)) for (const d of Object.values(set)) d.stride = d.speed * d.dur;
@@ -1312,7 +1534,11 @@ export class Character {
       }
       if (!this.runMode) {
         this.backward = false;
-        targetBody = sp > 0.25 ? aimYaw + this.stanceYaw * 0.35 : this._idleBodyYaw(aimYaw + stance);
+        // A walking rifleman squares his hips to the travel line and keeps the blade in the chest.
+        // Holding the standing blade turns a straight walk into a 10° crab, mixing a sidestep (with
+        // its own leading leg) into every forward step: one leg reaches further than the other.
+        const blade = this.stanceYaw * 0.35 * (1 - smoothstep(clamp((sp - 0.25) / 0.5, 0, 1)));
+        targetBody = sp > 0.25 ? aimYaw + blade : this._idleBodyYaw(aimYaw + stance);
         if (sp > 1.2) {
           // Jog speeds: line the hips up with the travel line (forward or backpedal, ≤85°) so the jog
           // cycles apply cleanly; the chest twist keeps the weapon on the aim.
@@ -1322,7 +1548,7 @@ export class Character {
           if (Math.abs(rel) < 60 * DEG) this._alBack = false;
           else if (Math.abs(rel) > 120 * DEG) this._alBack = true;
           else {
-            const cur = wrapPi(this.bodyYaw - aimYaw - this.stanceYaw * 0.35);
+            const cur = wrapPi(this.bodyYaw - aimYaw - blade);
             const dF = Math.abs(wrapPi(clamp(rel, -85 * DEG, 85 * DEG) - cur)), dB = Math.abs(wrapPi(clamp(wrapPi(rel - Math.PI), -85 * DEG, 85 * DEG) - cur));
             if (this._alBack ? dF + 25 * DEG < dB : dB + 25 * DEG < dF) this._alBack = !this._alBack;
           }
@@ -1331,7 +1557,7 @@ export class Character {
           // Fade out the idle hip bias as the feet line up with the jog.
           let alignment = clamp(al, -85 * DEG, 85 * DEG);
           if (!this.player && sp > 1.6) {
-            const square = clamp(al, -90 * DEG, 90 * DEG) - this.stanceYaw * 0.35;
+            const square = clamp(al, -90 * DEG, 90 * DEG) - blade;
             alignment += (square - alignment) * smoothstep(clamp((sp - 1.6) / 0.1, 0, 1));
           }
           targetBody += alignment * jogBlend;
@@ -1577,8 +1803,10 @@ export class Character {
         const phase = this.gaitPhase - this._strideWarp + Math.min(advance, dt * rate);
         // A sprint lengthens the flight phase. Pass through the two foot
         // plants at the original travel speed so the boots keep their grip.
+        // Advance fastest at each mid-support (left, then right half a cycle later) and slowest in flight.
         const stretch = fast * clamp(sp / (rate * stride) - 1, 0, 0.65);
-        this._strideWarp = stretch ? stretch * Math.sin(4 * Math.PI * (phase - 0.14)) / (4 * Math.PI) : 0;
+        const mid = this._moves.run?.F?.d.support ?? 0.17;
+        this._strideWarp = stretch ? stretch * Math.sin(4 * Math.PI * (phase - mid)) / (4 * Math.PI) : 0;
         this.gaitPhase = phase + this._strideWarp;
       } else this.gaitPhase += advance * (this.backward ? -1 : 1);
       this.gaitPhase -= Math.floor(this.gaitPhase);
@@ -1665,10 +1893,9 @@ export class Character {
     }
     // Crouched locomotion: the 100STYLE "Crouched" cycles barely bend the knees on our rigs (hips at
     // walking height), so drop the pelvis and solve both legs back onto their animated feet.
-    let cw = 0, run = 0, walk = 0, balance = 0, runBlend = 0;
+    let cw = 0, walk = 0, balance = 0, runBlend = 0;
     for (const m of this.mocapActions) {
       if (m.kind === 'crouch') cw += m.w;
-      else if (m.kind === 'run') run += m.w;
       else if (m.kind === 'walk' || m.kind === 'jog') walk += m.w;
       if (!this.player && m.w > 0.001 && m.d.spinePitch) {
         const curve = m.d.spinePitch, t = this.gaitPhase * (curve.length - 1), j = Math.floor(t);
@@ -1690,16 +1917,8 @@ export class Character {
     // Foot locking: planted feet stay put in the world (no skating), follow stairs/slopes, and re-step
     // when the body turns in place. Only while near the camera and in contact with the ground.
     this._footLock(bot, slideWeight, walk + cw, runBlend);
-    if (run > 0.001 && this._footLockOn && b.hips?.parent) {
-      // The fast run's planted soles sit 26 and 13 mm high at the two support
-      // phases. Settle vertically after IK so the lock timing and stride stay intact.
-      const left = Math.max(0, Math.cos((this.gaitPhase - 0.14) * Math.PI * 2));
-      const right = Math.max(0, Math.cos((this.gaitPhase - 0.68) * Math.PI * 2));
-      const drop = run * this._footBlend * (0.026 * left * this._fl[0].w + 0.013 * right * this._fl[1].w);
-      _cl.n.setFromMatrix4(_cl.m.copy(b.hips.parent.matrixWorld).invert());
-      b.hips.position.add(_cl.d.set(0, -drop, 0).applyMatrix3(_cl.n));
-      this._refreshW(b.hips);
-    }
+    // (The mirrored run cycle plants both soles on the floor at mid-support, so the old one-sided
+    // 26 / 13 mm pelvis settle that compensated the source asymmetry is gone.)
     const pitch = clamp(bot.pitch, -70 * DEG, 70 * DEG);
     const aimYaw = bot.yaw;
     this.leanIn = damp(this.leanIn || 0, Character.LEAN_IN * (1 - clamp(this.speedS / 2, 0, 1)) * (1 - bot.crouch), 6, this._animDt || 0.016);
@@ -1711,13 +1930,24 @@ export class Character {
     // The clips key the spine's rotation only. Restore its fixed offset
     // before posing so repeated leans never accumulate on the bind pose.
     if (this._spineOffset) b.spine.position.copy(this._spineOffset);
+    // Counter-rotate the trunk against the gait's pelvic rotation. The mocap pelvis turns ±5° per
+    // walking stride and ±12° running, and the spine inherited it: shoulders and rifle swung with
+    // the hips (a waddle). Gait studies show the thorax turning against the pelvis; a rifleman at the
+    // ready keeps his shoulders square to the aim, so cancel the swing about its running mean.
+    let counter = 0;
+    if (!this.player && b.lUp && b.rUp) {
+      const l = b.lUp.matrixWorld.elements, r = b.rUp.matrixWorld.elements, dt = this._animDt || 1 / 60;
+      const swing = wrapPi(Math.atan2(l[14] - r[14], r[12] - l[12]) - this.bodyYaw);
+      this._pelvisYaw = this._pelvisYaw === undefined || Math.abs(swing - this._pelvisYaw) > 0.6 ? swing : damp(this._pelvisYaw, swing, 1.5, dt);
+      counter = -clamp(swing - this._pelvisYaw, -0.3, 0.3) * Character.TRUNK_COUNTER * (1 - prone);
+    }
     for (let i = 0; i < 3; i++) {
       const bone = chain[i];
       // Twist about up, pitch about aim-right, plus recoil.
       // Part of the aim pitch (the arms carry the rest), plus an aggressive forward lean when planted.
       let p = (pitch * 0.45 - this.leanIn - Character.CROUCH_LEAN * this.crouchMove) * share[i] * (1 - prone);
       if (i === 2) p += this.fireKick * 0.05;
-      _q3.setFromAxisAngle(UP, this.twist * share[i] * (1 - prone));
+      _q3.setFromAxisAngle(UP, (this.twist * (1 - prone) + counter) * share[i]);
       _q4.setFromAxisAngle(_v5, p);
       _q3.premultiply(_q4);
       // Balance over the legs before twisting toward the target, even while strafing.
@@ -2304,6 +2534,8 @@ export class Character {
             }
             lockAnkle(T.d);
             if (Math.hypot(T.d.x - tgt.x, T.d.z - tgt.z) > 0.35) f.locked = false; // the leg cannot keep it
+            // Push off once the knee is straight: a ball held beyond the leg's reach would be dragged.
+            else if (f.anchor && wpos(up, T.o).distanceTo(T.d) > this._legL * 0.995) f.locked = false;
           }
         } else {
           if (f.anchor) { lockAnkle(T.d); f.P.copy(T.d); f.anchor = 0; } // standing: pin the heel
@@ -2971,6 +3203,8 @@ export class Character {
 Character.CORPSE_TIME = 7;
 Character.STANCE_YAW = -30 * DEG; // hips 30° to the firing side (TC 3-22.9)
 Character.TWIST_TRIM = -12 * DEG; // shoulders stay ~12° bladed
+CharacterTemplate.symmetricGait = true; // mirror-average the mocap cycles (QA can disable it to measure the source asymmetry)
+Character.TRUNK_COUNTER = 1.1; // shoulders vs the gait's pelvic rotation: 1 = square to the aim, >1 turns slightly against the hips
 Character.LEAN_IN = 0.09; // rad of extra forward lean when planted and aiming
 Character.POCKET_Y = 0.06; // shoulder-pocket height trim (m): bore ≈ 6.5 cm under the eye
 Character.CROUCH_DROP = 0.24; // crouch-walk pelvis drop (m): hips ~0.97 → ~0.73, knees ~80–95° in stance
