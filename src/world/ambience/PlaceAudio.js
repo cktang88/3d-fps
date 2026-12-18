@@ -28,7 +28,8 @@ const places = {
     ['West tram', 'rail', -12.6,1.36,19.86, 18,.134,.94],
     ['East tram', 'rail', 12.6,1.36,19.86, 18,.134,1.04],
     ['Café cooler', 'fan', -8.1,1.5,5.78, 10,.06,1.20],
-    ['Departures', 'fan', 0,3.42,0, 17,.062,1.18],
+    // Just under the departures board (TidewayHall BOARD bottom edge at 2.9 m).
+    ['Departures', 'fan', 0,2.78,0, 17,.062,1.18],
     ['West gate vent', 'fan', -32.2,4.49,0, 15,.1,1.01],
     ['East gate vent', 'fan', 32.2,4.49,0, 15,.1,1.07],
   ],

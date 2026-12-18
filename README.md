@@ -402,6 +402,10 @@ rig, the legacy arms still load at boot):
 - [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate) by Rob Tuytel for Poly Haven, CC0.
   Tideway uses the [Super Shot packed texture](https://github.com/cktang88/super-shot/blob/f311312f3ef49bd9c01f3293ad11dccc538d7304/docs/textures.md)
   in `textures/BlueMetalPlate/packed.webp`.
+- Tideway's advert photographs (`textures/TidewayAds/photos.webp`): 16 crops of Poly Haven backplates, CC0, from
+  the_sky_is_on_fire, umhlanga_sunrise, secluded_beach, christmas_photo_studio_05, tucker_wreck, venice_sunrise,
+  kiara_8_sunset, simons_town_harbour, sunflowers, comfy_cafe, blue_lagoon_night, railway_bridges and white_cliff_top
+  (https://polyhaven.com/a/<asset>). The slot list is in `docs/ASSET_SOURCES.md` §10.
 - [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest, Poly Haven, CC0 (`hdr/kloofendal_48d_partly_cloudy_puresky_2k.hdr`).
 - HDRI: Poly Haven "Bambanani Sunset" (Dimitrios Savva, Jarod Guest) — CC0 (`hdr/bambanani_sunset_2k.hdr`).
 - Props (`models/props/`): Poly Haven — CC0: old_military_crate, concrete_road_barrier(_02), Barrel_01/02, barrel_03,

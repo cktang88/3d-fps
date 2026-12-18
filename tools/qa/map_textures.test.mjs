@@ -6,9 +6,10 @@ import { loadMapTextures } from '../../src/world/maps/MapTextures.js';
 test('local textures stay on their own map, and data channels stay linear', async () => {
   for (const mapId of ['depot','caldera','tideway','orchard','saffron','keel']) {
     const level = {mapId};
-    const folder = mapId === 'tideway' ? 'bluemetalplate' : mapId;
+    // Tideway shares the CC0 enamel scan and keeps its poster photographs in their own folder.
+    const folders = mapId === 'tideway' ? ['bluemetalplate','tidewayads'] : [mapId];
     await loadMapTextures(level, {texture(path,srgb,repeat) {
-      assert.equal(path.split('/')[1].toLowerCase(), folder);
+      assert.ok(folders.includes(path.split('/')[1].toLowerCase()), path);
       assert.ok(existsSync(new URL('../../public/assets/'+path, import.meta.url)), path);
       return {srgb, repeat};
     }});
@@ -18,7 +19,10 @@ test('local textures stay on their own map, and data channels stay linear', asyn
       for (const channel of [level.barkNormal,level.barkRoughness])
         assert.deepEqual(channel,{srgb:false,repeat:true});
     }
-    if (mapId === 'tideway') assert.deepEqual(level.enamelScan,{srgb:false,repeat:true});
+    if (mapId === 'tideway') {
+      assert.deepEqual(level.enamelScan,{srgb:false,repeat:true});
+      assert.deepEqual(level.adPhotos,{srgb:true,repeat:false});
+    }
   }
 });
 

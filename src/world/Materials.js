@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { surfaceNoise } from './SurfaceNoise.js';
 import { MAX_INDOOR_VOLUMES } from './LevelEnv.js';
+import { applyProbes } from '../render/SceneProbes.js';
+import { bakeActive, bakeUniforms } from './LampBake.js';
 
 /**
  * Material library + the scene-wide COHESION PIPELINE ("unify" shader patch).
@@ -80,6 +82,27 @@ const RIB_FILTER = /* glsl */`
  * Decal atlas (public/assets/textures/DecalAtlas, built by the level art pass from CC0 sources + our own procedural
  * cells): pixel rects [x, y, w, h] in the 2048² atlas. All decals share ONE material → one draw call.
  */
+/**
+ * Glass reflects at full strength while it lets most light through. Alpha
+ * blending scales a transparent pane's whole output by its opacity, so its
+ * specular is divided back out here: the blended result is diffuse * a +
+ * specular + background * (1 - a). Night panes then mirror the lamps.
+ */
+export function applyGlassSpecular(mat) {
+  if (!mat?.isMeshStandardMaterial || !mat.transparent || mat.userData.glassSpec) return;
+  mat.userData.glassSpec = true;
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey?.bind(mat);
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.call(mat, sh, r);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;',
+        'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance; vec3 glassSpec = totalSpecular;')
+      .replace('#include <opaque_fragment>', 'outgoingLight += glassSpec * ( 1.0 / max( diffuseColor.a, 0.08 ) - 1.0 );\n#include <opaque_fragment>');
+  };
+  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|glassSpec';
+  mat.needsUpdate = true;
+}
+
 export const DECAL_ATLAS = {
   size: 2048,
   rects: {
@@ -166,14 +189,28 @@ float indoorFactor(vec3 p) {
   }
   return k;
 }
+#ifdef IRON_BAKE
+// Baked lamp irradiance (LampBake.js): L1, sampled half a cell out along the
+// normal so a face reads the air in front of it, not the wall behind.
+uniform highp sampler3D uBakeA; uniform highp sampler3D uBakeB;
+uniform vec3 uBakeScale; uniform vec3 uBakeOffset; uniform float uBakeGain;
+vec3 bakeIrradiance(vec3 P, vec3 N) {
+  vec3 q = (P + N * vec3(0.45, 0.24, 0.45)) * uBakeScale + uBakeOffset;
+  vec3 a = texture(uBakeA, q).rgb, b = texture(uBakeB, q).rgb;
+  float l = dot(a, vec3(0.2126, 0.7152, 0.0722));
+  return max(a + a * (dot(b, N) / max(l, 1e-4)), 0.0) * uBakeGain;
+}
+#endif
 float uHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 // Expanding rain-ripple rings (returns xz normal offset).
 vec2 uRipple(vec2 p, float t, float footprint) {
   vec2 acc = vec2(0.0);
   for (int k = 0; k < 2; k++) {
-    float scale = k == 0 ? 2.3 : 3.7;
+    // Raindrop rings stay small (about 5 cm across before they fade) and
+    // dense, as on real puddles; two offset layers break up the grid.
+    float scale = k == 0 ? 7.3 : 10.1;
     // Fade the wave before its phase changes by half a cycle per pixel.
-    float waveFilter = 1.0 - smoothstep(1.57, 3.14, footprint * scale * 55.0);
+    float waveFilter = 1.0 - smoothstep(1.57, 3.14, footprint * scale * 40.0);
     if (waveFilter <= 0.0) break;
     vec2 q = p * scale + float(k) * 7.31;
     vec2 c = floor(q); vec2 f = fract(q);
@@ -181,8 +218,8 @@ vec2 uRipple(vec2 p, float t, float footprint) {
     vec2 o = vec2(uHash(c + 3.1), uHash(c + 7.7)) * 0.6 + 0.2;
     float ph = fract(t * 1.1 + h);
     vec2 d = f - o; float r = length(d);
-    float w = sin((r - ph * 0.45) * 55.0) * smoothstep(0.0, 0.08, ph * 0.45 - r + 0.08)
-      * (1.0 - smoothstep(0.0, 0.45, r)) * (1.0 - ph) * waveFilter;
+    float w = sin((r - ph * 0.45) * 40.0) * smoothstep(0.0, 0.1, ph * 0.45 - r + 0.1)
+      * (1.0 - smoothstep(0.0, 0.45, r)) * (1.0 - ph) * (1.0 - ph) * waveFilter;
     acc += (r > 1e-4 ? d / r : vec2(0.0)) * w;
   }
   return acc;
@@ -254,7 +291,8 @@ if (uUnifyMode < 1.5) {
   streak = smoothstep(0.42, 0.78, streak) * (1.0 - up) * uUni2.z;
   float baseWet = 0.12 + 0.3 * (1.0 - smoothstep(0.0, 0.6, P.y));
   float wet = wetK * clamp(up * 0.8 + streak * 0.75 + (1.0 - up) * baseWet, 0.0, 1.0);
-  wet *= mix(0.3, 1.0, smoothstep(0.3, 0.72, g));            // damp vs drying patches
+  // Damp vs drying patches; in steady rain the wet film is continuous.
+  wet *= mix(mix(0.3, 0.78, uRain), 1.0, smoothstep(0.3, 0.72, g));
   float pud = 0.0;
   float rippleFootprint = 0.0;
   if (uUni.z > 0.0 && uWet > 0.15 && uUnifyMode < 0.5) {
@@ -272,7 +310,8 @@ if (uUnifyMode < 1.5) {
   }
   float porous = 1.0 - metalnessFactor * 0.7;
   diffuseColor.rgb *= mix(1.0, 0.58, wet * porous);
-  roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.38 + 0.06, wet);
+  // The film levels the surface: wet gloss varies less than dry roughness.
+  roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.28 + 0.09, wet);
   if (pud > 0.0) {
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45, pud);
     roughnessFactor = mix(roughnessFactor, 0.025, pud);
@@ -286,6 +325,13 @@ if (uUnifyMode < 1.5) {
     normal = normalize(mix(normal, vUp, pud * 0.97));
   }
   roughnessFactor = clamp(roughnessFactor, 0.02, 1.0);
+  // A water film fills the fine relief, and sub-pixel normal detail widens
+  // the highlight instead of glittering (geometric specular anti-aliasing).
+  normal = normalize(mix(normal, nonPerturbedNormal, 0.5 * wet * (1.0 - pud)));
+  {
+    vec3 dn = fwidth(normal);
+    roughnessFactor = sqrt(roughnessFactor * roughnessFactor + min(0.18, 2.0 * dot(dn, dn)));
+  }
   uIndoorK = ind;
   // Motivated bounce fill inside buildings (sunlit floors / practicals bouncing back): a little more on
   // down-facing surfaces (ceilings, undersides) which only see the floor.
@@ -313,6 +359,50 @@ const REPAINT_FRAG = /* glsl */`
   }
   diffuseColor *= sampledDiffuseColor;
 #endif`;
+
+// Pool copies of baked lamps carry a negative cutoff (LightPool): they add
+// their specular only, as the bake already holds their diffuse light.
+const POINT_HEAD = 'pointLight = pointLights[ i ];';
+// Every other lit material (glass, unify opt-outs) decodes those pool lights
+// back to an ordinary lamp: the true cutoff, and the decay without the radius
+// packed above it. Unified materials replace this chunk with bakedLightsChunk().
+export const POOL_DECODE = ' if ( pointLight.distance < 0.0 ) { pointLight.distance = - pointLight.distance; pointLight.decay -= 4.0 * floor( pointLight.decay * 0.25 ); }';
+{
+  const src = THREE.ShaderChunk.lights_fragment_begin;
+  if (src.includes(POINT_HEAD) && !src.includes(POOL_DECODE)) THREE.ShaderChunk.lights_fragment_begin = src.replace(POINT_HEAD, POINT_HEAD + POOL_DECODE);
+  else console.info('[render] Pool light decoding skipped (three lighting chunk changed)');
+}
+let bakedChunk = null;
+export function bakedLightsChunk() {
+  if (bakedChunk) return bakedChunk;
+  // Built from the shared chunk (with the Renderer's patches), minus the plain
+  // decoding: the bake needs the sign of the cutoff to drop the lamp's diffuse.
+  let src = THREE.ShaderChunk.lights_fragment_begin.replace(POOL_DECODE, '');
+  const head = POINT_HEAD;
+  const at = src.indexOf(head), re = at < 0 ? -1 : src.indexOf('RE_Direct( directLight,', at);
+  const end = re < 0 ? -1 : src.indexOf(';', re);
+  if (end < 0 || !src.includes('PointLight pointLight;')) return (bakedChunk = '#include <lights_fragment_begin>');
+  // A fitting is not a point: its highlight spreads by its size (Karis 2013,
+  // sphere lights: alpha' = alpha + radius / 2d). LightPool packs the radius in
+  // 5 cm steps above the decay of baked lamps (decay + 4 * steps; decays < 4).
+  const widen = `
+    #ifdef STANDARD
+    roughBefore = material.roughness;
+    if ( lampR > 0.0 ) material.roughness = sqrt( min( 1.0, pow2( material.roughness ) + lampR / ( 2.0 * length( pointLight.position - geometryPosition ) ) ) );
+    #endif
+    `;
+  const restore = `
+    #ifdef STANDARD
+    material.roughness = roughBefore;
+    #endif
+    `;
+  src = src.slice(0, re) + widen + src.slice(re, end + 1) + restore + ' reflectedLight.directDiffuse = mix( reflectedLight.directDiffuse, diffuseBefore, bakedOnly );' + src.slice(end + 1);
+  src = src.replace(head, head + ` bakedOnly = step( pointLight.distance, -1e-6 ); pointLight.distance = abs( pointLight.distance ); diffuseBefore = reflectedLight.directDiffuse;
+    lampR = 0.0;
+    if ( bakedOnly > 0.5 ) { float steps = floor( pointLight.decay * 0.25 ); lampR = steps * 0.05; pointLight.decay -= 4.0 * steps; }`)
+    .replace('PointLight pointLight;', 'PointLight pointLight; float bakedOnly; vec3 diffuseBefore; float lampR; float roughBefore;');
+  return (bakedChunk = src);
+}
 
 export class Materials {
   /** Shared uniforms for the unify pass (other systems may animate uWet / uRain / uTime). */
@@ -485,6 +575,10 @@ export class Materials {
     mat.onBeforeCompile = (sh, r) => {
       prev?.call(mat, sh, r);
       Object.assign(sh.uniforms, Materials.unify, { uUni, uUni2 });
+      if (bakeActive()) {
+        Object.assign(sh.uniforms, bakeUniforms);
+        sh.fragmentShader = '#define IRON_BAKE\n' + sh.fragmentShader.replace('#include <lights_fragment_begin>', bakedLightsChunk());
+      }
       if (wear) {
         sh.uniforms.uWear = { value: wear };
         sh.fragmentShader = '#define IRON_WEAR\nuniform sampler2D uWear;\n' + sh.fragmentShader;
@@ -505,17 +599,29 @@ export class Materials {
         .replace('#include <emissivemap_fragment>', 'float uIndoorK = 0.0; vec3 uIndoorFillC = vec3(0.0);' + UNIFY_FRAG + '\n#include <emissivemap_fragment>')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
           {
-            float ik = 1.0 - uIndoorK * indoorAmount;
+            // A scene probe already holds the room's own light: keep its
+            // reflections and most of its irradiance, and less of the fill.
+            #ifdef IRON_PROBE
+              float probeK = probeCoverAt(vPrbW);
+            #else
+              float probeK = 0.0;
+            #endif
+            float ik = 1.0 - uIndoorK * indoorAmount * (1.0 - probeK);
+            float fillK = 1.0 - probeK;
             reflectedLight.indirectDiffuse *= ik;
             reflectedLight.indirectSpecular *= mix(ik, 1.0, 0.2);
-            reflectedLight.indirectDiffuse += material.diffuseColor * uIndoorFillC;
+            reflectedLight.indirectDiffuse += material.diffuseColor * uIndoorFillC * fillK;
             // Conductors have almost no diffuse response. Retain a little of the
             // practical lights in their broad indoor reflections.
-            reflectedLight.indirectSpecular += material.specularColor * uIndoorFillC * (0.24 + 0.45 * material.roughness);
+            reflectedLight.indirectSpecular += material.specularColor * uIndoorFillC * (0.24 + 0.45 * material.roughness) * fillK;
+            #ifdef IRON_BAKE
+              reflectedLight.indirectDiffuse += bakeIrradiance(vUWP, transformDirectionByInverseViewMatrix(normal, viewMatrix)) * BRDF_Lambert(material.diffuseColor);
+            #endif
           }`);
     };
-    mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|unify' + (uPaint ? 'P' : p.scanMean ? 'T' : '') + (uRibs ? 'R' : '') + (wear ? 'W' : '');
+    mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|unify' + (uPaint ? 'P' : p.scanMean ? 'T' : '') + (uRibs ? 'R' : '') + (wear ? 'W' : '') + (bakeActive() ? 'B' : '');
     mat.needsUpdate = true;
+    applyProbes(mat);
   }
 
   surface(m) { return this.surfaceOf.get(m) || 'concrete'; }

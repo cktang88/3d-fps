@@ -118,6 +118,8 @@ function saveBatch(deadline) {
   }
 }
 let _ready = false;
+/** True once meshopt has loaded (after `lodReady`). */
+export const simplifierReady = () => _ready;
 const _cache = new WeakMap();
 export const lodErrors = [];
 export const lodStats = { ms: 0, n: 0, cacheHits: 0 }; // runtime simplification cost (load-time budget, docs/PERF.md)

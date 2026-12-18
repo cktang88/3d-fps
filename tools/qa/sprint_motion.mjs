@@ -77,9 +77,10 @@ for (const hz of [30, 60, 120, 240, 'mixed']) {
     stride();
 
     // Reverse while still settling, then double-tap into tactical sprint.
-    // The quick release's momentum carries into the first frames back.
+    // The quick release's momentum carries into the first frames back,
+    // over the full drop between the shoulder and the low sprint carry.
     key('ShiftLeft', false); replay(1 / 15, 1800);
-    key('ShiftLeft', true); replay(0.1, 1400);
+    key('ShiftLeft', true); replay(0.1, 1600);
     key('ShiftLeft', false); replay(1 / 30, 1800);
     key('ShiftLeft', true); replay(0.5, 1200);
     assert(p.tacSprint);

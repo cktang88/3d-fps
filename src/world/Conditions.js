@@ -3,6 +3,7 @@
 import { Color, Vector3 } from 'three';
 import { fitMapSun } from './MapSun.js';
 import { Materials } from './Materials.js';
+import { probeUniforms } from '../render/SceneProbes.js';
 
 const times = {
   dawn: { elevation: 14, turn: 0.14, sun: 0xffbc86, sky: 0xffd2be, energy: 3.95, fill: 0.48 },
@@ -27,6 +28,46 @@ export function chooseConditions(settings, previous, random = Math.random) {
   };
 }
 
+// Tideway is a rainy night port. Overcast city night has no key light: a
+// dim warm skyglow fill and the lamps (baked, LampBake.js) light the place. Linear skyglow colours from night references.
+export const NIGHT = {
+  // No moon through the rain cloud: a faint key light here drew hard mullion
+  // shadows and a sheen across the wet quay (the quay_180 bands); the
+  // cloud's glow comes from skyFill below instead.
+  // Rain haze: about 0.01 per metre near the ground, thinning with height,
+  // so a block 65 m off keeps half its contrast and the towers beyond hold
+  // dark silhouettes with lit windows, while the air between the lamps of
+  // a street stays clear (round 8's 0.013 laid a veil over everything
+  // within 30 m).
+  // The fills (hemi, skyFill) keep deep shadow readable; the contrast
+  // comes from the lamps' pools (LampBake.js), not from darker shadow.
+  sun: 0, hemi: 0.6, hemiSky: 0x3a332c, hemiGround: 0x18130f, env: 0.1, fog: 0.01,
+  // The haze: skyglow in wet air, a little greyer than the cloud base at the
+  // horizon, so far blocks fade into the sky behind them. Where the map has
+  // a lamp bake, the bake lights the near haze (LevelEnv.js).
+  horizon: [0.046, 0.033, 0.027], zenith: [0.021, 0.019, 0.019],
+  // Open ground and walls outside take the cloud deck's glow and the town's
+  // bounce as a soft fill (SceneProbes, outdoor probes only): radiance a
+  // surface of albedo 1 would send back. The darkest wet asphalt and walls
+  // away from the lamps then sit a few per cent above black, as in a night
+  // photograph, while the hall and the lobbies keep their own deep shadows.
+  skyFill: [0.058, 0.0475, 0.039],
+};
+export function applyNight(level, hemi) {
+  const g = level.game, scene = g.renderer.scene;
+  level.sun.intensity = NIGHT.sun;
+  level.sun.color.setRGB(0.7, 0.78, 1);
+  hemi.color.setHex(NIGHT.hemiSky); hemi.groundColor.setHex(NIGHT.hemiGround); hemi.intensity = NIGHT.hemi;
+  scene.environmentIntensity = NIGHT.env;
+  level.sky.material.color.setRGB(1, 1, 1);
+  scene.fog.density = NIGHT.fog;
+  scene.fog.color.setRGB(...NIGHT.horizon);
+  Materials.unify.uWet.value = skies.rain.wet;
+  probeUniforms.uProbeSky.value.setRGB(...NIGHT.skyFill);
+  g.renderer.setSun(level.sunDir, new Color(0, 0, 0));
+  g.ambience?.weather?.setPrecipitation(true);
+}
+
 const up = new Vector3(0, 1, 0);
 export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
   const g = level.game, scene = g.renderer.scene, sun = level.sun;
@@ -36,6 +77,11 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
   const shaftDirection = level.sunDir.clone();
   const skyFill = hemi.color.clone(), groundFill = hemi.groundColor.clone();
   return () => {
+    if (level.mapId === 'tideway') {
+      applyNight(level, hemi);
+      level.conditions = { time: 'night', weather: 'rain' };
+      return;
+    }
     const current = chooseConditions(g.settings, level.conditions);
     const time = times[current.time], sky = skies[current.weather];
     const nightPort = level.mapId === 'tideway';
@@ -53,7 +99,7 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
     scene.environmentRotation.y = level.sky.rotation.y = time.turn;
     const vm = g.renderer.viewScene;
     if (vm) vm.environmentRotation.y = time.turn;
-    level.sky.material.color.setHex(time.sky).multiplyScalar((nightPort ? 0.65 : 1.16) * (1 - sky.cloud * 0.46));
+    level.sky.material.color.setHex(time.sky).multiplyScalar((nightPort ? 0.52 : 1.16) * (1 - sky.cloud * 0.46));
     skyParams.value.set(local.x, local.y, local.z, sky.cloud);
     scene.fog.density = sky.fog + (cold ? 0.002 : 0);
     scene.fog.color.setHex(sky.tint).lerp(new Color(time.sky), 0.32).multiplyScalar(current.time === 'dusk' ? 0.55 : 1);

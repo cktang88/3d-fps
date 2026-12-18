@@ -11,6 +11,20 @@ import * as THREE from 'three';
  */
 export const LOGICAL_LIGHT_LAYER = 5;
 
+/**
+ * Copy a logical light into a physical slot (its position aside). A baked lamp
+ * (world/LampBake.js) already lights the diffuse, so the slot carries a
+ * negative cutoff and adds its specular only; the fitting's radius rides above
+ * the decay for a soft highlight (Materials bakedLightsChunk, POOL_DECODE).
+ */
+export function copyToSlot(L, src, scale = 1) {
+  L.color.copy(src.color);
+  L.intensity = src.intensity * scale;
+  L.distance = src.userData.baked ? -(src.distance || 1e4) : src.distance;
+  L.decay = src.decay;
+  if (src.userData.baked && src.decay < 4) L.decay += 4 * Math.min(60, Math.round((src.userData.lampRadius || 0) / 0.05));
+}
+
 export class LightPool {
   constructor(scene, camera, n) {
     this.scene = scene;
@@ -128,10 +142,7 @@ export class LightPool {
       if (!s.src) { L.intensity = 0; continue; }
       if (s.fading) { s.fade -= dt / 0.12; if (s.fade <= 0) { s.src = null; s.fading = false; L.intensity = 0; continue; } }
       const src = s.src;
-      L.color.copy(src.color);
-      L.intensity = src.intensity * Math.max(0, Math.min(1, s.fade));
-      L.distance = src.distance;
-      L.decay = src.decay;
+      copyToSlot(L, src, Math.max(0, Math.min(1, s.fade)));
       if (s.fading && s.pos) L.position.copy(s.pos); else src.getWorldPosition(L.position); // movers (flares) track every frame
     }
   }

@@ -25,6 +25,7 @@ export class Physics {
     this.colliderData = new Map(); // collider handle -> { material, object }
     this.dynamicLinks = []; // { body, object }
     this._sightDir = new THREE.Vector3();
+    this._solidOnly = (handle) => !this.colliderData.get(handle)?.clip;
     this._ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
     this._initTrace();
   }
@@ -289,13 +290,16 @@ export class Physics {
    * Raycast against world geometry. Returns { point, normal, distance, collider, data } or null.
    * mask selects which membership groups are hit.
    */
-  raycast(origin, dir, maxDist, mask = G.WORLD, exclude) {
+  raycast(origin, dir, maxDist, mask = G.WORLD, exclude, skipClips = false) {
     this._ray.origin = origin;
     this._ray.dir = dir;
-    // Apply mask and exclusion in Rapier without an unused JS predicate.
+    // Apply mask and exclusion in Rapier. Only a shot that ignores clip
+    // barriers pays for the JS predicate, and it skips every clip at once,
+    // so overlapping clips cannot hide the solid surface behind them.
     const w = this.world;
     const hit = w.broadPhase.castRayAndGetNormal(w.narrowPhase, w.bodies, w.colliders,
-      this._ray, maxDist, true, undefined, groups(0xffff, mask), exclude?.handle);
+      this._ray, maxDist, true, undefined, groups(0xffff, mask), exclude?.handle, undefined,
+      skipClips ? this._solidOnly : undefined);
     if (!hit) return null;
     const t = hit.timeOfImpact;
     return {

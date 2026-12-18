@@ -308,3 +308,34 @@ All Poly Haven, CC0. All have a sun near the horizon, real cloud structure and a
 | operation-steel-tide `hy3d_operators` | AI-generated (Hunyuan3D), unclear rights |
 | Gumroad lens-dirt packs, summerengine "realistic FPS VFX atlas" | No licence stated / AI concept pages |
 | Renderpeople scanned civilians (CC‑BY samples) | Licence OK, but civilians in casual clothes; off-theme (keep for a possible civilian-panic set piece) |
+
+---
+
+## 10. Tideway advert photographs (shipped, 2026-12)
+
+`public/assets/textures/TidewayAds/photos.webp` (2048 x 1024, 560 KB) is a sheet of 16 crops, 256 x 512 each, taken
+from Poly Haven backplate photographs. Licence: CC0 (Poly Haven publishes every asset, backplates included, under CC0; https://polyhaven.com/license).
+Each image was fetched from Poly Haven's CDN at 1600 px wide
+(`https://cdn.polyhaven.com/asset_img/backplates/<asset>/<photo>.jpg?width=1600`), then cropped, scaled and converted
+to WebP. `TidewayArtwork.js` uses them as the backgrounds of the made-up adverts on the posters. No brands or
+trademarks appear in any crop, and no recognisable people (slot 14 has one distant figure on the beach, a few pixels
+tall).
+
+| Slot | Name in `TidewayArtwork.js` | Poly Haven asset | Backplate photo |
+|---|---|---|---|
+| 0 | sky | [the_sky_is_on_fire](https://polyhaven.com/a/the_sky_is_on_fire) | IMG_0838 |
+| 1 | sunrise | [umhlanga_sunrise](https://polyhaven.com/a/umhlanga_sunrise) | DSC08473 |
+| 2 | cove | [secluded_beach](https://polyhaven.com/a/secluded_beach) | IMG_0517 |
+| 3 | christmas | [christmas_photo_studio_05](https://polyhaven.com/a/christmas_photo_studio_05) | 23 |
+| 4 | wreck | [tucker_wreck](https://polyhaven.com/a/tucker_wreck) | IMG_0408 |
+| 5 | dome | [venice_sunrise](https://polyhaven.com/a/venice_sunrise) | DSC07303 |
+| 6 | ridge | [kiara_8_sunset](https://polyhaven.com/a/kiara_8_sunset) | 20160825-DSC01828 |
+| 7 | boats | [simons_town_harbour](https://polyhaven.com/a/simons_town_harbour) | IMG_0154 |
+| 8 | clouds | [sunflowers](https://polyhaven.com/a/sunflowers) | DSC_0261 |
+| 9 | cafe | [comfy_cafe](https://polyhaven.com/a/comfy_cafe) | DSC_6835 |
+| 10 | night | [blue_lagoon_night](https://polyhaven.com/a/blue_lagoon_night) | DSC08661 |
+| 11 | bridge | [railway_bridges](https://polyhaven.com/a/railway_bridges) | DSC_0378 |
+| 12 | headland | [white_cliff_top](https://polyhaven.com/a/white_cliff_top) | IMG_0336 |
+| 13 | shade | [secluded_beach](https://polyhaven.com/a/secluded_beach) | IMG_0518 |
+| 14 | lighthouse | [umhlanga_sunrise](https://polyhaven.com/a/umhlanga_sunrise) | DSC08456 |
+| 15 | surf | [white_cliff_top](https://polyhaven.com/a/white_cliff_top) | IMG_0331 |

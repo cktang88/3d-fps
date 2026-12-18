@@ -169,6 +169,35 @@ export function installAtmosphere({ sunDir, sunColor, heightFalloff = 0.07, heig
     #endif
     float sunAmt = pow(max(dot(fdir, fogSun), 0.0), 6.0) * (1.0 - fin);
     vec3 fcol = fogColor + ${c3(sunColor)} * sunAmt * ${scatter.toFixed(3)};
+    #if defined(IRON_BAKE) && defined(FOG_EXP2)
+    {
+      // A map with a lamp bake (LampBake.js) lights its haze: the wet air
+      // along the view scatters the bake's light, about E / 4pi, and far
+      // more of it forward, so a lamp seen through the rain wears a glow.
+      // Half the flat fog colour stays for the skyglow. Past the bake's
+      // reach (40 m) the haze holds the skyglow alone, so far blocks fade
+      // to the sky's own horizon colour.
+      vec3 ins = vec3(0.0);
+      float span = min(fd, 40.0);
+      for (int k = 0; k < 3; k++) {
+        vec3 q = (cameraPosition + fdir * span * (0.17 + 0.33 * float(k))) * uBakeScale + uBakeOffset;
+        vec3 a = texture(uBakeA, q).rgb, b = texture(uBakeB, q).rgb;
+        float l = max(dot(a, vec3(0.2126, 0.7152, 0.0722)), 1e-4), bl = length(b);
+        float fwd = bl > 1e-5 ? max(dot(b / bl, fdir), 0.0) : 0.0;
+        // Three taps at fixed fractions of the ray turn a light's hot core
+        // into a sharp disc floating in the haze (a fill light with no
+        // fitting shows as an orphan glow). A soft knee keeps the broad
+        // lamp-lit haze and flattens the cores; the halos (LampHalos.js)
+        // draw the glow round each fitting.
+        ins += a * (1.0 + 4.0 * min(bl / l, 1.0) * pow(fwd, 6.0)) / (1.0 + l);
+      }
+      // Round 8's 0.11 laid a lit veil over the terminal fascia and a fog
+      // wedge off the canopy; the haze lit by the lamps is a fainter share.
+      vec3 litHaze = fcol * 0.5 + ins * (uBakeGain * 0.06 / 3.0);
+      float nearHaze = 1.0 - pow(max(1.0 - fogFactor, 1e-4), span / max(fd, 1e-3));
+      fcol = fogFactor > 1e-4 ? (litHaze * nearHaze + fcol * (fogFactor - nearHaze)) / fogFactor : litHaze;
+    }
+    #endif
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fcol, fogFactor);
   }
 #endif`;
