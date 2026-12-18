@@ -22,6 +22,7 @@ import { Spring, Spring3, damp, clamp, DEG, smoothstep, easeInOutSine, rand } fr
 import { reticleTex, glowTex } from '../../render/ProcTex.js';
 import { FlashBurst } from '../../render/FlashBurst.js';
 import { Impulse } from './Impulse.js';
+import { FLIP_RATE, KICK, SLIDE, FLASH as SIDEARM_FLASH, slideStroke } from './SidearmKick.js';
 import { WallClearance, measureReach } from './WallClearance.js';
 import { PlayerBody } from '../PlayerBody.js';
 
@@ -203,6 +204,8 @@ export class ViewModel {
     this.zoomLift = new Impulse(36);
     this.zoomPulse = 0;
     this.drift = new Impulse(22);
+    // Sidearms: a faster, harder muzzle flip about the wrist (SidearmKick.js) in place of `rise`.
+    this.flip = new Impulse(FLIP_RATE);
     this.adsBlend = 0;
     this.sprintBlend = 0;
     this.sprintCarry = new Spring(18 * 18);
@@ -1014,7 +1017,7 @@ export class ViewModel {
     this._inspectWeight = this._inspectFromWeight = 0;
     this.inspectT = this.inspK = this._inspectLeft = 0;
     this._inspecting = false;
-    this.rise.reset(); this.push.reset(); this.drift.reset();
+    this.rise.reset(); this.push.reset(); this.drift.reset(); this.flip.reset();
     this.zoomLift.reset();
     this.zoomPulse = 0;
     const replacing = this.rig?.weapon !== weapon;
@@ -1064,17 +1067,27 @@ export class ViewModel {
     const lift = rig.sidearm || this.game.settings.reduceMotion ? k : scale * (1.14 - this.adsBlend * 0.73);
     const total = Math.abs(shot?.pitch || 0) + Math.abs(shot?.yaw || 0);
     const side = total > 0 ? shot.yaw / total : 0;
-    this.rise.add(lift * (rig.sidearm ? 4.8 : 1.65));
-    this.push.add(scale * (1 - this.adsBlend * 0.42) * (rig.sidearm ? 1.5 : 1.85));
+    if (rig.sidearm) {
+      // Snap the wrist: a hard flip that peaks in two frames and is back within ~160 ms (SidearmKick.js).
+      // `scale` already halves both under Reduce Motion. The .45 kicks harder, but within the per-frame step
+      // budget at the hip (tools/qa/kick_motion.mjs).
+      const aim = this.adsBlend, hard = Math.min(scale, KICK.maxScale);
+      this.flip.add(hard * (KICK.flip[0] + (KICK.flip[1] - KICK.flip[0]) * aim));
+      this.push.add(hard * (KICK.push[0] + (KICK.push[1] - KICK.push[0]) * aim));
+    } else {
+      this.rise.add(lift * 1.65);
+      this.push.add(scale * (1 - this.adsBlend * 0.42) * 1.85);
+    }
     if (!this.game.settings.reduceMotion && this.adsBlend) this.zoomLift.add(scale * this.adsBlend);
     this.drift.add(side * k);
     if (!s.suppressed) {
       const fl = clamp(s.flash ?? 1, 0.55, 1.5);
-      this.flash.start(fl * (rig.sidearm ? 0.75 : 1) * (s.pellets > 1 ? 1.35 : 1),
-        this.game.settings.reduceMotion ? 0 : this.adsBlend, !!rig.aim.glass, s.att.muzzle);
+      // A handgun's flash is a short, very hot pop (SidearmKick.FLASH); long guns keep the default pulse.
+      this.flash.start(fl * (rig.sidearm ? SIDEARM_FLASH.size : 1) * (s.pellets > 1 ? 1.35 : 1),
+        this.game.settings.reduceMotion ? 0 : this.adsBlend, !!rig.aim.glass, s.att.muzzle, rig.sidearm ? SIDEARM_FLASH : null);
     }
-    // Slide / bolt carrier cycles (pistol slides run longer so every shot reads: fast back, slower return).
-    if (rig.charging && (rig.sidearm || s.closedBolt)) this.slideT = rig.sidearm ? 0.11 : 0.06;
+    // Slide / bolt carrier cycles. A pistol slide slams back within the first frame and runs home in ~55 ms.
+    if (rig.charging && (rig.sidearm || s.closedBolt)) this.slideT = rig.sidearm ? SLIDE.cycle : 0.06;
   }
 
   startReload(rig = this.rig, type) {
@@ -1234,7 +1247,7 @@ export class ViewModel {
     // lifted every sight picture 4 mm off the eye line.
     if (!p.grounded) this.swayPos.target.y += -p.velocity.y * 0.002;
     this.swayRot.update(dt); this.swayPos.update(dt);
-    this.rise.update(dt); this.push.update(dt); this.drift.update(dt);
+    this.rise.update(dt); this.push.update(dt); this.drift.update(dt); this.flip.update(dt);
     this.zoomLift.update(dt);
     this.zoomPulse = this.zoomLift.x && !this.game.settings.reduceMotion ? adsE * Math.tanh(1.1 * this.zoomLift.x) : 0;
     this.landY.update(dt);
@@ -1505,14 +1518,16 @@ export class ViewModel {
       rig.root.position.y += carry * vertical;
       if (offset[2]) rig.root.position.z += carry * room * offset[2];
     }
-    if (this.rise.x || this.push.x || this.drift.x) {
+    if (this.rise.x || this.push.x || this.drift.x || this.flip.x) {
       const side = this.drift.x;
+      // Sidearms flip about the wrist (pivot below) with a little roll toward the thumb.
+      const rise = this.rise.x + this.flip.x;
       // Small offsets are greatly magnified at the closest zoom surfaces.
       const travel = 1 - adsE * (rig.aim.lens ? 0.93 : 0.65);
-      _k[0] = -0.13 * side * travel; _k[1] = 0.07 * this.rise.x * travel; _k[2] = this.push.x * travel;
+      _k[0] = -0.13 * side * travel; _k[1] = 0.07 * rise * travel; _k[2] = this.push.x * travel;
       // Limit tilt on a clear pane so the projected marker stays inside it.
-      _k[3] = this.rise.x * (rig.aim.glass ? 1 - 0.32 * adsE : 1);
-      _k[4] = 0.55 * side; _k[5] = -0.11 * this.rise.x - 0.38 * side;
+      _k[3] = rise * (rig.aim.glass ? 1 - 0.32 * adsE : 1);
+      _k[4] = 0.55 * side; _k[5] = -0.11 * rise - KICK.roll * this.flip.x - 0.38 * side;
       this._pivotDelta(rig, _k, rig.sidearm ? null : rig.aim.point);
       // Carry the complete pose in camera space. At the depth of the glass
       // the lift is bounded to 2.3% of frame height, even through a burst.
@@ -1564,10 +1579,11 @@ export class ViewModel {
     if (rig.charging && w.state !== 'bolt') {
       this.slideT = Math.max(0, (this.slideT || 0) - dt);
       const lockBack = rig.sidearm && w.ammo === 0 && w.state !== 'reload';
-      const travel = rig.sidearm ? 0.07 : 0.1;
-      const T = rig.sidearm ? 0.11 : 0.06, u = 1 - this.slideT / T;
-      const k = lockBack ? 1 : this.slideT <= 0 ? 0 : rig.sidearm ? (u < 0.3 ? smoothstep(u / 0.3) : 1 - smoothstep((u - 0.3) / 0.7)) : Math.sin(u * Math.PI);
-      rig.charging.position.z = rig.chargingHome.z + k * travel;
+      const T = rig.sidearm ? SLIDE.cycle : 0.06, u = 1 - this.slideT / T;
+      const cycle = this.slideT <= 0 ? 0 : rig.sidearm ? slideStroke(u) : Math.sin(u * Math.PI);
+      // Empty: the last shot still drives the slide to full travel, then the slide stop catches it.
+      const z = rig.sidearm ? Math.max(cycle * SLIDE.travel, lockBack ? SLIDE.lock : 0) : cycle * 0.1;
+      rig.charging.position.z = rig.chargingHome.z + z;
     }
 
     // Fixed-scope rifles: the bolt knob sits right beside the eyepiece and reads as a huge blob in
@@ -1932,7 +1948,7 @@ export class ViewModel {
     this._solveLeft(rig, hp, q, 0.17 * cant);
     const slap = phase(u, [P.insert[0] + 0.04, P.slap[0]]) * (1 - phase(u, P.home));
     if (away > 0) this._fingerL = { hold, away, curl: 0.12 * away - 0.22 * slap, thumb: 0.4 * away };
-    if (rig.charging) rig.charging.position.z = rig.chargingHome.z + (empty ? 0.07 * (1 - phase(u, P.slide)) : 0);
+    if (rig.charging) rig.charging.position.z = rig.chargingHome.z + (empty ? SLIDE.lock * (1 - phase(u, P.slide)) : 0);
   }
 
   _updateReload(rig, { progress, type }) {

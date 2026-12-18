@@ -46,6 +46,7 @@ import { Match } from './Match.js';
 import { HUD } from '../ui/HUD.js';
 import { DEG, clamp, rand } from '../core/MathUtil.js';
 import { AimRecoil } from './weapons/Recoil.js';
+import { CAM as SIDEARM_CAM, FLASH as SIDEARM_FLASH, SMOKE as SIDEARM_SMOKE, camImpulse } from './weapons/SidearmKick.js';
 import { isProtected, mayFire } from './SpawnProtect.js';
 
 const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun'];
@@ -1043,7 +1044,9 @@ export class Game {
     const cam = this.renderer.camera;
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
-    const v = right.multiplyScalar(rand(2.2, 3.4)).addScaledVector(up, rand(1.2, 2.2)).add(this.player.velocity);
+    // Handguns throw their brass up and to the right, over the shooter's shoulder, so it arcs through the frame.
+    const pistol = this.currentWeapon?.stats.pistol;
+    const v = right.multiplyScalar(pistol ? rand(1.6, 2.4) : rand(2.2, 3.4)).addScaledVector(up, pistol ? rand(2.2, 3.0) : rand(1.2, 2.2)).add(this.player.velocity);
     this.effects.shells.spawn(p, v, big);
   }
 
@@ -1065,6 +1068,24 @@ export class Game {
     const origin = this.player.eyePosition.clone();
     this.player.constrainEye(origin);
     return origin;
+  }
+
+  // Every handgun shot leaves a small puff at the muzzle and a wisp from the ejection port (rifles only smoke
+  // after sustained fire, below). Same lit world smoke pool, so no new draw state.
+  _sidearmSmoke(muzzle, fwd, suppressed) {
+    const smoke = this.effects.smoke, m = SIDEARM_SMOKE.muzzle, w = SIDEARM_SMOKE.port;
+    const vel = this.player.velocity;
+    const push = rand(m.forward[0], m.forward[1]) * (suppressed ? 0.4 : 1);
+    smoke.spawn({
+      x: muzzle.x + fwd.x * 0.05, y: muzzle.y + fwd.y * 0.05, z: muzzle.z + fwd.z * 0.05,
+      vx: vel.x + fwd.x * push + rand(-0.08, 0.08), vy: rand(m.vy[0], m.vy[1]) + fwd.y * push, vz: vel.z + fwd.z * push + rand(-0.08, 0.08),
+      life: rand(m.life[0], m.life[1]), size0: m.size0, size1: m.size1, alpha: m.alpha * (suppressed ? 0.7 : 1), drag: m.drag, color: [0.88, 0.88, 0.86],
+    });
+    const port = this.viewmodel.rig && this.viewmodel.worldPoint(this.viewmodel.rig.eject);
+    if (port) smoke.spawn({
+      x: port.x, y: port.y, z: port.z, vx: vel.x + rand(-0.05, 0.05), vy: rand(w.vy[0], w.vy[1]), vz: vel.z + rand(-0.05, 0.05),
+      life: rand(w.life[0], w.life[1]), size0: w.size0, size1: w.size1, alpha: w.alpha, drag: w.drag, color: [0.85, 0.85, 0.84],
+    });
   }
 
   _playerFire(shot) {
@@ -1096,7 +1117,13 @@ export class Game {
     const pitchSpeed = this.settings.reduceMotion ? 0.047 * kickScale
       : Math.min(0.34, 0.24 * Math.sqrt(s.kick)) * (s.overlay ? 1 - w.adsT * 0.6 : 1);
     const side = shot.yaw / Math.max(1e-4, Math.abs(shot.pitch) + Math.abs(shot.yaw));
-    this.fpcam.addKick(pitchSpeed, side * 0.01 * kickScale, -side * 0.014 * kickScale);
+    if (s.pistol) {
+      // Handguns: a short, sharp head punch with a roll accent (SidearmKick.CAM), back within ~200 ms.
+      // Purely visual, like the rest of the spring: bullets and AimRecoil are unchanged.
+      const k = Math.sqrt(s.kick) * (1 - w.adsT * (1 - SIDEARM_CAM.aimed)) * (this.settings.reduceMotion ? 0.2 : 1);
+      this.fpcam.addKick(camImpulse(SIDEARM_CAM.pitch) * k, side * 0.01 * kickScale,
+        camImpulse(SIDEARM_CAM.roll) * k * rand(-0.5, 1) - side * 0.014 * kickScale);
+    } else this.fpcam.addKick(pitchSpeed, side * 0.01 * kickScale, -side * 0.014 * kickScale);
     this.viewmodel.onFire(shot);
     // Audio: sampled shot (near) with pitch variance; procedural low layer for punch.
     const key = s.sample + '_near';
@@ -1106,9 +1133,13 @@ export class Game {
       if (sup) this.audio.gunshot({ ...s.sound, volume: 0.6 }, null);
       else this.audio.gunshot({ ...s.sound, volume: 0.35, mech: 0.6 }, null);
     } else this.audio.gunshot(s.sound, null);
-    // World muzzle light (lights up the surroundings).
-    if (!s.suppressed) this.effects.flashLight(muzzleW.clone().addScaledVector(fwd, 0.3), 18 * flashProfile(s.att.muzzle).light, 0.05, { worldOnly: true });
+    // World muzzle light (lights up the surroundings). A handgun's is a shorter, harder pop.
+    if (!s.suppressed) {
+      const pop = s.pistol ? SIDEARM_FLASH : null;
+      this.effects.flashLight(muzzleW.clone().addScaledVector(fwd, 0.3), (pop?.world ?? 18) * flashProfile(s.att.muzzle).light, pop?.worldDur ?? 0.05, { worldOnly: true });
+    }
     if (!s.tube && !(s.modes[0] === 'bolt')) this._ejectShell(false, 0.012);
+    if (s.pistol) this._sidearmSmoke(muzzleW, fwd, s.suppressed);
     p.lastFiredTime = this.time - (shot.age ?? 0);
     this.alertBots(p, s.suppressed ? 18 : 80);
     // Muzzle smoke after sustained fire.

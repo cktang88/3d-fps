@@ -457,13 +457,18 @@ How these numbers are used in the game:
   The cloth at the open end takes up the remaining slack. Cancelling or restarting blends the
   model and both arms from the pose on screen. The pause menu also offers **Inspect weapon**.
 * **Sidearm animation.** The model pivots about the grip and settles with the same critically damped
-  curves as the longer models. The slide animation runs for 0.11 s and holds on the last frame when empty.
+  curves as the longer models. Shot feel lives in `SidearmKick.js` (visual only; aim recoil is unchanged): the slide
+  slams back 3 cm within the first 60 Hz frame and runs home in 55 ms, and locks 2.7 cm back on the last round until
+  the empty reload releases it. The muzzle flips 7.4° at the hip (2° aimed) about the wrist, peaking at 33 ms and back
+  under 10% by ~165 ms. The camera takes a 0.6° punch (0.36° aimed). The flash is a 46 ms pop with a hotter core and
+  2.4x the hand fill, and every shot leaves a muzzle puff and an ejection-port wisp (`tools/qa/sidearm_kick_motion.mjs`).
 * **ADS polish (QA round 2).** The red-dot/holo accent light only spills while raising (range 8 cm, zero when fully
   aimed). Pistols use 0.5 m eye relief, and the support hand tucks about 1.5 cm lower and inboard at ADS
   (`FP_TUNE.adsSupport`). The red dot and holo housings were smoothed: one crease-preserving Catmull-Clark level
   (`tools/blender/smooth_optics.py`), then meshopt, so optics.glb went from 2.2 to 1.6 MB. The ACOG and riflescope were
   left as they were, because subdividing them flattened the rolled rubber eyecup.
-* **Pistols (coordinator pass, round 2).** At the hip the pose is pushed out (`hipPush` 1.3), so the glove reads in
+* **Pistols (coordinator pass, round 2).** At the hip the pose is pushed out (`hipPush` 1.3; since the shot-feel pass
+  1.15 for the P226 and 1.25 for the M1911, because the pistol read thin and small), so the glove reads in
   scale with the pistol. At ADS both hands drop under the frame (`adsHandsDrop`), which keeps the slide, rear sight
   and front sight clear above the hands. The firing thumb tucks (`thumbR`; thumb bones bend about local x), and the
   support fingers curl (`supportFingers`). The sprint pose is a low ready in the lower right (`sprintPose` [8, -4, 3,

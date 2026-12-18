@@ -102,15 +102,20 @@ export class FlashBurst extends THREE.Group {
 
   reset() {
     this.life = 0;
+    this.duration = DURATION; this.heat = 1; this.fillGain = 1;
     this.spill = 0;
     this.visible = false;
     this.fill.intensity = 0;
   }
 
-  start(size, zoom = 0, clearGlass = false, muzzle) {
+  // `punch` (optional, e.g. SidearmKick.FLASH): a shorter, hotter pulse that lights the hands harder.
+  start(size, zoom = 0, clearGlass = false, muzzle, punch = null) {
     const profile = this.profile = flashProfile(muzzle);
     if (!profile.light) return this.reset();
     this.life = 1;
+    this.duration = punch?.duration ?? DURATION;
+    this.heat = punch?.heat ?? 1;
+    this.fillGain = punch?.fill ?? 1;
     this.spill = 0;
     // Reserve space for the moving marker on transparent glass. Opaque
     // magnified views already mask the plume with their own depth.
@@ -135,7 +140,7 @@ export class FlashBurst extends THREE.Group {
     // Average over the whole frame, including any fraction past the end.
     // Reduce Motion retains the original short pulse without the peak hold.
     const decay = reduced ? 1 : 0.8;
-    const a = this.life, step = dt / (reduced ? 0.05 : DURATION);
+    const a = this.life, step = dt / (reduced ? 0.05 : this.duration);
     const b = Math.max(0, a - step);
     this.life = b;
     const energy = step > 0 ? (exposure(a, decay) - exposure(b, decay)) / step : Math.min(1, a / decay) ** 2;
@@ -162,8 +167,8 @@ export class FlashBurst extends THREE.Group {
     const width = reduced
       ? Math.min(this.size * (0.43 + 0.10 * aim), height * (0.43 - 0.04 * aim))
       : profile.width * Math.min(this.size * (0.56 + 0.34 * zoom), height * (0.42 + 0.20 * zoom));
-    const brightness = energy * (1 - 0.48 * aim + 0.98 * zoom);
-    fill.intensity = 0.23 * energy * (1 - 0.48 * aim + 0.55 * zoom) * (reduced ? 1 : profile.light);
+    const brightness = energy * (1 - 0.48 * aim + 0.98 * zoom) * (reduced ? 1 : this.heat);
+    fill.intensity = 0.23 * energy * (1 - 0.48 * aim + 0.55 * zoom) * (reduced ? 1 : profile.light * this.fillGain);
 
     inverse.copy(parent.matrixWorld).invert();
     this.position.applyMatrix4(inverse);

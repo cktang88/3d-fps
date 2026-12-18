@@ -305,6 +305,15 @@ EQ cuts 420–550 Hz boxiness and lifts 3–4 kHz and air; a 4× oversampled loo
 engine sets their level. Suppressed layers use the clean muzzle-mic takes recorded indoors (Savage T_15, Walther
 X_29), with a trace of the supersonic crack from a near-front take and the gun's own action transient.
 
+Pistol body pass (2026-12-18): `p226_player_near` and `m1911_player_near` were rebuilt from the shipped remaster
+plus their FFSL close-mic takes (X_38@6.293 and A_35@5.456, aligned on the high-passed onset). Each one gets a blast
+body made from the take's own first 14 ms convolved with a 28 ms noise burst and band-limited to 70–900 Hz, a
+150→58 Hz (M1911: 120→48 Hz) falling sine thump, and a 220 Hz low-passed noise boom. A 2.9 kHz glare cut follows
+(−2 dB on the P226, −1 dB on the M1911), then a 4× oversampled limiter (−2.9 dBFS before encoding) and Vorbis q4.
+P226: momentary max −18.0 → −17.3 LUFS, share of energy below 160 Hz in the first 150 ms 7% → 30%, −20 dB decay
+67 → 90 ms. M1911: −16.7 → −16.1 LUFS, 13% → 20%. True peak stays at or below −2.6 dBFS after encoding.
+Same CC0 source, so no new credits are needed.
+
 ### 5c. Reload foley (shipped, 2026-12)
 
 `public/assets/audio/foley/reload/` holds 153 mono 48 kHz Vorbis q5 files (1.4 MB, loaded with the game):
