@@ -58,7 +58,7 @@ const paintYield = () => new Promise(resolve => {
   globalThis.requestAnimationFrame?.(() => { clearTimeout(timer); setTimeout(resolve, 0); });
 });
 
-function movementCommand(inp, allowSprint, aim) {
+function movementCommand(inp, allowSprint, aim, lean) {
   return {
     moveX: (inp.is('right') ? 1 : 0) - (inp.is('left') ? 1 : 0),
     moveY: (inp.is('forward') ? 1 : 0) - (inp.is('back') ? 1 : 0),
@@ -72,10 +72,27 @@ function movementCommand(inp, allowSprint, aim) {
     jumpHeld: inp.is('jump'),
     aim,
     walk: inp.down.has('AltLeft'),
-    leanLeft: inp.is('leanLeft'),
-    leanRight: inp.is('leanRight'),
+    leanLeft: lean < 0,
+    leanRight: lean > 0,
   };
 }
+
+// Q and E latch a lean in Toggle mode (the default): the same key returns
+// upright and the other key switches sides. Hold mode follows the keys.
+export function leanInput(inp, state, hold) {
+  if (hold) return (inp.is('leanRight') ? 1 : 0) - (inp.is('leanLeft') ? 1 : 0);
+  const left = inp.justPressed('leanLeft'), right = inp.justPressed('leanRight');
+  if (!left && !right) return state;
+  // Both in one frame: the later press wins.
+  const side = left && right ? (inp.lastPressedIndex(['leanLeft', 'leanRight']) === 1 ? 1 : -1) : right ? 1 : -1;
+  return state === side ? 0 : side;
+}
+
+// As in Siege and Tarkov, a latched lean ends with anything that takes the
+// player out of a planted stance. Crouching, aiming, firing, reloading,
+// walking and a wall in the way keep it: the wall only limits how far it goes.
+const endsLean = (p) => !p.alive || p.sprinting || p.sliding || p.prone || !!p.mantle
+  || p.lastJumpTime === p.time || p.airTime > 0.25;
 
 export class Game {
   static RESPAWN_MIN = 1.6;
@@ -101,6 +118,7 @@ export class Game {
     this._grenadeGeometry = new THREE.SphereGeometry(0.05, 12, 8);
     this._grenadeMaterial = new THREE.MeshStandardMaterial({ color: 0x3a4430, roughness: 0.6, metalness: 0.3 });
     this.uavTime = 0;
+    this._leanToggle = 0; // Latched lean in Toggle mode, see _lean().
     this.paused = true;
     this.started = false;
     this.breath = 1;
@@ -747,6 +765,7 @@ export class Game {
     this.audio?.cancelPendingActions?.();
     this.renderer.damagePulse = this.renderer.ads = 0;
     this.player.spawn(sp.pos, sp.yaw);
+    this._leanToggle = 0;
     for (const w of this.inventory) w.resetForSpawn();
     this.breath = 1;
     const explore = this.mode.key === 'explore';
@@ -1095,6 +1114,18 @@ export class Game {
     if (hit) { this.effects.impact(hit.point, hit.normal, hit.data.surface || 'concrete', fwd); this.audio.impact(hit.point, hit.data.surface); this.fpcam.addTrauma(0.1); }
   }
 
+  /** Lean direction for this tick: -1 left, 0 upright, 1 right. */
+  _lean(inp) {
+    const hold = this.settings.leanMode === 'hold';
+    this._leanToggle = hold ? 0 : leanInput(inp, this._leanToggle ?? 0, false);
+    return hold ? leanInput(inp, 0, true) : this._leanToggle;
+  }
+
+  // Runs after the movement tick, so a lean tapped while sprinting is dropped too.
+  _settleLean() {
+    if (this._leanToggle && endsLean(this.player)) this._leanToggle = 0;
+  }
+
   requestInspect() {
     const w = this.currentWeapon;
     if (!w || !this.player.alive || this.viewmodel.holstering || this.cook != null) return;
@@ -1146,6 +1177,8 @@ export class Game {
       inp.sprintTap = false;
       inp.returnAction = null;
     }
+    // The menu, focus loss and death all release a latched lean.
+    if (!live || !p.alive || inp.wasCleared) this._leanToggle = 0;
     // Focus loss releases held keys without a deliberate throw, even across a quick relock.
     if (inp.wasCleared && this.cook != null) {
       this.cook = null;
@@ -1211,7 +1244,8 @@ export class Game {
           p.settleSpawn();
         }
         p.look(m.x, s.invertY ? -m.y : m.y, s.sensitivity);
-        p.update(dt, movementCommand(inp, true, false), null);
+        p.update(dt, movementCommand(inp, true, false, this._lean(inp)), null);
+        this._settleLean();
       } else if (p.alive) {
         // Match centre-screen travel per mouse count to the displayed view.
         // A picture-in-picture lens has its own projection. Blend to its
@@ -1254,8 +1288,9 @@ export class Game {
         else if (pressed) inp.sprintTap = true;
         // Movement command.
         const allowSprint = !pressed && !firing && !inp.sprintTap && !(w.stats.overlay && w.adsT > 0.5);
-        const cmd = movementCommand(inp, allowSprint, s.toggleAds ? this._adsToggle : inp.is('aim'));
+        const cmd = movementCommand(inp, allowSprint, s.toggleAds ? this._adsToggle : inp.is('aim'), this._lean(inp));
         p.update(dt, cmd, w);
+        this._settleLean();
         p.regen(dt);
         if (p.health < 35) {
           this._hb = (this._hb ?? 0) - dt;

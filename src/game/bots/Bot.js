@@ -7,7 +7,7 @@ import { applySpread } from '../Ballistics.js';
 import { canSee, reportObscured } from './Sight.js';
 import { assist, coveredReport, nearReport, rearCheck } from './Squad.js';
 import { G } from '../../core/Physics.js';
-import { clamp, damp, DEG, rand, randSign } from '../../core/MathUtil.js';
+import { clamp, damp, DEG, rand, randSign, rayCapsule } from '../../core/MathUtil.js';
 import { SPAWN_PROTECT, isProtected, mayFire, shielded } from '../SpawnProtect.js';
 import { closedZones, enemyZone } from '../../world/SpawnZones.js';
 
@@ -51,6 +51,9 @@ const wrapYaw = (angle) => THREE.MathUtils.euclideanModulo(angle + Math.PI, 2 * 
 // still return independent vectors, including for actors outside the bot class.
 const _center = new THREE.Vector3(), _head = new THREE.Vector3(), _look = new THREE.Vector3();
 const _sound = new THREE.Vector3();
+const _lof = new THREE.Vector3(), _allyFoot = new THREE.Vector3(), _allyHead = new THREE.Vector3();
+// A teammate in the way only delays the shot. After this long, fire anyway.
+const ALLY_BLOCK_PATIENCE = 1.2;
 const _los = new THREE.Vector3(), _side = new THREE.Vector3(), _up = new THREE.Vector3();
 // The courtyard's open container is out of sight of most perimeter slots.
 const CONTROL_CONTAINER = new THREE.Vector3(-2, 0.16, 3);
@@ -1434,7 +1437,11 @@ export class Bot {
       const dist = this.target.position.distanceTo(this.position);
       const tol = Math.max(2.5 * DEG, Math.atan(0.6 / dist));
       // Keep tracking a spawn-protected target, but save the magazine until it can be hurt.
-      if (yawErr < tol && pitchErr < tol && this.trackTime > 0.05 && !isProtected(this.target)) {
+      const onTarget = yawErr < tol && pitchErr < tol && this.trackTime > 0.05 && !isProtected(this.target);
+      if (onTarget && this._allyInLine(eye, lookAt, dt)) {
+        // Rounds stop on teammates. Hold the trigger and move off the line.
+        if (this.strafeHold) this.strafeTimer = 0;
+      } else if (onTarget) {
         // Burst discipline at range.
         if (dist > 16 && this.weapon.mode === 'auto') {
           if (this.burstPause > 0) this.burstPause -= dt;
@@ -1643,6 +1650,31 @@ export class Bot {
       p.z += this.trackVel.z * lead - (t.velocity.z - this.trackVel.z) * late;
     }
     return p;
+  }
+
+  // Whether a living teammate stands in the line of fire, nearer than the
+  // aim point. Checked every 0.1 s. A shot held this way is released after
+  // ALLY_BLOCK_PATIENCE, so a bot never stalls behind a teammate.
+  _allyInLine(eye, point, dt) {
+    const g = this.game;
+    if (!g.mode.teams) return false;
+    // Compare both ways: the match clock restarts with each round.
+    if (!(Math.abs(g.time - this._allyCheckedAt) < 0.1)) {
+      this._allyCheckedAt = g.time;
+      const dir = _lof.subVectors(point, eye), length = dir.length();
+      dir.divideScalar(length || 1);
+      this._allyBlocked = false;
+      for (const ally of g.actors) {
+        if (ally === this || ally === this.target || !ally.alive || ally.team !== this.team) continue;
+        const head = ally._headAt ? ally._headAt(_allyHead) : _allyHead.copy(ally.head);
+        const foot = _allyFoot.copy(ally.position).setY(Math.min(head.y, ally.position.y + 0.3));
+        const d = rayCapsule(eye, dir, foot, head, 0.4);
+        if (d >= 0 && d < length - 0.3) { this._allyBlocked = true; break; }
+      }
+    }
+    if (!this._allyBlocked) { this._allyWait = 0; return false; }
+    this._allyWait = (this._allyWait ?? 0) + dt;
+    return this._allyWait < ALLY_BLOCK_PATIENCE;
   }
 
   _shoot(shot) {

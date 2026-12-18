@@ -335,11 +335,14 @@ forward, z up) plus the screen positions they produce at vFOV 52°.
 
 ### Leaning around cover
 
-Hold **Q** for left or **E** for right, as in the
-[Arma 2 PC manual](https://store.steampowered.com/manual/33900), pages 3 and 32.
-Releasing the key or holding both returns the player to center. Lean works while
-standing or crouched, with or without zoom. Sprint, slide, jump and prone ease it out.
-Vaults and climbs reset it as soon as traversal starts.
+Tap **Q** for left or **E** for right. By default the lean stays (Toggle, as in
+Rainbow Six Siege and Escape from Tarkov): the same key returns to center and the
+other key switches sides. Settings › Mouse › Lean › Hold restores hold-to-lean, as in the
+[Arma 2 PC manual](https://store.steampowered.com/manual/33900), pages 3 and 32,
+where releasing the key or holding both returns the player to center. Lean works while
+standing or crouched, moving, firing, with or without zoom. Sprint, slide, jump and prone ease it out,
+and in Toggle mode they also end it, as do death, respawn and the pause menu. A wall
+only limits how far the lean goes. Vaults and climbs reset it as soon as traversal starts.
 
 In the [Rainbow Six Siege Y11S4 trailer](https://store.steampowered.com/app/359550/)
 at 01:00.900–01:01.383 the pillar rotates left as the foreground rolls right.

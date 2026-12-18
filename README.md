@@ -258,7 +258,7 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
 | Z | Toggle prone · C rises to a crouch, Space or forward sprint gets up when clear |
 | W + Space near an open window | Vault over the sill in either direction |
 | Alt | Slow walk (grounded steps are silent to bots) |
-| Q / E | Hold to lean left / right while standing or crouched. Release to center. Works while aiming. |
+| Q / E | Lean left / right while standing or crouched. Works while aiming, moving and firing. Default *Toggle*: tap again (or the other key) to center or switch; sprinting, sliding, prone, jumping, vaulting, death and the menu end it. *Settings › Mouse › Lean* switches to *Hold*. |
 | R | Reload |
 | B | Cycle fire mode |
 | 1 / 2 / mouse wheel | Primary / secondary |

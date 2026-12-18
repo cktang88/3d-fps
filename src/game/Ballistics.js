@@ -161,8 +161,8 @@ export class Ballistics {
   _hitActors(b, origin, dir, maxD) {
     let best = null;
     for (const actor of this.game.actors) {
+      // Teammates stop a round like any body. Friendly fire only decides the damage.
       if (!actor.alive || actor === b.owner) continue;
-      if (this.game.mode.friendlyFire === false && b.owner && actor.team === b.owner.team && this.game.mode.teams) continue;
       // Broad phase: bounding sphere.
       const c = actor.center;
       const { dist, t } = rayPointDistance(origin, dir, c);
@@ -177,7 +177,21 @@ export class Ballistics {
     return best;
   }
 
+  // A teammate the round can't hurt. Matches the damage rule in Game.onActorHit.
+  _harmless(b, actor) {
+    const mode = this.game.mode;
+    return !!(mode?.teams && !mode.friendlyFire && b.owner && actor.team === b.owner.team);
+  }
+
   _applyActorHit(b, hit, dir) {
+    if (this._harmless(b, hit.actor)) {
+      // Show the body impact only: no damage, hitmarker, assist, kill feed or blood decal.
+      const g = this.game;
+      g.effects.impact(hit.point, dir.clone().negate(), isProtected(hit.actor) ? 'shield' : 'flesh', dir);
+      const p = g.player;
+      if (p && g.audio?.has?.('imp_flesh') && hit.point.distanceTo(p.position) < 30) g.audio.play('imp_flesh', { pos: hit.point, volume: 0.35 });
+      return;
+    }
     const s = b.stats;
     const dist = b.travelled + hit.distance;
     let dmg = damageAtDistance(s, dist);
