@@ -27,6 +27,7 @@ import { Assets } from '../core/Assets.js';
 import { Materials } from '../world/Materials.js';
 import { Level, levelHDRI } from '../world/Level.js';
 import { Ambience } from '../world/Ambience.js';
+import { GlassBreak } from '../world/GlassBreak.js';
 import { Player } from './Player.js';
 import { FPCamera } from './FPCamera.js';
 import { withPausedSleeves } from './weapons/FPSleeves.js';
@@ -207,6 +208,8 @@ export class Game {
 
     this.effects = new Effects(this);
     this.ballistics = new Ballistics(this);
+    // Every pane on the map can be shot through and shattered (world/GlassBreak.js).
+    this.glass = new GlassBreak(this);
     this.player = new Player(this);
     this.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     this.fpcam = new FPCamera(this.renderer.camera, this.renderer.viewCamera, s);
@@ -693,6 +696,7 @@ export class Game {
     this.smoke?.clear();
     this._pendingShells.length = 0;
     this.effects?.reset?.();
+    this.glass?.reset();
     // Check synchronous work too. A deadline timer cannot run during assembly.
     const check = () => {
       signal?.throwIfAborted();
@@ -963,7 +967,11 @@ export class Game {
       const step = g.vel.clone().multiplyScalar(dt);
       const len = step.length();
       if (len > 1e-5) {
-        const hit = this.physics.raycast(g.mesh.position, step.clone().divideScalar(len), len + 0.05, G.WORLD);
+        const dir = step.clone().divideScalar(len);
+        // A thrown grenade goes through a window, breaking it.
+        this.glass?.pierce(g.mesh.position, dir, len + 0.05);
+        let hit = this.physics.raycast(g.mesh.position, dir, len + 0.05, G.WORLD);
+        if (hit && this.glass?.passable(hit.data)) hit = null;
         if (hit) {
           g.mesh.position.copy(hit.point).addScaledVector(hit.normal, 0.06);
           const vn = hit.normal.clone().multiplyScalar(g.vel.dot(hit.normal));
@@ -985,6 +993,7 @@ export class Game {
 
   explode(pos, owner) {
     this.effects.explosion(pos);
+    this.glass?.explosion(pos);
     this.audio.explosion(pos);
     const pd = pos.distanceTo(this.player.position);
     const near = clamp(1 - pd / 25, 0, 1);
@@ -1435,6 +1444,7 @@ export class Game {
     if (timing) timing.phase = 'effects';
     if (live && this._pendingShells.length) this._updateShells();
     this.effects.update(dt, this.renderer.camera);
+    this.glass?.update(dt);
     this.ambience?.update(dt);
     this.lampHalos?.update(dt);
     this.lightPool?.update(dt);

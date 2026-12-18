@@ -439,6 +439,7 @@ rig, the legacy arms still load at boot):
 - Gunshots & firearm foley: The Free Firearm Sound Library — CC0
   (https://github.com/buddingmonkey/FreeFirearmsSFXLibrary), plus edits from operation-steel-tide.
 - Footsteps, impacts, UI, explosions: Kenney Impact Sounds, Interface Sounds and Sci-Fi Sounds — CC0 (https://kenney.nl).
+- Breaking glass: [Glass Break](https://opengameart.org/content/glass-break) by Till Behrend and [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) by rubberduck — CC0 (OpenGameArt). Folded to mono and levelled.
 
 **Fonts**: Rajdhani, Barlow Condensed — SIL OFL, via Fontsource.
 

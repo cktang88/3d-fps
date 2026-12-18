@@ -93,6 +93,7 @@ export class Ballistics {
       }
       const actorHit = this._hitActors(b, origin, dir, maxD);
       this._whiz(b, origin, dir, actorHit?.distance ?? maxD, actorHit?.actor);
+      this._throughGlass(b, origin, dir, actorHit?.distance ?? maxD, actorHit ? null : worldHit);
       if (actorHit) {
         this._applyActorHit(b, actorHit, dir);
         b.dead = true;
@@ -141,8 +142,17 @@ export class Ballistics {
     return hit ? hit.point : b.pos.clone().addScaledVector(d, 300);
   }
 
+  // Glass (world/GlassBreak.js) never stops a round. Every pane on the
+  // segment up to the first solid or body takes the hit, cracks or
+  // shatters, and the round flies on with a little less energy. The solid
+  // it stops in is passed on: glass set inside that solid still breaks.
+  _throughGlass(b, origin, dir, dist, wall) {
+    this.game.glass?.bullet(b, origin, dir, dist, damageAtDistance, wall);
+  }
+
   // The first solid hit along the ray. Clip barriers only keep players
-  // out, so a shot passes through them without a mark.
+  // out, so a shot passes through them without a mark. Glass colliders
+  // are skipped too: _throughGlass handles the panes.
   _worldHit(origin, dir, dist) {
     const hit = this.game.physics.raycast(origin, dir, dist, G.WORLD, undefined, true);
     return hit && !hit.data?.clip ? hit : null;

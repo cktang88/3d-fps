@@ -25,7 +25,9 @@ export class Physics {
     this.colliderData = new Map(); // collider handle -> { material, object }
     this.dynamicLinks = []; // { body, object }
     this._sightDir = new THREE.Vector3();
-    this._solidOnly = (handle) => !this.colliderData.get(handle)?.clip;
+    // Solid for a bullet: not a clip barrier, and not breakable glass
+    // (world/GlassBreak.js traces panes itself and lets the round through).
+    this._solidOnly = (handle) => { const d = this.colliderData.get(handle); return !d?.clip && !d?.glass; };
     this._ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
     this._initTrace();
   }

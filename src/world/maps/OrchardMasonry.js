@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markGlass } from '../GlassBreak.js';
 
 // Reuse the estate's stone scan under the limewash. The same patch drives
 // colour and relief, so mortar joints stop at the broken edge of the render.
@@ -82,6 +83,8 @@ export function glazing(level,bottle=false) {
     pane.metalness=.24;
   }
   pane.envMapIntensity=bottle?1.4:1.8;
+  // The leaded lights break when shot (world/GlassBreak.js); bottles are props.
+  markGlass(pane,bottle?null:'plate');
   if(!level.valleyAtlas) return pane;
   pane.customProgramCacheKey=()=>bottle?'estate-flint-glass':'estate-panes';
   pane.onBeforeCompile=shader=>{
