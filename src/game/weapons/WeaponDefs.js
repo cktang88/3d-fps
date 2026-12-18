@@ -261,6 +261,9 @@ export function computeStats(id, loadout) {
   s.kick = base.kick * kickMul;
   s.recoveryMul = recMul;
   s.sprintToFire = base.sprintToFire * s2fMul;
+  // The bolt animation spans the whole cycle. A rifle that looks ready can
+  // fire, instead of refusing clicks for the last 150-180 ms of the cooldown.
+  if (base.boltTime) s.boltTime = Math.max(base.boltTime, 60 / base.rpm);
   // The audio engine picks the gun's sample layers from this.
   s.sound = { ...base.sound, sample: base.sample, samplePitch: base.samplePitch ?? 1, suppressed: s.suppressed, integral: !!base.integralSuppressor };
   return s;

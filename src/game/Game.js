@@ -1316,9 +1316,9 @@ export class Game {
         // Resolve the final request before a transient switch can cancel another action.
         const slot = m.wheel ? 1 - this.slot : inp.lastPressedIndex(SLOT_ACTIONS);
         if (slot !== -1) this.switchSlot(slot);
-        if (this.viewmodel.returningToSlot && !p.mantle && (clicked || reload)) {
-          inp.returnAction = clicked ? 'fire' : 'reload';
-        }
+        // The reversal replays this click itself. Don't also latch it in the weapon.
+        const deferred = this.viewmodel.returningToSlot && !p.mantle && (clicked || reload);
+        if (deferred) inp.returnAction = clicked ? 'fire' : 'reload';
         if (inp.justPressed('fireMode')) w.cycleMode();
         const interrupt = inp.justPressed('melee') || inp.justPressed('grenade') || inp.justPressed('smoke') || this.cook != null;
         if (interrupt) w.cancelInspect();
@@ -1369,7 +1369,9 @@ export class Game {
         // Keep the toggle intact so aiming returns as we step away.
         const atWall = this.viewmodel.checkWall?.(p);
         const winput = {
-          fire: firing, firePressed: pressed || (releaseTap && !p.mantle && w.state === 'idle'),
+          fire: firing, firePressed: (pressed && !deferred) || (releaseTap && !p.mantle && w.state === 'idle'),
+          // Two complete clicks can land in one long frame. Each is a shot.
+          firePresses: clicked ? inp.presses('fire') : 1,
           fireReleased: inp.justReleased('fire'), aim: cmd.aim && !p.mantle && !atWall,
           sprinting: p.sprinting || !!p.mantle, reloadPressed: reload || pending === 'reload', mantling: !!p.mantle,
           canFire: !smoke && !p.mantle && mayFire(p),

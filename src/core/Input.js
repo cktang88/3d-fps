@@ -36,6 +36,9 @@ export class Input {
     this.down = new Set();
     this.pressed = new Set();
     this.released = new Set();
+    // Every press since the last frame, even several clicks of one button
+    // inside a single long frame. Consumed once each by presses().
+    this.pressCounts = new Map();
     this.mouseDX = 0;
     this.mouseDY = 0;
     this.wheel = 0;
@@ -65,9 +68,16 @@ export class Input {
     addEventListener('keyup', (e) => this._release(e.code));
     element.addEventListener('mousedown', (e) => {
       if (!active()) return;
-      this._press('Mouse' + e.button, e.timeStamp);
+      // A mousedown is always a new press, unlike a repeating key. If the
+      // matching mouseup was lost (released over browser UI or during the lock
+      // prompt), still latch this click instead of ignoring it as held.
+      this._press('Mouse' + e.button, e.timeStamp, true);
     });
-    addEventListener('mouseup', (e) => this._release('Mouse' + e.button));
+    addEventListener('mouseup', (e) => {
+      this._release('Mouse' + e.button);
+      // Chrome reports the remaining buttons. Drop any whose release was missed.
+      if (typeof e.buttons === 'number') this._syncButtons(e.buttons);
+    });
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('wheel', (e) => {
       if (!active()) return;
@@ -158,8 +168,9 @@ export class Input {
     this.sprintDoubleTap = false;
   }
 
-  _press(code, timeStamp) {
-    if (this.down.has(code)) return;
+  _press(code, timeStamp, always = false) {
+    if (this.down.has(code) && !always) return;
+    this.pressCounts.set(code, (this.pressCounts.get(code) ?? 0) + 1);
     // Preserve the interval between distinct presses even if a slow frame
     // receives both, or the game clock advances less than wall time.
     if (this.bindings.sprint?.includes(code) && !this.is('sprint')) {
@@ -178,6 +189,13 @@ export class Input {
     this.down.delete(code);
   }
 
+  // MouseEvent.buttons bits: 1 left, 2 right, 4 middle, 8 back, 16 forward.
+  _syncButtons(buttons) {
+    for (const [button, bit] of [[0, 1], [2, 2], [1, 4], [3, 8], [4, 16]]) {
+      if (!(buttons & bit) && this.down.has('Mouse' + button)) this._release('Mouse' + button);
+    }
+  }
+
   clear() {
     this.wasCleared = true;
     this.resetSprintTaps();
@@ -187,6 +205,7 @@ export class Input {
     for (const c of this.down) this.released.add(c);
     this.down.clear();
     this.pressed.clear();
+    this.pressCounts.clear();
     this.mouseDX = this.mouseDY = this.wheel = 0;
   }
 
@@ -208,6 +227,14 @@ export class Input {
   justPressed(action) { return this._matches(action, this.pressed); }
   justReleased(action) { return this._matches(action, this.released); }
 
+  /** Number of distinct presses of an action since the last frame (0 if none). */
+  presses(action) {
+    if (!this.justPressed(action)) return 0;
+    let n = 0;
+    for (const code of this.bindings[action] ?? []) if (this.pressed.has(code)) n += this.pressCounts.get(code) ?? 1;
+    return Math.max(1, n);
+  }
+
   lastPressedIndex(actions) {
     let last = -1;
     for (const code of this.pressed) {
@@ -228,6 +255,7 @@ export class Input {
     this.wasCleared = false;
     this.sprintDoubleTap = false;
     this.pressed.clear();
+    this.pressCounts.clear();
     this.released.clear();
   }
 }
