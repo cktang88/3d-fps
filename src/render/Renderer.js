@@ -648,6 +648,8 @@ export class Renderer {
    */
   nightToe(opts = {}) {
     const { gain = 2.5, knee = 0.004, black = 0.00325 } = opts ?? {};
+    // The FSR output-resolution viewmodel applies the same curve (Fsr.js toeCurve).
+    this.toeParams = opts === null ? null : { gain, knee, black };
     const f = (v) => v.toFixed(5), c = '(max(texel, vec3(0.0)) * (toneMappingExposure / 0.6))';
     const want = opts === null ? 'ACESFilmicToneMapping(texel)'
       : `ACESFilmicToneMapping(max(texel, vec3(0.0)) + (vec3(${f(black)}) + ${f(gain * knee)} * ${c} / (${c} + vec3(${f(knee)}))) * (0.6 / toneMappingExposure))`;
@@ -808,7 +810,7 @@ export class Renderer {
     // Viewmodel at output resolution (composited in the RCAS pass) or through the internal chain (default).
     const vmOut = fsr.enabled && upscale && s.fsrViewmodel === 'output';
     this.viewPass.enabled = !vmOut;
-    if (vmOut) fsr.viewmodel ??= { scene: this.viewScene, camera: this.viewCamera, grade: this.grade, vignette: this.vignette, hdr: () => this.hdrExposure };
+    if (vmOut) fsr.viewmodel ??= { scene: this.viewScene, camera: this.viewCamera, grade: this.grade, vignette: this.vignette, hdr: () => this.hdrExposure, toe: () => this.toeParams };
     else fsr.viewmodel = null;
     this._route();
     this.camera.aspect = w / h;
