@@ -244,7 +244,31 @@ from Kenney splat masks plus a TextureCan normal.
 |   | **Kenney UI Audio / Interface Sounds** · [ui-audio](https://kenney.nl/assets/ui-audio), [interface-sounds](https://kenney.nl/assets/interface-sounds) | CC0 | small zips | Menu clicks, confirm/deny, kill-feed ticks (Impact Sounds already used) | 4 | `curl -LO https://kenney.nl/media/pages/assets/interface-sounds/fa43c1dd4d-1677589452/kenney_interface-sounds.zip` |
 | ★ | **Glass Break** — Till Behrend (submitted by TinyWorlds) · [OGA](https://opengameart.org/content/glass-break) | CC0 (`publicdomain/zero/1.0`, checked on the page 2026-12-18) | WAV 1.3 s, 44.1 kHz stereo | **Shipped** as `public/assets/audio/impacts/glass_shatter_000.ogg`: the main pane break (world/GlassBreak.js). Folded to mono, leading silence cut, loudness-normalised to −16 LUFS, ≤ −1.5 dBTP, Vorbis q4 | 5 | `curl -LO https://opengameart.org/sites/default/files/glass_breaking.wav` |
 | ★ | **75 CC0 breaking / falling / hit sfx** — rubberduck · [OGA](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | CC0 (checked on the page 2026-12-18) | zip 1.6 MB, OGG 48 kHz | **Shipped**: `bfh1_glass_breaking_01/04/06` as `glass_shatter_001–003.ogg` (break variations) and `bfh1_glass_falling_01–04` as `glass_tinkle_000–003.ogg` (shards landing, played ~0.3 s after a break). Same edit as above; tinkles at −18 LUFS | 4 | `curl -LO https://opengameart.org/sites/default/files/sfx_breaking_and_falling.zip` |
+| ★ | **100 CC0 metal and wood SFX** — rubberduck · [OGA](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | CC0 (`publicdomain/zero/1.0`, checked on the page 2026-12-18) | zip, OGG 44.1 kHz | **Shipped** as bullet-impact sweeteners (§5b): `metal_sheet_01/02/04/05` → `impact_metal_sheet_000–003`, `metal_hit_01/03/04/05` → `impact_metal_hit_000–003`, `metal_slam_01` → `impact_metal_bong_001`, `wood_cracking_01–04` → `impact_wood_crack_000–003`, `wood_hit_02/03/06` → `impact_wood_hit_000–002` | 4 | `curl -LO https://opengameart.org/sites/default/files/100-CC0-wood-metal-SFX.zip` |
+| ★ | **Metal Impact Sounds** — BMacZero · [OGA](https://opengameart.org/content/metal-impact-sounds) | CC0 (checked on the page 2026-12-18) | WAV | **Shipped**: `clink2`, `clink3`, `bing1`, `clink1` → `impact_metal_ping_000–003` (the ring-on "ping/twang" after a hit on thin metal); `bong1` (first 0.95 s) → `impact_metal_bong_000` | 4 | `curl -LO https://opengameart.org/sites/default/files/bing1.wav` (also `bong1.wav`, `clink1_0.wav`, `clink2.wav`, `clink3.wav`) |
 | ⚠ | **Sonniss GameAudioGDC bundles** · sonniss.com/gameaudiogdc | Royalty-free, but licence forbids redistributing sounds **as standalone files**. A public repo exposes raw files, so it is **not cleared** for an open-source repo | 20–30 GB/yr | Best quality available (explosions, foley, ambience). Only usable if the repo keeps audio packed/encoded in-game and the team accepts the reading; ask before adopting | — | — |
+
+### 5b. Bullet impacts (shipped, 2026-12)
+
+`Audio.bulletImpact()` layers a sampled body with procedural layers that are synthesised and baked into buffers at
+first use (no download): **crack** (the snap of the strike), **grit** (chips and dust pattering down), **puff** (soil
+thump and spray), **plop** (water) and **ricochet** (a falling, tumbling whine that pans away along the reflection).
+The Free Firearm Sound Library has no impact or ricochet takes, so those are not from it.
+
+| Bank (`imp_<bank>`) | Files | Loaded |
+|---|---|---|
+| `concrete` | Kenney Impact Sounds `impact_generic_light_000–004` | with the game |
+| `metal_light` | Kenney `impact_metal_light_000–004`; rubberduck `impact_metal_sheet_000–003` | Kenney with the game, the rest on first use |
+| `metal` (medium) | Kenney `impact_metal_medium_000–004`; rubberduck `impact_metal_hit_000–003` | Kenney with the game, the rest on first use |
+| `metal_heavy` | Kenney `impact_metal_heavy_000–002`; BMacZero/rubberduck `impact_metal_bong_000–001` | first use |
+| `ping` | BMacZero `impact_metal_ping_000–003` | first use |
+| `wood` | Kenney `impact_wood_light_000–004`; rubberduck `impact_wood_hit_000–002` | Kenney with the game, the rest on first use |
+| `splinter` | rubberduck `impact_wood_crack_000–003` | first use |
+| `dirt`, `flesh`, `glass` | Kenney `impact_soft_medium`, `impact_punch_medium`, `impact_glass_light` (5 each) | with the game |
+
+The OGA takes were folded to mono, resampled to 48 kHz (soxr), cut 1.5 ms before the onset, high-passed at 60 Hz,
+faded out over their last 35 % (≤ 120 ms), levelled to a −12 dBFS 50 ms RMS peak with ≤ −1.5 dBFS sample peak, and
+encoded as Vorbis q3: 21 files, 125 kB in all, none of it on the startup path.
 
 ### 5a. Gun sample banks (shipped, 2026-12 remaster)
 

@@ -10,6 +10,9 @@ const spatial = {
   shot: { ref: 3, rolloff: .5, air: 70, wall: 2000, reverb: .5, wetAt: 60, localReverb: .5 },
   step: { ref: 1.6, rolloff: .65, air: 13, wall: 1300, reverb: .12, localReverb: .1 },
   voice: { ref: 2.5, rolloff: .7, air: 18, wall: 2300, reverb: .16 },
+  // Bullet impacts are loud within a few metres and fall away fast: about
+  // -3 dB at 2 m, -13 dB at 6 m and -24 dB at 20 m against 1.5 m.
+  impact: { ref: 1.5, rolloff: 1.25, air: 24, wall: 1600, reverb: .22, wetAt: 25 },
 };
 
 function place(pan, p, time) {
@@ -39,9 +42,196 @@ function softClipCurve(n = 2048) {
 const SPACE_DIRS = [...Array.from({ length: 8 }, (_, i) => new THREE.Vector3(Math.cos(i * Math.PI / 4), 0, Math.sin(i * Math.PI / 4))), new THREE.Vector3(0, 1, 0)];
 const SPACE_RANGES = [2.5, 6, 14, 30];
 const _probe = new THREE.Vector3();
+const _impactAt = new THREE.Vector3(), _ricoDir = new THREE.Vector3();
 
 // Gun sample layers: key suffix and file name.
 const GUN_LAYERS = { near: 'player_near', world: 'world', far: 'enemy_distant', sup: 'suppressed' };
+
+// Bullet impact sample banks, played as `imp_<bank>`: [file stem, count].
+// The first set of each bank loads with the game (loadImpacts). The rest,
+// and the rarer banks, load on the first impact that asks for them.
+const IMPACT_BANKS = {
+  concrete: [['impact_generic_light', 5]],
+  metal_light: [['impact_metal_light', 5], ['impact_metal_sheet', 4]],
+  metal: [['impact_metal_medium', 5], ['impact_metal_hit', 4]],
+  metal_heavy: [['impact_metal_heavy', 3], ['impact_metal_bong', 2]],
+  ping: [['impact_metal_ping', 4]],
+  wood: [['impact_wood_light', 5], ['impact_wood_hit', 3]],
+  splinter: [['impact_wood_crack', 4]],
+  dirt: [['impact_soft_medium', 5]],
+  flesh: [['impact_punch_medium', 5]],
+  glass: [['impact_glass_light', 5]],
+};
+const CORE_IMPACTS = ['concrete', 'metal_light', 'metal', 'wood', 'dirt', 'flesh', 'glass'];
+
+// How each collider surface sounds when a round lands on it. bank: the
+// sample body (metal picks light, medium or heavy by collider size);
+// pitch: its playback-rate range; then the procedural layers baked at
+// first use (crack: the snap of the strike, grit: chips and dust pattering
+// down, puff: a soft thud and spray of soil, plop: water) and the sampled
+// sweeteners (splinter, ping), each a gain. rico: ricochet propensity.
+const IMPACT_SURFACES = {
+  concrete: { bank: 'concrete', gain: .55, pitch: [.95, 1.25], crack: 1, grit: .8, rico: .45 },
+  metal: { bank: 'metal', gain: .65, pitch: [.9, 1.12], crack: .55, ping: .45, rico: 1 },
+  wood: { bank: 'wood', gain: .8, pitch: [.88, 1.15], crack: .4, splinter: .55, rico: .06 },
+  dirt: { bank: 'dirt', gain: .55, pitch: [.85, 1.15], crack: .12, puff: 1 },
+  glass: { bank: 'glass', gain: .6, pitch: [.95, 1.15], crack: .3 },
+  water: { plop: 1, puff: .25 },
+  flesh: { bank: 'flesh', gain: .55, pitch: [.9, 1.1] },
+  soft: { bank: 'dirt', gain: .45, pitch: [1.05, 1.3], puff: .45 },
+};
+// Other tags, from materials or older maps, onto the profiles above.
+const SURFACE_ALIAS = {
+  brick: 'concrete', plaster: 'concrete', stone: 'concrete', tile: 'concrete', tiles: 'concrete', asphalt: 'concrete',
+  gravel: 'dirt', sand: 'dirt', mud: 'dirt', ground: 'dirt', grass: 'dirt', sandbag: 'dirt',
+  fabric: 'soft', foliage: 'soft', snow: 'soft', rubber: 'soft', plastic: 'soft',
+};
+const METAL_BANKS = { light: 'metal_light', medium: 'metal', heavy: 'metal_heavy' };
+
+// Voice limits for impacts: per frame (one audio quantum or so), per spot,
+// and in all. Ricochets have their own allowance.
+export const IMPACT_LIMITS = { perFrame: 4, frame: .012, perArea: 2, area: 1.5, areaWindow: .06, voices: 10, ricochets: 2, ricochetGap: .2 };
+
+/**
+ * Chance that a round ricochets audibly: the surface's propensity, mostly
+ * at grazing angles (dn: the cosine between the round's path and the
+ * surface normal), half as often for the player's own rounds.
+ */
+export function ricochetChance(propensity, dn, own = false) {
+  const graze = 1 - THREE.MathUtils.smoothstep(Math.abs(dn), .15, .65);
+  return propensity * (.04 + .5 * graze) * (own ? .5 : 1);
+}
+
+/**
+ * How heavy a metal surface sounds, from a box collider's half extents
+ * (null for other shapes: medium). Thin plates and slim rails ring light;
+ * big hollow panels (container sides) and bulky bodies (vehicles,
+ * machinery) are heavy; posts, beams and the rest are medium.
+ */
+export function metalWeight(h) {
+  if (!h) return 'medium';
+  const [a, b, c] = [h.x, h.y, h.z].sort((p, q) => p - q);
+  if (a < .05) return b >= 1 && c >= 2.5 ? 'heavy' : 'light';
+  if (a < .12) return 'light';
+  return a >= .6 ? 'heavy' : 'medium';
+}
+
+// Deterministic noise for the baked impact layers.
+function seeded(seed) {
+  return () => (seed = (Math.imul(seed, 48271) >>> 0) % 2147483647) / 1073741823.5 - 1;
+}
+
+// RBJ band-pass (constant 0 dB peak) as a per-sample function. tune()
+// moves the centre without resetting the filter's state.
+function bandPass(f, q, sr) {
+  let b0, b2, a1, a2, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  const step = x => {
+    const y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = x; y2 = y1; y1 = y;
+    return y;
+  };
+  step.tune = f => {
+    const w = 2 * Math.PI * Math.min(f, sr * .45) / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al;
+    b0 = al / a0; b2 = -al / a0; a1 = -2 * Math.cos(w) / a0; a2 = (1 - al) / a0;
+  };
+  step.tune(f);
+  return step;
+}
+
+function normalizePeak(d, peak = .9) {
+  let m = 0;
+  for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i]));
+  if (m > 0) for (let i = 0; i < d.length; i++) d[i] *= peak / m;
+  return d;
+}
+
+// Short decaying bursts of band-passed noise: chips, grit, soil.
+function grains(d, sr, rnd, { count, mean, end, lo, hi, q = 3, len = [.0004, .0025], decay = .15, amp = 1 }) {
+  for (let k = 0; k < count; k++) {
+    const at = Math.min(end, .004 + -mean * Math.log(1 - (rnd() + 1) * .4999));
+    const f = lo * (hi / lo) ** ((rnd() + 1) / 2), bp = bandPass(f, q, sr);
+    const n = Math.round(sr * (len[0] + (len[1] - len[0]) * (rnd() + 1) / 2));
+    const a = amp * (.3 + .35 * (rnd() + 1)) * Math.exp(-at / decay);
+    const i0 = Math.round(at * sr);
+    for (let i = 0; i < n * 3 && i0 + i < d.length; i++) {
+      const e = i < n ? Math.sin(Math.PI * i / n) : 0;
+      d[i0 + i] += a * bp(rnd() * e) * 3;
+    }
+  }
+}
+
+// The procedural impact layers, one function per kind: (data, sampleRate, rnd).
+const IMPACT_SYNTH = {
+  // The strike itself: a bright, very short snap over a small low knock.
+  crack: { variants: 6, seconds: .07, make(d, sr, rnd) {
+    const knock = 150 + 120 * (rnd() + 1) / 2, mid = bandPass(1100 + 900 * (rnd() + 1) / 2, 1.4, sr);
+    const tau = .0008 + .0007 * (rnd() + 1) / 2;
+    let prev = 0, ph = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr, n = rnd();
+      const snap = (n - prev) * Math.exp(-t / tau) * Math.min(1, t / .00015);
+      prev = n;
+      ph += 2 * Math.PI * knock * (1 + 1.5 * Math.exp(-t / .004)) / sr;
+      d[i] = .9 * snap + .55 * mid(n) * Math.exp(-t / .006) + .45 * Math.sin(ph) * Math.exp(-t / .012) * Math.min(1, t / .0008);
+    }
+  } },
+  // Chips and grit off masonry: a dense spray, a few bigger pieces, dust.
+  grit: { variants: 6, seconds: .45, make(d, sr, rnd) {
+    grains(d, sr, rnd, { count: 22 + Math.round(8 * (rnd() + 1)), mean: .045, end: .38, lo: 1800, hi: 7000, decay: .12 });
+    grains(d, sr, rnd, { count: 3 + Math.round(1.5 * (rnd() + 1)), mean: .09, end: .36, lo: 700, hi: 1800, q: 5, len: [.002, .004], decay: .25, amp: .8 });
+    let lp = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr;
+      lp += .35 * (rnd() - lp);
+      d[i] += .18 * lp * Math.exp(-t / .07) * Math.min(1, t / .004);
+    }
+  } },
+  // Dirt: a dull thump, a puff of soil, a little falling patter.
+  puff: { variants: 4, seconds: .5, make(d, sr, rnd) {
+    const f0 = 85 + 30 * (rnd() + 1) / 2;
+    let ph = 0, a = 0, b = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr;
+      ph += 2 * Math.PI * f0 * (.55 + .9 * Math.exp(-t / .03)) / sr;
+      a += .12 * (rnd() - a); b += .12 * (a - b);
+      d[i] = Math.sin(ph) * Math.exp(-t / .035) * Math.min(1, t / .002) + 2.6 * b * Math.exp(-t / .07) * Math.min(1, t / .004);
+    }
+    grains(d, sr, rnd, { count: 10 + Math.round(4 * (rnd() + 1)), mean: .12, end: .45, lo: 600, hi: 2600, decay: .25, amp: .25 });
+  } },
+  // Water: a bubble that rises in pitch, a splash and late droplets.
+  plop: { variants: 3, seconds: .45, make(d, sr, rnd) {
+    const f0 = 380 + 160 * (rnd() + 1) / 2;
+    let ph = 0, lp = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr;
+      ph += 2 * Math.PI * f0 * (1 + 2 * (1 - Math.exp(-t / .02))) / sr;
+      lp += .3 * (rnd() - lp);
+      d[i] = .8 * Math.sin(ph) * Math.exp(-t / .03) * Math.min(1, t / .002) + .9 * lp * Math.exp(-t / .09) * Math.min(1, t / .006);
+    }
+    grains(d, sr, rnd, { count: 6, mean: .1, end: .4, lo: 1500, hi: 4500, q: 8, len: [.003, .008], decay: .3, amp: .35 });
+  } },
+  // Ricochet: a tumbling fragment's whine, falling in pitch as it leaves.
+  ricochet: { variants: 8, seconds: .9, make(d, sr, rnd) {
+    const u = () => (rnd() + 1) / 2;
+    const T = .35 + .5 * u(), f0 = 2600 + 2600 * u(), f1 = f0 * (.3 + .25 * u());
+    const tf = T * (.35 + .3 * u()), am = 18 + 40 * u(), depth = .3 + .45 * u(), ratio = 2.05 + .5 * u();
+    const amPh = 6.28 * u(), q = 9 + 8 * u(), vib = 9 + 9 * u();
+    const n = Math.min(d.length, Math.round(T * sr));
+    const bp = bandPass(f0, q, sr);
+    let p1 = 0, p2 = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, f = f1 + (f0 - f1) * Math.exp(-t / tf);
+      // Keep the narrow noise band on the whine as it falls.
+      if (i % 32 === 0) bp.tune(f);
+      // A slight warble as the fragment spins, on a whistle and its rasp.
+      const fv = f * (1 + .012 * Math.sin(2 * Math.PI * vib * t));
+      p1 += 2 * Math.PI * fv / sr; p2 += 2 * Math.PI * fv * ratio / sr;
+      const tumble = 1 - depth * (.5 + .5 * Math.sin(2 * Math.PI * am * t + amPh));
+      const env = Math.min(1, t / .006) * Math.exp(-t / (T * .4)) * Math.min(1, (n - i) / (.15 * n));
+      d[i] = env * tumble * (.55 * Math.sin(p1) + .12 * Math.sin(p2) + 2.6 * bp(rnd()));
+    }
+  } },
+};
 
 /**
  * WebAudio engine. Supports loaded samples (with random pitch/variants) and a layered
@@ -69,6 +259,13 @@ export class Audio {
     this._noise = null;
     this.gunDir = './assets/audio/guns/';
     this._gunRequests = new Map();
+    this.impactDir = './assets/audio/impacts/';
+    this._impactRequests = new Map();
+    this._lastImpact = new Map();
+    this._impactSynths = new Map();
+    this._impacts = [];
+    this._ricochets = [];
+    this._lastRicochet = -Infinity;
   }
 
   init() {
@@ -367,11 +564,12 @@ export class Audio {
     }
   }
 
-  // Reserve three slots for footfalls and one for calls during busy exchanges.
+  // Reserve three slots for footfalls and one for calls during busy exchanges,
+  // and keep two of the eight general slots out of reach of bullet impacts.
   // Overflow still gets distance, delay and world-space equal-power panning.
   _hrtfSlot(kind, duration) {
     const t = this.ctx.currentTime;
-    const limit = kind === 'voice' ? 12 : kind === 'step' ? 11 : 8;
+    const limit = kind === 'voice' ? 12 : kind === 'step' ? 11 : kind === 'impact' ? 6 : 8;
     for (let i = 0; i < limit; i++) {
       const slot = this._hrtf[i];
       if (slot.until > t) continue;
@@ -444,7 +642,7 @@ export class Audio {
         d.delayTime.value = delay;
         node = node.connect(d);
       }
-      slot = this._hrtfSlot(opts.kind, delay + (opts.duration ?? .45));
+      slot = opts.hrtf === false ? null : this._hrtfSlot(opts.kind, delay + (opts.duration ?? .45));
       if (profile && slot && ctx.createStereoPanner) {
         slot.focus = ctx.createStereoPanner();
         slot.pos.copy(pos);
@@ -458,6 +656,16 @@ export class Audio {
       pan.rolloffFactor = opts.rolloff ?? profile?.rolloff ?? 1.1;
       pan.maxDistance = 400;
       place(pan, pos);
+      // A source in flight (a ricochet) travels in a straight line once it starts.
+      const glide = opts.glide;
+      if (glide && pan.positionX) {
+        const t0 = ctx.currentTime + delay + (glide.delay ?? 0), t1 = t0 + glide.duration;
+        for (const axis of ['x', 'y', 'z']) {
+          const param = pan['position' + axis.toUpperCase()];
+          param.setValueAtTime(pos[axis], t0);
+          param.linearRampToValueAtTime(glide.to[axis], t1);
+        }
+      }
       node = node.connect(pan);
     }
     node.connect(this.sfx);
@@ -815,11 +1023,173 @@ export class Audio {
     }
   }
 
+  /** Load the first set of each common impact bank. Rarer sets load on first use. */
+  loadImpacts(dir = this.impactDir) {
+    this.impactDir = dir;
+    return Promise.all(CORE_IMPACTS.map(bank => this._loadImpactSet(bank, 0)));
+  }
+
+  _loadImpactSet(bank, set) {
+    const key = `${bank}:${set}`;
+    if (!this._impactRequests.has(key)) {
+      const [stem, count] = IMPACT_BANKS[bank][set];
+      const files = Array.from({ length: count }, (_, i) => this.load('imp_' + bank, `${this.impactDir}${stem}_${String(i).padStart(3, '0')}.ogg`));
+      this._impactRequests.set(key, Promise.all(files));
+    }
+    return this._impactRequests.get(key);
+  }
+
+  // A random take from a bank, never the one it gave last. The first use
+  // of a bank asks for the sets that are not loaded yet.
+  _impactBuffer(bank) {
+    const sets = IMPACT_BANKS[bank];
+    if (!sets) return null;
+    for (let set = 0; set < sets.length; set++) this._loadImpactSet(bank, set);
+    const list = this.buffers.get('imp_' + bank);
+    if (!list?.length) return null;
+    let i = (Math.random() * list.length) | 0;
+    if (list.length > 1 && list[i] === this._lastImpact.get(bank)) i = (i + 1 + ((Math.random() * (list.length - 1)) | 0)) % list.length;
+    this._lastImpact.set(bank, list[i]);
+    return list[i];
+  }
+
+  // Procedural layers are baked once per context into a few seeded variants.
+  _impactSynth(kind) {
+    let list = this._impactSynths.get(kind);
+    if (!list) {
+      list = [];
+      const spec = IMPACT_SYNTH[kind], ctx = this.ctx;
+      if (spec && ctx.createBuffer) {
+        const sr = ctx.sampleRate, rnd = seeded(1 + [...kind].reduce((h, c) => h * 31 + c.charCodeAt(0), 7) % 99991);
+        for (let v = 0; v < spec.variants; v++) {
+          const d = new Float32Array(Math.round(spec.seconds * sr));
+          spec.make(d, sr, rnd);
+          normalizePeak(d);
+          let end = d.length;
+          while (end > 1 && Math.abs(d[end - 1]) < 1e-4) end--;
+          const b = ctx.createBuffer(1, end, sr);
+          b.getChannelData(0).set(d.subarray(0, end));
+          list.push(b);
+        }
+      }
+      this._impactSynths.set(kind, list);
+    }
+    return list.length ? list[(Math.random() * list.length) | 0] : null;
+  }
+
+  _impactLayer(buffer, rate, gain, out, t) {
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    const g = this.ctx.createGain();
+    g.gain.value = gain;
+    src.connect(g).connect(out);
+    src.start(t);
+    return src;
+  }
+
+  // Voice limits: a few impacts per frame, two per spot at a time (a
+  // shotgun's pellets or a burst into one wall), and ten sounding at once.
+  // When the scene is busy the player's own impacts give way first.
+  _impactGate(pos, t, own, length) {
+    const L = IMPACT_LIMITS, list = this._impacts;
+    for (let i = list.length - 1; i >= 0; i--) if (list[i].end <= t && t - list[i].t >= L.areaWindow) list.splice(i, 1);
+    let frame = 0, area = 0, voices = 0;
+    for (const v of list) {
+      if (t - v.t < L.frame) frame++;
+      if (t - v.t < L.areaWindow && v.pos.distanceToSquared(pos) < L.area * L.area) area++;
+      if (v.end > t) voices++;
+    }
+    if (frame >= L.perFrame || area >= L.perArea || voices >= (own ? L.voices - 2 : L.voices)) return false;
+    list.push({ t, end: t + length, pos: pos.clone() });
+    return true;
+  }
+
+  /**
+   * A round landing on a surface near the listener. pos is the hit point.
+   * opts: normal and dir (unit vectors; their angle sets the ricochet
+   * chance), own (the listener fired it: their far impacts stay subtle),
+   * weight for metal ('light' sheet and rails, 'medium', 'heavy' bodies),
+   * ricochet (true or false to force or forbid one; the limits still hold).
+   * Returns the number of layers started.
+   */
+  bulletImpact(pos, surface = 'concrete', { normal = null, dir = null, own = false, weight = 'medium', ricochet } = {}) {
+    if (!this.running) return 0;
+    const name = SURFACE_ALIAS[surface] ?? (IMPACT_SURFACES[surface] ? surface : 'concrete');
+    const s = IMPACT_SURFACES[name], p = spatial.impact;
+    const d = pos.distanceTo(this.listener.pos);
+    // Rounds fired by others carry the scene. Against those, the player's
+    // own hits sit 2 dB lower within 3 m, 8 dB lower at 13 m, 12 dB at 22 m.
+    const emphasis = own ? .8 / Math.sqrt(1 + (Math.max(0, d - 3) / 6) ** 2) : 1;
+    const heard = emphasis * p.ref / (p.ref + p.rolloff * Math.max(0, d - p.ref));
+    if (d > (own ? 30 : 45) || heard < .01) return 0;
+    const t = this.ctx.currentTime;
+    // Close detail (the strike's snap, chips, splinters, pings) is gone by 16 m.
+    const near = 1 - THREE.MathUtils.smoothstep(d, 4, 16);
+    const rnd = (a, b) => a + (b - a) * Math.random();
+    const layers = [];
+    const add = (buffer, gain, rate, delay = 0) => { if (buffer && gain > .002) layers.push([buffer, gain, rate, delay]); };
+    const metal = name === 'metal' ? weight : null;
+    if (s.bank) {
+      const bank = metal ? METAL_BANKS[metal] ?? s.bank : s.bank;
+      // Until the heavy bank loads, the medium one played lower stands in.
+      const body = this._impactBuffer(bank) ?? (bank !== s.bank ? this._impactBuffer(s.bank) : null);
+      const tone = metal === 'heavy' ? .85 : metal === 'light' ? 1.06 : 1;
+      add(body, s.gain * (metal === 'heavy' ? 1.15 : 1), tone * rnd(...s.pitch));
+    }
+    if (s.crack) add(this._impactSynth('crack'), s.crack * .45 * (.4 + .6 * near), rnd(.85, 1.2));
+    if (s.grit) add(this._impactSynth('grit'), s.grit * .5 * near * rnd(.7, 1.2), rnd(.9, 1.15), .003);
+    if (s.puff) add(this._impactSynth('puff'), s.puff * .6 * (.5 + .5 * near), rnd(.85, 1.15));
+    if (s.plop) add(this._impactSynth('plop'), s.plop * .6, rnd(.9, 1.2));
+    if (s.splinter && near > 0) add(this._impactBuffer('splinter'), s.splinter * near, rnd(.9, 1.2), .002);
+    // A thin or medium plate sometimes rings on: the twang of a hit on metal.
+    if (s.ping && near > 0 && metal !== 'heavy' && Math.random() < (metal === 'light' ? .5 : .3)) {
+      add(this._impactBuffer('ping'), s.ping * near * rnd(.6, 1), rnd(.85, 1.25) * (metal === 'light' ? 1.15 : .9), .004);
+    }
+    if (!layers.length) {
+      this.impact(pos, surface);
+      return 0;
+    }
+    const length = Math.max(...layers.map(([b, , r, delay]) => delay + b.duration / r));
+    if (!this._impactGate(pos, t, own, Math.min(length, .6))) return 0;
+    const at = normal ? _impactAt.copy(pos).addScaledVector(normal, .04) : pos;
+    const out = this._out(at, emphasis, { kind: 'impact', duration: length, hrtf: d < 12 });
+    for (const [buffer, gain, rate, delay] of layers) this._impactLayer(buffer, rate, gain, out, t + delay);
+    if (normal && dir && ricochet !== false && (s.rico || ricochet)) this._ricochet(at, normal, dir, s.rico ?? 0, own, d, t, ricochet);
+    return layers.length;
+  }
+
+  // Off hard surfaces at a grazing angle a round may ricochet: a whine
+  // that leaves along the reflection. One at a time per 0.2 s, two at most.
+  _ricochet(pos, normal, dir, propensity, own, d, t, force = false) {
+    const L = IMPACT_LIMITS;
+    const dn = dir.dot(normal);
+    if (!force && Math.random() >= ricochetChance(propensity, dn, own)) return false;
+    if (d > (own ? 18 : 35)) return false;
+    this._ricochets = this._ricochets.filter(end => end > t);
+    if (this._ricochets.length >= L.ricochets || t - this._lastRicochet < L.ricochetGap) return false;
+    const buffer = this._impactSynth('ricochet');
+    if (!buffer) return false;
+    const rate = .85 + .3 * Math.random(), duration = buffer.duration / rate, delay = .008 + .02 * Math.random();
+    const away = _ricoDir.copy(dir).addScaledVector(normal, -2 * dn);
+    away.x += (Math.random() - .5) * .7; away.y += Math.random() * .35; away.z += (Math.random() - .5) * .7;
+    away.normalize();
+    const to = away.multiplyScalar((40 + 30 * Math.random()) * duration).add(pos);
+    const out = this._out(pos, own ? .3 : .5, {
+      kind: 'impact', duration: delay + duration, ref: 2.5, rolloff: 1, reverb: .3, hrtf: d < 20,
+      glide: { to, duration, delay },
+    });
+    this._impactLayer(buffer, rate, 1, out, t + delay);
+    this._ricochets.push(t + delay + duration);
+    this._lastRicochet = t;
+    return true;
+  }
+
   // Supersonic crack + whizz when a round passes near the listener.
   whiz(pos) {
     if (!this.running) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
-    const out = this._out(pos, 0.5, { reverb: 0.05, ref: 1 });
+    const out = this._out(pos, 1.1, { reverb: 0.05, ref: 1 }); // ~7 dB up so a near miss reads over the impacts around it
     const n = this._noiseSrc(t, 0.15);
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 3;
     bp.frequency.setValueAtTime(5000, t); bp.frequency.exponentialRampToValueAtTime(1200, t + 0.14);

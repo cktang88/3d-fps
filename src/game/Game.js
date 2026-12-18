@@ -22,7 +22,7 @@ import { AdaptiveQuality } from '../render/Adaptive.js';
 import { Physics, G } from '../core/Physics.js';
 import { Input } from '../core/Input.js';
 import { SquadCalls } from './SquadCalls.js';
-import { Audio } from '../core/Audio.js';
+import { Audio, metalWeight } from '../core/Audio.js';
 import { Assets } from '../core/Assets.js';
 import { Materials } from '../world/Materials.js';
 import { Level, levelHDRI } from '../world/Level.js';
@@ -50,6 +50,7 @@ import { isProtected, mayFire } from './SpawnProtect.js';
 const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun'];
 const SLOT_ACTIONS = ['slot1', 'slot2'];
 const STATIC_MENU_PAGES = new Set(['settings', 'controls', 'gunsmith', 'credits']);
+const _metalProbe = new THREE.Vector3();
 
 const needsBots = key => key !== 'range' && key !== 'explore';
 
@@ -450,13 +451,9 @@ export class Game {
       jobs.push(a.load('step_wood', `./assets/audio/steps/footstep_wood_00${i}.ogg`));
       jobs.push(a.load('step_dirt', `./assets/audio/steps/footstep_grass_00${i}.ogg`));
       jobs.push(a.load('step_metal', `./assets/audio/steps/footstep_metal_00${i}.ogg`));
-      jobs.push(a.load('imp_metal', `./assets/audio/impacts/impact_metal_light_00${i}.ogg`));
-      jobs.push(a.load('imp_wood', `./assets/audio/impacts/impact_wood_light_00${i}.ogg`));
-      jobs.push(a.load('imp_concrete', `./assets/audio/impacts/impact_generic_light_00${i}.ogg`));
-      jobs.push(a.load('imp_dirt', `./assets/audio/impacts/impact_soft_medium_00${i}.ogg`));
-      jobs.push(a.load('imp_flesh', `./assets/audio/impacts/impact_punch_medium_00${i}.ogg`));
-      jobs.push(a.load('imp_glass', `./assets/audio/impacts/impact_glass_light_00${i}.ogg`));
     }
+    // Bullet impact banks: the common takes now, the rest on first use.
+    jobs.push(a.loadImpacts('./assets/audio/impacts/'));
     // UI / feedback layer (Kenney, CC0).
     const ui = { ui_tick: ['tick_001', 'tick_002'], ui_hover: ['select_001', 'select_002'], ui_click: ['click_001'], ui_medal: ['confirmation_001'], ui_streak: ['confirmation_003'] };
     for (const [k, files] of Object.entries(ui)) for (const f of files) jobs.push(a.load(k, `./assets/audio/ui/${f}.ogg`));
@@ -464,7 +461,6 @@ export class Game {
       jobs.push(a.load('kill_thud', `./assets/audio/impacts/impact_punch_heavy_00${i}.ogg`));
       jobs.push(a.load('expl_crunch', `./assets/audio/explosion/explosionCrunch_00${i}.ogg`));
     }
-    for (let i = 0; i < 3; i++) jobs.push(a.load('imp_metal_heavy', `./assets/audio/impacts/impact_metal_heavy_00${i}.ogg`));
     for (let i = 0; i < 2; i++) jobs.push(a.load('expl_low', `./assets/audio/explosion/lowFrequency_explosion_00${i}.ogg`));
     await Promise.all(jobs);
   }
@@ -840,12 +836,18 @@ export class Game {
   // ------------------------------------------------------------------ combat hooks
   onBulletImpact(point, normal, surface, dir, bullet, exit = false) {
     this.effects.impact(point, normal, surface, dir);
-    const d = point.distanceTo(this.player.position);
-    if (d < 40 && !exit) {
-      const key = 'imp_' + (surface === 'plaster' || surface === 'brick' ? 'concrete' : surface === 'fabric' ? 'dirt' : surface);
-      if (this.audio.has(key)) this.audio.play(key, { pos: point, volume: 0.45, ref: 2, rolloff: 1.5 });
-      else this.audio.impact(point, surface);
-    }
+    if (exit || point.distanceTo(this.player.position) > 46) return;
+    const audio = this.audio;
+    if (!audio.bulletImpact) return audio.impact?.(point, surface);
+    const weight = surface === 'metal' ? this._metalWeight(point, dir) : undefined;
+    audio.bulletImpact(point, surface, { normal, dir, own: bullet?.owner === this.player, weight });
+  }
+
+  // How heavy a metal surface sounds: a collider's own `weight` tag if it
+  // has one, otherwise judged from the box collider at the hit.
+  _metalWeight(point, dir) {
+    const hit = this.physics.raycast?.(_metalProbe.copy(point).addScaledVector(dir, -0.05), dir, 0.1, G.WORLD);
+    return hit?.data?.weight ?? metalWeight(hit?.collider?.halfExtents?.());
   }
 
   onActorHit(actor, dmg, attacker, info) {
