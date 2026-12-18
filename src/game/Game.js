@@ -3,7 +3,7 @@ import { mapIdFrom } from '../world/Maps.js';
 import { bootCompile } from '../render/BootCompile.js';
 import { requestForegroundDetail } from '../render/ForegroundDetail.js';
 import { Renderer } from '../render/Renderer.js';
-import { assembleRoster, prepareFrame, prepareLoadout, prepareRoster, prepareStreamedProps, viewShadowCasters, waitForUploads } from '../render/PrepareFrame.js';
+import { assembleRoster, prepareFrame, prepareLateModel, prepareLoadout, prepareRoster, prepareSpawnView, prepareStreamedProps, viewShadowCasters, waitForUploads } from '../render/PrepareFrame.js';
 import { Effects } from '../render/Effects.js';
 import { flashProfile } from '../render/FlashBurst.js';
 import { Perf } from '../render/Perf.js';
@@ -220,7 +220,8 @@ export class Game {
     onProgress?.(0.995, 'Preparing first frame');
     await prepareFrame(this, Bot.modelKeys);
     this.perf.mark('first frame ready');
-    setInterval(lodCacheSave, 10000); // persist newly computed LODs (menu, match start) in the background (perf)
+    // Persist newly computed LODs in the background, from the menu only (perf).
+    setInterval(() => this.saveMenuCache(), 10000);
     onProgress?.(1, 'Ready');
   }
 
@@ -250,6 +251,8 @@ export class Game {
       flash.initTextures(rr);
       if (!await bootCompile(rr, () => {
         rr.compile(R.scene, R.camera);
+        // Models added to the scene from here on compile on arrival.
+        this._worldCompiled = true;
         this.smoke.prepare(rr, R.camera, R.scene);
         warmView();
         R.compileGodRays();
@@ -265,6 +268,23 @@ export class Game {
       vmSun.castShadow = shadows;
       if (current()) rr.setRenderTarget(target, face, mip);
     }
+  }
+
+  /**
+   * IndexedDB clones each LOD record on the main thread. Write them from the
+   * lobby or the results screen only. A pause can end at any moment, so a
+   * match, a launch or a benchmark defers the backlog to the next menu.
+   * Adapted from Ling Mo's saveMenuCache (fork MoLing14725/Magdump).
+   */
+  saveMenuCache() {
+    const allowed = () => !this.started && !this._benchRunning && !this._rosterWaiters &&
+      !this.menu?.el?.inert && (this.match?.state === 'idle' || this.match?.state === 'ended');
+    lodCacheSave(allowed);
+  }
+
+  /** Compile and upload a model added after the world compile (see prepareLateModel). */
+  prepareLateModel(root) {
+    if (this._worldCompiled) return prepareLateModel(this, root);
   }
 
   _prepareRigs() {
@@ -579,12 +599,20 @@ export class Game {
       // The benchmark and direct simulation calls use synchronous assembly.
       const schedule = signal && needsBots(modeKey) && this.paused && !this.started && !this._benchRunning
         ? steps => assembleRoster(this, steps, signal, deadline) : undefined;
+      const conditions = !this._benchRunning && modeKey !== 'range';
       const upload = () => {
         check();
-        return prepareRoster(this, signal, deadline);
+        const ready = prepareRoster(this, signal, deadline);
+        if (!conditions) return ready;
+        // After the roster textures, so this draw never uploads them in one task.
+        const spawn = () => {
+          check();
+          prepareSpawnView(this);
+        };
+        return ready ? ready.then(spawn) : spawn();
       };
       const uploads = watchPreparation(this, 'rosterSetup', () => {
-        if (!this._benchRunning && modeKey !== 'range') this.level?.beginConditions?.();
+        if (conditions) this.level?.beginConditions?.();
         const pending = this.match.start(modeKey, schedule);
         return pending?.then ? pending.then(() => watchPreparation(this, 'rosterSetup', upload)) : upload();
       });

@@ -874,6 +874,26 @@ export class Renderer {
     this.renderer.compile(scene, this.camera);
   }
 
+  /**
+   * The god-ray subpasses first run when the sun nears the viewport, and
+   * that frame allocated five targets and made their first draws. Run them
+   * once offscreen at the current size instead. Only the effect's own
+   * targets are written; any frame that blends them renders them again first.
+   */
+  warmGodRays() {
+    const rays = this.godRays, r = this.renderer;
+    if (rays._active === false || !this.composer.inputBuffer) return;
+    const opacity = rays.blendMode.opacity, prev = opacity.value;
+    const target = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+    try {
+      opacity.value = 1;
+      rays.update(r, this.composer.inputBuffer, 0);
+    } finally {
+      opacity.value = prev;
+      r.setRenderTarget(target, face, mip);
+    }
+  }
+
   setDamage(amount) { this.damagePulse = Math.min(1, this.damagePulse + amount); }
 
   _updateSun() {

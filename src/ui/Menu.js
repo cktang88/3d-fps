@@ -217,6 +217,8 @@ export class Menu {
   }
 
   _enter() {
+    // Write the LOD cache backlog while the lobby or results screen is up.
+    this.game.saveMenuCache?.();
     // Both pause and the end-of-match menu are safe places to apply a late edit.
     if (this._deferredSelection) {
       this._deferredSelection = false;

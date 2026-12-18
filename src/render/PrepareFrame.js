@@ -69,6 +69,13 @@ export async function prepareFrame(game, keys) {
   // Three includes the presence of position and normal in the program key.
   const panel = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([], 3));
   actor.add(new THREE.Mesh(panel, new THREE.MeshBasicMaterial({ map: galleryMap })));
+  // Each character adds its team armbands (Character._addArmbands) on spawn,
+  // outside the template. Otherwise only the player's clipped copy compiles
+  // here, and the first bot in view links the plain program in play.
+  const band = panel.clone().setAttribute('normal', new THREE.Float32BufferAttribute([], 3));
+  for (const set of [charTemplate.materials.enemy, charTemplate.materials.friendly]) {
+    if (set?.__band) actor.add(new THREE.Mesh(band, set.__band));
+  }
   const target = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
   try {
     r.setRenderTarget(view.composer.inputBuffer);
@@ -88,6 +95,7 @@ export async function prepareFrame(game, keys) {
   // A material-only compile skips postprocessing and depth passes. Draw
   // once before a scope or probe can sample the global shadow map.
   view.render(0);
+  view.warmGodRays?.();
   // A linked program still pays first-draw driver costs on SwiftShader.
   // Prime just the lower body in the bind pose before the existing fence.
   // This also covers Range, which never requests a bot roster.
@@ -141,25 +149,65 @@ export async function prepareStreamedProps(game, current = () => true, launchDea
       if (launchDeadline == null || !current()) return;
       programs.clear();
     }
-    let start = performance.now();
-    for (const p of programs) {
-      // A draw-free fence alone cannot confirm an asynchronous link.
-      while (current() && p.program && parallel && !p.isReady()) {
-        if (performance.now() >= deadline) return;
-        await new Promise(resolve => setTimeout(resolve, 16));
-        start = performance.now();
-      }
-      if (!current() || performance.now() >= deadline) return;
-      if (!p.program) continue;
-      watchPreparation(game, 'shaderUniforms', () => p.getUniforms());
-      if (performance.now() - start > 6) {
-        await new Promise(resolve => setTimeout(resolve, 0));
-        start = performance.now();
-      }
-    }
+    if (!await linkInSlices(game, programs, current, deadline, parallel)) return;
   }
   // A fallback can join the queue while this pass waits for the driver.
   if (current()) keys.splice(0, count, ...remaining);
+}
+
+// Run Three's lazy link queries for compiled programs in short slices.
+// Returns false when the context changed or the deadline passed.
+async function linkInSlices(game, programs, current, deadline, parallel) {
+  let start = performance.now();
+  for (const p of programs) {
+    // A draw-free fence alone cannot confirm an asynchronous link.
+    while (current() && p.program && parallel && !p.isReady()) {
+      if (performance.now() >= deadline) return false;
+      await new Promise(resolve => setTimeout(resolve, 16));
+      start = performance.now();
+    }
+    if (!current() || performance.now() >= deadline) return false;
+    if (!p.program) continue;
+    watchPreparation(game, 'shaderUniforms', () => p.getUniforms());
+    if (performance.now() - start > 6) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      start = performance.now();
+    }
+  }
+  return true;
+}
+
+// A model that streams in after the world compile would link its programs
+// on its first draw. The Depot UH-60 first flies 18-30 s after the menu
+// opens, so that draw often lands early in the first match. Compile it with
+// the world lighting on arrival and link between frames instead.
+export async function prepareLateModel(game, root) {
+  const view = game.renderer, r = view?.renderer;
+  if (!r?.compile || !view.composer?.inputBuffer) return;
+  const gl = r.getContext(), epoch = r.info;
+  const current = () => !game.recovery?.blocked && r.info === epoch && !gl.isContextLost?.();
+  if (!current()) return;
+  const programs = new Set();
+  watchPreparation(game, 'shaderUniforms', () => {
+    const target = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+    try {
+      // Both scene passes draw into the linear HDR target (see Game._compileScenes).
+      // Keep both sides of double-sided transparent materials.
+      const known = new Set(r.info.programs);
+      r.setRenderTarget(view.composer.inputBuffer);
+      r.compile(root, view.camera, view.scene);
+      for (const p of r.info.programs) if (!known.has(p)) programs.add(p);
+    } finally {
+      r.setRenderTarget(target, face, mip);
+    }
+  });
+  const textures = new Set();
+  collectTextures(root, textures);
+  while (current() && uploadBatch(view, textures, true)) await new Promise(resolve => setTimeout(resolve, 0));
+  const deadline = performance.now() + 10000;
+  const parallel = r.extensions?.has('KHR_parallel_shader_compile');
+  if (!current() || (!parallel && !await waitForUploads(gl, 5000, current))) return;
+  await linkInSlices(game, programs, current, deadline, parallel);
 }
 
 // The foreground sun uses a different light set from world shadows. Compile
@@ -442,6 +490,35 @@ export function assembleRoster(game, steps, signal, deadline) {
       if (performance.now() >= deadline) throw new DOMException('Match setup timed out', 'TimeoutError');
     } while (watchPreparation(game, 'rosterSetup', batch));
   })();
+}
+
+// The first live frame binds the new actors' vertex buffers and bone
+// textures, uploads geometry that the lobby view never drew and re-bakes the
+// static sun shadow when the conditions moved the sun. Submit one world pass
+// from the spawn eye to the HDR target while the menu is still up. The next
+// frame redraws that target. No simulation, animation, AI, input or match
+// time advances here. Adapted from Ling Mo's prepareSpawnView (fork
+// MoLing14725/Magdump), without its animation phase changes.
+export function prepareSpawnView(game) {
+  const view = game.renderer, r = view?.renderer, target = view?.composer?.inputBuffer;
+  if (!target || !r?.render || !game.player || !game.fpcam?.update || window.__qaSkipRender) return;
+  // Both are recomputed from the same state in the first live update.
+  game.fpcam.update(0, game.player, game.currentWeapon);
+  view.camera.updateMatrixWorld();
+  game.pvs?.update();
+  const sm = r.shadowMap, needs = sm.needsUpdate;
+  const bound = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel(), epoch = r.info;
+  try {
+    sm.needsUpdate = true;
+    r.setRenderTarget(target);
+    r.clear();
+    r.render(view.scene, view.camera);
+  } finally {
+    if (r.info === epoch) {
+      sm.needsUpdate = needs;
+      r.setRenderTarget(bound, face, mip);
+    }
+  }
 }
 
 // Load only this round's props, before a bot first comes into view. A solo

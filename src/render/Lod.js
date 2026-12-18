@@ -74,17 +74,23 @@ export async function lodCacheLoad() {
 // character meshes can produce ~150 records, including one 1.2 MB shadow index.
 const SAVE_ROWS = 12, SAVE_BYTES = 192 * 1024;
 
-/** Schedule at most one idle callback or write transaction at a time. */
-export function lodCacheSave() {
-  if (!_idb.db || !_idb.dirty.size || _idb.saving) return;
+/**
+ * Schedule at most one idle callback or write transaction at a time.
+ * `allowed` gates every batch: the game saves only outside live play, so
+ * the structured clones never land in a match (Game.saveMenuCache).
+ */
+export function lodCacheSave(allowed = () => true) {
+  if (!_idb.db || !_idb.dirty.size || _idb.saving || !allowed()) return;
   _idb.saving = true;
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(saveBatch, { timeout: 250 });
-  else setTimeout(saveBatch, 16);
+  const run = deadline => saveBatch(deadline, allowed);
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 250 });
+  else setTimeout(run, 16);
 }
 
-function saveBatch(deadline) {
-  // A version change may have detached the database since scheduling.
-  if (!_idb.db) { _idb.saving = false; return; }
+function saveBatch(deadline, allowed) {
+  // A version change may have detached the database since scheduling. Play
+  // may have started while the callback was queued: keep the rest for later.
+  if (!_idb.db || !allowed()) { _idb.saving = false; return; }
   const batch = [];
   const budget = deadline && !deadline.didTimeout ? Math.min(1, deadline.timeRemaining() - 0.5) : 1;
   const end = performance.now() + budget;
@@ -108,7 +114,7 @@ function saveBatch(deadline) {
       // A new reduction may have replaced the value while the transaction ran.
       for (const [key, levels] of batch) if (_idb.dirty.get(key) === levels) _idb.dirty.delete(key);
       _idb.saving = false;
-      lodCacheSave();
+      lodCacheSave(allowed);
     };
     tx.onabort = () => { _idb.saving = false; }; // retry at the next periodic save
   } catch {

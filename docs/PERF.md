@@ -2918,3 +2918,58 @@ On the software renderer used for QA, an A/B in the same page cost about 3% of
 frame time (footway_270 646–663 → 661–682 ms, floor 569–581 → 590–595 ms). The
 heaviest round 9 views stayed within budget: 389 calls (foreW_270) and
 1,112 k triangles (footway_270).
+
+## Match start, December 2026
+
+Frame drops in the first seconds of a match came from work that the first
+frames did lazily. The cause was not the scene cost. Each launch was measured
+twice on the same page: a cold launch, then an identical warm one with the same
+seed and conditions. The script (`hitch` jobs) ends every frame with a 1-pixel
+`readPixels`, because Chrome's `gl.finish()` is only a flush. It counts program
+links, texture and buffer uploads, render-target allocations and first draws per
+frame. The setup was Medium, 640×360 output, llvmpipe, 11 bots, and the
+hardware launch path (no software actor preview). Two QA jobs shared one
+browser and GPU process. Per-frame times varied by ±300 ms, so the GL counts
+are the reliable signal.
+
+| First frames of a match | Before | After |
+| --- | --- | --- |
+| Tideway, frame 0 | 1 program linked (395 ms of link queries), 13 bone textures, 3.3 MB of buffers, 63 first draws; 516 ms of JS (warm launch: 23 ms) | no link; 2 texture allocations, 1.8 MB of buffers, 33 first draws; 64 ms of JS (warm: 28 ms) |
+| Depot, frame 0 | static shadow re-bake (shadow pass 90 ms of GPU time, median 24 ms), 18 texture allocations, 6.3 MB of buffers, 31 first draws | bake during the launch (41 ms); 1 texture allocation, 1.5 MB of buffers, 8 first draws |
+| First sunward view (Tideway frame 41) | 5 god-ray targets allocated | none |
+| First UH-60 flyover (Depot, 18–30 s after the menu opens) | 4 programs linked (345 ms of link queries) in one frame of 378 ms of JS | no programs or texture uploads; 28 ms of JS |
+
+**Causes and fixes:**
+- Team armbands use a plain physical material outside the character
+  template. Only the player's clipped copy was compiled, so the first bot in
+  view linked the plain program. `prepareFrame` now compiles both team
+  materials with the actor.
+- God rays allocate their five targets the first time the sun enters the
+  view. `Renderer.warmGodRays` runs the subpasses once after the first
+  offscreen frame. Only the effect's own targets are written.
+- A new time of day moves the sun, so the first live frame re-baked the static
+  shadow cache. A menu launch now submits one world pass from the spawn eye,
+  after the roster uploads (`prepareSpawnView`). The pass also binds the new
+  actors' buffers and bone textures and uploads geometry that the lobby view
+  never drew. It writes only the HDR input target and the shadow maps, which
+  the next frame redraws. It does not advance the simulation or the animation.
+  QA simulation frames (`__qaSkipRender`) skip it.
+- The UH-60 streams in after the world compile. `prepareLateModel` compiles
+  it with the world lighting when it arrives, uploads its 31 maps and links
+  its programs in slices between frames.
+- LOD cache writes (IndexedDB clones on the main thread) now run only from the
+  lobby or the results screen (`Game.saveMenuCache`). A batch queued before a
+  launch is dropped and resumes in the next menu. The QA browser's cache is
+  warm, so this was not measured in a match. It applies to a first boot and
+  after content changes.
+
+The spawn view and the menu-only cache writes are adapted from Ling Mo's
+fork (MoLing14725/Magdump). The spawn view leaves out the fork's animation
+phase changes, to keep the same pixels. The fork's effect pre-draws
+(`drawFirstEffects`) were not ported: the first shots linked nothing and
+showed no cold-versus-warm excess here. Its scope-target reservation does not
+apply to the default loadout.
+
+**Still cold:** the viewmodel's first draws (frames 0 and 6), bots that the
+occlusion pass reveals only in the first update, and effect first draws on the
+first shots. Their driver cost on hardware is unmeasured.
