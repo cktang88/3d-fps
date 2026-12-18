@@ -712,8 +712,10 @@ export class Renderer {
     if (s.quality === 0 && !f.ao && !this.benchRunning) this.aoPass.releaseTargets();
     if (f.ao && previous?.ao !== f.ao) this.aoPass.setQualityMode(f.ao);
     if (f.ao && this.aoPass.configuration.halfRes !== !!f.aoHalf) this.aoPass.configuration.halfRes = !!f.aoHalf;
-    if (f.ssr > 0) this.ssrPass.setLevel(f.ssr);
-    this.ssrPass.enabled = f.ssr > 0 && ssrWanted();
+    if (this.ssrPass) {
+      if (f.ssr > 0) this.ssrPass.setLevel(f.ssr);
+      this.ssrPass.enabled = f.ssr > 0 && ssrWanted();
+    }
     const bloomOn = !!f.bloom && on('fxBloom');
     this._setEffectActive(this.bloom, bloomOn);
     if (bloomOn && this.bloom.mipmapBlurPass.levels !== f.bloomLevels) this.bloom.mipmapBlurPass.levels = f.bloomLevels;
@@ -834,11 +836,11 @@ export class Renderer {
     // or into its own FSR target, so both passes can sample world depth directly.
     // AO or a skipped HDR swap can put a depth reader back on the world target.
     // Reflections read depth before HDR and swap the buffers: keep the blit then.
-    const direct = !this.aoPass.enabled && !this.ssrPass.enabled && this.hdrPass.enabled && this.hdrPass.needsSwap
+    const direct = !this.aoPass.enabled && !this.ssrPass?.enabled && this.hdrPass.enabled && this.hdrPass.needsSwap
       && !inputBuffer.samples && !!inputBuffer.depthTexture;
     const depth = direct ? inputBuffer.depthTexture : depthRenderTarget.depthTexture;
     this.worldPass.needsDepthBlit = !direct;
-    if (this.ssrPass.getDepthTexture() !== depth) this.ssrPass.setDepthTexture(depth);
+    if (this.ssrPass && this.ssrPass.getDepthTexture() !== depth) this.ssrPass.setDepthTexture(depth);
     if (this.hdrPass.getDepthTexture() !== depth) this.hdrPass.setDepthTexture(depth);
     if (this.viewPass.getDepthTexture() !== depth) this.viewPass.setDepthTexture(depth);
   }
@@ -1019,8 +1021,8 @@ export class Renderer {
     }
     // Reflections start once the map opts a surface in; the opted-in
     // materials write their mask only during this frame's world pass.
-    const ssrOn = this.features.ssr > 0 && ssrWanted() && world.enabled;
-    if (this.ssrPass.enabled !== ssrOn) { this.ssrPass.enabled = ssrOn; this._route(); }
+    const ssrOn = !!this.ssrPass && this.features?.ssr > 0 && ssrWanted() && world.enabled;
+    if (this.ssrPass && this.ssrPass.enabled !== ssrOn) { this.ssrPass.enabled = ssrOn; this._route(); }
     ssrUniforms.uSsrOn.value = ssrOn ? 1 : 0;
     try { this.composer.render(dt); } finally {
       ssrUniforms.uSsrOn.value = 0;

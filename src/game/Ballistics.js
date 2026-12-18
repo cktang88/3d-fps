@@ -146,13 +146,13 @@ export class Ballistics {
   _worldHit(origin, dir, dist) {
     const phys = this.game.physics;
     let hit = phys.raycast(origin, dir, dist, G.WORLD);
-    for (let i = 0; hit?.data.clip && i < 4; i++) {
+    for (let i = 0; hit?.data?.clip && i < 4; i++) {
       const skipped = hit.distance;
       const next = phys.raycast(hit.point, dir, dist - skipped, G.WORLD, hit.collider);
       if (next) next.distance += skipped;
       hit = next;
     }
-    return hit?.data.clip ? null : hit;
+    return hit && !hit.data?.clip ? hit : null;
   }
 
   _findExit(hit, dir, maxThick) {
