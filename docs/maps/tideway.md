@@ -226,7 +226,11 @@ from about 2 m away, only roughen the pane a little. Weather sets the amount, so
 the glass is clean when the rain stops.
 
 The lighting work borrows ideas from the AstraLex shader pack (wet specular, soft lamp
-glow and a toe in the night grade), not its code.
+glow, a toe in the night grade and screen-space reflections), not its code. The
+[reflection pass](../../src/render/Ssr.js) marches the depth buffer at half resolution on
+Medium and High and falls back to the nearest reflection probe where a ray leaves the screen.
+Only materials that opt in with `ssrSurface` reflect: Tideway's wet paving, puddles, hall floor
+and harbour water. Glass uses `probeGlass` from [SceneProbes](../../src/render/SceneProbes.js) instead.
 
 ## Procedural modeling references
 
@@ -234,7 +238,7 @@ glow and a toe in the night grade), not its code.
 - The [Three.js lathe implementation](https://github.com/mrdoob/three.js/blob/dev/src/geometries/LatheGeometry.js) revolves a profile around a vertical axis. I drew separate sections for the café pendants, grinder and stacked cups. Stretching the hull and canopy profiles along the pier gives each rescue boat a shallow keel and a broad bow.
 - The [rounded box implementation](https://github.com/mrdoob/three.js/blob/dev/examples/jsm/geometries/RoundedBoxGeometry.js) limits the edge radius to fit the shortest dimension. I reserved those extra faces for visible turns such as the tram crowns, espresso machine and overhead extractor casings.
 
-The [detail layer](../../src/world/maps/TidewayDetail.js) batches 97,648 triangles by finish into five meshes. The clocks, extractor blades, conduit clips, lifeboats and café fittings use the existing navigation and collision layout. The digital departure board and analog clocks both show 19:42.
+The [detail layer](../../src/world/maps/TidewayDetail.js) batches about 1.22 million triangles by finish into 12 tiled meshes. Each frame draws only the visible tile runs, and tiles beyond about 16 m draw a simplified copy instead (see [PERF.md](../PERF.md)). The clocks, extractor blades, conduit clips, lifeboats and café fittings use the existing navigation and collision layout. The digital departure board and analog clocks both show 19:42.
 
 ## Verification
 

@@ -2241,7 +2241,10 @@ export class Level {
         // A room's pale walls and ceiling send back most of its light: a
         // camera metering the room sets it lower than the incident light
         // says, most in a low saloon, less in the tall hall and lobbies.
-        const adapt = !room ? 1 : room.max.y - room.min.y < 4 ? 0.8 : 0.9;
+        // The hall, over 7 m to its roof, takes the incident light as it
+        // is: it keeps its round 8 level now that the ring pendants have
+        // replaced the tubes.
+        const adapt = !room ? 1 : room.max.y - room.min.y < 4 ? 0.8 : room.max.y - room.min.y > 7 ? 1.0 : 0.9;
         const base = room ? BASE * adapt : BASE_OUT;
         const target = THREE.MathUtils.clamp(base * Math.pow((REF + FLOOR) / (E / 5 + FLOOR), room ? K : K_OUT), room ? BASE * 0.35 : BASE_OUT * 0.45, (room ? BASE : BASE_OUT) * 1.4);
         this.meterReading = { E: E / 5, target };
