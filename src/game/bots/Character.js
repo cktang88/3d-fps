@@ -107,8 +107,62 @@ function botThrowClip(clip, aim) {
 
 // Both idle loops open with three unrelated leg poses. Hold their closing keys
 // through that lead-in so the feet don't kick out each time the clip wraps.
-function idleLoop(clip, scene, lift = 0) {
+// Standing toe-out per boot against the pelvis (degrees). Relaxed standing feet sit flat and turn out
+// about 5–10° each (the Fick angle); the rear boot of a staggered rifle stance a little more.
+const STAND_TOE_OUT = { Left: [3, 8], Right: [5, 13] };
+/**
+ * Plant a standing clip's boots: flatten each one's roll about its length and limit its toe-out
+ * against the pelvis, key by key, keeping its pitch and the ankle where it is. The shipped idle stood
+ * the rear boot 31° toes-out and rolled 20° onto its inner edge (user report: "duck feet").
+ */
+function standFeet(clip, scene) {
+  const bn = {}; scene.traverse((o) => { if (o.isBone && !bn[boneKey(o.name)]) bn[boneKey(o.name)] = o; });
+  const chain = ['Hips', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'];
+  if (!chain.every((k) => bn[k]) || !bn.Hips.parent) return;
+  const tracks = {};
+  for (const t of clip.tracks) {
+    const { nodeName, propertyName } = THREE.PropertyBinding.parseTrackName(t.name), k = boneKey(nodeName);
+    if (chain.includes(k)) tracks[k + '.' + propertyName] = t;
+  }
+  const saved = chain.map((k) => [bn[k].quaternion.clone(), bn[k].position.clone()]);
+  const interp = {}; for (const key in tracks) interp[key] = tracks[key].createInterpolant();
+  const qf = new THREE.Quaternion(), qp = new THREE.Quaternion(), r = new THREE.Quaternion(), prev = new THREE.Quaternion();
+  const X = new THREE.Vector3(), Y = new THREE.Vector3(), Xf = new THREE.Vector3(), hl = new THREE.Vector3(), l = new THREE.Vector3();
+  scene.updateMatrixWorld(true);
+  for (const s of ['Left', 'Right']) {
+    const ft = tracks[s + 'Foot.quaternion'], foot = bn[s + 'Foot'], [lo, hi] = STAND_TOE_OUT[s], side = s === 'Left' ? 1 : -1;
+    if (!ft) continue;
+    for (let i = 0; i < ft.times.length; i++) {
+      for (const k of chain) {
+        const q = interp[k + '.quaternion'], p = interp[k + '.position'];
+        if (q) bn[k].quaternion.fromArray(q.evaluate(ft.times[i]));
+        if (p) bn[k].position.fromArray(p.evaluate(ft.times[i]));
+      }
+      bn.Hips.updateMatrixWorld(true);
+      foot.getWorldQuaternion(qf); foot.parent.getWorldQuaternion(qp);
+      // Roll: turn the boot about its length until its lateral axis (Mixamo foot X) lies level.
+      X.set(1, 0, 0).applyQuaternion(qf); Y.set(0, 1, 0).applyQuaternion(qf);
+      Xf.set(-Y.z, 0, Y.x); // level and square to the boot's length
+      if (Xf.lengthSq() < 1e-6) continue;
+      Xf.normalize(); if (Xf.dot(X) < 0) Xf.negate();
+      qf.premultiply(r.setFromUnitVectors(X, Xf));
+      // Toe-out: the boot's heading (up × lateral) against the pelvis's (up × the left → right hip line).
+      hl.setFromMatrixPosition(bn.RightUpLeg.matrixWorld).sub(l.setFromMatrixPosition(bn.LeftUpLeg.matrixWorld));
+      const out = side * (Math.atan2(-Xf.x, -Xf.z) - Math.atan2(-hl.x, -hl.z));
+      const a = Math.atan2(Math.sin(out), Math.cos(out)), want = clamp(a, lo * DEG, hi * DEG);
+      qf.premultiply(r.setFromAxisAngle(UP, side * (want - a)));
+      qf.premultiply(qp.invert());
+      if (i && qf.dot(prev) < 0) qf.set(-qf.x, -qf.y, -qf.z, -qf.w);
+      prev.copy(qf); qf.toArray(ft.values, i * 4);
+    }
+  }
+  chain.forEach((k, i) => { bn[k].quaternion.copy(saved[i][0]); bn[k].position.copy(saved[i][1]); });
+  scene.updateMatrixWorld(true);
+}
+
+function idleLoop(clip, scene, lift = 0, plantFeet = false) {
   const lower = splitClip(clip, false).clone();
+  if (plantFeet) standFeet(lower, scene);
   for (const track of lower.tracks) {
     const { times, values } = track, size = track.getValueSize();
     for (let i = 0; i < times.length && times[i] < 3 / 30; i++) {
@@ -292,6 +346,11 @@ function retargetClips(clips, srcScene, dstScene) {
  * All work is in the scene's world frame (travel along ±Z, lateral = X), where the mirror is x → -x.
  */
 const GAIT_KEYS_PER_S = 30;
+// Largest stance toe-out per boot (degrees) by gait, on the source cycle's median over support. The
+// foot lock then holds each boot at its touch-down heading, which lands the planted boots at about 7°
+// walking, 3–7° running and 9° in a crouched walk: adults walk at ~5–8° (foot progression angle) and
+// turn in a little as they speed up; the crouch's wider base turns out a little more.
+const TOE_OUT = { walk: 6, jog: 7, run: 11, run2: 8, crouch: 9 };
 function symmetrizeMocap(scene, clips) {
   const bn = {}; scene.traverse((o) => { if (o.isBone && !bn[boneKey(o.name)]) bn[boneKey(o.name)] = o; });
   const LEG = ['UpLeg', 'Leg', 'Foot'];
@@ -380,6 +439,36 @@ function symmetrizeMocap(scene, clips) {
     }
     return g;
   };
+  // Foot roll. The retarget (tools/bots_mocap/retarget.mjs) took each foot's direction from the ankle
+  // and toe markers, but its roll about that direction from world up alone. When the foot points steeply
+  // down in swing that reference spins, or flips as the toe passes under the heel, so the boots twisted
+  // about their length and flapped sideways. Keep the measured foot direction (toe-out and pitch are data)
+  // and the clip's roll while the foot is near level (flat soles in support); as it points down, take the
+  // roll from the shank's knee axis instead (the ankle hinges across the shin).
+  const footDir0 = {}, side0 = {};
+  for (const s of ['Left', 'Right']) {
+    footDir0[s] = bn[s + 'ToeBase'].getWorldPosition(new THREE.Vector3()).sub(bn[s + 'Foot'].getWorldPosition(new THREE.Vector3())).normalize();
+    side0[s] = new THREE.Vector3(1, 0, 0).applyQuaternion(rest[s + 'Leg']); // Mixamo knees flex about the shin's X
+    side0[s].addScaledVector(footDir0[s], -side0[s].dot(footDir0[s])).normalize();
+  }
+  const basis = (d, r, out) => {
+    const x = r.clone().addScaledVector(d, -r.dot(d)).normalize(), z = new THREE.Vector3().crossVectors(x, d);
+    return out.makeBasis(x, d, z);
+  };
+  const fixFeet = (frames) => {
+    const q = new THREE.Quaternion(), fd = new THREE.Vector3(), knee = new THREE.Vector3(), side = new THREE.Vector3(), b0 = new THREE.Matrix4(), b1 = new THREE.Matrix4();
+    for (const f of frames) for (const s of ['Left', 'Right']) {
+      q.copy(rest[s + 'Foot']).invert().premultiply(f.W[s + 'Foot']); // world change from the bind pose
+      fd.copy(footDir0[s]).applyQuaternion(q);
+      side.copy(side0[s]).applyQuaternion(q); // the clip's roll
+      knee.set(1, 0, 0).applyQuaternion(f.W[s + 'Leg']);
+      if (side.dot(knee) < 0) side.negate(); // (the flipped frames)
+      const level = smoothstep(clamp((Math.hypot(fd.x, fd.z) - 0.5) / 0.35, 0, 1)); // 1 while the foot is near level
+      basis(fd, knee.lerp(side, level), b1).multiply(basis(footDir0[s], side0[s], b0).transpose());
+      f.W[s + 'Foot'] = q.setFromRotationMatrix(b1).clone().multiply(rest[s + 'Foot']);
+    }
+    return frames;
+  };
   const at = (frames, u) => frames[((Math.round(u) % frames.length) + frames.length) % frames.length];
   const blendFrames = (a, b, w) => {
     const g = { W: {}, p: a.p.clone().lerp(b.p, w) };
@@ -403,14 +492,19 @@ function symmetrizeMocap(scene, clips) {
       const ay = fk.map((x) => x[s].ankle.y), ty = fk.map((x) => x[s].toe.y);
       const amin = Math.min(...ay), tmin = Math.min(...ty);
       // A crouched shuffle barely lifts its boots: tighten the tolerance until a swing shows.
-      let c;
+      let c, used;
       for (let tol = 0.024 * leg; tol > 0.002 * leg; tol *= 0.5) {
-        c = ay.map((y, i) => y < amin + tol || ty[i] < tmin + tol);
+        c = ay.map((y, i) => y < amin + tol || ty[i] < tmin + tol); used = tol;
         if (c.filter(Boolean).length < 0.9 * N) break;
       }
+      // Centre of the heel (ankle-low) contact: the loading of the flat foot, before the long roll onto
+      // the ball (the trunk dips over the leg as it takes the weight).
+      let hx = 0, hz = 0;
+      ay.forEach((y, i) => { if (y < amin + used) { hx += Math.cos(2 * Math.PI * i / N); hz += Math.sin(2 * Math.PI * i / N); } });
+      const heel = (Math.atan2(hz, hx) / (2 * Math.PI) + 1) % 1;
       let on = -1; for (let i = 0; i < N; i++) if (c[i] && !c[(i - 1 + N) % N]) { on = i; break; }
       let off = on; if (on >= 0) { while (c[(off + 1) % N] && (off + 1) % N !== on) off = (off + 1) % N; }
-      out[s] = on < 0 ? { on: 0, off: 1, duty: 1 } : { on: on / N, off: ((off + 1) % N) / N, duty: c.filter(Boolean).length / N };
+      out[s] = on < 0 ? { on: 0, off: 1, duty: 1, heel } : { on: on / N, off: ((off + 1) % N) / N, duty: c.filter(Boolean).length / N, heel };
     }
     return out;
   };
@@ -438,6 +532,54 @@ function symmetrizeMocap(scene, clips) {
     return new THREE.AnimationClip(name, dur, tracks);
   };
 
+  // Toe-out. Each boot's heading in support against the body's forward (+Z), measured from its lateral
+  // axis: the source subject planted his boots up to 23° toes-out (the run), more in the crouch and the
+  // sidesteps. Adults walk at about 5–8° (foot progression angle) and turn in a little as they speed up.
+  // Above that, turn the boot in about its shin (tibial rotation) by a constant angle over the cycle,
+  // keeping a level boot's lateral axis level (a turn about a leaning shin would tip the sole).
+  const yawOf = (x, z) => Math.atan2(-x, -z);
+  const limitToeOut = (frames, kind, dir) => {
+    const max = (TOE_OUT[kind] ?? 8) + (dir === 'L' || dir === 'R' ? 6 : 0);
+    const g = supports(frames), N = frames.length, X = new THREE.Vector3(), fd = new THREE.Vector3(), q = new THREE.Quaternion(), r = new THREE.Quaternion();
+    const ax = new THREE.Vector3(), side = new THREE.Vector3(), flat = new THREE.Vector3(), b0 = new THREE.Matrix4(), b1 = new THREE.Matrix4();
+    const turns = {};
+    for (const s of ['Left', 'Right']) {
+      const sgn = s === 'Left' ? 1 : -1, outs = [];
+      for (let i = 0; i < N; i++) {
+        const u = ((i / N - g[s].on) % 1 + 1) % 1;
+        if (u > g[s].duty) continue;
+        X.set(1, 0, 0).applyQuaternion(frames[i].W[s + 'Foot']);
+        const a = yawOf(X.x, X.z) - yawOf(-1, 0); // (body right is -X)
+        outs.push(sgn * Math.atan2(Math.sin(a), Math.cos(a)));
+      }
+      turns[s] = outs.length ? Math.min(0, max * DEG - outs.sort((x, y) => x - y)[outs.length >> 1]) : 0;
+    }
+    // A forward or backward cycle is its own mirror: turn both boots alike to keep it so.
+    if (dir === 'F' || dir === 'B') turns.Left = turns.Right = (turns.Left + turns.Right) / 2;
+    for (const s of ['Left', 'Right']) {
+      const sgn = s === 'Left' ? 1 : -1, turn = turns[s];
+      if (!turn) continue;
+      basis(footDir0[s], side0[s], b0).transpose();
+      for (const f of frames) {
+        q.copy(rest[s + 'Foot']).invert().premultiply(f.W[s + 'Foot']);
+        ax.set(0, 1, 0).applyQuaternion(f.W[s + 'Leg']); // Mixamo shin Y runs along the shin
+        if (ax.y < 0) ax.negate();
+        r.setFromAxisAngle(ax, sgn * turn);
+        fd.copy(footDir0[s]).applyQuaternion(q);
+        const level = smoothstep(clamp((Math.hypot(fd.x, fd.z) - 0.5) / 0.35, 0, 1));
+        // A level boot turns about the vertical (its toe height and sole stay as they were), a steep
+        // one with its shin.
+        flat.copy(fd).applyAxisAngle(UP, sgn * turn);
+        fd.applyQuaternion(r).lerp(flat, level).normalize();
+        side.copy(side0[s]).applyQuaternion(q);
+        flat.copy(side).applyAxisAngle(UP, sgn * turn);
+        side.applyQuaternion(r);
+        basis(fd, side.lerp(flat, level), b1).multiply(b0);
+        f.W[s + 'Foot'] = q.setFromRotationMatrix(b1).clone().multiply(rest[s + 'Foot']);
+      }
+    }
+  };
+
   const parsed = clips.map((c) => ({ c, m: /^mocap_([a-z0-9]+)_([FBLR])@([\d.]+)$/.exec(c.name) }));
   const byKey = new Map(parsed.filter((p) => p.m).map((p) => [p.m[1] + '_' + p.m[2], p]));
   const done = new Map();
@@ -448,14 +590,14 @@ function symmetrizeMocap(scene, clips) {
     const partner = partnerDir && byKey.get(kind + '_' + partnerDir);
     const dur = partner ? (p.c.duration + partner.c.duration) / 2 : p.c.duration;
     const N = 2 * Math.max(8, Math.round(dur * GAIT_KEYS_PER_S / 2)); // even: the mirror is exactly half a cycle away
-    const A = samplePose(p.c, N);
+    const A = samplePose(p.c, N); fixFeet(A.frames);
     const centre = A.frames.reduce((s, f) => s + f.p.x, 0) / N;
     let sym;
     if (!partnerDir) {
       // Left leg at u with the mirrored right leg half a stride later.
       sym = A.frames.map((f, i) => blendFrames(f, mirrorFrame(at(A.frames, i + N / 2), centre), 0.5));
     } else if (partner) {
-      const B = samplePose(partner.c, N);
+      const B = samplePose(partner.c, N); fixFeet(B.frames);
       const cB = B.frames.reduce((s, f) => s + f.p.x, 0) / N;
       const mirB = B.frames.map((f) => mirrorFrame(f, cB));
       mirB.forEach((f) => { f.p.x += centre - cB; });
@@ -463,6 +605,7 @@ function symmetrizeMocap(scene, clips) {
       const shift = Math.round((landing(mirB, 'Left', dir) - landing(A.frames, 'Left', dir)) * N);
       sym = A.frames.map((f, i) => blendFrames(f, at(mirB, i + shift), 0.5));
     } else sym = A.frames;
+    limitToeOut(sym, kind, dir);
     // Left foot contact at phase 0, so blended cycles plant the same foot together.
     const s0 = Math.round(supports(sym).Left.on * N);
     sym = sym.map((_, i) => at(sym, i + s0));
@@ -496,10 +639,17 @@ function symmetrizeMocap(scene, clips) {
   return clips.map((c) => done.get(c) || c);
 }
 
-// Mid-support phase of the left foot (the right one is half a cycle later in a symmetric cycle).
-function supportPhase(clip) {
-  const l = clip.userData?.gait?.Left;
-  return l ? (l.on + l.duty / 2) % 1 : 0.17;
+// Mid-support phase of the left foot (the right one is half a cycle later in a symmetric cycle); with
+// `heel`, the centre of its flat-foot loading instead.
+function supportPhase(clip, heel = false) {
+  const g = clip.userData?.gait, l = g?.Left, r = g?.Right;
+  if (!l) return 0.17;
+  const mid = (x) => (heel && x.heel !== undefined ? x.heel : x.on + x.duty / 2);
+  if (!r) return mid(l) % 1;
+  // Both feet (the right half a cycle later): a one-key difference in the measured supports of a
+  // mirrored cycle must not shift the timing.
+  const a = 2 * Math.PI * mid(l), b = 2 * Math.PI * (mid(r) - 0.5);
+  return (Math.atan2(Math.sin(a) + Math.sin(b), Math.cos(a) + Math.cos(b)) / (2 * Math.PI) + 1) % 1;
 }
 
 /** Merge skinned meshes that share skeleton + material into one draw call each. */
@@ -686,6 +836,14 @@ export class CharacterTemplate {
       groundMocapClips(g, clips, clips.find((c) => c.name === 'aim_idle') || clips.find((c) => c.name === 'idle'), spinePitch);
     }
     this.clips = new Map(clips.map((c) => [c.name, c]));
+    // Pitch of each toe segment (ball → toe tip) on the bind pose's flat soles: a toe on the ground lies there.
+    this.toePitch0 = ['Left', 'Right'].map((s) => {
+      let toe, tip; g.traverse((o) => { if (o.isBone && boneKey(o.name) === s + 'ToeBase') toe ||= o; if (o.isBone && boneKey(o.name) === s + 'Toe_End') tip ||= o; });
+      if (!toe || !tip) return null;
+      g.updateMatrixWorld(true);
+      const d = new THREE.Vector3().setFromMatrixPosition(tip.matrixWorld).sub(new THREE.Vector3().setFromMatrixPosition(toe.matrixWorld));
+      return Math.asin(clamp(d.y / (d.length() || 1), -1, 1));
+    });
     if (meshGltf) mergeSkinnedByMaterial(g);
     const targets = new Set();
     for (const clip of clips) for (const track of clip.tracks) targets.add(track.name);
@@ -736,7 +894,7 @@ export class CharacterTemplate {
     // The aim pose is frozen mid-stride. Use the planted idle below the waist,
     // accounting for the tactical rig's 4 cm deeper boots in the retargeted clip.
     this.lower = {
-      idle: idleLoop(pick('idle', 'aim_idle'), g, meshGltf ? 0.04 / this.scale : 0),
+      idle: idleLoop(pick('idle', 'aim_idle'), g, meshGltf ? 0.04 / this.scale : 0, true),
       crouchIdle: idleLoop(pick('aim_crouch_idle', 'crouch_idle'), g),
     };
     for (const [k, c] of Object.entries(full)) this.lower[k] = splitClip(c, false);
@@ -776,7 +934,7 @@ export class CharacterTemplate {
       for (const [name, clip] of this.clips) {
         const m = /^mocap_([a-z0-9]+)_([FBLR])@([\d.]+)$/.exec(name);
         if (!m) continue;
-        (mc[m[1]] ||= {})[m[2]] = { clip: splitClip(clip, false), speed: +m[3] * leg, dur: clip.duration, spinePitch: spinePitch.get(clip), support: supportPhase(clip) };
+        (mc[m[1]] ||= {})[m[2]] = { clip: splitClip(clip, false), speed: +m[3] * leg, dur: clip.duration, spinePitch: spinePitch.get(clip), support: supportPhase(clip), load: supportPhase(clip, true) };
       }
       if (mc.walk?.F && mc.walk?.B && mc.walk?.L && mc.walk?.R) {
         for (const set of Object.values(mc)) for (const d of Object.values(set)) d.stride = d.speed * d.dur;
@@ -989,6 +1147,7 @@ function springDamperExact(s, goal, halflife, dt) {
 }
 // Hot-path world transforms read straight from matrixWorld (callers keep matrices current).
 const _wv = new THREE.Vector3(), _ws = new THREE.Vector3();
+const _tf = { q: new THREE.Quaternion(), r: new THREE.Quaternion(), i: new THREE.Quaternion(), d: new THREE.Vector3(), x: new THREE.Vector3() };
 const _fk = { r: new THREE.Vector3(), o: new THREE.Vector3(), down: new THREE.Vector3(0, -1, 0), d: new THREE.Vector3(), t: new THREE.Vector3(), f: new THREE.Vector3(), q: new THREE.Quaternion(), q2: new THREE.Quaternion(), m: new THREE.Matrix4(), n: new THREE.Matrix3() };
 const _cl = { lp: new THREE.Vector3(), rp: new THREE.Vector3(), d: new THREE.Vector3(), pole: new THREE.Vector3(), lq: new THREE.Quaternion(), rq: new THREE.Quaternion(), q: new THREE.Quaternion(), m: new THREE.Matrix4(), n: new THREE.Matrix3() };
 const wpos = (o, out) => out.setFromMatrixPosition(o.matrixWorld);
@@ -1238,6 +1397,7 @@ export class Character {
     this._pelvisBins = new Float32Array(32); // pelvis yaw and tilt over the last cycle, 16 phase bins each
     this._fireAge = 9; this.steadyW = 0;
     this.oneShot = null; // { name, t, dur, rate }
+    this._toeQ = [0, 1].map(() => ({ base: new THREE.Quaternion(), set: new THREE.Quaternion(), init: false })); // (_toeFlex)
     this._fl = [0, 1].map(() => ({ A: new THREE.Vector3(), AQ: new THREE.Quaternion(), P: new THREE.Vector3(), TA: new THREE.Vector3(), Ap: new THREE.Vector3(), TAp: new THREE.Vector3(), fin: new THREE.Vector3(), vInit: false, arc: 0, hT: 0, minT: 0, anchor: 0, yaw: 0, ay: 0, w: 0, tipLift: 0, ankleVy: 0, onSurface: false, locked: false, step: null, init: false, minH: 0, h: 0, gy: 0, gyT: 0, gx: 1e9, gz: 0 }));
     this._pelvis = 0;
     this.oneShotW = 0;
@@ -1916,11 +2076,11 @@ export class Character {
     const reset = this._pelvisYaw === undefined || Math.abs(swing - this._pelvisYaw) > 0.6 || Math.abs(tilt - this._pelvisTilt) > 0.4;
     this._pelvisYaw = reset ? swing : damp(this._pelvisYaw, swing, 1.5, dt);
     this._pelvisTilt = reset ? tilt : damp(this._pelvisTilt, tilt, 1.5, dt);
-    // Locomotion weight and the left foot's mid-support phase, blended over the active cycles.
+    // Locomotion weight and the left foot's loading phase (heel-contact centre), blended over the active cycles.
     let w = 0, sc = 0, ss = 0;
     for (const m of this.mocapActions) {
       if (m.w < 0.001) continue;
-      const a = 2 * Math.PI * (m.d.support ?? 0.17);
+      const a = 2 * Math.PI * (m.d.load ?? m.d.support ?? 0.17);
       w += m.w; sc += m.w * Math.cos(a); ss += m.w * Math.sin(a);
     }
     const sp = this.speedS, th = 2 * Math.PI * this.gaitPhase;
@@ -2460,6 +2620,37 @@ export class Character {
   }
 
   /**
+   * Toes. The mocap cycles key no toe joint, so the boot was rigid: as the heel rose over a planted ball
+   * its toe cap tipped into the floor, and the swing-clearance lift then held the ball a centimetre or
+   * more off the ground through push-off. Bend the toes up at the ball (metatarsophalangeal extension,
+   * ~30–50° at toe-off in walking) just enough to keep the toe segment along the ground while the ball is
+   * down (`contact` 1), easing off as it lifts.
+   */
+  _toeFlex(foot, toe, tip, i, contact) {
+    const p0 = this.tpl.toePitch0?.[i];
+    if (p0 == null) return;
+    // The mixer writes a joint only when its blended value changes (the mocap cycles leave the toes at
+    // the idle's value), so keep the animated rotation and bend from it each frame, never from last
+    // frame's bend.
+    const st = this._toeQ[i];
+    if (!st.init || !toe.quaternion.equals(st.set)) { st.base.copy(toe.quaternion); st.init = true; }
+    toe.quaternion.copy(st.base);
+    if (contact > 0) {
+      const T = _tf, fq = wquat(foot, T.q);
+      T.d.copy(tip.position).applyQuaternion(T.r.copy(fq).multiply(st.base));
+      const need = Math.min(p0 - Math.asin(clamp(T.d.y / (T.d.length() || 1), -1, 1)), 50 * DEG) * contact;
+      if (need > 0.002) {
+        T.x.setFromMatrixColumn(foot.matrixWorld, 0).normalize(); // Mixamo foot X: the ball's hinge axis
+        const sgn = T.x.z * T.d.x - T.x.x * T.d.z > 0 ? 1 : -1; // (X × d).y: the turn that lifts the tip
+        // World turn about the foot's lateral axis, in the toe's local frame: q' = F⁻¹ R F q.
+        T.r.setFromAxisAngle(T.x, sgn * need);
+        toe.quaternion.premultiply(T.i.copy(fq).invert().multiply(T.r).multiply(fq));
+      }
+    }
+    st.set.copy(toe.quaternion);
+  }
+
+  /**
    * Runtime foot locking. Per foot: the animated ankle is "planted" while it is within a couple of cm of
    * its recent lowest height (adaptive contact height, works for walk / run / crouch / kneel); at touch-down
    * its world position and yaw are captured and held with leg IK until lift-off (blend in 60 ms, out
@@ -2502,6 +2693,14 @@ export class Character {
     const enabled = blend > 0 && near && !this.proneAmount && this.footLock !== false && bot.groundContact !== false && slideWeight < 0.25;
     this._footLockOn = enabled && !air;
     if (!b.hips?.parent || !b.lUp || !b.rUp || !b.lLeg || !b.rLeg || !b.lFoot || !b.rFoot) return;
+    // Undo last frame's toe bend (unless the mixer has since written the joint): _toeFlex re-bends. The
+    // clearance and sole checks below read the toe tip of the boot as animated, unbent.
+    for (let i = 0; i < 2; i++) {
+      const toe = i ? b.rToe : b.lToe, st = this._toeQ[i];
+      if (!toe) continue;
+      if (st.init && toe.quaternion.equals(st.set)) { toe.quaternion.copy(st.base); st.set.copy(st.base); }
+      toe.updateWorldMatrix(false, true);
+    }
     const T = _fk, phys = bot.game?.physics;
     const jumpClearance = 0.025;
     if (!this._footLockOn) {
@@ -2556,7 +2755,11 @@ export class Character {
       wpos(foot, f.A); wquat(foot, f.AQ);
       const toe = i ? b.rToe : b.lToe;
       if (toe) wpos(toe, f.TA); else f.TA.copy(f.A).add(T.o.set(0, -0.08, 0));
-      f.ay = Math.atan2(f.TA.x - f.A.x, f.TA.z - f.A.z); // foot heading
+      // Foot heading from the boot's lateral axis (Mixamo foot X points to the body's right): pitch-
+      // invariant, unlike the ankle → toe line, which spun as the toe passed under the heel at toe-off and
+      // swung the locked yaw offset round with it.
+      { const q = f.AQ; f.ay = Math.atan2(2 * (q.x * q.z - q.w * q.y), -(1 - 2 * (q.y * q.y + q.z * q.z))); }
+      f.vT = f.init ? (f.TA.y - rootY - f.hT) / dt : 0; // toe climb rate (m/s)
       f.hT = f.TA.y - rootY;
       const h = f.A.y - rootY;
       if (!f.init) { f.minH = h; f.minT = f.hT; f.init = true; f.gy = rootY; f.gx = 1e9; f.anchor = 0; }
@@ -2658,7 +2861,9 @@ export class Character {
             f.step = f.stepS || (f.stepS = {}); f.step.u = 0; f.step.x = f.P.x; f.step.z = f.P.z; f.step.yaw = f.yaw;
           } // (standing, a foot never lets go: it waits for the other foot's step and then steps itself)
         }
-      } else if (heelDown || toeDown || (idle && !f.step && (f.h < f.minH + 0.03 || f.hT < f.minT + 0.025))) { // (standing: any foot near the ground re-plants)
+      } else if (((heelDown || toeDown) && (idle || f.vT < 0.15)) || (idle && !f.step && (f.h < f.minH + 0.03 || f.hT < f.minT + 0.025))) {
+        // (Standing, any foot near the ground re-plants. Moving, a boot whose toe is already climbing has
+        // just pushed off: re-planting it there held the leg locked straight behind the body.)
         // (Re)lock where the foot is drawn now (it may still be blending out of the last lock): no snap.
         f.locked = true; f.anchor = heelDown ? 0 : 1;
         f.yaw = f.ay + wrapPi(f.yaw - f.ay) * f.w;
@@ -2757,6 +2962,8 @@ export class Character {
         if (blend === 1) f.fin.y = foot.matrixWorld.elements[13];
         f.ankleVy = hasPose ? (f.fin.y - lastY) / dt : 0;
       }
+      const toe = i ? b.rToe : b.lToe;
+      if (toe && tip) this._toeFlex(foot, toe, tip, i, blend * smoothstep(clamp(1 - (f.hT - f.minT) / 0.03, 0, 1)));
     }
   }
 

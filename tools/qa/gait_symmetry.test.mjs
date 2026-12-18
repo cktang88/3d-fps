@@ -44,6 +44,15 @@ function sole(verts) {
   return low;
 }
 const at = (ch, k) => V().setFromMatrixPosition(ch.bones[k].matrixWorld);
+// The ankle's neutral (0°): shin vertical over a flat boot. The ankle → ball line of a boot standing flat
+// (the idle's soles are level) pitches this far below the horizontal.
+const flatBall = (() => {
+  const ch = tpl.instance(1), bot = { position: V(), velocity: V(), alive: true, yaw: 0, pitch: 0, crouch: 0 };
+  ch.onSpawn(bot);
+  for (let i = 0; i < 30; i++) ch.update(1 / 60, bot);
+  ch.root.updateMatrixWorld(true);
+  return ['l', 'r'].map((s) => { const d = at(ch, s + 'Toe').sub(at(ch, s + 'Foot')); return Math.atan2(-d.y, Math.hypot(d.x, d.z)) * DEG; });
+})();
 
 /**
  * Run a bot along `velocity(t)` (world, aim yaw 0 looks down -Z) and record both legs every frame.
@@ -70,11 +79,16 @@ function drive({ velocity, yaw = () => 0, crouch = 0, seconds = 5, armed = false
     const hipLine = at(ch, 'rUp').sub(at(ch, 'lUp')).setY(0).normalize();
     const forward = V(hipLine.z, 0, -hipLine.x); // pelvis forward (right × up)
     frames.push({
-      t, phase: ch.gaitPhase, root: bot.position.clone(),
+      t, phase: ch.gaitPhase, root: bot.position.clone(), hipLine,
       legs: ['l', 'r'].map((s, i) => {
         const hip = at(ch, s + 'Up'), knee = at(ch, s + 'Leg'), ankle = at(ch, s + 'Foot'), ball = at(ch, s + 'Toe');
         const thigh = knee.clone().sub(hip), shank = ankle.clone().sub(knee);
-        return { ankle, ball, sole: sole(feet[i]), knee: thigh.angleTo(shank) * DEG, hip: Math.atan2(thigh.dot(forward), -thigh.y) * DEG };
+        return {
+          ankle, ball, sole: sole(feet[i]), knee: thigh.angleTo(shank) * DEG, hip: Math.atan2(thigh.dot(forward), -thigh.y) * DEG,
+          footX: V().setFromMatrixColumn(ch.bones[s + 'Foot'].matrixWorld, 0).normalize(), // lateral (Mixamo foot X points right)
+          shinX: V().setFromMatrixColumn(ch.bones[s + 'Leg'].matrixWorld, 0).normalize(), // the knee's hinge axis
+          plantar: 90 - flatBall[i] - shank.angleTo(ball.clone().sub(ankle)) * DEG, // ankle: + plantarflexed from neutral
+        };
       }),
       up: upper ? upperBody(ch, bot) : null,
     });
@@ -321,4 +335,95 @@ test('running muzzle traces a figure-8 at low ready and holds still while firing
   const firing = drive({ velocity: () => V(0, 0, -3.3), armed: true, aimUp: true, fire: 8, upper: true });
   const sway = Math.max(...firing.slice(2 * HZ).map((f) => f.up.gaitGun));
   assert(sway < 0.1, `gait sway on the rifle while firing: ${sway.toFixed(2)}°`);
+});
+
+// ---------------------------------------------------------------- feet
+// User report: "bots feet look like ducks feet ... all splayed out and flapping". References:
+//  - foot progression angle (planted foot against the line of travel), adults walking: mean ~+5 to +10°
+//    toe-out, range about -3..+20° (Staheli et al. 1985, J Bone Joint Surg Am 67:39); it narrows as the
+//    pace rises (runners land close to the line of travel).
+//  - swing: the foot travels rigidly with the shin about the ankle's hinge; it neither spins about the
+//    vertical nor rolls about its length (the boots here twisted up to 150° before the fix).
+//  - ankle (sagittal, from standing neutral): walking ~10° dorsiflexion in late stance to ~15-20°
+//    plantarflexion after push-off (Perry & Burnfield, Gait Analysis, 2010); running ~20° dorsiflexion at
+//    mid-stance to ~25-30° plantarflexion at toe-off (Novacheck 1998, Gait Posture 7:77). The source cycles
+//    are a rifleman's flexed-knee walk: the shin leans ~25° over the flat boot before the heel lifts, so
+//    they sit ~15° more dorsiflexed than an upright walk, inside the ~40° a loaded ankle allows. The bounds
+//    catch a boot slapping or pointing (the old retarget) rather than grade the push-off.
+const yawOfX = (x) => Math.atan2(-x.x, -x.z); // heading of a lateral axis (+ = turned left)
+/** Per boot over the cycle; toe-out against `travelYaw` (null: against the pelvis, frame by frame). */
+function feetCycle(frames, travelYaw) {
+  const out = [0, 1].map(() => ({ stance: [], swingYaw: [], swingRoll: [], twist: 0, plantar: [] }));
+  for (let i = 1.5 * HZ; i < frames.length; i++) {
+    for (let s = 0; s < 2; s++) {
+      const leg = frames[i].legs[s], o = out[s], sgn = s ? -1 : 1;
+      const ref = travelYaw === null ? yawOfX(frames[i].hipLine) : yawOfX(V(Math.cos(travelYaw), 0, -Math.sin(travelYaw)));
+      const toeOut = sgn * wrap(yawOfX(leg.footX) - ref) * DEG;
+      const roll = -sgn * Math.asin(leg.footX.y) * DEG; // + = outer edge up
+      if (support(frames, i, s)) o.stance.push({ toeOut, roll });
+      else if (!support(frames, i - 1, s) && i + 1 < frames.length && !support(frames, i + 1, s)) {
+        o.swingYaw.push(toeOut); o.swingRoll.push(roll);
+        o.twist = Math.max(o.twist, leg.footX.angleTo(leg.shinX) * DEG); // the free boot off the ankle's hinge
+      }
+      o.plantar.push(leg.plantar);
+    }
+  }
+  const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
+  const rng = (a) => (a.length ? Math.max(...a) - Math.min(...a) : 0);
+  return out.map((o) => ({
+    toeOut: med(o.stance.map((x) => x.toeOut)), stanceRoll: med(o.stance.map((x) => x.roll)),
+    swingYaw: rng(o.swingYaw), swingRoll: rng(o.swingRoll), twist: o.twist,
+    dorsi: -Math.min(...o.plantar), plantar: Math.max(...o.plantar),
+  }));
+}
+const FEET = [
+  // name, velocity, crouch, planted toe-out, dorsiflexion, plantarflexion (degrees)
+  ['walk', V(0, 0, -1.2), 0, [3, 10], [5, 35], [0, 30]],
+  ['slow walk', V(0, 0, -0.8), 0, [2, 11], [5, 35], [0, 30]],
+  ['jog', V(0, 0, -2.0), 0, [0, 10], [10, 42], [0, 40]],
+  ['run', V(0, 0, -3.3), 0, [0, 9], [10, 42], [5, 40]],
+  ['sprint', V(0, 0, -5.5), 0, [0, 9], [10, 42], [5, 40]],
+  ['crouch walk', V(0, 0, -1.2), 1, [3, 12], null, null], // (a squatting walk: the shin folds far over the boot)
+  ['backpedal', V(0, 0, 1.2), 0, [0, 12], [5, 35], [0, 35]],
+];
+for (const [name, v, crouch, toeR, dorsiR, plantarR] of FEET) {
+  test(`${name}: boots point along the line of travel, swing on the ankle's hinge and roll heel to toe`, () => {
+    const frames = drive({ velocity: () => v, crouch });
+    const travel = v.z > 0 ? 0 : Math.atan2(-v.x, -v.z); // (a backpedal against the body's forward)
+    const sides = feetCycle(frames, travel), r = (x) => x.toFixed(1);
+    const report = `${name}: ` + sides.map((m, s) => `${s ? 'R' : 'L'} toe-out ${r(m.toeOut)}° stance roll ${r(m.stanceRoll)}° swing yaw ${r(m.swingYaw)}° roll ${r(m.swingRoll)}° off-hinge ${r(m.twist)}° ankle ${r(m.dorsi)}° dorsi..${r(m.plantar)}° plantar`).join('; ');
+    for (const m of sides) {
+      assert(m.toeOut > toeR[0] && m.toeOut < toeR[1], 'planted boot splayed (duck feet) or turned in: ' + report);
+      assert(Math.abs(m.stanceRoll) < 4, 'planted boot on its edge: ' + report);
+      assert(m.swingYaw < 35 && m.swingRoll < 25 && m.twist < 35, 'swinging boot flaps: ' + report);
+      if (dorsiR) assert(m.dorsi > dorsiR[0] && m.dorsi < dorsiR[1] && m.plantar > plantarR[0] && m.plantar < plantarR[1], 'ankle out of range: ' + report);
+    }
+    assert(Math.abs(sides[0].toeOut - sides[1].toeOut) < 3, 'one boot splays more than the other: ' + report);
+  });
+}
+
+test('sidestepping boots swing on the ankle\'s hinge, planted flat and pointing ahead', () => {
+  for (const [name, v, crouch] of [['sidestep', V(1.4, 0, 0), 0], ['sidestep left', V(-1.4, 0, 0), 0], ['crouched sidestep', V(1.2, 0, 0), 1], ['fast sidestep', V(2.8, 0, 0), 0]]) {
+    const sides = feetCycle(drive({ velocity: () => v, crouch }), null), r = (x) => x.toFixed(1); // (toe-out against the pelvis)
+    const report = `${name}: ` + sides.map((m, s) => `${s ? 'R' : 'L'} toe-out ${r(m.toeOut)}° stance roll ${r(m.stanceRoll)}° swing roll ${r(m.swingRoll)}° off-hinge ${r(m.twist)}°`).join('; ');
+    for (const m of sides) {
+      assert(m.toeOut > -8 && m.toeOut < 25, 'planted boot splayed: ' + report);
+      // (The crouched sidestep's trailing knee turns in ~40° over its still-level boot as it lifts.)
+      assert(Math.abs(m.stanceRoll) < 4 && m.swingRoll < 25 && m.twist < 50, 'boot rolls or flaps: ' + report);
+    }
+  }
+});
+
+test('standing bots plant both boots flat, about shoulder width apart, toes turned out a little', () => {
+  for (const crouch of [0, 1]) {
+    const f = drive({ velocity: () => V(), crouch, seconds: 2 }).at(-1), [l, r] = f.legs;
+    const right = V(1, 0, 0).applyAxisAngle(V(0, 1, 0), -30 / DEG), pelvisYaw = yawOfX(right); // (stanceYaw -30°)
+    const out = [l, r].map((leg, s) => (s ? -1 : 1) * wrap(yawOfX(leg.footX) - pelvisYaw) * DEG);
+    const roll = [l, r].map((leg, s) => -(s ? -1 : 1) * Math.asin(leg.footX.y) * DEG);
+    const width = r.ankle.clone().sub(l.ankle).dot(right); // ankle centres, across the body
+    const report = `${crouch ? 'crouched' : 'standing'}: toe-out ${out.map((x) => x.toFixed(1))}° roll ${roll.map((x) => x.toFixed(1))}° ankles ${(width * 100).toFixed(0)} cm apart`;
+    for (const x of out) assert(x > -3 && x < 15, 'standing boot splayed or turned in: ' + report);
+    for (const x of roll) assert(Math.abs(x) < 4, 'standing boot on its edge: ' + report);
+    if (!crouch) assert(width > 0.25 && width < 0.45, 'stance not about shoulder width: ' + report);
+  }
 });
