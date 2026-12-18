@@ -45,7 +45,7 @@ import { SmokeClouds } from './Smoke.js';
 import { Match } from './Match.js';
 import { HUD } from '../ui/HUD.js';
 import { DEG, clamp, rand } from '../core/MathUtil.js';
-import { AimRecoil } from './weapons/Recoil.js';
+import { AimRecoil, rifleCamKick } from './weapons/Recoil.js';
 import { CAM as SIDEARM_CAM, FLASH as SIDEARM_FLASH, SMOKE as SIDEARM_SMOKE, camImpulse } from './weapons/SidearmKick.js';
 import { isProtected, mayFire } from './SpawnProtect.js';
 
@@ -1123,7 +1123,8 @@ export class Game {
       const k = Math.sqrt(s.kick) * (1 - w.adsT * (1 - SIDEARM_CAM.aimed)) * (this.settings.reduceMotion ? 0.2 : 1);
       this.fpcam.addKick(camImpulse(SIDEARM_CAM.pitch) * k, side * 0.01 * kickScale,
         camImpulse(SIDEARM_CAM.roll) * k * rand(-0.5, 1) - side * 0.014 * kickScale);
-    } else this.fpcam.addKick(pitchSpeed, side * 0.01 * kickScale, -side * 0.014 * kickScale);
+    } else if (s.cam) this.fpcam.addKick(...rifleCamKick(s.cam, w.adsT, side, this.settings.reduceMotion)); // per-gun punch (AK)
+    else this.fpcam.addKick(pitchSpeed, side * 0.01 * kickScale, -side * 0.014 * kickScale);
     this.viewmodel.onFire(shot);
     // Audio: sampled shot (near) with pitch variance; procedural low layer for punch.
     const key = s.sample + '_near';

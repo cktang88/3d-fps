@@ -11,6 +11,9 @@
 //   jit   uniform random horizontal +- per shot (grows ~50% over a long string)
 //   vj    random vertical fraction    recS/recL  share of the climb that settles back after a 1-shot /
 //         10+-shot string (the rest is the shooter's job)
+// `kick` scales the visual gun kick (ViewModel) and the default camera punch by sqrt(kick). An optional `cam`
+// replaces that camera punch with a per-gun one (Recoil.rifleCamKick; degrees at the hip): pitch snap, `aimed` share
+// kept fully aimed, and random roll / yaw shake per shot. Purely visual: bullets follow the true aim.
 export const SLOTS = ['optic', 'muzzle', 'barrel', 'underbarrel', 'magazine', 'laser'];
 
 // All four powers share the same art and handling. The compact choices
@@ -72,7 +75,11 @@ export const WEAPONS = {
     modes: ['auto', 'semi'], rpm: 600, damage: [34, 20], range: [21, 40], headMult: 1.5, pellets: 1,
     mag: 30, reserve: 180, tacReload: 2.7, emptyReload: 3.4, ads: 0.28, sprintToFire: 0.22, equip: 0.55,
     hipSpread: 2.7, adsSpread: 0.92, spreadPerShot: 0.4, spreadMax: 4.5, spreadRecovery: 5.5,
-    rc: { up: 0.68, first: 1.4, tail: 0.95, h: 0.09, wa: 0.225, wp: 9, ph: 0.6, jit: 0.25, vj: 0.22, recS: 0.78, recL: 0.25 }, kick: 0.75, mobility: 0.93,
+    // The hardest-kicking rifle (docs/RECOIL_RESEARCH.md section 5): a big first-shot jump, a climb that keeps
+    // building, an up-right drift the slant brake only partly cancels, rough side-to-side jitter, and a heavy gun and
+    // head punch. Single taps still settle well (recS), so a skilled player can tap at mid range.
+    rc: { up: 0.76, first: 1.5, tail: 1.0, h: 0.2, wa: 0.25, wp: 9, ph: 0.6, jit: 0.34, vj: 0.25, recS: 0.82, recL: 0.25 }, kick: 1.7, mobility: 0.93,
+    cam: { pitch: 0.3, aimed: 0.7, roll: 0.3, yaw: 0.06 },
     velocity: 715, penetration: 2.8, closedBolt: true, sample: 'ak74',
     sound: { punch: 110, crack: 1150, body: 1.35, tail: 0.32 },
     attachments: ['irons', 'reddot', 'holo', ...COMBAT_SCOPES, 'suppressor', 'compensator', 'brake', 'longbarrel', 'vgrip', 'agrip', 'extmag', 'fastmag', 'laser'],
@@ -84,7 +91,7 @@ export const WEAPONS = {
     modes: ['burst', 'auto', 'semi'], burst: 3, burstRpm: 900, burstDelay: 0.09, rpm: 625, damage: [30, 25], range: [35, 65], headMult: 1.5,
     mag: 30, reserve: 180, tacReload: 2.6, emptyReload: 3.3, ads: 0.27, sprintToFire: 0.21, equip: 0.5,
     hipSpread: 3.2, adsSpread: 0.78, spreadPerShot: 0.2, spreadMax: 3.5, spreadRecovery: 6,
-    rc: { up: 0.47, first: 1.2, tail: 0.85, h: 0.04, wa: 0.075, wp: 14, ph: 0, jit: 0.09, vj: 0.1, recS: 0.88, recL: 0.38 }, kick: 0.5, mobility: 0.94,
+    rc: { up: 0.56, first: 1.2, tail: 0.85, h: 0.04, wa: 0.075, wp: 14, ph: 0, jit: 0.09, vj: 0.1, recS: 0.88, recL: 0.38 }, kick: 0.75, mobility: 0.94,
     velocity: 870, penetration: 2.6, closedBolt: true, sample: 'scarl',
     sound: { punch: 125, crack: 1450, body: 1.2, tail: 0.3 },
     attachments: ['irons', 'reddot', 'holo', ...COMBAT_SCOPES, 'suppressor', 'compensator', 'flashhider', 'longbarrel', 'vgrip', 'agrip', 'extmag', 'laser'],
@@ -96,7 +103,7 @@ export const WEAPONS = {
     mag: 30, reserve: 240, tacReload: 2.06, emptyReload: 2.6, ads: 0.2, sprintToFire: 0.12, equip: 0.4,
     // Keep close encounters reliable while letting distant taps spread across the target.
     hipSpread: 1.4, adsSpread: 1.0, spreadPerShot: 0.3, spreadMax: 3.5, spreadRecovery: 8,
-    rc: { up: 0.295, first: 1.1, tail: 0.8, h: 0.03, wa: 0.105, wp: 10, ph: 1, jit: 0.125, vj: 0.1, recS: 0.92, recL: 0.45 }, kick: 0.4, mobility: 1.0, adsMove: 0.65,
+    rc: { up: 0.295, first: 1.1, tail: 0.8, h: 0.03, wa: 0.105, wp: 10, ph: 1, jit: 0.125, vj: 0.1, recS: 0.92, recL: 0.45 }, kick: 0.34, mobility: 1.0, adsMove: 0.65,
     velocity: 400, penetration: 1.5, closedBolt: true, sample: 'mp5a5',
     sound: { punch: 170, crack: 1900, body: 0.85, tail: 0.22 },
     attachments: ['irons', 'reddot', 'holo', ...COMPACT_SCOPES, 'suppressor', 'flashhider', 'shortbarrel', 'longbarrel', 'vgrip', 'agrip', 'extmag', 'fastmag', 'laser'],
@@ -107,7 +114,7 @@ export const WEAPONS = {
     modes: ['semi', 'auto'], rpm: 660, damage: [36, 17], range: [14, 34], headMult: 1.8,
     mag: 20, reserve: 140, tacReload: 2.25, emptyReload: 2.85, ads: 0.25, sprintToFire: 0.16, equip: 0.45,
     hipSpread: 1.9, adsSpread: 0.85, spreadPerShot: 0.45, spreadMax: 4, spreadRecovery: 7,
-    rc: { up: 0.625, first: 1.25, tail: 1.0, h: 0.07, wa: 0.16, wp: 7, ph: 0.3, jit: 0.205, vj: 0.2, recS: 0.85, recL: 0.3 }, kick: 0.6, mobility: 0.98, adsMove: 0.6,
+    rc: { up: 0.36, first: 1.25, tail: 1.0, h: 0.06, wa: 0.13, wp: 7, ph: 0.3, jit: 0.16, vj: 0.2, recS: 0.85, recL: 0.3 }, kick: 0.5, mobility: 0.98, adsMove: 0.6,
     velocity: 290, penetration: 2.2, closedBolt: true, integralSuppressor: true, sample: 'vss',
     sound: { punch: 150, crack: 1300, body: 0.9, tail: 0.2 },
     // Fixed PSO-style scope (authored into the model): optic slot only selects its magnification.
@@ -142,7 +149,7 @@ export const WEAPONS = {
     modes: ['auto'], rpm: 650, damage: [32, 21], range: [24, 41], headMult: 1.5,
     mag: 75, reserve: 225, tacReload: 4.73, emptyReload: 5.4, ads: 0.4, sprintToFire: 0.3, equip: 0.75,
     hipSpread: 3.5, adsSpread: 0.95, spreadPerShot: 0.3, spreadMax: 5, spreadRecovery: 4,
-    rc: { up: 0.42, first: 1.1, tail: 1.05, h: 0.06, wa: 0.08, wp: 18, ph: 0, jit: 0.115, vj: 0.08, recS: 0.8, recL: 0.3 }, kick: 0.6, mobility: 0.85, adsMove: 0.45,
+    rc: { up: 0.42, first: 1.1, tail: 1.05, h: 0.06, wa: 0.08, wp: 18, ph: 0, jit: 0.115, vj: 0.08, recS: 0.8, recL: 0.3 }, kick: 0.72, mobility: 0.85, adsMove: 0.45,
     velocity: 960, penetration: 3, closedBolt: true, sample: 'ak74', samplePitch: 0.93,
     sound: { punch: 100, crack: 1050, body: 1.5, tail: 0.4 },
     attachments: ['irons', 'reddot', 'holo', ...COMBAT_SCOPES, 'suppressor', 'brake', 'flashhider', 'vgrip', 'bipod', 'laser'],

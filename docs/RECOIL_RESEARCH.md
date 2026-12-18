@@ -147,6 +147,43 @@ tree). In-engine QA: `tools/qa/suites/w_spray.json` (+ `w_spray.lib.js`).
 - **Resting on cover** (Arma) as an auto-brace when the muzzle is near a ledge; stock/buttpad attachment slot (Tarkov).
 - **Suppression** flinch/sway (Squad, HLL).
 
+## 5. The AK's reputation (December 2026 pass)
+
+"Doesn't the AK famously kick hard? It's pretty tame." Measured through the real code (default loadouts,
+standing; `tools/qa/rifle_recoil.test.mjs` locks the result):
+
+- **Aim:** the AK already climbed 1.64x the M4 per aimed shot, but its default slant brake cancelled most of its
+  drift (0.05 deg/shot right, *less* than the M4's 0.06), so it sprayed a tidy vertical line.
+- **Feel:** the gun and camera kick both scale with `sqrt(kick)`: 0.80 (AK with brake) against 0.74 (M4). Its hip
+  tap pitched the gun 1.14x the M4's and the camera 1.08x. In sustained fire the 600 rpm AK moved the gun and the
+  camera *less* than the 780 rpm M4 (0.84x and 0.9x). That is the "tame" part.
+
+References, AK : M4 (vertical; horizontal where it exists):
+
+| Source | Vertical | Horizontal | Note |
+|---|---|---|---|
+| Real, free recoil impulse (M43 in an 8 lb AKM, M855 in a 7.5 lb M4, gas 4000 fps) | 1.37 (7.6 vs 5.6 N·s) | | |
+| Real, free recoil energy (same) | 1.76 (6.0 vs 3.4 ft·lbf) | | AKM climbs up-right; its slant brake is cut for it |
+| MW2019, base guns, 30 rds standing (NotMegatron via MP1st) | 1.33 | 0.44 | 5 rds: 1.05 / 2.0 |
+| Escape from Tarkov, default presets (tarkov.aquapado.com) | 1.15 (90 vs 78) | 0.99 (221 vs 224) | lowest-recoil builds 1.40 (66 vs 47) |
+| Insurgency: Sandstorm stat bars (gamersdecide) | 1.12 (28 vs 25) | 1.86 (13 vs 7) | |
+| BF2042 (sym.gg data), AK-24 5.45 vs M5A3 | 1.17 (0.41 vs 0.35 deg) | 3.0 (+-0.15 vs +-0.05 deg) | first shot 1.09 |
+| BF6 v2.1.1 (sym.gg data), NVO-228E 7.62x39 vs M4A1 | 0.85 (0.61 vs 0.71) | 0.94 | balance over realism; no AKM |
+| MW4 (codmunity EaseScore) Kastov 762 vs M4 | 1.40 harder overall | | |
+| Squad | no public per-gun data | | |
+| **Ironline before** (aimed) | 1.64 per shot, 1.75 over 30 rds | 0.83 drift, 2.0 jitter | gun 1.14, camera 1.08 |
+| **Ironline after** (aimed) | 1.86 per shot, 2.0 over 30 rds | 2.0 drift, 2.3 jitter | gun 1.95, camera 2.0 (hip tap) |
+
+The AK now aims at the real energy ratio rather than the gentler game ratios: `rc` up 0.76, first 1.5, tail 1.0
+(the climb keeps building), drift 0.2 (0.13 after the brake), jitter 0.34, and `recS` 0.82 so a tap still settles
+(25 m aimed taps stay at 60% on a torso, 63% before). `kick` 1.7 makes the gun ride up and back about twice the M4's,
+and `cam` gives it its own camera punch (0.24 deg hip, 0.17 deg aimed, with a random roll and yaw shake) instead of
+the shared `sqrt(kick)` one. Measured out of order and corrected: the VSS kicked as hard as the AK (`up` 0.625 to
+0.36, `kick` 0.5), the SCAR no harder than the M4 (`up` 0.56, `kick` 0.75), and the gun kick of the 1000 rpm MP5
+and 650 rpm RPK in sustained fire (`kick` 0.34 / 0.72). Bots use the same shot recoil, so recruit-level AK and SCAR
+bots lose about 4 points of torso hit rate at 20 m (about 1.5 at 40 m) and recruit VSS bots gain about 11 (3 at 40 m); hardened and veteran bots are
+within about 1 point.
+
 ## Sources
 - Arma 3 CfgRecoils (BI wiki): https://community.bistudio.com/wiki/cfgRecoils
 - Arma 3 ItemInfo config (recoilCoef / recoilProneCoef): https://community.bistudio.com/wiki/Arma_3_ItemInfo_Config_Reference
@@ -174,3 +211,8 @@ tree). In-engine QA: `tools/qa/suites/w_spray.json` (+ `w_spray.lib.js`).
 - Cyclic rate vs controllability: https://patents.google.com/patent/US5485776 , https://patents.google.com/patent/US8899141
 - Recoil energy references: https://snipercountry.com/?p=2348 , https://ammodotcom.substack.com/p/how-does-308-recoil-compare-to-other , https://www.sportsmans.com/recoil-table
 - 1911 bore axis / .45 vs 9 mm: https://www.sportsmans.com/1911-collection/c/cat140923?page=1
+- MW2019 assault rifle spray data (NotMegatron): https://mp1st.com/news/modern-warfare-recoil-patterns-for-assault-rifles-detailed
+- Tarkov builds: https://tarkov.aquapado.com/guide/en/mods/kalashnikov-akm-762x39-assault-rifle/ , https://tarkov.aquapado.com/guide/en/mods/colt-m4a1-556x45-assault-rifle/ ; receivers: https://tarkovforge.com/weapons/kalashnikov-akm-762x39-assault-rifle
+- Sandstorm stats: https://gamersdecide.com/articles/insurgency-sandstorm-best-assault-rifles , https://gamersdecide.com/articles/insurgency-sandstorm-best-carbines
+- BF2042 / BF6 weapon data: https://sym.gg/legacy/pages/bf2042/data/bf2042.json , https://sym.gg/legacy/pages/bf6/data/bf6.json
+- MW4 Kastov 762 vs M4: https://codmunity.gg/compare/mw4/kastov-762-vs-m4
