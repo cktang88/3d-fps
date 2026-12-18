@@ -8,6 +8,9 @@
   const WORLD = 1;
   const rifle = { id: 'qa', velocity: 900, penetration: 1, damage: [30, 22], range: [20, 40], headMult: 1 };
   const out = { map: g.mapId, coverage: gb.coverage(), panes: 0, hit: 0, shattered: 0, collapsed: 0, opened: 0, withColliders: 0, restored: 0, through: 0, throughHosted: 0, drawnStop: 0, noBackstop: {}, sight: 0, backed: [], blocked: [], failed: [], ms: 0 };
+  Object.assign(out, { climbable: 0, climbableByMat: {}, walkThrough: 0, vaulted: 0, lifted: 0, noApproach: [], closedWhy: {}, closedByMat: {}, climbList: [] });
+  const STAND = (0xffff << 16) | WORLD; // groups(0xffff, G.WORLD)
+  const pl = g.player, home = pl.position.clone(), homeYaw = pl.yaw;
   const t0 = performance.now();
   const fire = (from, dir) => {
     const b = g.ballistics.fire(null, from, dir, rifle);
@@ -62,9 +65,10 @@
       for (const o of p.openings ?? []) far = Math.max(far, dirN > 0 ? o.region.hi : -o.region.lo);
       const hit = g.ballistics._worldHit(got.from, got.dir, 40);
       const beyond = hit ? hit.point.clone().sub(at).dot(got.dir) : Infinity;
-      const host = hit && p.hosts?.has(hit.collider.handle);
+      const hitHost = hit && (gb._pieceHost?.get(hit.collider.handle) ?? hit.collider.handle);
+      const host = hit && p.hosts?.has(hitHost);
       // Stopped inside the pane's own hole, or by the wall it is set in?
-      const inHole = host && (p.openings ?? []).some(o => o.handle === hit.collider.handle && ph._inOpening([o.region], hit.point.x, hit.point.y, hit.point.z));
+      const inHole = host && (p.openings ?? []).some(o => o.handle === hitHost && ph._inOpening([o.region], hit.point.x, hit.point.y, hit.point.z));
       const drawn = hit?.data?.backstop && beyond > 0.02; // the drawn room behind a coarse wall box
       if (drawn) out.drawnStop++;
       if (!hit || drawn || beyond > far + 0.45 || (host && beyond > 0.05 && !inHole)) {
@@ -93,6 +97,49 @@
       if (!ours) out.opened++;
       else out.failed.push({ ...desc(p), why: 'collider still blocks', to: [to.x, to.y, to.z] });
     }
+    // A window a body fits through: its boxes are cut, and the player vaults
+    // through from each side it is reached from.
+    const climb = p.climb;
+    if (climb?.sides) {
+      out.climbable++;
+      out.climbableByMat[p.material.name] = (out.climbableByMat[p.material.name] ?? 0) + 1;
+      ph._dirty = true; ph.step(1 / 60);
+      const entries = gb.climbs.filter(e => e.pane === p);
+      if (!entries.length) out.walkThrough++;
+      for (const e of entries) {
+        for (const side of e.only ? [e.only] : [1, -1]) {
+          const dir = new V(e.nx * side, 0, e.nz * side), across = new V(e.nz, 0, -e.nx);
+          // A clear spot to stand on in front of the opening, then a jump.
+          let spots = 0, ok = false, crossed = 0, lift = false;
+          for (const d of [0.75, 1.05]) {
+            for (const a of [0, 0.3, -0.3, 0.55, -0.55]) {
+              if (ok || Math.abs(a) > e.w / 2 - 0.12) continue;
+              const start = new V(e.x, e.y0 + 0.02, e.z).addScaledVector(dir, -(e.thick / 2 + d)).addScaledVector(across, a);
+              const floor = ph.raycast(new V(start.x, e.y0 + 0.3, start.z), new V(0, -1, 0), 0.5, WORLD);
+              if (!floor || Math.abs(floor.point.y - e.y0) > 0.12) continue;
+              if (ph.world.intersectionWithShape({ x: start.x, y: start.y + 0.95, z: start.z }, { x: 0, y: 0, z: 0, w: 1 }, pl.standShape, undefined, STAND, pl.collider)) continue;
+              spots++;
+              pl.spawn(start, Math.atan2(-dir.x, -dir.z));
+              ok = !!(pl.tryMantle(true) && pl.mantle?.window);
+              lift = !!pl.mantle?.lift;
+              for (let i = 0; i < 90 && pl.mantle; i++) { pl._updateMantle(1 / 60); ph.step(1 / 60); }
+              crossed = new V().subVectors(pl.position, new V(e.x, 0, e.z)).setY(0).dot(dir);
+              ok = ok && crossed > e.thick / 2 + 0.2;
+            }
+          }
+          if (ok) { out.vaulted++; if (lift) out.lifted++; }
+          else if (!spots) out.noApproach.push({ ...desc(p), side, sill: +e.sill.toFixed(2) });
+          else out.failed.push({ ...desc(p), why: `no vault from ${spots} spots (${crossed.toFixed(2)})`, side, sill: +e.sill.toFixed(2) });
+        }
+      }
+      if (out.climbList.length < 400) out.climbList.push({ ...desc(p), sill: climb.sides.map(x => +x.sill.toFixed(2)), w: +climb.w.toFixed(2), h: +(climb.top - climb.bottom).toFixed(2), cut: climb.hosts.length });
+    } else if (climb) {
+      out.closedWhy[climb.why] = (out.closedWhy[climb.why] ?? 0) + 1;
+      if (climb.why === 'blocked' || climb.why === 'room' || climb.why === 'high') {
+        const k = climb.why + ' ' + p.material.name;
+        out.closedByMat[k] = (out.closedByMat[k] ?? 0) + 1;
+      }
+    }
     // Each pane on its own: nothing broken earlier opens the way for it.
     gb.reset(); ph._dirty = true; ph.step(1 / 60);
   }
@@ -107,6 +154,9 @@
   }
   out.brokenBeforeReset = broken;
   out.openingsAfterReset = ph.openings?.size ?? 0;
+  out.cutsAfterReset = (gb._cuts?.size ?? 0) + (gb.climbs?.length ?? 0) + (gb._pieceHost?.size ?? 0);
+  out.hostsDisabled = [...new Set(gb.panes.flatMap(p => [...(p.hosts ?? [])]))].filter(h => !ph.world.getCollider(h)?.isEnabled()).length;
+  pl.spawn(home, homeYaw);
   out.ms = Math.round(performance.now() - t0);
   out.blockedByMat = {};
   for (const b of out.blocked) out.blockedByMat[b.mat] = (out.blockedByMat[b.mat] ?? 0) + 1;

@@ -233,3 +233,190 @@ test('glass set inside a solid breaks, then leaves a hole rays pass; twins break
   assert.ok(gb.panes.every(p => !p.broken));
   assert.ok(!physics.lineOfSight(out, inside) && !physics.lineOfSight(V(5, 1.2, 0.1), V(-5, 1.2, 0.1)), 'reset closes the holes');
 });
+
+// A façade with windows of every kind, a car and a booth with glass in their
+// bodies, and a player to climb with.
+async function climbRig() {
+  const physics = await Physics.create();
+  const scene = new THREE.Scene(), group = new THREE.Group();
+  scene.add(group);
+  const glass = new THREE.MeshPhysicalMaterial({ name: 'glass', transparent: true, opacity: 0.3 });
+  const carGlass = new THREE.MeshPhysicalMaterial({ name: 'carGlass', transparent: true, opacity: 0.3 });
+  const surfaceOf = new Map([[glass, 'glass'], [carGlass, 'glass']]);
+  const pane = (name, w, h, x, y, z, mat = glass, rotY = 0) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateY(rotY).translate(x, y, z), mat);
+    m.name = 'lvl_' + name;
+    group.add(m);
+  };
+  // In a 0.3 m façade box at z = 5, 4 m tall.
+  pane('shop', 1.4, 1.6, 0, 1.6, 5); // sill 0.8 m: vaulted
+  pane('narrow', 0.6, 1.6, 2.5, 1.6, 5);
+  pane('high', 1.4, 1.6, -2.5, 3.2, 5); // sill 2.4 m
+  pane('short', 1.2, 0.9, 4.5, 1.4, 5);
+  pane('door', 1.2, 2.2, -4.6, 1.15, 5); // down to the floor: walked through
+  // A car door and a booth: glass set in deep bodies.
+  pane('car', 1.2, 0.5, 0.95, 1.3, -6, carGlass, Math.PI / 2);
+  pane('booth', 1.2, 1.4, 7.05, 1.3, -6, glass, Math.PI / 2);
+  // A counter screen with no collider: it never stopped anyone.
+  pane('screen', 1.2, 1.6, 12, 1.6, 0);
+  // An upper-storey window in a building wall at z = -12: its upper floor
+  // (top at 3 m) is inside, on the -z side; outside is a drop to the street.
+  pane('upper', 1.4, 1.6, 0, 4.6, -12);
+  // A ground-floor window of that building with a bench below it outside.
+  pane('bench', 1.2, 1.4, 3.5, 1.6, -12);
+  physics.addStaticBox(new THREE.Vector3(0, -0.1, 0), new THREE.Vector3(30, 0.1, 30), null, { surface: 'concrete' });
+  const facade = physics.addStaticBox(new THREE.Vector3(0, 2, 5), new THREE.Vector3(6, 2, 0.15), null, { surface: 'concrete' });
+  physics.addStaticBox(new THREE.Vector3(0, 1, -6), new THREE.Vector3(1, 0.9, 2), null, { surface: 'metal' });
+  physics.addStaticBox(new THREE.Vector3(8, 1.2, -6), new THREE.Vector3(1, 1.2, 1), null, { surface: 'metal' });
+  const building = physics.addStaticBox(new THREE.Vector3(0, 3, -12), new THREE.Vector3(6, 3, 0.15), null, { surface: 'concrete' });
+  physics.addStaticBox(new THREE.Vector3(0, 2.9, -15), new THREE.Vector3(6, 0.1, 2.85), null, { surface: 'concrete' });
+  physics.addStaticBox(new THREE.Vector3(3.5, 0.4, -11.57), new THREE.Vector3(0.8, 0.4, 0.28), null, { surface: 'wood' });
+  const game = {
+    physics, settings: {}, mode: {}, player: { alive: false, head: new THREE.Vector3(0, 100, 0) }, actors: [], bots: [], matchStats: { hits: 0 },
+    level: { group, windows: [], mats: { surfaceOf } }, onBulletImpact() {},
+  };
+  const gb = game.glass = new GlassBreak(game, { scene });
+  physics.step(1 / 60);
+  const { Player } = await import('../../src/game/Player.js');
+  const player = new Player(game);
+  const at = (x, z, name) => gb.panes.find(p => Math.abs(p.c.x - x) < 0.1 && Math.abs(p.c.z - z) < 0.1) ?? assert.fail(name);
+  return { physics, game, gb, player, facade, building, at };
+}
+
+// Approach the glass from `from` along `dir`, press jump near it, and run on.
+function vault(physics, player, from, dir, frames = 140) {
+  player.spawn(from, Math.atan2(-dir.x, -dir.z));
+  let mantled = null;
+  for (let i = 0; i < frames; i++) {
+    player.update(1 / 60, { moveX: 0, moveY: i < 10 ? 0 : 1, jumpPressed: i === 24, jumpHeld: i >= 24 && i < 32 });
+    physics.step(1 / 60);
+    if (player.mantle && !mantled) mantled = { ...player.mantle };
+  }
+  return mantled;
+}
+
+test('a broken window a body fits through is cut from its wall and vaulted; others stay closed', async t => {
+  const { physics, game, gb, player, facade, at } = await climbRig();
+  t.after(() => physics.world.free());
+  const shop = at(0, 5, 'shop');
+  const why = p => gb.climbable(p).why ?? 'open';
+  assert.equal(why(shop), 'open');
+  assert.equal(why(at(2.5, 5, 'narrow')), 'narrow');
+  assert.equal(why(at(-2.5, 5, 'high')), 'high');
+  assert.equal(why(at(4.5, 5, 'short')), 'short');
+  assert.equal(why(at(0.95, -6, 'car')), 'vehicle');
+  assert.equal(why(at(7.05, -6, 'booth')), 'deep', 'glass set in a deep body stays shut');
+  assert.equal(why(at(12, 0, 'screen')), 'no collider');
+  // Whole: the façade stops a body at the window.
+  const before = physics.nColliders, h0 = facade.halfExtents(), t0 = facade.translation();
+  const shut = vault(physics, player, new THREE.Vector3(0, 0.02, 3.4), new THREE.Vector3(0, 0, 1));
+  assert.ok(!shut?.window && player.position.z < 5 - 0.15 - 0.3, `the whole window stops the body (z ${player.position.z.toFixed(2)})`);
+  gb.shatter(shop);
+  assert.ok(shop.climb?.sides?.length === 2, 'reached from both sides');
+  assert.ok(!facade.isEnabled(), 'the façade box gives way to its pieces');
+  const cut = gb._cuts.get(facade.handle);
+  assert.equal(cut.pieces.length, 4, 'left, right, below and above the opening');
+  const vol = c => { const h = c.halfExtents(); return 8 * h.x * h.y * h.z; };
+  const hole = 1.4 * 1.6 * 0.3;
+  assert.ok(Math.abs(cut.pieces.reduce((s, c) => s + vol(c), 0) - (vol(facade) - hole)) < 1e-3, 'the pieces fill the box but the hole');
+  const sill = cut.pieces.find(c => c.translation().y < 1 && Math.abs(c.translation().x) < 0.1);
+  assert.ok(sill && Math.abs(sill.translation().y + sill.halfExtents().y - 0.8) < 1e-3, 'the sill stays at 0.8 m');
+  assert.equal(gb.climbs.length, 1);
+  physics.step(1 / 60);
+  // Off-centre approach: lined up on the way to the sill, over it and through.
+  const m = vault(physics, player, new THREE.Vector3(0.45, 0.02, 3.4), new THREE.Vector3(0, 0, 1));
+  assert.ok(m?.window && m.type === 'vault', 'jump at the broken window vaults it');
+  assert.ok(player.position.z > 6 && player.position.y < 0.1, `through and down on the far side (${player.position.z.toFixed(2)}, ${player.position.y.toFixed(2)})`);
+  // And back the other way.
+  const back = vault(physics, player, new THREE.Vector3(-0.2, 0.02, 6.6), new THREE.Vector3(0, 0, -1));
+  assert.ok(back?.window && player.position.z < 4, 'and back out');
+  // Rounds still break glass set in the pieces, and see through its hole.
+  const narrow = at(2.5, 5, 'narrow');
+  for (let i = 0; i < 12 && !narrow.broken; i++) shoot(game, new THREE.Vector3(2.5, 1.6, 3), new THREE.Vector3(0, 0, 1));
+  assert.ok(narrow.broken, 'a window in a piece of the cut box still breaks');
+  physics.step(1 / 60);
+  assert.ok(physics.lineOfSight(new THREE.Vector3(2.5, 1.6, 3), new THREE.Vector3(2.5, 1.6, 7)), 'and its hole lets sight through');
+  assert.equal(narrow.climb.why, 'narrow');
+  assert.equal(gb._cuts.get(facade.handle).pieces.length, 4, 'a pane too small to climb leaves the cut alone');
+  const door = at(-4.6, 5, 'door');
+  gb.shatter(door);
+  assert.ok(door.climb.sides && gb.climbs.length === 1, 'a pane down to the floor opens as a doorway, with no vault');
+  assert.equal(gb._cuts.get(facade.handle).pieces.length, 7, 'two holes: five columns, two of them split');
+  physics.step(1 / 60);
+  player.spawn(new THREE.Vector3(-4.6, 0.02, 3.8), Math.PI);
+  for (let i = 0; i < 90; i++) { player.update(1 / 60, { moveX: 0, moveY: 1 }); physics.step(1 / 60); }
+  assert.ok(player.position.z > 5.6, `walked through the broken door light (${player.position.z.toFixed(2)})`);
+  // A new round: the façade exactly as it was.
+  gb.reset();
+  physics.step(1 / 60);
+  assert.ok(facade.isEnabled() && !gb._cuts.size && !gb.climbs.length && !gb._pieceHost.size);
+  assert.equal(physics.nColliders, before, 'every piece removed');
+  const h1 = facade.halfExtents(), t1 = facade.translation();
+  assert.deepEqual([h1.x, h1.y, h1.z, t1.x, t1.y, t1.z], [h0.x, h0.y, h0.z, t0.x, t0.y, t0.z]);
+  assert.ok(![...physics.colliderData.values()].some(d => d.cutFrom !== undefined), 'no piece left tagged');
+  const again = vault(physics, player, new THREE.Vector3(0, 0.02, 3.4), new THREE.Vector3(0, 0, 1));
+  assert.ok(!again?.window && player.position.z < 5 - 0.15 - 0.3, 'the window is shut again');
+});
+
+test('an upper-storey window is climbed from its floor only; a car window stays shut', async t => {
+  const { physics, gb, player, building, at } = await climbRig();
+  t.after(() => physics.world.free());
+  const upper = at(0, -12, 'upper');
+  gb.shatter(upper);
+  const c = upper.climb;
+  assert.equal(c.sides?.length, 1, 'only the upper floor reaches the sill');
+  assert.ok(Math.abs(c.sides[0].floor - 3) < 0.01 && Math.abs(c.sides[0].sill - 0.8) < 0.01);
+  assert.ok(!building.isEnabled() && gb.climbs.length === 1 && gb.climbs[0].only);
+  physics.step(1 / 60);
+  // From inside: out over the sill, and a drop to the street.
+  const m = vault(physics, player, new THREE.Vector3(0.1, 3.02, -13.6), new THREE.Vector3(0, 0, 1), 200);
+  assert.ok(m?.window, 'vaulted out of the upper window');
+  assert.ok(player.position.z > -11.5 && player.position.y < 0.1, `and dropped to the street (${player.position.z.toFixed(2)}, ${player.position.y.toFixed(2)})`);
+  // The car: broken glass, its body still a solid box to bodies.
+  const car = at(0.95, -6, 'car');
+  gb.shatter(car);
+  assert.equal(car.climb.why, 'vehicle');
+  physics.step(1 / 60);
+  const into = vault(physics, player, new THREE.Vector3(2.2, 0.02, -6), new THREE.Vector3(-1, 0, 0));
+  assert.ok(!into?.window, 'no vault through a car window (a mantle onto the roof is fine)');
+  player.spawn(new THREE.Vector3(2.2, 0.02, -6), Math.PI / 2);
+  for (let i = 0; i < 90; i++) { player.update(1 / 60, { moveX: 0, moveY: 1 }); physics.step(1 / 60); }
+  assert.ok(player.position.x > 1 + 0.3, `the car body stops the body (x ${player.position.x.toFixed(2)})`);
+  assert.equal(gb._cuts.size, 1, 'only the building wall was cut');
+  // Over the bench under the ground-floor window: up onto it, then through.
+  const bench = at(3.5, -12, 'bench');
+  gb.shatter(bench);
+  assert.equal(bench.climb.sides?.length, 3, 'from the bench, the street in front of it, and the room');
+  physics.step(1 / 60);
+  const over = vault(physics, player, new THREE.Vector3(3.6, 0.02, -10.5), new THREE.Vector3(0, 0, -1));
+  assert.ok(over?.window && over.lift, `a rise onto the bench first (${JSON.stringify(over && { w: over.window, lift: over.lift, start: over.start, peak: over.peak })} z ${player.position.z})`);
+  assert.ok(player.position.z < -12.6, `and in through the window (${player.position.z.toFixed(2)})`);
+});
+
+test('a shop front with only a drawn room behind it stays shut to bodies', async t => {
+  const physics = await Physics.create();
+  t.after(() => physics.world.free());
+  const scene = new THREE.Scene(), group = new THREE.Group();
+  scene.add(group);
+  const glass = new THREE.MeshPhysicalMaterial({ name: 'glass', transparent: true, opacity: 0.3 });
+  const shop = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.6).translate(0, 1.6, 5), glass); shop.name = 'lvl_shop';
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(4, 3).rotateY(Math.PI).translate(0, 1.5, 8.5), new THREE.MeshStandardMaterial({ name: 'plaster' }));
+  back.name = 'lvl_plaster';
+  group.add(shop, back);
+  physics.addStaticBox(new THREE.Vector3(0, -0.1, 0), new THREE.Vector3(30, 0.1, 30), null, { surface: 'concrete' });
+  const facade = physics.addStaticBox(new THREE.Vector3(0, 2, 5), new THREE.Vector3(6, 2, 0.15), null, { surface: 'concrete' });
+  const game = { physics, settings: {}, mode: {}, player: { alive: false, head: new THREE.Vector3(0, 100, 0) }, actors: [], bots: [], matchStats: { hits: 0 },
+    level: { group, windows: [], mats: { surfaceOf: new Map([[glass, 'glass']]) } }, onBulletImpact() {} };
+  const gb = new GlassBreak(game, { scene });
+  physics.step(1 / 60);
+  const p = gb.panes[0];
+  gb.shatter(p);
+  assert.equal(p.climb.why, 'room', 'the room behind is drawn, with no walls to stop a body');
+  assert.ok(facade.isEnabled() && !gb.climbs.length);
+  // Close the room with a collider and it opens.
+  gb.reset();
+  physics.addStaticBox(new THREE.Vector3(0, 1.5, 8.6), new THREE.Vector3(3, 1.5, 0.1), null, { surface: 'concrete' });
+  physics.step(1 / 60);
+  gb.shatter(p);
+  assert.ok(p.climb.sides, `a room with walls is climbed into (${p.climb.why})`);
+});

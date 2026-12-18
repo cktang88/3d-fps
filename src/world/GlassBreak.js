@@ -22,7 +22,8 @@
 // draw), collapsed until the first cell breaks, so one shot never drops a
 // whole facade.
 import * as THREE from 'three';
-import { G } from '../core/Physics.js';
+import { G, groups } from '../core/Physics.js';
+import { MOVE } from '../game/Player.js';
 
 // hp: strength in weapon damage. A rifle round does 17-36, a buckshot pellet
 // up to 18 (eight a shot), a sniper round 80-130.
@@ -60,6 +61,14 @@ const EMBED = 2.4;
 const SOLID_MAX_TRIS = 6000; // an unbatched level mesh larger than this is not probed for room depth
 const DEPTH_REACH = 14;
 const DEPTH_BUDGET_MS = 1; // per frame, for the background room-depth probes // m: how far a probe looks for a room's back wall // m past a solid impact to look for glass set inside that solid // a pane with more triangles is not glazing
+// A broken window a body fits through: wide enough to line a crouched body
+// (0.7 m) up in, tall enough for it lifted over the sill, with a sill a vault
+// reaches from the floor in front (Level.wall's rule for open windows).
+const CLIMB_W = 0.9;
+const CLIMB_H = MOVE.crouchHeight + 0.16;
+const CLIMB_SILL = 1.25;
+const CLIMB_STEP = 0.3; // m: a sill this low is stepped over, not vaulted
+const VEHICLE = /car|tram|bus|van\b|truck|lorry|vehicle/i;
 
 /** Mark a material as breakable glass of a type, or `null` to keep it out. */
 export function markGlass(material, type = 'plate', opts = {}) {
@@ -465,11 +474,17 @@ export class GlassBreak {
     this._dirtyAttrs = new Set();
     this.broken = 0;
     this.hits = 0;
+    // Broken windows a body can climb through: vault entries read by
+    // Player._tryWindow, and the solid boxes cut around their openings.
+    this.climbs = [];
+    this._cuts = new Map(); // host handle -> { col, data, holes, pieces }
+    this._pieceHost = new Map(); // piece handle -> host handle
     this._build();
     this._riders();
     this._linkColliders();
     this._hosts();
-    this._depthQueue = this.panes.filter(p => p.openings).reverse();
+    // Room depths for holes in solids and for the doorways a body may climb.
+    this._depthQueue = this.panes.filter(p => p.openings || p.colliders.length).reverse();
     this._index();
     this._twins();
     this._makePools();
@@ -1063,7 +1078,8 @@ export class GlassBreak {
    * cracks or shatters; the round loses a little energy and flies on.
    */
   bullet(b, origin, dir, maxD, damageAt, wall = null) {
-    const host = wall?.collider?.handle;
+    const hit = wall?.collider?.handle;
+    const host = this._pieceHost.get(hit) ?? hit; // a piece of a box cut around another window
     const reach = host !== undefined ? maxD + EMBED : maxD;
     const hits = this.trace(origin, dir, reach, this._hits ??= []);
     let inside = false;
@@ -1204,9 +1220,19 @@ export class GlassBreak {
       // stop rays at its drawn back wall instead of letting them fly on.
       if (!pane.stops && this._depthJob?.pane === pane) this._depthJob = null;
       const [pos, neg] = pane.stops ??= this._depths(pane);
-      for (const o of pane.openings) { o.region.stopPos = pos; o.region.stopNeg = neg; this.physics.addOpening(o.handle, o.region); }
+      for (const o of pane.openings) {
+        o.region.stopPos = pos; o.region.stopNeg = neg;
+        this.physics.addOpening(o.handle, o.region);
+        // A box already cut around another broken window: its pieces too.
+        for (const piece of this._cuts.get(o.handle)?.pieces ?? []) this.physics.addOpening(piece.handle, o.region);
+      }
     }
     if (twin) return;
+    // A window a body fits through opens to movement as well.
+    if (this.physics?.world) {
+      this._openForBodies(pane);
+      for (const o of pane.twins ?? []) o.climb = pane.climb;
+    }
     this._debris(pane, point, dir, energy);
     this._border(pane);
     const a = this.game.audio;
@@ -1215,6 +1241,212 @@ export class GlassBreak {
       a.play('glass_shatter', { pos: pane.c.clone(), volume: big, ref: 3, rolloff: 1.1, pitch: pane.type === 'tempered' ? 1.08 : pane.area < 0.5 ? 1.15 : 0.95 });
       if (a.has('glass_tinkle')) a.play('glass_tinkle', { pos: _p.copy(pane.c).setY(pane._floor ?? pane.c.y - 1).clone(), volume: big * 0.7, ref: 2, rolloff: 1.4, when: 0.22 + Math.random() * 0.2 });
     }
+  }
+
+  // ------------------------------------------------------------ climbing
+  // Whether the hole a broken pane leaves lets a body through, and from which
+  // sides. Returns { sides: [{ s, floor, sill }], ... } or { why } when it stays
+  // closed to movement: display and vehicle glass, small or high lights, a
+  // pane set in a deep block (a car body, a booth, a shop's solid interior),
+  // and an opening with something in the way.
+  climbable(p) {
+    const ph = this.physics;
+    if (!ph?.world) return { why: 'physics' };
+    if (Math.abs(p.n.y) > 0.2) return { why: 'tilted' };
+    if (p.type === 'thin') return { why: 'display' };
+    if (VEHICLE.test(p.material?.name || '') || VEHICLE.test(p.mesh?.name || '')) return { why: 'vehicle' };
+    const n = new THREE.Vector3(p.n.x, 0, p.n.z).normalize(), a = new THREE.Vector3(n.z, 0, -n.x);
+    const ext = ax => Math.abs(p.u.dot(ax)) * p.hu + Math.abs(p.v.dot(ax)) * p.hv;
+    const halfW = ext(a), halfH = ext(UP), bottom = p.c.y - halfH, top = p.c.y + halfH;
+    if (2 * halfW < CLIMB_W) return { why: 'narrow' };
+    if (top - bottom < CLIMB_H) return { why: 'short' };
+    // The slab a body crosses: the pane, its own glass colliders and the
+    // boxes it is set in, all of which must be cut right through.
+    let lo = -0.03, hi = 0.03;
+    const exclude = new Set(), hosts = [];
+    const span = col => {
+      const t = col.translation(), r = col.rotation(), h = col.halfExtents();
+      _quat.set(r.x, r.y, r.z, r.w);
+      let R = 0;
+      for (const [k, e] of [[0, h.x], [1, h.y], [2, h.z]]) R += e * Math.abs(_e1.set(k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0).applyQuaternion(_quat).dot(p.n));
+      const m = _e2.set(t.x, t.y, t.z).sub(p.c).dot(p.n);
+      return [m - R, m + R];
+    };
+    const fixed = col => !col.parent() || col.parent().isFixed();
+    for (const q of [p, ...(p.twins ?? []), ...(p.riders ?? [])]) {
+      for (const col of q.colliders) {
+        if (!fixed(col)) return { why: 'moving' };
+        exclude.add(col.handle);
+        if (q !== p) continue;
+        const [l, h] = span(col);
+        lo = Math.min(lo, l); hi = Math.max(hi, h);
+      }
+    }
+    for (const o of p.openings ?? []) {
+      const col = ph.world.getCollider(o.handle);
+      if (!col) continue;
+      if (!fixed(col)) return { why: 'moving' };
+      const [l, h] = span(col);
+      if (o.region.lo > l + 1e-3 || o.region.hi < h - 1e-3) return { why: 'deep' };
+      lo = Math.min(lo, l); hi = Math.max(hi, h);
+      if (!hosts.includes(o.handle)) hosts.push(o.handle);
+      exclude.add(o.handle);
+      for (const piece of this._cuts.get(o.handle)?.pieces ?? []) exclude.add(piece.handle);
+    }
+    // Glass with no collision of its own or around it (a counter screen, the
+    // glazing of an opening the level already leaves open) never stopped a body.
+    if (!hosts.length && !p.colliders.length) return { why: 'no collider' };
+    const centre = p.c.clone().addScaledVector(p.n, (lo + hi) / 2), half = (hi - lo) / 2;
+    // A floor on either side within a vault of the sill (right under the
+    // window, and a step back: a bench or sill box under it, and the floor
+    // in front of that), then a crouched body swept over the sill and
+    // through, as Player._tryWindow does.
+    const shape = this._crouchShape ??= new ph.R.Capsule(MOVE.crouchHeight / 2 - MOVE.radius, MOVE.radius);
+    const skip = c => !exclude.has(c.handle);
+    const sides = [];
+    let why = 'no floor', by = null;
+    for (const s of [1, -1]) {
+      const floors = [];
+      for (const d of [0.45, 1.05]) {
+        const o = centre.clone().addScaledVector(n, s * (half + d)).setY(p.c.y);
+        const hit = ph.raycast(o, _c.set(0, -1, 0), p.c.y - bottom + CLIMB_SILL + 6, G.WORLD);
+        if (!hit || hit.normal.y < 0.7) { if (!hit && why === 'no floor') why = 'high'; continue; }
+        if (!floors.some(f => Math.abs(f - hit.point.y) < 0.15)) floors.push(hit.point.y);
+      }
+      for (const floor of floors) {
+        const sill = bottom - floor;
+        if (sill > CLIMB_SILL) { if (why === 'no floor') why = 'high'; continue; }
+        if (top - Math.max(bottom, floor) < CLIMB_H) { why = 'short'; continue; }
+        const y = Math.max(bottom, floor) + 0.14 + MOVE.crouchHeight / 2;
+        const from = centre.clone().addScaledVector(n, s * (half + MOVE.radius + 0.1)).setY(y);
+        const to = centre.clone().addScaledVector(n, -s * (half + MOVE.radius + 0.15)).setY(y);
+        const blocked = ph.world.castShape(from, { x: 0, y: 0, z: 0, w: 1 }, _e1.subVectors(to, from), shape, 0, 1, true,
+          ph.R.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G.WORLD), undefined, undefined, skip);
+        if (blocked) { why = 'blocked'; by = blocked.collider; continue; }
+        sides.push({ s, floor, sill: Math.max(0, sill) });
+      }
+    }
+    if (!sides.length) return by ? { why, by } : { why };
+    // A coarse façade box often stands for a room with no collision of its
+    // own: a body that climbed in would walk through its drawn walls. Each
+    // side must meet a collider no further than the drawn surfaces there.
+    const [pos, neg] = p.stops ??= this._depths(p);
+    const mid = _p.copy(centre).setY((Math.max(bottom, Math.min(...sides.map(x => x.floor))) + top) / 2);
+    for (const s of [1, -1]) {
+      const drawn = s > 0 ? pos : neg;
+      if (!(drawn < Infinity)) continue;
+      // Straight past the boxes being cut (still in the query tree until the next step).
+      const ray = new ph.R.Ray(mid, _c.copy(n).multiplyScalar(s));
+      if (!ph.world.castRay(ray, drawn + 0.6, true, ph.R.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G.WORLD), undefined, undefined, skip)) return { why: 'room' };
+    }
+    return { sides, hosts, centre, n, a, w: 2 * halfW, thick: hi - lo, bottom, top };
+  }
+
+  // Open a broken pane to movement when a body fits through: cut its boxes
+  // around the opening and add a vault entry per side it is reached from.
+  _openForBodies(p) {
+    const c = this.climbable(p);
+    p.climb = c;
+    if (!c.sides) return;
+    for (const h of c.hosts) this._cut(h, p, true);
+    const entry = (s, only) => ({
+      name: 'broken glass', pane: p, x: c.centre.x, z: c.centre.z, nx: c.n.x, nz: c.n.z,
+      y0: s.floor, sill: s.sill, top: c.top - s.floor, w: c.w, thick: c.thick, glass: 'broken', vaultable: true, snap: true,
+      only, // _tryWindow moves along side * n: from the +n side that is -1; 0 for either side
+    });
+    // A sill this low is stepped over: a doorway now, walked or crouched through.
+    const vaults = c.sides.filter(s => s.sill > CLIMB_STEP);
+    for (const s of vaults) {
+      const across = vaults.find(o => o.s === -s.s && Math.abs(o.floor - s.floor) < 0.15);
+      if (across && s.s < 0) continue; // the same floor both sides: one entry
+      this.climbs.push(entry(s, across ? 0 : -s.s));
+    }
+  }
+
+  // Rebuild a solid box as the pieces around every hole cut in it: columns
+  // across its broad face, each split around the holes that span it.
+  _cut(handle, pane, add) {
+    const ph = this.physics;
+    let e = this._cuts.get(handle);
+    if (!e) {
+      const col = ph.world.getCollider(handle);
+      if (!col) return;
+      e = { col, data: ph.colliderData.get(handle), holes: [], pieces: [] };
+      this._cuts.set(handle, e);
+    }
+    if (add) { if (!e.holes.includes(pane)) e.holes.push(pane); } else e.holes = e.holes.filter(h => h !== pane);
+    for (const piece of e.pieces) {
+      this._pieceHost.delete(piece.handle);
+      ph.colliderData.delete(piece.handle);
+      ph.openings.delete(piece.handle);
+      const body = piece.parent();
+      ph.world.removeCollider(piece, false);
+      if (body) ph.world.removeRigidBody(body);
+    }
+    e.pieces = [];
+    ph._dirty = true;
+    if (!e.holes.length) { e.col.setEnabled(true); return; }
+    e.col.setEnabled(false);
+    const t = e.col.translation(), r = e.col.rotation(), h = e.col.halfExtents();
+    const c = new THREE.Vector3(t.x, t.y, t.z), q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+    const ax = [new THREE.Vector3(1, 0, 0).applyQuaternion(q), new THREE.Vector3(0, 1, 0).applyQuaternion(q), new THREE.Vector3(0, 0, 1).applyQuaternion(q)];
+    const he = [h.x, h.y, h.z];
+    const n = e.holes[0].n;
+    const thin = [0, 1, 2].reduce((b, k) => Math.abs(ax[k].dot(n)) > Math.abs(ax[b].dot(n)) ? k : b, 0);
+    const A = (thin + 1) % 3, B = (thin + 2) % 3;
+    const rects = e.holes.map(p => {
+      const sp = k => {
+        const m = _v.subVectors(p.c, c).dot(ax[k]), x = Math.abs(p.u.dot(ax[k])) * p.hu + Math.abs(p.v.dot(ax[k])) * p.hv;
+        return [Math.max(-he[k], m - x), Math.min(he[k], m + x)];
+      };
+      return [sp(A), sp(B)];
+    });
+    const xs = [...new Set([-he[A], he[A], ...rects.flatMap(([[a0, a1]]) => [a0, a1])])].sort((x, y) => x - y);
+    const cols = [];
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const x0 = xs[i], x1 = xs[i + 1];
+      if (x1 - x0 < 0.004) continue;
+      const cover = rects.filter(([[a0, a1]]) => a0 <= x0 + 1e-4 && a1 >= x1 - 1e-4).map(([, b]) => b).sort((x, y) => x[0] - y[0]);
+      const free = [];
+      let y = -he[B];
+      for (const [b0, b1] of cover) { if (b0 > y) free.push([y, b0]); y = Math.max(y, b1); }
+      if (y < he[B]) free.push([y, he[B]]);
+      const last = cols[cols.length - 1];
+      const same = last && Math.abs(last.x1 - x0) < 1e-4 && last.free.length === free.length && last.free.every((f, j) => Math.abs(f[0] - free[j][0]) < 1e-4 && Math.abs(f[1] - free[j][1]) < 1e-4);
+      if (same) last.x1 = x1; else cols.push({ x0, x1, free });
+    }
+    const groupsOf = e.col.collisionGroups(), friction = e.col.friction(), restitution = e.col.restitution();
+    for (const { x0, x1, free } of cols) {
+      for (const [y0, y1] of free) {
+        if (y1 - y0 < 0.004) continue;
+        const mid = c.clone().addScaledVector(ax[A], (x0 + x1) / 2).addScaledVector(ax[B], (y0 + y1) / 2);
+        const half = [0, 0, 0]; half[thin] = he[thin]; half[A] = (x1 - x0) / 2; half[B] = (y1 - y0) / 2;
+        const piece = ph.addStaticBox(mid, new THREE.Vector3(...half), q, { ...e.data, cutFrom: handle });
+        piece.setCollisionGroups(groupsOf); piece.setFriction(friction); piece.setRestitution(restitution);
+        e.pieces.push(piece);
+        this._pieceHost.set(piece.handle, handle);
+        // Rays keep the holes of every pane broken in the box.
+        for (const reg of ph.openings.get(handle) ?? []) ph.addOpening(piece.handle, reg);
+      }
+    }
+  }
+
+  // Every cut box whole again, every vault entry gone.
+  _uncut() {
+    const ph = this.physics;
+    for (const [, e] of this._cuts) {
+      for (const piece of e.pieces) {
+        ph.colliderData.delete(piece.handle);
+        const body = piece.parent();
+        ph.world.removeCollider(piece, false);
+        if (body) ph.world.removeRigidBody(body);
+      }
+      e.col.setEnabled(true);
+    }
+    if (this._cuts.size) ph._dirty = true;
+    this._cuts.clear();
+    this._pieceHost.clear();
+    this.climbs.length = 0;
   }
 
   _floorBelow(pane) {
@@ -1429,9 +1661,11 @@ export class GlassBreak {
       p.hp = p.maxHp;
       p.decals.length = 0;
       p.teeth = null;
+      p.climb = null;
       for (const col of p.colliders) { if (!col.isEnabled()) { col.setEnabled(true); colliders = true; } }
     }
     if (colliders && this.physics) this.physics._dirty = true;
+    if (this.physics?.world) this._uncut();
     this.physics?.clearOpenings?.();
     this.broken = 0;
     this.hits = 0;

@@ -859,30 +859,54 @@ export class Player {
   // The lintel above an open window hides its sill from the normal top-down ledge
   // probe. Sweep the tucked capsule up to the near edge, then through the whole
   // opening. A blocked exit (or furniture on the approach) cancels the move.
+  // Broken glass a body fits through adds its own entries (world/GlassBreak.js):
+  // those take the body from anywhere in front of the opening and line it up
+  // on the way to the sill (`snap`), and may be reached from one side only.
   _tryWindow(fwd) {
+    const lists = [this.game.level?.windows, this.game.glass?.climbs];
+    for (const list of lists) {
+      const r = list?.length ? this._windowIn(list, fwd) : null;
+      if (r !== null) return r;
+    }
+    return null; // No window in reach. A blocked sweep above explicitly vetoes a ledge climb.
+  }
+
+  _windowIn(list, fwd) {
     const p = this.position;
-    for (const w of this.game.level?.windows ?? []) {
+    for (const w of list) {
       if (!w.vaultable || p.y < w.y0 - 0.2 || p.y > w.y0 + w.sill + 0.1) continue;
       const dx = p.x - w.x, dz = p.z - w.z;
-      const across = dx * w.nz - dz * w.nx;
-      if (Math.abs(across) > w.w * 0.5 - MOVE.radius - 0.08) continue;
+      const across = dx * w.nz - dz * w.nx, fit = w.w * 0.5 - MOVE.radius - 0.08;
+      if (Math.abs(across) > (w.snap ? w.w * 0.5 - 0.1 : fit)) continue;
       const along = dx * w.nx + dz * w.nz, side = along < 0 ? 1 : -1;
+      if (w.only && side !== w.only) continue;
       if (Math.abs(along) > 1.3 || side * (fwd.x * w.nx + fwd.z * w.nz) < 0.65) continue;
       const dir = new THREE.Vector3(side * w.nx, 0, side * w.nz);
       const margin = w.thick / 2 + MOVE.radius + 0.025;
+      // Sideways onto the line through the opening (only for `snap` entries).
+      const shift = clamp(across, -Math.max(0, fit), Math.max(0, fit)) - across;
       const peak = p.clone().addScaledVector(dir, Math.max(0, Math.abs(along) - margin));
+      peak.x += shift * w.nz; peak.z -= shift * w.nx;
       peak.y = w.y0 + w.sill + 0.14;
-      const end = p.clone().addScaledVector(dir, Math.abs(along) + margin + 0.12).setY(peak.y);
+      const end = peak.clone().addScaledVector(dir, Math.abs(along) - Math.max(0, Math.abs(along) - margin) + margin + 0.12);
       const sweep = (a, b) => this.phys.world.castShape(
         { x: a.x, y: a.y + MOVE.crouchHeight / 2, z: a.z }, { x: 0, y: 0, z: 0, w: 1 },
         _v.subVectors(b, a), this.crouchShape, 0, 1, true, this.R.QueryFilterFlags.EXCLUDE_SENSORS,
         groups(0xffff, G.WORLD), this.collider);
-      if (sweep(p, peak) || sweep(peak, end) || this.closedAt(end)) return false;
+      // A sill box or bench standing proud of the wall under a broken pane:
+      // rise first, then over it.
+      let lift = null;
+      if (sweep(p, peak)) {
+        // Clear of the face we are pressed against, then straight up.
+        lift = w.snap ? p.clone().addScaledVector(dir, -0.05).setY(peak.y) : null;
+        if (!lift || sweep(_sl.copy(p).addScaledVector(dir, -0.05), lift) || sweep(lift, peak)) return false;
+      }
+      if (sweep(peak, end) || this.closedAt(end)) return false;
       const speed = Math.hypot(this.velocity.x, this.velocity.z);
       this._resetLean();
       this.mantle = {
-        type: 'vault', window: true, t: 0, duration: clamp(0.51 - speed * 0.017, 0.38, 0.51),
-        start: p.clone(), peak, end, fwd: dir, ledgeY: w.y0 + w.sill,
+        type: 'vault', window: true, t: 0, duration: clamp(0.51 - speed * 0.017, 0.38, 0.51) + (lift ? 0.1 : 0),
+        start: p.clone(), lift, peak, end, fwd: dir, ledgeY: w.y0 + w.sill,
         crouchAfter: this.crouching && !this.sliding, exitSpeed: clamp(speed * 0.78, 2.8, 5.5),
       };
       this.sliding = this.sprinting = this.tacSprint = this.grounded = false;
@@ -893,7 +917,7 @@ export class Player {
       this.events.onMantle?.('vault', peak.y - p.y);
       return true;
     }
-    return null; // No window in reach. A blocked sweep above explicitly vetoes a ledge climb.
+    return null;
   }
 
   /**
@@ -980,7 +1004,9 @@ export class Player {
     if (m.window) {
       // Follow the two tested segments. Release beyond the outside face so gravity
       // handles the actual drop, including when leaving an upper floor.
-      if (t < 0.44) this.position.lerpVectors(m.start, m.peak, 1 - (1 - t / 0.44) ** 2);
+      if (m.lift && t < 0.22) this.position.lerpVectors(m.start, m.lift, 1 - (1 - t / 0.22) ** 2);
+      else if (m.lift && t < 0.44) this.position.lerpVectors(m.lift, m.peak, (t - 0.22) / 0.22);
+      else if (t < 0.44) this.position.lerpVectors(m.start, m.peak, 1 - (1 - t / 0.44) ** 2);
       else {
         const u = (t - 0.44) / 0.56;
         this.position.lerpVectors(m.peak, m.end, u * u * (2 - u));

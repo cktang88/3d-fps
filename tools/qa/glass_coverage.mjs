@@ -5,6 +5,9 @@
 // does not shatter, stays drawn, stops the next round or sight in its
 // opening, keeps its collider shut or misses reset. Glass with a wall right
 // behind it (within 0.45 m) is listed as backed. GLASS_BACKED=1 lists each.
+// A broken pane a body fits through must cut its boxes, take a real vault
+// from each side it is reached from, and leave every box whole on reset;
+// GLASS_CLIMB=1 lists each climbable pane and why the rest stay closed.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -39,10 +42,16 @@ for (const [i, id] of ids.entries()) {
   // A pane no round can reach from an open spot within 3 m of either face
   // (sealed between solid boxes) is listed but does not fail the run.
   const ok = s.hit + s.blockedCount === s.panes && s.shattered === s.hit && s.collapsed === s.hit && s.restored === s.panes && s.opened === s.withColliders
-    && s.through + s.backedCount === s.hit && s.sight === s.through && !s.openingsAfterReset && !s.failed.length;
+    && s.through + s.backedCount === s.hit && s.sight === s.through && !s.openingsAfterReset && !s.cutsAfterReset && !s.hostsDisabled && !s.failed.length;
   if (!ok) bad++;
   console.log(`${ok ? 'ok ' : 'BAD'} ${s.map}: ${s.panes} panes (${s.coverage.sheets} split sheets, ${s.embedded} set in solids), hit ${s.hit}, shattered ${s.shattered}, collapsed ${s.collapsed}, colliders opened ${s.opened}/${s.withColliders}, restored ${s.restored}, unlinked glass colliders ${s.coverage.unlinkedColliders}`);
   console.log(`      shot through the opening: ${s.through}/${s.panes} (${s.throughHosted} of them cut through a solid box, ${s.drawnStop} stopped by the drawn room behind it), sight through ${s.sight}, wall right behind the glass ${s.backedCount}${s.backedCount ? ' ' + JSON.stringify(s.backedByMat) : ''}`);
+  console.log(`      climbable when broken: ${s.climbable}/${s.hit} (${s.walkThrough} walked through, ${s.vaulted} vaults made, ${s.lifted} of them up onto a sill box first, ${s.noApproach.length} sides with no spot to stand${s.climbable ? ' ' + JSON.stringify(s.climbableByMat) : ''}); closed to bodies: ${JSON.stringify(s.closedWhy)}`);
+  if (process.env.GLASS_CLIMB) {
+    console.log(`      closed by material: ${JSON.stringify(s.closedByMat)}`);
+    for (const c of s.noApproach) console.log(`      no spot to stand in front of #${c.id} ${c.mat} at ${c.c} (side ${c.side}, sill ${c.sill} m)`);
+    for (const c of s.climbList) console.log(`      climb #${c.id} ${c.mat} at ${c.c}: ${c.w} x ${c.h} m, sill ${c.sill.join(' / ')} m, ${c.cut} box(es) cut`);
+  }
   const open = Object.entries(s.noBackstop ?? {});
   if (open.length) console.log(`      holes cut in a wall with nothing solid within 12 m behind: ${JSON.stringify(s.noBackstop)}`);
   for (const [mat, c] of Object.entries(s.coverage.byMat)) console.log(`      ${mat.padEnd(26)} ${c.type.padEnd(10)} panes ${c.panes} cells ${c.cells} area ${c.area} m² colliders ${c.colliders}`);
