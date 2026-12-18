@@ -489,7 +489,7 @@ export function hallFloor(level, key, route) {
     // shopfronts, soft on the polish (0.18-0.25, rougher in the walked
     // lanes and from pour to pour), sharp in wet prints, none on the
     // tactile path, the joints or under furniture.
-    ssrK = vUWN.y > .8 ? 1.25 * joint * (1. - .9 * hallContact) * (1. - tacArea) * (1. - steel) * (1. - .7 * sill) : 0.;
+    ssrK = vUWN.y > .8 ? 1.6 * joint * (1. - .9 * hallContact) * (1. - tacArea) * (1. - steel) * (1. - .7 * sill) : 0.;
     ssrRough = mix(mix(.18, .25, wear) + .04 * (cloud - .5), .06, hallWet);
     bool inHall = abs(vUWP.x) < 20. && abs(vUWP.z) < 10.;
     // The line lights' images, added to the probe's reflection at the end.
@@ -843,35 +843,36 @@ const stopGlsl = /* glsl */`
     float cross = length(vec2(max(ax - ${STOP.crossing.toFixed(2)}, 0.), ${STOP.edge.toFixed(2)} - p.y));
     return ${STOP.top.toFixed(2)} * clamp(min(min(p.y - ${STOP.back.toFixed(2)}, ${STOP_END} - ax), cross) / ${STOP.run.toFixed(1)}, 0., 1.);
   }
-  // Platform edge tactile to DfT (on-street, section 4): buff modules 400
-  // mm square, each with six lozenges 150 x 83 mm, 6 mm high with rounded
-  // edges and 50 mm apart: rows 133 mm apart, long side along the edge,
-  // alternate rows offset by 100 mm so the lozenges on the module joints
-  // are halves. Each is a low rounded bar: a flat crown about 115 x 44 mm,
-  // a little paler where feet wear it, on a shoulder that rises 6 mm over
-  // 20 mm. That slope barely tilts the light, so the bars read as a low
-  // offset pattern with no bright rim; grit and grime lie at their feet.
+  // Platform edge tactile (DfT, on-street): buff modules 400 mm square in a
+  // strip 400 mm deep, set back 500 mm from the platform edge. Each module
+  // carries three columns of six rows of lozenges 83 x 45 mm, 6 mm high,
+  // long side along the edge: columns 133 mm apart, rows 67 mm apart, and
+  // alternate rows offset by half a column. Each is a low flat-topped bar:
+  // a crown about 64 x 30 mm on a shoulder that rises 6 mm over 7 mm, so
+  // only a thin rim tilts the light and the pattern reads low, with grit
+  // and grime packed round the feet and the crowns worn a little paler.
   // q is metres along the strip and back from its front edge; the module
   // joint comes back in w. With distance the relief settles to its mean.
   vec4 lozenge(vec2 q, float depth, float px, inout vec3 nW) {
-    float row = floor(q.y / .13333), shift = .5 * mod(row, 2.);
-    vec2 id = vec2(floor(q.x / .2 + shift), row);
-    vec2 l = vec2(fract(q.x / .2 + shift) - .5, fract(q.y / .13333) - .5) * vec2(.2, .13333);
-    // Distance from the bar's 67 mm spine.
-    vec2 sp = vec2(max(abs(l.x) - .0335, 0.), l.y);
-    float r = length(sp), aa = max(px, .0015);
-    float body = 1. - smoothstep(.0415 - .5 * aa, .0415 + .5 * aa, r);
-    float crown = 1. - smoothstep(.022 - .5 * aa, .022 + .5 * aa, r);
-    float far = smoothstep(.005, .016, px);
+    float row = floor(q.y / .06667), shift = .5 * mod(row, 2.);
+    vec2 id = vec2(floor(q.x / .13333 + shift), row);
+    vec2 l = vec2(fract(q.x / .13333 + shift) - .5, fract(q.y / .06667) - .5) * vec2(.13333, .06667);
+    // Distance from the bar's 38 mm spine.
+    vec2 sp = vec2(max(abs(l.x) - .019, 0.), l.y);
+    float r = length(sp), aa = max(px, .001);
+    float body = 1. - smoothstep(.0225 - .5 * aa, .0225 + .5 * aa, r);
+    float crown = 1. - smoothstep(.0155 - .5 * aa, .0155 + .5 * aa, r);
+    float far = smoothstep(.003, .01, px);
     vec2 g = vec2(sign(l.x) * sp.x, sp.y) / max(r, 1e-4);
-    float slope = .3 * body * (1. - crown) * (1. - far);
+    float slope = .35 * body * (1. - crown) * (1. - far);
     nW = normalize(vec3(g.x * slope, 1., g.y * slope));
     float wear = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
     vec3 slab = vec3(.45, .38, .23);
-    vec3 col = mix(slab, vec3(.5, .43, .27) * (.9 + .2 * wear), crown * (1. - far));
-    float foot = smoothstep(.033, .0415, r) * (1. - smoothstep(.0415, .05 + px, r));
-    col = mix(col, vec3(.15, .125, .08), .4 * foot * (1. - far));
-    col = mix(col, slab * .98, far);
+    vec3 col = mix(slab * .97, vec3(.5, .43, .27) * (.9 + .2 * wear), crown * (1. - far));
+    // Grime packed round each foot, a dark ring 6 mm wide.
+    float foot = smoothstep(.019, .0225, r) * (1. - smoothstep(.0225, .029 + px, r));
+    col = mix(col, vec3(.15, .125, .08), .45 * foot * (1. - far));
+    col = mix(col, slab * .95, far);
     vec2 sj = vec2(abs(fract(q.x / .4 + .5) - .5) * .4, min(q.y, depth - q.y));
     return vec4(col, 1. - smoothstep(.002, .002 + px, min(sj.x, sj.y)));
   }
@@ -1147,7 +1148,7 @@ export function platform(level, key, sign) {
           // it catches the lamps at its own angle. The 3 mm joints are
           // box-filtered, so far off they grey the paving a little
           // instead of drawing a grid.
-          vec2 fq = vec2(stopX - ${STOP.crossing.toFixed(2)}, 19.4 - deck.y) / .4;
+          vec2 fq = vec2(stopX - ${STOP.crossing.toFixed(2)}, 19.26 - deck.y) / .4;
           vec2 fe = abs(fract(fq + .5) - .5) * .4, fp = max(vec2(px), 1e-4);
           vec2 fo = max(vec2(0.), min(fe + .5 * fp, .0015) - max(fe - .5 * fp, -.0015)) / fp;
           float fj = max(fo.x, fo.y);
@@ -1287,8 +1288,8 @@ export function platform(level, key, sign) {
         }
       }
       if (stop && deck.y > 19.) {
-        // Raised stop: the lozenge warning strip directly behind the edge
-        // units (z 19.80), blister paving only where the crossing between
+        // Raised stop: the lozenge warning strip 500 mm back from the
+        // platform edge (z 19.26-19.66, behind the edge units), blister paving only where the crossing between
         // the cars drops flush, and the shadow under the edge nosing on the
         // track bed in front.
         float px = max(deckFw.x, deckFw.y), crossing = ${STOP.crossing.toFixed(2)}, stopEdge = ${STOP.edge.toFixed(2)};
@@ -1296,8 +1297,8 @@ export function platform(level, key, sign) {
         vec4 tactile = vec4(-1.);
         if (stopX < crossing && deck.y > stopEdge - .8 && deck.y < stopEdge) {
           tactile = blister(vec2(deck.x + 1.2, deck.y - stopEdge + .8), .8, px, nW);
-        } else if (stopX > crossing && stopX < ${STOP_END} - .7 && deck.y > 19.4 && deck.y < 19.8) {
-          tactile = lozenge(vec2(stopX - crossing, deck.y - 19.4), .4, px, nW);
+        } else if (stopX > crossing && stopX < ${STOP_END} - .7 && deck.y > 19.26 && deck.y < 19.66) {
+          tactile = lozenge(vec2(stopX - crossing, deck.y - 19.26), .4, px, nW);
           nW.x *= sign(deck.x);
         }
         if (tactile.x >= 0.) {

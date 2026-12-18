@@ -2207,9 +2207,10 @@ export class Level {
       const fog = g.renderer.scene.fog;
       // Outdoors the meter compensates less (K_OUT): a camera in a flood's
       // pool stops down less, so the unlit walls round it keep their shape.
-      // Outdoors it also sits a little lower (BASE_OUT): with the street's
-      // lanterns lit, a night street keeps dark wet paving between pools.
-      const BASE = 1.1, BASE_OUT = 0.92, REF = 0.4, FLOOR = 0.08, K = 0.55, K_OUT = 0.45;
+      // BASE_OUT sets the outdoor level: with no lit mist to lift them, the
+      // walls and the paving between the pools read from the lamps' own
+      // light (the bake's pools, LampBake.js, are what stop it down).
+      const BASE = 1.1, BASE_OUT = 1.2, REF = 0.4, FLOOR = 0.08, K = 0.55, K_OUT = 0.45;
       const q = new THREE.Vector3();
       // Lamp glass and tubes: in a night photograph they sit far above the
       // lit walls and clip. The bake, the halos and the probes keep the

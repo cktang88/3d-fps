@@ -192,8 +192,8 @@ export function installAtmosphere({ sunDir, sunColor, heightFalloff = 0.07, heig
         ins += a * (1.0 + 4.0 * min(bl / l, 1.0) * pow(fwd, 6.0)) / (1.0 + l);
       }
       // Round 8's 0.11 laid a lit veil over the terminal fascia and a fog
-      // wedge off the canopy; the haze lit by the lamps is a faint share.
-      vec3 litHaze = fcol * 0.5 + ins * (uBakeGain * 0.045 / 3.0);
+      // wedge off the canopy; the haze lit by the lamps is a fainter share.
+      vec3 litHaze = fcol * 0.5 + ins * (uBakeGain * 0.06 / 3.0);
       float nearHaze = 1.0 - pow(max(1.0 - fogFactor, 1e-4), span / max(fd, 1e-3));
       fcol = fogFactor > 1e-4 ? (litHaze * nearHaze + fcol * (fogFactor - nearHaze)) / fogFactor : litHaze;
     }

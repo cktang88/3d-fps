@@ -41,8 +41,6 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
   const n = [0, 1, 2].map(i => Math.max(2, Math.ceil((max[i] - min[i]) / cell[i]) + 1));
   const [nx, ny, nz] = n, N = nx * ny * nz;
   const A = new Float32Array(N * 3), B = new Float32Array(N * 3);
-  // What the exposure meter reads: all but the pools' extra (below).
-  const M = new Float32Array(N);
   // Which indoor volume holds each cell centre (-1 outdoors).
   const vols = level.indoorVolumes;
   const cellVol = new Int8Array(N).fill(-1);
@@ -62,8 +60,7 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
   // flux in a cos^n beam: cos^6 for a street lantern, cos^12 for a lamp
   // hung over 7 m, the catenary lamps over the tram street and the quay's
   // mast floods), so the pools stand out from the walls round them. The
-  // walls keep their light; the exposure meter does not count the extra,
-  // so the brighter pools do not stop the camera down.
+  // walls keep their light.
   const still = level.clearAir ?? [];
   const beam = (v) => v.kind === 'surface' && v.indoor < 0 && v.n && v.n.y < -0.7 && v.p.y > 2.5 && !still.some(b => b.containsPoint(v.p));
   const POOL = 0.7;
@@ -108,7 +105,6 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
             if (focus) extra = pGain * Math.pow(ce, nExp) / (d2 + r2);
           }
           evals++;
-          M[id] += L * s * 0.25;
           s += extra;
           const er = r * s, eg = g * s, eb = b * s, el = lum(er, eg, eb) * 0.5 / d;
           A[id * 3] += er * 0.25; A[id * 3 + 1] += eg * 0.25; A[id * 3 + 2] += eb * 0.25;
@@ -138,7 +134,9 @@ export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, re
     t.unpackAlignment = 1; t.needsUpdate = true;
     return t;
   };
-  cpu = { lumA: M, n, min, cell };
+  const lumA = new Float32Array(N);
+  for (let q = 0; q < N; q++) lumA[q] = lum(A[q * 3], A[q * 3 + 1], A[q * 3 + 2]);
+  cpu = { lumA, n, min, cell };
   bakeUniforms.uBakeA.value = pack(A);
   bakeUniforms.uBakeB.value = pack(B);
   // Cell centres sit at min + i·cell: texture coordinate (i + 0.5) / n.

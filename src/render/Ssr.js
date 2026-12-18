@@ -356,7 +356,13 @@ function traceMaterial(cfg) {
         if (uDebug > 1.5) { gl_FragColor = vec4(w * 4.0, conf, tHit, 1.0); return; }
         if (conf <= 0.0 && g <= 1.0) { gl_FragColor = vec4(0.0); return; }
         vec3 Rw = normalize(mat3(uViewInv) * R);
-        vec3 pe = softCap(probeEstimate(Pw, Rw, max(r, 0.05)));
+        // The materials hold their own probe lamps to a soft shoulder (the
+        // hall polish near 1.3, the deck's film blurs them): the estimate
+        // taken away is held the same way, so a hit never digs a dark hole
+        // where the probe saw a lamp.
+        vec3 pe = probeEstimate(Pw, Rw, max(r, 0.05));
+        float pm = max(max(pe.r, pe.g), pe.b);
+        if (pm > 0.75) pe *= (0.75 + 0.6 * (1.0 - exp((0.75 - pm) / 0.6))) / pm;
         // A hit swaps the probe's share for g times the screen's; a miss
         // keeps the probe, lifted where the strength passes 1.
         vec3 dHit = g * softCap(hitC) - min(g, 1.0) * pe;

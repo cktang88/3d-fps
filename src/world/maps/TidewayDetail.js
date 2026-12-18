@@ -808,7 +808,9 @@ function oooNotice(level) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
-  const m = new THREE.MeshStandardMaterial({ name: 'tideway-ooo-notice', map: t, roughness: 0.75, metalness: 0 });
+  // The white sheet catches what light there is on the dark wall.
+  const m = new THREE.MeshStandardMaterial({ name: 'tideway-ooo-notice', map: t, roughness: 0.75, metalness: 0,
+    emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.22 });
   oooMats.set(level, m);
   return m;
 }
@@ -818,7 +820,9 @@ function hoodMachine(d, x, z, s) {
   // machine (world z), v up.
   const sag = (u, v) => {
     const au = Math.abs(u), edge = Math.max(0, au - 0.5) / 0.085;
-    let w = 0.035 + 0.012 * Math.sin(u * 23 + v * 3) * (0.5 + 0.5 * Math.sin(v * 7.3));
+    // Clear of the face, and drawn out over the card reader's hood.
+    let w = 0.06 + 0.012 * Math.sin(u * 23 + v * 3) * (0.5 + 0.5 * Math.sin(v * 7.3));
+    w += 0.075 * Math.exp(-(((s * u - 0.276) / 0.17) ** 2) - ((v + 0.51) / 0.17) ** 2);
     w += 0.018 * Math.exp(-(((v + 0.62) / 0.12) ** 2)) * (au < 0.4 ? 1 : 0.3);
     w -= 0.03 * Math.exp(-(((u + 0.06) / 0.24) ** 2) - ((v - 0.05) / 0.2) ** 2);
     w -= 0.012 * Math.exp(-(((u + 0.33) / 0.1) ** 2) - ((v + 0.35) / 0.1) ** 2);
@@ -849,9 +853,9 @@ function hoodMachine(d, x, z, s) {
     }
   }
   // The notice over the screen, its corners under clear tape.
-  const n = new THREE.PlaneGeometry(0.3, 0.21, 6, 4), q = n.attributes.position;
+  const n = new THREE.PlaneGeometry(0.36, 0.25, 6, 4), q = n.attributes.position;
   for (let j = 0; j < q.count; j++) {
-    const u = -0.05 + q.getX(j), v = 0.3 + q.getY(j);
+    const u = -0.05 + q.getX(j), v = 0.15 + q.getY(j);
     q.setXYZ(j, u, v, sag(u, v) + 0.005 + 0.004 * Math.sin(q.getX(j) * 12));
   }
   n.computeVertexNormals();

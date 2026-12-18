@@ -4736,7 +4736,7 @@ function caseCladding(d) {
 // tideway.js stands the colliders on the old case footprint (the counter
 // and the screen) and hangs the two-way sign just north of the canopy.
 export const infoDesk = { x: -0.54, z: -5.56, hw: 2.97, hd: 0.275, top: 1.1, low: [-3.51, -2.51, 0.76], glass: 2.2,
-  canopy: { y: 2.95, h: 0.3, depth: 1.3 }, sign: [-3.96, 3.62], chairs: [[-1.55, -6.17, 0.25], [1.05, -6.19, -0.45]] };
+  canopy: { y: 3.3, h: 0.3, depth: 1.3 }, sign: [-3.96, 3.62], chairs: [[-1.55, -6.17, 0.25], [1.05, -6.19, -0.45]] };
 function infoDeskBody(d, level, quad, svc) {
   const { x, z, hw, hd, top, low: [lx0, lx1, ly], glass: gy, canopy, sign, chairs } = infoDesk;
   const zf = z + hd, zb = z - hd, mx0 = lx1, mx1 = x + hw, mw = mx1 - mx0, mcx = (mx0 + mx1) / 2;
