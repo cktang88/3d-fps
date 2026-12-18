@@ -34,25 +34,37 @@ function finish(mat, key, code, ice = false) {
   mat.customProgramCacheKey = () => base + '|keel-' + key;
 }
 
-// The chipped margin of a rust patch catches more light than its centre.
-// Deposits cling to exposed caps and the lowest few centimetres of steel.
-export function saltFinish(mat) {
-  finish(mat, 'salt', /* glsl */`
+// Painted plate (rust = true): the shared wear pass leaves bare, polished
+// steel in its chips, which mirror the bright overcast as white flecks.
+// Out here they flash-rust: dull them to oxide before the salt goes on.
+const flashRust = /* glsl */`
+    float bare = smoothstep(0.42, 0.8, metalnessFactor);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105,0.046,0.022), bare * 0.85);
+    metalnessFactor = mix(metalnessFactor, 0.15, bare);
+    roughnessFactor = mix(roughnessFactor, 0.62, bare);
+`;
+// Paint chips open onto flash rust and dark pitting, not bare bright steel:
+// salt air oxidises a fresh chip within days, so it reads darker than the
+// paint round it. Deposits cling to exposed caps and the lowest few
+// centimetres of steel.
+export function saltFinish(mat, rust = false) {
+  finish(mat, rust ? 'salt-rust' : 'salt', (rust ? flashRust : '') + /* glsl */`
     vec3 p = vUWP;
     vec3 n = abs(vUWN);
     vec2 uv = n.y > 0.65 ? p.xz : vec2(n.x > n.z ? p.z : p.x, p.y);
     vec4 wash = texture2D(uNoise, uv * vec2(0.31, 0.16));
     vec4 grit = texture2D(uNoise, uv * 2.35 + wash.rg * 0.07);
     float edge = wash.a * 0.24 + wash.g * 0.25 + grit.g * 0.51;
-    float chip = smoothstep(0.682, 0.764, edge);
+    float chip = smoothstep(0.7, 0.78, edge);
     float pit = smoothstep(0.714, 0.798, edge);
     float bank = 1.0 - smoothstep(0.0, 0.32, p.z < -17.0 && p.y > 3.35 ? p.y-3.4 : p.y);
     float salt = smoothstep(0.80, 0.94, 0.43*grit.g + 0.54*wash.g + 0.18*bank + 0.21*max(0.0,vUWN.y));
     salt *= 1.0 - uIndoorK;
-    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.31,0.265,0.22), vec3(0.09,0.023,0.008),pit), chip);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.118,0.05,0.024), vec3(0.05,0.016,0.007),pit), chip);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.63,0.72,0.76), salt);
     metalnessFactor = mix(metalnessFactor, 0.08, max(salt,pit));
-    roughnessFactor = mix(roughnessFactor, 0.76, max(salt,pit));
+    metalnessFactor = mix(metalnessFactor, 0.12, chip * (1.0 - salt));
+    roughnessFactor = mix(roughnessFactor, 0.76, max(salt,max(pit,chip)));
   `);
 }
 
