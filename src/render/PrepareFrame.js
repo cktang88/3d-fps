@@ -96,6 +96,8 @@ export async function prepareFrame(game, keys) {
   // once before a scope or probe can sample the global shadow map.
   view.render(0);
   view.warmGodRays?.();
+  // Allocate the zoom target of a scoped loadout before its first hip draw.
+  viewmodel.prepareScope?.();
   // A linked program still pays first-draw driver costs on SwiftShader.
   // Prime just the lower body in the bind pose before the existing fence.
   // This also covers Range, which never requests a bot roster.
@@ -313,6 +315,8 @@ export async function prepareLoadout(game) {
         compile(view.viewScene);
         for (const rig of vm.rigs.values()) if (!rig.root.parent) compile(rig.root);
       }
+      // A magnified optic draws its lens at hip from the first frame.
+      vm.prepareScope?.();
     } finally {
       vm.vmSun.castShadow = shadows;
       r.setRenderTarget(target, face, mip);

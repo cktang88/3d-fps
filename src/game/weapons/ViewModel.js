@@ -354,6 +354,11 @@ export class ViewModel {
         collimation: { value: new THREE.Vector3() }, map: { value: this.scopeRT.texture },
         fade: { value: 1 },
         exposure: { value: 1 }, spill: { value: 0 },
+        // Unaimed view through the exit pupil: lit disc centre and radius in
+        // lens radii, then its brightness (0 shows only the glass).
+        pupil: { value: new THREE.Vector4() },
+        // Part of the target drawn at hip: its fraction, then half a texel.
+        crop: { value: new THREE.Vector2(1, 0) },
       },
       vertexShader: `varying vec2 vUv, vGlint;
         void main() {
@@ -365,41 +370,73 @@ export class ViewModel {
       fragmentShader: `uniform sampler2D map;
         uniform mat3 historyFromCurrent;
         uniform vec3 collimation;
+        uniform vec4 pupil;
+        uniform vec2 crop;
         uniform float fade, exposure, spill;
         ${lowerGlass}
         ${reflection}
+        vec3 sampleScene(vec2 c, vec2 uv) {
+          if (historyFromCurrent[2][2] > 0.0) {
+            vec3 p = historyFromCurrent * vec3(c, 1.0);
+            vec2 delta = p.xy / max(p.z, 0.0001) - c;
+            delta *= 0.15 / max(0.15, length(delta));
+            // Spend at most half the remaining texture space on each axis.
+            uv += 0.5 * clamp(delta, -uv, 1.0 - uv);
+          }
+          // A reduced hip draw fills only the lower corner of the target.
+          if (crop.x < 1.0) uv = clamp(uv, crop.y, 1.0 - crop.y) * crop.x;
+          return texture2D(map, uv).rgb * exposure;
+        }
+        // Fine etched lines and a small illuminated centre. Keep the
+        // centre legible as resolution changes, without a HUD sprite.
+        vec3 etch(vec3 scene, vec2 c, float k) {
+          float d = length(c);
+          float px = max(fwidth(c.x), fwidth(c.y));
+          float line = min(abs(c.x) + step(-0.13, c.y), abs(c.y) + step(abs(c.x), 0.13));
+          float ink = 1.0 - smoothstep(0.001, 0.005 + 0.65 * px, line);
+          scene *= 1.0 - 0.95 * ink * k;
+          float core = max(0.017, 0.85 * px);
+          float mark = 1.0 - smoothstep(core - 0.5 * px, core + 0.5 * px, d);
+          scene = mix(scene, vec3(2.8, 0.115, 0.025), mark * k);
+          scene += vec3(0.24, 0.008, 0.001) * k * (1.0 - smoothstep(0.0, 2.6 * core, d));
+          return scene;
+        }
         void main() {
           vec2 pane = 2.0 * vUv - 1.0;
           float r = length(pane);
           vec3 glass = reflectedSky(pane, r);
+          // Multi-layer coating: a faint green to violet sheen towards the rim.
+          float sheen = smoothstep(0.25, 0.95, r) * (0.55 + 0.45 * vGlint.y);
+          glass += mix(vec3(0.006, 0.026, 0.012), vec3(0.022, 0.010, 0.030),
+            smoothstep(-0.5, 0.5, vGlint.x + 0.35 * pane.x)) * sheen;
           vec3 col = glass;
+          float lit = 1.0, aim = fade;
+          // Until the eye nears the axis the aimed picture sits mostly
+          // outside the glass. Keep the exit-pupil view until it centres.
+          if (pupil.w > 0.0 && fade < 1.0)
+            aim *= mix(1.0 - smoothstep(0.6, 1.4, length(collimation.xy)), 1.0, fade * fade * fade * fade);
+          if (pupil.w > 0.0) {
+            // Off the optical axis only the exit pupil carries the image: a
+            // soft lit disc that shifts away from the eye inside a dark ring.
+            // Stray light keeps the rest of the field faintly readable.
+            lit = 1.0 - smoothstep(0.7 * pupil.z, 1.05 * pupil.z + 0.06, length(pane - pupil.xy));
+            vec2 c = (pane - mix(0.5 * pupil.xy, collimation.xy, aim)) * mix(0.85, 1.0, aim);
+            vec3 scene = etch(sampleScene(c, 0.5 + 0.5 * c), c, 0.6);
+            float light = pupil.w * mix(0.14, 1.0, lit) * (1.0 - 0.6 * smoothstep(0.45, 1.0, r));
+            // Transmission through the coated glass tints the image slightly.
+            col = glass * (1.0 - 0.7 * lit) + scene * vec3(0.86, 0.97, 0.82) * light;
+          }
           if (fade > 0.0) {
             // Project the image and mark together. Keep reflections and the
             // rim on the glass, and reproject the image from its shifted ray.
             vec2 c = pane - collimation.xy;
-            vec2 uv = vUv - 0.5 * collimation.xy;
-            if (historyFromCurrent[2][2] > 0.0) {
-              vec3 p = historyFromCurrent * vec3(c, 1.0);
-              vec2 delta = p.xy / max(p.z, 0.0001) - c;
-              delta *= 0.15 / max(0.15, length(delta));
-              // Spend at most half the remaining texture space on each axis.
-              uv += 0.5 * clamp(delta, -uv, 1.0 - uv);
-            }
-            vec3 scene = texture2D(map, uv).rgb * exposure;
+            vec3 scene = sampleScene(c, vUv - 0.5 * collimation.xy);
             if (spill > 0.0) scene += vec3(1.0, 0.68, 0.22) * spill * lowerGlass(pane);
-            // Fine etched lines and a small illuminated centre. Keep the
-            // centre legible as resolution changes, without a HUD sprite.
-            float d = length(c);
-            float px = max(fwidth(c.x), fwidth(c.y));
-            float line = min(abs(c.x) + step(-0.13, c.y), abs(c.y) + step(abs(c.x), 0.13));
-            float ink = 1.0 - smoothstep(0.001, 0.005 + 0.65 * px, line);
-            scene *= 1.0 - 0.95 * ink;
-            float core = max(0.017, 0.85 * px);
-            float mark = 1.0 - smoothstep(core - 0.5 * px, core + 0.5 * px, d);
-            scene = mix(scene, vec3(2.8, 0.115, 0.025), mark);
-            scene += vec3(0.24, 0.008, 0.001) * (1.0 - smoothstep(0.0, 2.6 * core, d));
-            scene *= 1.0 - smoothstep(0.86, 1.0, d);
-            col = mix(glass, scene, fade);
+            scene = etch(scene, c, 1.0);
+            scene *= 1.0 - smoothstep(0.86, 1.0, length(c));
+            // The eye box closes in until the sight picture is complete.
+            if (pupil.w > 0.0 && fade < 1.0) scene *= mix(mix(0.14, 1.0, lit), 1.0, fade);
+            col = mix(col, scene, aim);
           }
           gl_FragColor = vec4(col * (1.0 - smoothstep(0.77, 1.0, r)), 1.0);
         }`,
@@ -686,6 +723,14 @@ export class ViewModel {
     rig.adsRot = new THREE.Euler().setFromQuaternion(qAds);
     const relief = a.overlay ? 0.3 : a.lens ? (tune.scopeRelief ?? 0.12) : a.reticle ? (tune.dotRelief ?? 0.3) : (tune.ironRelief ?? 0.26);
     rig.ads = a.point.clone().multiplyScalar(scale).applyQuaternion(qAds).negate().add(new THREE.Vector3(0, 0, -relief));
+    const glass = a.lens ?? a.eyepiece;
+    if (glass) {
+      // Eye relief in lens radii: the eye's distance in front of the glass in the aimed pose.
+      glass.updateWorldMatrix(true, false);
+      const aimed = new THREE.Matrix4().compose(rig.ads, qAds, root.scale)
+        .multiply(_m.copy(root.matrixWorld).invert()).multiply(glass.matrixWorld);
+      a.eyeRelief = new THREE.Vector3().applyMatrix4(aimed.invert()).z / glass.geometry.parameters.radius;
+    }
     rig.wall = measureReach(rig);
     if (fp) cullRigidParts(gun);
     rig.phases = RELOAD_PHASES[sidearm ? 'sidearm' : pose.kind === 'long' ? 'long' : 'rifle'];
@@ -747,6 +792,7 @@ export class ViewModel {
           rig.owned.add(lens.geometry);
           lens.position.copy(rearC); lensParent.add(lens);
           info.overlay = true;
+          info.eyepiece = lens;
         } else {
           const lens = new THREE.Mesh(new THREE.CircleGeometry(rearR * 0.96, 40), this.scopeLensMat);
           rig.owned.add(lens.geometry);
@@ -876,6 +922,7 @@ export class ViewModel {
       lens.position.copy(rearAp.position);
       rearAp.parent.add(lens);
       info.overlay = true;
+      info.eyepiece = lens;
     }
     return info;
   }
@@ -2237,108 +2284,202 @@ export class ViewModel {
       ret.visible = ret.material.opacity > 0.001;
     }
     if (a.overlay) this.scopeLensMat.uniforms.fade.value = 0;
-    if (a.lens) {
+    // Riflescopes without a picture-in-picture sight still image the world
+    // in their eyepiece until the overlay takes over.
+    const glass = a.lens ?? a.eyepiece;
+    const pupil = this.scopeLensMat.uniforms.pupil?.value;
+    pupil?.set(0, 0, 0, 0);
+    if (glass) {
       // Picture-in-picture scope render.
-      const g = this.game;
+      const g = this.game, features = g.renderer.features;
+      const aimed = !!a.lens && w.adsT > 0.16;
+      // Magnified optics also show a dim image at hip and through the
+      // transition, as seen through the exit pupil from off the axis.
+      const hip = !aimed && !!(pupil && collimation && rig.stats.scope) && (features?.pipHip ?? 1) > 0;
       // Leaving the round or dying can retain an aimed pose. Invalidate the lens
       // so the first visible frame refreshes it, even on the half-rate preset.
       // The shader samples only the reflection until the zoom image fades in.
-      const active = g.started && g.player.alive && w.adsT > 0.16;
-      if (this._scopeLensId !== a.lens.id) {
-        this._scopeLensId = a.lens.id;
+      let active = g.started && g.player.alive && !this.hidden && (aimed || hip);
+      if (this._scopeLensId !== glass.id) {
+        this._scopeLensId = glass.id;
         this._scopeFresh = false;
       }
-      a.lens.visible = true;
+      glass.visible = true;
       this.scopeLensMat.uniforms.fade.value = 0;
-      if (!(active && !this.hidden)) this._scopeFresh = false;
-      if (active && !this.hidden) {
+      let zoom = 1, eye = 0;
+      if (active) {
         const cam = g.renderer.camera;
         // The world camera eases toward its target. Using that target
         // to undo zoom causes a second small change in lens power.
-        const zoom = w.lensZoom ? w.lensZoom() : rig.stats.zoomLevel;
+        zoom = a.lens ? (w.lensZoom ? w.lensZoom() : rig.stats.zoomLevel) : w.zoom?.() ?? rig.stats.zoomLevel;
         const tanBase = g.fpcam?.hipFov
           ? Math.tan(g.fpcam.hipFov * DEG / 2)
           : Math.tan(cam.fov * DEG / 2) * (1 + (w.zoom() - 1) * w.adsT);
         // Lens angular radius on screen (view camera), as a fraction of the half screen height.
         const camInv = _m.copy(this.viewCam.matrixWorld).invert();
-        const lp = a.lens.getWorldPosition(_v).applyMatrix4(camInv);
-        let r = a.lensRadius * rig.root.scale.x;
+        const lp = glass.getWorldPosition(_v).applyMatrix4(camInv);
+        let r = (a.lensRadius ?? 0) * rig.root.scale.x;
         if (rig.stats.scope && collimation) {
           // Intersect the view-space optical axis through the eye with the
           // lens plane. Work in lens space so roll and tilt move the image
           // correctly even when the aperture is offset from the camera.
-          const lens = _m2.multiplyMatrices(camInv, a.lens.matrixWorld);
-          const radius = a.lens.geometry.parameters.radius;
+          const lens = _m2.multiplyMatrices(camInv, glass.matrixWorld);
+          const radius = glass.geometry.parameters.radius;
           r = radius * _pv.setFromMatrixColumn(lens, 1).length();
           const inverse = lens.invert();
-          const eye = _pv.setFromMatrixPosition(inverse);
+          const pos = _pv.setFromMatrixPosition(inverse);
+          eye = pos.z / radius; // distance in front of the glass, in lens radii
           const axis = _pole.set(0, 0, -1).applyQuaternion(rig.sightQ)
             .applyQuaternion(rig.root.quaternion).transformDirection(inverse);
-          if (eye.z > 0 && axis.z < -1e-5) {
-            eye.addScaledVector(axis, -eye.z / axis.z);
-            collimation.set(eye.x / radius, eye.y / radius, 1);
+          if (pos.z > 0 && axis.z < -1e-5) {
+            pos.addScaledVector(axis, -pos.z / axis.z);
+            collimation.set(pos.x / radius, pos.y / radius, 1);
           } else collimation.set(3, 0, 1); // No forward intersection in the aperture.
         }
-        const Rs = (r / Math.abs(lp.z)) * this.viewCam.projectionMatrix.elements[5];
-        const tanHalf = Rs * tanBase / zoom;
-        this.scopeCam.fov = 2 * Math.atan(Math.max(1e-4, tanHalf)) / DEG;
-        this.scopeCam.position.copy(cam.position);
-        // Weapon-axis aim: camera orientation * (viewmodel root rotation relative to camera).
-        this.scopeCam.quaternion.copy(cam.quaternion).multiply(rig.root.quaternion).multiply(rig.sightQ);
-        this.scopeCam.updateProjectionMatrix();
-        this.scopeCam.updateMatrixWorld();
-        const r2 = g.renderer.renderer;
-        // At full zoom the lens spans about 30% of screen height at 52°.
-        // Leave about 2x sampling headroom and round up to whole 32px tiles.
-        // Output height and the saved FOV are stable through zoom animations
-        // and dynamic resolution changes, avoiding reallocations mid-turn.
-        const preset = g.renderer.features?.pip ?? [256, 384, 512, 768][g.settings.quality] ?? 512;
-        const height = g.renderer.outputSize?.h;
-        const tanFov = Math.tan((g.settings.viewmodelFov ?? 52) * DEG / 2);
-        const cap = height ? Math.max(128, 32 * Math.ceil(height * 0.28 / tanFov / 32)) : preset;
-        const res = Math.min(preset, cap);
-        if (res > 0 && this.scopeRT.width !== res) {
-          this.scopeRT.setSize(res, res);
-          this._scopeFresh = false; // resizing discards the image, even on a half-rate frame
+        const P = this.viewCam.projectionMatrix.elements;
+        const Rs = (r / Math.abs(lp.z)) * P[5];
+        const height = g.renderer.outputSize?.h ?? 540;
+        // At hip, skip glass that faces away, lies off screen or spans only a few pixels.
+        if (!aimed) {
+          const x = lp.x / -lp.z * P[0], y = lp.y / -lp.z * P[5];
+          active = lp.z < 0 && eye > 0 && Math.abs(y) < 1 + Rs && Math.abs(x) < 1 + Rs * P[0] / P[5] && Rs * height >= 10;
         }
-        const every = g.renderer.features?.pipEvery ?? ((g.settings.quality ?? 2) >= 2 ? 1 : 2);
-        // Perf: on Medium and Low the PiP refreshes every 2nd frame (the lens image is small and mostly static while aiming).
-        this._scopeTick = (this._scopeTick || 0) + 1;
-        if (res <= 0 || window.__qaSkipRender) this._scopeFresh = false;
-        // Compare against the last submitted image. A phone rotation or a
-        // fast transition can change the projection between half-rate draws.
-        const scale = this.scopeCam.projectionMatrix.elements[5];
-        const history = this.scopeLensMat.uniforms.historyFromCurrent.value;
-        history.elements[8] = 0; // disabled for fresh draws
-        let refresh = every <= 1 || (this._scopeTick & 1) === 0 || Math.abs(this._scopeScale / scale - 1) > 0.05;
-        if (!refresh && this._scopeFresh && this._presented && scale > 0 && Number.isFinite(scale)) {
-          refresh = this._reprojectScope(history, scale);
-        }
-        if (!window.__qaSkipRender && res > 0 && (!this._scopeFresh || (this._presented && refresh))) {
-          const prevTarget = r2.getRenderTarget();
-          // Reuse shadows from the last main pass. This frame’s main draw follows the scope.
-          const sa = r2.shadowMap.autoUpdate, direct = r2.renderBufferDirect;
-          const scope = this.scopeCam, target = this.scopeRT;
-          r2.shadowMap.autoUpdate = false;
-          this._scopeFresh = false;
-          try {
-            r2.setRenderTarget(target);
-            r2.renderBufferDirect = skipEmptyBatches(direct, g.renderer.scene, scope, target);
-            r2.render(g.renderer.scene, scope);
-            this._halfRateScopeDrawn = every === 2 && (this._scopeTick & 1) === 0;
-            this._scopeScale = scale;
-            this._scopeOrientation.copy(this.scopeCam.quaternion);
-            this._scopeOrigin.copy(this.scopeCam.position);
-            this._scopeFresh = true;
-          } finally {
-            r2.renderBufferDirect = direct;
-            r2.shadowMap.autoUpdate = sa;
-            r2.setRenderTarget(prevTarget);
+        if (active) {
+          const tanHalf = Rs * tanBase / zoom;
+          this.scopeCam.fov = 2 * Math.atan(Math.max(1e-4, tanHalf)) / DEG;
+          this.scopeCam.position.copy(cam.position);
+          // Weapon-axis aim: camera orientation * (viewmodel root rotation relative to camera).
+          this.scopeCam.quaternion.copy(cam.quaternion).multiply(rig.root.quaternion).multiply(rig.sightQ);
+          this.scopeCam.updateProjectionMatrix();
+          this.scopeCam.updateMatrixWorld();
+          const r2 = g.renderer.renderer;
+          const res = this.scopeSize();
+          if (res > 0 && this.scopeRT.width !== res) {
+            this.scopeRT.setSize(res, res);
+            this._scopeFresh = false; // resizing discards the image, even on a half-rate frame
           }
+          // The aimed image uses the whole target. Elsewhere draw about one
+          // texel per lens pixel, following the dynamic render scale, in a
+          // corner of the same target. Grow at once but shrink with a margin.
+          let view = res;
+          if (!aimed) {
+            const scale = g.renderer.internalSize?.scale ?? 1;
+            const need = Math.min(res, 32 * Math.ceil(Math.max(1, Rs * height * scale * (w.adsT > 0.16 ? 1.5 : 1)) / 32));
+            view = this._scopeView;
+            if (!(view <= res) || need > view || need < view - 32) view = need;
+          }
+          if (view !== this._scopeView) {
+            this._scopeView = view;
+            this._scopeFresh = false;
+          }
+          const every = features?.pipEvery ?? ((g.settings.quality ?? 2) >= 2 ? 1 : 2);
+          // Perf: on Medium and Low the PiP refreshes every 2nd frame (the lens image is small and mostly static while aiming).
+          // The dim unaimed image refreshes at half that rate, and at a
+          // quarter of it once adaptive or dynamic resolution cuts the scale.
+          const strained = (features?.scaleMul ?? 1) < 1 || (g.renderer.dynScale ?? 1) < 0.85;
+          const cadence = aimed || w.adsT > 0.16 ? every : features?.pipHip ?? every * (strained ? 4 : 2);
+          this._scopeTick = (this._scopeTick || 0) + 1;
+          if (res <= 0 || window.__qaSkipRender) this._scopeFresh = false;
+          // Compare against the last submitted image. A phone rotation or a
+          // fast transition can change the projection between half-rate draws.
+          const scale = this.scopeCam.projectionMatrix.elements[5];
+          const history = this.scopeLensMat.uniforms.historyFromCurrent.value;
+          history.elements[8] = 0; // disabled for fresh draws
+          const due = cadence <= 1 || this._scopeTick % cadence === 0;
+          let refresh = due || Math.abs(this._scopeScale / scale - 1) > 0.05;
+          if (!refresh && this._scopeFresh && this._presented && scale > 0 && Number.isFinite(scale)) {
+            // A stale unaimed image is cheaper than an early redraw.
+            refresh = this._reprojectScope(history, scale) && w.adsT > 0.16;
+          }
+          if (!window.__qaSkipRender && res > 0 && (!this._scopeFresh || (this._presented && refresh))) {
+            const prevTarget = r2.getRenderTarget();
+            // Reuse shadows from the last main pass. This frame’s main draw follows the scope.
+            const sa = r2.shadowMap.autoUpdate, direct = r2.renderBufferDirect;
+            const scope = this.scopeCam, target = this.scopeRT;
+            r2.shadowMap.autoUpdate = false;
+            this._scopeFresh = false;
+            try {
+              target.viewport.set(0, 0, view, view);
+              target.scissor.set(0, 0, view, view);
+              target.scissorTest = view < target.width;
+              r2.setRenderTarget(target);
+              r2.renderBufferDirect = skipEmptyBatches(direct, g.renderer.scene, scope, target);
+              r2.render(g.renderer.scene, scope);
+              this._halfRateScopeDrawn = cadence >= 2 && due;
+              this._scopeScale = scale;
+              this._scopeOrientation.copy(this.scopeCam.quaternion);
+              this._scopeOrigin.copy(this.scopeCam.position);
+              this._scopeFresh = true;
+            } finally {
+              r2.renderBufferDirect = direct;
+              r2.shadowMap.autoUpdate = sa;
+              r2.setRenderTarget(prevTarget);
+            }
+          }
+          this.scopeLensMat.uniforms.crop?.value.set(view / this.scopeRT.width, 0.5 / Math.max(1, view));
         }
-        if (this._scopeFresh) this.scopeLensMat.uniforms.fade.value = lensBlend(w.adsT);
+      }
+      if (!active) this._scopeFresh = false;
+      if (this._scopeFresh) {
+        if (a.lens) this.scopeLensMat.uniforms.fade.value = lensBlend(w.adsT);
+        if (pupil && rig.stats.scope && (hip || w.adsT < 0.71)) this._exitPupil(pupil, a, eye, zoom, w.adsT);
       }
     }
+  }
+
+  /**
+   * Seen from behind its eye relief, a scope passes light only through its
+   * exit pupil (objective diameter / power). From further back the lit disc
+   * shrinks and moves away from the eye, leaving a dark ring (scope shadow).
+   * Distances are in lens radii. Far outside the eye box keep a dim disc on
+   * the glass rather than letting it leave, so the optic still reads as glass.
+   */
+  _exitPupil(pupil, a, eye, zoom, adsT) {
+    const c = this.scopeLensMat.uniforms.collimation.value;
+    const relief = a.eyeRelief ?? 4;
+    const exit = clamp(0.62 / Math.sqrt(Math.max(1, zoom)), 0.2, 0.5);
+    const back = Math.max(eye - relief, 0) + 0.25 * relief;
+    const radius = Math.min(1.6, exit * Math.max(eye, relief) / back);
+    const off = Math.hypot(c.x, c.y), shift = off * relief / back;
+    const limit = Math.max(0, 1 - 0.9 * radius);
+    const k = off > 1e-6 ? -Math.min(shift, limit) / off : 0;
+    // Brighten an overlay eyepiece as the eye settles behind it.
+    const base = a.lens ? 0.8 : 0.8 + 0.2 * smoothstep(clamp(adsT / 0.9, 0, 1));
+    pupil.set(c.x * k, c.y * k, radius, base * (1 - 0.3 * smoothstep(clamp((shift - limit) / 6, 0, 1))));
+  }
+
+  /** Square zoom target size for the current screen, preset and viewmodel FOV. */
+  scopeSize() {
+    const g = this.game;
+    // At full zoom the lens spans about 30% of screen height at 52°.
+    // Leave about 2x sampling headroom and round up to whole 32px tiles.
+    // Output height and the saved FOV are stable through zoom animations
+    // and dynamic resolution changes, avoiding reallocations mid-turn.
+    const preset = g.renderer.features?.pip ?? [256, 384, 512, 768][g.settings.quality] ?? 512;
+    const height = g.renderer.outputSize?.h;
+    const tanFov = Math.tan((g.settings.viewmodelFov ?? 52) * DEG / 2);
+    const cap = height ? Math.max(128, 32 * Math.ceil(height * 0.28 / tanFov / 32)) : preset;
+    return Math.min(preset, cap);
+  }
+
+  /**
+   * Scoped rigs draw their lens from the first frame at hip. Size and
+   * allocate the target before play so the first draw creates nothing.
+   */
+  prepareScope() {
+    const r = this.game.renderer?.renderer;
+    let scoped = false;
+    for (const rig of this.rigs.values()) if (rig.aim?.lens || rig.aim?.eyepiece) scoped = true;
+    const res = this.scopeSize();
+    if (!scoped || !(res > 0) || !r?.initRenderTarget) return false;
+    if (this.scopeRT.width !== res) {
+      this.scopeRT.setSize(res, res);
+      this._scopeFresh = false;
+    }
+    // Setup can leave the new framebuffer bound. Restore the caller's binding.
+    const target = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+    try { r.initRenderTarget(this.scopeRT); } finally { r.setRenderTarget(target, face, mip); }
+    return true;
   }
 
   _reprojectScope(history, scale) {
