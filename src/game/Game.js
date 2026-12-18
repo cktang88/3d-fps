@@ -35,6 +35,7 @@ import { Weapon, lensBlend } from './weapons/Weapon.js';
 import { SLOTS, WEAPONS } from './weapons/WeaponDefs.js';
 import { GunModels } from './weapons/GunModels.js';
 import { ViewModel } from './weapons/ViewModel.js';
+import { FOLEY_REVERB, foleyFiles, reloadCues, stepCues } from './weapons/ReloadCues.js';
 import { Ballistics, applySpread } from './Ballistics.js';
 import { Bot } from './bots/Bot.js';
 import { notifyAllyLoss } from './bots/Witness.js';
@@ -443,9 +444,11 @@ export class Game {
     for (const g of SAMPLE_SETS) {
       jobs.push(a.load(`${g}_near`, `./assets/audio/guns/${g}_player_near.ogg`));
     }
-    for (const f of ['ak_magin', 'ak_magout', 'ak_rack', 'bolt_back', 'bolt_fwd', 'pistol_dry', 'pistol_magin', 'pistol_magout', 'pistol_slide', 'rifle_boltdrop', 'rifle_dry', 'rifle_magin', 'rifle_magout', 'rifle_rack', 'shotgun_pump', 'shotgun_shell', 'switch']) {
+    for (const f of ['pistol_dry', 'rifle_dry', 'switch']) {
       jobs.push(a.load(f, `./assets/audio/foley/${f}.ogg`));
     }
+    // Reload and action foley: three takes per family and event (ReloadCues).
+    for (const [name, url] of foleyFiles()) jobs.push(a.load(name, url));
     for (let i = 0; i < 5; i++) {
       jobs.push(a.load('step_concrete', `./assets/audio/steps/footstep_concrete_00${i}.ogg`));
       jobs.push(a.load('step_wood', `./assets/audio/steps/footstep_wood_00${i}.ogg`));
@@ -582,25 +585,30 @@ export class Game {
 
   _wireWeapon(w) {
     const a = this.audio;
-    const cue = (name, volume, when) => {
-      const state = w.state;
-      a.play(name, { volume, when, actionActive: () =>
-        this.match.state !== 'ended' && this.player.alive && this.currentWeapon === w && w.state === state });
+    // Foley lands on the animation's frames (ReloadCues). A pending cue plays only while the action that
+    // scheduled it still runs: a cancel, a new step, a death, a weapon switch or the end of the match drops it.
+    let action = 0;
+    const schedule = (cues) => {
+      const state = w.state, token = ++action;
+      const live = () => token === action && this.match.state !== 'ended' && this.player.alive && this.currentWeapon === w && w.state === state;
+      for (const c of cues) a.play(c.name, { volume: c.volume, when: c.when, pitchVar: 0.02, reverb: FOLEY_REVERB, actionActive: live });
     };
-    const fam = () => (w.stats.pistol ? 'pistol' : w.stats.pose === 'ak74' ? 'ak' : 'rifle');
     w.on('reloadStart', (type) => {
-      if (type === 'shell') return;
-      const f = fam();
-      const dur = type === 'empty' ? w.stats.emptyReload : w.stats.tacReload;
-      cue(`${f}_magout`, 0.6, dur * 0.18);
-      cue(`${f}_magin`, 0.7, dur * 0.68);
-      if (type === 'empty') cue(f === 'pistol' ? 'pistol_slide' : f === 'ak' ? 'ak_rack' : 'rifle_boltdrop', 0.7, dur * 0.86);
+      if (type === 'shell') schedule(stepCues(w.stats, 'shell', w.stateDur));
+      else {
+        // The live rig decides the choreography: pistol or rifle, and which bolt action an empty reload shows.
+        const rig = this.viewmodel?.rig?.weapon === w ? this.viewmodel.rig : null;
+        const opts = rig ? { sidearm: !!rig.sidearm, action: rig.sidearm ? null : this.viewmodel._emptyAction(rig) } : undefined;
+        schedule(reloadCues(w.stats, type, w.stateDur, opts));
+      }
       a.click('cloth', null, 0.5);
       this.alertBots(this.player, 10, 'handling');
     });
-    w.on('shellIn', () => { a.play('shotgun_shell', { volume: 0.6 }); this.viewmodel.shellInsert(); });
-    w.on('pump', () => { cue('shotgun_pump', 0.7, 0.08); this._ejectShell(true, 0.18); });
-    w.on('bolt', () => { cue('bolt_back', 0.6, 0.1); cue('bolt_fwd', 0.6, w.stats.boltTime * 0.5); this._ejectShell(false, w.stats.boltTime * 0.35); });
+    w.on('shellStart', () => schedule(stepCues(w.stats, 'shell', w.stateDur)));
+    w.on('reloadEnd', () => { action++; });
+    w.on('shellIn', () => this.viewmodel.shellInsert());
+    w.on('pump', () => { schedule(stepCues(w.stats, 'pump', w.stateDur)); this._ejectShell(true, 0.18); });
+    w.on('bolt', () => { schedule(stepCues(w.stats, 'bolt', w.stateDur)); this._ejectShell(false, w.stats.boltTime * 0.35); });
     w.on('dry', () => a.play(w.stats.pistol ? 'pistol_dry' : 'rifle_dry', { volume: 0.6 }));
     w.on('modeChange', () => a.play('switch', { volume: 0.5 }));
     w.on('equip', () => a.click('equip', null, 0.5));

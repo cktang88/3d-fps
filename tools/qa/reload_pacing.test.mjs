@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { Character } from '../../src/game/bots/Character.js';
 import { computeStats, WEAPONS } from '../../src/game/weapons/WeaponDefs.js';
+import { reloadCues, stepCues } from '../../src/game/weapons/ReloadCues.js';
 import { inputFixture } from './input_fixture.mjs';
 
 function checkPace(seconds, before, label) {
@@ -74,8 +75,10 @@ test('standard, extended and fast magazines share a clock across both poses, aud
       cues.length = 0;
       assert(w.reload());
       assert.equal(w.stateDur, duration);
-      const phases = empty ? [0.18, 0.68, 0.86] : [0.18, 0.68];
-      assert.deepEqual(cues.map(c => c.when), phases.map(t => t * duration));
+      // The cues follow the live rig's choreography (tools/qa/reload_cues.test.mjs checks them against the frames).
+      const rig = g.viewmodel.rig, action = rig.sidearm ? null : g.viewmodel._emptyAction(rig);
+      const expected = reloadCues(w.stats, empty ? 'empty' : 'tac', duration, { sidearm: !!rig.sidearm, action });
+      assert.deepEqual(cues.map(c => [c.name, c.when]), expected.map(c => [c.name, c.when]));
       assert(cues.every(c => c.actionActive()));
       w.update(0.799 * duration, {});
       g.update(0);
@@ -117,12 +120,14 @@ test('the opening and repeated tube steps each get one bot hand arc and one audi
       w.update(duration / 4, {});
       Character.prototype._reloadHand.call(actor, { weapon: w }, hand.set(0, 0, 0), 1);
       assert(Math.abs(hand.x - x) < 1e-8, 'early hand loop on step ' + i);
-      assert.equal(cues.length, i);
+      // Each step schedules its insert sound when it starts, to land as the shell enters the tube.
+      assert.equal(cues.length, i + 1);
       assert.equal(w.ammo, i);
     }
     w.update(duration / 4 + 1e-8, {});
     assert.equal(w.ammo, i + 1);
-    assert.equal(cues[i].name, 'shotgun_shell');
+    assert.equal(cues[i].name, 'rl_sg_shell');
+    assert.equal(cues[i].when, stepCues(w.stats, 'shell', duration)[0].when);
   }
   assert.equal(w.state, 'idle');
   w.ammo -= 2;
@@ -131,7 +136,8 @@ test('the opening and repeated tube steps each get one bot hand arc and one audi
   w.update(w.stateDur * 0.99, {});
   w.cancelReload();
   assert.equal(w.ammo, w.stats.mag - 1);
-  assert.equal(cues.length, w.stats.mag + 1);
+  assert.equal(cues.length, w.stats.mag + 2);
+  assert(!cues.at(-1).actionActive(), 'a cancelled step kept its insert sound');
 
   // The optional closing motion starts only after the last step has completed.
   w.chambered = false;
@@ -139,7 +145,7 @@ test('the opening and repeated tube steps each get one bot hand arc and one audi
   w.update(w.stateDur, {});
   assert.equal(w.state, 'pump');
   checkPace(w.stateDur, 0.65, 'tube closing motion');
-  assert.equal(cues.at(-1).name, 'shotgun_pump');
+  assert.deepEqual(cues.slice(-2).map(c => c.name), ['rl_sg_pump_back', 'rl_sg_pump_fwd']);
   w.update(w.stateDur, {});
   assert(w.chambered && w.state === 'idle');
 });

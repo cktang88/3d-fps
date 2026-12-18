@@ -231,7 +231,7 @@ from Kenney splat masks plus a TextureCan normal.
 
 | ★ | Name / source | Licence (verified) | Format · Size | Notes | Fit | Download |
 |---|---|---|---|---|---|---|
-| ★ | **The Free Firearm Sound Library** — buddingmonkey · [github](https://github.com/buddingmonkey/FreeFirearmsSFXLibrary) | `LICENSE`: "Creative Commons Legal Code — CC0 1.0 Universal" | WAV, multi-mic; full repo ≈ 194 MB (7z on OGA) | **Shipped**: every gun bank in `public/assets/audio/guns/` is cut from it (see §5a). Still unused: `Mossberg` (31), `PPSh` (36), `SKS`, `1917`, `Marvel` .22. Close and distant mics, plus mechanical foley | 5 | `git clone --depth 1 --filter=blob:none --sparse https://github.com/buddingmonkey/FreeFirearmsSFXLibrary && cd FreeFirearmsSFXLibrary && git sparse-checkout set "Master Tracks/AR-15" "Master Tracks/Mossberg"` |
+| ★ | **The Free Firearm Sound Library** — buddingmonkey · [github](https://github.com/buddingmonkey/FreeFirearmsSFXLibrary) | `LICENSE`: "Creative Commons Legal Code — CC0 1.0 Universal" | WAV, multi-mic; full repo ≈ 194 MB (7z on OGA) | **Shipped**: every gun bank in `public/assets/audio/guns/` is cut from it (see §5a), and so is every mechanical reload sound in `public/assets/audio/foley/reload/` (see §5c). Still unused: `Mossberg` (31), `PPSh` (36), `1917`, `Marvel` .22. Close and distant mics, plus mechanical foley | 5 | `git clone --depth 1 --filter=blob:none --sparse https://github.com/buddingmonkey/FreeFirearmsSFXLibrary && cd FreeFirearmsSFXLibrary && git sparse-checkout set "Master Tracks/AR-15" "Master Tracks/Mossberg"` |
 | ★ | **War Ambience Loop** — qubodup · [freesound 239139](https://freesound.org/people/qubodup/sounds/239139/) | CC0 per Freesound listing ("extracted from a video… by a US Government agency, thus public domain") | 24 s loop | Distant small-arms battle bed for "beyond the walls" | 5 | download on page (login) |
 | ★ | **distant explosions** — Kostrava · [freesound 320788](https://freesound.org/s/320788/) | CC0 per listing | ~60 s | Rolling distant artillery; pair with flashes on the clouds | 5 | download on page |
 | ★ | **Rain (loopable)** — Ylmir · [OGA](https://opengameart.org/content/rain-loopable) | CC0 (`publicdomain/zero/1.0`) | 4 loops 25–45 s, OGG/MP3 | Clean rain beds | 4 | `curl -LO "https://opengameart.org/sites/default/files/Rain%20OGG.zip"` |
@@ -245,6 +245,7 @@ from Kenney splat masks plus a TextureCan normal.
 | ★ | **Glass Break** — Till Behrend (submitted by TinyWorlds) · [OGA](https://opengameart.org/content/glass-break) | CC0 (`publicdomain/zero/1.0`, checked on the page 2026-12-18) | WAV 1.3 s, 44.1 kHz stereo | **Shipped** as `public/assets/audio/impacts/glass_shatter_000.ogg`: the main pane break (world/GlassBreak.js). Folded to mono, leading silence cut, loudness-normalised to −16 LUFS, ≤ −1.5 dBTP, Vorbis q4 | 5 | `curl -LO https://opengameart.org/sites/default/files/glass_breaking.wav` |
 | ★ | **75 CC0 breaking / falling / hit sfx** — rubberduck · [OGA](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | CC0 (checked on the page 2026-12-18) | zip 1.6 MB, OGG 48 kHz | **Shipped**: `bfh1_glass_breaking_01/04/06` as `glass_shatter_001–003.ogg` (break variations) and `bfh1_glass_falling_01–04` as `glass_tinkle_000–003.ogg` (shards landing, played ~0.3 s after a break). Same edit as above; tinkles at −18 LUFS | 4 | `curl -LO https://opengameart.org/sites/default/files/sfx_breaking_and_falling.zip` |
 | ★ | **100 CC0 metal and wood SFX** — rubberduck · [OGA](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | CC0 (`publicdomain/zero/1.0`, checked on the page 2026-12-18) | zip, OGG 44.1 kHz | **Shipped** as bullet-impact sweeteners (§5b): `metal_sheet_01/02/04/05` → `impact_metal_sheet_000–003`, `metal_hit_01/03/04/05` → `impact_metal_hit_000–003`, `metal_slam_01` → `impact_metal_bong_001`, `wood_cracking_01–04` → `impact_wood_crack_000–003`, `wood_hit_02/03/06` → `impact_wood_hit_000–002` | 4 | `curl -LO https://opengameart.org/sites/default/files/100-CC0-wood-metal-SFX.zip` |
+| ★ | **RPG Sound Pack** — artisticdude · [OGA](https://opengameart.org/content/rpg-sound-pack) | CC0 (`publicdomain/zero/1.0` badge, checked on the page 2026-12-18) | zip 12 MB, WAV | **Shipped**: `inventory/cloth.wav` and `inventory/cloth-heavy.wav` → `foley/reload/pouch_0–2.ogg`, the hand at the magazine pouch (§5c) | 4 | `curl -LO https://opengameart.org/sites/default/files/rpg_sound_pack.zip` |
 | ★ | **Metal Impact Sounds** — BMacZero · [OGA](https://opengameart.org/content/metal-impact-sounds) | CC0 (checked on the page 2026-12-18) | WAV | **Shipped**: `clink2`, `clink3`, `bing1`, `clink1` → `impact_metal_ping_000–003` (the ring-on "ping/twang" after a hit on thin metal); `bong1` (first 0.95 s) → `impact_metal_bong_000` | 4 | `curl -LO https://opengameart.org/sites/default/files/bing1.wav` (also `bong1.wav`, `clink1_0.wav`, `clink2.wav`, `clink3.wav`) |
 | ⚠ | **Sonniss GameAudioGDC bundles** · sonniss.com/gameaudiogdc | Royalty-free, but licence forbids redistributing sounds **as standalone files**. A public repo exposes raw files, so it is **not cleared** for an open-source repo | 20–30 GB/yr | Best quality available (explosions, foley, ambience). Only usable if the repo keeps audio packed/encoded in-game and the team accepts the reading; ask before adopting | — | — |
 
@@ -303,6 +304,39 @@ EQ cuts 420–550 Hz boxiness and lifts 3–4 kHz and air; a 4× oversampled loo
 (re-checked after Vorbis encoding). World and distant layers are loudness-matched (momentary max ≈ −21 LUFS) so the
 engine sets their level. Suppressed layers use the clean muzzle-mic takes recorded indoors (Savage T_15, Walther
 X_29), with a trace of the supersonic crack from a near-front take and the gun's own action transient.
+
+### 5c. Reload foley (shipped, 2026-12)
+
+`public/assets/audio/foley/reload/` holds 153 mono 48 kHz Vorbis q5 files (1.4 MB, loaded with the game):
+3 takes of every event of every weapon family, `<family>_<event>_<0–2>.ogg`, plus `pouch_0–2.ogg`. Each file is cut
+so its main transient (magazine seat, bolt slam, slide drop, ...) sits exactly at a fixed lead-in
+(`PRE` in `src/game/weapons/ReloadCues.js`), and the game starts it that long before the matching animation frame
+(`TPL_MARKS`, `BOLT_MARKS`, `PISTOL_MARKS`, ... in `ReloadChoreo.js`). `manifest.json` lists the lead-ins and each
+file's measured transient, peak and 50 ms RMS. Built by `tools/reload_foley.py`, kept reproducible from the sources:
+
+| Family (weapons) | Magazine out / tap / seat | Action | Source |
+|---|---|---|---|
+| `ar` (m4) | AR-15 D_5@1.396, D_3@1.622/4.006 · D_4@0.958, D_2@1.983/7.826 · D_4@1.288, D_2@2.055/8.085 | bolt release D_11@0.425, D_13@0.391/1.243 | FFSL |
+| `scar` | `ar` magazine takes at 0.95× pitch, heavier low end | rack SKS U_3@0.601, AR-15 D_9@0.536, SKS U_5@1.191 / U_4@1.774, D_8@0.778, U_5@1.323 | FFSL |
+| `ak` | AK-47 C_11@0.301 · C_10@0.223 · C_10@0.309 (3 pitches) | rack C_12@0.362/1.055, C_14@0.374 / C_13@0.217, C_14@0.567/1.513 | FFSL |
+| `rpk` | `ak` takes at 0.88× pitch, heavier low end | same | FFSL |
+| `vss` | `ak` magazine takes at 1.07× pitch, lighter | — | FFSL |
+| `smg` (mp5) | Carl Gustav M45 G_9@0.470/1.218 · G_8@0.379/1.751 · G_8@0.526/1.893 | rack G_10@0.286/1.046, G_2@0.942 / SKS U_2@0.818/3.324, U_4@1.774 | FFSL |
+| `bolt` (m24) | Tikka T3x W_5@1.092, W_3@0.929 · W_4@1.024, W_2@0.977 · W_4@1.217, W_2@1.082 | bolt up W_6@1.050/4.356, W_16@0.431; back W_9@0.439/2.210, W_16@0.709; forward W_12@0.661/2.571, W_16@1.001; down Savage T_6@0.914/2.771, W_16@1.180 | FFSL |
+| `awm` | `bolt` magazine takes at 0.93× pitch | Savage 10 T_1@0.800, W_6@4.356 · T_3@0.806, T_2@1.765/3.143 · T_5@0.625, T_4@0.546 · T_6@0.914/2.771 | FFSL |
+| `pistol` (p226) | Walther PPQ X_5@1.367/3.638, X_3@0.825 · seat X_4@0.930/3.048, X_2@0.763 | slide X_16@0.922, X_17@1.174, X_15@0.681 | FFSL |
+| `m1911` | 1911 A_5@0.206, A_3@1.155 · seat A_4@0.934/2.996, A_2@0.978 | slide A_15@0.987, A_17@0.928, A_16@0.858 | FFSL |
+| `sg` (m870) | shell Nova O_3@1.552/6.978/11.780 | pump back O_4@1.129, O_0@1.465/3.880; forward O_5@1.208, O_1@1.583 | FFSL |
+| `pouch` (all) | — | cloth.wav, cloth-heavy.wav | RPG Sound Pack (CC0) |
+
+Times are the transient in `Master Tracks/<folder>/<id>.wav`. A take reused for several variants is re-pitched
+(1.0×, 0.965×, 1.035×). Processing: 45 Hz high-pass, low shelf, −3 dB at 450 Hz, a 3.2 kHz presence lift and a high
+shelf (per-family tone), parallel tanh saturation, then on the heavy impacts (seat, bolt slam, slide drop, pump home)
+a pitch-dropping sine "thunk" (≈ 130 → 50 Hz, 32 ms decay) and a short modal ring tuned per family. A look-ahead
+limiter levels each take towards a target 50 ms RMS (−11.5 dBFS for seats and slams) with at most 8 dB of gain
+reduction, the transient is re-aligned to the lead-in, and the file is re-encoded until the decoded peak is
+≤ −1 dBFS. In game the cues play at 0.66–0.8 volume, with a 0.12 reverb send: 3.5–7.5 dB louder than the foley they
+replaced over the loudest 50 ms, and a peak at most ~1 dB into the bus limiter (`tools/qa/reload_cues.test.mjs`).
 
 Freesound pages were blocked from this sandbox. Licences above come from the listing text. Re-check the licence badge
 on each page before committing, and log user/ID in credits (qubodup asks for an optional link-back).

@@ -255,6 +255,8 @@ stale bake costs performance, not correctness.
 - **Textures**: `python3 tools/perf/compress_textures.py [--delete] [--max N] [dirs]` converts PBR JPGs to WebP.
 - **Audio**: `python3 tools/cut_foley.py <in> <out>` (first transient of a field recording → OGG),
   `python3 tools/trim_onset.py <dir> [maxlen]` (trim leading silence from gunshots).
+  `python3 tools/reload_foley.py "<FFSL Master Tracks>" <RPG Sound Pack inventory dir> [out]` rebuilds the reload foley
+  bank (`public/assets/audio/foley/reload/`, transients aligned to the lead-ins in `ReloadCues.js`).
 
 ## Other
 
