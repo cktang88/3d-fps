@@ -12,6 +12,7 @@ import { GpuTimer } from './GpuTimer.js';
 import { SsrPass, ssrAlphaLock, ssrUniforms, ssrWanted } from './Ssr.js';
 import { uploadRing } from './UploadRing.js';
 import { wireUniforms } from './WireAA.js';
+import { occUniforms } from './OccField.js';
 
 /* ------------------------------------------------------------------------------------------------
  * Custom effects
@@ -150,19 +151,19 @@ function lensDirtTexture(w = 1024, h = 576) {
 export const QUALITY_PRESETS = [
   { // Low: genuinely cheap. One-tap PCF, no AO / god rays / probe / viewmodel shadow, 2 point lights, lite materials.
     name: 'Low', ao: null, aoHalf: true, ssr: 0, godRays: 0, bloom: true, bloomLevels: 4, lens: true, shadow: 1024, pcfLite: true,
-    probe: 0, vmShadow: 0, lights: 2, unify: 'lite', pip: 256, pipEvery: 2, smaa: true, particles: true, fog: true,
+    probe: 0, vmShadow: 0, lights: 2, unify: 'lite', pip: 256, pipEvery: 2, smaa: true, particles: true, fog: true, occ: 0,
   },
   { // Medium (default on Apple / integrated GPUs).
     name: 'Medium', ao: 'Low', aoHalf: true, ssr: 1, godRays: 32, bloom: true, bloomLevels: 5, lens: true, shadow: 2048, pcfLite: false,
-    probe: 4, vmShadow: 512, lights: 4, unify: 'full', pip: 384, pipEvery: 2, smaa: true, particles: true, fog: true,
+    probe: 4, vmShadow: 512, lights: 4, unify: 'full', pip: 384, pipEvery: 2, smaa: true, particles: true, fog: true, occ: 6,
   },
   {
     name: 'High', ao: 'Medium', aoHalf: true, ssr: 2, godRays: 48, bloom: true, bloomLevels: 7, lens: true, shadow: 4096, pcfLite: false,
-    probe: 2, vmShadow: 1024, lights: 6, unify: 'full', pip: 512, pipEvery: 1, smaa: true, particles: true, fog: true,
+    probe: 2, vmShadow: 1024, lights: 6, unify: 'full', pip: 512, pipEvery: 1, smaa: true, particles: true, fog: true, occ: 8,
   },
   {
     name: 'Ultra', ao: 'High', aoHalf: false, ssr: 3, godRays: 48, bloom: true, bloomLevels: 7, lens: true, shadow: 4096, pcfLite: false,
-    probe: 2, vmShadow: 1024, lights: 8, unify: 'full', pip: 768, pipEvery: 1, smaa: true, particles: true, fog: true,
+    probe: 2, vmShadow: 1024, lights: 8, unify: 'full', pip: 768, pipEvery: 1, smaa: true, particles: true, fog: true, occ: 12,
   },
 ];
 /** Pixel-ratio cap per quality. With FSR on it caps the *internal* ratio (the expensive part); the output is native. */
@@ -714,6 +715,8 @@ export class Renderer {
     if (s.quality === 0 && !f.ao && !this.benchRunning) this.aoPass.releaseTargets();
     if (f.ao && previous?.ao !== f.ao) this.aoPass.setQualityMode(f.ao);
     if (f.ao && this.aoPass.configuration.halfRes !== !!f.aoHalf) this.aoPass.configuration.halfRes = !!f.aoHalf;
+    // Reflection occlusion march steps (OccField.js): a uniform, no program change.
+    occUniforms.uOccSteps.value = f.unify === 'full' ? (f.occ ?? 6) : 0;
     if (this.ssrPass) {
       if (f.ssr > 0) this.ssrPass.setLevel(f.ssr);
       this.ssrPass.enabled = f.ssr > 0 && ssrWanted();

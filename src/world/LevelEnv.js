@@ -386,3 +386,56 @@ export function buildDust(boxes, count, color, sunDir) {
   pts.frustumCulled = false;
   return pts;
 }
+
+/**
+ * Sky reflection grade. The IBL is the sun-clamped panorama times the scene's
+ * environment intensity; the sky drawn behind the level is the same panorama
+ * through the sky dome's weather grade (Level.js: the cloud deck replaces
+ * most of the photographed sky in rain, the upper sky is greyed and dimmed
+ * on the storm maps, and the dome is tinted for the time of day). A wet road
+ * mirrors the sky it is under, so the reflections take the ratio of the two,
+ * in two bands of elevation (low sky, upper sky). Mirrors the dome shader's
+ * grade; returns [low, upper] per-channel gains, each at most 1.
+ *   opts: { sunDir, cloud (-1 when the dome has no cloud deck), storm (the
+ *   dome's grey mix), stormMul, tint (Color), env (environmentIntensity), clampV }
+ */
+export function skySpecGain(tex, opts) {
+  const { w, h, ch, f } = reader(tex);
+  const { sunDir, cloud = -1, storm: greyMix = 0.6, stormMul = 0.5, tint, env = 1, clampV = 6 } = opts;
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // Two bands: the low sky (what a floor mirrors at the grazing angles that
+  // fill most of the screen) and the upper sky (steep views, puddles at the feet).
+  const bands = [[0, 12], [25, 90]].map(([lo, hi]) => ({ lo: lo * Math.PI / 180, hi: hi * Math.PI / 180, graded: [0, 0, 0], raw: [0, 0, 0] }));
+  const rows = 36, cols = 64;
+  for (let j = 0; j < rows; j++) {
+    const el = (j + 0.5) / rows * Math.PI / 2, wgt = Math.cos(el);
+    const band = bands.find((b) => el >= b.lo && el < b.hi);
+    if (!band) continue;
+    const y = Math.min(h - 1, Math.floor((0.5 - el / Math.PI) * h));
+    for (let k = 0; k < cols; k++) {
+      const phi = ((k + 0.5) / cols - 0.5) * Math.PI * 2;
+      const x = Math.min(w - 1, Math.floor((k + 0.5) / cols * w));
+      const i = (y * w + x) * ch;
+      const px = [f(i), f(i + 1), f(i + 2)];
+      const d = [Math.cos(phi) * Math.cos(el), Math.sin(el), Math.sin(phi) * Math.cos(el)];
+      const facing = Math.max(0, d[0] * sunDir.x + d[1] * sunDir.y + d[2] * sunDir.z);
+      const sunK = facing ** 6;
+      let c = px.map((v) => Math.min(v, 48));
+      if (cloud >= 0) {
+        const lum = LUMA(...c);
+        const deck = [0.74, 0.84, 1].map((v) => v * (0.23 + lum / (lum + 0.85)));
+        const glow = [1, 0.89, 0.7].map((v) => v * (0.84 * facing ** 54 + 3.2 * facing ** 1100));
+        c = c.map((v, n) => (v / (1 + 0.19 * lum) + glow[n]) * (1 - cloud) + deck[n] * cloud);
+      }
+      c = [c[0] * tint.r, c[1] * tint.g, c[2] * tint.b];
+      const st = sm(0.02, 0.5, d[1]) * (1 - sunK);
+      const l = LUMA(...c), grey = [0.78, 0.84, 0.95].map((v) => v * l);
+      const mul = (1 + (stormMul - 1) * st) * (1 + sunK * 0.35);
+      for (let n = 0; n < 3; n++) {
+        band.graded[n] += wgt * (c[n] + (grey[n] - c[n]) * st * greyMix) * mul;
+        band.raw[n] += wgt * Math.min(px[n], clampV) * env;
+      }
+    }
+  }
+  return bands.map((b) => b.graded.map((v, n) => Math.min(1, Math.max(0.05, v / Math.max(1e-6, b.raw[n])))));
+}

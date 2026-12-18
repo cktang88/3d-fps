@@ -4,6 +4,7 @@ import { Color, Vector3 } from 'three';
 import { fitMapSun } from './MapSun.js';
 import { Materials } from './Materials.js';
 import { probeUniforms } from '../render/SceneProbes.js';
+import { skySpecGain } from './LevelEnv.js';
 
 const times = {
   dawn: { elevation: 14, turn: 0.14, sun: 0xffbc86, sky: 0xffd2be, energy: 3.95, fill: 0.48 },
@@ -63,12 +64,32 @@ export function applyNight(level, hemi) {
   scene.fog.density = NIGHT.fog;
   scene.fog.color.setRGB(...NIGHT.horizon);
   Materials.unify.uWet.value = skies.rain.wet;
+  Materials.unify.uSkySpec.value.set(1, 1, 1); Materials.unify.uSkySpecHi.value.set(1, 1, 1); // the night dome has its own grade; probes carry the port
   probeUniforms.uProbeSky.value.setRGB(...NIGHT.skyFill);
   g.renderer.setSun(level.sunDir, new Color(0, 0, 0));
   g.ambience?.weather?.setPrecipitation(true);
 }
 
 const up = new Vector3(0, 1, 0);
+
+/**
+ * Reflections mirror the sky on screen: scale the environment's specular by
+ * the dome's weather grade (LevelEnv.js skySpecGain). Under the rain deck the
+ * raw panorama was several times brighter than the sky drawn behind it, so
+ * every wet road outshone the sky it reflected. cloud -1: no cloud deck (the
+ * preview before a match).
+ */
+export function gradeSkyReflection(level, sunLocal, cloud) {
+  const out = Materials.unify.uSkySpec.value, hi = Materials.unify.uSkySpecHi.value;
+  if (!level.skyHdr || level.mapId === 'tideway') { out.set(1, 1, 1); hi.set(1, 1, 1); return out; }
+  const daylight = level.mapId === 'saffron' || level.mapId === 'orchard';
+  const gain = skySpecGain(level.skyHdr, {
+    sunDir: sunLocal, cloud, storm: daylight ? 0.12 : 0.6, stormMul: daylight ? 1.25 : 0.5,
+    tint: level.sky.material.color, env: level.game.renderer.scene.environmentIntensity,
+  });
+  hi.fromArray(gain[1]);
+  return out.fromArray(gain[0]);
+}
 export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
   const g = level.game, scene = g.renderer.scene, sun = level.sun;
   // Match the preview precipitation in Ambience. The old permanent wet
@@ -123,6 +144,7 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
     if (dust) dust.material.uniforms.uLightDir.value.copy(dir).negate();
     g.renderer.setSun(dir, sun.color.clone().multiplyScalar(sun.intensity * 0.1 * (1 - sky.cloud)));
     Materials.unify.uWet.value = sky.wet;
+    gradeSkyReflection(level, local, sky.cloud);
     g.ambience?.weather?.setPrecipitation(current.weather === 'rain');
     // A new azimuth invalidates the cached depth map, even if its size is unchanged.
     if (level.conditions?.time !== current.time) g.shadowCache?.invalidate();

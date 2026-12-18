@@ -1,7 +1,7 @@
 import { loadMapTextures } from './maps/MapTextures.js';
 import { ageSign } from './maps/Signage.js';
 import { fitMapSun } from './MapSun.js';
-import { NIGHT, applyNight, matchConditions } from './Conditions.js';
+import { NIGHT, applyNight, gradeSkyReflection, matchConditions } from './Conditions.js';
 import { dressDepot } from './DepotDetail.js';
 import * as THREE from 'three';
 import { MAPS } from './Maps.js';
@@ -28,6 +28,7 @@ import { orientHDR, clampedHDR, installAtmosphere, buildLightShafts, buildDust }
 import { applyProbes, probeUniforms, setupProbes } from '../render/SceneProbes.js';
 import { rainGlass } from '../render/RainGlass.js';
 import { bakeIrradianceAt, bakeLamps, bakeUniforms, clearBake } from './LampBake.js';
+import { buildOccField, occFieldAt, occUniforms } from '../render/OccField.js';
 
 const builders = { caldera, saffron, tideway, orchard, keel };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -270,7 +271,7 @@ export class Level {
 
   /** Soft contact shadow / dirt blob under an object (grounding). */
   blob(x, z, w, d, rot = 0, y = 0.012, strength = 1) {
-    const g = new THREE.PlaneGeometry(w, d);
+    const g = blobGeometry(w, d);
     g.rotateX(-Math.PI / 2);
     g.rotateY(rot);
     g.translate(x, y, z);
@@ -2039,7 +2040,9 @@ export class Level {
     // Baked lamp light and scene probes (LampBake.js, render/SceneProbes.js):
     // both before any program compiles, which then carries their code.
     if (this.lampBake) this.lampBakeInfo = bakeLamps(this, this.lampBake); else clearBake();
-    this.lighting = { probes: probeUniforms, bake: bakeUniforms, rainGlass }; // QA handles
+    // Reflection occlusion for wet and polished floors (render/OccField.js), from the colliders.
+    this.occFieldInfo = buildOccField(g.physics);
+    this.lighting = { probes: probeUniforms, bake: bakeUniforms, rainGlass, occ: occUniforms, occAt: occFieldAt }; // QA handles
     // A probe in a room (the hall, a lobby, a tram) follows the room's lamps:
     // its light is scaled by the bake here against the room's typical bake,
     // the median over its box (the probe point itself can sit by a lamp).
@@ -2056,6 +2059,7 @@ export class Level {
     // pours through the warehouse's south windows).
     const targetPhi = Math.atan2(0.89, -0.45);
     const info = orientHDR(hdr, targetPhi);
+    this.skyHdr = hdr; // the sky reflection grade reads it (Conditions.js)
     const arctic = this.mapId === 'keel';
     const daylight = this.mapId === 'saffron' || this.mapId === 'orchard', dusk = this.mapId === 'tideway', mountain = this.mapId === 'caldera';
     this.hdrInfo = info;
@@ -2120,6 +2124,7 @@ export class Level {
       sky.material.needsUpdate = true;
     }
     this.sky = sky;
+    if (!dusk) gradeSkyReflection(this, info.dir, -1); // preview sky: no cloud deck until a match sets the weather
     scene.add(sky);
     scene.background = new THREE.Color(0x40444a);
     // Sun light: same azimuth as the HDRI sun, raised a little so shadows are long but the yard isn't black.
@@ -2326,6 +2331,31 @@ function INDOOR_VOLUMES() {
     box('I3', V(-15, -1, -9.8), V(15, 9, -0.9), concrete),
     box('I3', V(-15, -1, 10.7), V(15, 9, 19.8), concrete),
   ];
+}
+
+/**
+ * The contact blob as a nine-slice: the radial falloff of the blob texture
+ * runs across a border of fixed width (up to 1.2 m, about the margin every
+ * caller adds round the footprint), and the middle holds the full shade.
+ * A single stretched quad faded along the whole length of a container or a
+ * wall, so its long sides and ends sat on bare, lit ground.
+ */
+export function blobGeometry(w, d) {
+  const b = Math.min(1.2, w / 2, d / 2);
+  const xs = [-w / 2, -w / 2 + b, w / 2 - b, w / 2], ys = [-d / 2, -d / 2 + b, d / 2 - b, d / 2];
+  const ts = [0, 0.5, 0.5, 1];
+  const pos = [], nor = [], uv = [], idx = [];
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { pos.push(xs[i], ys[j], 0); nor.push(0, 0, 1); uv.push(ts[i], ts[j]); }
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
+    const a = j * 4 + i, c = a + 4;
+    idx.push(a, a + 1, c + 1, a, c + 1, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
 }
 
 function blobMaterial(opacity) {
