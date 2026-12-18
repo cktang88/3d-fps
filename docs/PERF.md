@@ -2907,3 +2907,14 @@ covered by `batch_runs.test.mjs`, which checks:
 **Tram shells:** the two trams' paint and roof shells were not part of the
 static shadow cache, so their full 93 k triangles were drawn into the shadow
 map every frame. Simplified shadow casters (`addShadowProxy`) cut that to 14 k.
+
+**Screen-space reflections** ([`Ssr.js`](../src/render/Ssr.js)): the pass sits
+between ambient occlusion and bloom and adds three fullscreen draws plus a mip
+chain of the lit frame, with no extra scene draws. It runs only when a material
+has opted in with `ssrSurface`, so other maps keep their old cost. Low turns it
+off; Medium and High trace at half resolution, and Ultra at full resolution.
+The first adaptive quality step turns it off together with ambient occlusion.
+On the software renderer used for QA, an A/B in the same page cost about 3% of
+frame time (footway_270 646–663 → 661–682 ms, floor 569–581 → 590–595 ms). The
+heaviest round 9 views stayed within budget: 389 calls (foreW_270) and
+1,112 k triangles (footway_270).

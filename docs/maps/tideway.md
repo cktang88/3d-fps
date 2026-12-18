@@ -260,6 +260,20 @@ The painted metal uses Rob Tuytel’s [Blue Metal Plate](https://polyhaven.com/a
 One texture sample varies the paint and the width of its reflections over a 2.5 m repeat. Only
 Tideway loads this texture.
 
+## Night views, December 2026
+
+These player-height views show the map as it ships: wet night, rain, open trams and
+screen-space reflections. They were captured in Chromium at 1088 × 612 on Medium.
+Select a frame for the full image.
+
+| | |
+| --- | --- |
+| [![Tram platform](tideway/night/tramX.webp)](tideway/night/tramX.webp) Tram platform | [![Tram shelter](tideway/night/shelter.webp)](tideway/night/shelter.webp) Tram shelter |
+| [![East forecourt](tideway/night/foreE.webp)](tideway/night/foreE.webp) East forecourt | [![Footway beside the tram](tideway/night/footway.webp)](tideway/night/footway.webp) Footway beside the tram |
+| [![Inside the tram](tideway/night/inTram.webp)](tideway/night/inTram.webp) Inside the tram | [![Quay and curtain wall](tideway/night/quay.webp)](tideway/night/quay.webp) Quay and curtain wall |
+| [![Promenade](tideway/night/prom.webp)](tideway/night/prom.webp) Promenade | [![Ferry berth](tideway/night/bollard.webp)](tideway/night/bollard.webp) Ferry berth |
+| [![Concourse](tideway/night/concourse.webp)](tideway/night/concourse.webp) Concourse | [![West hall](tideway/night/concW.webp)](tideway/night/concW.webp) West hall |
+
 ## In-game views
 
 These player-height views show the original terminal before the diagonal interchange.
