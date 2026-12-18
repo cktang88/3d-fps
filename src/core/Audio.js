@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 
 // Inverse distance reference and rolloff, distance where the air filter
-// reaches 9 kHz, cutoff through geometry (Hz) and maximum reverb send.
+// reaches half its top cutoff, cutoff through geometry (Hz), maximum reverb
+// send and the distance at which the send reaches it (defaults to air).
+// Gunfire keeps its highs much further than footfalls or voices: real air
+// absorption takes only a few dB off 8 kHz over 100 m. The far recordings
+// already carry the dull, rolling character of distant shots.
 const spatial = {
-  shot: { ref: 2, rolloff: .65, air: 24, wall: 1650, reverb: .45, localReverb: .5 },
+  shot: { ref: 3, rolloff: .5, air: 70, wall: 2000, reverb: .5, wetAt: 60, localReverb: .5 },
   step: { ref: 1.6, rolloff: .65, air: 13, wall: 1300, reverb: .12, localReverb: .1 },
   voice: { ref: 2.5, rolloff: .7, air: 18, wall: 2300, reverb: .16 },
 };
@@ -19,11 +23,32 @@ function place(pan, p, time) {
   }
 }
 
+// Linear up to 0.7, then a tanh knee that reaches 0.98 at full scale.
+function softClipCurve(n = 2048) {
+  const curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = i / (n - 1) * 2 - 1, a = Math.abs(x);
+    curve[i] = Math.sign(x) * (a < .7 ? a : .7 + .28 * Math.tanh((a - .7) / .28));
+  }
+  return curve;
+}
+
+// Eight compass directions and straight up. Each is probed at these ranges
+// until the first blocked one, which gives a rough distance to the nearest
+// surface. A full sweep takes about a second of listener updates.
+const SPACE_DIRS = [...Array.from({ length: 8 }, (_, i) => new THREE.Vector3(Math.cos(i * Math.PI / 4), 0, Math.sin(i * Math.PI / 4))), new THREE.Vector3(0, 1, 0)];
+const SPACE_RANGES = [2.5, 6, 14, 30];
+const _probe = new THREE.Vector3();
+
+// Gun sample layers: key suffix and file name.
+const GUN_LAYERS = { near: 'player_near', world: 'world', far: 'enemy_distant', sup: 'suppressed' };
+
 /**
  * WebAudio engine. Supports loaded samples (with random pitch/variants) and a layered
- * procedural synthesiser used for guns / foley when no sample exists. Gun sounds follow the
- * classic 3-layer design: mechanical transient + low "punch" + noise "crack", plus an
- * environment tail via a convolution reverb. Distant shots get low-passed and delayed.
+ * procedural synthesiser used for foley, and for guns until their samples load. Guns play
+ * mastered recordings (see shot()): a first-person take, a nearby and a distant take
+ * crossfaded by distance, and a suppressed take. Every send lands in a listener-following
+ * space (room, wall slaps, outdoor roll). The bus ends in a limiter and a soft clipper.
  */
 export class Audio {
   constructor(volume = 0.8) {
@@ -42,6 +67,8 @@ export class Audio {
     this.listener = { pos: new THREE.Vector3(), fwd: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0) };
     this.volume = volume;
     this._noise = null;
+    this.gunDir = './assets/audio/guns/';
+    this._gunRequests = new Map();
   }
 
   init() {
@@ -50,22 +77,61 @@ export class Audio {
     this._decoder = null; // In-flight decodes keep their own reference.
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
-    // Gentle bus compression keeps gunfire punchy without clipping.
+    // Bus limiter rather than a compressor: fast and hard above -6 dBFS with
+    // about +3.4 dB of automatic make-up below it, so the bed sits within a
+    // dB of where it was while gunfire is held near -2 dBFS instead of being
+    // squashed towards the ambience. The Chrome limiter looks ahead 6 ms.
     this.comp = ctx.createDynamicsCompressor();
-    this.comp.threshold.value = -14; this.comp.knee.value = 10; this.comp.ratio.value = 4;
-    this.comp.attack.value = 0.003; this.comp.release.value = 0.15;
+    this.comp.threshold.value = -6; this.comp.knee.value = 2; this.comp.ratio.value = 20;
+    this.comp.attack.value = 0.001; this.comp.release.value = 0.1;
     // The ring bypasses the low-pass filter, but every source must respect master volume.
     this.muffleLP = ctx.createBiquadFilter();
     this.muffleLP.type = 'lowpass'; this.muffleLP.frequency.value = 20000; this.muffleLP.Q.value = 0.5;
-    this.muffleLP.connect(this.master).connect(this.comp).connect(ctx.destination);
+    let out = this.muffleLP.connect(this.master).connect(this.comp);
+    // A soft clipper catches what the limiter's release lets through on
+    // sustained fire, rounding it off instead of wrapping or hard clipping.
+    if (ctx.createWaveShaper) {
+      this.clip = ctx.createWaveShaper();
+      this.clip.curve = softClipCurve();
+      this.clip.oversample = '2x';
+      out = out.connect(this.clip);
+    }
+    out.connect(ctx.destination);
     this._muffle = 0;
     this.sfx = ctx.createGain(); this.sfx.connect(this.muffleLP);
-    this.reverb = ctx.createConvolver();
-    this.reverb.buffer = this._impulse(2.2, 2.8);
-    this.reverbGain = ctx.createGain(); this.reverbGain.gain.value = 0.45;
-    this.reverb.connect(this.reverbGain).connect(this.muffleLP);
+    this._space = this._buildSpace();
     this._noise = this._noiseBuffer(2);
     this.ambient();
+  }
+
+  // Reverb sends land in a space that follows the listener: a short, dense
+  // room, slaps off the nearest walls, and a long, darkening outdoor roll.
+  // Probes against the level choose the mix (see _probeSpace).
+  _buildSpace() {
+    const ctx = this.ctx;
+    this.reverb = ctx.createGain();
+    const space = { dist: new Array(SPACE_DIRS.length).fill(Infinity), dir: 0, range: 0, next: 0, tail: 1, taps: [] };
+    if (ctx.createDelay && ctx.createStereoPanner) {
+      const tone = ctx.createBiquadFilter();
+      tone.type = 'bandpass'; tone.frequency.value = 1400; tone.Q.value = .45;
+      this.reverb.connect(tone);
+      for (let i = 0; i < 2; i++) {
+        const delay = ctx.createDelay(.25), gain = ctx.createGain(), pan = ctx.createStereoPanner();
+        delay.delayTime.value = .05; gain.gain.value = 0;
+        tone.connect(delay).connect(gain).connect(pan).connect(this.muffleLP);
+        space.taps.push({ delay, gain, pan, dir: null, side: 0 });
+      }
+    }
+    for (const kind of ['room', 'open']) {
+      const verb = ctx.createConvolver();
+      verb.normalize = false;
+      verb.buffer = this._spaceIR(kind);
+      const gain = ctx.createGain();
+      gain.gain.value = kind === 'room' ? .3 : .8;
+      this.reverb.connect(verb).connect(gain).connect(this.muffleLP);
+      space[kind] = gain;
+    }
+    return space;
   }
 
   /**
@@ -132,17 +198,59 @@ export class Audio {
     return b;
   }
 
-  _impulse(sec, decay) {
-    const ctx = this.ctx, len = ctx.sampleRate * sec;
-    const b = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let c = 0; c < 2; c++) {
-      const d = b.getChannelData(c);
+  // Seeded so every session hears the same space. normalize is off, so
+  // the scale below sets the level: unit energy, then the bus gains.
+  _spaceIR(kind) {
+    const ctx = this.ctx, sr = ctx.sampleRate, room = kind === 'room';
+    const len = Math.max(2, Math.round(sr * (room ? .8 : 2.8)));
+    const b = ctx.createBuffer(2, len, sr);
+    let seed = room ? 1013 : 7919;
+    const rnd = () => (seed = (Math.imul(seed, 48271) >>> 0) % 2147483647) / 1073741823.5 - 1;
+    const d = b.getChannelData(0);
+    let lp = 0;
+    if (room) {
+      // Dense reflections from 2 ms, a 0.55 s decay that darkens as it goes.
       for (let i = 0; i < len; i++) {
-        const t = i / len;
-        // Early reflections cluster + diffuse tail.
-        const er = i < ctx.sampleRate * 0.08 && Math.random() < 0.004 ? 2 : 1;
-        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, decay) * er;
+        const t = i / sr;
+        lp += (.2 + .75 * Math.exp(-t / .05)) * (rnd() - lp);
+        d[i] = lp * Math.exp(-6.9 * t / .55) * Math.min(1, t / .002);
       }
+      for (let n = 0; n < 12; n++) {
+        const i = Math.round(sr * (.0025 + .03 * (n / 12) ** 1.5 + .0015 * (rnd() + 1)));
+        if (i < len) d[i] += (rnd() < 0 ? -1 : 1) * .8 * (1 - n / 16);
+      }
+    } else {
+      // Outdoors: the ground bounce lives in the dry sound. Then come a
+      // few late echoes off far facades and terrain, on a long tail that
+      // loses its highs: the roll after a shot in a valley or a street.
+      for (let i = 0; i < len; i++) {
+        const t = i / sr, u = Math.max(0, t - .035);
+        lp += Math.max(.035, .5 * Math.exp(-t / .35)) * (rnd() - lp);
+        d[i] = lp * Math.min(1, u / .15) * Math.exp(-6.9 * u / 2.5);
+      }
+      for (let n = 0; n < 9; n++) {
+        const at = .09 + 1.5 * ((n + .5 + .35 * rnd()) / 9) ** 1.6, a = .5 * Math.exp(-at / .9);
+        const i0 = Math.round(at * sr), w = Math.round(sr * (.008 + .012 * at));
+        let e = 0;
+        for (let k = 0; k < w && i0 + k < len; k++) {
+          e += (.25 - .2 * Math.min(1, at)) * (rnd() - e);
+          d[i0 + k] += a * e * 4 * Math.sin(Math.PI * k / w);
+        }
+      }
+    }
+    // The right channel is the left through three all-pass stages: the same
+    // spectrum and decay, so a centred source stays centred, yet decorrelated.
+    const r = b.getChannelData(1);
+    r.set(d);
+    for (const [ms, g] of [[4.1, .6], [6.7, -.55], [11.3, .5]]) {
+      const k = Math.max(1, Math.round(sr * ms / 1000)), x = r.slice();
+      for (let i = 0; i < len; i++) r[i] = -g * x[i] + (i >= k ? x[i - k] + g * r[i - k] : 0);
+    }
+    for (const c of [d, r]) {
+      let energy = 0;
+      for (let i = 0; i < len; i++) energy += c[i] * c[i];
+      const scale = 1 / Math.sqrt(energy || 1);
+      for (let i = 0; i < len; i++) c[i] *= scale;
     }
     return b;
   }
@@ -197,6 +305,66 @@ export class Audio {
       if (slot.until <= t) slot.focus = null;
       else this._focus(slot, t);
     }
+    if (this._space && this.lineOfSight) this._probeSpace(t);
+  }
+
+  // Two rays per 50 ms: walk one direction outwards until it is blocked.
+  _probeSpace(t) {
+    const s = this._space, p = this.listener.pos;
+    if (t < s.next) return;
+    s.next = t + .05;
+    for (let n = 0; n < 2; n++) {
+      const range = SPACE_RANGES[s.range];
+      let clear;
+      try {
+        clear = this.lineOfSight(p, _probe.copy(SPACE_DIRS[s.dir]).multiplyScalar(range).add(p));
+      } catch {
+        // The level can be mid-rebuild between maps. Keep the last space.
+        s.next = t + 1;
+        return;
+      }
+      if (!clear || s.range === SPACE_RANGES.length - 1) {
+        s.dist[s.dir] = clear ? Infinity : range;
+        s.dir = (s.dir + 1) % SPACE_DIRS.length;
+        s.range = 0;
+        if (s.dir === 0) { this._applySpace(t); break; }
+      } else s.range++;
+    }
+    this._aimTaps(t);
+  }
+
+  // Indoors: mostly room. Streets and yards: slaps off the nearest walls and
+  // the outdoor roll. Open ground: the roll alone, a little quieter.
+  _applySpace(t) {
+    const s = this._space, d = s.dist, up = d[8];
+    let walls = 0, near = 0;
+    for (let i = 0; i < 8; i++) { walls += d[i] <= 6; near += d[i] <= 14; }
+    walls /= 8; near /= 8;
+    const roof = up <= 6 ? 1 : up <= 14 ? .5 : 0;
+    const indoor = roof * (.4 + .6 * walls);
+    // The recorded takes carry their own outdoor decay; dip it indoors.
+    s.tail = 1 - .6 * indoor;
+    s.room.gain.setTargetAtTime(.12 + .5 * Math.min(1, indoor + .3 * walls), t, .3);
+    s.open.gain.setTargetAtTime((1 - .9 * indoor) * (.55 + .35 * near), t, .3);
+    // The two nearest walls beyond 2.5 m each give one slap.
+    const order = [0, 1, 2, 3, 4, 5, 6, 7].filter(i => d[i] > 2.5 && d[i] <= 30).sort((a, b) => d[a] - d[b]);
+    for (const [k, tap] of s.taps.entries()) {
+      const i = order[k];
+      tap.dir = i === undefined ? null : SPACE_DIRS[i];
+      const range = i === undefined ? 30 : d[i];
+      tap.delay.delayTime.setTargetAtTime(2 * range / 343, t, .2);
+      tap.gain.gain.setTargetAtTime(i === undefined ? 0 : .5 * (1 - .6 * indoor) * 8 / (range + 4), t, .2);
+    }
+  }
+
+  _aimTaps(t) {
+    for (const tap of this._space.taps) {
+      if (!tap.dir) continue;
+      const side = .8 * tap.dir.dot(this._right);
+      if (Math.abs(side - tap.side) < .05) continue;
+      tap.side = side;
+      tap.pan.pan.setTargetAtTime(side, t, .05);
+    }
   }
 
   // Reserve three slots for footfalls and one for calls during busy exchanges.
@@ -237,7 +405,7 @@ export class Audio {
     const gain = volume * edge * (blocked ? .48 : 1);
     const air = 18000 / (1 + (d / profile.air) ** 2);
     const cutoff = Math.max(900, blocked ? Math.min(air, profile.wall) : air);
-    const wet = reverb * (.4 + .6 * Math.min(1, d / profile.air));
+    const wet = reverb * (.4 + .6 * Math.min(1, d / (profile.wetAt ?? profile.air)));
     if (t === undefined) {
       input.gain.value = gain;
       lp.frequency.value = cutoff;
@@ -424,15 +592,132 @@ export class Audio {
   }
 
   /**
-   * Procedural gunshot. profile: { punch (Hz), crack (Hz), body, tail, mech, suppressed, volume }
+   * Load the sample layers for these guns: near (first person), world (a
+   * nearby shooter), far (the report and roll from ~100 m) and sup (with a
+   * suppressor attachment). Layers that are not preloaded load on first use.
+   */
+  loadGuns(sets, dir = this.gunDir, layers = Object.keys(GUN_LAYERS)) {
+    this.gunDir = dir;
+    const jobs = [];
+    for (const g of sets) for (const layer of layers) jobs.push(this._loadGun(g, layer, dir));
+    return Promise.all(jobs);
+  }
+
+  _loadGun(sample, layer, dir = this.gunDir) {
+    const key = `${sample}_${layer}`;
+    if (this.buffers.has(key) || this._gunRequests.has(key)) return this._gunRequests.get(key);
+    if (layer === 'sup' && sample === 'vss') return null; // Integral suppressor: near is already suppressed.
+    const job = this.load(key, `${dir}${sample}_${GUN_LAYERS[layer]}.ogg`);
+    this._gunRequests.set(key, job);
+    return job;
+  }
+
+  _gunBuffer(sample, layer) {
+    const list = this.buffers.get(`${sample}_${layer}`);
+    if (list) return list[(Math.random() * list.length) | 0];
+    if (sample) this._loadGun(sample, layer);
+    return null;
+  }
+
+  /**
+   * One gunshot. sound: a weapon's stats.sound ({ sample, samplePitch,
+   * suppressed, integral, punch, crack, body, tail }). pos null is the
+   * player's own gun, otherwise another shooter's muzzle.
+   */
+  shot(sound, pos = null) {
+    if (!this.running) return;
+    if (!pos) return this._ownShot(sound);
+    const d = pos.distanceTo(this.listener.pos);
+    const { sample, suppressed: sup, integral } = sound;
+    const attachment = sup && !integral;
+    // Nearby perspective: the suppressed or world take, or until that loads,
+    // the first-person take (stereo, folded to mono by the panner input).
+    let near = attachment ? this._gunBuffer(sample, 'sup') : this._gunBuffer(sample, 'world'), nearGain = 1.8;
+    if (!near && (near = this._gunBuffer(sample, 'near'))) nearGain = attachment ? .4 : 1;
+    // A suppressed report has no distant roll worth hearing. Otherwise the
+    // far take, report and roll, takes over between ~20 and ~90 m.
+    const far = attachment ? null : this._gunBuffer(sample, 'far');
+    if (!near && !far) return this._synthShot(sound, pos);
+    const x = far ? (near ? THREE.MathUtils.smoothstep(d, 20, 90) : 1) : 0;
+    // The far take carries its own roll, so it needs less of the space.
+    const out = this._out(pos, (sound.volume ?? 1) * (sup ? .5 : 1), {
+      kind: 'shot', duration: .5, reverb: (sup ? .3 : spatial.shot.reverb) * (1 - .6 * x), rolloff: attachment ? .9 : undefined,
+    });
+    const rate = (sound.samplePitch ?? 1) * (1 + (Math.random() * 2 - 1) * .03);
+    const t = this.ctx.currentTime;
+    // The panner takes ~6 dB per doubling of distance beyond 3 m. Past 25 m
+    // give back about 2.7 dB of each doubling so that a fight 100-200 m off
+    // stays audible. A single rifle shot lands about 10 LU under the
+    // player's own at 12 m, 19 LU under at 50 m and 24 LU under at 100 m.
+    // The layers are loudness-matched, so an equal-power crossfade keeps the
+    // level smooth.
+    const reach = Math.min(3, Math.max(1, d / 25) ** .45);
+    if (near && x < 1) this._layer(near, rate, nearGain * Math.sqrt(1 - x) * reach, out, t);
+    if (far && x > 0) this._layer(far, rate, 1.6 * Math.sqrt(x) * reach, out, t);
+  }
+
+  _layer(buffer, rate, gain, out, t) {
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    const g = this.ctx.createGain();
+    g.gain.value = gain;
+    const tail = this._space?.tail ?? 1;
+    if (tail < .97 && buffer.duration > .4) {
+      g.gain.setValueAtTime(gain, t + .12);
+      g.gain.linearRampToValueAtTime(gain * tail, t + .3);
+    }
+    src.connect(g).connect(out);
+    src.start(t);
+    return src;
+  }
+
+  // First person: the near take carries the whole shot (crack, thump and
+  // action, mastered to -1 dBTP). The send gives it the current space.
+  _ownShot(sound) {
+    const { sample, suppressed: sup, integral } = sound;
+    const attachment = sup && !integral;
+    let buffer = attachment ? this._gunBuffer(sample, 'sup') : this._gunBuffer(sample, 'near');
+    let rate = (sound.samplePitch ?? 1) * (1 + (Math.random() * 2 - 1) * .035);
+    let volume = (sound.volume ?? 1) * (integral ? .8 : attachment ? .5 : 1), reverb = sup ? .25 : .55, lp = 0;
+    if (!buffer && attachment) {
+      // Until the suppressed take arrives: the open shot, quieter and darker.
+      buffer = this._gunBuffer(sample, 'near');
+      volume *= .45; rate *= 1.08; lp = 2600;
+    }
+    if (!buffer) return this._synthShot(sound, null);
+    let out = this._out(null, volume, { kind: 'shot', reverb });
+    if (lp) {
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'lowpass'; f.frequency.value = lp;
+      f.connect(out); out = f;
+    }
+    return this._layer(buffer, rate, 1, out, this.ctx.currentTime);
+  }
+
+  /**
+   * Gunshot entry point kept for callers that predate shot(). A positioned
+   * shot with a sample set goes to shot(). The first-person call that used
+   * to sweeten the near sample is no longer needed once that sample is
+   * loaded, because the near take is now a complete, mastered shot.
    */
   gunshot(profile, pos = null) {
     if (!this.running) return;
+    if (profile.sample && pos) return this.shot(profile, pos);
+    if (profile.sample && this.has(`${profile.sample}_near`)) return;
+    this._synthShot(profile, pos);
+  }
+
+  /**
+   * Procedural gunshot for guns without samples, or before they load.
+   * profile: { punch (Hz), crack (Hz), body, tail, mech, suppressed, volume }
+   */
+  _synthShot(profile, pos = null) {
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     const sup = profile.suppressed;
     const volume = (profile.volume ?? 1) * (sup ? .35 : 1);
     // Keep headroom for close sounds and the louder low-frequency profiles.
-    const trim = pos ? .52 / Math.sqrt(Math.max(1, profile.body ?? 1)) : 1;
+    const trim = pos ? .8 / Math.sqrt(Math.max(1, profile.body ?? 1)) : 1;
     const out = this._out(pos, volume * trim, {
       kind: 'shot', reverb: sup ? .12 : undefined, rolloff: sup ? 1.6 : undefined,
     });
@@ -440,25 +725,25 @@ export class Audio {
 
     // 1) Transient snap.
     const n1 = this._noiseSrc(t, 0.03);
-    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = sup ? 1800 : 3000;
-    const g1 = ctx.createGain(); this._env(g1, t, 0.0005, sup ? 0.5 : 1.2, 0.025);
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = sup ? 1800 : 2500;
+    const g1 = ctx.createGain(); this._env(g1, t, 0.0005, sup ? 0.5 : 1.4, 0.02);
     n1.connect(hp).connect(g1).connect(out);
 
     // 2) Low punch: pitch-dropping sine + sub.
     const o = ctx.createOscillator(); o.type = 'sine';
     o.frequency.setValueAtTime((profile.punch ?? 140) * 2.2 * v, t);
     o.frequency.exponentialRampToValueAtTime((profile.punch ?? 140) * 0.45, t + 0.12);
-    const g2 = ctx.createGain(); this._env(g2, t, 0.002, (profile.body ?? 1) * (sup ? 0.6 : 1.4), 0.16);
+    const g2 = ctx.createGain(); this._env(g2, t, 0.002, (profile.body ?? 1) * (sup ? 0.6 : 1.5), 0.16);
     o.connect(g2).connect(out); o.start(t); o.stop(t + 0.3);
 
-    // 3) Noise crack / body.
-    const n3 = this._noiseSrc(t, 0.4);
+    // 3) Blast body: a short band of noise, not a long hiss.
+    const n3 = this._noiseSrc(t, 0.3);
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass';
     bp.frequency.setValueAtTime((profile.crack ?? 1400) * v, t);
-    bp.frequency.exponentialRampToValueAtTime((profile.crack ?? 1400) * 0.35, t + 0.25);
-    bp.Q.value = 0.7;
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = sup ? 2200 : 12000;
-    const g3 = ctx.createGain(); this._env(g3, t, 0.001, sup ? 0.6 : 1.6, (profile.tail ?? 0.25) * (sup ? 0.5 : 1));
+    bp.frequency.exponentialRampToValueAtTime((profile.crack ?? 1400) * 0.4, t + 0.15);
+    bp.Q.value = 0.8;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = sup ? 2200 : 9000;
+    const g3 = ctx.createGain(); this._env(g3, t, 0.001, sup ? 0.6 : 1.4, (profile.tail ?? 0.25) * (sup ? 0.4 : .6));
     n3.connect(bp).connect(lp).connect(g3).connect(out);
 
     // 4) Mechanical action clack (bolt / slide), always heard locally.

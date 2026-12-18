@@ -231,7 +231,7 @@ from Kenney splat masks plus a TextureCan normal.
 
 | ★ | Name / source | Licence (verified) | Format · Size | Notes | Fit | Download |
 |---|---|---|---|---|---|---|
-| ★ | **The Free Firearm Sound Library** — buddingmonkey · [github](https://github.com/buddingmonkey/FreeFirearmsSFXLibrary) | `LICENSE`: "Creative Commons Legal Code — CC0 1.0 Universal" | WAV, multi-mic; full repo ≈ 194 MB (7z on OGA) | Already used for some guns. **Unused folders** cover the new weapons: `AR-15` (33), `AK-47` (51), `Mossberg` (31) and `Nova` (22) pump shotguns, `Mosin Nagant` (27), `1911` (43), `PPSh` (36), `Carl Gustav M45` SMG (37). Close and distant mics, plus mechanical foley | 5 | `git clone --depth 1 --filter=blob:none --sparse https://github.com/buddingmonkey/FreeFirearmsSFXLibrary && cd FreeFirearmsSFXLibrary && git sparse-checkout set "Master Tracks/AR-15" "Master Tracks/Mossberg"` |
+| ★ | **The Free Firearm Sound Library** — buddingmonkey · [github](https://github.com/buddingmonkey/FreeFirearmsSFXLibrary) | `LICENSE`: "Creative Commons Legal Code — CC0 1.0 Universal" | WAV, multi-mic; full repo ≈ 194 MB (7z on OGA) | **Shipped**: every gun bank in `public/assets/audio/guns/` is cut from it (see §5a). Still unused: `Mossberg` (31), `PPSh` (36), `SKS`, `1917`, `Marvel` .22. Close and distant mics, plus mechanical foley | 5 | `git clone --depth 1 --filter=blob:none --sparse https://github.com/buddingmonkey/FreeFirearmsSFXLibrary && cd FreeFirearmsSFXLibrary && git sparse-checkout set "Master Tracks/AR-15" "Master Tracks/Mossberg"` |
 | ★ | **War Ambience Loop** — qubodup · [freesound 239139](https://freesound.org/people/qubodup/sounds/239139/) | CC0 per Freesound listing ("extracted from a video… by a US Government agency, thus public domain") | 24 s loop | Distant small-arms battle bed for "beyond the walls" | 5 | download on page (login) |
 | ★ | **distant explosions** — Kostrava · [freesound 320788](https://freesound.org/s/320788/) | CC0 per listing | ~60 s | Rolling distant artillery; pair with flashes on the clouds | 5 | download on page |
 | ★ | **Rain (loopable)** — Ylmir · [OGA](https://opengameart.org/content/rain-loopable) | CC0 (`publicdomain/zero/1.0`) | 4 loops 25–45 s, OGG/MP3 | Clean rain beds | 4 | `curl -LO "https://opengameart.org/sites/default/files/Rain%20OGG.zip"` |
@@ -243,6 +243,40 @@ from Kenney splat masks plus a TextureCan normal.
 |   | **Gunshot Sounds** — Tabasco · [OGA](https://opengameart.org/content/gunshot-sounds) | CC0 | zip | CZ‑52, Mosin, SKS, shotgun at a range; clipped levels, so use as distant layers | 3 | `curl -LO https://opengameart.org/sites/default/files/sounds.zip` |
 |   | **Kenney UI Audio / Interface Sounds** · [ui-audio](https://kenney.nl/assets/ui-audio), [interface-sounds](https://kenney.nl/assets/interface-sounds) | CC0 | small zips | Menu clicks, confirm/deny, kill-feed ticks (Impact Sounds already used) | 4 | `curl -LO https://kenney.nl/media/pages/assets/interface-sounds/fa43c1dd4d-1677589452/kenney_interface-sounds.zip` |
 | ⚠ | **Sonniss GameAudioGDC bundles** · sonniss.com/gameaudiogdc | Royalty-free, but licence forbids redistributing sounds **as standalone files**. A public repo exposes raw files, so it is **not cleared** for an open-source repo | 20–30 GB/yr | Best quality available (explosions, foley, ambience). Only usable if the repo keeps audio packed/encoded in-game and the team accepts the reading; ask before adopting | — | — |
+
+### 5a. Gun sample banks (shipped, 2026-12 remaster)
+
+All four layers of every gun come from Free Firearm Sound Library master tracks (CC0, no attribution required; credited
+in `README.md` anyway). Each FFSL take is one shot recorded on several mics at once, so the layers of one shot can be
+aligned and mixed. Track names are `Master Tracks/<folder>/<id>.wav`, times are the shot onset in seconds.
+
+| File suffix | Use in `Audio.js` | Format |
+|---|---|---|
+| `_player_near.ogg` | first person (`<gun>_near`, preloaded) | stereo, 48 kHz, Vorbis q4, 1.1–2.2 s, ≤ −1 dBTP after encoding |
+| `_suppressed.ogg` | first person with a suppressor attachment (`<gun>_sup`, loaded on first use) | stereo, q3, 0.4–0.65 s |
+| `_world.ogg` | another shooter nearby, fading out between ~30 and 110 m (`<gun>_world`, loaded on first use) | mono, q3, 0.4–1.0 s |
+| `_enemy_distant.ogg` | another shooter, fading in from ~30 m (`<gun>_far`, loaded on first use) | mono, q2, ~2.4 s report and roll |
+
+| Gun | Near (main + aligned extra mics) | World | Distant (report after the crack) | Suppressed body / crack |
+|---|---|---|---|---|
+| m4a1 | AR-15 D_27@4.787 + D_31@7.172 + D_28@5.462 | AR-15 D_32@5.647 | AR-15 D_26@3.644 | Savage T_15@14.384 / Savage T_31@1.338 |
+| scarl | AR-15 D_29@5.577 + D_32@5.647 + D_30@5.442, 0.965× | AR-15 D_31@12.548 | AR-15 D_25@4.216 | T_15@11.590 / T_31@1.338 |
+| ak74 (and rpk) | AK-47 C_39@3.767 + C_25@4.026 + C_45@3.756 | AK-47 C_28@4.261 | AK-47 C_17@4.404 | T_15@14.384 / T_29@3.357 |
+| mp5a5 | Carl Gustav G_26@3.069 + G_25@2.979 | G_31@3.501 | G_13@3.001 | Walther PPQ X_29@43.730 |
+| vss (integral) | Savage T_15@11.590, 0.9×, + AK-47 C_45 bolt | Savage T_15@14.384, darker | Savage T_21@4.475 | — |
+| m24 | Tikka W_26@8.942 + W_27@8.831 | W_29@11.533 | W_25@7.341 | T_15@11.590 / T_31@1.338 |
+| awm | Mosin Nagant M_20@10.609 + M_19@11.150 | M_21@8.108 | M_25@9.361 | T_15@14.384 / T_29@3.357 |
+| shotgun | Nova O_18@21.604 + O_19@21.327 | O_21@17.542 | O_17@6.769 | T_15@11.590 |
+| p226 | Walther PPQ X_38@6.293 + X_39@6.444 | X_41@4.908 | X_33@5.372 | X_29@43.730 / X_45@0.826 |
+| m1911 | 1911 A_35@5.456 + A_41@5.056 + A_37@5.233 | A_42@5.001 | A_39@5.116 | X_29@20.432 / X_45@0.826 |
+
+Processing (numpy + ffmpeg, kept out of the repo): mics aligned by cross-correlating their high-passed onsets; the
+clipped close-mic crack is rebuilt with oversampled tanh saturation; a "blast body" is the first 10–16 ms convolved
+with a short decaying noise burst; a pitch-dropping sine thump and low-passed noise boom add low end per class;
+EQ cuts 420–550 Hz boxiness and lifts 3–4 kHz and air; a 4× oversampled look-ahead limiter sets true peak
+(re-checked after Vorbis encoding). World and distant layers are loudness-matched (momentary max ≈ −21 LUFS) so the
+engine sets their level. Suppressed layers use the clean muzzle-mic takes recorded indoors (Savage T_15, Walther
+X_29), with a trace of the supersonic crack from a near-front take and the gun's own action transient.
 
 Freesound pages were blocked from this sandbox. Licences above come from the listing text. Re-check the licence badge
 on each page before committing, and log user/ID in credits (qubodup asks for an optional link-back).

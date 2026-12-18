@@ -101,7 +101,7 @@ async function createGame(id) {
   const g = Object.assign(new Game(null, {}), world, {
     settings: { botCount: 4, botDifficulty: 'regular', fov: 100 }, _rigsReady: true,
     charTemplate: new CharacterTemplate(await body('soldier'), { src: {} }, await body('soldier_tac')),
-    audio: { has: () => false, gunshot: noop, footstep: noop, click: noop, impact: noop, explosion: noop },
+    audio: { has: () => false, gunshot: noop, shot: noop, footstep: noop, click: noop, impact: noop, explosion: noop },
     effects: { impact: noop, explosion: noop, muzzleFlash: noop, tracer: noop, decals: { blood: { add: noop } } },
     hud: { show: noop, banner: noop, killfeed: noop },
   });

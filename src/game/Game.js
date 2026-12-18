@@ -329,7 +329,8 @@ export class Game {
   async loadSounds() {
     const a = this.audio;
     const jobs = [];
-    // Other actors use procedural spatial audio. Only the local samples play.
+    // Only the first-person takes preload. The world, far and suppressed
+    // layers load on first use (Audio.shot), so they never delay the menu.
     for (const g of SAMPLE_SETS) {
       jobs.push(a.load(`${g}_near`, `./assets/audio/guns/${g}_player_near.ogg`));
     }
@@ -964,14 +965,9 @@ export class Game {
     const side = shot.yaw / Math.max(1e-4, Math.abs(shot.pitch) + Math.abs(shot.yaw));
     this.fpcam.addKick(pitchSpeed, side * 0.01 * kickScale, -side * 0.014 * kickScale);
     this.viewmodel.onFire(shot);
-    // Audio: sampled shot (near) with pitch variance; procedural low layer for punch.
-    const key = s.sample + '_near';
-    if (this.audio.has(key)) {
-      const sup = s.suppressed;
-      this.audio.play(key, { volume: sup ? 0.32 : 0.95, pitch: (s.samplePitch ?? 1) * (sup ? 1.12 : 1), pitchVar: 0.04, reverb: sup ? 0.12 : 0.4 });
-      if (sup) this.audio.gunshot({ ...s.sound, volume: 0.6 }, null);
-      else this.audio.gunshot({ ...s.sound, volume: 0.35, mech: 0.6 }, null);
-    } else this.audio.gunshot(s.sound, null);
+    // Audio: the gun's mastered near take, or its suppressed take with a
+    // suppressor attached, through the space-aware shot voice.
+    this.audio.shot(s.sound);
     // World muzzle light (lights up the surroundings).
     if (!s.suppressed) this.effects.flashLight(muzzleW.clone().addScaledVector(fwd, 0.3), 18 * flashProfile(s.att.muzzle).light, 0.05, { worldOnly: true });
     if (!s.tube && !(s.modes[0] === 'bolt')) this._ejectShell(false, 0.012);

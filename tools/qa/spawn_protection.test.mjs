@@ -17,7 +17,7 @@ function botFixture() {
     nav: { closest: p => p.clone(), query: { computePath: (a, b) => ({ success: true, path: [a, b] }) } },
     smoke: { blocks: () => false },
     ballistics: { fire: owner => shots.push(owner) },
-    effects: { muzzleFlash: noop }, audio: { gunshot: noop }, alertBots: noop,
+    effects: { muzzleFlash: noop }, audio: { gunshot: noop, shot: noop }, alertBots: noop,
   };
   const add = (team, x, z, yaw) => {
     const b = new Bot(g, team);

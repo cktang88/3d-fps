@@ -119,7 +119,7 @@ async function duels() {
   let seed = 99;
   Math.random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
   game.mode = { teams: true, score: [0, 0], scoreLimit: 50 };
-  game.audio = { footstep() {}, gunshot() {} };
+  game.audio = { footstep() {}, gunshot() {}, shot() {} };
   game.effects = { muzzleFlash() {} };
   game.alertBots = () => {};
   const player = game.player = new Player(game);

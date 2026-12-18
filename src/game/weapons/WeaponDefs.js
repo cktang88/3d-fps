@@ -261,6 +261,7 @@ export function computeStats(id, loadout) {
   s.kick = base.kick * kickMul;
   s.recoveryMul = recMul;
   s.sprintToFire = base.sprintToFire * s2fMul;
-  s.sound = { ...base.sound, suppressed: s.suppressed };
+  // The audio engine picks the gun's sample layers from this.
+  s.sound = { ...base.sound, sample: base.sample, samplePitch: base.samplePitch ?? 1, suppressed: s.suppressed, integral: !!base.integralSuppressor };
   return s;
 }
