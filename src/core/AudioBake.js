@@ -145,57 +145,71 @@ export function* impactVariants(kind, sr) {
  * Impulse response of the listener's space, [left, right]. Seeded so every
  * session hears the same space. Unit energy per channel: the bus gains set
  * the level (the convolver's normalize is off).
+ *
+ * Each ear gets its own noise from its own seed, with the same envelope.
+ * Two independent noises sum without a comb, so a centred source stays
+ * centred and wide, and nothing rings. (Deriving the right ear from the left
+ * through all-pass stages made both ears share a few fixed delays: heard
+ * together they formed a short comb that rang like a pipe.)
  */
 export function spaceIR(kind, sr) {
   const room = kind === 'room';
-  const len = Math.max(2, Math.round(sr * (room ? .8 : 2.8)));
-  const d = new Float32Array(len);
-  const rnd = seeded(room ? 1013 : 7919);
-  let lp = 0;
-  if (room) {
-    // Dense reflections from 2 ms, a 0.55 s decay that darkens as it goes.
-    for (let i = 0; i < len; i++) {
-      const t = i / sr;
-      lp += (.2 + .75 * Math.exp(-t / .05)) * (rnd() - lp);
-      d[i] = lp * Math.exp(-6.9 * t / .55) * Math.min(1, t / .002);
-    }
-    for (let n = 0; n < 12; n++) {
-      const i = Math.round(sr * (.0025 + .03 * (n / 12) ** 1.5 + .0015 * (rnd() + 1)));
-      if (i < len) d[i] += (rnd() < 0 ? -1 : 1) * .8 * (1 - n / 16);
-    }
-  } else {
-    // Outdoors: the ground bounce lives in the dry sound. Then come a
-    // few late echoes off far facades and terrain, on a long tail that
-    // loses its highs: the roll after a shot in a valley or a street.
-    for (let i = 0; i < len; i++) {
-      const t = i / sr, u = Math.max(0, t - .035);
-      lp += Math.max(.035, .5 * Math.exp(-t / .35)) * (rnd() - lp);
-      d[i] = lp * Math.min(1, u / .15) * Math.exp(-6.9 * u / 2.5);
-    }
-    for (let n = 0; n < 9; n++) {
-      const at = .09 + 1.5 * ((n + .5 + .35 * rnd()) / 9) ** 1.6, a = .5 * Math.exp(-at / .9);
-      const i0 = Math.round(at * sr), w = Math.round(sr * (.008 + .012 * at));
-      let e = 0;
-      for (let k = 0; k < w && i0 + k < len; k++) {
-        e += (.25 - .2 * Math.min(1, at)) * (rnd() - e);
-        d[i0 + k] += a * e * 4 * Math.sin(Math.PI * k / w);
-      }
-    }
-  }
-  // The right channel is the left through three all-pass stages: the same
-  // spectrum and decay, so a centred source stays centred, yet decorrelated.
-  const r = d.slice();
-  for (const [ms, g] of [[4.1, .6], [6.7, -.55], [11.3, .5]]) {
-    const k = Math.max(1, Math.round(sr * ms / 1000)), x = r.slice();
-    for (let i = 0; i < len; i++) r[i] = -g * x[i] + (i >= k ? x[i - k] + g * r[i - k] : 0);
-  }
-  for (const c of [d, r]) {
+  const len = Math.max(2, Math.round(sr * (room ? .8 : 2.4)));
+  const ear = seed => room ? roomIR(len, sr, seeded(seed)) : openIR(len, sr, seeded(seed));
+  const out = room ? [ear(1013), ear(2027)] : [ear(7919), ear(6007)];
+  for (const c of out) {
     let energy = 0;
     for (let i = 0; i < len; i++) energy += c[i] * c[i];
     const scale = 1 / Math.sqrt(energy || 1);
     for (let i = 0; i < len; i++) c[i] *= scale;
   }
-  return [d, r];
+  return out;
+}
+
+// A room in a concrete shed or a stair hall: dense from the first
+// millisecond, no isolated early spikes (a regular set of them is what makes
+// a small space sound like a tube), a 0.6 s decay that loses its highs.
+function roomIR(len, sr, rnd) {
+  const d = new Float32Array(len);
+  let lp = 0, hp = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    // Two uniforms: a softer, more Gaussian noise than one.
+    lp += (.12 + .8 * Math.exp(-t / .06)) * (.7 * (rnd() + rnd()) - lp);
+    hp += .004 * (lp - hp);
+    d[i] = (lp - hp) * Math.exp(-6.9 * t / .6) * Math.min(1, t / .004);
+  }
+  return d;
+}
+
+// Outdoors the ground bounce is already in the dry take. What follows is
+// sparse: a few soft, darkening echoes off far facades, banks and the tree
+// line, then a low roll like distant thunder. No dense, bright wash: that is
+// a hall, not a field.
+function openIR(len, sr, rnd) {
+  const d = new Float32Array(len);
+  let lp = 0, lp2 = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr, u = Math.max(0, t - .08);
+    // Low roll: twice smoothed noise, below about 600 Hz, swelling in over
+    // 0.3 s and dying over 2 s.
+    lp += .07 * (rnd() - lp);
+    lp2 += .07 * (lp - lp2);
+    d[i] = 2.2 * lp2 * (1 - Math.exp(-u / .12)) * Math.exp(-6.9 * u / 2);
+  }
+  for (let n = 0; n < 7; n++) {
+    const at = .07 + 1.1 * ((n + .3 + .5 * (rnd() + 1) / 2) / 7) ** 1.7;
+    const a = .55 * Math.exp(-at / .7), i0 = Math.round(at * sr), w = Math.round(sr * (.006 + .02 * at));
+    // Later echoes have travelled further: duller.
+    const k = .5 * Math.exp(-at / .25) + .05;
+    let e = 0, e2 = 0;
+    for (let j = 0; j < w && i0 + j < len; j++) {
+      e += k * (rnd() - e);
+      e2 += k * (e - e2);
+      d[i0 + j] += a * e2 * 5 * Math.sin(Math.PI * j / w) ** 2;
+    }
+  }
+  return d;
 }
 
 /**

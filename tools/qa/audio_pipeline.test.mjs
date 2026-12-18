@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { Audio, BLAST, TIER, VOICE_LIMITS } from '../../src/core/Audio.js';
-import { brownNoise, impactVariants } from '../../src/core/AudioBake.js';
+import { brownNoise, impactVariants, spaceIR } from '../../src/core/AudioBake.js';
 
 let seed = 7;
 Math.random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
@@ -418,4 +418,90 @@ test('an impact costs well under a millisecond once loaded', async () => {
   assert(n > 100, `${n} impacts sounded`);
   console.log(`${each.toFixed(3)} ms per impact call`);
   assert(each < .25, `${each.toFixed(3)} ms per impact`);
+});
+
+// The space around the listener, as the probe sees it (true: the sight line is clear).
+const SPACES = {
+  open: () => true,
+  // A 6 m wide lane between long facades, open above.
+  alley: (a, b) => Math.abs(b.x) <= 3,
+  // An 8 x 6 m room with a 3 m ceiling.
+  indoor: (a, b) => Math.abs(b.x) <= 4 && Math.abs(b.z) <= 3 && b.y <= 3,
+};
+async function spaceAt(name) {
+  const e = await engine();
+  e.audio.lineOfSight = SPACES[name];
+  for (let i = 0; i < 150; i++) e.frame(); // 2.5 s: the probe sweeps every direction twice
+  const s = e.audio._space;
+  return { ...e, room: s.room.gain.value, open: s.open.gain.value, taps: s.taps.map(t => ({ gain: t.gain.gain.value, delay: t.delay.delayTime.value })) };
+}
+
+test('in the open the own shot stays dry: no room, no slaps, a faint late roll', async () => {
+  const { room, open, taps } = await spaceAt('open');
+  assert.equal(room, 0, 'no room send outdoors');
+  assert(taps.every(t => t.gain === 0), 'no slap without a wall');
+  // Own shot send .4 into the roll: its whole wet stays 20 dB under the shot.
+  const [L] = spaceIR('open', 48000);
+  let early = 0;
+  for (let i = 0; i < .04 * 48000; i++) early += L[i] * L[i];
+  assert(20 * Math.log10(.4 * open) < -20, `outdoor wet ${(20 * Math.log10(.4 * open)).toFixed(1)} dB`);
+  assert(early < 1e-4, 'nothing in the first 40 ms outdoors: no short-room colour');
+});
+
+test('an alley gives two distinct, fading slaps; a room gives a room', async () => {
+  const alley = await spaceAt('alley');
+  assert(alley.room < .1, `alley room ${alley.room}`);
+  assert(alley.taps.every(t => t.gain > 0 && t.gain < .3), 'one slap per wall, below the shot');
+  assert(Math.abs(alley.taps[0].delay - alley.taps[1].delay) > .002, 'two equal walls do not fuse into one comb');
+  const room = await spaceAt('indoor');
+  assert(room.room > .45, `indoor room ${room.room}`);
+  assert(room.open < alley.open, 'indoors the outdoor roll gives way');
+});
+
+// The comb behind the "firing in a hollow cylinder" sound: the right ear used
+// to be the left through a fixed all-pass chain, so the ears shared a few
+// short delays, and the mono sum notched like a pipe.
+test('the space impulse responses carry no comb and no short-lag ringing', () => {
+  const sr = 48000;
+  const hp = x => {
+    const w = 2 * Math.PI * 500 / sr, al = Math.sin(w) / 1.414, a0 = 1 + al, c = Math.cos(w);
+    const b0 = (1 + c) / 2 / a0, b1 = -(1 + c) / a0, a1 = -2 * c / a0, a2 = (1 - al) / a0;
+    const y = new Float64Array(x.length);
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < x.length; i++) { const v = b0 * x[i] + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v; }
+    return y;
+  };
+  const fft = (re, im) => {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+    for (let len = 2; len <= n; len <<= 1) {
+      const a = -2 * Math.PI / len;
+      for (let i = 0; i < n; i += len) for (let k = 0; k < len / 2; k++) {
+        const cr = Math.cos(a * k), ci = Math.sin(a * k), p = i + k, q = p + len / 2, vr = re[q] * cr - im[q] * ci, vi = re[q] * ci + im[q] * cr;
+        re[q] = re[p] - vr; im[q] = im[p] - vi; re[p] += vr; im[p] += vi;
+      }
+    }
+  };
+  const power = x => { const n = 1 << Math.ceil(Math.log2(x.length)), re = new Float64Array(n), im = new Float64Array(n); re.set(x); fft(re, im); return re.map((v, i) => v * v + im[i] * im[i]); };
+  const n = Math.round(.3 * sr);
+  const corr = (a, b, lag) => { let s = 0; for (let i = Math.max(0, -lag); i < n && i + lag < n; i++) s += a[i] * b[i + lag]; return s; };
+  for (const kind of ['room', 'open']) {
+    const [L, R] = spaceIR(kind, sr);
+    const l = hp(L), r = hp(R), m = l.map((v, i) => v + r[i]);
+    const el = corr(l, l, 0), er = corr(r, r, 0), em = corr(m, m, 0);
+    let ears = 0, ring = 0;
+    for (let lag = -Math.round(.04 * sr); lag <= Math.round(.04 * sr); lag += 2) ears = Math.max(ears, Math.abs(corr(l, r, lag)) / Math.sqrt(el * er));
+    for (let lag = Math.round(.0015 * sr); lag <= Math.round(.04 * sr); lag++) ring = Math.max(ring, Math.abs(corr(m, m, lag)) / em);
+    assert(ears < .25, `${kind}: the ears share a delay (${ears.toFixed(2)})`);
+    assert(ring < .11, `${kind}: short-lag peak ${ring.toFixed(3)}`);
+    // Mono sum against the two ears' power, per 1/24 octave: no notch series.
+    const pl = power(L), pr = power(R), pm = power(L.map((v, i) => v + R[i])), N = pm.length;
+    let deepest = 0;
+    for (let f = 200; f < 8000; f *= 2 ** (1 / 24)) {
+      let a = 0, b = 0;
+      for (let i = Math.round(f * 2 ** (-1 / 48) * N / sr); i <= Math.round(f * 2 ** (1 / 48) * N / sr); i++) { a += pm[i]; b += pl[i] + pr[i]; }
+      deepest = Math.min(deepest, 10 * Math.log10(a / b));
+    }
+    assert(deepest > -8, `${kind}: mono notch ${deepest.toFixed(1)} dB`);
+  }
 });

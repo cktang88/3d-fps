@@ -43,6 +43,9 @@ function softClipCurve(n = 2048) {
 // surface. A full sweep takes about a second of listener updates.
 const SPACE_DIRS = [...Array.from({ length: 8 }, (_, i) => new THREE.Vector3(Math.cos(i * Math.PI / 4), 0, Math.sin(i * Math.PI / 4))), new THREE.Vector3(0, 1, 0)];
 const SPACE_RANGES = [2.5, 6, 14, 30];
+// Space levels: the room at full enclosure, the outdoor roll on open ground
+// and its rise between walls, and the nearest slap at 6 m.
+export const SPACE_MIX = { room: .55, field: .12, street: .28, slap: .32 };
 const _probe = new THREE.Vector3();
 const _impactAt = new THREE.Vector3(), _ricoDir = new THREE.Vector3();
 const _lp = new THREE.Vector3(), _lf = new THREE.Vector3(), _lu = new THREE.Vector3();
@@ -347,9 +350,13 @@ export class Audio {
     this.reverb = ctx.createGain();
     const space = { dist: new Array(SPACE_DIRS.length).fill(Infinity), dir: 0, range: 0, next: 0, tail: 1, taps: [], verbs: {} };
     if (ctx.createDelay && ctx.createStereoPanner) {
-      const tone = ctx.createBiquadFilter();
-      tone.type = 'bandpass'; tone.frequency.value = 1400; tone.Q.value = .45;
-      this.reverb.connect(tone);
+      // A facade returns the shot broadband, a little dulled by the air and
+      // without the deepest lows. (A band-pass here made every slap nasal,
+      // like a shot down a pipe.)
+      const low = ctx.createBiquadFilter(), tone = ctx.createBiquadFilter();
+      low.type = 'highpass'; low.frequency.value = 160; low.Q.value = .5;
+      tone.type = 'lowpass'; tone.frequency.value = 3200; tone.Q.value = .5;
+      this.reverb.connect(low).connect(tone);
       for (let i = 0; i < 2; i++) {
         const delay = ctx.createDelay(.25), gain = ctx.createGain(), pan = ctx.createStereoPanner();
         delay.delayTime.value = .05; gain.gain.value = 0;
@@ -361,7 +368,7 @@ export class Audio {
       const verb = ctx.createConvolver();
       verb.normalize = false;
       const gain = ctx.createGain();
-      gain.gain.value = kind === 'room' ? .3 : .8;
+      gain.gain.value = kind === 'room' ? 0 : .15;
       this.reverb.connect(verb).connect(gain).connect(this.muffleLP);
       space[kind] = gain;
       space.verbs[kind] = verb;
@@ -540,7 +547,8 @@ export class Audio {
   }
 
   // Indoors: mostly room. Streets and yards: slaps off the nearest walls and
-  // the outdoor roll. Open ground: the roll alone, a little quieter.
+  // a modest outdoor roll. Open ground: almost dry, as a shot in a field is:
+  // the take's own ground bounce and tail, a faint late roll, no room at all.
   _applySpace(t) {
     const s = this._space, d = s.dist, up = d[8];
     let walls = 0, near = 0;
@@ -550,16 +558,21 @@ export class Audio {
     const indoor = roof * (.4 + .6 * walls);
     // The recorded takes carry their own outdoor decay; dip it indoors.
     s.tail = 1 - .6 * indoor;
-    s.room.gain.setTargetAtTime(.12 + .5 * Math.min(1, indoor + .3 * walls), t, .3);
-    s.open.gain.setTargetAtTime((1 - .9 * indoor) * (.55 + .35 * near), t, .3);
-    // The two nearest walls beyond 2.5 m each give one slap.
+    s.mix = { indoor, walls, near, roof };
+    s.room.gain.setTargetAtTime(SPACE_MIX.room * Math.min(1, indoor + .15 * walls * walls), t, .3);
+    s.open.gain.setTargetAtTime((1 - .85 * indoor) * (SPACE_MIX.field + SPACE_MIX.street * near), t, .3);
+    // The two nearest walls beyond 2.5 m each give one slap. A probe range
+    // only bounds the wall (it lies past the previous range): take the
+    // geometric middle of the two. Slaps fade with distance and give way to
+    // the room under a roof.
     const order = [0, 1, 2, 3, 4, 5, 6, 7].filter(i => d[i] > 2.5 && d[i] <= 30).sort((a, b) => d[a] - d[b]);
     for (const [k, tap] of s.taps.entries()) {
       const i = order[k];
       tap.dir = i === undefined ? null : SPACE_DIRS[i];
-      const range = i === undefined ? 30 : d[i];
-      tap.delay.delayTime.setTargetAtTime(2 * range / 343, t, .2);
-      tap.gain.gain.setTargetAtTime(i === undefined ? 0 : .5 * (1 - .6 * indoor) * 8 / (range + 4), t, .2);
+      const far = i === undefined ? 30 : d[i], range = Math.sqrt(far * SPACE_RANGES[Math.max(0, SPACE_RANGES.indexOf(far) - 1)]);
+      // The second slap a touch later, so two equal walls do not fuse into one comb.
+      tap.delay.delayTime.setTargetAtTime(2 * range / 343 * (1 + .11 * k), t, .2);
+      tap.gain.gain.setTargetAtTime(i === undefined ? 0 : SPACE_MIX.slap * (1 - .7 * indoor) * 6 / (range + 6), t, .2);
     }
   }
 
