@@ -616,9 +616,11 @@ test('the own shot gets a body scaled to the gun, behind the crack and under the
     assert(quiet.gain < .5 * b.gain, `${id}: a suppressor takes most of the body`);
   }
   // Long barrels and big calibres: deepest and heaviest. SMGs and pistols: tighter and higher.
+  // Weight is judged against the gun's own take: both carry its level (gainDb).
+  const weight = id => heard[id].gain / 10 ** ((computeStats(id, {}).sound.gainDb ?? 0) / 20);
   for (const deep of ['awm', 'm24', 'rpk']) for (const light of ['mp5', 'p226', 'm4']) {
     assert(heard[deep].pitch < heard[light].pitch, `${deep} deeper than ${light}`);
-    assert(heard[deep].gain >= heard[light].gain, `${deep} heavier than ${light}`);
+    assert(weight(deep) >= weight(light), `${deep} heavier than ${light}`);
   }
   assert(heard.ak.pitch < heard.m4.pitch && heard.m4.pitch < heard.mp5.pitch);
   // Remote shooters get no first-person thud: no mud on the distant takes.
@@ -626,4 +628,57 @@ test('the own shot gets a body scaled to the gun, behind the crack and under the
   audio.shot(computeStats('ak', {}).sound, at(0, -40));
   const bank = new Set(audio._thumps.values());
   assert(!nodes.slice(from).some(n => n.type === 'source' && bank.has(n.buffer)));
+});
+
+// Loudness of each gun's own single shot at gainDb 0: K-weighted LUFS over
+// the first 300 ms, the near take and its thump rendered offline through the
+// real bus (limiter all but idle). Re-measure when a take, the thump or the
+// voicing changes, and retune gainDb in WeaponDefs.
+const RAW_LUFS = { m4: -13.3, ak: -13.0, scar: -12.7, mp5: -14.3, vss: -24.3, rpk: -13.0, m870: -10.6, m24: -11.9, awm: -10.3, p226: -14.9, m1911: -13.5 };
+const CLASSES = { ar: ['m4', 'ak', 'scar'], smg: ['mp5'], lmg: ['rpk'], shotgun: ['m870'], sniper: ['m24', 'awm'], pistol: ['p226', 'm1911'] };
+
+test('guns of a class fire at one level: ARs together, pistols and SMGs under them, heavies at most 1.5 dB over', () => {
+  const ids = [...PRIMARY_LIST, ...SECONDARY_LIST];
+  assert.deepEqual(Object.keys(RAW_LUFS).sort(), [...ids].sort(), 'every gun measured');
+  const gain = id => computeStats(id, {}).sound.gainDb ?? 0;
+  const level = id => RAW_LUFS[id] + gain(id);
+  const mean = list => list.reduce((a, id) => a + level(id), 0) / list.length;
+  for (const [name, list] of Object.entries(CLASSES)) {
+    const l = list.map(level);
+    assert(Math.max(...l) - Math.min(...l) <= 1, `${name} within 1 dB: ${list.map((id, i) => `${id} ${l[i].toFixed(1)}`).join(', ')}`);
+  }
+  const ar = mean(CLASSES.ar);
+  for (const light of ['smg', 'pistol']) {
+    const l = mean(CLASSES[light]);
+    assert(l < ar - .5 && l > ar - 3, `${light} a step under the ARs: ${l.toFixed(1)} vs ${ar.toFixed(1)}`);
+  }
+  for (const heavy of ['lmg', 'shotgun', 'sniper']) for (const id of CLASSES[heavy]) {
+    assert(level(id) >= ar && level(id) <= ar + 1.5, `${id} level with the ARs up to +1.5 dB: ${level(id).toFixed(1)} vs ${ar.toFixed(1)}`);
+  }
+  // The integrally suppressed VSS stays well under the open SMGs.
+  assert(level('vss') <= level('mp5') - 6, 'VSS well below the MP5');
+  // Normalising only ever brought guns down; the M4 and SCAR came down at least 2.5 dB.
+  for (const id of ids) assert(gain(id) <= 0, `${id} no louder than before`);
+  for (const id of ['m4', 'scar']) assert(gain(id) <= -2.5, `${id} at least 2.5 dB down`);
+});
+
+test('the gun level scales the own near take (dry and reverb alike) and its thump', async () => {
+  const { audio, nodes } = await engine();
+  const shot = (sound) => {
+    const from = nodes.length;
+    const near = audio.play('ak74_near', { volume: .95, reverb: .4 });
+    audio.gunshot({ ...sound, volume: .35, mech: .6 }, null);
+    const body = nodes.slice(from).find(n => n.type === 'source' && n !== near);
+    return { near: near._voice.out.gain.value, body: body._voice.out.gain.value };
+  };
+  const s = computeStats('ak', {}).sound;
+  const flat = shot({ ...s, gainDb: 0 }), down = shot({ ...s, gainDb: -6 });
+  assert(Math.abs(flat.near - .95) < 1e-6, 'no gainDb, no change');
+  assert(Math.abs(down.near / flat.near - 10 ** (-6 / 20)) < 1e-6, `near take ${down.near}`);
+  assert(Math.abs(down.body / flat.body - 10 ** (-6 / 20)) < .05, `thump ${down.body} vs ${flat.body}`);
+  // The reverb send hangs off the scaled voice gain, so the room does not grow.
+  const near = audio.play('ak74_near', { volume: .95, reverb: .4 });
+  audio.gunshot({ ...s, gainDb: -6 }, null);
+  const out = near._voice.out;
+  assert([...out.outputs].some(n => n.gain?.value === .4), 'the send taps the scaled voice gain');
 });

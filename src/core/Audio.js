@@ -915,6 +915,8 @@ export class Audio {
     const out = this._out(pos, volume, { reverb, ref, rolloff, kind, duration, moving, tier, voiced });
     if (out === null) return null; // refused by the budget or not finite
     const src = this._playSample(buffer, rate, out, when, actionActive);
+    // The gun's level (sound.gainDb) is applied by the _ownBody call that follows.
+    if (voiced) this._ownNear = { out, volume: Math.min(16, Math.max(0, volume)), t: this.ctx.currentTime };
     if (moving) {
       this._moving.set(src, moving);
       src.addEventListener('ended', this._motionEnded, { once: true });
@@ -1187,6 +1189,14 @@ export class Audio {
   // Called once per shot beside the near take; nothing is synthesised here.
   _ownBody(sound) {
     this._voiceFor(sound);
+    // Per-gun level (WeaponDefs sound.gainDb): guns of a class sit within
+    // 1 dB of each other. It scales the near take just played (dry and its
+    // reverb send alike, so the room does not grow as the gun gets quieter)
+    // and the thump below.
+    const level = 10 ** ((Number.isFinite(sound.gainDb) ? sound.gainDb : 0) / 20);
+    const near = this._ownNear;
+    this._ownNear = null;
+    if (near && this.ctx.currentTime - near.t < .05) near.out.gain.value = near.volume * level;
     // Below ~85 Hz a thump adds sub the takes already have, and only costs headroom.
     const punch = Math.min(175, Math.max(85, Number.isFinite(sound.punch) ? sound.punch : 130));
     let base = THUMP_BANK[0];
@@ -1199,7 +1209,7 @@ export class Audio {
     // Lighter guns (body under 1: SMGs, pistols) fall off fast: tight, and
     // their thinner crack keeps its edge under the limiter.
     const weight = body < 1 ? body ** 3 : Math.min(THUMP.most, 1 + THUMP.weight * (body - 1));
-    const volume = THUMP.gain * weight * muffled;
+    const volume = THUMP.gain * weight * muffled * level;
     const out = this._out(null, volume, { kind: 'shot', reverb: .15, tier: TIER.own, duration: buffer.duration / rate });
     if (!out) return;
     // 6 ms behind the take: still one blast to the ear, the crack leading
