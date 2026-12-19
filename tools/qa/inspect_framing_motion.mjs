@@ -64,7 +64,9 @@ for (const [hz, fov, aspect] of [[60, 52, 16 / 9], [30, 40, 4 / 3], [120, 70, 21
       assert(rate < 80 && last.distanceTo(pivot) * hz < 0.28, label + ' jumped at ' + u);
       assert(yaw >= -2 && yaw < (rig.sidearm ? 39 : 30), label + ' reversed or swung too far at ' + u);
       assert(Math.abs(roll) < 21 && Math.abs(turn.x * degrees) < 18, label + ' twisted at ' + u);
-      assert(rest.distanceTo(pivot) < (rig.sidearm ? 0.13 : 0.10), label + ' reached too far at ' + u);
+      // Rifle reach: 0.10 m at true size, times FP_TUNE gunScale 1.2. The long AK receiver is inspected further out
+      // (FP_TUNE inspectBack) so the larger model stays in frame side-on.
+      assert(rest.distanceTo(pivot) < (rig.sidearm ? 0.13 : 0.12), label + ' reached too far at ' + u);
       last.copy(pivot);
       previous.copy(q);
       const hold = u >= 0.30 && u <= 0.45 ? 0 : u >= 0.65 && u <= 0.77 ? 1 : -1;

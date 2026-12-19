@@ -79,7 +79,9 @@ for (const hz of [30, 60, 120, 240, 'mixed']) {
     // Reverse while still settling, then double-tap into tactical sprint.
     // The quick release's momentum carries into the first frames back,
     // over the full drop between the shoulder and the low sprint carry.
-    key('ShiftLeft', false); replay(1 / 15, 1800);
+    // The release limit is the 1800 px/s set on the true-size model, times FP_TUNE gunScale 1.2: the drawn
+    // muzzle sits 1.2x further from the same pivot, so the same carry rotation sweeps it 1.2x as far on screen.
+    key('ShiftLeft', false); replay(1 / 15, 2160);
     key('ShiftLeft', true); replay(0.1, 1600);
     key('ShiftLeft', false); replay(1 / 30, 1800);
     key('ShiftLeft', true); replay(0.5, 1200);

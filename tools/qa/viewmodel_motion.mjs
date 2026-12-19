@@ -151,7 +151,9 @@ function medianStep(before, after, exiting = false) {
   // Near the bottom edge the shared sample disappears. The exit replay also
   // checks the change in visible vertex count so a one-frame wipe cannot pass.
   if (exiting && offsets.length <= 250) return 0;
-  if (!exiting) assert(offsets.length > 500, 'insufficient glove vertices in both frames');
+  // Sample floor. At gunScale 1.2 the aimed P226 sits 1.2x further out (relief scales with the gun) and the refit
+  // support palm seats lower on the grip, so about 230 of its glove vertices show at ADS (it was about 650).
+  if (!exiting) assert(offsets.length > 200, 'insufficient glove vertices in both frames');
   offsets.sort((a, b) => a - b);
   return offsets[offsets.length >> 1];
 }

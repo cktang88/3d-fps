@@ -327,11 +327,38 @@ previous usable projection. The renderer limits each output dimension to the max
 |---|---|---|
 | Viewmodel camera | **vertical FOV 52°** (82° horizontal at 16:9), near 0.01 m | Separate pass. Independent of the world FOV (default 100° horizontal). The menu "Viewmodel FOV" slider moves it from 40° to 70°. |
 | ADS | viewmodel vFOV drops 10° (`Weapon.vmAdsFovDrop`) | The world camera zooms by the optic magnification |
-| Scale | guns and arms at **real size** (rig GLBs are authored at K = 2 x real; WeaponRoot scale = 1/K) | The hands are 0.18 m from wrist to index tip; every gun matches its real length |
+| Scale | guns drawn at **1.2 x real size** (`FP_TUNE.default.gunScale`), arms at real size (rig GLBs are authored at K = 2 x real; WeaponRoot scale = gunScale/K, the arms are scaled back by 1/gunScale about the firing grip) | The hands are 0.18 m from wrist to index tip. Every reference shooter draws the gun larger than the hands (see "Gun scale and rifle hip framing" below); `GripFitData.js` refits each hold to the larger gun |
 
 Framing is purely angular: scaling the whole viewmodel about the eye changes nothing on screen. Only the pose
 relative to the eye matters, so all targets below are given as camera-space positions (metres, x right, y
 forward, z up) plus the screen positions they produce at vFOV 52°.
+
+### Gun scale and rifle hip framing (2026-12-19)
+
+Measured on 16:9 frames at the default FOV against gameplay captures from Escape from Tarkov, Insurgency: Sandstorm,
+Delta Force, Gray Zone Warfare and Call of Duty: Modern Warfare III (one hip frame each). With guns and gloves both at
+true size, our rifles read small next to the arms: the receiver met the bottom edge across 18-24% of the width and the
+support glove covered 12-15%. In the references the receiver covers 25-40% and the support hand 6.5-10%.
+
+* `gunScale` 1.2 draws every gun 1.2 x real size about the eye. The arms are scaled back to true size about the
+  firing grip, so they stay where they are and the gun is what grows. Per hold, `GripFit.js` / `GripFitData.js`
+  move each palm (mm in the drawn gun frame, no rotation) and re-curl the fingers. The offsets were fitted offline
+  against the glove-surface measure (`tools/qa/glove_surface.mjs`), so contact gaps and overlaps match the true-size
+  holds. Reload, inspect and transfer offsets that are authored in gun millimetres scale with the gun. Scope, reflex
+  and pistol eye relief scale by gunScale, so sights subtend the same angle at ADS; rifle irons keep their relief.
+* `gunBack` (default 1.1; AK 1.05, M24 1.05, MP5 1.25, AWM 0.9) keeps the hip sight on its authored view ray, this
+  much further out. `hipAim` re-aims that ray as a % of the 16:9 frame (AWM [66, 48]). `inspectBack` (AK 1.18,
+  MP5 1.15, VSS 1.02) eases the long receiver to a different depth over the first and last third of the inspection,
+  so it stays in frame side-on without stepping.
+* `CarryPose` keys carry a `grow` refit (wrist in gun mm, thumb and per-finger curl in degrees, at 1.2 x and scaled
+  with gunScale) for the larger magazine, fitted against grip_motion and long_grip_motion. The M24 bolt cycle has a
+  `donorAdjust` (gun mm) so the true-size glove still reaches the drawn bolt mid-clip and clears it late.
+* Result at the default FOV (receiver width at the bottom edge / support glove width, % of 16:9 width): M4 27 / 12,
+  AK 25 / 11, SCAR 35 / 11, MP5 30 / 9, AWM 24 / 8, VSS and M24 glove 9 (their scoped silhouettes make the
+  bottom-edge receiver measure unstable: 12-31% across small depth changes). The M4 glass sits at (65%, 56.5%),
+  and every rifle's projected centreline meets the bottom edge at 66-80% of the width (carry_framing_motion).
+  Remaining gaps: the M870 (receiver about 12.5%, glove 12.7%) and the RPK (about 23%). The M870 carry is a steep,
+  narrow diagonal, and widening it needs a new hip rotation rather than more scale.
 
 ### Leaning around cover
 

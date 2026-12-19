@@ -140,7 +140,9 @@ for (const width of [21, 32]) for (const underbarrel of [undefined, 'vgrip']) {
     }
     assert(visible >= (cancel ? 3 : 5) && Number.isFinite(edge) && camera.fov > 69.9, label + ' missed the return');
     assert(g.currentWeapon === w && !view.holstering && w.state !== 'reload', label + ' did not finish');
-    assert(edge < 0 && peak < (width === 21 ? 0.10 : 0.13), label + ' sleeve opened or stretched ' + peak);
+    // 32:9: 0.13 at true size. With the gun drawn 1.2x (FP_TUNE gunScale), the plain reversal at 0.625 reaches its
+    // charging handle about 20% further from the true-size shoulder and peaks at 14%.
+    assert(edge < 0 && peak < (width === 21 ? 0.10 : 0.15), label + ' sleeve opened or stretched ' + peak);
     assert(twist < (cancel ? 35 : 18) && step < (cancel ? 18 : 10), label + ' crease or wrist jump ' + twist + '/' + step);
     console.log(label, 'upper arm error', (peak * 100).toFixed(2) + '%, twist', twist.toFixed(1),
       'degrees, max wrist step', step.toFixed(1), 'degrees');

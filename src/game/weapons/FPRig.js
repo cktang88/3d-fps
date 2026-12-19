@@ -62,12 +62,14 @@ export const FP_TUNE = {
   // hands read 1.3-2x too large next to the gun against CoD / BF / Insurgency / Tarkov / Delta Force frames
   // (pistol hands 26% of the screen width vs 18-26%, median 20%; rifle receiver at the bottom edge 16-22% vs 25-40%).
   // The arms keep their size and their place on the grip; the support hand follows its grip on the larger gun.
+  // Rifle hip (gunBack / hipAim per model, docs/FP_FRAMING.md): the receiver meets the bottom edge at 24-35% of
+  // the width (Tarkov, Sandstorm, Delta Force, Gray Zone, MWIII: 25-40%) with the glass / rear sight at x 58-66%,
+  // y 44-57%; the RPK (23%) and the M870's steep carry (12.5%) stay narrower.
   // gunBack: at the hip the sight stays on its authored view ray, this much further out, so the hip framing
   // (glass at 65% / 56%, centreline into the bottom edge at 70-76%) holds: on screen the gun grows 1.2 / 1.1 = 1.09x
   // and the hands shrink 1 / 1.1. Rifle irons / dots keep their ADS eye relief; handgun relief scales with gunScale.
-  // OFF (1) until the hand contacts are refitted: true-size gloves on a 1.2x gun bury the fingers 3-10 mm in the
-  // grips and handguards (grip / long_grip / smg_grip / sidearm / m24 / vss_cuff motion). Preview: window.__vmGunScale.
-  default: { gunScale: 1, gunBack: 1.1, opticScale: 0.82, reloadPos: [-0.025, -0.05, -0.01], reloadRot: [-0.08, 0.08, -0.3],
+  // The true-size gloves would sink 3-10 mm into the larger grips and handguards: GripFit.js refits every hold.
+  default: { gunScale: 1.2, gunBack: 1.1, opticScale: 0.82, reloadPos: [-0.025, -0.05, -0.01], reloadRot: [-0.08, 0.08, -0.3],
     // Sprint carry, turned about the firing hand: cm right / up / back, pitch / yaw / roll deg
     // (ViewModel._updateRig). Low ready: muzzle down and left, canted to show the receiver's
     // right side. ViewModel also draws the gun in toward the chest by its hip depth.
@@ -79,10 +81,10 @@ export const FP_TUNE = {
   // cover top sits 1.5 mm (K-space) under this line, as on the real rifle.
   // hipPush: hip pose scaled about the eye (same screen position, smaller / further out; review vs refs, round 2).
   // Empty reloads: 'rack' (charging handle, rackRoll = cant while racking, deg) or 'release' (bolt catch, default).
-  ak47: { ironRear: [0, 0.1005, -0.645], ironFront: [0, 0.1005, -1.375], rail: [0, 0.0956, -0.492], hipPush: 1.05, emptyAction: 'rack', rackRoll: 18, boltTravel: 0.13, boltHand: [0.05, -0.14, 0.08] },
+  ak47: { gunBack: 1.05, inspectBack: 1.18, ironRear: [0, 0.1005, -0.645], ironFront: [0, 0.1005, -1.375], rail: [0, 0.0956, -0.492], hipPush: 1.05, emptyAction: 'rack', rackRoll: 18, boltTravel: 0.13, boltHand: [0.05, -0.14, 0.08] },
   scarl: { ironRear: [0, 0.2655, 0.2311], ironFront: [0, 0.2777, -0.514], rail: [0, 0.1879, -0.058], hipPush: 1.15, emptyAction: 'rack', rackRoll: -24, boltTravel: 0.12, boltHand: [-0.06, -0.06, 0.08] },
   // MP5: diopter drum aperture centre / front post tip inside the hood.
-  mp5a5: { ironRear: [0, 0.238, 0.0978], ironFront: [0, 0.254, -0.5722], rail: [0, 0.2286, -0.21], hipPush: 1.12, emptyAction: 'rack', rackRoll: -24, boltTravel: 0.12, boltHand: [-0.05, -0.06, 0.08] },
+  mp5a5: { gunBack: 1.25, inspectBack: 1.15, ironRear: [0, 0.238, 0.0978], ironFront: [0, 0.254, -0.5722], rail: [0, 0.2286, -0.21], hipPush: 1.12, emptyAction: 'rack', rackRoll: -24, boltTravel: 0.12, boltHand: [-0.05, -0.06, 0.08] },
   // Remington: ghost ring on the receiver + the authored bead.
   // Shell loading: canted top-right so the loading port (receiver underside) faces the eye, barely lowered; the palm
   // brings each shell up under the port and thumbs it in (ViewModel._supportArmOffset).
@@ -100,9 +102,10 @@ export const FP_TUNE = {
   m1911: { ironRelief: 0.32, dotRelief: 0.4, shoulderOffset: [0, -0.21, -0.02], supportGrip: { off: [-0.006, -0.052, 0.002], rot: [0, 0, 0] }, hipPush: 1.25, supportFingers: [0.25, 0.25],
     adsHandsDrop: [0, -0.025, 0.016], sprintPose: [5.8, -2.9, 2.2, 14.4, -3.6, -10.8], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1297, 0.1299], ironFront: [0, 0.1287, -0.1954], rail: [0, 0.1281, 0.045] },
   // Fixed-scope precision platforms: the authored scope glass defines the optical axis.
-  vss: { integratedScope: true, hipPush: 1.52, hipPushWide: 1.2 },
-  m24: { integratedScope: true, hipPush: 1.16, hipPushWide: 1, shoulderOffset: [0, -0.34, -0.1], donorReach: [0, 0.46, 0.52, 0.12] },
-  awm: { integratedScope: true, hipPush: 1.25, hipPushWide: 1, shoulderOffset: [0, -0.22, -0.03] },
+  vss: { inspectBack: 1.02, integratedScope: true, hipPush: 1.52, hipPushWide: 1.2 },
+  m24: { gunBack: 1.05, integratedScope: true, hipPush: 1.16, hipPushWide: 1, shoulderOffset: [0, -0.34, -0.1], donorReach: [0, 0.46, 0.52, 0.12],
+    donorAdjust: { mid: [-4, 4, 0], late: [0, -3, 0] } },
+  awm: { gunBack: 0.9, hipAim: [66, 48], integratedScope: true, hipPush: 1.25, hipPushWide: 1, shoulderOffset: [0, -0.22, -0.03] },
 };
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();

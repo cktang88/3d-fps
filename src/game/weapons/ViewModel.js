@@ -24,6 +24,7 @@ import { FlashBurst } from '../../render/FlashBurst.js';
 import { Impulse } from './Impulse.js';
 import { FLIP_RATE, KICK, SLIDE, FLASH as SIDEARM_FLASH, slideStroke } from './SidearmKick.js';
 import { WallClearance, measureReach } from './WallClearance.js';
+import { applyGripFit, findGripFit } from './GripFit.js';
 import { PlayerBody } from '../PlayerBody.js';
 
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -70,6 +71,7 @@ const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _v = new THREE.Vector
 const _k = new Array(6), _e = new THREE.Euler(), _pv = new THREE.Vector3(), _pole = new THREE.Vector3();
 // Camera-space offsets for the relaxed pose. A shared world camera must
 // not shift just because a different model fills more of the foreground.
+const HIP_TAN = Math.tan(26 * Math.PI / 180);
 const carryOffset = {
   // Camera right, up, and optionally back, in metres at the authored scale.
   m4a1: [-0.003, -0.013], ak74: [0.002, -0.013], scarl: [0.002, -0.023],
@@ -91,6 +93,7 @@ const ELBOW_POLE_L = [-0.5, -0.85, 0.15];
 const SHOULDER_BACK_L = [-0.04, -0.03, 0.07];
 // Magazine pouch / belt (view space, m): below the bottom-left of the frame, close to the body.
 const POUCH = [-0.12, -0.42, -0.08];
+const _eye = new THREE.Vector3();
 
 function find(root, name) {
   let r = null;
@@ -702,6 +705,9 @@ export class ViewModel {
         rig.fp.bias = hand.sub(G).multiplyScalar(1 - 1 / gunScale);
         rig.fp.homeL = null;
       }
+      // Refit the holds to the larger gun (GripFit.js). __vmGripFit: offline fitting / review.
+      const gripFit = gunScale !== 1 ? (window.__vmGripFit !== undefined ? window.__vmGripFit : findGripFit(modelKey, att)) : null;
+      if (gripFit) applyGripFit(rig, gripFit);
       rig.pump = find(gun, 'Pump');
       rig.pumpHome = rig.pump ? rig.pump.position.clone() : null;
     } else if (armsSrc) {
@@ -747,8 +753,9 @@ export class ViewModel {
     rig.adsRot = new THREE.Euler().setFromQuaternion(qAds);
     // gunScale: magnified glass keeps its tuned sight picture and handguns their sight size (slide 4.6% of the width,
     // docs/FP_FRAMING.md): the eye backs off with the larger gun, so the hands step out with it and read smaller.
-    // Rifle irons and dots keep their relief, so the gun reads larger against the hands.
-    const back = rig.sidearm ? gunScale : 1;
+    // Reflex / holo windows too (the larger receiver would rise into the window). Rifle irons keep their relief,
+    // so the gun reads larger against the hands.
+    const back = rig.sidearm || a.reticle ? gunScale : 1;
     const relief = a.overlay ? 0.3 * gunScale : a.lens ? (tune.scopeRelief ?? 0.12) * gunScale
       : (a.reticle ? (tune.dotRelief ?? 0.3) : (tune.ironRelief ?? 0.26)) * back;
     rig.ads = a.point.clone().multiplyScalar(scale).applyQuaternion(qAds).negate().add(new THREE.Vector3(0, 0, -relief));
@@ -1301,9 +1308,21 @@ export class ViewModel {
     }
     const pos = _posePos.copy(rig.hip).multiplyScalar(push);
     if (rig.hipSight) {
-      // gunScale: put the sight back on the ray it had at true size, gunBack (FP_TUNE) times as far out.
-      const back = window.__vmGunBack ?? rig.tune.gunBack ?? 1;
-      pos.multiplyScalar(back).addScaledVector(rig.hipSight, back - rig.gunScale);
+      // gunScale: put the sight back on the ray it had at true size, gunBack (FP_TUNE) times as far out. hipAim
+      // (FP_TUNE, % of a 16:9 frame at the default 52 deg) moves that ray: the camera-space framing of the
+      // gameplay references (docs/FP_FRAMING.md), so it holds across foreground FOVs like the authored pose.
+      const baseBack = window.__vmGunBack?.[rig.poseKey] ?? rig.tune.gunBack ?? 1;
+      // inspectBack (FP_TUNE): a long receiver turned side-on needs more depth than its hip carry. Eased over the
+      // first and last third of the inspection so the depth change stays slower than the turn itself.
+      const inspectBack = window.__vmInspectBack?.[rig.poseKey] ?? rig.tune.inspectBack ?? baseBack;
+      const depthBlend = Math.min(this._inspectWeight ?? 0, this.inspectT ? smoothstep(Math.min(1, 3 * Math.min(this.inspectT, 1 - this.inspectT))) : 0);
+      const back = THREE.MathUtils.lerp(baseBack, inspectBack, depthBlend);
+      const aim = window.__vmHipAim?.[rig.poseKey] ?? rig.tune.hipAim;
+      if (aim) {
+        const depth = -(pos.z + rig.hipSight.z) * back;
+        pos.set((aim[0] / 50 - 1) * HIP_TAN * 16 / 9, (1 - aim[1] / 50) * HIP_TAN, -1).multiplyScalar(depth)
+          .addScaledVector(rig.hipSight, -rig.gunScale);
+      } else pos.multiplyScalar(back).addScaledVector(rig.hipSight, back - rig.gunScale);
     }
     pos.lerp(rig.ads, adsE);
     const rot = _poseRot.set(
@@ -1748,7 +1767,8 @@ export class ViewModel {
     });
     const t = A.at('Reload', progress);
     if (!rig.fp.homeL) rig.fp.captureHome(rig.root);
-    const K = 1 / rig.scale;
+    // Clip metres are gun metres: the template's palm and magazine tracks grow with the drawn gun (gunScale).
+    const K = rig.gunScale / rig.scale;
     const { well, parInv } = rig.magHome;
     A.mag(t, R.m);
     A.handL(t, R.h);
@@ -1758,7 +1778,7 @@ export class ViewModel {
     // so the hand drops out of the bottom of the frame whatever the reload cant; the magazine moves with the hand.
     // (Gun-space pouch offsets swung "down-left" round to "left and up" with the cant: round 1's left-edge "dark blob".)
     // Use the prop's displacement in clip metres. The wrist has a nonzero offset even at rest and after seating.
-    const far = smoothstep(clamp((R.m.p.length() - 0.12) / 0.25, 0, 1));
+    const far = smoothstep(clamp((R.m.p.length() * rig.gunScale - 0.12) / 0.25, 0, 1)); // drawn displacement
     const shift = _pv.set(0, 0, 0);
     if (far > 0) {
       const belt = rig.root.worldToLocal(this.viewCam.localToWorld(_v.fromArray(rig.tune.pouch || POUCH)));
@@ -1783,6 +1803,19 @@ export class ViewModel {
       else prepareLongTransfer(rig, p, q, R.h.hold);
     }
     alignCarry(rig, p, q, magRoot, R.m.q, R.h.w, R.h.hold);
+    if (far > 0) {
+      // The drawn gun (gunScale) swings the pouch run level with the eye below the frame: keep the wrist at least
+      // 4 cm in front of the camera plane, moving the magazine with it.
+      // Soft limit: eases in from 7 cm, so the wrist cannot step.
+      const eye = this.viewCam.worldToLocal(rig.root.localToWorld(_eye.copy(p)));
+      const over = eye.z + 0.07;
+      if (over > 0) {
+        eye.z -= far * (over < 0.06 ? over * over / 0.12 : over - 0.03);
+        const moved = rig.root.worldToLocal(this.viewCam.localToWorld(eye));
+        magRoot.add(moved).sub(p);
+        p.copy(moved);
+      }
+    }
     rig.magazine.position.copy(magRoot).applyMatrix4(parInv);
     rig.magazine.quaternion.copy(R.m.q).multiply(rig.magHome.q);
     rig.magazine.visible = true;
@@ -1829,7 +1862,7 @@ export class ViewModel {
       if (this.reloading.highExit && !arm?.unwind) {
         // Pass outside the prop and rejoin from below, as on the full return.
         const h = 1 - fade, arc = 4 * fade * h;
-        const mm = 0.001 * (0.58 + 0.42 * smoothstep(this.reloading.highExit)) / rig.scale;
+        const mm = 0.001 * (0.58 + 0.42 * smoothstep(this.reloading.highExit)) * rig.gunScale / rig.scale;
         p.x -= mm * arc * (170 - 130 * h * h);
         p.y += mm * (arc * (230 * h - 180 * fade + 40 * arc) - 2200 * h * fade ** 12);
       }
@@ -1989,7 +2022,7 @@ export class ViewModel {
     // again by (1 - fade), so the arc peaks at 32 mm left, 11 mm toward the camera.
     const fade = this.reloading?.fade ?? 0;
     if (fade && hold) {
-      const arc = fade * (1 - fade) * hold / rig.scale;
+      const arc = fade * (1 - fade) * hold / rig.scale; // camera mm: the glove clears the edge by the same reach at any gunScale
       hp.x -= 0.216 * arc;
       hp.z += 0.072 * arc;
     }
@@ -2122,6 +2155,14 @@ export class ViewModel {
       // about the original glove, then release the clip before its final wide flourish.
       const home = rig.fp.homeL, k = 1 - phase(u, [0.65, 0.86]);
       p.sub(home.p).multiply(_v.fromArray(reach)).multiplyScalar(k).add(home.p);
+      // donorAdjust (FP_TUNE, gun mm): the true-size glove on the drawn gun (gunScale) falls short of the mid-clip
+      // contact [mid] and lies on the mesh late in the empty clip [late].
+      const adjust = rig.tune.donorAdjust;
+      if (adjust) {
+        const mm = 0.001 * rig.gunScale / rig.scale;
+        p.addScaledVector(_v.fromArray(adjust.mid), mm * k * phase(u, [0.1, 0.3]) * (1 - phase(u, [0.43, 0.5])));
+        p.addScaledVector(_v.fromArray(adjust.late), mm * phase(u, [0.55, 0.62]) * (1 - phase(u, [0.7, 0.78])));
+      }
       // Let the fingertips clear the underside before lifting back into the grip.
       // _solveLeft applies the remaining weight to the position, including this offset.
       const remaining = k * (1 - (this.reloading?.fade ?? 0));

@@ -49,6 +49,7 @@ const KEYS = {
 };
 
 const target = new Vector3();
+const _pres = new Vector3(), _grow = new Vector3();
 
 // The incoming wrist and orientation are the final pose of the carry clip.
 export function alignContact(rig, p, q, reach, pull, back, travel, fade = 0) {
@@ -58,7 +59,7 @@ export function alignContact(rig, p, q, reach, pull, back, travel, fade = 0) {
   if (!key) return null;
   const pose = rig.contactPose ??= buildHandPose(rig, key);
   pose.highReach = !!key.presentation && !back;
-  const mm = 0.001 / rig.scale;
+  const mm = 0.001 * (rig.gunScale ?? 1) / rig.scale; // gun mm: grows with the drawn gun (gunScale)
   if (travel) {
     // Transform the full animated point. The prop parent can be scaled relative
     // to the root. Keep the wrist at the end of its stroke as the mesh releases.
@@ -122,7 +123,14 @@ export function alignContact(rig, p, q, reach, pull, back, travel, fade = 0) {
     }
     // Move the high reach and its prop together so the sleeve clears
     // the left edge without pulling the fingertips off the mesh.
-    if (key.presentation) rig.root.position.addScaledVector(key.presentation, k * (1 - fade));
+    // The drawn gun (gunScale) puts the charging handle further from the true-size shoulder. At 1.2x, present it
+    // twice as far across and toward the camera (1.5x as far down, so the fingertip stays above the bottom edge),
+    // so the high reach does not lengthen the upper sleeve.
+    if (key.presentation) {
+      const grow = 5 * ((rig.gunScale ?? 1) - 1);
+      _pres.copy(key.presentation).multiply(_grow.set(1 + grow, 1 + grow / 2, 1 + grow));
+      rig.root.position.addScaledVector(_pres, k * (1 - fade));
+    }
     // Give the turning wrist room at wide FOV without stretching the upper sleeve.
     if (unwind) rig.root.position.x -= 0.018 * arc * (1 - fade);
     // Lower the full presentation as the raised glove crosses the top edge.
@@ -137,11 +145,13 @@ export function alignContact(rig, p, q, reach, pull, back, travel, fade = 0) {
     p.z += mm * 36 * arc * (1 - k);
   }
   if (key.shoulder) {
-    // Move the elbow and shoulder together before the reach fully extends.
+    // Move the elbow and shoulder together before the reach fully extends (metres, times gunScale: the reach
+    // target sits that much further out on the drawn gun).
     const arm = pose.arm ??= {
-      shoulder: new Vector3().fromArray(key.shoulder), pole: new Vector3().fromArray(key.pole),
+      shoulder: new Vector3().fromArray(key.shoulder).multiplyScalar(rig.gunScale ?? 1), pole: new Vector3().fromArray(key.pole),
     };
     arm.unwind = unwind;
+    arm.fade = fade;
     arm.weight = phase(k, [0, 0.86]) * (1 - fade);
   }
   return pose;

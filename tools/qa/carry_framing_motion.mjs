@@ -30,7 +30,10 @@ for (const [slot, id] of ids.entries()) {
   const axis = new Vector3(0, 0, -1).applyQuaternion(rig.root.quaternion).applyMatrix4(camera.projectionMatrix);
   const nearX = 50 * (1 + tip.x + (tip.x - axis.x) * (-1 - tip.y) / (tip.y - axis.y));
   if (!rig.sidearm) {
-    assert(nearX > 69 && nearX < 80, id + ' projected rear at ' + nearX);
+    // Rifle hip refs (docs/FP_FRAMING.md: Tarkov, Sandstorm, Delta Force, Gray Zone, MWIII): the receiver enters the
+    // bottom edge across 25-40% of the width, its centreline at 66-80%. The larger rifles (FP_TUNE gunScale / gunBack)
+    // sit lower-left than the 69% floor the smaller set kept.
+    assert(nearX > 66 && nearX < 80, id + ' projected rear at ' + nearX);
     if (id === 'm4') {
       const glass = rig.aim.point.clone().applyMatrix4(rig.root.matrixWorld).project(camera);
       assert(Math.abs(glass.x - 0.30) < 0.03 && Math.abs(glass.y + 0.12) < 0.05,

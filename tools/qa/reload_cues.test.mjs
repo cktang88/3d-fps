@@ -61,7 +61,9 @@ function measureReload(rig, rows, type, action) {
     ev.seat = first(mag, d => d < 0.005 * max, top)[0];
     if (!rig.sidearm) {
       // The old magazine stops at the pouch: the first turn of its outward travel (the hand carries the new one on).
-      ev.pouch = first(mag, (d, t, i) => d > 0.85 * max && mag[i + 1]?.[1] < d)[0];
+      // 0.82 of the furthest point (0.85 at true size): the belt point is body-fixed, so with the gun drawn 1.2x
+      // (gunScale) the pouch turn sits at 83-89% of the new magazine's later reach, not 92-95%.
+      ev.pouch = first(mag, (d, t, i) => d > 0.82 * max && mag[i + 1]?.[1] < d)[0];
       // The new magazine's lip reaches the well: the closest point before the final push.
       let i = mag.findIndex(r => r[0] === ev.seat) - 1;
       while (i > 0 && mag[i - 1][1] >= mag[i][1]) i--; // back up the final push

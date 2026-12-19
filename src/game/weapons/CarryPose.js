@@ -8,34 +8,42 @@ const KEYS = {
   m4Vertical: {
     wrist: [-57.3, -123.1, 81.1, 18.4, -8, 13.4], curl: [41.3, 24.9, 15.8, 40.2, 39, 41.7, 50.2, 28.7, 38.5, 35.6, 38.4, 41.9],
     thumb: [-152.5, 59.4, -40.9, 125.7, 62.5, 182.5, 126.6, 83.2, 135.8],
+    grow: { wrist: [-1.5, 0.75, 3.75], thumb: [6, 6, 6], curl: [-6, 6, 0, 0] },
   },
   m4: {
     wrist: [-55.9, -119.7, 88.8, 19.5, -6.5, 2.5], curl: [30.1, 20.6, 42, 40.2, 30.2, 39.2, 46.2, 28.5, 34.7, 33.1, 34, 43.7],
     thumb: [-149.2, 17.5, -45.8, 120.3, 78.7, 182.8, 137.7, 65.1, 136.2],
+    grow: { wrist: [7, 3, 3], thumb: [8, 0, 0], curl: [16, -8, 0, 0] },
   },
   ak: {
     wrist: [-51, -140.8, 60.2, 30.5, -4.9, 6.3], curl: [34.3, 22.6, 32.8, 38.1, 30.2, 38.8, 41.7, 23.3, 36, 27.2, 23.1, 52.1],
     thumb: [-131.1, 15.8, -55.9, 117.2, 67.4, 182, 133.8, 72.1, 133.6],
+    grow: { wrist: [-3, -6.5, -4], thumb: [-21, 0, 0] },
   },
   rpk: {
     wrist: [-92.9, -91.7, 64.1, 13.1, -16.9, -4.1], curl: [51.5, 25.2, 27.6, 51.1, 18.2, 31.9, 32.3, 86.8, 47.6, 19.4, 9.8, 30.1],
     thumb: [-151.4, 31.5, -38.6, 181.2, 31.9, 255.3, 73.3, 64.8, 147.5],
+    grow: { wrist: [-12, -2, 3], thumb: [-12, 0, 0], curl: [-6, 0, 0, -6] },
   },
   scar: {
     wrist: [-52.4, -131.5, 94, 14.7, 1, -6.4], curl: [43.8, 18.1, 23.4, 44.6, 69.9, 57.7, 47.3, 22.9, 34.6, 47.3, 68.5, 50.7],
     thumb: [-118.4, 4.4, -56.3, 118.3, 87.3, 204.5, 125.2, 79.4, 135.7],
+    grow: { wrist: [6, 12, 0], thumb: [0, 12, 0], curl: [12, 0, 0, 0] },
   },
   mp5: {
     wrist: [-46.6, -132.7, 97.7, 21.9, -0.2, -6.6], curl: [43.8, 28.6, 36.9, 48.4, 35, 37.3, 30.7, 84.8, 68.6, 49.1, 27.2, 38.5],
     thumb: [-136.1, 34.2, -67.3, 129.6, 73.9, 178.7, 128.9, 68.8, 138.6],
+    grow: { wrist: [3, 0, 0], thumb: [0, 0, 0], curl: [-6, -6, 6, 0] },
   },
   vss: {
     wrist: [-53.3, -100.4, 91.8, 13.3, -9.6, 5.7], curl: [28.4, 23.9, 33.9, 22.4, 33.9, 43.8, 66, 59.1, 40.3, 79.7, 36.6, 30.4],
     thumb: [-136.2, 29.4, -63.8, 129.5, 75.2, 174.3, 134.2, 86.6, 133.1],
+    grow: { wrist: [8, 11, -6.5], thumb: [16, 0, 0], curl: [0, 0, -16, -16] },
   },
   awm: {
     wrist: [-52.1, -124.8, 105.1, 6.7, -0.2, 3.6], curl: [29.3, 14.1, 30, 13.5, 33.3, 56.5, 33.7, 99.6, 21.9, 106.2, 51.9, 29.2],
     thumb: [-157, 17.1, -48.7, 198, 23.9, 251.8, 133.3, 59.7, 129.7],
+    grow: { wrist: [3, 0, 0], thumb: [0, 0, 0] },
   },
   p226: {
     wrist: [-30.7, -18.8, 94.5, 16.6, 4.8, -1.5], curl: [37.1, 31.8, 39.6, 50.9, 32.5, 35.8, 58, 36.8, 23.8, 54.6, 40.1, 40.4],
@@ -52,14 +60,17 @@ const EXTENDED = {
   ak: {
     wrist: [-52.6, -140.9, 58.1, 31.2, -3.3, 5.6], curl: [32, 26.1, 37, 39.5, 27.9, 37.8, 43.7, 23.7, 36, 36, 19.6, 44.8],
     thumb: [-135.8, 22.5, -57.5, 116.5, 64.7, 182.6, 132.7, 70.6, 132.5],
+    grow: { wrist: [-3, -3.5, -7], thumb: [-27, 0, 0] },
   },
   mp5: {
     wrist: [-46.9, -134.9, 97.9, 22.6, -1.8, -7.2], curl: [40.3, 27.9, 37.6, 46.4, 33.2, 38.3, 32.4, 89.1, 66.6, 49.9, 25.7, 37.9],
     thumb: [-132, 29.8, -69.5, 124.4, 70.1, 175.3, 131.5, 72.5, 134.8],
+    grow: { wrist: [0, 0, 0], thumb: [-12, 6, 6], curl: [-6, -6, 6, 0] },
   },
   vss: {
     wrist: [-34.4, -129.1, 107, 17, 2.2, 15], curl: [20.8, 31.9, 40.3, 19.1, 18.6, 44.2, 98.9, 28.6, -4.3, 72.9, 48.9, 39.2],
     thumb: [-118.1, 50.2, -69, 116.5, 97.3, 192.5, 137.4, 71.1, 129.9],
+    grow: { wrist: [-8, -8, 8], thumb: [0, -16, -16], curl: [0, -16, 16, 0] },
   },
 };
 
@@ -78,6 +89,10 @@ export function buildHandPose(rig, key) {
   const fp = rig.fp, left = fp.fingers.L;
   const fingers = [...left.index, ...left.others];
   const offset = new Vector3().fromArray(wrist).multiplyScalar(0.001 / rig.scale);
+  // grow: refit for the magazine drawn gunScale x larger (wrist in gun mm, thumb base and per-finger curl in degrees,
+  // all at 1.2x and scaled with gunScale), fitted against grip_motion (seated depth, carry gaps) and long_grip_motion.
+  const grow = key.grow && ((rig.gunScale ?? 1) - 1) / 0.2;
+  if (grow) offset.add(new Vector3().fromArray(key.grow.wrist).multiplyScalar(grow * 0.001 * rig.gunScale / rig.scale));
   // The same glove uses different authored wrist controls for each resting pose.
   const rotation = rotate(wrist[3], wrist[4], wrist[5], 'XYZ')
     .multiply(palmBasis).multiply(fp.ik.L.hand.quaternion.clone().invert());
@@ -89,7 +104,7 @@ export function buildHandPose(rig, key) {
     let bend = 0;
     for (let j = 0; j < 3; j++) {
       const k = i * 3 + j;
-      bend += curl[k];
+      bend += curl[k] + (grow && key.grow.curl ? key.grow.curl[i] * grow : 0);
       const next = rotate(...spread[i], bend);
       joints.push({ bone: fingers[k].b, target: parent.clone().invert().multiply(next) });
       parent = next;
@@ -97,7 +112,8 @@ export function buildHandPose(rig, key) {
   }
   let parent = new Quaternion();
   for (let i = 0; i < 3; i++) {
-    const next = rotate(thumb[i * 3], thumb[i * 3 + 1], thumb[i * 3 + 2]);
+    const t = i === 0 && grow ? key.grow.thumb.map(v => v * grow) : [0, 0, 0];
+    const next = rotate(thumb[i * 3] + t[0], thumb[i * 3 + 1] + t[1], thumb[i * 3 + 2] + t[2]);
     joints.push({ bone: left.thumb[i].b, target: parent.invert().multiply(next) });
     parent = next;
   }
