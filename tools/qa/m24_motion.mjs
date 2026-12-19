@@ -131,7 +131,7 @@ for (const hz of [60, 240]) for (const empty of [true, false]) for (const progre
   assert(turn < 15, hz + ' Hz returned too abruptly, ' + turn.toFixed(1) + ' degrees per 60 Hz interval');
   assert(g.slot === 0 && w.state === 'idle' && g.player.yaw !== start);
   assert(!view.holstering && !view.reloading && !rig.fpA0);
-  const grip = rig.fp.homeL.p.clone().add(rig.fp.object.position).add(rig.fpLeft);
+  const grip = rig.fp.homeL.p.clone().add(rig.fp.object.position).sub(rig.fp.base).add(rig.fpLeft);
   assert(rig.root.worldToLocal(at(ik.ctrl)).distanceTo(grip) < 0.0001, 'missed resting grip');
 }
 
@@ -153,6 +153,6 @@ for (const hz of [60, 240]) for (const empty of [true, false]) for (const progre
   tick(1);
   assert(view.rig === rig && view.holder.visible && w.state === 'equip');
   assert(!view.reloading && !rig.fpA0, 'same-slot respawn resumed the previous clip');
-  const grip = rig.fp.homeL.p.clone().add(rig.fp.object.position).add(rig.fpLeft);
+  const grip = rig.fp.homeL.p.clone().add(rig.fp.object.position).sub(rig.fp.base).add(rig.fpLeft);
   assert(rig.root.worldToLocal(at(rig.fp.ik.L.ctrl)).distanceTo(grip) < 0.0001, 'stale hand on respawn');
 }

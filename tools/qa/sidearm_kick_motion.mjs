@@ -31,7 +31,9 @@ const { g, equip, mouse, tap } = await inputFixture(ids);
 const vm = g.viewmodel;
 const settle = (s) => { for (let i = 0; i < Math.round(s / DT); i++) g.update(DT); };
 // Slide offset in view-space centimetres, independent of the gun's own motion.
-const slideCm = () => (vm.rig.charging.position.z - vm.rig.chargingHome.z) * vm.rig.scale * 100;
+// True-size travel: the rig draws the gun FP_TUNE gunScale x larger than the arms (docs/FP_FRAMING.md).
+const trueScale = () => vm.rig.scale / (vm.rig.gunScale ?? 1);
+const slideCm = () => (vm.rig.charging.position.z - vm.rig.chargingHome.z) * trueScale() * 100;
 // Sight marks on a 1920 x 1080 frame (px from the centre, y up).
 const _p = new Vector3();
 const screen = (local) => {
@@ -83,11 +85,12 @@ for (const [slot, id] of ids.entries()) {
   assert(fh.flip > 6 && fh.flip < 10.5, id + ' hip flip out of bounds ' + fh.flip);
   assert(Math.abs(fa.flip - KICK.flip[1] * scale) / (KICK.flip[1] * scale) < 0.12, id + ' aimed flip ' + fa.flip);
   assert(fa.flip > 4 && fa.flip < 6.5, id + ' aimed flip out of bounds ' + fa.flip);
-  // Aimed framing (FP_TUNE ironRelief): the front sight sits on the crosshair and the rear sight 32 cm out.
+  // Aimed framing (FP_TUNE ironRelief): the front sight sits on the crosshair and the rear sight at the
+  // pistol's tuned eye relief: 32 cm times FP_TUNE gunScale (the eye backs off with the larger gun, docs/FP_FRAMING.md).
   // (Within the idle breathing, which lifts the whole aimed pose a pixel or two.)
   assert(Math.abs(ads.front0.x) < 0.5 && Math.abs(ads.rear0.x) < 0.5 && Math.abs(ads.front0.y) < 3
     && Math.abs(ads.front0.y - ads.rear0.y) < 1, id + ' sights off centre ' + JSON.stringify([ads.front0, ads.rear0]));
-  assert(Math.abs(ads.depth - 0.32) < 0.01, id + ' aimed eye relief ' + ads.depth);
+  assert(Math.abs(ads.depth - g.viewmodel.rig.tune.ironRelief * g.viewmodel.rig.gunScale) < 0.01 && ads.depth > 0.3 && ads.depth < 0.45, id + ' aimed eye relief ' + ads.depth);
   // Aimed snap on screen: the front sight jumps clear of the notch (40-75 px at 1080p, 3.7-7% of the frame
   // height), peaks inside 50 ms and lands back on the same sight picture: under 10% by 200 ms.
   const jump = (r) => r.front.y - ads.front0.y;
@@ -128,9 +131,9 @@ for (const [slot, id] of ids.entries()) {
   w.ammo = 1;
   mouse(0, true); g.update(DT); mouse(0, false);
   assert.equal(w.ammo, 0);
-  assert(slideCm() > 0.9 * SLIDE.travel * vm.rig.scale * 100, id + ' last shot did not drive the slide back');
+  assert(slideCm() > 0.9 * SLIDE.travel * trueScale() * 100, id + ' last shot did not drive the slide back');
   settle(0.4);
-  const lock = SLIDE.lock * vm.rig.scale * 100;
+  const lock = SLIDE.lock * trueScale() * 100;
   assert(Math.abs(slideCm() - lock) < 1e-6, id + ' slide not locked back: ' + slideCm());
   // Alternate between R and the trigger (an empty pistol reloads on the next pull, Weapon.update).
   if (slot) mouse(0, true); else tap('KeyR');

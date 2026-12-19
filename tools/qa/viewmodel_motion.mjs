@@ -228,7 +228,8 @@ for (const hz of [30, 60, 120]) for (const slot of [0, 1]) {
   }
   assert(g.slot === slot && !view.holstering && !view.returningToSlot && !view.reloading && w.state === 'idle');
   function checkGrip() {
-    const grip = rig.fp.homeL.p.clone().add(rig.fp.object.position).add(rig.fpLeft);
+    // homeL holds the arms' resting offset (FPArms.base: gunScale); object.position adds only the dynamic drop.
+    const grip = rig.fp.homeL.p.clone().add(rig.fp.object.position).sub(rig.fp.base).add(rig.fpLeft);
     const at = rig.root.worldToLocal(rig.fp.ik.L.ctrl.getWorldPosition(point));
     assert(at.distanceTo(grip) < 0.0001, label + ' missed the aimed grip');
     assert(rig.magazine.position.distanceTo(rig.magHome.p) < 0.0001);

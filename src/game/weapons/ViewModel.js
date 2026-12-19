@@ -495,7 +495,10 @@ export class ViewModel {
     const poseKey = s.pose;
     // Authored FP rig (gun + posed arms): its own tune; the steel-tide VM_TUNE numbers belong to the old meshes.
     const fp = this.models.fp?.[modelKey];
-    const tune = fp ? { ...VM_TUNE.default, ...FP_TUNE.default, ...(FP_TUNE[modelKey] || {}), scale: 1 / FP_K } : vmTune(poseKey);
+    const tune = fp ? { ...VM_TUNE.default, ...FP_TUNE.default, ...(FP_TUNE[modelKey] || {}) } : vmTune(poseKey);
+    // FP rigs: true size (1 / FP_K) times the gun's presentation scale; the arms are scaled back below.
+    const gunScale = fp ? window.__vmGunScale ?? tune.gunScale ?? 1 : 1;
+    if (fp) tune.scale = gunScale / FP_K;
     const basePose = POSES[poseKey] || POSES.m4a1;
     const pose = { ...basePose, primary: tune.primary || basePose.primary, support: tune.support || basePose.support };
     if (fp?.gripR) { pose.primary = fp.gripR.toArray(); pose.support = (fp.gripL || fp.gripR).toArray(); }
@@ -512,7 +515,7 @@ export class ViewModel {
     // Albedo tint for source models authored too light (FP_TUNE gunTint; materials are shared by every clone).
     if (tune.gunTint) gun.traverse((o) => { if (o.isMesh && !o.material.userData.vmTinted) { o.material.userData.vmTinted = true; o.material.color.multiplyScalar(tune.gunTint); } });
 
-    const rig = { root, gun, weapon, pose, poseKey, sidearm, scale, kind: pose.kind, stats: s, tune, owned: new Set() };
+    const rig = { root, gun, weapon, pose, poseKey, sidearm, scale, gunScale, kind: pose.kind, stats: s, tune, owned: new Set() };
     // Only the procedural factories below allocate fresh geometries. Their lit
     // materials come from M(), while the two unlit accents belong to the rig.
     // Authored meshes and the bevelled optic base are shared across rigs.
@@ -684,6 +687,21 @@ export class ViewModel {
       });
       prepareSleeves(rig.fp);
       root.add(rig.fp.object);
+      rig.fpBase = rig.fp.base;
+      if (gunScale !== 1) {
+        // Draw the gun gunScale x larger than the arms (FP_TUNE gunScale): undo the root's extra scale on the arms
+        // about the firing grip, so the right hand keeps its grip and its true size, and shift the support hand's
+        // IK home by the same map so its palm stays on its own grip of the larger gun.
+        const arms = rig.fp.object, G = V(pose.primary);
+        root.updateMatrixWorld(true);
+        const palm = (n) => root.worldToLocal(arms.getObjectByName(n).getWorldPosition(new THREE.Vector3()));
+        const hand = rig.fp.ik.L.ok ? palm('Hand_L').add(palm(THREE.PropertyBinding.sanitizeNodeName('Bone_L.009'))).multiplyScalar(0.5) : G.clone();
+        arms.scale.setScalar(1 / gunScale);
+        rig.fpBase.copy(G).multiplyScalar(1 - 1 / gunScale);
+        arms.position.copy(rig.fpBase);
+        rig.fp.bias = hand.sub(G).multiplyScalar(1 - 1 / gunScale);
+        rig.fp.homeL = null;
+      }
       rig.pump = find(gun, 'Pump');
       rig.pumpHome = rig.pump ? rig.pump.position.clone() : null;
     } else if (armsSrc) {
@@ -710,6 +728,9 @@ export class ViewModel {
       rig.hip = new THREE.Vector3(h.pos[0], h.pos[2], -h.pos[1]).sub(b).add(V(tune.hipOffset || [0, 0, 0]));
       rig.hipRot = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromEuler(rig.hipRot));
     }
+    // gunScale: the sight (optic glass, rear iron) at true size, in camera space at the authored hip framing. The frame
+    // holds it on that view ray (see "Root pose"), so the gun grows about the sight and the grip and arms ride lower.
+    if (gunScale !== 1) rig.hipSight = rig.aim.point.clone().multiplyScalar(1 / FP_K).applyEuler(rig.hipRot);
     // At rest, let the top of the housing rise at most 7 mm above the
     // eye in the range. Measure once, before idle motion moves the root.
     if (fp && rig.aim.optic) {
@@ -724,7 +745,12 @@ export class ViewModel {
     // Sight line relative to the bore (root -Z): the collimated reticle and the scope camera look along it.
     rig.sightQ = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), axis);
     rig.adsRot = new THREE.Euler().setFromQuaternion(qAds);
-    const relief = a.overlay ? 0.3 : a.lens ? (tune.scopeRelief ?? 0.12) : a.reticle ? (tune.dotRelief ?? 0.3) : (tune.ironRelief ?? 0.26);
+    // gunScale: magnified glass keeps its tuned sight picture and handguns their sight size (slide 4.6% of the width,
+    // docs/FP_FRAMING.md): the eye backs off with the larger gun, so the hands step out with it and read smaller.
+    // Rifle irons and dots keep their relief, so the gun reads larger against the hands.
+    const back = rig.sidearm ? gunScale : 1;
+    const relief = a.overlay ? 0.3 * gunScale : a.lens ? (tune.scopeRelief ?? 0.12) * gunScale
+      : (a.reticle ? (tune.dotRelief ?? 0.3) : (tune.ironRelief ?? 0.26)) * back;
     rig.ads = a.point.clone().multiplyScalar(scale).applyQuaternion(qAds).negate().add(new THREE.Vector3(0, 0, -relief));
     const glass = a.lens ?? a.eyepiece;
     if (glass) {
@@ -1273,7 +1299,13 @@ export class ViewModel {
       const wide = clamp(((this.game.settings.viewmodelFov ?? 52) - 52) / 18, 0, 1);
       push = THREE.MathUtils.lerp(push, rig.tune.hipPushWide, wide);
     }
-    const pos = _posePos.copy(rig.hip).multiplyScalar(push).lerp(rig.ads, adsE);
+    const pos = _posePos.copy(rig.hip).multiplyScalar(push);
+    if (rig.hipSight) {
+      // gunScale: put the sight back on the ray it had at true size, gunBack (FP_TUNE) times as far out.
+      const back = window.__vmGunBack ?? rig.tune.gunBack ?? 1;
+      pos.multiplyScalar(back).addScaledVector(rig.hipSight, back - rig.gunScale);
+    }
+    pos.lerp(rig.ads, adsE);
     const rot = _poseRot.set(
       rig.hipRot.x + (rig.adsRot.x - rig.hipRot.x) * adsE,
       rig.hipRot.y + (rig.adsRot.y - rig.hipRot.y) * adsE,
@@ -1312,7 +1344,9 @@ export class ViewModel {
     // firing hand's knuckles covered the slide at the sight line). FP_TUNE adsHandsDrop: WeaponRoot K-space offset.
     if (rig.fp) {
       const hd = window.__vmHandsDrop || rig.tune.adsHandsDrop;
-      if (hd) rig.fp.object.position.set(hd[0], hd[1], hd[2]).multiplyScalar(adsE);
+      rig.fp.object.position.copy(rig.fpBase);
+      // (Arm-sized: in true metres it stays the same with the gun drawn larger, gunScale.)
+      if (hd) rig.fp.object.position.addScaledVector(_v.set(hd[0], hd[1], hd[2]), adsE / rig.gunScale);
     }
     if (rig.fp) {
       // Support hand: IK to its grip + choreography offset (WeaponRoot space); the pump rides with it.
@@ -1510,7 +1544,9 @@ export class ViewModel {
       // and tilt, including the diagonal running from the glove to the rear.
       // Reserve space for the outer edge of the glass during walking bob.
       const narrow = Math.max(0, 0.9 - this.viewCam.aspect);
-      const inset = rig.poseKey === 'vss' ? -0.025 - 0.0026 * Math.max(0, fov - 52) * narrow * (1 - 0.88 * this._inspectWeight) : 0;
+      // The larger gun (gunScale) needs a little more room for the glass at the right edge of a narrow window.
+      const inset = (rig.poseKey === 'vss' ? -0.025 - 0.0026 * Math.max(0, fov - 52) * narrow * (1 - 0.88 * this._inspectWeight) : 0)
+        - 0.1 * (rig.gunScale - 1) * narrow;
       rig.root.position.x += carry * THREE.MathUtils.lerp(inset, offset[0], room);
       let vertical = offset[1] * (0.7 + 0.3 * room);
       // Keep the glass at its previous screen height during relaxed carry.
@@ -1781,7 +1817,7 @@ export class ViewModel {
 
   // Match FPArms.setLeft when the support hand leaves or rejoins the grip.
   _leftGrip(rig) {
-    return _grip.copy(rig.fp.homeL.p).add(rig.fp.object.position).add(rig.fpLeft);
+    return _grip.copy(rig.fp.homeL.p).add(rig.fp.object.position).sub(rig.fp.base).add(rig.fpLeft);
   }
 
   /** Support hand IK to a WeaponRoot-space target, with the elbow pole blended in as the hand leaves its grip. */
@@ -1890,9 +1926,14 @@ export class ViewModel {
       mag.add(insert);
       carryLen += height;
     }
-    const wrist = V(rig.tune.palmOff || [0.015, -0.07, 0.24]).addScaledVector(axis, len);
-    const below = well.clone().addScaledVector(axis, carryLen * 1.15);
-    const belt = V(rig.tune.beltOff || [-0.14, -0.6, 0.32]).add(rig.fp.homeL.p);
+    // The palm-to-magazine and belt offsets are arm-sized: shrink them with the arms (gunScale) so the hand keeps
+    // its hold and reach on the larger gun.
+    const k = 1 / (rig.gunScale ?? 1);
+    const wrist = V(rig.tune.palmOff || [0.015, -0.07, 0.24]).multiplyScalar(k).addScaledVector(axis, len);
+    // Line the new magazine up just under the well: 15% of its length, 10% with the gun drawn 1.2x (gunScale) so
+    // the larger magazine stays off the HUD.
+    const below = well.clone().addScaledVector(axis, carryLen * (1.15 - 0.25 * ((rig.gunScale ?? 1) - 1)));
+    const belt = V(rig.tune.beltOff || [-0.14, -0.6, 0.32]).multiplyScalar(k).add(rig.fp.homeL.p);
     return { well, axis, len, carryLen, insert, parInv: parM.invert(), wrist, below, belt,
       magP: new THREE.Vector3(), hp: new THREE.Vector3(), q: new THREE.Quaternion() };
   }

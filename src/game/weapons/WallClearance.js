@@ -4,14 +4,19 @@ import { Spring, clamp, smoothstep } from '../../core/MathUtil.js';
 
 const WORLD = groups(0xffff, G.WORLD);
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
-const direction = new Vector3(), turn = new Euler(0, 0, 0, 'YXZ');
+const direction = new Vector3(), ORIGIN = new Vector3(), turn = new Euler(0, 0, 0, 'YXZ');
 
 // Measure both ends of the zoom animation at assembly time. Include the
 // actual end of the equipped model, including any optional extensions.
 export function measureReach(rig) {
   const tip = rig.root.worldToLocal(rig.muzzle.getWorldPosition(new Vector3())).multiplyScalar(rig.scale);
-  const hip = -rig.hip.z * (rig.tune.hipPush ?? 1) - direction.copy(tip).applyEuler(rig.hipRot).z;
-  const zoom = -rig.ads.z - direction.copy(tip).applyEuler(rig.adsRot).z;
+  // The view model draws the gun gunScale x larger than true size (FP_TUNE gunScale). Measure the reach at true size,
+  // as before that presentation change, so it can't make walls block zoom or lower the gun earlier.
+  // At the hip that is the authored placement; zoomed, the gun is shrunk back about the rear sight at its eye relief.
+  const k = 1 / (rig.gunScale ?? 1), sight = rig.aim.point.clone().multiplyScalar(rig.scale);
+  const ahead = (rot, about) => direction.copy(tip).sub(about).multiplyScalar(k).add(about).applyEuler(rot).z;
+  const hip = -rig.hip.z * (rig.tune.hipPush ?? 1) - ahead(rig.hipRot, ORIGIN);
+  const zoom = -rig.ads.z - ahead(rig.adsRot, sight);
   const underside = new Vector3().fromArray(rig.pose.primary)
     .lerp(direction.fromArray(rig.pose.support), 0.4).multiplyScalar(rig.scale);
   underside.y -= 0.08;

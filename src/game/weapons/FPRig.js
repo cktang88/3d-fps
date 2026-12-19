@@ -57,7 +57,17 @@ export function measureEffectOrigin(root, model, target, depth = 0.001) {
 export const FP_TUNE = {
   // Reload carry (procedural paths: pistols, shotgun shell loading): DOWN and inboard, muzzle low, 15-25 deg cant
   // so the support hand works in the lower part of the frame (rifles use the reshaped template clip).
-  default: { opticScale: 0.82, reloadPos: [-0.025, -0.05, -0.01], reloadRot: [-0.08, 0.08, -0.3],
+  // gunScale: the gun is drawn this much larger than the arms, about the firing grip (ViewModel._buildRig). Gun and
+  // glove are both authored at true size (P226 19.6 cm, palm 9.2 cm across the knuckles), but at true size the
+  // hands read 1.3-2x too large next to the gun against CoD / BF / Insurgency / Tarkov / Delta Force frames
+  // (pistol hands 26% of the screen width vs 18-26%, median 20%; rifle receiver at the bottom edge 16-22% vs 25-40%).
+  // The arms keep their size and their place on the grip; the support hand follows its grip on the larger gun.
+  // gunBack: at the hip the sight stays on its authored view ray, this much further out, so the hip framing
+  // (glass at 65% / 56%, centreline into the bottom edge at 70-76%) holds: on screen the gun grows 1.2 / 1.1 = 1.09x
+  // and the hands shrink 1 / 1.1. Rifle irons / dots keep their ADS eye relief; handgun relief scales with gunScale.
+  // OFF (1) until the hand contacts are refitted: true-size gloves on a 1.2x gun bury the fingers 3-10 mm in the
+  // grips and handguards (grip / long_grip / smg_grip / sidearm / m24 / vss_cuff motion). Preview: window.__vmGunScale.
+  default: { gunScale: 1, gunBack: 1.1, opticScale: 0.82, reloadPos: [-0.025, -0.05, -0.01], reloadRot: [-0.08, 0.08, -0.3],
     // Sprint carry, turned about the firing hand: cm right / up / back, pitch / yaw / roll deg
     // (ViewModel._updateRig). Low ready: muzzle down and left, canted to show the receiver's
     // right side. ViewModel also draws the gun in toward the chest by its hip depth.
@@ -79,9 +89,10 @@ export const FP_TUNE = {
   shotgun: { shoulderOffset: [0, -0.22, -0.03], reloadPos: [-0.02, 0.006, -0.01], reloadRot: [0.09, 0.06, -0.48], ironRear: [0, 0.16, 0.0], ironFront: [0, 0.157, -0.984], rail: [0, 0.1314, 0.0], pumpStroke: 0.16,
     shellPort: [0.0, 0.0, 0.28], shellBelt: [-0.1, -0.5, 0.3] },
   // Pistols: ADS eye relief (rear sight to eye, m). 0.5 read small next to BF6 / BF2042 / Insurgency handgun
-  // ADS at 16:9 (slide 3.0% of screen width vs 4.0-5.0%, median 4.6%; hands 16% vs 18-26%); 0.32 frames the
-  // slide at 4.5-4.8% and the hands near the references while the front sight stays on the crosshair
-  // (docs/FP_FRAMING.md). Red dots sit a little further out so the housing doesn't fill the window.
+  // ADS at 16:9 (slide 3.0% of screen width vs 4.0-5.0%, median 4.6%; hands 16% vs 18-26%). ViewModel multiplies
+  // these by gunScale, which keeps the slide at 4.6% and moves the hands out with the gun: at gunScale 1.2 they
+  // shrink from 26% to ~20% of the width (refs 18-26%, median 20%) while the front sight stays on the crosshair.
+  // Red dots sit a little further out so the housing doesn't fill the window.
   // Keep the palms together throughout zoom. Lower the support shoulder so
   // the sleeve stays below the hands when the inspect animation turns them.
   p226: { ironRelief: 0.32, dotRelief: 0.4, shoulderOffset: [0, -0.21, -0.02], supportGrip: { off: [-0.004, -0.011, 0], rot: [0, 0, 0] }, hipPush: 1.15, supportFingers: [0.25, 0.25],
@@ -298,6 +309,12 @@ export class FPArms {
     }
     this.ik = { L: new ArmIK(root, 'L', shoulderOffset), R: new ArmIK(root, 'R') };
     this.homeL = null;
+    // WeaponRoot-space shift of the support hand from its authored hold, so it stays on its grip when the gun is
+    // drawn larger than the arms (ViewModel gunScale). Folded into homeL; null = authored hold.
+    this.bias = null;
+    // The arms' resting offset in WeaponRoot space (ViewModel gunScale: scaled down about the firing grip). homeL is
+    // stored in WeaponRoot space including it, so only the dynamic part of object.position (adsHandsDrop) is added.
+    this.base = new THREE.Vector3();
     // Finger chains (ccransh rig): index .005-.007, middle .009-.011, ring .013-.015, pinky .017-.019, thumb .021-.022.
     // Curl is mostly about each bone's local z (negative = curl in).
     this.fingers = {};
@@ -356,16 +373,17 @@ export class FPArms {
     const m = new THREE.Matrix4().multiplyMatrices(inv, ik.ctrl.matrixWorld);
     this.homeL = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() };
     m.decompose(this.homeL.p, this.homeL.q, this.homeL.s);
-    this.homeL.p.sub(this.object.position); // stored relative to the arms' own offset (ViewModel adsHandsDrop)
+    this.homeL.p.sub(this.object.position).add(this.base); // less the arms' dynamic offset (ViewModel adsHandsDrop)
+    if (this.bias) this.homeL.p.add(this.bias);
   }
 
   /** Left hand at home + offset (WeaponRoot space) with optional extra rotation; null = authored pose. */
   setLeft(weaponRoot, offset, rotQ = null, poleWorld = null, poleK = 0) {
     const ik = this.ik.L; if (!ik.ok) return;
-    if (!offset && !rotQ && !(poleWorld && poleK > 0)) { ik.reset(); return; }
+    if (!offset && !rotQ && !(poleWorld && poleK > 0) && !this.bias) { ik.reset(); return; }
     if (!this.homeL) this.captureHome(weaponRoot);
     weaponRoot.updateWorldMatrix(true, false);
-    const p = _targetP.copy(this.homeL.p).add(this.object.position); if (offset) p.add(offset);
+    const p = _targetP.copy(this.homeL.p).add(this.object.position).sub(this.base); if (offset) p.add(offset);
     const q = _targetQ.copy(this.homeL.q); if (rotQ) q.premultiply(rotQ);
     p.applyMatrix4(weaponRoot.matrixWorld);
     weaponRoot.matrixWorld.decompose(_v, _q, _v2);
