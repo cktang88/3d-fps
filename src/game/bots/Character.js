@@ -7,6 +7,7 @@ import { damp, clamp, DEG, smoothstep } from '../../core/MathUtil.js';
 import { MOVE } from '../Player.js';
 import { WEAPONS } from '../weapons/WeaponDefs.js';
 import { alignEffectOrigin, measureEffectOrigin } from '../weapons/FPRig.js';
+import { MAG_WELL, applyMagFit, followWell, wellOf } from '../weapons/MagWell.js';
 import { POSES, RELOAD_PHASES } from '../weapons/GunModels.js';
 import { G } from '../../core/Physics.js';
 import { Ragdoll } from './Ragdoll.js';
@@ -1077,6 +1078,7 @@ const _rq1 = new THREE.Quaternion(), _rq2 = new THREE.Quaternion(), _rv = new TH
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion();
 const _e1 = new THREE.Euler(0, 0, 0, 'YXZ'), _e2 = new THREE.Euler();
 const _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4();
+const _wm = new THREE.Matrix4(), _wg = new THREE.Vector3(), _wd = new THREE.Vector3(), _wq = new THREE.Quaternion(); // _reloadHand's well
 const V3 = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 const _ik = { a: V3(), b: V3(), c: V3(), t: V3(), ac: V3(), ab: V3(), acN: V3(), abN: V3(), bcN: V3(), atN: V3(), ax0: V3(), ax1: V3(), tmp: V3(), qa: Q(), qb: Q(), r0: Q(), r1: Q(), r2: Q() };
 const UP = new THREE.Vector3(0, 1, 0), UP_NEG = new THREE.Vector3(0, -1, 0);
@@ -1469,7 +1471,7 @@ export class Character {
     if (this.weaponId === id && this._propSource === src && this.weaponObj) { this._resetWeaponParent(); return; }
     if (this.weaponObj) this.weaponObj.parent?.remove(this.weaponObj);
     this.weaponObj = null; this.muzzleObj = null; this.wallPose = null;
-    this.mag = this.magHome = this.magGrabLocal = null;
+    this.mag = this.magHome = this.magGrabLocal = this.magWell = null;
     this.weaponId = id;
     this.handOff = null; this._settle = 0;
     if (this._propSource !== src && this.magsDropped.length) {
@@ -1500,11 +1502,16 @@ export class Character {
       _m1.copy(src.matrixWorld).invert().multiply(srcMag.matrixWorld); // magazine in gun space
       _m1.decompose(mag.position, mag.quaternion, mag.scale);
       gun.add(mag);
+      // The first-person rig's model (gun units are its FP_K x true-size units): the same seat fit and well.
+      const spec = props?.get(stats.model) === prop || !props ? MAG_WELL[stats.model] : null;
+      if (spec?.fit) applyMagFit(mag, gun, spec.fit);
       mag.updateMatrixWorld(true);
       const mb = new THREE.Box3().setFromObject(mag);
       this.mag = mag;
       this.magHome = { p: mag.position.clone(), q: mag.quaternion.clone(), s: mag.scale.clone() };
       this.magGrabLocal = new THREE.Vector3((mb.min.x + mb.max.x) / 2, mb.min.y + 0.03, (mb.min.z + mb.max.z) / 2); // wrap space
+      // Straight along the well (no AK rock at bot distances), so the palm can lead the magazine exactly.
+      this.magWell = spec ? wellOf(mag, new THREE.Matrix4().copy(gun.matrixWorld).invert(), { ...spec, rock: null }) : null;
     }
     const mz = socket ? socket.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, gun.position.y + 0.03, bb.min.z);
     // Butt plate: bore height, rear of the stock (wrap space). The weapon is hung from the shoulder here.
@@ -3052,6 +3059,13 @@ export class Character {
     if (!k1.world) c.applyMatrix4(wrapM);
     this._reloadT = t;
     out.applyMatrix4(wrapM).lerp(a.lerp(c, f), rw);
+    if (this.magWell && this.mag && ((t >= P.reach + 0.02 && t < P.stow - 0.05) || (t >= P.acquire - 0.02 && t < P.seat))) {
+      // Holding the magazine (it follows the palm, _updateMag): strip and seat it along the well's axis.
+      const toGun = _wm.copy(this.mag.parent.matrixWorld).invert();
+      const g = _wg.copy(grab).applyMatrix4(wrapM).applyMatrix4(toGun), d = _wd.copy(out).applyMatrix4(toGun).sub(g);
+      followWell(this.magWell, d, _wq.identity());
+      out.copy(d.add(g).applyMatrix4(this.mag.parent.matrixWorld));
+    }
     return false;
   }
 
@@ -3093,6 +3107,12 @@ export class Character {
     _v4.copy(this.magHome.p);
     mag.position.copy(_v4).add(_v2.sub(_v3));
     mag.quaternion.copy(this.magHome.q);
+    if (this.magWell) {
+      // In the well it runs along the well's axis (the palm is led there too, _reloadHand), not through the receiver.
+      _v2.copy(mag.position).sub(_v4);
+      followWell(this.magWell, _v2, _wq.identity());
+      mag.position.copy(_v4).add(_v2);
+    }
   }
 
   _dropMag(bot) {

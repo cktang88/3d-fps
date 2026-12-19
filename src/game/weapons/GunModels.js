@@ -458,18 +458,20 @@ export class GunModels {
     return g;
   }
 
-  static drum() {
-    // RPK-style 75-round drum.
+  /** RPK-style 75-round drum. neck: { w, d, x, z, top } section of the magazine it replaces (its node frame). */
+  static drum(neck = null) {
     const g = new THREE.Group();
     const d = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.075, 28), M('darkSteel'));
     d.rotation.z = Math.PI / 2;
     d.position.set(0, -0.2, 0.0);
-    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.12, 0.07), M('darkSteel'));
-    neck.position.set(0, -0.06, 0.0);
+    // The feed neck has the magazine's own section, top and centre, so it seats in the same well.
+    const top = neck ? neck.top : 0;
+    const neckMesh = new THREE.Mesh(new THREE.BoxGeometry(neck ? neck.w : 0.045, top + 0.12, neck ? neck.d : 0.07), M('darkSteel'));
+    neckMesh.position.set(neck ? neck.x : 0, (top - 0.12) / 2, neck ? neck.z : 0);
     const rib = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.006, 6, 28), M('steel'));
     rib.rotation.y = Math.PI / 2; rib.position.set(0.038, -0.2, 0);
     const rib2 = rib.clone(); rib2.position.x = -0.038;
-    g.add(d, neck, rib, rib2);
+    g.add(d, neckMesh, rib, rib2);
     return g;
   }
 

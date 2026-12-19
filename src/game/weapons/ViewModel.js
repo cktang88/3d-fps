@@ -9,6 +9,7 @@ import { ATTACHMENTS } from './WeaponDefs.js';
 import { lensBlend } from './Weapon.js';
 import { FPArms, FP_K, FP_TUNE, alignEffectOrigin, measureEffectOrigin } from './FPRig.js';
 import { alignCarry, poseCarryFingers } from './CarryPose.js';
+import { MAG_WELL, applyMagFit, extendMagazine, followWell, guardWell, topSection, wellOf } from './MagWell.js';
 import { alignContact } from './ContactPose.js';
 import { fitLongGrip, fitM24Grip, followRaisedPalm, turnSleeve, openLongThumb, prepareLongTransfer } from './LongGrip.js';
 import { fitSMGGrip, prepareSMGTransfer, returnToVerticalGrip } from './SMGGrip.js';
@@ -542,6 +543,9 @@ export class ViewModel {
     if (rig.spare) rig.spare.visible = false;
     rig.charging = find(gun, 'ChargingHandle');
     if (tune.magOffset) for (const m of [rig.magazine, rig.spare]) m?.position.add(V(tune.magOffset));
+    // Seat the authored magazine (and spare) centred and square in its well (MagWell.js, tools/qa/mag_fit.test.mjs).
+    const magSpec = fp ? MAG_WELL[modelKey] : null;
+    if (magSpec?.fit) for (const m of [rig.magazine, rig.spare]) if (m) applyMagFit(m, root, magSpec.fit);
     if (tune.chargingOffset && rig.charging) rig.charging.position.add(V(tune.chargingOffset));
     rig.magHome = rig.magazine ? { p: rig.magazine.position.clone(), q: rig.magazine.quaternion.clone() } : null;
     if (fp && rig.magHome && !sidearm) {
@@ -663,14 +667,17 @@ export class ViewModel {
       rig.laser = find(lz, 'emitter');
     }
     if (s.drum && rig.magazine) {
+      // The drum's feed neck takes the section of the magazine it replaces, so it fills the same well.
+      const neck = topSection(rig.magazine, root, 30);
       rig.magazine.traverse((o) => { if (o.isMesh) o.visible = false; });
-      rig.magazine.add(generated(GunModels.drum()));
-      if (rig.spare) { rig.spare.traverse((o) => { if (o.isMesh) o.visible = false; }); rig.spare.add(generated(GunModels.drum())); }
+      rig.magazine.add(generated(GunModels.drum(neck)));
+      if (rig.spare) { rig.spare.traverse((o) => { if (o.isMesh) o.visible = false; }); rig.spare.add(generated(GunModels.drum(neck))); }
     }
     if (att.magazine === 'extmag' && rig.magazine && !s.drum) {
-      rig.magazine.children.forEach((c) => { if (c.isMesh) c.scale.y *= 1.3; });
-      rig.spare?.children.forEach((c) => { if (c.isMesh) c.scale.y *= 1.3; });
+      // Lengthen below the well only: the part inside keeps its section and seat.
+      for (const m of [rig.magazine, rig.spare]) if (m) for (const geo of extendMagazine(m, root, magSpec?.depth ?? 0)) rig.owned.add(geo);
     }
+    if (magSpec && rig.magazine) rig.magWell = wellOf(rig.magazine, new THREE.Matrix4().copy(root.matrixWorld).invert(), magSpec);
 
     // Shotgun: authored model has no sights; add a ghost ring + bead (rear hides under an optic).
     if (poseKey === 'shotgun' && tune.ironRear) {
@@ -1820,6 +1827,12 @@ export class ViewModel {
     const K = rig.gunScale / rig.scale;
     const { well, parInv } = rig.magHome;
     A.mag(t, R.m);
+    if (rig.magWell) {
+      // Strip and seat along the well (AK / RPK: rock off and onto the front hook); the template path takes over below.
+      R.m.p.multiplyScalar(K);
+      followWell(rig.magWell, R.m.p, R.m.q);
+      R.m.p.multiplyScalar(1 / K);
+    }
     A.handL(t, R.h);
     const p = R.p.copy(rig.fp.homeL.p).addScaledVector(R.h.dg, K);
     p.lerp(_v.copy(well).addScaledVector(R.h.dw, K), R.h.w);
@@ -1838,8 +1851,11 @@ export class ViewModel {
     const q = R.q.copy(R.h.dq).multiply(rig.fp.homeL.q);
     if (rig.vgripCarry) {
       // Keep the returning glove in frame until the final approach. The hand and prop share this arc.
-      const lift = phase(progress, [0.4, 0.46]) * (1 - phase(progress, [0.49, 0.54]));
+      // Not once the magazine is in the well, so it enters along the well axis.
+      const W = rig.magWell, free = W ? smoothstep(clamp((R.m.p.length() * K - W.reach) / W.band, 0, 1)) : 1;
+      const lift = phase(progress, [0.4, 0.46]) * (1 - phase(progress, [0.49, 0.54])) * free;
       magRoot.addScaledVector(_v.set(-0.005, 0.165, -0.156), lift);
+      if (W) guardWell(W, magRoot.sub(W.pivot)).add(W.pivot);
     }
     // Start turning the wrist before making contact and uncurl over the full
     // return, independent of the clip's much shorter positional handoff.
@@ -1994,6 +2010,8 @@ export class ViewModel {
     mag.traverse((o) => { if (o.isMesh && o.visible) { o.geometry.computeBoundingBox(); bb.union(o.geometry.boundingBox.clone().applyMatrix4(_m2.copy(toRoot).multiply(o.matrixWorld))); } });
     const bottom = new THREE.Vector3((bb.min.x + bb.max.x) / 2, bb.min.y, (bb.min.z + bb.max.z) / 2);
     const axis = bottom.clone().sub(well); const len = axis.length(); axis.normalize();
+    // A raked magazine leaves along its own line (the bounds' centre would steer it through the front strap).
+    if (rig.magWell?.depth > 0.02) axis.copy(rig.magWell.axis);
     const parM = _m2.copy(toRoot).multiply(mag.parent.matrixWorld).clone();
     // The P226 asset exports only the visible base plate. Give the carried prop a body while away
     // from the grip, leaving the original pivot and the seated silhouette untouched.
@@ -2035,8 +2053,11 @@ export class ViewModel {
     magP.copy(g.well);
     if (u >= P.drop[0] && u < P.drop[1]) {
       const s = (u - P.drop[0]) / (P.drop[1] - P.drop[0]);
-      magP.addScaledVector(g.axis, g.carryLen * 0.35 * Math.min(1, s * 3) + 1.4 * s * s);
-      magP.x -= 0.04 * s;
+      const travel = g.carryLen * 0.35 * Math.min(1, s * 3) + 1.4 * s * s;
+      magP.addScaledVector(g.axis, travel);
+      // Drifts sideways only once its top has cleared the grip.
+      const W = rig.magWell, clear = W ? Math.min(1, Math.max(0, (travel - W.reach) / W.band)) : 1;
+      magP.x -= 0.04 * s * clear * clear * (3 - 2 * clear);
     }
     if (u < P.fetch[1]) hp.copy(grip).lerp(belt, phase(u, P.fetch));
     else if (u < P.bring[1]) {
