@@ -217,37 +217,40 @@ function openIR(len, sr, rnd) {
 export const THUMP_BANK = [85, 100, 115, 130, 150, 175];
 
 /**
- * The first-person body under a gunshot: the low-mid thud a rifle puts in
- * your chest and the boom that hangs under the crack, the layer the near
- * recordings lack (they are miked for the crack). Mono, peak 0.9. Broad, not
- * tonal: about flat from 0.7f to 2f, so it reads as a blast, not a drum.
- *  - kick: a sine falling from 2.2f to 0.7f (6 ms), gone over 2.4/f s:
- *    18 ms at 130 Hz (a carbine), 28 ms at 85 Hz (a sniper rifle or a
- *    shotgun), 14 ms at 175 Hz (an SMG or a pistol, tight);
- *  - body: noise in a wide band round 1.1f over 3.5/f s, the blast itself;
- *  - punch: noise round 2f for the first 20 ms, the low mids of the blast;
- *  - boom: noise under 160 Hz, decaying over 14/f s, the low roll that
- *    follows a long barrel.
- * It swells in over 5 ms, behind the take's crack. A soft saturation gives
- * the low end harmonics, so it reads on headphones and laptop speakers, not
- * only on a subwoofer.
+ * The first-person body under a gunshot: the chest thud and the boom that
+ * hangs under the crack, the layer the near recordings lack (they are miked
+ * for the crack). Mono, peak 0.9.
+ *
+ * Built to be heard on any speaker, not only on a subwoofer. Laptop and
+ * phone speakers give almost nothing below 150-300 Hz, so a sub thump there
+ * only costs the bus limiter headroom. Most of this layer sits at 150-500 Hz:
+ *  - a harmonic series on f (1, 2, 3, 4f, strongest at 2f and 3f) whose
+ *    pitch falls from 1.6f to 0.85f over about 40 ms, so it reads as a
+ *    blast, not a note: the ear hears the low pitch from its harmonics
+ *    even where the speaker cannot play it;
+ *  - noise in a wide band round 2.5f, the blast's own low mids;
+ *  - a boom under 300 Hz that rings on;
+ * each decaying over about 10/f s (120 ms at 85 Hz for a sniper rifle or a
+ * shotgun, 90 ms at 110 Hz for an AK, 57 ms at 175 Hz for an SMG), with a
+ * high-pass at 55 Hz. It swells in over 5 ms, behind the take's crack.
  */
 export function thump(f, sr) {
-  const len = Math.round(sr * Math.min(.6, 3 * 14 / f)), d = new Float32Array(len);
+  const len = Math.round(sr * Math.min(.6, 60 / f)), d = new Float32Array(len);
   const rnd = seeded(Math.round(f) * 131 + 17);
-  const body = bandPass(1.1 * f, .7, sr), punch = bandPass(2 * f, .9, sr);
-  const k = 1 - Math.exp(-2 * Math.PI * 160 / sr);
-  let phase = 0, lp1 = 0, lp2 = 0;
+  const body = bandPass(2.5 * f, .8, sr);
+  const tau = 10 / f, lpK = 1 - Math.exp(-2 * Math.PI * 300 / sr), hpK = 1 - Math.exp(-2 * Math.PI * 55 / sr);
+  let phase = 0, lp1 = 0, lp2 = 0, hp = 0;
   for (let i = 0; i < len; i++) {
     const t = i / sr, attack = t < .005 ? Math.sin(Math.PI / 2 * t / .005) ** 2 : 1;
-    phase += 2 * Math.PI * f * (.7 + 1.5 * Math.exp(-t / .006)) / sr;
-    const x = rnd();
-    lp1 += k * (x - lp1); lp2 += k * (lp1 - lp2);
-    const v = .8 * Math.sin(phase) * Math.exp(-t * f / 2.4)
-      + 3 * body(x) * Math.exp(-t * f / 3.5)
-      + 2.2 * punch(x) * Math.exp(-t / .02)
-      + 2.25 * lp2 * Math.exp(-t * f / 14) * Math.min(1, t / .006);
-    d[i] = Math.tanh(1.5 * attack * v) / Math.tanh(1.5);
+    phase += 2 * Math.PI * f * (.85 + .75 * Math.exp(-t / .02)) / sr;
+    const env = Math.exp(-t / tau), x = rnd();
+    lp1 += lpK * (x - lp1); lp2 += lpK * (lp1 - lp2);
+    const v = Math.exp(-t / (.7 * tau)) * (.45 * Math.sin(phase) + .8 * Math.sin(2 * phase + .4) + .6 * Math.sin(3 * phase + 1.1) + .3 * Math.sin(4 * phase + 2))
+      + 2.8 * body(x) * env
+      + 2.6 * lp2 * Math.exp(-t / (1.6 * tau));
+    const y = Math.tanh(1.3 * attack * v) / Math.tanh(1.3);
+    hp += hpK * (y - hp);
+    d[i] = y - hp;
   }
   // Fade the last 20 ms so nothing clicks off.
   const fade = Math.min(len, Math.round(sr * .02));

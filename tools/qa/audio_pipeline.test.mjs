@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { Audio, BLAST, THUMP, TIER, VOICE_LIMITS } from '../../src/core/Audio.js';
+import { Audio, BLAST, THUMP, TIER, VOICE_LIMITS, VOICING } from '../../src/core/Audio.js';
 import { brownNoise, impactVariants, spaceIR, thump, THUMP_BANK } from '../../src/core/AudioBake.js';
 import { computeStats, PRIMARY_LIST, SECONDARY_LIST } from '../../src/game/weapons/WeaponDefs.js';
 
@@ -62,7 +62,7 @@ function graph({ sampleRate = 4000 } = {}) {
     resumes: 0,
     resume() { this.resumes++; this.state = 'running'; this.onstatechange?.(); return Promise.resolve(); },
     createGain: () => new Node('gain', 'gain'),
-    createBiquadFilter: () => new Node('biquad', 'frequency', 'Q'),
+    createBiquadFilter: () => new Node('biquad', 'frequency', 'Q', 'gain'),
     createDynamicsCompressor: () => new Node('comp', 'threshold', 'knee', 'ratio', 'attack', 'release'),
     createWaveShaper: () => new Node('shaper'),
     createConvolver: () => new Node('convolver'),
@@ -508,24 +508,78 @@ test('the space impulse responses carry no comb and no short-lag ringing', () =>
 });
 
 // The first-person body layer (the "thud" under the crack).
-test('the baked body is a bounded low thud: peak 0.9, energy under 400 Hz, a clean end', () => {
-  const sr = 48000;
+// Speaker models for the body layer: a laptop speaker (2nd-order high-pass
+// at 200 Hz) and an RBJ band split. The body must survive small speakers.
+function biquad(type, f, q, sr) {
+  const w = 2 * Math.PI * f / sr, al = Math.sin(w) / (2 * q), c = Math.cos(w), a0 = 1 + al;
+  const [b0, b1, b2] = type === 'hp' ? [(1 + c) / 2, -(1 + c), (1 + c) / 2] : [(1 - c) / 2, 1 - c, (1 - c) / 2];
+  const a1 = -2 * c, a2 = 1 - al;
+  return x => {
+    const y = new Float64Array(x.length);
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < x.length; i++) { const v = (b0 * x[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0; x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v; }
+    return y;
+  };
+}
+const energy = (x, a = 0, b = x.length) => { let e = 0; for (let i = a; i < Math.min(b, x.length); i++) e += x[i] * x[i]; return e; };
+
+test('the baked body is a chest thud a laptop speaker can play: 150-500 Hz, 60-150 ms, bounded', () => {
+  const sr = 48000, ring = [];
   for (const f of THUMP_BANK) {
     const d = thump(f, sr);
-    let peak = 0, low = 0, all = 0;
+    let peak = 0;
     for (const v of d) { assert(Number.isFinite(v)); peak = Math.max(peak, Math.abs(v)); }
     assert(Math.abs(peak - .9) < 1e-6, `${f} Hz peak ${peak}`);
-    assert(d.length <= .6 * sr && d[d.length - 1] === 0, 'short, and fades out without a click');
-    // Energy below 400 Hz (one-pole split): the thud, not a second crack.
-    let lp = 0;
-    const k = 1 - Math.exp(-2 * Math.PI * 400 / sr);
-    for (const v of d) { lp += k * (v - lp); low += lp * lp; all += v * v; }
-    assert(low / all > .6, `${f} Hz: ${(100 * low / all).toFixed(0)} % under 400 Hz`);
+    assert(d.length <= .75 * sr && d[d.length - 1] === 0, 'short, and fades out without a click');
+    const all = energy(d);
+    // Most of it in the chest band, little sub that small speakers drop and the limiter pays for.
+    const chest = energy(biquad('lp', 500, .707, sr)(biquad('hp', 150, .707, sr)(d)));
+    const sub = energy(biquad('lp', 120, .707, sr)(d));
+    assert(chest / all > .45, `${f} Hz: ${(100 * chest / all).toFixed(0)} % at 150-500 Hz`);
+    assert(sub / all < .25, `${f} Hz: ${(100 * sub / all).toFixed(0)} % under 120 Hz`);
+    assert(10 * Math.log10(energy(biquad('hp', 200, .707, sr)(d)) / all) > -4, `${f} Hz: lost on a laptop speaker`);
+    // A rifle's body rings on after the crack: under half its energy in the
+    // first 25 ms. SMGs and pistols (175 Hz) are tighter.
+    if (f <= 130) assert(energy(d, 0, .025 * sr) / all < .5, `${f} Hz: all transient, no body`);
+    let e = 0, i90 = 0;
+    while (e < .9 * all) e += d[i90] * d[i90++];
+    ring.push(i90 / sr);
     // The take's crack leads: the thump is still swelling for its first 2 ms.
-    let head = 0;
-    for (let i = 0; i < .002 * sr; i++) head += d[i] * d[i];
-    assert(head / all < .04, `${f} Hz: ${(100 * head / all).toFixed(1)} % in the first 2 ms`);
+    assert(energy(d, 0, .002 * sr) / all < .04, `${f} Hz: loud in its first 2 ms`);
   }
+  // Heavier (lower) bodies ring longer: 90 % of the energy by 60-150 ms.
+  for (let i = 1; i < ring.length; i++) assert(ring[i] < ring[i - 1], `body length ${ring.map(r => (r * 1000).toFixed(0)).join(' > ')} ms`);
+  assert(ring[0] > .1 && ring[0] < .2 && ring.at(-1) > .04, `${ring.map(r => (r * 1000).toFixed(0))} ms`);
+});
+
+test('the own take is voiced by weight: chest up and fizz down for rifles, untouched for SMGs and remote shots', async () => {
+  const { audio, nodes } = await engine();
+  const eq = audio._ownEq;
+  assert(eq, 'voicing EQ built');
+  // The near take goes through the voicing EQ, a remote take does not.
+  const reaches = (from, target) => { const seen = new Set(); const go = n => n === target || (!seen.has(n) && (seen.add(n), [...n.outputs].some(go))); return go(from); };
+  const own = audio.play('ak74_near', { volume: .95, reverb: .4 });
+  assert(reaches(own._voice.out, eq.input), 'own near take voiced');
+  const from = nodes.length;
+  audio.play('ak74_world', { pos: at(0, -30) });
+  const remote = nodes.slice(from).find(n => n.type === 'source');
+  assert(!reaches(remote._voice.out, eq.input), 'remote takes are not voiced');
+  for (const id of [...PRIMARY_LIST, ...SECONDARY_LIST]) {
+    const { sample } = computeStats(id, {}).sound;
+    if (!audio.has(`${sample}_near`)) audio.buffers.set(`${sample}_near`, [take(1.2)]);
+  }
+  const voicing = id => { audio.gunshot({ ...computeStats(id, {}).sound, volume: .35 }, null); return { chest: eq.chest.gain.value, fizz: eq.fizz.gain.value, trim: eq.trim.gain.value }; };
+  const ak = voicing('ak'), rpk = voicing('rpk'), m4 = voicing('m4'), mp5 = voicing('mp5'), p226 = voicing('p226');
+  assert(ak.chest > 3 && ak.fizz < 0 && ak.trim < 1, `AK voiced ${JSON.stringify(ak)}`);
+  assert(rpk.chest >= ak.chest && ak.chest > m4.chest && m4.chest > 0, 'heavier guns get more chest');
+  assert(mp5.chest === 0 && p226.chest === 0 && mp5.fizz === 0, 'SMGs and light pistols keep their take');
+  assert(ak.chest <= VOICING.chest.gain && ak.fizz >= VOICING.fizz.gain, 'within the voicing range');
+  // The trim keeps the voiced take near its old level: at most 1.5 dB down.
+  assert(20 * Math.log10(rpk.trim) >= -1.5);
+  const sup = voicing('m4');
+  audio.gunshot({ ...computeStats('m4', {}).sound, suppressed: true, volume: .6 }, null);
+  assert.equal(eq.chest.gain.value, 0, 'a suppressor takes the voicing off');
+  assert(sup.chest > 0);
 });
 
 test('the own shot gets a body scaled to the gun, behind the crack and under the limiter', async () => {

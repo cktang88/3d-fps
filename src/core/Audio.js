@@ -162,7 +162,14 @@ const BAKE_JOBS = [
 // `body` (to at most `most`), its lag behind the take (s), and how much of
 // it a suppressor leaves. Measured on the bus: +6 to +10 dB at 80-150 Hz
 // for the rifles, the crack within 0.3 dB, full auto within 0.7 dB.
-export const THUMP = { gain: .42, weight: .6, most: 1.2, lag: .006, suppressed: .3, integral: .45 };
+export const THUMP = { gain: .3, weight: .6, most: 1.2, lag: .006, suppressed: .3, integral: .45 };
+
+// Voicing of the player's own near take, by how heavy the gun is (0 for an
+// SMG or a light pistol, 1 for an LMG, a sniper rifle or a shotgun): a lift
+// of its own low-mid chest (dB at f Hz) and a gentle dip in the upper-mid
+// fizz, so the shot sounds deeper, and a trim (dB) that keeps the take,
+// now with its body, about as loud as before and the limiter out of it.
+export const VOICING = { chest: { f: 230, q: .8, gain: 5 }, fizz: { f: 3600, q: .6, gain: -1.5 }, trim: -1, from: .9, span: .5 };
 
 /**
  * WebAudio engine. Supports loaded samples (with random pitch/variants) and a layered
@@ -252,6 +259,7 @@ export class Audio {
     out.connect(ctx.destination);
     this._muffle = 0;
     this.sfx = ctx.createGain(); this.sfx.connect(this.muffleLP);
+    this._ownEq = this._buildVoicing();
     this._space = this._buildSpace();
     this._noise = this._noiseBuffer(2);
     this.ambient();
@@ -349,6 +357,33 @@ export class Audio {
   brownNoise() {
     if (this._brown || this._baking || !this.ctx?.createBuffer) return this._brown;
     return (this._brown = this._buffer([brownNoise(9, this.ctx.sampleRate)]));
+  }
+
+  // The player's own near takes pass through one shared voicing EQ (see
+  // VOICING), retuned per gun as each shot starts. No nodes per shot.
+  _buildVoicing() {
+    const ctx = this.ctx;
+    if (!ctx.createBiquadFilter) return null;
+    const chest = ctx.createBiquadFilter(), fizz = ctx.createBiquadFilter();
+    if (!chest.gain || !fizz.gain) return null; // a bare test double: no voicing
+    chest.type = 'peaking'; chest.frequency.value = VOICING.chest.f; chest.Q.value = VOICING.chest.q; chest.gain.value = 0;
+    fizz.type = 'peaking'; fizz.frequency.value = VOICING.fizz.f; fizz.Q.value = VOICING.fizz.q; fizz.gain.value = 0;
+    const trim = ctx.createGain();
+    chest.connect(fizz).connect(trim).connect(this.sfx);
+    return { input: chest, chest, fizz, trim, amount: 0 };
+  }
+
+  _voiceFor(sound) {
+    const eq = this._ownEq;
+    if (!eq) return;
+    const body = Number.isFinite(sound.body) ? sound.body : 1;
+    const amount = sound.suppressed ? 0 : Math.min(1, Math.max(0, (body - VOICING.from) / VOICING.span));
+    if (Math.abs(amount - eq.amount) < .01) return;
+    eq.amount = amount;
+    const t = this.ctx.currentTime;
+    eq.chest.gain.setValueAtTime(VOICING.chest.gain * amount, t);
+    eq.fizz.gain.setValueAtTime(VOICING.fizz.gain * amount, t);
+    eq.trim.gain.setValueAtTime(10 ** (VOICING.trim * amount / 20), t);
   }
 
   // Reverb sends land in a space that follows the listener: a short, dense
@@ -839,7 +874,7 @@ export class Audio {
       node = node.connect(pan);
       nodes.push(pan);
     }
-    node.connect(this.sfx);
+    node.connect(opts.voiced && this._ownEq ? this._ownEq.input : this.sfx);
     if (reverb) {
       send = ctx.createGain();
       node.connect(send).connect(this.reverb);
@@ -873,10 +908,11 @@ export class Audio {
     if (!(rate > 0) || !Number.isFinite(rate)) rate = 1;
     if (!Number.isFinite(when) || when < 0) when = 0;
     // A first-person gun take (Game plays the player's shot this way).
-    if (tier === undefined && !pos && name.endsWith('_near')) tier = TIER.own;
+    const voiced = tier === undefined && !pos && name.endsWith('_near');
+    if (voiced) tier = TIER.own;
     const moving = pos && kind === 'voice' && follow ? { follow } : null;
     const duration = when + buffer.duration / rate;
-    const out = this._out(pos, volume, { reverb, ref, rolloff, kind, duration, moving, tier });
+    const out = this._out(pos, volume, { reverb, ref, rolloff, kind, duration, moving, tier, voiced });
     if (out === null) return null; // refused by the budget or not finite
     const src = this._playSample(buffer, rate, out, when, actionActive);
     if (moving) {
@@ -1150,6 +1186,7 @@ export class Audio {
   // nearest the gun's punch, tuned to it by rate, as heavy as its `body`.
   // Called once per shot beside the near take; nothing is synthesised here.
   _ownBody(sound) {
+    this._voiceFor(sound);
     // Below ~85 Hz a thump adds sub the takes already have, and only costs headroom.
     const punch = Math.min(175, Math.max(85, Number.isFinite(sound.punch) ? sound.punch : 130));
     let base = THUMP_BANK[0];
