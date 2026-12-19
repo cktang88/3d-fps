@@ -346,19 +346,29 @@ support glove covered 12-15%. In the references the receiver covers 25-40% and t
   against the glove-surface measure (`tools/qa/glove_surface.mjs`), so contact gaps and overlaps match the true-size
   holds. Reload, inspect and transfer offsets that are authored in gun millimetres scale with the gun. Scope, reflex
   and pistol eye relief scale by gunScale, so sights subtend the same angle at ADS; rifle irons keep their relief.
-* `gunBack` (default 1.1; AK 1.05, M24 1.05, MP5 1.25, AWM 0.9) keeps the hip sight on its authored view ray, this
+* `gunBack` (default 1.1; M4 1.05, AK 1.05, M24 1.05, MP5 1.25, AWM 0.9) keeps the hip sight on its authored view ray, this
   much further out. `hipAim` re-aims that ray as a % of the 16:9 frame (AWM [66, 48]). `inspectBack` (AK 1.18,
   MP5 1.15, VSS 1.02) eases the long receiver to a different depth over the first and last third of the inspection,
   so it stays in frame side-on without stepping.
 * `CarryPose` keys carry a `grow` refit (wrist in gun mm, thumb and per-finger curl in degrees, at 1.2 x and scaled
   with gunScale) for the larger magazine, fitted against grip_motion and long_grip_motion. The M24 bolt cycle has a
   `donorAdjust` (gun mm) so the true-size glove still reaches the drawn bolt mid-clip and clears it late.
-* Result at the default FOV (receiver width at the bottom edge / support glove width, % of 16:9 width): M4 27 / 12,
-  AK 25 / 11, SCAR 35 / 11, MP5 30 / 9, AWM 24 / 8, VSS and M24 glove 9 (their scoped silhouettes make the
-  bottom-edge receiver measure unstable: 12-31% across small depth changes). The M4 glass sits at (65%, 56.5%),
+* Forward support hold (M4, SCAR): the support palm sits further along the handguard, toward the muzzle, as the
+  reference rifles are held. On the M4 it moves 90 mm forward on the drawn gun, and the vertical grip moves with it
+  (`vgripShift` -0.15 gun units). On the SCAR it moves 60 mm. The hand is not scaled. Each hold is refitted in
+  `GripFitData.js` to the same glove-surface contact as the true-size hold. The M4 then sits at `gunBack` 1.05 so the
+  receiver still meets the bottom edge at 25% without the vertical grip under it.
+* Result at the default FOV (receiver width at the bottom edge / support glove width, % of 16:9 width): M4 25 / 10,
+  AK 25 / 11, SCAR 35 / 10, MP5 30 / 9, AWM 24 / 8, VSS and M24 glove 9 (their scoped silhouettes make the
+  bottom-edge receiver measure unstable: 12-31% across small depth changes). The M4 glass sits at (65%, 57%),
   and every rifle's projected centreline meets the bottom edge at 66-80% of the width (carry_framing_motion).
-  Remaining gaps: the M870 (receiver about 12.5%, glove 12.7%) and the RPK (about 23%). The M870 carry is a steep,
-  narrow diagonal, and widening it needs a new hip rotation rather than more scale.
+* Remaining gaps:
+  * AK / RPK glove (11%): a forward hold (33-78 mm) breaks the AK sleeve seam (vss_cuff), the long-grip transfer
+    and the RPK reload wrist and sleeve limits (arm_limits), and 33 mm does not shrink the glove.
+  * RPK receiver (23%): framed higher (hipAim y 42-45) it reaches 25-28%, but the reload wrist step and the
+    interrupted-return sleeve stretch exceed arm_limits at 21:9 and 32:9.
+  * M870 (receiver 12.5%, glove 12.7%): the bottom edge cuts the thin stock. No hip turn, aim or depth reaches 25%
+    while the centreline stays inside 66-80%, and nearer framing grows the pump glove with the receiver.
 
 ### Leaning around cover
 

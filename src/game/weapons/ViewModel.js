@@ -624,10 +624,15 @@ export class ViewModel {
     const attScale = (tune.opticScale ?? 0.72) / 0.72;
     const under = undersideAt(gun, root, support.z, 0.05);
     const sideX = sideAt(gun, root, support.z - 0.04, 0.05);
+    // vgripShift (FP_TUNE, gun units along the bore): with the gun drawn larger (gunScale) the support hand holds the
+    // handguard further forward, as the reference rifles are held (GripFitData moves the palm by the same amount),
+    // and the vertical grip moves with it.
+    const vgripShift = gunScale !== 1 && !window.__vmNoHoldShift ? tune.vgripShift ?? 0 : 0;
+    const vgripMount = fp?.vgripMount && fp.vgripMount.clone().setZ(fp.vgripMount.z + vgripShift);
     if (att.underbarrel === 'vgrip' && fp?.vgripMount) {
       // FP rigs: the support hand was authored around a grip at this exact mount (pose clip grip_vgrip).
       if (authoredForegrip) authoredForegrip.visible = false;
-      const vg = GunModels.vgrip(); vg.scale.setScalar(attScale); vg.position.copy(fp.vgripMount); gun.add(generated(vg));
+      const vg = GunModels.vgrip(); vg.scale.setScalar(attScale); vg.position.copy(vgripMount); gun.add(generated(vg));
     } else if (att.underbarrel === 'vgrip' && !authoredForegrip) {
       const vg = GunModels.vgrip(); vg.scale.setScalar(attScale); vg.position.set(support.x, under + 0.004, support.z + 0.02); gun.add(generated(vg));
     } else if (att.underbarrel === 'agrip') {
@@ -641,7 +646,7 @@ export class ViewModel {
       const bp = GunModels.bipod(); bp.scale.setScalar(attScale); bp.position.set(0, undersideAt(gun, root, bz, 0.05) - 0.012, bz); gun.add(generated(bp));
     }
     // Support hand rides the grip it is given: on a vertical grip the palm wraps the grip itself.
-    if (att.underbarrel === 'vgrip' && fp?.vgripMount) pose.support = fp.vgripMount.toArray();
+    if (att.underbarrel === 'vgrip' && fp?.vgripMount) pose.support = vgripMount.toArray();
     else if (att.underbarrel === 'vgrip') {
       const gy = authoredForegrip ? find(gun, 'Foregrip').position.y + 0.03 : under - 0.05 * attScale;
       pose.support = [support.x, Math.min(support.y, gy), support.z];

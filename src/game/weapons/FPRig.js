@@ -65,6 +65,8 @@ export const FP_TUNE = {
   // Rifle hip (gunBack / hipAim per model, docs/FP_FRAMING.md): the receiver meets the bottom edge at 24-35% of
   // the width (Tarkov, Sandstorm, Delta Force, Gray Zone, MWIII: 25-40%) with the glass / rear sight at x 58-66%,
   // y 44-57%; the RPK (23%) and the M870's steep carry (12.5%) stay narrower.
+  // vgripShift (gun units along the bore): at gunScale the M4 vertical grip, and the support palm on it, sit further
+  // forward on the handguard (GripFitData), as the reference rifles are held: the glove reads 10% of the width, not 12%.
   // gunBack: at the hip the sight stays on its authored view ray, this much further out, so the hip framing
   // (glass at 65% / 56%, centreline into the bottom edge at 70-76%) holds: on screen the gun grows 1.2 / 1.1 = 1.09x
   // and the hands shrink 1 / 1.1. Rifle irons / dots keep their ADS eye relief; handgun relief scales with gunScale.
@@ -76,7 +78,7 @@ export const FP_TUNE = {
     sprintPose: [-2, -6.5, 0, -23, 21, 40] },
   // Measured on the FP models (tools/blender/measure_sights.py, WeaponRoot-local = gun frame, K-space).
   // M4A1 (Firewarden model): BUIS aperture centre / front post tip (rear-view renders), flat-top rail ahead of the BUIS.
-  m4a1: { ironRear: [0, 0.2498, 0.255], ironFront: [0, 0.2404, -0.505], rail: [0, 0.1786, 0.06], gunTint: 0.42, hipPush: 1.12 },
+  m4a1: { vgripShift: -0.15, gunBack: 1.05, ironRear: [0, 0.2498, 0.255], ironFront: [0, 0.2404, -0.505], rail: [0, 0.1786, 0.06], gunTint: 0.42, hipPush: 1.12 },
   // AK: notch bottom of the rear leaf / post tip inside the front sight ears (zoomed side renders); the dust
   // cover top sits 1.5 mm (K-space) under this line, as on the real rifle.
   // hipPush: hip pose scaled about the eye (same screen position, smaller / further out; review vs refs, round 2).
