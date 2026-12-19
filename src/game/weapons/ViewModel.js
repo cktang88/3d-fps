@@ -1078,7 +1078,9 @@ export class ViewModel {
       this.rise.add(lift * 1.65);
       this.push.add(scale * (1 - this.adsBlend * 0.42) * 1.85);
     }
-    if (!this.game.settings.reduceMotion && this.adsBlend) this.zoomLift.add(scale * this.adsBlend);
+    // Camera-space lift of the whole aimed pose. A handgun's aimed snap comes mostly from the flip about the grip
+    // (the front sight jumps clear of the notch), so it keeps only part of this lift (KICK.aimedLift).
+    if (!this.game.settings.reduceMotion && this.adsBlend) this.zoomLift.add(scale * this.adsBlend * (rig.sidearm ? KICK.aimedLift : 1));
     this.drift.add(side * k);
     if (!s.suppressed) {
       const fl = clamp(s.flash ?? 1, 0.55, 1.5);
@@ -1385,10 +1387,13 @@ export class ViewModel {
     // Landing dip + springs.
     pos.y += ctx.fpcam.dip.x * 0.025 + bobY + breath;
     pos.x += bobX;
-    pos.add(this.swayPos.x);
-    rot.x += this.swayRot.x.x + breathR;
-    rot.y += this.swayRot.x.y;
-    rot.z += this.swayRot.x.z + bobRot;
+    // Aimed handguns sit at 0.32 m rather than 0.5 m (FP_TUNE ironRelief), where the same camera-space sway reads
+    // 1.56x larger at the sights; scale it by 0.32 / 0.5 so the sight drifts on screen as it did before.
+    const swayAds = rig.sidearm ? 1 - adsE * 0.36 : 1;
+    pos.addScaledVector(this.swayPos.x, swayAds);
+    rot.x += this.swayRot.x.x * swayAds + breathR;
+    rot.y += this.swayRot.x.y * swayAds;
+    rot.z += this.swayRot.x.z * swayAds + bobRot;
     rig.root.position.copy(pos);
     rig.root.rotation.copy(rot);
     if (tpl) this._applyTemplate(rig, tpl, w, ctx, dt, adsE, sb, tplReload, brace);
@@ -1522,12 +1527,14 @@ export class ViewModel {
       const side = this.drift.x;
       // Sidearms flip about the wrist (pivot below) with a little roll toward the thumb.
       const rise = this.rise.x + this.flip.x;
-      // Small offsets are greatly magnified at the closest zoom surfaces.
-      const travel = 1 - adsE * (rig.aim.lens ? 0.93 : 0.65);
+      // Small offsets are greatly magnified at the closest zoom surfaces. Aimed handguns keep more of the ride up
+      // and back so the hands visibly take the shot (SidearmKick KICK.aimedTravel).
+      const travel = 1 - adsE * (rig.aim.lens ? 0.93 : rig.sidearm ? 1 - KICK.aimedTravel : 0.65);
       _k[0] = -0.13 * side * travel; _k[1] = 0.07 * rise * travel; _k[2] = this.push.x * travel;
       // Limit tilt on a clear pane so the projected marker stays inside it.
       _k[3] = rise * (rig.aim.glass ? 1 - 0.32 * adsE : 1);
-      _k[4] = 0.55 * side; _k[5] = -0.11 * rise - KICK.roll * this.flip.x - 0.38 * side;
+      const roll = KICK.roll[0] + (KICK.roll[1] - KICK.roll[0]) * adsE;
+      _k[4] = 0.55 * side; _k[5] = -0.11 * rise - roll * this.flip.x - 0.38 * side;
       this._pivotDelta(rig, _k, rig.sidearm ? null : rig.aim.point);
       // Carry the complete pose in camera space. At the depth of the glass
       // the lift is bounded to 2.3% of frame height, even through a burst.

@@ -33,12 +33,18 @@ export function slideStroke(u) {
 //   flip  muzzle rise about the firing grip, degrees (hip / fully aimed). Critically damped at FLIP_RATE:
 //         peak at 1 / rate (33 ms), back under 10% by ~160 ms (rifles: 48 ms peak, ~235 ms to 10%).
 //   push  rearward travel into the hands, cm (hip / aimed).
-//   roll  wrist roll per degree of flip (the muzzle tips a little toward the thumb side).
+//   roll  wrist roll per degree of flip (hip / aimed): the muzzle tips a little toward the thumb side.
+//   aimedTravel  share of the kick's translation kept fully aimed (rifles keep 35%): the hands visibly ride up
+//         and back with the flip instead of the gun pivoting in place in front of the eye.
+// Aimed, a handgun still snaps (BF6 / BF2042 / MW2019 pistol ADS): slide and front sight jump clear of the rear
+// notch for two or three frames and land back on the same sight picture. The old aimed 2.05° barely moved it.
 export const FLIP_RATE = 30;
 export const KICK = {
-  flip: [7.4, 2.05],
+  flip: [7.4, 4.6],
   push: [1.5, 0.95], // kept at the old hip value: the per-frame step budget (kick_motion) goes to the flip
-  roll: 0.14,
+  roll: [0.14, 0.2],
+  aimedTravel: 0.6,
+  aimedLift: 0.3, // share of the camera-space aimed lift (ViewModel zoomLift) kept: the flip carries the snap
   maxScale: 1.15, // cap on sqrt(kick): M1911 (1.22) flips ~8.5° at the hip vs the P226's 7.4°
 };
 
@@ -48,7 +54,7 @@ export const KICK = {
 // which read as no punch at all.
 export const CAM = {
   pitch: 0.75, // hip
-  aimed: 0.6, // share kept fully aimed, so the sight picture still snaps without leaving the target
+  aimed: 1, // share kept fully aimed: the world takes the same short punch behind the sights (back by ~300 ms)
   roll: 0.35, // roll accent, mostly one way (rand -0.5..1)
 };
 /** Spring velocity (rad/s) that peaks at `deg` degrees. */

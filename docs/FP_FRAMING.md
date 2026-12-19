@@ -459,11 +459,17 @@ How these numbers are used in the game:
 * **Sidearm animation.** The model pivots about the grip and settles with the same critically damped
   curves as the longer models. Shot feel lives in `SidearmKick.js` (visual only; aim recoil is unchanged): the slide
   slams back 3 cm within the first 60 Hz frame and runs home in 55 ms, and locks 2.7 cm back on the last round until
-  the empty reload releases it. The muzzle flips 7.4° at the hip (2° aimed) about the wrist, peaking at 33 ms and back
-  under 10% by ~165 ms. The camera takes a 0.6° punch (0.36° aimed). The flash is a 46 ms pop with a hotter core and
+  the empty reload releases it. The muzzle flips 7.4° at the hip (4.6° aimed) about the wrist, peaking at 33 ms and back
+  under 10% by ~165 ms. The camera takes a 0.6° punch, aimed too. The flash is a 46 ms pop with a hotter core and
   2.4x the hand fill, and every shot leaves a muzzle puff and an ejection-port wisp (`tools/qa/sidearm_kick_motion.mjs`).
+  Aimed, the hands keep 60% of the kick's ride up and back (`KICK.aimedTravel`; rifles 35%), roll 0.2° per degree of
+  flip, and keep 30% of the camera-space aimed lift (`KICK.aimedLift`), so the snap is the front sight jumping clear
+  of the notch (P226 +50 px, M1911 +62 px at 1080p, 4.6-5.7% of the frame height, vs +29 / +34 px before, when the
+  whole gun lifted almost without turning) while the rear sight rises only 19 / 26 px (kick_motion limit 29). The
+  sight picture is back under 10% by 167 ms and on the same point after that. Aimed pistols also scale the turn sway
+  by 0.64 at full zoom, so the closer sights drift on screen as they did at 0.5 m (carry_sway_motion).
 * **ADS polish (QA round 2).** The red-dot/holo accent light only spills while raising (range 8 cm, zero when fully
-  aimed). Pistols use 0.5 m eye relief, and the support hand tucks about 1.5 cm lower and inboard at ADS
+  aimed). Pistols use 0.32 m eye relief with irons (0.4 m with a red dot; it was 0.5 m), and the support hand tucks about 1.5 cm lower and inboard at ADS
   (`FP_TUNE.adsSupport`). The red dot and holo housings were smoothed: one crease-preserving Catmull-Clark level
   (`tools/blender/smooth_optics.py`), then meshopt, so optics.glb went from 2.2 to 1.6 MB. The ACOG and riflescope were
   left as they were, because subdividing them flattened the rolled rubber eyecup.
@@ -474,6 +480,16 @@ How these numbers are used in the game:
   support fingers curl (`supportFingers`). The sprint pose is a low ready in the lower right (`sprintPose` [8, -4, 3,
   20, -5, -15]). The support hand stays mostly hidden behind the firing hand at ADS; this is the authored ccransh
   pistol hold.
+* **Pistol ADS framing (2026-12-18).** Measured on 16:9 frames at the default FOV (100° horizontal, viewmodel 52°
+  minus 10° aimed) against full-frame pistol ADS captures from the BF6 wiki (P18, M45A1, GGH-22, ES 5.7), BF2042 (G57)
+  and Insurgency (M1911). Slide width at the rear sight: references 4.0-5.0% of the screen width (median 4.6%), ours
+  3.0-3.1% at 0.5 m relief. Hand cluster: references 18-26% (median ~20%), ours ~16%. All put the front sight on the
+  crosshair (50% of the height) and fill the lower half; the slide shows 5-14% of the height above the hands (ours 10-11%).
+  At 0.32 m the slide reads 4.6% (P226) / 5.3% (M1911), the hands about 24%, and 13-16% of the height shows above the
+  hands. Gun and glove are both at true scale (P226 19.6 x 14.1 cm, M1911 21.6 cm; palm 8.3-9.4 cm across the
+  knuckles, proximal finger width 1.8-2.8 cm), so how big the hands read is not a pistol scale error. The forearms still rise as one
+  column: `FPSleeves` keeps each forearm on its palm axis, so splaying them as in the references needs a re-authored
+  support grip (the support palm faces the camera), not a pose offset.
 * **Sight picture.** A grounded player carries a -2 m/s ground-stick vertical velocity. The sway layer used to turn it
   into a constant 4 mm lift, which put every sight 2–5% of the screen height above the crosshair. Vertical velocity
   sway now only applies in the air. Collimated reticles and the PiP scope camera follow the sight line (`rig.sightQ`),
