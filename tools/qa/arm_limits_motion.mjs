@@ -76,6 +76,10 @@ console.log(count, 'poses. Peak wrist bend', bend.toFixed(1), 'degrees, lateral'
 // Keep the upper sleeve close to its authored length without showing
 // its open end, including when the widest setting changes the projection.
 g.settings.viewmodelFov = 70;
+// Pin the idle sway clock to the phase these RPK checks were tuned at (73.2 s, where the loop above used to end),
+// so they don't depend on how long the other guns' reloads took: the elbow-visibility window is only a few frames
+// wide, and retiming the MP5 / VSS reloads shifted the phase enough to miss it.
+view.time = 73.2;
 g.inventory = ['rpk', 'p226'].map(id => g.inventory[ids.indexOf(id)]);
 for (const width of [21, 32]) for (const underbarrel of [undefined, 'vgrip']) {
   camera.aspect = width / 9;

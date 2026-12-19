@@ -29,10 +29,18 @@ test('reload time scales with class and magazine size', () => {
   }
   for (const field of ['tacReload', 'emptyReload']) {
     const duration = (id, magazine) => computeStats(id, { magazine })[field];
+    // SMGs reload only slightly faster than the ARs (0.05-0.4 s), not in pistol time. Reference timings put the MP5
+    // level with or slower than an AR (CoD wiki: MP5K 2.53 / 3.03 s against the M4A1's 2.03 / 2.36 s); its curved
+    // magazine and closed bolt mean an empty reload is the HK slap (lock the cocking handle, change the magazine,
+    // slap it down) instead of a bolt release. The VSS rocks in an AK-style magazine and works an AK-style handle.
+    // The 0.45 / 0.25 s minimum gaps of the earlier pass made both read as instant next to the rifles.
     for (const id of ['m4', 'ak', 'scar']) {
-      assert(duration(id) - duration('mp5') >= 0.45, id);
-      assert(duration(id) - duration('vss') >= 0.25, id);
-      assert(duration(id) > duration('mp5', 'extmag'), id);
+      for (const smg of ['mp5', 'vss']) {
+        const gap = duration(id) - duration(smg);
+        assert(gap >= 0.05 && gap <= 0.4, `${id} - ${smg} ${field} ${gap}`);
+      }
+      // With only a small edge left, a 20 % slower extended magazine gives it up.
+      assert(duration('mp5', 'extmag') > duration(id), id);
     }
     for (const id of ['p226', 'm1911']) assert(duration(id) < duration('mp5'));
     for (const id of ids.filter(id => id !== 'rpk' && !WEAPONS[id].tube)) {

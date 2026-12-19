@@ -99,8 +99,11 @@ export const WEAPONS = {
   },
   mp5: {
     name: 'MP5A5', cls: 'SMG', slot: 'primary', model: 'mp5a5', pose: 'mp5a5',
-    modes: ['auto', 'burst', 'semi'], burst: 3, burstRpm: 1100, burstDelay: 0.2, rpm: 1000, damage: [28, 12], range: [12, 27], headMult: 1.5,
-    mag: 30, reserve: 240, tacReload: 2.06, emptyReload: 2.6, ads: 0.2, sprintToFire: 0.12, equip: 0.4,
+    // 800 rpm (the real MP5's cyclic rate) and a 3-hit body kill to 15 m: 150 ms, 25 % under the AK and 35 % under the M4
+    // (at 1000 rpm the only choices were 120 ms or 180 ms, 40 % or 10 % under the AK). Loses every AR from about 20 m.
+    // Reloads only slightly quicker than the ARs: closed bolt, so an empty one is the HK slap (lock handle, mag, slap).
+    modes: ['auto', 'burst', 'semi'], burst: 3, burstRpm: 1100, burstDelay: 0.2, rpm: 800, damage: [34, 12], range: [15, 27], headMult: 1.5,
+    mag: 30, reserve: 240, tacReload: 2.38, emptyReload: 3.15, ads: 0.2, sprintToFire: 0.12, equip: 0.4,
     // Keep close encounters reliable while letting distant taps spread across the target.
     hipSpread: 1.4, adsSpread: 1.0, spreadPerShot: 0.3, spreadMax: 3.5, spreadRecovery: 8,
     rc: { up: 0.295, first: 1.1, tail: 0.8, h: 0.03, wa: 0.105, wp: 10, ph: 1, jit: 0.125, vj: 0.1, recS: 0.92, recL: 0.45 }, kick: 0.34, mobility: 1.0, adsMove: 0.65,
@@ -112,7 +115,8 @@ export const WEAPONS = {
   vss: {
     name: 'VSS Vintorez', cls: 'Marksman SMG', slot: 'primary', model: 'vss', pose: 'vss',
     modes: ['semi', 'auto'], rpm: 660, damage: [36, 17], range: [14, 34], headMult: 1.8,
-    mag: 20, reserve: 140, tacReload: 2.25, emptyReload: 2.85, ads: 0.25, sprintToFire: 0.16, equip: 0.45,
+    // Reloads: AK-style rock-in magazine and charging handle, so just under the AK.
+    mag: 20, reserve: 140, tacReload: 2.45, emptyReload: 3.1, ads: 0.25, sprintToFire: 0.16, equip: 0.45,
     hipSpread: 1.9, adsSpread: 0.85, spreadPerShot: 0.45, spreadMax: 4, spreadRecovery: 7,
     rc: { up: 0.36, first: 1.25, tail: 1.0, h: 0.06, wa: 0.13, wp: 7, ph: 0.3, jit: 0.16, vj: 0.2, recS: 0.85, recL: 0.3 }, kick: 0.5, mobility: 0.98, adsMove: 0.6,
     velocity: 290, penetration: 2.2, closedBolt: true, integralSuppressor: true, sample: 'vss',
