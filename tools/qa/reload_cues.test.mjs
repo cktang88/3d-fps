@@ -277,7 +277,9 @@ test('loudness of the decoded files and of whole reloads', { skip: !ffmpeg && 'f
     const peak = x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
     assert(Math.abs(db(peak) - manifest.files[key].peak) < 0.05, key);
   }
-  // Every reload played with its loudest takes stays at or under -2.8 dBFS before the master, overlaps included.
+  // Every reload played with its loudest takes stays at or under +3.2 dBFS before the master, overlaps included.
+  // The level trims (TRIM_DB) lift the peakiest takes (crest 15-21 dB) to the median loudness: at the 0.8 master the
+  // worst transient goes about 7 dB into the bus limiter for its first milliseconds, and no further.
   for (const id of ids) {
     const s = g.inventory[ids.indexOf(id)].stats;
     const runs = s.tube ? [stepCues(s, 'shell', s.shellReload), stepCues(s, 'pump', s.rackTime + 0.15)]
@@ -291,7 +293,7 @@ test('loudness of the decoded files and of whole reloads', { skip: !ffmpeg && 'f
         for (let i = 0; i < x.length; i++) mix[o + i] += x[i] * c.volume;
       }
       const peak = mix.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
-      assert(db(peak) <= -2.8, `${id}: reload peaks at ${db(peak).toFixed(1)} dBFS`);
+      assert(db(peak) <= 3.2, `${id}: reload peaks at ${db(peak).toFixed(1)} dBFS`);
     }
   }
 });

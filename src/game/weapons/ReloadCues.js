@@ -16,7 +16,7 @@ export const PRE_FAMILY = { pistol: { out: 0.06 }, m1911: { out: 0.06 } };
 export const preOf = (family, event) => PRE_FAMILY[family]?.[event] ?? PRE[event];
 
 /**
- * Cue gains. The files peak at -1 dBFS or less, so a cue peaks at -2.9 dBFS or less before the master volume:
+ * Cue gains, before the per-file level trims (TRIM_DB). The files peak at -1 dBFS or less, so a cue peaks at -2.9 dBFS or less before the master volume:
  * at the default 0.8 master that is at most 1.1 dB into the bus limiter's -6 dBFS knee, on a transient a few ms long,
  * and reloads never overlap the player's own shot. The 50 ms RMS of a seat or slam then lands about 4-7 dB under that
  * shot, 3-6 dB louder than the foley it replaced (tools/qa/reload_cues.test.mjs). Handling noises sit a little lower.
@@ -25,6 +25,29 @@ export const GAIN = {
   out: 0.8, pouch: 0.66, tap: 0.7, seat: 0.8, rack_back: 0.74, rack_fwd: 0.8, release: 0.8, slide: 0.8,
   shell: 0.78, pump_back: 0.74, pump_fwd: 0.8, bolt_up: 0.66, bolt_back: 0.74, bolt_fwd: 0.8, bolt_down: 0.66,
 };
+/**
+ * Per-file level trim in dB, by the bank file's own family and event (the takes were mastered to peak, not loudness).
+ * Measured offline through the real bus: each event type lands within about 1 dB across guns (mag out, mag in or
+ * shell, charging handle / bolt / pump, tap), at the median of the untrimmed bank; pistol slides 1-2.5 dB under rifle
+ * handles. A gun's bolt or handle events share one trim so their back/forward balance is kept. The quiet takes are
+ * the peaky ones, so no trim takes a cue past +3 dBFS before the master (at the 0.8 master, ~7 dB into the limiter on
+ * its first milliseconds); the handle target sits ~1 dB under the median to leave them room. Re-measure
+ * (RELOAD_LUFS in tools/qa/audio_pipeline.test.mjs) when a take, GAIN or TRIM_DB changes.
+ */
+export const TRIM_DB = {
+  ar: { out: -7.1, tap: -1.1, seat: -3.6, release: 6.6 },
+  ak: { out: 4, tap: 0.6, seat: 0.1, rack_back: -1.3, rack_fwd: -1.3 },
+  scar: { out: -6.8, tap: -0.9, seat: -3.8, rack_back: -0.4, rack_fwd: -0.4 },
+  smg: { out: 6.4, tap: 0.2, seat: 0, rack_back: 5.9, rack_fwd: 5.9 },
+  vss: { out: 4.3, tap: 1.8, seat: 0.4 },
+  rpk: { out: 6.1, tap: 0.9, seat: -0.6, rack_back: -1.5, rack_fwd: -1.5 },
+  bolt: { out: -2.6, tap: -0.3, seat: 1.9, bolt_up: -2.6, bolt_back: -2.6, bolt_fwd: -2.6, bolt_down: -2.6 },
+  awm: { out: -2.3, tap: -0.2, seat: 0.2, bolt_up: -0.5, bolt_back: -0.5, bolt_fwd: -0.5, bolt_down: -0.5 },
+  pistol: { out: 4.3, seat: -3.2, slide: 6 },
+  m1911: { out: -1.8, seat: -3.5, slide: 2.5 },
+  sg: { shell: 1.8, pump_back: -1.8, pump_fwd: -1.8 },
+};
+export const trimOf = (family, event) => 10 ** ((TRIM_DB[family]?.[event] ?? 0) / 20);
 /** Close-miked: a small send, so the room colours the foley without making it sound distant. */
 export const FOLEY_REVERB = 0.12;
 export const VARIANTS = 3;
@@ -92,7 +115,7 @@ function cues(stats, marks, dur) {
   return marks.map(([event, u]) => {
     const at = u * dur;
     const s = event === 'pouch' ? { name: 'rl_pouch', family: '', event } : sampleOf(fam, event);
-    return { event, name: s.name, at, when: Math.max(0, at - preOf(s.family, s.event)), volume: GAIN[event] };
+    return { event, name: s.name, at, when: Math.max(0, at - preOf(s.family, s.event)), volume: GAIN[event] * trimOf(s.family, s.event) };
   });
 }
 

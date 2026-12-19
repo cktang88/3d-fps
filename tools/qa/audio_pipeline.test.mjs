@@ -10,6 +10,7 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { Audio, BLAST, THUMP, TIER, VOICE_LIMITS, VOICING } from '../../src/core/Audio.js';
 import { brownNoise, impactVariants, spaceIR, thump, THUMP_BANK } from '../../src/core/AudioBake.js';
 import { computeStats, PRIMARY_LIST, SECONDARY_LIST } from '../../src/game/weapons/WeaponDefs.js';
+import { reloadCues, stepCues } from '../../src/game/weapons/ReloadCues.js';
 
 let seed = 7;
 Math.random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
@@ -681,4 +682,47 @@ test('the gun level scales the own near take (dry and reverb alike) and its thum
   audio.gunshot({ ...s, gainDb: -6 }, null);
   const out = near._voice.out;
   assert([...out.outputs].some(n => n.gain?.value === .4), 'the send taps the scaled voice gain');
+});
+
+// Reload foley levels, measured offline through the real bus (master 0.8, every variant): the loudest
+// 400 ms (LUFS-M) of each event type solo, and the gated integrated loudness of the whole tactical and
+// empty reload (m870: three shells, then the pump on empty; m24 and awm: then a bolt cycle).
+// Measured with the cue volumes in RELOAD_VOLUMES; change a GAIN or TRIM_DB and this table must be
+// re-measured.
+const RELOAD_LUFS = {
+  m4: {out: -22.4, in: -22.2, handle: -18.5, tactical: -21.6, empty: -21.1},
+  ak: {out: -22.5, in: -22.2, handle: -18.0, tactical: -21.5, empty: -20.6},
+  scar: {out: -22.4, in: -22.1, handle: -18.0, tactical: -21.8, empty: -20.2},
+  mp5: {out: -22.7, in: -22.2, handle: -18.0, tactical: -21.1, empty: -20.3},
+  vss: {out: -22.5, in: -22.2, tactical: -21.4, empty: -21.7},
+  rpk: {out: -22.4, in: -22.2, handle: -18.0, tactical: -22.6, empty: -21.2},
+  m870: {in: -22.1, handle: -18.0, tactical: -22.9, empty: -21.0},
+  m24: {out: -22.4, in: -22.2, handle: -18.0, tactical: -22.1, empty: -21.3},
+  awm: {out: -22.4, in: -22.2, handle: -18.1, tactical: -21.7, empty: -20.4},
+  p226: {out: -22.5, in: -22.2, slide: -20.3, tactical: -22.4, empty: -22.0},
+  m1911: {out: -22.4, in: -22.2, slide: -18.8, tactical: -22.4, empty: -21.6},
+};
+const RELOAD_VOLUMES = {rl_ar_out: 0.3533, rl_pouch: 0.66, rl_ar_tap: 0.6167, rl_ar_seat: 0.5286, rl_ar_release: 1.7104, rl_ak_out: 1.2679, rl_ak_tap: 0.7501, rl_ak_seat: 0.8093, rl_ak_rack_back: 0.6371, rl_ak_rack_fwd: 0.6888, rl_scar_out: 0.3657, rl_scar_tap: 0.6311, rl_scar_seat: 0.5165, rl_scar_rack_back: 0.7067, rl_scar_rack_fwd: 0.764, rl_smg_out: 1.6714, rl_smg_tap: 0.7163, rl_smg_seat: 0.8, rl_smg_rack_back: 1.4596, rl_smg_rack_fwd: 1.5779, rl_vss_out: 1.3125, rl_vss_tap: 0.8612, rl_vss_seat: 0.8377, rl_rpk_out: 1.6147, rl_rpk_tap: 0.7764, rl_rpk_seat: 0.7466, rl_rpk_rack_back: 0.6226, rl_rpk_rack_fwd: 0.6731, rl_sg_shell: 0.9596, rl_sg_pump_back: 0.6015, rl_sg_pump_fwd: 0.6503, rl_bolt_out: 0.593, rl_bolt_tap: 0.6762, rl_bolt_seat: 0.9956, rl_bolt_bolt_up: 0.4893, rl_bolt_bolt_back: 0.5486, rl_bolt_bolt_fwd: 0.593, rl_bolt_bolt_down: 0.4893, rl_awm_out: 0.6139, rl_awm_tap: 0.6841, rl_awm_seat: 0.8186, rl_awm_bolt_fwd: 0.7552, rl_awm_bolt_up: 0.6231, rl_awm_bolt_back: 0.6986, rl_awm_bolt_down: 0.6231, rl_pistol_out: 1.3125, rl_pistol_seat: 0.5535, rl_pistol_slide: 1.5962, rl_m1911_out: 0.6503, rl_m1911_seat: 0.5347, rl_m1911_slide: 1.0668};
+
+test('reloads sound alike across guns: each event type within 1 dB, whole reloads within 1.5 dB', () => {
+  const ids = [...PRIMARY_LIST, ...SECONDARY_LIST];
+  assert.deepEqual(Object.keys(RELOAD_LUFS).sort(), [...ids].sort(), 'every gun measured');
+  // The table still describes what the game schedules.
+  for (const id of ids) {
+    const st = computeStats(id, {});
+    const cues = st.tube ? [...stepCues(st, 'shell', st.shellReload), ...stepCues(st, 'pump', st.rackTime)]
+      : [...reloadCues(st, 'tactical', st.tacReload), ...reloadCues(st, 'empty', st.emptyReload), ...(st.boltTime ? stepCues(st, 'bolt', st.boltTime) : [])];
+    for (const c of cues) assert(Math.abs(c.volume - RELOAD_VOLUMES[c.name]) < 2e-3, `${id} ${c.name} volume ${c.volume} was measured at ${RELOAD_VOLUMES[c.name]}: re-measure`);
+  }
+  const median = v => { const s = [...v].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const of = k => ids.filter(id => RELOAD_LUFS[id][k] !== undefined).map(id => [id, RELOAD_LUFS[id][k]]);
+  for (const [k, tol] of [['out', 1], ['in', 1], ['handle', 1], ['tactical', 1.5], ['empty', 1.5]]) {
+    const rows = of(k), mid = median(rows.map(r => r[1]));
+    for (const [id, l] of rows) assert(Math.abs(l - mid) <= tol, `${id} ${k} ${l} vs median ${mid}`);
+  }
+  // Pistol slides sit a little under the rifle handles, never above them.
+  const handle = median(of('handle').map(r => r[1]));
+  for (const [id, l] of of('slide')) assert(l <= handle && l >= handle - 2.5, `${id} slide ${l} vs handle ${handle}`);
+  // The AK (once 5-9 dB under the M4 on the magazine) now matches it.
+  assert(Math.abs(RELOAD_LUFS.ak.out - RELOAD_LUFS.m4.out) <= 1 && Math.abs(RELOAD_LUFS.ak.tactical - RELOAD_LUFS.m4.tactical) <= 1);
 });
