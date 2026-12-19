@@ -13,7 +13,7 @@ import { alignContact } from './ContactPose.js';
 import { fitLongGrip, fitM24Grip, followRaisedPalm, turnSleeve, openLongThumb, prepareLongTransfer } from './LongGrip.js';
 import { fitSMGGrip, prepareSMGTransfer, returnToVerticalGrip } from './SMGGrip.js';
 import { fitSleeves, prepareSleeves } from './FPSleeves.js';
-import { opticBase } from './OpticBase.js';
+import { opticBase, railSection } from './OpticBase.js';
 import { awmTrim } from './AwmTrim.js';
 import { applyShellGrip } from './ShellPose.js';
 import { composeDelta } from './FPAnims.js';
@@ -456,8 +456,14 @@ export class ViewModel {
         void main() {
           vec2 c = 2.0 * vUv - 1.0;
           float r = length(c);
-          vec3 glass = reflectedSky(vec2(c.x, -c.y), r);
-          gl_FragColor = vec4(glass * (1.0 - smoothstep(0.77, 1.0, r)), opacity);
+          // A reflex window is clear glass: the world stays visible through
+          // it at the hip. Keep a faint blue-green coating tint and let only
+          // the moving sky reflection build up any real coverage.
+          vec3 sky = reflectedSky(vec2(c.x, -c.y), r);
+          float glint = smoothstep(0.035, 0.13, dot(sky, vec3(0.2126, 0.7152, 0.0722)));
+          vec3 col = mix(vec3(0.05, 0.085, 0.1), vec3(0.42, 0.55, 0.62), glint);
+          float rim = 1.0 - smoothstep(0.77, 1.0, r);
+          gl_FragColor = vec4(col, opacity * mix(0.14, 0.34, glint) * mix(1.0, 0.6, rim));
         }`,
     });
   }
@@ -741,7 +747,10 @@ export class ViewModel {
     }
     // gunScale: the sight (optic glass, rear iron) at true size, in camera space at the authored hip framing. The frame
     // holds it on that view ray (see "Root pose"), so the gun grows about the sight and the grip and arms ride lower.
-    if (gunScale !== 1) rig.hipSight = rig.aim.point.clone().multiplyScalar(1 / FP_K).applyEuler(rig.hipRot);
+    // The hip carry was framed with every housing at the rail's reference station (FP_TUNE rail). Frame from that
+    // station so moving an optic along its rail leaves the gun and the arms where they were.
+    const station = rig.aim.point.clone().setZ(rig.aim.point.z - (rig.opticShift ?? 0));
+    if (gunScale !== 1) rig.hipSight = station.multiplyScalar(1 / FP_K).applyEuler(rig.hipRot);
     // At rest, let the top of the housing rise at most 7 mm above the
     // eye in the range. Measure once, before idle motion moves the root.
     if (fp && rig.aim.optic) {
@@ -761,8 +770,10 @@ export class ViewModel {
     // Reflex / holo windows too (the larger receiver would rise into the window). Rifle irons keep their relief,
     // so the gun reads larger against the hands.
     const back = rig.sidearm || a.reticle ? gunScale : 1;
+    // A reflex sight moved back along its rail comes closer to the eye; the gun keeps its cheek weld.
+    // Magnified optics keep their tuned eye relief instead (the gun rides forward by the same amount).
     const relief = a.overlay ? 0.3 * gunScale : a.lens ? (tune.scopeRelief ?? 0.12) * gunScale
-      : (a.reticle ? (tune.dotRelief ?? 0.3) : (tune.ironRelief ?? 0.26)) * back;
+      : a.reticle ? (tune.dotRelief ?? 0.3) * back - (rig.opticShift ?? 0) * scale : (tune.ironRelief ?? 0.26) * back;
     rig.ads = a.point.clone().multiplyScalar(scale).applyQuaternion(qAds).negate().add(new THREE.Vector3(0, 0, -relief));
     const glass = a.lens ?? a.eyepiece;
     if (glass) {
@@ -803,6 +814,31 @@ export class ViewModel {
     }
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
+  }
+
+  // Flip-up irons merged into the receiver mesh fold flat under a mounted optic, so neither the
+  // rear aperture nor the front post sits in the reflex window. FP_TUNE foldSights.
+  _foldSights(rig, rootInv) {
+    const hinge = 0.19, folded = 0.22;
+    const zones = [[0.15, 0.25], [-0.54, -0.46]];
+    const p = new THREE.Vector3();
+    rig.gun.traverse((o) => {
+      if (!o.isMesh) return;
+      const model = new THREE.Matrix4().multiplyMatrices(rootInv, o.matrixWorld);
+      const inverse = model.clone().invert();
+      const src = o.geometry.attributes.position;
+      let geo = null;
+      for (let i = 0; i < src.count; i++) {
+        p.fromBufferAttribute(src, i).applyMatrix4(model);
+        if (p.y <= hinge || !zones.some(([z0, z1]) => p.z > z0 && p.z < z1)) continue;
+        if (!geo) { geo = o.geometry = o.geometry.clone(); rig.owned.add(geo); }
+        p.y = hinge + (p.y - hinge) * folded;
+        p.applyMatrix4(inverse);
+        geo.attributes.position.setXYZ(i, p.x, p.y, p.z);
+      }
+      // Keep the authored normals: the folded leaves stay lit like the rail they now lie on.
+      if (geo) { geo.computeBoundingBox(); geo.computeBoundingSphere(); }
+    });
   }
 
   _mountOptic(rig, gun, opticId, authoredOptic, rear, front) {
@@ -878,7 +914,15 @@ export class ViewModel {
     // Rail position: authored socket, tuned rail, or receiver top.
     const railSock = findAny(gun, ['OpticRailSocket', 'OpticRailContact']);
     let mount;
-    if (rig.tune.rail) mount = V(rig.tune.rail);
+    if (rig.tune.rail) {
+      // Each housing has its own station on the rail (FP_TUNE railZ). Reflex sights keep the
+      // shooter's cheek weld, so remember how far the glass moved from the tuned reference.
+      mount = V(rig.tune.rail);
+      mount.z = rig.tune.railZ?.[opticId] ?? mount.z;
+      rig.opticShift = mount.z - rig.tune.rail[2];
+      if (rig.tune.railSection) gun.add(railSection(rig.tune.railSection, mount.y));
+      if (rig.tune.foldSights) this._foldSights(rig, rootInv);
+    }
     else if (railSock) mount = toRoot(railSock);
     else if (rig.poseKey === 'm4a1') mount = new THREE.Vector3(0, 0.167 - 0.07, -0.25);
     else {

@@ -77,20 +77,26 @@ export const FP_TUNE = {
     // right side. ViewModel also draws the gun in toward the chest by its hip depth.
     sprintPose: [-2, -6.5, 0, -23, 21, 40] },
   // Measured on the FP models (tools/blender/measure_sights.py, WeaponRoot-local = gun frame, K-space).
+  // rail: the optic rail's top and the reference station the ADS reliefs were tuned at. railZ: where each housing
+  // sits along it (optic origin, gun z). Optics ride the receiver, not the handguard: reflex sights over the
+  // ejection port / rear half of the receiver, magnified ones further back for eye relief (M4 / SCAR flat-top,
+  // AK railed dust cover, MP5 claw rail, M870 receiver rail, pistol slide cut ahead of the rear sight).
+  // railSection: [front z, rear z] of a procedural picatinny section for receivers without an authored rail.
+  // foldSights: fold the authored flip-up irons flat while an optic is mounted (SCAR).
   // M4A1 (Firewarden model): BUIS aperture centre / front post tip (rear-view renders), flat-top rail ahead of the BUIS.
-  m4a1: { vgripShift: -0.15, gunBack: 1.05, ironRear: [0, 0.2498, 0.255], ironFront: [0, 0.2404, -0.505], rail: [0, 0.1786, 0.06], gunTint: 0.42, hipPush: 1.12 },
+  m4a1: { vgripShift: -0.15, gunBack: 1.05, ironRear: [0, 0.2498, 0.255], ironFront: [0, 0.2404, -0.505], rail: [0, 0.1786, 0.06], railZ: { reddot: 0.085, holo: 0.085, acog: 0.15 }, gunTint: 0.42, hipPush: 1.12 },
   // AK: notch bottom of the rear leaf / post tip inside the front sight ears (zoomed side renders); the dust
   // cover top sits 1.5 mm (K-space) under this line, as on the real rifle.
   // hipPush: hip pose scaled about the eye (same screen position, smaller / further out; review vs refs, round 2).
   // Empty reloads: 'rack' (charging handle, rackRoll = cant while racking, deg) or 'release' (bolt catch, default).
-  ak47: { gunBack: 1.05, inspectBack: 1.18, ironRear: [0, 0.1005, -0.645], ironFront: [0, 0.1005, -1.375], rail: [0, 0.0956, -0.492], hipPush: 1.05, emptyAction: 'rack', rackRoll: 18, boltTravel: 0.13, boltHand: [0.05, -0.14, 0.08] },
-  scarl: { ironRear: [0, 0.2655, 0.2311], ironFront: [0, 0.2777, -0.514], rail: [0, 0.1879, -0.058], hipPush: 1.15, emptyAction: 'rack', rackRoll: -24, boltTravel: 0.12, boltHand: [-0.06, -0.06, 0.08] },
+  ak47: { gunBack: 1.05, inspectBack: 1.18, ironRear: [0, 0.1005, -0.645], ironFront: [0, 0.1005, -1.375], rail: [0, 0.0956, -0.492], railZ: { reddot: -0.39, holo: -0.37, acog: -0.33 }, hipPush: 1.05, emptyAction: 'rack', rackRoll: 18, boltTravel: 0.13, boltHand: [0.05, -0.14, 0.08] },
+  scarl: { ironRear: [0, 0.2655, 0.2311], ironFront: [0, 0.2777, -0.514], rail: [0, 0.1879, -0.058], railZ: { reddot: 0.05, holo: 0.05, acog: 0.11 }, foldSights: true, hipPush: 1.15, emptyAction: 'rack', rackRoll: -24, boltTravel: 0.12, boltHand: [-0.06, -0.06, 0.08] },
   // MP5: diopter drum aperture centre / front post tip inside the hood.
-  mp5a5: { gunBack: 1.25, inspectBack: 1.15, ironRear: [0, 0.238, 0.0978], ironFront: [0, 0.254, -0.5722], rail: [0, 0.2286, -0.21], hipPush: 1.12, emptyAction: 'rack', rackRoll: -24, boltTravel: 0.12, boltHand: [-0.05, -0.06, 0.08] },
+  mp5a5: { gunBack: 1.25, inspectBack: 1.15, ironRear: [0, 0.238, 0.0978], ironFront: [0, 0.254, -0.5722], rail: [0, 0.2286, -0.21], railZ: { reddot: -0.09, holo: -0.075, acog: -0.03 }, hipPush: 1.12, emptyAction: 'rack', rackRoll: -24, boltTravel: 0.12, boltHand: [-0.05, -0.06, 0.08] },
   // Remington: ghost ring on the receiver + the authored bead.
   // Shell loading: canted top-right so the loading port (receiver underside) faces the eye, barely lowered; the palm
   // brings each shell up under the port and thumbs it in (ViewModel._supportArmOffset).
-  shotgun: { shoulderOffset: [0, -0.22, -0.03], reloadPos: [-0.02, 0.006, -0.01], reloadRot: [0.09, 0.06, -0.48], ironRear: [0, 0.16, 0.0], ironFront: [0, 0.157, -0.984], rail: [0, 0.1314, 0.0], pumpStroke: 0.16,
+  shotgun: { shoulderOffset: [0, -0.22, -0.03], reloadPos: [-0.02, 0.006, -0.01], reloadRot: [0.09, 0.06, -0.48], ironRear: [0, 0.16, 0.0], ironFront: [0, 0.157, -0.984], rail: [0, 0.1314, 0.0], railZ: { reddot: 0.14, holo: 0.13, acog: 0.17 }, railSection: [-0.01, 0.27], pumpStroke: 0.16,
     shellPort: [0.0, 0.0, 0.28], shellBelt: [-0.1, -0.5, 0.3] },
   // Pistols: ADS eye relief (rear sight to eye, m). 0.5 read small next to BF6 / BF2042 / Insurgency handgun
   // ADS at 16:9 (slide 3.0% of screen width vs 4.0-5.0%, median 4.6%; hands 16% vs 18-26%). ViewModel multiplies
@@ -100,9 +106,9 @@ export const FP_TUNE = {
   // Keep the palms together throughout zoom. Lower the support shoulder so
   // the sleeve stays below the hands when the inspect animation turns them.
   p226: { ironRelief: 0.32, dotRelief: 0.4, shoulderOffset: [0, -0.21, -0.02], supportGrip: { off: [-0.004, -0.011, 0], rot: [0, 0, 0] }, hipPush: 1.15, supportFingers: [0.25, 0.25],
-    adsHandsDrop: [0, -0.025, 0.010], sprintPose: [5.8, -2.9, 2.2, 14.4, -3.6, -10.8], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1352, 0.1435], ironFront: [0, 0.1359, -0.1692], rail: [0, 0.131, 0.04] },
+    adsHandsDrop: [0, -0.025, 0.010], sprintPose: [5.8, -2.9, 2.2, 14.4, -3.6, -10.8], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1352, 0.1435], ironFront: [0, 0.1359, -0.1692], rail: [0, 0.131, 0.04], railZ: { reddot: 0.11 } },
   m1911: { ironRelief: 0.32, dotRelief: 0.4, shoulderOffset: [0, -0.21, -0.02], supportGrip: { off: [-0.006, -0.052, 0.002], rot: [0, 0, 0] }, hipPush: 1.25, supportFingers: [0.25, 0.25],
-    adsHandsDrop: [0, -0.025, 0.016], sprintPose: [5.8, -2.9, 2.2, 14.4, -3.6, -10.8], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1297, 0.1299], ironFront: [0, 0.1287, -0.1954], rail: [0, 0.1281, 0.045] },
+    adsHandsDrop: [0, -0.025, 0.016], sprintPose: [5.8, -2.9, 2.2, 14.4, -3.6, -10.8], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1297, 0.1299], ironFront: [0, 0.1287, -0.1954], rail: [0, 0.1281, 0.045], railZ: { reddot: 0.1 } },
   // Fixed-scope precision platforms: the authored scope glass defines the optical axis.
   vss: { inspectBack: 1.02, integratedScope: true, hipPush: 1.52, hipPushWide: 1.2 },
   m24: { gunBack: 1.05, integratedScope: true, hipPush: 1.16, hipPushWide: 1, shoulderOffset: [0, -0.34, -0.1], donorReach: [0, 0.46, 0.52, 0.12],
