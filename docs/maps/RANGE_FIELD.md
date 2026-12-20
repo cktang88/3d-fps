@@ -8,7 +8,15 @@
 - [x] Replace the broad panels with braced supports, folded clips, a runner, two end stops and a drive cover. Check both sides of the card.
 - [x] Verify the score on the first visible surface, a miss at the edge of the paper, the opening left by a passing target and the actual strike after the flash.
 - [x] Check walking clearance, inspect a sightline from each new review pose, and scan the isolated gallery for coplanar overlap in three slider positions.
-- [ ] Inspect the native rear and side captures, active trigger, persistent mark and stationary tray. Compare the playback against the original run.
+- [x] Inspect the native rear and side captures, active trigger, persistent mark and stationary tray. Compare the playback against the original run.
+
+## What to watch in the recording
+
+In the [Action camera run](../gameplay/range-action.mp4), follow the two top cards. You can see sky between the uprights, and the numbers stay under the rails when the cards change direction. The old blue sheets hid most of this space. The original run used 960×540 and the new one uses 1280×720. Compare the geometry against the sight and the shed, since the pixel counts differ.
+
+The two aimed shots take the score to 100 and 200 on frames 23 and 48. The reload starts on frame 69 with 28 rounds and reaches 31 on frame 118 with a round chambered. The P226 appears on frame 130. Reset restores the M4, 30 rounds and zero points on frame 146. The clip contains all 160 consecutive frames at 24 fps.
+
+A separate 1080p inspection from beside the 5 m card recorded one hit worth 50 points. After the flash faded, the same mark was visible off centre in the dark ring. The rear and oblique views showed the fixed guide and moving shoe meeting underneath the backer.
 
 ## What the view showed
 
@@ -51,5 +59,6 @@ Run the gallery, distance, scoring and moving carrier tests in [tools/qa](../../
 ```sh
 node --test --test-concurrency=1 tools/qa/practice_gallery.test.mjs tools/qa/range_carriers.test.mjs tools/qa/range_distances.test.mjs tools/qa/range_scoring.test.mjs
 node tools/qa/range_rig.mjs --strike --native=1080 --camera=mirrorless
+node tools/qa/traverse.mjs range --width=1280 --quality=2 --camera=action
 node tools/qa/traverse.mjs range --width=1920 --height=1080 --camera=mirrorless --frames=8,45,115,160
 ```

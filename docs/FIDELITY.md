@@ -11,7 +11,8 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Profile Tideway with FastRender disabled, batching only, group rejection and per-triangle filtering. Check the CPU cost on a moving camera and the [three fixed views](PERF.md#tideway-terminal) in WebGL.
 - [ ] Correct the upside-down roofs on four Depot skyline structures. Check the junctions around each eave and verify that the invisible perimeter blocks movement without intercepting shots.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.
-- [ ] Complete the range and Keel recordings, check the frames and update the Depot skyline views.
+- [x] Check the [range recording](gameplay/range-action.mp4) against the score, ammunition, weapon and reset events. Compare the moving cards with the first recording.
+- [ ] Check the Keel recording at the bend and both impacts. Update the Depot skyline views.
 - [ ] Run the full suite, build, lighting checks and WebGL stages, then confirm the published revision on main.
 
 The remaining close-up items below are a deferred backlog. Wide views, movement and the size of the built environment take priority.
