@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ShaderLib, Texture } from 'three';
-import { inputDevices, keys, pitch } from '../../src/world/DepotInput.js';
+import { ShaderLib, Texture, Vector3 } from 'three';
+import { inputDevices, keys, mouseShell, pitch } from '../../src/world/DepotInput.js';
 import { terminalCell, terminals } from '../../src/world/DepotTerminal.js';
 import { Materials } from '../../src/world/Materials.js';
 import { dressOffice, officeDesks, officeFiles } from '../../src/world/DepotOffice.js';
@@ -74,6 +74,10 @@ test('Every file front has its own readable range, from the operator’s left to
 });
 
 test('All 87 raised keys fit the switch plate and face each operator', () => {
+  const nearGap = (base,face) => {
+    // 2.5 mm from each skirt edge to the printing area.
+    assert(Math.abs(base-face-.005)<.00001);
+  };
   assert.equal(keys.length,87);
   assert.equal(pitch,.01905);
   assert.equal(keys.find(k=>k.legend==='').width,6.25);
@@ -101,7 +105,10 @@ test('All 87 raised keys fit the switch plate and face each operator', () => {
       assert(Math.abs(d-z-side*.18)+h/2+.001<.134/2);
       assert(Math.abs(x-(min.x+max.x)/2)<.00001);
       assert(Math.abs(d-(min.z+max.z)/2)<.00001);
-      assert(Math.abs(max.x-min.x-w-.002)<.00001);
+      nearGap(max.x-min.x,w);
+      nearGap(max.z-min.z,h);
+      assert(u>=0 && u+du<=814 && v>1020 && v+dv<1340);
+      assert(du>=36 && dv>=36);
       assert.equal(Math.cos(yaw),side);
       assert.equal(pitchAngle,-Math.PI/2);
       assert.deepEqual([u,v,du,dv],keys[i].uv);
@@ -113,6 +120,36 @@ test('All 87 raised keys fit the switch plate and face each operator', () => {
       }
     }
   }
+});
+
+test('the mouse housing closes at the heel and recesses the wheel between the switches', () => {
+  const g=mouseShell();
+  g.computeBoundingBox();
+  const dims=g.boundingBox.getSize(new Vector3());
+  assert(dims.distanceTo(new Vector3(.062,.038,.113))<1e-6);
+  const {position:p}=g.attributes, edges=new Set(), a=new Vector3(), b=new Vector3(), c=new Vector3();
+  let triangles=0;
+  for(let i=0;i<g.index.count;i+=3) {
+    const [j,k,l]=[0,1,2].map(n=>g.index.getX(i+n));
+    a.fromBufferAttribute(p,j);
+    b.fromBufferAttribute(p,k).sub(a);
+    c.fromBufferAttribute(p,l).sub(a);
+    assert(b.cross(c).length()>1e-11,'zero-area triangle');
+    for(const [from,to] of [[j,k],[k,l],[l,j]]) {
+      const key=from*p.count+to;
+      assert(!edges.has(key),'non-manifold edge');
+      edges.add(key);
+    }
+    triangles++;
+  }
+  for(const e of edges)
+    assert(edges.has((e%p.count)*p.count+Math.floor(e/p.count)),'open shell');
+  assert.equal(p.count-edges.size/2+triangles,2);
+  const profile=[];
+  for(let i=0;i<p.count;i++) if(Math.abs(p.getZ(i)+.032)<1e-6) profile.push([p.getX(i),p.getY(i)]);
+  const high=Math.max(...profile.map(([,h])=>h));
+  const pocket=Math.max(...profile.filter(([x])=>Math.abs(x)<.004).map(([,h])=>h));
+  assert(Number.isFinite(pocket)&&high-pocket>.006);
 });
 
 test('Only the four staffed jobs with a terminal have a monitor, clipboard and screen prints stay in bounds', () => {

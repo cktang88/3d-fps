@@ -1,7 +1,12 @@
 // Local extras are downloaded in parallel with the active level's props.
 // Clamped sRGB atlases are the default. Tile scans and linear data opt in.
 const textures = {
-  depot: {freightAtlas:['Depot/freight']},
+  depot: {
+    freightAtlas:['Depot/freight'],
+    veneerColor:['Depot/oak',true,true],
+    veneerNormal:['Depot/oak_normal',false,true],
+    veneerRoughness:['Depot/oak_roughness',false,true],
+  },
   // adPhotos: CC0 photographs for the posters, read once into the sign atlases.
   tideway: {enamelScan:['BlueMetalPlate/packed',false,true], adPhotos:['TidewayAds/photos']},
   caldera: {

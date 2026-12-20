@@ -13,6 +13,11 @@ test('local textures stay on their own map, and data channels stay linear', asyn
       assert.ok(existsSync(new URL('../../public/assets/'+path, import.meta.url)), path);
       return {srgb, repeat};
     }});
+    if (mapId === 'depot') {
+      assert.deepEqual(level.veneerColor,{srgb:true,repeat:true});
+      for (const channel of [level.veneerNormal,level.veneerRoughness])
+        assert.deepEqual(channel,{srgb:false,repeat:true});
+    }
     if (mapId === 'orchard') {
       assert.deepEqual(level.branchAtlas,{srgb:true,repeat:false});
       assert.deepEqual(level.barkColor,{srgb:true,repeat:true});

@@ -28,6 +28,7 @@ const surfaces = {
   // as D-section staves on 36 mm centres, drawn by a mipmapped normal
   // texture so distant staves average out instead of aliasing into arcs.
   oak: [null, 0, 0.55, 0],
+  veneer: [null, 0, 0.94, 0.52],
   flute: [null, 0, 0.55, 1],
   // Moulded rubber (fenders, gaskets): no metal response, a dull sheen.
   rubber: [null, 0, 0.85, 0],
@@ -117,6 +118,13 @@ export function detailMaterial(level, kind) {
     material.normalScale.set(relief, relief);
     return material;
   }
+  if (kind === 'veneer') {
+    const m = new THREE.MeshStandardMaterial({vertexColors:true,metalness,roughness,
+      map:level.veneerColor, normalMap:level.veneerNormal, roughnessMap:level.veneerRoughness});
+    level.mats.applyUnify(m,{grime:.018,wet:0,rmin:.33,sat:1,contact:.42,streaks:0});
+    m.normalScale.set(relief,relief);
+    return m;
+  }
   if (kind === 'oak' || kind === 'flute') {
     const map = oakTexture(kind);
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, metalness, roughness, map,
@@ -168,7 +176,7 @@ export function combineDetail(parts, kind) {
     vertices += g.attributes.position.count;
     elements += g.index?.count ?? g.attributes.position.count;
   }
-  const tile = { metal: 0.86, wire: 0.86, paint: 1.34, enamel: 2.1, stone: 2.35, wood: 1.72, stainless: 0.12, oak: 0.6, flute: 0.288 }[kind];
+  const tile = { metal: 0.86, wire: 0.86, paint: 1.34, enamel: 2.1, stone: 2.35, wood: 1.72, stainless: 0.12, oak: 0.6, veneer: 1, flute: 0.288 }[kind];
   const charts = tile ? new Uint8Array(elements / 3) : null;
   const ids = new Uint32Array(vertices * (tile ? 3 : 1));
   let base = 0, offset = 0, count = 0, fixedVertices;

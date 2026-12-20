@@ -157,7 +157,7 @@ export function dressOffice(solid, box, inset, c) {
     // Rounded edge band, a writing surface, inset apron and toe clearance.
     // One 43 cm steel pedestal stays left of the 92 cm knee space.
     slab(0,-.035,0,1.6,.061,.8,0x524136,'laminate',.008);
-    slab(0,-.005,0,1.595,.01,.796,0x9f805e,'oak');
+    slab(0,-.005,0,1.595,.01,.796,0xe9e5d7,'veneer');
     const bottom = standing ? .086 : .295;
     slab(0,-(h-bottom+.06)/2,-.349,1.516,h-bottom-.06,.036,standing?0x41585b:0x657471,'powder');
     if (standing) {
@@ -253,8 +253,8 @@ export function dressOffice(solid, box, inset, c) {
       // frame. The back posts meet the underside of the seat and rise just
       // behind the backrest. Pads keep the tubes clear of the tile.
       const cz=z-.42;
-      solid.box(axis,base+.45,cz,.447,.038,.418,0xb28058,'oak',.013);
-      solid.box(axis,base+.759,cz-.196,.442,.215,.036,0xa16e4a,'oak',.011,0,-.089);
+      solid.box(axis,base+.45,cz,.447,.038,.418,0xf6d4ba,'veneer',.013);
+      solid.box(axis,base+.759,cz-.196,.442,.215,.036,0xecc6a8,'veneer',.011,0,-.089);
       for(const dx of [-.184,.184]) {
         const rear=[axis+dx,base+.423,cz-.201], front=[axis+dx,base+.423,cz+.17];
         solid.rod(rear,front,.013,0x687675,'powder',8);

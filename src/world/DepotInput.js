@@ -22,65 +22,146 @@ function layout() {
   row(5.4,0,...['Ctrl','Win','Alt'].map(t=>[t,1.25]),['',6.25],
     ...['Alt','Fn','Menu','Ctrl'].map(t=>[t,1.25]),.5,'←','↓','→');
   return keys.map(k=>{
-    const w=(k.width-.18)*21, h=.82*21;
-    return {...k,uv:[4+21*k.x-w/2,813+21*k.y-h/2,w,h]};
+    // Use spare space between the rack tags and the dispatch forms.
+    // inset() reserves two texels on each edge of the registered image.
+    const w=k.width*43-6, h=38;
+    return {...k,uv:[8+43*k.x-w/2,1060+43*k.y-h/2,w,h]};
   });
 }
 export const keys=layout();
 
+const shifted = new Map(Array.from("`1234567890-=[]\\;',./",(ch,i) =>
+  [ch, '~!@#$%^&*()_+{}|:"<>?'[i]]));
+
 export function legends(c) {
   c.save();
-  c.fillStyle='#25292a'; c.fillRect(0,808,396,146);
-  c.textAlign='center'; c.textBaseline='middle';
+  c.fillStyle='#26282a'; c.fillRect(0,1052,814,288);
+  c.textAlign='left'; c.textBaseline='middle';
   for (const {uv:[u,v,w,h],legend,y} of keys) {
-    c.fillStyle=y<1 ? '#35393a':'#2e3232';
+    c.fillStyle=y<1 ? '#343638' : '#2b2e30';
     c.fillRect(u-1,v-1,w+2,h+2);
-    c.fillStyle='#4a4c4b'; c.fillRect(u,v,w,1);
-    c.fillStyle='#e2e4d8';
-    c.font=(legend.length>1 ? '8':'10')+'px sans-serif';
-    c.fillText(legend,u+w*.5,v+h*.476,w-4.8);
+    c.fillStyle='#d5d6ce';
+    // A 4 mm cap height on a 19.05 mm switch pitch. The operator's
+    // left edge carries the legends, leaving space for the finger.
+    const pair=shifted.get(legend);
+    if (pair) {
+      c.font='11px sans-serif';
+      c.fillText(pair,u+7,v+10,w-12);
+      c.fillText(legend,u+7,v+26,w-12);
+    } else if (legend) {
+      const arrow='←↑↓→'.includes(legend);
+      c.font=legend.length>1?'9px sans-serif':'13px sans-serif';
+      c.fillText(legend,u+(arrow?12:6),v+(y<1||arrow?19:12),w-11);
+    }
   }
   c.restore();
 }
 
-// The split starts behind the wheel and ends at the heel. A dark shell
-// under both buttons is visible through the clearance around the wheel.
-function mouse(solid, frame) {
-  // Longitudinal section, half breadth, crown, split half width (mm).
-  const stations=[
-    [-52, 1,13, .52],[-50,15,18,.52],[-45,24,22,.52],[-38,28,24,.52],
-    [-36,28,25,4.3],[-18,28,29,4.3],[-16,28,30,.5],[ 0,30,34,.5],
-    [ 6,31,35,.2],[12,32,36,0],[22,31,35,0],[32,29,31,0],
-    [42,24,24,0],[49,16,18,0],[52,8,13,0],[53,.6,10,0]
-  ];
-  const piece=(g,col)=>solid.add(g.applyMatrix4(frame),col,'laminate');
-  for (const side of [-1,1]) {
-    const pos=[], faces=[], n=8;
-    for (const [z,w,h,gap] of stations) {
-      for (let j=0;j<=n;j++) {
-        const angle=(j===n ? Math.PI/2:(j/(n-1))*Math.PI/2);
-        const x=gap+(w-gap)*Math.sin(angle);
-        const y=j===n ? 1:9+(h-9)*Math.cos(angle);
-        const t=pos.length/3;
-        pos.push(side*x*.001,y*.001,z*.001);
-        if (t>n && j>0) {
-          const a=t-n-2,b=a+1,c=t-1;
-          if (side>0) faces.push(a,c,b,b,c,t);
-          else faces.push(a,b,c,b,t,c);
-        }
-      }
+// Three rings define the mould draft and the narrow roll under the top.
+// Eight chamfered corners avoid knife-edge glints at grazing incidence.
+function cap(width,height) {
+  const pos=[],norm=[],idx=[];
+  for (const [inset,h,r,ny] of [[.0007,0,.001,.24],[.00225,height-.00082,.001,.34],[.0027,height,.0009,.91]]) {
+    const a=width/2-inset, b=pitch/2-inset, side=Math.sqrt(1-ny*ny);
+    for (const [x,z,nx,nz] of [[-a+r,-b,-.3,-.954],[a-r,-b,.3,-.954],
+      [a,-b+r,.954,-.3],[a,b-r,.954,.3],[a-r,b,.3,.954],
+      [-a+r,b,-.3,.954],[-a,b-r,-.954,.3],[-a,-b+r,-.954,-.3]]) {
+      pos.push(x,h,z);
+      norm.push(nx*side,ny,nz*side);
     }
-    const g=new THREE.BufferGeometry();
-    g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-    g.setIndex(faces);
-    g.computeVertexNormals();
-    piece(g,0x343737);
   }
-  piece(new THREE.BoxGeometry(.010,.020,.044).translate(0,.012,-.023),0x101314);
-  piece(new THREE.CylinderGeometry(.010,.010,.0068,16)
-    .rotateZ(Math.PI/2).translate(0,.0225,-.026),0x53585a);
-  piece(new THREE.CylinderGeometry(.020,.021,.002,16)
-    .scale(1,1,2.1).translate(0,.001,0),0x1e2021);
+  for (let i=0;i<16;i++) {
+    const j=i%8===7?i-7:i+1;
+    idx.push(i,i+8,j, j,i+8,j+8);
+  }
+  for (let j=1;j<7;j++) idx.push(16,16+j+1,16+j);
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(norm,3));
+  g.setIndex(idx);
+  return g;
+}
+
+// One continuous lower shell with a shallow seam and a deeper pocket at
+// the wheel. Sections in millimetres [z, half width, top, shoulder, sole].
+export function mouseShell() {
+  const profile=[
+    [-56.5,0,13,13,13],[-56,6,14.4,12.2,9.8],[-55,11,15.8,12,7.1],
+    [-53,16,17,12,5],[-49,21,19,12,2.8],[-45,23.3,21.1,12.6,1.2],
+    [-42,24.4,22.7,13,.6],[-40,25,23.7,13.4,.34],[-37,25.8,25.2,14,.12],
+    [-32,26.9,27.8,14.8,.05],[-26,28,30.5,15.8,0],[-23,28.5,31.7,16.1,0],
+    [-20,28.9,32.8,16.6,0],[-18,29.1,33.5,17,0],[-9,30,36,18.6,0],
+    [0,30.7,37.5,19.8,0],[4,30.86,37.9,20.1,0],[8,31,38,20.4,0],
+    [13,30.9,37.8,20.4,0],[22,30,36,19.9,0],[31,28.1,32.6,18.4,0],
+    [39,24.9,27.8,16.6,.3],[46,20.3,22.1,14.4,.8],[51,15.1,17.9,12.6,2.2],
+    [54,10.4,15.1,11.3,4.2],[55.8,5.4,12.7,10.6,7],[56.5,0,10,10,10]
+  ];
+  const pos=[], colors=[], idx=[];
+  const plastic=new THREE.Color(0x383b3d), edge=new THREE.Color(0x25282a);
+  const dark=new THREE.Color(0x101214), lower=new THREE.Color(0x2d3031);
+  function vertex(x,y,z,c) {
+    colors.push(c.r,c.g,c.b);
+    pos.push(.001*x,.001*y,.001*z);
+    return pos.length/3-1;
+  }
+  let first=vertex(0,13,-56.5,edge), previous=0, count;
+  for (const [z,w,h,s,b] of profile.slice(1,-1)) {
+    const split=1-THREE.MathUtils.smoothstep(z,0,5);
+    const slot=THREE.MathUtils.smoothstep(z,-42,-37)*(1-THREE.MathUtils.smoothstep(z,-23,-18));
+    const gap=.16+split*.16+slot*4.28, recess=.66*split+slot*6.8;
+    const side=[
+      [gap*.8,h-recess,split ? dark : plastic],
+      [gap,h-.27*split,split ? dark : plastic],
+      [gap+.54,h-.06,plastic]
+    ];
+    for (let j=1;j<=7;j++) {
+      const a=j*Math.PI/14;
+      side.push([gap+.54+(.967*w-gap-.54)*Math.sin(a),s+(h-s)*Math.cos(a),plastic]);
+    }
+    // Follow the parting line between the switch shell and base all the
+    // way around the tail. Adjacent stations share the actual edge.
+    for (const [k,t,c] of [[.944,.955,dark],[.949,.847,dark],[.994,.73,lower],
+      [1,.5,lower],[.963,.23,lower],[.853,.025,edge],[.73,0,dark]])
+      side.push([k*w,b+t*(s-b),c]);
+    const start=pos.length/3;
+    for (const [x,y,c] of side) vertex(x,y,z,c);
+    for (let j=side.length-1; j>=0; j--) {
+      const [x,y,c]=side[j];
+      vertex(-x,y,z,c);
+    }
+    count=side.length*2;
+    for (let j=0; j<count; j++) {
+      const k=(j+1)%count;
+      if (!previous) idx.push(first,start+j,start+k);
+      else idx.push(previous+j,start+j,previous+k, previous+k,start+j,start+k);
+    }
+    previous=start;
+  }
+  const last=vertex(0,10,56.5,edge);
+  for (let j=0;j<count;j++) idx.push(last,previous+(j+1)%count,previous+j);
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+function mouse(solid, frame) {
+  const piece=(g,col)=>solid.add(g.applyMatrix4(frame),col,'laminate');
+  piece(mouseShell(),0xffffff);
+  const wheel=new THREE.CylinderGeometry(.0098,.0098,.0067,72);
+  const p=wheel.attributes.position;
+  // The shallow lands run across the rubber tyre, never out past its rim.
+  for (let j=0;j<p.count;j++) {
+    const x=p.getX(j), z=p.getZ(j);
+    const k=1+.028*Math.cos(24*Math.atan2(x,z));
+    p.setXYZ(j,x*k,p.getY(j),z*k);
+  }
+  wheel.computeVertexNormals();
+  piece(wheel.rotateZ(Math.PI/2).translate(0,.0215,-.0305),0x292c2e);
+  piece(new THREE.CylinderGeometry(.0026,.0032,.009,10)
+    .rotateX(Math.PI/2).translate(0,.0137,-.0555),0x1e2021);
 }
 
 export function inputDevices(solid,desk,slab,inset) {
@@ -90,16 +171,14 @@ export function inputDevices(solid,desk,slab,inset) {
   slab(.235,.007,.18,.367,.014,.134,plastic,'laminate',.005);
   for (const key of keys) {
     const X=axis+s*(key.x-9.25)*pitch, Z=z+s*(.18+(key.y-3.2)*pitch);
-    const width=key.width*pitch, a=width-.0034, b=pitch-.0034;
+    const width=key.width*pitch, a=width-.0064, b=pitch-.0064;
     const height=.006+.00048*(5.9-key.y);
-    const g=new THREE.BoxGeometry(width-.0014,height,pitch-.0014);
-    const p=g.attributes.position;
-    for (let i=0;i<p.count;i++) {
-      if (p.getY(i)>0) p.setXYZ(i,Math.sign(p.getX(i))*a*.5,height*.5,Math.sign(p.getZ(i))*b*.5);
+    solid.add(cap(width,height).translate(X,top+.014,Z),0x242727,'laminate');
+    inset(X,top+.01414+height,Z,a,b,...key.uv,yaw,-Math.PI/2,true);
+    if (key.legend==='F'||key.legend==='J') {
+      solid.add(new THREE.BoxGeometry(.0054,.00045,.00078)
+        .translate(X,top+.01436+height,Z+.0049*s),0x434646,'laminate');
     }
-    g.computeVertexNormals();
-    solid.add(g.translate(X,top+.014+height/2,Z),0x242727,'laminate');
-    inset(X,top+.01428+height,Z,a,b,...key.uv,yaw,-Math.PI/2,true);
   }
   const cable=(pts,r)=>solid.pipe(pts.map(p=>point(...p)),r,0x191c1c,'laminate',6,pts.length*3);
   cable([[.13,.007,.116],[.11,.0025,.074],[.027,.0023,-.029],
