@@ -4,7 +4,7 @@ import { Vector2, Vector3 } from 'three';
 import { inputFixture } from './input_fixture.mjs';
 
 const { g, lock, equip } = await inputFixture(['vss']);
-const { Renderer } = await import('../../src/render/Renderer.js');
+const { Renderer, GradeEffect, SharpenEffect } = await import('../../src/render/Renderer.js');
 const r = Object.setPrototypeOf(g.renderer, Renderer.prototype);
 const view = r.viewCamera,
   world = r.camera;
@@ -37,7 +37,8 @@ Object.assign(r, {
   fsrPass: { setOutputSize() {} },
   noise: { blendMode: {} },
   lens: { uniforms: new Map([['aspect', {}]]) },
-  sharpen: { uniforms: new Map([['sharpness', {}]]) },
+  grade: new GradeEffect(),
+  sharpen: new SharpenEffect(),
   composer: { inputBuffer: unit(), outputBuffer: unit(), depthRenderTarget: unit(), passes: [] },
   resetFrameTiming() {},
 });
