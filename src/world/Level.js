@@ -323,10 +323,11 @@ export class Level {
   }
 
   /** Worn road paint strip from (xa,z) to (xb,z) along X. */
-  roadPaint(xa, xb, z, width) {
-    const g = new THREE.PlaneGeometry(xb - xa, width);
-    g.rotateX(-Math.PI / 2);
-    g.translate((xa + xb) / 2, 0.023, z);
+  roadPaint(xa, xb, z, width, gap) {
+    const strip = (a, b) => new THREE.PlaneGeometry(b - a, width)
+      .rotateX(-Math.PI / 2).translate((a + b) / 2, 0.023, z);
+    // Keep the two ends of a broken stripe in the same visibility batch.
+    const g = gap ? mergeGeometries([strip(xa, gap[0]), strip(gap[1], xb)]) : strip(xa, xb);
     this.mesh('paint', g, { cast: false, worldUV: 2.5 });
   }
 
@@ -810,7 +811,10 @@ export class Level {
     for (const zz of [-0.55, 8.55]) this.box('concrete', 0, 0.06, zz, B * 2 - 1, 0.12, 0.2, { uv: 1, map: false, collide: false, nav: false });
     // Road markings (worn).
     for (let x = -B + 3; x < B - 4; x += 6) this.roadPaint(x, x + 3, 4, 0.14);
-    this.roadPaint(-B + 1, B - 1, 0.0, 0.12); this.roadPaint(-B + 1, B - 1, 8.0, 0.12);
+    // Leave a gap for the painted fork around the west transfer container
+    // in DepotApproaches. End the strip at the turn, before the obstruction.
+    this.roadPaint(-B + 1, B - 1, 0, 0.12, [-52.14, -45.4]);
+    this.roadPaint(-B + 1, B - 1, 8.0, 0.12);
     // Concrete pads.
     this.box('concreteFloor', 0, 0.02, -38, 40, 0.04, 26, { uv: 3, collide: false, map: false });
     this.box('paving', -2, 0.015, 26, 30, 0.03, 6, { uv: 2.5, collide: false, map: false });

@@ -84,6 +84,9 @@ export function dressApproaches(level,layer,box,plate,inset) {
     }
     level.groundDecal('crack',x,z,1.638,.953,z*.62);
     level.blob(x,z,1.43,1.17,0,y+.004);
+    // A bedding seam surrounds the cast frame. Keep all ribs above it.
+    layer.add(new THREE.PlaneGeometry(.725,.625).rotateX(-Math.PI/2)
+      .translate(x,y+.005,z),0x3b3931,'metal');
     level.groundDecal('oil0',x+.095,z-.051,.952,.738,z*.93);
   }
   for (const [a,b,z] of [[-57.3,-50.62,8.843],[52.22,57.357,-8.93],
@@ -149,8 +152,19 @@ function transferBays(layer,box,plate,inset) {
     // Painted kick rail below the sign and a keyed selector to its side.
     box(teal,-52.337,0.998,2.077*s,3.239,0.526,0.055);
     box(steel,-52.34,1.297,s*2.041,3.252,0.051,0.119);
-    const stop=s<0?-53.628:-51.079;
-    layer.box(stop,1.61,s*2.018,0.326,0.496,0.158,s<0?rust:0xa2692b,'paint',0.025);
+    if(s>0) {
+      // Raised directional chevrons on the south board. A single roll-up
+      // control on the opposite jamb serves the transfer.
+      for(const x of [-52.923,-52.363,-51.803]) {
+        const g=new THREE.PlaneGeometry(0.159,0.383,1,2);
+        const p=g.attributes.position;
+        for (const i of [2,3]) p.setX(i,p.getX(i)-0.245);
+        layer.add(g.rotateY(Math.PI).translate(x,1.839,2.036),0x78d8c3);
+      }
+      continue;
+    }
+    const stop=-53.628;
+    layer.box(stop,1.61,s*2.018,0.326,0.496,0.158,rust,'paint',0.025);
     inset(stop,1.617,s*1.936,0.28,0.36,894,808,124,157,s<0?0:Math.PI);
     for(const [i,col] of [0x6bca86,amber,0xd13320].entries()) {
       const u=stop+0.081*s;
@@ -278,7 +292,7 @@ function serviceLane(level,layer,box) {
   level.mesh('asphalt',new THREE.PlaneGeometry(8,1.66)
     .rotateX(-Math.PI/2).translate(-54,0.02,-1.33),{worldUV:5});
 
-  // The lane line bends around the end of the service return at x=55.6.
+  // The lane line swings clear of the mast before the tyre stack.
   // Interrupt the edges where trolley wheels scrub across the markings.
   function wornPaint(x,y,z,len,width,yaw,seed) {
     const paint=new THREE.PlaneGeometry(width,len,1,5);
@@ -290,16 +304,42 @@ function serviceLane(level,layer,box) {
     layer.add(paint.rotateX(-Math.PI/2).rotateY(yaw).translate(x,y,z),
       Math.sin(seed*4)>0?0xbab4a0:0x968f7d);
   }
+  // Both routes round the transfer pass through the gap in the T-wall.
+  // The left branch crosses the existing raised lip at z=-0.55.
+  for(const side of sides) {
+    for(const [x,z,angle,len] of [[-51.68,.19,1.244,.639],[-50.94,.405,1.145,.639],
+      [-50.242,.772,1.003,.633],[-49.593,1.21,.91,.635],[-49.114,1.832,.363,.61],
+      [-48.997,2.585,.03,.613]]) {
+      const y=side<0 && z>.6?0.006:0.027;
+      wornPaint(x,y,z*side,len,.155,angle*side,x+side);
+    }
+    for(const k of sides) wornPaint(-48.997+.184*k,side<0?.006:.027,
+      3.113*side,.449,.141,-k*side*.681,k+3*side);
+  }
   for(const [a,b] of [[-15,-0.91],[0.42,3.6],[4.52,7.8],[8.98,15.98]]) {
     for(let z=a;z<b-0.35;z+=1.14) {
       const len=Math.min(b-z,0.64+0.21*Math.sin(11*z));
       const centre=z+len/2;
-      const t=THREE.MathUtils.clamp((centre-10.4)/5.6,0,1);
+      const t=THREE.MathUtils.clamp((centre-3.75)/6.27,0,1);
       const x=54.083+2.58*t*t*(3-2*t);
-      wornPaint(x,z>8.5?0.005:0.025,centre,len,0.071,Math.atan(2.58*6*t*(1-t)/5.6),z);
+      wornPaint(x,z>8.5?0.005:0.025,centre,len,t>0 ? .144 : .071,Math.atan(2.58*6*t*(1-t)/6.27),z);
     }
   }
+  // The transverse kerbs are poured in sections. Bed the foot of
+  // each lip into both surfaces and break the paint at the joints.
   for (const z of [-0.55,8.55]) {
+    for(const s of sides) {
+      for(const x of [53.002,55.753]) {
+        const y=x<54?0.032:(z<0 || s<0 ? 0.025 : 0.005);
+        level.blob(x,z+s*.079,x<54?2.61:3.47,.417,0,y);
+      }
+      for (const x of [52.79,53.94,55.26,56.417]) {
+        layer.add(new THREE.PlaneGeometry(.019,.084).rotateY(s<0?Math.PI:0)
+          .translate(x,.076,z+s*.103),0x413c31);
+        layer.add(new THREE.PlaneGeometry(.019,.086).rotateX(-Math.PI/2)
+          .translate(x,.122,z+s*.045),0x635b4e);
+      }
+    }
     for(let x=52.33;x<57.19;x+=0.692) {
       wornPaint(x,0.124,z,0.504+0.14*Math.sin(x*23),0.134,Math.PI/2,x+z);
     }
@@ -342,7 +382,8 @@ function precastFinish(material, dirty) {
         float runnel = 1.0-smoothstep(0.0,0.034+0.15*streak+0.05*n2.a,seam);
         float splash = 1.0-smoothstep(0.0,0.045+0.32*n2.a,abs(P.y-0.5));
         splash *= 1.0-smoothstep(0.16,0.31+0.2*n2.r,panelX);
-        float stain = clamp(0.41*runnel+0.51*splash+0.21*streak,0.0,0.85);
+        float toe = (1.0-smoothstep(.07,.13+.17*n2.g,P.y))*smoothstep(.39,.46,panelX);
+        float stain = clamp(0.56*runnel+0.61*splash+0.23*streak+0.63*toe,0.0,0.89);
         if (P.y>0.5) diffuseColor.rgb *= ${dirty?'vec3(1.24,1.32,1.45)':'vec3(0.84,0.83,0.81)'};
         diffuseColor.rgb *= mix(vec3(1.0),vec3(0.28,0.33,0.23),stain);
         streak = max(streak,stain);

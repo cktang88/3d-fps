@@ -67,11 +67,16 @@ export function buildSpawnBays(level) {
       const normal = new THREE.Vector3(0, 0, face);
       level.decalA('tape', new THREE.Vector3(end, 1.45, wallZ), normal, 2.5, 0.23, Math.PI / 2);
       const plane = new THREE.PlaneGeometry(1.92, 0.48), uv = plane.attributes.uv;
-      const col = face * open > 0 ? 1 : 0;
+      // At the west transfer, the outer signs face the spawn strip.
+      // Inside the canopy, point through to the yard. The south backing
+      // plate carries the three chevrons fitted in DepotApproaches.
+      const inside = lane === 1 && z * face < 0;
+      const col = face * (inside ? 1 : open) > 0 ? 1 : 0;
       for (let i = 0; i < uv.count; i++) {
         uv.setXY(i, (col * 512 + 3 + 506 * uv.getX(i)) / 1024, 1 - (lane * 128 + 125 - 122 * uv.getY(i)) / 384);
       }
       level.box('metalDark', x, 1.84, wallZ + face * 0.018, 1.96, 0.52, 0.036, trim);
+      if (inside && z > 0) continue;
       if (face < 0) plane.rotateY(Math.PI);
       plane.translate(x, 1.84, wallZ + face * 0.04);
       level.mesh(signs, plane, { cast: false });
