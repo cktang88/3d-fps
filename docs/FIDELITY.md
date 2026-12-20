@@ -14,9 +14,11 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [ ] Retest fine edges in motion, the view from a dark room towards daylight and the revised rain shadows.
 - [x] Review the first 160-frame range run and compare the decoded film with every original frame. Revisit the target stands, backstop, title and HUD.
 - [x] Check each range lane from both spawns. Inspect a second run with two bullseyes, a reload, a switch to the sidearm and a reset. Move the score above the moving targets.
-- [ ] Check the new sight picture on tall and short displays and record the range again.
+- [x] Compare the sight picture at 960 × 320 and 832 × 780. Found the moving targets under the short layout.
+- [ ] Record the range again. Check the revised compact scoreboard, reset, sliding targets, plate edges and handling in the foreground.
 - [x] Measure repeating surface patterns, test the actual pixels that light the station and place a light sample between the posed hands. See [surface and lighting measurements](SURFACES_AND_LIGHT.md).
 - [x] Compare camera responses on six registered RAW/JPEG pairs, four further pairs after choosing the curve, and twelve HDR locations. Include AgX, PBR Neutral, neutral grays, saturated paint, snow, daylight and mixed street lighting.
+- [x] Compare the original, provisional and final camera in 42 fixed HDR views. Check S4 against the Tideway output in eight native and upscaled frames. Review the 58-pair visual comparison and the signed differences in the [device study](CAMERA_STUDY.md).
 - [ ] Validate the camera on held-out native and upscaled views. Inspect dark metal, fruit, snow, shadow, colored lamps, signs and injury desaturation after postprocessing.
 - [ ] Inspect authored weapon texture values, turn the models through daylight and shade, and check wear and reflections on wood, polymer and metal.
 - [x] Break a window with a burst. Track daylight at the hands through a doorway while aiming and reloading. Verify vault timing on the low wall. Walk the tram aisle and exit on the far side.
@@ -28,6 +30,20 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Second release through `05d646d`. The 24 focused checks and build passed. The full pass found 27 scope tests using an incomplete lighting fixture. Corrected it in `1236099`.
 - [x] Third release through `1ff07d2`. Integrated the new FastRender default. The clean archive passed 895 tests and the production build. Verified GitHub main.
 - [x] Fourth release through `f3c228d`. The archived office, vineyard, station, market, shipyard and plant changes passed 938 tests and a production build. Verified GitHub main.
+- [x] Fifth release through `8631fe4`. All 953 checks passed in the archive, followed by the production build. Verified GitHub main.
+- [x] Sixth release through `9a32eab`. All 964 archive tests passed. Built the production bundle and verified GitHub main.
+- [x] Study [photographic differences](PHOTOGRAPHIC_REALISM.md), including the developer reports, 77 location photos, 14 selected Bodycam press images, camera trajectories and the first inspection of surface scale.
+- [x] Measure the revised response on 36 matched device pairs and 42 game views. Review black loss at the tram and compare the high-key snow.
+- [x] Rebuild Depot's four dispatch applications. Verify the common shipment, switch and carton records. Measure shelf and unit loads using the scanned model bounds.
+- [x] Strip route boards in the plant, orchard, shipyard and market. Retain room numbers, operations and safety markings at their physical point of use.
+- [x] Remove the poster towers and 7 oversized street and pier cases, their glass and floor reflections, spill lights and colliders. Check facade continuity and navigation independently.
+- [ ] Check the remaining hall, pier and lobby plates, the ticket terminals and reachable stair returns. Verify lighting after the cases were removed.
+- [x] Audit joins at triangle level in Depot. Classify intentionally offset paint separately. Repeat after wiring the workshop controls and attaching the notices.
+- [ ] Check brackets, cooling units, the radio mast, glazing and warehouse lighting from a playable height.
+- [ ] Start each site with bare walls. Justify every remaining sign with a specific action and viewer, remove navigational graphics, then measure its attachment and sightlines.
+- [ ] Verify physical wire, handle, pipe, rail, button, label and shutter dimensions at arm's reach. Check the freight geometry against real loaded and open containers.
+- [ ] Verify full native 1920 × 1080 shots for every map and inspect 3840 × 2160 detail. Compare the actual pixels with the low-resolution sweeps.
+- [ ] Test how local exposure and shutter response behave across abrupt changes in brightness and direction. Verify performance and controls at each setting.
 - [x] Check the revised newsstand stock at shelf height, reconcile the status of 83 lockers with their payment station and find the seven construction details responsible for 38 coplanar overlaps near service counters. Recheck the revised hall at 204 eye positions.
 - [ ] Compare the closed tram doors in the shop reflection, the new book covers and physical drinks cabinet with their earlier frames. Verify the reader and knee clearances and the route back to the platform.
 - [ ] Refresh changed offline data for the revised maps, verify routes and spawn clearance, run the complete suite and production build again, and check the final branch.
@@ -97,6 +113,10 @@ Run the [shared QA runner](../tools/qa/runner.mjs) once. Each capture command pr
 
 ```sh
 node tools/qa/map_photo.mjs orchard --study
+node tools/qa/map_photo.mjs orchard grip wheel --poses=tools/qa/scale_views.json --native=1080
+node tools/qa/map_photo.mjs depot keys --poses=tools/qa/scale_views.json --native=2160
+node tools/qa/depot_plates.mjs
+node tools/qa/depot_supports.mjs
 node tools/qa/daylight.mjs orchard pressCourt entry cellar --width=832
 node tools/qa/daylight.mjs depot eastBay warehouse officedesk --time=dusk --weather=rain
 node tools/qa/workplaces.mjs depot checkin clerk shipping parcelBoard stairDoor --zoom
