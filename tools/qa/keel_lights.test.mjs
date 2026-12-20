@@ -21,7 +21,8 @@ test('Keel practical lights', async t => {
     assert.equal(lamps.length,1);
     const lamp = lamps[0];
     const ray = new Raycaster(lamp.position,new Vector3(0,0,-1),0,.3);
-    const [ice] = ray.intersectObject(level.group.getObjectByName('detail-stone'),false);
+    const banks = level.group.children.filter(m=>m.name==='detail-stone' || m.name.startsWith('lvl_glacier@'));
+    const [ice] = ray.intersectObjects(banks,false);
     assert(ice && ice.distance > .09,'The ice must clear the steel guard');
     const power = incident(lamp,ice.distance);
     assert(power > 2 && power < 5,'Check marker power against the visible ice at '+ice.distance);

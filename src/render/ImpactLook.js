@@ -17,7 +17,7 @@
 const ALIAS = {
   stone: 'concrete', tile: 'concrete', tiles: 'concrete', asphalt: 'concrete',
   gravel: 'dirt', sand: 'dirt', mud: 'dirt', ground: 'dirt', grass: 'dirt', sandbag: 'dirt',
-  foliage: 'soft', snow: 'soft', rubber: 'soft', plastic: 'soft', fabric: 'soft',
+  foliage: 'soft', rubber: 'soft', plastic: 'soft', fabric: 'soft',
 };
 
 // dust: pale puff colour; chip: debris colour; burst: fast cone particles;
@@ -57,6 +57,16 @@ export const LOOKS = {
   soft: {
     dust: [0.62, 0.58, 0.5], chip: [0.5, 0.46, 0.38], grit: [0.72, 0.68, 0.6],
     burst: 2, hang: 1, alpha: 0.24, chips: 0, shards: 4, sparks: 0, flash: null,
+    decal: null, size: [0, 0],
+  },
+  snow: {
+    dust: [0.88, 0.92, 0.96], chip: [0.7, 0.8, 0.88], grit: [0.82, 0.88, 0.91],
+    burst: 3, hang: 2, alpha: 0.31, chips: 0, shards: 3, sparks: 0, flash: null,
+    decal: null, size: [0, 0],
+  },
+  ice: {
+    dust: [0.8, 0.89, 0.95], chip: [0.67, 0.82, 0.92], grit: [0.8, 0.9, 0.97],
+    burst: 2, hang: 1, alpha: 0.23, chips: 6, shards: 4, sparks: 0, flash: null,
     decal: null, size: [0, 0],
   },
   water: {

@@ -33,7 +33,7 @@ export function build(level) {
       map: enamel ? base.map : null, normalMap: base.normalMap,
       roughnessMap: base.roughnessMap, roughness, metalness, normalScale: new THREE.Vector2().setScalar(coated ? .46 : 1.25),
     });
-    level.mats.surfaceOf.set(mat, metalness ? 'metal' : 'dirt');
+    level.mats.surfaceOf.set(mat, name === 'glacier' ? 'ice' : name === 'snow' ? 'snow' : 'metal');
     level.mats.applyUnify(mat, { grime:0.49, wet:0.44, contact:0.92, streaks:0.8, rmin:coated ? .48 : .23, sat:0.95,
       wear: coated || name==='hoist', scanMean: coated ? .156 : undefined });
     if (!enamel) frostFinish(mat,name==='snow');

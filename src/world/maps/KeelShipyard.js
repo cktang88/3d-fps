@@ -186,7 +186,7 @@ function iceway(d) {
   tube(.329,.372,.041,zinc);
   tube(.369,2.117,.024,oxide,'powder');
   for(const y of [.44,1.898]) {
-    d.rod([x,y,-30.37],[x,y,z],.012,zinc,'metal',8);
+    d.rod([x,y,-30.4],[x,y,z],.012,zinc,'metal',8);
     tube(y-.016,y+.016,.028,zinc);
   }
   d.box(x,1.071,z,.095,.112,.078,iron,'powder',.006);
@@ -214,7 +214,7 @@ function iceway(d) {
   d.box(u+.053,1.12,start,.012,.136,.113,oxide,'powder');
   let last=start;
   for(const p of [start,-26.67,-29.84]) {
-    d.rod([-30,1.12,p],[u,1.12,p],.012,zinc,'metal',6);
+    d.rod([-30.39,1.12,p],[u,1.12,p],.012,zinc,'metal',6);
     if(p===start) continue;
     d.box(u,1.12,p,.035,.055,.049,zinc,'metal');
     d.pipe([[u,1.12,last],[u,.89,(last+p)/2],[u,1.12,p]],.007,amber,'powder',6,10);

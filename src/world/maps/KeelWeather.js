@@ -322,6 +322,21 @@ const glacier = /* glsl */`
     vec2 fold = vec2(dot(foldX,p), bed.y*.56) + .115*(sheet.bg-.5);
     vec4 cuts = texture2D(uNoise,fold*.28);
     vec4 skin = fullIce ? texture2D(uNoise,grain*.59 + .029*mass.rg + .044*cuts.rg) : sheet;
+    // Bubble strings and rough grains interrupt broad clear faces. Sample
+    // two oblique planes in metres. Filter from the unperturbed surface so
+    // a small kink in the coarse layer cannot erase the finer ice.
+    float bankIce = (1.-smoothstep(7.5,9.6,p.y)*smoothstep(31.2,32.1,abs(p.z)))*smoothstep(.28,.68,p.y);
+    mat3x2 seams = mat3x2(1.78,.74, -.64,.93, 1.21,-.46);
+    mat3x2 dustUV = mat3x2(13.72,-4.13, 4.15,12.53, -10.08,7.18);
+    vec4 fracture = textureGrad(uNoise,seams*p+.077*skin.rg,seams*dx,seams*dy);
+    vec4 dustIce = fullIce ? textureGrad(uNoise,dustUV*p+.29*fracture.rg+.44*skin.ag+.34*cuts.gr,dustUV*dx,dustUV*dy) : fracture;
+    float trapped = .28*fracture.g+.42*fracture.r+.18*dustIce.g+.12*skin.r;
+    float eroded = smoothstep(.462,.71,.63*cuts.g+.37*skin.r);
+    float splinter = smoothstep(.48,.72,trapped+.17*(fracture.a-.5));
+    float chips = .53*(dustIce.g-.5)+.33*(dustIce.r-.5)+.07*(fracture.a-.5)+.07*(fracture.g-.5);
+    // Melt smooths the centres of large sheets. Wind and refreezing
+    // leave more entrained air along the fractured, weathered edges.
+    float clearFace = bankIce*(1.-.70*eroded);
     // A stress fracture has a dark core and a thin aerated lip. Use
     // a signed, non-periodic contour, not a line grid or albedo stamp.
     float band = bed.y + .73*mass.b + .23*sheet.r + .072*cuts.g + 1.32*(sheet.b-.5);
@@ -335,7 +350,8 @@ const glacier = /* glsl */`
     float split = abs(side);
     float width = max(.0008,fwidth(split));
     float mask = smoothstep(.43,.76,sheet.b+.12*mass.g+.11*(cuts.b-.5));
-    float core = (1.-smoothstep(.0006,.0038+width,split))*mask*(.009/(.009+width));
+    mask *= mix(1.,.18+.7*smoothstep(.39,.72,.64*skin.g+.36*fracture.r),bankIce);
+    float core = (1.-smoothstep(.00043,.00235+width,split))*mask*(.007/(.007+width));
     float lip = (1.-smoothstep(.001,.006+width,split))*mask
       *smoothstep(-width,width,side)*(.008/(.008+width));
     // Interrupt the silt bands where the ice folds across a broken face.
@@ -344,7 +360,8 @@ const glacier = /* glsl */`
     float layer = smoothstep(.66,.94,silt.a)*smoothstep(.36,.72,sheet.r);
     float pocket = smoothstep(.32,.77,mass.g*.73 + sheet.r*.38);
     float foot = 1.-smoothstep(.0,.07+.29*cuts.g+.15*mass.b,p.y);
-    float frost = smoothstep(.323,.853,n.y + .27*mass.r + .12*sheet.g + .57*foot);
+    float frost = smoothstep(.38,.962,n.y + .23*mass.r + .091*sheet.g + .57*foot
+      + bankIce*(.34*(fracture.r-.5)+.46*chips-.076));
     vec2 cutRelief = vec2(0.);
     // Each condenser aisle exposes compressed snow layers. Measure
     // from the deck at the front corner of the central cut. Continue
@@ -386,8 +403,10 @@ const glacier = /* glsl */`
     // so the reflected sky jumped between squares each time the eye moved.
     vec3 relief = foldX*(.37*(cuts.g-.5)+.15*(skin.a-.5)) + bedY*.28*(cuts.r-.5)
       + grainX*(.46*(skin.g-.5)+.35*(sheet.r-.5)) + grainY*(.32*(skin.r-.5)+.27*(sheet.g-.5));
-    vec3 grad = slope*axis + relief*(1.-.6*frost);
+    vec3 grad = slope*axis + relief*(1.-.6*frost)*(1.-.63*clearFace);
     grad.yz += cutRelief;
+    vec3 sparkle = vec3(dustIce.r-.5,fracture.g-.5,dustIce.g-.5);
+    grad += bankIce*(.124+.16*splinter+.204*eroded)*sparkle;
     grad -= n*dot(n,grad);
     vec3 facet = normalize(n-grad*min(1.,.42/max(.001,length(grad))));
     vec3 iceNormal = normalize(mix(mat3(viewMatrix)*facet,normal,.010+.095*frost));
@@ -410,6 +429,7 @@ const glacier = /* glsl */`
     }
     float milk = .53*bubbles.r+.16*sheet.b+.31*mass.r+.095*(veil-.5);
     float scatter = smoothstep(.14,.83,milk+.14*lip);
+    scatter = mix(scatter,.44,.76*clearFace);
     float density = mix(.78,1.48,1.-scatter);
     // Selective absorption through the blue interior, followed by broad
     // scattering from air inclusions and the soft chalk-white outer crust.
@@ -430,16 +450,22 @@ const glacier = /* glsl */`
       // The sculpted faces store crevasse depth in the vertex tint.
       cavity = .22+.78*smoothstep(.025,.743,vColor.r);
     #endif
-    baseIce *= cavity*(.764+.18*sheet.g+.098*skin.g+.07*notch);
+    baseIce *= cavity*mix(.764+.18*sheet.g+.098*skin.g+.07*notch,.938,.77*clearFace);
     baseIce *= mix(vec3(.39,.66,.87),vec3(1.),smoothstep(.14,.86,cavity));
     baseIce = mix(baseIce,vec3(.78,.91,.96),.28*lip);
     baseIce *= (1.-.73*core)*(1.-.24*layer);
     vec3 snow = vec3(.79,.878,.941)*(.74+.26*skin.r+.083*skin.g)*mix(.54,1.,cavity);
+    // Mottled blue ice reflects less light than fresh windblown snow.
+    // Keep aerated lips and flecks bright against denser, deeper ice.
+    float lightness = .95+.13*(skin.g-.5)+(.49+.21*eroded)*chips+.17*splinter-.13*eroded;
+    vec3 body = vec3(.207,.473,.591)*lightness;
+    baseIce *= mix(vec3(1.),body,bankIce);
+    snow *= mix(vec3(1.),vec3(.47,.528,.59)*(.90+.52*chips+.19*splinter),bankIce);
     // Finish all derivatives and implicit mip choices before selecting
     // the surface. A single fragment quad can straddle the snow line.
     if (keelIce) {
       keelFilm = film;
-      diffuseColor.rgb = mix(baseIce*(1.-.24*film),snow,frost);
+      diffuseColor.rgb = mix(baseIce*(1.-(.24-.172*clearFace)*film),snow,frost);
       metalnessFactor = 0.;
       float polish = .107+.084*skin.r+min(.09,2.*max(length(dx),length(dy)));
       roughnessFactor = mix(mix(.21+.23*cuts.r,polish,film),.81,frost);
@@ -490,7 +516,7 @@ const glacier = /* glsl */`
         }
       #endif
       totalEmissiveRadiance += lightIn*attenuation*(.31+.39*scatter+.28*rim)
-        *(1.-frost)*cavity*(1.-core)*(1.-highCut);
+        *(1.-frost)*cavity*(1.-core)*(1.-highCut)*mix(vec3(1.),body,bankIce);
     } else if (abs(p.z)>34. || abs(p.x)>45. || p.y>12.4) {
       float cap = smoothstep(.48,1.06,n.y+.28*mass.r+.48*skin.g);
       diffuseColor.rgb = mix(vec3(.11,.15,.19),vec3(.69,.77,.84),cap)*(.72+.51*sheet.r);

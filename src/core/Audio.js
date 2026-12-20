@@ -81,6 +81,7 @@ const IMPACT_SURFACES = {
   metal: { bank: 'metal', gain: .65, pitch: [.9, 1.12], crack: .55, ping: .45, rico: 1 },
   wood: { bank: 'wood', gain: .8, pitch: [.88, 1.15], crack: .4, splinter: .55, rico: .06 },
   dirt: { bank: 'dirt', gain: .55, pitch: [.85, 1.15], crack: .12, puff: 1 },
+  ice: { bank: 'concrete', gain: .38, pitch: [1.2, 1.45], crack: 1, grit: .48 },
   glass: { bank: 'glass', gain: .6, pitch: [.95, 1.15], crack: .3 },
   water: { plop: 1, puff: .25 },
   flesh: { bank: 'flesh', gain: .55, pitch: [.9, 1.1] },
@@ -1312,6 +1313,8 @@ export class Audio {
   footstep(pos, surface = 'concrete', vol = 1) {
     if (!this.running) return;
     if (pos && !(pos.distanceTo(this.listener.pos) < 30)) return;
+    // Keep the soft tread of the packed yard while impacts shed powder.
+    if (surface === 'snow' && !this.has('step_snow')) surface = 'dirt';
     if (this.has('step_' + surface)) return this.play('step_' + surface, { pos, volume: vol, kind: 'step' });
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     const out = this._out(pos, vol * 0.5, { reverb: .08, kind: 'step', duration: .17 });

@@ -33,6 +33,16 @@ test('surface tags map onto the same looks as their sounds', () => {
   for (const name of Object.keys(LOOKS)) assert.equal(lookName(name), name);
 });
 
+test('glacier hits shed pale ice chips without sparks or a dirt decal', () => {
+  for (const dn of [-1, -.1]) {
+    const { look, decal, sparks } = impactPlan('ice', { dn, rnd: () => 0 });
+    assert(look.chips && look.shards && look.burst);
+    assert(look.chip[2] > look.chip[0] && look.dust[0] > .7);
+    assert.equal(sparks, 0);
+    assert.equal(decal, null);
+  }
+});
+
 test('metal: sheet is holed, plate dents, grazing hits skid and throw more sparks', () => {
   const rnd = () => 0.25;
   const sheet = impactPlan('metal', { dn: -1, weight: 'light', rnd });
@@ -56,7 +66,7 @@ test('each surface fills its own pools and decal', t => {
   const wall = V(0, 0, 1), head = V(0, 0, -1), p = V(0, 1.2, 0);
   const marks = () => Object.fromEntries(Object.entries(fx.decals).map(([k, d]) => [k, d.mesh.count]));
   const seen = {};
-  for (const surface of ['concrete', 'metal', 'wood', 'dirt', 'fabric', 'water', 'glass']) {
+  for (const surface of ['concrete', 'metal', 'wood', 'dirt', 'fabric', 'water', 'glass', 'snow', 'ice']) {
     fx.reset();
     const before = marks();
     fx.impact(p, surface === 'dirt' || surface === 'water' ? V(0, 1, 0) : wall, surface, surface === 'dirt' || surface === 'water' ? V(0, -1, 0) : head, { weight: 'medium' });
@@ -67,7 +77,9 @@ test('each surface fills its own pools and decal', t => {
   assert.deepEqual(seen.metal.decals, ['metal']);
   assert.deepEqual(seen.wood.decals, ['wood']);
   assert.deepEqual(seen.dirt.decals, ['dirt']);
-  for (const s of ['fabric', 'water', 'glass']) assert.deepEqual(seen[s].decals, [], s);
+  for (const s of ['fabric', 'water', 'glass', 'snow', 'ice']) assert.deepEqual(seen[s].decals, [], s);
+  assert(seen.snow.dust >= 4 && !seen.snow.debris);
+  assert(seen.ice.debris >= 5 && !seen.ice.sparks && !seen.ice.flashes);
   // Metal: bright sparks and a flash, little dust; masonry: dust, chips and grit, no sparks head-on.
   assert(seen.metal.sparks >= 6 && seen.metal.flashes === 1 && seen.metal.dust <= 2);
   assert(seen.concrete.dust >= 5 && seen.concrete.debris >= 5 && seen.concrete.shards >= 4);

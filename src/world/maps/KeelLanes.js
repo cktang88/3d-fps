@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { brokenIce, installBank, pressureCut, pressureShelf } from './KeelIce.js';
 import { airGrille } from './KeelVents.js';
 
 const sides=[-1,1];
@@ -43,54 +44,26 @@ export const freightDecks=[
 // door hardware as the refrigerated units above the yard.
 export const yardBox=s=>[23*s,2.4*s,-.34,'containerBlue',0];
 
-// The exposed edges run clockwise from the edge facing the yard.
-// The same dimensions locate the collision core and the ice along the cut.
+// Footprints of the fractured banks along the two ice passages.
 export const iceCuts=[
   [
-    [-31.04,-28.41,2.32,7.15,10.3,0,'FR'],
-    [-25.44,-31.95,8.88,6.24,3.22,0,'FR'],
-    [-24.58,-21.84,3.08,4.61,7.64,-0.32,'FRBL'],
-    [-23.33,-20.52,2.2,3.51,4.5,0,'RB'],
+    [-31.04,-28.41,2.32,7.15,10.3],
+    [-25.44,-31.95,8.88,6.24,3.22],
+    [-24.58,-21.84,3.08,4.61,7.64,-.32],
+    [-23.33,-20.52,2.2,3.51,4.5],
   ],[
-    [23.3,-29.88,4.6,5.46,7.36,0,'FL'],
-    [28.9,-28.46,6.6,6.74,10.2,0,'FL'],
+    [23.3,-29.88,4.6,5.46,7.36],
+    [28.9,-28.46,6.6,6.74,10.2],
   ],
 ];
 export const reeferShelf=s=>[7.1*s,-30.05,7.8,5.66,7.02,0,'FRL'];
 export const iceSpur=[0,-30.88,6.4,7.9,5.36,0,'FRL'];
 
-// The cut beside the condensers only needs vertical sides at working
-// height. Above them the bank rises towards the glacier, with a swept
-// shoulder above the west aisle and a hollow behind the exposed edge.
-// Warp the core and the broken outer skin in the same world coordinates.
-export function windSlab(p) {
-  const lip=iceSpur[1]+iceSpur[4]/2, h=iceSpur[3];
-  for (let i=0;i<p.count;i++) {
-    const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
-    if (y<=5.79) continue;
-    const rise=THREE.MathUtils.smoothstep(y,5.79,h);
-    const front=THREE.MathUtils.smoothstep(z,lip-2.25,lip+.25);
-    const corner=THREE.MathUtils.smoothstep(Math.abs(x),1.56,3.27);
-    const crest=Math.exp(-.44*(x+1.21+.28*(z-lip))**2);
-    const scoop=Math.exp(-1.54*(x-1.29+.53*(z-lip))**2);
-    const drift=.89*crest+.31*Math.sin(.73*z+.61*x)-.42*scoop;
-    const wind=.081*Math.sin(3.1*x+z)+.044*Math.cos(4.7*z-5.81*x);
-    // Both side walls were cut to the height of the maintenance aisle.
-    // Keep that vertical section. The cleft opens towards the shipway.
-    const lipHeight=.23+drift+wind-front*.37;
-    const bank=Math.max(.035,lipHeight+.18*front);
-    const inset=THREE.MathUtils.smoothstep(y,h-1.33,h);
-    p.setXYZ(i,x,y+rise*THREE.MathUtils.lerp(lipHeight,bank,corner),
-      z-front*inset*(1-corner)*(.35-.28*crest+.26*scoop));
-  }
-}
-
 // A fracture cuts back into the brow above head height. Keep the
-// foot close to the collider and the top flat beneath the reefer skids.
+// walking line at the foot clear and the bed flat beneath the reefer skids.
 function iceFoot(level,ice,x,z,w,h,d,rot=0) {
   const spur=x===iceSpur[0] && z===iceSpur[1];
-  level.box(ice,x,h/2,z,w,h,d,{render:false,rot,collide:!spur,nav:!spur});
-  const g=new THREE.BoxGeometry(w,h,d,Math.ceil(w*3),11,Math.ceil(d*2));
+  const g=new THREE.BoxGeometry(w,h,d,Math.ceil(w*3.7),16,Math.ceil(d*2.5));
   const p=g.attributes.position;
   for (let i=0;i<p.count;i++) {
     const u=x+p.getX(i), y=h/2+p.getY(i), v=z+p.getZ(i);
@@ -100,20 +73,9 @@ function iceFoot(level,ice,x,z,w,h,d,rot=0) {
     p.setXYZ(i,u,y+0.057*Math.sin(y*5+u)*Math.sin(Math.PI*y/h),v+bend);
   }
   if (rot) g.translate(-x,0,-z).rotateY(rot).translate(x,0,z);
-  if (spur) {
-    windSlab(p);
-    // A box would stop shots above the low shoulder and leave a false
-    // foothold. Use the same bank for physics and the navigation raster.
-    const material={surface:level.mats.surface(ice)};
-    level.game.physics.addTrimesh(new THREE.Mesh(g),material);
-    // Rapier treats a trimesh as a hollow shell. Fill the interior below
-    // the crest so spawn and clearance queries cannot stand inside it.
-    level.game.physics.addStaticBox(new THREE.Vector3(x,3.4,z),
-      new THREE.Vector3(w/2-.01,3.39,d/2-.01),new THREE.Quaternion(),material);
-    level.navGeos.push(g);
-  }
-  g.computeVertexNormals();
-  level.mesh(ice,g,{worldUV:3.75});
+  if (spur) pressureCut(p);
+  else pressureShelf(p,Math.sign(x));
+  installBank(level,ice,g,x,z,w,h,d,rot);
 }
 
 export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
@@ -172,7 +134,7 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     iceFoot(level,ice,...shelf);
     // A strip of dark granular fill insulates the prepared load bed.
     art('concreteDirty',shelf[0],shelf[3]+.014,-30.126,7.608,.072,6.477);
-    for (const cut of iceCuts[s<0 ? 0 : 1]) iceFoot(level,ice,...cut);
+    for (const cut of iceCuts[s<0 ? 0 : 1]) brokenIce(level,ice,...cut);
     for (const t of sides) {
       box(teal,38.34*s,3.54,28.58*t,12.28,7.08,9.96);
       box(teal,40.68*s,3.31,17.9*t,7.6,6.62,11.4);

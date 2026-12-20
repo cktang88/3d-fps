@@ -74,6 +74,8 @@ test('each surface plays its bank and layers; close detail fades out with distan
   const cases = [
     ['concrete', {}, ['concrete'], ['crack', 'grit']],
     ['brick', {}, ['concrete'], ['crack', 'grit']],
+    ['ice', {}, ['concrete'], ['crack', 'grit']],
+    ['snow', {}, ['dirt'], ['puff']],
     ['dirt', {}, ['dirt'], ['crack', 'puff']],
     ['gravel', {}, ['dirt'], ['crack', 'puff']],
     ['wood', {}, ['wood', 'splinter'], ['crack']],

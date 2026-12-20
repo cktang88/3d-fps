@@ -9,7 +9,7 @@ import { Player } from '../../src/game/Player.js';
 import { DECAL_ATLAS } from '../../src/world/Materials.js';
 import { cameraPose } from '../../src/world/MapViews.js';
 import { contacts, decodeContacts, receiverKey } from '../../src/render/ContactAtlas.js';
-import { berthGates, deckHousing, freightDecks, millDrums, powerUnits, screenZ, trackRuns, yardBox } from '../../src/world/maps/KeelLanes.js';
+import { berthGates, deckHousing, freightDecks, iceCuts, millDrums, powerUnits, screenZ, trackRuns, yardBox } from '../../src/world/maps/KeelLanes.js';
 import { gearStores } from '../../src/world/maps/KeelOperations.js';
 import { intakeOffset } from '../../src/world/maps/KeelBerths.js';
 import { crewFinish, shipwayFinish, treadFinish } from '../../src/world/maps/KeelWeather.js';
@@ -488,11 +488,39 @@ test('Keel working routes', async t => {
       const hit=game.physics.raycast(start,down,4,G.WORLD,undefined,true);
       assert(core && hit && Math.abs(core.point.y-hit.point.y)<.003,
         'Visual cut and shot collision differ at '+start.toArray());
+      assert.equal(hit.data.surface,'ice');
       heights.push(core.point.y);
     }
     const low=Math.min(...heights), high=Math.max(...heights);
     assert(low<7.78 && high>8.55 && high-low>1.25, 'Missing hollow or windward shoulder');
     t.diagnostic(heights.length+' shot probes, core height '+low.toFixed(2)+' to '+high.toFixed(2)+' m');
+  });
+
+  await t.test('each exposed ice formation has a broken crest with matching impact heights', t => {
+    assert.equal(game.level.surfaceAt(new Vector3(-28.25,.02,-19.85)),'snow');
+    const banks=game.level.group.children.filter(m=>m.name.startsWith('lvl_glacier@'));
+    const up=new Vector3(0,1,0), down=new Vector3(0,-1,0), ray=new Raycaster();
+    let checks=0, smallest=Infinity;
+    for(const [x,z,w,h,d,yaw=0] of iceCuts.flat()) {
+      const heights=[];
+      for(let i=-3;i<=3;i++) for(let j=-3;j<=3;j++) {
+        const eye=new Vector3(.123*w*i,0,.123*d*j).applyAxisAngle(up,yaw).add(new Vector3(x,12,z));
+        ray.set(eye,down);
+        const [surface]=ray.intersectObjects(banks,false);
+        if(!surface || surface.point.y<h*.61) continue;
+        const origin=surface.point.clone().addScaledVector(up,.08);
+        const hit=game.physics.raycast(origin,down,.16,G.WORLD,undefined,true);
+        assert(hit && Math.abs(surface.point.y-hit.point.y)<.003,
+          'Impact differs from the broken crest at '+surface.point.toArray());
+        assert.equal(hit.data.surface,'ice');
+        heights.push(surface.point.y);
+      }
+      const span=Math.max(...heights)-Math.min(...heights);
+      assert(heights.length>=18 && span>1.1,'Missing angled crown at '+[x,z]);
+      checks+=heights.length;
+      smallest=Math.min(smallest,span);
+    }
+    t.diagnostic(checks+' crest rays, smallest height change '+smallest.toFixed(2)+' m');
   });
 
   await t.test('the wind slab covers the collision wall and the fjord closes around the yard', () => {

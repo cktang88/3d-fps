@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { berthGates, freightDecks, iceCuts, iceSpur, millDrums, reeferShelf, screenDepth, screenZ, windSlab, yardBox } from './KeelLanes.js';
+import { berthGates, freightDecks, iceSpur, millDrums, reeferShelf, screenDepth, screenZ, yardBox } from './KeelLanes.js';
+import { pressureCut, pressureShelf } from './KeelIce.js';
 import { drySideProfile } from '../ContainerSkin.js';
 import { winterYard } from './KeelShipyard.js';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
@@ -276,7 +277,8 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
       }
     }
     if (yaw) g.translate(-x,0,-z).rotateY(yaw).translate(x,0,z);
-    if (spur) windSlab(p);
+    if (spur) pressureCut(p);
+    if (pier) pressureShelf(p,Math.sign(x));
     g.computeVertexNormals();
     g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
     if (spur) shoulder[edge]=g;
@@ -345,7 +347,6 @@ function glacier(d) {
   iceCrust(d,-16,-28.56,10,4.56,3.58,0,'L');
   snowBank(d,-1.87,1.82,0.8,0.51,-21,-28.56,0,-half);
   for(const s of sides) {
-    for (const cut of iceCuts[s<0 ? 0 : 1]) iceCrust(d,...cut);
     iceCrust(d,...reeferShelf(s));
     frostShelf(d,s);
     // Each fracture runs along a column of the grid. Pack three narrow

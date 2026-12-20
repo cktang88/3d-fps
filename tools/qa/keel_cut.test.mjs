@@ -1,7 +1,66 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Raycaster, Vector3 } from 'three';
+import { DoubleSide, Raycaster, Vector3 } from 'three';
 import { loadMap } from './depot_fixture.mjs';
+import { brokenIce } from '../../src/world/maps/KeelIce.js';
+import { iceCuts } from '../../src/world/maps/KeelLanes.js';
+
+test('each end of the ice passage has a closed, unfolded bank over its clearance fill', t => {
+  const a=new Vector3(), b=a.clone(), c=a.clone(), up=new Vector3(0,1,0);
+  const axes=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+  const ray=new Raycaster();
+  let count=0, worst=0, clearance=Infinity;
+  for (const cut of iceCuts.flat()) {
+    const [x,z,,,,yaw=0]=cut, colliders=[], navGeos=[];
+    const level={navGeos, box(){}, mats:{surface:()=> 'ground'},
+      game:{physics:{addTrimesh:m=>colliders.push(m)}}, mesh(m,g){this.visible=g;}};
+    brokenIce(level,{},...cut);
+    const [outer,core]=colliders, g=outer.geometry, pos=g.attributes.position;
+    assert.equal(g,navGeos[0]);
+    assert.equal(g,level.visible);
+    outer.material.side=DoubleSide;
+    const normals=new Map();
+    for(let i=0; i<pos.count; i++) {
+      const key=a.fromBufferAttribute(pos,i).toArray().join();
+      const n=b.fromBufferAttribute(g.attributes.normal,i);
+      if (normals.has(key)) assert(n.distanceTo(normals.get(key))<1e-6,'Split rim at '+key);
+      else normals.set(key,n.clone());
+    }
+    let low=Infinity, high=-Infinity;
+    for(const {start,count:n,materialIndex:k} of g.groups) {
+      const axis=new Vector3(...axes[k]).applyAxisAngle(up,yaw);
+      for(let j=start; j<start+n; j+=3) {
+        a.fromBufferAttribute(pos,g.index.getX(j));
+        b.fromBufferAttribute(pos,g.index.getX(j+1));
+        c.fromBufferAttribute(pos,g.index.getX(j+2));
+        if(k===2) {
+          low=Math.min(low,a.y,b.y,c.y);
+          high=Math.max(high,a.y,b.y,c.y);
+        }
+        b.sub(a);
+        c.sub(a);
+        const sum=b.lengthSq()+c.lengthSq()+b.distanceToSquared(c);
+        a.crossVectors(b,c);
+        assert(a.dot(axis)>0,'Fold at bank '+x+' face '+k);
+        worst=Math.max(worst,sum/(Math.sqrt(12)*a.length()));
+        count++;
+      }
+    }
+    assert(high-low>1,'Flat crest at '+x);
+    const points=core.geometry.attributes.position;
+    a.fromBufferAttribute(points,0);
+    for(let i=1; i<points.count; i++) {
+      b.fromBufferAttribute(points,i).sub(a);
+      const distance=b.length();
+      ray.set(a,b.normalize());
+      const hits=ray.intersectObject(outer);
+      assert.equal(hits.length,1,'Opening or fold in bank '+x);
+      clearance=Math.min(clearance,hits[0].distance-distance);
+    }
+  }
+  assert(clearance>.005 && worst<16);
+  t.diagnostic(count+' triangles, worst inverse mean ratio '+worst.toFixed(2)+', minimum inset '+clearance.toFixed(3)+' m');
+});
 
 test('Keel bank geometry and shading', async t => {
   const game = await loadMap('keel');
