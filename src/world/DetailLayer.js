@@ -173,7 +173,7 @@ export function detailMaterial(level, kind) {
 // Each face projects onto its broadest plane. A single oblique projection
 // collapses triangles parallel to the projection ray. Per-vertex choices
 // interpolate across unrelated charts, so split only the shared seam vertices.
-export function combineDetail(parts, kind) {
+export function combineDetail(parts, kind, ends) {
   let vertices = 0, elements = 0;
   for (const { geometry: g } of parts) {
     vertices += g.attributes.position.count;
@@ -182,7 +182,7 @@ export function combineDetail(parts, kind) {
   const tile = tiles[kind];
   const charts = tile ? new Uint8Array(elements / 3) : null;
   const ids = new Uint32Array(vertices * (tile ? 3 : 1));
-  let base = 0, offset = 0, count = 0, fixedVertices;
+  let base = 0, offset = 0, count = 0, fixedVertices, partIndex = 0;
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   for (const part of parts) {
     const g = part.geometry, p = g.attributes.position;
@@ -211,6 +211,9 @@ export function combineDetail(parts, kind) {
       if (!ids[start+i1]) ids[start+i1] = ++count;
       if (!ids[start+i2]) ids[start+i2] = ++count;
     }
+    // Local lettering depends on the browser's font outlines. Keep the
+    // actual boundaries after splitting projection seams, before tile sort.
+    if (ends) ends[partIndex++] = count;
     base += p.count;
   }
   const index = count < 65536 ? new Uint16Array(elements) : new Uint32Array(elements);

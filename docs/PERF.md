@@ -253,6 +253,23 @@ They exclude driver allocations, FastRender scratch space, textures,
 collision, characters and the rest of the scene. Reducing image
 resolution would save zero bytes in this measurement.
 
+The same command verifies a compact representation against every vertex
+and every near and far element in twelve large immutable detail batches.
+The test counts the padded integer textures as geometry. The 85.164 MiB
+of source arrays fit in 11.836 MiB of page tables and local index data.
+Together with 17.251 MiB outside that set this gives 29.087 MiB, before
+draw scratch and culling data. This is a storage check. A browser also
+adds font-dependent outlines and splits breakable glass.
+
+Keep surface data separate from topology. A corner can reuse a coordinate
+without sharing its normal, tint or lighting. Group up to 128 vertices
+from a part and make a list of the distinct values in each column.
+Repeated patterns of references into those lists share one copy.
+Multiple parts can also share a list of local triangle indices, even
+when their dimensions and orientation differ. The verifier compares
+the original float bits, both signs of zero, half floats and normalized
+shorts. No coordinate rounding or additional distance cutoff is needed.
+
 ### Reflection capture and weapons
 
 On a cold load, the first cube face can see most of the level. Resolve

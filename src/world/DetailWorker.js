@@ -12,9 +12,14 @@ self.onmessage = async ({data}) => {
     }
     await lodReady;
     const start = lodStats.ms;
-    const mesh = { geometry:combineDetail(parts, data.kind), material:data.material, userData:{} };
+    const ends = data.keepParts ? new Uint32Array(parts.length) : null;
+    const mesh = { geometry:combineDetail(parts, data.kind, ends), material:data.material, userData:{} };
     prepareStaticBatch(mesh, parts, {lod:true});
     const {payload, transfer} = packBatch(mesh);
+    if (ends) {
+      payload.ends = ends;
+      transfer.push(ends.buffer);
+    }
     parts = [];
     self.postMessage({payload, lodMs:lodStats.ms-start}, transfer);
   } catch (error) {

@@ -7,6 +7,8 @@ import { gunzipSync } from 'node:zlib';
 import { decodeContacts, installContacts } from '../../src/render/ContactAtlas.js';
 import { loadMap } from '../qa/depot_fixture.mjs';
 import { detailWorker } from './detail_worker.mjs';
+import { packPages } from '../../src/render/StaticPages.js';
+import { checkPages } from './check_pages.mjs';
 
 const mib = bytes => +(bytes / 1048576).toFixed(3);
 
@@ -66,6 +68,27 @@ try {
     .map(({bytes, ...rest}) => ({...rest, MiB:mib(bytes)})));
   console.log('Streams in MiB', Object.fromEntries([...lit.attributes]
     .sort((a,b) => b[1]-a[1]).filter(([,n]) => n > 65536).map(([k,n]) => [k, mib(n)])));
+  const results = [];
+  let rawBytes = 0, packedBytes = 0;
+  for (const mesh of level.group.children) {
+    const ends = mesh.userData.detailEnds;
+    if (!ends || mesh.geometry.index.count < 12000) continue;
+    const g = mesh.geometry, index = g.index.array;
+    const attrs = Object.fromEntries(Object.entries(g.attributes).map(([k,a]) => [k,a.array]));
+    const packed = packPages(attrs, index, ends);
+    checkPages(attrs, index, ends, packed);
+    const raw = Object.values(attrs).reduce((s,a) => s+a.byteLength, index.byteLength);
+    const tables = packed.headers.byteLength + packed.values.byteLength;
+    const topology = packed.local.byteLength + packed.spans.byteLength;
+    rawBytes += raw;
+    packedBytes += tables + topology;
+    results.push({ name:mesh.name, raw:mib(raw), tables:mib(tables), topology:mib(topology),
+      ratio:+(raw/(tables + topology)).toFixed(2) });
+  }
+  assert(results.length, 'No static detail meshes');
+  console.table(results);
+  console.log('Verified static pages in MiB', { source:mib(rawBytes), pages:mib(packedBytes),
+    remaining:mib(lit.total - rawBytes), combined:mib(lit.total - rawBytes + packedBytes) });
 } finally {
   physics.world.free();
 }

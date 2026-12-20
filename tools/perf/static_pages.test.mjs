@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { BoxGeometry } from 'three';
+import { packPages, expandIndices } from '../../src/render/StaticPages.js';
+import { checkPages } from './check_pages.mjs';
+
+function fixture(size, wire = false) {
+  const f = (i, salt) => (i * 47 + salt) % (salt + 70);
+  const position = Float32Array.from({length:3 * size}, (_, i) => 0.01379 * f(i, i % 3));
+  // Shared corner, different chart, material, contact, normal and signed zero.
+  position.set([-0, 3, 9, 0, 3, 9]);
+  const normal = Int16Array.from(position, (_, i) => f(i, 9) * 615 - 30000);
+  const color = Uint16Array.from(position, (_, i) => 14207 + f(i, 12));
+  const uv = Float32Array.from({length:size*2}, (_, i) => f(i, 5 + i%2)/.86);
+  normal.set([-32767,0,0,0,0,32767]);
+  color.set([3,17000,321,4,14201,14879]);
+  const channel = wire ? {wireRadius:Uint16Array.from({length:size}, (_, i) => 200 + i % 6)}
+    : {ironContact:Uint16Array.from(uv, (_, i) => 65535 - f(i, 8))};
+  return {position, normal, color, uv, ...channel};
+}
+
+test('static pages preserve every column across seams, oversized parts and reordered LODs', () => {
+  for (const wire of [false,true]) {
+    const attributes = fixture(1913, wire);
+    const ends = new Uint32Array([0,1,4,25,89,89,217,449,1913]);
+    const index = Uint32Array.from({length:16383}, (_, i) => (i * (i < 7100 ? 5 : 699)) % 1913);
+    const p = packPages(attributes, index, ends);
+    const reference = checkPages(attributes, index, ends, p);
+    const out = new Uint32Array(index.length);
+    for (let i = 0; i < 100; i++) {
+      const from = (i*659)%15000, to = from + i*9;
+      out.fill(0xffffffff);
+      assert.equal(expandIndices(p, out, 13, from, to), 13 + to-from);
+      assert.deepEqual(out.subarray(13, 13 + to-from), reference.subarray(from, to));
+      assert.equal(out[12], 0xffffffff);
+      assert.equal(out[13 + to-from], 0xffffffff);
+    }
+  }
+});
+
+test('a long run and repeated profiles share their topology without rounding coordinates', () => {
+  const n = 512, attributes = fixture(24*n), box = new BoxGeometry();
+  attributes.position.set(box.attributes.position.array);
+  const ends = new Uint32Array(n);
+  for (let i=0; i<n; i++) {
+    ends[i] = 24*(i+1);
+    for (const a of Object.values(attributes)) {
+      const width = a.length/n;
+      a.copyWithin(i*width,0,width);
+    }
+    for (let j=0; j<24; j++) attributes.position[i*72 + 3*j] = box.attributes.position.getX(j) + i/1e4;
+  }
+  const ix = Uint16Array.from({length:36*n}, (_, i) => Math.floor(i/36)*24 + box.index.getX(i%36));
+  const packed = packPages(attributes, ix, ends);
+  checkPages(attributes, ix, ends, packed);
+  assert.equal(packed.local.length, 36);
+  const raw = Object.values(attributes).reduce((s,a) => s+a.byteLength, ix.byteLength);
+  assert(Object.values(packed).reduce((s,a) => s+a.byteLength, 0) < raw/10);
+  const long = Uint32Array.from({length:9999}, (_, i) => i%3);
+  checkPages(attributes, long, ends, packPages(attributes, long, ends));
+});
+
+test('reject incomplete or out-of-range parts instead of drawing aliases', () => {
+  const attrs = fixture(5), ix = new Uint16Array([0,1,2]);
+  assert.throws(() => packPages(attrs, ix, [4]));
+  assert.throws(() => packPages(attrs, ix, [4,2,5]));
+  assert.throws(() => packPages(attrs, [0, 5, 1], [5]));
+  assert.throws(() => packPages({...attrs,wireRadius:new Uint16Array(5)}, ix, [5]));
+});

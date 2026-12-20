@@ -11,7 +11,7 @@ function createWorker() {
 // One material in flight bounds peak memory. The source geometry can be
 // shared with other parts or a collision mesh, so never detach input buffers.
 // Slice the structured clone too, especially on the large station batches.
-async function send(worker, {parts, kind, mesh}, budget) {
+async function send(worker, {parts, kind, mesh}, budget, keepParts) {
   let finish, failed;
   const result = new Promise(resolve => { finish = resolve; });
   worker.onmessage = ({data}) => {
@@ -38,12 +38,13 @@ async function send(worker, {parts, kind, mesh}, budget) {
   }
   if (failed) throw Error(failed);
   const {transparent, userData:{windMargin}} = mesh.material;
-  worker.postMessage({kind, material:{transparent, userData:{windMargin}}});
+  worker.postMessage({kind, keepParts, material:{transparent, userData:{windMargin}}});
   const timer = setTimeout(() => finish({error:'Detail worker timed out'}), 30000);
   const {error, payload, lodMs} = await result;
   clearTimeout(timer);
   if (error) throw Error(error);
   installBatch(mesh, payload);
+  if (payload.ends) mesh.userData.detailEnds = payload.ends;
   lodStats.ms += lodMs;
 }
 
@@ -54,10 +55,11 @@ export async function finishDetails(jobs, mapId, factory = createWorker) {
   try {
     for (const job of jobs) {
       const {mesh, parts, kind} = job;
+      const keepParts = mapId === 'tideway' && kind !== 'glass';
       if (!stats.error) {
         try {
           worker ??= factory();
-          await send(worker, job, budget);
+          await send(worker, job, budget, keepParts);
           stats.worker++;
         } catch (error) {
           // Blocked worker, old browser or lost thread. The pending job
@@ -68,7 +70,9 @@ export async function finishDetails(jobs, mapId, factory = createWorker) {
         }
       }
       if (!worker) {
-        mesh.geometry = combineDetail(parts, kind);
+        const ends = keepParts ? new Uint32Array(parts.length) : null;
+        mesh.geometry = combineDetail(parts, kind, ends);
+        if (ends) mesh.userData.detailEnds = ends;
         prepareStaticBatch(mesh, parts, {lod:true});
         stats.local++;
       }
