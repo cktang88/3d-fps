@@ -25,12 +25,12 @@ function potteryLane(level, d, s, { fabric, lantern, mosaic, print }) {
 
   // A hanging light picks out the open end of each return. Keep the
   // timber arm and diagonal stay above the head of the adjoining shutter.
-  function bracket(face, u, y) {
+  function bracket(face, u, y, covered) {
     const z = -s * u;
     d.box(s * (face + .32), y, z, .82, .133, .123, walnut, 'wood');
     d.rod([s * face, y - .54, z], [s * (face + .48), y - .055, z], .053, walnut, 'wood', 5);
-    lantern(s * (face + .59), y - .31, z, .31);
-    level.interiorLight(s * (face + .75), y - .83, z, 0xffca87, 9, 5.4);
+    lantern(s * (face + .59), y - .31, z, .31, covered);
+    if (covered) level.interiorLight(s * (face + .75), y - .83, z, 0xffca87, 9, 5.4);
   }
 
   // On the first bend the low wall from the loggia ends against a
@@ -50,7 +50,9 @@ function potteryLane(level, d, s, { fabric, lantern, mosaic, print }) {
     fabric('rug', u < -5 ? 1 : 2, 31.28 * s, 2.012, -s * u, 1.24, 2.12, yaw);
     sign(u, 3.075, 1.49, .136, .185, walnut, 'wood');
   }
-  bracket(31.15, -2.52, 3.17);
+  // The low lane is open to daylight. Keep only the lamp under the
+  // cloth roof at the inner display burning during trading hours.
+  bracket(31.15, -2.52, 3.17, false);
 
   // The opposite artisan's window faces the turn under the loft.
   const shop = frontage(26.85, -6.32, .59);
@@ -74,7 +76,7 @@ function potteryLane(level, d, s, { fabric, lantern, mosaic, print }) {
     const width = j % 2 ? .354 : .525;
     pier(width / 2 - .105, 1.091 + j * .451, width, .438, .092, j % 2 ? 0xcb9563 : sandstone);
   }
-  bracket(16.49, .92, 3.598);
+  bracket(16.49, .92, 3.598, true);
 }
 
 function gateTrim(d, s, roof) {
@@ -114,7 +116,7 @@ export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, 
 
   // One finished frontage per lot. Keep the roof returns and trim short of
   // the party lines so neighbouring plaster colours meet along a single edge.
-  function row(wall, left, right, north, south, top, face, base = 0) {
+  function row(wall, left, right, north, south, top, face, base = 0, windowY = top - 2.12) {
     const x = (left + right) / 2, w = Math.abs(right - left);
     const z = face > 0 ? south : north, yaw = face > 0 ? 0 : back;
     const floor = block(wall, left, right, north, south, top, base);
@@ -122,12 +124,13 @@ export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, 
     box('terracotta', x, top + .08, (north + south) / 2, w, .16, south - north + .34, { ...trim, cast: true });
     box('limestone', x, top - .28, z, w - .06, .22, .31, trim);
     const bays = Math.max(1, Math.floor(w / 3.1));
+    const centers = Array.from({ length: bays }, (_, i) => x + w * ((i + .5) / bays - .5));
     const seed = Math.round(top * 10);
     for (let i = 0; i < bays; i++) {
-      const u = x + w * ((i + .5) / bays - .5);
-      window(u, top - 2.12, z, yaw, i === 1 && top > 8.9, seed + i);
+      window(centers[i], windowY, z, yaw, i === 1 && top > 8.9, seed + i);
     }
     if (w > 6) eaves(ornaments, x, top, z, w - .18, yaw);
+    return centers;
   }
 
   function shop(x, z, width, face, n, number, style = 'home', last = false) {
@@ -142,7 +145,7 @@ export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, 
       } else if (i === 1) {
         plank(level, u, 3.19, z + .105 * face, 1.65, .13, .18);
         fabric('rug', n, u, 2.1, z + .19 * face, 1.22, 2.14, yaw);
-      } else window(u, 2.21, z, yaw, false, n + i);
+      } else window(u, style === 'home' ? 2.01 : 2.21, z, yaw, false, n + i);
     }
     if (width > 5 && Math.abs(x) < 25) {
       fabric('shade', n, x, 3.78, z + .61 * face, width - .18, 1.32, yaw, -back / 2 + .31);
@@ -154,12 +157,15 @@ export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, 
 
   // Cistern. A high row backs directly onto the parapet. The stair is
   // flanked by two houses, with just one turn into a tiled, vaulted entry.
-  row('plasterGreen', -17, -6.1, -31, -24.5, 9.8, 1);
+  const west = row('plasterGreen', -17, -6.1, -31, -24.5, 9.8, 1);
   row('plasterWhite', -6.1, 4.5, -31, -24.5, 10.7, 1);
-  row('rose', 4.5, 17, -31, -24.5, 9.2, 1);
+  const east = row('rose', 4.5, 17, -31, -24.5, 9.2, 1, 0, 7.52);
   for (const side of sides) {
-    window(11.6 * side, 5.22, -24.5, 0, false, 0);
-    window(7.6 * side, 5.22, -24.5, 0, false, 1);
+    // Seat the lower sills above the parapet. Skip bay 1 on both lots
+    // to keep the upper landing and its inclined braces off the lintels.
+    const centers = side < 0 ? west : east;
+    window(centers[0], 4.98, -24.5, 0, false, side < 0 ? 0 : 1);
+    window(centers[2], 4.98, -24.5, 0, false, side < 0 ? 1 : 0);
     if (side < 0) window(-17, 2.16, -27.6, -back / 2, false, 1);
     // Low stone returns run alongside the rising treads.
     block('brick', 13.5 * side, 16.68 * side, -19.5, -17.5, 3.72);
@@ -248,8 +254,8 @@ export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, 
   // The projecting west workshop turns the street towards the palms.
   row('plasterGreen', -11.58, -4.3, 16, 19, 7.54, 1);
   block('rose', -13.5, -11.58, 16, 17, 6.57);
-  row('rose', -16.48, -11.58, 17, 21.42, 6.57, 1);
-  window(-14.2, 2.41, 21.42, 0, false, 0);
+  const workshop = row('rose', -16.48, -11.58, 17, 21.42, 6.57, 1, 0, 4.91);
+  window(workshop[0], 2.08, 21.42, 0, false, 0);
   row('ochre', -16.64, -11.58, 28.43, 31, 8.53, -1);
   row('plaster', -23, -16.64, 24.86, 31, 7.51, -1);
   shop(-19.82, 24.86, 5.92, -1, 1, 9, 'goods');
@@ -280,7 +286,9 @@ export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, 
         continue;
       }
       const [z0,z1] = f < 0 ? [-11.98, -9.92] : [9.92, 11.98];
-      row('ochre', s * 24.5, s * 34.2, z0, z1, 6.72 + .52 * f, -f);
+      // The west house has less headroom. Its upper windows sit closer
+      // to the eaves to leave a full course over the ground-floor trim.
+      row('ochre', s * 24.5, s * 34.2, z0, z1, 6.72 + .52 * f, -f, 0, f < 0 ? 4.54 : 5.12);
       shop(s * 29.35, f > 0 ? z0 : z1, 7.65, -f, f + 1, 0, 'home', s<0);
       window(s * 28.1, 2.3, f * 11.98, f > 0 ? 0 : back, false, 0);
       // Carry the houses over the bends. The ground-storey opening is

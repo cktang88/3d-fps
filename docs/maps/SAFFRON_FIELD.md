@@ -8,6 +8,9 @@ This review follows the player and the people who would use the market. For each
 
 - [x] Read the original route brief, reference studies and prior surface checks.
 - [x] Inspect the current town plan and the approaches, back and close views of the stalls, tower and arcades. Record the unmodified cameras.
+- [x] Check the reveals of neighboring shutters against one another as well as against the roofs. Revisit the staggered pair above the pottery bend.
+- [x] Measure how much sky and sunlight the outdoor lamp receives on both sides of town. Compare the fixture with a daylight photograph.
+- [ ] Revisit both pottery entrances, the workshop on the silk route and the parapet after adjusting the openings.
 - [x] Compare real photographs with game frames. Keep the generated study separate from site observations.
 - [x] Measure counter height, shutter and canopy clearance, vendor space, shelf supports, fruit size, price cards and direction signs.
 - [x] Check what each doorway, balcony and piece of street furniture serves. Verify the destinations from both directions.
@@ -28,9 +31,11 @@ This review follows the player and the people who would use the market. For each
 - [x] Check the final scale finish, roller shutter and mounted ceramic marker in the running game.
 - [x] Study preserve jars and measure the projected headspace and the faceting of the scale at player height.
 - [x] Check the new glass, jam, labels and caps separately. Verify one added draw or less and no transmission pass.
+- [ ] Compare matching game frames with only the transparent wall of each jar hidden. Count actual submissions.
 - [ ] Recheck the scale, preserves and bench at the two stalls after the new jar pass.
 - [x] Check that the cloth roofs keep rain off a customer's order and that the uncovered aisle still receives rain.
-- [ ] Inspect a separate rainy retake at the working surfaces, shops, delivery door and cistern.
+- [x] Inspect a separate rainy retake at the working surfaces, shops, delivery door and cistern.
+- [ ] Repeat the rain check with all contact patches present.
 - [x] Revisit the two planters under the citrus shop signs. Check blossom dimensions, leaf shape and the palm trunk at close range.
 - [x] Recess the flower beds below the stone rims, root the stems in soil and put a board top over each packing bench.
 - [ ] Compare the corrected flower beds and the seller's packing strip with the first native close-ups.
@@ -98,9 +103,9 @@ The shopper can take fruit from the near edge. The seller weighs it beside the f
 | Tower | The rose window and real bell remain. Paired round-headed louvres face the square and the stair. The flanks meet adjoining rooms and have no residential balcony. |
 | Bell stair | A left arrow above the pitchers points around the corner toward the stair. A bronze tap, stone basin and a small `Acqua non potabile` plaque replace a second oversized `Cisterna` board. The basin sits within the depth of the parapet cap. |
 
-Both drying lines now terminate on real fittings. The northern line moves from Z −7.7 to −6.94 to clear the upper shutters. A central brace sits above the rose window and below the bell vents. The lines and pegs share a single height function. The nineteen existing practical light sources keep their fixtures. Lanterns with no local source use amber glass, and the long divider walls lose eight redundant lanterns.
+Both drying lines now terminate on real fittings. The northern line moves from Z −7.7 to −6.94 to clear the upper shutters. A central brace sits above the rose window and below the bell vents. The lines and pegs share a single height function. Lanterns with no local source use amber glass, and the long divider walls lose eight redundant lanterns.
 
-The lamp check follows each of the 26 suspension rods up to the visible support and checks the ground or landing below. All 26 clear the navigation surface by at least 2.17 m. The 19 frosted globes each have one source within 68 cm of the center. The seven unlit fixtures have none. Under the weavers' roof the nearest source sits 61 cm below the glass, illuminating the passage below the metal cage. Outside, the matching brackets along the divider walls mark a corner without adding a row of bright pools in daylight.
+The lamp check follows each of the 26 suspension rods up to the visible support and checks the ground or landing below. All 26 clear the navigation surface by at least 2.17 m. The 17 frosted globes each have one source within 68 cm of the center. All are under cover. The nine unlit fixtures have no nearby source. Under the weavers' roof the nearest source sits 61 cm below the glass, illuminating the passage below the metal cage. Outside, the matching brackets along the divider walls mark a corner without adding a row of bright pools in daylight.
 
 The existing weather mask covered only 13 masonry roofs and halls. Sampling it at eye height left the two fountain stands, both citrus shop entrances and the elevated landing open to rain. The renderer on this map checks the list of roof boxes directly. The map now registers each inclined or horizontal canvas roof with the same system. After removing redundant cover, 31 shelter volumes remain. This adds 18 bounds checks to the rain particle shader in the worst case. It adds no geometry. The fabric can still move in a gust. The canopy footprints also feed the sound mixer's `underRoof` test. The shelter volumes do not change indoor lighting.
 
@@ -156,6 +161,7 @@ node tools/qa/map_overlap.mjs --visible --extended saffron
 | Mounted seal, supported lids and stainless pans | 378,638 | 21,003,154 | 1,839,104 | 200,159 | 12,868,760 | 1,981,577 |
 | Recessed planting beds and boarded worktops | 381,883 | 21,183,420 | 1,839,104 | 202,516 | 12,986,866 | 2,026,971 |
 | Clear jars and smoother balances | 387,251 | 21,301,204 | 1,839,104 | 204,324 | 13,001,626 | 2,027,571 |
+| Separated shutters and shaded lighting | 387,251 | 21,300,264 | 1,839,104 | 204,388 | 13,004,398 | 2,028,099 |
 
 Detail geometry is a subset of the level count. The scene has 59 level meshes, with seven detail batches and one moving pennant mesh. Replacing the old flower bulbs and foliage cores removed two separate draws. Brushed steel and soil cost one batch each and use the engine's existing brushed normal map and ground scan. One transparent mesh serves all four preserve displays. Level triangles rose by 0.27% and buffer bytes fell by 2.7%. More geometry is visible at street level, up 18.9% in the 20-view detail profile. The shared print sheet grew from 576 × 116 to 768 × 384 and still uses a single sampler. The pigment mask uses the existing cloth draw. No new rendering pass is required. The last overlap pass reported zero pairs from 345 eye samples.
 
@@ -180,6 +186,20 @@ Compare the upper storey beyond the awnings in the 1000 × 750 Ballarò street p
 | Green shutters | 574, 227, 592, 246 | 69 / 77 / 84 | 532, 181, 555, 199 | 56 / 103 / 120 |
 
 The sky patches include different cloud cover. There is less separation between shutter and illuminated plaster in the game. The narrow slats still have conspicuous light and dark edges at this distance. The photograph has stronger broad differences across façades. Under the red awning at Ballarò even unprinted areas of paper look pink. The open square and green canopy in Saffron give a different reflected color. Keep this lighting difference in mind when comparing the oranges.
+
+### Pottery bend and cistern
+
+The reverse daylight study at `westBend` caught two problems in one frame. At the far end of the lane, a flower box ran across the lower window head. In front, the street lamp was as bright as the sunlit roof beyond it. The earlier window test checked the wall and the neighboring building. Both shutters in this case were on the same face of a single wall.
+
+Checking the actual bounds of the fittings found five pairs of window surrounds in conflict. At the pottery bend the vertical overlap was 345 mm. Behind the raised walk, different horizontal spacings on the two floors put three upper sills in the way of two lower lintels. The fifth conflict was above the workshop on the silk route. The cistern windows now follow the bays above and leave the one below each balcony free of the brackets. The two low houses use more of the space below their eaves. At the pottery bend, the domestic sill is now 920 mm above the street. All 190 windows remain. No overlap remained between adjacent surrounds, flower boxes, balcony platforms and door surrounds in the revised check. The closest pair of window centers in vertically overlapping bays is 2.53 m apart in height. A new test checks the distance between reveals.
+
+The lit globe at `westBend`, X 427–469 and Y 133–171, had median luma 246. The nearby plaster at X 465–541 and Y 206–292 measured 228. In the [Stone Alley](https://polyhaven.com/a/stone_alley) projection the small lantern at X 417–426 and Y 128–135 measured 88, against 103 on the wall just to its left. Its dark frame occupies several pixels in that sample. The glass in front of [Piazza Pretoria](https://commons.wikimedia.org/wiki/File:Palermo-Piazza-Pretoria-bjs2007-02.jpg) measures 159 at X 1300–1319 and Y 670–704 in the 1800 × 1200 photo.
+
+Both outer lamps stand in the open air at X ±31.74. The alley itself shades them. Across a small grid around each globe, only 4 of 30 west samples and none of the east samples saw the nominal 51° sun past the shadow casters. Across 96 directions over the upper hemisphere, 11 in the west and 10 in the east saw sky beyond 35 cm. Inside each loft only one did. The two outer lamps now stay off during market hours. The inner brackets at X ±17.08 still illuminate the sheltered textile stalls.
+
+### Rain check
+
+The first rainy pass at `worker` showed the dark grained packing strip, the reverse of the paper bands and the lowered cases. At `westFruit` the awning extends on both sides of the sign. Small rain streaks were visible against both houses at `delivery`. The `Acqua non potabile` plaque was readable from the covered landing. This capture ran during the change of window spacing with 23 of 31 contact patches installed. Use it for placement and legibility only.
 
 ### Counter close-ups
 
@@ -235,9 +255,11 @@ The textured grain now belongs to the worktop. The paper and the center of the p
 
 Look at the narrow clear heel in [the Mason jar array](https://commons.wikimedia.org/wiki/File:Mason_jar_array.jpg), the empty band above [preserved food](https://commons.wikimedia.org/wiki/File:PreservedFood1.jpg) and the orange edge of [homemade marmalade](https://commons.wikimedia.org/wiki/File:Homemade_marmalade,_England.jpg). The [National Center for Home Food Preservation](https://nchfp.uga.edu/how/make-jam-jelly/marmalades/orange-marmalade/) and [Ball](https://www.ballmasonjars.com/blog?cid=orange-marmalade) specify a quarter-inch space above the marmalade. This 6.35 mm gap projects to about 5 pixels at `jam` and 2 pixels at `citrus`. It should show as a short break below the cap.
 
-Each of the 42 jars has a clear sloping shoulder, filling 4 mm above the base, a separate paper band and a 12 mm high lid. The four footing rays per jar now test the glass. The tests also locate the filling and lid on the same axis, measure the air gap and check that the shoulder meets the cap. The jar wall draws its front face once, with opacity 0.083 at the center rising to 0.453 at a tangent. The existing glass shader preserves the bright reflection. The filling is opaque, without peel strands or refraction. The fronts share one draw and no new texture. The material test checks this on the merged level. The fragment shader compiled in Mesa for the base, daylight and contact variants.
+Each of the 42 jars has a clear sloping shoulder, filling 4 mm above the base, a separate paper band and a 12 mm high lid. The four footing rays per jar now test the glass. The tests also locate the filling and lid on the same axis, measure the air gap and check that the shoulder meets the cap. The jar wall draws its front face once, with opacity 0.083 at the center rising to 0.453 at a tangent. The existing glass shader preserves the bright reflection. The filling is opaque, without peel strands or refraction. The fronts share one draw and no new texture. The material test checks this on the merged level. The fragment shader compiled in Mesa. The transparent shell uses the same shader with or without the daylight and contact atlases.
 
 For a circular edge, estimate the largest pixel error as the projected radius times 1 − cos(π / number of sides). At `jam` the near row is about 79 pixels across. Going from nine sides to fourteen cuts the error from 2.39 to 0.99 pixels. At `weigh` the pan is 445 pixels wide and at `seller` it is 368. Increasing the rim from 20 to 32 sides reduces the respective errors from 2.74 to 1.07 and 2.26 to 0.88 pixels. The dial has 20 sides. The small stem can keep nine.
+
+The new contact and daylight IDs begin with `22ec112e` and `52f3134b`. The visibility input is `3faa1dd6` for 46 targets, and navigation remains `f02624ed`. With these assets the 18 map tests and 10 route tests all passed. Both the number of accessible standing points and the lengths of the three through routes matched the previous run.
 
 ### Planter and bench inspection
 
@@ -255,7 +277,7 @@ The new soil batch brings the visibility count to 45 targets. The rebuilt input 
 
 Use the same feet and target format as `src/world/MapViews.js`. These inspection shots use fixed 1088 × 612, daylight, clear weather, Medium quality, native rendering and the listed horizontal FOV. The camera sits 1.65 m above the player's feet. The fixture places the player 2 cm above the floor, so the measured street-level eye is 1.67 m. Check the current navigation before using a free camera as a player sightline. The exploratory `market`, `bellShaft` and `archSell` shots landed inside a wall, fountain or planter and are excluded. The corrected `return`, `bellVent` and `soukSeal` viewpoints are on the walking surface.
 
-Passing each row through `cameraPose` reproduced the position, yaw, pitch and field of view in all 80 corresponding job entries, including retakes. A player could stand at each of the 37 poses. Their nearest navigation points agreed in X and Z to within 0.01 mm. This check covers placement. It does not depend on a successful screenshot.
+Passing each row through `cameraPose` reproduced the position, yaw, pitch and field of view in all 86 corresponding job entries, including retakes. A player could stand at each of the 39 poses. Their nearest navigation points agreed in X and Z to within 0.01 mm. This check covers placement. It does not depend on a successful screenshot.
 
 | Camera | Feet XYZ in m | Target XYZ in m | FOV |
 | --- | --- | --- | --- |
@@ -298,6 +320,18 @@ Passing each row through `cameraPose` reproduced the position, yaw, pitch and fi
 | soukWall | 0, 0, 21.48 | −0.21, 2.60, 26.65 | 97° |
 | soukSeal | 0.611, 0, 23.33 | 4.20, 1.73, 26.66 | 79° |
 | sealFace | 3.31, 0, 25.19 | 3.37, 2.07, 26.53 | 89° |
+
+For the façade retakes, use 832 × 468 to match the original two lighting studies.
+
+| Camera | Feet XYZ in m | Target XYZ in m | FOV |
+| --- | --- | --- | --- |
+| coveredArcade | −20.9, 0, 2.1 | −14.909, 2.392, 2.43 | 95° |
+| westBend | −33.4, 0, −0.6 | −30.4, 2.4, −4.9 | 95° |
+| eastBend | 33.4, 0, 0.6 | 30.4, 2.4, 4.9 | 95° |
+| westBays | −32.03, 0, −5.22 | −31.43, 3.14, −9.92 | 83° |
+| workshopFace | −14.24, 0, 25.71 | −14.03, 3.41, 21.42 | 90° |
+| parapetEast | 7.92, 2.8, −20.46 | 8.96, 5.98, −24.5 | 105° |
+| parapetWest | −8.94, 2.8, −20.46 | −11.82, 5.98, −24.5 | 111° |
 
 ### Motion checks
 

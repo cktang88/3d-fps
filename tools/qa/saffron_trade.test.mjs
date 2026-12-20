@@ -342,7 +342,12 @@ test('Saffron market access, sightlines and support', async t => {
       const nearest = lights.filter(l=>l.position.distanceTo(glass)<.68);
       const glowing = globes.some(g=>g.distanceTo(glass)<.005);
       assert.equal(nearest.length,glowing?1:0);
-      if (glowing) occupied.add(nearest[0]);
+      if (glowing) {
+        // Trading-hour lamps light sheltered shops and passageways.
+        // The open lane uses reflected daylight on its amber glass.
+        assert(underRoof(level,glass),'lit fixture in open daylight at '+glass.toArray());
+        occupied.add(nearest[0]);
+      }
       const foot = new Vector3(base.x,base.y>5?2.8:0,base.z);
       const below = nav.query.findNearestPoly(foot,{halfExtents:{x:.34,y:.21,z:.34}});
       assert(below.nearestRef && base.y-.64-below.nearestPoint.y>2.1);
@@ -373,6 +378,22 @@ test('Saffron market access, sightlines and support', async t => {
       for (const u of [-.73,-.36,0,.36,.73]) for (const h of [-.92,0,.92]) {
         const p = point(u,h,.265);
         assert(!solid(p),'window inside building at '+p.toArray());
+      }
+    }
+  });
+  await t.test('window trim leaves masonry between openings on the same wall', () => {
+    // Rapier sees the wall behind both windows. Test the actual reveal
+    // spacing as well, including the sill and projecting head.
+    for (const [i,a] of surrounds.entries()) {
+      const nx = Math.sin(a.yaw), nz = Math.cos(a.yaw);
+      for (const b of surrounds.slice(i+1)) {
+        if (Math.cos(a.yaw-b.yaw)<.99) continue;
+        const dx = b.x-a.x, dz = b.z-a.z;
+        if (Math.abs(nx*dx+nz*dz)>.01) continue;
+        const span = Math.abs(nz*dx-nx*dz);
+        const rise = Math.abs(b.y-a.y);
+        assert(span>=1.67+.1 || rise>=1.09+1.125+.1,
+          'shutters share trim at '+[a.x,a.y,a.z]+' and '+[b.x,b.y,b.z]);
       }
     }
   });
