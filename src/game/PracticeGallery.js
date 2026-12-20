@@ -4,10 +4,13 @@ import { G, groups } from '../core/Physics.js';
 // The west road has an uninterrupted view up to the elevated 50 m board.
 // Depth is measured down the lane from the starting line.
 const X = -23, LINE = 15, MID = 10, FAR = 50, EXTRA = 3;
-const RAIL = 3.48, RAIL_Y = 4.52, TRAVEL = 1.06, MOVER_RADIUS = 0.46;
+const RAIL = 3.48, RAIL_Y = 4.52, TRAVEL = 1.06, MOVER_RADIUS = 0.36;
+// Keep both spawn positions and the original framing on narrow screens.
+const EXTENT = 5;
 const DEPTHS = [5, MID, 20, FAR];
 const ATLAS_W = 1536, ATLAS_H = 1024;
-const PLATE = [8, 8, 240, 240], TRACK = [264, 8, 736, 240], FAR_PLATE = [1032, 8, 240, 240];
+const CARD = [8, 8, 240, 240], TUBE = [264, 8, 48, 240], CART = [336, 8, 480, 240];
+const FAR_CARD = [1032, 8, 240, 240];
 // The space behind the long-range label cells holds coarse pressed-rubber
 // tiles and a folded rail section.
 const RUBBER = [272,384,552,116], CHANNEL = [838,384,368,116];
@@ -17,11 +20,11 @@ const FAR_FACES = [[64, 448, 48], [192, 448, 48]];
 const labelCell = (distance, back) => [8 + 192 * DEPTHS.indexOf(distance) + (back ? 768 : 0), 288, 176, 88];
 const SEGMENTS = 64, CORE = 0.29, FEEDBACK = 0.4;
 const MARKS = 18, SIDES = 8;
-const labels = { 5: .21, 10: .30, 20: .40, 50: .59 };
+const labels = { 5: .21, 10: .28, 20: .34, 50: .50 };
 // Reserve a small margin beyond the travelling discs. Use the chosen
 // spawn depth, never the player's position, so moving cannot change zoom.
 function spawn(z) {
-  const minHalfWidth = (RAIL + TRAVEL + MOVER_RADIUS + 0.12) / (z - LINE + MID);
+  const minHalfWidth = (EXTENT + 0.12) / (z - LINE + MID);
   return { pos: new THREE.Vector3(X, 0.05, z), yaw: 0, minHalfWidth };
 }
 export const PRACTICE_SPAWN = spawn(LINE);
@@ -34,7 +37,7 @@ export function practiceSpawn({ renderer, fpcam, settings }) {
   if (aspect < 0.6) {
     const vfov = fpcam.vfov(settings.fov, aspect);
     const halfWidth = MID * aspect * Math.tan(vfov * Math.PI / 360);
-    if (halfWidth < RAIL + TRAVEL + MOVER_RADIUS) return BACK_SPAWN;
+    if (halfWidth < EXTENT) return BACK_SPAWN;
   }
   return PRACTICE_SPAWN;
 }
@@ -58,45 +61,48 @@ function galleryTexture() {
     c.fillText(value, x, y);
   }
 
-  const ice = '#dbd7c5', orange = '#ef7132', blue = '#71bfc3';
+  const ice = '#d7d3bf', orange = '#d77841', blue = '#77acb0';
   rect('#323433', 0, 0, ATLAS_W, ATLAS_H);
   rect('#242624', ...DARK);
   rect('#575e5d', ...STEEL);
   rect('#86847e', ...EDGE);
-  // Rolled sheet edges and old strikes near the centre of each capture
-  // plate. Pin the patina to the steel, not to the player's view.
+  // Replaceable printed faces sit on light fluted plastic backers.
   let seed = 1753;
   const random = () => (seed = (Math.imul(1664525,seed) + 1013904223) >>> 0) / 4294967296;
-  for (const [x, y, w, h] of [PLATE, TRACK, FAR_PLATE]) {
-    rect('#494a45', x, y, w, h);
-    rect('#777972', x + 1, y + 1, w - 2, h - 3);
-    rect('#363b3a', x + 2, y + 3, w - 4, h - 6);
-    for (let i=0; i<700; i++) {
-      const u=x+random()*w, v=y+random()*h;
-      const r=random()**3*1.6+.15;
-      circle(i%5===0?'#916444':'#737875',u,v,r);
-      circle('#202426',u+r*.1,v+r*.09,r*.74);
-    }
-    for (const u of [x + 8, x + w - 8]) for (const v of [y + 8, y + h - 8]) {
-      circle('#1b1c1b', u, v, 3); circle('#a5a69f', u, v - .6, 1.75);
+  for (const [x, y, w, h] of [CARD, FAR_CARD]) {
+    const far = x === FAR_CARD[0];
+    rect(far ? '#131b20' : '#8f8876', x, y, w, h);
+    rect(far ? '#1b2226' : '#9c947e', x+2, y+2, w-4, h-4);
+    for (let i = 0; i < 750; i++) {
+      rect(far ? '#20272b' : i%2 ? '#958f79' : '#a19883', x+random()*(w-2), y+random()*(h-1), .4+random(), .4);
     }
   }
-  circle('#242728', 128, 130, 105);
-  // A plain dark surround keeps the small 50 m disc readable at low zoom.
-  rect('#0a161e', FAR_PLATE[0] + 12, FAR_PLATE[1] + 30, 216, 180);
+  // A narrow highlight at the rolled edge of the galvanized uprights,
+  // weathered zinc near each collar and a separate finish for the slider.
+  rect('#626763', ...TUBE);
+  for (const [u, width, color] of [[0,2,'#424844'],[2,2,'#8d9290'],[4,2,'#707471'],[44,4,'#4c514e']]) {
+    rect(color, 264+u, 8, width, 240);
+  }
+  for (let i = 0; i < 380; i++) {
+    rect(i%2 ? '#585c59' : '#717672', 264+random()*47, 8+random()*237, 1, random()*3);
+  }
+  rect('#495554', ...CART);
+  rect('#5c6765', 339, 11, 474, 234);
+  for (const u of [366, 786]) {
+    for (const v of [44,212]) {
+      circle('#313634',u,v,10);
+      circle('#9fa09a',u,v-1,6);
+    }
+  }
+  for (const u of [440,576,712]) {
+    circle('#798681',u,128,39);
+    circle('#252827',u,123,35);
+    circle('#3f4746',u,120,20);
+  }
   for (const [i, [u, v, r]] of FAR_FACES.entries()) {
     circle(ice, u, v, r+2);
     circle('#202526', u, v, r*.83);
     circle(i ? '#a1d783' : orange, u, v, CORE * r);
-  }
-  // Hardened stops and the slotted rails of the travelling carriages.
-  const [x, y, w, h] = TRACK, railY = y + h / 2;
-  rect('#141619', x + 23, railY - 9, w - 46, 18);
-  for (const sign of [-1, 1]) {
-    rect('#8e928d', x + 23, railY + sign * 8 - 1, w - 46, 2);
-    const stop = x + w / 2 + sign * (w / 2 - 20);
-    rect('#191b19', stop - 7, railY - 25, 14, 50);
-    for (const t of [-1,1]) circle('#a6a49b',stop,railY+t*18,2);
   }
   for (const distance of DEPTHS) for (const back of [false, true]) {
     const [u, v, width, height] = labelCell(distance, back);
@@ -125,13 +131,12 @@ function galleryTexture() {
   for (const [v,h,tone] of [[0,6,'#9aabad'],[10,32,'#374146'],[44,4,'#161b1e'],[70,5,'#7d878a'],[78,33,'#303b40']]) {
     rect(tone,838,384+v,368,h);
   }
-  // A fixed end stop needs no instruction to players on the firing line.
-  // Reserve a small square of the sheet for paint chipped by actual shots.
+  // A dark puncture and the fibres lifted around it.
   circle('#a89c87',1330,236,34);
   circle('#443c34',1328,236,28);
   circle('#1c1b1b',1329,234,19);
   circle('#75716c',1331,239,12);
-  // Painted steel with thin scoring rings and contrasting centres.
+  // Printed rings with contrasting centres.
   // The rim on a moving disc has two white bands to distinguish it at
   // low saturation. A short green flash remains as scoring feedback.
   for (let cell = 0; cell < 3; cell++) {
@@ -153,7 +158,7 @@ function galleryTexture() {
       }
       circle(blue,0,0,CORE*250);
     }
-    for(let i=0; i<175; i++) {
+    for(let i=0; i<42; i++) {
       const a=random()*2*Math.PI, r=249-random()**3*238;
       const x=r*Math.cos(a), y=r*Math.sin(a), size=.28+random()*1.85;
       circle('#a19786',x,y,size);
@@ -174,9 +179,9 @@ export class PracticeGallery {
     this.solids = [];
     this.colliders = [];
     this.targets = [
-      [-2.55, 3.2, 0.68, 20], [0, 1.67, 0.58, MID], [2.55, 3.2, 0.68, 20],
+      [-2.55, 3.2, 0.44, 20], [0, 1.67, 0.44, MID], [2.55, 3.2, 0.44, 20],
       [-RAIL, RAIL_Y, MOVER_RADIUS, MID, true], [RAIL, RAIL_Y, MOVER_RADIUS, MID, true],
-      [-1.8, 2.08, 0.27, 5], [1.8, 2.08, 0.27, 5], [0, 9.15, 0.38, FAR],
+      [-1.8, 2.08, 0.24, 5], [1.8, 2.08, 0.24, 5], [0, 9.15, 0.38, FAR],
     ].map(([x, y, radius, distance, moving = false], id) => ({
       id, radius, distance, center: new THREE.Vector3(X + x, y, LINE - distance), home: X + x,
       moving, cooldown: 0,
@@ -193,63 +198,88 @@ export class PracticeGallery {
       index.push(k, k + 1, k + 2, k, k + 2, k + 3);
       return k;
     };
-    // Decorative trims lie on a solid parent and need no extra collider.
-    const box = (x, y, front, width, height, depth, face, solid = true) => {
+    // Thin clips and fasteners sit on the surfaces of their parent solids.
+    const box = (x, y, front, width, height, depth, face, solid = true, rear = DARK) => {
       const l = x - width / 2, r = x + width / 2, b = y - height / 2, t = y + height / 2, z = front - depth;
       if (solid) this.solids.push({ center: new THREE.Vector3(x, y, front - depth / 2), half: new THREE.Vector3(width / 2, height / 2, depth / 2) });
-      quad(DARK, r,b,z, l,b,z, l,t,z, r,t,z);
+      quad(rear, r,b,z, l,b,z, l,t,z, r,t,z);
       quad(STEEL, l,b,z, l,b,front, l,t,front, l,t,z);
       quad(STEEL, r,b,front, r,b,z, r,t,z, r,t,front);
       quad(EDGE, l,t,front, r,t,front, r,t,z, l,t,z);
       quad(DARK, l,b,z, r,b,z, r,b,front, l,b,front);
       return quad(face, l,b,front, r,b,front, r,t,front, l,t,front);
     };
+    // Knee braces need a matching oriented shape. An axis-aligned box
+    // across either corner would block the opening below the carriage.
+    const brace = (x0,y0,x1,y1,z,width,depth) => {
+      const dx = x1-x0, dy = y1-y0, length = Math.hypot(dx,dy);
+      const x = (x0+x1)/2, y = (y0+y1)/2, start = xyz.length;
+      box(x,y,z,length,width,depth,STEEL,true,STEEL);
+      for (let i = start; i < xyz.length; i += 3) {
+        const u = xyz[i]-x, v = xyz[i+1]-y;
+        xyz[i] = x + (u*dx-v*dy)/length;
+        xyz[i+1] = y + (u*dy+v*dx)/length;
+      }
+      this.solids.at(-1).rot = new THREE.Quaternion().setFromAxisAngle(
+        new THREE.Vector3(0,0,1), Math.atan2(dy,dx));
+    };
     for (const t of this.targets) {
       const { x, y, z } = t.center;
       const far = t.distance === FAR;
-      const w = t.moving ? 3.3 : far ? 1.42 : t.radius * 2.32;
-      const h = t.moving ? 1.14 : far ? 1.18 : w;
-      const post = y - h / 2, plateZ = z - .03;
-      const spacing = far ? .55 : t.moving ? 1.04 : 0;
-      const leg = far ? .12 : t.moving ? .075 : t.distance === 5 ? .045 : .06;
-      const base = spacing ? .035 : .018, depth = leg + .018;
-      // Square tube welded to a foot with four anchors. Keep the plate
-      // over the posts' centreline, including on the small fixed stands.
+      const bottom = y - t.radius - .024, width = 2 * (y-bottom);
+      const leg = far ? .084 : t.moving ? .068 : t.distance === 5 ? .042 : .054;
+      const base = far ? .026 : .016, spacing = far ? .328 : t.moving ? 1.04 : 0;
+      const rail = bottom - .13;
+      const post = t.moving ? rail - .06 : bottom - .012;
+      const front = z - .016, zc = front - leg/2;
       for (const u of spacing ? [x-spacing,x+spacing] : [x]) {
-        const zc = plateZ - depth/2, foot = far ? .88 : spacing ? .55 : .36;
-        box(u, (post+base)/2, zc+leg/2, leg, post-base, leg, STEEL);
-        box(u, base/2, zc+foot/2, leg+.096, base, foot, DARK);
-        box(u, base+.025, zc+leg/2+.006, leg+.012, .05, leg+.012, STEEL, false);
+        const foot = far ? .61 : spacing ? .48 : .36;
+        // A zinc tube with a darker slip sleeve, locked at the collar.
+        box(u,(post+base)/2,front,leg,post-base,leg,TUBE,true,TUBE);
+        box(u,base/2,zc+foot/2,leg+.126,base,foot,STEEL);
+        for (const [v,h] of [[base+.033,.066],[post-.26,.05]]) {
+          box(u,v,front+.004,leg+.008,h,leg+.008,STEEL,false);
+          box(u,v,front+.009,.013,.013,.005,EDGE,false);
+        }
         for (const i of [-1,1]) for (const j of [-1,1]) {
-          box(u+i*(leg/2+.021), base+.006, zc+j*(foot/2-.038)+.01, .02,.012,.02, EDGE, false);
+          box(u+i*(leg/2+.031),base+.006,zc+j*(foot/2-.035)+.009,.018,.012,.018,EDGE,false);
         }
       }
-      if (spacing) {
-        box(x,post-leg/2,plateZ-.016,spacing*2-leg,leg,leg*.82,CHANNEL);
+      if (t.moving) {
+        // The bearing shoe rides on the front of a boxed track. Put the
+        // drive outboard, so the inner end opens toward the centre lane.
+        const side = Math.sign(x-X);
+        box(x,rail,front,2.58,.12,.097,CHANNEL,true,STEEL);
+        for (const dir of [-1,1]) {
+          box(x+dir*1.268,rail,front+.032,.044,.119,.032,DARK);
+          box(x+dir*1.268,rail,front+.035,.021,.021,.003,EDGE,false);
+          brace(x+dir*spacing,post-.56,x+dir*.48,post+.024,front-leg,.038,.022);
+        }
+        box(x+side*1.36,rail,front+.014,.14,.162,.175,TUBE,true,STEEL);
+        box(x+side*1.36,rail,front+.019,.10,.107,.005,DARK,false);
+        box(x+side*1.36,rail,front+.022,.075,.082,.003,STEEL,false);
+      } else {
+        // A shallow lip carries the replaceable card. Hold the corners
+        // with spring clips, and tie their upper ends back to the rail.
+        box(x,bottom-.006,z-.001,width,.012,.058,STEEL);
         if (far) {
-          // Two bays of crossed flat strap behind the high station.
-          const levels = [.35, post*.50, post-.06];
-          for (const v of levels.slice(0,2)) box(x,v,plateZ-.016,spacing*2-leg,.072,.088,CHANNEL);
-          for (let i = 0; i < 2; i++) for (const dir of [-1,1]) {
-            const l = x-dir*spacing, r = x+dir*spacing;
-            const d = plateZ-.129, z0 = d-(dir>0 ? .006 : 0);
-            const a = levels[i], b = levels[i+1];
-            for (const face of [1,-1]) {
-              const e = face*.022, Z = z0 + (face-1)*.003;
-              quad(STEEL, l-e,a,Z, l+e,a,Z, r+e,b,Z, r-e,b,Z);
-            }
-            box(l,a,d+.002,.02,.02,.023,EDGE,false);
-            if (i === 1) box(r,b,d+.002,.02,.02,.023,EDGE,false);
+          // Braced tower behind the distant aiming face.
+          const levels = [.34,post*.50,post];
+          for (const v of levels.slice(0,2)) box(x,v,front,spacing*2-leg,.056,.067,CHANNEL);
+          for (const v of levels) for (const u of [x-spacing,x+spacing]) {
+            box(u,v,front-leg,.048,.052,.016,STEEL,false,EDGE);
+          }
+          for (let i = 0; i < 2; i++) {
+            brace(x-spacing,levels[i],x+spacing,levels[i+1],front-leg,.035,.006);
+            brace(x+spacing,levels[i],x-spacing,levels[i+1],front-.006-leg,.035,.006);
           }
         }
       }
-      box(x, y, plateZ, w, h, depth, t.moving ? TRACK : far ? FAR_PLATE : PLATE);
-      const sign = t.moving || t.distance < MID ? 1 : -1;
-      const label = labels[t.distance], labelY = y + sign * (h/2 + label/4);
-      // A single small number tab, fixed to clips on the sheet edge.
-      t.label = box(x, labelY, plateZ+.008, label, label/2, .008, labelCell(t.distance, false));
+      // Distance tabs remain fixed while the paper and shoe travel.
+      const label = labels[t.distance], labelY = post - .027 - label/4;
+      t.label = box(x,labelY,front+.006,label,label/2,.006,labelCell(t.distance,false));
       for (const dir of [-1,1]) {
-        box(x+dir*label*.45,labelY-sign*(label/8-.004),plateZ,.018,label/4+.008,.019,STEEL,false);
+        box(x+dir*label*.37,post-.024,front,.014,.048,.01,STEEL,false);
       }
     }
     // A mobile catch wall behind the 20 m bank. The low middle section
@@ -286,23 +316,41 @@ export class PracticeGallery {
         uv.push(0, 0);
         index.push(k, k + 1 + i, k + 1 + (i + 1) % SEGMENTS);
       }
-      // Give the rim its own normals. The last 18 mm are the slider or
-      // spacer between the steel disc and the face of the stand.
+      // The face is printed on light stock. Its cut edge meets the
+      // backing directly, with no heavy projecting steel rim.
       for (let i = 0; i < SEGMENTS; i++) {
         const j = 3*(k+1+i), next = 3*(k+1+(i+1)%SEGMENTS);
         const a = xyz[j], b = xyz[j+1], c = xyz[next], d = xyz[next+1];
-        quad(STEEL, a,b,z-.012, c,d,z-.012, c,d,z, a,b,z);
+        quad(EDGE, a,b,z-.002, c,d,z-.002, c,d,z, a,b,z);
       }
-      const back = xyz.length/3;
-      xyz.push(x,y,z-.012);
-      uv.push(.88, .92);
-      for (let i = 0; i < SEGMENTS; i++) {
-        const j = 3*(k+1+i);
-        xyz.push(xyz[j],xyz[j+1],z-.012);
-        uv.push(.88,.92);
-        index.push(back,back+1+(i+1)%SEGMENTS,back+1+i);
+      const begin = this.solids.length, r = t.radius+.024;
+      box(x,y,z-.002,2*r,2*r,.014,t.distance === FAR ? FAR_CARD : CARD,true,CARD);
+      // A miss on the plastic edge or rubber shoe must not leave a
+      // world-space metal decal suspended in the open span.
+      this.solids.at(-1).surface = 'plastic';
+      // Each clip turns over the stock and hooks around its upright.
+      // The lower tie transfers the card load to the saddle or shoe.
+      const span = r-.052, rear = z-.016;
+      box(x,y-r+.022,rear,span*2-.024,.034,.017,STEEL,false,STEEL);
+      for (const i of [-1,1]) {
+        const u = x+i*span;
+        box(u,y,rear,.024,2*r,.017,STEEL,false,TUBE);
+        for (const j of [-1,1]) {
+          box(u,y+j*(r-.009),z+.001,.029,.018,.003,DARK,false);
+          if (j > 0 || t.moving) box(u,y+j*(r+.001),z+.001,.029,.002,.036,STEEL,false);
+          box(u,y+j*(r-.009),rear-.017,.029,.018,.002,STEEL,false,EDGE);
+        }
       }
-      box(x,y,z-.012,t.moving ? .30 : .09,.09,.018,STEEL,false);
+      if (t.moving) {
+        // The tongue fastens under the card and overlaps the track by
+        // 110 mm. The shoe clears each stop by 16 mm at full travel.
+        box(x,y-r-.09,z+.012,.34,.18,.028,CART,true,STEEL);
+        this.solids.at(-1).surface = 'rubber';
+        box(x,y-r-.019,rear,.18,.048,.017,STEEL,false,STEEL);
+        for (const i of [-1,1]) box(x+i*.059,y-r-.018,rear-.017,.014,.014,.004,EDGE,false,EDGE);
+        t.carriage = this.solids.slice(begin);
+        for (const part of t.carriage) part.slides = true;
+      }
       t.last = xyz.length/3-1;
       // Immutable rest coordinates avoid accumulating float32 roundoff
       // on thin edges when carriages have run for a long time.
@@ -357,12 +405,26 @@ export class PracticeGallery {
     // These freestanding boards must block misses and player movement
     // only while the practice session is active. Resets reuse the colliders.
     if (active) {
-      for (const { center, half } of this.solids) {
+      for (const solid of this.solids) {
+        const { center, half, rot } = solid;
         const shape = ph.R.ColliderDesc.cuboid(half.x, half.y, half.z)
           .setTranslation(center.x, center.y, center.z).setCollisionGroups(groups(G.WORLD, 0xffff));
-        this.colliders.push(ph.tag(ph.world.createCollider(shape), { surface: 'metal' }));
+        if (rot) shape.setRotation(rot);
+        const c = ph.tag(ph.world.createCollider(shape), { surface: solid.surface ?? 'metal' });
+        this.colliders.push(c);
+        if (solid.slides) {
+          solid.collider = c;
+          (ph.translatingWorld ??= new Set()).add(c);
+        }
       }
     } else {
+      for (const t of this.targets) if (t.moving) {
+        for (const part of t.carriage) {
+          ph.translatingWorld.delete(part.collider);
+          part.collider = null;
+        }
+      }
+      if (!ph.translatingWorld.size) ph.translatingWorld = null;
       for (const c of this.colliders) {
         ph.colliderData.delete(c.handle);
         ph.world.removeCollider(c, false);
@@ -386,23 +448,36 @@ export class PracticeGallery {
       ? FAR_FACES[t.cooldown > 0 ? 1 : 0] : FACES[t.cooldown > 0 ? 2 : t.moving ? 1 : 0];
     this.uv.setXY(t.start, u / ATLAS_W, 1 - v / ATLAS_H);
     for (let i = 0; i < SEGMENTS; i++) {
-      const a = i * 2 * Math.PI / SEGMENTS;
+      const a = i * 2 * Math.PI / SEGMENTS + t.id * 2.4;
       this.uv.setXY(t.start + 1 + i, (u + Math.cos(a) * radius) / ATLAS_W, 1 - (v - Math.sin(a) * radius) / ATLAS_H);
     }
     this.uv.needsUpdate = true;
+  }
+
+  // Upload only the contiguous card and tear vertices. A hidden gallery
+  // can tick many times before a draw clears the queued buffer ranges.
+  _updateCard(t) {
+    const p = this.position, start = 3*t.start;
+    p.needsUpdate = true;
+    for (const r of p.updateRanges) if (r.start === start) return;
+    p.addUpdateRange(start, 3*(t.markStart + MARKS*(SIDES+1) - t.start));
   }
 
   _move(t) {
     const x = t.home + TRAVEL * Math.sin(this.time * (t.id === 3 ? 1.34 : -1.07));
     t.center.x = x;
     const p = this.position;
+    for (const part of t.carriage) {
+      part.center.x = x;
+      part.collider?.setTranslation(part.center);
+    }
     const shift = x - t.home;
     for (let i = t.start; i <= t.last; i++) p.setX(i, t.restX[i-t.start] + shift);
     for (let i = 0; i < t.marks.length; i++) {
       const mark = t.marks[i], k = t.markStart+i*(SIDES+1);
       for (let j = 0; j <= SIDES; j++) p.setX(k+j,x+mark[j]);
     }
-    p.needsUpdate = true;
+    this._updateCard(t);
   }
 
   _mark(t, point) {
@@ -416,13 +491,13 @@ export class PracticeGallery {
     p.setXYZ(k,point.x,point.y,face);
     for (let j = 0; j < SIDES; j++) {
       const a = j*2*Math.PI/SIDES+slot*2.4;
-      const radius = .012 + .002*Math.sin(j*17+slot*2);
+      const radius = .007 + .0015*Math.sin(j*17+slot*2);
       const u = dx+Math.cos(a)*radius, v = dy+Math.sin(a)*radius;
       const scale = Math.min(1, (t.radius-.001)/Math.hypot(u,v));
       offsets[j+1] = u*scale;
       p.setXYZ(k+j+1,x+offsets[j+1],y+v*scale,face);
     }
-    p.needsUpdate = true;
+    this._updateCard(t);
   }
 
   reset() {
@@ -432,6 +507,7 @@ export class PracticeGallery {
       for (let i = 0; i < t.marks.length*(SIDES+1); i++) {
         this.position.setXYZ(t.markStart+i,t.home,t.center.y,t.center.z);
       }
+      if (t.marks.length) this._updateCard(t);
       t.strikes = t.marks.length = 0;
       if (t.moving) this._move(t);
       this._face(t);

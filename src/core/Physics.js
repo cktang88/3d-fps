@@ -400,9 +400,24 @@ export class Physics {
     const w = this.world;
     const cast = (o, len) => {
       this._ray.origin = o;
-      return w.broadPhase.castRayAndGetNormal(w.narrowPhase, w.bodies, w.colliders,
+      let hit = w.broadPhase.castRayAndGetNormal(w.narrowPhase, w.bodies, w.colliders,
         this._ray, len, true, undefined, groups(0xffff, mask), exclude?.handle, undefined,
         skipClips ? this._solidOnly : undefined);
+      // The practice carriers translate between physics steps. Rapier's
+      // tree still covers their last bounds. Narrow-phase queries see the
+      // current pose, including when the whole simulation is otherwise idle.
+      if (this.translatingWorld && (mask & G.WORLD)) {
+        for (const c of this.translatingWorld) {
+          if (!c.isEnabled() || c.handle === exclude?.handle || (skipClips && !this._solidOnly(c.handle))) continue;
+          const filter = c.collisionGroups();
+          if (!(filter & 0xffff) || !((filter >>> 16) & mask)) continue;
+          const other = c.castRayAndGetNormal(this._ray, hit?.timeOfImpact ?? len, true);
+          if (other && (!hit || other.timeOfImpact < hit.timeOfImpact)) {
+            hit = { collider: c, timeOfImpact: other.timeOfImpact, normal: other.normal };
+          }
+        }
+      }
+      return hit;
     };
     const hit = this.openings.size ? this._castOpen(origin, dir, maxDist, cast) : cast(origin, maxDist);
     if (!hit) return null;
@@ -424,6 +439,7 @@ export class Physics {
     const len = d.length();
     if (len < 1e-4) return true;
     d.divideScalar(len);
+    if (this.translatingWorld) return len <= .05 || !this.raycast(a, d, len - .05);
     this._ray.origin = a;
     this._ray.dir = d;
     // Bypass the World wrapper's per-call collider filter when only the
