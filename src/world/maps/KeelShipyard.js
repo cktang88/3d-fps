@@ -61,27 +61,27 @@ function fringe(d,x,y,z,length,alongZ=false) {
 // Twin lattice chords under a maintenance walk. The lights sit between
 // truss faces, with slack in the service lines at each junction.
 function gantry(d,x) {
-  d.box(x,10.99,0,1.46,0.13,22.16,iron,'metal');
+  d.box(x,10.938,0,1.437,.063,22.16,iron,'metal');
   for(const s of sides) {
     const a=x+s*0.584;
-    d.box(a,9.83,0,0.19,0.16,21.59,oxide);
-    d.box(a,10.84,0,0.19,0.14,21.59,oxide);
+    d.box(a,9.83,0,.116,.095,21.59,oxide);
+    d.box(a,10.84,0,.123,.141,21.59,oxide);
     for(let i=0;i<20;i++) {
       const z=(i-9.5)*1.08;
-      d.box(a,10.335,z,0.127,1.36,0.116,oxide,'paint',0,0,i%2?0.82:-0.82);
+      d.box(a,10.335,z,.053,1.468,.056,oxide,'paint',0,0,i%2?.819:-.819);
     }
     const edge=x+s*0.672;
-    for(const y of [11.56,12.03]) d.box(edge,y,0,0.063,0.062,21.88,amber);
+    for(const y of [11.501,12.03]) d.rod([edge,y,-10.897],[edge,y,10.897],y>12?.0212:.0168,amber,'paint',6);
     for(let k=-5;k<=5;k++) {
-      d.box(edge,11.52,k*2.18,0.069,1.09,0.069,amber);
-      if(k%2===0) d.box(a,10.32,k*2.18,0.148,1.07,0.139,iron);
+      d.box(edge,11.482,k*2.18,.038,1.113,.038,amber);
+      if(k%2===0) d.box(a,10.32,k*2.18,.083,1.07,.069,iron);
     }
-    d.box(edge,11.03,0,0.094,0.17,22.01,amber);
-    d.box(edge,11.13,0,0.112,0.039,22.04,0xe0eff4,'stone');
+    d.box(edge,11.014,0,.015,.126,22.01,iron);
+    d.box(edge,11.084,0,.049,.024,22.04,0xe0eff4,'stone');
     for (let i=0;i<3;i++) {
       const z=(i-1)*5.65;
       const drop=0.72+0.63*variation(x,z+s);
-      d.pipe([[a,9.87,z-2.83],[a,9.83-drop,z-1.22],[a,9.78-drop,z+0.55],[a,9.87,z+2.83]],0.028,iron,'metal',4,7);
+      d.pipe([[a,9.87,z-2.83],[a,9.83-drop,z-1.22],[a,9.78-drop,z+0.55],[a,9.87,z+2.83]],.011,iron,'metal',4,7);
     }
   }
 }
@@ -89,69 +89,63 @@ function gantry(d,x) {
 // The clipped ends of the hull panels carry local disconnects. Their
 // looms curl back into the kick plate, clear of the walking surface.
 function switchbox(d,x,z,s,glands=false) {
-  d.box(x,1.94,z,0.164,1.24,0.815,iron,'metal');
-  d.box(x+0.073*s,1.96,z,0.107,1.14,0.761,oxide,'paint',0.029);
-  d.box(x+0.13*s,1.87,z,0.028,0.39,0.59,zinc,'metal');
+  d.box(x,1.586,z,.126,.61,.452,iron,'metal');
+  d.box(x+.066*s,1.59,z,.061,.569,.428,oxide,'paint',.014);
+  d.box(x+.098*s,1.563,z,.014,.193,.294,zinc,'metal');
   for(const t of sides) {
-    d.box(x+0.15*s,1.88,z+t*0.14,0.026,0.29,0.23,iron);
-    d.box(x+0.181*s,1.87,z+t*0.14,0.074,0.149,0.082,amber,'paint',0,0,t*0.35);
+    d.box(x+.108*s,1.566,z+t*.07,.014,.145,.113,iron);
+    d.box(x+.126*s,1.563,z+t*.07,.043,.079,.04,amber,'paint',0,0,t*.35);
   }
   // A plate marks the cable entry on the berth wall. The tails must
   // turn normal to the wall before they pass through their brass glands.
-  if(glands) d.box(x,0.397,z+s*0.141,0.108,0.339,0.811,zinc,'metal');
+  if(glands) d.box(x,.397,z+s*.096,.108,.266,.447,zinc,'metal');
   for(let i=-1;i<=1;i++) {
-    const b=z+i*0.196, end=b+s*0.141;
-    d.rod([x,1.4,b],[x,1.23,b],0.061,zinc,'metal',6);
+    const b=z+i*.128, end=b+s*.096;
+    d.rod([x,1.296,b],[x,1.231,b],.031,zinc,'metal',6);
     if (glands) {
       const y=0.405+i*0.064;
-      d.rod([x,y,end],[x+s*0.111,y,end],0.077,iron,'metal',6);
-      d.rod([x+s*0.071,y,end],[x+s*0.115,y,end],0.056,amber,'paint',6);
+      d.rod([x,y,end],[x+s*0.111,y,end],.036,iron,'metal',6);
+      d.rod([x+s*0.071,y,end],[x+s*0.115,y,end],.028,amber,'paint',6);
       d.pipe([[x,1.26,b],[x+0.07*s,0.88,b],[x+0.22*s,0.53+i*0.08,end],
-        [x+0.154*s,y,end],[x+0.01*s,y,end]],0.034,iron,'metal',4,9);
+        [x+0.154*s,y,end],[x+0.01*s,y,end]],.018,iron,'metal',4,9);
     } else {
       d.pipe([[x,1.26,b],[x+0.043*s,0.88,b],[x+0.108*s,0.53+i*0.08,end],
-        [x-0.087*s,0.36+i*0.06,end]],0.034,iron,'metal',4,7);
+        [x-0.087*s,0.36+i*0.06,end]],.018,iron,'metal',4,7);
     }
   }
 }
 
 function ridge(d,s,t) {
   const x=4.4*s,z=-21+t*3.67;
-  drift(d,x,4.52,z,6.31,0.42,0.084);
+  drift(d,x,4.494,z,6.23,0.379,0.084);
   drift(d,x,3.412,z-0.14*t,6.57,0.73,0.113);
   fringe(d,x,4.465,z-t*0.184,6.28);
   // One caged marker at the end facing each stair landing.
-  const a=s*6.44,b=z-.215*t, h=4.21;
-  d.rod([a,h,b],[a,h,b-.045*t],.084,iron,'paint',6);
-  d.rod([a,h,b-.036*t],[a,h,b-.09*t],.064,0xffcb85,'light',6,.049);
-  for(const v of sides) d.box(a,h+v*.025,b-.092*t,.121,.01,.016,iron,'paint');
-  d.box(a,h,b-.093*t,.011,.139,.015,iron,'paint');
-  d.box(a,3.914,z-.217*t,.036,.577,.041,zinc,'metal');
+  const a=s*6.44,b=z-.183*t, h=4.21;
+  d.rod([a,h,b],[a,h,b-.03*t],.048,iron,'paint',8);
+  d.rod([a,h,b-.026*t],[a,h,b-.055*t],.032,0xffcb85,'light',8,.025);
+  for(const v of sides) d.box(a,h+v*.013,b-.057*t,.069,.005,.007,iron);
+  d.box(a,h,b-.057*t,.005,.077,.007,iron);
+  d.box(a,3.819,z-.192*t,.018,.725,.019,zinc,'metal');
 }
 
-// An insulated feed follows the stakes around the blind bend. Black
-// rubber boots protect the cable where it enters the lamp standards.
+// The lead turns up the west pole. The second stake is passive.
 function iceway(d) {
-  const posts=[-27.92,-23.11];
-  for (const x of posts) {
-    for (const y of [1.85,2.68]) d.box(x,y,-30.249,0.205,0.119,0.232,iron,'metal');
-    d.box(x,3.18,-30.27,0.313,0.086,0.328,oxide);
-    d.box(x,3.24,-30.27,0.32,0.062,0.34,0xe2eff8,'stone');
-    for (const y of [2.04,2.46]) d.bolt(x,y,-30.129,0.042,zinc);
+  for (const x of [-27.92,-23.11]) {
+    const y=x<-27?3.094:2.979;
+    d.box(x,y,-30.27,.119,.026,.119,oxide);
+    d.box(x,y+.02,-30.27,.124,.025,.127,0xe2eff8,'stone');
   }
-  for (const x of [-23.78,-23.45]) for (const s of sides)
-    d.box(x,2.25+s*0.119,-30.115+0.004*s,0.087,0.334,0.036,amber,'paint',0,0,0,s*0.69);
-  d.box(-25.52,2.657,-30.24,4.72,0.052,0.29,0xf6fbff,'stone');
   const lead=[];
   for (const z of [-23.78,-26.67,-29.84]) {
-    d.rod([-30,1.12,z],[-29.636,1.12,z],0.068,zinc,'metal',6);
-    d.box(-29.686,1.12,z,0.097,0.228,0.169,oxide);
-    d.box(-29.638,1.12,z,0.036,0.124,0.111,amber);
+    d.rod([-30,1.12,z],[-29.636,1.12,z],.034,zinc,'metal',6);
+    d.box(-29.686,1.12,z,.066,.124,.092,oxide);
+    d.box(-29.649,1.12,z,.017,.069,.063,amber);
     if (lead.length) lead.push([-29.686,0.84,z+1.46]);
     lead.push([-29.686,1.12,z]);
   }
   lead.push([-29.35,1.06,-30.083],[-28.66,0.88,-30.15],[-27.92,1.06,-30.244]);
-  d.pipe(lead,0.032,amber,'paint',6,28);
+  d.pipe(lead,.015,amber,'paint',6,28);
 }
 
 export function winterYard(d,plate) {
@@ -175,7 +169,7 @@ export function winterYard(d,plate) {
       fringe(d,x,6,z+t*(depth/2+0.015),2.49);
       fringe(d,x+t*1.25,6,z,depth,true);
       d.box(u,4.69,z,0.062,2.58,depth+0.042,oxide);
-      for(const y of [3.59,4.74,5.81]) d.bolt(u,y,z+t*(depth/2+0.018),0.034,zinc,0,0,t);
+      for(const y of [3.59,4.74,5.81]) d.bolt(u,y,z+t*(depth/2+.019),.012,zinc,0,0,t);
       const a=10.24*s,b=-1.28*s+t*0.559;
       drift(d,a,0.012,b,7.91,1.02,0.27);
       fringe(d,a,3.022,b,7.37);
@@ -188,21 +182,21 @@ export function winterYard(d,plate) {
         drift(d,v,3.876,q,1.04,1.29,0.156);
         for(const y of [0.45,2.15,3.41]) {
           // Rivets through the outer flange and the web.
-          d.bolt(v+s*0.477,y,q-0.49*t,0.038,0x967360,s,0,0);
+          d.bolt(v+s*.469,y,q-.49*t,.019,0x967360,s,0,0);
         }
       }
       // Slotted tie plates and spikes anchoring the transfer rails.
       for(let i=2;i<=18;i+=2) {
         const v=i*s,q=t*4.5;
         d.box(v,0.022,q,0.204,0.016,0.524,0x62564b,'metal');
-        for (const k of sides) d.bolt(v,0.03,q+k*0.19,0.047,0x8b735e,0,1,0);
+        for (const k of sides) d.bolt(v,.029,q+k*.19,.022,0x8b735e,0,1,0);
       }
       for(const z of berthGates) {
         const v=s*33.84,q=screenZ(z);
         drift(d,v,0.01,q+1.64*t,2.9,0.92,0.215,true);
         fringe(d,v,4.685,q+5.84*t,0.17,true);
         // Bring the service conduit into the top of the vent box.
-        d.pipe([[v,2.95,q+t*1.81],[v+s*0.117,2.49,q+t*1.89],[v+s*0.155,1.61,q+t*1.96],[v,1.18,q+t*1.46]],0.037,iron,'metal',4,7);
+        d.pipe([[v,2.95,q+t*1.81],[v+s*0.117,2.49,q+t*1.89],[v+s*0.155,1.61,q+t*1.96],[v,1.18,q+t*1.46]],.016,iron,'metal',4,7);
       }
     }
   }
@@ -213,43 +207,44 @@ export function winterYard(d,plate) {
 function transferHeat(d) {
   const blue=0x225165;
   for (const x of [15.52,17.39,22.97,25.76]) {
-    d.box(x,4.811,27.27,0.152,0.232,5.55,zinc,'metal');
-    d.box(x,4.68,27.27,0.294,0.067,5.59,iron,'metal');
-    d.box(x,4.49,29.61,0.203,0.157,0.83,iron,'metal',0,0,0.62);
+    d.box(x,4.811,27.27,.017,.232,5.55,zinc,'metal');
+    d.box(x,4.68,27.27,.174,.018,5.59,iron,'metal');
+    d.box(x,4.49,29.61,.071,.064,.83,iron,'metal',0,0,0.62);
   }
   // Carrier on the side of the equipment island. The unit on the far
   // wall is fed by the pair of insulated risers above the hall doorway.
   d.box(19.74,0.22,25.64,3.042,0.42,0.148,iron,'metal');
   d.box(19.74,4.39,25.67,3.072,0.293,0.177,blue);
   for(const z of [25.42,26]) {
-    d.rod([14.17,3.51,z],[14.33,3.51,z],0.264,iron,'metal',10);
-    d.rod([14.256,3.51,z],[14.365,3.51,z],0.222,zinc,'metal',10);
+    d.rod([14.17,3.51,z],[14.33,3.51,z],.139,iron,'metal',10);
+    d.rod([14.256,3.51,z],[14.365,3.51,z],.11,zinc,'metal',10);
   }
   const mid=27.16;
   d.box(14.223,1.78,mid,0.156,2.73,3.02,blue);
   d.box(14.301,1.76,mid,0.071,2.34,2.66,iron,'metal');
   d.box(14.318,3.106,mid,0.18,0.16,3.047,oxide);
   for (const z of [25.82,28.5]) {
-    d.box(14.347,1.78,z,0.153,2.39,0.142,oxide);
-    for (const y of [0.8,1.78,2.76]) d.bolt(14.422,y,z,0.048,zinc,1,0,0);
+    d.box(14.347,1.78,z,0.153,2.39,.083,oxide);
+    for (const y of [0.8,1.78,2.76]) d.bolt(14.422,y,z,.014,zinc,1,0,0);
   }
   for (const y of [0.83,2.69]) {
-    d.rod([14.39,y,25.96],[14.39,y,28.36],0.121,zinc,'metal',8);
+    d.rod([14.39,y,25.96],[14.39,y,28.36],.057,zinc,'metal',8);
     for (const z of [26.07,28.19])
-      d.rod([14.39,y,z],[14.39,y,z+0.105],0.157,iron,'metal',8);
+      d.rod([14.39,y,z],[14.39,y,z+.064],.073,iron,'metal',8);
   }
   for (let i=0;i<13;i++) {
     const z=26.27+i*0.147;
-    d.rod([14.388,0.86,z],[14.388,2.65,z],0.066,0x8e8574,'metal',6);
+    d.rod([14.388,0.86,z],[14.388,2.65,z],.024,0x8e8574,'metal',6);
   }
-  for(const y of [1.23,2.34]) d.box(14.467,y,mid,0.084,0.064,2.74,iron,'metal');
+  for(const y of [1.23,2.34]) d.box(14.414,y,mid,.046,.031,2.74,iron,'metal');
   // Keep the blind end of the cabinet visible from the tight turn.
-  d.box(14.34,3.976,27.79,0.284,0.155,1.74,blue);
-  d.box(14.414,3.891,27.79,0.203,0.075,1.51,0xffdbac,'light');
+  d.box(14.34,3.976,27.79,.284,.088,1.233,blue);
+  d.box(14.414,3.92,27.79,.093,.028,1.098,0xffdbac,'light');
 }
 
-// The steam header meets the air handler on the other side of the
+// Heat and power meet the air handler on the other side of the
 // standpipe. Seat the shutter blades inside a bolted two-piece frame.
+const feedRadius = s => s<0 ? .108 : .067;
 function airHandler(d,s) {
   const x=36.92*s,z=intakeOffset*s;
   const blue=0x2c586c;
@@ -257,13 +252,13 @@ function airHandler(d,s) {
   d.box(x+s*0.082,0.28,z,0.166,0.554,3.7,iron);
   d.box(x+s*0.079,2.21,z,0.103,2.05,2.74,0x13191e,'paint');
   for (const t of sides) {
-    d.box(x+s*0.124,1.79,z+1.45*t,0.12,3.49,0.13,zinc,'metal');
-    d.box(x+s*0.115,2.21+t*1.1,z,0.147,0.14,2.89,zinc,'metal');
-    for (const y of [0.69,1.68,2.73,3.47]) d.bolt(x+s*0.183,y,z+1.45*t,0.046,iron,s,0,0);
+    d.box(x+s*.124,1.79,z+1.381*t,.12,3.49,.047,zinc,'metal');
+    d.box(x+s*.115,2.21+t*1.053,z,.147,.053,2.807,zinc,'metal');
+    for (const y of [0.69,1.68,2.73,3.47]) d.bolt(x+s*0.183,y,z+1.381*t,.012,iron,s,0,0);
   }
-  for(let i=0;i<9;i++) {
-    const y=1.36+0.216*i;
-    const blade=d.box(x+s*0.181,y,z,0.16,0.024,2.638,0x8f9da4,'metal',0,0,0,-s*0.73);
+  for(let i=0;i<15;i++) {
+    const y=1.285+.132*i;
+    const blade=d.box(x+s*0.181,y,z,.154,.009,2.687,0x8f9da4,'metal',0,0,0,-s*0.73);
     // Each folded sheet shades the back of the one below it.
     const p=blade.attributes.position, colors=[];
     for(let k=0;k<p.count;k++) {
@@ -271,16 +266,16 @@ function airHandler(d,s) {
       colors.push(exposed,exposed,exposed);
     }
     blade.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-    d.box(x+s*0.239,y-0.059,z,0.018,0.021,2.612,0xb9bfbd,'metal');
+    d.box(x+s*.238,y-.054,z,.009,.013,2.685,0xb9bfbd,'metal');
   }
   for (const t of sides) for(let k=-2;k<=2;k++)
-    d.bolt(x+s*0.186,2.21+t*1.1,z+0.541*k,0.044,0x584b3f,s,0,0);
-  d.box(x+s*0.268,2.21,z,0.074,2.066,0.11,blue);
-  const a=x+s*0.177;
-  d.pipe([[a,3.87,s*0.51],[a,3.87,s*1.22],[a,3.87,s*2.15],
-    [a,3.76,s*2.35],[a,3.51,z]],0.18,zinc,'metal',10,12);
-  d.box(x+s*0.118,3.5,z,0.531,0.215,0.712,iron,'metal');
-  for(const k of [0.88,1.93]) d.rod([a,3.87,k*s],[a,3.87,(k+0.12)*s],0.219,iron,'metal',8);
+    d.bolt(x+s*0.186,2.21+t*1.053,z+.541*k,.011,0x584b3f,s,0,0);
+  d.box(x+s*.243,2.21,z,.044,2.066,.044,blue);
+  const a=x+s*.177, radius=feedRadius(s);
+  d.pipe([[a,3.87,s*.14],[a,3.87,s*1.22],[a,3.87,s*2.15],
+    [a,3.76,s*2.35],[a,3.51,z]],radius,zinc,'metal',10,12);
+  d.box(x+s*.118,3.5,z,.391,.179,.478,iron,'metal');
+  for(const k of [.88,1.93]) d.rod([a,3.87,k*s],[a,3.87,(k+.067)*s],radius+.019,iron,'metal',8);
 }
 
 // Flanged stop valve. The casting sits between two gasketed joints. A
@@ -290,63 +285,63 @@ function stopValve(d,a,s,z) {
   const across=(u,v,y,b,r,c,n=10,r2=r) =>
     d.rod([a+s*u,y,b],[a+s*v,y,b],r,c,'metal',n,r2);
   for (const t of sides) {
-    const y=2.06+t*0.304;
-    d.rod([a,y,z],[a,2.06,z],0.163,casting,'metal',12,0.239);
-    d.rod([a,y-0.081,z],[a,y+0.081,z],0.241,casting,'metal',12);
-    d.rod([a,y-0.018,z],[a,y+0.018,z],0.249,iron,'metal',12);
+    const y=1.49+t*0.167;
+    d.rod([a,y,z],[a,1.49,z],0.09,casting,'metal',12,0.131);
+    d.rod([a,y-0.045,z],[a,y+0.045,z],0.133,casting,'metal',12);
+    d.rod([a,y-0.01,z],[a,y+0.01,z],0.137,iron,'metal',12);
     for(let i=0;i<6;i++) {
       const angle=i*Math.PI/3;
-      const x=a+0.201*Math.cos(angle), b=z+0.201*Math.sin(angle);
-      d.rod([x,y-0.117,b],[x,y+0.117,b],0.034,brass,'metal',6);
+      const x=a+0.111*Math.cos(angle), b=z+0.111*Math.sin(angle);
+      d.rod([x,y-0.064,b],[x,y+0.064,b],0.019,brass,'metal',6);
     }
   }
-  across(0.12,0.24,2.06,z,0.161,casting,10,0.129);
-  across(0.215,0.267,2.06,z,0.164,zinc);
-  across(0.267,0.421,2.06,z,0.049,brass,8);
-  const x=a+s*0.383;
-  d.add(new THREE.TorusGeometry(0.23,0.028,6,18).rotateY(s*Math.PI/2)
-    .translate(x,2.06,z),0xb72e1e);
-  for(let i=0;i<3;i++) d.box(x,2.06,z,0.03,0.47,0.035,oxide,'paint',0,0,i*Math.PI/3+0.21);
-  d.bolt(x,2.06,z,0.064,casting,s,0,0);
+  across(0.066,0.132,1.49,z,0.089,casting,10,0.071);
+  across(0.118,0.147,1.49,z,0.09,zinc);
+  across(0.147,0.232,1.49,z,0.027,brass,8);
+  const x=a+s*0.211;
+  d.add(new THREE.TorusGeometry(0.127,0.015,6,18).rotateY(s*Math.PI/2)
+    .translate(x,1.49,z),0xb72e1e);
+  for(let i=0;i<3;i++) d.box(x,1.49,z,0.017,0.259,0.019,oxide,'paint',0,0,i*Math.PI/3+0.21);
+  d.bolt(x,1.49,z,0.035,casting,s,0,0);
 
-  const b=z-0.41*s, y=3.032;
-  d.pipe([[a,2.58,z],[a,2.58,b+s*0.065],[a,2.65,b],[a,y,b]],0.026,brass,'metal',6,7);
-  d.rod([a,2.70,b],[a,2.81,b],0.049,brass,'metal',6);
-  across(-0.046,0.074,y,b,0.147,iron,16);
-  d.rod([a+s*0.068,y,b],[a+s*0.079,y,b],0.12,0xf6f0df,'paint',16);
-  d.box(a+s*0.084,y+0.015,b-s*0.015,0.012,0.144,0.016,iron,'metal',0,0,-s*0.77);
-  d.bolt(a+s*0.084,y,b,0.022,iron,s,0,0);
+  const b=z-0.226*s, y=2.025;
+  d.pipe([[a,1.776,z],[a,1.776,b+s*0.036],[a,1.815,b],[a,y,b]],0.014,brass,'metal',6,7);
+  d.rod([a,1.842,b],[a,1.903,b],0.027,brass,'metal',6);
+  across(-0.025,0.041,y,b,0.081,iron,16);
+  d.rod([a+s*0.037,y,b],[a+s*0.043,y,b],0.066,0xf6f0df,'paint',16);
+  d.box(a+s*0.046,y+0.008,b-s*0.008,0.007,0.079,0.009,iron,'metal',0,0,-s*0.77);
+  d.bolt(a+s*0.046,y,b,0.012,iron,s,0,0);
 }
 
 // Pressed sheet drum with a rolled perimeter and a radial web. The
 // supply goes to the swivel. The wound side ends at a clipped nozzle.
 function drainReel(d,a,z) {
-  const red=0xb63222, hose=0x1e2025, y=1.77;
-  d.rod([a,y,z],[a-0.22,y,z],0.555,hose,'paint',20);
+  const red=0xb63222, hose=0x1e2025, y=1.534;
+  d.rod([a,y,z],[a-0.123,y,z],0.311,hose,'paint',20);
   for(const t of sides) {
-    d.add(new THREE.TorusGeometry(0.552,0.048,5,20)
-      .rotateY(Math.PI/2).translate(a-0.114+t*0.047,y,z),hose);
+    d.add(new THREE.TorusGeometry(0.309,0.027,5,20)
+      .rotateY(Math.PI/2).translate(a-0.064+t*0.026,y,z),hose);
   }
-  d.rod([a-0.214,y,z],[a-0.263,y,z],0.612,red,'paint',24);
-  d.add(new THREE.TorusGeometry(0.595,0.031,6,24)
-    .rotateY(Math.PI/2).translate(a-0.251,y,z),0xdd4b32);
+  d.rod([a-0.12,y,z],[a-0.147,y,z],0.343,red,'paint',24);
+  d.add(new THREE.TorusGeometry(0.333,0.017,6,24)
+    .rotateY(Math.PI/2).translate(a-0.141,y,z),0xdd4b32);
   for(let i=0;i<8;i++) {
     const angle=i*Math.PI/4;
-    d.box(a-0.265,y+0.366*Math.cos(angle),z+0.366*Math.sin(angle),
-      0.026,0.371,0.041,0xcc3c23,'paint',0,0,angle);
-    if(i%2) d.bolt(a-0.33,y+0.138*Math.cos(angle),z+0.138*Math.sin(angle),0.022,zinc,-1,0,0);
+    d.box(a-0.148,y+0.205*Math.cos(angle),z+0.205*Math.sin(angle),
+      0.015,0.208,0.023,0xcc3c23,'paint',0,0,angle);
+    if(i%2) d.bolt(a-0.185,y+0.077*Math.cos(angle),z+0.077*Math.sin(angle),0.012,zinc,-1,0,0);
   }
-  d.rod([a-0.258,y,z],[a-0.33,y,z],0.192,iron,'metal',14);
-  d.rod([a-0.32,y,z],[a-0.388,y,z],0.066,zinc,'metal',8);
-  const b=z+0.691;
-  d.pipe([[a-0.36,y,z],[a-0.377,1.23,z+0.018],[a-0.31,0.81,z-0.166],
-    [a-0.174,0.829,z-0.421],[a-0.128,1.18,z-0.5],[a,1.27,z-0.5]],0.036,hose,'paint',6,16);
-  d.rod([a,1.27,z-0.5],[a-0.081,1.27,z-0.5],0.063,zinc,'metal',8);
-  d.pipe([[a-0.066,1.55,z+0.50],[a-0.084,1.264,z+0.418],[a-0.133,1.079,z+0.512],
-    [a-0.142,1.14,b],[a-0.129,1.4,b]],0.028,hose,'paint',5,9);
-  d.box(a-0.052,1.76,b,0.166,0.112,0.14,iron);
-  d.rod([a-0.13,1.39,b],[a-0.13,1.86,b],0.059,zinc,'metal',8);
-  d.rod([a-0.13,1.846,b],[a-0.13,2.023,b],0.065,0xbb9459,'metal',8,0.032);
+  d.rod([a-0.144,y,z],[a-0.185,y,z],0.108,iron,'metal',14);
+  d.rod([a-0.179,y,z],[a-0.217,y,z],0.037,zinc,'metal',8);
+  const b=z+0.387;
+  d.pipe([[a-0.202,y,z],[a-0.211,1.232,z+0.01],[a-0.174,0.996,z-0.093],
+    [a-0.097,1.007,z-0.236],[a-0.072,1.204,z-0.28],[a,1.254,z-0.28]],0.02,hose,'paint',6,16);
+  d.rod([a,1.254,z-0.28],[a-0.045,1.254,z-0.28],0.035,zinc,'metal',8);
+  d.pipe([[a-0.037,1.411,z+0.28],[a-0.047,1.251,z+0.234],[a-0.074,1.147,z+0.287],
+    [a-0.08,1.181,b],[a-0.072,1.327,b]],0.016,hose,'paint',5,9);
+  d.box(a-0.029,1.528,b,0.093,0.063,0.078,iron);
+  d.rod([a-0.073,1.321,b],[a-0.073,1.584,b],0.033,zinc,'metal',8);
+  d.rod([a-0.073,1.577,b],[a-0.073,1.676,b],0.036,0xbb9459,'metal',8,0.018);
 }
 
 // Scraped snow breaks into a low, dirty apron at the foot of each wall.
@@ -459,92 +454,84 @@ function berth(d,plate,s) {
   const left=z+3.56*s, right=z-3.03*s;
   const color=s<0?oxide:0x326481;
   // The gussets pick up both the overhead feed and the jamb at 2.05 m.
-  d.box(x,1.81,left+0.81*s,0.10,3.54,4.28,color);
-  for(let i=0;i<10;i++) d.box(x+s*0.061,1.81,left+s*(i*0.439-1.16),0.062,3.56,0.064,color);
+  d.box(x,1.81,left+.81*s,.10,3.54,4.28,color);
+  for(let i=0;i<10;i++) d.box(x+s*.051,1.81,left+s*(i*.439-1.16),.031,3.56,.029,color);
   d.box(x+s*0.05,0.28,left+0.81*s,0.161,0.55,4.29,iron);
-  plate(s<0?16:17,x+s*0.107,2.029,left,1.83,yaw);
-  plate(s<0?18:19,x+s*0.012,1.98,right,1.24,yaw);
   for(const t of sides) {
     // Roof joists land on bolted shoes above the pipe.
     const b=2.41*t;
-    d.box(40.66*s,5.028,b,7.65,0.334,0.09,iron,'metal');
-    d.box(40.66*s,4.875,b,7.65,0.046,0.175,iron,'metal');
+    d.box(40.66*s,5.028,b,7.65,.334,.019,iron,'metal');
+    d.box(40.66*s,4.865,b,7.65,.016,.144,iron,'metal');
     d.box(x,4.971,b,0.146,0.401,0.428,0x674e3e,'metal');
-    for(const k of sides) d.bolt(x+0.066*s,4.947,b+k*0.145,0.042,zinc,s,0,0);
-    d.box(x+s*0.019,2.38,right+0.55*t,0.035,0.104,0.27,0xa58d63,'paint',0,0,t*0.57);
+    for(const k of sides) d.bolt(x+0.066*s,4.947,b+k*.145,.012,zinc,s,0,0);
   }
-  const a=x+s*0.177;
-  d.rod([a,3.87,z+s*2.01],[a,3.87,z+s*6.91],0.237,0xbcc3c9,'metal',14);
-  const feed=z+s*6.35;
-  d.rod([a,0,feed],[a,3.87,feed],0.159,0xbcc3c9,'metal',12);
-  for(const y of [0.69,2.67,3.51]) {
-    d.box(x,y,feed,0.23,0.19,0.35,iron);
-    d.rod([a,y,feed],[a,y+0.108,feed],0.195,iron,'metal',8);
+  const a=x+s*.177, feed=z+s*6.35, reel=z+s*5.394;
+  // Both branches turn into the door casing. Only the steam feed
+  // needs a wheel and pressure gauge. The cable goes into a gland.
+  const radius=feedRadius(s);
+  d.rod([a,3.87,z+s*2.01],[a,3.87,z+s*6.53],radius,0xbcc3c9,'metal',14);
+  d.rod([a,0,feed],[a,3.87,feed],radius*.79,0xbcc3c9,'metal',12);
+  for(const y of [.69,2.67,3.51]) {
+    d.box(x,y,feed,.231,.091,.186,iron);
+    d.rod([a,y,feed],[a,y+.051,feed],radius,iron,'metal',8);
   }
-  d.rod([a,3.87,z+s*6.87],[a,3.87,z+s*6.96],0.264,iron,'metal',10);
-  stopValve(d,a,s,feed);
-  for(const q of [2.18,2.49,4.1,4.23,5.62,6.17,6.58]) {
-    d.rod([a,3.87,z+s*q],[a,3.87,z+s*(q+0.075)],0.278,iron,'metal',10);
-    d.box(a-s*0.117,3.88,z+s*q,0.349,0.63,0.066,iron);
+  d.rod([a,3.87,z+s*6.49],[a,3.87,z+s*6.554],radius+.019,iron,'metal',10);
+  for(const q of [2.18,4.1,5.62]) {
+    d.rod([a,3.87,z+s*q],[a,3.87,z+s*(q+.047)],radius+.019,iron,'metal',10);
+    d.box(a-s*.117,3.88,z+s*q,.24,.331,.043,iron);
+    const b=z+s*(q+.021);
+    d.box(x+s*.094,3.68,b,.144,.234,.083,iron);
+    d.bolt(x+s*.164,3.611,b,.014,0x99846b,s,0,0);
   }
-  for(const q of [2.49,4.23,5.62]) {
-    const b=z+s*(q+0.032);
-    d.box(x+s*0.118,3.57,b,0.144,0.399,0.124,iron);
-    d.bolt(x+s*0.188,3.44,b,0.038,0x99846b,s,0,0);
-  }
-  for(const q of [2.74,3.79,4.83,5.91]) {
-    const b=z+s*q;
-    d.rod([a,3.87,b],[a,3.87,b+s*0.037],0.246,0xc7c8be,'metal',14);
-  }
-  plate(s<0?21:22,a+s*0.241,3.862,left-0.28*s,1.22,yaw);
-  const reel=z+s*5.394;
-  d.box(x+s*0.135,1.75,reel,0.135,1.51,1.447,iron);
+  d.box(x+s*.135,1.53,reel,.135,.826,.822,iron);
   for(const t of sides) for(const u of sides)
-    d.bolt(x+s*0.2,1.75+t*0.668,reel+u*0.625,0.04,zinc,s,0,0);
+    d.bolt(x+s*.2,1.53+t*.371,reel+u*.352,.011,zinc,s,0,0);
   if(s<0) {
+    stopValve(d,a,s,feed);
     drainReel(d,a,reel);
   } else {
-    d.box(a+s*0.106,1.75,reel,0.196,1.33,1.35,0x788d96,'metal');
-    plate(13,a+s*0.213,1.99,reel,1.04,yaw);
+    d.box(a+s*.079,1.53,reel,.134,.748,.718,0x788d96,'metal');
+    plate('shock',a+s*.148,1.67,reel,.084,yaw);
     for(let i=-1;i<=1;i++) {
-      d.box(a+s*0.216,1.44,reel+i*0.369,0.123,0.31,0.26,iron);
-      d.box(a+s*0.28,1.45,reel+i*0.369,0.132,0.194,0.131,amber,'paint',0,0,i*0.31);
-      d.rod([a,1.24,reel+i*0.313],[a,0,reel+i*0.313],0.079,iron,'metal',6);
+      d.box(a+s*.151,1.345,reel+i*.191,.066,.14,.117,iron);
+      d.box(a+s*.182,1.352,reel+i*.191,.072,.097,.064,amber,'paint',0,0,i*.31);
+      d.rod([a,1.24,reel+i*.191],[a,0,reel+i*.191],.039,iron,'metal',6);
     }
+    d.pipe([[a,3.87,reel],[a,3.65,reel],[a,1.86,reel]],.04,iron,'metal',8,5);
   }
   const disconnect=right-s*1.307;
   switchbox(d,x,disconnect,s,true);
-  d.rod([x,2.41,disconnect],[x,3.88,disconnect],0.058,zinc,'metal',6);
-  d.box(x,3.78,disconnect,0.246,0.42,0.28,iron);
+  d.rod([x,1.873,disconnect],[x,3.88,disconnect],.026,zinc,'metal',6);
+  d.box(x,3.78,disconnect,.152,.216,.171,iron);
   d.pipe([[x,1.3,disconnect],[x+s*0.122,0.65,disconnect-s*0.357],
     [x+s*0.149,0.82,disconnect-s*0.76],[x+s*0.131,3.65,disconnect-s*0.76],
-    [x,3.87,disconnect-s*1.04]],0.052,iron,'metal',6,14);
+    [x-s*.08,3.87,disconnect-s*1.04]],.021,iron,'metal',6,14);
 }
 
 function stair(d,plate,s) {
   // The rib stair has its own steel rails. Its four posts on each
   // side land on brackets attached to the sloped stringer.
   const railX=-9.12+1.55*s;
-  d.box(railX-.036*s,1.635,-13.85,.087,.216,Math.hypot(3.4,6.5),iron,
+  d.box(railX-.047*s,1.635,-13.85,.032,.164,Math.hypot(3.4,6.5),iron,
     'paint',0,0,Math.atan2(3.4,6.5));
   for (let i=0;i<=3;i++) {
     const y=i*3.4/3, z=-10.6-i*6.5/3;
-    d.box(railX-.031*s,y-.052,z,.157,.194,.174,iron);
-    d.box(railX,y+.062,z,.092,.072,.118,zinc,'metal');
+    d.box(railX-.031*s,y-.028,z,.105,.086,.11,iron);
+    d.box(railX,y+.014,z,.066,.033,.086,zinc,'metal');
   }
   // On the two main flights each post shoe bites into the end
   // of its tread without reducing the navigable stair width.
   for(const t of sides) {
     const z=-21+t*2.95;
-    d.rod([19.5*s,1.1,z],[11*s,4.5,z],.029,amber,'paint',8);
-    d.rod([19.5*s,.61,z],[11*s,4.01,z],.021,amber,'paint',6);
+    d.rod([19.5*s,1.1,z],[11*s,4.5,z],.0212,amber,'paint',10);
+    d.rod([19.5*s,.61,z],[11*s,4.01,z],.01685,amber,'paint',8);
     for(let i=0;i<=6;i++) {
       const x=s*(19.5-i*8.5/6),y=i*3.4/6;
-      d.rod([x,y,z],[x,y+1.1,z],.034,amber,'paint',8);
-      const tread=Math.min(17,1+Math.floor(i*17/6))*0.2;
-      d.box(x,tread-0.065,z-t*0.051,0.19,0.24,0.223,iron,'paint');
-      d.box(x,tread+.034,z,.146,.088,.142,zinc,'metal');
-      if(i===0||i===6) d.rod([x,y+.881,z],[x,y+1.103,z],.042,iron,'paint',8);
+      const tread=Math.min(17,1+Math.floor(i*17/6))*.2;
+      d.rod([x,tread-.021,z],[x,y+1.1,z],.0212,amber,'paint',8);
+      d.box(x,tread-.014,z-t*.044,.126,.022,.158,iron);
+      d.box(x,tread-.067,z-t*.05,.114,.099,.021,iron);
+      d.rod([x,tread-.012,z],[x,tread+.051,z],.0265,zinc,'metal',8);
     }
     for(let i=0;i<17;i++) {
       const x=(19.234-i*.5)*s;
@@ -564,18 +551,18 @@ function stair(d,plate,s) {
   for(let k=0;k<5;k++) {
     const x=(12+k*2)*s;
     d.box(x,2.269,z,1.96,4.33,0.058,k%2?0x4d83a4:0x527b94);
-    d.box(x,1.85,z+0.035,2,0.068,0.04,zinc,'metal');
-    d.box(x+s*0.921,2.28,z+0.031,0.062,4.49,0.082,zinc,'metal');
-    for (const j of sides) d.bolt(x+s*j*0.811,1.85,z+0.053,0.037,zinc);
+    d.box(x,1.85,z+.035,2,.032,.019,zinc,'metal');
+    d.box(x+s*0.921,2.28,z+.031,.034,4.49,.031,zinc,'metal');
+    for (const j of sides) d.bolt(x+s*j*0.811,1.85,z+.044,.011,zinc);
     if (k===1 || k===3) continue;
     for(const y of [1.14,3.26]) {
       d.box(x,y,z+0.057,1.5,0.865,0.084,zinc,'metal');
       d.box(x,y,z+0.108,1.408,0.785,0.038,iron);
-      for(let j=0;j<6;j++) d.box(x,y-0.32+0.124*j,z+0.135,1.352,0.042,0.087,0x5e7f8f,'paint',0,0,0.33);
+      for(let j=0;j<9;j++) d.box(x,y-.336+.084*j,z+.135,1.387,.01,.116,0x5e7f8f,'paint',0,0,0.33);
     }
     drift(d,x,3.69,z+0.053,1.56,0.174,0.101);
     fringe(d,x,3.689,z+0.079,1.45);
-    plate(20,x+s*0.41,2.33,z+0.03,0.47);
+    if(k===2) plate('coolant',x+s*.41,2.016,z+.031,.109);
   }
   drift(d,16*s,0,z+0.14,10.14,1.02,0.51);
   drift(d,16*s,4.601,z,10.07,0.44,0.156);

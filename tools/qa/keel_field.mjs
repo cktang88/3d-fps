@@ -63,6 +63,9 @@ const details = [
   ['westHeader', -23.06,0,22, -20.57,3.96,22, 64],
   ['eastHeader', 17.06,0,22, 14.57,3.96,22, 64],
   ['underpass', 0,0,-26.64, 0,2.44,-24.90],
+  ['hose', -39.31,0,1.16, -37.02,1.658,1.26, 64],
+  ['bend', 10.49,0,9.31, 10.949,1.63,10.782],
+  ['runway', -6.9,0,22.7, -10.4,5.72,22, 64],
 ];
 const names = args.filter(k => !k.startsWith('--'));
 const weather = args.includes('--rain') ? 'rain' : 'clear';

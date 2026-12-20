@@ -86,10 +86,14 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     const front=-11.87+0.566*s;
     for (const x of [-6.36,-2.59,-0.1,3.7]) {
       art(dark,x,1.78,front,1.46,2.75,0.059);
-      for (let i=0;i<12;i++) art(steel,x,0.6+0.214*i,front+s*0.055,1.32,0.102,0.092);
+      for (let i=0;i<18;i++) {
+        const strip=new THREE.BoxGeometry(1.374,.012,.131);
+        level.mesh(steel,strip.rotateX(.643*s).translate(x,.522+.147*i,front+.063*s),
+          {worldUV:1.5,cast:false});
+      }
     }
-    for (const x of [-4.47,1.8]) plate(20,x,2.26,front,1.32,face(s));
-    for (const y of [0.34,3.48]) art(white,-1.44,y,front,12.41,0.11,0.12);
+    plate('coolant',s<0?-4.47:1.8,1.517,-11.87+.552*s,.123,face(s));
+    for (const y of [0.34,3.48]) art(steel,-1.44,y,front,12.41,.049,.074);
 
     // Two cuts per broadside. The outboard cuts sit between the second
     // and third ribs. Only the north cut has a stair immediately behind it.
@@ -97,14 +101,13 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     const cuts=[{x:-1.6*s,w:3},{x:10.8*s,w:3.68}];
     level.wall(oxide,-18,z,18,z,0,4.42,0.42,
       cuts.map(({x,w})=>({at:18+x,w,y0:0,y1:3.08})),
-      {doorFrame:safety,name:'Hull cut'});
+      {doorFrame:steel,name:'Hull cut'});
     for (const t of sides) {
       // A continuous rub rail marks the top edge above both openings.
-      art(dark,0,4.301,z+t*0.23,35.92,0.19,0.123);
+      art(dark,0,4.301,z+t*.228,35.92,.058,.062);
       for (const {x,w} of cuts) {
-        plate(t===s?6:s<0?5:7,x,3.806,z+0.231*t,2.58,face(t));
-        art(steel,x,3.276,z+0.32*t,w+0.13,0.13,0.235);
-        art('light',x,3.226,z+0.445*t,w*0.68,0.082,0.056);
+        art(steel,x,3.144,z+.278*t,w+.126,.044,.171);
+        if (t===s) art('light',x,3.107,z+.313*t,1.071,.033,.063);
       }
       box(teal,23.3*t,1.94,8.28*s,10.6,3.88,0.58);
       level.rainShelter(box('corrugated',23.35*t,3.95,10.18*s,10.62,0.22,4.62,high));
@@ -112,8 +115,6 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
       art(oxide,23.35*t,3.81,12.45*s,10.73,0.36,0.18);
       for (const x of [19.17,23.38,27.55])
         art(steel,x*t,3.72,10.52*s,0.17,0.29,3.93);
-      plate(6,23.35*t,2.41,7.968*s,3.74,face(-s));
-      art(white,23.3*t,0.68,7.978*s,10.45,0.23,0.065);
     }
 
     // The west ice shelf has broken away. The detached floe leaves a
@@ -124,22 +125,22 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     art('concreteDirty',shelf[0],shelf[3]+.014,-30.126,7.608,.072,6.477);
     for (const cut of iceCuts[s<0 ? 0 : 1]) iceFoot(level,ice,...cut);
     if (s<0) {
-      // Two orange range poles mark the pass in falling snow.
+      // The wired pole carries the lamp. Its partner returns light
+      // from the stairs through three short retroreflective bands.
       for (const x of [-27.92,-23.11]) {
-        art(oxide,x,1.49,-30.27,0.16,2.98,0.19);
-        for (let j=0;j<4;j++) art(white,x,0.46+j*0.62,-30.27,0.18,0.2,0.21);
-        art('light',x,3.04,-30.27,0.23,0.21,0.25);
+        const post=(m,y,h,r)=>level.cyl(m,new THREE.Vector3(x,y,-30.27),
+          new THREE.Vector3(x,y+h,-30.27),r,8,trim);
+        post(oxide,0,2.976,.038);
+        for(let j=0;j<3;j++) post(white,.594+j*.751,.122,.039);
+        if(x<-27) post('light',2.969,.117,.053);
       }
-      art(dark,-25.52,2.25,-30.25,4.88,0.78,0.25);
-      plate(5,-25.52,2.25,-30.102,2.79);
     }
     for (const t of sides) {
       box(teal,38.34*s,3.54,28.58*t,12.28,7.08,9.96);
       box(teal,40.68*s,3.31,17.9*t,7.6,6.62,11.4);
       for (const x of [38.14,41.02,43.9]) art(steel,x*s,2.68,12.14*t,0.17,5.3,0.22);
       art(dark,40.68*s,0.31,12.16*t,7.65,0.63,0.175);
-      art(white,40.68*s,3.24,12.17*t,7.66,0.32,0.13);
-      plate(s>0?4:3,42.46*s,1.98,12.185*t,1.74,face(-t));
+      art(white,40.68*s,3.24,12.17*t,7.66,.052,.091);
     }
     box(teal,24.5*s,2.02,-18.03,9.4,4.04,0.46);
 
@@ -148,9 +149,7 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
       art(steel,x*s,1.97,-18.03,0.123,3.97,0.55);
     for (const t of sides) {
       if (s<0 && t<0) continue;
-      art(white,24.5*s,3.38,-18.03+t*0.245,9.33,0.325,0.069);
-      // From the yard, read the sign outside the silhouette of the drum.
-      plate(5,(t>0?27.81:24.5)*s,2.32,-18.03+t*0.253,t>0?1.87:2.63,face(t));
+      art(steel,24.5*s,3.38,-18.03+t*.232,9.33,.048,.066);
     }
 
     // The hall's carriageway continues behind a pair of loading sheds.
@@ -158,7 +157,7 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     const span=Math.abs(outer-inner),mid=(outer+inner)/2;
     level.wall('corrugated',inner,20,outer,20,0,4.94,0.36,
       [{at:Math.abs(23.6*s-inner),w:3.7,y0:0,y1:3.75}],
-      {doorFrame:safety,name:'Mill siding'});
+      {doorFrame:steel,name:'Mill siding'});
     if (s<0) {
       box('corrugated',-26.2,2.71,28.69,12,5.42,9.74);
     } else {
@@ -173,29 +172,27 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
       level.indoorVolumes.push(annex);
       art('concreteFloor',20.25,0,25,12.08,0.021,9.98);
       for (const [x,z] of [[16.24,23.5],[23.93,23.4],[20.6,27.86]]) {
-        art(steel,x,4.79,z,2.76,0.29,0.53);
-        art('light',x,4.598,z,2.47,0.13,0.38);
+        art(steel,x,4.849,z,1.363,.158,.154);
+        art('light',x,4.759,z,1.262,.036,.115);
         level.interiorLight(x,3.84,z,0xffb972,31,7);
       }
       for (const t of sides) {
         const x=19.74+1.56*t;
         for (const z of [20.67,25.29]) art(oxide,x,2.42,z,0.18,4.88,0.26);
         for (let i=0;i<6;i++) art(dark,x,0.64+i*0.16,22.76,0.081,0.086,2.13);
-        art(safety,x,3.45,22.93,0.069,0.38,5.23);
+        art(safety,x,3.45,22.93,.069,.106,5.23);
         for (let i=0;i<8;i++)
           art(safety,19.74+t*2.12,0.015,21.06+i*0.95,0.105,0.006,0.55);
       }
-      art(safety,19.74,3.45,25.64,3.14,0.38,0.078);
-      plate(21,19.74,2.27,25.65,1.024);
+      art(safety,19.74,3.45,25.64,3.14,.106,.078);
       for (let k=0;k<9;k++) art(white,16.39+k*0.95,0.015,26.18,0.56,0.006,0.11);
     }
     level.rainShelter(box('metalDark',mid,5.01,22,span+0.34,0.18,5.1,high));
     art(oxide,mid,4.94,19.47,span,0.39,0.18);
     art(white,mid,4.94,19.36,span-0.14,0.09,0.082);
-    art(safety,outer,4.65,22,0.21,0.55,3.64);
-    if (s<0) art('light',mid,4.82,22,span*0.76,0.21,0.19);
+    art(steel,outer,4.811,22,.135,.223,3.64);
+    if (s<0) for (const t of sides) art('light',mid+t*span*.24,4.896,22,1.214,.062,.111);
     for (const t of sides) {
-      plate(t>0?6:7,23.6*s,4.24,20+0.204*t,2.38,face(t));
       for (const x of [21.41,25.79]) art(oxide,x*s,2.31,20+0.19*t,0.22,4.63,0.15);
     }
     const rear=s<0?23.82:30, length=s<0?span:12.1, cx=s<0?mid:20.25;
@@ -223,7 +220,6 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
   box(oxide,8.67,1.76,11.25,6.98,3.52,1.04);
   art(steel,8.67,3.49,11.25,7.03,0.14,1.14);
   for (const s of sides) {
-    plate(s<0?7:6,8.64,2.16,11.25+s*0.54,3.02,face(s));
     art(dark,8.67,0.33,11.25+s*0.526,6.93,0.66,0.079);
     for (const x of [5.84,11.46]) art(steel,x,1.72,11.25+s*0.54,0.11,3.41,0.12);
   }
@@ -240,9 +236,8 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
       if(t*x>0) for (let k=0;k<6;k++) art(dark,u,2.02+k*.117,z,.065,.058,2.1);
       for (const a of sides) {
         art(steel,u,1.74,z+2.08*a,0.089,2.6,0.133);
-        art(safety,u,1.55,z+2.08*a,0.102,0.44,0.155);
+        art(safety,u,1.156,z+2.08*a,.094,.047,.14);
       }
-      if(t*x<0) plate(13,x,1.83,z+t*2.57,.81,face(t));
     }
   }
   // Roller shutters seal the old rear yard and the front centre bay.
@@ -250,15 +245,23 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     for (const q of z===14?sides:[-1]) {
       const v=z+q*0.228;
       art(dark,x,2.12,v,4.54,4.23,0.112);
-      for (let j=0;j<16;j++) art(steel,x,0.28+j*0.238,v+q*0.068,4.19,0.196,0.064);
-      art(safety,x,0.33,v+q*0.103,4.23,0.14,0.053);
-      art(oxide,x,4.03,v+q*0.089,4.62,0.38,0.25);
-      if(z===14) plate(q<0?'millEntry':'millExit',x,1.74,v+q*.111,1.241,face(q));
-      for(const a of sides) {
-        art(steel,x+a*2.168,1.994,v+q*.093,.148,3.992,.129);
-        art(dark,x+a*2.174,.51,v+q*.129,.189,.987,.147);
+      // A rolling door has interlocking slats on roughly 80 mm
+      // centres. A shallow return catches the light under each lip.
+      const slats=new THREE.PlaneGeometry(4.19,3.808,1,48*4), p=slats.attributes.position;
+      for(let i=0;i<p.count;i++) {
+        const row=Math.floor(i/2), bend=row%4;
+        const down=(Math.floor(row/4)+[0,.128,.814,.93][bend])*3.808/48;
+        p.setXYZ(i,p.getX(i),1.904-down,[0,.011,.017,.013][bend]);
       }
-      art(dark,x,0.109,v+q*.083,4.25,.217,.159);
+      slats.computeVertexNormals();
+      level.mesh(steel,slats.rotateY(face(q)).translate(x,2.032,v+q*.061),{worldUV:1.5,cast:false});
+      art(dark,x,.181,v+q*.074,4.239,.049,.049);
+      art(oxide,x,4.03,v+q*0.089,4.62,0.38,0.25);
+      for(const a of sides) {
+        art(steel,x+a*2.13,1.994,v+q*.075,.084,3.992,.071);
+        art(dark,x+a*2.131,.427,v+q*.092,.116,.841,.091);
+      }
+      art(dark,x,.083,v+q*.072,4.25,.165,.067);
     }
   }
   box('corrugated',-3,3.92,31.88,34.4,7.84,3.36);

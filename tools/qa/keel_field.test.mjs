@@ -7,8 +7,8 @@ import { CatmullRomCurve3, Raycaster, ShaderLib, Texture, Vector3 } from 'three'
 import { G } from '../../src/core/Physics.js';
 import { Player } from '../../src/game/Player.js';
 import { contacts, decodeContacts, receiverKey } from '../../src/render/ContactAtlas.js';
-import { berthGates, deckHousing, freightDecks, powerUnits, trackRuns, yardBox } from '../../src/world/maps/KeelLanes.js';
-import { gateTurns, gearStores } from '../../src/world/maps/KeelOperations.js';
+import { berthGates, deckHousing, freightDecks, millDrums, powerUnits, trackRuns, yardBox } from '../../src/world/maps/KeelLanes.js';
+import { gearStores } from '../../src/world/maps/KeelOperations.js';
 import { intakeOffset } from '../../src/world/maps/KeelBerths.js';
 import { crewFinish, shipwayFinish, treadFinish } from '../../src/world/maps/KeelWeather.js';
 import { loadMap } from './depot_fixture.mjs';
@@ -33,17 +33,75 @@ test('Keel working routes', async t => {
       'Covered or reversed marking at '+panel.toArray());
   }
 
-  await t.test('crew directions agree with the approaching player at all four doors', () => {
-    for (const side of sides) for (const gate of berthGates) {
-      player.spawn(new Vector3(side * 38, 0, gate), side * Math.PI / 2);
-      const right = player.right(new Vector3());
-      const actual = gateTurns(side, gate);
-      const expected = sides.map(turn => {
-        const z = gate + turn * right.z;
-        return Math.abs(z) < Math.abs(gate) ? 'RIBS' : (z < 0 ? 'ICEWAY' : 'MILL');
-      });
-      assert.deepEqual(actual, expected);
+  await t.test('crew doors and mill entrances clear people and overhead loads', () => {
+    function clear(from,dx) {
+      const ray=new Raycaster(from,new Vector3(Math.sign(dx),0,0),0,Math.abs(dx));
+      const [hit]=ray.intersectObjects(game.level.group.children,true);
+      assert(!hit,'Low header at '+from.toArray()+' on '+hit?.object.name);
     }
+    for (const side of sides) for (const h of [1.67,4.11]) {
+      for(const gate of berthGates) clear(new Vector3(38*side,h,gate),-2.7*side);
+      clear(new Vector3(-3+18.1*side,h,22),-2.2*side);
+    }
+  });
+
+  await t.test('an operator can round the east end of the transfer wall from both aisles', () => {
+    for (const s of sides) {
+      const z = 11.25+s*1.61, opposite = 11.25-s*1.61;
+      const start = new Vector3(10.49,.02,z);
+      player.spawn(start,s>0?0:Math.PI);
+      // The east turn is left when entering the mill and right on exit.
+      const east = player.right(new Vector3()).multiplyScalar(s);
+      const turn = start.clone().addScaledVector(east,2.42);
+      assert(turn.x>12.9);
+      const points = [turn,new Vector3(turn.x,.02,opposite),new Vector3(start.x,.02,opposite)];
+      for (const target of points) {
+        for (let frame=0;frame<100 && player.position.distanceTo(target)>.21;frame++) {
+          const p = player.position;
+          player.yaw = Math.atan2(p.x-target.x,p.z-target.z);
+          player.update(1/60,{moveX:0,moveY:1});
+          game.physics.step(1/60);
+        }
+        assert(player.position.distanceTo(target)<=.21 && player.canStand(),
+          'Blocked at transfer bend near '+player.position.toArray());
+      }
+    }
+  });
+
+  await t.test('the yard has only small equipment labels and unbacked freight stencils', t => {
+    let parts=0, area=0, equipmentArea=0;
+    const boxes=[...freightDecks, ...sides.map(yardBox)];
+    game.level.group.traverse(mesh => {
+      if(!mesh.name.startsWith('lvl_shipyard@')) return;
+      assert.equal(mesh.material.emissiveIntensity,0);
+      assert(mesh.material.alphaTest>0,'Letters need clear space between them');
+      const {position:p}=mesh.geometry.attributes;
+      // Each clipped strip of a folded stencil has a separate quad.
+      // Count its actual area, including the unprinted space.
+      assert.equal(p.count%4,0);
+      for(let i=0;i<p.count;i+=4) {
+        const a=new Vector3().fromBufferAttribute(p,i);
+        let h=0,w=0;
+        for(let k=1;k<4;k++) {
+          const b=new Vector3().fromBufferAttribute(p,i+k);
+          h=Math.max(h,Math.abs(b.y-a.y));
+          w=Math.max(w,Math.hypot(b.x-a.x,b.z-a.z));
+        }
+        assert(h>0 && h<.34 && w<=.83,'Overscale marking at '+a.toArray());
+        const cargo=boxes.some(([x,z,,,base])=>
+          Math.hypot(a.x-x,a.z-z)<3.32 && a.y>base+1.4 && a.y<base+2.4);
+        if(!cargo) {
+          const onLift=Math.abs(a.x)<5 && a.y>4.9 && a.y<5.12;
+          assert(a.y<2.4 || onLift,'High board away from cargo at '+a.toArray());
+          assert(w<=.2 && h<=.1,'Oversize equipment identification at '+a.toArray());
+          equipmentArea+=w*h;
+        }
+        parts++;
+        area+=w*h;
+      }
+    });
+    assert(parts>0 && area<6.25 && equipmentArea<.38);
+    t.diagnostic(area.toFixed(2)+' m² before alpha cutout, '+equipmentArea.toFixed(2)+' m² outside freight');
   });
 
   await t.test('each equipment face opens onto a standing position', () => {
@@ -74,8 +132,8 @@ test('Keel working routes', async t => {
   await t.test('yard box identifiers and ratings are visible between the rods and ribs', () => {
     const panels = [
       // Local centre and outward-facing normal in the horizontal plane.
-      [3.049,-.607,2.083,1,0], [3.049,-.607,1.626,1,0],
-      [-3.085,.481,2.046,-1,0], [2.093,1.267,2.126,0,1], [-2.093,-1.267,2.126,0,-1],
+      [3.032,-.607,2.076,1,0], [3.032,-.607,1.622,1,0],
+      [-3.034,.481,2.046,-1,0], [2.121,1.2218,2.116,0,1], [2.121,-1.2218,2.116,0,-1],
     ];
     for (const side of sides) {
       const [x,z,a] = yardBox(side);
@@ -103,29 +161,109 @@ test('Keel working routes', async t => {
     }
   });
 
-  await t.test('the header signs clear both mill canopies and the gap beneath the iceway', () => {
-    // A blocked lower edge can hide the clearance warning even if the
-    // centre of the sign is visible from the roof of the loading shed.
-    function header(feet,center,right,w) {
-      checkPanel(feet,center);
-      for (const a of sides) for (const b of sides) {
-        const point = center.clone().addScaledVector(right,a*w*.405);
-        point.y += b*w*.094;
-        checkPanel(feet,point);
+  await t.test('dry freight lettering follows the folded ends and sides', t => {
+    const surfaces=game.level.group.children.filter(mesh=>
+      /^(lvl_(containerBlue|shipyard)@|detail-paint)/.test(mesh.name));
+    const up=new Vector3(0,1,0);
+    let tests=0;
+    for(const side of sides) {
+      const [x,z,yaw]=yardBox(side);
+      function ink(u,v,h,du,dv) {
+        const start=new Vector3(u,h,v).applyAxisAngle(up,yaw).add(new Vector3(x,0,z));
+        const normal=new Vector3(du,0,dv).applyAxisAngle(up,yaw);
+        const hits=new Raycaster(start,normal,0,.25).intersectObjects(surfaces,false);
+        const print=hits[0], body=hits.find(hit=>!hit.object.name.startsWith('lvl_shipyard@'));
+        assert(print?.object.name.startsWith('lvl_shipyard@') && body,'Missing print at '+start.toArray());
+        const gap=body.distance-print.distance;
+        assert(gap>.0015 && gap<.0021,'Floating print at '+start.toArray()+' gap '+gap);
+        tests++;
+      }
+      for(let k=-8;k<=8;k++) {
+        for(const face of sides) ink(2.121+.049*k,1.293*face,2.116,0,-face);
+        ink(-3.134,.481+.049*k,2.046,1,0);
       }
     }
-    for (const s of sides) {
-      header(new Vector3(-3+20.06*s,0,22),new Vector3(-3+17.576*s,4.444,22),
-        new Vector3(0,0,1),1.607);
-    }
-    header(new Vector3(0,0,-26.64),new Vector3(0,3.196,-24.917),new Vector3(1,0,0),1.326);
+    t.diagnostic(tests+' print to shell offsets within 0.3 mm of 1.8 mm');
   });
 
-  await t.test('the winch plates and iceway boards face open aisles', () => {
-    for (const side of sides) {
-      checkPanel(new Vector3(27.81*side,0,-16.67),new Vector3(27.81*side,2.32,-17.777));
-      checkPanel(new Vector3(24*side,0,-13.31),new Vector3(24*side,.974,-14.422));
-      checkPanel(new Vector3(27.5*side,0,11.93*side),new Vector3(27.5*side,.974,10.818*side));
+  await t.test('stair posts, service pulls and the crew diffusers retain their working dimensions', () => {
+    const parts=game.level.group.children;
+    const painted=parts.filter(mesh=>mesh.name==='detail-paint');
+    const metal=parts.filter(mesh=>mesh.name==='detail-metal');
+    const lights=parts.filter(mesh=>mesh.name.startsWith('lvl_lightCool@I'));
+    function section(meshes,centre,axis,low,high) {
+      let width=2*high;
+      for(const side of sides) {
+        const from=centre.clone().addScaledVector(axis,high*side);
+        const ray=new Raycaster(from,axis.clone().multiplyScalar(-side),0,high);
+        const [hit]=ray.intersectObjects(meshes,false);
+        assert(hit,'Missing fitting at '+centre.toArray());
+        width-=hit.distance;
+      }
+      assert(width>low && width<high,'Bad width '+width+' at '+centre.toArray());
+    }
+    const along=new Vector3(1,0,0), across=new Vector3(0,0,1);
+    for(const side of sides) {
+      for(const t of sides) {
+        section(painted,new Vector3(15.25*side,2.54,-21+2.95*t),along,.038,.045);
+        const pull=new Vector3(4.889*side,4.52,deckHousing(side).z+.091*t);
+        section(metal,pull,across,.016,.021);
+      }
+      const centre=new Vector3(40.79*side,4.645,0);
+      section(lights,centre,along,1.12,1.23);
+      section(lights,centre,across,.07,.09);
+    }
+  });
+
+  await t.test('every winch has clearance beneath its winding and an aisle-facing plate', () => {
+    const fixed=game.level.group.children.filter(mesh=>/^lvl_(polar|metalDark|steel)@/.test(mesh.name));
+    const drums=[...millDrums];
+    for(const side of sides) {
+      checkPanel(new Vector3(24*side,0,-13.31),new Vector3(24*side,.974,-14.438));
+      checkPanel(new Vector3(27.5*side,0,11.93*side),new Vector3(27.5*side,.974,10.802*side));
+      drums.push([24*side,-15.44],[27.5*side,9.8*side]);
+    }
+    for(const [x,z] of millDrums) {
+      const aisle=Math.sign(22-z);
+      checkPanel(new Vector3(x,0,z+2.13*aisle),new Vector3(x,.974,z+1.002*aisle));
+    }
+    const down=new Vector3(0,-1,0);
+    for(const [x,z] of drums) {
+      // The outside radius of a cable flange reaches down to 1.22 m.
+      // Its full sweep must clear the housing and both retaining lips.
+      for(const offset of [-1.6,0,1.6]) {
+        const bottom=new Vector3(x+offset,1.21,z);
+        const [bed]=new Raycaster(bottom,down,0,.25).intersectObjects(fixed,false);
+        assert(bed && bed.distance>.11,'Missing tray below drum at '+bottom.toArray());
+      }
+    }
+  });
+
+  await t.test('the crane stays land on steel ties and the mill wheels ride on their flanges', () => {
+    const children=game.level.group.children;
+    const steel=children.filter(mesh=>mesh.name.startsWith('lvl_steel@'));
+    const runway=children.filter(mesh=>mesh.name.startsWith('lvl_hoist@'));
+    function elevation(meshes,x,y,z,dy) {
+      const ray=new Raycaster(new Vector3(x,y,z),new Vector3(0,Math.sign(dy),0),0,Math.abs(dy));
+      const [hit]=ray.intersectObjects(meshes,false);
+      assert(hit,'Missing steelwork at '+ray.ray.origin.toArray());
+      return hit.point.y;
+    }
+    for(const side of sides) {
+      const h=side<0?14:16;
+      // Check both halves of the cross tie under each stay.
+      for(const [x,y,z] of [[29.9*side,h+2.22,-7*side],[11.9*side,h+4.64,-7*side-1.6]]) {
+        for(const t of sides) {
+          const top=elevation(steel,x,y+.13,z+.18*t,-.14);
+          assert(Math.abs(top-y)<.045);
+        }
+      }
+      for(const x of [-10.4,4.8]) for(const t of sides) {
+        const u=x+.215*side,z=22+.491*t;
+        const wheel=elevation(steel,u,6.46,z,.13);
+        const flange=elevation(runway,u,6.6,z,-.14);
+        assert(Math.abs(wheel-flange)<.004,'Separated wheel at '+[u,z]);
+      }
     }
   });
 

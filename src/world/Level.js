@@ -8,6 +8,7 @@ import { NIGHT, applyNight, gradeSkyReflection, matchConditions } from './Condit
 import { yardLines, crossover, switchId } from './DepotStationery.js';
 import { officeDesks, officeDoors, officeFiles } from './DepotOffice.js';
 import { dressDepot } from './DepotDetail.js';
+import { drySide } from './ContainerSkin.js';
 import * as THREE from 'three';
 import { MAPS } from './Maps.js';
 import { build as caldera } from './maps/caldera.js';
@@ -521,7 +522,7 @@ export class Level {
     }
   }
 
-  container(x, z, rot, color = 'containerRed', y = 0, open = false) {
+  container(x, z, rot, color = 'containerRed', y = 0, open = false, { fluted = false } = {}) {
     const L = 6.06, W = 2.44, H = 2.59, t = 0.06;
     const m = this.mats.get(color);
     const c = Math.cos(rot), s = Math.sin(rot);
@@ -531,7 +532,12 @@ export class Level {
     const post = 0.18, corner = 0.08 + post / 2, railLength = L - 2 * corner;
     for (const side of [-1, 1]) {
       const [cx, cz] = local(0, side * (W / 2 - t / 2));
-      this.box(m, cx, y + H / 2, cz, L - 0.2, H - 0.2, t, { rot, uv: 2.6, surface: 'metal', map: false });
+      this.box(m, cx, y + H / 2, cz, L - 0.2, H - 0.2, t, { rot, uv: 2.6, surface: 'metal', map: false, render: !fluted });
+      if (fluted) {
+        const phase = Math.round(cx*7 + cz*3 + y) & 7;
+        this.mesh(m, drySide(side, false, phase).rotateY(rot).translate(x, y, z));
+        if (open) this.mesh('containerWhite', drySide(side, true, phase).rotateY(rot).translate(x, y, z));
+      }
       // Top + bottom side rails.
       const [rx, rz] = local(0, side * (W / 2 - 0.06));
       this.box('metalDark', rx, y + H - 0.1, rz, railLength, 0.18, 0.14, nc);
@@ -637,23 +643,31 @@ export class Level {
 
   /** Wooden pallet (1.2 x 0.8 x 0.144); stack of n. Single collider for the stack. */
   pallets(x, z, rot, n = 1, opt = {}) {
-    const c = Math.cos(rot), s = Math.sin(rot);
-    const L = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
-    const o = { rot, collide: false, nav: false, map: false, uv: 0.8 };
+    // An 800 × 1200 deck has 11 boards over 9 blocks. Wide freight
+    // gets a square industrial skid with two more deck boards.
+    const width = opt.wide ? 1.2 : .8;
     for (let k = 0; k < n; k++) {
-      const y = k * 0.145 + (opt.y ?? 0);
-      const r2 = rot + (rnd() - 0.5) * 0.06;
-      for (const lz of [-0.35, 0, 0.35]) { const [px, pz] = L(0, lz); this.box('planks', px, y + 0.01, pz, 1.2, 0.022, 0.1, { ...o, rot: r2 }); }
-      for (const lz of [-0.35, 0, 0.35]) for (const lx of [-0.55, 0, 0.55]) { const [px, pz] = L(lx, lz); this.box('woodDark', px, y + 0.06, pz, 0.1, 0.078, 0.1, o); }
-      for (let i = 0; i < 7; i++) {
-        const lx = -0.55 + i * (1.1 / 6);
-        const [px, pz] = L(lx, 0);
-        this.box('planks', px, y + 0.122, pz, 0.1, 0.022, 0.8, { ...o, rot: r2, uv: 1.1 });
+      const y = k * .144 + (opt.y ?? 0);
+      const yaw = rot + (opt.skew ?? (rnd() - .5) * .06);
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      const timber = (lx, ly, lz, w, h, d, mat = 'planks') =>
+        this.box(mat, x + lx*c + lz*s, y + ly, z - lx*s + lz*c, w,h,d,
+          {rot:yaw, collide:false, nav:false, map:false, uv:1.1});
+      for (const i of [-1,0,1]) {
+        const u = i*.5275, v = i*(width/2-.05);
+        timber(0,.011,v,1.2,.022,i ? .1 : .145);
+        for (const j of [-1,0,1]) timber(j*.5275,.061,v,.145,.078,i ? .1 : .145,'woodDark');
+        timber(u,.111,0,.145,.022,width);
+      }
+      const edge = width/2-.0725, count = opt.wide ? 3 : 2;
+      for (let i=-count;i<=count;i++) {
+        const broad = !i || Math.abs(i) === count;
+        timber(0,.133,edge*i/count,1.2,.022,broad ? .145 : .1);
       }
     }
-    const h = n * 0.145;
-    if (opt.collide !== false) this.game.physics.addStaticBox(V(x, (opt.y ?? 0) + h / 2, z), V(0.6, h / 2, 0.4), new THREE.Quaternion().setFromAxisAngle(UP, rot), { surface: 'wood' });
-    if (h > 0.3 && !opt.y) { const pg = new THREE.BoxGeometry(1.2, h, 0.8); pg.applyMatrix4(new THREE.Matrix4().makeRotationY(rot).setPosition(x, h / 2, z)); this.navGeos.push(pg); }
+    const h = n * .144;
+    if (opt.collide !== false) this.game.physics.addStaticBox(V(x, (opt.y ?? 0) + h / 2, z), V(0.6, h / 2, width/2), new THREE.Quaternion().setFromAxisAngle(UP, rot), { surface: 'wood' });
+    if (h > 0.3 && !opt.y) { const pg = new THREE.BoxGeometry(1.2, h, width); pg.applyMatrix4(new THREE.Matrix4().makeRotationY(rot).setPosition(x, h / 2, z)); this.navGeos.push(pg); }
     if (!opt.y) this.blob(x, z, 1.7, 1.3, rot, 0.012, 0.5);
     return h;
   }
@@ -1105,26 +1119,33 @@ export class Level {
     }
     for (let i = 0; i < 4; i++) {
       const bx = x - L / 2 + 0.8 + i * 1.5;
-      for (const [shelfY, p] of [[0.19, 0.85], [1.34, 0.6]]) {
+      for (const [shelfY, p] of [[.195,.85], [1.345,.6]]) {
         if (rnd() > p) continue;
-        this.pallets(bx, z, Math.PI / 2 + rand(-0.04, 0.04), 1, { y: shelfY, collide: false });
+        const yaw = Math.PI / 2 + rand(-.01,.01), skew = rand(-.006,.006);
         const r = rnd();
-        if (r < 0.55) {
-          // Load of scanned timber crates (instanced) instead of a flat box; one clean collider for the load.
-          const y0 = shelfY + 0.145;
-          for (const dz of [-0.31, 0.31]) this.prop('rackCrate', bx + rand(-0.04, 0.04), z + dz, Math.PI / 2 + rand(-0.08, 0.08), { y: y0, mount: true });
-          const stacked = rnd() < 0.5;
-          if (stacked) this.prop('rackCrate', bx, z + rand(-0.15, 0.15), Math.PI / 2 + rand(-0.2, 0.2), { y: y0 + 0.46, mount: true });
-          const halfHeight = stacked ? 0.46 : 0.23;
-          this.game.physics.addStaticBox(V(bx, y0 + halfHeight, z), V(0.4, halfHeight, 0.62), null, { surface: 'wood' });
-        }
-        else if (r < 0.85) {
-          // Stack of cardboard boxes (instanced).
-          for (let k = 0; k < 4; k++) this.prop('cardboard', bx + (k % 2 - 0.5) * 0.44, z + rand(-0.15, 0.15), rand(-0.1, 0.1), { y: shelfY + 0.145 + Math.floor(k / 2) * 0.34, mount: true });
-          this.game.physics.addStaticBox(V(bx, shelfY + 0.145 + 0.34, z), V(0.45, 0.34, 0.3), null, { surface: 'fabric' });
+        // The scanned timber crate is 1163 mm long. Two drums also
+        // overhang an 800 mm deck. Supply the right footprint for each load.
+        const y = shelfY + this.pallets(bx,z,yaw,1,{y:shelfY, collide:false, skew, wide:r<.55 || r>=.85});
+        const size = key => this.props?.[key]?.size.y;
+        if (r < .55) {
+          const h = size('rackCrate') ?? .464;
+          for (const dz of [-.282,.282]) this.prop('rackCrate', bx+rand(-.004,.004), z+dz,
+            Math.PI/2+rand(-.014,.014), { y, mount:true });
+          const stacked = rnd() < .5;
+          if (stacked) this.prop('rackCrate', bx,z+rand(-.12,.12),Math.PI/2+rand(-.038,.038),{y:y+h,mount:true});
+          const halfHeight = stacked ? h : h/2;
+          this.game.physics.addStaticBox(V(bx,y+halfHeight,z),V(.586,halfHeight,.552),null,{surface:'wood'});
+        } else if (r < .85) {
+          // The unsealed scan has one raised flap. Set the next box on
+          // the broad closed face, allowing that flap to compress.
+          const h = (size('cardboard') ?? .339) - .010;
+          for (let k=0;k<4;k++) this.prop('cardboard', bx + (k%2-.5)*.398, z-.033+rand(-.037,.037),
+            rand(-.016,.016), {y:y+Math.floor(k/2)*h, mount:true});
+          this.game.physics.addStaticBox(V(bx,y+h,z), V(.395,h,.285), null, {surface:'fabric'});
         } else {
-          for (let k = 0; k < 2; k++) this.prop('barrel3', bx + (k - 0.5) * 0.55, z, rand(0, 6), { y: shelfY + 0.145, mount: true });
-          this.game.physics.addStaticBox(V(bx, shelfY + 0.145 + 0.47, z), V(0.6, 0.47, 0.32), null, { surface: 'metal' });
+          const scale=.91, h = (size('barrel3') ?? .93)*scale;
+          for (const i of [-1,1]) this.prop('barrel3',bx+i*.299,z,rand(0,6),{y,scale,mount:true});
+          this.game.physics.addStaticBox(V(bx,y+h/2,z), V(.59,h/2,.296), null,{surface:'metal'});
         }
       }
     }

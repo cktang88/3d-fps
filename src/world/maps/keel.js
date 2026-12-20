@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { crewFinish, frostFinish, saltFinish, shipwayFinish, treadFinish } from './KeelWeather.js';
-import { ageSign, signMaterial, signPanel } from './Signage.js';
+import { equipmentMarkings } from './KeelMarkings.js';
 import { dressKeel, sculpt } from './KeelDetail.js';
 import { berthGates, deckHousing, fitDryDock, freightDecks, millDrums, screenDepth, screenZ, yardBox } from './KeelLanes.js';
-import { equipmentLabels, gateTurns, gearStores, yardSheetHeight } from './KeelOperations.js';
+import { gearStores } from './KeelOperations.js';
 import { berthExterior, berthPitch } from './KeelBerths.js';
 
 const V = (x,y,z) => new THREE.Vector3(x,y,z);
@@ -14,124 +14,8 @@ const half = Math.PI / 2;
 const face = s => s > 0 ? 0 : Math.PI;
 const steel = 'steel', dark = 'metalDark', warm = 'light', cool = 'lightCool';
 
-// Yard plates, hull numbers and inspection stickers share one draw per zone.
-function plates(level) {
-  const c = document.createElement('canvas');
-  c.width = 1024; c.height = yardSheetHeight;
-  const ctx = c.getContext('2d');
-  const ink = '#1a303a', white = '#ebe7d6', orange = '#e7ac45';
-  const fill = (m,x,y,w,h) => { ctx.fillStyle = m; ctx.fillRect(x,y,w,h); };
-  const text = (m,str,x,y,size,w,face='Arial, sans-serif') => {
-    ctx.fillStyle=m; ctx.font='bold '+size+'px '+face; ctx.fillText(str,x,y,w);
-  };
-  const signs = [
-    ['KEEL','MARINE SALVAGE'],['RIGGING','CRANE OPERATIONS'],['CUT','HULL SECTION'],
-    ['PORT','CREW BERTH'],['STBD','CREW BERTH'],['ICEWAY','UPPER DECK'],['RIBS','SHIPWAY'],
-    ['MILL','MACHINE HALL'],['SHEAR','HULL SECTION'],['HAUL','MOORING WINCH'],
-    ['STOP','CHECK OVERHEAD CLEARANCE'],['CAUTION','FALL HAZARD  /  KEEP OFF RAIL'],
-    ['FUEL','DIESEL STORAGE'],['POWER','ELECTRICAL EQUIPMENT'],['DRY BAY','REPAIR BERTH'],['LIFT','DECK HOIST'],
-  ];
-  signs.forEach(([name,caption],i) => {
-    const y=(i%8)*128, x=i<8?0:512, no=String(i+1).padStart(2,'0');
-    ctx.save(); ctx.translate(x,y);
-    fill(ink,0,0,512,128);
-    if (i>=10 && i<=13) {
-      // Hazard symbols and statutory wording occupy the same yellow
-      // panels as before. Move inventory numbers to the small asset line.
-      fill(orange,5,5,502,118); fill(ink,117,15,2,98);
-      ctx.fillStyle = ink;
-      ctx.beginPath(); ctx.moveTo(62,17); ctx.lineTo(108,100); ctx.lineTo(16,100); ctx.fill();
-      ctx.fillStyle=orange;
-      ctx.beginPath(); ctx.moveTo(62,30); ctx.lineTo(97,94); ctx.lineTo(27,94); ctx.fill();
-      if (i===12) {
-        // Flame rising from the baseline of the pictogram.
-        ctx.fillStyle=ink; ctx.beginPath(); ctx.moveTo(53,83);
-        ctx.bezierCurveTo(39,71,60,61,58,49);
-        ctx.bezierCurveTo(68,54,62,63,68,65);
-        ctx.bezierCurveTo(72,62,72,59,71,55);
-        ctx.bezierCurveTo(85,74,78,80,70,83);
-        ctx.bezierCurveTo(71,77,66,74,63,68);
-        ctx.bezierCurveTo(62,76,54,78,58,83); ctx.fill();
-        fill(ink,43,85,39,3);
-      } else if(i===13) {
-        ctx.fillStyle=ink; ctx.beginPath(); ctx.moveTo(61,46);
-        for(const [u,v] of [[71,46],[63,63],[75,63],[54,89],[60,69],[50,69]]) ctx.lineTo(u,v);
-        ctx.fill();
-      } else text(ink,'!',54,88,53,17);
-      text(ink,name,133,83,79,i===12?205:332);
-      fill(ink,132,91,354,22); text(white,caption,139,108,16,276);
-      text(orange,'YD-'+no,427,108,13,54,'monospace');
-      if(i===12) {
-        fill('#9f3d23',346,23,135,58);
-        text(white,'NO OPEN',357,48,21,114);
-        text(white,'FLAMES',358,72,24,114);
-      }
-    } else if(i===9) {
-      // Manufacturer's plate, separate from the yard wayfinding system.
-      fill('#b2b1a5',5,5,502,118); fill(ink,8,8,496,112);
-      text(white,name,27,83,80,210); text(orange,caption,28,106,19,199);
-      fill('#c8c5b3',243,16,244,96);
-      ['TYPE','LINE PULL','MAX SPEED','MODEL'].forEach((key,k)=>{
-        const v=17+k*24;
-        fill(ink,243,v-1,244,1); fill(ink,353,v,1,24);
-        text(ink,key,250,v+17,13,96);
-        text(ink,[no,'160 kN','18 rpm','KS-74068'][k],365,v+18,17,109,'monospace');
-      });
-    } else {
-      fill(white,9,9,494,110); fill(ink,12,12,488,104);
-      text(white,name,29,86,85,325);
-      text('#dfbc83',caption,31,107,15,290,'monospace');
-      fill(white,368,14,130,100);
-      text(ink,no,382,89,76,99,'monospace');
-      text(ink,'DOCK YARD',395,107,13,76);
-    }
-    ageSign(ctx,0,0,512,128,848+i,'salt');
-    ctx.restore();
-  });
-  // One extra row of square and half-width cells serves both berths.
-  for (const i of [0,1]) {
-    const x=i*128;
-    fill(i?'#1e5268':'#933e2b',x,1024,128,128);
-    text(white,i?'B':'A',x+24,1123,103,82);
-    text(white,i?'STBD':'PORT',x+39,1141,15,52,'monospace');
-    ageSign(ctx,x,1024,128,128,811+i,'salt');
-    const col=256+i*192;
-    fill('#e2dac5',col,1024,192,128);
-    text(ink,'MAINTENANCE NOTICE',col+9,1046,16,174);
-    fill(ink,col+9,1051,173,2);
-    text(ink,i?'ICEWAY 06    /    DECK':'MILL 08    /    MACHINE HALL',col+10,1068,12,171);
-    text(ink,i?'Heater cable   /   inspect':'Trap and valve   /   inspect',col+10,1089,11,158);
-    text(ink,i?'Clear drains   /   verify':'Steam return   /   test',col+10,1106,11,158);
-    fill('#842c20',col+9,1114,173,19);
-    text(white,'SHIFT  02    06:00 - 14:00',col+16,1128,13,154,'monospace');
-    ageSign(ctx,col,1024,192,128,814+i,'paper');
-  }
-  fill('#254f65',640,1024,128,128);
-  text(white,'FROST',656,1076,30,96);
-  text(white,'R-404A',655,1119,34,98,'monospace');
-  ageSign(ctx,640,1024,128,128,721,'salt');
-  for(const i of [0,1]) {
-    fill(orange,768,1024+i*64,256,64);
-    text(ink,i?'ICEWAY  >':'<  STEAM  >',788,1071+i*64,43,215);
-    ageSign(ctx,768,1024+i*64,256,64,721+i,'salt');
-  }
-  const regions = equipmentLabels(ctx,fill,text);
-  const atlas = signMaterial(c,'shipyard',0.12,0.66);
-  const extra=[[0,1024,128,128],[128,1024,128,128],[256,1024,192,128],[448,1024,192,128],
-    [640,1024,128,128],[768,1024,256,64],[768,1088,256,64]];
-  return (id,x,y,z,w,a=0) => {
-    const region=regions[id] ?? extra[id-16] ?? (signs[id] && [id<8?0:512,(id%8)*128,512,128]);
-    if (!region) throw Error('Unknown yard marking '+id);
-    const [u,v,width,height]=region;
-    const g = signPanel(w,w*height/width), uv = g.attributes.uv;
-    for (let i=0;i<uv.count;i++) uv.setXY(i,(u+2+uv.getX(i)*(width-4))/c.width,
-      1-(v+2+(1-uv.getY(i))*(height-4))/c.height);
-    level.mesh(atlas,g.rotateY(a).translate(x,y,z),trim);
-  };
-}
-
 export function build(level) {
-  const plate = plates(level), box = level.box.bind(level), beam = level.beam.bind(level);
+  const plate = equipmentMarkings(level), box = level.box.bind(level), beam = level.beam.bind(level);
   const prop = level.prop.bind(level), pipe = level.cyl.bind(level), light = level.interiorLight.bind(level);
   const art = (m,x,y,z,w,h,d) => box(m,x,y,z,w,h,d,trim);
   const solid = (m,x,z,w,h,d) => box(m,x,h/2,z,w,h,d);
@@ -201,8 +85,8 @@ export function build(level) {
     solid(m,x,z,w,h,d);
     if (cap) art(cap,x,h,z,w+0.09,0.08,d+0.08);
     art(dark,x,foot/2-0.01,z,w+0.04,foot+0.02,d+0.04);
-    art(safety,x,h-0.27,z,w+0.036,0.09,d+0.036);
-    for (const s of sides) art(steel,x+w*0.4*s,h/2,z,0.09,h-0.04,d+0.07);
+    if (cap) art(steel,x,h-.06,z,w+.012,.026,d+.012);
+    for (const s of sides) art(steel,x+w*.4*s,h/2,z,.037,h-.04,d+.028);
     level.blob(x,z,w+1.65,d+1.65);
   }
   function winch(x,z,flip=1) {
@@ -210,40 +94,35 @@ export function build(level) {
     // One data plate per machine. Face the mill aisle or the open
     // rigging yard, clear of the bulkheads behind the outdoor winches.
     const aisle = mill ? Math.sign(22-z) : z < -14 ? 1 : Math.sign(z);
-    // The indoor drums turn inside a recessed steel tray. Keep the solid
-    // case and drum proxies intact for traversal, cover and the minimap.
-    box(teal,x,0.75,z,4.4,1.5,2,{render:!mill});
+    // Every flange needs the full sweep inside a recessed tray, including
+    // the four stopped winches outdoors. Keep the original solid proxies.
+    box(teal,x,0.75,z,4.4,1.5,2,{render:false});
     art(dark,x,0.2,z,4.5,0.34,2.1);
-    box(dark,x,2.15,z,3.2,1.19,1.18,{render:!mill});
-    if (mill) {
-      const casing = { ...trim, cast:true };
-      box(teal,x,0.52,z,4.4,1.04,2,casing);
-      box(dark,x,1.056,z,3.2,0.032,1.72,casing);
-      // 3.66 × 1.72 m opening, clearing the flange rims and rotating spokes.
-      for (const s of sides) {
-        box(teal,x+s*2.015,1.27,z,0.37,0.46,2,casing);
-        box(teal,x,1.27,z+s*0.93,3.66,0.46,0.14,casing);
-        // Return the steel lip over the inner faces without touching the spokes.
-        art(steel,x+s*2.06,1.5,z,0.48,0.17,2.14);
-        art(steel,x,1.5,z+s*0.955,3.64,0.17,0.23);
-      }
-      pipe(steel,V(x-2.1,2.18,z),V(x+2.1,2.18,z),0.46,16,trim);
-      pipe(steel,V(x-1.48,2.18,z),V(x+1.48,2.18,z),0.675,32,trim);
-    } else {
-      art(steel,x,1.5,z,4.6,0.17,2.14);
-      pipe(steel,V(x-2.1,2.18,z),V(x+2.1,2.18,z),0.68,16,trim);
+    box(dark,x,2.15,z,3.2,1.19,1.18,{render:false});
+    const casing = { ...trim, cast:true };
+    box(teal,x,0.52,z,4.4,1.04,2,casing);
+    box(dark,x,1.056,z,3.2,0.032,1.72,casing);
+    // 3.66 × 1.72 m opening, clearing the flange rims and rotating spokes.
+    for (const s of sides) {
+      box(teal,x+s*2.015,1.27,z,0.37,0.46,2,casing);
+      box(teal,x,1.27,z+s*0.93,3.66,0.46,0.14,casing);
+      // Return the steel lip over the inner faces without touching the spokes.
+      art(steel,x+s*2.06,1.5,z,.48,.068,2.14);
+      art(steel,x,1.5,z+s*0.955,3.64,.068,.23);
     }
-    for (let i=-10;i<=10;i++) {
-      if (mill && Math.abs(i)<10) continue; // only the two end collars remain fixed
-      pipe('cable',V(x+i*0.13,2.18,z),V(x+i*0.13+0.091,2.18,z),0.73,16,trim);
+    pipe(steel,V(x-2.1,2.18,z),V(x+2.1,2.18,z),0.46,16,trim);
+    pipe(steel,V(x-1.48,2.18,z),V(x+1.48,2.18,z),0.675,32,trim);
+    // Two end collars retain the continuous winding in KeelDetail.
+    for (const s of sides) {
+      pipe('cable',V(x+1.39*s,2.18,z),V(x+1.47*s,2.18,z),.713,32,trim);
     }
     for (const s of sides) {
       const u = x+s*1.6;
-      pipe(safety,V(u-0.12,2.18,z),V(u+0.12,2.18,z),0.96,20,trim);
-      pipe(dark,V(u-0.145,2.18,z),V(u+0.145,2.18,z),0.81,20,trim);
+      pipe(safety,V(u-.041,2.18,z),V(u+.041,2.18,z),.943,32,trim);
+      pipe(dark,V(u-.052,2.18,z),V(u+.052,2.18,z),.831,32,trim);
       art(oxide,x+s*1.99,1.92,z,0.25,0.86,1.25);
-      art(safety,x+s*1.99,1.27,z,0.28,0.12,2.05);
-      if (s===aisle) plate(9,x,.974,z+1.018*s,1.74,face(s));
+      art(steel,x+s*1.99,1.27,z,.268,.043,2.012);
+      if (s===aisle) plate('drum',x,.974,z+1.002*s,.159,face(s));
       const end = x + s * 2.12;
       const disc = (mat,y,offset,r,depth,count=14) =>
         pipe(mat,V(end+s*offset,y,z),V(end+s*(offset+depth),y,z),r,count,trim);
@@ -253,23 +132,23 @@ export function build(level) {
       disc(steel,2.18,0.106,0.17,0.047,8);
       for (let i=0;i<8;i++) {
         const v = z+Math.sin(i*Math.PI/4)*0.325, y = 2.18+Math.cos(i*Math.PI/4)*0.325;
-        pipe(white,V(end+s*0.04,y,v),V(end+s*0.095,y,v),0.035,6,trim);
+        pipe(white,V(end+s*0.04,y,v),V(end+s*.065,y,v),.018,6,trim);
       }
       art(steel,x+2.21*s,0.91,z,0.05,0.92,1.62);
       art(teal,x+2.24*s,0.91,z,0.03,0.87,1.54);
-      for (let i=0;i<4;i++) art(dark,x+2.26*s,0.57+i*0.081,z+0.12*s,0.04,0.05,1.04);
+      for (let i=0;i<6;i++) art(dark,x+2.256*s,.596+i*.037,z+.12*s,.012,.014,.647);
       // The feed enters at the motor end. The opposite end supports
       // the idler bearing and has a ventilated, closed service cover.
       if (s===Math.sign(x)) {
-        plate(13,x+2.28*s,1.11,z+0.12*s,0.75,s*half);
-        art(dark,x+2.266*s,0.9,z-0.56*s,0.052,0.59,0.162);
+        plate('shock',x+2.257*s,1.11,z+0.12*s,.078,s*half);
+        art(dark,x+2.26*s,.93,z-.56*s,.018,.257,.087);
         for (let i=0;i<3;i++) {
-          const y=.71+i*.19, cz=z-.56*s;
-          pipe(steel,V(x+2.282*s,y,cz),V(x+2.329*s,y,cz),.059,8,trim);
-          pipe([teal,brass,oxide][i],V(x+2.327*s,y,cz),V(x+2.36*s,y,cz),.045,8,trim);
+          const y=.85+i*.079, cz=z-.56*s;
+          pipe(steel,V(x+2.267*s,y,cz),V(x+2.281*s,y,cz),.026,8,trim);
+          pipe([teal,brass,oxide][i],V(x+2.28*s,y,cz),V(x+2.297*s,y,cz),.017,8,trim);
         }
       }
-      for (let i=0;i<6;i++) art(dark,x+1.53*flip,0.58+i*0.105,z+1.02*s,0.63,0.052,0.04);
+      for (let i=0;i<6;i++) art(dark,x+1.53*flip,.578+i*.039,z+1.004*s,.463,.014,.013);
     }
     level.blob(x,z,6.7,3.55);
   }
@@ -281,12 +160,12 @@ export function build(level) {
       cover(dark,u,z,0.97,1.21,1.24);
       // The fixed collar below the fourth cross brace marks the hook's
       // working height and retains the original painted trim bounds.
-      art(safety,u,8.34,z,0.68,0.23,1.03);
+      art(steel,u,8.34,z,.638,.042,.992);
       for (let k=1;k<h-1;k+=2.5) {
-        art(dark,u,k,z,0.65,0.19,1);
+        art(dark,u,k,z,.611,.045,.976);
         // Opposing diagonals mount on opposite sides of each upright.
         const faceZ=z+t*0.11;
-        beam(safety,V(x+t*1.2,k,faceZ),V(x-t*1.2,k+2.5,faceZ),0.14,0.15);
+        beam(safety,V(x+t*1.2,k,faceZ),V(x-t*1.2,k+2.5,faceZ),.069,.078);
       }
     }
     box(oxide,x,h,z,4.2,2.74,3.68,upper);
@@ -294,18 +173,31 @@ export function build(level) {
     for (const t of sides) art(steel,x+t*1.48,h+0.15,z,0.12,1.43,3.78);
     art(snow,x,h+1.45,z,4.39,0.17,3.92);
     const top = V(x,h+6.1,z), end = V(x+13*s,h+4,z-1.6);
-    beam(teal,V(x,h,z),top,0.36,0.39);
-    beam(safety,V(x-5*s,h+1.58,z),end,0.64,0.68);
-    pipe(dark,top,end,0.067,8,trim);
-    pipe(dark,top,V(x-5*s,h+1.58,z),0.064,8,trim);
-    for (const t of sides) for (let k=0;k<=10;k++) {
-      const p = V(x-5*s,h+1.58,z).lerp(end,k/11);
-      const q = V(x-5*s,h+1.58,z).lerp(end,(k+1)/11);
-      beam(safety,p.add(V(0,t*0.69,t*0.065)),q.add(V(0,-t*0.69,t*0.065)),0.11,0.13);
+    // A through-truss has two braced sides. Keep the space between
+    // them open. The falls pass between the end ties to the head block.
+    const heel=V(x-5*s,h+1.58,z), tip=end.clone().add(V(0,.64,0));
+    beam(teal,V(x,h,z),top,.196,.205);
+    pipe(dark,top,tip,.021,7,trim);
+    pipe(dark,top,heel.clone().add(V(0,.64,0)),.021,7,trim);
+    const point=(i,y,t)=>heel.clone().lerp(end,i/11).add(V(0,y*.64,t*.35));
+    for (const t of sides) {
+      for (const y of sides) beam(oxide,point(0,y,t),point(11,y,t),.083,.096);
+      for(let i=0;i<11;i++) {
+        const rise=i%2?1:-1;
+        beam(safety,point(i,rise,t),point(i+1,-rise,t),.056,.059);
+      }
+      for (const i of [0,11]) beam(oxide,point(i,-1,t),point(i,1,t),.079,.087);
     }
-    for (const t of sides) beam(oxide,V(x-5*s,h+1.58+t*0.69,z),end.clone().add(V(0,t*0.69,0)),0.18,0.13);
+    for(let i=0;i<=11;i++) {
+      const y=i%2?1:-1;
+      beam(steel,point(i,y,-1),point(i,y,1),.065,.071);
+    }
+    // Both tension stays terminate on the upper ties. The diagonal
+    // sequence starts low at the heel, so close that frame here.
+    beam(steel,point(0,1,-1),point(0,1,1),.065,.071);
+    for(const p of [heel,end]) art(steel,p.x,p.y,p.z,.234,.316,.745);
     hoists.push(end);
-    art(warm,x,h+6.25,z,0.19,0.18,0.21);
+    art(warm,x,h+6.157,z,.121,.122,.121);
   }
 
   box(snow,0,-0.4,0,90,0.8,68,{baseGround:true, map:false,uv:3.5});
@@ -315,7 +207,7 @@ export function build(level) {
   art(shipwayFinish(level),0,0,0,42,0.014,16);
   for (const s of sides) {
     // Seat the outer six metres beyond the last sleeper in the snow.
-    art(steel,0,0.020,s*4.5,48,0.046,0.12);
+    art(steel,0,.017,s*4.5,48,.033,.067);
     for (let i=-18;i<=18;i+=2) art('woodDark',i,0.01,s*4.5,0.16,0.014,1.3);
     for (let i=-7;i<=7;i++) {
       const x=i*11;
@@ -346,20 +238,19 @@ export function build(level) {
     crew.userData = {chunk:s<0?'I1':'I2',fill:[0.125,0.143,0.16]};
     level.indoorVolumes.push(crew);
     level.wall('corrugated',36.6*s,-34,36.6*s,34,0,8.5,0.57,berthGates.map(z=>opening(z+34,3.84)),
-      { name:'Crew room', doorFrame:safety });
+      { name:'Crew room', doorFrame:steel });
     level.rainShelter(box('corrugated',40.68*s,5.32,0,7.64,0.25,24.38,upper));
     art(berthSlab,40.68*s,0,0,7.58,0.018,24.36);
     art(teal,44.45*s,1.07,0,0.145,2.18,24.32);
-    art(white,44.41*s,2.13,0,0.157,0.17,24.28);
+    art(white,44.41*s,2.13,0,.157,.061,24.28);
     art(dark,44.39*s,0.17,0,0.19,0.33,24.39);
-    plate(s<0?3:4,44.36*s,1.37,0,3.47,-s*half);
     for (let i=-2;i<=2;i++) {
       const z=i*berthPitch;
-      art(steel,40.68*s,4.97,z,7.65,0.5,0.17);
-      art(dark,40.68*s,4.71,z,7.66,0.085,0.32);
+      art(steel,40.68*s,4.981,z,7.65,.446,.019);
+      art(dark,40.68*s,4.756,z,7.66,.023,.204);
       art(steel,44.32*s,2.32,z+1.97,0.21,4.67,0.14);
-      art(teal,40.79*s,4.59,z,3.61,0.21,0.41);
-      art(i===0?cool:warm,40.79*s,4.47,z,3.44,0.076,0.32);
+      art(teal,40.79*s,4.704,z,1.283,.097,.136);
+      art(i===0?cool:warm,40.79*s,4.645,z,1.18,.029,.079);
     }
     light(41*s,4.24,0,0xa4dfff,39,9);
     for (const z of berthGates) {
@@ -371,18 +262,13 @@ export function build(level) {
       art(snow,35.02*s,5.071,q,2.68,0.079,screenDepth+0.2);
       for (const t of sides) {
         art(steel,35.04*s,4.69,q+t*5.84,2.58,0.31,0.16);
-        art(warm,35.04*s,4.77,q+t*3.29,0.2,0.15,2.76);
+        art(warm,35.04*s,4.81,q+t*3.29,.086,.052,1.132);
       }
-      // The header identifies the gate. The turn panel on its opposite
-      // screen gives both onward routes before the traveler reaches the wall.
-      plate(z<0?1:8,x-s*0.82,2.41,q,2.83,-s*half);
-      for (let j=-2;j<=2;j++) art(dark,x-s*0.826,0.87+j*0.103,q,0.04,0.054,2.72);
-      plate(gateTurns(s,z).join('-'),x+s*.815,1.87,Math.sign(z)*6.64,1.704,s*half);
-      plate(z<0?5:7,37.16*s,4.19,z,2.41,s*half);
+      for (let j=-2;j<=2;j++) art(dark,x-s*.802,.897+j*.052,q,.015,.016,1.122);
       for (const t of sides) {
-        art(safety,38.03*s,0.012,z+1.82*t,2.26,0.005,0.11);
+        art(safety,38.03*s,0.012,z+1.82*t,2.26,.005,.064);
         for (let i=0;i<4;i++)
-          art(white,(37.37+i*0.63)*s,0.013,z+t*1.55,0.34,0.006,0.084);
+          art(white,(37.37+i*0.63)*s,0.013,z+t*1.55,.249,.006,.049);
       }
       light(39*s,3.9,z,0xffb262,36,8);
     }
@@ -394,6 +280,19 @@ export function build(level) {
       }
     }
   }
+  // Welded web and flanges turn together up the hull in the YZ
+  // plane. There is daylight each side of the web above the sole.
+  function rib(x,y,z,top,end) {
+    const dy=top-y, dz=end-z, length=Math.hypot(dy,dz);
+    const section=(w,d,offset)=>{
+      const g=new THREE.BoxGeometry(w,length+.037,d);
+      g.rotateX(Math.atan2(dz,dy));
+      g.translate(x,(y+top)/2-dz*offset/length,(z+end)/2+dy*offset/length);
+      level.mesh(oxide,g,{worldUV:2});
+    };
+    section(.03,.681,0);
+    for(const s of sides) section(.579,.036,s*.332);
+  }
   // A grounded hull opens in two offset cuts. One side of the missing
   // plating remains attached to each rib pair. The open ends cross at zero.
   for (const s of sides) {
@@ -404,40 +303,37 @@ export function build(level) {
         // The rib's own sole plate, flanges and cap replace the cover trim.
         solid(oxide,x,z,0.91,3.8,1.11);
         level.blob(x,z,2.56,2.76);
-        const a=V(x,3.64,z), b=V(x,7.52,10.38*t), c=V(x,10.86,10.88*t);
-        beam(oxide,a,b,0.75,0.8); beam(oxide,b,c,0.75,0.8);
-        beam(steel,V(x,3.45,z-t*0.48),V(x,7.17,9.79*t),0.83,0.13);
-        art(white,x,10.65,10.9*t,0.94,0.49,0.98);
-        for (const y of [1,2.34,3.6]) art(dark,x,y,z,1.02,0.15,1.21);
+        rib(x,3.71,z,7.52,10.38*t);
+        rib(x,7.52,10.38*t,10.86,10.88*t);
+        art(steel,x,10.826,10.88*t,.641,.076,.759);
+        for (const y of [1,3.55]) art(dark,x,y,z,.977,.035,1.16);
       }
       if (i===3.6 || i===18) {
-        art(oxide,x,10.55,0,0.84,0.61,22);
+        art(oxide,x,10.55,0,.031,.68,22);
+        for(const y of [10.211,10.884]) art(oxide,x,y,0,.432,.032,22);
         for (const t of sides) {
-          beam(dark,V(x,8.1,10.4*t),V(x,10.52,t*6),0.31,0.34);
-          art(warm,x,10.22,4*t,0.56,0.14,1.6);
+          beam(dark,V(x,8.1,10.4*t),V(x,10.52,t*6),.123,.151);
         }
       }
     }
     // One continuous sheet and four stringers across the four rib bays.
-    art('containerRed',10.8*s,6.88,9.94*s,19.2,6.4,0.33);
-    for (let k=0;k<4;k++) art(steel,10.8*s,k*1.42+4.55,9.74*s,19.1,0.085,0.13);
-    art(oxide,11*s,10.54,10.78*s,15.3,0.56,0.86);
-    art(snow,11*s,10.87,10.78*s,15.37,0.1,0.91);
-    plate(s>0?0:1,10.78*s,8,9.65*s,7.36,face(-s));
-    for (const t of sides) level.wire(V(s*3.6,10.12,t*7.2),V(s*18,10.12,t*7.2),1.88,0.047);
+    art('containerRed',10.8*s,6.88,9.94*s,19.2,6.4,.048);
+    for (let k=0;k<4;k++) art(steel,10.8*s,k*1.42+4.55,9.869*s,19.1,.048,.099);
+    art(oxide,11*s,10.54,10.78*s,15.3,.556,.038);
+    for(const y of [10.27,10.801]) art(oxide,11*s,y,10.78*s,15.3,.03,.351);
+    art(snow,11*s,10.84,10.78*s,15.37,.078,.374);
+    for (const t of sides) level.wire(V(s*3.6,10.211,t*7.2),V(s*18,10.211,t*7.2),1.88,.013);
     // Cropped armor panels make a diagonal gateway into the hull.
     cover('containerRed',6*s,-4.27*s,1.2,4,8.45,0.32);
     cover(oxide,10.24*s,-1.28*s,7.4,3,1.06);
     for (const t of sides) {
       const z=-1.28*s+t*0.55;
-      plate(s<0?2:8,10.15*s,1.74,z,2.7,face(t));
       level.decalA('leak1',V(12.5*s,1.49,z),V(0,0,t),1.83,2.94);
-      level.decalA('tape',V(10.14*s,0.55,z),V(0,0,t),4.54,0.27);
       for (let k=0;k<2;k++) {
         const x=(7.97+4.52*k)*s;
-        art(steel,x,1.67,z,1,1.17,0.075);
-        for (let j=0;j<6;j++) art(dark,x,1.29+j*0.15,z,0.91,0.094,0.088);
-        for (const a of sides) art(brass,x+a*0.38,2.17,z,0.061,0.057,0.093);
+        art(steel,x,1.62,z,.726,.679,.047);
+        for (let j=0;j<9;j++) art(dark,x,1.374+j*.059,z+t*.019,.651,.024,.021);
+        for (const a of sides) art(steel,x+a*.289,1.918,z+t*.023,.018,.018,.014);
       }
     }
     cover(teal,16*s,-4.96*s,1.42,1.34,3.99);
@@ -447,7 +343,7 @@ export function build(level) {
     cover(tread,4.51*s,4.54*s,4.9,1.14,1.74);
     prop('crate',5.31*s,4.44*s,0.15,{y:1.19,mount:true,scale:0.75});
     tower(24.9*s,-7*s,s>0?16:14,-s);
-    level.container(...yardBox(s));
+    level.container(...yardBox(s),false,{fluted:true});
     winch(27.5*s,9.8*s);
     for (const t of sides) {
       const x=t<0?28.62:27, z=t<0?-15.94:18;
@@ -464,9 +360,9 @@ export function build(level) {
     // A folded replaceable nosing. The leading bevel catches light
     // from above. The back lip returns into the gripped walking face.
     for(let i=0;i<count;i++) {
-      const depth=(i===0 || i===count-1) ? .119 : .061;
+      const depth=(i===0 || i===count-1) ? .061 : .037;
       const g=new THREE.PlaneGeometry(width-.18,1,1,4);
-      const section=[[-.006,-.051],[-.006,.001],[.002,.008],[depth,.008],[depth+.003,-.001]];
+      const section=[[-.003,-.023],[-.003,.001],[.001,.004],[depth,.004],[depth+.002,-.001]];
       for(const [row,[u,v]] of section.entries()) for(let k=0;k<2;k++) {
         const j=row*2+k, side=g.attributes.position.getX(j);
         g.attributes.position.setXYZ(j,side,v,u);
@@ -480,9 +376,6 @@ export function build(level) {
   }
   level.rainShelter(box(teal,0,3.2,-21,22,0.4,7.8));
   art(snow,0,3.4,-21,21.94,0.018,7.74);
-  // Seen while turning out of the narrow ice passage. Direct a
-  // player on foot through the gap to the lower rib yard.
-  plate(6,0,3.196,-24.908,1.326,Math.PI);
   for (const t of sides) art(steel,0,2.99,-21+t*3.67,21.66,0.22,0.38);
   for (const s of sides) {
     flight(19.5*s,-21,-s*half,5.8,8.5,{name:'Top deck'});
@@ -492,31 +385,25 @@ export function build(level) {
         cover(oxide,s*x,z,1.1,3.08,0.95,.28,null);
       }
       box(teal,s*4.4,3.94,z,6.2,1.08,0.34);
-      art(safety,s*4.4,4.46,z,6.32,0.13,0.38);
-      for (const j of [2.36,6.44]) art(steel,s*j,3.95,z,0.145,1,0.407);
+      art(steel,s*4.4,4.479,z,6.24,.032,.379);
+      for (const j of [2.36,6.44]) art(steel,s*j,3.938,z,.066,1.055,.371);
       for (const a of sides) {
-        // From the rib yard the upper route is visible on both sides
-        // of the opening. On the far side only the ice faces the rail.
-        if(a!==t) plate(11,5.246*s,4.061,z+.179*a,1.29,face(a));
-        else if(t>0) plate(5,4.4*s,4.005,z+.179*a,2.14,face(a));
-        level.decalA('tape',V(4.4*s,3.57,z+0.186*a),V(0,0,a),5.68,0.16);
         for (const j of [2.36,6.44]) {
-          for (const y of [3.76,4.21]) pipe(brass,V(j*s,y,z+0.2*a),V(j*s,y,z+0.23*a),0.042,6,trim);
+          for (const y of [3.76,4.21]) pipe(brass,V(j*s,y,z+.184*a),V(j*s,y,z+.196*a),.014,6,trim);
         }
       }
     }
     // The slipway has asphalt patch repairs. The deck is welded
     // plate, scuffed and sanded along the path behind the drives.
-    for (let k=0;k<9;k++) art(steel,(1.08+1.13*k)*s,3.415,-21,0.037,0.017,7.6);
+    for (let k=0;k<9;k++) art(steel,(1.08+1.13*k)*s,3.409,-21,.014,.009,7.6);
     const {z,depth}=deckHousing(s);
     box(oxide,s*3.6,4.69,z,2.45,2.56,depth);
     art(snow,s*3.6,6,z,2.53,0.09,depth+0.05);
-    plate(15,s*3.6,5.17,z+(depth/2+.012)*s,1.46,face(s));
     // One hooded strip per span. Its diffuser and the existing point
     // light share the same centre in plan.
-    art(dark,6*s,2.92,-21,2.34,.16,.47);
-    art(warm,6*s,2.839,-21,2.12,.045,.302);
-    for (const t of sides) art(steel,6*s,2.913,-21+t*.215,2.37,.206,.042);
+    art(dark,6*s,2.947,-21,1.327,.119,.166);
+    art(warm,6*s,2.875,-21,1.18,.036,.108);
+    for (const t of sides) art(steel,6*s,2.921,-21+t*.079,1.33,.122,.009);
     light(6*s,2.56,-21,0xffb24c,32,8);
     cover(ice,16*s,-29.9,10,4.56,6.26);
     for (let j=0;j<4;j++) berg((13.3+j*1.8)*s,7.25,-35.91,1.4,2+j*0.54,1.59,j);
@@ -530,7 +417,7 @@ export function build(level) {
   const hall = new THREE.Box3(V(-20,-1,14),V(14,8,30));
   hall.userData = {chunk:'I0',fill:[0.135,0.11,0.086]};
   level.indoorVolumes.push(hall);
-  const options = {doorFrame:safety,trim:steel,name:'Mill'};
+  const options = {doorFrame:steel,trim:steel,name:'Mill'};
   art('concreteFloor',-3,0,22,33.8,0.017,15.8);
   box('corrugated',-3,8,22,35,0.27,17,upper);
   art(snow,-3,8.16,22,35.1,0.12,17.1);
@@ -539,27 +426,11 @@ export function build(level) {
     level.wall('corrugated',x,14,x,30,0,8,0.4,[opening(8,5.1)],options);
     const bays=s<0 ? [opening(11.6,4.16),opening(27.2,3.5)] : [];
     level.wall('containerBlue',-20,z,14,z,0,8,0.4,bays,options);
-    for (const t of sides) {
-      // From the eastern opening the western trolley lies across the
-      // opposite door. Keep the two boards to either side of the pulley.
-      const westInside = s < 0 && t > 0;
-      if (westInside) {
-        plate(10,x+0.22,5.42,19.31,4.52,half);
-        plate(14,x+0.22,5.42,24.69,4.52,half);
-      } else if(s===t) {
-        // The transfer canopies at both ends meet the hall at 4.92 m.
-        // Mount the signs on the lintels below them, clear of the door.
-        art(dark,x+.485*s,4.448,22,.156,.471,1.672);
-        plate(s>0?7:10,x+.567*s,4.444,22,1.607,s*half);
-      } else plate(7,x-.22,5.42,22,4.12,-half);
-      // The back of the repair bay adjoins the closed stores.
-      if(s<0 || t<0) plate(s>0?14:1,0,5.39,z+t*0.22,4.18,face(t));
-    }
-    art(white,-3,6.71,z,33.8,0.67,0.49);
+    art(white,-3,6.71,z,33.8,.094,.433);
     for (const k of [-18,-12.3,-5,4.93,12.28]) {
       art(oxide,k,3.97,z,0.52,8,0.68);
-      art(safety,k,1.3,z,0.57,0.23,0.71);
-      art(steel,k,4.2,z,.55,.13,.74);
+      art(safety,k,1.163,z,.524,.061,.692);
+      art(steel,k,4.2,z,.55,.034,.74);
     }
     for (const q of [-16.5,-5,6.5]) {
       const v=22+4*s;
@@ -569,26 +440,48 @@ export function build(level) {
     }
   }
   function poleLamp(x,z) {
-    pipe(steel,V(x,7.58,z),V(x,5.88,z),0.046,6,trim);
-    art(teal,x,5.84,z,2.59,0.28,0.65);
-    art(warm,x,5.67,z,2.42,0.09,0.5);
+    pipe(steel,V(x,7.58,z),V(x,5.772,z),.014,6,trim);
+    art(teal,x,5.777,z,1.536,.149,.226);
+    art(warm,x,5.689,z,1.422,.039,.158);
   }
   for (const x of [-10.4,4.8]) {
-    art(safety,x,6.94,22,0.48,0.86,15.8);
-    art(safety,x,6.56,22,0.79,0.13,16);
-    for (let i=0;i<6;i++) art(dark,x,6.94,15+i*2.63,0.49,0.69,0.23);
-    box(dark,x,5.78,22,2.15,1.2,1.79,upper);
-    for (const s of sides) pipe(dark,V(x+s*0.74,5.89,22),V(x+s*0.37,4.51,22),0.059,6,trim);
-    art(safety,x,4.42,22,1,0.58,0.86);
-    for (const t of sides) {
-      const a=22+0.45*t;
-      level.decalA('tape',V(x,4.42,a),V(0,0,t),0.94,0.24);
-      art(steel,x+t*0.39,4.41,22,0.088,0.65,0.95);
-      pipe(steel,V(x+t*0.8,5.78,22-0.97),V(x+t*0.8,5.78,22+0.97),0.36,12,trim);
+    // A monorail bridges the mill. Its lower flange carries the trolley
+    // wheels on either side of the web. Leave the runway clear of ribs.
+    art(safety,x,6.94,22,.026,.847,15.86);
+    art(safety,x,7.362,22,.522,.034,15.87);
+    art(safety,x,6.514,22,.592,.039,15.97);
+    for (let i=0;i<6;i++) art(safety,x,7.075,15+i*2.63,.447,.549,.018);
+    for (const t of sides) art(dark,x,6.594,22+t*7.482,.602,.192,.105);
+    box(dark,x,5.78,22,2.15,1.2,1.79,{...upper,render:false});
+    const shaft=(l,r,y,z,radius,m,n=10)=>pipe(m,V(x+l,y,z),V(x+r,y,z),radius,n,trim);
+    art(steel,x,6.234,22,1.792,.046,1.425);
+    for(const s of sides) {
+      art(dark,x+s*.326,6.493,22,.035,.514,1.375);
+      for(const t of sides) {
+        const z=22+t*.491;
+        shaft(s*.141,s*.289,6.643,z,.111,steel,12);
+        shaft(s*.254,s*.367,6.643,z,.044,dark);
+        shaft(s*.365,s*.386,6.643,z,.026,brass,6);
+      }
+      art(teal,x+s*.731,5.899,22,.274,.66,1.272);
+      art(dark,x+s*.732,5.562,22,.315,.036,1.311);
+      shaft(s*.863,s*.953,5.871,22,.251,steel,14);
+      shaft(s*.947,s*.98,5.871,22,.184,dark,14);
+      shaft(s*.97,s*1.024,5.871,22,.078,brass,8);
+      shaft(s*.521,s*.56,5.871,22,.335,safety,16);
+      for(const t of sides) {
+        pipe(dark,V(x+s*.377,5.871,22+t*.273),V(x+s*.23,4.414,22+t*.19),.011,6,trim);
+        art(safety,x+s*.234+t*.056,4.414,22,.018,.397,.448);
+      }
+      shaft(s*.181,s*.286,4.414,22,.191,dark,16);
+      shaft(s*.106,s*.321,4.414,22,.049,steel,8);
     }
-    pipe(dark,V(x,4.18,22),V(x,3.98,22),0.08,8,trim);
-    const hook = new THREE.TorusGeometry(0.204,0.058,6,12,Math.PI*1.54);
-    hook.rotateZ(Math.PI/2).translate(x,3.79,22);
+    shaft(-.612,.612,5.871,22,.274,dark,20);
+    // The lower block carries both sheaves on a common pin.
+    art(safety,x,4.323,22,.391,.278,.363);
+    pipe(dark,V(x,4.212,22),V(x,3.969,22),.049,8,trim);
+    const hook = new THREE.TorusGeometry(.162,.034,8,18,Math.PI*1.54);
+    hook.rotateZ(Math.PI/2).translate(x,3.812,22);
     level.mesh(steel,hook,trim);
   }
   // Cracked concrete, fork tracks and faded markings around the dry bay.

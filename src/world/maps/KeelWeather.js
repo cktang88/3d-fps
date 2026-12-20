@@ -170,9 +170,9 @@ export function crewFinish(level) {
     float gap = abs(abs(slab.y+t*ray.z+.37*(grit.r-.5))-6.4);
     float door = (1.-smoothstep(1.8-blur,1.8+blur,gap))*smoothstep(.04,.25,toward)
       * (1.-smoothstep(.3,4.2,t*ray.y));
-    vec2 ceiling = slab+ray.xz*(4.46/max(ray.y,.01))+.43*(grit.gr-.5);
+    vec2 ceiling = slab+ray.xz*(4.64/max(ray.y,.01))+.43*(grit.gr-.5);
     float lamp = abs(mod(ceiling.y+2.415,4.83)-2.415);
-    float strip = (1.-smoothstep(.02,blur,lamp))*(1.-smoothstep(1.2,2.1,abs(abs(ceiling.x)-40.79)))
+    float strip = (1.-smoothstep(.02,blur,lamp))*(1.-smoothstep(.36,.83,abs(abs(ceiling.x)-40.79)))
       * (1.-smoothstep(9.9,10.6,abs(ceiling.y)));
     // Grit breaks up the return. The dark blast screen above the narrow
     // band of outside snow limits the part of the gate that reflects.
@@ -309,29 +309,34 @@ const glacier = /* glsl */`
     bool fullIce = uUnifyMode < .5;
     // Tilt the bedding across whole blocks. The crossed projections avoid
     // planar streaks along the side walls of the ice passage.
-    vec2 bed = vec2(p.x * .72 + p.z * .59 + p.y * .16, p.y + .145*p.x - .18*p.z);
-    vec2 grain = vec2(p.z*.81 - p.x*.69 + .084*p.y, p.y*.89 + .24*p.z + .1*p.x);
+    vec3 bedX = vec3(.72,.16,.59), bedY = vec3(.145,1.,-.18);
+    vec3 grainX = vec3(-.69,.084,.81), grainY = vec3(.1,.89,.24);
+    vec2 bed = vec2(dot(bedX,p),dot(bedY,p));
+    vec2 grain = vec2(dot(grainX,p),dot(grainY,p));
     vec4 mass = texture2D(uNoise, bed*vec2(.064,.095));
     vec4 sheet = texture2D(uNoise, grain*vec2(.105,.072) + .036*mass.rb);
-    vec2 fold = vec2(bed.x - .34*p.y, bed.y*.56) + .115*(sheet.bg-.5);
+    vec3 foldX = bedX - vec3(0.,.34,0.);
+    vec2 fold = vec2(dot(foldX,p), bed.y*.56) + .115*(sheet.bg-.5);
     vec4 cuts = texture2D(uNoise,fold*.28);
     vec4 skin = fullIce ? texture2D(uNoise,grain*.59 + .029*mass.rg + .044*cuts.rg) : sheet;
     // A stress fracture has a dark core and a thin aerated lip. Use
     // a signed, non-periodic contour, not a line grid or albedo stamp.
-    float band = bed.y + .73*mass.b + .23*sheet.r + .072*cuts.g;
+    float band = bed.y + .73*mass.b + .23*sheet.r + .072*cuts.g + 1.32*(sheet.b-.5);
     // Faults radiate through the cut at different inclinations. Keep
     // their axes straight over metres, with small chips at the edges.
     float fault = .224*fold.x+.23*mass.b+.043*sheet.r+.016*cuts.g;
     float crossCut = .319*grain.x+.137*p.y+.146*sheet.r+.019*skin.r;
     vec2 faults = fract(vec2(fault,crossCut)+.023*abs(cuts.rb-.5))-.5;
-    float side = abs(faults.x)<abs(faults.y) ? faults.x : faults.y;
+    bool mainFault = abs(faults.x)<abs(faults.y);
+    float side = mainFault ? faults.x : faults.y;
     float split = abs(side);
     float width = max(.0008,fwidth(split));
     float mask = smoothstep(.43,.76,sheet.b+.12*mass.g+.11*(cuts.b-.5));
     float core = (1.-smoothstep(.0006,.0038+width,split))*mask*(.009/(.009+width));
     float lip = (1.-smoothstep(.001,.006+width,split))*mask
       *smoothstep(-width,width,side)*(.008/(.008+width));
-    vec2 strata = vec2(band*.062,grain.x*.022);
+    // Interrupt the silt bands where the ice folds across a broken face.
+    vec2 strata = vec2(band*.062,grain.x*.28);
     vec4 silt = fullIce ? texture2D(uNoise,strata) : vec4(0.);
     float layer = smoothstep(.66,.94,silt.a)*smoothstep(.36,.72,sheet.r);
     float pocket = smoothstep(.32,.77,mass.g*.73 + sheet.r*.38);
@@ -345,14 +350,18 @@ const glacier = /* glsl */`
     // A secondary fracture offsets the chipped lip by a few millimetres.
     float plane = .38*cuts.r+.35*sheet.g+.18*skin.r+.09*skin.g;
     float notch = smoothstep(.42,.54,plane);
-    float groove = (1.-smoothstep(.005,.024,split))*mask;
-    float height = .063*sheet.r + .043*mass.g + .029*cuts.r + .014*skin.g
-      + .00125*skin.a + .026*notch*(1.-frost) - .009*groove;
-    // Surface gradient in metres. Suppress the old gravel relief entirely
-    // on clear ice. Keep a little fine grain on wind-packed snow.
-    vec3 sx = cross(dy,n), sy = cross(n,dx);
-    float det = dot(dx,sx);
-    vec3 grad = sign(det)*(dFdx(height)*sx+dFdy(height)*sy)/max(abs(det),1e-9);
+    // The stress crack is a 9 mm smoothstep groove. Take the slope along
+    // the selected fault, softening its shoulder as it goes subpixel.
+    vec3 axis = mainFault ? .224*foldX : .319*grainX + vec3(0.,.137,0.);
+    float t = clamp((split-.005)/.019,0.,1.);
+    float slope = (6.*.009/.019)*t*(1.-t)*mask*sign(side)*(.016/(.016+width));
+    // Read signed slopes in the same two frames as the ice layers. Screen
+    // derivatives of a noisy height shared a slope across 2x2 fragments,
+    // so the reflected sky jumped between squares each time the eye moved.
+    vec3 relief = foldX*(.37*(cuts.g-.5)+.15*(skin.a-.5)) + bedY*.28*(cuts.r-.5)
+      + grainX*(.46*(skin.g-.5)+.35*(sheet.r-.5)) + grainY*(.32*(skin.r-.5)+.27*(sheet.g-.5));
+    vec3 grad = slope*axis + relief*(1.-.6*frost);
+    grad -= n*dot(n,grad);
     vec3 facet = normalize(n-grad*min(1.,.42/max(.001,length(grad))));
     vec3 iceNormal = normalize(mix(mat3(viewMatrix)*facet,normal,.010+.095*frost));
 
@@ -394,10 +403,10 @@ const glacier = /* glsl */`
       // The sculpted faces store crevasse depth in the vertex tint.
       cavity = .22+.78*smoothstep(.025,.743,vColor.r);
     #endif
-    baseIce *= cavity*(.706+.18*sheet.g+.123*skin.g+.147*notch);
+    baseIce *= cavity*(.764+.18*sheet.g+.098*skin.g+.07*notch);
     baseIce *= mix(vec3(.39,.66,.87),vec3(1.),smoothstep(.14,.86,cavity));
     baseIce = mix(baseIce,vec3(.78,.91,.96),.28*lip);
-    baseIce *= (1.-.73*core)*(1.-.39*layer);
+    baseIce *= (1.-.73*core)*(1.-.24*layer);
     vec3 snow = vec3(.79,.878,.941)*(.74+.26*skin.r+.083*skin.g)*mix(.54,1.,cavity);
     // Finish all derivatives and implicit mip choices before selecting
     // the surface. A single fragment quad can straddle the snow line.
