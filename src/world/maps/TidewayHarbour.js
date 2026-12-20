@@ -5227,11 +5227,13 @@ function forecourtFacades(level, d) {
   level.mesh('brick', mergeGeometries(bricks), { worldUV: 2, cast: false });
 }
 
-export function harbourDetail(level, d, put) {
+export function* harbourDetail(level, d, put) {
   const lights = [];
   ferry(d, put);
+  yield;
   glazingMesh(level);
   hullMesh(level);
+  yield;
   berth(d, put);
   // The mast floods' throw onto the ship's side and the quay deck, as
   // logical lights a few metres down their beams: baked, with live
@@ -5252,11 +5254,17 @@ export function harbourDetail(level, d, put) {
   for (const s of sides) for (const x of [-9, -3, 3, 9]) level.interiorLight(x, 4.3, -20 + s * 2.2, 0xeef4ff, 4, 5);
   // The ship's deck floods, each a pool where its beam lands.
   for (const [, , pool, k] of SHIP_FLOODS) level.interiorLight(...pool, 0xfff0e0, k, 8);
+  yield;
   quayInside(d, put);
+  yield;
   farQuay(d, lights);
+  yield;
   containerMesh(level);
+  yield;
   roofs(d, lights);
+  yield;
   terminalFacade(level, d);
+  yield;
   forecourtFacades(level, d);
   // The sea shader reflects these fixed lights as stretched glints. The
   // ones near the hull come first: the gap's water also mirrors the hull

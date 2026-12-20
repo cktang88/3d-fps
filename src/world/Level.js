@@ -19,7 +19,9 @@ import { build as caldera } from './maps/caldera.js';
 import { build as saffron } from './maps/saffron.js';
 import { build as keel } from './maps/keel.js';
 import { build as orchard } from './maps/orchard.js';
-import { build as tideway } from './maps/tideway.js';
+import { TaskBudget } from '../core/TaskBudget.js';
+import { finishDetails } from './DetailQueue.js';
+import { build as tideway, buildSteps as tidewaySteps } from './maps/tideway.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { simplifiedGeometry, triCount } from '../render/Lod.js';
 import { propBatch } from '../render/PropLod.js';
@@ -835,7 +837,26 @@ export class Level {
   }
 
   // ---------------------------------------------------------------- build
+  // Offline bakes, route tests and the running game consume the same
+  // ordered construction steps. Only the interactive path yields to input.
   build() {
+    for (const _ of this.buildSteps()) { /* synchronous */ }
+  }
+
+  async buildForPlay(factory) {
+    const budget = new TaskBudget();
+    this.pendingDetails = [];
+    try {
+      for (const _ of this.buildSteps()) {
+        if (budget.spent) await budget.pause();
+      }
+      this.detailBuild = await finishDetails(this.pendingDetails, this.mapId, factory);
+    } finally {
+      delete this.pendingDetails;
+    }
+  }
+
+  *buildSteps() {
     const B = this.bounds;
     this.mats.mats.cable = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.6, metalness: 0.2 });
     this.mats.mats.cable.name = 'cable';
@@ -859,8 +880,9 @@ export class Level {
 
     if (!this.isDepot) {
       this.bounds = this.mapId === 'keel' ? 46 : 44;
-      builders[this.mapId](this);
-      this.finalize();
+      if (this.mapId === 'tideway') yield* tidewaySteps(this);
+      else builders[this.mapId](this);
+      yield* this.finalizeSteps();
       return;
     }
 
@@ -888,21 +910,35 @@ export class Level {
     this.box('concreteDirty', 37, 0.014, 0, 34, 0.028, 50, { uv: 4, collide: false, map: false });
 
     this.buildPerimeter();
+    yield;
     this.buildWarehouse();
+    yield;
     this.buildOffice();
+    yield;
     this.buildContainerYard();
+    yield;
     this.buildRuins();
+    yield;
     this.buildCourtyard();
+    yield;
     this.buildBackdrop();
+    yield;
     this.buildSpawnScreens();
+    yield;
     this.dressDecals();
+    yield;
     buildSpawnBays(this);
+    yield;
     buildYardWalkway(this);
+    yield;
     buildTransferHall(this);
+    yield;
     buildSidings(this);
+    yield;
     dressDepot(this);
+    yield;
     this.defineSpawns();
-    this.finalize();
+    yield* this.finalizeSteps();
   }
 
   buildPerimeter() {
@@ -1861,10 +1897,15 @@ export class Level {
   }
 
   finalize() {
+    for (const _ of this.finalizeSteps()) { /* synchronous */ }
+  }
+
+  *finalizeSteps() {
     this.spawnZones = spawnRooms(this.mapId, this.spawns);
     const scene = this.game.renderer.scene;
     this.staticBatches = [];
     for (const [mat, { geos }] of this.batches) {
+      yield;
       const castG = geos.filter((x) => x.cast !== false).map((x) => x.g);
       const noCastG = geos.filter((x) => x.cast === false).map((x) => x.g);
       for (const [list, cast] of [[castG, true], [noCastG, false]]) {
@@ -1893,6 +1934,7 @@ export class Level {
           (chunks.get(key) || chunks.set(key, []).get(key)).push(g);
         }
         for (const [key, part] of chunks) {
+          yield;
           const merged = mergeGeometries(part, false);
           if (!merged) { console.warn('merge failed for', mat.name); continue; }
           merged.computeBoundingSphere();

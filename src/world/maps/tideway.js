@@ -247,6 +247,10 @@ export function underpassBatten(edge, light, x) {
 }
 
 export function build(level) {
+  for (const _ of buildSteps(level)) { /* synchronous */ }
+}
+
+export function* buildSteps(level) {
   const box = level.box.bind(level), beam = level.beam.bind(level), cyl = level.cyl.bind(level);
   const prop = level.prop.bind(level), light = level.interiorLight.bind(level);
   const edge = (m, x, y, z, w, h, d) => box(m, x, y, z, w, h, d, trim);
@@ -351,10 +355,12 @@ export function build(level) {
   const stripe = (a, b, y) => edge(gold, (a + b) / 2, y, -25.1, Math.abs(b - a), 0.003, 0.11);
   stripe(-20.235, 20.235, 0.0075);
   for (const s of sides) {
+    yield;
     stripe(s * 21.765, s * 28.5, 0.0075);
     stripe(s * 28.5, s * 41, 0);
   }
   for (const s of sides) {
+    yield;
     // One open lobby per team. Recessing both exits at the wings of
     // the same wall keeps the assembly floor out of the long views.
     slab(s * 40.8, 0, 0.4, 52, 6, towers[0]);
@@ -480,6 +486,7 @@ export function build(level) {
   const print = (...a) => (level.hallPrints ??= []).push(a);
   // The team lobbies are indoor rooms too, floored in the same terrazzo.
   for (const s of sides) {
+    yield;
     const lobby = new THREE.Box3(V(Math.min(33 * s, 40.6 * s), -1, -12.5), V(Math.max(33 * s, 40.6 * s), 5.15, 12.5));
     lobby.userData = { chunk: s > 0 ? 'I1' : 'I2', fill: [0.04, 0.047, 0.056] };
     level.indoorVolumes.push(lobby);
@@ -536,6 +543,7 @@ export function build(level) {
   // Three bays in each team lobby. The pressed seats in TidewayHall
   // have a 630 mm pitch and a 30 mm arm overhang at each end.
   for (const s of sides) {
+    yield;
     box(silver, s * 33.68, 0.25, -4.5, 0.62, 0.50, 1.95, { render: false });
     box(navy, s * 33.42, 0.70, -4.5, 0.10, 0.40, 1.95, { render: false });
   }
@@ -591,6 +599,7 @@ export function build(level) {
     if (fascia) lightbox(fascia,a,3.95,b,1.604,0.205,rot+(side<0?Math.PI:0));
   }
   for (const s of sides) {
+    yield;
     // The clock rooms turn the player across the end of each hall.
     const transfer = 11.7 * s, entry = -5.9 * s;
     const entries = [port(10 + entry, 3.46)];
@@ -725,6 +734,7 @@ export function build(level) {
   const { y: boardY, h: boardH, len: boardL, depth: boardD } = BOARD;
   box(dark, 0, boardY, 0, boardD, boardH, boardL, high);
   for (const s of sides) {
+    yield;
     sign('board', (boardD / 2 + .002) * s, boardY, 0, boardL - .1, boardH - .1, halfPi * s);
   }
 
@@ -736,6 +746,7 @@ export function build(level) {
   edge(satin,-16.66,0.27,-3.108,6.24,0.51,0.096);
   edge(satin,-16.66,5.48,-3.32,5.62,0.16,0.33);
   for (const t of sides) {
+    yield;
     for (let i=-1;i<=1;i++) {
       edge('wood',-16.66+2.61*t+0.158*i,1.88,-3.097,0.094,2.69,0.096);
     }
@@ -765,6 +776,7 @@ export function build(level) {
   // signs stand off the cladding on pins; the name boards stand on the
   // canopies.
   for (const t of sides) {
+    yield;
     const z = -13.93 + t*3.73;
     edge(dark,22.96,1.87,z+t*0.037,4.55,3.43,0.115);
     edge(dark,22.96,0.23,z+t*0.169,4.37,0.28,0.112);
@@ -795,6 +807,7 @@ export function build(level) {
   // folded coping and leave the illuminated strips to the quay side.
   const cladBays = [];
   for (const s of sides) {
+    yield;
     for (const [x, start, end, height] of [
       s < 0 ? [18.35,-15.68,-10.2,3.76] : [17.1,-13.84,-10.2,3.76],
       [8.9, -17.94, s<0?-13.38:-14.55, 2.69],
@@ -827,6 +840,7 @@ export function build(level) {
   // one against the sea wall and one on the terminal side.
   level.rainShelter(box(platform(level, 'steel'), 0, 2.86, -20, 20, 0.28, 5.5, { surface: 'metal' }));
   for (const s of sides) {
+    yield;
     // TidewayPier supplies the complete rail assembly, including both runs.
     level.stairs('metalPainted', 18 * s, -20, -halfPi * s, 4.2, 3, 8, 0, { name: 'Promenade' });
     for (const z of [-21.8, -18.2]) {
@@ -867,11 +881,13 @@ export function build(level) {
   // clips to every second beam. Its light source sits inside the gasket,
   // above the visible lens. Its light pool stays below the deck.
   for (let i = -4; i <= 4; i++) {
+    yield;
     const x=i*2.25;
     edge(silver, x, 2.66, -20, 0.12, 0.17, 5.4);
     if (!(i % 2)) underpassBatten(edge, light, x);
   }
   for (const s of sides) {
+    yield;
     const z = -20 - s, x = 2 * s;
     for (const t of sides) {
       const px = x + t * 0.584;
@@ -896,6 +912,7 @@ export function build(level) {
   }
 
   for (const s of sides) {
+    yield;
     for (const x of [-8.9, -3.48, 3.48, 8.9]) {
       const z = -20 + s * 1.8;
       // Seaward posts carry a pair of lifebuoys in TidewayPier.
@@ -933,6 +950,7 @@ export function build(level) {
   };
   const stopBins = [], stopBags = [], screens = [];
   for (const s of sides) {
+    yield;
     const x = s * 12.6;
     // The old inner totems' colliders, unchanged, now hold the ticket
     // islands that TidewayStreet builds in their footprint.
@@ -959,6 +977,7 @@ export function build(level) {
   bench(0, 15.24, 1, top);
   light(0, top + 2.36, 15.1, 0xffe4c8, 14, 6);
   for (const s of sides) {
+    yield;
     for (const [x,z,y] of [[24,-1.5],[23,18],s<0?[16.5,-6.7]:[23,-20.4],[0,-14],[7,-20,3],[8,-20],[13,0],[0,18],[0,0]]) {
       level.patrolPoints.push(V(s * x, y ?? stopFloor(s * x, z), z));
     }
@@ -981,21 +1000,33 @@ export function build(level) {
   // Two reversing shuttles share this platform road. Each returns through
   // its own portal, east to Junction and west to Old Port. Tail lamps face
   // the gap between the parked cars.
-  tidewayDetail(level, benches, wipers, (d, put) => {
+  yield;
+  yield* tidewayDetail(level, benches, wipers, function* (d, put) {
     for (const [p, q, w] of trusses) lattice(d, p, q, w);
-    hallDetail(level, d, put);
-    harbourDetail(level, d, put);
+    yield;
+    yield* hallDetail(level, d, put);
+    yield* harbourDetail(level, d, put);
+    yield;
     const street = streetLayers(level);
-    for (const s of sides) wipers.push(...streetcar(level, d, put, street.lit,
-      { cx: s * 12.6, open: s < 0 ? [-1, 1] : [-1], number: s > 0 ? 'unit0' : 'unit1', lead: s }));
+    for (const s of sides) {
+      yield;
+      wipers.push(...streetcar(level, d, put, street.lit,
+        { cx: s * 12.6, open: s < 0 ? [-1, 1] : [-1], number: s > 0 ? 'unit0' : 'unit1', lead: s }));
+    }
+    yield;
     tramStop(level, d, { paving: platform(level, 'asphalt'), forecourt: platform(level, 'forecourt'), line: gold, edgeUnits: edgeStone(level) });
     stopBays(d, cladBays);
+    yield;
     hallFrontage(level, d, street, cladBays);
     litterBins(level, d, stopBins);
+    yield;
     stopFurniture(level, d, street, { benches: [[0, 15.24], ...sides.map(s => [s * 7.58, 14.7])], bins: stopBins, bags: stopBags, bays: cladBays, screens });
     // Parked cars on both forecourts, with the old cars' colliders.
+    yield;
     forecourtCars(level, d);
+    yield;
     tramStreet(level, d, { ...street, footway: platform(level, 'paving') });
+    yield;
     street.finish();
   });
   // The frosted manifestation the hall, harbour and street builders put on

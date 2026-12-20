@@ -975,22 +975,36 @@ function terminal(d, put, wipers) {
 
 export const WIPER = { z: pivotZ, y: pivotY };
 
-export function tidewayDetail(level, benches, wipers, streetcars) {
+export function* tidewayDetail(level, benches, wipers, streetcars) {
   const d = new DetailLayer(level);
   const put = stationInserts(level);
-  streetcars(d, put);
+  yield* streetcars(d, put);
+  yield;
   cafe(d, put);
+  yield;
   waitingAreas(d, put, benches);
+  yield;
   harbour(level);
+  yield;
   pierConduit(d);
+  yield;
   pierFittings(d,put);
+  yield;
   platformFittings(d,put);
+  yield;
   ticketOffice(d);
+  yield;
   entranceCases(d,put);
+  yield;
   departureLobbies(d);
+  yield;
   clockHalls(d,put);
+  yield;
   concourse(d, put);
+  yield;
   terminal(d, put, wipers);
+  yield;
   d.finish();
+  yield;
   put.finish();
 }

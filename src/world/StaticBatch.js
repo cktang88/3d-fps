@@ -84,8 +84,8 @@ export function prepareStaticBatch(mesh, parts, { lod = false } = {}) {
   }
   // Bins of one tile stay adjacent, so a near tile is still a single run.
   const ordered = [...tiles.values()].sort((a, b) => a.z - b.z || a.x - b.x || a.bin - b.bin);
-  cullEmptyBatches(mesh, ordered.map((tile) => tile.box.expandByScalar(margin)));
-  if (ordered.length < 2) return;
+  const boxes = ordered.map((tile) => tile.box.expandByScalar(margin));
+  if (ordered.length < 2) return cullEmptyBatches(mesh, boxes);
 
   // mergeGeometries concatenated each part's indices in insertion order.
   const indices = mesh.geometry.index.array, source = indices.slice();
@@ -100,6 +100,15 @@ export function prepareStaticBatch(mesh, parts, { lod = false } = {}) {
     ranges.push({ box: tile.box, start, end: offset, size: SIZE_BINS[tile.bin] ?? Infinity });
   }
 
+  if (lod) addFarLod(mesh, ranges);
+  bindStaticBatch(mesh, boxes, ranges);
+}
+
+// Install the same camera-dependent functions for locally built geometry
+// and for spatial ranges received from the construction worker.
+export function bindStaticBatch(mesh, boxes, ranges) {
+  cullEmptyBatches(mesh, boxes);
+  if (!ranges) return;
   // Derive the local frustum at draw time so scope, probe and main cameras cannot share stale
   // ranges. Keep everything between the first and last intersecting tiles, even across gaps.
   mesh.onBeforeRender = function (renderer, scene, camera, geometry) {
@@ -111,7 +120,6 @@ export function prepareStaticBatch(mesh, parts, { lod = false } = {}) {
   // visible ones. A renderer wrapped with drawBatchRuns (render/BatchDraws.js)
   // instead draws only visible runs and skips pieces too small to see.
   const runs = [];
-  if (lod) addFarLod(mesh, ranges);
   mesh.userData.batchRanges = ranges;
   mesh.userData.drawRuns = (camera) => visibleRuns(mesh, camera, ranges, runs);
 }

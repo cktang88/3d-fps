@@ -8,6 +8,7 @@ import { Effects } from '../render/Effects.js';
 import { flashProfile } from '../render/FlashBurst.js';
 import { Perf } from '../render/Perf.js';
 import { watchPreparation } from '../render/FrameStalls.js';
+import { yieldTask } from '../core/TaskBudget.js';
 import { lodReady, lodCacheLoad, lodCacheSave, installShadowProxyLayer, consolidateStaticShadows } from '../render/Lod.js';
 import { bakeCacheSave } from '../render/BakeCache.js';
 import { lampBakeLoad } from '../world/LampBake.js';
@@ -188,19 +189,24 @@ export class Game {
     this.assets.onProgress = null;
     this.perf.mark('assets loaded');
     onProgress?.(0.92, 'Building level');
-    await new Promise((r) => setTimeout(r, 0));
-    this.level.build();
+    await yieldTask();
+    await this.level.buildForPlay();
+    await yieldTask();
     this.level.placeProps();
+    await yieldTask();
     this.level.contactInfo = installContacts(this.level.group, contacts);
     if (this.level.contactInfo?.installed) {
       for (const light of this.level.interiorLights) light.userData.contactShadow = true;
     }
     this.assets.decodeAheadFor(this.level.group); // the level's textures decode off the main thread (core/Assets.js)
+    await yieldTask();
     this.level.setupEnvironment(sky.hdr, sky.records ? sky : null);
     // Rainy night port: fog halos round the lamps and a wider bloom (render/LampHalos.js).
     this.lampHalos = installLampHalos(this);
     if (this.lampHalos && this.mapId === 'tideway') this.renderer.nightBloom();
+    await yieldTask();
     consolidateStaticShadows(this.level.group); // perf: ~70 static shadow draws -> a handful
+    await yieldTask();
     this.level.prepareDrawRanges();
     this.shadowCache.light = this.level.sun; this.shadowCache.invalidate();
     // Perf: precomputed visibility (render/Pvs.js, baked by tools/perf/bake_pvs.mjs).
@@ -222,12 +228,14 @@ export class Game {
     this.effects = new Effects(this);
     this.ballistics = new Ballistics(this);
     // Every pane on the map can be shot through and shattered (world/GlassBreak.js).
+    await yieldTask();
     this.glass = new GlassBreak(this);
     this.player = new Player(this);
     this.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     this.fpcam = new FPCamera(this.renderer.camera, this.renderer.viewCamera, s);
     prepareDetail?.(this.gunModels.src.optics);
     this.viewmodel = new ViewModel(this, this.gunModels);
+    await yieldTask();
     this.charTemplate = new CharacterTemplate(this.assets.models.soldier, this.gunModels, this.assets.models.soldierTac);
     this.charTemplate.camera = this.renderer.camera; // perf: render-time body LOD (Lod.DistanceLod)
     this.botOcclusion = new BotOcclusion(this);
@@ -246,6 +254,7 @@ export class Game {
     this.applyGraphicsFeatures(this.renderer.features);
 
     // Patch every material for indoor IBL attenuation (after all scene content exists).
+    await yieldTask();
     this.level.applyInteriorOcclusion();
     // The player clips a clone of the team materials. Install the indoor
     // shading first so spawning a teammate cannot invalidate that program.

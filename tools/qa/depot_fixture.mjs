@@ -23,7 +23,7 @@ export function canvasDocument() {
   return { createElement: () => ({ getContext: () => ctx }) };
 }
 
-export async function loadMap(mapId) {
+export async function loadMap(mapId, { detailWorker } = {}) {
   globalThis.self = globalThis;
   globalThis.createImageBitmap = async () => ({ width: 1024, height: 1024 });
   globalThis.document = canvasDocument();
@@ -53,7 +53,8 @@ export async function loadMap(mapId) {
       return props[key];
     },
   });
-  level.build();
+  if (detailWorker) await level.buildForPlay(detailWorker);
+  else level.build();
   level.placeProps();
   level.props = loaded;
   if (mapId === 'depot') {

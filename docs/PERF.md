@@ -25,6 +25,35 @@ the ordinary wood crate as its source. When adding props, update
 The map fixture fails on a missing prop lookup even if the game could
 otherwise continue with a fallback dimension.
 
+### Building the scene
+
+The loading screen uses `Level.buildForPlay`. Depot and Tideway can yield
+between sections. All maps can yield between merged materials and chunks.
+The builder checks a 5 ms budget at those boundaries and returns control
+to the browser when it expires. A single operation can take longer.
+
+Each detail layer reserves its position in the scene, including the
+transparent wire draw. A module worker merges a material, assigns texture
+coordinates, bins its triangles for visibility and simplifies distant
+geometry. The main thread sends up to 96 parts at a time, ending a message
+when the payload reaches 512 KiB. It retains source buffers for collision,
+shared meshes and recovery. Finished buffers transfer back without copying.
+If the worker fails, only unfinished materials need local work. Inspect
+`__game.level.detailBuild` for the number of worker and local jobs.
+
+The six-map comparison covers 45 detail meshes. It checks the order, all
+index and vertex streams, visibility and distance ranges, wind bounds and
+fixed lettering. On this shared CPU, a Tideway fixture including navigation
+and collision used 4.56 s of main-thread CPU time locally and 2.51 s with
+the worker. These figures exclude GPU work and network time. They do not
+predict frame rate. The fixture loads the shipped models and stubs the
+canvas pixels. Run the fast checks and the full comparison with
+
+```sh
+node --test tools/perf/detail_worker.test.mjs
+node tools/perf/detail_worker.mjs
+```
+
 ## FastRender in WebGL
 
 **Settings → Video → FastRender** is on by default at every quality level,

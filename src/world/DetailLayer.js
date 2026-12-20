@@ -358,19 +358,26 @@ export class DetailLayer {
       // material and one draw serve both portions of the buffer.
       if (parts.some(p=>p.geometry.userData.localGlyph))
         parts.sort((a,b) => Number(!!a.geometry.userData.localGlyph)-Number(!!b.geometry.userData.localGlyph));
-      const mesh = new THREE.Mesh(combineDetail(parts, kind), detailMaterial(this.level, kind));
+      const pending = this.level.pendingDetails;
+      const mesh = new THREE.Mesh(pending ? undefined : combineDetail(parts, kind), detailMaterial(this.level, kind));
       mesh.name = mesh.material.name = 'detail-' + kind;
       mesh.matrixAutoUpdate = false;
       mesh.receiveShadow = kind !== 'light';
-      prepareStaticBatch(mesh, parts, { lod: true });
-      if (this.level.mapId === 'tideway' && !mesh.material.userData.windMargin) {
-        // Wires must retain their original blend order. Cull only groups
-        // outside the widened projection, never individual triangles.
-        if (kind === 'wire') mesh.userData.clusterRun = [0,mesh.geometry.index.count];
-        else if (mesh.userData.drawRuns) mesh.userData.rigidDetail = true;
+      if (pending) pending.push({mesh, parts, kind});
+      else {
+        prepareStaticBatch(mesh, parts, {lod:true});
+        markDetailBatch(mesh, kind, this.level.mapId);
       }
       this.level.group.add(mesh);
     }
     this.batches.clear();
   }
+}
+
+export function markDetailBatch(mesh, kind, mapId) {
+  if (mapId !== 'tideway' || mesh.material.userData.windMargin) return;
+  // Wires must retain their original blend order. Cull only groups
+  // outside the widened projection, never individual triangles.
+  if (kind === 'wire') mesh.userData.clusterRun = [0,mesh.geometry.index.count];
+  else if (mesh.userData.drawRuns) mesh.userData.rigidDetail = true;
 }
