@@ -238,7 +238,7 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
     checked++;
   }
   assert(checked && boxes.length,'Map fixtures or panel artwork missing');
-  assert.equal(controls,57,'Every operating position remains accessible');
+  assert.equal(controls,55,'Every operating position remains accessible');
   t.diagnostic(checked+' faces checked against '+boxes.length+' upright boxes, '+controls+' controls at two distances');
   await t.test('Room plates identify just the far side of the pressure locks',()=>{
     // Look at the top corners as well as the centre. A cable tray used
@@ -277,6 +277,113 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
     }
     for(let i=0;i<4;i++) assert.equal(counts.get(service.chiller+i),1,'One equipment ID per chiller');
     t.diagnostic(plates.length+' printed front faces, '+area.toFixed(2)+' m² including equipment');
+  });
+  await t.test('Each generator serves the aisle with one protected fan and one panel',()=>{
+    const fans=game.level.motions.find(({root})=>root.name==='caldera-cooling').root;
+    assert.equal(fans.count,2);
+    const screens=surfaces.mock.calls.filter(({arguments:[mat,g]})=>
+      mat.name==='calderaMaintenance' && g.attributes.position.count>500);
+    assert.equal(screens.length,2);
+    for(const [i,s] of sides.entries()) {
+      const at=new Matrix4();
+      fans.getMatrixAt(i,at);
+      const centre=new Vector3().setFromMatrixPosition(at);
+      assert(centre.distanceTo(new Vector3(s*2.873,2.263,s*4.127))<.001,'Keep both sound sources at the working fans');
+      // Measure the static screen in the spinning shaft's frame.
+      // The rear face of the screen must sit clear of the blade tips.
+      const inverse=at.invert(),p=new Vector3();
+      const [{arguments:[,guard]}]=screens.filter(({arguments:[,g]})=>g.attributes.position.getX(0)*s>0);
+      let outer=0;
+      for(let j=0;j<guard.attributes.position.count;j++) {
+        p.fromBufferAttribute(guard.attributes.position,j).applyMatrix4(inverse);
+        assert(p.z>.06 && p.z<.075,'Keep guard in the rolled inlet lip');
+        outer=Math.max(outer,Math.hypot(p.x,p.y));
+      }
+      assert(outer>.475 && outer<.54);
+      const positions=plates.filter(({id,p})=>id===9 && Math.abs(p.z-2*s)<.01);
+      assert.equal(positions.length,1,'No duplicate exciter on the ladder');
+      assert(Math.abs(positions[0].p.x-s*2.381)<.001);
+    }
+  });
+  await t.test('The generator leads leave the gland plate and land on the foundation',()=>{
+    // Check all interfaces in the local coordinates of the inclined
+    // face. A shared world-space box can hide a gap at a diagonal.
+    for(const s of sides) {
+      const parts=[];
+      for(const {arguments:[g]} of details.mock.calls) {
+        const a=g.attributes.position;
+        if(Math.abs(a.getX(0)-s*6.85)>1.2 || Math.abs(a.getZ(0)-s*.12)>1.2 || a.getY(0)>3) continue;
+        const b=new Box3();
+        for(let i=0;i<a.count;i++) {
+          const x=(a.getX(i)*s-5)*Math.SQRT1_2,z=(a.getZ(i)*s-2)*Math.SQRT1_2;
+          b.expandByPoint(new Vector3(-x-z,a.getY(i),x-z));
+        }
+        parts.push(b);
+      }
+      const get=(u,y,r)=> {
+        const b=parts.find(b=>b.getCenter(new Vector3()).distanceTo(new Vector3(u,y,r))<.001);
+        assert(b,'Missing connection at '+[u,y,r]);
+        return b;
+      };
+      const housing=get(-.264,2.267,2.462), plate=get(.098,2.475,2.585), entry=get(.7915,.855,2.585);
+      assert(housing.intersectsBox(plate));
+      assert(entry.min.y<.84 && entry.max.x+entry.max.z<2.65*Math.SQRT2);
+      for(let j=0;j<6;j++) {
+        const r=2.585+(j%2 ? .04 : -.04), y=2.672-.079*j, u=.989-.079*j;
+        const bend=parts.find(b=>Math.abs(b.max.x-u-.016)<.001 && Math.abs(b.max.y-y-.016)<.001);
+        const cable=[plate,get(.128,y,r),get(.1585,y,r),get(.185,y,r),bend,get(u,1.375,r),entry];
+        for(let i=1;i<cable.length;i++) assert(cable[i] && cable[i].intersectsBox(cable[i-1]),'Open lead '+j);
+      }
+    }
+  });
+  await t.test('Locked access fits inside both plinths and reaches a clear deck',()=>{
+    const grey=new MeshBasicMaterial({side:DoubleSide});
+    const machine=[];
+    function add(g) {
+      const b=new Box3().setFromBufferAttribute(g.attributes.position);
+      if(b.max.y<0 || b.min.y>9 || b.min.z>5 || b.max.z< -5 || b.min.x>8 || b.max.x< -8) return;
+      g.computeBoundingBox();
+      machine.push(new Mesh(g,grey));
+    }
+    for(const {arguments:[g]} of details.mock.calls) add(g);
+    for(const {arguments:[,g]} of surfaces.mock.calls) add(g);
+    for(const {arguments:[,,,,,,,opt],result:g} of structure.mock.calls) if(opt?.render!==false) add(g);
+    function distance(p,n,max) {
+      rays.far=max;
+      rays.set(p,n);
+      return rays.intersectObjects(machine,false)[0]?.distance??Infinity;
+    }
+    for(const s of sides) {
+      const at=(x,y,z=0)=>new Vector3(s*(5+x),y,s*(2+z));
+      const inward=new Vector3(-s,0,0);
+      for(const y of [.28,1.67]) {
+        const hit=ph.raycast(at(3.55,y),inward,1,G.WORLD);
+        assert(hit && Math.abs(hit.distance-.9)<.001 && ph.dataOf(hit.collider).surface==='metal');
+      }
+      for(const z of [-.4,-.15,0,.15,.4]) for(const sign of sides) {
+        const p=at(2.65+MOVE.radius+.01*sign,MOVE.standHeight/2+.02,z);
+        const blocked=ph.world.intersectionWithShape(p,rotation,body,undefined,groups(0xffff,G.WORLD));
+        assert.equal(!!blocked,sign<0,'Retain the approach along the concrete face');
+      }
+      // Below the lock a rung must exist behind the steel, with toe
+      // room in the concrete recess. Check up to the step across.
+      for(let i=1;i<=22;i++) for(const u of [-.19,0,.19]) {
+        const y=i*6.28/22;
+        const front=distance(at(2.63,y,u),inward,.02);
+        const back=distance(at(2.59,y,u),inward,.38);
+        assert(Math.abs(front-.0123)<.001 && back>.164 && back<.35,'Rung '+i+' at '+u);
+      }
+      // Start 30 mm beyond the rung to miss its own surface.
+      const top=at(2.605-.03,6.284);
+      assert(Math.abs(distance(top,inward,.3)+.03-.199)<.001,'Step across to the steel sill');
+      for(let i=0;i<=32;i++) {
+        const a=.55+i*(2*Math.PI-1.1)/32;
+        const p=at(2.197*Math.sin(a),6.31,2.197*Math.cos(a));
+        assert(Math.abs(distance(p,down,.04)-.03)<.005,'Continuous landing');
+        assert(distance(p,new Vector3(0,1,0),2.1)>2.1,'Do not route under the branch pipes');
+      }
+    }
+    grey.dispose();
   });
   await t.test('Gallery steps use separate cuts of painted steel above the collision ramp',()=>{
     const cuts=new Set(),rows=new Map(sides.map(s=>[s,new Set()]));

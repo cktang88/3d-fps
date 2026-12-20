@@ -47,8 +47,7 @@ export function dressGenerators(level, mark, sign) {
   const coolers = [];
   for (const side of sides) {
     const x = side * 5, z = side * 2;
-    const enamel = side < 0 ? 0x509b9b : 0x5088a9;
-    const stripe = side < 0 ? 0x8de8e1 : 0xaccded;
+    const enamel = side < 0 ? 0x387780 : 0x356683;
     // Local coordinates are tangential distance, height above floor and
     // distance from the centre shaft. Positive depth faces away from it.
     function station(a) {
@@ -69,58 +68,8 @@ export function dressGenerators(level, mark, sign) {
       return { angle: a, point, box, disk, hoop, bolt, pipe, print };
     }
 
-    // Split steel cooling jacket with rolled bands and pinned radial ribs.
-    // Keep sleeves open over the gaskets. Free edges fold back to
-    // the casting and the bolted flanges need a full bearing face.
-    const sleeve = (r, y, h, color, kind = 'metal') => {
-      const g = new THREE.CylinderGeometry(r, r, h, 48, 1, true);
-      d.add(g.translate(x, y, z), color, kind);
-    };
-    sleeve(2.317, 2.43, 2.58, enamel, 'paint');
-    sleeve(2.217, 4.89, 1.63, iron);
-    // A rolled lip closes the joint between the casting and louver bank.
-    sleeve(2.535,3.911,0.079,zinc);
-    d.add(new THREE.RingGeometry(2.174,2.535,48)
-      .rotateX(-pi/2).translate(x,3.95,z),iron,'metal');
-    for (let i = 0; i < 11; i++) {
-      const y = 4.13 + i * 0.149;
-      const g = new THREE.CylinderGeometry(2.235, 2.337, 0.102, 48, 1, true);
-      // The projecting lip above shades the recessed edge of each vane.
-      const pos = g.attributes.position;
-      const ao = new THREE.Float32BufferAttribute(new Float32Array(pos.count*3),3);
-      for(let j=0;j<pos.count;j++) {
-        const light = pos.getY(j)>0 ? 0.29 : 0.89;
-        ao.setXYZ(j,light,light,light);
-      }
-      g.setAttribute('color',ao);
-      d.add(g.translate(x, y, z), i % 4 ? enamel : stripe, 'paint');
-    }
-    for (const y of [1.16, 3.63]) sleeve(2.394, y, 0.081, zinc);
-    d.rod([x,6,z],[x,6.081,z],2.48,zinc,'metal',48);
-    const gate = side>0 ? 3:11;
-    const access = gate*pi/8-pi/40;
-    for (let i = 0; i < 16; i++) {
-      const { point, box } = station(i * pi / 8);
-      box(0, 4.91, 2.348, .093, 1.69, .137, iron);
-      box(0, 4.91, 2.422, .044, 1.53, .02, zinc);
-      for (const y of [1.27, 2.47, 3.56]) {
-        d.rod(point(0, y - .039, 2.4), point(0, y + .039, 2.4), .087, brass, 'metal', 8);
-      }
-      // Anchorage ears and fasteners, sized so the corner feet still
-      // sit on concrete when the casing curves away from the base.
-      box(0, 0.914, 2.464, 0.326, 0.149, 0.307, iron);
-      d.bolt(...point(0, 0.99, 2.557), .034, zinc, 0, 1, 0);
-      d.bolt(...point(0, 6.279, 2.19), .042, zinc, 0, 1, 0);
-      // Shoulder brackets under the inspection rail.
-      d.rod(point(0, 5.62, 2.32), point(0, 6.1, 2.87), .044, iron, 'paint', 5);
-      if (i!==gate) d.rod(point(0, 6.16, 2.85), point(0, 7.23, 2.85), .0212, caution, 'paint', 7);
-    }
-    // A maintenance balcony below the two steam outlets.
-    const lip = new THREE.RingGeometry(1.83, 2.93, 48);
-    d.add(lip.rotateX(-pi / 2).translate(x, 6.16, z), iron, 'metal');
-    sleeve(2.93, 6.1, .12, iron);
-    sleeve(2.93, 6.1835, .047, caution, 'paint');
-    inspectionAccess(d,station(access),x,z);
+    jacket(d,station,x,z,side,enamel);
+    inspectionAccess(d,station,x,z,side);
     // A flanged collar closes the penetration at the skylight edge.
     d.rod([x,11.945,z],[x,12.54,z],1.061,iron,'metal',32);
     d.rod([x,11.792,z],[x,11.951,z],.938,zinc,'metal',32);
@@ -132,12 +81,13 @@ export function dressGenerators(level, mark, sign) {
       }
     }
 
-    for (const sign of sides) {
+    {
+      const control=station(-side*pi/2);
       // Enclose the old indicator plate with a gasket, door hinges,
       // overhanging lamp hood and a gland plate for the incoming cables.
-      const control = station(sign * pi / 2);
       const { box, bolt, pipe, print } = control;
       switchCaps(d,control,side>0?3:0);
+      box(0,1.6,2.309,.52,.751,.115,iron);
       box(0,1.6,2.47,.616,.914,.25,enamel,.013);
       box(0,drumPanel.y,2.598,.388,.494,.017,joint);
       box(0,2.06,2.529,.637,.029,.251,zinc,.005,'metal');
@@ -158,7 +108,10 @@ export function dressGenerators(level, mark, sign) {
       }
       pipe([[.251,1.422,2.623],[.251,1.422,2.662],[.251,1.44,2.672],
         [.251,1.568,2.672],[.251,1.586,2.662],[.251,1.586,2.623]],.005,brass);
-      // The four glands land in the top sheet behind the light.
+      // Four glands at the top, with a saddle to support the wires
+      // before they fan out beneath the bolted casing joint.
+      box(0,2.656,2.377,.271,.038,.143,iron);
+      for(const k of sides) bolt(k*.119,2.656,2.449,.008);
       for (let j = 0; j < 4; j++) {
         const u = j * .053 - .0795;
         d.rod(control.point(u,2.072,2.492),control.point(u,2.099,2.492),.021,zinc,'metal',6);
@@ -166,24 +119,20 @@ export function dressGenerators(level, mark, sign) {
           [u+.06,3.27,2.405],[u+.21,3.4,2.396],[u+.21,3.81,2.32]],
           .014, j === 2 ? oxide : joint, 'paint');
       }
+    }
+    for (const sign of sides) {
+      const control = station(sign*pi/2);
       const face = station(sign > 0 ? 0 : pi);
-      // One serial plate at the service grille of each unit.
-      face.box(0, 1.776, 2.423, 1.22, 0.823, 0.2, iron, 0.042);
-      face.box(0, 1.776, 2.529, 1.08, 0.684, 0.032, joint);
-      for (let n = 0; n < 6; n++) {
-        const h=1.53+0.1*n;
-        face.box(0,h,2.55,1.032,.016,.057,n===1?0x858984:zinc,0,'metal');
-        if ((n+sign)%3===0) face.print('scrape',n===1?0.25:-0.145,h,2.579,.48,.015);
-      }
-      for (const k of sides) {
-        face.box(k*0.565,1.77,2.547,0.053,0.73,0.063,iron);
-        for (const h of [1.51,2.05]) face.bolt(k*0.565,h,2.578,0.022);
-        face.print('runoff',k*0.566,1.94,2.579,0.05,0.2);
-      }
+      // The removable inspection lid carries the only serial plate.
       if(sign===-side) {
-        face.box(0,2.302,2.427,.221,.069,.193,iron);
-        face.print('plate'+Number(side>0),0,2.302,2.524,.194,.049);
-        for(const k of sides) face.bolt(k*.102,2.302,2.524,.005);
+        face.box(0,1.906,2.303,.948,1.017,.145,iron);
+        face.box(0,1.906,2.393,.934,1.003,.042,enamel,.008,'powder');
+        for(const k of sides) for(const y of [1.457,1.906,2.355]) {
+          face.bolt(k*.418,y,2.414,.013);
+        }
+        face.print('plate'+Number(side>0),.229,2.257,2.4147,.194,.049);
+        for(const k of sides) face.bolt(.229+k*.103,2.257,2.414,.004);
+        face.print('runoff',-.418,2.285,2.415,.031,.153);
       }
       for (const j of sides) {
         face.box(j * 1.92, 0.428, 2.666, 0.147, 0.758, 0.065, iron);
@@ -191,17 +140,17 @@ export function dressGenerators(level, mark, sign) {
         face.print('runoff',j*1.92,0.362,2.6987,0.14,0.514);
       }
       const fan=station(sign*pi/2+pi/4), feed=station(sign*pi/2-pi/4);
-      coolers.push(coolingFan(d,fan,enamel));
+      if(sign===-side) coolers.push(coolingFan(d,fan,enamel));
+      else terminals(d,fan,enamel);
       manifold(d,feed,enamel,side>0 && sign<0);
-      bearingPad(d,control,side>0 && sign<0);
+      bearingPad(d,control,side>0 && sign<0,side===sign);
     }
   }
   fanBank(level, 'caldera-cooling', coolers, 7, 0.453, 73);
   // Cable ladders beneath the gallery and on the two switching walls.
   // Keep the centre clear beneath the deck for the long work lights.
   for (const s of sides) {
-    // From the middle of the return the edge of the shorter tray must
-    // clear the Turbines lettering. Both ends enter the inclined walls.
+    // The short tray clears the lock. Both ends enter the inclined walls.
     const z=s>0 ? -9.41 : -11.08, half=s>0 ? 6.48 : 11.87;
     const y=s>0 ? 3.057 : 3.021;
     for (const a of sides) {
@@ -247,40 +196,129 @@ export function dressGenerators(level, mark, sign) {
   d.finish();
 }
 
-// Inspection ladder on the service side of each drum. The guard closes
-// over the lower rungs during operation. At the top a spring gate closes
-// into the rail, with the two uprights fixed to the deck rim.
-function inspectionAccess(d,{angle,box,bolt,point},x,z) {
-  const half=.122;
-  for(const y of [6.75,7.22]) {
-    const g = new THREE.TorusGeometry(2.85,y>7?.0212:.01685,7,56,2*pi-2*half);
-    g.rotateZ(pi/2-angle+half).rotateX(pi/2);
-    d.add(g.translate(x,y,z),caution);
-    d.rod(point(-.341,y,2.825),point(.341,y,2.825),.01685,0xe8bf58,'paint',8);
-    box(-.337,y,2.813,.064,.092,.065,iron);
-  }
-  for(const a of sides) {
-    const u=.247*a;
-    d.rod(point(.346*a,6.163,2.829),point(.346*a,7.23,2.829),.0212,caution,'paint',8);
-    box(u,3.552,3.066,.031,5.367,.058,zinc,0,'metal');
-    d.rod(point(u,6.163,3.066),point(.346*a,6.72,2.828),.019,caution,'paint',7);
-    for(const y of [.952,3.573,5.699]) {
-      box(u,y,2.683,.035,.045,.808,iron);
-      bolt(u,y,3.094,.012);
+// Large removable covers share a horizontal flanged joint. Only four
+// filtered openings exhaust air over the coils. The return pipes land
+// in the unvented sectors and the outboard cover stays clear of the feet.
+function jacket(d,station,x,z,side,enamel) {
+  const shell = (r,y,h,color,kind='metal') => {
+    const g=new THREE.CylinderGeometry(r,r,h,64,1,true);
+    if(kind==='paint') {
+      const uv=g.attributes.uv;
+      // Unroll the scan around the machine. Start the seam at the
+      // grille and take a different cut for each production batch.
+      for(let j=0;j<uv.count;j++) uv.setXY(j,uv.getX(j)*6+.27*side,uv.getY(j)*h/2.43-.09*side);
+      g.userData.detailUV=true;
     }
+    d.add(g.translate(x,y,z),color,kind);
+  };
+  shell(2.316,2.449,2.586,enamel,'paint');
+  shell(2.319,4.89,2.062,enamel,'powder');
+  for(const y of [1.186,3.707,3.943,5.749]) d.rod([x,y-.027,z],[x,y+.027,z],2.344,enamel,'metal',48);
+  for(let i=0;i<16;i++) {
+    const {point,box,angle,bolt}=station(i*pi/8);
+    if(i%2) {
+      // Folded edges cover the vertical joints between two curved sheets.
+      for(const [y,h] of [[2.443,2.526],[4.862,1.91]]) {
+        box(0,y,2.321,.077,h,.027,enamel,0,'powder');
+        for(const k of [-1,0,1]) bolt(0,y+k*(h*.5-.15),2.335,.014);
+      }
+    } else if(i%8===0 || i%8===6) {
+      box(0,4.897,2.275,1.206,1.302,.127,enamel,.018,'powder');
+      box(0,4.897,2.345,1.12,1.212,.018,joint);
+      for(let j=0;j<13;j++) {
+        d.box(...point(0,4.351+.091*j,2.37),1.105,.009,.116,0x465766,'powder',0,angle,.674);
+      }
+      for(const s of sides) {
+        box(.565*s,4.897,2.378,.018,1.213,.082,enamel);
+        for(const y of [4.333,5.462]) bolt(.583*s,y,2.339,.01);
+      }
+    }
+    // Leave space for the ladder and the pair of terminal supports.
+    if(i===(side>0?4:12) || i===(side>0?6:14)) continue;
+    box(0,.901,2.42,.195,.122,.291,iron);
+    d.bolt(...point(0,.965,2.512),.025,zinc,0,1,0);
   }
-  for(let i=0;i<18;i++) {
-    const y=6.165-.283*i;
-    d.rod(point(-.244,y,3.063),point(.244,y,3.063),.0127,zinc,'metal',8);
+}
+
+// The ladder sits in a recess in the square foundation. During service
+// the shield opens onto the floor and the spring gate swings inwards.
+// Stop both ends of the platform before the low steam pipes.
+function inspectionAccess(d,station,x,z,side) {
+  const gate=side*pi/2, angle=side>0?0:pi;
+  const {box,bolt,point}=station(gate);
+  const rail=0xd29b39, rim=2.93, deck=6.28;
+  const ledge=(a,span,n)=>{
+    const ring=(y,underside)=>{
+      const g=new THREE.RingGeometry(2.378,rim,n,1,a-pi/2,span);
+      g.rotateX(-pi/2);
+      if(underside) {
+        const index=g.index.array;
+        for(let j=0;j<index.length;j+=3) [index[j+1],index[j+2]]=[index[j+2],index[j+1]];
+        g.computeVertexNormals();
+      }
+      d.add(g.translate(x,y,z),iron,'metal');
+    };
+    ring(deck+.004);
+    ring(6.136,true);
+    for(const [y,h,c] of [[6.208,.152,iron],[6.332,.096,rail]]) {
+      const g=new THREE.CylinderGeometry(rim,rim,h,n,1,true,a,span);
+      d.add(g.translate(x,y,z),c);
+    }
+    for(const y of [6.806,7.341]) {
+      const g=new THREE.TorusGeometry(2.85,y>7?.0212:.01685,7,n,span);
+      g.rotateZ(a-pi/2).rotateX(-pi/2);
+      d.add(g.translate(x,y,z),rail);
+    }
+    for(const t of [a,a+span]) {
+      const {box}=station(t);
+      box(0,6.21,2.65,.019,.149,.565,iron);
+    }
+  };
+  ledge(angle+pi/8,5*pi/16,10);
+  ledge(angle+9*pi/16,21*pi/16,42);
+  for(let i=1;i<=15;i++) {
+    if(i===4) continue;
+    const p=station(angle+i*pi/8).point;
+    d.rod(p(0,5.565,2.285),p(0,6.151,2.852),.034,iron,'paint',6);
+    d.rod(p(0,deck,2.85),p(0,7.343,2.85),.0212,rail,'paint',8);
   }
-  box(0,2.146,3.098,.544,1.899,.012,0x757e7b,0,'metal');
-  for(const a of sides) {
-    box(.255*a,2.146,3.114,.025,1.91,.028,iron);
-    box(-.265,2.146+a*.674,3.108,.051,.087,.046,zinc,0,'metal');
+  for(const s of sides) {
+    const wall=station(angle+s*pi/8);
+    const end=station(gate+s*pi/16);
+    for(const y of [6.806,7.341]) {
+      d.rod(wall.point(0,y,1.57),wall.point(0,y,2.85),.01685,rail,'paint',8);
+      d.rod(end.point(0,y,2.85),point(.35*s,y,2.341),.01685,rail,'paint',8);
+    }
+    wall.box(0,6.331,2.265,.017,.096,1.32,rail);
+    for(const p of [wall.point(0,deck,1.712),end.point(0,deck,2.85),point(.35*s,deck,2.341)]) {
+      d.rod(p,[p[0],7.343,p[2]],.0212,rail,'paint',8);
+    }
+    const u=.246*s;
+    box(u,3.164,2.604,.031,6.272,.049,zinc,0,'metal');
+    d.rod(point(u,deck,2.604),point(.35*s,6.648,2.341),.01685,rail,'paint',8);
+    for(const y of [.485,2.526,4.498,5.783]) {
+      box(u,y,2.44,.026,.044,.318,iron);
+      bolt(u,y,2.63,.009);
+    }
+    box(.266*s,1.078,2.631,.027,2.105,.061,iron);
+    box(-.285,1.078+s*.798,2.649,.032,.081,.031,zinc,0,'metal');
   }
-  box(.238,1.838,3.129,.101,.044,.027,iron);
-  box(.224,1.807,3.154,.05,.068,.039,brass);
-  bolt(.224,1.807,3.173,.008);
+  for(let i=1;i<=22;i++) {
+    const y=deck*i/22;
+    d.rod(point(-.246,y,2.605),point(.246,y,2.605),.0127,zinc,'metal',10);
+  }
+  // The fixed landing ends 199 mm inside the top rung. The two
+  // handrails turn back to a spring gate above that steel threshold.
+  box(0,6.283,2.369,.631,.008,.074,iron,0,'metal');
+  for(const y of [6.806,7.341]) {
+    d.rod(point(-.322,y,2.341),point(.322,y,2.341),.01685,rail,'paint',8);
+    box(-.332,y,2.341,.063,.077,.059,iron);
+    box(.324,y,2.358,.047,.053,.035,iron);
+  }
+  d.rod(point(.302,6.806,2.341),point(.302,7.341,2.341),.01685,rail,'paint',8);
+  box(.255,1.227,2.657,.105,.034,.021,iron);
+  box(.237,1.196,2.672,.042,.059,.025,brass);
+  bolt(.237,1.196,2.684,.008);
 }
 
 // Drum instrument doors share the same artwork. Fit the tilting rockers
@@ -365,50 +403,87 @@ function relayBays(d, mark) {
   mark('runoff',[28.986,2.258,z-0.618],0.23,0.655,-pi/2);
 }
 
-// Diagonal corners have room for a bearing housing, service hatch and
-// seven swept vanes behind a welded wire guard.
-function coolingFan(d, { angle, point, box, disk, hoop, bolt, print }, enamel) {
-  box(0, 1.86, 2.584, 1.076, 1.971, 0.432, enamel, 0.067);
-  box(0, 1.177, 2.64, 1.21, 0.43, 0.535, iron, 0.031);
-  box(0, 1.028, 2.739, 1.27, 0.11, 0.493, 0x888d8d);
-  box(0, 0.908, 2.734, 1.23, 0.138, 0.487, iron);
-  print('scrape',0.163,1.028,2.986,0.839,0.105);
-  // Oil gathers in the joint at the front foot and wicks out over
-  // the plinth. Keep the full decal within the diagonal concrete corner.
-  print('grease',0,0.8408,2.956,1.102,0.43,0,true);
-  box(0,0.848,2.74,1.248,0.02,0.539,joint);
-  for (const s of sides) {
-    // Split the contact shadow around the diagonal foot. Both lobes
-    // stop at the edge of the plinth, clear of the walkway below.
-    const [x,y,z] = point(s*0.24,0.843,2.97);
-    d.level.blob(x,z,0.71,0.35,angle,y);
-    const [sx,,sz] = point(s*0.611,y,2.722);
-    d.level.blob(sx,sz,0.226,0.578,angle,y);
-    box(s * 0.418, 1.644, 2.838, 0.121, 0.497, 0.122, 0x8a9094);
-    bolt(s * 0.418, 1.291, 2.907, 0.05);
-    print('runoff',s*0.418,1.203,2.908,0.237,0.224);
-    box(s * 0.445, 2.91, 2.541, 0.12, 0.311, 0.26, iron);
-    bolt(s * 0.445, 3.012, 2.67, 0.041);
+// One auxiliary fan per unit faces the operating aisle. The rotor turns
+// inside the intake with 20 mm radial clearance at the narrowest point.
+function coolingFan(d,{angle,point,box,disk,bolt,print},enamel) {
+  const h=2.263;
+  box(0,h,2.321,1.146,1.149,.344,enamel,.021,'powder');
+  disk(0,h,2.489,.057,.484,joint,'paint',40);
+  for(const s of sides) {
+    const u=s*.322;
+    box(u,.866,2.724,.191,.052,.435,iron);
+    box(u,1.386,2.71,.075,1.001,.115,iron);
+    box(u,1.833,2.683,.14,.122,.355,enamel);
+    for(const r of [2.56,2.89]) d.bolt(...point(u,.892,r),.02,zinc,0,1,0);
+    for(const k of sides) bolt(s*.525,h+k*.526,2.494,.016);
+    const [x,y,z]=point(u,.842,2.722);
+    d.level.blob(x,z,.29,.53,angle,y);
   }
-  const h = 2.263;
-  disk(0, h, 2.58, 0.342, 0.626, 0x959a9d, 'metal', 32);
-  disk(0, h, 2.923, 0.041, 0.518, joint, 'paint', 32);
-  for (let i = 0; i < 12; i++) {
-    const a = i * pi / 6;
-    bolt(Math.cos(a) * 0.572, h + Math.sin(a) * 0.572, 2.921, 0.033);
+  print('grease',.335,.8408,2.751,.345,.613,0,true);
+  // Rolled intake lip, inner throat and a motor on four rear stays.
+  const profile=[[.52,2.478],[.52,3.016],[.544,3.028],[.544,3.081],
+    [.534,3.089],[.486,3.089],[.473,3.072],[.473,2.481]];
+  const shroud=new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),48);
+  d.add(shroud.rotateX(pi/2).rotateY(angle).translate(...point(0,h,0)),enamel,'powder');
+  for(let k=0;k<4;k++) {
+    const a=pi/4+k*pi/2;
+    d.rod(point(0,h,2.724),point(.493*Math.cos(a),h+.493*Math.sin(a),2.724),.019,iron,'paint',6);
   }
-  disk(0, h, 2.966, 0.111, 0.135, caution, 'paint');
-  bolt(0, h, 3.077, 0.047);
-  for (const r of [.16,.245,.33,.412,.49]) hoop(0,h,3.076,r,r>.48?.007:.004,iron);
-  for (let k = 0; k < 3; k++) {
-    const dx = .49 * Math.cos(k * pi / 3), dy = .49 * Math.sin(k * pi / 3);
-    d.rod(point(dx,h+dy,3.074),point(-dx,h-dy,3.074),.005,zinc,'metal',5);
+  disk(0,h,2.697,.262,.132,iron,'paint',24);
+  disk(0,h,2.935,.128,.106,0x4c575c,'metal',28);
+  disk(0,h,3.058,.01,.051,joint,'paint',20);
+  for(let i=0;i<12;i++) {
+    const a=i*pi/6;
+    bolt(Math.cos(a)*.512,h+Math.sin(a)*.512,3.089,.012);
   }
-  for (const s of sides) {
-    d.rod(point(s * 0.49, h, 2.903), point(s * 0.49, h, 3.083), .011, zinc);
-    d.rod(point(s * 0.23, 1.44, 2.823), point(s * 0.23, 1.635, 2.823), 0.068, brass);
+  // Fixed screen 36 mm ahead of the closest blade tip.
+  print('screen',0,h,3.074,.0444,.0444);
+  return new THREE.Matrix4().makeRotationY(angle).setPosition(...point(0,h,3.008));
+}
+
+// The outboard terminal box projects from the stator. Six 32 mm
+// insulated leads turn on a common centre into a cleated floor entry.
+// The inner bend radius is 395 mm. All six stay inside the corner.
+function terminals(d,{box,bolt,point,angle},enamel) {
+  const caseU=-.264;
+  box(caseU,2.267,2.462,.712,1.195,.589,enamel,.016,'powder');
+  box(caseU,2.267,2.758,.742,1.219,.01,joint);
+  box(caseU,2.267,2.778,.754,1.243,.035,enamel,.008,'powder');
+  for(const s of sides) {
+    for(const y of [1.694,2.267,2.84]) bolt(caseU+.337*s,y,2.795,.012);
+    const u=caseU+.247*s;
+    box(u,1.648,2.482,.066,.062,.49,iron);
+    box(u,1.23,2.546,.056,.797,.053,iron);
+    box(u,.857,2.546,.139,.036,.184,iron);
+    for(const k of sides) d.bolt(...point(u,.875,2.546+.059*k),.013,zinc,0,1,0);
   }
-  return new THREE.Matrix4().makeRotationY(angle).setPosition(...point(0, h, 3.008));
+  const R=2.585, turn=1.882, cleat=.7915, jacket=0x73382c;
+  // The glands seat in the side wall of the cabinet, behind its
+  // front cover. Stagger the two rows to clear the compression nuts.
+  box(.098,2.475,R,.026,.545,.187,enamel,0,'powder');
+  for(const k of sides) for(const s of sides) {
+    d.bolt(...point(.111,2.475+k*.246,R+s*.071),.008,zinc,Math.cos(angle),0,-Math.sin(angle));
+  }
+  box(cleat,.855,R,.524,.032,.172,iron);
+  for(const s of sides) box(cleat+.236*s,1.265,R-.078,.032,.834,.041,zinc,0,'metal');
+  for(const y of [1.104,1.647]) {
+    for(const k of [-1,0,1]) box(cleat,y,R+k*.062,.506,.039,.034,iron);
+    for(const s of sides) {
+      box(cleat+.236*s,y,R,.033,.031,.124,iron);
+      bolt(cleat+.236*s,y,R+.079,.009);
+    }
+  }
+  for(let i=0;i<6;i++) {
+    const r=.79-i*.079, h=turn+r, u=.199+r, row=R+(i%2 ? .04 : -.04);
+    d.rod(point(.107,h,row),point(.149,h,row),.033,zinc,'metal',6);
+    d.rod(point(.146,h,row),point(.171,h,row),.023,joint,'paint',10);
+    d.rod(point(.168,h,row),point(.202,h,row),.016,jacket,'powder',8);
+    const bend=new THREE.TorusGeometry(r,.016,8,14,pi/2);
+    d.add(bend.rotateY(angle).translate(...point(.199,turn,row)),jacket,'powder');
+    d.rod(point(u,.865,row),point(u,turn+.003,row),.016,jacket,'powder',8);
+    d.rod(point(u,.87,row),point(u,.903,row),.031,zinc,'metal',6);
+    d.rod(point(u,.893,row),point(u,.93,row),.022,joint,'paint',8);
+  }
 }
 
 function manifold(d, station, enamel, servicing) {
@@ -539,11 +614,13 @@ function repairKit(d, { angle, point, disk, pipe, box, print }) {
   d.add(cloth,0x6b9a9b);
 }
 
-function bearingPad(d,{box,bolt,print},servicing) {
+function bearingPad(d,{box,bolt,print},servicing,ladder) {
   // Old impact strip and anchor plates lie against the actual 5.3 m
   // concrete face. Oil has run off the work corner and into the joint.
-  box(0,0.76,2.661,5.286,0.129,0.024,0x686154,0,'metal');
-  print('scrape',servicing?-1.82:0.85,0.761,2.674,1.455,0.12);
+  if(ladder) {
+    for(const k of sides) box(k*1.469,.76,2.661,2.348,.129,.024,0x686154,0,'metal');
+  } else box(0,.76,2.661,5.286,.129,.024,0x686154,0,'metal');
+  print('scrape',servicing?-1.82:1.28,.761,2.674,1.455,.12);
   for (const s of sides) {
     const u=s*1.12;
     box(u,0.378,2.668,0.167,0.618,0.038,iron);

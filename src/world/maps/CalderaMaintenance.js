@@ -3,6 +3,28 @@
 // supplied at that surface, leaving the depth offset to the material.
 import * as THREE from 'three';
 
+// Three pitches of welded mesh per tile. Keep each edge inside the rolled
+// intake lip (inner radius 473 mm, outer radius 544 mm). The guard and
+// its rim are static. The rotor is free to turn on the other side.
+function screen(tile) {
+  const positions=[], uv=[], indices=[];
+  for(let i=-11;i<=11;i++) for(let j=-11;j<=11;j++) {
+    if(Math.hypot(i,j)*tile>.506) continue;
+    const k=positions.length/3;
+    for(let t=0;t<=1;t++) for(let s=0;s<=1;s++) {
+      positions.push((i+s-.5)*tile,(j+t-.5)*tile,0);
+      uv.push(s,t);
+    }
+    indices.push(k,k+1,k+3,k,k+3,k+2);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
 export function plantMarks(level) {
   const canvas = document.createElement('canvas');
   const size = canvas.width = canvas.height = 1024;
@@ -175,6 +197,17 @@ export function plantMarks(level) {
     line(11,114,228,108,3,biro);
     age(288,144);
   });
+  // At the gallery each wire projects to 0.19 px. Filter the 2.6 mm
+  // mesh at 14.8 mm pitch on the same sheet as the dials. Give each
+  // edge 40 extra texels of periodic bleed for the downsampled levels.
+  cell('screen',832,896,128,128,()=>{
+    for(let n=0;n<=128;n+=16) rect(n-1.4,0,2.8,128,'#344149');
+    for(let n=0;n<=128;n+=16) {
+      rect(0,n-1.4,128,2.8,'#344149');
+      rect(0,n-1.3,128,.5,'#687477');
+    }
+  });
+  cells.set('screen',[869,933,54,54]);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
@@ -185,7 +218,7 @@ export function plantMarks(level) {
   material.name = 'calderaMaintenance';
   level.mats.applyUnify(material, { grime: 0.13, wet: 0.23, rmin: 0.32, sat: 1, contact: 0.3, alphaOK: true });
   return (name, position, w,h, yaw=0, spin=0, flat=false) => {
-    const g = name==='gauge' ? new THREE.CircleGeometry(w/2,32) : new THREE.PlaneGeometry(w,h);
+    const g = name==='screen' ? screen(w) : name==='gauge' ? new THREE.CircleGeometry(w/2,32) : new THREE.PlaneGeometry(w,h);
     const [x,y,width,height]=cells.get(name), uv=g.attributes.uv;
     for(let i=0;i<uv.count;i++) {
       uv.setXY(i,(x+3+(width-6)*uv.getX(i))/size,1-(y+3+(height-6)*(1-uv.getY(i)))/size);

@@ -81,21 +81,26 @@ textures use the existing [Ironline asset library](../ASSET_SOURCES.md).
 The [steam turbine generator photograph](https://commons.wikimedia.org/wiki/File:Modern_Steam_Turbine_Generator.jpg)
 shows the scale of the casing beside a person, the rows of exposed fasteners
 and the ribs around its bearing housing. Caldera uses those details on its
-vertical drums. Each housing sits on a concrete plinth with inspection
-grilles, a cut-off wheel, a pressure dial and separate copper return lines.
+vertical drums. The inward faces carry one guarded cooling fan and one
+operator panel each. From the outer aisle, look for the red-brown cable
+bends and the locked ladder. The [generator hall study](CALDERA_FIELD.md#generator-hall-connections)
+traces the connections and access route from the concrete plinth to
+the inspection platform.
 
 The Three.js [spline example](https://threejs.org/examples/webgl_geometry_extrude_splines.html)
 and [extruded shapes example](https://threejs.org/examples/webgl_geometry_extrude_shapes.html)
 show how to sweep a section along a curve and bevel edges. The generator
 risers and cable bundles use short swept sections. Rounded edges catch
-the gallery lights on the switch cabinets. All three material batches share
-the existing static scene and leave the collision surfaces unchanged.
+the gallery lights on the switch cabinets. The outer steel shield takes
+impacts at the face of the plinth. The floor routes are unchanged.
 
 ## Earlier in-game views
 
 These player-height views record an earlier build at 1088 × 612 on Medium
 in Chromium. The large route signs, arrows and striped panels visible here
-have since been removed. See the [field review](CALDERA_FIELD.md#installed-scale-and-purpose)
+have since been removed. The two generator housings in these frames
+also predate the new cooling guards and electrical terminals.
+See the [field review](CALDERA_FIELD.md#installed-scale-and-purpose)
 for current fittings and the [native resolution inspection](CALDERA_FIELD.md#what-emerged-at-native-resolution)
 for measurements at eye level. Select a frame for the full image.
 

@@ -4,7 +4,8 @@ Review the [station](caldera.md) as a working facility from the position of
 an operator walking between the intake rooms, turbine floor, high gallery,
 cooling trench and boiler. The same openings carry combat traffic.
 
-Start with [installed scale and purpose](#installed-scale-and-purpose),
+Start with the [generator hall](#generator-hall-connections),
+[installed scale and purpose](#installed-scale-and-purpose),
 [the 1080p inspection](#what-emerged-at-native-resolution) or
 [cost and replay](#cost-and-replay). The [first build](#first-build-notes)
 and the [camera log](#camera-log) include intermediate signs and
@@ -78,6 +79,174 @@ fixtures removed in the scale pass.
 - [x] Compare `controller` and `galleryStairs` in `1797757820914_maps_calderaPhoto2160` after refreshing the light and visibility data.
 - [x] Locate the abrupt end of the scratch on the large return pipe and compare it to the projected change in texture direction.
 
+### Generator hall
+
+- [x] Trace the generator approach, gallery overlook, inward aisle, opposing intake paths and both return passages.
+- [x] Compare the mechanical layout to photographs and manufacturer drawings. Check the cable count at the original image resolution.
+- [x] Fit the electrical terminations, cooling banks and access platform. Keep the two inward fan shafts at their sound sources.
+- [x] Check the six lead paths per machine, the support under the cable entry, fan seating, step height, upper gate, lock collision and headroom.
+- [x] Compare the navigation input, all 22 local bot journeys, edge contacts and two control approaches.
+- [ ] Recheck the in-game entrance, gallery, inward fan, terminal and ladder once lighting and visibility have caught up with the machinery.
+
+## Generator hall connections
+
+From the west entrance, the old pair showed the same silver disk,
+white rotor and yellow hub twice. The gallery showed two more.
+The old 1.252 m cooling assemblies projected to about 129 × 113 and
+38 × 48 px in the 1088 × 612 `turbines` view. In the 1920 × 1080
+`gallery` frame the two circles projected to 129 × 125 and 93 × 89 px.
+The bands above them occupied rectangles of 464 × 168 and 308 × 117 px.
+Those sizes come from projecting the original rims and vane banks
+with the saved eyes and lenses. Rails hide parts of both machines.
+
+### Which parts should repeat
+
+The [Hoover hall](https://commons.wikimedia.org/wiki/File:Hoover_Dam_Main_Turbine_Hall.jpg)
+and [Murray 1 hall](https://commons.wikimedia.org/wiki/File:Snowy_hydro_murray_1_machine_hall_floor.jpg)
+both repeat large painted shells. The bright areas are broad reflections
+and guarded walkways. At [Säckingen](https://commons.wikimedia.org/wiki/File:Schluchseewerk_Saeckingen_Generator.jpg)
+a continuous highlight crosses several panels, interrupted by narrow
+folded joints. In the [Wendefurth turbine room](https://commons.wikimedia.org/wiki/File:Pumpspeicherwerk_Wendefurth_Turbinenhalle_1.JPG)
+the flange fasteners take the local paint. On each Caldera machine,
+four inset banks of blades now interrupt an upper cover. These replace
+eleven bright horizontal vanes around the entire drum. Eight folded
+seams with 28 mm fixings replace sixteen rows of 174 mm gold nuts.
+Unrolling the lower scan around each housing keeps the wear direction
+continuous, with a different starting cut per unit.
+
+These are stylized generator enclosures for a flash-steam station.
+[Voith’s vertical unit](https://www.voith.com/corp-en/Voith_Small_Hydro_Generator.pdf#page=2)
+shows an asymmetric arrangement of controls, cooler housings and
+lines entering a trench. The vertical layout borrows from hydro plants.
+[The geothermal turbine section from Mitsubishi Power](https://power.mhi.com/products/geothermal)
+and [Toshiba’s air-cooled generator, pp. 16–17](https://www.global.toshiba/content/dam/toshiba/ww/products-solutions/renewable-energy/products-technical-services/geothermal-power/Small_geothermal_TM_2604.pdf#page=9)
+show a horizontal steam train. The latter provides a check on cabinet
+placement and on the relative size of the terminal housing.
+
+### What to compare in the paint
+
+In the original ELIN image the shadow side of the upper blue case
+at (779, 198), 66 × 91 px, has median sRGB luma 52. A 70 × 59 px
+patch on its lit side at (987, 226) measures 142. The smaller
+cabinet door at (700, 519), 79 × 74 px, measures 53. Its reflection
+at (699, 417), 81 × 35 px, reaches 228. The paint is fairly smooth
+on each face. Lighting makes the large change in value. Compare
+the casing in the earlier `drum` frame from
+`1797745512635_maps_calderaPhoto1080`. At (790, 249), 89 × 163 px,
+the middle 90% spans 112–171. At (1020, 306), 69 × 84 px, it
+spans 91–155. Check if narrow streaks still dominate the surface
+after the change. These are display samples, so compare the
+distribution of large highlights and small marks across the two
+scenes. Exposure and camera response differ.
+
+### Where the current goes
+
+The [ELIN photograph](https://commons.wikimedia.org/wiki/File:Dampfturbine_5_MW_mit_ELIN_Generator.jpg)
+shows six reddish leads. Check the 350 × 400 crop at (731, 292) of
+the 1320 × 938 original. The two staggered rows partly merge at
+screen size. The cable glands sit in the side of a blue case, set
+back from the projecting front lid. In Caldera, the outboard corner
+of each plinth now has this connection. A 26 mm thick plate seats
+7 mm into the cabinet wall. Each compression fitting enters the plate
+by 4 mm. The black boots overlap the nut and the jacket by 3 mm.
+Six 32 mm conductors follow quarter circles of 395–790 mm radius
+through two cleats into a gland bar on the concrete, with 16 mm left
+to the closest edge. The four smaller control wires on the inward
+side are separate. They sit in a saddle below the casing joint.
+Only the inward operating panel remains on each machine.
+
+The fans face the central aisle. Their centers in metres remain
+(2.873, 2.263, 4.127) and (−2.873, 2.263, −4.127). The moving
+blades clear the throat by 20 mm. The bottom blade tip passes
+1.81 m above the floor. Compare [the 12.7 mm guard-opening limit
+for low fan blades](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.212).
+The fixed screen uses 2.6 mm wires on 14.8 mm centers, about
+12.2 mm clear. It sits 66 mm ahead of the rotor center plane inside
+the rolled lip. At `drum` the rim now projects to 291 × 399 px,
+down from 336 × 460 px. At `gallery` the projected pitch is about
+1.06 px, one wire only 0.19 px. In an idealized 12 × 12 px test
+patch shifted through 64 phases, apparent coverage ranged from
+0–56% with point samples and 31–34% with pixel-area filtering.
+These are sampling estimates. The installed screen uses a mipmapped
+patch of the existing maintenance atlas, with 40 texels of repeated
+mesh around each edge. A local canvas raster gave 32.87% mean alpha
+on the repeating patch. A first test exposed tiny changes of color
+at crossings. Painting one direction before the other gives identical
+RGBA values at six offsets of one or two pitches. The tiled surface
+ends at radii of 475.1–533.7 mm, inside the lip at 474.5–542.8 mm.
+Check for shimmer during the gallery walk.
+
+### Where a technician would stand
+
+The old ladder started 1.354 m above the floor, clear of the plinth
+edge. The nominal balcony had only 379 mm of clear width beside a
+120 mm step and passed under a steam pipe at 1.29 m headroom.
+An early alternative put the ladder lock 280 mm into the ground
+route. That left only 90 mm to a player's center at the old movement
+limit. Recess the ladder into the outer face instead.
+
+The new lock is a solid steel shield, 578 mm wide, flush with the
+old concrete face. Both ladders are locked scenery. Their 22 rungs
+are on 285.5 mm centers from the ground to 6.28 m. The minimum
+measured clearance behind a rung center is 205 mm. The two stiles
+flare into the railing posts. At the top, a 199 mm step across takes
+the worker to a steel threshold. The rails either side of the notch
+turn in to a hinged gate above the threshold. Its two bars meet the
+return posts at 6.806 and 7.341 m. Checking the implied inward swing
+through 90° in 0.1° increments leaves 29 mm at the closest collar.
+The platform sits flush with the flange to within 4 mm. Railings
+return to the housing before the low pipe on each branch. Compare
+[fixed ladder dimensions in 1910.23](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.23).
+The lock and gate model closed equipment. Neither opens during play.
+
+The shield changes the material from concrete to metal on the recess.
+Above the base, shots on the shield now stop 260–303 mm sooner at
+the visible steel. The old collision stopped at the cylindrical body
+behind a decorative panel. The 203 navigation inputs retained the
+shipped mesh signature `2cafb6a5`. A local before-and-after check
+compared 22 Detour crowd journeys in both directions. Waypoint
+positions and arrival ticks matched. The nearest sampled bot center
+was 551 mm from the lock face. At 2,430 capsule samples along the
+two edges, all standing, crouching, prone, sliding and bot probes
+agreed with the retained footprint. The fixture test probes both
+sides of the player contact limit and each rung from three points. It
+checks 33 stations on each deck for a landing and 2.1 m headroom.
+
+The entrance and service-side comparisons use `turbines`, `gallery`,
+`drum`, `ladder` and `terminal`. The last eye is (10.24, 1.69, −2.1) looking at
+(6.6, 2, 0) with a 64° horizontal lens for the east terminal.
+The earlier game frames in this review predate the changes to the drums.
+
+### Installed cost and checks
+
+All 23 fixture, signage and fan tests passed. The geometry check covered
+92 fronts against 4,321 upright boxes. All 55 operating panels have
+a standing position within reach and clear views from two distances.
+The bounds test joined 8,823 opaque parts and prop instances to the floor.
+The separate 309-eye overlap audit found 104 pairs of triangles
+where the yellow toe board overlapped the rim by 1 mm and 54 at
+the cable cleats. The toe board now starts at the rim edge. A 31 mm
+end link sits between the 39 mm cleat bars, recessed by 4 mm on
+each face. The repeat found no visible coplanar overlaps.
+
+| Caldera profile | Before the generator revision | Revised |
+| --- | ---: | ---: |
+| Static meshes | 83 | 83 |
+| Static triangles | 322,047 | 316,813 |
+| Detail batches | 4 | 4 |
+| Detail triangles | 152,004 | 148,156 |
+| Detail geometry bytes | 9,580,408 | 9,116,802 |
+| Moving meshes | 2 | 2 |
+| Moving triangles | 480 | 368 |
+| Canvas pixels | 4,665,344 | 4,665,344 |
+
+The fallback visibility check submitted 1,825,294 detail triangles
+across 20 camera and lens combinations. It independently checked
+1,137,826 rejected triangles. No zero-length normals were detected.
+The revised geometry buffers take 17,100,392 bytes. These counts
+measure geometry and memory. GPU frame time and temporal image
+quality require a live run.
+
 ## Installed scale and purpose
 
 There is no directional signage in the intake or either service aisle.
@@ -102,10 +271,12 @@ small voltage warnings. The player route map remains available.
 ### Direct checks against working plants
 
 - In the [5 MW generator photo](https://commons.wikimedia.org/wiki/File:Dampfturbine_5_MW_mit_ELIN_Generator.jpg)
-  resized to 730 px wide, four individual leads emerge from the blue
-  box. Each is about 4–5 px across against a 136 px cabinet height.
-  The four new 28 mm cables enter glands on a 914 mm housing. The
-  thickness ratio is about 3% in both. A continuous pull closes into
+  the original crop resolves six power leads. At 730 px wide the
+  lead thickness is about 4–5 px against a 136 px cabinet height.
+  The earlier count of four missed the staggered fittings. The new
+  32 mm power cables run from a 1,195 mm case. Four smaller 28 mm
+  control lines enter a separate 914 mm housing. The thickness
+  ratio is about 3% on each. A continuous pull closes into
   two ears on the opposite side from the hinges.
 - In [Industrial switchgear](https://commons.wikimedia.org/wiki/File:IndustrialSwitchgear.JPG)
   at 720 px wide, the warning by the left isolator takes about 29 px
@@ -135,7 +306,7 @@ small voltage warnings. The player route map remains available.
 | Gallery connections | 149 × 64 × 93 mm top block, 212 × 192 × 34 mm base | Round tee 55 mm along the grip, 60 mm to the bottom of the socket. Oval foot 75 × 140 × 10 mm with 102 mm anchor centers | [Kee Klamp 10-7](https://cdn.simplifiedbuilding.co.uk/downloads/catalogues/Kee-Components-Catalogue-2019.pdf#page=7) and [62-7](https://cdn.simplifiedbuilding.co.uk/downloads/catalogues/Kee-Components-Catalogue-2019.pdf#page=16). Two set screws face the aisle. Both anchors bear on an 85 × 155 × 12 mm welded seat across the 65 mm stringer. |
 | Upper deck and access covers | Holes about 139 × 29.5 mm in the tread, 42 mm lid slots and 52 mm square fasteners | 82 × 17.5 mm holes, 18 mm lid slots with a 6 mm lip and 22 mm fasteners | [Lionweld Kennedy Safegrid](https://lk-uk.com/data-downloads/steel/safegrid/) distinguishes regular traffic below a walkway from occasional access by the size of sphere retained, 20 versus 35 mm. The lower aisle carries regular traffic. The model retains a solid backing. |
 | Drum inspection platform | 80 mm rails, 74 mm supports | 42.4 mm grip and posts, 33.7 mm lower bar and gate | Top edge about 1.08 m above deck. Compare [guard heights](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.29). |
-| Inspection ladder | 55 × 84 mm uprights, 31 × 44 mm square-edged steps | 31 × 58 mm side channels and 25.4 mm round rungs | 463 mm clear opening and 283 mm between rungs. Compare [fixed ladder spacing and width](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.23). |
+| Inspection ladder | 55 × 84 mm uprights, 31 × 44 mm square-edged steps | 31 × 49 mm side channels and 25.4 mm round rungs | 461 mm clear opening and 285.5 mm between rungs. Compare [fixed ladder spacing and width](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.23). |
 | Gallery log | Two oversized copies with 321 × 440 mm sheets | One [A4 sheet](https://www.adobe.com/uk/creativecloud/design/discover/a4-format.html) on a 234 × 321 mm backer | 210 × 297 mm paper, 7 mm pencil and hangers, 11 mm cable. Removed floating scrape decals when the grip radius shrank. |
 | Relay lights | 1,590 × 268 × 147 mm boxes | 1,224 × 112 × 69 mm bodies with a separate diffuser | Two angle brackets and a 12 mm feed. [Philips CoreLine Waterproof](https://www.lighting.philips.com/prof/indoor-luminaires/waterproof-and-cleanroom/waterproof-luminaires/philips-coreline-waterproof/LP_CF_WT120C_EU/family) lists 1,200 and 1,500 mm industrial fittings. |
 | Relay doors | 987 × 2,437 mm leaves | 805 × 2,052 mm, bottom 441 mm above floor | Handle at 1.27 m. 16 mm grip, shortened hinges, narrow grille blades, branch lines reduced from 78 to 32 mm. |
@@ -144,7 +315,7 @@ small voltage warnings. The player route map remains available.
 | Valves and pressure gauges | 586 and 712 mm handwheels, 229–393 mm dial faces | 366 and 400 mm handwheels with round grips and 155–160 mm dials | [WIKA gauge sizes](https://www.wika.com/media/Data-sheets/Pressure/Pressure-gauges/ds_pm0202_en_co.pdf) include 160 mm. Trace the new impulse tube to the manifold and the work ticket tie to the grip. |
 | Exhaust guards and roof trusses | 48 mm bars, 160 mm webs and 4 m luminous strips | 12 mm bars and 16 mm rings inside a stouter hoop, 86 × 87 mm webs and 1.495 m fittings | Keep the main chords, legs, collars and loaded shoes heavier. Their ends overlap. |
 | Cart and pressure openings | 3.10 × 3.73 m and 3.14 × 2.69 m | Retained above the traffic routes | Cargo clearances and the gallery floor at 3.6 m set the scale. |
-| Heavy equipment | 4.6 m drums and 2.82 m chiller bodies | Retained on 5.3 m and 3.05 × 3.54 m bases | Existing collision silhouettes and sight lines stay in place. |
+| Heavy equipment | 4.6 m drums and 2.82 m chiller bodies | Retained on 5.3 m and 3.05 × 3.54 m bases | The footprint stays fixed. The recessed steel shield now takes hits at the outer plinth face. |
 
 These dimensions guide the art. The fictional machinery and guards have
 not been evaluated for safe operation in a real plant.
@@ -170,12 +341,12 @@ the separate hazard film.
 | --- | ---: | ---: | ---: |
 | Directions and room names | 79 / 62.123 | 72 / 11.187 | 6 / 0.146 |
 | Machine names and numbers | 41 / 62.315 | 15 / 1.573 | 4 / 0.033 |
-| Controls and instruments | 57 / 35.674 | 57 / 16.779 | 57 / 6.805 |
+| Controls and instruments | 57 / 35.674 | 57 / 16.779 | 55 / 6.501 |
 | Notices and pipe tags | 48 / 8.130 | 41 / 1.220 | 27 / 0.175 |
 | Corner tape | 47 / 13.318 | 8 / 0.166 | 0 / 0 |
-| Total from unrounded values | 272 / 181.561 | 193 / 30.925 | 94 / 7.159 |
+| Total from unrounded values | 272 / 181.561 | 193 / 30.925 | 92 / 6.855 |
 
-That removes 178 printed faces and 96.1% of the earlier area. Controls
+That removes 180 printed faces and 96.2% of the earlier area. Controls
 account for 95% of what remains. Removing the direction signs took
 the atlas from 1792 × 1344 to 1280 × 1344. The [4K inspection](#fan-controls-and-stair-materials-at-4k)
 led to a second layout at 2048 × 1764. The meters keep their original
@@ -535,7 +706,7 @@ for Metal063 and 0.0172 for Metal055A. The painted Metal063 retains
 the contrast with the more reflective bare edges. These numbers
 precede weathering and lighting.
 
-All 19 fixture and signage tests pass, covering 94 printed fronts
+At the stair revision all 19 fixture and signage tests passed, covering 94 printed fronts
 against 4,407 upright boxes. At 9 mm the triangle check joins all 8,879
 parts. At 1 mm the remaining offsets are the printed faces, grate
 overlays and paint. No coplanar conflicts appeared at 309 eyes.
@@ -738,13 +909,15 @@ These are observations from the photos. No reference photography is included as 
 
 ## Cost and replay
 
-Before editing, `node tools/qa/map_detail.mjs --profile caldera` measured
+The table below records the earlier work through the signage pass.
+See [installed cost and checks](#installed-cost-and-checks) for the current
+machines. Before editing, `node tools/qa/map_detail.mjs --profile caldera` measured
 85 static meshes, 276,863 triangles, 16,862,674 bytes in geometry buffers
 and 3,117,056 canvas pixels. Two more animated meshes use 480 triangles.
 A plain sweep submits 1,603,810 detail triangles across the 20 cameras.
 These counts are independent of GPU frame time.
 
-| Static inventory | Baseline | First revised build | Revised cabinets | Framed windows and controls | Pipe bearings | First reduction | Installed |
+| Static inventory | Baseline | First revised build | Revised cabinets | Framed windows and controls | Pipe bearings | First reduction | Signage pass |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Meshes | 85 | 83 | 84 | 84 | 84 | 84 | 83 |
 | Triangles | 276,863 | 262,853 | 265,525 | 277,101 | 277,485 | 276,515 | 284,251 |
@@ -752,8 +925,8 @@ These counts are independent of GPU frame time.
 | Canvas pixels | 3,117,056 | 3,461,120 | 3,461,120 | 3,461,120 | 3,461,120 | 3,461,120 | 2,772,992 |
 | Detail triangles submitted in 20 fallback views | 1,603,810 | 1,633,648 | 1,657,820 | 1,690,548 | 1,695,204 | 1,690,656 | 1,779,702 |
 
-The local controls now use the last 256 px of the smaller atlas. The
-animated fans remain two meshes and 480 triangles. Moving 16.58 m conduit
+At this point the local controls used the last 256 px of the smaller
+atlas. The animated fans occupied two meshes and 480 triangles. Moving 16.58 m conduit
 runs into the existing structural steel batches saved 99,470 submissions
 in a 20-view **detail-only** fallback sweep. Their bounds had included
 distant small hardware within the same draw range. Rolled door edges and
@@ -769,7 +942,7 @@ sequence adds a shot from each side of a clerestory window. The final
 command waits for a coverage report from the same runner.
 
 ```sh
-node --test tools/qa/caldera_field.test.mjs tools/qa/signage.test.mjs
+node --test tools/qa/caldera_field.test.mjs tools/qa/signage.test.mjs tools/qa/fan_bank.test.mjs
 node --test tools/qa/glass_impacts.test.mjs tools/qa/glass_break.test.mjs tools/qa/rain_glass.test.mjs tools/qa/spawn_protection.test.mjs
 node tools/qa/map_detail.mjs --profile caldera
 node tools/qa/map_overlap.mjs --extended --check caldera
@@ -778,11 +951,12 @@ node tools/qa/spawn_sightlines.mjs 0.5 2 caldera --ffa
 node tools/qa/caldera_field.mjs --clay
 node tools/qa/caldera_field.mjs --service --clay
 node tools/qa/caldera_field.mjs steamHangers boilerShoes
+node tools/qa/caldera_field.mjs terminal ladder highGrating --native=1080
 node tools/qa/caldera_field.mjs --glass
 node tools/qa/map_photo.mjs caldera
 node tools/qa/map_photo.mjs caldera --study
 node tools/qa/map_photo.mjs caldera gallery galleryLock westCold operator controller galleryStairs drum --native=1080 --poses=tools/qa/scale_views.json
-node tools/qa/map_photo.mjs caldera gallery --native=1080 --camera=mirrorless
+node tools/qa/map_photo.mjs caldera turbines gallery drum --native=1080 --camera=mirrorless
 node tools/qa/map_photo.mjs caldera controller galleryStairs --native=2160 --camera=mirrorless --poses=tools/qa/scale_views.json
 node tools/qa/traverse.mjs intake --time=day --weather=clear --trace
 node tools/qa/traverse.mjs intake --stride=15 --width=768

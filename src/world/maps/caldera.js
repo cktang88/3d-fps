@@ -384,30 +384,29 @@ export function build(l) {
   for (const s of SIDES) {
     const x=5*s, z=2*s;
     const ring=(r,y,h,m) => cyl(m,v(x,y,z),v(x,y+h,z),r,32,{uv:2.5});
-    box('concreteDirty',x,0.42,z,5.3,0.84,5.3);
-    ring(2.53,0.84,0.28,dark);
+    // An inset ladder occupies the middle 580 mm of the outboard edge.
+    // Its locked steel shield closes the recess flush with the concrete.
+    // The combined footprint for navigation is still one square.
+    l.navGeos.push(new THREE.BoxGeometry(5.3,.84,5.3).translate(x,.42,z));
+    box('concreteDirty',x-.125*s,.42,z,5.05,.84,5.3,{nav:false});
+    for(const k of SIDES) box('concreteDirty',x+2.525*s,.42,z+1.47*k,.25,.84,2.36,{nav:false});
+    box(steel,x+2.644*s,1.078,z,.012,2.106,.578,{nav:false,map:false});
+    ring(2.398,.84,.28,dark);
     ring(2.3,1.12,2.67,'metalPainted');
     ring(2.2,3.79,2.12,'corrugated');
-    ring(2.45,5.91,0.37,steel);
-    ring(1.9,6.28,0.65,'metalPainted');
-    cyl(dark,v(x,6.93,z),v(x,7.9,z),1.78,32,{r2:0.96});
-    ring(0.87,7.89,4.5,'rustPipe');
-    for (const [y,r] of [[1.3,2.37],[2.4,2.36],[3.75,2.52],[4,2.3],[5.76,2.34],[6.62,2]]) ring(r,y,y===3.75?.14:.069,y<4?steel:gold);
-    ring(2.47,3.88,0.06,steel);
-    ring(2.38,5.78,0.045,dark);
-    for(let i=0;i<16;i++){
-      const a=i*P/8, c=Math.cos(a), d=Math.sin(a);
-      cyl(steel,v(x+2.4*c,1,z+2.4*d),v(x+2.4*c,3.74,z+2.4*d),.044,8);
-      trim(dark,x+2.21*c,4.91,z+2.21*d,0.2,1.72,0.11,-a);
-      trim(steel,x+2.34*c,6.297,z+2.34*d,.069,.056,.069);
-    }
+    ring(2.4,5.91,.37,steel);
+    ring(1.653,6.28,.65,'metalPainted');
+    cyl(dark,v(x,6.93,z),v(x,7.9,z),1.576,32,{r2:.96});
+    ring(.87,7.89,4.5,'rustPipe');
+    for(const y of [1.12,3.738,3.857,5.78]) ring(2.398,y,.058,steel);
+    ring(2.37,3.795,.062,dark);
+    ring(1.684,6.91,.04,steel);
     const body = new THREE.CylinderGeometry(2.39,2.39,5.4,20).translate(x,3.54,z);
     l.game.physics.addTrimesh(new THREE.Mesh(body), {surface:'metal'});
     l.navGeos.push(body);
-    for(const side of SIDES){
-      trim(dark,x+side*2.51,drumPanel.y,z,.18,.531,.417);
-      sign(9,x+side*2.61,drumPanel.y,z,side*P/2,drumPanel.width,drumPanel.height,s>0?3:0);
-    }
+    // Work from the central aisle. The far side belongs to the ladder.
+    trim(dark,x-s*2.51,drumPanel.y,z,.18,.531,.417);
+    sign(9,x-s*2.61,drumPanel.y,z,-s*P/2,drumPanel.width,drumPanel.height,s>0?3:0);
     l.blob(x,z,9,9,0,0.012,1);
     l.interiorLight(x,5.41,z-s*4.48,0xc9e8ff,26,12);
     for(const y of [7.8,8.66]){

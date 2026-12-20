@@ -1,8 +1,9 @@
-// node tools/qa/caldera_field.mjs [westCold westBranch ...] [--service] [--clay] [--glass]
+// node tools/qa/caldera_field.mjs [westCold westBranch ...] [--service] [--clay] [--glass] [--native=1080]
 // Keep the route decisions and the equipment labels in the same capture.
 import { execFileSync } from 'node:child_process';
 import { cameraPose } from '../../src/world/MapViews.js';
 import { clayView } from './map_inspection.mjs';
+import { nativeFrame } from './native_frame.mjs';
 
 const locations = [
   ['westCold', -35.75,0,-5.63, -30.55,1.9,-6.8],
@@ -36,6 +37,7 @@ const serviceViews = [
   ['obliqueFeeder',-27.84,0,-9.26,-29.32,1.74,-8.05],
   ['openRelay',26.61,0,-19.91,29.236,1.648,-19.97],
   ['ladder',11.75,0,3.97,7.12,3.61,3.33],
+  ['terminal',10.24,.02,-2.1,6.6,2,0],
   ['brackets',-8.6,3.6,-9.67,-5.57,9.17,-2.38],
   ['steamHangers',-8.6,3.6,-9.67,-5,8.37,-6.1],
   ['boilerShoes',8.57,0,20,12,4.4,16.99],
@@ -46,7 +48,7 @@ const serviceViews = [
 ];
 const args = process.argv.slice(2);
 const names = args.filter(k => !k.startsWith('--'));
-const zoom = new Set(['westBranch','southCabinet','nearChiller','rearValve',
+const zoom = new Set(['terminal','westBranch','southCabinet','nearChiller','rearValve',
   'relayFace','obliqueFeeder','brackets','steamHangers','boilerShoes','controller','cooler','drainPot','returnSeat']);
 const defaults = args.includes('--service') ? serviceViews : locations;
 const sequence = names.length ? names : defaults.map(c => c[0]);
@@ -105,4 +107,5 @@ const job = {
   setup:"{const g=__game;g.menu.close();g.settings.timeOfDay='day';g.settings.weather='clear';g.level.beginConditions();}",
   script:'__game.level.contactInfo', views,
 };
+nativeFrame(job,args);
 console.log(execFileSync(process.execPath, ['tools/qa/submit.mjs','maps',JSON.stringify(job),'--nowait'], {encoding:'utf8'}).trim());
