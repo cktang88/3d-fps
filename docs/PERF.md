@@ -1,17 +1,28 @@
 # Performance (draw calls, triangles, load)
 
-## FastRender WebGL options (experimental)
+## FastRender in WebGL
 
-A normal launch leaves tile batching and triangle filtering off. No separate
-FastRender checkout or native runtime is required. Append one of these options
-to the game URL, using `&` after an existing map selection.
+**Settings → Video → FastRender** is on by default at every quality level,
+including High and Ultra. It combines visible tiles into fewer draws without
+changing resolution, shaders or quality settings. The switch works immediately
+and the game remembers your choice across reloads and preset changes.
+
+**Triangle filtering** is an optional second step. It starts off because
+projecting triangles on the CPU can slow down some devices. Turning off
+FastRender bypasses both steps and preserves the filtering preference for
+the next time you turn FastRender on.
+
+For comparison runs, the following URL options override the saved choice at
+launch. Loading a URL alone does not change the saved preferences. Use `&`
+after an existing map selection. No separate FastRender checkout is required.
 
 | URL option | Work done |
 | --- | --- |
+| `?fastrender=0` | Bypass both steps. |
 | `?fastrender=batch` | Combine the selected runs of each opaque static batch into one indexed draw. |
 | `?fastrender=1` | Combine runs and filter eligible triangles. |
 
-On an enabled page, toggle `window.__game.renderer.fastRender.enabled` to compare
+In the console, toggle `window.__game.renderer.fastRender.enabled` to compare
 the same match. Its `batch` and `triangles` switches can isolate either operation.
 The object counts `batchPacks`, `batchReuses` and `runsMerged` separately from the
 triangle filter's `tested`, `removed`, `uploads` and `reused`.
@@ -33,8 +44,9 @@ Depot meshes opt into filtering when their material has a compile hook.
 Run `node --test tools/perf/triangle_filter.test.mjs` for coverage of face winding, MSAA,
 cache invalidation, shader exclusions and draw range restoration. After `npm run build`,
 run `node tools/perf/triangle_filter.mjs` with Playwright Chromium or set `CHROMIUM`
-to a local executable. The browser check compares canvas bytes, calls and triangles
-across all four combinations in two paused Depot views. Synchronous pixel
+to a local executable. Run again with `--ultra` to check Ultra instead of High.
+The browser check exercises the Video switches and compares canvas bytes, calls
+and triangles across all four combinations in two paused Depot views. Synchronous pixel
 readback makes this unsuitable for timing.
 
 ## Glass instance updates
