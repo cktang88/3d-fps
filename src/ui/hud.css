@@ -210,6 +210,14 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #score .reset, #hud.range #score .goal, #hud.range #score .prog i,
 #hud.range #health .streak, #hud.range #killfeed, #hud.range #medals { display: none; }
 #hud.range #ammo .reserve { font-family: system-ui, sans-serif; color: var(--gold2); }
+/* The upper moving targets cross the normal score position. In the
+   gallery the strip takes the compass slot. */
+@media (min-height: 351px) {
+  #hud.range #top { top: clamp(4px, 1.2vh, 16px); }
+  #hud.range #compass { display: none; }
+  #hud.range #score .prog { display: none; }
+  #hud.range #score .num { font-size: clamp(18px, 4.2vh, 30px); }
+}
 /* Leave the raised stations and their distances visible from the first frame.
    Very short screens already put the announcement in the compass slot. */
 @media (min-height: 351px) {

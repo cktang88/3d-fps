@@ -546,8 +546,10 @@ export class HUD {
     this._set(this.el.blood, 'bv', 'opacity', Math.max(low * 0.9, g.renderer.damagePulse * 0.6).toFixed(2));
     if (this.flashV > 0.001) this.flashV *= Math.exp(-dt * 2.2); else this.flashV = 0;
     this._set(this.el.flash, 'fl', 'opacity', this.flashV.toFixed(3));
-    // Spawn protection: shown while the player can't be hurt, draining to zero.
-    const shield = p.alive && p.spawnProtect > 0 ? p.spawnProtect / SPAWN_PROTECT : 0;
+    // The solo gallery has no opposing team. Dismiss the instructions
+    // as soon as the player aims or fires, leaving the sight picture clear.
+    if (range && this.bannerT > 0 && (w?.adsT > 0 || g.matchStats.shots > 0)) this.banner('');
+    const shield = !range && p.alive && p.spawnProtect > 0 ? p.spawnProtect / SPAWN_PROTECT : 0;
     this._set(this.el.protect, 'sp', 'opacity', shield ? '1' : '0');
     if (shield) this._set(this.el.protectBar, 'spb', 'transform', `scaleX(${shield.toFixed(3)})`);
     // Explain the stop at an enemy spawn room's door.

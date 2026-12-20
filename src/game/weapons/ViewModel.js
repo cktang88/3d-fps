@@ -25,6 +25,8 @@ import { FlashBurst } from '../../render/FlashBurst.js';
 import { Impulse } from './Impulse.js';
 import { FLIP_RATE, KICK, SLIDE, FLASH as SIDEARM_FLASH, slideStroke } from './SidearmKick.js';
 import { WallClearance, measureReach } from './WallClearance.js';
+import { ForegroundDaylight } from './ForegroundDaylight.js';
+import { daylight } from '../../render/Daylight.js';
 import { applyGripFit, findGripFit } from './GripFit.js';
 import { PlayerBody } from '../PlayerBody.js';
 
@@ -201,6 +203,7 @@ export class ViewModel {
     this.models = models;
     this.viewScene = game.renderer.viewScene;
     this.viewCam = game.renderer.viewCamera;
+    this.foregroundDay = new ForegroundDaylight();
     this.holder = new THREE.Group(); // receives procedural offsets
     this.viewCam.add(this.holder);
     this.rigs = new Map();
@@ -1794,7 +1797,7 @@ export class ViewModel {
     // Hide viewmodel when overlay scope is fully up.
     rig.root.visible = !this.hidden;
 
-    // Lighting: match world sun exposure at the eye (shadowed => dim).
+    // The clearance pass has placed the hands for the light sample.
     this._updateLighting(ctx, dt);
   }
 
@@ -2723,6 +2726,7 @@ export class ViewModel {
         this.shTarget = null;
         this.vmProbe.intensity = 0;
         this._lightTimer = 0;
+        this.foregroundDay.last.x = Infinity;
       }
       return;
     }
@@ -2732,15 +2736,18 @@ export class ViewModel {
     const r = g.renderer.renderer, cam = g.renderer.camera;
     const camQ = cam.quaternion, camQi = camQ.clone().invert();
     const eye = cam.position;
+    const hand = this.foregroundDay;
+    const cut = hand.last.distanceToSquared(eye) > 2.25;
     this._lightTimer = (this._lightTimer || 0) - dt;
-    if (this._lightTimer <= 0) {
-      this._lightTimer = 0.1;
-      const sunHit = g.physics.raycast(eye.clone(), lvl.sunDir.clone(), 150, 1);
-      this._sunTarget = sunHit ? 0.08 : 1;
+    if (this._lightTimer <= 0 || cut) {
+      this._lightTimer = 0.05;
+      this._sunTarget = hand.sample(g.physics, cam, this.viewCam, this.rig, lvl.sunDir, daylight);
       this._indoor = lvl.isIndoors(eye) ? 1 : 0;
     }
-    this._sunK = damp(this._sunK ?? 1, this._sunTarget ?? 1, 6, dt);
-    this._indoorK = damp(this._indoorK ?? 0, this._indoor ?? 0, 4, dt);
+    this._sunK = cut ? this._sunTarget : damp(this._sunK, this._sunTarget, 18, dt);
+    this._indoorK = cut ? this._indoor : damp(this._indoorK, this._indoor, 4, dt);
+    this._handSky = cut ? hand.visibility : damp(this._handSky, hand.visibility, 12, dt);
+    hand.fill.lerp(hand.direction, 1 - Math.exp(-14 * dt)).normalize();
 
     if (window.__vmLegacyLight) return this._legacyLighting(camQi); // QA A/B switch
 
@@ -2782,17 +2789,21 @@ export class ViewModel {
     // Absolute reference (open daylight at the eye ≈ 0.16–0.2 probe luminance) rather than a running max: a single
     // bright capture (muzzle flash, explosion, sun face) used to set the max and leave the gun dark for a minute.
     // Crossfade exposure with the probe so the first readback cannot flash the model dark.
-    const dark = THREE.MathUtils.lerp(1 - this._indoorK * 0.65, clamp(this.probeLum / PROBE_OUTDOOR_LUM, 0.25, 1), probeOn);
+    const room = THREE.MathUtils.lerp(1 - this._indoorK * 0.65, this._handSky, hand.amount);
+    const dark = THREE.MathUtils.lerp(room, clamp(this.probeLum / PROBE_OUTDOOR_LUM, 0.25, 1), probeOn * (1 - .32 * hand.amount));
     // With the probe carrying diffuse ambient, the sky IBL is mostly there for reflections.
     this.viewScene.environmentIntensity = (0.9 - 0.4 * probeOn) * dark;
     this.vmHemi.intensity = 0.3 * (1 - this._indoorK * 0.5) * (1 - probeOn);
-    this.vmHemi.position.set(0, 1, 0).applyQuaternion(camQi);
+    this.vmHemi.position.set(0, 1, 0).lerp(hand.fill, hand.amount).applyQuaternion(camQi);
 
-    // ---- Rim: cool sky-tinted back light, a touch stronger in the dark so silhouettes still read.
-    this.vmRim.intensity = (0.35 + 0.35 * (1 - dark)) * (this.lightQ >= 1 ? 1 : 0.6);
+    // Direct the soft edge light towards the opening, even when the
+    // weapon turns away. Retain the night treatment without a daylight grid.
+    const strength = THREE.MathUtils.lerp(.35 + .35 * (1 - dark), .43 * this._handSky, hand.amount);
+    this.vmRim.intensity = strength * (this.lightQ >= 1 ? 1 : 0.6);
+    this.vmRim.position.set(-.9, .7, -1.1).normalize().lerp(_v.copy(hand.fill).applyQuaternion(camQi), hand.amount);
 
     // ---- Mirror the 1–2 most significant scene lights (with flicker, colour, falloff, occlusion).
-    this._mirrorLocalLights(eye, dt);
+    this._mirrorLocalLights(hand.point, dt);
 
     // ---- Accents: red-dot / laser spill onto the housing.
     const rig = this.rig, w = ctx.weapon;

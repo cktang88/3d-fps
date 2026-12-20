@@ -2,9 +2,11 @@
 // then use look changes and normal gameplay inputs for the full take.
 // node tools/qa/traverse.mjs checkin --stride=12
 // node tools/qa/traverse.mjs range --width=1280 --quality=2
+// node tools/qa/traverse.mjs breach --trace
+// node tools/qa/traverse.mjs myWalk --file=./walk.json --trace
 // ffmpeg -framerate 24 -i tools/qa/results/<id>/%04d.png -pix_fmt yuv420p take.mp4
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -13,6 +15,25 @@ const W = 'KeyW', ads = 'Mouse2';
 const routes = {
   // Segment duration in simulation frames, final yaw and pitch in degrees,
   // followed by the held keys. Interpolate the look, keep foot motion physical.
+  threshold: { map:'depot', mode:'range', start:[-17.93,.02,35.5,-90,4], path:[
+    [15,-90,0,W],[8,-90,-2,W],[10,-90,0,ads],[16,-90,-3,W,ads],
+    [9,-90,-1,W],[15,-168,-8],[21,-270,3],[8,-270,3,ads],
+    [1,-270,3,ads,'Mouse0'], [8,-270,0],[1,-270,0,'KeyR'],
+    [31,-270,-2,W],[18,-260,8],
+  ] },
+  breach: { map:'depot', mode:'range', start:[14.1,.02,36,90,1], path:[
+    [16,90,9.2],[14,90,9.2,ads],[9,90,9.2,ads,'Mouse0'],
+    [14,90,9.2,ads],[14,90,5],[4,90,3,W],[22,146,0],
+    [12,166,-2,W],[10,169,-3,W],[18,114,0],
+  ] },
+  vault: { map:'depot', mode:'range', start:[-29,.08,0,90,3], path:[
+    [15,90,-9,W,'ShiftLeft'],[4,90,-11,W,'ShiftLeft','Space'],
+    [16,90,-9,W,'ShiftLeft'],[11,90,3,W],[16,142,0],[14,150,-2,ads],
+  ] },
+  court: { map:'saffron', start:[-13.08,.02,3.52,-90,1], path:[
+    [22,-82,3,W],[12,-73,-5,W],[21,-146,-15],[12,-170,-18],
+    [12,-178,-16],[22,-85,2],[13,-41,11,W],[17,-28,16],[16,-26,34],[7,-25,38],
+  ] },
   checkin: { map:'depot', start:[-2.4,.02,25.4,180,9], path:[
     [22,180,11,W], [21,180,-1,W], [4,180,-1],
     [16,242,-6], [12,252,-11,W], [12,247,-14], [22,207,-4],
@@ -41,6 +62,11 @@ const routes = {
   ] },
   ice: { map:'keel', start:[23,.02,-21,90,15], path:[
     [19,90,16,W],[32,90,19,W],[23,90,4,W],[14,63,0,W],[18,10,-7],
+  ] },
+  tram: { map:'tideway', start:[-7.3,.27,18.35,180,-6], path:[
+    [34,180,2,W,'AltLeft'],[17,90,-3],
+    [37,90,-8,W,'AltLeft'],[40,90,1,W,'AltLeft'],[36,90,6,W,'AltLeft'],
+    [20,180,0],[27,180,-4,W,'AltLeft'],[19,242,6],
   ] },
   ticket: { map:'tideway', start:[-25,.02,-8.18,-100,5], path:[
     [22,-100,0,W],[12,-100,0,W],[19,-127,4],[15,-127,-1,W],[15,-87,0],
@@ -93,10 +119,18 @@ async function setup({ map, start, mode='explore', path }, fps, time, weather) {
     if (!p.alive || g.paused || !g.started || g.recovery.blocked) throw Error('Interrupted traversal');
     trace.push({ frame:cursor, feet:p.position.toArray(), eye:g.renderer.camera.position.toArray(),
       stance:p.height, grounded:p.grounded, mantle:!!p.mantle, points:g.mode.range?.points,
-      weapon:g.currentWeapon?.id, state:g.currentWeapon?.state, ammo:g.currentWeapon?.ammo });
+      weapon:g.currentWeapon?.id, state:g.currentWeapon?.state, ammo:g.currentWeapon?.ammo,
+      ads:g.currentWeapon?.adsT, panes:g.glass?.broken, exposure:g.renderer.hdrExposure,
+      hand:g.currentWeapon && g.viewmodel.foregroundDay.point.toArray(),
+      sun:g.currentWeapon && g.viewmodel._sunK, fill:g.currentWeapon && g.viewmodel._handSky });
     remaining--;
   };
   window.take={
+    run() {
+      this.advance(queue.length);
+      while(remaining) g.update(1/fps);
+      return this.finish();
+    },
     advance(n) {
       if (remaining) throw Error('Missing simulation frames');
       remaining=n;
@@ -110,18 +144,25 @@ async function setup({ map, start, mode='explore', path }, fps, time, weather) {
 }
 
 const [name,...args]=process.argv.slice(2);
-const route = routes[name];
-if(!Object.hasOwn(routes,name)) throw Error('Choose one of '+Object.keys(routes));
 const options = Object.fromEntries(args.map(k=>k.slice(2).split('=')));
+if (!/^[a-z][\w-]*$/i.test(name || '')) throw Error('Name the route');
+const route = options.file ? JSON.parse(readFileSync(options.file, 'utf8')) : Object.hasOwn(routes,name) && routes[name];
+if (!route) throw Error('Choose one of '+Object.keys(routes)+' or supply --file=walk.json');
+if (!route.map || route.start?.length !== 5 || !route.start.every(Number.isFinite) ||
+    !route.path?.length || !route.path.every(([n,y,p,...keys]) => Number.isInteger(n) && n > 0 &&
+      Number.isFinite(y) && Number.isFinite(p) && keys.every(k => typeof k === 'string'))) {
+  throw Error('Each route needs a map, [x,y,z,yaw,pitch] start and [frames,yaw,pitch,...keys] path steps');
+}
 const {stride='1',quality='1',width='960',fsr='off',time='day',weather='clear'}=options;
+const trace = args.includes('--trace');
 if (!Number.isInteger(+stride) || +stride<1) throw Error('Stride must be positive');
 const count=route.path.reduce((n,[steps])=>n+steps,0);
 const job={map:route.map,match:false,w:+width,h:Math.round(+width*9/16),tag:name+'Walk',
   bootSettings:{quality:+quality,qualityAuto:false,adaptiveQuality:false,dynamicRes:false,fpsCounter:false,
     upscaling:fsr,upscalingAuto:false},
   setup:'('+setup+')('+[route,fps,time,weather].map(x=>JSON.stringify(x)).join(',')+')',
-  views:[],script:'window.take.finish()'};
-for(let frame=0;frame<count;frame+= +stride) {
+  views:[],script:trace?'window.take.run()':'window.take.finish()'};
+for(let frame=0;!trace && frame<count;frame+= +stride) {
   const frames=Math.min(+stride,count-frame);
   job.views.push({name:String(frame+frames).padStart(4,'0'),frames,eval:'window.take.advance('+frames+')'});
 }

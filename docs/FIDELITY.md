@@ -13,12 +13,17 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Measure still-frame texture contrast, check the foreground and world share a sky, and verify the daylight, mist, rain and sunset transitions at three locations.
 - [ ] Retest fine edges in motion, the view from a dark room towards daylight and the revised rain shadows.
 - [x] Review the first 160-frame range run and compare the decoded film with every original frame. Revisit the target stands, backstop, title and HUD.
-- [ ] Confirm scoring and visibility against the new backstop in a fresh recording. Check each range lane from both spawns.
+- [x] Check each range lane from both spawns. Inspect a second run with two bullseyes, a reload, a switch to the sidearm and a reset. Move the score above the moving targets.
+- [ ] Check the new sight picture on tall and short displays and record the range again.
+- [x] Measure repeating surface patterns, test the actual pixels that light the station and place a light sample between the posed hands. See [surface and lighting measurements](SURFACES_AND_LIGHT.md).
+- [ ] Compare the current camera response with real linear and processed photos, AgX and PBR Neutral. Test neutral grays, saturated paint, whites, dark metal, skin of fruit, snow and colored lamps. Check held-out native and upscaled views.
+- [ ] Inspect authored weapon texture values, turn the models through daylight and shade, and check wear and reflections on wood, polymer and metal.
 - [ ] Test the weapon crossing a jamb, aim, reload, melee, passage through a breakable pane and a live encounter. Review the shadow and the reaction at the point of contact.
 - [ ] Review native antialiasing and scaled rendering at a common output resolution. Include distant edges and close lettering.
 - [ ] Finish all six site reviews below and recapture the results at walking distance, close up and facing back.
 - [ ] Record and inspect full motion footage of gameplay, including the weapon in the foreground and changing lighting at thresholds.
-- [ ] Refresh changed offline data, verify team routes and spawn clearance, run the complete test suite and production build, and check the final branch.
+- [x] First release through `1f174f6`. The archived game tree passed all 858 tests and the production build. Confirmed the GitHub main branch after push.
+- [ ] Refresh changed offline data for the revised maps, verify routes and spawn clearance, run the complete suite and production build again, and check the final branch.
 
 ### Site checks
 
@@ -76,6 +81,8 @@ node tools/qa/workplaces.mjs depot checkin clerk shipping parcelBoard stairDoor 
 node tools/qa/workplaces.mjs tideway arrival departures machines eastClockOut --zoom
 node tools/qa/traverse.mjs checkin --stride=12
 node tools/qa/traverse.mjs range --width=960
+node tools/qa/traverse.mjs breach --trace
+node tools/qa/weapon_finish.mjs m4 ak p226
 ```
 
 A stride greater than one samples the route for fast review. For a movie, retain every frame and encode at 24 fps. The runner uses a fixed simulation step, so the resulting playback rate says nothing about rendered frames per second on a player's GPU.

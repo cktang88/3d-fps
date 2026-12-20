@@ -4,7 +4,7 @@ import { pitch } from './DaylightGrid.js';
 // The camera responds to the amount of sky reaching the eye. Sample the
 // CPU copy of the aperture channel with the same centres as the GPU.
 // No readback, and a muzzle flash or a bright reticle cannot move this meter.
-export function skyAt(image, x, y, z) {
+export function skyAt(image, x, y, z, moment) {
   const { width: nx, height, depth: nz, data } = image;
   const ny = height / 3;
   x = MathUtils.clamp(x / pitch - .5, 0, nx-1);
@@ -15,13 +15,20 @@ export function skyAt(image, x, y, z) {
   const dy = v < ny-1 ? nx*4 : 0;
   const dz = w < nz-1 ? nx*height*4 : 0;
   const first = ((w * height + v) * nx + u) * 4;
-  let open = 0;
+  let open = 0, mx = 0, my = 0, mz = 0;
   for (let k = 0; k < 2; k++) for (let j = 0; j < 2; j++) {
     const i = first + j*dy + k*dz;
     const a = j ? y-v : 1-(y-v), b = k ? z-w : 1-(z-w);
-    open += a*b*MathUtils.lerp(data[i], data[i+dx], x-u);
+    const weight = a * b / 255;
+    open += weight * MathUtils.lerp(data[i], data[i+dx], x-u);
+    if (moment) {
+      mx += weight * MathUtils.lerp(data[i+1], data[i+dx+1], x-u);
+      my += weight * MathUtils.lerp(data[i+2], data[i+dx+2], x-u);
+      mz += weight * MathUtils.lerp(data[i+3], data[i+dx+3], x-u);
+    }
   }
-  return open / 255;
+  if (moment) moment.set((mx - .5) / 3, my / 4, (mz - .5) / 3);
+  return open;
 }
 
 // Bound the change to less than a stop. Retain the difference between

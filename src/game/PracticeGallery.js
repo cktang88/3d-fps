@@ -8,6 +8,9 @@ const RAIL = 3.48, RAIL_Y = 4.52, TRAVEL = 1.06, MOVER_RADIUS = 0.46;
 const DEPTHS = [5, MID, 20, FAR];
 const ATLAS_W = 1536, ATLAS_H = 1024;
 const PLATE = [8, 8, 240, 240], TRACK = [264, 8, 736, 240], FAR_PLATE = [1032, 8, 240, 240];
+// The space behind the long-range label cells holds coarse pressed-rubber
+// tiles, a folded rail section and the warning plates on the returns.
+const RUBBER = [272,384,552,116], CHANNEL = [838,384,368,116], NOTICE = [1216,384,304,116];
 const DARK = [1304, 32, 48, 160], STEEL = [1376, 32, 48, 160], EDGE = [1448, 32, 48, 160];
 const FACES = [[256, 768, 250], [768, 768, 250], [1280, 768, 250]];
 const FAR_FACES = [[64, 448, 48], [192, 448, 48]];
@@ -104,6 +107,34 @@ function galleryTexture() {
     text(String(distance + (back ? EXTRA : 0)), u + 68, v + 70, 76, ice);
     text('M', u + 136, v + 68, 42, orange);
   }
+  rect('#353638',...RUBBER);
+  // Rubber fleck, panel joints and the pale edge around old strikes. A
+  // fixed seed keeps the texture stable between sessions.
+  let seed = 1753;
+  const random = () => (seed = (Math.imul(1664525,seed) + 1013904223) >>> 0) / 4294967296;
+  for (let i = 0; i < 3900; i++) {
+    rect(i%2 ? '#26292a' : '#424241', 273+random()*548, 385+random()*112, 1+random()*2, 1.5);
+  }
+  for (let i = 0; i < 33; i++) {
+    const x=282+random()*530, y=391+random()*101, r=1+random()*2.8;
+    circle('#53504a',x,y,r);
+    circle('#17191a',x,y-r*.26,r*.7);
+  }
+  for (let i = 0; i < 4; i++) {
+    const u=272+i*138;
+    rect('#191c1b',u,384,2,116);
+    rect('#4c4b48',u+2,384,1,116);
+    for (const k of [0,1]) circle('#141719',u+10+k*118,395,3);
+  }
+  rect('#131719',272,496,552,4);
+  rect('#64747a',...CHANNEL);
+  for (const [v,h,tone] of [[0,6,'#9aabad'],[10,32,'#374146'],[44,4,'#161b1e'],[70,5,'#7d878a'],[78,33,'#303b40']]) {
+    rect(tone,838,384+v,368,h);
+  }
+  rect('#262725',...NOTICE);
+  rect('#f3b444',1222,390,292,104);
+  text('RANGE',1368,440,48,'#201f1c');
+  text('KEEP CLEAR',1368,482,38,'#201f1c');
   // Recessed collars, etched divisions and a raised centre. The two
   // moving discs have opposed arrows in addition to their different hue.
   for (let cell = 0; cell < 3; cell++) {
@@ -164,9 +195,10 @@ export class PracticeGallery {
       index.push(k, k + 1, k + 2, k, k + 2, k + 3);
       return k;
     };
-    const box = (x, y, front, width, height, depth, face) => {
+    // Decorative trims lie on a solid parent and need no extra collider.
+    const box = (x, y, front, width, height, depth, face, solid = true) => {
       const l = x - width / 2, r = x + width / 2, b = y - height / 2, t = y + height / 2, z = front - depth;
-      this.solids.push({ center: new THREE.Vector3(x, y, front - depth / 2), half: new THREE.Vector3(width / 2, height / 2, depth / 2) });
+      if (solid) this.solids.push({ center: new THREE.Vector3(x, y, front - depth / 2), half: new THREE.Vector3(width / 2, height / 2, depth / 2) });
       quad(DARK, r,b,z, l,b,z, l,t,z, r,t,z);
       quad(STEEL, l,b,z, l,b,front, l,t,front, l,t,z);
       quad(STEEL, r,b,front, r,b,z, r,t,z, r,t,front);
@@ -180,11 +212,50 @@ export class PracticeGallery {
       const w = t.moving ? 3.3 : far ? 3.24 : t.radius * 2.42, h = t.moving ? 1.14 : w;
       const label = t.moving ? 0.94 : w;
       const post = y - h / 2, thickness = Math.max(0.12, h * 0.13);
-      box(x, post / 2, z - 0.14, thickness, post, thickness, EDGE);
-      box(x, 0.065, z + 0.12, thickness * 3, 0.13, 0.54, STEEL);
+      // Wide sliding rails and the elevated plate bear on paired
+      // uprights. The short plates remain portable single-post stands.
+      const spacing = far ? 1.16 : t.moving ? 1.04 : 0;
+      const leg = spacing ? (far ? 0.22 : 0.126) : thickness;
+      for (const u of spacing ? [x-spacing,x+spacing] : [x]) {
+        box(u, (post+0.105)/2, z-0.14, leg, post-0.105, leg, EDGE);
+        box(u, 0.0525, z+0.12, leg*2.25, 0.105, far ? 0.91 : 0.56, STEEL);
+        box(u, 0.142, z-0.11, leg+0.062, 0.074, leg+0.062, DARK, false);
+        for (const sign of [-1,1]) {
+          box(u+sign*leg*0.74, 0.118, z+0.055, 0.038, 0.026, 0.038, EDGE, false);
+        }
+      }
+      if (spacing) {
+        box(x, post-0.086, z-0.168, spacing*2-leg, 0.17, leg*0.68, CHANNEL);
+        if (far) for (const y0 of [0.54,3.6]) box(x,y0,z-0.168,spacing*2-leg,0.17,leg*0.68,CHANNEL);
+      }
       box(x, y, z - 0.03, w, h, 0.13, t.moving ? TRACK : far ? FAR_PLATE : PLATE);
       const labelY = y + (t.moving || t.distance < MID ? 1 : -1) * (h / 2 + label / 4);
       t.label = box(x, labelY, z - 0.03, label, label / 2, 0.13, labelCell(t.distance, false));
+    }
+    // A mobile catch wall behind the 20 m bank. The low middle section
+    // clears both start lines' view of the high plate and its distance
+    // number. The outer wings return towards the firing line. Leave the
+    // street open along either side of the gallery.
+    const front = LINE - 21.84;
+    const bank = (x, width, rows) => {
+      const high = rows*0.62 + 0.18;
+      box(x, high/2, front, width, high, 0.46, DARK);
+      for (let i=0; i<rows; i++) {
+        // Only the replaceable blocks on the face are ribbed.
+        quad(RUBBER, x-width/2,0.13+i*0.62,front+0.006, x+width/2,0.13+i*0.62,front+0.006,
+          x+width/2,0.75+i*0.62,front+0.006, x-width/2,0.75+i*0.62,front+0.006);
+      }
+      box(x, high+0.045, front+0.047, width, 0.09, 0.537, CHANNEL, false);
+      box(x, 0.064, front+0.058, width, 0.125, 0.082, STEEL, false);
+    };
+    bank(X,2.4,5);
+    for (const side of [-1,1]) {
+      bank(X+side*3.52,4.64,8);
+      const outer = X+side*5.945;
+      box(outer,2.596,front+1.76,0.21,5.192,2.2,STEEL);
+      for (const u of [X+side*1.2,X+side*3.49,X+side*5.797])
+        box(u,2.571,front+0.048,0.084,5.142,0.04,EDGE,false);
+      box(X+side*4.68,1.71,front+0.032,0.82,0.313,0.019,NOTICE,false);
     }
     for (const t of this.targets) {
       const k = t.start = xyz.length / 3;
@@ -203,9 +274,18 @@ export class PracticeGallery {
     geometry.setAttribute('position', this.position);
     geometry.setAttribute('uv', this.uv);
     geometry.setIndex(index);
-    const material = new THREE.MeshBasicMaterial({ map: galleryTexture() });
+    // Normals remain valid while a cart translates along the rail.
+    // Printing has a small readability floor in deep shade. The frame,
+    // legs and backing see the same sun, fog and reflections as the yard.
+    geometry.computeVertexNormals();
+    const map = galleryTexture();
+    const material = new THREE.MeshStandardMaterial({
+      map, metalness: 0.095, roughness: 0.72, emissiveMap: map,
+      emissive: 0xffffff, emissiveIntensity: 0.11,
+    });
     this.root = new THREE.Mesh(geometry, material);
     this.root.name = 'practiceGallery';
+    this.root.castShadow = this.root.receiveShadow = true;
     this.root.visible = false;
     this.root.matrixAutoUpdate = false;
     scene.add(this.root);

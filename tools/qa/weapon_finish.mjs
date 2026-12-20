@@ -1,0 +1,63 @@
+// Hold the actual inspect animation at both rolls through the light.
+// node tools/qa/weapon_finish.mjs m4 ak p226
+// node tools/qa/weapon_finish.mjs --all --indoor --width=1280 --fsr=quality
+import { execFileSync } from 'node:child_process';
+import { PRIMARY_LIST, SECONDARY_LIST } from '../../src/game/weapons/WeaponDefs.js';
+
+function inspectSetup(indoor) {
+  const g = window.__game, q = window.__qa, vm = g.viewmodel;
+  window.pickFinish = async (id, secondary) => {
+    q.unfreeze();
+    q.releaseAll();
+    q.god();
+    if (secondary || g.currentWeapon.id !== id) {
+      await q.loadoutReady(secondary ? 'm4' : id, secondary ? id : 'p226');
+      if (secondary) g.switchSlot(1);
+    }
+    if (indoor) q.place([-2.4, 0.02, 30.8], Math.PI, -0.06);
+    else q.place([31.5, 0.06, 3.5], 1.57, 0.12);
+    q.sim(1.5, 1/60);
+    if (g.currentWeapon.id !== id) throw Error('Expected ' + id + ', got ' + g.currentWeapon.id);
+    q.tap('KeyI');
+    q.freezeAfterNext();
+  };
+  window.rollFinish = u => {
+    q.unfreeze();
+    for (let i = 0; vm.inspectT < u && i < 180; i++) q.sim(1/60, 1/60);
+    if (Math.abs(vm.inspectT - u) > 0.02 || g.currentWeapon.state !== 'inspect') {
+      throw Error(g.currentWeapon.id + ' missed inspection pose at ' + u);
+    }
+    q.freezeAfterNext();
+  };
+  window.readFinish = () => {
+    const materials = new Map();
+    vm.rig.gun.traverseVisible(o => {
+      if (!o.isMesh) return;
+      for (const m of [].concat(o.material)) {
+        if (!m.visible || materials.has(m.uuid)) continue;
+        materials.set(m.uuid, {name:m.name, finish:!!m.userData.gunLook, base:m.map?.colorSpace,
+          aniso:m.map?.anisotropy, texels:m.map?.image?.width, normal:m.normalScale?.toArray(),
+          ao:m.aoMap && [m.aoMap.channel,m.aoMapIntensity]});
+      }
+    });
+    return {id:g.currentWeapon.id, u:vm.inspectT, exposure:g.renderer.hdrExposure, sky:vm._handSky,
+      sun:vm._sunK, feet:g.player.position.toArray(), materials:[...materials.values()]};
+  };
+}
+
+const args = process.argv.slice(2);
+const options = Object.fromEntries(args.filter(s => s.startsWith('--')).map(s => s.slice(2).split('=')));
+const all = PRIMARY_LIST.concat(SECONDARY_LIST);
+const ids = 'all' in options ? all : args.filter(s => !s.startsWith('--'));
+if (!ids.length || !ids.every(id => all.includes(id))) throw Error('Supply weapon ids or --all');
+const w = Number(options.width || 1152);
+const job = {map:'depot', match:'range', tag:'weaponFinish', fresh:true, w, h:Math.round(w*9/16),
+  bootSettings:{quality:1,qualityAuto:false,adaptiveQuality:false,dynamicRes:false,fpsCounter:false,
+    upscaling:options.fsr || 'off',upscalingAuto:false,loadout:{primary:'m4',secondary:'p226',attachments:{}}},
+  setupFiles:['tools/qa/suites/lib.js'], setup:'(' + inspectSetup + ')(' + ('indoor' in options) + ')',
+  views:[], script:'window.__qa.unfreeze()'};
+for (const id of ids) {
+  job.views.push({name:id+'Prep', shot:false, frames:1, read:'pickFinish("' + id + '",' + SECONDARY_LIST.includes(id) + ')'});
+  for (const u of [0.36, 0.70]) job.views.push({name:id+Math.round(u*100), frames:1, eval:'rollFinish(' + u + ')', read:'readFinish()'});
+}
+console.log(execFileSync(process.execPath, ['tools/qa/submit.mjs','graphics',JSON.stringify(job),'--nowait'],{encoding:'utf8'}).trim());
