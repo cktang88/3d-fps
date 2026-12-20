@@ -118,11 +118,12 @@ export function equipmentMarkings(level) {
     ctx.textAlign='center';
     text(white,key,56,40,36,96);
   });
-  // A 99 mm dial can cover 200 pixels at arm's length. Reserve the final
+  // The 86 and 90 mm faces can fill nearly 200 pixels. Reserve the final
   // row for the four faces, keeping the same texture density on the yard.
   const sweep=v=>Math.PI*(.75+1.5*v);
   function scale(unit,limit,divisions,major,step) {
     ctx.textAlign='center';
+    const radius=unit==='V'?46:52;
     for(let j=0;j<=divisions;j++) {
       const a=sweep(j/divisions);
       const big=j%major===0;
@@ -130,7 +131,7 @@ export function equipmentMarkings(level) {
       fill(ink,big?67:74,big?-1.5:-.9,big?14:7,big?3:1.8);
       ctx.restore();
       if(j%step===0)
-        text(ink,String(j*limit/divisions),Math.cos(a)*53,Math.sin(a)*53+6,17,32);
+        text(ink,String(j*limit/divisions),Math.cos(a)*radius,Math.sin(a)*radius+7,unit==='V'?17:20,33);
     }
     text(ink,unit,0,65,18,48);
   }

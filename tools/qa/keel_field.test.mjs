@@ -178,7 +178,8 @@ test('Keel working routes', async t => {
   await t.test('the reel and distribution box land on two ribs above solid walls', () => {
     const metal=game.level.group.getObjectByName('detail-metal');
     const paint=game.level.group.getObjectByName('detail-paint');
-    for(const s of sides) for(const y of [1.125,1.53,1.935]) for(const z of [-s*.927,-s*1.366]) {
+    for(const s of sides) for(const edge of [-1,0,1]) for(const z of [-s*.927,-s*1.366]) {
+      const y=1.53+edge*(s<0 ? .12 : .405);
       const inward=new Vector3(-s,0,0);
       const wall=game.physics.raycast(new Vector3(38.5*s,y,z),inward,2);
       assert(wall && Math.abs(wall.point.x*s-36.885)<.001);
@@ -277,7 +278,35 @@ test('Keel working routes', async t => {
       }
       blade(16*s,1.14,-26.668,0,1,.083);
       blade(36.22*s,2.19+.0415,intakeOffset*s+.21,-s,0,.083);
+      blade(37.0535*s,2.21+.0415,intakeOffset*s+.21,s,0,.083);
       blade(-6.36,1.78+.0415,-11.87+.5955*s,0,s,.083);
+    }
+  });
+
+  await t.test('the steam line, hose and cabinet hardware retain their manufactured sizes', () => {
+    const metal=game.level.group.getObjectByName('detail-metal');
+    const paint=game.level.group.getObjectByName('detail-powder');
+    const X=new Vector3(1,0,0), Z=new Vector3(0,0,1);
+    function span(mesh,centre,axis,mm) {
+      const origin=new Vector3(...centre), r=mm/2000;
+      for(const s of sides) {
+        const start=origin.clone().addScaledVector(axis,s*(r+.004));
+        const ray=new Raycaster(start,axis.clone().multiplyScalar(-s),0,.01);
+        const [hit]=ray.intersectObject(mesh,false);
+        assert(hit && Math.abs(hit.distance-.004)<.00005,
+          'Expected '+mm+' mm across '+centre+' on side '+s);
+      }
+    }
+    const feed=berthGates[1]-6.35;
+    span(metal,[-37.155,1.67,feed],Z,280);
+    span(metal,[-37.201,2.025,feed+.226],Z,101);
+    span(metal,[-37.174,1.963,feed+.226],X,22);
+    span(metal,[-37.14,1.479,berthGates[1]-5.394+.34],Z,39);
+    span(paint,[-37.208,1.534,berthGates[1]-5.394],Z,550);
+    for(const [x,z] of powerUnits) {
+      const s=-Math.sign(x);
+      for(const t of sides) span(paint,[x+.905*s,1.61,z+1.237*t],Z,96);
+      span(metal,[x+.904*s,1.412,z+1.237*s],Z,48);
     }
   });
 
@@ -297,44 +326,49 @@ test('Keel working routes', async t => {
     // Sample all four quadrants of the printed sweep and its central spindle.
     const z=berthGates[1]-6.35+.226;
     for(const s of sides) {
-      surface(-37.1415,2.025+.04*s,z,.0015);
-      surface(-37.1415,2.025,z+.04*s,.0015);
+      surface(-37.1995,2.025+.04*s,z,.0015);
+      surface(-37.1995,2.025,z+.04*s,.0015);
     }
-    surface(-37.1415,2.025,z,null);
-    surface(-37.1415,2.048,z+.023,null);
+    surface(-37.1995,2.025,z,null);
+    surface(-37.1995,2.048,z+.023,null);
     // Every corner of the legend should have a button directly underneath.
     for(const [y,w] of [[1.376,.027],[1.447,.018],[1.518,.018]]) {
       for(const a of sides) for(const b of sides) surface(4.542,y+w*.24*a,12.56+w*.49*b,.001);
     }
   });
 
-  await t.test('meter scales retain fine graduations and the drum has its own finish', () => {
+  await t.test('meter scales retain fine graduations and the reel has its own pressed finish', () => {
     const cells=new Set();
-    let faces=0;
+    let faces=0, gauges=0;
     for(const mesh of game.level.group.children) {
       if(!mesh.name.startsWith('lvl_shipyard@')) continue;
       const {position:p,uv}=mesh.geometry.attributes;
       const {width,height}=mesh.material.map.image;
       for(let i=0;i<p.count;i+=4) {
-        // The four panel meters and the pressure scale use 99 mm faces.
+        // Both 86 mm inserts and the 90 mm pressure scale have their own cells.
         const span=f=>Math.max(...[0,1,2,3].map(k=>Math.abs(f(i+k)-f(i))));
-        if(Math.abs(span(k=>p.getY(k))-.099)>.0001 ||
-           Math.abs(span(k=>p.getZ(k))-.099)>.0001) continue;
+        const size=p.getX(i)<-36 ? .09 : .086;
+        if(Math.abs(span(k=>p.getY(k))-size)>.0001 ||
+           Math.abs(span(k=>p.getZ(k))-size)>.0001) continue;
+        if(size===.09) gauges++;
         assert(span(k=>uv.getX(k))*width>=180 && span(k=>uv.getY(k))*height>=180);
         cells.add([uv.getX(i),uv.getY(i)].join());
         faces++;
       }
     }
     assert.equal(faces,5);
+    assert.equal(gauges,1);
     assert.equal(cells.size,4,'Only the two voltmeters repeat a reading');
     const reel=berthGates[1]-5.394;
     for(let i=0;i<8;i++) {
       const angle=(i+.5)*Math.PI/4;
-      const eye=new Vector3(-37.6,1.534+.216*Math.cos(angle),reel+.216*Math.sin(angle));
-      const ray=new Raycaster(eye,new Vector3(1,0,0),0,.45);
-      const [face]=ray.intersectObjects(game.level.group.children,true);
-      assert.equal(face?.object.name,'detail-powder','A wall rib crossed the drum');
-      assert(Math.abs(face.point.x+37.244)<.001,'Pressed drum should sit ahead of its bracket');
+      for(const [r,height] of [[.12,.149],[.2,.142],[.26,.148]]) {
+        const eye=new Vector3(-37.6,1.534+r*Math.cos(angle),reel+r*Math.sin(angle));
+        const ray=new Raycaster(eye,new Vector3(1,0,0),0,.45);
+        const [face]=ray.intersectObjects(game.level.group.children,true);
+        assert.equal(face?.object.name,'detail-powder','A wall rib crossed the drum');
+        assert(Math.abs(face.point.x+37.066+height)<.00015,'Missing pressed shoulder at '+r);
+      }
     }
   });
 

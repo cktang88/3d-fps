@@ -297,7 +297,9 @@ function transferHeat(d) {
 
 // Heat and power meet the air handler on the other side of the
 // standpipe. Seat the shutter blades inside a bolted two-piece frame.
+// The larger insulated steam line needs clearance behind a 280 mm flange.
 const feedRadius = s => s<0 ? .108 : .067;
+const feedOffset = s => s<0 ? .235 : .177;
 function airHandler(d,s) {
   const x=36.92*s,z=intakeOffset*s;
   const blue=0x2c586c;
@@ -309,22 +311,11 @@ function airHandler(d,s) {
     d.box(x+s*.115,2.21+t*1.053,z,.147,.053,2.807,zinc,'metal');
     for (const y of [0.69,1.68,2.73,3.47]) d.bolt(x+s*0.183,y,z+1.381*t,.012,iron,s,0,0);
   }
-  for(let i=0;i<15;i++) {
-    const y=1.285+.132*i;
-    const blade=d.box(x+s*0.181,y,z,.154,.009,2.687,0x8f9da4,'metal',0,0,0,-s*0.73);
-    // Each folded sheet shades the back of the one below it.
-    const p=blade.attributes.position, colors=[];
-    for(let k=0;k<p.count;k++) {
-      const exposed=0.6+variation(z,y*3)*0.22+(y-p.getY(k))*6.3;
-      colors.push(exposed,exposed,exposed);
-    }
-    blade.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-    d.box(x+s*.238,y-.054,z,.009,.013,2.685,0xb9bfbd,'metal');
-  }
+  panelGrille(d,x+s*.1305,2.21,z,s,0,2.687,24,.083,0x8f9da4);
   for (const t of sides) for(let k=-2;k<=2;k++)
     d.bolt(x+s*0.186,2.21+t*1.053,z+.541*k,.011,0x584b3f,s,0,0);
-  d.box(x+s*.243,2.21,z,.044,2.066,.044,blue);
-  const a=x+s*.177, radius=feedRadius(s);
+  d.box(x+s*.232,2.21,z,.024,2.066,.021,blue);
+  const a=x+s*feedOffset(s), radius=feedRadius(s);
   d.pipe([[a,3.87,s*.14],[a,3.87,s*1.22],[a,3.87,s*2.15],
     [a,3.76,s*2.35],[a,3.51,z]],radius,zinc,'metal',10,12);
   d.box(x+s*.118,3.5,z,.391,.179,.478,iron,'metal');
@@ -340,75 +331,101 @@ function stopValve(d,plate,a,s,z) {
   for (const t of sides) {
     const y=1.49+t*0.167;
     d.rod([a,y,z],[a,1.49,z],0.09,casting,'metal',12,0.131);
-    d.rod([a,y-0.045,z],[a,y+0.045,z],0.133,casting,'metal',12);
-    d.rod([a,y-0.01,z],[a,y+0.01,z],0.137,iron,'metal',12);
-    for(let i=0;i<6;i++) {
-      const angle=i*Math.PI/3;
-      const x=a+0.111*Math.cos(angle), b=z+0.111*Math.sin(angle);
-      d.rod([x,y-0.064,b],[x,y+0.064,b],0.019,brass,'metal',6);
+    // NPS 6 Class 150. Two 25.5 mm faces sandwich the compressed gasket.
+    d.rod([a,y-.002,z],[a,y+.002,z],.108,iron,'metal',16);
+    for(const side of sides)
+      d.rod([a,y+side*.0015,z],[a,y+side*.027,z],.14,casting,'metal',20);
+    for(let i=0;i<8;i++) {
+      const angle=(i+.5)*Math.PI/4;
+      const x=a+.12065*Math.cos(angle), b=z+.12065*Math.sin(angle);
+      d.rod([x,y-.05,b],[x,y+.05,b],.009525,zinc,'metal',6);
+      for(const side of sides)
+        d.rod([x,y+side*.026,b],[x,y+side*.044,b],.0183,brass,'metal',6);
     }
   }
   across(0.066,0.132,1.49,z,0.089,casting,10,0.071);
   across(0.118,0.147,1.49,z,0.09,zinc);
-  across(0.147,0.232,1.49,z,0.027,brass,8);
+  across(.147,.222,1.49,z,.016,brass,8);
   const x=a+s*0.211;
   d.add(new THREE.TorusGeometry(0.127,0.013,7,28).rotateY(s*Math.PI/2)
     .translate(x,1.49,z),0xb72e1e,'powder');
-  for(let i=0;i<3;i++) d.box(x,1.49,z,0.017,0.259,0.019,oxide,'powder',0,0,i*Math.PI/3+0.21);
-  d.bolt(x,1.49,z,0.035,casting,s,0,0);
+  for(let i=0;i<6;i++) {
+    const angle=i*Math.PI/3+.21;
+    d.rod([x,1.49,z],[x,1.49+.125*Math.cos(angle),z+.125*Math.sin(angle)],
+      .011,0xb72e1e,'powder',7,.006);
+  }
+  across(.199,.218,1.49,z,.026,oxide,14);
+  d.bolt(x+.006*s,1.49,z,.021,casting,s,0,0);
 
-  const b=z-0.226*s, y=2.025;
-  d.pipe([[a,1.776,z],[a,1.776,b+s*0.036],[a,1.815,b],[a,y,b]],0.014,brass,'metal',6,7);
-  d.rod([a,1.842,b],[a,1.903,b],0.027,brass,'metal',6);
-  // A pressed bezel returns over the edge of the dial. Give the sweep
-  // enough room to clear both the scale and the crimp on the case.
-  across(-.025,.041,y,b,.079,iron,40);
+  // The NS 100 gauge has a 101 mm rolled rim on a 99 mm case. The
+  // half-inch inlet sits 15.5 mm forward of the back, 87 mm below centre.
+  const b=z-.226*s, y=2.025, tap=a+s*.019;
+  d.pipe([[tap,1.776,z],[tap,1.776,b+s*.036],[tap,1.815,b],[tap,y-.082,b]],.008,brass,'metal',7,20);
+  d.rod([tap,y-.099,b],[tap,y-.079,b],.014,brass,'metal',6);
+  d.rod([tap,y-.087,b],[tap,y-.046,b],.022/Math.sqrt(3),zinc,'metal',6);
+  across(.0035,.04,y,b,.0495,iron,40);
   const bezel=new THREE.LatheGeometry([
-    [.079,.036],[.080,.041],[.076,.047],[.067,.047],[.064,.042],
+    [.0495,.037],[.0505,.041],[.0505,.049],[.048,.053],[.045,.053],[.0438,.05],[.0438,.042],
   ].map(([r,h])=>new THREE.Vector2(r,h)),40);
   d.add(bezel.rotateZ(-s*Math.PI/2).translate(a,y,b),0x939994,'metal');
-  d.rod([a+s*.037,y,b],[a+s*.043,y,b],.066,0xf6f0df,'powder',40);
-  plate('pressure',a+s*.0445,y,b,.099,s*Math.PI/2);
+  d.rod([a+s*.037,y,b],[a+s*.043,y,b],.0445,0xf6f0df,'powder',40);
+  plate('pressure',a+s*.0445,y,b,.09,s*Math.PI/2);
   const needle=a+s*.0485;
-  d.rod([needle,y,b],[needle,y+.032,b-s*.032],.0016,iron,'metal',6,.00058);
+  d.rod([needle,y,b],[needle,y+.027,b-s*.027],.00115,iron,'metal',6,.00049);
   // The broad end is a flattened counterweight, clear of the scale.
-  d.rod([needle,y,b],[needle,y-.013,b+s*.013],.0016,iron,'metal',5,.0048)
+  d.rod([needle,y,b],[needle,y-.012,b+s*.012],.0012,iron,'metal',5,.0048)
     .translate(-needle,0,0).scale(.24,1,1).translate(needle,0,0);
-  across(.042,.051,y,b,.0062,iron,12);
-  across(.051,.052,y,b,.0032,zinc,10);
+  across(.042,.051,y,b,.0039,iron,12);
+  across(.051,.052,y,b,.0026,zinc,10);
 }
 
-// Pressed sheet drum with a rolled perimeter and a radial web. The
-// supply goes to the swivel. The wound side ends at a clipped nozzle.
-// The drum is powder coated. Projecting the corrugated sheet finish
-// onto it copies the ribs of the wall directly across the pressed disc.
-function drainReel(d,a,z) {
-  const red=0xb63222, hose=0x1e2025, y=1.534;
-  d.rod([a,y,z],[a-0.123,y,z],0.311,hose,'powder',20);
-  for(const t of sides) {
-    d.add(new THREE.TorusGeometry(0.309,0.027,5,20)
-      .rotateY(Math.PI/2).translate(a-0.064+t*0.026,y,z),hose,'powder');
+// A fixed DN25 reel. The feed enters the back of the swivel so the
+// pressed disc can revolve without winding the inlet around its shaft.
+function hoseReel(d,wall,z) {
+  const red=0xb63222, hose=0x1e2025, y=1.534, a=wall-.146;
+  // The mounting plate spans the two corrugations. The right end carries
+  // the nozzle spring clip, clear of the path of the outer rim.
+  d.box(wall-.0685,1.53,z+.124,.008,.258,.584,iron,'metal');
+  for(const t of sides) for(const u of [-.079,.36])
+    d.bolt(wall-.072,1.53+t*.097,z+u,.008,zinc,-1,0,0);
+  d.rod([wall-.071,y,z],[a-.006,y,z],.044,zinc,'metal',14);
+  const inlet=wall-.109;
+  d.rod([inlet,1.04,z],[inlet,y,z],.0167,zinc,'metal',10);
+  d.rod([wall-.021,1.04,z],[inlet-.017,1.04,z],.024,iron,'metal',10);
+  d.rod([inlet,1.098,z],[inlet,1.172,z],.027,0xab8759,'metal',8);
+  d.rod([inlet,1.137,z],[inlet-.054,1.137,z],.012,zinc,'metal',8);
+  d.box(inlet-.055,1.175,z,.009,.103,.016,red,'powder');
+
+  d.rod([a,y,z],[a-.006,y,z],.271,red,'powder',40);
+  d.rod([a-.005,y,z],[a-.137,y,z],.218,hose,'powder',28);
+  for(const t of [-.048,-.016,.016,.048])
+    d.add(new THREE.TorusGeometry(.229,.016,6,28)
+      .rotateY(Math.PI/2).translate(a-.073+t,y,z),hose,'powder');
+
+  // Rolled lip and two concentric pressed shoulders on one 550 mm face.
+  const disc=new THREE.LatheGeometry([
+    [.073,.136],[.27,.136],[.275,.139],[.275,.144],[.271,.148],
+    [.254,.148],[.241,.143],[.229,.142],[.178,.142],[.169,.147],
+    [.163,.149],[.112,.149],[.104,.155],[.096,.156],[.071,.156],
+  ].map(([r,h])=>new THREE.Vector2(r,h)),40);
+  d.add(disc.rotateZ(Math.PI/2).translate(a,y,z),red,'powder');
+  d.rod([a-.141,y,z],[a-.16,y,z],.078,iron,'metal',28);
+  d.rod([a-.158,y,z],[a-.168,y,z],.019,zinc,'metal',8);
+  for(let i=0;i<5;i++) {
+    const angle=i*2*Math.PI/5;
+    d.bolt(a-.159,y+.063*Math.cos(angle),z+.063*Math.sin(angle),.005,zinc,-1,0,0);
   }
-  d.rod([a-0.12,y,z],[a-0.147,y,z],0.343,red,'powder',40);
-  d.add(new THREE.TorusGeometry(0.333,0.017,6,40)
-    .rotateY(Math.PI/2).translate(a-0.141,y,z),0xdd4b32,'powder');
-  for(let i=0;i<8;i++) {
-    const angle=i*Math.PI/4;
-    d.box(a-0.148,y+0.205*Math.cos(angle),z+0.205*Math.sin(angle),
-      0.015,0.208,0.023,0xcc3c23,'powder',0,0,angle);
-    if(i%2) d.bolt(a-0.185,y+0.077*Math.cos(angle),z+0.077*Math.sin(angle),0.012,zinc,-1,0,0);
-  }
-  d.rod([a-0.144,y,z],[a-0.185,y,z],0.108,iron,'metal',14);
-  d.rod([a-0.179,y,z],[a-0.217,y,z],0.037,zinc,'metal',8);
-  const b=z+0.387;
-  d.pipe([[a-0.202,y,z],[a-0.211,1.232,z+0.01],[a-0.174,0.996,z-0.093],
-    [a-0.097,1.007,z-0.236],[a-0.072,1.204,z-0.28],[a,1.254,z-0.28]],0.02,hose,'powder',7,24);
-  d.rod([a,1.254,z-0.28],[a-0.045,1.254,z-0.28],0.035,zinc,'metal',8);
-  d.pipe([[a-0.037,1.411,z+0.28],[a-0.047,1.251,z+0.234],[a-0.074,1.147,z+0.287],
-    [a-0.08,1.181,b],[a-0.072,1.327,b]],0.016,hose,'powder',6,15);
-  d.box(a-0.029,1.528,b,0.093,0.063,0.078,iron,'metal');
-  d.rod([a-0.073,1.321,b],[a-0.073,1.584,b],0.033,zinc,'metal',8);
-  d.rod([a-0.073,1.577,b],[a-0.073,1.676,b],0.036,0xbb9459,'metal',8,0.018);
+
+  // The last turn leaves tangentially, then hangs below the clamped jet.
+  const b=z+.34, grip=a-.074;
+  d.pipe([[grip,1.475,z+.219],[grip,1.313,z+.198],[grip,1.218,z+.252],
+    [grip,1.226,b],[grip,1.343,b+.017],[grip,1.477,b]],.016,hose,'powder',8,22);
+  d.box(wall-.143,1.528,b,.147,.019,.041,iron,'metal');
+  d.rod([grip,1.459,b],[grip,1.491,b],.0195,zinc,'metal',10);
+  d.rod([grip,1.487,b],[grip,1.589,b],.019,red,'powder',12);
+  d.rod([grip,1.522,b],[grip,1.534,b],.022,zinc,'metal',12);
+  d.rod([grip,1.587,b],[grip,1.612,b],.0195,0xbb9459,'metal',12,.013);
+  d.rod([grip,1.611,b],[grip,1.613,b],.009,hose,'powder',10);
 }
 
 // Scraped snow breaks into a low, dirty apron at the foot of each wall.
@@ -507,9 +524,8 @@ function boot(d,x,y,z,yaw,i,grain,ice) {
   d.add(g.rotateY(yaw).translate(x,y,z),stain,'stone');
 }
 
-// The two main crew exits share a service pipe. The port side supplies
-// steam and a drain reel. On the other berth a locked power distribution
-// box and a cable trunk feed the deck heaters.
+// The port heater uses steam. A separate water inlet serves the hose.
+// A distribution box and cable trunk feed the heaters on the other berth.
 function berth(d,plate,s) {
   airHandler(d,s);
   crewTracks(d,s);
@@ -532,14 +548,14 @@ function berth(d,plate,s) {
     d.box(x,4.971,b,0.146,0.401,0.428,0x674e3e,'metal');
     for(const k of sides) d.bolt(x+0.066*s,4.947,b+k*.145,.012,zinc,s,0,0);
   }
-  const a=x+s*.177, feed=z+s*6.35, reel=z+s*5.394;
+  const a=x+s*feedOffset(s), feed=z+s*6.35, reel=z+s*5.394;
   // Both branches turn into the door casing. Only the steam feed
   // needs a wheel and pressure gauge. The cable goes into a gland.
   const radius=feedRadius(s);
   d.rod([a,3.87,z+s*2.01],[a,3.87,z+s*6.53],radius,0xbcc3c9,'metal',14);
-  d.rod([a,0,feed],[a,3.87,feed],radius*.79,0xbcc3c9,'metal',12);
+  d.rod([a,0,feed],[a,3.87,feed],s<0 ? .08415 : radius*.79,0xbcc3c9,'metal',12);
   for(const y of [.69,2.67,3.51]) {
-    d.box(x,y,feed,.231,.091,.186,iron);
+    d.box(x+s*.087,y,feed,.186,.056,.125,iron);
     d.rod([a,y,feed],[a,y+.051,feed],radius,iron,'metal',8);
   }
   d.rod([a,3.87,z+s*6.49],[a,3.87,z+s*6.554],radius+.019,iron,'metal',10);
@@ -550,14 +566,14 @@ function berth(d,plate,s) {
     d.box(x+s*.094,3.68,b,.144,.234,.083,iron);
     d.bolt(x+s*.164,3.611,b,.014,0x99846b,s,0,0);
   }
-  // Seat the back against both ribs while keeping the working face fixed.
-  d.box(x+s*.1335,1.53,reel,.138,.826,.822,iron,'metal');
-  for(const t of sides) for(const u of sides)
-    d.bolt(x+s*.2,1.53+t*.371,reel+u*.352,.011,zinc,s,0,0);
   if(s<0) {
     stopValve(d,plate,a,s,feed);
-    drainReel(d,a,reel);
+    hoseReel(d,x,reel);
   } else {
+    // The cable enclosure bears on both ribs at its back.
+    d.box(x+s*.1335,1.53,reel,.138,.826,.822,iron,'metal');
+    for(const t of sides) for(const u of sides)
+      d.bolt(x+s*.2,1.53+t*.371,reel+u*.352,.011,zinc,s,0,0);
     d.box(a+s*.079,1.53,reel,.134,.748,.718,0x788d96,'metal');
     plate('shock',a+s*.148,1.67,reel,.084,yaw);
     for(let i=-1;i<=1;i++) {

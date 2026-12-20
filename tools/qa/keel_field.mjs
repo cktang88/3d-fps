@@ -67,7 +67,16 @@ const details = [
   ['bend', 10.49,0,9.31, 10.949,1.63,10.782],
   ['runway', -6.9,0,22.7, -10.4,5.72,22, 64],
 ];
-export const keelCameras = [...cameras,...outside,...details,...freight];
+// Named close inspections keep the usual route groups and their comparison
+// counts unchanged. The original hose view crops the left half of the valve.
+const instruments = [
+  ['hoseAll', -39.31,0,1.16, -37.02,1.548,.727, 64],
+  ['pressure', -37.88,0,.276, -37.1995,2.025,.276, 64],
+  ['voltageWest', -8.55,0,22.54, -9.24,1.61,22.54, 64],
+  ['rpmWest', -8.55,0,20.06, -9.24,1.61,20.06, 64],
+  ['heater', -39.31,0,-2.04, -37.05,2.08,-2.43, 64],
+];
+export const keelCameras = [...cameras,...outside,...details,...freight,...instruments];
 
 function run(args) {
   const names = args.filter(k => !k.startsWith('--'));
