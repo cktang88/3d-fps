@@ -9,6 +9,7 @@ import { Ray, Box3, Vector3, Matrix4, FrontSide, DoubleSide, BackSide } from 'th
 import { loadMap } from './depot_fixture.mjs';
 import { PracticeGallery, PRACTICE_SPAWN } from '../../src/game/PracticeGallery.js';
 import { MOVE } from '../../src/game/Player.js';
+import { SHADOW_PROXY_LAYER, STATIC_SHADOW_LAYER } from '../../src/render/Lod.js';
 import { MAPS } from '../../src/world/Maps.js';
 
 function cross(a, b, p) {
@@ -153,6 +154,8 @@ export function scan(level, eyes = null, extended = false) {
   level.group.updateMatrixWorld(true);
   level.group.traverseVisible((mesh) => {
     if (!mesh.isMesh) return;
+    // Shadow pass duplicates do not draw into the camera's depth buffer.
+    if (!(mesh.layers.mask & ~((1 << SHADOW_PROXY_LAYER) | (1 << STATIC_SHADOW_LAYER)))) return;
     const mat = mesh.material,
       g = mesh.geometry,
       p = g.attributes.position,

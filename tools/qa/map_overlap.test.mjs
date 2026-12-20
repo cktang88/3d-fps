@@ -13,6 +13,7 @@ import {
   PlaneGeometry,
   Vector3,
 } from 'three';
+import { SHADOW_PROXY_LAYER, STATIC_SHADOW_LAYER } from '../../src/render/Lod.js';
 import { scan } from './map_overlap.mjs';
 
 const eyes = new Map([['front', new Vector3(0, 0, 3)]]);
@@ -97,4 +98,17 @@ test('translated, rotated panels retain coplanarity across float32 rounding boun
   assert.ok(scan(level).length > 0);
   b.position.z = 0.001;
   assert.equal(scan(level).length, 0);
+});
+
+test('alternate far indices and shadow-only proxies never compete with a camera draw', () => {
+  const mesh = panel('tram');
+  mesh.geometry.setIndex([0, 1, 2, 0, 1, 2]);
+  mesh.userData.mainCount = 3;
+  const proxy = panel('proxy'), caster = panel('caster');
+  proxy.layers.set(SHADOW_PROXY_LAYER);
+  caster.layers.set(STATIC_SHADOW_LAYER);
+  const level = scene(mesh, proxy, caster);
+  assert.deepEqual(scan(level, eyes), []);
+  proxy.layers.enable(0);
+  assert.equal(scan(level, eyes).length, 1);
 });
