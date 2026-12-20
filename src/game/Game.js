@@ -5,6 +5,8 @@ import { requestForegroundDetail } from '../render/ForegroundDetail.js';
 import { Renderer } from '../render/Renderer.js';
 import { assembleRoster, prepareFrame, prepareLateModel, prepareLoadout, prepareProbeScene, prepareRoster, prepareSpawnView, prepareStreamedProps, viewShadowCasters, waitForUploads } from '../render/PrepareFrame.js';
 import { Effects } from '../render/Effects.js';
+import { startEffectBake } from '../render/EffectBake.js';
+import { smokeAtlas, muzzleSideTex } from '../render/ProcTex.js';
 import { flashProfile } from '../render/FlashBurst.js';
 import { Perf } from '../render/Perf.js';
 import { watchPreparation } from '../render/FrameStalls.js';
@@ -190,6 +192,7 @@ export class Game {
     this.perf.mark('assets loaded');
     onProgress?.(0.92, 'Building level');
     await yieldTask();
+    const finishEffects = startEffectBake();
     await this.level.buildForPlay();
     await yieldTask();
     this.level.placeProps();
@@ -215,6 +218,10 @@ export class Game {
     this.renderer.viewScene.environment = this.renderer.scene.environment;
     this.renderer.viewScene.environmentIntensity = 0.9;
     this.perf.tag(this.renderer.scene, 'level'); this.perf.mark('level built');
+    const effects = await finishEffects();
+    smokeAtlas(effects.smoke);
+    muzzleSideTex(effects.side);
+    await yieldTask();
     // Living war-zone ambience (fires/wrecks add colliders + nav proxies, so build before the navmesh).
     this.ambience = new Ambience(this);
     await this.ambience.init();
@@ -225,7 +232,8 @@ export class Game {
     this.nav = await Navigation.create(this.level);
     this.perf.mark('navmesh');
 
-    this.effects = new Effects(this);
+    await yieldTask();
+    this.effects = new Effects(this, effects);
     this.ballistics = new Ballistics(this);
     // Every pane on the map can be shot through and shattered (world/GlassBreak.js).
     await yieldTask();

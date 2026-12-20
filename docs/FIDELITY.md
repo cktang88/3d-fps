@@ -23,6 +23,8 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Slice window registration and repeat the 841-pane room-depth check, including both directions. Verify that synchronous and sliced setup agree on the openings and glass links.
 - [x] [Split all six map builders](PERF.md#building-the-scene). Compare 667 meshes and 3,040 colliders. Repeat movement and interaction checks.
 - [x] Move the [Tideway formwork](PERF.md#concrete-panels-at-the-terminal) to a worker. Compare both textures byte for byte and exercise the sliced fallback.
+- [x] [Move combat texture generation off thread](PERF.md#combat-effects) on all maps. Compare all fourteen inputs to the GPU and force a local recovery.
+- [ ] Trace HDR decoding and shader submission, then repeat the movement test with the changes.
 - [ ] Recheck complete cold and cached loads and rendered play after staging the display shaders.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.

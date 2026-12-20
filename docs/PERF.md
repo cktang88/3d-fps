@@ -87,6 +87,29 @@ checks the blocked, late and malformed cases.
 node --test tools/perf/formwork.test.mjs tools/qa/map_textures.test.mjs
 ```
 
+### Combat effects
+
+Every level needs the same smoke, muzzle flash and explosion sheets.
+The bullet marks, blood and scorch patterns vary per load. Sample the
+shapes once, then build all fourteen sheets in one worker while the level
+takes shape. The worker needs only the random shapes and a small noise
+function. It sends back 4,538,368 bytes of RGBA data. The loader still owns
+the canvases, color spaces and linear textures. Depot uses one smoke atlas
+for the background battle, fires and player effects.
+
+The old scorch pass tested 70 craters at every pixel. Visit the bounding
+boxes of the craters and blood drops instead. Give the deeper mark priority
+in overlaps. A late or unavailable worker uses the same generator with
+breaks between strips. In one local run the fallback used 365 pieces with a
+maximum of 9.7 ms. Both paths matched all fourteen original arrays with
+the same random inputs. In two instrumented Tideway starts on SwiftShader,
+the task at the end of navigation and start of effects took 783 ms before
+and 71 ms after. A later task for physics still took 240 ms.
+
+```sh
+node --test tools/perf/effect_bake.test.mjs tools/qa/{impact_fx.test,explosion_motion,flash_motion}.mjs
+```
+
 ### Lamps and 2D canvases
 
 Lamp emission depends on each browser’s lettering and canvas pixels. Keep

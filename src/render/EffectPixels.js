@@ -1,0 +1,392 @@
+// Value-noise fbm for organic shapes.
+export function makeNoise(seed = 1) {
+  const p = new Uint8Array(512);
+  let s = seed * 9301 + 49297;
+  const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  for (let i = 0; i < 256; i++) p[i] = i;
+  for (let i = 255; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; [p[i], p[j]] = [p[j], p[i]]; }
+  for (let i = 0; i < 256; i++) p[i + 256] = p[i];
+  const fade = (t) => t * t * (3 - 2 * t);
+  const n2 = (x, y) => {
+    const xi = Math.floor(x) & 255, yi = Math.floor(y) & 255, xf = x - Math.floor(x), yf = y - Math.floor(y);
+    const a = p[p[xi] + yi] / 255, b = p[p[xi + 1] + yi] / 255, c = p[p[xi] + yi + 1] / 255, d = p[p[xi + 1] + yi + 1] / 255;
+    const u = fade(xf), v = fade(yf);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+  return (x, y, oct = 4) => {
+    let f = 0, amp = 0.5, fr = 1;
+    for (let i = 0; i < oct; i++) { f += amp * n2(x * fr, y * fr); amp *= 0.5; fr *= 2; }
+    return f;
+  };
+}
+
+/** Bake a linear RGBA texture once for both scenes. Split radiance across RGB
+ * and alpha to keep the dim fringes smooth after 8-bit quantisation. */
+function* flashPixels(width, height, sample) {
+  const pixels = new Uint8Array(width * height * 4);
+  for (let y = 0, i = 0; y < height; y++) {
+    if ((y & 7) === 0) yield;
+    for (let x = 0; x < width; x++) {
+      const heat = Math.min(1, Math.max(0, sample(x + 0.5, y + 0.5)));
+      // Hot white folds fade through straw and amber into a very soft copper veil.
+      const k = Math.sqrt(heat);
+      pixels[i++] = Math.round(255 * k);
+      pixels[i++] = Math.round(k * (29 + 216 * k));
+      pixels[i++] = Math.round(k * (4 + 217 * heat * heat));
+      pixels[i++] = Math.round(255 * k);
+    }
+  }
+  return pixels;
+}
+
+/** Four distinct turbulent plumes. Sample the noise along diverging flow lines so
+ * the finer filaments follow the core, with no regular spokes or radial outline. */
+export function* flashFrontPixels() {
+  const size = 192, noise = makeNoise(41);
+  return yield* flashPixels(2 * size, 2 * size, (u, v) => {
+    const seed = 23 * (Math.floor(u / size) + 2 * Math.floor(v / size));
+    const x = (u % size) * 2 / size - 1, y = (v % size) * 2 / size - 1;
+    const r = Math.sqrt(x * x + y * y);
+    if (r >= 0.97) return 0;
+    const eddy = noise(5 * x + seed, 5 * y + 6.7, 5) - 0.48;
+    const flow = 4 / (0.13 + r);
+    const jet = noise(x * flow + seed - y * eddy, y * flow + 9 + x * eddy, 4);
+    const curl = noise(x * 13 + seed + eddy, y * 13 - eddy, 3);
+    const plume = Math.max(0, 1.75 * jet + 0.70 * eddy + curl * 0.5 - 0.54);
+    const d = r / (0.115 + 0.30 * plume * plume);
+    const core = Math.exp(-r * r * 55) * (0.64 + 1.1 * eddy);
+    const tongues = Math.exp(-d * d - r * 1.8) * (0.20 + curl * 0.94);
+    const filament = Math.max(0, noise(x * flow * 3, y * flow * 3 + seed, 3) - 0.56);
+    const sparks = 7 * filament * filament * Math.exp(-2.8 * r) * (0.08 + plume * plume);
+    const halo = 0.065 * Math.exp(-r * 4.3);
+    return (core + tongues + sparks + halo) * Math.min(1, (0.97 - r) * 4);
+  });
+}
+
+/** Longitudinal billow. The flow broadens and breaks up as it travels. */
+export function* flashSidePixels() {
+  const noise = makeNoise(28);
+  return yield* flashPixels(256, 128, (u, v) => {
+    const x = (u - 0.5) / 255, y = (v - 0.5) * 2 / 127 - 1;
+    const eddy = noise(x * 6, y * 3 + 3.5, 5) - 0.48;
+    const flow = y / (0.105 + 0.44 * x) + 1.6 * eddy;
+    const curl = noise(11 * x + eddy, flow * 5 + 6, 4);
+    const d = flow / Math.max(0.1, 0.45 + curl + eddy);
+    const hot = Math.exp(-d * d - 4.4 * x) * (0.6 + curl * 1.6);
+    const haze = 0.12 * Math.exp(-flow * flow * 0.5 - 2 * x);
+    return (hot + haze) * Math.min(1, x * 48, (1 - x) * 3, (1 - Math.abs(y)) * 6);
+  });
+}
+
+/** 4x4 atlas of smoke puffs (alpha). */
+export function* smokePixels() {
+  const S = 128, N = 4;
+  const pixels = new Uint8ClampedArray(S * S * N * N * 4);
+  for (let k = 0; k < N * N; k++) {
+    const noise = makeNoise(k + 3);
+    const ox = (k % N) * S, oy = Math.floor(k / N) * S;
+    for (let y = 0; y < S; y++) {
+      if ((y & 31) === 0) yield;
+      for (let x = 0; x < S; x++) {
+        const dx = (x - S / 2) / (S / 2), dy = (y - S / 2) / (S / 2);
+        const r = Math.sqrt(dx * dx + dy * dy);
+        const n = noise(x / 22 + k * 7, y / 22, 5);
+        let a = Math.max(0, 1 - r * (1.05 + (0.6 - n) * 0.9));
+        a = Math.pow(a, 1.4) * (0.55 + n * 0.8);
+        const shade = 200 + n * 55;
+        const i = ((oy + y) * S * N + ox + x) * 4;
+        pixels[i] = shade; pixels[i + 1] = shade; pixels[i + 2] = shade;
+        pixels[i + 3] = Math.min(255, a * 255);
+      }
+    }
+  }
+  return pixels;
+}
+
+/** Four folded, ember-edged billows in linear colour. Bake once at load time
+ * so the burst still uses the ordinary instanced particle shader. */
+export function* blastPixels() {
+  const size = 96, width = size * 2;
+  const data = new Uint8Array(width * width * 4);
+  const noise = makeNoise(71);
+  for (let tile = 0; tile < 4; tile++) {
+    const ox = tile % 2 * size, oy = (tile >> 1) * size;
+    for (let y = 0; y < size; y++) {
+      if ((y & 31) === 0) yield;
+      for (let x = 0; x < size; x++) {
+        const u = (x + 0.5) * 2 / size - 1, v = (y + 0.5) * 2 / size - 1;
+        const r = Math.sqrt(u * u + v * v);
+        if (r >= 0.96) continue;
+        const tx = tile * 31 + u * 3.4, ty = v * 3.4;
+        const curl = noise(tx, ty, 5) - 0.5;
+        const fold = noise(tx + 3 * curl, ty - 2 * curl + 16, 5);
+        const grain = noise(tx * 4 + fold, ty * 4 - curl, 3);
+        const edge = Math.min(1, (0.96 - r) * 8);
+        const heat = Math.min(1, Math.max(0, 1.8 * fold + 0.8 * curl + 0.45 * grain - 0.9 * r - 0.35));
+        const glow = Math.sqrt(heat);
+        const i = 4 * ((oy + y) * width + ox + x);
+        data[i] = 255 * glow;
+        data[i + 1] = 255 * glow * (0.14 + 0.86 * heat);
+        data[i + 2] = 255 * glow * heat ** 3;
+        data[i + 3] = 255 * glow * edge;
+      }
+    }
+  }
+  return data;
+}
+
+const families = ['concrete', 'metal', 'wood', 'dirt'];
+
+// Sample the random shapes once. If the background job fails, rebuilding
+// locally uses the same cracks, stains and scorch pattern.
+function crackShapes(kind, random) {
+  return Array.from({length: 4}, (_, k) => {
+    const cracks = [];
+    const nc = kind === 'concrete' ? 5 + k : kind === 'wood' ? 3 : 0;
+    for (let i = 0; i < nc; i++) cracks.push({ a: random() * Math.PI * 2, len: 0.5 + random() * 0.4, w: 0.02 + random() * 0.025 });
+    return cracks;
+  });
+}
+
+function bloodShapes(random) {
+  const blobs = [];
+  for (let i = 0; i < 14; i++) {
+    const a = random() * Math.PI * 2, d = random() * 0.6;
+    blobs.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, r: 0.04 + random() * (0.25 - d * 0.25) });
+  }
+  return blobs;
+}
+
+function scorchShapes(random) {
+  const pocks = [];
+  for (let i = 0; i < 70; i++) {
+    const a = random() * Math.PI * 2, d = 0.12 + Math.pow(random(), 0.7) * 0.8;
+    pocks.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, r: 0.006 + random() * 0.014 });
+  }
+  return pocks;
+}
+
+export function effectShapes(random = Math.random) {
+  const shapes = {};
+  for (const kind of families) shapes[kind] = crackShapes(kind, random);
+  shapes.blood = bloodShapes(random);
+  shapes.scorch = scorchShapes(random);
+  return shapes;
+}
+
+/**
+ * Four colour and normal tiles per material. A dent and a punched
+ * opening have different profiles. The appearance of exposed coating
+ * and mineral flakes varies around each rim. See docs/IMPACT_MARKS.md.
+ */
+export function* impactPixels(kind, shapes = crackShapes(kind, Math.random)) {
+  const S = 128, N = 2, W = S * N;
+  const height = new Float32Array(W * W);
+  const alpha = new Float32Array(W * W);
+  const color = new Float32Array(W * W);
+  const seedBase = kind === 'metal' ? 50 : kind === 'wood' ? 90 : kind === 'dirt' ? 130 : 7;
+  const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let k = 0; k < 4; k++) {
+    const noise = makeNoise(k * 11 + seedBase), fine = makeNoise(k * 17 + seedBase + 3);
+    // CanvasTexture flips Y during upload. Tile zero occupies the lower UV row.
+    const ox = (k % N) * S, oy = (N - 1 - Math.floor(k / N)) * S;
+    const cracks = shapes[k];
+    const hole = kind === 'metal' && k >= 2;
+    for (let y = 0; y < S; y++) {
+      if ((y & 15) === 0) yield;
+      for (let x = 0; x < S; x++) {
+        const dx = (x - S / 2) / (S / 2), dy = (y - S / 2) / (S / 2);
+        const r = Math.sqrt(dx * dx + dy * dy), ang = Math.atan2(dy, dx);
+        const n = noise(x / 9, y / 9, 4), f = fine(x / 3.5, y / 3.5, 3);
+        // Jagged edges: the radius each zone ends at wanders with angle.
+        const jag = noise(Math.cos(ang) * 2.2 + 5, Math.sin(ang) * 2.2 + 5, 3) - 0.5;
+        let h = 0, a = 0, col = 1;
+        if (kind === 'concrete') {
+          // Chipped plaster and mineral aggregate. Vary how much of the chipped
+          // rim stays attached, with the displaced material concentrated on one side.
+          const breakOut = dx * Math.sin(k * 2) + dy * Math.cos(k * 2);
+          const chip = (n - 0.46) * 0.19 + (f - 0.43) * 0.09;
+          const r0 = 0.095 + n * 0.027 + jag * 0.045;
+          const r1 = Math.max(r0 + 0.046, 0.19 + k * 0.026 + jag * 0.22 + chip + 0.21 * breakOut);
+          const r2 = r1 + 0.065 + k * 0.014 + Math.max(0, n - 0.33) * 0.33;
+          if (r < r0) { h = -0.74; a = 1; col = 0.065 + 0.05 * f; }
+          else if (r < r1) {
+            const t = (r - r0) / (r1 - r0);
+            h = -0.7 * (1 - t) + (f - 0.5) * 0.26;
+            a = 1 - 0.17 * t; col = 0.26 + 0.51 * t + (f - 0.5) * 0.28;
+          } else if (r < r2) {
+            const t = (r - r1) / (r2 - r1);
+            const flake = smooth(0.32, 0.58, f + jag * 0.47 + 0.15 * breakOut - 0.23 * t);
+            h = -0.15 * (1 - t) * flake + (f - 0.5) * 0.15;
+            a = (0.86 - 0.31 * t) * flake; col = 0.86 + n * 0.29 + jag * 0.16;
+          }
+          const halo = Math.max(0, 1 - r / 0.8) * (0.14 + k * 0.023) * (0.22 + n);
+          if (a < halo) { a = halo; col = 0.94; }
+        } else if (kind === 'metal') {
+          // A shallow burnish or an opening. Keep torn paint asymmetric and
+          // segment the exposed rim where coating still adheres.
+          const side = (k % 2 ? dx : -dy) + jag * 0.7;
+          const lip = smooth(0.24, 0.64, n + 0.82 * side + f * 0.11);
+          const r0 = (hole ? 0.151 : 0.105) + jag * 0.047 + (f - 0.47) * 0.03;
+          const r1 = Math.max(r0 + 0.021, (hole ? 0.218 : 0.194) + 0.095 * jag + 0.024 * n + 0.07 * side);
+          const r2 = r1 + 0.032 + (k % 2 ? 0.16 : 0.29) * n + 0.06 * (f - 0.5);
+          if (r < r0) { h = hole ? -0.8 : -0.41; a = 1; col = (hole ? 0.026 : 0.18) + f * (hole ? 0.03 : 0.18); }
+          else if (r < r1) {
+            const t = (r - r0) / (r1 - r0);
+            h = (hole ? 0.31 * (1 - t) : -0.46 * (1 - t) + 0.22 * Math.exp(-((t - 0.82) ** 2) * 23)) + (f - 0.5) * 0.12;
+            a = 1 - (1 - lip) * 0.47 * t; col = 0.31 + 0.44 * lip + n * 0.23 + jag * 0.20;
+          } else if (r < r2) {
+            const t = (r - r1) / (r2 - r1);
+            const fleck = smooth(0.25, 0.55, f + 0.14 * lip - 0.41 * t);
+            a = fleck * (0.44 + 0.37 * lip); col = 0.56 + 0.24 * lip + f * 0.17; h = 0.06 * fleck;
+          }
+          const wipe = Math.max(0, 1 - r / 0.59) * 0.25 * (0.4 + n * 1.3);
+          if (a < wipe) { a = wipe; col = 0.17; }
+        } else if (kind === 'wood') {
+          // Fibres run along x: stretch the noise across the grain.
+          const grain = fine(x / 2.2, y / 11, 3), ex = Math.abs(dx) * 0.7, rr = Math.sqrt(ex * ex + dy * dy);
+          const r0 = 0.12 + n * 0.04, r1 = 0.34 + jag * 0.14;
+          if (r < r0) { h = -1; a = 1; col = 0.07; }
+          else if (rr < r1) {
+            const t = Math.min(1, (rr - r0 * 0.7) / (r1 - r0 * 0.7));
+            const torn = grain > 0.3 + 0.35 * t ? 1 : 0.4;
+            h = (grain - 0.5) * 0.8 - 0.4 * (1 - t); a = torn * (1 - 0.3 * t); col = 0.8 + 0.35 * grain;
+          }
+          // Splinter strips lifting along the grain.
+          const strip = Math.abs(dy) < 0.05 + 0.04 * grain && Math.abs(dx) < 0.55 + 0.3 * n && grain > 0.55;
+          if (strip && a < 0.9) { a = 0.9; col = 1.05; h = 0.3; }
+          const dust = Math.max(0, 1 - r / 0.7) * 0.25 * (0.5 + n);
+          if (a < dust) { a = dust; col = 0.85; }
+        } else {
+          // Dirt: a soft, damp divot and crumbs thrown round it.
+          const r1 = 0.36 + jag * 0.18;
+          const core = 1 - smooth(r1 * 0.6, r1 + 0.18, r);
+          h = -0.7 * (1 - smooth(0, r1, r)) + (f - 0.5) * 0.4;
+          a = core * (0.75 + 0.25 * n); col = 0.42 + 0.25 * f;
+          if (r < 0.12 + n * 0.05) { col = 0.22; a = 0.95; }
+          const crumb = r < 0.95 && f > 0.78 && n > 0.45;
+          if (crumb && a < 0.85) { a = 0.85; col = 0.5; h = 0.3; }
+        }
+        for (const cr of cracks) {
+          let d = Math.abs(((ang - cr.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+          d += (n - 0.5) * 0.12;
+          if (r < cr.len && d < cr.w * (1 - r / cr.len)) { h = Math.min(h, -0.35); a = Math.max(a, 0.85 * (1 - r / cr.len)); col = Math.min(col, kind === 'wood' ? 0.3 : 0.2); }
+        }
+        // Fade every tile to nothing at its edge so mips and spins never show a square.
+        a *= 1 - smooth(0.88, 1, r);
+        const i = (oy + y) * W + ox + x;
+        height[i] = h; alpha[i] = a; color[i] = col;
+      }
+    }
+  }
+  const map = new Uint8ClampedArray(W * W * 4), normal = new Uint8ClampedArray(W * W * 4);
+  const tint = { metal: [196, 196, 200], wood: [208, 172, 124], dirt: [108, 86, 64], concrete: [168, 164, 156] }[kind] ?? [168, 164, 156];
+  for (let y = 0; y < W; y++) {
+    if ((y & 15) === 0) yield;
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      const v = color[i];
+      map[i * 4] = Math.min(255, tint[0] * v); map[i * 4 + 1] = Math.min(255, tint[1] * v); map[i * 4 + 2] = Math.min(255, tint[2] * v);
+      map[i * 4 + 3] = alpha[i] * 255;
+      const hx = (height[y * W + Math.min(W - 1, x + 1)] - height[y * W + Math.max(0, x - 1)]) * 2.5;
+      const hy = (height[Math.min(W - 1, y + 1) * W + x] - height[Math.max(0, y - 1) * W + x]) * 2.5;
+      const len = Math.sqrt(hx * hx + hy * hy + 1);
+      normal[i * 4] = ((-hx / len) * 0.5 + 0.5) * 255;
+      normal[i * 4 + 1] = ((hy / len) * 0.5 + 0.5) * 255;
+      normal[i * 4 + 2] = ((1 / len) * 0.5 + 0.5) * 255;
+      normal[i * 4 + 3] = 255;
+    }
+  }
+  return { map, normal };
+}
+
+// Small features affect only a few pixels. Walk their bounding boxes
+// instead of evaluating every circle at every pixel of the 256² sheet.
+function visitCircle(size, center, radius, visit) {
+  const half = size / 2;
+  const x0 = Math.max(0, Math.floor((1 + center.x - radius) * half));
+  const x1 = Math.min(size - 1, Math.ceil((1 + center.x + radius) * half));
+  const y0 = Math.max(0, Math.floor((1 + center.y - radius) * half));
+  const y1 = Math.min(size - 1, Math.ceil((1 + center.y + radius) * half));
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const d = Math.hypot((x - half) / half - center.x, (y - half) / half - center.y);
+    if (d < radius) visit(y * size + x, d);
+  }
+}
+
+export function* bloodPixels(blobs = bloodShapes(Math.random)) {
+  const S = 256;
+  const noise = makeNoise(42);
+  const pixels = new Uint8ClampedArray(S * S * 4);
+  const strength = new Float64Array(S * S);
+  for (const b of blobs) {
+    visitCircle(S, b, b.r, (i, d) => { strength[i] = Math.max(strength[i], 1 - d / b.r); });
+  }
+  for (let y = 0; y < S; y++) {
+    if ((y & 15) === 0) yield;
+    for (let x = 0; x < S; x++) {
+      const f = strength[y * S + x];
+      const n = noise(x / 12, y / 12, 4);
+      const a = f > 0 ? Math.min(1, f * 3 + n * 0.3) : 0;
+      const i = (y * S + x) * 4;
+      pixels[i] = 90 + n * 40; pixels[i + 1] = 6; pixels[i + 2] = 8; pixels[i + 3] = a * 235;
+    }
+  }
+  return pixels;
+}
+
+/**
+ * Blast scorch: a frag grenade leaves a dark grey soot star rather than a
+ * burnt disc: radial streaks thrown out by the gas, an uneven outer edge,
+ * a dusty, half-cleared centre and fragment pocks scattered through it.
+ */
+export function* scorchPixels(pocks = scorchShapes(Math.random)) {
+  const S = 256;
+  const noise = makeNoise(5), fine = makeNoise(23);
+  const scars = new Uint8Array(S * S);
+  for (const p of pocks) {
+    visitCircle(S, p, p.r * 2.2, (i, d) => { scars[i] = d < p.r ? 2 : Math.max(1, scars[i]); });
+  }
+  const pixels = new Uint8ClampedArray(S * S * 4);
+  for (let y = 0; y < S; y++) {
+    if ((y & 15) === 0) yield;
+    for (let x = 0; x < S; x++) {
+      const dx = (x - S / 2) / (S / 2), dy = (y - S / 2) / (S / 2);
+      const r = Math.sqrt(dx * dx + dy * dy), ang = Math.atan2(dy, dx);
+      const n = noise(x / 16, y / 16, 5), f = fine(x / 5, y / 5, 3);
+      // Streaks: angular noise sampled on a circle, sharpened.
+      const streak = noise(Math.cos(ang) * 6 + 11, Math.sin(ang) * 6 + 11, 3);
+      const reach = 0.55 + 0.45 * Math.pow(streak, 1.5) + (n - 0.5) * 0.25;
+      let a = Math.max(0, 1 - r / reach);
+      a = Math.pow(a, 0.75) * (0.75 + 0.35 * n);
+      // The gas scours the middle: a little less soot, more grey dust.
+      const centre = Math.max(0, 1 - r / 0.18);
+      a *= 1 - 0.3 * centre;
+      let shade = 14 + 22 * centre + 14 * f;
+      const scar = scars[y * S + x];
+      if (scar === 2) { a = Math.max(a, 0.92); shade = 8; }
+      else if (scar === 1) { a = Math.max(a, 0.4); shade = Math.min(shade, 16); }
+      a *= 1 - Math.min(1, Math.max(0, (r - 0.86) / 0.14));
+      const i = (y * S + x) * 4;
+      pixels[i] = shade + 3; pixels[i + 1] = shade + 1; pixels[i + 2] = shade; pixels[i + 3] = Math.min(1, a) * 235;
+    }
+  }
+  return pixels;
+}
+
+export function* effectPixels(shapes) {
+  const sheets = {
+    smoke: yield* smokePixels(),
+    front: yield* flashFrontPixels(),
+    side: yield* flashSidePixels(),
+    blast: yield* blastPixels(),
+  };
+  for (const kind of families) {
+    const {map, normal} = yield* impactPixels(kind, shapes[kind]);
+    sheets[kind] = map;
+    sheets[kind + 'Normal'] = normal;
+  }
+  sheets.blood = yield* bloodPixels(shapes.blood);
+  sheets.scorch = yield* scorchPixels(shapes.scorch);
+  return sheets;
+}

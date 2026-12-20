@@ -1,3 +1,4 @@
+import { startTextureBake } from '../../core/TextureBake.js';
 import { panelWidth, panelHeight } from './TidewayFormwork.js';
 
 // Local extras are downloaded in parallel with the active level's props.
@@ -45,33 +46,9 @@ function formworkWorker() {
   return new Worker(new URL('./TidewayFormworkWorker.js', import.meta.url), { type: 'module' });
 }
 
-// Start alongside downloads. The hall takes the result once. If the
-// worker was blocked or is still busy, cancel and use the sliced builder
-// there, without adding a timeout or a new wait to the asset barrier.
 export function startFormwork(factory = formworkWorker) {
-  let worker, result;
-  const stop = () => {
-    worker?.terminate();
-    worker = null;
-  };
   const valid = a => a instanceof Uint8ClampedArray && a.length === panelWidth * panelHeight * 4;
-  try {
-    worker = factory();
-    worker.onmessage = ({data}) => {
-      if (worker && valid(data?.map) && valid(data?.normalMap)) result = data;
-      stop();
-    };
-    worker.onerror = e => { e.preventDefault?.(); stop(); };
-    worker.onmessageerror = stop;
-  } catch {
-    stop();
-  }
-  return () => {
-    stop();
-    const pixels = result;
-    result = undefined;
-    return pixels;
-  };
+  return startTextureBake(factory, data => valid(data?.map) && valid(data?.normalMap));
 }
 
 export async function loadMapTextures(level, assets) {

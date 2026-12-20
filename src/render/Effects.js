@@ -471,21 +471,21 @@ class ShellPool {
 }
 
 export class Effects {
-  constructor(game) {
+  constructor(game, sheets) {
     this.game = game;
     const scene = game.renderer.scene;
     this.scene = scene;
-    this.smokeTex = smokeAtlas();
+    this.smokeTex = smokeAtlas(sheets?.smoke);
     this.glow = glowTex();
 
     this.smoke = new ParticleSystem(scene, { max: 900, texture: this.smokeTex, atlas: 4, lit: true, wind: 0.3, soft: true });
     // Strike dust keeps the atlas's own falloff: dense cores, see-through rims.
     this.dust = new ParticleSystem(scene, { max: 900, texture: this.smokeTex, atlas: 4, lit: true, wind: 0.25, soft: true, solid: 0 });
     this.sparks = new ParticleSystem(scene, { max: 800, texture: this.glow, blending: THREE.AdditiveBlending, stretch: true });
-    this.flashes = new ParticleSystem(scene, { max: 64, texture: muzzleFlashAtlas(), atlas: 2, pulse: true, blending: THREE.AdditiveBlending });
+    this.flashes = new ParticleSystem(scene, { max: 64, texture: muzzleFlashAtlas(sheets?.front), atlas: 2, pulse: true, blending: THREE.AdditiveBlending });
     this.debris = new ParticleSystem(scene, { max: 500, texture: this.glow, lit: true });
     this.blood = new ParticleSystem(scene, { max: 500, texture: this.smokeTex, atlas: 4 });
-    this.fire = new ParticleSystem(scene, { max: 400, texture: blastTexture(), atlas: 2, blending: THREE.AdditiveBlending });
+    this.fire = new ParticleSystem(scene, { max: 400, texture: blastTexture(sheets?.blast), atlas: 2, blending: THREE.AdditiveBlending });
     // Velocity-stretched lit streaks: grit, splinters, fibres, soil and
     // droplets. Same program as the lit puffs (stretch is a uniform).
     this.shards = new ParticleSystem(scene, { max: 600, texture: this.glow, lit: true, stretch: 0.55 });
@@ -517,7 +517,7 @@ export class Effects {
     // Decals.
     const faces = game.level?.batches?.size && game.level.mats?.surfaceOf ? new ImpactFaces(game.level) : null;
     const marks = (family, max, size) => {
-      const material = impactMaterial(faces ? game.materials : null, family, bulletHoleTextures(family));
+      const material = impactMaterial(faces ? game.materials : null, family, bulletHoleTextures(family, sheets));
       if (faces) return new ImpactMarks(scene, faces, family, material, max);
       return new DecalPool(scene, material, max, size, 2);
     };
@@ -527,10 +527,10 @@ export class Effects {
       wood: marks('wood', 120, [0.05, 0.08]),
       dirt: marks('dirt', 100, [0.07, 0.11]),
       blood: new DecalPool(scene, new THREE.MeshStandardMaterial({
-        map: bloodTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 0.3,
+        map: bloodTex(sheets?.blood), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 0.3,
       }), 60, [0.4, 0.9]),
       scorch: new DecalPool(scene, new THREE.MeshStandardMaterial({
-        map: scorchTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 1,
+        map: scorchTex(sheets?.scorch), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 1,
       }), 32, [2.5, 3.5]),
     };
     this.shells = new ShellPool(scene, game.physics, game.audio);
