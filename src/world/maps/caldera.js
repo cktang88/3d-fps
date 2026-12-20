@@ -508,12 +508,13 @@ export function build(l) {
       l.interiorLight(x*s,4.32,20,boilerWhite,28,12);
       trim(dark,x*s,5.12,20,0.4,0.38,11.6);
       trim('light',x*s,4.89,20,0.2,0.12,2.6);
-      beam(steel,v(x*s,5,16.7),v(x*s,3.1,14.46),0.28,0.33);
+      // Land both knees on the header outside the pipe hangers.
+      beam(steel,v(x*s,5,15.74),v(x*s,3.1,14.46),0.28,0.33);
       const back = 25.8+boilerOffset(x*s);
       // The return gallery has its own ceiling ribs seven metres south.
       // Keep its knee braces beside the overhead mains, clear of the
       // conduit glands on the switch cabinets.
-      if (back < 30) beam(steel,v(x*s,5,back-2.5),v(x*s,3.1,back),0.28,0.33);
+      if (back < 30) beam(steel,v(x*s,5,24.26),v(x*s,3.1,back),0.28,0.33);
       else beam(steel,v(x*s,5.302,back-2.5),v(x*s,5.302,back+0.097),0.28,0.405);
       trim(dark,x*s,1.7,back,0.32,3.4,0.34);
       stripe(red,x*s,20,.15,11.4,.003);

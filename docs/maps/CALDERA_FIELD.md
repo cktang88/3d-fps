@@ -20,6 +20,9 @@ cooling trench and boiler. The same openings carry combat traffic.
 - [x] Cast standing eye rays to the equipment, directions and top of the gallery lock plate.
 - [x] Fit a player body at each control and shoot through each pane from the playable floors.
 - [x] Look for unsupported lamps and fixtures, coplanar faces and floor paint with raised edges.
+- [x] Trace the bearing faces of the steam hangers and boiler mains beyond the bounds checks.
+- [ ] Inspect the repaired crossbars and shoes from the high deck and the boiler aisle.
+- [ ] Separate the effect of each light on the intake signs in mist and rain.
 - [x] Compare visual and physics rays after a shot. Open the wall behind the high windows and verify both sides.
 - [x] Replay the same shot from the upper gallery and cooling trench in game, including the return view.
 - [x] Check impact events for the glass, its hidden wall collider, the frame and exposed concrete.
@@ -116,13 +119,13 @@ and 3,117,056 canvas pixels. Two more animated meshes use 480 triangles.
 A plain sweep submits 1,603,810 detail triangles across the 20 cameras.
 These counts are independent of GPU frame time.
 
-| Static inventory | Baseline | First revised build | Revised cabinets | Framed windows and controls |
-| --- | ---: | ---: | ---: | ---: |
-| Meshes | 85 | 83 | 84 | 84 |
-| Triangles | 276,863 | 262,853 | 265,525 | 277,101 |
-| Geometry bytes | 16,862,674 | 16,070,634 | 16,117,226 | 16,424,978 |
-| Canvas pixels | 3,117,056 | 3,461,120 | 3,461,120 | 3,461,120 |
-| Detail triangles submitted in 20 fallback views | 1,603,810 | 1,633,648 | 1,657,820 | 1,690,548 |
+| Static inventory | Baseline | First revised build | Revised cabinets | Framed windows and controls | Pipe bearings |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Meshes | 85 | 83 | 84 | 84 | 84 |
+| Triangles | 276,863 | 262,853 | 265,525 | 277,101 | 277,485 |
+| Geometry bytes | 16,862,674 | 16,070,634 | 16,117,226 | 16,424,978 | 16,458,770 |
+| Canvas pixels | 3,117,056 | 3,461,120 | 3,461,120 | 3,461,120 | 3,461,120 |
+| Detail triangles submitted in 20 fallback views | 1,603,810 | 1,633,648 | 1,657,820 | 1,690,548 | 1,695,204 |
 
 The new local panels fit a 256 px extension of the existing atlas. The
 animated fans remain two meshes and 480 triangles. Moving 16.58 m conduit
@@ -130,9 +133,9 @@ runs into the existing structural steel batches saved 99,470 submissions
 in a 20-view **detail-only** fallback sweep. Their bounds had included
 distant small hardware within the same draw range. Rolled door edges and
 smooth powder coat cost a separate detail batch. With window reveals,
-mullions, raised buttons, clamp and tray fittings, the fallback detail
-count increased 5.4%. Static triangles increased 0.09%, while geometry
-memory fell 2.6%. Canvas area grew 11.0%. The new aperture treatment
+mullions, raised buttons, pipe bearings, clamp and tray fittings, the
+fallback detail count increased 5.7%. Static triangles increased 0.22%.
+Geometry memory fell 2.4%. Canvas area grew 11.0%. The aperture treatment
 reuses the original ridge texture.
 
 Run these from the project root. The photo commands use the
@@ -149,6 +152,7 @@ node tools/qa/map_routes.test.mjs --all-starts caldera
 node tools/qa/spawn_sightlines.mjs 0.5 2 caldera --ffa
 node tools/qa/caldera_field.mjs --clay
 node tools/qa/caldera_field.mjs --service --clay
+node tools/qa/caldera_field.mjs steamHangers boilerShoes
 node tools/qa/caldera_field.mjs --glass
 node tools/qa/map_photo.mjs caldera
 node tools/qa/map_photo.mjs caldera --study
@@ -217,7 +221,7 @@ node tools/qa/glass_coverage.mjs caldera
   fasteners. All 8,928 parts joined one group connected to the floor.
   This catches detached groups. Rotated parts and hollow shells may
   still touch only in bounds, so inspect the joints in the field views.
-- The final contact record `7f3e7695075c546fd49db7c124638ca3` and daylight
+- The framed window contact record `7f3e7695075c546fd49db7c124638ca3` and daylight
   grid `4f03551ae26caa9f6793599a6f369936` passed their input checks.
   Visibility `dc33d7ae` covers 103 targets. Navigation remains
   `2cafb6a5`. All 11 checks passed with shipping data, including 48
@@ -390,6 +394,37 @@ records installed and no diagnostics.
   outlet stops over a grate. No tube projects through the strap. At
   this magnification the segmented outline of the bend remains visible.
 
+### Steam supports
+
+Looking up from the gallery at the two steam lines, the lower collar
+seemed to float above its hanger. A triangle ray 8 mm off centre met
+the crossbar at y = 7.339 and the collar at y = 7.392, leaving 53 mm
+of air. The hanger rods passed beside the upper collar. Four separate
+stations had the same problem. In the boiler aisle the top of each
+crossbar at 4.120 sat 88 mm below the underside of the main at 4.208.
+The roof braces cut through both the outer rods and a steam line.
+Both ends of a pipe already meet walls, so a test that joins connected
+parts alone cannot detect this.
+
+The raised lower bar bears against the collar at y = 7.401. A pair
+of lugs carries the upper collar on the same rods. In the boiler aisle
+each line has a sliding shoe spanning y = 4.108 to 4.224. The diagonal
+braces meet the header at z = 15.74 and 24.26, clear of the pipe rack.
+Cast from the pipe towards the support and back from the bearing
+towards the pipe. The two distances must add up to at most the
+separation plus 1 mm. Check four lower collars, eight upper lugs and
+24 sliding shoes. The original lower bar failed at (−5, 7.31, −6.1).
+The corrected geometry passed all 36 contacts, 309 eye samples with
+zero visible coplanar pairs and all ten Caldera and signage tests.
+The extra fittings take the connected group to 8,960 parts and the
+panel checks to 272 faces against 4,626 upright boxes.
+
+Rebaking with the revised hangers gave contact
+`20c28766beac0a7c306c52e2e02fb6c5` and daylight
+`df4e0db6b5188c23e1bb1f719c78a9bf`. Visibility and navigation
+stayed at `dc33d7ae` and `2cafb6a5`. All 11 route checks passed
+and the repeated spawn check cleared 42 m for all 16 pads.
+
 ### Window interaction
 
 The first in-game glass coverage script in `1797733921021_maps_calderaGlass`
@@ -515,6 +550,22 @@ reverse horizontally, keeping both directions correct and staining
 below the fasteners. The smaller electrical caution decal uses 64 × 100
 texels to make room. Tests compare each printed arrow's final UV
 direction with the route plan.
+
+### Intake in rain and mist
+
+All seven cameras in `1797738049090_color_calderaLinear` reported a
+standing position and a valid linear frame. In the 640 × 360 output
+at dusk with rain, the BOILER plate still reads over the near door,
+but the bright strip below it veils the printing. In daytime mist
+both side labels look pale beside the central INTAKE sign.
+
+Use the same 90th minus 20th percentile of output luma as for the
+directory. At dusk the two samples in `entry` give 66 for BOILER
+(314, 58, 39, 22) and 106 for COOLING MAIN (543, 127, 67, 13).
+In `intake` the values are 44 for COLD RUN (19, 85, 80, 16), 44
+for BOILER (565, 85, 57, 16) and 137 for INTAKE (287, 165, 63, 17).
+No pixel in these samples exceeds 247. The labels lose local contrast
+before the lettering reaches white.
 
 ### Daylight at the glass
 

@@ -276,10 +276,13 @@ function hall(d,mark) {
     for (const dz of [6.1,10.1]) {
       const z = dz*s;
       d.box(5.5*s,9.839,z,2.368,.145,.2,iron);
-      d.box(x,7.29,z,1.36,0.098,0.231,zinc,'metal');
+      // The lower collar bears on the crossbar. The upper collar
+      // transfers its load to the same rods through two lugs.
+      d.box(x,7.352,z,1.36,0.098,0.231,zinc,'metal');
       for(const k of sides) {
         d.box(x+0.563*k,8.575,z,0.047,2.56,0.07,zinc,'metal');
-        d.box(x+0.563*k,7.228,z,0.096,0.071,0.099,iron);
+        d.box(x+0.563*k,7.29,z,0.096,0.071,0.099,iron);
+        d.box(x+0.485*k,8.66,z,0.228,0.10,0.139,iron);
       }
     }
     // Feed conduit and isolators at each boiler door. They stay on

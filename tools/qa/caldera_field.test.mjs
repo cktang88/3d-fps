@@ -118,6 +118,7 @@ function cutsFace(p,r,[x,y,z,w,h,d,yaw=0]) {
 
 test('Caldera fixtures, glazing and equipment sight lines', async t=>{
   const structure=t.mock.method(Level.prototype,'box');
+  const beams=t.mock.method(Level.prototype,'beam');
   const fixtures=t.mock.method(DetailLayer.prototype,'box');
   const surfaces=t.mock.method(Level.prototype,'mesh');
   const parts=t.mock.method(Level.prototype,'_push');
@@ -233,6 +234,40 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
   assert.equal(locks,1,'Turbine lock sign visible under the gallery');
   assert(controls>0);
   t.diagnostic(checked+' faces checked against '+boxes.length+' upright boxes, '+controls+' controls at two distances');
+  await t.test('Steam collars and shoes take the load without cutting through the roof braces', ()=>{
+    // The mains run into walls at both ends. A connected-component
+    // check alone misses a hanger that hangs clear of the pipe.
+    const pipes=[],supports=[];
+    for(const {mesh} of opaque) {
+      if(['boiler','steel'].includes(mesh.material.name)) pipes.push(mesh);
+      if(mesh.material.name.startsWith('detail-')) supports.push(mesh);
+    }
+    function bearing(centre,end) {
+      // Cast inwards from the support, then outwards from the pipe.
+      // The two front faces must meet along the actual load path.
+      const length=end.distanceTo(centre);
+      rays.far=length;
+      rays.set(end,centre.clone().sub(end).normalize());
+      const pipe=rays.intersectObjects(pipes,false)[0]?.distance;
+      rays.set(centre,end.clone().sub(centre).normalize());
+      const shoe=rays.intersectObjects(supports,false)[0]?.distance;
+      assert(pipe+shoe<=length+.001,'No bearing at '+end.toArray());
+    }
+    for(const s of sides) {
+      for(const z of [6.1*s,10.1*s]) {
+        bearing(new Vector3(5*s,7.8,z),new Vector3(5*s,7.31,z));
+        for(const k of sides) bearing(new Vector3(5*s,8.66,z),new Vector3(5*s+.563*k,8.66,z));
+      }
+      for(const x of [3*s,12*s,23*s]) for(const z of [16.6,17.38,22.6,23.4]) {
+        bearing(new Vector3(x,4.51,z),new Vector3(x,4.04,z));
+      }
+    }
+    const hangers=new Box3(new Vector3(-30,3.97,15.95),new Vector3(30,5.14,24.05));
+    for(const {arguments:[,a],result:g} of beams.mock.calls) {
+      const bounds=new Box3().setFromBufferAttribute(g.attributes.position);
+      assert(!bounds.intersectsBox(hangers),'Knee inside boiler pipe rack at '+a.toArray());
+    }
+  });
   await t.test('No isolated lamp, cap or fixture group hangs above the station', t=>{
     // A coarse test before the static merge. Allow 18 mm for proud
     // artwork and fasteners. Rotated parts can overlap in bounds yet

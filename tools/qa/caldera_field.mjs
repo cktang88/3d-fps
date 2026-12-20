@@ -37,6 +37,8 @@ const serviceViews = [
   ['openRelay',26.61,0,-19.91,29.236,1.648,-19.97],
   ['ladder',11.75,0,3.97,7.12,3.61,3.33],
   ['brackets',-8.6,3.6,-9.67,-5.57,9.17,-2.38],
+  ['steamHangers',-8.6,3.6,-9.67,-5,8.37,-6.1],
+  ['boilerShoes',8.57,0,20,12,4.4,16.99],
   ['controller',9.201,0,24.31,7.35,1.64,24.694],
   ['cooler',-16.88,0,-22.52,-17.18,2.06,-20.78],
   ['drainPot',-17.81,0,-22.23,-17.58,.393,-20.929],
@@ -45,7 +47,7 @@ const serviceViews = [
 const args = process.argv.slice(2);
 const names = args.filter(k => !k.startsWith('--'));
 const zoom = new Set(['westBranch','southCabinet','nearChiller','rearValve',
-  'relayFace','obliqueFeeder','brackets','controller','cooler','drainPot','returnSeat']);
+  'relayFace','obliqueFeeder','brackets','steamHangers','boilerShoes','controller','cooler','drainPot','returnSeat']);
 const defaults = args.includes('--service') ? serviceViews : locations;
 const sequence = names.length ? names : defaults.map(c => c[0]);
 const prone = new Set(['drainPot','returnSeat']);

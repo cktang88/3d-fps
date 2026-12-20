@@ -865,6 +865,10 @@ function returnLine(d) {
       d.box(x,5.375,20,0.582,0.286,10.99,iron);
       for (const z of [16.99,23]) {
         d.box(x,4.046,z,0.25,0.148,2.08,iron);
+        // Each hot line has a separate sliding shoe on the crossbar.
+        for(const offset of z<20?[.39,-.39]:[.4,-.4]) {
+          d.box(x,4.166,z+offset,0.192,0.116,0.21,brass,'metal');
+        }
         for(const side of sides) d.box(x,4.569,z+0.936*side,0.138,1.138,0.141,brass);
       }
     }
