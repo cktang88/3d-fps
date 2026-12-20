@@ -52,7 +52,14 @@ const routes = {
   smoke: { map:'depot', mode:'range', start:[14.1,.02,36,90,-2], path:[
     [12,90,-3],[7,90,8,ads],[7,90,8,ads,'Mouse0'],[12,90,6],
     [8,90,-6],[1,90,-6,'KeyH'],[19,90,-5],[15,90,4,W],
-    [31,90,2],[42,80,-4],[20,110,0],
+    // The throw comes back off the wall below the stair window. Follow
+    // the bounce, look at the plume from clear air, then walk through it.
+    [22,264,-14],[13,270,-7],[17,270,0],[46,270,0,W],[11,258,1,W],
+  ] },
+  stairwell: { map:'depot', mode:'range', start:[14.1,.02,36,90,-2], path:[
+    [12,90,-3],[7,90,8,ads],[7,90,8,ads,'Mouse0'],[12,90,6],
+    [8,90,4],[1,90,4,'KeyH'],[19,90,6],[12,90,11,W],
+    [14,90,18],[30,90,21],[20,84,19],
   ] },
   encounter: { map:'depot', mode:'control', start:[43.5,.02,8,-45,1], path:[
     [14,-45,0],[19,-63,0,'KeyA'],[13,-95,1,ads],[8,-99,0,ads,'Mouse0'],

@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Physics } from '../../src/core/Physics.js';
 import { Ballistics } from '../../src/game/Ballistics.js';
 import { GlassBreak, glassTypeOf, markGlass } from '../../src/world/GlassBreak.js';
+import { brokenProfile, chippedWindow, edgeGlass } from '../../src/world/GlazingEdge.js';
 
 // A level the way Level.finalize leaves it: every pane of one glass material
 // merged into a single world-space batch, plus a wall behind the glass.
@@ -77,6 +78,7 @@ test('merged glass splits into panes, and big quads into cells', async t => {
   // The window box (its faces grouped), the cover, and 3 x 1 cells of the curtain wall.
   const window = w.glass.panes.find(p => Math.abs(p.c.z - 5) < 0.1 && Math.abs(p.c.x) < 0.1);
   assert.ok(window, 'window light found');
+  assert(Math.abs(window.n.z)>1-1e-10 && Math.abs(window.hn-.006)<1e-6,'12 mm sheet parallel to frame');
   assert.ok(Math.abs(window.hu - 0.6) < 0.01 && Math.abs(window.hv - 0.8) < 0.01, `window extents ${window.hu} ${window.hv}`);
   assert.equal(window.refs[0].verts.length, 24, 'all six box faces belong to the window');
   assert.equal(w.glass.sheets.length, 1);
@@ -85,6 +87,120 @@ test('merged glass splits into panes, and big quads into cells', async t => {
   // The curtain wall's collider was cut, one piece per cell.
   const cells = w.glass.sheets[0].cells;
   for (const c of cells) assert.equal(c.colliders.length, 1);
+});
+
+test('corners join without crossing the opening and a close hit shortens the cut', () => {
+  for (const [hu,hv] of [[.21,1.2],[2,.4],[.55,.6]]) {
+    const profiles = [];
+    for (const hit of [null, {x:-hu, y:-hv}]) {
+      let seed=555;
+      const runs=[];
+      brokenProfile(hu,hv,1,()=>((seed=seed*16807%2147483647)/2147483647),
+        (...strip)=>runs.push(strip),hit);
+      assert.ok(runs.length>12 && runs.length<=116);
+      let connected=0;
+      for(let i=0;i<runs.length;i++) {
+        const [x,y,X,Y,a,b,side]=runs[i];
+        const [x1,y1,,,k]=runs[(i+1)%runs.length];
+        assert.ok(x*Y-X*y>0 && a>=0 && b>=0 && a<=.42 && b<=.42);
+        if (side%2) assert.ok(Math.abs(x)===hu && x===X);
+        else assert.ok(Math.abs(y)===hv && y===Y);
+        if (b>0) {
+          assert.ok(Math.abs(X-x1)<1e-9 && Math.abs(Y-y1)<1e-9 && k===b);
+          if (a>0) connected++;
+        }
+      }
+      assert.ok(connected>runs.length*.5);
+      profiles.push(runs);
+    }
+    const [intact,hit]=profiles;
+    assert.equal(intact.length,hit.length);
+    assert.ok(intact.some((r,i)=>hit[i][4]<r[4]));
+    assert.ok(intact.every((r,i)=>hit[i][4]<=r[4]));
+  }
+});
+
+test('static glass has a 4 mm edge and cannot be registered as a newly breakable pane',()=>{
+  let seed=321;
+  const g=chippedWindow({x:0,z:0},new THREE.Vector3(1,0,0),new THREE.Vector3(0,0,1),
+    1.2,1.35,1.5,true,()=>((seed=seed*16807%2147483647)/2147483647));
+  g.computeBoundingBox();
+  assert.ok(Math.abs(g.boundingBox.max.z-.002)<1e-8 && Math.abs(g.boundingBox.min.z+.002)<1e-8);
+  assert.equal(g.attributes.normal.count,g.attributes.position.count);
+  for (let i=0;i<g.attributes.position.count;i++) {
+    const p=new THREE.Vector3().fromBufferAttribute(g.attributes.position,i);
+    assert.ok(Math.abs(p.x)>.50 || Math.abs(p.y-1.5)>.58,'vaultable centre stays clear');
+  }
+  const m=edgeGlass(false);
+  assert.equal(glassTypeOf(m,new Map([[m,'glass']])),null);
+});
+
+test('breaking the next cell releases the glass it used to support without touching the frame',async t=>{
+  const {glass,physics}=await world();
+  t.after(()=>physics.world.free());
+  const [a,b,c]=glass.sheets[0].cells;
+  glass.shatter(b);
+  const lip=other=>b.teeth.filter(([p,,o])=>p===glass.teeth && o===other).map(([,i])=>i);
+  const left=lip(a),right=lip(c);
+  assert.ok(left.length && right.length);
+  const mesh=glass.teeth.mesh;
+  assert.ok(mesh.geometry.attributes.inset.version>0);
+  glass.shatter(a);
+  for (const i of left) {
+    assert.equal(glass.teethOwner[i],-1);
+    assert.ok(mesh.instanceMatrix.array.slice(i*16,i*16+12).every(x=>!x));
+  }
+  for (const i of right) assert.equal(glass.teethOwner[i],b.id);
+  assert.ok(!a.teeth.some(([p,,o])=>p===glass.teeth && o===b));
+  glass.shatter(c);
+  for (const i of right) assert.equal(glass.teethOwner[i],-1);
+  assert.ok(glass.teethOwner.includes(b.id));
+  glass.reset();
+  assert.equal(mesh.count,0);
+  assert.ok(glass.teethOwner.every(i=>i===-1));
+});
+
+test('a broken Saffron shop light stops at the furnished room inside the deep building', async t => {
+  // West fruit shop, lower-right light. The far face of the coarse
+  // building box is 8.14 m beyond the actual wall behind the shelves.
+  const ph=await Physics.create();
+  t.after(()=>ph.world.free());
+  const V=(...p)=>new THREE.Vector3(...p);
+  const origin=V(-17.72,1.358,-5.888), dir=V(0,0,-1);
+  const col=ph.addStaticBox(V(-17.72,5,-12),V(5,5,5.5),null,{surface:'stone'});
+  ph.step(1/60);
+  const straight=d=>ph.raycast(origin,dir,d,1,undefined,true);
+  const through=d=>ph.lineOfSight(origin,origin.clone().addScaledVector(dir,d));
+  assert.ok(Math.abs(straight(18).distance-.612)<.001);
+  const region={c:V(-17.72,1.358,-6.508),n:V(0,0,1),u:V(1,0,0),v:V(0,1,0),
+    hu:.27,hv:.28,lo:-.06,hi:.038,stopNeg:2.852,stopPos:5.528};
+  ph.addOpening(col.handle,region);
+  assert.equal(straight(3.4),null);
+  const back=straight(18);
+  assert.ok(Math.abs(back.point.z+9.36)<.0001 && back.data.backstop);
+  assert.equal(back.normal.z,1);
+  assert.equal(through(3.4),true);
+  assert.equal(through(3.6),false);
+  const oblique=ph.raycast(origin,V(.27,.1,-1).normalize(),8);
+  assert.ok(Math.abs(oblique.point.z+9.36)<.0001);
+  const jamb=ph.raycast(origin,V(.6,0,-1).normalize(),8);
+  assert.ok(Math.abs(jamb.point.z+6.5)<.001 && !jamb.data.backstop);
+  // Widen the opening and clip a side wall before the furnished back.
+  region.hu=2;
+  const side=ph.raycast(origin,V(2.2,0,-1).normalize(),8);
+  assert.ok(Math.abs(side.point.x+12.72)<.001 && !side.data.backstop);
+  assert.ok(Math.abs(side.point.z+5.888+5/2.2)<.001);
+  region.hu=.27;
+  // With no inner wall the box's intact opposite face still blocks.
+  region.stopNeg=Infinity;
+  assert.ok(Math.abs(straight(18).point.z+17.5)<.001);
+  region.stopNeg=2.852;
+  region.n.negate();
+  [region.lo,region.hi]=[-region.hi,-region.lo];
+  [region.stopNeg,region.stopPos]=[region.stopPos,region.stopNeg];
+  assert.ok(Math.abs(straight(18).point.z+9.36)<.0001);
+  ph.clearOpenings();
+  assert.ok(Math.abs(straight(18).point.z+6.5)<.001);
 });
 
 test('rounds crack a pane, a few shatter it, and they fly on to the wall', async t => {
@@ -460,11 +576,49 @@ test('crack uploads follow live slots across holes, wraparound and a new round',
   check(2);
 });
 
+test('falling glass starts parallel to the sheet and clears the floor on either side of a step', async t => {
+  const { glass, physics } = await world();
+  t.after(() => physics.world.free());
+  const V=(...v)=>new THREE.Vector3(...v);
+  const pane=glass.panes.find(p=>Math.abs(p.c.x)<.01 && Math.abs(p.c.z-5)<.01);
+  // Put a 400 mm landing behind just one side of the sheet.
+  const side=pane.n.clone();
+  physics.addStaticBox(V(0,.2,5+Math.sign(side.z)*.75),V(1,.2,.66),null,{surface:'wood'});
+  physics.step(1/60);
+  for (const sign of [1,-1]) {
+    const dir=side.clone().multiplyScalar(sign);
+    glass._debris(pane,null,dir,360);
+    const {shards}=glass;
+    assert(shards.items.length>20);
+    for (const a of shards.items) {
+      assert(a.v.dot(dir)>0);
+      assert(Math.abs(a.floor-(sign>0 ? .4004 : .0004))<.00005);
+      assert(a.s.y<=.156 && a.s.z===.004);
+      assert(V(0,0,1).applyQuaternion(a.q).dot(side)>.99999);
+    }
+    for(let i=0;i<180;i++) {
+      shards.update(1/60);
+      for(const {q,s,p,split,floor} of shards.items) {
+        for(const [x,y] of [[split.x,-.5],[.5,split.y],[split.z,.5],[-.5,split.w]]) {
+          for (const z of [-.5,.5])
+            assert(V(x,y,z).multiply(s).applyQuaternion(q).add(p).y >= floor-1e-6);
+        }
+      }
+    }
+    for (const a of shards.items) {
+      assert(a.rest);
+      assert(Math.abs(a.p.y-a.floor-.002)<1e-6);
+    }
+    shards.clear();
+  }
+});
+
 test('resting glass retains pending writes and refreshes on slot changes and fade', async t => {
   const { glass, physics } = await world();
   t.after(() => physics.world.free());
   for (const pool of [glass.shards, glass.cubes]) {
     const { instanceMatrix: matrix, instanceColor: color } = pool.mesh;
+    const split=pool.mesh.geometry.attributes.split;
     const zero = new THREE.Vector3();
     const spawn = (x, life) => pool.spawn(new THREE.Vector3(x, 0, 0), zero, zero,
       1, 1, 1, 0, new THREE.Color(x, 0, 0), life);
@@ -476,6 +630,8 @@ test('resting glass retains pending writes and refreshes on slot changes and fad
     for (let i = 0; i < 30; i++) pool.update(1 / 60);
     assert.deepEqual([matrix.version, color.version], first);
     assert.deepEqual(matrix.updateRanges, [{ start: 0, count: 32 }]);
+    assert.deepEqual(split.updateRanges,[{start:0,count:8}]);
+    const kept=split.array.slice(4,8);
     pool.update(0.5);
     assert.equal(matrix.version, first[0] + 1, 'fade resumes matrix updates');
     assert.equal(color.version, first[1]);
@@ -483,6 +639,7 @@ test('resting glass retains pending writes and refreshes on slot changes and fad
     assert.equal(pool.mesh.count, 1);
     assert.equal(matrix.array[12], 2);
     assert.equal(color.array[0], 2);
+    assert.deepEqual(split.array.slice(0,4),kept);
     assert.equal(color.version, first[1] + 1);
     assert.deepEqual(matrix.updateRanges, [{ start: 0, count: 16 }]);
     pool.clear();

@@ -16,6 +16,10 @@ const MAPS = ['depot', 'tideway', 'caldera', 'orchard', 'saffron', 'keel'];
 const maps = process.argv.slice(2).length ? process.argv.slice(2) : MAPS;
 const script = fs.readFileSync(path.join(ROOT, 'tools/qa/suites/glass_coverage.script.js'), 'utf8');
 const req = path.join(ROOT, 'tools/qa/requests');
+// Share the submitter's queue allowance when native-resolution movies
+// are already waiting. This never extends the runner's per-page deadline.
+const timeoutMs = +(process.env.QA_TIMEOUT || 1500000);
+if (!Number.isFinite(timeoutMs) || timeoutMs<=0) throw Error('Invalid QA_TIMEOUT in ms');
 fs.mkdirSync(req, { recursive: true });
 
 const ids = maps.map(map => {
@@ -34,7 +38,7 @@ for (const [i, id] of ids.entries()) {
   const out = path.join(ROOT, 'tools/qa/results', id, 'result.json');
   const t0 = Date.now();
   while (!fs.existsSync(out)) {
-    if (Date.now() - t0 > 1500000) { console.log(`${maps[i]}: timeout (is the QA runner up?)`); process.exit(1); }
+    if (Date.now() - t0 > timeoutMs) { console.log(`${maps[i]}: timeout (is the QA runner up?)`); process.exit(1); }
     await new Promise(r => setTimeout(r, 3000));
   }
   const r = JSON.parse(fs.readFileSync(out, 'utf8')), s = r.data?.script;

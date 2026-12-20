@@ -96,10 +96,24 @@ export class Physics {
       if (!hit) return stopAt < maxDist ? { t: stopAt, collider: stopBy, normal: stopN, backstop: true } : null;
       const t = hit.timeOfImpact, list = this.openings.get(hit.collider.handle);
       const px = o.x + dir.x * t, py = o.y + dir.y * t, pz = o.z + dir.z * t;
-      if (!list || !this._inOpening(list, px, py, pz)) return { t: gone + t, collider: hit.collider, normal: hit.normal };
+      const entry = list && this._openingAt(list, px, py, pz);
+      if (!entry) return { t: gone + t, collider: hit.collider, normal: hit.normal };
       // In through the opening; out through the far face of the box.
       const n = new THREE.Vector3();
       const exit = this._boxExit(hit.collider, px, py, pz, dir, n);
+      // A shallow shop interior can be drawn inside a much deeper solid
+      // building. Account for the wall seen through the near opening
+      // before testing the box exit, even if the ray ends inside the box.
+      const dot = dir.x * entry.n.x + dir.y * entry.n.y + dir.z * entry.n.z;
+      const depth = dot > 0 ? entry.stopPos : entry.stopNeg;
+      if (Number.isFinite(depth) && Math.abs(dot) > 1e-3) {
+        const along = (px-entry.c.x)*entry.n.x + (py-entry.c.y)*entry.n.y + (pz-entry.c.z)*entry.n.z;
+        const wall = ((dot > 0 ? depth : -depth) - along) / dot;
+        if (wall >= 0 && wall < exit && gone+t+wall < Math.min(maxDist,stopAt)) {
+          n.copy(entry.n).multiplyScalar(dot > 0 ? -1 : 1);
+          return { t: gone+t+wall, collider: hit.collider, normal: n, backstop: true };
+        }
+      }
       const ex = px + dir.x * exit, ey = py + dir.y * exit, ez = pz + dir.z * exit;
       if (gone + t + exit >= Math.min(maxDist, stopAt)) return stopAt < maxDist ? { t: stopAt, collider: stopBy, normal: stopN, backstop: true } : null;
       const r = this._openingAt(list, ex, ey, ez);

@@ -22,6 +22,7 @@
 // draw), collapsed until the first cell breaks, so one shot never drops a
 // whole facade.
 import * as THREE from 'three';
+import { brokenProfile, edgeGlass, edgeStrip, looseChip } from './GlazingEdge.js';
 import { G, groups } from '../core/Physics.js';
 import { instanceUpdates } from '../render/InstanceUpdates.js';
 import { MOVE } from '../game/Player.js';
@@ -58,10 +59,10 @@ const BEHIND_MIN_AREA = 0.3; // m²
 const SAMPLES = [[0, 0], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
 const BEHIND_REACH = 3; // m: how far behind the glass to collect boxes for the walk
 const THROUGH_DEPTH = 1.0; // m: a host box thinner than this is cut right through by a broken pane
-const EMBED = 2.4;
+const EMBED = 2.4; // m past a solid impact to look for glass set inside that solid
 const SOLID_MAX_TRIS = 6000; // an unbatched level mesh larger than this is not probed for room depth
-const DEPTH_REACH = 14;
-const DEPTH_BUDGET_MS = 1; // per frame, for the background room-depth probes // m: how far a probe looks for a room's back wall // m past a solid impact to look for glass set inside that solid // a pane with more triangles is not glazing
+const DEPTH_REACH = 14; // m to look for a room's back wall
+const DEPTH_BUDGET_MS = 1; // per frame, for the background room-depth probes
 // A broken window a body fits through: wide enough to line a crouched body
 // (0.7 m) up in, tall enough for it lifted over the sill, with a sill a vault
 // reaches from the floor in front (Level.wall's rule for open windows).
@@ -187,6 +188,7 @@ function measure(mesh, corners) {
   const pos = mesh.geometry.attributes.position, world = mesh.matrixWorld;
   const tris = new Float32Array(corners.length * 3);
   let nx = 0, ny = 0, nz = 0, area = 0;
+  let xx=0, xy=0, xz=0, yy=0, yz=0, zz=0;
   for (let i = 0; i < corners.length; i++) {
     _a.fromBufferAttribute(pos, corners[i]).applyMatrix4(world);
     tris[i * 3] = _a.x; tris[i * 3 + 1] = _a.y; tris[i * 3 + 2] = _a.z;
@@ -196,6 +198,13 @@ function measure(mesh, corners) {
     _e1.subVectors(_b, _a); _e2.subVectors(_c, _a); _p.crossVectors(_e1, _e2);
     const A = _p.length() / 2;
     area += A;
+    // Area-weighted normal second moment. Opposite faces contribute
+    // equally and the narrow perpendicular returns do not tilt a slab.
+    if (A>1e-12) {
+      const {x,y,z}=_p, w=.25/A;
+      xx+=x*x*w; xy+=x*y*w; xz+=x*z*w;
+      yy+=y*y*w; yz+=y*z*w; zz+=z*z*w;
+    }
     // Faces of a slab point both ways. Fold them onto one side.
     if (nx * _p.x + ny * _p.y + nz * _p.z < 0) _p.negate();
     nx += _p.x; ny += _p.y; nz += _p.z;
@@ -203,6 +212,16 @@ function measure(mesh, corners) {
   const n = new THREE.Vector3(nx, ny, nz);
   if (n.lengthSq() < 1e-12) n.set(0, 0, 1);
   n.normalize();
+  // Refine the folded mean only if a single family of parallel faces
+  // dominates. Keep the mean on curved glass and complex assemblies.
+  if (area>1e-12 && tris.length>18) {
+    for (let i=0;i<7;i++) {
+      const {x,y,z}=n;
+      _a.set(xx*x+xy*y+xz*z,xy*x+yy*y+yz*z,xz*x+yz*y+zz*z);
+      if (_a.dot(n) < .85*area) break;
+      n.copy(_a).normalize();
+    }
+  }
   const u = Math.abs(n.y) > 0.9 ? new THREE.Vector3(1, 0, 0).addScaledVector(n, -n.x).normalize() : new THREE.Vector3().crossVectors(UP, n).normalize();
   const v = new THREE.Vector3().crossVectors(n, u).normalize();
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -355,8 +374,7 @@ function crackAtlas() {
   return t;
 }
 
-// A unit triangle (0,0) (1,0) (0.5,1) in the XY plane. Every shard, border
-// tooth and backing patch is an affine instance of it.
+// Backing patches use an affine unit triangle in XY.
 function unitTriangle() {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0.5, 1, 0], 3));
@@ -402,17 +420,33 @@ class InstancePool {
   }
 }
 
+const sheetGauge = type => type === 'laminated' ? .006 : type === 'thin' ? .002 : .004;
+
+// Distance from the pivot to the lowest cut, including half the sheet
+// thickness. Rotate up into local space and project the four corners of
+// GlazingEdge.looseChip instead of colliding a point at the pivot.
+function chipSupport({q,s,split}) {
+  _v.copy(UP).applyQuaternion(_quat.copy(q).conjugate()).multiply(s);
+  const {x,y,z}=_v;
+  return .5*Math.abs(z)-Math.min(x*split.x-.5*y, .5*x+y*split.y, x*split.z+.5*y, -.5*x+y*split.w);
+}
+
 // Falling pieces: CPU integrated, packed into the instance range each frame.
 class FallPool extends InstancePool {
   constructor(scene, geometry, material, max, name) {
     super(scene, geometry, material, max, name);
+    this.uploadExtra = instanceUpdates(this.mesh.instanceColor, geometry.attributes.split);
     this.items = [];
   }
 
-  spawn(p, vel, spin, sx, sy, sz, floor, color, life) {
+  spawn(p, vel, spin, sx, sy, sz, floor, color, life, basis) {
     if (this.items.length >= this.max) this.items.shift();
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6.3, Math.random() * 6.3, Math.random() * 6.3));
-    this.items.push({ p: p.clone(), v: vel.clone(), w: spin.clone(), q, s: new THREE.Vector3(sx, sy, sz), floor, color: color.clone(), life, age: 0, rest: false, slot: -1 });
+    const q = new THREE.Quaternion().setFromAxisAngle(Z_AXIS, Math.random()*Math.PI*2);
+    if (basis) q.premultiply(basis);
+    const shift = () => .88*(Math.random()-.5);
+    const split = new THREE.Vector4(shift(),shift(),shift(),shift());
+    this.items.push({ p: p.clone(), v: vel.clone(), w: spin.clone(), q, split, s: new THREE.Vector3(sx, sy, sz),
+      floor, color: color.clone(), life, age: 0, flat: false, rest: false, slot: -1 });
   }
 
   update(dt) {
@@ -430,30 +464,39 @@ class FallPool extends InstancePool {
         continue;
       }
       if (!it.rest) {
-        it.v.y -= 9.81 * dt;
-        it.v.multiplyScalar(Math.exp(-0.15 * dt));
+        if (!it.flat) it.v.y -= 9.81 * dt;
+        it.v.multiplyScalar(Math.exp((it.flat ? -18 : -.15)*dt));
         it.p.addScaledVector(it.v, dt);
         const w = it.w.length();
         if (w > 1e-4) it.q.premultiply(_quat.setFromAxisAngle(_v.copy(it.w).divideScalar(w), w * dt));
-        if (it.p.y < it.floor) {
-          it.p.y = it.floor;
+        const clearance=it.flat ? 0 : chipSupport(it);
+        if (!it.flat && it.p.y < it.floor + clearance) {
+          it.p.y = it.floor + clearance;
           if (Math.abs(it.v.y) < 1.2) {
-            // Lie flat with a random heading.
-            it.rest = true;
-            it.v.set(0, 0, 0); it.w.set(0, 0, 0);
-            it.q.setFromAxisAngle(_v.set(1, 0, 0), -Math.PI / 2).premultiply(_quat.setFromAxisAngle(UP, Math.random() * 6.3));
-            it.p.y = it.floor + 0.002;
+            // Tip onto whichever face is closer, keeping the landing heading.
+            _v.copy(Z_AXIS).applyQuaternion(it.q);
+            if (_v.y < 0) _v.negate();
+            it.q.premultiply(_quat.setFromUnitVectors(_v, UP)).normalize();
+            it.v.y = 0;
+            it.w.set(0, 0, 0);
+            it.flat=true;
           } else {
             it.v.y *= -0.25; it.v.x *= 0.4; it.v.z *= 0.4; it.w.multiplyScalar(0.5);
           }
         }
       }
       _s.copy(it.s).multiplyScalar(fade);
+      if (it.flat) {
+        it.p.y=it.floor+.5*_s.z;
+        it.rest=it.v.lengthSq()<.0004;
+      }
       _m.compose(it.p, it.q, _s);
       this.mesh.setMatrixAt(n, _m);
       matrices = true;
       if (it.slot !== n) {
         this.mesh.setColorAt(n, it.color);
+        const s=it.split;
+        this.mesh.geometry.attributes.split.setXYZW(n,s.x,s.y,s.z,s.w);
         it.slot = n;
         colors = true;
       }
@@ -698,7 +741,7 @@ export class GlassBreak {
     // A child follows the batch's visibility (PVS) and transform.
     mesh.add(overlay);
     overlay.updateMatrixWorld(true);
-    const sheet = { pane, overlay, cells: [], split: false };
+    const sheet = { pane, overlay, cells: [], cols, rows, split: false };
     const P = g.attributes.position;
     const faces = quads.length;
     for (const cell of cells) {
@@ -706,6 +749,7 @@ export class GlassBreak {
       const sub = this._pane({ type: pane.type, f, area: f.area / faces, refs: [{ attr: P, verts: new Uint32Array(cell.verts), orig: null, mesh: overlay }],
         material: pane.material, mesh: overlay, opts: mark, flat: true });
       sub.sheet = sheet;
+      sub.cell = sheet.cells.length;
       sheet.cells.push(sub);
       this.panes.push(sub);
       // Start collapsed: the source quad draws.
@@ -1009,24 +1053,23 @@ export class GlassBreak {
     this.crackOwner = new Int32Array(256).fill(-1);
     this.crackNext = 0;
 
-    this.shardMat = new THREE.MeshStandardMaterial({
-      // Clear glass is mostly reflection: a dim base keeps sunlit remnants
-      // from reading as white paper.
-      name: 'glassShard', color: new THREE.Color(0.2, 0.23, 0.24), roughness: 0.04, metalness: 0.15, transparent: true, opacity: 0.42,
-      depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6,
-    });
-    this.shardMat.forceSinglePass = true;
+    this.shardMat = edgeGlass(false,true);
+    this.shardMat.name = 'glassShard';
     this.level?.mats?.surfaceOf?.set?.(this.shardMat, 'glass');
     // The dark of an unlit room behind a broken facade light.
-    this.backMat = this.shardMat.clone();
-    this.backMat.name = 'glassBacking';
-    this.backMat.opacity = 0.93;
+    this.backMat = new THREE.MeshStandardMaterial({
+      name:'glassBacking', color:new THREE.Color(.2,.23,.24), roughness:.64, transparent:true,
+      opacity:.93, depthWrite:false, side:THREE.DoubleSide,
+    });
+    this.backMat.forceSinglePass=true;
     this.level?.mats?.surfaceOf?.set?.(this.backMat, 'glass');
-    const tri = unitTriangle(), cube = new THREE.BoxGeometry(1, 1, 1);
-    this.shards = new FallPool(scene, tri, this.shardMat, 480, 'glassShards');
-    this.cubes = new FallPool(scene, cube, this.shardMat, 640, 'glassCubes');
-    this.teeth = new InstancePool(scene, tri, this.shardMat, 1024, 'glassTeeth');
-    this.backing = new InstancePool(scene, tri, this.backMat, 128, 'glassBacking');
+    this.shards = new FallPool(scene, looseChip(480), this.shardMat, 480, 'glassShards');
+    this.cubes = new FallPool(scene, looseChip(640), this.shardMat, 640, 'glassCubes');
+    const strip = edgeStrip(1024);
+    this.teeth = new InstancePool(scene, strip, edgeGlass(true), 1024, 'glassTeeth');
+    this.teeth.uploadExtra = instanceUpdates(this.teeth.mesh.instanceColor, strip.attributes.inset);
+    this.level?.mats?.surfaceOf?.set?.(this.teeth.mesh.material, 'glass');
+    this.backing = new InstancePool(scene, unitTriangle(), this.backMat, 128, 'glassBacking');
     this.teethNext = 0; this.backNext = 0;
     this.teethOwner = new Int32Array(1024).fill(-1);
     this.backOwner = new Int32Array(128).fill(-1);
@@ -1261,7 +1304,7 @@ export class GlassBreak {
       for (const o of pane.twins ?? []) o.climb = pane.climb;
     }
     this._debris(pane, point, dir, energy);
-    this._border(pane);
+    this._border(pane, point);
     const a = this.game.audio;
     if (a?.play && a.has?.('glass_shatter')) {
       const big = Math.min(1, 0.45 + pane.area * 0.18);
@@ -1481,9 +1524,16 @@ export class GlassBreak {
     const bottom = _a.copy(pane.c).addScaledVector(pane.v, -pane.hv);
     let floor = bottom.y - 3;
     if (this.physics) {
-      const o = _b.copy(pane.c).addScaledVector(pane.n, 0.3).setY(bottom.y + 0.05);
-      const hit = this.physics.raycast(o, _c.set(0, -1, 0), 12, G.WORLD, undefined, true);
-      if (hit) floor = hit.point.y + 0.004;
+      // An upstairs opening has a landing on one side and may have a
+      // drop to the street on the other. Two rays shared by all pieces.
+      const support = side => {
+        const o = _b.copy(pane.c).addScaledVector(pane.n, side*.36).setY(bottom.y + .09);
+        const hit = this.physics.raycast(o, _c.set(0, -1, 0), 24, G.WORLD, undefined, true);
+        return hit?.normal.y>.55 && hit.distance>.001 ? hit.point.y+.0004 : undefined;
+      };
+      const pos=support(1), neg=support(-1);
+      floor=pos ?? neg ?? floor;
+      pane._reverseFloor=neg ?? floor;
     }
     return (pane._floor = floor);
   }
@@ -1491,11 +1541,30 @@ export class GlassBreak {
   _debris(pane, point, dir, energy) {
     const d = pane.def, floor = this._floorBelow(pane), rnd = Math.random;
     const tint = _col.setRGB(...(pane.tint ?? d.tint));
+    const landing = velocity => velocity.dot(pane.n)<0 ? pane._reverseFloor ?? floor : floor;
+    const basis = new THREE.Quaternion().setFromRotationMatrix(_m.makeBasis(pane.u,pane.v,pane.n));
+    const gauge = sheetGauge(pane.type);
     const push = new THREE.Vector3();
     if (dir) push.copy(dir).multiplyScalar(Math.min(4, 0.8 + energy / 60));
+    // Area sampling matters for a box. Its four narrow cut edges can
+    // outnumber the triangles of its two broad faces.
+    const cumulative = new Float32Array(pane.tris.length/9);
+    let total=0;
+    for (let k=0; k<pane.tris.length; k+=9) {
+      _a.fromArray(pane.tris,k);
+      _e1.fromArray(pane.tris,k+3).sub(_a);
+      _e2.fromArray(pane.tris,k+6).sub(_a);
+      cumulative[k/9]=total+=_e1.cross(_e2).length();
+    }
     const sample = () => {
-      // A point on the pane, spread over its triangles by area.
-      const k = 9 * ((rnd() * (pane.tris.length / 9)) | 0);
+      let lo=0, hi=cumulative.length-1;
+      const r=rnd()*total;
+      while (lo<hi) {
+        const mid=(lo+hi)>>1;
+        if (cumulative[mid]<r) lo=mid+1;
+        else hi=mid;
+      }
+      const k=lo*9;
       let u = rnd(), v = rnd();
       if (u + v > 1) { u = 1 - u; v = 1 - v; }
       return new THREE.Vector3(pane.tris[k], pane.tris[k + 1], pane.tris[k + 2])
@@ -1508,16 +1577,19 @@ export class GlassBreak {
       const near = point ? Math.max(0, 1 - p.distanceTo(point) / 1.5) : 0;
       const vel = new THREE.Vector3((rnd() - 0.5) * 0.8, rnd() * 0.6, (rnd() - 0.5) * 0.8).addScaledVector(push, 0.3 + near).addScaledVector(pane.n, (rnd() - 0.5) * 0.8);
       const spin = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(14);
-      const s = pane.type === 'thin' ? 0.05 + rnd() * 0.08 : 0.07 + rnd() * 0.2;
-      this.shards.spawn(p, vel, spin, s * (0.5 + rnd()), s * (0.6 + rnd()), 0.006, floor, tint, 9 + rnd() * 6);
+      // Small chips and occasional slivers. Tempered lights break into
+      // compact fragments. Laminated sheets retain larger sections.
+      const cap = pane.type==='thin' ? .072 : pane.type==='laminated' ? .205 : pane.type==='tempered' ? .022 : .156;
+      const s = Math.min(.4*Math.min(pane.hu,pane.hv),.012+(cap-.012)*rnd()**2);
+      this.shards.spawn(p,vel,spin,s*(.22+.62*rnd()),s,gauge,landing(vel),tint,9+rnd()*6,basis);
     }
     const cubes = Math.round(Math.min(110, Math.max(24, pane.area * 70)) * d.cubes);
     for (let i = 0; i < cubes && this.cubes; i++) {
       const p = sample();
       const vel = new THREE.Vector3((rnd() - 0.5) * 1.2, rnd() * 0.8, (rnd() - 0.5) * 1.2).addScaledVector(push, 0.2 + rnd() * 0.5);
       const spin = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(20);
-      const s = 0.008 + rnd() * 0.012;
-      this.cubes.spawn(p, vel, spin, s, s * (0.7 + rnd() * 0.5), Math.max(0.004, s * 0.5), floor, tint, 8 + rnd() * 5);
+      const s = .005 + rnd() * .009;
+      this.cubes.spawn(p,vel,spin,s,s*(.72+rnd()*.45),gauge,landing(vel),tint,8+rnd()*5,basis);
     }
     const fx = this.game.effects;
     if (fx?.debris) {
@@ -1535,37 +1607,53 @@ export class GlassBreak {
     }
   }
 
-  // A jagged border left in the frame, and the dark of the room behind a
-  // light that was set straight onto a wall.
-  _border(pane) {
+  // A cut across an unframed joint can only hold while the neighbouring
+  // cell exists. Find the local bottom, right, top and left supports.
+  _supports({ sheet, cell, u, v }) {
+    if (!sheet) return [];
+    const { cells, cols, rows, pane } = sheet;
+    const x = cell % cols, y = Math.floor(cell / cols);
+    const along = (dx, dy) => {
+      const i = x + dx, j = y + dy;
+      return i < 0 || i >= cols || j < 0 || j >= rows ? null : cells[j*cols+i];
+    };
+    const du = Math.sign(u.dot(pane.u)), dv = Math.sign(v.dot(pane.v));
+    return [along(0,-dv), along(du,0), along(0,dv), along(-du,0)];
+  }
+
+  _border(pane, point) {
     if (!this.teeth || !pane.flat) return;
     const d = pane.def, rnd = seeded(pane.id * 7919 + this.broken);
     const { c, u, v, n, hu, hv } = pane;
-    const tint = _col.setRGB(...(pane.tint ?? d.tint)).multiplyScalar(0.92);
-    const edges = [
-      [-hu, -hv, hu, -hv, 0, 1], [hu, -hv, hu, hv, -1, 0], [hu, hv, -hu, hv, 0, -1], [-hu, hv, -hu, -hv, 1, 0],
-    ];
-    const reach = Math.min(hu, hv) * 2;
+    const tint = _col.setRGB(...(pane.tint ?? d.tint));
     const at = (x, y, out) => out.copy(c).addScaledVector(u, x).addScaledVector(v, y);
-    const placed = [];
-    for (const [x0, y0, x1, y1, ix, iy] of edges) {
-      const len = Math.hypot(x1 - x0, y1 - y0);
-      let t = 0;
-      while (t < 0.98) {
-        const t2 = Math.min(1, t + (0.12 + rnd() * 0.3) / Math.max(len, 0.3));
-        if (rnd() < 0.78) {
-          const depth = Math.min(0.32, (0.03 + rnd() * 0.3) * reach * d.teeth + 0.012);
-          const tm = (t + t2) / 2 + (rnd() - 0.5) * (t2 - t) * 0.6;
-          at(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, _a);
-          at(x0 + (x1 - x0) * t2, y0 + (y1 - y0) * t2, _b);
-          at(x0 + (x1 - x0) * tm + ix * depth, y0 + (y1 - y0) * tm + iy * depth, _c);
-          placed.push([_a.clone(), _b.clone(), _c.clone()]);
-        }
-        t = t2;
+    const pool = this.teeth, mesh = pool.mesh;
+    const supports = this._supports(pane);
+    for (const other of supports) if (other?.broken) {
+      for (const [p,i,support] of other.teeth ?? []) {
+        if (p !== pool || support !== pane || this.teethOwner[i] !== other.id) continue;
+        pool.set(i,ZERO);
+        this.teethOwner[i] = -1;
       }
     }
-    for (const [A, B, C] of placed) this._tooth(this.teeth, 'teethNext', this.teethOwner, pane, A, B, C, n, tint);
-    this.teeth.flush();
+    const offset = _a.subVectors(point,c);
+    const hit = { x: offset.dot(u), y: offset.dot(v) };
+    const thickness = sheetGauge(pane.type);
+    // Leave a clear lower edge where the player can climb.
+    brokenProfile(hu,hv,d.teeth,rnd,(x,y,X,Y,a,b,side) => {
+      if (supports[side]?.broken) return;
+      if (pane.climb && side === 0) return;
+      const i = this.teethNext;
+      this.teethNext = (i + 1) % pool.max;
+      this.teethOwner[i] = pane.id;
+      (pane.teeth ??= []).push([pool, i, supports[side]]);
+      mesh.count = Math.max(mesh.count, i+1);
+      const A = at(x,y,_a), B = at(X,Y,_b);
+      _m.makeBasis(_e1.subVectors(B,A), _e2.subVectors(c,A), _q.copy(n).multiplyScalar(thickness));
+      mesh.geometry.attributes.inset.setXY(i,a,b);
+      pool.set(i, _m.setPosition(A), tint);
+    },hit);
+    pool.flush();
     // Backing: a solid wall within a hand's breadth behind either face.
     const back = this._backing(pane);
     if (back !== null) {
@@ -1573,20 +1661,20 @@ export class GlassBreak {
       const k = _col.setRGB(0.012, 0.013, 0.015);
       const p00 = at(-hu, -hv, new THREE.Vector3()).add(off), p10 = at(hu, -hv, new THREE.Vector3()).add(off);
       const p01 = at(-hu, hv, new THREE.Vector3()).add(off), p11 = at(hu, hv, new THREE.Vector3()).add(off);
-      this._tooth(this.backing, 'backNext', this.backOwner, pane, p00, p10, p11, n, k, true);
-      this._tooth(this.backing, 'backNext', this.backOwner, pane, p00, p11, p01, n, k, true);
+      this._backFace(pane, p00, p10, p11, n, k);
+      this._backFace(pane, p00, p11, p01, n, k);
       this.backing.flush();
     }
   }
 
   // Map the unit triangle onto A, B, C: x -> B - A, y -> C - (A + B) / 2.
-  _tooth(pool, next, owner, pane, A, B, C, n, color, exact = false) {
-    const i = this[next];
-    this[next] = (i + 1) % pool.max;
-    owner[i] = pane.id;
+  _backFace(pane, A, B, C, n, color) {
+    const pool = this.backing, i = this.backNext;
+    this.backNext = (i + 1) % pool.max;
+    this.backOwner[i] = pane.id;
     (pane.teeth ??= []).push([pool, i]);
-    if (pool.mesh.count <= i) pool.mesh.count = i + 1; // draw only up to the high-water mark
-    const X = _e1.subVectors(B, A), Y = exact ? _e2.copy(C).sub(_p.copy(A).add(B).multiplyScalar(0.5)) : _e2.copy(C).sub(_p.copy(A).add(B).multiplyScalar(0.5));
+    if (pool.mesh.count <= i) pool.mesh.count = i + 1;
+    const X = _e1.subVectors(B, A), Y = _e2.copy(C).sub(_p.copy(A).add(B).multiplyScalar(0.5));
     const Z = _q.copy(n).multiplyScalar(0.004);
     _m.set(X.x, Y.x, Z.x, A.x, X.y, Y.y, Z.y, A.y, X.z, Y.z, Z.z, A.z, 0, 0, 0, 1);
     pool.set(i, _m, color);
