@@ -284,7 +284,10 @@ export class Game {
     this._mergedGlass = mergeFlatTransparent(this.renderer.scene, this.level.singlePassGlass).length;
     onProgress?.(0.99, 'Compiling shaders');
     await new Promise((r) => setTimeout(r, 0));
-    if (!await this._compileScenes()) return false;
+    // Run the window queries while the driver links the scene shaders.
+    // The first blast must never have to walk the level triangles.
+    const [compiled] = await Promise.all([this._compileScenes(), this.glass.prepareDepths()]);
+    if (!compiled) return false;
     this.perf.mark('shaders compiled');
     // Reflection probes of the lit level (render/SceneProbes.js), now that its programs exist.
     // A warm load restores the stored capture of the same build and settings instead.

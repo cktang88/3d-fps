@@ -230,6 +230,33 @@ draws and 388,025 triangles. During 336 movement steps the default used
 count to 159,101 triangles but cost 23.10 ms per step. Leave that option off
 unless the graphics benchmark on your device shows a net benefit.
 
+## Glass and room depth
+
+A pane set into a solid wall needs two answers before it breaks. How far
+can a ray see on each side, and is the gap large and clear enough to climb
+through? The first question depends on the drawn, static level. Three of
+five rays must meet a surface on that side. The second still uses the
+current colliders at the instant of the break.
+
+Previously a background queue spent up to 1 ms per frame surveying rooms.
+A grenade could reach many panes before the queue did and force every
+remaining probe for those panes into the same update. A Tideway trace
+caught 267 ms inside one `GlassBreak.explosion`. The loader now sends just
+the solid positions, main indices, transforms and spatial bounds to a
+worker while shaders link. It rejects groups of 64 triangles beyond a
+ray's reach and returns two double-precision distances per pane. A blocked
+worker uses the same algorithm with browser yields. Round resets reuse
+the results. Inspect `__game.glass.depthStats` after loading.
+
+Both distances matched the old method across the six map fixtures,
+including open sides. Depot had 144 relevant panes, Tideway 353, Keel 20,
+Orchard 64, Saffron 180 and Caldera 80. On Tideway the original queries
+used 3,352 ms of CPU in total. The accelerated worker took 951 ms elapsed
+in one run, with 24 ms of main-thread CPU spread over the handoff. The
+[regression test](../tools/qa/glass_break.test.mjs) breaks several panes
+twice with synchronous measurement disabled. It also checks transformed
+walls, line of sight and movement.
+
 ## Glass instance updates
 
 All modes draw cracks through the last occupied slot, retaining zero-scale

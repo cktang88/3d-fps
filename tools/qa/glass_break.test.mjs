@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { moduleWorker } from '../perf/module_worker.mjs';
 import { Physics } from '../../src/core/Physics.js';
 import { Ballistics } from '../../src/game/Ballistics.js';
 import { GlassBreak, glassTypeOf, markGlass } from '../../src/world/GlassBreak.js';
@@ -258,6 +259,29 @@ test('a shattered cell opens its collider for movement and sight only', async t 
   assert.equal(sheet.split, false);
 });
 
+const glassWorker = () => moduleWorker(new URL('../../src/world/GlassDepthWorker.js', import.meta.url));
+
+test('a blast across several cells never traces the room on the gameplay tick', async t => {
+  for (const worker of [true,false]) {
+    const {glass,physics} = await world();
+    t.after(() => physics.world.free());
+    const pending = [...glass._depthQueue];
+    const factory = worker ? glassWorker : () => { throw Error('worker blocked'); };
+    const info = await glass.prepareDepths(factory);
+    assert.equal(info.worker,worker);
+    assert(pending.length > 1);
+    assert(pending.every(p => p.stops.every(d => d === Infinity)));
+    assert.equal(glass._depthQueue.length,0);
+    glass._depths = () => assert.fail('synchronous room query');
+    for (let i=0; i<2; i++) {
+      assert(glass.explosion(new THREE.Vector3(4,1.6,6.5)) > 1);
+      glass.reset();
+      physics.step(1/60);
+    }
+    await glass.prepareDepths(() => assert.fail('second survey'));
+  }
+});
+
 test('a grenade blast shatters the panes in reach and spares those behind a wall', async t => {
   const w = await world();
   t.after(() => w.physics.world.free());
@@ -295,7 +319,9 @@ test('glass set inside a solid breaks, then leaves a hole rays pass; twins break
   surfaceOf.set(cover, 'glass');
   const notice = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1).translate(-3, 1.5, 9.8), cover); notice.name = 'lvl_notice';
   // The shop's drawn back wall, 3.5 m in, with no collider (a room the coarse façade box stands for).
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(4, 3).rotateY(Math.PI).translate(0, 1.5, 13.5), new THREE.MeshStandardMaterial({ name: 'plaster' }));
+  // Multiple blocks and a local transform exercise the worker's tile test.
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(4, 3, 24, 12).rotateY(Math.PI), new THREE.MeshStandardMaterial({ name: 'plaster' }));
+  back.position.set(0,1.5,13.5);
   back.name = 'lvl_plaster';
   group.add(car, a, b, c, shop, face, notice, back);
   physics.addStaticBox(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0.9, 2), null, { surface: 'metal' });
@@ -304,6 +330,11 @@ test('glass set inside a solid breaks, then leaves a hole rays pass; twins break
     level: { group, mats: { surfaceOf } }, onBulletImpact() {} };
   const gb = game.glass = new GlassBreak(game, { scene });
   physics.step(1 / 60);
+  const pending = [...gb._depthQueue], expected = pending.map(p => gb._depths(p));
+  assert.equal((await gb.prepareDepths(glassWorker)).worker,true);
+  assert.deepEqual(pending.map(p => p.stops),expected);
+  assert(back.geometry.index.array.byteLength > 0, 'live indices stay attached');
+  gb._depths = () => assert.fail('synchronous room query');
   const near = gb.panes.find(p => p.c.x > 0.5), far = gb.panes.find(p => p.c.x < -0.5);
   assert.ok(near?.hosts?.size && far?.hosts?.size, 'car windows know their body');
   for (let i = 0; i < 12 && !near.broken; i++) shoot(game, new THREE.Vector3(5, 1.2, 0.1), new THREE.Vector3(-1, 0, 0));

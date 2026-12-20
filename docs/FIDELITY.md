@@ -14,7 +14,7 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Move detail merging, spatial sorting and distance simplification to a worker. Match all [45 detail meshes](PERF.md#building-the-scene) on six maps and verify recovery from a failed worker.
 - [x] Trace waits outside the frame loop. Check the [minimap canvas change and threaded lamp bake](PERF.md#lamps-and-2d-canvases). Compare all lighting texture bytes and exposure values. Verify the blocked-worker and cache paths.
 - [x] Prepare the rain cover, splash and drip data on the loader. Verify one roof render and no repeated queries across 120 updates in the fixture.
-- [ ] Prepare sightline distances behind breakable glass before play. Compare every pane on all six maps. Confirm one blast can open several panes without a synchronous survey.
+- [x] Prepare [room depths](PERF.md#glass-and-room-depth) before play. Compare both sides of 841 panes on six maps. Confirm a blast can open several panes without a synchronous survey, including after a reset.
 - [ ] Split reflection probe submission and check the first ten seconds and longer play in a complete WebGL load.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.

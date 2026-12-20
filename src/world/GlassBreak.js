@@ -23,6 +23,9 @@
 // whole facade.
 import * as THREE from 'three';
 import { brokenProfile, edgeGlass, edgeStrip, looseChip } from './GlazingEdge.js';
+import { runNow } from '../core/TaskBudget.js';
+import { SAMPLES, rayBox, roomDepth } from './GlassDepth.js';
+import { measureDepths } from './GlassSurvey.js';
 import { G, groups } from '../core/Physics.js';
 import { instanceUpdates } from '../render/InstanceUpdates.js';
 import { MOVE } from '../game/Player.js';
@@ -56,13 +59,10 @@ const CELL_U = 2.2, CELL_V = 2.6;
 const MAX_TRIS = 4000;
 const BEHIND_GAP = 0.45; // m: a solid box this close behind a window is the wall it is set in
 const BEHIND_MIN_AREA = 0.3; // m²
-const SAMPLES = [[0, 0], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
 const BEHIND_REACH = 3; // m: how far behind the glass to collect boxes for the walk
 const THROUGH_DEPTH = 1.0; // m: a host box thinner than this is cut right through by a broken pane
 const EMBED = 2.4; // m past a solid impact to look for glass set inside that solid
 const SOLID_MAX_TRIS = 6000; // an unbatched level mesh larger than this is not probed for room depth
-const DEPTH_REACH = 14; // m to look for a room's back wall
-const DEPTH_BUDGET_MS = 1; // per frame, for the background room-depth probes
 // A broken window a body fits through: wide enough to line a crouched body
 // (0.7 m) up in, tall enough for it lifted over the sill, with a sill a vault
 // reaches from the floor in front (Level.wall's rule for open windows).
@@ -122,37 +122,6 @@ function rayTri(o, d, tris, k) {
   const v = (d.x * qx + d.y * qy + d.z * qz) * inv;
   if (v < 0 || u + v > 1) return -1;
   return (e2x * qx + e2y * qy + e2z * qz) * inv;
-}
-
-// rayTri over an indexed position array (a, b, c: offsets of the corners).
-function rayIdx(o, d, p, a, b, c) {
-  const ax = p[a], ay = p[a + 1], az = p[a + 2];
-  const e1x = p[b] - ax, e1y = p[b + 1] - ay, e1z = p[b + 2] - az;
-  const e2x = p[c] - ax, e2y = p[c + 1] - ay, e2z = p[c + 2] - az;
-  const px = d.y * e2z - d.z * e2y, py = d.z * e2x - d.x * e2z, pz = d.x * e2y - d.y * e2x;
-  const det = e1x * px + e1y * py + e1z * pz;
-  if (Math.abs(det) < 1e-12) return -1;
-  const inv = 1 / det;
-  const tx = o.x - ax, ty = o.y - ay, tz = o.z - az;
-  const u = (tx * px + ty * py + tz * pz) * inv;
-  if (u < 0 || u > 1) return -1;
-  const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
-  const v = (d.x * qx + d.y * qy + d.z * qz) * inv;
-  if (v < 0 || u + v > 1) return -1;
-  return (e2x * qx + e2y * qy + e2z * qz) * inv;
-}
-
-function rayBox(o, d, box, maxD) {
-  let t0 = 0, t1 = maxD;
-  for (const ax of ['x', 'y', 'z']) {
-    const inv = 1 / d[ax];
-    let a = (box.min[ax] - o[ax]) * inv, b = (box.max[ax] - o[ax]) * inv;
-    if (a > b) { const t = a; a = b; b = t; }
-    if (a > t0) t0 = a;
-    if (b < t1) t1 = b;
-    if (t0 > t1) return false;
-  }
-  return true;
 }
 
 // Connected pieces of a triangle range. Indexed geometry joins along shared
@@ -580,8 +549,14 @@ export class GlassBreak {
       if (!tiles && count > SOLID_MAX_TRIS * 3) return;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
       const world = !o.matrixWorld.equals(IDENTITY);
-      this.solids.push({ mesh: o, tiles: tiles ?? [{ box: o.geometry.boundingBox, start: 0, end: count }], world,
-        box: world ? o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld) : o.geometry.boundingBox });
+      // Own just the range descriptors. Local acceleration data must never
+      // become part of the renderer's batch metadata or the scene graph.
+      this.solids.push({
+        pos:pos.array, idx:o.geometry.index.array.subarray(0, count),
+        inv:world ? o.matrixWorld.clone().invert() : null,
+        tiles:tiles?.map(({box,start,end}) => ({box,start,end})) ?? [{box:o.geometry.boundingBox,start:0,end:count}],
+        box:world ? o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld) : o.geometry.boundingBox,
+      });
     });
     for (const src of meshes) this._split(src);
     // Films and marks printed on a pane go with it.
@@ -916,62 +891,19 @@ export class GlassBreak {
     return { c: p.c, u: p.u, v: p.v, n: p.n, hu: p.hu + 0.01, hv: p.hv + 0.01, lo, hi };
   }
 
-  // Distance from the pane's plane to the drawn surfaces behind it on each
-  // side ([+n, -n]), probed through five points of the pane. A side where
-  // fewer than three probes meet anything is open (Infinity).
+  // Game.init waits for these before a shot or blast can require them.
+  // Direct physics fixtures can still query a single pane synchronously.
+  async prepareDepths(factory) {
+    const panes = this._depthQueue;
+    if (!panes.length) return this.depthStats;
+    const {stops, stats} = await measureDepths(panes, this.solids, factory);
+    for (let i = 0; i < panes.length; i++) panes[i].stops = [stops[i*2],stops[i*2+1]];
+    this._depthQueue = [];
+    return this.depthStats = stats;
+  }
+
   _depths(pane) {
-    const gen = this._depthsGen(pane);
-    let r = gen.next();
-    while (!r.done) r = gen.next();
-    return r.value;
-  }
-
-  // The same as a generator that yields every few thousand triangles, so
-  // update() can spread the probes over frames.
-  *_depthsGen(pane) {
-    const out = [];
-    const o = new THREE.Vector3(), d = new THREE.Vector3();
-    for (const side of [1, -1]) {
-      let far = 0, n = 0;
-      for (const [a, b] of SAMPLES) {
-        o.copy(pane.c).addScaledVector(pane.u, a * pane.hu).addScaledVector(pane.v, b * pane.hv).addScaledVector(pane.n, side * 0.05);
-        d.copy(pane.n).multiplyScalar(side);
-        const t = yield* this._visualRay(o, d, DEPTH_REACH);
-        if (t !== null) { n++; far = Math.max(far, t + 0.05); }
-      }
-      out.push(n >= 3 ? far : Infinity);
-    }
-    return out;
-  }
-
-  // First opaque level triangle along the ray, by the static batches' tiles.
-  *_visualRay(origin, dir, maxD) {
-    let work = 0;
-    let best = null;
-    const lo = new THREE.Vector3(), ld = new THREE.Vector3(), inv = new THREE.Matrix4();
-    for (const { mesh, tiles, world, box } of this.solids ?? []) {
-      if (!rayBox(origin, dir, box, best ?? maxD)) continue;
-      // In a moved mesh's own space the direction keeps its length, so t
-      // stays a world distance.
-      let o = origin, d = dir;
-      if (world) {
-        inv.copy(mesh.matrixWorld).invert();
-        o = lo.copy(origin).applyMatrix4(inv);
-        d = ld.copy(origin).add(dir).applyMatrix4(inv).sub(o);
-      }
-      const pos = mesh.geometry.attributes.position.array, idx = mesh.geometry.index.array;
-      for (const r of tiles) {
-        const lim = best ?? maxD;
-        if ((work += 8) >= 2000) { work = 0; yield; }
-        if (!rayBox(o, d, r.box, lim)) continue;
-        for (let k = r.start; k + 2 < r.end; k += 3) {
-          const t = rayIdx(o, d, pos, idx[k] * 3, idx[k + 1] * 3, idx[k + 2] * 3);
-          if (t > 1e-4 && t < (best ?? maxD)) best = t;
-          if (++work >= 2000) { work = 0; yield; }
-        }
-      }
-    }
-    return best;
+    return runNow(roomDepth(pane, this.solids ?? []));
   }
 
   // Small glass mounted on a bigger pane (a notice case on a shelter wall)
@@ -1291,7 +1223,6 @@ export class GlassBreak {
     if (pane.openings && this.physics?.addOpening) {
       // The room behind a coarse wall box often has no collision of its own:
       // stop rays at its drawn back wall instead of letting them fly on.
-      if (!pane.stops && this._depthJob?.pane === pane) this._depthJob = null;
       const [pos, neg] = pane.stops ??= this._depths(pane);
       for (const o of pane.openings) {
         o.region.stopPos = pos; o.region.stopNeg = neg;
@@ -1730,21 +1661,6 @@ export class GlassBreak {
   }
 
   update(dt) {
-    // Probe room depths for the holes a break would cut, a little each frame
-    // (a probe is several ms; a break that comes first probes on the spot).
-    if (this._depthQueue?.length || this._depthJob) {
-      const t0 = performance.now();
-      while (performance.now() - t0 < DEPTH_BUDGET_MS) {
-        if (!this._depthJob) {
-          const p = this._depthQueue.pop();
-          if (!p) break;
-          if (p.stops) continue;
-          this._depthJob = { pane: p, gen: this._depthsGen(p) };
-        }
-        const r = this._depthJob.gen.next();
-        if (r.done) { this._depthJob.pane.stops ??= r.value; this._depthJob = null; }
-      }
-    }
     if (!this.pools) return;
     if (!this._armed) {
       // The pools were drawn while loading. From here an empty pool skips its draw.

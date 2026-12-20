@@ -11,7 +11,7 @@ export function moduleWorker(module) {
   `;
   const thread = new Worker(new URL('data:text/javascript,' + encodeURIComponent(script)));
   const client = {
-    postMessage: data => thread.postMessage(data),
+    postMessage: (data, transfer) => thread.postMessage(data, transfer),
     terminate: () => thread.terminate(),
   };
   thread.on('message', data => client.onmessage({data}));
