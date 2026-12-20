@@ -58,7 +58,11 @@ test('a quiet intruder behind or beside a bot stays unseen until close enough to
 });
 
 test('the edge of view catches only fast movement or a muzzle flash, and later than a direct look', () => {
-  const ahead = fixture();
+  // Compare like for like. Two independent reaction rolls can reverse
+  // the timing ratio even though peripheral awareness accumulates at 40%.
+  const ahead = fixture(), run = fixture();
+  const reaction = ahead.sentry._rollReaction();
+  ahead.sentry._rollReaction = run.sentry._rollReaction = () => reaction;
   ahead.place(10, 12);
   let t = 0;
   while (!ahead.sentry.memory.get(ahead.intruder)?.spotted && t < 5) ahead.watch(0.05, 0.05), t += 0.05;
@@ -68,7 +72,6 @@ test('the edge of view catches only fast movement or a muzzle flash, and later t
   near.place(20, 2.5);
   assert(near.watch(0.05, 0.05)?.spotted);
 
-  const run = fixture();
   run.place(65, 12, 5);
   let s = 0;
   while (!run.sentry.memory.get(run.intruder)?.spotted && s < 8) run.watch(0.05, 0.05), s += 0.05;
