@@ -58,7 +58,7 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Check the new [tank and grain bins](maps/DEPOT_FIELD.md#the-view-beyond-the-yard) from the lane, at the wall and from the bridge. Refresh the Depot and Tideway 1080p views and map picker.
 - [x] Check the Tideway and Keel revision 087a111 on main. All 1,216 tests, production build, 11 lighting datasets, 13 WebGL checks and foreground asset check passed.
 - [x] Check revision 051edc1 after the loading changes. All 1,246 tests, production build, 11 lighting datasets, 13 WebGL checks and foreground asset check passed.
-- [ ] Repeat these checks after the geometry and frame-time changes and confirm the published revision on main.
+- [x] Check a clean archive of `237e85e` after the geometry, shadow and frame-time changes. All 1,277 tests passed with zero skips, along with the production build, 11 lighting datasets, 14 WebGL checks and the actor shadow, projected detail and foreground assets. Verified the same game code on `main` at `aee139b`. Only the performance notes and this checklist changed after testing.
 
 The remaining close-up items below are a deferred backlog. Wide views, movement and the size of the built environment take priority.
 
