@@ -1,4 +1,5 @@
 import { BufferAttribute, DataTexture, LinearFilter, RGFormat } from 'three';
+import { TaskBudget } from '../core/TaskBudget.js';
 
 // Pack only receiving meshes. A changed batch must never borrow the UVs of
 // its former contents, including during a rolling update of the CDN.
@@ -75,4 +76,36 @@ export function installContacts(group, atlas) {
   });
   if (installed) contacts.uContactMap.value=atlas.texture;
   return { installed, expected:atlas.uvs.size };
+}
+
+// The image and all charts start as views into one decompressed file.
+// After page conversion even a single untouched chart would keep every
+// replaced chart resident. Give just the survivors their own storage.
+// Run once after the last install, before uploading the level.
+export async function releaseContactCharts(group, atlas, budget = new TaskBudget()) {
+  if (!atlas) return 0;
+  const image = atlas.texture.image;
+  const {buffer} = image.data;
+  const attrs = new Set();
+  group.traverse(o => {
+    const a = o.geometry?.attributes.ironContact;
+    if (a?.array.buffer === buffer) attrs.add(a);
+  });
+  const copy = async src => {
+    const dst = src instanceof Uint16Array ? new Uint16Array(src.length) : new Uint8Array(src.length);
+    const step = 1048576 / src.BYTES_PER_ELEMENT;
+    for (let i=0; i<src.length; i+=step) {
+      dst.set(src.subarray(i, i+step), i);
+      if (budget.spent) await budget.pause();
+    }
+    return dst;
+  };
+  let bytes = image.data.byteLength;
+  for (const attr of attrs) {
+    attr.array = await copy(attr.array);
+    bytes += attr.array.byteLength;
+  }
+  image.data = await copy(image.data);
+  atlas.uvs.clear();
+  return buffer.byteLength - bytes;
 }

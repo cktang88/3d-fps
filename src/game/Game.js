@@ -17,7 +17,7 @@ import { lampBakeLoad } from '../world/LampBake.js';
 import { lightingData } from '../render/LightingData.js';
 import { loadPanorama } from '../render/LoadPanorama.js';
 import { loadSkyLibrary } from '../render/SkyLibrary.js';
-import { decodeContacts, installContacts } from '../render/ContactAtlas.js';
+import { decodeContacts, installContacts, releaseContactCharts } from '../render/ContactAtlas.js';
 import { queuePages, installPages } from '../render/PageQueue.js';
 import { loadPageIndices } from '../render/PageIndices.js';
 import { loadDaylight } from '../render/Daylight.js';
@@ -304,7 +304,10 @@ export class Game {
     }
     // One program instead of two for double-sided glass (render/BootCompile.js).
     this._mergedGlass = mergeFlatTransparent(this.renderer.scene, this.level.singlePassGlass).length;
-    if (pages) this.level.pageStats = installPages(...await pages);
+    if (pages) {
+      const stats = this.level.pageStats = installPages(...await pages);
+      if (stats.meshes) stats.releasedCharts = await releaseContactCharts(this.level.group, contacts);
+    }
     onProgress?.(0.99, 'Compiling shaders');
     await new Promise((r) => setTimeout(r, 0));
     // Run the window queries while the driver links the scene shaders.

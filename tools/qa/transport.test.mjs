@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
-import { contacts, contactLabel, decodeContacts, installContacts, receiverKey } from '../../src/render/ContactAtlas.js';
+import { contacts, contactLabel, decodeContacts, installContacts, receiverKey, releaseContactCharts } from '../../src/render/ContactAtlas.js';
 import { daylightGrids, decodeDaylight, headerSize, gridLabel } from '../../src/render/DaylightGrid.js';
 import { lightingData } from '../../src/render/LightingData.js';
 import { copyToSlot } from '../../src/render/LightPool.js';
@@ -12,6 +12,29 @@ import daylightVersions from '../../src/render/daylight.versions.js';
 import contactVersions from '../../src/render/contacts.versions.js';
 
 const asset = (folder, id) => readFile(new URL('../../public/assets/' + folder + '/' + id + '.bin', import.meta.url));
+
+test('Tideway releases hidden chart storage without changing the image or remaining receivers', async () => {
+  const group = new THREE.Group(), bytes = gunzipSync(await asset('contacts','tideway'));
+  const atlas = decodeContacts('tideway', bytes);
+  const data = atlas.texture.image.data;
+  const views = [...atlas.uvs.values()].sort((a,b)=>a.length-b.length);
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry());
+  const attr = new THREE.BufferAttribute(views[0], 2, true);
+  mesh.geometry.setAttribute('ironContact',attr);
+  group.add(mesh, new THREE.Mesh(mesh.geometry));
+  assert.equal(views[0].buffer, data.buffer);
+  let yields = 0;
+  const released = await releaseContactCharts(group, atlas, {spent:true, pause:()=>yields++});
+  assert(yields > 10);
+  assert.equal(released, bytes.buffer.byteLength - data.byteLength - views[0].byteLength);
+  assert.equal(atlas.uvs.size,0);
+  assert.notEqual(attr.array.buffer,bytes.buffer);
+  assert.deepEqual(attr.array,views[0]);
+  assert.equal(mesh.geometry.attributes.ironContact,attr);
+  assert.notEqual(atlas.texture.image.data.buffer,bytes.buffer);
+  assert.equal(Buffer.compare(atlas.texture.image.data,data),0);
+  assert.equal(await releaseContactCharts(group),0);
+});
 
 test('sky and bounce channels round trip signed row differences into three trilinear bands', () => {
   const [nx,ny,nz] = daylightGrids.orchard;

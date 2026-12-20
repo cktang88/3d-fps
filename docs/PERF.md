@@ -289,6 +289,17 @@ used 92,540,976 source bytes, 11,091,968 table bytes, 1,877,899
 topology bytes and 515,304 bytes of bounds. This reduces storage after
 loading. The worker still needs the source mesh during construction.
 
+There is a second way the originals can stay resident. The 4096 × 1752
+contact image and the UV attributes initially share one decompressed
+23,166,776-byte buffer. After converting the first twelve batches only
+15,485,756 bytes in it were still in use on the Node fixture. At load
+time `releaseContactCharts` copies the image and surviving charts in
+chunks of at most 1 MiB, yielding on a time budget. This releases the
+7,681,020 unused bytes without changing the image or its receivers.
+The active geometry totals above already omit these unused bytes.
+`level.pageStats.releasedCharts` reports the actual backing-store saving
+for a browser load. It must not be subtracted again.
+
 If the page worker is unavailable the original draw path remains valid.
 Without WebAssembly SIMD the same data expands in JavaScript. Rebuild
 the checked-in module from the repository root with Zig 0.14.1.
