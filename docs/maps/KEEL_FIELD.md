@@ -767,3 +767,17 @@ For repeatable inspection, add these positions to the `keel` list used with `map
 - [x] Reproject the existing Mirrorless clear-day control at 1920 × 1080. At `northCrown`, 139,550 far-ridge pixels measured 219 / 230 / 247 at the 10th, 50th and 90th percentiles of display luma. Exclude five pixels along the silhouette. The median viewing distance was 194 m. The height fog integral there gave a mixing weight of 0.396. Even the exposed rock read near 222. Keep the air and the snow albedo. Lower the bare stone reflectance, and give the wind pattern more influence than the small crust noise. Low uses the same exposed stone and one filtered noise sample beyond 90 m.
 - [x] Check the [snow shader](../../src/world/maps/KeelWeather.js) on both quality paths. A controlled GLES replay used the real geometry, frost GLSL, noise, projection and weather parameters, with approximate surface illumination. Clear-day luma at `northCrown` shifted from 215 / 227 / 245 to 198 / 205 / 244 and the median blue minus red difference rose from 16 to 26. The estimated midpoint shifted from 231 to 227 in mist, 215 to 204 in rain and 215 to 196 at dawn. Mist still hides distant detail and the snow stays bright. The game has no separate snowfall setting. These are replay estimates. Native browser views remain the check for the final lighting.
 - [x] Compare foreground diffuse color in the full shader. Across `northCrown`, `ribStair`, `bank`, `eastPad` and `walk`, none of 7,358,920 foreground samples changed after a five-pixel boundary exclusion. No geometry changed in this pass. All 46 field, cut, lamp and steel tests passed, including the regenerated contact check.
+
+### The ridge above the machinery deck
+
+From the raised crossing at `ridge`, the two equipment bases need level support. The exposed snow in between has no reason to share their flat silhouette. The same function now deforms the upper ice core and wind crust. A broad rise behind the western unit runs into a hollow facing the shipway. The side cuts keep the standing width of the service aisles. Windrows on the front edges stop before the flat walking surface.
+
+- The first shape receded too far into the vertical condenser cut. The second keeps the upper side face above the bed. Across 2,542 horizontal samples on the two sides from 5.76 to 7.89 m, the snow was 6 to 49 mm proud of the ice core. The original [aisle coverage test](../../tools/qa/keel_cut.test.mjs) is unchanged.
+- The collision and navigation mesh follows the upper core. A triangle shell alone admitted a standing capsule placed inside the bank. A solid interior box ends below the lowest part of the crest. The [field test](../../tools/qa/keel_field.test.mjs) compares 88 downward shot rays with the core. Heights varied from 7.27 to 9.27 m. The thin decorative crust has no independent collider.
+- Rebuilt contacts, daylight, navigation and visibility. The all-start route test covered 19,895 ground points, 181 points at 1.7 m and 830 points at 3.4 m. The three lanes were traversed in both directions. All 14 doors and 16 patrol points connected.
+
+```sh
+node --test tools/qa/keel_cut.test.mjs tools/qa/keel_field.test.mjs tools/qa/keel_lights.test.mjs
+node tools/qa/map_routes.test.mjs --all-starts keel
+node tools/qa/map_photo.mjs keel --study --native=1080 --camera=action
+```

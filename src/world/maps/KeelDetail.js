@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { berthGates, freightDecks, iceCuts, iceSpur, millDrums, reeferShelf, screenDepth, screenZ, yardBox } from './KeelLanes.js';
+import { berthGates, freightDecks, iceCuts, iceSpur, millDrums, reeferShelf, screenDepth, screenZ, windSlab, yardBox } from './KeelLanes.js';
 import { drySideProfile } from '../ContainerSkin.js';
 import { winterYard } from './KeelShipyard.js';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
@@ -213,7 +213,9 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
         // a single shoulder sits between the two condenser aisles.
         const flank=apron ? 1-THREE.MathUtils.smoothstep(Math.abs(u),.7,1) : 0;
         // Sweep the ends below the door swing and the compressor sills.
-        const drift=.056+.021*chip+flank*(.071+.126*ridges+.075*chip);
+        // Windrows stand proud of the front edge, dropping away before
+        // the narrow path on the level load bed. Leave both ends clear.
+        const drift=.056+.021*chip+flank*Math.max(0,.115+.26*ridges+.118*chip+.105*tooth);
         const crown=pier ? drift : ledge ? .059+.15*crest
           : spur ? .227+.19*ridges+.138*chip : Math.max(-.03,crest);
         let y=f*(h+crown)-.043;
@@ -228,7 +230,8 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
         // bed above. Keep the inner sides clear of the compressor panels.
         const bank=pier || spur ? THREE.MathUtils.smoothstep(y,h-2.08,h-.66) : 0;
         const taper=1-THREE.MathUtils.smoothstep(y,h-.71,h+.08);
-        const snow=.151+.123*ridges+.07*chip+taper*(.227+.39*flank+.116*vein);
+        const snow=.151+.123*ridges+.07*chip+taper*(.227+.39*flank+.116*vein)
+          +(.09*tooth-.074*split+.086*chip)*(flank+(spur ? 1-Math.abs(u) : 0));
         bulge=THREE.MathUtils.lerp(bulge,snow,bank);
         // Keep the valleys in front of the positive Z deflection of
         // iceFoot. Ease into the limit so the faults retain their shape.
@@ -266,12 +269,14 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
         }
         p.setXYZ(k+(rows+2-j)*(n+1),px+lateral*dx,y,pz+bulge*dz);
         const shade=.5+.28*f+.45*vein+.54*chip-.42*split+(j>=rows ? .24 : 0);
-        const tone=THREE.MathUtils.lerp(shade,.88+.09*ridges+.13*chip,bank);
+        const packed=.85+.18*ridges+.14*chip+.11*vein-.24*split*(1-.8*Math.abs(u)**4);
+        const tone=THREE.MathUtils.lerp(shade,packed,bank);
         tint.copy(slate).lerp(frost,THREE.MathUtils.clamp(tone,0,1));
         colors.push(tint.r,tint.g,tint.b);
       }
     }
     if (yaw) g.translate(-x,0,-z).rotateY(yaw).translate(x,0,z);
+    if (spur) windSlab(p);
     g.computeVertexNormals();
     g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
     if (spur) shoulder[edge]=g;

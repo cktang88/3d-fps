@@ -179,6 +179,10 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
         const px = x + side * w * 0.27;
         steel(px, h - 0.56, u, 1.86, 0.24, 0.34, graphite);
         light(0xffe4aa, px, h - 0.72, u, 1.72, 0.08, 0.26, 0, true);
+        // Put the source inside the diffuser. Match the throw at the slab
+        // in both sheds, allowing for the higher roof over the repair bay.
+        const throwHeight = h - 0.72 - 0.036;
+        level.interiorLight(px, h - 0.72, u, 0xffedcf, 0.79 * throwHeight ** 1.7, 1.56 * throwHeight);
         level.beam('steel', at(x + side * (w / 2 - 0.14), h - 1.86, u),
           at(x + side * (w / 2 - 1.85), h - 0.32, u), 0.16, 0.18);
       }

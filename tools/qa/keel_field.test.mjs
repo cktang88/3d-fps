@@ -477,6 +477,24 @@ test('Keel working routes', async t => {
     t.diagnostic(frames+' frames, '+metres.toFixed(2)+' m around the cold freight');
   });
 
+  await t.test('the glacier crest between the freight decks follows the physical cut', t => {
+    const cores=game.level.group.children.filter(m=>m.name.startsWith('lvl_glacier@'));
+    const down=new Vector3(0,-1,0), ray=new Raycaster();
+    const heights=[];
+    for(let i=-5;i<=5;i++) for(let j=0;j<8;j++) {
+      const start=new Vector3(.46*i,10,-29.22-.375*j);
+      ray.set(start,down);
+      const [core]=ray.intersectObjects(cores,false);
+      const hit=game.physics.raycast(start,down,4,G.WORLD,undefined,true);
+      assert(core && hit && Math.abs(core.point.y-hit.point.y)<.003,
+        'Visual cut and shot collision differ at '+start.toArray());
+      heights.push(core.point.y);
+    }
+    const low=Math.min(...heights), high=Math.max(...heights);
+    assert(low<7.78 && high>8.55 && high-low>1.25, 'Missing hollow or windward shoulder');
+    t.diagnostic(heights.length+' shot probes, core height '+low.toFixed(2)+' to '+high.toFixed(2)+' m');
+  });
+
   await t.test('the wind slab covers the collision wall and the fjord closes around the yard', () => {
     const bank=game.level.group.getObjectByName('detail-stone');
     const ridge=game.level.group.children.filter(m=>m.name.startsWith('lvl_snow@'));

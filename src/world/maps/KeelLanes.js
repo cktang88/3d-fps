@@ -59,20 +59,59 @@ export const iceCuts=[
 export const reeferShelf=s=>[7.1*s,-30.05,7.8,5.66,7.02,0,'FRL'];
 export const iceSpur=[0,-30.88,6.4,7.9,5.36,0,'FRL'];
 
+// The cut beside the condensers only needs vertical sides at working
+// height. Above them the bank rises towards the glacier, with a swept
+// shoulder above the west aisle and a hollow behind the exposed edge.
+// Warp the core and the broken outer skin in the same world coordinates.
+export function windSlab(p) {
+  const lip=iceSpur[1]+iceSpur[4]/2, h=iceSpur[3];
+  for (let i=0;i<p.count;i++) {
+    const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
+    if (y<=5.79) continue;
+    const rise=THREE.MathUtils.smoothstep(y,5.79,h);
+    const front=THREE.MathUtils.smoothstep(z,lip-2.25,lip+.25);
+    const corner=THREE.MathUtils.smoothstep(Math.abs(x),1.56,3.27);
+    const crest=Math.exp(-.44*(x+1.21+.28*(z-lip))**2);
+    const scoop=Math.exp(-1.54*(x-1.29+.53*(z-lip))**2);
+    const drift=.89*crest+.31*Math.sin(.73*z+.61*x)-.42*scoop;
+    const wind=.081*Math.sin(3.1*x+z)+.044*Math.cos(4.7*z-5.81*x);
+    // Both side walls were cut to the height of the maintenance aisle.
+    // Keep that vertical section. The cleft opens towards the shipway.
+    const lipHeight=.23+drift+wind-front*.37;
+    const bank=Math.max(.035,lipHeight+.18*front);
+    const inset=THREE.MathUtils.smoothstep(y,h-1.33,h);
+    p.setXYZ(i,x,y+rise*THREE.MathUtils.lerp(lipHeight,bank,corner),
+      z-front*inset*(1-corner)*(.35-.28*crest+.26*scoop));
+  }
+}
+
 // A fracture cuts back into the brow above head height. Keep the
 // foot close to the collider and the top flat beneath the reefer skids.
 function iceFoot(level,ice,x,z,w,h,d,rot=0) {
-  level.box(ice,x,h/2,z,w,h,d,{render:false,rot});
+  const spur=x===iceSpur[0] && z===iceSpur[1];
+  level.box(ice,x,h/2,z,w,h,d,{render:false,rot,collide:!spur,nav:!spur});
   const g=new THREE.BoxGeometry(w,h,d,Math.ceil(w*3),11,Math.ceil(d*2));
   const p=g.attributes.position;
   for (let i=0;i<p.count;i++) {
     const u=x+p.getX(i), y=h/2+p.getY(i), v=z+p.getZ(i);
     const f=Math.sin(u*1.59+y*0.51+v*0.36), split=Math.max(0,f)**7;
     const depth=0.06+0.26*THREE.MathUtils.smoothstep(y,1.9,4);
-    const bend=(0.42*f+0.29*Math.cos(u*2.8-y*3.9)-1.17*split)*depth;
+    const bend=spur ? 0 : (0.42*f+0.29*Math.cos(u*2.8-y*3.9)-1.17*split)*depth;
     p.setXYZ(i,u,y+0.057*Math.sin(y*5+u)*Math.sin(Math.PI*y/h),v+bend);
   }
   if (rot) g.translate(-x,0,-z).rotateY(rot).translate(x,0,z);
+  if (spur) {
+    windSlab(p);
+    // A box would stop shots above the low shoulder and leave a false
+    // foothold. Use the same bank for physics and the navigation raster.
+    const material={surface:level.mats.surface(ice)};
+    level.game.physics.addTrimesh(new THREE.Mesh(g),material);
+    // Rapier treats a trimesh as a hollow shell. Fill the interior below
+    // the crest so spawn and clearance queries cannot stand inside it.
+    level.game.physics.addStaticBox(new THREE.Vector3(x,3.4,z),
+      new THREE.Vector3(w/2-.01,3.39,d/2-.01),new THREE.Quaternion(),material);
+    level.navGeos.push(g);
+  }
   g.computeVertexNormals();
   level.mesh(ice,g,{worldUV:3.75});
 }

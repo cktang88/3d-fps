@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Raycaster, Vector3 } from 'three';
 import { MOVE, Player } from '../../src/game/Player.js';
 import { Navigation } from '../../src/game/bots/Navigation.js';
 import { spawnJitter } from '../../src/game/SpawnView.js';
@@ -23,6 +23,25 @@ const sites = {
 };
 const asset = (path) => readFile(new URL('../../public/' + path, import.meta.url));
 const localFetch = (t) => t.mock.method(globalThis, 'fetch', async (path) => new Response(await asset(path)));
+
+test('both receiving sheds light the slab from six actual diffusers', () => {
+  const glass = level.group.getObjectByName('depotSigns');
+  const up = new Vector3(0,1,0), down = new Vector3(0,-1,0);
+  for (const [x,z,w,d,h] of [[-39.5,-34.04,9,12.48,6.2],[31.4,35.84,13.2,9.88,5.5]]) {
+    const sources = level.interiorLights.filter(({position:p}) =>
+      Math.abs(p.x-x)<w/2 && Math.abs(p.z-z)<d/2 && p.y>h-1);
+    assert.equal(sources.length,6);
+    for (const lamp of sources) {
+      const p = lamp.position;
+      const front = new Raycaster(p.clone().addScaledVector(down,.15),up,0,.15).intersectObject(glass,false)[0];
+      const back = new Raycaster(p.clone().addScaledVector(up,.15),down,0,.15).intersectObject(glass,false)[0];
+      assert(front && back && front.point.y < p.y && p.y < back.point.y, 'Source misses the diffuser at '+p.toArray());
+      const height = p.y - .036;
+      const energy = lamp.intensity * (1-(height/lamp.distance)**4)**2 / height**lamp.decay;
+      assert(energy>.50 && energy<.60, 'Check floor falloff at '+p.toArray());
+    }
+  }
+});
 
 test('shipped navigation connects every spawn to all three lanes and reaches upper floors', async (t) => {
   localFetch(t);

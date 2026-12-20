@@ -111,3 +111,26 @@ node --test tools/qa/depot_shutter.test.mjs
 node tools/qa/map_photo.mjs depot warehouse eastcourt --native=1080 --camera=mirrorless
 node tools/qa/map_photo.mjs depot eastBay westBay --study --native=1080 --camera=mirrorless
 ```
+
+## Light in Repair and Parcels
+
+The strip lights over both sheds used to draw bright rectangles without lighting the receiving floor. Each of the six diffusers in each bay now contains one logical light. The existing pool still limits active lights to 2, 4, 6 or 8 by quality. The ray-traced lamp visibility in the contact atlas accounts for the partition, roof and walls. A low preset can still drop a contribution as another light enters the pool.
+
+The source sits 720 mm below each roof. Both floors are 36 mm above the yard. The intensity scales with height to the power 1.7 and the cutoff is 1.56 times that height. This keeps the direct contribution under a strip close to 0.55 in renderer units for both roof heights. These numbers describe the game's attenuation model.
+
+I compared Action captures at 1920 × 1080 from the same poses, before and after enabling the strips. Jobs `1797777760202` and `1797779157106` use a 95° field of view and clear daylight. The table measures the median of 0.2126 R + 0.7152 G + 0.0722 B on 8-bit display pixels. The rectangle runs from the first point up to the second with an exclusive right and bottom edge.
+
+| View | Rectangle in pixels | Before | After |
+| --- | --- | ---: | ---: |
+| Repair floor | (688,847) to (1510,1077) | 52.5 | 76.7 |
+| Repair entrance wall | (35,315) to (364,976) | 32.9 | 31.0 |
+| Parcels interior through the open gate | (937,491) to (1335,693) | 43.9 | 63.5 |
+| Brickwork beside the gate | (0,0) to (770,1080) | 34.9 | 35.3 |
+
+For the full east and west yard frames, the mean absolute display luma change was 0.07 and 0.36 levels. This checks for broad spill at these viewpoints. No single pair can rule out light leaking at every seam. The fixture test casts rays through both faces of each diffuser and checks direct attenuation at the slab.
+
+```sh
+node --test tools/qa/depot_bakes.mjs tools/qa/depot_soffit.test.mjs
+node tools/lighting/contacts.mjs --check depot
+node tools/qa/map_photo.mjs depot --study --native=1080 --camera=action
+```
