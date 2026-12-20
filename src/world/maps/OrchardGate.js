@@ -106,8 +106,14 @@ function oakLeaf(d,z,face) {
 export function gateDetails(d,z,face,lantern) {
   slates(d,face);
   oakLeaf(d,z,face);
+  // Both leaves swing under a fixed arched transom. The estate sign
+  // spans the upper panel, leaving the joint between the leaves free.
+  d.box(0,3.226,z+face*.162,3.59,.025,.056,0x37261a,'wood');
+  d.box(0,3.303,z+face*.163,3.56,.128,.099,0x775137,'wood');
+  d.box(0,3.345,z+face*.211,3.527,.033,.036,0xaa8358,'wood');
   for(const s of sides) {
     const onWall=(x,y,offset)=>[s*x,y,z+face*offset];
+    d.bolt(...onWall(1.668,3.278,.212),.024,0x907453,0,0,face);
     // The strap folds round a pintle embedded in the arch jamb. Its
     // knuckle and the collar below it share one vertical pivot.
     for(const y of [.56,1.97,3.07]) {

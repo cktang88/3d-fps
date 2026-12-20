@@ -11,6 +11,6 @@ The [original game frame](source.png) is the `pressCourt` view from QA job `1797
 
 ## What to compare
 
-From the court, look for pale wood above the damp ends of the doors, darker grain under the straps and staggered courses of slate above the arch. From `vineFront`, check where the hinge pivots meet the stone jambs on the other side. The shallow flower troughs leave the corners clear.
+From the court, look for pale wood above the damp ends of the doors, darker grain under the straps and staggered courses of slate above the arch. From `vineFront`, check where the hinge pivots meet the stone jambs on the other side. The sign is fixed to the arched panel above the two doors. The shallow flower troughs leave the corners clear.
 
-At `entry`, check how the reflected daylight changes across the glazing bars on the right. The glass samples the distant hills, so nearby objects and the interior detail visible in the generated study are still missing.
+At `entry`, check how the reflected daylight changes across the glazing bars on the right. The glass estimates reflections from the dimensions of the walls, gate openings and timber canopy. The distant hills show through the open spans. Small objects, moving players and the interior details in the generated study are absent from these reflections.

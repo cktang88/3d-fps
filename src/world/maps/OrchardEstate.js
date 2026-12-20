@@ -48,7 +48,7 @@ function pressGate(l,d,{edge,arch,sign,lantern}) {
       edge('woodDark',x,h/2,z+face*.051,.184,h,.104);
     }
     for(const side of sides) {
-      edge('woodDark',side*.063,1.822,z+face*.154,.119,3.64,.074);
+      edge('woodDark',side*.063,1.608,z+face*.154,.119,3.214,.074);
       const x=side*.308;
       edge('metalDark',x,1.31,z+face*.17,.193,.275,.101);
       d.add(new THREE.TorusGeometry(.139,.022,6,16).translate(x,1.23,z+face*.259),0xbe9153,'metal');

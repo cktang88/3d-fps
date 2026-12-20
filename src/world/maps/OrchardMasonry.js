@@ -76,6 +76,80 @@ export function masonry(l) {
   }
 }
 
+// The two courts have solid walls at eye level. Intersect reflected rays
+// with their actual spans, so the shaded returns, open gates, rafters and
+// sky move at different speeds when the player walks past the glass.
+// Use the existing sky and hill radiance. No extra render or texture read.
+const courtyardReflection = /* glsl */`
+  vec3 courtyardLight(vec3 p, vec3 ray, vec3 outsideLight) {
+    bool team = abs(p.x) > 26.9 && abs(p.z) < 8.9;
+    bool press = abs(p.x) < 6.7 && p.z > -5.5 && p.z < 8.5;
+    if (!team && !press) return outsideLight;
+    // Fold the team rooms onto the same side. Their carriage gates
+    // face the centre of the estate at x = 27.
+    if (team && p.x < 0.) { p.x = -p.x; ray.x = -ray.x; }
+    vec2 lo = team ? vec2(27.,-8.79) : vec2(-6.71,-5.53);
+    vec2 hi = team ? vec2(33., 8.79) : vec2( 6.71, 8.50);
+    vec2 forward = step(vec2(0.),ray.xz);
+    vec2 dt = abs(mix(lo,hi,forward)-p.xz) / max(abs(ray.xz),vec2(.001));
+    bool side = dt.x < dt.y;
+    float t = min(dt.x,dt.y);
+    vec3 wall = p + ray*t;
+    float u = side ? wall.z : wall.x;
+    float eave = team ? 4.19 : (side ? 4.72 : (ray.z < 0. ? 3.78 : 3.57));
+    float y = wall.y;
+    float opening = 0.;
+    // Lime render reflects the warmth of the court. The plinth, oak
+    // and painted joinery return much less light than the stone.
+    vec3 stone = vec3(.154,.109,.074);
+    vec3 timber = vec3(.037,.022,.014);
+    vec3 returnLight = stone*mix(.4,1.,smoothstep(.18,.52,y));
+    float beyond = smoothstep(eave-.54,eave+.59,y);
+    if (team) {
+      float centre = side ? (ray.x < 0. ? 0. : 5.27*clamp(floor(u/5.27+.5),-1.,1.)) : 30.1;
+      vec2 edge = abs(vec2(u-centre,y-2.06));
+      float sash = 1.-smoothstep(-.26,.26,max(edge.x-1.31,edge.y-.97));
+      returnLight = mix(returnLight,vec3(.021,.036,.024),sash);
+      if (side && ray.x < 0.) {
+        float gate = 1.-smoothstep(-.09,.09,max(abs(abs(u)-5.41)-1.71,y-3.26));
+        returnLight = mix(returnLight,stone*1.4,gate);
+      }
+      // The timber canopy ends 1.53 metres short of the entrance wall.
+      float span = (4.15-p.y)/max(.001,ray.y);
+      vec2 roof = p.xz+ray.xz*span;
+      if (span < t && roof.x > 28.53) {
+        float joist = abs(fract(roof.y/2.01+.5)-.5);
+        returnLight = timber*(.52+.71*smoothstep(.036,.089,joist));
+        beyond = 0.;
+      }
+    } else if (side) {
+      // Through the side gaps the route continues past the vine arbour.
+      float passage = smoothstep(wall.x < 0. ? -.81 : -2.05,0.,u)*(1.-smoothstep(3.49,3.76,u));
+      opening = .73*passage;
+    } else {
+      // The north cellar opening is lower and flatter than the south
+      // carriage arch. Their opposing silhouettes share a centre line.
+      bool cellar = ray.z < 0.;
+      float halfSpan = cellar ? 2. : 1.84;
+      float rise = (cellar ? .88 : 1.89)*sqrt(max(0.,1.-u*u/(halfSpan*halfSpan)));
+      float arch = max(abs(u)-halfSpan,y-(cellar ? 2.11 : 2.68)-rise);
+      returnLight = mix(timber,returnLight,smoothstep(-.08,.07,arch));
+      if (!cellar) eave += 1.80*(1.-smoothstep(2.36,2.55,abs(u)));
+      else {
+        // At the loft the open gallery sits above the cellar vault.
+        float pier = abs(fract(u/5.+.5)-.5);
+        float gap = smoothstep(3.91,4.08,y)*(1.-smoothstep(.36,.43,pier));
+        opening = gap*.67;
+        eave += 3.18;
+      }
+      beyond = smoothstep(eave-.61,eave+.53,y);
+    }
+    vec3 paving = vec3(.103,.085,.066);
+    vec3 bounce = mix(paving,returnLight,smoothstep(-.12,.09,y));
+    return mix(bounce*estateSun,outsideLight,max(beyond,opening*smoothstep(0.,.36,y)));
+  }
+`;
+
 // The reflection travels across the panes as the eye moves. Reuse the
 // existing distant hills, including their live cloud and time-of-day tint.
 // Leave the sky to the environment probe where the silhouette runs out.
@@ -106,7 +180,7 @@ export function glazing(level,bottle=false) {
       roughnessFactor += .043*sin(dot(tileIndex,vec2(5.6,2.39)));
     `);
     shader.fragmentShader=paneUV+'uniform sampler2D estateValley; uniform vec3 estateSun;\n'+
-      shader.fragmentShader.replace('#include <opaque_fragment>', `
+      (bottle?'':courtyardReflection)+shader.fragmentShader.replace('#include <opaque_fragment>', `
         vec3 eyeDir = normalize(vViewPosition);
         vec3 glint = transformDirectionByInverseViewMatrix(reflect(-eyeDir,normal),viewMatrix);
         // A narrow bead of putty divides the eight lights. Reflections
@@ -144,6 +218,8 @@ export function glazing(level,bottle=false) {
           float sky = smoothstep(.085,.39,elev);
           float reflection = .23+.45*fresnel+.059*sin(pane)+.08*sky;
           vec3 reflected = mix(mirrored,estateSun*vec3(.24,.31,.43),sky*.69);
+          vec3 panelPoint = cameraPosition - (vec4(vViewPosition,0.) * viewMatrix).xyz;
+          ${bottle?'':'reflected = mix(reflected,courtyardLight(panelPoint,glint,reflected),.58-.32*roughnessFactor);'}
           outgoingLight = mix(outgoingLight,reflected,reflection*max(valley.a*fade,sky))*(1.-.48*putty);
         }
         #include <opaque_fragment>

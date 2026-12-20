@@ -72,14 +72,18 @@ export function tasting(d,contacts) {
 // Sweep the profile into the bearings at both ends of the spindle.
 function spindle(d) {
   const pos=[], tint=[], faces=[], turns=11, steps=turns*18;
-  const tooth=[[.132,-.038,.27],[.183,-.021,.72],[.191,-.012,1.26],
-    [.191,.013,1.44],[.183,.021,1.09],[.132,.037,.24]];
+  const tooth=[[.132,-.038,.21],[.182,-.019,.52],[.189,-.009,.89],
+    [.189,.011,1.06],[.182,.019,.67],[.132,.037,.19]];
   for(let i=0;i<=steps;i++) {
     const a=i*2*pi/18, y=1.564+i*.0088;
     for(let j=0;j<tooth.length;j++) {
       const [r,h,t]=tooth[j], k=pos.length/3, prev=k-tooth.length;
       pos.push(4+r*Math.sin(a),y+h,5+r*Math.cos(a));
-      tint.push(t,t,t);
+      // Spent oil pools in the root. The polished crest darkens where
+      // the bearing and the follower shelter the screw from the sky.
+      const clear=THREE.MathUtils.smoothstep(Math.min(y-1.57,2.86-y),0,.29);
+      const tone=t*(.49+.51*clear)*(.91+.09*Math.sin(a*3+y*11));
+      tint.push(tone,tone,tone);
       if(i&&j)faces.push(prev-1,k-1,k,prev-1,k,prev);
     }
   }
@@ -87,7 +91,7 @@ function spindle(d) {
   screw.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   screw.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
   screw.setIndex(faces);
-  d.add(screw,0xaa967e,'metal');
+  d.add(screw,0x817565,'metal');
 }
 
 // The split in the rolled lip feeds a sloping channel that runs over
