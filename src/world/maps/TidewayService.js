@@ -7,6 +7,22 @@ export const cafeOpens = '05:30', cafeCloses = '20:00';
 export const cafeHours = cafeOpens + ' – ' + cafeCloses;
 export const salesHours = '06:00 – 20:00';
 
+// The pay station, door plates and status lamps describe one snapshot of
+// the left-luggage facility. Number from the top down, then left to right.
+function luggagePlan() {
+  const rows = { S:6, M:3, L:2 };
+  let total=0, free=0;
+  const banks = ['LMSSMMSSML','MSSLMSMSSL'].map(plan => Array.from(plan,size =>
+    Array.from({length:rows[size]},() => {
+      const finish=(total*19+3)%17, available=(total*37+11)%23>=9;
+      if (available) free++;
+      const number=String(++total).padStart(2,'0');
+      return {size,number,available,finish};
+    })));
+  return {banks,total,free,summary:free+' of '+total+' free'};
+}
+export const luggage = luggagePlan();
+
 export const vesselName = 'Stella Nord';
 export const vesselDrums = 11;
 export const vesselLabel = name => name.replace(/^(MS|MV) /,'').toUpperCase();

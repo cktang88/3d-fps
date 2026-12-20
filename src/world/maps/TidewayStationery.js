@@ -64,6 +64,11 @@ export function terminalPrint(cell, rect, text, disc, poly) {
   cell('paperBack',0,1008,64,16, () => {
     rect(0,0,64,16,'#d6d7d0');
   });
+  // Share thirteen glyphs along the vacant edge below the keyboard.
+  [...'0123456789SML'].forEach((ch,i) => cell('locker'+ch,64+i*20,1008,20,16, () => {
+    rect(0,0,20,16,i<10?'#e8e5d9':'#20465a');
+    text(ch,10,13,14,i<10?'#141b21':'#fcfaf2','center');
+  }));
   cell('folder',352,896,52,128, () => {
     rect(0,0,52,128,'#18394e');
     rect(5,8,42,77,'#e2e3dc');

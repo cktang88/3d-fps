@@ -1,5 +1,6 @@
 // Inspect each room from the approach, the working side and the way out.
 // node tools/qa/workplaces.mjs depot [counter clerk ...] [--rain] [--clay]
+// node tools/qa/workplaces.mjs tideway --overlap  (offline)
 import { execFileSync } from 'node:child_process';
 import { cameraPose } from '../../src/world/MapViews.js';
 import { clayView } from './map_inspection.mjs';
@@ -12,6 +13,8 @@ const cameras = {
     ['caseLow',-.9,.25,16.3, -2.052,1.61,15.7],
     ['caseFace',-.81,.25,16.09, -2.052,1.66,15.77],
     ['checkout', -22.42,.12,24.07, -22.66,1.25,25.6],
+    // Aim through the grill window at the mirrored east tram doors.
+    ['grillGlass', 28,.12,24.84, 17.9,1.38,28.55,54],
     ['frontages', -7.62,.25,23.52, -5.15,2.37,25.39],
     ['booth', -29.95,0,16.48, -32.56,1.53,15.42],
     ['newsDoor', 5.93,0,5.22, 7.38,1.38,7.6],
@@ -20,6 +23,11 @@ const cameras = {
     ['newsTurn', 9.95,0,4.25, 7.58,1.53,7.46],
     ['newsFront', 3.99,0,3.15, 8.01,2.34,7.1],
     ['luggage', -17.53,0,3.94, -15.25,2.11,5.4],
+    ['lockerPay', -16.10,0,4.84, -15.205,1.49,5.54,44],
+    ['lockerTurn', -17.39,0,4.36, -13.69,1.18,7.35,62],
+    ['titles', 6.14,0,7.03, 6.60,1.32,9.52,38],
+    ['chiller', 8.18,0,5.50, 10.87,1.56,8.56,44],
+    ['chargers', 9.81,0,4.22, 11.28,1.14,5.87,44],
     ['transfer', -26,0,-23.5, -34.6,7.8,-29.9],
     ['assistance', -1.74,0,-3.46, -1.22,1.46,-5.56],
     ['lowBay', -3.13,0,-4.08, -3.02,.91,-5.56],
@@ -93,6 +101,33 @@ const cameras = {
 const [map,...args] = process.argv.slice(2);
 if (!cameras[map]) throw Error('Expected one of ' + Object.keys(cameras));
 const names = args.filter(a => !a.startsWith('--'));
+if (args.includes('--overlap')) {
+  const { loadMap } = await import('./depot_fixture.mjs');
+  const { scan } = await import('./map_overlap.mjs');
+  const { MOVE, Player } = await import('../../src/game/Player.js');
+  const { Vector3 } = await import('three');
+  const game = await loadMap(map), player = new Player(game), eyes = new Map();
+  const poses = names.length ? names.map(name => {
+    const v = cameras[map].find(c => c[0] === name);
+    if (!v) throw Error('Unknown view ' + name);
+    return v;
+  }) : cameras[map];
+  try {
+    for (const [name,x,y,z] of poses) {
+      player.spawn(new Vector3(x,y+.03,z),0);
+      if (!player.canStand()) throw Error(name+' is inside a collider');
+      for (const h of [MOVE.eyeStand, MOVE.eyeCrouch, MOVE.eyeProne, 1.18])
+        eyes.set(name+'/'+h,new Vector3(x,y+h+.02,z));
+    }
+    const hits = scan(game.level, eyes, true);
+    console.log(map, eyes.size, 'eye samples,', hits.length, 'visible coplanar pairs');
+    for (const hit of hits.slice(0,20)) console.log(...hit);
+    if (hits.length) process.exitCode = 1;
+  } finally {
+    game.physics.world.free();
+  }
+  process.exit(process.exitCode ?? 0);
+}
 const weather = args.includes('--rain') ? 'rain' : 'clear';
 const fov=args.includes('--zoom')?60:95;
 const views = (names.length ? names : cameras[map].map(v => v[0])).map(name => {
@@ -104,7 +139,7 @@ const views = (names.length ? names : cameras[map].map(v => v[0])).map(name => {
   const pose=cameraPose(v);
   if (h!==1.65) pose.pitch=Math.atan2(v[5]-v[2]-h,Math.hypot(v[1]-v[4],v[3]-v[6]));
   return { ...pose, frames: 6,
-    eval: '__game.ambience.time=0;__game.settings.fov='+fov+';__game.player.eyeHeight.x=__game.player.eyeHeight.target='+h,
+    eval: '__game.ambience.time=0;__game.settings.fov='+(v[7] ?? fov)+';__game.player.eyeHeight.x=__game.player.eyeHeight.target='+h,
     read: '[__game.renderer.camera.position.toArray(),__game.renderer.lastFrameCalls,__game.player.canStand(),__game.level.conditions,__game.renderer.hdrExposure]' };
 });
 if (args.includes('--pair')) {

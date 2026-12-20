@@ -1,11 +1,12 @@
 import { cardTerminal, counterEnds, counters, parkedStools, ticketDesk, worktop } from './TidewayKiosks.js';
 import { keycaps, terminalPrint } from './TidewayStationery.js';
-import { arrivals, bulletin, cafeHours, nightLine, pierService, sailings, salesHours } from './TidewayService.js';
+import { arrivals, bulletin, cafeHours, luggage, nightLine, pierService, sailings, salesHours } from './TidewayService.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { HALL_LAMP, HALL_RING, HALL_TACTILE, gateOffset, platformPosts, trunkingPieces } from './TidewayFinish.js';
 import { ageSign, signMaterial, signPanel } from './Signage.js';
+import { drinkCooler, drinkPrint, foldedPaper, newsPrint, stockShelves, tillStock } from './TidewayNews.js';
 import { drawAreaMap, drawKeypad, drawLineMap, drawPoster, drawReader, drawTicketScreen, marksFor } from './TidewayArtwork.js';
 import { rainGlass } from '../../render/RainGlass.js';
 import { wireUniforms } from '../../render/WireAA.js';
@@ -716,7 +717,8 @@ function posts(d) {
     const z = s * 9.725;
     for (const k of sides) {
       d.box(x + k * 0.262, 1.2, z - s * 0.004, 0.03, 2.4, 0.03, stainless, 'glass');
-      d.box(x + k * 0.27, 0.05, s * 10, 0.012, 0.1, 0.54, stainless, 'glass');
+      // The post guard returns over the cut wall trim with a 5 mm lip.
+      d.box(x + k * 0.27, 0.0525, s * 10, 0.012, 0.105, 0.54, stainless, 'glass');
     }
     d.box(x, 0.05, z - s * 0.006, 0.56, 0.1, 0.014, stainless, 'glass');
   }
@@ -1205,7 +1207,7 @@ function serviceAtlas() {
       rect(10, 34 + i * 38, 172, 30, '#ffffff'); rect(10, 34 + i * 38, 8, 30, col); text(t, 26, 54 + i * 38, 14, '#0f2a44');
     });
     text('S £5 · M £7 · L £9 per 24 h', 96, 126, 11, '#c9d6e0', 'center', 'normal');
-    text('41 of 83 free', 96, 139, 10, '#7fd0a8', 'center', 'normal');
+    text(luggage.summary, 96, 139, 10, '#7fd0a8', 'center', 'normal');
   });
   // The photo booth (photoBooth): its lit header and the sample portraits.
   cell('photoHead', 640, 464, 128, 48, () => {
@@ -1302,7 +1304,9 @@ function pylons(d, put, quad, P) {
     // collar instead, one sheet to a long face (a hairline joint between
     // two sheets broke up into dashes at reading distance).
     if (s > 0) for (const side of sides) {
-      P.add(P.steel, new THREE.BoxGeometry(0.004, 2.3, 2 * hz - 0.01).translate(u + side * (hx + 0.016), 1.25, v));
+      // A 3 mm shadow joint at both horizontal rails. Fit the sheet
+      // between the corner guards and keep the returns off the rails.
+      P.add(P.steel, new THREE.BoxGeometry(0.004, 2.294, 2 * hz - 0.016).translate(u + side * (hx + 0.017), 1.25, v));
     }
     for (const a of sides) for (const b of sides) {
       d.box(u + a * (hx + 0.012), 1.25, v + b * (hz + 0.012), 0.036, 2.5, 0.036, stainless, 'glass');
@@ -1395,24 +1399,29 @@ function luggageLockers(d, P, svc, m, run) {
   const part = (w, h, depth, px, py, pz, color, kind) =>
     d.add(new THREE.BoxGeometry(w, h, depth).translate(px, py, pz).applyMatrix4(m), color, kind);
   const at = (x, y, z) => m.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z));
-  const y0 = 0.14, y1 = 2.3, kiosk = 0.84, bank = (run - kiosk) / 2 - 0.03, cols = 10, cw = bank / cols;
-  const rows = { S: 6, M: 3, L: 2 }, plan = ['LMSSMMSSML', 'MSSLMSMSSL'];
-  let n = 0;
+  const y0 = 0.14, y1 = 2.3, kiosk = 0.84, bank = (run - kiosk) / 2 - 0.03;
   sides.forEach((k, b) => {
+    const columns = luggage.banks[b], cw = bank / columns.length;
     const bx = k * (kiosk / 2 + 0.03 + bank / 2);
     part(bank + 0.04, y1 - y0 + 0.04, 0.04, bx, (y0 + y1) / 2, 0.02, 0x16191c, 'powder');
     part(bank + 0.04, y0 - 0.02, 0.05, bx, (y0 - 0.02) / 2, 0.025, 0x2a2d30, 'powder');
-    for (let c = 0; c < cols; c++) {
-      const x = bx - bank / 2 + (c + 0.5) * cw, r = rows[plan[b][c]], rh = (y1 - y0) / r;
-      for (let i = 0; i < r; i++, n++) {
-        const y = y0 + (i + 0.5) * rh, h = rh - 0.012, hash = (n * 37 + 11) % 23;
-        const tone = new THREE.Color(0x8f999f).multiplyScalar(0.95 + 0.07 * (hash % 5) / 4);
+    for (const [c, doors] of columns.entries()) {
+      const x = bx - bank / 2 + (c + 0.5) * cw, rh = (y1 - y0) / doors.length;
+      for (const [i, door] of doors.entries()) {
+        const y = y1 - (i + 0.5) * rh, h = rh - 0.012;
+        const tone = new THREE.Color(0x8f999f).multiplyScalar(0.95 + 0.07 * (door.finish % 5) / 4);
         part(cw - 0.012, h, 0.018, x, y, 0.049, tone, 'powder');
         const lx = x + cw / 2 - 0.055, ly = y + h / 2 - Math.min(0.1, h * 0.32);
         part(0.046, 0.07, 0.006, lx, ly, 0.061, 0x1a1c1e, 'powder');
-        part(0.009, 0.009, 0.002, lx, ly + 0.02, 0.0645, glow(hash < 9 ? 0xff3a2a : 0x3adf6a, 1.5), 'light');
+        part(0.009, 0.009, 0.002, lx, ly + 0.02, 0.065, glow(door.available ? 0x3adf6a : 0xff3a2a, 1.5), 'light');
         part(0.026, 0.014, 0.003, lx, ly - 0.012, 0.0645, 0x6a7074, 'stainless');
-        part(0.07, 0.03, 0.002, x - cw / 2 + 0.06, y + h / 2 - 0.035, 0.059, 0xe6e8e6, 'laminate');
+        const px=x-cw/2+0.078, py=y+h/2-0.043;
+        part(0.106, 0.041, 0.002, px, py, 0.059, 0x3d4248, 'powder');
+        Array.from(door.size+door.number).forEach((ch,j) =>
+          svc('locker'+ch,0.032,0.035,at(px+(j-1)*0.032,py,0.0605)));
+        // A finger pull below the status module gives the released door a grip.
+        part(0.044, 0.079, 0.002, lx, ly-0.095, 0.059, 0x131820, 'laminate');
+        part(0.012, 0.079, 0.013, lx+0.016, ly-0.095, 0.0665, 0x71787c, 'stainless');
         if (rh > 0.5) for (let v = 0; v < 4; v++) part(cw * 0.5, 0.006, 0.002, x, y - h / 2 + 0.05 + v * 0.018, 0.059, 0x2a2d30, 'powder');
       }
     }
@@ -1492,14 +1501,6 @@ function cafeClosing(d, level, P, svc) {
 // secures the entrance while the stock and fridge remain lit. The
 // till and magazine rack fit in the triangle between the
 // ticket-control wall (x 11.52) and the tram-side wall (z 9.8).
-// Rows of the goods atlas (hallPatterns), top to bottom.
-const GOODS = { magsA: 0, magsB: 1, books: 2, crisps: 3, sweets: 4, travel: 5, papers: 6, magsC: 7 };
-// One goods row on a plane whose v runs 0..1: v into the row, u shifted.
-function goodsRow(g, row, du = 0, v0 = 0, v1 = 1) {
-  const uv = g.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + du, (v0 + uv.getY(i) * (v1 - v0) + 7 - row) / 8);
-  return g;
-}
 function newsagent(d, level, P, svc) {
   const unit = shopUnits.find(u => u[4] === 'news');
   const m = shopMatrix(unit), width = Math.hypot(unit[2], unit[3]);
@@ -1557,56 +1558,8 @@ function newsagent(d, level, P, svc) {
     box(x1-x0, 0.009, 0.094, (x0+x1)/2, 2.8955, z, anodised, 'powder');
     box(x1 - x0, 0.012, 0.08, (x0 + x1) / 2, 2.885, z, glow(0xf6f8ff, 3.2), 'light');
   }
-  // Wall shelving: oak back, white shelves, an LED strip under each shelf
-  // lip and a face of stock on each shelf. Along x on the tram-side wall,
-  // along z on the ticket-control wall; `inward` is the room side.
-  const shelfRun = (a0, a1, wall, alongX, inward, rows, stock, seed) => {
-    const len = a1 - a0, mid = (a0 + a1) / 2;
-    const B2 = (w, h, dp, a, y, off, col, kind) => alongX
-      ? box(w, h, dp, a, y, wall + inward * off, col, kind) : box(dp, h, w, wall + inward * off, y, a, col, kind);
-    B2(len, 2.0, 0.02, mid, 1.0, 0.01, 0xb48b5e, 'laminate');
-    const n = Math.round(len / 0.9);
-    for (let i = 0; i <= n; i++) B2(0.025, 2.0, 0.36, a0 + i * len / n, 1.0, 0.18, 0xdedcd6, 'laminate');
-    rows.forEach((y, r) => {
-      B2(len, 0.022, 0.36, mid, y, 0.18, 0xeeece6, 'laminate');
-      B2(len, 0.04, 0.012, mid, y - 0.005, 0.365, 0x2a2d30, 'laminate');
-      B2(len - 0.04, 0.006, 0.012, mid, y - 0.03, 0.35, glow(0xfff4e6, 5), 'light');
-      if (r === rows.length - 1) return;
-      // Each shelf its own stock, started at its own place along the row.
-      const g = goodsRow(uvPlane(len - 0.04, 0.27, 1.2, 0.27), stock[r], ((seed + r) * 0.618) % 1);
-      g.translate(0, y + 0.155, 0);
-      // The plane faces +z; turn it to face the room.
-      if (alongX) g.rotateY(inward < 0 ? Math.PI : 0).translate(mid, 0, wall + inward * 0.3);
-      else g.rotateY(inward < 0 ? -halfPi : halfPi).translate(wall + inward * 0.3, 0, mid);
-      P.add(P.goods, g);
-    });
-  };
-  // Bottom to top: crisps low, magazines at eye level, books up top on
-  // the long wall; sweets and travel bits on the short one.
-  shelfRun(5.4, 11.1, 9.8, true, -1, [0.14, 0.52, 0.9, 1.28, 1.66, 2.0], [GOODS.crisps, GOODS.magsB, GOODS.magsA, GOODS.magsC, GOODS.books], 0);
-  shelfRun(5.3, 7.7, 11.52, false, -1, [0.14, 0.52, 0.9, 1.28, 1.66], [GOODS.crisps, GOODS.sweets, GOODS.travel, GOODS.books], 3);
-  // Chilled drinks: a glass-fronted two-door cabinet lit at 4000 K. The
-  // stock face sits back in the carcass behind glass shelves, each with a
-  // lit front lip; framed doors with bar handles meet at the middle.
-  const cz = 8.6;
-  for (const k of sides) box(0.7, 1.62, 0.04, 11.17, 1.01, cz + k * 0.68, 0x2a2d30, 'powder');
-  box(0.7, 0.2, 1.4, 11.17, 0.1, cz, 0x2a2d30, 'powder');
-  box(0.7, 0.18, 1.4, 11.17, 1.91, cz, 0x2a2d30, 'powder');
-  P.add(P.drinks, uvPlane(1.32, 1.6, 1.32, 1.6).rotateY(-halfPi).translate(11.0, 1.02, cz));
-  for (const y of [0.24, 0.56, 0.88, 1.2, 1.52]) {
-    box(0.17, 0.008, 1.32, 10.92, y, cz, 0xb9c4c9, 'glass');
-    box(0.006, 0.01, 1.3, 10.835, y + 0.004, cz, glow(0xf4f8ff, 2.5), 'light');
-  }
-  box(0.03, 0.12, 1.38, 10.81, 1.93, cz, glow(0x2a6e8c, 1.2), 'light');
-  box(0.01, 0.006, 1.2, 10.82, 1.8, cz, glow(0xf0f6ff, 8), 'light');
-  for (const k of sides) {
-    box(0.03, 1.555, 0.035, 10.795, 1.01, cz + k * 0.665, 0x3a3e42, 'powder');
-    box(0.03, 1.555, 0.03, 10.795, 1.01, cz + k * 0.017, 0x3a3e42, 'powder');
-    box(0.02, 0.56, 0.018, 10.762, 1.05, cz + k * 0.065, 0xb9bec2, 'stainless');
-    for (const y of [0.8, 1.3]) box(0.025, 0.012, 0.012, 10.775, y, cz + k * 0.065, 0xb9bec2, 'stainless');
-  }
-  for (const y of [0.215, 1.805]) box(0.03, 0.035, 1.36, 10.795, y, cz, 0x3a3e42, 'powder');
-  level.mesh(glass, new THREE.PlaneGeometry(1.36, 1.84).rotateY(-halfPi).translate(10.8, 1.0, cz), { cast: false });
+  stockShelves(d,P,glow);
+  drinkCooler(d,P,glow,level,glass);
   // The clerk faces the entrance from the ticket-control side. Turn the
   // counter across the floor. There is just over a metre of staff aisle
   // between the back of the counter and the short wall shelving.
@@ -1651,19 +1604,9 @@ function newsagent(d, level, P, svc) {
   for (let i = 0; i < 3; i++) {
     const x=0.28*(i-1);
     d.add(new THREE.BoxGeometry(0.263,0.35,0.024).translate(x,0,0.021).applyMatrix4(pad),0xccc6b1,'laminate');
-    const g = uvPlane(0.263,0.35,0.263,0.35).translate(x,0,0.0338), uv = g.attributes.uv;
-    for (let k = 0; k < uv.count; k++) uv.setXY(k, (2+204*i+196*uv.getX(k))/1024, (uv.getY(k)*246/256+7-GOODS.papers)/8);
-    P.add(P.goods, g.applyMatrix4(pad));
+    P.add(P.goods,foldedPaper(i).translate(x,0,.0338).applyMatrix4(pad));
   }
-  // Sweets live within reach of the waiting customer.
-  for (const [y,du] of [[0.33,0.1],[0.62,0.55]]) {
-    P.add(P.goods,goodsRow(uvPlane(1.2,0.27,1.2,0.27),GOODS.sweets,du).translate(0,y,0.316).applyMatrix4(till));
-    cabinet(0,y-0.14,0.325,1.2,0.012,0.05,0x9ea3a6,'stainless');
-  }
-  cabinet(-0.35,top+0.015,0.14,0.36,0.03,0.24,0x2a2d30,'powder');
-  cabinet(-0.35,top+0.13,0.03,0.36,0.20,0.02,0x2a2d30,'powder');
-  P.add(P.goods,goodsRow(uvPlane(0.34,0.27,1.2,0.27),GOODS.sweets,0.3)
-    .rotateX(-0.6).translate(-0.35,top+0.1415,0.12).applyMatrix4(till));
+  tillStock(d,P,till,top);
 }
 
 // ------------------------------------------------------------------ Pier 06
@@ -3493,240 +3436,7 @@ function hallPatterns(level) {
     for (let y = 3; y < 125; y += 4) for (let x = 3 + (y % 8 ? 2 : 0); x < 125; x += 4) c.fillRect(x, y, 1, 1);
     c.fillStyle = '#151515'; c.fillRect(0, 0, 128, 2); c.fillRect(0, 0, 2, 128);
   });
-  // Newsagent stock (GOODS rows), eight 1.2 m shelf faces to the atlas,
-  // each seamless along its row: three kinds of face-out magazines, a
-  // run of paperbacks, crisps, boxed confectionery, travel accessories on
-  // peg hooks, and the day's papers folded for the stand. Every cover is
-  // drawn from a masthead, a picture and its cover lines.
-  const goods = canvasSheet(1024, 2048, true, (c) => {
-    const r = seeded(5150), pick = a => a[Math.floor(r() * a.length)];
-    const text = (s, x, y, size, col, max, weight = 'bold', font = 'sans-serif') => {
-      c.font = `${weight} ${size}px ${font}`; c.fillStyle = col; c.fillText(s, x, y, max);
-    };
-    // Draw f at x and again one tile along, so every row wraps cleanly.
-    const wrap = (x, w, f) => { for (const dx of [0, -1024, 1024]) if (x + dx < 1024 && x + dx + w > 0) f(x + dx); };
-    const shade = (x, y, w, h, a) => {
-      const g = c.createLinearGradient(x, y, x + w, y);
-      g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(0.15, 'rgba(0,0,0,0)'); g.addColorStop(0.85, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${a})`);
-      c.fillStyle = g; c.fillRect(x, y, w, h);
-    };
-    const barcode = (x, y) => {
-      c.fillStyle = '#f4f4f0'; c.fillRect(x, y, 22, 14);
-      c.fillStyle = '#111'; for (let i = 0; i < 9; i++) c.fillRect(x + 2 + i * 2.1, y + 2, i % 3 ? 1 : 1.6, 10);
-    };
-    const skins = ['#e9b48f', '#c98d68', '#8a5a3c', '#f1c7a5', '#5e3b28'];
-    // A magazine cover w x h at (x, y): picture, masthead, cover lines.
-    const cover = (x, y, w, h, title, [bg, ink, accent], kind) => {
-      c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
-      const g = c.createLinearGradient(x, y, x, y + h);
-      g.addColorStop(0, bg); g.addColorStop(1, accent); c.fillStyle = g; c.fillRect(x, y, w, h);
-      if (kind === 'face') {
-        const cx = x + w * (0.45 + r() * 0.2), skin = pick(skins);
-        c.fillStyle = pick(['#20242a', '#6b2b2b', '#e8e2d6', '#2d4a6b']); c.beginPath(); c.ellipse(cx, y + h * 1.02, w * 0.48, h * 0.38, 0, 0, Math.PI * 2); c.fill();
-        c.fillStyle = skin; c.fillRect(cx - w * 0.07, y + h * 0.5, w * 0.14, h * 0.16);
-        c.beginPath(); c.ellipse(cx, y + h * 0.43, w * 0.17, h * 0.15, 0, 0, Math.PI * 2); c.fill();
-        c.fillStyle = pick(['#2a1a10', '#6b4423', '#c9a25f', '#111']); c.beginPath(); c.ellipse(cx, y + h * 0.35, w * 0.19, h * 0.11, 0, Math.PI, Math.PI * 2); c.fill();
-        c.fillRect(cx - w * 0.19, y + h * 0.35, w * 0.05, h * 0.16); c.fillRect(cx + w * 0.14, y + h * 0.35, w * 0.05, h * 0.16);
-      } else if (kind === 'land') {
-        const sky = c.createLinearGradient(x, y + h * 0.2, x, y + h * 0.65);
-        sky.addColorStop(0, pick(['#6fa8d6', '#f2a65a', '#9bc4e2'])); sky.addColorStop(1, '#f3e3c6');
-        c.fillStyle = sky; c.fillRect(x, y + h * 0.2, w, h * 0.5);
-        c.fillStyle = pick(['#3f6b3a', '#2d5a7a', '#6b5a3a']);
-        c.beginPath(); c.moveTo(x, y + h * 0.7); for (let k = 0; k <= 6; k++) c.lineTo(x + k * w / 6, y + h * (0.55 + 0.12 * r())); c.lineTo(x + w, y + h); c.lineTo(x, y + h); c.fill();
-      } else if (kind === 'car') {
-        c.fillStyle = '#d9d6cf'; c.fillRect(x, y + h * 0.72, w, h * 0.28);
-        c.fillStyle = pick(['#b3242c', '#1f4f8a', '#e8e4dc', '#1b1d20', '#e0a21b']);
-        c.beginPath(); c.moveTo(x + w * 0.05, y + h * 0.72); c.lineTo(x + w * 0.15, y + h * 0.58); c.lineTo(x + w * 0.38, y + h * 0.5); c.lineTo(x + w * 0.7, y + h * 0.5);
-        c.lineTo(x + w * 0.9, y + h * 0.6); c.lineTo(x + w * 0.97, y + h * 0.72); c.fill();
-        c.fillStyle = '#7fa4be'; c.fillRect(x + w * 0.4, y + h * 0.53, w * 0.26, h * 0.06);
-        c.fillStyle = '#111'; for (const u of [0.25, 0.78]) { c.beginPath(); c.arc(x + w * u, y + h * 0.74, w * 0.08, 0, Math.PI * 2); c.fill(); }
-      } else if (kind === 'food') {
-        c.fillStyle = '#f2efe8'; c.beginPath(); c.ellipse(x + w * 0.5, y + h * 0.66, w * 0.42, h * 0.2, 0, 0, Math.PI * 2); c.fill();
-        for (let k = 0; k < 7; k++) {
-          c.fillStyle = pick(['#c0392b', '#e67e22', '#27ae60', '#f1c40f', '#8e5a2b']);
-          c.beginPath(); c.ellipse(x + w * (0.3 + r() * 0.4), y + h * (0.6 + r() * 0.12), w * 0.08, h * 0.04, r() * 3, 0, Math.PI * 2); c.fill();
-        }
-      } else if (kind === 'puzzle') {
-        c.fillStyle = '#fff'; c.fillRect(x + w * 0.12, y + h * 0.38, w * 0.76, w * 0.76);
-        c.fillStyle = '#111';
-        for (let a = 0; a < 9; a++) for (let b = 0; b < 9; b++) if ((a * 7 + b * 3) % 5 === 0) c.fillRect(x + w * 0.12 + a * w * 0.0845, y + h * 0.38 + b * w * 0.0845, w * 0.08, w * 0.08);
-      }
-      // Masthead across the top, cover lines down the left.
-      c.textAlign = 'center';
-      text(title, x + w / 2, y + h * 0.17, Math.round(h * 0.15), ink, w - 10, '900');
-      c.textAlign = 'left';
-      for (let k = 0; k < 3; k++) {
-        c.fillStyle = k === 0 ? accent : ink;
-        text(pick(['TOP 50', 'WIN!', 'SPRING SPECIAL', 'NEW', 'BEST BUYS', 'EXCLUSIVE', 'HOW TO', '10 WAYS', 'FREE GIFT', 'ISSUE 214']), x + 6, y + h * (0.3 + k * 0.1), Math.round(h * 0.055), k ? ink : '#ffe14a', w * 0.45);
-      }
-      if (r() < 0.5) {
-        c.fillStyle = '#e4212b'; c.beginPath(); c.arc(x + w * 0.82, y + h * 0.3, w * 0.12, 0, Math.PI * 2); c.fill();
-        c.textAlign = 'center'; text('£' + pick(['3.99', '4.50', '5.99', '2.75']), x + w * 0.82, y + h * 0.31, Math.round(w * 0.07), '#fff', w * 0.2); c.textAlign = 'left';
-      }
-      barcode(x + w - 28, y + h - 20);
-      shade(x, y, w, h, 0.25);
-      c.restore();
-    };
-    const palettes = [['#f4f1ea', '#b3242c', '#d8cfc0'], ['#1b2a3a', '#ffffff', '#3a5a7a'], ['#e9d8a6', '#1b1d20', '#c9a25f'], ['#d6336c', '#ffffff', '#8a1c44'],
-      ['#2f6b4f', '#f4f1ea', '#1d4533'], ['#f2c14e', '#1b1d20', '#d48a1f'], ['#111418', '#f2c14e', '#3a3f45'], ['#87b9d9', '#0d2c4a', '#e8f1f6'], ['#7a3d9a', '#ffffff', '#3d1f4d']];
-    // Rows 0, 1 and 7: magazines face out, bottoms on the shelf, a few
-    // leaning, the shelf's dark back showing between them.
-    const mags = [
-      [['WHEELS', 'car'], ['COAST', 'land'], ['TASTE', 'food'], ['STYLE', 'face'], ['HOMES', 'land'], ['CYCLE', 'land'], ['MODE', 'face']],
-      [['THE WEEK', 'face'], ['PUZZLER', 'puzzle'], ['TV LIFE', 'face'], ['WORD SEARCH', 'puzzle'], ['HEALTH', 'face'], ['GARDENS', 'land']],
-      [['GAMER', 'face'], ['TECH', 'car'], ['FOOTY', 'face'], ['BAKE', 'food'], ['RAIL', 'land'], ['SAILING', 'land'], ['KIDS FUN', 'face']],
-    ];
-    [[0, mags[0]], [1, mags[1]], [7, mags[2]]].forEach(([row, list]) => {
-      const y0 = row * 256;
-      c.fillStyle = '#1a1714'; c.fillRect(0, y0, 1024, 256);
-      let x = 4, i = 0;
-      while (x < 1024 - 60) {
-        const w = 160 + Math.floor(r() * 22), h = 214 + Math.floor(r() * 30), [title, kind] = list[i % list.length], pal = pick(palettes);
-        wrap(x, w, (px) => cover(px, y0 + 256 - h - 2, w, h, title, pal, kind));
-        x += w + 4 + Math.floor(r() * 8); i++;
-      }
-    });
-    // Row 2: paperbacks, some face out, most spine out.
-    {
-      const y0 = 2 * 256;
-      c.fillStyle = '#1a1714'; c.fillRect(0, y0, 1024, 256);
-      let x = 0;
-      while (x < 1024) {
-        if (r() < 0.22) {
-          const w = 112, h = 186, pal = pick(palettes);
-          wrap(x, w, (px) => {
-            c.fillStyle = pal[0]; c.fillRect(px, y0 + 256 - h, w, h);
-            c.fillStyle = pal[2]; c.fillRect(px, y0 + 256 - h * 0.62, w, h * 0.4);
-            c.textAlign = 'center';
-            text(pick(['THE TIDE', 'NORTH SEA', 'SALT', 'THE HARBOUR', 'LOW WATER', 'HOMEWARD']), px + w / 2, y0 + 256 - h + 40, 17, pal[1], w - 12, '900', 'Georgia, serif');
-            text(pick(['A. MORROW', 'J. KELLER', 'R. OKAFOR', 'E. LINDQVIST']), px + w / 2, y0 + 246, 10, pal[1], w - 12);
-            c.textAlign = 'left';
-            shade(px, y0 + 256 - h, w, h, 0.3);
-          });
-          x += w + 3;
-        } else {
-          const w = 16 + Math.floor(r() * 20), h = 160 + Math.floor(r() * 40), pal = pick(palettes);
-          wrap(x, w, (px) => {
-            c.fillStyle = pal[0]; c.fillRect(px, y0 + 256 - h, w, h);
-            c.fillStyle = pal[1]; c.fillRect(px + 2, y0 + 256 - h + 10, w - 4, 3); c.fillRect(px + 2, y0 + 246 - 12, w - 4, 8);
-            c.save(); c.translate(px + w / 2 + 4, y0 + 256 - h + 24); c.rotate(halfPi); text(pick(['MURDER AT LOW TIDE', 'THE CROSSING', 'ISLAND DAYS', 'NIGHT FERRY', 'STORM WARNING']), 0, 0, Math.min(13, w - 4), pal[1], h - 50); c.restore();
-            shade(px, y0 + 256 - h, w, h, 0.35);
-          });
-          x += w + 1;
-        }
-      }
-    }
-    // Row 3: crisps, pillow packs with crimped ends, the flavour colours of
-    // a UK shelf, two deep with the back row peeking over.
-    {
-      const y0 = 3 * 256;
-      c.fillStyle = '#16130f'; c.fillRect(0, y0, 1024, 256);
-      const flavours = [['#c8202a', 'READY SALTED'], ['#1f5fb8', 'CHEESE & ONION'], ['#1f8a4c', 'SALT & VINEGAR'], ['#e85d9a', 'PRAWN COCKTAIL'], ['#7a3d9a', 'SWEET CHILLI'], ['#e2672b', 'BBQ RIB']];
-      const bag = (px, top, w, h, [col, flavour], back) => {
-        c.fillStyle = col;
-        c.beginPath(); c.moveTo(px + 4, top + 8);
-        for (let k = 0; k <= 10; k++) c.lineTo(px + 4 + k * (w - 8) / 10, top + (k % 2 ? 2 : 8));
-        c.quadraticCurveTo(px + w + 4, top + h / 2, px + w - 4, top + h - 8);
-        for (let k = 10; k >= 0; k--) c.lineTo(px + 4 + k * (w - 8) / 10, top + h - (k % 2 ? 2 : 8));
-        c.quadraticCurveTo(px - 4, top + h / 2, px + 4, top + 8); c.fill();
-        if (back) { c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(px - 4, top, w + 8, h); return; }
-        c.fillStyle = '#f2d36b'; c.beginPath(); c.ellipse(px + w * 0.5, top + h * 0.64, w * 0.3, h * 0.14, 0.2, 0, Math.PI * 2); c.fill();
-        c.fillStyle = 'rgba(160,110,30,0.5)'; for (let k = 0; k < 6; k++) { c.beginPath(); c.ellipse(px + w * (0.3 + r() * 0.4), top + h * (0.58 + r() * 0.12), 7, 4, r() * 3, 0, Math.PI * 2); c.fill(); }
-        c.textAlign = 'center';
-        text('Crunchers', px + w / 2, top + h * 0.3, 22, '#fff8e6', w - 14, '900', 'Georgia, serif');
-        text(flavour, px + w / 2, top + h * 0.42, 10, '#ffffff', w - 18);
-        c.textAlign = 'left';
-        const gl = c.createLinearGradient(px, top, px + w, top);
-        gl.addColorStop(0, 'rgba(255,255,255,0)'); gl.addColorStop(0.3, 'rgba(255,255,255,0.18)'); gl.addColorStop(0.45, 'rgba(255,255,255,0)');
-        c.fillStyle = gl; c.fillRect(px, top, w, h);
-      };
-      for (const back of [true, false]) {
-        let x = back ? 60 : 0;
-        while (x < 1024) {
-          const w = 118 + Math.floor(r() * 10), h = back ? 200 : 182, f = pick(flavours);
-          wrap(x, w, (px) => bag(px, y0 + 256 - h - (back ? 22 : 2), w, h, f, back));
-          x += w + (back ? 12 : 4);
-        }
-      }
-    }
-    // Row 4: confectionery, open display trays of bars two high.
-    {
-      const y0 = 4 * 256;
-      c.fillStyle = '#16130f'; c.fillRect(0, y0, 1024, 256);
-      const wraps = [['#4b1f6f', '#f2c14e'], ['#c8202a', '#ffffff'], ['#1f3f8a', '#ffffff'], ['#d48a1f', '#3a1f0f'], ['#2b1a10', '#d9b35b'], ['#e7558c', '#ffffff'], ['#1f8a4c', '#ffffff']];
-      for (const tier of [0, 1]) {
-        let x = 2;
-        while (x < 1024) {
-          const w = 150 + Math.floor(r() * 50), h = 112, top = y0 + 256 - (tier + 1) * (h + 6), [col, ink] = pick(wraps);
-          wrap(x, w, (px) => {
-            c.fillStyle = '#c9b48f'; c.fillRect(px, top, w, h);
-            c.fillStyle = col; c.fillRect(px, top + h - 34, w, 34);
-            c.textAlign = 'center'; text(pick(['Crisp Bar', 'Caramel', 'Nutty', 'Wafer', 'Mint', 'Fruit Chews']), px + w / 2, top + h - 12, 18, ink, w - 16, '900'); c.textAlign = 'left';
-            for (let k = 0; k < Math.floor(w / 26); k++) {
-              const bx = px + 6 + k * 26;
-              c.fillStyle = col; c.fillRect(bx, top + 8, 22, h - 46);
-              c.fillStyle = ink; c.fillRect(bx + 3, top + 18 + (k % 2) * 4, 16, 5);
-              c.fillStyle = 'rgba(255,255,255,0.22)'; c.fillRect(bx + 2, top + 10, 4, h - 52);
-            }
-            c.fillStyle = '#f7f4ea'; c.fillRect(px + w - 44, top + h - 30, 38, 14);
-            text('£1.25', px + w - 42, top + h - 19, 11, '#c8202a', 34);
-          });
-          x += w + 6;
-        }
-      }
-    }
-    // Row 5: travel accessories on peg hooks over a perforated back.
-    {
-      const y0 = 5 * 256;
-      c.fillStyle = '#c9ccce'; c.fillRect(0, y0, 1024, 256);
-      c.fillStyle = '#8d9296'; for (let yy = 8; yy < 256; yy += 25) for (let xx = 8; xx < 1024; xx += 25) c.fillRect(xx, y0 + yy, 3, 3);
-      const items = [['Fast charger', '#1d2227', 'plug'], ['USB-C cable', '#f4f4f0', 'coil'], ['Earphones', '#f4f4f0', 'buds'], ['Travel adapter', '#1f5fb8', 'plug'], ['Power bank', '#1d2227', 'bank'], ['Neck pillow', '#2f6b4f', 'pillow']];
-      for (const yTop of [14, 136]) {
-        let x = 10;
-        while (x < 1024) {
-          const w = 96, h = 106, [name, card, shape] = pick(items);
-          wrap(x, w, (px) => {
-            c.fillStyle = '#6d7275'; c.fillRect(px + w / 2 - 1, y0 + yTop - 12, 2, 14);
-            c.fillStyle = card; c.fillRect(px, y0 + yTop, w, h);
-            c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(px + 8, y0 + yTop + 22, w - 16, h - 46);
-            const ink = card === '#f4f4f0' ? '#1d2227' : '#ffffff', cx = px + w / 2, cy = y0 + yTop + 52;
-            c.fillStyle = shape === 'coil' || shape === 'buds' ? '#e9e9e6' : '#2a2d30'; c.strokeStyle = c.fillStyle; c.lineWidth = 3;
-            if (shape === 'coil') for (let k = 0; k < 3; k++) { c.beginPath(); c.arc(cx, cy, 12 + k * 4, 0, Math.PI * 2); c.stroke(); }
-            else if (shape === 'buds') { c.beginPath(); c.arc(cx - 12, cy, 8, 0, Math.PI * 2); c.arc(cx + 12, cy, 8, 0, Math.PI * 2); c.fill(); }
-            else if (shape === 'plug') { c.fillRect(cx - 14, cy - 12, 28, 26); c.fillStyle = '#c9a25f'; c.fillRect(cx - 8, cy - 22, 4, 10); c.fillRect(cx + 4, cy - 22, 4, 10); }
-            else if (shape === 'bank') c.fillRect(cx - 12, cy - 20, 24, 40);
-            else { c.fillStyle = '#5f8a6f'; c.beginPath(); c.arc(cx, cy, 20, 0.3, Math.PI * 2 - 0.3); c.lineWidth = 12; c.strokeStyle = '#5f8a6f'; c.stroke(); }
-            c.textAlign = 'center'; text(name, cx, y0 + yTop + 16, 11, ink, w - 8); text('£' + pick(['9.99', '12.99', '6.50', '14.99']), cx, y0 + yTop + h - 8, 12, ink, w - 8); c.textAlign = 'left';
-          });
-          x += w + 26;
-        }
-      }
-    }
-    // Row 6: the day's papers, folded, mastheads up.
-    {
-      const y0 = 6 * 256;
-      c.fillStyle = '#16130f'; c.fillRect(0, y0, 1024, 256);
-      const papers = [['The Coast Courier', '#c8202a', 'STORM HALTS FERRIES'], ['Harbour Gazette', '#13283a', 'PIER PLAN APPROVED'], ['EVENING SIGNAL', '#1b1d20', 'FARES TO RISE 4%'],
-        ['The Chronicle', '#1f3f8a', 'NEW TRAM LINE OPENS'], ['WEEKEND POST', '#c8202a', 'GALES TO RETURN']];
-      let x = 2;
-      for (let i = 0; i < 5; i++) {
-        const w = 196, h = 246, [name, col, head] = papers[i];
-        wrap(x, w, (px) => {
-          const top = y0 + 256 - h;
-          c.fillStyle = '#ece9df'; c.fillRect(px, top, w, h);
-          c.fillStyle = col; c.fillRect(px, top, w, 38);
-          c.textAlign = 'center'; text(name, px + w / 2, top + 28, 22, '#ffffff', w - 12, '900', i % 2 ? 'Georgia, serif' : 'sans-serif'); c.textAlign = 'left';
-          text(head, px + 8, top + 66, 22, '#111', w - 16, '900');
-          c.fillStyle = pick(['#6b7f8f', '#8f7a5f', '#4f6b5a']); c.fillRect(px + 8, top + 78, w * 0.55, 80);
-          c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(px + 8, top + 118, w * 0.55, 40);
-          c.fillStyle = '#5d5b57';
-          for (let l = 0; l < 14; l++) c.fillRect(px + 8 + (l < 8 ? w * 0.58 : 0), top + 82 + (l < 8 ? l * 10 : 90 + (l - 8) * 10), (l < 8 ? w * 0.36 : w - 16) * (0.8 + 0.2 * r()), 3);
-          shade(px, top, w, h, 0.2);
-        });
-        x += w + 8;
-      }
-    }
-  });
+  const goods = canvasSheet(1024, 2048, true, c => newsPrint(c,level.adPhotos));
   // Oak-grain laminate, one metre to a tile: long, slightly wavy grain
   // lines over a warm mid oak, with a few darker rays.
   const oak = pattern(512, (c) => {
@@ -3741,59 +3451,7 @@ function hallPatterns(level) {
     }
     for (let i = 0; i < 14; i++) { c.fillStyle = 'rgba(60,34,14,0.12)'; c.fillRect((i * 151) % 512, (i * 89) % 512, 40 + (i * 13) % 50, 2); }
   });
-  // A chiller's face: five glass shelves packed with facings of bottles
-  // (a second rank showing behind) and cans stacked two high, each shelf
-  // lit from its front lip, price strips along the edges.
-  const drinks = canvasSheet(512, 512, true, (c) => {
-    const r = seeded(7311), pick = a => a[Math.floor(r() * a.length)];
-    const back = c.createLinearGradient(0, 0, 512, 0);
-    back.addColorStop(0, '#7f8b92'); back.addColorStop(0.5, '#b4c0c6'); back.addColorStop(1, '#7f8b92');
-    c.fillStyle = back; c.fillRect(0, 0, 512, 512);
-    const kinds = [['#d6e6ef', '#1f6fb2', 'water'], ['#2b1a10', '#c8202a', 'cola'], ['#f0c419', '#1f8a4c', 'lemon'], ['#e2672b', '#ffffff', 'orange'],
-      ['#c8202a', '#ffffff', 'can'], ['#1f5fb8', '#c0c4c8', 'can'], ['#1b1d20', '#f2c14e', 'can'], ['#7fc6a4', '#ffffff', 'tea'], ['#f4f1ea', '#7a3d9a', 'milk'],
-      ['#e9e4d8', '#c8202a', 'can'], ['#8a1c44', '#f2c14e', 'cola']];
-    const bottle = (x, base, w, h, col, label, kind) => {
-      c.fillStyle = kind === 'water' ? 'rgba(190,215,232,0.9)' : col;
-      c.fillRect(x + 1, base - h + 22, w - 2, h - 22);
-      c.beginPath(); c.moveTo(x + 1, base - h + 22); c.lineTo(x + 9, base - h + 8); c.lineTo(x + w - 9, base - h + 8); c.lineTo(x + w - 1, base - h + 22); c.fill();
-      c.fillStyle = kind === 'water' ? '#1f6fb2' : label; c.fillRect(x + 9, base - h, w - 18, 8);
-      c.fillStyle = label; c.fillRect(x + 1, base - 46, w - 2, 22);
-      c.fillStyle = kind === 'milk' ? '#7a3d9a' : col; c.fillRect(x + 4, base - 39, w - 8, 3);
-      c.fillStyle = 'rgba(255,255,255,0.4)'; c.fillRect(x + 4, base - h + 24, 3, h - 28);
-    };
-    const can = (x, base, w, h, col, label) => {
-      c.fillStyle = col; c.fillRect(x, base - h, w, h);
-      c.fillStyle = label; c.fillRect(x, base - h + 13, w, 9);
-      c.fillStyle = '#b9bec2'; c.fillRect(x + 1, base - h, w - 2, 3);
-      c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(x + 3, base - h + 3, 3, h - 6);
-      c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(x + w - 4, base - h, 4, h);
-    };
-    for (let s = 0; s < 5; s++) {
-      const y0 = s * 102.4, base = y0 + 96;
-      let x = 1;
-      while (x < 511) {
-        const [col, label, kind] = pick(kinds), n = 2 + Math.floor(r() * 4);
-        for (let k = 0; k < n && x < 511; k++) {
-          const w = 26;
-          if (kind === 'can') {
-            for (const t of [0, 1]) can(x, base - t * 39, w, 38, col, label);
-          } else {
-            const h = kind === 'milk' ? 70 : kind === 'water' ? 80 : 76;
-            bottle(x, base - 5, w, h, col, label, kind);
-            c.fillStyle = 'rgba(10,14,18,0.55)'; c.fillRect(x, base - 5 - h, w, h);
-            bottle(x, base, w, h, col, label, kind);
-          }
-          x += w + 1;
-        }
-      }
-      const glow = c.createLinearGradient(0, y0, 0, base);
-      glow.addColorStop(0, 'rgba(255,255,255,0.35)'); glow.addColorStop(0.25, 'rgba(255,255,255,0)'); c.fillStyle = glow; c.fillRect(0, y0, 512, base - y0);
-      // Glass shelf, its lit front lip and the price strip.
-      c.fillStyle = '#8f9aa0'; c.fillRect(0, base, 512, 3);
-      c.fillStyle = '#fffbe8'; c.fillRect(0, base + 3, 512, 3);
-      for (let x2 = 10; x2 < 500; x2 += 64) { c.fillStyle = '#f2d23a'; c.fillRect(x2, base, 26, 6); }
-    }
-  });
+  const drinks = canvasSheet(512, 512, true, drinkPrint);
   const P = {
     mat: indoor(new THREE.MeshStandardMaterial({ map: ribs, roughness: 0.7 }), 0.5, 'mat'),
     perf: indoor(new THREE.MeshStandardMaterial({ map: perf, color: 0xc4c9cd, metalness: 0.9, roughness: 0.42, alphaTest: 0.5 }), 0.25, 'steel'),
@@ -3814,7 +3472,7 @@ function hallPatterns(level) {
     ceiling: indoor(new THREE.MeshStandardMaterial({ map: tiles, color: 0x3b4043, metalness: 0.3, roughness: 0.6 }), 0.4),
     goods: indoor(new THREE.MeshStandardMaterial({ map: goods, roughness: 0.55 }), 0.3),
     oak: indoor(new THREE.MeshStandardMaterial({ map: oak, roughness: 0.42 }), 0.3),
-    drinks: indoor(new THREE.MeshStandardMaterial({ map: drinks, emissive: 0xffffff, emissiveMap: drinks, emissiveIntensity: 1.15, roughness: 0.4 }), 0.3),
+    drinks: indoor(new THREE.MeshStandardMaterial({ map: drinks, roughness: 0.38 }), 0.3),
     lists: new Map(),
   };
   P.make = indoor;
@@ -4888,13 +4546,11 @@ function infoDeskBody(d, level, quad, svc) {
   for (const u of [mx0 + 0.03, mcx - 0.12, mx1 - 0.03]) {
     d.box(u, (top - 0.03)/2, z - 0.076, 0.032, top - 0.03, 0.35, solid, 'laminate');
   }
-  d.box(mcx, 0.58, zf - 0.006, mw - 0.02, 0.96, 0.004, dark, 'powder');
+  d.box(mcx, 0.585, zf - 0.014, mw - 0.02, 0.97, 0.012, dark, 'powder');
   for (let i = 0; i < 3; i++) {
     const pw = mw / 3, cx = mx0 + (i + 0.5) * pw;
     d.box(cx, 0.585, zf - 0.002, pw - 0.008, 0.95, 0.012, new THREE.Color(solid).multiplyScalar(0.985 + 0.015 * i), 'laminate', 0.003);
   }
-  // A light line in the toe recess washes the floor in front.
-  d.box(mcx, 0.097, zf - 0.05, mw - 0.1, 0.006, 0.02, glow(0xfff1dc, 1.2), 'light');
   d.box(mcx, top - 0.015, z - 0.01, mw + 0.02, 0.03, 2 * hd + 0.03, solid, 'laminate', 0.006);
   d.add(new THREE.CylinderGeometry(0.02, 0.02, mw + 0.02, 12).rotateZ(halfPi).translate(mcx, top - 0.012, zf + 0.022), oak, 'laminate');
   // Accessible section. The modesty panel is 450 mm behind the oak edge.
@@ -5003,7 +4659,7 @@ function infoDeskBody(d, level, quad, svc) {
     const cx = rack-0.2+i*0.2, y = 0.35+r*0.226;
     const route = [[4,5,4],[1,2,3],[0,0,1]][r][i];
     d.box(cx,y,zf+0.030,0.18,0.006,0.03,0xadb5b7,'glass');
-    d.box(cx,y+0.036,zf+0.043,0.18,0.068,0.004,0xd8e4ea,'glass');
+    d.box(cx,y+0.0365,zf+0.043,0.18,0.067,0.004,0xd8e4ea,'glass');
     d.box(cx,y+0.102,zf+0.024,0.102,0.198,0.015,0xdad7ca,'laminate');
     svc('guide'+route,0.101,0.197,faceMatrix(cx,y+0.102,zf+0.0321,0));
   }
@@ -5043,7 +4699,7 @@ function caseServices(d, P, quad, svc) {
     const part = (w, h, depth, dx, y, off, color, kind) => d.add(new THREE.BoxGeometry(w, h, depth).translate(dx, y, off + depth / 2).applyMatrix4(m), color, kind);
     const face = (id, w, h, dx, y, off, glowing) => svc(id, w, h, m.clone().multiply(new THREE.Matrix4().makeTranslation(dx, y, off)), { glow: glowing });
     P.add(P.steel, new THREE.BoxGeometry(0.74, 1.9, 0.03).translate(0, 1.37, 0.015).applyMatrix4(m));
-    part(0.46, 0.36, 0.008, 0, 1.52, 0.03, 0x101214, 'laminate');
+    part(0.40, 0.29, 0.008, 0, 1.52, 0.03, 0x101214, 'laminate');
     face('tvmUI', 0.4, 0.29, 0, 1.52, 0.0385, true);
     for (const v of [-1, 1]) {
       part(0.48, 0.035, 0.035, 0, 1.52 + v * 0.1625, 0.03, 0x0c0d0e, 'laminate');

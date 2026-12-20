@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { canvasDocument, loadMap } from './depot_fixture.mjs';
 import { GlassBreak } from '../../src/world/GlassBreak.js';
 import { arrivals, bulletin, cafeCloses, cafeHours, cafeOpens, junctionCallingAt, nightLine, pierService, sailings, stationAngles,
-  stops, tramFares, vesselDrums, vesselLabel, vesselName } from '../../src/world/maps/TidewayService.js';
+  luggage, stops, tramFares, vesselDrums, vesselLabel, vesselName } from '../../src/world/maps/TidewayService.js';
 import { counters, operatorDoor, parkedStools, ticketDesk, worktop } from '../../src/world/maps/TidewayKiosks.js';
 import { drawLineMap, drawPoster, drawTicketScreen } from '../../src/world/maps/TidewayArtwork.js';
 import { keycaps, terminalPrint } from '../../src/world/maps/TidewayStationery.js';
@@ -126,20 +126,37 @@ test('Staff entries open onto the service well, with a clear route behind the pa
   }
 });
 
+test('Every baggage door has a unique number and a status accounted for at the pay station', () => {
+  const doors=luggage.banks.flat(2);
+  assert.equal(doors.length,83);
+  const free=doors.filter(d=>d.available);
+  assert.equal(free.length,51);
+  assert.equal(luggage.summary,free.length+' of '+doors.length+' free');
+  for (const column of luggage.banks.flat()) {
+    for (const d of column) assert.equal(column.length,({S:6,M:3,L:2})[d.size]);
+  }
+  for (const [i,d] of doors.entries()) assert.equal(d.number,String(i+1).padStart(2,'0'));
+});
+
 test('The station keyboards leave room for the casing and the printed guides use the service names', () => {
   const pad = keycaps(0.314,0.099);
   pad.computeBoundingBox();
   const { min, max } = pad.boundingBox;
   assert(min.x > -0.157 && max.x < 0.157 && min.y > -0.05 && max.y < 0.05);
   assert(min.z === 0 && max.z < 0.005 && max.z > 0.004);
-  const cells = {}, blank = () => {};
+  const cells = {}, boxes = [], blank = () => {};
   let texts;
   terminalPrint((id,x,y,w,h,draw) => {
     assert(x >= 0 && y >= 896 && x+w <= 1024 && y+h <= 1024);
+    for (const [key,u,v,a,b] of boxes) {
+      assert(x+w <= u || u+a <= x || y+h <= v || v+b <= y, id+' overlaps '+key);
+    }
+    boxes.push([id,x,y,w,h]);
     cells[id] = texts = [];
     draw();
   },blank,t => texts.push(t),blank,blank);
   assert(cells.keys.includes('Enter') && cells.keys.includes('Esc'));
+  for (const ch of '0123456789SML') assert.deepEqual(cells['locker'+ch],[ch]);
   assert.equal(pad.attributes.position.count, 8*(cells.keys.length+1)); // plus space bar
   assert(cells.guide0.includes(pierService[1]) && cells.guide0.includes('Pier ' + pierService[3]));
   assert(cells.guide4.includes(stops.at(-1)) && cells.guide5.includes(tramFares[2][1]));

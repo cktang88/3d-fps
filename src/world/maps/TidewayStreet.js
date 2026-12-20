@@ -109,13 +109,22 @@ float snNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
   return mix(mix(snHash(i), snHash(i + vec2(1.0, 0.0)), u.x), mix(snHash(i + vec2(0.0, 1.0)), snHash(i + 1.0), u.x), u.y);
 }
-vec3 snTram(float u, float y) {
+vec3 snTram(float u, float y, bool leavesShut, float halfShift) {
   float au = abs(u);
   for (int i = 0; i < 3; i++) {
-    float dd = abs(u - (float(i) - 1.0) * 5.3);
+    float du = u - (float(i) - 1.0) * 5.3, dd = abs(du);
     if (dd < 0.65 && y < 2.41 && y > 0.3) {
       if (dd > 0.6 || y > 2.36) return vec3(0.02);
-      return y < 0.36 ? vec3(0.12) : (y < 1.0 ? vec3(0.18, 0.17, 0.15) : vec3(0.42, 0.4, 0.34));
+      vec3 saloon = y < 1.0 ? vec3(0.18, 0.17, 0.15) : vec3(0.42, 0.4, 0.34);
+      if (!leavesShut) return y < 0.36 ? vec3(0.12) : saloon;
+      // The two 500 mm windows in TidewayTram.leaf have a rubber
+      // surround and a solid maroon panel below the glass.
+      if (y < 0.64 && dd > 0.02) return vec3(0.05, 0.009, 0.009);
+      // Both ends of the ray through the 22 mm reveal must fit inside
+      // the same gasket. Test its midpoint plus the half-width.
+      float edge = abs(abs(du + halfShift) - 0.3225) + abs(halfShift);
+      if (edge > 0.24 || y < 0.69 || y > 2.29) return vec3(0.02);
+      return saloon * 0.8;
     }
   }
   if (y < 0.45) return vec3(0.008);
@@ -155,10 +164,21 @@ vec4 streetNear(vec3 p, vec3 r) {
     for (int k = 0; k < 2; k++) {
       float fz = k == 0 ? 22.75 : 20.25, s = k == 0 ? 1.0 : -1.0;
       if ((p.z - fz) * s > 0.0 && r.z * s < -1e-4) {
-        float t = (fz - p.z) / r.z;
+        float iz = 1.0 / r.z;
+        float t = (fz - p.z) * iz;
         vec3 h = p + t * r;
+        // Only the east car's street side faces the fenced yard.
+        // The glazing is recessed 22 mm and the upper body leans
+        // in 3.5 degrees. At a grazing angle this moves the seam.
+        bool leavesShut = i == 1 && k == 0;
+        if (leavesShut) {
+          t -= (0.022 + 0.06116 * max(h.y - 1.10, 0.0)) * iz;
+          h = p + t * r;
+        }
         float u = h.x - cx;
-        if (t < best && abs(u) < 7.45 && h.y > 0.2 && h.y < 3.06) { best = t; hit = vec4(snTram(u, h.y), 1.0); }
+        if (t < best && abs(u) < 7.45 && h.y > 0.2 && h.y < 3.06) {
+          best = t; hit = vec4(snTram(u, h.y, leavesShut, 0.011 * r.x * iz), 1.0);
+        }
       }
     }
   }

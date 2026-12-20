@@ -29,7 +29,7 @@ const PHOTO_MEAN = {
 
 // Draw a photo slot to cover the rectangle, cropped about the focus point.
 // Reduced-memory presets decode the atlas as a bottom-up ImageBitmap.
-function photo(ctx, tex, name, dx, dy, dw, dh, fx = 0.5, fy = 0.5) {
+export function photo(ctx, tex, name, dx, dy, dw, dh, fx = 0.5, fy = 0.5) {
   const img = tex?.image, i = PHOTOS.indexOf(name);
   if (!img?.width || i < 0 || typeof ctx.drawImage !== 'function') {
     const g = ctx.createLinearGradient?.(0, dy, 0, dy + dh);

@@ -2527,7 +2527,9 @@ function gangway(d, put, x0, x1, y0, y1, z) {
     for (const s of sides) box(u, 1.06, s * 0.96, 0.03, 0.042, 0.108, 0x656e73, 'powder');
     if (i === n) continue;
     const c = (i + 0.5) * bay, centre = at(c, 1.5, 1.072);
-    put('drizzle', centre.x, centre.y, centre.z, bay - 0.094, 1.21, 0, { roll: Math.atan(slope), mirror: !!(i % 2) });
+    // The rolled pane shifts sideways by up to 41 mm at its corners.
+    // Leave 18 mm each side of the joint behind the 130 mm upright.
+    put('drizzle', centre.x, centre.y, centre.z, bay - 0.036, 1.21, 0, { roll: Math.atan(slope), mirror: !!(i % 2) });
     if (i % 2 === 0) {
       box(c, 2.45, 0, 1.14, 0.06, 0.2, 0x60696c, 'powder');
       const diffuser = new THREE.PlaneGeometry(1.08, 0.15).rotateX(halfPi).translate(-c, 2.416, 0);

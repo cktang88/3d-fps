@@ -17,7 +17,7 @@ See the [terminal](TIDEWAY_FIELD.md), [harbour](TIDEWAY_HARBOUR_FIELD.md),
 - [x] Check where water runs, which parts carry weight and where customers and staff could stand.
 - [x] Read the exterior timetable, route strip, machine, booth and shop notices together.
 - [x] Compare the energy thrown by lit signs and pendants with the actual luminous areas.
-- [x] Check twelve standing positions against collision and floor heights.
+- [x] Check twelve standing positions and a separate reflection angle against collision and floor heights.
 - [x] Inspect all six rendered views at 1088 × 612, including the street, checkout and ticket information.
 - [x] Check the revised checkout, office, timetable and street from twelve positions for overlapping faces.
 - [x] Measure where rain reaches the pavement by the counter and where the building keeps the till dry.
@@ -90,6 +90,16 @@ welcome and £0.00, with a separate tilted PIN pad ready for a card.
 The rear cabinet has numbered shutters. Newspapers have their own rack.
 The chiller pulls return to their door stiles at both ends.
 
+To check access, project the shop triangles between y 0.17 and 1.94 m
+onto a floor plan. A 660 mm diameter circle can pass from just inside
+the door behind the island to either side of the till. This held at
+10, 5 and 2.5 mm grid spacing. The window display narrows to about
+475 mm and ends at the crates. Follow the wider aisle past the chillers.
+At eye heights of 1.42, 1.61 and 1.78 m above the tiles, all 270 test
+rays from the clerk and customer positions reached the intended parts.
+Each height used a three-by-three grid on four clerk controls and six
+customer-facing surfaces, including the curved sleeve on the tin.
+
 Three shelves carry eight kinds of bars. The same entry selects each
 wrapper and price ticket. The print extends over the top fold because a
 standing player sees the packets from above. The collection tin by the
@@ -112,6 +122,23 @@ on the dry edge supporting the upper shelf and glass. The extractor is
 over the hot spit and connects to a duct. The window shelf has brackets
 on the mullions. The drinks display uses a second, narrower version of the
 mart chiller.
+
+Look west along the glass from the pavement. The east tram faces the
+fenced yard on this side, so the three sets of doors here stay shut.
+The old reflection showed every door open. The [tram](../../src/world/maps/TidewayTram.js)
+has two 500 mm windows per closed pair, a rubber centre seal and a
+maroon panel below each window. The reflection now includes that
+structure. A ray travelling through the 22 mm recess has to clear both
+edges of a window. Above 1.10 m the body leans in by 3.5°.
+
+Six rays at each of twelve doorways confirmed nine open and three shut
+in the loaded meshes. For the nearest shut pair in `grillGlass`, mirror
+the eye across z 25.65. Aim at x 17.90 ± 0.64, y 0.305 to 2.405, z 22.75
+in 20 mm steps. Compare the reflection's opening to whether each ray
+hits glazing first. Agreement rose from about 52% with an open doorway
+to 6,617 of 6,890 samples (96.0%) with the closed leaves. Small stickers
+and rounded corners remain simplified. The comparison measures shape
+and alignment before rain and lighting.
 
 These are sightline and construction checks on scenery behind glass. The
 shops remain outside the playable route. The clearances are measurements
@@ -210,6 +237,11 @@ poster rail. The latest scan found zero visible pairs with a Street
 caller. A construction check also found 22 inverted box dimensions in
 the original linings, skirting and trim. All are now positive.
 
+The [workplace views](../../tools/qa/workplaces.mjs) include the grill
+window angle. An additional inspection repeated 51 Tideway positions
+at eye heights of 0.52, 1.10, 1.18 and 1.65 m above the starting feet.
+The same overlap test reported zero visible pairs across the 204 eyes.
+
 Run these from the repository root.
 
 ```sh
@@ -242,3 +274,10 @@ horizontal field of view. Let each shot settle for eight frames.
 | West desk hours | −30.38, 0.02, 19.55 | 1.5708 | 0.0132 | 75° |
 | Mart door | −18.24, 0.272, 23.72 | −2.4245 | 0.0178 | 94° |
 | Oblique sight line, geometry only | −21.19, 0.14, 23.77 | 2.6339 | −0.1506 | 76° |
+| Grill reflection | 28, 0.14, 24.84 | 1.9228 | −0.0362 | 54° |
+
+For the reflection angle use `node tools/qa/workplaces.mjs tideway grillGlass --rain`.
+This six-frame inspection sets its own 54° field. The two windows project
+near x 521–560 and y 217–381. Trace the centre seal down to the solid
+lower panels. Compare with the opposite platform side where both cars
+have open doors.

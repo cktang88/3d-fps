@@ -37,7 +37,17 @@ A notice hid part of the penalty-fare poster at the center window. Another close
 
 The fixtures on the center pane previously hung in the air when shot. The two grille faces and bezels, number, instruction, closure notice and four pieces of tape now belong to that pane. The regression shatters it on the loaded map, checks all eleven pieces and its neighboring assembly, then compares restored vertex positions with the originals.
 
+## Buying a paper or leaving a bag
+
+In the [Dickson newsagency photograph](https://commons.wikimedia.org/wiki/File:Interior_of_Dickson_Newsagency_January_2025.jpg) a cover ends at the edge of a copy and catches a different reflection from its neighbour. The [airport shop](https://commons.wikimedia.org/wiki/File:WHSmith_store_at_Ninoy_Aquino_International_Airport.jpg) has bright ceilings and darker shelving. [Refrigerated drinks](https://commons.wikimedia.org/wiki/File:Energy_drinks_in_Thailand.jpg) have shelves at package height and greater density at the front. The [Helsinki kiosk at dusk](https://commons.wikimedia.org/wiki/File:R-kioski_by_Vaasankatu_in_Harju,_Helsinki,_Finland,_2021.jpg) shows how the clear part of a glazed door reveals the shop's depth. The reference shop is open. The Tideway branch closes before this departure, so the register display sleeps, one door secures the triangle and the refrigerated stock stays lit.
+
+At the earlier register view, full-width print repeated continuously behind the upright posts. A strip glowed under every shelf, including the plinth. Each of the new 72 magazine faces fits between the posts. Editions share artwork with the station's [licensed coastal photographs](../ASSET_SOURCES.md#10-tideway-advert-photographs-shipped-2026-12). Publications lean 11° against a backstop, with a retaining lip below. The first shelf is 140 mm above the slab. Books at the top can be withdrawn by the spine. The shorter return has two rows of travel accessories on hooks. The confectionery trays lie below the reader and at the left end of the worktop, clear of the clerk's hand. Keep the two ceiling strips, a recessed light under each head rail and a pair of vertical lamps inside the chilled cabinet. Bottles and cans reflect the light. A few empty facings expose the next bottle in line. Existing texture dimensions and material batches stay the same.
+
+The [keyless locker](https://commons.wikimedia.org/wiki/File:Keyless_locker_001.JPG) has a door identity that remains visible when a user stands close to the lock. The previous screen and bank used independent counts. The payment screen now reads 51 of 83 free. A single plan sets this number, the 83 distinct size and number combinations and all door indicators. Read them from the top down and left to right.
+
 ## Review log
+
+The standard 30-eye overlap check was clean. Moving up to the desks and lowering the viewpoint exposed 38 coplanar pairs from 153 eyes. The overlaps came from the top and bottom of the island cladding, tram post guards, leaflet holders, desk panels, ticket-screen bezel and pier luminaire caps. Provision for the shadow joints, thickness of the backing and separate end caps removes those conflicts. A second check from the 51 work positions at standing, crouched, prone and 1.18 m seated heights found zero pairs.
 
 At 60° the near lip of the counter broke into a dashed dark line. The original 4 mm raised trim projected to less than a pixel in the direction of foreshortening. The oak now has a half-round section tangent to the top and underside and a 12 mm flat inlay behind it. Compare the same edge at the end of the west counter.
 
@@ -52,7 +62,10 @@ Follow [the street and platform](TIDEWAY_STREET_FIELD.md) to [the harbour, tram 
 With the [QA runner](../../tools/qa/runner.mjs) running, review both the images and their recorded eye positions.
 
 ```sh
-node --test tools/qa/tideway_service.test.mjs
+node --test tools/qa/tideway_service.test.mjs tools/qa/tideway_news.test.mjs
+node tools/qa/workplaces.mjs tideway --overlap
+node tools/qa/workplaces.mjs tideway newsDoor newsRegister newsRack newsTurn newsFront titles chiller chargers --zoom
+node tools/qa/workplaces.mjs tideway luggage lockerPay lockerTurn grillGlass --zoom
 node tools/qa/workplaces.mjs tideway arrival arrivalTurn sales changes counterEnd staffTurn
 node tools/qa/workplaces.mjs tideway ticketWindow espresso lowBay assistance duty agent --zoom
 node tools/qa/workplaces.mjs tideway transfer departures machines

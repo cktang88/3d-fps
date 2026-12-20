@@ -919,7 +919,7 @@ function arcadeLights(d) {
     // Between the cross beams at x = 2.25, 4.5, 6.75 and 9 m.
     for (const [a, b] of [[3.9, 4.42], [4.58, 6.67], [6.83, 8.5]]) {
       const x = s * (a + b) / 2, w = b - a, z = -17.62;
-      d.box(x, ys - 0.045, z, w, 0.09, 0.12, 0xd8dbd8, 'powder', 0.006);
+      d.box(x, ys - 0.045, z, w - 0.016, 0.09, 0.12, 0xd8dbd8, 'powder', 0.006);
       d.box(x, ys - 0.06, z - 0.0605, w - 0.03, 0.045, 0.002, lit(0xfff3e4, 2.0), 'light');
       for (const e of [-1, 1]) d.box(x + e * (w / 2 - 0.004), ys - 0.045, z, 0.008, 0.094, 0.124, 0x9aa0a2, 'metal');
     }

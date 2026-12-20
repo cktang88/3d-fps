@@ -28,6 +28,8 @@ Six downward-facing diffusers occupy 0.97 m² in total. Previously 11.38 m² of 
 
 The first close view of the new walkway exposed two more problems. The lower truss chords extended half a bay past the last diagonal. End posts now tie them to the floor and the diagonals end at the posts. The wider landing has short returns closing the 60 mm gaps beside the ramp mullions.
 
+The window bars stay plumb while the glass follows the slope. Tilting a 1.21 m pane shifted each corner sideways by up to 41 mm. Extending the wet surface by 29 mm on each side tucks its corners 4.7–6.6 mm behind the bars on all ten panes. At 1088 × 612 the corrected edges covered 75 previously bare sample points in `transfer` and 23 in `elbow`. Extending them farther to the centres of the uprights reached no additional visible points in either view.
+
 A dark patch below a window in the same view prompted a check of the west flood. A ray at pixel (496, 310) reached the panel at (−34.13, 7.18, −28.85). The point light representing the flood was inside the ramp, 410 mm behind the inner face. The two real lamp positions in the model have a clear line to the panel, and the centre of each beam reaches the ramp roof first. The light now sits in the open, three metres along that beam at (−34, 10.56, −28.07). The quay-facing lamp has its own short arm to clear the post. Check the feeder box, base bolts and hangers against the pole, footing and housings.
 
 ## Check the berth

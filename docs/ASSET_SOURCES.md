@@ -422,7 +422,8 @@ The following alternative sunset references are also Poly Haven, CC0. Each has a
 from Poly Haven backplate photographs. Licence: CC0 (Poly Haven publishes every asset, backplates included, under CC0; https://polyhaven.com/license).
 Each image was fetched from Poly Haven's CDN at 1600 px wide
 (`https://cdn.polyhaven.com/asset_img/backplates/<asset>/<photo>.jpg?width=1600`), then cropped, scaled and converted
-to WebP. `TidewayArtwork.js` uses them as the backgrounds of the made-up adverts on the posters. No brands or
+to WebP. `TidewayArtwork.js` uses them as the backgrounds of the made-up adverts on the posters.
+`TidewayNews.js` reuses the same crops on magazines, paperbacks and newspaper front pages in Harbour News. No brands or
 trademarks appear in any crop, and no recognisable people (slot 14 has one distant figure on the beach, a few pixels
 tall).
 
