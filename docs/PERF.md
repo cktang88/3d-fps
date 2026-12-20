@@ -301,8 +301,8 @@ when their dimensions and orientation differ. The verifier compares
 the original float bits, both signs of zero, half floats and normalized
 shorts. No coordinate rounding or additional distance cutoff is needed.
 
-On Tideway the page worker starts after the game installs the contact
-atlas. The original meshes stay available for window registration and
+On Tideway the page worker starts after contact lighting, shadow
+consolidation and the final tile ordering. The original meshes stay available for window registration and
 the room survey. After that survey the panes keep their two distances
 and release the source arrays. Each draw expands the camera's selection
 into one reusable 768 KiB element buffer. The shader fetches the exact
@@ -315,9 +315,10 @@ Use `?map=tideway&meshpages=0` to compare ordinary buffers. Under
 and `bounds` the culling boxes, all in bytes. The optional SIMD
 `arena` **includes** the tables, topology, draw buffer, projection
 cache and alignment.
-Count it once. A cold Chromium run including the local font outlines
-used 92,540,976 source bytes, 11,091,968 table bytes, 1,877,899
-topology bytes and 515,304 bytes of bounds. This reduces storage after
+Count it once. A cold Chromium run including local font outlines
+converted 69 meshes in 40 groups. It used 105,558,982 source bytes,
+14,659,584 table bytes, 2,464,212 topology bytes and 669,624 bytes
+of bounds. The SIMD arena occupied 18,087,936 bytes. This reduces storage after
 loading. The worker still needs the source mesh during construction.
 
 There is a second way the originals can stay resident. The 4096 × 1752
@@ -329,7 +330,8 @@ chunks of at most 1 MiB, yielding on a time budget. This releases the
 7,681,020 unused bytes without changing the image or its receivers.
 The active geometry totals above already omit these unused bytes.
 `level.pageStats.releasedCharts` reports the actual backing-store saving
-for a browser load. It must not be subtracted again.
+for a browser load. The wider conversion released 8,783,016 bytes in
+Chromium. The geometry saving already includes those bytes.
 
 If the page worker is unavailable the original draw path remains valid.
 Without WebAssembly SIMD the same data expands in JavaScript. Rebuild
@@ -357,7 +359,19 @@ node --test tools/perf/static_pages.test.mjs tools/perf/page_draws.test.mjs
 node tools/perf/tideway_batches.mjs --original
 node tools/perf/tideway_batches.mjs --scalar
 node tools/perf/tideway_batches.mjs
+npm run build
+node tools/perf/tideway_pixels.mjs --width=512 --quality=0 --no-zoom
+node tools/perf/tideway_pixels.mjs --width=1920 --quality=2 --out /tmp/tideway-frames
 ```
+
+The pixel test uses two isolated browser contexts and starts each with
+empty caches. Check the reflection cells from the first load, including
+the overhead canopy as seen from the water. A wet deck calls the steel
+material's shader hook and must keep its own vertex source. Sharing the
+steel reader there once made the canopy disappear from the reflection.
+The Low run matched all 6,291,456 reflection bytes and all eight 512 × 288
+frames, with rain enabled and simulation time fixed. Both runs used the
+rain roof target and registered 353 window depth stops.
 
 ### Reflection capture and weapons
 

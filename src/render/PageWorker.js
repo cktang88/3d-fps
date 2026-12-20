@@ -1,19 +1,26 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 import { packPages } from './StaticPages.js';
+import { joinSources } from './PageSources.js';
 import { clusterBoxes } from './ClusterBoxes.js';
 
-// Use an unmodified stream for both bounds and page construction. In
-// particular, keep the LOD tail out of the bounding sphere calculation.
+// Keep the LOD tail out of the sphere calculation. Cluster bounds use
+// the original elements of this draw only, including any LOD tail.
+function measure(sources, s) {
+  const positions = sources[s.base].attributes.position;
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(positions, 3));
+  g.computeBoundingSphere();
+  const boxes = s.step ? clusterBoxes(s.index, positions, s.step) : new Float32Array();
+  return {boxes, sphere:g.boundingSphere};
+}
+
 self.onmessage = ({data}) => {
   try {
-    const {attributes, index, ends, step} = data;
+    const {attributes, index, ends} = joinSources(data);
     const pages = packPages(attributes, index, ends);
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(attributes.position, 3));
-    g.computeBoundingSphere();
-    const boxes = clusterBoxes(index, attributes.position, step);
+    const bounds = data.map(s => measure(data, s));
     const transfer = Object.values(pages).map(a => a.buffer);
-    self.postMessage({ pages, boxes, sphere:g.boundingSphere }, [...transfer, boxes.buffer]);
+    self.postMessage({pages,bounds}, [...transfer, ...bounds.map(b=>b.boxes.buffer)]);
   } catch (error) {
     self.postMessage({error:String(error)});
   }

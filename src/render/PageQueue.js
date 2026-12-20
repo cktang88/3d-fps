@@ -1,6 +1,7 @@
 import { Box3, BufferAttribute, BufferGeometry, Sphere, Vector3 } from 'three';
 import { TaskBudget } from '../core/TaskBudget.js';
-import { pageTextures, readPages } from './PageShader.js';
+import { pageTextures, pageFormat, readPages } from './PageShader.js';
+import { pageSources } from './PageSources.js';
 import { pageArena } from './PageIndices.js';
 
 function createWorker() {
@@ -26,81 +27,56 @@ function request(worker, message, transfer) {
   });
 }
 
-// Only the dedicated, rigid, single-material detail meshes have this
-// layout. Breakable glass has writable vertices and no part table.
-function eligible(mesh, ends) {
-  const g = mesh.geometry, m = mesh.material;
-  if (!ends || (!mesh.userData.rigidDetail && !mesh.userData.clusterRun) ||
-      g.index?.count < 12000 || !g.index || g.groups.length || mesh.castShadow ||
-      m.wireframe || m.displacementMap || m.userData.windMargin || m.userData.glassAttach) return false;
-  const a = g.attributes;
-  if (!a.position || !a.normal || !a.color || a.position.count !== ends.at(-1)) return false;
-  for (const [name, attr] of Object.entries(a)) {
-    if (attr.isInterleavedBufferAttribute || attr.count !== a.position.count) return false;
-    switch (name) {
-      case 'position': case 'uv':
-        if (!(attr.array instanceof Float32Array) || attr.itemSize !== (name === 'position' ? 3 : 2)) return false;
-        break;
-      case 'color': case 'wireRadius':
-        if (!attr.isFloat16BufferAttribute || attr.itemSize !== (name === 'color' ? 3 : 1)) return false;
-        break;
-      case 'normal':
-        if (!attr.normalized || !(attr.array instanceof Int16Array) || attr.itemSize !== 3) return false;
-        break;
-      case 'ironContact':
-        if (!attr.normalized || !(attr.array instanceof Uint16Array) || attr.itemSize !== 2 || a.wireRadius) return false;
-        break;
-      default: return false;
-    }
-  }
-  return true;
-}
-
-async function encode(worker, mesh, ends, budget) {
-  const g = mesh.geometry, attributes = {};
-  const transfer = [];
+async function encode(worker, {parts}, budget) {
+  const transfer = [], sources = [];
   // Keep inputs for glass registration, depth queries and worker recovery.
-  // Copy the actual attribute view, never its entire backing atlas.
-  for (const [name, a] of Object.entries(g.attributes)) {
-    attributes[name] = a.array.slice();
-    transfer.push(attributes[name].buffer);
-    if (budget.spent) await budget.pause();
+  // Copy the actual view, never its entire backing atlas.
+  for (const {original:g, base, count, step, ends} of parts) {
+    let attributes;
+    if (base === sources.length) {
+      attributes = {};
+      for (const [name, a] of Object.entries(g.attributes)) {
+        attributes[name] = a.array.slice();
+        transfer.push(attributes[name].buffer);
+        if (budget.spent) await budget.pause();
+      }
+    }
+    const index = g.index?.array.slice();
+    if (index) transfer.push(index.buffer);
+    sources.push({attributes, index, base, count, step, ends});
   }
-  const index = g.index.array.slice();
-  transfer.push(index.buffer);
-  const step = (mesh.material.userData.wireMinPx ? 48 : 96) * 3;
-  const result = await request(worker, {attributes, index, ends, step}, transfer);
-  return {mesh, original:g, step, ...result};
+  return request(worker, sources, transfer);
 }
 
-// Start after contact UVs have been attached. Do not touch the live scene
-// until lighting, visibility and all mutable glass links are complete.
+// Start after shadow consolidation and draw-range preparation, which
+// can reorder static index arrays. Keep the live scene intact until
+// all glazing and PVS registrations have finished.
 export async function queuePages(level, factory = createWorker) {
   const results = [];
   const budget = new TaskBudget();
   let worker, error;
   try {
-    for (const mesh of level.group.children) {
-      const ends = mesh.userData.detailEnds;
-      if (!ends) continue;
-      delete mesh.userData.detailEnds;
-      if (!eligible(mesh, ends)) continue;
+    for (const group of pageSources(level)) {
       worker ??= factory();
-      results.push(await encode(worker, mesh, ends, budget));
+      const {pages, bounds} = await encode(worker, group, budget);
+      // Smooth single-use surfaces can be smaller as plain arrays.
+      const bytes = Object.values(pages).reduce((n,a) => n + a.byteLength, 0);
+      if (!group.parts[0].ends && bytes >= group.source) continue;
+      results.push({...group, pages, bounds});
     }
   } catch (e) {
     error = String(e);
     // Originals are all intact, even when an in-flight transfer failed.
-    for (const mesh of level.group.children) delete mesh.userData.detailEnds;
   } finally {
+    for (const mesh of level.group.children) delete mesh.userData.detailEnds;
     worker?.terminate();
   }
   return {results, error};
 }
 
-function install(mesh, {original, pages, boxes, step, sphere}) {
-  const g = new BufferGeometry(), textures = pageTextures(pages);
-  g.boundingSphere = new Sphere().copy(sphere);
+function install({mesh, original, count, offset, step}, {boxes, sphere}, pages) {
+  const g = new BufferGeometry();
+  g.boundingSphere = new Sphere().copy(original.boundingSphere ?? sphere);
   g.boundingBox = original.boundingBox?.clone() ?? null;
   g.setDrawRange(original.drawRange.start, original.drawRange.count);
   // Three r186 otherwise forces flat shading on standard materials with
@@ -111,35 +87,41 @@ function install(mesh, {original, pages, boxes, step, sphere}) {
     bounds.expandByPoint(point.fromArray(boxes, i));
     bounds.expandByPoint(point.fromArray(boxes, i + 3));
   }
-  g.pages = { ...pages, floats:new Float32Array(pages.values.buffer, pages.values.byteOffset, pages.values.length),
-    textures, count:original.index.count, boxes, bounds:bounds.expandByScalar(.003), step, list:[] };
-  readPages(mesh.material, textures);
-  g.addEventListener('dispose', () => {
-    textures.pageHeaders.value.dispose();
-    textures.pageValues.value.dispose();
-  });
+  g.pages = { ...pages, count, offset, boxes, bounds:bounds.expandByScalar(.003), step, list:[] };
   mesh.geometry = g;
 }
 
 export function installPages({results, error}, module) {
   const stats = {meshes:0, source:0, tables:0, topology:0, bounds:0};
-  const arena = pageArena(results, module);
-  if (arena) stats.arena = arena.bytes;
   if (error) stats.error = error;
-  for (const result of results) {
-    const {mesh, original, pages, boxes} = result;
-    if (mesh.geometry !== original || !mesh.parent) continue;
-    install(mesh, result);
-    mesh.geometry.pages.arena = arena;
-    stats.meshes++;
-    stats.source += original.index.array.byteLength;
-    for (const a of Object.values(original.attributes)) stats.source += a.array.byteLength;
+  // A material can only switch if all of its original users are intact.
+  const ready = results.filter(r => r.parts.every(({mesh, original}) => mesh.parent && mesh.geometry === original));
+  const arena = pageArena(ready, module);
+  if (arena) stats.arena = arena.bytes;
+  for (const {parts, source, pages, bounds} of ready) {
+    const first = parts[0], textures = pageTextures(pages);
+    const format = pageFormat(first.original.attributes);
+    const floats = new Float32Array(pages.values.buffer, pages.values.byteOffset, pages.values.length);
+    const data = {...pages, arena, textures, format, floats};
+    readPages(first.mesh.material, textures, format);
+    let users = parts.length;
+    function release() {
+      this.removeEventListener('dispose', release);
+      if (--users) return;
+      textures.pageHeaders.value.dispose();
+      textures.pageValues.value.dispose();
+    }
+    for (let i=0; i<parts.length; i++) {
+      install(parts[i], bounds[i], data);
+      parts[i].mesh.geometry.addEventListener('dispose', release);
+      stats.bounds += bounds[i].boxes.byteLength;
+    }
+    stats.meshes += parts.length;
+    stats.source += source;
     stats.tables += pages.headers.byteLength + pages.values.byteLength;
     stats.topology += pages.local.byteLength + pages.spans.byteLength;
-    stats.bounds += boxes.byteLength;
   }
-  // The promise may outlive scene setup. Do not let it pin the source
-  // meshes after glass.prepareDepths has released its own references.
+  // Neither the queue nor the disposal callbacks retain the original arrays.
   results.length = 0;
   return stats;
 }

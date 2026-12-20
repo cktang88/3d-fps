@@ -31,7 +31,10 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] [Audit Tideway geometry](PERF.md#tideway-geometry-storage) by mesh and stream. Include lighting coordinates, identify shared buffers and separate texture storage.
 - [x] Replace twelve large, immutable Tideway detail buffers with [shared vertex and triangle patterns](PERF.md#tideway-geometry-storage). Check the full near and far index order, every attribute bit, rain cover and cold and restored reflections. Include the integer textures and report draw scratch separately.
 - [x] Profile the default and optional FastRender paths over 21 moving views. Compare CPU visibility for different fields of view, mirrored objects, both windings, cache conflicts and crossings behind the camera.
-- [ ] Check the remaining Tideway building, platform and vehicle buffers, including any retained copies. Verify native and zoomed pixels, all reflection cells and window interactions again after compression.
+- [x] Extend packing to 69 Tideway building, platform and vehicle meshes. Include shared tram shadow positions, retained contact charts and all reflection cells. Check the same eight cold views, including the canopy.
+- [x] [Reject hidden groups on all six maps](PERF.md#visibility-inside-a-batch). Check 106 camera positions and compare the entire rendered buffer in eight Keel views.
+- [ ] Verify native and zoomed pixels and window interactions again after the wider conversion.
+- [ ] Measure how much shading is hidden behind large surfaces. Check GPU work, additional CPU time and pixel equality across all six maps.
 - [ ] Exercise live automatic quality changes, including a night map without sunlight. Count shader links and texture reallocations.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.

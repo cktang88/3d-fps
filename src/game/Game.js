@@ -207,10 +207,6 @@ export class Game {
     if (this.level.contactInfo?.installed) {
       for (const light of this.level.interiorLights) light.userData.contactShadow = true;
     }
-    // Lighting, navigation and glass still see the unmodified level.
-    // Compress immutable batches in parallel with the rest of setup.
-    const pages = this.mapId === 'tideway' && new URLSearchParams(location.search).get('meshpages') !== '0'
-      ? Promise.all([queuePages(this.level), loadPageIndices()]) : null;
     this.assets.decodeAheadFor(this.level.group); // the level's textures decode off the main thread (core/Assets.js)
     await yieldTask();
     await this.level.setupEnvironment(sky.hdr, sky);
@@ -221,6 +217,10 @@ export class Game {
     consolidateStaticShadows(this.level.group); // perf: ~70 static shadow draws -> a handful
     await yieldTask();
     this.level.prepareDrawRanges();
+    // Lighting, navigation and glass still see the unmodified level.
+    // Compress immutable batches in parallel with the rest of setup.
+    const pages = this.mapId === 'tideway' && new URLSearchParams(location.search).get('meshpages') !== '0'
+      ? Promise.all([queuePages(this.level), loadPageIndices()]) : null;
     this.shadowCache.light = this.level.sun; this.shadowCache.invalidate();
     // Perf: precomputed visibility (render/Pvs.js, baked by tools/perf/bake_pvs.mjs).
     this.pvs = new Pvs(this);

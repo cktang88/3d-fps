@@ -10,7 +10,7 @@ function override(pages, material) {
   let m = overrides.get(material);
   if (!m) {
     m = material.clone();
-    readPages(m, pages.textures);
+    readPages(m, pages.textures, pages.format);
     overrides.set(material, m);
     const release = () => {
       material.removeEventListener('dispose', release);
@@ -53,8 +53,9 @@ export function pageDraws(direct) {
           const to = Math.min(end, from + stream.count - n);
           if (pages.arena) {
             const {spans, local} = pages;
-            pages.arena.expand(spans.byteOffset, spans.length / 3 - 1, local.byteOffset, stream.array.byteOffset + n * 4, from, to);
-          } else expandIndices(pages, stream.array, n, from, to);
+            pages.arena.expand(spans.byteOffset, spans.length / 3 - 1, local.byteOffset, stream.array.byteOffset + n * 4,
+              pages.offset + from, pages.offset + to);
+          } else expandIndices(pages, stream.array, n, pages.offset + from, pages.offset + to);
           n += to - from;
           from = to;
           if (n === stream.count || !join || k + 2 === length) {

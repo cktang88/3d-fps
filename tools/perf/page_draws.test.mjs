@@ -99,7 +99,7 @@ for (const simd of [false,true]) test((simd ? 'SIMD' : 'Scalar') +
   assert.deepEqual(render(o,cover), [...ids.slice(3)]);
   assert.notEqual(materials[0], cover);
   assert.equal(materials[0].side, T.DoubleSide);
-  const shader = {vertexShader:'void main() {}', uniforms:{}};
+  const shader = {vertexShader:'void main() {}', uniforms:{}, defines:materials[0].defines};
   materials[0].onBeforeCompile(shader);
   assert.match(shader.vertexShader,/readPage\(uint\(gl_VertexID\)/);
   assert.equal(shader.uniforms.pageValues.value.image.data, next.pages.values);
@@ -166,5 +166,90 @@ test('SIMD projection agrees with full precision positions across cameras, windi
     assert(expected.length > 0 && expected.length < g.index.count * .9);
     o.geometry = compressed;
     assert.deepEqual(h.render(o).map(id => id/128), expected);
+  }
+});
+
+function cars() {
+  const group = new T.Group(), m = new T.MeshPhysicalMaterial({vertexColors:true});
+  const instances = [];
+  for (let i=0; i<2; i++) {
+    const g = new T.BufferGeometry();
+    const box = new T.BoxGeometry();
+    const n = 24*25;
+    const p = new T.BufferAttribute(new Float32Array(3*n), 3);
+    const norm = p.clone(), tint = p.clone();
+    for (let v=0; v<n; v++) {
+      p.copyAt(v,box.attributes.position,v%24).setX(v,i*100+Math.floor(v/24));
+      norm.copyAt(v,box.attributes.normal,v%24);
+      tint.setXYZ(v,.014925,i*.5,.099999);
+    }
+    g.setAttribute('position',p).setAttribute('normal',norm).setAttribute('color',tint);
+    g.setIndex(new T.BufferAttribute(Uint16Array.from({length:36*25},
+      (_,k)=>Math.floor(k/36)*24+box.index.getX(k%36)),1));
+    const mesh = new T.Mesh(g,m);
+    mesh.name = 'tramPaint';
+    mesh.userData.rigidDetail = true;
+    const short = new T.BufferGeometry();
+    for (const [key,a] of Object.entries(g.attributes)) short.setAttribute(key,a);
+    short.setIndex([0,1,2, 4,6,7]);
+    const proxy = mesh.userData.shadowProxy = new T.Mesh(short,m);
+    proxy.castShadow = true;
+    mesh.add(proxy);
+    group.add(mesh);
+    instances.push(mesh,proxy);
+  }
+  return {mapId:'tideway', group, instances, m};
+}
+
+test('two tram bodies and their shadow proxies retain distinct draws and share one material',async () => {
+  const scene = cars();
+  const {instances,m} = scene;
+  const indices = instances.map(o=>o.geometry.index.array);
+  const {render, flags} = harness();
+  flags.triangles = false;
+  const stats = installPages(await queuePages(scene,factory));
+  assert(!stats.error);
+  assert.equal(stats.meshes,4);
+  assert.equal(stats.source, 2 * (3*600*12 + 900*2 + 6*2));
+  const first = instances[0].geometry.pages;
+  let disposed = 0;
+  first.textures.pageValues.value.addEventListener('dispose',()=>disposed++);
+  for (let k=0;k<instances.length;k++) {
+    const o=instances[k], g=o.geometry;
+    assert.equal(o.material,m);
+    assert.equal(g.pages.textures, first.textures);
+    assert.equal(g.pages.values, first.values);
+    const ids = [...indices[k]].map(v=>(Math.floor(v/24)+(k>>1)*25)*128+v%24);
+    assert.deepEqual(render(o), ids);
+    g.setDrawRange(3,3);
+    assert.deepEqual(render(o), ids.slice(3,6));
+    g.dispose();
+    assert.equal(disposed,+(k===3));
+  }
+});
+
+test('a writable or replaced user of a shared material keeps the entire material ordinary',async () => {
+  const a = cars();
+  a.m.userData.glassAttach = true;
+  assert.equal(installPages(await queuePages(a,factory)).meshes,0);
+  const b = cars();
+  const job = await queuePages(b,factory);
+  b.instances[0].geometry = b.instances[0].geometry.clone();
+  assert.equal(installPages(job).meshes,0);
+  assert(b.instances.every(o=>o.geometry.attributes.position));
+});
+
+test('a wet deck borrowing the steel shader keeps its own vertex source at first compile', async () => {
+  const scene = cars(), base = scene.m;
+  base.onBeforeCompile = shader => { shader.uniforms.steel = {value:1}; };
+  const deck = base.clone();
+  deck.onBeforeCompile = shader => base.onBeforeCompile(shader);
+  installPages(await queuePages(scene,factory));
+  for (const m of [deck,base]) {
+    const shader = {vertexShader:'void main() {}',uniforms:{},defines:m.defines};
+    m.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.steel.value,1);
+    assert.equal(!!shader.uniforms.pageValues,m===base);
+    assert.equal(shader.vertexShader.includes('gl_VertexID'),m===base);
   }
 });
