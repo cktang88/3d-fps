@@ -1,0 +1,169 @@
+# Keel field notes
+
+Follow a salvage worker from either crew room, through the yard, to the raised iceway and the repair hall. Use the [route plan](keel.md), [previous crew study](studies/keel/README.md) and [review of the deck and tool sheds](KEEL_PHOTO.md) to distinguish fixed cover from decorative fittings. Test sight lines and clearance in both directions.
+
+## Checklist
+
+- [x] Record the starting geometry and existing image sets.
+- [x] Trace the three paths from both ends, then look beneath the deck and along the hull.
+- [x] Match the observed problems to winter port photography and public graphics techniques.
+- [x] Record close, side and distant views of the working surfaces before editing.
+- [x] Replace the step lights, relocate equipment, mark turns and model snow retention.
+- [x] Check the scale and legibility of the controls against the cabins and housings.
+- [x] Repeat both approaches to the crew berths at noon and face the sunset from the crane.
+- [x] Check the deck, lift, ice and workshop views against the original cameras.
+- [ ] Check both ends of the dry freight boxes from the yard.
+- [x] Look for obstructions at the corners and lower edges of the warning plates.
+- [ ] Read the relocated signs from the three incoming aisles.
+- [ ] Revisit the snow edge, ice fracture and return rail after the last contact bake.
+- [ ] Walk past the west drive, descend into shelter and inspect moving footage.
+- [x] Check the stairs, workshop and refrigeration plant in rain at low quality.
+- [ ] Compare the low-quality snow on the treads and in the shelter after the material update.
+- [x] Verify geometry cost and walk the routes from every start after baking visibility.
+- [x] Confirm that the added supports and taper at the foot of the ice match the shipping data.
+
+## Starting measurements
+
+The yard covers 90 × 68 m. Each crew room has eight starts, with the ice ridge to the north, the rib yard in the middle and the mill to the south. The raised crossing is 3.4 m above the yard. The route plan measures 118.1 m over the ridge, 91.9 m between the ribs and 119.0 m through the mill.
+
+The geometry profile at the start of this review counted 119 static meshes, 255,862 primary triangles, 12,234,908 bytes of vertex and index data, and 1,183,744 canvas pixels. Four detail batches held 138,012 triangles. The offline profile and the browser images measure different costs.
+
+The first player-height sets were `1797728076293_maps_keelPhoto` for both spawns and six approaches, `1797729629226_maps_keelPhoto` for the reverse routes and clay view, `1797727801130_maps_keelJoins` for four study angles, and `1797731167512_graphics_keelDaylight` for paired lighting. These local QA identifiers document the starting views. The lighting and geometry changed between sets. Use matched cameras on the same build for comparisons of an individual effect.
+
+## What looks misplaced at walking height
+
+| View | Observation | Design test |
+| --- | --- | --- |
+| `ice`, `landing`, `nosing` | Twenty-four luminous bars repeat at three-step intervals. Bright white bloom swallows the ends of the painted nosings, while a descending worker sees none of the stripes from above. | Can the eye follow the approaching edge from both directions? Does the tread have grip and room for runoff? |
+| `ridge`, `hoist`, `back` | The side of the lift drive is a red corrugated wall with no service access. A large sign warns about suspended loads at shin height. Its reader stands between the unit and the parapet. | Where would the technician open the casing? Can the sign be seen before reaching the hazard? |
+| `underdeck`, `shelter` | Snow is bright all the way into the covered passage. Every column has a luminous band around it, but the two lights are in the middle of the passage overhead. | Is it clear where the roof sheds snow and what lights the walking surface? |
+| `westSpawn`, `eastSpawn`, `deckentry` | Gate names repeat directly across a two-metre passage. The nearer `RIBS` label is on a wall where one must turn. The assembly room has no personal storage. | Can a new crew member collect gear, choose a destination and know which way to turn at the blast screen? |
+| `hall`, `winch`, `millend` | The same electrical warning appears on all four sides of each power unit. There is no switchgear door or indication of which machine the unit serves. Identical snow caps sit on stores inside and outside the mill. | Can a worker tell the west feeder from the east one? How did precipitation reach the machinery? |
+
+## Field evidence
+
+These photographs were inspected as references. The game uses original modeled parts and locally drawn markings.
+
+- [Arctia, Nordica crew on deck](https://www.arctia.fi/media/kuvat/jaanmurto/cache/nordica-miehisto-kannella-800x1500,q=85.jpg) shows a continuous, dark, evenly ridged standing surface. Snow collects at the net and the far edge. The [Polaris underway](https://www.arctia.fi/media/kuvat/jaanmurto/cache/polaris-avustaa-1920x1500,q=85.jpg) and [at night](https://www.arctia.fi/media/kuvat/taustakuvat/cache/polaris_kuva_va-cc-88yla-cc-88virasto-1920x1500,q=85.jpg) show how shadow separates snow from hull paint. Floodlights illuminate areas from above.
+- The [Seaspan forming shop](https://www.seaspan.com/wp-content/uploads/2026/12/FormingShopAA-1.jpg) has a model number high on the machine, service information at hand height and yellow on moving hardware. Large quiet panels separate the information. [Helsinki Shipyard](https://helsinkishipyard.fi/uploads/careers_hu_d46dc96fe4f6e84c.webp) shows the different widths of reflections on working metal and on painted plating.
+- [Simon’s Town Harbour](https://polyhaven.com/a/simons_town_harbour) shows individual post feet, worn yellow paint, a scored walking surface and deep blue shadows beside a bollard. In [Pylons](https://polyhaven.com/a/pylons) the snow intrudes under an open-sided roof and reveals dark patches around the footings. In [Rural Winter Roadside](https://polyhaven.com/a/rural_winter_roadside) it recedes in scalloped bands. The [winter street](https://commons.wikimedia.org/wiki/File:Slush%5E_-_geograph.org.uk_-_1148909.jpg) shows a darker, smoother strip through softer granular slush.
+- The [Winter Mail shader](https://github.com/cktang88/winter-mail/blob/d69ae2a968ba5ac9646994427cbccb9962e386ec/winter-mail.glsl#L592-L673) separates slope, local roughness, shelter under trees and passage of the train. A similar distinction here is between the gritted walking line, exposed shelf, lee of a fixed machine and the strip beneath a roof. Keel can derive those masks from its own fixed layout.
+- Checked the existing ice coefficients against [Warren and Brandt (2008)](https://doi.org/10.1029/2007JD009744) using the [public tabulation](https://github.com/polyanskiy/refractiveindex.info-database/blob/main/database/data/main/H2O/nk/Warren-2008.yml#L118-L138). At 650, 550 and 450 nm, the absorption coefficient `4πk/λ` is 0.27646, 0.05230 and 0.00258 per metre. The refractive index at 550 nm is 1.311, giving a normal reflection of 1.81%. Retained those values. The estimated depth through a cloudy slab, exposure, sediment and shadow in the crevasses have much more effect on the visible blue.
+- The [shipyard housekeeping guidance](https://www.osha.gov/laws-regs/regulations/standardnumber/1915/1915.81), [rail dimensions](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.29), [stairway dimensions](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.25) and [equipment identification](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.303) provide scale and use references. The fictional yard has no assigned jurisdiction. Its broad, shallow 21.8° flights and jumpable gaps are deliberate game dimensions.
+- [Industrial switchgear](https://commons.wikimedia.org/wiki/File:IndustrialSwitchgear.JPG) places meters and pilot lamps together at eye level on each feeder. The painted sheet between instruments is much larger than the readouts. At [Constanța](https://commons.wikimedia.org/wiki/File:Constanta_shipyard.JPG) the glazed band immediately beneath the workshop roof repeats across the bays. At [Murmansk](https://commons.wikimedia.org/wiki/File:MurmanskHarbour.jpg) crane paint loses saturation and deep shadows turn blue-grey with distance.
+- In [Seaspan's repair yard](https://www.seaspan.com/wp-content/uploads/2026/12/OSY-Image.jpg) a low shed abuts a taller shop. A continuous gutter, narrow downpipes and a band of divided high windows reveal both the beam spacing and where the second roof starts. A [loading depot](https://commons.wikimedia.org/wiki/File:Modern_loading_dock.jpg) uses the same hierarchy with fewer visible parts.
+- [Rolled tread plate](https://commons.wikimedia.org/wiki/File:Diamond_Plate.jpg) has a line of light on one side of each raised stamp and a dark edge on the other. The broad plate between the alternating teeth stays dull. The end of the [Winter Mail shader](https://github.com/cktang88/winter-mail/blob/d69ae2a968ba5ac9646994427cbccb9962e386ec/winter-mail.glsl#L1203-L1224) also shows a useful cold-edge gradient for a heated pane.
+- The [Seaco refrigerated fleet](https://seacoglobal.com/wp-content/uploads/2023/07/Stacked-Reefers-Image.jpg), [reefer machinery end](https://commons.wikimedia.org/wiki/File:Redundantreefer.JPG), [refrigerated stack](https://commons.wikimedia.org/wiki/File:Reefer_container_stacked.jpeg) and [paired doors](https://commons.wikimedia.org/wiki/File:Container_01_KMJ.jpg) show three distinct faces. Small lettering or paint occupies one long side, the machinery sits between the corner posts at one end, and two sets of locking rods run up the doors at the other. The iceway units now have those faces. The small numbers are local inventory tags.
+- The [Bureau International des Containers marking guide](https://www.bic-code.org/marking-of-containers/) distinguishes the door end from the blind end. On the doors, place the mass table below the serial and between the rods. On the opposite end carry the serial over a pressed panel. The yard uses fictional identifiers. The [20-foot dry box](https://www.hapag-lloyd.com/en/services-information/cargo-fleet/container/20-standard.html) and [20-foot reefer](https://www.hapag-lloyd.com/en/services-information/cargo-fleet/container/20-reefer.html) supplied examples for the two plates. A 30,480 kg dry box with 2,350 kg tare gives 28,130 kg payload. The refrigerated model has 32,000 kg gross, 2,860 kg tare and 29,140 kg payload.
+- The older refrigeration units use the [R-404A designation](https://www.freon.com/en/products/refrigerants/r404a). The label on both sides of the grille identifies the refrigerant for service.
+- [Astra 6.3 Three.js modeling test](https://github.com/cktang88/astra-6.3-threejs-modeling-test/blob/cb8730266291b5f17406d5477f08f116172596d2/src/forge.js#L77-L84) places the edge of a removable panel above a separate dark gasket. The [GTAstra63 street surface](https://github.com/KSHR-AI/GTAstra63/blob/192197cee37a07f8e309159bdff2cdcbd72b29ab/src/street-materials.js#L535-L558) measures how much of the groove a pixel covers. Here those ideas inform the seal and gap between the two door leaves, and the tread pattern that fades as the eye moves up a flight.
+- The [ice pier at McMurdo](https://en.wikipedia.org/wiki/Ice_pier#Seawater_construction) and [cargo handling in 1983](https://commons.wikimedia.org/wiki/File:USNS_Southern_Cross_at_the_ice_pier_in_1983.jpg) show the prepared, reinforced, gravel-topped surface used for freight. Keel combines this engineered ground with a compressed ice ridge beyond the yard. In the [National Snow and Ice Data Center photographs](https://nsidc.org/learn/parts-cryosphere/glaciers/glacier-quick-facts), Perito Moreno has several different widths of crest and blue shading deep between them. The Greenland iceberg has small overlapping fractures under a pale snow lip. The [Glacier Bay photographs](https://www.nps.gov/glba/learn/nature/glaciers.htm) show a sharp difference between the smooth waterline and the broken ice above.
+
+## Route decisions
+
+The port crew leave the west doors looking east. The starboard crew leave looking west. From either berth follow the inner bend to the ribs, or turn away from the centre down the screened passage to a flank. Each arrow pair has to reverse between the two teams. The wall across the threshold is solid protection from the opposite winch. The equipment at each end of the crew room needs no extension of the floor plan.
+
+| Path | In both directions |
+| --- | --- |
+| Iceway | Walk past the outer winch to a 5.8 m wide flight. Ascend 17 steps with a 0.5 m going and 0.2 m rise. Pass north of the west lift and south of the east lift. The gritted strip and traces of boot soles follow this bend. The shorter rib stair connects the western landing to the central yard. The ground path under the deck continues out between the two ice shelves. |
+| Rib yard | The blast screens shield the crew exits. The two outer turns pass behind the end of each screen. Keep the turn clear, then follow the transfer rails between the supporting ribs. Crossing the centre exposes the player to the two approaches. |
+| Mill | Enter from the western loading yard or the enclosed eastern transfer route. The two power cabinets serve the drums inside the hall. Operators can approach both disconnects from the machine side. Rollers seal the rear yard beyond the rail and the middle bay at the front. The side openings stay clear. Diesel tanks are outside. The interior stores hold hydraulic oil, rigging and tools. |
+
+## QA log
+
+1. Captured 20 standing views and one clay view in `1797732514179_maps_keelField`. All reported standing clearance. The 64° close views are `nosing`, `hoist`, `fuel` and `cabinet`. The `fuel` name is retained for the original indoor tank location. Use `node tools/qa/keel_field.mjs --clay` with the shared runner to repeat them. Other angles use 95° at 1088 × 612, fixed medium quality, clear daylight. In `1797730530476_graphics_iceWalk`, frames 15–45 show the patterned lights moving through the centre of the field of view. Frames 60–90 reveal two blank red lift housings. The pylon above the east flight came from the sky panorama.
+2. Removed the luminous strips and wrapped the physical nosings over the treads. Posts meet the steps through shoes at the actual tread heights. A pair of covered fixtures corresponds to the existing lights in the sheltered passage. Made drives, maintenance doors and local labels in the existing detail and sign batches. The housings, signs and control equipment are scenery.
+3. Replaced straight boot trails that ran into cover with five curved tracks. `node tools/qa/keel_field.test.mjs` checks both feet at intervals of 19 cm or less, the orientations of the four arrow boards against player turns, and clear standing access and lines of sight to nine equipment faces. Initial result was 1,246 samples, maximum distance to the walkable mesh 0.156 m, all checks passed.
+4. `node tools/qa/map_routes.test.mjs --all-starts keel` passed the controller checks in both directions, 48 objective walks, 19,899 ground points and 841 raised points. The original navigation binary still matched. The geometry changed the visibility hash, so the shipping bake check remains open.
+5. In the first profile the metal group passed 65,535 vertices, switching every index in that group to four bytes. Keeping painted cases and hose jackets in the paint group, and sharing vertices across the two triangles of each tread print, saved 638,644 bytes. The second profile measured 117 meshes, 262,918 primary triangles and 12,731,854 bytes. Four detail groups now use two-byte indices. The sign sheet grew by 311,296 pixels. Recheck the final profile after the camera review.
+6. The physical controller followed these five trails in both directions, including a half-second crouch and return to standing on each route. The ten paths total 233.8 m. This test is separate from the 48 walks to rotating objectives.
+7. In `1797733217112_graphics_keelSkies`, the sunset gantry angle reveals a blank 68 m wall above the crew shelters. It is 8.5 m high, above the crew ceiling at 5.445 m and the stores at 6.62–7.08 m. The camera points across the east crane towards the outside of this wall. `1797733217980_graphics_keelFrequency` shows the straight face of the ice shelf beneath a loaded reefer, with excessive light in the crevasses. The crew view also reveals an unbroken snow ridge beneath the steam heater. These persisted with sharpening off.
+8. The second design carries the interior truss rhythm through high glazing on the air plant above each crew room. Frost concentrates at the metal frames. The load bed below each refrigerated unit has runners and corner shoes, with a broken lip outside the level grade. Switchgear has one voltage selector and a tachometer whose reading follows the absolute angular velocity of each drum, 5.83 rpm west and 4.58 rpm east. A derivative-filtered tread pattern fades once the individual stamps become too small to resolve. The step edges are folded strips with a return at the back.
+9. The first standing retake `1797733386116_maps_keelField` passed the strict camera check on all 20 matched views. The deck and mill fittings were legible at 64°. In `nosing` the isolated patches of white on black looked like discs. In `fuel` two marks resembled an equals sign on a corrugated door. The next design joins smaller windrows to the rail with a broken granular edge, uses flat sheet metal for the cupboard leaves, and adds a keyed lock beside a pair of pull handles. In `northTurn` the arrows are visible before passing the inside bend.
+10. Cast rays into the original sunset view from (16, 1.67, 6.3) across the gantry. At pixel (770,191) the visible grey surface was the crew cladding at (36.31, 7.01, −1.00). In the updated geometry the ray meets glazing at (36.15, 6.97, −0.94). Another ray at (940,300) now meets the heater intake. The sloping roof has a closed gable above each store. The exposed part of the fire wall over the lower roof has its own weather cap.
+11. A check against the shared container model showed two extra rods on a door that already had four. The second pass uses the shared rods, places latches and guides on their axes, adds hinges and puts the compressor and air grille at the opposite end. The two long faces have lighter ribs and a smaller emblem. The service test now covers 16 positions, including both heater intakes, four banks of lockers and the centre shutter controls.
+12. The six views in `1797733760166_maps_keelSheds` include the old wall from five approaches and at sunset. The two ground-level blue boxes are distinct from the four elevated units. In `underTower`, the side and blind end of the nearer box read as an empty plinth. Applied the BIC diagram to the dry boxes. Each now has one door end, a folded blind end, paired fork pockets in the sill and small passive vents. The snow cap varies across the width of the roof. A ray test looks from a standing position to all ten plates on the two dry boxes. The six serial numbers have valid ISO 6346 check digits.
+13. Reviewed all 174 sign placements from candidate standing positions on the navigation mesh. Four of the winch ratings faced a wall, the east `MILL` board sat above an enclosed ceiling and a rear `DRY BAY` panel faced into the store. Another board was behind a winch. The first lower placement of the mill board still hit the steel header in the sight test, so the final one sits on a backing plate outside the lintel. The terminal entries for each drum are now on its motor side. Each manufacturer plate faces the operating aisle and gives the maximum speed separately from the tachometer reading.
+14. Of the 161 remaining panels, centre rays from clear standing positions reached 157 first. The only centres without a clear view in this sample were the two pairs of door tags on upper refrigerated containers facing the shop and ice. They stay on the units because the codes travel with the freight. One elevated side serial was only 13 px tall from the best sampled viewpoint. Path directions use separate markings.
+15. Sampled projected triangles at 4 px intervals over the ice in `shelfEnd`, (65,86) to (378,389). The vertical component of the median face normal was −0.08. Luma still reached 154 / 209 / 225 on that steep cut, as bright as the reference snow cap. Reduced the fraction of light scattered back from dense ice. The estimated sky illumination through the surface now follows the slope. Left the surface reflection, chipped lips and wind-packed caps alone.
+16. The six final exterior cameras in `1797734600718_maps_keelSheds` passed `check_photos.mjs --strict` against the first set at 960 × 540. The crew plant and the blind end of the eastern box separate in daylight and at sunset. Looking down the enclosed transfer lane reveals the end store and drain. This corner remains shut because freight comes through the mill. Glazing here would point into storage. In `eastBerth`, the heater intake sits directly above the plinth and opposite the interior unit.
+17. The checks in `keel_field.test.mjs` now include local material copies. A scan on a distant face may have no contact chart even when its copy on the floor has one. Tested each state in both directions on the tread, crew floor and slipway with the standard shader hooks. All eight checks passed. The six exterior views installed all 81 contact charts. They ran before the visibility rebuild finished.
+18. The rebuilt visibility grid for geometry `ea9f26a1` has 133 targets. Repeated `node tools/qa/map_routes.test.mjs --all-starts keel` with the shipping data. All 12 tests passed, including 48 walks to three objectives, 20,740 standing points on both levels, 14 openings in both directions and the two boundary jump tests.
+19. In `1797734601093_maps_keelField` all 20 cameras matched both previous sets under the strict check. Reviewed the clay image separately. From `northExit` the split towards the iceway is on the left. From `southExit` the left turn leads to the mill. In `cabinet` the west isolator number, voltage, tachometer and green run lamp can be read in one glance. In `fuel`, the replacement hydraulic store has two pulls, a keyway and no snow inside. The three roller shutters at the rear of the repair hall stay closed. In `bay` the nearest one sits beyond the drum and faces the working aisle.
+20. `1797734600904_maps_keelField` covered ten additional standing positions with 81 of 81 contact charts installed. In `locker`, the four numbered lockers fit the bay between posts. From `drive` and `feeder`, an operator can see the individual H2 and M2 equipment numbers. The casing carries only one electrical warning on the working side. `upperRib` showed the tapered grip pattern from above. `landing` and `walk` showed that the asphalt repair decals continued past the deck onto steel treads. Removed those decals. The four posts on each side of the rib stair now attach to brackets on a sloping stringer.
+21. In a 3× crop from `shelf`, the near end of the east snow bank formed a thin flap over bare ground. The ray through (500,546) hit the ground at (3.416, 0, −26.282). Tapering the ends in both height and width puts it on the curved edge at (3.395, 0.010, −26.278), where the snow falls to zero.
+22. A dark triangle in `fissure` at (288,511) came from face 10,769 in the stone batch. Its corners projected to (248,516), (280,520) and (333,464). The scan UVs split at a change of projection axis. This left a single planar receiver on an otherwise connected curved face. Its contact red channel sampled 119/255 at the centre, while all three neighbours sampled zero. The stone mesh now asks the contact baker for at least four connected vertices per chart. The planar snow caps on the high trusses keep their own contact charts.
+23. Checked the replacement compressed contact atlas using the geometry key. The isolated face now samples zero. There were 229 stone triangles with contact data before the fix, and 96 after. The new regression check visits every triangle in the primary stone mesh, counts the vertices shared with its neighbours and rejects isolated receivers. All nine field tests pass. The nine material patches also compile individually on OpenGL ES 3.2.
+24. Extended the sign check to all four corners, inset by 9.25% from the outer edges. Of eight signs partly hidden at the first angle, five had clear views at other positions on the route. Neither of the two north-facing `ICEWAY` boards told someone coming from the ice where the tunnel went. The only clear ground view found for each was almost directly underneath, looking up about 63°. One `RIBS` sign above the central passage now names the destination.
+25. At the western mill entrance the canopy covered the lower edge of the old 4.12 m wide warning even from the roof of the neighbouring store. None of the 72 sampled positions gave a clear view of all the text. Both mill signs now fit in the space above the 4.2 m opening and beneath the canopy at 4.92 m. The 1.607 m wide signs are centred at 4.444 m. Added 15 permanent sight tests from walking height to the corners and centres of the two lintel signs and the sign at the underpass.
+26. Checked 24 cargo bearings against the actual level surfaces. At the ridge the four shoes under each refrigerated container sit over a 5 cm prepared bed. The two upper hall units sit on transfer roofs. The two dry boxes rest on the yard. Increased the snow apron around the 16 exposed rib feet from three strips to seven to give the ends room to taper. Checked winding on 2,323 nearby triangles and found none facing down.
+27. After fitting the new signs, rays from the sampled navigation mesh reached 156 of the 160 sign centres. The four upper door tags noted above remain. Repeated the 11 field tests and 12 route tests on the final geometry with contact key `3a401bde86d99cf167a81903632baae4`. All passed. Of 81 meshes in the atlas, the stone mesh still has 96 triangles with contact charts.
+28. Repeated both suites after the visibility grid and daylight volume were refreshed. All 23 tests passed. The grid retained key `ea9f26a1`. The daylight key was `5b3ea17965344088d04379fef0cc7cfe`.
+29. All eight low-quality rain views in `1797735597901_maps_keelField` had standing clearance, with 56–99 draws and all 81 contact charts installed. From `millEntry`, the west door is on the right from outside. The placard on the central shutter points that way. The splayed hood over the intake, four locking handles on the refrigerated unit, 400 V rating and red handle on the eastern feeder are legible. In `ascent`, the separate pockets of snow looked like dots again. Under the roof the floor was white. The low preset disabled the masks that mark the boundary between the sanded paths and loose snow.
+30. Kept those boundaries on Low. A single mip-filtered sample on each affected surface supplies the grain. The expensive stamped metal relief and water film remain off. Compiled all nine isolated fragment patches on OpenGL ES 3.2, then sampled the tread, deck and ground patches on a 512 × 256 grid using the game's surface noise. The table below checks the green channel of the diffuse material before lighting. Input values were 0.075 for steel and 0.52 for snow, stored in an 8-bit target. Off bypasses all three patches.
+
+| Patch | Samples | Off | Low | Full |
+| --- | ---: | ---: | ---: | ---: |
+| Upper 15 cm strip of tread along the glacier rail | 3,584 | 0.075 | 0.670 | 0.687 |
+| Central 4 m of tread | 90,112 | 0.075 | 0.075 | 0.075 |
+| Sanded bend around both lift drives | 1,344 | 0.522 | 0.092 | 0.071 |
+| Exposed deck margin | 5,120 | 0.522 | 0.406 | 0.541 |
+| Walking line under the deck | 4,240 | 0.522 | 0.160 | 0.150 |
+| Open ground beyond the deck | 9,216 | 0.522 | 0.522 | 0.497 |
+
+### Repeat the inspection
+
+Use the normal shared QA runner. Each camera command writes a local job identifier. The images, eye positions, conditions and browser diagnostics are in the corresponding directory under `tools/qa/results/`. The player start is at floor height. Five frames of settling precede each image, with four at sunset.
+
+```sh
+node tools/qa/keel_field.test.mjs
+node tools/qa/map_routes.test.mjs --all-starts keel
+node tools/qa/map_detail.mjs --profile keel
+node tools/qa/keel_field.mjs --clay
+node tools/qa/keel_field.mjs --sheds
+node tools/qa/keel_field.mjs locker diesel drive feeder grille shelf platform serac fissure upperRib
+node tools/qa/keel_field.mjs --freight
+node tools/qa/keel_field.mjs westHeader eastHeader underpass
+node tools/qa/keel_field.mjs --low --rain ascent intake shutter millEntry reefer shelter feeder platform
+node tools/qa/keel_field.mjs --low --rain ascent shelter walk
+```
+
+For a retake, supply the same view names in the same order. Run `node tools/qa/check_photos.mjs --strict FIRST_ID SECOND_ID` with the recorded identifiers to check the standing clearance, pose, renderer, resolution and conditions before comparing the pixels. For the extra close views use `node tools/qa/keel_field.mjs shelf fissure upperRib landing walk grille`. The two oil-store and west-isolator cameras retain the names `fuel` and `cabinet` from the old layout.
+
+### Cost at player height
+
+| Measured by `map_detail.mjs --profile keel` | Starting build | Freight and crew update |
+| --- | ---: | ---: |
+| Static meshes | 119 | 119 |
+| Primary triangles | 255,862 | 272,402 |
+| Vertex and index bytes | 12,234,908 | 13,321,256 |
+| Canvas pixels | 1,183,744 | 1,560,576 |
+| Detail triangles in four batches | 138,012 | 149,450 |
+
+The extra 376,832 canvas pixels are part of the same shipyard sheet. The atlas is 1,024 × 1,520. The detail batches use two-byte indices and have 189,510 vertices and zero invalid normals. At the 20 matched cameras the original median was 96.5 draws, with a range of 46–132. The first retake with invalidated visibility data reached 131.5, range 47–161. After the visibility rebuild the median was 105, range 46–139. This measurement precedes the final stringer brackets and snow edge change. It also includes concurrent changes to the shared renderer. Software render times do not predict hardware frame times.
+
+`node tools/qa/spawn_sightlines.mjs 0.5 2 keel --ffa` sampled 12,999 positions on the connected mesh, 786 of them elevated. All 16 team pads stayed covered beyond 45 m over 931,177 position pairs with nine offsets per pad. No team pair was exposed in the 5,184 jitter combinations tested in both directions. The tool reported no separate free-for-all pad pairs.
+
+### Checking the light in individual patches
+
+For each crop, compute luma as 0.2126R + 0.7152G + 0.0722B on the encoded 8-bit image. Keep the 5th, 50th and 95th percentiles. To distinguish fine texture from broad changes, compare the median absolute differences between the original image and a Gaussian blur of 1.1 px, between blurs of 1.1 and 5 px, then between 5 and 20 px. These are visual checks at each image's own exposure, scale and focal length.
+
+| Reference or view and pixel bounds | Luma percentiles | Fine, middle, broad differences |
+| --- | ---: | ---: |
+| Nordica, standing surface (75,380) to (625,445) | 65 / 86 / 106 | 6.7 / 1.7 / 1.9 |
+| Initial `nosing`, dark tread (137,129) to (622,176) | 34 / 46 / 58 | 0.9 / 0.8 / 2.2 |
+| Second `nosing` retake, same crop | 30 / 46 / 63 | 1.4 / 1.2 / 2.6 |
+| Pylons, sheltered snow in the 832 × 468 projection (360,322) to (797,450) | 115 / 157 / 187 | 3.5 / 4.2 / 5.4 |
+| Initial `shelter`, under the roof (171,426) to (658,586) | 164 / 184 / 220 | 1.3 / 1.5 / 1.9 |
+| First `shelter` retake, same crop | 105 / 143 / 202 | 2.2 / 3.6 / 4.0 |
+| Second `shelter` retake, same crop | 104 / 142 / 202 | 2.2 / 3.6 / 3.9 |
+| Greenland iceberg, broken face (690,246) to (980,433) | 99 / 141 / 176 | 2.1 / 4.6 / 4.4 |
+| Greenland iceberg, cap (700,80) to (980,170) | 183 / 196 / 207 | 0.2 / 0.5 / 0.9 |
+| Initial `ribStair`, lower ice (12,162) to (337,218) | 192 / 218 / 232 | 1.0 / 2.7 / 4.3 |
+| Second `ribStair` retake, same crop | 126 / 189 / 227 | 2.8 / 7.3 / 10.2 |
+| First `shelfEnd`, steep face (65,86) to (378,389) | 154 / 209 / 225 | 1.4 / 1.7 / 2.9 |
+| Final `shelfEnd`, same crop | 116 / 190 / 217 | 2.1 / 2.6 / 4.4 |
+| First `underTower`, upper cladding (566,146) to (744,202) | 84 / 93 / 98 | 1.4 / 0.9 / 0.9 |
+| Final `underTower`, same crop | 63 / 78 / 134 | 2.0 / 4.6 / 5.3 |
+
+The original sheltered floor had little variation at all three scales. The retake shows both the shadow of the deck and the brighter return from its lamps. The tread stays dark while its stamped relief picks up narrow highlights. At the original glowing strip in `nosing`, (536,60) to (700,101), median luma fell from 228 to 29. From above, the corresponding band in `landing`, (252,306) to (693,418), now has a 95th percentile of 215, up from 116. The exposed paint catches the sky as a worker descends. Relative to the photographs, broad ice shapes in `ribStair` still have a stronger repeating contrast, while the tread has less fine contrast than the deck on Nordica.

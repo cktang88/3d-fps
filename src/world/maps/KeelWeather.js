@@ -2,9 +2,9 @@ import { screenDepth, screenZ } from './KeelLanes.js';
 
 // Keel's cold-weather finishes use the same mip-filtered channels as the
 // shared weather pass. No per-frame updates, new textures or reflection pass.
-function finish(mat, key, code, ice = false) {
+function finish(mat, key, code, { ice = false, lite = '' } = {}) {
   const compile = mat.onBeforeCompile;
-  const base = mat.customProgramCacheKey();
+  const base = mat.customProgramCacheKey.bind(mat);
   mat.onBeforeCompile = function(shader, renderer) {
     compile.call(this, shader, renderer);
     // MeshStandardMaterial uses the scene's filtered sky and a GGX lobe.
@@ -12,7 +12,8 @@ function finish(mat, key, code, ice = false) {
     const patch = ice ? `float keelFilm = 0.;
       bool keelIce = uUnifyMode < 1.5 && (${ice});
       if (uUnifyMode < 1.5) { ${glacier} }`
-      : `if (uUnifyMode < .5) { ${code} }`;
+      : `if (uUnifyMode < .5) { ${code} }` +
+        (lite ? ` else if (uUnifyMode < 1.5) { ${lite} }` : '');
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
       patch + '\n#include <emissivemap_fragment>');
     if (ice) {
@@ -33,7 +34,7 @@ function finish(mat, key, code, ice = false) {
         }`);
     }
   };
-  mat.customProgramCacheKey = () => base + '|keel-' + key;
+  mat.customProgramCacheKey = () => base() + '|keel-' + key;
 }
 
 // Painted plate (rust = true): the shared wear pass leaves bare, polished
@@ -57,11 +58,15 @@ export function saltFinish(mat, rust = false) {
     vec4 wash = texture2D(uNoise, uv * vec2(0.31, 0.16));
     vec4 grit = texture2D(uNoise, uv * 2.35 + wash.rg * 0.07);
     float edge = wash.a * 0.24 + wash.g * 0.25 + grit.g * 0.51;
-    float chip = smoothstep(0.7, 0.78, edge);
-    float pit = smoothstep(0.714, 0.798, edge);
+    float chip = smoothstep(0.712, 0.82, edge);
+    float pit = smoothstep(0.758, 0.836, edge);
     float bank = 1.0 - smoothstep(0.0, 0.32, p.z < -17.0 && p.y > 3.35 ? p.y-3.4 : p.y);
-    float salt = smoothstep(0.80, 0.94, 0.43*grit.g + 0.54*wash.g + 0.18*bank + 0.21*max(0.0,vUWN.y));
-    salt *= 1.0 - uIndoorK;
+    float cap = smoothstep(.33,.89,vUWN.y);
+    float footing = bank * (1.-cap);
+    float salt = smoothstep(0.74, 0.95, .39*grit.g + .54*wash.g + .13*footing + .21*cap);
+    // Spray dries on lips and wicks into paint at the snow line. The
+    // sheltered vertical steel stays readable between runoff marks.
+    salt *= (1.0-uIndoorK) * (.12+.65*cap+.26*footing);
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.118,0.05,0.024), vec3(0.05,0.016,0.007),pit), chip);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.63,0.72,0.76), salt);
     metalnessFactor = mix(metalnessFactor, 0.08, max(salt,pit));
@@ -69,6 +74,16 @@ export function saltFinish(mat, rust = false) {
     roughnessFactor = mix(roughnessFactor, 0.76, max(salt,max(pit,chip)));
   `);
 }
+
+const deckPath = /* glsl */`
+  // The gritted path bends behind the western drive and in front of
+  // the eastern one. Snow gathers on the lee side of their steel sills.
+  float turn = smoothstep(.12,3.65,abs(uv.x))*(1.-smoothstep(3.65,10.72,abs(uv.x)));
+  float bend = 1.66*sign(uv.x)*turn;
+  float cleared = 1.-smoothstep(.35,1.46,abs(uv.y+21.-bend+.47*(patches.g-.5)));
+  vec2 housing = abs(vec2(abs(uv.x)-3.6,uv.y+21.+.96*sign(uv.x)));
+  float lee = 1.-smoothstep(.01,.76,length(max(housing-vec2(1.225,1.29),vec2(0.))));
+`;
 
 // The deck and the shipway both thaw unevenly. Dark steel and concrete
 // show through sanded snow. Flatten the scanned relief only in the pools.
@@ -79,18 +94,25 @@ const thaw = /* glsl */`
   vec4 grit = textureGrad(uNoise, uv*.56+patches.rg*.046, iceDx.xz*.56, iceDy.xz*.56);
   float crown = patches.g*0.46 + patches.r*0.21 + grit.g*0.33;
   float rim = deck ? smoothstep(2.5,3.8,abs(uv.y+21.0)) : smoothstep(6.0,8.0,abs(uv.y));
-  float bank = smoothstep(0.635,0.71,crown + rim*0.27 + (deck ? 0.062 : -0.08));
-  float pool = 1.0 - smoothstep(0.38,0.44,crown + rim*0.21);
+  ${deckPath}
+  float cover = crown + rim*.25 + (deck ? .038+.158*lee-.221*cleared : -.086);
+  // Keep the waterline stable at a grazing angle. A derivative of a
+  // sample in this branch would be undefined at the edge of the deck.
+  float blur = min(.077,.17*(length(iceDx.xz)+length(iceDy.xz)));
+  float bank = smoothstep(.584-blur,.751+blur,cover);
+  float pool = 1.-smoothstep(.357-blur,.526+blur,crown+rim*.18-(deck ? .051*cleared : 0.));
+  float slush = 4.*bank*(1.-bank);
   float line = abs(abs(uv.y + (deck ? 21.0 : 0.0)) - (deck ? 2.52 : 6.96));
   float stripe = (1.0-smoothstep(0.037,0.061,line)) * smoothstep(0.37,0.68,grit.r);
   vec3 base = deck ? vec3(0.073,0.092,0.105) : diffuseColor.rgb * vec3(0.74,0.83,0.97);
   base = mix(base, vec3(0.69,0.32,0.03), stripe);
-  base *= (0.68+0.61*grit.g)*(1.0-0.57*pool);
-  diffuseColor.rgb = mix(base, vec3(0.51,0.62,0.70)*(0.58+grit.r*0.67), bank);
-  roughnessFactor = mix(mix(0.58,0.073,pool),0.87,bank);
+  base *= (.81+.35*grit.g)*(1.-.44*pool);
+  vec3 powder = vec3(.54,.623,.68)*(.72+grit.r*.46);
+  diffuseColor.rgb = mix(mix(base,powder,bank),vec3(.205,.216,.221),.42*slush);
+  roughnessFactor = mix(mix(.58,.146,pool),.87,bank)-.082*slush;
   metalnessFactor = (deck ? 0.43 : 0.14) * (1.0 - max(pool,bank));
   vec3 waterNormal = normalize((viewMatrix * vec4(0.,1.,0.,0.)).xyz);
-  normal = normalize(mix(normal, waterNormal, pool*0.943));
+  normal = normalize(mix(normal, waterNormal, .18+.71*pool+.088*slush));
 `;
 
 // Melting at the four open thresholds continues under the blast screens.
@@ -121,11 +143,18 @@ const threshold = /* glsl */`
   normal = normalize(mix(normal,waterUp,(.47*damp+.48*pool)*scuff));
 `;
 
-export function crewFinish(level) {
-  const source = level.mats.get('concreteFloor');
+// Rebind the material hook to the copy. The source scan can be used on
+// other meshes with different contact-atlas coverage in this same level.
+function surfaceCopy(level,key) {
+  const source = level.mats.get(key);
   const mat = source.clone();
-  mat.onBeforeCompile = source.onBeforeCompile;
-  mat.customProgramCacheKey = source.customProgramCacheKey;
+  delete mat.userData.unify;
+  level.mats.applyUnify(mat,source.userData.unify);
+  return mat;
+}
+
+export function crewFinish(level) {
+  const mat = surfaceCopy(level,'concreteFloor');
   finish(mat,'berth',`
     vec3 iceDx=dFdx(vUWP), iceDy=dFdy(vUWP);
     bool outdoor = false;
@@ -161,12 +190,89 @@ export function crewFinish(level) {
 export function shipwayFinish(level) {
   // This slab is global. Leave the shared concrete, used on other maps
   // and also on the distant cliffs, entirely unchanged.
-  const source = level.mats.get('concreteDirty');
-  const mat = source.clone();
-  mat.onBeforeCompile = source.onBeforeCompile;
-  mat.customProgramCacheKey = source.customProgramCacheKey;
+  const mat = surfaceCopy(level,'concreteDirty');
   finish(mat,'slipway','vec3 iceDx=dFdx(vUWP), iceDy=dFdy(vUWP); bool deck = false;\n' + thaw);
   return mat;
+}
+
+const railSnow = /* glsl */`
+    // A fine, broken margin ties the larger pockets to their rail.
+    // The narrow return stair behind the ribs is more sheltered.
+    bool mainStair = abs(vUWP.x)>10.99;
+    float across = mainStair ? vUWP.z+21. : vUWP.x+9.12;
+    float margin = (mainStair ? 2.9 : 1.5)-abs(across);
+    float fall = .29*wind.r+.21*wind.b+.33*granules.g+.17*granules.a;
+    float lee = mainStair ? (across<0. ? .31 : .16) : .073;
+    float reach = lee+.93*(fall-.53)-margin;
+    // The same stamped plate caps the two raised crate stands in
+    // the rib yard, where there is no stair edge to catch snow.
+    float frostBand = smoothstep(-.117,.064,reach)*smoothstep(.88,.99,vUWN.y)
+      *(1.-smoothstep(-10.,-9.,vUWP.z));
+    roughnessFactor = mix(roughnessFactor,.84,frostBand);
+    metalnessFactor = mix(metalnessFactor,.02,frostBand);
+    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.65,.74,.82)*(.65+.53*granules.g),frostBand);
+`;
+
+// A shallow raised lozenge rolls into alternate directions in the
+// steel. Filter the relief by screen footprint before the first repeat
+// can shimmer. Leave the risers and the original footstep surface alone.
+export function treadFinish(level) {
+  if(level.mats.mats.keelTread) return 'keelTread';
+  const mat = surfaceCopy(level,'metalPainted');
+  mat.name = 'keelTread';
+  level.mats.mats[mat.name] = mat;
+  level.mats.surfaceOf.set(mat,level.mats.surface(level.mats.get('metalPainted')));
+  finish(mat,'tread', /* glsl */`
+    vec2 cell = (vUWP.xz+vec2(.34,.51)*vUWP.y)/.037;
+    float pixel = max(length(dFdx(cell)),length(dFdy(cell)));
+    float visible = (1.-smoothstep(.095,.341,pixel))*smoothstep(.9,.99,vUWN.y);
+    vec2 center = fract(cell)-.5;
+    float slant = mod(floor(cell.x)+floor(cell.y),2.)*2.-1.;
+    mat2 frame = mat2(1.,-slant,slant,1.)*.70710678;
+    vec2 stamp = frame*center;
+    float inset = .115-.65*stamp.x*stamp.x-abs(stamp.y);
+    float aa = max(.019,pixel*.52);
+    float top = smoothstep(-aa,.047+aa,inset)*visible;
+    float roll = smoothstep(-aa,.023,inset)*(1.-smoothstep(.03,.091+aa,inset));
+    vec2 tilt = vec2(1.3*stamp.x,sign(stamp.y))*frame*roll*visible;
+    normal = normalize(normal+mat3(viewMatrix)*vec3(tilt.x,0.,tilt.y)*.29);
+    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.104,.119,.133),.37*top);
+    roughnessFactor = mix(roughnessFactor,.371,top);
+    metalnessFactor = mix(metalnessFactor,.69,top);
+    vec2 uv = vUWP.xz+vec2(.173,.1)*vUWP.y;
+    vec4 wind = texture2D(uNoise,uv*.51);
+    vec4 granules = texture2D(uNoise,uv*4.62+.17*wind.rb);
+    ${railSnow}
+  `, { lite: /* glsl */`
+    // The rail has physical pockets of snow on Low too. Connect their
+    // edges to the stringer with one sample, omitting the rolled tread.
+    vec4 wind = texture2D(uNoise,(vUWP.xz+vec2(.173,.1)*vUWP.y)*1.13);
+    vec4 granules = wind;
+    ${railSnow}
+  ` });
+  return mat.name;
+}
+
+// The heated plant is behind translucent industrial glazing. The cold
+// frame freezes first. Runoff remains liquid towards the middle. The
+// panes share the scene reflection and stay opaque to the depth buffer.
+export function clerestoryFinish(mat,pitch) {
+  finish(mat,'clerestory', /* glsl */`
+    vec2 p = vUWP.zy;
+    float bay = floor(p.x/${pitch}+.5);
+    vec2 q = vec2(p.x-bay*${pitch}, p.y-7.16);
+    vec2 size = vec2(1.08,.68);
+    vec2 gap = abs(mod(q+.5*size,size)-.5*size);
+    vec4 grain = texture2D(uNoise,p*vec2(.73,.31));
+    vec4 run = texture2D(uNoise,p*vec2(2.72,.34)+.019*grain.rg);
+    float seam = max(0.,min(gap.x,gap.y)-.04-.075*(grain.g-.5));
+    float frost = exp(-seam*11.) * (.42+.48*run.g+.11*grain.b);
+    float mist = .72*grain.r + .28*run.b;
+    float wet = smoothstep(.58,.78,.5*run.g+.41*run.r+.13*grain.g)*(1.-frost);
+    float variation = .79+.16*sin(bay*3.17+floor(q.x/1.08)*1.47)+.29*mist;
+    diffuseColor.rgb = mix(diffuseColor.rgb*variation,vec3(.32,.41,.473),.72*frost);
+    roughnessFactor = clamp(.227+.49*frost+.139*mist-.126*wet,.171,.86);
+  `);
 }
 
 // Ice remains opaque to the depth buffer. Refract into a pair of internal
@@ -204,16 +310,21 @@ const glacier = /* glsl */`
       *smoothstep(-width,width,side)*(.008/(.008+width));
     vec2 strata = vec2(band*.062,grain.x*.022);
     vec4 silt = fullIce ? texture2D(uNoise,strata) : vec4(0.);
-    float layer = smoothstep(.78,.96,silt.a)*smoothstep(.47,.80,sheet.r);
+    float layer = smoothstep(.66,.94,silt.a)*smoothstep(.36,.72,sheet.r);
     float pocket = smoothstep(.32,.77,mass.g*.73 + sheet.r*.38);
     float foot = 1.-smoothstep(.0,.07+.29*cuts.g+.15*mass.b,p.y);
-    float frost = smoothstep(.34,.85,n.y + .31*mass.r + .14*sheet.g + .57*foot);
+    float frost = smoothstep(.323,.853,n.y + .27*mass.r + .12*sheet.g + .57*foot);
     // Meltwater drains in short, irregular vertical channels. Reflect
     // the sky from the small ripples, even on the otherwise flat faces.
     float runoff = .16*skin.a+.38*skin.g+.28*cuts.g+.18*sheet.r;
     float film = smoothstep(.45,.70,runoff+.115*uWet)*(1.-frost)*(1.-core);
-    float height = .056*sheet.r + .031*mass.g + .014*cuts.r + .007*skin.g
-      + .00085*skin.a;
+    // Rough breakage on the vertical face fades into finer snow above.
+    // A secondary fracture offsets the chipped lip by a few millimetres.
+    float plane = .38*cuts.r+.35*sheet.g+.18*skin.r+.09*skin.g;
+    float notch = smoothstep(.42,.54,plane);
+    float groove = (1.-smoothstep(.005,.024,split))*mask;
+    float height = .063*sheet.r + .043*mass.g + .029*cuts.r + .014*skin.g
+      + .00125*skin.a + .026*notch*(1.-frost) - .009*groove;
     // Surface gradient in metres. Suppress the old gravel relief entirely
     // on clear ice. Keep a little fine grain on wind-packed snow.
     vec3 sx = cross(dy,n), sy = cross(n,dx);
@@ -250,15 +361,21 @@ const glacier = /* glsl */`
     vec3 attenuation = exp(-(absorption*4.8+vec3(.18))*thickness*density);
     vec3 mineral = mix(vec3(.016,.108,.165), vec3(.61,.93,.96), attenuation);
     vec3 baseIce = mix(mineral,vec3(.83,.95,.98),.58*scatter);
+    // Surviving light can continue into the ice. More returns from
+    // aerated fragments than from dense, transparent sections. Apply
+    // this to the body alone so the rough lip and snow retain their whites.
+    float backscatter = mix(.32,.81,scatter)*(.92+.14*notch);
+    baseIce *= backscatter;
     float cavity = 1.;
     #ifdef USE_COLOR
       // The sculpted faces store crevasse depth in the vertex tint.
-      cavity = .49+.51*smoothstep(.035,.75,vColor.r);
+      cavity = .22+.78*smoothstep(.025,.743,vColor.r);
     #endif
-    baseIce *= cavity*(.85+.20*sheet.g+.085*skin.g);
+    baseIce *= cavity*(.706+.18*sheet.g+.123*skin.g+.147*notch);
+    baseIce *= mix(vec3(.39,.66,.87),vec3(1.),smoothstep(.14,.86,cavity));
     baseIce = mix(baseIce,vec3(.78,.91,.96),.28*lip);
     baseIce *= (1.-.73*core)*(1.-.39*layer);
-    vec3 snow = vec3(.81,.91,.99)*(.81+.28*skin.r);
+    vec3 snow = vec3(.79,.878,.941)*(.74+.26*skin.r+.083*skin.g)*mix(.54,1.,cavity);
     // Finish all derivatives and implicit mip choices before selecting
     // the surface. A single fragment quad can straddle the snow line.
     if (keelIce) {
@@ -274,7 +391,10 @@ const glacier = /* glsl */`
       #ifdef USE_ENVMAP
         sky = envMapIntensity;
       #endif
-      vec3 lightIn = vec3(.27,.39,.48)*sky;
+      // Projected fraction of the upper hemisphere. An overhanging
+      // face receives much less sky through the skin than a ledge.
+      float skyView = clamp(.5+.5*facet.y,0.,1.);
+      vec3 lightIn = vec3(.27,.39,.48)*sky*skyView;
       #if NUM_DIR_LIGHTS > 0
         vec3 sun = directionalLights[0].direction;
         float wrap = max(.0,(dot(iceNormal,sun)+.57)/1.57);
@@ -292,6 +412,47 @@ const glacier = /* glsl */`
     }
 `;
 
+// Wind can carry the first metre of slush under the 22 × 7.8 m
+// overhang. A trodden strip crosses underneath between the columns.
+const shelteredFloor = /* glsl */`
+      vec2 room = vec2(11.,3.9)-abs(vec2(p.x,p.z+21.));
+      float shelter = smoothstep(-.71,1.93,min(room.x,room.y)+.91*(crust.r-.5));
+      float walk = (1.-smoothstep(.66,2.45,abs(p.x+.39*(drift.g-.5))))
+        *(1.-smoothstep(3.95,5.42,abs(p.z+21.)));
+      float sweep = .39*crust.g+.33*drift.r+.28*drift.b+.43*shelter+.27*walk;
+      float grit = smoothstep(.676,.97,sweep)*max(shelter,walk);
+      float seep = smoothstep(.49,.85,.59*crust.g+.41*drift.g+.18*walk);
+      vec3 slab = mix(vec3(.225,.229,.219),vec3(.078,.092,.104),seep)*(.74+.46*crust.r);
+      diffuseColor.rgb = mix(diffuseColor.rgb,slab,grit);
+      roughnessFactor = mix(roughnessFactor,.74-.5*seep,grit);
+      normal = normalize(mix(normal,mat3(viewMatrix)*n,.72*seep*grit));
+`;
+
+// Keep the gritted walkway and the bare concrete below it at low
+// quality. Only these two surfaces need an extra noise sample. The deck
+// uses a dry steel base, without ripples or the polished water film.
+const liteSnow = /* glsl */`
+    vec3 p = vUWP;
+    vec3 n = normalize(vUWN);
+    vec2 uv = p.xz;
+    vec2 dx = dFdx(uv), dy = dFdy(uv);
+    if (abs(p.y)<.001 && n.y>.9 && p.z< -10. && p.z> -27. && abs(p.x)<14.) {
+      vec4 crust = textureGrad(uNoise,uv*.34,dx*.34,dy*.34);
+      vec4 drift = crust.rabg;
+      ${shelteredFloor}
+    } else if (abs(p.y-3.409)<.002 && n.y>.9) {
+      vec4 patches = textureGrad(uNoise,uv*.21,dx*.21,dy*.21);
+      ${deckPath}
+      float rim = smoothstep(2.5,3.8,abs(uv.y+21.));
+      float cover = .53*patches.g+.25*patches.r+.22*patches.a;
+      float bank = smoothstep(.53,.77,cover+.27*rim+.154*lee-.221*cleared);
+      vec3 steel = vec3(.073,.092,.105)*(.69+.47*patches.r);
+      diffuseColor.rgb = mix(steel,diffuseColor.rgb,bank);
+      roughnessFactor = mix(.58,.87,bank);
+      metalnessFactor = .43*(1.-bank);
+    }
+`;
+
 export function frostFinish(mat, deck = false) {
   const shell = mat.name === 'glacier';
   const nearIce = shell
@@ -300,7 +461,7 @@ export function frostFinish(mat, deck = false) {
       || (vUWP.y > .01 && (vUWP.z < -24.85 ||
          (vUWP.z < -16. && abs(vUWP.x) > 20.2 && abs(vUWP.x) < 33.)))`;
   if (!deck) {
-    finish(mat, shell ? 'ice' : 'frost', '', nearIce);
+    finish(mat, shell ? 'ice' : 'frost', '', {ice:nearIce});
     return;
   }
   finish(mat, 'snow', /* glsl */`
@@ -372,9 +533,12 @@ export function frostFinish(mat, deck = false) {
       bool outdoor = true;
       ${threshold}
     }
+    if (abs(p.y)<.001 && n.y>.9 && p.z< -10. && p.z> -27. && abs(p.x)<14.) {
+      ${shelteredFloor}
+    }
     if (abs(p.y-3.409)<0.002 && n.y>0.9) {
       bool deck = true;
       ${thaw}
     }
-  `);
+  `, {lite:liteSnow});
 }

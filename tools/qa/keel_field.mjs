@@ -1,0 +1,95 @@
+// Capture one side of an assembly and the route that approaches it.
+// node tools/qa/keel_field.mjs ascent landing hoist walk --clay
+// node tools/qa/keel_field.mjs --sheds
+// node tools/qa/keel_field.mjs --freight
+import { execFileSync } from 'node:child_process';
+import { cameraPose } from '../../src/world/MapViews.js';
+import { clayView } from './map_inspection.mjs';
+
+const cameras = [
+  ['ascent', 22.54,0,-22.42, 15.86,1.63,-21],
+  ['landing', 10.67,3.4,-20.17, 17.44,.92,-21.76],
+  ['nosing', 20.38,0,-23.21, 18.67,.41,-23.05, 64],
+  ['hoist', -5.15,3.4,-22.75, -3.6,4.79,-21.35, 64],
+  ['walk', -7.61,3.4,-21.58, 8,4.2,-21.94],
+  ['back', .07,3.4,-19.05, -4.3,4.22,-17.24],
+  ['ribStair', -9.38,0,-9.66, -9.25,2.77,-16.36],
+  ['shelter', -1.77,0,-23.98, 2.83,1.46,-18.05],
+  ['northExit', -39.3,0,-6.14, -32.15,2,-8.27],
+  ['northTurn', -35.24,0,-4.96, -33.76,1.83,-6.34],
+  ['southExit', 40.36,0,6.18, 32.41,1.82,7.57],
+  ['rearGate', 34.83,0,5.35, 36.83,1.69,6.41],
+  ['skid', -2,0,10.25, 8.41,1.62,11.56],
+  ['fuel', -15.52,0,21.32, -16,1.57,19.49, 64],
+  ['cabinet', -8.05,0,22.62, -9.35,1.73,21.12, 64],
+  ['bay', 2.04,0,22.71, 2.77,2.7,29.89],
+  ['trolley', 13.03,0,20.64, 1.55,4.14,21.9],
+  ['dockTurn', 16.41,0,24.13, 21.29,1.52,25.69],
+  ['millReturn', 23.64,0,22.81, 23.45,2.58,19.96],
+  ['yard', 30.8,0,15.37, 16.23,2.4,19.77],
+];
+const args = process.argv.slice(2);
+const sheds = args.includes('--sheds');
+const outside = [
+  ['eastBerth', 28.3,0,2, 36.3,3.5,-2],
+  ['westBerth', -30.9,0,-1.2, -36.3,3.5,-10.95],
+  ['shelfEnd', 24,0,-21, 34.85,4.86,-23.42],
+  ['transferEnd', 30.4,0,18.9, 36.3,3,22],
+  ['underTower', 16,0,6.3, 36.6,2,-11],
+];
+const freight = [
+  ['eastLocks', 28.088,0,4.143, 25.913,1.56,3.423, 64],
+  ['eastBlind', 17.65,0,.51, 20.069,1.51,1.38, 64],
+  ['eastSide', 21.345,0,7.085, 22.55,1.354,3.684],
+  ['westLocks', -17.97,0,-.622, -20.09,1.56,-1.36, 64],
+  ['westBlind', -27.87,0,-4.141, -25.91,1.51,-3.423, 64],
+  ['westSide', -21.35,0,-7.107, -22.55,1.354,-3.684],
+];
+const details = [
+  ['locker', -40.1,0,-9.3, -39.56,1.3,-12.1, 64],
+  ['diesel', -25.3,0,13.5, -25.3,1.325,15.18, 64],
+  ['drive', 6.96,3.4,-22.02, 4.83,4.68,-21.98, 64],
+  ['feeder', 6.78,0,22.98, 8.41,1.63,22.98, 64],
+  ['grille', -5.3,0,-14.3, -3.4,1.93,-12.7, 64],
+  ['shelf', .05,0,-25.68, 14.29,1.56,-26.96],
+  ['platform', -2.36,3.4,-22.5, -7.2,5.78,-26.8, 64],
+  ['serac', .6,0,-26.8, -6,2.1,-34],
+  ['fissure', -13.45,4.56,-29, -5.13,9.6,-33.5],
+  ['upperRib', -9.08,3.4,-17.45, -9.08,.5,-10.62],
+  ['intake', 32.42,0,1.79, 36.29,2.17,2.42],
+  ['shutter', 1.654,0,11.21, 4.57,1.86,12.57, 64],
+  ['millEntry', .54,0,11.34, .08,1.84,14],
+  ['reefer', 12.27,4.56,-30.94, 9.756,6.9,-30.1, 64],
+  ['westHeader', -23.06,0,22, -20.57,3.96,22, 64],
+  ['eastHeader', 17.06,0,22, 14.57,3.96,22, 64],
+  ['underpass', 0,0,-26.64, 0,2.44,-24.90],
+];
+const names = args.filter(k => !k.startsWith('--'));
+const weather = args.includes('--rain') ? 'rain' : 'clear';
+const group = sheds ? outside : args.includes('--details') ? details
+  : args.includes('--freight') ? freight : cameras;
+const views = (names.length ? names : group.map(([name]) => name)).map(name => {
+  const pose = [...cameras,...outside,...details,...freight].find(v => v[0] === name);
+  if (!pose) throw Error('Unknown Keel view ' + name);
+  return { ...cameraPose(pose), frames:5,
+    eval:'__game.ambience.time=0;__game.settings.fov='+(pose[7] ?? 95),
+    read:'[__game.renderer.camera.position.toArray(),__game.renderer.lastFrameCalls,__game.player.canStand(),__game.level.conditions,__game.renderer.hdrExposure]',
+  };
+});
+if (args.includes('--clay')) views.push(clayView(views[0]));
+if (sheds) {
+  // Same camera placement and dusk sun as the sky review.
+  views.push({ ...cameraPose(['sunset-gantry',16,0,6.3,-3,6,-6]), frames:4,
+    eval:`{const g=__game;g.settings.timeOfDay='dusk';g.level.beginConditions();g.ambience.time=0;
+      const s=g.level.sunDir;g.player.yaw=Math.atan2(-s.x,-s.z);g.player.pitch=Math.asin(s.y);}`,
+    read:views[0].read,
+  });
+}
+const job = {
+  map:'keel', tag:sheds?'keelSheds':'keelField', match:false, w:sheds?960:1088, h:sheds?540:612,
+  bootSettings:{ quality:args.includes('--low')?0:1, qualityAuto:false, adaptiveQuality:false,
+    dynamicRes:false, upscaling:'off', upscalingAuto:false, fpsCounter:false },
+  setup:`{const g=__game;g.menu.close();g.settings.timeOfDay='day';g.settings.weather='${weather}';g.level.beginConditions();}`,
+  script:'__game.level.contactInfo', views,
+};
+console.log(execFileSync(process.execPath,['tools/qa/submit.mjs','maps',JSON.stringify(job),'--nowait'],{encoding:'utf8'}).trim());

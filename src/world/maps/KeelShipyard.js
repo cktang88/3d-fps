@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
-import { berthGates, deckHousing, screenZ } from './KeelLanes.js';
+import { berthGates, deckHousing, powerUnits, screenZ, trackRuns } from './KeelLanes.js';
+import { intakeOffset } from './KeelBerths.js';
+import { shiftGear } from './KeelOperations.js';
 
 const sides = [-1,1], oxide = 0xa74630, amber = 0xe5a541, zinc = 0x82929d, iron = 0x28333b;
 const field = new ImprovedNoise();
@@ -10,16 +12,22 @@ const variation = (x,z) => field.noise(x,z,0.331);
 // both ends in the support so there is no visible side seam at grazing angles.
 function drift(d,x,y,z,length,width,height,alongZ=false) {
   const count = Math.max(4, Math.ceil(length*2.65)+1);
-  const g = new THREE.PlaneGeometry(1,1,count,3);
+  // A deep bank spreads around each exposed rib foot. Give this shape
+  // a rounded skirt. The thinner lips on beams need only three strips.
+  const wide=y<.1 && width>2.3, rows=wide?7:3;
+  const g = new THREE.PlaneGeometry(1,1,count,rows);
   const p = g.attributes.position, colors = [];
+  const shape=wide ? [0,.14,.58,.94,.82,.43,.12,0] : [0,1,.68,0];
   for (let k=0;k<p.count;k++) {
     const i=k%(count+1), row=Math.floor(k/(count+1));
-    const u=length*(i/count-0.5);
+    const f=2*row/rows-1;
+    const u=length*(i/count-.5)*(wide ? 1-.19*f*f : 1);
     const ripple=variation(x+u*1.76,z+row*0.82);
     const swell=variation(z-u*0.73,x+0.28);
     const end=Math.min(i,count-i,2)*0.5;
-    const v=(row-1.5)*width/3*(0.61+0.49*end+0.34*ripple+0.41*swell);
-    const h=height*[0,1,0.68,0][row]*Math.min(end*1.45,1)*Math.max(0.17,1+0.77*ripple+0.8*swell);
+    const v=.5*f*width*(wide ? .67+.36*end+.16*swell+.17*variation(x+u*2,z+f)
+      : .61+.49*end+.34*ripple+.41*swell);
+    const h=height*shape[row]*Math.min(end*1.45,1)*Math.max(.17,1+.77*ripple+.8*swell);
     p.setXYZ(k,x+(alongZ ? v : u),y+h-0.016,z+(alongZ ? -u : v));
     const grain=0.87+ripple*0.37;
     colors.push(grain*0.81,grain*0.96,grain*1.03);
@@ -112,16 +120,13 @@ function ridge(d,s,t) {
   drift(d,x,4.52,z,6.31,0.42,0.084);
   drift(d,x,3.412,z-0.14*t,6.57,0.73,0.113);
   fringe(d,x,4.465,z-t*0.184,6.28);
-  // Protective cages surround the lower marker lamps.
-  for (const u of [2.36,6.44]) {
-    const a=s*u,b=z-0.215*t;
-    for(const h of [3.76,4.21]) {
-      d.rod([a,h,b],[a,h,b-0.045*t],0.084,iron,'paint',6);
-      d.rod([a,h,b-0.036*t],[a,h,b-0.09*t],0.064,0xffcb85,'light',6,0.049);
-      for(const v of sides) d.box(a,h+v*0.025,b-0.092*t,0.121,0.01,0.016,iron,'paint');
-      d.box(a,h,b-0.093*t,0.011,0.139,0.015,iron,'paint');
-    }
-  }
+  // One caged marker at the end facing each stair landing.
+  const a=s*6.44,b=z-.215*t, h=4.21;
+  d.rod([a,h,b],[a,h,b-.045*t],.084,iron,'paint',6);
+  d.rod([a,h,b-.036*t],[a,h,b-.09*t],.064,0xffcb85,'light',6,.049);
+  for(const v of sides) d.box(a,h+v*.025,b-.092*t,.121,.01,.016,iron,'paint');
+  d.box(a,h,b-.093*t,.011,.139,.015,iron,'paint');
+  d.box(a,3.914,z-.217*t,.036,.577,.041,zinc,'metal');
 }
 
 // An insulated feed follows the stakes around the blind bend. Black
@@ -152,6 +157,8 @@ function iceway(d) {
 export function winterYard(d,plate) {
   iceway(d);
   transferHeat(d);
+  dockTracks(d);
+  shiftGear(d,plate,powerUnits);
   for(const s of sides) {
     berth(d,plate,s);
     stair(d,plate,s);
@@ -244,7 +251,7 @@ function transferHeat(d) {
 // The steam header meets the air handler on the other side of the
 // standpipe. Seat the shutter blades inside a bolted two-piece frame.
 function airHandler(d,s) {
-  const x=36.92*s,z=2.43*s;
+  const x=36.92*s,z=intakeOffset*s;
   const blue=0x2c586c;
   d.box(x,1.81,z,0.128,3.57,3.65,blue);
   d.box(x+s*0.082,0.28,z,0.166,0.554,3.7,iron);
@@ -352,8 +359,11 @@ function berthSnow(d,s,from,to) {
     const i=j%(steps+1), k=Math.floor(j/(steps+1));
     const z=from+(to-from)*i/steps;
     const grit=variation(z*4.2,s*1.26+k*1.41);
-    const pile=Math.max(0,0.52+variation(s*1.533,z*1.65));
-    const apron=(0.39+pile*0.59)*(1+grit*0.23);
+    // Wind pushes a little snow past each jamb. Heat from the steam
+    // line clears the centre of the room before the rest of the slab.
+    const spill=1-THREE.MathUtils.smoothstep(Math.abs(Math.abs(z)-6.4),2.17,3.89);
+    const pile=Math.max(0,0.52+variation(s*1.533,z*1.65))*spill;
+    const apron=(0.19+pile*0.54)*(1+grit*0.23);
     const rise=(0.13+grit*0.09)*pile*[1.45,1.21,0.87,0.45,0][k];
     const y=Math.min(i,steps-i,1)*rise-0.012;
     p.setXYZ(j,s*(36.88+apron*k*0.25),y,z);
@@ -383,34 +393,56 @@ function crewTracks(d,s) {
     const x=s*(36.97+3.28*Math.cos(t)+.18*grain)+side*.134*Math.cos(tangent);
     const z=6.34*Math.sin(t)+.13*Math.sin(1.21*i)-side*.134*Math.sin(tangent);
     const yaw=tangent+.13*side+.36*grain;
-    // A boot lands on one side of the heel and rolls off the opposite
-    // toe. Where little grit remains only part of that tread transfers.
-    const heel=variation(x*.76,z*1.45);
-    const roll=variation(z*.91,i*.53);
-    const size=.97+.23*grain;
-    const faces=[];
-    for(const k of [-.123,-.086,-.012,.028,.069,.107,.143]) {
-      for(const v of sides) {
-        const worn=variation(z*2.79+k*20,v*1.08+x);
-        const contact=worn-.13*grain+(k<0?heel:-heel)*.54+roll*v*k*4;
-        if(contact<-.21) continue;
-        const w=(Math.abs(k)>.12?.049:.068)+.014*worn;
-        const h=Math.min(.03,.019+.016*contact);
-        const a=.008*v,b=w*v;
-        const slit=.023+.011*heel;
-        const lug=[[a,k],[b,k-slit],[b,k-slit+h],[a,k+h]];
-        for(const j of (v<0?[0,1,2,0,2,3]:[0,2,1,0,3,2])) {
-          const [u,r]=lug[j];
-          faces.push(u*size,0,r*size);
-        }
-      }
-    }
-    if(!faces.length) continue;
-    const g=new THREE.BufferGeometry();
-    g.setAttribute('position',new THREE.Float32BufferAttribute(faces,3));
-    const stain=new THREE.Color(0x40352d).lerp(new THREE.Color(0x74675a),.48+.54*grain);
-    d.add(g.rotateY(yaw).translate(x,.0108,z),stain,'stone');
+    boot(d,x,.0108,z,yaw,i,grain,false);
   }
+}
+
+// The outer prints follow continuous curves between the actual openings.
+// Sample by arc length so each stride spans the same distance on a bend.
+function dockTracks(d) {
+  for(const [y,path] of trackRuns) {
+    const track=new THREE.CatmullRomCurve3(path.map(([x,z])=>new THREE.Vector3(x,y,z)));
+    const count=Math.floor(track.getLength()/.647);
+    for(let i=0;i<count;i++) {
+      const t=(i+.5)/count, p=track.getPointAt(t), v=track.getTangentAt(t);
+      const grain=variation(p.x*2.29,p.z*1.84);
+      if(grain<-.08) continue;
+      const side=i%2?1:-1, step=side*(.114+grain*.041);
+      const x=p.x+step*v.z, z=p.z-step*v.x;
+      const yaw=Math.atan2(v.x,v.z)+.108*side+.18*grain;
+      boot(d,x,y+.0048,z,yaw,i,grain,y===0);
+    }
+  }
+}
+
+function boot(d,x,y,z,yaw,i,grain,ice) {
+  // A boot lands on one side of the heel and rolls off the opposite
+  // toe. Where little grit remains only part of that tread transfers.
+  const heel=variation(x*.76,z*1.45);
+  const roll=variation(z*.91,i*.53);
+  const size=.97+.23*grain;
+  const vertices=[], indices=[];
+  for(const k of [-.123,-.086,-.012,.028,.069,.107,.143]) {
+    for(const v of sides) {
+      const worn=variation(z*2.79+k*20,v*1.08+x);
+      const contact=worn-.13*grain+(k<0?heel:-heel)*.54+roll*v*k*4;
+      if(contact<-.21) continue;
+      const w=(Math.abs(k)>.12?.049:.068)+.014*worn;
+      const h=Math.min(.03,.019+.016*contact);
+      const a=.008*v,b=w*v;
+      const slit=.023+.011*heel;
+      const lug=[[a,k],[b,k-slit],[b,k-slit+h],[a,k+h]];
+      const base=vertices.length/3;
+      for(const [u,r] of lug) vertices.push(u*size,0,r*size);
+      for(const j of (v<0?[0,1,2,0,2,3]:[0,2,1,0,3,2])) indices.push(base+j);
+    }
+  }
+  if(!indices.length) return;
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  g.setIndex(indices);
+  const stain=new THREE.Color(ice?0x617581:0x40352d).lerp(new THREE.Color(ice?0xacc0c9:0x74675a),.48+.54*grain);
+  d.add(g.rotateY(yaw).translate(x,y,z),stain,'stone');
 }
 
 // The two main crew exits share a service pipe. The port side supplies
@@ -419,8 +451,10 @@ function crewTracks(d,s) {
 function berth(d,plate,s) {
   airHandler(d,s);
   crewTracks(d,s);
-  berthSnow(d,s,-4.42,4.42);
-  for(const t of sides) berthSnow(d,s,10.2*t-1.78,10.2*t+1.78);
+  for(const t of sides) {
+    berthSnow(d,s,3.5*t-.92,3.5*t+.92);
+    berthSnow(d,s,9.34*t-.92,9.34*t+.92);
+  }
   const x=36.92*s,z=berthGates[s<0?1:0], yaw=s*Math.PI/2;
   const left=z+3.56*s, right=z-3.03*s;
   const color=s<0?oxide:0x326481;
@@ -438,7 +472,6 @@ function berth(d,plate,s) {
     d.box(x,4.971,b,0.146,0.401,0.428,0x674e3e,'metal');
     for(const k of sides) d.bolt(x+0.066*s,4.947,b+k*0.145,0.042,zinc,s,0,0);
     d.box(x+s*0.019,2.38,right+0.55*t,0.035,0.104,0.27,0xa58d63,'paint',0,0,t*0.57);
-    drift(d,x+0.073*s,0,z+t*4.61,3.82,0.81,0.243,true);
   }
   const a=x+s*0.177;
   d.rod([a,3.87,z+s*2.01],[a,3.87,z+s*6.91],0.237,0xbcc3c9,'metal',14);
@@ -489,22 +522,40 @@ function berth(d,plate,s) {
 }
 
 function stair(d,plate,s) {
-  // These are the only rails. Each post shoe bites into the end
+  // The rib stair has its own steel rails. Its four posts on each
+  // side land on brackets attached to the sloped stringer.
+  const railX=-9.12+1.55*s;
+  d.box(railX-.036*s,1.635,-13.85,.087,.216,Math.hypot(3.4,6.5),iron,
+    'paint',0,0,Math.atan2(3.4,6.5));
+  for (let i=0;i<=3;i++) {
+    const y=i*3.4/3, z=-10.6-i*6.5/3;
+    d.box(railX-.031*s,y-.052,z,.157,.194,.174,iron);
+    d.box(railX,y+.062,z,.092,.072,.118,zinc,'metal');
+  }
+  // On the two main flights each post shoe bites into the end
   // of its tread without reducing the navigable stair width.
   for(const t of sides) {
     const z=-21+t*2.95;
-    d.rod([19.5*s,1,z],[11*s,4.4,z],0.057,amber,'paint',8);
-    d.rod([19.5*s,0.52,z],[11*s,3.92,z],0.034,amber,'paint',6);
+    d.rod([19.5*s,1.1,z],[11*s,4.5,z],.029,amber,'paint',8);
+    d.rod([19.5*s,.61,z],[11*s,4.01,z],.021,amber,'paint',6);
     for(let i=0;i<=6;i++) {
       const x=s*(19.5-i*8.5/6),y=i*3.4/6;
-      d.rod([x,y,z],[x,y+1,z],0.053,amber,'paint',6);
+      d.rod([x,y,z],[x,y+1.1,z],.034,amber,'paint',8);
       const tread=Math.min(17,1+Math.floor(i*17/6))*0.2;
       d.box(x,tread-0.065,z-t*0.051,0.19,0.24,0.223,iron,'paint');
+      d.box(x,tread+.034,z,.146,.088,.142,zinc,'metal');
+      if(i===0||i===6) d.rod([x,y+.881,z],[x,y+1.103,z],.042,iron,'paint',8);
     }
-    for(let i=0;i<17;i+=3) {
-      const x=(19.22-i*0.5)*s;
-      const width=0.735+0.54*variation(x,z);
-      drift(d,x,0.2*(i+1),z-t*(0.06+width*0.5),0.41,width,0.097);
+    for(let i=0;i<17;i++) {
+      const x=(19.234-i*.5)*s;
+      // Wind scoops clean pockets along the exposed rail, while the
+      // bank facing the glacier retains more snow. Keep the centre open.
+      const pack=variation(x*.69,z)+.43*variation(x*2.16,z-.7)-.16*t;
+      if(pack<.057) continue;
+      // Seat the low cap inside the scuffed, partly melted crust at
+      // the rail. Avoid isolated pockets along the walking line.
+      const width=.127+.256*pack;
+      drift(d,x-.034*s,.2*(i+1),z-t*(.081+width*.491),.347,width,.031+.047*pack);
     }
   }
   // The climbable shelf is shielded by insulated refrigeration panels.

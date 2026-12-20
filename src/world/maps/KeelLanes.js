@@ -9,6 +9,9 @@ const steel='steel',dark='metalDark';
 // The two deck lifts pass the centreline on opposite sides. Fit their
 // handles, vents, snow skirts and covers against the same shell.
 export const deckHousing=s=>({z:-21-0.96*s,depth:2.58});
+export const powerUnits=[[-10.15,21.3],[9.32,22.98]];
+// Cross-shaft centres and signed angular velocity, in radians per second.
+export const millDrums=[[-6,18,.61],[5.2,25.82,-.48]];
 
 // The exits open either side of the team. Outside, two long steel
 // screens shelter the whole room while keeping both end runs open.
@@ -16,12 +19,26 @@ export const berthGates=[-6.4,6.4];
 export const screenZ=z=>Math.sign(z)*10.96;
 export const screenDepth=12.36;
 
+export const trackRuns = [
+  // Upper landing, west to east around both drive housings.
+  [3.409,[[-10.83,-21.37],[-7.55,-21.8],[-3.56,-22.65],[-1.62,-22.0],[1.56,-20.03],[3.62,-19.34],[7.3,-19.95],[10.74,-20.79]]],
+  // Ice shelf around both ends, and a path under the deck back to the shipway.
+  [0,[[-20.43,-21.19],[-20.61,-24.91],[-16.3,-25.59],[-9.04,-25.77],[-3.3,-25.57],[.13,-25.68],[8.24,-25.83],[12.31,-25.66],[18.54,-25.77],[20.71,-24.49],[21.46,-21.07]]],
+  [0,[[.21,-25.83],[.36,-23.51],[-.71,-20.68],[-.34,-17.44],[1.8,-15.42],[5.25,-14.42],[6.14,-12.16],[5.65,-10.25],[2.29,-9.65],[1.62,-8.88]]],
+  // Opposite crew doors. Follow the inside bend at each blast screen.
+  [0,[[-36.78,6.42],[-35.29,6.39],[-34.46,5.67],[-34.54,4.03],[-32.98,2.93],[-28.75,2.26]]],
+  [0,[[36.78,-6.32],[35.35,-6.23],[34.67,-5.55],[34.23,-3.83],[32.55,-3.31],[28.57,-2.19]]],
+];
+
 // The refrigerated freight now rides above the lanes, on the glacier
 // and on the flat roof over the mill's locked service annexes.
 export const freightDecks=[
   [20.4,26.3,-0.55,'containerRed',5.1],[-24,27.26,0.53,'containerWhite',5.42],
   [-6.8,-29.36,-0.25,'containerTan',5.66],[6.8,-29.36,0.25,'containerTan',5.66],
 ];
+// General cargo at rail level uses the same twenty-foot footprint and
+// door hardware as the refrigerated units above the yard.
+export const yardBox=s=>[23*s,2.4*s,-.34,'containerBlue',0];
 
 // The exposed edges run clockwise from the edge facing the yard.
 // The same dimensions locate the collision core and the ice along the cut.
@@ -101,7 +118,10 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
 
     // The west ice shelf has broken away. The detached floe leaves a
     // winding passage between the stair and the sheer face of the cliff.
-    iceFoot(level,ice,...reeferShelf(s));
+    const shelf=reeferShelf(s);
+    iceFoot(level,ice,...shelf);
+    // A strip of dark granular fill insulates the prepared load bed.
+    art('concreteDirty',shelf[0],shelf[3]+.014,-30.126,7.608,.072,6.477);
     for (const cut of iceCuts[s<0 ? 0 : 1]) iceFoot(level,ice,...cut);
     if (s<0) {
       // Two orange range poles mark the pass in falling snow.
@@ -119,7 +139,7 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
       for (const x of [38.14,41.02,43.9]) art(steel,x*s,2.68,12.14*t,0.17,5.3,0.22);
       art(dark,40.68*s,0.31,12.16*t,7.65,0.63,0.175);
       art(white,40.68*s,3.24,12.17*t,7.66,0.32,0.13);
-      plate(s>0?4:3,42.46*s,1.98,12.174*t,2.46,face(-t));
+      plate(s>0?4:3,42.46*s,1.98,12.185*t,1.74,face(-t));
     }
     box(teal,24.5*s,2.02,-18.03,9.4,4.04,0.46);
 
@@ -129,7 +149,8 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     for (const t of sides) {
       if (s<0 && t<0) continue;
       art(white,24.5*s,3.38,-18.03+t*0.245,9.33,0.325,0.069);
-      plate(5,24.5*s,2.32,-18.03+t*0.253,3.18,face(t));
+      // From the yard, read the sign outside the silhouette of the drum.
+      plate(5,(t>0?27.81:24.5)*s,2.32,-18.03+t*0.253,t>0?1.87:2.63,face(t));
     }
 
     // The hall's carriageway continues behind a pair of loading sheds.
@@ -158,7 +179,6 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
       }
       for (const t of sides) {
         const x=19.74+1.56*t;
-        plate(t>0?7:14,x,2.34,22.76,2.78,t*Math.PI/2);
         for (const z of [20.67,25.29]) art(oxide,x,2.42,z,0.18,4.88,0.26);
         for (let i=0;i<6;i++) art(dark,x,0.64+i*0.16,22.76,0.081,0.086,2.13);
         art(safety,x,3.45,22.93,0.069,0.38,5.23);
@@ -166,7 +186,7 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
           art(safety,19.74+t*2.12,0.015,21.06+i*0.95,0.105,0.006,0.55);
       }
       art(safety,19.74,3.45,25.64,3.14,0.38,0.078);
-      plate(10,19.74,2.27,25.65,2.13);
+      plate(21,19.74,2.27,25.65,1.024);
       for (let k=0;k<9;k++) art(white,16.39+k*0.95,0.015,26.18,0.56,0.006,0.11);
     }
     level.rainShelter(box('metalDark',mid,5.01,22,span+0.34,0.18,5.1,high));
@@ -175,7 +195,7 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     art(safety,outer,4.65,22,0.21,0.55,3.64);
     if (s<0) art('light',mid,4.82,22,span*0.76,0.21,0.19);
     for (const t of sides) {
-      plate(7,23.6*s,4.24,20+0.204*t,2.73,face(t));
+      plate(t>0?6:7,23.6*s,4.24,20+0.204*t,2.38,face(t));
       for (const x of [21.41,25.79]) art(oxide,x*s,2.31,20+0.19*t,0.22,4.63,0.15);
     }
     const rear=s<0?23.82:30, length=s<0?span:12.1, cx=s<0?mid:20.25;
@@ -187,7 +207,15 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
 
   // Enclose two transfer bays against the machine hall. Leave clear
   // sky over the western loading yard and a short covered run to the east.
-  for (const x of [-13.74,4.93]) box('corrugated',x,2.42,11.25,0.5,4.84,5.08);
+  for (const x of [-13.74,4.93]) {
+    box('corrugated',x,2.42,11.25,.5,4.84,5.08);
+    const side=-Math.sign(x);
+    art(dark,x+side*.239,.232,11.25,.097,.48,5.12);
+    art(steel,x+side*.249,4.785,11.25,.223,.181,5.117);
+    for(const t of sides)
+      art(steel,x+side*.264,2.389,11.25+t*2.354,.149,4.82,.167);
+    if(side>0) art(snow,x,4.887,11.25,.66,.112,5.231);
+  }
   level.rainShelter(box('corrugated',9.3,4.96,11.24,9.28,0.25,5.48,high));
 
   // A split salvage panel blocks a direct sightline from the hull to
@@ -201,19 +229,20 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
   }
 
   // Power enclosures opposite the two winches offset the mill crossing.
-  for (const [x,z] of [[-10.15,21.3],[9.32,22.98]]) {
+  for (const [x,z] of powerUnits) {
     box(teal,x,1.58,z,1.7,3.16,5.1);
     art(steel,x,3.17,z,1.84,0.14,5.22);
     art(dark,x,0.23,z,1.77,0.42,5.18);
     for (const t of sides) {
       const u=x+t*0.864;
-      plate(13,u,2.14,z,2.46,t*Math.PI/2);
-      for (let k=0;k<6;k++) art(dark,u,0.86+k*0.117,z,0.064,0.058,2.1);
+      // Exhausts face away from the winch. The other side opens for
+      // servicing and carries the disconnect and rating plate.
+      if(t*x>0) for (let k=0;k<6;k++) art(dark,u,2.02+k*.117,z,.065,.058,2.1);
       for (const a of sides) {
         art(steel,u,1.74,z+2.08*a,0.089,2.6,0.133);
         art(safety,u,1.55,z+2.08*a,0.102,0.44,0.155);
       }
-      plate(13,x,1.83,z+t*2.57,1.45,face(t));
+      if(t*x<0) plate(13,x,1.83,z+t*2.57,.81,face(t));
     }
   }
   // Roller shutters seal the old rear yard and the front centre bay.
@@ -224,7 +253,12 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
       for (let j=0;j<16;j++) art(steel,x,0.28+j*0.238,v+q*0.068,4.19,0.196,0.064);
       art(safety,x,0.33,v+q*0.103,4.23,0.14,0.053);
       art(oxide,x,4.03,v+q*0.089,4.62,0.38,0.25);
-      plate(10,x,1.74,v+q*0.123,2.21,face(q));
+      if(z===14) plate(q<0?'millEntry':'millExit',x,1.74,v+q*.111,1.241,face(q));
+      for(const a of sides) {
+        art(steel,x+a*2.168,1.994,v+q*.093,.148,3.992,.129);
+        art(dark,x+a*2.174,.51,v+q*.129,.189,.987,.147);
+      }
+      art(dark,x,0.109,v+q*.083,4.25,.217,.159);
     }
   }
   box('corrugated',-3,3.92,31.88,34.4,7.84,3.36);

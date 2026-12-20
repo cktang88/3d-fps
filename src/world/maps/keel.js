@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { crewFinish, frostFinish, saltFinish, shipwayFinish } from './KeelWeather.js';
+import { crewFinish, frostFinish, saltFinish, shipwayFinish, treadFinish } from './KeelWeather.js';
 import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { dressKeel, sculpt } from './KeelDetail.js';
-import { berthGates, deckHousing, fitDryDock, freightDecks, screenDepth, screenZ } from './KeelLanes.js';
+import { berthGates, deckHousing, fitDryDock, freightDecks, millDrums, screenDepth, screenZ, yardBox } from './KeelLanes.js';
+import { equipmentLabels, gateTurns, gearStores, yardSheetHeight } from './KeelOperations.js';
+import { berthExterior, berthPitch } from './KeelBerths.js';
 
 const V = (x,y,z) => new THREE.Vector3(x,y,z);
 const trim = { collide: false, map: false, nav: false, cast: false };
@@ -15,7 +17,7 @@ const steel = 'steel', dark = 'metalDark', warm = 'light', cool = 'lightCool';
 // Yard plates, hull numbers and inspection stickers share one draw per zone.
 function plates(level) {
   const c = document.createElement('canvas');
-  c.width = 1024; c.height = 1152;
+  c.width = 1024; c.height = yardSheetHeight;
   const ctx = c.getContext('2d');
   const ink = '#1a303a', white = '#ebe7d6', orange = '#e7ac45';
   const fill = (m,x,y,w,h) => { ctx.fillStyle = m; ctx.fillRect(x,y,w,h); };
@@ -26,7 +28,7 @@ function plates(level) {
     ['KEEL','MARINE SALVAGE'],['RIGGING','CRANE OPERATIONS'],['CUT','HULL SECTION'],
     ['PORT','CREW BERTH'],['STBD','CREW BERTH'],['ICEWAY','UPPER DECK'],['RIBS','SHIPWAY'],
     ['MILL','MACHINE HALL'],['SHEAR','HULL SECTION'],['HAUL','MOORING WINCH'],
-    ['STOP','CHECK OVERHEAD CLEARANCE'],['DANGER','KEEP CLEAR OF SUSPENDED LOADS'],
+    ['STOP','CHECK OVERHEAD CLEARANCE'],['CAUTION','FALL HAZARD  /  KEEP OFF RAIL'],
     ['FUEL','DIESEL STORAGE'],['POWER','ELECTRICAL EQUIPMENT'],['DRY BAY','REPAIR BERTH'],['LIFT','DECK HOIST'],
   ];
   signs.forEach(([name,caption],i) => {
@@ -69,7 +71,7 @@ function plates(level) {
       fill('#b2b1a5',5,5,502,118); fill(ink,8,8,496,112);
       text(white,name,27,83,80,210); text(orange,caption,28,106,19,199);
       fill('#c8c5b3',243,16,244,96);
-      ['TYPE','LINE PULL','DRUM SPEED','MODEL'].forEach((key,k)=>{
+      ['TYPE','LINE PULL','MAX SPEED','MODEL'].forEach((key,k)=>{
         const v=17+k*24;
         fill(ink,243,v-1,244,1); fill(ink,353,v,1,24);
         text(ink,key,250,v+17,13,96);
@@ -106,18 +108,21 @@ function plates(level) {
   }
   fill('#254f65',640,1024,128,128);
   text(white,'FROST',656,1076,30,96);
-  text(white,'R  404',658,1119,37,94,'monospace');
+  text(white,'R-404A',655,1119,34,98,'monospace');
   ageSign(ctx,640,1024,128,128,721,'salt');
   for(const i of [0,1]) {
     fill(orange,768,1024+i*64,256,64);
     text(ink,i?'ICEWAY  >':'<  STEAM  >',788,1071+i*64,43,215);
     ageSign(ctx,768,1024+i*64,256,64,721+i,'salt');
   }
-  const atlas = signMaterial(c,'shipyard',0.22,0.66);
+  const regions = equipmentLabels(ctx,fill,text);
+  const atlas = signMaterial(c,'shipyard',0.12,0.66);
   const extra=[[0,1024,128,128],[128,1024,128,128],[256,1024,192,128],[448,1024,192,128],
     [640,1024,128,128],[768,1024,256,64],[768,1088,256,64]];
   return (id,x,y,z,w,a=0) => {
-    const [u,v,width,height]=extra[id-16] ?? [id<8?0:512,(id%8)*128,512,128];
+    const region=regions[id] ?? extra[id-16] ?? (signs[id] && [id<8?0:512,(id%8)*128,512,128]);
+    if (!region) throw Error('Unknown yard marking '+id);
+    const [u,v,width,height]=region;
     const g = signPanel(w,w*height/width), uv = g.attributes.uv;
     for (let i=0;i<uv.count;i++) uv.setXY(i,(u+2+uv.getX(i)*(width-4))/c.width,
       1-(v+2+(1-uv.getY(i))*(height-4))/c.height);
@@ -192,9 +197,9 @@ export function build(level) {
       level.mesh(mat,sculpt(g,z<0 && Math.abs(x)<48 ? (i===2 ? 6 : 3) : 2,3.95,i),{worldUV:9,cast:false});
     }
   }
-  function cover(m,x,z,w,h,d,foot=0.28) {
+  function cover(m,x,z,w,h,d,foot=0.28,cap=snow) {
     solid(m,x,z,w,h,d);
-    art(snow,x,h,z,w+0.09,0.08,d+0.08);
+    if (cap) art(cap,x,h,z,w+0.09,0.08,d+0.08);
     art(dark,x,foot/2-0.01,z,w+0.04,foot+0.02,d+0.04);
     art(safety,x,h-0.27,z,w+0.036,0.09,d+0.036);
     for (const s of sides) art(steel,x+w*0.4*s,h/2,z,0.09,h-0.04,d+0.07);
@@ -202,6 +207,9 @@ export function build(level) {
   }
   function winch(x,z,flip=1) {
     const mill = z>17;
+    // One data plate per machine. Face the mill aisle or the open
+    // rigging yard, clear of the bulkheads behind the outdoor winches.
+    const aisle = mill ? Math.sign(22-z) : z < -14 ? 1 : Math.sign(z);
     // The indoor drums turn inside a recessed steel tray. Keep the solid
     // case and drum proxies intact for traversal, cover and the minimap.
     box(teal,x,0.75,z,4.4,1.5,2,{render:!mill});
@@ -235,7 +243,7 @@ export function build(level) {
       pipe(dark,V(u-0.145,2.18,z),V(u+0.145,2.18,z),0.81,20,trim);
       art(oxide,x+s*1.99,1.92,z,0.25,0.86,1.25);
       art(safety,x+s*1.99,1.27,z,0.28,0.12,2.05);
-      plate(9,x,0.94,z+1.018*s,2.4,face(s));
+      if (s===aisle) plate(9,x,.974,z+1.018*s,1.74,face(s));
       const end = x + s * 2.12;
       const disc = (mat,y,offset,r,depth,count=14) =>
         pipe(mat,V(end+s*offset,y,z),V(end+s*(offset+depth),y,z),r,count,trim);
@@ -249,9 +257,18 @@ export function build(level) {
       }
       art(steel,x+2.21*s,0.91,z,0.05,0.92,1.62);
       art(teal,x+2.24*s,0.91,z,0.03,0.87,1.54);
-      plate(13,x+2.28*s,1.11,z+0.12*s,1.1,s*half);
       for (let i=0;i<4;i++) art(dark,x+2.26*s,0.57+i*0.081,z+0.12*s,0.04,0.05,1.04);
-      for (let i=0;i<3;i++) art([oxide,warm,brass][i],x+2.273*s,0.69+i*0.21,z-0.56*s,0.065,0.123,0.106);
+      // The feed enters at the motor end. The opposite end supports
+      // the idler bearing and has a ventilated, closed service cover.
+      if (s===Math.sign(x)) {
+        plate(13,x+2.28*s,1.11,z+0.12*s,0.75,s*half);
+        art(dark,x+2.266*s,0.9,z-0.56*s,0.052,0.59,0.162);
+        for (let i=0;i<3;i++) {
+          const y=.71+i*.19, cz=z-.56*s;
+          pipe(steel,V(x+2.282*s,y,cz),V(x+2.329*s,y,cz),.059,8,trim);
+          pipe([teal,brass,oxide][i],V(x+2.327*s,y,cz),V(x+2.36*s,y,cz),.045,8,trim);
+        }
+      }
       for (let i=0;i<6;i++) art(dark,x+1.53*flip,0.58+i*0.105,z+1.02*s,0.63,0.052,0.04);
     }
     level.blob(x,z,6.7,3.55);
@@ -293,6 +310,7 @@ export function build(level) {
 
   box(snow,0,-0.4,0,90,0.8,68,{baseGround:true, map:false,uv:3.5});
   const berthSlab = crewFinish(level);
+  const tread = treadFinish(level);
   // Crushed frost, rails and a dark shipway beneath the rib arches.
   art(shipwayFinish(level),0,0,0,42,0.014,16);
   for (const s of sides) {
@@ -336,7 +354,7 @@ export function build(level) {
     art(dark,44.39*s,0.17,0,0.19,0.33,24.39);
     plate(s<0?3:4,44.36*s,1.37,0,3.47,-s*half);
     for (let i=-2;i<=2;i++) {
-      const z=i*4.83;
+      const z=i*berthPitch;
       art(steel,40.68*s,4.97,z,7.65,0.5,0.17);
       art(dark,40.68*s,4.71,z,7.66,0.085,0.32);
       art(steel,44.32*s,2.32,z+1.97,0.21,4.67,0.14);
@@ -355,10 +373,11 @@ export function build(level) {
         art(steel,35.04*s,4.69,q+t*5.84,2.58,0.31,0.16);
         art(warm,35.04*s,4.77,q+t*3.29,0.2,0.15,2.76);
       }
-      plate(z<0?5:7,x+s*0.82,1.96,q,3.02,s*half);
+      // The header identifies the gate. The turn panel on its opposite
+      // screen gives both onward routes before the traveler reaches the wall.
       plate(z<0?1:8,x-s*0.82,2.41,q,2.83,-s*half);
       for (let j=-2;j<=2;j++) art(dark,x-s*0.826,0.87+j*0.103,q,0.04,0.054,2.72);
-      plate(6,x+s*0.82,2.05,Math.sign(z)*6.59,2.16,s*half);
+      plate(gateTurns(s,z).join('-'),x+s*.815,1.87,Math.sign(z)*6.64,1.704,s*half);
       plate(z<0?5:7,37.16*s,4.19,z,2.41,s*half);
       for (const t of sides) {
         art(safety,38.03*s,0.012,z+1.82*t,2.26,0.005,0.11);
@@ -425,10 +444,10 @@ export function build(level) {
     prop('generator',13.5*s,-4.93*s);
     prop('barrel1',12*s,-5.9*s);
     prop('barrel2',11.5*s,-4.6*s);
-    cover('metalPainted',4.51*s,4.54*s,4.9,1.14,1.74);
+    cover(tread,4.51*s,4.54*s,4.9,1.14,1.74);
     prop('crate',5.31*s,4.44*s,0.15,{y:1.19,mount:true,scale:0.75});
     tower(24.9*s,-7*s,s>0?16:14,-s);
-    level.container(23*s,2.4*s,-0.34,'containerBlue');
+    level.container(...yardBox(s));
     winch(27.5*s,9.8*s);
     for (const t of sides) {
       const x=t<0?28.62:27, z=t<0?-15.94:18;
@@ -439,50 +458,71 @@ export function build(level) {
   }
   // The ridge is the remains of the upper deck. A third staircase reaches
   // it from behind the rib, shortening the return to the yard.
+  function flight(x,z,yaw,width,run,options) {
+    const rise=3.4, count=Math.round(rise/.2);
+    level.stairs(tread,x,z,yaw,width,rise,run,0,options);
+    // A folded replaceable nosing. The leading bevel catches light
+    // from above. The back lip returns into the gripped walking face.
+    for(let i=0;i<count;i++) {
+      const depth=(i===0 || i===count-1) ? .119 : .061;
+      const g=new THREE.PlaneGeometry(width-.18,1,1,4);
+      const section=[[-.006,-.051],[-.006,.001],[.002,.008],[depth,.008],[depth+.003,-.001]];
+      for(const [row,[u,v]] of section.entries()) for(let k=0;k<2;k++) {
+        const j=row*2+k, side=g.attributes.position.getX(j);
+        g.attributes.position.setXYZ(j,side,v,u);
+        g.attributes.uv.setXY(j,.5*side+.29*i,.5*(row===4 ? depth+.018 : v+u)+.1*i);
+      }
+      g.computeVertexNormals();
+      const along=i*run/count;
+      level.mesh(safety,g.rotateY(yaw).translate(x+along*Math.sin(yaw),
+        rise*(i+1)/count,z+along*Math.cos(yaw)),trim);
+    }
+  }
   level.rainShelter(box(teal,0,3.2,-21,22,0.4,7.8));
   art(snow,0,3.4,-21,21.94,0.018,7.74);
+  // Seen while turning out of the narrow ice passage. Direct a
+  // player on foot through the gap to the lower rib yard.
+  plate(6,0,3.196,-24.908,1.326,Math.PI);
   for (const t of sides) art(steel,0,2.99,-21+t*3.67,21.66,0.22,0.38);
   for (const s of sides) {
-    level.stairs('metalPainted',19.5*s,-21,-s*half,5.8,3.4,8.5,0,{name:'Top deck'});
+    flight(19.5*s,-21,-s*half,5.8,8.5,{name:'Top deck'});
     for (const t of sides) {
       const z=-21+t*3.67;
       for (const x of [4.2,9.9]) {
-        cover(oxide,s*x,z,1.1,3.08,0.95);
-        art(warm,s*x,2.54,z,1.13,0.14,0.98);
+        cover(oxide,s*x,z,1.1,3.08,0.95,.28,null);
       }
       box(teal,s*4.4,3.94,z,6.2,1.08,0.34);
       art(safety,s*4.4,4.46,z,6.32,0.13,0.38);
       for (const j of [2.36,6.44]) art(steel,s*j,3.95,z,0.145,1,0.407);
       for (const a of sides) {
-        plate(s>0?5:11,4.4*s,4.005,z+0.184*a,2.68,face(a));
+        // From the rib yard the upper route is visible on both sides
+        // of the opening. On the far side only the ice faces the rail.
+        if(a!==t) plate(11,5.246*s,4.061,z+.179*a,1.29,face(a));
+        else if(t>0) plate(5,4.4*s,4.005,z+.179*a,2.14,face(a));
         level.decalA('tape',V(4.4*s,3.57,z+0.186*a),V(0,0,a),5.68,0.16);
         for (const j of [2.36,6.44]) {
-          for (const y of [3.76,4.21]) pipe(brass,V(j*s,y,z+0.2*a),V(j*s,y,z+0.23*a),0.058,6,trim);
+          for (const y of [3.76,4.21]) pipe(brass,V(j*s,y,z+0.2*a),V(j*s,y,z+0.23*a),0.042,6,trim);
         }
       }
     }
-    for (let i=0;i<17;i++) {
-      const x=(19.5-i*0.5)*s, y=0.2*i+0.154;
-      art(safety,x,y,-21,0.042,0.064,5.62);
-      if (i%3===0) for (const t of sides) art(cool,x,y,-21+t*2.19,0.056,0.057,0.5);
-    }
-    for (let k=0;k<9;k++) {
-      art(steel,(1.08+1.13*k)*s,3.415,-21,0.037,0.017,7.6);
-      if (k%2===0) level.decalA('patch',V((1.08+1.13*k)*s,3.413,-21),V(0,1,0),2,4,0.23*k);
-    }
+    // The slipway has asphalt patch repairs. The deck is welded
+    // plate, scuffed and sanded along the path behind the drives.
+    for (let k=0;k<9;k++) art(steel,(1.08+1.13*k)*s,3.415,-21,0.037,0.017,7.6);
     const {z,depth}=deckHousing(s);
     box(oxide,s*3.6,4.69,z,2.45,2.56,depth);
     art(snow,s*3.6,6,z,2.53,0.09,depth+0.05);
-    for (const t of sides) {
-      plate(15,s*3.6,5.17,z+(depth/2+0.027)*t,2,face(t));
-      for (let k=0;k<6;k++) art(dark,s*3.6,3.97+0.12*k,z+(depth/2+0.013)*t,1.88,0.046,0.04);
-    }
+    plate(15,s*3.6,5.17,z+(depth/2+.012)*s,1.46,face(s));
+    // One hooded strip per span. Its diffuser and the existing point
+    // light share the same centre in plan.
+    art(dark,6*s,2.92,-21,2.34,.16,.47);
+    art(warm,6*s,2.839,-21,2.12,.045,.302);
+    for (const t of sides) art(steel,6*s,2.913,-21+t*.215,2.37,.206,.042);
     light(6*s,2.56,-21,0xffb24c,32,8);
     cover(ice,16*s,-29.9,10,4.56,6.26);
     for (let j=0;j<4;j++) berg((13.3+j*1.8)*s,7.25,-35.91,1.4,2+j*0.54,1.59,j);
     winch(24*s,-15.44);
   }
-  level.stairs('metalPainted',-9.12,-10.6,Math.PI,3,3.4,6.5,0,{rail:true,name:'Rib stair'});
+  flight(-9.12,-10.6,Math.PI,3,6.5,{rail:true,name:'Rib stair'});
   cover(teal,11.92,-12,8,2.6,1.62);
   prop('woodCrate',8.7,-13.57);
   prop('woodCrate',8.7,-14.93);
@@ -506,14 +546,20 @@ export function build(level) {
       if (westInside) {
         plate(10,x+0.22,5.42,19.31,4.52,half);
         plate(14,x+0.22,5.42,24.69,4.52,half);
-      } else plate(s>0?7:10,x+0.22*t,5.42,22,4.96,t*half);
-      plate(s>0?14:1,0,5.39,z+t*0.22,6,face(t));
+      } else if(s===t) {
+        // The transfer canopies at both ends meet the hall at 4.92 m.
+        // Mount the signs on the lintels below them, clear of the door.
+        art(dark,x+.485*s,4.448,22,.156,.471,1.672);
+        plate(s>0?7:10,x+.567*s,4.444,22,1.607,s*half);
+      } else plate(7,x-.22,5.42,22,4.12,-half);
+      // The back of the repair bay adjoins the closed stores.
+      if(s<0 || t<0) plate(s>0?14:1,0,5.39,z+t*0.22,4.18,face(t));
     }
     art(white,-3,6.71,z,33.8,0.67,0.49);
     for (const k of [-18,-12.3,-5,4.93,12.28]) {
       art(oxide,k,3.97,z,0.52,8,0.68);
       art(safety,k,1.3,z,0.57,0.23,0.71);
-      art(warm,k,4.2,z,0.55,0.18,0.78);
+      art(steel,k,4.2,z,.55,.13,.74);
     }
     for (const q of [-16.5,-5,6.5]) {
       const v=22+4*s;
@@ -569,22 +615,26 @@ export function build(level) {
     level.decalA('oil0',V(x,0.013,z),up,2.72,2.22,x);
     level.decalA('oil1',V(x+1,0.014,z+0.35),up,1.32,1.52,z);
   }
-  winch(-6,18);
-  winch(5.2,25.82,-1);
+  for(const [x,z,rate] of millDrums) winch(x,z,Math.sign(rate));
   level.rack(-13,26.94);
-  for (const [x,z] of [[-16,18.67],[-4.4,25.63],[10.92,18.37],[17.62,17],[-25.3,16]]) {
-    cover(oxide,x,z,2.36,2.6,1.62);
-    plate(12,x,1.6,z+0.822,1.74);
+  for (const [x,z,,stock] of gearStores) {
+    cover(oxide,x,z,2.36,2.6,1.62,.28,stock==='fuel'?snow:steel);
     prop('barrel1',x+1.91,z);
     prop('jerrycan',x+1.79,z-0.86);
   }
   for (const [x,z,yaw,mat,y] of freightDecks) level.container(x,z,yaw,mat,y);
   fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white});
+  berthExterior(level,{snow,white,teal});
   for (const [x,z,y=0] of [[-27.6,-23],[24,-21],[0,-21,3.4],[0,-21],[0,-14],[0,0],[-9,-6],[9,6],[21,5.9],
     [-21,-5.9],[0,11],[-15,22],[11,22],[0,22],[-26,4],[23,18]]) level.patrolPoints.push(V(x,y,z));
   dressKeel(level,hoists,plate);
   const cliff = level.group.children.find(m=>m.name==='detail-stone');
-  if (cliff) frostFinish(cliff.material);
+  if (cliff) {
+    // Axis changes in the detail UVs can isolate one triangle on a
+    // curved ice face. Project contacts only onto connected panels.
+    cliff.userData.minContactVertices = 4;
+    frostFinish(cliff.material);
+  }
   const fittings = level.group.children.find(m=>m.name==='detail-paint');
   if (fittings) saltFinish(fittings.material);
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { berthGates, freightDecks, iceCuts, iceSpur, reeferShelf, screenDepth, screenZ } from './KeelLanes.js';
+import { berthGates, freightDecks, iceCuts, iceSpur, millDrums, reeferShelf, screenDepth, screenZ, yardBox } from './KeelLanes.js';
 import { winterYard } from './KeelShipyard.js';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { DetailLayer, combineDetail, detailMaterial } from '../DetailLayer.js';
@@ -78,7 +78,8 @@ function cliffStrips(d, geometry, nx, ny) {
 
 // Drifting snow forms windward ridges with a shallow apron. The back row
 // tucks inside the supporting wall and the toe disappears into the floor.
-// Endpoints are shared in world space so adjoining pieces remain continuous.
+// A cut can expose either end of the bank. Curl the shoulder back
+// into the floor there so there is no paper-thin overhang.
 function snowBank(d, from, to, width, height, x, z, y, angle) {
   const n=Math.ceil((to-from)*2.6), rows=4;
   const g=new THREE.PlaneGeometry(1,1,n,rows);
@@ -91,11 +92,12 @@ function snowBank(d, from, to, width, height, x, z, y, angle) {
     const scallop=noise.noise(xx*0.39,zz*0.39,1.21);
     const fine=noise.noise(xx*1.39,zz*1.39,0.18);
     const shape=THREE.MathUtils.clamp(0.64+0.71*scallop+0.25*fine,0.18,1.2);
+    const end=THREE.MathUtils.smoothstep(Math.min(u-from,to-u),0,.44+.33*width);
     for(let j=0;j<=rows;j++) {
       const f=j/rows;
-      const v=y>0 && j===rows ? -0.075 : -0.075+width*f*(0.45+0.84*shape);
+      const v=-.075+width*f*(.45+.84*shape)*(.48+.52*end);
       const mound=(1-f)*(1-f)*(1+f*(1.2+fine));
-      const h=height*shape*mound;
+      const h=height*shape*mound*end;
       pos.setXYZ(k+(n+1)*j,xx+v*s,y+h-0.027,zz+v*c);
     }
   }
@@ -116,13 +118,14 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
   const corners=[[-1,1],[1,1],[1,-1],[-1,-1]];
   const slate=new THREE.Color(0x1c5773), frost=new THREE.Color(0xebf8ff);
   const tint=new THREE.Color(), ledge=Math.abs(x)>0 && Math.abs(x)<20;
-  const rows=ledge ? 8 : 10;
   const section=[0,0.044,0.127,0.29,0.5,0.71,0.873,0.956,1];
   for (const edge of edges) {
     const i='FRBL'.indexOf(edge);
     const [a,b]=corners[i], [c,e]=corners[(i+1)%4];
     const length=a===c ? depth : w;
-    const cuts=Math.max(1,Math.round(length/(ledge ? 2.5 : 1.94))), n=cuts*8;
+    const apron=ledge && edge==='F';
+    const rows=ledge && Math.abs(x)<11 ? 11 : ledge ? 8 : 10;
+    const cuts=Math.max(1,Math.round(length/(apron ? 1.34 : ledge ? 2.5 : 1.94))), n=cuts*8;
     // Omit the buried portion of the shared faces between the spur,
     // refrigerated freight decks and the two lower machine shelves.
     const end=edge==='L' || edge==='R';
@@ -162,18 +165,28 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
         const breakLine=f-.75+.16*u;
         const shelf=THREE.MathUtils.smoothstep(breakLine,-.036,.08);
         const cut=spur*THREE.MathUtils.smoothstep(f,.48,1);
-        const crown=ledge ? 0.059+0.15*crest
+        const eroded=apron ? 1-THREE.MathUtils.smoothstep(Math.abs(u),.74,.98) : 0;
+        const curl=Math.max(-.021,.053+.27*crest+.16*chip+.071*lean-.086*split);
+        const crown=ledge ? THREE.MathUtils.lerp(.059+.15*crest,curl,eroded)
           : Math.max(-.03,crest+cut*(.45*u-.34+.29*lean*tooth));
         let y=f*(h+crown)-0.043;
         const vein=noise.noise(px*0.22,2.31*y+0.41*ridges,pz*0.39);
         const reach=THREE.MathUtils.smoothstep(y,z<-31 ? 3.08 : 2.02,h-0.36);
         const anchor=z<-31 ? 0.069 : 0.119;
         const foot=0.086*(1-THREE.MathUtils.smoothstep(y,0,0.82));
-        const shoulder=reach*(ledge ? 0.34 : 1);
+        const shoulder=reach*(ledge ? .34+.28*eroded : 1);
         let bulge=anchor+foot+shoulder*(0.34+0.29*ridges)
           +(0.09+0.28*shoulder)*(chip+0.57*vein-0.82*split)
           +0.41*shoulder*lean*tooth
           +spur*shoulder*(.31-.46*shelf+.23*u+.14*lean*tooth);
+        // The working shelf has a level bed behind this ragged lip.
+        // A shear across the vertical fractures leaves a broken step.
+        if(apron) {
+          const breakAt=.54+.11*lean+.067*(t-.5);
+          const undercut=THREE.MathUtils.smoothstep(f,breakAt-.13,breakAt+.04);
+          bulge+=eroded*reach*(.21*undercut-.093+.19*chip+.083*vein-.063*split);
+          y+=eroded*Math.sin(Math.PI*f)*(.146*chip+.106*lean+.113*tooth);
+        }
         // Keep the valleys in front of the positive Z deflection of
         // iceFoot. Ease into the limit so the faults retain their shape.
         if (v===1) {
@@ -181,8 +194,12 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
           bulge=0.5*(bulge+clearance+Math.hypot(bulge-clearance,0.042));
         }
         if (j>rows) {
-          bulge=j===rows+1 ? -0.16 : -0.48;
-          y=j===rows+1 ? h+Math.max(0.11,crown+0.03) : h-0.13;
+          bulge=j===rows+1 ? -.16 : -.48;
+          y=j===rows+1 ? h+Math.max(.11,crown+.03) : h-.13;
+          if(apron && j===rows+1) {
+            bulge+=eroded*(.12*chip+.083*lean);
+            y=THREE.MathUtils.lerp(y,h+.036+.74*crown+.067*chip,eroded);
+          }
         }
         if ((k===0 && !edges.includes('FRBL'[(i+3)%4])) ||
             (k===n && !edges.includes('FRBL'[(i+1)%4]))) {
@@ -258,8 +275,13 @@ function glacier(d) {
     // columns along each side of a split and spread the remaining samples
     // over the broad planes between them. Blocks share the valley floor.
     const span=s<0 ? 14 : 9, nx=24*span, ny=s<0 ? 32 : 16;
+    // The cuts fan apart, then bunch up at the hinge of a fold. Map
+    // positive widths onto the 90 m frontage so order cannot reverse.
+    const seams=[0];
+    for(let i=0;i<24;i++)
+      seams.push(seams[i]+3.49+1.16*Math.sin(.74*i+s)+.68*Math.cos(3.71*i+s));
     const seam=(b,f)=>b===0||b===24 ? b*3.75-45
-      : b*3.75-45+.82*Math.sin(4.07*b+s)+(.52-f)*1.45*Math.cos(b*2.33+s);
+      : seams[b]*90/seams[24]-45+(.52-f)*.97*Math.cos(b*2.33+s);
     const first=.375, second=.6875, lipWidth=1/ny, baseRise=11.72;
     const g=new THREE.PlaneGeometry(90,1,nx,ny+2);
     const pos=g.attributes.position, colors=[];
@@ -284,14 +306,14 @@ function glacier(d) {
         ? lower+.016+(upper-lower-.016)*(f-first-lipWidth)/(second-first-lipWidth)
         : upper+.016+(.984-upper)*(f-second-lipWidth)/(1-second-lipWidth);
       const chip=noise.noise(sampleX*1.84,.91,s*3.47);
-      const rise=Math.max(10,baseRise+1.24*ridge+.59*fault+.44*slab*(t-.5)-.64*split+.83*chip);
+      const rise=Math.max(10,baseRise+2.34*ridge+.68*fault+.75*slab*(t-.5)-.89*split+.51*chip);
       // Ragged seracs over a common shoulder. Offset the peaks toward
       // one edge of each slab and let the occasional split reach all the
       // way through the ridge, leaving a much lower saddle between spires.
       const summit=0.5+0.29*slab;
       const crest=Math.max(0,Math.min(t/summit,(1-t)/(1-summit)));
-      const tooth=crest*(1.42+1.16*fault+0.59*ridge)
-        +0.68*Math.max(0,Math.cos(8.5*t+fault))*Math.sin(t*Math.PI);
+      const tooth=crest*(1.53+1.23*fault+.84*ridge)
+        +.62*Math.max(0,Math.cos(8.5*t+fault))*Math.sin(t*Math.PI);
       const lift=tooth*THREE.MathUtils.smoothstep(f,0.69,1);
       let y=2.64+h*rise+lift;
       // Lean each fracture by its actual elevation. Using the row number
@@ -304,7 +326,7 @@ function glacier(d) {
       // Narrow splinters cross the ledges. Break the snow line where
       // two neighbouring faces are sheared almost flush with each other.
       const tier=f<=first ? 1.39 : f<=second ? .92+.29*slab : .49-.22*fault;
-      const depth=tier+.12*slab+.24*(t-.5)*fault+.41*melt+.18*strat-.52*Math.abs(chip);
+      const depth=tier+.19*slab+.36*(t-.5)*fault+.57*melt+.27*strat-.44*Math.abs(chip);
       let z=33.42-room*THREE.MathUtils.clamp(depth*(1-.94*split),.025,1.66);
       // Carry snow over the crest. The return hides the straight cap of
       // the perimeter wall at the low points between the ice spires.
@@ -317,7 +339,7 @@ function glacier(d) {
       }
       pos.setXYZ(i,-x*s,y,s*z);
       const lip=f===first+lipWidth || f===second+lipWidth || f===1;
-      const tone=.57+.51*melt+.38*strat+.08*fault+(lip ? .16 : 0)-.47*split;
+      const tone=.51+.45*melt+.36*strat+.08*fault+(lip ? .23 : 0)-.57*split;
       col.copy(low).lerp(high,THREE.MathUtils.clamp(tone,0,1));
       colors.push(col.r,col.g,col.b);
     }
@@ -345,31 +367,6 @@ class Winding extends THREE.Curve {
 }
 
 function footpaths(d) {
-  // Boot marks curve between access points, with interrupted heel and sole
-  // prints. Keep the relief below the height of a tread.
-  for(const [x,z,angle,count] of [[-11,-15,0.13,31],[-16,-25.68,-1.54,32],[0,-9,0.12,27],[5,-26,-1.16,26],
-    [-35.82,7.41,-1.362,14],[35.82,-7.41,Math.PI-1.362,14]]) {
-    for(let i=0;i<count;i++) {
-      const side=i%2 ? 1 : -1;
-      const k=noise.noise(i*1.43,x*1.72,z*0.83);
-      if(k>0.41) continue;
-      const u=0.123*side+0.38*Math.sin(i*0.37);
-      const px=x+u*Math.cos(angle)-i*0.65*Math.sin(angle);
-      const pz=z-u*Math.sin(angle)-i*0.65*Math.cos(angle);
-      const yaw=angle+0.13*side+0.33*k;
-      const pressure=k>0.14 ? 0xb1c0c4 : k<0 ? 0x778d96 : 0x90a8b6;
-      for(const offset of [-0.091,0.069]) {
-        const g=new THREE.CircleGeometry(1,9);
-        g.scale(0.074+k*0.013,offset<0 ? 0.061 : 0.092,1);
-        const colors=new Float32Array(3*g.attributes.position.count);
-        new THREE.Color(pressure).toArray(colors,0);
-        const edge=new THREE.Color(0xd3e0e5);
-        for(let j=1;j<g.attributes.position.count;j++) edge.toArray(colors,3*j);
-        g.setAttribute('color',new THREE.BufferAttribute(colors,3));
-        d.add(g.rotateX(-half).rotateY(yaw).translate(px-offset*Math.sin(yaw),0.005,pz-offset*Math.cos(yaw)),0xffffff,'stone');
-      }
-    }
-  }
   // Snow kicked outward in a ragged berm. The contact rim ends below the
   // floor, so silhouettes do not float above concrete from a low camera.
   function drift(x,z,rx,rz,depth) {
@@ -397,7 +394,6 @@ function footpaths(d) {
     for(const t of sides) {
       drift(4.14*s,-21+t*3.62,2.24,0.79,0.15);
       drift(19.62*s,-21+t*2.55,1.9,0.87,0.13);
-      drift(-3+s*17.09,22+t*4.32,0.91,2.16,0.18);
       for(const z of berthGates) drift(36.73*s,z+t*2.44,1.22,0.96,0.13);
     }
   }
@@ -439,7 +435,6 @@ function movingGear(d, name, count, travel, pose) {
 }
 
 function drums(d) {
-  const mill = [[-6,18],[5.2,25.82]];
   const rotor = new DetailLayer(d.level);
   // The drum turns between the two retaining collars, whose inner faces
   // lie at -1.209 and +1.300 on the shaft.
@@ -451,12 +446,13 @@ function drums(d) {
     const a=k*0.2*Math.PI;
     rotor.box(1.763*s,Math.cos(a)*0.687,Math.sin(a)*0.687,0.078,0.45,0.084,k?cold:gold,'metal',0,0,a);
   }
-  movingGear(rotor,'keel-mill-drums',mill.length,0,(p,i,t)=>{
-    p.position.set(mill[i][0],2.18,mill[i][1]);
-    p.rotation.x = i ? -t*0.48 : t*0.61;
+  movingGear(rotor,'keel-mill-drums',millDrums.length,0,(p,i,t)=>{
+    const [x,z,rate] = millDrums[i];
+    p.position.set(x,2.18,z);
+    p.rotation.x = t*rate;
   });
   const yardWire = new THREE.TubeGeometry(new Winding(),220,0.061,4);
-  for (const [x,z] of [...mill,[-27.5,-9.8],[27.5,9.8],[-24,-15.44],[24,-15.44]]) {
+  for (const [x,z] of [...millDrums,[-27.5,-9.8],[27.5,9.8],[-24,-15.44],[24,-15.44]]) {
     if (z<17) d.add(yardWire.clone().translate(x,2.18,z),0x87939d,'metal');
     for (const s of sides) {
       const u=x+1.62*s, v=x+2.12*s;
@@ -473,7 +469,7 @@ function drums(d) {
       }
       for (const t of sides) {
         const q=z+0.836*t;
-        d.box(v,1,q,0.3,1.35,0.21,ink,'metal',0.037);
+        d.box(v,1,q,0.3,1.35,0.21,ink,'paint',0.037);
         d.bolt(v+s*0.15,1.39,q,0.058,cold,s,0,0);
         d.bolt(v+s*0.15,0.56,q,0.058,cold,s,0,0);
       }
@@ -481,8 +477,8 @@ function drums(d) {
       d.box(x+s*1.99,1.6,z,0.436,0.12,1.48,cold,'metal',0.027);
       const face=z+1.064*s;
       d.pipe([[x-1.85,1.4,face],[x-1.83,0.94,face+0.04*s],[x-1.65,0.62,face+0.08*s],
-        [x-1.33,0.69,face+0.06*s],[x-1.29,1.4,face]],0.047,ink,'metal',6,11);
-      d.rod([x-1.85,1.28,face],[x-1.85,1.49,face],0.083,gold,'metal',8);
+        [x-1.33,0.69,face+0.06*s],[x-1.29,1.4,face]],0.047,ink,'paint',6,11);
+      d.rod([x-1.85,1.28,face],[x-1.85,1.49,face],0.083,gold,'paint',8);
       d.rod([x-1.29,1.28,face],[x-1.29,1.49,face],0.083,cold,'metal',8);
       d.box(x,0.29,face,4.25,0.082,0.063,cold,'metal');
     }
@@ -626,8 +622,8 @@ function dockServices(d) {
         for(const y of [0.96,1.06,1.16]) d.box(u+s*0.106,y,screen+t*1.21,0.044,0.03,0.45,cold);
         d.box(u,2.48,screen+t*1.7,0.11,1.09,0.085,gold);
       }
-      d.box(u,3.54,screen,0.22,0.27,1.45,ink);
-      d.box(u+0.116*s,3.5,screen,0.05,0.15,1.27,0xffc57e,'light');
+      // Daylight and the two ceiling strips already cover the passage.
+      d.box(u,2.99,screen,.169,.119,.87,ink);
       d.box(u,0.2,screen,0.14,0.28,screenDepth-0.46,navy);
     }
     // Frame the underpass with overhead service pipes clamped to the deck.
@@ -646,7 +642,8 @@ function dockServices(d) {
         d.box(a,1.44,z+t*0.5,0.72,1.21,0.1,navy);
         d.box(a,1.43,z+t*0.568,0.61,1.1,0.06,zinc,'metal');
         d.box(a,1.67,z+t*0.61,0.43,0.34,0.034,ink);
-        d.box(a,1.67,z+t*0.631,0.33,0.21,0.024,0xe78c44,'light');
+        // Reflective amber target on each end of the pipe guard.
+        d.box(a,1.67,z+t*0.631,0.33,0.21,0.024,0xe5a846,'paint');
         for (const y of [1.07,1.16,1.25]) d.box(a,y,z+t*0.606,0.43,0.038,0.066,ink);
         for (const i of sides) {
           d.box(a+0.48*i,1.48,z,0.09,2.13,1.04,cold,'metal');
@@ -694,41 +691,126 @@ function dockServices(d) {
   }
 }
 
-// Reinforced refrigerated freight. The stamped ribs, reflective corners,
-// cooling grilles and company chevrons mount against the 6.06 m shell.
-function freight(d) {
-  for(const [x,z,a,,base] of freightDecks) {
+// The pressed end of a dry box. Ramp out of the weld into each fold
+// and back under the lintel. There is only one set of doors on this box.
+function blindEnd(d,x,z,a) {
+  const g = new THREE.PlaneGeometry(1,1,32,3);
+  const p = g.attributes.position;
+  for (let i=0;i<p.count;i++) {
+    const row=Math.floor(i/33), j=i%33;
+    const lobe=[0,.182,.657,.842][j%4]+Math.floor(j/4);
+    const rise=(row===0 || row===3 || j%4===0 || j%4===3)?0:.044;
+    p.setXYZ(i,-3.026-rise,[2.462,2.408,.193,.148][row],(lobe-4)*.262);
+  }
+  g.computeVertexNormals();
+  g.rotateY(a).translate(x,0,z);
+  d.add(g,0x354960,'paint');
+}
+
+// Snow drifts into the leeward recess. Keep the lifting eyes and
+// windward edge exposed, and bury the perimeter in the steel roof.
+function freightSnow(d,x,z,a) {
+  const roof=new THREE.PlaneGeometry(6.044,2.415,18,8).rotateX(-half);
+  const p=roof.attributes.position;
+  for(let i=0;i<p.count;i++) {
+    const u=p.getX(i),v=p.getZ(i);
+    const edge=Math.min(3.02-Math.abs(u),1.207-Math.abs(v));
+    const grain=noise.noise(x+u*1.52,.753,z+v*.93);
+    const lee=.049-.017*u+.091*grain+.026*v;
+    p.setY(i,2.56+THREE.MathUtils.smoothstep(edge,0,.284)*Math.max(.004,lee+.035));
+  }
+  roof.computeVertexNormals();
+  d.add(roof.rotateY(a).translate(x,0,z),0xd9e7ef,'stone');
+}
+
+// The lock rods belong to the shared container shell. A refrigerated
+// unit carries machinery at the other end, between the corner posts.
+function freight(d,mark) {
+  const units=[...freightDecks,...sides.map(yardBox)];
+  for(const [index,[x,z,a,,base]] of units.entries()) {
     const c=Math.cos(a), s=Math.sin(a);
     const plate=(u,y,v,w,h,t,color,kind='paint',angle=0)=>{
       d.box(x+u*c+v*s,base+y,z-u*s+v*c,w,h,t,color,kind,0,a,0,angle);
     };
+    const label=(key,u,y,v,w,yaw)=>
+      mark(key,x+u*c+v*s,base+y,z-u*s+v*c,w,a+yaw);
+    const id='unit'+index, dry=base===0;
+    // A narrow sealing strip on each leaf. Rod centres and the four
+    // corner castings come from the twenty-foot body in Level.container.
+    for(const t of sides) {
+      plate(3.041,1.299,t*.025,.038,2.341,.034,ink);
+      for(const ratio of [.12,.38]) {
+        const v=t*2.44*ratio;
+        for (const y of [.175,2.421]) plate(3.065,y,v,.096,.097,.134,ink);
+        plate(3.112,ratio<.2?1.048:1.158,t*(ratio<.2?.472:.752),.057,.043,.414,cold,'metal');
+      }
+      for (const y of [.27,.924,1.624,2.316]) plate(3.047,y,1.047*t,.066,.089,.247,ink,'metal');
+      const edge=dry?1.239:1.281;
+      plate(2.093*t,2.126,edge*t,.869,.446,dry ? .052 : .043,ink);
+      label(id,2.093*t,2.126,(edge+(dry ? .028 : .024))*t,.831,t>0?0:Math.PI);
+    }
+    for(const [y,key] of [[2.083,id],[1.626,dry?'dryMass':'coldMass']]) {
+      plate(3.034,y,-.607,.026,.294,.551,ink);
+      label(key,3.049,y,-.607,.526,half);
+    }
+    if (dry) {
+      blindEnd(d,x,z,a);
+      freightSnow(d,x,z,a);
+      plate(-3.069,2.046,.481,.027,.453,.882,ink);
+      label(id,-3.085,2.046,.481,.838,-half);
+      // Paired fork pockets belong in the bottom side rails. Passive
+      // vent hoods sit under the top rail, away from the stencil.
+      for(const t of sides) {
+        for(const q of sides) {
+          plate(q*1.026,.109,t*1.228,.371,.131,.038,0x0c161b,'metal');
+          plate(q*2.756,2.42,t*1.241,.326,.065,.039,gold);
+        }
+        plate(-2.472*t,2.243,1.244*t,.368,.195,.071,cold,'metal');
+        for(const y of [2.192,2.251]) plate(-2.472*t,y,t*1.285,.309,.022,.023,ink);
+        // The edge of each sill retains the last wind-blown snow.
+        snowBank(d,-2.81,2.81,.318,.127,x+1.232*s*t,z+1.232*c*t,0,a+(t>0?0:Math.PI));
+      }
+      continue;
+    }
     const tint=z<0?0x596875:x<0?0x527489:0xb7482f;
+    if(z<0) {
+      // The reefer is borne on two runners on the graded ice pier.
+      // Corner shoes sit directly under the lower castings.
+      for(const t of sides) {
+        plate(0,.079,t*1.209,6.341,.122,.217,0x433d36);
+        for(const k of sides) {
+          plate(k*2.938,.126,t*1.248,.229,.208,.241,0x31383b);
+          plate(k*2.938,.155,t*1.387,.139,.112,.052,0xcd823a);
+        }
+      }
+    }
     plate(0,2.60,0,6.12,0.088,2.52,0xd0e4eb,'stone');
-    // The north containers face the opposite way from the hall entrance.
+    // Present the company mark to the working side of each platform.
     const side=z<0?1:-1;
     for (const t of sides) {
       plate(0,1.3,t*1.224,5.89,2.26,0.044,tint);
-      for(let i=-6;i<=6;i++)
-        plate(i*0.43,1.3,t*1.25,0.13,2.23,0.075,tint);
+      for(let i=-8;i<=8;i++)
+        plate(i*.331,1.3,t*1.248,.051,2.23,.031,tint);
       for(const y of [0.18,2.42]) {
         plate(0,y,t*1.254,5.94,0.11,0.076,cold,'metal');
         for(const k of sides) plate(k*2.49,y,t*1.299,0.63,0.084,0.028,gold);
       }
     }
-    // Double chevron insignia and a slatted heat exchanger.
-    plate(-1.52,1.43,1.31*side,1.54,1.41,0.09,ink);
+    plate(-1.95,1.833,1.272*side,1.188,.836,.036,ink);
     for(const t of sides) {
-      for(const y of [1.11,1.49])
-        plate(-1.52+0.35*t,y,1.366*side,0.707,0.146,0.036,y===1.11?gold:0xe2f2e9,'paint',-t*0.51);
-      plate(-1.52,1.43+t*0.63,1.365*side,1.42,0.069,0.036,cold,'metal');
+      for(const y of [1.712,1.962])
+        plate(-1.95+.238*t,y,1.299*side,.518,.089,.028,y<1.8?gold:0xe2f2e9,'paint',-t*.51);
+      // Access leaves flank a slatted air condenser. The lower tray
+      // houses the compressor and a disconnected lead for transport.
+      plate(-3.081,1.568,.736*t,.125,1.102,.522,cold);
+      plate(-3.154,1.547,.736*t,.044,.127,.197,ink);
     }
-    plate(1.46,1.38,1.32*side,1.65,1.32,0.14,ink);
-    for(let i=0;i<6;i++) plate(1.46,0.94+0.172*i,1.4*side,1.52,0.085,0.07,cold,'metal');
-    for(const t of sides) {
-      plate(3.10,1.34,t*0.645,0.13,1.91,0.077,cold,'metal');
-      plate(3.10,0.91,t*0.645,0.16,0.12,0.49,gold);
-      for (const y of [0.34,2.25]) plate(3.09,y,t*0.65,0.13,0.10,1.02,cold,'metal');
-    }
+    plate(-3.07,2.261,0,.115,.328,2.024,cold);
+    plate(-3.058,1.558,0,.096,1.16,1.043,ink);
+    for(let i=0;i<9;i++) plate(-3.125,1.093+.113*i,0,.065,.052,.916,cold);
+    plate(-3.091,.499,0,.151,.663,2.011,cold);
+    plate(-3.07,.859,0,.11,.079,1.813,ink);
+    plate(-3.103,.898,.574,.078,.106,.186,rust);
   }
 }
 
@@ -800,7 +882,7 @@ export function dressKeel(level,hoists,plate) {
   suspendedHooks(level,hoists);
   serviceDoors(d);
   dockServices(d);
-  freight(d);
+  freight(d,plate);
   distantCranes(d);
   d.finish();
 }

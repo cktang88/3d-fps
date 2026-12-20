@@ -99,6 +99,10 @@ export function layOut(level) {
         m.alphaMap || m.alphaTest || m.polygonOffset || !m.depthWrite || m.userData.windMargin) return;
     let target;
     for (const group of components(mesh)) {
+      // Triplanar splits on a curved surface can isolate individual
+      // triangles. Masking one without its neighbours prints a dark seam
+      // across the curve. Leave genuine planar triangles eligible elsewhere.
+      if (group.ids.length < (mesh.userData.minContactVertices ?? 3)) continue;
       const patch=project(group,bounds);
       if (!patch) continue;
       if (!target) {
