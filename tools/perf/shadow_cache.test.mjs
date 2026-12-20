@@ -86,18 +86,43 @@ function fixture() {
   const cache = new StaticShadowCache(renderer, scene, sun);
   installShadowProxyLayer(renderer);
   const { clear, renderBufferDirect } = renderer;
-  function frame() {
+  function frame(excluded = null) {
     scene.updateMatrixWorld(true);
     sm.needsUpdate = true;
     sm.render([sun], scene, camera);
     assert.equal(renderer.clear, clear); assert.equal(renderer.renderBufferDirect, renderBufferDirect);
     assert.equal(camera.layers.mask, 1); assert.equal(scissor, true);
     const expected = new Map();
-    scene.traverseVisible((o) => { if (o.isMesh && o.castShadow) sample(o, expected); });
+    scene.traverseVisible((o) => { if (o.isMesh && o.castShadow && o !== excluded) sample(o, expected); });
     assert.deepEqual(init(sun.shadow.map).pixels, expected);
   }
   return { frame, cache, mover, wall, sun, scene, camera, sm, stats, make, renderer, props };
 }
+
+test('a turn restores the last visible caster, then leaves the baked buildings alone until it returns', () => {
+  const { frame, camera, cache, mover, stats } = fixture();
+  cache.viewer = camera;
+  camera.position.z = 40;
+  camera.updateMatrixWorld();
+  frame();
+  assert.equal(stats.dynamic,1);
+  camera.rotateY(Math.PI);
+  camera.updateMatrixWorld();
+  frame(mover);
+  assert.equal(stats.dynamic,1);
+  assert(cache.restoredPixels>0);
+  assert.equal(cache.visibility.offscreen,1);
+  mover.position.x = 2;
+  frame(mover);
+  assert.equal(cache.restoredPixels,0);
+  assert.equal(stats.dynamic,1);
+  camera.rotateY(Math.PI);
+  camera.updateMatrixWorld();
+  frame();
+  assert.equal(stats.dynamic,2);
+  assert.equal(stats.statics,1);
+  assert.equal(cache.bakes,1);
+});
 
 test('restores only previous dynamic writes, even after movement, overlap and removal', () => {
   const { frame, cache, mover, stats, scene, sun, sm, camera } = fixture();

@@ -33,11 +33,13 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Profile the default and optional FastRender paths over 21 moving views. Compare CPU visibility for different fields of view, mirrored objects, both windings, cache conflicts and crossings behind the camera.
 - [x] Extend packing to 69 Tideway building, platform and vehicle meshes. Include shared tram shadow positions, retained contact charts and all reflection cells. Check the same eight cold views, including the canopy.
 - [x] [Reject hidden groups on all six maps](PERF.md#visibility-inside-a-batch). Check 106 camera positions and compare the entire rendered buffer in eight Keel views.
-- [ ] Verify native and zoomed pixels and window interactions again after the wider conversion.
+- [x] Match eight native 1080p images, eight zooms and eight cold reflection records after the wider conversion. Both contexts installed 353 window depth stops.
+- [ ] Recheck contact lighting, glass interactions and moving playback after removing the night-only shadow copies.
 - [ ] Measure how much shading is hidden behind large surfaces. Check GPU work, additional CPU time and pixel equality across all six maps.
 - [x] [Trace Keel over three minutes of combat](PERF.md#bot-matches-over-time) at the Apple desktop Auto Medium feature settings. Separate the late increase in submitted work from retained textures and programs.
 - [x] Fit the animated tactical body and seven weapons to 200 shadow triangles **each** on Low and Medium. Compare ten poses and 157 weapon projections, verify live preset changes, skinning, clone ownership and retained visible geometry.
-- [ ] Test building cache reuse, projected shadow visibility at distance and through cover. Check a hidden caster that still throws a shadow around a corner.
+- [x] [Check building cache reuse and moving shadows](PERF.md#shadow-visibility). Keep a hidden caster throwing a shadow around a corner. Exercise distance and scope changes.
+- [ ] Detect moving shadows fully covered by static geometry in sunlight. Move heavy static preparation off the loading thread.
 - [ ] Reduce late-match work on covered actors and character uploads. Check visible movement, aiming, falls, shadows and respawns.
 - [ ] Exercise live automatic quality changes, including a night map without sunlight. Count shader links and texture reallocations.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.

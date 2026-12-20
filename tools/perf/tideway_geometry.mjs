@@ -59,6 +59,9 @@ function report(name, s) {
 
 const {level, physics} = await loadMap('tideway', { detailWorker });
 try {
+  if (!level.sunShadows) level.group.traverse(o => {
+    assert(!o.castShadow && !o.userData.shadowProxy, 'Unused night caster '+o.name);
+  });
   const raw = countGeometry(level.group);
   report('Built level in MiB', raw);
   const data = await readFile(new URL('../../public/assets/contacts/tideway.bin', import.meta.url));
@@ -93,7 +96,7 @@ try {
       continue;
     }
     // Independently compare the per-draw slices with each original index
-    // sequence. In particular, shadows and main meshes share vertices.
+    // sequence, including any ranges that share their vertex data.
     const starts = [];
     let vertex = 0;
     for (let i=0; i<parts.length; i++) {

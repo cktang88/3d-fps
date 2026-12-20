@@ -171,6 +171,9 @@ export class Level {
     this.mats = materials;
     this.mapId = Object.hasOwn(builders, game.mapId) ? game.mapId : 'depot';
     this.isDepot = this.mapId === 'depot';
+    // Tideway stays under the night sky for every round. A sunless
+    // level never needs a separate building, vehicle or actor caster.
+    this.sunShadows = this.mapId !== 'tideway' || NIGHT.sun > 0;
     this.name = MAPS[this.mapId].name;
     this.doors = [];
     this.group = new THREE.Group();
@@ -826,7 +829,7 @@ export class Level {
       const big = p.size.y * p.size.x > 0.08;
       for (const part of p.parts) {
         if (!part.geo.index) part.geo = mergeVertices(part.geo);
-        const casts = big && !part.mat.userData.noUnify && !p.noShadow;
+        const casts = this.sunShadows && big && !part.mat.userData.noUnify && !p.noShadow;
         const bm = propBatch(part.geo, part.mat, list, casts);
         bm.name = 'prop_' + k;
         this.group.add(bm);
@@ -1936,7 +1939,7 @@ export class Level {
           if (!merged) { console.warn('merge failed for', mat.name); continue; }
           merged.computeBoundingSphere();
           const mesh = new THREE.Mesh(merged, mat);
-          mesh.castShadow = cast && !mat.transparent;
+          mesh.castShadow = this.sunShadows && cast && !mat.transparent;
           mesh.receiveShadow = !mat.transparent || mat === this.mats.get('chainlink')
             || mat === this.mats.get('leakDecal') || mat === this.mats.get('decals');
           mesh.matrixAutoUpdate = false;

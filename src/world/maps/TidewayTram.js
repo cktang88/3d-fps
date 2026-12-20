@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WIPER } from './TidewayDetail.js';
 import { rainGlass } from '../../render/RainGlass.js';
-import { addShadowProxy } from '../../render/Lod.js';
+import { addShadowProxy, STATIC_SHADOW_LAYER } from '../../render/Lod.js';
 import { CONTACT_WIRE, STREET_NEAR, tramService } from './TidewayStreet.js';
 import { matrixDots, strokeMesh } from './TidewayLettering.js';
 
@@ -746,20 +746,24 @@ export function* streetcar(level, d, put, lit, { cx, open, number, lead }) {
   const roof = new THREE.Mesh(mergeGeometries(c.roof), roofCoat(level));
   roof.name = 'tramRoof';
   prepareRigid(roof);
-  roof.castShadow = roof.receiveShadow = true;
+  roof.castShadow = level.sunShadows;
+  roof.receiveShadow = true;
   roof.matrixAutoUpdate = false;
   level.group.add(roof);
   const paint = new THREE.Mesh(paintGeometry(coat), tramPaint(level));
   paint.name = 'tramPaint';
   prepareRigid(paint);
-  paint.castShadow = paint.receiveShadow = true;
+  paint.castShadow = level.sunShadows;
+  paint.receiveShadow = true;
   paint.matrixAutoUpdate = false;
   level.group.add(paint);
   yield;
-  // Neither shell joins the static shadow cache, so they are drawn into the
-  // shadow map every frame: a simplified caster costs a tenth of the full shell.
-  addShadowProxy(roof, 1500, 0.02);
-  addShadowProxy(paint, 4000, 0.02);
+  // No sun at night. For a lit build only the wipers move, so both
+  // parked shells can use the static map.
+  if (level.sunShadows) {
+    addShadowProxy(roof, 1500, 0.02)?.layers.set(STATIC_SHADOW_LAYER);
+    addShadowProxy(paint, 4000, 0.02)?.layers.set(STATIC_SHADOW_LAYER);
+  }
   level.interiorLight(X(-2.6), C - 0.25, Z, 0xfff1dd, 4.2, 6);
   level.interiorLight(X(2.6), C - 0.25, Z, 0xfff1dd, 4.2, 6);
   // Contact shadow under the body.

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { STATIC_SHADOW_LAYER } from './Lod.js';
+import { ShadowVisibility } from './ShadowVisibility.js';
 
 export { STATIC_SHADOW_LAYER };
 
@@ -85,7 +86,7 @@ class ShadowWrites {
     return b;
   }
 
-  add(camera, geometry, material, object) {
+  add(camera, geometry, material, object, visibility) {
     if (this.full) return;
     if (!object.isMesh || object.isInstancedMesh || object.customDepthMaterial
       || !material.isMeshDepthMaterial || material.displacementMap || material.wireframe
@@ -127,8 +128,9 @@ class ShadowWrites {
 
     matrix.multiplyMatrices(camera.projectionMatrix, object.modelViewMatrix);
     box.applyMatrix4(matrix);
-    if (!Number.isFinite(box.min.x + box.min.y + box.max.x + box.max.y)) this.full = true;
+    if (!Number.isFinite(box.min.x + box.min.y + box.min.z + box.max.x + box.max.y + box.max.z)) this.full = true;
     else {
+      if (visibility && !visibility.visible(box, geometry.name === 'actorShadow')) return false;
       this.rect.union(box);
       // Group by light-space center. Keep a caster spanning the middle
       // whole, even if that makes the two regions overlap.
@@ -142,7 +144,8 @@ const _zero = new THREE.Vector3();
  * Static/dynamic sun-shadow split (docs/PERF.md). Bake STATIC_SHADOW_LAYER once and keep a private
  * copy. In three r186 the single-viewport PCF sun uses only its depth attachment. At the start of
  * the next shadow pass, replace its clear with a depth restore over the previous dynamic writes.
- * Always redraw current dynamic casters. Unknown draw types restore the full depth map.
+ * Redraw dynamic casters that can affect this view. Unknown types always
+ * draw and require a full depth restore.
  */
 export class StaticShadowCache {
   /** Install before Lod.installShadowProxyLayer so the proxy layer is enabled outside this wrapper. */
@@ -156,6 +159,8 @@ export class StaticShadowCache {
     this.bakes = 0;
     this.restoredPixels = 0;
     this.writes = new ShadowWrites();
+    this.visibility = new ShadowVisibility();
+    this.cull = true;
     this._sun = new THREE.Matrix4();
     this._target = new THREE.Matrix4();
     this._projection = new THREE.Matrix4();
@@ -288,8 +293,11 @@ export class StaticShadowCache {
             r.state.buffers.stencil.setMask(0xffffffff);
             camera.layers.disable(STATIC_SHADOW_LAYER);
             self.writes.reset();
+            // Reflection probes and unrelated cameras require a full map.
+            const visibility = self.cull && self.viewer === camera
+              ? self.visibility.begin(camera, shadow, self.scope?.()) : null;
             r.renderBufferDirect = function (cam, sc, geo, mat, obj, group) {
-              self.writes.add(cam, geo, mat, obj);
+              if (self.writes.add(cam, geo, mat, obj, visibility) === false) return;
               return draw.call(this, cam, sc, geo, mat, obj, group);
             };
             self.dirty = false;

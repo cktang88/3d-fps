@@ -79,6 +79,21 @@ test('all bot loadouts reuse prepared geometry and the first respawn reuses its 
   spare.update(1 / 60, bot);
   assert.deepEqual(spare._reloadKeys[1].p, spare._reloadKeys[6].p);
   assert.equal(lodStats.n, prepared);
+
+  // The permanent night sky has no direct light. Exercise the same
+  // templates without creating depth geometry for bodies or weapons.
+  g.charTemplate.sunShadows = false;
+  await g.charTemplate.prepareBotModels(Bot.modelKeys);
+  const night = g.charTemplate.instance(1);
+  assert(!night.model.getObjectByName('shadowProxy'));
+  for (const weapon of g.inventory) {
+    night.attachWeapon({ weapon });
+    assert(night.weaponObj);
+    assert(!night.weaponObj.getObjectByName('shadowProxy'));
+    let color = 0;
+    night.weaponObj.traverseVisible(o => { if (o.isMesh && o.layers.mask === 1) color++; });
+    assert(color > 0, weapon.id);
+  }
 });
 
 test('Range parks late bot geometry between batches and Play resumes the same work', { timeout: 5000 }, async () => {

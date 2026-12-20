@@ -808,8 +808,8 @@ const legacyPropTips = new WeakMap();
 
 // Keep the moving magazine out of the rigid material batches. Lod.js caches
 // the simplified geometry, merged parts and shadow geometry by source mesh.
-function makeBotProp(src) {
-  const gun = rigidLodTemplate(src, 3000, 0.006, /^(SpareMagazine|Magazine)$/, 600).clone(true);
+function makeBotProp(src, shadows) {
+  const gun = rigidLodTemplate(src, 3000, 0.006, /^(SpareMagazine|Magazine)$/, shadows ? 600 : 0).clone(true);
   const srcMag = src.getObjectByName('Magazine');
   const mag = srcMag && simplifyObject(srcMag.clone(true), 400, 0.01);
   return { gun, srcMag, mag };
@@ -823,6 +823,7 @@ export class CharacterTemplate {
   constructor(gltf, gunModels, meshGltf = null) {
     this.gltf = gltf;
     this.gunModels = gunModels;
+    this.sunShadows = true;
     const g = (meshGltf || gltf).scene;
     this.scene = g;
     this.textured = false;
@@ -1036,9 +1037,11 @@ export class CharacterTemplate {
     // both caches on a detached clone, yielding between the two mesh batches.
     // addMergedShadowProxy mutates the hierarchy, so never use the source rig.
     const model = SkeletonUtils.clone(this.scene);
-    model.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    const caster = addMergedShadowProxy(model, 2000);
-    this.actorShadows?.bind(caster);
+    if (this.sunShadows) {
+      model.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      const caster = addMergedShadowProxy(model, 2000);
+      this.actorShadows?.bind(caster);
+    }
     yield;
     new DistanceLod(model, 0.3, 0.01);
 
@@ -1061,7 +1064,7 @@ export class CharacterTemplate {
   prepareBotProp(key) {
     const src = this.gunModels.src[key];
     if (!this.botProps || !src || this.botProps.get(key)?.src === src) return;
-    const { gun } = makeBotProp(src);
+    const { gun } = makeBotProp(src, this.sunShadows);
     this.actorShadows?.bind(gun.getObjectByName('shadowProxy'));
     const pose = Object.values(WEAPONS).find(w => w.model === key)?.pose;
     this.botProps.set(key, { src, pose });
@@ -1299,7 +1302,7 @@ export class Character {
     model.traverse((o) => {
       if (!o.isMesh) return;
       o.material = Array.isArray(o.material) ? o.material.map((m) => mats[m.name || m.uuid] || m) : (mats[o.material.name || o.material.uuid] || o.material);
-      o.castShadow = true;
+      o.castShadow = tpl.sunShadows;
       o.receiveShadow = true;
       if (o.isSkinnedMesh) {
         // SkeletonUtils clones the same skin once per clothing mesh. Share
@@ -1317,8 +1320,10 @@ export class Character {
       }
     });
     // Perf: the body's ~11 skinned parts cast one merged, simplified shadow (1 shadow draw instead of 11).
-    const caster = addMergedShadowProxy(model, 2000);
-    if (!player) tpl.actorShadows?.bind(caster);
+    if (tpl.sunShadows) {
+      const caster = addMergedShadowProxy(model, 2000);
+      tpl.actorShadows?.bind(caster);
+    }
     // Perf: ~30% body mesh once a bot is small on screen (distance x tan(fov/2) > 24, i.e. ~20 m at hip FOV).
     this._geoLod = new DistanceLod(model, 0.3, 0.01);
     if (this.pivot.isLOD) bindBodyLod(this.pivot, this.root, this._geoLod);
@@ -1483,8 +1488,8 @@ export class Character {
     }
     this._propSource = src;
     if (!src || !this.bones.rHand) return;
-    const { gun, srcMag, mag } = makeBotProp(src);
-    if (!this.player) this.tpl.actorShadows?.bind(gun.getObjectByName('shadowProxy'));
+    const { gun, srcMag, mag } = makeBotProp(src, this.tpl.sunShadows);
+    this.tpl.actorShadows?.bind(gun.getObjectByName('shadowProxy'));
     lockBotMaps(src);
     // Steel-tide rifles are authored ~1.75 units long; 0.47 gives real-world length.
     const s = 0.47;

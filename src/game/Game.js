@@ -151,11 +151,12 @@ export class Game {
     this.perf = new Perf(this); window.__perf = this.perf;
     // Perf: cached static sun shadow (render/ShadowCache.js); must wrap shadowMap.render before the proxy layer.
     this.shadowCache = new StaticShadowCache(this.renderer.renderer, this.renderer.scene);
+    this.shadowCache.viewer = this.renderer.camera;
+    this.shadowCache.scope = () => this.viewmodel?._scopeFresh ? this.viewmodel.scopeCam : null;
     installShadowProxyLayer(this.renderer.renderer);
     this.perf.mark('renderer');
     // The last reflection capture of this map, read while the assets load (render/ProbeCache.js).
     const probeCache = probeCacheLoad(this.mapId);
-    const actorShadows = requestActorShadows();
     this.input = new Input(this.canvas);
     this.audio = new Audio(s.volume);
     this.squadCalls = new SquadCalls(this);
@@ -174,6 +175,7 @@ export class Game {
 
     this.materials = new Materials(this.assets);
     this.level = new Level(this, this.materials);
+    const actorShadows = this.level.sunShadows ? requestActorShadows() : null;
     this.gunModels = new GunModels(this.assets);
     const prepareDetail = s.quality === 0 ? requestForegroundDetail() : null;
     const visuals = Promise.all([
@@ -216,7 +218,7 @@ export class Game {
     this.lampHalos = installLampHalos(this);
     if (this.lampHalos && this.mapId === 'tideway') this.renderer.nightBloom();
     await yieldTask();
-    consolidateStaticShadows(this.level.group); // perf: ~70 static shadow draws -> a handful
+    if (this.level.sunShadows) consolidateStaticShadows(this.level.group);
     await yieldTask();
     this.level.prepareDrawRanges();
     // Lighting, navigation and glass still see the unmodified level.
@@ -259,6 +261,7 @@ export class Game {
     await yieldTask();
     this.charTemplate = new CharacterTemplate(this.assets.models.soldier, this.gunModels, this.assets.models.soldierTac);
     this.charTemplate.actorShadows = actorShadows;
+    this.charTemplate.sunShadows = this.level.sunShadows;
     this.charTemplate.camera = this.renderer.camera; // perf: render-time body LOD (Lod.DistanceLod)
     this.botOcclusion = new BotOcclusion(this);
     this.hud = new HUD(this);

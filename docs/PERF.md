@@ -268,24 +268,25 @@ Compare the same set of meshes at the same point in setup.
 
 | Tideway after tile preparation | MiB |
 | --- | ---: |
-| Original distinct arrays | 102.608 |
-| Original arrays in 69 eligible meshes | 97.579 |
+| Original distinct arrays | 102.024 |
+| Original arrays in 65 eligible meshes | 97.188 |
 | Vertex tables including row padding | 13.461 |
-| Shared index patterns and ranges | 2.336 |
-| Other geometry left in its original format | 5.029 |
-| Combined after packing | 20.827 |
+| Shared index patterns and ranges | 2.279 |
+| Other geometry left in its original format | 4.836 |
+| Combined after packing | 20.576 |
 | Additional CPU cluster bounds | 0.625 |
 
-This second pass reduces active geometry storage by **4.93×**. The
+This second pass reduces active geometry storage by **4.96×**. The
 comparison includes both drawable levels of detail. A renderer keeps
 the vertex lookup textures on the GPU and the index patterns on the
 CPU. It uploads selected indices into a shared buffer each draw. These
 figures describe the level representation and exclude staging and
 driver copies. The table alone cannot predict a frame rate.
 
-A material uses one pair of tables across all its meshes. The trams
-and their simplified shadow casters address the same vertices but
-each has its own range of elements. The audit checks each range
+A material uses one pair of tables across all its meshes. A sunlit
+configuration can share vertices between the tram bodies and their
+shadow casters. At night the renderer skips building those casters.
+The audit checks each range
 against its original draw and counts the shared columns once.
 The rib masks on the freight containers and the full float normals
 on painted shells retain every bit. Keep the original smooth ferry
@@ -371,7 +372,16 @@ material's shader hook and must keep its own vertex source. Sharing the
 steel reader there once made the canopy disappear from the reflection.
 The Low run matched all 6,291,456 reflection bytes and all eight 512 × 288
 frames, with rain enabled and simulation time fixed. Both runs used the
-rain roof target and registered 353 window depth stops.
+rain roof target and registered 353 window depth stops. Before removing
+unused nighttime geometry, High also matched at 1920 × 1080 across all
+eight cameras, their 3.75× zooms and eight cold reflection records.
+
+Tideway has no direct sun, even in the lobby. Omit the building bake,
+parked vehicle and prop proxies and actor shadow geometry at construction.
+This removes 18,885 potential tram triangles and four ranges. They cost
+setup time and storage only, as the sun pass was already disabled. The
+contact bake now contains 73 receivers. Two former charts were on tram
+shadow copies. Lamp visibility, contact shadows and rain cover remain.
 
 ### Reflection capture and weapons
 
@@ -578,6 +588,43 @@ Across ten animated poses and 19 light directions at 29 mm per texel,
 the 200-triangle body covered 0.59% more area with 12.8% changed samples.
 The higher tier changed 3.5% of the body samples. These comparisons
 isolate each caster and exclude overlap with other shadows.
+
+### Shadow visibility
+
+The sun map covers the full playable area. Keep static structures in it
+so a roof can shade a doorway from outside the camera. Static triangles
+draw once per bake. A changed light direction, resolution, framebuffer
+or invalidation can cause a new bake. Walking and turning cannot.
+
+For moving casters, express the camera frustum in sun coordinates and
+intersect it with the region **behind** the caster in the light direction.
+Expand for filtering, bias and normal offsets. A bot hidden by a corner
+can still cast into a visible lane. The nearby first-person body also
+uses the small caster. On Low, Medium and High or Ultra, skip actor
+shadows whose entire possible receiving region is beyond 32, 44 and 70
+metres respectively. Zoom increases those distances. An active scope
+retains shadows inside its own view without a distance cap. Large
+structures have no distance cutoff. Unsupported deformations always draw.
+
+In a first Keel run with 11 bots at Medium, forward and reverse views
+at 1, 35, 70, 130 and 180 seconds had 264 dynamic shadow draws in total.
+Of those, 138 could not reach either current view and 22 more were
+beyond range. The remaining 104 draws produced identical ungraded world
+buffers in those ten tests. A distant visible actor can lose a shadow
+in a longer sightline. Depth restoration fell from 4,203,238 to 1,050,857
+pixels across those views. Each restore cleans the **previous** frame,
+so repeat each mode before measuring it.
+
+```sh
+node --test tools/perf/shadow*.test.mjs tools/perf/actor_shadows.test.mjs
+node tools/perf/match_work.mjs --apple --shadows --checkpoints=1,35,70,130,180
+node tools/perf/match_work.mjs --apple --moving --submissions
+```
+
+The Apple switch selects the desktop Auto settings. The submissions
+option runs the renderer between checkpoints with raster commands
+suppressed. Only use it for workload counts. The shadow comparison
+forces fresh world renders and reads pixels in the test harness only.
 
 ### Compare on a graphics card
 
