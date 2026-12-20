@@ -201,7 +201,7 @@ export class Level {
   box(mat, cx, cy, cz, w, h, d, opt = {}) {
     const m = typeof mat === 'string' ? this.mats.get(mat) : mat;
     const uv = opt.uv ?? 2;
-    const g = worldBox(w, h, d, uv, { offset: { x: cx, y: cy, z: cz } });
+    const g = worldBox(w, h, d, uv, { offset: opt.uvOrigin ?? { x: cx, y: cy, z: cz } });
     const rot = opt.rot ?? 0;
     const mtx = new THREE.Matrix4().makeRotationY(rot).setPosition(cx, cy, cz);
     g.applyMatrix4(mtx);
@@ -478,7 +478,15 @@ export class Level {
       const top = yBase + sh * (i + 1);
       const c = V(x, 0, z).addScaledVector(fwd, sr * (i + 0.5));
       if (!opt.open) {
-        this.box(mat, c.x, (yBase + top) / 2, c.z, width, top - yBase, sr, { rot: dirAngle, uv: 1, map: i === steps - 1, collide: false, nav: false });
+        // Each tread exposes a different cut of the same material. Set
+        // the phase at its top edge so the 200 mm rise cannot repeat
+        // the same five rows of damage down an entire flight.
+        const seed = x*.173 + z*.249 + yBase*.357 + i;
+        const u = seed*.754877666, v = seed*.569840291;
+        const uvOrigin = V(u, v - (top-yBase)/2, v);
+        this.box(mat, c.x, (yBase + top) / 2, c.z, width, top - yBase, sr, {
+          rot: dirAngle, uv: 1, uvOrigin, map: i === steps - 1, collide: false, nav: false,
+        });
       } else {
         // The last tread ends at the landing. Only the lower treads
         // overhang on both sides.
