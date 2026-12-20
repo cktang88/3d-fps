@@ -1,6 +1,7 @@
 import { TaskBudget } from '../core/TaskBudget.js';
 import { lodStats } from '../render/Lod.js';
-import { combineDetail, markDetailBatch } from './DetailLayer.js';
+import { markClusters } from '../render/ClusterBoxes.js';
+import { combineDetail } from './DetailLayer.js';
 import { prepareStaticBatch } from './StaticBatch.js';
 import { packPart, installBatch } from './DetailBuffers.js';
 
@@ -76,7 +77,7 @@ export async function finishDetails(jobs, mapId, factory = createWorker) {
         prepareStaticBatch(mesh, parts, {lod:true});
         stats.local++;
       }
-      markDetailBatch(mesh, kind, mapId);
+      markClusters(mesh);
       job.parts = null;
       if (budget.spent) await budget.pause();
     }

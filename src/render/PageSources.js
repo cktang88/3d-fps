@@ -1,3 +1,5 @@
+import { clusterStep } from './ClusterBoxes.js';
+
 // A material owns one pair of integer textures. Pack every user together
 // so material sorting, shader callbacks and the surface lookup for hits
 // all keep their original identity. A tram's simplified shadow uses the
@@ -6,7 +8,7 @@ function supports(mesh, level, alias) {
   const g = mesh.geometry, m = mesh.material, {detailEnds:ends} = mesh.userData;
   if (mesh.isInstancedMesh || mesh.isBatchedMesh || mesh.isSkinnedMesh ||
       !g || g.isInstancedBufferGeometry || g.groups.length || Object.keys(g.morphAttributes).length ||
-      m.wireframe || m.displacementMap || m.userData.windMargin || m.userData.glassAttach ||
+      m.wireframe || m.displacementMap || m.userData.windMargin || m.userData.vertexMotion || m.userData.glassAttach ||
       m.userData.glass || /glass|glaz|manifestation/i.test(m.name) || level.mats?.surfaceOf?.get(m) === 'glass') return false;
   if (alias) return g.index && g.attributes.position === mesh.parent.geometry.attributes.position;
   if (mesh.parent !== level.group || mesh.castShadow) return false;
@@ -72,7 +74,7 @@ function describe(meshes, level) {
     }
     const count = g.index?.count ?? g.attributes.position.count;
     const {detailEnds:ends, rigidDetail, clusterRun} = mesh.userData;
-    const step = rigidDetail || clusterRun ? (mesh.material.userData.wireMinPx ? 48 : 96) * 3 : 0;
+    const step = rigidDetail || clusterRun ? clusterStep(count,mesh.material.userData.wireMinPx) : 0;
     parts.push({mesh, original:g, base, offset, count, step, ends});
     offset += count;
   }

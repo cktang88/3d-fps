@@ -1,3 +1,27 @@
+// A shorter interval fits the facades and cliff strips of ordinary
+// batches. Bound the number of tests on very large merged LOD streams.
+export const MIN_CLUSTER_INDICES = 6000;
+export const clusterStep = (count, wire) => (wire || count <= 300000 ? 48 : 96) * 3;
+
+// Only the level's fixed builders call this. User shaders which change
+// position opt out, as do writable panes, wind and ordinary blended
+// geometry. The wire path accounts for the shader's pixel expansion.
+export function markClusters(mesh) {
+  const {geometry:g, material:m, userData:data} = mesh;
+  if (!g.index || g.index.count < MIN_CLUSTER_INDICES || Array.isArray(m) || m.isShaderMaterial ||
+      g.isInstancedBufferGeometry || m.userData.glass || m.userData.glassAttach ||
+      m.wireframe || m.displacementMap || m.userData.vertexMotion || m.userData.windMargin ||
+      g.morphAttributes.position ||
+      mesh.isInstancedMesh || mesh.isSkinnedMesh || mesh.isBatchedMesh) return;
+  if (m.userData.wireMinPx) {
+    if (!data.drawRuns) data.clusterRun = [0,g.index.count];
+    return;
+  }
+  if (m.transparent) return;
+  data.rigidDetail = true;
+  if (!data.drawRuns) data.clusterRun = [0,g.index.count];
+}
+
 // Exact extrema of the float32 inputs. Expand by the culling margin
 // after reading, to avoid rounding inward at an edge of the frustum.
 export function clusterBoxes(indices, positions, step) {

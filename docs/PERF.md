@@ -274,7 +274,7 @@ Compare the same set of meshes at the same point in setup.
 | Shared index patterns and ranges | 2.336 |
 | Other geometry left in its original format | 5.029 |
 | Combined after packing | 20.827 |
-| Additional CPU cluster bounds | 0.523 |
+| Additional CPU cluster bounds | 0.625 |
 
 This second pass reduces active geometry storage by **4.93×**. The
 comparison includes both drawable levels of detail. A renderer keeps
@@ -436,13 +436,64 @@ after an existing map selection. No separate FastRender checkout is required.
 | URL option | Work done |
 | --- | --- |
 | `?fastrender=0` | Bypass both steps. |
-| `?fastrender=batch` | Combine visible tile runs and trim groups outside the camera on opted-in Tideway geometry. This is the default. |
+| `?fastrender=batch` | Combine visible tile runs and trim groups outside the camera on fixed map geometry. This is the default. |
 | `?fastrender=1` | Combine runs and filter eligible triangles. |
 
 In the console, toggle `window.__game.renderer.fastRender.enabled` to compare
 the same match. Its `batch` and `triangles` switches can isolate either operation.
 The object counts `batchPacks`, `batchReuses`, `runsMerged` and `culledTriangles` separately from the
 triangle filter's `tested`, `removed`, `uploads` and `reused`.
+
+### Visibility inside a batch
+
+A single visible section of cliff used to submit the entire glacier on Keel.
+The same problem occurs with long roofs, fences and building shells across
+the other levels. After static shadow consolidation and tile ordering,
+register indexed fixed surfaces with at least 2,000 triangles. Inside
+the currently selected draw runs, reject only contiguous groups whose
+three-dimensional bounds miss the current camera. Use 48 triangles per
+box or 96 above 100,000 triangles per mesh to limit CPU work. Keep the
+48-triangle interval on thin wires with the expanded bounds described below.
+Recompute the frustum for scopes and reflection cameras. Moving fruit,
+wind, displacement and ordinary transparent batches skip this registration.
+
+On Keel, eight High views with baked visibility and FastRender batching on
+averaged 161,203 → 138,136 submitted triangles per frame (−14.3%). All
+eight complete RGBA buffers matched at 512 × 288 in Chromium with SwiftShader.
+Simulation time was frozen for comparisons, including the weather.
+
+| Keel camera | Batching | Batching and group rejection |
+| --- | ---: | ---: |
+| Ribs | 212,982 | 174,338 |
+| Ridge | 116,188 | 105,543 |
+| Ice gate | 64,440 | 48,721 |
+| Crew | 287,537 | 263,104 |
+| Gantry | 203,806 | 176,279 |
+| North shore | 79,054 | 55,387 |
+| Blue pass | 155,109 | 130,259 |
+| Hall | 170,510 | 151,457 |
+
+Run the following for just the relevant static batches with a moving
+1920 × 1080 camera, without PVS or a GPU. These counts and the CPU
+thread time measure work submitted to WebGL, and cannot predict FPS.
+
+```sh
+for map in depot keel orchard caldera saffron tideway; do
+  node tools/perf/map_batches.mjs "$map" --clusters --original
+done
+```
+
+| Map | Views | Batching | With group rejection | CPU ms per moving frame with rejection |
+| --- | ---: | ---: | ---: | ---: |
+| Depot | 15 | 170,115 | 144,566 | 0.217 |
+| Keel | 23 | 126,373 | 106,618 | 0.178 |
+| Orchard | 16 | 205,618 | 181,752 | 0.214 |
+| Caldera | 16 | 135,258 | 114,204 | 0.193 |
+| Saffron | 15 | 173,147 | 152,804 | 0.238 |
+| Tideway | 21 | 600,950 | 407,719 | 0.648 |
+
+Tideway already used group rejection on selected batches. This table
+isolates the full operation by disabling it for the first column on every map.
 
 ### Compare on a graphics card
 
@@ -509,7 +560,7 @@ solar shadow buffers, sun disc and god rays. The ceiling lights, local
 shadows, reflections, rain and light from the sky still work with FastRender off.
 
 An 8 m tile can include most of a platform. Inside each selected tile the
-default path tests bounds around consecutive groups of 96 triangles.
+default path tests bounds around consecutive groups of 48 or 96 triangles.
 It also tests large batches that span the whole site, including the tram
 body, cars, signs and harbour fittings. Identical vertices in these batches
 share an index only when **every** attribute agrees bit for bit, including

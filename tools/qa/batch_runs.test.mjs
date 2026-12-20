@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { markClusters, clusterStep } from '../../src/render/ClusterBoxes.js';
 import { drawBatchRuns } from '../../src/render/BatchDraws.js';
 import { wireAA, wireUniforms } from '../../src/render/WireAA.js';
 import { indexRigid } from '../../src/world/RigidBatch.js';
@@ -19,6 +20,43 @@ function camera(fov, x, z, yawDeg, aspect = 16 / 9) {
 // Mirrors the bound in visibleRuns: a piece of size s at distance d covers
 // s / (d * tan(fov / 2)) of half the viewport height.
 const reach = (c) => c.zoom / (0.0056 * Math.tan(THREE.MathUtils.DEG2RAD * c.fov / 2));
+
+test('fixed batches opt into bounded runs by shape and material on every level', () => {
+  const create = () => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(8,48,32));
+    mesh.material = new THREE.MeshStandardMaterial();
+    return mesh;
+  };
+  const whole = create(), tiled = create(), wire = create();
+  tiled.userData.drawRuns = () => [0,120];
+  wireAA(wire.material);
+  for (const m of [whole,tiled,wire]) markClusters(m);
+  assert.deepEqual(whole.userData.clusterRun,[0,whole.geometry.index.count]);
+  assert.equal(whole.userData.rigidDetail,true);
+  assert.equal(tiled.userData.rigidDetail,true);
+  assert.equal(tiled.userData.clusterRun,undefined);
+  assert.deepEqual(wire.userData.clusterRun,whole.userData.clusterRun);
+  assert.equal(wire.userData.rigidDetail,undefined);
+  assert.equal(clusterStep(9000,false),48*3);
+  assert.equal(clusterStep(400000,false),96*3);
+  assert.equal(clusterStep(400000,true),48*3);
+  for (const exclude of [
+    m => { m.material.userData.windMargin = .05; },
+    m => { m.material.userData.vertexMotion = true; },
+    m => { m.material.userData.glassAttach = true; },
+    m => { m.material.transparent = true; },
+    m => { m.material.displacementMap = new THREE.Texture(); },
+    m => { m.material = new THREE.ShaderMaterial(); },
+    m => { m.geometry.morphAttributes.position = [m.geometry.attributes.position]; },
+    m => { m.geometry = new THREE.BoxGeometry(); },
+    m => { m.geometry.setIndex(null); },
+  ]) {
+    const m = create();
+    exclude(m);
+    markClusters(m);
+    assert.deepEqual(m.userData,{},String(exclude));
+  }
+});
 
 test('opaque finish indexing preserves all bits across normals, tint and UV seams', () => {
   const g = new THREE.BufferGeometry(), count = 12000;

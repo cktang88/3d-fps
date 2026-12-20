@@ -1,5 +1,5 @@
 import { Box3, BufferAttribute, Frustum, Matrix4, StreamDrawUsage } from 'three';
-import { clusterBoxes } from './ClusterBoxes.js';
+import { clusterBoxes, clusterStep, MIN_CLUSTER_INDICES } from './ClusterBoxes.js';
 import { pageDraws } from './PageDraws.js';
 import { wireUniforms } from './WireAA.js';
 
@@ -23,12 +23,12 @@ function clusterBounds(index, position, step) {
 const clip = new Matrix4(), frustum = new Frustum();
 function boundsFor(cache, geometry, object, wireMinPx) {
   const index = geometry.index, pos = geometry.attributes.position;
-  if (index.count < 12000 || !pos || pos.itemSize !== 3 ||
+  if (index.count < MIN_CLUSTER_INDICES || !pos || pos.itemSize !== 3 ||
       pos.isInterleavedBufferAttribute || !(pos.array instanceof Float32Array) ||
       geometry.morphAttributes.position || object.isSkinnedMesh || object.isInstancedMesh) return;
   let state = cache.get(index);
   if (!state || state.position !== pos || state.pv !== pos.version || state.iv !== index.version) {
-    state = clusterBounds(index, pos, (wireMinPx ? 48 : 96) * 3);
+    state = clusterBounds(index, pos, clusterStep(index.count,wireMinPx));
     cache.set(index, state);
   }
   return state;

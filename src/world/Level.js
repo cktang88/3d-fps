@@ -36,6 +36,7 @@ import { depotMasonry } from './DepotMasonry.js';
 import { officeLights, officeSoffits, stairRails } from './DepotSoffit.js';
 import { depotBarrier, depotFootprints } from './DepotBarrier.js';
 import { buildSidings } from './Sidings.js';
+import { markClusters } from '../render/ClusterBoxes.js';
 import { prepareSkyRanges, prepareStaticBatch } from './StaticBatch.js';
 import { DEG } from '../core/MathUtil.js';
 import { Materials, DECAL_ATLAS, applyGlassSpecular } from './Materials.js';
@@ -1966,6 +1967,7 @@ export class Level {
     for (const { mesh, part } of this.staticBatches) {
       if (mesh.castShadow) continue;
       prepareStaticBatch(mesh, part);
+      markClusters(mesh);
       // These few opaque walls hide much of the depot. Keep the normal color
       // draw order and LessEqual test so coincident faces still resolve as before.
       const m = mesh.material;

@@ -30,6 +30,8 @@ export function fruitGeometry(pos,offsets,uv,indices) {
 export function fruitMaterial(map) {
   const mat = new THREE.MeshStandardMaterial({map,roughness:.275,envMapIntensity:1.75});
   mat.name='berry';
+  // The camera-facing footprint differs from the packed source quad.
+  mat.userData.vertexMotion = true;
   mat.customProgramCacheKey = () => 'orchard-fruit';
   mat.onBeforeCompile = shader => {
     const varying = 'varying vec4 vFruit; varying vec2 vDepthTerms;\n';

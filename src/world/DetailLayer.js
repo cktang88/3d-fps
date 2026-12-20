@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { prepareStaticBatch } from './StaticBatch.js';
 import { sheetWidth, wrapStock } from './RoundStock.js';
+import { markClusters } from '../render/ClusterBoxes.js';
 import { wireAA } from '../render/WireAA.js';
 
 const tiles = {...sheetWidth, stone:2.35, wood:1.72, oak:.6, veneer:1, flute:.288};
@@ -369,18 +370,10 @@ export class DetailLayer {
       if (pending) pending.push({mesh, parts, kind});
       else {
         prepareStaticBatch(mesh, parts, {lod:true});
-        markDetailBatch(mesh, kind, this.level.mapId);
+        markClusters(mesh);
       }
       this.level.group.add(mesh);
     }
     this.batches.clear();
   }
-}
-
-export function markDetailBatch(mesh, kind, mapId) {
-  if (mapId !== 'tideway' || mesh.material.userData.windMargin) return;
-  // Wires must retain their original blend order. Cull only groups
-  // outside the widened projection, never individual triangles.
-  if (kind === 'wire') mesh.userData.clusterRun = [0,mesh.geometry.index.count];
-  else if (mesh.userData.drawRuns) mesh.userData.rigidDetail = true;
 }

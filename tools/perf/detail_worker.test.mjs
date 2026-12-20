@@ -3,7 +3,8 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { detailWorker } from './detail_worker.mjs';
 import { lodReady } from '../../src/render/Lod.js';
-import { combineDetail, markDetailBatch } from '../../src/world/DetailLayer.js';
+import { markClusters } from '../../src/render/ClusterBoxes.js';
+import { combineDetail } from '../../src/world/DetailLayer.js';
 import { finishDetails } from '../../src/world/DetailQueue.js';
 import { prepareStaticBatch } from '../../src/world/StaticBatch.js';
 
@@ -64,7 +65,7 @@ test('worker preserves detail buffers, LOD, glyphs, wind and ordered wire draws'
     const {mesh,parts,kind} = fixture(...args);
     mesh.geometry = combineDetail(parts,kind);
     prepareStaticBatch(mesh,parts,{lod:true});
-    markDetailBatch(mesh,kind,'tideway');
+    markClusters(mesh);
     checkBatch(jobs[i].mesh,mesh);
   }
 });
