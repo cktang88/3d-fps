@@ -16,7 +16,11 @@ g.menu = {
 g.canvas.fixture = g;
 document.getElementById = id => id === 'game' ? g.canvas : { querySelector: () => ({}), remove() {} };
 document.exitPointerLock = () => lock(false);
-let frame, now = 0;
+// main.js compares input-time performance.now() with the last RAF timestamp
+// to recover a stalled tab. Both clocks share an origin in the browser.
+// A slow GLB load before virtual frame zero must not look like a lost frame.
+let frame, now = performance.now();
+performance.now = () => now;
 globalThis.requestAnimationFrame = callback => { frame = callback; };
 
 // Reuse the initialized game and omit DOM construction only for the entry point.
