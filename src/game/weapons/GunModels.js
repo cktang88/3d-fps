@@ -3,6 +3,7 @@ import { finishFor, finishTexture, surfaceCommon, surfacePosition, surfacePigmen
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FP_IDS, parseFP } from './FPRig.js';
 import { FPAnims } from './FPAnims.js';
+import { applyGloveSurface } from './GloveSurface.js';
 
 /**
  * Weapon model library: loads the authored GLBs, unifies their materials into one consistent
@@ -60,7 +61,7 @@ export const VM_TUNE = {
 };
 export const vmTune = (key) => ({ ...VM_TUNE.default, ...(VM_TUNE[key] || {}) });
 
-// Shared finish for authored GLBs, procedural fittings and cloth. Preserve
+// Shared finish for gun GLBs, procedural fittings and legacy arms. Preserve
 // prior compiler patches and avoid applying the calibration on every clone.
 export function applyGunLook(m, opts = {}) {
   if (!m || m.userData.gunLook || !(m.isMeshStandardMaterial || m.isMeshPhysicalMaterial)) return m;
@@ -244,7 +245,7 @@ export class GunModels {
     this.armsPistol = await pistol;
     const missing = (priority ?? FP_IDS).filter(k => !this.src[k]);
     if (missing.length) throw new Error('Missing startup model or arm pose for ' + missing.join(', '));
-    // Arms share the look (no metal wear; cloth / leather roughness floor).
+    // Static fallback models use separate arm materials and UV layouts.
     for (const a of [this.armsRifle, this.armsPistol, this.armsReload]) this._prepArms(a?.scene, false);
   }
 
@@ -290,8 +291,7 @@ export class GunModels {
       if (!o.isMesh || (skinnedOnly && !o.isSkinnedMesh)) return;
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
         if (skinnedOnly) {
-          // The baked folds stay dark as fingers open. Keep some indirect light
-          // in the palm and preserve the cloth weave at grazing angles.
+          if (applyGloveSurface(o, m, anisotropy)) continue;
           if (m.aoMap) m.aoMapIntensity = 0.76;
           if (m.map) m.map.anisotropy = anisotropy;
           if (m.normalMap) m.normalMap.anisotropy = anisotropy;

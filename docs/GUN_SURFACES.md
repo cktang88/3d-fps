@@ -1,5 +1,7 @@
 # First-person material study
 
+See the [glove and sleeve study](GLOVE_SURFACES.md) for the skinned materials, thumb shadow checks and stitching scale.
+
 The nearest object often fills a quarter of the frame. Its finish should stay attached to it through an inspection, reload, reflection change or doorway. A white scratch that wanders across the stock, a panel-sized patch of grain on one pin, a grey wood grip and a polished rubber surface each give the rendering away.
 
 ## What the eye can compare
