@@ -304,7 +304,6 @@ export function build(l) {
     prop('generator',20*s,5.21,0.04*s);
     prop('barrel2',21.34*s,5.46,0);
     prop('barrel1',18.73*s,5.41,0);
-    prop('wetSign',22*s,2.63,0.3);
     prop('cardboard',24*s,-3.17,0.4);
     prop('barrel3',25*s,-3.48,0);
     l.interiorLight(s*21,5,-1,0xffd7a3,80,15);

@@ -324,7 +324,7 @@ The consumables beside the switch room and boiler include three barrel
 meshes 488–634 mm across and 879–930 mm tall, cartons 385 × 339 × 516 mm
 and 337 × 553 × 337 mm cylinders. Cooling trench equipment includes
 360 × 498 × 171 mm cans, 529 × 464 × 1,163 mm cases and 1,544 × 830 × 639 mm
-barriers. The folding sign is 300 × 630 × 359 mm. Utility boxes are
+barriers. Utility boxes are
 about 1.12 m high and 520 or 920 mm wide. The portable generator housing
 is 817 × 575 × 557 mm. These are retained mesh bounds.
 
@@ -1477,3 +1477,21 @@ south window plane, originally z = 13.439 and now z = 14. Use the bay
 centered on x = −10. Stay within 3.14 m of center, sample the middle
 68% of each 806 mm light at y = 9.13–9.744, and compare with the wall
 at y = 7.74–8.16. Round the two medians and their difference separately.
+
+### Clear the switch room approaches
+
+A previous pass kept a 300 × 630 × 359 mm folding sign beside each
+switch room at (±22, 0, 2.63). The same warning appeared on opposite
+sides of a dry service loop in every condition. Neither location has
+an entrance mat, a wash down, an active spill or a crew at work.
+Both stands and their solid and navigation proxies are gone. Keep the
+small voltage notices at the actual cabinets. Compare the approach from
+the intake with the reverse from the generator hall and check both
+routes when rounding the corner into the aisle.
+
+The new navigation key is `6fbc91ed` and the visibility key is
+`f3118006`. The generated [floor plan](caldera.svg) and both lighting
+files were rebuilt. All 11 checks on plan generation passed, including
+48 player walks to the three objectives, 16,132 standing points at
+ground level and 367 on the gallery. Run the additional asset check
+on the saved files with `node tools/qa/map_routes.test.mjs caldera`.
