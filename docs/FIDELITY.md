@@ -50,7 +50,8 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Replay [three minutes of Keel](PERF.md#bot-matches-over-time) after the character and shadow changes. Compare matching intervals, program counts and texture writes and record the remaining increase in draws.
 - [ ] Measure the remaining late-match cost of occluded actors and combat effects separately.
 - [x] Exercise live automatic quality changes on Keel and Tideway. Count shader links and texture reallocations through the transition and follow five more frames on Keel.
-- [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
+- [x] [Repeat first-ten-second and longer movement checks](PERF.md#repeat-the-movement-test) after the loader, shadow and actor changes. Separate CPU tasks, callbacks and GPU work.
+- [ ] The 50 ms ceiling remains open. Check real frame presentation and isolate intermittent bot and physics spikes on hardware.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.
 - [x] Check the [range recording](gameplay/range-action.mp4) against the score, ammunition, weapon and reset events. Compare the moving cards with the first recording.
 - [x] Check the [Keel recording](gameplay/keel-iceway.mp4) at the bend and both impacts. Verify all 100 decoded frames and player footing.

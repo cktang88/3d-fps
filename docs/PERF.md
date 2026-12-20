@@ -1050,6 +1050,29 @@ The median was 19.4 ms and the peak was 139.5 ms. The program count held
 at 168. Presentation on software WebGL took seconds per frame even at
 512 × 288. CPU update times cannot predict frame rate on a graphics card.
 
+Two more runs at `237e85e` started fresh Chromium sessions with Low,
+FastRender, 15 bots and the default 10,860 updates. Each ran the
+Tideway movement and firing route for 181 simulated seconds after a
+real WebGL load. Continuous rasterization was off. The first run
+overlapped the end of a Node test suite. No other test suite ran
+alongside the second.
+
+| Measurement | Run 1 | Run 2 |
+| --- | ---: | ---: |
+| Distance | 653 m | 646 m |
+| First 10 seconds, maximum | 39.5 ms | 36.5 ms |
+| Median / p95 / p99 | 1.2 / 2.5 / 4.1 ms | 1.2 / 2.5 / 4.1 ms |
+| Updates ≥50 ms | 3 | 1 |
+| Browser play tasks ≥50 ms | 3 | 2 |
+| Worst update | 100.1 ms | 67.6 ms |
+
+The slowest updates came at 39.22 and 108.15 seconds. The first
+included 71.2 ms in bot updates and the second 51.4 ms in world
+physics. These phase measurements include scheduling delays. A separate
+run with concurrent native-resolution renders and tests recorded 19
+updates above the threshold, peaking at 622.4 ms. No run establishes
+a guaranteed frame budget or a fixed 30-second cycle.
+
 ### Depot replay
 
 Run `node tools/perf/actor_matrices.mjs --low --pacing` to time 1,200 updates
