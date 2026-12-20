@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { Raycaster, Vector3 } from 'three';
 import { MOVE, Player } from '../../src/game/Player.js';
+import { Ballistics } from '../../src/game/Ballistics.js';
 import { Navigation } from '../../src/game/bots/Navigation.js';
 import { spawnJitter } from '../../src/game/SpawnView.js';
 import { consolidateStaticShadows } from '../../src/render/Lod.js';
@@ -15,6 +16,28 @@ const game = await loadDepot();
 const { level } = game;
 consolidateStaticShadows(level.group);
 level.prepareDrawRanges();
+
+test('Depot boundary stops bodies but shots only hit the visible wall', () => {
+  const sim = new Ballistics(game);
+  for (const dir of [new Vector3(1,0,0),new Vector3(-1,0,0),new Vector3(0,0,1),new Vector3(0,0,-1)]) {
+    const origin=dir.clone().multiplyScalar(56.5);
+    origin.y=14;
+    const guard=game.physics.raycast(origin,dir,4);
+    assert(guard?.data.clip && guard.distance>1 && guard.distance<1.5);
+    assert.equal(sim._worldHit(origin,dir,4),null);
+    origin.y=1.65;
+    const wall=sim._worldHit(origin,dir,4);
+    assert(wall && wall.distance>1 && wall.distance<1.5 && !wall.data.clip);
+  }
+  for (const [from,to] of [
+    [[54,1.65,-6.5],[55,23.5,95]],
+    [[34.5,4.5,4.55],[95,21,-20]],
+  ]) {
+    const eye=new Vector3(...from), ray=new Vector3(...to).sub(eye);
+    const distance=ray.length();
+    assert.equal(sim._worldHit(eye,ray.normalize(),distance),null);
+  }
+});
 
 const sites = {
   bridge: [34.5, 2.85, 4.55], northRamp: [34.5, 2.3, -7], southRamp: [34.5, 2.3, 7],

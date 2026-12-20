@@ -932,10 +932,10 @@ export class Level {
         const p = V(x1, 0, z1).addScaledVector(dir, d).addScaledVector(inward, 0.26);
         this.decal('leakDecal', V(p.x, ph - 0.9, p.z), inward, rand(1.4, 2.6), 1.8);
       }
-      // Clip collider above the fence (out-of-bounds guard; never reachable from inside).
+      // Keep bodies inside the fence without sparking against empty sky.
       const c = V((x1 + x2) / 2, 0, (z1 + z2) / 2);
       const q = new THREE.Quaternion().setFromAxisAngle(UP, -Math.atan2(dir.z, dir.x));
-      this.game.physics.addStaticBox(V(c.x, ph + 13, c.z), V(len / 2 + 1, 13, 0.3), q, { surface: 'metal' });
+      this.game.physics.addStaticBox(V(c.x, ph + 13, c.z), V(len / 2 + 1, 13, 0.3), q, { clip: true });
     }
     // Power line along the west perimeter (inside), feeding the ruins + tower.
     const poles = [];
