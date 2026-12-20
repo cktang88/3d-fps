@@ -30,7 +30,7 @@ function rig() {
   return { scene, group, mesh, glassMat: glass, surfaceOf };
 }
 
-async function world() {
+async function world(budget) {
   const physics = await Physics.create();
   const r = rig();
   // The curtain wall's glass collider (it stops people), and a wall behind both.
@@ -43,11 +43,30 @@ async function world() {
     level: { group: r.group, mats: { surfaceOf: r.surfaceOf } },
     onBulletImpact(point, normal, surface) { impacts.push({ z: point.z, surface }); },
   };
-  const glass = new GlassBreak(game, { scene: r.scene });
+  const glass = budget ? await GlassBreak.create(game, { scene: r.scene }, budget)
+    : new GlassBreak(game, { scene: r.scene });
   game.glass = glass;
   physics.step(1 / 60);
   return { physics, game, glass, impacts, ...r };
 }
+
+test('yielding between pane groups and solids keeps the same glass registry', async () => {
+  let pauses = 0;
+  const sync = await world();
+  const sliced = await world({ spent: true, async pause() { pauses++; } });
+  const describe = g => ({
+    panes: g.panes.map(p => [p.id, p.type, p.c.toArray(), p.area, p.colliders.length,
+      p.openings?.map(o => [o.handle, o.region.lo, o.region.hi]), p.riders?.map(q => q.id)]),
+    queue: g._depthQueue.map(p => p.id), skipped: g.skipped, unlinked: g.unlinked,
+  });
+  try {
+    assert.ok(pauses > 5);
+    assert.deepEqual(describe(sliced.glass), describe(sync.glass));
+  } finally {
+    sync.physics.world.free();
+    sliced.physics.world.free();
+  }
+});
 
 const rifle = { velocity: 900, penetration: 1, damage: [30, 20], range: [20, 40] };
 const shoot = (game, from, dir, stats = rifle, opts) => {

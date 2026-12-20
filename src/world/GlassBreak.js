@@ -23,7 +23,7 @@
 // whole facade.
 import * as THREE from 'three';
 import { brokenProfile, edgeGlass, edgeStrip, looseChip } from './GlazingEdge.js';
-import { runNow } from '../core/TaskBudget.js';
+import { runNow, runSliced } from '../core/TaskBudget.js';
 import { SAMPLES, rayBox, roomDepth } from './GlassDepth.js';
 import { measureDepths } from './GlassSurvey.js';
 import { G, groups } from '../core/Physics.js';
@@ -484,7 +484,15 @@ class FallPool extends InstancePool {
 // ------------------------------------------------------------------ the system
 
 export class GlassBreak {
-  constructor(game, { scene = game.renderer?.scene, level = game.level, physics = game.physics } = {}) {
+  // Do not expose the live registry until every opening and collider
+  // has been linked. The synchronous constructor remains for offline tools.
+  static async create(game, options, budget) {
+    const glass = new GlassBreak(game, { ...options, deferred:true });
+    await runSliced(glass._register(), budget);
+    return glass;
+  }
+
+  constructor(game, { scene = game.renderer?.scene, level = game.level, physics = game.physics, deferred = false } = {}) {
     this.game = game;
     this.scene = scene;
     this.level = level;
@@ -502,21 +510,27 @@ export class GlassBreak {
     this.climbs = [];
     this._cuts = new Map(); // host handle -> { col, data, holes, pieces }
     this._pieceHost = new Map(); // piece handle -> host handle
-    this._build();
-    this._riders();
-    this._linkColliders();
-    this._hosts();
+    if (!deferred) runNow(this._register());
+  }
+
+  *_register() {
+    yield* this._build();
+    yield;
+    yield* this._riders();
+    yield* this._linkColliders();
+    yield* this._hosts();
     // Room depths for holes in solids and for the doorways a body may climb.
     this._depthQueue = this.panes.filter(p => p.openings || p.colliders.length).reverse();
     this._index();
     this._twins();
+    yield;
     this._makePools();
     this._loadSounds();
     if (typeof window !== 'undefined') window.__glass = this;
   }
 
   // -------------------------------------------------------------- registry
-  _build() {
+  *_build() {
     const root = this.level?.group;
     if (!root) return;
     root.updateMatrixWorld(true);
@@ -558,7 +572,10 @@ export class GlassBreak {
         box:world ? o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld) : o.geometry.boundingBox,
       });
     });
-    for (const src of meshes) this._split(src);
+    for (const src of meshes) {
+      yield;
+      yield* this._split(src);
+    }
     // Films and marks printed on a pane go with it.
     root.traverse(o => {
       if (!o.isMesh || o.isInstancedMesh || !o.geometry?.attributes?.position || Array.isArray(o.material)) return;
@@ -577,11 +594,13 @@ export class GlassBreak {
     }
   }
 
-  _split({ mesh, material, type, detail, ranges, opts }) {
+  *_split({ mesh, material, type, detail, ranges, opts }) {
     const geo = mesh.geometry, color = geo.attributes.color;
     const pieces = [];
+    let remaining = 32;
     for (const [start, count] of ranges) {
       for (const corners of components(geo, start, count)) {
+        if (--remaining === 0) { remaining = 32; yield; }
         if (corners.length / 3 > MAX_TRIS) { this.skipped.trims++; continue; }
         const f = measure(mesh, corners);
         // The detail layer's glossy finish is also used for polished metal.
@@ -612,6 +631,7 @@ export class GlassBreak {
       groups.push({ f: pf, parts: [piece] });
     }
     for (const g of groups) {
+      if (--remaining === 0) { remaining = 32; yield; }
       const area = g.f.area;
       if (area < MIN_AREA) { this.skipped.tiny++; continue; }
       const corners = g.parts.flatMap(p => p.corners);
@@ -736,7 +756,7 @@ export class GlassBreak {
   // Glass colliders that stand in a pane break with it. A collider across
   // several panes is cut into one piece per pane (and solid pieces where
   // no pane is), before the first physics step.
-  _linkColliders() {
+  *_linkColliders() {
     const ph = this.physics;
     if (!ph?.colliderData) return;
     const list = [];
@@ -748,6 +768,7 @@ export class GlassBreak {
     }
     this.unlinked = 0;
     for (const { col, data } of list) {
+      yield;
       const t = col.translation(), r = col.rotation(), h = col.halfExtents();
       const c = new THREE.Vector3(t.x, t.y, t.z), q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
       const ax = [new THREE.Vector3(1, 0, 0).applyQuaternion(q), new THREE.Vector3(0, 1, 0).applyQuaternion(q), new THREE.Vector3(0, 0, 1).applyQuaternion(q)];
@@ -801,7 +822,7 @@ export class GlassBreak {
   // with no room behind it): the round stops in the solid, but it still
   // breaks the pane it passes on the way in. Remember which solids hold
   // each pane so bullet() can look that far past the impact.
-  _hosts() {
+  *_hosts() {
     const ph = this.physics;
     if (!ph?.colliderData || !this.panes.length) return;
     // Plain box tests: the query pipeline may not hold the level's colliders
@@ -815,14 +836,15 @@ export class GlassBreak {
     const ax = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     for (const [handle, data] of ph.colliderData) {
       if (data.clip || data.glass) continue;
+      yield;
       const col = ph.world.getCollider(handle);
       if (!col || col.shapeType() !== ph.R.ShapeType.Cuboid) continue;
       const t = col.translation(), r = col.rotation(), h = col.halfExtents();
       c.set(t.x, t.y, t.z); qr.set(r.x, r.y, r.z, r.w); q.copy(qr).invert();
       ax[0].set(1, 0, 0).applyQuaternion(qr); ax[1].set(0, 1, 0).applyQuaternion(qr); ax[2].set(0, 0, 1).applyQuaternion(qr);
-      const he = [h.x, h.y, h.z], reach = Math.hypot(h.x, h.y, h.z);
+      const he = [h.x, h.y, h.z], reach2 = (Math.hypot(h.x, h.y, h.z) + 2) ** 2;
       this.panes.forEach((p, i) => {
-        if (p.c.distanceTo(c) > reach + 2) return;
+        if (p.c.distanceToSquared(c) > reach2) return;
         for (const pt of pts[i]) {
           _v.subVectors(pt, c).applyQuaternion(q);
           if (Math.abs(_v.x) <= h.x && Math.abs(_v.y) <= h.y && Math.abs(_v.z) <= h.z) {
@@ -909,9 +931,10 @@ export class GlassBreak {
   // Small glass mounted on a bigger pane (a notice case on a shelter wall)
   // rides on it: it goes when its host shatters, and it does not hold the
   // host's collider shut.
-  _riders() {
+  *_riders() {
     const P = this.panes, ext = (o, ax) => Math.abs(o.u.dot(ax)) * o.hu + Math.abs(o.v.dot(ax)) * o.hv;
     for (const p of P) {
+      yield;
       const r = Math.hypot(p.hu, p.hv);
       for (const o of P) {
         if (o === p || o.area > 0.6 * p.area || (o.sheet && o.sheet === p.sheet)) continue;

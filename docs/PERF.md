@@ -129,7 +129,7 @@ about 83 seconds on the CPU rasterizer. Fences let the page handle events
 while it waits. They do not make the rasterizer faster. Both runs trimmed
 11,323,786 triangles. Of 6,291,456 encoded reflection bytes, 406 RGB
 mantissas differed by one and every exponent matched (eight 128 px probes,
-two passes). No GL errors occurred. Repeat the image check on upgrades to
+two passes). A second pair on the final staging code and its cache restore matched every byte. No GL errors occurred. Repeat the image check on upgrades to
 Three, especially if zero-count draws no longer bind index buffers.
 
 A repeat capture with the final staging code matched the original bytes,
@@ -295,6 +295,13 @@ count to 159,101 triangles but cost 23.10 ms per step. Leave that option off
 unless the graphics benchmark on your device shows a net benefit.
 
 ## Glass and room depth
+
+`GlassBreak.create` first registers the panes in short steps, before the
+depth worker starts. It can yield between meshes, groups of 32 components,
+panes and host colliders. Offline tools iterate the same registry synchronously.
+In the six-map fixture the longest individual registry operations took
+11.9–47.6 ms of main-thread CPU time. That excludes scheduling and the
+depth worker. Both room depths and pane IDs matched all 841 old records.
 
 A pane set into a solid wall needs two answers before it breaks. How far
 can a ray see on each side, and is the gap large and clear enough to climb

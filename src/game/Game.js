@@ -229,7 +229,8 @@ export class Game {
     this.ballistics = new Ballistics(this);
     // Every pane on the map can be shot through and shattered (world/GlassBreak.js).
     await yieldTask();
-    this.glass = new GlassBreak(this);
+    this.glass = await GlassBreak.create(this);
+    await yieldTask();
     this.player = new Player(this);
     this.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     this.fpcam = new FPCamera(this.renderer.camera, this.renderer.viewCamera, s);
