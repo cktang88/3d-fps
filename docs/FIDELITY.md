@@ -9,9 +9,13 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Study real locations, reproject architectural photography to comparable fields of view, measure luminance structure, and distinguish photographs from the generated studies in the previous gallery.
 - [x] Implement and test world-space daylight, local lamp occlusion, surface contacts and directional shadow filtering. Verify the input fingerprints, map geometry and shader loading on a first round of maps.
 - [x] Capture first-person input sequences including a trip up the office stairs, a crossing to check-in and aiming, scoring hits, reloading, changing weapons and resetting the range.
-- [ ] Complete a second source review across the collection and independent public work, check attribution and record specific decisions.
+- [x] Complete a second source review across the collection and independent public work. See [room layout and daylight](GRAPHICS_COLLECTION.md) and [lighting, weather, materials and source credits](REALTIME_REFERENCES.md).
 - [x] Measure still-frame texture contrast, check the foreground and world share a sky, and verify the daylight, mist, rain and sunset transitions at three locations.
 - [ ] Retest fine edges in motion, the view from a dark room towards daylight and the revised rain shadows.
+- [x] Review the first 160-frame range run and compare the decoded film with every original frame. Revisit the target stands, backstop, title and HUD.
+- [ ] Confirm scoring and visibility against the new backstop in a fresh recording. Check each range lane from both spawns.
+- [ ] Test the weapon crossing a jamb, aim, reload, melee, passage through a breakable pane and a live encounter. Review the shadow and the reaction at the point of contact.
+- [ ] Review native antialiasing and scaled rendering at a common output resolution. Include distant edges and close lettering.
 - [ ] Finish all six site reviews below and recapture the results at walking distance, close up and facing back.
 - [ ] Record and inspect full motion footage of gameplay, including the weapon in the foreground and changing lighting at thresholds.
 - [ ] Refresh changed offline data, verify team routes and spawn clearance, run the complete test suite and production build, and check the final branch.
@@ -26,6 +30,12 @@ A path should make sense to a person working here. Walk the public approach, sta
 | Saffron | Stall fronts and operator side, tower court, arcade and both approaches. | Produce and crates, mounting points, visible prices, shade and shutter access. |
 | Keel | Climb to the deck, turn past refrigerated cargo and check the shore-facing service routes. | Accumulation, shelter, deck wear, equipment, vents, guidance and hazards. |
 | Caldera | From the intake through the decision point towards transfer, turbines and the boiler return. | Distinguish working panels, pipe routes, light sources and drainage. Check access and signs from both directions. |
+
+### Review procedure
+
+For each point of interest, use the plan to identify the people who need it. Check their approach, which way they face, their sightline, reach, standing or seated clearance, storage, equipment connections and route back out. Inspect the opposite wall, the next floor and the roofline. Transfer points need consistent times, destinations and instructions. A sealed door or a blind alley should have a clear function such as store access or a loading stop. Omit an object if only its silhouette justifies the placement.
+
+Review a normal walk, a narrower field of view and the native pixels. The first range film had 160 distinct frames at 960 × 540 and a mean absolute per-channel encoding change of about 2.5 on an eight-bit scale. Check fine lettering, sharpening and surface noise in the original frames. Use playback to check continuity, occlusion, timing and distractions at the edge of the image.
 
 ## Initial observations
 
