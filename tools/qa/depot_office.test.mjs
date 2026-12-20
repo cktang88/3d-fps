@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ShaderLib, Texture, Vector3 } from 'three';
+import { airDrop } from '../../src/world/DepotControls.js';
+import { printGeometry } from '../../src/world/DepotDetail.js';
 import { inputDevices, keys, mouseShell, pitch } from '../../src/world/DepotInput.js';
 import { terminalCell, terminals } from '../../src/world/DepotTerminal.js';
 import { Materials } from '../../src/world/Materials.js';
@@ -206,5 +208,26 @@ test('Seated desks have a supported top and knee room under the actual operator 
     const blocked = boxes.filter(b=>b.y+b.h/2>base+.48 && b.y-b.h/2<base+.61 &&
       Math.abs(b.x-axis)<.25+b.w/2 && (b.z-z)*side+b.d/2>-.01 && (b.z-z)*side-b.d/2<.4);
     assert.deepEqual(blocked,[],job);
+  }
+});
+
+test('all regulator triangles sample only the scale, including the closing seam', () => {
+  const sheet={width:2048,height:2048};
+  let dial;
+  airDrop({ rod:noop, pipe:noop },
+    (x,y,z,w,h,u,v,du,dv,yaw,pitch,print,round) => {
+      assert.ok(print && round);
+      assert.deepEqual([w,h,u,v,du,dv],[.063,.063,80,492,144,144]);
+      dial=printGeometry(sheet,w,h,u,v,du,dv,round);
+    },(...a)=>a,noop);
+  const {uv,position:p}=dial.attributes;
+  assert.equal(uv.count,p.count);
+  assert.equal(uv.count,26);
+  for (let j=0;j<uv.count;j++) {
+    const x=uv.getX(j)*sheet.width-152;
+    const y=(1-uv.getY(j))*sheet.height-564;
+    assert.ok(Math.abs(x-70*p.getX(j)/.0315)<.001);
+    assert.ok(Math.abs(y+70*p.getY(j)/.0315)<.001);
+    assert.ok(Math.hypot(x,y)<=70.001);
   }
 });

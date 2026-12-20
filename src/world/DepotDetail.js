@@ -18,6 +18,18 @@ const yellow = 0xe4b454, red = 0xad462e, chalk = 0xe1d7bb;
 const ink = 0x19262b;
 const sides = [-1, 1], pi = Math.PI;
 
+// Every generated vertex needs sheet coordinates, including the repeated
+// closing vertex of a dial. Leave two texels at each edge for filtering.
+export function printGeometry(sheet,w,h,u,v,du,dv,round=false) {
+  const g = round ? new THREE.CircleGeometry(w/2,24) : new THREE.PlaneGeometry(w,h);
+  const uv = g.attributes.uv;
+  for (let j=0;j<uv.count;j++) {
+    uv.setXY(j, (u+2+(du-4)*uv.getX(j))/sheet.width,
+      1-(v+2+(dv-4)*(1-uv.getY(j)))/sheet.height);
+  }
+  return g;
+}
+
 function tint(g, color) {
   const shade = new THREE.Color(color);
   const colors = new Float32Array(g.attributes.position.count * 3);
@@ -90,7 +102,7 @@ export function dressDepot(level) {
     box(dark,x+0.012*nx,y,z+0.012*nz,width+0.028,h+0.028,0.024,yaw);
     const g = new THREE.PlaneGeometry(width,h);
     const { uv } = g.attributes;
-    for (let j=0;j<4;j++) uv.setXY(j,(id%2*512+3+506*uv.getX(j))/sheet.width,
+    for (let j=0;j<uv.count;j++) uv.setXY(j,(id%2*512+3+506*uv.getX(j))/sheet.width,
       1-(Math.floor(id/2)*160+157-154*uv.getY(j))/sheet.height);
     finish(g.rotateY(yaw).translate(x+nx*0.026,y,z+nz*0.026),0xffffff,'print');
     if (width > 0.9) {
@@ -289,10 +301,7 @@ export function dressDepot(level) {
     ageSign(c,u,w,104,101,940+j);
   }
   function inset(x,y,z,w,h,u,v,du,dv,yaw=0,pitch=0,print=true,round=false) {
-    const g = round ? new THREE.CircleGeometry(w/2,24) : new THREE.PlaneGeometry(w,h);
-    const uv=g.attributes.uv;
-    for(let j=0;j<4;j++) uv.setXY(j,(u+2+(du-4)*uv.getX(j))/sheet.width,
-      1-(v+2+(dv-4)*(1-uv.getY(j)))/sheet.height);
+    const g = printGeometry(sheet,w,h,u,v,du,dv,round);
     g.rotateX(pitch).rotateY(yaw).translate(x,y,z);
     (print ? printed : displays).push(g);
   }
