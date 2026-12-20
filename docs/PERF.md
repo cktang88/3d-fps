@@ -68,6 +68,25 @@ node --test tools/perf/detail_worker.test.mjs
 node tools/perf/detail_worker.mjs
 ```
 
+### Concrete panels at the terminal
+
+Tideway starts a worker with its map texture downloads. It builds the
+512 × 1024 board-marked concrete and its normal map. Only the eight small
+tie recesses need distance tests. The old code tested every pixel against
+up to eight ties. The worker transfers the two finished RGBA buffers to
+the loader. No canvas, WebGL resource or live geometry crosses threads.
+
+When the hall needs the panels it takes the buffers once. A missing, late
+or failed worker costs no extra wait. The same generator runs locally with
+breaks between strips of 16 grain rows or 32 normal rows. One local cold
+run took 201 ms of work in 115 pieces with a maximum of 8.5 ms. The test
+compares all 4,194,304 bytes against the original two canvas paints and
+checks the blocked, late and malformed cases.
+
+```sh
+node --test tools/perf/formwork.test.mjs tools/qa/map_textures.test.mjs
+```
+
 ### Lamps and 2D canvases
 
 Lamp emission depends on each browser’s lettering and canvas pixels. Keep

@@ -1,3 +1,5 @@
+import { panelWidth, panelHeight } from './TidewayFormwork.js';
+
 // Local extras are downloaded in parallel with the active level's props.
 // Clamped sRGB atlases are the default. Tile scans and linear data opt in.
 const textures = {
@@ -39,7 +41,41 @@ const textures = {
   },
 };
 
+function formworkWorker() {
+  return new Worker(new URL('./TidewayFormworkWorker.js', import.meta.url), { type: 'module' });
+}
+
+// Start alongside downloads. The hall takes the result once. If the
+// worker was blocked or is still busy, cancel and use the sliced builder
+// there, without adding a timeout or a new wait to the asset barrier.
+export function startFormwork(factory = formworkWorker) {
+  let worker, result;
+  const stop = () => {
+    worker?.terminate();
+    worker = null;
+  };
+  const valid = a => a instanceof Uint8ClampedArray && a.length === panelWidth * panelHeight * 4;
+  try {
+    worker = factory();
+    worker.onmessage = ({data}) => {
+      if (worker && valid(data?.map) && valid(data?.normalMap)) result = data;
+      stop();
+    };
+    worker.onerror = e => { e.preventDefault?.(); stop(); };
+    worker.onmessageerror = stop;
+  } catch {
+    stop();
+  }
+  return () => {
+    stop();
+    const pixels = result;
+    result = undefined;
+    return pixels;
+  };
+}
+
 export async function loadMapTextures(level, assets) {
+  if (level.mapId === 'tideway' && typeof Worker !== 'undefined') level.takeFormwork = startFormwork();
   await Promise.all(Object.entries(textures[level.mapId] ?? {}).map(async ([key, [path,srgb=true,repeat=false]]) => {
     level[key] = await assets.texture('textures/' + path + '.webp', srgb, repeat);
   }));
