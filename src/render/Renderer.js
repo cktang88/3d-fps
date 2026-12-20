@@ -8,6 +8,7 @@ import {
 import { DepthType, N8AOPostPass } from 'n8ao';
 import { FsrPass, PRESET_UPSCALING } from './Fsr.js';
 import { drawBatchRuns, skipEmptyBatches } from './BatchDraws.js';
+import { installTriangleFilter } from './TriangleFilter.js';
 import { GpuTimer } from './GpuTimer.js';
 import { SsrPass, ssrAlphaLock, ssrUniforms, ssrWanted } from './Ssr.js';
 import { uploadRing } from './UploadRing.js';
@@ -472,6 +473,22 @@ export class Renderer {
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap; // PCFSoft was removed in r18x; PCF + shadow.radius gives soft edges
     r.info.autoReset = false;
+    // Install inside drawBatchRuns so each camera filters only its final tile ranges.
+    // Leave the normal draw path untouched on CPU-bound devices.
+    const query = new URLSearchParams(globalThis.location?.search);
+    if (query.get('fastrender') === '1') {
+      const depot = (query.get('map') || 'depot') === 'depot';
+      this.fastRender = installTriangleFilter(r, {
+        pixelCenters: true,
+        // Only opt in patched shaders whose vertices keep their authored positions.
+        rigid: (object, material) => {
+          if (!depot || material.transparent || material.userData.windMargin || material.userData.wireAA) return false;
+          if (object.userData.drawRuns) return true;
+          for (let p = object.parent; p; p = p.parent) if (p === this.viewScene) return true;
+          return false;
+        },
+      });
+    }
     // Every pass (world, AO, probes, scope, shadows) draws only the visible
     // tile runs of merged static batches.
     r.renderBufferDirect = drawBatchRuns(r.renderBufferDirect);

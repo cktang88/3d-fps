@@ -1,5 +1,27 @@
 # Performance (draw calls, triangles, load)
 
+## FastRender triangle filter (experimental)
+
+Append `?fastrender=1` to the game URL, or `&fastrender=1` after a map selection.
+A normal launch leaves the WebGL renderer unchanged. No separate FastRender checkout or
+native runtime is required. On an enabled page, toggle
+`window.__game.renderer.fastRender.enabled` to compare the same match. The same object
+counts triangles tested and removed, index uploads and cache reuses since launch.
+
+This option trades CPU projection work and index uploads for fewer submitted triangles.
+Use **Run graphics benchmark** with the same settings in each mode before choosing a
+default for a device. CPU-bound devices can slow down. The filter keeps the game's shaders,
+postprocessing and resolution settings. It runs inside the static tile wrapper, so it
+receives the final range for each camera. It skips instancing, skinned meshes, morph
+positions, wireframes, displacement and custom shader materials. Only selected rigid
+Depot meshes opt into filtering when their material has a compile hook.
+
+Run `node --test tools/perf/triangle_filter.test.mjs` for coverage of face winding, MSAA,
+cache invalidation, shader exclusions and draw range restoration. After `npm run build`,
+run `node tools/perf/triangle_filter.mjs` with Playwright Chromium or set `CHROMIUM`
+to a local executable. The browser check compares the canvas bytes and triangle counts
+for two paused Depot views. Synchronous pixel readback makes this unsuitable for timing.
+
 ## Live frame pacing
 
 In **Settings → Video**, P10 FPS is the FPS at the boundary of the slowest
