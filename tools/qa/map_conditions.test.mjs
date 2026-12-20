@@ -74,6 +74,7 @@ test('fixed conditions restore sky, reflected sky, directional shadows and preci
     Object.assign(settings, { timeOfDay, weather });
     begin();
     assert.equal(renderer.clearDay, timeOfDay==='day' && weather==='clear');
+    assert.equal(renderer.twilight, timeOfDay!=='day');
     assert.equal(scene.environmentRotation.y, level.sky.rotation.y);
     assert.equal(scene.environmentRotation.y, viewScene.environmentRotation.y);
     assert(renderer.dir.distanceTo(level.sun.position.clone().normalize()) < 1e-6);

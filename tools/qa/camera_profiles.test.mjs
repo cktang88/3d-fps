@@ -3,7 +3,7 @@ import test from 'node:test';
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { cameraProfiles } from '../../src/render/CameraProfiles.js';
 import { dayResponse, nightResponse } from '../../src/render/CameraGrade.js';
-import { PhoneExposure, Shutter, shutterSeconds } from '../../src/render/Sensor.js';
+import { ActionExposure, PhoneExposure, Shutter, shutterSeconds } from '../../src/render/Sensor.js';
 import { ExposureClock } from '../../src/render/DayMeter.js';
 import { cubeText, develop } from '../lighting/export_camera.mjs';
 import { nativeFrame } from './native_frame.mjs';
@@ -103,6 +103,49 @@ test('disabled shutter, zero dt, a stall, map cut, teleport and zoom cannot leav
   assert.equal(step(),0);
   assert.ok(step()>0);
   assert.equal(step(1/60,true,true),0);
+});
+
+test('Action meters only the world through two alternating pixels with no feedback on cuts',()=>{
+  const meter=new ActionExposure(), camera=new PerspectiveCamera(), prior={}, world={};
+  let current=prior;
+  const draws=[];
+  const renderer={
+    toneMappingExposure:1.4,
+    getRenderTarget:()=>current, setRenderTarget:t=>{current=t;},
+    render:()=>{
+      const u=meter.u;
+      assert(current.width===1 && current.height===1);
+      assert.equal(u.source.value,world);
+      assert.notEqual(u.history.value,current.texture);
+      assert.equal(u.resetMeter.value,u.history.value===null);
+      draws.push(u.history.value);
+    },
+  };
+  function step(t,aim=false) {
+    const out=meter.render(renderer,world,camera,t,-3.15,aim);
+    assert.equal(current,prior);
+    assert.equal(meter.u.source.value,null);
+    assert.equal(meter.u.history.value,null);
+    return out;
+  }
+  const a=step(0), b=step(.05);
+  assert.notEqual(a,b);
+  assert.equal(step(.05),b);
+  assert.equal(step(.1,true),b);
+  assert.equal(step(.15),a);
+  camera.position.x+=.25;
+  assert.equal(step(.15),b);
+  camera.position.x+=3;
+  step(.2);
+  step(0);
+  assert.deepEqual(draws,[null,a,b,null,null,null]);
+  renderer.render=()=>{throw Error('abort');};
+  assert.throws(()=>step(.25),/abort/);
+  assert.equal(current,prior);
+  assert.equal(meter.index,-1);
+  assert.equal(meter.u.source.value,null);
+  assert.equal(meter.u.history.value,null);
+  meter.dispose();
 });
 
 test('phone metering uses two small draws, releases inputs and restores the previous target on error',()=>{

@@ -48,6 +48,17 @@ try {
   assert.ok(open[0]>partial[0] && partial[0]>shelter[0] && open[0]>shelter[0]*1.8,
     'clear-day shutter retains more contrast in a turn');
   for(const [,energy] of measures.turnPeaks) assert.ok(Math.abs(energy-1)<1e-4);
+  const [middle,rise,paused,ads,drop,sun,dark,night]=measures.gains;
+  assert.equal(middle,0,'dead band at middle gray');
+  assert.ok(rise>.01 && rise<.021 && rise===paused && rise===ads,'bounded gain and no changes at rest or ADS');
+  assert.ok(drop<0 && rise-drop<.021,'half stop per second maximum');
+  assert.ok(Math.abs(sun+.18)<.0002 && Math.abs(dark-.20)<.0002,'position and clock cuts');
+  assert.ok(Math.abs(night+.18)<.0002,'changing to the night meter is also a cut');
+  const [dusk,room,roomNight,invalid,recovered]=measures.gains.slice(8);
+  assert.ok(Math.abs(dusk+.0567)<.0005 && Math.abs(room-.1407)<.0005,
+    'use the outdoor twilight reference only in open sky');
+  assert.ok(Math.abs(roomNight+.0518)<.0005,'night lighting keeps its own reference indoors');
+  assert.ok(invalid===0 && recovered===rise,'invalid scene taps never poison the next exposure');
   assert.ok(measures.shadowGain > 1 && measures.highlightGain < 1, 'phone adapts locally');
   assert.ok(measures.pathError < .008, 'foreground response at output resolution');
   assert.ok(measures.fieldDrift < .003, 'exposure invariance within the valid log range');

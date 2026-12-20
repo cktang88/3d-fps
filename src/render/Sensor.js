@@ -1,7 +1,7 @@
 import { HalfFloatType, LinearFilter, Quaternion, RedFormat, ShaderMaterial, Uniform, Vector2,
   Vector3, WebGLRenderTarget } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { shelterStops } from './DayMeter.js';
+import { ExposureClock, shelterStops } from './DayMeter.js';
 
 // Interpolate shutter times in stops. Use the existing damped incident
 // exposure, independent of what the player is holding or aiming at.
@@ -139,6 +139,105 @@ function stage(width, height, fragmentShader) {
     vertexShader, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false,
   });
   return { target, material };
+}
+
+// A small correction to the incident meter when looking into a bright
+// doorway or turning back into shade. The center carries more weight.
+// Integrate in log space and limit the sky, point lights and black frames.
+// One fragment writes the next correction. Neither input leaves the GPU.
+const actionMeter = /* glsl */`
+uniform sampler2D source;
+uniform sampler2D history;
+uniform float meter;
+uniform float anchor;
+uniform float shelteredAnchor;
+uniform float sensitivity;
+uniform float dt;
+uniform bool resetMeter;
+void main() {
+  float sum = 0., weight = 0.;
+  for (int y=0; y<10; y++) {
+    for (int x=0; x<16; x++) {
+      vec2 uv = (vec2(x,y) + .5) / vec2(16.,10.);
+      vec2 p = uv * 2. - 1.;
+      float w = .30 + exp(-2. * dot(p,p));
+      vec3 rgb = texture2D(source, uv).rgb;
+      float Y = dot(rgb,vec3(.2126,.7152,.0722)) * meter;
+      // An invalid tap cannot be allowed to poison every subsequent frame.
+      if (isnan(Y) || isinf(Y)) continue;
+      sum += w * log2(clamp(Y,1./128.,2.));
+      weight += w;
+    }
+  }
+  // Twilight applies to open skies. A room lit by its own fixtures can
+  // retain its daytime brightness. Ease back as incident light falls.
+  float ref = mix(anchor, shelteredAnchor, smoothstep(.50, ${shelterStops}, log2(max(.0001, meter))));
+  float delta = weight > 0. ? ref - sum / weight : 0.;
+  float ev = clamp(sensitivity * sign(delta) * max(abs(delta) - .18, 0.), -.18, .20);
+  if (!resetMeter) {
+    float last = texture2D(history, vec2(.5)).r;
+    if (isnan(last) || isinf(last)) last = ev;
+    float stepEV = (ev-last) * (1. - exp(-dt/(ev < last ? .35 : .60)));
+    ev = last + clamp(stepEV, -.5*dt, .5*dt);
+  }
+  gl_FragColor = vec4(ev,0.,0.,1.);
+}
+`;
+
+export class ActionExposure {
+  constructor() {
+    const { target, material } = stage(1,1,actionMeter);
+    this.targets = [target, target.clone()];
+    this.quad = new FullScreenQuad(material);
+    this.u = material.uniforms;
+    Object.assign(this.u, {
+      history: new Uniform(null), dt: new Uniform(0),
+      anchor: new Uniform(0), shelteredAnchor: new Uniform(0),
+      sensitivity: new Uniform(.21), resetMeter: new Uniform(true),
+    });
+    this.clock = new ExposureClock();
+    this.orientation = new Quaternion();
+    this.index = -1;
+  }
+  reset() { this.index = -1; }
+  render(renderer, texture, camera, now, anchor, aiming, night) {
+    const { clock, u, targets, index } = this;
+    // Cut across a teleport, time reset or change of lighting program.
+    // A frozen QA view may rotate to another shot at the very same time.
+    const newView = now === clock.time && (Math.abs(camera.quaternion.dot(this.orientation)) < .999 ||
+      camera.position.distanceToSquared(clock.last) > .0001 || this.fov !== camera.fov);
+    clock.step(camera.position, now, index < 0 || anchor !== u.anchor.value || newView);
+    this.fov = camera.fov;
+    this.orientation.copy(camera.quaternion);
+    if (!clock.cut && (aiming || clock.dt === 0)) return targets[index].texture;
+    const next = index === 0 ? 1 : 0;
+    const oldTarget = renderer.getRenderTarget();
+    try {
+      u.source.value = texture;
+      u.history.value = clock.cut ? null : targets[index].texture;
+      u.meter.value = renderer.toneMappingExposure;
+      u.anchor.value = anchor;
+      u.shelteredAnchor.value = night ? anchor : -3.15;
+      u.sensitivity.value = night ? .14 : .21;
+      u.dt.value = clock.dt;
+      u.resetMeter.value = clock.cut;
+      renderer.setRenderTarget(targets[next]);
+      this.quad.render(renderer);
+      this.index = next;
+      return targets[next].texture;
+    } catch (error) {
+      this.reset();
+      throw error;
+    } finally {
+      u.source.value = u.history.value = null;
+      renderer.setRenderTarget(oldTarget);
+    }
+  }
+  dispose() {
+    this.quad.material.dispose();
+    this.quad.dispose();
+    for (const target of this.targets) target.dispose();
+  }
 }
 
 export class PhoneExposure {

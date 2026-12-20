@@ -144,15 +144,38 @@ Action’s native sharpening pass blends 11–22% of the four neighbouring sampl
 
 ### Turning and aiming
 
-**Motion blur** only affects the Action camera. It uses the camera's rotation over the last step to integrate five symmetric samples of the current world image. At most six source pixels separate the exposure endpoints. Reduce camera motion, aiming, a pause, a cut or a sudden zoom suppresses the effect. There is no history texture to smear across a cut. The HUD, sight and hands stay clear. Moving objects and camera translation have no independent blur.
+**Motion blur** only affects the Action camera. It uses the camera's rotation over the last step to integrate five symmetric samples of the current world image. At most six source pixels separate the exposure endpoints. Reduce camera motion, aiming, a pause, a cut or a sudden zoom suppresses the effect. The shutter uses the current frame. Both armed play and an unarmed Explore walk support it. The HUD, sight and hands stay clear. Moving objects and camera translation have no independent blur.
 
 The [HERO6 sample](https://github.com/gopro/gpmf-parser/blob/40a3826be167b7683a1500d68ef8faad560e7148/samples/hero6.mp4) in [GoPro's metadata parser](https://github.com/gopro/gpmf-parser/tree/40a3826be167b7683a1500d68ef8faad560e7148) has 689 aligned shutter observations. Its 1st, 50th and 99th percentile intervals are 0.662, 1.608 and 8.332 ms. ISO varies too. Applying the entire 9.09 ms interval on an open, bright yard smeared the same cables and fine lettering that we had just resolved in the stills.
 
-For a clear day, map the incident meter's 0 to 0.83 stop range to 1.5 to 9.09 ms. Interpolate these intervals logarithmically with the previous draw's damped gain. This only limits rotational blur. The meter, light energy, color curve and stored LUT are unchanged. Dawn, dusk, mist and rain keep the 1/110 s interval. The night terminal remains at 1/72 s. The settings are a fit to one use case. Camera models, auto ISO policies and lighting differ.
+For a clear day, map the incident meter's 0 to 0.83 stop range to 1.5 to 9.09 ms. Interpolate these intervals logarithmically with the previous draw's damped gain. This mapping only controls rotational blur. The color curve and stored LUT stay fixed as it changes. Dawn, dusk, mist and rain keep the 1/110 s interval. The night terminal remains at 1/72 s. The settings are a fit to one use case. Camera models, auto ISO policies and lighting differ.
 
 At 960 × 640, feed one bright pixel column through the live lens while turning 0.02 radians per 1/60 s. Across the meter range the peak output was 0.803, 0.514 and 0.293 at 0, 0.415 and 0.83 stops. Integrated light remained within 0.000007 of 1. Run the tests below for 24 to 240 Hz, zoom, quaternion sign reversal and input suppression. Inspect fences and fine branches in motion at low resolution as the shutter shortens.
 
 Both the incident meter and the night fog now use the game clock. A long software draw used to advance night exposure by up to 250 ms at a time, even in paused captures. One 24 Hz simulation step advances it by 41.7 ms. A second draw at the same simulation time leaves it still. A backward time jump, camera jump over 1.5 m or explicit meter-strength change snaps the response to the new target.
+
+### Looking from a bright exit to a dark wall
+
+![Exposure timing in TUM sequence 05, GoPro HERO6, a Depot run and an open-air camera turn](temporal-camera.png)
+
+A photographer can stand still, turn towards a dark desk and see the camera change its exposure. The sky above the player cannot detect this. In the HERO6 recording the median reading went from 2.31 ms at ISO 100 beside a window to 8.33 ms at ISO 239 over the table. It fell to 0.83 ms at ISO 100 outside. The product of shutter time and ISO moved about 4.6 stops between the table and pavement. Only the duration determines how far a fixed edge travels on the sensor during a turn.
+
+Four doorway crossings in [TUM monoVO](https://cvg.cit.tum.de/data/datasets/mono-dataset) sequences 05 and 44 shifted exposure by 5.7–6.9 stops. The exposure midpoint trailed the estimated change in scene light by roughly 0.4–0.8 s. The Depot run in the lower left shows the incident meter alone. It gains 0.83 stops on entry and loses 0.81 on exit. Midpoint delays against the sky target were 0.28 and 0.21 s. Preserving the difference between a yard and a room is intentional. The walk speeds, scene contrast and starting gain differ across the three examples.
+
+**Action** now adds a small camera-facing correction with lens effects enabled. A single GPU fragment reads a 16 × 10 grid from the world before hands or HUD. It averages the base-two logarithm of incident-adjusted linear luminance between −7 and +1, with more weight near the centre. Aiming holds the correction steady. Reduced motion disables this extra correction. The same one-pixel result reaches foreground and world, including the FSR path. No pixels go back to the CPU during play.
+
+| Scene | Reference log₂ light | Fraction of error followed |
+| --- | ---: | ---: |
+| Day | −3.15 | 21% |
+| Outdoor dawn or dusk | −4.45 | 21% |
+| Lit room at dawn or dusk | Ease to −3.15 between 0.50 and 0.83 stops of shelter | 21% |
+| Night terminal | −4.55 | 14% |
+
+Ignore the first 0.18 stops of error and cap the total adjustment at −0.18 to +0.20 stops. Reduce exposure with a 0.35 s time constant, raise it with 0.60 s and limit either change to half a stop per second. Those are gameplay choices. A turn towards a picture window should register without pumping exposure when someone moves past it. Surveying 42 archived HDR scenes with simulated 36° turns, the 160 taps agreed with a dense reference on the direction of all 22 changes larger than 0.04 stops. Static error was 0.030 stops at the 95th percentile. The largest difference during a pan was 0.047 stops. This sampling check predates the sheltered twilight adjustment.
+
+In the WebGL check a transition to black added 0.01342 stops after one 24 Hz step, stayed still for a pause and aim, then moved to −0.00741 after the bright step. The same adjusted 1/16 input yielded −0.0567 outdoors at dusk, +0.1407 in a lit room then −0.0518 with the night program. Invalid samples are skipped, with a neutral target when no sample survives.
+
+The chart uses cropped, response-corrected luminance and recorded durations from Engel, Usenko and Cremers, [*A Photometrically Calibrated Benchmark for Monocular Visual Odometry*](https://arxiv.org/abs/1607.02555) (2016), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). GoPro measurements use its [published GPMF fields](https://gopro.github.io/gpmf-parser/). The bottom right models a 1280 × 720 screen and a 95° horizontal field of view.
 
 The WebGL fixture also checks a split illumination field. A dark constant patch next to a bright one gained about 17% in the phone setting. The bright patch lost about 5%. In an output-resolution FSR composite a flat card matched the native grade within 0.002 in encoded RGB. Re-run these checks alongside the visual review.
 

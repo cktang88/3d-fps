@@ -1534,7 +1534,11 @@ export class Game {
     }
     if (!window.__qaSkipRender) {
       if (scene) scene._botDrawFrame = this.frame;
-      try { this.renderer.render(dt, lowHealth, this.viewmodel.holder.visible, this.currentWeapon?.adsT); }
+      try {
+        // Explore has a moving first-person camera and no weapon rig.
+        this.renderer.render(dt, lowHealth, this.viewmodel.holder.visible,
+          this.currentWeapon?.adsT, this.ambience?.time, live && p.alive);
+      }
       finally { if (scene) scene._botDrawFrame = undefined; }
     }
     if (backdrop) {

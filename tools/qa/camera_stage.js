@@ -4,6 +4,7 @@ import { EffectPass } from 'postprocessing';
 import { GradeEffect, LensEffect, SharpenEffect } from '../../src/render/Renderer.js';
 import { cameraProfiles } from '../../src/render/CameraProfiles.js';
 import { FsrPass } from '../../src/render/Fsr.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 function testTexture(width,height,value) {
   const data = new Uint16Array(width * height * 4);
@@ -111,6 +112,44 @@ export function run(samples) {
   r.toneMappingExposure=1;
   const fieldDrift=Math.max(...row(gPass,split).map((v,i)=>Math.abs(v-local[i])));
 
+  // Observe a complete world draw separately from the later color response.
+  // Copy the one-pixel R16F result into RGBA32F for portable readback in QA.
+  const copy=new FullScreenQuad(new T.ShaderMaterial({
+    uniforms:{gain:lens.field},depthTest:false,depthWrite:false,
+    vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:'uniform sampler2D gain; void main(){gl_FragColor=vec4(texture2D(gain,vec2(.5)).r);}',
+  }));
+  lens.usePhone=false;
+  lens.meterCamera=cam;
+  const black=testTexture(width,height,()=>0);
+  const sample=(input,t,anchor=-3.15,aim=false)=>{
+    lens.meterAnchor=anchor; lens.meterTime=t; lens.aiming=aim;
+    lens.night=anchor===-4.55;
+    row(lPass,input);
+    const saved=r.getRenderTarget(), value=new Float32Array(4);
+    r.setRenderTarget(target); copy.render(r);
+    r.readRenderTargetPixels(target,0,0,1,1,value);
+    r.setRenderTarget(saved);
+    return value[0];
+  };
+  const gains=[sample(mid,0),sample(black,1/24),sample(black,1/24),
+    sample(gray,2/24,-3.15,true),sample(gray,3/24)];
+  cam.position.x+=2;
+  gains.push(sample(gray,4/24),sample(black,0),sample(mid,1/24,-4.55));
+  // Hold scene luminance after incident metering constant while going
+  // from sunset to a room lit by practicals. Both are fresh camera cuts.
+  const dusk=testTexture(width,height,()=>1/16);
+  const room=testTexture(width,height,()=>1/(16*2**.83));
+  gains.push(sample(dusk,2/24,-4.45));
+  r.toneMappingExposure=2**.83;
+  gains.push(sample(room,0,-4.45),sample(room,1/24,-4.55));
+  r.toneMappingExposure=1;
+  const invalid=testTexture(width,height,()=>0);
+  invalid.texture.image.data.fill(0x7e00);
+  gains.push(sample(invalid,0),sample(black,1/24));
+  for(const source of [dusk,room,invalid]) source.texture.dispose();
+  copy.material.dispose(); copy.dispose();
+
   const fsr=new FsrPass();
   fsr.setOutputSize(width,height);
   const scene=new T.Scene(), camera=new T.OrthographicCamera(-1,1,1,-1,.01,4);
@@ -122,6 +161,11 @@ export function run(samples) {
   for (const look of Object.values(cameraProfiles)) for (const dark of [false,true]) {
     grade.look=look;
     grade.setNight(dark);
+    lens.meterCamera=look===cameraProfiles.action ? cam : null;
+    lens.usePhone=look===cameraProfiles.phone;
+    lens.meterAnchor=dark ? -4.55 : -3.15;
+    lens.night=dark;
+    row(lPass,look===cameraProfiles.action ? black : split);
     const ref=row(gPass,mid);
     fsr.render(r,mid);
     const gl=r.getContext(), pixel=new Uint8Array(4);
@@ -132,7 +176,7 @@ export function run(samples) {
     }
   }
   for (const o of [lPass,gPass,target,fsr,card.geometry,card.material,line.texture,split.texture,
-    sPass,side.texture,chart.texture,mid.texture,gray.texture,blank.texture,r]) o.dispose();
-  return {neutralError,shutterExtra,turnPeaks,energyError,resetError,shadowGain,highlightGain,
+    sPass,side.texture,chart.texture,mid.texture,gray.texture,black.texture,blank.texture,r]) o.dispose();
+  return {neutralError,shutterExtra,turnPeaks,energyError,resetError,shadowGain,highlightGain,gains,
     fieldDrift,dayShadow,nightShadow,pathError,cards,spreadError,falloff};
 }

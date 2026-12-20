@@ -18,7 +18,7 @@ uniform vec4 cameraCurve;
 uniform bool useCameraField;
 uniform sampler2D cameraField;
 vec3 exposeSensor(vec3 scene, vec2 uv) {
-  if (useCameraField) return scene * exp2(texture(cameraField, uv).r);
+  if (useCameraField) scene *= exp2(texture(cameraField, uv).r);
   if (cameraCurve.x == 0.0) return scene;
   float light = dot(max(scene, 0.0), vec3(.2126, .7152, .0722)) * cameraResponse.x;
   float stops = cameraCurve.x * log2(max(light, 1e-5) / 1.1) + cameraCurve.y;

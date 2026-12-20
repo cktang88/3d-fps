@@ -1,5 +1,5 @@
 import { cameraProfiles, sensorExposure } from './CameraProfiles.js';
-import { Shutter, PhoneExposure, shutterShader } from './Sensor.js';
+import { ActionExposure, Shutter, PhoneExposure, shutterShader } from './Sensor.js';
 import { stableSunFilter } from './SunFilter.js';
 import { cameraGrade, dayResponse, nightResponse } from './CameraGrade.js';
 import * as THREE from 'three';
@@ -90,7 +90,7 @@ export class GradeEffect extends Effect {
     const { scale, white, fade } = this.profile;
     const { curve, chroma } = this.profile === nightResponse ? this.look.night : this.look.day;
     this.uniforms.get('cameraCurve').value.fromArray(curve);
-    this.uniforms.get('useCameraField').value = this.look === cameraProfiles.phone && !!this.uniforms.get('cameraField').value;
+    this.uniforms.get('useCameraField').value = this.look !== cameraProfiles.mirrorless && !!this.uniforms.get('cameraField').value;
     this.uniforms.get('cameraResponse').value.set(
       renderer.toneMappingExposure * scale, white, chroma * (1 - this.lowHealth * fade),
     );
@@ -144,18 +144,26 @@ export class LensEffect extends Effect {
     this.shutter = shutter;
     this.field = new THREE.Uniform(null);
     this.usePhone = false;
+    this.meterTime = 0;
   }
   update(renderer, inputBuffer) {
     this.uniforms.get('tBloom').value = this.bloom.texture;
     // Meter only the world. The same texture is sampled at the foreground
     // pixel in both the native pass and the output-resolution FSR composite.
-    this.field.value = this.usePhone
-      ? (this.phone ??= new PhoneExposure()).render(renderer, inputBuffer.texture) : null;
+    if (this.meterCamera) {
+      this.field.value = (this.action ??= new ActionExposure()).render(renderer,
+        inputBuffer.texture, this.meterCamera, this.meterTime, this.meterAnchor, this.aiming, this.night);
+    } else {
+      this.field.value = this.usePhone
+        ? (this.phone ??= new PhoneExposure()).render(renderer, inputBuffer.texture) : null;
+    }
   }
   dispose() {
     this.field.value = null;
     this.phone?.dispose();
     this.phone = null;
+    this.action?.dispose();
+    this.action = null;
     super.dispose();
   }
 }
@@ -777,6 +785,9 @@ export class Renderer {
       ? cameraProfiles[s.cameraProfile] : cameraProfiles.mirrorless;
     this.grade.look = profile;
     this.lens.usePhone = profile === cameraProfiles.phone;
+    this.lens.meterCamera = this.lensOn && profile === cameraProfiles.action && !s.reduceMotion ? this.camera : null;
+    if (!this.lens.meterCamera) this.lens.action?.reset();
+    if (this.lens.field) this.lens.field.value = null;
     this._setEffectActive(this.lens, this.lensOn || bloomOn || this.lens.usePhone);
     this.caOn = on('fxCA');
     this.aaPass.enabled = f.smaa !== false;
@@ -1061,7 +1072,7 @@ export class Renderer {
     }
   }
 
-  render(dt, lowHealth = 0, showView = true, aim = 0) {
+  render(dt, lowHealth = 0, showView = true, aim = 0, simulationSeconds, firstPerson = showView) {
     // Paused resize and capture draws can be seconds apart.
     if (dt > 0) this._updateDynRes();
     this.damagePulse = Math.max(0, this.damagePulse - dt * 1.8);
@@ -1074,7 +1085,11 @@ export class Renderer {
     this.ads += (adsT - this.ads) * Math.min(1, dt * 8);
     this.vignette.darkness = 0.3 + this.ads * 0.12 + lowHealth * 0.35 + this.damagePulse * 0.25;
     this.grade.lowHealth = lowHealth;
-    this.lens.shutter.update(this.camera, dt, showView && this.lensOn && !adsT &&
+    this.lens.meterTime = simulationSeconds ?? this.lens.meterTime + dt;
+    this.lens.aiming = adsT > 0;
+    this.lens.night = this.grade.profile === nightResponse;
+    this.lens.meterAnchor = this.lens.night ? -4.55 : this.twilight ? -4.45 : -3.15;
+    this.lens.shutter.update(this.camera, dt, firstPerson && this.lensOn && !adsT &&
       this.grade.look === cameraProfiles.action && !this.settings.reduceMotion &&
       this.settings.cameraShutter !== false, this.grade.profile === nightResponse,
       this.clearDay ? this.hdrExposure : undefined);

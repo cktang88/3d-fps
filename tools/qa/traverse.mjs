@@ -171,6 +171,8 @@ async function setup({ map, start, mode='explore', path }, fps, time, weather, s
       sensor:!window.__qaSkipRender ? {turn:g.renderer.lens.shutter.rotation.toArray(),
         meter:g.renderer.renderer.toneMappingExposure, field:g.renderer.grade.uniforms.get('useCameraField').value} : undefined,
       hp:p.health, smokes:g.smokes, grenades:g.grenades,
+      throws:g.grenadeObjs.length ? g.grenadeObjs.map(o=>[o.smoke,o.bounces,...o.mesh.position.toArray()]) : undefined,
+      clouds:g.smoke.clouds.length ? g.smoke.clouds.map(c=>[c.age,c.radius,c.density,...c.center.toArray()]) : undefined,
       roster:g.bots.length?g.bots.map(b=>[b.team,b.health,...b.position.toArray()]):undefined,
       ads:g.currentWeapon?.adsT, panes:g.glass?.broken, exposure:g.renderer.hdrExposure,
       hand:g.currentWeapon && g.viewmodel.foregroundDay.point.toArray(),
@@ -178,6 +180,14 @@ async function setup({ map, start, mode='explore', path }, fps, time, weather, s
     remaining--;
   };
   window.take={
+    firstDraw() {
+      // The compositor has a shorter deadline than a large cold shader
+      // compile in software. Pay that cost once before the screenshot.
+      const gl=g.renderer.renderer.getContext();
+      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+      if (gl.isContextLost()) throw Error('Context lost during the first traversal draw');
+      return cursor;
+    },
     run() {
       this.advance(queue.length);
       while(remaining) g.update(1/fps);
@@ -244,7 +254,8 @@ if (!trace && ends.length>50) job.timeoutS=Math.max(900,180+ends.length*20);
 let cursor=0;
 if (!trace) for (const end of ends) {
   const frames=end-cursor;
-  job.views.push({name:String(end).padStart(4,'0'),frames,eval:'window.take.advance('+frames+')'});
+  job.views.push({name:String(end).padStart(4,'0'),frames,eval:'window.take.advance('+frames+')',
+    read:cursor===0 ? 'window.take.firstDraw()' : undefined});
   cursor=end;
 }
 const dir=mkdtempSync(join(tmpdir(),'ironline-route-'));
