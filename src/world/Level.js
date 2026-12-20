@@ -5,6 +5,7 @@ import { contacts } from '../render/ContactAtlas.js';
 import { dayMeter } from '../render/DayMeter.js';
 import { daylight as daylightUniforms, setDaylight } from '../render/Daylight.js';
 import { NIGHT, applyNight, gradeSkyReflection, matchConditions } from './Conditions.js';
+import { yardLines, crossover, switchId } from './DepotStationery.js';
 import { officeDesks, officeDoors, officeFiles } from './DepotOffice.js';
 import { dressDepot } from './DepotDetail.js';
 import * as THREE from 'three';
@@ -1304,7 +1305,7 @@ export class Level {
       ctx.fillStyle = i%5 ? '#41361c15' : '#41361c26';
       ctx.fillRect(30+38*i,540,1,273);
     }
-    for (const [i,name] of ['ARRIVAL','SERVICE','TRANSFER','DISPATCH','SIDING'].entries()) {
+    for (const [i,name] of yardLines.entries()) {
       const y=573+51*i;
       ctx.font='bold 18px monospace';
       ctx.fillStyle = i === 2 ? '#a53820' : '#354449';
@@ -1313,8 +1314,8 @@ export class Level {
       for(const [j,start] of [164,422,766].entries()) {
         const left = start + 31*i;
         ctx.fillRect(left-7,y-8,15,16);
-        ctx.fillText(String((j+1)*100+i+1),left-43,y-18);
-        if (i === 4 || i === j) continue;
+        ctx.fillText(String(switchId(i,j)),left-43,y-18);
+        if (!crossover(i,j)) continue;
         ctx.beginPath(); ctx.moveTo(left,y); ctx.lineTo(left+66,y+51); ctx.stroke();
       }
     }
@@ -1344,8 +1345,8 @@ export class Level {
     ctx.fillStyle='#23333a'; ctx.fillRect(0,1344,512,112);
     ctx.fillStyle='#efa64f'; ctx.fillRect(8,1352,100,96);
     ctx.fillStyle='#202830'; ctx.font='bold 62px sans-serif'; ctx.fillText('04',15,1402);
-    ctx.fillStyle='#f6eedb'; ctx.font='bold 48px sans-serif'; ctx.fillText('SHIPPING',130,1383,356);
-    ctx.fillStyle='#efa64f'; ctx.font='bold 25px sans-serif'; ctx.fillText('STAFF ACCESS',131,1429);
+    ctx.fillStyle='#f6eedb'; ctx.font='bold 43px sans-serif'; ctx.fillText('STAFF ACCESS',130,1383,356);
+    ctx.fillStyle='#efa64f'; ctx.font='bold 25px sans-serif'; ctx.fillText('SHIPPING',131,1429);
     ageSign(ctx,0,1344,512,112,613);
     const signs = new THREE.CanvasTexture(atlas);
     signs.colorSpace = THREE.SRGBColorSpace;

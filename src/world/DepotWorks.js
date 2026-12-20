@@ -1,4 +1,4 @@
-import { forms } from './DepotOffice.js';
+import { forms } from './DepotStationery.js';
 import * as THREE from 'three';
 import { shutter } from './DepotShutters.js';
 
@@ -183,7 +183,7 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
     } else {
       inset(...place(board,2.08,0.159),0.871,0.467,0,1478,396,212,Math.PI/2,0,false);
       for(const k of [-1,0,1])
-        inset(...place(board+k*0.242,1.651,0.162),0.208,0.29,...forms[[0,5,2][k+1]],154,212,Math.PI/2);
+        inset(...place(board+k*0.242,1.651,0.162),0.208,0.29,...forms[[7,5,2][k+1]],154,212,Math.PI/2);
     }
 
     const roof = box('corrugated', x, h + 0.12, z, w + 1.36, 0.24, d + 0.96, overhead);

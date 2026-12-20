@@ -1,4 +1,5 @@
-import * as THREE from 'three';
+import { forms, officePaper, fileIndex, labelRect, trackDisplay } from './DepotStationery.js';
+import { officeHardware } from './DepotDispatch.js';
 
 // The room numbers on the street match the destination side of the door.
 // A driver coming from the yard needs Check-in. Operations staff take the
@@ -60,9 +61,9 @@ export const officeFiles = [
   [1.55,38.45,3.4,3,1], [3.1,43.42,3.4,3,-1,2],
 ];
 
+const files = fileIndex(officeFiles);
 const ink = 0x23292d, steel = 0x808681, paper = 0xe0d4b8;
 const screens = ['reception', 'dispatch', 'shipping', 'control'];
-export const forms = [[401,808],[825,1028],[825,1250],[412,1478],[572,1478],[732,1478]];
 const records = [
   ['016','Steel coils','101','OUT','West yard'],
   ['911','Coal hoppers','302','IN','Service'],
@@ -97,7 +98,9 @@ function officeAtlas(c) {
       text(17,149,'SCAN OR ENTER WAYBILL',17,green);
       text(17,187,'F2   LOOK UP       F4   REPRINT',14,blue);
     } else if (job==='dispatch') {
-      text(12,43,'LOT   CONSIGNMENT       TRACK   STATE   DESTINATION',11,blue);
+      for (const [x, name] of [[12,'LOT'],[50,'CONSIGNMENT'],[191,'TRACK'],[246,'STATE'],[299,'DESTINATION']]) {
+        text(x,43,name,11,blue);
+      }
       for (const [j,[lot,goods,track,state,to]] of records.entries()) {
         const y=61+j*18;
         c.fillStyle=j===2?'#81432b':j%2?'#203b45':'#162e39'; c.fillRect(6,y-8,384,17);
@@ -119,17 +122,7 @@ function officeAtlas(c) {
       text(15,178,'NEXT    NY-165-07   /   PRINT LABEL',15,label);
       text(15,198,'LABELS   READY       LAST    NY-165-06',11,blue);
     } else {
-      for (let j=0;j<3;j++) {
-        const y=57+j*42;
-        text(12,y,['102','103','104'][j],15,label);
-        c.fillStyle=j===1?amber:green; c.fillRect(55,y-2,278,4);
-        for (const x of [116,255]) {
-          c.fillRect(x-6,y-6,12,12);
-          if (x===116) text(x-13,y-12,String(202+j),13,label);
-        }
-        text(345,y,String(302+j),15,label);
-      }
-      text(12,186,'203   INSPECTION   /   HOLD 024',17,amber);
+      trackDisplay(c,text);
     }
     c.restore();
   }
@@ -142,25 +135,12 @@ function officeAtlas(c) {
     c.fillStyle=r===0?'#474b4d':'#3b4041';
     c.fillRect(x,y,r===5&&k===3?156:20,20);
     const legends=[' 1234567890-=  PS',' 1234567890-=  HI',' QWERTYUIOP[]  ED',' ASDFGHJKL;:   PU',' ZXCVBNM,./    ↑ ','              ←↓→'];
-    if (legends[r][k] && legends[r][k]!==' ') text(x+4,y+9,legends[r][k],10,'#bbbeba');
+    if (r===0) text(x+2,y+10,k===0?'Esc':k<13?'F'+k:['Pr','Sc','Pa','Del'][k-13],8,'#bbbeba',16);
+    else if (legends[r][k] && legends[r][k]!==' ') text(x+4,y+9,legends[r][k],10,'#bbbeba');
     else if (r<5) { c.fillStyle='#969d99'; c.fillRect(x+4,y+6,9,2); }
     c.fillStyle='#5b5e5e'; c.fillRect(x,y,19,1);
   }
-  // Two additional sheets share the narrow strip beside the screens.
-  for(let j=0;j<2;j++) {
-    const [x,y]=forms[j+1];
-    c.fillStyle=j?'#ceb578':'#ded8c0'; c.fillRect(x,y,154,212);
-    c.fillStyle=j?'#6a3127':'#1a4249'; c.fillRect(x+7,y+8,140,35);
-    text(x+14,y+26,j?'HOLD   203':'SHIFT LOG',21,'#fff0cc',126);
-    text(x+10,y+62,j?'CHECK SWITCH':'NORTH YARD',15,'#3f3e37',135);
-    for(let r=0;r<7;r++) {
-      c.fillStyle='#837768'; c.fillRect(x+9,y+83+r*17,133,1);
-      if (r<(j?3:5)) {
-        c.fillStyle='#46444a'; c.fillRect(x+12,y+78+r*17,11,2);
-        c.fillRect(x+34,y+78+r*17,22+(r*41)%65,2);
-      }
-    }
-  }
+  officePaper(c,text);
   // Parcel sorting board. Keep its UVs separate from the office keyboards.
   c.fillStyle='#12212b'; c.fillRect(0,1478,396,212);
   c.fillStyle='#304957'; c.fillRect(0,1478,396,38);
@@ -169,35 +149,19 @@ function officeAtlas(c) {
   text(14,1572,'NY-165    304      06 / 08    PACK',17,green);
   text(14,1608,'NY-024    203         —       HOLD',17,amber);
   text(14,1661,'LABELS   /   COLLECT AT SHIPPING 04',15,label);
-  for(const [j,head,sub,foot] of [
-    [3,'DRIVERS','CHECK IN','Documents ready'],
-    [4,'PPE','YARD ACCESS','Safety boots'],
-    [5,'CARTONS','PACKING LIST','Lot 165   6 of 8'],
-  ]) {
-    const [x,y]=forms[j], hue=j===3?'#285668':j===4?'#873621':'#436452';
-    c.fillStyle='#e6dbbe'; c.fillRect(x,y,154,212);
-    c.fillStyle=hue; c.fillRect(x+5,y+5,144,38);
-    text(x+13,y+25,head,23,'#fff5d7',128);
-    text(x+11,y+64,sub,18,hue,132);
-    for(let k=0;k<4;k++) {
-      c.fillStyle='#6c6456'; c.fillRect(x+10,y+89+k*19,10,9);
-      c.fillRect(x+28,y+89+k*19,71+((k+1)*j*3)%48,3);
-      c.fillRect(x+28,y+96+k*19,44+k*15,2);
-    }
-    text(x+10,y+187,foot,13,'#534837',134);
-  }
-  for(let j=0;j<24;j++) {
-    const x=2+(j%8)*127,y=1702+Math.floor(j/8)*54;
-    c.fillStyle=['#eee1be','#c9dcdb','#e1bb83'][Math.floor(j/8)]; c.fillRect(x,y,124,51);
-    text(x+7,y+14,['FREIGHT','OPERATIONS','ARCHIVE'][Math.floor(j/8)],13,'#303737',111);
-    text(x+8,y+35,String(j*40+1).padStart(3,'0')+' – '+String((j+1)*40).padStart(3,'0'),18,'#423d38',110);
+  for(const [j,{name,range,stock}] of files.cards.entries()) {
+    const [x,y,w,h]=labelRect(j);
+    c.fillStyle=['#eee1be','#c9dcdb','#e1bb83','#d8dac8'][stock]; c.fillRect(x,y,w,h);
+    text(x+5,y+6.5,name,8,'#303737',56);
+    text(x+5,y+15,range,10,'#423d38',56);
   }
   c.restore();
 }
 
 export function dressOffice(solid, box, inset, c) {
   officeAtlas(c);
-  for (const {x,z,job,base,top,axis,standing,side:s} of officeDesks) {
+  for (const desk of officeDesks) {
+    const {x,z,job,base,top,axis,standing,side:s}=desk;
     const yaw = s===1?0:Math.PI, h = top-base;
     const slab = (u,v,w,a,b,d,tint,kind='laminate',round=0) =>
       solid.box(x+u*s,top+v,z+w*s,a,b,d,tint,kind,round);
@@ -229,7 +193,8 @@ export function dressOffice(solid, box, inset, c) {
       slab(.72,-(h+.06)/2,edge,.055,h-.06,.055,steel,'metal');
       slab(.72,-h+.013,edge,.067,.026,.067,ink);
     }
-    slab(.72,-.105,0,.055,.08,.63,steel,'metal');
+    // The top rail fits between the uprights with a recessed weld line.
+    slab(.72,-.105,0,.05,.08,.542,steel,'metal');
     const index=screens.indexOf(job);
     if(index>=0) {
       const lift = standing?.075:0, face=top+.286+lift;
@@ -254,12 +219,12 @@ export function dressOffice(solid, box, inset, c) {
       slab(.54,.002,.17,.174,.004,.216,0x374144);
       slab(.542,.022,.18,.064,.037,.106,0x202628,'laminate',.016);
       slab(.542,.039,.161,.008,.005,.024,0x63676b);
-      slab(.235,-.154,-.253,.294,.173,.079,0x343e40);
     }
+    officeHardware(solid,desk,slab,inset,index>=0);
     if (job==='reception' || job==='shipping' || job==='records') {
       const at = job==='reception'?-.14:.14, angle=job==='shipping'?.14:0;
       solid.box(x-s*.45,top+.009,z+at*s,.247,.018,.327,0x795430,'wood',.005,angle);
-      sheet(-.45,at,0,job==='reception'?Math.PI:angle,.019);
+      sheet(-.45,at,job==='reception'?6:job==='shipping'?5:0,job==='reception'?Math.PI:angle,.019);
       const clip = job==='reception' ? 1 : -1;
       slab(-.45+.133*clip*Math.sin(angle),.023,at+.133*clip*Math.cos(angle),.091,.009,.021,steel,'metal',.003);
       if (job==='reception') {
@@ -287,18 +252,17 @@ export function dressOffice(solid, box, inset, c) {
         box(0x74c68d,x+.392,top+.134,z+.088,.01,.009,.008,0,true);
       }
     }
-    if (['collection','records','planning'].includes(job)) {
-      const n=job==='records'?6:3;
-      for (let i=0;i<n;i++) {
+    if (files.binders[job]) {
+      for (const [i,id] of files.binders[job].entries()) {
         const u=(job==='collection'?-.44:-.17)+i*.079, height=.304+(i%3)*.008;
         slab(u,height/2,-.175,.072,height,.251,[0x416e72,0x96422a,0x445063,0xb09259][i%4],'laminate',.004);
         slab(u,.207,-.047,.058,.111,.005,paper);
-        inset(x+u*s,top+.207,z-.043*s,.054,.021,2+i*127,job==='records'?1810:1702,124,51,yaw,0,true);
+        inset(x+u*s,top+.207,z-.043*s,.054,.021,...labelRect(id),yaw,0,true);
         slab(u,.071,-.046,.026,.024,.007,ink);
       }
     }
     if (job==='control' || job==='radio' || job==='handover' || job==='planning') {
-      sheet(-.47,.112,job==='control'?2:1,job==='planning'?-.28:.05,.003);
+      sheet(-.47,.112,({control:2,radio:8,handover:9,planning:10})[job],job==='planning'?-.28:.05,.003);
     }
     if (job==='briefing') {
       // The pendant is a reading light over a marked-up route sheet.
@@ -326,13 +290,6 @@ export function dressOffice(solid, box, inset, c) {
         for (const y of [.703,.808]) solid.bolt(axis+dx,base+y,cz-.177-(y-.759)*.089,.009,steel,0,0,1);
       }
     }
-    if (job==='dispatch') {
-      const mx=x+.49,mz=z-.047;
-      solid.rod([mx,top,mz],[mx,top+.105,mz],.044,0x4b8581,'laminate',16,.047);
-      solid.rod([mx,top+.105,mz],[mx,top+.108,mz],.048,paper,'laminate',16);
-      solid.rod([mx,top+.108,mz],[mx,top+.11,mz],.041,0x341f16,'laminate',16);
-      solid.add(new THREE.TorusGeometry(.03,.0065,6,14).translate(mx+.046,top+.058,mz),0x4b8581,'laminate');
-    }
   }
   // Powder-coated archive banks. Recessed bases and folded drawer lips
   // catch the overhead light without making the cabinet a black mirror.
@@ -343,17 +300,16 @@ export function dressOffice(solid, box, inset, c) {
     for (let col=0;col<cols;col++) {
       const u=x-w/2+col*.55+.275;
       for(let j=0;j<rows;j++) {
-        const v=y+.28+j*.44, id=(bank*12+col*rows+rows-j-1)%24;
+        const v=y+.28+j*.44, id=files.drawers[bank](col,j);
         solid.box(u,v,face,.533,.425,.024,bank===0||bank===3?0x8d948b:0x708380,'powder',.005);
         solid.box(u,v+.071,face+s*.018,.144,.061,.012,0x5d6764,'metal');
-        inset(u,v+.071,face+s*.025,.132,.051,2+(id%8)*127,1702+Math.floor(id/8)*54,124,51,s>0?0:Math.PI,0,true);
+        inset(u,v+.071,face+s*.025,.132,.051,...labelRect(id),s>0?0:Math.PI,0,true);
         solid.box(u,v-.018,face+s*.018,.174,.042,.012,ink,'laminate');
         solid.box(u,v,face+s*.034,.179,.021,.041,0xb8b6a3,'stainless',.004);
       }
     }
   }
-  // Safety and shift notices at the stair, two older slips still pinned
-  // underneath. Clear waybills belong with the outgoing parcels.
+  // Safety rules and the current hold stay together at the staff stair.
   solid.box(5.89,1.76,37.909,1.47,1.22,.04,0x4d4135,'wood');
   solid.box(5.89,1.76,37.883,1.421,1.17,.036,0xa37e57,'wood');
   for(const [i,x,y,j] of [[0,5.48,2.04,3],[1,6.22,2.07,4],[2,5.83,1.62,1],[3,6.17,1.52,2]]) {

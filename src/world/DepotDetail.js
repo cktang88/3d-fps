@@ -1,4 +1,5 @@
 import { dressOffice, officeCanopies } from './DepotOffice.js';
+import { displayMaterial } from './DepotStationery.js';
 import { buildDepotWorks } from './DepotWorks.js';
 import { dressApproaches } from './DepotApproaches.js';
 import { dressFreight } from './DepotFreight.js';
@@ -25,7 +26,7 @@ function tint(g, color) {
 // The freight skid and workshop buildings affect navigation. Keep trim,
 // floor inlays and services out of the collision, nav and PVS inputs.
 export function dressDepot(level) {
-  const solid = new DetailLayer(level), illuminated = [], printed = [];
+  const solid = new DetailLayer(level), illuminated = [], printed = [], displays = [];
   function finish(g, color, lit = false) {
     if (!lit) return solid.add(g, color);
     tint(g, color);
@@ -49,7 +50,7 @@ export function dressDepot(level) {
   const signs = ['07  RECEIVING', 'OUTBOUND', '02  SERVICE', 'WEST  YARD',
     'B  TRANSFER', '06  PARCELS', 'SECTOR  12', 'MAINTENANCE', 'KEEP CLEAR', 'POWER  03'];
   const sheet = document.createElement('canvas');
-  sheet.width = 1024; sheet.height = 1872;
+  sheet.width = 1024; sheet.height = 2048;
   const c = sheet.getContext('2d');
   c.fillStyle = '#fff'; c.fillRect(0,0,sheet.width,sheet.height);
   for (let id = 0; id < signs.length; id++) {
@@ -279,19 +280,6 @@ export function dressDepot(level) {
     c.font='bold '+sz+'px sans-serif';
     c.fillText(word,u,v+h*0.8,w);
   }
-  c.fillStyle='#ddd5b9'; c.fillRect(401,808,154,212);
-  print(411,817,126,24,'WAYBILL','#142532',22);
-  for(let j=0;j<9;j++) {
-    c.fillStyle='#516068'; c.fillRect(411,852+j*13,126,1);
-    c.fillRect(414,848+j*13,14+(j*31)%91,3);
-  }
-  for(let j=0;j<42;j++) c.fillRect(415+j*2.9,972,1+j%2,29);
-  c.save();
-  c.translate(476,920); c.rotate(-0.17);
-  c.strokeStyle='#813323'; c.lineWidth=3; c.strokeRect(-48,-19,96,33);
-  print(-44,-20,88,33,'CLEARED','#973c27',20);
-  c.restore();
-  ageSign(c,401,808,154,212,430,'paper');
   for(let j=0;j<6;j++) {
     const u=562+(j%3)*108, w=808+Math.floor(j/3)*105;
     c.fillStyle=j<3?'#d88634':'#2e7181'; c.fillRect(u,w,104,101);
@@ -302,7 +290,8 @@ export function dressDepot(level) {
     const g = new THREE.PlaneGeometry(w,h), uv=g.attributes.uv;
     for(let j=0;j<4;j++) uv.setXY(j,(u+2+(du-4)*uv.getX(j))/1024,
       1-(v+2+(dv-4)*(1-uv.getY(j)))/sheet.height);
-    finish(g.rotateX(pitch).rotateY(yaw).translate(x,y,z),0xffffff,print?'print':'plate');
+    g.rotateX(pitch).rotateY(yaw).translate(x,y,z);
+    (print ? printed : displays).push(g);
   }
   dressOffice(solid, box, inset, c);
   // Conduit and reading light over the route sheet.
@@ -570,6 +559,8 @@ export function dressDepot(level) {
   stationery.name='depotPrint';
   level.mats.applyUnify(stationery,{grime:0,contact:0,streaks:0,wet:0,sat:1});
   for (const g of printed) level.mesh(stationery,g,{cast:false});
+  const lcd = displayMaterial(map,level.mats);
+  for (const g of displays) level.mesh(lcd,g,{cast:false});
   const backlit=new THREE.MeshBasicMaterial({ map,vertexColors:true });
   const mesh = new THREE.Mesh(mergeGeometries(illuminated, false), backlit);
   mesh.name = backlit.name = 'depotSigns';
