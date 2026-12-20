@@ -30,8 +30,10 @@ function panel(tier, preferences = {}) {
   const dynamic = Object.assign(new EventTarget(), { type: 'checkbox', dataset: { set: 'dynamicRes' } });
   const batching = Object.assign(new EventTarget(), { type: 'checkbox', dataset: { set: 'fastRender' } });
   const filter = Object.assign(new EventTarget(), { type: 'checkbox', dataset: { set: 'fastRenderTriangles' } });
-  const scale = {}, resolution = {}, note = {}, groups = { quality: [], upscaling: [] };
-  const buttons = menu.settingsHtml().matchAll(/<button class="(on|)" data-seg="(quality|upscaling)" data-v="([^"]+)">([^<]+)<\/button>/g);
+  const shutter = Object.assign(new EventTarget(), { type:'checkbox', dataset:{ set:'cameraShutter' } });
+  const reduce = Object.assign(new EventTarget(), { type:'checkbox', dataset:{ set:'reduceMotion' } });
+  const scale = {}, resolution = {}, note = {}, groups = { quality: [], upscaling: [], cameraProfile: [] };
+  const buttons = menu.settingsHtml().matchAll(/<button class="(on|)" data-seg="(quality|upscaling|cameraProfile)" data-v="([^"]+)">([^<]+)<\/button>/g);
   for (const [, selected, seg, v, textContent] of buttons) {
     let active = !!selected;
     groups[seg].push(Object.assign(new EventTarget(), {
@@ -44,14 +46,15 @@ function panel(tier, preferences = {}) {
     '[data-texture-notice]': note, '[data-set="adaptiveQuality"]': adaptive, '[data-resinfo]': resolution,
     '[data-set="dynamicRes"]': dynamic, '[data-set="renderScale"]': scale,
     '[data-set="fastRender"]': batching, '[data-set="fastRenderTriangles"]': filter,
-    'input[data-set]': [adaptive, dynamic, batching, filter], '[data-seg]': [...groups.quality, ...groups.upscaling],
+    '[data-set="cameraShutter"]': shutter, '[data-seg="cameraProfile"]': groups.cameraProfile,
+    'input[data-set]': [adaptive, dynamic, batching, filter, shutter, reduce], '[data-seg]': [...groups.quality, ...groups.upscaling, ...groups.cameraProfile],
     '[data-seg="quality"]': groups.quality, '[data-seg="upscaling"]': groups.upscaling,
   };
   menu.main = { querySelector: key => controls[key], querySelectorAll: key => controls[key] ?? [] };
   menu.bindPage();
   const select = (value, key = 'quality') => groups[key].find(b => b.dataset.v === value).dispatchEvent(new Event('click'));
   const active = key => groups[key].filter(b => b.classList.contains('on')).map(b => b.textContent);
-  return { s, adaptive, dynamic, batching, filter, scale, menu, resolution, note, select, active };
+  return { s, shutter, reduce, adaptive, dynamic, batching, filter, scale, menu, resolution, note, select, active };
 }
 
 test('returning to Auto uses the detected tier, updates resolution and preserves explicit scaling', () => {
@@ -133,5 +136,40 @@ test('FastRender is on by default and stays off across preset changes until re-e
     toggle(batching);
     assert.deepEqual([fast.enabled, filter.checked, filter.disabled], [true, true, false]);
     assert.equal(loadSettings().fastRender, true);
+  }
+});
+
+test('camera selection persists and remembers the shutter preference when motion is reduced', () => {
+  const { s, select, active, shutter, reduce } = panel(1);
+  assert.deepEqual(active('cameraProfile'),['Action']);
+  assert.ok(shutter.checked && !shutter.disabled);
+  select('phone','cameraProfile');
+  assert.deepEqual(active('cameraProfile'),['Phone']);
+  assert.equal(loadSettings().cameraProfile,'phone');
+  assert.ok(!shutter.checked && shutter.disabled);
+  select('mirrorless','cameraProfile');
+  assert.equal(loadSettings().cameraProfile,'mirrorless');
+  select('action','cameraProfile');
+  reduce.checked=true;
+  reduce.dispatchEvent(new Event('input'));
+  assert.ok(shutter.disabled && !shutter.checked && s.cameraShutter);
+  reduce.checked=false;
+  reduce.dispatchEvent(new Event('input'));
+  assert.ok(shutter.checked && !shutter.disabled);
+  shutter.checked=false;
+  shutter.dispatchEvent(new Event('input'));
+  select('mirrorless','cameraProfile');
+  select('action','cameraProfile');
+  assert.equal(loadSettings().cameraShutter,false);
+  assert.ok(!shutter.checked && !shutter.disabled);
+});
+
+test('unknown camera or malformed motion settings fall back to a valid choice', () => {
+  for (const k of ['__proto__','toString',null,['phone']]) {
+    globalThis.localStorage={getItem:()=>JSON.stringify({cameraProfile:k,cameraShutter:'false',reduceMotion:23})};
+    const saved=loadSettings();
+    assert.equal(saved.cameraProfile,DEFAULT_SETTINGS.cameraProfile);
+    assert.equal(saved.cameraShutter,DEFAULT_SETTINGS.cameraShutter);
+    assert.equal(saved.reduceMotion,DEFAULT_SETTINGS.reduceMotion);
   }
 });

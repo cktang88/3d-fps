@@ -5,6 +5,7 @@ import { DIFFICULTY } from '../game/bots/Bot.js';
 import { MEDALS, medalSvg } from './HUD.js';
 import { runBenchmark } from '../render/Benchmark.js';
 import { settingsToSave, takeRetry, temporaryGraphics, useLowOnce } from '../core/GraphicsRetry.js';
+import { cameraProfiles, defaultCamera } from '../render/CameraProfiles.js';
 import { PRESET_UPSCALING } from '../render/Fsr.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
@@ -12,6 +13,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 
 export const DEFAULT_SETTINGS = {
   timeOfDay: 'random', weather: 'random',
+  cameraProfile: defaultCamera, cameraShutter: true,
   sensitivity: 3.2, adsSensMult: 1.0, invertY: false, fov: 100, viewmodelFov: 52, quality: 2, renderScale: 1,
   volume: 0.8, squadCalls: true, fpsCounter: true, dynamicRes: true, crosshairColor: '#ffffff', holdCrouch: false, toggleAds: false, leanMode: 'toggle', reduceMotion: false,
   botDifficulty: 'regular', botCount: 6, godMode: false,
@@ -45,13 +47,16 @@ export function loadSettings() {
         merged[key] = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : DEFAULT_SETTINGS[key];
       }
       merged.botCount = Math.round(merged.botCount);
+      if (typeof merged.cameraProfile !== 'string' || !Object.hasOwn(cameraProfiles, merged.cameraProfile)) {
+        merged.cameraProfile = DEFAULT_SETTINGS.cameraProfile;
+      }
       if (merged.upscaling !== 'dynamic' && !PRESET_UPSCALING.includes(merged.upscaling)) {
         merged.upscaling = DEFAULT_SETTINGS.upscaling;
       }
       if (typeof merged.botDifficulty !== 'string' || !Object.hasOwn(DIFFICULTY, merged.botDifficulty)) {
         merged.botDifficulty = DEFAULT_SETTINGS.botDifficulty;
       }
-      for (const key of ['invertY', 'toggleAds', 'holdCrouch', 'squadCalls', 'fastRender', 'fastRenderTriangles']) {
+      for (const key of ['invertY', 'toggleAds', 'holdCrouch', 'reduceMotion', 'cameraShutter', 'squadCalls', 'fastRender', 'fastRenderTriangles']) {
         if (typeof merged[key] !== 'boolean') merged[key] = DEFAULT_SETTINGS[key];
       }
       if (!['toggle', 'hold'].includes(merged.leanMode)) merged.leanMode = DEFAULT_SETTINGS.leanMode;
@@ -532,6 +537,8 @@ export class Menu {
       ${check('fastRender', 'FastRender')}
       ${check('fastRenderTriangles', 'Triangle filtering', 'Requires FastRender')}
       ${sel('upscaling', 'Upscaling (FSR 1)', [['off', 'Off'], ['quality', 'Quality'], ['balanced', 'Balanced'], ['performance', 'Performance'], ['dynamic', 'Dynamic']])}
+      ${sel('cameraProfile', 'Camera', Object.entries(cameraProfiles).map(([key, look]) => [key, look.title]))}
+      ${check('cameraShutter', 'Motion blur', 'Action camera only')}
       ${range('sharpness', 'Sharpness', 0, 1, 0.05, (v) => Math.round(v * 100) + '%')}
       <label>Render resolution</label><span class="val resinfo" data-resinfo>${this.resInfo()}</span><span></span>
       ${range('renderScale', 'Render scale (FSR&nbsp;off&nbsp;only)', 0.5, 1, 0.05, (v) => Math.round(v * 100) + '%')}
@@ -658,6 +665,13 @@ export class Menu {
         triangles.disabled = !batching.checked;
         triangles.checked = batching.checked && (fast?.triangles ?? s.fastRenderTriangles);
       }
+      const shutter = m.querySelector('[data-set="cameraShutter"]');
+      if (shutter) {
+        shutter.disabled = s.cameraProfile !== 'action' || s.reduceMotion;
+        shutter.checked = !shutter.disabled && s.cameraShutter;
+      }
+      m.querySelectorAll('[data-seg="cameraProfile"]').forEach(button =>
+        button.setAttribute('aria-pressed', button.classList.contains('on')));
       const scale = m.querySelector('[data-set="renderScale"]');
       if (scale) scale.disabled = s.upscaling !== 'off';
       const dynamic = m.querySelector('[data-set="dynamicRes"]');
@@ -706,6 +720,7 @@ export class Menu {
           else fast.triangles = v;
           refreshGraphics();
         }
+        if (key === 'reduceMotion') refreshGraphics();
         if (key === 'adaptiveQuality' && !v) s.adaptiveLevel = 0;
         if (['renderScale', 'sharpness', 'dynamicRes', 'adaptiveQuality'].includes(key)) { g.renderer.applySettings(); refreshRes(); }
         if (el.type === 'checkbox') g.audio.ui('click');
@@ -726,7 +741,7 @@ export class Menu {
         if (key === 'upscaling') s.upscalingAuto = false;
       }
       el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el));
-      if (key === 'quality' || key === 'upscaling') {
+      if (key === 'quality' || key === 'upscaling' || key === 'cameraProfile') {
         refreshGraphics();
         g.renderer.applySettings();
         m.querySelectorAll('[data-seg="upscaling"]').forEach((b) => b.classList.toggle('on', b.dataset.v === s.upscaling));

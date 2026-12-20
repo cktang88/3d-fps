@@ -1,3 +1,5 @@
+import { cameraProfiles, sensorExposure } from './CameraProfiles.js';
+import { Shutter, PhoneExposure, shutterShader } from './Sensor.js';
 import { stableSunFilter } from './SunFilter.js';
 import { cameraGrade, dayResponse, nightResponse } from './CameraGrade.js';
 import * as THREE from 'three';
@@ -49,16 +51,23 @@ class SharpenEffect extends Effect {
 
 /** One scene-to-display response shared with the full-resolution composite. */
 export class GradeEffect extends Effect {
-  constructor() {
+  constructor(field = new THREE.Uniform(null)) {
     super('GradeEffect', /* glsl */`
       ${cameraGrade}
+      ${sensorExposure}
       void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-        outputColor = vec4(grade(inputColor.rgb), inputColor.a);
+        outputColor = vec4(grade(exposeSensor(inputColor.rgb, uv)), inputColor.a);
       }`, {
       blendFunction: BlendFunction.NORMAL,
-      uniforms: new Map([['cameraResponse', new THREE.Uniform(new THREE.Vector3(dayResponse.scale, dayResponse.white, 1))]]),
+      uniforms: new Map([
+        ['cameraResponse', new THREE.Uniform(new THREE.Vector3(dayResponse.scale, dayResponse.white, 1))],
+        ['cameraCurve', new THREE.Uniform(new THREE.Vector4(0,0,0,0))],
+        ['useCameraField', new THREE.Uniform(false)],
+        ['cameraField', field],
+      ]),
     });
     this.profile = dayResponse;
+    this.look = cameraProfiles.mirrorless;
     this.lowHealth = 0;
   }
 
@@ -70,23 +79,28 @@ export class GradeEffect extends Effect {
     // The meter updates inside the sky draw. Sample it here, after the
     // world pass, so the foreground and world use the same frame.
     const { scale, white, fade } = this.profile;
+    const { curve, chroma } = this.profile === nightResponse ? this.look.night : this.look.day;
+    this.uniforms.get('cameraCurve').value.fromArray(curve);
+    this.uniforms.get('useCameraField').value = this.look === cameraProfiles.phone && !!this.uniforms.get('cameraField').value;
     this.uniforms.get('cameraResponse').value.set(
-      renderer.toneMappingExposure * scale, white, 1 - this.lowHealth * fade,
+      renderer.toneMappingExposure * scale, white, chroma * (1 - this.lowHealth * fade),
     );
   }
 }
 
 /** Lens: dirt lit by bloom + soft sun glare (only when the sun disc is on screen and unoccluded). HDR, pre-tonemap. */
-class LensEffect extends Effect {
+export class LensEffect extends Effect {
   constructor(bloom, dirtTex) {
+    const shutter = new Shutter();
     super('LensEffect', /* glsl */`
+      ${shutterShader}
       uniform sampler2D tBloom; uniform sampler2D tDirt;
       uniform vec2 sunUV; uniform float sunOn; uniform vec3 sunColor; uniform float dirtK; uniform float aspect;
       float skyAt(vec2 p) { return step(0.9999, readDepth(clamp(p, 0.001, 0.999))); }
       void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
         vec3 dirt = texture2D(tDirt, uv).rgb;
         vec3 b = texture2D(tBloom, uv).rgb;
-        vec3 col = inputColor.rgb + b * dirt * dirtK;
+        vec3 col = max(inputColor.rgb + shutterDelta(uv), 0.0) + b * dirt * dirtK;
         if (sunOn > 0.0) {
           // Visibility of the sun disc from the depth buffer (9 taps).
           float vis = 0.0;
@@ -106,6 +120,8 @@ class LensEffect extends Effect {
       blendFunction: BlendFunction.NORMAL,
       attributes: EffectAttribute.DEPTH,
       uniforms: new Map([
+        ['sensorTurn', new THREE.Uniform(shutter.rotation)],
+        ['sensorProjection', new THREE.Uniform(shutter.projection)],
         ['tBloom', new THREE.Uniform(bloom.texture)],
         ['tDirt', new THREE.Uniform(dirtTex)],
         ['sunUV', new THREE.Uniform(new THREE.Vector2(0.5, 0.5))],
@@ -116,8 +132,23 @@ class LensEffect extends Effect {
       ]),
     });
     this.bloom = bloom;
+    this.shutter = shutter;
+    this.field = new THREE.Uniform(null);
+    this.usePhone = false;
   }
-  update() { this.uniforms.get('tBloom').value = this.bloom.texture; }
+  update(renderer, inputBuffer) {
+    this.uniforms.get('tBloom').value = this.bloom.texture;
+    // Meter only the world. The same texture is sampled at the foreground
+    // pixel in both the native pass and the output-resolution FSR composite.
+    this.field.value = this.usePhone
+      ? (this.phone ??= new PhoneExposure()).render(renderer, inputBuffer.texture) : null;
+  }
+  dispose() {
+    this.field.value = null;
+    this.phone?.dispose();
+    this.phone = null;
+    super.dispose();
+  }
 }
 
 /** Procedural lens-dirt texture: smudges, specks, faint streaks (subtle, only visible against bright light). */
@@ -564,7 +595,7 @@ export class Renderer {
     this.hdrPass = new EffectPass(this.camera, this.godRays, this.bloom, this.lens);
 
     // ---- display stage
-    this.grade = new GradeEffect();
+    this.grade = new GradeEffect(this.lens.field);
     this.hdrExposure = 1; // updated by the incident meter during the scene draw
     this.chroma = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0, 0), radialModulation: true, modulationOffset: 0.45 });
     this.vignette = new VignetteEffect({ offset: 0.38, darkness: 0.32 });
@@ -732,7 +763,11 @@ export class Renderer {
     this._setEffectActive(this.godRays, f.godRays > 0 && on('fxGodRays'));
     if (f.godRays > 0 && this.godRays.samples !== f.godRays) this.godRays.samples = f.godRays;
     this.lensOn = on('fxLens') && f.lens !== false;
-    this._setEffectActive(this.lens, this.lensOn || bloomOn);
+    const profile = Object.hasOwn(cameraProfiles, s.cameraProfile)
+      ? cameraProfiles[s.cameraProfile] : cameraProfiles.mirrorless;
+    this.grade.look = profile;
+    this.lens.usePhone = profile === cameraProfiles.phone;
+    this._setEffectActive(this.lens, this.lensOn || bloomOn || this.lens.usePhone);
     this.caOn = on('fxCA');
     this.aaPass.enabled = f.smaa !== false;
     uploadRing.enabled = f.uploadRing === true; // opt-in until verified on Metal (benchmark A/B step turns it on)
@@ -742,7 +777,7 @@ export class Renderer {
     // Upscaling + sharpening.
     const mode = UPSCALING[s.upscaling] !== undefined ? s.upscaling : 'off';
     this.upscaling = mode;
-    const sharp = THREE.MathUtils.clamp(s.sharpness ?? 0.8, 0, 1);
+    const sharp = THREE.MathUtils.clamp(s.sharpness ?? 0.8, 0, 1) * profile.sharpness;
     this.fsrPass.sharpness = sharp;
     this.sharpen.uniforms.get('sharpness').value = sharp * 0.7;
     this._casBase = sharp * 0.7;
@@ -808,7 +843,7 @@ export class Renderer {
     const outputChanged = this.outputSize?.w !== out.x || this.outputSize?.h !== out.y;
     if (outputChanged) fsr.setOutputSize(out.x, out.y);
     fsr.upscale = upscale;
-    fsr.rcas = fsrOn;
+    fsr.rcas = fsrOn && (s.sharpness ?? 0.8) > 0 && s.sharpen !== false;
     fsr.enabled = fsrOn || upscale;
     // EASU and RCAS work on the clean image. Grain at internal resolution would be enlarged or sharpened.
     this._setEffectActive(this.noise, s.fxGrain !== false && !fsr.enabled);
@@ -1009,17 +1044,22 @@ export class Renderer {
     }
   }
 
-  render(dt, lowHealth = 0, showView = true) {
+  render(dt, lowHealth = 0, showView = true, aim = 0) {
     // Paused resize and capture draws can be seconds apart.
     if (dt > 0) this._updateDynRes();
     this.damagePulse = Math.max(0, this.damagePulse - dt * 1.8);
     const ca = this.caOn ? this.damagePulse * 0.006 + lowHealth * 0.002 : 0;
     this.chroma.offset.set(ca, ca * 0.6);
     // Vignette: barely there at rest; deepens with damage / low health / ADS.
-    const adsT = this.camera.fov < 60 ? 1 : 0;
+    // A wide display can have a vertical FOV below 60 degrees at rest.
+    // The weapon knows whether the player is actually raising the sight.
+    const adsT = THREE.MathUtils.clamp(aim, 0, 1);
     this.ads += (adsT - this.ads) * Math.min(1, dt * 8);
     this.vignette.darkness = 0.3 + this.ads * 0.12 + lowHealth * 0.35 + this.damagePulse * 0.25;
     this.grade.lowHealth = lowHealth;
+    this.lens.shutter.update(this.camera, dt, showView && this.lensOn && !adsT &&
+      this.grade.look === cameraProfiles.action && !this.settings.reduceMotion &&
+      this.settings.cameraShutter !== false, this.grade.profile === nightResponse);
     this.renderer.toneMappingExposure = this.hdrExposure;
     this._updateSun();
     // Refresh world shadows once per frame in the world pass. With autoUpdate every

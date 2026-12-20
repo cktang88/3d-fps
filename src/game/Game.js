@@ -1534,7 +1534,7 @@ export class Game {
     }
     if (!window.__qaSkipRender) {
       if (scene) scene._botDrawFrame = this.frame;
-      try { this.renderer.render(dt, lowHealth, this.viewmodel.holder.visible); }
+      try { this.renderer.render(dt, lowHealth, this.viewmodel.holder.visible, this.currentWeapon?.adsT); }
       finally { if (scene) scene._botDrawFrame = undefined; }
     }
     if (backdrop) {

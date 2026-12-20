@@ -4,11 +4,13 @@
 // node tools/qa/traverse.mjs range --width=1280 --quality=2
 // node tools/qa/traverse.mjs range --width=960 --height=320 --frames=8,20,23,24,60
 // node tools/qa/traverse.mjs breach --fsr=balanced --vm=output --optic=holo
+// node tools/qa/traverse.mjs range --camera=action --no-shutter
 // node tools/qa/traverse.mjs breach --trace
 // node tools/qa/traverse.mjs sunlight --time=day --weather=clear --trace
 // node tools/qa/traverse.mjs myWalk --file=./walk.json --trace
 // ffmpeg -framerate 24 -i tools/qa/results/<id>/%04d.png -pix_fmt yuv420p take.mp4
 import { execFileSync } from 'node:child_process';
+import { cameraProfiles, defaultCamera } from '../../src/render/CameraProfiles.js';
 import { ATTACHMENTS, WEAPONS } from '../../src/game/weapons/WeaponDefs.js';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -166,6 +168,8 @@ async function setup({ map, start, mode='explore', path }, fps, time, weather, s
     trace.push({ frame:cursor, feet:p.position.toArray(), eye:g.renderer.camera.position.toArray(),
       stance:p.height, grounded:p.grounded, mantle:!!p.mantle, climb:p.mantle?.type, points:g.mode.range?.points,
       weapon:g.currentWeapon?.id, state:g.currentWeapon?.state, ammo:g.currentWeapon?.ammo,
+      sensor:!window.__qaSkipRender ? {turn:g.renderer.lens.shutter.rotation.toArray(),
+        meter:g.renderer.renderer.toneMappingExposure, field:g.renderer.grade.uniforms.get('useCameraField').value} : undefined,
       hp:p.health, smokes:g.smokes, grenades:g.grenades,
       roster:g.bots.length?g.bots.map(b=>[b.team,b.health,...b.position.toArray()]):undefined,
       ads:g.currentWeapon?.adsT, panes:g.glass?.broken, exposure:g.renderer.hdrExposure,
@@ -189,7 +193,7 @@ async function setup({ map, start, mode='explore', path }, fps, time, weather, s
       g.effects.impact=impact;
       const r=g.renderer;
       return {fps,trace,impacts,conditions:g.level.conditions ?? 'preview',sunDir:g.level.sunDir.toArray(),
-        camera:{response:r.grade.uniforms.get('cameraResponse').value.toArray(),
+        camera:{profile:g.settings.cameraProfile, shutter:g.settings.cameraShutter, response:r.grade.uniforms.get('cameraResponse').value.toArray(),
           fsr:r.fsrPass.enabled, output:!!(r.fsrPass.enabled&&r.fsrPass.viewmodel&&!r.viewPass.enabled),
           size:[r.renderer.domElement.width,r.renderer.domElement.height]}};
     },
@@ -210,6 +214,8 @@ if (!route.map || !validStart ||
   throw Error('Each route needs a map, [x,y,z,yaw,pitch] start and [frames,yaw,pitch,...keys] path steps');
 }
 const {stride='1',quality='1',width='960',height=Math.round(+width*9/16),fsr='off',time='day',weather='clear',vm='internal',optic}=options;
+const camera = options.camera ?? defaultCamera;
+if (!Object.hasOwn(cameraProfiles,camera)) throw Error('Unknown camera profile');
 const trace = args.includes('--trace');
 if (!Number.isInteger(+stride) || +stride<1) throw Error('Stride must be positive');
 if (!['off','quality','balanced','performance'].includes(fsr) || !['output','internal'].includes(vm))
@@ -220,7 +226,10 @@ if (optic && (!WEAPONS.m4.attachments.includes(optic)||ATTACHMENTS[optic]?.slot!
 const count=route.path.reduce((n,[steps])=>n+steps,0);
 const job={map:route.map,match:false,w:+width,h:+height,tag:name+'Walk',
   bootSettings:{quality:+quality,qualityAuto:false,adaptiveQuality:false,dynamicRes:false,fpsCounter:false,
-    upscaling:fsr,upscalingAuto:false,fsrViewmodel:vm,
+    upscaling:fsr,upscalingAuto:false,fsrViewmodel:vm,cameraProfile:camera,
+    // Sparse screenshots skip intermediate draws. Their rotation delta
+    // spans multiple simulation steps, so do not treat it as a shutter.
+    cameraShutter:!trace && +stride===1 && !options.frames && !args.includes('--no-shutter'),
     loadout:{primary:'m4',secondary:'p226',attachments:optic?{m4:{optic}}:{}}},
   setup:'('+setup+')('+[route,fps,time,weather,'time' in options || 'weather' in options].map(x=>JSON.stringify(x)).join(',')+')',
   views:[],script:trace?'window.take.run()':'window.take.finish()'};

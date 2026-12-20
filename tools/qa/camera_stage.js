@@ -1,0 +1,108 @@
+// Browser fixture for camera_gl.mjs. Float measurements before display encoding.
+import * as T from 'three';
+import { EffectPass } from 'postprocessing';
+import { GradeEffect, LensEffect } from '../../src/render/Renderer.js';
+import { cameraProfiles } from '../../src/render/CameraProfiles.js';
+import { FsrPass } from '../../src/render/Fsr.js';
+
+function testTexture(width,height,value) {
+  const data = new Uint16Array(width * height * 4);
+  const half = T.DataUtils.toHalfFloat;
+  const one = half(1);
+  for (let y=0, i=0;y<height;y++) for (let x=0;x<width;x++,i+=4) {
+    const v=half(value(x,y));
+    data[i]=data[i+1]=data[i+2]=v;
+    data[i+3]=one;
+  }
+  const texture=new T.DataTexture(data,width,height,T.RGBAFormat,T.HalfFloatType);
+  texture.minFilter=texture.magFilter=T.LinearFilter;
+  texture.needsUpdate=true;
+  return {texture,width,height};
+}
+
+export function run() {
+  const r=new T.WebGLRenderer({preserveDrawingBuffer:true});
+  const cam=new T.PerspectiveCamera(70, 1.5, .01, 100);
+  const blank=testTexture(1,1,()=>0);
+  const lens=new LensEffect(blank,blank.texture);
+  const grade=new GradeEffect(lens.field);
+  const lPass=new EffectPass(cam,lens), gPass=new EffectPass(cam,grade);
+  const w=960, h=640;
+  const target=new T.WebGLRenderTarget(w,h,{type:T.FloatType,depthBuffer:false});
+  for (const pass of [lPass,gPass]) {
+    pass.initialize(r,false,T.HalfFloatType);
+    pass.setSize(w,h);
+  }
+  const line=testTexture(w,h,x=>x===w/2?1:0);
+  function row(pass,source) {
+    pass.render(r,source,target,1/60);
+    const data=new Float32Array(source.width*4);
+    r.readRenderTargetPixels(target,0,source.height/2,source.width,1,data);
+    return data.filter((_,i)=>i%4===0);
+  }
+  const sum=a=>a.reduce((u,v)=>u+v,0);
+  const count=a=>a.filter(v=>v>1e-4).length;
+  lens.shutter.update(cam,1/60,true,false);
+  const rest=row(lPass,line);
+  cam.rotateY(.02);
+  lens.shutter.update(cam,1/60,true,false);
+  const turn=row(lPass,line);
+  lens.shutter.update(cam,0,true,false);
+  const reset=row(lPass,line);
+  const shutterExtra=count(turn)-count(rest);
+  const energyError=Math.abs(sum(turn)-1);
+  const resetError=Math.max(...reset.map((v,i)=>Math.abs(v-rest[i])));
+
+  const width=192, height=120;
+  r.setSize(width,height,false);
+  target.setSize(width,height);
+  for (const pass of [lPass,gPass]) pass.setSize(width,height);
+  const split=testTexture(width,height,x=>x<width/2 ? .03125 : .5);
+  const gray=testTexture(width,height,()=>1);
+  const mid=testTexture(width,height,()=>.125);
+  const neutralError=Math.abs(row(gPass,gray)[0]-.88056862);
+  const base=row(gPass,split);
+  grade.look=cameraProfiles.action;
+  const dayShadow=row(gPass,split)[0]/base[0];
+  grade.setNight(true);
+  const night=row(gPass,split)[0];
+  grade.look=cameraProfiles.mirrorless;
+  const nightShadow=night/row(gPass,split)[0];
+  grade.setNight(false);
+
+  grade.look=cameraProfiles.phone;
+  lens.usePhone=true;
+  row(lPass,split);
+  const local=row(gPass,split);
+  const shadowGain=local[width/4]/base[width/4];
+  const highlightGain=local[3*width/4]/base[3*width/4];
+  r.toneMappingExposure=2;
+  row(lPass,split);
+  r.toneMappingExposure=1;
+  const fieldDrift=Math.max(...row(gPass,split).map((v,i)=>Math.abs(v-local[i])));
+
+  const fsr=new FsrPass();
+  fsr.setOutputSize(width,height);
+  const scene=new T.Scene(), camera=new T.OrthographicCamera(-1,1,1,-1,.01,4);
+  camera.position.z=1;
+  const card=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({color:new T.Color(.125,.125,.125)}));
+  scene.add(card);
+  fsr.viewmodel={grade,camera,scene,vignette:{offset:.38,darkness:0}};
+  let pathError=0;
+  for (const look of Object.values(cameraProfiles)) for (const dark of [false,true]) {
+    grade.look=look;
+    grade.setNight(dark);
+    const ref=row(gPass,mid);
+    fsr.render(r,mid);
+    const gl=r.getContext(), pixel=new Uint8Array(4);
+    for (const x of [32,96,160]) {
+      gl.readPixels(x,height/2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+      const expected=new T.Color(ref[x],0,0).convertLinearToSRGB().r;
+      pathError=Math.max(pathError,Math.abs(pixel[0]/255-expected));
+    }
+  }
+  for (const o of [lPass,gPass,target,fsr,card.geometry,card.material,line.texture,split.texture,
+    mid.texture,gray.texture,blank.texture,r]) o.dispose();
+  return {neutralError,shutterExtra,energyError,resetError,shadowGain,highlightGain,
+    fieldDrift,dayShadow,nightShadow,pathError};
+}

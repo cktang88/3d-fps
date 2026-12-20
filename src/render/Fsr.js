@@ -1,3 +1,4 @@
+import { sensorExposure } from './CameraProfiles.js';
 import { cameraGrade } from './CameraGrade.js';
 import * as THREE from 'three';
 import { Pass } from 'postprocessing';
@@ -163,6 +164,7 @@ vec3 fetch(ivec2 p) {
 vec3 sRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 
 ${cameraGrade}
+${sensorExposure}
 
 #define FSR_RCAS_LIMIT (0.25 - (1.0 / 16.0))
 void main() {
@@ -192,8 +194,8 @@ void main() {
   if (vmOn > 0.5) {
     vec4 vm = texelFetch(tVm, sp, 0);
     if (vm.a > 0.0) {
-      vec3 g = grade(vm.rgb);
       vec2 uv = (vec2(sp) + 0.5) / size;
+      vec3 g = grade(exposeSensor(vm.rgb, uv));
       float dv = distance(uv, vec2(0.5));
       g *= smoothstep(0.8, vigOffset * 0.799, dv * (vigDarkness + vigOffset));
       lin = lin * (1.0 - clamp(vm.a, 0.0, 1.0)) + g;
@@ -219,6 +221,7 @@ export class FsrPass extends Pass {
     this.rcasMat = raw(RCAS_FRAG, {
       tInput: { value: null }, size: { value: new THREE.Vector2(1, 1) }, sharp: { value: 1 }, perceptual: { value: 1 },
       vmOn: { value: 0 }, tVm: { value: null },
+      cameraCurve: { value: new THREE.Vector4() }, cameraField: { value: null }, useCameraField: { value: false },
       cameraResponse: { value: new THREE.Vector3() }, vigOffset: { value: 0.38 }, vigDarkness: { value: 0.3 },
     });
     this.fullscreenMaterial = this.easuMat;
@@ -277,7 +280,11 @@ export class FsrPass extends Pass {
       sm.autoUpdate = au; sm.needsUpdate = nu;
       r.autoClear = ac; r.setClearColor(cc, ca); vm.scene.background = bg;
       ru.tVm.value = rt.texture; ru.vmOn.value = 1;
-      ru.cameraResponse.value.copy(vm.grade.uniforms.get('cameraResponse').value);
+      const response = vm.grade.uniforms;
+      ru.cameraResponse.value.copy(response.get('cameraResponse').value);
+      ru.cameraCurve.value.copy(response.get('cameraCurve').value);
+      ru.cameraField.value = response.get('cameraField').value;
+      ru.useCameraField.value = response.get('useCameraField').value;
       ru.vigOffset.value = vm.vignette.offset; ru.vigDarkness.value = vm.vignette.darkness;
     } else ru.vmOn.value = 0;
     ru.tInput.value = src;

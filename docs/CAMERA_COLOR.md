@@ -1,8 +1,10 @@
 # Camera color
 
+Choose **Camera** in the graphics settings. **Action** is the default. **Mirrorless** preserves the original measured result on this page. **Phone** uses a local exposure field. These are rendering choices inspired by different capture conditions. No proprietary camera response was extracted. For the latest controls and measurements, see [the camera comparison](#three-camera-settings).
+
 At Saffron’s clock tower, hold the camera still and compare the blue sky with the shaded shopfront. The first camera revision brightened the scene. Across 42 views the distance between dark and bright surfaces narrowed slightly. Changing exposure alone barely affected that distance.
 
-[CameraGrade.js](../src/render/CameraGrade.js) now gives midtones more contrast. On those same inputs, the median span between the 5th and 95th percentiles of display brightness rose from 168 levels in the original game to 186 in the final version. Strong colors became less intense in most views. Separate adjustments recover color in shadows and yellow paint. Gray input stays neutral, so light from the sky, walls and fixtures supplies the color casts.
+[CameraGrade.js](../src/render/CameraGrade.js) now gives midtones more contrast. On those same inputs, the median span between the 5th and 95th percentiles of display brightness rose from 168 levels in the original game to 186 with Mirrorless. Strong colors became less intense in most views. Separate adjustments recover color in shadows and yellow paint. Gray input stays neutral, so light from the sky, walls and fixtures supplies the color casts.
 
 ## Reading the comparison
 
@@ -108,3 +110,47 @@ node --test tools/qa/camera_lut.test.mjs tools/qa/fsr_toe.test.mjs
 4. The result is display-linear sRGB. Apply the sRGB transfer once when writing to the display. Finished screenshots and JPEGs have already discarded HDR information. The table omits exposure adaptation, spatial effects, vignette, damage, antialiasing and sharpening.
 
 The 65³ grid’s 95th percentile maximum channel error was 0.318 display levels by day and 0.415 at night over 9,676,800 game pixels. Peaks reached 3.21 and 2.67 levels respectively. [See verification details](CAMERA_STUDY.md#shader-and-table-verification) before exporting a changed shader.
+
+
+## Three camera settings
+
+All three settings use the same measured tone curve. They share the scene meter, sky, white point, health response and the final screen encoding. The same uniforms reach the world and the weapon, including when the weapon is drawn at output resolution with FSR. The labels identify the look and controls. The measured files span several camera models and lighting conditions.
+
+* **Mirrorless** keeps the global reference from the [camera study](CAMERA_STUDY.md). The older color gallery calls this response *Final*.
+* **Action** increases contrast around middle gray before the highlight shoulder. The extra gain in daylight is 0.20 times the base-two logarithm of the scaled luminance divided by 1.1, minus 0.115 stops, limited to ±0.62 stops. In the terminal use 0.105 for the slope, add 0.005 and stay between −0.26 and +0.55 stops. Retain 78% of the post-compression chroma in daylight and 86% at the terminal. The sharpening control uses 65% of the normal gain.
+* **Phone** meters the scene in 48 × 30 cells and evaluates a broad gain field in 24 × 15 cells. Each cell sees a neighbourhood with standard deviations 11.25% of the frame width and 15% of its height. Smooth deviations from the whole frame before applying a gentle top-to-bottom correction in stops. The combined change is bounded between −0.32 and +0.38. Chroma rises by 5.5%. The GPU does this in two small draws before the weapon enters the image. Both weapon paths sample the same field. This is a single-exposure approximation to broad spatial adjustments. It cannot recover a clipped sensor signal or perform multi-frame fusion.
+
+### Why the phone adjustment is separate
+
+In twelve phone DNG files, applying the profile gain maps to one gray value produced a median spatial spread of about 0.72 stops between the 5th and 95th percentiles. To test whether a low-frequency model helps, fit a monotonic conversion on alternating 64-pixel tiles, predict the other tiles and exclude clipped values and samples outside the fitted range. Keep four images per camera family separate when choosing coefficients. On those four phone pairs, median absolute display error fell from 2.90 to 2.46 levels. With the same correction the mirrorless result worsened from 1.07 to 1.40 and the DSLR result from 2.20 to 2.55. Each group is small and the scenes differ. This supports offering the adjustment separately.
+
+### Same light, different response
+
+The following is a controlled replay of 42 earlier 640 × 360 linear inputs with the same meter, vignetting and no weapon, HUD or grain. The monitor and signage in those earlier frames have since changed. These are simulated changes before the display sharpening pass. The phone estimate uses area averages and a full Gaussian reference blur. The live version uses sparse GPU sampling. Values are medians across frames. The span is measured within each image before taking its median. Dark pixels have display Y′ below 16. White pixels have all three codes at least 245. C90 is 100 times the 90th percentile OKLab chroma.
+
+| Camera | Y′ 05 | Y′ 50 | Y′ 95 | Span | C90 | Dark | White |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mirrorless | 22.90 | 92.20 | 218.28 | 185.58 | 5.10 | 1.57% | 0.24% |
+| Action | 15.26 | 82.11 | 225.19 | 201.28 | 3.78 | 5.61% | 0.65% |
+| Phone | 24.07 | 94.34 | 216.83 | 182.56 | 5.42 | 1.39% | 0.18% |
+
+Among seven night views, the strongest tested contrast variant put 31.8% of the pixels below 16. Action reduced that to 15.77%. Mirrorless measured 10.75%. Check the dark railings and wet platforms while moving. Bright lamps, signs and the sky alone can make a dark view score well on a contrast metric.
+
+### Turning and aiming
+
+**Motion blur** only affects the Action camera. It uses the camera's rotation over the last step to integrate five symmetric samples of the current world image. The nominal interval is 1/110 second by day and 1/72 second in the terminal. At most six source pixels separate the exposure endpoints. Reduce camera motion, aiming, a pause, a cut or a sudden zoom suppresses the effect. There is no history texture to smear across a cut. This does not blur the HUD, sight or hands and does not simulate independently moving subjects or camera translation.
+
+The WebGL fixture checks a one-pixel line and a split illumination field. The test turn adds four lit pixels at 960 × 640. The integral of the line differs by 0.0000062 or less, with zero residual after reset. A dark constant patch next to a bright one gained about 17% in the phone setting. The bright patch lost about 5%. In an output-resolution FSR composite a flat card matched the native grade within 0.002 in encoded RGB. Re-run these checks alongside the visual review.
+
+```sh
+node tools/qa/camera_gl.mjs
+node --test tools/qa/camera*.test.mjs tools/qa/fsr_toe.test.mjs tools/qa/quality_settings.test.mjs
+node tools/qa/map_photo.mjs depot southeast office --native=1080 --camera=all
+node tools/qa/map_photo.mjs tideway hall walk --native=1080 --camera=all
+node tools/qa/traverse.mjs intake --camera=action
+node tools/qa/traverse.mjs intake --camera=action --no-shutter
+node tools/lighting/export_camera.mjs --action /tmp/ironline-action
+node tools/lighting/export_camera.mjs --check --action /tmp/ironline-action
+```
+
+The action tables include only the global daylight and night transformations. The spatial field, motion integration, sharpness and simulation are separate. Use the same input shaper and linear output convention as above. For a matched historical shot, explicitly select `--camera=mirrorless`. Keep the pose, weather, resolution and quality unchanged.

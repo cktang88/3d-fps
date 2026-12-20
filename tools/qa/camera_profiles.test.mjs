@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import { cameraProfiles } from '../../src/render/CameraProfiles.js';
+import { dayResponse, nightResponse } from '../../src/render/CameraGrade.js';
+import { PhoneExposure, Shutter } from '../../src/render/Sensor.js';
+import { cubeText, develop } from '../lighting/export_camera.mjs';
+import { nativeFrame } from './native_frame.mjs';
+
+const close=(a,b,tolerance=1e-6)=>assert.ok(Math.abs(a-b)<tolerance,`${a} vs ${b}`);
+test('30–240 Hz give the same turn width, including roll, a tilted camera and a quaternion sign flip',()=>{
+  for (const rate of [30,60,90,120,144,240]) for (const night of [false,true]) {
+    const v=new Shutter(), camera=new PerspectiveCamera(54,2.35,.01,100);
+    camera.rotateX(.4).rotateY(1.2).rotateZ(-.2);
+    const dt=1/rate, axis=new Vector3(.17,.83,.41).normalize();
+    const speed=26*Math.PI/180, expected=speed/(night?72:110);
+    const step=new Quaternion().setFromAxisAngle(axis,speed*dt);
+    v.update(camera,dt,true,night);
+    assert.equal(v.rotation.length(),0);
+    for (let j=0;j<rate;j++) {
+      camera.quaternion.multiply(step);
+      if (j%2) camera.quaternion.fromArray(camera.quaternion.toArray().map(x=>-x));
+      v.update(camera,dt,true,night);
+      close(v.rotation.dot(axis),expected);
+      close(v.rotation.length(),expected);
+    }
+    close(v.projection.x,camera.projectionMatrix.elements[0]);
+    close(v.projection.y,camera.projectionMatrix.elements[5]);
+  }
+});
+
+test('disabled shutter, zero dt, a stall, map cut, teleport and zoom cannot leave stale motion',()=>{
+  const v=new Shutter(), p=new PerspectiveCamera(73,1.6,.02,90);
+  const step=(dt=1/60,on=true,night=false)=>{
+    p.rotateY(.012);
+    v.update(p,dt,on,night);
+    return v.rotation.length();
+  };
+  for (const dt of [0,NaN,.3,-1]) {
+    step(); assert.ok(step()>0);
+    assert.equal(step(dt),0);
+    assert.equal(step(),0);
+  }
+  assert.ok(step()>0);
+  assert.equal(step(.01,false),0);
+  assert.equal(step(),0);
+  assert.ok(step()>0);
+  p.position.x+=8;
+  assert.equal(step(),0);
+  p.rotateY(1);
+  assert.equal(step(),0);
+  p.fov=34; p.updateProjectionMatrix();
+  assert.equal(step(),0);
+  assert.ok(step()>0);
+  assert.equal(step(1/60,true,true),0);
+});
+
+test('phone metering uses two small draws, releases inputs and restores the previous target on error',()=>{
+  const meter=new PhoneExposure(), original={}, input={};
+  let current=original;
+  const seen=[];
+  const renderer={
+    toneMappingExposure:1.4,
+    getRenderTarget:()=>current,
+    setRenderTarget:t=>{current=t;},
+    render:()=>seen.push([current.width,current.height]),
+  };
+  assert.equal(meter.render(renderer,input),meter.blur.target.texture);
+  assert.equal(current,original);
+  assert.deepEqual(seen,[[48,30],[24,15]]);
+  assert.equal(meter.down.material.uniforms.meter.value,1.4);
+  renderer.render=()=>{throw Error('abort');};
+  assert.throws(()=>meter.render(renderer,input),/abort/);
+  assert.equal(current,original);
+  assert.equal(meter.down.material.uniforms.source.value,null);
+  meter.dispose();
+});
+
+test('Action keeps neutral order and reaches the same curve through its LUT grid',()=>{
+  const { action,phone }=cameraProfiles;
+  for (const [name,response] of [['day',dayResponse],['night',nightResponse]]) {
+    let prev=-1;
+    for (let i=-22*128;i<=10*128;i++) {
+      const v=2**(i/128);
+      const [r,g,b]=develop([v,v,v],response,action);
+      assert.ok(r>=prev-1e-9 && r>=0 && r<=1);
+      close(r,g); close(g,b); prev=r;
+    }
+    const n=9, entries=cubeText(name,n,action).trim().split('\n').slice(5);
+    const x=i=>(2**(13*i/(n-1))-1)/64;
+    assert.equal(entries.length,n**3);
+    let i=0;
+    for(let b=0;b<n;b++)for(let g=0;g<n;g++)for(let r=0;r<n;r++){
+      const actual=entries[i++].split(' ').map(Number);
+      const expected=develop([x(r),x(g),x(b)],response,action);
+      actual.forEach((v,j)=>close(v,expected[j],6e-9));
+    }
+  }
+  assert.throws(()=>cubeText('day',2,phone),/global/);
+});
+
+test('photo comparisons capture all looks at a common calibrated resolution and log the live uniforms',()=>{
+  const view={name:'booth',frames:5,x:8,yaw:1,eval:'__game.ambience.time=0',read:'[10]'};
+  const job={tag:'trial',views:[view],bootSettings:{}};
+  nativeFrame(job,['--native=2160','--camera=all']);
+  assert.deepEqual(job.views.map(v=>v.name),['booth-mirrorless','booth-phone','booth-action']);
+  assert.equal(job.w,3840); assert.equal(job.h,2160);
+  const r={upscaling:'off',outputSize:job,internalSize:job,grade:{uniforms:new Map()},
+    lens:{shutter:{rotation:new Vector3()}},sharpen:{uniforms:new Map([['sharpness',{value:.5}]])},
+    applySettings(){}};
+  for(const k of ['cameraResponse','cameraCurve']) r.grade.uniforms.set(k,{value:new Vector3()});
+  r.grade.uniforms.set('useCameraField',{value:false});
+  const g={renderer:r,settings:{},ambience:{}};
+  for(const v of job.views) {
+    assert.equal(v.x,8); assert.equal(v.yaw,1);
+    Function('__game',v.eval)(g);
+    const sample=Function('__game','return '+v.read)(g);
+    assert.equal(sample.profile,v.name.split('-')[1]);
+    assert.deepEqual(sample.view,[10]);
+  }
+  assert.throws(()=>nativeFrame(job,['--camera=constructor']),/camera/);
+});

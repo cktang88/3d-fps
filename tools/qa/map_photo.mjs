@@ -1,5 +1,5 @@
 import {nativeFrame} from './native_frame.mjs';
-// node tools/qa/map_photo.mjs keel [westSpawn winch ...] [--clay] [--default] [--joins | --study] [--native=1080|2160]
+// node tools/qa/map_photo.mjs keel [westSpawn winch ...] [--clay] [--default] [--joins | --study] [--native=1080|2160] [--camera=mirrorless|phone|action|all]
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {views,cameraPose} from '../../src/world/MapViews.js';

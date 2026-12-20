@@ -32,6 +32,7 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Fourth release through `f3c228d`. The archived office, vineyard, station, market, shipyard and plant changes passed 938 tests and a production build. Verified GitHub main.
 - [x] Fifth release through `8631fe4`. All 953 checks passed in the archive, followed by the production build. Verified GitHub main.
 - [x] Sixth release through `9a32eab`. All 964 archive tests passed. Built the production bundle and verified GitHub main.
+- [x] Seventh release through `c633796`. All 998 tests passed alongside the route artifact and production build. Verified GitHub main. This contains the first S4 response, before selectable profiles.
 - [x] Study [photographic differences](PHOTOGRAPHIC_REALISM.md), including the developer reports, 77 location photos, 14 selected Bodycam press images, camera trajectories and the first inspection of surface scale.
 - [x] Measure the revised response on 36 matched device pairs and 42 game views. Review black loss at the tram and compare the high-key snow.
 - [x] Rebuild Depot's four dispatch applications. Verify the common shipment, switch and carton records. Measure shelf and unit loads using the scanned model bounds.
@@ -45,15 +46,36 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [ ] Inspect bike, shutter, ticket slot, downlight, payment pad and rack detail at metre and sub-metre distance. Include a reverse view to distinguish overlap in the picture from contact in the world.
 - [ ] Check the reflection silhouette in motion across thin beams at Keel and the new stair lighting at Caldera.
 - [ ] Check the remaining hall, pier and lobby plates, the ticket terminals and reachable stair returns. Verify lighting after the cases were removed.
+- [x] Remove the six arrows, split lane markings and flashing studs in the covered quay. Remove the second bank of lights at ankle level, their reflected images and the extra wall washes. Keep tread edges and a narrow recessed strip over the 42 mm handrail.
+- [x] Use one model for lobby and concourse ticket controls. Test the full height of each touch target, the physical return pocket, 16 PIN keys, the service notice and the four outside machines. Check all 64 spokes against the two tyre profiles and the frame. Scan 256 passenger and service viewpoints and 90 street and harbour eyes for overlapping faces.
+- [x] Compare the Keel vents against a rain louver detail, measure the old 860 mm scan repeat and run the revised steel at the same texture scale. Verify all 14 pairs at the sloped face.
+- [x] Follow the Caldera intake route for 279 controller steps. In both directions compare the nearest surface and the cell visibility set at all 279 eyes. Include masked surfaces and glass.
+- [x] Check the first daylight display retake, measure its brightness alongside photographed information displays and compare a keyboard at 1080p with the source dimensions. Verify all four workstations.
+- [ ] Repeat the 4K key inspection on the finer moulds and 1 m wood scan. Check the oblique view through the office, the top of the casework, the mouse wheel and the seat facing the monitor.
+- [ ] Compare the Orchard bunches in front and back light and the fruit on the dish. Compare jar headspace, glaze, soil lines and the shadows between leaves in Saffron.
 - [x] Audit joins at triangle level in Depot. Classify intentionally offset paint separately. Repeat after wiring the workshop controls and attaching the notices.
 - [ ] Check brackets, cooling units, the radio mast, glazing and warehouse lighting from a playable height.
 - [ ] Start each site with bare walls. Justify every remaining sign with a specific action and viewer, remove navigational graphics, then measure its attachment and sightlines.
 - [ ] Verify physical wire, handle, pipe, rail, button, label and shutter dimensions at arm's reach. Check the freight geometry against real loaded and open containers.
-- [ ] Verify full native 1920 × 1080 shots for every map and inspect 3840 × 2160 detail. Compare the actual pixels with the low-resolution sweeps.
+- [x] Capture a first set of native 1920 × 1080 views on all six maps. Check actual internal and output resolution in the camera reads.
+- [ ] Inspect 3840 × 2160 detail on every map. Compare the actual pixels with the low-resolution sweeps and the retakes after the repairs.
 - [ ] Test how local exposure and shutter response behave across abrupt changes in brightness and direction. Verify performance and controls at each setting.
 - [x] Check the revised newsstand stock at shelf height, reconcile the status of 83 lockers with their payment station and find the seven construction details responsible for 38 coplanar overlaps near service counters. Recheck the revised hall at 204 eye positions.
-- [ ] Compare the closed tram doors in the shop reflection, the new book covers and physical drinks cabinet with their earlier frames. Verify the reader and knee clearances and the route back to the platform.
+- [x] Compare the closed tram doors in the shop reflection, the new book covers and physical drinks cabinet with their earlier frames. Verify the reader and knee clearances and the route back to the platform.
 - [ ] Refresh changed offline data for the revised maps, verify routes and spawn clearance, run the complete suite and production build again, and check the final branch.
+
+### Second measurements at player height
+
+- [x] Inspect the stacked Depot socket at native 4K. Visually confirm closure of the gap above the top rail and the new recesses. The matching rust on separate rails still needs work.
+- [x] Inspect all five active workshop views at 1080p. The gauge showed the office displays and forms. Check all 26 texture coordinates and the printed scale's radius.
+- [ ] Confirm the corrected dial and new mouse housing from the same cameras. Compare the wear masks after varying the paint on separate freight boxes.
+- [x] Check the rotation of the press handle, bearing and catch. Sample the pail's full lifting arc and test the curved paper against the preserve glass.
+- [x] Remove the ferry sign stand-offs and bare silver strip. Open the wall unit shroud, fix both brackets, test its 49 guard wires and look at the fan from both platforms.
+- [ ] Check the retake of the chiller, serving wells, upper wall and lettering at the ferry. Check the snow lip against Keel's wet platform.
+- [x] Sweep contrast and color on 42 frozen camera inputs. Recheck native and upscaled output with real shader draws, motion, light and abrupt resets. Confirm settings persist.
+- [ ] Compare the three camera responses during a real run. Estimate edge spread from matched photographs and look for banding in low light. Test reduced motion, scope and HUD stability.
+- [ ] Separate the visual response of blued steel, grips, black polymer and wood in first-person materials. Look for discontinuities across animation, field of view and reload.
+- [ ] Inspect breakable glass before and after impact from both sides. Review complete recorded passages and contact sheets for each map and repeat the release checks.
 
 ### Site checks
 

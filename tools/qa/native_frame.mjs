@@ -1,5 +1,11 @@
+import { cameraProfiles } from '../../src/render/CameraProfiles.js';
+
 // Enforce a physical pixel check on the internal target as well as the snapshot.
 export function nativeFrame(job, args) {
+  const camera=args.find(k=>k.startsWith('--camera='))?.slice(9);
+  if (camera !== undefined && camera !== 'all' && !Object.hasOwn(cameraProfiles,camera))
+    throw Error('Expected --camera=action, mirrorless, phone or all');
+  if (camera && camera !== 'all') job.bootSettings.cameraProfile = camera;
   const native=Number(args.find(k=>k.startsWith('--native='))?.split('=')[1] ?? 0);
   if(![0,1080,2160].includes(native))throw Error('Expected a native height of 1080 or 2160');
   if(native){
@@ -14,5 +20,28 @@ export function nativeFrame(job, args) {
         throw Error('Native-resolution check failed');
       return ${v.read};
     })()`;
+  }
+  // Keep the standing pose, lighting setup and post-processing resolution
+  // together. Record the actual shader controls used after each draw.
+  if (camera === 'all') {
+    if (args.includes('--pair') || args.includes('--clay')) throw Error('Compare one diagnostic at a time');
+    job.bootSettings.cameraProfile='mirrorless';
+    job.tag+='Cameras';
+    job.views=job.views.flatMap(v=>['mirrorless','phone','action'].map(key=>({
+      ...v, name:v.name+'-'+key,
+      eval:(v.eval || '')+`
+;{
+        const g=__game;
+        g.settings.cameraProfile='${key}';
+        g.renderer.applySettings();
+      }`,
+      read:`(()=>{
+        const r=__game.renderer, u=r.grade.uniforms;
+        return {view:${v.read || 'null'}, profile:__game.settings.cameraProfile,
+          meter:r.hdrExposure, response:u.get('cameraResponse').value.toArray(),
+          curve:u.get('cameraCurve').value.toArray(), field:u.get('useCameraField').value,
+          turn:r.lens.shutter.rotation.toArray(), sharp:r.sharpen.uniforms.get('sharpness').value};
+      })()`
+    })));
   }
 }
