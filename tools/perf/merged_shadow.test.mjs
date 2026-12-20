@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { compactVertices } from '../../src/render/CompactVertices.js';
 import { addMergedShadowProxy, lodReady, rigidLodTemplate, SHADOW_PROXY_LAYER } from '../../src/render/Lod.js';
 
 for (const skinned of [false, true]) test('merged ' + (skinned ? 'animated' : 'rigid') + ' shadow keeps the original triangles and bounds', async () => {
@@ -113,4 +114,22 @@ test('rigid batches compact visible vertices without moving shading or shadow bo
   }
   assert.equal(g.attributes.position.count, 4);
   assert.deepEqual([...g.index.array], [2, 3, 0, 0, 3, 2]);
+});
+
+test('shadow indexing preserves signed zero, every skin influence and element order', () => {
+  const g = new THREE.BufferGeometry();
+  const n = 180, attr = (size, f) => new THREE.Float32BufferAttribute(
+    Array.from({length:n}, (_,i) => f(i % 6)).flat(),size);
+  g.setAttribute('position', attr(3,i => [i===4 ? -0 : 0,1,0]));
+  g.setAttribute('skinIndex', attr(4,i => [i===1 ? 1 : 0,2,0,0]));
+  g.setAttribute('skinWeight', attr(4,i => i===2 ? [.5,.5,0,0] : [.25,.75,0,0]));
+  g.setIndex(Array.from({length:n},(_,i) => (i * 7) % n));
+  const expand = () => Object.values(g.attributes).map(a => {
+    const data = new Uint32Array(a.array.buffer);
+    return Array.from(g.index.array,i=>data.slice(i*a.itemSize,(i+1)*a.itemSize));
+  });
+  const before = expand();
+  compactVertices(g);
+  assert.equal(g.attributes.position.count,4);
+  assert.deepEqual(expand(),before);
 });

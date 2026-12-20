@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { compactVertices } from './CompactVertices.js';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -426,6 +427,9 @@ export function addMergedShadowProxy(root, maxTris, error = 0.02) {
   if (!geo) {
     geo = mergeShadowParts(root, parts, !!sk, maxTris, error);
     if (!geo) return null;
+    // Texture coordinates and shading normals often split a corner into
+    // several vertices. Only position and skinning reach the depth pass.
+    compactVertices(geo);
     geo.name = 'mergedShadowProxy';
     per.set(key, geo);
   }
