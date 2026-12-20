@@ -1,4 +1,6 @@
+import { terminal, terminalCell, terminals } from './DepotTerminal.js';
 import { forms, officePaper, fileIndex, labelRect, trackDisplay } from './DepotStationery.js';
+import { inputDevices, legends } from './DepotInput.js';
 import { officeHardware } from './DepotDispatch.js';
 
 // The room numbers on the street match the destination side of the door.
@@ -63,7 +65,6 @@ export const officeFiles = [
 
 const files = fileIndex(officeFiles);
 const ink = 0x23292d, steel = 0x808681, paper = 0xe0d4b8;
-const screens = ['reception', 'dispatch', 'shipping', 'control'];
 const records = [
   ['016','Steel coils','101','OUT','West yard'],
   ['911','Coal hoppers','302','IN','Service'],
@@ -85,12 +86,10 @@ function officeAtlas(c) {
     c.fillText(label,x,y,w);
   };
   const label = '#e1edf1', green = '#a4dfb9', amber = '#ffbd67', blue = '#83beca';
-  for (const [i,job] of screens.entries()) {
-    c.save();
-    c.translate((i%2)*404,1028+222*Math.floor(i/2));
+  for (const [i,job] of terminals.entries()) terminal(c,i,()=>{
     c.fillStyle='#101d27'; c.fillRect(0,0,396,212);
     c.fillStyle='#254354'; c.fillRect(0,0,396,32);
-    text(12,18,['DRIVER CHECK-IN','DISPATCH    /    TRANSFER','SHIPPING    /    LOT 165','NORTH YARD    /    SWITCHES'][i],18,label);
+    text(12,18,['Driver check-in','Current movements','Packing     /     Lot 165','Switch positions'][i],13,label);
     if (job==='reception') {
       text(18,60,'BOOKING REFERENCE',16,blue);
       c.fillStyle='#436371'; c.fillRect(17,76,361,46);
@@ -104,11 +103,11 @@ function officeAtlas(c) {
       for (const [j,[lot,goods,track,state,to]] of records.entries()) {
         const y=61+j*18;
         c.fillStyle=j===2?'#81432b':j%2?'#203b45':'#162e39'; c.fillRect(6,y-8,384,17);
-        text(12,y,lot,13,blue);
-        text(50,y,goods,13,label,129);
-        text(191,y,track,13,label);
-        text(246,y,state,13,j===2?amber:green);
-        text(299,y,to,13,label,89);
+        text(12,y,lot,11,blue);
+        text(50,y,goods,11,label,129);
+        text(191,y,track,11,label);
+        text(246,y,state,11,j===2?amber:green);
+        text(299,y,to,11,label,89);
       }
       c.fillStyle='#254354'; c.fillRect(0,182,396,30);
       text(12,197,'024  /  Inspect switch 203 before release',14,amber);
@@ -124,22 +123,8 @@ function officeAtlas(c) {
     } else {
       trackDisplay(c,text);
     }
-    c.restore();
-  }
-  // Full-size and staggered key groups survive minification as one print
-  // instead of several hundred subpixel, high-contrast box edges per desk.
-  c.fillStyle='#151919'; c.fillRect(0,808,396,146);
-  for (let r=0;r<6;r++) for(let k=0;k<17;k++) {
-    if ((r===5 && k>3 && k<10) || k===14 && r<4) continue;
-    const x=6+22.6*k+(k<14 && r>1 && r<5?(r-2)*3:0), y=814+23*r;
-    c.fillStyle=r===0?'#474b4d':'#3b4041';
-    c.fillRect(x,y,r===5&&k===3?156:20,20);
-    const legends=[' 1234567890-=  PS',' 1234567890-=  HI',' QWERTYUIOP[]  ED',' ASDFGHJKL;:   PU',' ZXCVBNM,./    ↑ ','              ←↓→'];
-    if (r===0) text(x+2,y+10,k===0?'Esc':k<13?'F'+k:['Pr','Sc','Pa','Del'][k-13],8,'#bbbeba',16);
-    else if (legends[r][k] && legends[r][k]!==' ') text(x+4,y+9,legends[r][k],10,'#bbbeba');
-    else if (r<5) { c.fillStyle='#969d99'; c.fillRect(x+4,y+6,9,2); }
-    c.fillStyle='#5b5e5e'; c.fillRect(x,y,19,1);
-  }
+  });
+  legends(c);
   officePaper(c,text);
   // Parcel sorting board. Keep its UVs separate from the office keyboards.
   c.fillStyle='#12212b'; c.fillRect(0,1478,396,212);
@@ -195,13 +180,13 @@ export function dressOffice(solid, box, inset, c) {
     }
     // The top rail fits between the uprights with a recessed weld line.
     slab(.72,-.105,0,.05,.08,.542,steel,'metal');
-    const index=screens.indexOf(job);
+    const index=terminals.indexOf(job);
     if(index>=0) {
       const lift = standing?.075:0, face=top+.286+lift;
       slab(.235,.012,-.179,.255,.024,.173,ink,'laminate',.009);
       slab(.235,.116+lift/2,-.198,.057,.21+lift,.041,0x353e43);
       slab(.235,.286+lift,-.166,.559,.319,.046,0x272d30,'laminate',.008);
-      inset(axis,face+.005,z-.141*s,.531,.284,index%2*404,1028+222*Math.floor(index/2),396,212,yaw,0,false);
+      inset(axis,face+.005,z-.141*s,.531,.284,...terminalCell(index),yaw,0,false);
       box(0x70e3b1,axis+.234*s,face-.149,z-.141*s,.01,.003,.003,0,true);
       // Rear ventilation slots, service sticker and power through the desk.
       for (let j=0;j<4;j++) slab(.235,.375+lift+.007*j,-.19,.298,.003,.004,0x11191c);
@@ -210,15 +195,7 @@ export function dressOffice(solid, box, inset, c) {
       solid.rod([gx,top,z-.296*s],[gx,top+.005,z-.296*s],.032,ink,'laminate');
       solid.pipe([[axis-.058*s,face-.106,z-.19*s],[axis-.073*s,top+.051,z-.249*s],
         [gx,top+.012,z-.296*s],[gx,top-.05,z-.296*s]],.005,ink,'laminate',6,9);
-      // A wired keyboard and a mouse to the right. The narrower station
-      // leaves enough room on the left for the driver to sign a document.
-      slab(.235,.013,.18,.412,.026,.154,0x21272b,'laminate',.008);
-      inset(axis,top+.027,z+.18*s,.404,.145,0,808,396,146,yaw,-Math.PI/2,true);
-      solid.pipe([[axis-.13*s,top+.013,z+.11*s],[gx-.03*s,top+.006,z-.04*s],
-        [gx,top+.012,z-.296*s]],.0028,ink,'laminate',5,7);
-      slab(.54,.002,.17,.174,.004,.216,0x374144);
-      slab(.542,.022,.18,.064,.037,.106,0x202628,'laminate',.016);
-      slab(.542,.039,.161,.008,.005,.024,0x63676b);
+      inputDevices(solid,desk,slab,inset);
     }
     officeHardware(solid,desk,slab,inset,index>=0);
     if (job==='reception' || job==='shipping' || job==='records') {
@@ -313,7 +290,7 @@ export function dressOffice(solid, box, inset, c) {
   solid.box(5.89,1.76,37.909,1.47,1.22,.04,0x4d4135,'wood');
   solid.box(5.89,1.76,37.883,1.421,1.17,.036,0xa37e57,'wood');
   for(const [i,x,y,j] of [[0,5.48,2.04,3],[1,6.22,2.07,4],[2,5.83,1.62,1],[3,6.17,1.52,2]]) {
-    inset(x,y,37.859,.252,.35,...forms[j],154,212,Math.PI,0,true);
-    solid.bolt(x,y+.15,37.854,.013,i===1?0xbf4828:0x366e74,0,0,-1);
+    inset(x,y,37.864,.21,.291,...forms[j],154,212,Math.PI,0,true);
+    solid.bolt(x,y+.133,37.864,.005,i===1?0xbf4828:0x366e74,0,0,-1);
   }
 }

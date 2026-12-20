@@ -1,7 +1,9 @@
+import { doorStation, controlLabels } from './DepotControls.js';
 import { dressOffice, officeCanopies } from './DepotOffice.js';
-import { displayMaterial } from './DepotStationery.js';
+import { displayMaterial, forms } from './DepotStationery.js';
 import { buildDepotWorks } from './DepotWorks.js';
 import { dressApproaches } from './DepotApproaches.js';
+import { shutter } from './DepotShutters.js';
 import { dressFreight } from './DepotFreight.js';
 import { ageSign } from './maps/Signage.js';
 import * as THREE from 'three';
@@ -33,7 +35,7 @@ export function dressDepot(level) {
     if (lit === true) {
       // White patch of the signage atlas, tinted by vertex color.
       const uv = g.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, .94, 1 - 1004 / sheet.height);
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, 963 / sheet.width, 1 - 1004 / sheet.height);
     }
     if (lit === 'print') printed.push(g);
     else illuminated.push(g);
@@ -47,29 +49,29 @@ export function dressDepot(level) {
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v(0,1,0), dir.normalize()));
     finish(g.translate(...start.lerp(end,0.5).toArray()), color);
   }
-  const signs = ['07  RECEIVING', 'OUTBOUND', '02  SERVICE', 'WEST  YARD',
-    'B  TRANSFER', '06  PARCELS', 'SECTOR  12', 'MAINTENANCE', 'KEEP CLEAR', 'POWER  03'];
+  // Spare cells are intentional. Keep the physical labels on a stable
+  // grid with the paperwork and control legends below.
+  const signs = {0:'07   RECEIVING', 2:'02   SERVICE', 5:'06   PARCELS',
+    7:'MAINTENANCE', 8:'KEEP CLEAR', 9:'DB  03'};
   const sheet = document.createElement('canvas');
-  sheet.width = 1024; sheet.height = 2048;
+  sheet.width = 2048; sheet.height = 2048;
   const c = sheet.getContext('2d');
   c.fillStyle = '#fff'; c.fillRect(0,0,sheet.width,sheet.height);
-  for (let id = 0; id < signs.length; id++) {
-    const accent = ['#ecb257','#77b6b3','#d88355'][id % 3];
+  for (const [key, name] of Object.entries(signs)) {
+    const id = Number(key);
     const x = id % 2 * 512, y = Math.floor(id / 2) * 160;
-    c.fillStyle = id === 8 ? '#712e1c' : '#19252a'; c.fillRect(x,y,512,160);
-    c.fillStyle = accent; c.fillRect(x+22,y+13,468,4);
-    c.fillRect(x+15,y+25,5,107);
-    c.font = 'bold 17px sans-serif';
-    c.fillText(['FREIGHT  /  INBOUND','PARCELS  /  COLLECTION','WORKSHOP  /  EAST','FREIGHT  /  WEST',
-      'YARD  /  CROSSING','OUTBOUND  /  SORT','PLATFORM  /  EAST','TRACK  /  ACCESS',
-      'LOADING  /  NO PARKING','SUBSTATION  /  EAST'][id],x+32,y+39,335);
-    c.fillStyle = '#eee3c8'; c.font = 'bold 65px sans-serif';
-    c.fillText(signs[id],x+29,y+105,451);
-    c.fillStyle = '#bcb39b'; c.fillRect(x+31,y+116,451,1);
-    c.font = 'bold 14px monospace';
-    c.fillText('IRONLINE   •   NORTH YARD      /      NY–0'+(31+id),x+32,y+137,342);
-    for (let j=0;j<37;j++) c.fillRect(x+383+2.7*j,y+123,1+((j*17+id)%5)*0.31,16);
-    ageSign(c,x,y,512,160,701+id,id===1?'enamel':'salt');
+    const ink = id === 8 ? '#7c3025' : '#282e30';
+    c.fillStyle = '#d9d7c9'; c.fillRect(x,y,512,160);
+    c.save();
+    c.strokeStyle = ink; c.lineWidth = 3; c.strokeRect(x+13,y+13,486,134);
+    c.fillStyle = ink; c.font = 'bold 66px sans-serif'; c.textAlign = 'center';
+    c.fillText(name,x+256,y+104,426);
+    for (const u of [27,485]) for (const v of [29,131]) {
+      c.fillStyle = '#504e46'; c.beginPath(); c.arc(x+u,y+v,4.3,0,2*Math.PI); c.fill();
+      c.fillStyle = '#c0bcb3'; c.fillRect(x+u-3,y+v-3,5,3);
+    }
+    c.restore();
+    ageSign(c,x,y,512,160,701+id,'enamel');
   }
   // Dedicated switch legend in the spare atlas column. Keep (963,1004)
   // white for all the illuminated trim sharing this texture.
@@ -77,49 +79,56 @@ export function dressDepot(level) {
   c.fillStyle='#292c26'; c.fillRect(897,811,118,35);
   print(914,811,85,33,'ROLL-UP','#eddfb7',21);
   for (const [i,word] of ['OPEN','HOLD','CLOSE'].entries())
-    print(945,848+35*i,67,30,word,'#352c22',18);
+    print(945,850+41*i,67,24,word,'#352c22',17);
   ageSign(c,894,808,124,157,33);
+  controlLabels(c);
+  // Supply the actual wall or beam face. The folded tray sits on it, with
+  // the enamel 2 mm proud of the metal. The same section fits both sizes.
   function plate(id,x,y,z,width,yaw = 0) {
     const h = width * 0.3125;
-    box(dark, x, y, z, width+0.1, h+0.1, 0.096, yaw);
+    const nx = Math.sin(yaw), nz = Math.cos(yaw);
+    box(dark,x+0.012*nx,y,z+0.012*nz,width+0.028,h+0.028,0.024,yaw);
     const g = new THREE.PlaneGeometry(width,h);
     const { uv } = g.attributes;
-    for (let j=0;j<4;j++) uv.setXY(j,(id%2*512+3+506*uv.getX(j))/1024,
+    for (let j=0;j<4;j++) uv.setXY(j,(id%2*512+3+506*uv.getX(j))/sheet.width,
       1-(Math.floor(id/2)*160+157-154*uv.getY(j))/sheet.height);
-    finish(g.rotateY(yaw).translate(x+Math.sin(yaw)*0.056,y,z+Math.cos(yaw)*0.056),0xffffff,'print');
-    // Folded edge and a run-off lip break up the box outline at grazing angles.
-    const nx = Math.sin(yaw), nz = Math.cos(yaw);
-    box(steel,x+0.06*nx,y+h/2+0.024,z+0.06*nz,width+0.15,0.021,0.15,yaw);
-    box(0x695241,x+0.05*nx,y-h/2-0.015,z+0.05*nz,width+0.04,0.023,0.04,yaw);
+    finish(g.rotateY(yaw).translate(x+nx*0.026,y,z+nz*0.026),0xffffff,'print');
+    if (width > 0.9) {
+      box(steel,x+0.022*nx,y+h/2+0.012,z+0.022*nz,width+0.035,0.007,0.044,yaw);
+    }
   }
-  // Thin ribbed storm drains with a painted setback. Recess strips run
-  // through the yard on both sides of the warehouse.
+  // Cast trench covers. Narrow drainage slots are stamped through a
+  // continuous cover, between the steel angle edges of the channel.
   function drain(x,z,length) {
-    box(0x11171b,x,0.007,z,length,0.012,0.48);
-    const n = Math.ceil(length / 0.22);
-    for (let i=0;i<n;i++) box(steel,x+length*((i+0.5)/n-0.5),0.014,z,0.108,0.013,0.42);
-    for (const s of sides) box(steel,x,0.009,z+s*0.257,length-0.03,0.013,0.044);
+    const y = .012;
+    box(0x414340,x,y,z,length,0.013,0.218);
+    for (const s of sides) box(steel,x,y+.006,z+s*.112,length-.03,.011,.014);
+    const n = Math.round(length / .50);
+    for (let i=0;i<n;i++) {
+      const u=x+length*((i+.5)/n-.5);
+      box(ink,u+length/(2*n)-.006,y+.007,z,.008,.003,.211);
+      for (let j=-4; j<=4; j++) {
+        const g=new THREE.PlaneGeometry(.022,.143).rotateX(-pi/2);
+        solid.add(g.translate(u+j*.052,y+.0075,z),i%5===2?0x242523:0x141613,'metal');
+      }
+    }
   }
   function hatch(x,z,w,d) {
     for (const s of sides) {
       box(yellow,x,0.008,z+s*d*0.5,w,0.01,0.105);
       box(yellow,x+s*w*0.5,0.008,z,0.105,0.01,d-0.12);
     }
-    for (let i=0;i<w-1.4;i++) box(yellow,x-w/2+0.74+i,0.009,z,0.21,0.01,d*1.12,0.53);
+    for (let i=0;i<w-1.4;i++) box(yellow,x-w/2+0.74+i,0.009,z,0.094,0.006,d*1.12,0.53);
   }
   officeCanopies(level,solid,box);
   // Gate motors and roof services facing the office yard.
-  for (const [x,id] of [[-17,8],[-5,2],[7,7],[19,5]]) {
+  for (const x of [-17,-5,7,19]) {
     box(dark,x,1.87,57.67,5.01,3.68,0.19);
-    for (let j=0;j<14;j++) {
-      // A few replaced slats have a colder finish. The lowest runs are
-      // darker where runoff collects under the lip of each sliding joint.
-      const tone = j < 2 ? 0x646257 : (j+id)%7 === 3 ? 0x9ca3a2 : (j%3 === 1 ? 0x858c89 : steel);
-      box(j===5 ? orange : tone,x,0.17+j*0.208,57.549,4.71,0.17,0.082);
-    }
+    shutter(solid,x,0.064,57.553,4.71,3.021,pi,0x86786a,true);
+    box(dark,x,.045,57.539,4.731,.069,.095);
     box(teal,x,3.93,56.36,5.62,0.15,3.1);
     box(dark,x,3.77,54.84,5.64,0.23,0.15);
-    plate(id,x,3.52,54.73,2.41,pi);
+    if (x===-5) plate(2,x,3.71,54.765,0.885,pi);
     for (const k of sides) {
       const u=x+k*2.46;
       box(orange,u,1.93,57.54,0.19,3.89,0.23);
@@ -131,21 +140,12 @@ export function dressDepot(level) {
     // The fixed post carries the operator and cable. The slats behind
     // can travel up to the drum without dragging the switch assembly.
     const post = x+2.46;
-    box(dark,post,1.54,57.383,0.15,0.39,0.104);
-    box(0x282b29,post,1.54,57.317,0.27,0.49,0.05);
-    solid.box(post,1.54,57.23,0.245,0.415,0.137,0x963d24,'paint',0.021);
-    inset(post,1.54,57.158,0.219,0.294,894,808,124,157,pi);
-    for (let i=0;i<3;i++) {
-      const u=post+0.059, y=1.586-i*0.065;
-      solid.rod([u,y,57.162],[u,y,57.138],0.029,steel,'metal',12);
-      solid.rod([u,y,57.14],[u,y,57.122],0.021,[0x327863,0xcd4225,0x322f28][i],'paint',12);
-    }
-    solid.pipe([[post,1.742,57.24],[post,1.82,57.24],[post,1.94,57.302],
-      [post,2.44,57.302],[post,2.57,57.322],[post,2.6,57.46]],0.021,0x827460,'metal',7,13);
-    box(steel,post,1.766,57.24,0.09,0.042,0.072);
-    for (const h of [2.09,2.4]) {
-      box(steel,post,h,57.352,0.09,0.042,0.17);
-    }
+    box(dark,post,1.283,57.406,0.151,0.217,0.049);
+    solid.box(post,1.283,57.334,0.147,0.196,0.102,0x794333,'paint',0.009);
+    doorStation(solid,inset,post,57.282,0,-1);
+    solid.pipe([[post,1.379,57.346],[post,1.46,57.346],[post,1.52,57.39],
+      [post,2.94,57.39],[post,3.06,57.403],[post,3.079,57.46]],0.012,0x827460,'metal',7,13);
+    for (const h of [1.64,2.31,2.78]) box(steel,post,h,57.406,0.044,0.017,0.067);
   }
   // An offset freight skid breaks up the long rear yard. Two independent
   // load colliders let the player look over the low end. The setback along
@@ -169,7 +169,8 @@ export function dressDepot(level) {
         member(steel,v(u,0.17,z-d/2+0.11),v(u,h-0.17,z+d/2-0.11),0.096,true);
         member(steel,v(u+0.019*s,h-0.17,z-d/2+0.11),v(u+0.019*s,0.17,z+d/2-0.11),0.096,true);
       }
-      if(h>2) plate(5,x,1.38,z+s*(d/2+0.047),1.45,s>0?0:pi);
+      // The handler checks the routing slip on the approach from the office.
+      if(h>2 && s<0) inset(x,1.36,z-d/2-0.003,0.21,0.297,...forms[7],154,212,pi);
     }
   }
   for (const s of sides) {
@@ -193,7 +194,7 @@ export function dressDepot(level) {
     const yaw=s*pi/2;
     box(dark,19.58*s,4.93,z,3.16,0.22,6.5);
     box(accent,21.14*s,4.79,z,0.15,0.26,6.62);
-    plate(0,s*21.28,4.45,z,3.43,yaw);
+    plate(0,s*21.215,4.756,z,1.12,yaw);
     for (const k of sides) {
       const u=z+k*2.98;
       box(accent,s*18.23,2.58,u,0.22,4.74,0.32);
@@ -206,7 +207,6 @@ export function dressDepot(level) {
     }
     hatch(s*27.61,z+4.19,11,1.64);
     drain(26*s,z-4.46,11.6);
-    plate(s<0?3:6,s*37.2,1.96,s<0?-40.82:-42.15,4.2,s<0?pi:0);
     hatch(s*38.7,s<0?-46.74:-38.61,9,1.91);
     for (const k of sides) {
       const x=s*(37.5+4.2*k);
@@ -217,13 +217,15 @@ export function dressDepot(level) {
     const x=37*s;
     for (let i=0;i<5;i++) {
       const u=x+6*(i-2);
+      if(Math.abs(u)===37 || Math.abs(u)===43) continue; // behind the two sheds
       box(dark,u,3.49,-57.59,0.23,3.91,0.22);
       box(dark,u,4.06,-57.26,0.24,0.24,1.12);
       member(steel,v(u,3.15,-57.6),v(u,4.06,-56.73),0.15,true);
       box(orange,u,4.28,-57.1,0.13,0.6,0.84);
       box(0xffbc72,u,3.91,-56.84,0.22,0.16,0.27,0,true);
-      if (i%2===1) {
-        plate(i===1?8:7,u,2.46,-57.34,2.67);
+      // Only the post beside the open access alley needs a warning.
+      if (Math.abs(u)===31) {
+        plate(8,u,1.82,-57.48,0.412);
         hatch(u,-55.9,5.82,1.86);
       }
     }
@@ -232,13 +234,6 @@ export function dressDepot(level) {
       member(red,v(u,2.72,-57.84),v(u,4.38,-57.11),0.198);
     }
     member(red,v(x-12,4.38,-57.11),v(x+12,4.38,-57.11),0.19);
-    for (const u of [-6.9,15.65]) {
-      plate(4,s*15.27,3.36,u,3.81,yaw);
-      for (const k of sides) {
-        box(dark,15.27*s,1.82,u+2.38*k,0.14,3.53,0.28);
-        for (let i=0;i<3;i++) box(yellow,15.36*s,0.38+i*0.48,u+2.38*k,0.06,0.21,0.27);
-      }
-    }
   }
   // Exposed masonry, temporary lighting and bent shoring at the west ruins.
   const brick=[0x984734,0x9a5e49,0x69372c,0x83675c];
@@ -280,15 +275,23 @@ export function dressDepot(level) {
     c.font='bold '+sz+'px sans-serif';
     c.fillText(word,u,v+h*0.8,w);
   }
+  // The yard bays are numbered 11–13. A and B belong to rack rows.
+  for (let j=0;j<3;j++) {
+    const u=562+j*108;
+    c.fillStyle='#e2e0d1'; c.fillRect(u,12,104,101);
+    print(u+11,22,81,78,String(j+11),'#262c2a',65);
+    ageSign(c,u,12,104,101,122+j);
+  }
   for(let j=0;j<6;j++) {
     const u=562+(j%3)*108, w=808+Math.floor(j/3)*105;
-    c.fillStyle=j<3?'#d88634':'#2e7181'; c.fillRect(u,w,104,101);
-    print(u+10,w+7,84,81,(j<3?'A':'B')+(1+j%3),'#fff2cd',65);
+    c.fillStyle='#d1cdbf'; c.fillRect(u,w,104,101);
+    print(u+10,w+7,84,81,(j<3?'A':'B')+(1+j%3),'#2f3231',65);
     ageSign(c,u,w,104,101,940+j);
   }
-  function inset(x,y,z,w,h,u,v,du,dv,yaw=0,pitch=0,print=true) {
-    const g = new THREE.PlaneGeometry(w,h), uv=g.attributes.uv;
-    for(let j=0;j<4;j++) uv.setXY(j,(u+2+(du-4)*uv.getX(j))/1024,
+  function inset(x,y,z,w,h,u,v,du,dv,yaw=0,pitch=0,print=true,round=false) {
+    const g = round ? new THREE.CircleGeometry(w/2,24) : new THREE.PlaneGeometry(w,h);
+    const uv=g.attributes.uv;
+    for(let j=0;j<4;j++) uv.setXY(j,(u+2+(du-4)*uv.getX(j))/sheet.width,
       1-(v+2+(dv-4)*(1-uv.getY(j)))/sheet.height);
     g.rotateX(pitch).rotateY(yaw).translate(x,y,z);
     (print ? printed : displays).push(g);
@@ -317,20 +320,20 @@ export function dressDepot(level) {
   box(ink,11.14,5.47,-37.28,1.68,0.32,1.47);
   member(steel,v(10.44,5.28,-37.28),v(11.83,5.28,-37.28),0.214);
   warehouseMotion(level, solid);
-  // Warm aisle markers contrast with the cooler light from the upper panes.
+  // Small shelf-end location codes match the bay references on the stock forms.
   for(let i=0;i<6;i++) {
     const x=-8+8*(i%3), z=i<3?-38.5:-32;
     for(const s of sides) {
-      box(orange,x+3*s,2.36,z,0.101,0.16,1.23);
-      box(ink,x+3.065*s,2.38,z,0.061,0.43,0.42);
-      inset(x+3.099*s,2.38,z,0.368,0.368,562+(i%3)*108,i<3?808:913,104,101,s*pi/2);
-      for(const y of [0.148,1.31,2.5]) box(yellow,x,y,z+s*0.592,5.99,0.059,0.028);
+      box(orange,x+3*s,2.36,z,0.054,0.089,1.207);
+      box(ink,x+3.036*s,2.36,z,0.022,0.164,0.171);
+      inset(x+3.049*s,2.36,z,0.157,0.153,562+(i%3)*108,i<3?808:913,104,101,s*pi/2);
+      for(const y of [0.148,1.31,2.5]) box(yellow,x,y,z+s*0.592,5.99,0.029,0.016);
       // Reflective inventory strips sit on a channel, with one barcode
-      // below each shelf. Only the row marker emits light here.
+      // below each shelf. Both labels are printed on the same stock.
       for(const u of [-1.47,1.47]) {
         box(ink,x+u,2.416,z+s*0.561,1.69,0.108,0.071);
         box(chalk,x+u,2.416,z+s*0.6,1.585,0.066,0.015);
-        inset(x+u,2.416,z+s*0.611,0.301,0.074,408,964,134,44,s>0?0:pi);
+        inset(x+u,2.416,z+s*0.611,0.171,0.043,408,964,134,44,s>0?0:pi);
       }
     }
   }
@@ -379,13 +382,13 @@ export function dressDepot(level) {
     for(let i=0;i<4;i++) box(ink,32.26,0.27+i*0.43,z,0.199,0.158,0.231);
   }
   for(const z of [-39.61,-39.78,-40.43]) {
-    member(steel,v(32.311,0.1,z),v(32.311,3.873,z),0.044);
-    for(const y of [0.431,2.999,3.671]) box(dark,32.282,y,z,0.181,0.067,0.143);
+    member(steel,v(32.311,0.1,z),v(32.311,3.873,z),0.018);
+    for(const y of [0.431,2.999,3.671]) box(dark,32.282,y,z,0.139,0.023,0.069);
   }
   box(dark,32.34,1.717,-40,0.26,1.252,1.437);
   box(steel,32.44,1.716,-40,0.118,1.17,1.354);
   for(let j=0;j<7;j++) box(ink,32.502,1.56+j*0.091,-39.747,0.073,0.046,0.678);
-  plate(9,32.39,2.69,-40,2.49,pi/2);
+  plate(9,32.499,1.414,-40,0.29,pi/2);
   box(0xfcc579,32.51,2.23,-40.44,0.032,0.071,0.216,0,true);
   box(0xbc4231,32.51,2.06,-40.44,0.041,0.131,0.18);
   // Rigid wall brackets carry both power and signal. The red drop pipes
@@ -548,7 +551,7 @@ export function dressDepot(level) {
   }
   buildDepotWorks(level, solid, box, plate, inset);
   dressFreight(level,solid);
-  dressApproaches(level,solid,box,plate,inset);
+  dressApproaches(level,solid,box,inset);
   solid.finish();
   const map=new THREE.CanvasTexture(sheet);
   map.colorSpace=THREE.SRGBColorSpace;
@@ -592,7 +595,7 @@ function warehouseMotion(level, solid) {
   const fall = 1.1, rig = [];
   for (const x of [-0.38, 0.38]) {
     for (const s of sides) {
-      const rope = cylinder(0.028, Math.hypot(fall, 0.17), 6);
+      const rope = cylinder(0.007, Math.hypot(fall, 0.17), 6);
       rig.push(tint(rope.rotateX(s * Math.atan2(0.17, fall)).translate(x, -fall/2, s*0.095), ink));
     }
     rig.push(tint(plate(0.23,0.4,0.36,x,-fall+0.03,0), yellow));

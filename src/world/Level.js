@@ -9,6 +9,7 @@ import { yardLines, crossover, switchId } from './DepotStationery.js';
 import { officeDesks, officeDoors, officeFiles } from './DepotOffice.js';
 import { dressDepot } from './DepotDetail.js';
 import { drySide } from './ContainerSkin.js';
+import { depotContainer, dryHeight } from './DepotContainer.js';
 import * as THREE from 'three';
 import { MAPS } from './Maps.js';
 import { build as caldera } from './maps/caldera.js';
@@ -484,7 +485,14 @@ export class Level {
         const last = i === steps - 1;
         const setback = opt.tread === 'grating' ? 0.006 : 0;
         if (last) c.addScaledVector(fwd, -(0.02 + setback) / 2);
-        this.box(opt.tread ?? mat, c.x, top - 0.03, c.z, width - 0.06, 0.06, sr + (last ? 0.02 - setback : 0.04), { rot: dirAngle, uv: 1, map: false, collide: false, nav: false });
+        const thick = opt.tread === 'grating' ? .034 : .045;
+        const detail = { rot: dirAngle, uv: 1, map: false, collide: false, nav: false };
+        this.box(opt.tread ?? mat, c.x, top-thick/2, c.z, width-.06, thick, sr+(last ? .02-setback : .04), detail);
+        // Seat the ends on brackets carried back to the sloping channel.
+        for (const k of [-1,1]) {
+          const seat = c.clone().addScaledVector(side, k*(width/2-.013));
+          this.box(mat,seat.x,top-thick-.006,seat.z,.104,.012,sr*.78,detail);
+        }
       }
     }
     // Shape a solid masonry wedge or a thin slab that leaves clearance under open stairs.
@@ -504,7 +512,12 @@ export class Level {
       for (const s of [-1, 1]) {
         const a = V(x, yBase - 0.1, z).addScaledVector(side, s * (width / 2 + 0.03));
         const b = a.clone().addScaledVector(fwd, run).add(V(0, rise, 0));
-        this.beam(mat, a.clone().add(V(0, 0.05, 0)), b.clone().add(V(0, 0.05, 0)), 0.06, 0.28, { uv: 1 });
+        this.beam(mat,a,b,.014,.229,{uv:1});
+        const offset = fwd.clone().multiplyScalar(-rise).add(V(0,run,0)).normalize();
+        for (const edge of [-1,1]) {
+          const q = offset.clone().multiplyScalar(.118);
+          this.beam(mat,a.clone().add(q),b.clone().add(q),.066,.010,{uv:1});
+        }
       }
     }
     if (opt.rail) {
@@ -523,6 +536,7 @@ export class Level {
   }
 
   container(x, z, rot, color = 'containerRed', y = 0, open = false, { fluted = false } = {}) {
+    if (this.isDepot) return depotContainer(this, x, z, rot, color, y, open);
     const L = 6.06, W = 2.44, H = 2.59, t = 0.06;
     const m = this.mats.get(color);
     const c = Math.cos(rot), s = Math.sin(rot);
@@ -832,8 +846,7 @@ export class Level {
     for (const zz of [-0.55, 8.55]) this.box('concrete', 0, 0.06, zz, B * 2 - 1, 0.12, 0.2, { uv: 1, map: false, collide: false, nav: false });
     // Road markings (worn).
     for (let x = -B + 3; x < B - 4; x += 6) this.roadPaint(x, x + 3, 4, 0.14);
-    // Leave a gap for the painted fork around the west transfer container
-    // in DepotApproaches. End the strip at the turn, before the obstruction.
+    // End the road marking where the transfer container closes this lane.
     this.roadPaint(-B + 1, B - 1, 0, 0.12, [-52.14, -45.4]);
     this.roadPaint(-B + 1, B - 1, 8.0, 0.12);
     // Concrete pads.
@@ -890,9 +903,9 @@ export class Level {
           g.applyMatrix4(new THREE.Matrix4().makeRotationY(-Math.atan2(dir.z, dir.x)).setPosition(mid));
           this.fencePanel(g, 6, 2.0);
           this.cyl('steel', a.clone().add(V(0, 1.95, 0)), b.clone().add(V(0, 1.95, 0)), 0.025, 6);
-          for (const k of [0.2, 0.45]) {
-            const off = inward.clone().multiplyScalar(-0.45 * (k / 0.45)), y = ph + 2.3 + 0.35 * (k / 0.45) - 0.12;
-            this.wire(V(p.x, y, p.z).add(off), V(q.x, y, q.z).add(off), 0.05, 0.008);
+          for (const k of [.20,.422]) {
+            const off = inward.clone().multiplyScalar(-k), y = ph + .2 + 2.05 + .4 * k/.45;
+            this.wire(V(p.x, y, p.z).add(off), V(q.x, y, q.z).add(off), .043, .003);
           }
         }
       }
@@ -960,17 +973,26 @@ export class Level {
       for (const s of [-0.95, -0.35, 0.95]) {
         const ip = armY.clone().addScaledVector(across, s).add(V(0, 0.06, 0));
         this.cyl('concrete', ip, ip.clone().add(V(0, 0.16, 0)), 0.035, 6, { r2: 0.05 });
-        ins.push(ip.clone().add(V(0, 0.17, 0)));
+        this.cyl('steel', ip.clone().add(V(0,.15,0)),ip.clone().add(V(0,.178,0)),.017,6);
+        ins.push(ip.clone().add(V(0, .17, 0)));
       }
       // Transformer can on every third pole.
       if (opt.transformers !== false && i % 3 === 1) {
-        const tp = top.clone().add(V(0, -2.2, 0)).addScaledVector(across, 0.32);
+        const pole = top.clone().addScaledVector(lean,-2.2);
+        const tp = pole.clone().addScaledVector(across,.405);
+        for (const dy of [-.31,.31]) {
+          const contact = pole.clone().add(V(0,dy,0));
+          this.beam('steel',contact,contact.clone().addScaledVector(across,.196),.078,.051);
+        }
         this.cyl('metalPainted', tp.clone().add(V(0, -0.45, 0)), tp.clone().add(V(0, 0.45, 0)), 0.26, 12);
+        this.cyl('steel', tp.clone().add(V(0,.45,0)),tp.clone().add(V(0,.474,0)),.278,12);
+        this.cyl('concrete',tp.clone().add(V(0,.474,0)),tp.clone().add(V(0,.588,0)),.045,8,{r2:.021});
+        this.wire(ins[1],tp.clone().add(V(0,.589,0)),.14,.007);
       }
       arms.push(ins);
       if (opt.collide !== false && opt.noCollide !== true) this.game.physics.addStaticBox(V(p.x, H / 2, p.z), V(0.13, H / 2, 0.13), null, { surface: 'wood' });
     });
-    for (let i = 0; i + 1 < arms.length; i++) for (let k = 0; k < 3; k++) this.wire(arms[i][k], arms[i + 1][k], 0.55 + k * 0.05);
+    for (let i = 0; i + 1 < arms.length; i++) for (let k = 0; k < 3; k++) this.wire(arms[i][k], arms[i + 1][k], .55+k*.05,.0065);
   }
 
   /** Tall street light (steel pole + arm + sodium head). */
@@ -1169,6 +1191,9 @@ export class Level {
     const g = new THREE.BoxGeometry(0.86, 0.012, 0.56);
     g.applyMatrix4(new THREE.Matrix4().makeRotationY(rot).setPosition(x, y + 0.004, z));
     this.mesh(this.mats.mats.lightPanel, g, { cast: false });
+    // The scan supplies side channels. A return folded between them
+    // carries the diffuser under the two recessed tubes.
+    this.box('steel',x,y+.012,z,.909,.005,.59,{map:false,nav:false,collide:false,cast:false,rot});
   }
 
   // Surface mounted on the escape side of the lintel. Keep the green
@@ -1268,9 +1293,15 @@ export class Level {
     // The stair is visible from the upstairs aisle. One solid curb and rail protect the open edge.
     const detail = { map: false, nav: false, collide: false, uv: 1 };
     this.stairs('concrete', 8, 33.1, 0, 2.2, F, 7.1, 0, { approach: 0.5, rail: true });
-    this.box('steel', 6.78, F + 0.08, 36.2, 0.12, 0.16, 8, detail);
-    for (const h of [0.56, 1.02]) this.box('steel', 6.78, F + h, 36.2, 0.065, 0.055, 8, detail);
-    for (let i = 0; i <= 6; i++) this.box('steel', 6.78, F + 0.58, 32.25 + i * 1.315, 0.06, 0.88, 0.06, detail);
+    // Floor plates carry the rail. Only the 6 mm kick strip closes the base.
+    this.box('steel',6.804,F+.078,36.2,.006,.15,8,detail);
+    for (const h of [.55,1.029])
+      this.cyl('steel',V(6.78,F+h,32.19),V(6.78,F+h,40.2),h>.8 ? .0212 : .016,10);
+    for (let i=0;i<=6;i++) {
+      const z=32.25+i*1.315;
+      this.box('steel',6.78,F+.006,z,.104,.012,.12,detail);
+      this.cyl('steel',V(6.78,F+.012,z),V(6.78,F+1.027,z),.0212,8);
+    }
     this.game.physics.addStaticBox(V(6.78, F + 0.525, 36.2), V(0.06, 0.525, 4), null, { surface: 'metal' });
     // Match the solid railing so Detour steers around its end when turning off the stairs.
     this.navGeos.push(new THREE.BoxGeometry(0.12, 1.05, 8).translate(6.78, F + 0.525, 36.2));
@@ -1296,6 +1327,7 @@ export class Level {
       [3.4, 43.42, F + 0.97]]) this.prop('cardboard', x, z, 0.06, { y, mount: true });
     this.prop('utilityBox', 9.59, 40.58, -Math.PI / 2, { y: 0.85, mount: true });
     this.box('metalDark', 9.823, 1.41, 40.58, 0.058, 1, 0.42, detail); // mounting plate
+    for (const z of [40.411,40.749]) this.box('steel',9.786,1.41,z,.046,.97,.034,detail);
     this.prop('trashbag', -13.48, 43.4, 1.8, { y: tile, mount: true });
     // One atlas for the two floors' room plates and framed rail diagrams.
     const atlas = document.createElement('canvas');
@@ -1371,15 +1403,15 @@ export class Level {
     const signs = new THREE.CanvasTexture(atlas);
     signs.colorSpace = THREE.SRGBColorSpace;
     signs.anisotropy = 4;
-    const plate = new THREE.MeshStandardMaterial({ map: signs, roughness: 0.66, emissiveMap: signs, emissive: 0x515151 });
+    const plate = new THREE.MeshStandardMaterial({ map: signs, roughness: 0.66 });
     plate.name = 'officeSigns';
-    const plaque = (id, x, z, base, yaw, width = 1.14, offset = .094) => {
-      const plan = id === -1, w = plan ? 2.55 : width, h = plan ? 1.1 : w * 112 / 512;
+    const plaque = (id, x, z, base, yaw, width = 0.58, offset = .094) => {
+      const plan = id === -1, w = plan ? 1.16 : width, h = plan ? 0.5075 : w * 112 / 512;
       const u = plan ? 0 : (id % 2) * 512;
       const v = plan ? (base ? 896 : 448) : id===8 ? 1344 : Math.floor(id / 2) * 112;
-      const y = base + (plan ? 1.72 : 2.68), normal = V(Math.sin(yaw), 0, Math.cos(yaw));
+      const y = base + (plan ? 1.603 : 2.594), normal = V(Math.sin(yaw), 0, Math.cos(yaw));
       const p = V(x, y, z).addScaledVector(normal, offset);
-      this.box('metalDark', p.x, p.y, p.z, w + 0.055, h + 0.055, 0.038, { ...detail, rot: yaw });
+      this.box('metalDark', p.x, p.y, p.z, w + 0.024, h + 0.024, 0.038, { ...detail, rot: yaw });
       const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, (u + 3 + uv.getX(i) * (plan ? 1018 : 506)) / atlas.width,
         1 - (v + 3 + (1 - uv.getY(i)) * (plan ? 442 : 106)) / atlas.height);
@@ -1403,8 +1435,8 @@ export class Level {
     plaque(8, 4.1, 38, 0, Math.PI);
     plaque(2, 4.1, 38, 0, 0);
     for (const {x, z, room, outside, canopy} of officeDoors) {
-      if (canopy) plaque(room, x, z, .57, outside, 1.67, 2.663);
-      else plaque(room, x, z, 0, outside, 1.25, .169);
+      if (canopy) plaque(room, x, z, .74, outside, 1.01, 2.659);
+      else plaque(room, x, z, 0, outside, .72, .169);
       this.exitSign(x, 2.745, z, outside + Math.PI, t);
     }
     plaque(-1, 1.25, 38, 0, Math.PI);
@@ -1433,12 +1465,24 @@ export class Level {
     for (const x of [6, -2]) this.shaftOpenings.push({ center: V(x, 1.65, z1), w: 1.4, h: 1.1, normal: V(0, 0, -1), length: 5.6 });
     for (const x of [6, -2, -9]) this.shaftOpenings.push({ center: V(x, F + 1.65, z1), w: 1.4, h: 1.1, normal: V(0, 0, -1), length: 5.6 });
     // Exterior AC equipment, downpipes and brick staining.
-    this.prop('aircon', -9, z1 - 2.5, 0.0, { y: 2 * F + 0.3 }); this.prop('aircon', -5.4, z1 - 2.5, 0.0, { y: 2 * F + 0.3 });
-    this.prop('aircon2', 3.5, z1 - 2.2, Math.PI, { y: 2 * F + 0.3 });
-    this.prop('aircon', -4.5, z1 + 0.42, 0, { y: F + 1.0, mount: true });
-    for (const x of [-4.77, -4.23]) {
-      this.box('steel', x, F + 1.04, z1 + 0.17, 0.075, 0.42, 0.045, detail);
-      this.box('steel', x, F + 0.975, z1 + 0.37, 0.095, 0.055, 0.4, detail);
+    const roofY=2*F+.3;
+    for (const [x,z,dir] of [[-9,z1-2.5,1],[-5.4,z1-2.5,1],[3.5,z1-2.2,-1]]) {
+      this.prop(dir>0?'aircon':'aircon2',x,z,dir>0?0:Math.PI,{y:roofY});
+      // The drain tail extends 320 mm below the mounting flange.
+      for (const dx of [-.282,.256]) {
+        const u=x+dx*dir, v=z-.015*dir;
+        for (const w of [v-.131,v+.131]) {
+          this.box('metalDark',u,roofY+.014,w,.117,.028,.096,detail);
+          this.box('steel',u,roofY+.163,w,.038,.271,.038,detail);
+        }
+        this.box('steel',u,roofY+.309,v,.073,.024,.353,detail);
+      }
+    }
+    this.prop('aircon', -4.5, z1+.42, 0, { y:F+.681, mount:true });
+    for (const x of [-4.782,-4.244]) {
+      this.box('steel',x,F+.846,z1+.164,.049,.36,.03,detail);
+      this.box('steel',x,F+.989,z1+.381,.061,.026,.45,detail);
+      this.beam('steel',V(x,F+.685,z1+.164),V(x,F+.982,z1+.537),.026,.026);
     }
     this.cyl('steel', V(-11, 2 * F + 0.3, 40), V(-11, 2 * F + 1.6, 40), 0.18, 12);
     for (const [x, z] of [[x0 - 0.25, z0 - 0.25], [x1 + 0.25, z0 - 0.25], [x0 - 0.25, z1 + 0.25], [x1 + 0.25, z1 + 0.25]]) this.cyl('metalDark', V(x, 0.1, z), V(x, 2 * F + 1.2, z), 0.06, 8);
@@ -1461,14 +1505,12 @@ export class Level {
       [51, -24, Math.PI / 2, true, false], [51, 24, Math.PI / 2, false, false],
       [35, 28, 0.12, false, false], [30, -28, -0.1, true, false],
     ];
-    this.freightDoors = [];
-    const place = (x,z,yaw,color,y,open) => {
-      this.container(x,z,yaw,color,y,open);
-      if (!open) this.freightDoors.push([x,y,z,yaw]);
-    };
     layout.forEach(([x, z, r, stacked, open], i) => {
-      place(x, z, r, pick(i), 0, open);
-      if (stacked) place(x + (rnd() - 0.5) * 0.2, z + (rnd() - 0.5) * 0.2, r + (rnd() - 0.5) * 0.04, pick(i + 2), 2.6, false);
+      this.container(x, z, r, pick(i), 0, !!open);
+      // Align the castings to millimetres and keep the seeded sequence
+      // of yard dressing independent of the amount of mechanical play.
+      if (stacked) this.container(x+rand(-.002,.002), z+rand(-.002,.002), r+rand(-.00025,.00025),
+        pick(i+2),dryHeight,false);
     });
     // Yard dressing: pallets, tyres, barrels, lamp posts.
     this.pallets(29.5, 6.0, 0.2, 3); this.pallets(44.5, -3.5, 1.2, 6); this.pallets(37.5, 21.5, 0.4, 2);
@@ -1496,14 +1538,21 @@ export class Level {
       }
     }
     // Antenna whip, dish and beacon.
-    this.cyl('steel', V(x, H, z), V(x, H + 4, z), 0.05, 6);
+    const top = legs(H);
+    for (const k of [0,1]) this.beam('steel',top[k],top[k+2],.078,.081);
+    this.cyl('steel',V(x,H,z),V(x,H+4,z),.034,8,{r2:.012});
     this.cyl('metalDark', V(x + 0.4, H - 4, z + 0.4), V(x + 0.75, H - 4, z + 0.75), 0.55, 14);
     if (!this.mats.mats.beacon) {
       const m = new THREE.MeshStandardMaterial({ color: 0x100000, emissive: 0xff2a14, emissiveIntensity: 14, roughness: 0.4 });
       m.name = 'beacon'; m.userData.noUnify = true; this.mats.mats.beacon = m;
     }
-    for (const y of [H + 0.15, H * 0.55]) {
-      const g = new THREE.SphereGeometry(0.16, 10, 6); g.translate(x, y, z + (y < H ? 0.7 : 0));
+    for (const y of [H+.155,H*.55]) {
+      const q = y < H ? legs(y-.091)[2] : V(x,H+.04,z);
+      const base = q.clone().add(V(0,0,.2));
+      this.beam('steel',q,base,.037,.034);
+      this.cyl('metalDark',base,base.clone().add(V(0,.06,0)),.081,10);
+      const g = new THREE.SphereGeometry(.069,10,6);
+      g.scale(1,1.36,1).translate(base.x,base.y+.107,base.z);
       this.mesh(this.mats.mats.beacon, g, { cast: false });
     }
     this.box('concrete', x, 0.2, z, 3.0, 0.4, 3.0, { uv: 1.5, map: true });
@@ -1637,17 +1686,15 @@ export class Level {
     const roof = this.sheet('rustSheet', V(tx, ty + 2.82, tz), 4.6, 4.7, 0.03, 0, Math.PI / 2 - 0.11, 0, 1.4);
     this.rainShelter(roof);
     this.box('woodDark', tx, ty + 2.52, tz - 2.33, 4.64, 0.12, 0.05, nc);
-    // Dressing on the deck: ammo cans, a jerrycan, stencil on the north sheet, hazard sign on the stair post.
+    // Reserve ammunition and a fuel can on the sheltered deck.
     this.prop('ammo', tx - 1.1, tz - 1.05, 0.3, { y: ty, nav: false, collide: false, blob: false });
     this.prop('ammo', tx - 0.75, tz - 1.1, 0.1, { y: ty, nav: false, collide: false, blob: false });
     this.prop('jerrycan', tx + 1.15, tz - 1.0, 1.9, { y: ty, nav: false, collide: false, blob: false });
-    this.decalA('st07', V(tx + 0.4, ty + 0.5, tz - 1.85 - 0.16), V(0, 0, -1), 0.9, 0.4, 0, { lift: 0.03 });
-    this.decalA('sign1', V(tx - 1.85 + 0.0, ty + 1.45, tz + 1.85 + 0.08), V(0, 0, 1), 0.34, 0.34, 0, { lift: 0.02 });
   }
 
   buildCourtyard() {
     this.container(-4, -12, 0.08, 'containerBlue', 0, false);
-    this.container(-4.2, -12.1, 0.1, 'containerTan', 2.6, false);
+    this.container(-4, -12, 0.08, 'containerTan', dryHeight, false);
     this.container(6, 16, -0.25, 'containerGreen', 0, true);
     this.sandbags(-12, 14, 0.3, 4.5);
     this.sandbags(10.9, -6.6, -0.2, 4.2);
@@ -1667,8 +1714,12 @@ export class Level {
     this.wall('concreteWall', px + 3, pz + 2.5, px - 3, pz + 2.5, 0, 3, 0.3, [{ at: 4, w: 1.4, y0: 0, y1: 2.3 }], pdo);
     this.wall('concreteWall', px - 3, pz + 2.5, px - 3, pz - 2.5, 0, 3, 0.3, [{ at: 2.5, w: 1.4, y0: 0.92, y1: 2.45 }], pdo);
     this.wall('concreteWall', px + 3, pz - 2.5, px + 3, pz + 2.5, 0, 3, 0.3, [{ at: 2.5, w: 1.2, y0: 0, y1: 2.3 }], pdo);
-    this.box('corrugated', px, 3.1, pz, 6.6, 0.15, 5.6, { nav: false, map: false });
-    this.prop('pipes', px - 1.5, pz - 2.2, 0, { y: 0.0, mount: true });
+    this.box('corrugated',px,3.133,pz,6.6,.084,5.6,{nav:false,map:false});
+    for (const dx of [-2.93,-1.5,0,1.5,2.93])
+      this.box('steel',px+dx,3.046,pz,.051,.092,5.47,{nav:false,map:false,collide:false});
+    for (const dz of [-2.74,2.74])
+      this.box('metalPainted',px,3.088,pz+dz,6.58,.104,.012,{nav:false,map:false,collide:false});
+    this.prop('pipes', px - 1.5, pz - 2.229, 0, { y: 0.0, mount: true });
     this.prop('wallLamp', px + 1, pz + 2.67, 0, { y: 2.55, mount: true });
     this.prop('utilityBox2', px + 3.4, pz - 1.0, -Math.PI / 2);
     // Loading dock.
@@ -1734,6 +1785,11 @@ export class Level {
     for (const s of [-1, 1]) this.beam('rackBeam', V(cx + s * 5, 0, cz), V(cx + s * 5, 30, cz), 0.8, 0.8, { uv: 2 });
     this.beam('rackBeam', V(cx - 12, 30, cz), V(cx + 30, 30, cz), 1.2, 1.4, { uv: 2 });
     this.beam('rackBeam', V(cx - 12, 33, cz), V(cx + 30, 31, cz), 0.3, 0.3, { uv: 2 });
+    for (let i=0;i<14;i++) {
+      const u=cx-12+i*3;
+      this.beam('rackBeam',V(u,30.53,cz),V(u+1.5,33-(i+.5)/7,cz),.144,.144);
+      this.beam('rackBeam',V(u+1.5,33-(i+.5)/7,cz),V(u+3,30.53,cz),.144,.144);
+    }
     // South: apartment blocks (shelled) + water tower.
     bld(-20, 100, 26, 22, 14, 'facadeA', -0.05); bld(18, 108, 22, 30, 16, 'facadeB', 0.08); bld(-60, 92, 18, 12, 14, 'facadeA');
     const wt = V(55, 0, 95);
@@ -1807,55 +1863,37 @@ export class Level {
   dressDecals() {
     const B = this.bounds, D = (k, p, n, w, h, sp, o) => this.decalA(k, p, n, w, h, sp, o);
     const graf = () => 'graf' + Math.floor(rnd() * 16);
-    // --- Perimeter wall inner faces: one panel in ~3 tagged, leak streaks under the coping, the odd sign.
+    // Tags sit on the public stretches of the perimeter. Keep the walls
+    // beside working doors free of random safety notices.
     const sides = [[-B, -B, B, -B], [B, B, -B, B], [-B, B, -B, -B], [B, -B, B, B]];
     sides.forEach(([x1, z1, x2, z2], si) => {
       const len = Math.hypot(x2 - x1, z2 - z1), dir = V((x2 - x1) / len, 0, (z2 - z1) / len), inward = V(-dir.z, 0, dir.x);
-      for (let d = 3, k = 0; d < len - 2; d += 6, k++) {
+      for (let d = 3; d < len - 2; d += 6) {
         const p = V(x1, 0, z1).addScaledVector(dir, d).addScaledVector(inward, 0.25);
         const r = rnd();
-        if (r < 0.34) {
-          const w = rand(2.2, 3.2);
-          D(graf(), p.clone().add(V(0, rand(1.2, 1.7), 0)).addScaledVector(dir, rand(-0.8, 0.8)), inward, w, w, rand(-0.06, 0.06), { flip: rnd() < 0.3 });
-        } else if (r < 0.4) {
-          D(rnd() < 0.5 ? 'stNoEntry' : 'stZone', p.clone().add(V(0, 1.9, 0)), inward, 2.4, rnd() < 0.5 ? 0.6 : 0.75, 0);
-        } else if (r < 0.46) {
-          D('sign' + Math.floor(rnd() * 3), p.clone().add(V(0, 1.75, 0)), inward, 0.55, 0.55, rand(-0.05, 0.05));
+        if (r < 0.16 && (si === 2 || si === 1)) {
+          const w = rand(1.53, 2.37);
+          D(graf(), p.clone().add(V(0, 1.27, 0)), inward, w, w, rand(-0.06, 0.06), { flip: rnd() < 0.3 });
         }
         if (rnd() < 0.55) D('leak' + Math.floor(rnd() * 4), p.clone().add(V(0, 3.4 - 1.35, 0)).addScaledVector(dir, rand(-1.8, 1.8)), inward, rand(0.8, 1.3), 2.7, 0, { lift: 0.016 });
-        void si; void k;
       }
     });
-    // --- Warehouse: big stencilled unit number by the main door (landmark), hazard tape at the door edges,
-    // yellow aisle lines between the racks, leaks under the windows.
-    D('st07', V(-14.45, 3.3, -26.83), V(0, 0, 1), 4.6, 2.0, 0);
-    D('stZone', V(3.5, 2.6, -26.83), V(0, 0, 1), 3.4, 1.06, 0);
-    for (const x of [-12.1, -5.9]) D('tape', V(x, 1.4, -26.83), V(0, 0, 1), 2.8, 0.35, Math.PI / 2);
-    for (const z of [-35.25, -41.2, -28.9]) this.groundDecal('tape', 0, z, 23, 0.16, 0, { flip: false });
+    // Runoff below the warehouse clerestory.
     for (const x of [-15, -2, 3, 14]) D('leak' + Math.floor(rnd() * 4), V(x + rand(-0.6, 0.6), 5.0, -26.83), V(0, 0, 1), 1.1, 2.6, 0);
     for (const x of [-10, 5, 15]) D('leak' + Math.floor(rnd() * 4), V(x, 5.0, -49.17), V(0, 0, -1), 1.2, 2.8, 0);
     D(graf(), V(-18.17, 1.5, -42), V(-1, 0, 0), 2.6, 2.6, 0);
     D(graf(), V(18.17, 1.4, -42), V(1, 0, 0), 2.8, 2.8, 0);
-    // --- Office: place paint directly on the brick piers and beneath the sill trim.
+    // Rain stains the brick just below the sills. Leave the occupied
+    // counter and the staff rooms free of random graffiti.
     const paint = { lift: 0.004 };
-    D(graf(), V(-9, 1.4, 31.85), V(0, 0, -1), 2, 2, 0.03, paint);
-    D(graf(), V(8, 1.3, 31.85), V(0, 0, -1), 2, 2, -0.04, paint);
-    D(graf(), V(-14.15, 1.6, 41), V(-1, 0, 0), 2.6, 2.6, 0, paint);
-    D(graf(), V(3.5, 1.4, 44.15), V(0, 0, 1), 2.6, 2.6, 0, paint);
     for (const x of [-11, 1.5]) D('leak' + Math.floor(rnd() * 4), V(x + 0.3, 0.47, 31.85), V(0, 0, -1), 0.9, 0.7, 0, paint);
-    // East face of the 15 cm spine at x=-4, above the dado and clear of the door casings.
-    D(graf(), V(-3.925, 1.96, 39.12), V(1, 0, 0), 1.62, 1.55, 0, paint);
-    D(graf(), V(-3.925, 3.4 + 1.96, 37.05), V(1, 0, 0), 1.38, 1.55, 0, paint);
-    // --- Pump house / utility boxes / loading dock signage.
-    D('sign0', V(15, 1.7, -13.33), V(0, 0, 1), 0.5, 0.5, 0);
+    // Protect the working loading lip and leave the pump room unmarked.
     D('tape', V(13, 0.95, -22.98), V(0, 0, 1), 5.8, 0.18, 0);
     D(graf(), V(13.0, 1.25, -18.67), V(0, 0, -1), 1.9, 1.9, 0);
-    D('stNoEntry', V(15, 2.4, -18.67), V(0, 0, -1), 2.2, 0.55, 0);
     // --- Ruins: tags + leaks on the houses.
     D(graf(), V(-46, 1.4, -19.69), V(0, 0, -1), 1.6, 1.6, 0);
     D(graf(), V(-46.19, 1.3, 15.6), V(-1, 0, 0), 1.6, 1.6, 0.05);
     D(graf(), V(-41.69, 1.3, 32.2), V(-1, 0, 0), 1.4, 1.4, 0);
-    D('stNoEntry', V(-38.5, 2.65, 30.82), V(0, 0, -1), 1.8, 0.45, 0);
     // --- Ground: oil under vehicles/generators, cracks + patches on the road and courtyard, tyre tracks,
     // shell scorch marks (the burning wrecks bring their own).
     const G = (k, x, z, w, h, sp = rand(0, 6.28)) => this.groundDecal(k, x, z, w, h, sp);
@@ -1894,7 +1932,7 @@ export class Level {
     const crates = [[-2, -20.6], [3, 20.72], [-17, -30], [-15, -26], [12, -44], [12, -42.7], [-6, 30], [29, 4], [37, 22], [45, -26], [-36, -8], [-44, 26], [20, 33.1], [-24, -40], [5, -28]];
     for (const [x, z] of crates) {
       P('crate', x, z, rand(0, 0.4));
-      if (rnd() < 0.4) P('crate', x + rand(-0.1, 0.1), z, rand(0, 0.3), { y: 0.3 });
+      if (rnd() < 0.4) P('crate', x + rand(-0.1, 0.1), z, rand(0, 0.3), { y: (this.props?.crate?.size.y ?? .289) - .006 });
     }
     // Wooden crates (cover-sized clusters).
     for (const [x, z, r] of [[-26.5, 13.5, 0.2], [27.5, -23.5, 1.1], [-8.4, 20.98, 0.6], [44.6, 3.6, 0.1]]) {

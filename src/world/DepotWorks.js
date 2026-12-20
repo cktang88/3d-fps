@@ -1,3 +1,4 @@
+import { airDrop, doorStation, pushButton, emergencyStop } from './DepotControls.js';
 import { forms } from './DepotStationery.js';
 import * as THREE from 'three';
 import { shutter } from './DepotShutters.js';
@@ -39,18 +40,11 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
         for (const sign of [-1, 1]) {
           const post = mid + sign * 1.87;
           steel(u, 1.79, post, 0.18, 3.58, 0.2, graphite);
-          mark('tape', at(u + face * 0.09, 1.02, post), at(face, 0, 0), 1.72, 0.16, Math.PI / 2);
         }
-        const inside = face !== side;
-        level.groundDecal('tape', end + face * 0.55, mid, 3.65, 0.15, Math.PI / 2, { y: inside ? 0.036 : 0 });
-        if (inside) {
-          for (let j = 0; j < 6; j++) {
-            const u = end + face * (0.9 + j * 0.25);
-            steel(u, 0.042, mid + dir * 1.42, 0.14, 0.014, 0.47, yellow);
-          }
-        }
+        // A short stop line on the approach side only.
+        if (face===side) level.groundDecal('tape', end + face * 0.55, mid, 3.65, 0.09, Math.PI / 2);
       }
-      plate(repair ? 7 : 5, end + side * 0.22, 4.49, mid, 2.12, side * Math.PI / 2);
+      plate(repair ? 7 : 5, end + side * 0.17, 4.31, mid, 0.941, side * Math.PI / 2);
       // A folded drip edge and a protected strip lamp hang from the
       // shutter head. Both end brackets return to the original jambs.
       const edge = end + side * 0.367;
@@ -62,21 +56,16 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
         const post = mid + k * 1.87;
         steel(edge, 3.712, post, 0.366, 0.446, 0.229, graphite);
         steel(edge, 0.214, post, 0.103, 0.346, 0.245, zinc);
-        for (const y of [0.11, 0.319]) layer.bolt(edge + side * 0.05, y, post, 0.028, graphite, side, 0, 0);
+        for (const y of [0.11, 0.319]) layer.bolt(edge + side * 0.05, y, post, 0.013, graphite, side, 0, 0);
       }
-      // The local control stays outside the striped opening. Conduit
+      // The local control stays outside the opening. Conduit
       // follows the wall up to the motor at the end of the shutter box.
-      const u = end + side * 0.259, control = mid - 2.181;
-      steel(u, 1.419, control, 0.199, 0.521, 0.344, repair ? rust : 0x477573);
-      inset(u + side * 0.105, 1.44, control, 0.278, 0.355, 894, 808, 124, 157, side * Math.PI / 2);
-      for (const [j,tone] of [0x5db46a, yellow, 0xd44333].entries()) {
-        const y = 1.499 - 0.079 * j;
-        layer.rod([u + side * 0.101,y,control + side * 0.079],
-          [u + side * 0.134,y,control + side * 0.079],0.028,tone,'paint',7);
-      }
-      layer.pipe([[u,1.674,control],[u,3.531,control],[u,3.719,control + 0.076],
-        [u,3.745,control + 0.254]],0.031,zinc,'metal',7,7);
-      for (const y of [1.855,3.21]) steel(u, y, control, 0.187, 0.044, 0.108, graphite);
+      const u = end + side * 0.226, control = mid - 2.181;
+      steel(u, 1.283, control, 0.113, 0.196, 0.148, graphite);
+      doorStation(layer,inset,u+side*.0575,control,side,0);
+      layer.pipe([[u,1.379,control],[u,3.531,control],[u,3.719,control + 0.076],
+        [u,3.745,control + 0.254]],0.013,zinc,'metal',8,8);
+      for (const y of [1.535,2.451,3.21]) steel(u - side*.018, y, control, 0.079, 0.017, 0.048, graphite);
       for (const k of [-1, 1]) {
         const track = mid + k * 0.594;
         level.groundDecal('tyre', end + side * 1.443, track, 2.334, 0.325, 0.055 * dir);
@@ -113,23 +102,11 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
     steel(work, 1.83, face, span - 0.62, 1.94, 0.14, graphite);
     shutter(layer, work, 0.88, face - dir * 0.075, span - 0.77, 1.87, dir > 0 ? Math.PI : 0, accent);
     steel(work, 0.82, face, span - 0.32, 0.12, 0.38, accent);
-    mark(repair ? 'st07' : 'leak2', at(x - dir * 0.265, 1.92, divider), at(-dir, 0, 0), 2.8, 1.225);
-    if (!repair) plate(5, x + 0.325, 1.92, divider, 1.59, Math.PI / 2);
-    // Both doors face the divider. Paint chevrons towards the clear end
-    // so the turn is visible before stepping through either entrance.
-    for (const side of [-1, 1]) {
-      for (const step of [0, 0.54]) {
-        const offset = side === -dir ? 1.56 + step : depth / 2 - 1.58 + step;
-        const g = new THREE.PlaneGeometry(0.21, 0.92, 1, 2);
-        const p = g.attributes.position;
-        for (let i = 2; i <= 3; i++) p.setX(i, p.getX(i) + 0.32 * side * dir);
-        g.rotateY(side * Math.PI / 2).translate(x + side * 0.28, 1.92, divider - dir * offset);
-        layer.add(g, yellow);
-      }
-    }
+    // The protected blind corner is marked at bumper height. Its faces
+    // stay clear for the electrical controls and paperwork below.
     for (const side of [-1, 1])
-      mark('tape', at(x + side * 0.265, 1.63, divider - dir * (depth / 2 - 0.32)),
-        at(side, 0, 0), 2.86, 0.23, Math.PI / 2);
+      mark('tape', at(x + side * 0.265, 1.06, divider - dir * (depth / 2 - 0.32)),
+        at(side, 0, 0), 0.58, 0.089, Math.PI / 2);
     // Use the existing roof trusses as the uprights for an open service
     // frame. The high gaps stay open above the cast partition and tool room.
     const edge = x-dir*0.265;
@@ -155,35 +132,41 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
       panel(u,1.722,0.018,0.13,3.364,0.128,graphite);
       panel(u,0.357,0.067,0.194,0.624,0.152,zinc);
       panel(u,2.917,0.047,0.297,0.244,0.141,zinc);
-      for(const y of [0.46,2.944]) layer.bolt(...place(u,y,y>1?0.117:0.14),0.045,graphite,-dir,0,0);
+      for(const y of [0.46,2.944]) layer.bolt(...place(u,y,y>1?0.117:0.14),0.012,graphite,-dir,0,0);
     }
     // A low rub rail with a folded bumper, brackets and the two raceways
-    // feeding the backlit wayfinding panel. Leave the original stencil clear.
+    // feeding the strip over the fork and the electrical controls.
     panel(0,0.226,0.026,depth-0.012,0.381,0.162,graphite);
     panel(0,0.794,0.013,depth-0.041,0.606,0.037,accent);
     panel(0,1.137,0.045,depth-0.073,0.105,0.154,graphite);
     panel(0,1.162,0.125,depth-0.082,0.069,0.026,zinc);
-    for(const y of [2.913,3.028])
-      layer.rod(place(-run,y,0.069),place(run,y,0.069),0.033,zinc,'metal',6);
-    panel(-0.597,2.844,0.165,4.183,0.165,0.347,graphite);
-    light(0xffe3aa,...place(-0.613,2.733,0.235),0.121,0.066,3.327,0,true);
-    for (const u of [-2.417,1.223]) panel(u,2.977,0.08,0.123,0.375,0.198,zinc);
+    for(const y of [2.913,3.008])
+      layer.rod(place(-run,y,0.069),place(run,y,0.069),0.014,zinc,'metal',6);
+    panel(-0.492,2.844,0.111,1.555,0.119,0.222,graphite);
+    light(0xffe3aa,...place(-0.492,2.761,0.135),0.118,0.05,1.217,0,true);
+    for (const u of [-1.036,0.052]) panel(u,2.996,0.063,0.085,0.217,0.126,zinc);
     const board = repair ? 2.32 : 1.987;
     panel(board,1.941,0.071,1.012,0.964,0.164,graphite);
     if(repair) {
       // Vented starter cabinet with the drop conduit and reset button.
+      airDrop(layer,inset,place,panel);
       panel(board,1.949,0.168,0.926,0.876,0.056,0x617874);
-      for(let i=0;i<5;i++) panel(board,2.038+0.058*i,0.206,0.684,0.031,0.069,graphite);
-      inset(...place(board,1.722,0.205),0.312,0.299,562,808,104,101,-Math.PI/2);
+      for(let i=0;i<8;i++) panel(board,2.083+.024*i,.199,.524,.009,.009,graphite);
+      // Centre the engraved legend above the two flush controls and
+      // the red mushroom head. Keep all contacts behind the fascia.
+      inset(...place(board,1.808,.197),.259,.102,530,176,259,102,-Math.PI/2);
+      pushButton(layer,place(board-.086,1.704,.196),-1,0,0x396d4b);
+      pushButton(layer,place(board,1.704,.196),-1,0,0x395572);
+      panel(board+.086,1.704,.197,.064,.064,.003,yellow);
+      emergencyStop(layer,place(board+.086,1.704,.1985),-1,0);
       for(const k of [-1,1]) {
-        layer.rod(place(board+k*0.327,1.726,0.189),place(board+k*0.327,1.726,0.226),
-          0.062,k<0?rust:yellow,'paint',10);
-        layer.rod(place(board+k*0.204,2.389,0.098),place(board+k*0.204,2.91,0.098),0.036,zinc,'metal',7);
+        layer.rod(place(board+k*.204,2.384,.098),place(board+k*.204,2.91,.098),.013,zinc,'metal',8);
+        for (const y of [1.592,2.313]) layer.bolt(...place(board+k*.420,y,.196),.005,zinc,-1,0,0);
       }
     } else {
-      inset(...place(board,2.08,0.159),0.871,0.467,0,1478,396,212,Math.PI/2,0,false);
+      inset(...place(board,2.08,0.155),0.871,0.467,0,1478,396,212,Math.PI/2,0,false);
       for(const k of [-1,0,1])
-        inset(...place(board+k*0.242,1.651,0.162),0.208,0.29,...forms[[7,5,2][k+1]],154,212,Math.PI/2);
+        inset(...place(board+k*0.242,1.651,0.154),0.208,0.29,...forms[[7,5,2][k+1]],154,212,Math.PI/2);
     }
 
     const roof = box('corrugated', x, h + 0.12, z, w + 1.36, 0.24, d + 0.96, overhead);
@@ -203,10 +186,9 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
     for (const side of [-1, 1]) {
       steel(x + side * (w / 2 + 0.68), h + 0.08, z, 0.16, 0.46, d + 1, graphite);
       const drain = x + side * (w / 2 - 0.36), face = front + dir * 0.3;
-      layer.rod([drain, 0.08, face], [drain, h, face], 0.105, zinc);
-      for (const y of [0.36, 2.25, h - 0.35]) steel(drain, y, face, 0.31, 0.08, 0.35, rust);
+      layer.rod([drain, 0.08, face], [drain, h, face], 0.056, zinc);
+      for (const y of [0.36, 2.25, h - 0.35]) steel(drain, y, face, 0.158, 0.025, 0.346, rust);
     }
-    plate(repair ? 3 : 1, x, 2.52, front + dir * 0.22, 2.38, repair ? 0 : Math.PI);
     level.patrolPoints.push(at(x, 0, repair ? -38.1 : 39));
   }
   workshop(true);
@@ -231,7 +213,7 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
   }
 
   // The closed works form the street fronts.
-  function works(a, b, n, s, h, mat, front, sign) {
+  function works(a, b, n, s, h, mat, front) {
     const x = (a + b) / 2, z = (n + s) / 2, w = b - a, d = s - n;
     box(mat, x, h / 2, z, w, h, d, { nav: false, uv: 2.65 });
     footprint(x, z, w, d);
@@ -272,15 +254,11 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
       steel(u, h - 0.35, z, 0.17, 0.27, d - 0.08, accent);
       if (d > 2.3) mark(side > 0 ? 'leak3' : 'leak0', at(u, 2, z), at(side, 0, 0), 1.65, 3.5);
     }
-    if (sign !== undefined) {
-      const width = Math.min(1.86, w / count - 0.8);
-      plate(sign, a + w / (2 * count), 2, face + front * 0.05, width, front > 0 ? 0 : Math.PI);
-    }
   }
 
   // North siding. The workshop steps back at the west shelter, then the
   // alley jogs behind the warehouse to its rear door and the radio mast.
-  works(-48.8, -32.8, -57.8, -52.35, 7.6, 'brick', 1, 3);
+  works(-48.8, -32.8, -57.8, -52.35, 7.6, 'brick', 1);
   works(-37.8, -33.1, -52.35, -49.45, 4.5, 'corrugated', 1);
   // The short corrugated annex butts into the brick receiving shed.
   // A folded corner closes the joint. The condenser draws air through
@@ -294,33 +272,32 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
       i===1?rust:i%3===2?0x768483:zinc,'paint',0,0,0,-0.397);
   }
   steel(annex-0.113,3.253,centre,0.298,0.128,2.236,rust);
-  plate(7,annex-0.064,3.682,centre,1.705,-Math.PI/2);
   for(const z of [-51.531,-50.272]) {
     steel(annex-0.024,0.778,z,0.143,0.462,0.135,zinc);
     steel(annex-0.052,0.579,z,0.201,0.182,0.341,graphite);
   }
 
-  works(-21.8, -3.8, -57.8, -53.2, 5.7, 'corrugated', 1, 8);
+  works(-21.8, -3.8, -57.8, -53.2, 5.7, 'corrugated', 1);
   works(4.4, 21.25, -57.8, -52.9, 6.9, 'concreteWall', 1);
-  works(32.4, 43.25, -57.8, -48.4, 8.4, 'corrugated', 1, 9);
+  works(32.4, 43.25, -57.8, -48.4, 8.4, 'corrugated', 1);
   works(46.7, 57.8, -43.8, -42.15, 4.1, 'concreteWall', 1);
-  works(33.7, 49.7, -31.65, -26.93, 5.9, 'brick', -1, 6);
+  works(33.7, 49.7, -31.65, -26.93, 5.9, 'brick', -1);
   // Western ruins. The paired returns concentrate lateral movement at
   // the service road, leaving the range's firing lane at x = -23 clear.
   works(-35.22, -30.46, -27.8, -24.2, 4.23, 'corrugated', 1);
-  works(-35.4, -30.35, -21.8, -12.68, 5.25, 'brick', -1, 7);
+  works(-35.4, -30.35, -21.8, -12.68, 5.25, 'brick', -1);
   works(-43.9, -34.2, -7.1, -5.12, 4.6, 'plasterGreen', 1);
-  works(-44.1, -32.7, 9.92, 12.38, 4.35, 'brick', -1, 3);
+  works(-44.1, -32.7, 9.92, 12.38, 4.35, 'brick', -1);
   works(-35.5, -30.4, 12.38, 21.22, 5.7, 'corrugated', 1);
   works(-32.95, -24.5, 23.35, 28.5, 4.96, 'concreteWall', 1);
   // Infill opposite the two crane galleries. Protect the dock landing
   // and the sill approaches on the pump house and dispatch office.
   works(-18, -15.62, -26.8, -14.02, 4.3, 'corrugated', 1);
   works(-15.62, -11.36, -17.71, -14.5, 3.8, 'concreteWall', 1);
-  works(-8.9, -2.7, -18.95, -13.7, 5.8, 'brick', -1, 0);
+  works(-8.9, -2.7, -18.95, -13.7, 5.8, 'brick', -1);
   works(6.14, 9.61, -20.27, -16.65, 4.48, 'corrugated', 1);
   works(-18.18, -13.14, 22.57, 24.92, 3.58, 'brick', -1);
-  works(1.3, 7.05, 24.62, 27.92, 4.7, 'plasterGreen', -1, 5);
+  works(1.3, 7.05, 24.62, 27.92, 4.7, 'plasterGreen', -1);
   // The yard gate closes off the walk along the chain link. From the
   // bridge, turn round the end of a stack to reach either outer lane.
   function returnWall(x0, x1, z, height) {
@@ -338,18 +315,17 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
       steel(x1 - 0.2, height / 2, z + side * 0.23, 0.26, height - 0.05, 0.077, yellow);
       steel(u,height-0.432,z+side*0.294,width-1.081,0.143,0.151,graphite);
       light(0xffde9a,u,height-0.528,z+side*0.335,1.862,0.051,0.09,0,true);
-      mark('stZone', at(u, 1.56, z + side * 0.23), at(0, 0, side), 2.37, 0.739);
     }
   }
   returnWall(22.5, 29.6, -21.57, 2.95);
   returnWall(22.5, 28.8, 21.47, 3.39);
-  works(38, 51.38, 29.24, 31.43, 4.86, 'corrugated', 1, 2);
+  works(38, 51.38, 29.24, 31.43, 4.86, 'corrugated', 1);
   // The south alley runs via the original covered collection points.
   // Keep the wreck and rear dispatch hatch on its walkable side.
-  works(-49, -38.15, 49, 57.8, 6.96, 'concreteWall', -1, 8);
+  works(-49, -38.15, 49, 57.8, 6.96, 'concreteWall', -1);
   works(-35.52, -32.29, 37.32, 40.78, 3.83, 'brick', 1);
   works(-36.2, -30.4, 43.5, 50.8, 4.42, 'brick', -1);
-  works(-21.68, -14.8, 48.8, 57.8, 6.25, 'brick', -1, 5);
+  works(-21.68, -14.8, 48.8, 57.8, 6.25, 'brick', -1);
   works(16.6, 28.45, 53.18, 57.8, 4.55, 'corrugated', -1);
-  works(35.8, 49.7, 49.2, 57.8, 7.8, 'brick', -1, 2);
+  works(35.8, 49.7, 49.2, 57.8, 7.8, 'brick', -1);
 }

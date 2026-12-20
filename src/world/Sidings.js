@@ -42,10 +42,7 @@ export function buildSidings(level) {
     wing('concreteDirty', -25.6, end, road, 3.2);
     if (north) turn('concreteDirty', -25.6, -18, road, 3.2);
     else turn('concreteDirty', end, road, 27.1, 3.2);
-    mark(north ? 'stZone' : 'sign2', v(-21.8, 1.83, road + side * 0.22), v(0, 0, side),
-      north ? 3.4 : 0.75, north ? 1.04 : 0.75);
     mark('leak2', v(-23.9, 1.83, road - side * 0.22), v(0, 0, -side), 1.25, 2.65);
-    level.groundDecal('tape', -27.9, z, 3.4, 0.18);
   }
 
   // Cantilevered loading shelters. Roof and backing wall carry collision.
@@ -60,8 +57,6 @@ export function buildSidings(level) {
       box('steel', x, h - 0.1, z + side * 1.64, 0.16, 0.2, 3.34, trim);
       level.beam('steel', v(x, h - 1.03, z), v(x, h - 0.16, z + side * 2.45), 0.14, 0.18);
     }
-    level.groundDecal('tape', mid, lip, width - 0.6, 0.14);
-    for (const x of [a + 0.35, b - 0.35]) level.groundDecal('tape', x, z + side * 1.93, 2.7, 0.14, Math.PI / 2);
   }
 
   // Warehouse service ducts cross over the two northern passages. The rear
@@ -77,13 +72,11 @@ export function buildSidings(level) {
       turn('concreteWall', a, z, -38, h);
       turn('concreteWall', b, -47, z, 3.14);
     }
-    mark('stZone', v(a + 3, 2.08, z + side * 0.22), v(0, 0, side), 3.5, 1.09);
     mark(west ? 'graf2' : 'graf9', v(b - 3, 1.92, z - side * 0.22), v(0, 0, -side), 2.06, 2.06);
     const link = west ? -43.5 : -40.5, x = west ? -30.5 : 29.5;
     wing('concreteWall', west ? -28 : 18, west ? -18 : 27, link, h);
     box('metalPainted', x, 3.63, link, 5.04, 0.52, 0.78, overhead);
     for (const dx of [-2.26, 0, 2.26]) box('steel', x + dx, 3.63, link, 0.12, 0.62, 0.9, trim);
-    level.groundDecal('tape', x, link, 3.7, 0.16);
   }
 
   // South: the low brick garden walls meet blank piers of the office. Keep
@@ -103,7 +96,6 @@ export function buildSidings(level) {
     if (west) turn('brick', -38, z, 49, 3.55);
     else turn('brick', 44, z, 46, 2.85);
     shelter(x - 5, x + 5, z, side, 3.55, 'concrete', 'containerBlue');
-    mark('sign1', v(x - 2, 1.81, z + side * 0.22), v(0, 0, side), 0.64, 0.64);
     mark('leak3', v(x + 2.7, 2.01, z - side * 0.22), v(0, 0, -side), 1.54, 2.91);
   }
 }

@@ -21,8 +21,9 @@ cooling trench and boiler. The same openings carry combat traffic.
 - [x] Fit a player body at each control and shoot through each pane from the playable floors.
 - [x] Look for unsupported lamps and fixtures, coplanar faces and floor paint with raised edges.
 - [x] Trace the bearing faces of the steam hangers and boiler mains beyond the bounds checks.
-- [ ] Inspect the repaired crossbars and shoes from the high deck and the boiler aisle.
-- [ ] Inspect intake light positions on the exposed surfaces in mist and rain after removing the signs.
+- [x] Inspect the repaired crossbars and shoes from the high deck and the boiler aisle.
+- [x] Inspect intake light positions on the exposed surfaces in mist and rain after removing the signs.
+- [ ] Repeat the doorway comparison with the light source inside the diffuser.
 - [x] Compare visual and physics rays after a shot. Open the wall behind the high windows and verify both sides.
 - [x] Replay the same shot from the upper gallery and cooling trench in game, including the return view.
 - [x] Check impact events for the glass, its hidden wall collider, the frame and exposed concrete.
@@ -150,8 +151,8 @@ That removes 178 printed faces and 96.1% of the earlier area. Controls
 account for 95% of what remains. The single atlas went from 1792 to
 1280 px wide, with the same 1344 px height and full-resolution meters.
 Printed stock now has 0.76 roughness and 0.035 emission. The warm and
-cool lamps use near-white light. The two light positions over each
-intake now sit under the corresponding physical fittings.
+cool lamps use near-white light. Each intake has a source inside the
+doorway strip and a second below the ceiling fitting.
 
 ### Projected size at eye level
 
@@ -213,7 +214,7 @@ to 1 mm also caught small gaps at the cable hook, valve tag, latch
 bases and gauge pivots. After correction the only remaining offsets
 at 1 mm were paper, paint, grating overlays and printed faces.
 
-The 13 fixture and signage tests pass. They include six lock names
+All 14 fixture and signage tests pass. They include six lock names
 viewed from both sides of each passage, 94 printed fronts checked
 against 4,441 upright boxes, all 57 controls with standing room, and
 8,637 opaque pieces and prop instances connected by the bounds test.
@@ -231,9 +232,9 @@ match the previous replay exactly. The attempted new recording
 unrelated map edit. The next game build succeeded. The 279-frame
 result here comes from replaying the player controller and physics.
 
-Before the last support adjustment the contact and daylight checks returned
-`35c53923942ebf2a18cd27b01d3b3b80` and `a3e100eaf7c5e828bbf53b7b87aa7679`.
-Visibility `42a71fc3` covers 102 targets. All 10 route tests passed with
+After the last support and lamp adjustments the contact and daylight data carry
+`2fbdd909dedbf001ac9bf2d7b714eea1` and `12becbe43ddf3c114322a640e24557cb`.
+Visibility `597ec23e` covers 102 targets. All 10 route tests passed with
 these data, including 10 doorways in both directions, every stair,
 51 patrol positions and the four full lane crossings. Lane lengths were
 125.1 m for Cold Run, 87.1 m for High gallery, 91.3 m for Turbine hall
@@ -643,6 +644,16 @@ Rebaking with the revised hangers gave contact
 stayed at `dc33d7ae` and `2cafb6a5`. All 11 route checks passed
 and the repeated spawn check cleared 42 m for all 16 pads.
 
+In `1797742437877_maps_calderaField` check the revised supports after
+the scale changes. Both views returned standing positions at 64°
+horizontal FOV. From (−8.6, 5.27, −9.67) the collar of the lower
+steam line meets the crossbar near the middle of the frame. The
+upper lug touches its rod. The bright skylight makes any gap here
+conspicuous. From (8.57, 1.67, 20) both copper-colored shoes are
+visible against the dark crossbar and the knee brace is behind the
+hangers. The straight facets of the white bands remain visible at
+this magnification.
+
 ### Window interaction
 
 The first in-game glass coverage script in `1797733921021_maps_calderaGlass`
@@ -797,6 +808,30 @@ In `intake` the values are 44 for COLD RUN (19, 85, 80, 16), 44
 for BOILER (565, 85, 57, 16) and 137 for INTAKE (287, 165, 63, 17).
 No pixel in these samples exceeds 247. The labels lose local contrast
 before the lettering reaches white.
+
+With the labels removed, `1797742599816_maps_calderaLamp` isolates
+the two lights at each doorway. Change the small source from
+(−35.672, 3.251, ±5.65) to (−35.081, 3.548, ±5.65). Separately raise
+the overhead source from 5.6 to 6.596 m. At 640 × 360 in daytime mist
+the four variants gave these results. A bright pixel has sRGB luma
+of at least 247. Use (21, 106, 72, 31) for the north door, (547, 106,
+72, 31) for the south and (12, 285, 616, 73) for the floor.
+
+| Source moved | North bright | South bright | Median floor | Median frame |
+| --- | ---: | ---: | ---: | ---: |
+| Neither | 7.0% | 6.8% | 154 | 140 |
+| Door | 13.0% | 13.0% | 152 | 138 |
+| Ceiling | 7.0% | 6.8% | 144 | 128 |
+| Both | 13.0% | 13.0% | 142 | 125 |
+
+The elevated ceiling light reduces the broad wash on the concrete.
+The door source lit up the underside of its own housing above the
+diffuser. In rain at dusk the corresponding bright fraction in
+(288, 87, 64, 20) rose from 8.6% to 15.6%. The effect did not carry
+round the corner. In clear daylight facing the relay at
+(−35.75, 1.67, −5.63), both frames had median luma 94. Seat the point
+within the 39 mm opal strip at (±35, 3.736, ±5.65), 3 mm above the
+underside of the lintel. Check that each strip contains one source.
 
 ### Daylight at the glass
 

@@ -24,7 +24,6 @@ export function buildTransferHall(level) {
     const z = north ? -9.8 : 19.8, inner = north ? -4 : 11.5;
     const roof = north ? -5.35 : 15.25, depth = north ? 8.9 : 9.1;
     const slots = north ? [[-13, -8.8], [0, 6.6]] : [[-6.6, 0], [10.7, 14]];
-    const face = v(0, 0, end);
     let left = -15;
     for (const [a, b] of [...slots, [15, 15]]) {
       concrete((a + left) / 2, z, a - left, 0.48, 5.45);
@@ -38,9 +37,8 @@ export function buildTransferHall(level) {
       box('rackBeam', mid, h + 0.24, z, w + 0.36, 0.28, 0.67, trim);
       for (const x of [a - 0.12, b + 0.12]) {
         box('metalDark', x, h / 2, z, 0.27, h, 0.62, trim);
-        for (const s of [-1, 1]) mark('tape', v(x, 1.14, z + s * 0.31), v(0, 0, s), 1.85, 0.205, Math.PI / 2);
+        for (const s of [-1, 1]) mark('tape', v(x, 1.14, z + s * 0.31), v(0, 0, s), 0.85, 0.126, Math.PI / 2);
       }
-      level.groundDecal('tape', mid, z + end * 0.46, w, 0.16);
     }
     // Clerestory. Keep real openings between the transoms for daylight.
     box('corrugated', 0, 6.06, z, 30, 1.12, 0.28, overhead);
@@ -66,8 +64,6 @@ export function buildTransferHall(level) {
     concrete(postX, inner, 3.25, 0.76, 3.2);
     box('steel', postX, 5.9, inner, 0.48, 5.4, 0.48, steel);
     box('rackBeam', postX, 3.34, inner, 3.4, 0.15, 0.89, trim);
-    mark('sign1', v(postX, 1.8, inner - end * 0.38), v(0, 0, -end), 0.85, 0.85);
-    mark('st07', v(end * 3.85, 3.45, z + end * 0.24), face, 4.7, 2.1);
 
     for (const side of [-1, 1]) {
       const x = side * 15, n = v(side, 0, 0);
@@ -78,7 +74,7 @@ export function buildTransferHall(level) {
         concrete(x, zz, 0.9, 0.9, 5.45, true);
         box('metalDark', x, 7.2, zz, 0.58, 3.6, 0.58, steel);
         box('rackBeam', x, 5.59, zz, 0.97, 0.24, 0.97, trim);
-        mark('tape', v(x + 0.45 * side, 1.65, zz), n, 2.75, 0.32, Math.PI / 2);
+        mark('tape', v(x + 0.45 * side, 1.65, zz), n, 1.13, 0.169, Math.PI / 2);
       }
       mark('leak1', v(x + side * 0.21, 3, mid), n, 2.6, 3.7);
       // Chamfer the top of each road portal without narrowing the pavement.
@@ -110,7 +106,6 @@ export function buildTransferHall(level) {
       beam('rackBeam', v(xx, 13.7 + dy, z), v(xx + 2.5, 15.65 - dy, z), 0.27, 0.28);
     }
     box('rackBeam', x, 14.7, 4.8, 1.3, 2.57, 3.2, overhead);
-    mark('st07', v(x + side * 0.65, 14.66, 4.8), v(side, 0, 0), 2.8, 1.35);
     level.wire(v(x, 12.8, -9.8), v(x, 13.5, 4.8), 1.73, 0.039);
   }
   box('metalDark', -7, 13.5, 4.8, 4.1, 0.48, 3.55, overhead);

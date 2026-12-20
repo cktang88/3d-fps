@@ -6,7 +6,6 @@ export function buildYardWalkway(level) {
   // Flat top only. Keep the ramps and service lane underneath separate.
   level.bridgeDeck = { x, top, landing, halfWidth: width / 2 };
   const edge = width / 2 - 0.06;
-  const up = new THREE.Vector3(0, 1, 0);
   const trim = { map: false, collide: false, nav: false };
   const box = (material, x, y, z, w, h, d, options) =>
     level.box(material, x, y, z, w, h, d, { map: false, ...options });
@@ -88,14 +87,8 @@ export function buildYardWalkway(level) {
         for (const z of [z0 - end * 0.07, z1 + end * 0.07]) {
           level.beam('metalPainted', joint, new THREE.Vector3(joint.x, surfaceY(z) + height - 0.14, z), 0.05, 0.13);
         }
-        const labelZ = z0 - end * 2.3;
-        level.decalA('sign1', new THREE.Vector3(face, surfaceY(labelZ) + 1.42, labelZ),
-          new THREE.Vector3(-side, 0, 0), 0.46, 0.46);
       }
     }
-    level.groundDecal('tape', x, z0 + end * 0.2, 2.42, 0.17);
-    level.decalA('tape', new THREE.Vector3(x, top, z1 - end * 0.2), up, 2.42, 0.17);
-    level.decalA('st07', new THREE.Vector3(x, top, end * 2.6), up, 1.22, 0.58, end > 0 ? 0 : Math.PI);
     level.patrolPoints.push(target);
   }
 
@@ -122,11 +115,7 @@ export function buildYardWalkway(level) {
     const face = x - edge + 0.08;
     level.beam('metalPainted', new THREE.Vector3(face, top + 0.14, end * 1.73),
       new THREE.Vector3(face, top + 2.13, end * 5.68), 0.05, 0.14);
-    level.decalA('tape', new THREE.Vector3(face - 0.02, top + 1.3, end * 1.95),
-      new THREE.Vector3(1, 0, 0), 1.6, 0.16, Math.PI / 2);
   }
-  level.decalA('stZone', new THREE.Vector3(x - edge + 0.06, top + 1.29, 0),
-    new THREE.Vector3(1, 0, 0), 2.08, 0.65);
 
   // Stack-end windbreak leaves a turning aisle at the north foot.
   box('corrugated', 36, 2.15, -13.67, 4.2, 4.3, 0.12);

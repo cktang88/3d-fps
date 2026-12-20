@@ -222,12 +222,11 @@ export function build(l) {
       }
       trim(dark,x,4.191,z,0.98,0.916,3.43);
       trim('lightCool',x,3.717,z,.114,.039,1.219);
-      l.interiorLight(35.081*s,3.548,z,a<0?0xe1effa:0xffe8cd,16,9);
+      // Seat the emitter in the opal strip, just above the underside
+      // of the lintel. A point below it lights up the metal back.
+      l.interiorLight(x,3.736,z,a<0?0xe1effa:0xffe8cd,16,9);
       l.decalA('oil1',v(34.1*s,0.013,z),v(0,1,0),2.44,1.67);
-      // The scan supplies the side channels. Carry the diffuser on
-      // a folded sheet inside them under the 7 m soffit.
       l.fluoroLamp(37.6*s,z,0,6.966);
-      trim(steel,37.6*s,6.978,z,.909,.005,.59);
       l.interiorLight(37.6*s,6.596,z,0xe5eef5,43,11);
       trim(dark,38.53*s,0.28,a*8.108,6.123,0.56,0.112);
       trim(steel,37.74*s,3.38,a*8.092,0.207,6.76,0.156);

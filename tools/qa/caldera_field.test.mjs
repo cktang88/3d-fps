@@ -283,6 +283,20 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
       assert(!bounds.intersectsBox(hangers),'Knee inside boiler pipe rack at '+a.toArray());
     }
   });
+  await t.test('Each intake light sits in its slot without lighting the underside of the housing', ()=>{
+    const doors=game.level.doors.filter(d=>d.name==='Intake');
+    assert.equal(doors.length,4);
+    for(const {x,z} of doors) {
+      const atDoor=structure.mock.calls.map(c=>c.arguments)
+        .filter(([,u,,v])=>u===x && v===z);
+      const [,,cy,,w,h,d]=atDoor.find(([material])=>material==='lightCool');
+      const [,,by,,,bh]=atDoor.find(([material])=>material==='metalDark');
+      const sources=game.level.interiorLights.map(l=>l.position)
+        .filter(p=>Math.abs(p.x-x)<w/2 && Math.abs(p.z-z)<d/2 && Math.abs(p.y-cy)<h/2);
+      assert.equal(sources.length,1,'Emitter outside the diffuser at '+[x,z]);
+      assert(sources[0].y>=by-bh/2,'The downlight washes its own back plate at '+[x,z]);
+    }
+  });
   await t.test('Both air conditioner brackets bear on the isolators at each chiller', ()=>{
     // Bounds include the dangling drain. Intersect the steel angles
     // themselves where they meet the pads under the back of the case.

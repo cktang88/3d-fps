@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ShaderLib, Texture } from 'three';
+import { inputDevices, keys, pitch } from '../../src/world/DepotInput.js';
+import { terminalCell, terminals } from '../../src/world/DepotTerminal.js';
 import { Materials } from '../../src/world/Materials.js';
 import { dressOffice, officeDesks, officeFiles } from '../../src/world/DepotOffice.js';
 import { crossover, displayMaterial, fileIndex, forms, labelRect, paperwork, switchId, yardLines } from '../../src/world/DepotStationery.js';
@@ -71,6 +73,48 @@ test('Every file front has its own readable range, from the operator’s left to
   }
 });
 
+test('All 87 raised keys fit the switch plate and face each operator', () => {
+  assert.equal(keys.length,87);
+  assert.equal(pitch,.01905);
+  assert.equal(keys.find(k=>k.legend==='').width,6.25);
+  for (const desk of officeDesks.filter(d=>terminals.includes(d.job))) {
+    const {axis,side,top,z} = desk;
+    const caps=[], glyphs=[];
+    inputDevices({
+      add(g,col) {
+        if (col===0x242727) {
+          g.computeBoundingBox();
+          caps.push(g.boundingBox);
+        }
+        g.dispose();
+      },
+      pipe:noop
+    },desk,noop,(...args)=>glyphs.push(args));
+    assert.equal(caps.length,keys.length);
+    assert.equal(glyphs.length,caps.length);
+    for (const [i,cap] of caps.entries()) {
+      const [x,y,d,w,h,u,v,du,dv,yaw,pitchAngle] = glyphs[i];
+      const {min,max} = cap;
+      assert(Math.abs(min.y-(top+.014))<.00001);
+      assert(y>max.y && y<max.y+.0004);
+      assert(Math.abs(x-axis)+w/2+.001<.367/2);
+      assert(Math.abs(d-z-side*.18)+h/2+.001<.134/2);
+      assert(Math.abs(x-(min.x+max.x)/2)<.00001);
+      assert(Math.abs(d-(min.z+max.z)/2)<.00001);
+      assert(Math.abs(max.x-min.x-w-.002)<.00001);
+      assert.equal(Math.cos(yaw),side);
+      assert.equal(pitchAngle,-Math.PI/2);
+      assert.deepEqual([u,v,du,dv],keys[i].uv);
+      for (let j=0;j<i;j++) assert(!cap.intersectsBox(caps[j]),i+' over '+j);
+      const next = keys[i+1];
+      if (keys[i].legend==='G') {
+        assert.equal(next.legend,'H');
+        assert(Math.abs((glyphs[i+1][0]-x)*side-pitch)<1e-8);
+      }
+    }
+  }
+});
+
 test('Only the four staffed jobs with a terminal have a monitor, clipboard and screen prints stay in bounds', () => {
   const expect = new Set(['dispatch','reception','shipping','control']);
   const lcd = surfaces.filter(s => !s.print && s.w===.531);
@@ -80,6 +124,8 @@ test('Only the four staffed jobs with a terminal have a monitor, clipboard and s
     assert(desk && expect.delete(desk.job));
     assert.equal(s.yaw,desk.side>0 ? 0 : Math.PI);
     assert.equal(s.pitch,0);
+    assert.deepEqual([s.u,s.v,s.du,s.dv],terminalCell(terminals.indexOf(desk.job)));
+    assert(s.u>1024 && s.du>=900 && Math.abs(s.du/s.dv - s.w/s.h)<.01);
   }
   assert.equal(forms.length,paperwork.length);
   for (const [x,y] of forms) {
@@ -90,7 +136,9 @@ test('Only the four staffed jobs with a terminal have a monitor, clipboard and s
       assert(Math.abs(s.w/s.h - 210/297) < .015);
     }
   }
-  for (const s of surfaces) assert(s.u>=0 && s.u+s.du<=1024 && s.v>=0 && s.v+s.dv<=2048);
+  for (const s of surfaces) assert(s.u>=0 && s.u+s.du<=2048 && s.v>=0 && s.v+s.dv<=2048);
+  for (const m of ['Switch 203 blocked','NY-165-06 printed','Waiting for a booking number','203 held by control'])
+    assert(labels.some(l => l.value === m),m);
 });
 
 test('Only display emission follows the viewing angle, while the anti-glare surface reflects room light', () => {

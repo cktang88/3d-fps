@@ -2,6 +2,8 @@
 // sheet. These are local details, independent of the baked shell and props.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { locks } from './DepotContainer.js';
+import { markFreight } from './DepotStencils.js';
 import { prepareStaticBatch } from './StaticBatch.js';
 
 const sides = [-1, 1], halfTurn = Math.PI, right = halfTurn / 2;
@@ -71,25 +73,7 @@ function printedWrap(wrap,style) {
 function freightSkins(level, layer) {
   const map = level.freightAtlas;
   const panels = [], panes = [];
-  // Flush door faces sit 4 mm above the existing steel panels, underneath
-  // the four locking bars. Each handle closes toward the centre of its leaf.
-  for (const [i,[x,y,z,yaw]] of level.freightDoors.entries()) {
-    const world = new THREE.Matrix4().makeRotationY(yaw).setPosition(x,y,z);
-    const blue = y>0 || i%4===0;
-    const tint = new THREE.Color(blue ? 0xe1e8ff : 0xffebc6).multiplyScalar(1.54);
-    if (map) panels.push(panel(2.23,2.37,[blue ? .006 : .506,.006,.488,.488],tint)
-      .rotateY(right).translate(3.034,1.295,0).applyMatrix4(world));
-    for (const k of sides) for (const t of sides) {
-      const u=k*(.61+t*.3172);
-      const cast=(y0,w,h,d,a,col)=>layer.add(new THREE.BoxGeometry(w,h,d)
-        .translate(3.071,y0,u+a).applyMatrix4(world),col);
-      cast(1.29,.042,2.39,.041,0,i%3===1?0xb4a694:0xe4ded0);
-      cast(1.067,.048,.046,.249,-k*t*.116,zinc);
-      // The bearing straps share the full-depth bar behind them.
-      for (const h of [.253,2.325]) layer.add(new THREE.PlaneGeometry(.081,.075)
-        .rotateY(right).translate(3.095,h,u).applyMatrix4(world),t===1 ? rust : grey);
-    }
-  }
+  for (const unit of level.freightUnits) locks(layer,unit);
   // Baked tint approximates the dull exterior and a brighter interior
   // view of the same pane. Mullions are part of the existing dark frame.
   for (const s of sides) {
@@ -168,7 +152,7 @@ function freightSkins(level, layer) {
 // cabinet, door and bridge positions. Keep them off the walking surfaces.
 function services(level,layer) {
   const sheet=document.createElement('canvas');
-  sheet.width=sheet.height=512;
+  sheet.width=2048; sheet.height=1024;
   const c=sheet.getContext('2d'), plates=[];
   c.fillStyle='#edaa27'; c.fillRect(0,0,512,256);
   c.fillStyle='#1f231f'; c.fillRect(4,4,184,184);
@@ -185,47 +169,24 @@ function services(level,layer) {
   c.fillStyle='#ffb130'; c.fillRect(203,7,302,74); c.fillRect(203,97,302,74);
   c.fillStyle='#1b1b16'; c.font='bold 50px sans-serif';
   c.fillText('SWL 5 TONNES',215,63,271); c.fillText('No. 4872',223,152,253);
-  c.fillStyle='#172427'; c.fillRect(0,195,512,61);
-  c.fillStyle='#e8ded0'; c.font='bold 37px monospace';
-  c.fillText('NORTH YARD   /   INBOUND',9,239,489);
   const legend=(x,y,z,w,h,angle,cell)=>{
-    const rect=[[.012,.024,.344,.686],[.397,.023,.59,.297],[.397,.379,.59,.286],[.008,.776,.978,.21]][cell];
-    const [a,b,u,v]=rect;
-    plates.push(panel(w,h,[a,b*.5,u,v*.5],new THREE.Color(white)).rotateY(angle).translate(x,y,z));
+    const [a,b,u,v]=[[6,6,176,176],[203,7,302,74],[203,97,302,74]][cell];
+    plates.push(panel(w,h,[a/sheet.width,b/sheet.height,u/sheet.width,v/sheet.height],
+      new THREE.Color(white)).rotateY(angle).translate(x,y,z));
   };
-  // Patch-painted registration codes give each closed box its own identity
-  // on the doors and both sidewalls. Keep the old weight stencils visible.
-  for (const [i,[x,y,z,yaw]] of level.freightDoors.entries()) {
-    const u=i%4*128, v=256+Math.floor(i/4)*40;
-    const code=String(3264807+((i*17051)%642591));
-    c.fillStyle=['#263432','#563523','#3a4544','#4c322e'][i%4];
-    c.fillRect(u,v,128,40);
-    c.fillStyle=i%3===0 ? '#cdc59f' : '#e7dbba';
-    c.font='bold 20px monospace';
-    c.fillText('ILNU '+code,u+5,v+26,117);
-    c.fillStyle='rgba(40,32,22,.32)';
-    for (let j=0;j<34;j++) c.fillRect(u+(j*83+i*65)%123,v+(j*31+i*13)%37,1+j%4,1+j%2);
-    const stamp=(w,h)=>panel(w,h,[(u+2)/512,(v+2)/512,124/512,36/512],new THREE.Color(white));
-    const world=new THREE.Matrix4().makeRotationY(yaw).setPosition(x,y,z);
-    plates.push(stamp(.882,.195).rotateY(right).translate(3.037,2.179,-.565).applyMatrix4(world));
-    for (const k of sides) {
-      plates.push(stamp(1.076,.291).rotateY(k<0?halfTurn:0)
-        .translate(k*2.036,1.954,1.226*k).applyMatrix4(world));
-    }
-    if (i%3!==1) plates.push(stamp(.938,.255).rotateY(-right).translate(-3.037,2.085,.453).applyMatrix4(world));
-  }
+  markFreight(sheet,level.freightUnits,plates);
   const box=(x,y,z,w,h,d,col)=>layer.box(x,y,z,w,h,d,col);
   const pipe=(points,r,col)=>layer.pipe(points,r,col,'paint',6,points.length*2);
   for (const k of sides) {
     // Bright bridge channels with worn gussets and a looped festoon feed.
     const x=11.14+k*.48;
-    legend(x+k*.156,6,-40.495,.786,.295,k*right,1);
-    legend(x+k*.156,6,-36.166,.778,.295,k*right,2);
+    legend(x+k*.156,6,-40.495,.532,.146,k*right,1);
+    if (k<0) legend(x+k*.156,6,-36.166,.263,.071,k*right,2);
     box(x,6.33,-38.35,.46,.045,7.4,zinc);
     for (let i=0;i<5;i++) {
       const a=-41.62+i*.668;
       pipe([[x,5.658,a],[x,5.29,a+.074],[x,5.08+.104*Math.sin(i*1.45),a+.334],
-        [x,5.29,a+.58],[x,5.658,a+.668]],.019,dark);
+        [x,5.29,a+.58],[x,5.658,a+.668]],.009,dark);
       box(x,5.63,a,.24,.12,.084,grey);
     }
     const side=11.14+k*.79;
@@ -234,13 +195,13 @@ function services(level,layer) {
     box(side,5.456,-37.616,.22,.41,.32,0x819397);
     // Tubular services below the south clerestory. A 5 m header
     // carries both drops over the raised shutter on the west side.
-    layer.rod([-17.83,5.47+.131*k,-27.818],[17.83,5.47+.131*k,-27.818],.038,0x8c8371,'paint',6);
+    layer.rod([-17.83,5.47+.131*k,-27.818],[17.83,5.47+.131*k,-27.818],.022,0x8c8371,'paint',6);
   }
   for (const n of [-15,-9,-3,3,9,15]) box(n,5.47,-27.717,.129,.457,.322,grey);
   for (const x of [-11,1,13]) {
     box(x,5.647,-27.795,.556,.82,.396,zinc);
     box(x,5.67,-28.007,.455,.72,.045,0xada998);
-    legend(x,5.73,-28.032,.239,.239,halfTurn,0);
+    legend(x,5.73,-28.032,.104,.104,halfTurn,0);
   }
   // Conduit enters the power panel via two gasketed junction boxes.
   for (const [a,z] of [[1,-41.34],[-1,-38.73]]) {
@@ -248,11 +209,11 @@ function services(level,layer) {
       const u=z+.126*j*a;
       pipe([[32.315,.06,u],[32.315,2.82,u],[32.315,3.46-j*.125,u],
         [32.315,3.73-j*.125,u+.079*a],[32.315,3.78-j*.125,u+.36*a],
-        [32.315,3.78-j*.125,-40]],.038,j===0?grey:zinc);
+        [32.315,3.78-j*.125,-40]],.016,j===0?grey:zinc);
     }
     box(32.323,1.58,z+.126*a,.232,.676,.526,grey);
     layer.box(32.447,1.58,z+.126*a,.092,.618,.493,0xb7b6a6,'paint',.025);
-    if (a>0) legend(32.496,1.607,z+.126*a,.262,.262,right,0);
+    if (a>0) legend(32.496,1.607,z+.126*a,.103,.103,right,0);
     else for (let j=0;j<4;j++) box(32.495,1.656+.057*j,z+.126*a,.031,.025,.29,dark);
     level.decalA('leak2',new THREE.Vector3(32.269,.622,z+.126*a),
       new THREE.Vector3(1,0,0),.651,1.223,0,{lift:.005});
@@ -264,7 +225,10 @@ function services(level,layer) {
   for (let j=0;j<3;j++) box(32.531,1.714-.054*j,-40.414,.01,.022,.22,dark);
   box(32.532,1.77,-40.414,.01,.044,.227,0xbc3524);
   box(32.51,1.264,-40,.043,.087,1.274,grey);
-  for (const u of [-40.622,-40.16]) box(32.53,1.735,u,.045,.371,.056,dark);
+  for (const u of [-40.622,-40.16]) {
+    layer.rod([32.548,1.661,u],[32.548,1.809,u],.011,dark,'metal',8);
+    for (const y of [1.67,1.80]) layer.rod([32.497,y,u],[32.548,y,u],.01,grey,'metal',8);
+  }
 
   // Exterior cable trunking, downspouts and seam flashings. Stay below
   // the working upper panes, and above the 3.6 m receiving clearance.
@@ -273,36 +237,34 @@ function services(level,layer) {
     box(s*18.218,9.087,-38,.321,.223,22.54,zinc);
     for (const k of sides) {
       const u=z+4.294*k;
-      layer.rod([18.328*s,.113,u],[18.328*s,9.093,u],.105,zinc,'paint',9);
+      layer.rod([18.328*s,.113,u],[18.328*s,9.093,u],.070,zinc,'paint',9);
       for (const y of [.37,2.412,4.28,6.209,8.59]) box(s*18.285,y,u,.377,.126,.266,grey);
       box(18.22*s,1.627,u,.377,.843,.728,grey);
       box(18.419*s,1.627,u,.064,.789,.646,0xb1ac9d);
-      if (k<0) legend(s*18.456,1.68,u,.34,.34,s*right,0);
+      if (k<0) legend(s*18.456,1.68,u,.122,.122,s*right,0);
       else box(s*18.463,1.672,u,.032,.218,.377,0x495246);
       level.decalA(k<0?'leak1':'leak3',new THREE.Vector3(s*18.152,2.218,u-.319),
         new THREE.Vector3(s,0,0),1.596,3.118,0,{lift:.007});
       const f=z+k*2.979;
       box(s*18.366,2.468,f,.107,.578,.419,grey);
-      if (k>0) legend(s*18.424,2.468,f,.405,.537,s*right,0);
       for (let j=0;j<3;j++) {
         const h=3.367+j*.126;
         const end=k>0 ? -27.22 : -48.773;
-        layer.rod([s*18.242,h,u],[s*18.242,h,end],.044,j===1?grey:zinc,'paint',7);
+        layer.rod([s*18.242,h,u],[s*18.242,h,end],.018,j===1?grey:zinc,'paint',7);
       }
       box(s*18.276,3.466,u+1.278*k,.249,.484,.111,grey);
       // Tie rods above the access canopy.
-      pipe([[s*18.22,5.86,f],[s*19.581,5.16,f],[s*20.545,4.99,f]],.034,grey);
+      pipe([[s*18.22,5.86,f],[s*19.581,5.16,f],[s*20.545,4.99,f]],.012,grey);
     }
     for (const u of [-47.531,-40.103,-32.19,-30.67,-27.785])
       box(s*18.184,4.832,u,.116,8.489,.133,0x928c80);
     box(18.282*s,8.061,z,.35,.152,6.641,grey);
     box(18.37*s,5.201,z,.36,.148,6.649,zinc);
-    legend(s*18.704,4.356,z,2.94,.262,s*right,3);
   }
   const map=new THREE.CanvasTexture(sheet);
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=4;
-  batch(level,plates,new THREE.MeshStandardMaterial({map,roughness:.57,vertexColors:true}),'freightLegends');
+  batch(level,plates,new THREE.MeshStandardMaterial({map,roughness:.69,vertexColors:true,alphaTest:.35}),'freightLegends');
 }
 
 // Keep markings inside the existing decal batches. A narrow fork truck

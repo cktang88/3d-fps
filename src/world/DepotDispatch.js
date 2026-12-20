@@ -48,8 +48,11 @@ export function officeHardware(solid, desk, slab, inset, cabled) {
     solid.add(new THREE.LatheGeometry(profile,24).translate(mx,my,mz),0x4b8581,'laminate');
     solid.add(new THREE.TorusGeometry(.026,.0055,7,18).scale(.87,1.11,1)
       .translate(mx+.048,my+.051,mz),0x4b8581,'laminate');
-    solid.add(new THREE.CircleGeometry(.0367,24).rotateX(-Math.PI/2)
-      .translate(mx,my+.072,mz),0x351e11,'glass');
+    // Coffee has a dark body and a narrow specular meniscus at the rim.
+    solid.add(new THREE.CircleGeometry(.0366,32).rotateX(-Math.PI/2)
+      .translate(mx,my+.072,mz),0x27190e,'laminate');
+    solid.add(new THREE.TorusGeometry(.0357,.00095,5,32).rotateX(-Math.PI/2)
+      .translate(mx,my+.072,mz),0x634429,'glass');
     // The closed ledger sits beyond the mug at the back of the desk.
     slab(-.48,.0125,-.233,.316,.025,.19,0x374944,'laminate',.003);
     slab(-.48,.012,-.136,.301,.018,.006,0xd3c9ad);

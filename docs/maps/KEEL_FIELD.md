@@ -25,6 +25,7 @@ Follow a salvage worker from either crew room, through the yard, to the raised i
 - [x] Confirm that the added supports and taper at the foot of the ice match the shipping data.
 - [x] Compare the yard's placards, equipment and lights to nearby people, openings and freight in photographs.
 - [x] Count and measure sign faces, borders and angular sizes. Remove redundant signs and shrink mounting hardware.
+- [x] Measure how much of each stencil is actually opaque at normal viewing distances.
 - [x] Recheck arrival directions, sight lines and legibility in the crew bay, gangway and hall.
 - [x] Test the revised sign and equipment dimensions, lighting data and walk before handoff.
 - [x] Reassess the need for each sign from an empty yard, including the direction boards and arrows.
@@ -91,6 +92,16 @@ A small sign at the end of a path can fill the frame while entering a doorway. T
 | `cabinet` | 48,496 px | 13,250 px | 3,438 px |
 
 These comparisons use the camera records for the 12 route views listed under cost below, the 20 field poses, ten close views, three header poses and six dry freight poses. Across all 51 camera frames the projection sampled 32,852,736 pixels. The initial geometry is from `841f452`. The intermediate pass kept route boards, some 25.6° wide on the approach. The installed markings cover 4.87 m² on cargo and 0.32 m² on all other equipment combined. The largest remaining view on the usual routes is the ridge facing two refrigerated containers. Both codes there are stencils.
+
+For a closer estimate I drew the same sheet with Liberation Sans Bold and measured the area passing the 0.31 alpha threshold inside each cell. Applied to the physical surfaces, this gives about 1.21 m² of opaque paint and plates, 0.96 m² on cargo. Next I projected the 388 ink triangles through the same 51 cameras, depth tested against the 254,286 other triangles and sampled the atlas with mipmaps and 8× anisotropy in OpenGL ES 3.2. Rasterization of the full patches differed from the geometric projection by 15 pixels across the entire set. Character edges can vary by font and GPU.
+
+| Camera group | Total image pixels | Opaque marking pixels | Percentage |
+| --- | ---: | ---: | ---: |
+| 12 route cameras | 6,884,352 | 2,237 | 0.0325% |
+| 33 field cameras | 21,973,248 | 17,648 | 0.0803% |
+| Six freight inspections | 3,995,136 | 31,434 | 0.787% |
+
+At the crew exit, 32 pixels of the new gauge patch are in frame. None pass the cutoff at that distance. From arm’s length the same dial occupies about 100 × 100 px in a 1088 × 612 frame with a 64° horizontal field of view. The needle and the printed scale then read separately. This test isolates coverage before lighting and postprocessing.
 
 I also replayed the 232 eye positions from `1797740278387_graphics_keeldriveWalk` against the installed geometry. Projection of 254,674 opaque triangles at 960 × 540 found 31,764 marked pixels in 120,268,800 samples. The median frame had 10 marked pixels. The largest had 1,840, or 0.355% of the frame, mostly the refrigerated box at the upper left. The drive plate was visible through frame 51 and its warning through frame 43. Minimum forward depth across all frames was 65 cm, rising to 1.51 m within the central 279 × 179 pixels.
 

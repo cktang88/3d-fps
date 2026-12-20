@@ -7,7 +7,7 @@ import { MeshStandardMaterial } from 'three';
 export function displayMaterial(map, mats) {
   const panel = new MeshStandardMaterial({
     color:0x171b20, roughness:.345, emissive:0xffffff, emissiveMap:map,
-    emissiveIntensity:.82,
+    emissiveIntensity:.455,
   });
   panel.name = 'depotLCD';
   panel.onBeforeCompile = sh => {
