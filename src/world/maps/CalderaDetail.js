@@ -241,13 +241,12 @@ export function dressGenerators(level, mark, sign) {
   d.finish();
 }
 
-// The 1.21 × 1.34 m instrument door is 2.61 m from the shaft. Its
-// printed panel stands 9 mm proud of that face. Leave the label slots
-// clear above the tilting rockers and the raised rotary selector grips.
-function switchCaps(d,{point,angle,disk},id) {
+// Drum and exciter doors share the same artwork. Fit the tilting rockers
+// to its scale, leaving the printed legends clear above each switch.
+function switchCaps(d,{point,angle,disk},id,w=1.21,h=1.34,center=2.04,face=2.619) {
   for(let row=0; row<3; row++) for(let col=0; col<6; col++) {
     const {u,v,state,depth} = switchPosition(id,row,col);
-    const x = (u-128)*1.21/252, y = 2.04+(167-v)*1.34/332, r = 2.619+depth;
+    const x = (u-128)*w/252, y = center+(167-v)*h/332, r = face+depth;
     if(row===2) {
       disk(x,y,r-0.002,0.014,0.041,iron,'metal',10);
       const tilt = (2-state)*0.55;
@@ -819,6 +818,12 @@ function returnLine(d) {
     }
     for(const x of [2*s,12*s,24*s]) {
       const dz = boilerOffset(x);
+      if (Math.abs(x)===24) {
+        const point = (u,y,r) => [x-u,y,23.83+dz-r];
+        const disk = (u,y,r,depth,radius,color,kind,n) =>
+          d.rod(point(u,y,r),point(u,y,r+depth),radius,color,kind,n);
+        switchCaps(d,{point,disk,angle:pi},3,1.46,1.56,1.23,0);
+      }
       for(const t of sides) {
         const u=x+0.561*t;
         d.pipe([[u,2.1,24.74+dz],[u,2.74,24.74+dz],[u+0.29*t,3.03,24.74+dz],

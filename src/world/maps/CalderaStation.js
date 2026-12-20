@@ -424,6 +424,16 @@ function coolingMain(d,s) {
 function coolingTrench(d,mark) {
   const l = d.level;
   trenchLids(d);
+  // The western cables follow three spans of the wall. Seat each pair
+  // in a common cleat with a spacer running back to the concrete.
+  for (const [a,b,sag] of [[5.1,12.9,0.84],[13.1,20.9,0.66],[21.1,27.9,0.93]]) {
+    for (const t of [0.31,0.69]) {
+      const x=-(a+(b-a)*t), y=3.87-4*sag*t*(1-t);
+      d.box(x,y,-25.868,0.074,0.098,0.292,iron,'metal');
+      d.box(x,y,-25.689,0.064,0.248,0.084,0x8d8e82,'metal');
+      d.bolt(x,y,-25.65,0.026,iron);
+    }
+  }
   for (const s of sides) {
     coolingMain(d,s);
     l.interiorLight(s*26.55,3.16,-19.75,0xc4e5ff,26,7.63);
@@ -446,6 +456,10 @@ function coolingTrench(d,mark) {
       d.box(x-0.54,0.346,dz-25.78,2.532,0.11,0.22,0x888781);
       for(const k of sides) d.box(x-0.54+k*1.217,1.514,dz-25.761,0.092,2.316,0.194,0x747a76);
       for(const k of sides) d.box(x-0.55+k*0.913,2.91,dz-25.744,0.079,0.126,0.123,iron);
+      if (s<0) {
+        mark('runoff',[x-1.577,0.254,-25.662],0.428,0.292);
+        mark('grease',[x-1.493,0.008,-25.617],1.184,0.697,0,0,true);
+      }
       l.decalA('leak1',v(x-2.085,2.341,dz-26),v(0,0,1),0.953,4.65);
     }
     for(const [x,z] of [[6*s,-19.2+2*s],[17*s,-21-2*s]]) {

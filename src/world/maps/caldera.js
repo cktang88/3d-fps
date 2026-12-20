@@ -133,7 +133,23 @@ export function build(l) {
   for (const z of [27.25,31.82]) {
     cyl(red,v(-29,4.51,z),v(-8,4.51,z),0.267,14);
     for(let x=-27;x<-8;x+=3) cyl(dark,v(x,4.51,z),v(x+0.218,4.51,z),0.35,12);
-    trim('paint',-18.5,0.012,z,20.989,0.012,0.12);
+  }
+  // Turn the pedestrian lane around the pump block. The upper mains
+  // run straight into the end walls, the route rejoins the boiler aisle.
+  const west = -24.14, east = -16.22, turn = 26.24, exit = 22.03;
+  for (const r of [1.34,4.045]) {
+    trim('paint',(east+west)/2,0.012,turn+r,east-west,0.012,0.12);
+    for (const side of SIDES) {
+      const x = side < 0 ? west : east;
+      const bend = new THREE.RingGeometry(r-0.06,r+0.06,12,1,side<0?P:1.5*P,P/2);
+      l.mesh('paint',bend.rotateX(-P/2).translate(x,0.018,turn),{worldUV:2,cast:false});
+      trim('paint',x+r*side,0.012,(turn+exit)/2,0.12,0.012,turn-exit);
+    }
+  }
+  // Short service bays flank the two cabinets outside the lane.
+  for (const x of [-24,-12]) {
+    trim('paint',x,0.012,30.621,2.345,0.012,0.09);
+    for (const side of SIDES) trim('paint',x+side*1.127,0.012,31.273,0.09,0.012,1.214);
   }
   for (const s of SIDES) {
     zone(s*36,0,12,52,7.2,[0.148,0.161,0.172]);
