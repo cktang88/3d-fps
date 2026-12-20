@@ -221,3 +221,17 @@ export function expandIndices({spans, local}, out, dest, start, end) {
   }
   return dest;
 }
+
+// Optional CPU triangle filtering reads only XYZ, on projection cache
+// misses. The normal path never decodes vertex data on the main thread.
+export function readPosition({headers, values, floats}, id, target) {
+  const h = (id >>> 7) * 8, vertex = id & 127;
+  const base = (headers[h] >>> 28) | (headers[h+1] >>> 28) << 4 |
+    (headers[h+2] >>> 28) << 8 | (headers[h+3] >>> 28) << 12 | (headers[h+4] >>> 28) << 16;
+  const key = values[base + vertex];
+  for (let j = 0; j < 3; j++) {
+    const field = headers[h+j], width = field >>> 20 & 7, shift = field >>> 23 & 31;
+    const slot = width ? (key >>> shift) & ((1 << width) - 1) : vertex * shift;
+    target[j] = floats[(field & ADDRESS) + slot];
+  }
+}

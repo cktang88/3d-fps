@@ -30,6 +30,11 @@ async function stageBuffers(root, r, current, fastRender) {
   const pending = new Map();
   root.traverse(o => {
     const g = o.geometry;
+    if (g?.pages && fastRender?.pageStaging) {
+      const stream = fastRender.pageStaging(g.pages);
+      pending.set(stream, {bytes:stream.index.array.byteLength});
+      return;
+    }
     if (!o.isMesh || !g?.attributes.position || o.isSkinnedMesh || o.isBatchedMesh ||
         Object.keys(g.morphAttributes).length || pending.has(g)) return;
     let bytes = g.index?.array.byteLength ?? 0;
@@ -54,7 +59,8 @@ async function stageBuffers(root, r, current, fastRender) {
         scene.add(proxy);
         ranges.push([g, g.drawRange.start, g.drawRange.count, g.index]);
         g.setDrawRange(0, 0);
-        const packed = fastRender?.stagingIndex?.(pending.get(g).object);
+        const {object} = pending.get(g);
+        const packed = object && fastRender?.stagingIndex?.(object);
         if (packed) {
           const extra = proxy.clone();
           extra.boundingSphere = proxy.boundingSphere;

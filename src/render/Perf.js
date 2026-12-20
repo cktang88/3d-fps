@@ -284,7 +284,7 @@ export class Perf {
       const matsArr = Array.isArray(o.material) ? o.material : [o.material];
       const items = Array.isArray(o.material) ? Math.max(1, geo.groups.length) : 1;
       const cnt = o.isInstancedMesh ? o.count : o.isBatchedMesh ? (o._instanceInfo?.filter((x) => x.active && x.visible).length ?? 1) : 1;
-      const prim = geo.index ? geo.index.count : geo.attributes.position?.count ?? 0;
+      const prim = geo.pages?.count ?? geo.index?.count ?? geo.attributes.position?.count ?? 0;
       const range = Math.min(prim, geo.drawRange.count);
       const tris = (o.isMesh ? range / 3 : 0) * (geo.isInstancedBufferGeometry ? (geo.instanceCount === Infinity ? 1 : geo.instanceCount) : 1) * cnt;
       O.meshes++; if (o.isInstancedMesh) { O.instanced++; O.instances += cnt; } if (o.isSkinnedMesh) O.skinned++; if (o.isPoints) O.points++;
@@ -313,7 +313,7 @@ export class Perf {
 
   _sceneSummary(scene) {
     let meshes = 0, tris = 0;
-    scene.traverseVisible((o) => { if (o.isMesh && o.geometry) { meshes++; const geo = o.geometry; tris += (geo.index ? geo.index.count : geo.attributes.position.count) / 3; } });
+    scene.traverseVisible((o) => { if (o.isMesh && o.geometry) { meshes++; const geo = o.geometry; tris += (geo.pages?.count ?? geo.index?.count ?? geo.attributes.position?.count ?? 0) / 3; } });
     return { meshes, tris: Math.round(tris) };
   }
 
@@ -330,7 +330,7 @@ export class Perf {
       scene.traverse((o) => {
         if (!o.geometry || !(o.isMesh || o.isPoints)) return;
         const geo = o.geometry; const cnt = o.isInstancedMesh ? o.count : 1;
-        const t = (geo.index ? geo.index.count : geo.attributes.position?.count ?? 0) / 3;
+        const t = (geo.pages?.count ?? geo.index?.count ?? geo.attributes.position?.count ?? 0) / 3;
         const e = geos.get(geo) || { name: o.name || o.parent?.name || geo.type, owner: o.userData.perfOwner || (o.isSkinnedMesh ? 'bots?' : ''), tris: Math.round(t), uses: 0, instances: 0, cast: false };
         e.uses++; e.instances += cnt; e.cast ||= o.castShadow; geos.set(geo, e);
         for (const m of Array.isArray(o.material) ? o.material : [o.material]) {

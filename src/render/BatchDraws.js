@@ -1,18 +1,22 @@
-import { Box3, BufferAttribute, Frustum, Matrix4, StreamDrawUsage, Vector3 } from 'three';
+import { Box3, BufferAttribute, Frustum, Matrix4, StreamDrawUsage } from 'three';
+import { clusterBoxes } from './ClusterBoxes.js';
+import { pageDraws } from './PageDraws.js';
 import { wireUniforms } from './WireAA.js';
 
 // Tiles are 8 m across and sometimes span whole platforms. Their indices
 // already group adjacent pieces. Bound smaller consecutive groups in place,
 // including the simplified copies at the end of each buffer.
+const box = new Box3();
+function readBox(boxes, offset) {
+  box.min.fromArray(boxes, offset);
+  box.max.fromArray(boxes, offset + 3);
+  return box.expandByScalar(.003);
+}
+
 function clusterBounds(index, position, step) {
-  const indices = index.array, p = position.array, v = new Vector3(), boxes = [];
+  const boxes = clusterBoxes(index.array, position.array, step);
   const bounds = new Box3();
-  for (let i = 0; i < indices.length; i += step) {
-    const box = new Box3(), end = Math.min(i + step, indices.length);
-    for (let j = i; j < end; j++) box.expandByPoint(v.fromArray(p, 3 * indices[j]));
-    boxes.push(box.expandByScalar(.003));
-    bounds.union(box);
-  }
+  for (let i = 0; i < boxes.length; i += 6) bounds.union(readBox(boxes, i));
   return { boxes, bounds, step, position, pv: position.version, iv: index.version, list: [] };
 }
 
@@ -31,7 +35,7 @@ function boundsFor(cache, geometry, object, wireMinPx) {
 }
 
 function trimClusters(cache, geometry, object, eye, runs, stats, wireMinPx = 0) {
-  const state = runs.length && boundsFor(cache, geometry, object, wireMinPx);
+  const state = runs.length && (geometry.pages ?? boundsFor(cache, geometry, object, wireMinPx));
   if (!state) return runs;
   clip.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse).multiply(object.matrixWorld);
   frustum.setFromProjectionMatrix(clip, eye.coordinateSystem, eye.reversedDepth);
@@ -55,7 +59,7 @@ function trimClusters(cache, geometry, object, eye, runs, stats, wireMinPx = 0) 
     // with this run, never restore a hidden tile or a second LOD.
     while (from < end) {
       const j = Math.floor(from / step), to = Math.min(end, (j + 1) * step);
-      if (!frustum.intersectsBox(boxes[j])) {
+      if (!frustum.intersectsBox(readBox(boxes, 6 * j))) {
         if (from > start) list.push(start, from - start);
         removed += to - from;
         start = to;
@@ -114,6 +118,8 @@ function packRuns(cache, index, list, stats) {
 // last visible ones. Draw its visible runs instead, one draw each. Group
 // draws and unprepared meshes keep Three's single draw.
 export function drawBatchRuns(direct, fastRender) {
+  const pages = pageDraws(direct);
+  if (fastRender) fastRender.pageStaging = pages.staging;
   const cache = fastRender && new WeakMap();
   const clusters = fastRender && new WeakMap();
   // A first packed draw otherwise allocates a full extra index buffer
@@ -130,23 +136,33 @@ export function drawBatchRuns(direct, fastRender) {
   return function (eye, world, geometry, material, object, group) {
     const runs = !group && object.frustumCulled && object.userData.drawRuns;
     const whole = !runs && !group && object.frustumCulled && object.userData.clusterRun;
-    if (!runs && !whole) return direct.call(this, eye, world, geometry, material, object, group);
+    const paged = geometry.pages;
+    if (!runs && !whole) {
+      if (paged) return pages.draw.call(this, eye, world, geometry, material, object, null, false);
+      return direct.call(this, eye, world, geometry, material, object, group);
+    }
     const range = geometry.drawRange;
     const start = range.start, count = range.count;
-    const batch = fastRender?.enabled && fastRender.batch && geometry.index && !material.wireframe;
+    const batch = fastRender?.enabled && fastRender.batch && (paged || geometry.index) && !material.wireframe;
     const wirePx = whole && object.material.userData.wireMinPx;
     const trim = batch && fastRender.cullClusters && !material.displacementMap && !material.userData.windMargin;
     // Whole meshes have no tiled LODs. Only trim an explicitly registered
     // full draw. The wire shader is the sole non-rigid exception.
-    if (whole && !(trim && !start && count >= whole[1] && geometry.index.count === whole[1] &&
-        (wirePx > 0 ? eye.isPerspectiveCamera : object.userData.rigidDetail && !material.transparent)))
+    if (whole && !(trim && !start && count >= whole[1] && (paged ?? geometry.index).count === whole[1] &&
+        (wirePx > 0 ? eye.isPerspectiveCamera : object.userData.rigidDetail && !material.transparent))) {
+      if (paged) return pages.draw.call(this, eye, world, geometry, material, object, null, false);
       return direct.call(this, eye, world, geometry, material, object, group);
+    }
     let list = whole || runs(eye);
     let original;
     try {
       const pack = whole || (batch && object.userData.batchRanges && !material.transparent);
       if (whole || (pack && trim && object.userData.rigidDetail && !material.userData.wireAA))
         list = trimClusters(clusters, geometry, object, eye, list, fastRender, wirePx);
+      if (paged) {
+        if (pack && list.length > 2) fastRender.runsMerged += list.length / 2 - 1;
+        return pages.draw.call(this, eye, world, geometry, material, object, list, pack);
+      }
       if (pack && list.length > 2) {
         original = geometry.index;
         const packed = packRuns(cache, original, list, fastRender);

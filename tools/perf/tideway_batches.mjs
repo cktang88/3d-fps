@@ -1,7 +1,14 @@
 // Node 24. Compare index submission and CPU cost on the shipped meshes.
 // This excludes PVS, other objects, WebGL draw overhead and GPU work.
 // For actual rendered frames use tools/qa/readme_views.mjs tideway --fast-render.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
+import { detailWorker } from './detail_worker.mjs';
+import { moduleWorker } from './module_worker.mjs';
+import { queuePages, installPages } from '../../src/render/PageQueue.js';
+import { decodeContacts, installContacts } from '../../src/render/ContactAtlas.js';
 import { loadMap } from '../qa/depot_fixture.mjs';
 import { joins, inspection } from '../qa/map_inspection.mjs';
 import { views, cameraPose } from '../../src/world/MapViews.js';
@@ -9,7 +16,19 @@ import { drawBatchRuns } from '../../src/render/BatchDraws.js';
 import { wireUniforms } from '../../src/render/WireAA.js';
 import { installTriangleFilter } from '../../src/render/TriangleFilter.js';
 
-const game = await loadMap('tideway');
+const game = await loadMap('tideway', {detailWorker});
+const file = new URL('../../public/assets/contacts/tideway.bin', import.meta.url);
+const atlas = decodeContacts('tideway', gunzipSync(await readFile(file)));
+const {installed, expected} = installContacts(game.level.group, atlas);
+assert.equal(installed, expected);
+if (!process.argv.includes('--original')) {
+  const factory = () => moduleWorker(new URL('../../src/render/PageWorker.js',import.meta.url));
+  const module = process.argv.includes('--scalar') ? undefined :
+    await WebAssembly.compile(await readFile(new URL('../../src/render/PageIndices.wasm', import.meta.url)));
+  const stats = installPages(await queuePages(game.level, factory), module);
+  console.log('Static page bytes',stats);
+  assert(!stats.error && stats.meshes > 0);
+}
 const group = game.level.group, batches = [];
 group.updateMatrixWorld(true);
 group.traverse(m => { if (m.isMesh && (m.userData.clusterRun || (m.userData.drawRuns && m.userData.batchRanges))) batches.push(m); });
@@ -59,7 +78,7 @@ for (const mode of ['off','batch','default','combined']) {
   for (const pose of poses) for (let step=0; step<steps; step++) frame(pose,step);
   const delta = process.threadCpuUsage(before);
   rows.push({ mode, calls:mean(draws), triangles:mean(triangles),
-    rebuildsPerFrame:((f.batchPacks-packs)/n).toFixed(1),
+    regularRebuilds:((f.batchPacks-packs)/n).toFixed(1),
     movingCPUms:((delta.user+delta.system)/1000/n).toFixed(3) });
 }
 console.table(rows);

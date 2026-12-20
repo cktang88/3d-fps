@@ -18,6 +18,8 @@ import { lightingData } from '../render/LightingData.js';
 import { loadPanorama } from '../render/LoadPanorama.js';
 import { loadSkyLibrary } from '../render/SkyLibrary.js';
 import { decodeContacts, installContacts } from '../render/ContactAtlas.js';
+import { queuePages, installPages } from '../render/PageQueue.js';
+import { loadPageIndices } from '../render/PageIndices.js';
 import { loadDaylight } from '../render/Daylight.js';
 import { BotOcclusion } from '../render/Occlusion.js';
 import { LightPool } from '../render/LightPool.js';
@@ -205,6 +207,10 @@ export class Game {
     if (this.level.contactInfo?.installed) {
       for (const light of this.level.interiorLights) light.userData.contactShadow = true;
     }
+    // Lighting, navigation and glass still see the unmodified level.
+    // Compress immutable batches in parallel with the rest of setup.
+    const pages = this.mapId === 'tideway' && new URLSearchParams(location.search).get('meshpages') !== '0'
+      ? Promise.all([queuePages(this.level), loadPageIndices()]) : null;
     this.assets.decodeAheadFor(this.level.group); // the level's textures decode off the main thread (core/Assets.js)
     await yieldTask();
     await this.level.setupEnvironment(sky.hdr, sky);
@@ -298,6 +304,7 @@ export class Game {
     }
     // One program instead of two for double-sided glass (render/BootCompile.js).
     this._mergedGlass = mergeFlatTransparent(this.renderer.scene, this.level.singlePassGlass).length;
+    if (pages) this.level.pageStats = installPages(...await pages);
     onProgress?.(0.99, 'Compiling shaders');
     await new Promise((r) => setTimeout(r, 0));
     // Run the window queries while the driver links the scene shaders.

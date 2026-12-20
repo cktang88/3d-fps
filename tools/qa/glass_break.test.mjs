@@ -291,6 +291,7 @@ test('a blast across several cells never traces the room on the gameplay tick', 
     assert(pending.length > 1);
     assert(pending.every(p => p.stops.every(d => d === Infinity)));
     assert.equal(glass._depthQueue.length,0);
+    assert.equal(glass.solids.length,0, 'release original room triangles after the survey');
     glass._depths = () => assert.fail('synchronous room query');
     for (let i=0; i<2; i++) {
       assert(glass.explosion(new THREE.Vector3(4,1.6,6.5)) > 1);

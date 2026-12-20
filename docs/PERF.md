@@ -270,6 +270,37 @@ when their dimensions and orientation differ. The verifier compares
 the original float bits, both signs of zero, half floats and normalized
 shorts. No coordinate rounding or additional distance cutoff is needed.
 
+On Tideway the page worker starts after the game installs the contact
+atlas. The original meshes stay available for window registration and
+the room survey. After that survey the panes keep their two distances
+and release the source arrays. Each draw expands the camera's selection
+into one reusable 768 KiB element buffer. The shader fetches the exact
+vertex values from two integer textures. The rain depth override uses
+the same positions. Breakable panes retain writable vertex arrays.
+
+Use `?map=tideway&meshpages=0` to compare ordinary buffers. Under
+`__game.level.pageStats`, `source` counts the replaced streams,
+`tables` the two integer textures, `topology` the CPU index patterns
+and `bounds` the culling boxes, all in bytes. The optional SIMD
+`arena` **includes** the topology and the draw buffer plus alignment.
+Count it once. A cold Chromium run including the local font outlines
+used 92,540,976 source bytes, 11,091,968 table bytes, 1,877,899
+topology bytes and 515,304 bytes of bounds. This reduces storage after
+loading. The worker still needs the source mesh during construction.
+
+If the page worker is unavailable the original draw path remains valid.
+Without WebAssembly SIMD the same data expands in JavaScript. Rebuild
+the optional module with the command in `src/render/PageIndices.wat`.
+The tests exercise both decoders, cuts through the middle of a span,
+clipping, shader overrides, buffer reuse and interrupted draws.
+
+```sh
+node --test tools/perf/static_pages.test.mjs tools/perf/page_draws.test.mjs
+node tools/perf/tideway_batches.mjs --original
+node tools/perf/tideway_batches.mjs --scalar
+node tools/perf/tideway_batches.mjs
+```
+
 ### Reflection capture and weapons
 
 On a cold load, the first cube face can see most of the level. Resolve
@@ -387,11 +418,13 @@ Optional triangle filtering reached 404,228. The two control runs had
 radically different frame times as the rasterizer queue filled. Use these
 figures to compare submitted work only. They cannot predict hardware FPS.
 
-Batching preserves tile order, LOD selection, vertex IDs and material bindings.
-Each multi-run index buffer uses an extra index copy. When the camera selects
+Batching preserves tile order, LOD selection and material bindings.
+Ordinary multi-run index buffers use an extra index copy. When the camera selects
 different runs or the source index changes, rebuilding the copy costs CPU time
 and may require another upload. A single surviving run can use the original
-index and draw range. Transparent materials keep their original draws except
+index and draw range. Paged detail batches stream the selected runs
+through the shared element buffer, using the vertex ID as the page
+address. Transparent materials keep their original draws except
 for the explicitly tagged wire geometry described below. Three's wireframe
 mode keeps its original draws.
 
@@ -461,13 +494,22 @@ No solar shadow map was allocated. Restoring the old solar pass for the
 waterfront check cost 312 calls and 973,167 triangles in total and kept
 the same pixels. These three static views cannot establish moving FPS.
 
-The Node test isolates 23 batches on a sweep of 21 cameras. It omits baked
-visibility, the rest of the world, GPU work and browser overhead. With those
-limits, average submission fell from 81 draws and 636,188 triangles to 18
-draws and 388,025 triangles. During 336 movement steps the default used
-0.77 ms of CPU time per step here. Enabling triangle filtering lowered the
-count to 159,101 triangles but cost 23.10 ms per step. Leave that option off
-unless the graphics benchmark on your device shows a net benefit.
+The Node test isolates 23 batches on 21 camera paths, with 336 movement
+steps per mode. It omits baked visibility, the rest of the world, GPU
+work and browser overhead. Times are main-thread CPU per step.
+
+| Tideway storage | FastRender default | Optional triangle filter |
+| --- | ---: | ---: |
+| Original arrays | 0.538 ms | 24.403 ms |
+| Static pages, JavaScript | 2.802 ms | 34.119 ms |
+| Static pages, SIMD | 0.500 ms | 31.352 ms |
+
+The default submitted an average of 388,025 triangles with all three
+representations. Streaming needed 19 calls instead of 18. The optional
+filter submitted 159,101 triangles. The difference between 0.500 and
+0.538 ms is within run-to-run variation here. The filter still incurs
+a substantial CPU cost. Leave it off unless the graphics benchmark on
+the device shows a net benefit.
 
 ## Glass and room depth
 

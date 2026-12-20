@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BoxGeometry } from 'three';
-import { packPages, expandIndices } from '../../src/render/StaticPages.js';
+import { readFile } from 'node:fs/promises';
+import { packPages, expandIndices, readPosition } from '../../src/render/StaticPages.js';
+import { pageArena } from '../../src/render/PageIndices.js';
 import { checkPages } from './check_pages.mjs';
 
 function fixture(size, wire = false) {
@@ -19,13 +21,21 @@ function fixture(size, wire = false) {
   return {position, normal, color, uv, ...channel};
 }
 
-test('static pages preserve every column across seams, oversized parts and reordered LODs', () => {
+test('static pages preserve every column across seams, oversized parts and reordered LODs', async () => {
+  const mod = await WebAssembly.compile(await readFile(new URL('../../src/render/PageIndices.wasm', import.meta.url)));
   for (const wire of [false,true]) {
     const attributes = fixture(1913, wire);
     const ends = new Uint32Array([0,1,4,25,89,89,217,449,1913]);
     const index = Uint32Array.from({length:16383}, (_, i) => (i * (i < 7100 ? 5 : 699)) % 1913);
     const p = packPages(attributes, index, ends);
     const reference = checkPages(attributes, index, ends, p);
+    const arena = pageArena([{pages:p}], mod);
+    const cpu = {...p, floats:new Float32Array(p.values.buffer)};
+    const xyz = new Float32Array(3);
+    for (let i=0; i<reference.length; i+=7) {
+      readPosition(cpu,reference[i],xyz);
+      assert.deepEqual(xyz,attributes.position.subarray(3*index[i],3*index[i]+3));
+    }
     const out = new Uint32Array(index.length);
     for (let i = 0; i < 100; i++) {
       const from = (i*659)%15000, to = from + i*9;
@@ -34,6 +44,9 @@ test('static pages preserve every column across seams, oversized parts and reord
       assert.deepEqual(out.subarray(13, 13 + to-from), reference.subarray(from, to));
       assert.equal(out[12], 0xffffffff);
       assert.equal(out[13 + to-from], 0xffffffff);
+      arena.output.fill(0xffffffff, 0, out.length);
+      arena.expand(p.spans.byteOffset, p.spans.length/3-1, p.local.byteOffset, 13*4, from, to);
+      assert.deepEqual(arena.output.subarray(0,out.length),out);
     }
   }
 });

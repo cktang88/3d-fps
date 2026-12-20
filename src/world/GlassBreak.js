@@ -917,11 +917,17 @@ export class GlassBreak {
   // Direct physics fixtures can still query a single pane synchronously.
   async prepareDepths(factory) {
     const panes = this._depthQueue;
-    if (!panes.length) return this.depthStats;
-    const {stops, stats} = await measureDepths(panes, this.solids, factory);
-    for (let i = 0; i < panes.length; i++) panes[i].stops = [stops[i*2],stops[i*2+1]];
-    this._depthQueue = [];
-    return this.depthStats = stats;
+    if (panes.length) {
+      const {stops, stats} = await measureDepths(panes, this.solids, factory);
+      for (let i = 0; i < panes.length; i++) panes[i].stops = [stops[i*2],stops[i*2+1]];
+      this._depthQueue = [];
+      this.depthStats = stats;
+    }
+    // Only panes with openings or colliders can need a room depth. All
+    // of them now own both distances, including after a match reset.
+    // Keeping the survey inputs would pin the unpacked level geometry.
+    this.solids = [];
+    return this.depthStats;
   }
 
   _depths(pane) {
