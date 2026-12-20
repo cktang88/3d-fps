@@ -42,7 +42,7 @@ export function depotContainer(level, x, z, rot, color, y, open) {
   const at=(u,v,w)=>[x+u*c+w*s,y+v,z-u*s+w*c];
   const skin=level.mats.get(color);
   const units=level.freightUnits ??= [];
-  units.push({world,color,open});
+  units.push({world,color,open,enamel:skin.userData?.unify?.paint});
   const nc={rot,collide:false,nav:false,map:false,uv:2.44};
   const collider={rot,map:false,render:false,surface:'metal'};
   const beam=(u,v,w,l,h,d)=>level.box(skin,...at(u,v,w),l,h,d,nc);
@@ -55,18 +55,21 @@ export function depotContainer(level, x, z, rot, color, y, open) {
     if (open) panel(drySide(k,true,phase,.152,2.523),'containerWhite');
     // Top tube and bottom channel with two actual 330 × 104 mm fork
     // openings. The inner web in the shadow of each opening is recessed.
-    beam(0,2.553,k*1.187,5.71,.060,.060);
+    // The furthest rib is 1.220 m from centre. Let the lips of both
+    // channels catch its edge, including at shallow viewing angles.
+    beam(0,2.552,k*1.188,5.71,.062,.068);
     beam(0,.021,k*1.174,5.71,.018,.084);
-    beam(0,.143,k*1.174,5.71,.018,.084);
+    beam(0,.144,k*1.176,5.71,.020,.092);
     beam(0,.082,k*1.174,1.72,.104,.084);
     for (const e of sides) {
       beam(e*2.0225,.082,k*1.174,1.665,.104,.084);
       level.box('metalDark',...at(e*1.025,.082,k*1.129),.330,.104,.008,nc);
-      // Corner fittings are the only parts that transfer the stack load.
-      beam(e*2.941,.059,k*1.139,.178,.118,.162);
-      beam(e*2.941,2.531,k*1.139,.178,.118,.162);
+      // Corner fittings are part of the cast steel batch. The ends of
+      // the narrow stiles are closed by returns at the sill and head.
       beam(e*2.936,1.295,k*1.191,.172,2.354,.047);
       beam(e*2.987,1.295,k*1.144,.066,2.354,.050);
+      beam(e*2.933,.139,k*1.111,.176,.044,.119);
+      beam(e*2.933,2.462,k*1.111,.176,.022,.119);
     }
     // Transverse thresholds and header at the two ends.
     beam(k*2.941,.086,0,.151,.148,2.116);
@@ -74,7 +77,8 @@ export function depotContainer(level, x, z, rot, color, y, open) {
   }
   const roof=level.box(skin,...at(0,2.56,0),6.06,.06,2.44,{...collider,nav:false});
   if (open) level.rainShelter(roof,Math.abs(c*s)>1e-6 ? new THREE.Vector4(c,-s,3.03,1.22) : null);
-  level.box(skin,...at(0,2.57,0),5.724,.030,2.324,nc);
+  level.box(skin,...at(0,2.57,0),5.703,.030,2.324,nc);
+  for (const e of sides) beam(e*2.86,2.568,0,.020,.028,2.118);
   // Leave the fork pockets open in the render mesh, and the original
   // walkable collider at floor height. The boards have a steel edge.
   level.box('woodDark',...at(0,.08,0),5.96,.16,2.34,{rot,map:false,render:false});

@@ -47,15 +47,6 @@ export function markFreight(sheet,units,plates) {
   text(289,369,15,'TARE         2350 KG',184);
   for (let j=0;j<3;j++) ctx.fillRect(288,385+j*8,182,2);
   for (const u of [281,487]) for (const v of [275,414]) ctx.fillRect(u,v,3,3);
-  // The rounded socket in a corner casting has a worn rim, a sliver of
-  // lit steel inside the mouth and a black recess at its centre.
-  for (const [r,y,color] of [[42,506,'#784a32'],[38,508,'#9b9280'],[35,505,'#242522'],[29,500,'#111514']]) {
-    ctx.fillStyle=color; ctx.beginPath();
-    ctx.arc(62,y,r,Math.PI/2,Math.PI*1.5);
-    ctx.arc(118,y,r,Math.PI*1.5,Math.PI/2);
-    ctx.closePath(); ctx.fill();
-  }
-  const slot=(w,h)=>stamp(new THREE.PlaneGeometry(w,h),12,460,156,94);
   const profile=drySideProfile.map(([u,z])=>[u-2.115,z]);
   const sides=[-1,1];
   for (const [i,{world,color,open}] of units.entries()) {
@@ -82,10 +73,6 @@ export function markFreight(sheet,units,plates) {
     for (const k of sides) {
       const side=stamp(imprint(1.104,.352,profile),u,v,180,58,tint);
       paint(side.translate(2.115,2.208,.0018).rotateY(k<0 ? Math.PI:0));
-      for (const j of sides) for (const y of [.059,2.531]) {
-        paint(slot(.092,.058).rotateY(k>0?0:Math.PI).translate(j*2.941,y,k*1.2218));
-        paint(slot(.087,.058).rotateY(j*Math.PI/2).translate(j*3.0318,y,k*1.139));
-      }
     }
     // The right panel has a serial above the weight table. Each print
     // stays inside one pressing so none of the paint spans thin air.

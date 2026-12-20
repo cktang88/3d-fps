@@ -313,6 +313,16 @@ if (uUnifyMode < 1.5) {
       float oxide = marks.r * weight;
       float exposed = marks.g * weight;
       float residue = marks.b * weight;
+      #ifdef IRON_FREIGHT
+        // Most of a standing wall is sound paint. Abrasion follows the
+        // handling height and lower rim, and exposes clean metal only
+        // in the core of a fresh scrape. The rest darkens with oxide.
+        float handling = max(useBand * 0.55, contact);
+        float work = smoothstep(0.43, 0.87, g + handling * 0.19);
+        exposed *= smoothstep(0.06, 0.57, marks.g) * mix(0.055, 0.88, work);
+        oxide = max(oxide, marks.g * 0.35) * mix(0.28, 0.97, work);
+        residue *= 0.28 + 0.63 * work;
+      #endif
       diffuseColor.rgb *= 1.0 - residue * vec3(0.48,0.62,0.71);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.061,0.029,0.013), oxide);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36,0.34,0.30), exposed);
@@ -412,7 +422,9 @@ const REPAINT_FRAG = /* glsl */`
   {
     float tl = dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
     float paintM = smoothstep(0.015, 0.07, sampledDiffuseColor.r - sampledDiffuseColor.g * 0.95) * smoothstep(0.025, 0.08, tl);
-    vec3 rp = uPaint * clamp(tl * 3.4, 0.0, 1.6);
+    // Intact enamel in the scan has a median linear Y near 0.08.
+    // Normalise around that level so the swatch still sets the reflectance.
+    vec3 rp = uPaint * clamp(tl / 0.08, 0.22, 1.55);
     sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb * vec3(0.8, 0.72, 0.66), rp, paintM);
   }
   diffuseColor *= sampledDiffuseColor;
@@ -677,7 +689,7 @@ export class Materials {
         sh.uniforms.uWear = { value: wear };
         sh.fragmentShader = '#define IRON_WEAR\nuniform sampler2D uWear;\n' + sh.fragmentShader;
       }
-      if (uPaint) { sh.uniforms.uPaint = uPaint; sh.fragmentShader = 'uniform vec3 uPaint;\n' + sh.fragmentShader; }
+      if (uPaint) { sh.uniforms.uPaint = uPaint; sh.fragmentShader = '#define IRON_FREIGHT\nuniform vec3 uPaint;\n' + sh.fragmentShader; }
       if (uRibs) {
         sh.uniforms.uRibs = uRibs;
         sh.fragmentShader = 'uniform vec3 uRibs;\n' + sh.fragmentShader

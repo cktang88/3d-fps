@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { locks } from './DepotContainer.js';
+import { freightCorner } from './DepotCorner.js';
 import { markFreight } from './DepotStencils.js';
 import { prepareStaticBatch } from './StaticBatch.js';
 
@@ -73,7 +74,12 @@ function printedWrap(wrap,style) {
 function freightSkins(level, layer) {
   const map = level.freightAtlas;
   const panels = [], panes = [];
-  for (const unit of level.freightUnits) locks(layer,unit);
+  for (const unit of level.freightUnits) {
+    locks(layer,unit);
+    for (const x of sides) for (const y of sides) for (const z of sides) {
+      layer.add(freightCorner(x,y,z).applyMatrix4(unit.world),unit.enamel,'metal');
+    }
+  }
   // Baked tint approximates the dull exterior and a brighter interior
   // view of the same pane. Mullions are part of the existing dark frame.
   for (const s of sides) {
