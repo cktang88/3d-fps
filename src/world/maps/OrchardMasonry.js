@@ -81,10 +81,10 @@ export function masonry(l) {
 // sky move at different speeds when the player walks past the glass.
 // Use the existing sky and hill radiance. No extra render or texture read.
 const courtyardReflection = /* glsl */`
-  vec3 courtyardLight(vec3 p, vec3 ray, vec3 outsideLight) {
+  vec4 courtyardLight(vec3 p, vec3 ray) {
     bool team = abs(p.x) > 26.9 && abs(p.z) < 8.9;
     bool press = abs(p.x) < 6.7 && p.z > -5.5 && p.z < 8.5;
-    if (!team && !press) return outsideLight;
+    if (!team && !press) return vec4(0.,0.,0.,1.);
     // Fold the team rooms onto the same side. Their carriage gates
     // face the centre of the estate at x = 27.
     if (team && p.x < 0.) { p.x = -p.x; ray.x = -ray.x; }
@@ -124,7 +124,8 @@ const courtyardReflection = /* glsl */`
       }
     } else if (side) {
       // Through the side gaps the route continues past the vine arbour.
-      float passage = smoothstep(wall.x < 0. ? -.81 : -2.05,0.,u)*(1.-smoothstep(3.49,3.76,u));
+      float endZ = wall.x < 0. ? 4.77 : 3.54;
+      float passage = smoothstep(wall.x < 0. ? -.81 : -2.05,0.,u)*(1.-smoothstep(endZ-.23,endZ+.23,u));
       opening = .73*passage;
     } else {
       // The north cellar opening is lower and flatter than the south
@@ -146,7 +147,8 @@ const courtyardReflection = /* glsl */`
     }
     vec3 paving = vec3(.103,.085,.066);
     vec3 bounce = mix(paving,returnLight,smoothstep(-.12,.09,y));
-    return mix(bounce*estateSun,outsideLight,max(beyond,opening*smoothstep(0.,.36,y)));
+    // Alpha is the visible fraction of the horizon through the opening.
+    return vec4(bounce*estateSun,max(beyond,opening*smoothstep(0.,.36,y)));
   }
 `;
 
@@ -191,10 +193,10 @@ export function glazing(level,bottle=false) {
         if (!${bottle?'true':'false'}) {
           glint.xy += .032*vec2(cos(pane),sin(2.7*pane)) + local*local*local*.09;
         }
-        float azimuth = atan(glint.z,glint.x);
-        float elev = glint.y / max(length(glint.xz),.22);
+        float horizontal = length(glint.xz);
+        float elev = glint.y / max(horizontal,.22);
         float uvHeight = clamp(.25+.64*elev,.015,.99);
-        vec4 valley = texture2D(estateValley,vec2(.5+.5*sin(azimuth),uvHeight),.8);
+        vec4 valley = texture2D(estateValley,vec2(.5+.5*glint.z/max(horizontal,1e-6),uvHeight),.8);
         float fresnel = pow(1.-clamp(dot(normal,eyeDir),0.,1.),4.);
         float fade = smoothstep(-.78,-.29,elev)*(1.-smoothstep(.15,.5,elev));
         vec3 mirrored = valley.rgb*estateSun*vec3(.33,.4,.47);
@@ -219,8 +221,15 @@ export function glazing(level,bottle=false) {
           float reflection = .23+.45*fresnel+.059*sin(pane)+.08*sky;
           vec3 reflected = mix(mirrored,estateSun*vec3(.24,.31,.43),sky*.69);
           vec3 panelPoint = cameraPosition - (vec4(vViewPosition,0.) * viewMatrix).xyz;
-          ${bottle?'':'reflected = mix(reflected,courtyardLight(panelPoint,glint,reflected),.58-.32*roughnessFactor);'}
-          outgoingLight = mix(outgoingLight,reflected,reflection*max(valley.a*fade,sky))*(1.-.48*putty);
+          vec3 distant = mix(outgoingLight,reflected,reflection*max(valley.a*fade,sky));
+          ${bottle?'':`
+          vec4 nearField = courtyardLight(panelPoint,glint);
+          // Keep a soft varying skylight contribution on the masonry.
+          // Only the distant atlas uses the horizon and elevation masks.
+          float shade = .69 + .58*dot(valley.rgb,vec3(.21,.72,.07));
+          vec3 nearby = mix(outgoingLight,nearField.rgb*shade,reflection*(.92-.28*roughnessFactor));
+          distant = mix(nearby,distant,nearField.a);`}
+          outgoingLight = distant*(1.-.48*putty);
         }
         #include <opaque_fragment>
       `);

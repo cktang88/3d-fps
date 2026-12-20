@@ -1,3 +1,5 @@
+import { screenDepth, screenZ } from './KeelLanes.js';
+
 // Keel's cold-weather finishes use the same mip-filtered channels as the
 // shared weather pass. No per-frame updates, new textures or reflection pass.
 function finish(mat, key, code, ice = false) {
@@ -145,7 +147,12 @@ export function crewFinish(level) {
     // Grit breaks up the return. The dark blast screen above the narrow
     // band of outside snow limits the part of the gate that reflects.
     float film = (.08*damp+.92*pool)*(1.-crustEdge)*(.61+.59*grit.g);
-    door *= 1.-.65*smoothstep(.12,1.48,t*ray.y);
+    // An oblique ray can leave the doorway past the end of the screen.
+    // Locate the hit at its inner face, 3.08 m beyond the jamb plane.
+    float screenT = (abs(slab.x)-33.8)/max(.01,toward);
+    float dz = abs(abs(slab.y+screenT*ray.z)-${screenZ(1)});
+    float blocked = 1.-smoothstep(${screenDepth/2}-blur,${screenDepth/2}+blur,dz);
+    door *= 1.-.65*blocked*smoothstep(.12,1.48,t*ray.y);
     totalEmissiveRadiance += film*(door*vec3(.041,.066,.102)+strip*vec3(.077,.062,.047));
   `);
   return mat;
