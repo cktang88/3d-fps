@@ -85,7 +85,7 @@ plans, direction boards and oversized fittings.
 - [x] Keep the planed grain local to coopered timber. Preserve the
   separate plank seams, hoop shadows and the rough deck and saddles.
 - [x] Check all material variants, cost and lighting fingerprints.
-- [ ] Repeat the original camera positions and compare the same patches.
+- [x] Repeat the original camera positions and compare the same patches.
 
 ### Fruit size and support
 
@@ -97,7 +97,7 @@ plans, direction boards and oversized fittings.
   skin overlap, tray contact and visibility on the service approach.
 - [x] Recheck geometry cost, physics, standing and walking clearance.
 - [x] Verify refreshed daylight, contacts, visibility and shipped routes.
-- [ ] Review both vine views and the tasting dish with the scaled fruit.
+- [x] Review both vine views and the tasting dish with the scaled fruit.
 
 ### Press mechanism at hand height
 
@@ -109,7 +109,16 @@ plans, direction boards and oversized fittings.
 - [x] Lift the pail handle through its full arc. Check clearance at the
   sleeve, wire, upper rim and outlet channel.
 - [x] Verify the final lighting rebuild against the press surfaces.
-- [ ] Check the exposed screw, rail and both lever ends at native resolution.
+- [x] Check the exposed screw, rail and both lever ends at native resolution.
+
+### Press outlet and drain
+
+- [x] Check the apparent gap in the pail rim against the stone overhang.
+- [x] Seat the pail on the drain, fit the entire drip edge inside the
+  opening and clear the cap through the full lift and withdrawal.
+- [x] Recheck the bottom, grate support, collisions, route, cost and shots.
+- [ ] Review the new outlet and drain at the original standing pose in
+  `pail`, `tap` and `basket` (1797758836508).
 
 ## Baseline
 
@@ -297,11 +306,11 @@ can reach the order pad, pencil and open bottles from the other side.
 
 | Check | Result |
 | --- | --- |
-| `node tools/qa/map_routes.test.mjs orchard --all-starts` | All 13 checks passed with the corrected cooperage ledge and new fruit, including the shipping data. There were 10,163 ground positions and 674 upstairs. Both loops, all 48 objective walks, nine doorways in both directions, stair flights, patrols, loft and arbour crossings and the southern boundary test pass. |
+| `node tools/qa/map_routes.test.mjs orchard --all-starts` | All 13 checks passed after correcting the press plinth and drain, including the shipping data. There were 10,163 ground positions and 674 upstairs. Both loops, all 48 objective walks, nine doorways in both directions, stair flights, patrols, loft and arbour crossings and the southern boundary test pass. |
 | `node --test --test-name-pattern='orchard:' tools/qa/spawn_zones.test.mjs` | Both protected rooms admit 0.00 m of enemy floor. Approach paths stop the opposing bot at 5.3 m from either team's start. |
-| `node --test tools/qa/orchard*.test.mjs` | Thirty-five passing. The fixture walks eleven sequences and the tun ledge in each direction and turns down both rack aisles at 60 Hz. It checks all 47 standing poses, 29 vaults and climbs, a delivery by cart, shots at the press, doors, tuns, deck, casks and shelves, sight through railing gaps on each slope, direct hits on both rails, coverage over the racks, every canopy triangle's atlas coordinates, cask board seams and iron gauge, planed oak, batten grain, the glass profile, the plaster shader, the floorboards over the joists, support under every bunch, the pawl and bail. |
-| `node tools/qa/map_detail.mjs --profile orchard` | 426,713 triangles (+25.0% from baseline), 47 meshes, 22,333,572 buffer bytes (+25.0%), 528,384 canvas pixels. Six detail batches, 272,407 triangles, 15,691,840 detail buffer bytes, zero invalid normals. The fruit pass removed 2,227 triangles and 206,512 buffer bytes. The press fit added 460 triangles and 24,664 bytes. Neither added a mesh or texture. |
-| Read-only lighting and visibility checks | Nav `18b8867f` and the overhead plan matched. PVS `313d74d4` matched 6/6 sampled cells across 32 targets. After the press rebuild the contact and daylight checks matched `043cda51` and `d9c7afd5` respectively. |
+| `node --test tools/qa/orchard*.test.mjs` | Thirty-seven passing. The fixture walks eleven sequences and the tun ledge in each direction and turns down both rack aisles at 60 Hz. It checks all 47 standing poses, 29 vaults and climbs, a delivery by cart, shots at the press, doors, tuns, deck, casks and shelves, sight through railing gaps on each slope, direct hits on both rails, coverage over the racks, every canopy triangle's atlas coordinates, cask board seams and iron gauge, planed oak, batten grain, the glass profile, the plaster shader, the floorboards over the joists, support under every bunch, the pawl, bail, drip edge and drain support. |
+| `node tools/qa/map_detail.mjs --profile orchard` | 426,665 triangles (+24.94% from baseline), 47 meshes, 22,320,216 buffer bytes (+24.96%), 528,384 canvas pixels. Six detail batches, 272,359 triangles, 15,678,484 detail buffer bytes, zero invalid normals. The fruit pass removed 2,227 triangles and 206,512 buffer bytes. The press fit added 460 triangles and 24,664 bytes. The new drain removed 48 triangles and 13,356 bytes. None added a mesh or texture. |
+| Read-only lighting and visibility checks | Nav `18b8867f` and the overhead plan matched. PVS `313d74d4` matched 6/6 sampled cells across 32 targets. After the drain rebuild, contacts matched `128031cb` and daylight matched `efd3b6ea`. |
 
 In the first collision audit a shot at the screw passed through the press
 and the service door hit concrete. The corrected press has a cylindrical
@@ -316,6 +325,34 @@ clearance in front. The first roof check caught eight cypresses coming up
 through slate. Their roots are now in the earth behind the eaves. All 46
 cypress axes clear the roofs. The visibility data required another rebuild
 after the window and roof checks.
+
+### Retakes and lighting versions
+
+These five runs predate the drain correction. The queue number dates
+the request. The runner copies assets at build time, which can be hours
+later. All five used the daylight file `d9c7afd5` written at 08:04:54 UTC.
+The contact file changed from `043cda51` to `66a39abc` at 09:05:24 UTC,
+from 14,181 to 14,204 patches on 27 receivers. The two newer files in
+the verification table above arrived after these views.
+
+| Job | Views | Build UTC | Contacts at build |
+| --- | --- | --- | --- |
+| 1797752199487 | `grapevine`, `vineReverse` | 08:40:46 | `043cda51` |
+| 1797752199693 | `pour` | 08:44:23 | `043cda51`, 27/27 installed |
+| 1797752403829 | `flight`, `spindle` | 08:53:00 | `043cda51` |
+| 1797753432973 | `pawl`, `ratchet`, `pail` | 09:08:26 | `66a39abc`, 27/27 installed |
+| 1797754427376 | `hatch`, `draw`, `tuns`, `puncheon`, `bung`, `tunSide` | 09:18:36 | `66a39abc`, 27/27 installed |
+
+The oak snapshot still held the matching binary headers. For the earlier
+runs the file versions follow the build and write times. Only the three
+`orchardWork` reports record how many receivers were installed.
+All fourteen views have a standing player, clear daylight and clean
+browser logs. Review at native size on Medium (1088 × 612), except for
+the two High 3840 × 2160 views. The repeat poses share yaw, pitch and
+requested position, with measured eyes within 25 mm. The new requests
+explicitly select `mirrorless`, previously implicit. The `pawl` pose
+is new. Changes in lighting files, camera code and geometry limit how
+precisely a pixel difference can be assigned to a single edit.
 
 ### Could someone move the stock?
 
@@ -355,7 +392,7 @@ stone counter.
 
 The press and pail, cask ends and hoops, storage, tuns and door plates
 now reuse [drawn parts for collision](../../src/world/maps/OrchardCollision.js).
-The open top of the pail admits a vertical ray to y 0.0705. The cask
+The open top of the pail admits a vertical ray to y 0.053. The cask
 heads sit 0.516 m from the centre with a separate card 4 mm farther
 out. Filled casks and the press basket have solid cores inside the shells.
 The end ferrule of the press lever reports metal. The grip reports wood.
@@ -373,7 +410,7 @@ within 7 mm of the drawn surface. These cover `turn`, `plan`, `arrow`,
 The old `pressHandle` ray misses the slimmer spindle and reaches masonry.
 The centred `spindle` ray hits iron. Another run of the glass coverage
 script in the local fixture reproduced all 136 hits, breaks and resets.
-The map has 230 collision meshes comprising 75,564 triangles and
+The map has 167 collision boxes and 230 collision meshes comprising 75,564 triangles and
 1,984,596 bytes of vertex and index data before physics engine overhead.
 These rose from 204 meshes, 42,972 triangles and 1,079,880 bytes when
 the uprights gained full shells and steel impacts. The player volume
@@ -435,8 +472,8 @@ paper and variation from cask to cask warrant separate attention.
   For the current 26-tooth wheel, take a shoulder at y 1.46 m at the
   `ratchet` camera. The middle of the grip is 66 cm away. Moving it by
   one tooth either way puts it 75–78 cm away, which would require
-  a short lean. The projected drip point at (3.00, 6.08) lies 85 mm
-  from the pail axis, inside its 166 mm rim radius.
+  a short lean. The full 143 mm drip edge discharges into the pail
+  with [space to remove it](#getting-the-pail-out).
 - The visitor plan was removed in the final review. Form the flower boxes from actual stems, groups of cupped florets and
   curved leaves growing out of the terracotta boxes. The same flowers
   grow in the arbour containers.
@@ -498,8 +535,9 @@ the top of the plug. The related case reads lot 08 at the next stop.
 The `tray` view resolves both the upper bottles and the shapes in the
 window boxes. The `glass` view shows the red sample, the rim and stem of
 the empty glass and the stone through it. `ratchet` shows the wooden arm
-entering the socket. `pail` confirms the channel terminates inside the
-opening, clear of the swing handle.
+entering the socket. In this early `pail` view the channel seems to clear
+the grip at rest. The [later sweep](#getting-the-pail-out) also checks
+the stone and the whole edge of the outlet.
 
 ### Early gates, vines, weather and breakage
 
@@ -656,13 +694,28 @@ The fruit stays inside the flat 160 mm radius and the two bunches have
 16 mm between them. Tests cover the six contact points, individual
 skin spacing, mass, cultivar continuity and the direction of bend.
 
-Before the next render, project the fruit at the original standing pose.
-The near and shaded crops cover 3,009 and 1,040 pixels, still within
-the original edge test windows. The vineyard and counter together now
+On the standing retake 1797752199487 the [edge test](../../tools/qa/orchard_berry_edges.mjs)
+finds 3,009 near and 1,040 shaded pixels, including 733 and 429 on the
+projected edges. None has luma below 4. The vineyard and counter together now
 submit 6,173 analytic spheres. Using the same 1.65 m pre-bob pose and
 polygon estimate as above, extra corner work falls to 5,382 pixels at
 `grapevine` (0.81%), 5,583 at `vineReverse` (0.84%) and 4,739 at
 `pour` (0.71%). GPU duration depends on the driver and scene.
+
+Against 1797745798618 the median projected berry diameter, weighted
+by covered pixels, fell from 14.15 to 9.18 px. Of 106 near berries, 94
+were visible to at least one ray. The median luma was 92 on the near
+berries and 81 in shade, with R − B at −9 and −7. Draw counts stayed
+at 71 and 78 for the front and reverse. Thin stalks are visible beneath
+the canopy in `vineReverse`. A few leaves still look flat from the side
+and the silhouettes of neighbouring bunches are rather evenly tapered.
+
+In `pour` (1797752199693) both bunches now clear the bronze rim, with
+the cut stems following the length of the dish. The dark and pale skins
+separate even in shade. Small paper labels on the bottles match the case.
+Bright parallel facets remain on the glass shoulders. The empty glasses
+almost disappear against the light stone. The shot takes 61 draws versus
+59 in 1797740342898, across several changes to the courtyard.
 
 Two [24 Hz controller traces](#controller-takes-at-24-hz) check the
 view from the actual walking lane. The front follows the row then
@@ -877,7 +930,7 @@ Look targets here use [x, y, z] order.
   second western cask. Finish on the shelf at (−3.2, 1.24, −17.5).
 - `handRoute` takes 5.1 s over 23.5 m. Walk from (10.75, 12.09) through
   the eastern passage. Pan from the arch to (4, 1.83, 5) on the ratchet,
-  then finish on the collector at (3, 0.32, 6.17).
+  then finish on the collector at (3.05, 0.31, 6.215).
 
 ### Controller takes at 24 Hz
 
@@ -898,8 +951,8 @@ and pitch interpolation and starts with 14 settling frames.
 - `press` goes 7.61 m in 105 frames. The first attempt walked onto the
   press plinth. Slow side steps keep the camera on the paving around the
   ratchet, basket and outlet. At frame 93 the central ray meets the
-  channel. At frame 105 it passes under the handle and reaches the base
-  of the pail at (3.082, 0.070, 6.115). The player remains grounded and
+  channel at (3.198, 0.543, 5.905). At frame 105 it passes under the handle
+  and reaches the pail base at (3.092, 0.053, 6.109). The player remains grounded and
   has standing clearance on all 218 frames of the two revised routes.
 
 Both paths are now built into [traverse](../../tools/qa/traverse.mjs).
@@ -1171,13 +1224,73 @@ are, run the legs straight outside the rim and add two 115 mm bends
 to a flat centre. Moving the grip 23 mm toward the operator leaves
 room for fingers between the wood and the shell.
 
-For the full 106.54° arc, each wire triangle either stays outside
-the rim laterally by at least 2 mm or clears the rim's bounding sphere
-by over 14 mm. The measured sleeve clears that sphere by over 7 mm.
-Sampling the actual vertices in 361 positions from rest to upright
-also gives a minimum fore-and-aft gap of 13.6 mm to the spout. Slide
-the pail out from under the channel before lifting the vessel itself.
-As with the pawl, the sweep is a geometry check on the static prop.
+### Getting the pail out
+
+The retake of `pail` in 1797753432973 showed the stone cutting across
+the upper left rim. The 65 mm cap overhung the masonry by more than
+the original gap. Sliding the pail directly onto the drain left the
+far corner of the drip edge about 23 mm outside the opening. Turning
+the channel 2.46° and lining up the pail at (3.051, 6.215) solves both
+problems. At y 0.384, the cap ends at z 6.015 and the rolled rim begins
+at z 6.034. Shots now strike the cap and the 35 mm projecting foot
+as well as the press bed.
+
+The underside of the 143 mm folded drip edge sits at y 0.488–0.490 m.
+Its farthest vertex is 151.6 mm from the pail axis in plan. The radius
+inside all 22 facets of the mouth is 172 × cos(π/22) = 170.25 mm.
+The entire edge projects at least 18 mm inside the opening. This is a
+check of vertical drips. Flow under pressure is outside this model.
+
+Over the full 106.54° arc the legs of the wire stay at least 2.49 mm
+outside the rim laterally. The bends clear the rim's bounding sphere
+by 14.99 mm and the sleeve clears it by 7.42 mm. Sampling the vertices
+in 361 positions from rest to upright gives a minimum fore-and-aft gap
+to the spout of 18.57 mm for the wooden grip and 28.18 mm for the wire.
+Even at vertical the 13 mm grip radius cannot reach the nearest channel
+edge at z 6.184. Allow extra space for the operator's fingers by drawing
+the pail 210 mm forward before raising the handle. The rear rim then
+clears the lip by 60 mm. A worker can stand at (3.051, 7.025) and three
+vertical rays over the withdrawn pail find at least 1.25 m of headroom.
+The [fit tests](../../tools/qa/orchard_estate.test.mjs) check static
+geometry. Players cannot pick up the pail.
+
+The [wash drain](../../src/world/maps/OrchardDetail.js) spans twelve
+475 × 247 mm panels. Each has 15 transverse ribs 20 mm wide, separated
+by 11.67 mm slots. The 6 mm rise replaces a 23.5 mm lip. As a practical
+reference, the [U.S. Access Board guide](https://www.access-board.gov/ada/guides/chapter-3-floor-and-ground-surfaces/)
+limits openings to half an inch across the direction of travel and
+abrupt level changes to a quarter inch. These are design comparisons.
+Four checks 77 mm either side of centre and 74 mm forward and back find
+the underside of the base bearing on the grate across the panel seam.
+A dark surface represents the channel and the walkable paving remains
+continuous below it.
+
+### Native close views of the drive and rails
+
+Compared with 1797734010962, the exposure moved from 1.051 to 1.111
+in `ratchet` and from 1.171 to 1.152 in `pail`. In `pawl` the catch
+is visible between the cheeks around x 450–587,
+y 282–326. The tip is dark. In `ratchet` the socket hides most of it
+and the lamp behind the silhouette competes with the outline.
+The near wire and pivot read clearly in `pail` before the drain change.
+The wire on the far side merges with the grille in places.
+
+Compare High 1797745512766 at 1920 × 1080 with 1797752403829 at
+3840 × 2160. In `spindle` the projected width of the screw root
+at y 2.56 m doubles from 68 to 136 px. The lead projects to 20 and
+40 px. Sample brightness down the projected centreline from y 2.825
+to 2.350 m every 0.1 mm (4K column 1920, rows 859–1387). Thirteen
+peaks give a median interval of 35.9 mm at both resolutions against
+36 mm in the model. The upper bearing and stop are distinct against
+the sky. The end of the stop still has a polygonal silhouette. The
+crossbeam shows a long pale scratch near the brace.
+
+In `flight` a 14 mm picket near x 810, y 1410 projects to 8.4 px at
+4K and 4.2 px at 1080p. At x 1143, y 1230 the 32 mm newel projects to
+14.3 px, beside a 6.1 px picket at x 1167, y 1217. The picket has luma
+44 against stone at 105 and 88 on either side. The far row still merges
+against the dark return. The timber grain sometimes runs across the
+grip, especially on the curved end closest to the player.
 
 ### Measured detour through the cooperage
 
@@ -1206,7 +1319,7 @@ A fresh 24 Hz controller run covered 13.350 m through the cellar and
 7.609 m around the press. All 218 frames retained standing clearance.
 At the last frame the cellar ray reached the register backing at
 (−2.601, 0.880, −17.554) and the press ray the bottom of the pail at
-(3.082, 0.070, 6.115). Earlier browser traces 1797740853774 and
+(3.092, 0.053, 6.109). Earlier browser traces 1797740853774 and
 1797740853912 gave 113 and 105 frames respectively. Every recorded frame
 had a 1.8 m standing stance and ground contact. The traces only record
 movement. They provide no images of the revised hardware.
@@ -1402,10 +1515,48 @@ construction. The deck, uprights, saddles and battens retain rough grain.
 
 The wood batch contains 4,050 head vertices, 23,712 stave vertices
 and 77,200 other vertices. No triangle crosses the finish bands, even
-in the distant meshes. All four shader variants compiled on Mesa GLES
-3.2. The change adds arithmetic to the timber batch, with no extra
-texture samples, draws, geometry or buffer allocation. Both lighting
-fingerprints, the six visibility cells and all 13 route checks passed.
+in the distant meshes. Five complete vertex and fragment pairs compiled
+and linked on Mesa GLES 3.2. They cover the base material, daylight,
+contacts with daylight, colour only and no textures. Where supplied,
+the estate loads its local timber maps. The change adds arithmetic to
+the timber batch, with no extra texture samples, draws, geometry or
+buffer allocation. Both lighting fingerprints, the six visibility cells
+and all 13 route checks passed.
+
+### Matched oak views
+
+Compare 1797754427376 with 1797750037577 for `hatch`, `draw`, `tuns`
+and `bung`, and 1797750082764 for `puncheon` and `tunSide`. The six
+exposure readings match exactly between pairs. The draw counts also
+match except for `tunSide`, down from 70 to 68. The older jobs used
+contacts `043cda51`. Their builds at 08:04:08 and 08:07:11 straddled
+the daylight update from `63ced426` to `d9c7afd5`. The retake used
+the latter and contacts `66a39abc`. The measurements describe the
+combined result.
+
+| Patch, inclusive pixel bounds | Median luma before → after | R − B before → after | Fine contrast before → after |
+| --- | ---: | ---: | ---: |
+| `hatch` x 123–409, y 150–364 | 126 → 146 | 75 → 83 | 6.87 → 2.43 |
+| `hatch` x 635–830, y 143–269 | 133 → 152 | 76 → 84 | 7.59 → 2.70 |
+| `draw` x 178–330, y 123–238 | 139 → 159 | 79 → 85 | 5.55 → 1.79 |
+| `draw` x 479–658, y 116–218 | 155 → 173 | 83 → 85 | 6.30 → 1.93 |
+| `tunSide` x 421–537, y 226–358 | 59 → 66 | 39 → 43 | 2.18 → 1.33 |
+| `puncheon` x 530–598, y 160–333 | 102 → 115 | 79 → 87 | 3.38 → 2.00 |
+| `puncheon` x 536–653, y 300–462 | 104 → 118 | 88 → 95 | 4.48 → 2.68 |
+| `bung` x 467–601, y 415–497 | 133 → 149 | 83 → 90 | 7.37 → 2.87 |
+
+The 95th percentile of the fine contrast above the hatch fell from
+22.47 to 9.49. Joint lines and the rough battens now stand out from
+the boards. The dark outlines on the brass tap and hatch surround
+remain distinct. In `bung` the stock number and oak seams read cleanly.
+The steel laps and rivets show against wood on the curved side.
+
+There are still rectangular cuts in the grain. The first head patch
+has almost twice the fine contrast of the smooth MESAP display tun.
+The puncheon looks warmer than Muga even where the grain now measures
+similarly, and the facets around the shoulder remain visible. In
+`tuns` the pair still appear nearly identical from a distance. At
+`tunSide` the rear steel bands merge into shadow near the wall.
 
 ### Repeating the close approaches
 

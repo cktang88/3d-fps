@@ -12,7 +12,7 @@ import { ironHoop, oakBoard, oakHead, stavedShell } from '../../src/world/maps/O
 import { puncheons } from '../../src/world/maps/OrchardCellar.js';
 import { cellar, galleryFloor } from '../../src/world/maps/OrchardDetail.js';
 import { flight } from '../../src/world/maps/OrchardGallery.js';
-import { bailWire, outlet, ratchetProfile } from '../../src/world/maps/OrchardPress.js';
+import { bailWire, drainZ, grateTop, outlet, ratchetProfile } from '../../src/world/maps/OrchardPress.js';
 import { loadMap } from './depot_fixture.mjs';
 import { orchardCameras, orchardRoutes } from './orchard_work.mjs';
 
@@ -432,9 +432,9 @@ test('Orchard working areas',async t=>{
     assert.equal(cast([4.34,1.36,3.26],front,.53).data.surface,'metal');
     assert.equal(cast([4.31,1.41,3.26],front,.53).data.surface,'wood');
     assert.equal(cast([3.01,.224,6.83],back,1).data.surface,'metal');
-    const pail=cast([3,.43,6.17],down,.5);
+    const pail=cast([3,.43,drainZ],down,.5);
     assert.equal(pail.data.surface,'metal');
-    assert(Math.abs(pail.point.y-.0705)<.002);
+    assert(Math.abs(pail.point.y-(grateTop+.047))<.002);
     assert.equal(cast([2.9,1.84,3.87],front,2).data.surface,'wood');
     assert.equal(cast([4,3.02,3.36],front,2).data.surface,'wood');
     assert.equal(cast([20.2,1.1,16.97],[-1,0,0],4).data.surface,'wood');
@@ -472,25 +472,73 @@ test('Orchard working areas',async t=>{
   });
 
   await t.test('pail wire passes through the hand grip and pivots on the side tabs',()=>{
-    const x=4+1.47*Math.sin(outlet), z=6.17;
-    const inside=cast([x,.2845,z+.18],front,.02);
-    const outside=cast([x,.2845,z+.24],back,.075);
+    const x=4+1.47*Math.sin(outlet), z=drainZ, pivot=grateTop+.321, h=pivot-.06;
+    const inside=cast([x,h,z+.18],front,.02);
+    const outside=cast([x,h,z+.24],back,.075);
     assert.equal(inside.data.surface,'wood');
     const r=(outside.point.z-inside.point.z)/2;
-    const reach=Math.hypot(outside.point.z-z-r,.3445-outside.point.y);
+    const reach=Math.hypot(outside.point.z-z-r,pivot-outside.point.y);
     assert(r>.012 && r<=.0131 && reach-r>Math.hypot(.181,.06)+.007);
     for(const s of [-1,1]){
-      const pin=cast([x+.26*s,.3445,z],[-s,0,0],.1);
+      const pin=cast([x+.26*s,pivot,z],[-s,0,0],.1);
       assert.equal(pin.data.surface,'metal');
       assert(Math.abs(pin.distance-.065)<.001);
-      const wire=cast([x+.067*s,.2845,z+.24],back,.075);
+      const wire=cast([x+.067*s,h,z+.24],back,.075);
       assert.equal(wire.data.surface,'metal');
       assert(Math.abs(wire.distance-.0345)<.002);
       for(const u of [0,.04,.061]) {
-        const grip=cast([x+u*s,.2845,z+.24],back,.075);
+        const grip=cast([x+u*s,h,z+.24],back,.075);
         assert.equal(grip.data.surface,'wood');
         assert(Math.abs(grip.distance-.025)<.001);
       }
+    }
+  });
+
+  await t.test('the pail bears on the grate with air between its rim and the stone cap',()=>{
+    const x=4+1.47*Math.sin(outlet), z=drainZ;
+    const gap=[x,grateTop+.378,6.024];
+    const cap=cast(gap,back,.04), rim=cast(gap,front,.04);
+    assert.equal(cap.data.surface,'concrete');
+    assert.equal(rim.data.surface,'metal');
+    assert(rim.point.z-cap.point.z>.018);
+    // Trace up to the underside and down to a rib within each quadrant
+    // of the base, on both sides of the joint between the two panels.
+    const grate=level.group.getObjectByName('detail-metal');
+    const ray=new Raycaster(new Vector3(),new Vector3(...down),0,.01);
+    for(const a of [-1,1])for(const b of [-1,1]){
+      const u=x+a*.077,v=z+b*.074;
+      ray.ray.origin.set(u,.007,v);
+      const top=ray.intersectObject(grate,false)[0].point.y;
+      const foot=cast([u,.001,v],[0,1,0],.012);
+      assert.equal(foot.data.surface,'metal');
+      assert(Math.abs(top-foot.point.y)<1e-5 && top<=.0061);
+    }
+  });
+
+  await t.test('the whole drip edge lands in the pail and clears the moving handle',()=>{
+    const x=4+1.47*Math.sin(outlet), z=drainZ;
+    const metal=level.group.getObjectByName('detail-metal').geometry.attributes.position;
+    let tip=-Infinity, count=0;
+    for(let i=0;i<metal.count;i++) {
+      const u=metal.getX(i), y=metal.getY(i), v=metal.getZ(i);
+      if(Math.abs(u-x)>.22 || v<5.94 || v>6.44 || y<.45 || y>.59)continue;
+      tip=Math.max(tip,v);
+      if(y>=.5)continue;
+      // The inscribed circle stays inside every facet of the mouth.
+      assert(Math.hypot(u-x,v-z)<.172*Math.cos(Math.PI/22)-.018);
+      count++;
+    }
+    assert(count>=4);
+    // The bail swings from the near side to vertical. Throughout the
+    // lift the 13 mm sleeve radius bounds its reach behind the pivot.
+    assert(z-.013-tip>.018);
+    // A worker can draw the vessel out 21 cm before lifting the base
+    // clear of the drain. No part of the rim then lies under the lip.
+    assert(z+.21-.181>tip+.05);
+    assert(stand(x,0,z+.81));
+    for(const side of [-1,0,1]) {
+      const p=[x+side*.176,grateTop+.378,z+.211];
+      assert.equal(cast(p,[0,1,0],1.25),null);
     }
   });
 

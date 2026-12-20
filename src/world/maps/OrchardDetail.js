@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { outlet } from './OrchardPress.js';
+import { drainZ, grateTop, outlet } from './OrchardPress.js';
 import { solidParts } from './OrchardCollision.js';
 import { pickedBunch } from './OrchardGrapes.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -572,16 +572,23 @@ export function understory(d,x,z,n) {
   d.add(g,0xffffff,'leaf');
 }
 
-// A narrow runoff channel leads out from under the press. Only the
-// cast top sits above the paving, so feet do not step through a grate.
+// Removable 475 mm panels across the wash channel. The pail rests on
+// the transverse ribs. The long slots lie across the cart's travel.
 export function drainage(d) {
+  const pitch=.475/15;
   for(const s of sides){
     for(let i=0;i<(s<0?7:5);i++) {
       const x=4+s*(i+.5)*.475;
-      d.box(x,.006,6.215,.472,.009,.247,0x322b25,'metal');
-      for(const a of sides) d.box(x,.012,6.215+.118*a,.466,.018,.02,0x665443,'metal');
-      for(let j=-3;j<=3;j++)
-        d.box(x+j*.066,.012,6.215,.032,.023,.219,j%2?0x564332:0x675445,'metal',0,.14*s);
+      d.add(new THREE.PlaneGeometry(.475,.247).rotateX(-pi/2).translate(x,.001,drainZ),0x221d19,'metal');
+      for(const a of sides)
+        d.box(x,grateTop/2,drainZ+.116*a,.473,grateTop,.015,0x897f72,'metal');
+      for(let j=-7;j<=7;j++){
+        const bar=d.box(x+j*pitch,grateTop/2,drainZ,.02,grateTop,.217,
+          j%2?0x786c61:0x82776b,'metal');
+        // Keep the two sides and top. The rails enclose both ends and
+        // the paving hides the underside. Leave the shared box intact.
+        bar.setIndex(new THREE.BufferAttribute(bar.index.array.subarray(0,18),1));
+      }
     }
   }
 }

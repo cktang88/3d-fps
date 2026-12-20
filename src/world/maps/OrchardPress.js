@@ -72,7 +72,9 @@ function ratchet(l,d) {
   return [arm,grip,basket];
 }
 
-export const outlet=-.745;
+// Land the full width of the folded drip edge inside the opening while
+// keeping room for the handle to swing up on the operator's side.
+export const outlet=-.702, drainZ=6.215, grateTop=.006;
 
 // Straight legs pass outside the rolled rim as the bail swings up. Two
 // quarter bends meet a straight section through the drilled oak sleeve.
@@ -95,11 +97,11 @@ export function bailWire() {
   return new THREE.TubeGeometry(curve,30,.0035,6);
 }
 
-// Guide the juice into a removable pail. When the basket is washed,
-// the grate behind the pail takes spill and rinse water.
+// Set the pail astride the two grate panels. The stone cap projects
+// 65 mm past the press bed. Leave 19 mm between that cap and the rim.
 function pail(l,d) {
-  const x=4+1.47*Math.sin(outlet),z=6.17;
-  const grate=.0235;
+  const x=4+1.47*Math.sin(outlet),z=drainZ;
+  const grate=grateTop;
   const section=[[.129,.008],[.14,.02],[.177,.372],[.181,.375],
     [.181,.381],[.173,.381],[.172,.374],[.136,.046],[.055,.043]];
   const shell=new THREE.LatheGeometry(section.map(p=>new THREE.Vector2(...p)),22);

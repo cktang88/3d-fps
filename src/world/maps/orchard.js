@@ -617,7 +617,7 @@ export function build(l) {
     l.patrolPoints.push(v(17*s,0,-1),v(21*s,0,-13),v(21*s,0,12),v(6*s,3,-13),v(11*s,0,s<0?16:11.656));
   }
   // Keep the central approach to the press clear on both sides.
-  low(4,5,2.8,1.9,0.45,'brick');
+  low(4,5,2.8,1.9,.45,'brick',.32,{solidTrim:true});
   c('planks',v(4,0.45,5),v(4,1.45,5),0.81,24);
   // Quarter-turn the grain across the head of the press.
   const beam=new THREE.BoxGeometry(2.698,.242,.276);
