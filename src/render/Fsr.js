@@ -245,6 +245,24 @@ export class FsrPass extends Pass {
     this.vmRT?.setSize(w, h);
   }
 
+  // At native resolution the first draw skips EASU and may skip RCAS.
+  // Compile missing programs before the first live scale cut. Both are raw
+  // shaders, so their keys do not depend on the current render target.
+  prepareScaleChange(renderer) {
+    if (this.upscale) return;
+    const previous = this.fullscreenMaterial;
+    try {
+      this.fullscreenMaterial = this.easuMat;
+      renderer.compile(this.scene, this.camera);
+      if (!this.enabled) {
+        this.fullscreenMaterial = this.rcasMat;
+        renderer.compile(this.scene, this.camera);
+      }
+    } finally {
+      this.fullscreenMaterial = previous;
+    }
+  }
+
   _ensureVmRT() {
     if (this.vmRT) return this.vmRT;
     this.vmRT = new THREE.WebGLRenderTarget(this.outW, this.outH, { type: THREE.HalfFloatType, depthBuffer: true, stencilBuffer: false, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });

@@ -622,7 +622,6 @@ export class Renderer {
     this.chroma = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0, 0), radialModulation: true, modulationOffset: 0.45 });
     this.vignette = new VignetteEffect({ offset: 0.38, darkness: 0.32 });
     this.noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
-    this.noise.blendMode.opacity.value = 0.02;
     this.noise._blendOn = this.noise.blendMode.blendFunction;
     this.gradePass = new EffectPass(this.camera, this.grade, this.vignette, this.chroma, this.noise);
     this.smaa = new SMAAEffect({ preset: SMAAPreset.HIGH });
@@ -872,7 +871,10 @@ export class Renderer {
     fsr.rcas = fsrOn && (s.sharpness ?? 0.8) > 0 && s.sharpen !== false;
     fsr.enabled = fsrOn || upscale;
     // EASU and RCAS work on the clean image. Grain at internal resolution would be enlarged or sharpened.
-    this._setEffectActive(this.noise, s.fxGrain !== false && !fsr.enabled);
+    // Switching blend functions recompiles the grade pass. Keep its program
+    // fixed across live scale changes. Only a settings change can remove grain.
+    this._setEffectActive(this.noise, s.fxGrain !== false && !fsrOn);
+    this.noise.blendMode.opacity.value = upscale ? 0 : 0.02;
     // CAS only with upscaling Off (RCAS replaces it); sharper while dynamic resolution has dropped.
     this.sharpenPass.enabled = !fsrOn && (s.sharpness ?? 0.8) > 0 && s.sharpen !== false;
     const amount = Math.min(1, (this._casBase ?? 0.55) * (1 + (1 - eff) * 1.6));
@@ -1021,11 +1023,19 @@ export class Renderer {
     const now = performance.now();
     if (this._drT0 === undefined) {
       this._drLast = this._drT0 = this._drOkSince = now;
-      this._drN = this._drHoldUntil = 0;
+      this._drN = this._drHoldUntil = this._drRiseAfter = 0;
+      this._drCheckRise = false;
       this._drBackoff = 4000;
       return;
     }
     const frameMs = now - this._drLast;
+    // The first draw after an upward probe allocates the resized targets.
+    // If that frame missed 50 ms, avoid repeating this work during the next
+    // minute. Keep the new size if it runs well. Cuts remain available.
+    if (this._drCheckRise) {
+      this._drCheckRise = false;
+      if (frameMs > 50) this._drRiseAfter = now + 60000;
+    }
     // Two consecutive stalls can otherwise rebuild large render targets
     // several times while the graphics queue is already saturated.
     const consecutiveStalls = frameMs > STALL_MS && this._stallEnd === this._drLast;
@@ -1064,10 +1074,11 @@ export class Renderer {
     } else if (ms <= 17.6) {
       if (now > this._drHoldUntil) this._drCeil = 2;
       const next = Math.min(1, sc + 0.05);
-      if (sc < 1 && now - this._drOkSince > 3000 && next < (this._drCeil ?? 2) - 1e-6) {
+      if (sc < 1 && now >= this._drRiseAfter && now - this._drOkSince > 3000 && next < (this._drCeil ?? 2) - 1e-6) {
         this._drPrev = sc;
         sc = next;
         this._drLastUp = now;
+        this._drCheckRise = true;
         this._drOkSince = now;
       }
     } else this._drOkSince = now;

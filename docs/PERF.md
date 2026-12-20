@@ -1664,6 +1664,21 @@ upscaler off. Output dimensions stayed fixed. This measures target
 changes, independent of GPU execution time. Isolated interruptions, tab
 suspension and disabled dynamic resolution keep their previous behavior.
 
+When the game starts at native resolution and can still scale down, the
+loader also compiles the missing EASU and RCAS programs. This needs no
+temporary render targets. With upscaling set to Off, moving across native
+resolution now changes a grain uniform. Changing its blend mode used to
+rebuild the grade shader. Grain remains off on enlarged images.
+
+A frame above 50 ms immediately after a resolution increase defers the
+next increase for 60 seconds. This covers the first draw into the new
+targets. It does not force an immediate rollback or prevent a needed cut.
+A stall elsewhere does not trigger this hold. The timing report records
+the size, resize flag and number of new programs for each slow frame.
+The synthetic test covers 48, 80 and 900 ms frames and recovery. Browser
+automation normally holds resolution fixed, so use the timing report on
+the affected device when investigating a particular periodic freeze.
+
 #### Paired first-use measurements
 
 Run `perf_first_use_medium.json` and `perf_first_use_gpu_medium.json` on a

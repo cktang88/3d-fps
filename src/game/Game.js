@@ -371,6 +371,9 @@ export class Game {
         warmThrown(rr, R.camera, R.scene, false);
         warmView();
         R.compileGodRays();
+        if (R._dynFloor < 1 && (R.upscaling === 'dynamic' || this.settings.dynamicRes !== false)) {
+          R.fsrPass.prepareScaleChange(rr);
+        }
       }, current)) return false;
       // In deep shade the view pass skips its shadow map. That changes the
       // program keys. Wait for the sunlit programs before reusing materials.

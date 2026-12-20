@@ -34,7 +34,7 @@ function fixture(settings = {}, width = 1000, height = 600) {
   const worldPass = { enabled: true, setSize: (w, h) => internal.push([w, h]) };
   const hdrPass = { ...pass(), enabled: true, needsSwap: true };
   const fsrPass = new FsrPass(), viewPass = pass(), aaPass = pass(), sharpenPass = pass();
-  const effect = () => ({ blendMode: {} });
+  const effect = () => ({ blendMode: { opacity: {} } });
   const engine = Object.assign(Object.create(Renderer.prototype), {
     settings: { quality: 2, upscaling: 'quality', ...settings }, renderer, dynScale: 1,
     composer: {
@@ -308,6 +308,72 @@ test('the first sun map honors the saved tier and live changes preserve the text
   assert.equal(sun.shadow.radius, 2.5);
   assert.equal(sun.shadow.map, rt);
   assert.equal(dispose.mock.callCount(), 0);
+});
+
+test('scale warm-up compiles only missing programs and never allocates a target', () => {
+  const { engine: r } = fixture({ upscaling: 'off' });
+  const pass = r.fsrPass, compiled = [];
+  const rr = { compile(scene, camera) {
+    assert.equal(scene, pass.scene);
+    assert.equal(camera, pass.camera);
+    compiled.push(scene.children[0].material);
+  } };
+  const original = pass.fullscreenMaterial;
+  pass.prepareScaleChange(rr);
+  assert.deepEqual(compiled.splice(0), [pass.easuMat, pass.rcasMat]);
+  assert.equal(pass.fullscreenMaterial, original);
+  pass.enabled = true;
+  pass.prepareScaleChange(rr);
+  assert.deepEqual(compiled.splice(0), [pass.easuMat]);
+  pass.upscale = true;
+  pass.prepareScaleChange(rr);
+  assert.deepEqual(compiled, []);
+  pass.upscale = pass.enabled = false;
+  assert.throws(() => pass.prepareScaleChange({ compile() { throw Error('lost'); } }), /lost/);
+  assert.equal(pass.fullscreenMaterial, original);
+});
+
+test('crossing native resolution changes grain strength without relinking the grade pass', () => {
+  const { engine: r } = fixture({ upscaling: 'off' });
+  const grain = r.noise.blendMode;
+  let changes = 0;
+  Object.defineProperty(grain, 'blendFunction', { set: () => { changes++; } });
+  for (const scale of [1, 0.85, 0.92, 1, 0.7, 1]) {
+    r.dynScale = scale;
+    r.resize();
+    assert.equal(grain.opacity.value, scale < 1 ? 0 : 0.02);
+    assert.equal(changes, 0);
+  }
+  r.settings.fxGrain = false;
+  r.applySettings();
+  assert.equal(changes, 1);
+  assert.equal(r.noise._active, false);
+});
+
+test('a slow first frame at a larger size holds further probes but permits immediate cuts', t => {
+  let now = 100;
+  t.mock.method(performance, 'now', () => now);
+  for (const delay of [48, 80, 900]) {
+    const { engine: r } = fixture({ upscaling: 'dynamic' });
+    const tick = (ms, n = 1) => {
+      for (let i = 0; i < n; i++) { now += ms; r._updateDynRes(); }
+    };
+    const opening = r.dynScale;
+    for (let i = 0; i < 300 && r.dynScale === opening; i++) tick(16);
+    assert.ok(r.dynScale > opening);
+    const larger = r.dynScale;
+    tick(delay);
+    tick(16, 2350);
+    if (delay < 50) {
+      assert.equal(r.dynScale, 1);
+      continue;
+    }
+    assert.equal(r.dynScale, larger);
+    tick(36, 40);
+    assert.ok(r.dynScale < larger);
+    tick(16, 2300);
+    assert.ok(r.dynScale > larger);
+  }
 });
 
 test('an isolated long frame neither lowers quality nor triggers a scale recovery probe', t => {
