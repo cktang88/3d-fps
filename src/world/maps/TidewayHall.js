@@ -1461,6 +1461,23 @@ function newsagent(d, level, P, svc) {
     part(step - 0.05, 0.155, 0.09, bay(i), 0.0775, 0.06, alu, 'glass');
     level.mesh(glass, local(new THREE.PlaneGeometry(step - 0.05, 2.73).translate(bay(i), 1.52, 0.065)), { cast: false });
   }
+  // Fixed lights have internal night bars bolted to the backs of
+  // their mullions. Two follow the safety film. The third meets the
+  // height of the door head. Leave the locked leaf and hinges clear.
+  const railZ = -0.063, radius = 0.014;
+  const railRotation = new THREE.Quaternion().setFromRotationMatrix(m);
+  for (const [first, last] of [[0, doorBay], [doorBay + 1, bays]]) {
+    const length = (last - first) * step, x = -run / 2 + first * step + length / 2;
+    for (const y of [0.925, 1.5, 2.1375]) {
+      const tube = new THREE.CylinderGeometry(radius, radius, length, 12).rotateZ(halfPi);
+      d.add(local(tube.translate(x, y, railZ)), anodised, 'powder');
+      const p = new THREE.Vector3(x, y, railZ).applyMatrix4(m);
+      level.game?.physics?.addStaticBox(p, new THREE.Vector3(length / 2, radius, radius),
+        railRotation, { surface: 'metal' });
+      for (let i = first; i <= last; i++)
+        part(0.028, 0.043, 0.074, -run / 2 + i * step, y, -0.022, anodised, 'powder');
+    }
+  }
   // The door opens out into the hall, away from the rack. Only a 10 mm
   // threshold crosses it. The leaf stops below the fixed overlight.
   const centre = bay(doorBay), opening = step-0.05, leaf = opening-0.012;

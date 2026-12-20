@@ -967,7 +967,19 @@ export class Player {
     const top = this.position.clone().addScaledVector(fwd, probeFwd).setY(this.position.y + 2.5);
     const down = new THREE.Vector3(0, -1, 0);
     const topHit = this.phys.raycast(top, down, 2.5, G.WORLD);
-    if (!topHit || topHit.normal.y < 0.7) return false;
+    if (!topHit) return false;
+    // On a curved or sloping surface, a point ray locates the panel but
+    // places the capsule's uphill side inside it. Check the actual landing
+    // footprint against the solid, even if a broken pane now admits rays.
+    if (topHit.data?.mantleProfile) {
+      const start = top.clone().addScaledVector(fwd, 0.25);
+      start.y += MOVE.crouchHeight / 2;
+      const landing = this.phys.world.castShape(start, { x: 0, y: 0, z: 0, w: 1 }, down,
+        this.crouchShape, 0, 2.5, true, this.R.QueryFilterFlags.EXCLUDE_SENSORS,
+        groups(0xffff, G.WORLD), this.collider);
+      if (!landing || landing.normal1.y < 0.7 || !this.phys.dataOf(landing.collider)?.mantleProfile) return false;
+      topHit.point.y = top.y - landing.time_of_impact + SKIN_WIDTH;
+    } else if (topHit.normal.y < 0.7) return false;
     const ledge = topHit.point.y - this.position.y;
     if (ledge < 0.45 || ledge > 2.25) return false;
     // A jump-press at low ledges should just jump if the player is already airborne high enough.

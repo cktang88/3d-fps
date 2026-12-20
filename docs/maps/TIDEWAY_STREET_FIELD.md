@@ -29,6 +29,8 @@ See the [terminal](TIDEWAY_FIELD.md), [harbour](TIDEWAY_HARBOUR_FIELD.md),
 - [x] Check every drink in the grill cabinet for support. Separate the bottle and can finishes from the paper shelf tickets.
 - [x] Reduce the two price boards. Test the prices from the seats and queue and check the worktop lighting.
 - [x] Retake the grill, check the reflected tram and zoom in on the food, prices, chiller and bottle shoulders.
+- [x] Compare forecourt glazing with parked vehicles at dusk and at night. Test landings on the roofs and bonnets of all four vehicles.
+- [x] Shoot through the closed newsagent's front into both chiller doors. Check the gaps above and below the internal rails, then reset the round.
 
 The first set of captures predates the smaller signs and the two distinct
 return destinations. In that pass, the approaching camera sees 3 Junction
@@ -105,6 +107,58 @@ The default `tram` view starts at (20, 0.27, 16). Look left along the
 cars after inspecting the planter, then back toward the fare case.
 The arithmetic uses display luma 0.2126 R + 0.7152 G + 0.0722 B with
 8-bit sRGB components.
+
+## Parking at the two hall ends
+
+Start on the east forecourt, on foot at (26.10, 0.02, 3.65), looking
+between the dark estate and the back of the red hatchback. At the west
+end, (−26.18, 0.02, 0.32), check the van's windscreen and the cab's
+side windows. Follow the lamps of the terminal across the glass while
+moving past the pillar between the doors. The glass now reflects the
+station probes through the rain film. A second orange horizon and an
+invented row of lights used to appear regardless of the surroundings.
+The probes still approximate reflections from a fixed position.
+
+In [Cobblestone Street Night](https://polyhaven.com/a/cobblestone_street_night),
+the van's side reflects individual windows in the opposite building.
+The windscreen picks up the darker trees and shows part of the cabin.
+In [Stuttgart Suburbs](https://polyhaven.com/a/stuttgart_suburbs),
+the rear side glass of the white estate hides most of the fence visible
+through the front. To check the difference, project the 8192 × 4096
+tonemapped panoramas to 1088 × 612. Measure angles from the centre of
+the panorama, positive to the right and up. Coordinates below use the
+top left as origin and exclude the far edge.
+
+| Photo and yaw, pitch, horizontal field | First crop and median luma | Second crop and median luma |
+| --- | --- | --- |
+| German street at night, 178°, −10°, 65° | Windscreen (651, 197)–(758, 238), 70 | Side glass (868, 172)–(917, 215), 116 |
+| Stuttgart, 18°, −11°, 68° | Front side (490, 222)–(561, 247), 92 | Rear side (615, 212)–(691, 254), 64 |
+
+Compare the changes across one vehicle. The lighting and camera exposure
+differ between the two streets and the game.
+
+The [parked cars](../../src/world/maps/TidewayCars.js) keep their original
+4.375 × 1.788 m plan and navigation boxes. All 16 tyres touch the 8 mm
+forecourt slab. A single full-height box used to leave the player's feet
+752 mm above the estate bonnet and 825 mm above the van bonnet after a
+climb. Both gaps now measure under 45 mm. A grid of 180 landings across
+the four bodies gave a mean absolute foot-to-surface distance of 65 mm,
+down from 271 mm. The steepest windscreen still gives a 192 mm gap
+under the capsule centre. On the cab, the small roof sign projects
+106 mm above the sampled foot level. These are approximate supports.
+
+The four bodies use 49 metal boxes in total. There is room for a shot
+across the cabin after the relevant panes break. The sill, pillars,
+folded mirrors and lower door still stop a ray. Only the tagged vehicle
+boxes ask the [player](../../src/game/Player.js) to check the whole
+crouching capsule against the slope before committing to a climb. The
+test fires through every pane in turn, checks intact and broken windows
+from both sides and repeats climbs at 30, 60 and 120 Hz.
+
+```sh
+node --test tools/qa/tideway_cars.test.mjs
+node tools/qa/tideway_harbour.mjs eastParking westParking --native=1080 --camera=mirrorless
+```
 
 ## Photographic checks
 
@@ -403,6 +457,45 @@ original plate breakage. Breaking the top pane takes the hours sticker
 with it. A round reset restores the sticker, leaving the adjacent film
 in place throughout.
 
+The front is locked, with three 28 mm tubes fixed to the backs of the
+mullions on either side of the door. Two run behind the safety markings,
+the third at the height of the door's upper rail. They leave clear gaps
+of 756, 547, 609.5 and 733.5 mm from the sill up to the head. The
+shortest player capsule is 800 mm high. With the window broken and the
+whole shop wall excluded from the sweep, the rails still catch that
+capsule in all four gaps across each of the five fixed windows.
+The door itself retains the waist rail and lock. Its upper glass is
+1108.5 mm tall, below the 1200 mm clearance needed for a crouched vault.
+
+The triangular fill behind the glass used to stop shots in empty space,
+including inside the chiller doors. It remains on the plan and navigation
+mesh. The front frame, till, wall stock and cooler now have distinct
+physical surfaces. From the standing `newsRegister` eye at (7.65, 1.67,
+5.87), a line of fire through the fixed window can break either chiller
+door and reach the back of the cabinet. Run
+`node --test tools/qa/tideway_news.test.mjs` to check the rails, both
+paths and the return to intact glass.
+
+In the full Tideway glass pass, both cooler doors had previously been
+unreachable. The repeat hit, shattered and restored all 932 panes.
+Sight and through-shot checks agreed on 895 openings. The other 37
+had backing. No disabled hosts or cut openings remained after reset.
+
+The ticket-control wall, tram-link wall and locked front enclose the
+staff floor. Their corners in (x, z) are (11.52, 4.62), (11.52, 9.80)
+and (4.32, 9.80). On a 400 mm grid, 28 standing positions fall inside.
+The route check tests each wall independently from floor to ceiling
+before separating these positions from public routes. It samples at
+most every 200 mm and subtracts half the grid diagonal from the probe
+radius so a gap between samples would still fail. A connected public
+neighbour or a nearby navigation point inside the shop also fails the
+check. Removing the front wall from the query must trigger a failure.
+The newsagent test casts standing, crouching and prone capsules across
+the three edges at five angles with every pane intact, then broken.
+All 19,800 casts stopped. Omitting the lowest rail in a separate test
+opens a gap under the next one. Repeat the route check with
+`node tools/qa/map_routes.test.mjs tideway --all-starts`.
+
 The previous rack showed the unprinted undersides of three solid stacks.
 The new stand faces the window. Two sled feet carry a braced, tilted
 tray with a turned lip. The editions have three, one and five copies.
@@ -422,7 +515,8 @@ of the model and carry no building-code claim.
 
 The eight standing views below ran on native Medium at 1088 × 612 in
 rain at night. All eight positions passed the standing test. There were
-no browser errors. This pass prompted changes to the grill's
+no browser errors. This pass predates the newsagent's internal rails
+and prompted changes to the grill's
 pans and cabinet. Pixel rectangles run from the top left to the
 exclusive lower right. Near-white means all three channels reached 248
 or higher out of 255.
@@ -470,6 +564,39 @@ views kept their camera settings. Exposure and some lighting changed.
   144 × 75 with Lanczos. The photograph has tighter stocking and
   stronger reflections. Lighting and packaging differ. The shadow
   under the recessed cola still reads weakly against the pale shelf.
+
+### The grill with the kitchen in use
+
+All five standing views ran at native 1920 × 1080 in night rain with the
+mirrorless camera. Draw counts ranged from 77 at the till to 142 looking
+along the glass. The browser logged no errors. This inspection caught
+one missing contact batch during a map rebuild, with 68 of 69 installed.
+Treat the shadow comparisons as provisional. The following crops use
+the original pixels unless a smaller size is specified.
+
+- `grillCounter` shows the card terminal ready for payment. The return
+  of the counter, order slips and packing shelf now occupy the previous
+  blank wall. At (692, 181)–(1084, 469) the flat bags still read like
+  boxes and the slips look blank. At (1110, 195)–(1655, 490) separate
+  taps, splash plates and dispensers identify the wash stations.
+- In `grillWells`, the sink, prep board and cabinet doors show behind
+  the six pans. At (960, 438)–(1640, 698) the cut faces of the tomato
+  and lettuce still look angular. The tongs stand almost upright.
+- In `grillGlass`, follow the window seals and the reflected poles
+  across (884, 330)–(1310, 782). The cabinet doors and bottle shoulders
+  keep distinct highlights. In `grillChiller`, the pale shelf still
+  makes the setback cola's contact hard to see. After reducing the
+  frame to 1088 × 612 with Lanczos, the same six-bottle crop above
+  gave a 95th percentile of 164.
+- In `grillHot` at (332, 284)–(838, 820), the shaft meets the motor
+  above and the tray below. The heated panel throws light sideways.
+  The meat has a smooth outline and the hood's finish looks mottled.
+  At (839, 457)–(1590, 860), the service shelf hides part of the hot
+  line. The fryer is easier to distinguish by its handles than its face.
+
+```sh
+node tools/qa/workplaces.mjs tideway grillWells grillCounter grillGlass grillChiller grillHot --rain --native=1080 --camera=mirrorless
+```
 
 ## Route and time
 
@@ -643,4 +770,29 @@ To repeat the full shop pass, use the following standing views together.
 ```sh
 node tools/qa/workplaces.mjs tideway grillGlass newsDoor newsRack newsRegister chiller grillChiller grillCounter frontages --rain
 node tools/qa/workplaces.mjs tideway grillWells grillCounter grillGlass grillChiller grillHot --rain
+```
+
+### Breaking the timetable cabinet and the shopfront
+
+A timetable has a printed sheet on each face and a 60 mm metal case between
+them. At first the break test suggested that the backing was missing.
+There was a second collision volume covering the front, back and the open
+air down to the paving. It took the hit before the glass. The two faces
+were also close enough to count as the two render sides of one pane.
+The replacement uses a single body, upper lip and two posts on separate
+feet. A shot at one cover now breaks it independently and stops on metal.
+Cast across the gap below the body and then at each post to check that
+the opening and metalwork agree at ankle height.
+
+The first complete station pass reached 930 of 932 panes. The cooler pair
+behind the shop window remained protected by the old solid stockroom.
+After fitting the three bars the next complete browser pass reached,
+broke and reset all 932 panes. Of these, 895 opened the sight line and
+37 had solid backing. Check both fronts with the standing newsagent view
+and the five shot test. The checks are reproducible from the root.
+
+```sh
+node --test tools/qa/tideway_news.test.mjs tools/qa/tideway_service.test.mjs
+node tools/qa/map_routes.test.mjs tideway --all-starts
+node tools/qa/glass_coverage.mjs tideway
 ```

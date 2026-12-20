@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rainGlass } from '../../render/RainGlass.js';
 
-// Four cars parked nose-in on the station forecourts: a five-door C-segment
-// hatchback and a compact people-carrier working as a minicab. Each body is
+// Four cars on the station forecourts, a hatchback, estate, black cab and
+// a small parcel van. The two working vehicles face opposite ways. Each is
 // lofted from side, plan and section curves. The paint is clear-coated and
 // beads the rain on its upper panels; the glass is tinted over a dim cabin.
 // Every car keeps the old parked-car collider footprint.
@@ -141,8 +141,8 @@ export const PARKING = {
 // one. West: a black hackney carriage waiting nose in on the rank by the
 // hall door, and a parcel van reversed in, so the two forecourts hold
 // different vehicles, parked differently.
-// reach and colH keep each bay's collider and navigation proxy where and
-// as tall as the cars they replaced, so the baked navmesh still matches.
+// reach preserves the wheel stop alignment. colH preserves the height of
+// the old navigation proxy, independently of the visible roof.
 const CARS = [
   { s: 1, bay: 2, nose: true, dz: -0.1, skew: -0.045, style: 'hatch', paint: 0x6f2226, rim: 0xb9bec3, steer: 0, seat: 0x45484d, plate: 'TW19 KXR' },
   { s: 1, bay: 1, nose: false, dz: 0.12, skew: 0.035, style: 'estate', paint: 0x23292f, rim: 0x6b7075, steer: 0.12, seat: 0x2a2c2f, plate: 'PH68 NYD', reach: 1.652, colH: 1.58 },
@@ -673,31 +673,19 @@ function paintMaterial(level) {
   return m;
 }
 
-// Tinted float glass. Reflection rises towards grazing angles. At night a
-// car's glass is a dark mirror: besides the probe and the lamps' own
-// highlights it carries the street it faces, here a fixed night sky (the
-// orange-grey cloud deck, brightest at the horizon) and the band of lit
-// windows and lamps along the horizon, weighted by Schlick's Fresnel.
-function glassMaterial(level, name, color, opacity, mirror = 1) {
+// Forecourt probes in Level.applyInteriorOcclusion already supply the
+// reflected scene and compensate specular for transparency. Raise opacity
+// towards grazing without adding a second, invented street reflection.
+function glassMaterial(level, name, color, opacity) {
   const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.03, metalness: 0, ior: 1.5, envMapIntensity: 2,
     transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
   m.name = name;
-  m.customProgramCacheKey = () => 'tideway-car-glass-' + mirror;
+  m.customProgramCacheKey = () => 'tideway-car-glass';
   m.onBeforeCompile = sh => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
       float cosV = clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
-      float graze = pow(1.0 - cosV, 4.0);
-      diffuseColor.a = mix(diffuseColor.a, 0.92, graze);
-      {
-        vec3 rv = reflect(normalize(-vViewPosition), normal);
-        vec3 rw = inverseTransformDirection(rv, viewMatrix);
-        float fres = 0.08 + 0.92 * pow(1.0 - cosV, 5.0);
-        vec3 sky = mix(vec3(0.052, 0.04, 0.032), vec3(0.012, 0.011, 0.012), smoothstep(0.02, 0.6, rw.y));
-        float az = atan(rw.z, rw.x);
-        float street = exp(-pow((rw.y - 0.06) * 9.0, 2.0)) * (0.55 + 0.45 * sin(az * 7.0) * sin(az * 13.0 + 1.3));
-        vec3 env = (sky + vec3(0.11, 0.075, 0.045) * max(street, 0.0)) * step(-0.25, rw.y);
-        outgoingLight += env * fres * ${mirror.toFixed(2)} / max(diffuseColor.a, 0.08);
-      }
+      float edge = 1.0 - cosV;
+      diffuseColor.a = mix(diffuseColor.a, 0.92, edge * edge * edge * edge);
       #include <opaque_fragment>`);
   };
   level.mats?.surfaceOf?.set(m, 'glass');
@@ -1170,6 +1158,51 @@ const SHELL_FINISH = {
   reflector: ['stainless', 0x8d9298], tailBack: ['stainless', 0x8a1c1c],
 };
 
+// The gameplay shell follows the belt, roof and rake of the windscreen.
+// Leave the cabin empty above the sill. GlassBreak can then open the
+// individual panes without also exposing the dash or folded mirrors.
+// All parts are closed metal cuboids for Physics._boxExit.
+function parkedBody(physics, st, shape, M, q) {
+  const front = BOX[0] / 2, width = BOX[1] / 2;
+  const [a, b] = st.windscreen, roof = st.H, liner = roof - 0.036;
+  const bonnet = shape.T(front - 0.65), cowl = shape.T(b);
+  const mirror = st.mirror, belt = shape.S(mirror), sill = Math.max(belt, bonnet);
+  const shoulder = width - 0.05, inner = 0.71, flank = (shoulder - inner) / 2;
+  const add = (p, h, rot = q) => physics.addStaticBox(p.applyMatrix4(M), h, rot,
+    { surface: 'metal', mantleProfile: true });
+  function block(x0, x1, y0, y1, z = 0, w = width) {
+    add(V((x0 + x1) / 2, (y0 + y1) / 2, z), V((x1 - x0) / 2, (y1 - y0) / 2, w));
+  }
+
+  // Keep the parking footprint solid at ground level. The shorter bonnet
+  // on the van rises above the bottom of the door glass.
+  block(-front, mirror + 0.095, -FLOOR, sill);
+  block(mirror + 0.095, front, -FLOOR, bonnet);
+  block(b - 0.16, front - 0.8, bonnet, cowl);
+  const tail = st.rearGlass[1] + 0.07, back = Math.max(-front, st.rearGlass[0] - 0.03);
+  block(back, tail, sill, roof);
+  if (back + front > 0.1) block(-front, back, sill, shape.T(st.rearGlass[0]));
+  block(tail, a, liner, roof);
+
+  // Project the roof-to-cowl line down to the bonnet. Each side box
+  // extends to the sill, but only 64 mm backs the glass itself.
+  const drop = roof - bonnet, run = (b - a) * drop / (roof - cowl), span = Math.hypot(run, drop);
+  const rake = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), -Math.atan2(drop, run));
+  const pitch = q.clone().multiply(rake);
+  function slope(z, w, depth) {
+    const offset = V(0, -depth / 2, z).applyQuaternion(rake);
+    add(offset.add(V(a + run / 2, (roof + bonnet) / 2, 0)), V(span / 2, depth / 2, w), pitch);
+  }
+  slope(0, inner, 0.064);
+  for (const side of [-1, 1]) {
+    const z = side * (shoulder - flank);
+    block(tail, a, sill, liner, z, flank);
+    slope(z, flank, drop * run / span);
+    block(mirror - 0.085, mirror + 0.085, belt + 0.025, belt + 0.125,
+      side * (width + shoulder) / 2, (width - shoulder) / 2);
+  }
+}
+
 export function forecourtCars(level, d, cars = FORECOURT_CARS) {
   const styles = {};
   const batch = { paint: new Batch(), screen: new Batch(), clear: new Batch(), privacy: new Batch(), lens: new Batch(), tail: new Batch(),
@@ -1229,9 +1262,9 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
     }
     // Contact shadow under the body.
     shadows.push(contactShadow(st).applyMatrix4(new THREE.Matrix4().compose(V(car.x, FLOOR + 0.0035, car.z), q, V(1, 1, 1))));
-    // Collider, navigation proxy and map outline of the old parked car.
+    if (physics) parkedBody(physics, st, shape, M, q);
+    // Keep the original baked navigation proxy and plan dimensions.
     const H = (car.colH ?? st.H) + FLOOR, centre = V(car.x, H / 2, car.z);
-    physics?.addStaticBox(centre, V(BOX[0] / 2, H / 2, BOX[1] / 2), q, { surface: 'metal' });
     const proxy = new THREE.BoxGeometry(BOX[0], H, BOX[1]);
     proxy.applyMatrix4(new THREE.Matrix4().compose(centre, q, V(1, 1, 1)));
     level.navGeos?.push(proxy);
@@ -1244,10 +1277,10 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
     // Windscreens pass most of the light, front door glass a little less;
     // everything behind the B-pillars is privacy glass passing about 30%.
     // Parked cars bead with rain all over, windscreens included.
-    screen: rainGlass(glassMaterial(level, 'tidewayCarScreen', 0x1f2829, 0.5, 1.3)),
-    clear: rainGlass(glassMaterial(level, 'tidewayCarGlass', 0x1b2322, 0.58, 1.3)),
-    privacy: rainGlass(glassMaterial(level, 'tidewayCarPrivacy', 0x060708, 0.9, 1.3)),
-    lens: glassMaterial(level, 'tidewayCarLens', 0xffffff, 0.12, 0.4),
+    screen: rainGlass(glassMaterial(level, 'tidewayCarScreen', 0x1f2829, 0.5)),
+    clear: rainGlass(glassMaterial(level, 'tidewayCarGlass', 0x1b2322, 0.58)),
+    privacy: rainGlass(glassMaterial(level, 'tidewayCarPrivacy', 0x060708, 0.9)),
+    lens: glassMaterial(level, 'tidewayCarLens', 0xffffff, 0.12),
     tail: lensMaterial(level, false), tailLit: lensMaterial(level, true),
     glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
     plate: plateMaterial(level, map), shadow: shadowMaterial(), line: lineMaterial(level),

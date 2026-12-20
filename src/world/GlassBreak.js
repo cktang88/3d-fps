@@ -1001,6 +1001,9 @@ export class GlassBreak {
         if (o === p || o.sheet !== p.sheet && (o.sheet || p.sheet)) continue;
         if (o.c.distanceTo(p.c) > 0.1 || Math.abs(o.n.dot(p.n)) < 0.98) continue;
         if (Math.abs(o.area - p.area) > 0.15 * Math.max(o.area, p.area)) continue;
+        // Closely spaced doors can enclose a solid backing. Breaking one
+        // cover leaves the one facing the other side of the case intact.
+        if (p.material.userData?.glass?.independent || o.material.userData?.glass?.independent) continue;
         (p.twins ??= []).push(o);
       }
     }

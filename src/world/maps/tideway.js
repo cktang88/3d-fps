@@ -540,13 +540,34 @@ export function build(level) {
     const [cx,cz] = normal(-0.16);
     // TidewayHall supplies glazing and shut doors for Pier 06 and Harbour
     // News. The solid front keeps both rooms off the playable floor.
-    box(hallNavy, cx, 2.27, cz, width, 4.54, 0.33, { rot, render: label !== 'C' && label !== 'B' });
+    const news = label === 'B';
+    box(hallNavy, cx, 2.27, cz, width, 4.54, 0.33, { rot, render: label !== 'C' && !news, collide: !news });
     const count = Math.ceil(Math.abs(dx)/0.74);
     for (let i=0;i<count;i++) {
       const depth = dz * (1-(i+1)/count);
       if (!depth) break;
       box(navy, x+(i+0.5)*dx/count, 2.15, z+depth/2, Math.abs(dx)/count,
-        4.3, Math.abs(depth), { render:false });
+        4.3, Math.abs(depth), { render: false, collide: !news });
+    }
+    if (news) {
+      // Staff can stand behind the locked frontage even though the
+      // concourse never reaches this floor. Its other two edges are
+      // the ticket-control and tram-link walls. No extra player clip.
+      level.lockedFloors = [{ name: 'Harbour News', floor: 0, ceiling: 2.9,
+        corners: [[x, z + dz], [x, z], [x + dx, z]] }];
+      // Retain the stepped fill for navigation and the plan. Keep the
+      // same outward contact but leave room for the bars on the backs
+      // of the mullions. A shot across the staff aisle can reach the
+      // fixtures drawn by TidewayNews and TidewayHall.newsagent.
+      const fitting = { render: false, nav: false, map: false };
+      const [fx, fz] = normal(-0.02);
+      box(hallNavy, fx, 2.27, fz, width, 4.54, 0.05, { ...fitting, rot });
+      // Door glass at x 10.822 sits 2 mm inside the 700 mm cooler.
+      box(hallNavy, 11.17, 1, 8.6, 0.7, 2, 1.4, fitting);
+      const laminate = { ...fitting, surface: 'wood' };
+      box(hallNavy, 11.33, 0.86, 6.5, 0.38, 1.72, 2.4, laminate);
+      box(hallNavy, 8.25, 1.03, 9.61, 5.7, 2.06, 0.38, laminate);
+      box(hallNavy, 9.74, 0.4925, 7.1, 0.64, 0.985, 1.34, laminate);
     }
     const band = (material, y, h, w, offset) => {
       const [a,b] = normal(offset);

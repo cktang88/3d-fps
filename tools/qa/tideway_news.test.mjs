@@ -2,6 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Matrix4, PlaneGeometry, ShaderLib, Vector3 } from 'three';
 import { canvasDocument, loadMap } from './depot_fixture.mjs';
+import { G, groups } from '../../src/core/Physics.js';
+import { Ballistics } from '../../src/game/Ballistics.js';
+import { MOVE, Player } from '../../src/game/Player.js';
 import { GlassBreak } from '../../src/world/GlassBreak.js';
 import { Materials } from '../../src/world/Materials.js';
 import { streetLayers } from '../../src/world/maps/TidewayStreet.js';
@@ -199,4 +202,102 @@ test('The newsagent closes behind plate glass and the hours notice leaves with t
   assert.deepEqual(points(window),film);
   glass.reset();
   assert.deepEqual(points(upper),notice);
+
+  await t.test('no approach through the locked perimeter, intact or after all ten panes break',()=>{
+    const ph=game.physics, [news]=game.level.lockedFloors;
+    const panes=glass.panes.filter(p=>p.material.name==='newsagentGlass');
+    const rotation={x:0,y:0,z:0,w:1}, up=new Vector3(0,1,0);
+    const corners=news.corners.map(([x,z])=>new Vector3(x,news.floor,z));
+    assert.equal(panes.length,10);
+    for(const broken of [false,true]) {
+      if(broken) for(const p of panes) glass.shatter(p);
+      ph.step(1/60);
+      assert(panes.every(p=>p.broken===broken));
+      assert.equal(glass.climbs.length,0);
+      for(const h of [MOVE.standHeight,MOVE.crouchHeight,MOVE.proneHeight]) {
+        const body=new ph.R.Capsule(h/2-MOVE.radius,MOVE.radius);
+        for(const [i,a] of corners.entries()) {
+          const b=corners[(i+1)%corners.length], steps=Math.ceil(a.distanceTo(b)/.2);
+          const inward=b.clone().sub(a).normalize().applyAxisAngle(up,-Math.PI/2);
+          for(const angle of [-60,-30,0,30,60]) {
+            const dir=inward.clone().applyAxisAngle(up,angle*Math.PI/180);
+            for(let j=0;j<=steps;j++) for(const y of [.02,.155,.5,.84,1.15,1.52]) {
+              const from=a.clone().lerp(b,j/steps).addScaledVector(up,y+h/2).addScaledVector(dir,-.86);
+              const hit=ph.world.castShape(from,rotation,dir,body,0,1.27,true,
+                ph.R.QueryFilterFlags.EXCLUDE_SENSORS,groups(0xffff,G.WORLD),undefined,undefined,
+                col=>!ph.dataOf(col)?.clip);
+              assert.ok(hit,`open edge ${i}, angle ${angle}, height ${h}, glass broken ${broken}`);
+            }
+          }
+        }
+      }
+    }
+    glass.reset();
+    ph.step(1/60);
+  });
+
+  await t.test('the metal bars stop a prone capsule even with the shop window gone',()=>{
+    const ph=game.physics;
+    const fixed=glass.panes.filter(p=>p.material.name==='newsagentGlass' && p.hv>1.3);
+    assert.equal(fixed.length,5);
+    const prone=new ph.R.Capsule(MOVE.proneHeight/2-MOVE.radius,MOVE.radius);
+    const openings=[[.155,.911],[.939,1.486],[1.514,2.1235],[2.1515,2.885]];
+    for (const p of fixed) {
+      glass.shatter(p);
+      ph.step(1/60);
+      const inward=p.n.clone().negate();
+      for (const y of [.925,1.5,2.1375]) {
+        const from=p.c.clone().setY(y).addScaledVector(p.n,.6);
+        const hit=ph.raycast(from,inward,1,G.WORLD,undefined,true);
+        assert.equal(hit?.data.surface,'metal');
+        assert.ok(Math.abs(hit.distance-.714)<.001);
+      }
+      for (const [bottom,top] of openings) {
+        assert.ok(top-bottom<MOVE.proneHeight);
+        const from=p.c.clone().setY((bottom+top)/2).addScaledVector(p.n,.75);
+        // Exclude the entire glass host to prove that a physical rail
+        // blocks the path independently of any remaining shop wall.
+        const hit=ph.world.castShape(from,{x:0,y:0,z:0,w:1},inward,prone,0,1.6,true,
+          ph.R.QueryFilterFlags.EXCLUDE_SENSORS,groups(0xffff,G.WORLD),undefined,undefined,
+          col=>!p.hosts.has(col.handle));
+        assert.ok(hit && Math.abs(hit.collider.halfExtents().y-.014)<.00001);
+        // The same approach would fit if the fixing and bottom rail
+        // were removed. Prove that this check sees the actual gap.
+        if(p===paneAt(8.435,6.76,1.52) && bottom===.155) {
+          const gap=ph.world.castShape(from,{x:0,y:0,z:0,w:1},inward,prone,0,1.6,true,
+            ph.R.QueryFilterFlags.EXCLUDE_SENSORS,groups(0xffff,G.WORLD),undefined,undefined,
+            col=>!p.hosts.has(col.handle) && col.handle!==hit.collider.handle);
+          assert.equal(gap,null);
+        }
+      }
+      assert.equal(glass.climbs.length,0);
+      glass.reset();
+    }
+  });
+
+  await t.test('rounds from the concourse reach each cooler door through a broken shop window',()=>{
+    Object.assign(game,{glass,mode:{},actors:[],bots:[],matchStats:{hits:0},onBulletImpact(){}});
+    const player=game.player=new Player(game), sim=new Ballistics(game);
+    const rifle={velocity:900,penetration:1,damage:[30,22],range:[20,40],headMult:1};
+    const front=paneAt(8.435,6.76,1.52);
+    player.spawn(new Vector3(7.65,.02,5.87),0);
+    assert.ok(player.canStand());
+    for (const z of [8.26,8.94]) {
+      const door=paneAt(10.822,z,1.01);
+      const eye=new Vector3(7.65,1.67,5.87), dir=door.c.clone().sub(eye).normalize();
+      assert.ok(!game.physics.lineOfSight(eye,door.c));
+      for (let i=0;i<12 && !door.broken;i++) {
+        const b=sim.fire(player,eye,dir.clone(),rifle);
+        for (let j=0;j<20 && sim.bullets.includes(b);j++) sim.update(1/60);
+      }
+      assert.ok(front.broken && door.broken);
+      assert.ok(game.physics.lineOfSight(eye,door.c));
+      const hit=game.physics.raycast(eye,dir,10,G.WORLD,undefined,true);
+      assert.ok(hit && hit.point.x>10.9 && hit.point.x<=11.53);
+      assert.equal(glass.climbs.length,0);
+      glass.reset();
+      assert.ok(!front.broken && !door.broken);
+      assert.equal(game.physics.openings.size,0);
+    }
+  });
 });

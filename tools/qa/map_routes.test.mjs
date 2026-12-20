@@ -125,6 +125,37 @@ function walk(game, name, path) {
 // samples, well inside the controller's autostep (MOVE.stepHeight).
 const LINK_RISE = 0.3;
 
+// The sealed triangular shop has enough space for a member of staff.
+// Require a continuous physical boundary before treating any point as
+// staff-only. Every point on the wall lies within half a grid diagonal
+// of a sample. Shrink the probe by that much, so a passing ball proves
+// that even between samples a player's radius would touch a solid.
+function lockedInterior(ph, { name, floor, ceiling, corners }, omit) {
+  assert.equal(corners.length, 3);
+  assert(ceiling - floor > MOVE.standHeight);
+  const step = 0.2, ball = new ph.R.Ball(MOVE.radius - step * Math.SQRT1_2);
+  const q = { x: 0, y: 0, z: 0, w: 1 }, mask = groups(0xffff, G.WORLD);
+  const solid = col => {
+    const data = ph.dataOf(col);
+    return col.handle !== omit && !data?.clip && !data?.glass && !col.isSensor() && col.parent()?.isFixed();
+  };
+  const edges = corners.map(([x, z], i) => {
+    const [u, v] = corners[(i + 1) % 3], dx = u - x, dz = v - z;
+    const [a, b] = corners[(i + 2) % 3];
+    const side = (px, pz) => dx * (pz - z) - dz * (px - x);
+    const sign = Math.sign(side(a, b));
+    assert(sign, name + ' has a degenerate perimeter');
+    const cols = Math.ceil(Math.hypot(dx, dz) / step), rows = Math.ceil((ceiling - floor) / step);
+    for (let j = 0; j <= cols; j++) for (let k = 0; k <= rows; k++) {
+      const p = new Vector3(x + dx * j / cols, floor + (ceiling - floor) * k / rows, z + dz * j / cols);
+      const hit = ph.world.intersectionWithShape(p, q, ball, undefined, mask, undefined, undefined, solid);
+      assert(hit, name + ' has an open boundary at ' + fmt(p));
+    }
+    return p => sign * side(p.x, p.z) > 0;
+  });
+  return p => edges.every(inside => inside(p));
+}
+
 function floorCoverage(t, { physics: ph, nav, level }, { halfWidth, halfDepth }) {
   const step = 0.4, nx = Math.floor(halfWidth / step), nz = Math.floor(halfDepth / step);
   const stride = nx * 2 + 3; // extra empty columns prevent east/west wraparound
@@ -136,6 +167,8 @@ function floorCoverage(t, { physics: ph, nav, level }, { halfWidth, halfDepth })
   for (const y of new Set([0, ...stairs.map(s => s.y + s.rise)])) {
     let furthest = 0;
     const cells = new Map();
+    const locked = (level.lockedFloors ?? []).filter(room => room.floor === y).map(room => lockedInterior(ph, room));
+    const staff = new Map();
     // Kerbs, raised stops and their ramps join stretches of this storey: a
     // standing player walks over them, so they link cells without being
     // floor of this storey themselves.
@@ -170,6 +203,11 @@ function floorCoverage(t, { physics: ph, nav, level }, { halfWidth, halfDepth })
         continue;
       }
       const n = nav.query.findNearestPoly(p, options);
+      if (locked.some(inside => inside(p))) {
+        assert(!n.nearestRef || !locked.some(inside => inside(n.nearestPoint)), 'Navigation enters locked shop at ' + fmt(p));
+        staff.set(i + j * stride, p);
+        continue;
+      }
       const d = n.nearestRef ? p.distanceTo(n.nearestPoint) : Infinity;
       // Small recesses at the perimeter can accommodate a standing player
       // even when Detour has eroded the floor near the two adjacent walls.
@@ -180,6 +218,10 @@ function floorCoverage(t, { physics: ph, nav, level }, { halfWidth, halfDepth })
     assert(cells.size > 0, 'No playable floor at ' + y);
     t.diagnostic(cells.size + ' standing points at ' + y + ' m, max distance to connected mesh ' + furthest.toFixed(2) + ' m');
     const height = (k) => cells.get(k)?.y ?? links.get(k);
+    for (const [k, p] of staff) for (const n of [k - 1, k + 1, k - stride, k + stride]) {
+      assert(height(n) === undefined, 'Public floor connects to locked shop at ' + fmt(p));
+    }
+    if (staff.size) t.diagnostic(staff.size + ' standing points inside sealed staff space at ' + y + ' m');
     const seen = new Set();
     const queue = [cells.keys().next().value];
     while (queue.length) {
@@ -422,6 +464,19 @@ for (const [id, map] of Object.entries(maps)) {
     }
     await t.test('spawn clearance, coverage and routes to every lane', () => spawnChecks(game, triangles, map.halfWidth, lanes));
     await t.test('rotating objectives from both teams', t => rotationChecks(t, game, sites));
+    if (id === 'tideway') await t.test('an opening in the newsagent frontage invalidates its floor reservation', () => {
+      const { physics: ph } = game, [news] = level.lockedFloors;
+      assert.equal(news.name, 'Harbour News');
+      const inside = lockedInterior(ph, news);
+      assert(inside(new Vector3(7.2, 0, 8.8)));
+      assert(!inside(new Vector3(7.65, 0, 5.87)));
+      const [x, z] = news.corners[0], [u, v] = news.corners[2];
+      const middle = new Vector3((x + u) / 2, 1.2, (z + v) / 2);
+      const wall = ph.world.intersectionWithShape(middle, { x: 0, y: 0, z: 0, w: 1 }, new ph.R.Ball(0.02),
+        undefined, groups(0xffff, G.WORLD));
+      assert(wall, 'missing shopfront');
+      assert.throws(() => lockedInterior(ph, news, wall.handle), /open boundary/);
+    });
     await t.test('full standing footprint and every staircase', t => {
       floorCoverage(t, game, map);
       for (const s of level.footSurfaces.filter(s => s.steps)) {

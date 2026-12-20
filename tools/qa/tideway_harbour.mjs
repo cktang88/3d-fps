@@ -34,6 +34,8 @@ const cameras = [
   ['ferryTurn', -19.55, 0, -16.32, 0, 5, -37, 95],
   ['island', 7.84, 0.25, 15.65, 9.34, 1.27, 15.65, 66],
   ['serviceBays', 18.82, 0.25, 15.17, 15.95, 1.61, 15.55, 86],
+  ['eastParking', 26.1, 0, 3.65, 22.5, 1.1, 2.25, 78],
+  ['westParking', -26.18, 0, 0.32, -22.65, 1.2, -0.5, 86],
 ];
 
 // The physics proxies intentionally omit thin grab rails. Check the loaded

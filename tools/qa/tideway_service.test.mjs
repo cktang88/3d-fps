@@ -104,6 +104,31 @@ test('The speaker, tape and printed notices leave with their own ticket pane and
   assert.deepEqual(geometry(next), adjacent);
   glass.reset();
   assert.deepEqual(geometry(pane), before);
+  await t.test('each broken timetable door leaves the opaque cabinet between it and the other door', () => {
+    const doors = glass.panes.filter(p => p.material.name.startsWith('tideway-glass-notice'));
+    assert.equal(doors.length, 2);
+    const x = (doors[0].c.x + doors[1].c.x) / 2;
+    const probe=doors[0].c.clone().setX(x-.09).setY(doors[0].c.y-1.14);
+    const across=probe.clone().set(1,0,0);
+    assert.equal(game.physics.raycast(probe,across,.14),null);
+    for (const s of [-1,1]) {
+      const hit=game.physics.raycast(probe.clone().setZ(probe.z+s*.48),across,.14);
+      assert.equal(hit?.data.surface,'metal');
+      assert.ok(Math.abs(hit.distance-.07)<.0002);
+    }
+    for (const door of doors) {
+      assert.equal(door.type, 'thin');
+      glass.shatter(door);
+      const dir = door.n.clone().set(Math.sign(x - door.c.x), 0, 0);
+      const near = door.c.clone().addScaledVector(dir, -.004);
+      const hit = game.physics.raycast(near, dir, .25);
+      assert.equal(hit?.data.surface, 'metal');
+      assert.ok(Math.abs(hit.distance - .0165) < .0002);
+      assert.ok(!game.physics.lineOfSight(near, near.clone().addScaledVector(dir,.18)));
+      assert.equal(doors.filter(d => d.broken).length,1);
+      glass.reset();
+    }
+  });
 });
 
 test('Staff entries open onto the service well, with a clear route behind the parked stools', () => {

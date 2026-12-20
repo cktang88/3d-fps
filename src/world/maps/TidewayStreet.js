@@ -1,5 +1,6 @@
 import { bulletin, junctionCallingAt, nightLine, salesHours, stops, tramFares } from './TidewayService.js';
 import * as THREE from 'three';
+import { markGlass } from '../GlassBreak.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STOP, stopFloor, raiseDetail, platformPosts, gateOffset, ticketIslands } from './TidewayFinish.js';
 import { signMaterial } from './Signage.js';
@@ -81,6 +82,7 @@ export function streetGlass(level, exposure = 'open') {
   if (!set[exposure]) {
     const { drops, runs, opacity, roughness, shop } = WET_GLASS[exposure], m = level.mats.get('glass').clone();
     m.name = `tideway-glass-${exposure}`;
+    if (exposure === 'notice' || exposure === 'noticeDry') markGlass(m, 'thin', { independent: true });
     if (opacity !== undefined) m.opacity = opacity;
     else if (shop) shopGlass(m);
     else nightStreet(m);
@@ -5618,12 +5620,20 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     const cx = x + out * (w / 2 + 0.03 + T / 2), cz = z + (CASE_Z[0] + CASE_Z[1]) / 2, fl = stopFloor(cx, cz);
     const y0 = fl + 0.5, y1 = fl + 2.28, cy = (y0 + y1) / 2, H = y1 - y0;
     d.box(cx, cy, cz, T, H, L, alu, 'stainless', 0.008);
+    // Both papers are attached to a solid aluminium cabinet. Its front
+    // and rear covers can shatter without opening up the shelter screen.
+    const solid = (y, z, w, h, depth) =>
+      level.box('metalDark', cx, y, z, w, h, depth, { render:false, map:false, nav:false, surface:'metal' });
+    solid(cy, cz, T, H, L);
+    solid(y1 + 0.008, cz, T + 0.04, 0.016, L + 0.04);
     d.box(cx, y1 + 0.008, cz, T + 0.04, 0.016, L + 0.04, 0x6f7578, 'metal', 0.003);
     drip(level, [cx, 0, cz - L / 2 - 0.02], [cx, 0, cz + L / 2 + 0.02], y1 + 0.016);
     // Legs on base plates. Each side cleat bridges from the outside of
     // the low rail to the edge of the cabinet without covering the print.
     for (const a of sides) {
       const lz = cz + a * (L / 2 - 0.09);
+      solid((fl + y0) / 2 + 0.02, lz, 0.04, y0 - fl + 0.04, 0.04);
+      solid(fl + 0.006, lz, 0.112, 0.012, 0.112);
       d.box(cx, (fl + y0) / 2 + 0.02, lz, 0.04, y0 - fl + 0.04, 0.04, 0x8f9598, 'stainless', 0.003);
       d.box(cx, fl + 0.006, lz, 0.112, 0.012, 0.112, 0x6f7578, 'metal', 0.003);
       for (const b of sides) d.bolt(cx + b * 0.038, fl + 0.012, lz + b * a * 0.038, 0.006, 0x7c8184, 0, 1, 0);
@@ -5651,7 +5661,6 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
       d.rod([fx + e * 0.014, cy - H / 2 + 0.14, cz + e * (L / 2 - 0.018)], [fx + e * 0.022, cy - H / 2 + 0.14, cz + e * (L / 2 - 0.018)], 0.009, 0x3a3f43, 'metal', 8);
     }
     level.blob(cx, cz, 0.5, L + 0.3, 0, fl + 0.013, 0.5);
-    level.box('metalDark', cx, (fl + y1 + 0.016) / 2, cz, T + 0.034, y1 + 0.016 - fl, L, { render: false, map: false, nav: false, surface: 'metal' });
   }
   // The other face carries the station plan in tideway.js.
   notice(level, 'times', [-1.42 + 0.282, 1.82, 11.55], 0.88, 0.88, PI / 2);
