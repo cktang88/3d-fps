@@ -414,7 +414,7 @@ The port crew leave the west doors looking east. The starboard crew leave lookin
 
 | Path | In both directions |
 | --- | --- |
-| Iceway | Walk past the outer winch to a 5.8 m wide flight. Ascend 17 steps with a 0.5 m going and 0.2 m rise. Pass north of the west lift and south of the east lift. The gritted strip and traces of boot soles follow this bend. The shorter rib stair connects the western landing to the central yard. The ground path under the deck continues out between the two ice shelves. |
+| Iceway | Walk past the outer winch to a 5.8 m wide stair. Ascend ten steps, cross the 2.9 m landing and climb the next ten. Each going measures 280 mm and each rise 170 mm. Pass north of the west lift and south of the east lift. The gritted strip and traces of boot soles follow this bend. The shorter rib stair connects the western landing to the central yard. The ground path under the deck continues out between the two ice shelves. |
 | Rib yard | The blast screens shield the crew exits. The two outer turns pass behind the end of each screen. Keep the turn clear, then follow the transfer rails between the supporting ribs. Crossing the centre exposes the player to the two approaches. |
 | Mill | Enter from the western loading yard or the enclosed eastern transfer route. The two power cabinets serve the drums inside the hall. Operators can approach both disconnects from the machine side. Rollers seal the rear yard beyond the rail and the middle bay at the front. The side openings stay clear. Diesel tanks are outside. The interior stores hold hydraulic oil, rigging and tools. |
 
@@ -570,14 +570,17 @@ The guard remains at (−27.92, 2.265, −30.121). A ray from the bulb hits roug
 
 The lit retake in `1797758958771_maps_keelJoins1080` has zero pure-white columns at the bend. Measure each channel's median across rows 514–523 and take the lowest of the three. Its peak fell to 243. At a threshold of 235 the old 91-column band contracted to four columns at x 878–881, inside the lens. The new mill diffuser in `1797759707120_maps_keelPhoto1080` also lost its fully clipped median band. The band over 235 narrowed from 38 to 25 pixels, but bright teeth remained under the housing.
 
-Rays through x 1196–1257 and y 124–199 hit 495 points on the underside of that lamp case at y 5.7025 m. At these UVs the old corrugated normal turned 210–245 samples towards the point source, depending on the sampled mip level. All 102 white pixels on this surface fell in those regions. Repeating the dot product with flat painted steel gave zero facing the source at all four test resolutions from 64 to 256. This checks orientation only. The next lit capture should confirm the change with the renderer's actual filtering and exposure.
+Rays through x 1196–1257 and y 124–199 hit 495 points on the underside of that lamp case at y 5.7025 m. At these UVs the old corrugated normal turned 210–245 samples towards the point source, depending on the sampled mip level. All 102 white pixels on this surface fell in those regions. Repeating the dot product with flat painted steel gave zero facing the source at all four test resolutions from 64 to 256.
+
+The lit `hall` retake in `1797765660708_maps_keelPhoto1080` verified the casing with the actual renderer. Of those same 495 samples, the count over 235 in all three channels fell from 193 to zero. The count at pure white fell from 102 to zero. All 329 pure-white pixels in that rectangle now fall on the luminous diffuser. The lens still clips at this exposure.
 
 ### Plate, access and scale from the approaches
 
 - [x] Measure how much of the standing views the main structures occupy and compare the edges and connections with photographs.
 - [x] Check both faces of all sixteen flared knees, the stair shoes, the clearance to the cooler and the access to the overhead walk.
 - [x] Compare the physics, navigation and lighting records before and after and run both Keel suites against the updated contacts.
-- [ ] Recheck `ribs`, `gantry`, `ice`, `hall`, `ribStair`, `ascent` and the four close inspections in the lit game.
+- [x] Recheck `ribs`, `gantry`, `ice`, `hall`, `ribStair`, `ascent` and `northTurn` in the lit game.
+- [ ] Check the four close inspections in the lit game.
 - [x] Review the repeated ice silhouettes beyond the stair in their own pass.
 
 I used 32 distinct route and field cameras at their recorded horizontal angles. A 960 × 540 depth pass over opaque, stationary triangles measured the middle half of the image height. Red oxide covered 14.9% and polar blue 11.9%, averaging the cameras equally. Red alone covered 47.6% in `ribs`, 43.2% in `ribyard` and 67.4% in `northTurn`. The stair tread covered 28.9% in `ascent`. The estimate omits transparent and instanced objects, batched props, motion and the HUD. It measures area, with no weighting for time spent in each lane.
@@ -651,4 +654,81 @@ node tools/qa/map_routes.test.mjs --all-starts keel
 node tools/qa/spawn_sightlines.mjs 0.5 2 keel
 node tools/qa/keel_field.mjs --poses ribStair bank northCrown westPad eastPad westSlot eastSlot walk > /tmp/keel-bank.json
 node tools/qa/map_photo.mjs keel ribStair bank northCrown westPad eastPad westSlot eastSlot walk --native=1080 --camera=mirrorless --poses=/tmp/keel-bank.json
+```
+
+### Shed flashing, joint wear and the sheltered turn
+
+- [x] Check the full-size sheltered turn against the painted plate in the shipyard photographs.
+- [x] Isolate the coating layers and compare the new chip distribution on the wall, shell and projecting lips.
+- [x] Check the two shed heads, store plinths, roof joins, rib bands and gantry catches from standing and low eye positions.
+- [ ] Check the revised joints and coating in a lit native retake with the latest contact data.
+
+The 1920 × 1080 day controls were `1797765660708` for `ribs`, `ice` and `hall`, `1797765660911` for `gantry` and `ribStair`, and `1797765661061` for `northTurn` and `ascent`. All seven eye points were clear. The upper ridge reads as a separate landform behind the cut. The near wall is still very bright. On the left of `ribStair`, 22.1% of the 449 × 156 px patch starting at (45, 368) exceeds display luma 250. The stair shoes stand on the outside ends of the treads, and the first step carries the bright stripe in `ascent`.
+
+#### Why the sheltered paint striped
+
+[Seaspan’s Kamakani dry-dock photograph](https://www.seaspan.com/wp-content/uploads/2024/05/Kamakani-Barge-owned-by-Alaska-Marine-Lines.-Photos-taken-at-Vancouver-Drydock-by-Heath-Moffatt-May-24-2023-scaled.jpg) shows broad runs of intact paint between edges and attachments. In `northTurn`, repeating rows of deep chips ran up the smooth side of the blast screen, with no joint behind them. I held the geometry, camera and filtered material maps fixed in a 1920 × 1080 OpenGL ES preview. Disabling the shared wear layer preserved the stripes. Disabling the two local chip and pit masks removed them. The alpha channel of [SurfaceNoise](../../src/world/SurfaceNoise.js) carries a 48 × 3 pattern for rain trails. Giving that channel nearly a quarter of the chip score had turned entire trails into paint loss.
+
+The [salt finish](../../src/world/maps/KeelWeather.js) keeps those trails in the salt deposit. It uses the other channels to break up paint, projects fine pits at an angle and offsets the sampling plane between parallel surfaces. It still takes two local noise samples. Caps and footings get stronger weathering. The centre crop in `northTurn` spans 760 × 522 px starting at (680, 216). In the fixed preview, pixels darker than 75% of the crop median fell from 2.22% to 0.028%. In the most affected column the share fell from 29.5% to 1.72%. Median luma changed from 91.9 to 92.1 on the 8-bit scale. The preview uses neutral light and omits the live shadows, exposure and fog.
+
+I isolated the chip, pit and salt weights from the same GLSL with the actual mipmapped noise texture. Each sample block was 1024 × 128 pixels. The shell and exposed ledges each used 48 blocks of 3.18 × 0.116 m, six along each of four joints per hull side, at heights 4.39, 5.885, 7.39 and 8.92 m. The sheltered plate used 16 blocks of 2.52 × 0.23 m at x ±33.8 m, z −7.80 to −5.28 m, y 0.60 to 2.44 m. The table gives mean blend weights before lighting or occlusion. Actual coverage varies where other fittings hide the steel.
+
+| Surface | Earlier chip | Revised chip | Revised pit | Revised salt |
+| --- | ---: | ---: | ---: | ---: |
+| Sheltered plate | 3.923% | 0.802% | 0.160% | 0.036% |
+| Sloping shell | 3.304% | 0.804% | 0.222% | 0.075% |
+| Projecting joint lips | 3.819% | 2.316% | 0.775% | 9.267% |
+
+#### Closing the steel returns
+
+At each crew exit, the blue panel and white return used to share the underside at y 5.036 m. One overlapping triangle pair covered 0.649 m². The return now closes against the shed wall, with 16 mm of panel inside it. The roof and gutter run continuously over the centre truss. Each low plinth ends at its corner return. The dark bands stand 14 mm proud of the rib flanges, the latch sits 11 mm inside the fixed post and the upper girder web ends 20 mm short of the flange end.
+
+With the boarding stairs held fixed, the [overlap audit](../../tools/qa/map_overlap.mjs) went from 97 visible pairs to zero at 26 eye positions, and from 215 to zero at the extended 249. The separate [joint probes](../../tools/qa/keel_steel.test.mjs) cast 108 short rays into the merged meshes. All four groups failed on the old seats and passed on the replacement. The geometry dropped 120 opaque static triangles. The collider, navigation, minimap, door, spawn, light and shelter data were identical in this comparison. Forty-two tests passed across the Keel field, steel and light suites before the combined rebake, with the contact-file test deferred to that build.
+
+```sh
+node tools/qa/map_overlap.mjs --check keel
+node tools/qa/map_overlap.mjs --check --extended keel
+node --test tools/qa/keel_steel.test.mjs tools/qa/keel_field.test.mjs tools/qa/keel_lights.test.mjs
+node tools/qa/keel_field.mjs --poses northTurn > /tmp/keel-steel.json
+node tools/qa/map_photo.mjs keel northTurn ribs hall --native=1080 --camera=mirrorless --poses=/tmp/keel-steel.json
+```
+
+For an underside close-up, add `["shedHead",-34.04,0,-2.15,-36.24,5.14,-2.14,64]` to the Keel pose list. Use `["ribBand",-17.11,0,-7.27,-17.55,3.55,-7.92,32]` to look along the upper band from the shipway. Check the underside of the flashing for strips of blue and the corner of the dark band for exposed red steel.
+
+#### Snow retention on the exposed beds
+
+- [x] Compare the bright face above the flight with snow at working ports.
+- [x] Keep snow in pockets, expose steep beds and check both banks for shading seams.
+- [x] Compare the cheaper horizon estimate at the stair and gantry.
+
+The [Kings Bay airstrip photograph](https://kingsbay.no/wp-content/uploads/2021/02/flightinfo.jpg) shows dark beds crossing the snow. Even in [D. Wojtanowicz's pale service building view](https://kingsbay.no/wp-content/uploads/2021/05/D.Wojtanowicz_Service-bygge_01-1200x801.jpg), a strip of the ridge has median luma 221 against 226 on the apron. These differences guide the shape of the snow line. Exposure differs between photographs. [Field scans of a very steep face](https://www.frontiersin.org/journals/earth-science/articles/10.3389/feart.2015.00073/full) show retained snow above 60°. [Wirz and colleagues](https://tc.copernicus.org/articles/5/893/2011/) found that the local shape matters alongside slope. Both studies concern Alpine sites.
+
+In the Action camera control `1797765660911/ribStair`, I excluded the outer five pixels from projected terrain masks at 1920 × 1080. Luma exceeded 250 on 17.17% of 217,412 near bank pixels and 15.33% of 57,857 ridge pixels. In a fixed-light GLSL comparison, the mean snow blend on the upper rock fell from 0.701 to 0.478. On the distant ridge it fell from 0.679 to 0.303. The comparable pairs at `gantry` were 0.768 to 0.540 and 0.697 to 0.391. These measure shader weights before the final lighting pass.
+
+At construction each upper vertex looks one, two and four grid cells away in eight directions. Raised neighbors reduce light through the existing vertex tint. This takes at most 24 samples per vertex, down from 40 in the five-step trial. Across the near bank the 99th percentile absolute difference was two luma levels at `ribStair` and one at `gantry` under the same controlled lighting. No geometry or per-frame texture reads were added.
+
+Run `node --test tools/qa/keel_cut.test.mjs` to measure concavity on the merged triangles. The two banks had median red tint 0.738 at exposed vertices and 0.358 and 0.454 in recesses. All 4,175 duplicate positions had matching tints and normals. The previous finish failed the recess check.
+
+## Climbing from the quay and the rib yard
+
+Stand near the first tread, look up, climb to the level crossing and turn across it. Check the last post of one run and the foot of the next. Walk the same lane downhill, then move through the yard under the upper deck. Snow can gather near the exposed posts. The unbroken middle of a traffic lane should stay clear.
+
+The original 200 mm rise determined the step count on every stair. A long run then produced a long step. [Approved Document K](https://assets.publishing.service.gov.uk/media/60d5bdcde90e07716f516cfd/Approved_Document_K.pdf), table 1.1, gives 550–700 mm for twice the rise plus the going. Sections 1.15, 1.18, 1.20 and 1.34 cover width, flight length, landings and handrails. [OSHA's standard stairs](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.25) provide a second industrial reference. These are dimensions for comparison on a fictional site. The game uses a smooth ramp under each flight, approximate clearances, a 1.4 m crossing on the service stair and no continuous 300 mm handrail extension into the loading route.
+
+| Route | Previous rise × going | Previous 2R + G | Revised rise × going | Revised 2R + G | Level crossing |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Two quay stairs | 200 × 500 mm | 900 mm | 170 × 280 mm | 620 mm | 2.90 m |
+| Rib yard | 200 × 382 mm | 782 mm | 170 × 255 mm | 595 mm | 1.40 m |
+
+All three climb 3.4 m in two flights of ten steps. The [plan and steelwork](../../src/world/maps/KeelBoarding.js) retain the original footprint. The quay stairs have three channels and the cooler stair has two. The middle grips turn down before the crossing. The 42.4 mm handrail centre sits 952 mm above the line through the nosings. The 33.7 mm rail below it protects the outside. A section of the outer rail shifts inboard on the service stair to leave room for a hand between tube and cooler. The feet fasten across panel joints. The first and last lips of each flight carry amber paint.
+
+A pair of separate cylinders left a half-edge gap under the bent joint at one angle. Each new tube uses one continuous sweep. Rings meet at a common tangent. The mill scale follows the shorter inner curve and longer outer curve separately. The cut in the image runs under the grip. Tests cover all 22 bent sections and require less than one percent error in the area of each texture triangle. Shot queries use the same triangle positions as the visible grips. Separate body and navigation blockers keep the crossing open and let rounds pass through the air between posts.
+
+The [field tests](../../tools/qa/keel_field.test.mjs) exercise all eight channels and all three landings both ways at 24, 60 and 120 Hz, 66 passes over 8,661 simulation steps and 198 collision and shot probes. The [navigation test](../../tools/qa/map_routes.test.mjs) checks all three landings separately, then walks a route between them in both directions. An earlier test assumed all points at 1.7 m had to connect without a change of height. Adjacent steps never make a level path to a separate stair.
+
+```sh
+node --test tools/qa/keel_boarding.test.mjs tools/qa/keel_field.test.mjs
+node tools/qa/map_routes.test.mjs --all-starts keel
+node tools/qa/map_overlap.mjs --extended --check keel
+node tools/qa/map_photo.mjs keel board mezzanine descent shoe grip --poses=tools/qa/scale_views.json --native=1080 --camera=mirrorless
 ```

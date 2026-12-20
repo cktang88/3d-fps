@@ -894,6 +894,39 @@ function serviceAisles(d,mark) {
   d.rod([x+.063,4.017,-8.42],[x+.055,4.002,-8.42],.013,iron,'metal',8);
 }
 
+// A 132 mm tube on an 86 mm centre radius. The old interpolation through
+// five control points tightened to less than the radius of the tube and
+// folded the inner ring back on itself. Keep the final 14 mm straight so
+// it seats inside the flange. The texture follows each radius around the
+// corner, with a single longitudinal seam on the underside.
+export function returnElbow(x,y,z,side,end) {
+  const rings=10,n=24, scan=.86;
+  const p=[],norm=[],uv=[],index=[];
+  const origin=x+.19*z, across=y+.31*z;
+  for(let i=0;i<=rings+1;i++) {
+    const t=pi*.5*Math.min(1,i/rings),leg=i>rings?.014:0;
+    const c=Math.cos(t),s=Math.sin(t);
+    for(let j=0;j<=n;j++) {
+      const a=j*2*pi/n-pi*.5, ca=Math.cos(a),sa=Math.sin(a);
+      const r=.086+.066*ca;
+      p.push(x+side*(.794+r*c-leg),y+.066*sa,z+end*r*s);
+      norm.push(side*c*ca,sa,end*s*ca);
+      uv.push((origin+(t-pi*.25)*r+leg)/scan,(across+.066*a)/scan);
+      if(i>0 && j>0) {
+        const d=i*(n+1)+j,l=d-1,b=d-n-1,h=b-1;
+        if(side===end) index.push(h,b,l,l,b,d);
+        else index.push(h,l,b,l,d,b);
+      }
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(norm,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.userData.detailUV=true;
+  return g.setIndex(index);
+}
+
 // The red tunnel carries the return line. Collars break up uninterrupted
 // runs. Steam cuts across the ceiling in pairs of lower-diameter tubes.
 function returnLine(d) {
@@ -907,8 +940,7 @@ function returnLine(d) {
         for(const j of sides) {
           const u=j<0?-1.64:1.728;
           const at=(r,d)=>point(r,y,u+j*d);
-          d.pipe([at(.88,-.006),at(.872,.036),at(.844,.072),
-            at(.795,.086),at(.748,.086)],.066,zinc,'metal',20,8);
+          d.add(returnElbow(...point(0,y,u),a,j),zinc,'metal');
           d.rod(at(.88,-.015),at(.88,.012),.071,iron,'metal',20);
           d.rod(at(.745,.086),at(.786,.086),.106,iron,'metal',24);
           for(const k of sides) d.bolt(...point(.786,y+k*.088,u+j*.086),.009,zinc,a,0,0);

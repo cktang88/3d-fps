@@ -62,6 +62,44 @@ export function fjord(level,snow) {
   }
 }
 
+// The upper cut does not cast into the sun shadow map. Estimate local
+// sky obstruction before dividing the grid so the banks share a horizon.
+// Each of eight directions keeps its highest nearby obstruction at one,
+// two or four grid steps. Squared sine weights a Lambertian hemisphere.
+function shadeCut(g, nx, ny) {
+  const {position:p, normal:n, color:c} = g.attributes;
+  const stride = nx+1;
+  for(let i=0;i<p.count;i++) {
+    const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
+    if(y<=7.5) continue;
+    const col=i%stride, row=Math.floor(i/stride);
+    const a=n.getX(i), b=n.getY(i), d=n.getZ(i);
+    let cover=0;
+    for(let du=-1;du<=1;du++) for(let dv=-1;dv<=1;dv++) {
+      if(!du && !dv) continue;
+      let horizon=0;
+      for(let j=1;j<=4;j*=2) {
+        const u=col+j*du, v=row+j*dv;
+        if(u<0 || u>nx || v<0 || v>ny) break;
+        const k=v*stride+u;
+        const dx=p.getX(k)-x, dy=p.getY(k)-y, dz=p.getZ(k)-z;
+        const h=dx*a+dy*b+dz*d;
+        if(h<=0) continue;
+        const r2=dx*dx+dy*dy+dz*dz;
+        horizon=Math.max(horizon,h*h/(r2*(1+.52*r2)));
+      }
+      cover+=horizon;
+    }
+    // Red already carries the depth of the fracture. Preserve the lower
+    // ice and ease into the same height interval as the rock finish.
+    const rock=THREE.MathUtils.smoothstep(y,7.5,9.4);
+    const light=1-rock*Math.min(.69,.27*cover);
+    const red=Math.min(c.getX(i),.89-.13*rock);
+    const tint=Math.sqrt(light);
+    c.setXYZ(i,red*light,c.getY(i)*tint,c.getZ(i)*tint);
+  }
+}
+
 // The 90 m cliff runs along the edge of the play area. Split after computing
 // normals so the end tiles can be trimmed by the main and scoped frusta
 // without lighting seams across the retained strips.
@@ -347,6 +385,7 @@ function glacier(d) {
     }
     g.computeVertexNormals();
     g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    shadeCut(g,nx,ny+2);
     cliffStrips(d,g,nx,ny+2);
     // Carry the windrows forward to the new stepped ice edge. Keep the
     // shallow foot of each drift against its collision face.

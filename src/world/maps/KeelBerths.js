@@ -25,13 +25,14 @@ export function berthExterior(level, { snow, white, teal }) {
   for (const s of sides) {
     // The roof slopes away from the taller rear wall into the box
     // gutter. The end sheets return around each corner over the stores.
+    // Continuous flashing and gutter carry past the middle truss.
+    const roof = new THREE.BoxGeometry(8.42,.133,47.31);
+    level.mesh(snow,roof.rotateZ(s*.077).translate(s*40.32,8.829,0),trim);
+    box(iron,36.23*s,8.429,0,.433,.233,47.31);
+    box(white,36.02*s,8.505,0,.074,.167,47.33);
+    box(snow,44.72*s,11.043,0,.74,.158,67.83);
+    box(iron,44.47*s,10.886,0,.274,.169,67.83);
     for (const t of sides) {
-      const roof = new THREE.BoxGeometry(8.42,.133,23.67);
-      level.mesh(snow,roof.rotateZ(s*.077).translate(s*40.32,8.829,t*11.82),trim);
-      box(iron,36.23*s,8.429,t*11.82,.433,.233,23.67);
-      box(white,36.02*s,8.505,t*11.82,.074,.167,23.69);
-      box(snow,44.72*s,11.043,t*16.96,.74,.158,33.91);
-      box(iron,44.47*s,10.886,t*16.96,.274,.169,33.91);
       for(const z of [12.075,21.735]) {
         // Downpipes turn into the buried drain at the wall. At the
         // gate return the canopy takes the discharge on its own roof.
@@ -62,7 +63,8 @@ export function berthExterior(level, { snow, white, teal }) {
         box(steel,36.271*s,7.834,t*z,.143,1.264,.131);
       for(const z of [23.78,28.55,33.36]) box(steel,32.163*s,3.47,t*z,.164,6.956,.131);
       for(const x of [32.42,36.07]) box(steel,x*s,3.47,t*23.572,.139,6.956,.168);
-      box(iron,32.163*s,.278,t*28.58,.189,.58,9.93);
+      // Butt the long plinth into the return at the corner.
+      box(iron,32.163*s,.278,t*28.61525,.189,.58,9.8595);
       box(iron,34.236*s,.278,t*23.591,4.161,.58,.189);
       box(white,34.236*s,5.07,t*23.58,4.159,.244,.115);
       // The narrow cheek of the shed lies beyond the blast screen.
@@ -79,8 +81,10 @@ export function berthExterior(level, { snow, white, teal }) {
     // Every joint picks up a real roof truss. Two rows of wired panes
     // sit above a continuous sill, clear of the sheltered approaches.
     box(iron,s*36.242,7.16,0,.148,1.527,24.25);
-    box(teal,s*36.265,5.724,0,.124,1.376,24.18);
-    box(white,s*36.225,5.095,0,.119,.118,24.22);
+    // The infill seats 16 mm inside the return. The white flashing
+    // closes the entire underside against the corrugated shed wall.
+    box(teal,s*36.265,5.775,0,.124,1.274,24.18);
+    box(white,s*36.243,5.095,0,.155,.118,24.22);
     box(steel,s*36.125,7.911,0,.246,.121,24.23);
     box(steel,s*36.126,6.424,0,.306,.122,24.24);
     box(snow,s*36.003,6.494,0,.162,.051,24.21);

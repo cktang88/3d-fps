@@ -224,10 +224,40 @@ the pane. Steel uprights run through, with the horizontal bars cut to
 their clear span. Meeting shopfronts share a party line. End caps are
 reserved for exposed edges and the coping flashing turns the corner.
 
-**At no. 47, the laundry.** The bench ends before the door. Its seat is
-476 mm above the tiles. The washers sit on rubber pads with a 45 mm
-stacking kit below each dryer. A coin price list has a matching change
-machine with display, note slot and return tray.
+**At no. 47, the laundry.** Start at `washWide`, where the lower footway
+looks through two window bays. The 476 mm waiting seat ends before the
+door. At the opposite end a 1.32 m folding table stands 900 mm above
+the tiles. Its [635 × 28 mm laminate section](https://www.ikea.com/gb/en/p/ekbacken-worktop-white-marble-effect-laminate-60609033/)
+rests on a tubular frame with four feet. The edge facing the machines is
+1.078 m from a closed latch. Sweeping the farthest point of the door
+around its hinge leaves 636 mm at the narrowest point. These are fixture
+clearances in a shop viewed through glass. The appliances stay closed.
+
+Move to `washRows` to check the machines. The
+[WASHCO 9 kg stack](https://www.washco.co.uk/product/miele-pdw-909-pdr-909-washer-dryer-stack-9kg/)
+gives a 692 × 761 × 1940 mm envelope and shows the operator panel between
+the two drums. The [self-service photographs](https://www.electroluxprofessional.com/gb/your-business/self-service-laundries/)
+and [working machines](https://commons.wikimedia.org/wiki/File:Laundromat_J1.jpg)
+show how a load changes the depth and colour behind the door.
+There are eight stacks, sixteen recessed drums, two loads and one
+transparent material for all the curved guards. The active wash shows
+18 minutes and the active dryer six. These readings are a fixed snapshot.
+The other controls show the standard wash price or the ten-minute rate.
+Each pair shares a pound coin slot and return. The price list and change
+machine have their own space beside the last stack.
+
+The 240 mm deeper room leaves 109 mm behind each machine for services
+without moving the doors into the aisle. Eight 130 mm branches run from
+the dryer tops into a boxed run against the rear wall. Its end meets
+the side wall above the entry bay. The continuation through the building
+is outside the model.
+
+From the footway check both street bins at ankle height. The laundry
+bin now clears the recessed entrance. At the chemist the old plinth
+cut 55 mm into the catenary base plate. The nearest edge is now
+295 mm clear of that plate. The [station test](../../tools/qa/tideway_station.test.mjs)
+checks the anchor clearance, approaches to the laundry and cash machine,
+and player contact at each bin.
 
 **At no. 45, Harbour Mart.** A 24-hour shop now posts the same hours on
 its door. Extending this interior 240 mm to 2.84 m gives the cashier
@@ -272,11 +302,38 @@ blocks. Exposure and lighting also changed. The same review exposed
 unsupported stock and two competing promotions. The cases now sit on
 the rear shelf and both promotions are gone.
 
-**At no. 43, the noodle counter.** Six 750 mm stools face a 1.056 m
-counter. The centre spacing is about 917 mm, with 760 mm from the seat
-edge to the glass. The curtain rail hangs inside the doorway. Three
-pendants each serve a pair of places. The menu sits on the battens
-above the middle seats and leaves timber visible at each end.
+**At no. 43, the noodle counter.** The wider `noodleWide` view shows
+the payment terminal by the entrance and the push plate on the kitchen
+door. Six 750 mm stools face a 1.056 m counter. Shortening its entrance
+end by 140 mm gives a wider turn and 893 mm centres. Each pendant
+lights two places sharing a caddy of chopsticks, soy and chilli oil.
+The curtain rail hangs inside the doorway. The
+[Shoryu interiors](https://www.shoryuramen.com/stores) show how serving
+equipment sits behind a row of stools. A
+[small working counter](https://commons.wikimedia.org/wiki/File:Tachi-g%C3%BAi_ramen_2014_%2814327023280%29.jpg)
+and a [ramen shop](https://commons.wikimedia.org/wiki/File:Ramen_Shop_%288212802557%29.jpg)
+informed the placement of bowls and condiments. Here the narrow room
+requires recessing the water jug, six cups and clean bowls into the wall.
+
+In `noodlePass`, look through the hatch below the menu. It has a deep
+sill on the cooking side. This leaves 817 mm between the sill edge and
+the counter on the serving side. The 2.22 m extension behind the wall
+has a tiled floor, both returns and a ceiling. The cook can walk from
+the staff door past the separate hand and wash-up basins to the stock
+pot and boiling baskets. The narrowest gap from the back of the sill
+to the hot bench is 1.173 m. The 980 mm deep canopy projects 300 mm
+beyond the worktop, with baffles, a light and a 740 × 460 mm duct to
+the ceiling. The [HSE kitchen ventilation guidance](https://www.hse.gov.uk/pubns/cais10.htm)
+provides context for source capture. These dimensions are scene choices,
+with no airflow simulation or regulatory assessment.
+
+The [assembled fixture test](../../tools/qa/tideway_takeaway.test.mjs)
+checks door depth, the folding table, the pass opening, work aisle,
+basins and three unobstructed light paths. Reproduce the four player
+angles with `node tools/qa/workplaces.mjs tideway washRows washWide noodlePass noodleWide --rain --native=1080`.
+The two wide views use 95° and the closer inspections 69°. The laundry
+is viewed from the 120 mm footway, the noodle bar from the 250 mm
+boarding platform.
 
 The two silk lanterns flanking the entrance hang from short iron arms.
 The first night camera flattened the cloth into light pink. The new
@@ -665,7 +722,19 @@ leaves the upper-room dressing on a separate random sequence.
 
 ## Light and surface checks
 
-The noodle shop had a single fill above the pendants and 740 mm off
+The new pass, canopy and wash-up light use the existing
+[surface emitter calculation](../../src/world/Emitters.js). I cast
+rays from the sill, bowl rims, pan and sinks toward those emitters
+through the assembled fittings. I summed visible contributions with
+the source and receiving cosines, distance falloff and Tideway's
+surface gains. The pass strip gave 0.24–0.53 scene units across four
+points on the sill. The canopy gave 0.23–0.50 at the pot and boiling
+wells. At the wash-up station the two strips together gave just 0.014,
+so a separate ceiling panel adds about 0.87 there. This estimates
+direct light at each surface before the renderer's grid filtering,
+wet glass, exposure and colour grade. No extra point lights are used.
+
+In the earlier pendant study the noodle shop had a single fill above the pendants and 740 mm off
 their centre line. It cast light upward through the shades. Each shade
 now has a downward source at 2.18 m, 25 mm below its luminous disk, with
 intensity 1.4 and range 4.6 m. A local cosine and distance estimate at
@@ -837,3 +906,7 @@ node --test tools/qa/tideway_news.test.mjs tools/qa/tideway_service.test.mjs
 node tools/qa/map_routes.test.mjs tideway --all-starts
 node tools/qa/glass_coverage.mjs tideway
 ```
+
+## Full station pane check after the pier changes
+
+In `1797769738886_glass_glasscov_tideway`, the runner shot, shattered, collapsed and restored all 929 glass panels. Three obsolete meter covers have gone since the 932-panel run. All 33 breakable barriers opened. Unlinked glass barriers fell from one to zero. There were 895 open sight lines and 34 with a solid backing such as a display. Of the 11 body-sized openings, eight allowed passage on foot and five supported a vault, with some overlap. On one side of the quay pane centred at (−2.48, 1.51, −10.19) there was no initial standing position. This build predates the non-breakable laundry guards.

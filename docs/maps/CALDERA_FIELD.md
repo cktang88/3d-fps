@@ -1495,3 +1495,23 @@ files were rebuilt. All 11 checks on plan generation passed, including
 48 player walks to the three objectives, 16,132 standing points at
 ground level and 367 on the gallery. Run the additional asset check
 on the saved files with `node tools/qa/map_routes.test.mjs caldera`.
+
+## Reading a bend in the return line
+
+At the fan controller, the paired 132 mm zinc pipes meet sleeves, a 90° bend and a bolted end flange. On the old sweep the interpolated centreline briefly bent tighter than 66 mm. Across sixteen returns, 96 triangles turned inwards. Each new [elbow](../../src/world/maps/CalderaDetail.js) has a centre radius of 86 mm, 20 mm on the inside, followed by a 14 mm straight seated in the flange. The fabrication dimensions are estimates. The inspection uses the same fixture from either plant room.
+
+- [x] Verify all sixteen fittings, surface direction, endpoints, bend radius and projected area of every triangle within one percent.
+- [x] Unroll the finish of straight, tapered and bent tubes. Put the seam underneath, match image scale around and along the pipe and preserve the silhouette. Keep six-sided bolt heads on planar faces.
+- [x] Inspect the controller at 3840 × 2160, using a 576 × 426 crop starting at 2844,1566. Compare captures 1797760985337 and 1797772309291. Check that the cut along the straight section disappears.
+- [x] Investigate the wedge that remained in the highlight. Projecting the mesh onto the crop showed it crossed triangle edges. In 1797773808891 the edge disappeared with [reflection occlusion](../../src/render/OccField.js) disabled. The mask exposing its slope threshold traced the same curve. The old material applied the whole effect as soon as the vertical component of the surface normal passed 0.55. Fade it from 0.55 to 0.84, keeping the original strength on flat ground.
+- [ ] Reinspect the complete view with the new transition on the shipping material. Inspect bends from the floor and the opposite side.
+
+The diagnostic used an off-axis 1024 × 576 tile of the 4K view starting at 2672,1496. In the original crop take columns 68–297, find the first masked pixel from row 150 below the threshold, and discard rows outside 155–254. Compare luma two pixels above that crossing with one below it. Use 0.2126 R + 0.7152 G + 0.0722 B in display values. Across 221 usable columns the **mean signed step** was +9.34 levels, −0.17 in the soft trial, +0.12 with occlusion off. Natural variation remains. The neighbouring straight pipe changed by 0.18 levels on this measure across 147 columns.
+
+The continuous shader regression interpolates a quarter turn through 131,072 samples under a fully obstructed reflection. It also varies vertex normal length, which changes with interpolation between sparse rings. The maximum error against the intended response was 0.00000082. The largest adjacent step was 0.00936 on a scale of 0–1. This test isolates the response and leaves the room, roughness and colour variation to the camera retake.
+
+```sh
+node --test tools/qa/round_stock.test.mjs tools/qa/caldera_field.test.mjs tools/qa/occ_field.test.mjs
+node tools/qa/weather_gl.mjs
+node tools/qa/caldera_field.mjs controller returnSeat --native=2160 --camera=mirrorless
+```

@@ -547,10 +547,9 @@ function lineWall(d, put, run, P = null) {
 // grid (TidewayHarbour facadeRuns): four lights 1.4 m wide over a 420 mm
 // upstand, transoms at 2.62 and 3.59 m, the head under the fascia. Inside
 // the mullions show as 50 x 120 mm anodised boxes; rain beads and runs on
-// the glass, and the quay lamps and the ferry show through it. tideway.js
-// opens the wall here and stands a thin collider in the glass line, which
-// stops people and shots but does not occlude the visibility bake.
-export const quayGlass = { x0: -5.28, x1: 0.33, z: -10.19, sill: 0.42, head: 4.78, rails: [2.62, 3.59], lights: 4 };
+// the glass, and the quay lamps and the ferry show through it. The five
+// seats stand clear of the pane so breaking it cannot cut the seat backs.
+export const quayGlass = { x0: -5.28, x1: 0.33, z: -10.19, sill: 0.42, head: 4.78, rails: [2.62, 3.59], lights: 4, benchZ: -9.24 };
 
 function quayGlassMaterial(level) {
   if (level.hallQuayGlass) return level.hallQuayGlass;
@@ -614,11 +613,19 @@ function quayGlazing(d, level) {
   d.box(cx, sill / 2, z + 0.11, W, sill, 0.22, hpl, 'laminate');
   d.box(cx, 0.05, z + 0.226, W, 0.1, 0.012, stainless, 'glass');
   d.box(cx, sill + 0.012, z + 0.115, W, 0.024, 0.25, stainless, 'glass');
-  level.mesh(quayGlassMaterial(level), new THREE.PlaneGeometry(W, H).translate(cx, ym, z), { cast: false });
+  // The sill, jambs and rails remain solid when the glass is gone.
+  const solid = (mat, x, y, w, h, depth = 0.14, dz = 0.06) =>
+    level.box(mat, x, y, z + dz, w, h, depth, { render: false, map: false, nav: false });
+  const metal = level.mats.get('metalDark');
+  solid(metal, cx, (sill + 0.024) / 2, W, sill + 0.024, 0.25, 0.115);
+  solid(metal, cx, (head + 5) / 2, W, 5 - head);
+  for (const y of rails) solid(metal, cx, y, W, 0.05, 0.1, 0.055);
+  const bands = [sill + 0.024, ...rails, head];
   for (let k = 0; k <= lights; k++) {
     const u = x0 + k * step, edge = k === 0 || k === lights;
     const mx = edge ? u + (k ? -0.03 : 0.03) : u;
     d.box(mx, ym, z + 0.065, edge ? 0.06 : 0.05, H, 0.12, anodised, 'laminate');
+    solid(metal, mx, ym, edge ? 0.06 : 0.05, H, 0.12, 0.065);
     // Glazing bead lines either side of each mullion.
     if (!edge) for (const e of sides) d.box(u + e * 0.031, ym, z + 0.012, 0.012, H, 0.02, 0x2a2e31, 'laminate');
     if (k === lights) continue;
@@ -628,6 +635,19 @@ function quayGlazing(d, level) {
     const right = u + step - (k + 1 === lights ? .06 : .025);
     const beadLeft = left + (k === 0 ? 0 : .012);
     const beadRight = right - (k + 1 === lights ? 0 : .012);
+    // Each panel breaks on the actual frame lines, including the two
+    // shallow upper bands. Preserve the original continuous UVs.
+    for (let i = 1; i < bands.length; i++) {
+      const low = bands[i - 1] + (i === 1 ? 0 : 0.025);
+      const high = bands[i] - (i === bands.length - 1 ? 0 : 0.025);
+      const x = (left + right) / 2, y = (low + high) / 2;
+      const pane = new THREE.PlaneGeometry(right - left, high - low).translate(x, y, z);
+      const { position, uv } = pane.attributes;
+      for (let j = 0; j < uv.count; j++)
+        uv.setXY(j, (position.getX(j) - x0) / W, (position.getY(j) - sill) / H);
+      level.mesh(quayGlassMaterial(level), pane, { cast: false });
+      solid(level.mats.get('glass'), x, y, right - left, high - low, 0.012, 0);
+    }
     for (const y of rails) {
       d.box((left + right) / 2, y, z + .055, right - left, .05, .1, anodised, 'laminate');
       d.box((beadLeft + beadRight) / 2, y - .031, z + .012, beadRight - beadLeft, .012, .02, 0x2a2e31, 'laminate');
@@ -1969,11 +1989,18 @@ function vendingBank(d, level) {
 // and camera domes in the ceiling, a bin and an umbrella stand by the doors
 // (on opposite sides in the two lobbies), and a little litter.
 const lobbyDomes = [[39.9, -11.7], [39.9, 11.7]], lobbySmoke = [[36.9, -10.5], [36.9, -4.5], [36.9, 1.5], [36.9, 7.5]];
+// Leave room beside the bench end at −5.475 and the trolley at +5.11.
+// The two gate openings begin at ±7 m.
+const lobbyAccessories = sides.map(s => ({
+  s, wx: s * 33.45, binZ: -5.86 * s, standZ: 5.86 * s,
+}));
+// A three-stream recycling unit opposite each lobby bench.
+const lobbyBins = sides.map(s => [33.5 * s, 3.6, s * halfPi]);
 
 function lobbyServices(d) {
   const smoke = lathe([[0, -0.04], [0.03, -0.04], [0.052, -0.034], [0.06, -0.022], [0.06, 0]], 18);
   const dome = new THREE.SphereGeometry(0.065, 18, 6, 0, Math.PI * 2, halfPi, halfPi);
-  for (const s of sides) {
+  for (const { s, wx, binZ, standZ } of lobbyAccessories) {
     const y = lobby.ceiling;
     for (const [x, z] of lobbySmoke) {
       d.add(smoke.clone().translate(s * x, y, z), white, 'laminate');
@@ -1985,7 +2012,6 @@ function lobbyServices(d) {
     }
     // Round stainless bin with a black liner rim; umbrella stand with two
     // closed umbrellas. The west lobby has them the other way round.
-    const binZ = -5.3 * s, standZ = 5.3 * s, wx = s * (lobby.x0 + 0.2);
     d.add(lathe([[0, 0], [0.16, 0], [0.165, 0.01], [0.165, 0.7], [0.17, 0.72], [0.17, 0.74], [0, 0.74]], 20).translate(wx, 0, binZ), 0xb9bec2, 'stainless');
     d.add(new THREE.CylinderGeometry(0.12, 0.12, 0.004, 20).translate(wx, 0.742, binZ), 0x111315, 'laminate');
     d.add(lathe([[0, 0], [0.12, 0], [0.12, 0.5], [0.115, 0.51], [0.11, 0.02], [0, 0.02]], 18).translate(wx, 0, standZ), 0x2a2d30, 'powder');
@@ -2186,6 +2212,11 @@ export const hallClips = [
   ...trolleyBays.filter(([, , , n]) => n === 1).map(([x, z, yaw]) => clipPlace([x, z, yaw], trolleyFoot)),
   // The information desk's chairs (infoDesk, declared below).
   ...[[-1.55, -6.17], [1.05, -6.19]].map(([x, z]) => clipPlace([x, z, 0], [-0.31, 0.31, -0.31, 0.31])),
+  // Match each receptacle's body height. Leave the umbrella handles free.
+  ...lobbyBins.map(([x, z, yaw]) => [x, z, 0.62, 0.36, yaw, 0.94]),
+  ...lobbyAccessories.flatMap(({ wx, binZ, standZ }) => [
+    [wx, binZ, 0.33, 0.33, 0, 0.74], [wx, standZ, 0.24, 0.24, 0, 0.51],
+  ]),
 ];
 function afterHours(d) {
   const local = ([x, z, yaw], y = 0) => new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
@@ -3400,20 +3431,20 @@ function hallPatterns(level) {
 
 // [x, z, yaw, seats]; yaw turns the seat fronts from +z.
 // The last field lists seats replaced by a table with a charging pad: the
-// west hall and lobby are laid out differently from the east.
+// west lobby and the quay lounge share this equipment.
 const hallBenches = [
-  ...sides.map(s => [14 * s, 4 * s, s > 0 ? 0 : Math.PI, 5, s > 0 ? [] : [2]]),
+  // Only the east concourse has room for this row. The west booking
+  // office and pier partition occupy the corresponding space.
+  [14, 4, 0, 5, []],
   // Against the tram half's case; the quay half's is the information desk,
   // with its queue in front.
   [1.8, 4.85, Math.PI, 5, []],
   // The quay lounge: a row with its back to the curtain wall, facing the
   // information desk, clear of the Pier 06 gate and of the quay door.
-  [-2.5, -9.37, 0, 5, [4]],
+  [-2.5, quayGlass.benchZ, 0, 5, [4]],
   // Each team lobby: three seats against the gate wall, facing the room.
   ...sides.map(s => [33.7 * s, -4.5, s * halfPi, 3, s > 0 ? [] : [0]]),
 ];
-// A three-stream bin unit opposite each lobby bench, its back to the wall.
-const lobbyBins = sides.map(s => [33.5 * s, 3.6, s * halfPi]);
 const powderDark = 0x2a2d30, castAlu = 0xa9adb0;
 
 // Pressed 3 mm seat pan: waterfall front, 5 degree seat, lumbar crown.
@@ -4770,8 +4801,9 @@ const footprints = [
   }),
   ...counters.map(({ x, z, w, depth }) => [x, z, w / 2 + 0.2, depth / 2, 0.9]),
   ...lobbyBins.map(([x, z]) => [x, z, 0.18, 0.31, 0.6]),
-  // The wet-floor signs at the lobby doors (tideway.js).
-  ...sides.flatMap(s => sides.map(k => [s * 34.35, k * 6.7, 0.2, 0.2, 0.45])),
+  ...lobbyAccessories.flatMap(({ wx, binZ, standZ }) => [
+    [wx, binZ, 0.12, 0.12, -0.65], [wx, standZ, 0.09, 0.09, -0.55],
+  ]),
   [-16.66, -3.31, 3.15, 0.17, 1], [-12.545, -7.1, 0.665, 2.7, 1],
   // Dust lines along the foot of every wall, broken at the doorways.
   ...hallWalls.flatMap(run => freeSpans(run, 0.05).map(([a, b]) => run.axis === 'z'

@@ -20,7 +20,8 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Compare camera responses on six registered RAW/JPEG pairs, four further pairs after choosing the curve, and twelve HDR locations. Include AgX, PBR Neutral, neutral grays, saturated paint, snow, daylight and mixed street lighting.
 - [x] Compare the original, provisional and final camera in 42 fixed HDR views. Check S4 against the Tideway output in eight native and upscaled frames. Review the 58-pair visual comparison and the signed differences in the [device study](CAMERA_STUDY.md).
 - [ ] Validate the camera on held-out native and upscaled views. Inspect dark metal, fruit, snow, shadow, colored lamps, signs and injury desaturation after postprocessing.
-- [ ] Inspect authored weapon texture values, turn the models through daylight and shade, and check wear and reflections on wood, polymer and metal.
+- [x] Inspect [authored weapon surfaces](GUN_SURFACES.md) and [glove fabric](GLOVE_SURFACES.md). Check the source channels and 22 inspection views covering all 11 inventory entries at 1920 × 1080 in daylight.
+- [x] Compare the blocky markings on the M1911 and the highlight on the P226 against the source atlases and real photographs. Repeat in shade and on the revised sleeve.
 - [x] Break a window with a burst. Track daylight at the hands through a doorway while aiming and reloading. Verify vault timing on the low wall. Walk the tram aisle and exit on the far side.
 - [ ] Check the shadow under direct sunlight, the breakable ticket assembly in play, the melee impact, weapon inspection, smoke and a live encounter.
 - [ ] Review native antialiasing and scaled rendering at a common output resolution. Include distant edges and close lettering.
@@ -36,6 +37,9 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Eighth release through `ce79a12`. Verified 1,026 tests, the production build, camera, finish and foreground mesh. Confirmed GitHub main.
 - [x] Ninth release through `8b7c1ca`. Verified 1,037 tests, production build, lighting checks, camera, finish and foreground mesh. Confirmed GitHub main.
 - [x] Tenth release through `40f8508`. The archive passed 1,056 tests and the production build. Verified eleven illumination files, camera, lamp, finish, rig and first-person mesh. Confirmed GitHub main.
+- [x] Eleventh release through `391c1ba`. All 1,069 tests passed. Verified the build, lighting data, camera, lamp, material, weather, rig and foreground checks and confirmed GitHub main.
+- [x] Twelfth release through `95a85e3`. All 1,093 tests passed. Verified production, the eleven lighting files, camera, lamp, finish, weather, glass, daylight, posed weapons and foreground. Confirmed the full GitHub main hash.
+- [x] Thirteenth release through [5df5629](https://github.com/cktang88/3d-fps/commit/5df5629fc1eff71cdfeff903122281893475cefe). All 1,138 tests passed in a clean archive. Verified the production build, eleven lighting files, camera, fixtures, finishes, weather, glazing, daylight, masonry, smoke, weapon rig and foreground assets. Matched the hash on GitHub main.
 - [x] Study [photographic differences](PHOTOGRAPHIC_REALISM.md), including the developer reports, 77 location photos, 14 selected Bodycam press images, camera trajectories and the first inspection of surface scale.
 - [x] Measure the revised response on 36 matched device pairs and 42 game views. Review black loss at the tram and compare the high-key snow.
 - [x] Rebuild Depot's four dispatch applications. Verify the common shipment, switch and carton records. Measure shelf and unit loads using the scanned model bounds.
@@ -66,6 +70,25 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Check the revised newsstand stock at shelf height, reconcile the status of 83 lockers with their payment station and find the seven construction details responsible for 38 coplanar overlaps near service counters. Recheck the revised hall at 204 eye positions.
 - [x] Compare the closed tram doors in the shop reflection, the new book covers and physical drinks cabinet with their earlier frames. Verify the reader and knee clearances and the route back to the platform.
 - [ ] Refresh changed offline data for the revised maps, verify routes and spawn clearance, run the complete suite and production build again, and check the final branch.
+
+### Removing false details at the point of use
+
+- [x] Count Depot's actual office plates, stencils, repeated tags, warning tape and illuminated egress markings. See [the revised plates and striping](maps/DEPOT_FIELD.md) and [brickwork at openings](maps/DEPOT_MASONRY.md).
+- [x] Check [Orchard foliage](maps/ORCHARD_FOLIAGE.md) and radial masonry. Repeat the extended scan from 198 player eyes. Zero visible coplanar pairs remain in this pass.
+- [x] Test doors, glass and bodies independently in [Tideway](maps/TIDEWAY_STREET_FIELD.md). Hit, collapse and restore 932 panes, then 929 after removing three screen covers. All 33 linked colliders opened and the last unlinked collider was removed. Check 19,800 perimeter crossings, including crouched and prone passes.
+- [x] Restore 2,660 frames of service aisle clearance around the two raised containers in [Keel](maps/KEEL_FIELD.md). Verify 38 field checks and 13 route checks.
+- [x] Resolve 97 visible Depot pairs in the 525-eye sweep. Repeat after checking the containers from prone. The last seven pairs lay at the upper returns on the open ends. The final scan found none.
+- [ ] Retake the revised truck entrance, [precast barrier](maps/DEPOT_BARRIERS.md), shutter, actuator and exit signs from their actual approaches.
+- [ ] Check every locker and photo booth approach after removing redundant signs. Inspect the inside and outside of the doors, including the directions of the exit pictograms.
+- [ ] Check collisions and paths after removing the mirrored temporary signs in Caldera. Recheck the sitting angle and support points of the citrus against real trays in Saffron.
+- [x] Check [smoke and thrown props](SMOKE_AND_THROW.md) in the game at frames 50, 53, 102, 125, 145, 154 and 190. Verify the lighting in three controlled scenes, the real shader in both directions on 1,024 sightlines, and startup compilation for the 3D texture and three material programs.
+- [ ] Inspect the continuous 190-frame return throw with the latest smoke. Check the dark folds by the lens for flicker at the instant the eye crosses a slice.
+- [x] Test the assembled Tideway street with the repeated graphics and false street numbers removed. Test all 13 route checks and 50 targeted checks. Inspect the two parked-car approaches in the rain. The reflections still show an abrupt transition on one bonnet.
+- [x] Check Saffron citrus and rods in the assembled market. Test 22 doorways both ways and the three lanes. The 345-eye scan found zero visible face conflicts.
+- [x] Inspect the Caldera fan panel at native 3840 × 2160. Identify six inward faces per pipe bend. Check the new analytical bend at every height and orientation for surface direction, physical scale and flange placement.
+- [ ] Recheck Caldera from the same camera, including the curved pipe and its flange. Sweep the remaining round stock for diagonals across the scan, surface direction and texture area. Rebuild affected lighting and check the results in motion.
+- [ ] Follow the west counter from the customer and staff sides. Check all seating, receptacles and landing space after the lobby repairs. Inspect open space at the pier cabinets.
+- [ ] Recheck the slide finish at actual foreground light settings. Match game exposure and compare surface reflectance and detail at both inspection poses.
 
 ### Second measurements at player height
 
@@ -130,6 +153,35 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [ ] Check the joint between the ferry stair and the kiosk from the standing turn. Mantle each car from the front and side. Compare player feet with the roof, bonnet and windscreen.
 - [ ] Check olive and vine leaf size against species measurements, check alignment with supporting branches, and compare near and distant movement. Inspect the ice along the Keel horizon.
 - [ ] Repeat archive validation after the latest map and lighting changes.
+
+### Surface scale and routes
+
+- [x] Read the four metal inspections in the same two poses and in the same sunlight. The bright side of the M1911 now reads 135 instead of 172 on a 255 scale. See [native retakes](GUN_SURFACES.md).
+- [x] Retake `keys` from a standing eye at 3840 × 2160. The F and J bars and the lead behind the function row are visible. The scroll gap continues to the heel past the ends of the clickers.
+- [x] Rebuild the switch slot, strain relief and contact on the [mouse pad](maps/DEPOT_FIELD.md). Check the moving tyre against the shell and validate the fabric shader.
+- [ ] Repeat the standing keys view at 4K. Check a tight crop and compare in context.
+- [x] Compare five profiles for the door fasteners, measure the seated crowns and check [44 ID strips](maps/DEPOT_DOORS.md). Test the open gear against the new two-row cargo table.
+- [x] Find the reversed triangles in the steam elbows. Roll the scan around a pipe at constant scale, preserve each taper and fit the caps separately.
+- [x] Compare Caldera controller views 1797760985337 and 1797772309291 at 3840 × 2160. A cut through the metal along the return pipe is gone. The sliver on its bend crosses triangle boundaries.
+- [x] Isolate the remaining dark edge with reflection, shadow and slope controls. Blend reflection strength through the turn. Verify against 131,072 samples, with worst error below one millionth.
+- [ ] Recapture the conduit and valve with the new material.
+- [x] Clip chips against the actual surface of the concrete toe and corrugated panel. Run the [six-map impact check](IMPACT_MARKS.md), including a reset after wrap and Low quality.
+- [ ] Read the fitted marks after moving, crouching and going prone. Compare with the impact trace and check specular light at the rim.
+- [x] Measure Keel's original 200 × 500 mm steps. Test the 170 × 280 mm prototype, two landings, 48 controller runs, 144 rail probes and 20,895 standing samples.
+- [x] Check the return stair, side rail joins and three landings. Verify 66 crossings, 198 rail probes and 20,906 standing points. Review the first six day retakes in 1797767956083 and check the horizon from the cooler and rib stair.
+- [ ] Inspect the full undercroft, bot clearance and the opposite stair in motion with rebuilt visibility and daylight.
+- [ ] Check the two laundromat rows, all controls and the restaurant's staff access from the pavement. Include the reflections and warm kitchen light.
+- [x] Break the stairwell window in game. Inspect shots 20–142 of 1797765381018. The working lamp is aligned with the ceiling bays. The repeating dark recesses are gone.
+- [ ] Follow the player up to the landing. Resolve the repeating tile stains and verify the narrow ledge and vault clearances.
+- [ ] Repeat at the revised Saffron arch and upper rooms. Inspect the painted and plain tableware against the backing plaster at the same scale.
+
+### Stairs and fittings
+
+- [x] Compare old risers, going, number of steps between landings, post bearings and hand clearance against real routes. Build and test two flights and a crossing at each Keel stair. Add three landings to the route check and walk through them in both directions.
+- [x] Find standing eye points for the [ceramics](maps/SAFFRON_FIELD.md), both Keel stair types and [office overheads](maps/DEPOT_SOFFIT.md). Simulate a real player standing for 45 frames. Move the camera up by 61 mm at the shoe on the sloping collider and move the cooler view onto its landing.
+- [ ] Check the daylight and contact retakes on both sides of the steps and at the seams. Check highlights while moving and in first person.
+- [ ] Measure all other flights, their underside, surface support, side walls and approaches. Inspect the power station, quay, gallery, market, outdoor platform and office as separate building types. Inspect a side-mounted guard for the 750 mm ledge.
+- [ ] Inspect the live newspapers, point of sale supports and stocking pattern at Tideway. Retest the breakable end of the bench bay across the entire station.
 
 ### Site checks
 

@@ -22,6 +22,23 @@ The [desks](../../src/world/DepotOffice.js) have 780 mm seated and 990 mm standi
 
 The [paper atlas](../../src/world/DepotStationery.js) gives 76 drawers and 12 binders an individual index, across eight cabinet banks and three desks. Eleven forms use approximately A4 proportions. Printed labels and sheets receive the same daylight as their supports. The only self-lit images on these desks are displays. The yard panel and office diagrams share their line names, switch identifiers and crossover pattern. The [office tests](../../tools/qa/depot_office.test.mjs) check job assignments, orientation, the release stamp, document cuts and cupboard indexing.
 
+## Dispatch desk at hand distance
+
+At the [keys view](../../tools/qa/scale_views.json) look to the right of the space bar. Trace the cord from the nose across the back of the mat, past the monitor foot and down through the cable grommet. Try the same check from the clerk's side at reception. Only the four staffed computer desks carry this equipment. The [mouse and mat](../../src/world/DepotInput.js) are fixed scenery.
+
+The [M100 specifications](https://www.logitech.com/en-us/shop/p/m100-usb-mouse) agree with the existing 113 × 62 × 38 mm case. In the [top view](https://resource.logitech.com/content/dam/logitech/en/products/mice/m100/gallery/m100-charcoal-gallery-1.png) the case spans about 450 pixels in length. The break between the two buttons ends about 238 pixels from the nose, roughly 60 mm. The [side view](https://resource.logitech.com/content/dam/logitech/en/products/mice/m100/m100-charcoal-desktop-feature-5.png) shows the low strain relief and dark return below the upper shell. Compare the satin finish and rounded tyre in this [photograph](https://commons.wikimedia.org/wiki/File:Computerhardware_und_Peripherie_20240203_HOF07057_RAW-Export.png). The [Studio mat](https://www.logitech.com/en-us/shop/p/mouse-pad-studio-series.956-000035) gives a 230 × 200 × 2 mm reference for the fine polyester face over rubber. The casing sections, tyre profile and weave are estimates drawn from these views.
+
+- [x] Inspect the 3840 × 2160 mirrorless view at x = 1996, y = 822, width 540, height 480. The old split faded into a hairline towards the heel. A ray check found 184 of 436 wheel vertices inside solid plastic, including duplicated cap vertices. The revised wheel has a rounded 7.3 mm tread, a shallow grooved face and a wider pocket below the cover. All 9,360 radial clearance samples passed, with a minimum of 0.20 mm. Check the continuous crown beyond the hinge from the side.
+- [x] Check the four desks in both orientations. The mat leaves 17.5 mm between its binding and the keyboard. Its 2 mm face meets the sole and the 2.15 mm raised rim clears the cord. The lead clears the stand by at least 8.7 mm and the keyboard lead by 10.9 mm in the sampled paths. A smoother bend reaches below the grommet cap. The [input tests](../../tools/qa/depot_input.test.mjs) check the split, wheel sweep, support, cable ends and shadow sampling.
+- [x] Isolate the old mat's 93 × 75 contact chart. One sample covered about 2.3 mm, enough for a visible staircase at the heel. At eight pixels per texel the cloth's four diagonal samples at ±0.61 texel reduced the 99.5th percentile of the direct shadow gradient from 0.111 to 0.059. Mean blockage stayed within 0.0001. This comparison uses the old chart at fixed scale. The filter tapers to the centre sample near the rim.
+- [x] Count 4,972 triangles per station for the case, wheel, relief, lead and mat, up from 2,424. The four desks add 10,192 triangles together. All four fabric tops share one office batch and one 128² texture with mipmaps, about 85 KiB. The added colour lookup and three extra contact lookups apply to the cloth only. The keyboard is unchanged.
+- [ ] After rebuilding the light and contact data, repeat the native view. Check the tyre against the slot, the shadow at the heel, highlights across the hinge and the cord crossing the binding. Also check for shimmer on the approach at 1080p.
+
+```sh
+node --test tools/qa/depot_input.test.mjs tools/qa/depot_office.test.mjs
+node tools/qa/map_photo.mjs depot keys --poses=tools/qa/scale_views.json --native=2160 --camera=mirrorless
+```
+
 ## Real references and pixels
 
 - [Antwerp North signal box](https://commons.wikimedia.org/wiki/File:Antwerpen_Noord_seinhuis.jpg) and [Bohumín dispatch](https://commons.wikimedia.org/wiki/File:Bohumin_US_20080803.jpg) show dark tracks, grouped indications and small stretches of active colour. The empty work surfaces allow a paper handoff. The screens don't all point down the aisle.

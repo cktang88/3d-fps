@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { doorBoard } from './SaffronMarket.js';
 import { cutWall, shopInterior } from './SaffronApertures.js';
 
 const sides = [-1, 1], stone = 0xe4c294, iron = 0x403a32, brass = 0xc09855;
@@ -82,8 +83,11 @@ function door(d, print, x, z, face, number, style, sideWall, glass, cut) {
   // relief on the stops for the holdfasts to catch the light.
   const reveal=.62;
   const p = (u,y,v) => [x+u*nz+v*nx*reveal,y,z+v*nz*reveal-u*nx];
-  const box = (u, y, v, width, height, depth, color, kind = 'wood') =>
-    d.box(...p(u,y,v), width, height, depth*reveal, color, kind, 0, yaw);
+  const box = (u,y,v,width,height,depth,color,kind='wood',raised=false)=>{
+    const center=p(u,y,v);
+    if (kind==='wood') doorBoard(d,center,yaw,width,height,depth*reveal,color,raised);
+    else d.box(...center,width,height,depth*reveal,color,kind,0,yaw);
+  };
   const pin = (u, y, v, size = .007) => d.bolt(...p(u,y,v), size, brass, nx, 0, nz);
 
   d.box(...p(0,.028,.126),w+.24,.056,.181,0xb19778,'stone',0,yaw);
@@ -129,23 +133,25 @@ function door(d, print, x, z, face, number, style, sideWall, glass, cut) {
     // Tall pivot stile, short lower panel and a sill clear of the kick.
     // Double leaves open for deliveries. Homes have a single lock stile.
     const leaves = shop ? 2 : 1, span = w/leaves - .036;
+    // Allow 12 mm over the sill. The stiles finish under the head stop.
+    const base=.068, top=h-.0255;
     for (let i=0; i<leaves; i++) {
       const u = shop ? (i-.5)*w/2 : 0;
       if (shop) {
-        box(u,.509,.092,span-.016,.826,.048,paint);
+        box(u,(.922+base)/2,.092,span-.016,.922-base,.048,paint);
         for (const s of sides) {
           box(u+s*(span/2-.092),1.526,.064,.018,1.196,.177,paint);
           box(u,1.526+s*.58,.064,span-.196,.027,.177,paint);
         }
         box(u,1.78,.065,span-.197,.029,.18,paint);
-      } else box(u,h/2+.037,.092,span-.016,h-.115,.048,paint);
-      for (const s of sides) box(u+s*(span/2-.042),h/2+.035,shop ? .068 : .134,.084,h-.121,shop ? .184 : .051,paint);
-      for (const y of [.184,.866]) box(u,y,.133,span-.169,.142,.049,paint);
-      // Fit a separate head rail to each leaf, flush with the stile tops.
-      const top=shop ? h-.0255 : h-.062;
-      box(u,(h-.204+top)/2,.133,span-.169,top-(h-.204),.049,paint);
-      box(u,.553,.11,span-.252,.456,.056,paint);
-      if (!shop) box(u,(h+.734)/2,.11,span-.252,h-1.252,.056,paint);
+      } else box(u,(base+top)/2,.092,span-.016,top-base,.048,paint);
+      for (const s of sides) box(u+s*(span/2-.042),(base+top)/2,shop ? .068 : .134,.084,top-base,shop ? .184 : .051,paint);
+      // Set the rails back 3 mm from the stiles, with a 1.5 mm seam.
+      box(u,(base+.255)/2,.13,span-.171,.255-base,.049,paint);
+      box(u,.866,.13,span-.171,.142,.049,paint);
+      box(u,(h-.204+top)/2,.13,span-.171,top-(h-.204),.049,paint);
+      box(u,.525,.125,span-.252,.456,.026,paint,'wood',true);
+      if (!shop) box(u,(h+.734)/2,.125,span-.252,h-1.252,.026,paint,'wood',true);
       const grip = u+(shop ? (i? -1:1) : 1)*(span/2-.054);
       if (shop) {
         // Vertical pull, screwed through the lock stile at both returns.
@@ -243,57 +249,4 @@ export function cisternTap(d, print) {
   d.box(0,3.839,-24.06,.741,.124,.051,limestone,'stone');
   for (const s of sides) d.box(.337*s,3.839,-24.212,.065,.128,.275,limestone,'stone');
   d.rod([0,3.79,-24.149],[0,3.795,-24.149],.027,iron,'metal',10);
-}
-
-// The alley screens are only 1.3 m deep. Sample plates can hang on
-// either face without suggesting a room inside the stone partition.
-// Map the glaze across the concave face using the local tile patterns.
-export function potteryRack(level,d,ceramic,side,z,pattern) {
-  const p = (u,h,v) => [side*(29.85-v),h,z+side*u];
-  const rail = pattern===2 ? 2.114 : 1.961;
-  d.box(...p(0,rail,.024),.058,.047,.917,0x76472c,'wood');
-  for (const s of sides) {
-    d.bolt(...p(.409*s,rail,.052),.006,brass,-side,0,0);
-    d.box(...p(.353*s,rail-.056,.021),.033,.141,.041,iron,'metal');
-  }
-  for (const [i,u] of [-.306,0,.306].entries()) {
-    const r = (i===1 ? .131 : .10)+.006*Math.sin(z+i*1.62);
-    const y = rail-.074-r;
-    const at = (a,b,c) => p(u+a,y+b,c);
-    d.rod(at(0,0,.021),at(0,0,.052),r*.537,0xc39256,'stone',10,r*.676);
-    d.rod(at(0,r*.46,.022),at(0,r+.083,.022),.003,iron,'metal',5);
-    // Three rings define a shallow bowl with a raised gold rim.
-    const g = new THREE.BufferGeometry(), segments = i===1 ? 22 : 18;
-    const positions = [], coords = [], indices = [];
-    const tile = (i+pattern)%2, row = i===1 ? 0 : pattern;
-    const vertex = (x,b,depth) => {
-      positions.push(r*x,r*b,depth);
-      coords.push((tile+.5+.437*x)/2,1-(row+.5-.437*b)/4);
-    };
-    vertex(0,0,0);
-    for (const [scale,depth] of [[.67,0],[.85,.011],[1,.027]]) {
-      const base = positions.length/3;
-      for (let j=0;j<segments;j++) {
-        const a = j*Math.PI*2/segments, x = Math.cos(a)*scale, b = Math.sin(a)*scale;
-        const k = base+j, next = base+(j+1)%segments;
-        vertex(x,b,depth);
-        if (base===1) indices.push(0,k,next);
-        else indices.push(k-segments,k,next,k-segments,next,next-segments);
-      }
-    }
-    g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-    g.setAttribute('uv',new THREE.Float32BufferAttribute(coords,2));
-    g.setIndex(indices);
-    g.computeVertexNormals();
-    // An open conical foot closes the visible underside between the
-    // recessed mount and the lip without duplicating the painted face.
-    const band = (outer,inner,depth,thickness,tint) => {
-      const shell = new THREE.CylinderGeometry(outer,inner,thickness,segments,1,true);
-      d.add(shell.rotateY(Math.PI/2).rotateX(Math.PI/2).rotateY(-side*Math.PI/2)
-        .translate(...at(0,0,depth)),tint,'paint');
-    };
-    band(r,r*.64,.062,.026,stone);
-    band(r,r,.078,.006,0xd79536);
-    level.mesh(ceramic,g.rotateY(-side*Math.PI/2).translate(...at(0,0,.054)),{cast:false});
-  }
 }

@@ -329,7 +329,7 @@ test('Saffron market access, sightlines and support', async t => {
     if(kind==='metal' && h===.042 && d===.044) sockets.push(new Box3().setFromBufferAttribute(g.attributes.position));
     if(kind==='metal' && z===-7.512) ironwork.push(new Box3().setFromBufferAttribute(g.attributes.position));
     if(kind==='wood' && Math.abs(w-1.404)<.00001 && y>2.25) stops.push(new Box3().setFromBufferAttribute(g.attributes.position));
-    if(kind==='wood' && w===.084 && Math.abs(h-2.189)<.00001) stiles.push(new Box3().setFromBufferAttribute(g.attributes.position));
+    if(kind==='wood' && w===.084 && Math.abs(h-2.2165)<.00001) stiles.push(new Box3().setFromBufferAttribute(g.attributes.position));
     if ((kind==='wood' || kind==='stone') && !rx && !rz && Math.abs(Math.sin(2*yaw))<.001) {
       g.computeBoundingBox();
       mounts.push(g.boundingBox.clone());
@@ -394,7 +394,7 @@ test('Saffron market access, sightlines and support', async t => {
     })),
   }));
   const ray = new Raycaster(), segment = new Box3();
-  function sightline(eye,target) {
+  function sightline(eye,target,batches=surfaces) {
     const origin = new Vector3(...eye), end = new Vector3(...target);
     segment.setFromPoints([origin,end]).expandByScalar(.005);
     const direction = end.sub(origin);
@@ -402,7 +402,7 @@ test('Saffron market access, sightlines and support', async t => {
     ray.set(origin,direction.normalize());
     ray.far = distance+.005;
     const hits = [];
-    for (const {mesh,tiles} of surfaces) {
+    for (const {mesh,tiles} of batches) {
       if (!tiles) ray.intersectObject(mesh,false,hits);
       else {
         const geometry = mesh.geometry, {start,count} = geometry.drawRange;
@@ -420,7 +420,10 @@ test('Saffron market access, sightlines and support', async t => {
     assert.equal(hit?.object.material.name,'prices','unreadable print at '+target);
     assert(hit.point.distanceTo(new Vector3(...target))<.001);
   }
+  const visitor=game.player ??= new Player(game);
   function standing(x,z) {
+    visitor.spawn(new Vector3(x,.02,z),0);
+    assert(visitor.canStand(),'blocked footway at '+x+', '+z);
     const v = new Vector3(x,0,z);
     const p = nav.query.findNearestPoly(v,{halfExtents:{x:.06,y:.22,z:.06}});
     assert(p.nearestRef && Math.hypot(p.nearestPoint.x-x,p.nearestPoint.z-z)<.06, 'no floor at '+x+', '+z);
@@ -608,7 +611,7 @@ test('Saffron market access, sightlines and support', async t => {
     assert.equal(occupied.size,lights.length);
   });
   await t.test('all closed entries have a clear approach, backing and readable street number', () => {
-    assert.equal(thresholds.length,38);
+    assert.equal(thresholds.length,40);
     for (const {x,z,width,yaw} of thresholds) {
       const sin = Math.sin(yaw), cos = Math.cos(yaw);
       // Reconstruct the adjacent wall from the actual sill center.
@@ -619,6 +622,78 @@ test('Saffron market access, sightlines and support', async t => {
       for (const u of [-width/2-.095,0,width/2+.095]) for (const y of [.28,1.1,2.125]) {
         assert(solid(at(u,y,-.18)),'unsupported entrance at '+x+', '+z);
         assert(!solid(at(u,y,.31)),'obstructed entrance at '+x+', '+z);
+      }
+    }
+  });
+  await t.test('each springing bears on stone and the soffit follows the clear span', () => {
+    const stone=surfaces.filter(({mesh})=>mesh.material.name==='detail-stone');
+    assert.equal(level.doors.length,22);
+    for (const {name,x,z,nx,nz,y0,top,w} of level.doors) {
+      const crown=y0+top+w/2;
+      const soffit=sightline([x,y0+1.67,z],[x,crown+.01,z],stone);
+      assert(soffit && Math.abs(soffit.point.y-(crown-.008))<.004,name+' arch intrados');
+      for (const s of [-1,1]) {
+        const at=(y,v)=>[x+v*nx+s*(w/2+.33)*nz,y0+y,z+v*nz-s*(w/2+.33)*nx];
+        for (const h of [.08,top-.059]) {
+          const lip=sightline(at(h,.48),at(h,.275),stone);
+          assert(lip && lip.distance>.119 && lip.distance<.175,name+' pier course');
+        }
+      }
+    }
+  });
+  await t.test('the two houses behind the colonnade have entrances off the covered walk', () => {
+    for (const s of [-1,1]) {
+      const home=thresholds.find(({x,z,width,yaw})=>
+        Math.abs(x-s*(13.5-.07812))<.001 && Math.abs(z-(s<0 ? 3.48 : -3.29))<.001 &&
+        Math.abs(width-.95)<.001 && Math.abs(yaw+s*Math.PI/2)<.001);
+      assert(home,'house has no entrance on side '+s);
+      // Look through the opening from the opposite lane. The inner
+      // door is inside the room at the head of the return stair.
+      const eye=[s*14.995,1.67,5.86*s];
+      standing(eye[0],eye[2]);
+      const hit=sightline(eye,[s*14.95,6.04,-1.814*s]);
+      assert.equal(hit?.object.material.name,'detail-wood');
+      assert(Math.abs(hit.point.z+1.786*s)<.002);
+      // Come in at the arch, then go either way along the covered walk.
+      for (let i=0;i<=10;i++) standing(s*(10.91+i*.2),home.z);
+      for (let i=-26;i<=26;i++) {
+        standing(s*12.93,i*.2);
+        assert(underRoof(level,new Vector3(s*12.93,1.67,i*.2)));
+      }
+    }
+  });
+  await t.test('the grain follows the door joinery and the head rails meet the stiles', () => {
+    const timber=surfaces.filter(({mesh})=>mesh.material.name==='detail-wood');
+    for (const {x,z,width,yaw} of thresholds) {
+      if (width>1.8) continue; // corrugated loading shutter
+      const shop=width>1.1, h=shop?2.31:2.12;
+      const sin=Math.sin(yaw), cos=Math.cos(yaw);
+      const spot=(u,y,v)=>[x+u*cos+(v-.07812)*sin,y,z-u*sin+(v-.07812)*cos];
+      const cut=(u,y)=>{
+        const hit=sightline(spot(u,y,.26),spot(u,y,0),timber);
+        assert.equal(hit?.object.material.name,'detail-wood','joinery at '+spot(u,y,0));
+        return hit;
+      };
+      // Read the final UVs from the merged surfaces. The long grain runs along U.
+      function grain(u,y,upright) {
+        const a=cut(u,y), b=cut(u+.014,y), c=cut(u,y+.014);
+        const horizontal=Math.abs(b.uv.x-a.uv.x), vertical=Math.abs(c.uv.x-a.uv.x);
+        assert(upright ? vertical>.008 && horizontal<.0001 : horizontal>.008 && vertical<.0001);
+        return a.distance;
+      }
+      for (const center of shop ? [-.36,.36] : [0]) {
+        grain(center,.51,true);
+        if (!shop) grain(0,1.33,true);
+        const rail=grain(center,h-.136,false);
+        assert(Math.abs(cut(center,h-.031).distance-rail)<1e-5,'short head rail');
+        assert(Math.abs(cut(center,.074).distance-rail)<1e-5,'short kick rail');
+        const span=width/(shop?2:1)-.036;
+        for (const s of [-1,1]) {
+          const stile=grain(center+s*(span/2-.042),h-.136,true);
+          const joint=cut(center+s*(span/2-.08475),h-.136);
+          assert(rail-stile>.001 && rail-stile<.005,'head rail depth');
+          assert(joint.distance>rail+.007,'head joint painted over');
+        }
       }
     }
   });

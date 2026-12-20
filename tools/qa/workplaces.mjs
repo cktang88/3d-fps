@@ -29,6 +29,12 @@ const cameras = {
     ['caseLow',-.9,.25,16.3, -2.052,1.61,15.7],
     ['caseFace',-.81,.25,16.09, -2.052,1.66,15.77],
     ['checkout', -22.42,.12,24.07, -22.66,1.25,25.6],
+    // Look through the existing windows from both the raised platform
+    // and the lower pavement. The wide views include the entrance.
+    ['washRows', -29.26,.12,24.09, -29.22,1.20,27.60,69],
+    ['washWide', -28.46,.12,23.92, -28.55,1.35,27.60,95],
+    ['noodlePass', -11.42,.25,23.98, -11.95,1.47,27.98,69],
+    ['noodleWide', -10.14,.25,23.48, -10.94,1.47,27.26,95],
     // Aim through the grill window at the mirrored east tram doors.
     ['grillGlass', 28,.12,24.84, 17.9,1.38,28.55,54],
     ['grillChiller',24.30,.12,24.12,23.15,1.22,27.73,52],

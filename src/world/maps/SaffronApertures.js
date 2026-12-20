@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { doorBoard } from './SaffronMarket.js';
 import { applyGlassSpecular } from '../Materials.js';
 import { markGlass } from '../GlassBreak.js';
 
@@ -178,6 +179,17 @@ function interior(d, glass, opening, shop, variant, open) {
       }
     }
   } else {
+    // In the two narrow homes at the bend the stair reaches the back
+    // of this upper room. The leaf swings into the room, off the landing.
+    if (Math.abs(x)===14.995 && Math.abs(z)===.12) {
+      const u=.035;
+      const board=(a,b,v,w,h,tint)=>doorBoard(d,p(u+a,bottom+b,v),yaw,w,h,.032,tint);
+      board(0,1.039,-1.922,.808,2.058,0x855e43);
+      for (const s of sides) board(s*.4375,1.038,-1.914,.055,2.076,0x604937);
+      board(0,2.105,-1.914,.93,.058,0x604937);
+      block(u+.34,bottom+1.012,-1.884,.02,.021,.053,0x47382a,'metal');
+      block(u+.292,bottom+1.012,-1.855,.118,.018,.016,0x584433,'metal');
+    }
     // An internal rail carries one or two light linen panels. Leave the dark
     // depth of the room visible through the gap beside the meeting stile.
     // A slim track spans the room. Both ends seat 3 mm into sockets

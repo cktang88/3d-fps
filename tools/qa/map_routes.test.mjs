@@ -52,7 +52,7 @@ const maps = {
         [6.85, 18.2], [7, 25], [12, 28], [17, 24.5], [19, 17]],
     ],
   },
-  keel: { halfWidth: 45, halfDepth: 34, crossover: [[0, -27], [2.6, -21], [1.6, -8.5], [0, 0], [-1.6, 8.5], [-8.4, 14], [-5, 21], [-2.6, 22], [0, 29]], lanes: [
+  keel: { halfWidth: 45, halfDepth: 34, landings: [[-15.25,1.7,-21],[15.25,1.7,-21],[-9.12,1.7,-13.85]], crossover: [[0, -27], [2.6, -21], [1.6, -8.5], [0, 0], [-1.6, 8.5], [-8.4, 14], [-5, 21], [-2.6, 22], [0, 29]], lanes: [
     ['Ice ridge', [-27.6, -23], [-26.3, -28], [-22.2, -27.8], [-20.8, -21], [-6, -23, 3.4], [0, -21, 3.4], [6, -19, 3.4], [24, -21]],
     ['Rib yard', [-21, -5.9], [-10.8, -5.8], [0, 0], [10.8, 5.8], [21, 5.9]],
     ['Machine hall', [-24, 22], [-10, 25], [-2.6, 22], [9, 19.8], [16.1, 22], [16.7, 28.2], [23.4, 28.2], [24, 22]],
@@ -156,7 +156,8 @@ function lockedInterior(ph, { name, floor, ceiling, corners }, omit) {
   return p => edges.every(inside => inside(p));
 }
 
-function floorCoverage(t, { physics: ph, nav, level }, { halfWidth, halfDepth }) {
+function floorCoverage(t, game, { halfWidth, halfDepth, landings=[] }) {
+  const {physics:ph, nav, level}=game;
   const step = 0.4, nx = Math.floor(halfWidth / step), nz = Math.floor(halfDepth / step);
   const stride = nx * 2 + 3; // extra empty columns prevent east/west wraparound
   const center = new Vector3(), down = new Vector3(0, -1, 0), rotation = { x: 0, y: 0, z: 0, w: 1 };
@@ -223,7 +224,20 @@ function floorCoverage(t, { physics: ph, nav, level }, { halfWidth, halfDepth })
     }
     if (staff.size) t.diagnostic(staff.size + ' standing points inside sealed staff space at ' + y + ' m');
     const seen = new Set();
-    const queue = [cells.keys().next().value];
+    // Two landings at one height can connect by another deck. Flood
+    // each one from its own centre and walk the connecting path, including
+    // the ramps. Every other grid cell must be reachable from a seed.
+    const anchors = landings.filter(p=>p[1]===y).map(([x,,z])=>{
+      const k=Math.round(x/step)+stride*Math.round(z/step);
+      assert(cells.has(k), 'No landing under '+[x,y,z]);
+      return k;
+    });
+    if(anchors.length>1) {
+      const path=route(nav.query,anchors.map(k=>cells.get(k)));
+      walk(game,'cross from landing',path);
+      walk(game,'return to landing',path.reverse());
+    }
+    const queue = anchors.length ? anchors : [cells.keys().next().value];
     while (queue.length) {
       const k = queue.pop();
       if (seen.has(k)) continue;

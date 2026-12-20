@@ -4,10 +4,13 @@
 
 This review follows the player and the people who would use the market. For each fixture, check what supports it, who needs to see or reach it, how it was installed and where it leads. Preserve the two team entrances, the bell stair, all three through routes and every cross street.
 
-Start with [the fruit displays and fitted rails](#fruit-displays-and-fitted-rails), [the new rooms, shutters and glazed entries](#upper-rooms-and-shop-glazing), [the street changes](#what-remains-on-the-streets), [the standing retakes](#standing-retakes), [the preserves](#a-closer-look-at-the-preserves), [the planting and scan credits](#close-planting-and-scan-sources) and [the player routes](#motion-checks). The [provisional scale comparison](#provisional-scale-check) and [test record](#test-record) retain measurements from earlier iterations. In particular, the shop boards, route arrows and ceramic orange in the earlier shots are gone.
+Start with [the tableware](#tableware-and-water-carriers), [the arcade and home entrances](#arcades-and-home-entrances), [the fruit displays and fitted rails](#fruit-displays-and-fitted-rails), [the new rooms, shutters and glazed entries](#upper-rooms-and-shop-glazing), [the street changes](#what-remains-on-the-streets), [the standing retakes](#standing-retakes), [the preserves](#a-closer-look-at-the-preserves), [the planting and scan credits](#close-planting-and-scan-sources) and [the player routes](#motion-checks). The [provisional scale comparison](#provisional-scale-check) and [test record](#test-record) retain measurements from earlier iterations. In particular, the shop boards, route arrows and ceramic orange in the earlier shots are gone.
 
 ## Checklist
 
+- [x] Compare pictured dishes, glazed pitchers and a daily water carrier. Check the shelf, hanging cords, rim scale, grip clearance and the inside and outside of all eight handle ends.
+- [x] Refit the arches, align the grain and joints of all outside timber doors, give both houses at the arcade an entrance and check the upper landing from the street.
+- [ ] Review the new arches and entrances in native daylight and in motion, including the return beneath the covered walk.
 - [x] Check the way lemons lie in the box, how the upper layer stays up on a slope and where the leaves attach. Compare the buyer and seller views.
 - [x] Refit the shop door heads, stair bars and curtain tracks. Repeat the standing overlap check and verify the ends of all 29 tracks against the room walls.
 - [ ] Retake the revised fruit in the game. Check for residual facets, leaves cutting into adjacent fruit and clear price tickets at the high stacks. Revisit the arcades, dishes and pitchers at eye level.
@@ -76,6 +79,63 @@ Start with [the fruit displays and fitted rails](#fruit-displays-and-fitted-rail
 - [x] Check the full stair walk in the live game, from the porch to the water notice.
 - [x] Check envelope and player clearance, route access, vertex and triangle costs and map-specific tests. Record anything still unresolved.
 
+## Tableware and water carriers
+
+In the 1088 × 612 `pottery` frame from `1797744185828` the dishes were plausible sizes. Close projections revealed an angular edge and branches cut off at the rim because the face sampled a square wall tile. The three vessels at the cistern were scaled copies of the same 12-sided shape. Their mouth flares measured roughly 23–33 mm and the two handles left little space for fingers.
+
+### What the potter makes
+
+* [Ceramica Vietrese](https://www.ceramicavietrese.it/prodotti/piatti-tipo-vietri-decoro-frutta/?cat=piatti) lists a 200 mm dessert plate and 260 mm dinner plate. The central fields of a [Caltagirone plate](https://commons.wikimedia.org/wiki/File:Piatto_di_san_giacomo_in_ceramica_di_caltagirone.jpg) and [a local display plate](https://commons.wikimedia.org/wiki/File:Colori_tipici_della_ceramica_calatina.JPG) occupy about 58–59% of each diameter. Paint finishes inside a circular border. On Saffron the main pieces measure 260–263 mm across, the smaller ones 197–203 mm. Each rack has a dinner plate and two samples of the smaller size. Eight pieces keep the cream glaze plain.
+* [The studio's pitchers](https://www.ceramicavietrese.it/prodotti/brocca-caraffa-decoro-contadini/?cat=pranzo-cena) include 150 × 200 and 180 × 220 mm sizes. The [lemon pitcher](https://www.ceramicavietrese.it/prodotti/brocca-caraffa-decoro-limoni/?cat=pranzo-cena) measures about 364 px across the belly, 230 px at the foot and 12 px thick at the front lip in a 620 px image. That implies about 95 mm across the foot and a 5 mm lip on a 150 mm pitcher. Both pouring jugs have a pinched lip opposite a single handle. The [Siena jug at Cleveland](https://clevelandart.org/art/1991.112) gives a comparison for a taller neck. A small [Sicilian quartara](https://it.wikipedia.org/wiki/Quartara) carries water with two handles. Daily vessels could be undecorated. The 257 mm middle vessel uses the matte terracotta finish.
+
+### Support and scale
+
+Each of the 12 wall battens spans 878 mm, rises 35 mm and seats 3 mm into solid masonry. Two 2.4 mm cords run from a brass pin beneath it to points on the unglazed foot behind each dish. The bores are concealed and implicit. The foot meets the wall. The dishes have 26 or 32 sides and the maximum inward chord deviation from the ideal circle falls below 0.74 mm.
+
+Two steel brackets and diagonal stays carry the 1022 × 274 × 28 mm shelf under the bell porch. The first grip study exposed up to 3.25 mm at the ends of the straps. Each now terminates in the actual local profile of the clay. At 512 samples along the eight end loops the surface sits 1.08–2.48 mm inside the exterior and at least 2.39 mm clear of the interior. The handle sections with over 30 mm of clearance span about 52 mm vertically on the small jug, 68 mm on the quartara and 72 mm on the large jug. No vessel projects beyond the shelf.
+
+The wall patterns occupy their original four rows. Two more rows contain original brushwork, with no photographic pixels imported. The canvas grows from 384 × 768 to 384 × 1152, about 768 KiB extra including mipmaps. The dishes and glazed pitchers share the same noncasting glaze batch as the wall tiles. The earthen backs cast the plate shadows. The two glazed jugs under the roof still need a native daylight check for depth inside the mouth and contact at the feet.
+
+The arcade and ceramic changes together take direct geometry from 397,296 to 404,530 triangles and 20,301,272 to 20,587,686 bytes on 56 meshes. The visibility and navigation inputs match the arcade revision. The four focused suites passed 32 checks. Run `node --test --test-concurrency=1 tools/qa/saffron_pottery.test.mjs tools/qa/saffron_citrus.test.mjs tools/qa/saffron_trade.test.mjs tools/qa/saffron_visibility.test.mjs`. The live `node tools/qa/map_overlap.mjs saffron --visible --extended --check` found zero visible pairs across 345 eyes. The following views fit the player capsule. Software comparisons use the static geometry and approximate light.
+
+| Standing check | Foot X, Y, Z | Aim X, Y, Z | Horizontal FOV |
+| --- | --- | --- | --- |
+| Decorated samples | −28.69, 0, 2.05 | −29.79, 1.745, 1.66 | 63° |
+| End-on return | −29.21, 0, 0.52 | −29.79, 1.713, 1.66 | 67° |
+| Plain glaze in sun | 28.28, 0, −18.54 | 29.76, 1.912, −18.85 | 67° |
+| Pitchers | 6.88, 0, −12.90 | 6.6, 1.45, −14.36 | 56° |
+| Mouth and handle | 6.339, 0, −13.814 | 6.249, 1.494, −14.38 | 47° |
+
+## Arcades and home entrances
+
+At the [old fish market in Trapani](https://commons.wikimedia.org/wiki/File:Piazza_mercato_del_pesce_-_1960_(Trapani).jpg), one pier in a 500 × 695 study copy measures roughly 38 px across at the shaft and 50 × 14 px across the projecting head. At the game's 660 mm shaft width that suggests 870 × 240 mm. Perspective makes this an estimate. The darkest ring is an undercut. At [Via Garibaldi](https://commons.wikimedia.org/wiki/File:Via_Garibaldi_Trapani.jpg) and [Catania's fish market](https://commons.wikimedia.org/wiki/File:Catania_-_Pescheria_-_Foto_di_Giovanni_Dall%27Orto.jpg), pale joints separate individual cut stones above much simpler supports.
+
+Saffron used 435 mm of stacked blocks, two dark bands and matching brass bosses on all 22 openings. In the piazza the stepped bearing now measures 812 × 246 mm. A 262 mm stone base starts at paving level. Above the arch, pilasters carry the projecting gallery beam on timber corbels. On 14 plainer openings, 15 stones follow the arch with about 6 mm of visible bedding between them. The profile returns into the wall on both faces and the texture follows the curved underside. The tallest ring ends 16 mm below the screen at the weavers' entrance. The old key projected 190 mm above it. A coping now protects that exposed wall.
+
+The [Stone Alley entrance](https://polyhaven.com/a/stone_alley_03) has vertical grain across its panel and separate framing. Close to the original red door under the west arcade the knots ran horizontally over the entire leaf. The new grain follows each piece, including the short lower panel. A 16 mm bevel surrounds each raised field. The header meets the tops of the uprights, set back 3.1 mm with 1.5 mm joints. The kick rail leaves 12 mm over the sill. Tests sample depth and texture orientation on the merged surfaces of all 39 leaves across 17 homes and 11 shops.
+
+### A route behind each arch
+
+Two houses had windows facing the cross streets and no entrance. The new 950 × 2120 mm home entrances bring the count to 40 numbered thresholds including the 12 delivery shutters. Enter at (−13.5, 3.48) or (13.5, −3.29) in plan. Both are under the arcade and clear of its piers. The narrowest gap between a pier foot and plain wall is 1.077 m. A closed door inside the upstairs room faces a landing. The houses retain their solid player boundary.
+
+Check the fit in local coordinates. Measure inward from the arcade and lengthwise from the end window. The 2.99 m frontage permits two 820 mm stair flights with a 50 mm divider, 180 mm walls and a 940 mm passage. A 914 mm inward swing clears the stair by 26 mm. A shallow 380 mm cupboard could occupy the first 1.1 m by the window. The 2.32 m wide upper room returns 1.93 m from the street with a 2.70 m ceiling. Its 808 mm inner leaf can swing clear of the curtain without using the landing.
+
+The window sill implies a floor at 3.984 m. With the proportions in [DM 236/1989 §8.1.10](https://www.bosettiegatti.eu/info/norme/statali/1989_0236.htm), 22 rises of 181 mm and ten 268 mm treads per flight put an 840 mm half landing inside both plots. Allow 876 mm between the visible room and the stair. The shorter 6.62 m plot leaves only 23 mm in reserve after a 273 mm rear wall. The run by the side window rises only 543 mm before clearing its 1316 mm sill. Keep the whole stair open to the upper ceiling. The stair, cupboard and swing clearance are a fit study. The exterior and upper room doors are modeled.
+
+### Repeatable checks
+
+- Use the standing capsule and a navigation probe together. Some points at Z = ±8.58 passed navigation alone inside a sealed house. Tests now require both checks on all 40 approaches and at 200 mm intervals along the covered walk. Rays from (±14.995, 1.67, ±5.86) toward (±14.95, 6.04, ∓1.814) see the upper doors through the curtains at Z = ∓1.786.
+- In a separate study, 36 rays per standing position sampled the top of each upper leaf. Of 936 rays from 26 western positions, 159 reached the door. Of 1368 from 38 eastern positions, 343 reached it. These rays ignore transparent glass. Player-height software projections checked silhouette, fit and grain. Native daylight and motion still need a retake.
+- The focused citrus and market tests passed 28/28. The extended overlap check reported zero visible pairs from 345 eyes. Before the pottery revision, direct geometry changed from 397,296 to 393,440 triangles and 20,301,272 to 20,387,776 bytes in 56 meshes. The 34 visibility targets retain signature `a277408b` and navigation input `f02624ed`. This excludes texture memory, instancing, props, draw timing and the lighting data.
+
+| Standing check | Foot X, Y, Z | Aim X, Y, Z | Horizontal FOV |
+| --- | --- | --- | --- |
+| Head joint | −12.16, 0, 3.09 | −13.41, 1.892, 3.58 | 52° |
+| Kick rail | 12.28, 0, −2.71 | 13.44, 0.75, −3.22 | 59° |
+| From the court | −5.36, 0, −1.16 | −12.1, 2.73, 2.39 | 79° |
+| Recess from the lane | −14.155, 0, −5.86 | −14.995, 5.19, −0.12 | 42° |
+| Weavers' screen | −1.93, 0, 23.44 | 0.31, 3.91, 26.74 | 83° |
+
 ## Fruit displays and fitted rails
 
 ### How the seller fills a box
@@ -116,7 +176,7 @@ The initial side-by-side comparison used software projections of the actual mesh
 
 ### Reading a house from the pavement
 
-A repeated shutter had become a weak indication of where anybody could live. At the pottery gates the proposed houses were only 640 mm thick. A store band 1.60 m deep had domestic balconies over the delivery shutters. The arcade links had repeated sets of windows on opposite sides of a 1.90 m corridor. Removing the unsupported or redundant sets eliminates 18 of the 190 window pairs and three balconies. Four fixed 889 × 444 mm timber grilles now ventilate the stores above their loading bays. The two missing balcony drapes account for the change from 111 hanging textiles to 109. The 15 home doors and 12 delivery shutters retain their original uses.
+A repeated shutter had become a weak indication of where anybody could live. At the pottery gates the proposed houses were only 640 mm thick. A store band 1.60 m deep had domestic balconies over the delivery shutters. The arcade links had repeated sets of windows on opposite sides of a 1.90 m corridor. Removing the unsupported or redundant sets eliminates 18 of the 190 window pairs and three balconies. Four fixed 889 × 444 mm timber grilles now ventilate the stores above their loading bays. The two missing balcony drapes account for the change from 111 hanging textiles to 109. The original 15 home doors and 12 delivery shutters retained their uses. The arcade revision adds two more home doors.
 
 On the red pair in [Ballarò](https://commons.wikimedia.org/wiki/File:Ballar%C3%B2%2C_gente_en_el_mercado%2C_Palermo%2C_Sicilia%2C_Italia%2C_2015.JPG), about 17 blades fit in 76 pixels. The nearby guard is about 75 pixels high. Taking the guard as 1 m gives roughly 60 mm between blades. The metal grille on the double door in [Stone Alley 03](https://polyhaven.com/a/stone_alley_03) has 24–26 lines in 155 pixels against an estimated 1.4 m door width of 350 pixels, about 24–26 mm pitch. The two sections serve different purposes. These are estimates from oblique photographs. They helped set the size of the fittings and distinguish a ventilated store from a home.
 
@@ -376,7 +436,7 @@ Two new problems showed up close. The plants in the foreground of both citrus sh
 
 The next pass adopts that layout and checks that each variety is visible from the buyer's and seller's positions at each stand. Each ray runs to an individual fruit center through the geometry that the game draws, including the cases and sign hardware. All 24 combinations passed. On every price ticket the shopper has an unobstructed view of the center and four corners of the print area. The planter bed now has narrower arching leaves, small flower heads and dry palm leaf bases. A mortar bed under the projecting ends of the courtyard roof tiles closes a thin gap visible above the sign. One crack by the tower lintel replaces a mirrored pair.
 
-All 38 new numbered entrances passed a separate check at 95 cm from the supporting wall. A player can stand at the center of each closed door and see its number. Tests at nine positions over each opening check for supporting wall behind it and obstructions 31 cm in front. These entrances are distinct from the 22 playable through routes.
+In that revision all 38 numbered entrances passed a separate check at 95 cm from the supporting wall. A player can stand at the center of each closed door and see its number. Tests at nine positions over each opening check for supporting wall behind it and obstructions 31 cm in front. These entrances are distinct from the 22 playable through routes.
 
 After the first lighting update the Saffron suite passed 12 of 12 tests and the route suite passed 10 of 10. The navigation input hash remained `f02624ed`. Visibility hash `6f361617` covers 44 static targets. The controller completed the 48 starting walks, both directions through every portal, all three objective crossings and the landing at 2.8 m.
 

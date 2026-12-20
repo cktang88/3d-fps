@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { eaves, exposedStone, plank } from './SaffronMarket.js';
-import { fanlight, vine, waterShelf } from './SaffronDetail.js';
+import { waterShelf } from './SaffronPottery.js';
+import { fanlight, vine } from './SaffronDetail.js';
 import { shadeStays } from './SaffronFronts.js';
 
 const sides = [-1, 1], back = Math.PI;
@@ -78,29 +79,26 @@ function gateTrim(d, s, roof) {
     const z = 9.2 * f, x = 38.9 * s;
     d.box(x, 4.826, z, 6.18, .178, .798, sandstone, 'stone');
     d.box(x, 4.953, z, 6.19, .079, .876, ochre, 'stone');
-    for (const [y, h] of [[1.383, 1.743], [3.709, 2.061]]) {
-      d.box(37.831 * s, y, z, .215, h, .722, sandstone, 'stone');
-    }
     d.box(40.16 * s, .232, 13 * f, 3.623, .464, .17, 0x8d5a40, 'stone');
     d.box(40.16 * s, .494, 13 * f, 3.642, .089, .222, sandstone, 'stone');
   }
 
-  // The covered link projects over both arches. Land a continuous timber
-  // beam on the piers and step the stone string course out over the beam.
-  d.box(11.696 * s, 4.893, .25, .69, .251, 13.45, walnut, 'wood');
-  d.box(11.631 * s, 5.089, .25, .728, .155, 13.47, sandstone, 'stone');
-  d.box(11.59 * s, roof - .276, .25, .512, .226, 13.46, sandstone, 'stone');
+  // The wall above projects 225 mm past the arch face. A stone
+  // pilaster bears each stepped timber corbel below the front beam.
+  d.box(11.748*s,4.852,.25,.44,.204,13.45,walnut,'wood');
+  d.box(11.61*s,4.996,.25,.216,.084,13.47,sandstone,'stone');
+  d.box(11.59*s,roof-.218,.25,.204,.109,13.46,sandstone,'stone');
   for (const z of [-5.73, -1.47, 1.47, 5.73]) {
-    d.box(11.687 * s, 4.626, z, .691, .29, .448, ochre, 'wood');
-    d.box(11.815 * s, 4.381, z, .49, .217, .337, walnut, 'wood');
-    d.box(11.948 * s, 3.452, z, .557, 1.636, .29, sandstone, 'stone');
+    d.box(11.76*s,4.664,z,.426,.172,.245,walnut,'wood');
+    d.box(11.829*s,4.488,z,.381,.18,.211,walnut,'wood');
+    d.box(11.84*s,3.484,z,.164,1.828,.183,sandstone,'stone');
   }
   eaves(d, s * 11.6, roof + .017, .25, 13.39, -s * back / 2);
 }
 
 // The streets follow the outside faces of these adjoining plots. The lower
 // storey is divided separately wherever a lane runs under an occupied loft.
-export function oldTown(level, ornaments, { arch, box, entrance, fabric, lantern, mosaic, print, window }) {
+export function oldTown(level, ornaments, { arch, box, ceramic, entrance, fabric, lantern, mosaic, print, window }) {
   function block(wall, left, right, north, south, top, base = 0) {
     return box(wall, (left + right) / 2, (base + top) / 2, (north + south) / 2,
       Math.abs(right - left), top - base, south - north, base ? above : { uv: 3.2 });
@@ -183,7 +181,7 @@ export function oldTown(level, ornaments, { arch, box, entrance, fabric, lantern
   level.interiorLight(5.62, 3.1, -12.68, 0xffc998, 18, 7);
   mosaic(5.35, .77, -14.465, 6.6, .188, 0);
   window(3.82, 2.4, -14.48, 0, false, 2);
-  waterShelf(ornaments, 6.6, 1.35, -14.48);
+  waterShelf(ornaments, ceramic, 6.6, 1.35, -14.48);
   mosaic(6.59, .013, -9.18, 2.64, .218, null);
   mosaic(3.18, .013, -13.12, .218, 1.86, null, .218);
   for (const s of sides) {
@@ -296,6 +294,9 @@ export function oldTown(level, ornaments, { arch, box, entrance, fabric, lantern
     row('plasterWhite', 13.5 * s, 16.49 * s, start, end, 7.22, s);
     window(16.49 * s, 2.23, -s * 2.77, s * back / 2, false, 2);
     window(14.99 * s, 2.23, .12 * s, s > 0 ? 0 : back, false, 1);
+    // The two houses at the bend have their own entrances off the
+    // covered walk. Put each inside the arch to leave room at the pier.
+    entrance(ornaments,print,s*13.5,s<0 ? 3.48 : -3.29,-s,s<0 ? 6 : 5,'home',true);
     // A narrow covered link over the colonnade, daylit from the plaza.
     block('plasterWhite', s * 11.71, s * 13.5, -8.08, -6.06, 4.8);
     block('plasterWhite', s * 11.71, s * 13.5, 6.06, 8, 4.8);

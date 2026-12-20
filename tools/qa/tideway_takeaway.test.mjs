@@ -5,7 +5,7 @@ import { loadMap } from './depot_fixture.mjs';
 
 // Work in the assembled shop. These checks include the local wall rotation,
 // the detail merge and the slot offsets of the stock behind the front row.
-test('the Tideway takeaway has a sealed work bay, usable stations and seated drinks', async t => {
+test('Tideway takeaway, noodle counter and self-service laundry', async t => {
   const game = await loadMap('tideway');
   t.after(() => game.physics.world.free());
   const group = game.level.group;
@@ -21,7 +21,50 @@ test('the Tideway takeaway has a sealed work bay, usable stations and seated dri
     const hit = ray.intersectObjects(meshes, false)[0];
     assert.ok(hit && Math.abs(hit.distance - expected) < 0.001,
       part + ' at ' + origin + ' expected ' + expected + ' m, got ' + hit?.distance);
+    return hit;
   }
+  await t.test('the laundry has two deep drums per stack and a separate folding table', () => {
+    const guards = byName('tideway-drum-guards');
+    assert.ok(guards.length && guards.every(m => m.material.transparent && !m.material.depthWrite));
+    // Both checks look through the same aperture in an empty machine.
+    for (const y of [0.571, 1.664]) {
+      measure('curved guard', [-26.05,y,27], back, 0.524, guards);
+      measure('back of drum', [-26.05,y,27], back, 0.799);
+      measure('latch', [-26.268,y,27], back, 0.508);
+    }
+    measure('branch into boxed duct', [-30.55,2.31,27.8], back, 0.345);
+    measure('duct underside', [-30.9,2.32,28.21], up, 0.258);
+    measure('waiting seat', [-28.6,1,26.24], down, 0.4);
+    measure('folding surface', [-30.55,1.3,26.1], down, 0.276);
+    const lip = measure('front edge', [-30.55,1.01,27], [0,0,-1], 0.57);
+    // The outer grab point is 489 mm across from the hinge and 50 mm
+    // further forward. Reserve its full sweep when a load comes out.
+    const swing = Math.hypot(0.489, 0.05);
+    assert.ok(27.558 - swing - lip.point.z >= 0.63);
+  });
+  await t.test('the noodle pass opens to a lit cooking line and a clear serving aisle', () => {
+    measure('staff leaf', [-7.09,1.56,27.9], back, 0.44);
+    measure('counter lip', [-11.95,1.156,27.9], [0,0,-1], 0.44);
+    measure('pass shelf', [-11.95,1.156,27.9], back, 0.377);
+    measure('through the pass to steel', [-11.95,1.57,27.9], back, 2.644);
+    measure('work aisle', [-11.95,1.02,29.1], down, 0.896);
+    measure('pot lid', [-12.14,1.8,30.164], down, 0.325);
+    measure('hood lip', [-12.14,1.9,29.632], up, 0.248);
+    measure('extract riser', [-11.98,2.72,29.4], back, 0.62);
+    for (const x of [-8.32,-8.97]) measure('sink waste', [x,1.1,30.188], down, 0.265);
+    // Check that neither the header nor the hood obscures its task
+    // strip. Use the assembled mesh and actual light-bearing faces.
+    const reaches = (part, a, b) => {
+      const v = new Vector3(...b).sub(new Vector3(...a));
+      const hit = measure(part, a, v.clone().normalize().toArray(), v.length());
+      assert.equal(hit.object.material.name, 'detail-light');
+      assert.ok(hit.face.normal.y < -0.99);
+      assert.ok(hit.object.geometry.attributes.color.getX(hit.face.a) > 1);
+    };
+    reaches('sill', [-11.95,1.182,28.47], [-11.95,2.044,28.402]);
+    reaches('stock pot', [-12.14,1.477,30.164], [-12.14,2.146,29.692]);
+    reaches('wash-up', [-8.97,1.05,30.188], [-8.97,3.014,29.74]);
+  });
   // All five faces of the recess meet the old room. There is a clear
   // 1.04 m between the counter lip and the worktop along the staff aisle.
   for (const x of [25.2, 27.81, 29.94, 30.82]) {

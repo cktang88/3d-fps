@@ -2,10 +2,51 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Matrix4, Mesh, Raycaster, Vector3 } from 'three';
 import { depotContainer, leafFrame, locks } from '../../src/world/DepotContainer.js';
-import { markFreight } from '../../src/world/DepotStencils.js';
+import { freightSerial, markFreight } from '../../src/world/DepotStencils.js';
 
 const sides = [-1,1];
 const near = (actual, expected) => assert(Math.abs(actual-expected)<.01,`${actual} vs ${expected} mm`);
+
+function stencils(print=()=>{}) {
+  const ctx={beginPath(){},arc(){},fill(){},fillRect(){},fillText:print,strokeRect(){},save(){},restore(){}};
+  return {width:2048,height:1024,getContext:()=>ctx};
+}
+
+test('the three parts of each safety plate share two edges and identify their own container',()=>{
+  const sheet=[], plates=[];
+  const atlas=stencils((word,x,y)=>sheet.push({word,x,y}));
+  const units=Array.from({length:44},(_,i)=>({world:new Matrix4(),open:i%2===0}));
+  markFreight(atlas,units,plates);
+  assert.equal(plates.length,units.length*5);
+  const dates=new Set();
+  for(const [i,{open}] of units.entries()) {
+    const g=plates[i*5+4];
+    g.applyMatrix4(leafFrame(1,open).invert());
+    const {position:p,uv}=g.attributes;
+    const point=j=>new Vector3().fromBufferAttribute(p,j);
+    assert.equal(g.index.count,18);
+    near(1000*point(0).distanceTo(point(1)),218);
+    near(1000*point(0).distanceTo(point(10)),132);
+    for(const j of [2,3,6,7]) near(1000*point(j).distanceTo(point(j+2)),0);
+    const x=j=>uv.getX(j)*atlas.width, y=j=>(1-uv.getY(j))*atlas.height;
+    for(const j of [0,4,8]) {
+      assert(x(j)>=0&&x(j+1)<=atlas.width&&x(j+1)>x(j));
+      assert(y(j)>=0&&y(j+2)<=atlas.height&&y(j+2)>y(j));
+    }
+    const centre=sheet.filter(mark=>mark.x>x(4)&&mark.x<x(5)&&mark.y>y(4)&&mark.y<y(6));
+    assert.equal(centre.length,2);
+    const [date,id]=centre.map(mark=>mark.word);
+    assert.match(date,/^(0[1-9]|1[0-2]) \/ 20[12][0-9]$/);
+    dates.add(date);
+    const serial=freightSerial(i);
+    assert.equal(id,'ILNU '+serial.slice(0,6)+' '+serial[6]);
+    // Keep the opaque background clear of both painted markings.
+    const side=plates[5*i].attributes.uv, door=plates[5*i+2].attributes.uv;
+    for(let j=0;j<side.count;j++) assert(y(4)-(1-side.getY(j))*atlas.height>=4);
+    for(let j=0;j<door.count;j++) assert(door.getX(j)*atlas.width-x(5)>=4);
+  }
+  assert(dates.size>24);
+});
 
 function hardware(open, world) {
   const meshes=[];
@@ -111,9 +152,7 @@ for (const open of [false,true]) {
 
   test(`${state} gear clears the three door prints and the two side markings`,()=>{
     const plates=[];
-    const canvas={width:2048,height:2048,getContext:()=>({
-      fillRect(){}, fillText(){}, strokeRect(){}, save(){}, restore(){}
-    })};
+    const canvas=stencils();
     const world=new Matrix4();
     markFreight(canvas,[{world,open}],plates);
     const gear=hardware(open,world).map(({geometry:g})=>new Box3().setFromBufferAttribute(g.attributes.position));

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { crewFinish, frostFinish, saltFinish, shipwayFinish, treadFinish } from './KeelWeather.js';
+import { flightPlan } from './KeelBoarding.js';
 import { equipmentMarkings } from './KeelMarkings.js';
 import { dressKeel, fjord } from './KeelDetail.js';
 import { berthGates, deckHousing, fitDryDock, freightDecks, millDrums, powerUnits, screenDepth, screenZ, yardBox } from './KeelLanes.js';
@@ -262,7 +263,8 @@ export function build(level) {
         formed(x,t,.018,.671,0,3.81,10.812);
         for(const face of sides) formed(x,t,.399,.026,.335*face,3.81,10.812);
         art(steel,x,10.826,10.88*t,.511,.076,.759);
-        for (const y of [1,3.55]) art(dark,x,y,z,.977,.035,1.16);
+        // The bands wrap over the 1.16 m flanges, 14 mm proud.
+        for (const y of [1,3.55]) art(dark,x,y,z,.977,.035,1.188);
       }
       if (i===3.6 || i===18) {
         art(oxide,x,10.55,0,.031,.68,22);
@@ -279,9 +281,10 @@ export function build(level) {
     const toe=reach(4.36,.354);
     art(oxide,9.79*s,4.36,(8.68+toe)*.5*s,17.18,.024,toe-8.68);
     for(const y of [4.39,5.885,7.39,8.92]) {
-      art(oxide,10.8*s,y,(reach(y,.346)-.064)*s,19.2,.015,.141);
+      // Leave the edge of the shell exposed at each end.
+      art(oxide,10.8*s,y,(reach(y,.346)-.064)*s,19.14,.015,.141);
     }
-    art(oxide,11*s,10.54,10.88*s,15.3,.556,.019);
+    art(oxide,11*s,10.54,10.88*s,15.26,.556,.019);
     for(const y of [10.27,10.778]) art(oxide,11*s,y,10.88*s,15.3,.026,.718);
     art(snow,11*s,10.832,10.88*s,15.37,.092,.737);
     for (const t of sides) level.wire(V(s*3.6,10.211,t*7.2),V(s*18,10.211,t*7.2),1.88,.013);
@@ -318,9 +321,8 @@ export function build(level) {
   }
   // The ridge is the remains of the upper deck. A third staircase reaches
   // it from behind the rib, shortening the return to the yard.
-  function flight(x,z,yaw,width,run,options) {
-    const rise=3.4, count=Math.round(rise/.2);
-    level.stairs(tread,x,z,yaw,width,rise,run,0,options);
+  function flight(x,z,yaw,{width,run,steps:count,rise},name,base) {
+    level.stairs(tread,x,z,yaw,width,rise,run,base,{name,steps:count});
     // Bolt the treads up in replaceable sections. The first and final
     // lips carry the conspicuous marking, the others are bare zinc.
     const bays=width>4 ? 3 : 2, span=(width-.14)/bays;
@@ -337,22 +339,36 @@ export function build(level) {
         }
         g.computeVertexNormals();
         level.mesh(m,g.rotateY(yaw).translate(x+along*Math.sin(yaw),
-          rise*(i+1)/count,z+along*Math.cos(yaw)),trim);
+          base+rise*(i+1)/count,z+along*Math.cos(yaw)),trim);
       };
       const lip=[[-.003,-.023],[-.003,.001],[.001,.004],[depth,.004],[depth+.002,-.001]];
       // A 9 mm shadow line down each joint also crosses the riser.
-      const joint=[[-.002,-.199],[-.002,.002],[run/count-.002,.002]];
+      const joint=[[-.002,.001-rise/count],[-.002,.002],[run/count-.002,.002]];
       for(let j=0;j<bays;j++) {
         mount(marked ? safety : steel,(j+.5-bays/2)*span,span-.011,lip);
         if(j) mount(dark,(j-bays/2)*span,.009,joint);
       }
     }
   }
+  function stair(s) {
+    const plan=flightPlan(s);
+    const {point,run,landing,width,rise,dividers}=plan;
+    for(const i of [0,1]) {
+      const [x,,z]=point(i*(run+landing),0);
+      const name=s?(i?'Top deck':'Boarding stair'):(i?'Rib stair':'Rib yard');
+      flight(x,z,s?-s*half:Math.PI,plan,name,rise*i);
+    }
+    const options={map:false,rot:s?0:half};
+    const middle=run+landing/2;
+    box(tread,...point(middle,rise/2),landing,rise,width,options);
+    box(teal,...point(middle+(run+landing)/2,rise/2),run,rise,width,options);
+    for(const w of dividers) box(dark,...point(middle,rise,w),landing,.004,.009,{...trim,rot:options.rot});
+  }
   level.rainShelter(box(teal,0,3.2,-21,22,0.4,7.8));
   art(snow,0,3.4,-21,21.94,0.018,7.74);
   for (const t of sides) art(steel,0,2.99,-21+t*3.67,21.66,0.22,0.38);
   for (const s of sides) {
-    flight(19.5*s,-21,-s*half,5.8,8.5,{name:'Top deck'});
+    stair(s);
     for (const t of sides) {
       const z=-21+t*3.67;
       for (const x of [4.2,9.9]) {
@@ -382,7 +398,7 @@ export function build(level) {
     cover(ice,16*s,-29.9,10,4.56,6.26);
     winch(24*s,-15.44);
   }
-  flight(-9.12,-10.6,Math.PI,3,6.5,{name:'Rib stair'});
+  stair(0);
   cover(teal,11.92,-12,8,2.6,1.62);
   prop('woodCrate',8.7,-13.57);
   prop('woodCrate',8.7,-14.93);

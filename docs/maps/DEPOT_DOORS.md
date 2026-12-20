@@ -11,6 +11,9 @@
 - [x] Verify the stencil clearances, run the freight tests and measure draw cost.
 - [x] Measure the lit handle silhouettes in the two matched 1080p cameras. Check the open leaf and sill at standing height.
 - [x] Cross-check those apparent sizes and the bearing seats at native 2160p.
+- [x] Compare head profiles, seat the shallow crowns and check the resulting triangle count.
+- [x] Compare the 4K plate with real freight IDs. Check printed mass, seam placement and date for every unit.
+- [ ] Repeat the door and sill captures after lighting the new load table and ID strips.
 - [ ] Check the remaining 2160p close-ups of the pins, keepers and reverse of the open leaf.
 
 ## Reference measurements
@@ -38,7 +41,7 @@ The six open units used to shorten the rods and carry the keeper blocks away wit
 
 The first revision left 36 mm of hardware projecting beyond the corner castings. Moving the whole leaf inward would have shifted the hinges and the open door. Instead, I kept the pin centres and the 31 mm press depth, set the outside flats 12 mm forward of the door datum and carried the reverse folds through to the inside of each open leaf. The exposed skin is 2 mm thick. The transverse head and sill retain their inboard seats. The first narrow jamb exposed a hole at grazing incidence, so the final L section includes a backing leg. All closed gear now sits at least 0.5 mm inside the 3.030 m casting plane.
 
-The two rods on each leaf are 159 and 609 mm from the seam. I used the white WTPU arrangement of two levers pointing outboard together. The bent grip is 6.5 mm thick with 35 mm of hand clearance. The outboard serial occupies 344 × 274 mm, retaining its earlier height and bringing the aspect ratio close to the 116 × 92 source rectangle. The 340 × 228 mm weight table also moves outboard. The same 289 × 201 mm approval plate sits one pressing higher so it clears the working handles. The printed text is unchanged.
+The two rods on each leaf are 159 and 609 mm from the seam. I used the white WTPU arrangement of two levers pointing outboard together. The bent grip is 6.5 mm thick with 35 mm of hand clearance. The outboard serial occupies 344 × 274 mm, retaining its earlier height and bringing the aspect ratio close to the 116 × 92 source rectangle. The loading table also moves outboard. The approval plate sits one pressing higher so it clears the working handles.
 
 ## Checks
 
@@ -84,12 +87,37 @@ The front face is the projected height of the steel. The lit silhouette includes
 
 At both distances the two handles remain separate from the bearing feet. The close view distinguishes the handle pivot from the retainer over the grip. The open-door view shows the bearings against each pressing and the four receivers remain on the sill. All six revised cameras passed the standing and native-resolution checks. This run used a 57° `doorGrip` at (36.91, 1.67, 15.56), so its measured 26.5 px silhouette is specific to that view. The tighter 54° camera below is for follow-up inspection.
 
-At 3840 × 2160, `1797761686198_maps_depotPhoto2160` on build `1797771069431` repeated `seal` and the same 57° `doorGrip`. The silhouettes measured 28.1 and 52.5 px, or 0.81° and 0.82°. The largest difference from 1080p was 0.04°. The side view showed the strap meeting the barrel, and the open leaf showed both bearing feet seated. At this magnification the four-sided fasteners looked pointed and square. The grip dimensions and the shape of the fastener heads need separate checks.
+At 3840 × 2160, `1797761686198_maps_depotPhoto2160` on build `1797771069431` repeated `seal` and the same 57° `doorGrip`. The silhouettes measured 28.1 and 52.5 px, or 0.81° and 0.82°. The largest difference from 1080p was 0.04°. The side view showed the strap meeting the barrel, and the open leaf showed both bearing feet seated. The small four-sided heads still looked pointed and square. These captures predate the head revision below.
+
+## Fastener seats
+
+The [loose bearing plates](https://containerparts.co.uk/wp-content/uploads/2024/03/door-locking-hardware-remove-back-ground-F-3.jp_.jpg) have mounting holes about 15% of the distance between their centres, roughly 10 mm on our 68 mm spacing. On an [installed door](https://www.containercontainer.com/wp-content/uploads/2025/02/weights-cropped-1.jpg) the heads look about half to two thirds as wide as the rod. There is a broad face and a short rounded edge. Perspective and image softness limit the measurement. I chose diameters of 16 mm on the pivot, 17 mm on the bearings and lower catch and 18 mm on the upper catch.
+
+I compared untextured versions under the same directional light at the native 2160p camera transforms. A plain hex head left an abrupt change in light at its edge. A straight wall with a separate chamfer took 28 triangles per head. The peened head uses eight points seated 0.32–0.36 mm into the fitting, four at the crown and a darker rim. It stands 3.68–4.14 mm proud. The return shares the existing metal material.
+
+| Head profile | Triangles per head | Added triangles across 44 units |
+| --- | ---: | ---: |
+| Previous pointed heads | 4 or 6 | 0 |
+| Flat hexagon | 16 | 27,104 |
+| Hexagonal wall and chamfer | 28 | 54,560 |
+| Shallow peened head | 14 | 22,528 |
+
+The [seating test](../../tools/qa/depot_fasteners.test.mjs) checks the exposed crown and supporting steel under every rim vertex, 832 points across the closed and open fixtures. All 21 fastener, door, freight and corner tests passed together. The head comparison uses a later Depot build than the original spacing study. With only the heads changed, the 20 prepared views went from 294 to 302 ranges and 1,242,987 to 1,256,831 submitted detail triangles. The single-range fallback went from 2,784,970 to 2,977,482. The merged detail buffers added 1,453,024 bytes including the extra vertices at texture seams. Both runs retained eight detail batches and 383 visibility targets with hash `406cc531`.
+
+## What a driver can read
+
+The old panel occupied 289 × 201 mm. From the approach it resembled a large white notice. At 3840 × 2160 in `doorGrip` it was easy to see that all three of the lower rules were empty. The [BIC guide](https://www.bic-code.org/csc-combined-data-plate/) separates the safety section from other approvals and identifies the unit, date, test loads and weights. The new 218 × 132 mm panel has a separate safety section only. The smaller footprint removes 50.5% of the area. Its type reference, dates and inspection code are fictional. It represents a prop in a rail yard. It is not a certificate.
+
+A 436 × 264 pixel field holds the two permanent parts of the engraving. A 178 × 23 pixel inset occupies spare space under each side stencil. This prints a date and that box's exact number, including the check digit, at the same height on both open and closed leaves. The dark strip sits between two shared edges. Four corner rivets have separate crown and seat values. The whole sheet stays 2048 × 1024 with a single shared material.
+
+The [loading marks photograph](https://www.containercontainer.com/wp-content/uploads/2025/02/weights-cropped-1.jpg) and [container handbook](https://www.containerhandbuch.de/chb_e/stra/stra_03_05_00.html) show numbers grouped in pairs with metric figures above imperial ones. The red LSCU end has a compact two-column treatment outboard of the rods. Gross, tare, net and capacity now occupy two 340 × 240 mm paint fields on that side. Both end before a pressing turns away from the viewer. The figures use conventional rounded loads. Subtracting the 2,350 kg tare from 30,480 kg gives 28,130 kg of cargo. The pounds column balances to the nearest ten.
+
+The [door test](../../tools/qa/depot_door.test.mjs) checks every ID row, the margins from the next print area, the two join lines and triangle contact with the steel in both configurations. The revisions add six triangles per unit, 264 across the yard, with no additional draws. The four-corner plate and two rows of paint share the same 1.8 mm separation as the previous labels.
 
 ## Reproduction
 
 ```sh
-node --test tools/qa/depot_door.test.mjs tools/qa/depot_freight.test.mjs tools/qa/depot_corners.test.mjs
+node --test tools/qa/depot_door.test.mjs tools/qa/depot_freight.test.mjs tools/qa/depot_corners.test.mjs tools/qa/depot_fasteners.test.mjs
 node tools/qa/map_detail.mjs --profile depot
 node tools/qa/depot_lanes.mjs
 ```

@@ -61,6 +61,77 @@ In a repeat of `transfer`, the median eight-bit luma of a 9 × 9 patch centred o
 
 On the ship, follow the rail down to a stanchion. A 42.4 mm top tube rests on 33.7 mm posts. The three lower tubes are 21.3 mm, with centres 212, 478 and 744 mm above deck. The first clear gap is about 201 mm. On shore the top tube also measures 42.4 mm and the lower pair measure 26.9 mm. For scale, compare the height and opening limits in [46 CFR 72.40-5](https://www.law.cornell.edu/cfr/text/46/72.40-5) and the grip range in [49 CFR 38.77](https://www.law.cornell.edu/cfr/text/49/38.77) against the 34 mm tram handrails. These are references for the fictional setting.
 
+### Can a technician open the doors?
+
+The two cabinets at (±21, −23.8) had 1,348 mm doors facing a railing
+500 mm away. The free edge would reach the rail at roughly 22°. The
+third cabinet at (−22.15, −15.5) repeated the same controls. Each had a
+cyan screen with four strokes, three coloured lamps, a red button and
+a fuel can on the lid. A passenger could mistake the display for a
+ticket machine. None of the buttons operated the gangway.
+
+The [pier cabinets](../../src/world/maps/TidewayPier.js) now distribute
+power to the berth. Compare the plain doors, quarter-turn locks and
+raised plinth in [Rolec’s distribution units](https://www.rolecserv.com/marina-product-ranges/mains-%26-distribution-units).
+The [larger quay enclosure](https://www.rolecserv.com/marina-product-ranges/megamaster-unit)
+is 1,200–1,800 mm wide, 750–1,400 high and 460 deep. Two 1,400 mm bays
+fit each existing foundation. The game keeps a deeper 1,400 mm body for
+cover. The equipment would occupy the front, with space for cable bends
+behind it. The bottom feed inside the plinth and the internal switchgear
+are implied. The bolted covers lift off the rear. Closed end sheets
+replace the spray-facing doors, and the deck warning line stops 45 mm
+before each anchor foot.
+
+Each pair of 658 × 980 mm leaves opens toward the aisle. Only the
+active leaf carries the locks, a 75 mm electrical warning and a
+[green supply pilot](https://www.rockwellautomation.com/en-us/products/details.800FP-P3.html).
+The 22.5 mm bore, 29.6 mm shoulder and 11 mm projection follow the
+[800F drawings](https://literature.rockwellautomation.com/idc/groups/literature/documents/td/800-td008_-en-p.pdf).
+At the default horizontal 100° field of view and 1,920 px width, the
+19.4 mm lens face spans about 12 px from an eye 1.15 m out and 1.67 m
+high, then about 2 px at 8 m. These are projections. The nearby W1
+outlet remains individually isolated with its lamp dark. The upstream
+pilots stay green. There is no operating prompt, light cast or hidden
+emergency control here.
+
+At the lock, turn across the door until the near edge of the steel
+ring begins to conceal the base of the socket. The
+[DIRAK quarter-turn series](https://products-us.dirak.com/products/quarter-turns/1-084-detent-quarter-turn-pr20.1-l18/)
+includes 7 mm square fittings. The [TwinKey](https://www.knipex.com/products/control-cabinet-key/knipex-twinkey-control-cabinet-key/knipex-twinkey-control-cabinet-key/001101)
+shows the corresponding range of stepped drives. Here the 7 mm square
+recess is 4 mm deep with a 0.4 mm edge bevel. The steel rings and lamp
+collars have 24 sides. The 30 mm pitch louvres alongside belong to the
+small service pillars. On E3 each lip projects 6.6 mm past the door at
+its centre and the folded return reaches 3.4 mm into it.
+
+The [HSE access questions](https://www.hse.gov.uk/ports/linkspans-walkways.htm)
+prompted a separate check of working room. At a 90° swing the free
+edge reaches 662 mm from the cabinet. The nearest wall sampled across
+the aisle was 2.44 m away. Adjacent hinge axes are 68 mm apart, leaving
+at least 44 mm between projecting controls even if both adjacent leaves
+open. The player and bots have an aisle past the open envelope. The
+doors stay locked in play.
+
+Run `node --test tools/qa/tideway_fittings.test.mjs tools/qa/tideway_station.test.mjs`.
+The [fittings test](../../tools/qa/tideway_fittings.test.mjs) checks
+the door, lock, seal, lamp, anchors and rear cover. The [assembled
+station](../../tools/qa/tideway_station.test.mjs) checks swing clearance,
+standing room, bot routing, shadow casters and the painted setback.
+An offline trial fired 48 rounds across the three cabinets. Each
+stopped on metal with one impact. The twelve doors, six ends, six
+rear panels and six lid samples coincided with the impact plane.
+An early trial put the leaves 23 mm ahead of it, burying the marks.
+The new warning surface stands 1.5 mm proud, the lock rims 8 mm and
+the pilots 11 mm. These fittings share the underlying solid.
+
+For the live retake, start at (19.16, 1.67, −24.5), face east and
+look down at the two locks and the lens. Walk toward the stairs,
+turn back to the sealed end, then look west from the gap between the
+rear and E3. Check the cast shadow under the plinth, wet paint at
+the step down to asphalt and the grille on E3. The clearance and
+impact measurements above do not establish how the reflections look
+in motion.
+
 ## Follow the Night Line
 
 The [tram](../../src/world/maps/TidewayTram.js) is 15.10 m long and 2.50 m wide. The [Košice 701 specification and photographs](https://imhd.sk/ke/popis-typu-vozidla/640/Pragoimex-VarioLF) give the same body length and show single seats on both sides of the aisle, roof-mounted supply equipment and a separate driving desk. Its central floor stands 350 mm above rail level, with steps to the higher 860 mm sections. Tideway's fictional cars use a continuous 300 mm floor, a cab at each end and 1.30 m openings beside the 250 mm platform. The east car opens toward the platform. The west car also opens onto the raised pavement.

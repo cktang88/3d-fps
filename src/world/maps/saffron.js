@@ -4,8 +4,9 @@ import { plank, soukZ, citrus, exposedStone, eaves, runoff, roofBeams,
 import { flowers, gardenMaterials, palmTrunk, rootCrown } from './SaffronGarden.js';
 import { marketPrint } from './SaffronPrint.js';
 import { fruitStand, preserveGlass } from './SaffronProduce.js';
-import { bellVent, cisternTap, citrusFront, potteryRack, shadeStays, streetPlan } from './SaffronFronts.js';
+import { bellVent, cisternTap, citrusFront, shadeStays, streetPlan } from './SaffronFronts.js';
 import { shutterPair, storeVent, streetGlass, towerStair, upperShutters } from './SaffronApertures.js';
+import { ceramicRows, paintPottery, potteryRack } from './SaffronPottery.js';
 import { oldTown } from './SaffronQuarter.js';
 import { ageSign } from './Signage.js';
 import { Materials } from '../Materials.js';
@@ -507,7 +508,8 @@ export function build(level) {
   function arch(x, z, width, axis, name, wall = 'plasterWhite', floor = 0) {
     const top = 4.8, spring = 2.57, r = width / 2;
     const angle = axis ? PI / 2 : 0;
-    carvedArch(ornaments,x,z,r,angle);
+    const moulded=['Piazza arcade','Market gate','Cistern gate'].includes(name);
+    carvedArch(ornaments,x,spring+floor,z,r,angle,moulded);
     const shape = new THREE.Shape();
     shape.moveTo(-r, spring); shape.absarc(0, spring, r, PI, 0, true);
     shape.lineTo(r, top); shape.lineTo(-r, top); shape.closePath();
@@ -515,25 +517,9 @@ export function build(level) {
     g.translate(0, floor, -0.27).rotateY(angle).translate(x, 0, z);
     level.mesh(wall, g, { worldUV: 2.6 });
     level.game.physics.addTrimesh(new THREE.Mesh(g), { surface: 'concrete' });
-    const n = 13;
-    for (let i = 0; i < n; i++) {
-      const a = PI * (i + 0.5) / n, t = i === 6 ? 0.42 : 0.27;
-      // Wedge-shaped stones meet along radial joints. Rectangular blocks
-      // crossed on the inner curve, putting both colours on the same face.
-      const b = new THREE.BoxGeometry(t, 1, 0.7);
-      const p = b.attributes.position;
-      for (let j = 0; j < p.count; j++) {
-        const radius = r + t / 2 + p.getX(j);
-        p.setXY(j, radius, Math.sign(p.getY(j)) * (radius * Math.tan(PI / (2 * n)) - 0.005));
-      }
-      b.computeVertexNormals();
-      b.rotateZ(a).translate(0, spring + floor, 0).rotateY(angle).translate(x, 0, z);
-      level.mesh(i % 2 === 0 ? 'limestone' : 'plaster', b, { worldUV: 1 });
-    }
     for (const s of sides) {
       const offset = s * (r + 0.33), cx = x + (axis ? 0 : offset), cz = z + (axis ? offset : 0);
       box(wall, cx, floor + top / 2, cz, axis ? 0.55 : 0.66, top, axis ? 0.66 : 0.55);
-      for (const y of [0.21, spring]) deco('limestone', cx, floor + y, cz, 0.83, 0.22, 0.83);
     }
     (level.doors ||= []).push({ name, x, z, nx: axis ? 1 : 0, nz: axis ? 0 : 1, y0: floor, top: spring, w: width });
   }
@@ -893,6 +879,8 @@ export function build(level) {
   }
   deco('woodDark', 0, 5.65, 7.69, 18.28, 0.14, 0.17);
   arch(0, 26.8, 4, false, 'Weavers');
+  // The exposed screen between the workshop roofs needs a weathering.
+  ornaments.box(2.06,4.86,26.8,12.16,.12,.634,0xd7bd98,'stone',.009);
   box('plasterWhite', 5.4, 2.4, 26.8, 5.48, 4.8, .54);
   box('plasterWhite', -3.34, 2.4, 26.8, 1.36, 4.8, .54);
   for (const s of sides) for (const f of sides) {
@@ -919,7 +907,7 @@ export function build(level) {
   // cistern has wave bands and the pottery lane carries olive sprigs.
   const panel=document.createElement('canvas');
   panel.width=384;
-  panel.height=768;
+  panel.height=192*ceramicRows;
   const brush=panel.getContext('2d');
   const disk=(x,y,r,c)=>{
     brush.fillStyle=c;
@@ -1000,6 +988,7 @@ export function build(level) {
     }
     brush.restore();
   }
+  paintPottery(brush);
   // Relief and roughness use one repeat per painted tile.
   const texels=new Uint8Array(128*128*4);
   const gloss=new Uint8Array(128*128*4);
@@ -1018,7 +1007,7 @@ export function build(level) {
   const roughness=new THREE.DataTexture(gloss,128,128);
   for(const texture of [relief,roughness]) {
     texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
-    texture.repeat.set(2,4);
+    texture.repeat.set(2,ceramicRows);
     texture.generateMipmaps=true;
     texture.minFilter=THREE.LinearMipmapLinearFilter;
     texture.magFilter=THREE.LinearFilter;
@@ -1039,7 +1028,7 @@ export function build(level) {
       const {uv}=g.attributes;
       for(let i=0;i<uv.count;i++) {
         // Two inset texels prevent neighboring patterns bleeding at grazing angles.
-        uv.setXY(i,(uv.getX(i)*cols+row%2)/2,1-(pattern+0.99-0.98*uv.getY(i))/4);
+        uv.setXY(i,(uv.getX(i)*cols+row%2)/2,1-(pattern+0.99-0.98*uv.getY(i))/ceramicRows);
       }
       g.translate(0,h*((row+0.5)/rows-0.5),0);
       if (yaw===null) g.rotateX(-PI/2);
@@ -1152,7 +1141,7 @@ export function build(level) {
       }
     }
   }
-  oldTown(level, ornaments, { arch, box, entrance, fabric, lantern, mosaic, print, window });
+  oldTown(level, ornaments, { arch, box, ceramic, entrance, fabric, lantern, mosaic, print, window });
   cut({x:0,y:4.87,z:-7.2,yaw:0,w:1.15,h:1.15,round:true});
   finish(fitWindow);
   // The gilded lip catches highlights above the overflow.

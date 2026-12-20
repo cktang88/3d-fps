@@ -56,17 +56,20 @@ export function saltFinish(mat, rust = false) {
     vec3 p = vUWP;
     vec3 n = abs(vUWN);
     vec2 uv = n.y > 0.65 ? p.xz : vec2(n.x > n.z ? p.z : p.x, p.y);
-    vec4 wash = texture2D(uNoise, uv * vec2(0.31, 0.16));
-    vec4 grit = texture2D(uNoise, uv * 2.35 + wash.rg * 0.07);
-    float edge = wash.a * 0.24 + wash.g * 0.25 + grit.g * 0.51;
-    float chip = smoothstep(0.712, 0.82, edge);
-    float pit = smoothstep(0.758, 0.836, edge);
+    // Vary the patch on parallel plates. The long rain streaks in
+    // wash.a can mark the salt but do not cut holes through the paint.
+    float sheet = n.y > .65 ? p.y : (n.x > n.z ? p.x : p.z);
+    vec4 wash = texture2D(uNoise, uv*vec2(.29,.19) + sheet*vec2(.137,.313));
+    vec2 specks = mat2(3.76,2.71,-2.71,3.76)*uv + sheet*vec2(.73,.29);
+    vec4 grit = texture2D(uNoise, specks + wash.rb*.24);
     float bank = 1.0 - smoothstep(0.0, 0.32, p.z < -17.0 && p.y > 3.35 ? p.y-3.4 : p.y);
     float cap = smoothstep(.33,.89,vUWN.y);
     float footing = bank * (1.-cap);
-    float salt = smoothstep(0.74, 0.95, .39*grit.g + .54*wash.g + .13*footing + .21*cap);
-    // Spray dries on lips and wicks into paint at the snow line. The
-    // sheltered vertical steel stays readable between runoff marks.
+    float edge = .12*wash.r + .25*wash.g + .63*grit.g + .06*cap + .095*footing;
+    float chip = smoothstep(.811,.94,edge);
+    float pit = smoothstep(.879,.957,edge);
+    float salt = smoothstep(.74,.95,.39*grit.g+.38*wash.g+.16*wash.a+.13*footing+.21*cap);
+    // Spray dries on lips and wicks into paint at the snow line.
     salt *= (1.0-uIndoorK) * (.12+.65*cap+.26*footing);
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.118,0.05,0.024), vec3(0.05,0.016,0.007),pit), chip);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.63,0.72,0.76), salt);
@@ -448,7 +451,9 @@ const glacier = /* glsl */`
           float edge = min(abs(bedding-10.95),1.74*abs(bedding-13.49));
           float ledge = 1.-smoothstep(.04,.57,edge);
           float deposit = .36*mass.g+.31*sheet.g+.21*skin.g+.12*cuts.r;
-          float dust = smoothstep(.21,.59,deposit+.39*n.y-.28*ledge+.27*(cuts.b-.5)+.19*(skin.r-.5));
+          // Snow persists in pockets on steep walls. Leave the lips of
+          // the projecting beds exposed and retain snow on their tops.
+          float dust = smoothstep(.332,.703,deposit+.48*n.y-.335*ledge+.27*(cuts.b-.5)+.19*(skin.r-.5));
           vec3 rock = vec3(.119,.111,.104)*(.46+.31*cuts.b+.65*skin.r+.27*layer)*cavity;
           diffuseColor.rgb = mix(diffuseColor.rgb,mix(rock,snow,dust),highCut);
           roughnessFactor = mix(roughnessFactor,.84,highCut);
@@ -578,7 +583,9 @@ export function frostFinish(mat, deck = false) {
       // The exposed bands continue across adjacent gullies.
       float bed = p.y+.051*p.x+.057*p.z+1.94*(drift.g-.5)+.71*(crust.r-.5);
       float scarp = 1.-smoothstep(.13,1.82,min(abs(bed-66.8),.8*abs(bed-79.7)));
-      float slope = smoothstep(.29,.65,n.y+.23*(drift.r-.5)+.18*(crust.g-.5)
+      // Bare rock breaks through the distant snowfields sooner
+      // than on the sheltered shelves below.
+      float slope = smoothstep(.457,.81,n.y+.23*(drift.r-.5)+.18*(crust.g-.5)
         +.26*seam+.31*(flakes.g-.5)-.38*scarp);
       vec3 rock = mix(vec3(.11,.15,.194),vec3(.69,.77,.84),slope);
       rock *= .77+.34*flakes.r+.18*seam;

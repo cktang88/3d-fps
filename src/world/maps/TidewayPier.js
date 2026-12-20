@@ -28,10 +28,8 @@ function faceGeometry(pts, c, n, off) {
 function facePatch(d, pts, c, n, off, color, kind = 'powder') {
   d.add(faceGeometry(pts, c, n, off), color, kind);
 }
-// Panes that take the shared rain beads and runs, each set one draw: the
-// annex's glazed bays (dark, opaque) and the clear covers over the gangway
-// cabinets' screens. Collected while the fittings are built.
-const rainPanes = { bays: [], covers: [] };
+// Wet glass is confined to the glazed annex.
+const rainPanes = [];
 // Behind the annex's glazed bays: a dim service corridor, painted
 // blockwork lit to about 30 lux by one bulkhead fitting on the back wall,
 // a steel door and a green exit sign over it. Cast per pixel from the
@@ -94,27 +92,20 @@ const annexRoomGlsl = () => /* glsl */`
   totalEmissiveRadiance += c * vec3(.5, .56, .58);
 }`;
 function rainPaneMeshes(level) {
-  const add = (list, params, rain, interior) => {
-    if (!list.length) return;
-    const base = new THREE.MeshStandardMaterial(params);
-    if (interior) {
-      base.onBeforeCompile = sh => {
-        sh.vertexShader = 'varying vec3 vAnnex;\n' + sh.vertexShader.replace('#include <worldpos_vertex>',
-          '#include <worldpos_vertex>\n vAnnex = (modelMatrix * vec4(transformed, 1.)).xyz;');
-        sh.fragmentShader = 'varying vec3 vAnnex;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
-          '#include <emissivemap_fragment>\n' + interior);
-      };
-      base.customProgramCacheKey = () => 'tideway-annex-room';
-    }
-    const m = rainGlass(base, rain);
-    m.userData.noUnify = true;
-    level.mats.surfaceOf.set(m, 'glass');
-    level.mesh(m, mergeGeometries(list), { cast: false });
-    list.length = 0;
+  if (!rainPanes.length) return;
+  const base = new THREE.MeshStandardMaterial({ name: 'tideway-annex-glass', color: 0x0c1216, metalness: 0.5, roughness: 0.06 });
+  base.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying vec3 vAnnex;\n' + sh.vertexShader.replace('#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\n vAnnex = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    sh.fragmentShader = 'varying vec3 vAnnex;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n' + annexRoomGlsl());
   };
-  add(rainPanes.bays, { name: 'tideway-annex-glass', color: 0x0c1216, metalness: 0.5, roughness: 0.06 }, undefined, annexRoomGlsl());
-  add(rainPanes.covers, { name: 'tideway-screen-cover', color: 0x0a0e10, metalness: 0, roughness: 0.05,
-    transparent: true, opacity: 0.12, depthWrite: false });
+  base.customProgramCacheKey = () => 'tideway-annex-room';
+  const m = rainGlass(base);
+  m.userData.noUnify = true;
+  level.mats.surfaceOf.set(m, 'glass');
+  level.mesh(m, mergeGeometries(rainPanes), { cast: false });
+  rainPanes.length = 0;
 }
 // The same on a level surface: points counter-clockwise in (x, z) with z
 // drawn upward.
@@ -499,18 +490,9 @@ function deckEdge(d) {
   }
 }
 
-// Gangway control cabinets over the three navy blocks on the quay (1.4 by
-// 2.8 m, 1.24 high, a gold band at 1.1). Light grey (RAL 7035) powder-coated
-// doors with hinges, lever handles, louvres and yellow electrical warning
-// labels, a galvanised plinth with hazard tape on its corners only, a grey
-// drip rail over the band, a weather lid, bolted feet, the operator's panel
-// with its screen and status lamps on the side facing the walkway, and the
-// supply conduit down into a duct to the cope. Everything stays within 5 cm
-// of the block, so no cable drum stands beside it.
-const cabinetGrey = 0xc3c7c3;
 // A yellow warning triangle with a black border and lightning flash,
 // side a metres, centred at (u, y) on a face.
-function voltLabel(d, c, n, off, u, y, a = 0.12) {
+function voltLabel(d, c, n, off, u, y, a) {
   const h = a * 0.866, tri = k => [[u - k * a / 2, y - k * h / 3], [u + k * a / 2, y - k * h / 3], [u, y + k * 2 * h / 3]];
   facePatch(d, tri(1), c, n, off, 0x111213);
   facePatch(d, tri(0.8), c, n, off + 0.0005, 0xf2c118);
@@ -524,100 +506,78 @@ function voltLabel(d, c, n, off, u, y, a = 0.12) {
     facePatch(d, ccw(stroke.map(([p, q]) => [u + p * a, y + q * a])), c, n, off + 0.001, 0x111213);
   }
 }
-const faceRect = (u0, u1, y0, y1) => [[u0, y0], [u1, y0], [u1, y1], [u0, y1]];
-function faceStripes(d, c, n, off, u0, u1, y0, y1, pitch = 0.16) {
-  const h = y1 - y0, clampU = u => Math.min(u1, Math.max(u0, u));
-  for (let u = u0 - h; u < u1; u += pitch) {
-    const q = [[u, y0], [u + pitch / 2, y0], [u + pitch / 2 + h, y1], [u + h, y1]].map(([a, y]) => [clampU(a), y]);
-    if (q[1][0] - q[0][0] < 1e-3 && q[2][0] - q[3][0] < 1e-3) continue;
-    facePatch(d, q, c, n, off, 0x141414);
-  }
+// 24-sided steel ring with a 7 mm square drive. The black insert sits
+// below the rim so the near edge occludes it on the oblique approach.
+function feederLock(s) {
+  const rim = new THREE.Shape();
+  rim.absarc(0, 0, 0.011, 0, Math.PI * 2);
+  const r = 0.0035;
+  rim.holes.push(new THREE.Path(rect(-r, r, -r, r).map(([u, v]) => new THREE.Vector2(u, v))));
+  const ring = new THREE.ExtrudeGeometry(rim, {
+    depth: 0.004, curveSegments: 12, bevelSegments: 1, bevelSize: 0.0004,
+    bevelThickness: 0.0004, bevelOffset: -0.0004,
+  });
+  return ring.rotateY(-s * Math.PI / 2);
 }
-function controlCabinet(d, x, z, s, seed) {
-  const c = [x, z], half = { x: 0.7, z: 1.4 };
-  const faces = [[[1, 0, 0], half.x, 2.8], [[-1, 0, 0], half.x, 2.8], [[0, 0, 1], half.z, 1.4], [[0, 0, -1], half.z, 1.4]];
-  const world = (n, off, u, y) => [x + n[0] * off + n[2] * u, y, z + n[2] * off - n[0] * u];
-  for (const [n, h, w] of faces) {
-    const front = n[0] === -s;
-    // Plinth: a galvanised kick, with hazard tape only round its corners
-    // where trolleys catch it.
-    facePatch(d, faceRect(-w / 2 - 0.004, w / 2 + 0.004, 0, 0.12), c, n, h + 0.004, 0x858c8e, 'metal');
-    for (const e of sides) {
-      const u0 = e > 0 ? w / 2 - 0.24 : -w / 2 - 0.004, u1 = e > 0 ? w / 2 + 0.004 : -w / 2 + 0.24;
-      facePatch(d, faceRect(u0, u1, 0.01, 0.11), c, n, h + 0.005, 0xe0b11e);
-      faceStripes(d, c, n, h + 0.0058, u0, u1, 0.01, 0.11, 0.1);
-    }
-    // A grey drip rail over the gold band, and the grey head above it.
-    facePatch(d, faceRect(-w / 2 - 0.01, w / 2 + 0.01, 1.035, 1.165), c, n, h + 0.0115, 0xa9aeab);
-    facePatch(d, faceRect(-w / 2 - 0.01, w / 2 + 0.01, 1.035, 1.045), c, n, h + 0.012, 0x6f7472);
-    facePatch(d, faceRect(-w / 2, w / 2, 1.165, 1.22), c, n, h + 0.004, cabinetGrey);
-    // Doors with 12 mm shadow gaps; the navy block shows in the gaps.
-    const count = w > 2 ? 3 : 1, dw = (w - 0.04) / count;
-    for (let k = 0; k < count; k++) {
-      const u0 = -w / 2 + 0.02 + k * dw + 0.006, u1 = u0 + dw - 0.012, id = seed * 10 + k + n[0] * 3 + n[2] * 5;
-      const tone = new THREE.Color(cabinetGrey).multiplyScalar(0.9 + 0.2 * rnd(id, 1));
-      facePatch(d, faceRect(u0, u1, 0.135, 1.02), c, n, h + 0.004, tone);
-      // Road grime splashed up the bottom of each door.
-      facePatch(d, [[u0, 0.135], [u1, 0.135], [u1, 0.24 + 0.08 * rnd(id, 2)], [(u0 + u1) / 2, 0.3 + 0.1 * rnd(id, 3)], [u0, 0.22 + 0.08 * rnd(id, 4)]], c, n, h + 0.0045, 0x5d6260);
-      // Three hinges on the left, a lever handle on an escutcheon on the right.
-      for (const y of [0.25, 0.58, 0.91]) d.rod(world(n, h + 0.012, u0 + 0.012, y - 0.04), world(n, h + 0.012, u0 + 0.012, y + 0.04), 0.008, 0x8a9194, 'metal', 6);
-      const [lx, , lz] = world(n, h + 0.012, u1 - 0.05, 0.62);
-      d.box(lx, 0.62, lz, Math.abs(n[2]) * 0.035 + 0.008, 0.13, Math.abs(n[0]) * 0.035 + 0.008, 0x2a2e30, 'powder', 0.004);
-      const [hx, , hz] = world(n, h + 0.026, u1 - 0.085, 0.645);
-      d.box(hx, 0.645, hz, Math.abs(n[2]) * 0.09 + 0.016, 0.016, Math.abs(n[0]) * 0.09 + 0.016, 0xb9c0c3, 'stainless', 0.006);
-      // A yellow electrical warning label on each door.
-      if (!(w <= 2 && n[0] === -s) && !(w > 2 && k === 1 && n[0] === -s)) voltLabel(d, c, n, h + 0.0048, (u0 + u1) / 2, w > 2 ? 0.7 : 0.82);
-      // Louvres near the top of the long-side doors.
-      if (w > 2) for (let j = 0; j < 5; j++) {
-        const [vx, , vz] = world(n, h + 0.01, (u0 + u1) / 2, 0.86 + j * 0.025);
-        d.box(vx, 0.86 + j * 0.025, vz, Math.abs(n[2]) * 0.32 + 0.008, 0.006, Math.abs(n[0]) * 0.32 + 0.008, 0x262d31, 'powder', 0, 0, n[2] * 0.5, -n[0] * 0.5);
-      }
-      // A rust run from the bottom fixing.
-      if (rnd(id, 5) > 0.4) {
-        const u = u0 + 0.05 + (u1 - u0 - 0.1) * rnd(id, 6);
-        d.bolt(...world(n, h + 0.006, u, 0.16), 0.008, 0x7a8287, ...n);
-        facePatch(d, streak(u, 0.15, 0.014, 0.05 + 0.05 * rnd(id, 7), 0.003), c, n, h + 0.0075, rust);
+
+// Two distribution bays share one weather shell on each 2.8 m foundation.
+// Bottom entry through the raised cable plinth, fixed ends by the railing.
+// Only the paired leaves on the aisle face swing. The rear covers lift off.
+export function feederCabinet(d, x, z, s, seed) {
+  const c = [x, z], n = [-s, 0, 0];
+  const at = (u, y, off) => [x - s * (0.7 + off), y, z + s * u];
+  const drive = feederLock(s);
+  const frame = 0x697880, grey = 0xb9beba, seal = 0x23292a;
+  d.box(x, 0.068, z, 1.356, 0.144, 2.792, 0x636a6d, 'metal', 0.003);
+  d.box(x, 0.676, z, 1.37, 1.076, 2.8, frame, 'paint', 0.003);
+  // The rolled lip returns over a shadow gap. Like the main door
+  // skins, removable covers and ends, the lid meets the solid box.
+  d.box(x, 1.214, z, 1.386, 0.012, 2.816, 0x414c50, 'paint');
+  d.box(x, 1.228, z, 1.432, 0.024, 2.84, 0x919b9d, 'paint', 0.004);
+  for (const side of sides) {
+    const u = side * 0.7;
+    // A 4 mm seal around both 658 x 980 leaves. At full opening the free
+    // edge sits 662 mm from the slab. The neighbouring barrel stays still.
+    d.box(...at(u, 0.656, -0.014), 0.004, 0.988, 1.33, seal, 'rubber');
+    for (const hand of sides) {
+      const tone = new THREE.Color(grey).multiplyScalar(0.96 + 0.08 * rnd(seed * 8 + side * 2 + hand, 8));
+      d.box(...at(u + hand * 0.332, 0.656, -0.007), 0.014, 0.98, 0.658, tone, 'paint', 0.002);
+      for (const y of [0.281, 1.031]) {
+        const pivot = u + hand * 0.666;
+        d.box(...at(pivot + hand * 0.009, y, -0.009), 0.014, 0.054, 0.012, frame, 'metal');
+        d.box(...at(pivot - hand * 0.008, y, -0.001), 0.006, 0.023, 0.016, 0x989f9e, 'metal');
+        d.rod(at(pivot, y - 0.029, -0.001), at(pivot, y + 0.029, -0.001), 0.006, 0x9ea7a9, 'stainless', 10);
       }
     }
-    // Cleats bolting the cabinet to the deck at each end of the face.
-    for (const e of sides) {
-      const [fx, , fz] = world(n, h + 0.022, e * (w / 2 - 0.08), 0.03);
-      d.box(fx, 0.03, fz, Math.abs(n[2]) * 0.1 + 0.04, 0.03, Math.abs(n[0]) * 0.1 + 0.04, 0x8a9194, 'metal');
-      d.bolt(...world(n, h + 0.03, e * (w / 2 - 0.08), 0.048), 0.011, 0x9aa1a5, 0, 1, 0);
+    // Two captive quarter-turn locks on the active leaf. The other leaf
+    // releases from inside. A small shock warning belongs with each pair.
+    for (const y of [0.362, 0.878]) {
+      const p = off => at(u + 0.068, y, off);
+      d.rod(p(-0.001), p(0.004), 0.014, seal, 'rubber', 24, 0.013);
+      d.add(drive.clone().translate(...p(0.0036)), 0xadb5b6, 'stainless');
     }
-    if (!front) continue;
-    // Operator's panel on the middle door: a framed window over the screen,
-    // status lamps, a label and an emergency stop on a yellow plate.
-    const o = h + 0.004;
-    facePatch(d, faceRect(-0.23, 0.23, 0.64, 0.98), c, n, o + 0.006, 0x1e2427);
-    facePatch(d, faceRect(-0.2, 0.2, 0.67, 0.95), c, n, o + 0.009, 0x0b1013, 'glass');
-    facePatch(d, faceRect(-0.16, 0.06, 0.74, 0.88), c, n, o + 0.01, new THREE.Color(0x5ec8ff).multiplyScalar(1.5), 'light');
-    facePatch(d, faceRect(-0.15, 0.05, 0.84, 0.87), c, n, o + 0.0105, new THREE.Color(0xdff4ff).multiplyScalar(2.2), 'light');
-    // A clear cover over the screen, beaded by the rain.
-    rainPanes.covers.push(faceGeometry(faceRect(-0.17, 0.07, 0.73, 0.89), c, n, o + 0.0125));
-    for (let j = 0; j < 4; j++) facePatch(d, faceRect(-0.14, -0.02 - 0.03 * (j % 2), 0.765 + j * 0.018, 0.773 + j * 0.018), c, n, o + 0.0105, new THREE.Color(0xbfe8ff).multiplyScalar(1.8), 'light');
-    [[0x46ff7a, 3], [0xffb43a, 2.4], [0xff3b2a, 0.25 + 2 * (seed === 1)]].forEach(([hex, k], j) => {
-      const [px, , pz] = world(n, o + 0.016, 0.13, 0.86 - j * 0.05);
-      d.box(px, 0.86 - j * 0.05, pz, 0.022, 0.022, 0.022, new THREE.Color(hex).multiplyScalar(k), 'light', 0.008);
-    });
-    facePatch(d, faceRect(-0.18, 0.12, 0.99, 1.012), c, n, o + 0.003, 0xe4e4dc);
-    for (let j = 0; j < 4; j++) facePatch(d, faceRect(-0.17 + j * 0.07, -0.12 + j * 0.07, 0.996, 1.006), c, n, o + 0.0035, 0x1a1c1e);
-    facePatch(d, [[0.15, 0.99], [0.21, 0.99], [0.18, 1.017]], c, n, o + 0.003, 0xe2b11a);
-    facePatch(d, faceRect(-0.07, 0.07, 0.42, 0.56), c, n, o + 0.006, 0xe2b11a);
-    const [ex, , ez] = world(n, o + 0.024, 0, 0.49);
-    d.rod([ex - n[0] * 0.016, 0.49, ez - n[2] * 0.016], [ex + n[0] * 0.016, 0.49, ez + n[2] * 0.016], 0.034, 0xc4201a, 'enamel', 14);
+    voltLabel(d, c, n, 0.7005, u + 0.332, 1.016, 0.075);
+    // 22 mm supply pilot. The isolated W1 branch has its own tag and
+    // unlit lamp out on the berth, downstream of these feeders.
+    const p = off => at(u + 0.11, 0.962, off);
+    d.rod(p(-0.001), p(0.009), 0.0148, seal, 'powder', 24, 0.0136);
+    d.rod(p(0.008), p(0.011), 0.0103, 0x54c979, 'light', 24, 0.0097);
+    // Access to the cable space from the rear. A blank, bolted cover,
+    // with no exposed switches, handles or vents taking spray.
+    const back = (du, y, off) => [x + s * (0.7 + off), y, z + s * (u + du)];
+    d.box(...back(0, 0.673, -0.014), 0.004, 1.014, 1.352, seal, 'rubber');
+    d.box(...back(0, 0.673, -0.0065), 0.013, 1.006, 1.344, 0x818c90, 'paint', 0.002);
+    for (const k of sides) {
+      for (const y of [0.203, 0.673, 1.143]) d.bolt(...back(k * 0.64, y, -0.0005), 0.007, zinc, s, 0, 0);
+      // Deck anchors run into the base channel. Each foot bears on the
+      // planks or the asphalt, never on a floating decorative tab.
+      const floor = z < -20 ? 0.0075 : 0;
+      const foot = (y, off) => [x + s * k * (0.674 + off), y, z + s * side * 1.292];
+      d.box(...foot(floor + 0.004, 0.0215), 0.049, 0.01, 0.116, 0x80898b, 'metal');
+      d.box(...foot(floor + 0.032, 0.006), 0.008, 0.057, 0.116, 0x80898b, 'metal');
+      d.bolt(...foot(floor + 0.008, 0.028), 0.01, 0x9ca4a5, 0, 1, 0);
+    }
   }
-  // Weather lid, 30 mm proud all round.
-  d.box(x, 1.232, z, 1.46, 0.026, 2.86, cabinetGrey, 'powder', 0.008);
-  if (z > -20) return;
-  // Supply conduit down the seaward face, clipped every 0.3 m, into a
-  // steel duct cover that runs to the cope.
-  const cx = x + s * 0.5, cz = z - half.z - 0.026;
-  d.rod([cx, 1.0, cz], [cx, 0.05, cz], 0.022, 0x9aa3a6, 'metal', 10);
-  for (let y = 0.25; y < 1; y += 0.3) d.box(cx, y, cz + 0.008, 0.06, 0.02, 0.04, 0x7d8589, 'metal');
-  d.box(cx, 0.035, cz - 0.02, 0.07, 0.04, 0.07, 0x7d8589, 'metal', 0.01);
-  d.box(cx, 0.03, cz - 0.31, 0.18, 0.03, 0.54, 0x6c7377, 'metal', 0.004);
-  for (let k = 0; k < 4; k++) d.bolt(cx + (k % 2 ? 0.07 : -0.07), 0.046, cz - 0.1 - 0.4 * (k >> 1), 0.008, 0x9aa1a5, 0, 1, 0);
 }
 
 // Profiled steel sheet over the fixed bay doors under the deck, modelled
@@ -714,7 +674,7 @@ function baggageAnnex(d) {
         // Dark glass in two lights with a transom, set in an aluminium frame,
         // a pressed sill flashing and a head flashing.
         const [gx, , gz] = f.at(c, 2.25, 0.004);
-        rainPanes.bays.push(new THREE.BoxGeometry(f.n[0] ? 0.008 : w, 2.6, f.n[0] ? w : 0.008).translate(gx, 2.25, gz).toNonIndexed());
+        rainPanes.push(new THREE.BoxGeometry(f.n[0] ? 0.008 : w, 2.6, f.n[0] ? w : 0.008).translate(gx, 2.25, gz).toNonIndexed());
         for (const y of [0.97, 2.25, 3.53]) f.box(d, c, y, 0.02, w + 0.05, 0.05, 0.04, 0x9aa1a5, 'metal');
         for (const du of [-w / 2, 0, w / 2]) for (const y of [1.61, 2.89]) {
           f.box(d, c + du, y, 0.02, 0.05, 1.23, 0.04, 0x9aa1a5, 'metal');
@@ -1120,7 +1080,7 @@ export function pierFittings(d, put) {
   for (const s of sides) for (const t of sides) corrugatedSheet(d, s * 6.19, 1.29, -18.2 + t * 0.233, 4.7, 2.33, t);
   quayDeck(d);
   let cab = 0;
-  for (const [x, z, s] of [[21, -23.8, 1], [-21, -23.8, -1], [-22.15, -15.5, -1]]) controlCabinet(d, x, z, s, cab++);
+  for (const [x, z, s] of [[21, -23.8, 1], [-21, -23.8, -1], [-22.15, -15.5, -1]]) feederCabinet(d, x, z, s, cab++);
   rainPaneMeshes(d.level);
   // The painted columns under the gantry and the larger quay pylons.
   let seed = 0;

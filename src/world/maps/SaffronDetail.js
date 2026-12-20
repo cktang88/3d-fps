@@ -130,56 +130,99 @@ export function produce(level,d,rind,x,y,z,fruit,index,shape={}) {
   }
 }
 
-export function carvedArch(d,x,z,r,angle) {
-  for(const sign of sides) {
-    for (const [offset,rad,c] of [[0.032,0.046,ivory],[0.253,0.028,umber]]) {
-      const g = new THREE.TorusGeometry(r+offset,rad,4,24,pi);
-      d.add(g.translate(0,2.57,0.358*sign).rotateY(angle).translate(x,0,z),c,'stone');
+// A strip of cut limestone returns around the four faces of a pier.
+// Each step is measured out from the 660 × 550 mm supporting shaft.
+function pierCourse(d,x,y,z,yaw,profile,tint) {
+  const p=[], indices=[];
+  const corners=[[-1,1],[1,1],[1,-1],[-1,-1]];
+  const point=(side,[h,extra])=>{
+    const [u,v]=corners[side%4];
+    p.push(u*(.33+extra),h,v*(.275+extra));
+  };
+  for(let i=1;i<profile.length;i++)for(let s=0;s<4;s++) {
+    const k=p.length/3;
+    point(s,profile[i-1]); point(s+1,profile[i-1]);
+    point(s,profile[i]); point(s+1,profile[i]);
+    indices.push(k,k+1,k+2,k+2,k+1,k+3);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  g.setIndex(indices);
+  d.add(g.rotateY(yaw).translate(x,y,z),tint,'stone');
+}
+
+// Carry the moulding through the opening and back into the plaster on
+// both faces. The soffit covers the chords of the collision arch by
+// 2–8 mm. A slim bed of exposed plaster separates neighboring stones.
+export function carvedArch(d,x,y,z,r,yaw,moulded) {
+  const outer=Math.min(.214,r*.144);
+  const front=moulded
+    ? [[outer,.268],[outer,.289],[outer-.009,.296],[.164,.296],
+       [.15,.308],[.136,.308],[.126,.303],[.008,.303],[-.008,.288]]
+    : [[outer,.268],[outer,.29],[outer-.008,.298],[.008,.298],[-.008,.282]];
+  const profile=front.concat(front.slice().reverse().map(([a,b])=>[a,-b]));
+  // Unroll the return in metres. A projection onto the nearest axis
+  // would break the stone texture halfway up each side of the vault.
+  const length=[0];
+  for (let i=1;i<profile.length;i++) {
+    const [a,b]=profile[i-1],[c,e]=profile[i];
+    length.push(length[i-1]+Math.hypot(c-a,e-b));
+  }
+  const blocks=moulded ? 1 : 15, steps=moulded ? 32 : 2;
+  for(let n=0;n<blocks;n++) {
+    const joint=.003/r;
+    const start=n*pi/blocks+(n ? joint : 0);
+    const end=(n+1)*pi/blocks-(n===blocks-1 ? 0 : joint);
+    const p=[],indices=[],uv=[];
+    const point=(a,[width,face],distance)=>{
+      p.push((r+width)*cos(a),(r+width)*sin(a),face);
+      const u=distance===undefined ? width : a*(r+outer/2);
+      uv.push((x+z+u)/2.35,(y+(distance ?? face))/2.35);
+    };
+    for(let i=1;i<profile.length;i++)for(let j=0;j<=steps;j++){
+      const a=start+(end-start)*j/steps,k=p.length/3;
+      point(a,profile[i-1],length[i-1]); point(a,profile[i],length[i]);
+      if(j)indices.push(k-2,k,k-1,k,k+1,k-1);
     }
-    // A stepped capital wraps each pier. Insets sit behind the face of
-    // the springing stones and keep the actual arch opening unobstructed.
-    const u=x+cos(angle)*(r+0.33)*sign, w=z-sin(angle)*(r+0.33)*sign;
-    for(const [height,width,thick,c] of [[0.36,0.76,0.11,umber],[0.463,0.69,0.1,ivory],
-      [2.30,0.72,0.11,ivory],[2.397,0.795,0.067,umber],[2.45,0.81,0.043,ivory]]) {
-      d.box(u,height,w,width,thick,width,c,'stone');
+    // Only joints between voussoirs expose the cut stone ends. Both
+    // springers bear directly on the projecting ledges beneath them.
+    for(const [a,reverse] of [[start,false],[end,true]]) {
+      if(reverse ? n===blocks-1 : !n)continue;
+      const c=p.length/3;
+      point(a,[outer/2,0]);
+      for(const q of profile)point(a,q);
+      for(let k=c+1;k<c+profile.length;k++) {
+        if(reverse)indices.push(c,k+1,k);
+        else indices.push(c,k,k+1);
+      }
     }
-    const key = new THREE.CylinderGeometry(0.056,0.054,0.032,8);
-    key.rotateX(pi/2).translate(0,2.77+r,sign*0.366).rotateY(angle).translate(x,0,z);
-    d.add(key,brass,'metal');
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+    g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    g.userData.detailUV=true;
+    g.setIndex(indices);
+    const tint=new THREE.Color(moulded ? 0xf2dfbf : 0xe6cfab);
+    if(!moulded)tint.multiplyScalar(.96+.068*sin(3.7*n+x+z));
+    d.add(g.rotateY(yaw).translate(x,y,z),tint,'stone');
+  }
+
+  const bearing=moulded
+    ? [[-.246,0],[-.239,.017],[-.139,.017],[-.131,.011],[-.12,.011],
+       [-.083,.056],[-.079,.069],[-.026,.069],[-.009,.076],[0,.076],[0,0]]
+    : [[-.225,0],[-.216,.012],[-.139,.012],[-.083,.056],[-.072,.062],
+       [-.008,.062],[0,.053],[0,0]];
+  for(const s of sides) {
+    const u=x+s*cos(yaw)*(r+.33),v=z-s*sin(yaw)*(r+.33);
+    pierCourse(d,u,y,v,yaw,bearing,moulded?0xeee0c8:0xe2c69c);
+    pierCourse(d,u,y-2.57,v,yaw,
+      [[0,.048],[.159,.048],[.169,.041],[.219,.014],[.253,.014],[.262,0]],0xccb89e);
   }
 }
 
-// Lathe profiles produce stepped lips, rolled handles and hollow necks.
+// Lathe profiles for the fountain and its stepped lips.
 function turn(d,x,y,z,profile,color,kind='stone',n=12) {
   const g = new THREE.LatheGeometry(profile.map(([r,h])=>new THREE.Vector2(r,h)),n);
-  // A lathe winding down to its axis generates one collapsed triangle
-  // per sector at the pole. Keep only the non-degenerate fan faces.
-  if(profile.at(-1)[0]===0) {
-    const stride=(profile.length-1)*6;
-    g.setIndex(new THREE.BufferAttribute(g.index.array.filter((_,i)=>i%stride<stride-3),1));
-  }
   d.add(g.translate(x,y,z),color,kind);
-}
-
-function jug(d,x,y,z,size,color) {
-  const profile = [[0.094,0],[0.135,0.023],[0.188,0.17],[0.173,0.263],[0.083,0.359],
-    [0.078,0.405],[0.104,0.417],[0.101,0.443],[0.059,0.449],[0.05,0.315],[0,0.309]];
-  turn(d,x,y,z,profile.map(([r,h])=>[r*size,h*size]),color,'paint');
-  for(const k of sides) d.pipe([[x+k*0.071*size,y+0.399*size,z],
-    [x+k*0.2*size,y+0.35*size,z],[x+k*0.179*size,y+0.21*size,z]],.012*size,color,'paint',6,6);
-  turn(d,x,y,z,[[0.191*size,0.183*size],[0.185*size,0.218*size]],ivory);
-}
-
-// The brackets, board and pitchers all follow the cistern wall.
-export function waterShelf(d,x,y,z) {
-  d.box(x,y-.019,z+.144,1.22,.038,.31,0x754027,'wood');
-  for (const side of sides) {
-    const u=x+side*.43;
-    d.rod([u,y-.256,z],[u,y-.055,z+.24],.009,iron,'metal',6);
-    d.box(u,y-.048,z+.138,.027,.023,.291,iron,'metal');
-  }
-  for (let i=0;i<3;i++)
-    jug(d,x+(i-1)*.389,y,z+.149,.52+.105*i,[lapis,0xa2482d,0xc08855][i]);
 }
 
 export function counter(d,x,z,fruit) {
@@ -259,9 +302,6 @@ export function piazzaPiers(d,x,z,r) {
     // Stagger the wear between the street side and the sheltered side.
     const approach = Math.sign(x);
     chippedReturn(d,x,u,approach,-f,x+u*2.8);
-    for (const [y,span,h] of [[.127,.811,.16],[.32,.806,.082],[2.334,.756,.093],[2.478,.837,.072]]) {
-      d.box(x,y,u,span,h,span,0xe9caa0,'stone',.018);
-    }
   }
 }
 

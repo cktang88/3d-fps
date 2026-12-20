@@ -346,7 +346,14 @@ export function build(level) {
   // rail. Shots can pass them, and neither clip represents a glass pane.
   box(silver, 0, 0.505, -25.85, 82, 1.01, 0.3, { render: false, clip: true });
   box(silver, 0, 4.65, -25.85, 82, 7.3, 0.06, { render: false, clip: true });
-  edge(gold, 0, 0.013, -25.1, 82, 0.009, 0.11);
+  // Paint stops at the cabinet anchors. Follow the planks and then the
+  // asphalt out to each end, 1.5 mm above the surface.
+  const stripe = (a, b, y) => edge(gold, (a + b) / 2, y, -25.1, Math.abs(b - a), 0.003, 0.11);
+  stripe(-20.235, 20.235, 0.0075);
+  for (const s of sides) {
+    stripe(s * 21.765, s * 28.5, 0.0075);
+    stripe(s * 28.5, s * 41, 0);
+  }
   for (const s of sides) {
     // One open lobby per team. Recessing both exits at the wings of
     // the same wall keeps the assembly floor out of the long views.
@@ -509,9 +516,11 @@ export function build(level) {
     // The hall's air is still too: its lamps carry no rain haze.
     new THREE.Box3(V(-20, -0.5, -10), V(20, 7.6, 10)),
   ];
-  // The night's props in the hall and east lobby (TidewayHall hallClips):
+  // The night's props in the hall and both lobbies (TidewayHall hallClips):
   // invisible clips keep people out of them but stop no shots.
-  for (const [x, z, w, d, rot] of hallClips) box(silver, x, 0.55, z, w, 1.1, d, { render: false, clip: true, rot, map: false });
+  for (const [x, z, w, d, rot, h = 1.1] of hallClips) {
+    box(silver, x, h / 2, z, w, h, d, { render: false, clip: true, rot, map: false });
+  }
   // Door leaves standing in the pocket exits and lobby entrances on their
   // reduced night opening (TidewayHall doorLeafClips): glass, so they stop
   // people and shots alike. Every doorway still clears over 2 m.
@@ -524,6 +533,12 @@ export function build(level) {
     box(navy, x, 0.77, z - dir * 0.37, 3.2, 0.55, 0.13, { render: false });
     level.blob(x, z, 4.4, 1.65);
   };
+  // Three bays in each team lobby. The pressed seats in TidewayHall
+  // have a 630 mm pitch and a 30 mm arm overhang at each end.
+  for (const s of sides) {
+    box(silver, s * 33.68, 0.25, -4.5, 0.62, 0.50, 1.95, { render: false });
+    box(navy, s * 33.42, 0.70, -4.5, 0.10, 0.40, 1.95, { render: false });
+  }
   // Canted shopfronts frame the diagonal through the interchange. A
   // continuous wall carries the visible face and the collision normal.
   // Fill the space behind it so neither a spawn nor a bot can use it.
@@ -597,13 +612,13 @@ export function build(level) {
     if (s > 0) level.wall(ivory, -20, 10, 20, 10, 0, 5, 0.4, exits, { ...walls, name: 'Tram link' });
     else {
       // The bay between the posts at x -5.55 and 0.6 is a curtain wall on
-      // to the berth (TidewayHall quayGlazing). The wall stops at the two
-      // posts and a 140 mm collider stands in the glass line: solid to
-      // people and shots, too thin to hide the quay from the visibility bake.
+      // to the berth. Stop the masonry at the two posts.
       const { x0, x1 } = quayGlass;
       level.wall(ivory, -20, -10, x0, -10, 0, 5, 0.4, [exits[1]], { ...walls, name: 'Quay' });
       level.wall(ivory, x1, -10, 20, -10, 0, 5, 0.4, [port(gate - x1, 2.8, 3.35)], { ...walls, name: 'Quay' });
-      box(level.mats.get('glass'), (x0 + x1) / 2, 2.5, -10.13, x1 - x0, 5, 0.14, { render: false });
+      // Intact footprint for the plan and navigation. Individual panes,
+      // mullions and the permanent upstand are built in quayGlazing.
+      box(level.mats.get('glass'), (x0 + x1) / 2, 2.5, -10.13, x1 - x0, 5, 0.14, { render: false, collide: false });
     }
     slab(-1.42*s, 11.58*s, 0.44, 2.76, 3.74, navy);
     shade(gate, 11.61*s, 4.2, 2.82, 3.84);
@@ -668,7 +683,7 @@ export function build(level) {
     if (s > 0) for (const t of sides) sign('bean', -5.6+t*0.161, 1.923, 6.772, 0.213, 0.107, Math.PI);
     // The café runs at 2700 K against the 4000 K hall.
     light(x, 2.74, z - 1.24 * s, s > 0 ? 0xffa95a : 0xffd9b0, 23, 6);
-    hallBench(14 * s, 4 * s, s);
+    if (s > 0) hallBench(14, 4, 1);
     // Seat backs on the point are sheltered by tall timetable cases.
     // Their returns force a bend, even across the two offset openings.
     // On the quay half the information desk's customers queue where the
@@ -697,7 +712,7 @@ export function build(level) {
       box(graphite, (lx0 + lx1) / 2, ly / 2, iz, lx1 - lx0, ly, 2 * hd, { render: false });
       box(level.mats.get('glass'), mx, (top + gy) / 2, iz, mw, gy - top, 0.06, { render: false });
       box(level.mats.get('glass'), (lx0 + lx1) / 2, (ly + gy) / 2, iz, lx1 - lx0, gy - ly, 0.06, { render: false });
-      hallBench(-2.5, -9.37, 1);
+      hallBench(-2.5, quayGlass.benchZ, 1);
       // Information on both faces of the hung canopy, and its light.
       for (const t of sides) lightbox('I', ix, canopy.y + canopy.h / 2, iz + t * canopy.depth / 2, .84, .21, face(t), false, 0.02);
       light(ix, canopy.y - 0.25, iz - 0.5, 0xfff1de, 11, 5.5);
@@ -838,9 +853,10 @@ export function build(level) {
     for (const z of [-23.8, -15.5]) {
       if (s > 0 && z > -20) continue;
       const x = s * (z > -20 ? 22.15 : 21);
-      slab(x, z, 1.4, 2.8, 1.24, navy);
-      edge(gold, x, 1.1, z, 1.42, 0.13, 2.82);
-      prop('jerrycan', x+s*0.14, z, 0.1, { y: 1.24, mount: true });
+      // Preserve the metal solid for movement, shots and navigation.
+      // The shadow caster fits inside TidewayPier's folded skins.
+      box(navy, x, 0.62, z, 1.4, 1.24, 2.8, { render: false });
+      box(navy, x, 0.612, z, 1.344, 1.224, 2.78, { collide: false, nav: false, map: false });
     }
   }
   // Central lift housing on the upper deck deflects the end-to-end view.

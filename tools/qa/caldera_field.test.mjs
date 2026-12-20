@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Box3, DoubleSide, Matrix4, Mesh, MeshBasicMaterial, Raycaster, ShaderLib, Vector3 } from 'three';
+import { Box3, DoubleSide, Matrix4, Mesh, MeshBasicMaterial, Raycaster, ShaderLib, Vector2, Vector3 } from 'three';
 import { canvasDocument, loadMap } from './depot_fixture.mjs';
 import { G, groups } from '../../src/core/Physics.js';
 import { MOVE } from '../../src/game/Player.js';
@@ -8,12 +8,42 @@ import { DetailLayer } from '../../src/world/DetailLayer.js';
 import { Level } from '../../src/world/Level.js';
 import { GlassBreak } from '../../src/world/GlassBreak.js';
 import { coldUnits } from '../../src/world/maps/CalderaBulkheads.js';
+import { returnElbow } from '../../src/world/maps/CalderaDetail.js';
 import { relayFittings } from '../../src/world/maps/CalderaRelays.js';
 import { calderaPrint, switchPosition } from '../../src/world/maps/CalderaPrint.js';
 import { service, servicePanel, localControl, disconnect } from '../../src/world/maps/CalderaService.js';
 import { signPanel } from '../../src/world/maps/Signage.js';
 
 const sides = [-1,1];
+test('all return bends carry the zinc finish round the corner without pinching through the inside',()=>{
+  for (const s of sides) for(const a of sides) for(const j of sides) for(const y of [.91,1.23]) {
+    const z=20+2.23*s+(j<0?-1.64:1.728),x=6.5*s;
+    const g=returnElbow(x,y,z,a,j);
+    const {position:p,normal,uv}=g.attributes;
+    const n=new Vector3(), pos=new Vector3();
+    assert(g.userData.detailUV);
+    const step=25;
+    for(let i=0;i<p.count;i++) {
+      n.fromBufferAttribute(normal,i);
+      pos.fromBufferAttribute(p,i).addScaledVector(n,-.066);
+      const r=(pos.x-x)*a,u=(pos.z-z)*j;
+      if(i<step) assert(Math.hypot(r-.88,u)<2e-6);
+      if(i>=p.count-step) assert(Math.hypot(r-.780,u-.086)<2e-6);
+      else assert(Math.abs(Math.hypot(r-.794,u)-.086)<2e-6);
+      if(i%step===0)assert(n.y<-.999,'keep seam underneath the return');
+    }
+    const delta=(i,j,att,V)=>new V().fromBufferAttribute(att,i).sub(new V().fromBufferAttribute(att,j));
+    for(let i=0;i<g.index.count;i+=3) {
+      const [a,b,c]=g.index.array.subarray(i,i+3);
+      const face=delta(b,a,p,Vector3).cross(delta(c,a,p,Vector3));
+      const grain=delta(b,a,uv,Vector2).cross(delta(c,a,uv,Vector2));
+      const ratio=Math.abs(grain)*.86**2/face.length();
+      assert(ratio>.99 && ratio<1.01,'keep projected area within one percent');
+      assert(face.normalize().dot(n.fromBufferAttribute(normal,a))>.98,'no folded triangles');
+    }
+  }
+});
+
 test('Caldera relay banks carry service labels only on the electrical equipment', () => {
   const plates=[];
   relayFittings({ box() {}, rod() {}, bolt() {} }, (id,x,y,z,yaw,w,h) => {

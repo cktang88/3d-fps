@@ -121,7 +121,7 @@ holster and draw. A model change waits for the requested slot to load.
 - [x] Check the installed texture charts and isolate each lighting contribution.
 - [x] Repair the blank panels, preserve the model lettering and test the shipped files in WebGL.
 - [x] Verify that the offline step reproduces the same files without changing other model data.
-- [ ] Repeat the full in-game captures with the final assets.
+- [x] Repeat the full in-game captures with the final assets.
 
 The [outdoor P226](https://commons.wikimedia.org/wiki/File:SIGSAUER_MK25_AND_SUREFIREX300ULTRA.jpg) has a dark side below a narrow reflection. In [brighter light](https://commons.wikimedia.org/wiki/File:SIG_Sauer_P226_neu.jpg) the whole side can turn light grey. The two side and grip pairs measured 72/34 and 144/55. The [first](https://commons.wikimedia.org/wiki/File:Colt1991A1ORM-01.JPG) and [second](https://commons.wikimedia.org/wiki/File:Smith%26WessonSW1911.JPG) 1911 examples gave 79/37 and 101/37. These are median display values from selected regions, using Rec. 709 luma weights on 8-bit sRGB. The photographs show how much the angle and the finish matter. Their exposures differ.
 
@@ -139,12 +139,16 @@ The initial control was `1797760689483_graphics_weaponFinish`. The instrumented 
 
 A controlled WebGL replay used the recorded object, camera and light transforms, the same cirrus environment, the game shader and the Action response. The side samples exclude the silhouette and stay on the same UV chart across variants. The replay omits the live local exposure field, shadow pass and final screen effects. Agreement here applies to these exposed regions. The table compares median display luma on the broad side, with each pair ordered by 36% then 70% inspection time.
 
-| Surface | Game before | Replay before | Repaired textures and roughness alone | Repaired textures and balanced finish |
-| --- | ---: | ---: | ---: | ---: |
-| P226 | 49.0 / 143.1 | 48.7 / 142.7 | 46.8 / 130.8 | 41.3 / 120.2 |
-| M1911 | 69.1 / 172.1 | 69.2 / 171.9 | 75.6 / 157.4 | 55.0 / 135.2 |
+| Surface | Game before | Replay before | Replay with repaired textures and roughness alone | Replay with balanced finish | Game after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| P226 | 49.0 / 143.1 | 48.7 / 142.7 | 46.8 / 130.8 | 41.3 / 120.2 | 41.2 / 120.3 |
+| M1911 | 69.1 / 172.1 | 69.2 / 171.9 | 75.6 / 157.4 | 55.0 / 135.2 | 54.9 / 135.1 |
 
-The rougher finish alone spread the highlight into the dark M1911 side. The chosen finish also reduces the steel's linear colour and preserves a slight cool tint. On P226 the earlier atlas correction measured 0.0575 median F₀ in the studio. Reducing that to 0.0472 keeps a 0.0189 spread between the 5th and 95th percentiles. At 36% inspection the share of the primary material brighter than 185 fell from 11.3% to 5.5% on P226 and from 17.6% to 12.9% on M1911.
+The rougher finish alone spread the highlight into the dark M1911 side. The chosen finish also reduces the steel's linear colour and preserves a slight cool tint. On P226 the earlier atlas correction measured 0.0575 median F₀ in the studio. Reducing that to 0.0472 keeps a 0.0189 spread between the 5th and 95th percentiles. In the game at 36% inspection, the share of the sampled primary material brighter than 185 fell from 11.2% to 5.4% on P226 and from 17.3% to 12.6% on M1911.
+
+The final in-game check used `1797771503000_graphics_gunEnergy`, build `1797772267438`. All four views kept the same action timing, sky and exposure. At 70% the M1911 rectangles disappeared, with a broad highlight and fine streaks still visible. The P226 retained its model lettering beside the blank panel. The replay predicted all four final medians within 0.1 display levels.
+
+To measure the remaining marks at 70%, I subtracted luma blurred with a 1.5 px Gaussian from each native frame. I selected pixels by the replay UV coordinates, trimming three pixels inside each region. In the M1911 panel (502–541, 304–698 on the 1024² texture) the standard deviation of that residual fell from 11.75 to 2.84 over 4,616 pixels. In the P226 panel (1332–1439, 15–43 on 2048²) it fell from 14.33 to 1.20 over 633 pixels. These figures describe the two blank regions only.
 
 ### Reproducing the four image edits
 

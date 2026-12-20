@@ -557,33 +557,103 @@ test('Keel working routes', async t => {
     const shoes=parts.filter(o=>o.name==='detail-paint');
     const treads=parts.filter(o=>o.material?.name==='keelTread');
     const casing=parts.filter(o=>o.material?.name==='polar');
-    const going=6.5/17;
-    for(const side of sides) for(const step of [0,3,6,10,13,16]) {
-      const p=new Vector3(-9.12+1.365*side,.2*(step+1)+.09,-10.6-(step+.5)*going);
+    const going=.255;
+    for(const side of [-1,0,1]) for(const upper of [0,1]) for(const step of [0,4,9]) {
+      const p=new Vector3(-9.12+1.365*side,.17*(step+1)+.09+1.7*upper,-10.6-(step+.5)*going-3.95*upper);
       const along=new Raycaster(p.clone().add(new Vector3(.07,0,0)),new Vector3(-1,0,0),0,.1);
       const [post]=along.intersectObjects(tubes,false);
       assert(post && Math.abs(post.distance-.0488)<.002,'Missing post at '+p.toArray());
       const down=new Raycaster(p.clone().add(new Vector3(.034,0,0)),new Vector3(0,-1,0),0,.12);
       const [shoe]=down.intersectObjects(shoes,false);
       const [tread]=down.intersectObjects(treads,false);
-      assert(shoe && tread && Math.abs(tread.distance-shoe.distance-.014)<.0001,'Footing at '+p.toArray());
+      assert(shoe && tread && Math.abs(tread.distance-shoe.distance-.015)<.0001,'Footing at '+p.toArray());
     }
     const towardRail=new Vector3(-1,0,0);
-    const p=new Vector3(-7.67,1.1+3.4*(1.3-going/2)/(16*going),-11.9);
+    const p=new Vector3(-7.67,1.122+1.7*1.3/2.55,-11.9);
     const [tube]=new Raycaster(p,towardRail,0,.16).intersectObjects(tubes,false);
     const [wall]=new Raycaster(p,towardRail.clone().negate(),0,.16).intersectObjects(casing,false);
     assert(tube && wall && tube.distance+wall.distance>.10,'Allow room to grip the rail beside the cooler');
   });
 
-  await t.test('only the first and last steps have high-visibility nosings', () => {
+  await t.test('only the first and last steps of each flight have high-visibility nosings', () => {
     const lips=game.level.group.children.filter(o=>['hoist','steel'].includes(o.material?.name));
-    for(const side of [-1,0,1]) for(let i=0;i<17;i++) {
-      const x=side ? side*(19.5-.5*i-.014) : -9.56;
-      const z=side ? -21 : -10.6-6.5*i/17-.014;
-      const p=new Vector3(x,.2*(i+1)+.05,z);
-      const [lip]=new Raycaster(p,new Vector3(0,-1,0),0,.06).intersectObjects(lips,false);
-      assert.equal(lip?.object.material.name,i===0 || i===16 ? 'hoist' : 'steel','Lip at '+p.toArray());
+    const flights=game.level.footSurfaces.filter(p=>p.steps);
+    assert.equal(flights.length,6);
+    for(const f of flights) {
+      const h=f.rise/f.steps, g=f.run/f.steps;
+      assert.equal(f.steps,10);
+      assert(Math.abs(2*h+g-(f.width>4?.62:.595))<1e-5);
+      for(let i=0;i<f.steps;i++) {
+        const along=i*g+.014, across=Math.abs(f.dx)>.5 ? 0 : .44;
+        const p=new Vector3(f.x+f.dx*along+across,f.y+h*(i+1)+.05,f.z+f.dz*along);
+        const [lip]=new Raycaster(p,new Vector3(0,-1,0),0,.06).intersectObjects(lips,false);
+        assert.equal(lip?.object.material.name,i===0 || i===f.steps-1 ? 'hoist' : 'steel','Lip at '+p.toArray());
+      }
     }
+  });
+
+  await t.test('all eight stair lanes and all three crossings are open both ways', t=>{
+    let frames=0, walks=0, probes=0;
+    function walk(from,to,hz) {
+      const dir=to.clone().sub(from).setY(0).normalize();
+      player.spawn(from.clone().add(new Vector3(0,.035,0)),Math.atan2(-dir.x,-dir.z));
+      for(let i=0;i<hz*6;i++) {
+        const dist=to.clone().sub(player.position);
+        if(dist.dot(dir)<.15 && Math.abs(dist.y)<.075) {
+          assert(player.canStand() && Math.abs(dir.z*dist.x-dir.x*dist.z)<.15);
+          walks++;
+          return;
+        }
+        player.update(1/hz,{moveX:0,moveY:1,walk:i<hz*.2});
+        game.physics.step(1/hz); frames++;
+      }
+      assert.fail('Failed stair '+from.toArray()+' to '+to.toArray()+' at '+player.position.toArray());
+    }
+    for(const side of sides) {
+      for(const hz of [24,60,120]) {
+        for(const z of [-22.9,-21,-19.1]){
+          const a=new Vector3(20.03*side,0,z),b=new Vector3(10.48*side,3.4,z);
+          walk(a,b,hz);walk(b,a,hz);
+        }
+        const a=new Vector3(15.25*side,1.7,-22.92),b=new Vector3(15.25*side,1.7,-19.08);
+        walk(a,b,hz);walk(b,a,hz);
+      }
+      const aim=new Vector3(0,0,1);
+      for(const z of [-23.95,-21.944,-20.056,-18.05]) for(const upper of [0,1]) {
+        for(const along of [.52,1.26,1.98]) {
+          const p=new Vector3((19.5-5.7*upper-along)*side,upper*1.7+along*1.7/2.8+.41,z-.087);
+          assert(game.physics.raycast(p,aim,.18,G.WORLD),'Missing body barrier');
+          const shot=()=>game.physics.raycast(p,aim,.18,G.WORLD,undefined,true);
+          assert.equal(!!shot(),along===1.26,'Gaps and upright at '+p.toArray());
+          p.y+=.712;
+          const hit=shot();
+          assert(hit && Math.abs(hit.point.z-z+.0212)<.005,'Handrail at '+p.toArray());
+          probes+=3;
+        }
+      }
+    }
+    for(const hz of [24,60,120]){
+      for(const x of [-9.803,-8.437]) {
+        const a=new Vector3(x,0,-10.03), b=new Vector3(x,3.4,-17.47);
+        walk(a,b,hz);walk(b,a,hz);
+      }
+      const a=new Vector3(-9.97,1.7,-13.85), b=new Vector3(-8.27,1.7,-13.85);
+      walk(a,b,hz);walk(b,a,hz);
+    }
+    const aim=new Vector3(1,0,0);
+    for(const x of [-10.485,-9.12,-7.755]) for(const upper of [0,1]) {
+      for(const along of [.52,1.1475,1.98]) {
+        const p=new Vector3(x-.087,upper*1.7+along*1.7/2.55+.41,-10.6-3.95*upper-along);
+        assert(game.physics.raycast(p,aim,.18,G.WORLD),'Missing rib barrier');
+        const shot=()=>game.physics.raycast(p,aim,.18,G.WORLD,undefined,true);
+        assert.equal(!!shot(),along===1.1475,'Rib upright at '+p.toArray());
+        p.y+=.712;
+        const hit=shot();
+        assert(hit && Math.abs(hit.point.x-x+.0212)<.005,'Rib rail at '+p.toArray());
+        probes+=3;
+      }
+    }
+    t.diagnostic(walks+' crossings at 24/60/120 Hz in '+frames+' frames, '+probes+' rail probes');
   });
 
   await t.test('stair posts, service pulls and the crew diffusers retain their working dimensions', () => {

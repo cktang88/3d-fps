@@ -1116,6 +1116,15 @@ function streetAtlas() {
     items.forEach((name, i) => text(name, 12, 83 + 22 * i, 10, ink, 'left', 'normal', 'monospace'));
     rect(12, h - 24, w - 24, 1, ink);
   });
+  // Time remaining or the price to start a cycle, on the 177 mm readouts.
+  for (const [i, digits, unit] of [[0, '4.00', '£'], [1, '1.00', '£'], [2, '18', 'min'], [3, '06', 'min']])
+    cell('cycle' + i, 1032, 1224 + 44 * i, 176, 38, (w, h) => {
+      rect(0, 0, w, h, '#171c20');
+      text(i % 2 ? 'DRY' : 'WASH', 7, 20, 15, '#b6c1c9', 'left');
+      text(digits, 118, 20, 22, '#e77851', 'right', 'bold', 'monospace');
+      text(unit, 125, 21, 13, '#e77851', 'left');
+      disc(163, 19, 4, i >= 2 ? '#94d09e' : '#45504b');
+    });
   cell('laundry', 1792, 640, 256, 256, (w, h) => {
     rect(0, 0, w, h, '#f3f6f7'); rect(0, 0, w, 46, '#1f4f86');
     text('WASHHOUSE', 128, 24, 21, '#ffffff');
@@ -3086,10 +3095,239 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     });
   }
 
+  // 9 kg commercial stacks. The dry, mostly specular curved door guards
+  // span real recesses. Batch all sixteen mouldings as one fixture.
+  function laundryBank(W, x0, x1, zb, floorY) {
+    const front = zb + 0.91, rear = front - 0.761, depth = front - rear;
+    const guard = new THREE.MeshStandardMaterial({ color: 0x616b71, roughness: 0.095,
+      metalness: 0.24, transparent: true, opacity: 0.34, depthWrite: false, envMapIntensity: 1.7 });
+    guard.name = 'tideway-drum-guards';
+    const steel = 0xb8bfc2, rubber = 0x24282c, white = Array(4).fill([1, 1, 1]), n = 24;
+    const last = x0 + 0.9 + 7 * 0.75;
+    // Short exhaust risers into a common boxed duct at the back. Keep
+    // the cover doors and lint screens on the accessible front.
+    W.box((x0 + 0.02 + last + 0.32) / 2, 2.736, zb + 0.247,
+      last + 0.3 - x0, 0.316, 0.414, 0xc7cbca, 'powder');
+    for (let i = 0; i < 8; i++) {
+      const x = x0 + 0.9 + 0.75 * i, middle = rear + depth / 2;
+      W.rod([x, 2.105, zb + 0.27], [x, 2.578, zb + 0.27], 0.065, 0x848a8d, 'stainless', 10);
+      W.rod([x, 2.064, zb + 0.27], [x, 2.105, zb + 0.27], 0.071, steel, 'stainless', 10);
+      W.box(x, (0.14 + floorY) / 2, middle, 0.652, 0.14 - floorY, depth - 0.04, rubber, 'rubber');
+      W.box(x, 1.061, middle, 0.69, 0.134, depth - 0.002, steel, 'stainless');
+      for (const dry of [false, true]) {
+        const low = dry ? 1.128 : 0.14, high = dry ? 2.064 : 0.994, y = dry ? 1.664 : 0.571;
+        const running = i === (dry ? 5 : 2);
+        const skin = dry ? 0xdce0df : 0xd4dada;
+        // Unroll the rectangular face around the circular cutout. Four
+        // corners line up with every 6th vertex of the pressed steel rim.
+        const face = [], a = 0.346;
+        const edge = (k, outer) => {
+          const angle = k * 2 * PI / n, u = sin(angle), v = cos(angle);
+          if (!outer) return [x + u * 0.242, y + v * 0.242, front];
+          const scale = 1 / max(abs(u), abs(v));
+          return [x + u * a * scale, y + v * (v > 0 ? high - y : y - low) * scale, front];
+        };
+        for (let j = 0; j < n; j++) face.push({ p: [edge(j, true), edge(j + 1, true),
+          edge(j + 1, false), edge(j, false)], n: [0, 0, 1], c: white });
+        for (const sign of sides) {
+          const h = sign > 0 ? high : low, side = x + sign * a;
+          face.push({ p: [[x - a, h, rear], [x + a, h, rear], [x + a, h, front], [x - a, h, front]], n: [0, sign, 0], c: white },
+            { p: [[side, low, rear], [side, high, rear], [side, high, front], [side, low, front]], n: [sign, 0, 0], c: white });
+        }
+        W.add(quads(face), skin, 'enamel');
+        const door = (...profile) => lathe(profile, n).rotateX(PI / 2).translate(x, y, front);
+        W.add(door([0.242, 0], [0.242, 0.024], [0.231, 0.038, 1], [0.196, 0.044], [0.186, 0.032]),
+          dry ? steel : 0x444c50, 'stainless');
+        W.add(door([0.186, 0.032], [0.169, 0.019], [0.176, -0.026]), rubber, 'rubber');
+        W.add(door([0.176, -0.026], [0.2, -0.202], [0.152, -0.225], [0, -0.229]), 0x515c62, 'stainless');
+        level.mesh(guard, door([0.174, 0.022], [0.132, 0.037, 1], [0, 0.046]).applyMatrix4(W.m), { cast: false });
+        W.box(x - 0.241, y, front + 0.012, 0.056, 0.126, 0.024, steel, 'stainless');
+        W.box(x + 0.228, y, front + 0.031, 0.04, 0.158, 0.046, rubber, 'rubber');
+        W.box(x + 0.218, y, front + 0.055, 0.034, 0.152, 0.014, steel, 'stainless');
+        // Detergent drawer above the washer, lint hatch below the dryer.
+        const h = dry ? 1.271 : 0.917, u = x + (dry ? 0.178 : -0.202);
+        W.box(u, h, front + 0.003, 0.225, 0.098, 0.006, 0xb7bfbe, 'enamel');
+        W.box(u, h + 0.012, front + 0.009, 0.139, 0.018, 0.006, 0x4a5256, 'rubber');
+        // Low loads in the only two running drums. Squash the fabric
+        // against the barrel and crease its upper folds in the wet pile.
+        if (running) for (const j of [-1, 0, 1]) {
+          const cloth = new THREE.SphereGeometry(1, 14, 9), p = cloth.attributes.position;
+          for (let k = 0; k < p.count; k++) {
+            const u = p.getX(k), v = p.getY(k), w = p.getZ(k);
+            const fold = sin(10 * u + 3 * v + 4 * w + i) * (0.01 + 0.004 * j);
+            let a = 0.128 * u + 0.084 * j + v * (dry ? 0.023 : -0.028);
+            let b = 0.074 * v - 0.126 + fold + 0.04 * abs(j) + j * (dry ? -0.042 : 0.028);
+            const c = 0.078 * w - 0.104 + 0.011 * j + 0.012 * cos(8 * v - 3 * u + j);
+            const scale = min(1, (0.173 - 0.132 * c) / Math.hypot(a, b));
+            p.setXYZ(k, x + a * scale, y + b * scale, front + c);
+          }
+          cloth.computeVertexNormals();
+          W.add(cloth, j === 0 ? 0xb9aaa4 : j > 0 ? 0xd4d0be : dry ? 0x7f5860 : 0x445261, 'leaf');
+        }
+        const t = x + (dry ? 0.178 : -0.178);
+        W.card(lit, 'cycle' + ((dry ? 1 : 0) + (running ? 2 : 0)), t, 1.061, front + 0.001, 0.177, 0.038, undefined, 0.78);
+        W.rod([t + 0.115, 1.061, front - 0.001], [t + 0.115, 1.061, front + 0.021], 0.019, 0x242a30, 'powder', 10);
+      }
+      // Shared pound coin slot and return between the two controls.
+      W.box(x, 1.061, front + 0.002, 0.056, 0.105, 0.006, 0x818988, 'stainless');
+      W.box(x, 1.08, front + 0.006, 0.005, 0.031, 0.002, rubber, 'rubber');
+      W.box(x, 1.035, front + 0.01, 0.031, 0.013, 0.01, rubber, 'rubber');
+    }
+  }
+
+  // No. 43 runs as a counter with a separate hot line. The deep sill
+  // projects into the kitchen so the server can pass behind all six seats.
+  function noodleKitchen(W, x0, x1, zb, floorY, ceiling, walls) {
+    const back = zb - 2.22, high = 2.09, low = 1.132, left = x1 - 2.48, right = x1 - 0.86;
+    const door = x0 + 1.14, a = door - 0.468, b = door + 0.468, head = floorY + 2.04;
+    const centre = (left + right) / 2, steel = 0xbac2c3, iron = 0x292929, trim = 0x342724;
+    const panel = (i, j, l = floorY, h = ceiling) =>
+      W.box((i + j) / 2, (l + h) / 2, zb + 0.02, j - i, h - l, 0.04, walls, 'laminate');
+    panel(x0 + 0.02, a);
+    panel(a, b, head);
+    const rackA = x0 + 2.46, rackB = rackA + 1.24;
+    panel(b, rackA);
+    panel(rackA, rackB, floorY, 1.192);
+    panel(rackA, rackB, 1.908);
+    panel(rackB, left);
+    panel(left, right, floorY, low);
+    panel(left, right, high);
+    panel(right, x1 - 0.02);
+    // Trim the existing batten run around both openings.
+    for (let x = x0 + 0.1; x < x1; x += 0.12) {
+      const tone = jitter(0x8a5a34, 0.1);
+      const batten = (l, h) => W.box(x, (l + h) / 2, zb + 0.055, 0.06, h - l, 0.03, tone, 'wood');
+      if (x > left - 0.05 && x < right + 0.05) {
+        batten(0.5, low - 0.002);
+        batten(high + 0.024, 2.7);
+      } else if (x > rackA - 0.046 && x < rackB + 0.046) {
+        batten(0.5, 1.192);
+        batten(1.908, 2.7);
+      } else batten(x > a - 0.051 && x < b + 0.051 ? head + 0.024 : 0.5, 2.7);
+    }
+    // Push through into the kitchen. A stainless kick plate, push plate
+    // and hinges are visible from the dining side of the flush leaf.
+    for (const u of [a, b]) W.box(u, floorY + 1.02, zb + 0.028, 0.04, 2.04, 0.1, trim, 'wood');
+    W.box(door, head + 0.011, zb + 0.06, 0.976, 0.022, 0.04, trim, 'wood');
+    W.box(door, floorY + 1.023, zb + 0.019, 0.891, 2.029, 0.042, 0x4a3b34, 'wood');
+    W.box(door, floorY + 0.16, zb + 0.0415, 0.87, 0.286, 0.003, steel, 'stainless');
+    W.box(door + 0.341, 1.229, zb + 0.042, 0.08, 0.304, 0.004, steel, 'stainless');
+    for (const y of [0.38, 1.2, 1.95]) W.rod([a + 0.022, y, zb + 0.042], [a + 0.022, y + 0.094, zb + 0.042], 0.008, steel, 'stainless', 6);
+    // Continue the room behind the door and pass. The shelf has a
+    // stainless face and a task strip recessed just behind the header.
+    const h = ceiling - floorY, z = (zb + back) / 2, w = x1 - x0;
+    tileFloor(W, x0, x1, zb, back, floorY, 0.3, 0x4a4745);
+    W.box((x1 + x0) / 2, ceiling + 0.025, z, w + 0.04, 0.05, zb - back, 0xe2e2dd, 'laminate');
+    W.box((x1 + x0) / 2, floorY + h / 2, back + 0.02, w - 0.04, h, 0.04, 0xbabbb4, 'laminate');
+    for (const x of [x0, x1]) W.box(x, floorY + h / 2, z, 0.04, h, zb - back, 0xbabbb4, 'laminate');
+    W.box(centre, low + 0.024, zb - 0.112, right - left + 0.04, 0.048, 0.43, steel, 'stainless');
+    const jamb = high - 0.006 - (low + 0.048);
+    for (const x of [left, right]) W.box(x, low + 0.048 + jamb / 2, zb + 0.02, 0.032, jamb, 0.125, trim, 'wood');
+    W.box(centre, high + 0.008, zb + 0.02, right - left + 0.032, 0.028, 0.125, trim, 'wood');
+    W.box(centre, high - 0.024, zb - 0.019, right - left - 0.033, 0.036, 0.048, iron, 'powder');
+    W.box(centre, high - 0.044, zb - 0.022, right - left - 0.1, 0.004, 0.027, hdr(0xffedd1, 1.7), 'light');
+    // Full-depth cooking and wash-up bench. A splashback and canopy
+    // extend from the hot end to the return wall. The flue goes up.
+    const face = back + 0.04, start = x0 + 2, end = x1 - 0.12, centreRun = (start + end) / 2;
+    W.box(centreRun, (floorY + 0.811) / 2, face + 0.31, end - start - 0.036, 0.811 - floorY, 0.62, 0x757c7d, 'powder');
+    W.box(centreRun, 0.901, face + 0.631, end - start, 0.18, 0.022, 0x757c7d, 'powder');
+    W.box(centreRun, 0.968, face + 0.661, end - start, 0.046, 0.038, steel, 'stainless');
+    W.box(centre, 1.618, face + 0.008, 2.96, 1.22, 0.016, 0x969c9d, 'stainless');
+    W.box(centre, 2.386, face + 0.49, 2.96, 0.316, 0.98, 0xaab1b0, 'stainless');
+    W.box(centre, 2.797, face + 0.31, 0.74, 0.506, 0.46, 0x999d9f, 'metal');
+    W.box(centre, 2.188, face + 0.928, 2.96, 0.08, 0.104, 0x737a7e, 'stainless');
+    W.box(centre, 2.151, face + 0.868, 2.63, 0.01, 0.016, hdr(0xfff4dd, 1.9), 'light');
+    for (let i = 0; i < 10; i++)
+      W.box(centre, 2.211, face + 0.087 + i * 0.08, 2.76, 0.034, 0.044, 0x707777, 'stainless');
+    // Real waste and hand-wash bowls under the cleanable ceiling light.
+    const sink = x0 + 3.02, wash = face + 0.372;
+    W.box(sink, 3.035, face + 0.82, 1.24, 0.03, 0.285, steel, 'powder');
+    W.box(sink, 3.017, face + 0.82, 1.2, 0.006, 0.238, hdr(0xfff4de, 1.85), 'light');
+    const deck = new THREE.Shape(rect(end - start, 0.68, centreRun, -face - 0.34).map(([x, y]) => new THREE.Vector2(x, y)));
+    for (const [x, w, d] of [[sink - 0.65, 0.38, 0.33], [sink, 0.57, 0.422]]) {
+      const hole = new THREE.Path();
+      hole.absellipse(x, -wash, w / 2 - 0.011, d / 2 - 0.011, 0, 2 * PI);
+      deck.holes.push(hole);
+      W.turn(prof([0.5, 0], [0.478, 0.005], [0.438, 0], [0.36, -0.162], [0.325, -0.176], [0, -0.176]),
+        x, 1.008, wash, steel, 'stainless', 12, { sx: w, sz: d });
+      W.rod([x, 0.832, wash], [x, 0.835, wash], 0.024, iron, 'metal', 8);
+      W.pipe([[x, 1.008, face + 0.08], [x, 1.345, face + 0.08], [x, 1.388, face + 0.157],
+        [x, 1.36, face + 0.296], [x, 1.302, face + 0.306]], 0.013, steel, 'stainless', 6, 9);
+    }
+    W.add(new THREE.ExtrudeGeometry(deck, { depth: 0.017, curveSegments: 6, bevelEnabled: false })
+      .rotateX(-PI / 2).translate(0, 0.991, 0), steel, 'stainless');
+    W.box(sink - 0.371, 1.122, face + 0.34, 0.006, 0.228, 0.64, steel, 'stainless');
+    // Ladles hang within arm's reach on a rail across the splashback.
+    const wall = face + 0.107;
+    W.rod([centre - 1.32, 1.828, wall], [centre + 1.32, 1.828, wall], 0.012, 0x777c7c, 'stainless', 8);
+    for (const x of [centre - 1.27, centre, centre + 1.27])
+      W.rod([x, 1.828, face + 0.016], [x, 1.828, wall], 0.01, 0x777c7c, 'stainless', 6);
+    for (const [dx, drop, r] of [[-0.48, 0.286, 0.047], [-0.32, 0.316, 0.061], [0.77, 0.276, 0.052]]) {
+      const x = centre + dx, base = 1.828 - drop;
+      W.pipe([[x, 1.792, wall - 0.019], [x, 1.848, wall - 0.014], [x, 1.844, wall + 0.02], [x, base, wall + 0.044]],
+        0.007, 0x50575a, 'stainless', 5, 9);
+      W.turn(prof([0, 0], [r * 0.77, r * 0.18, 1], [r, r * 0.69], [r * 0.92, r * 0.69],
+        [r * 0.69, r * 0.23, 1], [0, r * 0.09]), x, base - r * 0.61, wall + 0.044 + r * 0.94, steel, 'stainless', 10);
+    }
+    // Lidded stock pot, two wire baskets on a boiling well, pan handles
+    // within reach of the cook. Keep the rest of the worktop free.
+    const pot = centre + 0.16, hot = face + 0.396;
+    W.box(centre + 0.56, 1.054, hot, 1.496, 0.092, 0.55, 0x525c60, 'stainless');
+    W.turn(prof([0.17, 0], [0.176, 0.021], [0.176, 0.302], [0.182, 0.307], [0.16, 0.326], [0, 0.344]),
+      pot, 1.1, hot, steel, 'stainless', 18);
+    W.rod([pot, 1.444, hot], [pot, 1.475, hot], 0.032, iron, 'powder', 10);
+    for (const e of sides) W.box(pot + 0.2 * e, 1.34, hot, 0.067, 0.023, 0.081, iron, 'powder');
+    for (const x of [pot + 0.47, pot + 0.68]) {
+      W.turn(prof([0.082, 0], [0.088, 0.068], [0.081, 0.068], [0.076, 0.012]), x, 1.1, hot, steel, 'stainless', 12);
+      W.turn(prof([0.076, 0], [0, 0]), x, 1.112, hot, iron, 'powder', 12);
+      W.rod([x, 1.15, hot + 0.08], [x, 1.374, hot + 0.19], 0.011, 0x694128, 'wood', 6);
+    }
+    // Nested bowls are at the expediter's end of the pass.
+    const bowls = prof([0.045, 0], [0.046, 0.006], [0.094, 0.064, 1], [0.103, 0.091], [0.092, 0.091],
+      [0.103, 0.12], [0.092, 0.12], [0.103, 0.149], [0.092, 0.149], [0.103, 0.178], [0.098, 0.178],
+      [0.074, 0.121, 1], [0.044, 0.099], [0, 0.097]);
+    W.turn(bowls, left + 0.194, 1.18, zb - 0.081, 0xe1ddd3, 'enamel', 16);
+    // Recess crockery into the dry end. A projecting shelf would take
+    // nearly a third of the server's aisle at shoulder height.
+    const dry = rackA + 0.62, deep = zb - 0.274;
+    W.box(dry, 1.55, deep, 1.24, 0.716, 0.02, trim, 'wood');
+    for (const x of [rackA, rackB]) W.box(x, 1.55, zb - 0.098, 0.024, 0.716, 0.332, trim, 'wood');
+    for (const y of [1.204, 1.896]) W.box(dry, y, zb - 0.098, 1.216, 0.024, 0.332, 0x634431, 'wood');
+    // Water server, spout, lid and insulated handle. Small ceramic cups
+    // stand inverted in two rows away from the clean bowls.
+    const jug = rackA + 0.175, y0 = 1.216, q = zb - 0.097;
+    W.turn(prof([0.078, 0], [0.079, 0.196], [0.063, 0.236], [0.058, 0.24]), jug, y0, q, steel, 'stainless', 12);
+    W.turn(prof([0.061, 0], [0.065, 0.028], [0.042, 0.038], [0, 0.038]), jug, y0 + 0.24, q, iron, 'powder', 12);
+    W.pipe([[jug + 0.058, y0 + 0.238, q], [jug + 0.122, y0 + 0.22, q], [jug + 0.123, y0 + 0.134, q],
+      [jug + 0.072, y0 + 0.093, q]], 0.012, iron, 'powder', 6, 10);
+    W.rod([jug - 0.052, y0 + 0.242, q], [jug - 0.095, y0 + 0.268, q], 0.021, iron, 'powder', 7, 0.012);
+    for (let j = 0; j < 6; j++) W.turn(prof([0.04, 0], [0.029, 0.078], [0.023, 0.081], [0, 0.081]),
+      dry - 0.16 + (j % 3) * 0.097, y0, q + (j < 3 ? 0.052 : -0.052), 0xe2ded4, 'enamel', 9);
+    W.turn(bowls, rackB - 0.219, y0, q, 0xe1ddd3, 'enamel', 16);
+  }
+
+  // One caddy per adjacent pair. Leave space for a bowl and the counter
+  // service itself. Chopsticks, table soy, chilli oil and a lid.
+  function noodleCaddy(W, x, top, z, side) {
+    W.box(x, top + 0.006, z, 0.316, 0.012, 0.138, 0x35241c, 'wood');
+    const y = top + 0.012, jar = x - side * 0.093;
+    W.turn(prof([0.049, 0], [0.054, 0.112], [0.047, 0.112], [0, 0.105]), jar, y, z, 0x272625, 'enamel', 10);
+    for (let i = 0; i < 12; i++) {
+      const u = sin(i * 5.02) * (0.016 + 0.003 * (i % 5));
+      const v = cos(i * 5.02) * (0.016 + 0.003 * (i % 5));
+      W.rod([jar + u, y + 0.104, z + v], [jar + u * 1.51, y + 0.23 + 0.006 * (i % 3), z + v * 1.55], 0.0038, 0xc59d68, 'wood', 4);
+    }
+    W.turn(prof([0.037, 0], [0.038, 0.021], [0.022, 0.107], [0.017, 0.118]), x, y, z, 0x322324, 'glass', 10);
+    W.rod([x, y + 0.118, z], [x, y + 0.143, z], 0.026, 0x922b23, 'enamel', 10);
+    W.box(x + side * 0.028, y + 0.139, z, 0.028, 0.008, 0.012, 0x922b23, 'enamel');
+    W.rod([x + side * 0.09, y, z], [x + side * 0.09, y + 0.057, z], 0.04, 0x84371e, 'glass', 10);
+    W.rod([x + side * 0.09, y + 0.057, z], [x + side * 0.09, y + 0.069, z], 0.041, 0x302820, 'powder', 10);
+  }
+
   function interior(b, x0, x1, door, mull) {
-    // The shop counter needs a clear working aisle behind it as well as
-    // room for a customer at the front. The mart extends 24 cm further back.
-    const W = S, zf = -0.14, zb = b.shop === 'mart' ? -2.98 : -2.74;
+    // Leave room for rear services at the laundry and a clear working
+    // aisle behind each counter. The kitchen extends beyond the pass.
+    const W = S, zf = -0.14, zb = b.shop === 'mart' || b.shop === 'wash' ? -2.98 : b.shop === 'noodle' ? -2.88 : -2.74;
     const cx = (x0 + x1) / 2, w = x1 - x0, lining = zf - 0.05, zm = (lining + zb) / 2;
     const floorY = FOOT + 0.004, ceiling = 3.05, clear = ceiling - floorY;
     const light = { mart: 0xfff4e6, wash: 0xeaf4ff, noodle: 0xffc27a, grill: 0xffe3b8 }[b.shop];
@@ -3123,6 +3361,8 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
         end - x0 + 0.06, 0.05, 0.9, 0xe6e6e2, 'laminate');
       tileFloor(W, x0, end, zb, back, floorY, tile, floorTint);
       grillKitchen(W, end, back + 0.04, floorY, ceiling);
+    } else if (b.shop === 'noodle') {
+      noodleKitchen(W, x0, x1, zb, floorY, ceiling, walls);
     } else W.box(cx, floorY + clear / 2, zb + 0.02, w - 0.04, clear, 0.04, walls, 'laminate');
     for (const e of [x0 + 0.026, x1 - 0.026]) W.box(e, floorY + 0.05, zm + 0.02, 0.012, 0.1, lining - zb - 0.04, 0x2a2a2a, 'laminate');
     // Keep panels out of the entrance fanlight and extractor duct.
@@ -3135,42 +3375,42 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     }
     if (b.shop === 'mart') mart(W, x0, x1, door, zf, zb, floorY);
     else if (b.shop === 'wash') {
-      for (let x = x0 + 0.9, i = 0; x < x1 - 1.4; x += 0.75, i++) {
-        const z = zb + 0.36;
-        // Rubber feet below the washer and a stacking kit below the dryer.
-        W.box(x, (floorY + 0.13) / 2, z, 0.61, 0.13 - floorY, 0.56, 0x191c20, 'rubber');
-        W.box(x, 0.58, z, 0.68, 0.9, 0.62, 0xf1f3f3, 'enamel', 0.03);
-        W.box(x, 1.0525, z, 0.66, 0.045, 0.59, 0xb8bcbf, 'metal', 0.006);
-        W.box(x, 0.98, z + 0.311, 0.6, 0.08, 0.01, 0x2b3238, 'enamel');
-        W.box(x + 0.18, 0.98, z + 0.317, 0.08, 0.03, 0.004, hdr(i % 3 ? 0x6bffb0 : 0xff5a3a, 1.4), 'light');
-        W.add(new THREE.TorusGeometry(0.19, 0.03, 4, 12).translate(x, 0.6, z + 0.315), 0xd5dadd, 'metal');
-        W.rod([x, 0.6, z + 0.3], [x, 0.6, z + 0.33], 0.17, hdr(0x9fc6da, i % 2 ? 0.75 : 0.35), 'light', 18);
-        W.box(x, 1.5, z, 0.68, 0.85, 0.62, 0xe9eced, 'enamel', 0.03);
-        W.add(new THREE.TorusGeometry(0.2, 0.025, 4, 12).translate(x, 1.5, z + 0.315), 0xd5dadd, 'metal');
-        W.rod([x, 1.5, z + 0.3], [x, 1.5, z + 0.33], 0.18, 0x2a3440, 'glass', 18);
+      laundryBank(W, x0, x1, zb, floorY);
+      const start = door + 0.72, end = x1 - 1.46, split = end - 1.48;
+      W.box((start + split) / 2, 0.57, zf - 0.6, split - start, 0.06, 0.4, 0x8b6a45, 'wood', 0.01);
+      for (let x = start + 0.15; x < split; x += 0.65)
+        W.box(x, (floorY + 0.54) / 2, zf - 0.6, 0.04, 0.54 - floorY, 0.3, 0x30363a, 'metal');
+      // A separate folding table at the end away from the entrance.
+      // Keep the frame inside the edges of the wipeable laminate top.
+      const table = end - 0.66, run = zf - 0.4725, apron = floorY + 0.872;
+      W.box(table, apron + 0.014, run, 1.32, 0.028, 0.635, 0xd7d6cb, 'laminate', 0.006);
+      for (const e of sides) {
+        W.box(table, apron - 0.022, run + e * 0.249, 1.172, 0.044, 0.026, 0x606668, 'powder');
+        W.box(table + e * 0.571, apron - 0.022, run, 0.03, 0.044, 0.472, 0x606668, 'powder');
+        for (const f of sides) {
+          const x = table + e * 0.571, z = run + f * 0.245;
+          W.box(x, floorY + 0.42, z, 0.03, 0.816, 0.03, 0x606668, 'powder');
+          W.box(x, floorY + 0.006, z, 0.033, 0.012, 0.033, 0x27272a, 'rubber');
+        }
       }
-      const start = door + 0.72, end = x1 - 1.5;
-      W.box((start + end) / 2, 0.57, zf - 0.6, end - start, 0.06, 0.4, 0x8b6a45, 'wood', 0.01);
-      for (let x = start + 0.15; x < end; x += 0.65) W.box(x, (floorY + 0.54) / 2, zf - 0.6, 0.04, 0.54 - floorY, 0.3, 0x30363a, 'metal');
-      W.card(lit, 'laundry', x1 - 0.8, 1.68, zb + 0.041, 0.9, 0.9, undefined, 0.8);
+      W.card(lit, 'laundry', x1 - 0.535, 1.68, zb + 0.041, 0.774, 0.774, undefined, 0.8);
       // Self-service after dark. Bolt the changer to the tiled back
       // wall, with a note slot and a recessed tray below the display.
-      W.box(x1 - 0.8, 0.79, zb + 0.17, 0.5, 0.7, 0.26, 0x2e5c8a, 'enamel', 0.02);
-      W.card(lit, 'change', x1 - 0.8, 1.01, zb + 0.301, 0.2, 0.1);
-      W.box(x1 - 0.8, 0.88, zb + 0.305, 0.18, 0.018, 0.01, 0x181b21, 'metal');
-      W.box(x1 - 0.8, 0.6, zb + 0.303, 0.24, 0.11, 0.006, 0x181b21, 'metal');
-      W.box(x1 - 0.8, 0.545, zb + 0.34, 0.26, 0.018, 0.08, 0x777e83, 'stainless');
+      W.box(x1 - 0.535, 0.79, zb + 0.17, 0.5, 0.7, 0.26, 0x2e5c8a, 'enamel', 0.02);
+      W.card(lit, 'change', x1 - 0.535, 1.01, zb + 0.301, 0.2, 0.1);
+      W.box(x1 - 0.535, 0.88, zb + 0.305, 0.18, 0.018, 0.01, 0x181b21, 'metal');
+      W.box(x1 - 0.535, 0.6, zb + 0.303, 0.24, 0.11, 0.006, 0x181b21, 'metal');
+      W.box(x1 - 0.535, 0.545, zb + 0.34, 0.26, 0.018, 0.08, 0x777e83, 'stainless');
     } else if (b.shop === 'noodle') {
       // A six-seat counter with three lamps. Leave the entry and the
       // aisle behind the seats clear. The back bar starts past the door.
-      const start = door + 1.04, end = x1 - 0.36, centre = (start + end) / 2;
-      const length = end - start, pitch = length / 6, top = 1.18, counterZ = zb + 1.11;
-      for (let x = x0 + 0.1; x < x1; x += 0.12) W.box(x, 1.6, zb + 0.055, 0.06, 2.2, 0.03, jitter(0x8a5a34, 0.1), 'wood');
+      const start = door + 1.18, end = x1 - 0.36, centre = (start + end) / 2;
+      const length = end - start, pitch = length / 6, top = 1.18, counterZ = zb + 1.25;
       wallMenu(W, 'menu', centre, zb + 0.07, 2.60, 0.424, 0x3a3029);
       W.box(centre, (floorY + top - 0.06) / 2, counterZ - 0.055, length - 0.12, top - 0.06 - floorY, 0.42, 0x3a2418, 'wood', 0.02);
       W.box(centre, top - 0.03, counterZ, length, 0.06, 0.66, 0x8a5a34, 'wood', 0.008);
       for (let i = 0; i < 6; i++) {
-        const x = start + (i + 0.5) * pitch, z = zb + 1.64;
+        const x = start + (i + 0.5) * pitch, z = counterZ + 0.53;
         W.turn(prof([0.17, 0], [0.18, 0.015], [0.03, 0.03], [0.022, 0.03], [0.022, 0.62], [0.17, 0.64], [0.17, 0.68], [0, 0.68]), x, floorY, z, 0x2a2a2a, 'metal', 14);
         W.add(new THREE.TorusGeometry(0.15, 0.008, 4, 16).rotateX(PI / 2).translate(x, floorY + 0.26, z), 0x9a9a9a, 'metal');
         W.rod([x - 0.15, floorY + 0.26, z], [x + 0.15, floorY + 0.26, z], 0.007, 0x9a9a9a, 'metal', 6);
@@ -3183,11 +3423,10 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
           W.rod([lamp, ceiling, counterZ], [lamp, 2.38, counterZ], 0.004, 0x222222, 'metal', 4);
           W.turn(prof([0.16, 0], [0.15, 0.02], [0.05, 0.16], [0.02, 0.18], [0, 0.18]), lamp, 2.2, counterZ, 0x1b1b1b, 'enamel', 14);
           W.turn(prof([0, 0.005], [0.158, 0.005]), lamp, 2.2, counterZ, hdr(0xffb36b, 2.6), 'light', 12);
-          W.turn(prof([0.04, 0], [0.09, 0.025, 1], [0.1, 0.06], [0.095, 0.065], [0.08, 0.02], [0, 0.01]), x, top, counterZ + 0.12, 0xeee6d6, 'enamel', 14);
-          for (const e of sides) W.rod([x - 0.12, top + 0.069, counterZ + 0.12 + e * 0.008],
-            [x + 0.12, top + 0.069, counterZ + 0.12 + e * 0.008], 0.004, 0x5a3a20, 'wood', 4);
+          noodleCaddy(W, lamp + (i === 2 ? -0.044 : 0.046), top, counterZ - 0.045, i === 2 ? -1 : 1);
         }
       }
+      paymentPad(W, start + 0.121, counterZ + 0.135, top);
       // Split doorway curtain, threaded onto the inside rail.
       W.rod([door - 0.5, 2.6, zf - 0.82], [door + 0.5, 2.6, zf - 0.82], 0.013, 0x1f2229, 'metal', 8);
       for (const e of sides) W.rod([door + e * 0.48, ceiling, zf - 0.82], [door + e * 0.48, 2.6, zf - 0.82], 0.008, 0x1f2229, 'metal', 6);
@@ -3213,15 +3452,15 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     W.card(lit, key, x, 2.40, wall + 0.037, w, h);
   }
 
-  function paymentPad(W, px, pz) {
+  function paymentPad(W, px, pz, top = 1.02) {
     // Cable through the swivel stand, chip slot below the PIN pad.
     const ink = 0x161b20, tilt = -0.91;
-    W.rod([px, 1.02, pz], [px, 1.108, pz], 0.042, ink, 'laminate', 8, 0.019);
-    W.box(px, 1.12, pz, 0.094, 0.179, 0.042, 0x313a46, 'laminate', 0.008, 0, tilt);
+    W.rod([px, top, pz], [px, top + 0.088, pz], 0.042, ink, 'laminate', 8, 0.019);
+    W.box(px, top + 0.1, pz, 0.094, 0.179, 0.042, 0x313a46, 'laminate', 0.008, 0, tilt);
     lit.shape('pinpad', new THREE.PlaneGeometry(0.081, 0.134).translate(0, -0.006, 0.022)
-      .rotateX(tilt).translate(px, 1.12, pz).applyMatrix4(W.m), undefined, 0.45);
+      .rotateX(tilt).translate(px, top + 0.1, pz).applyMatrix4(W.m), undefined, 0.45);
     W.add(new THREE.BoxGeometry(0.063, 0.002, 0.007).translate(0, -0.0905, 0)
-      .rotateX(tilt).translate(px, 1.12, pz), 0x08090a, 'laminate');
+      .rotateX(tilt).translate(px, top + 0.1, pz), 0x08090a, 'laminate');
   }
 
   // Half-size Gastronorm pans. Roll a lip round each corner, then
@@ -4300,11 +4539,13 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   }
   // The platform-edge tactile strip is drawn by the footway shader.
 
-  // ---- Street furniture: bins and bollards on their old footprints ----
+  // ---- Street furniture: bins and bollards ----
   const solid = (x, y, z, w, h, depth, surface = 'metal') =>
     level.box('metalDark', x, y, z, w, h, depth, { render: false, map: false, surface });
   const iron = 0x1c2124, gilt = 0xb8913e;
-  for (const x of [-26.6, -3.6]) {
+  // Clear the laundry door return and the catenary plate at x = −4.
+  // Leave access to the four bolts and the chemist's cash machine.
+  for (const x of [-27.1, -3.25]) {
     // Cast-iron litter bin: a moulded plinth, a fluted barrel, a gilt band,
     // the posting slot and a domed lid with a knob.
     const z = FACE - 0.55, T = (p, c, k, segs = 32, o) => d.add(lathe(p, segs, o).translate(x, FOOT, z), c, k);

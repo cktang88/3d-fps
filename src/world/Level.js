@@ -29,6 +29,7 @@ import { spawnRooms } from './SpawnZones.js';
 import { buildYardWalkway } from './YardWalkway.js';
 import { buildTransferHall } from './TransferHall.js';
 import { depotMasonry } from './DepotMasonry.js';
+import { officeLights, officeSoffits, stairRails } from './DepotSoffit.js';
 import { depotBarrier, depotFootprints } from './DepotBarrier.js';
 import { buildSidings } from './Sidings.js';
 import { prepareSkyRanges, prepareStaticBatch } from './StaticBatch.js';
@@ -466,7 +467,7 @@ export class Level {
    * Player collision and bot navigation share a smooth ramp along the stair pitch.
    */
   stairs(mat, x, z, dirAngle, width, rise, run, yBase = 0, opt = {}) {
-    const steps = Math.round(rise / 0.2);
+    const steps = opt.steps ?? Math.round(rise / 0.2);
     const sh = rise / steps, sr = run / steps;
     const fwd = V(Math.sin(dirAngle), 0, Math.cos(dirAngle));
     const side = V(fwd.z, 0, -fwd.x);
@@ -480,7 +481,7 @@ export class Level {
       const c = V(x, 0, z).addScaledVector(fwd, sr * (i + 0.5));
       if (!opt.open) {
         // Each tread exposes a different cut of the same material. Set
-        // the phase at its top edge so the 200 mm rise cannot repeat
+        // the phase at its top edge so successive risers do not show
         // the same five rows of damage down an entire flight.
         const seed = x*.173 + z*.249 + yBase*.357 + i;
         const u = seed*.754877666, v = seed*.569840291;
@@ -1251,9 +1252,7 @@ export class Level {
     slab(6.9, x1, 40.2, 43.85);
     slab(6.9, x1, 32.15, 33.1);
     slab(9.1, x1, 33.1, 40.2);
-    // Ceilings (plaster underside) for both floors.
-    this.box('ceilingTile', -3.5, F - 0.245, 38, 20.7, 0.01, 11.7, { map: false, nav: false, collide: false, uv: 10 });
-    this.box('ceilingTile', -2, F * 2 - 0.005, 38, 23.6, 0.01, 11.6, { map: false, nav: false, collide: false, uv: 10 });
+    officeSoffits(this, F);
     // Roof slab + parapet + coping.
     this.box('concrete', -2, F * 2 + 0.15, 38, 24.4, 0.3, 12.4, { map: false, nav: false });
     this.wall(ext, x0, z0, x1, z0, F * 2 + 0.3, 0.9, t);
@@ -1283,7 +1282,8 @@ export class Level {
 
     // The stair is visible from the upstairs aisle. One solid curb and rail protect the open edge.
     const detail = { map: false, nav: false, collide: false, uv: 1 };
-    this.stairs('concrete', 8, 33.1, 0, 2.2, F, 7.1, 0, { approach: 0.5, rail: true });
+    this.stairs('concrete', 8, 33.1, 0, 2.2, F, 7.1, 0, { approach: 0.5 });
+    stairRails(this, F);
     // Floor plates carry the rail. Only the 6 mm kick strip closes the base.
     this.box('steel',6.804,F+.078,36.2,.006,.15,8,detail);
     for (const h of [.55,1.029])
@@ -1320,23 +1320,8 @@ export class Level {
     this.prop('trashbag', -13.48, 43.4, 1.8, { y: tile, mount: true });
     officeSigns(this, F, t);
 
-    // Cool ceiling fluorescents. The fitting by shipping flickers.
-    for (const [x, z] of [[-9.4, 34.8], [-11, 40.7], [.4, 35.9], [-1, 41], [4, 41]]) {
-      this.fluoroLamp(x, z, 0, F - .285);
-      // Keep each task light in register with its diffuser. A short throw
-      // limits spill through the floor and into the stairwell.
-      const flicker = x === -1;
-      this.interiorLight(x, F - .43, z, 0xdbe8ff, flicker ? 10 : 8.5, 5.3, flicker);
-    }
-    for (const [x, z] of [[-9, 35], [2, 35], [2, 41], [8, 36.8]]) this.fluoroLamp(x, z, Math.PI / 2, 2 * F - 0.045);
-    // Upper floor: cool fluorescent wash in the east rooms, a warm work lamp hanging in the west room (warm/cool
-    // split leads the eye down the corridor), plus the sun pouring through the south windows (shafts below).
-    this.interiorLight(2, 2 * F - .22, 35, 0xdbe8ff, 12, 6);
-    this.interiorLight(-9, 2 * F - .22, 35, 0xdbe8ff, 10, 5.3);
-    this.interiorLight(2, 2 * F - .22, 41, 0xdbe8ff, 9, 5.3);
-    // One fitting over the open flight. The briefing table already has
-    // a pendant. Keep its warm pool inside that room.
-    this.interiorLight(8, 2*F-.24, 36.8, 0xe4f1ff, 22, 7.5);
+    officeLights(this, F);
+    // The briefing table keeps its own warm pendant.
     this.prop('hangLamp', -9.5, 40.95, 0.4, { y: 2 * F - 1.35, mount: true });
     this.interiorLight(-9.5, 2 * F - 1.55, 40.95, 0xffcf92, 8.4, 5.4);
     // Sun shafts through the south (sun-side) windows of both floors, short so they stop at the floor.

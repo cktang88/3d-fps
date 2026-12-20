@@ -3,6 +3,7 @@ import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { berthGates, deckHousing, powerUnits, screenZ, trackRuns } from './KeelLanes.js';
 import { intakeOffset } from './KeelBerths.js';
 import { shiftGear } from './KeelOperations.js';
+import { boardingRails } from './KeelBoarding.js';
 import { panelGrille } from './KeelVents.js';
 
 const sides = [-1,1], oxide = 0xa74630, amber = 0xe5a541, zinc = 0x82929d, iron = 0x28333b;
@@ -105,7 +106,8 @@ function gantry(d,x) {
         d.box(u,y,z,.096,.109,.065,zinc,'metal');
       }
       for(const s of sides) d.rod([x+s*.626,11.486,z],[x+s*.626,12.042,z],.0168,amber,'paint',6);
-      d.box(x-end*.649,11.843,z,.084,.084,.078,iron);
+      // Keep the latch plate inside the face of the fixed post.
+      d.box(x-end*.644,11.843,z,.072,.084,.078,iron);
     }
   }
   for(const s of sides) {
@@ -224,6 +226,7 @@ function iceway(d) {
 
 export function winterYard(d,plate) {
   iceway(d);
+  boardingRails(d,0,drift,variation);
   transferHeat(d);
   dockTracks(d);
   shiftGear(d,plate,powerUnits);
@@ -616,69 +619,8 @@ function berth(d,plate,s) {
     [x-s*.08,3.87,disconnect-s*1.04]],.021,iron,'metal',6,14);
 }
 
-// One bent 42.4 mm tube, with the ends returning to the shoes. Both
-// bends meet the inclined rail tangentially even on the steeper return.
-function handrail(d,x,z,run,yaw,color,finish) {
-  const slope=3.4/run, a=Math.atan(slope), r=.0212, turn=.097;
-  const point=(u,y)=>[x+u*Math.cos(yaw),y,z-u*Math.sin(yaw)];
-  const y0=1.1-turn*(1-Math.sin(a))/Math.cos(a);
-  const y1=4.5-turn*(1+Math.sin(a))/Math.cos(a);
-  for(const end of [false,true]) {
-    const arc=Math.PI/2+a;
-    const elbow=new THREE.TorusGeometry(turn,r,8,end ? 6 : 4,end ? arc : Math.PI-arc);
-    if(!end) elbow.rotateZ(arc);
-    const centre=point(end ? run-turn : turn,end ? y1 : y0);
-    d.add(elbow.rotateY(yaw).translate(...centre),color,finish);
-  }
-  const u=turn*(1-Math.sin(a)), v=run-turn*(1+Math.sin(a));
-  d.rod(point(u-.002,y0+turn*Math.cos(a)-.002*slope),
-    point(v+.002,y1+turn*Math.cos(a)+.002*slope),r,color,finish,8);
-  d.rod(point(0,.61),point(run,4.01),.01685,color,finish,8);
-  return f=>f===0 ? y0+.002 : f===1 ? y1+.002 : 1.1+3.4*f;
-}
-
 function stair(d,plate,s) {
-  // The east rail would pass through the cooler if hung off the
-  // stringer. Anchor each shoe 135 mm inboard, on top of a tread.
-  const railX=-9.12+1.365*s, going=6.5/17;
-  const post=handrail(d,railX,-10.6-going/2,16*going,Math.PI/2,zinc,'metal');
-  d.box(-9.12+1.503*s,1.635,-13.85,.032,.164,Math.hypot(3.4,6.5),iron,
-    'paint',0,0,Math.atan2(3.4,6.5));
-  for (const i of [0,3,6,10,13,16]) {
-    const z=-10.6-going*(i+.5), y=.2*(i+1);
-    d.rod([railX,y,z],[railX,post(i/16),z],.0212,zinc,'metal',8);
-    d.box(railX,y+.005,z,.096,.018,.102,iron);
-    d.rod([railX,y+.012,z],[railX,y+.056,z],.0265,zinc,'metal',8);
-  }
-  // On the two main flights each post shoe bites into the end
-  // of its tread without reducing the navigable stair width.
-  for(const t of sides) {
-    const z=-21+t*2.95;
-    const top=handrail(d,19.5*s,z,8.5,s>0 ? Math.PI : 0,amber,'paint');
-    // Sloping cheeks collect the post brackets below the tread ends.
-    const len=Math.hypot(8.5,3.4), turn=-s*Math.atan(.4);
-    d.box(15.25*s,1.606,z-.046*t,len,.181,.014,iron,'paint',0,0,0,turn);
-    d.box(15.25*s,1.521,z-.034*t,len,.012,.043,zinc,'metal',0,0,0,turn);
-    for(let i=0;i<=6;i++) {
-      const x=s*(19.5-i*8.5/6);
-      const tread=Math.min(17,1+Math.floor(i*17/6))*.2;
-      d.rod([x,tread-.021,z],[x,top(i/6),z],.0212,amber,'paint',8);
-      d.box(x,tread-.014,z-t*.044,.126,.022,.158,iron);
-      d.box(x,tread-.067,z-t*.05,.114,.099,.021,iron);
-      d.rod([x,tread-.012,z],[x,tread+.051,z],.0265,zinc,'metal',8);
-    }
-    for(let i=0;i<17;i++) {
-      const x=(19.234-i*.5)*s;
-      // Wind scoops clean pockets along the exposed rail, while the
-      // bank facing the glacier retains more snow. Keep the centre open.
-      const pack=variation(x*.69,z)+.43*variation(x*2.16,z-.7)-.16*t;
-      if(pack<.057) continue;
-      // Seat the low cap inside the scuffed, partly melted crust at
-      // the rail. Avoid isolated pockets along the walking line.
-      const width=.127+.256*pack;
-      drift(d,x-.034*s,.2*(i+1),z-t*(.081+width*.491),.347,width,.031+.047*pack);
-    }
-  }
+  boardingRails(d,s,drift,variation);
   // The climbable shelf is shielded by insulated refrigeration panels.
   // All vents and piping sit against the cladding, below the shelf edge.
   const z=-26.77;

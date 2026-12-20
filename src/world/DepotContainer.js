@@ -166,13 +166,40 @@ export function locks(layer, {world,open,enamel=0x797d76}) {
   const cam=cast([[-17,-22],[48,-17],[48,-12],[17,-10],[17,10],[48,12],[48,17],[-17,22]],33);
   const finger=cast([[-10,8.5],[10,8.5],[8,45],[-8,45]],18,true).rotateX(right);
   const ear=cast([[-20,49],[20,49],[11,59.5],[-11,59.5]],20,true).rotateX(right);
+  // Broad peened heads. Eight points on the bearing seat taper to
+  // four across the shallow crown. Each pair of rim facets shares an
+  // upper bevel face. The open edge beds into the strap by 0.32–0.36 mm.
+  const head=(()=>{
+    const xyz=[],normals=[],tint=[],index=[];
+    // Seat radius is one unit. Vary the vertex normals across the
+    // return and darken only its contact with the backing plate.
+    for (const [n,r,z,s] of [[8,1,-.04,.98],[4,.68,.46,.12]]) {
+      for (let i=0;i<n;i++) {
+        const a=(i*2/n+.125)*Math.PI, x=Math.cos(a), y=Math.sin(a);
+        xyz.push(r*x,r*y,z);
+        const shade = n === 8 ? .59 : 1;
+        tint.push(shade,shade,shade);
+        normals.push(s*x,s*y,Math.sqrt(1-s*s));
+      }
+    }
+    for (let i=0;i<4;i++) {
+      const a=2*i, b=(a+2)%8, c=i+8, d=(i+1)%4+8;
+      index.push(a,a+1,c, a+1,b,d, a+1,d,c);
+    }
+    index.push(8,9,10,8,10,11);
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+    g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+    g.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
+    g.setIndex(index);
+    return g;
+  })();
   for (const k of sides) {
     const frame=world.clone().multiply(leafFrame(k,open));
     const fixed=open ? world.clone().multiply(leafFrame(k,false)) : frame;
     const add=(g,col,m=frame,finish='metal')=>layer.add(g.scale(.001,.001,.001).applyMatrix4(m),col,finish);
     const gasket=(x,y,z,w,h,d)=>add(new THREE.BoxGeometry(w,h,d).translate(x,y,z),0x252625,frame,'paint');
-    const rivet=(x,y,z,r,col=forged,n=4)=>add(new THREE.ConeGeometry(r,3.5,n,1,true,Math.PI/4)
-      .rotateX(right).translate(x,y,z+1.5),col);
+    const rivet=(x,y,z,r,col=forged)=>add(head.clone().scale(r,r,r).translate(x,y,z),col);
 
     // Each station gives distance along the fitting, width and depth
     // of both faces. Shift the back of a tight bend along its tangent.
@@ -211,7 +238,7 @@ export function locks(layer, {world,open,enamel=0x797d76}) {
         const w=h===1105?38:118;
         add(saddle.clone().scale(1,w,1).translate(u,h,0),nickel);
         for (const s of sides) for (const t of (w>40?[-44,44]:[0]))
-          rivet(u+34*s,h+t,16,6.5);
+          rivet(u+34*s,h+t,16,8.5);
       }
 
       for (const e of sides) {
@@ -227,7 +254,7 @@ export function locks(layer, {world,open,enamel=0x797d76}) {
       fold(u,y,turn,[
         [18,29,41,49],[59,29,41,49],[97,23,47,53.5],[345,26,47,53.5],[354,18,47,53.5],
       ],zinc);
-      rivet(u-25*k,y,53,8.5,zinc,6);
+      rivet(u-25*k,y,53,8,zinc);
       const catchX=u-190*k;
       fold(catchX,y,right,[
         [-58,33,11.5,16],[-37,33,11.5,16,-33],[-18,29,55,59.5],
@@ -235,8 +262,8 @@ export function locks(layer, {world,open,enamel=0x797d76}) {
       fold(catchX,y,right,[
         [-16,23,55,59.5],[21,23,55,59.5,19],[37,33,11.5,16,33],[58,33,11.5,16],
       ],nickel);
-      rivet(catchX,y+47,16,8.5);
-      rivet(catchX,y-47,16,7.5,nickel);
+      rivet(catchX,y+47,16,9);
+      rivet(catchX,y-47,16,8.5,nickel);
     }
 
     // Reach over the fixed post first, then land on a pressed panel.

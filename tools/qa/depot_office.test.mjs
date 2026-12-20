@@ -272,7 +272,7 @@ test('the 6.3 bar needle and spindle sit between the printed scale and the rolle
 
 test('the rolled gauge lip keeps its circumferential grain through batching', () => {
   const {stainless}=airStation();
-  const rim=stainless.find(({geometry})=>geometry.userData.detailUV);
+  const rim=stainless.find(({geometry:g})=>g.type==='LatheGeometry' && g.userData.detailUV);
   assert.ok(rim);
   const g=rim.geometry, {uv,position}=g.attributes;
   const {segments,points}=g.parameters;

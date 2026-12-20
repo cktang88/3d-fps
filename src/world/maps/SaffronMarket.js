@@ -20,6 +20,41 @@ export function plank(level,x,y,z,w,h,depth) {
   level.mesh('wood',g.translate(x,y,z),{cast:false});
 }
 
+// Each board is cut from separate stock. The timber scan runs along U.
+// Keep the panel field upright even on a short, wide kick panel.
+export function doorBoard(d,center,yaw,w,h,depth,tint,raised=false) {
+  const g=d.box(...center,w,h,depth,tint,'wood',0,yaw);
+  const upright=h>w || raised, nx=sin(yaw), nz=cos(yaw);
+  const [x0,y,z0]=center;
+  const {position:p,normal:n}=g.attributes;
+  const uv=new THREE.BufferAttribute(new Float32Array(p.count*2),2);
+  const along=x0*.37+z0*.19+y*.61;
+  const across=(x0*nz-z0*nx)*.93+y*1.46+z0*.57;
+  for(let i=0;i<p.count;i++) {
+    const x=p.getX(i)-x0, z=p.getZ(i)-z0;
+    const v=x*nx+z*nz;
+    let a=x*nz-z*nx, b=p.getY(i)-y;
+    if(raised && v>0) {
+      // The field slopes back into the groove over a 16 mm bevel.
+      a-=Math.sign(a)*.016;
+      b-=Math.sign(b)*.016;
+      p.setXYZ(i,x0+a*nz+v*nx,y+b,z0-a*nx+v*nz);
+    }
+    if(!raised) {
+      if(n.getY(i)) b=v;
+      if(Math.abs(n.getX(i)*nz-n.getZ(i)*nx)>.5) a=v;
+    }
+    uv.setXY(i,along+(upright ? b : a)/1.38,across+(upright ? -a : b)/.74);
+  }
+  if (raised) {
+    // The back of the panel is buried in the timber of the leaf.
+    g.setIndex(new THREE.BufferAttribute(g.index.array.subarray(0,-6),1));
+    g.computeVertexNormals();
+  }
+  g.setAttribute('uv',uv);
+  g.userData.detailUV=true;
+}
+
 // The western weaving hall sits three metres downhill of the eastern one.
 export const soukZ = side => side < 0 ? 24 : 21;
 

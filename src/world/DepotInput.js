@@ -82,67 +82,145 @@ function cap(width,height) {
   return g;
 }
 
-// One continuous lower shell with a shallow seam and a deeper pocket at
-// the wheel. Sections in millimetres [z, half width, top, shoulder, sole].
+// Moulded upper and lower shell in millimetres. Each station describes
+// depth, half width, crown, shoulder above the dark parting strip and sole.
 export function mouseShell() {
-  const profile=[
-    [-56.5,0,13,13,13],[-56,6,14.4,12.2,9.8],[-55,11,15.8,12,7.1],
-    [-53,16,17,12,5],[-49,21,19,12,2.8],[-45,23.3,21.1,12.6,1.2],
-    [-42,24.4,22.7,13,.6],[-40,25,23.7,13.4,.34],[-37,25.8,25.2,14,.12],
-    [-32,26.9,27.8,14.8,.05],[-26,28,30.5,15.8,0],[-23,28.5,31.7,16.1,0],
-    [-20,28.9,32.8,16.6,0],[-18,29.1,33.5,17,0],[-9,30,36,18.6,0],
-    [0,30.7,37.5,19.8,0],[4,30.86,37.9,20.1,0],[8,31,38,20.4,0],
-    [13,30.9,37.8,20.4,0],[22,30,36,19.9,0],[31,28.1,32.6,18.4,0],
-    [39,24.9,27.8,16.6,.3],[46,20.3,22.1,14.4,.8],[51,15.1,17.9,12.6,2.2],
-    [54,10.4,15.1,11.3,4.2],[55.8,5.4,12.7,10.6,7],[56.5,0,10,10,10]
+  const stations=[
+    [-56.25,7.1,10.2,8.6,6.25],[-55.8,10.8,11.3,8.9,5.1],[-55,15,12.6,9.2,4.4],
+    [-53,19.5,14.65,10.4,2.6],[-49,23.55,18,12.8,1.35],[-45.4,25.1,20.66,14.8,.61],
+    [-44.4,25.5,21.32,15.32,.52],[-42.8,26,22.36,16.1,.39],[-41.8,26.31,23,16.6,.31],
+    [-40,26.82,24.12,17.44,.23],[-38.45,27.22,25,18.2,.16],
+    [-32,28.46,28.4,21.19,.02],[-29.55,28.91,29.55,22.23,0],[-26.5,29.4,30.9,23.43,0],
+    [-25.1,29.62,31.46,23.95,0],[-23.6,29.84,32.05,24.4,0],[-22.57,29.98,32.44,24.8,0],
+    [-20.55,30.21,33.15,25.46,0],[-18,30.44,33.96,26,0],[-9,30.89,36.1,27.5,0],
+    [0,31,37.48,27.86,0],[2.68,30.98,37.74,27.68,0],[3.34,30.97,37.8,27.62,0],[3.79,30.97,37.84,27.58,0],
+    [8,30.9,38,27.2,0],[13,30.65,37.88,26.8,0],[22,29.45,36.7,24.9,0],
+    [31,27.65,34.4,22.4,0],[39,24.58,30.65,19.92,.18],[43,22.3,28.1,18.66,.3],
+    [46,20.2,25.85,17.72,.54],[49,17.52,23.1,16.8,.94],[51,15.1,20.95,15.7,1.6],
+    [53,12.21,18.35,14,2.58],[54.5,9.34,15.96,12.7,3.92],[55.8,5.4,13.3,10.7,6.2]
   ];
   const pos=[], colors=[], idx=[];
-  const plastic=new THREE.Color(0x383b3d), edge=new THREE.Color(0x25282a);
-  const dark=new THREE.Color(0x101214), lower=new THREE.Color(0x2d3031);
+  const plastic=new THREE.Color(0x404244), edge=new THREE.Color(0x26292b);
+  const dark=new THREE.Color(0x0b0d0e), lower=new THREE.Color(0x383c3f);
   function vertex(x,y,z,c) {
     colors.push(c.r,c.g,c.b);
     pos.push(.001*x,.001*y,.001*z);
     return pos.length/3-1;
   }
-  let first=vertex(0,13,-56.5,edge), previous=0, count;
-  for (const [z,w,h,s,b] of profile.slice(1,-1)) {
-    const split=1-THREE.MathUtils.smoothstep(z,0,5);
-    const slot=THREE.MathUtils.smoothstep(z,-42,-37)*(1-THREE.MathUtils.smoothstep(z,-23,-18));
-    const gap=.16+split*.16+slot*4.28, recess=.66*split+slot*6.8;
-    const side=[
-      [gap*.8,h-recess,split ? dark : plastic],
-      [gap,h-.27*split,split ? dark : plastic],
-      [gap+.54,h-.06,plastic]
-    ];
-    for (let j=1;j<=7;j++) {
-      const a=j*Math.PI/14;
-      side.push([gap+.54+(.967*w-gap-.54)*Math.sin(a),s+(h-s)*Math.cos(a),plastic]);
+  const smooth=THREE.MathUtils.smoothstep;
+  const first=vertex(0,8.4,-56.5,edge);
+  let previous=0, count;
+  for (const [z,w,h,s,base] of stations) {
+    // The slit between the two clickers stops just aft of halfway.
+    // Behind it every sample follows a single smooth crown.
+    const split=1-smooth(z,2.69,3.34), dz=Math.abs(z+34);
+    const round=(r,run)=>Math.sqrt(Math.max(0,r*r-Math.max(0,dz-run)**2));
+    const inside=Math.max(.30,round(4.6,z<-34 ? 5.2:4.4)), outside=Math.max(1.26,round(6.8,4.65));
+    const collar=smooth(outside,1.26,2.85);
+    // Undercut behind the rubber wheel. Its entire sweep is inside
+    // the shell, with a narrower opening at finger level.
+    const well=smooth(z,-45.4,-42.8)*(1-smooth(z,-20.55,-18));
+    const r=.967*w;
+    const crown=x=>s+(h-s)*Math.sqrt(Math.max(0,1-(x/r)**2));
+    const side=[];
+    const add=(x,d,tone)=>side.push([x,crown(x)-d*split,split?tone:plastic]);
+    add(.167+3.74*well,1.21+well*(h-9.1),dark);
+    add(.213+4.10*well,1.09+well*.25,dark);
+    add(inside-.036,.83+collar*.14,dark);
+    add(inside+.055,.173+collar*.235,edge);
+    add(inside+.295,.027+collar*.146,collar?edge:plastic);
+    add(outside-.376,.155*collar,collar?edge:plastic);
+    add(outside-.1,.32*collar,collar?dark:plastic);
+    add(outside+.224,.015*collar,plastic);
+    const angle=Math.asin((outside+.224)/r);
+    for (let k=1;k<=6;k++) {
+      const t=angle+(Math.PI/2-angle)*k/6;
+      side.push([r*Math.sin(t),s+(h-s)*Math.cos(t),plastic]);
     }
-    // Follow the parting line between the switch shell and base all the
-    // way around the tail. Adjacent stations share the actual edge.
-    for (const [k,t,c] of [[.944,.955,dark],[.949,.847,dark],[.994,.73,lower],
-      [1,.5,lower],[.963,.23,lower],[.853,.025,edge],[.73,0,dark]])
-      side.push([k*w,b+t*(s-b),c]);
+    // Rolled edge over a return strip, smooth lower flanks and flat sole.
+    const line=s-Math.min(4.45-2.15*smooth(z,-18,12)+1.64*smooth(z,24,46),.38*(s-base));
+    for (const [k,y,c] of [[.952,s-.22,dark],[.947,line+.25,dark],[.981,line,edge],
+      [1,base+(line-base)*.72,lower],
+      [.967,base+(line-base)*.12,lower],[.901,base+.035,edge],[.762,base,dark]])
+      side.push([k*w,y,c]);
     const start=pos.length/3;
     for (const [x,y,c] of side) vertex(x,y,z,c);
-    for (let j=side.length-1; j>=0; j--) {
-      const [x,y,c]=side[j];
+    for (let i=side.length-1; i>=0; i--) {
+      const [x,y,c]=side[i];
       vertex(-x,y,z,c);
     }
     count=side.length*2;
-    for (let j=0; j<count; j++) {
-      const k=(j+1)%count;
-      if (!previous) idx.push(first,start+j,start+k);
-      else idx.push(previous+j,start+j,previous+k, previous+k,start+j,start+k);
+    for (let i=0; i<count; i++) {
+      const k=(i+1)%count;
+      if (!previous) idx.push(first,start+i,start+k);
+      else idx.push(previous+i,start+i,previous+k, previous+k,start+i,start+k);
     }
     previous=start;
   }
-  const last=vertex(0,10,56.5,edge);
+  const last=vertex(0,9.4,56.5,edge);
   for (let j=0;j<count;j++) idx.push(last,previous+(j+1)%count,previous+j);
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   g.setIndex(idx);
+  g.computeVertexNormals();
+  // A very short pair of stations closes the switch gap. Area-weighted
+  // triangles there would print a highlight across the whole case.
+  // Along the flanks average the two unit tangents of the mould instead.
+  const {position,normal}=g.attributes;
+  const across=new THREE.Vector3(), along=new THREE.Vector3(), tmp=new THREE.Vector3();
+  const delta=(v,a,b)=>v.fromBufferAttribute(position,b).sub(tmp.fromBufferAttribute(position,a));
+  const before=new THREE.Vector3();
+  for(let i=1;i<stations.length-1;i++) for(let j=8;j<count-8;j++) {
+    const k=1+i*count+j;
+    delta(across,k-1,k+1);
+    delta(before,k-count,k).normalize();
+    delta(along,k,k+count).normalize().add(before);
+    along.cross(across).normalize();
+    normal.setXYZ(k,along.x,along.y,along.z);
+  }
+  return g;
+}
+
+// Broad centre on a small rubber tyre. A rounded shoulder falls away
+// on each side. Only the arc under the fingertip needs moulded lands.
+function scrollWheel() {
+  const p=[],col=[],index=[];
+  const tyre=new THREE.Color(0x35393b);
+  const pitch=2*Math.PI/32, ridges=12, hidden=10, rings=ridges*3+hidden;
+  const profile=[[-3.65,-1.27],[-3.47,-.58],[-2.61,-.15],[0,0],[2.61,-.15],[3.47,-.58],[3.65,-1.27]];
+  function section(angle,cut) {
+    const tint=tyre.clone().multiplyScalar(cut ? .32 : 1), row=p.length/3;
+    for(const [dx,dy] of profile) {
+      const r=10.7+dy-cut*.27;
+      p.push(dx*.001,(20.52+r*Math.cos(angle))*.001,(-31.45+r*Math.sin(angle))*.001);
+      col.push(tint.r,tint.g,tint.b);
+    }
+    for(let i=0;i<profile.length-1;i++) {
+      const j=row+i, k=(row+profile.length)%(profile.length*rings)+i;
+      index.push(j,k,j+1,j+1,k,k+1);
+    }
+  }
+  for(let i=-8;i<ridges-8;i++) {
+    section((i-.16)*pitch,0);
+    section(i*pitch,1);
+    section((i+.16)*pitch,0);
+  }
+  for(let i=0;i<hidden;i++) section((ridges-8+i*(32-ridges)/hidden)*pitch,0);
+  for (const k of [0,profile.length-1]) {
+    const hub=p.length/3;
+    p.push((k===0 ? -1:1)*.00365,.02052,-.03145);
+    col.push(.015,.017,.018);
+    for (let i=0;i<rings;i++) {
+      const a=i*profile.length+k, b=(i+1)%rings*profile.length+k;
+      if(k===0) index.push(hub,b,a);
+      else index.push(hub,a,b);
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  g.setIndex(index);
   g.computeVertexNormals();
   return g;
 }
@@ -150,18 +228,9 @@ export function mouseShell() {
 function mouse(solid, frame) {
   const piece=(g,col)=>solid.add(g.applyMatrix4(frame),col,'laminate');
   piece(mouseShell(),0xffffff);
-  const wheel=new THREE.CylinderGeometry(.0098,.0098,.0067,72);
-  const p=wheel.attributes.position;
-  // The shallow lands run across the rubber tyre, never out past its rim.
-  for (let j=0;j<p.count;j++) {
-    const x=p.getX(j), z=p.getZ(j);
-    const k=1+.028*Math.cos(24*Math.atan2(x,z));
-    p.setXYZ(j,x*k,p.getY(j),z*k);
-  }
-  wheel.computeVertexNormals();
-  piece(wheel.rotateZ(Math.PI/2).translate(0,.0215,-.0305),0x292c2e);
-  piece(new THREE.CylinderGeometry(.0026,.0032,.009,10)
-    .rotateX(Math.PI/2).translate(0,.0137,-.0555),0x1e2021);
+  piece(scrollWheel(),0xffffff);
+  piece(new THREE.CylinderGeometry(.00284,.0023,.008,12)
+    .rotateX(Math.PI/2).translate(0,.0068,-.0568),0x222526);
 }
 
 export function inputDevices(solid,desk,slab,inset) {
@@ -183,12 +252,117 @@ export function inputDevices(solid,desk,slab,inset) {
   const cable=(pts,r)=>solid.pipe(pts.map(p=>point(...p)),r,0x191c1c,'laminate',6,pts.length*3);
   cable([[.13,.007,.116],[.11,.0025,.074],[.027,.0023,-.029],
     [.014,.0024,-.173],[.032,.006,-.296]],.00215);
-  splitTop(slab(.54,.0018,.17,.174,.0036,.216,0x374144,'laminate',.0017));
-  const frame=new THREE.Matrix4().makeRotationY(yaw-.087).setPosition(...point(.542,.0036,.18));
+  const frame=new THREE.Matrix4().makeRotationY(yaw-.087).setPosition(...point(.542,.002,.18));
+  pad(solid,point);
   mouse(solid,frame);
-  cable([[.546,.014,.132],[.55,.008,.109],[.545,.0055,.071],
-    [.537,.0023,.051],[.469,.0021,-.018],[.268,.002,-.044],
-    [.077,.0024,-.098],[.032,.006,-.296]],.0019);
+  mouseLead(solid,point,frame);
+}
+
+function mouseLead(solid,point,frame) {
+  const local=(y,z)=>new THREE.Vector3(0,y,z).applyMatrix4(frame);
+  const path=new THREE.CatmullRomCurve3([local(.0068,-.0598),local(.0067,-.065),local(.0058,-.072),
+    local(.0033,-.082), local(.002,-.092),
+    ...[[.55,.0039,.078],[.546,.00238,.059],[.53,.00185,.023],
+      [.491,.00175,-.017],[.429,.00175,-.034],[.273,.00174,-.049],
+      [.126,.00175,-.071],[.073,.00184,-.113],[.053,.00219,-.205],
+      [.05,.0056,-.257],[.049,.0072,-.273],[.045,.00285,-.285]]
+      .map(p=>new THREE.Vector3(...point(...p)))]);
+  // Allocate rings by curvature. Keep the deviation of the chords below
+  // 0.18 mm near the relief, around the stand and down into the grommet.
+  const cuts=[1,1,1,1,2,2,4,6,6,6,10,6,9,4,3,3], samples=[0];
+  for(const [i,n] of cuts.entries()) {
+    for(let k=1;k<=n;k++) samples.push((i+k/n)/cuts.length);
+  }
+  const segments=samples.length-1;
+  path.getUtoTmapping=t=>{
+    const u=t*segments;
+    return THREE.MathUtils.lerp(samples[Math.floor(u)],samples[Math.ceil(u)],u%1);
+  };
+  const lead=new THREE.TubeGeometry(path,segments,.00168,8);
+  solid.add(lead,0x1a1e20,'laminate');
+}
+
+// A 230 x 200 mm low-profile office mat. The rounded binding and
+// rubber backing meet the flat textile face around the entire edge.
+function pad(solid,point) {
+  const pos=[],col=[],idx=[],uv=[];
+  const profile=[[.007,0,0x1d2325],[.007,.00135,0x23292c],
+    [.0065,.00197,0x2d3438],[.0059,.00215,0x354043],[.0054,.002,0x242c2e]];
+  const count=24, last=profile.length-1;
+  for (const [j,[r,y,hex]] of profile.entries()) {
+    const tint=new THREE.Color(hex);
+    for (let i=0;i<count;i++) {
+      const q=Math.floor(i/6), a=(q+(i%6)/5)*Math.PI/2;
+      const u=(q===0||q===3 ? .108:-.108)+r*Math.cos(a);
+      const v=(q<2 ? .093:-.093)+r*Math.sin(a);
+      pos.push(...point(.551+u,y,.18+v));
+      col.push(tint.r,tint.g,tint.b);
+      if (j<last) {
+        const k=j*count+i, n=j*count+(i+1)%count;
+        idx.push(k,k+count,n,n,k+count,n+count);
+      } else uv.push(.5+u/.2268,.5-v/.1968);
+    }
+  }
+  const edge=new THREE.BufferGeometry();
+  edge.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  edge.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  edge.setIndex(idx);
+  edge.computeVertexNormals();
+  solid.add(edge,0xffffff,'laminate');
+  const top=new THREE.BufferGeometry(),face=[];
+  const plane=pos.slice(-count*3);
+  plane.push(...point(.551,.002,.18));
+  uv.push(.5,.5);
+  for(let i=0;i<count;i++) face.push(count,i,(i+count-1)%count);
+  top.setAttribute('position',new THREE.Float32BufferAttribute(plane,3));
+  top.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  top.setIndex(face);
+  top.computeVertexNormals();
+  const {level}=solid;
+  if(!level) return solid.add(top,0x394144,'laminate');
+  const cloth=level.mouseFabric??=matMaterial(level);
+  level.mesh(cloth,top,{cast:false});
+}
+
+// Fine cloth at approximately 0.34 mm between threads. Mips average
+// below a pixel. Share the texture and finish across the four desks.
+function matMaterial(level) {
+  const n=128, data=new Uint8Array(n*n*4);
+  let state=71027;
+  for(let y=0;y<n;y++) for(let x=0;x<n;x++) {
+    state=(Math.imul(state,1664525)+1013904223)>>>0;
+    const warp=((x>>1)+(y>>1))%2, high=warp ? x%2:y%2;
+    const fibre=177+high*31+((state>>>24)-127)*.29;
+    const i=4*(x+y*n);
+    data[i]=data[i+1]=data[i+2]=fibre;
+    data[i+3]=255;
+  }
+  const map=new THREE.DataTexture(data,n,n);
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.repeat.set(10.5,9.125);
+  map.magFilter=THREE.LinearFilter;
+  map.minFilter=THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;
+  map.anisotropy=4;
+  map.needsUpdate=true;
+  const m=new THREE.MeshStandardMaterial({name:'depot-office-fabric',map,color:0x414c50,roughness:.89});
+  level.mats.surfaceOf.set(m,'rubber');
+  level.mats.applyUnify(m,{grime:0,wet:0,rmin:.77,sat:1,contact:.35,streaks:0});
+  // A contact sample spans several pixels at wrist distance. Average
+  // the shadow between texels, tapering off before the atlas boundary.
+  const apply=m.onBeforeCompile, key=m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile=(sh,renderer)=>{
+    apply.call(m,sh,renderer);
+    sh.fragmentShader=sh.fragmentShader.replace('vec2 localBlock = texture2D(uContactMap, vContact).rg', `
+      vec2 uvMat = abs(vMapUv / vec2(10.5,9.125) - .5);
+      vec2 padStep = (.61 * (1. - smoothstep(.418,.465,max(uvMat.x,uvMat.y)))) / vec2(textureSize(uContactMap,0));
+      vec2 localBlock = .25 * (texture2D(uContactMap, vContact+padStep).rg +
+        texture2D(uContactMap, vContact-padStep).rg +
+        texture2D(uContactMap, vContact+vec2(padStep.x,-padStep.y)).rg +
+        texture2D(uContactMap, vContact+vec2(-padStep.x,padStep.y)).rg)`);
+  };
+  m.customProgramCacheKey=()=>key()+'|mat-area';
+  return m;
 }
 
 // Top and rim on a moulded slab meet at the same four vertices. The

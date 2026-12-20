@@ -4,7 +4,10 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { prepareStaticBatch } from './StaticBatch.js';
+import { sheetWidth, wrapStock } from './RoundStock.js';
 import { wireAA } from '../render/WireAA.js';
+
+const tiles = {...sheetWidth, stone:2.35, wood:1.72, oak:.6, veneer:1, flute:.288};
 
 const surfaces = {
   // Scan, metalness, roughness multiplier, relief, mean linear luminance, dry roughness floor.
@@ -176,7 +179,7 @@ export function combineDetail(parts, kind) {
     vertices += g.attributes.position.count;
     elements += g.index?.count ?? g.attributes.position.count;
   }
-  const tile = { metal: 0.86, wire: 0.86, paint: 1.34, enamel: 2.1, stone: 2.35, wood: 1.72, stainless: 0.12, oak: 0.6, veneer: 1, flute: 0.288 }[kind];
+  const tile = tiles[kind];
   const charts = tile ? new Uint8Array(elements / 3) : null;
   const ids = new Uint32Array(vertices * (tile ? 3 : 1));
   let base = 0, offset = 0, count = 0, fixedVertices;
@@ -194,15 +197,15 @@ export function combineDetail(parts, kind) {
       const i1 = g.index ? g.index.getX(j+1) : j+1;
       const i2 = g.index ? g.index.getX(j+2) : j+2;
       let axis = 0;
-      if (tile) {
+      if (tile && !(g.userData.detailUV && g.attributes.uv)) {
         a.fromBufferAttribute(p, i0);
         b.fromBufferAttribute(p, i1).sub(a);
         c.fromBufferAttribute(p, i2).sub(a);
         b.cross(c);
         const x = Math.abs(b.x), y = Math.abs(b.y), z = Math.abs(b.z);
         axis = y >= x && y >= z ? 1 : x > z ? 2 : 0;
-        charts[offset++] = axis;
       }
+      if (charts) charts[offset++] = axis;
       const start = base + axis * vertices;
       if (!ids[start+i0]) ids[start+i0] = ++count;
       if (!ids[start+i1]) ids[start+i1] = ++count;
@@ -333,12 +336,15 @@ export class DetailLayer {
       for (let i = group.start + 5; i < group.start + group.count; i += 3) g.index.setX(i, center);
     }
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, axis.normalize()));
-    return this.add(g.translate(center.x,center.y,center.z), color, kind);
+    g.translate(center.x,center.y,center.z);
+    if (segments>=8) wrapStock(g,sheetWidth[kind]);
+    return this.add(g,color,kind);
   }
 
   pipe(points, radius, color, kind = 'metal', radialSegments = 8, steps = points.length * 3) {
     const path = new THREE.CatmullRomCurve3(points.map(vec));
-    return this.add(new THREE.TubeGeometry(path, steps, radius, radialSegments), color, kind);
+    const g = new THREE.TubeGeometry(path, steps, radius, radialSegments);
+    return this.add(wrapStock(g,sheetWidth[kind]),color,kind);
   }
 
   bolt(x, y, z, radius, color, nx = 0, ny = 0, nz = 1) {

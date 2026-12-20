@@ -6,7 +6,7 @@ import { underpassBatten } from '../../src/world/maps/tideway.js';
 import { pierConduit, ticketMachine, wallPlant } from '../../src/world/maps/TidewayDetail.js';
 import { fareKeys } from '../../src/world/maps/TidewayPrint.js';
 import { recessedTicketMachine } from '../../src/world/maps/TidewayHall.js';
-import { bikeStands, lifebuoys } from '../../src/world/maps/TidewayPier.js';
+import { bikeStands, feederCabinet, lifebuoys } from '../../src/world/maps/TidewayPier.js';
 import { canvasDocument } from './depot_fixture.mjs';
 
 function bounds(g) {
@@ -16,6 +16,54 @@ function bounds(g) {
 const center = b => b.getCenter(new Vector3());
 const size = b => b.getSize(new Vector3());
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-5, a+' differs from '+b);
+
+test('the pier feeders have sealed ends, flush doors and service hardware on the aisle face', () => {
+  for (const [x,z,s,id] of [[21,-23.8,1,0], [-21,-23.8,-1,1], [-22.15,-15.5,-1,2]]) {
+    const d = new DetailLayer();
+    feederCabinet(d,x,z,s,id);
+    const meshes = [];
+    for (const [kind,parts] of d.batches) for (const {geometry} of parts) {
+      const m = new Mesh(geometry);
+      m.name = kind;
+      meshes.push(m);
+    }
+    const check = (origin, dir, distance, kind) => {
+      const ray = new Raycaster(new Vector3(...origin), new Vector3(...dir), 0, 0.15);
+      const hit = ray.intersectObjects(meshes, false)[0];
+      assert.equal(hit?.object.name, kind, 'first surface from '+origin);
+      near(hit.distance, distance);
+      near(hit.face.normal.dot(ray.ray.direction), -1);
+    };
+    assert.equal(d.batches.has('glass'), false);
+    assert.equal(d.batches.get('light').length, 2);
+    for (const {geometry,tint} of d.batches.get('light')) {
+      const dim = size(bounds(geometry));
+      assert.ok(tint.g > tint.r && tint.g > tint.b);
+      near(dim.x,.003); near(dim.y,.0206); near(dim.z,.0206);
+    }
+    for (const end of [-1,1]) {
+      // The lid, doors, rear and end sheets should meet the metal
+      // collision box. A shot mark can disappear behind a thicker skin.
+      const middle = end * .7;
+      const front = (u,y) => [x-s*.8, y, z+s*(middle+u)];
+      check([x,1.34,z+middle], [0,-1,0], .10, 'paint');
+      check([x,.62,z+end*1.5], [0,0,-end], .10, 'paint');
+      check([x+s*.8,.62,z+s*middle], [-s,0,0], .10, 'paint');
+      for (const u of [-.332,.332]) check(front(u,.62), [s,0,0], .10, 'paint');
+      check(front(0,.62), [s,0,0], .112, 'rubber');
+      check(front(.11,.962), [s,0,0], .089, 'light');
+      for (const y of [.362,.878]) {
+        // Inside the 7 mm square, the base is 4 mm behind the collar.
+        check(front(.068+.0034,y+.0034), [s,0,0], .096, 'rubber');
+        check(front(.068+.004,y), [s,0,0], .092, 'stainless');
+      }
+      for (const k of [-1,1]) {
+        const floor = z < -20 ? .0075 : 0;
+        check([x+k*.714,floor+.1,z+end*1.31], [0,-1,0], .091, 'metal');
+      }
+    }
+  }
+});
 
 test('the payment controls face approaching users and only the failed unit is dark', t => {
   const old = globalThis.document;
