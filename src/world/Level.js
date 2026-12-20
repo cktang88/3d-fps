@@ -491,7 +491,9 @@ export class Level {
         // Seat the ends on brackets carried back to the sloping channel.
         for (const k of [-1,1]) {
           const seat = c.clone().addScaledVector(side, k*(width/2-.013));
-          this.box(mat,seat.x,top-thick-.006,seat.z,.104,.012,sr*.78,detail);
+          // Let the weld enter the tread 3 mm. A flush underside
+          // otherwise aliases with the bracket when seen from below.
+          this.box(mat,seat.x,top-thick-.003,seat.z,.104,.012,sr*.78,detail);
         }
       }
     }
@@ -515,7 +517,7 @@ export class Level {
         this.beam(mat,a,b,.014,.229,{uv:1});
         const offset = fwd.clone().multiplyScalar(-rise).add(V(0,run,0)).normalize();
         for (const edge of [-1,1]) {
-          const q = offset.clone().multiplyScalar(.118);
+          const q = offset.clone().multiplyScalar(edge*.118);
           this.beam(mat,a.clone().add(q),b.clone().add(q),.066,.010,{uv:1});
         }
       }
