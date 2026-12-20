@@ -1,42 +1,47 @@
 # Caldera
 
-[Player-height comparisons and prompts](CALDERA_PHOTO.md) · [Independent review](PHOTO_REVIEW.md#caldera)
+[Station details and field checks](CALDERA_FIELD.md) · [Earlier player-height comparisons](CALDERA_PHOTO.md) · [Independent review](PHOTO_REVIEW.md#caldera)
 
 [Inspect cabinet details and maintenance wear](WEAR.md#caldera) · [Earlier surface pass](SURFACES.md#caldera)
 
-A flash-steam power station carved into a ridge of columnar basalt. The paired
-generators are the visual anchor. A break in the mountain roof lights their
-upper drums. Each leads to a different part of the station. Blue marks the
-outdoor heat exchangers, yellow the turbine hall, red the low boiler tunnel.
+A break in the basalt ridge lets daylight into this flash-steam station.
+The twin blue generators stand below the skylight. The gallery overlooks
+both drums from the north. The low boiler tunnel runs to the south.
 
 ![Caldera routes from both intakes](caldera.svg)
 
 ## Team rooms
 
-Each team starts together in a sheltered intake room. The eight positions
-form two staggered rows of four. You face the nearer of two exits.
-The blue sign points toward the cooling trench and the red sign toward
-the boiler. Turn inward behind either relay bank to reach the turbines.
+Each team starts in a sheltered intake room in two staggered rows of four.
+You face the nearer of two exits. Find the grille on the wall between
+them. A control panel sits on one side and a round pressure gauge on
+the other. Turn when you reach the cabinets just outside your exit.
+
+| Exit | West team | East team |
+| --- | --- | --- |
+| Beside the control panel | Left for the gallery and Cold Run, right for the turbines | Right for the gallery and Cold Run, left for the turbines |
+| Beside the pressure gauge | Right for the boiler, left for the turbines | Left for the boiler, right for the turbines |
 
 ## Four routes
 
-From the west intake, take the blue door for the short service tunnel
-through the base of the ridge. From the east, the same blue route bends
-north around an outdoor pump house. The lower red route
-reverses that advantage. The east approach leads straight to the first
-boiler baffle. The west approach turns south behind a full-height pump
-housing and follows the steam pipes back toward the fans.
+On the way to Cold Run, the first gap in the cabinets leads to the
+gallery stairs. Keep going past that gap for the cooling trench. From
+the west, a short service tunnel cuts through the ridge. From the east,
+the path bends north around an outdoor pump house.
 
-Two cold passages meet under the gallery. On the other side of the hall
-two passages converge at the boiler entrance. The outer intakes connect
-the routes at both ends.
+On the way to the boiler, take the first gap for a shortcut under the
+low ducts. Pass the pressure door to the turbines and follow the bend
+to the central opening into the boiler tunnel. The second gap takes you
+around the outside. From the east it leads straight to the first baffle.
+From the west it turns south behind a full-height pump housing and
+follows the steam pipes back toward the fans.
 
-| Crossing | Character | Connection |
+| Plan | Character | Connection |
 | --- | --- | --- |
-| Cold Run | A covered service tunnel west of the trench and an open cliff walk to the east | Take either blue door and follow the wall to the central passage under the gallery. |
-| Gallery | A 3.6 m high metal deck with offset switchgear cabinets | Stairs at both ends lead back to the lower floor. |
-| Turbines | An eight-sided hall with a skylight and two cylindrical generators | The west and east entrances pass through covered relay rooms. |
-| Boiler | A deep western return, low ducts and paired extractor fans | The central red door opens onto a fork. Each branch leads to a different side of the turbine hall. |
+| A · Cold Run | Service tunnel, cooling trench and open cliff walk | Both openings in the south wall of the trench lead under the gallery. The passages meet at a single door into the hall. |
+| B · High gallery | A 3.6 m high metal deck with offset switchgear cabinets | Stairs at both ends lead back to the lower floor. The door to the turbines is beneath the deck. |
+| C · Turbine hall | An eight-sided hall with a skylight and two cylindrical generators | The wide openings with sloping upper corners lead to the relay rooms. The small plates on the pressure doors name the cooling bay and boiler house. |
+| D · Boiler tunnel | A deep western return, low ducts and paired extractor fans | The opening in the north wall leads to a fork. Each branch reaches a different side of the turbine hall. |
 
 Run `node tools/qa/map_routes.test.mjs --all-starts caldera` from the project
 root to walk all four routes in both directions, cross the six connecting
@@ -86,10 +91,13 @@ risers and cable bundles use short swept sections. Rounded edges catch
 the gallery lights on the switch cabinets. All three material batches share
 the existing static scene and leave the collision surfaces unchanged.
 
-## In-game views
+## Earlier in-game views
 
-These player-height views were captured in Chromium at 1088 × 612 on Medium.
-Select a frame for the full image.
+These player-height views record an earlier build at 1088 × 612 on Medium
+in Chromium. The large route signs, arrows and striped panels visible here
+have since been removed. See the [field review](CALDERA_FIELD.md#installed-scale-and-purpose)
+for current fittings and the [native resolution inspection](CALDERA_FIELD.md#what-emerged-at-native-resolution)
+for measurements at eye level. Select a frame for the full image.
 
 | | |
 | --- | --- |

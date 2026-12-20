@@ -64,6 +64,7 @@ fixtures removed in the scale pass.
 - [ ] Repeat the gallery, stair and pressure lock views at 1920 × 1080 after the lighting refresh.
 - [x] Confirm the 279-frame gallery walk in the running game.
 - [x] Check the visibility table in both directions at every eye position on the walk.
+- [x] Follow the [team room directions](caldera.md#team-rooms) from both sides. Check the first turn, the next gap, both choices at the low service passage and the walk back.
 
 ## Installed scale and purpose
 
@@ -261,6 +262,36 @@ these data, including 10 doorways in both directions, every stair,
 51 patrol positions and the four full lane crossings. Lane lengths were
 125.1 m for Cold Run, 87.1 m for High gallery, 91.3 m for Turbine hall
 and 121.2 m for Boiler tunnel.
+
+To verify the [new directions](caldera.md#team-rooms) independently of
+the map's route colors, use the front corner starts at |x| = 38.44 m
+and z = ±3.10 m. Walk through the nearer threshold at |x| = 35 m to
+|x| = 32.5 m, both at z = ±5.65 m. The north exit is beside the
+control panel and the south one beside the pressure gauge. On each
+side take the three routes from the north exit, then the four from
+the south one. The first turn reverses in the east.
+
+| Exit and destination | First turn west / east | z at x = −30 / +30 m | Distance out west / east |
+| --- | --- | --- | --- |
+| Panel to the cooling trench | Left / right | −23.76 / −23.74 | 57.9 / 69.8 m |
+| Panel to the top of the gallery | Left / right | −11.72 / −11.77 | 44.7 / 44.9 m |
+| Panel to the turbines | Right / left | 0.02 / 0.02 | 46.7 / 46.7 m |
+| Gauge to the turbines | Left / right | 2.00 / 2.00 | 46.3 / 46.3 m |
+| Gauge to the turbines via the low ducts | Right / left | 11.91 / 12.03 | 49.5 / 51.0 m |
+| Gauge to the boiler via the low ducts | Right / left | 11.91 / 12.03 | 53.7 / 53.9 m |
+| Gauge to the boiler around the outside | Right / left | 23.91 / 23.91 | 69.4 / 56.7 m |
+
+These are lengths of paths through the chosen gaps. The game's
+shortest paths from the whole team use different starts. Use the
+lane waypoints up to each midpoint in `tools/qa/map_routes.test.mjs`.
+For the gallery add (±11, 3.6, −10) just beyond the stairs. For
+both paths under the ducts take (±24.61, 0, 12.32), then either
+(±10, 0, 7.85) to the hall or (0, 0, 14) to the boiler. Interpolate
+where each route crosses the relay wall at |x| = 30 m. In a separate
+check the test's player controller completed all 14 paths and their
+returns at 60 Hz, covering 1,472.4 m of planned path. The floor plan
+check still found 22 local changes in 138 probes and all ten full
+crossings at the outer intakes.
 
 Check the visibility table along the same 279 positions. The route
 crosses 13 visibility cells, including the upper floor transition at
@@ -704,7 +735,9 @@ the neutral-material view too.
 
 ### Walking the intake
 
-Use Explore and begin at (−41.33, 0.02, 0), facing −31° with 5° pitch.
+The `intake` replay in `tools/qa/traverse.mjs` begins at
+(−41.33, 0.02, 0), facing −31° with 5° pitch. It uses a fixed
+camera start in the west intake, between the normal team pads.
 The first 104-frame input trace in `1797735743776_graphics_intakeWalk`
 reached the directory. A turn after frame 63 left the player against
 the west wall at (−33.313, 0.02, −7.76). An independent controller
