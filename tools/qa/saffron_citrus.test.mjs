@@ -27,6 +27,25 @@ test('citrus normals and peel coordinates agree at both poles and along the seam
   }
 });
 
+test('citrus trays show both ends of the fruit and leaves stay at a stem', () => {
+  for (const variety of [-1, 0, 1]) {
+    const stems = new Set(), columns = [new Set(),new Set(),new Set()];
+    for (let slot=0; slot<24; slot++) for (const leaf of [false,true]) {
+      let uv;
+      produce({ mesh(_, g) { uv = g.attributes.uv; } }, { add() {} }, null,
+        0, 0, 0, variety, slot, { leaf });
+      const end = (uv.getY(0)*3-variety-1)*128;
+      if (leaf) assert(end>118);
+      else {
+        stems.add(end>116);
+        columns[slot%3].add(Math.floor(uv.getX(0)*3));
+      }
+    }
+    assert.equal(stems.size,2);
+    assert(columns.every(c=>c.size>1));
+  }
+});
+
 test('rind gloss uses the existing peel sample and avoids the prop projection boundary', () => {
   const rind = citrus({ mats: new Materials({}) });
   const shader = { ...ShaderLib.standard, uniforms: {} };

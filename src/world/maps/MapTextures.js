@@ -11,6 +11,9 @@ const textures = {
   },
   saffron: {
     saffronPalm:['Saffron/palm'],
+    saffronBark:['Saffron/bark',true,true],
+    saffronBarkNormal:['Saffron/bark_normal',false,true],
+    saffronGazania:['Saffron/gazania'],
     saffronFlowers:['Saffron/flowers'],
     saffronPlaster:['Saffron/plaster',true,true],
     saffronTimber:['Saffron/timber',true,true],

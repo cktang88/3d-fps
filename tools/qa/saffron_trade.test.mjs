@@ -111,42 +111,142 @@ test('case floors, lid boards, jars and scale feet bear on solid supports', () =
 });
 
 test('Saffron market access, sightlines and support', async t => {
-  const surrounds = [], thresholds = [], hangers = [], globes = [];
-  const beds = [], stems = [], trunks = [];
+  const surrounds = [], thresholds = [], hangers = [], globes = [], hoods = [];
+  const boards = [], plaques = [], rugs = [], mounts = [], pegs = [], guards = [], bars = [];
+  const beds = [], stems = [], tips = [], heads = [], trunks = [];
+  // Measure individual hanging stock and sign faces before static merging.
+  function panel(collection,g) {
+    g.computeBoundingBox();
+    const size=g.boundingBox.getSize(new Vector3());
+    const corners=[0,1,2,3].map(i=>new Vector3().fromBufferAttribute(g.attributes.position,i));
+    collection.push({width:Math.max(size.x,size.z),height:size.y,corners});
+  }
+  const mesh = Level.prototype.mesh;
+  t.mock.method(Level.prototype,'mesh',function (m,g,...rest) {
+    const name = typeof m==='string'?m:m?.name;
+    if (name==='palmBark') {
+      g.computeBoundingBox();
+      const root=g.boundingBox.getCenter(new Vector3());
+      root.y=g.boundingBox.min.y;
+      trunks.push(root);
+      // The seam is split for sampling, but must close in space and
+      // shading. Validate both edges independently of ring count.
+      const {position,normal,uv}=g.attributes;
+      const edges=[[],[]];
+      for (let i=0;i<uv.count;i++) {
+        const u=uv.getX(i);
+        if (u===0 || u===1) edges[u].push([
+          ...new Vector3().fromBufferAttribute(position,i),
+          ...new Vector3().fromBufferAttribute(normal,i),uv.getY(i),
+        ]);
+      }
+      assert(edges[0].length>1);
+      assert.deepEqual(edges[1],edges[0]);
+    } else if (name==='gazania') {
+      const {position}=g.attributes;
+      for (let i=0;i<position.count;i++) heads.push(new Vector3().fromBufferAttribute(position,i));
+    } else if (name==='saffronSilk') {
+      const {uv}=g.attributes;
+      const v=Array.from({length:uv.count},(_,i)=>uv.getY(i));
+      const lo=Math.min(...v), hi=Math.max(...v);
+      if (lo>.5 && g.parameters?.width) {
+        const {width,height,widthSegments} = g.parameters;
+        const top=Array.from({length:widthSegments+1},(_,i)=>new Vector3().fromBufferAttribute(g.attributes.position,i));
+        rugs.push({width,height,top});
+      }
+      if (hi<.25 && hi-lo>.05) panel(boards,g);
+    } else if (name==='laneTile' || (name==='prices' && g.parameters?.height>.1 && g.type==='PlaneGeometry')) {
+      panel(plaques,g);
+    } else if (name==='wood' && g.type==='BoxGeometry') {
+      g.computeBoundingBox();
+      mounts.push(g.boundingBox.clone());
+    }
+    return mesh.call(this,m,g,...rest);
+  });
   const original = Level.prototype.box;
   t.mock.method(Level.prototype,'box',function (...args) {
     const [mat,x,y,z,w,h,d,options] = args;
     if (mat==='ground' && y>0) beds.push({x,z,w,d,top:y+h/2});
-    if (mat==='limestone' && w===1.48 && h===2.12 && d===.12)
-      surrounds.push({x,y,z,yaw:options.rot});
-    return original.apply(this,args);
+    const scale=h/2.12;
+    if (mat==='limestone' && Math.abs(w-1.48*scale)<1e-6 && Math.abs(d-.12*.62*scale)<1e-6)
+      surrounds.push({x,y,z,yaw:options.rot,scale});
+    const g=original.apply(this,args);
+    if (options?.render!==false && ['woodDark','celadon','metalDark'].includes(mat)) {
+      g.computeBoundingBox();
+      mounts.push(g.boundingBox.clone());
+    }
+    if (mat==='metalDark' && h>.9 && Math.max(w,d)<.04) bars.push({x,y,z,w,h,d});
+    if (mat==='limestone' && w===2.46 && d===1.17) guards.push({x,y:y+h/2,z,yaw:options.rot});
+    return g;
   });
   const cylinder = Level.prototype.cyl;
   t.mock.method(Level.prototype,'cyl',function (...args) {
     const [material,a,b,radius] = args;
-    if (material==='woodDark' && radius===.18 && b.y-a.y>2) trunks.push(a);
-    if (material==='metalDark' && radius===.021) hangers.push([a,b]);
+    if (material==='metalDark' && radius===.004) hangers.push([a,b]);
+    if (material==='metalDark' && radius>.10 && radius<.12 && b.y-a.y>.08 && b.y-a.y<.12)
+      hoods.push({center:a.clone().lerp(b,.5),width:2*radius,scale:(b.y-a.y)/.21});
     if (material==='light') globes.push(a.clone().lerp(b,.5));
     return cylinder.apply(this,args);
   });
   const rod = DetailLayer.prototype.rod;
   t.mock.method(DetailLayer.prototype,'rod',function (a,b,r,color,kind,...rest) {
-    if (kind==='leaf' && r===.0037) stems.push(a);
+    if (kind==='leaf' && r===.0022) {
+      stems.push(a);
+      tips.push(new Vector3(...b));
+    }
+    if (kind==='wood' && r===.0075 && b[1]>a[1]) pegs.push([a,b]);
     return rod.call(this,a,b,r,color,kind,...rest);
   });
   const addBox = DetailLayer.prototype.box;
   t.mock.method(DetailLayer.prototype,'box',function (...args) {
-    const [x,y,z,w,h,d,,kind,,yaw] = args;
-    if (kind==='stone' && y===.042 && h===.077 && d===.224)
-      thresholds.push({x,z,width:w-.32,yaw});
-    return addBox.apply(this,args);
+    const [x,y,z,w,h,d,,kind,,yaw=0,rx=0,rz=0] = args;
+    if (kind==='stone' && y===.028 && h===.056 && d===.181)
+      thresholds.push({x,z,width:w-.24,yaw});
+    const g=addBox.apply(this,args);
+    if ((kind==='wood' || kind==='stone') && !rx && !rz && Math.abs(Math.sin(2*yaw))<.001) {
+      g.computeBoundingBox();
+      mounts.push(g.boundingBox.clone());
+    }
+    return g;
   });
   const game = await loadMap('saffron');
   const {level, nav, physics} = game;
   t.after(()=>physics.world.free());
+  await t.test('leave the route unlettered except for the street name and water warning', () => {
+    assert.equal(boards.length,0);
+    assert.equal(plaques.length,2);
+    assert.deepEqual(plaques.map(({width,height})=>[Math.round(width*1000),Math.round(height*1000)]).sort(),
+      [[192,124],[392,172]]);
+    for (const {corners} of plaques) for (const p of corners)
+      assert(mounts.some(b=>b.distanceToPoint(p)<.003),'unbacked notice at '+p.toArray());
+  });
+  await t.test('each textile meets its rail or the two pegs on a drying line', () => {
+    assert.equal(rugs.length,111);
+    for (const {width,height} of rugs) assert(width<=1.2 && height<=2);
+    let onLine=0;
+    for (const {top} of rugs) {
+      const a=top[0], b=top.at(-1);
+      if (Math.abs(a.y-b.y)<.001) {
+        for (const p of top) assert(mounts.some(r=>r.containsPoint(p)),'missing rail at '+p.toArray());
+      } else {
+        // A hanging panel follows its wire and gets a peg on either side.
+        onLine++;
+        const clips=pegs.filter(([[x,y,z],[,v,u]])=>{
+          if (x<a.x || x>b.x || a.z>z || a.z<u) return false;
+          const h=a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x);
+          return y<h && h<v;
+        });
+        assert.equal(clips.length,2);
+        const [left,right]=clips.map(([p])=>p[0]-(a.x+b.x)/2);
+        assert(left*right<0);
+      }
+    }
+    assert.equal(onLine,12);
+  });
   await t.test('the preserve glass uses one front surface pass for the four stands', () => {
     const jars=level.group.children.filter(o=>o.material?.name==='preserveGlass');
     assert.equal(jars.length,1);
+    assert.equal(jars[0].userData.treatAsOpaque,true,'the AO mask would draw all 42 shells again');
     const {material:m,castShadow}=jars[0];
     assert(!castShadow && m.transparent && !m.depthWrite && m.side===FrontSide);
     assert(!m.transmission && m.userData.glass===false && m.opacity>0 && m.opacity<.15);
@@ -219,7 +319,7 @@ test('Saffron market access, sightlines and support', async t => {
     assert.equal(prices.length,3);
     for (const [,u,y,v,w,h,yaw,roll] of prices) {
       assert(Math.abs(u-x)<1.4 && y>1 && y<1.4);
-      assert((v-z)*face>.5 && w<.22 && h<.15 && Math.cos(yaw)*face>.99);
+      assert((v-z)*face>.5 && w<.13 && h<.08 && Math.cos(yaw)*face>.99);
       printedFace(customer,[u,y,v]);
       // The customer needs to see both the name and the price near
       // the corners. A visible center alone can hide an overlapping box.
@@ -268,6 +368,8 @@ test('Saffron market access, sightlines and support', async t => {
   await t.test('the stone rims retain soil around the palms and flower stems', () => {
     assert.equal(beds.length,14);
     assert.equal(trunks.length,beds.length);
+    assert.equal(stems.length,189);
+    for (const tip of tips) assert(heads.some(p=>p.distanceToSquared(tip)<1e-10),'unsupported bloom at '+tip.toArray());
     const inside = (x,z)=>beds.find(b=>Math.abs(x-b.x)<b.w/2 && Math.abs(z-b.z)<b.d/2);
     for (const [x,y,z] of [...stems,...trunks]) {
       const bed = inside(x,z);
@@ -302,45 +404,54 @@ test('Saffron market access, sightlines and support', async t => {
     assert(dry(0,-22,4.47) && !dry(0,-22,7.6));
     assert(!dry(0,4.5) && !dry(2.1,0) && !dry(0,-16,2));
   });
-  await t.test('market signs face the street at the turns and the stair', () => {
-    for (const s of [-1,1]) {
-      printedFace([34.42*s,1.67,.2*s],[31.219*s,2.25,0]);
-      printedFace([18.1*s,1.67,2.4],[19*s,5.43,6.87]);
-      printedFace([19*s,1.67,20.4],[19*s,5.43,17.13]);
-      printedFace([28.22*s,1.67,4.1*s],[29.756*s,2.194,4.69*s]);
-    }
-    printedFace([0,4.47,-22.6],[0,4.543,-24.303]);
-    printedFace([6.38,1.67,-11.23],[6.6,2.31,-14.39]);
-    printedFace([0,1.67,26.2],[-1.91,2.985,30.842]);
+  await t.test('the water notice and the street plaque face their readers', () => {
+    printedFace([0,4.47,-22.6],[0,4.487,-24.33]);
+    printedFace([-28.22,1.67,-4.1],[-29.834,2.68,-4.69]);
   });
-  await t.test('the citrus seal fits the exposed return from both approaches', () => {
-    for (const eye of [[.611,1.67,23.33],[3.31,1.67,25.19]]) {
-      standing(eye[0],eye[2]);
-      for (let i=0;i<12;i++) {
-        const a = i*Math.PI/6;
-        const x = 3.37+.469*Math.cos(a), y = 2.07+.469*Math.sin(a);
-        assert(solid(new Vector3(x,y,26.65)));
-        assert(!solid(new Vector3(x,y,26.36)));
-        const hit = sightline(eye,[x,y,26.53]);
-        assert.equal(hit?.object.material.name,'detail-stone','hidden rim at '+[x,y]);
-        assert(Math.abs(hit.point.z-26.517)<.005,'blocked from '+eye+' at '+[x,y]);
+  await t.test('slender ironwork closes all three open edges of each balcony', () => {
+    assert.equal(guards.length,22);
+    for (const {x,y,z,yaw} of guards) {
+      const s=Math.sin(yaw), c=Math.cos(yaw);
+      const near=bars.filter(b=>Math.abs(b.y-b.h/2-y)<.003).map(b=>({
+        u:(b.x-x)*c-(b.z-z)*s, v:(b.z-z)*c+(b.x-x)*s, w:b.w,
+      })).filter(b=>Math.abs(b.u)<1.13 && Math.abs(b.v)<.53);
+      const gap=(a,b)=>b.u-a.u-(a.w+b.w)/2;
+      function check(row) {
+        row.sort((a,b)=>a.u-b.u);
+        for(const [i,r] of row.entries()) {
+          assert(r.w<=.022,'bulky iron at '+[x,y,z]);
+          if (i) assert(gap(row[i-1],r)<.1,'open railing at '+[x,y,z]);
+        }
+      }
+      const front=near.filter(b=>b.v>.51);
+      assert.equal(front.length,22);
+      check(front);
+      for (const hand of [-1,1]) {
+        const edge=near.filter(b=>b.u*hand>1.11).map(b=>({...b,u:b.v}));
+        assert.equal(edge.length,11);
+        check(edge);
       }
     }
   });
   await t.test('each lantern reaches a support and glowing lamps have a source', () => {
-    assert(hangers.length>0 && globes.length>0);
+    assert.equal(hangers.length,26);
+    assert.equal(hoods.length,hangers.length);
+    assert.equal(globes.length,17);
     const lights = level.interiorLights;
     assert.equal(lights.length,globes.length);
     const occupied = new Set();
     for (const [base,top] of hangers) {
       // Pass beside the suspension rod, finishing just inside the beam.
-      const x = top.x+.04;
+      const x = top.x+.009;
       const mount = sightline([x,top.y-.215,top.z],[x,top.y+.012,top.z]);
       assert(mount,'unsupported lantern at '+base.toArray());
+      const hood=hoods.find(({center})=>center.distanceTo(base)<.04);
+      assert(hood,'missing hood at '+base.toArray());
       const glass = base.clone();
-      glass.y-=.315;
+      glass.y-=.315*hood.scale;
       const nearest = lights.filter(l=>l.position.distanceTo(glass)<.68);
       const glowing = globes.some(g=>g.distanceTo(glass)<.005);
+      assert(hood.width<=.231 && .72*hood.scale<.381);
       assert.equal(nearest.length,glowing?1:0);
       if (glowing) {
         // Trading-hour lamps light sheltered shops and passageways.
@@ -350,19 +461,19 @@ test('Saffron market access, sightlines and support', async t => {
       }
       const foot = new Vector3(base.x,base.y>5?2.8:0,base.z);
       const below = nav.query.findNearestPoly(foot,{halfExtents:{x:.34,y:.21,z:.34}});
-      assert(below.nearestRef && base.y-.64-below.nearestPoint.y>2.1);
+      assert(below.nearestRef && base.y-.64*hood.scale-below.nearestPoint.y>2.1);
     }
     assert.equal(occupied.size,lights.length);
   });
   await t.test('all closed entries have a clear approach, backing and readable street number', () => {
-    assert(thresholds.length>0);
+    assert.equal(thresholds.length,38);
     for (const {x,z,width,yaw} of thresholds) {
       const sin = Math.sin(yaw), cos = Math.cos(yaw);
-      // The threshold projects 99 mm beyond the face of the wall.
-      const at = (u,y,v)=>new Vector3(x+u*cos+(v-.099)*sin,y,z-u*sin+(v-.099)*cos);
+      // Reconstruct the adjacent wall from the actual sill center.
+      const at = (u,y,v)=>new Vector3(x+u*cos+(v-.07812)*sin,y,z-u*sin+(v-.07812)*cos);
       const eye = at(0,1.67,.95);
       standing(eye.x,eye.z);
-      printedFace(eye.toArray(),at(width/2+.287,1.856,.089).toArray());
+      printedFace(eye.toArray(),at(width/2+(width>1.8 ? .376 : .316),1.856,.01364).toArray());
       for (const u of [-width/2-.095,0,width/2+.095]) for (const y of [.28,1.1,2.125]) {
         assert(solid(at(u,y,-.18)),'unsupported entrance at '+x+', '+z);
         assert(!solid(at(u,y,.31)),'obstructed entrance at '+x+', '+z);
@@ -370,13 +481,14 @@ test('Saffron market access, sightlines and support', async t => {
     }
   });
   await t.test('window corners have backing and clear the adjoining roofs', () => {
-    assert(surrounds.length>0);
-    for (const {x,y,z,yaw} of surrounds) {
+    assert.equal(surrounds.length,190);
+    assert(surrounds.every(({scale})=>Math.abs(scale-.84)<1e-6 || scale===1));
+    for (const {x,y,z,yaw,scale} of surrounds) {
       const sin = Math.sin(yaw), cos = Math.cos(yaw);
       const point = (u,h,v) => new Vector3(x+u*cos+v*sin,y+h,z+v*cos-u*sin);
       assert(solid(point(0,0,-.26)), 'no wall at '+x+', '+z);
       for (const u of [-.73,-.36,0,.36,.73]) for (const h of [-.92,0,.92]) {
-        const p = point(u,h,.265);
+        const p = point(u*scale,h*scale,.265*scale);
         assert(!solid(p),'window inside building at '+p.toArray());
       }
     }
@@ -392,7 +504,8 @@ test('Saffron market access, sightlines and support', async t => {
         if (Math.abs(nx*dx+nz*dz)>.01) continue;
         const span = Math.abs(nz*dx-nx*dz);
         const rise = Math.abs(b.y-a.y);
-        assert(span>=1.67+.1 || rise>=1.09+1.125+.1,
+        const [upper,lower] = a.y>b.y ? [a,b] : [b,a];
+        assert(span>=.835*(a.scale+b.scale)+.1 || rise>=1.09*upper.scale+1.125*lower.scale+.1,
           'shutters share trim at '+[a.x,a.y,a.z]+' and '+[b.x,b.y,b.z]);
       }
     }

@@ -10,7 +10,7 @@ const sandstone = 0xe6bf8e, ochre = 0xaf7040, walnut = 0x69371f;
 
 // The sign, tiled dado and shutters share a wall plane. Local u runs
 // left to right as seen from the alley, positive depth towards the viewer.
-function potteryLane(level, d, s, { fabric, lantern, mosaic, print }) {
+function potteryLane(level, d, s, { fabric, lantern, mosaic }) {
   const yaw = s * back / 2;
   function frontage(face, left, right) {
     const mid = (left + right) / 2, width = right - left;
@@ -19,36 +19,27 @@ function potteryLane(level, d, s, { fabric, lantern, mosaic, print }) {
     course(mid, .526, width, .51, .063, 0x836448);
     course(mid, .14, width + .026, .28, .097, 0x73543d);
     course(mid, .821, width + .04, .094, .111, sandstone);
-    mosaic(s * (face + .072), .53, -s * mid, width - .03, .46, yaw);
+    if (face!==31.15) mosaic(s * (face + .072), .654, -s * mid, width - .03, .198, yaw);
     return course;
   }
 
-  // A hanging light picks out the open end of each return. Keep the
-  // timber arm and diagonal stay above the head of the adjoining shutter.
+  // A hanging light picks out the open end of each return.
   function bracket(face, u, y, covered) {
     const z = -s * u;
-    d.box(s * (face + .32), y, z, .82, .133, .123, walnut, 'wood');
-    d.rod([s * face, y - .54, z], [s * (face + .48), y - .055, z], .053, walnut, 'wood', 5);
-    lantern(s * (face + .59), y - .31, z, .31, covered);
-    if (covered) level.interiorLight(s * (face + .75), y - .83, z, 0xffca87, 9, 5.4);
+    d.box(s*(face+.265),y,z,.555,.028,.027,0x493932,'metal');
+    d.rod([s*face,y-.34,z],[s*(face+.39),y,z],.008,0x493932,'metal',5);
+    lantern(s * (face + .487), y - .31, z, .31, covered);
+    if (covered) level.interiorLight(s * (face + .58), y - .626, z, 0xffca87, 4.2, 3.7);
   }
 
-  // On the first bend the low wall from the loggia ends against a
-  // taller house. Anchor the market board to a timber frame below the cap.
-  const sign = frontage(31.15, -7.04, 1.96);
-  // Both central exits turn left as seen from their respective loggias.
-  sign(0, 2.25, 2.344, .68, .063, walnut, 'wood');
-  print('Mercato', s*31.219, 2.25, 0, 2.144, .536, yaw);
-  for (const t of sides) {
-    sign(1.151 * t, 2.24, .121, 2.71, .129, walnut, 'wood');
-    sign(1.151 * t, 1.02, .198, .29, .167, sandstone);
-    sign(0, 2.25 + t * .33, 2.51, .089, .143, ochre, 'wood');
-  }
-  sign(-2.53, 3.34, 9.03, .166, .157, sandstone);
-  sign(-2.53, 3.46, 9.05, .074, .206, 0xad5030);
+  // The wall beside the loggia carries a rail for samples.
+  const screen = frontage(31.15, -7.04, 1.96);
+  screen(-2.53, 3.34, 9.03, .088, .082, sandstone);
+  screen(-2.53, 3.409, 9.05, .051, .116, 0xad5030);
   for (const u of [-5.58, -3.97]) {
-    fabric('rug', u < -5 ? 1 : 2, 31.28 * s, 2.012, -s * u, 1.24, 2.12, yaw);
-    sign(u, 3.075, 1.49, .136, .185, walnut, 'wood');
+    const h = u < -5 ? 1.8 : 1.5;
+    fabric('rug', u < -5 ? 1 : 2, 31.26 * s, 2.78-h/2, -s * u, u < -5 ? 1.2 : .8, h, yaw);
+    screen(u, 2.78, u < -5 ? 1.3 : .91, .074, .146, walnut, 'wood');
   }
   // The low lane is open to daylight. Keep only the lamp under the
   // cloth roof at the inner display burning during trading hours.
@@ -70,18 +61,19 @@ function potteryLane(level, d, s, { fabric, lantern, mosaic, print }) {
     pier(u, 3.282, .224, .21, .201, ochre);
     pier(u, 1.012, .222, .294, .197, ochre);
   }
-  fabric('rug', s < 0 ? 2 : 0, s * 16.629, 2.302, -s * 5.123, 1.48, 2.41, yaw);
-  pier(5.123, 3.53, 1.87, .152, .197, walnut, 'wood');
+  fabric('rug', s < 0 ? 2 : 0, s * 16.629, 2.35, -s * 5.123, 1.2, 1.8, yaw);
+  pier(5.123, 3.25, 1.34, .083, .197, walnut, 'wood');
   for (let j = 0; j < 9; j++) {
     const width = j % 2 ? .354 : .525;
     pier(width / 2 - .105, 1.091 + j * .451, width, .438, .092, j % 2 ? 0xcb9563 : sandstone);
   }
-  bracket(16.49, .92, 3.598, true);
+  // Under the canvas, between the runner and the loose valance.
+  // The lower edge of the cage remains 2.17 m above the pavement.
+  bracket(16.49, .696, 2.816, true);
 }
 
 function gateTrim(d, s, roof) {
-  // Carry the name tiles over both the side arch and the narrow window
-  // bay. The slender jamb below lands on the existing impost and base.
+  // Carry the lintel over the side arch and the narrow window bay.
   for (const f of sides) {
     const z = 9.2 * f, x = 38.9 * s;
     d.box(x, 4.826, z, 6.18, .178, .798, sandstone, 'stone');
@@ -122,7 +114,7 @@ export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, 
     const floor = block(wall, left, right, north, south, top, base);
     if (base) level.rainShelter(floor);
     box('terracotta', x, top + .08, (north + south) / 2, w, .16, south - north + .34, { ...trim, cast: true });
-    box('limestone', x, top - .28, z, w - .06, .22, .31, trim);
+    box('limestone', x, top - .24, z, w - .06, .134, .205, trim);
     const bays = Math.max(1, Math.floor(w / 3.1));
     const centers = Array.from({ length: bays }, (_, i) => x + w * ((i + .5) / bays - .5));
     const seed = Math.round(top * 10);
@@ -136,15 +128,15 @@ export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, 
   function shop(x, z, width, face, n, number, style = 'home', last = false) {
     const yaw = face > 0 ? 0 : back;
     box('concreteDirty', x, .41, z, width, .82, .09, trim);
-    mosaic(x, .56, z + face * .052, width - .12, .43, yaw);
+    if (style!=='home') mosaic(x, .56, z + face * .052, width - .12, .196, yaw);
     const bays = Math.max(1, Math.floor(width / 2.6));
     for (let i = 0; i < bays; i++) {
       const u = x + width * ((i + .5) / bays - .5);
       if (i === (last ? bays-1 : 0)) {
         entrance(ornaments,print,u,z,face,number,style);
       } else if (i === 1) {
-        plank(level, u, 3.19, z + .105 * face, 1.65, .13, .18);
-        fabric('rug', n, u, 2.1, z + .19 * face, 1.22, 2.14, yaw);
+        plank(level, u, 2.91, z + .097 * face, 1.29, .074, .203);
+        fabric('rug', n, u, 2.01, z + .18 * face, 1.2, 1.8, yaw);
       } else window(u, style === 'home' ? 2.01 : 2.21, z, yaw, false, n + i);
     }
     if (width > 5 && Math.abs(x) < 25) {
@@ -170,7 +162,7 @@ export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, 
     // Low stone returns run alongside the rising treads.
     block('brick', 13.5 * side, 16.68 * side, -19.5, -17.5, 3.72);
     box('limestone', 15.09 * side, 3.81, -18.5, 3.18, .18, 2.15, trim);
-    mosaic(side * 13.5, 3.22, -19.515, 6.93, .44, back);
+    mosaic(side * 13.5, 3.22, -19.515, 6.93, .196, back);
   }
   row('rose', -13.5, -8.4, -19.5, -8.08, 7.2, 1);
   row('plasterWhite', -8.4, -2.6, -19.5, -8.08, 8.65, 1);
@@ -189,19 +181,17 @@ export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, 
   for (const x of [2.8, 5.63, 8.55]) plank(level, x, 4.49, -12.71, .21, .24, 3.62);
   lantern(5.63, 3.68, -12.68, .75);
   level.interiorLight(5.62, 3.1, -12.68, 0xffc998, 18, 7);
-  mosaic(5.35, .77, -14.465, 6.6, .65, 0);
+  mosaic(5.35, .77, -14.465, 6.6, .188, 0);
   window(3.82, 2.4, -14.48, 0, false, 2);
   waterShelf(ornaments, 6.6, 1.35, -14.48);
-  print('Cisterna', 6.6, 2.31, -14.39, 1.64, .41);
-  plank(level, 6.6, 2.31, -14.44, 1.72, .49, .088);
-  mosaic(6.59, .013, -11.07, 2.64, 5.96, null, .68);
-  mosaic(3.18, .013, -13.12, 4.12, 1.86, null, .68);
+  mosaic(6.59, .013, -9.18, 2.64, .218, null);
+  mosaic(3.18, .013, -13.12, .218, 1.86, null, .218);
   for (const s of sides) {
     window(1.96 * s, 4.5, -16.86, -s * back / 2, false, 3);
     const x = 5.74 * s;
     window(x, 5.9, -19.5, back, false, 1);
-    fabric('rug', s + 1, 8.52 * s, 5.64, -19.61, 1.08, 2.12, back);
-    plank(level, 8.52 * s, 6.74, -19.61, 1.5, .14, .16);
+    fabric('rug', s + 1, 8.52 * s, 5.46, -19.61, .8, 1.5, back);
+    plank(level, 8.52 * s, 6.21, -19.578, .94, .078, .16);
   }
 
   // Dye house. The northern door opens west of the fountain, the southern
@@ -223,9 +213,9 @@ export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, 
     box('woodDark', 8.7 * s, 5.66, 7.85, .18, .29, .48, trim);
     window(1.95 * s - 1.9, 6.85, 16, 0, false, 2);
   }
-  mosaic(-3.81, .017, 9.48, 2.86, 2.96, null, .74);
-  mosaic(-1.84, .017, 12.08, 6.8, 2.24, null, .74);
-  mosaic(0, .017, 14.6, 2.91, 2.8, null, .72);
+  mosaic(-3.81, .017, 9.48, 2.86, .201, null);
+  mosaic(-1.84, .017, 12.08, .201, 2.24, null, .201);
+  mosaic(0, .017, 14.6, 2.91, .201, null);
   for (const [x, z] of [[-3.81, 10.18], [0, 13.86]]) {
     plank(level, x, 4.62, z, 4.41, .38, .26);
     lantern(x, 3.73, z, .78);
@@ -233,9 +223,9 @@ export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, 
   }
   for (const s of sides) {
     const z = 12.13, x = s < 0 ? -6.02 : 2.36, yaw = -s * back / 2;
-    mosaic(x - .022 * s, .69, z, 3.05, .61, yaw);
-    fabric('rug', s + 2, x - .14 * s, 2.52, z, 1.51, 2.54, yaw);
-    box('woodDark', x - .12 * s, 3.84, z, .22, .16, 1.83, trim);
+    mosaic(x - .022 * s, .69, z, 3.05, .201, yaw);
+    fabric('rug', s + 2, x - .14 * s, 2.52, z, 1.2, 1.8, yaw);
+    box('woodDark', x - .12 * s, 3.42, z, .155, .084, 1.32, trim);
     const u = s < 0 ? -4.25 : .42, t = s < 0 ? 13.74 : 10.52;
     window(u, 2.46, t, yaw < 0 ? 0 : back, false, 0);
   }
@@ -266,10 +256,7 @@ export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, 
   block('ochre', 4.3, 8.14, 26, 26.53, 4.71);
   window(8.14, 2.17, 28.94, -back / 2, false, 1);
   // Beyond the weavers' arch the court ends at two separate plots.
-  // Keep the roller shutter and its delivery notice on the same lot.
   entrance(ornaments,print,-1.91,31,-1,5,'goods');
-  plank(level,-1.91,2.985,30.93,1.376,.392,.16);
-  print('Consegne',-1.91,2.985,30.842,1.286,.3215,back);
   entrance(ornaments,print,1.76,31,-1,7);
   for (const s of sides) {
     // The old pottery alleys meet the end of a full-depth house. The
@@ -314,7 +301,7 @@ export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, 
     block('plasterWhite', s * 11.71, s * 13.5, 6.06, 8, 4.8);
     const roof = s < 0 ? 8.73 : 9.41;
     gateTrim(ornaments, s, roof);
-    potteryLane(level, ornaments, s, { fabric, lantern, mosaic, print });
+    potteryLane(level, ornaments, s, { fabric, lantern, mosaic });
     level.rainShelter(block(s < 0 ? 'plasterGreen' : 'rose', 11.6 * s, 13.5 * s, -6.5, 7, roof, 4.9));
     box('terracotta', s * 12.55, roof + .09, .25, 2.26, .18, 13.5, trim);
     for (const z of [-4.85, -.5, 4.33]) {

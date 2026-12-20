@@ -76,6 +76,11 @@ export function produce(level,d,rind,x,y,z,fruit,index,shape={}) {
   const {position:p,normal,uv}=g.attributes;
   const n=new THREE.Vector3();
   const fold=Math.floor(sections/2)/sections;
+  // In a packed box either end can face up. A blossom end has no brown
+  // calyx. Keep the stem end under every leaf, and vary the peel patch
+  // independently of the six columns of fruit in a tray.
+  const skin = Math.abs(Math.round(997*sin(a*2*pi)));
+  const calyx = leaf || skin%5<2;
   for (let j=0;j<p.count;j++) {
     const u=p.getX(j),v=p.getY(j),w=p.getZ(j);
     const bulge=lemon ? 1-.139*v*v : 1;
@@ -93,7 +98,8 @@ export function produce(level,d,rind,x,y,z,fruit,index,shape={}) {
     // of the longitude seam now sample exactly the same texels.
     const s=uv.getX(j);
     const longitude=Math.abs(v)===1 ? .5 : s<fold ? 1-s/fold : (s-fold)/(1-fold);
-    uv.setXY(j,(index%3+.1+.8*longitude)/3,(fruit+1+.064+.87*uv.getY(j))/3);
+    const latitude = v===1 && !calyx ? .872 : .064+.87*uv.getY(j);
+    uv.setXY(j,(skin%3+.1+.8*longitude)/3,(fruit+1+latitude)/3);
   }
   level.mesh(rind,g.rotateZ(tilt).rotateX(pitch).rotateY(yaw).translate(x,y,z));
   if (leaf) {
@@ -101,100 +107,6 @@ export function produce(level,d,rind,x,y,z,fruit,index,shape={}) {
       .applyEuler(new THREE.Euler(pitch,yaw,tilt,'YXZ'));
     citrusLeaves(d,x+stem.x,y+stem.y,z+stem.z,a);
   }
-}
-
-function plantMesh(points,colors,indices) {
-  const g=new THREE.BufferGeometry();
-  g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
-  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-  g.setIndex(indices);
-  g.computeVertexNormals();
-  return g;
-}
-
-// Gazania. A domed disk hides the junction of the stem and the dark
-// bases of the rays. The inner petals stand up above the outer skirt.
-function daisy(d,x,y,z,phase) {
-  const points=[0,.008,0], colors=[1,.64,.022], indices=[];
-  const radius=.044+.005*sin(phase*7.2), gold=.43+.23*cos(phase);
-  for (let i=0;i<10;i++) {
-    const a=i*pi/5;
-    points.push(.011*sin(a),.002,.011*cos(a));
-    colors.push(.49,.172,.007);
-    indices.push(0,i+1,(i+1)%10+1);
-  }
-  for (let i=0;i<21;i++) {
-    const inner=i>=14, a=inner ? (i-14+.21)*pi/3.5 : i*pi/7;
-    const r=radius*(inner ? .84 : 1)*(1+.035*cos(4*i+phase));
-    const b=points.length/3, rise=(inner ? .017 : .007)+.006*sin(phase+i*2.4);
-    const ray=(u,h,v)=>points.push(u*cos(a)+v*sin(a),h,v*cos(a)-u*sin(a));
-    for (const s of sides) {
-      ray(s*.003,.001,.009);
-      colors.push(.038,.012,.002);
-      ray(s*.007,.69*rise,r*.68);
-      colors.push(1,gold*(1+.09*s),.009);
-    }
-    ray(0,rise,r);
-    colors.push(1.1,gold+.16,.032);
-    indices.push(b,b+1,b+2,b+2,b+1,b+3,b+1,b+4,b+3);
-  }
-  const g = plantMesh(points,colors,indices);
-  d.add(g.rotateX(.38+.26*sin(phase)).rotateY(phase).translate(x,y,z),0xffffff,'leaf');
-}
-
-// Outer leaves arch close to the soil. The new growth at the heart
-// of each plant turns upwards beside the flower stalks.
-export function flowers(d,x,z,side,soil) {
-  const phase=x*7.2+z*3.7, y=soil-.003, height=.212+.04*cos(phase*3);
-  const points=[], colors=[], indices=[];
-  for (let i=0;i<13;i++) {
-    const a=phase+i*2.4, r=.214-.01*i+.024*cos(a*3), h=height*(.38+.043*i+.088*sin(a));
-    const width=.014+.004*sin(a*5), twist=.024*cos(a*7);
-    const b=points.length/3;
-    const blade=(u,v,up,tint)=>{
-      points.push(x+u*cos(a)+r*v*sin(a),y+h*up,z-u*sin(a)+r*v*cos(a));
-      colors.push(tint*(i<2 ? 1.06 : .68),tint,tint*(.77+.21*cos(a)));
-    };
-    blade(0,.065,0,.24);
-    for (const t of [-1,0,1]) blade(width*t,.36,.78-.06*t*t,t ? .63 : .91);
-    for (const t of [-1,0,1]) blade(.81*width*t+.44*twist,.73,.99-.032*t*t+.052*t*sin(a),t ? .85 : 1.14);
-    blade(twist,1,.72+.2*sin(a),1.16);
-    for (const j of [0,1,2, 0,2,3, 1,4,2, 2,4,5, 2,5,3, 3,5,6, 4,7,5, 5,7,6]) indices.push(b+j);
-  }
-  d.add(plantMesh(points,colors,indices),0x82985d,'leaf');
-  for (const s of sides) {
-    if (s===-1 && cos(phase)<-.34) continue;
-    const tip=[x+.103*s,y+height+.013*s,z+side*.084];
-    d.rod([x+s*.028,y,z],[tip[0],tip[1]+.006,tip[2]],.0037,0x556d32,'leaf',4);
-    daisy(d,...tip,phase+s*1.92);
-  }
-}
-
-export function fronds(d,x,z,h) {
-  // Follow the spiral left by pruning. Keep the deeper, fresher bases
-  // under the live fronds. Each scar has a slanted cut and four corners
-  // buried at least as deep as the flats of the nine-sided trunk.
-  const points=[], colors=[], indices=[], rows=Math.round((h-.9)/.105);
-  for (let j=0;j<rows;j++) for (let i=0;i<6;i++) {
-    const phase = x*.68+z*1.7+j*4.32+i*2.4;
-    const y=.92+j*(h-1.045)/(rows-1)+.009*sin(phase);
-    const a=(i+.576*j)*pi/3+x+z+.047*cos(phase);
-    const b=points.length/3, shade=.77+.21*cos(a*7.62+j);
-    const cut=.027+.011*sin(phase*1.54)+.072*Math.max(0,1-(h-y)*1.8);
-    function scar(angle,dy,depth,tint) {
-      const r=.18-.06*(y+dy-.8)/(h-.8)+depth;
-      points.push(x+r*sin(angle),y+dy,z+r*cos(angle));
-      colors.push(tint*shade,tint*shade,tint*shade);
-    }
-    scar(a-.063,-.012,cut*.72,.71);
-    scar(a,-.11,-.013,.39);
-    scar(a+.59,-.013,-.013,.53);
-    scar(a,.108,-.013,.79);
-    scar(a-.59,.009,-.013,.62);
-    scar(a+.051,.033+.009*cos(phase),cut,1.39);
-    for (const k of [0,1,2, 0,2,5, 5,2,3, 5,3,4, 0,5,4, 0,4,1]) indices.push(b+k);
-  }
-  d.add(plantMesh(points,colors,indices),0x8a674f,'wood');
 }
 
 export function carvedArch(d,x,z,r,angle) {
@@ -233,30 +145,30 @@ function jug(d,x,y,z,size,color) {
     [0.078,0.405],[0.104,0.417],[0.101,0.443],[0.059,0.449],[0.05,0.315],[0,0.309]];
   turn(d,x,y,z,profile.map(([r,h])=>[r*size,h*size]),color,'paint');
   for(const k of sides) d.pipe([[x+k*0.071*size,y+0.399*size,z],
-    [x+k*0.2*size,y+0.35*size,z],[x+k*0.179*size,y+0.21*size,z]],0.021*size,color,'paint',5,5);
+    [x+k*0.2*size,y+0.35*size,z],[x+k*0.179*size,y+0.21*size,z]],.012*size,color,'paint',6,6);
   turn(d,x,y,z,[[0.191*size,0.183*size],[0.185*size,0.218*size]],ivory);
 }
 
 // The brackets, board and pitchers all follow the cistern wall.
 export function waterShelf(d,x,y,z) {
-  d.box(x,y-.055,z+.19,1.99,.11,.42,0x754027,'wood');
+  d.box(x,y-.019,z+.144,1.22,.038,.31,0x754027,'wood');
   for (const side of sides) {
-    const u=x+side*.69;
-    d.rod([u,y-.42,z],[u,y-.115,z+.32],.051,iron,'metal',6);
-    d.box(u,y-.14,z+.18,.078,.076,.39,iron,'metal');
+    const u=x+side*.43;
+    d.rod([u,y-.256,z],[u,y-.055,z+.24],.009,iron,'metal',6);
+    d.box(u,y-.048,z+.138,.027,.023,.291,iron,'metal');
   }
   for (let i=0;i<3;i++)
-    jug(d,x+(i-1)*.627,y,z+.204,.65+.17*i,[lapis,0xa2482d,0xc08855][i]);
+    jug(d,x+(i-1)*.389,y,z+.149,.52+.105*i,[lapis,0xa2482d,0xc08855][i]);
 }
 
 export function counter(d,x,z,fruit) {
   for(const k of sides) {
     const face=z+k*0.786;
-    if(!fruit) d.box(x,2.624,z+k*.751,3.49,.094,.276,0x714329,'wood');
+    if(!fruit) d.box(x,2.624,z+k*.836,3.49,.055,.098,0x714329,'wood');
     for(const j of sides) {
       const u = x+j*(fruit ? 1.64 : 1.77);
-      d.rod([u,2.35,z+k*.717],[u-j*.53,2.855,z+k*.69],.052,0x8c5830,'wood',6);
-      if(fruit) d.box(u,1.12,z+k*.68,.153,.13,.151,iron,'metal');
+      d.rod([u,2.35,z+k*(fruit ? .684 : .743)],[u-j*.53,2.855,z+k*.69],.024,0x8c5830,'wood',6);
+      if(fruit) d.box(u,1.12,z+k*.68,.066,.041,.066,iron,'metal');
     }
     for(let i=-6;i<=6;i++) plank(d.level,x+i*.25,.522,face,.243,.836,.043+.012*sin(i*8+x));
     for(const y of [.134,.922]) plank(d.level,x,y,z+k*.815,3.39,.079,.045);
@@ -274,7 +186,7 @@ export function counter(d,x,z,fruit) {
       for (const f of sides) {
         const edge = z+f*.722;
         d.box(end+.048*s,.512,edge,.064,.916,.079,0x805332,'wood');
-        for (const y of [.32,.86]) d.bolt(end+.077*s,y,edge,.019,iron,s,0,0);
+        for (const y of [.32,.86]) d.bolt(end+.077*s,y,edge,.008,iron,s,0,0);
       }
     }
   }
@@ -365,13 +277,13 @@ function textileEnds(d,x,z) {
     d.box(end-.055*side,1.712,z,.088,1.423,1.42,0x39261c,'wood');
     d.box(end+.034*side,.859,z,.08,.125,1.47,0xba7f4f,'wood');
     for (const f of sides) {
-      const edge = z+f*.751;
+      const edge = z+f*.758;
       const post = end+.035*side;
-      d.box(post,.078,edge,.213,.155,.185,0xbfa584,'stone',.018);
-      plank(d.level,post,1.515,edge,.109,2.736,.118);
-      d.box(post,.859,edge,.143,.146,.147,0x805e3e,'metal');
-      d.bolt(post+.069*side,.86,edge,.027,brass,side,0,0);
-      d.bolt(post+.05*side,2.38,edge,.022,iron,side,0,0);
+      d.box(post,.078,edge,.12,.155,.12,0xbfa584,'stone',.018);
+      plank(d.level,post,1.515,edge,.062,2.736,.071);
+      d.box(post,.859,edge,.073,.049,.079,0x805e3e,'metal');
+      d.bolt(post+.036*side,.86,edge,.007,brass,side,0,0);
+      d.bolt(post+.031*side,2.38,edge,.006,iron,side,0,0);
     }
   }
 }
@@ -394,7 +306,7 @@ export function fountain(d, mosaic) {
     const a=pi*i/16;
     for(const [scale,tint] of [[1,i%2?0x8f4429:lapis],[0.58,i%2?0xeeb452:0x7ec0a5]]) {
       const g=new THREE.BufferGeometry();
-      const length=(i%2?0.315:0.49)*scale,w=0.194*scale;
+      const length=(i%2?.182:.281)*scale,w=.111*scale;
       g.setAttribute('position',new THREE.Float32BufferAttribute([0,0,-length,-w,0,0,0,0,length,w,0,0],3));
       g.setIndex([0,1,2,2,3,0]);
       g.computeVertexNormals();
@@ -404,7 +316,7 @@ export function fountain(d, mosaic) {
   for (let j=0;j<8;j++) {
     const a=pi/8+j*pi/4;
     for (const [height,r] of [[0.352,1.368],[0.647,1.41]]) {
-      mosaic(x+sin(a)*r,height,z+cos(a)*r,1.109,0.288,a,0.286);
+      mosaic(x+sin(a)*r,height,z+cos(a)*r,1.109,.193,a);
     }
     d.box(x+sin(a)*1.47,0.891,z+cos(a)*1.47,1.19,0.051,0.026,brass,'metal',0,a);
     // Raised jets and graduated ripples centred on their point of impact.
@@ -439,8 +351,8 @@ function dome(d) {
 }
 
 // A hood moulding protects the recessed fanlight above each shutter.
-export function fanlight(d,x,y,z,yaw) {
-  const face = (g,c,kind='stone') => d.add(g.rotateY(yaw).translate(x,y+1.115,z),c,kind);
+export function fanlight(d,x,y,z,yaw,scale=1) {
+  const face = (g,c,kind='stone') => d.add(g.scale(scale,scale,scale).rotateY(yaw).translate(x,y+1.115*scale,z),c,kind);
   const r=0.658;
   face(new THREE.CircleGeometry(r,13,0,pi).translate(0,0,0.036),lapis,'glass');
   face(new THREE.TorusGeometry(r+0.038,0.082,5,14,pi).translate(0,0,0.085),ivory);
@@ -483,7 +395,7 @@ export function bellTower(d) {
       d.box(x,13.51,z,0.72,0.15,0.72,umber,'stone');
     }
     // A thin mortar bed under both projecting ends of the barrel tiles
-    // closes the bright slit visible above the market board from below.
+    // closes the bright slit visible at the end of the covered lane.
     d.box(s*30.5,3.641,0,1.54,.048,13.99,0x905336,'stone');
     for (let j=-27;j<=27;j++) {
       const g = new THREE.CylinderGeometry(0.126,0.126,1.53,10,1,false,0,pi);
@@ -548,52 +460,26 @@ function courses(d,x,z,yaw,width,height) {
   }
 }
 
-export function lanternCage(d,x,y,z) {
-  for(const v of [-0.133,-0.481]) {
-    d.add(new THREE.TorusGeometry(v<-0.4?0.149:0.204,0.021,3,8)
-      .rotateX(pi/2).translate(x,y+v,z),brass,'metal');
+export function lanternCage(d,x,y,z,radial,rise) {
+  for (const v of [-.133,-.481]) {
+    d.add(new THREE.TorusGeometry((v < -.4 ? .149 : .204)*radial,.0034,5,8)
+      .rotateX(pi/2).translate(x,y+v*rise,z),brass,'metal');
   }
+  // Six cage strips follow the taper from the lower rim to the hood.
   for(let i=0;i<6;i++) {
-    const a=i*pi/3;
-    d.box(x+sin(a)*0.178,y-0.307,z+cos(a)*0.178,0.031,0.384,0.044,iron,'metal',0,a,0.165);
-  }
-}
-
-// The citrus merchant's faience seal marks one return from the silk souk.
-// Keep the opposite wall quiet so the two exits are easy to tell apart.
-function citrusSeal(d) {
-  // The arch pier and the projecting shop corner leave just 1.28 m
-  // in view down the lane. Bed the tile against the exposed plaster.
-  const x=3.37,y=2.07,z=26.53;
-  d.rod([x,y,z+.01],[x,y,z-.006],.488,0x9a553b,'stone',28);
-  const relief=(g,depth,color)=>d.add(g.scale(.55,.55,1).rotateY(pi).translate(x,y,z-depth),color,'stone');
-  const disk=(r,hue,depth)=>relief(new THREE.CircleGeometry(r,28),depth,hue);
-  disk(0.896,0x9a553b,0.008);
-  disk(0.862,ivory,0.013);
-  disk(0.804,lapis,0.018);
-  for(let i=0;i<20;i++) {
-    relief(new THREE.CircleGeometry(0.049,4).translate(0,0.732,0).rotateZ(pi*i/10),0.024,i%2?ivory:brass);
-  }
-  relief(new THREE.CircleGeometry(0.416,24).translate(0,-0.153,0),0.032,0xe57922);
-  relief(new THREE.CircleGeometry(0.336,24).translate(-0.049,-0.103,0),0.038,0xf5a32d);
-  relief(new THREE.CircleGeometry(0.096,11).scale(1,0.43,1).rotateZ(0.54).translate(-0.216,0.068,0),0.044,ivory);
-  for(const t of sides) {
-    const leaf=new THREE.Shape().moveTo(0,0);
-    leaf.quadraticCurveTo(0.19,0.27,0.496,0.091);
-    leaf.quadraticCurveTo(0.27,-0.139,0,0);
-    relief(new THREE.ShapeGeometry(leaf,6).rotateZ(t===1?0.26:2.46).translate(0,0.258,0),
-      0.048,t===1?0x95ad56:0xc3c969);
+    const a=i*pi/3, slope=Math.atan2(.055*radial,.348*rise);
+    d.box(x+sin(a)*.1765*radial,y-.307*rise,z+cos(a)*.1765*radial,
+      .005,.37*rise,.005,iron,'metal',0,a,slope);
   }
 }
 
 export function town(d, lineZ) {
-  citrusSeal(d);
   // The two hanging fabric lines meet over the south awning. A braced
   // upright carries their tension down to the existing header beam.
-  d.box(0,6.37,7.69,0.133,1.52,0.133,0x6d4425,'wood');
-  for(const s of sides) d.rod([0.59*s,5.69,7.69],[0,6.32,7.69],0.047,0x654028,'wood',4);
-  d.rod([0,7.05,7.69],[0,7.05,lineZ],.067,0x6d4425,'wood',6);
-  d.rod([0,6.48,7.69],[0,7.05,lineZ],.041,0x654028,'wood',4);
+  d.box(0,6.37,7.69,0.088,1.52,0.088,0x6d4425,'wood');
+  for(const s of sides) d.rod([0.59*s,5.69,7.69],[0,6.32,7.69],0.024,0x654028,'wood',4);
+  d.rod([0,7.05,7.69],[0,7.05,lineZ],.031,0x6d4425,'wood',6);
+  d.rod([0,6.48,7.69],[0,7.05,lineZ],.019,0x654028,'wood',4);
   // The tall spine of each arcade used to be one large face. Wrap the
   // masonry around both returns and pin timber shade brackets to the top.
   for(const s of sides) {
@@ -631,37 +517,44 @@ export function town(d, lineZ) {
     // share the same centreline as the vertical pipe and its bent outlet.
     for(const [x,z,h] of [[s*13.5,-7.18,8.49],[s*13.5,7.42,9.42],[s*34.2,6.25,7.23],
       [s*34.2,-6.25,7.23],[s*29.85,-27.12,3.68],[s*29.85,27.12,3.68]]) {
-      const u=x-s*0.103;
+      const u=x-s*.063;
       d.pipe([[x,h,z],[u,h-0.16,z],[u,h-0.41,z],[u,0.48,z],[u,0.28,z],[u-0.068*s,0.18,z]],
-        0.069,0x6f6257,'metal',8,10);
-      for(const y of [0.49,1.87,h-0.4]) d.rod([u,y,z],[u,y+0.067,z],0.091,brass,'metal',8);
+        .04,0x6f6257,'metal',8,10);
+      for(const y of [.49,1.87,h-.4]) {
+        d.rod([u,y,z],[u,y+.022,z],.044,0x876447,'metal',8);
+        d.box(x-s*.018,y+.011,z,.042,.019,.035,iron,'metal');
+      }
     }
   }
   // Cross the side streets with separate service and festival lines.
   const pennants=[], flags=[], colors=[], faces=[];
-  const palette=[0xdb7232,0xc63c42,0x167b83,0xefc778,0xefab3b].map(c=>new THREE.Color(c));
+  const palette=[0xbd7757,0xa34d42,0x5d7c78,0xe8d7ae,0xb98b53].map(c=>new THREE.Color(c));
   for(const sign of sides) {
     // The two cistern approaches turn at different houses. Span only
     // the open street, from the actual corner to the facing facade.
-    for(const [start,end] of [
+    for(const [index,[start,end]] of [
       [[sign < 0 ? -16.7 : 20.7,7.08,-6.5],[sign*21,6.71,7]],
       [[sign*24.5,6.46,11.98],[sign*34.2,6.4,15.81]],
       [[sign*24.5,7.07,-16],[sign*34.2,6.91,-13.4]],
       sign < 0 ? [[-14.9,6.12,-17.5],[-19.95,5.91,-31]] : [[23.8,6.12,-17.5],[28.4,5.91,-31]],
       [[sign*19,6.58,17],[sign*28.9,6.32,31]],
-    ]) {
+    ].entries()) {
       const span=Math.hypot(end[0]-start[0],end[2]-start[2]);
       const tx=(end[2]-start[2])/span, tz=(start[0]-end[0])/span;
       const line=(t,b)=>[start[0]+(end[0]-start[0])*t,
         start[1]+(end[1]-start[1])*t-4*b*t*(1-t),start[2]+(end[2]-start[2])*t];
-      d.pipe(Array.from({length:7},(_,i)=>line(i/6,0.85)),0.023,0x432b24,'wood',4,12);
-      d.pipe(Array.from({length:7},(_,i)=>line(i/6,1.18)),0.017,0x362725,'wood',4,12);
+      d.pipe(Array.from({length:7},(_,i)=>line(i/6,0.85)),0.005,0x432b24,'wood',4,12);
+      // The short market street has a row of paper flags. Elsewhere
+      // a single black service cable connects the buildings.
+      if (index!==0) continue;
+      d.pipe(Array.from({length:7},(_,i)=>line(i/6,1.18)),0.0025,0x362725,'wood',4,12);
       for(let j=1;j<16;j++) {
         const k=flags.length/3, [x,y,z]=line(j/16,1.18);
-        const length=.55+.12*cos(j);
+        const length=.22+.016*cos(j);
         pennants.push({x,y,z,tx,tz,length,phase:1.37*x+.63*z+.46*cos(j*4.1)});
-        flags.push(...line((j-.34)/16,1.18),...line((j+.34)/16,1.18),
-          x,y-length,z, x+.03,y-.39*length,z+.02);
+        const half=.072/span;
+        flags.push(...line(j/16-half,1.18),...line(j/16+half,1.18),
+          x,y-length,z, x+.008,y-.39*length,z+.006);
         faces.push(k,k+1,k+3, k+1,k+2,k+3, k+2,k,k+3);
         const color=palette[j%5];
         for(let i=0;i<4;i++) colors.push(color.r,color.g,color.b);
@@ -691,7 +584,7 @@ export function town(d, lineZ) {
       const {x,y,z,tx,tz,length,phase}=pennants[i];
       const wave=time*5.3-phase;
       const angle=strength*(.49+.29*sin(wave)+.118*sin(wave*1.82));
-      const drag=length*sin(angle), curl=.062*strength*sin(wave+1.47);
+      const drag=length*sin(angle), curl=.019*strength*sin(wave+1.47);
       p.setXYZ(4*i+2,x+dx*drag,y-length*cos(angle),z+dz*drag);
       // Keep the fold inside the triangle along the cable. A sideways
       // curl can billow without flipping the face in a crosswind.

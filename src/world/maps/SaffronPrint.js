@@ -91,32 +91,26 @@ export function marketPrint(level) {
     text(i?'ARANCE':'LIMONI',38,48,12,ink,59);
   });
   for (let i=0;i<12;i++) cell('number'+i,i*64,202,64,54,()=>{
-    fill(0,0,64,54,paper); fill(3,3,58,48,blue); fill(5,5,54,44,'#f2ecd5');
-    text(String(2+i),32,39,34,blue,46);
+    fill(0,0,64,54,'#eee9da');
+    text(String(2+i),32,38,31,'#283637',46);
   });
-  for (const [i,[name,line,direction]] of [
-    ['Mercato','PIAZZA DELLA FONTANA',-1],
-    ['Cisterna','SCALA DEL CAMPANILE',-1],
-    ['Consegne','INGRESSO DI SERVIZIO',0],
-    ['Vicolo','DEI VASAI',0],
-    ['Acqua','NON POTABILE',0],
-    ['Spezie','ZAFFERANO E AROMI',0],
-  ].entries()) cell(name,(i%3)*256,256+Math.floor(i/3)*64,256,64,()=>{
-    const tint = name==='Acqua'?red:blue;
-    fill(0,0,256,64,tint); fill(4,4,248,56,'#efdfbf'); fill(7,7,242,50,tint);
-    const mid = 128-direction*20, width = direction?183:223;
-    text(name.toUpperCase(),mid,36,29,'#fff6da',width);
-    text(line,mid,52,name==='Acqua'?16:13,'#f2dab2',width,'bold sans-serif');
-    if (direction) {
-      c.save();
-      c.translate(128+direction*96,32);
-      c.scale(direction,1);
-      c.beginPath();
-      for (const [u,v] of [[-16,-4],[1,-4],[1,-14],[17,0],[1,14],[1,4],[-16,4]]) c.lineTo(u,v);
-      c.fillStyle = '#fff6da'; c.fill();
-      c.restore();
+  // A flush stone street name and a small warning for the cistern.
+  // Leave the shop fronts and the routes through the arches unlettered.
+  cell('Vicolo',0,256,272,120,()=>{
+    fill(0,0,272,120,'#d8cdb8');
+    text('VICOLO',136,45,26,ink,183);
+    text('DEI VASAI',136,89,39,ink,227);
+    ageSign(c,0,0,272,120,925);
+  });
+  cell('Acqua',272,256,192,124,()=>{
+    fill(0,0,192,124,'#ede9dd');
+    text('ACQUA',96,53,33,red,145,'bold sans-serif');
+    text('NON POTABILE',96,89,22,ink,164,'bold sans-serif');
+    for (const x of [12,180]) for (const y of [11,113]) {
+      c.beginPath(); c.arc(x,y,1.8,0,Math.PI*2);
+      c.fillStyle=ink; c.fill();
     }
-    ageSign(c,0,0,256,64,924+i);
+    ageSign(c,0,0,192,124,926);
   });
 
   const map = new THREE.CanvasTexture(canvas);

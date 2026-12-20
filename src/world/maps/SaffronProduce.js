@@ -12,8 +12,8 @@ const spacing = .088, bottom = .014;
 // edges without rendering another view of the scene for transmission.
 export function preserveGlass() {
   const glass = new THREE.MeshStandardMaterial({
-    name:'preserveGlass', color:0x77948c, roughness:.091, envMapIntensity:1.54,
-    transparent:true, opacity:.083, depthWrite:false,
+    name:'preserveGlass', color:0x77948c, roughness:.064, envMapIntensity:1.24,
+    transparent:true, opacity:.041, depthWrite:false,
   });
   markGlass(glass,null);
   glass.customProgramCacheKey=()=>'saffron-preserves';
@@ -139,10 +139,10 @@ export function fruitStand(level,d,print,rind,x,z,face,glass) {
     // Spring clip on the outside of the front slat. The reverse is blank.
     const roll = .058*cos(t), u = cx+.072*sin(t*2.4);
     const [,h,v] = local(0,.078,.205);
-    box(u,h-.018,v+.003,.018,.083,.014,iron,'metal');
-    d.box(...point(u,h,v+.012),.198,.119,.005,paper,'wood',0,yaw,0,roll);
-    print('price'+id,...point(u,h,v+.015),.197,.118,yaw,roll);
-    box(u,h-.051,v+.018,.027,.013,.007,chrome,'metal');
+    box(u,h-.014,v+.004,.007,.051,.012,iron,'metal');
+    d.box(...point(u,h,v+.011),.127,.077,.002,paper,'wood',0,yaw,0,roll);
+    print('price'+id,...point(u,h,v+.0125),.126,.076,yaw,roll);
+    d.box(...point(u,h-.033,v+.014),.014,.007,.004,chrome,'metal',0,yaw,0,roll);
   }
 
   // A steel pan, rubber feet, spring housing and a dial on each side.

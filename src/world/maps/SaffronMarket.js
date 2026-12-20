@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { ageSign, signMaterial, signPanel } from './Signage.js';
 
 const sides = [-1,1];
 const { PI, sin, cos } = Math;
@@ -65,21 +64,15 @@ export function campanileDoor(level,d) {
     const x=side*.412;
     for (let i=-2;i<=2;i++) plank(level,x+i*.156,1.292,-7.077,.151,2.49,.092);
     for (const y of [.14,1.27,2.44]) {
-      plank(level,x,y,-7.019,.81,.149,.058);
-      for(const t of sides) d.bolt(x+t*.32,y,-6.995,.036,0xb88739);
+      plank(level,x,y,-7.019,.81,.11,.045);
+      for(const t of sides) d.bolt(x+t*.32,y,-6.994,.011,0xb88739);
     }
     for(const t of sides) plank(level,x+t*.36,1.293,-7.004,.083,2.52,.054);
-    const boss=(r,thick,y,c) => d.add(new THREE.TorusGeometry(r,thick,4,16)
-      .translate(x,y,-6.982),c,'metal');
-    boss(.241,.024,1.847,0x593622);
-    boss(.079,.021,1.847,0xb27839);
-    for(let i=0;i<12;i++) {
-      const a=i*PI/6;
-      d.box(x+.151*sin(a),1.847+.151*cos(a),-7.006,.041,.147,.062,0xac6d35,'wood',0,0,0,-a);
-    }
-    d.bolt(x,1.847,-7.012,.058,0xd19b52);
-    d.bolt(x,1.27,-6.997,.074,0x66472e);
-    boss(.096,.023,1.161,0xb4894b);
+    // The knocker hangs from a pivot on the inner stile.
+    const grip=side*.091;
+    d.box(grip,1.27,-6.973,.058,.103,.015,0x503e32,'metal');
+    d.bolt(grip,1.272,-6.958,.019,0xab7346);
+    d.add(new THREE.TorusGeometry(.046,.005,6,18).translate(grip,1.226,-6.95),0xb4894b,'metal');
     for(let i=0;i<5;i++) d.box(side*.959,.272+i*.497,-7.058,.234,.479,.216,
       i%2 ? 0xefcca4 : 0xe0b686,'stone');
   }
@@ -256,49 +249,6 @@ export function runoff(level) {
   }
 }
 
-// Painted tiles above the side gates name the street behind each arch.
-export function lanePlaques(level,d) {
-  const canvas=document.createElement('canvas');
-  canvas.width=512;
-  canvas.height=384;
-  const c=canvas.getContext('2d');
-  for(const side of sides) {
-    const ink=side<0?'#283e6c':'#fef2c8',field=side<0?'#ffedbd':'#24555d';
-    c.save();
-    // The north gate uses the top half of the canvas for CISTERNA.
-    c.translate(0,side>0?0:192);
-    c.fillStyle='#664c37'; c.fillRect(0,0,512,192);
-    c.fillStyle=ink; c.fillRect(6,6,500,180);
-    c.fillStyle=field; c.fillRect(12,12,488,168);
-    c.strokeStyle='#c89340'; c.lineWidth=3; c.strokeRect(19,19,474,154);
-    c.fillStyle=ink; c.font='bold 72px Georgia,serif'; c.textAlign='center';
-    c.fillText(side<0?'MERCATO':'CISTERNA',215,136,324);
-    c.beginPath();
-    for(const [x,y] of [[419,145],[419,100],[404,100],[428,70],[452,100],[437,100],[437,145]]) c.lineTo(x,y);
-    c.fill();
-    for(const s of sides) {
-      c.fillStyle='#547838';
-      c.beginPath(); c.ellipse(245+s*38,41,22,9,s*.4,0,PI*2); c.fill();
-      c.fillStyle=side<0?'#edaa25':'#91cfce';
-      c.beginPath(); c.ellipse(245+s*17,52,14,19,-s*.4,0,PI*2); c.fill();
-      c.fillStyle='#fff3c9'; c.beginPath(); c.arc(242+s*17,47,4,0,PI*2); c.fill();
-    }
-    ageSign(c,0,0,512,192,733+side);
-    c.restore();
-  }
-  const mat=signMaterial(canvas,'laneTile',.17,.52);
-  for (const s of sides) for (const f of sides) {
-    const x=s*39.9,z=f*8.818,y=5.48;
-    const yaw=f<0?0:PI;
-    d.box(x,y,z+f*.044,2.165,.828,.077,0x965d33,'stone',0,yaw);
-    const g=signPanel(2.1,.788);
-    const uv=g.attributes.uv;
-    for(let i=0;i<uv.count;i++) uv.setY(i,(uv.getY(i)*.98+.01+(f<0?1:0))/2);
-    level.mesh(mat,g.rotateY(yaw).translate(x,y,z),{cast:false});
-    for(const h of sides) for(const k of sides) d.bolt(x+k*.957,y+h*.314,z-f*.008,.029,0x705342,0,0,-f);
-  }
-}
-
 // Short, chipped courses emerge where the foot of the render has worn
 // away. Each patch has a ragged upper edge and tapers into the wall.
 export function exposedStone(d,x,z,yaw,span,floor,seed) {
@@ -347,12 +297,11 @@ export function exposedStone(d,x,z,yaw,span,floor,seed) {
 // the fitting to the plaster. The hooks leave the aisle below them open.
 export function sconce(d,wall,z,side) {
   const iron=0x493327;
-  d.box(wall+side*.018,3.289,z,.063,.625,.161,iron,'metal');
-  for(const y of [3.056,3.525]) d.bolt(wall+.047*side,y,z,.037,0xad7843,side,0,0);
-  for(const [x,y,r] of [[.166,3.398,.106],[.369,3.433,.059],[.57,3.435,.055]]) {
-    d.add(new THREE.TorusGeometry(r,.015,4,12).translate(wall+x*side,y,z),iron,'metal');
+  d.box(wall+side*.008,3.268,z,.023,.512,.078,iron,'metal');
+  for(const y of [3.063,3.473]) d.bolt(wall+.019*side,y,z,.008,0xad7843,side,0,0);
+  for(const [x,y,r] of [[.166,3.392,.106],[.369,3.438,.059],[.537,3.442,.055]]) {
+    d.add(new THREE.TorusGeometry(r,.005,4,16).translate(wall+x*side,y,z),iron,'metal');
   }
-  d.rod([wall+side*.587,3.212,z],[wall+side*.587,3.539,z],.033,iron,'metal',6);
 }
 
 // Only the edges below the two flowering walls collect fallen bracts.
