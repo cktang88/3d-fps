@@ -752,7 +752,15 @@ export class Bot {
     // Release farther out than we engage. Toggling at one distance can
     // recreate the crowd obstacle every few steps and pin a bot in place.
     const nav = this.game.nav;
-    if (p.distanceToSquared(q) < (nav.portalAgent ? 1.6 : 1.1) ** 2) nav.portalPlayer = player;
+    if (p.distanceToSquared(q) < (nav.portalAgent ? 1.6 : 1.1) ** 2) {
+      // Against a stationary player well clear of the sill, a patrol
+      // can use the same body-width clearance as a trailing walker.
+      const tight = this.goal === 'patrol' && !desiredVel && nav.portalAgent
+        && (this.stuckTimer > 1 || nav.bridgeStep) && player.velocity.lengthSq() < .01
+        && Math.abs((q.x-d.x)*d.nx+(q.z-d.z)*d.nz) > 1.35;
+      if (tight) nav.passedPlayer = player;
+      else nav.portalPlayer = player;
+    }
   }
 
   // After a pair on each side is released, the two rear actors can
@@ -1583,17 +1591,19 @@ export class Bot {
           this.patrolAnchor.copy(this.position);
           this.stuckTimer = 0;
         } else if (this.stuckTimer >= 2) {
-          // Remember the blocked destination before clearing it. Otherwise the
-          // next patrol decision can send the bot straight back into the queue.
-          if (this.goal === 'patrol' && this._passDoor && g.nav.portalAgent && g.player.alive
+          // A parked player can block the only approach to several
+          // patrol points. Detour to a reachable opening on this side
+          // of the wall before trying another long route.
+          const blockedExit = this.goal === 'patrol' && this._passDoor && g.nav.portalAgent && g.player.alive
             && Math.abs(this.position.y - g.player.position.y) <= 0.4
-            && this.position.distanceToSquared(g.player.position) < 1.6 ** 2) {
-            this.previousPatrol = this.moveTarget;
-          }
+            && this.position.distanceToSquared(g.player.position) < 1.6 ** 2;
+          if (blockedExit) this.previousPatrol = this.moveTarget;
           this.deployment = this.moveTarget = null;
+          const alternate = blockedExit && this._alternateDoor(this._passDoor);
+          if (alternate) this._startRoute(alternate);
           // A player can stay on the only exit. Continue patrolling the deck
           // after the usual timeout instead of repeatedly picking ground routes.
-          if (waiting && this.goal === 'patrol' && this.position.y >= g.player.position.y - 0.2) {
+          if (!alternate && waiting && this.goal === 'patrol' && this.position.y >= g.player.position.y - 0.2) {
             const deck = g.level.patrolPoints.find(p => Math.abs(p.y - this.position.y) < 0.4
               && p.distanceToSquared(this.position) > 4 ** 2 && p.distanceToSquared(this.position) < 30 ** 2);
             if (deck) this._startRoute(g.nav.closest(deck));

@@ -222,6 +222,10 @@ try {
   // Also reverse across the queue with patrols active at release or spawn.
   const exit = { hz: 60, forward: 44, side: 'KeyD', start: 204, sideLength: 8, backLength: 28, watch: true };
   replay(exit, null, 'release', 5213);
+  // The last actor in the queue can still face a parked player after
+  // both leaders have passed. A wide time step changes the stopping point.
+  replay({ ...exit, hz: 50, forward: 37 }, null, 'release', 4523);
+  replay({ ...exit, hz: 120, forward: 88 }, null, 'release', 2029);
   replay(exit, 0, 'release', 2029);
   replay(exit, 0, 'spawn', 5213);
   // Cross from the opposite side of the same four-person queue.
@@ -233,4 +237,4 @@ try {
   Math.random = random;
 }
 assert.deepEqual(failures, []);
-console.log('72 doorway checks passed with fixed routes and patrols at 30, 50, 60, 75 and 120 Hz.');
+console.log('74 doorway checks passed with fixed routes and patrols at 30, 50, 60, 75 and 120 Hz.');

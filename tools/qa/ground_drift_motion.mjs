@@ -102,7 +102,8 @@ for (const [x, z, nx, nz, offset = 0] of [
   [12.6, -22, -1, 0], [12.6, -22, -1, 0, -0.6], [29.5, 6, 1, 0], [29.5, 6, 0, 1],
 ]) {
   const pallet = physics.raycast(new Vector3(x, 0.6, z), new Vector3(0, -1, 0), 0.3);
-  assert(pallet && Math.abs(pallet.point.y - 0.435) < 0.001);
+  const top = 3 * 0.144; // Three EPAL decks, including their runners.
+  assert(pallet && Math.abs(pallet.point.y - top) < 0.001);
   const outward = new Vector3(nx, 0, nz).applyQuaternion(pallet.collider.rotation());
   const origin = new Vector3().copy(pallet.collider.translation());
   const half = pallet.collider.halfExtents();
@@ -124,10 +125,10 @@ for (const [x, z, nx, nz, offset = 0] of [
       physics.step(dt);
       const gap = player.collider.contactCollider(pallet.collider, 0.1)?.distance;
       assert(gap == null || gap >= -0.001, 'capsule clipped the pallet lip');
-      reached ||= player.grounded && Math.abs(player.position.y - 0.455) < 0.01;
+      reached ||= player.grounded && Math.abs(player.position.y - (top + 0.02)) < 0.01;
     }
     assert(reached && player.health === 100, `failed to climb pallets at ${x},${z} (${hz || 'delay'})`);
-    if (!hz) assert(player.grounded && Math.abs(player.position.y - 0.455) < 0.01, 'failed to stay on the pallets');
+    if (!hz) assert(player.grounded && Math.abs(player.position.y - (top + 0.02)) < 0.01, 'failed to stay on the pallets');
   }
 }
 
