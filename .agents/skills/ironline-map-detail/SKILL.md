@@ -8,6 +8,8 @@ description: Improve Ironline's Three.js map geometry and inspect it in game. Us
 Work from the repository root. Start with the requested map and a named object or approach.
 For a review-only request, skip editing and follow [the independent review brief](../../../docs/maps/DETAIL_PROMPTS.md#independent-review).
 
+For real-world photo studies, use the [location brief and exact image prompts](../../../docs/maps/studies/PROMPT.md). Save the untouched view and compare the retake from nearby paths as well.
+
 ## Choose the view before touching the mesh
 
 1. Read the map's page in `docs/maps/`, its overhead plan and the [previous review](../../../docs/maps/ART_REVIEW.md). Depot uses `docs/depot-routes.svg`.

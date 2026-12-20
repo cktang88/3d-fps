@@ -2,6 +2,8 @@
 
 Open the checkout in Codex and paste a prompt below. The two skills are tracked with the game.
 
+For a reference-driven map pass, start with the [location photography prompt](studies/PROMPT.md) and [independent judge instructions](studies/judge.txt).
+
 | Task | Skill | Evidence |
 | --- | --- | --- |
 | Shape a prop, dress a room, check contact and walking routes | [`$ironline-map-detail`](../../.agents/skills/ironline-map-detail/SKILL.md) | [Models and clay frames](MODELING.md) |
