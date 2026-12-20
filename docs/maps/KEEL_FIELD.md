@@ -35,10 +35,10 @@ Follow a salvage worker from either crew room, through the yard, to the raised i
 - [x] Compare the pressure case and gauge connection with the WIKA dimensional drawing. Audit the valve, hose nozzle and panel instruments nearby.
 - [x] Profile the gauge and adjacent hardware through the installed mesh. Retest the crew wall and both machine cabinets.
 - [x] Check the reel, needle, grip, compression joints and low intake in native 4K. Correct the nozzle and tail at close range.
-- [ ] Check the two types of panel meter and complete assembly in the lit game.
+- [x] Check the two types of panel meter and complete assembly in the lit game.
 - [x] Verify the new lighting and visibility records against the fitted equipment and snow.
 - [x] Compare baked contact resolution on the pallet rack and at the eight upper flange nuts.
-- [ ] Recheck the snow in the `walk` and `northTurn` captures.
+- [x] Recheck the snow in the `walk` and `northTurn` captures.
 - [x] Compare the ends of the concrete slipway with the ground around the freight boxes.
 - [x] Look for obstructions at the corners and lower edges of the warning plates.
 - [x] Study the first set of relocated signs from three incoming aisles before deciding what to remove.
@@ -211,7 +211,7 @@ I decoded the two compressed lighting files after fitting the instruments and ch
 
 ### Contact shadows at the scale of the fittings
 
-After changing the hose bend and enabling [adaptive contact sampling](../../tools/lighting/detail.mjs), I installed the new atlas on the level geometry. All 81 records matched. The 28 field tests and 12 route tests passed again, including the limit on isolated ice triangles. The visibility input remained `7bf901f4`.
+After changing the hose bend and enabling [adaptive contact sampling](../../tools/lighting/detail.mjs), I installed the new atlas on the level geometry. All 81 records matched. The 28 field tests and 12 route tests passed again, including the limit on isolated ice triangles. The visibility input remained `7bf901f4`. I compared the bit masks for the 131 targets at every populated cell between the two bakes. None changed. Both have 684 distinct rows.
 
 | New lighting record | Input key | Coverage |
 | --- | --- | --- |
@@ -267,6 +267,19 @@ The 428 × 693 crop at (1745,1095) showed red teeth along the lower edge of the 
 
 The hose now leaves the outer winding, clears the pressing and hangs down to 1.049 m above the floor. The minimum radius through three successive centreline points increased from 43 to 103 mm. At the same 4K eye the largest projected deviation between a span and its curve midpoint fell from 2.71 to 0.82 px. These are geometric checks after the image review. The 4K screenshot predates the adjustment. I repeated the fixed-camera marking survey after the change. Both the independent depth counts and the OpenGL ES counts stayed identical across all 51 views.
 
+### Instrument readings after the final bend
+
+I reviewed all six frames in `1797756294772_maps_keelPhoto1080`, High with the mirrorless profile at native 1920 × 1080. All six eyes passed the standing check, with 64–102 draws. In the 430 × 245 crop at (989,694) of `hoseAll`, the sleeve now covers the red grip down to the brass and the loop turns below the drum. The lower arc has a smooth silhouette. In `heater` the blades meet the centre bar, while in `cabinet` one running lamp is green.
+
+| Eye | Projected scale | Expected | Read from image | Ticks with more than 20 levels of contrast |
+| --- | --- | --- | --- | --- |
+| `voltageWest` | 190.6 px face | 400 V | 400.86 V | 26 of 26 |
+| `rpmWest` | 190.6 px face | 5.825 rpm | 5.85 rpm | 41 of 41 |
+| `pressure` | 155.3 px tick span | 6.67 bar | 6.67 bar | 51 of 51 |
+| `hoseAll` | 50.6 px tick span | 6.67 bar | about 6.65 bar | 36 of 51 |
+
+For panel readings, map the 188 usable texels to the 86 mm disc. Sample red minus the mean of green and blue over radii of 13 to 38 texels, in 0.125° steps. Find the strongest angular peak and measure the centre of the excess over the 60th percentile within 7° of it. Compare the tick ink at radii 74.5 to 80.5 texels with the paper half a division either side. For pressure use the dark pointer measurement above. At the wider `hoseAll` angle the 9–20 mm sample locked onto the counterweight and returned 0.32 bar. The shorter 17.5–22 mm sample clears the counterweight. Fine graduations are unreliable at this distance. All 11 major marks passed the contrast check.
+
 ### Snow at the foot of the machinery
 
 In the first `northTurn`, near (220,566), and `walk`, near (734,578), rays hit straight snow skirts around the screens and drive. My first replacement had 3,600 triangles with positive upward normals. That test missed a gap under the snow. In a 2.2× crop from `1797750049887_maps_keelField/walk.png`, a triangle of light near (610,568) came from the zinc shoe under the drive. At (617,565) a ray hit snow at y = 3.553 m. At (610,568) it saw metal at 3.433 m.
@@ -274,6 +287,8 @@ In the first `northTurn`, near (220,566), and `walk`, near (734,578), rays hit s
 In two calls to [Three.js smoothstep](https://github.com/mrdoob/three.js/blob/r186/src/math/MathUtils.js#L162-L175) I put the sample value last, as in GLSL. The function expects the value first. That left the height multiplier at one and the colour gradient at zero across the whole patch. All 560 boundary vertices were above grade, by as much as 296 mm. The other 16 calls to this function in Keel use the correct order.
 
 The [new profile](../../src/world/maps/KeelShipyard.js) rounds the corners and reduces the nominal heights to 160 mm at the lift drives and 170 mm around the windbreaks. All 560 boundary vertices now sit 8 mm below the supporting surface. The minimum vertical normal component is 0.738. At (734,578) the visible snow lies 26 mm above the deck, down from 160 mm. At (220,566) the height fell from 219 to 93 mm. The field test checks both centre lines on each of the ten installed patches. All forty ends must cross grade and be darker than the crown. Restoring the original mesh failed the height check. Reversing only the colour arguments failed the shade check. All 25 field tests passed with the corrected profile and contact atlas.
+
+In `1797754426983_maps_keelField`, the 2.2× crop in `walk` shows a continuous band of zinc across the foot and the new snow bank meets its lower edge. In `northTurn` at 1.9× the lower bank crosses the ground at the foot of the screen. A dark strip follows the lower boundary in this view. Both eyes passed the standing check at 87 draws. At the 33 adjacent pixel pairs used in the reflection check below, the median absolute jump was again 1.79 out of 255. The median peak within six pixels was 4.00.
 
 ### Reflection at the west gangway
 
@@ -539,3 +554,16 @@ For each crop, compute luma as 0.2126R + 0.7152G + 0.0722B on the encoded 8-bit 
 | Final `underTower`, same crop | 63 / 78 / 134 | 2.0 / 4.6 / 5.3 |
 
 The original sheltered floor had little variation at all three scales. The retake shows both the shadow of the deck and the brighter return from its lamps. The tread stays dark while its stamped relief picks up narrow highlights. At the original glowing strip in `nosing`, (536,60) to (700,101), median luma fell from 228 to 29. From above, the corresponding band in `landing`, (252,306) to (693,418), now has a 95th percentile of 215, up from 116. The exposed paint catches the sky as a worker descends. Relative to the photographs, broad ice shapes in `ribStair` still have a stronger repeating contrast, while the tread has less fine contrast than the deck on Nordica.
+
+### Practical lights at the ice bend and mill
+
+- [x] Trace the white patches to the source, housing and nearest surface in `icegate` and `hall`.
+- [x] Measure the installed guard clearance and the six ceiling sources. Correct the point positions, tints and marker throw.
+- [x] Verify contacts `e62a0dea`, daylight `013e84aa`, visibility `5ebdade`, all 14 doorways and 16 patrol positions.
+- [ ] Compare both 1920 × 1080 views again with these records active.
+
+Both original cameras used Mirrorless at 95° horizontal. In `1797752547442_maps_keelJoins1080`, a 104 mm lens spans 9 px. Across y 514–523 the median was pure white over x 864–881 and 886–892, well beyond the lens at x 875–884. In `1797752003993_maps_keelPhoto1080` the nearest mill diffuser projected to about 18 px across, with a 27 px white band at y 154–164. In [Poly Haven’s garage photograph](https://polyhaven.com/a/parking_garage) the white tube retains a warm perimeter and the ceiling has a distinct reflected strip. The Canon EOS 70D exposure was 0.6 s at f/8, ISO 100. Use it for edge appearance only. The lamp rating and processing curve are unknown.
+
+The guard remains at (−27.92, 2.265, −30.121). A ray from the bulb hits rough ice after 118.2 mm. The contact solver omits source distances below 173 mm. The old 5 cd point reached a factor of 188.7 on that surface before tint, angle and reflectance. A short 0.10 cd marker with a 1.35 m cutoff gives 3.77 at the same point and 0.010 at 1.2 m. The visible bulb still uses the common warm diffuser. In the mill the six 52 cd points moved 45 mm up into the 6 mm overlap between glass and casing. They had been 9.5 mm below their own glossy diffusers. The z = 26 m row now uses cool glass to match its blue-white light. The z = 18 m row stays warm. All meshes, colliders and walking surfaces keep their positions.
+
+`node --test tools/qa/keel_lights.test.mjs` passes. It checks the current ice surface, the marker’s reach and the relationship between each source, its housing and its diffuser. The cool row creates a separate glass batch in the mill. The illumination estimates describe renderer units. They have no calibrated lux scale.

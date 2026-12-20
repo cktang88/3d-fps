@@ -437,14 +437,16 @@ export function build(level) {
     for (const q of [-16.5,-5,6.5]) {
       const v=22+4*s;
       if (s===1) art(dark,q,7.56,22,0.35,0.72,16);
-      poleLamp(q,v);
-      light(q,5.66,v,s>0?0x9adfff:0xffae63,52,11);
+      poleLamp(q,v,s>0);
     }
   }
-  function poleLamp(x,z) {
+  function poleLamp(x,z,cold) {
     pipe(steel,V(x,7.58,z),V(x,5.772,z),.014,6,trim);
     art(teal,x,5.777,z,1.536,.149,.226);
-    art(warm,x,5.689,z,1.422,.039,.158);
+    art(cold?cool:warm,x,5.689,z,1.422,.039,.158);
+    // Seat the source inside the 6 mm overlap of lens and housing.
+    // An exposed point beneath the glass reflects in its own diffuser.
+    light(x,5.705,z,cold?0x9adfff:0xffae63,52,11);
   }
   for (const x of [-10.4,4.8]) {
     // A monorail bridges the mill. Its lower flange carries the trolley

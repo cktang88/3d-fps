@@ -181,7 +181,9 @@ function iceway(d) {
   tube(2.353,2.376,.089,iron);
   tube(2.375,2.399,.087,oxide,'powder',.044);
   tube(2.393,2.411,.052,0xe2eff8,'stone',.041);
-  d.level.interiorLight(x,2.265,z,0xffcd92,5,4.6);
+  // The ice projects to within 118 mm of the bulb. At 1.7 decay the
+  // marker reaches 3.8 there before tint, surface angle or reflectance.
+  d.level.interiorLight(x,2.265,z,0xffcd92,.10,1.35);
 
   // The supply comes up in conduit at the mouth of the cut. The cord
   // hangs from clips and enters the gland on the side of the mast.
