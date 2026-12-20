@@ -45,7 +45,7 @@ import { Bot } from './bots/Bot.js';
 import { notifyAllyLoss } from './bots/Witness.js';
 import { CharacterTemplate } from './bots/Character.js';
 import { Navigation } from './bots/Navigation.js';
-import { FlightProp } from '../render/ThrownProps.js';
+import { FlightProp, warmThrown } from '../render/ThrownProps.js';
 import { SmokeClouds } from './Smoke.js';
 import { Match } from './Match.js';
 import { HUD } from '../ui/HUD.js';
@@ -311,6 +311,7 @@ export class Game {
     const epoch = rr.info, current = () => !this.recovery?.blocked && rr.info === epoch;
     const warmView = () => {
       rr.compile(R.viewScene, R.viewCamera);
+      warmThrown(rr, R.viewCamera, R.viewScene, true);
       if (vmSun.castShadow && rr.shadowMap.enabled) {
         rr.compile(viewShadowCasters(rigs), R.viewCamera, R.viewScene);
       }
@@ -332,6 +333,7 @@ export class Game {
         // Models added to the scene from here on compile on arrival.
         this._worldCompiled = true;
         this.smoke.prepare(rr, R.camera, R.scene);
+        warmThrown(rr, R.camera, R.scene, false);
         warmView();
         R.compileGodRays();
       }, current)) return false;

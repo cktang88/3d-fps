@@ -23,6 +23,7 @@ function turn(profile,sides=32) {
 }
 
 const shapes=new Map();
+const coatings=new Map();
 let paint;
 function finish() {
   if (paint || typeof document==='undefined') return paint;
@@ -117,9 +118,12 @@ function tooling(smoke,held) {
       [35.4,-16],[33.4,-4.5],[15.6,20.18],[-14,20.18]],16,y),0x929489);
   }
   const geometry=mergeGeometries(parts);
-  const material=new THREE.MeshStandardMaterial({vertexColors:true,...maps,
-    roughness:maps?1:.48,metalness:maps?1:.13});
-  return {geometry,material};
+  // Both released shapes see identical scene lighting. The hand view
+  // has separate program variants for a sunlit and a shaded glove.
+  if (!coatings.has(held)) coatings.set(held,new THREE.MeshStandardMaterial({
+    vertexColors:true,...maps,roughness:maps?1:.48,metalness:maps?1:.13,
+  }));
+  return {geometry,material:coatings.get(held)};
 }
 
 // The hand and released prop share a scale. Only the visible lever changes.
@@ -132,6 +136,21 @@ export function thrownModel(smoke=false,held=false) {
   body.castShadow=body.receiveShadow=!held;
   body.frustumCulled=!held;
   return body;
+}
+
+// Keep first-use canvas work, texture uploads and shader compilation
+// outside the input path. Compile detached, with the actual scene lights.
+export function warmThrown(renderer,camera,scene,held) {
+  const model=thrownModel(false,held);
+  if (!held) {
+    thrownModel(true);
+    const m=model.material;
+    if (m.map) {
+      renderer.initTexture(m.map);
+      renderer.initTexture(m.roughnessMap);
+    }
+  }
+  renderer.compile(model,camera,scene);
 }
 
 const local = new THREE.Vector3(), up = new THREE.Vector3(), tangent = new THREE.Vector3();

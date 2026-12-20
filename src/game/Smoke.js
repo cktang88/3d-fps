@@ -113,6 +113,7 @@ export class SmokeClouds {
   // the material for the first throw. No shader link on the gameplay path.
   prepare(renderer, camera, scene) {
     if (!this.pool.length) this.pool.push(volume());
+    renderer.initTexture(smokeFlow());
     renderer.compile(this.pool[0], camera, scene);
   }
 

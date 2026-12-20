@@ -1,7 +1,7 @@
 // node --test tools/qa/thrown_props.test.mjs
 import {strict as assert} from 'node:assert';
 import test from 'node:test';
-import {Scene,Texture,Vector3} from 'three';
+import {Scene,Vector3} from 'three';
 import {FlightProp, thrownModel} from '../../src/render/ThrownProps.js';
 import {SmokeClouds} from '../../src/game/Smoke.js';
 
@@ -22,7 +22,7 @@ test('lathed seams and bent metal retain area and surface normals',()=>{
 
 test('a grounded smoke shell stays at the source until its cloud expires or the round ends',()=>{
   const scene=new Scene(),normal=new Vector3(0,1,0),v=new Vector3();
-  const cloud=new SmokeClouds({renderer:{scene},effects:{smokeTex:new Texture()}});
+  const cloud=new SmokeClouds({renderer:{scene}});
   const shell=new FlightProp(true,v);
   shell.position.set(0,.06,0);
   cloud.add(shell.position,shell);

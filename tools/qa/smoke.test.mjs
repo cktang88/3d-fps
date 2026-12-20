@@ -1,7 +1,7 @@
 // node --test tools/qa/smoke.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Scene, Texture, Vector3 } from 'three';
+import { Scene, Vector3 } from 'three';
 import { SmokeClouds } from '../../src/game/Smoke.js';
 import { inputFixture } from './input_fixture.mjs';
 import { smokeView } from './smoke_render.mjs';
@@ -73,9 +73,14 @@ test('bots never see through smoke that renders as opaque, from outside, inside 
 
 test('expired and cleared clouds return their render resources', () => {
   const scene = new Scene();
-  const smoke = new SmokeClouds({ renderer: { scene }, effects: { smokeTex: new Texture() } });
-  let prepared;
-  smoke.prepare({ compile: mesh => { prepared = mesh; } }, {}, scene);
+  const smoke = new SmokeClouds({ renderer: { scene } });
+  let prepared, uploaded;
+  smoke.prepare({
+    initTexture: texture => { uploaded = texture; },
+    compile: mesh => { prepared = mesh; },
+  }, {}, scene);
+  assert.ok(uploaded.isData3DTexture);
+  assert.equal(uploaded,prepared.material.uniforms.eddies.value);
   assert.equal(scene.children.length, 0);
   smoke.add(v(0, 0, 0));
   const original = scene.children[0];

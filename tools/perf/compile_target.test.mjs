@@ -6,6 +6,8 @@ import { GodRaysEffect } from 'postprocessing';
 import { WebGLLights } from 'three/src/renderers/webgl/WebGLLights.js';
 import { WebGLPrograms } from 'three/src/renderers/webgl/WebGLPrograms.js';
 import { inputFixture } from '../qa/input_fixture.mjs';
+import { smokeFlow } from '../../src/render/SmokeFlow.js';
+import { thrownModel } from '../../src/render/ThrownProps.js';
 
 test('startup warms world, smoke, sun rays, flash and both cached models for sun and shade in HDR', async () => {
   const { g, equip } = await inputFixture(['m4', 'p226']);
@@ -23,8 +25,8 @@ test('startup warms world, smoke, sun rays, flash and both cached models for sun
   sun.position.z = -10;
   R.godRays = new GodRaysEffect(R.camera, sun, { samples: 32 });
   R.compileGodRays = Renderer.prototype.compileGodRays;
-  g.effects.smokeTex = new THREE.Texture();
   const smokeKeys = [];
+  const propKeys = [], released = thrownModel(), held = thrownModel(false,true);
   const uploads = [], warmed = new Map(), shade = new Map(), rays = [], shadows = [];
   let target = null, face = 0, mip = 0;
   Object.assign(rr, {
@@ -45,8 +47,17 @@ test('startup warms world, smoke, sun rays, flash and both cached models for sun
       }
       if (scene === g.smoke.pool[0]) {
         assert.ok(camera === R.camera && targetScene === R.scene && !scene.parent);
-        assert.equal(scene.material.uniforms.atlas.value, g.effects.smokeTex);
+        assert.equal(scene.material.uniforms.eddies.value, smokeFlow());
+        assert.equal(smokeFlow().image.data.byteLength,65536);
         smokeKeys.push(programsFor(scene, camera, targetScene).get(scene.material));
+        return;
+      }
+      if (scene.material === released.material || scene.material === held.material) {
+        const hand=scene.material === held.material;
+        assert.equal(camera,hand?R.viewCamera:R.camera);
+        assert.equal(targetScene,hand?R.viewScene:R.scene);
+        assert(!scene.parent);
+        propKeys.push(programsFor(scene,camera,targetScene).get(scene.material));
         return;
       }
       if (scene !== R.scene && scene !== R.viewScene && scene !== secondary) {
@@ -113,7 +124,12 @@ test('startup warms world, smoke, sun rays, flash and both cached models for sun
     assert.ok([...warmed.get(root)].some(([mat, key]) => shade.get(root).has(mat) && shade.get(root).get(mat) !== key),
       'each model has distinct programs in deep shade');
   }
-  assert.deepEqual(uploads, [flash.front.material.uniforms.map.value, flash.side.material.uniforms.map.value]);
+  assert.deepEqual(uploads, [flash.front.material.uniforms.map.value, flash.side.material.uniforms.map.value,
+    smokeFlow(), released.material.map, released.material.roughnessMap]);
+  assert.equal(propKeys.length,3);
+  assert.equal(released.material,thrownModel(true).material);
+  assert.equal(released.material.map,held.material.map);
+  assert.notEqual(propKeys[1],propKeys[2]);
   const viewKeys = warmed.get(R.viewScene);
   const flashKey = viewKeys.get(flash.front.material);
   assert.ok(flashKey);
@@ -121,6 +137,8 @@ test('startup warms world, smoke, sun rays, flash and both cached models for sun
   assert.notEqual(programsFor(R.viewScene, R.viewCamera).get(flash.front.material), flashKey,
     'canvas programs must be distinct from HDR programs');
   rr.setRenderTarget(R.composer.inputBuffer);
+  assert.equal(programsFor(released,R.camera,R.scene).get(released.material),propKeys[0]);
+  assert.equal(programsFor(held,R.viewCamera,R.viewScene).get(held.material),propKeys[1]);
   assert.deepEqual(programsFor(R.scene, R.camera), warmed.get(R.scene));
   assert.equal(smokeKeys.length, 1);
   g.smoke.add(new THREE.Vector3(0, 0, -8));
