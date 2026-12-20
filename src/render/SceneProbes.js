@@ -43,6 +43,12 @@ export const probeUniforms = {
 let layout = null;
 export const probeLayout = () => layout;
 
+// Tideway captures eight cubes twice. Halve the CPU rasterizer's face
+// dimension before allocating the atlas, filtering or reading cache cells.
+export function setupLevelProbes(defs, gpuInfo) {
+  return setupProbes(defs, gpuInfo?.software ? 128 : 256);
+}
+
 /** Declare the map's probes. Programs compiled afterwards carry the probe code. */
 export function setupProbes(defs, size = 256) {
   layout = null;
@@ -267,7 +273,7 @@ export function probeEstimateGlsl(cam = 'cameraPosition') {
 #define ENVMAP_TYPE_CUBE_UV
 #define CUBEUV_TEXEL_WIDTH 1.0
 #define CUBEUV_TEXEL_HEIGHT 1.0
-#define CUBEUV_MAX_MIP 8.0
+#define CUBEUV_MAX_MIP ${L.maxMip.toFixed(1)}
 #include <cube_uv_reflection_fragment>
 ${atlasGlsl(L)}
 float probeWeightEst(int i, vec3 P) {

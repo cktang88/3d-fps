@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module';
 import test from 'node:test';
 import * as THREE from 'three';
 import { mergeFlatTransparent, stableShaderSource } from '../../src/render/BootCompile.js';
-import { probeCapture, setupProbes, probeUniforms } from '../../src/render/SceneProbes.js';
+import { probeCapture, setupProbes, probeUniforms, setupLevelProbes, probeEstimateGlsl } from '../../src/render/SceneProbes.js';
 import { probeCacheKey } from '../../src/render/ProbeCache.js';
 
 globalThis.window ??= {};
@@ -168,4 +168,22 @@ test('Play waits for a restored load\'s probe warm-up and an update outside the 
   assert.throws(() => game.update(0.016), /stop/);
   assert.equal(finished, 1);
   delete window.__qaSkipRender;
+});
+
+test('software reflections fit a quarter-sized atlas while keeping every room and mirror', () => {
+  const defs = Array.from({ length: 9 }, (_, i) => ({
+    pos: [i, 1, 0], min: [i-1, 0, -1], max: [i+1, 2, 1], mirror: i === 8 ? 7 : undefined
+  }));
+  try {
+    for (const software of [false, true]) {
+      const layout = setupLevelProbes(defs, { software });
+      const face = software ? 128 : 256;
+      assert.deepEqual([layout.size, layout.cols, layout.rows], [face, 2, 4]);
+      assert.equal(layout.w * layout.h * 8 * 8, (software ? 12 : 48) * 1024 ** 2);
+      assert.equal(probeUniforms.uProbeCount.value, 9);
+      assert.equal(probeUniforms.uProbeParam.value[8].z, 1);
+      assert.ok(probeEstimateGlsl().includes('#define PROBE_MAX_MIP '+Math.log2(face).toFixed(1)));
+    }
+    assert.equal(setupLevelProbes(null, { software: true }), null);
+  } finally { setupProbes(null); }
 });

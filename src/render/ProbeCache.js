@@ -5,8 +5,8 @@ import { probeAtlas, probeCells, probeLayout, publishAtlas } from './SceneProbes
 /**
  * Persistent scene probes (IndexedDB). Capturing Tideway's eight probes
  * draws the lit level 96 times; a warm load reads the last capture back
- * instead. Each atlas cell (one probe's prefiltered cube, 768x1024) is
- * stored RGBE-encoded (8-bit mantissas sharing an exponent, 3 MB a cell),
+ * instead. Each atlas cell (one probe's prefiltered cube, 768×1024 or 384×512) is
+ * stored RGBE-encoded (8-bit mantissas sharing an exponent, 3 or 0.75 MiB per cell),
  * so a restore is one texture upload and one decode pass per cell.
  *
  * Records: `<map>/meta` = { desc, id, cells } and `<map>/<i>` = { id, data }

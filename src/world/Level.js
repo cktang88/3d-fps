@@ -25,7 +25,7 @@ import { prepareSkyRanges, prepareStaticBatch } from './StaticBatch.js';
 import { DEG } from '../core/MathUtil.js';
 import { Materials, DECAL_ATLAS, applyGlassSpecular } from './Materials.js';
 import { orientHDR, clampedHDR, installAtmosphere, buildLightShafts, buildDust } from './LevelEnv.js';
-import { applyProbes, probeUniforms, setupProbes } from '../render/SceneProbes.js';
+import { applyProbes, probeUniforms, setupLevelProbes } from '../render/SceneProbes.js';
 import { rainGlass } from '../render/RainGlass.js';
 import { bakeIrradianceAt, bakeLamps, bakeUniforms, clearBake } from './LampBake.js';
 import { buildOccField, occFieldAt, occUniforms } from '../render/OccField.js';
@@ -2054,7 +2054,7 @@ export class Level {
       for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) for (let k = 0; k < 6; k++) s.push(bakeIrradianceAt(at(i, 0), at(j, 1), at(k, 2)));
       d.bakeLum = s.sort((a, b) => a - b)[s.length >> 1] * bakeUniforms.uBakeGain.value;
     }
-    setupProbes(this.probes, 256);
+    setupLevelProbes(this.probes, g.renderer.gpuInfo);
     // Re-orient the HDRI so the low sun sits in the south-south-west (rakes across the courtyard and
     // pours through the warehouse's south windows).
     const targetPhi = Math.atan2(0.89, -0.45);
