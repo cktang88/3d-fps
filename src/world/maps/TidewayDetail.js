@@ -539,15 +539,17 @@ function bookingWindow(d, c, s) {
   const g = new THREE.PlaneGeometry(1.932,1.48,10,6).rotateY(Math.PI).translate(c,1.93,-3.504);
   const p = g.attributes.position, color = new THREE.Float32BufferAttribute(new Float32Array(p.count*3),3);
   for (let i=0;i<p.count;i++) {
-    const r = (p.getX(i)-lamp)**2 + (p.getY(i)-2.48)**2;
+    const r = (p.getX(i)-lamp)**2 + (p.getY(i)-2.575)**2;
     const light = 0.024+0.25*Math.exp(-3*r);
     color.setXYZ(i,light,light*0.63,light*0.31);
   }
   g.setAttribute('color',color);
   d.add(g,0xffffff,'light');
   for (let k=-1;k<=1;k++) d.box(c+k*0.61,1.93,-3.514,0.011,1.47,0.018,0x573927);
-  d.box(lamp,2.587,-4.18,0.56,0.18,0.353,steel,'metal');
-  d.box(lamp,2.493,-4.18,0.513,0.022,0.306,new THREE.Color(0xffdaaf).multiplyScalar(1.7),'light');
+  // A low-profile work light over the operator's shelf, fixed flush
+  // under the liner. The diffuser sits 6 mm below the folded surround.
+  d.box(lamp,2.661,-4.18,0.56,0.032,0.272,steel,'metal');
+  d.box(lamp,2.642,-4.18,0.524,0.006,0.242,new THREE.Color(0xffdaaf).multiplyScalar(1.7),'light');
   const shelf = c+s*0.456;
   for (const y of [2.074,2.48]) d.box(shelf,y,-3.676,0.766,0.035,0.35,0x8f6044,'wood');
   for (const t of sides) d.box(shelf+t*0.397,2.277,-3.676,0.028,0.438,0.35,0x654636,'wood');
@@ -557,24 +559,32 @@ function bookingWindow(d, c, s) {
     d.box(u,2.299,-3.815,0.054,0.134,0.009,0xd6bf93,'laminate');
     d.box(u,2.154,-3.815,0.021,0.021,0.01,ink);
   }
-  // Brackets on the header carry the boarding lightboxes over the glass.
+  // Two hangers meet the cleats on the top of the 720 mm counter case
+  // (TidewayHall lightboxes), between the glass and the fascia.
   for (const k of sides) {
-    d.box(c+k*0.46,2.526,-4.556,0.035,0.312,0.038,silver,'metal');
-    d.box(c+k*0.46,2.658,-4.556,0.096,0.047,0.078,steel,'metal');
+    const post = c + k * 0.2304;
+    d.box(post,2.5625,-4.573,0.016,0.205,0.016,silver,'metal');
+    d.box(post,2.671,-4.573,0.04,0.012,0.04,steel,'metal');
   }
-  d.box(c,2.86,-4.785,0.195,0.174,0.04,ink,'metal');
-  d.box(c,2.86,-4.809,0.123,0.111,0.019,0xff4659,'light');
+  // The two windows are closed. Recessed red indicators on the front lip.
+  d.box(c,2.745,-4.777,0.11,0.066,0.014,ink,'metal');
+  d.box(c,2.745,-4.786,0.08,0.04,0.004,0xe02d32,'light');
 }
 
 function ticketOffice(d) {
   d = indoors(d);
-  // Continue the counter hood up to a flush enamel sign carrier.
+  // The oak cheeks carry the counter hood, with a folded edge above
+  // the lamps and a tie at each end back to the wall. The shallow
+  // soffit leaves the actual room wall visible above the two windows.
   const x = -16.7;
-  d.box(x,3.55,-4.075,4.12,1.036,1.348,black);
-  d.box(x,4.083,-4.086,4.23,0.067,1.418,0xa7adb0,'glass');
-  d.box(x,3.047,-4.758,4.17,0.046,0.07,0xa7adb0,'glass');
+  d.box(x,2.814,-4.144,4.196,0.018,1.288,silver,'metal');
+  d.box(x,2.681,-4.128,3.918,0.008,1.216,0x939693,'metal');
+  for (let i=-1;i<=1;i++) d.box(x+i*1.407,3.62125,-3.49,1.4,1.6325,0.02,0xb0b2af,'laminate');
   for (const s of sides) {
-    d.box(x+s*1.984,3.55,-4.745,0.091,0.97,0.063,steel,'metal');
+    const tie = x + s*1.918;
+    d.box(tie,3.548,-3.51,0.065,0.096,0.02,steel,'metal');
+    d.box(tie,2.832,-4.517,0.065,0.018,0.104,steel,'metal');
+    d.rod([tie,2.837,-4.517],[tie,3.548,-3.516],0.009,silver,'metal',8);
     // Oak pilasters turn the ticket counter into the side walls.
     const end = x+s*2.594;
     d.box(end,2.24,-3.514,0.951,4.44,0.092,ink);
@@ -594,13 +604,13 @@ function ticketOffice(d) {
   d.box(-13.895,4.366,-7.218,0.06,0.006,3.9,new THREE.Color(0xfff1dc).multiplyScalar(1.5),'light');
   d.box(-13.566,0.21,-7.161,0.138,0.377,5.214,steel,'metal');
   d.box(-13.574,0.419,-7.151,0.159,0.044,5.235,brass,'metal');
-  // Wrap the ticket hall's 2.12 × 1.06 m display. The vertical stiles
-  // carry the full height and the shorter rails fit between them.
+  // 16 mm reveal on the wall timetable. The 1.12 × 0.56 m face
+  // sits in the 1.152 × 0.592 m case built by tideway.js.
   for (const s of sides) {
-    const y = 2.07 + s * 0.541;
-    d.box(-13.548,y,-6.82,0.08,0.022,2.12,steel,'metal');
-    d.box(-13.548,2.07,-6.82+s*1.071,0.08,1.104,0.022,steel,'metal');
-    for (let k=-2;k<=2;k++) d.bolt(-13.588,y,-6.82+k*0.506,0.0045,silver,-1,0,0);
+    const y = 1.734 + s * 0.288;
+    d.box(-13.584,y,-6.82,0.006,0.016,1.12,steel,'metal');
+    d.box(-13.584,1.734,-6.82+s*0.568,0.006,0.592,0.016,steel,'metal');
+    for (let k=-1;k<=1;k++) d.bolt(-13.587,y,-6.82+k*0.53,0.0035,silver,-1,0,0);
   }
 }
 

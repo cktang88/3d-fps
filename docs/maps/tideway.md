@@ -16,7 +16,9 @@ North is up on the plan. In world coordinates east is increasing x and north is
 decreasing z. Each team starts in a lobby with two doors onto the forecourt. Choose
 the cooler light at the north end for the quay or the warmer light at the south end
 for the trams. For the main concourse, leave the west lobby by its south door or
-the east lobby by its north door. Follow the ribbed floor inlay through the clock room.
+the east lobby by its north door. After the forecourt, follow the
+[ribbed floor inlay](TIDEWAY_FIELD.md#tactile-joints) from the entrance mat through
+the clock room. The studded squares mark turns and the ends of the inlay.
 
 ## The four crossings
 

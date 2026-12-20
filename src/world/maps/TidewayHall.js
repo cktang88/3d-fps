@@ -1201,7 +1201,30 @@ function pylons(d, put, P) {
     const [u, v] = islandAt(s), hx = 0.7, hz = 1.28;
     for (const [axis, c, room, from, to] of [['x', u + hx, 1, v - hz, v + hz], ['x', u - hx, -1, v - hz, v + hz],
       ['z', v + hz, 1, u - hx, u + hx], ['z', v - hz, -1, u - hx, u + hx]]) {
-      lineWall(d, put, { axis, c, room, from, to, top: 4.16, holes: [] });
+      const run = { axis, c, room, from, to, top: 4.199, holes: [] };
+      lineWall(d, put, run);
+      if (axis !== 'x') continue;
+      // Two 1.28 m sheets per long side. Continue the joints through
+      // the upper cladding, either side of the 18 mm collar.
+      const w = wallFace(run);
+      wallSeam(w, v, 2.435, run.top, 0.0026, 0.003);
+      wallSeam(w, v, 4.233, 6.2, 0.0156, 0.003);
+      if (room !== -1) continue;
+      if (s > 0) {
+        // Locked inspection panel above the recessed passenger intercom.
+        const z = v + 0.42;
+        w.box(d, z, 2.86, 0.006, 0.468, 0.468, 0.008, anodised, 'powder');
+        w.box(d, z, 2.86, 0.012, 0.456, 0.456, 0.004, paintGrey, 'powder');
+        for (const k of sides) d.bolt(c - 0.014, 2.86 + k * 0.188, z + 0.188, 0.009, stainless, -1, 0, 0);
+      } else {
+        // Vent the shared power supply over the charging table. Each blade
+        // tips down over the opening and returns into its end cheeks.
+        const z = v - 0.64;
+        w.box(d, z, 2.8, 0.005, 0.616, 0.165, 0.006, anodised, 'powder');
+        for (const k of sides) w.box(d, z + k * 0.304, 2.8, 0.017, 0.008, 0.165, 0.018, paintGrey, 'powder');
+        for (let j = -3; j <= 3; j++) d.add(new THREE.BoxGeometry(0.021, 0.003, 0.6)
+          .rotateZ(0.62).translate(c - 0.016, 2.8 + j * 0.021, z), paintGrey, 'powder');
+      }
     }
     // The charging pylon (west) is clad in the lobby's oak slats on its
     // long faces; the help desk pylon keeps the grey laminate.
@@ -1223,8 +1246,7 @@ function pylons(d, put, P) {
     }
     // Above the stainless collar a grey bulkhead closes the head up to the
     // truss, in place of the navy enamel, a step darker than the walls.
-    d.box(u, 5.2375, v, 2 * hx + 0.03, 1.935, 2 * hz + 0.03, 0x8e9294, 'powder');
-
+    d.box(u, 5.219, v, 2 * hx + 0.03, 1.972, 2 * hz + 0.03, 0x8e9294, 'powder');
   }
 }
 
@@ -4661,20 +4683,18 @@ function lobbyMats(d, P) {
 
 // ------------------------------------------------------------------ guidance
 
-// Guidance paths (HALL_TACTILE), after the stainless tactile inserts in UK
-// stations (DfT, Guidance on the use of tactile paving surfaces): 300 mm
-// charcoal porcelain set 2 mm proud with four 30 mm brushed stainless ribs,
-// 5 mm high on 70 mm centres, running unbroken from square to square, and
-// a 400 mm blister square of 25 mm flat-topped studs on a 64 mm grid at
-// every turn and at both ends. The relief is real, so the ribs and studs
-// keep a highlight and a shadowed side at a grazing view.
-const tactile = { width: 0.3, base: 0.002, rib: 0.005, ribW: 0.03, ribs: [-0.105, -0.035, 0.035, 0.105], square: 0.4, gap: 0.012 };
+// Tideway's interior guidance paths. Four 30 mm ribs stand 5 mm above
+// each 300 mm charcoal tile. A 400 mm decision square carries flat-topped
+// studs at every turn and at each end. The shape follows the distinction
+// in the DfT tactile paving guidance. These narrower inserts use the
+// station's own dimensions.
+const tactile = { width: 0.3, base: 0.002, rib: 0.005, ribW: 0.03, ribs: [-0.105, -0.035, 0.035, 0.105], square: 0.4, gap: 0.005 };
 function tactilePaths(d) {
   const { width, base, rib, ribW, ribs, square, gap } = tactile, half = square / 2;
   const floorY = x => Math.abs(x) > 30 ? 0.008 : 0.011;
-  // Dark brushed steel on a charcoal base: the ribs show by their sheen and
-  // relief, not as bright lines that break up into dashes at a distance.
-  const tile = 0x1c1d1f, steel = 0x50555a;
+  // Charcoal ceramic and satin steel, with a visible value difference
+  // between the four ribs and the backing even in the unlit bays.
+  const tile = 0x494a4b, steel = 0x9b9e9f;
   const stud = new THREE.CylinderGeometry(0.0105, 0.0125, rib, 8);
   for (const pts of HALL_TACTILE) {
     const dirs = pts.slice(1).map((b, i) => {
@@ -4691,8 +4711,6 @@ function tactilePaths(d) {
       const b = dirs[i], x = a[0] + b[0], z = a[1] + b[1], n = Math.hypot(x, z);
       return [p[0], p[1], x / n, z / n];
     });
-    // How far a square reaches along direction u from its centre.
-    const reach = ([, , ax, az], [ux, uz]) => half * (Math.abs(ax * ux + az * uz) + Math.abs(ax * uz - az * ux));
     for (const [cx, cz, ax, az] of squares) {
       const y = floorY(cx), yaw = Math.atan2(ax, az);
       d.box(cx, y + base / 2, cz, square, base, square, tile, 'powder', 0, yaw);
@@ -4704,13 +4722,35 @@ function tactilePaths(d) {
       d.add(merge(studs), steel, 'stainless');
     }
     dirs.forEach(([ux, uz, l], i) => {
-      const s0 = (i === 0 ? square : reach(squares[i], [ux, uz])) + gap;
-      const s1 = l - (i + 1 === last ? square : reach(squares[i + 1], [ux, uz])) - gap;
-      if (s1 <= s0) return;
-      const len = s1 - s0, mid = (s0 + s1) / 2, yaw = Math.atan2(ux, uz);
-      const x = pts[i][0] + ux * mid, z = pts[i][1] + uz * mid, y = floorY(x);
-      d.box(x, y + base / 2, z, width, base, len, tile, 'powder', 0, yaw);
-      for (const o of ribs) d.box(x + o * uz, y + base + rib / 2, z - o * ux, ribW, rib, len, steel, 'stainless', 0, yaw);
+      // Cut each strip against both faces of the rotated square. In
+      // strip coordinates the square sees (a*s - b*u, b*s + a*u), where
+      // s is distance along the run and u the cross-track offset. At
+      // right angles, stop the two inside tips short of one another.
+      const end = (j, sign, left, right) => {
+        const [, , ax, az] = squares[j], h = half + gap;
+        const a = ux * ax + uz * az, b = ux * az - uz * ax;
+        const start = j === 0 || j === last ? half : 0;
+        const cut = u => {
+          const front = (h + b * u) / a;
+          const side = Math.abs(b) > 1e-6 ? (h * Math.sign(b) - a * u) / b : Infinity;
+          const t = start + Math.max((gap / 2 + b * u) / a, Math.min(front, side));
+          return new THREE.Vector2(sign * u, sign > 0 ? -t : t - l);
+        };
+        // Include the corner and the inner mitre when either falls
+        // inside this particular rib or tile.
+        const inner = a * Math.sign(b) * h;
+        const breaks = [inner - b * h, inner - b * gap / 2]
+          .filter(u => Math.abs(b) > 1e-6 && u > left + 1e-6 && u < right - 1e-6);
+        return [left, ...breaks.sort((p, q) => p - q), right].map(cut);
+      };
+      const [x, z] = pts[i], yaw = Math.atan2(ux, uz), y = floorY(x);
+      const strip = (o, w, dy, thick, color, material) => {
+        const shape = new THREE.Shape([...end(i, 1, o - w / 2, o + w / 2), ...end(i + 1, -1, -o - w / 2, -o + w / 2)]);
+        const g = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false });
+        d.add(g.rotateX(-halfPi).rotateY(yaw).translate(x, y + dy, z), color, material);
+      };
+      strip(0, width, 0, base, tile, 'powder');
+      for (const o of ribs) strip(o, ribW, base, rib, steel, 'stainless');
     });
   }
 }

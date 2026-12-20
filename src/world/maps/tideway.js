@@ -437,9 +437,9 @@ export function build(level) {
   // (down and uplights in TidewayHall).
   hall.userData = { chunk: 'I0', fill: [0.04, 0.047, 0.056] };
   level.indoorVolumes.push(hall);
-  // The inlaid guide follows each clock room's diagonal, clears the
-  // ticket counters and threads both gates under the departure board.
-  // Its bars are part of the floor finish, which also wears along it.
+  // The busiest foot traffic cuts diagonally across both clock rooms
+  // and under the departures board. The tactile branches to the counters
+  // have their own physical geometry in TidewayHall.
   const east = [[6.2,1.48],[9.3,3.05],[12.21,3.05],[12.94,2.32],[12.94,0.45],
     [18.25,-5.9],[20.19,-5.9]];
   const guide = [...east.map(([x,z]) => [-x,-z]).reverse(), ...east];
@@ -628,7 +628,7 @@ export function build(level) {
     // The pylon as pylons() builds it, without the kick band: the lining's
     // skirting (TidewayHall) runs to the floor instead.
     slab(u, v, 1.4, 2.56, 6.2, hallNavy);
-    edge(satin, u, 6.2 * 0.68, v, 1.44, 0.095, 2.6);
+    edge(satin, u, 4.216, v, 1.44, 0.018, 2.6);
     // The island desks keep their colliders. The east island is the help
     // desk; the west one has standing charging tables with stools tucked
     // under them (TidewayHall).
@@ -715,7 +715,7 @@ export function build(level) {
   // Two ticket windows behind a glass screen (TidewayHall), with a shared
   // timetable and card slots.
   box('wood',-16.7,0.55,-4.12,4.1,1.1,1.28,{ render: false });
-  edge(graphite,-16.7,2.86,-4.12,4.18,0.35,1.3);
+  edge(graphite,-16.7,2.745,-4.12,4.18,0.12,1.3);
   // Mount the lightbox on the leading edge of the hood. At the back
   // wall its lettering would be hidden from anyone at the counter.
   for (const t of sides) lightbox(t > 0 ? 'sales' : 'changes',-16.7+0.966*t,2.37,-4.581,.72,0.18,Math.PI);

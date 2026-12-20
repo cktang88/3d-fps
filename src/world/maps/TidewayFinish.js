@@ -120,11 +120,11 @@ export function officeWindows(level, key) {
 // cover about two thirds of a warm grey binder, and a scatter of 6-8 mm
 // chips stays readable from standing height. Mean albedo is about 0.25,
 // dark enough that the hall's lights and storefronts show in the polish.
-// It is poured in 4 m bays on the truss grid between 3 mm zinc strips, each
+// It is poured in 6 m bays separated by 4 mm movement joints, each
 // bay a slightly different shade, with a charcoal border band against
 // walls, islands and counters (refs_judge/wt2: Helsinki West Terminal 2).
-// Away from traffic the polish is close to a mirror (roughness 0.07-0.1);
-// the walking lanes between the doors, the
+// Away from traffic the smoother surface holds a soft image of the room.
+// The walking lanes between the doors, the
 // ticket counter and the gates are scuffed duller and a little darker. The
 // hall reflects in it through the shared scene probe; the linear lights
 // also leave crisp analytic streaks in a soft haze, drawn out towards the
@@ -193,17 +193,14 @@ const HALL_LANES = [
 // doors' mat to the help desk's wait line. In each lobby they run from the
 // assembly floor to the corner of the entrance mat.
 export const HALL_TACTILE = [
-  [[-17.09, 5.9], [-12.94, -0.6], [-12.94, -3.05], [-6.4, -3.05], [-3.0, -4.75]],
-  [[3.1, -9.0], [3.1, -4.75], [1.0, -4.75]],
+  // Pass 600 mm clear of the west booking office corner at x = -13.21.
+  [[-17.09, 5.9], [-12.61, -0.6], [-12.61, -3.05], [-6.4, -3.05], [-3.0, -4.75]],
+  // The 2.5 m mat and its 20 mm setback end at z = -7.28.
+  [[gateOffset, -7.27], [gateOffset, -4.75], [1.0, -4.75]],
   [[17.09, -5.9], [12.94, 0.6], [12.94, 3.05], [9.6, 3.05], [8.54, -0.35]],
-  ...[-1, 1].flatMap(s => [-1, 1].map(k => [[36.75 * s, 3.27 * k], [36.75 * s, 5.86 * k], [35.7 * s, 7.2 * k]])),
+  // The corner of the rotated 400 mm square clears the frame at |z| = 7.19.
+  ...[-1, 1].flatMap(s => [-1, 1].map(k => [[36.75 * s, 3.27 * k], [36.75 * s, 5.86 * k], [35.7 * s, 7.04 * k]])),
 ];
-// The floor shader no longer paints the guidance paths: they are geometry
-// with real relief (TidewayHall tactilePaths). One segment and one field
-// far off the map keep its arrays non-empty.
-function tacData() {
-  return { segs: [{ ab: [999, 999, 1000, 999], n: [1, 0, 1, 0], run: 0 }], fields: [[999, 999, 1, 0]] };
-}
 // Outside doors: inner face centre x, z, the inward direction and the clear
 // width. Rain comes in on shoes and dries out over the first 5 m.
 const HALL_DOORS = [
@@ -230,7 +227,6 @@ export function hallFloor(level, key, route) {
     uFootK: { value: new Float32Array(HALL_FEET) },
   };
   const path = route.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(', ');
-  const tac = tacData(route);
   const fine = chipMean(HALL_CHIPS).map((c, i) => HALL_BINDER[i] * (1 - HALL_COVER) + c * HALL_COVER);
   const all = chipMean(HALL_BIG).map((c, i) => fine[i] * (1 - HALL_BIG_COVER) + c * HALL_BIG_COVER);
   const m = finish(level, key, 'hall', /* glsl */`
@@ -319,16 +315,16 @@ export function hallFloor(level, key, route) {
     col = mix(col, col * vec3(.46, .48, .52), bandIn);
     // Plus or minus 3% between bays, and the cloud within a bay.
     diffuseColor.rgb = col * (.97 + .06 * jit) * (.95 + .1 * cloud);
-    // Polished to 0.10-0.14 away from traffic, a little different on every
+    // Polished to 0.15-0.19 away from traffic, a little different on every
     // bay, so the reflections change from slab to slab. Traffic dulls a
-    // 1.2 m band along the guided route and the lanes off it to 0.22-0.30,
+    // 1.2 m band along the main route and its branches to 0.24-0.32,
     // scuffed in the walking direction, greyer with tracked-in grit and
     // marked by heels.
     vec2 lane = hallRoute(vUWP.xz), side = hallLane(vUWP.xz);
     float wear = max(1. - smoothstep(.35, .8, lane.x), .85 * (1. - smoothstep(.3, .8, side.x))) * (.75 + .25 * cloud);
     vec2 walk = lane.x < side.x ? lane : side;
     float scuff = mix(hallNoise(vec2(walk.y * 3., walk.x * 25.), 14u), .5, smoothstep(.01, .03, px));
-    roughnessFactor = mix(.1 + .04 * hallHash(cell, 4u), .22 + .08 * scuff, wear);
+    roughnessFactor = mix(.15 + .04 * hallHash(cell, 4u), .24 + .08 * scuff, wear);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.17, .165, .155), .18 * wear) * (1. - .05 * wear * scuff);
     // Trolley wheels leave paired grey rubber arcs, 0.48 m apart, in the
     // lanes: one 1.6 m cell in three carries a short curved run.
@@ -387,49 +383,6 @@ export function hallFloor(level, key, route) {
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .56, .57), sill);
     roughnessFactor = mix(roughnessFactor, .32, sill);
     metalnessFactor = mix(metalnessFactor, 1., sill);
-    // The guidance path, the same in the hall and the lobbies (tacData):
-    // flush 300 mm charcoal porcelain tiles laid along it, each with four
-    // 25 mm brushed stainless ribs that stop 15 mm short of the tile's
-    // ends, and a 600 mm field of 25 mm stainless studs on a 60 mm grid at
-    // either end. A fine shadow line rings each rib and stud; far away the
-    // ribs average to a third steel and the studs to a seventh.
-    vec2 tacQ = hallTacFieldAt(vUWP.xz);
-    vec2 tac = tacQ.x < 1e2 ? vec2(1e3) : hallTacPath(vUWP.xz);
-    // The ribs run along the path, so across it they are resolved by the
-    // footprint across the path, not the long one up the view.
-    vec2 tacW = clamp(fwidth(tac), vec2(1e-4), vec2(1.));
-    float wA = max(px, 1e-4), farT = smoothstep(.004, .02, px), fine = min(1., .003 / wA) * (1. - farT);
-    float tacArea = 0., steel = 0., tacLine = 0.;
-    if (tacQ.x < 1e2) {
-      tacArea = clamp((.3 + wA * .5 - max(abs(tacQ.x), abs(tacQ.y))) / wA, 0., 1.);
-      vec2 sf = (fract((tacQ + .3) / .06) - .5) * .06;
-      float r = length(sf);
-      steel = mix(clamp((.0125 + wA * .5 - r) / wA, 0., 1.), .136, farT);
-      tacLine = clamp((.0012 + wA * .5 - abs(r - .0135)) / wA, 0., 1.) * fine;
-      // The field is four 300 mm tiles.
-      vec2 tj = abs(tacQ);
-      tacLine = max(tacLine, clamp((.0012 + wA * .5 - min(tj.x, tj.y)) / wA, 0., 1.) * fine);
-    } else if (abs(tac.x) < .16) {
-      tacArea = clamp((.15 + wA * .5 - abs(tac.x)) / wA, 0., 1.);
-      float along = fract(tac.y / .3) * .3, toEnd = min(along, .3 - along);
-      float rib = 0., wX = tacW.x, wY = max(tacW.y, wX), farX = smoothstep(.008, .025, wX);
-      float ribEnd = mix(clamp((toEnd - .015 + wY * .5) / wY, 0., 1.), .9, smoothstep(.01, .03, wY));
-      for (int b = 0; b < 4; b++) {
-        float e = abs(tac.x - (float(b) - 1.5) * .075);
-        rib += clamp((.0125 + wX * .5 - e) / wX, 0., 1.) * ribEnd;
-        tacLine = max(tacLine, clamp((.0012 + wA * .5 - abs(e - .0135)) / wA, 0., 1.) * step(.014, toEnd) * fine);
-      }
-      steel = mix(min(rib, 1.), .33, farX);
-      // Tile joints across the path.
-      tacLine = max(tacLine, clamp((.0012 + wA * .5 - toEnd) / wA, 0., 1.) * fine);
-    }
-    steel *= tacArea;
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .072, .075), tacArea);
-    roughnessFactor = mix(roughnessFactor, .5, tacArea);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.38, .385, .39), steel);
-    roughnessFactor = mix(roughnessFactor, .45, steel);
-    metalnessFactor = mix(metalnessFactor, .6, steel);
-    diffuseColor.rgb *= 1. - .7 * tacLine * tacArea;
     diffuseColor.rgb *= (1. - .45 * hallContact * (.8 + .4 * cloud)) * (1. - .3 * hallTight);
     roughnessFactor = mix(roughnessFactor, .5, .6 * hallContact);
     // Rain walked in from outside: prints of four walkers per door at a
@@ -475,22 +428,27 @@ export function hallFloor(level, key, route) {
     // Each bay was ground a fraction out of level, so reflections step
     // slightly at the strips.
     if (vUWN.y > .8) normal = normalize((viewMatrix * vec4(hallHash(cell, 11u) - .5, 220., hallHash(cell, 12u) - .5, 0.)).xyz);
-    // Screen-space reflections (Ssr.js): the glazing, columns, benches and
-    // shopfronts, soft on the polish (0.18-0.25, rougher in the walked
-    // lanes and from pour to pour), sharp in wet prints, none on the
-    // tactile path, the joints or under furniture.
-    ssrK = vUWN.y > .8 ? 1.95 * joint * (1. - .9 * hallContact) * (1. - tacArea) * (1. - steel) * (1. - .7 * sill) : 0.;
-    ssrRough = mix(mix(.18, .25, wear) + .04 * (cloud - .5), .06, hallWet);
+    // The dry polish holds an image of the glazing at grazing incidence.
+    // Walking lanes diffuse it, including where the polishing pad missed
+    // the joint. Wet prints and the scrubber trail regain a sharp core.
+    vec2 ray = (vUWP.xz - cameraPosition.xz) / max(cameraPosition.y - vUWP.y, .2);
+    float facing = inversesqrt(1. + dot(ray, ray));
+    float glance = 1. - smoothstep(.1, .42, facing);
+    float dull = min(1., wear * (.8 + .4 * scuff) + .55 * haze);
+    float dryK = mix(1.12, 1.64, glance) * (1. - .18 * dull);
+    // A footprint partly covers a pixel. It carries a wet reflection
+    // well before its footprint mask reaches full cover.
+    float film = smoothstep(.02, .48, hallWet);
+    float lobe = mix(mix(.21, .30, dull), mix(.18, .25, wear), film);
+    ssrK = vUWN.y > .8 ? mix(dryK, 1.95, film) * joint * (1. - .9 * hallContact) * (1. - .7 * sill) : 0.;
+    ssrRough = mix(lobe + .04 * (cloud - .5), .06, hallWet);
     bool inHall = abs(vUWP.x) < 20. && abs(vUWP.z) < 10.;
     // The line lights' images, added to the probe's reflection at the end.
     vec3 hallGlow = vec3(0.);
     if (uUnifyMode < .5 && vUWN.y > .8 && (inHall ||(abs(vUWP.x) > 33.2 && abs(vUWP.x) < 40.6 && abs(vUWP.z) < 12.5))) {
       vec2 p = vUWP.xz;
-      float lift = max(cameraPosition.y - vUWP.y, .2);
-      vec2 ray = (p - cameraPosition.xz) / lift;
       float blur = .22 + .1 * length(ray);
       vec3 glow = vec3(0.);
-      float facing = inversesqrt(1. + dot(ray, ray));
       // Fresnel held down at grazing angles: the polish's own roughness
       // shadows its microfacets there, so the far floor keeps a sheen and
       // never turns into a milky mirror of the roof.
@@ -523,7 +481,7 @@ export function hallFloor(level, key, route) {
           core += sk.x; halo += sk.y;
         }
         glow += vec3(1.3, 1.45, 1.7) * (core * polish + .1 * halo * (1. + wear) * hazeK);
-        hallGlow = glow * joint * (.035 + .7 * fres) * (1. - .9 * hallContact) * (1. - .9 * tacArea);
+        hallGlow = glow * joint * (.035 + .7 * fres) * (1. - .9 * hallContact);
       } else {
       // Wall-washers under the fascias along both long edges of the hall.
       vec2 edge = p + ray * 4.76;
@@ -545,7 +503,7 @@ export function hallFloor(level, key, route) {
         core += sk.x; halo += sk.y;
       }
       glow += ${glslVec([0.93, 0.97, 1.0])} * ${HALL_LAMP.toFixed(1)} * .45 * (core * polish + .12 * halo * (1. + wear) * hazeK);
-      hallGlow = glow * joint * (.035 + .7 * fres) * (1. - .9 * hallContact) * (1. - sill) * (1. - .9 * tacArea);
+      hallGlow = glow * joint * (.035 + .7 * fres) * (1. - .9 * hallContact) * (1. - sill);
       }
     }
   `, /* glsl */`
@@ -608,35 +566,6 @@ export function hallFloor(level, key, route) {
         if (d < best.x) best = vec2(d, t * length(ab) + float(i) * 17.);
       }
       return best;
-    }
-    // The guidance paths (tacData): the signed offset across the nearest
-    // path and the run along it, or x = 1e3 off every path. Each segment
-    // keeps the side of its mitres, so bends close without a rounded end.
-    const vec4 hallTacSeg[${tac.segs.length}] = vec4[${tac.segs.length}](${tac.segs.map(s => `vec4(${s.ab.map(v => v.toFixed(3)).join(', ')})`).join(', ')});
-    const vec4 hallTacMit[${tac.segs.length}] = vec4[${tac.segs.length}](${tac.segs.map(s => `vec4(${s.n.map(v => v.toFixed(4)).join(', ')})`).join(', ')});
-    const float hallTacRun[${tac.segs.length}] = float[${tac.segs.length}](${tac.segs.map(s => s.run.toFixed(3)).join(', ')});
-    vec2 hallTacPath(vec2 p) {
-      vec2 best = vec2(1e3, 0.);
-      for (int i = 0; i < ${tac.segs.length}; i++) {
-        vec2 a = hallTacSeg[i].xy, ab = hallTacSeg[i].zw - a, r = p - a;
-        vec2 d = ab / length(ab);
-        float c = d.x * r.y - d.y * r.x;
-        if (abs(c) > .2 || abs(c) >= abs(best.x)) continue;
-        if (dot(r, hallTacMit[i].xy) < 0. || dot(p - hallTacSeg[i].zw, hallTacMit[i].zw) > 0.) continue;
-        best = vec2(c, hallTacRun[i] + dot(r, d));
-      }
-      return best;
-    }
-    // The 600 mm decision fields at both ends of each path: coordinates
-    // along and across the field from its centre, or 1e3 outside them all.
-    const vec4 hallTacField[${tac.fields.length}] = vec4[${tac.fields.length}](${tac.fields.map(f => `vec4(${f.map(v => v.toFixed(4)).join(', ')})`).join(', ')});
-    vec2 hallTacFieldAt(vec2 p) {
-      for (int i = 0; i < ${tac.fields.length}; i++) {
-        vec2 r = p - hallTacField[i].xy, d = hallTacField[i].zw;
-        vec2 q = vec2(dot(r, d), d.x * r.y - d.y * r.x);
-        if (max(abs(q.x), abs(q.y)) < .31) return q;
-      }
-      return vec2(1e3);
     }
     // The scrubber's last pass: distance to the trail and how far back
     // along it from the parked machine.

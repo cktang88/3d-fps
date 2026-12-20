@@ -37,6 +37,37 @@ A notice hid part of the penalty-fare poster at the center window. Another close
 
 The fixtures on the center pane previously hung in the air when shot. The two grille faces and bezels, number, instruction, closure notice and four pieces of tape now belong to that pane. The regression shatters it on the loaded map, checks all eleven pieces and its neighboring assembly, then compares restored vertex positions with the originals.
 
+## West booking office and hall floor
+
+At [Plymouth](https://commons.wikimedia.org/wiki/File:2016_at_Plymouth_Coach_Station_-_ticket_office.JPG) the soffit stays clear above the service area. At this [ticket window](https://commons.wikimedia.org/wiki/File:NPHS_Performing_Arts_Center_Ticket_Window.jpg) the case belongs to the wall and the light belongs under the canopy. The west booking office had a vacant 4.12 m sign housing, hangers 100 mm beyond the cases they carried and a 2.12 m frame around a 1.12 m display.
+
+- [x] Expose the wall. Use the oak cheeks, a 120 mm header, two ties and two task lights with a 32 mm housing and 6 mm diffuser. The small red indicators agree with the closure notices. Four 16 mm hangers land on the top cleats of the sales and changes cases. The timetable has a 16 mm reveal.
+- [x] Follow the 1.28 m cladding module across the service risers. The western one vents the charging table supply. The eastern one has an inspection panel over the intercom. An 18 mm collar replaces the deep belt. The island footprints stay fixed.
+- [x] Start the quay tactile path at the inner edge of the entrance mat. Its first 1.72 m previously passed through the mat. Clear the four lobby mat frames and move the west bend 330 mm east to give a standing passenger room by the office. The player capsule now fits at all 5,905 points sampled along the centre, outer ribs and tile margins.
+
+### Tactile joints
+
+The previous strips stopped at the most distant corner of each rotated square. This left a triangular gap up to 161 mm wide. Each tile and each rib now ends at the actual faces of the square. The two inside tips finish at a common mitre. The [DfT guidance in section 6.5](https://assets.publishing.service.gov.uk/media/61d32bb7d3bf7f1f72b5ffd2/inclusive-mobility-a-guide-to-best-practice-on-access-to-pedestrian-and-transport-infrastructure.pdf) describes five bars on a 400 mm module. Tideway retains its four 30 mm ribs on a narrower 300 mm interior strip. The relief above the tile is 5 mm.
+
+Measurements use the projected top triangles. The middle row isolates the joint cut with the original routes. The last row excludes the parts underneath the mats and moves the west bend.
+
+| Seven routes, 25 decision squares | Length | Tile area | Centreline covered | Largest gap along a rib axis |
+| --- | ---: | ---: | ---: | ---: |
+| Square ends | 61.086 m | 18.787 m² | 98.26% | 121 mm |
+| Mitred ends | 61.086 m | 19.213 m² | 99.68% | 8.4 mm |
+| Fitted to the room | 58.717 m | 18.501 m² | 99.66% | 8.4 mm |
+
+### Checking the sheen
+
+At Helsinki's [Olympia](https://commons.wikimedia.org/wiki/File:11-07-31-helsinki-by-RalfR-014.jpg) and [Katajanokka](https://commons.wikimedia.org/wiki/File:Interior_of_Katajanokka_Terminal.jpg) terminals the brighter images of windows and columns stretch across the distant floor. Tile texture remains clear near the camera. In 250 px previews, the gap between the 10th and 90th percentiles of luma in the distant patches was 58 and 38 levels. In the near patches it was 24 and 16. These are daylight references with different exposures. They informed the change in contrast with distance.
+
+For repeat measurements, take rectangles from the top left, with the far edges excluded. The two Olympia samples use (86,101) to (139,118) and (86,138) to (139,155). Katajanokka uses (177,116) to (229,133) and (177,164) to (229,181). Weight the encoded red, green and blue channels by 0.2126, 0.7152 and 0.0722.
+
+The [terrazzo shader](../../src/world/maps/TidewayFinish.js) varies dry polish with foot traffic, heel scuffs, the polish left at the joints and viewing angle. Shoe prints and the scrubber trail bring back sharper reflections. At the `hall` pose a separate raster of the shader inputs gave 79% of the earlier screen reflection weight on clean dry stone at a grazing angle, 65% in the worn strip and 47% in the busiest near area. The fresh wet trail and wettest door samples retained essentially their previous weights. These figures describe the reflection term before lighting, occlusion, probes and camera exposure combine.
+
+- [x] Run `node --test tools/qa/tideway_station.test.mjs` to check the assembled fittings, walking clearance and tile joints. The test samples the strips every 5 mm and checks clearance every tenth sample.
+- [ ] Review `ticketoffice` and `hall` at walking height. Look along the sales hangers and inspect the wall timetable from the side. Walk toward the arrivals board, follow the square into the turn, then compare the dry strip to the east lobby floor by the parked scrubber.
+
 ## Buying a paper or leaving a bag
 
 In the [Dickson newsagency photograph](https://commons.wikimedia.org/wiki/File:Interior_of_Dickson_Newsagency_January_2025.jpg) a cover ends at the edge of a copy and catches a different reflection from its neighbour. The [airport shop](https://commons.wikimedia.org/wiki/File:WHSmith_store_at_Ninoy_Aquino_International_Airport.jpg) has bright ceilings and darker shelving. [Refrigerated drinks](https://commons.wikimedia.org/wiki/File:Energy_drinks_in_Thailand.jpg) have shelves at package height and greater density at the front. The [Helsinki kiosk at dusk](https://commons.wikimedia.org/wiki/File:R-kioski_by_Vaasankatu_in_Harju,_Helsinki,_Finland,_2021.jpg) shows how the clear part of a glazed door reveals the shop's depth. The reference shop is open. The Tideway branch closes before this departure, so the register display sleeps, one door secures the triangle and the refrigerated stock stays lit.
