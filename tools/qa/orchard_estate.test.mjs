@@ -410,6 +410,28 @@ test('Orchard working areas',async t=>{
     }
   });
 
+  await t.test('the tun ledge catches rounds and keeps the cart turn clear of the stone lip',()=>{
+    const lip=cast([8.76,.74,25.486],down,.34);
+    assert.equal(lip?.data.surface,'concrete');
+    assert(Math.abs(lip.point.y-.529)<.001);
+    for(const side of [-1,1]) {
+      const x=12.52+side*4.13;
+      for(const [y,extent] of [[.47,3.783],[.29,3.718],[.15,3.753]]) {
+        const edge=cast([x,y,24.77],[-side,0,0],.5);
+        assert(Math.abs(edge.point.x-12.52-side*extent)<.001);
+      }
+    }
+    // The turn used to admit the 350 mm capsule 47 mm into the cap.
+    const intersects=x=>physics.world.intersectionWithShape(
+      new Vector3(x,.92,25.562),new Quaternion(),player.standShape,
+      undefined,groups(0xffff,G.WORLD));
+    assert(intersects(8.437));
+    assert(!intersects(8.35));
+    const path=[[8.31,24.77],[8.31,25.97],[9.13,26.9],[10.67,27.24],[11.13,26.71]];
+    walk('tun ledge',path);
+    walk('tun ledge reverse',path.reverse());
+  });
+
   await t.test('both tuns clear the rear wall and have a drain, hatch and tray below the tap',()=>{
     for (const x of [10.842,14.198]) {
       assert(stand(x,0,26));

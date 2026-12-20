@@ -45,7 +45,7 @@ plans, direction boards and oversized fittings.
   Compare the measured draw cost at Low and Medium quality.
 - [ ] Isolate the black pixels between berries. Compare the nearest bunch
   and its shaded neighbour with the same pose and rendering settings.
-- [ ] Compare final movement and close shots. List remaining limits.
+- [x] Compare final movement and close shots. List remaining limits.
 
 ### Second scale and occupancy review
 
@@ -191,7 +191,10 @@ groups about twice that width. The photograph of the 500 L cask on
 page 43 of the large-barrel catalogue also shows a clear area at the
 belly and narrow, grouped straps. Perspective and reflected light
 change the apparent width in the photograph. These are proportions.
-The table of capacities supplies no iron gauge.
+The table of capacities supplies no iron gauge. The maker describes
+galvanised hoops, including a painted finish, and 316L accessories.
+The estate uses darker aged straps and bronze sampling taps as design
+choices. This is an older installation.
 
 | Vessel | Width before | Current width | Construction choice |
 | --- | ---: | ---: | --- |
@@ -262,11 +265,11 @@ can reach the order pad, pencil and open bottles from the other side.
 
 | Check | Result |
 | --- | --- |
-| `node tools/qa/map_routes.test.mjs orchard --all-starts` | All 13 checks passed after the rail change and rebuild, including the shipping data. There were 10,168 ground positions and 674 upstairs. Both loops, all 48 objective walks, nine doorways in both directions, stair flights, patrols, loft and arbour crossings and the southern boundary test pass. |
+| `node tools/qa/map_routes.test.mjs orchard --all-starts` | All 13 checks passed after the cooperage ledge correction, including the shipping data. There were 10,163 ground positions and 674 upstairs. Both loops, all 48 objective walks, nine doorways in both directions, stair flights, patrols, loft and arbour crossings and the southern boundary test pass. |
 | `node --test --test-name-pattern='orchard:' tools/qa/spawn_zones.test.mjs` | Both protected rooms admit 0.00 m of enemy floor. Approach paths stop the opposing bot at 5.3 m from either team's start. |
-| `node --test tools/qa/orchard*.test.mjs` | Twenty-seven passing. The fixture walks eleven sequences in each direction and turns down both rack aisles at 60 Hz. It checks all 46 standing poses, 29 vaults and climbs, a delivery by cart, shots at the press, doors, tuns, deck, casks and shelves, sight through railing gaps on each slope, direct hits on both rails, coverage over the racks, every canopy triangle's atlas coordinates, cask board seams and iron gauge, batten grain, the glass profile and the floorboards over the joists. |
+| `node --test tools/qa/orchard*.test.mjs` | Twenty-nine passing. The fixture walks eleven sequences and the tun ledge in each direction and turns down both rack aisles at 60 Hz. It checks all 46 standing poses, 29 vaults and climbs, a delivery by cart, shots at the press, doors, tuns, deck, casks and shelves, sight through railing gaps on each slope, direct hits on both rails, coverage over the racks, every canopy triangle's atlas coordinates, cask board seams and iron gauge, batten grain, the glass profile, the plaster shader and the floorboards over the joists. |
 | `node tools/qa/map_detail.mjs --profile orchard` | 428,480 triangles (+25.5% from baseline), 47 meshes, 22,515,420 buffer bytes (+26.1%), 528,384 canvas pixels. Six detail batches, 268,356 triangles, 15,512,972 detail buffer bytes, zero invalid normals. The cooperage fit added 6.1% to the prior 403,840 triangles and no new mesh or texture. |
-| Read-only lighting and visibility checks | Nav `18b8867f` and the overhead plan matched. PVS `d8c9ae02` matched 6/6 sampled cells across 32 targets. The contact and daylight checks matched `b82c4334` and `c4438ca2` respectively. |
+| Read-only lighting and visibility checks | Nav `18b8867f` and the overhead plan matched. PVS `8c38d6f3` matched 6/6 sampled cells across 32 targets. The contact and daylight checks matched `9c36b94d` and `ed622072` respectively. |
 
 In the first collision audit a shot at the screw passed through the press
 and the service door hit concrete. The corrected press has a cylindrical
@@ -434,7 +437,11 @@ pixel would fall on alternating light board and dark subfloor. Now
 24 courses at 278 mm pitch run between both parapets, overlapping the
 masonry by 16 mm at each end. Alternate courses start with a short
 length. All 108 end joints and 432 nail heads lie over the 2.44 m
-joists visible from below. The eased edges meet at a 3 mm recess.
+joists visible from below. The first eased edges met at a 3 mm recess.
+The current [gallery floor](../../src/world/maps/OrchardDetail.js)
+has a 0.7 mm recess at y 3.0038. The two eased edges together span
+7 mm between courses and 8 mm at the ends. Each nail head is 9.6 mm
+across, with a centre 58 mm in from the end grain.
 The plan area of the 132 boards measures 146.517 m² with no reversed
 triangles. The coverage test requires every pair of bounding edges
 to agree along the board and between rows.
@@ -1019,6 +1026,163 @@ These changes preserve the existing traversal and interaction model.
 The hooped basket, levers, transfer hose, doors, bottles and book remain
 fixed scenery. Fine loose parts can lack their own collision. Shots
 still find the substantial fittings, shelves, vessels and backing.
-Review `grip`, `spindle`, `wheel`, `flight`, `wires`, `bureau`,
-`turn`, `bin` and `ledger` at native size to judge the final silhouette,
-fine aliasing and contrast after the next lighting build.
+
+## Cooperage and carriage approaches at player scale
+
+The two 1088 × 612 Medium inspections 1797743928678 and 1797744194842
+show the trimmed estate before the changes to the tuns. All eleven
+viewpoints stood clear with 27 of 27 contact groups and no browser
+diagnostics. The standing views and their [look targets](../../tools/qa/orchard_work.mjs)
+are retained for repeat measurements.
+
+- `hatch` and `draw` show a dark rounded outside rim and a bright rolled
+  oval inside it. The rim hides the working end of the spout from the
+  left. A pair of outsized wedges nearly touch the drip tray on the
+  right. From `tuns` there is a large expanse of oak above the hatch,
+  and very little room for the structure beneath it.
+- `deck` shows very dark end joints between pairs of nail heads. The
+  old broad shoulders look like trenches when seen obliquely from
+  `terrace`. In `tray` the barrel under each table has a broad rounded
+  band across the middle. The stock beyond the doorway in `bin` has
+  the same distinct highlight on both edges of the iron.
+- `ledger` shows the register beside the two corresponding wines.
+  The door identifiers stay close to the handle height in `bureau`.
+  In `turn` the two mirrored patches of damaged masonry draw the eye.
+  In `arrow` there is a trough between the piers. The vine shade is
+  attached to the uprights. Both approaches are clear of route signs.
+
+### Angular size and seams
+
+These are projected dimensions before occlusion and postprocessing.
+Use eye heights 1.67 m and 4.67 m. Project the two endpoints of each
+part with the stored yaw, pitch and horizontal field of view. The angle
+is between the two unit rays. The projected span is the distance
+between their image positions. At the old `hatch`, for instance,
+the vertical ends of the oval are at y 173 and 466 px.
+
+| Pose and feature | Physical span before → now | Angular span | Span at 1088 × 612 |
+| --- | ---: | ---: | ---: |
+| `tuns` left front rim | 2456 → 1750 mm | 28.42° → 20.42° | 284 → 204 px |
+| `tuns` stamp on that vessel | 134 → 134 mm | 1.56° → 1.57° | 15 → 15 px |
+| `hatch` width | 420 → 364 mm | 11.37° → 9.84° | 200 → 173 px |
+| `hatch` centre bar height | 42 → 31 mm | 1.27° → 0.93° | 22 → 16 px |
+| `draw` handle diameter | 36 → 26 mm | 1.03° → 0.73° | 14.6 → 10.3 px |
+| `draw` tube diameter | 52 → 34 mm | 1.53° → 0.99° | 21.5 → 13.9 px |
+| `deck` centred end joint | 34 → 8 mm | 0.86° → 0.20° | 15.7 → 3.7 px |
+| `deck` adjacent long joint | 28 → 7 mm | 0.73° → 0.18° | 13.4 → 3.3 px |
+
+At `tunSide` the three nearest inner straps should span 17–19 px
+at the height of the axis. The outer strap spans 24 px. At `drain`
+the short pipe under the saddle reaches the capped valve in front
+of the plinth. The four new positions let projectiles approach the
+wood and metal from the side and above. The first impacts at
+`tunSide`, `drain`, `iron` and `puncheon` are at 1.599, 1.555,
+1.140 and 1.125 m, all within 1 mm of the drawn surface. The
+downward `deck` ray reaches the structural timber 4 mm past the
+rendered boards. Limits remain at decorative parts. For instance,
+a ray through a display bottle on `tray` reaches the wall behind.
+
+For a size comparison [Dinesen solid oak](https://dinesen.com/en-gb/pages/product/oak)
+includes widths of 250–500 mm and lengths of 1–5 m. The gallery's
+278 mm boards include 4.88 m lengths over a continuous 320 mm timber
+floor assembly. Its underside at y 2.68 meets the beams at 2.6845.
+The 2.44 m spacing is between those principal beams. The
+[installation guide](https://assets.presscloud.com/file/28/283532471466830/Instructions_Installation_-_EN.pdf)
+recommends much closer 400–600 mm centres for supporting individual
+boards. Table 1 suggests 1 mm clearance for 250 and 300 mm oak in a
+controlled interior. This gallery is open to the weather. Treat those
+values as a sense of scale only. The 7–8 mm visible strip in the game
+includes the bevel on both boards. Their lowest edges meet to avoid a
+flickering gap above the substrate.
+
+### Why the carriage wall is there
+
+The 670 mm thick, 7.4 m long, 4.19 m high central wall divides two
+carriage openings and carries the two timber ties to the canopy.
+Plates and two fasteners give each brace a visible bearing against the
+wall. One exposed patch remains near the lower cart turn. The parallel
+3.7 m return on the other side of the opening carries a planter and
+vine wires. It separates the turn from the path to the stairs or vines.
+There is open air on both sides of each screen. The closed rooms with
+sashes and door plates are set back under the eaves.
+
+In 1920 × 1080 inspection 1797745512766 all eight standing poses were
+clear. In `entry` a brace meets its plate beside the stone arch.
+In `flight` the thin pickets resolve against both sky and stone, and
+the first cellar cask is visible under the joists. The leather grip
+and its two ferrules separate at `grip`. At `spindle` each turn of
+the thread meets the solid core. `wheel` shows the handle passing
+under the near cheek. In `wires` the paired supports sit under the canes.
+The working book and pencil in `ledger` are small enough to leave room
+for the vials. These frames were taken during the lighting rebuild.
+Use them to judge scale and joins.
+
+In `turn`, matching trowel marks survived even after the upper stain
+was reduced. In the 1080p frame compare x 193–377, 774–955 and
+1340–1522 over rows 556–652. Project back to x −26.995. Sample the
+plaster scan at (z, y) / 2.2, with a 1.1 texel Gaussian. Fit luma
+residuals after subtracting a 6 px Gaussian. The scan colour alone
+explains 54–57% of local variance and the vertical normal component
+alone explains 17–21%. Combined with both normal channels the fit
+explains 71–77%. These are approximate fits of the displayed image.
+
+The revised skim varies with world-space noise across the two screens.
+It softens colour and normal relief together. The effect ends at
+the corners, exposed stone, lower damp band and under the cap. The
+office and reception shelter weights stay separate from that treatment.
+There are no extra texture reads. The `estateStone2` cache key and
+material injection are covered by the estate fixture. Four complete
+Three.js fragment shaders compiled with Mesa OpenGL ES 3.2 for base,
+daylight, contact and a variant without normal or roughness maps.
+
+### Repeating the close approaches
+
+The three 24 Hz checks below use the [controller method](#controller-takes-at-24-hz)
+with the rebuilt collision model. All 307 frames retained ground
+contact and standing clearance over 16.72 m. The centre rays use an
+eye offset of 1.65 m before camera bob. The coordinates give a way
+to distinguish a held pose from the actual end of the walk.
+
+| Path | Frames | Distance | Look for |
+| --- | ---: | ---: | --- |
+| Tun | 96 | 4.580 m | Walk sideways past the left post from `tunSide`. The centre ray meets the screw at frame 47, the drain cap at frames 64 and 72, the brass spout at 86 and the wooden handle at 96. It finishes at (11.270, 1.316, 25.265). |
+| Gallery | 85 | 5.512 m | Walk toward the right table. The near barrel reveals the edge and then the face of the upper hoop. The ray hits metal at frame 47, slides over the wood and finishes at the end joint at (2.439, 3.000, −13.414). |
+| Samples | 126 | 6.625 m | Follow the shoulder from `puncheon` toward the rear aisle. Frame 18 hits iron. Turn toward the rack, travel left past the staff door and tilt down to the book. Frame 126 hits the register at (−2.535, 0.881, −17.561). |
+
+One early pass still grazed the stone under the tuns. For a closer
+check, clip opaque triangles to heights of 0.12–1.80 m above the
+player's feet and project them onto the paving. Measure the distance
+to the nearest edge or interior at the start and then every half frame.
+Of 617 samples, 14 fell within the player's 350 mm radius. At frame
+10½ of the tun approach the corner was only 303 mm from the centre.
+A downward shot above the lip also missed it.
+
+The 65 mm overhang and the 35 mm projecting base now use their own
+solid stone surfaces. The minimum distances were 370 mm at the ledge,
+881 mm by the table and 594 mm by the register in the repeat. No
+sample fell inside the envelope. Retest the step from either side of
+the plinth with rays at y 0.15, 0.29 and 0.47, then walk around the
+corner both ways. The loaded cart follows its original wider line.
+
+For example, save the following as `tun.json` and run
+`node tools/qa/traverse.mjs tun --file=tun.json --frames=8,23,47,64,86,96`
+to inspect the working end after approaching from the side.
+
+```json
+{
+  "map": "orchard",
+  "start": [8.31, 0.02, 24.77, -78, 1],
+  "path": [
+    [13, -58, 1, "KeyD", "AltLeft"],
+    [10, -35, -6, "KeyD", "AltLeft"],
+    [11, -10, -8, "KeyD", "AltLeft"],
+    [6, 4, -14, "KeyD", "AltLeft"],
+    [7, -7.8, -10.6],
+    [8, 12, -28, "KeyD", "KeyW", "AltLeft"],
+    [9, 9.6, -41.2],
+    [8, 9.6, -41.2],
+    [14, -9.6, -19.6],
+    [10, -8.8, -13.35]
+  ]
+}
+```

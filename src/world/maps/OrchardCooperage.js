@@ -224,7 +224,9 @@ export function cooperage(l,d,parts) {
     l.mesh(material,shell.translate(12.52,0,z),{worldUV:1.86});
   }
   for(const s of sides)edge(dark,12.52+s*4.078,5.234,19.7,.184,.226,12.19);
-  low(12.52,24.238,7.436,2.43,.449,'brick',.247);
+  // At shin height the projecting coping blocks the outside of the
+  // cart turn. Shots from above must also find the stone beneath the tray.
+  low(12.52,24.238,7.436,2.43,.449,'brick',.247,{solidTrim:true});
   edge(dark,12.52,5.203,25.719,8.6,.261,.227);
   edge(stone,12.52,6.151,25.73,2.584,.162,.169);
   edge('shutter',12.52,5.811,25.707,2.27,.553,.082);

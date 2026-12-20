@@ -240,10 +240,11 @@ export function build(l) {
     timber.roughnessMap=l.timberRoughness;
   }
   l.mats.get('planks').color.setHex(0xf7dfbe);
-  function low(x,z,w,d,h,m='concreteDirty',plinth=.32) {
+  function low(x,z,w,d,h,m='concreteDirty',plinth=.32,{solidTrim=false}={}) {
     b(m,x,h/2,z,w,h,d,{uv:2.2});
-    edge(stone,x,h,z,w+0.13,0.16,d+0.13);
-    edge('concreteWall',x,plinth/2,z,w+0.07,plinth,d+0.07);
+    const finish=solidTrim?{...trim,collide:true}:trim;
+    b(stone,x,h,z,w+0.13,0.16,d+0.13,finish);
+    b('concreteWall',x,plinth/2,z,w+0.07,plinth,d+0.07,finish);
     l.blob(x,z,w+1.35,d+1.35);
   }
   function lantern(x,y,z) {
