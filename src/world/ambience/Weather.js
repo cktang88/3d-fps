@@ -216,17 +216,21 @@ export function roofMap(game, cell = 0.125) {
   const scene = R.scene, keep = new Set([level.group, ...(level.motions ?? []).map(m => m.root)]);
   const hidden = [];
   const hide = (o) => { if (o.visible) { o.visible = false; hidden.push(o); } };
-  for (const o of scene.children) if (!keep.has(o) && !o.isLight) hide(o);
-  // Glows and light cones are no shelter.
-  level.group.traverse((o) => {
-    const m = o.material;
-    if (m && (Array.isArray(m) ? m : [m]).every(x => x.blending === THREE.AdditiveBlending || x.visible === false)) hide(o);
-  });
+  // The override writes depth even for invisible lamp emitters. Keep the
+  // physical shade and the glass canopy, but let rain through light volumes.
+  const noCover = m => m.visible === false || m.blending === THREE.AdditiveBlending ||
+    (m.colorWrite === false && m.depthWrite === false);
   const pvsOn = game.pvs?.enabled;
-  if (pvsOn) game.pvs.disable();
   const over = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false });
   const prev = { target: r.getRenderTarget(), override: scene.overrideMaterial, autoClear: r.autoClear, bg: scene.background, fog: scene.fog };
   try {
+    // Disabling the PVS makes every static chunk visible. Filter after it.
+    if (pvsOn) game.pvs.disable();
+    for (const o of scene.children) if (!keep.has(o) && !o.isLight) hide(o);
+    for (const root of keep) root.traverse(o => {
+      const m = o.material;
+      if (m && (Array.isArray(m) ? m.every(noCover) : noCover(m))) hide(o);
+    });
     scene.overrideMaterial = over; scene.background = null; scene.fog = null;
     r.autoClear = true;
     r.setRenderTarget(target);
@@ -244,7 +248,7 @@ export function roofMap(game, cell = 0.125) {
     target,
     uRoof: { value: depth },
     // uv = ((x - x0) / W, (z1 - z) / D): the image's bottom row is z1.
-    uRoofBox: { value: new THREE.Vector4(x0, z1, 1 / (nx * cell), -1 / (nz * cell)) },
+    uRoofBox: { value: new THREE.Vector4(x0, z1, 1 / (x1 - x0), -1 / (z1 - z0)) },
     uRoofH: { value: new THREE.Vector2(top, far) },
   };
 }

@@ -1,10 +1,50 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DirectionalLight, FogExp2, HemisphereLight, Mesh, Scene, Vector3, Vector4 } from 'three';
+import { AdditiveBlending, DirectionalLight, FogExp2, Group, HemisphereLight, Mesh, MeshBasicMaterial, Scene, Vector3, Vector4 } from 'three';
 import { chooseConditions, matchConditions } from '../../src/world/Conditions.js';
 import { Materials } from '../../src/world/Materials.js';
-import { Weather } from '../../src/world/ambience/Weather.js';
+import { roofMap, Weather } from '../../src/world/ambience/Weather.js';
 import { fogUniforms } from '../../src/world/LevelEnv.js';
+
+test('Rain reaches pavement under light proxies but stops at lamp heads and glass, even across a visibility reset', () => {
+  const scene=new Scene(), group=new Group(), doors=new Group();
+  const surface = options => new Mesh(undefined, new MeshBasicMaterial(options));
+  const emitter = surface({colorWrite:false,depthWrite:false});
+  const cone = surface({blending:AdditiveBlending}), inactive=surface({visible:false});
+  const head = surface({}), pane=surface({transparent:true,depthWrite:false});
+  const mixed = new Mesh(undefined,[emitter.material,head.material]);
+  const lamps = new Mesh(undefined,[emitter.material,cone.material]);
+  const extra = surface({}), off=surface({});
+  group.add(emitter,head,lamps,mixed,inactive,off);
+  doors.add(pane,cone);
+  scene.add(group,doors,extra);
+  off.visible=emitter.visible=false;
+  const pvs = {enabled:true,disable(){this.enabled=false; emitter.visible=true;},enable(){this.enabled=true;}};
+  const prev = {}, level = { group, motions:[{root:doors}], lampBake:{min:[-3,0,-1.5],max:[3.05,8,8]} };
+  let seen=0, current=prev;
+  const renderer = {
+    isWebGLRenderer:true, getRenderTarget:()=>current, setRenderTarget:t=>{current=t;}, clear(){},
+    render(s) {
+      assert.equal(s,scene);
+      assert.equal(pvs.enabled,false);
+      assert.equal(s.overrideMaterial.depthWrite,true);
+      for (const o of [emitter,cone,inactive,lamps,off,extra]) assert.equal(o.visible,false);
+      for (const o of [head,pane,mixed]) assert.equal(o.visible,true);
+      seen++;
+    },
+  };
+  const bake=roofMap({renderer:{renderer,scene},level,pvs});
+  assert.equal(seen,1);
+  assert.equal(pvs.enabled,true);
+  for (const o of [emitter,cone,inactive,lamps,extra]) assert.equal(o.visible,true);
+  assert.equal(off.visible,false);
+  assert.equal(current,prev);
+  assert.equal(scene.overrideMaterial,null);
+  // A fractional last cell still spans exactly the orthographic frustum.
+  const {x,y,z,w}=bake.uRoofBox.value;
+  assert(Math.abs((3.05-x)*z-1)<1e-7 && Math.abs((-1.5-y)*w-1)<1e-7);
+  bake.target.dispose();
+});
 
 test('random matches vary both conditions and recover from unrecognized saved settings', () => {
   const seen = new Set();
