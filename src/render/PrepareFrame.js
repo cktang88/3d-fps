@@ -144,7 +144,8 @@ export async function prepareFrame(game, keys) {
 
   // Let earlier world jobs drain while optional models stream in. On
   // software drivers shader linking can complete long before the GPU.
-  await waitForUploads(gl, 5000, current);
+  const timeout = view.gpuInfo?.software ? 30000 : 5000;
+  await waitForUploads(gl, timeout, current);
   if (!current()) return;
   // Props reuse the same materials and attributes after geometry batching.
   // Once geometry is ready, use the published roster. Its only visual
@@ -202,7 +203,7 @@ export async function prepareFrame(game, keys) {
     if (view.features.name === 'Medium' && viewmodel.body) drawActors(game, preview, false);
     if (current()) actorPreviews.set(epoch, preview);
   }
-  await waitForUploads(gl, view.gpuInfo?.software ? 10000 : 5000, current);
+  await waitForUploads(gl, timeout, current);
   // Most late arrivals are ready by the end of the first draw. Never
   // wait here for the network or for models the range doesn't use.
   await prepareStreamedProps(game, current);

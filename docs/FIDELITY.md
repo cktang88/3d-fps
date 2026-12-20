@@ -19,7 +19,9 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Check live resolution changes. Warm the missing upscaler shaders, prevent grade recompiles and hold further increases after a slow first draw. Verify that reductions and recovery still work.
 - [x] Repeat the route on isolated builds, compare long tasks by phase and inspect rendered action frames.
 - [x] [Stage static and FastRender buffers](PERF.md#reflection-capture-and-weapons). Check all 6,291,456 bytes of the Tideway reflection atlas after two full captures.
-- [ ] Check the browser cache write, restore and a second match. Record opening and later stalls separately.
+- [x] Check the browser cache write, restore and a second match. Record opening and later stalls separately with [a repeatable route](PERF.md#repeat-the-movement-test).
+- [ ] Break up the other map builders and window setup. Compare geometry, movement and interaction checks.
+- [ ] Recheck complete cold and cached loads and rendered play after staging the display shaders.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.
 - [x] Check the [range recording](gameplay/range-action.mp4) against the score, ammunition, weapon and reset events. Compare the moving cards with the first recording.

@@ -310,6 +310,41 @@ test('the first sun map honors the saved tier and live changes preserve the text
   assert.equal(dispose.mock.callCount(), 0);
 });
 
+test('display compilation separates linear and screen targets and skips disabled stages', () => {
+  const { engine: r } = fixture({upscaling:'off'});
+  const hdr = r.composer.inputBuffer, calls = [];
+  let target = hdr;
+  Object.assign(r.renderer, {
+    getRenderTarget: () => target, getActiveCubeFace: () => 2, getActiveMipmapLevel: () => 1,
+    setRenderTarget(t, face, mip) {
+      target = t;
+      if (t) assert.deepEqual([face,mip], [2,1]);
+    },
+    compile(scene) { calls.push([target === hdr, ...scene.children[0].material]); },
+  });
+  const stage = (name, enabled = true, renderToScreen = false) =>
+    ({ enabled, renderToScreen, fullscreenMaterial:name });
+  r.hdrPass = stage('hdr');
+  r.gradePass = {...stage('grade'),screen:{geometry:r.fsrPass.screen.geometry}};
+  r.aaPass = stage('aa');
+  r.sharpenPass = stage('sharp',true,true);
+  r.smaa = {edgeDetectionMaterial:'edge',weightsMaterial:'weights'};
+  r.bloom = {luminanceMaterial:'lum',mipmapBlurPass:{downsamplingMaterial:'down',upsamplingMaterial:'up'}};
+  r.compileDisplay();
+  assert.equal(target,hdr);
+  assert.deepEqual(calls.splice(0),[
+    [true,'hdr','grade','aa','edge','weights','lum','down','up'],[false,'sharp'],
+  ]);
+  r.fsrPass.enabled = r.fsrPass.upscale = true;
+  r.aaPass.enabled = r.sharpenPass.enabled = r.bloom._active = false;
+  r.hdrPass.skipRendering = true;
+  r.compileDisplay();
+  assert.deepEqual(calls.splice(0),[[true,'grade',r.fsrPass.easuMat],[false,r.fsrPass.rcasMat]]);
+  r.renderer.compile = () => { if (!target) throw Error('lost'); };
+  assert.throws(() => r.compileDisplay(),/lost/);
+  assert.equal(target,hdr);
+});
+
 test('scale warm-up compiles only missing programs and never allocates a target', () => {
   const { engine: r } = fixture({ upscaling: 'off' });
   const pass = r.fsrPass, compiled = [];

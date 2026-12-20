@@ -132,6 +132,21 @@ mantissas differed by one and every exponent matched (eight 128 px probes,
 two passes). No GL errors occurred. Repeat the image check on upgrades to
 Three, especially if zero-count draws no longer bind index buffers.
 
+A repeat capture with the final staging code matched the original bytes,
+and its IndexedDB save and reload also matched every byte. Decoding eight
+cells took 8 ms on that reload. It exposed another cost. A software driver
+could spend seconds in a program query after the first world draw. On
+software WebGL, draw the small warm-up cube on the loading screen before
+postprocessing. Give the queue up to 30 s to signal a fence asynchronously
+rather than issuing a synchronous query after 5 s. A signaled fence returns
+immediately. Hardware still warms this cube from the menu. Compile enabled
+bloom, grading, anti-aliasing and reconstruction shaders using the correct
+output color space alongside the scene shaders.
+
+In a replay with the saved atlas, the longest task following restore fell
+from 16,489 ms to 295 ms. This is a responsiveness result. The software
+rasterizer still took tens of seconds to present the first frame.
+
 The player requests two weapon slots. The roster requests only the variants
 bots can use. Choosing another weapon joins an existing request or starts
 one. The default loadout avoids downloading and parsing the AWM and M1911
@@ -330,6 +345,44 @@ The last object reports throughput over the full slowest tenth, computed as
 1,000 divided by the mean interval in milliseconds. Its update stages, render
 submission and callback gap all refer to those same frames. The gap includes
 browser scheduling and waiting for presentation. It cannot isolate GPU time.
+
+### Repeat the movement test
+
+After `npm run build`, run `node tools/perf/match_stalls.mjs` with Playwright
+Chromium or set `CHROMIUM` to the browser executable. The script launches
+an 8v8 deathmatch, raises the score cap for that test and holds the player
+invulnerable. It steers, sprints, jumps, aims, fires, reloads and switches
+slots for 10,860 fixed updates. It yields to the browser after 4 ms or
+12 updates. Every run starts from a fresh profile and loads the actual
+WebGL page. The default skips draws during movement so GPU queue depth
+does not masquerade as simulation cost. Bot encounters and travel vary.
+
+- Add `--draw --frames 600` for ten simulated seconds with rendering. Read
+  callback intervals separately from CPU submission times.
+- Use `--quality 2`, `--map keel`, `--stock` (FastRender off) or
+  `--dist path/to/dist` to change one condition. Keep the viewport fixed.
+- `--strict` fails if any play task, update or measured draw interval reaches
+  50 ms. It requires Long Tasks API support. Loading is reported separately.
+
+For a pair of isolated Tideway runs on this host, Chromium + SwiftShader,
+Low, FastRender on, the same inputs covered 678 and 684 m with 15 bots.
+Numbers include browser scheduling. These are single trials.
+
+| 181 simulated seconds | Before loading changes (`b8e29aa`) | After (`f41c555`) |
+| --- | ---: | ---: |
+| Browser play tasks ≥50 ms | 164 | 0 |
+| Updates ≥50 ms | 5 | 0 |
+| Worst update | 223.3 ms | 45.8 ms |
+| Worst world physics phase | 219.9 ms | 11.4 ms |
+| Median / p95 / p99 update | 1.3 / 3.6 / 8.9 ms | 1.1 / 2.5 / 11.6 ms |
+| Elapsed, including browser waits | 51.8 s | 17.9 s |
+
+The old physics peak was at 30 seconds. The p99 regression and the
+variation across repeats matter. A second staged run reached 47.5 ms per
+update and one 52 ms browser task. With another browser starting during
+the test, a repeat reached 65.4 ms. In the separate 62-frame rendered
+sample, 11 CPU submissions exceeded 50 ms while the program count stayed
+at 168. The 50 ms target is still open for rendered play.
 
 ### Depot replay
 

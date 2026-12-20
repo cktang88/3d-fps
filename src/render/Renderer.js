@@ -938,6 +938,40 @@ export class Renderer {
     rt.dispose();
   }
 
+  // Waiting for a fullscreen program after submitting the whole world can
+  // flush the graphics queue. Compile the enabled stages with the matching
+  // output color space while the loader is still linking world programs.
+  compileDisplay() {
+    const internal = [], output = [];
+    for (const p of [this.hdrPass, this.gradePass, this.aaPass, this.sharpenPass]) {
+      if (p.enabled && (!p.skipRendering || p.renderToScreen)) {
+        (p.renderToScreen ? output : internal).push(p.fullscreenMaterial);
+      }
+    }
+    if (this.aaPass.enabled) internal.push(this.smaa.edgeDetectionMaterial, this.smaa.weightsMaterial);
+    if (this.bloom._active !== false) {
+      const blur = this.bloom.mipmapBlurPass;
+      internal.push(this.bloom.luminanceMaterial, blur.downsamplingMaterial, blur.upsamplingMaterial);
+    }
+    if (this.fsrPass.enabled) {
+      if (this.fsrPass.upscale) internal.push(this.fsrPass.easuMat);
+      output.push(this.fsrPass.rcasMat);
+    }
+    const r = this.renderer, scene = new THREE.Scene();
+    const screen = new THREE.Mesh(this.gradePass.screen.geometry, internal);
+    scene.add(screen);
+    if (internal.length) r.compile(scene, this.camera);
+    if (!output.length) return;
+    const target = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+    try {
+      r.setRenderTarget(null);
+      screen.material = output;
+      r.compile(scene, this.camera);
+    } finally {
+      r.setRenderTarget(target, face, mip);
+    }
+  }
+
   /** Called with the HDR target bound while the scene shaders compile. */
   compileGodRays() {
     const rays = this.godRays;

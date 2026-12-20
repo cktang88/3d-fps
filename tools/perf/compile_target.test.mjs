@@ -25,6 +25,7 @@ test('startup warms world, smoke, sun rays, flash and both cached models for sun
   sun.position.z = -10;
   R.godRays = new GodRaysEffect(R.camera, sun, { samples: 32 });
   R.compileGodRays = Renderer.prototype.compileGodRays;
+  R.compileDisplay = () => {};
   const smokeKeys = [];
   const propKeys = [], released = thrownModel(), held = thrownModel(false,true);
   const uploads = [], warmed = new Map(), shade = new Map(), rays = [], shadows = [];

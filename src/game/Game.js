@@ -279,7 +279,10 @@ export class Game {
     }
     // Let the software lighting convolution drain without blocking on a
     // subsequent extension query in the world shader compiler.
-    if (this.renderer.gpuInfo?.software) await waitForUploads(this.renderer.renderer.getContext());
+    if (this.renderer.gpuInfo?.software) {
+      const gl = this.renderer.renderer.getContext();
+      await waitForUploads(gl, 30000, () => !this.recovery?.blocked && !gl.isContextLost());
+    }
     // One program instead of two for double-sided glass (render/BootCompile.js).
     this._mergedGlass = mergeFlatTransparent(this.renderer.scene, this.level.singlePassGlass).length;
     onProgress?.(0.99, 'Compiling shaders');
@@ -301,37 +304,41 @@ export class Game {
       await probeCache;
       const restored = await restoreProbes(this);
       if (this.recovery?.blocked || this.renderer.renderer.getContext().isContextLost()) return false;
-      if (restored) {
-        this.perf.mark('probes restored');
-        // The capture was also the first draw of every program the probes
-        // see. Keep that, small and behind the menu.
+      const software = this.renderer.gpuInfo?.software;
+      if (restored) this.perf.mark('probes restored');
+      // The first world draw exercises lighting programs even after a
+      // cache hit. Software WebGL can then block the first post pass on
+      // a program query. Draw the small cube before that pass and poll
+      // fences between faces. Hardware can warm it behind the menu.
+      if (restored && !software) {
         warm = probeCapture(this, { warm: true, size: 16 });
       } else {
         // Both passes stay on the loader: no frame has metered the view or
         // raised the lamps yet (Level.js), so the capture sees the scene as
         // one uninterrupted capture would. Slices keep the loader painting.
-        onProgress?.(0.993, 'Capturing reflections');
+        const label = restored ? 'Preparing reflections' : 'Capturing reflections';
+        onProgress?.(0.993, label);
         await paintYield();
-        const job = probeCapture(this), r = this.renderer.renderer, gl = r.getContext(), epoch = r.info;
+        const job = probeCapture(this, restored ? { warm: true, size: 16 } : undefined);
+        const r = this.renderer.renderer, gl = r.getContext(), epoch = r.info;
         const current = () => !gl.isContextLost?.() && !this.recovery?.blocked && r.info === epoch;
-        const software = this.renderer.gpuInfo?.software;
         // A face or a convolution is indivisible. Yield after the first
         // operation past 4 ms, or after each operation on a software GPU.
         while (!job.step(software ? 0 : 4)) {
-          onProgress?.(0.993 + 0.002 * job.progress, 'Capturing reflections');
-          if (software && current()) await waitForUploads(gl, 10000, current);
+          onProgress?.(0.993 + 0.002 * job.progress, label);
+          if (software && current()) await waitForUploads(gl, 30000, current);
           await paintYield();
           if (!current()) { job.cancel(); return false; }
         }
-        captured = job.done;
-        if (captured) this.perf.mark('probes captured');
+        captured = !restored && job.done;
+        this.perf.mark(restored ? 'probes warmed' : 'probes captured');
       }
     }
     onProgress?.(0.995, 'Preparing first frame');
     await prepareFrame(this, Bot.modelKeys);
     if (weather?.prepareRoof()) {
       const gl = this.renderer.renderer.getContext();
-      await waitForUploads(gl, 10000, () => !this.recovery?.blocked && !gl.isContextLost());
+      await waitForUploads(gl, this.renderer.gpuInfo?.software ? 30000 : 10000, () => !this.recovery?.blocked && !gl.isContextLost());
     }
     this.perf.mark('first frame ready');
     this.assets.releaseDecoded(); // decoded copies no upload took (core/Assets.js)
@@ -376,6 +383,7 @@ export class Game {
         warmThrown(rr, R.camera, R.scene, false);
         warmView();
         R.compileGodRays();
+        R.compileDisplay();
         if (R._dynFloor < 1 && (R.upscaling === 'dynamic' || this.settings.dynamicRes !== false)) {
           R.fsrPass.prepareScaleChange(rr);
         }
